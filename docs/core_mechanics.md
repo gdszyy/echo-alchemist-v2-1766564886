@@ -130,7 +130,7 @@
 这一机制赋予了玩家在弹珠包研磨后“保留上回合强力子弹”的策略选择权；历史精华分支仅作兼容，不再作为主循环奖励来源。
 ## 2026-06-21 Marble Rune Slot Update
 
-- Run start provides one mixed pack. A run-shop purchase reserves a specific pack of three marbles. It can open at a safe workshop boundary and can be deferred when a previous magazine is available.
+- Ordinary runs start with one mixed three-marble pack. Bought packs join the FIFO queue for an optional workshop visit once the player has a magazine. Free regrinding temporarily changes one traceable slot and does not create or consume a pack.
 - Each `MarbleDefinition` can hold up to 3 fused rune slots through `runeSlots`.
 - Fusing a rune in the marble selection preview consumes the rune immediately and adds temporary recipe stats through `source: 'rune_slot'`.
 - Gathering settlement must not persist `source: 'rune_slot'` entries inside `marble.collected`; the durable source of truth is the marble's `runeSlots` array.
@@ -140,3 +140,9 @@
 - The final bullet list is produced only after all marbles, split clones, energy orbs, and roulette callbacks have completed.
 - Peg trigger cooldown is per ball: repeated contact with the same peg does not add energy or attributes until that ball hits a different peg.
 - Rune slots remain durable marble equipment. Their `source: 'rune_slot'` stats are injected into the session for compilation and are not copied into persistent `marble.collected`.
+
+### 普通局借磨
+
+商店购买后保存实际包里的三颗原料及购买次序。已有旧弹时，可在首发前进入研磨台选择现成的包或单槽借磨；玩家也可继续战斗。普通局 R4 至 R8 距上次实际加工三轮时可借磨一次，R9 起间隔六轮。只能持有一次已成熟机会。同轮只实投一批，实投包时已持有的机会继续保留，购买和存包本身不重置间隔。
+
+借磨从原料本色和绑定符文重新开始，使用这次实际碰钉结果。替换只影响当轮及下一轮的这一槽，第三轮恢复。留旧也花掉本次机会。付费三珠确认时以基础弹匣比较并结束临时覆盖。原料身份缺失或已经组成内芯的旧弹可以继续使用。

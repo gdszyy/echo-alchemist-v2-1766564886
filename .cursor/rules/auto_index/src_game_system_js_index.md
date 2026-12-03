@@ -1,9 +1,9 @@
 # src\game_system.js 函数索引
 
-> 自动生成于 2026-12-04 | 总行数: 5137 | 函数数: 101 | 语言: javascript
+> 自动生成于 2026-12-04 | 总行数: 5202 | 函数数: 101 | 语言: javascript
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
-**巨型函数警告**: 本文件包含 5 个超过 200 行的函数，建议优先通过 `@section` 标记进行内部导航。
+**巨型函数警告**: 本文件包含 6 个超过 200 行的函数，建议优先通过 `@section` 标记进行内部导航。
 
 ## 函数列表
 
@@ -97,9 +97,9 @@
 | input_findBreachingEnemy | method | `input_findBreachingEnemy()` |  |
 | _triggerPityDrop | method | `_triggerPityDrop(bossEnemy)` |  |
 | _sys_hasRunSaveBlockers | method | `_sys_hasRunSaveBlockers()` |  |
-| sys_getRunSavePoint | method | `sys_getRunSavePoint({ pauseMenu = false } = {})` |  |
+| sys_getRunSavePoint | method | `sys_getRunSavePoint({ pauseMenu = false, resumeWorkshopCombat = false } = {})` |  |
 | sys_resumeCombatCheckpoint | method | `sys_resumeCombatCheckpoint()` |  |
-| sys_validateRunStatePayload | method | `sys_validateRunStatePayload(state)` |  |
+| sys_validateRunStatePayload | method | `sys_validateRunStatePayload(state)` | ⚠️ 巨型函数，见 @section 导航 |
 | sys_getRunStateSummary | method | `sys_getRunStateSummary(options = {})` |  |
 | sys_commitFirstShotCharge | method | `sys_commitFirstShotCharge(retainedBonus)` |  |
 | sys_commitWorkshopPurchase | method | `sys_commitWorkshopPurchase(operation = {})` |  |
@@ -158,6 +158,10 @@
 | `@section:resolver_atomic_commit` | 生命周期守卫与原子消费 |
 | `@section:resolver_reward_animation` | 奖励动画与延迟续接 |
 | `@section:resolver_reward_routes` | 各奖励类型提交路由 |
+
+### sys_validateRunStatePayload
+
+> **缺少 @section 标记**：此巨型函数内部没有节点标记，建议添加以提升导航精度。
 
 ### sys_loadRunState
 

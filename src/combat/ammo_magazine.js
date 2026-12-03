@@ -12,6 +12,20 @@ export function canCycleCombatAmmo(game) {
     return game.ammoQueue?.length > 1 && canAimCombatShot(game);
 }
 
+function keepWorkshopBaseOrder(game, snapshot) {
+    const base = game.workshopRun?.baseMagazine;
+    if (!Array.isArray(base) || !base.length) return;
+    const baseById = new Map(base.map(recipe => [recipe._workshopOrigin?.id, recipe]));
+    const order = snapshot.filter(recipe => !recipe._workshopCarry)
+        .map(recipe => recipe._workshopOrigin?.id)
+        .filter(id => id && baseById.has(id));
+    if (!order.length || new Set(order).size !== order.length) return;
+    const reordered = new Set(order);
+    game.workshopRun.baseMagazine = base.map(recipe => reordered.has(recipe._workshopOrigin?.id)
+        ? baseById.get(order.shift())
+        : recipe);
+}
+
 export function cycleCombatAmmo(game) {
     if (!canCycleCombatAmmo(game)) return false;
     const queue = game.ammoQueue;
@@ -23,6 +37,7 @@ export function cycleCombatAmmo(game) {
     if (Array.isArray(snapshot) && snapshot.length >= queue.length) {
         const [oldHead] = snapshot.splice(snapshot.length - queue.length, 1);
         snapshot.push(oldHead);
+        keepWorkshopBaseOrder(game, snapshot);
     }
     return true;
 }

@@ -694,3 +694,169 @@ body.workshop-suppress-external-editor #module-editor-entry-layer {
         min-height: 70px;
     }
 }
+
+#phase-gathering.workshop-guided[data-workshop-status="launched"] #hero-gauge-container {
+    display: none !important;
+}
+
+#phase-gathering.workshop-guided .workshop-hud {
+    border-color: #a88858;
+    max-height: min(44dvh, 340px);
+}
+
+.workshop-guided-title,
+.workshop-guided-flight {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+}
+
+.workshop-guided-title > strong,
+.workshop-guided-flight > span {
+    flex: 1;
+    min-width: 0;
+}
+
+.workshop-guided-flight > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.workshop-guide,
+.workshop-slot-options {
+    display: grid;
+    gap: 5px;
+}
+
+.workshop-guide-options {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px;
+}
+
+.workshop-guided .workshop-action {
+    min-width: 44px;
+    min-height: 44px;
+    line-height: 1.2;
+    white-space: normal;
+}
+
+.workshop-guided .workshop-action[aria-pressed="true"] {
+    border-color: #ffe8a1;
+    background: #51401b;
+    color: #fff3ca;
+}
+
+.workshop-guided .workshop-action:focus-visible {
+    outline: 2px solid #fff3ca;
+    outline-offset: 2px;
+}
+
+.workshop-slot-comparison {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.workshop-guided .workshop-result {
+    min-height: 62px;
+}
+
+.workshop-review {
+    max-height: 160px;
+    overflow-y: auto;
+}
+
+.workshop-review ol {
+    padding-inline-start: 1.75em;
+}
+
+@media (min-width: 1100px) {
+    #phase-gathering.workshop-guided .workshop-hud {
+        position: fixed;
+        left: calc(50vw + 248px);
+        right: max(12px, calc((100vw - 1366px) / 2 + 12px));
+        bottom: auto;
+        top: max(104px, calc((100dvh - 720px) / 2 + 70px));
+        max-height: calc(100dvh - 180px);
+    }
+}
+
+@media (max-width: 420px) {
+    .workshop-guided .workshop-actions {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+body.workshop-guidance-active #unified-top-bar {
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+    backdrop-filter: none;
+    pointer-events: none;
+}
+body.workshop-guidance-active #unified-top-bar .top-bar-left,
+body.workshop-guidance-active #unified-top-bar .top-bar-center,
+body.workshop-guidance-active #unified-top-bar #speed-btn,
+body.workshop-guidance-active #unified-top-bar #shield-pill {
+    visibility: hidden;
+}
+body.workshop-guidance-active #unified-top-bar .top-bar-right {
+    justify-content: flex-end;
+}
+body.workshop-guidance-active #unified-top-bar #settings-btn {
+    pointer-events: auto;
+}
+
+body.workshop-guidance-active #toast {
+    visibility: hidden;
+}
+#phase-gathering .workshop-slot-comparison {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.workshop-shot-metric {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 0.35em;
+    row-gap: 0.15em;
+}
+.workshop-shot-metric > span {
+    white-space: nowrap;
+}
+
+.workshop-slot-option {
+    display: grid;
+    gap: 2px;
+}
+
+.workshop-slot-option small {
+    overflow-wrap: anywhere;
+}
+
+.workshop-result-bead {
+    min-height: 44px;
+    text-align: start;
+    cursor: pointer;
+    color: var(--ws-ink);
+}
+
+.workshop-result-bead:focus-visible,
+.workshop-result-bead:hover {
+    outline: 2px solid var(--ws-gold);
+    outline-offset: -2px;
+}
+
+#phase-gathering .workshop-review-filter {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(44px, 1fr));
+}
+@media (max-width: 420px) {
+    #phase-gathering.workshop-guided .workshop-review {
+        max-height: min(16dvh, 88px);
+        overflow: auto;
+    }
+}
+
+#phase-gathering .workshop-review-filter .workshop-action {
+    min-width: 44px;
+}

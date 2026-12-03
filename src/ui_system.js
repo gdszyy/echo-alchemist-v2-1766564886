@@ -34,6 +34,7 @@ import {
     getWorkshopEditorEntryBlockReason,
     previewSlotOperation,
 } from './ui/workshop_editor.js';
+import { workshopQueuedMetrics } from './ui/workshop_regrind_hud.js';
 
 function _escapeHtml(value) {
     return String(value ?? '')
@@ -1465,7 +1466,12 @@ export const ui_system = {
         if (labelEl) labelEl.innerText = '子弹替换';
         if (subtitleEl) {
             subtitleEl.style.display = 'block';
-            subtitleEl.innerText = '选择最终进入战斗的 ' + maxSelect + ' 枚子弹';
+            const allAmmo = [...newRecipes, ...chargedRecipes];
+            const selectedAmmo = selectedIndices.map(index => allAmmo[index]).filter(Boolean);
+            subtitleEl.innerText = ctx.workshopPackComparison
+                ? `已选 ${selectedAmmo.length}/${maxSelect} 槽。确认后结束临时覆盖。
+${workshopQueuedMetrics(this, selectedAmmo)}`
+                : '选择最终进入战斗的 ' + maxSelect + ' 枚子弹';
         }
         if (countEl) countEl.innerText = String(selectedIndices.length);
         if (requiredEl) requiredEl.innerText = String(maxSelect);

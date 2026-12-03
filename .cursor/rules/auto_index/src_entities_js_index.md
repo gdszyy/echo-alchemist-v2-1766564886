@@ -1,6 +1,6 @@
 # src\entities.js 函数索引
 
-> 自动生成于 2026-12-03 | 总行数: 5493 | 函数数: 108 | 语言: javascript
+> 自动生成于 2026-12-04 | 总行数: 5501 | 函数数: 108 | 语言: javascript
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 **巨型函数警告**: 本文件包含 2 个超过 200 行的函数，建议优先通过 `@section` 标记进行内部导航。
@@ -24,7 +24,7 @@
 | getLaunchDirection | method | `getLaunchDirection()` |  |
 | draw | method | `draw(ctx)` |  |
 | constructor | method | `constructor(game)` |  |
-| spin | method | `spin(x, y, collectedAttributes, callback)` |  |
+| spin | method | `spin(x, y, collectedAttributes, callback, random = Math.random)` |  |
 | update | method | `update(timeScale)` |  |
 | getCurrentSlice | method | `getCurrentSlice()` |  |
 | finalizeResult | method | `finalizeResult()` |  |
@@ -33,7 +33,7 @@
 | update | method | `update(timeScale)` |  |
 | draw | method | `draw(ctx)` |  |
 | constructor | method | `constructor(x, y, side, game)` |  |
-| spin | method | `spin(callback)` |  |
+| spin | method | `spin(callback, random = Math.random)` |  |
 | getCurrentSlice | method | `getCurrentSlice()` |  |
 | update | method | `update(timeScale)` |  |
 | draw | method | `draw(ctx)` |  |

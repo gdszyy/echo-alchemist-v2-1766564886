@@ -70,6 +70,10 @@ function getSavedRunId(state) {
 }
 
 const TUTORIAL_START_PEGS_PER_TYPE = 3;
+import {
+    isWorkshopLockedThrow, normalizeWorkshopBattle,
+} from './ui/workshop_regrind_runtime.js';
+
 const RUN_SAVE_POINTS = new Set(['round_start', 'selection', 'gathering_idle', 'combat_idle']);
 const PERMANENT_ROUND_BOOST = 'permanent';
 
@@ -506,6 +510,15 @@ export const game_system = {
             return;
         }
 
+        if (this.phase === 'gathering' && isWorkshopLockedThrow(this.workshopState)
+            && this._workshopPlayback === 'slow') {
+            this._workshopSlowSkip = !this._workshopSlowSkip;
+            if (this._workshopSlowSkip) {
+                this._rafId = requestAnimationFrame(() => this.sys_loop());
+                return;
+            }
+        }
+
         // [修复-bullet-time] 子弹时间倒计时与恢复
         // combat_system.js 的风系技能（旋风/风道）会把 timeScale 强制设为慢动作并将 slowMotionTimer 设为 5，
         // 但此前没有任何地方倒计时该计时器、也没有任何地方把 timeScale 恢复为 baseTimeScale，
@@ -578,7 +591,18 @@ export const game_system = {
         // 5. 阶段逻辑与渲染分发
         switch (this.phase) {
             case 'gathering':
-                this.phase_gathering_update(timeScale);
+                if (isWorkshopLockedThrow(this.workshopState)) {
+                    const steps = this._workshopRegrindFastForward ? 3 : 1;
+                    for (let frame = 0; frame < steps && isWorkshopLockedThrow(this.workshopState); frame++) {
+                        if (frame > 0) {
+                            this.render_clearCanvas();
+                            this.render_background();
+                        }
+                        this.phase_gathering_update(1);
+                    }
+                } else {
+                    this.phase_gathering_update(timeScale);
+                }
                 break;
             case 'training':
             case 'combat':
@@ -597,7 +621,7 @@ export const game_system = {
         // 现在由 phase_combat_update 负责 fieldLootItems 的 update 和 draw。
 
         // 7. 特效与文字层渲染
-        this.render_floatingTexts(timeScale);
+        if (this.phase !== 'gathering' || !this._workshopUsesGuides) this.render_floatingTexts(timeScale);
 
         // 8. 风属性法阵渲染（仅战斗/试炼阶段）
         if (this.phase === 'combat' || this.phase === 'training') {
@@ -1433,6 +1457,7 @@ export const game_system = {
      * 确认后将选中的子弹写入 ammoQueue，进入战斗。
      */
     sys_initReplaceAmmoPhase() {
+        const { workshopPackComparison = false } = arguments[0] || {};
         const newRecipes = (this.ammoQueue || []).slice();
         const chargedRecipes = (this._chargedAmmoQueue || []).slice();
         if (CONFIG.debug) console.log('[ammo-replace][sys_initReplaceAmmoPhase] 进入', {
@@ -1490,6 +1515,7 @@ export const game_system = {
             newRecipes,          // 新研磨的 recipe（左侧）
             chargedRecipes,      // 充能子弹（右侧）
             selectedIndices: defaultSelected, // 继承上回合或默认选中右侧
+            ...(workshopPackComparison ? { workshopPackComparison } : {}),
         };
         // [tsk-bullet-ui] 修复闪烁：先清空 grid DOM，再切阶段，再渲染 replace UI。
         // 之前顺序是 switch → render，导致 ui_updateUI() 用 ui_refreshSelectionModeUI
@@ -1556,6 +1582,9 @@ export const game_system = {
             finalAmmoCount: finalAmmo.length,
         });
 
+        const returningToBattle = !!this._workshopBattleReturn;
+        if (returningToBattle && !this.workshop_returnAfterPack(finalAmmo)) return false;
+
         // [tsk-bullet-ui] 记录玩家本回合实际选中子弹的特征签名，下回合用于继承默认选择。
         const _sigOf = (r) => {
             if (!r) return '';
@@ -1568,7 +1597,7 @@ export const game_system = {
         };
         this._lastReplaceAmmoSignatures = finalAmmo.map(_sigOf);
 
-        this.ammoQueue = finalAmmo;
+        if (!returningToBattle) this.ammoQueue = finalAmmo;
         this.replaceAmmoContext = null;
         this._chargedAmmoQueue = null;
         // 恢复滚动容器样式（子弹替换阶段修改过）
@@ -1588,6 +1617,7 @@ export const game_system = {
             _p1.style.alignItems = '';
             _p1.style.position = ''; // [BUGFIX v2] 清除绝对定位方案设置的 position:relative
         }
+        if (returningToBattle) return true;
         if (typeof this.ui_updateAmmoUI === 'function') this.ui_updateAmmoUI();
         if (typeof this.ui_renderRecipeHUD === 'function') this.ui_renderRecipeHUD();
         // 进入战斗阶段
@@ -1622,7 +1652,9 @@ export const game_system = {
             return false;
         }
         // 跳过：直接使用新研磨的子弹
-        this.ammoQueue = newRecipes.slice();
+        const returningToBattle = !!this._workshopBattleReturn;
+        if (returningToBattle && !this.workshop_returnAfterPack(newRecipes)) return false;
+        if (!returningToBattle) this.ammoQueue = newRecipes.slice();
         // [tsk-bullet-ui] 跳过时也记录签名（取新研磨子弹）以便下次继承
         const _sigOf = (r) => {
             if (!r) return '';
@@ -1633,7 +1665,7 @@ export const game_system = {
                 .map(k => r[k] || 0).join('-');
             return `${main}|${flags}|${mc}|${stats}`;
         };
-        this._lastReplaceAmmoSignatures = this.ammoQueue.map(_sigOf);
+        this._lastReplaceAmmoSignatures = newRecipes.map(_sigOf);
         this.replaceAmmoContext = null;
         this._chargedAmmoQueue = null;
         // 恢复滚动容器样式（子弹替换阶段修改过）
@@ -1652,6 +1684,7 @@ export const game_system = {
             _p2.style.alignItems = '';
             _p2.style.position = ''; // [BUGFIX v2] 清除绝对定位方案设置的 position:relative
         }
+        if (returningToBattle) return true;
         if (typeof this.ui_updateAmmoUI === 'function') this.ui_updateAmmoUI();
         if (typeof this.ui_renderRecipeHUD === 'function') this.ui_renderRecipeHUD();
         // 进入战斗阶段
@@ -3239,6 +3272,7 @@ export const game_system = {
         this.isWorkshopAiming = false;
         this._activeInputIdentity = null;
         this._activeInputType = null;
+        this._dismissEnemyDrawerInput = false;
 
         if (wasTiltingGrip && this.boardTilt) {
             this.boardTilt.target = { x: 0, y: 0 };
@@ -3328,9 +3362,9 @@ export const game_system = {
                 this.fortuneWheel.spin();
                 return;
             }
-            if (this.workshopState?.active && this.workshopState.status !== 'ready') {
-                return;
-            }
+            const manualFlight = this.workshopState?.status === 'launched'
+                && this.workshopState?.physics?.mode === 'manual';
+            if (this.workshopState?.active && this.workshopState.status !== 'ready' && !manualFlight) return;
             const gripPos = new Vec2(this.width / 2, this.height - 40);
             const gripRadius = CONFIG.physics.tiltGripRadius || 40;
             if (pos.dist(gripPos) < gripRadius) {
@@ -3338,6 +3372,7 @@ export const game_system = {
                 this.gripStartPos = pos;
                 return;
             }
+            if (manualFlight) return;
             // [BUGFIX] 将点击事件转发给 phase_handleInputStart 以触发球的发射
             this.phase_handleInputStart(logicPos);
             return;
@@ -3353,6 +3388,7 @@ export const game_system = {
      * @description 处理输入移动（鼠标移动/触摸移动）。
      */
     input_handleInputMove(pos, e) {
+        if (this._dismissEnemyDrawerInput) return;
         // [BUGFIX] 符文发射器打开时，屏蔽 canvas 活动输入，防止鼠标移动导致倒斜或甄准逻辑干扰。
         if (this._isRuneLauncherOpen()) return;
         // [v2 重构] 编辑模式下冻结悬停倾斜，使虚框与指针对齐。
@@ -3419,6 +3455,7 @@ export const game_system = {
         if (!this._activeInputIdentity && !this.isDragging && !this.isTiltingGrip
             && !this.isWorkshopAiming && e?.target && e.target !== this.canvas) return false;
         if (!this.input_isMatchingActiveInteraction(e)) return false;
+        if (this._dismissEnemyDrawerInput) return this.input_cancelActiveInteraction(e, { reason: 'dismiss_enemy_drawer' });
         // Overlay/editor can appear between pointer-down and pointer-up. The end
         // event must still clean the old gesture, but it must never fire through.
         if (this._isRuneLauncherOpen() || this._moduleEditorActive) {
@@ -3496,7 +3533,8 @@ export const game_system = {
         return hasLiveProjectiles || hasPendingBursts || !!this.pendingFireVelocity || this.isChargingShot;
     },
 
-    sys_getRunSavePoint({ pauseMenu = false } = {}) {
+    sys_getRunSavePoint({ pauseMenu = false, resumeWorkshopCombat = false } = {}) {
+        const savePhase = resumeWorkshopCombat ? 'combat' : this.phase;
         if (pauseMenu && (!this.isPaused || !this._pauseLeases?.has(this._pauseMenuLeaseToken)
             || this._pauseLeases.size !== 1 || this._pauseTruthBookOpen
             || !['combat', 'gathering'].includes(this.phase)
@@ -3508,23 +3546,24 @@ export const game_system = {
         if (this._roundStartCheckpointReady && !this._roundStartResolverCurrentRewardId) {
             return 'round_start';
         }
-        if (this.phase === 'meta') return null;
-        if (this.phase === 'selection') return 'selection';
-        if (this.phase === 'gathering') {
+        if (savePhase === 'meta') return null;
+        if (savePhase === 'selection') return 'selection';
+        if (savePhase === 'gathering') {
             const hasActiveOrbs = (this.energyOrbs || []).some(orb => orb && orb.active !== false);
             const hasActiveSessions = (this.gatheringSessions || []).some(session => session && !session.isFinished);
             const hasSpinningWheel = !!this.isWheelSpinning
                 || (this.triangleSideWheels || []).some(wheel => wheel && wheel.spinning);
             const hasSettledAmmo = (this.ammoQueue || []).length > 0;
             const workshopIdle = !!this.workshopState?.active
-                && ['choice', 'ready', 'settled'].includes(this.workshopState.status)
+                && (['choice', 'ready', 'settled'].includes(this.workshopState.status)
+                    || isWorkshopLockedThrow(this.workshopState))
                 && !this._workshopActionInFlight
                 && !this._workshopLaunchInFlight;
             if ((this.dropBalls || []).length > 0 || hasActiveOrbs || hasActiveSessions
                 || hasSpinningWheel || (hasSettledAmmo && !workshopIdle)) return null;
             return 'gathering_idle';
         }
-        if (this.phase === 'combat') {
+        if (savePhase === 'combat') {
             if (this.isEnemyTurn || this.enemyWaveActive || this._runeClaimPending) return null;
             if (this._combatCheckpointReady) return 'combat_idle';
             // Explicit exits may also serialize a settled player turn. In-flight
@@ -3553,6 +3592,7 @@ export const game_system = {
         if (typeof this.ui_updateUICache === 'function') this.ui_updateUICache();
         if (typeof this.ui_updateAmmoUI === 'function') this.ui_updateAmmoUI();
         if (typeof this.ui_renderRecipeHUD === 'function') this.ui_renderRecipeHUD();
+        this.workshop_publishAvailability?.();
         return true;
     },
 
@@ -3652,14 +3692,29 @@ export const game_system = {
             && workshopState.active === true
             && ['choice', 'ready', 'launched', 'settled'].includes(workshopState.status)
             && Array.isArray(workshopState.marbleTypes)
-            && workshopState.marbleTypes.length > 0
+            && (workshopState.marbleTypes.length > 0
+                || (workshopState.source === 'regrind' && workshopState.status === 'choice'))
             && workshopState.marbleTypes.every(type => typeof type === 'string' && type)
             && Array.isArray(workshopState.recipes)
             && Array.isArray(workshopState.chargedRecipes)
             && workshopState.recipes.every(recipe => recipe && typeof recipe === 'object' && !Array.isArray(recipe))
             && workshopState.chargedRecipes.every(recipe => recipe && typeof recipe === 'object' && !Array.isArray(recipe))
         );
-        if (!pendingWorkshopValid || !workshopStateValid) {
+        const regrind = workshopState?.regrind;
+        const battle = normalizeWorkshopBattle(state.workshopBattleReturn, state.round);
+        const validRegrind = workshopState?.source !== 'regrind' || (regrind && battle
+            && (workshopState.status === 'choice' || (Number.isInteger(regrind.slot)
+                && regrind.slot >= 0 && regrind.slot < battle.ammo.length
+                && regrind.origin?.id === battle.ammo[regrind.slot]._workshopOrigin?.id
+                && regrind.origin?.type === workshopState.marbleTypes[0]
+                && workshopState.marbleTypes.length === 1))
+            );
+        const physics = workshopState?.physics;
+        const validPhysics = !physics || (Number.isInteger(physics.seed) && physics.seed >= 0 && physics.seed < 0x100000000
+            && Number.isFinite(physics.width) && physics.width > 0
+            && Number.isFinite(physics.height) && physics.height > 0);
+        if (!pendingWorkshopValid || !workshopStateValid || !validRegrind || !validPhysics
+            || (state.workshopBattleReturn && !battle)) {
             return { valid: false, reason: 'workshop_shape' };
         }
         if ((state.appliedWorkshopPurchaseIds || []).some(id => typeof id !== 'string' || !id)) {
@@ -3742,11 +3797,13 @@ export const game_system = {
         // A finished batch saves its compiled queue and an exact copy on the review bench.
         const gatheringAmmoValid = workshopState?.status === 'settled'
             ? state.ammoQueue.length > 0 && JSON.stringify(state.ammoQueue) === JSON.stringify(workshopState.recipes)
-            : workshopState?.status !== 'launched' && state.ammoQueue.length === 0;
+            : (workshopState?.status !== 'launched' || isWorkshopLockedThrow(workshopState))
+                && state.ammoQueue.length === 0;
         const routeInvalid = (state.resumePoint === 'selection'
             && !(replaceContext?.active || state.marblesPool.length > 0))
             || (state.resumePoint === 'gathering_idle'
-                && (!gatheringAmmoValid || state.marbleQueue.length === 0))
+                && (!gatheringAmmoValid || (state.marbleQueue.length === 0
+                    && !(regrind && workshopState.status === 'choice'))))
             || (state.resumePoint === 'combat_idle' && state.ammoQueue.length === 0);
         if (routeInvalid) return { valid: false, reason: 'resume_invariant' };
         return { valid: true, reason: null };
@@ -3999,18 +4056,18 @@ export const game_system = {
      * 应在每回合结算完毕（phase_finalizeRound 末尾）调用。
      */
     sys_saveRunState(options = {}) {
-        const { runeLoadoutBefore, potionAlchemyBefore } = options;
+        const { runeLoadoutBefore, potionAlchemyBefore, resumeWorkshopCombat = false } = options;
 
         // @section:save_checkpoint_guard - 安全点与恢复写守卫
         if (this._runStateRestoreActive) return false;
         // An alchemy action may roll back. Its continuation runs only after its write succeeds.
-        if (!options.pauseMenu && !potionAlchemyBefore && !this._retryingPotionBlockedContinuation
+        if (!options.pauseMenu && !potionAlchemyBefore && !resumeWorkshopCombat && !this._retryingPotionBlockedContinuation
             && typeof this.sys_retryPotionBlockedContinuation === 'function') {
             this.sys_retryPotionBlockedContinuation();
         }
         const resumePoint = this.sys_getRunSavePoint(options);
-        if (!resumePoint) {
-            if (typeof runeLoadoutBefore === 'string') {
+        if (!resumePoint || (resumeWorkshopCombat && resumePoint !== 'combat_idle')) {
+            if (!resumeWorkshopCombat && typeof runeLoadoutBefore === 'string') {
                 try {
                     if (this._sys_saveLauncherAtCombatCheckpoint(options)) return true;
                 } catch (error) {
@@ -4179,6 +4236,7 @@ export const game_system = {
                 persistent: !!slot.persistent,
                 activationCooldown: slot.activationCooldown || 0,
                 maxSessionCharges: slot.maxSessionCharges || 1,
+                layoutRole: slot.layoutRole || null,
                 launchSpeed: slot.launchSpeed || 13,
                 launchDirection: slot.launchDirection && typeof slot.launchDirection === 'object'
                     ? { ...slot.launchDirection }
@@ -4326,6 +4384,8 @@ export const game_system = {
                 workshopState: this.workshopState
                     ? JSON.parse(JSON.stringify(this.workshopState))
                     : null,
+                workshopRun: this.workshopRun || null,
+                workshopBattleReturn: this._workshopBattleReturn || null,
                 appliedWorkshopPurchaseIds: Array.from(this._appliedWorkshopPurchaseIds || []),
                 // 难度
                 postBossMultiplier: this.postBossMultiplier || 1.0,
@@ -4395,6 +4455,7 @@ export const game_system = {
                 // 时间戳
                 savedAt: Date.now(),
             };
+            if (resumeWorkshopCombat) state.phase = 'combat';
             if (options?.pauseMenu && !this.sys_validateRunStatePayload(state).valid) return false;
             // @section:save_atomic_commit - 原子写入与结果反馈
             localStorage.setItem('echo_alchemist_run_state', JSON.stringify(state));
@@ -4587,6 +4648,7 @@ export const game_system = {
             this._lastFiredAmmoSnapshot = state._lastFiredAmmoSnapshot ? state._lastFiredAmmoSnapshot.map(r => ({ ...r })) : null; // [bullet-charge-fix]
             this._carryOverAmmo = state._carryOverAmmo ? state._carryOverAmmo.map(r => ({ ...r })) : null;
             this._appliedWorkshopPurchaseIds = new Set(state.appliedWorkshopPurchaseIds || []);
+            this.workshop_restoreRun?.(state.workshopRun, state.workshopBattleReturn, state.savedAt, state);
             if (typeof this.workshop_restorePersistedState === 'function') {
                 this.workshop_restorePersistedState(
                     state.pendingWorkshopPacks || [],
@@ -4945,6 +5007,7 @@ export const game_system = {
                 if (Number.isInteger(saved.pegIndex2)) slot.pegIndex2 = saved.pegIndex2;
                 if (Number.isInteger(saved.moduleSlotIdx)) slot.moduleSlotIdx = saved.moduleSlotIdx;
                 slot.hit = !!saved.hit;
+                slot.layoutRole = saved.layoutRole || null;
                 return slot;
             });
             this.bottomRewardZones = state.bottomRewardZones.map(zone => ({ ...zone }));
@@ -5052,7 +5115,9 @@ export const game_system = {
 
             this._runStateRestoreActive = false;
             this.tutorial_resumeRun?.(resumePoint);
-            if (resumePoint === 'selection' || resumePoint === 'gathering_idle') {
+            if (isWorkshopLockedThrow(this.workshopState)) {
+                this.workshop_resumeRegrindThrow?.({ restored: true });
+            } else if (resumePoint === 'selection' || resumePoint === 'gathering_idle') {
                 this.sys_saveRunState();
             }
             if (workshopRecoveryNotice) {

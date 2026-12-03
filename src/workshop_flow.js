@@ -184,8 +184,9 @@ export function workshopNormalizePersistedState(raw, options = {}) {
     const persistedStatus = VALID_STATUSES.has(raw.status) ? raw.status : DEFAULT_STATUS;
     // A live throw cannot be a checkpoint. If an interrupted/manual save says
     // "launched", restore the pre-throw station instead of locking forever.
-    const status = persistedStatus === 'launched' ? 'ready' : persistedStatus;
-    const marbleTypes = workshopNormalizeMarbleTypes(raw.marbleTypes);
+    const hasRegrind = raw.source === 'regrind' && raw.regrind && typeof raw.regrind === 'object';
+    const status = persistedStatus === 'launched' && !raw.physics ? 'ready' : persistedStatus;
+    const marbleTypes = hasRegrind ? (raw.marbleTypes || []).slice(0, 1) : workshopNormalizeMarbleTypes(raw.marbleTypes);
     const recipes = workshopCloneRecipes(raw.recipes);
     const chargedRecipes = workshopCloneRecipes(raw.chargedRecipes);
     const width = Number.isFinite(options.width) && options.width > 0 ? options.width : 400;
@@ -211,6 +212,11 @@ export function workshopNormalizePersistedState(raw, options = {}) {
         deferredCount: Math.max(0, Math.floor(Number(raw.deferredCount) || 0)),
         boundaryChoice: raw.boundaryChoice === true,
         deferAllowed: raw.deferAllowed === true,
+        ...(hasRegrind ? { regrind: cloneJson(raw.regrind) } : {}),
+        ...(raw.physics ? { physics: cloneJson(raw.physics) } : {}),
+        ...(Array.isArray(raw.contacts) ? { contacts: cloneJson(raw.contacts.slice(0, 160)) } : {}),
+        ...(Array.isArray(raw.trajectory) ? { trajectory: cloneJson(raw.trajectory.slice(0, 3600)) } : {}),
+        aimGuide: ['heavy', 'volley'].includes(raw.aimGuide) ? raw.aimGuide : null,
     };
 }
 

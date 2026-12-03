@@ -13,6 +13,7 @@ import { DEFENSE_CONTACT_TIMING } from '../src/data/defense_contact_timing.js';
 globalThis.window ??= {};
 globalThis.document ??= { getElementById: () => null };
 const { hud_system } = await import('../src/ui/hud.js');
+const { ui_system } = await import('../src/ui_system.js');
 const { CONFIG, RELIC_DB, getRelicGiftFragments } = await import('../src/config.js');
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -155,9 +156,19 @@ check(has(uiSystem, /this\.truthBookReturnState\s*=\s*options\.returnState\s*\|\
 check(has(uiSystem, /const\s+returnState\s*=\s*this\.truthBookReturnState\s*\|\|\s*\{\s*phase:\s*['"]meta['"]\s*\}/), 'truth book close reads stored return state');
 check(has(uiSystem, /if\s*\(targetPhase\s*===\s*['"]selection['"]\)[\s\S]*this\.selectionMode\s*=\s*returnState\.selectionMode[\s\S]*this\.fateMomentContext\s*=\s*\{\s*\.\.\.returnState\.fateMomentContext\s*\}/), 'truth book restores fate selection context');
 check(has(uiSystem, /_meta_ensureResourceStore\s*\(\)/), 'meta resource store migration helper exists');
-check(has(uiSystem, /resources\.rune_fragments[\s\S]*this\.saveData\.runeFragments[\s\S]*this\.saveData\.currency/), 'rune fragment resource is mirrored to legacy save fields');
-check(has(uiSystem, /meta_getResourceCount\s*\(resourceId\)\s*\{[\s\S]*this\._meta_ensureResourceStore\(\)/), 'meta resource reads use unified resource store');
-check(has(uiSystem, /meta_spendResource\s*\(resourceId,\s*amount\)\s*\{[\s\S]*this\.saveData\.runeFragments\s*=\s*resources\.rune_fragments[\s\S]*this\.saveData\.currency\s*=\s*resources\.rune_fragments/), 'meta resource spend keeps rune fragment fields in sync');
+const account = {
+    ...ui_system, saveData: { runeFragments: 6 }, runeInventory: [{ id: 'pyro' }],
+    sys_saveData() {}, ui_updateMetaCurrency() {},
+};
+check(account.meta_getResourceCount('rune_fragments') === 6 && account.saveData.currency === 6
+    && account.saveData.resources.rune_fragments === 6, 'legacy fragments are mirrored into the account resource store');
+const purchaseDraft = { resources: { rune_fragments: 11, rune_pyro: 2 } };
+check(account.meta_getResourceCount('rune_pyro', purchaseDraft) === 2
+    && account.meta_getResourceCount('rune_pyro') === 0 && account.saveData.runeFragments === 6,
+    'purchase previews read the selected account without adding run inventory');
+check(account.meta_spendResource('rune_fragments', 2) && account.saveData.resources.rune_fragments === 4
+    && account.saveData.runeFragments === 4 && account.saveData.currency === 4,
+    'spending keeps both legacy account balances in sync');
 check(has(uiSystem, /meta_addCurrency\s*\(amount,\s*resourceId\s*=\s*['"]rune_fragments['"]\)/), 'meta_addCurrency adds to unified rune fragment resource by default');
 check(has(uiSystem, /document\.getElementById\(['"]meta-currency-value['"]\)\s*\|\|\s*document\.getElementById\(['"]meta-currency-display['"]\)/), 'meta currency UI updates the actual home screen currency element');
 check(

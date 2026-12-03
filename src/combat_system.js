@@ -4901,6 +4901,7 @@ export const combat_system = {
         };
         const finalRecipe = pullNext();
         if (!finalRecipe) return;
+        this.workshop_markRoundShot?.();
         const isRoundOpeningShot = this._roundFirstShotId === this.shotIdCounter;
         const fireOrigin = origin && Number.isFinite(origin.x) && Number.isFinite(origin.y)
             ? { x: origin.x, y: origin.y }

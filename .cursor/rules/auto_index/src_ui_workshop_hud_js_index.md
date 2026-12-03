@@ -1,6 +1,6 @@
 # src\ui\workshop_hud.js 函数索引
 
-> 自动生成于 2026-12-04 | 总行数: 635 | 函数数: 29 | 语言: javascript
+> 自动生成于 2026-12-04 | 总行数: 705 | 函数数: 30 | 语言: javascript
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 ## 函数列表
@@ -12,6 +12,7 @@
 | escapeHtml | function | `escapeHtml(value)` |  |
 | isEditableTarget | function | `isEditableTarget(target)` |  |
 | clonePack | function | `clonePack(pack)` |  |
+| workshopEffectiveOldAmmo | function | `workshopEffectiveOldAmmo(game, state)` |  |
 | workshopPackageOwnership | function | `workshopPackageOwnership(state)` |  |
 | workshopLaunchLabel | function | `workshopLaunchLabel(state, width)` |  |
 | workshop_resetRunState | method | `workshop_resetRunState()` |  |
@@ -25,7 +26,7 @@
 | workshop_handleSafeBoundary | method | `workshop_handleSafeBoundary()` |  |
 | workshop_acceptBoundaryGrind | method | `workshop_acceptBoundaryGrind()` |  |
 | workshop_deferAndContinue | method | `workshop_deferAndContinue()` |  |
-| workshop_selectLaunchX | method | `workshop_selectLaunchX(x)` |  |
+| workshop_selectLaunchX | method | `workshop_selectLaunchX(x, guide = null)` |  |
 | workshop_finishAimSelection | method | `workshop_finishAimSelection()` |  |
 | workshop_requestLaunch | method | `workshop_requestLaunch()` |  |
 | workshop_markSettled | method | `workshop_markSettled()` |  |

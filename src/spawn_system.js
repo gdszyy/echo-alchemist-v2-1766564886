@@ -2353,7 +2353,14 @@ export const spawn_system = {
         } else if (type === 'pink') {
             color = CONFIG.colors.pegPink;
         } 
-        const initVel = velocity ? velocity : new Vec2((Math.random()-0.5)*5, -5);
+        const physics = chargeSession?.physics;
+        if (physics) {
+            // Use a stable charge destination independent of the HUD's layout and cache.
+            targetX = physics.width / 2;
+            targetY = physics.height - 100;
+        }
+        const random = physics ? chargeSession.random : Math.random;
+        const initVel = velocity ? velocity : new Vec2((random() - 0.5) * 5, -5);
         const secondaryScale = options.secondary ? 0.72 : 1;
         const isHighSignal = type !== 'normal' && type !== 'pink';
         // @perf-impact: Peg-hit energy feedback remains an EnergyOrb but uses smaller source-over visuals.
@@ -2368,6 +2375,7 @@ export const spawn_system = {
             burstYMult: options.secondary ? 0.28 : 0.36,
             minSpeed: options.secondary ? 1.2 : 1.6,
             hoverTime: options.secondary ? 9 : 12,
+            physicsRandom: random,
             ...visualOptions,
         };
         delete orbOptions.secondary;

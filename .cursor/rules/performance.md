@@ -559,3 +559,8 @@ _activePhase = !isPaused && phase ∈ { combat, training, gathering }
 ## 2026-12-03 · 实际治疗反馈
 
 治疗端点是必需状态，每个活实体至多一个施放和一个受益记号，固定 fillRect 数量；high/medium/low均保留22帧（CONFIG.performance.healingFeedbackFrames），不会创建粒子、渐变或发光。装饰线最多2条（healingLinkLimit），并共用各档 affixSkillVFXLimit，预算耗尽只省线，详情与端点仍保留。
+
+### 研磨入口器件与播放
+
+- `workshop_buildRegrindBoard()` 在已有钉盘上增加一颗真实增幅钉和一段真实连射槽。现有 Peg、SpecialSlot、碰撞反馈和对象预算继续从 `CONFIG.performance` 读取。预览描边使用有限数量 Canvas 线段，不增加粒子、渐变、混合模式或独立发光。high 保留既有器件反馈，medium 和 low 继续由现有 pegGlowHalo、pegSoftShadow 与效果预算降级。两条路线的物理对象和判定与质量档无关。
+- 慢看间隔推进，快进每次最多补两帧原尺寸物理步。两种播放共享投前锁定的阶段种子、盘面和时间步，不能直接计算结果。指导式台内隐藏重复的旧浮字和结算热力读数，物理碰撞记录显示在盘外。

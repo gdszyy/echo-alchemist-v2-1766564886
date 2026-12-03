@@ -28,12 +28,12 @@ globs: ["src/game_phase.js"]
 
 ### 2.1 回合奖励结算阶段 (Round-Start Reward Resolution)
 - **职责**: 玩家在回合开始前处理 round-start resolver 结算后的遗物线索与弹珠包研磨入口。当前主循环不再投放精华奖励；`marble_pack` 是显式研磨入口，`run_resource_pack` 仅用于旧存档兜底。
-- 回合奖励处理完后，调度本回合商人，再检查待加工包。若有包，先到研磨台；若没有，沿原有的回合开始横幅进入战斗。
+- 回合奖励处理完后更新商人排期。普通局已有旧弹时默认沿回合开始横幅进入战斗，研磨台在首发前提供队首包和借磨入口。空仓建匣、教学和混沌契约沿原安全边界处理包。
 - **[杂色包开局]**：`sys_initGameStart()` 在队列遗物奖励后，额外队列一个 `marble_pack`（`packId: 'mixed'`, `source: 'run_start'`）奖励。遗物选完后，resolver 播放弹珠包飞行动画并调用 `sys_startMarblePackGrind()` 直接进入研磨。
 - **入口**: `sys_startRoundStartResolver()` 只窥视 `pendingRoundStartRewards[0]`，不得在异步动画或 overlay 成功回调前移出队列。每项奖励必须有稳定 `id`，仅 `sys_completeRoundStartReward(id)` 能原子消费一次；若命中 `relic`，进入遗物事件；若命中 `marble_pack`，消费成功后生成 3 枚包内弹珠并进入 `phase_startGatheringPhase()`；若命中旧 `run_resource_pack`，消费成功后只发放局内碎片并自动继续 resolver。新主循环不得主动队列 `chaos_essence` / `pure_essence`。
 - **幂等边界**: 同一 reward ID 的动画回调、`sys_continueRoundStartResolver(id)`、遗物 close/skip 与商店购买可被重复触发，但副作用只能提交一次。遗物跳过后进入商店购买 `marble_pack` 时，购买流接管并原子消费队列中原有 pack，禁止同一动作进入两次 gathering。
 - **队列顺序与落盘边界**：跳过遗物后的商店 pack 必须原位替换队列中待处理的 `marble_pack`，保留更早奖励与原稳定 ID，不得插队。`run_resource_pack` 必须在碎片发放和 reward ID 消费都完成后、打开下一项 overlay 前写入 round-start checkpoint。
-- 买包时锁定三枚原料及次序并记录来源。战斗回合内购买后回到原敌阵，下一回合的奖励领完才打开研磨台。打开包会将它从待加工队列取走，有旧弹时可以封存至队首并继续战斗。混沌契约自动将包转为弹药。
+- 买包锁定三枚原料及次序并记录来源。战斗中购买会回到原敌阵。自下一回合起，已有弹匣的普通玩家可在首发前从战场「研磨台」开启队首包，也可继续射击。开包时从队列移走，投前封存后回到队首。混沌契约按其规则自动将包转为弹药。
 - 研磨结果结算后玩家先看实际属性、伤害和连射。有旧弹时点「对比并装填」打开 sys_initReplaceAmmoPhase()，无旧弹时点「装填并出战」。既有历史精华兼容流程保留自己的入口。
   - `replaceAmmoContext`：替换阶段上下文，包含 `active`、`newRecipes`（本回合新研磨，左侧）、`chargedRecipes`（上回合充能子弹，右侧）、`selectedIndices`（多选索引数组，默认全选右侧充能子弹）。
   - UI：`ui_renderReplaceAmmoUI()` 展示两行卡片（NEW GRIND / CHARGED），每张卡片显示属性值、Tier 徽章（C/B/A/S）和主属性主题色。玩家可逐张切换选中，必须选 `min(子弹上限, newRecipes.length + chargedRecipes.length)` 张；纯净精华跳过研磨时即使只有 1-2 枚充能子弹，也可以正常确认。
@@ -45,10 +45,10 @@ globs: ["src/game_phase.js"]
 
 ### 2.5 回合开始提示与充能特效 (Round Start Banner)
 - 顶栏和回合横幅读取同一个 `getBossPreviewInfo`。在场的存活首领显示「交战中」，等待登场者按本次实体与原有发现记录预告，过期排期不产生倒计时。
-- 回合奖励与商人调度完成、且无需处理待加工包时播放开战横幅。研磨台处于选择、待投、飞行或成品审阅时，由研磨台持有本次交互。
+- 回合奖励和商人调度完成后，普通局已有弹匣时进入开战横幅，已购包留待玩家决定。研磨台处于选择、待投、飞行或成品审阅时，由研磨台持有本次交互。
 - **局内商人调度**: 在奖励队列清空后、`sys_showRoundStartBanner()` 之前，`sys_maybeOfferRunShopBeforeRoundStart()` 只负责更新商人到访调度并返回 `false`，不得阻塞回合开始横幅。首访固定第 3 回合，后续由 `sys_rollNextRunShopRound()` 按 3..当前回合数随机等待；每次到访停留 2 回合，由右上角紧凑 `#run-shop-status-dock` 在研磨/战斗阶段显示到访/离开倒计时并打开商店。
 - **充能触发条件**: 普通回合开始横幅不触发子弹充能；`ammoQueue` 只来自当前保留的最多 3 枚弹珠或显式替换确认。三发上限来自三枚晶石核心充能位，禁止通过遗物或存档字段扩大选择数量。
-- **旧资源包边界**：`run_resource_pack` 只增加 `runFragments` 并播放资源反馈，不得进入 `selection` / `gathering`，不得重建 `marbleQueue` 或 `_chargedAmmoQueue`。新主循环应使用局内商店弹珠包作为研磨入口。
+- **旧资源包边界**。`run_resource_pack` 只增加 `runFragments` 并播放资源反馈。普通局的三种研磨来源是开局包、在商人处购买的实包、按最近一次真正投珠轮次成熟的单槽借磨。
 - **弹珠符文槽**: 选择阶段的弹珠预览面板允许把符文直接融合进已选弹珠；每颗弹珠最多 3 个 `runeSlots`，融合会立即消耗 `runeInventory` 中的符文。进入研磨/编译时槽位以 `source: 'rune_slot'` 临时加入属性，结算写回 `marble.collected` 时必须过滤，避免重复叠层。
 - **实现**: 默认路径先调用 `phase_switchPhase('combat')` 切换背景，然后显示 `#round-start-banner` 游戏容器内大字提示（「第 X 回合開始」），持续约 2.2 秒后自动调用 `phase_startCombatPhase()` 进入战斗。弹珠包开包/历史精华兼容等显式研磨入口仍必须直接调用 `phase_startGatheringPhase()`，但可以把横幅作为非阻塞 overlay 播放，不得为了横幅把弹珠包重新路由到战斗入口。
 - **终点提交**: resolver 的 terminal key 与 banner flow key 只有在横幅实际启动后才能提交。若药剂炼成中断确认被取消，必须保留可重试状态，不能提前占用 key 导致回合永久停在横幅前。
@@ -303,3 +303,13 @@ globs: ["src/game_phase.js"]
 - Use `sys_getCombatBounds()` for left/right wall positions and `sys_getCombatColumnCenterX(col, spanCols)` for enemy column centers.
 - Visible walls, projectile wall bounce, laser wall reflection, enemy movement bounds, Boss center, and row/preset spawning must share these bounds.
 - Do not use `0` or `this.width` as combat side walls unless the code is explicitly drawing decorative side bands.
+
+### 研磨台的借磨与已购包
+
+- R1 三珠实投建匣。普通局 R4 至 R8 距上次实际加工满三轮，R9 起满六轮时，备好一次借磨。最多保有一次。已经成熟的机会跨阈值、跨轮和刷新保留。买包、查看、择槽和存包不算加工。带着已成熟机会实投队首包时，包重计间隔，已成熟机会下轮还能用。
+- 有旧弹时，从首发前的安全战斗空闲点主动进台。实际首发以炮发出的配方为准，回合标记单独保存，刷新不能恢复本轮开台资格。预约只要求下轮在安全点提醒。教学局、试炼场、混沌契约没有借磨资格。
+- 借磨按装填顺序选择一个有来源的原槽。恢复原料类型和绑定符文，重新建立单珠碰撞会话。组合件、内芯与来源不明的旧槽继续可射击。新旧比较按拟装填的出膛值和发数显示。
+- 同一回合只实投一批。进入飞行前将原战场结点、原槽、盘面、投位和物理随机种子持久化。再次打开该结点完成同一次投放。成品安全点保留真实配方及碰撞回看。研磨台不发新碎片、符文、旧弹或研磨包。
+- 从研磨台或付费比较返回原战场时，先把战场与确认结果写为 `combat_idle`。写入失败留在当前界面，不发阶段变化事件。写入成功才调用 `sys_resumeCombatCheckpoint()`，发布一次进入战斗的阶段变化。
+- 选新仅覆盖一个配方，作用于加工当轮及下一轮。用原槽或保留旧弹都结清这次借磨。第三轮恢复原配方。付费包比较使用基础配方，确认后结束临时覆盖。清屏留弹保留原有前置与容量截断，不把临时结果写成永久升级。
+- 同一已开战回合返回时复用 combat 安全恢复入口，保留现有敌人、回合、战斗序列和战场输入资格，无需重新执行回合初始化。

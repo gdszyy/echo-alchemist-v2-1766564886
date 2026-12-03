@@ -7,6 +7,9 @@
  */
 import { MarbleDefinition } from '../entities.js';
 import { CONFIG } from '../config.js';
+import { setWorkshopOrigin, workshopAllowsRegrind, workshopBaseRecipes, workshopEffectiveRecipes } from '../workshop_regrind.js';
+import { workshop_regrind_system } from './workshop_regrind_runtime.js';
+import { workshop_regrind_hud } from './workshop_regrind_hud.js';
 import {
     WORKSHOP_MARBLE_COUNT,
     workshopBuildActiveState,
@@ -40,6 +43,11 @@ function clonePack(pack) {
     return pack && typeof pack === 'object' ? JSON.parse(JSON.stringify(pack)) : null;
 }
 
+function workshopEffectiveOldAmmo(game, state) {
+    return workshopEffectiveRecipes(game.workshopRun,
+        state.chargedRecipes.length > 0 ? state.chargedRecipes : workshopGetUsableOldAmmo(game), game.round);
+}
+
 function workshopPackageOwnership(state) {
     if (!state) return '';
     if (state.source === 'run_shop_purchase') {
@@ -58,9 +66,12 @@ function workshopLaunchLabel(state, width) {
 }
 
 export const workshop_system = {
+    ...workshop_regrind_system,
+    ...workshop_regrind_hud,
     _workshopKeyHandler: null,
 
     workshop_resetRunState() {
+        this.workshop_resetRegrindState();
         this.pendingWorkshopPacks = [];
         this.workshopState = null;
         this._workshopActionInFlight = false;
@@ -148,6 +159,8 @@ export const workshop_system = {
     workshop_startPack(pack, options = {}) {
         if (!pack || !Array.isArray(pack.marbleTypes) || pack.marbleTypes.length === 0) return false;
         if (this.workshopState?.active && !options.replaceActive) return false;
+        if (this.round > 1 && this.workshopRun?.lastActualRound === this.round
+            && workshopAllowsRegrind(this)) return false;
         if (typeof this.phase_startGatheringPhase !== 'function') return false;
         const bypassGrind = (this.ownedRelics || []).includes('chaos_pact');
         if (bypassGrind) {
@@ -184,8 +197,10 @@ export const workshop_system = {
             this.phase_startCombatPhase();
             return true;
         }
-        const chargedRecipes = workshopCloneRecipes(options.chargedRecipes || workshopGetUsableOldAmmo(this));
-        const canDefer = options.boundary === true && chargedRecipes.length > 0;
+        const chargedRecipes = workshopBaseRecipes(this.workshopRun,
+            options.chargedRecipes || workshopGetUsableOldAmmo(this));
+        const canDefer = options.boundary === true
+            && (chargedRecipes.length > 0 || this._workshopBattleReturn?.ammo?.length > 0);
         const status = options.status || (canDefer ? 'choice' : 'ready');
         this.workshopState = workshopBuildActiveState(pack, {
             width: this.width || 400,
@@ -231,6 +246,7 @@ export const workshop_system = {
         if (!this.workshop_hasPendingPacks() || this.workshopState?.active) return false;
         const pack = this.pendingWorkshopPacks[0];
         const hasOldAmmo = workshopCanDeferBoundary(this);
+        if (hasOldAmmo && workshopAllowsRegrind(this)) return false;
         return this.workshop_startPack(pack, {
             boundary: true,
             status: hasOldAmmo ? 'choice' : 'ready',
@@ -252,9 +268,8 @@ export const workshop_system = {
         if (this._workshopActionInFlight) return false;
         const state = this.workshopState;
         if (!state?.active || !['choice', 'ready'].includes(state.status)) return false;
-        const oldAmmo = state.chargedRecipes.length > 0
-            ? workshopCloneRecipes(state.chargedRecipes)
-            : workshopGetUsableOldAmmo(this);
+        if (state.regrind) return this.workshop_cancelRegrind();
+        const oldAmmo = this._workshopBattleReturn?.ammo || workshopEffectiveOldAmmo(this, state);
         if (oldAmmo.length === 0) return false;
         const flowId = `workshop-deferred:${this._runLifecycleEpoch || 0}:${this.round || 1}:${state.packageId}`;
         if (!this.workshop_resolvePotionBeforeCombat(flowId, () => {
@@ -279,6 +294,13 @@ export const workshop_system = {
             ) + 1,
         }, { round: this.round || 1 });
         if (!Array.isArray(this.pendingWorkshopPacks)) this.pendingWorkshopPacks = [];
+        if (this._workshopBattleReturn) {
+            const queued = this.pendingWorkshopPacks.slice();
+            this.pendingWorkshopPacks.unshift(deferredPack);
+            if (this.workshop_returnToBattle(oldAmmo)) return true;
+            this.pendingWorkshopPacks = queued;
+            return false;
+        }
         this.pendingWorkshopPacks.unshift(deferredPack);
 
         this._workshopActionInFlight = true;
@@ -307,10 +329,11 @@ export const workshop_system = {
         return true;
     },
 
-    workshop_selectLaunchX(x) {
+    workshop_selectLaunchX(x, guide = null) {
         if (!workshopIsAwaitingThrow(this.workshopState) || this.workshop_isInteractionLocked()) return false;
         const width = this.width || 400;
-        this.workshopState.launchX = Math.max(16, Math.min(width - 16, Number(x) || width / 2));
+        this.workshopState.launchX = Math.max(20, Math.min(width - 20, Number(x) || width / 2));
+        this.workshopState.aimGuide = guide;
         this.workshop_renderHud();
         return true;
     },
@@ -332,6 +355,7 @@ export const workshop_system = {
             || (this.gatheringSessions || []).some(session => session && !session.isFinished)) {
             return false;
         }
+        if (this.workshopState.regrind || workshopAllowsRegrind(this)) return this.workshop_startLockedThrow();
         this._workshopLaunchInFlight = true;
         const launchX = Number.isFinite(this.workshopState.launchX)
             ? this.workshopState.launchX
@@ -361,9 +385,19 @@ export const workshop_system = {
 
     workshop_markSettled() {
         if (!this.workshopState?.active || this.workshopState.status === 'settled') return false;
+        const state = this.workshopState;
+        if (state.status === 'launched') {
+            this.ammoQueue.forEach((recipe, index) => {
+                const marble = this.marbleQueue[recipe._marbleIndex ?? index];
+                if (marble) setWorkshopOrigin(recipe, state, marble, index);
+            });
+            if (!state.regrind) this.workshop_recordPackGrind();
+        }
         const recipes = workshopCloneRecipes(this.ammoQueue);
         if (recipes.length === 0) return false;
-        this.workshopState.status = 'settled';
+        this._workshopRegrindRandom = null;
+        this._workshopRegrindFastForward = false;
+        state.status = 'settled';
         this.workshopState.recipes = recipes;
         this._marblePackGrindActive = false;
         this.isWorkshopAiming = false;
@@ -381,7 +415,17 @@ export const workshop_system = {
     workshop_confirmEmplace() {
         if (this._workshopActionInFlight || !workshopIsSettled(this.workshopState)) return false;
         const state = this.workshopState;
+        if (state.regrind) return false;
         const newRecipes = workshopCloneRecipes(state.recipes);
+        newRecipes.forEach((recipe, slot) => {
+            const index = recipe._marbleIndex;
+            const marble = this.marbleQueue[index];
+            if (!recipe._workshopOrigin && index === slot && marble
+                && marble.type === state.marbleTypes[index]
+                && (!recipe._marbleType || recipe._marbleType === marble.type)) {
+                setWorkshopOrigin(recipe, state, marble, index);
+            }
+        });
         const chargedRecipes = workshopCloneRecipes(state.chargedRecipes);
         if (newRecipes.length === 0) return false;
         const replaceAmmo = chargedRecipes.length > 0 && typeof this.sys_initReplaceAmmoPhase === 'function';
@@ -393,6 +437,10 @@ export const workshop_system = {
         // Resolving the draft may already have retried this exact emplace action.
         if (this.workshopState !== state) return true;
 
+        if (this._workshopBattleReturn && chargedRecipes.length === 0) {
+            return this.workshop_returnAfterPack(newRecipes);
+        }
+
         this._workshopActionInFlight = true;
         this.ammoQueue = newRecipes;
         this.workshopState = null;
@@ -403,10 +451,11 @@ export const workshop_system = {
         try {
             if (replaceAmmo) {
                 this._chargedAmmoQueue = chargedRecipes;
-                this.sys_initReplaceAmmoPhase();
+                this.sys_initReplaceAmmoPhase({ workshopPackComparison: this._workshopBattleReturn != null });
                 return true;
             }
             this._chargedAmmoQueue = null;
+            this.workshop_finishPackOverlay(newRecipes);
             if (typeof this.phase_startCombatPhase !== 'function') return false;
             this.phase_startCombatPhase();
             return true;
@@ -416,6 +465,7 @@ export const workshop_system = {
     },
 
     workshop_openEditor() {
+        if (this.workshopState?.regrind) return false;
         if (!workshopIsAwaitingThrow(this.workshopState) || this.workshop_isInteractionLocked()) return false;
         if (typeof this.ui_showModuleEditor !== 'function') return false;
         return this.ui_showModuleEditor();
@@ -443,6 +493,7 @@ export const workshop_system = {
         const x = Number.isFinite(this.workshopState.launchX)
             ? this.workshopState.launchX
             : (this.width || 400) / 2;
+        if (this.workshop_drawGuidedInlets(ctx)) return;
         const top = Math.max(90, (this.height || 600) * 0.17);
         const bottom = (this.height || 600) * 0.84;
         ctx.save();
@@ -469,10 +520,12 @@ export const workshop_system = {
         const phaseGathering = document.getElementById('phase-gathering');
         if (hud) hud.hidden = true;
         if (phaseGathering) {
-            phaseGathering.classList.remove('workshop-active');
+            phaseGathering.classList.remove('workshop-active', 'workshop-guided');
             delete phaseGathering.dataset.workshopStatus;
         }
-        document.body?.classList.remove('workshop-phase-active', 'workshop-suppress-external-editor');
+        if (this._workshopUsesGuides) document.getElementById('toast')?.classList.remove('toast-visible');
+        this._workshopUsesGuides = false;
+        document.body?.classList.remove('workshop-phase-active', 'workshop-suppress-external-editor', 'workshop-guidance-active');
     },
 
     workshop_handleAction(action) {
@@ -501,11 +554,24 @@ export const workshop_system = {
                 const button = event.target?.closest?.('[data-workshop-action]');
                 if (!button || button.disabled) return;
                 event.preventDefault();
-                this.workshop_handleAction(button.dataset.workshopAction);
+                if (button.dataset.workshopAction.startsWith('regrind-')) {
+                    this.workshop_handleRegrindAction(button.dataset.workshopAction, button);
+                } else {
+                    this.workshop_handleAction(button.dataset.workshopAction);
+                }
             });
         }
         if (!this._workshopKeyHandler) {
             this._workshopKeyHandler = event => {
+                if (this._workshopUsesGuides && ['ArrowLeft', 'ArrowRight'].includes(event.key)
+                    && !isEditableTarget(event.target) && this.phase === 'gathering'
+                    && this.workshopState?.status === 'ready') {
+                    event.preventDefault();
+                    const delta = event.key === 'ArrowLeft' ? -8 : 8;
+                    this.workshop_selectLaunchX(this.workshopState.launchX + delta);
+                    this.workshop_finishAimSelection();
+                    return;
+                }
                 if (!['Enter', ' ', 'Spacebar'].includes(event.key)) return;
                 if (isEditableTarget(event.target)) return;
                 if (this.phase !== 'gathering' || !this.workshopState?.active) return;
@@ -536,6 +602,10 @@ export const workshop_system = {
         const hud = this.workshop_ensureHudBinding();
         if (!hud) return;
         const state = this.workshopState;
+        if (state.regrind || this.workshop_addsPackGuidance()) {
+            this.workshop_renderRegrindHud(hud, phaseGathering);
+            return;
+        }
         const status = state.status || 'ready';
         const pendingCount = Array.isArray(this.pendingWorkshopPacks) ? this.pendingWorkshopPacks.length : 0;
         const deferredCount = Math.max(0, Number(state.deferredCount) || 0);

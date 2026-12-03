@@ -444,7 +444,7 @@ function check(condition, message) {
     'refresh rehydrates the paid skip-relic replacement once');
 }
 
-// A safe-boundary choice appears only with usable old ammo; deferral retains the exact package.
+// An unarmed start opens the pack. Armed ordinary players choose when to visit.
 {
     const withoutOld = bind(workshop_system, makeBaseGame());
     withoutOld.phase = 'combat';
@@ -467,8 +467,16 @@ function check(condition, message) {
         createdAt: 424242,
         marbleTypes: ['white', 'scatter', 'bounce'],
     })];
-    check(withOld.workshop_handleSafeBoundary() === true, 'old ammo still opens the boundary choice');
-    check(withOld.workshopState.status === 'choice', 'old ammo yields a real grind/defer choice');
+    withOld.ammoQueue = structuredClone(withOld._lastFiredAmmoSnapshot);
+    withOld.workshop_resetRegrindState();
+    check(withOld.workshop_handleSafeBoundary() === false, 'an armed ordinary round continues without a forced workshop visit');
+    check(withOld.workshopState === null && withOld.pendingWorkshopPacks[0].id === 'p-with-old'
+        && withOld.workshop_getRegrindAvailability().canOpenPack, 'the same sealed pack is available at the combat entry');
+
+    // The guided run keeps its existing boundary choice and can defer the same pack.
+    withOld._isTutorialRun = true;
+    check(withOld.workshop_handleSafeBoundary() === true, 'guided runs can still open the boundary choice');
+    check(withOld.workshopState.status === 'choice', 'the guided choice offers grind or defer');
     check(withOld.workshop_deferAndContinue() === true, 'defer button is actionable');
     check(withOld.pendingWorkshopPacks.length === 1, 'deferred package remains retrievable');
     assert.deepEqual(withOld.pendingWorkshopPacks[0].marbleTypes, ['white', 'scatter', 'bounce']);
@@ -491,6 +499,9 @@ function check(condition, message) {
 {
     const game = bind(workshop_system, makeBaseGame());
     game.phase = 'gathering';
+    game.height = 720;
+    game.workshop_resetRegrindState();
+    game.marbleQueue = ['white', 'scatter', 'bounce'].map(type => ({ type }));
     game.workshopState = workshopBuildActiveState(workshopNormalizePack({
         id: 'active-1',
         source: 'run_start',

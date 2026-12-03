@@ -1,9 +1,9 @@
 # src\game_phase.js 函数索引
 
-> 自动生成于 2026-12-04 | 总行数: 4512 | 函数数: 42 | 语言: javascript
+> 自动生成于 2026-12-04 | 总行数: 4534 | 函数数: 42 | 语言: javascript
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
-**巨型函数警告**: 本文件包含 6 个超过 200 行的函数，建议优先通过 `@section` 标记进行内部导航。
+**巨型函数警告**: 本文件包含 7 个超过 200 行的函数，建议优先通过 `@section` 标记进行内部导航。
 
 ## 函数列表
 
@@ -24,7 +24,7 @@
 | phase_advanceWave | method | `phase_advanceWave()` |  |
 | phase_switchPhase | method | `phase_switchPhase(newPhase)` |  |
 | phase_startGatheringPhase | method | `phase_startGatheringPhase()` |  |
-| phase_gathering_initPachinko_v2 | method | `phase_gathering_initPachinko_v2(shouldInherit = false)` |  |
+| phase_gathering_initPachinko_v2 | method | `phase_gathering_initPachinko_v2(shouldInherit = false)` | ⚠️ 巨型函数，见 @section 导航 |
 | phase_gathering_initPachinko | method | `phase_gathering_initPachinko(shouldInherit = false)` |  |
 | render_moduleEditorOverlay | method | `render_moduleEditorOverlay()` |  |
 | phase_gathering_initPachinko_legacy | method | `phase_gathering_initPachinko_legacy(shouldInherit = false)` | ⚠️ 巨型函数，见 @section 导航 |
@@ -55,6 +55,10 @@
 | phase_isEnemyClearable | method | `phase_isEnemyClearable(e)` |  |
 
 ## 巨型函数内部节点 (@section 标记)
+
+### phase_gathering_initPachinko_v2
+
+> **缺少 @section 标记**：此巨型函数内部没有节点标记，建议添加以提升导航精度。
 
 ### phase_gathering_initPachinko_legacy
 
