@@ -130,8 +130,11 @@ export function paintEmplacement(g, game, bx, by) {
         action:()=>game.ui_cycleCombatAmmo()});
     hot.push({id:'chamber',x:rightEdge,y:glassTop,w:end-rightEdge,h:H-glassTop,
         label:`${load.state}，${shotDescription(load.current)}。查看炮膛`,action:()=>openLoadInspection(game)});
+    if (!document.body.classList.contains('pc-mode')) {
+        label(g, '符文', bx, H - 14, B[6], { align: 'center', outline: true });
+    }
     hot.push({id:'runes',x:socketLeft,y:socketTop,w:socketRight-socketLeft,h:H-socketTop,
-        label:'设置基座符文。'+(text || '尚未镶嵌符文'),action:()=>game.ui_openRuneLauncher()});
+        label:'炼金台，配置符文。'+(text || '尚未镶嵌符文'),action:()=>game.ui_openRuneLauncher()});
     hot.push({id:'chamberGlass',x:socketLeft,y:glassTop,w:rightEdge-socketLeft,h:socketTop-glassTop,
         label:'查看炮膛，'+shotDescription(load.current),action:()=>openLoadInspection(game)});
     frameByGame.set(game,hot);

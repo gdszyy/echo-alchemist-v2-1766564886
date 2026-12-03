@@ -2318,6 +2318,10 @@ export const ui_system = {
     },
 
     meta_startRun() {
+        const summary = this.sys_getRunStateSummary({ discardInvalid: false });
+        if (summary.valid && !window.confirm(
+            `另开新局会覆盖第 ${summary.round} 回合的进度。确定另开新局吗？`
+        )) return false;
         // [局内存档] 新开一局时清除旧存档
         this.sys_clearRunState();
         this.sys_resetGame();
@@ -2343,6 +2347,10 @@ export const ui_system = {
         btn.style.display = summary.valid ? 'block' : 'none';
         btn.disabled = !summary.valid;
         btn.setAttribute('aria-disabled', summary.valid ? 'false' : 'true');
+        const startLabel = document.getElementById('meta-start-label');
+        const startHint = document.getElementById('meta-start-hint');
+        if (startLabel) startLabel.textContent = summary.valid ? '另开新局' : '开始炼成';
+        if (startHint) startHint.hidden = summary.valid;
         const roundEl = btn.querySelector('.continue-round');
         if (roundEl) roundEl.textContent = summary.valid ? `第 ${summary.round} 回合` : '无有效存档';
         if (summary.valid) {
@@ -2464,17 +2472,30 @@ export const ui_system = {
                 fateMomentContext: this.fateMomentContext ? { ...this.fateMomentContext } : null,
             }
             : { phase: 'meta' };
+        if (this._pauseTruthBookOpen) return false;
+        const fromPause = options.fromPause === true;
+        if (fromPause && !this._pauseMenuLeaseToken) return false;
         this.truthBookReturnState = options.returnState || defaultReturnState;
 
-        if (this.trainingGround && this.trainingGround.active && typeof this.trainingGround.exit === 'function') {
+        if (fromPause) {
+            // Keep the gameplay phase and its active lease throughout the book visit.
+            this._pauseTruthBookOpen = true;
+            const pause = document.getElementById('phase-pause');
+            if (pause) {
+                pause.style.display = 'none';
+                pause.style.pointerEvents = 'none';
+            }
+        } else if (this.trainingGround && this.trainingGround.active && typeof this.trainingGround.exit === 'function') {
             this.trainingGround.exit();
             this.truthBookReturnState = { phase: 'meta' };
         }
-        if (typeof this.phase_switchPhase === 'function') {
-            this.phase_switchPhase('truth_book');
-        } else {
-            this.phase = 'truth_book';
-            this.ui_updateUI();
+        if (!fromPause) {
+            if (typeof this.phase_switchPhase === 'function') {
+                this.phase_switchPhase('truth_book');
+            } else {
+                this.phase = 'truth_book';
+                this.ui_updateUI();
+            }
         }
 
         const panel = document.getElementById('phase-truth-book');
@@ -2483,6 +2504,14 @@ export const ui_system = {
             panel.style.pointerEvents = 'auto';
             panel.classList.remove('hidden-phase');
             panel.classList.add('active-phase');
+            panel.classList.toggle('is-from-pause', fromPause);
+        }
+        const close = document.getElementById('truth-book-close');
+        if (close) {
+            const label = fromPause ? '返回暂停' : '关闭真理之书';
+            close.textContent = fromPause ? label : '✕';
+            close.setAttribute('aria-label', label);
+            if (fromPause) close.focus({ preventScroll: true });
         }
         if (this.truthBook) {
             if (typeof this.truthBook.initUI === 'function') this.truthBook.initUI();
@@ -2491,6 +2520,7 @@ export const ui_system = {
     },
 
     ui_closeTruthBook() {
+        if (!this._pauseTruthBookOpen && this.phase !== 'truth_book') return false;
         if (this.truthBook) {
             this.truthBook.active = false;
             this.truthBook.currentEntry = null;
@@ -2501,7 +2531,18 @@ export const ui_system = {
             panel.style.display = 'none';
             panel.style.pointerEvents = 'none';
             panel.classList.add('hidden-phase');
-            panel.classList.remove('active-phase');
+            panel.classList.remove('active-phase', 'is-from-pause');
+        }
+        if (this._pauseTruthBookOpen) {
+            this._pauseTruthBookOpen = false;
+            this.truthBookReturnState = null;
+            const pause = document.getElementById('phase-pause');
+            if (pause) {
+                pause.style.display = 'flex';
+                pause.style.pointerEvents = 'auto';
+            }
+            document.getElementById('pause-truth-book-button')?.focus({ preventScroll: true });
+            return true;
         }
         const returnState = this.truthBookReturnState || { phase: 'meta' };
         this.truthBookReturnState = null;
@@ -2528,7 +2569,25 @@ export const ui_system = {
         }
     },
 
+    ui_handlePauseTruthBookKey(event) {
+        if (!this._pauseTruthBookOpen) return;
+        if (event.key === 'Escape') {
+            event.preventDefault();
+            event.stopPropagation();
+            this.ui_closeTruthBook();
+        } else if (event.key === 'Tab') {
+            const controls = Array.from(event.currentTarget.querySelectorAll('button:not([disabled]), input:not([disabled])'))
+                .filter(control => control.getClientRects().length > 0);
+            const boundary = event.shiftKey ? controls[0] : controls.at(-1);
+            if (event.target === boundary) {
+                event.preventDefault();
+                (event.shiftKey ? controls.at(-1) : controls[0]).focus();
+            }
+        }
+    },
+
     ui_openPause() {
+        if (this._pauseTruthBookOpen) return;
         // [BUGFIX #5] 暂停/设置面板的 DOM id 是 `phase-pause`，原代码错把它当成 `pause-overlay` 处理，
         // 导致点击「⚙️」按钮没有任何反应。这里改为正确的 id，并补上 hidden-phase / display 切换。
         const pause = document.getElementById('phase-pause');
@@ -2545,10 +2604,55 @@ export const ui_system = {
         pause.style.display = 'flex';
         pause.style.zIndex = '900';
         pause.style.pointerEvents = 'auto';
+        this.ui_setPauseSaveStatus('');
+        document.getElementById('pause-truth-book-button')?.focus({ preventScroll: true });
+        const schedule = this.sys_getRunShopScheduleState?.();
+        const merchant = document.getElementById('pause-merchant-status');
+        if (merchant) {
+            merchant.hidden = !schedule || schedule.hidden;
+            if (!merchant.hidden) {
+                merchant.textContent = !schedule.isActive ? `商人 · 第 ${schedule.nextRound} 回合到访`
+                    : schedule.remainingRounds === 1 ? '商人已到访 · 本回合结束后离开'
+                    : `商人已到访 · 至第 ${schedule.activeUntilRound} 回合结束`;
+            }
+        }
         if (typeof this.ui_syncPauseSettings === 'function') this.ui_syncPauseSettings();
     },
 
+    ui_setPauseSaveStatus(message) {
+        const status = document.getElementById('pause-save-status');
+        if (status) {
+            status.hidden = !message;
+            status.textContent = message;
+        }
+    },
+
+    ui_savePausedRun() {
+        const options = { pauseMenu: true };
+        if (!this._pauseMenuLeaseToken || this._pauseTruthBookOpen || !this.sys_getRunSavePoint(options)) {
+            this.ui_setPauseSaveStatus('此刻不能保存，请继续游戏，等本次行动结束。');
+            return false;
+        }
+        try {
+            if (this.sys_saveRunState(options) === true) return true;
+        } catch (error) {
+            console.error('[RunSave] 暂停存档失败:', error);
+        }
+        this.ui_setPauseSaveStatus('保存失败，仍在本局。');
+        return false;
+    },
+
+    ui_savePausedRunToMeta() {
+        if (!this.ui_savePausedRun()) return false;
+        this.sys_invalidateRunLifecycle('save_home');
+        this.ui?.closeDrawer?.();
+        this.ui_closePause();
+        this.phase_switchPhase('meta');
+        return true;
+    },
+
     ui_closePause() {
+        if (this._pauseTruthBookOpen) return false;
         const pause = document.getElementById('phase-pause');
         const token = this._pauseMenuLeaseToken;
         this._pauseMenuLeaseToken = null;

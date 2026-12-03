@@ -84,25 +84,6 @@ function drawTopBar(game, g, W, topH, hot) {
         hot.push({ id: 'boss', x: x0, y: 0, w: x - x0, h: topH, label: th.state === 'active' ? `首领交战中，${th.text}，生命 ${th.hp}/${th.maxHp}` : `${th.turns} 回合后首领登场`, info: true });
         x += 6;
     }
-    // 商人
-    let shop = null;
-    try { shop = typeof game.sys_getRunShopScheduleState === 'function' ? game.sys_getRunShopScheduleState() : null; } catch (_) { shop = null; }
-    if (shop && !shop.hidden) {
-        if (shop.isActive) {
-            const shopWidth = Math.max(22, touchTarget(game));
-            const c = brassButton(g, x, 2, shopWidth, topH - 4, 'active');
-            img(g, getIcon('bag', 'brass'), c.x + 2, c.y + ((c.h - 9) >> 1));
-            num(g, shop.remainingRounds || 1, c.x + 13, c.y + ((c.h - 5) >> 1), UI.textMain, { font: '3x5' });
-            hot.push({ id: 'shop', x, y: 0, w: shopWidth, h: Math.max(topH, touchTarget(game)), label: `商人已到访，${shop.remainingRounds || 1} 回合后离开，点击进入商店`, target: '#run-shop-status-open' });
-            x += shopWidth + 2;
-        } else {
-            img(g, getIcon('bag', 'slate', { dim: true }), x, cy);
-            x += 10;
-            x += num(g, shop.roundsUntilArrival, x, cy + 1, UI.textSub);
-            hot.push({ id: 'shopinfo', x: x - 16, y: 0, w: 16, h: topH, label: `商人 ${shop.roundsUntilArrival} 回合后到访`, info: true });
-        }
-    }
-
     // 右侧：暂停、倍速、屏障、碎片
     let rx = W - 2;
     const bh = topH - 4;
@@ -139,6 +120,28 @@ function drawTopBar(game, g, W, topH, hot) {
     rx -= 11;
     img(g, getIcon('shard', 'fire'), rx, cy);
     hot.push({ id: 'frags', x: rx, y: 0, w: fTw + 11, h: topH, label: `局内碎片 ${frags}（仅本局，在商人处使用）`, info: true });
+
+    const shop = game.sys_getRunShopScheduleState?.();
+    if (!shop || shop.hidden) return;
+    const space = rx - x - 4;
+    const primary = shop.isActive ? '进商店' : `商人 ${shop.roundsUntilArrival} 回合后到`;
+    const compact = shop.isActive ? '商店' : `${shop.roundsUntilArrival}轮后`;
+    const buttonPadding = shop.isActive ? 8 : 0;
+    g.save();
+    g.font = '12px sans-serif';
+    const primaryWidth = Math.ceil(g.measureText(primary).width) + buttonPadding;
+    const compactWidth = Math.ceil(g.measureText(compact).width) + buttonPadding;
+    g.restore();
+    const showPrimary = primaryWidth <= space;
+    if (shop.isActive) {
+        const shopWidth = Math.max(showPrimary ? primaryWidth : compactWidth, touchTarget(game));
+        const c = brassButton(g, x, 2, shopWidth, bh, 'active');
+        label(g, showPrimary ? primary : compact, c.x + (c.w >> 1), cy - 2, UI.textMain, { align: 'center' });
+        hot.push({ id: 'shop', x, y: 0, w: shopWidth, h: Math.max(topH, touchTarget(game)),
+            label: `进商店，商人到访至第 ${shop.activeUntilRound} 回合结束`, target: '#run-shop-status-open' });
+    } else {
+        label(g, showPrimary ? primary : compact, x, cy - 2, UI.textSub);
+    }
 }
 
 // ─── 战斗底部 ─────────────────────────────────────────────────

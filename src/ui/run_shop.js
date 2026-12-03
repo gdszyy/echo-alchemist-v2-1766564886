@@ -775,15 +775,14 @@ export const run_shop = {
         if (state.isActive) {
             const remaining = state.remainingRounds || 1;
             if (titleEl) titleEl.textContent = '商人已到访';
-            if (detailEl) detailEl.textContent = remaining <= 1 ? '下回合离开' : `${remaining} 回合后离开`;
+            if (detailEl) detailEl.textContent = remaining <= 1 ? '本回合结束后离开' : `至第 ${state.activeUntilRound} 回合结束`;
             if (btn) {
                 btn.style.display = 'inline-flex';
                 btn.disabled = false;
             }
         } else {
-            const wait = state.roundsUntilArrival || 0;
-            if (titleEl) titleEl.textContent = '商人旅程';
-            if (detailEl) detailEl.textContent = wait <= 0 ? '本回合到访' : (wait === 1 ? '下回合到访' : `${wait} 回合后到访`);
+            if (titleEl) titleEl.textContent = `商人 ${state.roundsUntilArrival} 回合后到`;
+            if (detailEl) detailEl.textContent = `第 ${state.nextRound} 回合到访`;
             if (btn) {
                 btn.style.display = 'none';
                 btn.disabled = true;

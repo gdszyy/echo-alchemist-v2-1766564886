@@ -1,6 +1,6 @@
 # src\ui_system.js 函数索引
 
-> 自动生成于 2026-12-03 | 总行数: 3717 | 函数数: 73 | 语言: javascript
+> 自动生成于 2026-12-04 | 总行数: 3821 | 函数数: 77 | 语言: javascript
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 **巨型函数警告**: 本文件包含 2 个超过 200 行的函数，建议优先通过 `@section` 标记进行内部导航。
@@ -42,7 +42,11 @@
 | ui_initEventListeners | method | `ui_initEventListeners()` |  |
 | ui_openTruthBook | method | `ui_openTruthBook(options = {})` |  |
 | ui_closeTruthBook | method | `ui_closeTruthBook()` |  |
+| ui_handlePauseTruthBookKey | method | `ui_handlePauseTruthBookKey(event)` |  |
 | ui_openPause | method | `ui_openPause()` |  |
+| ui_setPauseSaveStatus | method | `ui_setPauseSaveStatus(message)` |  |
+| ui_savePausedRun | method | `ui_savePausedRun()` |  |
+| ui_savePausedRunToMeta | method | `ui_savePausedRunToMeta()` |  |
 | ui_closePause | method | `ui_closePause()` |  |
 | ui_abandonRunToMeta | method | `ui_abandonRunToMeta()` |  |
 | ui_syncPauseSettings | method | `ui_syncPauseSettings()` |  |

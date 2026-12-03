@@ -5085,6 +5085,7 @@ class TrainingGround {
             skillChargeTempValue: game.skillChargeTempValue || 0,
             skillChargeLevel: game.skillChargeLevel || 0,
             round: game.round,
+            gameOver: game.gameOver,
             playerShield: game.playerShield,
             runFragments: game.runFragments
         };
@@ -5107,6 +5108,7 @@ class TrainingGround {
         game.skillChargeTempValue = saved.skillChargeTempValue;
         game.skillChargeLevel = saved.skillChargeLevel;
         game.round = saved.round;
+        game.gameOver = saved.gameOver;
         game.playerShield = saved.playerShield;
         game.runFragments = saved.runFragments;
         game.ui?.updateSkillPoints?.(game.skillPoints || 0);
@@ -5953,6 +5955,7 @@ class TrainingGround {
         this._captureTrainingLayoutState();
         this.active = true;
         this._captureSkillSandboxState();
+        this.game.gameOver = false;
         this.game.hasCombatWall = true; 
         this.game.phase_switchPhase('training');
         // 试炼场顶部栏桌面为 40px、移动端为 44px，重新计算 combatGridTopY
@@ -6242,7 +6245,7 @@ class TruthBook {
 
     openAlchemyTableFromTruthBook() {
         const game = this.mainGame;
-        if (!game || typeof game.ui_openRuneLauncher !== 'function') return false;
+        if (!game || game._pauseTruthBookOpen || typeof game.ui_openRuneLauncher !== 'function') return false;
         if (typeof game.ui_closeTruthBook === 'function') game.ui_closeTruthBook();
         game.ui_openRuneLauncher();
         return true;
@@ -6277,7 +6280,7 @@ class TruthBook {
         const actionButton = document.getElementById('truth-entry-action');
         if (actionButton) {
             const action = entry.action;
-            const canOpenAlchemyTable = action?.id === 'open_alchemy_table';
+            const canOpenAlchemyTable = action?.id === 'open_alchemy_table' && !this.mainGame?._pauseTruthBookOpen;
             actionButton.hidden = !canOpenAlchemyTable;
             actionButton.style.display = canOpenAlchemyTable ? 'inline-flex' : 'none';
             actionButton.textContent = canOpenAlchemyTable ? action.label : '';

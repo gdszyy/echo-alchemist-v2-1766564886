@@ -466,6 +466,7 @@ export const game_system = {
 
         // 暂停时跳过物理更新，但继续请求下一帧以保持 rAF 循环活跃
         if (this.isPaused) {
+            if (this._pauseTruthBookOpen) this.truthBook?.update();
             this._rafId = requestAnimationFrame(() => this.sys_loop());
             return;
         }
@@ -3383,7 +3384,13 @@ export const game_system = {
 
     // ==================== [局内存档] ====================
 
-    sys_getRunSavePoint() {
+    sys_getRunSavePoint({ pauseMenu = false } = {}) {
+        if (pauseMenu && (!this.isPaused || !this._pauseLeases?.has(this._pauseMenuLeaseToken)
+            || this._pauseLeases.size !== 1 || this._pauseTruthBookOpen
+            || !['combat', 'gathering'].includes(this.phase)
+            || this._moduleEditorActive || this._skillEditorForced
+            || this._potionBlockedContinuation || this._workshopActionInFlight
+            || this._workshopLaunchInFlight || this.workshopState?.status === 'launched')) return null;
         if (this.gameOver || ['shop', 'truth_book', 'gameover', 'training'].includes(this.phase)) return null;
         if (this._roundStartResolverActive || this._roundStartBannerActive || this._roundStartRelicHookDelayActive) return null;
         if (this._relicOverlaySession?.active || this._runShopSession?.active) return null;
@@ -3413,7 +3420,17 @@ export const game_system = {
             return 'gathering_idle';
         }
         if (this.phase === 'combat') {
-            if (!this._combatCheckpointReady || this.isEnemyTurn || this.enemyWaveActive || this._runeClaimPending) return null;
+            if (this.isEnemyTurn || this.enemyWaveActive || this._runeClaimPending) return null;
+            if (this._combatCheckpointReady) return 'combat_idle';
+            // Explicit exits may also serialize a settled player turn. In-flight
+            // effects and unresolved outcomes are not part of the save payload.
+            if (!pauseMenu || !this.ammoQueue?.length || this.isReloading
+                || this.isVisualEffectActive || this._continuousLaserFiring || this._laserFadeOutFrames > 0 || this.slowMotionTimer > 0
+                || this._inWallClearTriggered || this._chargeUpgradeApplied
+                || this.sonSwordQueue?.length || this.swordQis?.length || this.activeWindMatrices?.length
+                || this.fieldLootItems?.some(item => item?.active)
+                || this.runeLootItems?.some(item => item?.active)
+                || this.enemies?.some(enemy => enemy?.active && (enemy._pendingEntrance || enemy.entranceTimer > 0))) return null;
             return 'combat_idle';
         }
         return null;
@@ -3790,15 +3807,15 @@ export const game_system = {
      * @description 将当前局内关键状态序列化到 localStorage，供刷新后恢复。
      * 应在每回合结算完毕（phase_finalizeRound 末尾）调用。
      */
-    sys_saveRunState() {
+    sys_saveRunState(options) {
 
         // @section:save_checkpoint_guard - 安全点与恢复写守卫
         if (this._runStateRestoreActive) return false;
-        if (!this._retryingPotionBlockedContinuation
+        if (!options?.pauseMenu && !this._retryingPotionBlockedContinuation
             && typeof this.sys_retryPotionBlockedContinuation === 'function') {
             this.sys_retryPotionBlockedContinuation();
         }
-        const resumePoint = this.sys_getRunSavePoint();
+        const resumePoint = this.sys_getRunSavePoint(options);
         if (!resumePoint) {
             if (CONFIG.debug) console.info('[RunSave] 跳过非安全点存档', this.phase);
             return false;
@@ -4015,6 +4032,8 @@ export const game_system = {
                 round: this.round,
                 score: this.score,
                 scoreMultiplier: this.scoreMultiplier || 1.0,
+                _roundFirstShotId: this._roundFirstShotId ?? null,
+                shotIdCounter: this.shotIdCounter ?? 0,
                 // 实体
                 enemies: enemiesData,
                 projectiles: [],
@@ -4140,6 +4159,7 @@ export const game_system = {
                 skillPoints: this.skillPoints || 0,
                 activeSkills: (this.activeSkills || []).map(sk => sk.id || sk),
                 skillChargeActualValue: Number.isFinite(this.skillChargeActualValue) ? this.skillChargeActualValue : 0,
+                skillChargeTempValue: Number.isFinite(this.skillChargeTempValue) ? this.skillChargeTempValue : 0,
                 skillChargeLevel: Number.isFinite(this.skillChargeLevel) ? this.skillChargeLevel : 0,
                 windAnchors: (this.windAnchors || []).map(anchor => ({
                     ...anchor,
@@ -4159,6 +4179,7 @@ export const game_system = {
                 runRuneFragmentsGained: this.runRuneFragmentsGained || 0,
                 bossDefeatedLog: (this.bossDefeatedLog || []).slice(),
                 roundDamageHistory: (this.roundDamageHistory || []).slice(),
+                shotDamageHistory: (this.shotDamageHistory || []).slice(),
                 prevRoundDamage: this.prevRoundDamage || 0,
                 // 遗物选择计数
                 relicSelectionCount: this.relicSelectionCount || 0,
@@ -4171,6 +4192,7 @@ export const game_system = {
                 // 时间戳
                 savedAt: Date.now(),
             };
+            if (options?.pauseMenu && !this.sys_validateRunStatePayload(state).valid) return false;
             // @section:save_atomic_commit - 原子写入与结果反馈
             localStorage.setItem('echo_alchemist_run_state', JSON.stringify(state));
             if (consumeTemporaryGrant(this.saveData, state.temporaryGrant)) this.sys_saveData();
@@ -4262,6 +4284,10 @@ export const game_system = {
             this.round = state.round || 1;
             this.score = state.score || 0;
             this.scoreMultiplier = state.scoreMultiplier || 1.0;
+            this._roundFirstShotId = Number.isSafeInteger(state._roundFirstShotId)
+                && state._roundFirstShotId >= 0 ? state._roundFirstShotId : null;
+            const savedShotCounter = Number.isSafeInteger(state.shotIdCounter) ? state.shotIdCounter : 0;
+            this.shotIdCounter = Math.max(savedShotCounter, (this._roundFirstShotId ?? -1) + 1);
             this.ammoQueue = (state.ammoQueue || []).map(recipe => JSON.parse(JSON.stringify(recipe)));
 
             // --- 恢复遗物 ---
@@ -4450,7 +4476,7 @@ export const game_system = {
             this.skillPoints = state.skillPoints || 0;
             this.skillChargeActualValue = Number.isFinite(state.skillChargeActualValue) ? state.skillChargeActualValue : 0;
             this.skillChargeLevel = Number.isFinite(state.skillChargeLevel) ? state.skillChargeLevel : 0;
-            this.skillChargeTempValue = 0;
+            this.skillChargeTempValue = Number.isFinite(state.skillChargeTempValue) ? state.skillChargeTempValue : 0;
             if (typeof this.combat_skillCharge_syncLegacyState === 'function') {
                 this.combat_skillCharge_syncLegacyState();
             }
@@ -4474,6 +4500,7 @@ export const game_system = {
             this.runRuneFragmentsGained = state.runRuneFragmentsGained || 0;
             this.bossDefeatedLog = (state.bossDefeatedLog || []).slice();
             this.roundDamageHistory = (state.roundDamageHistory || []).slice();
+            this.shotDamageHistory = Array.isArray(state.shotDamageHistory) ? state.shotDamageHistory : [];
             // Older checkpoints stored recent shots, which can omit whole rounds.
             const hasDamageTotal = Number.isFinite(state.runDamageTotal) && state.runDamageTotal >= 0;
             this.runDamagePartial = !hasDamageTotal || state.runDamagePartial === true;

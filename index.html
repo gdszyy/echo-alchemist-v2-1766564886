@@ -3832,6 +3832,18 @@
             overflow-y: auto;
             background: rgba(2, 6, 23, 0.97);
         }
+        #meta-start-hint:not([hidden]) { display: block; }
+        .pause-navigation { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+        #phase-pause .pause-navigation button { flex: 1 1 115px; width: auto; justify-content: center; }
+        .pause-navigation-status { margin: 0 0 10px; font-size: 13px; }
+        #phase-truth-book.is-from-pause { z-index: 1001 !important; }
+        #phase-truth-book.is-from-pause .truth-book-close {
+            width: auto !important;
+            padding-inline: 10px;
+            white-space: nowrap;
+        }
+        body:has(#phase-truth-book.is-from-pause)
+            :is(#tutorial-overlay, #tutorial-card, #tutorial-highlight) { visibility: hidden; }
         .pause-section-title {
             font-family: 'Cinzel', serif;
             font-size: 0.65rem;
@@ -4885,7 +4897,7 @@
                 <div id="run-shop-status-fill"></div>
             </div>
         </div>
-        <button id="run-shop-status-open" type="button">商店</button>
+        <button id="run-shop-status-open" type="button">进商店</button>
     </div>
 
     <!-- Phase Title Animation (中央淡入淡出，不再缩小到左上角) -->
@@ -5003,10 +5015,10 @@
                 </div>
                 <div class="continue-round text-[10px] text-emerald-400/70 mt-0.5 font-sans tracking-wider">Round ?</div>
             </button>
-            <button onclick="game.meta_startRun()" class="btn-main w-72 py-5 mb-4 border border-indigo-400/30 shadow-[0_0_40px_rgba(79,70,229,0.2)] hover:scale-105 hover:shadow-[0_0_60px_rgba(79,70,229,0.4)] transition-all duration-300 group relative overflow-hidden bg-slate-900/80 rounded-xl">
+            <button id="meta-start-button" onclick="game.meta_startRun()" class="btn-main w-72 py-5 mb-4 border border-indigo-400/30 shadow-[0_0_40px_rgba(79,70,229,0.2)] hover:scale-105 hover:shadow-[0_0_60px_rgba(79,70,229,0.4)] transition-all duration-300 group relative overflow-hidden bg-slate-900/80 rounded-xl">
                 <div class="absolute inset-0 bg-gradient-to-r from-indigo-600/0 via-indigo-400/10 to-indigo-600/0 translate-x-[-100%] group-hover:translate-x-[100%] transition-transform duration-700"></div>
-                <span class="text-2xl font-[Cinzel] tracking-widest relative z-10 text-indigo-50 group-hover:text-white">开始炼成</span>
-
+                <span id="meta-start-label" class="text-2xl font-[Cinzel] tracking-widest relative z-10 text-indigo-50 group-hover:text-white">开始炼成</span>
+                <small id="meta-start-hint" class="relative z-10 text-sm text-slate-300">开启新局</small>
             </button>
 
             <div class="meta-shortcuts grid grid-cols-3 gap-6 w-full max-w-lg px-8">
@@ -5014,14 +5026,14 @@
                     <div class="w-12 h-12 rounded-full bg-slate-800 flex items-center justify-center mb-3 group-hover:scale-110 group-hover:bg-amber-900/20 group-hover:text-amber-400 transition-all shadow-inner">
                         <span class="text-2xl">⚒️</span>
                     </div>
-                    <span class="text-xs text-slate-400 font-bold tracking-wider group-hover:text-amber-100">炼金工坊</span>
+                    <span class="text-xs text-slate-400 font-bold tracking-wider group-hover:text-amber-100">工坊商店</span>
                 </button>
 
                 <button onclick="game.ui_openTruthBook()" class="flex flex-col items-center justify-center p-5 bg-slate-900/40 border border-slate-700/50 rounded-xl hover:bg-slate-800/60 hover:border-cyan-500/30 transition-all duration-300 group backdrop-blur-sm">
                     <div class="w-12 h-12 rounded-full bg-slate-800 flex items-center justify-center mb-3 group-hover:scale-110 group-hover:bg-cyan-900/20 group-hover:text-cyan-400 transition-all shadow-inner">
                         <span class="text-2xl">📖</span>
                     </div>
-                    <span class="text-xs text-slate-400 font-bold tracking-wider group-hover:text-cyan-100">真理之书</span>
+                    <span class="text-xs text-slate-400 font-bold tracking-wider group-hover:text-cyan-100">玩法图鉴</span>
                 </button>
 
                 <button onclick="game.trainingGround.enter()" class="flex flex-col items-center justify-center p-5 bg-slate-900/40 border border-slate-700/50 rounded-xl hover:bg-slate-800/60 hover:border-red-500/30 transition-all duration-300 group backdrop-blur-sm">
@@ -5065,7 +5077,7 @@
                 <button id="rune-tab-launcher" data-active="true" aria-selected="true" onclick="game.ui_switchRuneTab('launcher')" class="flex-1 py-2 px-2 rounded-lg text-[11px] font-bold tracking-wider transition-all duration-200 bg-purple-700/60 text-purple-100 border border-purple-500/60">⚡ 符文配置</button>
                 <button id="rune-tab-management" data-active="false" aria-selected="false" onclick="game.ui_switchRuneTab('management')" class="flex-1 py-2 px-2 rounded-lg text-[11px] font-bold tracking-wider transition-all duration-200 bg-slate-800/60 text-slate-400 border border-slate-700/40 hover:bg-slate-700/60 hover:text-slate-200">⚗️ 仓库管理</button>
                 <button id="rune-tab-potion" data-active="false" aria-selected="false" onclick="game.ui_switchRuneTab('potion')" style="display:none;" class="flex-1 py-2 px-2 rounded-lg text-[11px] font-bold tracking-wider transition-all duration-200 bg-slate-800/60 text-slate-400 border border-slate-700/40 hover:bg-slate-700/60 hover:text-slate-200">🧪 药剂</button>
-                <button id="rune-tab-codex" data-active="false" aria-selected="false" onclick="game.ui_switchRuneTab('codex')" class="flex-1 py-2 px-2 rounded-lg text-[11px] font-bold tracking-wider transition-all duration-200 bg-slate-800/60 text-slate-400 border border-slate-700/40 hover:bg-slate-700/60 hover:text-slate-200">📖 图鉴</button>
+                <button id="rune-tab-codex" data-active="false" aria-selected="false" onclick="game.ui_switchRuneTab('codex')" class="flex-1 py-2 px-2 rounded-lg text-[11px] font-bold tracking-wider transition-all duration-200 bg-slate-800/60 text-slate-400 border border-slate-700/40 hover:bg-slate-700/60 hover:text-slate-200">📖 词条图鉴</button>
             </div>
 
             <!-- 发射器内容区域 -->
@@ -5529,12 +5541,12 @@
     </div>
 
     <!-- Phase: Truth Book (Encyclopedia) -->
-    <div id="phase-truth-book" class="ui-overlay hidden-phase" style="display: none; z-index: 300; background: rgba(2, 6, 23, 0.98); pointer-events: auto;" role="dialog" aria-modal="true" aria-labelledby="truth-book-title">
+    <div id="phase-truth-book" onkeydown="game.ui_handlePauseTruthBookKey(event)" class="ui-overlay hidden-phase" style="display: none; z-index: 300; background: rgba(2, 6, 23, 0.98); pointer-events: auto;" role="dialog" aria-modal="true" aria-labelledby="truth-book-title">
         <div class="flex flex-col w-full h-full p-6">
             <!-- Header -->
             <div class="flex justify-between items-center mb-6 shrink-0">
-                <h2 id="truth-book-title" class="text-3xl font-[Cinzel] text-cyan-400 drop-shadow-[0_0_10px_rgba(34,211,238,0.5)]">真理之书</h2>
-                <button type="button" onclick="game.ui_closeTruthBook()" aria-label="关闭真理之书" class="truth-book-close w-10 h-10 flex items-center justify-center rounded-full bg-slate-800 text-slate-400 hover:bg-red-900/40 hover:text-red-400 transition-all">✕</button>
+                <h2 id="truth-book-title" class="text-3xl font-[Cinzel] text-cyan-400 drop-shadow-[0_0_10px_rgba(34,211,238,0.5)]">真理之书 <span class="text-sm text-slate-400">玩法图鉴</span></h2>
+                <button id="truth-book-close" type="button" onclick="game.ui_closeTruthBook()" aria-label="关闭真理之书" class="truth-book-close w-10 h-10 flex items-center justify-center rounded-full bg-slate-800 text-slate-400 hover:bg-red-900/40 hover:text-red-400 transition-all">✕</button>
             </div>
 
             <div class="flex flex-1 min-h-0 gap-6">
@@ -5711,6 +5723,12 @@
 
             <!-- 可滚动内容区 -->
             <div id="pause-scroll-region" class="pause-dialog-scroll flex-1 overflow-y-auto px-5" tabindex="0" aria-label="暂停菜单设置与本局信息">
+                <div class="pause-navigation">
+                    <button type="button" class="pause-setting-row" id="pause-truth-book-button" onclick="game.ui_openTruthBook({ fromPause: true })">玩法图鉴</button>
+                    <button type="button" class="pause-setting-row" id="pause-save-home-button" onclick="game.ui_savePausedRunToMeta()">保存回首页</button>
+                </div>
+                <p id="pause-save-status" class="pause-navigation-status text-amber-200" role="status" hidden></p>
+                <p id="pause-merchant-status" class="pause-navigation-status text-slate-400" hidden></p>
 
                 <!-- 设置区 -->
                 <div class="mb-6">
@@ -5901,7 +5919,7 @@ game.sys_toggleCrt = () => {
 
 // --- 美术模式（像素风 / 位图）切换：持久化后重新载入（Pixi 与样式表在启动时决定） ---
 game.sys_toggleArtMode = () => {
-    try { if (typeof game.sys_saveRunState === 'function') game.sys_saveRunState(); } catch (e) { /* best effort */ }
+    if (!game.ui_savePausedRun()) return;
     setArtModeAndReload(getArtMode() === 'pixel' ? 'bitmap' : 'pixel');
 };
 
