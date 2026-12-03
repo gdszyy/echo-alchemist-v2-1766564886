@@ -4806,7 +4806,14 @@ export const combat_system = {
                             intensity: Math.min(1.5, 0.85 + explosionRadius / 180),
                         });
                     }
-                    if (aoeResult.killed) this.spawn_addScore(other.maxHp, other);
+                    if (aoeResult.killed) {
+                        this.spawn_addScore(other.maxHp, other);
+                        // One resolved kill, same statistics/charge/reward route as a direct hit.
+                        eventBus.emit(EVENT_TYPES.COMBAT_ENEMY_KILLED, {
+                            enemy: other, maxHp: other.maxHp, shotId,
+                            damageSource: 'explosive',
+                        });
+                    }
                     
                     // --- 4. 关键：AOE 也要施加元素效果 ---
                     // 这样爆炸范围内的敌人也会被冰冻/点燃，符合直觉
