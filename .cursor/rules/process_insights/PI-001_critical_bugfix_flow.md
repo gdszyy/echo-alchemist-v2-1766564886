@@ -1,9 +1,9 @@
 ---
 id: "PI-001"
-version: "v1.7"
+version: "v1.8"
 last_updated: "2026-12-03"
 author: "tsk-b1def027-9d1"
-related_modules: ["game_phase", "ui_system", "game_system"]
+related_modules: ["game_phase", "ui_system", "game_system", "entities/enemy", "entities/projectile"]
 status: "active"
 ---
 
@@ -160,6 +160,8 @@ status: "active"
 - `specialSlots` 的生命周期横跨 `game_system.js`（重置）和 `game_phase.js`（初始化），两处必须保持一致。
 - `fieldLootItems` 必须在 `phase_combat_update` 的 LAYER 2 内渲染，不能放在 `sys_loop` 的全局渲染循环中（无阶段限制）。
 
+同一只怪连续受击时，单看盾层或一张截图均无法判断膜的时长是否正确。取实际弹体重复接触，再换一颗独立弹并调用两次无来源伤害，各自核对层数和生命。用末个可见刻、下一刻归零检验盾膜。同一时长表同时驱动命中和绘制，部分吸收也要覆盖。[七种盾的实际结算](../../../docs/design/workshop-emplacement/review/护盾终验.md)
+
 ## 版本变更日志
 
 **转屏与恢复。** 窗口监听和 `sys_resize` 以前都会重建研磨盘，改一次尺寸会重掷已保存的钉子。战斗中直接以新显示宽度替代世界宽度也会裁掉旧敌人。固定一局的物理场地后，检查 Canvas 缓冲、Pixi 叠层、透明按钮和指针四者对同一舞台矩形的映射。用异宽旧档对照裁切数量，并在投珠前后转屏校验钉子、触点和队列。[实测](../../../docs/design/full-pixel/gameplay.md)
@@ -174,3 +176,4 @@ status: "active"
 | v1.5 | 2026-04-22 | 新增坑 10：`sys_skipGrindGetRune` 未充能 `ammoQueue`，跳过研磨后子弹列表为空导致敌人回合循环 | echo-developer |
 | v1.6 | 2026-04-25 | 新增坑 11：`fieldLootItems` 渲染放在 `sys_loop` 全局循环（无阶段限制），导致宝石在 `selection` 阶段泄漏显示且无入场动画 | echo-developer |
 | v1.7 | 2026-12-03 | 记录转屏重掷钉盘、异宽存档裁切敌人及触点复验 | Codex |
+| v1.8 | 2026-12-03 | 补充盾膜时长、连续碰撞与超额蓄能的实弹检查 | Codex |

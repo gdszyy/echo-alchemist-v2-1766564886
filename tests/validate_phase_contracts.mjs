@@ -8,6 +8,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { DEFENSE_CONTACT_TIMING } from '../src/data/defense_contact_timing.js';
 
 globalThis.window ??= {};
 globalThis.document ??= { getElementById: () => null };
@@ -229,9 +230,12 @@ check(
     !has(enemy, /drawBreakCuts\(['"]livingArmor['"]/) &&
     has(enemy, /palette\.ray\s*\|\|\s*palette\.stroke/) &&
     has(enemy, /palette\.pressure\s*\|\|\s*palette\.stroke/) &&
-    has(enemy, /_livingArmorBreakTimer\s*=\s*26[\s\S]{0,120}_triggerDefenseImpactFx\(['"]livingArmor['"],\s*source,\s*26,\s*\{\s*break:\s*true/) &&
-    has(enemy, /_phaseShieldBlockTimer\s*=\s*Math\.max\(this\._phaseShieldBlockTimer\s*\|\|\s*0,\s*22\)/) &&
-    has(enemy, /_lowDamageImmuneBlockTimer\s*=\s*Math\.max\(this\._lowDamageImmuneBlockTimer\s*\|\|\s*0,\s*18\)/),
+    DEFENSE_CONTACT_TIMING.livingArmor.break === 30 &&
+    DEFENSE_CONTACT_TIMING.phaseShield.block === 26 &&
+    DEFENSE_CONTACT_TIMING.lowDamageImmune.block === 14 &&
+    has(enemy, /_livingArmorBreakTimer\s*=\s*DEFENSE_CONTACT_TIMING\.livingArmor\.break[\s\S]{0,160}_triggerDefenseImpactFx\(['"]livingArmor['"],\s*source,\s*DEFENSE_CONTACT_TIMING\.livingArmor\.break,\s*\{\s*break:\s*true/) &&
+    has(enemy, /_phaseShieldBlockTimer\s*=\s*Math\.max\(\s*this\._phaseShieldBlockTimer\s*\|\|\s*0,\s*DEFENSE_CONTACT_TIMING\.phaseShield\.block\s*\)/) &&
+    has(enemy, /_lowDamageImmuneBlockTimer\s*=\s*Math\.max\(\s*this\._lowDamageImmuneBlockTimer\s*\|\|\s*0,\s*DEFENSE_CONTACT_TIMING\.lowDamageImmune\.block\s*\)/),
     'defense block feedback records projectile-facing direction, falls back to front-facing energy shields, and keeps all shield-like types visually distinct'
 );
 check(

@@ -9,6 +9,12 @@
 *   **视觉特效**：粒子（Particle）、光束（LaserBeam）、冲击波（Shockwave）等。
 *   **掉落物**：符文掉落（RuneLoot）。
 
+## 防御命中、显示和连续碰撞
+
+`Enemy.takeDamage` 决定盾层、承伤、蓄能与生命，再把来源、吸收量和是否破裂记入各材质的 `_defenseImpactFx`。实体与像素渲染共用 `src/data/defense_contact_timing.js` 的七项持续时长。无来源的扩盾沿用自身较短的脉冲。蓄能甲抵掉部分超额伤害时也会产生完整的命中反馈。
+
+同一弹体再次贴住同一敌人的判定在 `Projectile.hitCooldowns`。两颗弹可在同一段盾光内各自扣层，两次独立的无来源伤害也能连续结算。普通盾的 `shieldHitTimer` 同时控制飘字频率。修改膜的时长时，分别验证弹体接触、层数和逐刻显示。[实弹与计时回归](../../tests/validate_approved_shield_contacts.mjs)
+
 ## 2. 架构拆分状态
 
 随着 Task 2.1 和 Task 2.2 的完成，巨型的 `entities.js` 已完成主要拆分：

@@ -2,7 +2,7 @@
   "indexed": [
     {
       "file": "src\\entities\\enemy.js",
-      "lines": 12248,
+      "lines": 12267,
       "funcs": 195,
       "sections": 29,
       "mega_funcs": 10,
@@ -387,6 +387,12 @@
       "reason": "未达阈值(行数=387<500, 函数数=5<20)"
     },
     {
+      "file": "src\\pixel\\enemy_defenses.js",
+      "lines": 348,
+      "funcs": 9,
+      "reason": "未达阈值(行数=348<500, 函数数=9<20)"
+    },
+    {
       "file": "src\\pixel\\hud_combat.js",
       "lines": 346,
       "funcs": 10,
@@ -403,6 +409,12 @@
       "lines": 313,
       "funcs": 0,
       "reason": "未达阈值(行数=313<500, 函数数=0<20)"
+    },
+    {
+      "file": "src\\pixel\\shield_membrane_atlas.js",
+      "lines": 299,
+      "funcs": 0,
+      "reason": "未达阈值(行数=299<500, 函数数=0<20)"
     },
     {
       "file": "src\\ui\\workshop_editor.js",
@@ -505,12 +517,6 @@
       "lines": 184,
       "funcs": 18,
       "reason": "未达阈值(行数=184<500, 函数数=18<20)"
-    },
-    {
-      "file": "src\\pixel\\enemy_defenses.js",
-      "lines": 182,
-      "funcs": 5,
-      "reason": "未达阈值(行数=182<500, 函数数=5<20)"
     },
     {
       "file": "src\\pixel\\emplacement.js",
@@ -805,6 +811,12 @@
       "lines": 14,
       "funcs": 1,
       "reason": "未达阈值(行数=14<500, 函数数=1<20)"
+    },
+    {
+      "file": "src\\data\\defense_contact_timing.js",
+      "lines": 10,
+      "funcs": 0,
+      "reason": "未达阈值(行数=10<500, 函数数=0<20)"
     },
     {
       "file": "src\\render\\local_audio.js",

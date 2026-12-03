@@ -4812,20 +4812,20 @@
         }
     </style>
     <!-- Phase 5A: 位图化 UI 样式覆盖层 -->
-    <link rel="stylesheet" href="src/styles/bitmap_ui.css?v=20261203-workshop-emplacement">
+    <link rel="stylesheet" href="src/styles/bitmap_ui.css?v=20261203-dark-membranes">
     <!-- 像素风：位图 url() → 程序化像素图变量（生成文件，仅像素模式由解析器同步插入，保证首帧不拉原图）
          + Tailwind 颜色 → 像素调色板（生成文件）+ 像素主题层（均按 html.art-pixel 作用域，位图模式下不生效） -->
     <script>
     if (document.documentElement.classList.contains('art-pixel')) {
-        document.write('<link rel="stylesheet" id="pixel-assets-css" href="src/styles/pixel_assets.css?v=20261203-workshop-emplacement">');
-        document.write('<link rel="stylesheet" id="pixel-palette-css" href="src/styles/pixel_palette.css?v=20261203-workshop-emplacement">');
+        document.write('<link rel="stylesheet" id="pixel-assets-css" href="src/styles/pixel_assets.css?v=20261203-dark-membranes">');
+        document.write('<link rel="stylesheet" id="pixel-palette-css" href="src/styles/pixel_palette.css?v=20261203-dark-membranes">');
     }
     </script>
-    <link rel="stylesheet" href="src/styles/pixel_theme.css?v=20261203-workshop-emplacement">
+    <link rel="stylesheet" href="src/styles/pixel_theme.css?v=20261203-dark-membranes">
     <link rel="stylesheet" href="src/styles/pixel_workshop.css">
-    <link rel="stylesheet" href="src/styles/workshop_flow.css?v=20261203-workshop-emplacement">
-    <link rel="stylesheet" href="src/styles/pixel_rooms.css?v=20261203-workshop-emplacement">
-    <link rel="stylesheet" href="src/styles/pixel_training.css?v=20261203-workshop-emplacement">
+    <link rel="stylesheet" href="src/styles/workshop_flow.css?v=20261203-dark-membranes">
+    <link rel="stylesheet" href="src/styles/pixel_rooms.css?v=20261203-dark-membranes">
+    <link rel="stylesheet" href="src/styles/pixel_training.css?v=20261203-dark-membranes">
 </head>
 <body>
 <div id="app-wrapper">
@@ -5802,7 +5802,7 @@
 
 
 <script>
-const APP_ASSET_CACHE_VERSION = '20261203-workshop-emplacement';
+const APP_ASSET_CACHE_VERSION = '20261203-dark-membranes';
 
 async function clearStaleAssetCaches() {
     if (!('caches' in window)) return;

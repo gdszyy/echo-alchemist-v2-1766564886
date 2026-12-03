@@ -7,7 +7,7 @@
 
 | 文件 | 总行数 | 函数数 | 巨型函数 | @section 标记 | 索引文件 |
 |------|--------|--------|----------|--------------|---------|
-| `src\entities\enemy.js` | 12248 | 195 | **10** | 29 | [src_entities_enemy_js_index.md](src_entities_enemy_js_index.md) |
+| `src\entities\enemy.js` | 12267 | 195 | **10** | 29 | [src_entities_enemy_js_index.md](src_entities_enemy_js_index.md) |
 | `src\systems.js` | 6664 | 104 | **2** | 14 | [src_systems_js_index.md](src_systems_js_index.md) |
 | `src\combat_system.js` | 6201 | 117 | **5** | 22 | [src_combat_system_js_index.md](src_combat_system_js_index.md) |
 | `src\entities.js` | 5493 | 108 | **2** | 23 | [src_entities_js_index.md](src_entities_js_index.md) |
@@ -50,7 +50,7 @@
 | `src\pixel\art_registry.js` | 246 | 21 | 0 | 0 | [src_pixel_art_registry_js_index.md](src_pixel_art_registry_js_index.md) |
 | `src\combat\collision_shapes.js` | 146 | 2 | 0 | 0 | [src_combat_collision_shapes_js_index.md](src_combat_collision_shapes_js_index.md) |
 
-## 未索引文件 (79 个)
+## 未索引文件 (81 个)
 
 以下文件未达到大文件阈值，不生成独立索引（可通过 `--force` 强制生成）。
 
@@ -64,9 +64,11 @@
 | `src\render\pixel_canvas.js` | 399 | 13 |
 | `src\pixel\enemy_sprites.js` | 395 | 16 |
 | `src\wave_presets.js` | 387 | 5 |
+| `src\pixel\enemy_defenses.js` | 348 | 9 |
 | `src\pixel\hud_combat.js` | 346 | 10 |
 | `src\pixel\enemy_render.js` | 339 | 11 |
 | `src\world_sim\params.js` | 313 | 0 |
+| `src\pixel\shield_membrane_atlas.js` | 299 | 0 |
 | `src\ui\workshop_editor.js` | 297 | 9 |
 | `src\pixel\launcher_render.js` | 296 | 12 |
 | `src\world_sim\climate_layer.js` | 280 | 13 |
@@ -84,7 +86,6 @@
 | `src\world_sim\engine.js` | 193 | 5 |
 | `src\world_sim\human_energy.js` | 188 | 10 |
 | `src\pixel\raster.js` | 184 | 18 |
-| `src\pixel\enemy_defenses.js` | 182 | 5 |
 | `src\pixel\emplacement.js` | 175 | 9 |
 | `src\pixel\shot_effects.js` | 174 | 6 |
 | `src\world_sim\crystal_layer.js` | 170 | 1 |
@@ -134,4 +135,5 @@
 | `src\combat\ammo_magazine.js` | 28 | 3 |
 | `src\pixel\surface_roles.js` | 26 | 1 |
 | `src\utils\perf.js` | 14 | 1 |
+| `src\data\defense_contact_timing.js` | 10 | 0 |
 | `src\render\local_audio.js` | 5 | 1 |

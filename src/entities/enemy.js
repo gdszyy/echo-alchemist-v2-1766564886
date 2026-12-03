@@ -16,6 +16,7 @@
  * - Task 2.2: 从 entities.js 中提取
  */
 import { CONFIG } from '../config.js';
+import { DEFENSE_CONTACT_TIMING } from '../data/defense_contact_timing.js';
 import { Vec2, lerp, lerpColor } from '../utils/math_utils.js';
 import { Particle, BurnEffect, ElectrocuteEffect, VenomEffect, WindMarkEffect, BounceArcEffect, ScatterBurstEffect, EchoRippleEffect } from '../effects/particles.js';
 import { getUiBitmap, DEFENSE_ICON_MAP, ENEMY_AFFIX_ICON_MAP } from '../bitmap_icons.js';
@@ -2372,8 +2373,11 @@ class Enemy {
             const venomPct = isVenom ? Math.max(0, cfg.sporeArmorVenomDamagePct ?? 0.45) : 0;
             const armorDamage = Math.min(this.livingArmorHp, Math.max(1, Math.ceil(armorMax * Math.max(pyroPct, venomPct))));
             this.livingArmorHp -= armorDamage;
-            this._livingArmorHitTimer = Math.max(this._livingArmorHitTimer || 0, 18);
-            this._triggerDefenseImpactFx('livingArmor', source, 18, { absorbed: armorDamage });
+            this._livingArmorHitTimer = Math.max(
+                this._livingArmorHitTimer || 0,
+                DEFENSE_CONTACT_TIMING.livingArmor.block
+            );
+            this._triggerDefenseImpactFx('livingArmor', source, DEFENSE_CONTACT_TIMING.livingArmor.block, { absorbed: armorDamage });
             if (gameRef && typeof gameRef.spawn_createFloatingText === 'function') {
                 gameRef.spawn_createFloatingText(this.pos.x, this.pos.y - 34, `孢子-${Math.ceil(armorDamage)}`, isVenom ? '#86efac' : '#fdba74', 12);
             }
@@ -4369,7 +4373,8 @@ class Enemy {
             duration,
             break: !!options.break,
             absorbed: Math.max(0, options.absorbed || 0),
-            membraneStack: (kind === 'shield' || kind === 'phaseShield' || kind === 'radiantAegis' || kind === 'livingArmor')
+            membraneStack: (!isPixelArtMode()
+                && (kind === 'shield' || kind === 'phaseShield' || kind === 'radiantAegis' || kind === 'livingArmor'))
                 ? _createDefenseFlowShieldMembraneStack(kind)
                 : null
         };
@@ -5051,7 +5056,7 @@ class Enemy {
 
         // @section:defense_fx_type_dispatch - 各防御层样式分发
         // @perf-impact: Shield/phase/radiant/living armor impacts use cached PNG membrane draws; other defense cuts remain short-lived Canvas strokes. No particles or persistent objects.
-        drawDefensePlate('shield', Math.max(this.shieldHitTimer, this._shieldBreakTimer), this._shieldBreakTimer > 0 ? 24 : 20, {
+        drawDefensePlate('shield', Math.max(this.shieldHitTimer, this._shieldBreakTimer), this._shieldBreakTimer > 0 ? DEFENSE_CONTACT_TIMING.shield.break : DEFENSE_CONTACT_TIMING.shield.block, {
             stroke: 'rgba(147, 197, 253, 0.98)',
             fill: 'rgba(186, 230, 253, 0.18)',
             glow: '#7dd3fc',
@@ -5068,7 +5073,7 @@ class Enemy {
             diffraction: ['rgba(125, 211, 252, 0.52)', 'rgba(216, 180, 254, 0.40)', 'rgba(253, 224, 71, 0.30)']
         }, { style: 'shield', shadow: this._shieldBreakTimer > 0 ? 15 : 13, lineWidth: 4.4, alpha: 1.0, rayAlpha: 0.72, gradientAlpha: 0.42, depthMult: this._shieldBreakTimer > 0 ? 1.18 : 1.14, spanMult: this._shieldBreakTimer > 0 ? 1.12 : 1.10, rayCount: perfLevel === 'low' ? 3 : 5, maxAbsorbBoost: 0.34, absorbDivisor: 120 });
 
-        drawDefensePlate('phaseShield', Math.max(this._phaseShieldBlockTimer, this._phaseShieldBreakTimer), this._phaseShieldBreakTimer > 0 ? 24 : 22, {
+        drawDefensePlate('phaseShield', Math.max(this._phaseShieldBlockTimer, this._phaseShieldBreakTimer), this._phaseShieldBreakTimer > 0 ? DEFENSE_CONTACT_TIMING.phaseShield.break : DEFENSE_CONTACT_TIMING.phaseShield.block, {
             stroke: 'rgba(165, 180, 252, 0.96)',
             fill: 'rgba(99, 102, 241, 0.16)',
             glow: '#818cf8',
@@ -5080,7 +5085,7 @@ class Enemy {
             gradientTail: 'rgba(109, 40, 217, 0.12)'
         }, { style: 'phase', shadow: this._phaseShieldBreakTimer > 0 ? 15 : 13, lineWidth: this._phaseShieldBreakTimer > 0 ? 4.0 : 3.6, alpha: 1.0, rayAlpha: 0.74, gradientAlpha: 0.44, depthMult: this._phaseShieldBreakTimer > 0 ? 1.17 : 1.13, spanMult: this._phaseShieldBreakTimer > 0 ? 1.10 : 1.08, rayCount: perfLevel === 'low' ? 3 : 5, maxAbsorbBoost: 0.30, absorbDivisor: 125 });
 
-        drawDefensePlate('ward', Math.max(this._wardBlockTimer, this._wardBreakTimer), this._wardBreakTimer > 0 ? 24 : 22, {
+        drawDefensePlate('ward', Math.max(this._wardBlockTimer, this._wardBreakTimer), this._wardBreakTimer > 0 ? DEFENSE_CONTACT_TIMING.ward.break : DEFENSE_CONTACT_TIMING.ward.block, {
             stroke: 'rgba(103, 232, 249, 0.98)',
             fill: 'rgba(14, 165, 233, 0.18)',
             glow: '#22d3ee',
@@ -5090,9 +5095,9 @@ class Enemy {
             gradientCore: 'rgba(103, 232, 249, 0.80)',
             gradientTail: 'rgba(8, 145, 178, 0.12)'
         }, { style: 'ward', shadow: this._wardBreakTimer > 0 ? 18 : 14, lineWidth: this._wardBreakTimer > 0 ? 4.1 : 3.4, alpha: 1.0, rayAlpha: 0.96, gradientAlpha: 0.50, depthMult: 1.10, spanMult: 1.10 });
-        drawBreakCuts('ward', this._wardBreakTimer, 24, 'rgba(103, 232, 249, 0.9)', 4);
+        drawBreakCuts('ward', this._wardBreakTimer, DEFENSE_CONTACT_TIMING.ward.break, 'rgba(103, 232, 249, 0.9)', 4);
 
-        drawDefensePlate('radiantAegis', Math.max(this._radiantAegisPulseTimer, this._radiantAegisBreakTimer), this._radiantAegisBreakTimer > 0 ? 28 : 24, {
+        drawDefensePlate('radiantAegis', Math.max(this._radiantAegisPulseTimer, this._radiantAegisBreakTimer), this._radiantAegisBreakTimer > 0 ? DEFENSE_CONTACT_TIMING.radiantAegis.break : DEFENSE_CONTACT_TIMING.radiantAegis.block, {
             stroke: 'rgba(165, 243, 252, 0.95)',
             fill: 'rgba(167, 139, 250, 0.15)',
             glow: this._radiantAegisBreakTimer > 0 ? '#f0abfc' : '#67e8f9',
@@ -5104,7 +5109,7 @@ class Enemy {
             gradientTail: 'rgba(167, 139, 250, 0.14)'
         }, { style: 'radiant', shadow: this._radiantAegisBreakTimer > 0 ? 17 : 15, lineWidth: this._radiantAegisBreakTimer > 0 ? 4.2 : 3.5, alpha: 1.0, rayAlpha: 0.96, gradientAlpha: 0.52, depthMult: this._radiantAegisBreakTimer > 0 ? 1.20 : 1.16, spanMult: this._radiantAegisBreakTimer > 0 ? 1.13 : 1.10 });
 
-        drawDefensePlate('energyArmor', this._energyArmorBlockTimer, 20, {
+        drawDefensePlate('energyArmor', this._energyArmorBlockTimer, DEFENSE_CONTACT_TIMING.energyArmor.block, {
             stroke: 'rgba(251, 191, 36, 0.94)',
             fill: 'rgba(251, 191, 36, 0.18)',
             glow: '#facc15',
@@ -5115,7 +5120,7 @@ class Enemy {
             gradientTail: 'rgba(217, 119, 6, 0.14)'
         }, { style: 'energy', shadow: 16, lineWidth: 3.9, alpha: 1.0, rayAlpha: 0.94, gradientAlpha: 0.50, depthMult: 1.22, spanMult: 1.12 });
 
-        drawDefensePlate('livingArmor', Math.max(this._livingArmorHitTimer, this._livingArmorBreakTimer), this._livingArmorBreakTimer > 0 ? 26 : 22, {
+        drawDefensePlate('livingArmor', Math.max(this._livingArmorHitTimer, this._livingArmorBreakTimer), this._livingArmorBreakTimer > 0 ? DEFENSE_CONTACT_TIMING.livingArmor.break : DEFENSE_CONTACT_TIMING.livingArmor.block, {
             stroke: 'rgba(190, 242, 100, 0.92)',
             fill: 'rgba(132, 204, 22, 0.16)',
             glow: '#bef264',
@@ -5126,7 +5131,7 @@ class Enemy {
             gradientTail: 'rgba(101, 163, 13, 0.12)'
         }, { style: 'living', shadow: this._livingArmorBreakTimer > 0 ? 15 : 13, lineWidth: this._livingArmorBreakTimer > 0 ? 3.8 : 3.4, alpha: 0.98, rayAlpha: 0.88, gradientAlpha: 0.46, depthMult: this._livingArmorBreakTimer > 0 ? 1.12 : 1.04, spanMult: 1.08 });
 
-        drawDefensePlate('lowDamageImmune', this._lowDamageImmuneBlockTimer, 18, {
+        drawDefensePlate('lowDamageImmune', this._lowDamageImmuneBlockTimer, DEFENSE_CONTACT_TIMING.lowDamageImmune.block, {
             stroke: 'rgba(203, 213, 225, 0.94)',
             fill: 'rgba(71, 85, 105, 0.18)',
             glow: '#cbd5e1',
@@ -8661,15 +8666,15 @@ class Enemy {
                 this.wardBarrier -= absorbed;
                 actualDamage -= absorbed;
                 recordDefenseBlock('ward', absorbed);
-                this._wardBlockTimer = 22;
-                this._triggerDefenseImpactFx('ward', source, 22, { absorbed });
+                this._wardBlockTimer = DEFENSE_CONTACT_TIMING.ward.block;
+                this._triggerDefenseImpactFx('ward', source, DEFENSE_CONTACT_TIMING.ward.block, { absorbed });
                 if (typeof game !== 'undefined') {
                     game.spawn_createFloatingText(this.pos.x, this.pos.y - 18, `🔷-${Math.ceil(absorbed)}`, '#67e8f9');
                 }
                 if (this.wardBarrier <= 0) {
                     this.wardBrokenThisTurn = true;
-                    this._wardBreakTimer = 24;
-                    this._triggerDefenseImpactFx('ward', source, 24, { break: true, absorbed });
+                    this._wardBreakTimer = DEFENSE_CONTACT_TIMING.ward.break;
+                    this._triggerDefenseImpactFx('ward', source, DEFENSE_CONTACT_TIMING.ward.break, { break: true, absorbed });
                     if (typeof game !== 'undefined') {
                         game.spawn_createParticle(this.pos.x, this.pos.y, '#67e8f9', 'spark');
                         game.spawn_createFloatingText(this.pos.x, this.pos.y - 36, '🔷破盾', '#22d3ee');
@@ -8698,8 +8703,8 @@ class Enemy {
                 const armorDamage = Math.min(this.livingArmorHp, actualDamage);
                 this.livingArmorHp -= armorDamage;
                 recordDefenseBlock('livingArmor', armorDamage);
-                this._livingArmorHitTimer = 22;
-                this._triggerDefenseImpactFx('livingArmor', source, 22, { absorbed: armorDamage });
+                this._livingArmorHitTimer = DEFENSE_CONTACT_TIMING.livingArmor.block;
+                this._triggerDefenseImpactFx('livingArmor', source, DEFENSE_CONTACT_TIMING.livingArmor.block, { absorbed: armorDamage });
                 if (typeof game !== 'undefined') {
                     game.spawn_createFloatingText(this.pos.x, this.pos.y - 26, `活甲-${Math.ceil(armorDamage)}`, '#bef264', 12);
                 }
@@ -8707,8 +8712,8 @@ class Enemy {
                     this.livingArmorHp = 0;
                     this.livingArmorMax = 0;
                     this.livingArmorBroken = true;
-                    this._livingArmorBreakTimer = 26;
-                    this._triggerDefenseImpactFx('livingArmor', source, 26, { break: true, absorbed: armorDamage });
+                    this._livingArmorBreakTimer = DEFENSE_CONTACT_TIMING.livingArmor.break;
+                    this._triggerDefenseImpactFx('livingArmor', source, DEFENSE_CONTACT_TIMING.livingArmor.break, { break: true, absorbed: armorDamage });
                     if (typeof this._onLivingArmorBroken === 'function') {
                         this._onLivingArmorBroken(gameRef, source);
                     }
@@ -8732,8 +8737,11 @@ class Enemy {
             this.energyArmorShield -= absorbed;
             actualDamage -= absorbed;
             recordDefenseBlock('energyArmor', absorbed);
-            this._energyArmorBlockTimer = Math.max(this._energyArmorBlockTimer || 0, 20);
-            this._triggerDefenseImpactFx('energyArmor', source, 20, { absorbed });
+            this._energyArmorBlockTimer = Math.max(
+                this._energyArmorBlockTimer || 0,
+                DEFENSE_CONTACT_TIMING.energyArmor.block
+            );
+            this._triggerDefenseImpactFx('energyArmor', source, DEFENSE_CONTACT_TIMING.energyArmor.block, { absorbed });
             if (typeof game !== 'undefined') {
                 game.spawn_createFloatingText(this.pos.x, this.pos.y - 30, `蓄盾-${Math.ceil(absorbed)}`, '#fbbf24', 12);
             }
@@ -8750,16 +8758,16 @@ class Enemy {
                 this.radiantAegis -= absorbed;
                 actualDamage -= absorbed;
                 recordDefenseBlock('radiantAegis', absorbed);
-                this._radiantAegisPulseTimer = 24;
-                this._triggerDefenseImpactFx('radiantAegis', source, 24, { absorbed });
+                this._radiantAegisPulseTimer = DEFENSE_CONTACT_TIMING.radiantAegis.block;
+                this._triggerDefenseImpactFx('radiantAegis', source, DEFENSE_CONTACT_TIMING.radiantAegis.block, { absorbed });
                 if (typeof game !== 'undefined') {
                     game.spawn_createFloatingText(this.pos.x, this.pos.y - 28, `✦-${Math.ceil(absorbed)}`, '#a5f3fc');
                 }
                 if (this.radiantAegis <= 0) {
                     this.radiantAegis = 0;
                     this.radiantAegisBroken = true;
-                    this._radiantAegisBreakTimer = 28;
-                    this._triggerDefenseImpactFx('radiantAegis', source, 28, { break: true, absorbed });
+                    this._radiantAegisBreakTimer = DEFENSE_CONTACT_TIMING.radiantAegis.break;
+                    this._triggerDefenseImpactFx('radiantAegis', source, DEFENSE_CONTACT_TIMING.radiantAegis.break, { break: true, absorbed });
                     if (typeof game !== 'undefined') {
                         game.spawn_createFloatingText(this.pos.x, this.pos.y - 48, '✦破碎', '#f0abfc');
                         game.spawn_createParticle(this.pos.x, this.pos.y, '#f0abfc', 'spark');
@@ -8796,11 +8804,14 @@ class Enemy {
                     ? (this._phaseShieldBlockTimer || 0) <= 0
                     : this.shieldHitTimer <= 0;
                 if (isPhaseShieldBlock) {
-                    this._phaseShieldBlockTimer = Math.max(this._phaseShieldBlockTimer || 0, 22);
-                    this._triggerDefenseImpactFx('phaseShield', source, 22, { absorbed: shieldBlocked });
+                    this._phaseShieldBlockTimer = Math.max(
+                        this._phaseShieldBlockTimer || 0,
+                        DEFENSE_CONTACT_TIMING.phaseShield.block
+                    );
+                    this._triggerDefenseImpactFx('phaseShield', source, DEFENSE_CONTACT_TIMING.phaseShield.block, { absorbed: shieldBlocked });
                 } else {
-                    this.shieldHitTimer = Math.max(this.shieldHitTimer, 20);
-                    this._triggerDefenseImpactFx('shield', source, 20, { absorbed: shieldBlocked });
+                    this.shieldHitTimer = Math.max(this.shieldHitTimer, DEFENSE_CONTACT_TIMING.shield.block);
+                    this._triggerDefenseImpactFx('shield', source, DEFENSE_CONTACT_TIMING.shield.block, { absorbed: shieldBlocked });
                 }
                 if (shouldShowShieldText) {
                     if (typeof game !== 'undefined') {
@@ -8815,11 +8826,11 @@ class Enemy {
                     // 移除护盾词条
                     this.affixes = this.affixes.filter(a => a !== 'shield');
                     if (isPhaseShieldBlock) {
-                        this._phaseShieldBreakTimer = 24;
-                        this._triggerDefenseImpactFx('phaseShield', source, 24, { break: true });
+                        this._phaseShieldBreakTimer = DEFENSE_CONTACT_TIMING.phaseShield.break;
+                        this._triggerDefenseImpactFx('phaseShield', source, DEFENSE_CONTACT_TIMING.phaseShield.break, { break: true });
                     } else {
-                        this._shieldBreakTimer = 24;
-                        this._triggerDefenseImpactFx('shield', source, 24, { break: true });
+                        this._shieldBreakTimer = DEFENSE_CONTACT_TIMING.shield.break;
+                        this._triggerDefenseImpactFx('shield', source, DEFENSE_CONTACT_TIMING.shield.break, { break: true });
                     }
                     if (typeof game !== 'undefined') {
                         const breakIcon = getUiBitmap(DEFENSE_ICON_MAP[isPhaseShieldBlock ? 'phaseShield' : 'shield']);
@@ -8913,6 +8924,11 @@ class Enemy {
                 const overflow = actualDamage - threshold;
                 actualDamage = threshold;
                 recordDefenseBlock('energyArmor', overflow);
+                this._energyArmorBlockTimer = Math.max(
+                    this._energyArmorBlockTimer || 0,
+                    DEFENSE_CONTACT_TIMING.energyArmor.block
+                );
+                this._triggerDefenseImpactFx('energyArmor', source, DEFENSE_CONTACT_TIMING.energyArmor.block, { absorbed: overflow });
                 const cap = Math.max(1, this.maxHp * (afx.energyArmorShieldCapPct || 1.0));
                 this.energyArmorShield = Math.min(cap, (this.energyArmorShield || 0) + overflow);
                 if (typeof game !== 'undefined') {
@@ -8926,8 +8942,11 @@ class Enemy {
             const threshold = Math.max(1, this.maxHp * ((CONFIG.balance.affixes && CONFIG.balance.affixes.lowDamageImmunePct) || 0.05));
             if (actualDamage < threshold) {
                 recordDefenseBlock('lowDamageImmune', actualDamage);
-                this._lowDamageImmuneBlockTimer = Math.max(this._lowDamageImmuneBlockTimer || 0, 18);
-                this._triggerDefenseImpactFx('lowDamageImmune', source, 18, { absorbed: actualDamage });
+                this._lowDamageImmuneBlockTimer = Math.max(
+                    this._lowDamageImmuneBlockTimer || 0,
+                    DEFENSE_CONTACT_TIMING.lowDamageImmune.block
+                );
+                this._triggerDefenseImpactFx('lowDamageImmune', source, DEFENSE_CONTACT_TIMING.lowDamageImmune.block, { absorbed: actualDamage });
                 if (typeof game !== 'undefined') {
                     game.spawn_createFloatingText(this.pos.x, this.pos.y - 24, '过低', '#94a3b8', 12);
                 }

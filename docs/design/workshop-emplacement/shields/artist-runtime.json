@@ -1,0 +1,869 @@
+[
+  {
+    "tier": "high",
+    "s": 0.6666666666666666,
+    "outcomes": [
+      [
+        9,
+        130,
+        1,
+        20
+      ],
+      [
+        45,
+        110,
+        0,
+        20
+      ]
+    ],
+    "contacts": [
+      {
+        "kind": "shield",
+        "shape": "1x1",
+        "left": 0,
+        "right": 362,
+        "alpha": 37468,
+        "actualChanged": 355
+      },
+      {
+        "kind": "phaseShield",
+        "shape": "1x1",
+        "left": 0,
+        "right": 403,
+        "alpha": 41220,
+        "actualChanged": 392
+      },
+      {
+        "kind": "radiantAegis",
+        "shape": "1x1",
+        "left": 0,
+        "right": 426,
+        "alpha": 50848,
+        "actualChanged": 427
+      },
+      {
+        "kind": "ward",
+        "shape": "1x1",
+        "left": 0,
+        "right": 370,
+        "alpha": 37910,
+        "actualChanged": 363
+      },
+      {
+        "kind": "energyArmor",
+        "shape": "1x1",
+        "left": 0,
+        "right": 328,
+        "alpha": 34394,
+        "actualChanged": 327
+      },
+      {
+        "kind": "livingArmor",
+        "shape": "1x1",
+        "left": 0,
+        "right": 391,
+        "alpha": 42692,
+        "actualChanged": 377
+      },
+      {
+        "kind": "lowDamageImmune",
+        "shape": "1x1",
+        "left": 0,
+        "right": 327,
+        "alpha": 32594,
+        "actualChanged": 326
+      }
+    ],
+    "series": [
+      {
+        "t": 2,
+        "hp": 150,
+        "charges": 2,
+        "block": 0,
+        "fracture": 0,
+        "left": 0,
+        "right": 0,
+        "alpha": 0,
+        "actualChanged": 0
+      },
+      {
+        "t": 9,
+        "hp": 130,
+        "charges": 1,
+        "block": 26,
+        "fracture": 0,
+        "left": 0,
+        "right": 362,
+        "alpha": 37468,
+        "actualChanged": 355
+      },
+      {
+        "t": 14,
+        "hp": 130,
+        "charges": 1,
+        "block": 21,
+        "fracture": 0,
+        "left": 0,
+        "right": 357,
+        "alpha": 30251,
+        "actualChanged": 354
+      },
+      {
+        "t": 34,
+        "hp": 130,
+        "charges": 1,
+        "block": 1,
+        "fracture": 0,
+        "left": 0,
+        "right": 180,
+        "alpha": 1111,
+        "actualChanged": 283
+      },
+      {
+        "t": 35,
+        "hp": 130,
+        "charges": 1,
+        "block": 0,
+        "fracture": 0,
+        "left": 0,
+        "right": 0,
+        "alpha": 0,
+        "actualChanged": 0
+      },
+      {
+        "t": 45,
+        "hp": 110,
+        "charges": 0,
+        "block": 26,
+        "fracture": 28,
+        "left": 0,
+        "right": 404,
+        "alpha": 41796,
+        "actualChanged": 405
+      },
+      {
+        "t": 50,
+        "hp": 110,
+        "charges": 0,
+        "block": 21,
+        "fracture": 23,
+        "left": 0,
+        "right": 392,
+        "alpha": 34221,
+        "actualChanged": 405
+      },
+      {
+        "t": 72,
+        "hp": 110,
+        "charges": 0,
+        "block": 0,
+        "fracture": 1,
+        "left": 0,
+        "right": 198,
+        "alpha": 1240,
+        "actualChanged": 318
+      },
+      {
+        "t": 73,
+        "hp": 110,
+        "charges": 0,
+        "block": 0,
+        "fracture": 0,
+        "left": 0,
+        "right": 0,
+        "alpha": 0,
+        "actualChanged": 0
+      },
+      {
+        "t": 85,
+        "hp": 110,
+        "charges": 0,
+        "block": 0,
+        "fracture": 0,
+        "left": 0,
+        "right": 0,
+        "alpha": 0,
+        "actualChanged": 0
+      }
+    ],
+    "shapes": [
+      {
+        "name": "deflector",
+        "key": "shape_deflector_2x1",
+        "left": 0,
+        "right": 779,
+        "alpha": 87503,
+        "actualChanged": 719
+      },
+      {
+        "name": "prism",
+        "key": "shape_prism_1x3",
+        "left": 0,
+        "right": 539,
+        "alpha": 35910,
+        "actualChanged": 486
+      },
+      {
+        "name": "carrier",
+        "key": "shape_carrier_3x2",
+        "left": 0,
+        "right": 2313,
+        "alpha": 320543,
+        "actualChanged": 2329
+      }
+    ],
+    "cutFrames": [
+      {
+        "phase": "\u5f85\u673a",
+        "left": 0,
+        "right": 0,
+        "alpha": 0,
+        "actualChanged": 0
+      },
+      {
+        "phase": "\u62e6\u622a",
+        "left": 0,
+        "right": 370,
+        "alpha": 37910,
+        "actualChanged": 363
+      },
+      {
+        "phase": "\u7834\u88c2",
+        "left": 0,
+        "right": 439,
+        "alpha": 46198,
+        "actualChanged": 434
+      },
+      {
+        "phase": "\u6d88\u6563",
+        "left": 0,
+        "right": 0,
+        "alpha": 0,
+        "actualChanged": 0
+      }
+    ],
+    "dynamics": [
+      {
+        "phase": "\u8d77\u59cb",
+        "shieldHP": 0,
+        "hp": 150,
+        "clock": 0,
+        "left": 0,
+        "right": 0,
+        "alpha": 0,
+        "actualChanged": 0
+      },
+      {
+        "phase": "\u53d7\u51fb",
+        "shieldHP": 15,
+        "hp": 120,
+        "absorbed": 15,
+        "clock": 16,
+        "left": 0,
+        "right": 328,
+        "alpha": 34394,
+        "actualChanged": 327
+      },
+      {
+        "phase": "\u7b2c 15 \u523b",
+        "shieldHP": 15,
+        "hp": 120,
+        "absorbed": 15,
+        "clock": 1,
+        "left": 0,
+        "right": 215,
+        "alpha": 1925,
+        "actualChanged": 284
+      },
+      {
+        "phase": "\u7b2c 16 \u523b",
+        "shieldHP": 15,
+        "hp": 120,
+        "absorbed": 15,
+        "clock": 0,
+        "left": 0,
+        "right": 0,
+        "alpha": 0,
+        "actualChanged": 0
+      }
+    ]
+  },
+  {
+    "tier": "medium",
+    "s": 0.6666666666666666,
+    "outcomes": [
+      [
+        9,
+        130,
+        1,
+        20
+      ],
+      [
+        45,
+        110,
+        0,
+        20
+      ]
+    ],
+    "contacts": [
+      {
+        "kind": "shield",
+        "shape": "1x1",
+        "left": 0,
+        "right": 362,
+        "alpha": 37468,
+        "actualChanged": 355
+      },
+      {
+        "kind": "phaseShield",
+        "shape": "1x1",
+        "left": 0,
+        "right": 403,
+        "alpha": 41220,
+        "actualChanged": 392
+      },
+      {
+        "kind": "radiantAegis",
+        "shape": "1x1",
+        "left": 0,
+        "right": 426,
+        "alpha": 50848,
+        "actualChanged": 427
+      },
+      {
+        "kind": "ward",
+        "shape": "1x1",
+        "left": 0,
+        "right": 370,
+        "alpha": 37910,
+        "actualChanged": 363
+      },
+      {
+        "kind": "energyArmor",
+        "shape": "1x1",
+        "left": 0,
+        "right": 328,
+        "alpha": 34394,
+        "actualChanged": 327
+      },
+      {
+        "kind": "livingArmor",
+        "shape": "1x1",
+        "left": 0,
+        "right": 391,
+        "alpha": 42692,
+        "actualChanged": 377
+      },
+      {
+        "kind": "lowDamageImmune",
+        "shape": "1x1",
+        "left": 0,
+        "right": 327,
+        "alpha": 32594,
+        "actualChanged": 326
+      }
+    ],
+    "series": [
+      {
+        "t": 2,
+        "hp": 150,
+        "charges": 2,
+        "block": 0,
+        "fracture": 0,
+        "left": 0,
+        "right": 0,
+        "alpha": 0,
+        "actualChanged": 0
+      },
+      {
+        "t": 9,
+        "hp": 130,
+        "charges": 1,
+        "block": 26,
+        "fracture": 0,
+        "left": 0,
+        "right": 362,
+        "alpha": 37468,
+        "actualChanged": 355
+      },
+      {
+        "t": 14,
+        "hp": 130,
+        "charges": 1,
+        "block": 21,
+        "fracture": 0,
+        "left": 0,
+        "right": 357,
+        "alpha": 30251,
+        "actualChanged": 354
+      },
+      {
+        "t": 34,
+        "hp": 130,
+        "charges": 1,
+        "block": 1,
+        "fracture": 0,
+        "left": 0,
+        "right": 180,
+        "alpha": 1111,
+        "actualChanged": 283
+      },
+      {
+        "t": 35,
+        "hp": 130,
+        "charges": 1,
+        "block": 0,
+        "fracture": 0,
+        "left": 0,
+        "right": 0,
+        "alpha": 0,
+        "actualChanged": 0
+      },
+      {
+        "t": 45,
+        "hp": 110,
+        "charges": 0,
+        "block": 26,
+        "fracture": 28,
+        "left": 0,
+        "right": 404,
+        "alpha": 41796,
+        "actualChanged": 405
+      },
+      {
+        "t": 50,
+        "hp": 110,
+        "charges": 0,
+        "block": 21,
+        "fracture": 23,
+        "left": 0,
+        "right": 392,
+        "alpha": 34221,
+        "actualChanged": 405
+      },
+      {
+        "t": 72,
+        "hp": 110,
+        "charges": 0,
+        "block": 0,
+        "fracture": 1,
+        "left": 0,
+        "right": 198,
+        "alpha": 1240,
+        "actualChanged": 318
+      },
+      {
+        "t": 73,
+        "hp": 110,
+        "charges": 0,
+        "block": 0,
+        "fracture": 0,
+        "left": 0,
+        "right": 0,
+        "alpha": 0,
+        "actualChanged": 0
+      },
+      {
+        "t": 85,
+        "hp": 110,
+        "charges": 0,
+        "block": 0,
+        "fracture": 0,
+        "left": 0,
+        "right": 0,
+        "alpha": 0,
+        "actualChanged": 0
+      }
+    ],
+    "shapes": [
+      {
+        "name": "deflector",
+        "key": "shape_deflector_2x1",
+        "left": 0,
+        "right": 779,
+        "alpha": 87503,
+        "actualChanged": 719
+      },
+      {
+        "name": "prism",
+        "key": "shape_prism_1x3",
+        "left": 0,
+        "right": 539,
+        "alpha": 35910,
+        "actualChanged": 486
+      },
+      {
+        "name": "carrier",
+        "key": "shape_carrier_3x2",
+        "left": 0,
+        "right": 2313,
+        "alpha": 320543,
+        "actualChanged": 2329
+      }
+    ],
+    "cutFrames": [
+      {
+        "phase": "\u5f85\u673a",
+        "left": 0,
+        "right": 0,
+        "alpha": 0,
+        "actualChanged": 0
+      },
+      {
+        "phase": "\u62e6\u622a",
+        "left": 0,
+        "right": 370,
+        "alpha": 37910,
+        "actualChanged": 363
+      },
+      {
+        "phase": "\u7834\u88c2",
+        "left": 0,
+        "right": 439,
+        "alpha": 46198,
+        "actualChanged": 434
+      },
+      {
+        "phase": "\u6d88\u6563",
+        "left": 0,
+        "right": 0,
+        "alpha": 0,
+        "actualChanged": 0
+      }
+    ],
+    "dynamics": [
+      {
+        "phase": "\u8d77\u59cb",
+        "shieldHP": 0,
+        "hp": 150,
+        "clock": 0,
+        "left": 0,
+        "right": 0,
+        "alpha": 0,
+        "actualChanged": 0
+      },
+      {
+        "phase": "\u53d7\u51fb",
+        "shieldHP": 15,
+        "hp": 120,
+        "absorbed": 15,
+        "clock": 16,
+        "left": 0,
+        "right": 328,
+        "alpha": 34394,
+        "actualChanged": 327
+      },
+      {
+        "phase": "\u7b2c 15 \u523b",
+        "shieldHP": 15,
+        "hp": 120,
+        "absorbed": 15,
+        "clock": 1,
+        "left": 0,
+        "right": 215,
+        "alpha": 1925,
+        "actualChanged": 284
+      },
+      {
+        "phase": "\u7b2c 16 \u523b",
+        "shieldHP": 15,
+        "hp": 120,
+        "absorbed": 15,
+        "clock": 0,
+        "left": 0,
+        "right": 0,
+        "alpha": 0,
+        "actualChanged": 0
+      }
+    ]
+  },
+  {
+    "tier": "low",
+    "s": 0.6666666666666666,
+    "outcomes": [
+      [
+        9,
+        130,
+        1,
+        20
+      ],
+      [
+        45,
+        110,
+        0,
+        20
+      ]
+    ],
+    "contacts": [
+      {
+        "kind": "shield",
+        "shape": "1x1",
+        "left": 0,
+        "right": 303,
+        "alpha": 36920,
+        "actualChanged": 297
+      },
+      {
+        "kind": "phaseShield",
+        "shape": "1x1",
+        "left": 0,
+        "right": 328,
+        "alpha": 43726,
+        "actualChanged": 320
+      },
+      {
+        "kind": "radiantAegis",
+        "shape": "1x1",
+        "left": 0,
+        "right": 369,
+        "alpha": 54189,
+        "actualChanged": 367
+      },
+      {
+        "kind": "ward",
+        "shape": "1x1",
+        "left": 0,
+        "right": 292,
+        "alpha": 39995,
+        "actualChanged": 287
+      },
+      {
+        "kind": "energyArmor",
+        "shape": "1x1",
+        "left": 0,
+        "right": 265,
+        "alpha": 37391,
+        "actualChanged": 259
+      },
+      {
+        "kind": "livingArmor",
+        "shape": "1x1",
+        "left": 0,
+        "right": 310,
+        "alpha": 44650,
+        "actualChanged": 303
+      },
+      {
+        "kind": "lowDamageImmune",
+        "shape": "1x1",
+        "left": 0,
+        "right": 261,
+        "alpha": 35272,
+        "actualChanged": 257
+      }
+    ],
+    "series": [
+      {
+        "t": 2,
+        "hp": 150,
+        "charges": 2,
+        "block": 0,
+        "fracture": 0,
+        "left": 0,
+        "right": 0,
+        "alpha": 0,
+        "actualChanged": 0
+      },
+      {
+        "t": 9,
+        "hp": 130,
+        "charges": 1,
+        "block": 26,
+        "fracture": 0,
+        "left": 0,
+        "right": 303,
+        "alpha": 36920,
+        "actualChanged": 297
+      },
+      {
+        "t": 14,
+        "hp": 130,
+        "charges": 1,
+        "block": 21,
+        "fracture": 0,
+        "left": 0,
+        "right": 303,
+        "alpha": 29714,
+        "actualChanged": 297
+      },
+      {
+        "t": 34,
+        "hp": 130,
+        "charges": 1,
+        "block": 1,
+        "fracture": 0,
+        "left": 0,
+        "right": 181,
+        "alpha": 1167,
+        "actualChanged": 271
+      },
+      {
+        "t": 35,
+        "hp": 130,
+        "charges": 1,
+        "block": 0,
+        "fracture": 0,
+        "left": 0,
+        "right": 0,
+        "alpha": 0,
+        "actualChanged": 0
+      },
+      {
+        "t": 45,
+        "hp": 110,
+        "charges": 0,
+        "block": 26,
+        "fracture": 28,
+        "left": 0,
+        "right": 353,
+        "alpha": 40631,
+        "actualChanged": 349
+      },
+      {
+        "t": 50,
+        "hp": 110,
+        "charges": 0,
+        "block": 21,
+        "fracture": 23,
+        "left": 0,
+        "right": 353,
+        "alpha": 33353,
+        "actualChanged": 349
+      },
+      {
+        "t": 72,
+        "hp": 110,
+        "charges": 0,
+        "block": 0,
+        "fracture": 1,
+        "left": 0,
+        "right": 193,
+        "alpha": 1076,
+        "actualChanged": 307
+      },
+      {
+        "t": 73,
+        "hp": 110,
+        "charges": 0,
+        "block": 0,
+        "fracture": 0,
+        "left": 0,
+        "right": 0,
+        "alpha": 0,
+        "actualChanged": 0
+      },
+      {
+        "t": 85,
+        "hp": 110,
+        "charges": 0,
+        "block": 0,
+        "fracture": 0,
+        "left": 0,
+        "right": 0,
+        "alpha": 0,
+        "actualChanged": 0
+      }
+    ],
+    "shapes": [
+      {
+        "name": "deflector",
+        "key": "shape_deflector_2x1",
+        "left": 0,
+        "right": 729,
+        "alpha": 84819,
+        "actualChanged": 678
+      },
+      {
+        "name": "prism",
+        "key": "shape_prism_1x3",
+        "left": 0,
+        "right": 397,
+        "alpha": 35801,
+        "actualChanged": 376
+      },
+      {
+        "name": "carrier",
+        "key": "shape_carrier_3x2",
+        "left": 0,
+        "right": 2163,
+        "alpha": 283907,
+        "actualChanged": 2171
+      }
+    ],
+    "cutFrames": [
+      {
+        "phase": "\u5f85\u673a",
+        "left": 0,
+        "right": 0,
+        "alpha": 0,
+        "actualChanged": 0
+      },
+      {
+        "phase": "\u62e6\u622a",
+        "left": 0,
+        "right": 292,
+        "alpha": 39995,
+        "actualChanged": 287
+      },
+      {
+        "phase": "\u7834\u88c2",
+        "left": 0,
+        "right": 350,
+        "alpha": 48842,
+        "actualChanged": 347
+      },
+      {
+        "phase": "\u6d88\u6563",
+        "left": 0,
+        "right": 0,
+        "alpha": 0,
+        "actualChanged": 0
+      }
+    ],
+    "dynamics": [
+      {
+        "phase": "\u8d77\u59cb",
+        "shieldHP": 0,
+        "hp": 150,
+        "clock": 0,
+        "left": 0,
+        "right": 0,
+        "alpha": 0,
+        "actualChanged": 0
+      },
+      {
+        "phase": "\u53d7\u51fb",
+        "shieldHP": 15,
+        "hp": 120,
+        "absorbed": 15,
+        "clock": 16,
+        "left": 0,
+        "right": 265,
+        "alpha": 37391,
+        "actualChanged": 259
+      },
+      {
+        "phase": "\u7b2c 15 \u523b",
+        "shieldHP": 15,
+        "hp": 120,
+        "absorbed": 15,
+        "clock": 1,
+        "left": 0,
+        "right": 234,
+        "alpha": 2374,
+        "actualChanged": 251
+      },
+      {
+        "phase": "\u7b2c 16 \u523b",
+        "shieldHP": 15,
+        "hp": 120,
+        "absorbed": 15,
+        "clock": 0,
+        "left": 0,
+        "right": 0,
+        "alpha": 0,
+        "actualChanged": 0
+      }
+    ]
+  }
+]

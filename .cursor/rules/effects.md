@@ -7,7 +7,7 @@ globs: ["src/effects/**/*"]
 
 ## 1. 模块职责
 
-像素模式下，死亡、火波、冰波、治疗波、闪电、回响、飘字和能量球由 `src/pixel/lifecycle_effects.js` 画到同一逻辑坐标系。保留更新函数的原始判定与回调。死亡从最后活帧的本体取材，性能档位只裁装饰碎屑。护盾来向和剩余层数取实际防御结果。历史盾膜来源见[认样图](../../docs/design/workshop-emplacement/history/README.md)。
+像素模式下，死亡、火波、冰波、治疗波、闪电、回响、飘字和能量球由 `src/pixel/lifecycle_effects.js` 画到同一逻辑坐标系。保留更新函数的原始判定与回调。死亡从最后活帧的本体取材，性能档位只裁装饰碎屑。护盾来向和剩余层数取实际防御结果。玩家认可的七种盾膜分别取自六月二十九日原件。像素图集含 40 种占格和轮廓，每种七套材质。每次有效命中选择该敌人的膜面与来弹方向，末层在原处扩大并淡出。无来源的触发显示整面，绕过防御的来弹沿用战斗判定。见[原件与认样](../../docs/design/workshop-emplacement/history/README.md)和[同一只魔像的两次命中](../../docs/design/workshop-emplacement/shields/evidence/june-before-after.png)。
 
 `effects` 模块负责游戏中所有**视觉特效**的生命周期管理与渲染，位于 `src/effects/particles.js`。
 

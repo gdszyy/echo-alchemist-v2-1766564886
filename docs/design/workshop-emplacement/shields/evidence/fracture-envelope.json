@@ -1,0 +1,41 @@
+[
+  {
+    "version": "june",
+    "edge50": 284,
+    "edge66": 281,
+    "bodyWidth": 178,
+    "drift": -0.016853932584269662
+  },
+  {
+    "version": "before",
+    "tier": "high",
+    "edge50": 121,
+    "edge66": 143,
+    "bodyWidth": 58.666666666666664,
+    "drift": 0.375
+  },
+  {
+    "version": "after",
+    "tier": "high",
+    "edge50": 110,
+    "edge66": 109,
+    "bodyWidth": 58.666666666666664,
+    "drift": -0.017045454545454548
+  },
+  {
+    "version": "after",
+    "tier": "medium",
+    "edge50": 110,
+    "edge66": 109,
+    "bodyWidth": 58.666666666666664,
+    "drift": -0.017045454545454548
+  },
+  {
+    "version": "after",
+    "tier": "low",
+    "edge50": 108,
+    "edge66": 109,
+    "bodyWidth": 58.666666666666664,
+    "drift": 0.017045454545454548
+  }
+]

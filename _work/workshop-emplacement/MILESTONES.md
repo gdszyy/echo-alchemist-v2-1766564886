@@ -7,8 +7,8 @@
 | M3 | 炮台实装 | 实际符文座、当前弹和候弹的装填读数 | 回读各状态画面和实际装弹配方字段 = 全等 | docs/design/workshop-emplacement/review/候选验收.md:7 | 已过门 | 炮台设计与工程 | — | src/pixel 和炮台控件 |
 | M4 | 研磨、钉盘和可续玩状态 | 从安全取得、投放到装填，编辑草稿与确认/取消 | 回读桌面和触屏购包、投珠、完成、编辑、返回均可达 = 2 | docs/design/workshop-emplacement/review/候选验收.md:87 | 已过门 | 游戏工程 | M2 | 研磨、商店、钉盘编辑 |
 | M5 | 词条本体和敌人特效 | 同底不同词条、复合词条、施放、受击及死亡的像素表现 | 回读约定视觉抽样有对应身体变化和实战效果 = 全部 | docs/design/workshop-emplacement/review/候选验收.md:67 | 已过门 | 战斗美术与工程 | — | 敌人像素模块 |
-| M6 | 护盾源版本辨认 | 用户独立认定的盾膜、触发与动作参考 | 回读玩家选定的护盾身份和来源 = 全等 | 需要人拍板；决定对象：玩家辨认六月二十九日七种盾膜与定向受击回放是否为曾认可的版本；选项：原稿和动作吻合、原稿吻合动作不同、继续找另一个版本；各自后果：按现有原件像素复刻、追查另一版触发与动画、沿历史继续查找；建议：请先比对七种完整盾膜和右侧中弹动图，能同时认出材质与动作时采用六月二十九日现场；接续点：收到玩家辨认后对照 docs/design/workshop-emplacement/history/README.md:9 并继续护盾实装 | 受阻 | 用户与主控 | M1 | 历史样本 |
-| M7 | 护盾实装 | 按认可样本实现贴体与实际受弹方向、级别预算 | 回读当前和原版形态、实际防御结果 = 全等 | — | 计划 | 战斗美术与工程 | M6 | 护盾渲染模块 |
+| M6 | 护盾源版本辨认 | 用户独立认定的盾膜、触发与动作参考 | 回读玩家选定的护盾身份和来源 = 全等 | G9 复评，玩家已认定该版。docs/design/workshop-emplacement/history/README.md:37 | 已过门 | 用户与主控 | M1 | 历史样本 |
+| M7 | 护盾实装 | 按认可样本实现贴体与实际受弹方向、级别预算 | 回读当前和原版形态、实际防御结果 = 全等 | docs/design/workshop-emplacement/review/护盾终验.md:44 | 已过门 | 战斗美术与工程 | M6 | 护盾渲染模块 |
 | M8 | 集成与发布 | 完整游戏路径、非作者验收和现有服务 | 回读验收、线上文件与可玩版本 = 全等 | — | 计划 | 主控与非作者评审 | M3、M4、M5、M7 | 项目与现有正式服务 |
 
 ## 门次记录
@@ -22,6 +22,9 @@
 | G6 | M4 | rework | 复核方:review_corrections | 非写者 | docs/design/workshop-emplacement/review/候选验收.md:49 |
 | G7 | M5 | pass | 复核方:review_corrections | 非写者 | docs/design/workshop-emplacement/review/候选验收.md:67 |
 | G8 | M4 | pass | 复核方:review_corrections | 非写者 | docs/design/workshop-emplacement/review/候选验收.md:87 |
+| G9 | M6 | pass | 复核方:玩家 | 非写者 | G9 复评，玩家已认定该版。docs/design/workshop-emplacement/history/README.md:37 |
+| G10 | M7 | rework | 复核方:review_corrections | 非写者 | docs/design/workshop-emplacement/review/护盾终验.md:28 |
+| G11 | M7 | pass | 复核方:review_corrections | 非写者 | docs/design/workshop-emplacement/review/护盾终验.md:44 |
 
 ## 状态事件台账
 | 事件 | 站号 | 时间 | 从态 | 到态 | 谁 | 交付物写者 | 依据 |
@@ -51,6 +54,12 @@
 | E23 | M4 | 2026-12-03 14:18 | 返工中 | 已到达 | 管理方:主控 | — | docs/design/workshop-emplacement/turret/ground-discharge.json |
 | E24 | M4 | 2026-12-03 14:18 | 已到达 | 已过门 | 管理方:主控 | — | docs/design/workshop-emplacement/review/候选验收.md:87 |
 | E25 | M6 | 2026-12-03 14:18 | 计划 | 受阻 | 管理方:主控 | — | 需要人拍板；决定对象：玩家辨认六月二十九日七种盾膜与定向受击回放是否为曾认可的版本；选项：原稿和动作吻合、原稿吻合动作不同、继续找另一个版本；各自后果：按现有原件像素复刻、追查另一版触发与动画、沿历史继续查找；建议：请先比对七种完整盾膜和右侧中弹动图，能同时认出材质与动作时采用六月二十九日现场；接续点：收到玩家辨认后对照 docs/design/workshop-emplacement/history/README.md:9 并继续护盾实装 |
+| E26 | M6 | 2026-12-03 15:17 | 受阻 | 已到达 | 管理方:主控 | — | docs/design/workshop-emplacement/history/README.md:37 |
+| E27 | M6 | 2026-12-03 15:18 | 已到达 | 已过门 | 管理方:主控 | — | G9 复评，玩家已认定该版。docs/design/workshop-emplacement/history/README.md:37 |
+| E28 | M7 | 2026-12-03 15:36 | 计划 | 已到达 | 管理方:主控 | — | docs/design/workshop-emplacement/shields/evidence/README.md:1 |
+| E29 | M7 | 2026-12-03 15:42 | 已到达 | 返工中 | 管理方:主控 | — | docs/design/workshop-emplacement/review/护盾终验.md:28 |
+| E30 | M7 | 2026-12-03 16:01 | 返工中 | 已到达 | 管理方:主控 | — | docs/design/workshop-emplacement/shields/art.md:9 |
+| E31 | M7 | 2026-12-03 16:01 | 已到达 | 已过门 | 管理方:主控 | — | docs/design/workshop-emplacement/review/护盾终验.md:44 |
 
 ## 节点评估
 | 节点 | 后续站与依赖 | 已通过各站回查 | 结论与依据 |
@@ -72,3 +81,9 @@
 | M4 | 其余依赖不变 | 按本站约定回读 | docs/design/workshop-emplacement/turret/ground-discharge.json |
 | M4 | 其余依赖不变 | 按本站约定回读 | docs/design/workshop-emplacement/review/候选验收.md:87 |
 | M6 | 其余依赖不变 | 按本站约定回读 | 需要人拍板；决定对象：玩家辨认六月二十九日七种盾膜与定向受击回放是否为曾认可的版本；选项：原稿和动作吻合、原稿吻合动作不同、继续找另一个版本；各自后果：按现有原件像素复刻、追查另一版触发与动画、沿历史继续查找；建议：请先比对七种完整盾膜和右侧中弹动图，能同时认出材质与动作时采用六月二十九日现场；接续点：收到玩家辨认后对照 docs/design/workshop-emplacement/history/README.md:9 并继续护盾实装 |
+| M6 | 其余依赖不变 | 按本站约定回读 | docs/design/workshop-emplacement/history/README.md:37 |
+| M6 | 其余依赖不变 | 按本站约定回读 | G9 复评，玩家已认定该版。docs/design/workshop-emplacement/history/README.md:37 |
+| M7 | 其余依赖不变 | 按本站约定回读 | docs/design/workshop-emplacement/shields/evidence/README.md:1 |
+| M7 | 其余依赖不变 | 按本站约定回读 | docs/design/workshop-emplacement/review/护盾终验.md:28 |
+| M7 | 其余依赖不变 | 按本站约定回读 | docs/design/workshop-emplacement/shields/art.md:9 |
+| M7 | 其余依赖不变 | 按本站约定回读 | docs/design/workshop-emplacement/review/护盾终验.md:44 |
