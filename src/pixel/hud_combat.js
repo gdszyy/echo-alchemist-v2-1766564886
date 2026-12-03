@@ -58,9 +58,23 @@ function bossThreat(game) {
 
 // ─── 顶栏 ────────────────────────────────────────────────────
 
+function drawPauseButton(game, g, W, topH, hot) {
+    const height = topH - 4;
+    const width = Math.max(height, touchTarget(game));
+    const x = W - width - 2;
+    const button = brassButton(g, x, 2, width, height, 'normal');
+    img(g, getIcon('pause', 'slate', { outline: false }), button.x + ((button.w - 7) >> 1),
+        button.y + ((button.h - 7) >> 1));
+    hot.push({ id: 'pause', x, y: 0, w: width, h: Math.max(topH, touchTarget(game)),
+        label: '暂停与设置', target: '#settings-btn' });
+    return { x, width, height };
+}
+
 function drawTopBar(game, g, W, topH, hot) {
     stonePanel(g, -1, -1, W + 2, topH + 1);
     const cy = ((topH - 9) >> 1) + 0;
+    const mobileToolbar = game.phase === 'combat' && document.body.classList.contains('regrind-mobile');
+    if (mobileToolbar && document.body.classList.contains('is-regrind-choice-open')) return;
     let x = 4;
     // 回合
     x += label(g, '回合', x, cy - 2, UI.textSub);
@@ -87,20 +101,19 @@ function drawTopBar(game, g, W, topH, hot) {
     // 右侧：暂停、倍速、屏障、碎片
     let rx = W - 2;
     const bh = topH - 4;
-    const bw = Math.max(bh, touchTarget(game));
-    rx -= bw;
-    const pc = brassButton(g, rx, 2, bw, bh, 'normal');
-    img(g, getIcon('pause', 'slate', { outline: false }), pc.x + ((pc.w - 7) >> 1), pc.y + ((pc.h - 7) >> 1));
-    hot.push({ id: 'pause', x: rx, y: 0, w: bw, h: Math.max(topH, touchTarget(game)), label: '暂停与设置', target: '#settings-btn' });
-    rx -= 2;
-    const speed = game.baseTimeScale || 1;
-    const speedText = speed === 0.42 ? '1/2' : `${Math.round(speed)}x`;
-    const sw = Math.max(bw, measurePixelText(speedText, '3x5').w + 8);
-    rx -= sw;
-    const sc = brassButton(g, rx, 2, sw, bh, speed !== 1 ? 'active' : 'normal');
-    num(g, speedText, sc.x + (sc.w >> 1), sc.y + ((sc.h - 5) >> 1), UI.textMain, { font: '3x5', outline: null, align: 'center' });
-    hot.push({ id: 'speed', x: rx, y: 0, w: sw, h: Math.max(topH, touchTarget(game)), label: `当前速度 ${speedText}，点击切换`, target: '#speed-btn' });
-    rx -= 5;
+    if (!mobileToolbar) {
+        const { x: pauseX, width: bw } = drawPauseButton(game, g, W, topH, hot);
+        rx = pauseX;
+        rx -= 2;
+        const speed = game.baseTimeScale || 1;
+        const speedText = speed === 0.42 ? '1/2' : `${Math.round(speed)}x`;
+        const sw = Math.max(bw, measurePixelText(speedText, '3x5').w + 8);
+        rx -= sw;
+        const sc = brassButton(g, rx, 2, sw, bh, speed !== 1 ? 'active' : 'normal');
+        num(g, speedText, sc.x + (sc.w >> 1), sc.y + ((sc.h - 5) >> 1), UI.textMain, { font: '3x5', outline: null, align: 'center' });
+        hot.push({ id: 'speed', x: rx, y: 0, w: sw, h: Math.max(topH, touchTarget(game)), label: `当前速度 ${speedText}，点击切换`, target: '#speed-btn' });
+        rx -= 5;
+    }
     // 屏障（实时）
     const shield = Math.max(0, game.playerShield | 0);
     const sTxt = String(shield);

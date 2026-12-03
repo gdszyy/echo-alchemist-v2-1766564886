@@ -6,6 +6,7 @@ import { applyMetaUpgradeLevels, metaUpgradeLevel } from './meta_upgrades.js';
 import { getAmmoIconSrcByKey, getBossPreviewIconSrc, getRelicIconSrc, getLootCapsuleSrc } from './bitmap_icons.js';
 import { buildPixelAmmoCard } from './pixel/dom_cards.js';
 import { pxIconHtml } from './pixel/icon_html.js';
+import { createRegrindEntry } from './ui/regrind_entry.js';
 import { getAmmoReadabilityProfile } from './utils/ammo_readability.js';
 import { canCycleCombatAmmo } from './combat/ammo_magazine.js';
 import { getBossDisplayName, getBossPreviewInfo, getBossShortName } from './utils/boss_schedule_utils.js';
@@ -767,6 +768,7 @@ export const ui_system = {
         const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
         if (!force && this._combatStatusUpdatedAt && now - this._combatStatusUpdatedAt < 180) return;
         this._combatStatusUpdatedAt = now;
+        this._regrindEntry?.update();
 
         const cycleButton = this._hudAmmoCycleButton;
         if (!this.pixelArtMode && cycleButton?.isConnected) {
@@ -1130,6 +1132,7 @@ export const ui_system = {
         if (typeof marbleDef.normalizeRuneSlots === 'function') marbleDef.normalizeRuneSlots();
         if (Array.isArray(this.runeInventory) && inventoryIndex >= 0) {
             this.runeInventory.splice(inventoryIndex, 1);
+            if (this.saveData) this.saveData.runeInventory = (this.runeInventory || []).slice();
         }
         this.selectionInjectedRune = null;
         this.ui_updateRuneCountDisplay();
@@ -1947,10 +1950,21 @@ export const ui_system = {
         return resources;
     },
 
+    _meta_getRuneInventoryResourceCount(resourceId) {
+        const resource = META_SHOP_CONFIG.resources[resourceId];
+        if (!resource || !resource.element) return 0;
+        const runeById = new Map((RUNE_DB || []).map(r => [r.id, r]));
+        return (this.runeInventory || this.saveData?.runeInventory || []).reduce((count, item) => {
+            const runeId = typeof item === 'string' ? item : item?.id;
+            const rune = runeById.get(runeId);
+            return count + (rune && rune.element === resource.element ? 1 : 0);
+        }, 0);
+    },
+
     meta_getResourceCount(resourceId) {
         const resources = this._meta_ensureResourceStore();
         const stored = Math.max(0, Math.floor(Number(resources[resourceId] || 0)));
-        return stored;
+        return stored + this._meta_getRuneInventoryResourceCount(resourceId);
     },
 
     meta_spendResource(resourceId, amount) {
@@ -1965,10 +1979,31 @@ export const ui_system = {
         const resources = this._meta_ensureResourceStore();
         if (this.meta_getResourceCount(resourceId) < cost) return false;
 
-        resources[resourceId] = Math.max(0, Math.floor(Number(resources[resourceId] || 0))) - cost;
         if (resourceId === 'rune_fragments') {
+            resources.rune_fragments = Math.max(0, (resources.rune_fragments || 0) - cost);
             this.saveData.runeFragments = resources.rune_fragments;
             this.saveData.currency = resources.rune_fragments;
+        } else {
+            let remaining = cost;
+            const fromStored = Math.min(resources[resourceId] || 0, remaining);
+            resources[resourceId] = (resources[resourceId] || 0) - fromStored;
+            remaining -= fromStored;
+            if (remaining > 0) {
+                const resource = META_SHOP_CONFIG.resources[resourceId];
+                const runeById = new Map((RUNE_DB || []).map(r => [r.id, r]));
+                const inventory = (this.runeInventory || this.saveData?.runeInventory || []).slice();
+                for (let i = inventory.length - 1; i >= 0 && remaining > 0; i--) {
+                    const runeId = typeof inventory[i] === 'string' ? inventory[i] : inventory[i]?.id;
+                    const rune = runeById.get(runeId);
+                    if (rune && rune.element === resource?.element) {
+                        inventory.splice(i, 1);
+                        remaining--;
+                    }
+                }
+                this.runeInventory = inventory;
+                if (this.saveData) this.saveData.runeInventory = inventory.slice();
+                this.ui_updateRuneCountDisplay();
+            }
         }
 
         return true;
@@ -2037,6 +2072,7 @@ export const ui_system = {
         if (this.phase === 'meta') {
             this.meta_updateContinueButton();
         }
+        this._regrindEntry?.update();
         if (this.phase === 'selection') {
             if (this.replaceAmmoContext && this.replaceAmmoContext.active) {
                 this.ui_renderReplaceAmmoUI();
@@ -2106,6 +2142,7 @@ export const ui_system = {
         const isPC = window.innerWidth > 1024;
         const wasPC = document.body.classList.contains('pc-mode');
         document.body.classList.toggle('pc-mode', isPC);
+        this._regrindEntry?.update();
         const leftSidebar = document.getElementById('pc-left-sidebar');
         const rightSidebar = document.getElementById('pc-right-sidebar');
         const sidebarPhaseActive = ['gathering', 'combat', 'selection', 'training'].includes(this.phase);
@@ -2244,6 +2281,7 @@ export const ui_system = {
                 this.doubleAssimilationBoostRounds[marble.type] = Math.max(this.doubleAssimilationBoostRounds[marble.type] || 0, 1);
                 if (Array.isArray(this.runeInventory) && injected.inventoryIndex >= 0) {
                     this.runeInventory.splice(injected.inventoryIndex, 1);
+                    if (this.saveData) this.saveData.runeInventory = (this.runeInventory || []).slice();
                 }
                 this.ui_updateRuneCountDisplay();
                 const multiplier = (typeof CONFIG !== 'undefined' && CONFIG.gameplay.assimilationDoubleMultiplier) || 2;
@@ -2377,10 +2415,10 @@ export const ui_system = {
         }
 
         const isTemporary = upgrade.temporary || false;
-        const levelsKey = isTemporary ? 'temporaryUpgrades' : 'upgrades';
-        const accountBefore = this.saveData;
-        const levels = { ...accountBefore[levelsKey] };
-        const level = metaUpgradeLevel(upgrade, levels);
+        const store = isTemporary
+            ? (this.saveData.temporaryUpgrades ||= {})
+            : (this.saveData.upgrades ||= {});
+        const level = metaUpgradeLevel(upgrade, store);
         if (level >= upgrade.maxLevel) {
             if (typeof showToast === 'function') showToast('已达到最高等级');
             return false;
@@ -2388,29 +2426,21 @@ export const ui_system = {
 
         const cost = this.meta_calculateUpgradeCost(upgrade, level);
         const resourceId = upgrade.cost.resourceId || 'rune_fragments';
-        this.saveData = { ...accountBefore, resources: { ...accountBefore.resources }, [levelsKey]: levels };
         if (!this._meta_deductResource(resourceId, cost)) {
-            this.saveData = accountBefore;
             if (typeof showToast === 'function') showToast('资源不足');
             return false;
         }
 
-        levels[upgrade.id] = level + 1;
+        store[upgrade.id] = level + 1;
         if (isTemporary) {
             this.saveData.temporaryUpgradeBatch = (this.saveData.temporaryUpgradeBatch || 0) + 1;
         }
         // Write the paid levels and resource debit together in the account save.
-        if (this.sys_saveData() === false) {
-            this.saveData = accountBefore;
-            if (typeof showToast === 'function') showToast('购买未保存，余额和等级已恢复。');
-            return false;
-        }
+        this.sys_saveData();
         this.meta_applyUpgrades();
         this.ui_updateMetaCurrency();
-        if (typeof this.ui_renderShop === 'function') this.ui_renderShop({ focusUpgrade: upgrade.id });
-        if (typeof showToast === 'function') {
-            showToast(isTemporary ? `${upgrade.name}已购 · 下一局生效` : `${upgrade.name}已升至 ${level + 1} 级`);
-        }
+        if (typeof this.ui_renderShop === 'function') this.ui_renderShop();
+        if (typeof showToast === 'function') showToast(`已购买：${upgrade.name}`);
         return true;
     },
 
@@ -2433,6 +2463,7 @@ export const ui_system = {
     ui_initEventListeners() {
         const confirmBtn = document.getElementById('confirm-selection-btn');
         if (confirmBtn) confirmBtn.onclick = () => this.ui_confirmSelection();
+        if (!this._regrindEntry) this._regrindEntry = createRegrindEntry(this, document, eventBus);
         window.addEventListener('resize', () => this.ui_updatePCLayout());
     },
 

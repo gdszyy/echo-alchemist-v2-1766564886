@@ -56,6 +56,57 @@
             overflow: hidden;
         }
 
+        .regrind-toolbar[hidden], .regrind-toolbar [hidden] { display: none; }
+        .regrind-toolbar { color: #e1e9ee; font-size: 13px; }
+        .regrind-toolbar button {
+            border: 1px solid #74674c;
+            background: #15232b;
+            color: #f1e8ce;
+            min-height: 44px;
+            padding: 4px 9px;
+            touch-action: manipulation;
+        }
+        .regrind-toolbar button:focus-visible { outline: 2px solid #86ecea; outline-offset: -2px; }
+        .regrind-toolbar button:disabled { color: #bec6cc; border-color: #66717b; cursor: default; }
+        .regrind-toolbar-controls { display: flex; align-items: center; gap: 6px; }
+        .regrind-choices { display: grid; grid-template-columns: auto 1fr 1fr; gap: 6px; align-items: start; }
+        .regrind-choices p { line-height: 1.25; padding-top: 4px; }
+        .regrind-source-actions { display: flex; gap: 4px; flex-wrap: wrap; }
+        .regrind-source-actions button { padding-inline: 6px; }
+        .regrind-toolbar--desktop { margin-bottom: 8px; }
+        .regrind-toolbar--mobile {
+            box-sizing: border-box;
+            width: min(100%, 480px);
+            flex: 0 0 var(--regrind-toolbar-height);
+            min-height: 0;
+            padding: 6px 8px;
+            background: #0e1920;
+        }
+        .regrind-toolbar--mobile .regrind-toolbar-controls { justify-content: flex-end; }
+        .regrind-toolbar--mobile .regrind-toolbar-controls button { min-width: 44px; }
+        .regrind-toolbar--mobile [data-regrind-command="toggle"] {
+            width: 68px;
+            padding-inline: 4px;
+            line-height: 1.15;
+        }
+        .regrind-toolbar--mobile [data-regrind-arrived]:not([hidden]) { display: block; }
+        .regrind-toolbar--mobile .regrind-arrived-divider { display: none; }
+        body.regrind-mobile #app-wrapper {
+            --regrind-toolbar-height: 92px;
+            flex-direction: column;
+        }
+        @media (max-width: 350px) {
+            body.regrind-mobile #app-wrapper { --regrind-toolbar-height: 108px; }
+        }
+        body.regrind-mobile #game-container {
+            width: min(100vw, calc((100dvh - var(--regrind-toolbar-height)) * 9 / 16), 480px);
+        }
+        body.regrind-mobile :is(#speed-btn, #settings-btn) { display: none; }
+        body.regrind-mobile.is-regrind-choice-open :is(#unified-top-bar, #run-shop-status-dock) {
+            visibility: hidden;
+        }
+        body:has(#phase-pause.active-phase) .regrind-toolbar { visibility: hidden; }
+
         /* ===== 核心游戏容器：固定 9:16 宽高比，对屏幕宽高双向等比缩放 ===== */
         #game-container {
             position: relative;
@@ -4856,6 +4907,25 @@
     </div>
     <!-- 战斗阶段内容区域：info-drawer 挂载点 -->
     <div id="pc-left-combat" style="display:none; flex-direction:column; height:100%; overflow:hidden;">
+        <div class="regrind-toolbar regrind-toolbar--desktop" data-regrind="desktop" hidden>
+            <div class="regrind-toolbar-controls" data-regrind-collapsed>
+                <button type="button" data-regrind-command="toggle" aria-expanded="false" aria-controls="regrind-desktop-choices" aria-label="研磨台"><span>研磨台</span><span data-regrind-arrived hidden><span class="regrind-arrived-divider" aria-hidden="true"> · </span>预约已到</span></button>
+            </div>
+            <div class="regrind-choices" id="regrind-desktop-choices" data-regrind-expanded hidden>
+                <button type="button" data-regrind-command="back">返回</button>
+                <div>
+                    <button type="button" data-regrind-command="pack" hidden></button>
+                    <p data-regrind-pack-status></p>
+                </div>
+                <div>
+                    <div class="regrind-source-actions">
+                        <button type="button" data-regrind-command="source" hidden></button>
+                        <button type="button" data-regrind-command="cancel" hidden>取消预约</button>
+                    </div>
+                    <p data-regrind-source-status role="status"></p>
+                </div>
+            </div>
+        </div>
         <div id="pc-left-drawer-mount" style="flex:1; overflow:hidden;"></div>
     </div>
     <!-- 训练场专属左栏：仅由 TrainingGround 在 PC training 生命周期内挂载。 -->
@@ -4865,6 +4935,27 @@
     </div>
 </aside>
 
+        <div class="regrind-toolbar regrind-toolbar--mobile" data-regrind="mobile" hidden>
+            <div class="regrind-toolbar-controls" data-regrind-collapsed>
+                <button type="button" data-regrind-command="toggle" aria-expanded="false" aria-controls="regrind-mobile-choices" aria-label="研磨台"><span>研磨台</span><span data-regrind-arrived hidden><span class="regrind-arrived-divider" aria-hidden="true"> · </span>预约已到</span></button>
+            <button type="button" data-regrind-command="speed" data-hotspot="speed" aria-label="切换游戏速度">1x</button>
+            <button type="button" data-regrind-command="pause" data-hotspot="pause" aria-label="打开暂停菜单">暂停</button>
+            </div>
+            <div class="regrind-choices" id="regrind-mobile-choices" data-regrind-expanded hidden>
+                <button type="button" data-regrind-command="back">返回</button>
+                <div>
+                    <button type="button" data-regrind-command="pack" hidden></button>
+                    <p data-regrind-pack-status></p>
+                </div>
+                <div>
+                    <div class="regrind-source-actions">
+                        <button type="button" data-regrind-command="source" hidden></button>
+                        <button type="button" data-regrind-command="cancel" hidden>取消预约</button>
+                    </div>
+                    <p data-regrind-source-status role="status"></p>
+                </div>
+            </div>
+        </div>
 <div id="game-container">
     <canvas id="gameCanvas"></canvas>
     <div id="crt-overlay"></div>

@@ -134,3 +134,10 @@ status: "active"
 **正确做法**：selection checkpoint 保存完整 `MarbleDefinition`、选中索引、模式、required count、注入符文和预览态；每次普通选择或 replace-ammo 卡片 toggle 都要在状态变更后保存。校验要求 selected indices 在候选范围内，并验证 replace-ammo 两侧队列；恢复必须忠实保留玩家已验证的空/部分选择，不能自动补满。恢复在 `_runStateRestoreActive` 守卫下重建 DOM/预览，普通 save 在 hydration 结束前必须返回 `false`，随后只在完整状态就绪后写一次规范化 checkpoint。
 
 **关键位置**：`src/game_system.js` → `sys_validateRunStatePayload()` / `sys_loadRunState()`；`src/ui_system.js` → selection 重建与确认路径。
+
+
+## 显式保存回首页的两个反例
+
+正常打开暂停不代表当前回合可序列化。显式离场必须拒绝尚在飞行的弹丸、研磨及敌方行动，仅在本次完整写盘成功后关闭旧抽屉并切首页；只隐藏暂停会留下高层敌情抽屉，导致首页继续按钮看得见但不能触摸。失败分支仍保留原场景和原检查点。
+
+新增回合中保存边界还必须保留 _roundFirstShotId 与 shotIdCounter；否则 reset 后续局的第二发会再次获得开场效果。反例应真实打完首弹、保存刷新、再打第二发，不能只比较弹药列表或函数返回。公共图鉴从暂停打开时保持来源阶段和暂停租约，仅推进独立演示；返回和重复关闭都不得释放其他所有者。
