@@ -18,6 +18,7 @@ import { RELIC_DB, BOSS_DB, CONFIG } from '../config.js';
 import { getRuneId } from '../rune_system.js';
 import { normalizeBossKey } from '../utils/boss_schedule_utils.js';
 import { pxIconHtml } from '../pixel/icon_html.js';
+import { getAmmoReadabilityProfile } from '../utils/ammo_readability.js';
 
 // ==================== Boss 元数据（用于节点图标注） ====================
 const BOSS_META = {
@@ -94,6 +95,7 @@ export const game_over_mixin = {
         }
         // 延迟一帧，确保当前渲染帧安全完成；若期间 reset/new-run，生命周期 token 会拒绝旧回调。
         const enterGameOver = () => {
+            this._gameoverSettlementSnapshot = snapshot;
             this.phase_switchPhase('gameover');
             this.gameover_show(snapshot);
         };
@@ -110,7 +112,9 @@ export const game_over_mixin = {
      */
     gameover_show(settlementSnapshot = null) {
         // 正常终局使用清零前传入的结算快照；兼容直接打开页面的调试入口。
-        const snapshot = settlementSnapshot || this._gameover_collectSnapshot();
+        const snapshot = settlementSnapshot
+            || (this.phase === 'gameover' && this._gameoverSettlementSnapshot)
+            || this._gameover_collectSnapshot();
         // 渲染页面
         this._gameover_render(snapshot);
     },
@@ -161,6 +165,10 @@ export const game_over_mixin = {
             }
         }
 
+        const terminalAmmo = Array.isArray(this._lastFiredAmmoSnapshot)
+            ? this._lastFiredAmmoSnapshot.filter(Boolean).map(getAmmoReadabilityProfile)
+            : [];
+
         return {
             totalRounds,
             tutorialVictory: this._isTutorialRunCleared === true,
@@ -172,6 +180,7 @@ export const game_over_mixin = {
             relics,
             runeFragmentsGained,
             runesGained,
+            terminalAmmo,
         };
     },
 
@@ -188,6 +197,7 @@ export const game_over_mixin = {
             ${this._gameover_renderHeader(snapshot)}
             ${this._gameover_renderRoundTimeline(snapshot)}
             ${this._gameover_renderStats(snapshot)}
+            ${this._gameover_renderLoadout(snapshot)}
             ${this._gameover_renderHarvest(snapshot)}
             ${this._gameover_renderButtons()}
         `;
@@ -207,7 +217,7 @@ export const game_over_mixin = {
                     爽游通关！
                 </h1>
                 <p class="text-slate-400 text-sm tracking-[0.4em] uppercase">Tutorial Cleared</p>
-                <p class="text-amber-300/70 text-xs mt-2">你已穿越 5 回合的炼金考验！现在可以开始真正的冒险了。</p>
+                <p class="mx-4 mt-2 rounded px-3 py-2 text-sm" style="background:#111827;color:#f1f5f9">你已完成 5 回合的炼金考验。</p>
             </div>
             `;
         }
@@ -220,7 +230,7 @@ export const game_over_mixin = {
             <h1 class="text-4xl font-bold text-red-400 font-[Cinzel] tracking-widest drop-shadow-[0_0_20px_rgba(248,113,113,0.5)] mb-1">
                 防线失守
             </h1>
-            <p class="text-slate-300 text-sm">${cause}</p>
+            <p class="mx-4 rounded px-3 py-2 text-sm" style="background:#111827;color:#f1f5f9">${cause}</p>
             ${snapshot.pityRuneName ? `<p class="text-slate-300 text-sm">首领越线补偿 · ${snapshot.pityRuneName}已收入本局背包。</p>` : ''}
         </div>
         `;
@@ -480,6 +490,20 @@ export const game_over_mixin = {
         `;
     },
 
+    _gameover_renderLoadout({ terminalAmmo = [] }) {
+        const ammo = terminalAmmo.length
+            ? `<ul class="space-y-1">${terminalAmmo.map(slot => `
+                <li>${slot.shapeLabel} · 基础伤害 ${slot.damage} · ${slot.multicastCount === 1 ? '单发' : `${slot.multicastCount} 连发`}
+                    ${slot.entries.length ? ` · ${slot.entries.map(entry => `${entry.name} ${entry.value}`).join('、')}` : ''}
+                </li>`).join('')}</ul>`
+            : '没有可用的弹药记录';
+        return `
+        <section class="gameover-section mb-6 px-4 text-sm text-slate-300">
+            <h2 class="mb-2 font-bold">最后一轮配备的弹药</h2>
+            ${ammo}
+        </section>`;
+    },
+
     /**
      * @method _gameover_renderButtons
      * @description 渲染底部操作按钮区域。
@@ -487,6 +511,7 @@ export const game_over_mixin = {
     _gameover_renderButtons() {
         return `
         <section class="gameover-buttons px-4 pb-10 flex flex-col gap-3">
+            <p class="text-xs text-slate-400">新一局保留局外资源与永久升级，重新选择遗物、制作弹药和收集局内符文。</p>
             <!-- 前往商店 -->
             <button onclick="game.gameover_goToShop()"
                     class="w-full py-4 rounded-xl font-bold text-sm tracking-widest uppercase transition-all duration-200

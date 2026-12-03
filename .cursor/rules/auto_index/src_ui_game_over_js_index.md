@@ -1,6 +1,6 @@
 # src\ui\game_over.js 函数索引
 
-> 自动生成于 2026-12-03 | 总行数: 543 | 函数数: 12 | 语言: javascript
+> 自动生成于 2026-12-03 | 总行数: 568 | 函数数: 13 | 语言: javascript
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 ## 函数列表
@@ -17,6 +17,7 @@
 | _gameover_renderRoundTimeline | method | `_gameover_renderRoundTimeline(snapshot)` |  |
 | _gameover_renderStats | method | `_gameover_renderStats(snapshot)` |  |
 | _gameover_renderHarvest | method | `_gameover_renderHarvest(snapshot)` |  |
+| _gameover_renderLoadout | method | `_gameover_renderLoadout({ terminalAmmo = [] })` |  |
 | _gameover_renderButtons | method | `_gameover_renderButtons()` |  |
 | gameover_goToShop | method | `gameover_goToShop()` |  |
 | gameover_playAgain | method | `gameover_playAgain()` |  |
