@@ -12,6 +12,7 @@
  * - eventBus, EVENT_TYPES（来自 event_bus.js）
  */
 
+import { updateEnemyHealingDetails } from './ui/enemy_healing_details.js';
 import { spawn_system } from './spawn_system.js';
 import { combat_system } from './combat_system.js';
 import { game_phase } from './game_phase.js';
@@ -1283,6 +1284,7 @@ class UIManager {
             const status = hasLeft ? (hp === 0 || enemy.isDead ? ' · 已击破' : ' · 已离场') : '';
             document.getElementById('info-hp').textContent = `HP: ${hp}/${enemy.maxHp}${status}`;
         }
+        updateEnemyHealingDetails(enemy, globalThis.window?.game);
         if (hasLeft) this.hoveredEnemy = null;
     }
 

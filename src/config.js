@@ -1444,6 +1444,9 @@ const CONFIG = {
     // 根据设备实时帧率动态调整特效等级，保障手机端流畅运行。
     // 等级共 3 档：HIGH（高画质）/ MEDIUM（均衡）/ LOW（省电/低端机）
     performance: {
+        // Essential entity-rim healing marks persist in every quality tier; decorative links share the existing VFX cap.
+        healingFeedbackFrames: 22,
+        healingLinkLimit: 2,
         // --- FPS 采样参数 ---
         // 滑动平均窗口大小（帧数），用于平滑瞬时帧率波动
         fpsSampleWindow: 60,

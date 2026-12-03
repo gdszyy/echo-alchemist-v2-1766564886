@@ -554,3 +554,8 @@ _activePhase = !isPaused && phase ∈ { combat, training, gathering }
 `CONFIG.performance.*.pixelTrailSteps` 按高/中/低分别限制每颗弹每帧绘制 36/26/18 个美术栅格步。像素弹体及炮管使用有上限的精灵缓存。范围打击各档保留伤害圆，放射碎屑分别为 7/5/3 线；粒子数量、波数量、激光寿命沿用既有对象预算。详细读数见[弹道、炮口与命中](../../docs/design/full-pixel/projectiles.md)。
 
 研磨轮盘在每次扇区变化时建立一次 97×97 的像素盘面，主盘与倍率盘共享静态外框。三档保留完整扇区与倍率。盘面缓存按扇区数组弱引用释放。
+
+
+## 2026-12-03 · 实际治疗反馈
+
+治疗端点是必需状态，每个活实体至多一个施放和一个受益记号，固定 fillRect 数量；high/medium/low均保留22帧（CONFIG.performance.healingFeedbackFrames），不会创建粒子、渐变或发光。装饰线最多2条（healingLinkLimit），并共用各档 affixSkillVFXLimit，预算耗尽只省线，详情与端点仍保留。

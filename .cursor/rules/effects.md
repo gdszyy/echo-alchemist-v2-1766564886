@@ -104,3 +104,8 @@ globs: ["src/effects/**/*"]
 - 函数级索引：[auto_index/src_effects_particles_js_index.md](auto_index/src_effects_particles_js_index.md)
 - 性能规范（粒子数量上限）：[performance.md](performance.md)
 - 实体系统（特效的创建入口）：[entities.md](entities.md)
+
+
+## 2026-12-03 · 实际治疗反馈
+
+治疗成功端点通过 render/enemy_healing_feedback.js 在敌体底缘直接绘制：源为朝外短刻、目标为加号，支持像素与位图模式；不进入可丢弃队列。CONFIG.performance.healingFeedbackFrames=22 三档保持；治疗线最多2条且仍受 affixSkillVFXLimit。省去治疗面积波和数额飘字，精确量在敌情；不得遮住敌体中心/瞄准/炮膛。

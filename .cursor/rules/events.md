@@ -116,3 +116,8 @@ EventBus 内部已实现错误隔离机制。如果某个 listener 在执行时�
 2. **严禁在业务模块操作 DOM**：如 `combat_system.js`、`game_phase.js` 中严禁出现 `document.getElementById` 等 DOM 操作代码。必须派发事件，由 `ui_system.js` 等 UI 模块处理。
 3. **避免事件循环**：在 listener 中派发事件时，必须小心设计，避免引发无限循环。
 4. **及时清理 Listener**：对于生命周期较短的对象，在销毁时必须调用 `eventBus.off` 取消订阅，防止内存泄漏。
+
+
+## 2026-12-03 · 实际治疗反馈
+
+COMBAT_ENEMY_HEALED (enemy:healed)：每个真实 HP 正增量写入后一次；字段 sourceEntity/targetEntity 为真实实体，source/target 为带稳定实例ID、标签/施放时格位的快照，before/after/amount/requested/kind/round/seq/at。amount=after-before；amount<=0不发。只读表现消费者不得再发治疗或写HP。

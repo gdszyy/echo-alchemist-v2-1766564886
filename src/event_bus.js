@@ -30,6 +30,7 @@ export const EVENT_TYPES = {
     // 战斗类事件
     COMBAT_DAMAGE_DEALT: 'damage:dealt',
     COMBAT_ENEMY_KILLED: 'enemy:killed',
+    COMBAT_ENEMY_HEALED: 'enemy:healed',
     COMBAT_AMMO_FIRED: 'combat:ammo_fired',
     COMBAT_HIT_PROGRESS: 'combat:hit_progress',
     COMBAT_RUNE_CHARGE: 'combat:rune_charge',
