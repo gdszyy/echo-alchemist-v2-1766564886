@@ -1,0 +1,257 @@
+{
+  "checkedUtc": "2026-12-03T08:30:26.371941+00:00",
+  "url": "https://echo-alchemist-production.up.railway.app/",
+  "releaseCommit": "a2419ad2eb06da19357b23833241a34ce5523537",
+  "railwayDeployment": "82674fad-e5d7-4479-9cdb-a50362955f1b",
+  "files": [
+    {
+      "file": "index.html",
+      "status": 200,
+      "bytes": 248311,
+      "gitSha256": "4af8002d7616cfa326e220e06caa3f484d5c92f3daf25ad228dc0966c312c485",
+      "responseSha256": "4af8002d7616cfa326e220e06caa3f484d5c92f3daf25ad228dc0966c312c485",
+      "matches": true
+    },
+    {
+      "file": "sw.js",
+      "status": 200,
+      "bytes": 3938,
+      "gitSha256": "740e40074a16668461b4f989d110b49100554128334aa8d089a9d238d5b255f4",
+      "responseSha256": "740e40074a16668461b4f989d110b49100554128334aa8d089a9d238d5b255f4",
+      "matches": true
+    },
+    {
+      "file": "src/entities/enemy.js",
+      "status": 200,
+      "bytes": 640162,
+      "gitSha256": "ca69128c9db565ff43b99bf5eb877f108d7e48383c4ae9329d6f6c778e652ee9",
+      "responseSha256": "ca69128c9db565ff43b99bf5eb877f108d7e48383c4ae9329d6f6c778e652ee9",
+      "matches": true
+    },
+    {
+      "file": "src/pixel/enemy_defenses.js",
+      "status": 200,
+      "bytes": 14605,
+      "gitSha256": "b41fe3a92f25bcec0af91d340a7ab5a22e1d4969659a25fde1690fdfe887a04d",
+      "responseSha256": "b41fe3a92f25bcec0af91d340a7ab5a22e1d4969659a25fde1690fdfe887a04d",
+      "matches": true
+    },
+    {
+      "file": "src/pixel/shield_membrane_atlas.js",
+      "status": 200,
+      "bytes": 1334276,
+      "gitSha256": "47446ecbb8736bdfbb3efa80a8be73e558419d18492aad0d8f4c98dff7f2580e",
+      "responseSha256": "47446ecbb8736bdfbb3efa80a8be73e558419d18492aad0d8f4c98dff7f2580e",
+      "matches": true
+    },
+    {
+      "file": "src/data/defense_contact_timing.js",
+      "status": 200,
+      "bytes": 515,
+      "gitSha256": "34f1bdcc26d6ee2be727af0c067453b27b183f432ecf7599d8e202cb062f492b",
+      "responseSha256": "34f1bdcc26d6ee2be727af0c067453b27b183f432ecf7599d8e202cb062f492b",
+      "matches": true
+    },
+    {
+      "file": "src/pixel/enemy_boss_plates.png",
+      "status": 200,
+      "bytes": 23663,
+      "gitSha256": "07848227388c8efd99deb35a76f6c41db2afdb0f01e10fc1706f6910b9d43010",
+      "responseSha256": "07848227388c8efd99deb35a76f6c41db2afdb0f01e10fc1706f6910b9d43010",
+      "matches": true
+    },
+    {
+      "file": "src/pixel/hud_combat.js",
+      "status": 200,
+      "bytes": 18271,
+      "gitSha256": "034ff9ad4173254a25a40b542a15396f5e5566617120611d8b78565ee44b75f8",
+      "responseSha256": "034ff9ad4173254a25a40b542a15396f5e5566617120611d8b78565ee44b75f8",
+      "matches": true
+    },
+    {
+      "file": "src/ui/workshop_hud.js",
+      "status": 200,
+      "bytes": 26652,
+      "gitSha256": "d4d3657f205f3cbc4f89ca79807e22f028ecffc6bc60cf222c9d60dc17f8a922",
+      "responseSha256": "d4d3657f205f3cbc4f89ca79807e22f028ecffc6bc60cf222c9d60dc17f8a922",
+      "matches": true
+    }
+  ],
+  "coldBootAndCacheUpgrade": "passed",
+  "publicPlaythroughs": {
+    "desktop": {
+      "status": "passed",
+      "url": "https://echo-alchemist-production.up.railway.app/",
+      "viewport": [
+        1366,
+        900
+      ],
+      "dpr": 1,
+      "browser": "156.0.8078.4",
+      "pageErrors": [],
+      "requestFailures": [],
+      "httpErrors": [],
+      "stages": [
+        {
+          "stage": "home",
+          "phase": "meta",
+          "wave": 1,
+          "ammo": 0
+        },
+        {
+          "stage": "reward",
+          "phase": "meta",
+          "wave": 1,
+          "ammo": 0
+        },
+        {
+          "stage": "gathering",
+          "phase": "gathering",
+          "wave": 1,
+          "ammo": 0
+        },
+        {
+          "stage": "workshop-settled",
+          "phase": "gathering",
+          "wave": 1,
+          "ammo": 3
+        },
+        {
+          "stage": "combat",
+          "phase": "combat",
+          "wave": 1,
+          "ammo": 3
+        },
+        {
+          "stage": "round-result",
+          "phase": "combat",
+          "wave": 2,
+          "ammo": 3
+        },
+        {
+          "stage": "exit",
+          "phase": "meta",
+          "wave": 1,
+          "ammo": 0
+        },
+        {
+          "stage": "restart",
+          "phase": "meta",
+          "wave": 1,
+          "ammo": 0
+        }
+      ]
+    },
+    "mobile": {
+      "status": "passed",
+      "url": "https://echo-alchemist-production.up.railway.app/",
+      "viewport": [
+        390,
+        844
+      ],
+      "dpr": 1,
+      "browser": "156.0.8078.4",
+      "pageErrors": [],
+      "requestFailures": [],
+      "httpErrors": [],
+      "stages": [
+        {
+          "stage": "home",
+          "phase": "meta",
+          "wave": 1,
+          "ammo": 0
+        },
+        {
+          "stage": "reward",
+          "phase": "meta",
+          "wave": 1,
+          "ammo": 0
+        },
+        {
+          "stage": "gathering",
+          "phase": "gathering",
+          "wave": 1,
+          "ammo": 0
+        },
+        {
+          "stage": "workshop-settled",
+          "phase": "gathering",
+          "wave": 1,
+          "ammo": 3
+        },
+        {
+          "stage": "combat",
+          "phase": "combat",
+          "wave": 1,
+          "ammo": 3
+        },
+        {
+          "stage": "open-enemy",
+          "phase": "combat",
+          "wave": 1,
+          "ammo": 3
+        },
+        {
+          "stage": "round-result",
+          "phase": "combat",
+          "wave": 2,
+          "ammo": 0
+        },
+        {
+          "stage": "exit",
+          "phase": "meta",
+          "wave": 1,
+          "ammo": 0
+        },
+        {
+          "stage": "restart",
+          "phase": "meta",
+          "wave": 1,
+          "ammo": 0
+        }
+      ]
+    }
+  },
+  "publicTrainingShots": {
+    "mouse": [
+      {
+        "before": 150,
+        "after": 130,
+        "amount": 40,
+        "blocked": 20,
+        "by": "shield",
+        "layers": 1,
+        "projectile": true
+      },
+      {
+        "before": 130,
+        "after": 110,
+        "amount": 40,
+        "blocked": 20,
+        "by": "shield",
+        "layers": 0,
+        "projectile": true
+      }
+    ],
+    "touch": [
+      {
+        "before": 150,
+        "after": 130,
+        "amount": 40,
+        "blocked": 20,
+        "by": "shield",
+        "layers": 1,
+        "projectile": true
+      },
+      {
+        "before": 130,
+        "after": 110,
+        "amount": 40,
+        "blocked": 20,
+        "by": "shield",
+        "layers": 0,
+        "projectile": true
+      }
+    ]
+  }
+}

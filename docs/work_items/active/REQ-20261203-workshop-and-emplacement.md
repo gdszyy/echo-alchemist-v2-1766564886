@@ -12,7 +12,9 @@
 
 独立评审记录了飞剑多报一发、死亡橙色雾层覆盖本体、首发教程触摸遮挡的反例、修正及复测。浏览器使用 Chromium 的鼠标和触摸模式。[前置评审](../../design/workshop-emplacement/review/前置验收.md) · [候选评审](../../design/workshop-emplacement/review/候选验收.md)
 
-玩家已确认魔像、首领与六月二十九日贴体盾膜。七种材质与 40 种轮廓均已接入。普通盾最后一层沿轮廓略扩后淡出，偏折膜额外显出四条青色短纹。独立复验已通过。[三版同步回放](../../design/workshop-emplacement/shields/evidence/june-before-after.gif) · [复刻终验](../../design/workshop-emplacement/review/护盾终验.md)。[里程碑](../../../_work/workshop-emplacement/MILESTONES.md)
+玩家已确认魔像、首领与六月二十九日贴体盾膜。七种材质与 40 种轮廓均已接入。普通盾最后一层沿轮廓略扩后淡出，偏折膜额外显出四条青色短纹。独立复验已通过。[三版同步回放](../../design/workshop-emplacement/shields/evidence/june-before-after.gif) · [复刻终验](../../design/workshop-emplacement/review/护盾终验.md)。
+
+现有 [Railway 正式游戏](https://echo-alchemist-production.up.railway.app/) 已发布游戏提交 `a2419ad2eb06da19357b23833241a34ce5523537`，部署记录 `82674fad-e5d7-4479-9cdb-a50362955f1b`。首页、缓存脚本、炮台、工作台、敌人结算、护盾图集、公共时长表及首领图集的 HTTP 响应均与发行提交匹配。[线上文件核对](../../design/workshop-emplacement/review/证据/railway-dark-release.json) · [线上复验](../../design/workshop-emplacement/review/护盾终验.md)[里程碑](../../../_work/workshop-emplacement/MILESTONES.md)
 
 ## 集成验证
 

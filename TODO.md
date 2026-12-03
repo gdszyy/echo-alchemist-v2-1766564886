@@ -4,7 +4,7 @@
 
 工坊把拿包、投珠、研磨结算和装填串成一次备战。购包可以留到下次研磨，钉盘修改在应用时生效。炮台九格、弹膛和候弹轨直接读取当前局的符文与配方。敌人的词条改变躯体，首领死亡保留自身的头、肢体与材质。候选实玩与验收见[本轮需求](docs/work_items/active/REQ-20261203-workshop-and-emplacement.md)。
 
-暗黑版的 16 组魔像、8 位首领与 7 种护盾膜已从历史版本恢复。[原画与受击动图](docs/design/workshop-emplacement/history/README.md)。玩家已确认六月二十九日的七种贴体盾膜与受击动作。七类受击时长、异形占格和双端实弹已完成[独立复验](docs/design/workshop-emplacement/review/护盾终验.md)。
+暗黑版的 16 组魔像、8 位首领与 7 种护盾膜已从历史版本恢复。[原画与受击动图](docs/design/workshop-emplacement/history/README.md)。玩家已确认六月二十九日的七种贴体盾膜与受击动作。七类受击时长、异形占格和双端实弹已完成[独立复验](docs/design/workshop-emplacement/review/护盾终验.md)。现有 [Railway 正式服务](https://echo-alchemist-production.up.railway.app/) 已发布 `a2419ad2eb`。
 
 ## 2026-12-03 · 全游戏像素重构
 

@@ -1,5 +1,5 @@
 # 研磨、炮台与敌人视觉
-用户要求和分工见本需求卡。当前生产 63aaa1f，工作起点 c92bd30。下列站点以实际运行、独立评审和原版认样为依据。
+用户要求和分工见本需求卡。本轮从生产版本 63aaa1f 起步，工作起点 c92bd30。现生产游戏提交 a2419ad2eb。下列站点以实际运行、独立评审和原版认样为依据。
 | # | 里程碑 | 交付物 | 到达判据 | 判定证据 | 状态 | 责任方 | 依赖列 | 写区 |
 |---|---|---|---|---|---|---|---|---|
 | M1 | 暗黑原稿考证 | 魔像、Boss、盾三组来源和动画 | 回读带原版来源的素材组 = 3 | docs/design/workshop-emplacement/review/前置验收.md:7 | 已过门 | 历史考证者 | — | docs/design/workshop-emplacement/history |
@@ -9,7 +9,7 @@
 | M5 | 词条本体和敌人特效 | 同底不同词条、复合词条、施放、受击及死亡的像素表现 | 回读约定视觉抽样有对应身体变化和实战效果 = 全部 | docs/design/workshop-emplacement/review/候选验收.md:67 | 已过门 | 战斗美术与工程 | — | 敌人像素模块 |
 | M6 | 护盾源版本辨认 | 用户独立认定的盾膜、触发与动作参考 | 回读玩家选定的护盾身份和来源 = 全等 | G9 复评，玩家已认定该版。docs/design/workshop-emplacement/history/README.md:37 | 已过门 | 用户与主控 | M1 | 历史样本 |
 | M7 | 护盾实装 | 按认可样本实现贴体与实际受弹方向、级别预算 | 回读当前和原版形态、实际防御结果 = 全等 | docs/design/workshop-emplacement/review/护盾终验.md:44 | 已过门 | 战斗美术与工程 | M6 | 护盾渲染模块 |
-| M8 | 集成与发布 | 完整游戏路径、非作者验收和现有服务 | 回读验收、线上文件与可玩版本 = 全等 | — | 计划 | 主控与非作者评审 | M3、M4、M5、M7 | 项目与现有正式服务 |
+| M8 | 集成与发布 | 完整游戏路径、非作者验收和现有服务 | 回读验收、线上文件与可玩版本 = 全等 | docs/design/workshop-emplacement/review/护盾终验.md:64 | 已过门 | 主控与非作者评审 | M3、M4、M5、M7 | 项目与现有正式服务 |
 
 ## 门次记录
 | 门次 | 里程碑 | 判定 | 判者 | 判者与写者关系 | 依据 |
@@ -25,6 +25,7 @@
 | G9 | M6 | pass | 复核方:玩家 | 非写者 | G9 复评，玩家已认定该版。docs/design/workshop-emplacement/history/README.md:37 |
 | G10 | M7 | rework | 复核方:review_corrections | 非写者 | docs/design/workshop-emplacement/review/护盾终验.md:28 |
 | G11 | M7 | pass | 复核方:review_corrections | 非写者 | docs/design/workshop-emplacement/review/护盾终验.md:44 |
+| G12 | M8 | pass | 复核方:review_corrections | 非写者 | docs/design/workshop-emplacement/review/护盾终验.md:64 |
 
 ## 状态事件台账
 | 事件 | 站号 | 时间 | 从态 | 到态 | 谁 | 交付物写者 | 依据 |
@@ -60,6 +61,8 @@
 | E29 | M7 | 2026-12-03 15:42 | 已到达 | 返工中 | 管理方:主控 | — | docs/design/workshop-emplacement/review/护盾终验.md:28 |
 | E30 | M7 | 2026-12-03 16:01 | 返工中 | 已到达 | 管理方:主控 | — | docs/design/workshop-emplacement/shields/art.md:9 |
 | E31 | M7 | 2026-12-03 16:01 | 已到达 | 已过门 | 管理方:主控 | — | docs/design/workshop-emplacement/review/护盾终验.md:44 |
+| E32 | M8 | 2026-12-03 16:35 | 计划 | 已到达 | 管理方:主控 | — | docs/design/workshop-emplacement/review/证据/railway-dark-release.json:1 |
+| E33 | M8 | 2026-12-03 16:40 | 已到达 | 已过门 | 管理方:主控 | — | docs/design/workshop-emplacement/review/护盾终验.md:64 |
 
 ## 节点评估
 | 节点 | 后续站与依赖 | 已通过各站回查 | 结论与依据 |
@@ -87,3 +90,5 @@
 | M7 | 其余依赖不变 | 按本站约定回读 | docs/design/workshop-emplacement/review/护盾终验.md:28 |
 | M7 | 其余依赖不变 | 按本站约定回读 | docs/design/workshop-emplacement/shields/art.md:9 |
 | M7 | 其余依赖不变 | 按本站约定回读 | docs/design/workshop-emplacement/review/护盾终验.md:44 |
+| M8 | 其余依赖不变 | 按本站约定回读 | docs/design/workshop-emplacement/review/证据/railway-dark-release.json:1 |
+| M8 | 其余依赖不变 | 按本站约定回读 | docs/design/workshop-emplacement/review/护盾终验.md:64 |
