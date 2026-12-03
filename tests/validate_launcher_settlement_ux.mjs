@@ -726,6 +726,30 @@ check(['本局获得', '结算前剩余', '30% 可带出', '已结算'].every(la
 check(harvestHtml.includes('局内碎片') && harvestHtml.includes('局外符文碎片'), 'game-over harvest names in-run and meta fragments separately');
 check(gameoverSource.includes('Math.floor(leftover * ratio)'), 'settlement formula remains the existing floor(leftover * ratio) contract');
 
+const confirmedHarvest = game_over_mixin._gameover_renderHarvest({
+    elementRuneSettlement: {
+        fragmentsCredited: 7,
+        fragmentBalanceAfter: 12,
+        credited: [
+            { resourceId: 'rune_pyro', count: 1 },
+            { resourceId: 'rune_cryo', count: 1 },
+            { resourceId: 'rune_pierce', count: 0 },
+        ],
+    },
+});
+check(confirmedHarvest.includes('火焰符文 +1') && confirmedHarvest.includes('冰霜符文 +1')
+    && !confirmedHarvest.includes('穿透符文'), 'harvest shows only positive element credits from the receipt');
+check(confirmedHarvest.includes('+7</span>') && confirmedHarvest.includes('结算后持有 12'),
+    'harvest shows the actual fragment credit and post-credit balance from the receipt');
+const zeroHarvest = game_over_mixin._gameover_renderHarvest({
+    elementRuneSettlement: { fragmentsCredited: 0, credited: [] },
+});
+check(zeroHarvest.includes('到账 0 份') && zeroHarvest.includes('+0</span>'),
+    'harvest shows zero only when the receipt confirms it');
+const legacyHarvest = game_over_mixin._gameover_renderHarvest({ settledRuneFragments: 7 });
+check(legacyHarvest.includes('缺少元素材料到账记录') && legacyHarvest.includes('缺少记录')
+    && !legacyHarvest.includes('+7</span>'), 'a legacy snapshot without a receipt cannot report confirmed credits');
+
 const total = passed + failed;
 console.log(`Result: ${passed}/${total} passed`);
 if (failed > 0) {

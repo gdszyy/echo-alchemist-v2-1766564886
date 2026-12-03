@@ -14,7 +14,7 @@
  */
 
 import { RUNE_DB } from '../rune_config.js';
-import { RELIC_DB, BOSS_DB, CONFIG } from '../config.js';
+import { RELIC_DB, BOSS_DB, CONFIG, META_SHOP_CONFIG } from '../config.js';
 import { getRuneId } from '../rune_system.js';
 import { normalizeBossKey } from '../utils/boss_schedule_utils.js';
 import { pxIconHtml } from '../pixel/icon_html.js';
@@ -419,11 +419,23 @@ export const game_over_mixin = {
             runFragmentsRemaining = 0,
             carryOutRatio = 0.3,
             carryOutEligible = 0,
-            settledRuneFragments = 0,
-            metaRuneFragmentsAfter = 0,
+            elementRuneSettlement,
             runesGained = [],
         } = snapshot;
         const carryOutPercent = Math.round(Math.max(0, carryOutRatio) * 100);
+        const credits = Array.isArray(elementRuneSettlement?.credited) ? elementRuneSettlement.credited : null;
+        const fragmentCount = elementRuneSettlement?.fragmentsCredited;
+        const fragmentText = Number.isFinite(fragmentCount) && fragmentCount >= 0
+            ? `+${fragmentCount.toLocaleString()}`
+            : '缺少记录';
+        const elementRows = (credits || []).flatMap(entry => {
+            const resource = META_SHOP_CONFIG.resources[entry?.resourceId];
+            if (!resource?.element || !Number.isFinite(entry.count) || entry.count <= 0) return [];
+            return [`<li>${resource.name} +${entry.count.toLocaleString()}</li>`];
+        });
+        const elementText = credits === null
+            ? '缺少元素材料到账记录'
+            : (elementRows.length ? `<ul>${elementRows.join('')}</ul>` : '本局到账 0 份');
 
         const runesHtml = runesGained.length > 0
             ? runesGained.map(r => {
@@ -474,10 +486,16 @@ export const game_over_mixin = {
                     <div class="text-[10px] text-slate-400 mt-1">${carryOutPercent}% 可带出 · 局外符文碎片（跨局保留）</div>
                 </div>
                 <div class="bg-slate-900/60 border border-emerald-700/40 rounded-xl p-3">
-                    <div class="flex items-center gap-2"><span aria-hidden="true">🔮</span><span class="text-lg font-bold text-emerald-300 tabular-nums">+${settledRuneFragments.toLocaleString()}</span></div>
+                    <div class="flex items-center gap-2"><span aria-hidden="true">🔮</span><span class="text-lg font-bold text-emerald-300 tabular-nums">${fragmentText}</span></div>
                     <div class="text-[10px] text-slate-400 mt-1">已结算 · 局外符文碎片（跨局保留）</div>
-                    <div class="text-[9px] text-slate-600 mt-1">结算后持有 ${metaRuneFragmentsAfter.toLocaleString()}</div>
+                    ${Number.isFinite(elementRuneSettlement?.fragmentBalanceAfter)
+                        ? `<div class="text-[9px] text-slate-400 mt-1">结算后持有 ${elementRuneSettlement.fragmentBalanceAfter.toLocaleString()}</div>`
+                        : ''}
                 </div>
+            </div>
+            <div class="bg-slate-900/60 border border-slate-800 rounded-xl p-3 mb-3">
+                <h2 class="text-xs font-bold text-slate-200 mb-2">实际到账 · 局外元素材料</h2>
+                <div class="text-xs text-slate-300">${elementText}</div>
             </div>
             <!-- 符文列表 -->
             <div class="bg-slate-900/60 border border-slate-800 rounded-xl p-3">

@@ -153,3 +153,5 @@ this.hud_initEventListeners();
 - UI 系统（Canvas 层）：[ui_system.md](ui_system.md)
 - 符文系统：[rune_system.md](rune_system.md)
 - 事件总线（EVENT_TYPES 完整列表）：`src/event_bus.js`
+
+跨局到账展示读商务事务交给终局快照的 `elementRuneSettlement`。元素用回执正数逐项展示，碎片与结算后余额读 `fragmentsCredited` 和 `fragmentBalanceAfter`。可确认的零额与缺少回执要分别显示。退款、到账和幂等由商务事务负责。

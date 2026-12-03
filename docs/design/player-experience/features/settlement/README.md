@@ -15,3 +15,11 @@
 终局用最后一轮进入战斗时保存的配方队列。换弹顺序和逐发战果不从本字段反推。若未来从待瞄状态原地回到研磨台并在首发前装填，装填入口要同步该战斗快照。没有配方的旧档明确显示缺失。战报重绘读取终局快照，奖励仍由终局入口发放。
 
 解开 [浏览器证据](browser-evidence.zip)。在仓库根目录运行包内的 Python 脚本，需 Playwright 与本机 Chrome。设置 PowerShell 环境变量 `FIRST_RUN_FINISH=1` 后运行 `python natural-defend.py mobile-repeat-win http://127.0.0.1:3002/` 或 `python natural-miss.py desktop-loss http://127.0.0.1:3002/`。脚本用 Playwright 文件路由，无需服务。自然配方与波次有随机性，输入原始记录与截图随包保存。固定旧档复跑为 `python replay-breach.py --local --expect-correct --url http://127.0.0.1:3002/ --out <输出目录>`。复验可再运行 `node tests/validate_launcher_settlement_ux.mjs`。两条自然回放先核对配方和账目，之后对标题说明增加了纯色背景并简化了胜利说明与「单发」字样，同档普通旧档复跑用于核对最终显示。
+
+## 局外材料到账
+
+战报从商务回执读取实际入账的元素材料、碎片和结算后碎片余额。元素材料只列出实际到账的种类和数量。本局有回执、元素到账为零时显示 0 份。旧档或旧战报没有可用回执时，明确提示缺少到账记录。局内符文清单仍分别展示装备与背包，用于回看这局构筑。
+
+受控 R7 样本以火焰符文在背包、冰霜符文在基座、穿透符文由游戏的融合逻辑实际扣除开局。最后一发实际越线后，局外钱包从四项全零变为火焰 1、冰霜 1、穿透 0、碎片 7。战报显示两项元素和 +7。两次重绘、重开、刷新后的钱包一致。新局选遗物前背包与局内碎片均为空。
+
+[跨局回执取证](receipt-replay.zip) 包含浏览器脚本、实际回执与钱包轨迹、页面截图和测试时的商务文件哈希。先整合商务的终局钩子，再从仓库根目录运行 `python replay-commerce-settlement.py --local --expect-correct --url http://127.0.0.1:3002/ --out <输出目录>`。重绘只读取终局快照中的 `elementRuneSettlement`。商务在结算钩子中把碎片和元素一起写入钱包。
