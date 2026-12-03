@@ -11,7 +11,7 @@ parser.add_argument("--out", type=Path, required=True)
 parser.add_argument("--only", nargs="+", choices=["purchase","terminal","legacy","starter","full_sp","consumed","paid_rune"])
 args = parser.parse_args()
 args.out.mkdir(parents=True, exist_ok=True)
-source = Path(__file__).resolve().parents[1] / "browser-native" / "commerce_browser.py"
+source = Path(__file__).resolve().parents[1] / "browser" / "commerce_browser.py"
 spec = importlib.util.spec_from_file_location("commerce_browser_support", source)
 support = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(support)

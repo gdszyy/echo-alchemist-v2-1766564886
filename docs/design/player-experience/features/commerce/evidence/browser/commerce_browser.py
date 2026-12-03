@@ -5,7 +5,7 @@ http://localhost:3002/** is fulfilled by Playwright's context.route from the
 repository selected with --root. Requests to any other origin are aborted.
 
 Typical run:
-  python tmp/codex/REQ-20261203-feature-leads/commerce/browser/commerce_browser.py \
+  python docs/design/player-experience/features/commerce/evidence/browser/commerce_browser.py \
     --root . \
     --out tmp/codex/REQ-20261203-feature-leads/commerce/browser
 
@@ -259,7 +259,7 @@ def stored_raw(page, key: str):
 
 
 def click_meta_shop(page):
-    page.locator("#phase-meta button").filter(has_text="炼金工坊").first.click()
+    page.locator("#phase-meta button").filter(has_text=re.compile("工坊商店|炼金工坊")).click()
     page.wait_for_function("() => game.phase === 'shop'", timeout=10000)
     page.wait_for_selector("#shop-items-container .shop-upgrade-card")
 
