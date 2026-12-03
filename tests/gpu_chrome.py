@@ -5,6 +5,7 @@ from pathlib import Path
 import runpy
 import sys
 
+from playwright.async_api import BrowserType as AsyncBrowserType
 from playwright.sync_api import BrowserType, sync_playwright
 
 
@@ -59,6 +60,26 @@ def launch_gpu_chrome(chromium, **options):
 
 
 _launch = BrowserType.launch
+_async_launch = AsyncBrowserType.launch
+
+
+async def launch_async_gpu_chrome(chromium, **options):
+    browser = await _async_launch(chromium, **hardware_options(options))
+    try:
+        session = await browser.new_browser_cdp_session()
+        gpu = (await session.send("SystemInfo.getInfo"))["gpu"]
+        await session.detach()
+        context = await browser.new_context()
+        try:
+            page = await context.new_page()
+            receipt = await page.evaluate(PROBE, gpu)
+        finally:
+            await context.close()
+        record_receipt({"chrome": browser.version, **receipt})
+        return browser
+    except BaseException:
+        await browser.close()
+        raise
 
 
 if __name__ == "__main__":
@@ -73,7 +94,13 @@ if __name__ == "__main__":
                 return launch_gpu_chrome(browser_type, **options)
             return _launch(browser_type, **options)
 
+        async def checked_async_launch(browser_type, **options):
+            if browser_type.name == "chromium":
+                return await launch_async_gpu_chrome(browser_type, **options)
+            return await _async_launch(browser_type, **options)
+
         BrowserType.launch = checked_launch
+        AsyncBrowserType.launch = checked_async_launch
         target = Path(sys.argv[1]).resolve()
         sys.argv = [str(target), *sys.argv[2:]]
         sys.path.insert(0, str(target.parent))
