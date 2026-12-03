@@ -104,6 +104,10 @@ globs: ["src/game_phase.js"]
 - **安全点**: 只允许保存 `round_start`、`selection`、`gathering_idle`、`combat_idle`。resolver/banner/relic hook 正在推进、遗物/商店 overlay 打开、弹射物/爆发/待发射/充能仍活动、研磨球体/能量球/session/转盘仍活动或敌人回合进行中时，`sys_saveRunState()` 必须返回 `false`，且不得覆盖上一个有效 checkpoint。
 - `round_start` 只能由显式 `_roundStartCheckpointReady` 判定，禁止因为 combat 中仍有 pending reward 就推断为回合起点；`combat_idle` 也只能在战斗初始化完成后的短暂 `_combatCheckpointReady` 窗口写入。
 - **存档内容**: `phase`、round、score、enemies、pegs、`ammoQueue`、`marbleQueue`、ownedRelics、runeInventory、runeGrid、unlockedWeights、`pendingRoundStartRewards`（稳定 ID）、已消费 reward IDs/序号、selection/replace-ammo 上下文、Boss/难度/钉盘、run shop、技能和统计数据。安全点不序列化活动 projectile 或 overlay；这两类运行态必须在恢复时为空。
+
+雷光充能首次发放时，单次写回同一战局、同一回合的 `combat_idle` 检查点，增加其实际条并写入 `shopChargeUsedRound`。普通战斗进度仍从检查点续玩，临时条仍清零。写入失败时，下一次有效命中可以再次尝试。旧档缺少领取标记时视为未领取。
+
+局内商人的免费应急包和收费符文复用工坊购买日志。日志绑定当前战局和回合的安全点，写入成功后才改动实时库存、货架、碎片和应急增益。收费符文必须有足够的可恢复碎片。续玩重放一次，普通安全点写入后清除日志。应急包的剩余回合数保存在运行存档，无法因重放再次领取或重置已经消耗的回合。
 - `selection` 必须保留完整 `MarbleDefinition`（含 `collected`、`runeSlots`、`maxRuneSlots`）和 `persistentThreshold`；恢复期间禁止 `spawn_generateMarbleOptions()` 等 UI 重建路径回写存档。`gathering_idle` 必须保存并恢复确切 Peg/挡板、粉钉、special slot 与底部奖励区几何，禁止刷新重掷盘面。
 - 成品审阅也是 `gathering_idle`。结算存档需同时保留非空的 `ammoQueue` 和同批同序的 `workshopState.recipes`。恢复后玩家可直接读成品并确认装填。投掷期间继续沿用上一个安全存档。
 - 永久同化增益不得直接 JSON 序列化 `Infinity`，必须使用 `permanent` sentinel 并在 load 时还原；enemy 毒层/解冻边沿、风锚/风暴核心、跨回合清屏标志和 runeword kill count 必须成组 save/load/reset。

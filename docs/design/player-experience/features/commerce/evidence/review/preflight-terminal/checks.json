@@ -1,0 +1,330 @@
+[
+  {
+    "check": "price before failure",
+    "actual": true,
+    "expected": true,
+    "passed": true
+  },
+  {
+    "check": "failed purchase preserves live and durable currency and level",
+    "actual": [
+      [
+        11,
+        0
+      ],
+      [
+        11,
+        0
+      ]
+    ],
+    "expected": [
+      [
+        11,
+        0
+      ],
+      [
+        11,
+        0
+      ]
+    ],
+    "passed": true
+  },
+  {
+    "check": "level 1 quoted price",
+    "actual": true,
+    "expected": true,
+    "passed": true
+  },
+  {
+    "check": "level 1 live and durable",
+    "actual": [
+      [
+        9,
+        1
+      ],
+      [
+        9,
+        1
+      ]
+    ],
+    "expected": [
+      [
+        9,
+        1
+      ],
+      [
+        9,
+        1
+      ]
+    ],
+    "passed": true
+  },
+  {
+    "check": "level 2 quoted price",
+    "actual": true,
+    "expected": true,
+    "passed": true
+  },
+  {
+    "check": "level 2 live and durable",
+    "actual": [
+      [
+        6,
+        2
+      ],
+      [
+        6,
+        2
+      ]
+    ],
+    "expected": [
+      [
+        6,
+        2
+      ],
+      [
+        6,
+        2
+      ]
+    ],
+    "passed": true
+  },
+  {
+    "check": "level 3 quoted price",
+    "actual": true,
+    "expected": true,
+    "passed": true
+  },
+  {
+    "check": "level 3 live and durable",
+    "actual": [
+      [
+        0,
+        3
+      ],
+      [
+        0,
+        3
+      ]
+    ],
+    "expected": [
+      [
+        0,
+        3
+      ],
+      [
+        0,
+        3
+      ]
+    ],
+    "passed": true
+  },
+  {
+    "check": "max level forbids another debit",
+    "actual": false,
+    "expected": false,
+    "passed": true
+  },
+  {
+    "check": "max state visible",
+    "actual": true,
+    "expected": true,
+    "passed": true
+  },
+  {
+    "check": "new game checkpoint has identifier",
+    "actual": true,
+    "expected": true,
+    "passed": true
+  },
+  {
+    "check": "terminal failed persistence keeps wallet, run, leftovers",
+    "actual": [
+      [
+        4,
+        2
+      ],
+      true,
+      0,
+      0
+    ],
+    "expected": [
+      [
+        4,
+        2
+      ],
+      true,
+      17,
+      0
+    ],
+    "passed": false
+  },
+  {
+    "check": "recovered receipt matches quantities, identity and fragments",
+    "actual": {
+      "runId": "cd793758-c419ddd8-310a40ff-2c9d13a1",
+      "round": 1,
+      "outcome": "defeat",
+      "credited": [
+        {
+          "resourceId": "rune_pyro",
+          "count": 2
+        },
+        {
+          "resourceId": "rune_cryo",
+          "count": 1
+        }
+      ],
+      "total": 3,
+      "fragmentsCredited": 0,
+      "fragmentBalanceAfter": 4
+    },
+    "expected": {
+      "runId": "cd793758-c419ddd8-310a40ff-2c9d13a1",
+      "round": 1,
+      "outcome": "defeat",
+      "total": 3,
+      "credited": [
+        {
+          "resourceId": "rune_pyro",
+          "count": 2
+        },
+        {
+          "resourceId": "rune_cryo",
+          "count": 1
+        }
+      ],
+      "fragmentsCredited": 5,
+      "fragmentBalanceAfter": 9
+    },
+    "passed": false
+  },
+  {
+    "check": "one wallet write contains all credits",
+    "actual": [
+      {
+        "rune_fragments": 4,
+        "rune_pyro": 4,
+        "rune_cryo": 1
+      }
+    ],
+    "expected": [
+      {
+        "rune_fragments": 9,
+        "rune_pyro": 4,
+        "rune_cryo": 1
+      }
+    ],
+    "passed": false
+  },
+  {
+    "check": "terminal clears only after commit",
+    "actual": [
+      0,
+      false
+    ],
+    "expected": [
+      0,
+      false
+    ],
+    "passed": true
+  },
+  {
+    "check": "direct report replay preserves stored wallet",
+    "actual": true,
+    "expected": true,
+    "passed": true
+  },
+  {
+    "check": "same run returns original receipt",
+    "actual": [
+      {
+        "runId": "cd793758-c419ddd8-310a40ff-2c9d13a1",
+        "round": 1,
+        "outcome": "defeat",
+        "credited": [
+          {
+            "resourceId": "rune_pyro",
+            "count": 2
+          },
+          {
+            "resourceId": "rune_cryo",
+            "count": 1
+          }
+        ],
+        "total": 3,
+        "fragmentsCredited": 0,
+        "fragmentBalanceAfter": 4
+      },
+      true
+    ],
+    "expected": [
+      {
+        "runId": "cd793758-c419ddd8-310a40ff-2c9d13a1",
+        "round": 1,
+        "outcome": "defeat",
+        "total": 3,
+        "credited": [
+          {
+            "resourceId": "rune_pyro",
+            "count": 2
+          },
+          {
+            "resourceId": "rune_cryo",
+            "count": 1
+          }
+        ],
+        "fragmentsCredited": 5,
+        "fragmentBalanceAfter": 9
+      },
+      true
+    ],
+    "passed": false
+  },
+  {
+    "check": "old checkpoint cannot reopen settled run after cold refresh",
+    "actual": [
+      {
+        "runId": "cd793758-c419ddd8-310a40ff-2c9d13a1",
+        "round": 1,
+        "outcome": "defeat",
+        "credited": [
+          {
+            "resourceId": "rune_pyro",
+            "count": 2
+          },
+          {
+            "resourceId": "rune_cryo",
+            "count": 1
+          }
+        ],
+        "total": 3,
+        "fragmentsCredited": 0,
+        "fragmentBalanceAfter": 4
+      },
+      false
+    ],
+    "expected": [
+      {
+        "runId": "cd793758-c419ddd8-310a40ff-2c9d13a1",
+        "round": 1,
+        "outcome": "defeat",
+        "total": 3,
+        "credited": [
+          {
+            "resourceId": "rune_pyro",
+            "count": 2
+          },
+          {
+            "resourceId": "rune_cryo",
+            "count": 1
+          }
+        ],
+        "fragmentsCredited": 5,
+        "fragmentBalanceAfter": 9
+      },
+      false
+    ],
+    "passed": false
+  }
+]

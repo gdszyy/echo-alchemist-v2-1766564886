@@ -18,6 +18,7 @@
 | **T1：Boss 本体资产校验** | `tests/validate_boss_sprite_assets.mjs` | Node.js，无需浏览器 | 每次新增或替换 Boss 本体 Sprite 后执行 | < 30s |
 | **T1：Boss 破绽资产校验** | `tests/validate_boss_vulnerability_assets.mjs` | Node.js，无需浏览器 | 每次新增或替换 Boss 破绽 PNG Overlay 后执行 | < 30s |
 | **T1：符文法阵契约校验** | `tests/validate_rune_spell_forms.mjs` | Node.js，无需浏览器 | 每次修改 `parseRuneGrid()`、`RUNEWORD_DB.pattern` 或 `spellFormula` 后执行 | < 30s |
+| **T1：雷光充能与商店扣账** | `tests/validate_commerce_charge.mjs` | Node.js + 最小 Canvas/DOM stub | 修改局外雷光、技能充能检查点或元素符文购买时执行 | < 30s |
 | **T2：试炼场实机验证** | 浏览器内 `TrainingGround` 沙盒 | 游戏内置，需部署 | 部署到测试环境后，AI 或人工操作 | 按需 |
 | **T3：Puppeteer 自动化** | `tests/ai_test_runner.js` | Puppeteer，需本地游戏服务 | 完整回归测试 | 2~5min |
 

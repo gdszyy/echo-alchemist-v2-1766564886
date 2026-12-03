@@ -2402,14 +2402,8 @@ phase_gathering_getRandomPegType() {
             }
         }
 
-        // @section:finalize_inventory_sync - 符文库存同步
-        // --- [符文领取] 掉落符文的领取已提前到敌人动作后（phase_claimPendingRunes）执行
-        // 仅将库存同步到存档（符文已在 phase_claimPendingRunes 中入库）
-        this.saveData.runeInventory = (this.runeInventory || []).slice();
         this.sys_saveData();
 
-        // --- 以下保持原有的回合结算逻辑 ---
-        
         // @section:finalize_next_wave - 下一回合波次生成
         // =========================================
         // Boss 回合触发检测
@@ -2501,14 +2495,7 @@ phase_gathering_getRandomPegType() {
             }
         }
 
-        if ((this.runShopStarterBoostDamageRounds || 0) > 0) {
-            this.runShopStarterBoostDamageRounds--;
-            if (this.runShopStarterBoostDamageRounds <= 0) {
-                const boostDamage = this.runShopStarterBoostDamageAmount || 0;
-                this.flatDamageBonus = Math.max(0, (this.flatDamageBonus || 0) - boostDamage);
-                this.runShopStarterBoostDamageAmount = 0;
-            }
-        }
+        this.phase_tickRunShopStarterBoost();
         
         // @section:finalize_round_hooks - 回合递增与遗物钩子
         this.round++;
@@ -2703,6 +2690,17 @@ phase_gathering_getRandomPegType() {
         // 并自动去掉末尾多余的 0 (例如 5.500 -> 5.5)
         return parseFloat(num.toFixed(fractionDigits)).toString();
     },
+    phase_tickRunShopStarterBoost() {
+        if ((this.runShopStarterBoostDamageRounds || 0) > 0) {
+            this.runShopStarterBoostDamageRounds--;
+            if (this.runShopStarterBoostDamageRounds <= 0) {
+                const boostDamage = this.runShopStarterBoostDamageAmount || 0;
+                this.flatDamageBonus = Math.max(0, (this.flatDamageBonus || 0) - boostDamage);
+                this.runShopStarterBoostDamageAmount = 0;
+            }
+        }
+    },
+
     // Greedy Wheel chain helpers: split post-shot delay, prelude VFX, roll, and outcome feedback.
     phase_queueGreedyWheelPrelude(shot, spawnX, spawnY) {
         const maxChain = CONFIG.gameplay.greedyWheelMaxChain ?? 48;

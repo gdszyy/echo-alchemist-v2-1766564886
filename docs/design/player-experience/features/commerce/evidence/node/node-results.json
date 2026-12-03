@@ -1,0 +1,22 @@
+[
+  {
+    "command": "node tests/validate_scenarios.js",
+    "exit": 0
+  },
+  {
+    "command": "node tests/meta_upgrade_levels.mjs",
+    "exit": 0
+  },
+  {
+    "command": "node tests/validate_run_lifecycle.mjs",
+    "exit": 0
+  },
+  {
+    "command": "node tests/validate_launcher_settlement_ux.mjs",
+    "exit": 0
+  },
+  {
+    "command": "node tests/validate_workshop_flow.mjs",
+    "exit": 0
+  }
+]

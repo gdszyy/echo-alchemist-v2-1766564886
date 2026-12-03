@@ -66,7 +66,13 @@ export const game_over_mixin = {
             ));
         };
         const metaFragmentsBefore = readMetaFragments();
-        if (settled > 0) {
+        const elementSettlement = this.sys_settleRunElementRunes?.({
+            round: lastRound,
+            outcome: this._isTutorialRunCleared ? 'victory' : 'defeat',
+            fragmentCredit: settled,
+        });
+        // Compatibility for subsystem-only callers without the account backend.
+        if (!elementSettlement && settled > 0) {
             if (typeof this.meta_addCurrency === 'function') {
                 this.meta_addCurrency(settled);
             } else {
@@ -77,8 +83,10 @@ export const game_over_mixin = {
                 this.saveData.currency = this.saveData.resources.rune_fragments;
             }
         }
-        const metaFragmentsAfter = readMetaFragments();
-        const actualSettled = Math.max(0, metaFragmentsAfter - metaFragmentsBefore);
+        const metaFragmentsAfter = elementSettlement?.receipt?.fragmentBalanceAfter ?? readMetaFragments();
+        const actualSettled = elementSettlement
+            ? (elementSettlement.receipt?.fragmentsCredited || 0)
+            : Math.max(0, metaFragmentsAfter - metaFragmentsBefore);
         Object.assign(snapshot, {
             runFragmentsRemaining: leftover,
             carryOutRatio: ratio,
@@ -86,10 +94,12 @@ export const game_over_mixin = {
             settledRuneFragments: actualSettled,
             metaRuneFragmentsAfter: metaFragmentsAfter,
         });
-        this.runFragments = 0;
+        if (elementSettlement?.ok !== false) this.runFragments = 0;
+
+        snapshot.elementRuneSettlement = elementSettlement?.receipt ?? null;
 
         // [局内存档] 游戏结束时清除局内存档，防止下次进入 meta 时错误提示继续游戏
-        this.sys_clearRunState();
+        if (elementSettlement?.ok !== false) this.sys_clearRunState();
         if (typeof this.ui_clearTransientOverlays === 'function') {
             this.ui_clearTransientOverlays();
         }

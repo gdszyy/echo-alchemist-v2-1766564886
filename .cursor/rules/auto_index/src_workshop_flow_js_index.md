@@ -1,6 +1,6 @@
 # src\workshop_flow.js 函数索引
 
-> 自动生成于 2026-12-03 | 总行数: 435 | 函数数: 21 | 语言: javascript
+> 自动生成于 2026-12-04 | 总行数: 484 | 函数数: 23 | 语言: javascript
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 ## 函数列表
@@ -26,6 +26,8 @@
 | workshopIsSettled | function | `workshopIsSettled(state)` |  |
 | workshopGetCheckpointBinding | function | `workshopGetCheckpointBinding(state)` |  |
 | workshopCheckpointBindingsMatch | function | `workshopCheckpointBindingsMatch(left, right)` |  |
+| normalizeRunShopResourcePurchase | function | `normalizeRunShopResourcePurchase(raw)` |  |
+| applyRunShopResourcePurchase | function | `applyRunShopResourcePurchase(state, operation)` |  |
 | workshopNormalizePurchaseOperation | function | `workshopNormalizePurchaseOperation(raw)` |  |
 | workshopNormalizePurchaseJournal | function | `workshopNormalizePurchaseJournal(raw)` |  |
 | workshopCreatePurchaseJournal | function | `workshopCreatePurchaseJournal(baseState, existingJournal, operation)` |  |

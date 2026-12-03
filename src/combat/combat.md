@@ -63,6 +63,8 @@ Projectile and laser wall logic must use `game.sys_getCombatBounds()` for the le
 
 Combat charge now feeds skill points instead of rune rewards. `combat_skillCharge_onHit()` receives hit/kill events, splits gained charge into an actual retained bar and a temporary decaying bar, and calls `combat_skillCharge_tryAward()` when their total reaches 1.0. A successful full bar awards SP through `spawn_addSkillPoint()` and respects `CONFIG.gameplay.maxSkillPoints`.
 
+The permanent shop upgrade `sp_regen` adds 0.03 per owned level on the first current-round player shot that causes HP loss. Eligibility comes from the player fire queue, then the direct projectile or immediate laser damage. Scatter, multicast and a lethal impact share the round cap. Damage ticks and environmental effects do not qualify. The bonus uses the standard 35% retained and 65% temporary split with a fixed gain independent of the normal hit roll and relic bonuses.
+
 `combat_recomputeActiveSkills()` must not inject `skill_point` into `unlockedSlots`; the pinboard skill-point slot is retired. If old saves or legacy flows still contain `skill_point`, recompute should remove it and let the skill charge meter remain the only repeatable SP source.
 
 The old `combat_runeCharge_*` methods remain only as compatibility wrappers. New combat work must use `combat_skillCharge_*` and `UI_SKILL_CHARGE_*`; do not reintroduce `_runeCharge_draw` or write charge rewards into `runeInventory`.

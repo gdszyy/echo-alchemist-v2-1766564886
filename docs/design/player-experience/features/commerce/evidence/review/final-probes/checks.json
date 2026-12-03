@@ -1,0 +1,656 @@
+[
+  {
+    "check": "price before failure",
+    "actual": true,
+    "expected": true,
+    "passed": true
+  },
+  {
+    "check": "failed purchase preserves live and durable currency and level",
+    "actual": [
+      [
+        11,
+        0
+      ],
+      [
+        11,
+        0
+      ]
+    ],
+    "expected": [
+      [
+        11,
+        0
+      ],
+      [
+        11,
+        0
+      ]
+    ],
+    "passed": true
+  },
+  {
+    "check": "level 1 quoted price",
+    "actual": true,
+    "expected": true,
+    "passed": true
+  },
+  {
+    "check": "level 1 live and durable",
+    "actual": [
+      [
+        9,
+        1
+      ],
+      [
+        9,
+        1
+      ]
+    ],
+    "expected": [
+      [
+        9,
+        1
+      ],
+      [
+        9,
+        1
+      ]
+    ],
+    "passed": true
+  },
+  {
+    "check": "level 2 quoted price",
+    "actual": true,
+    "expected": true,
+    "passed": true
+  },
+  {
+    "check": "level 2 live and durable",
+    "actual": [
+      [
+        6,
+        2
+      ],
+      [
+        6,
+        2
+      ]
+    ],
+    "expected": [
+      [
+        6,
+        2
+      ],
+      [
+        6,
+        2
+      ]
+    ],
+    "passed": true
+  },
+  {
+    "check": "level 3 quoted price",
+    "actual": true,
+    "expected": true,
+    "passed": true
+  },
+  {
+    "check": "level 3 live and durable",
+    "actual": [
+      [
+        0,
+        3
+      ],
+      [
+        0,
+        3
+      ]
+    ],
+    "expected": [
+      [
+        0,
+        3
+      ],
+      [
+        0,
+        3
+      ]
+    ],
+    "passed": true
+  },
+  {
+    "check": "max level forbids another debit",
+    "actual": false,
+    "expected": false,
+    "passed": true
+  },
+  {
+    "check": "max state visible",
+    "actual": true,
+    "expected": true,
+    "passed": true
+  },
+  {
+    "check": "new game checkpoint has identifier",
+    "actual": true,
+    "expected": true,
+    "passed": true
+  },
+  {
+    "check": "terminal failed persistence keeps wallet, run, leftovers",
+    "actual": [
+      [
+        4,
+        2
+      ],
+      true,
+      17,
+      0
+    ],
+    "expected": [
+      [
+        4,
+        2
+      ],
+      true,
+      17,
+      0
+    ],
+    "passed": true
+  },
+  {
+    "check": "failed terminal does not display an already-settled fragment label",
+    "actual": true,
+    "expected": false,
+    "passed": false
+  },
+  {
+    "check": "recovered receipt matches quantities, identity and fragments",
+    "actual": {
+      "runId": "ac2f2586-9e824100-1e72601e-6028b16a",
+      "round": 1,
+      "outcome": "defeat",
+      "credited": [
+        {
+          "resourceId": "rune_pyro",
+          "count": 2
+        },
+        {
+          "resourceId": "rune_cryo",
+          "count": 1
+        }
+      ],
+      "total": 3,
+      "fragmentsCredited": 5,
+      "fragmentBalanceAfter": 9
+    },
+    "expected": {
+      "runId": "ac2f2586-9e824100-1e72601e-6028b16a",
+      "round": 1,
+      "outcome": "defeat",
+      "total": 3,
+      "credited": [
+        {
+          "resourceId": "rune_pyro",
+          "count": 2
+        },
+        {
+          "resourceId": "rune_cryo",
+          "count": 1
+        }
+      ],
+      "fragmentsCredited": 5,
+      "fragmentBalanceAfter": 9
+    },
+    "passed": true
+  },
+  {
+    "check": "one wallet write contains all credits",
+    "actual": [
+      {
+        "rune_fragments": 9,
+        "rune_pyro": 4,
+        "rune_cryo": 1
+      }
+    ],
+    "expected": [
+      {
+        "rune_fragments": 9,
+        "rune_pyro": 4,
+        "rune_cryo": 1
+      }
+    ],
+    "passed": true
+  },
+  {
+    "check": "terminal clears only after commit",
+    "actual": [
+      0,
+      false
+    ],
+    "expected": [
+      0,
+      false
+    ],
+    "passed": true
+  },
+  {
+    "check": "direct report replay preserves stored wallet",
+    "actual": true,
+    "expected": true,
+    "passed": true
+  },
+  {
+    "check": "same run returns original receipt",
+    "actual": [
+      {
+        "runId": "ac2f2586-9e824100-1e72601e-6028b16a",
+        "round": 1,
+        "outcome": "defeat",
+        "credited": [
+          {
+            "resourceId": "rune_pyro",
+            "count": 2
+          },
+          {
+            "resourceId": "rune_cryo",
+            "count": 1
+          }
+        ],
+        "total": 3,
+        "fragmentsCredited": 5,
+        "fragmentBalanceAfter": 9
+      },
+      true
+    ],
+    "expected": [
+      {
+        "runId": "ac2f2586-9e824100-1e72601e-6028b16a",
+        "round": 1,
+        "outcome": "defeat",
+        "total": 3,
+        "credited": [
+          {
+            "resourceId": "rune_pyro",
+            "count": 2
+          },
+          {
+            "resourceId": "rune_cryo",
+            "count": 1
+          }
+        ],
+        "fragmentsCredited": 5,
+        "fragmentBalanceAfter": 9
+      },
+      true
+    ],
+    "passed": true
+  },
+  {
+    "check": "old checkpoint cannot reopen settled run after cold refresh",
+    "actual": [
+      {
+        "runId": "ac2f2586-9e824100-1e72601e-6028b16a",
+        "round": 1,
+        "outcome": "defeat",
+        "credited": [
+          {
+            "resourceId": "rune_pyro",
+            "count": 2
+          },
+          {
+            "resourceId": "rune_cryo",
+            "count": 1
+          }
+        ],
+        "total": 3,
+        "fragmentsCredited": 5,
+        "fragmentBalanceAfter": 9
+      },
+      false
+    ],
+    "expected": [
+      {
+        "runId": "ac2f2586-9e824100-1e72601e-6028b16a",
+        "round": 1,
+        "outcome": "defeat",
+        "total": 3,
+        "credited": [
+          {
+            "resourceId": "rune_pyro",
+            "count": 2
+          },
+          {
+            "resourceId": "rune_cryo",
+            "count": 1
+          }
+        ],
+        "fragmentsCredited": 5,
+        "fragmentBalanceAfter": 9
+      },
+      false
+    ],
+    "passed": true
+  },
+  {
+    "check": "old active inventory cannot fund shop on cold boot",
+    "actual": 2,
+    "expected": 2,
+    "passed": true
+  },
+  {
+    "check": "legacy payment debits account alone",
+    "actual": [
+      [
+        0,
+        1
+      ],
+      [
+        0,
+        1
+      ]
+    ],
+    "expected": [
+      [
+        0,
+        1
+      ],
+      [
+        0,
+        1
+      ]
+    ],
+    "passed": true
+  },
+  {
+    "check": "continuing legacy preserves two same-name runes",
+    "actual": [
+      1,
+      2
+    ],
+    "expected": [
+      1,
+      2
+    ],
+    "passed": true
+  },
+  {
+    "check": "old checkpoint never reintroduces spent wallet",
+    "actual": 0,
+    "expected": 0,
+    "passed": true
+  },
+  {
+    "check": "distinct legacy runes bank once at terminal",
+    "actual": [
+      2,
+      2
+    ],
+    "expected": [
+      2,
+      2
+    ],
+    "passed": true
+  },
+  {
+    "check": "standalone old account converts on cold boot",
+    "actual": 2,
+    "expected": 2,
+    "passed": true
+  },
+  {
+    "check": "repeat cold boot cannot migrate twice",
+    "actual": 2,
+    "expected": 2,
+    "passed": true
+  },
+  {
+    "check": "failed starter write gives no fragment, shield, damage or claim",
+    "actual": [
+      true,
+      0,
+      0,
+      0,
+      false
+    ],
+    "expected": [
+      true,
+      0,
+      0,
+      0,
+      false
+    ],
+    "passed": true
+  },
+  {
+    "check": "actual R3 claim",
+    "actual": [
+      12,
+      2,
+      1,
+      true,
+      2
+    ],
+    "expected": [
+      12,
+      2,
+      1,
+      true,
+      2
+    ],
+    "passed": true
+  },
+  {
+    "check": "two reloads preserve starter fragment and shield exactly once",
+    "actual": [
+      12,
+      2,
+      true
+    ],
+    "expected": [
+      12,
+      2,
+      true
+    ],
+    "passed": true
+  },
+  {
+    "check": "R3 refresh then two production round ends expire +1",
+    "actual": [
+      [
+        3,
+        1,
+        2,
+        11
+      ],
+      [
+        4,
+        1,
+        1,
+        11
+      ],
+      [
+        5,
+        0,
+        0,
+        10
+      ]
+    ],
+    "expected": [
+      [
+        3,
+        1,
+        2,
+        11
+      ],
+      [
+        4,
+        1,
+        1,
+        11
+      ],
+      [
+        5,
+        0,
+        0,
+        10
+      ]
+    ],
+    "passed": true
+  },
+  {
+    "check": "full SP genuine HP hit consumes round without overfilling",
+    "actual": [
+      true,
+      true,
+      3,
+      1,
+      0,
+      6
+    ],
+    "expected": [
+      true,
+      true,
+      3,
+      1,
+      0,
+      6
+    ],
+    "passed": true
+  },
+  {
+    "check": "real fusion and potion feeding remove their two entities before terminal credit",
+    "actual": {
+      "fused": true,
+      "fusion": [
+        "pyro"
+      ],
+      "bottle": [
+        "rune_scatter_1"
+      ],
+      "bag": [
+        "rune_cryo_1"
+      ],
+      "credits": [
+        {
+          "resourceId": "rune_cryo",
+          "count": 1
+        }
+      ]
+    },
+    "expected": {
+      "fused": true,
+      "fusion": [
+        "pyro"
+      ],
+      "bottle": [
+        "rune_scatter_1"
+      ],
+      "bag": [
+        "rune_cryo_1"
+      ],
+      "credits": [
+        {
+          "resourceId": "rune_cryo",
+          "count": 1
+        }
+      ]
+    },
+    "passed": true
+  },
+  {
+    "check": "paid rune is on actual shelf",
+    "actual": [
+      600,
+      0,
+      true
+    ],
+    "expected": [
+      600,
+      0,
+      true
+    ],
+    "passed": true
+  },
+  {
+    "check": "journal failure really reached durable boundary",
+    "actual": true,
+    "expected": true,
+    "passed": true
+  },
+  {
+    "check": "journal failure leaves shelf currency and rune",
+    "actual": [
+      600,
+      0,
+      true
+    ],
+    "expected": [
+      600,
+      0,
+      true
+    ],
+    "passed": true
+  },
+  {
+    "check": "uncheckpointed money cannot buy the rune or remove it from the shelf",
+    "actual": [
+      600,
+      0,
+      true
+    ],
+    "expected": [
+      600,
+      0,
+      true
+    ],
+    "passed": true
+  },
+  {
+    "check": "successful retry charges once and grants one rune",
+    "actual": [
+      582,
+      1,
+      false
+    ],
+    "expected": [
+      582,
+      1,
+      false
+    ],
+    "passed": true
+  },
+  {
+    "check": "paid rune and debit survive refresh 1",
+    "actual": [
+      582,
+      [
+        "rune_cryo_1"
+      ]
+    ],
+    "expected": [
+      582,
+      [
+        "rune_cryo_1"
+      ]
+    ],
+    "passed": true
+  },
+  {
+    "check": "paid rune and debit survive refresh 2",
+    "actual": [
+      582,
+      [
+        "rune_cryo_1"
+      ]
+    ],
+    "expected": [
+      582,
+      [
+        "rune_cryo_1"
+      ]
+    ],
+    "passed": true
+  }
+]

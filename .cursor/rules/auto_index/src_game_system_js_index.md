@@ -1,6 +1,6 @@
 # src\game_system.js 函数索引
 
-> 自动生成于 2026-12-04 | 总行数: 4922 | 函数数: 93 | 语言: javascript
+> 自动生成于 2026-12-04 | 总行数: 5053 | 函数数: 98 | 语言: javascript
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 **巨型函数警告**: 本文件包含 6 个超过 200 行的函数，建议优先通过 `@section` 标记进行内部导航。
@@ -11,6 +11,8 @@
 
 | 函数名 | 类型 | 签名 | 备注 |
 |--------|------|------|------|
+| createRunId | function | `createRunId()` |  |
+| getSavedRunId | function | `getSavedRunId(state)` |  |
 | _encodeRoundBoostMap | function | `_encodeRoundBoostMap(source)` |  |
 | _decodeRoundBoostMap | function | `_decodeRoundBoostMap(source)` |  |
 | _isValidRoundBoostMap | function | `_isValidRoundBoostMap(source)` |  |
@@ -37,7 +39,9 @@
 | sys_initGameStart | method | `sys_initGameStart()` |  |
 | sys_resetGame | method | `sys_resetGame()` | ⚠️ 巨型函数，见 @section 导航 |
 | sys_loadSaveData | method | `sys_loadSaveData()` |  |
-| sys_saveData | method | `sys_saveData()` |  |
+| sys_saveData | method | `sys_saveData(account = this.saveData)` |  |
+| sys_migrateLegacyElementRunes | method | `sys_migrateLegacyElementRunes()` |  |
+| sys_settleRunElementRunes | method | `sys_settleRunElementRunes({ round, outcome, fragmentCredit = 0 })` |  |
 | sys_setPerfQuality | method | `sys_setPerfQuality(level)` |  |
 | sys_setupInputs | method | `sys_setupInputs()` |  |
 | sys_initSelectionPhase | method | `sys_initSelectionPhase()` |  |
@@ -95,6 +99,7 @@
 | sys_resumeCombatCheckpoint | method | `sys_resumeCombatCheckpoint()` |  |
 | sys_validateRunStatePayload | method | `sys_validateRunStatePayload(state)` |  |
 | sys_getRunStateSummary | method | `sys_getRunStateSummary(options = {})` |  |
+| sys_commitFirstShotCharge | method | `sys_commitFirstShotCharge(retainedBonus)` |  |
 | sys_commitWorkshopPurchase | method | `sys_commitWorkshopPurchase(operation = {})` |  |
 | sys_discardWorkshopPurchase | method | `sys_discardWorkshopPurchase(operationId)` |  |
 | sys_applyWorkshopPurchaseJournal | method | `sys_applyWorkshopPurchaseJournal(checkpointState)` |  |

@@ -7,7 +7,9 @@ from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright
 
 
-FILES = ['src/config.js', 'src/meta_upgrades.js', 'src/game_system.js', 'src/ui_system.js', 'src/ui/shop.js']
+FILES = ['src/config.js', 'src/meta_upgrades.js', 'src/game_system.js', 'src/game_phase.js',
+         'src/rune_system.js', 'src/ui_system.js', 'src/ui/shop.js', 'src/ui/run_shop.js',
+         'src/combat_system.js', 'src/combat/collision.js', 'src/spawn_system.js', 'src/ui/game_over.js']
 ACCOUNT = 'echo_alchemist_save'
 RUN = 'echo_alchemist_run_state'
 
@@ -44,6 +46,7 @@ def run(url, overlay, output):
                 const run = JSON.parse(localStorage.getItem('echo_alchemist_run_state'));
                 return {rows:cfg.gameplay.startRows, wind:cfg.gameplay.initWindPegs, sword:cfg.gameplay.initSwordPegs,
                     pending:data.temporaryUpgrades || {}, grant:run?.temporaryGrant ?? null,
+                    shopCharge:cfg.gameplay.skillChargeFirstShotBonus,
                     resume:run?.resumePoint ?? null, valid:game.sys_getRunStateSummary({discardInvalid:false}).valid,
                     resources:data.resources, savedLevels:data.upgrades, phase:game.phase};
             }""")
@@ -77,21 +80,28 @@ def run(url, overlay, output):
             assert (base['rows'], base['wind'], base['sword']) == (3, 0, 0)
             page.evaluate("game.meta_openShop(); game.meta_currentShopCategory='resource'; game.ui_renderShop()")
             sp = page.locator('.shop-upgrade-card').filter(has_text='雷光充能')
-            results['disabled'] = sp.inner_text()
-            assert sp.get_by_role('button').is_disabled()
-            assert '暂不可购买' in sp.inner_text() and '未启用每回合技能点回复' in sp.inner_text()
+            assert base['shopCharge'] == 0.03
+            assert '当前 1/3 级' in sp.inner_text()
+            assert '3 闪电符文' in sp.inner_text()
+            sp.get_by_role('button').click()
+            assert '当前 2/3 级' in sp.inner_text()
+            assert '还差 5 闪电符文' in sp.inner_text()
+            preview_element = page.locator('#shop-upgrade-preview')
+            assert '雷光充能' in preview_element.inner_text() and '9%' in preview_element.inner_text()
+            assert '保留 35%' in preview_element.inner_text()
+            results['upgraded'] = sp.inner_text()
             before = stored(ACCOUNT)
             assert page.evaluate("game.meta_buyUpgrade('sp_regen')") is False
             assert stored(ACCOUNT) == before
             assert page.evaluate("""() => ['defense_line','init_wind_peg','init_sword_peg'].every(id=>game.meta_buyUpgrade(id))""")
             assert not page.evaluate("game.meta_buyUpgrade('init_wind_peg')")
             paid = stored(ACCOUNT)
-            assert [paid['resources'][k] for k in ('rune_fragments','rune_scatter','rune_pierce','rune_lightning')] == [0,2,0,4]
+            assert [paid['resources'][k] for k in ('rune_fragments','rune_scatter','rune_pierce','rune_lightning')] == [0,2,0,1]
             load()
             page.evaluate('game.meta_applyUpgrades();game.meta_applyUpgrades()')
             preview = snapshot('reloadBeforeStart')
             assert (preview['rows'],preview['wind'],preview['sword']) == (2,1,1)
-            assert preview['savedLevels']['sp_regen'] == 1
+            assert preview['savedLevels']['sp_regen'] == 2 and preview['shopCharge'] == 0.06
             results['runOneRowYs'] = start()
             first = snapshot('firstCheckpoint')
             assert len(results['runOneRowYs']) == 2 and first['valid'] and first['resume'] == 'round_start'
@@ -140,7 +150,7 @@ def run(url, overlay, output):
             if output:
                 output.write_text(json.dumps(results,ensure_ascii=False,indent=2),encoding='utf-8')
             browser.close()
-    print('PASS: shop reload, first checkpoint, same run, second start, old v2, write retry and disabled SP item')
+    print('PASS: shop reload, first checkpoint, same run, second start, old v2, write retry and the live charge upgrade')
 
 
 if __name__=='__main__':

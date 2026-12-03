@@ -1,6 +1,6 @@
 # src\ui_system.js 函数索引
 
-> 自动生成于 2026-12-04 | 总行数: 3821 | 函数数: 77 | 语言: javascript
+> 自动生成于 2026-12-04 | 总行数: 3795 | 函数数: 76 | 语言: javascript
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 **巨型函数警告**: 本文件包含 2 个超过 200 行的函数，建议优先通过 `@section` 标记进行内部导航。
@@ -18,7 +18,6 @@
 | ui_rerollMarbleSelection | method | `ui_rerollMarbleSelection()` |  |
 | ui_refreshSelectionModeUI | method | `ui_refreshSelectionModeUI()` |  |
 | _meta_ensureResourceStore | method | `_meta_ensureResourceStore()` |  |
-| _meta_getRuneInventoryResourceCount | method | `_meta_getRuneInventoryResourceCount(resourceId)` |  |
 | meta_getResourceCount | method | `meta_getResourceCount(resourceId)` |  |
 | meta_spendResource | method | `meta_spendResource(resourceId, amount)` |  |
 | _meta_deductResource | method | `_meta_deductResource(resourceId, amount)` |  |

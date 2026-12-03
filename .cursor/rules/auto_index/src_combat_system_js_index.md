@@ -1,6 +1,6 @@
 # src\combat_system.js 函数索引
 
-> 自动生成于 2026-12-03 | 总行数: 6208 | 函数数: 117 | 语言: javascript
+> 自动生成于 2026-12-04 | 总行数: 6240 | 函数数: 120 | 语言: javascript
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 **巨型函数警告**: 本文件包含 5 个超过 200 行的函数，建议优先通过 `@section` 标记进行内部导航。
@@ -113,6 +113,9 @@
 | combat_skillCharge_init | method | `combat_skillCharge_init(preservePersistent = false)` |  |
 | combat_skillCharge_initUI | method | `combat_skillCharge_initUI()` |  |
 | combat_skillCharge_onHit | method | `combat_skillCharge_onHit(hitX, hitY, isKill = false)` |  |
+| combat_skillCharge_awardFirstShotBonus | method | `combat_skillCharge_awardFirstShotBonus()` |  |
+| combat_skillCharge_getRetainRatio | method | `combat_skillCharge_getRetainRatio()` |  |
+| combat_skillCharge_add | method | `combat_skillCharge_add(chargeAmount)` |  |
 | combat_skillCharge_tryAward | method | `combat_skillCharge_tryAward()` |  |
 | combat_skillCharge_decay | method | `combat_skillCharge_decay(timeScale)` |  |
 | combat_skillCharge_updateUI | method | `combat_skillCharge_updateUI()` |  |

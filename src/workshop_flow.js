@@ -6,6 +6,7 @@
  * idempotence rules can be tested without a browser.
  */
 import { CONFIG } from './config.js';
+import { RUNE_DB } from './rune_config.js';
 import { getAmmoReadabilityProfile } from './utils/ammo_readability.js';
 import { readQueuedShot } from './combat/emplacement_load.js';
 
@@ -295,8 +296,46 @@ export function workshopCheckpointBindingsMatch(left, right) {
         && a.relicKey === b.relicKey;
 }
 
+function normalizeRunShopResourcePurchase(raw) {
+    const { type, id, itemId, price, itemSequence, visit, inventoryAfter } = raw;
+    if (typeof id !== 'string' || !id || typeof itemId !== 'string' || !itemId
+        || !Number.isInteger(price) || price < 0 || !Array.isArray(inventoryAfter)
+        || !Number.isInteger(itemSequence) || itemSequence < 0 || !Number.isInteger(visit) || visit < 0) return null;
+    const operation = { type, id, itemId, price, itemSequence, visit, inventoryAfter: cloneJson(inventoryAfter) };
+    if (type === 'run_shop_starter_boost') {
+        const { shield, damage, damageRounds, fragments } = raw;
+        if (price !== 0 || ![shield, damage, damageRounds, fragments].every(value => Number.isInteger(value) && value > 0)) {
+            return null;
+        }
+        return { ...operation, shield, damage, damageRounds, fragments };
+    }
+    if (!RUNE_DB.some(rune => rune.id === raw.runeId)) return null;
+    return { ...operation, runeId: raw.runeId };
+}
+
+export function applyRunShopResourcePurchase(state, operation) {
+    state.runFragments = (state.runFragments || 0) - operation.price;
+    if (operation.type === 'run_shop_starter_boost') {
+        state.playerShield = (state.playerShield || 0) + operation.shield;
+        state.flatDamageBonus = (state.flatDamageBonus || 0) + operation.damage;
+        state.runShopStarterBoostDamageAmount = operation.damage;
+        state.runShopStarterBoostDamageRounds = operation.damageRounds;
+        state.runFragments += operation.fragments;
+        state.runShopStarterBoostClaimed = true;
+    } else {
+        state.runeInventory ||= [];
+        state.runeInventory.push({ id: operation.runeId, level: 1, uid: operation.id });
+    }
+    state.runShopInventory = cloneJson(operation.inventoryAfter);
+    state._runShopInventoryGeneratedForRound = operation.visit;
+    state._runShopItemSequence = Math.max(state._runShopItemSequence || 0, operation.itemSequence);
+}
+
 function workshopNormalizePurchaseOperation(raw) {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    if (raw.type === 'run_shop_starter_boost' || raw.type === 'run_shop_rune_purchase') {
+        return normalizeRunShopResourcePurchase(raw);
+    }
     if (raw.type !== 'workshop_marble_pack_purchase') return null;
     const id = typeof raw.id === 'string' ? raw.id.trim() : '';
     const itemId = typeof raw.itemId === 'string' ? raw.itemId.trim() : '';
@@ -387,6 +426,16 @@ export function workshopApplyPurchaseJournal(baseState, rawJournal) {
     for (const operation of journal.operations) {
         if (applied.has(operation.id)) continue;
         const currentFragments = Number(next.runFragments) || 0;
+        if (operation.type !== 'workshop_marble_pack_purchase') {
+            if (operation.type === 'run_shop_starter_boost' && next.runShopStarterBoostClaimed) continue;
+            if (currentFragments < operation.price) {
+                return { ok: false, reason: 'checkpoint_funds', state: null, appliedIds };
+            }
+            applyRunShopResourcePurchase(next, operation);
+            applied.add(operation.id);
+            appliedIds.push(operation.id);
+            continue;
+        }
         if (currentFragments !== operation.fragmentsBefore) {
             return {
                 ok: false,

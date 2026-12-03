@@ -4000,10 +4000,14 @@ export const combat_system = {
             this.combat_runeword_elementalFusion_check(enemy, dmg, shotId);
         }
         let killed = damageResult.killed;
-        const actualDmg = damageResult.hpDamage ?? damageResult.actualDamage ?? 0; // --- [新增] 确定基础伤害类型 (用于统计图表行) ---
+        const actualDmg = damageResult.hpDamage ?? damageResult.actualDamage ?? 0;
         const blockedByDefense = !!(damageResult.defenseBlocked || (damageResult.blockedDamage || 0) > 0 || damageResult.blockedBy);
         if (actualDmg > 0 && !blockedByDefense) {
             spawnPrimaryHitImpact();
+        }
+        if (actualDmg > 0 && this._shopChargeShots?.round === this.round) {
+            const playerShotId = projectile instanceof Projectile ? shotId : projectile.chargeShotId;
+            if (this._shopChargeShots.ids.has(playerShotId)) this.combat_skillCharge_awardFirstShotBonus();
         }
         if (!killed && actualDmg > 0 && (config.lightning || 0) > 0 && typeof this.combat_lightningVenom_trigger === 'function') {
             const venomProc = this.combat_lightningVenom_trigger(enemy, shotId, 0);
@@ -4899,6 +4903,13 @@ export const combat_system = {
         
         // [修复] 为这次发射创建独立的shotId
         const shotId = this.shotIdCounter++;
+        if (this.phase === 'combat' && CONFIG.gameplay.skillChargeFirstShotBonus > 0
+            && this._shopChargeUsedRound !== this.round) {
+            if (this._shopChargeShots?.round !== this.round) {
+                this._shopChargeShots = { round: this.round, ids: new Set() };
+            }
+            this._shopChargeShots.ids.add(shotId);
+        }
         this.shotDamageMap.set(shotId, { total: 0, byAttr: {}, projectileCount: 0, destroyedCount: 0 });
         
         // 基础射击
@@ -4969,6 +4980,8 @@ export const combat_system = {
      */
     // @section:laser_ray_cast - 激光射线投射与穿透检测
     combat_laser_fire(startX, startY, vel, recipe, shotId = null, isTickFire = false) {
+        // 持续照射的计时伤害不是一次新的玩家射击。
+        const chargeShotId = isTickFire ? null : shotId;
         // [统计] 激光是即时的，手动增加计数并在完成后减少
         if (shotId !== null && this.shotDamageMap.has(shotId)) {
             this.shotDamageMap.get(shotId).projectileCount++;
@@ -5077,7 +5090,7 @@ export const combat_system = {
                 if (refractionCount < maxRefractionTotal) {
                     const penetrationResult = this.combat_laser_processPenetration(
                         currPos, nextPos, taskRecipe,
-                        remainLen, bouncesLeft, hitEnemiesSet, width, refractionDepth, skipDmg
+                        remainLen, bouncesLeft, hitEnemiesSet, width, refractionDepth, skipDmg, chargeShotId
                     );
                     // 接收折射任务并加入队列
                     if (penetrationResult.refractionTasks && penetrationResult.refractionTasks.length > 0) {
@@ -5094,7 +5107,7 @@ export const combat_system = {
                     // 已达折射上限，仅处理穿透伤害，不再生成折射
                     this.combat_laser_processPenetration(
                         currPos, nextPos, taskRecipe,
-                        0, 0, hitEnemiesSet, width, refractionDepth, skipDmg
+                        0, 0, hitEnemiesSet, width, refractionDepth, skipDmg, chargeShotId
                     );
                 }
 
@@ -5118,14 +5131,14 @@ export const combat_system = {
                         audio.playHit('bounce');
                         this.spawn_createParticle(nextPos.x, nextPos.y, color, 'spark');
                     } else if (hitResult.hitType === 'shield') {
-                        this.combat_damageEnemy(hitResult.enemy, { config: taskRecipe, pos: nextPos, isCopy: false });
+                        this.combat_damageEnemy(hitResult.enemy, { config: taskRecipe, pos: nextPos, isCopy: false, chargeShotId: skipDmg ? null : chargeShotId });
                         audio.playHit('bounce');
                         this.spawn_createParticle(nextPos.x, nextPos.y, '#3b82f6', 'spark');
                     } else if (hitResult.hitType === 'prism') {
                         // [V2 prism] 折光棱柱：分束折射，命中伤害按 prismLaserDeflect 衰减
                         const deflect = (CONFIG.balance.affixes && CONFIG.balance.affixes.prismLaserDeflect) || 0.5;
                         const reducedRecipe = Object.assign({}, taskRecipe, { damage: (taskRecipe.damage || 0) * deflect });
-                        this.combat_damageEnemy(hitResult.enemy, { config: reducedRecipe, pos: nextPos, isCopy: false });
+                        this.combat_damageEnemy(hitResult.enemy, { config: reducedRecipe, pos: nextPos, isCopy: false, chargeShotId: skipDmg ? null : chargeShotId });
                         audio.playHit('bounce');
                         // 折光七色粒子
                         const prismCols = ['#ef4444', '#22c55e', '#3b82f6', '#a855f7', '#facc15'];
@@ -5676,7 +5689,26 @@ export const combat_system = {
             chargeAmount += isKill ? 0.04 : 0.02;
         }
 
-        const retainRatio = Math.min(1, Math.max(0, gameplay.skillChargeRetainRatio ?? 0.35));
+        this.combat_skillCharge_add(chargeAmount);
+    },
+
+    combat_skillCharge_awardFirstShotBonus() {
+        if (this.phase !== 'combat' || this._shopChargeUsedRound === this.round) return;
+        const bonus = CONFIG.gameplay.skillChargeFirstShotBonus;
+        if (bonus <= 0) return;
+        const result = this.sys_commitFirstShotCharge(bonus * this.combat_skillCharge_getRetainRatio());
+        if (result === 'failed') return;
+        this._shopChargeUsedRound = this.round;
+        this._shopChargeShots = null;
+        if (result === 'applied') this.combat_skillCharge_add(bonus);
+    },
+
+    combat_skillCharge_getRetainRatio() {
+        return Math.min(1, Math.max(0, CONFIG.gameplay.skillChargeRetainRatio ?? 0.35));
+    },
+
+    combat_skillCharge_add(chargeAmount) {
+        const retainRatio = this.combat_skillCharge_getRetainRatio();
         const actualGain = chargeAmount * retainRatio;
         const tempGain = chargeAmount - actualGain;
         this.skillChargeActualValue = Math.max(0, (this.skillChargeActualValue || 0) + actualGain);

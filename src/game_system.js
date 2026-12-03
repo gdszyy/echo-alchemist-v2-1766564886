@@ -51,10 +51,23 @@ import {
     workshopGetCheckpointBinding,
     workshopNormalizePurchaseJournal,
 } from './workshop_flow.js';
-import { consumeTemporaryGrant, pendingTemporaryGrant } from './meta_upgrades.js';
+import {
+    applyElementRuneCredits, consumeTemporaryGrant, countPayableElementRunes, pendingTemporaryGrant,
+} from './meta_upgrades.js';
 
 const RUN_STATE_SCHEMA = 'echo-alchemist-run-state';
 const RUN_STATE_VERSION = 2;
+
+function createRunId() {
+    return Array.from(globalThis.crypto.getRandomValues(new Uint32Array(4)), value => value.toString(16)).join('-');
+}
+function getSavedRunId(state) {
+    if (typeof state.runId === 'string' && state.runId) return state.runId;
+    // A legacy checkpoint must get the same ID on repeat loads until the next
+    // normal save includes it. Existing v2 checkpoints carry savedAt.
+    return 'legacy-' + (state.savedAt || 0) + '-' + state.round + '-' + (state.score || 0);
+}
+
 const TUTORIAL_START_PEGS_PER_TYPE = 3;
 const RUN_SAVE_POINTS = new Set(['round_start', 'selection', 'gathering_idle', 'combat_idle']);
 const PERMANENT_ROUND_BOOST = 'permanent';
@@ -730,6 +743,7 @@ export const game_system = {
      * @description 初始化游戏开始状态（注入局外升级、生成初始敌人、进入遗物选择）。
      */
     sys_initGameStart() {
+        this._runId = createRunId();
         if (this.canvas) this.sys_resize();
         this._runViewport = captureRunViewport(this);
         // Keep the paid bundle pending until its first durable run checkpoint.
@@ -810,6 +824,10 @@ export const game_system = {
      */
     sys_resetGame() {
         this._runViewport = null;
+        this._runId = null;
+        this._shopChargeCheckpoint = null;
+        this._shopChargeUsedRound = null;
+        this._shopChargeShots = null;
 
         // @section:reset_lifecycle_pause - 生命周期与暂停清理
         this.sys_invalidateRunLifecycle('reset');
@@ -1042,6 +1060,7 @@ export const game_system = {
         this.runShopStarterBoostDamageAmount = 0;
         this.runShopStarterBoostDamageRounds = 0;
         this._runShopInventoryGeneratedForRound = 0;
+        this._runShopItemSequence = 0;
         this._runShopSession = null;
         this._runShopPauseLeaseToken = null;
         this._runShopPurchaseInFlight = null;
@@ -1071,19 +1090,18 @@ export const game_system = {
                 const parsed = JSON.parse(saved);
                 // 合并而非覆盖，确保新字段有默认值
                 this.saveData = Object.assign(
-                    { currency: 0, runeFragments: 0, resources: { rune_fragments: 0 }, upgrades: {}, temporaryUpgrades: {}, unlockedItems: [], highScore: 0, runeInventory: [], discoveredRunewords: [], debugStartRelicId: null, debugStartRelicIds: [] },
+                    { currency: 0, runeFragments: 0, resources: { rune_fragments: 0 }, upgrades: {}, temporaryUpgrades: {}, unlockedItems: [], highScore: 0, discoveredRunewords: [], debugStartRelicId: null, debugStartRelicIds: [] },
                     parsed
                 );
                 if (!this.saveData.resources || typeof this.saveData.resources !== 'object') {
                     this.saveData.resources = {};
                 }
-                // 确保 runeInventory 字段存在
-                if (!this.saveData.runeInventory) this.saveData.runeInventory = [];
                 // 确保 discoveredRunewords 字段存在（存档升级兼容）
                 if (!this.saveData.discoveredRunewords) this.saveData.discoveredRunewords = [];
                 // 确保 tutorialCompleted 字段存在（存档升级兼容：老存档默认视为已完成，不重复触发教程）
                 if (this.saveData.tutorialCompleted === undefined) this.saveData.tutorialCompleted = true;
                 if (typeof this._meta_ensureResourceStore === 'function') this._meta_ensureResourceStore();
+                this.sys_migrateLegacyElementRunes();
                 // Recover a tab closed between the run write and the account write.
                 if (pendingTemporaryGrant(this.saveData)) {
                     const savedRun = this.sys_getRunStateSummary({ discardInvalid: false }).state;
@@ -1101,12 +1119,73 @@ export const game_system = {
      * @method sys_saveData
      * @description 将当前存档数据持久化到 localStorage。
      */
-    sys_saveData() {
+    sys_saveData(account = this.saveData) {
         try {
-            localStorage.setItem('echo_alchemist_save', JSON.stringify(this.saveData));
+            localStorage.setItem('echo_alchemist_save', JSON.stringify(account));
+            return true;
         } catch (e) {
             console.error('[sys_saveData] Save failed:', e);
+            return false;
         }
+    },
+
+    sys_migrateLegacyElementRunes() {
+        const account = this.saveData;
+        if (!Array.isArray(account.runeInventory)) return;
+        const { valid, state } = this.sys_getRunStateSummary({ discardInvalid: false });
+        const possibleActiveMirror = valid && (!account.runeInventoryRunId
+            || account.runeInventoryRunId === getSavedRunId(state));
+        const oldInventory = account.runeInventory;
+        const nextAccount = { ...account };
+        delete nextAccount.runeInventory;
+        delete nextAccount.runeInventoryRunId;
+        if (oldInventory.length && possibleActiveMirror) {
+            // Legacy copies lack a durable run ID. Keep the ambiguous source
+            // for diagnosis without counting it in the spendable account.
+            nextAccount.legacyActiveRuneMirror = oldInventory;
+        } else {
+            nextAccount.resources = applyElementRuneCredits(account.resources, countPayableElementRunes(oldInventory));
+        }
+        if (this.sys_saveData(nextAccount)) this.saveData = nextAccount;
+    },
+
+    sys_settleRunElementRunes({ round, outcome, fragmentCredit = 0 }) {
+        const runId = this._runId;
+        if (!runId) return { ok: false, receipt: null };
+        const account = this.saveData;
+        // A refresh or stale instance may have already committed this run.
+        try {
+            const storedAccount = JSON.parse(localStorage.getItem('echo_alchemist_save'));
+            const persistedReceipt = storedAccount?.elementRuneSettlements?.[runId];
+            if (persistedReceipt) {
+                this.saveData = storedAccount;
+                return { ok: true, receipt: persistedReceipt };
+            }
+        } catch (error) {
+            console.error('[RunSave] 局外账户读取失败:', error);
+            return { ok: false, receipt: null };
+        }
+        const prior = account.elementRuneSettlements?.[runId];
+        if (prior) return { ok: true, receipt: prior };
+        const credited = countPayableElementRunes(this.runeInventory || [], this.runeGrid || []);
+        const resources = applyElementRuneCredits(account.resources, credited);
+        const fragmentsCredited = Math.max(0, Math.floor(fragmentCredit || 0));
+        const fragmentBalanceAfter = this.meta_getResourceCount('rune_fragments') + fragmentsCredited;
+        resources.rune_fragments = fragmentBalanceAfter;
+        const receipt = {
+            runId, round, outcome, credited, total: credited.reduce((sum, grant) => sum + grant.count, 0),
+            fragmentsCredited, fragmentBalanceAfter,
+        };
+        const nextAccount = {
+            ...account,
+            resources,
+            runeFragments: fragmentBalanceAfter,
+            currency: fragmentBalanceAfter,
+            elementRuneSettlements: { ...account.elementRuneSettlements, [runId]: receipt },
+        };
+        if (!this.sys_saveData(nextAccount)) return { ok: false, receipt: null };
+        this.saveData = nextAccount;
+        return { ok: true, receipt };
     },
 
     /**
@@ -1637,7 +1716,6 @@ export const game_system = {
             const runeName = runeDef ? runeDef.name : drop.runeId;
             const runeIcon = runeDef ? (runeDef.icon || '✦') : '✦';
             this.runeInventory.push({ id: drop.runeId, level: drop.level || forcedLevel });
-            if (this.saveData) this.saveData.runeInventory = (this.runeInventory || []).slice();
             showToast(`跳过研磨！获得 ${runeIcon} ${runeName} Lv.${drop.level || forcedLevel}`);
         } else {
             showToast('跳过研磨！（未获得符文）');
@@ -3657,6 +3735,10 @@ export const game_system = {
                 if (options.discardInvalid !== false) localStorage.removeItem('echo_alchemist_run_state');
                 return { ...validation, round: null, phase: null };
             }
+            if (this.saveData?.elementRuneSettlements?.[getSavedRunId(state)]) {
+                if (options.discardInvalid !== false) localStorage.removeItem('echo_alchemist_run_state');
+                return { valid: false, reason: 'settled', round: null, phase: null };
+            }
             return {
                 valid: true,
                 reason: null,
@@ -3669,6 +3751,28 @@ export const game_system = {
         } catch (error) {
             if (options.discardInvalid !== false) localStorage.removeItem('echo_alchemist_run_state');
             return { valid: false, reason: 'parse', round: null, phase: null };
+        }
+    },
+
+    sys_commitFirstShotCharge(retainedBonus) {
+        if (!this._shopChargeCheckpoint || !Number.isFinite(retainedBonus) || retainedBonus < 0) return 'failed';
+        try {
+            const { valid, state } = this.sys_getRunStateSummary({ discardInvalid: false });
+            if (!valid || state.resumePoint !== 'combat_idle' || state.round !== this.round
+                || (state.runId ?? null) !== this._shopChargeCheckpoint.runId
+                || !workshopCheckpointBindingsMatch(this._shopChargeCheckpoint.binding, workshopGetCheckpointBinding(state))) {
+                return 'failed';
+            }
+            if (state.shopChargeUsedRound === this.round) return 'already_applied';
+            // Update only the durable benefit on the existing safe snapshot. The
+            // current shot, its damage and the temporary bar still roll back on reload.
+            state.skillChargeActualValue = Math.min(1, state.skillChargeActualValue + retainedBonus);
+            state.shopChargeUsedRound = this.round;
+            localStorage.setItem('echo_alchemist_run_state', JSON.stringify(state));
+            return 'applied';
+        } catch (error) {
+            console.error('[RunSave] 雷光充能写入失败:', error);
+            return 'failed';
         }
     },
 
@@ -3708,6 +3812,20 @@ export const game_system = {
             { ...operation, createdAt: Date.now() }
         );
         if (!journal) return { ok: false, reason: 'journal_shape' };
+        if (operation.type === 'run_shop_starter_boost' || operation.type === 'run_shop_rune_purchase') {
+            if (summary.state.round !== this.round || (this._runId && getSavedRunId(summary.state) !== this._runId)) {
+                return { ok: false, reason: 'checkpoint_mismatch' };
+            }
+            if (existingJournal?.operations.some(entry => entry.id === operation.id)) {
+                return { ok: false, reason: 'already_applied' };
+            }
+            const preview = workshopApplyPurchaseJournal(summary.state, journal);
+            if (!preview.ok) return { ok: false, reason: preview.reason };
+            if (!preview.appliedIds.includes(operation.id)) return { ok: false, reason: 'already_applied' };
+            if (!this.sys_validateRunStatePayload(preview.state).valid) {
+                return { ok: false, reason: 'journal_shape' };
+            }
+        }
         try {
             localStorage.setItem(WORKSHOP_PURCHASE_JOURNAL_KEY, JSON.stringify(journal));
         } catch (error) {
@@ -4024,6 +4142,7 @@ export const game_system = {
                 schema: RUN_STATE_SCHEMA,
                 version: RUN_STATE_VERSION,
                 resumePoint,
+                runId: this._runId ?? null,
                 worldViewport: this._runViewport || captureRunViewport(this),
                 temporaryGrant: this._runTemporaryGrant || null,
                 isTutorialRun: this._isTutorialRun === true,
@@ -4155,12 +4274,14 @@ export const game_system = {
                 runShopStarterBoostDamageAmount: this.runShopStarterBoostDamageAmount || 0,
                 runShopStarterBoostDamageRounds: this.runShopStarterBoostDamageRounds || 0,
                 _runShopInventoryGeneratedForRound: this._runShopInventoryGeneratedForRound || 0,
+                _runShopItemSequence: this._runShopItemSequence || 0,
                 // 技能
                 skillPoints: this.skillPoints || 0,
                 activeSkills: (this.activeSkills || []).map(sk => sk.id || sk),
                 skillChargeActualValue: Number.isFinite(this.skillChargeActualValue) ? this.skillChargeActualValue : 0,
                 skillChargeTempValue: Number.isFinite(this.skillChargeTempValue) ? this.skillChargeTempValue : 0,
                 skillChargeLevel: Number.isFinite(this.skillChargeLevel) ? this.skillChargeLevel : 0,
+                shopChargeUsedRound: this._shopChargeUsedRound === this.round ? this.round : null,
                 windAnchors: (this.windAnchors || []).map(anchor => ({
                     ...anchor,
                     bulletConfig: anchor.bulletConfig ? { ...anchor.bulletConfig } : null,
@@ -4195,6 +4316,9 @@ export const game_system = {
             if (options?.pauseMenu && !this.sys_validateRunStatePayload(state).valid) return false;
             // @section:save_atomic_commit - 原子写入与结果反馈
             localStorage.setItem('echo_alchemist_run_state', JSON.stringify(state));
+            if (resumePoint === 'combat_idle') {
+                this._shopChargeCheckpoint = { runId: state.runId, binding: workshopGetCheckpointBinding(state) };
+            }
             if (consumeTemporaryGrant(this.saveData, state.temporaryGrant)) this.sys_saveData();
             localStorage.removeItem(WORKSHOP_PURCHASE_JOURNAL_KEY);
             console.log(`[RunSave] 回合 ${this.round} 存档成功`);
@@ -4212,6 +4336,7 @@ export const game_system = {
     sys_clearRunState() {
         this.sys_invalidateRunLifecycle('clear_run_state');
         localStorage.removeItem('echo_alchemist_run_state');
+        this._shopChargeCheckpoint = null;
         this._runTemporaryGrant = undefined;
         this.meta_applyUpgrades();
         localStorage.removeItem(WORKSHOP_PURCHASE_JOURNAL_KEY);
@@ -4257,9 +4382,11 @@ export const game_system = {
                 }
             }
             const savedPhase = state.phase || null;
+            const resumePoint = state.resumePoint;
 
             // --- 先重置游戏（清空实体、重置 UI）---
             this.sys_resetGame();
+            this._runId = getSavedRunId(state);
             if (this.canvas) {
                 this.sys_resize();
                 this._runViewport = restoreRunViewport(state, captureRunViewport(this), CONFIG.gameplay);
@@ -4470,6 +4597,7 @@ export const game_system = {
             this.runShopStarterBoostDamageAmount = state.runShopStarterBoostDamageAmount || 0;
             this.runShopStarterBoostDamageRounds = state.runShopStarterBoostDamageRounds || 0;
             this._runShopInventoryGeneratedForRound = state._runShopInventoryGeneratedForRound || 0;
+            this._runShopItemSequence = state._runShopItemSequence || 0;
             if (typeof this.sys_updateRunShopScheduleForRound === 'function') this.sys_updateRunShopScheduleForRound();
 
             // --- 恢复技能 ---
@@ -4477,6 +4605,10 @@ export const game_system = {
             this.skillChargeActualValue = Number.isFinite(state.skillChargeActualValue) ? state.skillChargeActualValue : 0;
             this.skillChargeLevel = Number.isFinite(state.skillChargeLevel) ? state.skillChargeLevel : 0;
             this.skillChargeTempValue = Number.isFinite(state.skillChargeTempValue) ? state.skillChargeTempValue : 0;
+            this._shopChargeUsedRound = state.shopChargeUsedRound === this.round ? this.round : null;
+            if (resumePoint === 'combat_idle') {
+                this._shopChargeCheckpoint = { runId: state.runId ?? null, binding: workshopGetCheckpointBinding(state) };
+            }
             if (typeof this.combat_skillCharge_syncLegacyState === 'function') {
                 this.combat_skillCharge_syncLegacyState();
             }
@@ -4763,7 +4895,6 @@ export const game_system = {
             const restoredSelectedMarbles = (this.selectedMarbles || []).slice();
             const restoredSelectionInjectedRune = this.selectionInjectedRune ? { ...this.selectionInjectedRune } : null;
             const restoredSelectionPreviewState = this.selectionPreviewState ? { ...this.selectionPreviewState } : null;
-            const resumePoint = state.resumePoint;
             const shouldRestoreSelection = savedPhase === 'selection'
                 || !!(this.fateMomentContext && this.fateMomentContext.active)
                 || (this.selectionMode && this.selectionMode !== 'standard');

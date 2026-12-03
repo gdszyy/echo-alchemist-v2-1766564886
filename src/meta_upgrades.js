@@ -1,4 +1,9 @@
 import { CONFIG, META_SHOP_CONFIG } from './config.js';
+import { RUNE_DB } from './rune_config.js';
+
+const elementResources = Object.values(META_SHOP_CONFIG.resources).filter(resource => resource.element);
+const resourceByElement = new Map(elementResources.map(resource => [resource.element, resource.id]));
+const elementByRuneId = new Map(RUNE_DB.map(rune => [rune.id, rune.element]));
 
 // Read the shipped defaults at module load, before a game can apply its account.
 // Only the numeric leaves owned by shop items are restored on each replay.
@@ -26,6 +31,36 @@ export function applyMetaUpgradeLevels(permanent, temporary) {
         if (base === undefined && level === 0) delete object[name];
         else object[name] = (base ?? 0) + level * upgrade.effect.valuePerLevel;
     }
+}
+
+export function countPayableElementRunes(inventory, grid = []) {
+    const seenUids = new Set();
+    const seenObjects = new Set();
+    const counts = new Map();
+    for (const entry of [...inventory, ...grid]) {
+        const id = typeof entry === 'string' ? entry : entry?.id;
+        const resourceId = resourceByElement.get(elementByRuneId.get(id));
+        if (!resourceId) continue;
+        // Moving a valid rune between backpack and grid is exclusive, including
+        // old saves. Legacy strings and distinct objects count per occupied slot.
+        if (typeof entry === 'object') {
+            if (seenObjects.has(entry) || (entry.uid != null && seenUids.has(entry.uid))) continue;
+            seenObjects.add(entry);
+            if (entry.uid != null) seenUids.add(entry.uid);
+        }
+        counts.set(resourceId, (counts.get(resourceId) || 0) + 1);
+    }
+    return elementResources.filter(resource => counts.has(resource.id))
+        .map(resource => ({ resourceId: resource.id, count: counts.get(resource.id) }));
+}
+
+export function applyElementRuneCredits(resources, credits) {
+    const result = { ...resources };
+    for (const { resourceId, count } of credits) {
+        const previous = Number(result[resourceId]);
+        result[resourceId] = (Number.isFinite(previous) ? Math.max(0, Math.floor(previous)) : 0) + count;
+    }
+    return result;
 }
 
 export function pendingTemporaryGrant(saveData) {

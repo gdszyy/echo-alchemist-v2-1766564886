@@ -1,6 +1,6 @@
 ---
 id: "PI-006"
-version: "v1.11"
+version: "v1.12"
 last_updated: "2026-12-03"
 author: "Codex"
 related_modules: ["game_phase", "game_system", "core", "ui/shop", "ui/run_shop"]
@@ -63,6 +63,12 @@ status: "active"
 - `ui/shop.js` 仍保留 gathering 中特殊槽位触发遗物的旧路径，因此默认恢复目标不能被全局覆盖，必须改成可参数化。
 - `sys_showRoundStartBanner()` 内部会先调用 `phase_switchPhase('combat')` 避免横幅期间残留 selection 界面，再初始化展示横幅；横幅结束必须进入战斗，不能触发研磨。
 - `ui/run_shop.js` 的常规商人到访只应通过底部状态入口打开；`sys_maybeOfferRunShopBeforeRoundStart()` 只更新调度状态并保存，不应再显示商店 overlay 或返回 `true` 阻塞横幅。
+
+## 回合检查点与战局终点
+
+战斗检查点只在开战初始化完成时保存。新权益若在射击中途计入，不能用当前战场覆盖旧检查点。雷光充能限同战局、同回合更新该检查点的保留充能和一次性标记。这次发放的实际条与标记必须同写，失败后才能用下一次有效命中重试。
+
+战局终点先把首领越线补偿放入当局背包，再合并背包和基座计算元素符文。余额、碎片和结算回执只写一次账户。已写成功但未清除的旧检查点不能再次打开已结算的战局。旧局背包镜像不能同时充当账户余额。
 
 ## 版本变更日志
 

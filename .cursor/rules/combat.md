@@ -71,6 +71,8 @@ skillChargeLevel: number;       // 本场战斗已成功发放 SP 的次数
 
 命中/击杀获得的充能按 `CONFIG.gameplay.skillChargeRetainRatio` 拆分为实际条和临时条；当两者总和达到 1.0 时，通过 `spawn_addSkillPoint()` 发放 SP，并受 `maxSkillPoints` 上限约束。HUD 使用 `UI_SKILL_CHARGE_*` 事件更新双条进度和满条反馈。
 
+雷光充能只认本回合玩家发射的弹丸或即时激光所造成的实际敌方 HP 损失。同一回合最多领一次，含弹片、连发和直接致死命中。空射、完全吸收、计时照射和环境伤害不会触发。固定增益沿用实际条和临时条的 35% / 65% 拆分。
+
 ## 3. 状态流转 / 业务规则
 
 ### 3.1 伤害管线（Damage Pipeline）

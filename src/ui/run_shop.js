@@ -22,6 +22,7 @@ import { RUNE_DB } from '../rune_config.js';
 import { MODULE_DEFS, addModuleComponentToInventory, getModuleMetaSummary } from '../pinboard_modules.js';
 import { pxIconHtml, runShopItemIconSpec } from '../pixel/icon_html.js';
 import { workshop_system } from './workshop_hud.js';
+import { applyRunShopResourcePurchase } from '../workshop_flow.js';
 
 // 局内碎片的图标：像素模式与战斗顶栏同一个（火色碎晶，见 emoji_icons 的 data-px-icon），位图模式保持原 emoji
 const RUN_FRAGMENT_ICON = '<span data-px-icon="shard:fire">🔮</span>';
@@ -96,6 +97,38 @@ function createStarterBoostItem() {
     };
 }
 
+function getMarblePackContext(game) {
+    if (game._runShopReason === 'skip_relic') {
+        const pendingRewards = Array.isArray(game.pendingRoundStartRewards) ? game.pendingRoundStartRewards : [];
+        const rewardIndex = pendingRewards.findIndex(reward =>
+            reward && (reward.type === 'marble_pack' || reward.type === 'essence'));
+        if (rewardIndex >= 0) {
+            return {
+                rewardIndex,
+                detail: '用 3 枚杂色弹珠替换本次待领包，按原领奖顺序研磨。',
+                receipt: '已换成 3 枚杂色弹珠。',
+            };
+        }
+    } else if (game.phase === 'combat') {
+        return {
+            rewardIndex: -1,
+            detail: '先继续战斗，回合结束并领完奖励后按顺序研磨。',
+            receipt: '已收好 3 枚弹珠，继续本回合。',
+        };
+    } else if (game.phase === 'gathering') {
+        return {
+            rewardIndex: -1,
+            detail: '先完成当前操作，再在回合交接时按顺序研磨。',
+            receipt: '已收好 3 枚弹珠，继续当前操作。',
+        };
+    }
+    return {
+        rewardIndex: -1,
+        detail: '收好这包，回合交接时按顺序研磨。',
+        receipt: '已收好 3 枚弹珠。',
+    };
+}
+
 function createMixedMarblePackItem() {
     const cfg = CONFIG.gameplay || {};
     return {
@@ -103,7 +136,7 @@ function createMixedMarblePackItem() {
         packId: 'mixed',
         name: '待加工弹珠包',
         icon: '🔮',
-        desc: '收下 3 枚杂色弹珠。打完本回合并领完奖励，研磨台会自动打开。',
+        desc: '3 枚杂色弹珠 · 仅本局',
         price: cfg.runShopMixedMarblePackPrice || 18,
         rarity: 'common',
     };
@@ -264,23 +297,6 @@ function trapDialogFocus(event, container, onEscape) {
     } else if (!event.shiftKey && document.activeElement === last) {
         event.preventDefault();
         first.focus();
-    }
-}
-
-function applyStarterBoost(game) {
-    const cfg = CONFIG.gameplay || {};
-    const shield = cfg.runShopStarterBoostShield || 2;
-    const damage = cfg.runShopStarterBoostFlatDamage || 1;
-    const damageRounds = cfg.runShopStarterBoostDamageRounds || 2;
-    const fragments = cfg.runShopStarterBoostFragments || 12;
-    game.playerShield = (game.playerShield || 0) + shield;
-    game.flatDamageBonus = (game.flatDamageBonus || 0) + damage;
-    game.runShopStarterBoostDamageAmount = (game.runShopStarterBoostDamageAmount || 0) + damage;
-    game.runShopStarterBoostDamageRounds = Math.max(game.runShopStarterBoostDamageRounds || 0, damageRounds);
-    game.runFragments = (game.runFragments || 0) + fragments;
-    game.runShopStarterBoostClaimed = true;
-    if (window.showToast) {
-        window.showToast(`首访援助：防线屏障 +${shield} / 伤害 +${damage}（${damageRounds} 回合） / 碎片 +${fragments}`);
     }
 }
 
@@ -484,16 +500,19 @@ export const run_shop = {
             const metaHtml = it.meta ? `<div style="font-size:9px;color:${rarityColor};line-height:1.35;text-transform:uppercase;">${it.meta}</div>` : '';
             // 读屏用文字（emoji 会被念成「水晶球」）；画面上的价格带局内碎片图标
             const priceLabel = (it.price || 0) <= 0 ? '免费' : `${it.price} 局内碎片`;
-            const priceHtml = (it.price || 0) <= 0 ? '免费' : `${it.price} ${RUN_FRAGMENT_ICON}`;
+            const isPack = it.kind === 'marble_pack';
+            const priceHtml = (isPack || !it.price) ? priceLabel : `${it.price} ${RUN_FRAGMENT_ICON}`;
+            const detail = isPack ? getMarblePackContext(this).detail : '';
+            const desc = isPack ? `3 枚杂色弹珠 · 仅本局<br>${detail}` : it.desc;
             const disabledReason = canAfford ? '' : `还差 ${Math.max(0, it.price - fragments)} 碎片`;
-            return `<button type="button" data-item-id="${it.itemId}" data-item-idx="${i}" class="run-shop-item" ${canAfford ? '' : 'disabled'} aria-disabled="${canAfford ? 'false' : 'true'}" title="${canAfford ? `购买 ${it.name}` : disabledReason}" aria-label="${it.name}，${priceLabel}${disabledReason ? `，${disabledReason}` : ''}" style="width:100%;text-align:left;color:inherit;cursor:${cursor};opacity:${opacity};background:rgba(30, 41, 59, 0.7);border:1px solid ${rarityColor};border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:6px;transition:all 0.15s;">
+            return `<button type="button" data-item-id="${it.itemId}" data-item-idx="${i}" class="run-shop-item" ${canAfford ? '' : 'disabled'} aria-disabled="${canAfford ? 'false' : 'true'}" title="${canAfford ? `购买 ${it.name}` : disabledReason}" aria-label="${it.name}，${priceLabel}${detail ? `，3 枚杂色弹珠，仅本局。${detail}` : ''}${disabledReason ? `，${disabledReason}` : ''}" style="width:100%;text-align:left;color:inherit;cursor:${cursor};opacity:${opacity};background:rgba(30, 41, 59, 0.7);border:1px solid ${rarityColor};border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:6px;transition:all 0.15s;">
                 <div style="display:flex;align-items:center;justify-content:space-between;">
                     <div style="font-size:22px;">${pxIconHtml(runShopItemIconSpec(it), it.icon)}</div>
                     <div style="font-size:12px;font-weight:bold;color:${rarityColor};">${priceHtml}</div>
                 </div>
                 <div style="font-size:13px;font-weight:bold;">${it.name}</div>
                 ${metaHtml}
-                <div style="font-size:10px;color:#94a3b8;line-height:1.4;">${it.desc}</div>
+                <div style="font-size:10px;color:#94a3b8;line-height:1.4;">${desc}</div>
                 ${disabledReason ? `<div style="font-size:10px;color:#fca5a5;">${disabledReason}</div>` : ''}
             </button>`;
         }).join('');
@@ -562,6 +581,54 @@ export const run_shop = {
         }
     },
 
+    _ui_buyRunShopResource(item, index, inventory) {
+        const starter = item.kind === 'starter_boost';
+        if (starter && !isStarterBoostVisit(this)) return false;
+        const cfg = CONFIG.gameplay || {};
+        const offer = starter ? {
+            id: 'run-shop:starter-boost',
+            type: 'run_shop_starter_boost',
+            shield: cfg.runShopStarterBoostShield || 2,
+            damage: cfg.runShopStarterBoostFlatDamage || 1,
+            damageRounds: cfg.runShopStarterBoostDamageRounds || 2,
+            fragments: cfg.runShopStarterBoostFragments || 12,
+        } : {
+            id: `run-shop:rune:${item.itemId}`,
+            type: 'run_shop_rune_purchase',
+            runeId: item.runeId,
+        };
+        const operation = {
+            ...offer,
+            itemId: item.itemId,
+            price: item.price,
+            visit: getRunShopVisitKey(this),
+            itemSequence: this._runShopItemSequence || 0,
+            inventoryAfter: inventory.filter((_, itemIndex) => itemIndex !== index),
+        };
+        this._runShopPurchaseInFlight = item.itemId;
+        let result;
+        try {
+            result = this.sys_commitWorkshopPurchase?.(operation);
+        } catch (error) {
+            console.error('[RunShop] 商店购买记录写入失败:', error);
+        } finally {
+            this._runShopPurchaseInFlight = null;
+        }
+        if (!result?.ok) {
+            const message = result?.reason === 'checkpoint_funds'
+                ? '本回合新得的碎片尚未保存，请在回合结束后购买。'
+                : '购买未保存，碎片和商品仍在，可重试。';
+            window.showToast?.(message);
+            return false;
+        }
+        applyRunShopResourcePurchase(this, operation);
+        window.showToast?.(starter
+            ? `首访援助：防线屏障 +${offer.shield} / 伤害 +${offer.damage}（${offer.damageRounds} 回合） / 碎片 +${offer.fragments}`
+            : `获得符文: ${item.name}`);
+        this.ui_renderRunShop();
+        return true;
+    },
+
     ui_buyRunShopItem(itemRef, sessionId = null) {
         const activeSession = this._runShopSession;
         if (!activeSession?.active || (sessionId && sessionId !== activeSession.id)) return false;
@@ -575,14 +642,15 @@ export const run_shop = {
             if (window.showToast) window.showToast('碎片不足');
             return false;
         }
+        if (it.kind === 'starter_boost' || it.kind === 'rune') {
+            return this._ui_buyRunShopResource(it, idx, inventory);
+        }
         this._runShopPurchaseInFlight = it.itemId || `index:${idx}`;
         it._sold = true;
         const cfg = CONFIG.gameplay || {};
         if (it.kind === 'module') {
             this.ownedModuleComponents = addModuleComponentToInventory(this.ownedModuleComponents, it.moduleId);
             if (window.showToast) window.showToast(`获得钉盘组件: ${it.name}`);
-        } else if (it.kind === 'starter_boost') {
-            applyStarterBoost(this);
         } else if (it.kind === 'slot_expand') {
             const totalSlots = (cfg.moduleCols || 4) * (cfg.moduleRows || 3);
             this.unlockedModuleSlots = Math.min(totalSlots, (this.unlockedModuleSlots || cfg.moduleDefaultSlots || 3) + 1);
@@ -597,10 +665,6 @@ export const run_shop = {
         } else if (it.kind === 'slot_count') {
             this.slotCount = Math.min(3, (this.slotCount || 0) + 1);
             if (window.showToast) window.showToast(`特殊槽数量 +1（当前 ${this.slotCount}/3）`);
-        } else if (it.kind === 'rune') {
-            if (!Array.isArray(this.runeInventory)) this.runeInventory = [];
-            this.runeInventory.push({ id: it.runeId, level: 1 });
-            if (window.showToast) window.showToast(`获得符文: ${it.name}`);
         } else if (it.kind === 'skill_unlock') {
             // [技能来源扩展] 购买主动技能：写入 purchasedSkillIds 并重算技能并集
             if (!Array.isArray(this.purchasedSkillIds)) this.purchasedSkillIds = [];
@@ -608,6 +672,7 @@ export const run_shop = {
             if (typeof this.combat_recomputeActiveSkills === 'function') this.combat_recomputeActiveSkills();
             if (window.showToast) window.showToast(`习得技能: ${it.name}`);
         } else if (it.kind === 'marble_pack') {
+            const packContext = getMarblePackContext(this);
             const purchaseSnapshot = {
                 runFragments: this.runFragments || 0,
                 runShopInventory: JSON.parse(JSON.stringify(inventory)),
@@ -652,31 +717,24 @@ export const run_shop = {
                 return false;
             }
             let replacementRewardId = null;
-            if (this._runShopReason === 'skip_relic') {
-                const pendingRewards = Array.isArray(this.pendingRoundStartRewards)
-                    ? this.pendingRoundStartRewards
-                    : (this.pendingRoundStartRewards = []);
-                const queuedPackIndex = pendingRewards.findIndex(reward =>
-                    reward && (reward.type === 'marble_pack' || reward.type === 'essence'));
-                if (queuedPackIndex >= 0) {
-                    // The resolver already owns a pack position. Replace that
-                    // slot with the purchased fixed contents instead of adding
-                    // a second package or bypassing earlier rewards.
-                    const queuedPack = pendingRewards[queuedPackIndex];
-                    replacementRewardId = queuedPack.id || purchasedPack.id;
-                    pendingRewards[queuedPackIndex] = {
-                        ...queuedPack,
-                        id: replacementRewardId,
-                        type: 'marble_pack',
-                        packId: purchasedPack.packId,
-                        source: purchasedPack.source,
-                        purchasedItemId: purchasedPack.purchasedItemId,
-                        marbleTypes: enqueued.pack.marbleTypes.slice(),
-                        workshopPackId: enqueued.pack.id,
-                    };
-                    this.pendingWorkshopPacks = (this.pendingWorkshopPacks || [])
-                        .filter(pack => pack?.id !== enqueued.pack.id);
-                }
+            const queuedPackIndex = packContext.rewardIndex;
+            if (queuedPackIndex >= 0) {
+                const pendingRewards = this.pendingRoundStartRewards;
+                // Replace the existing reward position with the purchased contents.
+                const queuedPack = pendingRewards[queuedPackIndex];
+                replacementRewardId = queuedPack.id || purchasedPack.id;
+                pendingRewards[queuedPackIndex] = {
+                    ...queuedPack,
+                    id: replacementRewardId,
+                    type: 'marble_pack',
+                    packId: purchasedPack.packId,
+                    source: purchasedPack.source,
+                    purchasedItemId: purchasedPack.purchasedItemId,
+                    marbleTypes: enqueued.pack.marbleTypes.slice(),
+                    workshopPackId: enqueued.pack.id,
+                };
+                this.pendingWorkshopPacks = (this.pendingWorkshopPacks || [])
+                    .filter(pack => pack?.id !== enqueued.pack.id);
             }
 
             const purchaseId = `workshop-purchase:${purchasedPack.id}`;
@@ -716,10 +774,6 @@ export const run_shop = {
             }
 
             this._runShopPurchaseInFlight = null;
-            if (window.showToast) {
-                const opensAfter = this.phase === 'combat' ? '打完本回合并领完奖励' : '领完下一回合的奖励';
-                window.showToast(`${enqueued.pack.marbleTypes.length} 枚弹珠已收好。${opensAfter}，研磨台会自动打开。`);
-            }
             // Closing may resume a resolver callback, but the purchased pack is
             // already fixed and persisted. This path never interrupts a live
             // combat or gathering simulation.
@@ -732,8 +786,9 @@ export const run_shop = {
                 return false;
             }
             if (replacementRewardId && typeof this.sys_startRoundStartResolver === 'function') {
-                return this.sys_startRoundStartResolver();
+                this.sys_startRoundStartResolver();
             }
+            if (window.showToast) window.showToast(packContext.receipt);
             return true;
         }
         this.runFragments -= it.price;

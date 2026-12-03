@@ -1,0 +1,830 @@
+{
+  "metadata": {
+    "startedAt": "2026-12-03T15:55:54+00:00",
+    "finishedAt": "2026-12-03T15:56:01+00:00",
+    "durationSeconds": 7.52,
+    "root": "C:\\Users\\Administrator\\.codex\\worktrees\\echo-player-experience\\echo-alchemist-v2-1766564886",
+    "out": "C:\\Users\\Administrator\\.codex\\worktrees\\echo-player-experience\\echo-alchemist-v2-1766564886\\tmp\\codex\\REQ-20261203-feature-leads\\commerce\\browser-native\\migration-baseline",
+    "url": "http://localhost:3002/",
+    "gitHead": "41eaef75be2788bd4ecf89462b3628a94b39b434",
+    "sourceSha256": {
+      "src/game_system.js": "a1fbc5d3eb0b109998f18ee4ba238f8cb232bd0f837437addb85919ee958c75b",
+      "src/game_phase.js": "b473992e88668ab44f7ad735569a80b1856b1d99e497ead85b55e701832b79a4",
+      "src/ui_system.js": "32135080dc79c23c892911a3d780daaa575849c1277b65aa25abeec286e5b28b",
+      "src/ui/run_shop.js": "43e63dfd4e879542c551594d3185fd4cb981ad42dff1c39bf98097e56101c844",
+      "src/ui/workshop_hud.js": "dbfe0862dd8f352143564c6580c367bb13e77ab79ca28e95fe8d1dd94bd6f098",
+      "src/ui/shop.js": "75581add25b9ea93a782911a18ce64fb01dacdacf4d28e168a7a53dd0e73367d"
+    },
+    "assetRoot": null,
+    "gitBranch": "codex/REQ-20261203-player-experience",
+    "browser": "Google Chrome 159.0.8154.33 via Playwright headless",
+    "reproducibleCommand": "python \"C:\\Users\\Administrator\\.codex\\worktrees\\echo-player-experience\\echo-alchemist-v2-1766564886\\tmp\\codex\\REQ-20261203-feature-leads\\commerce\\browser-native\\commerce_browser.py\" --root \"C:\\Users\\Administrator\\.codex\\worktrees\\echo-player-experience\\echo-alchemist-v2-1766564886\" --out \"C:\\Users\\Administrator\\.codex\\worktrees\\echo-player-experience\\echo-alchemist-v2-1766564886\\tmp\\codex\\REQ-20261203-feature-leads\\commerce\\browser-native\\migration-baseline\" --chrome \"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe\" --case \"rune-account-cold-start\" --case \"rune-account-resume\"",
+    "serverStarted": false,
+    "routing": "context.route localhost origin to --root; missing=404; external=abort",
+    "disabledSpAssertion": false
+  },
+  "summary": {
+    "status": "FAIL",
+    "cases": 2,
+    "passed": 0,
+    "failed": 2,
+    "errors": 0,
+    "assertions": 14,
+    "assertionsPassed": 8,
+    "assertionsFailed": 6
+  },
+  "cases": [
+    {
+      "id": "rune-account-cold-start",
+      "purpose": "无有效局档的旧账号元素符文迁移、实际购买与刷新扣账",
+      "status": "FAIL",
+      "syntheticSetup": [
+        "只预置旧账号两枚 rune_pyro_1，无活动局档与已到账材料"
+      ],
+      "naturalOperations": [
+        "冷启动迁移、工坊实际点击纯净燃油、刷新核对扣账"
+      ],
+      "assertions": [
+        {
+          "name": "无续档时两枚旧账号火焰符文迁入可支付余额",
+          "category": "migration",
+          "status": "FAIL",
+          "expected": {
+            "run": null,
+            "balance": 2,
+            "legacyInventoryRemoved": true
+          },
+          "actual": {
+            "resourceCount": 0,
+            "liveRunRunes": 0,
+            "round": 1,
+            "phase": "meta",
+            "account": {
+              "currency": 0,
+              "runeFragments": 0,
+              "resources": {
+                "rune_fragments": 0,
+                "rune_pyro": 0
+              },
+              "upgrades": {},
+              "temporaryUpgrades": {},
+              "unlockedItems": [],
+              "highScore": 0,
+              "runeInventory": [
+                {
+                  "id": "rune_pyro_1",
+                  "level": 1
+                },
+                {
+                  "id": "rune_pyro_1",
+                  "level": 1
+                }
+              ],
+              "discoveredRunewords": [],
+              "debugStartRelicId": null,
+              "debugStartRelicIds": [],
+              "tutorialCompleted": true
+            },
+            "checkpoint": {
+              "valid": false,
+              "round": null,
+              "reason": "missing"
+            }
+          }
+        },
+        {
+          "name": "商店显示两份火焰材料且升级可买",
+          "category": "transaction",
+          "status": "FAIL",
+          "expected": {
+            "visible": true,
+            "enabled": true,
+            "overviewHasTwo": true
+          },
+          "actual": {
+            "visible": true,
+            "enabled": false,
+            "overviewHasTwo": false,
+            "text": "纯净燃油\n永久强化\nLV.0\n2\n还差 2"
+          }
+        },
+        {
+          "name": "真实升级扣除两份账号火焰材料并写入等级",
+          "category": "economy",
+          "status": "FAIL",
+          "expected": {
+            "balance": 0,
+            "level": 1
+          },
+          "actual": {
+            "resourceCount": 0,
+            "liveRunRunes": 0,
+            "round": 1,
+            "phase": "shop",
+            "account": {
+              "currency": 0,
+              "runeFragments": 0,
+              "resources": {
+                "rune_fragments": 0,
+                "rune_pyro": 0
+              },
+              "upgrades": {},
+              "temporaryUpgrades": {},
+              "unlockedItems": [],
+              "highScore": 0,
+              "runeInventory": [
+                {
+                  "id": "rune_pyro_1",
+                  "level": 1
+                },
+                {
+                  "id": "rune_pyro_1",
+                  "level": 1
+                }
+              ],
+              "discoveredRunewords": [],
+              "debugStartRelicId": null,
+              "debugStartRelicIds": [],
+              "tutorialCompleted": true
+            },
+            "checkpoint": {
+              "valid": false,
+              "round": null,
+              "reason": "missing"
+            }
+          }
+        },
+        {
+          "name": "冷启动迁移后买走的两份材料刷新时不会重复迁入",
+          "category": "persistence",
+          "status": "FAIL",
+          "expected": {
+            "balance": 0,
+            "legacyInventoryRemoved": true,
+            "level": 1
+          },
+          "actual": {
+            "resourceCount": 0,
+            "liveRunRunes": 0,
+            "round": 1,
+            "phase": "meta",
+            "account": {
+              "currency": 0,
+              "runeFragments": 0,
+              "resources": {
+                "rune_fragments": 0,
+                "rune_pyro": 0
+              },
+              "upgrades": {},
+              "temporaryUpgrades": {},
+              "unlockedItems": [],
+              "highScore": 0,
+              "runeInventory": [
+                {
+                  "id": "rune_pyro_1",
+                  "level": 1
+                },
+                {
+                  "id": "rune_pyro_1",
+                  "level": 1
+                }
+              ],
+              "discoveredRunewords": [],
+              "debugStartRelicId": null,
+              "debugStartRelicIds": [],
+              "tutorialCompleted": true
+            },
+            "checkpoint": {
+              "valid": false,
+              "round": null,
+              "reason": "missing"
+            }
+          }
+        },
+        {
+          "name": "业务断言非零",
+          "category": "runner",
+          "status": "PASS",
+          "expected": ">0",
+          "actual": 4
+        },
+        {
+          "name": "浏览器无未捕获 pageerror",
+          "category": "runtime",
+          "status": "PASS",
+          "expected": [],
+          "actual": []
+        }
+      ],
+      "evidence": {
+        "coldStart": {
+          "resourceCount": 0,
+          "liveRunRunes": 0,
+          "round": 1,
+          "phase": "meta",
+          "account": {
+            "currency": 0,
+            "runeFragments": 0,
+            "resources": {
+              "rune_fragments": 0,
+              "rune_pyro": 0
+            },
+            "upgrades": {},
+            "temporaryUpgrades": {},
+            "unlockedItems": [],
+            "highScore": 0,
+            "runeInventory": [
+              {
+                "id": "rune_pyro_1",
+                "level": 1
+              },
+              {
+                "id": "rune_pyro_1",
+                "level": 1
+              }
+            ],
+            "discoveredRunewords": [],
+            "debugStartRelicId": null,
+            "debugStartRelicIds": [],
+            "tutorialCompleted": true
+          },
+          "checkpoint": {
+            "valid": false,
+            "round": null,
+            "reason": "missing"
+          }
+        },
+        "shopBeforeBuy": {
+          "visible": true,
+          "enabled": false,
+          "overviewHasTwo": false,
+          "text": "纯净燃油\n永久强化\nLV.0\n2\n还差 2"
+        },
+        "afterBuy": {
+          "resourceCount": 0,
+          "liveRunRunes": 0,
+          "round": 1,
+          "phase": "shop",
+          "account": {
+            "currency": 0,
+            "runeFragments": 0,
+            "resources": {
+              "rune_fragments": 0,
+              "rune_pyro": 0
+            },
+            "upgrades": {},
+            "temporaryUpgrades": {},
+            "unlockedItems": [],
+            "highScore": 0,
+            "runeInventory": [
+              {
+                "id": "rune_pyro_1",
+                "level": 1
+              },
+              {
+                "id": "rune_pyro_1",
+                "level": 1
+              }
+            ],
+            "discoveredRunewords": [],
+            "debugStartRelicId": null,
+            "debugStartRelicIds": [],
+            "tutorialCompleted": true
+          },
+          "checkpoint": {
+            "valid": false,
+            "round": null,
+            "reason": "missing"
+          }
+        },
+        "afterReload": {
+          "resourceCount": 0,
+          "liveRunRunes": 0,
+          "round": 1,
+          "phase": "meta",
+          "account": {
+            "currency": 0,
+            "runeFragments": 0,
+            "resources": {
+              "rune_fragments": 0,
+              "rune_pyro": 0
+            },
+            "upgrades": {},
+            "temporaryUpgrades": {},
+            "unlockedItems": [],
+            "highScore": 0,
+            "runeInventory": [
+              {
+                "id": "rune_pyro_1",
+                "level": 1
+              },
+              {
+                "id": "rune_pyro_1",
+                "level": 1
+              }
+            ],
+            "discoveredRunewords": [],
+            "debugStartRelicId": null,
+            "debugStartRelicIds": [],
+            "tutorialCompleted": true
+          },
+          "checkpoint": {
+            "valid": false,
+            "round": null,
+            "reason": "missing"
+          }
+        },
+        "staticRoute": {
+          "localRequests": 257,
+          "notFound": [],
+          "externalAborted": []
+        }
+      },
+      "screenshots": [
+        "C:\\Users\\Administrator\\.codex\\worktrees\\echo-player-experience\\echo-alchemist-v2-1766564886\\tmp\\codex\\REQ-20261203-feature-leads\\commerce\\browser-native\\migration-baseline\\screenshots\\rune-account-cold-start-rune-shop-before-buy.png",
+        "C:\\Users\\Administrator\\.codex\\worktrees\\echo-player-experience\\echo-alchemist-v2-1766564886\\tmp\\codex\\REQ-20261203-feature-leads\\commerce\\browser-native\\migration-baseline\\screenshots\\rune-account-cold-start-rune-shop-after-buy.png"
+      ],
+      "pageErrors": [],
+      "runtimeError": null
+    },
+    {
+      "id": "rune-account-resume",
+      "purpose": "有活动局档时旧镜像隔离、账号材料消费、续档和第二局",
+      "status": "FAIL",
+      "syntheticSetup": [
+        "初始账号两份已到账火焰材料，注入第六回合有效战斗档",
+        "局存档和旧账号视图写入同两枚火焰符文，构成重复计数反例",
+        "断言续档后测试器清档并切回首页，随后真实点击开启第二局"
+      ],
+      "naturalOperations": [
+        "刷新后打开工坊、实际点击纯净燃油、再刷新并点击继续游戏",
+        "点击开始炼成，核对第二局符文及账号余额"
+      ],
+      "assertions": [
+        {
+          "name": "活动旧档与旧账号镜像各写入同两枚符文",
+          "category": "setup",
+          "status": "PASS",
+          "expected": {
+            "runRound": 6,
+            "runRunes": 2,
+            "mirroredRunes": 2,
+            "creditedMaterials": 2
+          },
+          "actual": {
+            "saved": true,
+            "valid": true,
+            "round": 6,
+            "runInventory": [
+              {
+                "id": "rune_pyro_1",
+                "level": 1
+              },
+              {
+                "id": "rune_pyro_1",
+                "level": 1
+              }
+            ],
+            "activeMirror": [
+              {
+                "id": "rune_pyro_1",
+                "level": 1
+              },
+              {
+                "id": "rune_pyro_1",
+                "level": 1
+              }
+            ],
+            "accountBalance": 2
+          }
+        },
+        {
+          "name": "有活动续档时旧账号镜像隔离且账号余额仍为已到账两份",
+          "category": "migration",
+          "status": "FAIL",
+          "expected": {
+            "runRound": 6,
+            "balance": 2,
+            "activeMirrorIsolated": true
+          },
+          "actual": {
+            "resourceCount": 2,
+            "liveRunRunes": 0,
+            "round": 1,
+            "phase": "meta",
+            "account": {
+              "currency": 0,
+              "runeFragments": 0,
+              "resources": {
+                "rune_fragments": 0,
+                "rune_pyro": 2
+              },
+              "upgrades": {},
+              "temporaryUpgrades": {},
+              "unlockedItems": [],
+              "highScore": 0,
+              "runeInventory": [
+                {
+                  "id": "rune_pyro_1",
+                  "level": 1
+                },
+                {
+                  "id": "rune_pyro_1",
+                  "level": 1
+                }
+              ],
+              "discoveredRunewords": [],
+              "debugStartRelicId": null,
+              "debugStartRelicIds": [],
+              "tutorialCompleted": true
+            },
+            "checkpoint": {
+              "valid": true,
+              "round": 6,
+              "reason": null
+            }
+          }
+        },
+        {
+          "name": "商店显示两份火焰材料且升级可买",
+          "category": "transaction",
+          "status": "PASS",
+          "expected": {
+            "visible": true,
+            "enabled": true,
+            "overviewHasTwo": true
+          },
+          "actual": {
+            "visible": true,
+            "enabled": true,
+            "overviewHasTwo": true,
+            "text": "纯净燃油\n永久强化\nLV.0\n2\n升级"
+          }
+        },
+        {
+          "name": "真实升级扣除两份账号火焰材料并写入等级",
+          "category": "economy",
+          "status": "PASS",
+          "expected": {
+            "balance": 0,
+            "level": 1
+          },
+          "actual": {
+            "resourceCount": 0,
+            "liveRunRunes": 0,
+            "round": 1,
+            "phase": "shop",
+            "account": {
+              "currency": 0,
+              "runeFragments": 0,
+              "resources": {
+                "rune_fragments": 0,
+                "rune_pyro": 0
+              },
+              "upgrades": {
+                "pyro_efficiency": 1
+              },
+              "temporaryUpgrades": {},
+              "unlockedItems": [],
+              "highScore": 0,
+              "runeInventory": [
+                {
+                  "id": "rune_pyro_1",
+                  "level": 1
+                },
+                {
+                  "id": "rune_pyro_1",
+                  "level": 1
+                }
+              ],
+              "discoveredRunewords": [],
+              "debugStartRelicId": null,
+              "debugStartRelicIds": [],
+              "tutorialCompleted": true
+            },
+            "checkpoint": {
+              "valid": true,
+              "round": 6,
+              "reason": null
+            }
+          }
+        },
+        {
+          "name": "实际续档保存已扣账号余额及两枚未花掉的局内符文",
+          "category": "resume",
+          "status": "FAIL",
+          "expected": {
+            "round": 6,
+            "phase": "combat",
+            "runRunes": 2,
+            "balance": 0,
+            "level": 1
+          },
+          "actual": {
+            "resourceCount": 2,
+            "liveRunRunes": 2,
+            "round": 6,
+            "phase": "combat",
+            "account": {
+              "currency": 0,
+              "runeFragments": 0,
+              "resources": {
+                "rune_fragments": 0,
+                "rune_pyro": 0
+              },
+              "upgrades": {
+                "pyro_efficiency": 1
+              },
+              "temporaryUpgrades": {},
+              "unlockedItems": [],
+              "highScore": 0,
+              "runeInventory": [
+                {
+                  "id": "rune_pyro_1",
+                  "level": 1
+                },
+                {
+                  "id": "rune_pyro_1",
+                  "level": 1
+                }
+              ],
+              "discoveredRunewords": [],
+              "debugStartRelicId": null,
+              "debugStartRelicIds": [],
+              "tutorialCompleted": true
+            },
+            "checkpoint": {
+              "valid": true,
+              "round": 6,
+              "reason": null
+            }
+          }
+        },
+        {
+          "name": "第二局无上局符文且账号扣款保持",
+          "category": "idempotence",
+          "status": "PASS",
+          "expected": {
+            "round": 1,
+            "runRunes": 0,
+            "balance": 0,
+            "level": 1
+          },
+          "actual": {
+            "resourceCount": 0,
+            "liveRunRunes": 0,
+            "round": 1,
+            "phase": "meta",
+            "account": {
+              "currency": 0,
+              "runeFragments": 0,
+              "resources": {
+                "rune_fragments": 0,
+                "rune_pyro": 0
+              },
+              "upgrades": {
+                "pyro_efficiency": 1
+              },
+              "temporaryUpgrades": {},
+              "unlockedItems": [],
+              "highScore": 0,
+              "runeInventory": [
+                {
+                  "id": "rune_pyro_1",
+                  "level": 1
+                },
+                {
+                  "id": "rune_pyro_1",
+                  "level": 1
+                }
+              ],
+              "discoveredRunewords": [],
+              "debugStartRelicId": null,
+              "debugStartRelicIds": [],
+              "tutorialCompleted": true
+            },
+            "checkpoint": {
+              "valid": true,
+              "round": 1,
+              "reason": null
+            }
+          }
+        },
+        {
+          "name": "业务断言非零",
+          "category": "runner",
+          "status": "PASS",
+          "expected": ">0",
+          "actual": 6
+        },
+        {
+          "name": "浏览器无未捕获 pageerror",
+          "category": "runtime",
+          "status": "PASS",
+          "expected": [],
+          "actual": []
+        }
+      ],
+      "evidence": {
+        "activeMirrorSetup": {
+          "saved": true,
+          "valid": true,
+          "round": 6,
+          "runInventory": [
+            {
+              "id": "rune_pyro_1",
+              "level": 1
+            },
+            {
+              "id": "rune_pyro_1",
+              "level": 1
+            }
+          ],
+          "activeMirror": [
+            {
+              "id": "rune_pyro_1",
+              "level": 1
+            },
+            {
+              "id": "rune_pyro_1",
+              "level": 1
+            }
+          ],
+          "accountBalance": 2
+        },
+        "beforeBuyWithContinue": {
+          "resourceCount": 2,
+          "liveRunRunes": 0,
+          "round": 1,
+          "phase": "meta",
+          "account": {
+            "currency": 0,
+            "runeFragments": 0,
+            "resources": {
+              "rune_fragments": 0,
+              "rune_pyro": 2
+            },
+            "upgrades": {},
+            "temporaryUpgrades": {},
+            "unlockedItems": [],
+            "highScore": 0,
+            "runeInventory": [
+              {
+                "id": "rune_pyro_1",
+                "level": 1
+              },
+              {
+                "id": "rune_pyro_1",
+                "level": 1
+              }
+            ],
+            "discoveredRunewords": [],
+            "debugStartRelicId": null,
+            "debugStartRelicIds": [],
+            "tutorialCompleted": true
+          },
+          "checkpoint": {
+            "valid": true,
+            "round": 6,
+            "reason": null
+          }
+        },
+        "shopBeforeBuy": {
+          "visible": true,
+          "enabled": true,
+          "overviewHasTwo": true,
+          "text": "纯净燃油\n永久强化\nLV.0\n2\n升级"
+        },
+        "afterBuy": {
+          "resourceCount": 0,
+          "liveRunRunes": 0,
+          "round": 1,
+          "phase": "shop",
+          "account": {
+            "currency": 0,
+            "runeFragments": 0,
+            "resources": {
+              "rune_fragments": 0,
+              "rune_pyro": 0
+            },
+            "upgrades": {
+              "pyro_efficiency": 1
+            },
+            "temporaryUpgrades": {},
+            "unlockedItems": [],
+            "highScore": 0,
+            "runeInventory": [
+              {
+                "id": "rune_pyro_1",
+                "level": 1
+              },
+              {
+                "id": "rune_pyro_1",
+                "level": 1
+              }
+            ],
+            "discoveredRunewords": [],
+            "debugStartRelicId": null,
+            "debugStartRelicIds": [],
+            "tutorialCompleted": true
+          },
+          "checkpoint": {
+            "valid": true,
+            "round": 6,
+            "reason": null
+          }
+        },
+        "resumed": {
+          "resourceCount": 2,
+          "liveRunRunes": 2,
+          "round": 6,
+          "phase": "combat",
+          "account": {
+            "currency": 0,
+            "runeFragments": 0,
+            "resources": {
+              "rune_fragments": 0,
+              "rune_pyro": 0
+            },
+            "upgrades": {
+              "pyro_efficiency": 1
+            },
+            "temporaryUpgrades": {},
+            "unlockedItems": [],
+            "highScore": 0,
+            "runeInventory": [
+              {
+                "id": "rune_pyro_1",
+                "level": 1
+              },
+              {
+                "id": "rune_pyro_1",
+                "level": 1
+              }
+            ],
+            "discoveredRunewords": [],
+            "debugStartRelicId": null,
+            "debugStartRelicIds": [],
+            "tutorialCompleted": true
+          },
+          "checkpoint": {
+            "valid": true,
+            "round": 6,
+            "reason": null
+          }
+        },
+        "nextRun": {
+          "resourceCount": 0,
+          "liveRunRunes": 0,
+          "round": 1,
+          "phase": "meta",
+          "account": {
+            "currency": 0,
+            "runeFragments": 0,
+            "resources": {
+              "rune_fragments": 0,
+              "rune_pyro": 0
+            },
+            "upgrades": {
+              "pyro_efficiency": 1
+            },
+            "temporaryUpgrades": {},
+            "unlockedItems": [],
+            "highScore": 0,
+            "runeInventory": [
+              {
+                "id": "rune_pyro_1",
+                "level": 1
+              },
+              {
+                "id": "rune_pyro_1",
+                "level": 1
+              }
+            ],
+            "discoveredRunewords": [],
+            "debugStartRelicId": null,
+            "debugStartRelicIds": [],
+            "tutorialCompleted": true
+          },
+          "checkpoint": {
+            "valid": true,
+            "round": 1,
+            "reason": null
+          }
+        },
+        "staticRoute": {
+          "localRequests": 387,
+          "notFound": [],
+          "externalAborted": []
+        }
+      },
+      "screenshots": [
+        "C:\\Users\\Administrator\\.codex\\worktrees\\echo-player-experience\\echo-alchemist-v2-1766564886\\tmp\\codex\\REQ-20261203-feature-leads\\commerce\\browser-native\\migration-baseline\\screenshots\\rune-account-resume-rune-shop-before-buy.png",
+        "C:\\Users\\Administrator\\.codex\\worktrees\\echo-player-experience\\echo-alchemist-v2-1766564886\\tmp\\codex\\REQ-20261203-feature-leads\\commerce\\browser-native\\migration-baseline\\screenshots\\rune-account-resume-rune-shop-after-buy.png",
+        "C:\\Users\\Administrator\\.codex\\worktrees\\echo-player-experience\\echo-alchemist-v2-1766564886\\tmp\\codex\\REQ-20261203-feature-leads\\commerce\\browser-native\\migration-baseline\\screenshots\\rune-account-resume-rune-resume.png"
+      ],
+      "pageErrors": [],
+      "runtimeError": null
+    }
+  ]
+}

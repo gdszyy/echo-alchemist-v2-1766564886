@@ -6,7 +6,7 @@ globs: ["src/config.js"]
 
 ## 局外强化的配置重放（2026-12-03）
 
-`META_SHOP_CONFIG.upgrades` 定义商品价格、上限和配置增量，`src/meta_upgrades.js` 按发行默认数值和实际已购等级重放。临时商品有待用和本局两份归属。未接入实战回复的「雷光充能」现以 `unavailableReason` 保留可见的已购等级，卡片和购买方法均禁止再次扣费。[刷新与下一局复测](../../docs/design/player-experience/README.md)
+`META_SHOP_CONFIG.upgrades` 定义商品价格、上限和配置增量，`src/meta_upgrades.js` 按发行默认数值和实际已购等级重放。临时商品有待用和本局两份归属。「雷光充能」沿用 `sp_regen` 的价格、3 级上限与旧档等级，重放至 `gameplay.skillChargeFirstShotBonus`，每级每回合首次有效射击增加整条的 3%。[刷新与下一局复测](../../docs/design/player-experience/README.md)
 
 
 ## 1. 配置结构
@@ -144,9 +144,9 @@ Boss 专属机制参数必须优先放在 `CONFIG.balance.bossConfigs[bossId]` �
 - **设计原则**：
 - **所有弹珠默认进池**：`white` 权重最高，`bounce`、`damage`、`cryo`、`pyro` 等常规弹珠默认可出现，`rainbow`、`matryoshka` 等特殊弹珠使用低权重控制稀有度。
 - **弹珠倾向遗物**。领取时提高对应属性的出现权重。激光和爆破只影响研磨台底部奖励区。其余属性立即入账 `getRelicGiftFragments()` 枚局内碎片，现值 24。有基础同化概率的对应弹珠，本局同化概率变为 2 倍。卡面、推荐语和领取提示均使用这一口径。首轮免费杂色包单独计数。
-- 局内商人的杂色三珠包使用 `CONFIG.gameplay.runShopMixedMarblePackPrice` 定价。购买确定包内三枚原料，已付款的包可以存到安全备战时再用。有旧弹时可以暂存新包、沿用原匣。[购包与续玩实测](../../docs/design/workshop-emplacement/workshop/购包与续玩.md)
+- 局内商人的杂色三珠包按 `CONFIG.gameplay.runShopMixedMarblePackPrice` 定价，付款时确定三枚原料及顺序。战斗中获得的包可以存到安全备战时再用。放弃遗物进入商人时，卡面会标明购买是否替换当前待领包。[购包与续玩实测](../../docs/design/workshop-emplacement/workshop/购包与续玩.md)
 - **闪电属性特殊性**：自 2026-04-14 起，**闪电（lightning）属性不再拥有对应的钉子**，也不再通过遗物直接解锁其生成权重。闪电属性仅能通过收集阶段中【冰霜】与【火焰】属性的抗消（合成）产生。
-- **奖励专属属性特殊性**：自 2026-06-21 起，`explosive` / `laser` / `overcharge` 均为底部奖励区专属属性，不进入普通弹珠候选池；相关遗物只能提高底部奖励区权重并发放局内资源，不直接发放对应弹珠包。
+- `explosive`、`laser`、`overcharge` 属于底部奖励区专属属性。对应的倾向遗物提高该区出现权重。
 - **修改警告**：`allPegTypes` / `RANDOMIZABLE_PEG_TYPES` 是钉板初始化随机刷新池，只允许 `bounce` 与 `damage` 两种纯净弹珠属性。严禁在其中加入 `lightning`、`laser`、`overcharge`、`wind` 或其它元素/变异属性；这些属性只能作为弹珠本身、符文融合、奖励区或其它显式来源进入收集结果。调整 `white` 权重会直接影响杂色包价格和玩家获得纯净弹珠的体感，必须同步检查商店包价格。
 ## 7. Boss 配置参数说明 (bossConfigs)
 

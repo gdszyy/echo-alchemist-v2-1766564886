@@ -564,7 +564,6 @@ function fuseRuneIntoBoard(game, runeEntry, runeDb, options = {}) {
 
     if (!Array.isArray(game.pendingFusions)) game.pendingFusions = [];
     game.runeInventory.splice(removeIdx, 1);
-    if (game.saveData) game.saveData.runeInventory = game.runeInventory.slice();
     game.pendingFusions.push({
         element,
         count: level,

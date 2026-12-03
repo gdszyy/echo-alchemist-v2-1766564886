@@ -1,0 +1,129 @@
+[enemy_visual_assets] manifest 加载失败，使用内嵌默认值: Failed to parse URL from assets/sprites/enemies/enemy_sprite_manifest.json
+[RunSave] 回合 1 存档成功
+[RunSave] 回合 2 存档成功
+[RunSave] 回合 3 存档成功
+[RunSave] 回合 4 存档成功
+[RunSave] 回合 5 存档成功
+[RunSave] 回合 6 存档成功
+[RunSave] 回合 7 存档成功
+[RunSave] 回合 8 存档成功
+[RunSave] 回合 9 存档成功
+[RunSave] 回合 10 存档成功
+[RunSave] 回合 1 存档成功
+[RunSave] 回合 1 存档成功
+[RunSave] 回合 2 存档成功
+[RunSave] 回合 3 存档成功
+[RunSave] 回合 4 存档成功
+[RunSave] 回合 5 存档成功
+[RunSave] 回合 6 存档成功
+[RunSave] 回合 7 存档成功
+[RunSave] 回合 8 存档成功
+[RunSave] 回合 9 存档成功
+[RunSave] 回合 10 存档成功
+[RunSave] 回合 1 存档成功
+[RunSave] 回合 1 存档成功
+[RunSave] 回合 2 存档成功
+[RunSave] 回合 3 存档成功
+[RunSave] 回合 4 存档成功
+[RunSave] 回合 5 存档成功
+[RunSave] 回合 6 存档成功
+[RunSave] 回合 7 存档成功
+[RunSave] 回合 8 存档成功
+[RunSave] 回合 9 存档成功
+[RunSave] 回合 10 存档成功
+[RunSave] 回合 1 存档成功
+[RunSave] 回合 1 存档成功
+[RunSave] 回合 2 存档成功
+[RunSave] 回合 3 存档成功
+[RunSave] 回合 4 存档成功
+[RunSave] 回合 5 存档成功
+[RunSave] 回合 6 存档成功
+[RunSave] 回合 7 存档成功
+[RunSave] 回合 8 存档成功
+[RunSave] 回合 9 存档成功
+[RunSave] 回合 10 存档成功
+[RunSave] 回合 1 存档成功
+[RunSave] 回合 1 存档成功
+[RunSave] 成功恢复回合 1 的存档
+[RunSave] 回合 2 存档成功
+[RunSave] 回合 1 存档成功
+[RunSave] 雷光充能写入失败: Error: injected storage write failure
+    at Object.setItem (file:///C:/Users/Administrator/.codex/worktrees/feature-commerce/echo-alchemist-v2-1766564886/tests/validate_commerce_charge.mjs:11:43)
+    at Object.sys_commitFirstShotCharge (file:///C:/Users/Administrator/.codex/worktrees/feature-commerce/echo-alchemist-v2-1766564886/src/game_system.js:3754:26)
+    at Object.combat_skillCharge_awardFirstShotBonus (file:///C:/Users/Administrator/.codex/worktrees/feature-commerce/echo-alchemist-v2-1766564886/src/combat_system.js:5692:29)
+    at Object.combat_damageEnemy (file:///C:/Users/Administrator/.codex/worktrees/feature-commerce/echo-alchemist-v2-1766564886/src/combat_system.js:4010:67)
+    at hit (file:///C:/Users/Administrator/.codex/worktrees/feature-commerce/echo-alchemist-v2-1766564886/tests/validate_commerce_charge.mjs:116:17)
+    at file:///C:/Users/Administrator/.codex/worktrees/feature-commerce/echo-alchemist-v2-1766564886/tests/validate_commerce_charge.mjs:241:5
+[RunSave] 回合 1 存档成功
+[RunSave] 成功恢复回合 1 的存档
+[RunSave] 回合 1 存档成功
+[RunSave] 回合 1 存档成功
+[RunSave] 回合 1 存档成功
+[RunSave] 回合 1 存档成功
+[RunSave] 回合 1 存档成功
+[sys_saveData] Save failed: Error: injected storage write failure
+    at Object.setItem (file:///C:/Users/Administrator/.codex/worktrees/feature-commerce/echo-alchemist-v2-1766564886/tests/validate_commerce_charge.mjs:11:43)
+    at Object.sys_saveData (file:///C:/Users/Administrator/.codex/worktrees/feature-commerce/echo-alchemist-v2-1766564886/src/game_system.js:1123:26)
+    at Object.meta_buyUpgrade (file:///C:/Users/Administrator/.codex/worktrees/feature-commerce/echo-alchemist-v2-1766564886/src/ui_system.js:2395:18)
+    at file:///C:/Users/Administrator/.codex/worktrees/feature-commerce/echo-alchemist-v2-1766564886/tests/validate_commerce_charge.mjs:287:27
+[RunSave] 回合 1 存档成功
+[RunSave] 成功恢复回合 1 的存档
+[RunSave] 成功恢复回合 1 的存档
+[sys_saveData] Save failed: Error: injected storage write failure
+    at Object.setItem (file:///C:/Users/Administrator/.codex/worktrees/feature-commerce/echo-alchemist-v2-1766564886/tests/validate_commerce_charge.mjs:11:43)
+    at Object.sys_saveData (file:///C:/Users/Administrator/.codex/worktrees/feature-commerce/echo-alchemist-v2-1766564886/src/game_system.js:1123:26)
+    at Object.sys_settleRunElementRunes (file:///C:/Users/Administrator/.codex/worktrees/feature-commerce/echo-alchemist-v2-1766564886/src/game_system.js:1185:19)
+    at Object._gameover_triggerPhase (file:///C:/Users/Administrator/.codex/worktrees/feature-commerce/echo-alchemist-v2-1766564886/src/ui/game_over.js:68:67)
+    at file:///C:/Users/Administrator/.codex/worktrees/feature-commerce/echo-alchemist-v2-1766564886/tests/validate_commerce_charge.mjs:336:12
+[RunSave] 局内存档已清除
+[RunSave] 回合 3 存档成功
+[RunSave] 商店购买日志写入失败: Error: injected storage write failure
+    at Object.setItem (file:///C:/Users/Administrator/.codex/worktrees/feature-commerce/echo-alchemist-v2-1766564886/tests/validate_commerce_charge.mjs:11:43)
+    at Object.sys_commitWorkshopPurchase (file:///C:/Users/Administrator/.codex/worktrees/feature-commerce/echo-alchemist-v2-1766564886/src/game_system.js:3813:26)
+    at Object._ui_buyRunShopResource (file:///C:/Users/Administrator/.codex/worktrees/feature-commerce/echo-alchemist-v2-1766564886/src/ui/run_shop.js:611:55)
+    at Object.ui_buyRunShopItem (file:///C:/Users/Administrator/.codex/worktrees/feature-commerce/echo-alchemist-v2-1766564886/src/ui/run_shop.js:646:25)
+    at file:///C:/Users/Administrator/.codex/worktrees/feature-commerce/echo-alchemist-v2-1766564886/tests/validate_commerce_charge.mjs:430:26
+[RunSave] 商店购买恢复写回失败: Error: injected storage write failure
+    at Object.setItem (file:///C:/Users/Administrator/.codex/worktrees/feature-commerce/echo-alchemist-v2-1766564886/tests/validate_commerce_charge.mjs:11:43)
+    at Object.sys_applyWorkshopPurchaseJournal (file:///C:/Users/Administrator/.codex/worktrees/feature-commerce/echo-alchemist-v2-1766564886/src/game_system.js:3886:26)
+    at Object.sys_loadRunState (file:///C:/Users/Administrator/.codex/worktrees/feature-commerce/echo-alchemist-v2-1766564886/src/game_system.js:4349:45)
+    at restoreMerchantRun (file:///C:/Users/Administrator/.codex/worktrees/feature-commerce/echo-alchemist-v2-1766564886/tests/validate_commerce_charge.mjs:409:27)
+    at file:///C:/Users/Administrator/.codex/worktrees/feature-commerce/echo-alchemist-v2-1766564886/tests/validate_commerce_charge.mjs:441:34
+[RunSave] 成功恢复回合 3 的存档
+[RunSave] 成功恢复回合 3 的存档
+[RunSave] 成功恢复回合 3 的存档
+[RunSave] 回合 4 存档成功
+[RunSave] 成功恢复回合 4 的存档
+[RunSave] 回合 5 存档成功
+[RunSave] 成功恢复回合 5 的存档
+[RunSave] 回合 6 存档成功
+[RunSave] 商店购买日志写入失败: Error: injected storage write failure
+    at Object.setItem (file:///C:/Users/Administrator/.codex/worktrees/feature-commerce/echo-alchemist-v2-1766564886/tests/validate_commerce_charge.mjs:11:43)
+    at Object.sys_commitWorkshopPurchase (file:///C:/Users/Administrator/.codex/worktrees/feature-commerce/echo-alchemist-v2-1766564886/src/game_system.js:3813:26)
+    at Object._ui_buyRunShopResource (file:///C:/Users/Administrator/.codex/worktrees/feature-commerce/echo-alchemist-v2-1766564886/src/ui/run_shop.js:611:55)
+    at Object.ui_buyRunShopItem (file:///C:/Users/Administrator/.codex/worktrees/feature-commerce/echo-alchemist-v2-1766564886/src/ui/run_shop.js:646:25)
+    at file:///C:/Users/Administrator/.codex/worktrees/feature-commerce/echo-alchemist-v2-1766564886/tests/validate_commerce_charge.mjs:464:27
+[RunSave] 成功恢复回合 6 的存档
+[RunSave] 成功恢复回合 6 的存档
+[RunSave] 回合 6 存档成功
+┌─────────┬───────┬─────────────────┬───────────────┬────┐
+│ (index) │ level │ firstRoundTotal │ actualAfter10 │ sp │
+├─────────┼───────┼─────────────────┼───────────────┼────┤
+│ 0       │ 0     │ 0.03            │ 0.105         │ 0  │
+│ 1       │ 1     │ 0.06            │ 0.21          │ 0  │
+│ 2       │ 2     │ 0.09            │ 0.315         │ 0  │
+│ 3       │ 3     │ 0.12            │ 0.42          │ 0  │
+└─────────┴───────┴─────────────────┴───────────────┴────┘
+┌─────────┬───────┬─────────────────────┬─────────────────────┬──────────────────────────┐
+│ (index) │ level │ firstWaitingRoundSp │ twoRoundsWithMissSp │ spAfter10WithoutSpending │
+├─────────┼───────┼─────────────────────┼─────────────────────┼──────────────────────────┤
+│ 0       │ 0     │ 0                   │ 0                   │ 0                        │
+│ 1       │ 1     │ 1                   │ 2                   │ 3                        │
+│ 2       │ 2     │ 2                   │ 3                   │ 3                        │
+│ 3       │ 3     │ 3                   │ 3                   │ 3                        │
+└─────────┴───────┴─────────────────────┴─────────────────────┴──────────────────────────┘
+PASS: charge, end-of-run settlement and non-checkpoint merchant purchases with repeated reload and write failures.
+(node:95448) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///C:/Users/Administrator/.codex/worktrees/feature-commerce/echo-alchemist-v2-1766564886/src/config.js is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to \\?\C:\Users\Administrator\.codex\worktrees\feature-commerce\echo-alchemist-v2-1766564886\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)

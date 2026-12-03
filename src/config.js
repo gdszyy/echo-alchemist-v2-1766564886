@@ -117,12 +117,11 @@ const META_SHOP_CONFIG = {
             id: 'sp_regen',
             category: 'resource',
             name: '雷光充能',
-            unavailableReason: '当前版本的战斗未启用每回合技能点回复。',
-            desc: '提升每回合战斗开始时回复的技能点数量。',
+            desc: '每回合首次射击造成伤害后，每级额外填充 3% 技能充能条，满级每回合最多 9%。额外充能的 35% 保留，其余会衰减。',
             icon: '⚡',
             maxLevel: 3,
             cost: { resourceId: 'rune_lightning', base: 2, growth: 1.8, type: 'exponential' },
-            effect: { path: 'gameplay.spRegenPerRound', valuePerLevel: 1, type: 'add' }
+            effect: { path: 'gameplay.skillChargeFirstShotBonus', valuePerLevel: 0.03, type: 'add' }
         },
 
         // ===== 穿透系升级（穿透符文） =====
@@ -154,7 +153,7 @@ const META_SHOP_CONFIG = {
             id: 'init_wind_peg',
             category: 'temporary',
             name: '风暴之眼',
-            desc: '下一次游戏：收集阶段初始将 1 个普通钉子替换为 [风] 属性钉子。(每局可购买一次)',
+            desc: '下局开场，1 枚普通钉变为风钉。',
             icon: '🌪️',
             maxLevel: 1,
             cost: { resourceId: 'rune_scatter', base: 2, growth: 1.0, type: 'exponential' },
@@ -165,7 +164,7 @@ const META_SHOP_CONFIG = {
             id: 'init_sword_peg',
             category: 'temporary',
             name: '剑冢',
-            desc: '下一次游戏：收集阶段初始将 1 个普通钉子替换为 [飞剑] 属性钉子。(每局可购买一次)',
+            desc: '下局开场，1 枚普通钉变为飞剑钉。',
             icon: '🗡️',
             maxLevel: 1,
             cost: { resourceId: 'rune_pierce', base: 3, growth: 1.0, type: 'exponential' },
@@ -1004,7 +1003,7 @@ const CONFIG = {
         runShopRefreshCost: 10,        // 刷新一次商店消耗碎片
         runShopItemsPerOffer: 5,       // 每次刷新提供的商品数
         runShopRunesRatio: 0.6,        // 商品中符文占比
-        runShopMixedMarblePackPrice: 18, // 杂色弹珠包：购买后立即进入 3 弹珠研磨
+        runShopMixedMarblePackPrice: 18, // 杂色三珠包在付款时确定原料，按回合与领奖顺序加工
         runResourcePackFragments: 48,  // 兼容旧资源包；普通弹珠倾向遗物按半包发局内碎片
         runShopEndOfRunFragmentSettle: 0.3, // 局结束时未消费碎片转换为 saveData 的比例
         enemyDropFragmentChance: 0.30, // 普通敌人击杀掉落碎片基础概率
@@ -1016,6 +1015,7 @@ const CONFIG = {
         bossFragmentDrop: 8,            // Boss 击杀必掉
         maxSkillPoints: 3,  // 技能点上限
         maxEquippedSkills: 4,  // [技能装配] 战斗技能栏可同时装备的技能上限（受 2×2 布局约束）
+        skillChargeFirstShotBonus: 0,   // 局外雷光充能按已购等级重放
         skillChargeHitGain: 0.03,       // 命中获得的技能充能
         skillChargeKillGain: 0.10,      // 击杀获得的技能充能
         skillChargeRetainRatio: 0.35,   // 充能衰减后保留到实际条的比例

@@ -1571,7 +1571,7 @@ export const spawn_system = {
      */
     // @section:bullet_recipe_parse - 弹药配方解析与属性提取
     spawn_spawnBullet(x, y, vel, recipe, shotId = null, isLast = false) {
-        if (!shotId) shotId = Date.now() + Math.random();
+        if (shotId == null) shotId = Date.now() + Math.random();
 
         // 初始化伤害统计结构 (支持二维统计: 伤害类型 -> 来源类型)
         if (!this.shotDamageMap.has(shotId)) {
