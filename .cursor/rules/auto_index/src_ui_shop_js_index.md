@@ -1,6 +1,6 @@
 # src\ui\shop.js 函数索引
 
-> 自动生成于 2026-12-04 | 总行数: 1147 | 函数数: 21 | 语言: javascript
+> 自动生成于 2026-12-04 | 总行数: 1169 | 函数数: 22 | 语言: javascript
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 ## 函数列表
@@ -29,6 +29,7 @@
 | ui_closeRelicSelection | method | `ui_closeRelicSelection(options = {})` |  |
 | ui_renderShop | method | `ui_renderShop(options = {})` |  |
 | renderShopPreview | function | `renderShopPreview(upgrade, state, cardEl)` |  |
+| selectPreview | function | `selectPreview()` |  |
 | _grantRunesByRarity | method | `_grantRunesByRarity(rarity, count)` |  |
 
 ## 其他 @section 标记

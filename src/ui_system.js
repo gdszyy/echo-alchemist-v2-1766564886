@@ -1132,7 +1132,6 @@ export const ui_system = {
         if (typeof marbleDef.normalizeRuneSlots === 'function') marbleDef.normalizeRuneSlots();
         if (Array.isArray(this.runeInventory) && inventoryIndex >= 0) {
             this.runeInventory.splice(inventoryIndex, 1);
-            if (this.saveData) this.saveData.runeInventory = (this.runeInventory || []).slice();
         }
         this.selectionInjectedRune = null;
         this.ui_updateRuneCountDisplay();
@@ -1928,16 +1927,15 @@ export const ui_system = {
         }
     },
 
-    _meta_ensureResourceStore() {
-        if (!this.saveData) this.saveData = {};
-        if (!this.saveData.resources || typeof this.saveData.resources !== 'object') {
-            this.saveData.resources = {};
+    _meta_ensureResourceStore(account = (this.saveData ||= {})) {
+        if (!account.resources || typeof account.resources !== 'object') {
+            account.resources = {};
         }
 
-        const resources = this.saveData.resources;
+        const resources = account.resources;
         const storedFragments = Number(resources.rune_fragments || 0);
-        const legacyFragments = Number(this.saveData.runeFragments || 0);
-        const legacyCurrency = Number(this.saveData.currency || 0);
+        const legacyFragments = Number(account.runeFragments || 0);
+        const legacyCurrency = Number(account.currency || 0);
         let canonicalFragments = storedFragments;
         if (!storedFragments && (legacyFragments || legacyCurrency)) {
             canonicalFragments = legacyFragments + legacyCurrency;
@@ -1945,26 +1943,15 @@ export const ui_system = {
             canonicalFragments = Math.max(storedFragments, legacyFragments, legacyCurrency);
         }
         resources.rune_fragments = Math.max(0, Math.floor(canonicalFragments || 0));
-        this.saveData.runeFragments = resources.rune_fragments;
-        this.saveData.currency = resources.rune_fragments;
+        account.runeFragments = resources.rune_fragments;
+        account.currency = resources.rune_fragments;
         return resources;
     },
 
-    _meta_getRuneInventoryResourceCount(resourceId) {
-        const resource = META_SHOP_CONFIG.resources[resourceId];
-        if (!resource || !resource.element) return 0;
-        const runeById = new Map((RUNE_DB || []).map(r => [r.id, r]));
-        return (this.runeInventory || this.saveData?.runeInventory || []).reduce((count, item) => {
-            const runeId = typeof item === 'string' ? item : item?.id;
-            const rune = runeById.get(runeId);
-            return count + (rune && rune.element === resource.element ? 1 : 0);
-        }, 0);
-    },
-
-    meta_getResourceCount(resourceId) {
-        const resources = this._meta_ensureResourceStore();
+    meta_getResourceCount(resourceId, account) {
+        const resources = this._meta_ensureResourceStore(account);
         const stored = Math.max(0, Math.floor(Number(resources[resourceId] || 0)));
-        return stored + this._meta_getRuneInventoryResourceCount(resourceId);
+        return stored;
     },
 
     meta_spendResource(resourceId, amount) {
@@ -1974,36 +1961,15 @@ export const ui_system = {
         return true;
     },
 
-    _meta_deductResource(resourceId, amount) {
+    _meta_deductResource(resourceId, amount, account = (this.saveData ||= {})) {
         const cost = Math.max(0, Math.floor(Number(amount || 0)));
-        const resources = this._meta_ensureResourceStore();
-        if (this.meta_getResourceCount(resourceId) < cost) return false;
+        const available = this.meta_getResourceCount(resourceId, account);
+        if (available < cost) return false;
 
+        account.resources[resourceId] = available - cost;
         if (resourceId === 'rune_fragments') {
-            resources.rune_fragments = Math.max(0, (resources.rune_fragments || 0) - cost);
-            this.saveData.runeFragments = resources.rune_fragments;
-            this.saveData.currency = resources.rune_fragments;
-        } else {
-            let remaining = cost;
-            const fromStored = Math.min(resources[resourceId] || 0, remaining);
-            resources[resourceId] = (resources[resourceId] || 0) - fromStored;
-            remaining -= fromStored;
-            if (remaining > 0) {
-                const resource = META_SHOP_CONFIG.resources[resourceId];
-                const runeById = new Map((RUNE_DB || []).map(r => [r.id, r]));
-                const inventory = (this.runeInventory || this.saveData?.runeInventory || []).slice();
-                for (let i = inventory.length - 1; i >= 0 && remaining > 0; i--) {
-                    const runeId = typeof inventory[i] === 'string' ? inventory[i] : inventory[i]?.id;
-                    const rune = runeById.get(runeId);
-                    if (rune && rune.element === resource?.element) {
-                        inventory.splice(i, 1);
-                        remaining--;
-                    }
-                }
-                this.runeInventory = inventory;
-                if (this.saveData) this.saveData.runeInventory = inventory.slice();
-                this.ui_updateRuneCountDisplay();
-            }
+            account.runeFragments = account.resources.rune_fragments;
+            account.currency = account.resources.rune_fragments;
         }
 
         return true;
@@ -2281,7 +2247,6 @@ export const ui_system = {
                 this.doubleAssimilationBoostRounds[marble.type] = Math.max(this.doubleAssimilationBoostRounds[marble.type] || 0, 1);
                 if (Array.isArray(this.runeInventory) && injected.inventoryIndex >= 0) {
                     this.runeInventory.splice(injected.inventoryIndex, 1);
-                    if (this.saveData) this.saveData.runeInventory = (this.runeInventory || []).slice();
                 }
                 this.ui_updateRuneCountDisplay();
                 const multiplier = (typeof CONFIG !== 'undefined' && CONFIG.gameplay.assimilationDoubleMultiplier) || 2;
@@ -2415,10 +2380,10 @@ export const ui_system = {
         }
 
         const isTemporary = upgrade.temporary || false;
-        const store = isTemporary
-            ? (this.saveData.temporaryUpgrades ||= {})
-            : (this.saveData.upgrades ||= {});
-        const level = metaUpgradeLevel(upgrade, store);
+        const levelsKey = isTemporary ? 'temporaryUpgrades' : 'upgrades';
+        const account = this.saveData;
+        const levels = { ...account[levelsKey] };
+        const level = metaUpgradeLevel(upgrade, levels);
         if (level >= upgrade.maxLevel) {
             if (typeof showToast === 'function') showToast('已达到最高等级');
             return false;
@@ -2426,21 +2391,34 @@ export const ui_system = {
 
         const cost = this.meta_calculateUpgradeCost(upgrade, level);
         const resourceId = upgrade.cost.resourceId || 'rune_fragments';
-        if (!this._meta_deductResource(resourceId, cost)) {
+        const nextAccount = { ...account, resources: { ...account.resources }, [levelsKey]: levels };
+        if (!this._meta_deductResource(resourceId, cost, nextAccount)) {
             if (typeof showToast === 'function') showToast('资源不足');
             return false;
         }
 
-        store[upgrade.id] = level + 1;
+        levels[upgrade.id] = level + 1;
         if (isTemporary) {
-            this.saveData.temporaryUpgradeBatch = (this.saveData.temporaryUpgradeBatch || 0) + 1;
+            nextAccount.temporaryUpgradeBatch = (account.temporaryUpgradeBatch || 0) + 1;
         }
-        // Write the paid levels and resource debit together in the account save.
-        this.sys_saveData();
+        let persisted = false;
+        try {
+            persisted = this.sys_saveData(nextAccount) !== false;
+        } catch (error) {
+            console.error('[MetaShop] 购买存档失败:', error);
+        }
+        if (!persisted) {
+            if (typeof showToast === 'function') showToast('购买未保存，余额和等级已恢复。');
+            return false;
+        }
+
+        this.saveData = nextAccount;
         this.meta_applyUpgrades();
         this.ui_updateMetaCurrency();
-        if (typeof this.ui_renderShop === 'function') this.ui_renderShop();
-        if (typeof showToast === 'function') showToast(`已购买：${upgrade.name}`);
+        if (typeof this.ui_renderShop === 'function') this.ui_renderShop({ focusUpgrade: upgrade.id });
+        if (typeof showToast === 'function') {
+            showToast(isTemporary ? `${upgrade.name}已购 · 下一局生效` : `${upgrade.name}已升至 ${level + 1} 级`);
+        }
         return true;
     },
 

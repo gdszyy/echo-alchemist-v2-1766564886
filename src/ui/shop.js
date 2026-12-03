@@ -984,6 +984,16 @@ export const shop_system = {
 
         // @section:shop_upgrade_cards - 渲染升级商品卡
         if (itemsContainer) {
+            const shopPhase = document.getElementById('phase-shop');
+            const fineHover = window.matchMedia?.('(any-hover: hover) and (any-pointer: fine)');
+            let pointerBrowsing = false;
+            // Pointer-driven focus can precede click, including on touch-enabled desktops.
+            if (shopPhase) {
+                shopPhase.onpointerdown = () => { pointerBrowsing = true; };
+                shopPhase.onkeydown = event => {
+                    if (event.key === 'Tab') pointerBrowsing = false;
+                };
+            }
             const selectedId = options.focusUpgrade || this.meta_selectedShopUpgradeId;
             const scrollTop = itemsContainer.scrollTop;
             let selectedCard = null;
@@ -1096,9 +1106,21 @@ export const shop_system = {
                 card.appendChild(topRow);
                 card.appendChild(desc);
                 card.appendChild(bottomRow);
-                card.onmouseenter = () => renderShopPreview(upgrade, previewState, card);
-                card.onfocus = () => renderShopPreview(upgrade, previewState, card);
-                card.addEventListener('touchstart', () => renderShopPreview(upgrade, previewState, card), { passive: true });
+                const selectPreview = () => {
+                    if (this.meta_selectedShopUpgradeId !== upgrade.id) renderShopPreview(upgrade, previewState, card);
+                };
+                card.onclick = event => {
+                    if (!event.target.closest('button')) selectPreview();
+                };
+                // Real motion avoids another hover when reflow moves a card below a stationary pointer.
+                card.onpointermove = event => {
+                    if (event.pointerType === 'mouse' && event.buttons === 0
+                        && !event.sourceCapabilities?.firesTouchEvents && fineHover?.matches
+                        && !event.target.closest('button')) selectPreview();
+                };
+                card.addEventListener('focusin', event => {
+                    if (!pointerBrowsing && event.target.matches(':focus-visible')) selectPreview();
+                });
                 
                 itemsContainer.appendChild(card);
                 const entry = { upgrade, previewState, card };

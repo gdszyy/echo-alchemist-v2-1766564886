@@ -8,6 +8,8 @@ globs: ["src/config.js"]
 
 `META_SHOP_CONFIG.upgrades` 定义商品价格、上限和配置增量，`src/meta_upgrades.js` 按发行默认数值和实际已购等级重放。临时商品有待用和本局两份归属。「雷光充能」沿用 `sp_regen` 的价格、3 级上限与旧档等级，重放至 `gameplay.skillChargeFirstShotBonus`，每级每回合首次有效射击增加整条的 3%。[刷新与下一局复测](../../docs/design/player-experience/README.md)
 
+局外购买的扣款、已购等级与临时商品领取批次一次写入账户。存档返回失败或抛错时，原余额、等级和配置继续生效，购买可重试。
+
 
 ## 1. 配置结构
 `src/config.js` 集中管理游戏的所有常量和静态数据字典，主要包含：

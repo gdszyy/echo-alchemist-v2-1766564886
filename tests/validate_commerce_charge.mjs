@@ -20,9 +20,10 @@ const makeNode = () => ({
     setAttribute: noOp, remove: noOp, appendChild: noOp, querySelector: () => null,
     getContext: () => context,
 });
+const toastNode = makeNode();
 globalThis.document = {
     body: makeNode(),
-    getElementById: id => ['round-num', 'toast'].includes(id) ? makeNode() : null,
+    getElementById: id => id === 'toast' ? toastNode : (id === 'round-num' ? makeNode() : null),
     createElement: makeNode,
     querySelector: () => null,
 };
@@ -283,12 +284,61 @@ try {
     coldShop.sys_loadSaveData();
     assert.equal(coldShop.runeInventory.length, 0);
     assert.equal(coldShop.meta_getResourceCount('rune_lightning'), 2, 'standalone legacy account inventory is migrated');
+    const initialAccount = coldShop.saveData;
+    const savedBefore = localStorage.getItem(accountKey);
+    const rewrites = [];
+    let storageAttempts = 0;
+    const save = coldShop.sys_saveData;
+    let liveAtWrite;
+    let configAtWrite;
+    let writerResult;
+    coldShop.ui_renderShop = options => rewrites.push(options);
+    coldShop.sys_saveData = candidate => {
+        storageAttempts++;
+        liveAtWrite = coldShop.saveData;
+        configAtWrite = CONFIG.gameplay.skillChargeFirstShotBonus;
+        writerResult = save(candidate);
+        return writerResult;
+    };
     storageFailure = accountKey;
     assert.equal(coldShop.meta_buyUpgrade('sp_regen'), false);
-    assert.equal(coldShop.meta_getResourceCount('rune_lightning'), 2, 'failed account write preserves balance');
+    assert.equal(storageAttempts, 1);
+    assert.equal(liveAtWrite, initialAccount, 'buy writes a candidate while the live account stays unchanged');
+    assert.equal(configAtWrite, 0);
+    assert.equal(writerResult, false, 'the real account persistence owner rejected the write');
+    assert.equal(coldShop.saveData, initialAccount);
+    assert.equal(coldShop.meta_getResourceCount('rune_lightning'), 2, 'real sys_saveData false preserves the balance');
+    assert.equal(coldShop.saveData.upgrades.sp_regen, undefined);
+    assert.equal(localStorage.getItem(accountKey), savedBefore);
+    assert.equal(CONFIG.gameplay.skillChargeFirstShotBonus, 0);
+    assert.match(toastNode.innerText, /购买未保存/);
+    assert.deepEqual(rewrites, []);
     storageFailure = null;
+
+    coldShop.sys_saveData = () => {
+        storageAttempts++;
+        throw new Error('injected unwrapped storage failure');
+    };
+    assert.equal(coldShop.meta_buyUpgrade('sp_regen'), false);
+    assert.equal(storageAttempts, 2);
+    assert.equal(coldShop.saveData, initialAccount);
+    assert.equal(coldShop.meta_getResourceCount('rune_lightning'), 2);
+    assert.equal(coldShop.saveData.upgrades.sp_regen, undefined);
+    assert.equal(localStorage.getItem(accountKey), savedBefore);
+    assert.equal(CONFIG.gameplay.skillChargeFirstShotBonus, 0);
+    assert.match(toastNode.innerText, /购买未保存/);
+    assert.deepEqual(rewrites, []);
+
+    coldShop.sys_saveData = candidate => {
+        storageAttempts++;
+        save(candidate);
+        // Older consumers completed the write without a return value.
+    };
     assert.equal(coldShop.meta_buyUpgrade('sp_regen'), true);
     assert.equal(coldShop.meta_buyUpgrade('sp_regen'), false);
+    assert.equal(storageAttempts, 3, 'one successful reattempt and no additional payment');
+    assert.deepEqual(rewrites, [{ focusUpgrade: 'sp_regen' }]);
+    assert.equal(CONFIG.gameplay.skillChargeFirstShotBonus, 0.03);
     assert.equal(coldShop.meta_getResourceCount('rune_lightning'), 0);
     const paid = gameFixture(0);
     paid.sys_loadSaveData();
