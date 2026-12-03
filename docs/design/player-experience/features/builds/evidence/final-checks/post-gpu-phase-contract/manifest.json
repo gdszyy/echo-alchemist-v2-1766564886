@@ -1,0 +1,74 @@
+{
+  "prior": {
+    "sha256": "b2232c4fc666cd4ed37aed838be79ca84f99ccc4bdff77bc0308e99d7375f176",
+    "bytes": 258879
+  },
+  "final": {
+    "sha256": "cd2826816af4aacf457fa34d876d4836f38cfcbfc8a599f8af6a6143831caa62",
+    "bytes": 258958
+  },
+  "path": "C:\\Users\\Administrator\\.codex\\worktrees\\echo-player-experience\\echo-alchemist-v2-1766564886\\tmp\\codex\\REQ-20261203-feature-leads\\builds\\recovery\\overlay\\src\\game_system.js",
+  "phaseMirrorIdenticalInputs": [
+    "src/ui_system.js",
+    "src/game_system.js",
+    "src/game_phase.js",
+    "src/render_system.js",
+    "src/bitmap_icons.js",
+    "src/ui/game_over.js",
+    "src/ui/run_shop.js",
+    "src/ui/workshop_hud.js",
+    "src/ui/shop.js",
+    "src/ui/rune_launcher.js",
+    "src/potion_spell_content.js",
+    "index.html",
+    "src/spawn_system.js",
+    "src/combat_system.js",
+    "src/effects/particles.js",
+    "src/render/pixi_effect_adapter.js",
+    "src/audio.js",
+    "src/combat/collision.js",
+    "src/entities/projectile.js",
+    "src/entities/enemy.js",
+    "src/core.js",
+    "src/config.js",
+    "src/calc_utils.js",
+    "src/systems.js",
+    "src/data/enemy_v2_metadata.js",
+    "src/wave_presets.js",
+    "src/utils/emitter_geometry.js",
+    "src/data/enemy_visual_assets.js",
+    "src/pinboard_modules.js",
+    "src/ui/hud.js",
+    "tests/validate_phase_contracts.mjs"
+  ],
+  "checks": [
+    {
+      "label": "phase-contracts",
+      "file": "tests/validate_phase_contracts.mjs",
+      "where": "C:\\Users\\Administrator\\.codex\\worktrees\\echo-player-experience\\echo-alchemist-v2-1766564886\\tmp\\codex\\REQ-20261203-feature-leads\\builds\\controls-fix\\resolver-claim-candidate\\after",
+      "exit": 0,
+      "summary": [
+        "Result: 175/175 passed"
+      ]
+    },
+    {
+      "label": "save-persistence",
+      "file": "tests/validate_rune_loadout_persistence.mjs",
+      "where": "C:\\Users\\Administrator\\.codex\\worktrees\\echo-player-experience\\echo-alchemist-v2-1766564886\\tmp\\codex\\REQ-20261203-feature-leads\\builds\\recovery\\overlay",
+      "exit": 0,
+      "summary": [
+        "Result: 93 passed, 0 failed"
+      ]
+    },
+    {
+      "label": "run-lifecycle",
+      "file": "tests/validate_run_lifecycle.mjs",
+      "where": "C:\\Users\\Administrator\\.codex\\worktrees\\echo-player-experience\\echo-alchemist-v2-1766564886\\tmp\\codex\\REQ-20261203-feature-leads\\builds\\recovery\\overlay",
+      "exit": 0,
+      "summary": [
+        "Result: 113/113 passed"
+      ]
+    }
+  ],
+  "diffCheck": 0
+}

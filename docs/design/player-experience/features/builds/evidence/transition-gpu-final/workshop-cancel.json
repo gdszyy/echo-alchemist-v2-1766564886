@@ -1,0 +1,339 @@
+{
+  "git": "02adb29fc096c906d97d69af8f923e0893ea74fa",
+  "runtimeSource": "Git src/index snapshot",
+  "overlay": {
+    "index.html": "fe27a8393a575a9a5d3ce801b4c0a75cac1fa1bfa78094babdb8fbdff3a4e765",
+    "src/audio.js": "af26c3c4857fedea169b429e5fe7e63a7bdf7ac8b1ecfb2178512a008825b8e7",
+    "src/bitmap_icons.js": "7d502699dba9fbdbcc2c2d00fd161f1552992a46c399f95d6f997a4421f7f369",
+    "src/calc_utils.js": "944b5d39cd481bf313d59079e55124e603d5cf0acf71a9ffb66a1b4f7343618b",
+    "src/combat_system.js": "bdad51cc7aacfa9367cedfec3cb0c735c399a2ad1b7737b43f3f53b7bb1b8fa2",
+    "src/config.js": "79e19e45bf6f94a862f67731de2f5a76f81005c375d8c5535516bbf0a7cfca3f",
+    "src/core.js": "b4413e4c9b6736b30e424e5f51067d6456d5840b9b99b7fc30581cb851981830",
+    "src/entities.js": "35cd0fa9b969eda38db5718cc94cd14cd2d2c8cc500f726d9abda038bcba2a1e",
+    "src/event_bus.js": "0ceef04bfd400e21e5d02c26188ccfd1c8e6c307a1ac7468d95ef9244d4f753c",
+    "src/game_phase.js": "5df235cc3e390e7c1264dfff3f8302df4146515890da9ac9a1045eb9566122d7",
+    "src/game_system.js": "9391a47f13ccf5af7e280e4150db3cd9ea7d9be91f6efc8d8e9412228e4b5a2e",
+    "src/loot_system.js": "06498511781b6a42205d6c876274d7b3edcc327224e7d789bd3e7ffa206d7bc2",
+    "src/meta_upgrades.js": "7169acd28358c73995723511b437420c9907f3d796571a48567ef954c00c996c",
+    "src/music_engine.js": "fe8044c9193c7657662224b6347d55cd834702e3f7e93f62e2c6ee06fc5102c6",
+    "src/pinboard_modules.js": "d9a58542b9cb038edbb7f715a101454e626a4f2f25b34c9a375e077da9e9be85",
+    "src/plinko_physics.js": "dc62521b200249246ffdbf5605c0fe3e84b526ffb1ac95506bebc4f5d25a790c",
+    "src/potion_nesting.js": "b47c52f0c74bb54833b47af41966178ac3b6e937c810786cfe5900a36150a664",
+    "src/potion_spell_content.js": "033794ff6b164268d7e0fb1846fd9bd9ea10f12afe55a81f44ae6167a432dc5a",
+    "src/render_system.js": "e3e81655bfcdb42ab4b2beb631c56711919fe2578e069ebb212d33fd12d8e0a9",
+    "src/rune_config.js": "dfa13eae615301bb904ab53f8adf9047851de1801c578371976dfe368ee30261",
+    "src/rune_system.js": "090226aaa10aa41adab64f191a54d594c09ab7b08cd174a6b0a53403594f755d",
+    "src/spawn_system.js": "9deba04e09aa96c74f7be506c0f8a5cad9011bb1be5420aa68bb20198b559da6",
+    "src/systems.js": "ca35ebd426ad91f2e2deb19163ceba9bfd70083e97e839748eb7689c6a2a5452",
+    "src/tutorial_system.js": "a5a9eee9a5cbe3099b7c2cc02bfe4f1ecb4e01aeb7c200f2ac60f1a5969d0063",
+    "src/ui_system.js": "71687819a824d3161a794a24b0b4efd803e66849100f1722c518902c1f620f33",
+    "src/wave_presets.js": "35a7db8e5c5487e8b2484ea1ae788544cf24e25130cf4a017d451d9d69e73d22",
+    "src/workshop_flow.js": "b233ecc216d8bd013a240a1f7c59c65386adaf39e6d15ef60053e4d9ed956527",
+    "src/combat/ammo_magazine.js": "db642ab0d0c8f02aafa1eb9672b2948a2630448a6fd92f203899518f80a98a24",
+    "src/combat/collision.js": "8acffebee854d7a5a36664e008b475dabb99ee8a50f21798f3d87466c369fe5d",
+    "src/combat/collision_shapes.js": "bfdfa1ce7c4b0ab2a1977e49ec0cb4d89ec41f6314e72a410254dc38f6e9752d",
+    "src/combat/combat.md": "55f2e74be9480c7a290393a2e9217807c52311ce02465d2b36fce1192c738615",
+    "src/combat/damage_calc.js": "a687b6f75a12144b35a0b3a1d81a07d734dbfd126b66d84334a6a8294d257e4d",
+    "src/combat/emplacement_load.js": "25c53396772430c85ee4837be1467623137425a9133167bc3965b6e6f4ebede2",
+    "src/combat/emplacement_recipe.js": "f9d5be4f3f3351a5c76397aa122256826312d1bb0c2894d74971d6e8a9eb5a73",
+    "src/data/boss_sprite_assets.js": "2449c4de015636d41e3bd630d51e8ea4eb9f939a6c60b0d0d9a8a351fba98b3f",
+    "src/data/boss_vulnerability_assets.js": "bf47c9ea6f204369e41ba8118e79c8f5dd8f1c23de7de81f1ab426af8e9734fc",
+    "src/data/defense_contact_timing.js": "34f1bdcc26d6ee2be727af0c067453b27b183f432ecf7599d8e202cb062f492b",
+    "src/data/enemy_v2_metadata.js": "b2021eb8a937dec9ba2f86a5c9d41a2db961c06910166d4fedec05fa8c398508",
+    "src/data/enemy_visual_assets.js": "e381725c015daf9e7dd20acba9716b3fd7f4eba8347beaf566b29de83e136668",
+    "src/data/pixel_css_art_paths.js": "d610e633e6f86d2cf7fc22f6d16654030294c55431c887fb490c1be3df59cd0f",
+    "src/data/pixel_module_plans.js": "7b4fb212c0435ed56e55b846b233adc3e45f0f028806f82828d5b55b6c526d1f",
+    "src/effects/particles.js": "c0883f9e6b6f80355422eeeb76eaa5f0fbf77f49b0647145b946b51e0529ed05",
+    "src/entities/enemy.js": "ca69128c9db565ff43b99bf5eb877f108d7e48383c4ae9329d6f6c778e652ee9",
+    "src/entities/projectile.js": "61e294e3acb636e45c2248a39aaef342a69ad9934c5a468dd185e288442d5d3c",
+    "src/pixel/archetype_carvings.js": "06a302e1df54cd59e44eb7016a5ca9c8a24872ab6a6748010fac8ab39fffe1d2",
+    "src/pixel/art_objects.js": "452efa72a5313f6b8aaadcaa813cfa946ec6929f22e01ddeabd47890e1448502",
+    "src/pixel/art_registry.js": "b431f13ca82fe9b246e0816846858abe1c6185b6bac4c65811a9b69de3bee60e",
+    "src/pixel/art_registry_data.js": "c1bbb4e42134b4caafe66ac50506e93a8696027517f7c811405dbe5c300f5c16",
+    "src/pixel/blit.js": "7c7df1dae0b7bb1a65c31bf1c138af9df4fc2e41405292b153490f8a154edfec",
+    "src/pixel/board_render.js": "cb49c45b7d8d59020b4b2e333cf6c049b934c1c74c38df1de345dd5ef05ef8ee",
+    "src/pixel/boss_sprites.js": "44ea174e21a967f91c14de1677bb1867093cdd0c8b8dae7f5d509b5e01db9663",
+    "src/pixel/chiseled_metal.js": "3cbbd49f34c2c94399a725519adf1ff45693bcec0f2485f9ae4f78498ca1c531",
+    "src/pixel/config_palette.js": "41f64fd05520cf1eed1ebe157f70e183aa97e24525dd794d347875a7caaf247d",
+    "src/pixel/dom_cards.js": "fb059f3cd7af7c2251a6495c44af8af422da88e3eeb3e192fcf5bdaf6342f124",
+    "src/pixel/dom_kit.js": "551a4e49267c1ead0c4c2a484b5888c8f446b157cc948bb2695f220db572bf07",
+    "src/pixel/emoji_icons.js": "becf122b5701f4f74dbad06baaca32d14e26e002a4e5f16b32495763febfe095",
+    "src/pixel/emplacement.js": "dbbe61d6032dbba6d9f8d6e3ed08b76c47899e2211642f374544d9a146b4c5f0",
+    "src/pixel/emplacement_metal.js": "fd3a6b115653aa5be852b337af7846eb285579c336d12f838429df18620619d1",
+    "src/pixel/emplacement_reload.js": "795c5416985d53ba94effd9cb955b563f031071c5ca4381aadc5e77cb725ab15",
+    "src/pixel/emplacement_rim.js": "227577cfb28868b9f11aa46d9b106194fb54642d729dc01faf311f3bf95b1dde",
+    "src/pixel/enemy_abilities.js": "8591bae1dd8a1653dea08f3c2fff81a294145db4164cdb970637e36b315aa49e",
+    "src/pixel/enemy_boss_plates.js": "48d0034ede1919c547862b5298c9cb2a8ecf598cd6fe522365e99cb34fbfebd6",
+    "src/pixel/enemy_boss_plates.png": "07848227388c8efd99deb35a76f6c41db2afdb0f01e10fc1706f6910b9d43010",
+    "src/pixel/enemy_casts.js": "c1fb0b2cdb01b29286256d6ca1515a4c356e94315e50a5e4c8b4843014a2f4f5",
+    "src/pixel/enemy_defenses.js": "b41fe3a92f25bcec0af91d340a7ab5a22e1d4969659a25fde1690fdfe887a04d",
+    "src/pixel/enemy_grafts.js": "cef23a2b8ab96c7d62c97cf1802576356748d726d6453f8d159a3cb8006dd9b9",
+    "src/pixel/enemy_links.js": "29fbf32628002a4c0bd7f35280b1251dd8adf63ffcbb38ed61d6ca9fd245159c",
+    "src/pixel/enemy_render.js": "d99c6e603f0254318e322caf2f559066d8001d1e49b58ef664522b8bcce75127",
+    "src/pixel/enemy_retinue.js": "03e8cad779ab1b3936cd0d37ba9eff6afc157beb2e43b06723f430901ab6e13d",
+    "src/pixel/enemy_sprites.js": "5480c3f0583a41a7a49c49fa86b49adf9a9042e52ce3c2f1eb647195e391c9f1",
+    "src/pixel/enemy_states.js": "a77541abc84b061559ecf91499f0f0b86ee273080af3e2922be5e326a51b8272",
+    "src/pixel/enemy_vitality.js": "d76945c00e505d170e2de04e46382eb40e0d48d3a7d9946894cc363c9a2c6ba0",
+    "src/pixel/fortune_wheel.js": "2c5acfb19822db6b3ec423f615fd21c0ee55a060bf8e95bff31965c501f048e7",
+    "src/pixel/hud_combat.js": "aa79c7d6f3284e46bc04cec5fc47a5c03f33eca427256ac2d5e91a7bdebaf7a3",
+    "src/pixel/hud_hotspots.js": "44a44e070b62c43c60c6a0340813bf582badf7a5282331c7d115513bfcdf775f",
+    "src/pixel/hud_kit.js": "0253ae6e84221e97b137750fa5026e0ee39a52e40d2c3cd9140bb8a359c33059",
+    "src/pixel/icons.js": "f7d5456fb3162df528b5c15fd046dd641f6dc6126d3c30764a8e502762b0a4b8",
+    "src/pixel/icon_html.js": "029dffae1361534266719cfc74d33b5274e8cedd1319ca6f68e0c298f8e80914",
+    "src/pixel/instrument_art.js": "64bb7455f65a9b60345ab85e3bb15d15232b8bc75d289352e10617b0e94709fc",
+    "src/pixel/launcher_render.js": "66b730fba35567f1d798793c31ea1ac8c9d94fcd48619b0af53f97a54187ebb7",
+    "src/pixel/lifecycle_effects.js": "5dc70d5407a9819f4788c92440e3a813f22b69bc6349f6061a379b2a094e169e",
+    "src/pixel/materials.js": "aa4f45198368a6a4ed20f430d74101547f18f321d1b5ef3f73f7795b78f8fc99",
+    "src/pixel/module_portraits.js": "713a365c8ab2f928660fdacf37b4968d764df5c19c047c1cfd427cd23f3a6680",
+    "src/pixel/palette.js": "671f3965d76fed1ef27f7756b4d0a690eb62e407f07439487ee51875b0f68028",
+    "src/pixel/peg_contact.js": "2fd7e0d56e4eb2107f5ac95266be95e540ff82b6cc91aa8daa11fa13333c3492",
+    "src/pixel/pixel_font.js": "f87331c572089a887c749395600ab9ed2ab09aaec0608defaceec365ad40c9dc",
+    "src/pixel/raster.js": "cd8c1ab335bda2a0b563418caa52607c242186f087eb5503bf5fe3d5dd3e602c",
+    "src/pixel/shield_membrane_atlas.js": "47446ecbb8736bdfbb3efa80a8be73e558419d18492aad0d8f4c98dff7f2580e",
+    "src/pixel/shot_effects.js": "99408efa4bad6a0ea20ea340ff3fff6bc0c74edd465a3d07f4bfb3cc49033177",
+    "src/pixel/spell_entities.js": "2da65170c39a82fdbba8a69e27660d31ace03fa887cfca0e8ec55ada425f4639",
+    "src/pixel/surface_roles.js": "be595d9a3e2762bba747dfaa53a05ef32c128f8d8777604f8f45b5f0dddfdd1c",
+    "src/pixel/workshop_scene.js": "9b806e2a7ed355954cc2dea3433de06ab1a379691cb39eb68fa8bee7615adb90",
+    "src/pixel/world_render.js": "6a9c2f340e575bd3133d8fbecde1fa7a8ac9416833833313e60bcce42fdda459",
+    "src/render/art_boot.js": "e488b01949739fc542e19521486ba2bf928f67042e730eea69f315469a4a3846",
+    "src/render/art_mode.js": "e88c03771a58b8d32afdf203347937373d3df640320b5d7590aad56ae5ff49a7",
+    "src/render/local_audio.js": "5af9709c8ac73a75268d42a7fd06584bca42e33b5e6236783933db92fc5385fa",
+    "src/render/pixel_canvas.js": "3a94276d4e8a15292759b4b6863824c7fc3ecd5f6ecb303ea1a6caec2f548409",
+    "src/render/pixi_bridge.js": "d006c29f11ad4274bb40b8425b12042660ef23fd0dd096ed799326044605b2b1",
+    "src/render/pixi_effect_adapter.js": "c31ada70ac216598cc102c432c10dbdb8c8684903a32b01361b480e4c1ad6ea9",
+    "src/render/pixi_filter_manager.js": "c30af37a7b9219876dd6ae16b4510fff3dd08cc6b0563fb45ea62d23a2577e58",
+    "src/render/sprite_renderer.js": "0faece2c43c7949d14dad5e640228e7c52afe6e2d3f2554c33bbebd655c9ccd8",
+    "src/styles/bitmap_ui.css": "2913fd616884513af16b04ef12028c30c3bccaccb0edc6939c897cb347d669e0",
+    "src/styles/pixel_assets.css": "5d877090eb9ec89411c1f0b8fa6b87ddad8f984631470f17a2e7c85ec9a017a2",
+    "src/styles/pixel_palette.css": "1365873d47a96c6ad7d805c76fd80120f4c593e81e7dd1c224091e0fa7cc9eee",
+    "src/styles/pixel_rooms.css": "cfe4934909f58372aed36d6e60c6305b20b945ed5722d920583557912cfa9b41",
+    "src/styles/pixel_theme.css": "2e45c32e98740d679e7c755c0a77187dc3e7b5a743bb5873c72406451b2a7352",
+    "src/styles/pixel_training.css": "64c7b381ef1205b12f5955aafba4137c95f76c624c48805204b69629385485a3",
+    "src/styles/pixel_workshop.css": "e7170b0d187d3c248663769c210a9399169dd248413840e92460285b67133826",
+    "src/styles/workshop_editor.css": "3577d6c3ad176602a50fc96360f997153dc1143ad87094d512e163a2fc5c4ff3",
+    "src/styles/workshop_flow.css": "89946cec2349e50cfd4f5009548e92c36e9a1c423ffb46dc3524f42a604a1acc",
+    "src/ui/emplacement_inspection.js": "4e40a355c71ba5316e71d78e5b6876872e679ccade2327a0fa3bb499b8096020",
+    "src/ui/formation_hint.js": "d85d4683b2fac4bba24e8d2bf71a841a6900a4b154d451195dab867452a9b2cd",
+    "src/ui/game_over.js": "6b3fd8dbc4f0ef148b3bfd1b95e71902ce68da090c7ed5a501045323c8a1a776",
+    "src/ui/hud.js": "28ab98f62c8ff7b528cd29c6da434bd611968fc155dc832de79089cc418d4eba",
+    "src/ui/rune_arrangement.js": "c18c7ff1e9fc6fb19022033d5805d9daa60396d0285e2376a14516c3a1ee6410",
+    "src/ui/rune_launcher.js": "66ea3e4a8965e0377fec6c1ee2072de722d379daa49cfc3406aa46905bebe768",
+    "src/ui/run_shop.js": "6e123ec30d2e9e5dda61eb6d530aaa99a968fa6654eab2d6c5cf08cb46615f72",
+    "src/ui/shop.js": "810484cefb79e1ce7f9e53bf33b7d5c5e7ddf8d28a141fdc43a8f6f7fdeda06a",
+    "src/ui/workshop_editor.js": "0f998e7d683b2c085f35f915f68ea3d991ba6ad38c47a017a4e5aa99bb84276b",
+    "src/ui/workshop_hud.js": "546e353b202c1f26eda2248d254d247b33f2d8a092058614355384733cfadbc1",
+    "src/utils/ammo_readability.js": "ed6f58f28aea610ddf59e5f2f5e2bc35cbf8305d8ae861915a1323fea865bd0f",
+    "src/utils/boss_schedule_utils.js": "a625016e2dc7ddf7f875fe5f0b514049b53ccc1730a051512b408b5ad5e26c41",
+    "src/utils/emitter_geometry.js": "36052649a5eb45a446a0e9f799ada3f47933d5a901be936874cca3b841d5de7d",
+    "src/utils/math_utils.js": "48e8801fbf5bd1ac3a7749a4bc9827c077bfd42414631547324fe7ac2676b44b",
+    "src/utils/perf.js": "f8165a6e9927e72ef0515970cb087ce33d0630d3a1d69b5bf0d8361256f1b85f",
+    "src/utils/run_viewport.js": "19b9d176fcfa7fbd3b573ab3a432b80d11e7cc966c91a981ed8cb55138e9e2d1",
+    "src/world_sim/bio_layer.js": "039ab4e83a6b29dc51ffa0735490938f372eec971fc7ad2c1923601303a44cc1",
+    "src/world_sim/bio_settlement.js": "294455c6ce3a1d8108b963fb1f1b32b3b35b98476899518c1739504946d69a45",
+    "src/world_sim/bio_spawn.js": "f3c6e4f8b99460eb9d1aff13f0b3962163b3c48b91a92f4b0b756d527655a39f",
+    "src/world_sim/cell.js": "e7c878f314dae61efd4802cb60dd9a35a01737124e0cb12d67f3060174bf0108",
+    "src/world_sim/climate_layer.js": "e5f4d66102598664b83f80eea694d65c68166367803185146f36750b018261e9",
+    "src/world_sim/crystal_disaster.js": "dfc93c13639c5a75fe65659f70453c4e5289036db837bb14e355981bf19f0e05",
+    "src/world_sim/crystal_layer.js": "c38ff805358967fec026b1fbe8d35b6b3898206bf3512d06a6f751028870ed80",
+    "src/world_sim/engine.js": "0d961aa524fdac0def652c62d6e0e4272c04490310808ef79c593deb4d490e81",
+    "src/world_sim/human_energy.js": "fbec6e59559461119da5751c2a01495aff8b195690211c8aff4017d821aed960",
+    "src/world_sim/mantle_layer.js": "dbc0ea22ea8763759fdb79a74f751a8c6e49243ebb0729288f960d899f906e8e",
+    "src/world_sim/params.js": "7dd6f585e1b9721efa2160430900d73d50381a464e6fa6783069e06d73ead9c8",
+    "src/world_sim/perlin.js": "b4cf9abd0aa443841ece20fbc7a82fb06bde93814704329163514f8414af9ab9",
+    "src/world_sim/rng.js": "623d6275de35c1a837e3c84a8b0816197a0edb459d2d30328be9d3a5fee23093",
+    "src/world_sim/terrain_detectors.js": "45fcc6d3e6fdba12e6da6add1b0286a504c92cf1fc1d504a8934a5d0d092d0d4",
+    "src/world_sim/terrain_generator.js": "c1d0933b826b1a010217370960e904a9846ec9548acb820dfa0efc87308c648d",
+    "src/assets/sfx/burn_tick.wav": "9c2877417702d2aba669799aa74bdc8c5626c0cccee80d972ba6b96e61dfdef3",
+    "src/assets/sfx/charge_shot.wav": "e15ac5e1f167a99b2c28a9d1319d3f321034d5e5ee81152b222127f0605bca56",
+    "src/assets/sfx/collect.wav": "7b94c7ae0da1fbfecbe11f58aea48cb3c8eedf383daec4306c33ecbafcf1abf7",
+    "src/assets/sfx/enemy_freeze.wav": "82498f753fda65376f8da3d0db49e391cf6f9c3e2144704d8e7600cc09b17314",
+    "src/assets/sfx/enemy_regen.wav": "cdc11439a8cdbfbcff47465eb939d9c9cc260a089b163db1461855023156dde2",
+    "src/assets/sfx/enemy_split.wav": "90496924814bd5dd4a9ddcf58b9ae328da5df406146deaf61cfefc69035fc391",
+    "src/assets/sfx/enemy_telegraph.wav": "b88201fe57f39d7c3f5048084f8303bd93faeac60a159dcbbfa2d0a8c7a13638",
+    "src/assets/sfx/energy_orb.wav": "95f2870494669cba4277cce99f3e0d415abc1c2666542030264994ba980153c2",
+    "src/assets/sfx/explosion.wav": "054c13cf8cc9a1079575d79399f10a65703e057acd94d0cf11134845027c1bda",
+    "src/assets/sfx/hit_bounce.wav": "5afaf1fb6cafc0e16683a61a0c45ce62371f48e4c2ad9b7eadff62c9b04bba30",
+    "src/assets/sfx/hit_magic.wav": "fedd0f73a7129fb784fe86a72daf268e83181c26ccc1460c709eb1ec21227173",
+    "src/assets/sfx/hit_normal.wav": "5d87accbf8594b21669fec5b1b73a1396c4bbb6be38664a709c3d75e2923ac06",
+    "src/assets/sfx/lightning.wav": "8f8ce288a15af0177d5f26201ab3f745a7b115ae808646222f283a27ee9d9fb1",
+    "src/assets/sfx/powerup.wav": "9f0f48bce05c6e9f6e552b7618e6397d8c1a685af4f67656a60a1d39518b24ce",
+    "src/assets/sfx/README.md": "c2679419e28fd41ade67290e1d8773a59f0f8393d4ed72a671143301868c2553",
+    "src/assets/sfx/rune_merge.wav": "2b769c0180af9cc2996e6a899ab1b2c7abe68c8599893bbbad694d33c8a71bb5",
+    "src/assets/sfx/rune_ui.wav": "281479912955cc191e0c0d9e8b4c7c7a43494447ca65a1ebb92b480678b92653",
+    "src/assets/sfx/shatter.wav": "750fbb8fb8073281ab4d3d47605fb7fcc12cc03b1a09d2cc8b2c6909d4ab7526",
+    "src/assets/sfx/shoot.wav": "ab5e74ff7ffb22b9632dff199193a89810212da7fd4a1e3f8deefb3476c63c1f"
+  },
+  "kind": "workshop",
+  "decision": "cancel",
+  "inputs": [
+    "#meta-continue-btn",
+    "[data-workshop-action=emplace]"
+  ],
+  "dialogs": [
+    {
+      "message": "进入战斗前会中断本次炼成。 已投入符文不会返还，只按失败规则返还局内碎片（仅本局）。确认继续？",
+      "decision": "cancel"
+    }
+  ],
+  "errors": [],
+  "validatedFixture": {
+    "valid": true,
+    "reason": null,
+    "round": 1,
+    "phase": "gathering",
+    "resumePoint": "gathering_idle"
+  },
+  "before": {
+    "round": 1,
+    "phase": "gathering",
+    "mode": "standard",
+    "liveAmmo": [
+      7,
+      8,
+      9
+    ],
+    "charged": [],
+    "workshop": "settled",
+    "workshopAmmo": [
+      7,
+      8,
+      9
+    ],
+    "workshopCharged": [],
+    "chaosActive": false,
+    "chaosOverlay": false,
+    "workshopButton": true,
+    "chaosButton": false,
+    "draft": {
+      "state": "form_ready",
+      "consumed": [
+        [
+          "rune_cryo_1",
+          1
+        ],
+        [
+          "rune_cryo_2",
+          1
+        ],
+        [
+          "rune_cryo_1",
+          1
+        ]
+      ]
+    },
+    "wallet": 24,
+    "history": [],
+    "savePoint": "gathering_idle",
+    "saved": {
+      "phase": "gathering",
+      "point": "gathering_idle",
+      "wallet": 24,
+      "draft": {
+        "state": "form_ready",
+        "consumed": [
+          [
+            "rune_cryo_1",
+            1
+          ],
+          [
+            "rune_cryo_2",
+            1
+          ],
+          [
+            "rune_cryo_1",
+            1
+          ]
+        ]
+      },
+      "inventory": [],
+      "history": []
+    },
+    "toast": "已恢复第 1 回合的进度",
+    "trace": []
+  },
+  "after": {
+    "round": 1,
+    "phase": "gathering",
+    "mode": "standard",
+    "liveAmmo": [
+      7,
+      8,
+      9
+    ],
+    "charged": [],
+    "workshop": "settled",
+    "workshopAmmo": [
+      7,
+      8,
+      9
+    ],
+    "workshopCharged": [],
+    "chaosActive": false,
+    "chaosOverlay": false,
+    "workshopButton": true,
+    "chaosButton": false,
+    "draft": {
+      "state": "form_ready",
+      "consumed": [
+        [
+          "rune_cryo_1",
+          1
+        ],
+        [
+          "rune_cryo_2",
+          1
+        ],
+        [
+          "rune_cryo_1",
+          1
+        ]
+      ]
+    },
+    "wallet": 24,
+    "history": [],
+    "savePoint": "gathering_idle",
+    "saved": {
+      "phase": "gathering",
+      "point": "gathering_idle",
+      "wallet": 24,
+      "draft": {
+        "state": "form_ready",
+        "consumed": [
+          [
+            "rune_cryo_1",
+            1
+          ],
+          [
+            "rune_cryo_2",
+            1
+          ],
+          [
+            "rune_cryo_1",
+            1
+          ]
+        ]
+      },
+      "inventory": [],
+      "history": []
+    },
+    "toast": "已恢复第 1 回合的进度",
+    "trace": [
+      {
+        "method": "ui_handlePotionAlchemyInterrupt",
+        "before": {
+          "phase": "gathering",
+          "workshop": "settled",
+          "ammo": 3,
+          "chaosActive": false,
+          "savePoint": "gathering_idle"
+        },
+        "result": false
+      }
+    ]
+  },
+  "checks": {
+    "sourcePreserved": true,
+    "noStorageMutation": true
+  },
+  "completed": true
+}

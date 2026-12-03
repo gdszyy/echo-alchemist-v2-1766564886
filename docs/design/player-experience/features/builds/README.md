@@ -2,7 +2,7 @@
 
 本地候选以 `290bb04` 为起点。**同料换装确实会改变出手；自然供给尚不能保证在回复与疾行出现前凑成指定配方。** 本轮修正符文操作、自动排布和新星击杀结算，保留全局伤害、掉率及敌人回复/疾行数值。以下分别列局部强弱、实际获得机会和成本，不把直接给材料的对照算成自然成型。
 
-状态：本地实现及备料完成，正在独立复核。共享工作树和其他功能修改不纳入本线提交。手机取证均为Chrome触摸模拟，不是实体手机与真人首次理解测试。
+状态：本线本地候选已通过独立验收；主控三方整合与整合后复验另行记录。共享工作树和其他功能修改不纳入本线提交。手机取证均为Chrome触摸模拟，不是实体手机与真人首次理解测试。
 
 ## 能操作出什么变化
 
@@ -41,7 +41,7 @@
 | 药剂炼成 | 自然获得贤者药匣，背包三符文，组合内容支持药剂化 | 投料消耗不可撤回；专注是纯数值配方不可药剂化；药剂库存与基座复用同枚符文会竞争材料。 |
 | 合成/重铸 | 三个同ID同等级合一高等级；重铸任意三枚出一枚 | 都消耗三取一，重铸不保证目标ID。不能把三枚材料都同时计入装配、药剂及成长。 |
 
-普通掉落按回合、敌人数和符文占用修正，并由近期伤害属性加权，不保证补配方缺件。首领击杀有三枚符文，其中首枚二级并带主题权重；首领越线补偿不同于击杀三枚。常规五格货架在其他种类未耗尽时只剩一个符文位，从空库存、纯商店路线即便三次恰好遇到所需件，也至少116加两次10碎片刷新；这只是该货架结构下的条件下限，不能当保证成本。商店结构变更交商店负责人及主设计，本线没有改货架或掉率。
+普通掉落按回合、敌人数和符文占用修正，并由近期伤害属性加权，不保证补配方缺件。首领击杀有三枚符文，其中首枚二级并带主题权重；首领越线补偿不同于击杀三枚。常规五格货架在其他种类未耗尽时只剩一个符文位。同一次到访中，若连续三页恰好出现所需三件，从空库存买齐至少花116商品价加两次10碎片手动刷新，即136；跨三次到访若各自自然遇到所需件，可以只花116商品合价，代价是等待且不保证出现。商店结构变更交商店负责人及主设计，本线没有改货架或掉率。
 
 ## 本地修正与复核
 
@@ -68,7 +68,7 @@
 - [装配保存真实守卫](evidence/implementation/result-save-fixed.md)、[药剂/技能事务验证](evidence/implementation/result-potion-save-fixed.md)。
 - [排布与共鸣设计](interaction-spec.md)、[说明、等级与窄栏设计](potion-copy-spec.md)。
 
-从仓库根执行Node测试。浏览器脚本依赖本机Chrome、Python与Playwright，不启动服务器。复制本目录到忽略目录再复跑，避免覆盖版本化原始证据：
+从仓库根执行Node测试。浏览器脚本依赖本机Chrome、Python与Playwright，不启动服务器；先合并主控维护的tests/gpu_chrome.py。该入口未就绪或检测为软件渲染时暂停浏览器，不绕过GPU检查。复制本目录到忽略目录再复跑，避免覆盖版本化原始证据：
 
 ```powershell
 $repo = (Get-Location).Path
@@ -78,11 +78,34 @@ node tests/validate_rune_loadout_persistence.mjs
 node --test tests/validate_rune_arrangement.mjs
 node tests/validate_launcher_settlement_ux.mjs
 node tests/validate_frost_nova_kill_settlement.mjs
-python -B "$run/evidence/potion_and_persistence_replay.py" --root $repo --cases add remove auto --device both --expect-retained --out "$run/retest-save"
-python -B "$run/evidence/loadout_transactions_replay.py" --root $repo --device both --cases potion-draft potion-abort independent-skill --out "$run/retest-transactions"
-python -B "$run/paired/candidate_replay.py" --root $repo --out "$run/retest-176"
+
+$env:ECHO_GPU_RECEIPT = "$run/retest-save/gpu.json"
+python -X utf8 "$repo/tests/gpu_chrome.py" "$run/evidence/potion_and_persistence_replay.py" --root $repo --cases add remove auto --device both --expect-retained --out "$run/retest-save"
+$env:ECHO_GPU_RECEIPT = "$run/retest-transactions/gpu.json"
+python -X utf8 "$repo/tests/gpu_chrome.py" "$run/evidence/loadout_transactions_replay.py" --root $repo --device both --cases potion-draft potion-abort independent-skill --out "$run/retest-transactions"
+$env:ECHO_GPU_RECEIPT = "$run/retest-176/gpu.json"
+python -X utf8 "$repo/tests/gpu_chrome.py" "$run/paired/candidate_replay.py" --root $repo --out "$run/retest-176"
 ```
 
 自然局每次重新采样会有不同结果，不以重放同一随机结局作为通过条件。176回放固定种子和局面，药剂/技能/装备测试使用明确受控存档；后两者用于机制隔离，不计自然成型率。三档死亡特效预算未改：high/medium/low的死亡爆炸上限14/8/4、冲击波20/12/6，仍复用既有创建入口；没有以Node呈现桩读数宣称真实手机帧率通过。
 
-本线改动随独立分支提交，无dev server、stash或生产发布。单文件自动索引与模块规范已同步；公共TODO、目录页和索引汇总按授权留主控集中整合。过程中的安全点与伪绿测试教训记录于模块规范及本次原始正负腿，未交叉修改公共流程洞察索引。局内库存先落盘、局外奖励随后写入，独立存储故障不具备跨存储原子性保证；真实浏览器已覆盖正常刷新及防重复收益，不宣称浏览器存储故障下跨存储强事务。
+原独立工作树被宿主startup-cleanup快照保留后不可访问，完整候选已从02adb29恢复到builds私有overlay。本线以相对290bb04的二进制补丁和明确快照交付，主控三方合并；共享src未写，无dev server、stash或生产发布。单文件自动索引与模块规范已同步；公共TODO、目录页和索引汇总按授权留主控集中整合。过程中的安全点与伪绿测试教训记录于模块规范及本次原始正负腿，未交叉修改公共流程洞察索引。局内库存先落盘、局外奖励随后写入，独立存储故障不具备跨存储原子性保证；真实浏览器已覆盖正常刷新及防重复收益，不宣称浏览器存储故障下跨存储强事务。
+
+
+## 独立复核返修与运行环境
+
+研磨台未完成药剂草稿时，装填必须先处理草稿确认/返还，再清台面和替换弹药。取消保留原台面，确认仅返一次并开战一次。PC原候选的取消/确认均失败，叠加补丁后四条研磨/混沌选择路径通过；混沌原有可见按钮流程本已通过，前置确认只作为直接API的无副作用守卫，不宣称修复了真实混沌按钮阻断。[过渡对照](evidence/implementation/result-transition-fixed.md)。保存与转换Node回归扩展为77项通过，同测撤下该修复后7项目标失败。
+
+以上浏览器功能证据采于用户统一硬件GPU要求前，未核对实际ANGLE设备/合成状态，不能当作GPU或帧率实测。采集浏览器已结束；新无头采集仅允许主控统一入口核验硬件GPU并拒绝软件渲染后启动。本轮最终收口使用已有功能原始证据、Node与代码差量复核，没有追认硬件性能。
+
+
+## 最终过渡差量
+
+三条工坊直达战斗路径（已结算装填、存好并继续、混沌契约包）共享前置草稿确认。round_start解析器显式识别potion-deferred，不走fallback再问，也不提前标记已完成；持久封装或退款后重新由同一解析器接手。成功进入战斗的边界清round_start保存标签，真实保存为combat_idle。93项保存/转换Node回归通过；阶段175/175、生命周期113/113、研磨75/75、面板77/77通过。
+
+[最终硬件GPU八条过渡](evidence/transition-final-all)以及[双包接受后连续两次真实刷新](evidence/transition-final-two-packs)全部退出0：只消费首包，第二包身份与位置保留，原三发不增发，余额24→32只返一次。两个gpu.json均记录Chrome159、ANGLE NVIDIA RTX4070 Direct3D11及Canvas2D/合成/栅格/WebGL enabled。相关Chrome/Node/Python树均已关闭。
+
+GPU九腿之后只将一处可选函数调用换回原typeof防御和普通调用，满足原阶段静态契约；未改动作和状态语义。GPU源码game_system SHA为b2232c4f…7375f176，最终源码为cd282681…831caa62，不能声称逐字节相同。该兼容差量由[最终175/93/113原始清单](evidence/final-checks/post-gpu-phase-contract/manifest.json)覆盖，不将旧GPU证据追认为后改源的完整GPU再测。
+
+
+[独立验收终判](review.md)已通过。交付依托恢复快照02adb29和精确增量补丁，本地代码验收不代替共享主树集成、用户业务接受或线上发布。

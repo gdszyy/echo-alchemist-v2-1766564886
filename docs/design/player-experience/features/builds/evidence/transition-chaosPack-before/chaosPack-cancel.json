@@ -1,0 +1,229 @@
+{
+  "git": "02adb29fc096c906d97d69af8f923e0893ea74fa",
+  "runtimeSource": "Git src/index snapshot",
+  "overlay": {},
+  "kind": "chaosPack",
+  "decision": "cancel",
+  "inputs": [
+    "#meta-continue-btn"
+  ],
+  "dialogs": [
+    {
+      "message": "进入战斗前会中断本次炼成。 已投入符文不会返还，只按失败规则返还局内碎片（仅本局）。确认继续？",
+      "decision": "cancel"
+    }
+  ],
+  "errors": [],
+  "validatedFixture": {
+    "valid": true,
+    "reason": null,
+    "round": 1,
+    "phase": "meta",
+    "resumePoint": "round_start"
+  },
+  "before": {
+    "round": 1,
+    "phase": "meta",
+    "mode": "standard",
+    "liveAmmo": [],
+    "charged": [],
+    "workshop": null,
+    "workshopAmmo": [],
+    "workshopCharged": [],
+    "chaosActive": false,
+    "storeButton": false,
+    "pendingPacks": [],
+    "workshopAiming": false,
+    "continueButton": true,
+    "chaosOverlay": false,
+    "workshopButton": false,
+    "chaosButton": false,
+    "draft": {
+      "state": "empty",
+      "consumed": []
+    },
+    "wallet": 0,
+    "history": [],
+    "savePoint": null,
+    "saved": {
+      "phase": "meta",
+      "point": "round_start",
+      "wallet": 24,
+      "draft": {
+        "state": "form_ready",
+        "consumed": [
+          [
+            "rune_cryo_1",
+            1
+          ],
+          [
+            "rune_cryo_2",
+            1
+          ],
+          [
+            "rune_cryo_1",
+            1
+          ]
+        ]
+      },
+      "inventory": [],
+      "history": [],
+      "pendingPacks": [
+        {
+          "id": "transition-fixture",
+          "count": 0,
+          "materials": [
+            "white",
+            "white",
+            "white"
+          ]
+        }
+      ]
+    },
+    "toast": "",
+    "trace": []
+  },
+  "after": {
+    "round": 1,
+    "phase": "meta",
+    "mode": "standard",
+    "liveAmmo": [
+      1,
+      1,
+      1
+    ],
+    "charged": [],
+    "workshop": null,
+    "workshopAmmo": [],
+    "workshopCharged": [],
+    "chaosActive": false,
+    "storeButton": false,
+    "pendingPacks": [],
+    "workshopAiming": false,
+    "continueButton": true,
+    "chaosOverlay": false,
+    "workshopButton": false,
+    "chaosButton": false,
+    "draft": {
+      "state": "form_ready",
+      "consumed": [
+        [
+          "rune_cryo_1",
+          1
+        ],
+        [
+          "rune_cryo_2",
+          1
+        ],
+        [
+          "rune_cryo_1",
+          1
+        ]
+      ]
+    },
+    "wallet": 24,
+    "history": [],
+    "savePoint": null,
+    "saved": {
+      "phase": "meta",
+      "point": "round_start",
+      "wallet": 24,
+      "draft": {
+        "state": "form_ready",
+        "consumed": [
+          [
+            "rune_cryo_1",
+            1
+          ],
+          [
+            "rune_cryo_2",
+            1
+          ],
+          [
+            "rune_cryo_1",
+            1
+          ]
+        ]
+      },
+      "inventory": [],
+      "history": [],
+      "pendingPacks": [
+        {
+          "id": "transition-fixture",
+          "count": 0,
+          "materials": [
+            "white",
+            "white",
+            "white"
+          ]
+        }
+      ]
+    },
+    "toast": "已恢复第 1 回合的进度",
+    "trace": [
+      {
+        "method": "ui_handlePotionAlchemyInterrupt",
+        "before": {
+          "phase": "meta",
+          "workshop": null,
+          "ammo": 0,
+          "chaosActive": false,
+          "savePoint": null,
+          "draft": 0,
+          "pendingPacks": []
+        },
+        "result": true
+      },
+      {
+        "method": "sys_saveRunState",
+        "before": {
+          "phase": "meta",
+          "workshop": null,
+          "ammo": 0,
+          "chaosActive": false,
+          "savePoint": "round_start",
+          "draft": 3,
+          "pendingPacks": [
+            "transition-fixture"
+          ]
+        },
+        "result": true
+      },
+      {
+        "method": "workshop_startPack",
+        "before": {
+          "phase": "meta",
+          "workshop": null,
+          "ammo": 0,
+          "chaosActive": false,
+          "savePoint": "round_start",
+          "draft": 3,
+          "pendingPacks": [
+            "transition-fixture"
+          ]
+        },
+        "result": true
+      },
+      {
+        "method": "ui_handlePotionAlchemyInterrupt",
+        "before": {
+          "phase": "meta",
+          "workshop": null,
+          "ammo": 3,
+          "chaosActive": false,
+          "savePoint": "round_start",
+          "draft": 3,
+          "pendingPacks": []
+        },
+        "result": false
+      }
+    ]
+  },
+  "checks": {
+    "sourcePreserved": false,
+    "noStorageMutation": true,
+    "directPackBranchReached": true,
+    "onlyOnePrompt": true
+  },
+  "completed": true
+}

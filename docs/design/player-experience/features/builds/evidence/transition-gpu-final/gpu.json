@@ -1,0 +1,9 @@
+{
+  "chrome": "159.0.8154.33",
+  "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 (0x00002786) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "browserRenderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 (0x00002786) Direct3D11 vs_5_0 ps_5_0, D3D11-32.0.16.2114)",
+  "canvas2d": "enabled",
+  "compositing": "enabled",
+  "rasterization": "enabled",
+  "webgl": "enabled"
+}

@@ -772,6 +772,84 @@ function paidDraftAtDeferredPack() {
     'retrying the Chaos Pact package settles the refund and enters battle once while preserving the next package');
 }
 
+
+{
+    const { game, counts, beforeBattle } = priorToBattle('workshop', true);
+    const primary = { id: 'pact-boundary-first', source: 'round_reward', marbleTypes: ['white'] };
+    const later = { id: 'pact-boundary-later', source: 'round_reward', marbleTypes: ['white'] };
+    game.workshopState = null;
+    game.ownedRelics = ['chaos_pact'];
+    game.phase = 'combat';
+    game.pendingWorkshopPacks = [primary, later];
+    game.pendingRoundStartRewards = [];
+    game.ammoQueue = [];
+    game._roundStartCheckpointReady = true;
+    game.phase_startGatheringPhase = () => { throw new Error('the pact forbids grinding'); };
+    let compiled = 0;
+    game.calc_compileCollectionToRecipe = () => { compiled++; return { damage: 6 }; };
+
+    const { game_phase } = await import('../src/game_phase.js');
+    const observeCombatBoundary = game.phase_startCombatPhase;
+    game.ui_updateUI = () => {};
+    game.ui_renderRecipeHUD = () => {};
+    game.sys_resetMultiplier = () => {};
+    game.combat_skillCharge_init = () => {};
+    game.ui.updateSkillBar = () => {};
+    game.phase_startCombatPhase = () => {
+        observeCombatBoundary();
+        return game_phase.phase_startCombatPhase.call(game);
+    };
+
+    // Initialize the ordinary vendor metadata before capturing the checkpoint.
+    game.sys_maybeOfferRunShopBeforeRoundStart();
+    assert.equal(game.sys_getRunStateSummary().resumePoint, 'round_start');
+    const queueBefore = game.pendingWorkshopPacks;
+    const ammoBefore = game.ammoQueue;
+    const runesBefore = game.runeInventory;
+    const stateBefore = game.sys_getRunStateSummary().state;
+    const knownSpend = game.runFragments;
+    let asked = 0;
+    window.confirm = () => { asked++; return false; };
+
+    check(game.sys_startRoundStartResolver() === false && asked === 1,
+        'real round-start resolver asks just once when the pending workshop owns a cancelled draft interruption');
+    const blocked = game._potionBlockedContinuation;
+    const canceledSave = game.sys_getRunStateSummary().state;
+    check(game.pendingWorkshopPacks === queueBefore && game.pendingWorkshopPacks.length === 2
+        && game.ammoQueue === ammoBefore && game.runeInventory === runesBefore
+        && game.runFragments === knownSpend && compiled === 0 && counts()[0] === 0
+        && game._roundStartCheckpointReady === true && !game._roundStartTerminalKey
+        && !game._roundStartBannerActive && blocked?.key.includes('pact-boundary-first')
+        && canceledSave.runFragments === stateBefore.runFragments
+        && JSON.stringify(canceledSave.potionAlchemyDraft) === JSON.stringify(stateBefore.potionAlchemyDraft),
+    'cancellation preserves both packages, the original money and runes, and the writable round-start checkpoint');
+
+    window.confirm = () => { asked++; return true; };
+    check(game.ui_clearPotionSelection() === true && asked === 2
+        && compiled === 1 && counts()[0] === 1
+        && game.pendingWorkshopPacks.length === 1 && game.pendingWorkshopPacks[0] === later
+        && game.runFragments > knownSpend && game.ammoQueue[0]?.damage === 6
+        && beforeBattle[0]?.savedRefund === 'aborted' && beforeBattle[0]?.savedDraftPaid === 0
+        && game._roundStartCheckpointReady === false && game._roundStartTerminalKey
+        && !game._potionBlockedContinuation,
+    'independent abandonment writes once and resumes the owned pack through the round boundary exactly once');
+    check(game.sys_startRoundStartResolver() === false && compiled === 1 && counts()[0] === 1
+        && game.pendingWorkshopPacks[0] === later,
+    're-entering the settled round resolver leaves the next pack queued and does not compile or start combat again');
+    const battleSave = game.sys_getRunStateSummary();
+    check(battleSave.resumePoint === 'combat_idle' && battleSave.state.pendingWorkshopPacks.length === 1
+        && battleSave.state.pendingWorkshopPacks[0]?.id === later.id
+        && battleSave.state.runFragments === game.runFragments && battleSave.state.ammoQueue[0]?.damage === 6,
+    'synchronous combat initialization writes a combat checkpoint instead of replaying the remaining round-start package');
+
+    restoreExistingCombat(game, false);
+    restoreExistingCombat(game, false);
+    check(compiled === 1 && counts()[0] === 1 && game.phase === 'combat'
+        && game.pendingWorkshopPacks.length === 1 && game.pendingWorkshopPacks[0]?.id === later.id
+        && game.runFragments === battleSave.state.runFragments && game.ammoQueue[0]?.damage === 6,
+    'two real checkpoint loads after battle entry leave the next package, refund and compiled ammo unchanged');
+}
+
 console.log(`\nResult: ${passed} passed, ${failed} failed`);
 if (failed > 0) {
     console.log(failures.map(message => `- ${message}`).join('\n'));

@@ -2540,8 +2540,11 @@ export const game_system = {
                 resolvedCount: 0,
             });
             if (this.sys_maybeOfferRunShopBeforeRoundStart()) return true;
-            if (typeof this.workshop_handleSafeBoundary === 'function'
-                && this.workshop_handleSafeBoundary()) {
+            const workshopResult = typeof this.workshop_handleSafeBoundary === 'function'
+                ? this.workshop_handleSafeBoundary() : false;
+            // The waiting pack owns this route while the draft needs a writable checkpoint.
+            if (workshopResult === 'potion-deferred') return false;
+            if (workshopResult) {
                 this._roundStartTerminalKey = terminalKey;
                 this._roundStartCheckpointReady = false;
                 return true;

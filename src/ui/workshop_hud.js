@@ -156,9 +156,13 @@ export const workshop_system = {
             const retryKey = `workshop-pack:${this._runLifecycleEpoch || 0}:${this.round || 1}:${pack.id}`;
             if (!this.workshop_resolvePotionBeforeCombat(retryKey, () => {
                 if (this.pendingWorkshopPacks === pending && this.workshopState === active) {
-                    this.workshop_startPack(pack, options);
+                    if (options.boundary && typeof this.sys_startRoundStartResolver === 'function') {
+                        this.sys_startRoundStartResolver();
+                    } else {
+                        this.workshop_startPack(pack, options);
+                    }
                 }
-            })) return false;
+            })) return options.boundary ? 'potion-deferred' : false;
             if (this.pendingWorkshopPacks !== pending || this.workshopState !== active) return true;
         }
         // Opening a package transfers it from the sealed queue to the bench.
@@ -176,6 +180,7 @@ export const workshop_system = {
             this.workshopState = null;
             this._marblePackGrindActive = false;
             this._marblePackGrindKey = null;
+            if (options.boundary) this._roundStartCheckpointReady = false;
             this.phase_startCombatPhase();
             return true;
         }

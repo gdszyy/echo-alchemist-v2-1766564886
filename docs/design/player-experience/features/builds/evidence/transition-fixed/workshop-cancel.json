@@ -1,0 +1,181 @@
+{
+  "git": "02adb29fc096c906d97d69af8f923e0893ea74fa",
+  "runtimeSource": "Git src/index snapshot",
+  "overlay": {
+    "src/game_system.js": "c88e1868667a016df9f39ed2aecb9748f8cb2681c0fd83c7fd43ee7ff539ee47",
+    "src/ui/workshop_hud.js": "63f6239252a01241276ab55cc4f8e2c0d2a9d274121bd65a0b1c8a88a490547c"
+  },
+  "kind": "workshop",
+  "decision": "cancel",
+  "inputs": [
+    "#meta-continue-btn",
+    "[data-workshop-action=emplace]"
+  ],
+  "dialogs": [
+    {
+      "message": "进入战斗前会中断本次炼成。 已投入符文不会返还，只按失败规则返还局内碎片（仅本局）。确认继续？",
+      "decision": "cancel"
+    }
+  ],
+  "errors": [],
+  "validatedFixture": {
+    "valid": true,
+    "reason": null,
+    "round": 1,
+    "phase": "gathering",
+    "resumePoint": "gathering_idle"
+  },
+  "before": {
+    "round": 1,
+    "phase": "gathering",
+    "mode": "standard",
+    "liveAmmo": [
+      7,
+      8,
+      9
+    ],
+    "charged": [],
+    "workshop": "settled",
+    "workshopAmmo": [
+      7,
+      8,
+      9
+    ],
+    "workshopCharged": [],
+    "chaosActive": false,
+    "chaosOverlay": false,
+    "workshopButton": true,
+    "chaosButton": false,
+    "draft": {
+      "state": "form_ready",
+      "consumed": [
+        [
+          "rune_cryo_1",
+          1
+        ],
+        [
+          "rune_cryo_2",
+          1
+        ],
+        [
+          "rune_cryo_1",
+          1
+        ]
+      ]
+    },
+    "wallet": 24,
+    "history": [],
+    "savePoint": "gathering_idle",
+    "saved": {
+      "phase": "gathering",
+      "point": "gathering_idle",
+      "wallet": 24,
+      "draft": {
+        "state": "form_ready",
+        "consumed": [
+          [
+            "rune_cryo_1",
+            1
+          ],
+          [
+            "rune_cryo_2",
+            1
+          ],
+          [
+            "rune_cryo_1",
+            1
+          ]
+        ]
+      },
+      "inventory": [],
+      "history": []
+    },
+    "toast": "已恢复第 1 回合的进度",
+    "trace": []
+  },
+  "after": {
+    "round": 1,
+    "phase": "gathering",
+    "mode": "standard",
+    "liveAmmo": [
+      7,
+      8,
+      9
+    ],
+    "charged": [],
+    "workshop": "settled",
+    "workshopAmmo": [
+      7,
+      8,
+      9
+    ],
+    "workshopCharged": [],
+    "chaosActive": false,
+    "chaosOverlay": false,
+    "workshopButton": true,
+    "chaosButton": false,
+    "draft": {
+      "state": "form_ready",
+      "consumed": [
+        [
+          "rune_cryo_1",
+          1
+        ],
+        [
+          "rune_cryo_2",
+          1
+        ],
+        [
+          "rune_cryo_1",
+          1
+        ]
+      ]
+    },
+    "wallet": 24,
+    "history": [],
+    "savePoint": "gathering_idle",
+    "saved": {
+      "phase": "gathering",
+      "point": "gathering_idle",
+      "wallet": 24,
+      "draft": {
+        "state": "form_ready",
+        "consumed": [
+          [
+            "rune_cryo_1",
+            1
+          ],
+          [
+            "rune_cryo_2",
+            1
+          ],
+          [
+            "rune_cryo_1",
+            1
+          ]
+        ]
+      },
+      "inventory": [],
+      "history": []
+    },
+    "toast": "已恢复第 1 回合的进度",
+    "trace": [
+      {
+        "method": "ui_handlePotionAlchemyInterrupt",
+        "before": {
+          "phase": "gathering",
+          "workshop": "settled",
+          "ammo": 3,
+          "chaosActive": false,
+          "savePoint": "gathering_idle"
+        },
+        "result": false
+      }
+    ]
+  },
+  "checks": {
+    "sourcePreserved": true,
+    "noStorageMutation": true
+  },
+  "completed": true
+}

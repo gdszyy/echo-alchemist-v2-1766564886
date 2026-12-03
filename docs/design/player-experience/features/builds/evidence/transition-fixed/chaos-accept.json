@@ -1,0 +1,215 @@
+{
+  "git": "02adb29fc096c906d97d69af8f923e0893ea74fa",
+  "runtimeSource": "Git src/index snapshot",
+  "overlay": {
+    "src/game_system.js": "c88e1868667a016df9f39ed2aecb9748f8cb2681c0fd83c7fd43ee7ff539ee47",
+    "src/ui/workshop_hud.js": "63f6239252a01241276ab55cc4f8e2c0d2a9d274121bd65a0b1c8a88a490547c"
+  },
+  "kind": "chaos",
+  "decision": "accept",
+  "inputs": [
+    "#meta-continue-btn",
+    "#skip-chaos-btn",
+    "#chaos-slot-machine-continue"
+  ],
+  "dialogs": [
+    {
+      "message": "进入战斗前会中断本次炼成。 已投入符文不会返还，只按失败规则返还局内碎片（仅本局）。确认继续？",
+      "decision": "accept"
+    }
+  ],
+  "errors": [],
+  "validatedFixture": {
+    "valid": true,
+    "reason": null,
+    "round": 1,
+    "phase": "selection",
+    "resumePoint": "selection"
+  },
+  "before": {
+    "round": 1,
+    "phase": "selection",
+    "mode": "chaos_essence",
+    "liveAmmo": [],
+    "charged": [
+      7,
+      8,
+      9
+    ],
+    "workshop": null,
+    "workshopAmmo": [],
+    "workshopCharged": [],
+    "chaosActive": false,
+    "chaosOverlay": false,
+    "workshopButton": false,
+    "chaosButton": true,
+    "draft": {
+      "state": "form_ready",
+      "consumed": [
+        [
+          "rune_cryo_1",
+          1
+        ],
+        [
+          "rune_cryo_2",
+          1
+        ],
+        [
+          "rune_cryo_1",
+          1
+        ]
+      ]
+    },
+    "wallet": 24,
+    "history": [],
+    "savePoint": "selection",
+    "saved": {
+      "phase": "selection",
+      "point": "selection",
+      "wallet": 24,
+      "draft": {
+        "state": "form_ready",
+        "consumed": [
+          [
+            "rune_cryo_1",
+            1
+          ],
+          [
+            "rune_cryo_2",
+            1
+          ],
+          [
+            "rune_cryo_1",
+            1
+          ]
+        ]
+      },
+      "inventory": [],
+      "history": []
+    },
+    "toast": "已恢复第 1 回合的进度",
+    "trace": []
+  },
+  "chaosResult": " 三连同款【增幅】：每枚子弹 增幅 +5",
+  "after": {
+    "round": 1,
+    "phase": "combat",
+    "mode": "standard",
+    "liveAmmo": [
+      12,
+      13,
+      14
+    ],
+    "charged": [],
+    "workshop": null,
+    "workshopAmmo": [],
+    "workshopCharged": [],
+    "chaosActive": false,
+    "chaosOverlay": false,
+    "workshopButton": false,
+    "chaosButton": false,
+    "draft": {
+      "state": "empty",
+      "consumed": []
+    },
+    "wallet": 32,
+    "history": [
+      {
+        "outcome": "aborted",
+        "context": "enter_combat",
+        "refund": 8,
+        "round": 1,
+        "consumedRunes": 3
+      }
+    ],
+    "savePoint": null,
+    "saved": {
+      "phase": "combat",
+      "point": "combat_idle",
+      "wallet": 32,
+      "draft": {
+        "state": "empty",
+        "consumed": []
+      },
+      "inventory": [],
+      "history": [
+        {
+          "outcome": "aborted",
+          "context": "enter_combat",
+          "refund": 8,
+          "round": 1,
+          "consumedRunes": 3
+        }
+      ]
+    },
+    "toast": "炼成中断，返还 8 局内碎片（仅本局）；符文不返还。",
+    "trace": [
+      {
+        "method": "ui_handlePotionAlchemyInterrupt",
+        "before": {
+          "phase": "selection",
+          "workshop": null,
+          "ammo": 0,
+          "chaosActive": false,
+          "savePoint": "selection"
+        },
+        "result": true
+      },
+      {
+        "method": "_ui_abortPotionAlchemyDraft",
+        "before": {
+          "phase": "selection",
+          "workshop": null,
+          "ammo": 0,
+          "chaosActive": false,
+          "savePoint": "selection"
+        },
+        "result": {
+          "aborted": true,
+          "refund": 8
+        }
+      },
+      {
+        "method": "sys_saveRunState",
+        "before": {
+          "phase": "selection",
+          "workshop": null,
+          "ammo": 0,
+          "chaosActive": false,
+          "savePoint": "selection"
+        },
+        "result": true
+      },
+      {
+        "method": "ui_handlePotionAlchemyInterrupt",
+        "before": {
+          "phase": "selection",
+          "workshop": null,
+          "ammo": 3,
+          "chaosActive": false,
+          "savePoint": "selection"
+        },
+        "result": true
+      },
+      {
+        "method": "sys_saveRunState",
+        "before": {
+          "phase": "combat",
+          "workshop": null,
+          "ammo": 3,
+          "chaosActive": false,
+          "savePoint": "combat_idle"
+        },
+        "result": true
+      }
+    ]
+  },
+  "checks": {
+    "continuedToCombat": true,
+    "refundedOnce": true,
+    "refundAndNoRunesStored": true,
+    "liveDraftCleared": true,
+    "expectedAmmo": true
+  },
+  "completed": true
+}
