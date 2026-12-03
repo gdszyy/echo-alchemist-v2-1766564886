@@ -449,6 +449,61 @@ body.workshop-suppress-external-editor #module-editor-entry-layer {
     line-height: 1.4;
 }
 
+#phase-meta .meta-content:has(> #tutorial-card.is-home-hint) {
+    min-height: 0;
+    overflow-y: auto;
+    justify-content: safe center;
+}
+
+#phase-meta .meta-content:has(> #tutorial-card.is-home-hint) > * {
+    flex-shrink: 0;
+}
+
+#tutorial-card.is-home-hint {
+    position: static !important;
+    box-sizing: border-box;
+    width: min(100%, 310px) !important;
+    padding: 7px 10px !important;
+    border: 1px solid #736747 !important;
+    border-radius: 8px !important;
+    background: #15232b !important;
+    box-shadow: none !important;
+    transition: none !important;
+}
+
+#tutorial-card.is-home-hint #tutorial-card-inner > :is(div:first-child, div:nth-child(2)),
+#tutorial-card.is-home-hint #tutorial-title {
+    display: none !important;
+}
+
+#tutorial-card.is-home-hint #tutorial-content {
+    min-block-size: 2lh;
+    font-size: 14px !important;
+    line-height: 1.4 !important;
+    color: #e2e8f0 !important;
+}
+
+#tutorial-card.is-home-hint #tutorial-card-inner > div:last-child {
+    justify-content: flex-start !important;
+    flex-wrap: wrap;
+    column-gap: 14px !important;
+    margin: 0 !important;
+}
+
+#tutorial-card.is-home-hint :is(#tutorial-next-btn, #tutorial-skip-btn) {
+    min-height: 44px;
+    padding: 4px 5px !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    transform: none !important;
+    color: #f3d084 !important;
+    font: 600 13px/1.3 system-ui, sans-serif !important;
+}
+
+#tutorial-card.is-home-hint #tutorial-skip-btn {
+    color: #cbd5e1 !important;
+}
+
 /* The gathering tutorial is a compact in-board note. It remains click-through
    around its own text, leaves the launch marker and both workshop actions usable,
    and switches to live copy after the throw. */

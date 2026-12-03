@@ -3,7 +3,7 @@
  *
  * 职责：
  * - 检测玩家是否为首次游玩，触发新手引导流程
- * - 以「步骤卡片 + 高亮遮罩」方式逐步引导玩家了解核心玩法
+ * - 在首页和局内提供对应操作的步骤提示
  * - 教程完成后写入 saveData.tutorialCompleted，不再重复触发
  * - 提供随时可重放教程的入口（设置面板）
  *
@@ -30,6 +30,8 @@ import { eventBus, EVENT_TYPES } from './event_bus.js';
  * {
  *   id: string,                    // 步骤唯一标识
  *   phase: string|null,            // 需要处于的游戏阶段（null 表示任意阶段）
+ *   homeHint: boolean,             // 是否在首页开始按钮前随文流显示
+ *   nextLabel: string|null,        // 首页手动查看后续提示的按钮文字
  *   targetId: string|null,         // 高亮目标元素的 DOM id（null 表示无高亮）
  *   highlightSelector: string|null,// 优先使用的 CSS 选择器（覆盖 targetId）
  *   title: string,                 // 步骤标题
@@ -48,39 +50,18 @@ const TUTORIAL_STEPS = [
     {
         id: 'welcome',
         phase: 'meta',
-        targetId: null,
-        title: '欢迎来到《回声炼金师》！',
-        content: `
-            <p>这是一款融合了<strong>弹珠台</strong>与<strong>Roguelike</strong>的策略游戏。</p>
-            <p class="mt-2">本教程将引导你完成第一局游戏，了解核心玩法。</p>
-            <p class="mt-2 text-amber-300/80 text-xs">💡 可在主页底部「重新开始教程」按钮重播</p>
-        `,
-        position: 'center',
-        noOverlay: false,
-        waitForEvent: null,
-        autoAdvance: false,
-        actionLabel: null,
-        actionFn: null,
+        homeHint: true,
+        noOverlay: true,
+        content: '<p>第一次炼成？先选一件遗物，再把三枚弹珠磨成弹药。</p>',
+        nextLabel: '查看开局提示',
     },
     // ── 第 1 步：开始游戏按钮 ─────────────────────────────────────────────────────
-    // 高亮主页的开始按钮，确认开局后自动进入遗物步骤。
     {
         id: 'start_run',
         phase: 'meta',
-        targetId: null,
-        highlightSelector: 'button[onclick="game.meta_startRun()"]',
-        title: '开始一局游戏',
-        content: `
-            <p>点击高亮的「<strong>开始炼成</strong>」按钮，开始新的一局冒险。</p>
-            <p class="mt-2">每一局都是独立的旅程，你需要收集弹珠、击败敌人。</p>
-        `,
-        position: 'top',
-        noOverlay: false,
-        waitForEvent: 'tutorial:relic_shown',
-        waitForEventFilter: null,
-        autoAdvance: true,
-        actionLabel: null,
-        actionFn: null,
+        homeHint: true,
+        noOverlay: true,
+        content: '<p>点「开始炼成」，为这一局选一件遗物。</p>',
     }, // ── 第 2 步：遗物选择 ─────────────────────────────────────────────────────
     // 遗物面板全屏显示，卡片固定在底部中央，避免遮挡遗物
     {
@@ -90,12 +71,10 @@ const TUTORIAL_STEPS = [
         highlightSelector: null,
         title: '选择你的起始遗物',
         content: ({ coarsePointer }) => `
-            <p><strong>遗物</strong>是强力的被动增益道具，将贯穿整局游戏。</p>
+            <p>先看效果，选这局想用的能力。</p>
             <p class="mt-2">${coarsePointer
-                ? '轻触一张遗物卡可先预览详情，<strong>再次轻触</strong>即可确认选择。'
-                : '<strong>单击</strong>任意一张遗物卡即可确认选择。'}</p>
-            <p class="mt-2">确认后会开启<strong>待加工弹珠包</strong>，进入研磨台等待你选位投珠。</p>
-            <p class="mt-2 text-cyan-300/80 text-xs">💡 不同遗物组合可以产生强大的协同效果</p>
+                ? '轻触卡片预览，再次轻触同一张选定。'
+                : '移到卡片上看效果，单击选定。'}</p>
         `,
         position: 'bottom-fixed',   // 特殊值：固定在屏幕底部，不跟随高亮元素
         noOverlay: true,            // 不遮罩，让玩家能点击遗物
@@ -115,8 +94,8 @@ const TUTORIAL_STEPS = [
         highlightSelector: null,
         title: '先选落点，再确认',
         content: `
-            <p><strong>点盘面</strong>移动青色竖线，这一步不会投下。</p>
-            <p class="mt-1">想改钉子可点下方<strong>「编辑钉板」</strong>；确认后再按<strong>「投下 3 枚」</strong>。</p>
+            <p>想碰哪片钉子，就点盘面把青线移到它上方。</p>
+            <p class="mt-1">选好后点<strong>「投下 3 枚」</strong>。</p>
         `,
         position: 'bottom-fixed',   // 固定在底部，不遮挡钉板
         noOverlay: true,            // 取消遮罩，让玩家能操作
@@ -347,7 +326,7 @@ export const tutorial_system = {
         const overlay = document.createElement('div');
         overlay.id = 'tutorial-overlay';
         overlay.style.cssText = `
-            position: fixed; inset: 0; z-index: 9000;
+            display: none; position: fixed; inset: 0; z-index: 9000;
             pointer-events: none;
             background: rgba(2, 6, 23, 0.75);
             transition: opacity 0.3s ease;
@@ -461,12 +440,24 @@ export const tutorial_system = {
 
         this._tutorial_cleanupListeners();
         this._tutorialStepIndex = index;
-        if (this._tutorialCardEl) this._tutorialCardEl.style.display = 'block';
+        const card = this._tutorialCardEl;
+        if (card) {
+            // 离开首页教程步骤后，原卡片回到局内浮层容器。
+            if (!step.homeHint && card.classList.contains('is-home-hint')) {
+                document.body.append(card);
+            }
+            card.classList.toggle('is-home-hint', Boolean(step.homeHint));
+            card.style.display = 'block';
+        }
         const isGatheringStep = step.id === 'gathering_intro';
-        this._tutorialCardEl?.classList.toggle('is-gathering-compact', isGatheringStep || step.id === 'combat_intro');
-        this._tutorialCardEl?.classList.toggle('is-combat-hint', step.id === 'combat_intro');
+        card?.classList.toggle('is-gathering-compact', isGatheringStep || step.id === 'combat_intro');
+        card?.classList.toggle('is-combat-hint', step.id === 'combat_intro');
         this._tutorial_updateCard(step, index);
         this._tutorial_updateHighlight(step);
+        if (step.homeHint) {
+            this._tutorial_bindHomeHint();
+            return;
+        }
         this._tutorial_positionCard(step);
 
         if (isGatheringStep) this._tutorial_bindGatheringFeedback();
@@ -483,6 +474,25 @@ export const tutorial_system = {
         if (step.waitForEvent) {
             this._tutorial_registerWaitEvent(step);
         }
+    },
+
+    /**
+     * @method _tutorial_bindHomeHint
+     * @description 卡片随首页容器显隐，开局遗物事件可从两个首页步骤直达遗物教学。
+     * @private
+     */
+    _tutorial_bindHomeHint() {
+        const card = this._tutorialCardEl;
+        const startButton = document.querySelector('#phase-meta .meta-content > button[onclick="game.meta_startRun()"]');
+        if (card && startButton && card.nextElementSibling !== startButton) {
+            startButton.before(card);
+        }
+        if (card && !startButton) card.style.display = 'none';
+
+        this._tutorialUnsubscribers.push(eventBus.on('tutorial:relic_shown', () => {
+            if (this.phase !== 'meta' || this._lastRelicSelectionOptions?.source !== 'run_start') return;
+            this._tutorial_showStep(TUTORIAL_STEPS.findIndex(step => step.id === 'relic_selection'));
+        }));
     },
 
     /**
@@ -541,13 +551,31 @@ export const tutorial_system = {
         if (progressBar) progressBar.style.width = `${progress}%`;
 
         const titleEl = document.getElementById('tutorial-title');
-        if (titleEl) titleEl.textContent = step.title;
+        if (titleEl) titleEl.textContent = step.title || '';
 
         const contentEl = document.getElementById('tutorial-content');
         if (contentEl) contentEl.innerHTML = this._tutorial_resolveContent(step);
 
         const nextBtn = document.getElementById('tutorial-next-btn');
         if (!nextBtn) return;
+
+        const skipBtn = document.getElementById('tutorial-skip-btn');
+        const buttonRow = step.homeHint ? nextBtn.parentElement : indicator?.parentElement;
+        if (skipBtn && buttonRow) {
+            if (skipBtn.parentElement !== buttonRow) buttonRow.append(skipBtn);
+            skipBtn.textContent = step.homeHint ? '跳过教程' : '跳过教程 ✕';
+        }
+        if (step.homeHint) {
+            nextBtn.style.display = step.nextLabel ? 'inline-block' : 'none';
+            nextBtn.textContent = step.nextLabel || '';
+            nextBtn.onclick = step.nextLabel ? () => {
+                if (this.phase !== 'meta') return;
+                const startButton = card.nextElementSibling;
+                this.tutorial_nextStep();
+                startButton?.focus({ preventScroll: true });
+            } : null;
+            return;
+        }
 
         // 重置按钮样式
         nextBtn.style.color = '#0f172a';
@@ -581,6 +609,7 @@ export const tutorial_system = {
         } else if (step.waitForEvent && !step.actionLabel) {
             // 纯等待事件，无操作按钮：隐藏按钮，显示等待提示
             nextBtn.style.display = 'none';
+            nextBtn.onclick = null;
 
             // 在内容区下方追加等待提示（若尚未存在）
             const waitHint = document.getElementById('tutorial-wait-hint');
@@ -632,6 +661,7 @@ export const tutorial_system = {
     _tutorial_updateHighlight(step) {
         const highlight = this._tutorialHighlightEl;
         const overlay = this._tutorialOverlayEl;
+        if (overlay) overlay.style.display = step.noOverlay ? 'none' : 'block';
         if (!highlight) return;
 
         // noOverlay 步骤：完全隐藏遮罩和高亮框

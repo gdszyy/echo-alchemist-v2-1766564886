@@ -1,6 +1,6 @@
 # src\tutorial_system.js 函数索引
 
-> 自动生成于 2026-12-03 | 总行数: 847 | 函数数: 20 | 语言: javascript
+> 自动生成于 2026-12-03 | 总行数: 877 | 函数数: 21 | 语言: javascript
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 ## 函数列表
@@ -22,6 +22,7 @@
 | _tutorial_createDOM | method | `_tutorial_createDOM()` |  |
 | _tutorial_removeDOM | method | `_tutorial_removeDOM()` |  |
 | _tutorial_showStep | method | `_tutorial_showStep(index)` |  |
+| _tutorial_bindHomeHint | method | `_tutorial_bindHomeHint()` |  |
 | _tutorial_bindGatheringFeedback | method | `_tutorial_bindGatheringFeedback()` |  |
 | _tutorial_updateCard | method | `_tutorial_updateCard(step, index)` |  |
 | _tutorial_resolveContent | method | `_tutorial_resolveContent(step)` |  |

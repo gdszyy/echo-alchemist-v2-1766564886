@@ -123,7 +123,9 @@ check(
 
 const relicStep = getStepBlock('relic_selection');
 const startRunStep = getStepBlock('start_run');
-check(/position:\s*['"]top['"]/.test(startRunStep), 'start-run card stays above the highlighted home button');
+const welcomeStep = getStepBlock('welcome');
+check([welcomeStep, startRunStep].every(step => step.includes('homeHint: true') && step.includes('noOverlay: true')),
+    'both home steps use the inline card without a mask or highlight');
 check(startRunStep.includes('开始炼成') && !/上方高亮|开始练成/.test(startRunStep), 'start-run copy uses the real button label without a fixed direction');
 check(/phase:\s*null/.test(relicStep), 'relic overlay does not invent a non-existent relic phase');
 check(/data\.to\s*===\s*['"]gathering['"]/.test(relicStep), 'relic step waits for the real gathering transition');
@@ -255,6 +257,156 @@ withFakeSchedulers(({ pending, runAll }) => {
     const skipped = createTutorialGame({ _tutorialActive: true });
     skipped.tutorial_skipAll();
     check(skipped.saveData.tutorialCompleted === true && skipped.saveCalls === 1, 'skip uses the same persisted completion owner');
+}
+
+
+function homeFixture() {
+    function element(parentElement = null) {
+        const classes = new Set();
+        return {
+            parentElement,
+            nextElementSibling: null,
+            style: {},
+            classList: {
+                contains: name => classes.has(name),
+                toggle: (name, enabled) => enabled ? classes.add(name) : classes.delete(name),
+            },
+            append(child) { child.parentElement = this; child.nextElementSibling = null; },
+            before(sibling) { sibling.parentElement = this.parentElement; sibling.nextElementSibling = this; },
+            remove() { this.parentElement = null; },
+            focus() { document.activeElement = this; },
+        };
+    }
+    const body = element();
+    const home = element(body);
+    const start = element(element(home));
+    const card = element(body);
+    const overlay = element(body);
+    const highlight = element(body);
+    const caption = element(card);
+    const next = element(element(card));
+    const skip = element(caption);
+    const content = element(card);
+    const elements = new Map([
+        ['tutorial-overlay', overlay], ['tutorial-highlight', highlight], ['tutorial-card', card],
+        ['tutorial-step-indicator', element(caption)], ['tutorial-next-btn', next],
+        ['tutorial-skip-btn', skip], ['tutorial-content', content],
+    ]);
+    const doc = {
+        body,
+        getElementById: id => elements.get(id) || null,
+        querySelector: selector => selector === '#phase-meta .meta-content > button[onclick="game.meta_startRun()"]' ? start : null,
+    };
+    const visible = el => {
+        for (let node = el; node; node = node.parentElement) {
+            if (node.style.display === 'none') return false;
+            if (node === body) return true;
+        }
+        return false;
+    };
+    const game = createTutorialGame({
+        _tutorialCardEl: card,
+        _tutorialHighlightEl: highlight,
+        _tutorialOverlayEl: overlay,
+        _tutorial_positionCard() {},
+        phase_switchPhase(to) {
+            const from = this.phase;
+            this.phase = to;
+            eventBus.emit(EVENT_TYPES.PHASE_CHANGED, { from, to });
+            // The production phase renderer displays only the current container.
+            home.style.display = to === 'meta' ? 'flex' : 'none';
+        },
+    });
+    game._tutorial_removeDOM = tutorial_system._tutorial_removeDOM.bind(game);
+    return { doc, game, body, card, content, highlight, next, overlay, skip, start, visible };
+}
+
+for (const viewStartHint of [false, true]) {
+    const { doc, game, body, card, content, highlight, next, overlay, skip, start, visible } = homeFixture();
+    const priorDocument = globalThis.document;
+    const phaseListeners = eventBus.listenerCount(EVENT_TYPES.PHASE_CHANGED);
+    const relicListeners = eventBus.listenerCount('tutorial:relic_shown');
+    const updateCard = game._tutorial_updateCard;
+    let relicRenders = 0;
+    game._tutorial_updateCard = (step, index) => {
+        if (step.id === 'relic_selection') relicRenders += 1;
+        if (step.homeHint) updateCard(step, index);
+    };
+
+    try {
+        globalThis.document = doc;
+        game.tutorial_start();
+        check(card.nextElementSibling === start && card.classList.contains('is-home-hint') && visible(card),
+            'welcome mounts before the real start button in the home content flow');
+        if (viewStartHint) {
+            next.onclick();
+            check(doc.activeElement === start && !visible(next) && game._tutorialStepIndex === 1,
+                'viewing the start hint moves focus to real start and clears the view action');
+        }
+        const expectedStep = viewStartHint ? 1 : 0;
+        const expectedCopy = content.innerHTML;
+        game._lastRelicSelectionOptions = { source: 'debug_pick_any_relic' };
+        eventBus.emit('tutorial:relic_shown');
+        check(game._tutorialStepIndex === expectedStep && relicRenders === 0,
+            'a non-opening relic source cannot advance the home lesson');
+
+        for (const phase of ['truth_book', 'shop', 'training']) {
+            game.phase_switchPhase(phase);
+            check(![card, next, skip, overlay, highlight].some(visible),
+                phase + ' hides the home card, its controls, the mask and the highlight');
+            game._lastRelicSelectionOptions = { source: 'run_start' };
+            eventBus.emit('tutorial:relic_shown');
+            check(game._tutorialStepIndex === expectedStep, phase + ' cannot advance with a stale run_start source');
+            game.phase_switchPhase('meta');
+            check(game._tutorialCardEl === card && card.nextElementSibling === start && visible(card)
+                && game._tutorialStepIndex === expectedStep && content.innerHTML === expectedCopy,
+                phase + ' return restores the same card and step');
+        }
+
+        eventBus.emit('tutorial:relic_shown');
+        eventBus.emit('tutorial:relic_shown');
+        check(game._tutorialStepIndex === 2 && relicRenders === 1 && card.parentElement === body
+            && !card.classList.contains('is-home-hint') && visible(card),
+            'opening relic advances either home step once and moves the original card to body');
+        check(eventBus.listenerCount('tutorial:relic_shown') === relicListeners,
+            'the opening relic listener is removed when either home step ends');
+
+        game.phase_switchPhase('gathering');
+        check(game._tutorialStepIndex === 3, 'the relic lesson advances immediately to gathering');
+        eventBus.emit('workshop:launched');
+        check(visible(card) && content.innerHTML.includes('元素钉'), 'launch switches the card to the observation hint');
+        eventBus.emit('workshop:settled');
+        check(!visible(card), 'workshop settlement clears the hint for the result controls');
+
+        game.tutorial_skipAll();
+        game.tutorial_skipAll();
+        check(game.saveCalls === 1 && game.saveData.tutorialCompleted && !visible(card)
+            && eventBus.listenerCount(EVENT_TYPES.PHASE_CHANGED) === phaseListeners
+            && eventBus.listenerCount('workshop:launched') === 0
+            && eventBus.listenerCount('workshop:settled') === 0,
+            'skip removes the card and the step listeners and persists once');
+    } finally {
+        game.tutorial_end();
+        if (priorDocument === undefined) delete globalThis.document;
+        else globalThis.document = priorDocument;
+    }
+}
+
+{
+    const { doc, game, card, visible } = homeFixture();
+    const priorDocument = globalThis.document;
+    const listeners = eventBus.listenerCount('tutorial:relic_shown');
+    try {
+        globalThis.document = doc;
+        game.tutorial_start();
+        game.tutorial_skipAll();
+        check(!game._tutorialActive && !visible(card) && eventBus.listenerCount('tutorial:relic_shown') === listeners,
+            'skipping directly from welcome unregisters the opening relic wait');
+    } finally {
+        game.tutorial_end();
+        if (priorDocument === undefined) delete globalThis.document;
+        else globalThis.document = priorDocument;
+    }
 }
 
 console.log('');

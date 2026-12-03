@@ -1,0 +1,514 @@
+diff --git a/src/tutorial_system.js b/src/tutorial_system.js
+--- a/src/tutorial_system.js
++++ b/src/tutorial_system.js
+@@ -3,7 +3,7 @@
+  *
+  * 职责：
+  * - 检测玩家是否为首次游玩，触发新手引导流程
+- * - 以「步骤卡片 + 高亮遮罩」方式逐步引导玩家了解核心玩法
++ * - 在首页和局内提供对应操作的步骤提示
+  * - 教程完成后写入 saveData.tutorialCompleted，不再重复触发
+  * - 提供随时可重放教程的入口（设置面板）
+  *
+@@ -30,6 +30,8 @@
+  * {
+  *   id: string,                    // 步骤唯一标识
+  *   phase: string|null,            // 需要处于的游戏阶段（null 表示任意阶段）
++ *   homeHint: boolean,             // 是否在首页开始按钮前随文流显示
++ *   nextLabel: string|null,        // 首页手动查看后续提示的按钮文字
+  *   targetId: string|null,         // 高亮目标元素的 DOM id（null 表示无高亮）
+  *   highlightSelector: string|null,// 优先使用的 CSS 选择器（覆盖 targetId）
+  *   title: string,                 // 步骤标题
+@@ -48,39 +50,18 @@
+     {
+         id: 'welcome',
+         phase: 'meta',
+-        targetId: null,
+-        title: '欢迎来到《回声炼金师》！',
+-        content: `
+-            <p>这是一款融合了<strong>弹珠台</strong>与<strong>Roguelike</strong>的策略游戏。</p>
+-            <p class="mt-2">本教程将引导你完成第一局游戏，了解核心玩法。</p>
+-            <p class="mt-2 text-amber-300/80 text-xs">💡 可在主页底部「重新开始教程」按钮重播</p>
+-        `,
+-        position: 'center',
+-        noOverlay: false,
+-        waitForEvent: null,
+-        autoAdvance: false,
+-        actionLabel: null,
+-        actionFn: null,
++        homeHint: true,
++        noOverlay: true,
++        content: '<p>第一次炼成？先选一件遗物，再把三枚弹珠磨成弹药。</p>',
++        nextLabel: '查看开局提示',
+     },
+     // ── 第 1 步：开始游戏按钮 ─────────────────────────────────────────────────────
+-    // 高亮主页的开始按钮，确认开局后自动进入遗物步骤。
+     {
+         id: 'start_run',
+         phase: 'meta',
+-        targetId: null,
+-        highlightSelector: 'button[onclick="game.meta_startRun()"]',
+-        title: '开始一局游戏',
+-        content: `
+-            <p>点击高亮的「<strong>开始炼成</strong>」按钮，开始新的一局冒险。</p>
+-            <p class="mt-2">每一局都是独立的旅程，你需要收集弹珠、击败敌人。</p>
+-        `,
+-        position: 'top',
+-        noOverlay: false,
+-        waitForEvent: 'tutorial:relic_shown',
+-        waitForEventFilter: null,
+-        autoAdvance: true,
+-        actionLabel: null,
+-        actionFn: null,
++        homeHint: true,
++        noOverlay: true,
++        content: '<p>点「开始炼成」，为这一局选一件遗物。</p>',
+     }, // ── 第 2 步：遗物选择 ─────────────────────────────────────────────────────
+     // 遗物面板全屏显示，卡片固定在底部中央，避免遮挡遗物
+     {
+@@ -90,12 +71,10 @@
+         highlightSelector: null,
+         title: '选择你的起始遗物',
+         content: ({ coarsePointer }) => `
+-            <p><strong>遗物</strong>是强力的被动增益道具，将贯穿整局游戏。</p>
++            <p>先看效果，选这局想用的能力。</p>
+             <p class="mt-2">${coarsePointer
+-                ? '轻触一张遗物卡可先预览详情，<strong>再次轻触</strong>即可确认选择。'
+-                : '<strong>单击</strong>任意一张遗物卡即可确认选择。'}</p>
+-            <p class="mt-2">确认后会开启<strong>待加工弹珠包</strong>，进入研磨台等待你选位投珠。</p>
+-            <p class="mt-2 text-cyan-300/80 text-xs">💡 不同遗物组合可以产生强大的协同效果</p>
++                ? '轻触卡片预览，再次轻触同一张选定。'
++                : '移到卡片上看效果，单击选定。'}</p>
+         `,
+         position: 'bottom-fixed',   // 特殊值：固定在屏幕底部，不跟随高亮元素
+         noOverlay: true,            // 不遮罩，让玩家能点击遗物
+@@ -115,8 +94,8 @@
+         highlightSelector: null,
+         title: '先选落点，再确认',
+         content: `
+-            <p><strong>点盘面</strong>移动青色竖线，这一步不会投下。</p>
+-            <p class="mt-1">想改钉子可点下方<strong>「编辑钉板」</strong>；确认后再按<strong>「投下 3 枚」</strong>。</p>
++            <p>想碰哪片钉子，就点盘面把青线移到它上方。</p>
++            <p class="mt-1">选好后点<strong>「投下 3 枚」</strong>。</p>
+         `,
+         position: 'bottom-fixed',   // 固定在底部，不遮挡钉板
+         noOverlay: true,            // 取消遮罩，让玩家能操作
+@@ -347,7 +326,7 @@
+         const overlay = document.createElement('div');
+         overlay.id = 'tutorial-overlay';
+         overlay.style.cssText = `
+-            position: fixed; inset: 0; z-index: 9000;
++            display: none; position: fixed; inset: 0; z-index: 9000;
+             pointer-events: none;
+             background: rgba(2, 6, 23, 0.75);
+             transition: opacity 0.3s ease;
+@@ -461,12 +440,24 @@
+ 
+         this._tutorial_cleanupListeners();
+         this._tutorialStepIndex = index;
+-        if (this._tutorialCardEl) this._tutorialCardEl.style.display = 'block';
++        const card = this._tutorialCardEl;
++        if (card) {
++            // 离开首页教程步骤后，原卡片回到局内浮层容器。
++            if (!step.homeHint && card.classList.contains('is-home-hint')) {
++                document.body.append(card);
++            }
++            card.classList.toggle('is-home-hint', Boolean(step.homeHint));
++            card.style.display = 'block';
++        }
+         const isGatheringStep = step.id === 'gathering_intro';
+-        this._tutorialCardEl?.classList.toggle('is-gathering-compact', isGatheringStep || step.id === 'combat_intro');
+-        this._tutorialCardEl?.classList.toggle('is-combat-hint', step.id === 'combat_intro');
++        card?.classList.toggle('is-gathering-compact', isGatheringStep || step.id === 'combat_intro');
++        card?.classList.toggle('is-combat-hint', step.id === 'combat_intro');
+         this._tutorial_updateCard(step, index);
+         this._tutorial_updateHighlight(step);
++        if (step.homeHint) {
++            this._tutorial_bindHomeHint();
++            return;
++        }
+         this._tutorial_positionCard(step);
+ 
+         if (isGatheringStep) this._tutorial_bindGatheringFeedback();
+@@ -483,6 +474,25 @@
+         if (step.waitForEvent) {
+             this._tutorial_registerWaitEvent(step);
+         }
++    },
++
++    /**
++     * @method _tutorial_bindHomeHint
++     * @description 卡片随首页容器显隐，开局遗物事件可从两个首页步骤直达遗物教学。
++     * @private
++     */
++    _tutorial_bindHomeHint() {
++        const card = this._tutorialCardEl;
++        const startButton = document.querySelector('#phase-meta .meta-content > button[onclick="game.meta_startRun()"]');
++        if (card && startButton && card.nextElementSibling !== startButton) {
++            startButton.before(card);
++        }
++        if (card && !startButton) card.style.display = 'none';
++
++        this._tutorialUnsubscribers.push(eventBus.on('tutorial:relic_shown', () => {
++            if (this.phase !== 'meta' || this._lastRelicSelectionOptions?.source !== 'run_start') return;
++            this._tutorial_showStep(TUTORIAL_STEPS.findIndex(step => step.id === 'relic_selection'));
++        }));
+     },
+ 
+     /**
+@@ -541,13 +551,31 @@
+         if (progressBar) progressBar.style.width = `${progress}%`;
+ 
+         const titleEl = document.getElementById('tutorial-title');
+-        if (titleEl) titleEl.textContent = step.title;
++        if (titleEl) titleEl.textContent = step.title || '';
+ 
+         const contentEl = document.getElementById('tutorial-content');
+         if (contentEl) contentEl.innerHTML = this._tutorial_resolveContent(step);
+ 
+         const nextBtn = document.getElementById('tutorial-next-btn');
+         if (!nextBtn) return;
++
++        const skipBtn = document.getElementById('tutorial-skip-btn');
++        const buttonRow = step.homeHint ? nextBtn.parentElement : indicator?.parentElement;
++        if (skipBtn && buttonRow) {
++            if (skipBtn.parentElement !== buttonRow) buttonRow.append(skipBtn);
++            skipBtn.textContent = step.homeHint ? '跳过教程' : '跳过教程 ✕';
++        }
++        if (step.homeHint) {
++            nextBtn.style.display = step.nextLabel ? 'inline-block' : 'none';
++            nextBtn.textContent = step.nextLabel || '';
++            nextBtn.onclick = step.nextLabel ? () => {
++                if (this.phase !== 'meta') return;
++                const startButton = card.nextElementSibling;
++                this.tutorial_nextStep();
++                startButton?.focus({ preventScroll: true });
++            } : null;
++            return;
++        }
+ 
+         // 重置按钮样式
+         nextBtn.style.color = '#0f172a';
+@@ -581,6 +609,7 @@
+         } else if (step.waitForEvent && !step.actionLabel) {
+             // 纯等待事件，无操作按钮：隐藏按钮，显示等待提示
+             nextBtn.style.display = 'none';
++            nextBtn.onclick = null;
+ 
+             // 在内容区下方追加等待提示（若尚未存在）
+             const waitHint = document.getElementById('tutorial-wait-hint');
+@@ -632,6 +661,7 @@
+     _tutorial_updateHighlight(step) {
+         const highlight = this._tutorialHighlightEl;
+         const overlay = this._tutorialOverlayEl;
++        if (overlay) overlay.style.display = step.noOverlay ? 'none' : 'block';
+         if (!highlight) return;
+ 
+         // noOverlay 步骤：完全隐藏遮罩和高亮框
+diff --git a/src/styles/workshop_flow.css b/src/styles/workshop_flow.css
+--- a/src/styles/workshop_flow.css
++++ b/src/styles/workshop_flow.css
+@@ -449,6 +449,61 @@
+     line-height: 1.4;
+ }
+ 
++#phase-meta .meta-content:has(> #tutorial-card.is-home-hint) {
++    min-height: 0;
++    overflow-y: auto;
++    justify-content: safe center;
++}
++
++#phase-meta .meta-content:has(> #tutorial-card.is-home-hint) > * {
++    flex-shrink: 0;
++}
++
++#tutorial-card.is-home-hint {
++    position: static !important;
++    box-sizing: border-box;
++    width: min(100%, 310px) !important;
++    padding: 7px 10px !important;
++    border: 1px solid #736747 !important;
++    border-radius: 8px !important;
++    background: #15232b !important;
++    box-shadow: none !important;
++    transition: none !important;
++}
++
++#tutorial-card.is-home-hint #tutorial-card-inner > :is(div:first-child, div:nth-child(2)),
++#tutorial-card.is-home-hint #tutorial-title {
++    display: none !important;
++}
++
++#tutorial-card.is-home-hint #tutorial-content {
++    min-block-size: 2lh;
++    font-size: 14px !important;
++    line-height: 1.4 !important;
++    color: #e2e8f0 !important;
++}
++
++#tutorial-card.is-home-hint #tutorial-card-inner > div:last-child {
++    justify-content: flex-start !important;
++    flex-wrap: wrap;
++    column-gap: 14px !important;
++    margin: 0 !important;
++}
++
++#tutorial-card.is-home-hint :is(#tutorial-next-btn, #tutorial-skip-btn) {
++    min-height: 44px;
++    padding: 4px 5px !important;
++    background: transparent !important;
++    box-shadow: none !important;
++    transform: none !important;
++    color: #f3d084 !important;
++    font: 600 13px/1.3 system-ui, sans-serif !important;
++}
++
++#tutorial-card.is-home-hint #tutorial-skip-btn {
++    color: #cbd5e1 !important;
++}
++
+ /* The gathering tutorial is a compact in-board note. It remains click-through
+    around its own text, leaves the launch marker and both workshop actions usable,
+    and switches to live copy after the throw. */
+diff --git a/tests/validate_tutorial_flow.mjs b/tests/validate_tutorial_flow.mjs
+--- a/tests/validate_tutorial_flow.mjs
++++ b/tests/validate_tutorial_flow.mjs
+@@ -123,7 +123,9 @@
+ 
+ const relicStep = getStepBlock('relic_selection');
+ const startRunStep = getStepBlock('start_run');
+-check(/position:\s*['"]top['"]/.test(startRunStep), 'start-run card stays above the highlighted home button');
++const welcomeStep = getStepBlock('welcome');
++check([welcomeStep, startRunStep].every(step => step.includes('homeHint: true') && step.includes('noOverlay: true')),
++    'both home steps use the inline card without a mask or highlight');
+ check(startRunStep.includes('开始炼成') && !/上方高亮|开始练成/.test(startRunStep), 'start-run copy uses the real button label without a fixed direction');
+ check(/phase:\s*null/.test(relicStep), 'relic overlay does not invent a non-existent relic phase');
+ check(/data\.to\s*===\s*['"]gathering['"]/.test(relicStep), 'relic step waits for the real gathering transition');
+@@ -257,6 +259,156 @@
+     check(skipped.saveData.tutorialCompleted === true && skipped.saveCalls === 1, 'skip uses the same persisted completion owner');
+ }
+ 
++
++function homeFixture() {
++    function element(parentElement = null) {
++        const classes = new Set();
++        return {
++            parentElement,
++            nextElementSibling: null,
++            style: {},
++            classList: {
++                contains: name => classes.has(name),
++                toggle: (name, enabled) => enabled ? classes.add(name) : classes.delete(name),
++            },
++            append(child) { child.parentElement = this; child.nextElementSibling = null; },
++            before(sibling) { sibling.parentElement = this.parentElement; sibling.nextElementSibling = this; },
++            remove() { this.parentElement = null; },
++            focus() { document.activeElement = this; },
++        };
++    }
++    const body = element();
++    const home = element(body);
++    const start = element(element(home));
++    const card = element(body);
++    const overlay = element(body);
++    const highlight = element(body);
++    const caption = element(card);
++    const next = element(element(card));
++    const skip = element(caption);
++    const content = element(card);
++    const elements = new Map([
++        ['tutorial-overlay', overlay], ['tutorial-highlight', highlight], ['tutorial-card', card],
++        ['tutorial-step-indicator', element(caption)], ['tutorial-next-btn', next],
++        ['tutorial-skip-btn', skip], ['tutorial-content', content],
++    ]);
++    const doc = {
++        body,
++        getElementById: id => elements.get(id) || null,
++        querySelector: selector => selector === '#phase-meta .meta-content > button[onclick="game.meta_startRun()"]' ? start : null,
++    };
++    const visible = el => {
++        for (let node = el; node; node = node.parentElement) {
++            if (node.style.display === 'none') return false;
++            if (node === body) return true;
++        }
++        return false;
++    };
++    const game = createTutorialGame({
++        _tutorialCardEl: card,
++        _tutorialHighlightEl: highlight,
++        _tutorialOverlayEl: overlay,
++        _tutorial_positionCard() {},
++        phase_switchPhase(to) {
++            const from = this.phase;
++            this.phase = to;
++            eventBus.emit(EVENT_TYPES.PHASE_CHANGED, { from, to });
++            // The production phase renderer displays only the current container.
++            home.style.display = to === 'meta' ? 'flex' : 'none';
++        },
++    });
++    game._tutorial_removeDOM = tutorial_system._tutorial_removeDOM.bind(game);
++    return { doc, game, body, card, content, highlight, next, overlay, skip, start, visible };
++}
++
++for (const viewStartHint of [false, true]) {
++    const { doc, game, body, card, content, highlight, next, overlay, skip, start, visible } = homeFixture();
++    const priorDocument = globalThis.document;
++    const phaseListeners = eventBus.listenerCount(EVENT_TYPES.PHASE_CHANGED);
++    const relicListeners = eventBus.listenerCount('tutorial:relic_shown');
++    const updateCard = game._tutorial_updateCard;
++    let relicRenders = 0;
++    game._tutorial_updateCard = (step, index) => {
++        if (step.id === 'relic_selection') relicRenders += 1;
++        if (step.homeHint) updateCard(step, index);
++    };
++
++    try {
++        globalThis.document = doc;
++        game.tutorial_start();
++        check(card.nextElementSibling === start && card.classList.contains('is-home-hint') && visible(card),
++            'welcome mounts before the real start button in the home content flow');
++        if (viewStartHint) {
++            next.onclick();
++            check(doc.activeElement === start && !visible(next) && game._tutorialStepIndex === 1,
++                'viewing the start hint moves focus to real start and clears the view action');
++        }
++        const expectedStep = viewStartHint ? 1 : 0;
++        const expectedCopy = content.innerHTML;
++        game._lastRelicSelectionOptions = { source: 'debug_pick_any_relic' };
++        eventBus.emit('tutorial:relic_shown');
++        check(game._tutorialStepIndex === expectedStep && relicRenders === 0,
++            'a non-opening relic source cannot advance the home lesson');
++
++        for (const phase of ['truth_book', 'shop', 'training']) {
++            game.phase_switchPhase(phase);
++            check(![card, next, skip, overlay, highlight].some(visible),
++                phase + ' hides the home card, its controls, the mask and the highlight');
++            game._lastRelicSelectionOptions = { source: 'run_start' };
++            eventBus.emit('tutorial:relic_shown');
++            check(game._tutorialStepIndex === expectedStep, phase + ' cannot advance with a stale run_start source');
++            game.phase_switchPhase('meta');
++            check(game._tutorialCardEl === card && card.nextElementSibling === start && visible(card)
++                && game._tutorialStepIndex === expectedStep && content.innerHTML === expectedCopy,
++                phase + ' return restores the same card and step');
++        }
++
++        eventBus.emit('tutorial:relic_shown');
++        eventBus.emit('tutorial:relic_shown');
++        check(game._tutorialStepIndex === 2 && relicRenders === 1 && card.parentElement === body
++            && !card.classList.contains('is-home-hint') && visible(card),
++            'opening relic advances either home step once and moves the original card to body');
++        check(eventBus.listenerCount('tutorial:relic_shown') === relicListeners,
++            'the opening relic listener is removed when either home step ends');
++
++        game.phase_switchPhase('gathering');
++        check(game._tutorialStepIndex === 3, 'the relic lesson advances immediately to gathering');
++        eventBus.emit('workshop:launched');
++        check(visible(card) && content.innerHTML.includes('元素钉'), 'launch switches the card to the observation hint');
++        eventBus.emit('workshop:settled');
++        check(!visible(card), 'workshop settlement clears the hint for the result controls');
++
++        game.tutorial_skipAll();
++        game.tutorial_skipAll();
++        check(game.saveCalls === 1 && game.saveData.tutorialCompleted && !visible(card)
++            && eventBus.listenerCount(EVENT_TYPES.PHASE_CHANGED) === phaseListeners
++            && eventBus.listenerCount('workshop:launched') === 0
++            && eventBus.listenerCount('workshop:settled') === 0,
++            'skip removes the card and the step listeners and persists once');
++    } finally {
++        game.tutorial_end();
++        if (priorDocument === undefined) delete globalThis.document;
++        else globalThis.document = priorDocument;
++    }
++}
++
++{
++    const { doc, game, card, visible } = homeFixture();
++    const priorDocument = globalThis.document;
++    const listeners = eventBus.listenerCount('tutorial:relic_shown');
++    try {
++        globalThis.document = doc;
++        game.tutorial_start();
++        game.tutorial_skipAll();
++        check(!game._tutorialActive && !visible(card) && eventBus.listenerCount('tutorial:relic_shown') === listeners,
++            'skipping directly from welcome unregisters the opening relic wait');
++    } finally {
++        game.tutorial_end();
++        if (priorDocument === undefined) delete globalThis.document;
++        else globalThis.document = priorDocument;
++    }
++}
++
+ console.log('');
+ console.log('===================================================');
+ console.log(`  Result: ${passed}/${passed + failed} passed`);
+diff --git a/.cursor/rules/tutorial_system.md b/.cursor/rules/tutorial_system.md
+--- a/.cursor/rules/tutorial_system.md
++++ b/.cursor/rules/tutorial_system.md
+@@ -1,7 +1,7 @@
+ # 新手教程系统规范 (tutorial_system.md)
+ 
+ ## 1. 模块概述
+-`tutorial_system.js` 负责管理《回声炼金师》的新手引导流程。它通过「全屏遮罩 + 元素高亮 + 步骤卡片」的方式，引导首次进入游戏的玩家了解核心玩法。
++`tutorial_system.js` 负责管理《回声炼金师》的新手引导流程。首页以紧邻「开始炼成」的文流提示介绍开局，局内按当前操作显示步骤卡片。
+ 
+ ## 2. 核心架构与设计原则
+ - **独立子系统**：遵循全局规范的组合模式，通过 `bind(this)` 注入到 `Game` 实例。
+@@ -28,6 +28,8 @@
+ ## 4. 教程步骤配置 (TUTORIAL_STEPS)
+ 所有教程步骤通过常量数组 `TUTORIAL_STEPS` 静态配置，每个步骤对象包含以下属性：
+ - `id` (string): 步骤唯一标识。
++- `homeHint` (boolean): 将提示卡放到首页真实开始按钮前，随首页容器显隐。
++- `nextLabel` (string|null): 首页主动查看下一条提示的次要按钮文案。
+ - `phase` (string|null): 触发该步骤所需的游戏阶段。
+ - `targetId` (string|null): 需要高亮的 DOM 元素 ID（为 `null` 时显示全屏半透明遮罩）。
+ - `highlightSelector` (string|null): 优先使用的高亮元素 CSS 选择器。
+@@ -40,8 +42,8 @@
+ 
+ 当前教程共有五步。
+ 
+-1. `welcome`
+-2. `start_run`（卡片按高亮按钮上方定位，等待 `tutorial:relic_shown`）
++1. `welcome` 显示首次炼成提示，可直接开始，也可主动查看开局提示。
++2. `start_run` 在同一位置显示开局说明。两步都等待 `tutorial:relic_shown`，只有当前处于 `meta` 且遗物选择来源为 `run_start` 才进入遗物步。
+ 3. `relic_selection`（等待 `PHASE_CHANGED -> gathering`）
+ 4. `gathering_intro`（等待 `PHASE_CHANGED -> combat`）
+ 5. `combat_intro` 在实际消耗弹药并发出 `UI_AMMO_FIRED` 时调用 `tutorial_complete()`，当帧移除教学卡，让玩家看见第一发命中。新手局继续按五回合规则运行。
+@@ -60,7 +62,7 @@
+ ## 6. 注意事项与修改规范
+ - **重开教程入口唯一性**：重开教程的入口**仅在主页（`#phase-meta`）**提供，即主页底部的「重新开始教程」按钮。不在暂停菜单、设置面板或其他局内界面提供此入口，避免在局内状态下重开教程导致流程断裂。
+ - **主页按钮调用规范**：主页按钮应调用 `tutorial_restartFromHome()`，而非直接调用 `tutorial_start()`。
+-- **开始按钮不得被遮挡**：`start_run` 必须相对高亮按钮放在上方并保留点击间隙；不得使用会在 720px 高度覆盖按钮中心的底部固定卡片。
++- **首页教学位置**：两条首页提示共用插在真实开始按钮前、宽度最多 310px 的文流卡片。离开首页时，卡片及其控件随首页容器隐藏，返回同一步时复用同一张卡片。首页两步的遮罩、高亮始终隐藏。进入遗物步骤时原卡移回 `body`。
+ - **启动竞态**：禁止使用未持有句柄的固定 800ms/400ms `setTimeout`。初始化与重开均由 `_tutorial_scheduleStart()` 安排到下一次绘制，并由 `_tutorial_cancelPendingStart()` 统一取消。
+ - **设备文案**：遗物卡在桌面是单击确认；`(pointer: coarse)` 设备是首次轻触预览、再次轻触确认。步骤内容允许使用函数按设备生成 HTML，不得用同一条“两次点击”文案覆盖桌面。
+ - 研磨教学使用台面的真实落点标记和「投下 3 枚」按钮。点击盘面选位后玩家仍可打开编辑器，只有明确投下才能启动弹珠。首发教学需为弹膛、供弹轨、符文槽和实际瞄准留出空间。
+@@ -79,8 +81,8 @@
+ node tests/validate_phase_contracts.mjs
+ ```
+ 
+-专项 T1 覆盖启动取消、phase 失效、重复重开、跳过、真实步骤序列、监听幂等清理、设备文案、落点选择与投放的区分、单一完成写入。桌面与 390×844 的全新存档均须经研磨到首次发射，并检查完成教程后的持久化。
++专项 T1 覆盖启动取消、来回切换首页容器并保留步骤、错误来源和阶段拒绝、两个首页步骤各自直达遗物一次、重复重开、跳过、监听幂等清理、设备文案、落点选择与投放的区分、单一完成写入。桌面与 390×844 的全新存档均须经研磨到首次发射，并检查完成教程后的持久化。
+ 
+-像素模式下，开始按钮高亮用无模糊的外遮罩。遗物选择步移除遮罩以便触摸卡片。桌面和触屏的真实点击与前后像素采样见 `tests/pixel_touch_controls.py`。
++首页提示及遗物选择步均隐藏遮罩。桌面和触屏的真实点击与前后像素采样见 `tests/pixel_touch_controls.py`。
+ 
+ 首发提示以卡片实测高度判断上、下留白。短屏优先选首波敌人与炮台之间的空行，按实际敌人边缘和当前视口重新定位。瞄准期间盘面尺寸固定，正文允许触摸穿过。
+diff --git a/.cursor/rules/auto_index/src_tutorial_system_js_index.md b/.cursor/rules/auto_index/src_tutorial_system_js_index.md
+--- a/.cursor/rules/auto_index/src_tutorial_system_js_index.md
++++ b/.cursor/rules/auto_index/src_tutorial_system_js_index.md
+@@ -1,6 +1,6 @@
+ # src\tutorial_system.js 函数索引
+ 
+-> 自动生成于 2026-12-03 | 总行数: 847 | 函数数: 20 | 语言: javascript
++> 自动生成于 2026-12-03 | 总行数: 877 | 函数数: 21 | 语言: javascript
+ > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
+ 
+ ## 函数列表
+@@ -22,6 +22,7 @@
+ | _tutorial_createDOM | method | `_tutorial_createDOM()` |  |
+ | _tutorial_removeDOM | method | `_tutorial_removeDOM()` |  |
+ | _tutorial_showStep | method | `_tutorial_showStep(index)` |  |
++| _tutorial_bindHomeHint | method | `_tutorial_bindHomeHint()` |  |
+ | _tutorial_bindGatheringFeedback | method | `_tutorial_bindGatheringFeedback()` |  |
+ | _tutorial_updateCard | method | `_tutorial_updateCard(step, index)` |  |
+ | _tutorial_resolveContent | method | `_tutorial_resolveContent(step)` |  |
