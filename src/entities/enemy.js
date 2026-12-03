@@ -28,6 +28,8 @@ import { getBossVulnerabilityOverlayPath, resolveBossVulnerabilityStateId } from
 import { isPixelArtMode } from '../render/art_mode.js';
 import { pxDrawEnemy } from '../pixel/enemy_render.js';
 import { showEnemyTransfer } from '../pixel/enemy_links.js';
+import { drawEnemyHealingFeedback } from '../render/enemy_healing_feedback.js';
+import { recordEnemyHealing, rememberFrostSeamSource, frostSeamSource, tickEnemyHealing } from '../combat/enemy_healing.js';
 
 const TELEGRAPH_ICON_AFFIX_BY_KEY = {
     devourer_maw: 'devour',
@@ -829,6 +831,7 @@ class Enemy {
 
     update(timeScale, game) {
         if (!this.active) return;
+        tickEnemyHealing(this, game, timeScale);
         this._tickExplosionKnockback(timeScale);
         if (this.bossType === 'devourer') this._ensureDevourerBodyCollisionShape();
 
@@ -2125,6 +2128,7 @@ class Enemy {
         target._glaciesFrostSeamReduction = Math.max(0, Math.min(0.85, cfg.frostSeamDamageReduction ?? 0.35));
         target._glaciesFrostSeamPulseTimer = Math.max(target._glaciesFrostSeamPulseTimer || 0, 24);
         target._glaciesFrostSeamOwnerId = 'glacies';
+        rememberFrostSeamSource(target, this);
         this._markGlaciesFrostSeamTarget(target);
 
         const shieldCharges = Math.max(0, Math.floor(cfg.frostSeamShieldCharges || 0));
@@ -2182,10 +2186,9 @@ class Enemy {
         this._glaciesFrostSeamPulseTimer = Math.max(this._glaciesFrostSeamPulseTimer || 0, 16);
         if (heal > 0 && this.hp < this.maxHp) {
             if (this.hp > this.greenHp) this.greenHp = this.hp;
+            const hpBefore = this.hp;
             this.hp = Math.min(this.maxHp, this.hp + heal);
-            if (game && typeof game.spawn_createFloatingText === 'function') {
-                game.spawn_createFloatingText(this.pos.x, this.pos.y - this.height / 2 - 18, `缝合+${heal}`, '#a5f3fc', 12);
-            }
+            recordEnemyHealing(game, frostSeamSource(this), this, hpBefore, heal, 'frostSeam');
         }
         this.frostSeamTurns = Math.max(0, (this.frostSeamTurns || 0) - 1);
         if (this.frostSeamTurns <= 0) {
@@ -2977,7 +2980,9 @@ class Enemy {
             frostGain += absorbed.frostGain || 0;
             pairedGain += absorbed.shieldAmount || 0;
             const heal = Math.max(1, Math.ceil((victim.maxHp || victim.hp || 1) * healPct));
+            const hpBefore = this.hp;
             this.hp = Math.min(this.maxHp, (this.hp || 0) + heal);
+            recordEnemyHealing(game, this, this, hpBefore, heal, 'digest');
             if (shieldGain > 0 && typeof this._grantShieldLayer === 'function') {
                 this._grantShieldLayer(shieldGain);
             }
@@ -3377,8 +3382,10 @@ class Enemy {
                     : afx.regenPercent;
                 const heal = Math.floor(this.maxHp * regenPercent * selfRegenMult) || 1;
                 if(this.hp < this.maxHp) {
+                    const hpBefore = this.hp;
                     this.hp = Math.min(this.maxHp, this.hp + heal);
-                    game.spawn_createFloatingText(this.pos.x, this.pos.y - 30, `+${heal}`, '#4ade80');
+                    recordEnemyHealing(game, this, this, hpBefore, heal, 'regen');
+
                     game.spawn_createParticle(this.pos.x, this.pos.y, '#4ade80', 'spark');
                     game.spawn_createAffixSkillVFX(this.pos.x, this.pos.y, 'regen', {
                         isBoss: this.type === 'boss', isElite: this.isElite
@@ -3402,16 +3409,10 @@ class Enemy {
                         const healAmt = Math.ceil(other.maxHp * afx.healerPercent);
                         // [修复] 回血前同步 greenHp，确保动画正常触发
                         if (other.hp > other.greenHp) other.greenHp = other.hp;
+                        const hpBefore = other.hp;
                         other.hp = Math.min(other.maxHp, other.hp + healAmt);
-                        // 被治疗目标：多个粉绿火花粒子 + 治疗数字
-                        for (let _i = 0; _i < 4; _i++) {
-                            game.spawn_createParticle(
-                                other.pos.x + (Math.random() - 0.5) * other.width,
-                                other.pos.y + (Math.random() - 0.5) * other.height * 0.5,
-                                Math.random() < 0.5 ? '#f472b6' : '#86efac', 'spark'
-                            );
-                        }
-                        game.spawn_createFloatingText(other.pos.x, other.pos.y - 20, `❤️+${healAmt}`, '#f472b6');
+                        const actualHeal = recordEnemyHealing(game, this, other, hpBefore, healAmt, 'healer');
+                        if (actualHeal <= 0) return;
                         showEnemyTransfer(game, this, other, 'heal');
                         healedCount++;
                     }
@@ -3419,8 +3420,7 @@ class Enemy {
                 if (healedCount > 0) {
                     if (typeof this._viridisRecordHeal === 'function') this._viridisRecordHeal(game, healedCount);
                     audio.playEffect('regen');
-                    // 扩散治疗波：以治疗范围为参数，明确展示治疗覆盖范围
-                    game.spawn_createHealWave(this.pos.x, this.pos.y, range);
+                    // Effective healing is shown at each entity rim; no full-area wash.
                     game.spawn_createAffixSkillVFX(this.pos.x, this.pos.y, 'regen', {
                         isBoss: this.type === 'boss', isElite: this.isElite
                     });
@@ -3654,8 +3654,10 @@ class Enemy {
                     : afx.regenPercent;
                 const heal = Math.floor(this.maxHp * regenPercent * selfRegenMult) || 1;
                 if(this.hp < this.maxHp) {
+                    const hpBefore = this.hp;
                     this.hp = Math.min(this.maxHp, this.hp + heal);
-                    game.spawn_createFloatingText(this.pos.x, this.pos.y - 30, `+${heal}`, '#4ade80');
+                    recordEnemyHealing(game, this, this, hpBefore, heal, 'regen');
+
                     game.spawn_createParticle(this.pos.x, this.pos.y, '#4ade80', 'spark');
                     if (typeof this._viridisRecordHeal === 'function') this._viridisRecordHeal(game, 1);
                     audio.playEffect('regen');
@@ -3676,16 +3678,10 @@ class Enemy {
                         const healAmt = Math.ceil(other.maxHp * afx.healerPercent);
                         // [修复] 回血前同步 greenHp，确保动画正常触发
                         if (other.hp > other.greenHp) other.greenHp = other.hp;
+                        const hpBefore = other.hp;
                         other.hp = Math.min(other.maxHp, other.hp + healAmt);
-                        // 被治疗目标：多个粉绿火花粒子 + 治疗数字
-                        for (let _i = 0; _i < 4; _i++) {
-                            game.spawn_createParticle(
-                                other.pos.x + (Math.random() - 0.5) * other.width,
-                                other.pos.y + (Math.random() - 0.5) * other.height * 0.5,
-                                Math.random() < 0.5 ? '#f472b6' : '#86efac', 'spark'
-                            );
-                        }
-                        game.spawn_createFloatingText(other.pos.x, other.pos.y - 20, `❤️+${healAmt}`, '#f472b6');
+                        const actualHeal = recordEnemyHealing(game, this, other, hpBefore, healAmt, 'healer');
+                        if (actualHeal <= 0) return;
                         showEnemyTransfer(game, this, other, 'heal');
                         healedCount++;
                     }
@@ -3694,8 +3690,7 @@ class Enemy {
                 if (healedCount > 0) {
                     if (typeof this._viridisRecordHeal === 'function') this._viridisRecordHeal(game, healedCount);
                     audio.playEffect('regen');
-                    // 扩散治疗波：以治疗范围为参数，明确展示治疗覆盖范围
-                    game.spawn_createHealWave(this.pos.x, this.pos.y, range);
+                    // Effective healing is shown at each entity rim; no full-area wash.
                     game.spawn_createAffixSkillVFX(this.pos.x, this.pos.y, 'regen', {
                         isBoss: this.type === 'boss', isElite: this.isElite
                     });
@@ -4110,10 +4105,17 @@ class Enemy {
             }
             case 'heal': {
                 const heal = Math.max(1, Math.ceil(this.maxHp * (cfg.orbitHealPct || 0.05)));
+                const hpBefore = this.hp;
                 this.hp = Math.min(this.maxHp, this.hp + heal);
+                recordEnemyHealing(game, this, this, hpBefore, heal, 'orbit');
                 const wounded = this._getOuroborosEchoes(game).filter(e => e.hp < e.maxHp).sort((a, b) => (a.hp / a.maxHp) - (b.hp / b.maxHp))[0];
-                if (wounded) wounded.hp = Math.min(wounded.maxHp, wounded.hp + Math.ceil(wounded.maxHp * 0.18));
-                game.spawn_createFloatingText?.(this.pos.x, this.pos.y - 42, `附环愈+${heal}`, color, 12);
+                if (wounded) {
+                    const beforeEcho = wounded.hp;
+                    const echoHeal = Math.ceil(wounded.maxHp * 0.18);
+                    wounded.hp = Math.min(wounded.maxHp, wounded.hp + echoHeal);
+                    recordEnemyHealing(game, this, wounded, beforeEcho, echoHeal, 'orbit');
+                }
+
                 return { action, heal, healedEcho: !!wounded };
             }
             case 'summon': {
@@ -4135,7 +4137,9 @@ class Enemy {
                     const shieldGain = Math.max(1, (victim.shieldCharges || 0) + 1);
                     const heal = Math.max(1, Math.ceil(victim.maxHp * 0.5));
                     victim.takeDamage(99999);
+                    const hpBefore = this.hp;
                     this.hp = Math.min(this.maxHp, this.hp + heal);
+                    recordEnemyHealing(game, this, this, hpBefore, heal, 'digest');
                     this._grantShieldLayer(shieldGain);
                     game.spawn_createFloatingText?.(this.pos.x, this.pos.y - 42, `附环噬+${shieldGain}`, color, 12);
                     game.spawn_createShockwave?.(this.pos.x, this.pos.y, color);
@@ -5427,6 +5431,7 @@ class Enemy {
         // [像素风] 程序化磨石精灵 + 固定四角读数（src/pixel/enemy_render.js）
         if (isPixelArtMode()) {
             pxDrawEnemy(ctx, this);
+            drawEnemyHealingFeedback(ctx, this, globalThis.window?.game);
             return;
         }
         ctx.save();
@@ -8605,6 +8610,7 @@ class Enemy {
             ctx.restore();
         }
 
+        drawEnemyHealingFeedback(ctx, this, globalThis.window?.game);
     }
 
     addSwordMark(amount = 1) {
@@ -12214,8 +12220,10 @@ class Enemy {
             // regen：再生一次
             if (list.includes('regen') && other.hp < other.maxHp) {
                 const heal = Math.floor(other.maxHp * (afx.regenPercent || 0.2)) || 1;
+                const hpBefore = other.hp;
                 other.hp = Math.min(other.maxHp, other.hp + heal);
-                game.spawn_createFloatingText(other.pos.x, other.pos.y - 30, `+${heal}`, '#4ade80');
+                recordEnemyHealing(game, other, other, hpBefore, heal, 'echoRegen');
+
                 didEcho = true;
             }
             // healer：对邻居再治疗一次（治疗本人不结算，仅周围）
@@ -12225,7 +12233,9 @@ class Enemy {
                     if (t !== other && t.active && t.hp < t.maxHp && other.pos.dist(t.pos) < range2) {
                         const healAmt = Math.ceil(t.maxHp * (afx.healerPercent || 0.12));
                         if (t.hp > t.greenHp) t.greenHp = t.hp;
+                        const hpBefore = t.hp;
                         t.hp = Math.min(t.maxHp, t.hp + healAmt);
+                        recordEnemyHealing(game, other, t, hpBefore, healAmt, 'echoHealer');
                         didEcho = true;
                     }
                 });

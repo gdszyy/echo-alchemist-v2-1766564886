@@ -1,13 +1,15 @@
 import { eventBus, EVENT_TYPES } from './event_bus.js';
 import { audio } from './audio.js';
 import { RUNE_DB, RUNEWORD_DB, STAT_DISPLAY } from './rune_config.js';
-import { CONFIG, META_SHOP_CONFIG, RELIC_DB, BOSS_DB, ENEMY_CURVE_CONFIG, setDeepValue } from './config.js';
+import { CONFIG, META_SHOP_CONFIG, RELIC_DB, BOSS_DB, ENEMY_CURVE_CONFIG } from './config.js';
+import { applyMetaUpgradeLevels, metaUpgradeLevel } from './meta_upgrades.js';
 import { getAmmoIconSrcByKey, getBossPreviewIconSrc, getRelicIconSrc, getLootCapsuleSrc } from './bitmap_icons.js';
 import { buildPixelAmmoCard } from './pixel/dom_cards.js';
 import { pxIconHtml } from './pixel/icon_html.js';
+import { createRegrindEntry } from './ui/regrind_entry.js';
 import { getAmmoReadabilityProfile } from './utils/ammo_readability.js';
 import { canCycleCombatAmmo } from './combat/ammo_magazine.js';
-import { getBossDisplayName, getBossPreviewInfo, getBossShortName, normalizeBossKey } from './utils/boss_schedule_utils.js';
+import { getBossDisplayName, getBossPreviewInfo, getBossShortName } from './utils/boss_schedule_utils.js';
 import {
     MODULE_DEFS,
     getModuleSpan,
@@ -32,6 +34,7 @@ import {
     getWorkshopEditorEntryBlockReason,
     previewSlotOperation,
 } from './ui/workshop_editor.js';
+import { workshopQueuedMetrics } from './ui/workshop_regrind_hud.js';
 
 function _escapeHtml(value) {
     return String(value ?? '')
@@ -53,11 +56,10 @@ function _getStatLabel(statKey) {
 }
 
 function _getNextBossThreatInfo(game) {
-    const activeBoss = (game?.enemies || []).find(enemy =>
-        enemy && enemy.active && !enemy.isDead && enemy.hp > 0 && enemy.type === 'boss'
-    );
-    if (activeBoss) {
-        const bossId = normalizeBossKey(activeBoss.bossType || activeBoss.bossId || activeBoss.id);
+    const preview = getBossPreviewInfo(game, ENEMY_CURVE_CONFIG);
+    if (!preview) return null;
+    const { bossId, known, nextRound, turnsUntil } = preview;
+    if (preview.activeBoss) {
         const name = getBossShortName(bossId, CONFIG.balance?.bossConfigs, BOSS_DB);
         return {
             state: 'active',
@@ -69,10 +71,6 @@ function _getNextBossThreatInfo(game) {
         };
     }
 
-    const preview = getBossPreviewInfo(game, ENEMY_CURVE_CONFIG);
-    if (!preview) return null;
-
-    const { bossId, known, nextRound, turnsUntil } = preview;
     const shortName = known ? getBossShortName(bossId, CONFIG.balance?.bossConfigs, BOSS_DB) : '未知';
     const label = turnsUntil <= 0
         ? (known ? '本回合' : '未知')
@@ -771,6 +769,7 @@ export const ui_system = {
         const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
         if (!force && this._combatStatusUpdatedAt && now - this._combatStatusUpdatedAt < 180) return;
         this._combatStatusUpdatedAt = now;
+        this._regrindEntry?.update();
 
         const cycleButton = this._hudAmmoCycleButton;
         if (!this.pixelArtMode && cycleButton?.isConnected) {
@@ -1134,7 +1133,6 @@ export const ui_system = {
         if (typeof marbleDef.normalizeRuneSlots === 'function') marbleDef.normalizeRuneSlots();
         if (Array.isArray(this.runeInventory) && inventoryIndex >= 0) {
             this.runeInventory.splice(inventoryIndex, 1);
-            if (this.saveData) this.saveData.runeInventory = (this.runeInventory || []).slice();
         }
         this.selectionInjectedRune = null;
         this.ui_updateRuneCountDisplay();
@@ -1468,7 +1466,12 @@ export const ui_system = {
         if (labelEl) labelEl.innerText = '子弹替换';
         if (subtitleEl) {
             subtitleEl.style.display = 'block';
-            subtitleEl.innerText = '选择最终进入战斗的 ' + maxSelect + ' 枚子弹';
+            const allAmmo = [...newRecipes, ...chargedRecipes];
+            const selectedAmmo = selectedIndices.map(index => allAmmo[index]).filter(Boolean);
+            subtitleEl.innerText = ctx.workshopPackComparison
+                ? `已选 ${selectedAmmo.length}/${maxSelect} 槽。确认后结束临时覆盖。
+${workshopQueuedMetrics(this, selectedAmmo)}`
+                : '选择最终进入战斗的 ' + maxSelect + ' 枚子弹';
         }
         if (countEl) countEl.innerText = String(selectedIndices.length);
         if (requiredEl) requiredEl.innerText = String(maxSelect);
@@ -1930,16 +1933,15 @@ export const ui_system = {
         }
     },
 
-    _meta_ensureResourceStore() {
-        if (!this.saveData) this.saveData = {};
-        if (!this.saveData.resources || typeof this.saveData.resources !== 'object') {
-            this.saveData.resources = {};
+    _meta_ensureResourceStore(account = (this.saveData ||= {})) {
+        if (!account.resources || typeof account.resources !== 'object') {
+            account.resources = {};
         }
 
-        const resources = this.saveData.resources;
+        const resources = account.resources;
         const storedFragments = Number(resources.rune_fragments || 0);
-        const legacyFragments = Number(this.saveData.runeFragments || 0);
-        const legacyCurrency = Number(this.saveData.currency || 0);
+        const legacyFragments = Number(account.runeFragments || 0);
+        const legacyCurrency = Number(account.currency || 0);
         let canonicalFragments = storedFragments;
         if (!storedFragments && (legacyFragments || legacyCurrency)) {
             canonicalFragments = legacyFragments + legacyCurrency;
@@ -1947,62 +1949,35 @@ export const ui_system = {
             canonicalFragments = Math.max(storedFragments, legacyFragments, legacyCurrency);
         }
         resources.rune_fragments = Math.max(0, Math.floor(canonicalFragments || 0));
-        this.saveData.runeFragments = resources.rune_fragments;
-        this.saveData.currency = resources.rune_fragments;
+        account.runeFragments = resources.rune_fragments;
+        account.currency = resources.rune_fragments;
         return resources;
     },
 
-    _meta_getRuneInventoryResourceCount(resourceId) {
-        const resource = META_SHOP_CONFIG.resources[resourceId];
-        if (!resource || !resource.element) return 0;
-        const runeById = new Map((RUNE_DB || []).map(r => [r.id, r]));
-        return (this.runeInventory || this.saveData?.runeInventory || []).reduce((count, item) => {
-            const runeId = typeof item === 'string' ? item : item?.id;
-            const rune = runeById.get(runeId);
-            return count + (rune && rune.element === resource.element ? 1 : 0);
-        }, 0);
-    },
-
-    meta_getResourceCount(resourceId) {
-        const resources = this._meta_ensureResourceStore();
+    meta_getResourceCount(resourceId, account) {
+        const resources = this._meta_ensureResourceStore(account);
         const stored = Math.max(0, Math.floor(Number(resources[resourceId] || 0)));
-        return stored + this._meta_getRuneInventoryResourceCount(resourceId);
+        return stored;
     },
 
     meta_spendResource(resourceId, amount) {
-        const cost = Math.max(0, Math.floor(Number(amount || 0)));
-        const resources = this._meta_ensureResourceStore();
-        if (this.meta_getResourceCount(resourceId) < cost) return false;
-
-        if (resourceId === 'rune_fragments') {
-            resources.rune_fragments = Math.max(0, (resources.rune_fragments || 0) - cost);
-            this.saveData.runeFragments = resources.rune_fragments;
-            this.saveData.currency = resources.rune_fragments;
-        } else {
-            let remaining = cost;
-            const fromStored = Math.min(resources[resourceId] || 0, remaining);
-            resources[resourceId] = (resources[resourceId] || 0) - fromStored;
-            remaining -= fromStored;
-            if (remaining > 0) {
-                const resource = META_SHOP_CONFIG.resources[resourceId];
-                const runeById = new Map((RUNE_DB || []).map(r => [r.id, r]));
-                const inventory = (this.runeInventory || this.saveData?.runeInventory || []).slice();
-                for (let i = inventory.length - 1; i >= 0 && remaining > 0; i--) {
-                    const runeId = typeof inventory[i] === 'string' ? inventory[i] : inventory[i]?.id;
-                    const rune = runeById.get(runeId);
-                    if (rune && rune.element === resource?.element) {
-                        inventory.splice(i, 1);
-                        remaining--;
-                    }
-                }
-                this.runeInventory = inventory;
-                if (this.saveData) this.saveData.runeInventory = inventory.slice();
-                this.ui_updateRuneCountDisplay();
-            }
-        }
-
+        if (!this._meta_deductResource(resourceId, amount)) return false;
         this.sys_saveData();
         this.ui_updateMetaCurrency();
+        return true;
+    },
+
+    _meta_deductResource(resourceId, amount, account = (this.saveData ||= {})) {
+        const cost = Math.max(0, Math.floor(Number(amount || 0)));
+        const available = this.meta_getResourceCount(resourceId, account);
+        if (available < cost) return false;
+
+        account.resources[resourceId] = available - cost;
+        if (resourceId === 'rune_fragments') {
+            account.runeFragments = account.resources.rune_fragments;
+            account.currency = account.resources.rune_fragments;
+        }
+
         return true;
     },
 
@@ -2069,6 +2044,7 @@ export const ui_system = {
         if (this.phase === 'meta') {
             this.meta_updateContinueButton();
         }
+        this._regrindEntry?.update();
         if (this.phase === 'selection') {
             if (this.replaceAmmoContext && this.replaceAmmoContext.active) {
                 this.ui_renderReplaceAmmoUI();
@@ -2138,6 +2114,7 @@ export const ui_system = {
         const isPC = window.innerWidth > 1024;
         const wasPC = document.body.classList.contains('pc-mode');
         document.body.classList.toggle('pc-mode', isPC);
+        this._regrindEntry?.update();
         const leftSidebar = document.getElementById('pc-left-sidebar');
         const rightSidebar = document.getElementById('pc-right-sidebar');
         const sidebarPhaseActive = ['gathering', 'combat', 'selection', 'training'].includes(this.phase);
@@ -2276,7 +2253,6 @@ export const ui_system = {
                 this.doubleAssimilationBoostRounds[marble.type] = Math.max(this.doubleAssimilationBoostRounds[marble.type] || 0, 1);
                 if (Array.isArray(this.runeInventory) && injected.inventoryIndex >= 0) {
                     this.runeInventory.splice(injected.inventoryIndex, 1);
-                    if (this.saveData) this.saveData.runeInventory = (this.runeInventory || []).slice();
                 }
                 this.ui_updateRuneCountDisplay();
                 const multiplier = (typeof CONFIG !== 'undefined' && CONFIG.gameplay.assimilationDoubleMultiplier) || 2;
@@ -2299,8 +2275,9 @@ export const ui_system = {
         this.phase_startGatheringPhase();
     },
 
-    meta_applyUpgrades() {
-        if (typeof this.sys_applyUpgrades === 'function') this.sys_applyUpgrades();
+    meta_applyUpgrades(temporaryLevels = this._runTemporaryGrant === undefined
+        ? this.saveData?.temporaryUpgrades : (this._runTemporaryGrant?.levels || {})) {
+        applyMetaUpgradeLevels(this.saveData?.upgrades, temporaryLevels);
     },
 
     meta_addCurrency(amount, resourceId = 'rune_fragments') {
@@ -2316,6 +2293,10 @@ export const ui_system = {
     },
 
     meta_startRun() {
+        const summary = this.sys_getRunStateSummary({ discardInvalid: false });
+        if (summary.valid && !window.confirm(
+            `另开新局会覆盖第 ${summary.round} 回合的进度。确定另开新局吗？`
+        )) return false;
         // [局内存档] 新开一局时清除旧存档
         this.sys_clearRunState();
         this.sys_resetGame();
@@ -2341,6 +2322,10 @@ export const ui_system = {
         btn.style.display = summary.valid ? 'block' : 'none';
         btn.disabled = !summary.valid;
         btn.setAttribute('aria-disabled', summary.valid ? 'false' : 'true');
+        const startLabel = document.getElementById('meta-start-label');
+        const startHint = document.getElementById('meta-start-hint');
+        if (startLabel) startLabel.textContent = summary.valid ? '另开新局' : '开始炼成';
+        if (startHint) startHint.hidden = summary.valid;
         const roundEl = btn.querySelector('.continue-round');
         if (roundEl) roundEl.textContent = summary.valid ? `第 ${summary.round} 回合` : '无有效存档';
         if (summary.valid) {
@@ -2369,6 +2354,10 @@ export const ui_system = {
     meta_buyUpgrade(upgradeId) {
         const upgrade = META_SHOP_CONFIG.upgrades.find(u => u.id === upgradeId);
         if (!upgrade) return false;
+        if (upgrade.unavailableReason) {
+            if (typeof showToast === 'function') showToast(`暂不可购买：${upgrade.unavailableReason}`);
+            return false;
+        }
         const debugShopDisabled = typeof localStorage !== 'undefined'
             && localStorage.getItem('echo_debug_shop') === '0';
         const debugShopEnabled = !debugShopDisabled && (
@@ -2397,10 +2386,10 @@ export const ui_system = {
         }
 
         const isTemporary = upgrade.temporary || false;
-        const store = isTemporary
-            ? (this.saveData.temporaryUpgrades ||= {})
-            : (this.saveData.upgrades ||= {});
-        const level = store[upgrade.id] || 0;
+        const levelsKey = isTemporary ? 'temporaryUpgrades' : 'upgrades';
+        const account = this.saveData;
+        const levels = { ...account[levelsKey] };
+        const level = metaUpgradeLevel(upgrade, levels);
         if (level >= upgrade.maxLevel) {
             if (typeof showToast === 'function') showToast('已达到最高等级');
             return false;
@@ -2408,18 +2397,34 @@ export const ui_system = {
 
         const cost = this.meta_calculateUpgradeCost(upgrade, level);
         const resourceId = upgrade.cost.resourceId || 'rune_fragments';
-        if (!this.meta_spendResource(resourceId, cost)) {
+        const nextAccount = { ...account, resources: { ...account.resources }, [levelsKey]: levels };
+        if (!this._meta_deductResource(resourceId, cost, nextAccount)) {
             if (typeof showToast === 'function') showToast('资源不足');
             return false;
         }
 
-        store[upgrade.id] = level + 1;
-        if (upgrade.effect && upgrade.effect.path) {
-            setDeepValue(CONFIG, upgrade.effect.path, upgrade.effect.valuePerLevel, upgrade.effect.type);
+        levels[upgrade.id] = level + 1;
+        if (isTemporary) {
+            nextAccount.temporaryUpgradeBatch = (account.temporaryUpgradeBatch || 0) + 1;
         }
-        this.sys_saveData();
-        if (typeof this.ui_renderShop === 'function') this.ui_renderShop();
-        if (typeof showToast === 'function') showToast(`已购买：${upgrade.name}`);
+        let persisted = false;
+        try {
+            persisted = this.sys_saveData(nextAccount) !== false;
+        } catch (error) {
+            console.error('[MetaShop] 购买存档失败:', error);
+        }
+        if (!persisted) {
+            if (typeof showToast === 'function') showToast('购买未保存，余额和等级已恢复。');
+            return false;
+        }
+
+        this.saveData = nextAccount;
+        this.meta_applyUpgrades();
+        this.ui_updateMetaCurrency();
+        if (typeof this.ui_renderShop === 'function') this.ui_renderShop({ focusUpgrade: upgrade.id });
+        if (typeof showToast === 'function') {
+            showToast(isTemporary ? `${upgrade.name}已购 · 下一局生效` : `${upgrade.name}已升至 ${level + 1} 级`);
+        }
         return true;
     },
 
@@ -2442,6 +2447,7 @@ export const ui_system = {
     ui_initEventListeners() {
         const confirmBtn = document.getElementById('confirm-selection-btn');
         if (confirmBtn) confirmBtn.onclick = () => this.ui_confirmSelection();
+        if (!this._regrindEntry) this._regrindEntry = createRegrindEntry(this, document, eventBus);
         window.addEventListener('resize', () => this.ui_updatePCLayout());
     },
 
@@ -2455,17 +2461,30 @@ export const ui_system = {
                 fateMomentContext: this.fateMomentContext ? { ...this.fateMomentContext } : null,
             }
             : { phase: 'meta' };
+        if (this._pauseTruthBookOpen) return false;
+        const fromPause = options.fromPause === true;
+        if (fromPause && !this._pauseMenuLeaseToken) return false;
         this.truthBookReturnState = options.returnState || defaultReturnState;
 
-        if (this.trainingGround && this.trainingGround.active && typeof this.trainingGround.exit === 'function') {
+        if (fromPause) {
+            // Keep the gameplay phase and its active lease throughout the book visit.
+            this._pauseTruthBookOpen = true;
+            const pause = document.getElementById('phase-pause');
+            if (pause) {
+                pause.style.display = 'none';
+                pause.style.pointerEvents = 'none';
+            }
+        } else if (this.trainingGround && this.trainingGround.active && typeof this.trainingGround.exit === 'function') {
             this.trainingGround.exit();
             this.truthBookReturnState = { phase: 'meta' };
         }
-        if (typeof this.phase_switchPhase === 'function') {
-            this.phase_switchPhase('truth_book');
-        } else {
-            this.phase = 'truth_book';
-            this.ui_updateUI();
+        if (!fromPause) {
+            if (typeof this.phase_switchPhase === 'function') {
+                this.phase_switchPhase('truth_book');
+            } else {
+                this.phase = 'truth_book';
+                this.ui_updateUI();
+            }
         }
 
         const panel = document.getElementById('phase-truth-book');
@@ -2474,6 +2493,14 @@ export const ui_system = {
             panel.style.pointerEvents = 'auto';
             panel.classList.remove('hidden-phase');
             panel.classList.add('active-phase');
+            panel.classList.toggle('is-from-pause', fromPause);
+        }
+        const close = document.getElementById('truth-book-close');
+        if (close) {
+            const label = fromPause ? '返回暂停' : '关闭真理之书';
+            close.textContent = fromPause ? label : '✕';
+            close.setAttribute('aria-label', label);
+            if (fromPause) close.focus({ preventScroll: true });
         }
         if (this.truthBook) {
             if (typeof this.truthBook.initUI === 'function') this.truthBook.initUI();
@@ -2482,6 +2509,7 @@ export const ui_system = {
     },
 
     ui_closeTruthBook() {
+        if (!this._pauseTruthBookOpen && this.phase !== 'truth_book') return false;
         if (this.truthBook) {
             this.truthBook.active = false;
             this.truthBook.currentEntry = null;
@@ -2492,7 +2520,18 @@ export const ui_system = {
             panel.style.display = 'none';
             panel.style.pointerEvents = 'none';
             panel.classList.add('hidden-phase');
-            panel.classList.remove('active-phase');
+            panel.classList.remove('active-phase', 'is-from-pause');
+        }
+        if (this._pauseTruthBookOpen) {
+            this._pauseTruthBookOpen = false;
+            this.truthBookReturnState = null;
+            const pause = document.getElementById('phase-pause');
+            if (pause) {
+                pause.style.display = 'flex';
+                pause.style.pointerEvents = 'auto';
+            }
+            document.getElementById('pause-truth-book-button')?.focus({ preventScroll: true });
+            return true;
         }
         const returnState = this.truthBookReturnState || { phase: 'meta' };
         this.truthBookReturnState = null;
@@ -2519,7 +2558,25 @@ export const ui_system = {
         }
     },
 
+    ui_handlePauseTruthBookKey(event) {
+        if (!this._pauseTruthBookOpen) return;
+        if (event.key === 'Escape') {
+            event.preventDefault();
+            event.stopPropagation();
+            this.ui_closeTruthBook();
+        } else if (event.key === 'Tab') {
+            const controls = Array.from(event.currentTarget.querySelectorAll('button:not([disabled]), input:not([disabled])'))
+                .filter(control => control.getClientRects().length > 0);
+            const boundary = event.shiftKey ? controls[0] : controls.at(-1);
+            if (event.target === boundary) {
+                event.preventDefault();
+                (event.shiftKey ? controls.at(-1) : controls[0]).focus();
+            }
+        }
+    },
+
     ui_openPause() {
+        if (this._pauseTruthBookOpen) return;
         // [BUGFIX #5] 暂停/设置面板的 DOM id 是 `phase-pause`，原代码错把它当成 `pause-overlay` 处理，
         // 导致点击「⚙️」按钮没有任何反应。这里改为正确的 id，并补上 hidden-phase / display 切换。
         const pause = document.getElementById('phase-pause');
@@ -2536,10 +2593,55 @@ export const ui_system = {
         pause.style.display = 'flex';
         pause.style.zIndex = '900';
         pause.style.pointerEvents = 'auto';
+        this.ui_setPauseSaveStatus('');
+        document.getElementById('pause-truth-book-button')?.focus({ preventScroll: true });
+        const schedule = this.sys_getRunShopScheduleState?.();
+        const merchant = document.getElementById('pause-merchant-status');
+        if (merchant) {
+            merchant.hidden = !schedule || schedule.hidden;
+            if (!merchant.hidden) {
+                merchant.textContent = !schedule.isActive ? `商人 · 第 ${schedule.nextRound} 回合到访`
+                    : schedule.remainingRounds === 1 ? '商人已到访 · 本回合结束后离开'
+                    : `商人已到访 · 至第 ${schedule.activeUntilRound} 回合结束`;
+            }
+        }
         if (typeof this.ui_syncPauseSettings === 'function') this.ui_syncPauseSettings();
     },
 
+    ui_setPauseSaveStatus(message) {
+        const status = document.getElementById('pause-save-status');
+        if (status) {
+            status.hidden = !message;
+            status.textContent = message;
+        }
+    },
+
+    ui_savePausedRun() {
+        const options = { pauseMenu: true };
+        if (!this._pauseMenuLeaseToken || this._pauseTruthBookOpen || !this.sys_getRunSavePoint(options)) {
+            this.ui_setPauseSaveStatus('此刻不能保存，请继续游戏，等本次行动结束。');
+            return false;
+        }
+        try {
+            if (this.sys_saveRunState(options) === true) return true;
+        } catch (error) {
+            console.error('[RunSave] 暂停存档失败:', error);
+        }
+        this.ui_setPauseSaveStatus('保存失败，仍在本局。');
+        return false;
+    },
+
+    ui_savePausedRunToMeta() {
+        if (!this.ui_savePausedRun()) return false;
+        this.sys_invalidateRunLifecycle('save_home');
+        this.ui?.closeDrawer?.();
+        this.ui_closePause();
+        this.phase_switchPhase('meta');
+        return true;
+    },
+
     ui_closePause() {
+        if (this._pauseTruthBookOpen) return false;
         const pause = document.getElementById('phase-pause');
         const token = this._pauseMenuLeaseToken;
         this._pauseMenuLeaseToken = null;

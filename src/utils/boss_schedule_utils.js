@@ -52,6 +52,7 @@ export function getNextBossRoundPreview(game, curveConfig = null) {
     if (!game) return null;
 
     const scheduledRound = Number(game._nextBossRound);
+    if (scheduledRound >= 9000) return null;
     if (Number.isFinite(scheduledRound) && scheduledRound > 0 && scheduledRound < 9000) {
         return scheduledRound;
     }
@@ -73,13 +74,26 @@ export function getNextBossRoundPreview(game, curveConfig = null) {
 }
 
 export function getBossPreviewInfo(game, curveConfig = null) {
-    const nextRound = getNextBossRoundPreview(game, curveConfig);
-    if (!nextRound) return null;
+    if (!game) return null;
+    const currentRound = Math.max(1, Number(game.round) || 1);
+    const boss = (game.enemies || []).find(enemy =>
+        enemy?.type === 'boss' && enemy.active && !enemy.isDead && enemy.hp > 0
+    );
+    const entityId = normalizeBossKey(boss?.bossType || boss?.bossId || boss?.id);
+    if (boss && !boss._pendingEntrance) {
+        return {
+            bossId: entityId, activeBoss: boss, currentRound, isBigBoss: !!boss.isBigBoss,
+            isPending: false, known: true, nextRound: null, turnsUntil: 0,
+        };
+    }
 
-    const currentRound = Math.max(1, Number(game?.round) || 1);
-    const pendingBossId = normalizeBossKey(game?._pendingBossSpawn?.bossId);
+    // A boss is allocated (and appended to history) before its entrance is shown.
+    const pendingBossId = entityId || normalizeBossKey(game._pendingBossSpawn?.bossId);
+    const nextRound = boss ? currentRound : getNextBossRoundPreview(game, curveConfig);
+    if (!nextRound || nextRound < currentRound
+        || (!pendingBossId && nextRound === game._lastBossSpawnRound)) return null;
     const isBigBoss = pendingBossId
-        ? !!game?._pendingBossSpawn?.isBigBoss
+        ? !!(boss?.isBigBoss ?? game._pendingBossSpawn?.isBigBoss)
         : (game?._isTutorialRun ? true : (game?._bossSpawnCount || 0) >= 4);
     const bossId = pendingBossId || predictBossIdFromHistory(game?.bossHistory, isBigBoss, curveConfig);
 
@@ -98,6 +112,6 @@ export function getBossPreviewInfo(game, curveConfig = null) {
         isPending: !!pendingBossId,
         known: [...history, ...defeated].includes(bossId),
         nextRound,
-        turnsUntil: Math.max(0, nextRound - currentRound),
+        turnsUntil: nextRound - currentRound,
     };
 }

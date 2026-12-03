@@ -361,13 +361,13 @@ class FortuneWheel {
         });
     }
 
-    spin(x, y, collectedAttributes, callback) {
+    spin(x, y, collectedAttributes, callback, random = Math.random) {
         this.pos = new Vec2(x, y);
         this.active = true;
         this.spinning = true;
         this.stopping = false;
         this.onFinish = callback;
-        this.velocity = 0.4 + Math.random() * 0.2;
+        this.velocity = 0.4 + random() * 0.2;
         this.angle = 0;
 
         // 构建扇区
@@ -787,11 +787,11 @@ class TriangleSideWheel {
      * 触发转盘旋转
      * @param {Function} callback - 结束回调，传入 multiplier
      */
-    spin(callback) {
+    spin(callback, random = Math.random) {
         if (this.spinning) return;
         this.spinning = true;
-        this.spinVelocity = 0.35 + Math.random() * 0.15;
-        this.angle = Math.random() * Math.PI * 2;
+        this.spinVelocity = 0.35 + random() * 0.15;
+        this.angle = random() * Math.PI * 2;
         this.onFinish = callback;
         this.triggered = true;
         this.cooldown = 90; // 触发后 90 帧冷却
@@ -2201,7 +2201,9 @@ class DropBall {
 	     * @param {object} session - **重要参数** 当前收集会话数据 (包含 collected, multicast, currentHits 等)
 	     */
 	    constructor(x, y, marbleDef, session) {
-	        this.pos = new Vec2(x, y); this.vel = new Vec2((Math.random() - 0.5) * 2, 2); 
+            this._physicsRandom = session?.random || Math.random;
+            this.pos = new Vec2(x, y);
+            this.vel = new Vec2((this._physicsRandom() - 0.5) * 2, 2);
 	        // 修正：game 引用错误，改为从 session 关联或使用默认值
 	        const sizeBonus = (session && session.game) ? (session.game.marbleSizeBonus || 0) : 0;
 	        this.radius = CONFIG.physics.marbleRadius + sizeBonus; 
@@ -2327,7 +2329,7 @@ class DropBall {
                     chance = assimilationChance * upgradeMult;
                 }
 
-                if (chance > 0 && Math.random() < chance) {
+                if (chance > 0 && this._physicsRandom() < chance) {
                     
                     // === 逻辑 A: 突变 (Mutation) ===
                     // [修复] 没有激活词条时禁止变异：变异属于高级机制，需要词条解锁
@@ -2410,7 +2412,7 @@ class DropBall {
                 if (hasLegacyBoost || hasDoubleBoost) {
                     assimilationChance *= Math.max(1, CONFIG.gameplay.assimilationDoubleMultiplier || 2);
                 }
-                if (Math.random() < assimilationChance && assimilationChance>0) {
+                if (this._physicsRandom() < assimilationChance && assimilationChance > 0) {
 	                    peg.type = ballType;
 	                    
 	                    // [同化特效] 铭刻脉冲 + 浮动文字；不再叠通用爆炸冲击波。
@@ -2663,7 +2665,7 @@ class DropBall {
                                 if (_game.dropBalls.length === 0 && (ball.session || _game.currentSession)) {
                                     _game.phase_gathering_attemptComplete();
                                 }
-                            });
+                            }, this._physicsRandom);
                         }
                     }
                 }
@@ -2736,6 +2738,9 @@ class DropBall {
                         if (typeof slot.tryActivate === 'function' && !slot.tryActivate(this.session, game, this)) continue;
                         if (typeof slot.tryActivate !== 'function') slot.hit = true;
                         this.portalCooldown = 40; 
+                        if (slot.layoutRole === 'workshop_guide_volley') {
+                            game.workshop_noteContact?.(this.session?.marbleIndex, slot.type, 'volley');
+                        }
                         if (slot.type === 'recall') {
                             this.pos.y = 80; this.vel.y = 2; this.portalCooldown = 60; audio.playPowerup(); game.spawn_createSlotBurst(slot.x, slot.y, CONFIG.colors.slotRecall); showToast("时空回溯！");
                         } else if (slot.type === 'multicast') {
@@ -2881,7 +2886,7 @@ class DropBall {
                                     if (this.session) this.session.activeBalls = 0; 
                                     game.phase_gathering_attemptComplete();
                                 }
-                            });
+                            }, this._physicsRandom);
 
                             return { type: 'slot', slotType: 'wheel', pos: this.pos };
                         } else if (slot.type === 'launcher') {
@@ -2993,14 +2998,15 @@ class DropBall {
                         if (peg.type === 'pink') {
                             const elasticity = CONFIG.physics.elasticity * CONFIG.physics.pinkpegElasticityMuti;
                             this.vel = this.vel.sub(n.mult(2 * d)).mult(elasticity);
-                            this.vel.x += (Math.random() - 0.5) * 0.5;
+                            this.vel.x += (this._physicsRandom() - 0.5) * 0.5;
                         } else {
                             // 普通钉子：使用增强版物理碰撞（速度依赖弹性 + 切向摩擦 + 角动量）
                             const params = this.layoutParams || getLayoutParams('default');
                             const collResult = resolveEnhancedCollision(
                                 { pos: this.pos, vel: this.vel, spin: this.spin },
                                 peg,
-                                params
+                                params,
+                                this._physicsRandom
                             );
                             this.vel.x = collResult.newVel.x;
                             this.vel.y = collResult.newVel.y;
@@ -3055,7 +3061,7 @@ class DropBall {
                         } else if (role === 'mirror_axis') {
                             // [镜像裂分] 中轴线特殊钉子：有概率在对称位置复制弹珠
                             // 复制出的弹珠仅复制当前速度，不复制属性；其后续收集属性归入原弹珠
-                            if (!this._mirrorAxisCooldown && Math.random() < CONFIG.balance.mirrorAxisCloneChance) {
+                            if (!this._mirrorAxisCooldown && this._physicsRandom() < CONFIG.balance.mirrorAxisCloneChance) {
                                 // 计算对称位置：关于中轴线水平镜像
                                 const centerX = width / 2;
                                 const mirrorX = 2 * centerX - this.pos.x;
@@ -3088,20 +3094,22 @@ class DropBall {
                         const impactSpeedVal = impactVel.mag(); 
                         this.markScoredPeg(peg);
                         peg.hit(impactSpeedVal);
+                        game.workshop_noteContact?.(this.session?.marbleIndex, peg.type,
+                            peg.layoutRole === 'workshop_guide_damage' ? 'heavy' : null);
                         this.hitCount++; 
                         // 如果是普通钉子 (normal)，触发两次能量球反馈
                         game.spawn_createHitFeedback(this.pos.x, this.pos.y, impactVel, peg.type, { session: this.session });
 
-                        if (peg.type === 'normal' && Math.random() < CONFIG.balance.normalPegSecondEnergChancey) {
+                        if (peg.type === 'normal' && this._physicsRandom() < CONFIG.balance.normalPegSecondEnergChancey) {
                             game.spawn_createHitFeedback(this.pos.x, this.pos.y, impactVel.mult(0.65), 'normal', { secondary: true, session: this.session });
                         }
 
                         if (this.def.type === 'resonance') {
-                            if (Math.random() < CONFIG.balance.normalPegSecondEnergChancey){
-                                game.spawn_createHitFeedback(this.pos.x, this.pos.y, impactVel.mult(0.21+0.42*Math.random()), 'resonance', { secondary: true, session: this.session });
+                            if (this._physicsRandom() < CONFIG.balance.normalPegSecondEnergChancey){
+                                game.spawn_createHitFeedback(this.pos.x, this.pos.y, impactVel.mult(0.21+0.42 * this._physicsRandom()), 'resonance', { secondary: true, session: this.session });
                             }
-                            if (Math.random() < CONFIG.balance.normalPegSecondEnergChancey){
-                                game.spawn_createHitFeedback(this.pos.x, this.pos.y, impactVel.mult(-0.21-0.72*Math.random()), 'resonance', { secondary: true, session: this.session });
+                            if (this._physicsRandom() < CONFIG.balance.normalPegSecondEnergChancey){
+                                game.spawn_createHitFeedback(this.pos.x, this.pos.y, impactVel.mult(-0.21-0.72 * this._physicsRandom()), 'resonance', { secondary: true, session: this.session });
                             }
                             
                         }
@@ -3142,10 +3150,10 @@ class DropBall {
                                 const finalChance = isEchoChildPeg
                                     ? (echoCfg.phantomChildChance || 0.25)
                                     : Math.min(1.0, baseChance + echoLevel * perLvl + triggerBonus);
-                                if (Math.random() < finalChance && game.ghostPegs.length < 16) {
+                                if (this._physicsRandom() < finalChance && game.ghostPegs.length < 16) {
                                     // 虚影位置：略偏移于源 peg
-                                    const offsetX = (Math.random() - 0.5) * 28;
-                                    const offsetY = (Math.random() - 0.5) * 18;
+                                    const offsetX = (this._physicsRandom() - 0.5) * 28;
+                                    const offsetY = (this._physicsRandom() - 0.5) * 18;
                                     const gx = peg.pos.x + offsetX;
                                     const gy = peg.pos.y + offsetY;
                                     if (gx > 20 && gx < (game.width - 20) && gy > 40 && gy < (game.boardBottomY + 20)) {
@@ -3176,7 +3184,7 @@ class DropBall {
                         ) {
                             const echoCfg2 = (CONFIG.mechanics && CONFIG.mechanics.echo) || {};
                             const splitChance = echoCfg2.marbleSplitChance || 0.18;
-                            if (Math.random() < splitChance) {
+                            if (this._physicsRandom() < splitChance) {
                                 this._echoSplitUsed = true;
                                 this.active = false;
                                 this.stopSound();
@@ -3195,7 +3203,7 @@ class DropBall {
                         // 弹珠碰撞任意钉子时，20% 概率额外再收集一次该钉子的属性
                         // 模拟弹珠在收窄通道中被多次反弹的物理效果
                         if (boardLayout === 'triangle' && peg.type !== 'normal' && peg.type !== 'pink') {
-                            if (Math.random() < 0.20) {
+                            if (this._physicsRandom() < 0.20) {
                                 const bonusItem = { type: peg.type, level: peg.level || 1 };
                                 this.session.collected.push(bonusItem);
                                 this.def.collected.push(peg.type);
@@ -3223,11 +3231,11 @@ class DropBall {
 
                                 // ==================== [菱形裂变回响] 生成虚影钉子 ====================
                                 // 中段属性钉子被碰撞时，30% 概率在对角方向裂变出虚影钉子
-                                if (peg.type !== 'normal' && peg.type !== 'pink' && Math.random() < 0.30) {
+                                if (peg.type !== 'normal' && peg.type !== 'pink' && this._physicsRandom() < 0.30) {
                                     if (game.ghostPegs && game.ghostPegs.length < 8) { // 最多 8 个虚影，防止堆积
                                         // 随机选择对角方向：左上/右上/左下/右下
                                         const diagDirs = [[-1,-1],[1,-1],[-1,1],[1,1]];
-                                        const dir = diagDirs[Math.floor(Math.random() * 4)];
+                                        const dir = diagDirs[Math.floor(this._physicsRandom() * 4)];
                                         const spacing = (CONFIG.gameplay.spacingX || 35); // 钉子间距
                                         const gx = peg.pos.x + dir[0] * spacing * 0.8;
                                         const gy = peg.pos.y + dir[1] * spacing * 0.6;
@@ -3263,7 +3271,7 @@ class DropBall {
                                 const isEdge = rowPegs.length > 0 && (
                                     peg.col <= 1 || peg.col >= rowPegs.length - 2
                                 );
-                                if (isEdge && Math.random() < 0.65) {
+                                if (isEdge && this._physicsRandom() < 0.65) {
                                     const bonusItem = { type: peg.type, level: peg.level || 1 };
                                     this.session.collected.push(bonusItem);
                                     this.def.collected.push(peg.type);

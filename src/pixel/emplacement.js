@@ -118,7 +118,7 @@ export function paintEmplacement(g, game, bx, by) {
     const hitY=Math.max(top,fy-6);
     const holes=load.sockets.holes || [];
     const text=holes.filter(h=>h.count).map(h=>
-        `${h.def?.name || h.id}，装有${h.count}枚，${h.active?'参与已激活词条':'提供基础加成'}`).join('。');
+        `${h.def?.name || h.id}，装有${h.count}枚，${h.active?'参与已激活词条':'计入属性共鸣层数'}`).join('。');
     const rotateName=load.rotationTarget && load.current?.payloads[0]===load.rotationTarget
         ? '轮换后，原先的第一枚内芯入膛' : '轮换后，仓内第二枚入膛';
     const socketLeft=bx-rim.half-5, socketRight=bx+rim.half+5;
@@ -130,8 +130,11 @@ export function paintEmplacement(g, game, bx, by) {
         action:()=>game.ui_cycleCombatAmmo()});
     hot.push({id:'chamber',x:rightEdge,y:glassTop,w:end-rightEdge,h:H-glassTop,
         label:`${load.state}，${shotDescription(load.current)}。查看炮膛`,action:()=>openLoadInspection(game)});
+    if (!document.body.classList.contains('pc-mode')) {
+        label(g, '符文', bx, H - 14, B[6], { align: 'center', outline: true });
+    }
     hot.push({id:'runes',x:socketLeft,y:socketTop,w:socketRight-socketLeft,h:H-socketTop,
-        label:'设置基座符文。'+(text || '尚未镶嵌符文'),action:()=>game.ui_openRuneLauncher()});
+        label:'炼金台，配置符文。'+(text || '尚未镶嵌符文'),action:()=>game.ui_openRuneLauncher()});
     hot.push({id:'chamberGlass',x:socketLeft,y:glassTop,w:rightEdge-socketLeft,h:socketTop-glassTop,
         label:'查看炮膛，'+shotDescription(load.current),action:()=>openLoadInspection(game)});
     frameByGame.set(game,hot);

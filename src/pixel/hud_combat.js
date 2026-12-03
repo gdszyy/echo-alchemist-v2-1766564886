@@ -9,7 +9,7 @@
  * @module pixel/hud_combat
  */
 import { CONFIG, BOSS_DB, ENEMY_CURVE_CONFIG } from '../config.js';
-import { getBossPreviewInfo, getBossShortName, normalizeBossKey } from '../utils/boss_schedule_utils.js';
+import { getBossPreviewInfo, getBossShortName } from '../utils/boss_schedule_utils.js';
 import { getEmplacementHotspots, skillDockStart } from './emplacement.js';
 import { RAMPS, INK, UI } from './palette.js';
 import { getIcon, getAttributeIcon, ATTRIBUTE_STYLE, attributeColor } from './icons.js';
@@ -41,28 +41,40 @@ function num(g, text, x, y, color, o = {}) {
 }
 
 function bossThreat(game) {
-    const active = (game.enemies || []).find((e) => e && !e.isDead && e.hp > 0 && e.type === 'boss');
-    if (active) {
-        const id = normalizeBossKey(active.bossType || active.bossId || active.id);
+    const info = getBossPreviewInfo(game, ENEMY_CURVE_CONFIG);
+    if (!info) return null;
+    if (info.activeBoss) {
+        const active = info.activeBoss;
         return {
             state: 'active',
-            text: getBossShortName(id, CONFIG.balance?.bossConfigs, BOSS_DB) || '首领',
+            text: getBossShortName(info.bossId, CONFIG.balance?.bossConfigs, BOSS_DB) || '首领',
             maxHp: active.maxHp,
             hp: Math.ceil(active.hp),
         };
     }
-    let info = null;
-    try { info = getBossPreviewInfo(game, ENEMY_CURVE_CONFIG); } catch (_) { info = null; }
-    if (!info) return null;
     const turns = Math.max(0, info.turnsUntil | 0);
     return { state: turns <= 1 ? 'soon' : 'countdown', turns };
 }
 
 // ─── 顶栏 ────────────────────────────────────────────────────
 
+function drawPauseButton(game, g, W, topH, hot) {
+    const height = topH - 4;
+    const width = Math.max(height, touchTarget(game));
+    const x = W - width - 2;
+    const button = brassButton(g, x, 2, width, height, 'normal');
+    img(g, getIcon('pause', 'slate', { outline: false }), button.x + ((button.w - 7) >> 1),
+        button.y + ((button.h - 7) >> 1));
+    hot.push({ id: 'pause', x, y: 0, w: width, h: Math.max(topH, touchTarget(game)),
+        label: '暂停与设置', target: '#settings-btn' });
+    return { x, width, height };
+}
+
 function drawTopBar(game, g, W, topH, hot) {
     stonePanel(g, -1, -1, W + 2, topH + 1);
     const cy = ((topH - 9) >> 1) + 0;
+    const mobileToolbar = game.phase === 'combat' && document.body.classList.contains('regrind-mobile');
+    if (mobileToolbar && document.body.classList.contains('is-regrind-choice-open')) return;
     let x = 4;
     // 回合
     x += label(g, '回合', x, cy - 2, UI.textSub);
@@ -86,42 +98,22 @@ function drawTopBar(game, g, W, topH, hot) {
         hot.push({ id: 'boss', x: x0, y: 0, w: x - x0, h: topH, label: th.state === 'active' ? `首领交战中，${th.text}，生命 ${th.hp}/${th.maxHp}` : `${th.turns} 回合后首领登场`, info: true });
         x += 6;
     }
-    // 商人
-    let shop = null;
-    try { shop = typeof game.sys_getRunShopScheduleState === 'function' ? game.sys_getRunShopScheduleState() : null; } catch (_) { shop = null; }
-    if (shop && !shop.hidden) {
-        if (shop.isActive) {
-            const shopWidth = Math.max(22, touchTarget(game));
-            const c = brassButton(g, x, 2, shopWidth, topH - 4, 'active');
-            img(g, getIcon('bag', 'brass'), c.x + 2, c.y + ((c.h - 9) >> 1));
-            num(g, shop.remainingRounds || 1, c.x + 13, c.y + ((c.h - 5) >> 1), UI.textMain, { font: '3x5' });
-            hot.push({ id: 'shop', x, y: 0, w: shopWidth, h: Math.max(topH, touchTarget(game)), label: `商人已到访，${shop.remainingRounds || 1} 回合后离开，点击进入商店`, target: '#run-shop-status-open' });
-            x += shopWidth + 2;
-        } else {
-            img(g, getIcon('bag', 'slate', { dim: true }), x, cy);
-            x += 10;
-            x += num(g, shop.roundsUntilArrival, x, cy + 1, UI.textSub);
-            hot.push({ id: 'shopinfo', x: x - 16, y: 0, w: 16, h: topH, label: `商人 ${shop.roundsUntilArrival} 回合后到访`, info: true });
-        }
-    }
-
     // 右侧：暂停、倍速、屏障、碎片
     let rx = W - 2;
     const bh = topH - 4;
-    const bw = Math.max(bh, touchTarget(game));
-    rx -= bw;
-    const pc = brassButton(g, rx, 2, bw, bh, 'normal');
-    img(g, getIcon('pause', 'slate', { outline: false }), pc.x + ((pc.w - 7) >> 1), pc.y + ((pc.h - 7) >> 1));
-    hot.push({ id: 'pause', x: rx, y: 0, w: bw, h: Math.max(topH, touchTarget(game)), label: '暂停与设置', target: '#settings-btn' });
-    rx -= 2;
-    const speed = game.baseTimeScale || 1;
-    const speedText = speed === 0.42 ? '1/2' : `${Math.round(speed)}x`;
-    const sw = Math.max(bw, measurePixelText(speedText, '3x5').w + 8);
-    rx -= sw;
-    const sc = brassButton(g, rx, 2, sw, bh, speed !== 1 ? 'active' : 'normal');
-    num(g, speedText, sc.x + (sc.w >> 1), sc.y + ((sc.h - 5) >> 1), UI.textMain, { font: '3x5', outline: null, align: 'center' });
-    hot.push({ id: 'speed', x: rx, y: 0, w: sw, h: Math.max(topH, touchTarget(game)), label: `当前速度 ${speedText}，点击切换`, target: '#speed-btn' });
-    rx -= 5;
+    if (!mobileToolbar) {
+        const { x: pauseX, width: bw } = drawPauseButton(game, g, W, topH, hot);
+        rx = pauseX;
+        rx -= 2;
+        const speed = game.baseTimeScale || 1;
+        const speedText = speed === 0.42 ? '1/2' : `${Math.round(speed)}x`;
+        const sw = Math.max(bw, measurePixelText(speedText, '3x5').w + 8);
+        rx -= sw;
+        const sc = brassButton(g, rx, 2, sw, bh, speed !== 1 ? 'active' : 'normal');
+        num(g, speedText, sc.x + (sc.w >> 1), sc.y + ((sc.h - 5) >> 1), UI.textMain, { font: '3x5', outline: null, align: 'center' });
+        hot.push({ id: 'speed', x: rx, y: 0, w: sw, h: Math.max(topH, touchTarget(game)), label: `当前速度 ${speedText}，点击切换`, target: '#speed-btn' });
+        rx -= 5;
+    }
     // 屏障（实时）
     const shield = Math.max(0, game.playerShield | 0);
     const sTxt = String(shield);
@@ -141,6 +133,28 @@ function drawTopBar(game, g, W, topH, hot) {
     rx -= 11;
     img(g, getIcon('shard', 'fire'), rx, cy);
     hot.push({ id: 'frags', x: rx, y: 0, w: fTw + 11, h: topH, label: `局内碎片 ${frags}（仅本局，在商人处使用）`, info: true });
+
+    const shop = game.sys_getRunShopScheduleState?.();
+    if (!shop || shop.hidden) return;
+    const space = rx - x - 4;
+    const primary = shop.isActive ? '进商店' : `商人 ${shop.roundsUntilArrival} 回合后到`;
+    const compact = shop.isActive ? '商店' : `${shop.roundsUntilArrival}轮后`;
+    const buttonPadding = shop.isActive ? 8 : 0;
+    g.save();
+    g.font = '12px sans-serif';
+    const primaryWidth = Math.ceil(g.measureText(primary).width) + buttonPadding;
+    const compactWidth = Math.ceil(g.measureText(compact).width) + buttonPadding;
+    g.restore();
+    const showPrimary = primaryWidth <= space;
+    if (shop.isActive) {
+        const shopWidth = Math.max(showPrimary ? primaryWidth : compactWidth, touchTarget(game));
+        const c = brassButton(g, x, 2, shopWidth, bh, 'active');
+        label(g, showPrimary ? primary : compact, c.x + (c.w >> 1), cy - 2, UI.textMain, { align: 'center' });
+        hot.push({ id: 'shop', x, y: 0, w: shopWidth, h: Math.max(topH, touchTarget(game)),
+            label: `进商店，商人到访至第 ${shop.activeUntilRound} 回合结束`, target: '#run-shop-status-open' });
+    } else {
+        label(g, showPrimary ? primary : compact, x, cy - 2, UI.textSub);
+    }
 }
 
 // ─── 战斗底部 ─────────────────────────────────────────────────
@@ -329,7 +343,13 @@ export function drawPixelHud(game, ctx) {
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
     ctx.imageSmoothingEnabled = false;
-    drawTopBar(game, ctx, W, topH, hot);
+    if (phase === 'gathering' && game._workshopUsesGuides) {
+        const status = game.workshopState?.status;
+        // Ready and launched share the same off-board pause control.
+        if (status !== 'ready' && status !== 'launched') drawPauseButton(game, ctx, W, topH, hot);
+    } else {
+        drawTopBar(game, ctx, W, topH, hot);
+    }
     if (phase === 'gathering') drawGatheringPanels(game, ctx, W, H, hot);
     if (phase === 'combat') {
         const dockTop = Math.round(((game.defeatLineY || (game.height - 120)) + 6) * sy);

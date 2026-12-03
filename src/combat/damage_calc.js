@@ -100,6 +100,9 @@ export const DamageCalc = {
     combat_recordDamage(amount, attrType = 'damage', sourceType = 'main', shotId = null) {
         if (amount <= 0) return;
         this.roundDamage += amount;
+        if (this.phase === 'combat' && !this.trainingGround?.active) {
+            this.runDamageTotal = (this.runDamageTotal || 0) + amount;
+        }
         this.currentShotDamage += amount;
         // --- 1. 更新实时显示的统计 (Game 实例级) ---
         if (!this.currentShotDamageByAttr[attrType]) {

@@ -8,6 +8,7 @@ import {
     rotateTowards, adjustColorBrightness, lerpColor, lerp, hexToRgba 
 } from './entities.js';
 import { getThemeSegment } from './utils/math_utils.js';
+import { showCombatHint } from './ui/formation_hint.js';
 import { UIManager, TrainingGround, TruthBook, TRUTH_BOOK_DATA } from './systems.js';
 import { audio } from './audio.js';
 import { eventBus, EVENT_TYPES } from './event_bus.js';
@@ -1570,7 +1571,7 @@ export const spawn_system = {
      */
     // @section:bullet_recipe_parse - 弹药配方解析与属性提取
     spawn_spawnBullet(x, y, vel, recipe, shotId = null, isLast = false) {
-        if (!shotId) shotId = Date.now() + Math.random();
+        if (shotId == null) shotId = Date.now() + Math.random();
 
         // 初始化伤害统计结构 (支持二维统计: 伤害类型 -> 来源类型)
         if (!this.shotDamageMap.has(shotId)) {
@@ -2352,7 +2353,14 @@ export const spawn_system = {
         } else if (type === 'pink') {
             color = CONFIG.colors.pegPink;
         } 
-        const initVel = velocity ? velocity : new Vec2((Math.random()-0.5)*5, -5);
+        const physics = chargeSession?.physics;
+        if (physics) {
+            // Use a stable charge destination independent of the HUD's layout and cache.
+            targetX = physics.width / 2;
+            targetY = physics.height - 100;
+        }
+        const random = physics ? chargeSession.random : Math.random;
+        const initVel = velocity ? velocity : new Vec2((random() - 0.5) * 5, -5);
         const secondaryScale = options.secondary ? 0.72 : 1;
         const isHighSignal = type !== 'normal' && type !== 'pink';
         // @perf-impact: Peg-hit energy feedback remains an EnergyOrb but uses smaller source-over visuals.
@@ -2367,6 +2375,7 @@ export const spawn_system = {
             burstYMult: options.secondary ? 0.28 : 0.36,
             minSpeed: options.secondary ? 1.2 : 1.6,
             hoverTime: options.secondary ? 9 : 12,
+            physicsRandom: random,
             ...visualOptions,
         };
         delete orbOptions.secondary;
@@ -3340,10 +3349,10 @@ export const spawn_system = {
             this._directorLastScriptId = preset.scriptId;
         }
 
-        if (preset.introText && !this._wavePresetIntroShown?.[preset.id] && typeof showToast === 'function') {
+        if (preset.introText && !this._wavePresetIntroShown?.[preset.id]) {
             this._wavePresetIntroShown = this._wavePresetIntroShown || {};
             this._wavePresetIntroShown[preset.id] = true;
-            showToast(preset.introText);
+            showCombatHint(this, preset.introText);
         }
         return true;
     },

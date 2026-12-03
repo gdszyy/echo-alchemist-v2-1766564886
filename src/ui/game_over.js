@@ -14,8 +14,11 @@
  */
 
 import { RUNE_DB } from '../rune_config.js';
-import { RELIC_DB, CONFIG } from '../config.js';
+import { RELIC_DB, BOSS_DB, CONFIG, META_SHOP_CONFIG } from '../config.js';
+import { getRuneId } from '../rune_system.js';
+import { normalizeBossKey } from '../utils/boss_schedule_utils.js';
 import { pxIconHtml } from '../pixel/icon_html.js';
+import { getAmmoReadabilityProfile } from '../utils/ammo_readability.js';
 
 // ==================== Boss 元数据（用于节点图标注） ====================
 const BOSS_META = {
@@ -38,10 +41,12 @@ export const game_over_mixin = {
      * @description 触发游戏结束阶段切换，由 game_phase.js 中 gameOver 设为 true 后调用。
      * 使用 run 生命周期调度器延迟切换，确保渲染循环安全退出，且旧局回调不能复活终局。
      */
-    _gameover_triggerPhase() {
+    _gameover_triggerPhase(lastRound = this.round, breachedBy = null) {
+        const pityRuneId = breachedBy?.type === 'boss' ? this._triggerPityDrop(breachedBy) : null;
         // 在局内碎片清零前收集完整快照；结算完成后把真实写入值附加到同一对象，
         // 再传给延迟渲染，避免 gameover_show 从已清零状态重算收益。
-        const snapshot = this._gameover_collectSnapshot();
+        const snapshot = this._gameover_collectSnapshot(lastRound, breachedBy);
+        snapshot.pityRuneName = RUNE_DB.find(rune => rune.id === pityRuneId)?.name;
         // ==================== [v2 局内符文碎片结算] ====================
         // 局结束时把未消费的 runFragments 按比例转换为 saveData.runeFragments
         // 避免玩家屯币不花。比例由 CONFIG.gameplay.runShopEndOfRunFragmentSettle 控制。
@@ -61,7 +66,13 @@ export const game_over_mixin = {
             ));
         };
         const metaFragmentsBefore = readMetaFragments();
-        if (settled > 0) {
+        const elementSettlement = this.sys_settleRunElementRunes?.({
+            round: lastRound,
+            outcome: this._isTutorialRunCleared ? 'victory' : 'defeat',
+            fragmentCredit: settled,
+        });
+        // Compatibility for subsystem-only callers without the account backend.
+        if (!elementSettlement && settled > 0) {
             if (typeof this.meta_addCurrency === 'function') {
                 this.meta_addCurrency(settled);
             } else {
@@ -72,8 +83,10 @@ export const game_over_mixin = {
                 this.saveData.currency = this.saveData.resources.rune_fragments;
             }
         }
-        const metaFragmentsAfter = readMetaFragments();
-        const actualSettled = Math.max(0, metaFragmentsAfter - metaFragmentsBefore);
+        const metaFragmentsAfter = elementSettlement?.receipt?.fragmentBalanceAfter ?? readMetaFragments();
+        const actualSettled = elementSettlement
+            ? (elementSettlement.receipt?.fragmentsCredited || 0)
+            : Math.max(0, metaFragmentsAfter - metaFragmentsBefore);
         Object.assign(snapshot, {
             runFragmentsRemaining: leftover,
             carryOutRatio: ratio,
@@ -81,15 +94,18 @@ export const game_over_mixin = {
             settledRuneFragments: actualSettled,
             metaRuneFragmentsAfter: metaFragmentsAfter,
         });
-        this.runFragments = 0;
+        if (elementSettlement?.ok !== false) this.runFragments = 0;
+
+        snapshot.elementRuneSettlement = elementSettlement?.receipt ?? null;
 
         // [局内存档] 游戏结束时清除局内存档，防止下次进入 meta 时错误提示继续游戏
-        this.sys_clearRunState();
+        if (elementSettlement?.ok !== false) this.sys_clearRunState();
         if (typeof this.ui_clearTransientOverlays === 'function') {
             this.ui_clearTransientOverlays();
         }
         // 延迟一帧，确保当前渲染帧安全完成；若期间 reset/new-run，生命周期 token 会拒绝旧回调。
         const enterGameOver = () => {
+            this._gameoverSettlementSnapshot = snapshot;
             this.phase_switchPhase('gameover');
             this.gameover_show(snapshot);
         };
@@ -106,7 +122,9 @@ export const game_over_mixin = {
      */
     gameover_show(settlementSnapshot = null) {
         // 正常终局使用清零前传入的结算快照；兼容直接打开页面的调试入口。
-        const snapshot = settlementSnapshot || this._gameover_collectSnapshot();
+        const snapshot = settlementSnapshot
+            || (this.phase === 'gameover' && this._gameoverSettlementSnapshot)
+            || this._gameover_collectSnapshot();
         // 渲染页面
         this._gameover_render(snapshot);
     },
@@ -116,27 +134,24 @@ export const game_over_mixin = {
      * @description 从当前 Game 实例状态中收集本局所有统计数据。
      * @returns {Object} 统计数据快照
      */
-    _gameover_collectSnapshot() {
-        // --- 回合数 ---
-        const totalRounds = Math.max(1, this.round - 1); // round 在 finalizeRound 中已 ++，减 1 得实际回合数
+    _gameover_collectSnapshot(lastRound = this.round, breachedBy = null) {
+        const totalRounds = Math.max(1, lastRound || 1);
+        let breach = null;
+        if (breachedBy) {
+            const bossId = normalizeBossKey(breachedBy.bossType || breachedBy.bossId);
+            const boss = BOSS_DB.find(entry => normalizeBossKey(entry.id) === bossId);
+            const type = breachedBy.type;
+            const name = type === 'boss' ? (boss?.name || '首领') : type === 'elite' ? '精英魔像' : '普通魔像';
+            const lane = Math.floor((breachedBy.pos.x - this.combatGridLeftX) / this.enemyWidth);
+            const column = Number.isFinite(lane) ? Math.max(1, Math.min(CONFIG.gameplay.enemyCols, lane + 1)) : null;
+            breach = { name, column };
+        }
 
         // --- Boss 出现记录 ---
         // bossDefeatedLog: [{ bossId, bossName, round, isBigBoss }]
         const bossLog = (this.bossDefeatedLog || []).slice();
 
-        // --- 总伤害（汇总 roundDamageHistory） ---
-        let totalDamage = 0;
-        if (this.roundDamageHistory && this.roundDamageHistory.length > 0) {
-            for (const rec of this.roundDamageHistory) {
-                if (rec.shots && Array.isArray(rec.shots)) {
-                    for (const shot of rec.shots) {
-                        totalDamage += (shot.total || 0);
-                    }
-                }
-            }
-        }
-        // 加上当前回合尚未入历史的伤害
-        totalDamage += (this.roundDamage || 0);
+        const totalDamage = this.runDamageTotal || 0;
 
         // --- 击杀数 ---
         const killCount = this.runKillCount || 0;
@@ -150,20 +165,32 @@ export const game_over_mixin = {
         // --- 符文碎片（本局新增量） ---
         const runeFragmentsGained = this.runRuneFragmentsGained || 0;
 
-        // --- 符文列表（本局获得） ---
-        const runesGained = (this.runeInventory || []).map(runeObj => {
-            const def = RUNE_DB.find(r => r.id === runeObj.id);
-            return def ? { id: runeObj.id, element: def.element, name: def.name, icon: def.icon, rarity: def.rarity, level: runeObj.level || 1 } : null;
-        }).filter(Boolean);
+        const runesGained = [];
+        for (const [location, entries] of [['已装备', this.runeGrid], ['背包', this.runeInventory]]) {
+            for (const entry of entries || []) {
+                const def = RUNE_DB.find(r => r.id === getRuneId(entry));
+                if (!def) continue;
+                const level = Number.isInteger(entry.level) && entry.level > 0 ? entry.level : 1;
+                runesGained.push({ ...def, level, location });
+            }
+        }
+
+        const terminalAmmo = Array.isArray(this._lastFiredAmmoSnapshot)
+            ? this._lastFiredAmmoSnapshot.filter(Boolean).map(getAmmoReadabilityProfile)
+            : [];
 
         return {
             totalRounds,
+            tutorialVictory: this._isTutorialRunCleared === true,
+            breach,
             bossLog,
             totalDamage,
+            damagePartial: this.runDamagePartial === true,
             killCount,
             relics,
             runeFragmentsGained,
             runesGained,
+            terminalAmmo,
         };
     },
 
@@ -177,11 +204,12 @@ export const game_over_mixin = {
         if (!container) return;
 
         container.innerHTML = `
-            ${this._gameover_renderHeader()}
+            ${this._gameover_renderHeader(snapshot)}
             ${this._gameover_renderRoundTimeline(snapshot)}
             ${this._gameover_renderStats(snapshot)}
+            ${this._gameover_renderLoadout(snapshot)}
             ${this._gameover_renderHarvest(snapshot)}
-            ${this._gameover_renderButtons()}
+            ${this._gameover_renderButtons(snapshot)}
         `;
     },
 
@@ -189,9 +217,9 @@ export const game_over_mixin = {
      * @method _gameover_renderHeader
      * @description 渲染顶部标题区域。
      */
-    _gameover_renderHeader() {
+    _gameover_renderHeader(snapshot) {
         // [爽游模式] 新手教程局胜利时显示胜利标题
-        if (this._isTutorialRunCleared) {
+        if (snapshot.tutorialVictory) {
             return `
             <div class="gameover-header text-center mb-6 pt-8">
                 <div class="text-6xl mb-3 animate-pulse-slow">⚡</div>
@@ -199,17 +227,21 @@ export const game_over_mixin = {
                     爽游通关！
                 </h1>
                 <p class="text-slate-400 text-sm tracking-[0.4em] uppercase">Tutorial Cleared</p>
-                <p class="text-amber-300/70 text-xs mt-2">你已穿越 5 回合的炼金考验！现在可以开始真正的冒险了。</p>
+                <p class="mx-4 mt-2 rounded px-3 py-2 text-sm" style="background:#111827;color:#f1f5f9">你已完成 5 回合的炼金考验。</p>
             </div>
             `;
         }
+        const { breach, totalRounds } = snapshot;
+        const lane = breach?.column ? `从左数第 ${breach.column} 列的` : '';
+        const cause = breach ? `第 ${totalRounds} 回合，${lane}${breach.name}越过了防线。` : '本局结束';
         return `
         <div class="gameover-header text-center mb-6 pt-8">
             <div class="text-6xl mb-3 animate-pulse-slow">💀</div>
             <h1 class="text-4xl font-bold text-red-400 font-[Cinzel] tracking-widest drop-shadow-[0_0_20px_rgba(248,113,113,0.5)] mb-1">
                 防线失守
             </h1>
-            <p class="text-slate-500 text-sm tracking-[0.4em]">本局结束</p>
+            <p class="mx-4 rounded px-3 py-2 text-sm" style="background:#111827;color:#f1f5f9">${cause}</p>
+            ${snapshot.pityRuneName ? `<p class="text-slate-300 text-sm">首领越线补偿 · ${snapshot.pityRuneName}已收入本局背包。</p>` : ''}
         </div>
         `;
     },
@@ -221,6 +253,8 @@ export const game_over_mixin = {
      */
     _gameover_renderRoundTimeline(snapshot) {
         const { totalRounds, bossLog } = snapshot;
+        const endLabel = snapshot.tutorialVictory ? '通关回合' : '失守回合';
+        const endColor = snapshot.tutorialVictory ? 'bg-emerald-400' : 'bg-red-500';
 
         // 构建 Boss 回合索引 Map: round -> bossInfo
         const bossRoundMap = {};
@@ -259,6 +293,7 @@ export const game_over_mixin = {
                              style="background: ${meta.color}22; border: 2px solid ${meta.color}; box-shadow: 0 0 10px ${meta.color}44;"
                              title="Round ${node.round}: ${meta.name}">
                             <span>${meta.icon}</span>
+                            ${isLast ? `<span class="absolute -top-1 -right-1 w-3 h-3 rounded-full ${endColor}" aria-label="第 ${node.round} 回合 · ${endLabel}" title="${endLabel}"></span>` : ''}
                         </div>
                         <span class="text-[9px] font-bold" style="color: ${meta.color};">${meta.name}</span>
                         <span class="text-[8px] text-slate-600">R${node.round}</span>
@@ -266,7 +301,7 @@ export const game_over_mixin = {
                     `;
                 } else {
                     const dotClass = isLast
-                        ? 'w-3 h-3 bg-red-500 ring-2 ring-red-400 ring-offset-1 ring-offset-slate-900'
+                        ? `w-3 h-3 ${endColor} ring-2 ring-offset-1 ring-offset-slate-900`
                         : isFirst
                             ? 'w-3 h-3 bg-indigo-500 ring-2 ring-indigo-400 ring-offset-1 ring-offset-slate-900'
                             : 'w-2.5 h-2.5 bg-slate-600 hover:bg-slate-400';
@@ -317,8 +352,8 @@ export const game_over_mixin = {
                         <span class="text-[10px] text-slate-500">大首领</span>
                     </div>
                     <div class="flex items-center gap-1.5">
-                        <div class="w-3 h-3 rounded-full bg-red-500"></div>
-                        <span class="text-[10px] text-slate-500">失守回合</span>
+                        <div class="w-3 h-3 rounded-full ${endColor}"></div>
+                        <span class="text-[10px] text-slate-500">${endLabel}</span>
                     </div>
                 </div>
             </div>
@@ -363,7 +398,7 @@ export const game_over_mixin = {
                 <div class="gameover-stat-card bg-slate-900/60 border border-slate-800 rounded-xl p-4 flex flex-col items-center justify-center gap-1 hover:border-red-500/30 transition-colors">
                     <span class="text-2xl">⚔️</span>
                     <span class="text-xl font-bold text-red-400 tabular-nums">${Math.floor(totalDamage).toLocaleString()}</span>
-                    <span class="text-[10px] text-slate-500 tracking-wider uppercase">总伤害</span>
+                    <span class="text-[10px] text-slate-500 tracking-wider uppercase">${snapshot.damagePartial ? '已记录伤害（旧档）' : '总伤害'}</span>
                 </div>
                 <!-- 击杀数 -->
                 <div class="gameover-stat-card bg-slate-900/60 border border-slate-800 rounded-xl p-4 flex flex-col items-center justify-center gap-1 hover:border-amber-500/30 transition-colors">
@@ -394,11 +429,24 @@ export const game_over_mixin = {
             runFragmentsRemaining = 0,
             carryOutRatio = 0.3,
             carryOutEligible = 0,
-            settledRuneFragments = 0,
-            metaRuneFragmentsAfter = 0,
+            elementRuneSettlement,
             runesGained = [],
         } = snapshot;
         const carryOutPercent = Math.round(Math.max(0, carryOutRatio) * 100);
+        const pending = elementRuneSettlement === null;
+        const credits = Array.isArray(elementRuneSettlement?.credited) ? elementRuneSettlement.credited : null;
+        const fragmentCount = elementRuneSettlement?.fragmentsCredited;
+        const fragmentText = Number.isFinite(fragmentCount) && fragmentCount >= 0
+            ? `+${fragmentCount.toLocaleString()}`
+            : (pending ? '待结算' : '缺少记录');
+        const elementRows = (credits || []).flatMap(entry => {
+            const resource = META_SHOP_CONFIG.resources[entry?.resourceId];
+            if (!resource?.element || !Number.isFinite(entry.count) || entry.count <= 0) return [];
+            return [`<li>${resource.name} +${entry.count.toLocaleString()}</li>`];
+        });
+        const elementText = credits === null
+            ? (pending ? '待结算' : '缺少元素材料到账记录')
+            : (elementRows.length ? `<ul>${elementRows.join('')}</ul>` : '本局到账 0 份');
 
         const runesHtml = runesGained.length > 0
             ? runesGained.map(r => {
@@ -421,7 +469,7 @@ export const game_over_mixin = {
                     <span class="text-base">${pxIconHtml({ kind: 'rune', element: r.element, level: Math.min(2, r.level || 1) }, r.icon)}</span>
                     <div class="flex flex-col">
                         <span class="text-xs font-medium leading-tight" style="color: ${rarityColor};">${r.name}</span>
-                        <span class="text-[9px] text-slate-600">Lv.${r.level}</span>
+                        <span class="text-[9px] text-slate-400">${r.location || '背包'} · Lv.${r.level}</span>
                     </div>
                 </div>
                 `;
@@ -449,10 +497,18 @@ export const game_over_mixin = {
                     <div class="text-[10px] text-slate-400 mt-1">${carryOutPercent}% 可带出 · 局外符文碎片（跨局保留）</div>
                 </div>
                 <div class="bg-slate-900/60 border border-emerald-700/40 rounded-xl p-3">
-                    <div class="flex items-center gap-2"><span aria-hidden="true">🔮</span><span class="text-lg font-bold text-emerald-300 tabular-nums">+${settledRuneFragments.toLocaleString()}</span></div>
-                    <div class="text-[10px] text-slate-400 mt-1">已结算 · 局外符文碎片（跨局保留）</div>
-                    <div class="text-[9px] text-slate-600 mt-1">结算后持有 ${metaRuneFragmentsAfter.toLocaleString()}</div>
+                    <div class="flex items-center gap-2"><span aria-hidden="true">🔮</span><span class="text-lg font-bold text-emerald-300 tabular-nums">${fragmentText}</span></div>
+                    <div class="text-[10px] text-slate-400 mt-1">${Number.isFinite(fragmentCount) && fragmentCount >= 0
+                        ? '已结算 · 局外符文碎片（跨局保留）'
+                        : '局外符文碎片'}</div>
+                    ${Number.isFinite(elementRuneSettlement?.fragmentBalanceAfter)
+                        ? `<div class="text-[9px] text-slate-400 mt-1">结算后持有 ${elementRuneSettlement.fragmentBalanceAfter.toLocaleString()}</div>`
+                        : ''}
                 </div>
+            </div>
+            <div class="bg-slate-900/60 border border-slate-800 rounded-xl p-3 mb-3">
+                <h2 class="text-xs font-bold text-slate-200 mb-2">${credits === null ? '局外元素材料' : '实际到账 · 局外元素材料'}</h2>
+                <div class="text-xs text-slate-300">${elementText}</div>
             </div>
             <!-- 符文列表 -->
             <div class="bg-slate-900/60 border border-slate-800 rounded-xl p-3">
@@ -465,13 +521,38 @@ export const game_over_mixin = {
         `;
     },
 
+    _gameover_renderLoadout({ terminalAmmo = [] }) {
+        const ammo = terminalAmmo.length
+            ? `<ul class="space-y-1">${terminalAmmo.map(slot => `
+                <li>${slot.shapeLabel} · 基础伤害 ${slot.damage} · ${slot.multicastCount === 1 ? '单发' : `${slot.multicastCount} 连发`}
+                    ${slot.entries.length ? ` · ${slot.entries.map(entry => `${entry.name} ${entry.value}`).join('、')}` : ''}
+                </li>`).join('')}</ul>`
+            : '没有可用的弹药记录';
+        return `
+        <section class="gameover-section mb-6 px-4 text-sm text-slate-300">
+            <h2 class="mb-2 font-bold">最后一轮配备的弹药</h2>
+            ${ammo}
+        </section>`;
+    },
+
     /**
      * @method _gameover_renderButtons
      * @description 渲染底部操作按钮区域。
      */
-    _gameover_renderButtons() {
+    _gameover_renderButtons({ elementRuneSettlement } = {}) {
+        if (elementRuneSettlement === null) {
+            return `
+            <section class="gameover-buttons px-4 pb-10 flex flex-col gap-3">
+                <p role="status" class="text-sm text-slate-200">奖励保存失败。请恢复浏览器存储空间，然后重试结算。</p>
+                <button onclick="game.gameover_retrySettlement()"
+                        class="w-full py-4 rounded-xl border border-amber-500/50 text-amber-200">
+                    重试结算
+                </button>
+            </section>`;
+        }
         return `
         <section class="gameover-buttons px-4 pb-10 flex flex-col gap-3">
+            <p class="text-xs text-slate-400">新一局保留局外资源与永久升级，重新选择遗物、制作弹药和收集局内符文。</p>
             <!-- 前往商店 -->
             <button onclick="game.gameover_goToShop()"
                     class="w-full py-4 rounded-xl font-bold text-sm tracking-widest uppercase transition-all duration-200
@@ -502,6 +583,26 @@ export const game_over_mixin = {
 
     // ==================== 按钮回调 ====================
 
+    gameover_retrySettlement() {
+        const snapshot = this._gameoverSettlementSnapshot;
+        if (this.phase !== 'gameover' || snapshot?.elementRuneSettlement !== null) return;
+
+        const result = this.sys_settleRunElementRunes({
+            round: snapshot.totalRounds,
+            outcome: snapshot.tutorialVictory ? 'victory' : 'defeat',
+            fragmentCredit: snapshot.carryOutEligible,
+        });
+        if (!result?.ok || !result.receipt) {
+            this.gameover_show();
+            return;
+        }
+
+        snapshot.elementRuneSettlement = result.receipt;
+        this.runFragments = 0;
+        this.sys_clearRunState();
+        this.gameover_show();
+    },
+
     /**
      * @method gameover_goToShop
      * @description 前往商店按钮回调。
@@ -515,6 +616,7 @@ export const game_over_mixin = {
      * @description 再来一局按钮回调。
      */
     gameover_playAgain() {
+        if (this._gameoverSettlementSnapshot?.elementRuneSettlement === null) return;
         this.meta_startRun();
     },
 

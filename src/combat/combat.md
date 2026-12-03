@@ -63,6 +63,8 @@ Projectile and laser wall logic must use `game.sys_getCombatBounds()` for the le
 
 Combat charge now feeds skill points instead of rune rewards. `combat_skillCharge_onHit()` receives hit/kill events, splits gained charge into an actual retained bar and a temporary decaying bar, and calls `combat_skillCharge_tryAward()` when their total reaches 1.0. A successful full bar awards SP through `spawn_addSkillPoint()` and respects `CONFIG.gameplay.maxSkillPoints`.
 
+The permanent shop upgrade `sp_regen` adds 0.03 per owned level on the first current-round player shot that causes HP loss. Eligibility comes from the player fire queue, then the direct projectile or immediate laser damage. Scatter, multicast and a lethal impact share the round cap. Damage ticks and environmental effects do not qualify. The bonus uses the standard 35% retained and 65% temporary split with a fixed gain independent of the normal hit roll and relic bonuses.
+
 `combat_recomputeActiveSkills()` must not inject `skill_point` into `unlockedSlots`; the pinboard skill-point slot is retired. If old saves or legacy flows still contain `skill_point`, recompute should remove it and let the skill charge meter remain the only repeatable SP source.
 
 The old `combat_runeCharge_*` methods remain only as compatibility wrappers. New combat work must use `combat_skillCharge_*` and `UI_SKILL_CHARGE_*`; do not reintroduce `_runeCharge_draw` or write charge rewards into `runeInventory`.
@@ -78,6 +80,10 @@ Current combat relic presentations:
 - `mortal_burst`: kill explosions set `_relicCombatCinematicFrames` so the combat end check waits for the blast beat.
 
 New combat relic animations must read `CONFIG.performance.relicCinematicDelayMs`, `relicCinematicSparkCount`, and `relicCinematicBoltCount`, while still respecting the existing effect limits (`shockwaveLimit`, `waveLimit`, `lightningLimit`, and particle limits).
+
+## 击杀结算（2026-12-03）
+
+命中与死亡分别结算。普通弹丸和弹跳触发的冰霜新星各自施加伤害，并在确认本次击杀后调用 `combat_finalizeEnemyKill`，依序处理积分与碎片、击杀事件、死亡反馈、清场和符文掉落。普通敌人的预标遗物由击杀事件登记，首领事件负责击败记录、余波和下一次首领排程。新星仍直接应用自身的降温、伤害和链式判定。殒命爆裂直接造成的击杀也沿用同一死亡结算，继承触发击杀的射击 ID。死亡连锁完毕后由最初的击杀检查并统一清理弹丸。
 
 ## 0.1 Hit Feedback Labels (2026-06-18)
 
@@ -154,6 +160,8 @@ Glacies keeps `cryo + pierce` as its vulnerability attrs, but those attrs also d
 - **战斗状态管理**（技能充能状态初始化等）
 
 ### 1.2 `src/combat/damage_calc.js`（纯伤害计算与统计）
+
+`runDamageTotal` 从开局到实际终局持续累计，换回合和刷新都保留。只有正式战斗经过 `combat_recordDamage` 的数额计入。它记录每次在攻击结算中造成的伤害，敌人后续回复不会倒扣。老存档只有近期逐发历史可恢复，标记 `runDamagePartial` 并显示「已记录伤害（旧档）」。训练场独立于该计数。
 负责所有与数值计算、伤害评估相关的纯逻辑：
 - **DDA 评估** (`combat_calculatePlayerExpectedDamage`)
 - **伤害记录与统计汇总** (`combat_recordDamage`, `combat_reportDamage`)

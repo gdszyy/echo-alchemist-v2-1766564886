@@ -13,8 +13,9 @@
  * @module ui/shop
  */
 
-import { META_SHOP_CONFIG, CONFIG, RELIC_DB, BOARD_STRUCTURE_RELICS, SKILL_DB } from '../config.js';
+import { META_SHOP_CONFIG, CONFIG, RELIC_DB, BOARD_STRUCTURE_RELICS, SKILL_DB, getRelicGiftFragments } from '../config.js';
 import { RUNE_DB } from '../rune_config.js';
+import { metaUpgradeLevel } from '../meta_upgrades.js';
 import { showToast } from '../entities.js';
 import { eventBus } from '../event_bus.js';
 import { getRelicIconSrc } from '../bitmap_icons.js'; // [Phase 5A Task 5.A7] 位图遗物图标
@@ -23,6 +24,14 @@ import { createModuleInstance, getActiveModuleSlots } from '../pinboard_modules.
 // ==================== [v2 即时感重塑] 子弹评分与属性操作辅助函数 ====================
 // 这些工具函数被 mirror_magazine / element_injector 调用以判定"最强/最弱"子弹与属性翻倍。
 // 评分采用：基础伤害 + 各属性层数加权 + multicast 加成的简单线性叠加，足以稳定排序。
+
+function firstShotChargeDescription(upgrade, level) {
+    const targetLevel = Math.min(level + 1, upgrade.maxLevel);
+    const bonusPercent = Math.round(targetLevel * upgrade.effect.valuePerLevel * 100);
+    const retainPercent = Math.round(CONFIG.gameplay.skillChargeRetainRatio * 100);
+    const prefix = level < targetLevel ? `升至 ${targetLevel} 级后，` : '';
+    return `${prefix}每回合第一次打出伤害的射击，技能条额外充能 ${bonusPercent}%。这份充能保留 ${retainPercent}%，其余 ${100 - retainPercent}% 会逐渐消退。`;
+}
 
 const _ATTR_KEYS = ['cryo', 'pyro', 'lightning', 'laser', 'overcharge', 'wind', 'bounce', 'pierce', 'scatter', 'flying_sword'];
 
@@ -111,9 +120,8 @@ function _restoreFocusAfterOverlayClose(game, target) {
     return document.activeElement === focusTarget;
 }
 
-function _grantRelicResourcePack(game, multiplier = 0.5) {
-    const base = CONFIG.gameplay?.runResourcePackFragments || 48;
-    const amount = Math.max(1, Math.round(base * multiplier));
+function _grantRelicResourcePack(game) {
+    const amount = getRelicGiftFragments();
     if (typeof game.spawn_dropRuneFragments === 'function') {
         const x = (game.width || 400) / 2;
         const y = Math.max(90, (game.height || 700) * 0.32);
@@ -640,15 +648,12 @@ export const shop_system = {
             if (rewardOnlyTypes.has(mt)) {
                 if (window.showToast) showToast(`${display}奖励区权重提升！只能通过底部奖励区获得。`);
             } else {
-            // 2. 立即提供局内资源包，让玩家去商店消费。
-            const packFragments = _grantRelicResourcePack(this, 0.5);
-            // 3. 永久翻倍同化概率
-            if (!this.assimilationBoostRounds) this.assimilationBoostRounds = {};
-            if (!this.doubleAssimilationBoostRounds) this.doubleAssimilationBoostRounds = {};
-            this.assimilationBoostRounds[mt] = Infinity;
-            this.doubleAssimilationBoostRounds[mt] = Infinity;
-            // 4. 提示
-            if (window.showToast) showToast(`${display}权重提升！资源包 +${packFragments}，去局内商店换构筑。`);
+                const fragments = _grantRelicResourcePack(this);
+                if (!this.assimilationBoostRounds) this.assimilationBoostRounds = {};
+                if (!this.doubleAssimilationBoostRounds) this.doubleAssimilationBoostRounds = {};
+                this.assimilationBoostRounds[mt] = Infinity;
+                this.doubleAssimilationBoostRounds[mt] = Infinity;
+                if (window.showToast) showToast(`${display}出现概率提高，获得 ${fragments} 局内碎片。`);
             }
         } else if (relic.effect === 'assimilation_surge') {
             // [兼容旧存档] 保留旧效果处理
@@ -662,9 +667,9 @@ export const shop_system = {
             this.doubleAssimilationBoostRounds[mt] = 2;
             const display = CONFIG.ui?.attributeDisplay?.[mt]?.name || mt;
             if (window.showToast) showToast(`${relic.name}已启动！${display} 同化率 x${CONFIG.gameplay.assimilationDoubleMultiplier || 2}（持续 2 回合）。`);
-            _grantRelicResourcePack(this, 0.5);
+            _grantRelicResourcePack(this);
         } else if (relic.effect === 'pure_essence') {
-            const packFragments = _grantRelicResourcePack(this, 0.5);
+            const packFragments = _grantRelicResourcePack(this);
             if (window.showToast) showToast(`纯净精华已转化为资源包 +${packFragments}，去局内商店消费。`);
         }
         
@@ -878,7 +883,7 @@ export const shop_system = {
     /**
      * [UI] 渲染商店内容
      */
-    ui_renderShop() {
+    ui_renderShop(options = {}) {
         // @section:shop_resource_summary - 刷新商店资源摘要
         const categoryContainer = document.getElementById('shop-category-tabs');
         const itemsContainer = document.getElementById('shop-items-container');
@@ -914,7 +919,8 @@ export const shop_system = {
         
         const shopRuneCount = document.getElementById('shop-rune-count');
         if (shopRuneCount) {
-            const total = (this.saveData && this.saveData.runeInventory ? this.saveData.runeInventory.length : 0);
+            const total = Object.values(META_SHOP_CONFIG.resources).filter(resource => resource.element)
+                .reduce((count, resource) => count + this.meta_getResourceCount(resource.id), 0);
             shopRuneCount.textContent = `${total}个符文`;
         }
         const debugShopDisabled = typeof localStorage !== 'undefined'
@@ -937,10 +943,11 @@ export const shop_system = {
             if (cardEl) cardEl.classList.add('previewing');
             const category = META_SHOP_CONFIG.categories[upgrade.category] || {};
             const resDef = state.resDef || META_SHOP_CONFIG.resources.rune_fragments;
-            const levelText = state.isMax ? 'MAX' : `LV.${state.level}`;
-            const costText = state.isMax
-                ? '已达上限'
-                : `${resDef.icon} ${state.cost.toLocaleString()}`;
+            this.meta_selectedShopUpgradeId = upgrade.id;
+            const costText = upgrade.unavailableReason ? '暂不可购买' : state.isMax
+                ? (upgrade.temporary ? '下一局生效' : '已达上限')
+                : `${state.cost.toLocaleString()} ${resDef.name}`;
+            const desc = upgrade.id === 'sp_regen' ? firstShotChargeDescription(upgrade, state.level) : upgrade.desc;
             preview.innerHTML = `
                 <div class="shop-preview-header">
                     <div class="shop-preview-icon">${upgrade.icon}</div>
@@ -948,13 +955,13 @@ export const shop_system = {
                         <div class="shop-preview-name">${upgrade.name}</div>
                         <div class="shop-preview-meta">
                             <span class="shop-preview-pill">${category.icon || ''} ${category.name || upgrade.category}</span>
-                            <span class="shop-preview-pill">${upgrade.temporary ? '临时强化' : '永久强化'}</span>
-                            <span class="shop-preview-pill">${levelText}</span>
+                            <span class="shop-preview-pill">${upgrade.temporary ? '仅下一局' : '永久强化'}</span>
+                            <span class="shop-preview-pill">${state.levelText}</span>
                             <span class="shop-preview-pill">${costText}</span>
                         </div>
                     </div>
                 </div>
-                <div class="shop-preview-desc">${upgrade.desc}</div>
+                <div class="shop-preview-desc">${upgrade.unavailableReason || desc}</div>
             `;
         };
 
@@ -977,6 +984,20 @@ export const shop_system = {
 
         // @section:shop_upgrade_cards - 渲染升级商品卡
         if (itemsContainer) {
+            const shopPhase = document.getElementById('phase-shop');
+            const fineHover = window.matchMedia?.('(any-hover: hover) and (any-pointer: fine)');
+            let pointerBrowsing = false;
+            // Pointer-driven focus can precede click, including on touch-enabled desktops.
+            if (shopPhase) {
+                shopPhase.onpointerdown = () => { pointerBrowsing = true; };
+                shopPhase.onkeydown = event => {
+                    if (event.key === 'Tab') pointerBrowsing = false;
+                };
+            }
+            const selectedId = options.focusUpgrade || this.meta_selectedShopUpgradeId;
+            const scrollTop = itemsContainer.scrollTop;
+            let selectedCard = null;
+            let fallbackCard = null;
             itemsContainer.innerHTML = '';
             const upgrades = META_SHOP_CONFIG.upgrades.filter(u =>
                 u.category === this.meta_currentShopCategory && (!u.debugOnly || debugShopEnabled)
@@ -985,7 +1006,7 @@ export const shop_system = {
             upgrades.forEach(upgrade => {
                 const isTemporary = upgrade.temporary || false;
                 const currentData = isTemporary ? (this.saveData.temporaryUpgrades || {}) : (this.saveData.upgrades || {});
-                const level = currentData[upgrade.id] || 0;
+                const level = metaUpgradeLevel(upgrade, currentData);
                 const isMax = level >= upgrade.maxLevel;
                 const cost = (typeof this.meta_calculateUpgradeCost === 'function') ? this.meta_calculateUpgradeCost(upgrade, level) : 0;
                 const resourceId = upgrade.cost.resourceId || 'rune_fragments';
@@ -996,7 +1017,10 @@ export const shop_system = {
                 const card = document.createElement('div');
                 card.className = `shop-upgrade-card bg-slate-900/60 border ${isMax ? 'border-slate-700 opacity-80' : 'border-slate-700/50'} p-4 rounded-xl flex flex-col gap-3 relative overflow-hidden group`;
                 card.tabIndex = 0;
-                const previewState = { level, isMax, cost, resDef, canAfford };
+                const levelText = isTemporary
+                    ? (level > 0 ? '已购' : '未购买')
+                    : `${isMax ? '已满级' : '当前'} ${level}/${upgrade.maxLevel} 级`;
+                const previewState = { level, levelText, isMax, cost, resDef };
                 const isDebugRelicPicker = upgrade.effect && upgrade.effect.type === 'debug_pick_any_relic';
                 const debugStartRelicIds = isDebugRelicPicker
                     ? (Array.isArray(this.saveData?.debugStartRelicIds)
@@ -1018,7 +1042,7 @@ export const shop_system = {
                 iconBg.innerText = upgrade.icon;
                 
                 const nameGroup = document.createElement('div');
-                nameGroup.innerHTML = `<div class="text-sm font-bold text-slate-100">${upgrade.name}</div><div class="text-[10px] text-slate-500 uppercase tracking-tighter">${isTemporary ? '临时强化' : '永久强化'}</div>`;
+                nameGroup.innerHTML = `<div class="text-sm font-bold text-slate-100">${upgrade.name}</div><div class="text-[10px] text-slate-500 uppercase tracking-tighter">${isTemporary ? '仅下一局' : '永久强化'}</div>`;
                 
                 iconGroup.appendChild(iconBg);
                 iconGroup.appendChild(nameGroup);
@@ -1027,39 +1051,48 @@ export const shop_system = {
                 levelBadge.className = `px-2 py-0.5 rounded bg-slate-800 border border-slate-700 text-[10px] font-mono ${isMax ? 'text-amber-500' : 'text-slate-400'}`;
                 levelBadge.innerText = isDebugRelicPicker
                     ? (debugStartRelicIds.length > 0 ? `已选 ${debugStartRelicIds.length}` : '未选')
-                    : (isMax ? 'MAX' : `LV.${level}`);
+                    : levelText;
                 
                 topRow.appendChild(iconGroup);
                 topRow.appendChild(levelBadge);
                 
                 const desc = document.createElement('div');
                 desc.className = 'shop-upgrade-desc text-xs text-slate-400 leading-relaxed min-h-[3em]';
+                if (upgrade.unavailableReason) desc.classList.remove('shop-upgrade-desc');
                 desc.innerText = selectedDebugRelicNames
                     ? `${upgrade.desc}\n当前开局遗物：${selectedDebugRelicNames}`
-                    : upgrade.desc;
+                    : (upgrade.unavailableReason || upgrade.desc);
                 
                 const bottomRow = document.createElement('div');
                 bottomRow.className = 'flex items-center justify-between mt-auto pt-2 border-t border-slate-800/50';
                 
-                if (isMax) {
-                    bottomRow.innerHTML = `<div class="text-[10px] text-slate-600 uppercase font-bold">已达最高等级</div>`;
+                if (upgrade.unavailableReason) {
+                    const button = document.createElement('button');
+                    button.disabled = true;
+                    button.className = 'px-4 py-1.5 rounded-lg text-xs font-bold bg-slate-800 text-slate-400 cursor-not-allowed';
+                    button.textContent = '暂不可购买';
+                    button.setAttribute('aria-label', `${upgrade.name}暂不可购买，${upgrade.unavailableReason}`);
+                    bottomRow.appendChild(button);
+                } else if (isMax) {
+                    bottomRow.innerHTML = `<div class="text-[10px] text-slate-400 uppercase font-bold">${isTemporary ? '已购 · 下一局生效' : levelText}</div>`;
                 } else {
                     const costGroup = document.createElement('div');
                     costGroup.className = 'flex items-center gap-1';
-                    costGroup.innerHTML = `<span class="text-xs">${resDef.icon}</span><span class="text-sm font-bold ${canAfford ? 'text-slate-200' : 'text-red-400'}">${cost.toLocaleString()}</span>`;
+                    costGroup.innerHTML = `<span class="text-sm font-bold ${canAfford ? 'text-slate-200' : 'text-red-400'}">${cost.toLocaleString()} ${resDef.name}</span>`;
                     
                     const buyBtn = document.createElement('button');
                     buyBtn.className = `px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${canAfford ? 'bg-amber-500 hover:bg-amber-400 text-slate-900 shadow-lg shadow-amber-500/20' : 'bg-slate-800 text-slate-500 cursor-not-allowed'}`;
                     const shortfall = Math.max(0, cost - playerHas);
                     buyBtn.disabled = !canAfford;
                     buyBtn.setAttribute('aria-disabled', canAfford ? 'false' : 'true');
-                    buyBtn.title = canAfford ? `${isDebugRelicPicker ? '选择' : '升级'} ${upgrade.name}` : `还差 ${shortfall} ${resDef.name || '资源'}`;
+                    const availableAction = isDebugRelicPicker ? '选择'
+                        : isTemporary ? '购买' : `升至 ${level + 1} 级`;
+                    const action = canAfford ? availableAction : `还差 ${shortfall} ${resDef.name}`;
+                    buyBtn.title = action;
                     buyBtn.setAttribute('aria-label', canAfford
-                        ? `${isDebugRelicPicker ? '选择' : '升级'} ${upgrade.name}，花费 ${cost}`
-                        : `${upgrade.name} 无法购买，还差 ${shortfall} ${resDef.name || '资源'}`);
-                    buyBtn.innerText = canAfford
-                        ? (isDebugRelicPicker ? '选择' : '升级')
-                        : `还差 ${shortfall}`;
+                        ? `${upgrade.name}，${action}，花费 ${cost} ${resDef.name}`
+                        : `${upgrade.name}，${action}`);
+                    buyBtn.innerText = action;
                     buyBtn.onclick = (e) => {
                         e.stopPropagation();
                         if (!canAfford) return;
@@ -1073,25 +1106,33 @@ export const shop_system = {
                 card.appendChild(topRow);
                 card.appendChild(desc);
                 card.appendChild(bottomRow);
-                card.onmouseenter = () => renderShopPreview(upgrade, previewState, card);
-                card.onfocus = () => renderShopPreview(upgrade, previewState, card);
-                card.addEventListener('touchstart', () => renderShopPreview(upgrade, previewState, card), { passive: true });
+                const selectPreview = () => {
+                    if (this.meta_selectedShopUpgradeId !== upgrade.id) renderShopPreview(upgrade, previewState, card);
+                };
+                card.onclick = event => {
+                    if (!event.target.closest('button')) selectPreview();
+                };
+                // Real motion avoids another hover when reflow moves a card below a stationary pointer.
+                card.onpointermove = event => {
+                    if (event.pointerType === 'mouse' && event.buttons === 0
+                        && !event.sourceCapabilities?.firesTouchEvents && fineHover?.matches
+                        && !event.target.closest('button')) selectPreview();
+                };
+                card.addEventListener('focusin', event => {
+                    if (!pointerBrowsing && event.target.matches(':focus-visible')) selectPreview();
+                });
                 
                 itemsContainer.appendChild(card);
+                const entry = { upgrade, previewState, card };
+                fallbackCard ??= entry;
+                if (upgrade.id === selectedId) selectedCard = entry;
             });
-            // @section:shop_initial_preview - 初始化首项预览
-            const firstCard = itemsContainer.querySelector('.shop-upgrade-card');
-            if (upgrades.length > 0 && firstCard) {
-                const first = upgrades[0];
-                const isTemporary = first.temporary || false;
-                const currentData = isTemporary ? (this.saveData.temporaryUpgrades || {}) : (this.saveData.upgrades || {});
-                const level = currentData[first.id] || 0;
-                const isMax = level >= first.maxLevel;
-                const cost = (typeof this.meta_calculateUpgradeCost === 'function') ? this.meta_calculateUpgradeCost(first, level) : 0;
-                const resourceId = first.cost.resourceId || 'rune_fragments';
-                const resDef = META_SHOP_CONFIG.resources[resourceId] || META_SHOP_CONFIG.resources.rune_fragments;
-                const playerHas = (typeof this.meta_getResourceCount === 'function') ? this.meta_getResourceCount(resourceId) : 0;
-                renderShopPreview(first, { level, isMax, cost, resDef, canAfford: playerHas >= cost }, firstCard);
+            // @section:shop_initial_preview - 保留所查看或购买的商品
+            const result = selectedCard || fallbackCard;
+            if (result) {
+                renderShopPreview(result.upgrade, result.previewState, result.card);
+                if (options.focusUpgrade === result.upgrade.id) result.card.focus?.({ preventScroll: true });
+                itemsContainer.scrollTop = scrollTop;
             } else {
                 const preview = document.getElementById('shop-upgrade-preview');
                 if (preview) preview.innerHTML = '';

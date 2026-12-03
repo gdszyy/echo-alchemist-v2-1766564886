@@ -158,7 +158,7 @@ export const CollisionSystem = {
      *   refractionTasks: 折射任务列表，每项为 { startPos, dir, remainLen, recipe, bouncesLeft, hitEnemiesSet, width, refractionDepth }
      *   bouncesLeft: 处理后剩余的反弹次数（已被折射消耗）
      */
-    combat_laser_processPenetration(p1, p2, recipe, remainLen = 0, bouncesLeft = 0, hitEnemiesSet = null, currentWidth = null, refractionDepth = 0, skipDamage = false) {
+    combat_laser_processPenetration(p1, p2, recipe, remainLen = 0, bouncesLeft = 0, hitEnemiesSet = null, currentWidth = null, refractionDepth = 0, skipDamage = false, chargeShotId = null) {
         const laserVisualWidth = currentWidth !== null
             ? currentWidth
             : 3 + (recipe.laser * 4) + (recipe.explosive ? 10 : 0);
@@ -239,7 +239,7 @@ export const CollisionSystem = {
                 console.log(`[COLLISION] 照射伤害触发! 敌人=${hit.enemy.type||'?'} damage=${finalDamage.toFixed(1)} irradiationStacks=${hit.enemy._irradiationStacks||0}`);
 
                 // 对第一个敌人造成伤害
-                this.combat_damageEnemy(hit.enemy, { config: finalRecipe, pos: new Vec2(hit.projX, hit.projY), isCopy: false });
+                this.combat_damageEnemy(hit.enemy, { config: finalRecipe, pos: new Vec2(hit.projX, hit.projY), isCopy: false, chargeShotId });
                 hitEnemiesSet.add(hit.enemy);
 
                 // === D4: 激光照射抖动反馈 ===
@@ -357,7 +357,7 @@ export const CollisionSystem = {
             const attenuatedDamage = recipe.damage * damageMultiplier * laserMultiplier;
             // 构造衰减后的配方，仅覆盖 damage 字段，其余属性保持不变
             const attenuatedRecipe = { ...recipe, damage: attenuatedDamage };
-            this.combat_damageEnemy(hit.enemy, { config: attenuatedRecipe, pos: new Vec2(hit.projX, hit.projY), isCopy: false });
+            this.combat_damageEnemy(hit.enemy, { config: attenuatedRecipe, pos: new Vec2(hit.projX, hit.projY), isCopy: false, chargeShotId: skipDamage ? null : chargeShotId });
             // 将此敌人加入已命中集合
             hitEnemiesSet.add(hit.enemy);
             // 视觉：受击点特效

@@ -53,6 +53,7 @@ function _extractAttrDamage(byAttr) {
 
     for (const attrType of Object.keys(byAttr)) {
         const sources = byAttr[attrType];
+        if (Number.isFinite(sources) && sources > 0) result[attrType] = sources;
         if (sources && typeof sources === 'object') {
             let total = 0;
             for (const sourceType of Object.keys(sources)) {
@@ -87,9 +88,9 @@ function _calcBuildVector(game) {
 
         for (const roundRecord of recentHistory) {
             // roundRecord.shots 是该回合所有子弹的数组
-            if (roundRecord.shots && Array.isArray(roundRecord.shots)) {
+            if (Array.isArray(roundRecord?.shots)) {
                 for (const shot of roundRecord.shots) {
-                    if (shot.byAttr) {
+                    if (shot?.byAttr) {
                         const shotAttrDamage = _extractAttrDamage(shot.byAttr);
                         for (const [attr, dmg] of Object.entries(shotAttrDamage)) {
                             attrTotals[attr] = (attrTotals[attr] || 0) + dmg;
@@ -256,4 +257,11 @@ function loot_calcRuneDrop(game, overrideOptions = {}) {
 }
 
 // ==================== 导出 ====================
-export { loot_calcRuneDrop };
+function loot_calcDefeatRuneDrop(game) {
+    const weights = _calcBuildVector(game);
+    const [dominant] = Object.keys(weights).sort((a, b) => weights[b] - weights[a]);
+    if (!dominant) return null;
+    return loot_calcRuneDrop(game, { forcedLevel: 1, themeWeights: { [dominant]: 10 } });
+}
+
+export { loot_calcRuneDrop, loot_calcDefeatRuneDrop };

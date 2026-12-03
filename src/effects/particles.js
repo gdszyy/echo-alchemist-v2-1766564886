@@ -1540,7 +1540,7 @@ class EnergyOrb {
         const burstXMult = options.burstXMult ?? 1.85;
         const burstYMult = options.burstYMult ?? 0.42;
         let burstVel = new Vec2(initialVel.x * burstXMult, initialVel.y * burstYMult);
-        const spreadAngle = (Math.random() - 0.5) * 0.6;
+        const spreadAngle = ((options.physicsRandom || Math.random)() - 0.5) * 0.6;
         this.vel = burstVel.rotate(spreadAngle);
         
         const minSpeed = options.minSpeed ?? 1.8;

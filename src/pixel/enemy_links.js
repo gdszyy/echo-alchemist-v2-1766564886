@@ -24,12 +24,25 @@ export function showEnemyTransfer(game, source, target, kind) {
     const tier = game.perfQualityLevel || 'high',
         cap = CONFIG.performance[tier]?.affixSkillVFXLimit ?? 12;
     const list = game.affixSkillVFXList || (game.affixSkillVFXList = []);
+    if (kind === 'heal') {
+        const selected = game.ui?.hoveredEnemy;
+        const selectedLink = selected && (selected === source || selected === target);
+        const atLimit = list.filter(item => item.kind === 'heal' && !item.dead).length >= CONFIG.performance.healingLinkLimit;
+        if (atLimit || list.length >= cap) {
+            const disposable = selectedLink ? list.findIndex(item => item.kind === 'heal'
+                && item.sourceEntity !== selected && item.targetEntity !== selected) : -1;
+            if (disposable < 0) return;
+            list.splice(disposable, 1);
+        }
+    }
     if (list.length >= cap) return;
-    list.push(new EnemyTransfer(source.pos, target.pos, kind, tier));
+    list.push(new EnemyTransfer(source.pos, target.pos, kind, tier, source, target));
 }
 
 class EnemyTransfer {
-    constructor(source, target, kind, tier) {
+    constructor(source, target, kind, tier, sourceEntity, targetEntity) {
+        this.sourceEntity = sourceEntity;
+        this.targetEntity = targetEntity;
         this.ax = source.x;
         this.ay = source.y;
         this.bx = target.x;
@@ -41,6 +54,11 @@ class EnemyTransfer {
         this.dead = false;
     }
     update(timeScale) {
+        if (this.kind === 'heal') {
+            if (!this.sourceEntity?.active || !this.targetEntity?.active) { this.dead = true; return; }
+            this.ax = this.sourceEntity.pos.x; this.ay = this.sourceEntity.pos.y;
+            this.bx = this.targetEntity.pos.x; this.by = this.targetEntity.pos.y;
+        }
         this.clock += timeScale;
         this.dead = this.clock >= this.duration;
     }

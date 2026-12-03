@@ -168,9 +168,10 @@ export function calcVelocityDependentElasticity(impactSpeed, eMax = 0.92, eMin =
  * @param {Object} ball    - 弹珠对象，含 vel (Vec2), spin (number)
  * @param {Object} peg     - 钉子对象，含 pos (Vec2), type (string)
  * @param {Object} params  - 布局物理参数（来自 LAYOUT_PHYSICS）
+ * @param {Function} random - 碰撞噪声的随机源，研磨台从实际投放中恢复
  * @returns {{ newVel: {x,y}, newSpin: number, impactSpeed: number }}
  */
-export function resolveEnhancedCollision(ball, peg, params) {
+export function resolveEnhancedCollision(ball, peg, params, random = Math.random) {
     const dx = ball.pos.x - peg.pos.x;
     const dy = ball.pos.y - peg.pos.y;
     const dist = Math.sqrt(dx * dx + dy * dy);
@@ -221,7 +222,7 @@ export function resolveEnhancedCollision(ball, peg, params) {
     const newSpin = currentSpin + spinDelta;
 
     // 5. 微观噪声（模拟钉子表面不规则）
-    const noise = (Math.random() - 0.5) * params.noiseAmplitude;
+    const noise = (random() - 0.5) * params.noiseAmplitude;
 
     // 6. 重建速度向量
     const newVelX = newVn * nx + newVt * tx + noise;

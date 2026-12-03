@@ -97,6 +97,26 @@ html.art-pixel #info-drawer button:focus-visible {
     outline-offset: 1px;
 }
 
+.formation-hint {
+    position: fixed;
+    z-index: 200;
+    box-sizing: border-box;
+    padding: 4px 9px;
+    border: 1px solid #8c805c;
+    background: #121a25;
+    color: #f7edcf;
+    font: 500 14px/1.45 'Microsoft YaHei', sans-serif;
+    overflow-wrap: anywhere;
+    pointer-events: none;
+}
+.formation-hint[hidden] { display: none; }
+#pc-left-combat > .formation-hint {
+    position: static;
+    flex: 0 0 auto;
+    align-self: stretch;
+    margin-top: 6px;
+}
+
 /* A successful resume lives in the non-interactive end of the top rail. */
 html.art-pixel #toast[data-placement="resume"] {
     inset: 0 auto auto 0;

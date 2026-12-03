@@ -645,8 +645,10 @@ export const game_phase = {
 /**
      */
     phase_startGatheringPhase() {
+        const isRegrind = !!this.workshopState?.regrind;
+        const suspendedBattle = !!this._workshopBattleReturn;
         // 保存上一回合的伤害数据
-        if (this.shotDamageHistory.length > 0) {
+        if (!suspendedBattle && this.shotDamageHistory.length > 0) {
             this.roundDamageHistory.push({
                 round: this.round,
                 shots: this.shotDamageHistory.map(s => ({ total: s.total, byAttr: { ...s.byAttr } }))
@@ -679,7 +681,7 @@ export const game_phase = {
         // Round-start banner switches to the gathering background before this initializer runs.
         // If that transitional state is saved/restored or a special flow cleared marbleQueue,
         // rebuild launchable marble definitions here instead of entering an empty grind.
-        if (!Array.isArray(this.marbleQueue) || this.marbleQueue.length === 0) {
+        if (!isRegrind && (!Array.isArray(this.marbleQueue) || this.marbleQueue.length === 0)) {
             this.marbleQueue = buildFallbackMarbleQueue(this);
             this.marblesPool = this.marbleQueue.slice();
             this.selectedMarbles = this.marbleQueue.map((_, idx) => idx);
@@ -703,7 +705,7 @@ export const game_phase = {
         // -----------------------------
         this.ui.updateSkillPoints(this.skillPoints);
         // [PixiJS 迁移] 销毁所有残留特效的 PixiJS 适配器，防止阶段切换后孤立 Sprite 残留
-        pixiCleanupAllEffects(this);
+        if (!suspendedBattle) pixiCleanupAllEffects(this);
         this.ammoQueue = [];
         this.dropBalls = []; 
         this.gatheringSessions = [];
@@ -814,7 +816,7 @@ export const game_phase = {
         }
 
         // [技能来源扩展] 进入钉盘前先重算技能并集；SP 由技能充能条发放，不再生成 skill_point 槽
-        if (typeof this.combat_recomputeActiveSkills === 'function') {
+        if (!this.workshopState?.regrind && typeof this.combat_recomputeActiveSkills === 'function') {
             this.combat_recomputeActiveSkills({ allowEditorPopup: false });
         }
         // [unlock_slot 遗物 + slot_count_up] 在模块外额外创建特殊槽
@@ -880,12 +882,16 @@ export const game_phase = {
                 this.pegs.forEach(p => {
                     if (p.type === 'wind' || p.type === 'flying_sword') p.level = 3;
                 });
+                // Account purchases add level-one pegs after the three free level-three pegs.
+                replaceWithSpecial(cfg.initWindPegs, 'wind');
+                replaceWithSpecial(cfg.initSwordPegs, 'flying_sword');
             }
         }
 
         // ==================== [v2 符文融合] 应用 pendingFusions ====================
         // 将玩家在模块编辑器选择的符文随机注入到普通钉子上
-        if (Array.isArray(this.pendingFusions) && this.pendingFusions.length > 0) {
+        if (!this.workshopState?.regrind && !this._runStateRestoreActive
+            && Array.isArray(this.pendingFusions) && this.pendingFusions.length > 0) {
             for (const f of this.pendingFusions) {
                 if (!f || !f.element || !f.count) continue;
                 const targets = selectFusionTargetPegs(this.pegs, f, canvasWidth, canvasHeight, false);
@@ -922,6 +928,8 @@ export const game_phase = {
         this.currentLayout = this.boardLayout || 'default';
         this._dropDistribution = null;
         this._heatmapData = null;
+        if (!this._runStateRestoreActive
+            && (this.workshopState?.regrind || this.workshop_addsPackGuidance?.())) this.workshop_buildRegrindBoard();
         this.ui_updateGatheringQueueUI();
         this.ui_renderRecipeHUD();
         console.log(`[Plinko v2] 模块化钉板初始化完成: ${this.pegs.length} 钉, ${this.specialSlots.length} 特殊槽, ${activeSlots.length}/${totalSlots} 槽位`);
@@ -1324,6 +1332,8 @@ export const game_phase = {
                         p.level = 3;
                     }
                 });
+                replaceWithSpecial(CONFIG.gameplay.initWindPegs, 'wind');
+                replaceWithSpecial(CONFIG.gameplay.initSwordPegs, 'flying_sword');
             }
         }
 
@@ -1584,6 +1594,8 @@ phase_gathering_getRandomPegType() {
             this.ammoQueue = [];
         }
 
+        this.workshop_rechargeOldAmmo?.();
+
         // [feat] 每回合开始检查 ammoQueue：若为空则从 marbleQueue 重新编译充能。
         // 覆盖所有进入战斗的路径（无精华直接充能、有精华研磨后进入战斗均适用）。
         if (this.ammoQueue.length === 0 && this.marbleQueue && this.marbleQueue.length > 0) {
@@ -1600,7 +1612,8 @@ phase_gathering_getRandomPegType() {
         // [perfect-clear-upgrade] 上回合「围墙清空且仍有剩余弹药」蓄能升级保留下来的子弹，
         // prepend 回本回合 ammoQueue 首部，让升级首先生效。
         if (Array.isArray(this._carryOverAmmo) && this._carryOverAmmo.length > 0) {
-            this.ammoQueue = [...this._carryOverAmmo, ...this.ammoQueue];
+            const carried = this._carryOverAmmo.map(recipe => ({ ...recipe, _workshopCarry: true }));
+            this.ammoQueue = [...carried, ...this.ammoQueue];
             this._carryOverAmmo = null;
         }
         // 子弹持有上限：基础 3 颗，对应三枚晶石核心充能位
@@ -1608,6 +1621,7 @@ phase_gathering_getRandomPegType() {
         if (this.ammoQueue.length > _bulletCap) {
             this.ammoQueue = this.ammoQueue.slice(0, _bulletCap);
         }
+        this.workshop_applyRegrindToMagazine?.();
         // [perfect-clear-upgrade] 重置「本回合是否已触发蓄能升级」标志
         this._chargeUpgradeApplied = false;
         // [in-wall-clear-lottery] 重置「本回合是否已触发围墙清空抽奖」标志
@@ -1752,6 +1766,7 @@ phase_gathering_getRandomPegType() {
             if (typeof this.sys_saveRunState === 'function') this.sys_saveRunState();
         } finally {
             this._combatCheckpointReady = false;
+            this.workshop_publishAvailability?.();
         }
         return true;
     },
@@ -1776,6 +1791,8 @@ phase_gathering_getRandomPegType() {
             game: this,
             marbleIndex,
             marbleDef,
+            random: this._workshopRegrindRandom || Math.random,
+            physics: this.workshopState?.physics || null,
             collected: [...inheritedCollected, ...runeSlotCollected],
             multicast: Math.max(0, Math.floor(marbleDef.multicast || 0)),
             activeBalls: 1,
@@ -1841,6 +1858,7 @@ phase_gathering_getRandomPegType() {
              const hitEnemy = this.input_checkEnemyHover(pos);
              if (hitEnemy) return; 
              if (this.ui.isOpen) {
+                 this._dismissEnemyDrawerInput = true;
                  this.ui.closeDrawer();
                  return;
              }
@@ -2077,9 +2095,11 @@ phase_gathering_getRandomPegType() {
                     e.temp = Math.max(0, e.temp - 5);
                 } else {
                     const dot = 5 + (e.temp - 100);
-                    e.takeDamage(dot);
-                    this.combat_recordDamage(dot, 'pyro', 'main');
-                    e.playBurnTickEffect(this, Math.floor(dot));
+                    const burnDamage = e.takeDamage(dot).hpDamage;
+                    if (burnDamage > 0) {
+                        this.combat_recordDamage(burnDamage, 'pyro', 'main');
+                        e.playBurnTickEffect(this, Math.floor(burnDamage));
+                    }
                     const decay = Math.floor(e.temp / 20);
                     e.temp = Math.max(0, e.temp - decay);
                 }
@@ -2123,13 +2143,15 @@ phase_gathering_getRandomPegType() {
                     const dy = other.pos.y - e.pos.y;
                     const dist = Math.sqrt(dx * dx + dy * dy);
                     if (dist <= radius) {
-                        other.takeDamage(damage);
-                        this.combat_recordDamage(damage, 'pyro', 'main');
+                        const splashDamage = other.takeDamage(damage).hpDamage;
+                        if (splashDamage > 0) {
+                            this.combat_recordDamage(splashDamage, 'pyro', 'main');
+                            this.spawn_createFloatingText(other.pos.x, other.pos.y - 20, `🔥-${Math.floor(splashDamage)}`, '#f97316');
+                        }
                         // 被溅射敌人的火焰粒子特效
                         for (let i = 0; i < 4; i++) {
                             this.spawn_createParticle(other.pos.x, other.pos.y, '#ff4500', 'spark');
                         }
-                        this.spawn_createFloatingText(other.pos.x, other.pos.y - 20, `🔥-${damage}`, '#f97316');
                     }
                 });
             }
@@ -2313,7 +2335,7 @@ phase_gathering_getRandomPegType() {
         // UI 提示
         const msgEl = document.getElementById('combat-message');
         if (msgEl) {
-            msgEl.innerHTML = '<span class="text-yellow-400 font-bold text-xl drop-shadow-md">⚠️ ENEMY TURN</span>';
+            msgEl.innerHTML = '<span class="text-yellow-400 font-bold text-xl drop-shadow-md">敌方行动</span>';
             msgEl.classList.remove('opacity-0');
             msgEl.classList.add('pop-anim'); 
         }
@@ -2393,14 +2415,8 @@ phase_gathering_getRandomPegType() {
             }
         }
 
-        // @section:finalize_inventory_sync - 符文库存同步
-        // --- [符文领取] 掉落符文的领取已提前到敌人动作后（phase_claimPendingRunes）执行
-        // 仅将库存同步到存档（符文已在 phase_claimPendingRunes 中入库）
-        this.saveData.runeInventory = (this.runeInventory || []).slice();
         this.sys_saveData();
 
-        // --- 以下保持原有的回合结算逻辑 ---
-        
         // @section:finalize_next_wave - 下一回合波次生成
         // =========================================
         // Boss 回合触发检测
@@ -2492,14 +2508,7 @@ phase_gathering_getRandomPegType() {
             }
         }
 
-        if ((this.runShopStarterBoostDamageRounds || 0) > 0) {
-            this.runShopStarterBoostDamageRounds--;
-            if (this.runShopStarterBoostDamageRounds <= 0) {
-                const boostDamage = this.runShopStarterBoostDamageAmount || 0;
-                this.flatDamageBonus = Math.max(0, (this.flatDamageBonus || 0) - boostDamage);
-                this.runShopStarterBoostDamageAmount = 0;
-            }
-        }
+        this.phase_tickRunShopStarterBoost();
         
         // @section:finalize_round_hooks - 回合递增与遗物钩子
         this.round++;
@@ -2564,16 +2573,17 @@ phase_gathering_getRandomPegType() {
             this.gameOver = true;
             this._isTutorialRunCleared = true; // 标记为胜利结局
             if (typeof this.sys_invalidateRunLifecycle === 'function') this.sys_invalidateRunLifecycle('gameover');
-            this._gameover_triggerPhase();
+            this._gameover_triggerPhase(this.round - 1);
             return;
         }
 
         // 检查失败
-        if (this.input_checkDefeat()) {
+        const breachingEnemy = this.input_findBreachingEnemy();
+        if (breachingEnemy) {
             this.gameOver = true;
             // [游戏结束] 切换到结算阶段
             if (typeof this.sys_invalidateRunLifecycle === 'function') this.sys_invalidateRunLifecycle('gameover');
-            this._gameover_triggerPhase();
+            this._gameover_triggerPhase(this.round - 1, breachingEnemy);
             return;
         }
 
@@ -2693,6 +2703,17 @@ phase_gathering_getRandomPegType() {
         // 并自动去掉末尾多余的 0 (例如 5.500 -> 5.5)
         return parseFloat(num.toFixed(fractionDigits)).toString();
     },
+    phase_tickRunShopStarterBoost() {
+        if ((this.runShopStarterBoostDamageRounds || 0) > 0) {
+            this.runShopStarterBoostDamageRounds--;
+            if (this.runShopStarterBoostDamageRounds <= 0) {
+                const boostDamage = this.runShopStarterBoostDamageAmount || 0;
+                this.flatDamageBonus = Math.max(0, (this.flatDamageBonus || 0) - boostDamage);
+                this.runShopStarterBoostDamageAmount = 0;
+            }
+        }
+    },
+
     // Greedy Wheel chain helpers: split post-shot delay, prelude VFX, roll, and outcome feedback.
     phase_queueGreedyWheelPrelude(shot, spawnX, spawnY) {
         const maxChain = CONFIG.gameplay.greedyWheelMaxChain ?? 48;
@@ -3179,11 +3200,12 @@ phase_gathering_getRandomPegType() {
                 }
             }
 
-            if (this.input_checkDefeat()) {
+            const breachingEnemy = this.input_findBreachingEnemy();
+            if (breachingEnemy) {
                 this.gameOver = true;
                 // [游戏结束] 切换到结算阶段
                 if (typeof this.sys_invalidateRunLifecycle === 'function') this.sys_invalidateRunLifecycle('gameover');
-                this._gameover_triggerPhase();
+                this._gameover_triggerPhase(this.round, breachingEnemy);
                 return;
             }
 
@@ -3564,7 +3586,7 @@ phase_gathering_getRandomPegType() {
                 this.nextRoundHpMultiplier = CONFIG.balance.nextRoundDifficultyMult;
                 // 2. 对每发剩余子弹施加 +1 强化（所有可累加属性）
                 const STACKABLE_KEYS = ['damage', 'pierce', 'bounce', 'scatter', 'pyro', 'cryo', 'lightning', 'laser', 'overcharge', 'wind'];
-                const upgradedAmmo = this.ammoQueue.map(recipe => {
+                const upgradedAmmo = (this.workshop_getDurableAmmo?.(this.ammoQueue) || this.ammoQueue).map(recipe => {
                     const enhanced = { ...recipe };
                     STACKABLE_KEYS.forEach(k => {
                         enhanced[k] = (enhanced[k] || 0) + 1;
@@ -3600,7 +3622,7 @@ phase_gathering_getRandomPegType() {
             this.combat_wind_mergeStormCores();
             this.combat_wind_decayStormCoresEnergy();
             // @section:combat_update_phase_end - 战斗结束条件检查与阶段切换
-            document.getElementById('combat-message').innerHTML = '<div class="bg-black/50 p-4 rounded-xl backdrop-blur-md border border-blue-500/50 pointer-events-none"><span class="text-blue-300 font-bold text-xl block mb-2">弹药耗尽</span><span class="text-sm text-slate-300">等待下一回合进入研磨台</span></div>';
+            document.getElementById('combat-message').innerHTML = '<div class="bg-black/50 p-4 rounded-xl backdrop-blur-md border border-blue-500/50 pointer-events-none"><span class="text-blue-300 font-bold text-xl">本轮弹药已用完</span></div>';
         } else if (!_roundAmmoClear && !this.gameOver) {
             document.getElementById('combat-message').innerHTML = '';
         }
@@ -3912,6 +3934,10 @@ phase_gathering_getRandomPegType() {
      */
     // @section:gathering_update_balls - 弹珠物理更新与碰撞处理
     phase_gathering_update(timeScale = 1) {
+        if (this.workshopState?.status === 'launched' && this.workshopState?.physics) {
+            this._workshopPhysicsFrame++;
+            if (this._workshopUsesGuides) this.workshop_recordTrajectory();
+        }
         // [修复] 确保 Canvas 状态干净
         this.ctx.save();
         this.ctx.globalAlpha = 1.0;
@@ -3923,13 +3949,13 @@ phase_gathering_getRandomPegType() {
         // 并且主循环 (sys_loop) 会根据 phase 决定是否调用此函数。
         // 额外的 DOM 检查可能导致状态不同步。
 
-        const tilt = this.boardTilt.current;
-
+        const regrind = this.workshopState?.physics;
+        const tilt = regrind ? this.workshop_simulationTilt() : this.boardTilt.current;
 
         const container = document.getElementById('game-container');
         if (container) {
             // 1. 设置透视距离，值越小 3D 感越强
-            container.style.perspective = "1200px"; 
+            container.style.perspective = this._workshopUsesGuides ? 'none' : '1200px';
             
             // 2. 根据倾斜值旋转容器
             // rotateX 对应上下倾斜 (tilt.y)，rotateY 对应左右倾斜 (tilt.x)
@@ -3938,7 +3964,8 @@ phase_gathering_getRandomPegType() {
             const rotateY = tilt.x * 8;
             const translateZ = -20; // 稍微向后退一点，防止边缘穿模
 
-            container.style.transform = `rotateX(${rotateX}deg) rotateY(${rotateY}deg) translateZ(${translateZ}px)`;
+            container.style.transform = this._workshopUsesGuides ? 'none'
+                : `rotateX(${rotateX}deg) rotateY(${rotateY}deg) translateZ(${translateZ}px)`;
             container.style.transition = "transform 0.1s ease-out"; // 平滑动画
         } else {
             console.warn("[DEBUG] phase_gathering_update: 未找到 game-container");
@@ -4096,7 +4123,8 @@ phase_gathering_getRandomPegType() {
         for (let i = this.dropBalls.length - 1; i >= 0; i--) {
             const ball = this.dropBalls[i];
             // **重要参数** result: 'finished' (落出屏幕), {type: 'collected', ...}, {type: 'slot', ...}, {action: 'split', ...}
-            const result = ball.update(this.pegs, this.specialSlots, this.width, this.height, this.timeScale, tilt);
+            const result = ball.update(this.pegs, this.specialSlots, regrind?.width ?? this.width,
+                regrind?.height ?? this.height, regrind ? 1 : this.timeScale, tilt);
                 
             //  绘制时也可以传入 tilt 做球体高光偏移 (可选)
             ball.draw(this.ctx, tilt);
@@ -4387,11 +4415,14 @@ phase_gathering_getRandomPegType() {
 
         // --- [概率分析] 绘制落点热力图 ---
         // 只在没有弹珠正在运动时显示，避免干扰视觉
-        if (this.dropBalls.length === 0 && this._heatmapData) {
+        if (!this._workshopUsesGuides && this.dropBalls.length === 0 && this._heatmapData) {
             this._drawDropHeatmap(this.ctx);
         }
         if (typeof this.workshop_drawLaunchMarker === 'function') {
-            this.workshop_drawLaunchMarker(this.ctx);
+            if (this.workshopState?.status === 'launched') this.workshop_drawGuidedInlets?.(this.ctx);
+            else if (this.workshopState?.status === 'settled' && this._workshopReviewContacts) {
+                this.workshop_drawReviewTrajectory(this.ctx);
+            } else this.workshop_drawLaunchMarker(this.ctx);
         }
 
     },
