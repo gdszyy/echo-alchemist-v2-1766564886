@@ -412,3 +412,7 @@ for (const subsystem of _subsystems) {
 - Fragment scope must be explicit wherever the two economies coexist: `局内碎片（仅本局）` uses the in-run symbol, while `局外符文碎片（跨局保留）` uses the meta-resource symbol. Do not reuse an unlabeled `符文碎片` counter in launcher or settlement copy.
 - Game-over settlement captures its snapshot before `runFragments` is cleared. The harvest section shows four non-interchangeable values: total gained this run, remaining before settlement, configured carry-out eligibility, and the actual meta-resource write, followed by the resulting meta balance.
 - Settlement UX must not redefine business rules. Keep the configured ratio read, `Math.floor(leftover * ratio)`, and the unified `meta_addCurrency(settled)` write unchanged; do not change potion legality, rune formulas, economy multipliers, or the 30% default while adjusting presentation.
+
+## 放弃本局时收起敌情抽屉
+
+`ui_abandonRunToMeta` 在释放暂停界面之前调用 `ui.closeDrawer()`，让手机敌情抽屉及对应查看状态随该局退出。桌面常驻侧栏沿用原方法的布局判断。

@@ -6,6 +6,7 @@
  * 背景与墙体按缓冲尺寸生成一次并缓存；防线按状态每帧画少量矩形。
  * @module pixel/world_render
  */
+import { paintWorkshopRoom } from './workshop_scene.js';
 import { RAMPS, INK } from './palette.js';
 import { Raster, hash2, valueNoise, bayer } from './raster.js';
 import { brassBar, rivet } from './materials.js';
@@ -85,8 +86,8 @@ function buildCombatBg(bw, bh, field) {
     const r = new Raster(bw, bh);
     // 地面压暗：敌人与弹道才是焦点，地面只做低对比的承托
     paintFlagstones(r, 7, 18, 'slate', 1);
+    paintWorkshopRoom(r, 'combat', field.cy);
     // 场地中线偏上刻法阵（敌阵区），发射台前一个小法阵
-    etchCircle(r, bw >> 1, Math.round(field.cy), Math.round(Math.min(bw, bh) * 0.32), 'cyan', 1);
     etchCircle(r, bw >> 1, Math.round(field.launcherY), Math.round(bw * 0.14), 'brass', 2);
     return r.toCanvas();
 }
@@ -95,8 +96,7 @@ function buildGatheringBg(bw, bh) {
     const r = new Raster(bw, bh);
     // 钉盘背板：更暗的冷石 + 细格，弱化存在感，让钉子与弹珠成为主体
     paintFlagstones(r, 11, 24, 'slate', 1);
-    for (let y = 0; y < bh; y += 6) for (let x = (y / 6) & 1 ? 3 : 0; x < bw; x += 6) r.paint(x, y, S[2]);
-    etchCircle(r, bw >> 1, Math.round(bh * 0.42), Math.round(bw * 0.4), 'arcane', 1);
+    paintWorkshopRoom(r, 'gathering', bh * 0.46);
     return r.toCanvas();
 }
 

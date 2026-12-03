@@ -318,3 +318,7 @@
 - Boss procedural decoration effects are gated by `bossEffectAlpha`, a low-amplitude breathing alpha multiplier, so legacy glow/rune/aura layers remain readable without covering the bitmap Boss body.
 - Mikro and Devourer receive runtime-only sprite target-rect boosts (`1.18x` / `1.22x`) in the post-clip complete body draw. This does not change collision data, footprint cues, projectile hit tests, or Boss placement.
 - `tests/validate_boss_sprite_assets.mjs` requires Viridis and Ouroboros source-art files in `assets/sprites/bosses/redraw_drafts/source_ai/` so future path regressions or missing painterly source assets fail before runtime review.
+
+## 钉子点亮原因
+
+`Peg.hit()` 与 `Peg.upgrade()` 设置 `lightSource` 并沿用各自的 `litTimer`。只有 contact 能触发研磨的短促接触帧。暂停或重复绘制读取同一帧。没有该字段的旧对象在下一次实际命中时进入该表现。

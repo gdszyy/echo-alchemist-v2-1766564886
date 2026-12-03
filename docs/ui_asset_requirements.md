@@ -546,3 +546,7 @@ Runtime shell 状态：2026-06-24 已先接入 DOM/CSS 布局验证，随后接�
 2026-06-24 Pass10 更新：用户选中的右翼面板已接入为 `combat_console_right_selected_runtime_candidate.png`，顶部最多 5 个技能点、中央 2x2 技能槽、底部横向技能充能轨均按该素材槽位定位。旧宽版右翼、旧右下端点、旧横向 SP 宝石已移至 `assets/ui/archive/combat_console_v2_replaced_pass10/`，避免继续误用。底部技能充能条不再叠加 `skill_charge_panel_9s.png` 外壳，DOM 仅叠加 actual/temp fill。
 
 2026-06-26 技能装配入口更新：`#skill-editor-open-btn` 已从顶部栏左侧移入 `#combat-bottom-dock .combat-skill-pane` 右下角专用按钮位。新按钮使用 `assets/ui/sprites/skill_editor_button.png`，绿幕源图保留为 `skill_editor_button_raw.png`；该按钮不烘焙文字，运行时仍通过 `title` / `aria-label` 表达“技能装配”。
+
+## 首页工坊场景
+
+像素首页的场景图为 `assets/pixel-production/workshop.png`，256×384、不透明。标题与按钮是独立的可操作 DOM。原稿和重建方法见[工坊记录](design/pixel-production/实测复盘.md)。

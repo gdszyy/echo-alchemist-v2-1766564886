@@ -54,13 +54,24 @@ function residue(w, h, seed, elite) {
     const mask = maskFromShapes(w, h, [{ poly: chamferRect(1, 2, w - 3, h - 3, c) }]);
     chipEdges(mask, seed, 0.06);
     finish(r, mask, seed);
-    // 研磨横纹
-    for (let y = 6; y < h - 4; y += 5) {
-        for (let x = 4; x < w - 4; x++) if (hash2(x, y, seed) > 0.35) r.paint(x, y, RAMPS.stone[2]);
+    // Split basalt shell. Keep the broad lower face quiet under the live HP digits.
+    const cx = w >> 1;
+    const cy = Math.round(h * 0.44);
+    const gr = Math.max(2, Math.round(w * 0.15));
+    if (w >= 18 && h >= 18) {
+        const ridge = Math.round(w * (0.35 + hash2(seed, 1) * 0.12));
+        const ledge = Math.round(h * 0.17);
+        for (let y = 3; y < cy + gr; y++) {
+            for (let x = 3; x < w - 3; x++) {
+                if (y < ledge + Math.max(0, ridge - x) * 0.32) r.paint(x, y, RAMPS.stone[5]);
+                else if (x < ridge && y < cy + (ridge - x) * 0.46) r.paint(x, y, RAMPS.stone[4]);
+                else if (x > cx && y < ledge + (x - cx) * 0.42) r.paint(x, y, RAMPS.stone[2]);
+            }
+        }
+        r.line(4, Math.round(h * 0.64), cx - gr - 2, cy + 1, RAMPS.stone[1], 255, true);
+        r.line(cx + gr + 1, cy - 1, w - 5, ledge + 1, RAMPS.stone[1], 255, true);
+        r.line(ridge, ledge, cx - 1, cy - gr - 1, RAMPS.stone[6], 255, true);
     }
-    const cx = (w / 2) | 0;
-    const cy = (h / 2) | 0;
-    const gr = Math.max(2, Math.round(w * 0.12));
     roundSocket(r, cx, cy, gr + 2);
     gem(r, cx, cy, gr, elite ? 'blood' : 'fire', 'diamond');
     addCracks(r, w, h, seed, 2);

@@ -2,13 +2,14 @@
  * src/pixel/board_render.js — 像素模式的钉盘：钉子与弹珠
  *
  * 钉子：菱形石钉（slate），属性钉嵌元素色核心；粉色缓冲钉为圆形 rose；
- *       2/3 级加黄铜角点；被击中点亮（核心变亮、外缘 1px 亮框）；冷却中核心压暗。
+ *       2/3 级加黄铜角点；被击中点亮（核心变亮、外缘 1px 亮框、4 帧像素接触反馈）；冷却中核心压暗。
  * 弹珠：弹珠类型色阶的像素球 + 最多 2 个最强属性的环绕像素点。
  * @module pixel/board_render
  */
 import { RAMPS } from './palette.js';
 import { Raster } from './raster.js';
 import { ATTRIBUTE_STYLE } from './icons.js';
+import { currentPegContactQuality, drawPegContact } from './peg_contact.js';
 
 const _cache = new Map();
 function cached(key, make) {
@@ -68,7 +69,7 @@ function toBuf(ctx, x, y) {
     return { x: m.a * x + m.c * y + m.e, y: m.b * x + m.d * y + m.f, s: Math.hypot(m.a, m.b) || 1 };
 }
 
-// @perf-impact: 每颗钉子 1 次缓存精灵 drawImage（按 类型×半径×等级×状态 缓存）；跳过原软阴影。
+// @perf-impact: 每颗钉子 1 次缓存精灵 drawImage；命中事件期间只追加 1 次离散帧缓存贴图；跳过原软阴影。
 /** 替代 Peg.draw（圆形钉）；返回 false 表示交给原路径（如线段障碍钉） */
 export function pxDrawPeg(ctx, peg, baseRadius) {
     if (peg.shape === 'barrier') return false;
@@ -83,6 +84,9 @@ export function pxDrawPeg(ctx, peg, baseRadius) {
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(img, Math.round(p.x) - (img.width >> 1), Math.round(p.y) - (img.height >> 1));
     ctx.restore();
+    if (lit && peg.lightSource === 'contact') {
+        drawPegContact(ctx, peg, rad, currentPegContactQuality(), PEG_RAMP[type] || 'brass');
+    }
     return true;
 }
 

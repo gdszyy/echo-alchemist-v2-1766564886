@@ -536,3 +536,7 @@ _activePhase = !isPaused && phase ∈ { combat, training, gathering }
 | Potion tower | 每瓶药剂最多消耗一次生成 1 个 `potion_tower`，每帧只做范围筛选、低频 pulse、简单 flat triangle/hp bar 绘制 | `high/medium/low` 均保留实体与生命周期；pulse VFX 复用 `spawn_createAssimilationWave()` 并受现有 `shockwaveLimit` 截断 |
 
 性能自适应影响评估：`high` 档表现完整 carrier/trail、tower body 与 pulse wave；`medium` 档由既有粒子/波形预算减少附加粒子；`low` 档仍保留 carrier 飞行、tower 阻挡和触发语义，仅压缩破裂/脉冲附加表现。Root Orb 和 Tower 的伤害、状态、装药消耗不随画质档变化。
+
+## 工坊像素画面
+
+石板、分档照明、壁灯和压印都在背景缓存未命中时栅格化。命中钉子最多额外贴一张局部缓存精灵。沿用当前 `perfQualityLevel`；高档八向、其余四向，低档保留碰撞中心。图集缓存最多 96 个条目。

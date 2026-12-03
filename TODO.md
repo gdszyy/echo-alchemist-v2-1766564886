@@ -1,5 +1,10 @@
 # Echo Alchemist V2 改造工程 TODO 清单
 
+## 2026-12-03 像素工坊实测
+
+首页、研磨、战斗及移动退出修订记录在 [游戏实测复盘](docs/design/pixel-production/实测复盘.md)。原始现场、可恢复主线和本任务版本各有实机证据。
+
+
 **最后更新：** 2026年7月22日
 
 **状态词口径：** `planning` / `verifying` / `integrated` / `closed` / `done` / `placeholder` / `contract-only` / `debt`。仅在满足持续阻塞判定时使用 `blocked`。

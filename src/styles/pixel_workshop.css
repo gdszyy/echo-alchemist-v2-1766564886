@@ -1,0 +1,43 @@
+/* The game stage owns these layers, so the artwork follows its portrait aspect on desktop and touch. */
+html.art-pixel #phase-meta,
+html.art-pixel.px-kit-ready #phase-meta {
+    background: #102837 url("../../assets/pixel-production/workshop.png") center / cover no-repeat !important;
+    image-rendering: pixelated;
+}
+html.art-pixel #phase-meta > .pointer-events-none { display: none; }
+html.art-pixel #phase-meta h1.bg-clip-text {
+    max-width: 9ch;
+    margin: 0 auto;
+    font-family: Georgia, 'Times New Roman', serif !important;
+    font-size: clamp(40px, 13vw, 68px);
+    font-weight: 700;
+    line-height: .85;
+    letter-spacing: -.045em;
+    color: #fff0c7 !important;
+    -webkit-text-fill-color: #fff0c7;
+    background: transparent !important;
+    filter: none !important;
+    text-shadow: 0 3px #513b30, 0 5px #0a1725 !important;
+}
+html.art-pixel #phase-meta h1 + p {
+    width: fit-content;
+    margin: 14px auto 0;
+    padding: 4px 9px 5px 14px;
+    color: #d8f7dc !important;
+    background: #0e2434;
+    border: 0;
+    opacity: 1;
+    letter-spacing: .4em;
+}
+html.art-pixel #phase-meta .text-center:has(> h1) > .absolute { display: none; }
+html.art-pixel #phase-meta .text-center:has(> h1) { margin-bottom: clamp(20px, 5vh, 44px); }
+html.art-pixel #phase-meta .grid button > span { color: #d8e5e0 !important; }
+html.art-pixel #phase-meta button[onclick="game.meta_startRun()"] {
+    min-height: 56px;
+    background-color: #153236 !important;
+}
+html.art-pixel #phase-meta button[onclick="game.meta_startRun()"] > span { color: #fff0c7 !important; }
+html.art-pixel #phase-meta button[onclick="game.meta_startRun()"] > div:last-child { color: #bedad2 !important; }
+/* An opaque backing keeps the title and brass menu buttons from showing through the relic choice. */
+html.art-pixel.px-kit-ready #phase-relic { background: #101924 !important; }
+html.art-pixel #phase-relic #relic-preview-panel { border-top: 2px solid #97845b; }

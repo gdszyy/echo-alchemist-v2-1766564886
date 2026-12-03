@@ -1005,6 +1005,7 @@ class Peg {
             this.scale = 2.5; 
             this.lit = true;
             this.litTimer = 30;
+            this.lightSource = 'upgrade';
             return true; // 升级成功
         }
         return false; // 已满级
@@ -1141,7 +1142,8 @@ class Peg {
      */
     hit(impactSpeed = 5) { 
         this.lit = true; 
-        this.litTimer = 8; 
+        this.litTimer = 8;
+        this.lightSource = 'contact';
         
         // [修改] 动态冷却逻辑
         // 1. 设置当前冷却计时器为当前的动态冷却时间

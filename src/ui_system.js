@@ -2552,6 +2552,7 @@ export const ui_system = {
         // otherwise the last release could flush a due continuation while the
         // abandoned run is still current.
         if (typeof this.sys_invalidateRunLifecycle === 'function') this.sys_invalidateRunLifecycle('abandon_begin');
+        this.ui?.closeDrawer?.();
         this.ui_closePause();
         if (typeof this.ui_clearTransientOverlays === 'function') {
             this.ui_clearTransientOverlays({
