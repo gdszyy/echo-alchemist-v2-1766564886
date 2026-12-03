@@ -1,0 +1,91 @@
+import assert from 'node:assert/strict';
+globalThis.window = globalThis;
+const { combat_system } = await import('../src/combat_system.js');
+import { readEmplacement } from '../src/combat/emplacement_load.js';
+import { workshopDescribeRecipe } from '../src/workshop_flow.js';
+
+function actor(queue, equipment={}) {
+    return {ammoQueue:structuredClone(queue),burstQueue:[],runeGrid:Array(9).fill(null),
+        ownedRelics:[],_roundFirstShotId:null,shotIdCounter:1,shotDamageMap:new Map(),
+        ui_renderRecipeHUD(){},...equipment};
+}
+
+function compare(queue, gear, expected) {
+    const game=actor(queue,gear);
+    const before=structuredClone(game.ammoQueue);
+    const shown=readEmplacement(game).current;
+    assert.deepEqual(game.ammoQueue,before,'inspection must be read-only');
+    combat_system.combat_fireNextShot.call(game,{x:0,y:-1});
+    assert.equal(game.burstQueue[0].recipe.damage,shown.power);
+    assert.deepEqual([shown.base,shown.power,shown.count],[expected.base,expected.power,expected.count]);
+    assert.equal(game.burstQueue.length,expected.scheduled ?? expected.count);
+    return game;
+}
+
+compare([{damage:10,multicast:8}],{}, {base:10,power:10,count:9});
+compare([{damage:10,multicast:1}],{flatDamageBonus:2,ownedRelics:['opening_salvo'],chaosPactDamageMult:2},
+    {base:10,power:30,count:4});
+compare([{damage:10,multicast:2,bounce:1}],{activeRunewordEffects:{focused_fire:{params:{critChance:.1,critDamage:.5}}}},
+    {base:10,power:13,count:1});
+compare([{damage:10,multicast:3,wind:1}],{}, {base:10,power:10,count:1});
+compare([{damage:10,multicast:3,type:'flying_sword'}],{}, {base:10,power:10,count:1});
+compare([{damage:10,multicast:4}],{ownedRelics:['thunder_coil']}, {base:10,power:10,count:1});
+const greedy=compare([{damage:10,multicast:4}],{ownedRelics:['greedy_wheel']},{base:10,power:30,count:1});
+assert.equal(readEmplacement(greedy).current.burst,'概率续射');
+const laser=compare([{damage:10,isLaser:true,laser:1,pierce:2,multicast:1}],{activeRunewordEffects:{irradiation:{params:{}}}},
+    {base:10,power:10,count:1,scheduled:4});
+laser._continuousLaserFiring=true;
+laser._continuousLaserState={recipe:laser.burstQueue[0].recipe,shotId:laser.burstQueue[0].shotId};
+laser.burstQueue.length=0;laser.ammoQueue.push({damage:5,cryo:1});
+assert.equal(readEmplacement(laser).state,'照射');
+assert.equal(readEmplacement(laser).current.burst,'持续照射');
+assert.equal(readEmplacement(laser).next.base,5);
+const nested=actor([{damage:5,isMatryoshka:true},{damage:3,isMatryoshka:true},{damage:4},{damage:7}]);
+assert.deepEqual(readEmplacement(nested).current.payloads.map(s=>s.damage),[3,4]);
+assert.equal(readEmplacement(nested).next.base,7);
+nested.isEnemyTurn=true;
+assert.equal(readEmplacement(nested).current,null);
+assert.equal(readEmplacement(nested).next,null);
+// Each settlement card describes what the actual scheduler will consume next.
+function settlement(recipes, gear = {}, chargedRecipes = []) {
+    const game = actor(recipes, gear);
+    game.workshopState = { recipes, chargedRecipes, marbleTypes: recipes.map(() => 'white') };
+    const before = structuredClone(game.workshopState);
+    const cards = recipes.map((r, i) => workshopDescribeRecipe(r, i, game));
+    assert.deepEqual(game.workshopState, before);
+    return { game, cards };
+}
+{
+    const { game, cards } = settlement([{ damage: 5, type:'flying_sword', multicast:1 },
+        { damage: 4, multicast:8 }, {damage:3, wind:1, multicast:4}], {ownedRelics:['opening_salvo'], flatDamageBonus:2});
+    assert.deepEqual(cards.map(c => [c.damage,c.power,c.action]), [[5,9,'单次出剑'],[4,6,'连射 9 发'],[3,5,'单发']]);
+    for (const card of cards) {
+        game.burstQueue = [];
+        combat_system.combat_fireNextShot.call(game, {x:0,y:-1});
+        assert.equal(game.burstQueue.length, card.multicast);
+        assert.equal(game.burstQueue[0].recipe.damage, card.power);
+    }
+}
+{
+    const recipes = [{damage:3,isMatryoshka:true}, {damage:4,isMatryoshka:true,multicast:2}, {damage:5}];
+    const { cards } = settlement(recipes, {flatDamageBonus:2});
+    assert.deepEqual(cards.map(c=>[c.action,c.multicast,c.power]), [['单发',1,5],['第 1 发内芯',null,null],['第 1 发内芯',null,null]]);
+    assert.equal(cards[0].detail, '携带 2 层内芯');
+    const pending = settlement(recipes, {ownedRelics:['opening_salvo']}, [{damage:7}]).cards;
+    assert.ok(pending.every(c=>c.action==='待选装' && c.multicast===null && c.power===null));
+    assert.equal(pending[0].detail, '内芯随装填确定');
+    const carried = settlement(recipes, {_carryOverAmmo:[{damage:8,isMatryoshka:true}]}).cards;
+    assert.deepEqual(carried.map(c=>c.action), ['第 1 发内芯','第 1 发内芯','超出弹仓容量']);
+}
+{
+    const converted = settlement([{damage:5,multicast:3}], {activeRunewordEffects:{bullet_to_sword:{params:{swordLevel:2}}}}).cards[0];
+    assert.deepEqual([converted.shape,converted.action,converted.detail], ['飞剑','单次出剑','子剑各最多 4 击']);
+    const beam = settlement([{damage:5,isLaser:true,laser:1,pierce:2,multicast:1}], {activeRunewordEffects:{irradiation:{params:{}}}}).cards[0];
+    assert.deepEqual([beam.shape,beam.action,beam.multicast], ['照射','持续照射',1]);
+    // spawn_spawnBullet sends a numeric-only legacy laser recipe down the projectile branch.
+    const legacy = settlement([{damage:5,laser:1,multicast:1}], {activeRunewordEffects:{irradiation:{params:{}}}}).cards[0];
+    assert.equal(legacy.action, '连射 2 发');
+    const wheel = settlement([{damage:6,multicast:2}], {ownedRelics:['greedy_wheel']}).cards[0];
+    assert.deepEqual([wheel.action,wheel.damage,wheel.power,wheel.multicast], ['概率续射',6,12,1]);
+}
+console.log('Emplacement readout / firing scheduler passed for nine shots, relics, runewords, sword, wind, lottery, sustained beam, nesting and enemy turn.');

@@ -1,0 +1,504 @@
+/* Inline package -> grind -> emplace station. The live board stays the canvas. */
+
+#phase-gathering .workshop-hud {
+    --ws-ink: #eef8ff;
+    --ws-muted: #a9bdcc;
+    --ws-line: rgba(103, 232, 249, 0.5);
+    --ws-panel: rgba(6, 16, 28, 0.96);
+    --ws-panel-2: rgba(13, 30, 45, 0.98);
+    --ws-cyan: #67e8f9;
+    --ws-gold: #f6c85f;
+    --ws-good: #5eead4;
+    position: absolute;
+    z-index: 58;
+    left: max(8px, env(safe-area-inset-left));
+    right: max(8px, env(safe-area-inset-right));
+    bottom: max(8px, calc(env(safe-area-inset-bottom) + 8px));
+    display: grid;
+    gap: 7px;
+    max-height: min(44dvh, 350px);
+    padding: 9px 10px;
+    overflow: hidden;
+    color: var(--ws-ink);
+    background:
+        linear-gradient(180deg, rgba(17, 38, 55, 0.98), rgba(5, 14, 25, 0.98)),
+        var(--ws-panel);
+    border: 2px solid var(--ws-line);
+    box-shadow: 0 8px 0 rgba(2, 6, 23, 0.46), 0 12px 34px rgba(0, 0, 0, 0.42);
+    pointer-events: auto;
+}
+
+#phase-gathering .workshop-hud[hidden] {
+    display: none;
+}
+
+#phase-gathering.workshop-active .bottom-panel {
+    display: none;
+}
+
+/* While the workshop owns preparation, the same package must not appear in
+   the PC queue/sidebar, the run-only rune launcher, or a second editor entry.
+   Removing the body class when the phase ends restores combat unchanged. */
+body.workshop-phase-active #pc-left-sidebar,
+body.workshop-phase-active #pc-right-sidebar,
+body.workshop-phase-active #phase-gathering .rune-launcher-float-btn,
+body.workshop-suppress-external-editor #module-editor-entry-layer {
+    display: none !important;
+}
+
+/* The pre-throw and review docks carry all package feedback. The old centred
+   AMMO CHARGE block is only useful while the marbles are actually touching pegs. */
+#phase-gathering[data-workshop-status="choice"] #hero-gauge-container,
+#phase-gathering[data-workshop-status="ready"] #hero-gauge-container,
+#phase-gathering[data-workshop-status="settled"] #hero-gauge-container {
+    display: none;
+}
+
+#phase-gathering[data-workshop-status="launched"] #hero-gauge-container {
+    display: flex !important;
+    left: max(8px, env(safe-area-inset-left));
+    right: max(8px, env(safe-area-inset-right));
+    bottom: 88px;
+    width: auto;
+    transform: none;
+    align-items: stretch;
+}
+
+#phase-gathering[data-workshop-status="launched"] #session-charge-stack {
+    width: 100%;
+    gap: 4px;
+}
+
+#phase-gathering[data-workshop-status="launched"] .gathering-ammo-panel {
+    min-height: 88px;
+    padding: 6px;
+}
+
+#phase-gathering .workshop-head {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 7px;
+}
+
+#phase-gathering .workshop-kicker {
+    flex: 0 0 auto;
+    padding: 4px 7px;
+    color: #06131d;
+    background: var(--ws-cyan);
+    font-size: 11px;
+    font-weight: 900;
+    letter-spacing: 0.04em;
+}
+
+#phase-gathering .workshop-identity {
+    display: grid;
+    min-width: 0;
+    gap: 1px;
+}
+
+#phase-gathering .workshop-identity strong {
+    overflow: hidden;
+    color: #fff2c8;
+    font-size: 12px;
+    line-height: 1.15;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#phase-gathering .workshop-identity small {
+    overflow: hidden;
+    color: var(--ws-muted);
+    font-size: 9px;
+    line-height: 1.15;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#phase-gathering .workshop-count {
+    flex: 0 0 auto;
+    margin-left: auto;
+    color: #c5d6df;
+    font-size: 9px;
+    white-space: nowrap;
+}
+
+#phase-gathering .workshop-main {
+    display: grid;
+    min-width: 0;
+    gap: 5px;
+}
+
+#phase-gathering .workshop-marbles {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 5px;
+    min-width: 0;
+}
+
+#phase-gathering .workshop-marble {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 2px 5px;
+    min-width: 0;
+    min-height: 38px;
+    padding: 4px 6px;
+    color: #f4fbff;
+    background: color-mix(in srgb, var(--marble-color) 13%, #091a26);
+    border: 1px solid color-mix(in srgb, var(--marble-color) 58%, #3e5969);
+}
+
+#phase-gathering .workshop-marble b {
+    grid-column: 1 / -1;
+    color: color-mix(in srgb, var(--marble-color) 76%, #ffffff);
+    font-size: 8px;
+    line-height: 1;
+    letter-spacing: 0.05em;
+}
+
+#phase-gathering .workshop-marble i {
+    color: var(--marble-color);
+    font-size: 13px;
+    font-style: normal;
+    line-height: 1;
+}
+
+#phase-gathering .workshop-marble strong {
+    overflow: hidden;
+    font-size: 10px;
+    font-weight: 800;
+    line-height: 1.15;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#phase-gathering .workshop-rule {
+    display: flex;
+    min-width: 0;
+    gap: 6px;
+    margin: 0;
+    color: #bed0da;
+    font-size: 9px;
+    line-height: 1.35;
+}
+
+#phase-gathering .workshop-rule b {
+    flex: 0 0 auto;
+    color: #ffe39a;
+    font-weight: 900;
+}
+
+#phase-gathering .workshop-results {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+}
+
+#phase-gathering .workshop-result {
+    display: grid;
+    align-content: start;
+    gap: 3px;
+    min-width: 0;
+    min-height: 92px;
+    padding: 5px;
+    background: color-mix(in srgb, var(--result-color) 10%, #071722);
+    border-top: 3px solid var(--result-color);
+    border-right: 1px solid color-mix(in srgb, var(--result-color) 36%, #294353);
+    border-bottom: 1px solid color-mix(in srgb, var(--result-color) 24%, #203845);
+    border-left: 1px solid color-mix(in srgb, var(--result-color) 36%, #294353);
+}
+
+#phase-gathering .workshop-result-head,
+#phase-gathering .workshop-result-line {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    justify-content: space-between;
+    gap: 3px;
+}
+
+#phase-gathering .workshop-result-head b {
+    color: #e9f7ff;
+    font-size: 9px;
+}
+
+#phase-gathering .workshop-result-head span {
+    overflow: hidden;
+    color: var(--result-color);
+    font-size: 8px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#phase-gathering .workshop-result > strong {
+    overflow: hidden;
+    color: #ffffff;
+    font-size: 10px;
+    line-height: 1.15;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#phase-gathering .workshop-result-line {
+    color: #9eb4c1;
+    font-size: 8px;
+    line-height: 1.25;
+}
+
+#phase-gathering .workshop-result-line b {
+    min-width: 0;
+    color: #dceef7;
+    font-size: 9px;
+    font-weight: 800;
+}
+
+#phase-gathering .workshop-result-line:nth-of-type(2) b {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#phase-gathering .workshop-foot {
+    display: grid;
+    gap: 6px;
+}
+
+#phase-gathering .workshop-hint {
+    min-width: 0;
+    color: #b5c8d2;
+    font-size: 9px;
+    line-height: 1.35;
+}
+
+#phase-gathering .workshop-actions {
+    display: flex;
+    min-width: 0;
+    gap: 6px;
+}
+
+#phase-gathering .workshop-action {
+    flex: 0 1 auto;
+    min-width: 48px;
+    min-height: 46px;
+    padding: 7px 10px;
+    color: #f4fbff;
+    font: inherit;
+    font-size: 11px;
+    font-weight: 900;
+    line-height: 1.2;
+    background: #193246;
+    border: 2px solid #658295;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+}
+
+#phase-gathering .workshop-action-primary {
+    flex: 1 1 58%;
+    color: #06131d;
+    background: var(--ws-gold);
+    border-color: #fff0b8;
+    outline: 2px solid rgba(246, 200, 95, 0.32);
+    outline-offset: -4px;
+}
+
+#phase-gathering .workshop-action:not(.workshop-action-primary) {
+    flex: 0 1 42%;
+    color: #e5f4fb;
+}
+
+#phase-gathering .workshop-action:hover {
+    filter: brightness(1.08);
+}
+
+#phase-gathering .workshop-action:active {
+    transform: translateY(2px);
+}
+
+#phase-gathering .workshop-action:disabled {
+    color: #7c8e99;
+    background: #14232e;
+    border-color: #3d535f;
+    outline: 0;
+    cursor: default;
+}
+
+#phase-gathering .workshop-action:focus-visible {
+    outline: 3px solid #fff0c7;
+    outline-offset: 2px;
+}
+
+#phase-gathering .workshop-live {
+    display: flex;
+    min-width: 0;
+    align-items: baseline;
+    gap: 7px;
+    padding: 5px 6px;
+    background: rgba(8, 36, 47, 0.72);
+    border-left: 3px solid var(--ws-good);
+}
+
+#phase-gathering .workshop-live strong {
+    flex: 0 0 auto;
+    color: #ccfff7;
+    font-size: 10px;
+}
+
+#phase-gathering .workshop-live span {
+    min-width: 0;
+    color: #a8c8d0;
+    font-size: 9px;
+    line-height: 1.3;
+}
+
+/* The gathering tutorial is a compact in-board note. It remains click-through
+   around its own text, leaves the launch marker and both workshop actions usable,
+   and switches to live copy after the throw. */
+#tutorial-card.is-gathering-compact {
+    padding: 9px 10px !important;
+    color: #e8f7ff !important;
+    background: rgba(7, 20, 31, 0.95) !important;
+    border: 2px solid rgba(103, 232, 249, 0.72) !important;
+    border-radius: 0 !important;
+    box-shadow: 4px 4px 0 rgba(2, 6, 23, 0.52) !important;
+    pointer-events: none !important;
+}
+
+#tutorial-card.is-gathering-compact #tutorial-step-indicator {
+    color: #67e8f9 !important;
+    font-size: 8px !important;
+}
+
+#tutorial-card.is-gathering-compact #tutorial-card-inner > div:first-child {
+    margin-bottom: 5px !important;
+}
+
+#tutorial-card.is-gathering-compact #tutorial-card-inner > div:nth-child(2) {
+    display: none !important;
+}
+
+#tutorial-card.is-gathering-compact #tutorial-skip-btn {
+    position: relative;
+    min-width: 44px;
+    min-height: 28px;
+    color: #a9bdcc !important;
+    pointer-events: auto !important;
+}
+
+#tutorial-card.is-gathering-compact #tutorial-skip-btn::after {
+    content: "";
+    position: absolute;
+    inset: -8px -6px;
+}
+
+#tutorial-card.is-gathering-compact #tutorial-progress-bar {
+    background: linear-gradient(90deg, #22d3ee, #f6c85f) !important;
+}
+
+#tutorial-card.is-gathering-compact #tutorial-title {
+    margin-bottom: 4px !important;
+    color: #ffe39a !important;
+    font-family: "Microsoft YaHei", sans-serif !important;
+    font-size: 12px !important;
+}
+
+#tutorial-card.is-gathering-compact #tutorial-content {
+    color: #cfe0e8 !important;
+    font-family: "Microsoft YaHei", sans-serif !important;
+    font-size: 10px !important;
+    line-height: 1.45 !important;
+}
+
+#tutorial-card.is-gathering-compact #tutorial-content p {
+    margin: 0 !important;
+}
+
+#tutorial-card.is-gathering-compact #tutorial-content p + p {
+    margin-top: 4px !important;
+}
+
+#tutorial-card.is-gathering-compact #tutorial-wait-hint {
+    display: none !important;
+}
+
+@media (max-width: 420px), (max-height: 620px) {
+    #phase-gathering .workshop-hud {
+        left: max(6px, env(safe-area-inset-left));
+        right: max(6px, env(safe-area-inset-right));
+        bottom: max(6px, calc(env(safe-area-inset-bottom) + 6px));
+        gap: 5px;
+        padding: 7px;
+    }
+
+    #phase-gathering .workshop-count {
+        display: none;
+    }
+
+    #phase-gathering .workshop-marble {
+        min-height: 35px;
+        padding: 3px 5px;
+    }
+
+    #phase-gathering .workshop-result {
+        min-height: 88px;
+        padding: 4px;
+    }
+
+    #phase-gathering .workshop-action {
+        min-height: 46px;
+        padding: 6px 8px;
+    }
+
+}
+
+@media (orientation: landscape) and (max-height: 520px) {
+    #phase-gathering .workshop-hud {
+        max-height: 46dvh;
+        gap: 4px;
+        padding: 6px;
+    }
+
+    #phase-gathering .workshop-kicker {
+        padding: 3px 5px;
+        font-size: 9px;
+    }
+
+    #phase-gathering .workshop-identity strong {
+        font-size: 10px;
+    }
+
+    #phase-gathering .workshop-identity small,
+    #phase-gathering .workshop-rule {
+        font-size: 8px;
+    }
+
+    #phase-gathering .workshop-identity small,
+    #phase-gathering .workshop-hint {
+        display: none;
+    }
+
+    #phase-gathering .workshop-marble {
+        min-height: 27px;
+    }
+
+    #phase-gathering .workshop-marble b {
+        font-size: 7px;
+    }
+
+    #phase-gathering .workshop-result {
+        min-height: 74px;
+    }
+
+    #phase-gathering .workshop-action {
+        min-height: 44px;
+    }
+
+    #phase-gathering[data-workshop-status="launched"] #hero-gauge-container {
+        bottom: 70px;
+    }
+
+    #phase-gathering[data-workshop-status="launched"] .gathering-ammo-panel {
+        min-height: 70px;
+    }
+}

@@ -22,22 +22,19 @@ globs: ["src/game_phase.js"]
 
 ## 2. 各阶段职责与出入口条件
 
-### 2.0 研磨阶段点击发射规范（防坑）
+### 2.0 研磨台的投放输入
 
-**`phase_handleInputStart` 中的点击区域判断**：
-- 研磨阶段发射弹珠的点击区域阈值为 `pos.y < this.height * 0.85`，覆盖屏幕上方 85% 的区域。
-- **禁止将此阈值降低至 0.5 以下**：钉盘分布在屏幕 20%~70% 高度，过小的阈值会导致点击钉盘中下部区域时被错误路由到"倾斜模式"，弹珠无法发射。
-- 底部手柄区域（`height - 40 ± 40px`）已在 `game_system.js` 的 `input_handleInputStart` 中提前拦截，`phase_handleInputStart` 无需重复处理。
+在待投状态，点击盘面或拖动标记只选择横向投放位置。玩家按「投下 3 枚」才会启动这一批弹珠。确认按钮以外的 DOM 触摸由对应控件完成，画布接管并结束从画布起手的手势。珠在飞行或能量球正在入瓶时锁定编辑和再次投放。全部收齐后留在台面审阅成品，再由玩家确认装填。
 
 ### 2.1 回合奖励结算阶段 (Round-Start Reward Resolution)
 - **职责**: 玩家在回合开始前处理 round-start resolver 结算后的遗物线索与弹珠包研磨入口。当前主循环不再投放精华奖励；`marble_pack` 是显式研磨入口，`run_resource_pack` 仅用于旧存档兜底。
-- **[tsk-f35c6d10] 普通选择入口**：`sys_startRoundStartResolver()` 队列为空时，**不再**进入普通弹珠选择（`sys_initSelectionPhase()`），改为调用 `sys_showRoundStartBanner()` 直接进入战斗阶段（跳过研磨）。
+- 回合奖励处理完后，调度本回合商人，再检查待加工包。若有包，先到研磨台；若没有，沿原有的回合开始横幅进入战斗。
 - **[杂色包开局]**：`sys_initGameStart()` 在队列遗物奖励后，额外队列一个 `marble_pack`（`packId: 'mixed'`, `source: 'run_start'`）奖励。遗物选完后，resolver 播放弹珠包飞行动画并调用 `sys_startMarblePackGrind()` 直接进入研磨。
 - **入口**: `sys_startRoundStartResolver()` 只窥视 `pendingRoundStartRewards[0]`，不得在异步动画或 overlay 成功回调前移出队列。每项奖励必须有稳定 `id`，仅 `sys_completeRoundStartReward(id)` 能原子消费一次；若命中 `relic`，进入遗物事件；若命中 `marble_pack`，消费成功后生成 3 枚包内弹珠并进入 `phase_startGatheringPhase()`；若命中旧 `run_resource_pack`，消费成功后只发放局内碎片并自动继续 resolver。新主循环不得主动队列 `chaos_essence` / `pure_essence`。
 - **幂等边界**: 同一 reward ID 的动画回调、`sys_continueRoundStartResolver(id)`、遗物 close/skip 与商店购买可被重复触发，但副作用只能提交一次。遗物跳过后进入商店购买 `marble_pack` 时，购买流接管并原子消费队列中原有 pack，禁止同一动作进入两次 gathering。
 - **队列顺序与落盘边界**：跳过遗物后的商店 pack 必须原位替换队列中待处理的 `marble_pack`，保留更早奖励与原稳定 ID，不得插队。`run_resource_pack` 必须在碎片发放和 reward ID 消费都完成后、打开下一项 overlay 前写入 round-start checkpoint。
-- **弹珠包边界**：`marble_pack` 不得写入 `pendingSelectionMode.sourceRewardType = 'marble_pack'`，不得展示命运选择。商店购买弹珠包后也必须直接进入研磨结算；若已有可保留子弹，`sys_startMarblePackGrind()` 负责写入 `_chargedAmmoQueue`，研磨完成后再进入替换子弹阶段。
-- **[tsk-668f3dba] 替换子弹阶段（当前实现）**：当弹珠包研磨或历史精华兼容流程带有可保留子弹时，系统会将既有子弹写入**充能子弹**（`_chargedAmmoQueue`，`multicast`/`finalHits` 重置为 0）。研磨阶段全部弹珠结算完毕后，若 `_chargedAmmoQueue` 非空，自动调用 `sys_initReplaceAmmoPhase()` 进入替换阶段；否则直接进入战斗。
+- 买包时锁定三枚原料及次序并记录来源。战斗回合内购买后回到原敌阵，下一回合的奖励领完才打开研磨台。打开包会将它从待加工队列取走，有旧弹时可以封存至队首并继续战斗。混沌契约自动将包转为弹药。
+- 研磨结果结算后玩家先看实际属性、伤害和连射。有旧弹时点「对比并装填」打开 sys_initReplaceAmmoPhase()，无旧弹时点「装填并出战」。既有历史精华兼容流程保留自己的入口。
   - `replaceAmmoContext`：替换阶段上下文，包含 `active`、`newRecipes`（本回合新研磨，左侧）、`chargedRecipes`（上回合充能子弹，右侧）、`selectedIndices`（多选索引数组，默认全选右侧充能子弹）。
   - UI：`ui_renderReplaceAmmoUI()` 展示两行卡片（NEW GRIND / CHARGED），每张卡片显示属性值、Tier 徽章（C/B/A/S）和主属性主题色。玩家可逐张切换选中，必须选 `min(子弹上限, newRecipes.length + chargedRecipes.length)` 张；纯净精华跳过研磨时即使只有 1-2 枚充能子弹，也可以正常确认。
   - 替换确认：`sys_confirmReplaceAmmo()` 按 `selectedIndices` 从 `allRecipes = [...newRecipes, ...chargedRecipes]` 中取出子弹写入 `ammoQueue`，清空 `replaceAmmoContext` 和 `_chargedAmmoQueue`，恢复 gridEl CSS 布局后进入战斗。
@@ -47,7 +44,7 @@ globs: ["src/game_phase.js"]
 - **出口**: 玩家做出选择并确认，触发转场动画进入研磨阶段。纯净精华模式下，确认时必须先完成合法性校验，把合成属性写回 `MarbleDefinition.collected`；研磨发射时必须把弹珠已有 `collected` 拷贝进本次 `currentSession.collected`，确保最终子弹 recipe 获得对应属性，并为对应 `marble.type` 写入 `doubleAssimilationBoostRounds`。
 
 ### 2.5 回合开始提示与充能特效 (Round Start Banner)
-- **触发时机**: `sys_startRoundStartResolver()` 的 `pendingRoundStartRewards` 队列为空时，调用 `sys_showRoundStartBanner()` 并在横幅结束后进入战斗；`sys_startMarblePackGrind()` 直接进入研磨后，也必须以 `sys_showRoundStartBanner({ enterCombat:false, protectCombat:false })` 播放同一横幅作为非阻塞回合提示。
+- 回合奖励与商人调度完成、且无需处理待加工包时播放开战横幅。研磨台处于选择、待投、飞行或成品审阅时，由研磨台持有本次交互。
 - **局内商人调度**: 在奖励队列清空后、`sys_showRoundStartBanner()` 之前，`sys_maybeOfferRunShopBeforeRoundStart()` 只负责更新商人到访调度并返回 `false`，不得阻塞回合开始横幅。首访固定第 3 回合，后续由 `sys_rollNextRunShopRound()` 按 3..当前回合数随机等待；每次到访停留 2 回合，由右上角紧凑 `#run-shop-status-dock` 在研磨/战斗阶段显示到访/离开倒计时并打开商店。
 - **充能触发条件**: 普通回合开始横幅不触发子弹充能；`ammoQueue` 只来自当前保留的最多 3 枚弹珠或显式替换确认。三发上限来自三枚晶石核心充能位，禁止通过遗物或存档字段扩大选择数量。
 - **旧资源包边界**：`run_resource_pack` 只增加 `runFragments` 并播放资源反馈，不得进入 `selection` / `gathering`，不得重建 `marbleQueue` 或 `_chargedAmmoQueue`。新主循环应使用局内商店弹珠包作为研磨入口。
@@ -63,9 +60,8 @@ globs: ["src/game_phase.js"]
 - **CSS 类**: `.round-banner-hide`（隐藏）、`.round-banner-show`（显示）、`.round-banner-glow`（光晕动画，需 high/medium 档）。
 
 ### 2.2 研磨阶段 (Gathering Phase)
-- **职责**: 核心打砖块玩法，发射弹珠收集属性，填充弹药队列。
-- **入口**: 命运抉择结束，钉板生成完毕，玩家获得发射次数。
-- **出口**: 玩家耗尽发射次数且所有弹珠结算完毕，进入战斗阶段。
+- 研磨台把已取得的三枚珠加工为弹药。玩家能查看来源、调整钉板、选择落点，再将珠投下。
+- 实际碰撞、能量球到达和连射充能写入本包配方。结果会留在工作台，直到玩家确认装填或进入新旧弹对比。
 
 ### 2.2.1 模块化钉盘属性生成契约
 
@@ -81,13 +77,13 @@ globs: ["src/game_phase.js"]
 - **机关槽位语义**：`SpecialSlot` 可使用 `launcher` 与 `energy_wheel` 两种可重复触发机关。两者必须设置 `persistent: true`、`activationCooldown` 和 `maxCharges`，通过 `tryActivate()` 控制同一研磨会话的触发上限；旧 `recall` / `multicast` / `split` / `wheel` 槽仍保持触发后消失。`launcher` 只改变当前弹珠速度与位置，`energy_wheel` 只向最多 3 个当前 `gatheringSessions` 增加 `multicast`，不得直接改写 `ammoQueue` 或跨阶段状态。
 - **组件路线元数据**：组件可通过 `shape` 声明 `footprint`、`entry`、`exit`。该元数据只用于商店/编辑器说明与后续轻量轮廓绘制，不参与物理结算。
 - **编辑器轮廓**：`render_moduleEditorOverlay()` 会根据 `shape.footprint` 绘制轻量组件轮廓（导流翼、菱格、杯形、沙漏、螺旋、桥形等）。轮廓仅使用平面 `stroke` / 曲线，不得新增粒子、渐变或额外 `shadowBlur`。
-- **编辑器入口与点击语义**：研磨阶段只显示「编辑钉板」入口，玩家点击后才进入编辑态；`render_moduleEditorOverlay()` 只在编辑态绘制槽位选择提示。`_moduleEditor_handleClick()` 只能选中槽位和刷新预览，装备/卸下必须由库存栏中的「装备到槽位」/「卸下」按钮确认。
+- 待投时点「编辑钉板」。选槽位、换组件、卸下和融合先写入本次编辑草稿。应用时一次提交并允许空槽，取消则恢复进编辑器前的布局、库存、符文及奖励区。
 - **密度参数**：模块内部最小钉距由 `CONFIG.physics.pegRadius`、`CONFIG.physics.marbleRadius` 与 `CONFIG.physics.pinboardSpacingBuffer` 共同决定；不得在模块生成器里重新硬编码旧版大弹珠间距。
 - **权重来源**：模块生成普通钉子时必须读取当前 `game.unlockedWeights`，其中 `white` 映射为普通钉子权重，初始化随机属性钉只允许 `bounce` 与 `damage` 两种纯净弹珠属性。`pierce`、`scatter`、`cryo`、`pyro` 等元素/战斗属性只能由弹珠本身、符文融合、奖励区或其它显式机制写入。
 - **禁止类型**：与旧版 `phase_gathering_getRandomPegType()` 保持一致，`laser`、`lightning` 与变异属性 `wind` 不得作为初始化随机钉子类型生成。
 - **底部奖励分栏**：`phase_gathering_initPachinko_v2()` 会按 `CONFIG.gameplay.bottomRewardZoneChance` 小概率在底部生成 1 个窄奖励区，宽度由 `bottomRewardZoneWidthMultiplier` 按倍化弹珠直径换算，两侧使用 `shape='barrier'` 的竖直 Peg 挡板。弹珠进入分栏时返回 `reward_zone`，向当前收集列表写入 `{ type, level: 1, source: 'bottom_reward_zone' }`，用于提供 `explosive` / `laser` 等奖励专属属性。
 - **覆盖边界**：只允许随机覆盖模块生成出的 `normal` 钉子；模块预置的 `pink`、固定 `cryo` / `pyro` 等特殊钉子必须保留，以免破坏模块本身定位。
-- **后置流程**：随机属性生成完成后，`pendingFusions` 会优先注入 `fusionPriority` 更高的普通钉子，再按中下区域价值排序；注入结果必须通过 `setModulePegState()` 写回组件实例的 `pegStates`，保证重建、拆卸或替换其它组件后，被同化钉子的属性不丢失。模块编辑器中选择符文融合后必须立即调用 `phase_gathering_initPachinko(false)` 重建当前盘面，保证玩家在点击「开始采集」前看到真实融合结果。
+- 应用融合时，pendingFusions 优先注入 fusionPriority 较高的普通钉子，再按中下区域价值排序。通过 setModulePegState() 将属性写入组件实例，保留布局及奖励区中的既有结果。预览与取消不会消耗符文。
 - **融合预览**：模块编辑器存在 `_moduleEditorRunePreview` 时，`render_moduleEditorOverlay()` 必须用 `selectFusionTargetPegs()` 高亮目标钉子；该高亮只做轻量描边/填充，不新增粒子或高开销阴影。
 - **空槽契约（2026-06-23）**：`ensureModuleLayoutInstances()` 只能规范化已有布局，不得把已解锁但为 `null` 的槽位重新补成默认 `dense_stagger`。玩家在编辑器中卸下组件后，该槽位必须保持为空，避免重复向 `ownedModuleComponents` 生成同一默认组件。
 - **第二行解锁遗物（2026-06-23）**：`pinboard_second_row` 使用 `effect: 'module_row_unlock'` 将 `unlockedModuleSlots` 提升到 `targetSlots: 10`。只有这次新解锁的槽位允许一次性填入 `dense_stagger` 起始组件；之后玩家可卸下并保持为空。
@@ -108,6 +104,7 @@ globs: ["src/game_phase.js"]
 - `round_start` 只能由显式 `_roundStartCheckpointReady` 判定，禁止因为 combat 中仍有 pending reward 就推断为回合起点；`combat_idle` 也只能在战斗初始化完成后的短暂 `_combatCheckpointReady` 窗口写入。
 - **存档内容**: `phase`、round、score、enemies、pegs、`ammoQueue`、`marbleQueue`、ownedRelics、runeInventory、runeGrid、unlockedWeights、`pendingRoundStartRewards`（稳定 ID）、已消费 reward IDs/序号、selection/replace-ammo 上下文、Boss/难度/钉盘、run shop、技能和统计数据。安全点不序列化活动 projectile 或 overlay；这两类运行态必须在恢复时为空。
 - `selection` 必须保留完整 `MarbleDefinition`（含 `collected`、`runeSlots`、`maxRuneSlots`）和 `persistentThreshold`；恢复期间禁止 `spawn_generateMarbleOptions()` 等 UI 重建路径回写存档。`gathering_idle` 必须保存并恢复确切 Peg/挡板、粉钉、special slot 与底部奖励区几何，禁止刷新重掷盘面。
+- 成品审阅也是 `gathering_idle`。结算存档需同时保留非空的 `ammoQueue` 和同批同序的 `workshopState.recipes`。恢复后玩家可直接读成品并确认装填。投掷期间继续沿用上一个安全存档。
 - 永久同化增益不得直接 JSON 序列化 `Infinity`，必须使用 `permanent` sentinel 并在 load 时还原；enemy 毒层/解冻边沿、风锚/风暴核心、跨回合清屏标志和 runeword kill count 必须成组 save/load/reset。
 - **恢复入口**: Meta 页面「繼續上次游戲」按钮（`#meta-continue-btn`），调用 `meta_continueRun()`。
 - **恢复流程**: 先深度校验 payload，再在 restore-write guard 下执行 `sys_resetGame()` + `meta_applyUpgrades()` 与状态注入。`selection` 重建候选/替换 UI；`gathering_idle` 直接恢复稳定钉盘与队列；`combat_idle` 恢复 `ammoQueue`/敌人后进入战斗但不得重放 round 初始化；`round_start` 重新进入 resolver。恢复不得重放上次安全点之后未提交的 overlay 或动画副作用；任一 hydration 异常必须二次 reset、清档并回到 meta。

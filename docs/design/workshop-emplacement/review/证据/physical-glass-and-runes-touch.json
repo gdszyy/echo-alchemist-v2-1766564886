@@ -1,0 +1,107 @@
+{
+  "viewport": [
+    390,
+    844
+  ],
+  "sourceMatchesFormalCheckout": true,
+  "rejectedSizeInput": [
+    46,
+    42
+  ],
+  "geometry": {
+    "glass": [
+      172,
+      675.609375,
+      218,
+      719.625
+    ],
+    "runes": [
+      172,
+      719.625,
+      218,
+      768.640625
+    ],
+    "centerHit": [
+      "chamberGlass",
+      "runes"
+    ],
+    "above": "chamberGlass",
+    "below": "runes"
+  },
+  "glassOpened": "炮膛",
+  "baseOpenedRuneCells": 9,
+  "touchEvents": [
+    [
+      "touchstart",
+      "chamberGlass"
+    ],
+    [
+      "touchend",
+      "chamberGlass"
+    ],
+    [
+      "click",
+      "chamberGlass"
+    ],
+    [
+      "touchstart",
+      "runes"
+    ],
+    [
+      "touchend",
+      "runes"
+    ],
+    [
+      "click",
+      "runes"
+    ]
+  ],
+  "before": {
+    "queue": 3,
+    "activeProjectiles": 0,
+    "burst": 0,
+    "drag": false,
+    "charging": false,
+    "paused": false
+  },
+  "afterGlass": {
+    "queue": 3,
+    "activeProjectiles": 0,
+    "burst": 0,
+    "drag": false,
+    "charging": false,
+    "paused": true
+  },
+  "afterBase": {
+    "queue": 3,
+    "activeProjectiles": 0,
+    "burst": 0,
+    "drag": false,
+    "charging": false,
+    "paused": true
+  },
+  "afterReturn": {
+    "queue": 3,
+    "activeProjectiles": 0,
+    "burst": 0,
+    "drag": false,
+    "charging": false,
+    "paused": false
+  },
+  "browserIsolatedOriginalTop": {
+    "chamberGlass": [
+      172,
+      680.609375,
+      46,
+      39.015625,
+      719.625
+    ],
+    "runes": [
+      172,
+      719.625,
+      46,
+      49.015625,
+      768.640625
+    ]
+  }
+}

@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>回声炼金师 (Echo Alchemist) - Ver 8.2</title>
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
+    <link id="workshop-editor-styles" rel="stylesheet" href="src/styles/workshop_editor.css">
     <script>
     // [美术模式] 首帧前给 <html> 加 art-pixel / art-bitmap 类（规则与 src/render/art_mode.js 一致：
     // URL ?art=pixel|bitmap > localStorage ea_art_mode > 默认 pixel）。详见 docs/design/pixel_art_mode.md。
@@ -4811,19 +4812,20 @@
         }
     </style>
     <!-- Phase 5A: 位图化 UI 样式覆盖层 -->
-    <link rel="stylesheet" href="src/styles/bitmap_ui.css?v=20261203-full-pixel">
+    <link rel="stylesheet" href="src/styles/bitmap_ui.css?v=20261203-workshop-emplacement">
     <!-- 像素风：位图 url() → 程序化像素图变量（生成文件，仅像素模式由解析器同步插入，保证首帧不拉原图）
          + Tailwind 颜色 → 像素调色板（生成文件）+ 像素主题层（均按 html.art-pixel 作用域，位图模式下不生效） -->
     <script>
     if (document.documentElement.classList.contains('art-pixel')) {
-        document.write('<link rel="stylesheet" id="pixel-assets-css" href="src/styles/pixel_assets.css?v=20261203-full-pixel">');
-        document.write('<link rel="stylesheet" id="pixel-palette-css" href="src/styles/pixel_palette.css?v=20261203-full-pixel">');
+        document.write('<link rel="stylesheet" id="pixel-assets-css" href="src/styles/pixel_assets.css?v=20261203-workshop-emplacement">');
+        document.write('<link rel="stylesheet" id="pixel-palette-css" href="src/styles/pixel_palette.css?v=20261203-workshop-emplacement">');
     }
     </script>
-    <link rel="stylesheet" href="src/styles/pixel_theme.css?v=20261203-full-pixel">
+    <link rel="stylesheet" href="src/styles/pixel_theme.css?v=20261203-workshop-emplacement">
     <link rel="stylesheet" href="src/styles/pixel_workshop.css">
-    <link rel="stylesheet" href="src/styles/pixel_rooms.css?v=20261203-full-pixel">
-    <link rel="stylesheet" href="src/styles/pixel_training.css?v=20261203-full-pixel">
+    <link rel="stylesheet" href="src/styles/workshop_flow.css?v=20261203-workshop-emplacement">
+    <link rel="stylesheet" href="src/styles/pixel_rooms.css?v=20261203-workshop-emplacement">
+    <link rel="stylesheet" href="src/styles/pixel_training.css?v=20261203-workshop-emplacement">
 </head>
 <body>
 <div id="app-wrapper">
@@ -4832,7 +4834,7 @@
 <aside id="pc-left-sidebar">
     <!-- 收集阶段内容区域 -->
     <div id="pc-left-gathering" style="display:none; flex-direction:column; height:100%;">
-        <div class="text-xs font-bold text-amber-400/60 tracking-widest uppercase mb-4 font-[Cinzel]">收集阶段</div>
+        <div class="text-xs font-bold text-amber-400/60 tracking-widest uppercase mb-4 font-[Cinzel]">研磨台</div>
         <!-- 收集队列挂载点（PC 模式下由 JS 将 #gathering-queue 迁移至此） -->
         <div id="pc-left-queue-mount" class="mb-3 flex flex-wrap gap-2"></div>
         <!-- 配方 HUD 挂载点（PC 模式下由 JS 将 #gathering-hud-mount 内容迁移至此） -->
@@ -5423,9 +5425,7 @@
 
     <!-- Phase 1: Gathering -->
     <div id="phase-gathering" class="ui-overlay" style="display: none;">
-        <div class="absolute top-24 w-full text-center pointer-events-none">
-            <p class="text-xs text-cyan-100/40">点击上方区域释放</p>
-        </div>
+        <section id="workshop-hud" class="workshop-hud" aria-label="研磨台" hidden></section>
 
         <div id="hero-gauge-container" class="absolute left-1/2 -translate-x-1/2 flex flex-col items-center justify-center pointer-events-none transition-all duration-300">
             <div class="text-[10px] text-cyan-200 tracking-widest mb-1 opacity-80 font-bold" style="text-shadow: 0 0 10px #06b6d4;">
@@ -5802,7 +5802,7 @@
 
 
 <script>
-const APP_ASSET_CACHE_VERSION = '20261203-full-pixel';
+const APP_ASSET_CACHE_VERSION = '20261203-workshop-emplacement';
 
 async function clearStaleAssetCaches() {
     if (!('caches' in window)) return;

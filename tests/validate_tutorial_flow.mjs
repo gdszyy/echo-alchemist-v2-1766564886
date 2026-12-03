@@ -130,8 +130,9 @@ check(/data\.to\s*===\s*['"]gathering['"]/.test(relicStep), 'relic step waits fo
 check(!/data\.to\s*===\s*['"]selection['"]/.test(relicStep), 'relic step never waits for ordinary selection');
 check(/coarsePointer/.test(relicStep) && /再次/.test(relicStep) && /单击/.test(relicStep), 'relic copy distinguishes coarse-pointer confirmation from desktop single click');
 
-check(/const\s+guideH\s*=\s*rect\.height\s*\*\s*0\.85/.test(tutorialSource), 'gathering launch guide uses the real 85% input region');
-check(!/const\s+guideH\s*=\s*rect\.height\s*\*\s*0\.4\b/.test(tutorialSource), 'obsolete 40% gathering input guidance is absent');
+const gatheringStep = getStepBlock('gathering_intro');
+check(gatheringStep.includes('落点') && gatheringStep.includes('投下 3 枚'), 'the grinding lesson names the aim and launch controls separately');
+check(!tutorialSource.includes('guideH = rect.height *') && !tutorialSource.includes('this._tutorial_createLaunchGuide()'), 'the lesson leaves the interactive pinboard and its buttons exposed');
 check(!/setTimeout\s*\(\s*\(\)\s*=>\s*this\.tutorial_start\(\)\s*,\s*800\s*\)/.test(tutorialSource), 'uncancellable fixed 800ms startup is removed');
 
 const completionWrites = tutorialSource.match(/tutorialCompleted\s*=\s*true/g) || [];

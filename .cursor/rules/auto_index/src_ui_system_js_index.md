@@ -1,6 +1,6 @@
 # src\ui_system.js 函数索引
 
-> 自动生成于 2026-12-03 | 总行数: 3646 | 函数数: 57 | 语言: javascript
+> 自动生成于 2026-12-03 | 总行数: 3708 | 函数数: 73 | 语言: javascript
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 **巨型函数警告**: 本文件包含 2 个超过 200 行的函数，建议优先通过 `@section` 标记进行内部导航。
@@ -11,7 +11,6 @@
 
 | 函数名 | 类型 | 签名 | 备注 |
 |--------|------|------|------|
-| _isCoarsePointerInput | function | `_isCoarsePointerInput()` |  |
 | _escapeHtml | function | `_escapeHtml(value)` | ⚠️ 巨型函数，见 @section 导航 |
 | makeRow | function | `makeRow(recipes, startIdx, headerText, headerColor)` |  |
 | ui_toggleReplaceAmmoCard | method | `ui_toggleReplaceAmmoCard(globalIdx)` |  |
@@ -52,7 +51,15 @@
 | ui_showModuleEditorEntry | method | `ui_showModuleEditorEntry()` |  |
 | ui_hideModuleEditorEntry | method | `ui_hideModuleEditorEntry()` |  |
 | ui_showModuleEditor | method | `ui_showModuleEditor(onComplete)` |  |
-| ui_renderModuleEditorControls | method | `ui_renderModuleEditorControls()` |  |
+| ui_renderModuleEditorControls | method | `ui_renderModuleEditorControls()` | ⚠️ 巨型函数，见 @section 导航 |
+| _moduleEditor_selectSlot | method | `_moduleEditor_selectSlot(slotIdx)` |  |
+| _moduleEditor_stageComponent | method | `_moduleEditor_stageComponent(componentUid, moduleId = null)` |  |
+| _moduleEditor_stageRemoval | method | `_moduleEditor_stageRemoval(slotIdx = this._moduleEditorSelectedSlotIdx)` |  |
+| _moduleEditor_stageRune | method | `_moduleEditor_stageRune(inventoryIndex)` |  |
+| _moduleEditor_resolveSelectedRune | method | `_moduleEditor_resolveSelectedRune()` |  |
+| _moduleEditor_cancel | method | `_moduleEditor_cancel()` |  |
+| _moduleEditor_handleKeydown | method | `_moduleEditor_handleKeydown(event)` |  |
+| _moduleEditor_commitChanges | method | `_moduleEditor_commitChanges()` |  |
 | _moduleEditor_showNotice | method | `_moduleEditor_showNotice(message, options = {})` |  |
 | _moduleEditor_clearNotice | method | `_moduleEditor_clearNotice()` |  |
 | _moduleEditor_validateBeforeStart | method | `_moduleEditor_validateBeforeStart()` |  |
@@ -67,7 +74,16 @@
 | _moduleEditor_takeInventoryComponent | method | `_moduleEditor_takeInventoryComponent(componentUid)` |  |
 | _moduleEditor_detachComponent | method | `_moduleEditor_detachComponent(slotIdx, layout, cols, rows)` |  |
 | _moduleEditor_unequipComponent | method | `_moduleEditor_unequipComponent(slotIdx)` |  |
-| _moduleEditor_openPicker | method | `_moduleEditor_openPicker(slotIdx)` | ⚠️ 巨型函数，见 @section 导航 |
+| _moduleEditor_openPicker | method | `_moduleEditor_openPicker(slotIdx)` |  |
+| _moduleEditor_applyModule | method | `_moduleEditor_applyModule(slotIdx, componentKey)` |  |
+| _moduleEditor_getRunePreviewTargets | method | `_moduleEditor_getRunePreviewTargets(preview)` |  |
+| _moduleEditor_collectFusionSummary | method | `_moduleEditor_collectFusionSummary(extraFusion = null)` |  |
+| _moduleEditor_getRunewordHintsForRune | method | `_moduleEditor_getRunewordHintsForRune(runeId, limit = 3)` |  |
+| _moduleEditor_describeRuneTargets | method | `_moduleEditor_describeRuneTargets(targets)` |  |
+| _moduleEditor_buildFusionSummaryHtml | method | `_moduleEditor_buildFusionSummaryHtml(extraFusion = null)` |  |
+| _moduleEditor_buildRunePreviewChainHtml | method | `_moduleEditor_buildRunePreviewChainHtml(preview, targets)` |  |
+| _moduleEditor_updateRunePickerPreview | method | `_moduleEditor_updateRunePickerPreview()` |  |
+| _moduleEditor_openRunePicker | method | `_moduleEditor_openRunePicker()` |  |
 
 ## 巨型函数内部节点 (@section 标记)
 
@@ -82,7 +98,7 @@
 | `@section:replace_ammo_tier_calc` | 子弹等级与主属性计算函数（_calcTier / _calcDominant） |
 | `@section:replace_ammo_card_render` | 子弹卡片 DOM 渲染：renderCard + makeRow + 将卡片添加到网格 |
 
-### _moduleEditor_openPicker
+### ui_renderModuleEditorControls
 
 > **缺少 @section 标记**：此巨型函数内部没有节点标记，建议添加以提升导航精度。
 

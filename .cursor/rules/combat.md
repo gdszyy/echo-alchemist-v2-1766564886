@@ -19,6 +19,8 @@ globs: ["src/combat/**/*", "src/combat_system.js"]
 
 像素模式下，药瓶沿抛物线占用既有残影粒子的一个名额。法球和塔在自身运行时的更新入口投影到主画布。瓶即时碎裂，法球抵达后释放，主动塔与死亡塔继续按各自的生命与时钟触发。风刃颜色消费实际属性，风暴核心进度消费能量，三档实测见[飞剑与药剂帧](../../docs/design/full-pixel/projectiles.md)。
 
+2026-12-03 起，炮台的侧向候弹指下一次独立开火。套娃后面的内芯随外弹一起消耗。像素炮膛在连射期间读取实际调度配方，九格基座沿用真实符文网格。基础值、预览出膛值、命中值的来源见[炮台装填](../../docs/design/workshop-emplacement/turret/README.md)。
+
 ### 2.1 弹药配方（Recipe）
 
 弹药配方是战斗系统的核心数据结构，由 `calc_compileCollectionToRecipe()` 从收集阶段的属性列表编译生成：

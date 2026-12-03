@@ -1,9 +1,9 @@
 # src\combat_system.js 函数索引
 
-> 自动生成于 2026-12-03 | 总行数: 6393 | 函数数: 115 | 语言: javascript
+> 自动生成于 2026-12-03 | 总行数: 6201 | 函数数: 117 | 语言: javascript
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
-**巨型函数警告**: 本文件包含 6 个超过 200 行的函数，建议优先通过 `@section` 标记进行内部导航。
+**巨型函数警告**: 本文件包含 5 个超过 200 行的函数，建议优先通过 `@section` 标记进行内部导航。
 
 ## 函数列表
 
@@ -11,6 +11,8 @@
 
 | 函数名 | 类型 | 签名 | 备注 |
 |--------|------|------|------|
+| immutableDeathBitmap | function | `immutableDeathBitmap(source)` |  |
+| buildDeathSourceSnapshot | function | `buildDeathSourceSnapshot(enemy, supplied = null)` |  |
 | combat_createFloatingText | method | `combat_createFloatingText(x, y, text, color)` |  |
 | combat_spreadVenomStacks | method | `combat_spreadVenomStacks(sourceEnemy, targets, totalStacks)` |  |
 | combat_activatePotionSpell | method | `combat_activatePotionSpell()` |  |
@@ -99,7 +101,7 @@
 | combat_getHitFeedbackLabel | method | `combat_getHitFeedbackLabel(enemy, config = {}, projectile = null, damageResult = null, context = {})` |  |
 | combat_damageEnemy | method | `combat_damageEnemy(enemy, projectile, damageOverride = null)` | ⚠️ 巨型函数，见 @section 导航 |
 | combat_applyExplosionKnockback | method | `combat_applyExplosionKnockback(cx, cy, radius = 100, maxOffset = 12)` |  |
-| combat_fireNextShot | method | `combat_fireNextShot(vel, origin = null)` | ⚠️ 巨型函数，见 @section 导航 |
+| combat_fireNextShot | method | `combat_fireNextShot(vel, origin = null)` |  |
 | combat_laser_fire | method | `combat_laser_fire(startX, startY, vel, recipe, shotId = null, isTickFire = false)` | ⚠️ 巨型函数，见 @section 导航 |
 | combat_triggerFrostNova | method | `combat_triggerFrostNova(centerPos, sourceConfig, novaParams, probMult = 1.0, chainDepth = 0)` |  |
 | combat_bladeStorm_update | method | `combat_bladeStorm_update(timeScale)` |  |
@@ -125,7 +127,7 @@
 | combat_checkBossPhaseChange | method | `combat_checkBossPhaseChange()` |  |
 | combat_triggerBossEnrage | method | `combat_triggerBossEnrage(boss)` |  |
 | _triggerDeathFX | method | `_triggerDeathFX(enemy, shotId, options = {})` |  |
-| _triggerVenomDeathFX | method | `_triggerVenomDeathFX(enemy, x, y, tier)` |  |
+| _triggerVenomDeathFX | method | `_triggerVenomDeathFX(enemy, x, y, tier, sourceSnapshot = null)` |  |
 
 ## 巨型函数内部节点 (@section 标记)
 
@@ -166,16 +168,6 @@
 | `@section:damage_dda_feedback` | 动态难度调整（DDA）数据采集 |
 | `@section:damage_visual_and_audio` | 伤害视觉反馈与音效播放 |
 
-### combat_fireNextShot
-
-> 定位：`grep -n '@section:节点名'` 跳转到对应节点
-
-| 节点标记 | 说明 |
-|----------|------|
-| `@section:fire_trajectory_calc` | 弹道计算与散射角度 |
-| `@section:fire_projectile_spawn` | 子弹实体生成与属性注入 |
-| `@section:fire_post_effects` | 射击后效果：后坐力/音效/HUD更新 |
-
 ### combat_laser_fire
 
 > 定位：`grep -n '@section:节点名'` 跳转到对应节点
@@ -195,5 +187,6 @@
 | `@section:wind_circle_geometry` | 风圈几何计算与碰撞范围确定 |
 | `@section:damage_pre_calc` | 伤害前置计算：基础值、暴击、穿透 |
 | `@section:fire_ammo_selection` | 弹药选择与配方读取 |
+| `@section:fire_post_effects` | 射击后效果：后坐力/音效/HUD更新 |
 | `@section:laser_ray_cast` | 激光射线投射与穿透检测 |
 | `@section:rune_charge_levelup_audio` | 充能满条发放技能点音效（520Hz sine，轻柔上升感） |

@@ -1,0 +1,200 @@
+[
+  {
+    "recipe": {
+      "damage": 5,
+      "bounce": 0,
+      "pierce": 0,
+      "scatter": 0,
+      "explosive": false,
+      "isMatryoshka": false,
+      "isLaser": false,
+      "nestedPayload": null,
+      "chainPayload": null,
+      "multicast": 1,
+      "flying_sword": 1,
+      "cryo": 0,
+      "pyro": 0,
+      "lightning": 0,
+      "laser": 0,
+      "overcharge": 0,
+      "wind": 0,
+      "level": 1,
+      "type": "flying_sword",
+      "finalHits": 17,
+      "_marbleIndex": 0
+    },
+    "visible": "第 1 枚\n飞剑\n纯净弹\n属性\n飞剑+1\n基础伤害\n5\n预计出膛\n7\n单次出剑",
+    "accessible": "第 1 枚 · 纯净弹，飞剑，飞剑+1，基础伤害 5，预计出膛伤害 7，单次出剑",
+    "chamber": "本发，飞剑，飞剑 1 层，基础伤害 5，出膛伤害 7，单次出剑。查看炮膛",
+    "scheduled": [
+      {
+        "delay": 0,
+        "type": "flying_sword",
+        "wind": 0,
+        "damage": 7,
+        "source": 0
+      }
+    ],
+    "spawns": [
+      {
+        "source": 0,
+        "damage": 7,
+        "projectiles": [
+          {
+            "type": "flying_sword",
+            "wind": 0
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "recipe": {
+      "damage": 3,
+      "bounce": 0,
+      "pierce": 0,
+      "scatter": 0,
+      "explosive": false,
+      "isMatryoshka": false,
+      "isLaser": false,
+      "nestedPayload": null,
+      "chainPayload": null,
+      "multicast": 3,
+      "flying_sword": 0,
+      "cryo": 0,
+      "pyro": 0,
+      "lightning": 0,
+      "laser": 0,
+      "overcharge": 0,
+      "wind": 0,
+      "level": 1,
+      "type": "normal",
+      "finalHits": 20,
+      "_marbleIndex": 1
+    },
+    "visible": "第 2 枚\n基础弹\n纯净弹\n属性\n无附加属性\n基础伤害\n3\n预计出膛\n5\n连射 4 发",
+    "accessible": "第 2 枚 · 纯净弹，基础弹，无附加属性，基础伤害 3，预计出膛伤害 5，连射 4 发",
+    "chamber": "本发，直击，无属性，基础伤害 3，出膛伤害 5，连射 4 发。查看炮膛",
+    "scheduled": [
+      {
+        "delay": 0,
+        "type": "normal",
+        "wind": 0,
+        "damage": 5,
+        "source": 1
+      },
+      {
+        "delay": 20,
+        "type": "normal",
+        "wind": 0,
+        "damage": 5,
+        "source": 1
+      },
+      {
+        "delay": 40,
+        "type": "normal",
+        "wind": 0,
+        "damage": 5,
+        "source": 1
+      },
+      {
+        "delay": 60,
+        "type": "normal",
+        "wind": 0,
+        "damage": 5,
+        "source": 1
+      }
+    ],
+    "spawns": [
+      {
+        "source": 1,
+        "damage": 5,
+        "projectiles": [
+          {
+            "type": "normal",
+            "wind": 0
+          }
+        ]
+      },
+      {
+        "source": 1,
+        "damage": 5,
+        "projectiles": [
+          {
+            "type": "normal",
+            "wind": 0
+          }
+        ]
+      },
+      {
+        "source": 1,
+        "damage": 5,
+        "projectiles": [
+          {
+            "type": "normal",
+            "wind": 0
+          }
+        ]
+      },
+      {
+        "source": 1,
+        "damage": 5,
+        "projectiles": [
+          {
+            "type": "normal",
+            "wind": 0
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "recipe": {
+      "damage": 4,
+      "bounce": 0,
+      "pierce": 0,
+      "scatter": 0,
+      "explosive": false,
+      "isMatryoshka": false,
+      "isLaser": false,
+      "nestedPayload": null,
+      "chainPayload": null,
+      "multicast": 3,
+      "flying_sword": 0,
+      "cryo": 0,
+      "pyro": 0,
+      "lightning": 0,
+      "laser": 0,
+      "overcharge": 0,
+      "wind": 1,
+      "level": 1,
+      "type": "normal",
+      "finalHits": 8,
+      "_marbleIndex": 2
+    },
+    "visible": "第 3 枚\n风弹\n纯净弹\n属性\n风+1\n基础伤害\n4\n预计出膛\n6\n单发",
+    "accessible": "第 3 枚 · 纯净弹，风弹，风+1，基础伤害 4，预计出膛伤害 6，单发",
+    "chamber": "本发，风弹，风 1 层，基础伤害 4，出膛伤害 6，单发。查看炮膛",
+    "scheduled": [
+      {
+        "delay": 0,
+        "type": "normal",
+        "wind": 1,
+        "damage": 6,
+        "source": 2
+      }
+    ],
+    "spawns": [
+      {
+        "source": 2,
+        "damage": 6,
+        "projectiles": [
+          {
+            "type": "normal",
+            "wind": 1
+          }
+        ]
+      }
+    ]
+  }
+]

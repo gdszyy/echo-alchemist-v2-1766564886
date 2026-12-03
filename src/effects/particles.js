@@ -17,6 +17,7 @@
  * 提取时间：Task 2.1
  */
 import { drawAffixCast } from '../pixel/enemy_casts.js';
+import { drawPixelLifecycleEffect } from '../pixel/lifecycle_effects.js';
 import { isPixelArtMode } from '../render/art_mode.js';
 import { Vec2, lerp } from '../utils/math_utils.js';
 import { sb as _sb } from '../utils/perf.js';
@@ -1468,6 +1469,11 @@ class FloatingText {
 
     draw(ctx) {
         if (this.life <= 0) return;
+        // @perf-impact: 像素分支只绘制固定的 5×7/短标签栅格，不进入原生文字描边或 Pixi。
+        if (isPixelArtMode()) {
+            drawPixelLifecycleEffect('text', this, ctx);
+            return;
+        }
         // [PixiJS 迁移 · 阶段三] FloatingText
         if (pixiIsActive()) {
             if (!this._pixi) this._pixi = floatingText_pixiCreate(this);
@@ -1599,6 +1605,11 @@ class EnergyOrb {
 
     draw(ctx) {
         if (!this.active) return;
+        // @perf-impact: 像素分支只沿真实 trail 绘制 1–3 枚整数晶粒，不新增对象或光晕。
+        if (isPixelArtMode()) {
+            drawPixelLifecycleEffect('orb', this, ctx);
+            return;
+        }
         // [PixiJS 迁移 · 阶段三] EnergyOrb
         if (pixiIsActive()) {
             if (!this._pixi) this._pixi = energyOrb_pixiCreate(this);
@@ -1709,6 +1720,11 @@ class LightningBolt {
 
     draw(ctx) {
         if (this.life <= 0) return;
+        // @perf-impact: 像素分支按 segments/progress 阶梯搭桥，low 只保留主枝与四叉终点。
+        if (isPixelArtMode()) {
+            drawPixelLifecycleEffect('lightning', this, ctx);
+            return;
+        }
         // [PixiJS 迁移 · 阶段三] LightningBolt → PIXI.Graphics 批量线段（消除 N×shadowBlur）
         if (pixiIsActive()) {
             if (!this._pixi) this._pixi = lightningBolt_pixiCreate();
@@ -1783,6 +1799,11 @@ class FireWave {
 
     draw(ctx) {
         if (this.life <= 0) return;
+        // @perf-impact: 像素分支以 4/6/8 条断裂煤脊和上舔火舌绘制，source-over 且无渐变。
+        if (isPixelArtMode()) {
+            drawPixelLifecycleEffect('fire', this, ctx);
+            return;
+        }
         // [PixiJS 迁移 · 阶段三] FireWave
         if (pixiIsActive()) {
             if (!this._pixi) this._pixi = fireWave_pixiCreate(this);
@@ -2424,6 +2445,11 @@ class IceWave {
 
     draw(ctx) {
         if (this.life <= 0) return;
+        // @perf-impact: 像素分支绘制主干/侧枝/针尖，枝数按三档 CONFIG 时效等级裁剪。
+        if (isPixelArtMode()) {
+            drawPixelLifecycleEffect('ice', this, ctx);
+            return;
+        }
         // [PixiJS 迁移 · 阶段三] IceWave → 预烘焙冰晶环 Sprite
         if (pixiIsActive()) {
             if (!this._pixi) this._pixi = iceWave_pixiCreate(this);
@@ -2484,11 +2510,24 @@ class DeathExplosion {
      * @param {number} y
      * @param {'normal'|'elite'|'boss'} tier - 敌人等级
      */
-    constructor(x, y, tier = 'normal', variant = 'default') {
+    constructor(x, y, tier = 'normal', variant = 'default', sourceSnapshot = null) {
         this.x = x;
         this.y = y;
         this.tier = tier;
         this.variant = variant;
+        const retainedSnapshot = sourceSnapshot ? {
+            baseArchetype: sourceSnapshot.baseArchetype || null,
+            bossType: sourceSnapshot.bossType || null,
+            width: Number(sourceSnapshot.width) || null,
+            height: Number(sourceSnapshot.height) || null,
+            isFrozen: !!sourceSnapshot.isFrozen,
+            temp: Number(sourceSnapshot.temp) || 0,
+            captureCanvas: sourceSnapshot.captureCanvas || null,
+            bodyWidth: Number(sourceSnapshot.bodyWidth) || null,
+            bodyHeight: Number(sourceSnapshot.bodyHeight) || null,
+        } : null;
+        // 位图本体只是致死前的值快照；不保留 enemy、动画回调或可写玩家/战斗状态。
+        this.sourceSnapshot = retainedSnapshot ? Object.freeze(retainedSnapshot) : null;
         this.life = 1.0;
         this.timer = 0;
 
@@ -2736,6 +2775,11 @@ class DeathExplosion {
 
     draw(ctx) {
         if (this.life <= 0) return;
+        // @perf-impact: 像素分支按普通/精英/Boss/毒杀材质分型，保留中心位移并只裁余渣。
+        if (isPixelArtMode()) {
+            drawPixelLifecycleEffect('death', this, ctx);
+            return;
+        }
         // [PixiJS 迁移 · 阶段三] DeathExplosion
         if (pixiIsActive()) {
             if (!this._pixi) this._pixi = deathExplosion_pixiCreate(this);
@@ -3173,6 +3217,11 @@ class HealWave {
 
     draw(ctx) {
         if (this.life <= 0) return;
+        // @perf-impact: 像素分支绘制茎拱与收拢/张开花瓣，三档只裁花枝与花粉。
+        if (isPixelArtMode()) {
+            drawPixelLifecycleEffect('heal', this, ctx);
+            return;
+        }
         // [PixiJS 迁移 · 阶段三] HealWave → 预烘焙辉光/环 Sprite（消除 6 渐变 + 2 shadowBlur）
         if (pixiIsActive()) {
             if (!this._pixi) this._pixi = healWave_pixiCreate(this);
@@ -5125,6 +5174,11 @@ class EchoRippleEffect {
 
     draw(ctx) {
         if (this.ripples.length === 0) return;
+        // @perf-impact: 像素分支每组最多 3 圈短断八角弧；三阶标尺只保留四方短刻。
+        if (isPixelArtMode()) {
+            drawPixelLifecycleEffect('echo', this, ctx);
+            return;
+        }
         if (pixiIsActive()) {
             if (!this._pixi) this._pixi = echoRippleEffect_pixiCreate(this);
             if (this._pixi) { echoRippleEffect_pixiSync(this, this._pixi); return; }

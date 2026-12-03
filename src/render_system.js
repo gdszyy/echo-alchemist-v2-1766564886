@@ -592,7 +592,7 @@ export const render_system = {
      */
     render_combat_launcherSignal(ctx, cx, cy, portX, portY, recipe, visual = {}) {
         if (!recipe) return;
-        // 像素模式：本发读数统一放在底部"本发"面板（src/pixel/hud_combat.js），发射器上不重复
+        // 像素炮体自行绘制装填信号。
         if (this.pixelArtMode) return;
         // Current-ammo readout lives on the launcher; the left wing starts at ammoQueue[1].
         const profile = getAmmoReadabilityProfile(recipe);
@@ -832,9 +832,8 @@ export const render_system = {
      */
     render_combat_launcherEmitterBase(ctx, cx, cy, isCharging, chargeProgress, reloadProgress = 0, aimRotation = -Math.PI / 2) {
         if (this.pixelArtMode) {
-            const loaded = (!this.isEnemyTurn && Array.isArray(this.ammoQueue)) ? this.ammoQueue[0] : null;
             pxDrawLauncher(ctx, cx, cy, isCharging, chargeProgress, reloadProgress, aimRotation,
-                loaded || null, this._launcherBarrelFireFx, performance.now());
+                this, this._launcherBarrelFireFx, performance.now());
             return;
         }
         const baseImg = getUiBitmap(EMITTER_BASE_SRC);

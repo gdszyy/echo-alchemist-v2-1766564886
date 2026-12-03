@@ -1,6 +1,6 @@
 # src\rune_system.js 函数索引
 
-> 自动生成于 2026-07-22 | 总行数: 572 | 函数数: 13 | 语言: javascript
+> 自动生成于 2026-12-03 | 总行数: 582 | 函数数: 13 | 语言: javascript
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 ## 函数列表
@@ -21,4 +21,4 @@
 | rune_merge | function | `rune_merge(runeObjects, runeInventory)` |  |
 | rune_reforge | function | `rune_reforge(runeObjects, runeInventory, game)` |  |
 | getNewRunewordsOnPlacement | function | `getNewRunewordsOnPlacement(currentGrid, cellIndex, runeEntry, runewordDb)` |  |
-| fuseRuneIntoBoard | function | `fuseRuneIntoBoard(game, runeEntry, runeDb)` |  |
+| fuseRuneIntoBoard | function | `fuseRuneIntoBoard(game, runeEntry, runeDb, options = {})` |  |

@@ -1,0 +1,30 @@
+{
+  "card": {
+    "x": 8,
+    "y": 13.328125,
+    "w": 374,
+    "h": 71.796875,
+    "bottom": 85.125
+  },
+  "board": {
+    "x": 0,
+    "y": 75.328125,
+    "w": 390,
+    "h": 693.328125,
+    "bottom": 768.65625
+  },
+  "bodyPointer": "none",
+  "skipPointer": "auto",
+  "bodyHit": {
+    "id": "app-wrapper",
+    "tag": "DIV",
+    "ownerIsCard": false
+  },
+  "skipHit": {
+    "id": "tutorial-skip-btn",
+    "tag": "BUTTON",
+    "ownerIsCard": true
+  },
+  "start": 3,
+  "ammoAfter": 2
+}

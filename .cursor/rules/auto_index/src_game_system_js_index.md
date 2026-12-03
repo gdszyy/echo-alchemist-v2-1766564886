@@ -1,6 +1,6 @@
 # src\game_system.js 函数索引
 
-> 自动生成于 2026-12-03 | 总行数: 4642 | 函数数: 89 | 语言: javascript
+> 自动生成于 2026-12-03 | 总行数: 4892 | 函数数: 92 | 语言: javascript
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 **巨型函数警告**: 本文件包含 6 个超过 200 行的函数，建议优先通过 `@section` 标记进行内部导航。
@@ -94,6 +94,9 @@
 | sys_resumeCombatCheckpoint | method | `sys_resumeCombatCheckpoint()` |  |
 | sys_validateRunStatePayload | method | `sys_validateRunStatePayload(state)` |  |
 | sys_getRunStateSummary | method | `sys_getRunStateSummary(options = {})` |  |
+| sys_commitWorkshopPurchase | method | `sys_commitWorkshopPurchase(operation = {})` |  |
+| sys_discardWorkshopPurchase | method | `sys_discardWorkshopPurchase(operationId)` |  |
+| sys_applyWorkshopPurchaseJournal | method | `sys_applyWorkshopPurchaseJournal(checkpointState)` |  |
 | sys_saveRunState | method | `sys_saveRunState()` | ⚠️ 巨型函数，见 @section 导航 |
 | sys_clearRunState | method | `sys_clearRunState()` |  |
 | sys_hasRunState | method | `sys_hasRunState()` |  |

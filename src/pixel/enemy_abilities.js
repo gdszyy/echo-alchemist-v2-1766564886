@@ -1,3 +1,4 @@
+import { CONFIG } from '../config.js';
 import { RAMPS, INK } from './palette.js';
 import { getIcon, AFFIX_STYLE, ATTRIBUTE_STYLE } from './icons.js';
 
@@ -126,7 +127,12 @@ export function drawEquipment(g, e, x, y, w, h, tick, quality, scale) {
         }
     }
     if (aff.includes('energyArmor')) bars(0.36, 0.25, 4, e.energyArmorShield > 0 ? 4 : 0, 'volt');
-    if (aff.includes('overloadReactor')) bars(0.38, 0.34, 3, e._overloadBonusThisTurn || 0, 'fire');
+    if (aff.includes('overloadReactor')) {
+        const step=Math.max(1,e.maxHp*(CONFIG.balance.affixes.overloadStepPct||.2));
+        const lit=Math.min(3,Math.floor((e._overloadDamageThisTurn||0)/step));
+        bars(.29,.32,3,lit,'fire');
+        if(lit<3 && e._overloadDamageThisTurn%step>step*.5)dot(.29+lit*.08,.32,RAMPS.fire[3]);
+    }
     if (aff.includes('lowDamageImmune')) for (const a of [0.14, 0.72]) line(a, 0.62, a + 0.12, 0.61, RAMPS.slate[6]);
     if (aff.includes('siegeBreaker')) for (const a of [0.21, 0.75]) line(a, 0.8, a + 0.03, 0.95, RAMPS.brass[5]);
     if (aff.includes('armorSpore')) for (const a of [0.22, 0.72]) dot(a, 0.31, RAMPS.venom[4], 2);
@@ -179,6 +185,13 @@ export function drawEquipment(g, e, x, y, w, h, tick, quality, scale) {
             break;
         case 'maw':
         case 'gravityWell': {
+            if(e.baseArchetype==='gravityWell'){
+                const radius=Math.min(w,h)*.46;
+                for(let i=0;i<(quality==='low'?2:4);i++){
+                    const u=(tick/950+i*.37)%1,a=i*1.57+u*.9,near=radius*(1-.5*u);
+                    pixelLine(g,cx+Math.cos(a)*near,cy+Math.sin(a)*near,cx+Math.cos(a+.15)*(near-3),cy+Math.sin(a+.15)*(near-3),RAMPS.arcane[3]);
+                }
+            }
             for (let i = 0; i < 3; i++) {
                 const a = phase * 0.22 + i * 2.1,
                     rad = 0.16;
@@ -203,6 +216,7 @@ export function drawEquipment(g, e, x, y, w, h, tick, quality, scale) {
             for (const a of [0.17, 0.83]) dot(a, 0.4 + phase * 0.06, RAMPS.cyan[4]);
             break;
         case 'ignis':
+            bars(.36,.60,4,Math.ceil(4*(e.furnacePressure||0)/Math.max(1,e.furnacePressureThreshold||CONFIG.balance.bossConfigs.ignis.furnacePressureThreshold)),'fire');
             line(
                 0.36 + phase * 0.04,
                 0.68,
@@ -225,12 +239,17 @@ export function drawEquipment(g, e, x, y, w, h, tick, quality, scale) {
             break;
         }
         case 'viridis':
+            for(let i=0;i<Math.ceil(4*(e.viridisSporeBloom||0)/(CONFIG.balance.bossConfigs.viridis.sporeBloomMax||18));i++)
+                dot(.32+i*.09,.40+Math.sin(i*2.3)*.08,RAMPS.venom[4],3);
             dot(0.42, 0.71 - phase * 0.09, RAMPS.venom[4], 2);
             break;
         case 'tesla':
+            bars(.34,.56,4,Math.ceil(4*(e.teslaFieldPower||0)/Math.max(1,e.teslaFieldPowerMax||CONFIG.balance.bossConfigs.tesla.teslaFieldPowerMax)),'volt');
             line(0.48, 0.34 + phase * 0.09, 0.55, 0.31 + phase * 0.09, RAMPS.volt[e._teslaShockTimer > 0 ? 5 : 4]);
             break;
         case 'chimera':
+            for(let i=0;i<Math.min(3,e.chimeraHeatStacks||0);i++)dot(.34-i*.04,.54-i*.09,RAMPS.fire[4],3);
+            for(let i=0;i<Math.min(3,e.chimeraFrostStacks||0);i++)dot(.64+i*.04,.54-i*.09,RAMPS.ice[4],3);
             dot(0.5, 0.35 + phase * 0.1, e._chimeraMawPulseTimer > 0 ? RAMPS.fire[5] : RAMPS.arcane[4], 2);
             break;
         case 'ouroboros':

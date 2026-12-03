@@ -1,0 +1,102 @@
+{
+  "card": [
+    8,
+    31.171875,
+    367,
+    102.96875
+  ],
+  "canvas": [
+    0,
+    0.171875,
+    375,
+    666.828125
+  ],
+  "skip": [
+    277.1875,
+    50.5625,
+    355,
+    78.5625
+  ],
+  "enemies": [
+    {
+      "x": 318.75,
+      "y": 64.38876264992504,
+      "occluded": true,
+      "hit": "tutorial-skip-btn"
+    },
+    {
+      "x": 266.25,
+      "y": 64.38876264992504,
+      "occluded": true,
+      "hit": "gameCanvas"
+    },
+    {
+      "x": 161.25,
+      "y": 64.38876264992504,
+      "occluded": true,
+      "hit": "gameCanvas"
+    },
+    {
+      "x": 108.74999999999999,
+      "y": 64.38876264992504,
+      "occluded": true,
+      "hit": "gameCanvas"
+    },
+    {
+      "x": 56.25,
+      "y": 64.38876264992504,
+      "occluded": true,
+      "hit": "gameCanvas"
+    },
+    {
+      "x": 56.25,
+      "y": 116.8617058658171,
+      "occluded": false,
+      "hit": "gameCanvas"
+    },
+    {
+      "x": 108.74999999999999,
+      "y": 116.8617058658171,
+      "occluded": false,
+      "hit": "gameCanvas"
+    },
+    {
+      "x": 161.25,
+      "y": 116.8617058658171,
+      "occluded": false,
+      "hit": "gameCanvas"
+    },
+    {
+      "x": 318.75,
+      "y": 116.8617058658171,
+      "occluded": false,
+      "hit": "gameCanvas"
+    },
+    {
+      "x": 266.25,
+      "y": 116.8617058658171,
+      "occluded": false,
+      "hit": "gameCanvas"
+    },
+    {
+      "x": 56.25,
+      "y": 169.33464908170916,
+      "occluded": false,
+      "hit": "gameCanvas"
+    },
+    {
+      "x": 266.25,
+      "y": 169.33464908170916,
+      "occluded": false,
+      "hit": "gameCanvas"
+    },
+    {
+      "x": 161.25,
+      "y": 169.33464908170916,
+      "occluded": false,
+      "hit": "gameCanvas"
+    }
+  ],
+  "step": 4,
+  "ammo": 3
+}

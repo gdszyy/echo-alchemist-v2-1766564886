@@ -184,7 +184,29 @@ async function runUiPolishSuite(options) {
                 game.phase_switchPhase('gathering');
                 game.__uiPolishPauseParent = game.sys_acquirePauseLease('ui_polish_parent');
             });
-            await page.click('#settings-btn');
+            await page.waitForFunction(() => {
+                const node = document.querySelector('[data-hotspot="pause"]');
+                if (!node || game.phase !== 'gathering' || node.getAttribute('aria-disabled') === 'true') return false;
+                const rect = node.getBoundingClientRect();
+                return rect.width > 0 && rect.height > 0;
+            }, { timeout: 5000 });
+            const pauseHotspot = await page.evaluate(() => {
+                const node = document.querySelector('[data-hotspot="pause"]');
+                const rect = node.getBoundingClientRect();
+                const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+                return {
+                    label: node.getAttribute('aria-label'),
+                    target: node.__item?.target || null,
+                    rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
+                    centerHit: hit === node,
+                };
+            });
+            assert(pauseHotspot.target === '#settings-btn', `pause 热区必须复用旧暂停按钮 target: ${JSON.stringify(pauseHotspot)}`);
+            assert(pauseHotspot.centerHit, 'pause 热区中心必须真实可命中');
+            await page.focus('[data-hotspot="pause"]');
+            const pauseFocused = await page.evaluate(() => document.activeElement?.dataset?.hotspot === 'pause');
+            assert(pauseFocused, 'pause 热区必须可获得键盘焦点');
+            await page.keyboard.press('Enter');
             await page.waitForFunction(() => getComputedStyle(document.getElementById('phase-pause')).display !== 'none', { timeout: 5000 });
             const opened = await page.evaluate(() => {
                 const overlay = document.getElementById('phase-pause');
@@ -231,8 +253,9 @@ async function runUiPolishSuite(options) {
             assert(states.released.count === 0 && !states.released.paused, '最后 owner 释放后才恢复运行');
             report.flows.pause = {
                 states,
+                pauseHotspot,
                 openedMetrics,
-                cleanupMetrics: await collectMetrics(page, ['phase-pause', 'settings-btn', 'unified-top-bar']),
+                cleanupMetrics: await collectMetrics(page, ['phase-pause', 'px-hud-hotspots', 'settings-btn', 'unified-top-bar']),
             };
         });
 
@@ -270,7 +293,19 @@ async function runUiPolishSuite(options) {
             assert(saveState.ariaDisabled === 'false' && /Round 4/.test(saveState.label), 'Continue 的 ARIA 状态必须同步 Round');
             await page.click('#meta-continue-btn');
             await page.waitForFunction(() => game.phase === 'gathering', { timeout: 10000 });
-            await page.click('#settings-btn');
+            await page.waitForFunction(() => {
+                const node = document.querySelector('[data-hotspot="pause"]');
+                if (!node || node.getAttribute('aria-disabled') === 'true') return false;
+                const rect = node.getBoundingClientRect();
+                return rect.width > 0 && rect.height > 0;
+            }, { timeout: 5000 });
+            await page.focus('[data-hotspot="pause"]');
+            const continuePauseFocused = await page.evaluate(() => ({
+                focused: document.activeElement?.dataset?.hotspot === 'pause',
+                target: document.activeElement?.__item?.target || null,
+            }));
+            assert(continuePauseFocused.focused && continuePauseFocused.target === '#settings-btn', `Continue 后必须从真实 pause 热区进入暂停: ${JSON.stringify(continuePauseFocused)}`);
+            await page.keyboard.press('Enter');
             const abandonDialog = expectDialog(/确定放弃本局并返回主界面/, 'accept');
             await page.click('#pause-abandon-button');
             await page.waitForFunction(() => game.phase === 'meta' && !localStorage.getItem('echo_alchemist_run_state'), { timeout: 5000 });
@@ -506,16 +541,68 @@ async function runUiPolishSuite(options) {
         setDiagnosticContext(`${viewport.label}:launcher`);
         await runTest(`${viewport.label}: launcher 键盘/触控/codex/知识双向入口`, async () => {
             const isMobile = viewport.width <= 1024;
-            await page.evaluate(mobile => {
+            await page.evaluate(() => {
                 game.sys_resetGame();
-                game.phase_switchPhase('gathering');
+                game.phase_switchPhase('combat');
                 game.ui_updatePCLayout?.();
-                const opener = document.getElementById('settings-btn');
-                opener?.focus();
+            });
+            await page.waitForFunction(() => {
+                if (game.phase !== 'combat' || game.workshopState?.active) return false;
+                return ['chamber', 'runes'].every(id => {
+                    const node = document.querySelector(`[data-hotspot="${id}"]`);
+                    if (!node || node.getAttribute('aria-disabled') === 'true') return false;
+                    const rect = node.getBoundingClientRect();
+                    return rect.width > 0 && rect.height > 0;
+                });
+            }, { timeout: 5000 });
+            const turret = await page.evaluate(() => {
+                const read = id => {
+                    const node = document.querySelector(`[data-hotspot="${id}"]`);
+                    const rect = node.getBoundingClientRect();
+                    const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+                    return {
+                        label: node.getAttribute('aria-label'),
+                        rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
+                        centerHit: hit === node,
+                    };
+                };
+                return {
+                    phase: game.phase,
+                    workshopActive: !!game.workshopState?.active,
+                    chamber: read('chamber'),
+                    runes: read('runes'),
+                };
+            });
+            assert(turret.phase === 'combat' && !turret.workshopActive, '符文配置入口必须属于战斗炮台，不得占用研磨工作台流程');
+            assert(turret.chamber.centerHit && turret.runes.centerHit, `炮膛与符文热区中心必须真实可命中: ${JSON.stringify(turret)}`);
+
+            await page.focus('[data-hotspot="chamber"]');
+            const chamberFocused = await page.evaluate(() => document.activeElement?.dataset?.hotspot === 'chamber');
+            assert(chamberFocused, '炮膛热区必须可获得键盘焦点');
+            await page.keyboard.press('Enter');
+            await page.waitForFunction(() => document.getElementById('emplacement-inspection')?.open === true, { timeout: 5000 });
+            const inspection = await page.evaluate(() => ({
+                paused: game.isPaused,
+                owners: [...game._pauseLeases.values()],
+                title: document.getElementById('emplacement-title')?.textContent || '',
+                focusedId: document.getElementById('emplacement-inspection')?.contains(document.activeElement)
+                    ? (document.activeElement?.id || document.activeElement?.textContent?.trim() || document.activeElement?.tagName)
+                    : null,
+            }));
+            assert(inspection.paused && inspection.owners.includes('emplacement-inspection') && inspection.title === '炮膛', '真实炮台检查必须打开炮膛、持有自己的 pause lease 并保持可访问标题');
+            assert(inspection.focusedId, '炮台检查 dialog 必须把键盘焦点移入自身');
+            await page.keyboard.press('Escape');
+            await page.waitForFunction(() => !game.isPaused && !document.getElementById('emplacement-inspection'), { timeout: 5000 });
+            const chamberFocusReturned = await page.evaluate(() => document.activeElement?.dataset?.hotspot === 'chamber');
+            assert(chamberFocusReturned, '关闭炮台检查后焦点必须回到触发它的炮膛热区');
+
+            await page.evaluate(mobile => {
                 game.__uiPolishLauncherParent = mobile ? game.sys_acquirePauseLease('ui_polish_launcher_parent') : null;
-                if (!mobile) game.ui_openRuneLauncher();
             }, isMobile);
-            if (isMobile) await page.click('.rune-launcher-float-btn');
+            await page.focus('[data-hotspot="runes"]');
+            const runesFocused = await page.evaluate(() => document.activeElement?.dataset?.hotspot === 'runes');
+            assert(runesFocused, '符文配置入口必须可获得键盘焦点');
+            await page.keyboard.press('Enter');
             await page.waitForFunction(() => {
                 const panel = document.getElementById('phase-rune-launcher');
                 const rect = panel.getBoundingClientRect();
@@ -542,17 +629,21 @@ async function runUiPolishSuite(options) {
                     rightTrainingDisplay: getComputedStyle(document.getElementById('pc-right-training')).display,
                     runeMountDisplay: getComputedStyle(document.getElementById('pc-right-rune-mount')).display,
                     focusedInside: panel.contains(document.activeElement),
+                    returnFocusIsRunes: game._runeLauncherReturnFocus === document.querySelector('[data-hotspot="runes"]'),
+                    gridCells: panel.querySelectorAll('#rune-grid-container .rune-grid-cell').length,
                     touchBubbled,
                 };
             }, isMobile);
+            report.flows.launcherPreflight = { turret, inspection, chamberFocusReturned, runesFocused, launcher };
             assert(launcher.labelled && launcher.display !== 'none' && launcher.rect.width > 0 && launcher.rect.height > 0, 'launcher 必须真实挂载并具有可见尺寸');
+            assert(launcher.gridCells === 9, `符文配置必须显示真实炮台九格: ${launcher.gridCells}`);
             if (isMobile) {
                 assert(launcher.role === 'dialog' && launcher.ariaModal === 'true' && launcher.leases === 2, '移动 launcher 必须叠加自己的 modal lease');
-                assert(launcher.focusedInside && !launcher.touchBubbled, '移动 launcher 必须接管焦点且 touchmove 不得穿透到底层 Canvas');
+                assert(launcher.focusedInside && launcher.returnFocusIsRunes && !launcher.touchBubbled, '移动 launcher 必须接管焦点、记录炮台返回焦点且 touchmove 不得穿透到底层 Canvas');
             } else {
                 assert(launcher.role === 'region' && launcher.ariaModal == null && launcher.leases === 0, '桌面 launcher 必须是非 modal 常驻 region');
-                assert(launcher.parent === 'pc-right-rune-mount' && launcher.gatheringDisplay === 'flex', '桌面 launcher 与 gathering pane 必须挂载到正确侧栏');
-                assert(launcher.leftTrainingDisplay === 'none' && launcher.rightTrainingDisplay === 'none' && launcher.runeMountDisplay !== 'none', '桌面 gathering 必须清除训练 pane 并恢复符文挂载点');
+                assert(launcher.parent === 'pc-right-rune-mount' && launcher.gatheringDisplay === 'none', '桌面战斗 launcher 必须挂载到右侧符文栏，且不得占用 gathering pane');
+                assert(launcher.leftTrainingDisplay === 'none' && launcher.rightTrainingDisplay === 'none' && launcher.runeMountDisplay !== 'none', '桌面战斗必须清除训练 pane 并保留符文挂载点');
             }
 
             let focusTrap = null;
@@ -620,7 +711,7 @@ async function runUiPolishSuite(options) {
                     const deferred = game.sys_runOrDeferLifecycleContinuation(
                         'ui-polish-launcher-reentry',
                         () => game.ui_openRuneLauncher(),
-                        { token, expectedPhase: 'gathering' }
+                        { token, expectedPhase: 'combat' }
                     );
                     game.ui_closeRuneLauncher({ restoreFocus: false });
                     const afterChildClose = { leases: game._pauseLeases.size, token: game._runeLauncherPauseToken };
@@ -698,6 +789,10 @@ async function runUiPolishSuite(options) {
             }
 
             report.flows.launcherCodex = {
+                turret,
+                inspection,
+                chamberFocusReturned,
+                runesFocused,
                 launcher,
                 focusTrap,
                 touchCases,
@@ -711,7 +806,7 @@ async function runUiPolishSuite(options) {
             assert(truthOpened, '炼金台必须能打开真理之书主解释');
             await page.waitForFunction(() => game.phase === 'truth_book', { timeout: 5000 });
             await page.click('#truth-entry-action');
-            await page.waitForFunction(() => game.phase === 'gathering', { timeout: 5000 });
+            await page.waitForFunction(() => game.phase === 'combat', { timeout: 5000 });
             if (isMobile) {
                 await page.keyboard.press('Escape');
                 await page.waitForFunction(() => document.getElementById('phase-rune-launcher').style.display === 'none', { timeout: 5000 });
@@ -838,14 +933,18 @@ async function runUiPolishSuite(options) {
             report.issues = browserIssues.slice(issueStart);
             report.classifiedIssues = classifiedBrowserIssues.slice(classifiedStart);
             const overflowSources = {
-                tutorial: report.flows.tutorial.document,
-                pause: report.flows.pause.openedMetrics.document,
-                shop: report.flows.shopResolver.openedMetrics.document,
-                training: report.flows.trainingTruth.training.document,
-                truth: report.flows.trainingTruth.truthMetrics.document,
-                launcher: report.flows.launcherCodex.metrics.document,
-                gameover: report.flows.gameover.metrics.document,
+                tutorial: report.flows.tutorial?.document,
+                pause: report.flows.pause?.openedMetrics?.document,
+                shop: report.flows.shopResolver?.openedMetrics?.document,
+                training: report.flows.trainingTruth?.training?.document,
+                truth: report.flows.trainingTruth?.truthMetrics?.document,
+                launcher: report.flows.launcherCodex?.metrics?.document,
+                gameover: report.flows.gameover?.metrics?.document,
             };
+            const missingOverflowSources = Object.entries(overflowSources)
+                .filter(([, metrics]) => !metrics)
+                .map(([name]) => name);
+            assert(missingOverflowSources.length === 0, `诊断缺少已完成 flow 的视口证据: ${missingOverflowSources.join(', ')}`);
             report.layoutOverflowChecks = Object.fromEntries(Object.entries(overflowSources).map(([name, metrics]) => [name, {
                 scrollWidth: metrics.scrollWidth,
                 clientWidth: metrics.clientWidth,

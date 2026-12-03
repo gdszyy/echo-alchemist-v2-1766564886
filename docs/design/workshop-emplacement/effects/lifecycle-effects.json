@@ -1,0 +1,3560 @@
+{
+  "url": "http://127.0.0.1:3002/__workshop_lifecycle?art=pixel",
+  "serverStarted": false,
+  "transport": "Playwright same-origin route over checked-in workspace sources",
+  "frames": 96,
+  "failures": [],
+  "settlement": {
+    "callbackCount": 1,
+    "active": false,
+    "timer": 3
+  },
+  "quickExit": {
+    "life": 0.42,
+    "renderScale": 1
+  },
+  "bitmapLegacy": {
+    "pixels": 6258,
+    "bbox": [
+      24,
+      14,
+      113,
+      115
+    ],
+    "alphaCount": 217,
+    "gradients": 9,
+    "nonSourceOver": 0,
+    "transform": [
+      0.7200000286102295,
+      0.10999999940395355,
+      -0.07999999821186066,
+      0.7799999713897705,
+      20,
+      14
+    ]
+  },
+  "runtimeDeath": {
+    "count": 4,
+    "variants": [
+      "normal:default",
+      "elite:default",
+      "boss:default",
+      "elite:venom"
+    ],
+    "snapshotKeys": [
+      "baseArchetype",
+      "bodyHeight",
+      "bodyWidth",
+      "bossType",
+      "captureCanvas",
+      "height",
+      "isFrozen",
+      "temp",
+      "width"
+    ],
+    "snapStable": true,
+    "frames": [
+      {
+        "tier": "normal",
+        "variant": "default",
+        "pixels": 232,
+        "bbox": [
+          60,
+          58,
+          80,
+          73
+        ],
+        "alphaCount": 6,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ]
+      },
+      {
+        "tier": "elite",
+        "variant": "default",
+        "pixels": 443,
+        "bbox": [
+          54,
+          51,
+          85,
+          78
+        ],
+        "alphaCount": 6,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ]
+      },
+      {
+        "tier": "boss",
+        "variant": "default",
+        "pixels": 1517,
+        "bbox": [
+          45,
+          43,
+          102,
+          91
+        ],
+        "alphaCount": 12,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ]
+      },
+      {
+        "tier": "elite",
+        "variant": "venom",
+        "pixels": 450,
+        "bbox": [
+          57,
+          53,
+          82,
+          74
+        ],
+        "alphaCount": 5,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ]
+      }
+    ]
+  },
+  "results": {
+    "rows": [
+      {
+        "quality": "high",
+        "kind": "death",
+        "name": "DeathExplosion",
+        "stage": 0,
+        "pixels": 165,
+        "bbox": [
+          62,
+          58,
+          78,
+          69
+        ],
+        "alphaCount": 2,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "high",
+        "kind": "death",
+        "name": "DeathExplosion",
+        "stage": 1,
+        "pixels": 169,
+        "bbox": [
+          60,
+          59,
+          80,
+          74
+        ],
+        "alphaCount": 7,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "high",
+        "kind": "death",
+        "name": "DeathExplosion",
+        "stage": 2,
+        "pixels": 170,
+        "bbox": [
+          60,
+          60,
+          82,
+          77
+        ],
+        "alphaCount": 8,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "high",
+        "kind": "death",
+        "name": "DeathExplosion",
+        "stage": "gone",
+        "pixels": 0,
+        "bbox": null,
+        "alphaCount": 0,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": false,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "high",
+        "kind": "fire",
+        "name": "FireWave",
+        "stage": 0,
+        "pixels": 104,
+        "bbox": [
+          62,
+          51,
+          78,
+          73
+        ],
+        "alphaCount": 16,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "high",
+        "kind": "fire",
+        "name": "FireWave",
+        "stage": 1,
+        "pixels": 254,
+        "bbox": [
+          39,
+          31,
+          101,
+          93
+        ],
+        "alphaCount": 13,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "high",
+        "kind": "fire",
+        "name": "FireWave",
+        "stage": 2,
+        "pixels": 410,
+        "bbox": [
+          19,
+          8,
+          121,
+          116
+        ],
+        "alphaCount": 10,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "high",
+        "kind": "fire",
+        "name": "FireWave",
+        "stage": "gone",
+        "pixels": 0,
+        "bbox": null,
+        "alphaCount": 0,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": false,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "high",
+        "kind": "ice",
+        "name": "IceWave",
+        "stage": 0,
+        "pixels": 64,
+        "bbox": [
+          63,
+          56,
+          78,
+          72
+        ],
+        "alphaCount": 12,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "high",
+        "kind": "ice",
+        "name": "IceWave",
+        "stage": 1,
+        "pixels": 321,
+        "bbox": [
+          40,
+          30,
+          101,
+          99
+        ],
+        "alphaCount": 12,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "high",
+        "kind": "ice",
+        "name": "IceWave",
+        "stage": 2,
+        "pixels": 558,
+        "bbox": [
+          19,
+          6,
+          122,
+          123
+        ],
+        "alphaCount": 11,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "high",
+        "kind": "ice",
+        "name": "IceWave",
+        "stage": "gone",
+        "pixels": 0,
+        "bbox": null,
+        "alphaCount": 0,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": false,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "high",
+        "kind": "heal",
+        "name": "HealWave",
+        "stage": 0,
+        "pixels": 32,
+        "bbox": [
+          65,
+          58,
+          74,
+          67
+        ],
+        "alphaCount": 9,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "high",
+        "kind": "heal",
+        "name": "HealWave",
+        "stage": 1,
+        "pixels": 80,
+        "bbox": [
+          52,
+          43,
+          90,
+          81
+        ],
+        "alphaCount": 7,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "high",
+        "kind": "heal",
+        "name": "HealWave",
+        "stage": 2,
+        "pixels": 147,
+        "bbox": [
+          34,
+          30,
+          108,
+          102
+        ],
+        "alphaCount": 7,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "high",
+        "kind": "heal",
+        "name": "HealWave",
+        "stage": "gone",
+        "pixels": 0,
+        "bbox": null,
+        "alphaCount": 0,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": false,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "high",
+        "kind": "lightning",
+        "name": "LightningBolt",
+        "stage": 0,
+        "pixels": 46,
+        "bbox": [
+          37,
+          66,
+          50,
+          79
+        ],
+        "alphaCount": 1,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "high",
+        "kind": "lightning",
+        "name": "LightningBolt",
+        "stage": 1,
+        "pixels": 100,
+        "bbox": [
+          37,
+          65,
+          76,
+          79
+        ],
+        "alphaCount": 1,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "high",
+        "kind": "lightning",
+        "name": "LightningBolt",
+        "stage": 2,
+        "pixels": 209,
+        "bbox": [
+          37,
+          43,
+          105,
+          79
+        ],
+        "alphaCount": 16,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "high",
+        "kind": "lightning",
+        "name": "LightningBolt",
+        "stage": "gone",
+        "pixels": 0,
+        "bbox": null,
+        "alphaCount": 0,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": false,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "high",
+        "kind": "echo",
+        "name": "EchoRippleEffect",
+        "stage": 0,
+        "pixels": 51,
+        "bbox": [
+          54,
+          52,
+          82,
+          76
+        ],
+        "alphaCount": 7,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "high",
+        "kind": "echo",
+        "name": "EchoRippleEffect",
+        "stage": 1,
+        "pixels": 229,
+        "bbox": [
+          39,
+          45,
+          89,
+          90
+        ],
+        "alphaCount": 17,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "high",
+        "kind": "echo",
+        "name": "EchoRippleEffect",
+        "stage": 2,
+        "pixels": 156,
+        "bbox": [
+          30,
+          34,
+          100,
+          99
+        ],
+        "alphaCount": 6,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "high",
+        "kind": "echo",
+        "name": "EchoRippleEffect",
+        "stage": "gone",
+        "pixels": 0,
+        "bbox": null,
+        "alphaCount": 0,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": false,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "high",
+        "kind": "text",
+        "name": "FloatingText",
+        "stage": 0,
+        "pixels": 252,
+        "bbox": [
+          60,
+          57,
+          80,
+          68
+        ],
+        "alphaCount": 2,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "high",
+        "kind": "text",
+        "name": "FloatingText",
+        "stage": 1,
+        "pixels": 252,
+        "bbox": [
+          60,
+          57,
+          80,
+          68
+        ],
+        "alphaCount": 2,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "high",
+        "kind": "text",
+        "name": "FloatingText",
+        "stage": 2,
+        "pixels": 252,
+        "bbox": [
+          60,
+          57,
+          80,
+          68
+        ],
+        "alphaCount": 2,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "high",
+        "kind": "text",
+        "name": "FloatingText",
+        "stage": "gone",
+        "pixels": 0,
+        "bbox": null,
+        "alphaCount": 0,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": false,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "high",
+        "kind": "orb",
+        "name": "EnergyOrb",
+        "stage": 0,
+        "pixels": 14,
+        "bbox": [
+          62,
+          63,
+          71,
+          67
+        ],
+        "alphaCount": 5,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "high",
+        "kind": "orb",
+        "name": "EnergyOrb",
+        "stage": 1,
+        "pixels": 14,
+        "bbox": [
+          62,
+          63,
+          71,
+          67
+        ],
+        "alphaCount": 5,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "high",
+        "kind": "orb",
+        "name": "EnergyOrb",
+        "stage": 2,
+        "pixels": 14,
+        "bbox": [
+          62,
+          63,
+          71,
+          67
+        ],
+        "alphaCount": 5,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "high",
+        "kind": "orb",
+        "name": "EnergyOrb",
+        "stage": "gone",
+        "pixels": 0,
+        "bbox": null,
+        "alphaCount": 0,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": false,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "medium",
+        "kind": "death",
+        "name": "DeathExplosion",
+        "stage": 0,
+        "pixels": 165,
+        "bbox": [
+          62,
+          58,
+          78,
+          69
+        ],
+        "alphaCount": 2,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "medium",
+        "kind": "death",
+        "name": "DeathExplosion",
+        "stage": 1,
+        "pixels": 168,
+        "bbox": [
+          60,
+          59,
+          80,
+          74
+        ],
+        "alphaCount": 5,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "medium",
+        "kind": "death",
+        "name": "DeathExplosion",
+        "stage": 2,
+        "pixels": 168,
+        "bbox": [
+          60,
+          60,
+          82,
+          76
+        ],
+        "alphaCount": 5,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "medium",
+        "kind": "death",
+        "name": "DeathExplosion",
+        "stage": "gone",
+        "pixels": 0,
+        "bbox": null,
+        "alphaCount": 0,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": false,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "medium",
+        "kind": "fire",
+        "name": "FireWave",
+        "stage": 0,
+        "pixels": 82,
+        "bbox": [
+          61,
+          53,
+          78,
+          71
+        ],
+        "alphaCount": 13,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "medium",
+        "kind": "fire",
+        "name": "FireWave",
+        "stage": 1,
+        "pixels": 184,
+        "bbox": [
+          39,
+          36,
+          97,
+          88
+        ],
+        "alphaCount": 14,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "medium",
+        "kind": "fire",
+        "name": "FireWave",
+        "stage": 2,
+        "pixels": 286,
+        "bbox": [
+          25,
+          20,
+          122,
+          104
+        ],
+        "alphaCount": 11,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "medium",
+        "kind": "fire",
+        "name": "FireWave",
+        "stage": "gone",
+        "pixels": 0,
+        "bbox": null,
+        "alphaCount": 0,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": false,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "medium",
+        "kind": "ice",
+        "name": "IceWave",
+        "stage": 0,
+        "pixels": 52,
+        "bbox": [
+          62,
+          57,
+          78,
+          72
+        ],
+        "alphaCount": 12,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "medium",
+        "kind": "ice",
+        "name": "IceWave",
+        "stage": 1,
+        "pixels": 251,
+        "bbox": [
+          37,
+          36,
+          101,
+          100
+        ],
+        "alphaCount": 13,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "medium",
+        "kind": "ice",
+        "name": "IceWave",
+        "stage": 2,
+        "pixels": 431,
+        "bbox": [
+          14,
+          16,
+          122,
+          125
+        ],
+        "alphaCount": 12,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "medium",
+        "kind": "ice",
+        "name": "IceWave",
+        "stage": "gone",
+        "pixels": 0,
+        "bbox": null,
+        "alphaCount": 0,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": false,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "medium",
+        "kind": "heal",
+        "name": "HealWave",
+        "stage": 0,
+        "pixels": 25,
+        "bbox": [
+          65,
+          58,
+          75,
+          68
+        ],
+        "alphaCount": 8,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "medium",
+        "kind": "heal",
+        "name": "HealWave",
+        "stage": 1,
+        "pixels": 55,
+        "bbox": [
+          55,
+          48,
+          85,
+          78
+        ],
+        "alphaCount": 6,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "medium",
+        "kind": "heal",
+        "name": "HealWave",
+        "stage": 2,
+        "pixels": 126,
+        "bbox": [
+          34,
+          27,
+          106,
+          99
+        ],
+        "alphaCount": 7,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "medium",
+        "kind": "heal",
+        "name": "HealWave",
+        "stage": "gone",
+        "pixels": 0,
+        "bbox": null,
+        "alphaCount": 0,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": false,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "medium",
+        "kind": "lightning",
+        "name": "LightningBolt",
+        "stage": 0,
+        "pixels": 20,
+        "bbox": [
+          37,
+          78,
+          46,
+          79
+        ],
+        "alphaCount": 1,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "medium",
+        "kind": "lightning",
+        "name": "LightningBolt",
+        "stage": 1,
+        "pixels": 152,
+        "bbox": [
+          37,
+          56,
+          81,
+          79
+        ],
+        "alphaCount": 2,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "medium",
+        "kind": "lightning",
+        "name": "LightningBolt",
+        "stage": 2,
+        "pixels": 231,
+        "bbox": [
+          37,
+          46,
+          105,
+          84
+        ],
+        "alphaCount": 16,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "medium",
+        "kind": "lightning",
+        "name": "LightningBolt",
+        "stage": "gone",
+        "pixels": 0,
+        "bbox": null,
+        "alphaCount": 0,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": false,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "medium",
+        "kind": "echo",
+        "name": "EchoRippleEffect",
+        "stage": 0,
+        "pixels": 51,
+        "bbox": [
+          54,
+          52,
+          82,
+          76
+        ],
+        "alphaCount": 7,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "medium",
+        "kind": "echo",
+        "name": "EchoRippleEffect",
+        "stage": 1,
+        "pixels": 229,
+        "bbox": [
+          39,
+          45,
+          89,
+          90
+        ],
+        "alphaCount": 17,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "medium",
+        "kind": "echo",
+        "name": "EchoRippleEffect",
+        "stage": 2,
+        "pixels": 156,
+        "bbox": [
+          30,
+          34,
+          100,
+          99
+        ],
+        "alphaCount": 6,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "medium",
+        "kind": "echo",
+        "name": "EchoRippleEffect",
+        "stage": "gone",
+        "pixels": 0,
+        "bbox": null,
+        "alphaCount": 0,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": false,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "medium",
+        "kind": "text",
+        "name": "FloatingText",
+        "stage": 0,
+        "pixels": 252,
+        "bbox": [
+          60,
+          57,
+          80,
+          68
+        ],
+        "alphaCount": 2,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "medium",
+        "kind": "text",
+        "name": "FloatingText",
+        "stage": 1,
+        "pixels": 252,
+        "bbox": [
+          60,
+          57,
+          80,
+          68
+        ],
+        "alphaCount": 2,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "medium",
+        "kind": "text",
+        "name": "FloatingText",
+        "stage": 2,
+        "pixels": 252,
+        "bbox": [
+          60,
+          57,
+          80,
+          68
+        ],
+        "alphaCount": 2,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "medium",
+        "kind": "text",
+        "name": "FloatingText",
+        "stage": "gone",
+        "pixels": 0,
+        "bbox": null,
+        "alphaCount": 0,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": false,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "medium",
+        "kind": "orb",
+        "name": "EnergyOrb",
+        "stage": 0,
+        "pixels": 14,
+        "bbox": [
+          62,
+          63,
+          71,
+          67
+        ],
+        "alphaCount": 4,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "medium",
+        "kind": "orb",
+        "name": "EnergyOrb",
+        "stage": 1,
+        "pixels": 14,
+        "bbox": [
+          62,
+          63,
+          71,
+          67
+        ],
+        "alphaCount": 4,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "medium",
+        "kind": "orb",
+        "name": "EnergyOrb",
+        "stage": 2,
+        "pixels": 14,
+        "bbox": [
+          62,
+          63,
+          71,
+          67
+        ],
+        "alphaCount": 4,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "medium",
+        "kind": "orb",
+        "name": "EnergyOrb",
+        "stage": "gone",
+        "pixels": 0,
+        "bbox": null,
+        "alphaCount": 0,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": false,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "low",
+        "kind": "death",
+        "name": "DeathExplosion",
+        "stage": 0,
+        "pixels": 165,
+        "bbox": [
+          62,
+          58,
+          78,
+          69
+        ],
+        "alphaCount": 2,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "low",
+        "kind": "death",
+        "name": "DeathExplosion",
+        "stage": 1,
+        "pixels": 165,
+        "bbox": [
+          60,
+          59,
+          80,
+          71
+        ],
+        "alphaCount": 2,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "low",
+        "kind": "death",
+        "name": "DeathExplosion",
+        "stage": 2,
+        "pixels": 165,
+        "bbox": [
+          60,
+          60,
+          80,
+          72
+        ],
+        "alphaCount": 2,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "low",
+        "kind": "death",
+        "name": "DeathExplosion",
+        "stage": "gone",
+        "pixels": 0,
+        "bbox": null,
+        "alphaCount": 0,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": false,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "low",
+        "kind": "fire",
+        "name": "FireWave",
+        "stage": 0,
+        "pixels": 58,
+        "bbox": [
+          63,
+          53,
+          77,
+          72
+        ],
+        "alphaCount": 10,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "low",
+        "kind": "fire",
+        "name": "FireWave",
+        "stage": 1,
+        "pixels": 120,
+        "bbox": [
+          48,
+          38,
+          98,
+          87
+        ],
+        "alphaCount": 13,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "low",
+        "kind": "fire",
+        "name": "FireWave",
+        "stage": 2,
+        "pixels": 206,
+        "bbox": [
+          26,
+          8,
+          114,
+          113
+        ],
+        "alphaCount": 10,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "low",
+        "kind": "fire",
+        "name": "FireWave",
+        "stage": "gone",
+        "pixels": 0,
+        "bbox": null,
+        "alphaCount": 0,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": false,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "low",
+        "kind": "ice",
+        "name": "IceWave",
+        "stage": 0,
+        "pixels": 42,
+        "bbox": [
+          62,
+          57,
+          78,
+          72
+        ],
+        "alphaCount": 8,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "low",
+        "kind": "ice",
+        "name": "IceWave",
+        "stage": 1,
+        "pixels": 193,
+        "bbox": [
+          37,
+          34,
+          101,
+          98
+        ],
+        "alphaCount": 9,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "low",
+        "kind": "ice",
+        "name": "IceWave",
+        "stage": 2,
+        "pixels": 330,
+        "bbox": [
+          14,
+          13,
+          122,
+          122
+        ],
+        "alphaCount": 9,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "low",
+        "kind": "ice",
+        "name": "IceWave",
+        "stage": "gone",
+        "pixels": 0,
+        "bbox": null,
+        "alphaCount": 0,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": false,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "low",
+        "kind": "heal",
+        "name": "HealWave",
+        "stage": 0,
+        "pixels": 15,
+        "bbox": [
+          67,
+          59,
+          75,
+          67
+        ],
+        "alphaCount": 6,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "low",
+        "kind": "heal",
+        "name": "HealWave",
+        "stage": 1,
+        "pixels": 36,
+        "bbox": [
+          57,
+          47,
+          90,
+          81
+        ],
+        "alphaCount": 5,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "low",
+        "kind": "heal",
+        "name": "HealWave",
+        "stage": 2,
+        "pixels": 55,
+        "bbox": [
+          32,
+          34,
+          96,
+          100
+        ],
+        "alphaCount": 6,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "low",
+        "kind": "heal",
+        "name": "HealWave",
+        "stage": "gone",
+        "pixels": 0,
+        "bbox": null,
+        "alphaCount": 0,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": false,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "low",
+        "kind": "lightning",
+        "name": "LightningBolt",
+        "stage": 0,
+        "pixels": 20,
+        "bbox": [
+          37,
+          78,
+          46,
+          79
+        ],
+        "alphaCount": 1,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "low",
+        "kind": "lightning",
+        "name": "LightningBolt",
+        "stage": 1,
+        "pixels": 126,
+        "bbox": [
+          37,
+          54,
+          71,
+          79
+        ],
+        "alphaCount": 1,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "low",
+        "kind": "lightning",
+        "name": "LightningBolt",
+        "stage": 2,
+        "pixels": 195,
+        "bbox": [
+          37,
+          46,
+          105,
+          79
+        ],
+        "alphaCount": 9,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "low",
+        "kind": "lightning",
+        "name": "LightningBolt",
+        "stage": "gone",
+        "pixels": 0,
+        "bbox": null,
+        "alphaCount": 0,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": false,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "low",
+        "kind": "echo",
+        "name": "EchoRippleEffect",
+        "stage": 0,
+        "pixels": 47,
+        "bbox": [
+          54,
+          52,
+          82,
+          76
+        ],
+        "alphaCount": 5,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "low",
+        "kind": "echo",
+        "name": "EchoRippleEffect",
+        "stage": 1,
+        "pixels": 171,
+        "bbox": [
+          39,
+          45,
+          89,
+          90
+        ],
+        "alphaCount": 12,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "low",
+        "kind": "echo",
+        "name": "EchoRippleEffect",
+        "stage": 2,
+        "pixels": 116,
+        "bbox": [
+          30,
+          34,
+          100,
+          99
+        ],
+        "alphaCount": 5,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "low",
+        "kind": "echo",
+        "name": "EchoRippleEffect",
+        "stage": "gone",
+        "pixels": 0,
+        "bbox": null,
+        "alphaCount": 0,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": false,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "low",
+        "kind": "text",
+        "name": "FloatingText",
+        "stage": 0,
+        "pixels": 252,
+        "bbox": [
+          60,
+          57,
+          80,
+          68
+        ],
+        "alphaCount": 2,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "low",
+        "kind": "text",
+        "name": "FloatingText",
+        "stage": 1,
+        "pixels": 252,
+        "bbox": [
+          60,
+          57,
+          80,
+          68
+        ],
+        "alphaCount": 2,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "low",
+        "kind": "text",
+        "name": "FloatingText",
+        "stage": 2,
+        "pixels": 252,
+        "bbox": [
+          60,
+          57,
+          80,
+          68
+        ],
+        "alphaCount": 2,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "low",
+        "kind": "text",
+        "name": "FloatingText",
+        "stage": "gone",
+        "pixels": 0,
+        "bbox": null,
+        "alphaCount": 0,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": false,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "low",
+        "kind": "orb",
+        "name": "EnergyOrb",
+        "stage": 0,
+        "pixels": 13,
+        "bbox": [
+          62,
+          63,
+          71,
+          67
+        ],
+        "alphaCount": 3,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "low",
+        "kind": "orb",
+        "name": "EnergyOrb",
+        "stage": 1,
+        "pixels": 13,
+        "bbox": [
+          62,
+          63,
+          71,
+          67
+        ],
+        "alphaCount": 3,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "low",
+        "kind": "orb",
+        "name": "EnergyOrb",
+        "stage": 2,
+        "pixels": 13,
+        "bbox": [
+          62,
+          63,
+          71,
+          67
+        ],
+        "alphaCount": 3,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": true,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      },
+      {
+        "quality": "low",
+        "kind": "orb",
+        "name": "EnergyOrb",
+        "stage": "gone",
+        "pixels": 0,
+        "bbox": null,
+        "alphaCount": 0,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ],
+        "stageVisible": false,
+        "restoredComposite": "multiply",
+        "restoredAlpha": 0.91
+      }
+    ],
+    "deathVariants": [
+      {
+        "variant": "normal",
+        "stage": 0,
+        "pixels": 165,
+        "bbox": [
+          62,
+          58,
+          78,
+          69
+        ],
+        "alphaCount": 2,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ]
+      },
+      {
+        "variant": "normal",
+        "stage": 1,
+        "pixels": 169,
+        "bbox": [
+          60,
+          59,
+          80,
+          74
+        ],
+        "alphaCount": 7,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ]
+      },
+      {
+        "variant": "normal",
+        "stage": 2,
+        "pixels": 170,
+        "bbox": [
+          60,
+          60,
+          82,
+          77
+        ],
+        "alphaCount": 8,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ]
+      },
+      {
+        "variant": "elite",
+        "stage": 0,
+        "pixels": 403,
+        "bbox": [
+          59,
+          54,
+          80,
+          74
+        ],
+        "alphaCount": 2,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ]
+      },
+      {
+        "variant": "elite",
+        "stage": 1,
+        "pixels": 408,
+        "bbox": [
+          56,
+          52,
+          84,
+          78
+        ],
+        "alphaCount": 8,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ]
+      },
+      {
+        "variant": "elite",
+        "stage": 2,
+        "pixels": 409,
+        "bbox": [
+          56,
+          51,
+          86,
+          80
+        ],
+        "alphaCount": 8,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ]
+      },
+      {
+        "variant": "boss",
+        "stage": 0,
+        "pixels": 2064,
+        "bbox": [
+          41,
+          39,
+          96,
+          86
+        ],
+        "alphaCount": 4,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ]
+      },
+      {
+        "variant": "boss",
+        "stage": 1,
+        "pixels": 1557,
+        "bbox": [
+          44,
+          44,
+          102,
+          92
+        ],
+        "alphaCount": 13,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ]
+      },
+      {
+        "variant": "boss",
+        "stage": 2,
+        "pixels": 1005,
+        "bbox": [
+          43,
+          47,
+          105,
+          93
+        ],
+        "alphaCount": 30,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ]
+      },
+      {
+        "variant": "frozen",
+        "stage": 0,
+        "pixels": 165,
+        "bbox": [
+          62,
+          58,
+          78,
+          69
+        ],
+        "alphaCount": 2,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ]
+      },
+      {
+        "variant": "frozen",
+        "stage": 1,
+        "pixels": 169,
+        "bbox": [
+          60,
+          59,
+          80,
+          74
+        ],
+        "alphaCount": 7,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ]
+      },
+      {
+        "variant": "frozen",
+        "stage": 2,
+        "pixels": 170,
+        "bbox": [
+          60,
+          60,
+          82,
+          77
+        ],
+        "alphaCount": 8,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ]
+      },
+      {
+        "variant": "burning",
+        "stage": 0,
+        "pixels": 165,
+        "bbox": [
+          62,
+          58,
+          78,
+          69
+        ],
+        "alphaCount": 2,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ]
+      },
+      {
+        "variant": "burning",
+        "stage": 1,
+        "pixels": 169,
+        "bbox": [
+          60,
+          59,
+          80,
+          74
+        ],
+        "alphaCount": 7,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ]
+      },
+      {
+        "variant": "burning",
+        "stage": 2,
+        "pixels": 170,
+        "bbox": [
+          60,
+          60,
+          82,
+          77
+        ],
+        "alphaCount": 8,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ]
+      },
+      {
+        "variant": "venom",
+        "stage": 0,
+        "pixels": 393,
+        "bbox": [
+          59,
+          54,
+          80,
+          74
+        ],
+        "alphaCount": 6,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ]
+      },
+      {
+        "variant": "venom",
+        "stage": 1,
+        "pixels": 390,
+        "bbox": [
+          59,
+          54,
+          80,
+          75
+        ],
+        "alphaCount": 6,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ]
+      },
+      {
+        "variant": "venom",
+        "stage": 2,
+        "pixels": 393,
+        "bbox": [
+          59,
+          54,
+          80,
+          74
+        ],
+        "alphaCount": 7,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ]
+      }
+    ],
+    "deathQualityMatrix": [
+      {
+        "quality": "high",
+        "tier": "normal",
+        "variant": "default",
+        "pieces": 2,
+        "piecePixels": [
+          869,
+          814
+        ],
+        "holes": 0,
+        "pixels": 232,
+        "bbox": [
+          60,
+          58,
+          80,
+          73
+        ],
+        "alphaCount": 6,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ]
+      },
+      {
+        "quality": "high",
+        "tier": "elite",
+        "variant": "default",
+        "pieces": 4,
+        "piecePixels": [
+          1016,
+          867,
+          826,
+          690
+        ],
+        "holes": 0,
+        "pixels": 443,
+        "bbox": [
+          54,
+          51,
+          85,
+          78
+        ],
+        "alphaCount": 6,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ]
+      },
+      {
+        "quality": "high",
+        "tier": "boss",
+        "variant": "default",
+        "pieces": 8,
+        "piecePixels": [
+          1328,
+          2065,
+          2040,
+          1256,
+          2170,
+          2388,
+          2360,
+          2236
+        ],
+        "holes": 0,
+        "pixels": 1517,
+        "bbox": [
+          45,
+          43,
+          102,
+          91
+        ],
+        "alphaCount": 12,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ]
+      },
+      {
+        "quality": "high",
+        "tier": "elite",
+        "variant": "venom",
+        "pieces": 0,
+        "piecePixels": [],
+        "holes": 5,
+        "pixels": 448,
+        "bbox": [
+          57,
+          53,
+          82,
+          74
+        ],
+        "alphaCount": 3,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ]
+      },
+      {
+        "quality": "medium",
+        "tier": "normal",
+        "variant": "default",
+        "pieces": 2,
+        "piecePixels": [
+          869,
+          814
+        ],
+        "holes": 0,
+        "pixels": 232,
+        "bbox": [
+          60,
+          58,
+          80,
+          73
+        ],
+        "alphaCount": 4,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ]
+      },
+      {
+        "quality": "medium",
+        "tier": "elite",
+        "variant": "default",
+        "pieces": 4,
+        "piecePixels": [
+          1016,
+          867,
+          826,
+          690
+        ],
+        "holes": 0,
+        "pixels": 442,
+        "bbox": [
+          54,
+          51,
+          85,
+          78
+        ],
+        "alphaCount": 4,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ]
+      },
+      {
+        "quality": "medium",
+        "tier": "boss",
+        "variant": "default",
+        "pieces": 6,
+        "piecePixels": [
+          1982,
+          2816,
+          1891,
+          3185,
+          2759,
+          3210
+        ],
+        "holes": 0,
+        "pixels": 1618,
+        "bbox": [
+          46,
+          40,
+          102,
+          90
+        ],
+        "alphaCount": 9,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ]
+      },
+      {
+        "quality": "medium",
+        "tier": "elite",
+        "variant": "venom",
+        "pieces": 0,
+        "piecePixels": [],
+        "holes": 4,
+        "pixels": 449,
+        "bbox": [
+          57,
+          53,
+          82,
+          74
+        ],
+        "alphaCount": 3,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ]
+      },
+      {
+        "quality": "low",
+        "tier": "normal",
+        "variant": "default",
+        "pieces": 2,
+        "piecePixels": [
+          852,
+          831
+        ],
+        "holes": 0,
+        "pixels": 230,
+        "bbox": [
+          60,
+          58,
+          80,
+          73
+        ],
+        "alphaCount": 1,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ]
+      },
+      {
+        "quality": "low",
+        "tier": "elite",
+        "variant": "default",
+        "pieces": 4,
+        "piecePixels": [
+          1016,
+          867,
+          826,
+          690
+        ],
+        "holes": 0,
+        "pixels": 439,
+        "bbox": [
+          54,
+          51,
+          85,
+          78
+        ],
+        "alphaCount": 1,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ]
+      },
+      {
+        "quality": "low",
+        "tier": "boss",
+        "variant": "default",
+        "pieces": 4,
+        "piecePixels": [
+          3393,
+          3296,
+          4558,
+          4596
+        ],
+        "holes": 0,
+        "pixels": 1798,
+        "bbox": [
+          43,
+          40,
+          93,
+          90
+        ],
+        "alphaCount": 6,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ]
+      },
+      {
+        "quality": "low",
+        "tier": "elite",
+        "variant": "venom",
+        "pieces": 0,
+        "piecePixels": [],
+        "holes": 3,
+        "pixels": 451,
+        "bbox": [
+          57,
+          53,
+          82,
+          74
+        ],
+        "alphaCount": 3,
+        "gradients": 0,
+        "nonSourceOver": 0,
+        "transform": [
+          0.7200000286102295,
+          0.10999999940395355,
+          -0.07999999821186066,
+          0.7799999713897705,
+          20,
+          14
+        ]
+      }
+    ],
+    "chinese": {
+      "pixels": 504,
+      "bbox": [
+        52,
+        56,
+        87,
+        69
+      ],
+      "alphaCount": 21,
+      "gradients": 0,
+      "nonSourceOver": 0,
+      "transform": [
+        0.7200000286102295,
+        0.10999999940395355,
+        -0.07999999821186066,
+        0.7799999713897705,
+        20,
+        14
+      ]
+    },
+    "chinesePlain": {
+      "pixels": 700,
+      "bbox": [
+        47,
+        58,
+        96,
+        71
+      ],
+      "alphaCount": 17,
+      "gradients": 0,
+      "nonSourceOver": 0,
+      "transform": [
+        0.7200000286102295,
+        0.10999999940395355,
+        -0.07999999821186066,
+        0.7799999713897705,
+        20,
+        14
+      ]
+    },
+    "bitmap": {
+      "pixels": 6258,
+      "bbox": [
+        24,
+        14,
+        113,
+        115
+      ],
+      "alphaCount": 217,
+      "gradients": 9,
+      "nonSourceOver": 0,
+      "transform": [
+        0.7200000286102295,
+        0.10999999940395355,
+        -0.07999999821186066,
+        0.7799999713897705,
+        20,
+        14
+      ]
+    },
+    "settlement": {
+      "callbackCount": 1,
+      "active": false,
+      "timer": 3
+    },
+    "quickExit": {
+      "life": 0.42,
+      "renderScale": 1
+    },
+    "runtime": {
+      "count": 4,
+      "variants": [
+        "normal:default",
+        "elite:default",
+        "boss:default",
+        "elite:venom"
+      ],
+      "snapshotKeys": [
+        "baseArchetype",
+        "bodyHeight",
+        "bodyWidth",
+        "bossType",
+        "captureCanvas",
+        "height",
+        "isFrozen",
+        "temp",
+        "width"
+      ],
+      "snapStable": true,
+      "frames": [
+        {
+          "tier": "normal",
+          "variant": "default",
+          "pixels": 232,
+          "bbox": [
+            60,
+            58,
+            80,
+            73
+          ],
+          "alphaCount": 6,
+          "gradients": 0,
+          "nonSourceOver": 0,
+          "transform": [
+            0.7200000286102295,
+            0.10999999940395355,
+            -0.07999999821186066,
+            0.7799999713897705,
+            20,
+            14
+          ]
+        },
+        {
+          "tier": "elite",
+          "variant": "default",
+          "pixels": 443,
+          "bbox": [
+            54,
+            51,
+            85,
+            78
+          ],
+          "alphaCount": 6,
+          "gradients": 0,
+          "nonSourceOver": 0,
+          "transform": [
+            0.7200000286102295,
+            0.10999999940395355,
+            -0.07999999821186066,
+            0.7799999713897705,
+            20,
+            14
+          ]
+        },
+        {
+          "tier": "boss",
+          "variant": "default",
+          "pixels": 1517,
+          "bbox": [
+            45,
+            43,
+            102,
+            91
+          ],
+          "alphaCount": 12,
+          "gradients": 0,
+          "nonSourceOver": 0,
+          "transform": [
+            0.7200000286102295,
+            0.10999999940395355,
+            -0.07999999821186066,
+            0.7799999713897705,
+            20,
+            14
+          ]
+        },
+        {
+          "tier": "elite",
+          "variant": "venom",
+          "pixels": 450,
+          "bbox": [
+            57,
+            53,
+            82,
+            74
+          ],
+          "alphaCount": 5,
+          "gradients": 0,
+          "nonSourceOver": 0,
+          "transform": [
+            0.7200000286102295,
+            0.10999999940395355,
+            -0.07999999821186066,
+            0.7799999713897705,
+            20,
+            14
+          ]
+        }
+      ]
+    }
+  }
+}

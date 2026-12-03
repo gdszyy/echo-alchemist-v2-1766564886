@@ -631,6 +631,11 @@ export const game_phase = {
         this.ui_updateUI(); // 更新 UI 界面
         // [重构] 将阶段标题的 DOM 操作集中到 ui_system.js 的 ui_onPhaseChange 方法中
         this.ui_onPhaseChange(newPhase);
+        if (newPhase === 'gathering' && typeof this.workshop_renderHud === 'function') {
+            this.workshop_renderHud();
+        } else if (typeof this.workshop_hideHud === 'function') {
+            this.workshop_hideHud();
+        }
         if (typeof this.sys_flushDeferredLifecycleContinuations === 'function') {
             this.sys_flushDeferredLifecycleContinuations();
         }
@@ -679,6 +684,9 @@ export const game_phase = {
             this.marblesPool = this.marbleQueue.slice();
             this.selectedMarbles = this.marbleQueue.map((_, idx) => idx);
         }
+        if (typeof this.workshop_ensureActiveForGathering === 'function') {
+            this.workshop_ensureActiveForGathering('legacy_save');
+        }
 
         this.phase_switchPhase('gathering');
         if (typeof this.sys_scheduleLifecycleFrame === 'function') {
@@ -707,13 +715,10 @@ export const game_phase = {
         this.combat_updateMulticastDisplay(0);
         this.ui_renderRecipeHUD();
 
-        // ==================== [v2 重构] 钉板编辑入口 ====================
-        // 实时钉板已构建完成后，只显示「编辑钉板」入口；玩家点击入口才进入编辑态。
-        // 常态研磨不叠加编辑虚框，避免把装备/卸下误做成直接点击画布。
-        const skipEditor = this._isTutorialRun;
-        if (!skipEditor && typeof this.ui_showModuleEditorEntry === 'function') {
-            this.ui_showModuleEditorEntry();
-        }
+        // The workshop station owns the visible action and editor availability.
+        // Editing is only exposed while the package is still awaiting a throw.
+        if (typeof this.workshop_renderHud === 'function') this.workshop_renderHud();
+        if (typeof this.workshop_syncEditorAvailability === 'function') this.workshop_syncEditorAvailability();
         // Gathering initialization is the single owner of its stable checkpoint,
         // regardless of whether the entry came from a pack or a selection flow.
         if (typeof this.sys_saveRunState === 'function') this.sys_saveRunState();
@@ -1558,6 +1563,11 @@ phase_gathering_getRandomPegType() {
             }
             return false;
         }
+        if (this.workshopState?.active
+            && ['choice', 'ready', 'launched', 'settled'].includes(this.workshopState.status)) {
+            if (typeof this.workshop_renderHud === 'function') this.workshop_renderHud();
+            return false;
+        }
         // [PixiJS 迁移] 销毁所有残留特效的 PixiJS 适配器，防止阶段切换后孤立 Sprite 残留
         pixiCleanupAllEffects(this);
         this._marblePackGrindActive = false;
@@ -1851,14 +1861,21 @@ phase_gathering_getRandomPegType() {
                 // showToast("充能中..."); // 移除正常情况下的提示
                 return;
             }
+            if (this.workshopState?.active && this.workshopState.status !== 'ready') {
+                return;
+            }
             
             // ---  判断点击区域 ---
             // [BUGFIX] 将阈值从 0.4 提升至 0.85，使玩家点击钉盘绝大部分区域都能触发发射。
             // 原阈值 0.4 仅覆盖屏幕上方 40%，导致点击钉盘中下部区域时被错误路由到倾斜模式。
             // 底部手柄区域（height - 40 ± 40px）已在 input_handleInputStart 中提前拦截，无需在此重复判断。
             if (pos.y < this.height * 0.85) {
-                // 上方区域：一次充能最多发射 3 颗弹珠，分别独立收集并在结束时生成子弹列表。
-                this.phase_gathering_launchMarbleBatch(pos);
+                // Canvas click/drag only places the horizontal launch marker.
+                // The package is committed by the explicit button or Enter/Space.
+                if (typeof this.workshop_selectLaunchX === 'function'
+                    && this.workshop_selectLaunchX(pos.x)) {
+                    this.isWorkshopAiming = true;
+                }
             } else {
                 // ---  下方区域：进入“抓取倾斜”模式，暂不报错 ---
                 this.isTiltingGrip = true;
@@ -3583,7 +3600,7 @@ phase_gathering_getRandomPegType() {
             this.combat_wind_mergeStormCores();
             this.combat_wind_decayStormCoresEnergy();
             // @section:combat_update_phase_end - 战斗结束条件检查与阶段切换
-            document.getElementById('combat-message').innerHTML = '<div class="bg-black/50 p-4 rounded-xl backdrop-blur-md border border-blue-500/50 pointer-events-none"><span class="text-blue-300 font-bold text-xl block mb-2">弹药耗尽</span><span class="text-sm text-slate-300">点击收集新弹药</span></div>';
+            document.getElementById('combat-message').innerHTML = '<div class="bg-black/50 p-4 rounded-xl backdrop-blur-md border border-blue-500/50 pointer-events-none"><span class="text-blue-300 font-bold text-xl block mb-2">弹药耗尽</span><span class="text-sm text-slate-300">等待下一回合进入研磨台</span></div>';
         } else if (!_roundAmmoClear && !this.gameOver) {
             document.getElementById('combat-message').innerHTML = '';
         }
@@ -3879,47 +3896,11 @@ phase_gathering_getRandomPegType() {
         this.gatheringSessions = [];
 
         if (this.ammoQueue.length === 0) return;
-
-        const lifecycleToken = typeof this.sys_captureLifecycleToken === 'function'
-            ? this.sys_captureLifecycleToken()
-            : null;
-        const runGatheringContinuation = (key, callback) => {
-            if (typeof this.sys_runOrDeferLifecycleContinuation === 'function') {
-                return this.sys_runOrDeferLifecycleContinuation(key, callback, {
-                    token: lifecycleToken,
-                    expectedPhase: 'gathering',
-                });
-            }
-            return callback();
-        };
-        if (this._chargedAmmoQueue && this._chargedAmmoQueue.length > 0) {
-            const enterReplacementOrCombat = () => {
-                if (typeof this.sys_initReplaceAmmoPhase === 'function') {
-                    this.sys_initReplaceAmmoPhase();
-                } else {
-                    this.phase_startCombatPhase();
-                }
-            };
-            const runReplacementOrCombat = () => runGatheringContinuation(
-                `gathering-replace:${this._runLifecycleEpoch || 0}:${this.round || 1}`,
-                enterReplacementOrCombat
-            );
-            if (typeof this.sys_scheduleLifecycleTimeout === 'function') {
-                this.sys_scheduleLifecycleTimeout(runReplacementOrCombat, 500, { token: lifecycleToken });
-            } else {
-                setTimeout(runReplacementOrCombat, 500);
-            }
-        } else {
-            const enterCombat = () => this.phase_startCombatPhase();
-            const runEnterCombat = () => runGatheringContinuation(
-                `gathering-combat:${this._runLifecycleEpoch || 0}:${this.round || 1}`,
-                enterCombat
-            );
-            if (typeof this.sys_scheduleLifecycleTimeout === 'function') {
-                this.sys_scheduleLifecycleTimeout(runEnterCombat, 500, { token: lifecycleToken });
-            } else {
-                setTimeout(runEnterCombat, 500);
-            }
+        // Settlement is a review step. Do not schedule an automatic phase
+        // change: the player must confirm "装填并出战" after reading the actual
+        // recipes produced by every marble.
+        if (typeof this.workshop_markSettled === 'function') {
+            this.workshop_markSettled();
         }
     },
     
@@ -4408,6 +4389,9 @@ phase_gathering_getRandomPegType() {
         // 只在没有弹珠正在运动时显示，避免干扰视觉
         if (this.dropBalls.length === 0 && this._heatmapData) {
             this._drawDropHeatmap(this.ctx);
+        }
+        if (typeof this.workshop_drawLaunchMarker === 'function') {
+            this.workshop_drawLaunchMarker(this.ctx);
         }
 
     },

@@ -1,0 +1,66 @@
+{
+  "hint": "跳过教程 ✕\n瞄准并开火\n\n炮膛中是本发，斜轨上是下一发。按住战场拖动，松手开火。",
+  "card": {
+    "x": 8,
+    "y": 0,
+    "width": 374,
+    "height": 71.796875,
+    "bottom": 71.796875,
+    "right": 382
+  },
+  "canvas": {
+    "x": 0,
+    "y": 75.328125,
+    "width": 390,
+    "height": 693.328125,
+    "bottom": 768.65625,
+    "right": 390
+  },
+  "bodyPointer": "none",
+  "skipHit": "tutorial-skip-btn",
+  "ammo": 3,
+  "step": 4,
+  "topEdge": "gameCanvas",
+  "controls": {
+    "chamber": {
+      "x": 223,
+      "y": 658.59375,
+      "width": 61,
+      "height": 110.046875,
+      "bottom": 768.640625,
+      "right": 284
+    },
+    "cycleAmmo": {
+      "x": 6.984375,
+      "y": 658.59375,
+      "width": 163,
+      "height": 110.046875,
+      "bottom": 768.640625,
+      "right": 169.984375
+    }
+  },
+  "events": [
+    [
+      "touchstart",
+      "gameCanvas"
+    ],
+    [
+      "touchmove",
+      "gameCanvas"
+    ],
+    [
+      "touchmove",
+      "gameCanvas"
+    ],
+    [
+      "touchend",
+      "gameCanvas"
+    ],
+    [
+      "spawn",
+      1
+    ]
+  ],
+  "after": 2,
+  "stepAfter": 5
+}

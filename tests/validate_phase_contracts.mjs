@@ -59,6 +59,7 @@ const renderSystem = read('src/render_system.js');
 const bitmapIcons = read('src/bitmap_icons.js');
 const gameOver = read('src/ui/game_over.js');
 const runShop = read('src/ui/run_shop.js');
+const workshopHud = read('src/ui/workshop_hud.js');
 const shop = read('src/ui/shop.js');
 const runeLauncher = read('src/ui/rune_launcher.js');
 const potionSpellContent = read('src/potion_spell_content.js');
@@ -289,10 +290,17 @@ check(has(gameSystem, /const\s+shouldRestoreSelection\s*=\s*savedPhase\s*===\s*[
 check(has(gameSystem, /else\s+if\s*\(shouldRestoreSelection\)\s*\{[\s\S]*phase_switchPhase\(['"]selection['"]\)[\s\S]*spawn_generateMarbleOptions\(\)[\s\S]*ui_refreshSelectionModeUI\(\)[\s\S]*spawn_showMarblePreview/), 'run load restores selection UI instead of falling through to round-start resolver');
 check(has(gameSystem, /sys_showRoundStartBanner\s*\(\)\s*\{[\s\S]*phase_switchPhase\(['"]combat['"]\)[\s\S]*phase_startCombatPhase\(\)/), 'normal round-start banner transitions to combat, not gathering');
 check(has(gameSystem, /sys_queueRoundStartReward\(\{\s*type:\s*['"]marble_pack['"][\s\S]{0,120}source:\s*['"]run_start['"]/), 'run start queues a mixed marble pack after the first relic');
-check(has(gameSystem, /sys_startMarblePackGrind\s*\(reward\s*=\s*\{\}\)[\s\S]*phase_startGatheringPhase\(\)/), 'marble packs directly enter gathering grind');
+check(has(gameSystem, /sys_startMarblePackGrind\(reward = \{\}\)[\s\S]+?this\.workshop_startPack\(enqueued\.pack/) &&
+    has(workshopHud, /workshop_startPack\(pack, options = \{\}\)[\s\S]+?this\.phase_startGatheringPhase\(\)/),
+    'a starter reward opens its fixed package at the grinding bench');
 check(!has(gameSystem, /sourceRewardType\s*===\s*['"]marble_pack['"]/), 'marble packs no longer enter selection mode');
-check(has(runShop, /kind:\s*['"]marble_pack['"][\s\S]{0,180}name:\s*['"]杂色弹珠包['"]/), 'run shop sells mixed marble packs');
-check(has(runShop, /it\.kind\s*===\s*['"]marble_pack['"][\s\S]{0,260}sys_startMarblePackGrind/), 'buying a marble pack starts grind immediately');
+check(has(runShop, /kind:\s*['"]marble_pack['"][\s\S]{0,90}packId:\s*['"]mixed['"][\s\S]{0,80}name:\s*['"]待加工弹珠包['"]/),
+    'the shop identifies its sealed three-marble supply');
+check(has(runShop, /this\.workshop_enqueuePack\(purchasedPack(?:,|\))/) &&
+    !has(runShop, /this\.(?:sys_startMarblePackGrind|phase_startGatheringPhase)\(/) &&
+    has(gameSystem, /this\.workshop_handleSafeBoundary\(\)/) &&
+    has(workshopHud, /workshop_handleSafeBoundary\(\)[\s\S]+?this\.workshop_startPack\(pack,/),
+    'purchasing queues a sealed package for the round boundary while the current turn continues');
 check(has(shop, /_grantRelicResourcePack\s*\(game,\s*multiplier\s*=\s*0\.5\)/), 'relic marble-weight bonuses grant run resource packs');
 check(has(uiSystem, /type\s*===\s*['"]marble_pack['"][\s\S]{0,240}title\s*=\s*['"]杂色弹珠包['"]/), 'marble packs use a dedicated reveal animation card');
 check(has(indexHtml, /#round-start-banner\s*\{[\s\S]{0,140}position:\s*absolute;[\s\S]{0,80}inset:\s*0;/), 'round-start banner centers inside the game container');

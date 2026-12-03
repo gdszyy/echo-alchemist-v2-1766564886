@@ -237,7 +237,6 @@ html.art-pixel .text-blue-200 { color: #8fcbff !important; }
 html.art-pixel .text-blue-300 { color: #8fcbff !important; }
 html.art-pixel .text-blue-400 { color: #509fec !important; }
 html.art-pixel .text-cyan-100 { color: #86ecea !important; }
-html.art-pixel .text-cyan-100\/40 { color: rgba(134,236,234,0.4) !important; }
 html.art-pixel .hover\:text-cyan-100:hover { color: #86ecea !important; }
 html.art-pixel .text-cyan-200 { color: #86ecea !important; }
 html.art-pixel .text-cyan-300 { color: #3ec6cc !important; }
@@ -277,7 +276,6 @@ html.art-pixel .text-purple-300\/80 { color: rgba(167,104,220,0.8) !important; }
 html.art-pixel .text-purple-400 { color: #a768dc !important; }
 html.art-pixel .text-red-200 { color: #e8685c !important; }
 html.art-pixel .text-red-300 { color: #e8685c !important; }
-html.art-pixel .text-red-300\/80 { color: rgba(232,104,92,0.8) !important; }
 html.art-pixel .text-red-400 { color: #c13a3c !important; }
 html.art-pixel .hover\:text-red-400:hover { color: #c13a3c !important; }
 html.art-pixel .text-red-500 { color: #8c1d2e !important; }

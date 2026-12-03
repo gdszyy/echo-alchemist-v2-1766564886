@@ -15,6 +15,8 @@ READ_STATE = """() => {
         shield:g.playerShield, ammo:g.ammoQueue?.length, marbles:g.marbleQueue?.length,
         falling:g.dropBalls?.length, energy:g.energyOrbs?.length,
         shots:g.projectiles?.length, burst:g.burstQueue?.length,
+        workshop:g.workshopState?.status || null, launchX:g.workshopState?.launchX ?? null,
+        pendingPacks:g.pendingWorkshopPacks?.length || 0,
         charging:!!g.isChargingShot, enemyTurn:!!g.isEnemyTurn,
         enemies:g.enemies?.filter(e => e.active).length,
         wheel:!!g.fortuneWheel?.active, spinning:!!g.isWheelSpinning,
@@ -190,6 +192,38 @@ def play(args):
                 page.mouse.up()
             note(f'aim {sx},{sy} to {ex},{ey} and release')
 
+        def choose_workshop_landing(fx=0.48, fy=0.32):
+            page.wait_for_function('''() => game.phase === 'gathering'
+                && game.workshopState?.active
+                && ['choice', 'ready'].includes(game.workshopState.status)''')
+            choice = page.locator('#workshop-hud [data-workshop-action="grind"]')
+            if choice.is_visible():
+                choose('#workshop-hud [data-workshop-action="grind"]')
+            tap_board(fx, fy)
+            page.wait_for_function('''() => game.workshopState?.status === 'ready'
+                && Number.isFinite(game.workshopState.launchX)''')
+
+        def launch_workshop():
+            launch = '#workshop-hud [data-workshop-action="launch"]'
+            page.locator(launch).wait_for(state='visible')
+            expected = page.locator(launch).get_attribute('aria-label')
+            assert expected and expected.startswith('投下 '), expected
+            choose(launch)
+            page.wait_for_function(
+                '() => ["launched", "settled"].includes(game.workshopState?.status)')
+
+        def emplace_settled_workshop():
+            page.wait_for_function('() => game.workshopState?.status === "settled"', timeout=70000)
+            assert state()['phase'] == 'gathering', state()
+            results = page.locator('#workshop-hud .workshop-results .workshop-result')
+            results.first.wait_for(state='visible')
+            assert results.count() == state()['ammo'], state()
+            capture('workshop-settled')
+            emplace = '#workshop-hud [data-workshop-action="emplace"]'
+            page.locator(emplace).wait_for(state='visible')
+            choose(emplace)
+            expect_phase('combat')
+
         try:
             page.goto(args.url, wait_until='domcontentloaded', timeout=90000)
             page.wait_for_function('() => window.game?.phase === "meta"', timeout=60000)
@@ -238,7 +272,8 @@ def play(args):
             if args.hit:
                 probe = page.evaluate_handle(OBSERVE_HIT)
                 page.wait_for_timeout(100)
-                tap_board(0.48, 0.32)
+                choose_workshop_landing()
+                launch_workshop()
                 hit = probe.evaluate('watch => watch.promise')
                 assert 'error' not in hit, hit
                 for shot in hit['shots']:
@@ -247,18 +282,38 @@ def play(args):
                     shot['file'] = path.name
                 result['observedPegContact'] = hit
                 probe.dispose()
-            stop = time.monotonic() + 110
-            while state()['phase'] == 'gathering' and time.monotonic() < stop:
-                s = state()
-                if not s['falling'] and not s['energy'] and not s['spinning']:
-                    tap_board(0.48, 0.32)
-                page.wait_for_timeout(450)
-            expect_phase('combat')
+            else:
+                choose_workshop_landing()
+                launch_workshop()
+            emplace_settled_workshop()
             page.wait_for_timeout(800)
             capture('combat')
             if args.through_combat:
                 result['status'] = 'captured-through-combat'
                 return
+            if args.inspect_before_exit:
+                enemy = page.evaluate('''() => {
+                    const r = document.querySelector('#gameCanvas').getBoundingClientRect();
+                    for (const e of game.enemies) {
+                        const x = r.x + r.width*e.pos.x/game.width, y=r.y+r.height*e.pos.y/game.height;
+                        if (e.active && document.elementFromPoint(x,y)?.id === 'gameCanvas') return [x,y];
+                    }
+                    return null;
+                }''')
+                assert enemy, state()
+                if mobile:
+                    page.touchscreen.tap(*enemy)
+                else:
+                    page.mouse.click(*enemy)
+                page.wait_for_timeout(420)
+                assert state()['drawerOpen'], state()
+                note(f'deliberate visible enemy inspection at {enemy}')
+                capture('open-enemy')
+                if mobile:
+                    choose('#info-drawer button[onclick*="closeDrawer"]')
+                else:
+                    page.mouse.click(*board_point(0.50, 0.50))
+                page.wait_for_function('()=>!game.ui?.isOpen')
             first_round = state()['round']
             stop = time.monotonic() + 150
             launched = False
@@ -275,23 +330,6 @@ def play(args):
             assert launched, 'No accepted combat fire'
             assert state()['round'] > first_round or state()['phase'] == 'gameover', f'Round did not resolve: {state()}'
             capture('round-result')
-            if args.inspect_before_exit:
-                page.wait_for_timeout(1900)
-                assert not state()['drawerOpen']
-                enemy = page.evaluate('''() => {
-                    const r = document.querySelector('#gameCanvas').getBoundingClientRect();
-                    for (const e of game.enemies) {
-                        const x = r.x + r.width*e.pos.x/game.width, y=r.y+r.height*e.pos.y/game.height;
-                        if (e.active && document.elementFromPoint(x,y)?.id === 'gameCanvas') return [x,y];
-                    }
-                    return null;
-                }''')
-                assert enemy, state()
-                page.touchscreen.tap(*enemy)
-                page.wait_for_timeout(420)
-                assert state()['drawerOpen'], state()
-                note(f'deliberate visible enemy inspection at {enemy}')
-                capture('open-enemy')
             choose('[data-hotspot="pause"]')
             page.locator('#pause-abandon-button').wait_for()
             if mobile:
@@ -347,8 +385,13 @@ def play(args):
                         break
                     if page.locator('#relic-container .relic-card').first.is_visible():
                         choose('#relic-container .relic-card')
-                    elif s['phase'] == 'gathering' and not (s['falling'] or s['energy'] or s['spinning']):
-                        tap_board(0.47, 0.32)
+                    elif s['phase'] == 'gathering':
+                        if s['workshop'] == 'settled':
+                            emplace_settled_workshop()
+                        elif s['workshop'] in ('choice', 'ready') and not (
+                                s['falling'] or s['energy'] or s['spinning']):
+                            choose_workshop_landing(0.47, 0.32)
+                            launch_workshop()
                     elif s['phase'] == 'combat' and s['ammo'] and not (s['charging'] or s['shots'] or s['burst'] or s['enemyTurn'] or s['paused']):
                         fire(miss=True)
                     elif s['phase'] == 'selection':
@@ -372,13 +415,9 @@ def play(args):
                 if mobile and page.locator('#relic-container .relic-card').first.is_visible():
                     choose('#relic-container .relic-card')
                 expect_phase('gathering')
-                stop = time.monotonic() + 90
-                while state()['phase'] == 'gathering' and time.monotonic() < stop:
-                    s = state()
-                    if not (s['falling'] or s['energy'] or s['spinning']):
-                        tap_board(0.48, 0.32)
-                    page.wait_for_timeout(400)
-                expect_phase('combat')
+                choose_workshop_landing()
+                launch_workshop()
+                emplace_settled_workshop()
                 fresh_ammo = state()['ammo']
                 assert fresh_ammo > 0
                 fire()

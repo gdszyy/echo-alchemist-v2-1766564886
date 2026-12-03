@@ -13,9 +13,6 @@ import {
     getModuleSpan,
     getCoveredSlots,
     calcModuleSlotRect,
-    createDefaultModuleLayout,
-    createModuleRef,
-    ensureModuleLayoutInstances,
     getActiveModuleSlots,
     getActiveModuleSlotSet,
     getModuleInstance,
@@ -27,11 +24,14 @@ import {
 } from './pinboard_modules.js';
 import { fuseRuneIntoBoard, getRuneId } from './rune_system.js';
 import { showToast } from './utils/math_utils.js';
-
-function _isCoarsePointerInput() {
-    if (typeof window === 'undefined') return false;
-    return !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
-}
+import {
+    createWorkshopEditorDraft,
+    getAvailableComponentChoices,
+    getEditorSlotModels,
+    getPlacementStatusForLayout,
+    getWorkshopEditorEntryBlockReason,
+    previewSlotOperation,
+} from './ui/workshop_editor.js';
 
 function _escapeHtml(value) {
     return String(value ?? '')
@@ -2678,20 +2678,26 @@ export const ui_system = {
     _moduleEditorPlacementPreview: null,
 
     _moduleEditor_ensureStyles() {
-        if (document.getElementById('module-editor-styles')) return;
-        const styleEl = document.createElement('style');
-        styleEl.id = 'module-editor-styles';
-        styleEl.textContent = ME_STYLES;
-        document.head.appendChild(styleEl);
+        if (!document.getElementById('module-editor-styles')) {
+            const styleEl = document.createElement('style');
+            styleEl.id = 'module-editor-styles';
+            styleEl.textContent = ME_STYLES;
+            document.head.appendChild(styleEl);
+        }
+        if (!document.getElementById('workshop-editor-styles')) {
+            const linkEl = document.createElement('link');
+            linkEl.id = 'workshop-editor-styles';
+            linkEl.rel = 'stylesheet';
+            linkEl.href = new URL('./styles/workshop_editor.css', import.meta.url).href;
+            document.head.appendChild(linkEl);
+        }
     },
 
     ui_showModuleEditorEntry() {
         const container = document.getElementById('game-container');
         if (!container || this._moduleEditorActive) return;
+        if (getWorkshopEditorEntryBlockReason(this)) return;
         this._moduleEditor_ensureStyles();
-        const inventory = this._moduleEditor_normalizeComponentInventory
-            ? this._moduleEditor_normalizeComponentInventory()
-            : normalizeModuleInventory(this.ownedModuleComponents);
         let layer = document.getElementById('module-editor-entry-layer');
         if (!layer) {
             layer = document.createElement('div');
@@ -2699,7 +2705,7 @@ export const ui_system = {
             layer.className = 'me-edit-entry';
             container.appendChild(layer);
         }
-        layer.innerHTML = `<button id="me-edit-entry-btn" class="me-btn me-btn--edit-entry">编辑钉板<span>库存 ${inventory.length}</span></button>`;
+        layer.innerHTML = `<button id="me-edit-entry-btn" class="me-btn me-btn--edit-entry" type="button" aria-haspopup="dialog">调整钉盘<span>待投时编辑</span></button>`;
         const btn = layer.querySelector('#me-edit-entry-btn');
         if (btn) btn.addEventListener('click', () => this.ui_showModuleEditor());
     },
@@ -2722,32 +2728,26 @@ export const ui_system = {
             (focusTarget || activeLayer)?.focus?.();
             return false;
         }
+        const blockedReason = getWorkshopEditorEntryBlockReason(this);
+        if (blockedReason) {
+            if (typeof showToast === 'function') showToast(blockedReason);
+            return false;
+        }
         if (typeof this.input_cancelActiveInteraction === 'function') {
             this.input_cancelActiveInteraction(null, { reason: 'overlay:module_editor' });
         }
         const cfg = CONFIG.gameplay || {};
-        const cols = cfg.moduleCols || 4;
-        const rows = cfg.moduleRows || 3;
-        const totalSlots = cols * rows;
-
-        // ---- 确保布局 / 解锁字段已初始化 ----
-        if (!Array.isArray(this.currentModuleLayout)) {
-            this.currentModuleLayout = createDefaultModuleLayout(totalSlots, cfg.moduleDefaultSlots || 3);
-        }
-        this.currentModuleLayout = ensureModuleLayoutInstances(
-            this.currentModuleLayout,
-            totalSlots,
-            cfg.moduleDefaultSlots || 3
-        );
-        this.ownedModuleComponents = normalizeModuleInventory(this.ownedModuleComponents);
-        if (!Array.isArray(this.unlockedModuleTypes)) {
-            this.unlockedModuleTypes = [];
-        }
-        if (typeof this.unlockedModuleSlots !== 'number') {
-            this.unlockedModuleSlots = cfg.moduleDefaultSlots || 3;
-        }
-
-        this._moduleEditorState = { onComplete: onComplete || null };
+        const draft = createWorkshopEditorDraft(this, cfg);
+        this._moduleEditorState = {
+            onComplete: onComplete || null,
+            draft,
+            view: 'components',
+            pendingOperation: null,
+            committing: false,
+            applied: false,
+            returnFocus: document.activeElement || null,
+            returnPhase: this.phase,
+        };
         this._moduleEditorActive = true;
         if (!this._moduleEditorPauseLeaseToken && typeof this.sys_acquirePauseLease === 'function') {
             this._moduleEditorPauseLeaseToken = this.sys_acquirePauseLease('module_editor');
@@ -2766,6 +2766,12 @@ export const ui_system = {
         this._moduleEditor_ensureStyles();
 
         this.ui_renderModuleEditorControls();
+        const layer = document.getElementById('module-editor-layer');
+        if (layer) {
+            layer.setAttribute('tabindex', '-1');
+            layer.addEventListener('keydown', (event) => this._moduleEditor_handleKeydown(event));
+            layer.querySelector('.we-slot-btn, .we-primary, .we-cancel')?.focus?.();
+        }
         return true;
     },
 
@@ -2780,127 +2786,453 @@ export const ui_system = {
         if (!layer) {
             layer = document.createElement('div');
             layer.id = 'module-editor-layer';
+            layer.setAttribute('role', 'dialog');
+            layer.setAttribute('aria-modal', 'true');
+            layer.setAttribute('aria-label', '调整钉盘');
             container.appendChild(layer);
         }
+        const state = this._moduleEditorState;
+        if (!state?.draft) return;
 
-        const cfg = CONFIG.gameplay || {};
-        const totalSlots = (cfg.moduleCols || 4) * (cfg.moduleRows || 3);
-        const activeSlots = getActiveModuleSlots(
-            this.unlockedModuleSlots || cfg.moduleDefaultSlots || 3,
-            totalSlots,
-            cfg
-        );
-        const layout = this.currentModuleLayout || [];
-        let placed = 0;
-        for (const i of activeSlots) {
-            const e = layout[i];
-            if (e && !isModuleRef(e) && getModuleIdFromEntry(e)) placed++;
-        }
+        const previousFocusKey = layer.querySelector(':focus')?.dataset?.weFocus || '';
+        const draft = state.draft;
+        const slots = getEditorSlotModels(draft);
+        const selectedSlotIdx = Number.isInteger(this._moduleEditorSelectedSlotIdx)
+            ? this._moduleEditorSelectedSlotIdx
+            : null;
+        const selectedSlot = slots.find(slot => slot.slotIdx === selectedSlotIdx) || null;
+        const pending = state.pendingOperation;
+        const runePreview = this._moduleEditorRunePreview;
+        const runeCount = draft.runes.length;
+        const step = !selectedSlot ? 1 : (pending || runePreview ? 3 : 2);
 
-        const inventory = this._moduleEditor_normalizeComponentInventory();
-        if (this._moduleEditorSelectedComponentUid && !inventory.some(item => item && item.uid === this._moduleEditorSelectedComponentUid)) {
-            this._moduleEditorSelectedComponentUid = null;
-        }
-        const componentCount = inventory.length;
-        const runeCount = Array.isArray(this.runeInventory) ? this.runeInventory.length : 0;
-        const runeBtnHtml = runeCount > 0
-            ? `<button id="me-rune-btn" class="me-btn me-btn--rune">✨ 符文融合<span class="me-rune-badge">${runeCount}</span></button>`
-            : '';
-        const fusionSummaryHtml = this._moduleEditor_buildFusionSummaryHtml();
-        const selectedComponent = inventory.find(item => item && item.uid === this._moduleEditorSelectedComponentUid) || null;
-        const selectedComponentId = getModuleIdFromEntry(selectedComponent);
-        const selectedSlotIdx = Number.isInteger(this._moduleEditorSelectedSlotIdx) ? this._moduleEditorSelectedSlotIdx : null;
-        const selectedSlotEntry = selectedSlotIdx !== null ? layout[selectedSlotIdx] : null;
-        const selectedSlotId = getModuleIdFromEntry(selectedSlotEntry);
-        const selectedSlotDef = selectedSlotId ? MODULE_DEFS[selectedSlotId] : null;
-        const selectedComponentDef = selectedComponentId ? MODULE_DEFS[selectedComponentId] : null;
-        const inventoryHtml = inventory.length > 0
-            ? `<div class="me-inventory-grid">${inventory.map(component => {
-                const id = getModuleIdFromEntry(component);
-                const def = MODULE_DEFS[id];
-                if (!def) return '';
-                const selected = component.uid === this._moduleEditorSelectedComponentUid ? ' is-selected' : '';
-                return `<button type="button" class="me-inventory-item${selected}" data-inventory-uid="${_escapeHtml(component.uid)}" data-module-id="${_escapeHtml(id)}" title="${_escapeHtml(getModuleMetaSummary(id) || def.desc || '')}">
-                    <span class="me-inventory-icon">${pxIconHtml({ kind: 'module', id, rarity: def.rarity }, def.icon || '▦')}</span>
-                    <span class="me-inventory-name">${_escapeHtml(def.name || id)}</span>
-                </button>`;
-            }).join('')}</div>`
-            : '<div class="me-inventory-empty">库存为空：去商店购买钉板组件后会出现在这里。</div>';
-        const slotLabel = selectedSlotIdx === null
-            ? '未选择槽位'
-            : `槽位 ${selectedSlotIdx + 1}`;
-        const slotBody = selectedSlotIdx === null
-            ? '点击钉板上的槽位查看已装备组件，或先从库存选择组件。'
-            : selectedSlotDef
-                ? `已装备：${selectedSlotDef.icon || '▦'} ${selectedSlotDef.name || selectedSlotId}`
-                : '空槽：可装备库存中的组件。';
-        const canEquipSelected = !!(selectedComponent && selectedSlotIdx !== null);
-        const canUnequipSelected = !!(selectedSlotId && selectedSlotIdx !== null);
-        const slotPanelHtml = `
-            <div class="me-slot-panel">
-                <div class="me-slot-title">${_escapeHtml(slotLabel)}</div>
-                <div class="me-slot-body">
-                    <div>${_escapeHtml(slotBody)}</div>
-                    <div>${selectedComponentDef ? `已选库存：${_escapeHtml(selectedComponentDef.name || selectedComponentId)}` : '未选库存组件'}</div>
-                </div>
-                <div class="me-slot-actions">
-                    <button id="me-equip-selected-btn" class="me-action-btn me-action-btn--equip" ${canEquipSelected ? '' : 'disabled'}>装备到槽位</button>
-                    <button id="me-unequip-selected-btn" class="me-action-btn me-action-btn--danger" ${canUnequipSelected ? '' : 'disabled'}>卸下</button>
-                    <button id="me-clear-selection-btn" class="me-action-btn">取消选择</button>
-                </div>
+        const slotNavHtml = slots.map(slot => {
+            const selected = selectedSlotIdx === slot.slotIdx;
+            return `<button type="button" class="we-slot-btn${selected ? ' is-selected' : ''}${slot.empty ? ' is-empty' : ''}"
+                data-we-slot="${slot.slotIdx}" data-we-focus="slot-${slot.slotIdx}"
+                aria-pressed="${selected}" aria-label="槽位 ${slot.slotIdx + 1}，${slot.empty ? '空槽' : _escapeHtml(slot.name)}">
+                <span class="we-slot-index">槽位 ${slot.slotIdx + 1}</span>
+                <span class="we-slot-name">${slot.empty ? '＋ 空槽' : `${_escapeHtml(slot.icon)} ${_escapeHtml(slot.name)}`}</span>
+            </button>`;
+        }).join('');
+
+        const selectedCurrent = selectedSlot?.moduleId
+            ? MODULE_DEFS[selectedSlot.moduleId]
+            : null;
+        const available = selectedSlot
+            ? getAvailableComponentChoices(draft, selectedSlot.slotIdx)
+            : [];
+        const componentChoicesHtml = available.map(choice => {
+            const { component, moduleId, def } = choice;
+            const selected = component.uid === this._moduleEditorSelectedComponentUid;
+            return `<button type="button" class="we-component${selected ? ' is-selected' : ''}"
+                data-we-component="${_escapeHtml(component.uid)}" data-we-module="${_escapeHtml(moduleId)}"
+                data-we-focus="component-${_escapeHtml(component.uid)}" aria-pressed="${selected}">
+                <span class="we-component-icon">${pxIconHtml({ kind: 'module', id: moduleId, rarity: def.rarity }, def.icon || '▦')}</span>
+                <span class="we-component-copy">
+                    <span class="we-component-name">${_escapeHtml(def.name || moduleId)}</span>
+                    <span class="we-component-meta">${_escapeHtml(getModuleMetaSummary(moduleId) || def.desc || '')}</span>
+                </span>
+                <span class="we-state-badge">可放</span>
+            </button>`;
+        }).join('');
+
+        const selectedChoice = available.find(choice => choice.component.uid === this._moduleEditorSelectedComponentUid);
+        const operationPreview = pending?.result || null;
+        let componentPreviewHtml = '';
+        if (selectedChoice) {
+            const from = selectedCurrent?.name || '空槽';
+            const to = selectedChoice.def.name || selectedChoice.moduleId;
+            const action = selectedCurrent ? '替换' : '装入空槽';
+            componentPreviewHtml = `<div class="we-preview" role="status">
+                <div class="we-preview-title">预览 · ${action}</div>
+                <div class="we-preview-copy">${_escapeHtml(from)} → <strong>${_escapeHtml(to)}</strong></div>
+                <div class="we-preview-copy is-good">${_escapeHtml(selectedChoice.def.desc || '')}</div>
+                <button type="button" class="we-remove" data-we-clear-preview="true" data-we-focus="clear-preview">撤回预览</button>
             </div>`;
+        } else if (operationPreview?.kind === 'remove') {
+            componentPreviewHtml = `<div class="we-preview" role="status">
+                <div class="we-preview-title">预览 · 取下组件</div>
+                <div class="we-preview-copy">${_escapeHtml(MODULE_DEFS[operationPreview.previousModuleId]?.name || '组件')} 将回到组件库存，槽位保留为空。</div>
+                <button type="button" class="we-remove" data-we-clear-preview="true" data-we-focus="clear-preview">撤回预览</button>
+            </div>`;
+        }
+
+        const runeRowsHtml = draft.runes.map((rune, idx) => {
+            const runeId = getRuneId(rune);
+            const def = (RUNE_DB || []).find(item => item.id === runeId);
+            if (!def) return '';
+            const level = _getRuneLevel(rune);
+            const selected = runePreview && (runePreview.runeUid
+                ? runePreview.runeUid === rune.uid
+                : runePreview.inventoryIndex === idx);
+            const preview = {
+                runeId,
+                element: def.element || def.baseStat,
+                count: level,
+                level,
+            };
+            const targetCount = this._moduleEditor_getRunePreviewTargets(preview).length;
+            return `<button type="button" class="we-rune${selected ? ' is-selected' : ''}"
+                data-we-rune-index="${idx}" data-we-focus="rune-${idx}" aria-pressed="${selected}"
+                ${targetCount > 0 ? '' : 'disabled'}>
+                <span class="we-rune-icon">${_escapeHtml(def.icon || 'R')}</span>
+                <span class="we-rune-copy">
+                    <span class="we-rune-name">${_escapeHtml(def.name || runeId)} · Lv.${level}</span>
+                    <span class="we-rune-meta">${_escapeHtml(_getStatLabel(def.element || def.baseStat))} · ${targetCount > 0 ? `可注入 ${targetCount} 颗钉` : '当前没有可注入钉'}</span>
+                </span>
+            </button>`;
+        }).join('');
+
+        let runePreviewHtml = '';
+        if (runePreview) {
+            const targets = this._moduleEditor_getRunePreviewTargets(runePreview);
+            runePreviewHtml = `<div class="we-preview is-rune" role="status">
+                <div class="we-preview-title">预览 · 符文融合</div>
+                <div class="we-preview-copy">${_escapeHtml(runePreview.name)} Lv.${runePreview.level} → ${_escapeHtml(this._moduleEditor_describeRuneTargets(targets))}</div>
+                <div class="we-preview-copy is-good">紫色圆环标出实际注入位置；确认前不会消耗符文。</div>
+            </div>`;
+        }
+
+        const mode = state.view === 'runes' ? 'runes' : 'components';
+        const workspaceHtml = selectedSlot
+            ? (mode === 'runes'
+                ? `<div class="we-section">
+                    <div class="we-section-title"><span>可用符文</span><button type="button" class="we-inline-action" data-we-mode="components" data-we-focus="mode-components">返回组件</button></div>
+                    ${runeRowsHtml ? `<div class="we-component-grid">${runeRowsHtml}</div>` : '<div class="we-empty-box">符文仓库为空。融合只在此处预览，应用后才消耗。</div>'}
+                    ${runePreviewHtml}
+                </div>`
+                : `<div class="we-section">
+                    <div class="we-section-title"><span>所选槽位可用组件</span><span class="we-count">${available.length} 件</span></div>
+                    ${componentChoicesHtml ? `<div class="we-component-grid">${componentChoicesHtml}</div>` : '<div class="we-empty-box">库存中没有适配这个槽位的组件。已装备组件仍可取下。</div>'}
+                    ${selectedCurrent ? `<button type="button" class="we-remove" data-we-remove="${selectedSlot.slotIdx}" data-we-focus="remove">取下当前组件</button>` : ''}
+                    ${componentPreviewHtml}
+                    <button type="button" class="we-secondary" data-we-mode="runes" data-we-focus="mode-runes" ${runeCount ? '' : 'disabled'}>预览符文融合${runeCount ? ` · ${runeCount}` : ''}</button>
+                </div>`)
+            : `<div class="we-empty-box">先在画布或上方槽位列表选择一个槽位。选定后，这里只列出该槽位可用的组件。</div>`;
+
+        const applyLabel = pending?.result?.kind === 'remove'
+            ? '应用并保留空槽'
+            : (runePreview ? '应用符文融合' : '应用组件改动');
+        const canApply = !state.committing && !state.applied && (!!pending?.result?.ok || !!runePreview);
+        const placedCount = slots.filter(slot => !slot.empty).length;
 
         layer.innerHTML = `
-            <div class="me-topbar">
-                <div class="me-topbar-title">⚙ 钉板编辑</div>
-                <div class="me-topbar-hint">先选库存，再选槽位装备；选中已装备槽可卸下 · 已装备 ${placed}/${activeSlots.length} · 库存 ${componentCount}</div>
-            </div>
-            ${fusionSummaryHtml}
-            <div class="me-inventory-panel">
-                <div>
-                    <div class="me-inventory-title">组件库存</div>
-                    ${inventoryHtml}
+            <div class="we-topbar">
+                <h2 class="we-title">钉盘组装</h2>
+                <div class="we-steps" aria-label="编辑步骤">
+                    <span class="we-step ${step >= 1 ? (step === 1 ? 'is-current' : 'is-done') : ''}">1 选槽位</span>
+                    <span class="we-step ${step >= 2 ? (step === 2 ? 'is-current' : 'is-done') : ''}">2 选内容</span>
+                    <span class="we-step ${step >= 3 ? 'is-current' : ''}">3 预览并应用</span>
                 </div>
-                ${slotPanelHtml}
+                <button type="button" id="we-cancel-btn" class="we-cancel" data-we-focus="cancel">取消</button>
             </div>
-            <div class="me-bottombar">
-                ${runeBtnHtml}
-                <button id="me-start-btn" class="me-btn me-btn--start">完成编辑</button>
-            </div>
+            <section class="we-panel" aria-label="钉盘编辑工作区">
+                <div class="we-panel-head">
+                    <div>
+                        <div class="we-kicker">${selectedSlot ? `正在编辑槽位 ${selectedSlot.slotIdx + 1}` : '等待选择槽位'}</div>
+                        <h3 class="we-h2">${selectedSlot ? (selectedCurrent ? `${_escapeHtml(selectedCurrent.icon || '▦')} ${_escapeHtml(selectedCurrent.name)}` : '空槽') : '选择要改的位置'}</h3>
+                    </div>
+                    <span class="we-pill${selectedCurrent ? '' : ' is-empty'}">${placedCount}/${slots.length} 已装</span>
+                </div>
+                <div class="we-slot-nav" role="group" aria-label="钉盘槽位">${slotNavHtml}</div>
+                ${workspaceHtml}
+                <div class="we-footer">
+                    <button type="button" class="we-secondary" data-we-focus="cancel-footer" data-we-cancel="true">返回</button>
+                    <button type="button" id="me-start-btn" class="we-primary" data-we-focus="apply"
+                        ${canApply ? '' : 'disabled'} aria-busy="${state.committing ? 'true' : 'false'}">${state.committing ? '正在应用…' : applyLabel}</button>
+                </div>
+            </section>
         `;
 
-        const startBtn = layer.querySelector('#me-start-btn');
-        if (startBtn) startBtn.addEventListener('click', () => this._moduleEditor_tryStartCollection());
-        const runeBtn = layer.querySelector('#me-rune-btn');
-        if (runeBtn) runeBtn.addEventListener('click', () => this._moduleEditor_openRunePicker());
-        layer.querySelectorAll('[data-inventory-uid]').forEach(btn => {
+        layer.querySelector('#we-cancel-btn')?.addEventListener('click', () => this._moduleEditor_cancel());
+        layer.querySelectorAll('[data-we-cancel]').forEach(btn => {
+            btn.addEventListener('click', () => this._moduleEditor_cancel());
+        });
+        layer.querySelectorAll('[data-we-slot]').forEach(btn => {
+            btn.addEventListener('click', () => this._moduleEditor_selectSlot(Number(btn.dataset.weSlot)));
+        });
+        layer.querySelectorAll('[data-we-component]').forEach(btn => {
             btn.addEventListener('click', () => {
-                this._moduleEditorSelectedComponentUid = btn.dataset.inventoryUid || null;
-                if (Number.isInteger(this._moduleEditorSelectedSlotIdx)) {
-                    this._moduleEditor_setPlacementPreview(this._moduleEditorSelectedSlotIdx, btn.dataset.moduleId || null, { mode: 'candidate' });
-                }
+                this._moduleEditor_stageComponent(btn.dataset.weComponent, btn.dataset.weModule);
+            });
+        });
+        layer.querySelectorAll('[data-we-remove]').forEach(btn => {
+            btn.addEventListener('click', () => this._moduleEditor_stageRemoval(Number(btn.dataset.weRemove)));
+        });
+        layer.querySelectorAll('[data-we-mode]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                state.view = btn.dataset.weMode === 'runes' ? 'runes' : 'components';
+                this._moduleEditorRunePreview = null;
                 this.ui_renderModuleEditorControls();
             });
         });
-        const equipBtn = layer.querySelector('#me-equip-selected-btn');
-        if (equipBtn) equipBtn.addEventListener('click', () => {
-            if (Number.isInteger(this._moduleEditorSelectedSlotIdx) && this._moduleEditorSelectedComponentUid) {
-                this._moduleEditor_applyModule(this._moduleEditorSelectedSlotIdx, this._moduleEditorSelectedComponentUid);
-            }
+        layer.querySelectorAll('[data-we-rune-index]').forEach(btn => {
+            btn.addEventListener('click', () => this._moduleEditor_stageRune(Number(btn.dataset.weRuneIndex)));
         });
-        const unequipBtn = layer.querySelector('#me-unequip-selected-btn');
-        if (unequipBtn) unequipBtn.addEventListener('click', () => {
-            if (Number.isInteger(this._moduleEditorSelectedSlotIdx)) {
-                this._moduleEditor_unequipComponent(this._moduleEditorSelectedSlotIdx);
-            }
+        layer.querySelectorAll('[data-we-clear-preview]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                state.pendingOperation = null;
+                this._moduleEditorSelectedComponentUid = null;
+                this._moduleEditorRunePreview = null;
+                const slot = slots.find(item => item.slotIdx === selectedSlotIdx);
+                if (slot) this._moduleEditor_setPlacementPreview(slot.slotIdx, slot.moduleId || null, { mode: 'target' });
+                this.ui_renderModuleEditorControls();
+            });
         });
-        const clearBtn = layer.querySelector('#me-clear-selection-btn');
-        if (clearBtn) clearBtn.addEventListener('click', () => {
+        layer.querySelector('#me-start-btn')?.addEventListener('click', () => this._moduleEditor_commitChanges());
+
+        const preferredFocus = previousFocusKey || (selectedSlot ? `slot-${selectedSlot.slotIdx}` : 'slot-0');
+        const focusTarget = layer.querySelector(`[data-we-focus="${preferredFocus}"]`)
+            || layer.querySelector('.we-slot-btn, .we-primary:not([disabled]), .we-cancel');
+        if (focusTarget) focusTarget.focus({ preventScroll: true });
+    },
+
+    _moduleEditor_selectSlot(slotIdx) {
+        const state = this._moduleEditorState;
+        if (!state?.draft || !Number.isInteger(slotIdx)) return;
+        const slots = getEditorSlotModels(state.draft);
+        const slot = slots.find(item => item.slotIdx === slotIdx);
+        if (!slot) return;
+
+        this._moduleEditorSelectedSlotIdx = slotIdx;
+        state.view = 'components';
+        if (state.pendingOperation && state.pendingOperation.slotIdx !== slotIdx) {
+            state.pendingOperation = null;
             this._moduleEditorSelectedComponentUid = null;
-            this._moduleEditorSelectedSlotIdx = null;
-            this._moduleEditorPlacementPreview = null;
-            this.ui_renderModuleEditorControls();
+        }
+        if (this._moduleEditorRunePreview) {
+            this._moduleEditorRunePreview = null;
+        }
+        this._moduleEditor_setPlacementPreview(slotIdx, slot.moduleId || null, { mode: 'target' });
+        this._moduleEditor_clearNotice();
+        this.ui_renderModuleEditorControls();
+    },
+
+    _moduleEditor_stageComponent(componentUid, moduleId = null) {
+        const state = this._moduleEditorState;
+        const slotIdx = this._moduleEditorSelectedSlotIdx;
+        if (!state?.draft || !Number.isInteger(slotIdx) || !componentUid) return false;
+
+        const result = previewSlotOperation(state.draft, {
+            kind: 'equip',
+            slotIdx,
+            componentUid,
+        }, CONFIG.gameplay || {});
+        if (!result.ok) {
+            this._moduleEditor_showNotice(result.reason || '该组件无法放入当前槽位');
+            return false;
+        }
+
+        this._moduleEditorSelectedComponentUid = componentUid;
+        this._moduleEditorRunePreview = null;
+        state.pendingOperation = { slotIdx, kind: 'equip', componentUid, result };
+        this._moduleEditor_setPlacementPreview(slotIdx, moduleId || result.nextModuleId, { mode: 'candidate' });
+        this._moduleEditor_clearNotice();
+        this.ui_renderModuleEditorControls();
+        return true;
+    },
+
+    _moduleEditor_stageRemoval(slotIdx = this._moduleEditorSelectedSlotIdx) {
+        const state = this._moduleEditorState;
+        if (!state?.draft || !Number.isInteger(slotIdx)) return false;
+        const result = previewSlotOperation(state.draft, { kind: 'remove', slotIdx }, CONFIG.gameplay || {});
+        if (!result.ok) {
+            this._moduleEditor_showNotice(result.reason || '当前无法取下组件');
+            return false;
+        }
+
+        state.pendingOperation = { slotIdx, kind: 'remove', result };
+        this._moduleEditorSelectedSlotIdx = result.slotIdx;
+        this._moduleEditorSelectedComponentUid = null;
+        this._moduleEditorRunePreview = null;
+        this._moduleEditor_setPlacementPreview(result.slotIdx, null, { mode: 'remove' });
+        this._moduleEditor_clearNotice();
+        this.ui_renderModuleEditorControls();
+        return true;
+    },
+
+    _moduleEditor_stageRune(inventoryIndex) {
+        const state = this._moduleEditorState;
+        const rune = state?.draft?.runes?.[inventoryIndex];
+        if (!rune) return false;
+        if (!Number.isInteger(this._moduleEditorSelectedSlotIdx)) {
+            this._moduleEditor_showNotice('请先选择一个钉盘槽位');
+            return false;
+        }
+
+        const runeId = getRuneId(rune);
+        const def = (RUNE_DB || []).find(item => item.id === runeId);
+        if (!def) {
+            this._moduleEditor_showNotice('该符文定义不存在');
+            return false;
+        }
+        const level = _getRuneLevel(rune);
+        const preview = {
+            inventoryIndex,
+            runeId,
+            runeUid: rune.uid || null,
+            element: def.element || def.baseStat,
+            count: level,
+            level,
+            name: def.name || runeId,
+            sourceLevel: level,
+        };
+        const targets = this._moduleEditor_getRunePreviewTargets(preview);
+        if (targets.length <= 0) {
+            this._moduleEditor_showNotice('当前钉板没有可注入的普通钉');
+            return false;
+        }
+
+        state.pendingOperation = null;
+        this._moduleEditorSelectedComponentUid = null;
+        this._moduleEditorRunePreview = preview;
+        this._moduleEditorPlacementPreview = null;
+        this._moduleEditor_clearNotice();
+        this.ui_renderModuleEditorControls();
+        return true;
+    },
+
+    _moduleEditor_resolveSelectedRune() {
+        const preview = this._moduleEditorRunePreview;
+        if (!preview) return null;
+        const inventory = Array.isArray(this.runeInventory) ? this.runeInventory : [];
+        if (preview.runeUid) {
+            return inventory.find(rune => rune && rune.uid === preview.runeUid) || null;
+        }
+        return inventory.find(rune => getRuneId(rune) === preview.runeId && _getRuneLevel(rune) === preview.level) || null;
+    },
+
+    _moduleEditor_cancel() {
+        if (this._moduleEditorState?.committing) return false;
+        return this.ui_hideModuleEditor({
+            invokeOnComplete: true,
+            reason: 'cancel',
         });
+    },
+
+    _moduleEditor_handleKeydown(event) {
+        if (!this._moduleEditorActive) return;
+        if (event.key === 'Escape') {
+            event.preventDefault();
+            this._moduleEditor_cancel();
+            return;
+        }
+        if (event.key !== 'Tab') return;
+        const layer = document.getElementById('module-editor-layer');
+        if (!layer) return;
+        const focusables = Array.from(layer.querySelectorAll(
+            'button:not([disabled]), [href], input:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        )).filter(el => el.offsetParent !== null);
+        if (!focusables.length) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+            event.preventDefault();
+            last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+            event.preventDefault();
+            first.focus();
+        }
+    },
+
+    _moduleEditor_commitChanges() {
+        const state = this._moduleEditorState;
+        if (!state || state.committing || state.applied) return false;
+        const pending = state.pendingOperation;
+        const runePreview = this._moduleEditorRunePreview;
+        if (!pending?.result?.ok && !runePreview) {
+            this._moduleEditor_showNotice('先选择组件、取下组件或符文融合');
+            return false;
+        }
+
+        const blockedReason = getWorkshopEditorEntryBlockReason(this);
+        if (blockedReason) {
+            this._moduleEditor_showNotice(blockedReason);
+            return false;
+        }
+
+        const rune = runePreview ? this._moduleEditor_resolveSelectedRune() : null;
+        if (runePreview && !rune) {
+            this._moduleEditor_showNotice('该符文已不在仓库中，预览已失效');
+            this._moduleEditorRunePreview = null;
+            this.ui_renderModuleEditorControls();
+            return false;
+        }
+        if (rune) {
+            const targets = this._moduleEditor_getRunePreviewTargets(runePreview);
+            if (targets.length <= 0) {
+                this._moduleEditor_showNotice('当前钉板没有可注入的普通钉');
+                return false;
+            }
+        }
+
+        let actualOperation = null;
+        if (pending?.kind === 'equip') {
+            actualOperation = previewSlotOperation(state.draft, {
+                kind: 'equip',
+                slotIdx: pending.slotIdx,
+                componentUid: pending.componentUid,
+            }, CONFIG.gameplay || {});
+        } else if (pending?.kind === 'remove') {
+            actualOperation = previewSlotOperation(state.draft, {
+                kind: 'remove',
+                slotIdx: pending.slotIdx,
+            }, CONFIG.gameplay || {});
+        }
+        if (actualOperation && !actualOperation.ok) {
+            this._moduleEditor_showNotice(actualOperation.reason || '钉盘改动已失效');
+            return false;
+        }
+
+        state.committing = true;
+        this.ui_renderModuleEditorControls();
+        try {
+            if (actualOperation) {
+                this.currentModuleLayout = actualOperation.layout;
+                this.ownedModuleComponents = actualOperation.inventory;
+            }
+
+            if (rune) {
+                const fusion = fuseRuneIntoBoard(this, rune, RUNE_DB, { deferSave: true });
+                if (!fusion.ok) throw new Error(fusion.message || '符文融合失败');
+            }
+
+            if (typeof this.phase_gathering_initPachinko === 'function') {
+                this.phase_gathering_initPachinko(false);
+            }
+            if (typeof this._ui_updatePinboardFusionDisplay === 'function') {
+                this._ui_updatePinboardFusionDisplay();
+            }
+
+            const saved = typeof this.sys_saveRunState === 'function'
+                ? this.sys_saveRunState()
+                : true;
+            if (saved !== false && typeof this.sys_saveData === 'function') {
+                this.sys_saveData();
+            }
+            state.applied = true;
+            state.committing = false;
+            if (saved === false) {
+                this._moduleEditor_showNotice('已应用到当前钉盘，但存档未能写入', {
+                    detail: '请保持本回合不要刷新；下一步应重新建立可保存的待投状态。',
+                    type: 'error',
+                });
+                this.ui_renderModuleEditorControls();
+                return false;
+            }
+            this.ui_hideModuleEditor({ invokeOnComplete: true, reason: 'apply' });
+            if (typeof showToast === 'function') showToast('钉盘改动已应用');
+            return true;
+        } catch (error) {
+            state.committing = false;
+            console.error('[WorkshopEditor] apply failed:', error);
+            this._moduleEditor_showNotice('应用失败，正式钉盘未保存', {
+                detail: error?.message || '请取消后重新打开编辑器。',
+            });
+            this.ui_renderModuleEditorControls();
+            return false;
+        }
     },
 
     _moduleEditor_showNotice(message, options = {}) {
@@ -2958,15 +3290,6 @@ export const ui_system = {
 
         if (!Array.isArray(this.currentModuleLayout) || this.currentModuleLayout.length !== totalSlots) {
             return { ok: false, reason: '钉板布局尚未初始化', detail: '请重新打开编辑器，或更换一个组件后再开始采集。' };
-        }
-
-        const emptySlots = activeSlots.filter(i => !layout[i]);
-        if (emptySlots.length > 0) {
-            return {
-                ok: false,
-                reason: `还有 ${emptySlots.length} 个钉板槽未放置组件`,
-                detail: '点击空槽安装组件，或先在商店购买更多钉板组件。',
-            };
         }
 
         const seenCovered = new Set();
@@ -3029,8 +3352,10 @@ export const ui_system = {
      */
     ui_hideModuleEditor(options = {}) {
         const wasActive = !!this._moduleEditorActive;
+        const closingState = this._moduleEditorState;
+        if (closingState?.committing && options.force !== true) return false;
         this._moduleEditorActive = false;
-        const onComplete = (this._moduleEditorState || {}).onComplete;
+        const onComplete = (closingState || {}).onComplete;
         this._moduleEditorState = null;
         this._moduleEditorSelectedComponentUid = null;
         this._moduleEditorSelectedSlotIdx = null;
@@ -3043,6 +3368,15 @@ export const ui_system = {
         if (token && typeof this.sys_releasePauseLease === 'function') this.sys_releasePauseLease(token);
         if (this.phase === 'gathering' && typeof this.ui_showModuleEditorEntry === 'function') {
             this.ui_showModuleEditorEntry();
+        }
+        const focusTarget = closingState?.returnFocus;
+        if (closingState?.returnPhase === this.phase
+            && focusTarget
+            && typeof focusTarget.focus === 'function'
+            && focusTarget.isConnected !== false) {
+            focusTarget.focus({ preventScroll: true });
+        } else if (closingState?.returnPhase === this.phase && this.phase === 'gathering') {
+            document.getElementById('me-edit-entry-btn')?.focus?.({ preventScroll: true });
         }
         if (wasActive && options.invokeOnComplete !== false && typeof onComplete === 'function') onComplete();
         return wasActive;
@@ -3057,15 +3391,7 @@ export const ui_system = {
         for (const r of rects) {
             if (logicPos.x >= r.rect.x && logicPos.x <= r.rect.x + r.rect.w &&
                 logicPos.y >= r.rect.y && logicPos.y <= r.rect.y + r.rect.h) {
-                this._moduleEditorSelectedSlotIdx = r.idx;
-                if (this._moduleEditorSelectedComponentUid) {
-                    const component = this._moduleEditor_normalizeComponentInventory()
-                        .find(item => item && item.uid === this._moduleEditorSelectedComponentUid);
-                    this._moduleEditor_setPlacementPreview(r.idx, getModuleIdFromEntry(component), { mode: 'candidate' });
-                } else {
-                    this._moduleEditor_setPlacementPreview(r.idx, r.moduleId || null, { mode: 'target' });
-                }
-                this.ui_renderModuleEditorControls();
+                this._moduleEditor_selectSlot(r.idx);
                 return;
             }
         }
@@ -3107,52 +3433,20 @@ export const ui_system = {
      */
     _moduleEditor_getModulePlacementStatus(slotIdx, moduleId) {
         const cfg = CONFIG.gameplay || {};
-        const cols = cfg.moduleCols || 4;
-        const rows = cfg.moduleRows || 3;
-        const totalSlots = cols * rows;
-        const activeSlotSet = getActiveModuleSlotSet(
+        const draft = this._moduleEditorState?.draft;
+        const layout = draft?.layout || this.currentModuleLayout || [];
+        const activeSlotSet = draft?.activeSlots || getActiveModuleSlotSet(
             this.unlockedModuleSlots || cfg.moduleDefaultSlots || 3,
-            totalSlots,
+            (cfg.moduleCols || 4) * (cfg.moduleRows || 3),
             cfg
         );
-        const layout = this.currentModuleLayout || [];
-        if (!MODULE_DEFS[moduleId]) {
-            return { ok: false, reason: '模块不存在', covered: [], span: { cols: 1, rows: 1 } };
-        }
-
-        const span = getModuleSpan(moduleId);
-        const covered = getCoveredSlots(slotIdx, span, cols, rows);
-        if (!covered) {
-            return { ok: false, reason: `${span.cols}x${span.rows} 超出钉盘边界`, covered: [], span };
-        }
-        if (covered.some(ci => !activeSlotSet.has(ci))) {
-            return { ok: false, reason: `需要 ${span.cols}x${span.rows} 空间，超出已解锁区域`, covered, span };
-        }
-
-        const currentCovered = new Set([slotIdx]);
-        const current = layout[slotIdx];
-        const currentId = getModuleIdFromEntry(current);
-        if (currentId) {
-            const oldCovered = getCoveredSlots(slotIdx, getModuleSpan(currentId), cols, rows) || [slotIdx];
-            oldCovered.forEach(ci => currentCovered.add(ci));
-        }
-
-        for (const ci of covered) {
-            if (currentCovered.has(ci)) continue;
-            const occ = layout[ci];
-            const occId = getModuleIdFromEntry(occ);
-            if (occId) {
-                const name = (MODULE_DEFS[occId] && MODULE_DEFS[occId].name) || '相邻模块';
-                return { ok: false, reason: `与 ${name} 重叠`, covered, span };
-            }
-            if (isModuleRef(occ) && occ.ref !== slotIdx) {
-                const anchorId = getModuleIdFromEntry(layout[occ.ref]);
-                const name = (MODULE_DEFS[anchorId] && MODULE_DEFS[anchorId].name) || '相邻模块';
-                return { ok: false, reason: `与 ${name} 重叠`, covered, span };
-            }
-        }
-
-        return { ok: true, reason: '', covered, span };
+        return getPlacementStatusForLayout(
+            layout,
+            activeSlotSet,
+            cfg,
+            slotIdx,
+            moduleId
+        );
     },
 
     _moduleEditor_closePicker() {
@@ -3162,6 +3456,7 @@ export const ui_system = {
         if (rbd) rbd.remove();
         this._moduleEditorRunePreview = null;
         this._moduleEditorPlacementPreview = null;
+        if (this._moduleEditorState) this._moduleEditorState.view = 'components';
     },
 
     _moduleEditor_setPlacementPreview(slotIdx, moduleId = null, options = {}) {
@@ -3216,179 +3511,27 @@ export const ui_system = {
     },
 
     _moduleEditor_unequipComponent(slotIdx) {
-        const cfg = CONFIG.gameplay || {};
-        const layout = this.currentModuleLayout;
-        if (!Array.isArray(layout)) return null;
-        const component = this._moduleEditor_detachComponent(slotIdx, layout, cfg.moduleCols || 4, cfg.moduleRows || 3);
-        if (!component) return null;
-        if (typeof this.phase_gathering_initPachinko === 'function') {
-            this.phase_gathering_initPachinko(false);
-        }
-        if (typeof this._ui_updatePinboardFusionDisplay === 'function') this._ui_updatePinboardFusionDisplay();
-        this._moduleEditor_closePicker();
-        this._moduleEditorSelectedSlotIdx = slotIdx;
-        this._moduleEditorSelectedComponentUid = null;
-        this.ui_renderModuleEditorControls();
-        if (typeof this.sys_saveRunState === 'function') this.sys_saveRunState();
-        const def = MODULE_DEFS[getModuleIdFromEntry(component)];
-        this._moduleEditor_showNotice(`已卸下 ${def ? def.name : '钉板组件'}`, {
-            type: 'info',
-            detail: '组件已放回库存，可点击空槽重新装备。',
-            duration: 1800,
-        });
-        return component;
+        return this._moduleEditor_stageRemoval(slotIdx);
     },
 
     /**
      * 应用模块选择：写入 currentModuleLayout，重建实时钉板，刷新控件。
      */
     _moduleEditor_openPicker(slotIdx) {
-        this._moduleEditor_closePicker();
-        const layout = this.currentModuleLayout || [];
-        const curId = getModuleIdFromEntry(layout[slotIdx]);
-        this._moduleEditor_setPlacementPreview(slotIdx, curId || null, { mode: 'target' });
-        const inventory = this._moduleEditor_normalizeComponentInventory();
-        const escapeHtml = (value) => String(value ?? '')
-            .replace(/&/g, '&amp;')
-            .replace(/</g, '&lt;')
-            .replace(/>/g, '&gt;')
-            .replace(/"/g, '&quot;');
-
-        const itemsHtml = inventory.map(component => {
-            const id = getModuleIdFromEntry(component);
-            const def = MODULE_DEFS[id];
-            if (!def) return '';
-            const span = getModuleSpan(id);
-            const spanTag = (span.cols > 1 || span.rows > 1) ? ` <span class="me-picker-span">${span.cols}x${span.rows}</span>` : '';
-            const placement = this._moduleEditor_getModulePlacementStatus(slotIdx, id);
-            const disabled = placement.ok ? '' : ' is-disabled';
-            const disabledAttr = placement.ok
-                ? ' data-placement-ok="true"'
-                : ` aria-disabled="true" data-placement-ok="false" data-placement-reason="${escapeHtml(placement.reason)}" title="${escapeHtml(placement.reason)}"`;
-            const desc = placement.ok ? (def.desc || '') : `不可放置：${placement.reason}`;
-            const meta = getModuleMetaSummary(id);
-            const metaHtml = meta ? `<div class="me-picker-desc">${escapeHtml(meta)}</div>` : '';
-            return `<button type="button" class="me-picker-item${disabled}" data-pick-component="${escapeHtml(component.uid)}" data-module-id="${escapeHtml(id)}"${disabledAttr}>
-                <div class="me-picker-icon">${pxIconHtml({ kind: 'module', id, rarity: def.rarity }, def.icon || '▦')}</div>
-                <div class="me-picker-name">${escapeHtml(def.name || id)}${spanTag}</div>
-                ${metaHtml}
-                <div class="me-picker-desc">${escapeHtml(desc)}</div>
-            </button>`;
-        }).join('');
-
-        const removeHtml = curId
-            ? '<button type="button" class="me-picker-item is-remove" data-pick-module="__remove__">清空此区域</button>'
-            : '';
-        const bodyHtml = (itemsHtml || removeHtml)
-            ? `<div class="me-picker-grid">${itemsHtml}${removeHtml}</div>`
-            : '<div class="me-picker-empty">库存没有可安装组件，请在商店购买。</div>';
-
-        const backdrop = document.createElement('div');
-        backdrop.className = 'me-picker-backdrop';
-        backdrop.id = 'me-picker-backdrop';
-        backdrop.innerHTML = `
-            <div class="me-picker">
-                <div class="me-picker-head">
-                    <div class="me-picker-title">安装钉盘组件</div>
-                    <button class="me-picker-close" id="me-picker-close">x</button>
-                </div>
-                <div class="me-picker-body">${bodyHtml}</div>
-            </div>`;
-        document.body.appendChild(backdrop);
-
-        backdrop.addEventListener('click', (e) => {
-            if (e.target === backdrop) this._moduleEditor_closePicker();
-        });
-        const closeBtn = backdrop.querySelector('#me-picker-close');
-        if (closeBtn) closeBtn.addEventListener('click', () => this._moduleEditor_closePicker());
-        backdrop.querySelectorAll('[data-pick-component], [data-pick-module]').forEach(btn => {
-            const previewModule = btn.dataset.moduleId || null;
-            const previewCandidate = () => {
-                if (previewModule) this._moduleEditor_setPlacementPreview(slotIdx, previewModule, { mode: 'candidate' });
-                else this._moduleEditor_setPlacementPreview(slotIdx, curId || null, { mode: 'target' });
-            };
-            const restoreTarget = () => this._moduleEditor_setPlacementPreview(slotIdx, curId || null, { mode: 'target' });
-            btn.addEventListener('pointerenter', previewCandidate);
-            btn.addEventListener('focus', previewCandidate);
-            btn.addEventListener('pointerleave', restoreTarget);
-            btn.addEventListener('blur', restoreTarget);
-            btn.addEventListener('click', () => {
-                previewCandidate();
-                if (btn.dataset.placementOk === 'false') {
-                    this._moduleEditor_showNotice(btn.dataset.placementReason || '该模块无法放置在这里', {
-                        detail: '红色预览槽位表示当前组件无法覆盖该区域。',
-                    });
-                    return;
-                }
-                if (_isCoarsePointerInput() && btn.dataset.touchReady !== 'true') {
-                    backdrop.querySelectorAll('[data-pick-component].is-previewing, [data-pick-module].is-previewing').forEach(el => {
-                        el.classList.remove('is-previewing');
-                        el.dataset.touchReady = 'false';
-                    });
-                    btn.classList.add('is-previewing');
-                    btn.dataset.touchReady = 'true';
-                    this._moduleEditor_showNotice('再次点击以安装该钉盘组件', { type: 'info', duration: 2200 });
-                    return;
-                }
-                this._moduleEditor_applyModule(slotIdx, btn.dataset.pickComponent || btn.dataset.pickModule);
-            });
-        });
+        this._moduleEditor_selectSlot(Number(slotIdx));
+        if (this._moduleEditorState) this._moduleEditorState.view = 'components';
+        this.ui_renderModuleEditorControls();
+        return true;
     },
 
     /**
      * 符文融合浮层：复用 picker 外壳，选中符文即注入钉板。
      */
     _moduleEditor_applyModule(slotIdx, componentKey) {
-        const cfg = CONFIG.gameplay || {};
-        const cols = cfg.moduleCols || 4;
-        const rows = cfg.moduleRows || 3;
-        const layout = this.currentModuleLayout;
-        if (!Array.isArray(layout)) return;
-
         if (componentKey === '__remove__') {
-            this._moduleEditor_detachComponent(slotIdx, layout, cols, rows);
-        } else {
-            const candidate = this._moduleEditor_normalizeComponentInventory()
-                .find(item => item && item.uid === componentKey);
-            const moduleId = getModuleIdFromEntry(candidate);
-            if (!candidate || !moduleId) {
-                this._moduleEditor_showNotice('该组件已不在库存中', {
-                    detail: '库存可能刚刚发生变化，请重新打开组件列表。',
-                });
-                return;
-            }
-
-            const placement = this._moduleEditor_getModulePlacementStatus(slotIdx, moduleId);
-            if (!placement.ok) {
-                this._moduleEditor_showNotice(placement.reason || '该模块无法放置在这里', {
-                    detail: '请根据画布上的红色覆盖预览调整槽位或更换组件。',
-                });
-                return;
-            }
-
-            const component = this._moduleEditor_takeInventoryComponent(componentKey);
-            if (!component) {
-                this._moduleEditor_showNotice('该组件已不在库存中', {
-                    detail: '库存可能刚刚发生变化，请重新打开组件列表。',
-                });
-                return;
-            }
-            this._moduleEditor_detachComponent(slotIdx, layout, cols, rows);
-            layout[slotIdx] = component;
-            for (const ci of placement.covered) {
-                if (ci !== slotIdx) layout[ci] = createModuleRef(slotIdx);
-            }
+            return this._moduleEditor_stageRemoval(slotIdx);
         }
-
-        if (typeof this.phase_gathering_initPachinko === 'function') {
-            this.phase_gathering_initPachinko(false);
-        }
-        if (typeof this._ui_updatePinboardFusionDisplay === 'function') this._ui_updatePinboardFusionDisplay();
-        this._moduleEditor_closePicker();
-        this._moduleEditorSelectedSlotIdx = slotIdx;
-        this._moduleEditorSelectedComponentUid = null;
-        this.ui_renderModuleEditorControls();
-        if (typeof this.sys_saveRunState === 'function') this.sys_saveRunState();
+        return this._moduleEditor_stageComponent(componentKey);
     },
 
     _moduleEditor_getRunePreviewTargets(preview) {
@@ -3549,98 +3692,17 @@ export const ui_system = {
     },
 
     _moduleEditor_openRunePicker() {
-        this._moduleEditor_closePicker();
-        const inventory = Array.isArray(this.runeInventory) ? this.runeInventory : [];
-        const pending = Array.isArray(this.pendingFusions) ? this.pendingFusions : [];
+        if (!this._moduleEditorState?.draft) return false;
+        if (!Number.isInteger(this._moduleEditorSelectedSlotIdx)) {
+            this._moduleEditor_showNotice('请先选择一个钉盘槽位');
+            return false;
+        }
+        this._moduleEditorState.view = 'runes';
+        this._moduleEditorSelectedComponentUid = null;
+        this._moduleEditorPlacementPreview = null;
         this._moduleEditorRunePreview = null;
-
-        const rowsHtml = inventory.length > 0 ? inventory.map((r, idx) => {
-            const id = getRuneId(r);
-            const def = (RUNE_DB || []).find(d => d.id === id);
-            if (!def) return '';
-            const lv = _getRuneLevel(r);
-            const element = def.element || def.baseStat || '';
-            const hints = this._moduleEditor_getRunewordHintsForRune(id, 2);
-            const hintsHtml = hints.length
-                ? '<div class="me-picker-desc me-rune-hints">发射器词条：' + hints.map(_escapeHtml).join(' / ') + '</div>'
-                : '';
-            return '<button type="button" class="me-rune-row" data-rune-idx="' + idx + '">' +
-                '<div class="me-picker-icon">' + (def.icon || 'R') + '</div>' +
-                '<div class="me-rune-meta">' +
-                    '<div class="me-picker-name">' + (def.name || id) + ' <span class="me-rune-lv">L' + lv + '</span></div>' +
-                    '<div class="me-picker-desc">预览注入 ' + lv + ' 颗 ' + element + ' 钉</div>' +
-                    hintsHtml +
-                '</div>' +
-            '</button>';
-        }).join('') : '<div class="me-picker-empty">背包没有符文</div>';
-
-        const pendingHtml = pending.length > 0
-            ? '<div class="me-picker-desc" style="padding:8px 2px 0;">已待注入：' + pending.map(f => f.element + ' x' + f.count).join(', ') + '</div>'
-            : '';
-
-        const backdrop = document.createElement('div');
-        backdrop.className = 'me-picker-backdrop';
-        backdrop.id = 'me-rune-picker-backdrop';
-        backdrop.innerHTML = '<div class="me-picker">' +
-            '<div class="me-picker-head">' +
-                '<div class="me-picker-title">符文融合</div>' +
-                '<button class="me-picker-close" id="me-rune-picker-close">x</button>' +
-            '</div>' +
-            '<div class="me-picker-body">' + rowsHtml + pendingHtml +
-                '<div class="me-rune-preview">' +
-                    '<div class="me-rune-preview-text" id="me-rune-preview-text">选择一个符文预览落点。</div>' +
-                    '<div class="me-rune-chain" id="me-rune-chain-text"></div>' +
-                    '<button class="me-rune-confirm" id="me-rune-confirm" disabled>先选择符文</button>' +
-                '</div>' +
-            '</div>' +
-        '</div>';
-        document.body.appendChild(backdrop);
-
-        backdrop.addEventListener('click', (e) => {
-            if (e.target === backdrop) this._moduleEditor_closePicker();
-        });
-        const closeBtn = backdrop.querySelector('#me-rune-picker-close');
-        if (closeBtn) closeBtn.addEventListener('click', () => this._moduleEditor_closePicker());
-        backdrop.querySelectorAll('[data-rune-idx]').forEach(btn => {
-            btn.addEventListener('click', () => {
-                const idx = parseInt(btn.dataset.runeIdx, 10);
-                const rune = (this.runeInventory || [])[idx];
-                const runeId = getRuneId(rune);
-                const def = (RUNE_DB || []).find(d => d.id === runeId);
-                if (!rune || !def) { showToast('该符文不存在或已被消耗'); return; }
-                const lv = (typeof rune === 'object' && typeof rune.level === 'number') ? rune.level : 1;
-                this._moduleEditorRunePreview = {
-                    inventoryIndex: idx,
-                    runeId,
-                    element: def.element || def.baseStat,
-                    count: lv,
-                    level: lv,
-                    name: def.name || runeId,
-                };
-                this._moduleEditor_updateRunePickerPreview();
-            });
-        });
-        const confirmBtn = backdrop.querySelector('#me-rune-confirm');
-        if (confirmBtn) confirmBtn.addEventListener('click', () => {
-            const preview = this._moduleEditorRunePreview;
-            if (!preview) return;
-            const rune = (this.runeInventory || [])[preview.inventoryIndex];
-            if (!rune || getRuneId(rune) !== preview.runeId) {
-                showToast('该符文不存在或已被消耗');
-                this._moduleEditorRunePreview = null;
-                this._moduleEditor_updateRunePickerPreview();
-                return;
-            }
-            const result = fuseRuneIntoBoard(this, rune, RUNE_DB);
-            showToast(result.message);
-            if (result.ok && typeof this.phase_gathering_initPachinko === 'function') {
-                this.phase_gathering_initPachinko(false);
-            }
-            if (result.ok && typeof this._ui_updatePinboardFusionDisplay === 'function') this._ui_updatePinboardFusionDisplay();
-            if (result.ok && typeof this.sys_saveRunState === 'function') this.sys_saveRunState();
-            this._moduleEditor_closePicker();
-            this.ui_renderModuleEditorControls();
-        });
-        this._moduleEditor_updateRunePickerPreview();
+        this._moduleEditor_clearNotice();
+        this.ui_renderModuleEditorControls();
+        return true;
     }
 };

@@ -2,9 +2,11 @@
  * src/pixel/launcher_render.js — 像素模式的发射器与子弹
  *
  * 炮管按实际发射口的整数像素端点生成。子弹与尾迹共用同一帧的世界到像素变换。
- * 当前子弹的数值读数不再画在发射器上（统一放在底部"本发"面板，避免两处不一致）。
+ * 候弹轨、炮膛与符文座共享本帧的旋转中心。
  * @module pixel/launcher_render
  */
+import { drawChamber } from './emplacement_metal.js';
+import { paintEmplacement, paintMountedSockets } from './emplacement.js';
 import { RAMPS, INK } from './palette.js';
 import { Raster } from './raster.js';
 import { shadeStone, maskFromShapes, rivet } from './materials.js';
@@ -116,7 +118,7 @@ export function ammoRamp(recipe) {
 /**
  * 发射器底座 + 炮管（替代 render_combat_launcherEmitterBase）。
  */
-export function pxDrawLauncher(ctx, x, y, isCharging, chargeProgress, reloadProgress, rotation, recipe, fireFx, now) {
+export function pxDrawLauncher(ctx, x, y, isCharging, chargeProgress, reloadProgress, rotation, game, fireFx, now) {
     const matrix = ctx.getTransform();
     const p = projectToBuffer(matrix, x, y);
     const size = Math.max(24, Math.round(64 * p.s) | 1);
@@ -131,8 +133,10 @@ export function pxDrawLauncher(ctx, x, y, isCharging, chargeProgress, reloadProg
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.imageSmoothingEnabled = false;
+    const head = paintEmplacement(ctx, game, bx, by);
+    const recipe = head.load.current?.fired;
     ctx.drawImage(base, bx - (base.width >> 1), by - (base.height >> 1));
-    // 充能符文：6 颗，围绕黄铜环
+    // 六个蓄力刻度固定在转环；真实符文另有九格插座。
     const lit = isCharging ? Math.round(Math.max(0, Math.min(1, chargeProgress)) * 6) : 0;
     const rr = Math.round(size * 0.42);
     for (let i = 0; i < 6; i++) {
@@ -155,6 +159,8 @@ export function pxDrawLauncher(ctx, x, y, isCharging, chargeProgress, reloadProg
         ctx.fillStyle = RAMPS.slate[0];
         ctx.fillRect(bx - 2, by - 2, 5, 5);
     }
+    drawChamber(ctx, bx, by, mx, my, head.load.current, recoil, isCharging, head.load.burstsLeft);
+    paintMountedSockets(ctx, head);
     // @perf-impact: 最多四次真实发射，每次按炮口方向画有限方簇，退火后即清掉队列项。
     if (fireFx) {
         for (let i = fireFx.length - 1; i >= 0; i--) {

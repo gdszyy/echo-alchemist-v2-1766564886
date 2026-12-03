@@ -1,0 +1,77 @@
+[
+  {
+    "tier": "high",
+    "first": 200,
+    "trace": [
+      {
+        "fatal": false,
+        "flight": 28,
+        "hpBefore": 200,
+        "hpAfter": 180,
+        "active": true
+      },
+      {
+        "fatal": true,
+        "flight": 28,
+        "hpBefore": 180,
+        "hpAfter": -620,
+        "active": false
+      }
+    ],
+    "scale": 0.6666666666666666,
+    "cx": 117.33333333333333,
+    "cy": 73.77777777777777,
+    "w": 40,
+    "h": 40
+  },
+  {
+    "tier": "medium",
+    "first": 200,
+    "trace": [
+      {
+        "fatal": false,
+        "flight": 28,
+        "hpBefore": 200,
+        "hpAfter": 180,
+        "active": true
+      },
+      {
+        "fatal": true,
+        "flight": 28,
+        "hpBefore": 180,
+        "hpAfter": -620,
+        "active": false
+      }
+    ],
+    "scale": 0.6666666666666666,
+    "cx": 117.33333333333333,
+    "cy": 73.77777777777777,
+    "w": 40,
+    "h": 40
+  },
+  {
+    "tier": "low",
+    "first": 200,
+    "trace": [
+      {
+        "fatal": false,
+        "flight": 28,
+        "hpBefore": 200,
+        "hpAfter": 180,
+        "active": true
+      },
+      {
+        "fatal": true,
+        "flight": 28,
+        "hpBefore": 180,
+        "hpAfter": -620,
+        "active": false
+      }
+    ],
+    "scale": 0.6666666666666666,
+    "cx": 117.33333333333333,
+    "cy": 73.77777777777777,
+    "w": 40,
+    "h": 40
+  }
+]

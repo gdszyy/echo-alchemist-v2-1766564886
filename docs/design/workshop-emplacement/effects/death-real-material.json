@@ -1,0 +1,2037 @@
+{
+  "url": "http://127.0.0.1:3002",
+  "quality": "high",
+  "cases": [
+    {
+      "caseId": "normal",
+      "quality": "high",
+      "phase": "training",
+      "canvas": [
+        287,
+        509
+      ],
+      "game": [
+        430,
+        764
+      ],
+      "scale": 0.6674418604651163,
+      "identity": {
+        "tier": "normal",
+        "variant": "default",
+        "effectPosition": [
+          215,
+          163.61666666666667,
+          144,
+          109
+        ],
+        "snapshot": {
+          "width": 38,
+          "height": 38,
+          "bodyWidth": 35.95818898971014,
+          "bodyHeight": 35.95818898971014,
+          "hasCapture": true,
+          "captureKeys": [
+            24,
+            24
+          ]
+        }
+      },
+      "frames": [
+        {
+          "frame": -1,
+          "focus": [
+            143.5,
+            109.20461240310078,
+            54
+          ],
+          "effect": null,
+          "battlePath": "docs/design/workshop-emplacement/effects/death-real/normal--1-battle.png",
+          "zoomPath": "docs/design/workshop-emplacement/effects/death-real/normal--1-zoom.png"
+        },
+        {
+          "frame": 1,
+          "focus": [
+            143.5,
+            109.20461240310078,
+            54
+          ],
+          "effect": {
+            "pixels": 486,
+            "meanAlpha": 1,
+            "maxAlpha": 1,
+            "bbox": [
+              131,
+              98,
+              153,
+              120
+            ],
+            "center": [
+              142,
+              109
+            ],
+            "materialPixels": 472,
+            "materialRatio": 0.9711934156378601,
+            "materialEdgePixels": 51,
+            "source": {
+              "canvas": [
+                24,
+                24
+              ],
+              "pixels": 486,
+              "bbox": [
+                0,
+                1,
+                22,
+                23
+              ],
+              "center": [
+                11,
+                12
+              ],
+              "mappedBbox": [
+                132,
+                98,
+                154,
+                120
+              ],
+              "mappedCenter": [
+                143,
+                109
+              ],
+              "target": [
+                132,
+                97,
+                24,
+                24
+              ]
+            }
+          },
+          "battlePath": "docs/design/workshop-emplacement/effects/death-real/normal-plus1-battle.png",
+          "zoomPath": "docs/design/workshop-emplacement/effects/death-real/normal-plus1-zoom.png",
+          "effectPath": "docs/design/workshop-emplacement/effects/death-real/normal-plus1-effect-alpha.png",
+          "materialPath": "docs/design/workshop-emplacement/effects/death-real/normal-plus1-material.png"
+        },
+        {
+          "frame": 5,
+          "focus": [
+            143.5,
+            109.20461240310078,
+            54
+          ],
+          "effect": {
+            "pixels": 487,
+            "meanAlpha": 0.9990014897129282,
+            "maxAlpha": 1,
+            "bbox": [
+              129,
+              99,
+              155,
+              122
+            ],
+            "center": [
+              142,
+              110.5
+            ],
+            "materialPixels": 470,
+            "materialRatio": 0.9650924024640657,
+            "materialEdgePixels": 51,
+            "source": {
+              "canvas": [
+                24,
+                24
+              ],
+              "pixels": 486,
+              "bbox": [
+                0,
+                1,
+                22,
+                23
+              ],
+              "center": [
+                11,
+                12
+              ],
+              "mappedBbox": [
+                132,
+                98,
+                154,
+                120
+              ],
+              "mappedCenter": [
+                143,
+                109
+              ],
+              "target": [
+                132,
+                97,
+                24,
+                24
+              ]
+            }
+          },
+          "battlePath": "docs/design/workshop-emplacement/effects/death-real/normal-plus5-battle.png",
+          "zoomPath": "docs/design/workshop-emplacement/effects/death-real/normal-plus5-zoom.png",
+          "effectPath": "docs/design/workshop-emplacement/effects/death-real/normal-plus5-effect-alpha.png",
+          "materialPath": "docs/design/workshop-emplacement/effects/death-real/normal-plus5-material.png"
+        },
+        {
+          "frame": 10,
+          "focus": [
+            143.5,
+            109.20461240310078,
+            54
+          ],
+          "effect": {
+            "pixels": 490,
+            "meanAlpha": 0.99547018807523,
+            "maxAlpha": 1,
+            "bbox": [
+              129,
+              99,
+              156,
+              122
+            ],
+            "center": [
+              142.5,
+              110.5
+            ],
+            "materialPixels": 471,
+            "materialRatio": 0.9612244897959183,
+            "materialEdgePixels": 51,
+            "source": {
+              "canvas": [
+                24,
+                24
+              ],
+              "pixels": 486,
+              "bbox": [
+                0,
+                1,
+                22,
+                23
+              ],
+              "center": [
+                11,
+                12
+              ],
+              "mappedBbox": [
+                132,
+                98,
+                154,
+                120
+              ],
+              "mappedCenter": [
+                143,
+                109
+              ],
+              "target": [
+                132,
+                97,
+                24,
+                24
+              ]
+            }
+          },
+          "battlePath": "docs/design/workshop-emplacement/effects/death-real/normal-plus10-battle.png",
+          "zoomPath": "docs/design/workshop-emplacement/effects/death-real/normal-plus10-zoom.png",
+          "effectPath": "docs/design/workshop-emplacement/effects/death-real/normal-plus10-effect-alpha.png",
+          "materialPath": "docs/design/workshop-emplacement/effects/death-real/normal-plus10-material.png"
+        },
+        {
+          "frame": 17,
+          "focus": [
+            143.5,
+            109.20461240310078,
+            54
+          ],
+          "effect": {
+            "pixels": 491,
+            "meanAlpha": 0.5500579050357414,
+            "maxAlpha": 0.6588235294117647,
+            "bbox": [
+              129,
+              100,
+              157,
+              124
+            ],
+            "center": [
+              143,
+              112
+            ],
+            "materialPixels": 26,
+            "materialRatio": 0.05295315682281059,
+            "materialEdgePixels": 0,
+            "source": {
+              "canvas": [
+                24,
+                24
+              ],
+              "pixels": 486,
+              "bbox": [
+                0,
+                1,
+                22,
+                23
+              ],
+              "center": [
+                11,
+                12
+              ],
+              "mappedBbox": [
+                132,
+                98,
+                154,
+                120
+              ],
+              "mappedCenter": [
+                143,
+                109
+              ],
+              "target": [
+                132,
+                97,
+                24,
+                24
+              ]
+            }
+          },
+          "battlePath": "docs/design/workshop-emplacement/effects/death-real/normal-plus17-battle.png",
+          "zoomPath": "docs/design/workshop-emplacement/effects/death-real/normal-plus17-zoom.png",
+          "effectPath": "docs/design/workshop-emplacement/effects/death-real/normal-plus17-effect-alpha.png",
+          "materialPath": "docs/design/workshop-emplacement/effects/death-real/normal-plus17-material.png"
+        },
+        {
+          "frame": 30,
+          "focus": [
+            143.5,
+            109.20461240310078,
+            54
+          ],
+          "effect": {
+            "pixels": 0,
+            "meanAlpha": 0,
+            "maxAlpha": 0,
+            "bbox": null,
+            "center": null,
+            "materialPixels": 0,
+            "materialRatio": 0,
+            "materialEdgePixels": 0,
+            "source": {
+              "canvas": [
+                24,
+                24
+              ],
+              "pixels": 486,
+              "bbox": [
+                0,
+                1,
+                22,
+                23
+              ],
+              "center": [
+                11,
+                12
+              ],
+              "mappedBbox": [
+                132,
+                98,
+                154,
+                120
+              ],
+              "mappedCenter": [
+                143,
+                109
+              ],
+              "target": [
+                132,
+                97,
+                24,
+                24
+              ]
+            }
+          },
+          "battlePath": "docs/design/workshop-emplacement/effects/death-real/normal-plus30-battle.png",
+          "zoomPath": "docs/design/workshop-emplacement/effects/death-real/normal-plus30-zoom.png",
+          "effectPath": "docs/design/workshop-emplacement/effects/death-real/normal-plus30-effect-alpha.png"
+        }
+      ],
+      "routeFallback": false,
+      "readings": {
+        "source": {
+          "canvas": [
+            24,
+            24
+          ],
+          "pixels": 486,
+          "bbox": [
+            0,
+            1,
+            22,
+            23
+          ],
+          "center": [
+            11,
+            12
+          ],
+          "mappedBbox": [
+            132,
+            98,
+            154,
+            120
+          ],
+          "mappedCenter": [
+            143,
+            109
+          ],
+          "target": [
+            132,
+            97,
+            24,
+            24
+          ]
+        },
+        "firstFrameCenterDeltaArtPx": [
+          1.0,
+          0.0
+        ],
+        "firstFrameProportionDeltaArtPx": [
+          0.0,
+          0.0
+        ],
+        "firstFrameMaterialRatio": 0.9711934156378601,
+        "fracturePeakRetention": 1.0020576131687242,
+        "frames": [
+          {
+            "pixels": 486,
+            "meanAlpha": 1,
+            "maxAlpha": 1,
+            "bbox": [
+              131,
+              98,
+              153,
+              120
+            ],
+            "center": [
+              142,
+              109
+            ],
+            "materialPixels": 472,
+            "materialRatio": 0.9711934156378601,
+            "materialEdgePixels": 51,
+            "frame": 1
+          },
+          {
+            "pixels": 487,
+            "meanAlpha": 0.9990014897129282,
+            "maxAlpha": 1,
+            "bbox": [
+              129,
+              99,
+              155,
+              122
+            ],
+            "center": [
+              142,
+              110.5
+            ],
+            "materialPixels": 470,
+            "materialRatio": 0.9650924024640657,
+            "materialEdgePixels": 51,
+            "frame": 5
+          },
+          {
+            "pixels": 490,
+            "meanAlpha": 0.99547018807523,
+            "maxAlpha": 1,
+            "bbox": [
+              129,
+              99,
+              156,
+              122
+            ],
+            "center": [
+              142.5,
+              110.5
+            ],
+            "materialPixels": 471,
+            "materialRatio": 0.9612244897959183,
+            "materialEdgePixels": 51,
+            "frame": 10
+          },
+          {
+            "pixels": 491,
+            "meanAlpha": 0.5500579050357414,
+            "maxAlpha": 0.6588235294117647,
+            "bbox": [
+              129,
+              100,
+              157,
+              124
+            ],
+            "center": [
+              143,
+              112
+            ],
+            "materialPixels": 26,
+            "materialRatio": 0.05295315682281059,
+            "materialEdgePixels": 0,
+            "frame": 17
+          },
+          {
+            "pixels": 0,
+            "meanAlpha": 0,
+            "maxAlpha": 0,
+            "bbox": null,
+            "center": null,
+            "materialPixels": 0,
+            "materialRatio": 0,
+            "materialEdgePixels": 0,
+            "frame": 30
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "elite",
+      "quality": "high",
+      "phase": "training",
+      "canvas": [
+        287,
+        509
+      ],
+      "game": [
+        430,
+        764
+      ],
+      "scale": 0.6674418604651163,
+      "identity": {
+        "tier": "elite",
+        "variant": "default",
+        "effectPosition": [
+          215,
+          163.61666666666667,
+          144,
+          109
+        ],
+        "snapshot": {
+          "width": 60,
+          "height": 60,
+          "bodyWidth": 58.43205710827897,
+          "bodyHeight": 58.43205710827897,
+          "hasCapture": true,
+          "captureKeys": [
+            39,
+            39
+          ]
+        }
+      },
+      "frames": [
+        {
+          "frame": -1,
+          "focus": [
+            143.5,
+            109.20461240310078,
+            54
+          ],
+          "effect": null,
+          "battlePath": "docs/design/workshop-emplacement/effects/death-real/elite--1-battle.png",
+          "zoomPath": "docs/design/workshop-emplacement/effects/death-real/elite--1-zoom.png"
+        },
+        {
+          "frame": 1,
+          "focus": [
+            143.5,
+            109.20461240310078,
+            54
+          ],
+          "effect": {
+            "pixels": 1118,
+            "meanAlpha": 1,
+            "maxAlpha": 1,
+            "bbox": [
+              124,
+              91,
+              162,
+              127
+            ],
+            "center": [
+              143,
+              109
+            ],
+            "materialPixels": 1118,
+            "materialRatio": 1,
+            "materialEdgePixels": 240,
+            "source": {
+              "canvas": [
+                39,
+                39
+              ],
+              "pixels": 1118,
+              "bbox": [
+                0,
+                1,
+                38,
+                37
+              ],
+              "center": [
+                19,
+                19
+              ],
+              "mappedBbox": [
+                125,
+                91,
+                163,
+                127
+              ],
+              "mappedCenter": [
+                144,
+                109
+              ],
+              "target": [
+                125,
+                90,
+                39,
+                39
+              ]
+            }
+          },
+          "battlePath": "docs/design/workshop-emplacement/effects/death-real/elite-plus1-battle.png",
+          "zoomPath": "docs/design/workshop-emplacement/effects/death-real/elite-plus1-zoom.png",
+          "effectPath": "docs/design/workshop-emplacement/effects/death-real/elite-plus1-effect-alpha.png",
+          "materialPath": "docs/design/workshop-emplacement/effects/death-real/elite-plus1-material.png"
+        },
+        {
+          "frame": 5,
+          "focus": [
+            143.5,
+            109.20461240310078,
+            54
+          ],
+          "effect": {
+            "pixels": 1121,
+            "meanAlpha": 0.9986461667628693,
+            "maxAlpha": 1,
+            "bbox": [
+              123,
+              90,
+              163,
+              129
+            ],
+            "center": [
+              143,
+              109.5
+            ],
+            "materialPixels": 1115,
+            "materialRatio": 0.9946476360392507,
+            "materialEdgePixels": 239,
+            "source": {
+              "canvas": [
+                39,
+                39
+              ],
+              "pixels": 1118,
+              "bbox": [
+                0,
+                1,
+                38,
+                37
+              ],
+              "center": [
+                19,
+                19
+              ],
+              "mappedBbox": [
+                125,
+                91,
+                163,
+                127
+              ],
+              "mappedCenter": [
+                144,
+                109
+              ],
+              "target": [
+                125,
+                90,
+                39,
+                39
+              ]
+            }
+          },
+          "battlePath": "docs/design/workshop-emplacement/effects/death-real/elite-plus5-battle.png",
+          "zoomPath": "docs/design/workshop-emplacement/effects/death-real/elite-plus5-zoom.png",
+          "effectPath": "docs/design/workshop-emplacement/effects/death-real/elite-plus5-effect-alpha.png",
+          "materialPath": "docs/design/workshop-emplacement/effects/death-real/elite-plus5-material.png"
+        },
+        {
+          "frame": 10,
+          "focus": [
+            143.5,
+            109.20461240310078,
+            54
+          ],
+          "effect": {
+            "pixels": 1122,
+            "meanAlpha": 0.9981091188703646,
+            "maxAlpha": 1,
+            "bbox": [
+              121,
+              89,
+              165,
+              130
+            ],
+            "center": [
+              143,
+              109.5
+            ],
+            "materialPixels": 1116,
+            "materialRatio": 0.9946524064171123,
+            "materialEdgePixels": 240,
+            "source": {
+              "canvas": [
+                39,
+                39
+              ],
+              "pixels": 1118,
+              "bbox": [
+                0,
+                1,
+                38,
+                37
+              ],
+              "center": [
+                19,
+                19
+              ],
+              "mappedBbox": [
+                125,
+                91,
+                163,
+                127
+              ],
+              "mappedCenter": [
+                144,
+                109
+              ],
+              "target": [
+                125,
+                90,
+                39,
+                39
+              ]
+            }
+          },
+          "battlePath": "docs/design/workshop-emplacement/effects/death-real/elite-plus10-battle.png",
+          "zoomPath": "docs/design/workshop-emplacement/effects/death-real/elite-plus10-zoom.png",
+          "effectPath": "docs/design/workshop-emplacement/effects/death-real/elite-plus10-effect-alpha.png",
+          "materialPath": "docs/design/workshop-emplacement/effects/death-real/elite-plus10-material.png"
+        },
+        {
+          "frame": 17,
+          "focus": [
+            143.5,
+            109.20461240310078,
+            54
+          ],
+          "effect": {
+            "pixels": 1122,
+            "meanAlpha": 0.9981091188703646,
+            "maxAlpha": 1,
+            "bbox": [
+              120,
+              88,
+              166,
+              132
+            ],
+            "center": [
+              143,
+              110
+            ],
+            "materialPixels": 1116,
+            "materialRatio": 0.9946524064171123,
+            "materialEdgePixels": 240,
+            "source": {
+              "canvas": [
+                39,
+                39
+              ],
+              "pixels": 1118,
+              "bbox": [
+                0,
+                1,
+                38,
+                37
+              ],
+              "center": [
+                19,
+                19
+              ],
+              "mappedBbox": [
+                125,
+                91,
+                163,
+                127
+              ],
+              "mappedCenter": [
+                144,
+                109
+              ],
+              "target": [
+                125,
+                90,
+                39,
+                39
+              ]
+            }
+          },
+          "battlePath": "docs/design/workshop-emplacement/effects/death-real/elite-plus17-battle.png",
+          "zoomPath": "docs/design/workshop-emplacement/effects/death-real/elite-plus17-zoom.png",
+          "effectPath": "docs/design/workshop-emplacement/effects/death-real/elite-plus17-effect-alpha.png",
+          "materialPath": "docs/design/workshop-emplacement/effects/death-real/elite-plus17-material.png"
+        },
+        {
+          "frame": 30,
+          "focus": [
+            143.5,
+            109.20461240310078,
+            54
+          ],
+          "effect": {
+            "pixels": 1122,
+            "meanAlpha": 0.520792702107581,
+            "maxAlpha": 0.6431372549019608,
+            "bbox": [
+              120,
+              88,
+              166,
+              133
+            ],
+            "center": [
+              143,
+              110.5
+            ],
+            "materialPixels": 100,
+            "materialRatio": 0.08912655971479501,
+            "materialEdgePixels": 0,
+            "source": {
+              "canvas": [
+                39,
+                39
+              ],
+              "pixels": 1118,
+              "bbox": [
+                0,
+                1,
+                38,
+                37
+              ],
+              "center": [
+                19,
+                19
+              ],
+              "mappedBbox": [
+                125,
+                91,
+                163,
+                127
+              ],
+              "mappedCenter": [
+                144,
+                109
+              ],
+              "target": [
+                125,
+                90,
+                39,
+                39
+              ]
+            }
+          },
+          "battlePath": "docs/design/workshop-emplacement/effects/death-real/elite-plus30-battle.png",
+          "zoomPath": "docs/design/workshop-emplacement/effects/death-real/elite-plus30-zoom.png",
+          "effectPath": "docs/design/workshop-emplacement/effects/death-real/elite-plus30-effect-alpha.png",
+          "materialPath": "docs/design/workshop-emplacement/effects/death-real/elite-plus30-material.png"
+        }
+      ],
+      "routeFallback": false,
+      "readings": {
+        "source": {
+          "canvas": [
+            39,
+            39
+          ],
+          "pixels": 1118,
+          "bbox": [
+            0,
+            1,
+            38,
+            37
+          ],
+          "center": [
+            19,
+            19
+          ],
+          "mappedBbox": [
+            125,
+            91,
+            163,
+            127
+          ],
+          "mappedCenter": [
+            144,
+            109
+          ],
+          "target": [
+            125,
+            90,
+            39,
+            39
+          ]
+        },
+        "firstFrameCenterDeltaArtPx": [
+          1.0,
+          0.0
+        ],
+        "firstFrameProportionDeltaArtPx": [
+          0.0,
+          0.0
+        ],
+        "firstFrameMaterialRatio": 1,
+        "fracturePeakRetention": 1.0026833631484795,
+        "frames": [
+          {
+            "pixels": 1118,
+            "meanAlpha": 1,
+            "maxAlpha": 1,
+            "bbox": [
+              124,
+              91,
+              162,
+              127
+            ],
+            "center": [
+              143,
+              109
+            ],
+            "materialPixels": 1118,
+            "materialRatio": 1,
+            "materialEdgePixels": 240,
+            "frame": 1
+          },
+          {
+            "pixels": 1121,
+            "meanAlpha": 0.9986461667628693,
+            "maxAlpha": 1,
+            "bbox": [
+              123,
+              90,
+              163,
+              129
+            ],
+            "center": [
+              143,
+              109.5
+            ],
+            "materialPixels": 1115,
+            "materialRatio": 0.9946476360392507,
+            "materialEdgePixels": 239,
+            "frame": 5
+          },
+          {
+            "pixels": 1122,
+            "meanAlpha": 0.9981091188703646,
+            "maxAlpha": 1,
+            "bbox": [
+              121,
+              89,
+              165,
+              130
+            ],
+            "center": [
+              143,
+              109.5
+            ],
+            "materialPixels": 1116,
+            "materialRatio": 0.9946524064171123,
+            "materialEdgePixels": 240,
+            "frame": 10
+          },
+          {
+            "pixels": 1122,
+            "meanAlpha": 0.9981091188703646,
+            "maxAlpha": 1,
+            "bbox": [
+              120,
+              88,
+              166,
+              132
+            ],
+            "center": [
+              143,
+              110
+            ],
+            "materialPixels": 1116,
+            "materialRatio": 0.9946524064171123,
+            "materialEdgePixels": 240,
+            "frame": 17
+          },
+          {
+            "pixels": 1122,
+            "meanAlpha": 0.520792702107581,
+            "maxAlpha": 0.6431372549019608,
+            "bbox": [
+              120,
+              88,
+              166,
+              133
+            ],
+            "center": [
+              143,
+              110.5
+            ],
+            "materialPixels": 100,
+            "materialRatio": 0.08912655971479501,
+            "materialEdgePixels": 0,
+            "frame": 30
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "boss",
+      "quality": "high",
+      "phase": "training",
+      "canvas": [
+        287,
+        509
+      ],
+      "game": [
+        430,
+        764
+      ],
+      "scale": 0.6674418604651163,
+      "identity": {
+        "tier": "boss",
+        "variant": "default",
+        "effectPosition": [
+          215,
+          163.61666666666667,
+          144,
+          109
+        ],
+        "snapshot": {
+          "width": 241,
+          "height": 181,
+          "bodyWidth": 239.7212599314009,
+          "bodyHeight": 178.29268707397944,
+          "hasCapture": true,
+          "captureKeys": [
+            160,
+            119
+          ]
+        }
+      },
+      "frames": [
+        {
+          "frame": -1,
+          "focus": [
+            143.5,
+            109.20461240310078,
+            144.76813953488374
+          ],
+          "effect": null,
+          "battlePath": "docs/design/workshop-emplacement/effects/death-real/boss--1-battle.png",
+          "zoomPath": "docs/design/workshop-emplacement/effects/death-real/boss--1-zoom.png"
+        },
+        {
+          "frame": 1,
+          "focus": [
+            143.5,
+            109.20461240310078,
+            144.76813953488374
+          ],
+          "effect": {
+            "pixels": 10246,
+            "meanAlpha": 1,
+            "maxAlpha": 1,
+            "bbox": [
+              67,
+              60,
+              221,
+              156
+            ],
+            "center": [
+              144,
+              108
+            ],
+            "materialPixels": 9613,
+            "materialRatio": 0.9382197930899864,
+            "materialEdgePixels": 633,
+            "source": {
+              "canvas": [
+                160,
+                119
+              ],
+              "pixels": 10459,
+              "bbox": [
+                3,
+                11,
+                158,
+                107
+              ],
+              "center": [
+                80.5,
+                59
+              ],
+              "mappedBbox": [
+                67,
+                61,
+                222,
+                157
+              ],
+              "mappedCenter": [
+                144.5,
+                109
+              ],
+              "target": [
+                64,
+                50,
+                160,
+                119
+              ]
+            }
+          },
+          "battlePath": "docs/design/workshop-emplacement/effects/death-real/boss-plus1-battle.png",
+          "battlefieldOrangeCoverage": 0.0062,
+          "zoomPath": "docs/design/workshop-emplacement/effects/death-real/boss-plus1-zoom.png",
+          "effectPath": "docs/design/workshop-emplacement/effects/death-real/boss-plus1-effect-alpha.png",
+          "materialPath": "docs/design/workshop-emplacement/effects/death-real/boss-plus1-material.png"
+        },
+        {
+          "frame": 5,
+          "focus": [
+            143.5,
+            109.20461240310078,
+            144.76813953488374
+          ],
+          "effect": {
+            "pixels": 10246,
+            "meanAlpha": 1,
+            "maxAlpha": 1,
+            "bbox": [
+              67,
+              60,
+              221,
+              156
+            ],
+            "center": [
+              144,
+              108
+            ],
+            "materialPixels": 9613,
+            "materialRatio": 0.9382197930899864,
+            "materialEdgePixels": 633,
+            "source": {
+              "canvas": [
+                160,
+                119
+              ],
+              "pixels": 10459,
+              "bbox": [
+                3,
+                11,
+                158,
+                107
+              ],
+              "center": [
+                80.5,
+                59
+              ],
+              "mappedBbox": [
+                67,
+                61,
+                222,
+                157
+              ],
+              "mappedCenter": [
+                144.5,
+                109
+              ],
+              "target": [
+                64,
+                50,
+                160,
+                119
+              ]
+            }
+          },
+          "battlePath": "docs/design/workshop-emplacement/effects/death-real/boss-plus5-battle.png",
+          "battlefieldOrangeCoverage": 0.0094,
+          "zoomPath": "docs/design/workshop-emplacement/effects/death-real/boss-plus5-zoom.png",
+          "effectPath": "docs/design/workshop-emplacement/effects/death-real/boss-plus5-effect-alpha.png",
+          "materialPath": "docs/design/workshop-emplacement/effects/death-real/boss-plus5-material.png"
+        },
+        {
+          "frame": 10,
+          "focus": [
+            143.5,
+            109.20461240310078,
+            144.76813953488374
+          ],
+          "effect": {
+            "pixels": 10252,
+            "meanAlpha": 0.9996958986481834,
+            "maxAlpha": 1,
+            "bbox": [
+              67,
+              58,
+              221,
+              170
+            ],
+            "center": [
+              144,
+              114
+            ],
+            "materialPixels": 9613,
+            "materialRatio": 0.9376706984003121,
+            "materialEdgePixels": 633,
+            "source": {
+              "canvas": [
+                160,
+                119
+              ],
+              "pixels": 10459,
+              "bbox": [
+                3,
+                11,
+                158,
+                107
+              ],
+              "center": [
+                80.5,
+                59
+              ],
+              "mappedBbox": [
+                67,
+                61,
+                222,
+                157
+              ],
+              "mappedCenter": [
+                144.5,
+                109
+              ],
+              "target": [
+                64,
+                50,
+                160,
+                119
+              ]
+            }
+          },
+          "battlePath": "docs/design/workshop-emplacement/effects/death-real/boss-plus10-battle.png",
+          "battlefieldOrangeCoverage": 0.0106,
+          "zoomPath": "docs/design/workshop-emplacement/effects/death-real/boss-plus10-zoom.png",
+          "effectPath": "docs/design/workshop-emplacement/effects/death-real/boss-plus10-effect-alpha.png",
+          "materialPath": "docs/design/workshop-emplacement/effects/death-real/boss-plus10-material.png"
+        },
+        {
+          "frame": 17,
+          "focus": [
+            143.5,
+            109.20461240310078,
+            144.76813953488374
+          ],
+          "effect": {
+            "pixels": 10025,
+            "meanAlpha": 0.9996890127622121,
+            "maxAlpha": 1,
+            "bbox": [
+              67,
+              59,
+              220,
+              170
+            ],
+            "center": [
+              143.5,
+              114.5
+            ],
+            "materialPixels": 9533,
+            "materialRatio": 0.9509226932668329,
+            "materialEdgePixels": 486,
+            "source": {
+              "canvas": [
+                160,
+                119
+              ],
+              "pixels": 10459,
+              "bbox": [
+                3,
+                11,
+                158,
+                107
+              ],
+              "center": [
+                80.5,
+                59
+              ],
+              "mappedBbox": [
+                67,
+                61,
+                222,
+                157
+              ],
+              "mappedCenter": [
+                144.5,
+                109
+              ],
+              "target": [
+                64,
+                50,
+                160,
+                119
+              ]
+            }
+          },
+          "battlePath": "docs/design/workshop-emplacement/effects/death-real/boss-plus17-battle.png",
+          "battlefieldOrangeCoverage": 0.0087,
+          "zoomPath": "docs/design/workshop-emplacement/effects/death-real/boss-plus17-zoom.png",
+          "effectPath": "docs/design/workshop-emplacement/effects/death-real/boss-plus17-effect-alpha.png",
+          "materialPath": "docs/design/workshop-emplacement/effects/death-real/boss-plus17-material.png"
+        },
+        {
+          "frame": 30,
+          "focus": [
+            143.5,
+            109.20461240310078,
+            144.76813953488374
+          ],
+          "effect": {
+            "pixels": 7917,
+            "meanAlpha": 0.9996062085311579,
+            "maxAlpha": 1,
+            "bbox": [
+              73,
+              60,
+              215,
+              170
+            ],
+            "center": [
+              144,
+              115
+            ],
+            "materialPixels": 7135,
+            "materialRatio": 0.9012252115700392,
+            "materialEdgePixels": 327,
+            "source": {
+              "canvas": [
+                160,
+                119
+              ],
+              "pixels": 10459,
+              "bbox": [
+                3,
+                11,
+                158,
+                107
+              ],
+              "center": [
+                80.5,
+                59
+              ],
+              "mappedBbox": [
+                67,
+                61,
+                222,
+                157
+              ],
+              "mappedCenter": [
+                144.5,
+                109
+              ],
+              "target": [
+                64,
+                50,
+                160,
+                119
+              ]
+            }
+          },
+          "battlePath": "docs/design/workshop-emplacement/effects/death-real/boss-plus30-battle.png",
+          "battlefieldOrangeCoverage": 0.004,
+          "zoomPath": "docs/design/workshop-emplacement/effects/death-real/boss-plus30-zoom.png",
+          "effectPath": "docs/design/workshop-emplacement/effects/death-real/boss-plus30-effect-alpha.png",
+          "materialPath": "docs/design/workshop-emplacement/effects/death-real/boss-plus30-material.png"
+        }
+      ],
+      "routeFallback": false,
+      "readings": {
+        "source": {
+          "canvas": [
+            160,
+            119
+          ],
+          "pixels": 10459,
+          "bbox": [
+            3,
+            11,
+            158,
+            107
+          ],
+          "center": [
+            80.5,
+            59
+          ],
+          "mappedBbox": [
+            67,
+            61,
+            222,
+            157
+          ],
+          "mappedCenter": [
+            144.5,
+            109
+          ],
+          "target": [
+            64,
+            50,
+            160,
+            119
+          ]
+        },
+        "firstFrameCenterDeltaArtPx": [
+          0.5,
+          1.0
+        ],
+        "firstFrameProportionDeltaArtPx": [
+          1.0,
+          0.0
+        ],
+        "firstFrameMaterialRatio": 0.9382197930899864,
+        "fracturePeakRetention": 0.9796347643178124,
+        "frames": [
+          {
+            "pixels": 10246,
+            "meanAlpha": 1,
+            "maxAlpha": 1,
+            "bbox": [
+              67,
+              60,
+              221,
+              156
+            ],
+            "center": [
+              144,
+              108
+            ],
+            "materialPixels": 9613,
+            "materialRatio": 0.9382197930899864,
+            "materialEdgePixels": 633,
+            "frame": 1
+          },
+          {
+            "pixels": 10246,
+            "meanAlpha": 1,
+            "maxAlpha": 1,
+            "bbox": [
+              67,
+              60,
+              221,
+              156
+            ],
+            "center": [
+              144,
+              108
+            ],
+            "materialPixels": 9613,
+            "materialRatio": 0.9382197930899864,
+            "materialEdgePixels": 633,
+            "frame": 5
+          },
+          {
+            "pixels": 10252,
+            "meanAlpha": 0.9996958986481834,
+            "maxAlpha": 1,
+            "bbox": [
+              67,
+              58,
+              221,
+              170
+            ],
+            "center": [
+              144,
+              114
+            ],
+            "materialPixels": 9613,
+            "materialRatio": 0.9376706984003121,
+            "materialEdgePixels": 633,
+            "frame": 10
+          },
+          {
+            "pixels": 10025,
+            "meanAlpha": 0.9996890127622121,
+            "maxAlpha": 1,
+            "bbox": [
+              67,
+              59,
+              220,
+              170
+            ],
+            "center": [
+              143.5,
+              114.5
+            ],
+            "materialPixels": 9533,
+            "materialRatio": 0.9509226932668329,
+            "materialEdgePixels": 486,
+            "frame": 17
+          },
+          {
+            "pixels": 7917,
+            "meanAlpha": 0.9996062085311579,
+            "maxAlpha": 1,
+            "bbox": [
+              73,
+              60,
+              215,
+              170
+            ],
+            "center": [
+              144,
+              115
+            ],
+            "materialPixels": 7135,
+            "materialRatio": 0.9012252115700392,
+            "materialEdgePixels": 327,
+            "frame": 30
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "venom",
+      "quality": "high",
+      "phase": "training",
+      "canvas": [
+        287,
+        509
+      ],
+      "game": [
+        430,
+        764
+      ],
+      "scale": 0.6674418604651163,
+      "identity": {
+        "tier": "elite",
+        "variant": "venom",
+        "effectPosition": [
+          215,
+          163.61666666666667,
+          144,
+          109
+        ],
+        "snapshot": {
+          "width": 60,
+          "height": 60,
+          "bodyWidth": 58.43205710827897,
+          "bodyHeight": 58.43205710827897,
+          "hasCapture": true,
+          "captureKeys": [
+            39,
+            39
+          ]
+        }
+      },
+      "frames": [
+        {
+          "frame": -1,
+          "focus": [
+            143.5,
+            109.20461240310078,
+            54
+          ],
+          "effect": null,
+          "battlePath": "docs/design/workshop-emplacement/effects/death-real/venom--1-battle.png",
+          "zoomPath": "docs/design/workshop-emplacement/effects/death-real/venom--1-zoom.png"
+        },
+        {
+          "frame": 1,
+          "focus": [
+            143.5,
+            109.20461240310078,
+            54
+          ],
+          "effect": {
+            "pixels": 1096,
+            "meanAlpha": 0.9996672391584371,
+            "maxAlpha": 1,
+            "bbox": [
+              124,
+              91,
+              162,
+              127
+            ],
+            "center": [
+              143,
+              109
+            ],
+            "materialPixels": 1043,
+            "materialRatio": 0.9516423357664233,
+            "materialEdgePixels": 85,
+            "source": {
+              "canvas": [
+                39,
+                39
+              ],
+              "pixels": 1118,
+              "bbox": [
+                0,
+                1,
+                38,
+                37
+              ],
+              "center": [
+                19,
+                19
+              ],
+              "mappedBbox": [
+                125,
+                91,
+                163,
+                127
+              ],
+              "mappedCenter": [
+                144,
+                109
+              ],
+              "target": [
+                125,
+                90,
+                39,
+                39
+              ]
+            }
+          },
+          "battlePath": "docs/design/workshop-emplacement/effects/death-real/venom-plus1-battle.png",
+          "zoomPath": "docs/design/workshop-emplacement/effects/death-real/venom-plus1-zoom.png",
+          "effectPath": "docs/design/workshop-emplacement/effects/death-real/venom-plus1-effect-alpha.png",
+          "materialPath": "docs/design/workshop-emplacement/effects/death-real/venom-plus1-material.png"
+        },
+        {
+          "frame": 5,
+          "focus": [
+            143.5,
+            109.20461240310078,
+            54
+          ],
+          "effect": {
+            "pixels": 1094,
+            "meanAlpha": 0.9998888769401727,
+            "maxAlpha": 1,
+            "bbox": [
+              124,
+              91,
+              162,
+              127
+            ],
+            "center": [
+              143,
+              109
+            ],
+            "materialPixels": 1042,
+            "materialRatio": 0.9524680073126143,
+            "materialEdgePixels": 85,
+            "source": {
+              "canvas": [
+                39,
+                39
+              ],
+              "pixels": 1118,
+              "bbox": [
+                0,
+                1,
+                38,
+                37
+              ],
+              "center": [
+                19,
+                19
+              ],
+              "mappedBbox": [
+                125,
+                91,
+                163,
+                127
+              ],
+              "mappedCenter": [
+                144,
+                109
+              ],
+              "target": [
+                125,
+                90,
+                39,
+                39
+              ]
+            }
+          },
+          "battlePath": "docs/design/workshop-emplacement/effects/death-real/venom-plus5-battle.png",
+          "zoomPath": "docs/design/workshop-emplacement/effects/death-real/venom-plus5-zoom.png",
+          "effectPath": "docs/design/workshop-emplacement/effects/death-real/venom-plus5-effect-alpha.png",
+          "materialPath": "docs/design/workshop-emplacement/effects/death-real/venom-plus5-material.png"
+        },
+        {
+          "frame": 10,
+          "focus": [
+            143.5,
+            109.20461240310078,
+            54
+          ],
+          "effect": {
+            "pixels": 1093,
+            "meanAlpha": 1,
+            "maxAlpha": 1,
+            "bbox": [
+              124,
+              91,
+              162,
+              127
+            ],
+            "center": [
+              143,
+              109
+            ],
+            "materialPixels": 1041,
+            "materialRatio": 0.9524245196706312,
+            "materialEdgePixels": 85,
+            "source": {
+              "canvas": [
+                39,
+                39
+              ],
+              "pixels": 1118,
+              "bbox": [
+                0,
+                1,
+                38,
+                37
+              ],
+              "center": [
+                19,
+                19
+              ],
+              "mappedBbox": [
+                125,
+                91,
+                163,
+                127
+              ],
+              "mappedCenter": [
+                144,
+                109
+              ],
+              "target": [
+                125,
+                90,
+                39,
+                39
+              ]
+            }
+          },
+          "battlePath": "docs/design/workshop-emplacement/effects/death-real/venom-plus10-battle.png",
+          "zoomPath": "docs/design/workshop-emplacement/effects/death-real/venom-plus10-zoom.png",
+          "effectPath": "docs/design/workshop-emplacement/effects/death-real/venom-plus10-effect-alpha.png",
+          "materialPath": "docs/design/workshop-emplacement/effects/death-real/venom-plus10-material.png"
+        },
+        {
+          "frame": 17,
+          "focus": [
+            143.5,
+            109.20461240310078,
+            54
+          ],
+          "effect": {
+            "pixels": 1094,
+            "meanAlpha": 0.9998888769401727,
+            "maxAlpha": 1,
+            "bbox": [
+              124,
+              91,
+              162,
+              127
+            ],
+            "center": [
+              143,
+              109
+            ],
+            "materialPixels": 1042,
+            "materialRatio": 0.9524680073126143,
+            "materialEdgePixels": 85,
+            "source": {
+              "canvas": [
+                39,
+                39
+              ],
+              "pixels": 1118,
+              "bbox": [
+                0,
+                1,
+                38,
+                37
+              ],
+              "center": [
+                19,
+                19
+              ],
+              "mappedBbox": [
+                125,
+                91,
+                163,
+                127
+              ],
+              "mappedCenter": [
+                144,
+                109
+              ],
+              "target": [
+                125,
+                90,
+                39,
+                39
+              ]
+            }
+          },
+          "battlePath": "docs/design/workshop-emplacement/effects/death-real/venom-plus17-battle.png",
+          "zoomPath": "docs/design/workshop-emplacement/effects/death-real/venom-plus17-zoom.png",
+          "effectPath": "docs/design/workshop-emplacement/effects/death-real/venom-plus17-effect-alpha.png",
+          "materialPath": "docs/design/workshop-emplacement/effects/death-real/venom-plus17-material.png"
+        },
+        {
+          "frame": 30,
+          "focus": [
+            143.5,
+            109.20461240310078,
+            54
+          ],
+          "effect": {
+            "pixels": 1023,
+            "meanAlpha": 0.7703984819734345,
+            "maxAlpha": 0.9294117647058824,
+            "bbox": [
+              124,
+              91,
+              161,
+              126
+            ],
+            "center": [
+              142.5,
+              108.5
+            ],
+            "materialPixels": 293,
+            "materialRatio": 0.28641251221896386,
+            "materialEdgePixels": 0,
+            "source": {
+              "canvas": [
+                39,
+                39
+              ],
+              "pixels": 1118,
+              "bbox": [
+                0,
+                1,
+                38,
+                37
+              ],
+              "center": [
+                19,
+                19
+              ],
+              "mappedBbox": [
+                125,
+                91,
+                163,
+                127
+              ],
+              "mappedCenter": [
+                144,
+                109
+              ],
+              "target": [
+                125,
+                90,
+                39,
+                39
+              ]
+            }
+          },
+          "battlePath": "docs/design/workshop-emplacement/effects/death-real/venom-plus30-battle.png",
+          "zoomPath": "docs/design/workshop-emplacement/effects/death-real/venom-plus30-zoom.png",
+          "effectPath": "docs/design/workshop-emplacement/effects/death-real/venom-plus30-effect-alpha.png",
+          "materialPath": "docs/design/workshop-emplacement/effects/death-real/venom-plus30-material.png"
+        }
+      ],
+      "routeFallback": false,
+      "readings": {
+        "source": {
+          "canvas": [
+            39,
+            39
+          ],
+          "pixels": 1118,
+          "bbox": [
+            0,
+            1,
+            38,
+            37
+          ],
+          "center": [
+            19,
+            19
+          ],
+          "mappedBbox": [
+            125,
+            91,
+            163,
+            127
+          ],
+          "mappedCenter": [
+            144,
+            109
+          ],
+          "target": [
+            125,
+            90,
+            39,
+            39
+          ]
+        },
+        "firstFrameCenterDeltaArtPx": [
+          1.0,
+          0.0
+        ],
+        "firstFrameProportionDeltaArtPx": [
+          0.0,
+          0.0
+        ],
+        "firstFrameMaterialRatio": 0.9516423357664233,
+        "fracturePeakRetention": 0.9785330948121646,
+        "frames": [
+          {
+            "pixels": 1096,
+            "meanAlpha": 0.9996672391584371,
+            "maxAlpha": 1,
+            "bbox": [
+              124,
+              91,
+              162,
+              127
+            ],
+            "center": [
+              143,
+              109
+            ],
+            "materialPixels": 1043,
+            "materialRatio": 0.9516423357664233,
+            "materialEdgePixels": 85,
+            "frame": 1
+          },
+          {
+            "pixels": 1094,
+            "meanAlpha": 0.9998888769401727,
+            "maxAlpha": 1,
+            "bbox": [
+              124,
+              91,
+              162,
+              127
+            ],
+            "center": [
+              143,
+              109
+            ],
+            "materialPixels": 1042,
+            "materialRatio": 0.9524680073126143,
+            "materialEdgePixels": 85,
+            "frame": 5
+          },
+          {
+            "pixels": 1093,
+            "meanAlpha": 1,
+            "maxAlpha": 1,
+            "bbox": [
+              124,
+              91,
+              162,
+              127
+            ],
+            "center": [
+              143,
+              109
+            ],
+            "materialPixels": 1041,
+            "materialRatio": 0.9524245196706312,
+            "materialEdgePixels": 85,
+            "frame": 10
+          },
+          {
+            "pixels": 1094,
+            "meanAlpha": 0.9998888769401727,
+            "maxAlpha": 1,
+            "bbox": [
+              124,
+              91,
+              162,
+              127
+            ],
+            "center": [
+              143,
+              109
+            ],
+            "materialPixels": 1042,
+            "materialRatio": 0.9524680073126143,
+            "materialEdgePixels": 85,
+            "frame": 17
+          },
+          {
+            "pixels": 1023,
+            "meanAlpha": 0.7703984819734345,
+            "maxAlpha": 0.9294117647058824,
+            "bbox": [
+              124,
+              91,
+              161,
+              126
+            ],
+            "center": [
+              142.5,
+              108.5
+            ],
+            "materialPixels": 293,
+            "materialRatio": 0.28641251221896386,
+            "materialEdgePixels": 0,
+            "frame": 30
+          }
+        ]
+      }
+    }
+  ],
+  "failures": [],
+  "checks": {
+    "actualFullGamePage": true,
+    "actualEnemyInstances": true,
+    "actualKillEntries": {
+      "normal": "combat_damageEnemy",
+      "elite": "combat_damageEnemy",
+      "boss": "combat_damageEnemy",
+      "venom": "phase_enemy_processTurn -> venom DoT killed"
+    },
+    "frames": [
+      -1,
+      1,
+      5,
+      10,
+      17,
+      30
+    ]
+  }
+}

@@ -525,9 +525,10 @@ function getNewRunewordsOnPlacement(currentGrid, cellIndex, runeEntry, runewordD
  * @param {Object} game - 游戏实例（含 runeInventory / pendingFusions）
  * @param {Object} runeEntry - 要融合的符文 { id, level, uid? }
  * @param {Array}  runeDb - RUNE_DB
+ * @param {{deferSave?: boolean}} options - 编辑器提交时可延迟持久化，以便同一次应用只保存一次
  * @returns {{ ok: boolean, message: string, element?: string, count?: number }}
  */
-function fuseRuneIntoBoard(game, runeEntry, runeDb) {
+function fuseRuneIntoBoard(game, runeEntry, runeDb, options = {}) {
     if (!game || !runeEntry) {
         return { ok: false, message: '无效的符文或游戏实例' };
     }
@@ -542,29 +543,38 @@ function fuseRuneIntoBoard(game, runeEntry, runeDb) {
 
     const level = (typeof runeEntry.level === 'number' && runeEntry.level > 0) ? runeEntry.level : 1;
 
-    // 从 inventory 移除（按 uid 优先，否则按 id+level 第一个匹配）
-    if (Array.isArray(game.runeInventory) && game.runeInventory.length > 0) {
-        let removeIdx = -1;
-        if (runeEntry.uid) {
-            removeIdx = game.runeInventory.findIndex(r => r && r.uid === runeEntry.uid);
-        }
-        if (removeIdx === -1) {
-            removeIdx = game.runeInventory.findIndex(r => {
-                const id = getRuneId(r);
-                const lv = (typeof r === 'object' && typeof r.level === 'number') ? r.level : 1;
-                return id === runeId && lv === level;
-            });
-        }
-        if (removeIdx === -1) {
-            return { ok: false, message: '符文不在背包中' };
-        }
-        game.runeInventory.splice(removeIdx, 1);
-        if (game.saveData) game.saveData.runeInventory = game.runeInventory.slice();
-        if (typeof game.sys_saveData === 'function') game.sys_saveData();
+    // 提交点必须同时完成“从仓库扣一枚符文”和“写入一次融合结果”。
+    if (!Array.isArray(game.runeInventory)) {
+        return { ok: false, message: '符文仓库不可用' };
+    }
+    let removeIdx = -1;
+    if (runeEntry.uid) {
+        removeIdx = game.runeInventory.findIndex(r => r && r.uid === runeEntry.uid);
+    }
+    if (removeIdx === -1) {
+        removeIdx = game.runeInventory.findIndex(r => {
+            const id = getRuneId(r);
+            const lv = (typeof r === 'object' && typeof r.level === 'number') ? r.level : 1;
+            return id === runeId && lv === level;
+        });
+    }
+    if (removeIdx === -1) {
+        return { ok: false, message: '符文不在背包中' };
     }
 
     if (!Array.isArray(game.pendingFusions)) game.pendingFusions = [];
-    game.pendingFusions.push({ element, count: level, runeId, sourceLevel: level });
+    game.runeInventory.splice(removeIdx, 1);
+    if (game.saveData) game.saveData.runeInventory = game.runeInventory.slice();
+    game.pendingFusions.push({
+        element,
+        count: level,
+        runeId,
+        runeUid: runeEntry.uid || null,
+        sourceLevel: level,
+    });
+    if (options.deferSave !== true && typeof game.sys_saveData === 'function') {
+        game.sys_saveData();
+    }
 
     return { ok: true, message: `已融合 ${runeDef.name || runeId} → 钉板将赋予 ${level} 颗 ${element} 钉子`, element, count: level };
 }

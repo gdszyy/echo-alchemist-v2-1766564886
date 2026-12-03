@@ -1,0 +1,648 @@
+{
+  "desktop": {
+    "entry": {
+      "current": {
+        "name": "弹性",
+        "base": 13,
+        "power": 13,
+        "count": 4,
+        "attrs": [
+          [
+            "bounce",
+            2
+          ]
+        ],
+        "inner": []
+      },
+      "next": {
+        "name": "直击",
+        "base": 13,
+        "power": 13,
+        "count": 2,
+        "attrs": [],
+        "inner": []
+      },
+      "state": "本发",
+      "remaining": 3,
+      "burstsLeft": 0,
+      "slots": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "words": []
+    },
+    "viewport": {
+      "width": 1366,
+      "height": 900
+    },
+    "controls": [
+      {
+        "id": "cycleAmmo",
+        "w": 198,
+        "h": 113.90625,
+        "hit": true
+      },
+      {
+        "id": "chamber",
+        "w": 68,
+        "h": 113.90625,
+        "hit": true
+      },
+      {
+        "id": "runes",
+        "w": 68,
+        "h": 73.9375,
+        "hit": true
+      },
+      {
+        "id": "chamberGlass",
+        "w": 68,
+        "h": 43.953125,
+        "hit": true
+      }
+    ],
+    "inspection": "炮膛\n本发\n\n弹性，弹性 2 层，基础伤害 13，出膛伤害 13，连射 4 发\n\n下一次发射\n\n直击，无属性，基础伤害 13，出膛伤害 13，连射 2 发\n\n伤害刻度显示配方基础值。出膛时计入当前遗物和词条，命中时再结算目标防御、克制与暴击。\n返回战斗\n伤害分析\n技能装配",
+    "afterCycle": {
+      "current": {
+        "name": "直击",
+        "base": 13,
+        "power": 13,
+        "count": 2,
+        "attrs": [],
+        "inner": []
+      },
+      "next": {
+        "name": "弹性",
+        "base": 13,
+        "power": 13,
+        "count": 2,
+        "attrs": [
+          [
+            "bounce",
+            2
+          ]
+        ],
+        "inner": []
+      },
+      "state": "本发",
+      "remaining": 3,
+      "burstsLeft": 0,
+      "slots": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "words": []
+    },
+    "scheduler": [
+      {
+        "damage": 13,
+        "delay": 0,
+        "inner": null,
+        "inner2": null
+      },
+      {
+        "damage": 13,
+        "delay": 20,
+        "inner": null,
+        "inner2": null
+      }
+    ],
+    "firstImpact": {
+      "hpBefore": 9,
+      "hpAfter": -4,
+      "hpDamage": 13,
+      "requested": 13
+    },
+    "pageErrors": []
+  },
+  "touch": {
+    "entry": {
+      "current": {
+        "name": "弹性",
+        "base": 13,
+        "power": 13,
+        "count": 4,
+        "attrs": [
+          [
+            "bounce",
+            2
+          ]
+        ],
+        "inner": []
+      },
+      "next": {
+        "name": "直击",
+        "base": 13,
+        "power": 13,
+        "count": 2,
+        "attrs": [],
+        "inner": []
+      },
+      "state": "本发",
+      "remaining": 3,
+      "burstsLeft": 0,
+      "slots": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "words": []
+    },
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "controls": [
+      {
+        "id": "cycleAmmo",
+        "w": 165,
+        "h": 88.03125,
+        "hit": true
+      },
+      {
+        "id": "chamber",
+        "w": 64,
+        "h": 88.03125,
+        "hit": true
+      },
+      {
+        "id": "runes",
+        "w": 46,
+        "h": 49.015625,
+        "hit": true
+      },
+      {
+        "id": "chamberGlass",
+        "w": 46,
+        "h": 44.015625,
+        "hit": true
+      }
+    ],
+    "inspection": "炮膛\n本发\n\n弹性，弹性 2 层，基础伤害 13，出膛伤害 13，连射 4 发\n\n下一次发射\n\n直击，无属性，基础伤害 13，出膛伤害 13，连射 2 发\n\n伤害刻度显示配方基础值。出膛时计入当前遗物和词条，命中时再结算目标防御、克制与暴击。\n返回战斗\n伤害分析\n技能装配",
+    "overlayCloseDidNotFire": true,
+    "afterCycle": {
+      "current": {
+        "name": "直击",
+        "base": 13,
+        "power": 13,
+        "count": 2,
+        "attrs": [],
+        "inner": []
+      },
+      "next": {
+        "name": "弹性",
+        "base": 13,
+        "power": 13,
+        "count": 2,
+        "attrs": [
+          [
+            "bounce",
+            2
+          ]
+        ],
+        "inner": []
+      },
+      "state": "本发",
+      "remaining": 3,
+      "burstsLeft": 0,
+      "slots": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "words": []
+    },
+    "scheduler": [
+      {
+        "damage": 13,
+        "delay": 0,
+        "inner": null,
+        "inner2": null
+      },
+      {
+        "damage": 13,
+        "delay": 20,
+        "inner": null,
+        "inner2": null
+      }
+    ],
+    "firstImpact": {
+      "hpBefore": 9,
+      "hpAfter": -4,
+      "hpDamage": 13,
+      "requested": 13
+    },
+    "pageErrors": []
+  },
+  "nested": {
+    "entry": {
+      "current": {
+        "name": "套娃",
+        "base": 11,
+        "power": 14,
+        "count": 3,
+        "attrs": [
+          [
+            "cryo",
+            3
+          ],
+          [
+            "pyro",
+            2
+          ]
+        ],
+        "inner": [
+          6,
+          4
+        ]
+      },
+      "next": {
+        "name": "闪电",
+        "base": 7,
+        "power": 10,
+        "count": 1,
+        "attrs": [
+          [
+            "lightning",
+            2
+          ]
+        ],
+        "inner": []
+      },
+      "state": "本发",
+      "remaining": 4,
+      "burstsLeft": 0,
+      "slots": [
+        [
+          "rune_pyro_1",
+          1,
+          true
+        ],
+        [
+          "rune_venom_1",
+          1,
+          false
+        ],
+        [
+          "rune_cryo_2",
+          1,
+          false
+        ],
+        [
+          "rune_echo_1",
+          1,
+          false
+        ],
+        [
+          "rune_pierce_1",
+          2,
+          true
+        ],
+        [
+          "rune_overcharge_1",
+          1,
+          false
+        ],
+        [
+          "rune_bounce_1",
+          1,
+          false
+        ],
+        [
+          "rune_laser_1",
+          1,
+          false
+        ],
+        [
+          "rune_pyro_2",
+          1,
+          true
+        ]
+      ],
+      "words": [
+        "炎光剑影"
+      ]
+    },
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "controls": [
+      {
+        "id": "cycleAmmo",
+        "w": 165,
+        "h": 88.03125,
+        "hit": true
+      },
+      {
+        "id": "chamber",
+        "w": 64,
+        "h": 88.03125,
+        "hit": true
+      },
+      {
+        "id": "runes",
+        "w": 46,
+        "h": 49.015625,
+        "hit": true
+      },
+      {
+        "id": "chamberGlass",
+        "w": 46,
+        "h": 44.015625,
+        "hit": true
+      }
+    ],
+    "inspection": "炮膛\n本发\n\n套娃，冰霜 3 层、火焰 2 层，基础伤害 11，出膛伤害 14，连射 3 发，内芯依次为 套娃，基础伤害 6；穿透 2 层，基础伤害 4\n\n下一次发射\n\n闪电，闪电 2 层，基础伤害 7，出膛伤害 10，单发\n\n伤害刻度显示配方基础值。出膛时计入当前遗物和词条，命中时再结算目标防御、克制与暴击。\n返回战斗\n伤害分析\n技能装配",
+    "allNineTouchEdited": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ],
+    "runeEdit": {
+      "removed": null,
+      "restored": [
+        "rune_pierce_1",
+        2,
+        true
+      ],
+      "words": [
+        "炎光剑影"
+      ]
+    },
+    "overlayCloseDidNotFire": true,
+    "scheduler": [
+      {
+        "damage": 14,
+        "delay": 0,
+        "inner": 6,
+        "inner2": 4
+      },
+      {
+        "damage": 14,
+        "delay": 20,
+        "inner": 6,
+        "inner2": 4
+      },
+      {
+        "damage": 14,
+        "delay": 40,
+        "inner": 6,
+        "inner2": 4
+      }
+    ],
+    "inBurst": {
+      "current": {
+        "name": "套娃",
+        "base": null,
+        "power": 14,
+        "count": 3,
+        "attrs": [
+          [
+            "cryo",
+            3
+          ],
+          [
+            "pyro",
+            2
+          ]
+        ],
+        "inner": [
+          6,
+          4
+        ]
+      },
+      "next": {
+        "name": "闪电",
+        "base": 7,
+        "power": 10,
+        "count": 1,
+        "attrs": [
+          [
+            "lightning",
+            2
+          ]
+        ],
+        "inner": []
+      },
+      "state": "出膛",
+      "remaining": 1,
+      "burstsLeft": 2,
+      "slots": [
+        [
+          "rune_pyro_1",
+          1,
+          true
+        ],
+        [
+          "rune_venom_1",
+          1,
+          false
+        ],
+        [
+          "rune_cryo_2",
+          1,
+          false
+        ],
+        [
+          "rune_echo_1",
+          1,
+          false
+        ],
+        [
+          "rune_pierce_1",
+          2,
+          true
+        ],
+        [
+          "rune_overcharge_1",
+          1,
+          false
+        ],
+        [
+          "rune_bounce_1",
+          1,
+          false
+        ],
+        [
+          "rune_laser_1",
+          1,
+          false
+        ],
+        [
+          "rune_pyro_2",
+          1,
+          true
+        ]
+      ],
+      "words": [
+        "炎光剑影"
+      ]
+    },
+    "last": {
+      "current": {
+        "name": "闪电",
+        "base": 7,
+        "power": 10,
+        "count": 1,
+        "attrs": [
+          [
+            "lightning",
+            2
+          ]
+        ],
+        "inner": []
+      },
+      "next": null,
+      "state": "本发",
+      "remaining": 1,
+      "burstsLeft": 0,
+      "slots": [
+        [
+          "rune_pyro_1",
+          1,
+          true
+        ],
+        [
+          "rune_venom_1",
+          1,
+          false
+        ],
+        [
+          "rune_cryo_2",
+          1,
+          false
+        ],
+        [
+          "rune_echo_1",
+          1,
+          false
+        ],
+        [
+          "rune_pierce_1",
+          2,
+          true
+        ],
+        [
+          "rune_overcharge_1",
+          1,
+          false
+        ],
+        [
+          "rune_bounce_1",
+          1,
+          false
+        ],
+        [
+          "rune_laser_1",
+          1,
+          false
+        ],
+        [
+          "rune_pyro_2",
+          1,
+          true
+        ]
+      ],
+      "words": [
+        "炎光剑影"
+      ]
+    },
+    "empty": {
+      "current": null,
+      "next": null,
+      "state": "本发",
+      "remaining": 0,
+      "burstsLeft": 0,
+      "slots": [
+        [
+          "rune_pyro_1",
+          1,
+          true
+        ],
+        [
+          "rune_venom_1",
+          1,
+          false
+        ],
+        [
+          "rune_cryo_2",
+          1,
+          false
+        ],
+        [
+          "rune_echo_1",
+          1,
+          false
+        ],
+        [
+          "rune_pierce_1",
+          2,
+          true
+        ],
+        [
+          "rune_overcharge_1",
+          1,
+          false
+        ],
+        [
+          "rune_bounce_1",
+          1,
+          false
+        ],
+        [
+          "rune_laser_1",
+          1,
+          false
+        ],
+        [
+          "rune_pyro_2",
+          1,
+          true
+        ]
+      ],
+      "words": [
+        "炎光剑影"
+      ]
+    },
+    "firstImpact": {
+      "hpBefore": 9,
+      "hpAfter": -5.140000000000001,
+      "hpDamage": 14.14,
+      "requested": 14
+    },
+    "pageErrors": []
+  }
+}

@@ -27,3 +27,5 @@
 | `cb8324a`，同一 stash 的第三个父对象 | `assets/effects/shields/` 全部 280 张，`scripts/generate_defense_shield_membranes.py` 的变体生成和验证，`docs/work_items/active/REQ-20260629-shield-impact-v2.md` 的验收记录。工作项记为 Verified，记录使用已批准的位图源派生变体。 |
 
 找到的早期方案可用来区分版本。6 月 25 日单独的 `bf62d74` 分支在 Canvas 定向曲面上加 Pixi 辉光。6 月 27 日的[三族月牙图](june-membranes.png)使用玻璃、水流和树纹三套素材，一次挑多层合成；普通月牙图与 12 月早期位图对照用到的资源同源。6 月 29 日改用完整盾膜和按来向裁切的遮罩，还明确停用了命中时继续叠画旧宽波前的路径。
+
+[三组原件的认样总览](june-originals-preview.png)并排展示了五种单体魔像、八位首领和七种盾膜。魔像的十一种复合形态见上方全图。

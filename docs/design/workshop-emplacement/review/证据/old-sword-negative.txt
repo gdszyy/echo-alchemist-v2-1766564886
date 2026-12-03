@@ -1,0 +1,1 @@
+Rejected injected old sword display; script line 53 matched assert action in labels[i] and action in visible[i], (visible, labels); old text seen while expected single sword.

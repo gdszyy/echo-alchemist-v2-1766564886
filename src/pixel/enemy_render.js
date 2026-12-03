@@ -15,14 +15,18 @@
  */
 import { RAMPS, INK, UI } from './palette.js';
 import { getEnemySprite, hasEnemyArchetype } from './enemy_sprites.js';
-import { getIcon, getAffixIcon, AFFIX_STYLE } from './icons.js';
+import { getIcon } from './icons.js';
 import { getPixelTextCanvas } from './pixel_font.js';
 import { drawDefenseContacts } from './enemy_defenses.js';
+import { drawEnemyStates } from './enemy_states.js';
 import { drawEquipment } from './enemy_abilities.js';
+import { getBossPlates } from './enemy_boss_plates.js';
+import { graftEnemySprite } from './enemy_grafts.js';
 import { getRetinueSprite } from './enemy_retinue.js';
 import { hash2 } from './raster.js';
 
 const _silhouette = new WeakMap();
+const lastLivingBody = new WeakMap();
 
 function makeCanvas(w, h) {
     if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(w, h);
@@ -75,6 +79,37 @@ function archetypeOf(enemy) {
     return 'residue';
 }
 
+function resolveBody(enemy, scale) {
+    const w = Math.max(8, Math.round((enemy.width - 2) * scale));
+    const isWheel = enemy.type === 'boss' && enemy.bossType === 'ouroboros';
+    const wheelRadius = enemy.collisionData?.radius || enemy.width * .4;
+    const wheelThickness = enemy.collisionData?.thickness || enemy.height * .2;
+    const h = isWheel ? Math.round((wheelRadius * 2 + wheelThickness) * scale) + 4
+        : Math.max(8, Math.round((enemy.height - 2) * scale));
+    const seed = Math.floor((enemy.visualSeed || .37) * 9973);
+    const arch = archetypeOf(enemy);
+    const plates = enemy.type === 'boss' ? getBossPlates(enemy, w, h) : null;
+    const base = plates || getRetinueSprite(enemy, w, h, seed) || getEnemySprite({
+        archetype: arch, w, h, seed, elite: enemy.type === 'elite' || !!enemy.isElite,
+        theme: enemy.bossType || enemy.bossId
+    });
+    return {sprite:graftEnemySprite(enemy, base, arch), w, h, isWheel, seed};
+}
+
+/** The exact unlabelled body drawn while alive, retained as a source for material fracture at death. */
+export function captureEnemyDeathBody(enemy, scale) {
+    if (!enemy || !(enemy.width > 0 && enemy.height > 0)) return null;
+    if (!(scale > 0 && Number.isFinite(scale))) {
+        const game = globalThis.window?.game;
+        scale = (game?.ctx?.canvas?.width / game?.width) || 2 / 3;
+    }
+    const last = lastLivingBody.get(enemy);
+    const dying = !enemy.active || enemy.hp <= 0;
+    if (dying && last) return {canvas:last.sprite, worldWidth:last.w / last.scale, worldHeight:last.h / last.scale};
+    const {sprite, w, h} = resolveBody(enemy, scale);
+    return {canvas:sprite, worldWidth:w / scale, worldHeight:h / scale};
+}
+
 function digits(g, text, x, y, color, font = '5x7', align = 'left') {
     const c = getPixelTextCanvas(String(text), { font, color, outline: INK });
     let px = x;
@@ -106,21 +141,12 @@ function defenseItems(enemy) {
     return items;
 }
 
-const BASE_ONLY = new Set(['heavyArmor', 'deflectionWard', 'echoRelay', 'prism', 'hive', 'siege', 'carrier', 'gravityWell']);
-
-function sideIcons(enemy, defenses) {
+function sideIcons(enemy) {
     const out = [];
     const t = enemy.temp || 0;
     if (t >= 24) out.push(getIcon('flame', 'fire', { dim: t < 34 }));
     else if (t <= -24) out.push(getIcon('snow', 'ice', { dim: t > -34 }));
     if ((enemy.venomStacks || 0) > 0) out.push({ icon: getIcon('drop', 'venom'), n: enemy.venomStacks });
-    for (const a of enemy.affixes || []) {
-        if (BASE_ONLY.has(a) || !AFFIX_STYLE[a]) continue;
-        if (defenses.some(item => item.kind === a)) continue;
-        if (a === 'runeBearer' || a === 'adaptiveRune') continue;
-        const ic = getAffixIcon(a);
-        if (ic) out.push(ic);
-    }
     return out;
 }
 
@@ -140,14 +166,10 @@ export function pxDrawEnemy(ctx, enemy) {
     const cyL = enemy.pos.y + (enemy.bumpOffsetY || 0) + (enemy._blastOffsetY || 0);
     const cx = m.a * cxL + m.c * cyL + m.e;
     const cy = m.b * cxL + m.d * cyL + m.f;
-    const wA = Math.max(8, Math.round((enemy.width - 2) * s));
-    const isWheel = enemy.type === 'boss' && enemy.bossType === 'ouroboros';
-    const wheelRadius = enemy.collisionData?.radius || enemy.width * 0.4;
-    const wheelThickness = enemy.collisionData?.thickness || enemy.height * 0.2;
-    const hA = isWheel ? Math.round((wheelRadius * 2 + wheelThickness) * s) + 4
-        : Math.max(8, Math.round((enemy.height - 2) * s));
+    const body = resolveBody(enemy, s);
+    const {sprite, w:wA, h:hA, isWheel, seed} = body;
+    body.scale=s; lastLivingBody.set(enemy,body);
     const now = performance.now();
-    const seed = Math.floor((enemy.visualSeed || 0.37) * 9973);
 
     // 整像素动态
     let dx = 0;
@@ -166,11 +188,7 @@ export function pxDrawEnemy(ctx, enemy) {
         lift = Math.round(Math.min(hA * 0.42, (18 + (enemy._jumpFxRows || 1) * 5) * s) * arc);
     }
 
-    const arch = archetypeOf(enemy);
     const elite = enemy.type === 'elite' || !!enemy.isElite;
-    const theme = enemy.bossType || enemy.bossId;
-    const sprite = getRetinueSprite(enemy, wA, hA, seed)
-        || getEnemySprite({ archetype: arch, w: wA, h: hA, elite, seed, theme });
     const bx = Math.round(cx - wA / 2) + dx;
     const by = Math.round(cy - hA / 2) + dy - lift;
 
@@ -251,6 +269,7 @@ export function pxDrawEnemy(ctx, enemy) {
 
     const quality = globalThis.window?.game?.perfQualityLevel || 'high';
     drawEquipment(ctx, enemy, bx, by, wA, hA, frozen ? 0 : now, quality, s);
+    drawEnemyStates(ctx, enemy, bx, by, wA, hA, s, quality);
     drawDefenseContacts(ctx, enemy, bx, by, wA, hA, quality);
 
     // ── 读数 ──
@@ -258,7 +277,7 @@ export function pxDrawEnemy(ctx, enemy) {
         const hpTxt = fmt(enemy.displayHp);
         const dropping = (enemy.displayHp - enemy.hp) > 0.5;
         const elevated = enemy.baseArchetype === 'carrier' || isWheel;
-        const hpY = elevated ? by + Math.round(hA * (isWheel ? .5 : .30)) - 4 : by + hA - (elite || enemy.type === 'boss' ? 13 : 9);
+        const hpY = elevated ? by + Math.round(hA * (isWheel ? .5 : .30)) - 4 : by + hA - (elite || enemy.type === 'boss' ? 11 : 9);
         digits(ctx, hpTxt, Math.round(cx) + dx, hpY, dropping ? RAMPS.blood[5] : UI.textMain, '5x7', 'center');
         if (elite || enemy.type === 'boss') {
             const barW = elevated ? Math.round(wA * .38) : wA - 8;
@@ -280,7 +299,7 @@ export function pxDrawEnemy(ctx, enemy) {
         ly += 10;
     });
     // 右侧列：状态 + 词条
-    const side = sideIcons(enemy, defenses);
+    const side = sideIcons(enemy);
     const maxSide = Math.max(1, Math.floor((hA - 12) / 10));
     side.slice(0, maxSide).forEach((it, i) => {
         const iy = by + 2 + i * 10;
@@ -316,4 +335,5 @@ export function pxDrawEnemy(ctx, enemy) {
         ctx.drawImage(getIcon(iconName, ramp), ix, iy);
     }
     ctx.restore();
+    enemy._echoRippleEffect?.draw(ctx);
 }

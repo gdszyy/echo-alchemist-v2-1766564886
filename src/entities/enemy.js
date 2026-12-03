@@ -26,6 +26,7 @@ import { resolveDynamicEnemyOverlayPaths, resolveEnemyVisualAsset } from '../dat
 import { getBossVulnerabilityOverlayPath, resolveBossVulnerabilityStateId } from '../data/boss_vulnerability_assets.js';
 import { isPixelArtMode } from '../render/art_mode.js';
 import { pxDrawEnemy } from '../pixel/enemy_render.js';
+import { showEnemyTransfer } from '../pixel/enemy_links.js';
 
 const TELEGRAPH_ICON_AFFIX_BY_KEY = {
     devourer_maw: 'devour',
@@ -1958,6 +1959,7 @@ class Enemy {
         while (targets.length > 0 && shocked < targetCount) {
             const index = Math.floor(Math.random() * targets.length);
             const target = targets.splice(index, 1)[0];
+            showEnemyTransfer(game, this, target, 'shock');
             const damage = Math.max(1, Math.floor(cfg.teslaShockDamage || 1));
             if (typeof target.takeDamage === 'function') {
                 const result = target.takeDamage(damage, { config: { lightning: 1, _teslaShock: true }, pos: this.pos }, true);
@@ -2117,6 +2119,7 @@ class Enemy {
             + (this.berserked ? Math.max(0, Math.floor(cfg.frostSeamBerserkDurationBonus || 0)) : 0)
             + (options.landing ? 1 : 0)
         );
+        showEnemyTransfer(game, this, target, 'frost');
         target.frostSeamTurns = Math.max(target.frostSeamTurns || 0, duration);
         target._glaciesFrostSeamReduction = Math.max(0, Math.min(0.85, cfg.frostSeamDamageReduction ?? 0.35));
         target._glaciesFrostSeamPulseTimer = Math.max(target._glaciesFrostSeamPulseTimer || 0, 24);
@@ -2331,6 +2334,7 @@ class Enemy {
             bursts++;
             for (const target of targets) {
                 this._markViridisSporeTarget(target);
+                showEnemyTransfer(game, this, target, 'spore');
                 target._grantLivingArmor(this.maxHp, cfg.sporeArmorStackMult || 1.1);
                 target._viridisSporePulseTimer = Math.max(target._viridisSporePulseTimer || 0, 22);
                 granted++;
@@ -2474,6 +2478,7 @@ class Enemy {
         for (const target of prey) {
             const cell = this._findChimeraPullCell(game, target);
             if (!cell) continue;
+            showEnemyTransfer(game, target, this, 'pull');
             target.pos.x = cell.x;
             target.dropTargetY = cell.y;
             target._chimeraPulledTimer = Math.max(target._chimeraPulledTimer || 0, 18);
@@ -2557,6 +2562,7 @@ class Enemy {
             victim.active = false;
             victim.hp = 0;
             devoured++;
+            showEnemyTransfer(game, victim, this, 'devour');
             this.devourerFeedStacks = Math.min(99, (this.devourerFeedStacks || 0) + 1);
             if (typeof game?.spawn_addScore === 'function') game.spawn_addScore(victim.maxHp || 0);
             if (typeof game?.spawn_createParticle === 'function') {
@@ -2974,6 +2980,7 @@ class Enemy {
             victim.active = false;
             victim.hp = 0;
             devoured++;
+            showEnemyTransfer(game, victim, this, (victim.temp || 0) < 0 ? 'coldFeed' : 'hotFeed');
             this.chimeraFeedStacks = Math.min(99, (this.chimeraFeedStacks || 0) + 1);
             if (typeof game?.spawn_addScore === 'function') game.spawn_addScore(victim.maxHp || 0);
             if (typeof game?.spawn_createParticle === 'function') {
@@ -3401,6 +3408,7 @@ class Enemy {
                             );
                         }
                         game.spawn_createFloatingText(other.pos.x, other.pos.y - 20, `❤️+${healAmt}`, '#f472b6');
+                        showEnemyTransfer(game, this, other, 'heal');
                         healedCount++;
                     }
                 });
@@ -3445,6 +3453,7 @@ class Enemy {
                      this.maxHp += absorbMax;
                      this.hp += absorbHp;
                      victim.affixes.forEach(af => { if (!this.affixes.includes(af)) this.affixes.push(af); });
+                     showEnemyTransfer(game, victim, this, 'devour');
                      const damageResult = victim.takeDamage(99999);
                      if (damageResult.killed) game.spawn_addScore(absorbMax);
                      game.spawn_createFloatingText(this.pos.x, this.pos.y - 40, '吞噬', '#ef4444');
@@ -3673,6 +3682,7 @@ class Enemy {
                             );
                         }
                         game.spawn_createFloatingText(other.pos.x, other.pos.y - 20, `❤️+${healAmt}`, '#f472b6');
+                        showEnemyTransfer(game, this, other, 'heal');
                         healedCount++;
                     }
                 });
@@ -3703,6 +3713,7 @@ class Enemy {
                     victim.affixes.forEach(af => {
                         if (!this.affixes.includes(af)) this.affixes.push(af);
                     });
+                    showEnemyTransfer(game, victim, this, 'devour');
                     const damageResult = victim.takeDamage(99999);
                     if (damageResult.killed) game.spawn_addScore(absorbMax);
                     game.spawn_createFloatingText(this.pos.x, this.pos.y - 40, "DEVOUR!", "#ef4444");
@@ -8831,16 +8842,18 @@ class Enemy {
             const mikroCfg = CONFIG.balance.bossConfigs && CONFIG.balance.bossConfigs.mikro;
             const reductionPerClone = mikroCfg ? mikroCfg.cloneDamageReductionPerClone : 0.10;
             const reductionMax = mikroCfg ? mikroCfg.cloneDamageReductionMax : 0.50;
-            const cloneCount = game.enemies.filter(e => e.active && (
+            const linkedClones = game.enemies.filter(e => e.active && (
                 e.isClone
                 || e.bossOwnerId === 'mikro'
                 || (Array.isArray(e.bossMechanicTags) && e.bossMechanicTags.includes('fissionLink'))
-            )).length;
+            ));
+            const cloneCount = linkedClones.length;
             if (cloneCount > 0) {
                 const damageReduction = Math.min(cloneCount * reductionPerClone, reductionMax);
                 actualDamage *= (1 - damageReduction);
                 // 显示减伤视觉反馈（限制频率）
                 if (!this._cloneReductionTimer || this._cloneReductionTimer <= 0) {
+                    for (const clone of linkedClones.slice(0, 3)) showEnemyTransfer(game, clone, this, 'fission');
                     this._cloneReductionTimer = 8; // 8帧内不重复显示
                     const pct = Math.round(damageReduction * 100);
                     game.spawn_createFloatingText(this.pos.x, this.pos.y - 35, `🧬-${pct}%`, '#c084fc');
@@ -9073,7 +9086,9 @@ class Enemy {
             this.releasePersistentEffects();
 
             // --- [B2] Boss 专属死亡爆炸粒子 ---
-            if (this.type === 'boss' && this.bossType && typeof game !== 'undefined') {
+            // @perf-impact: pixel deaths already draw their material-specific shell breakup.
+            // The legacy mist is nearly a body-width per particle and would cover those fragments.
+            if (this.type === 'boss' && this.bossType && typeof game !== 'undefined' && !isPixelArtMode()) {
                 // Boss 颜色映射（与 spawn_system.js 保持一致）
                 const BOSS_DEATH_COLORS = {
                     ignis:    '#f97316',
@@ -11961,6 +11976,7 @@ class Enemy {
                 game.sys_determineEnemyReward(larva, false);
             }
             if (typeof larva.initSprite === 'function') larva.initSprite();
+            showEnemyTransfer(game, host, larva, 'hatch');
             game.enemies.push(larva);
             game.spawn_createParticle(p.x, p.y, '#a3e635', 'mist');
             game.spawn_createFloatingText(host.pos.x, host.pos.y - 50, '🥚孵化', '#a3e635');
@@ -12147,6 +12163,7 @@ class Enemy {
                 game.sys_determineEnemyReward(drone, false);
             }
             if (typeof drone.initSprite === 'function') drone.initSprite();
+            showEnemyTransfer(game, host, drone, 'launch');
             game.enemies.push(drone);
             game.spawn_createParticle(p.x, p.y, '#38bdf8', 'spark');
             game.spawn_createFloatingText(host.pos.x, host.pos.y - 50, '投放', '#38bdf8', 12);
@@ -12214,6 +12231,7 @@ class Enemy {
             }
 
             if (didEcho) {
+                showEnemyTransfer(game, spire, other, 'relay');
                 other._echoedThisTurn = true;
                 triggered++;
             }

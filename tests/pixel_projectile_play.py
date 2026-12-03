@@ -3,7 +3,6 @@ import argparse
 import base64
 import json
 from pathlib import Path
-from time import monotonic
 
 from playwright.sync_api import sync_playwright
 
@@ -72,12 +71,22 @@ def main():
         box = page.locator('#gameCanvas').bounding_box()
         def point(fx, fy):
             return (box['x']+box['width']*fx, box['y']+box['height']*fy)
-        end = monotonic() + 130
-        while page.evaluate('()=>game.phase==="gathering"') and monotonic()<end:
-            if page.evaluate('()=>!game.dropBalls.length&&!game.energyOrbs.length&&!game.isWheelSpinning'):
-                page.mouse.click(*point(.48,.32))
-            page.wait_for_timeout(400)
-        page.wait_for_function('()=>game.phase==="combat" && game.ammoQueue.length>0')
+        page.wait_for_function('''()=>game.workshopState?.active
+            && ['choice','ready'].includes(game.workshopState.status)''')
+        grind = page.locator('#workshop-hud [data-workshop-action="grind"]')
+        if grind.is_visible():
+            grind.click()
+        page.mouse.click(*point(.48,.32))
+        page.wait_for_function('''()=>game.workshopState?.status==="ready"
+            && Number.isFinite(game.workshopState.launchX)''')
+        page.locator('#workshop-hud [data-workshop-action="launch"]').click()
+        page.wait_for_function('()=>game.workshopState?.status==="settled"',timeout=70000)
+        assert page.evaluate('()=>game.phase') == 'gathering'
+        results = page.locator('#workshop-hud .workshop-results .workshop-result')
+        results.first.wait_for(state='visible')
+        assert results.count() == page.evaluate('()=>game.ammoQueue.length')
+        page.locator('#workshop-hud [data-workshop-action="emplace"]').click()
+        page.wait_for_function('()=>game.phase==="combat" && game.ammoQueue.length>0',timeout=70000)
         page.wait_for_function("""async()=> (await import('/src/combat/ammo_magazine.js')).canAimCombatShot(game)""",timeout=35000)
         box = page.locator('#gameCanvas').bounding_box()
         # Start the read-only observer before the actual drag; retain its Promise handle.

@@ -382,6 +382,18 @@ for (const subsystem of _subsystems) {
 - Pinboard fusion still changes gathering peg attributes only; it must not directly activate 3x3 launcher runewords or bypass `parseRuneGrid()`.
 - Module editor actions that rebuild the board after fusion, unequip, or component replacement should refresh `_ui_updatePinboardFusionDisplay()` when the launcher is visible, especially in PC sidebar mode.
 
+## 2026-12-03 Pinboard Editor Transaction Contract
+
+- `src/ui/workshop_editor.js` owns the snapshot/transaction helpers. An editor session may preview equip, replace, remove, or rune fusion, but the formal `currentModuleLayout`, `ownedModuleComponents`, `runeInventory`, and `pendingFusions` remain unchanged until `_moduleEditor_commitChanges()` runs.
+- The editor is available only at `sys_getRunSavePoint() === 'gathering_idle'` in the gathering phase. Launching, live drop balls, active sessions, and settled ammo are not editable entry points.
+- Component inventory shown in the editor must be filtered through `getAvailableComponentChoices()` for the selected slot. Selecting a component only updates `pendingOperation`; selecting a rune only updates `_moduleEditorRunePreview`. Neither path may rebuild the board, save, or consume a UID/rune.
+- `应用到钉盘` is the sole primary apply action. It must be idempotent against repeated clicks, write one complete layout/inventory transaction, refresh the board once, and then persist the rune state through `sys_saveRunState()` and `sys_saveData()`.
+- Legal empty active slots are valid editor outcomes. `_moduleEditor_validateBeforeStart()` must validate ownership/reference integrity without requiring every active slot to be occupied.
+- Cancel, Back, Escape, refresh, and any editor opened without a confirmed apply must preserve formal slots, component UIDs, permanent runes, rarity, random reward positions, selected marbles, drop-row positions, ammo, and save data. `ui_hideModuleEditor()` is non-mutating by itself.
+- The live canvas remains the primary preview. Slot selection is mirrored by the canvas target outline; candidate placement and fusion target rings use the existing canvas overlay. The DOM work surface may show compact slot choices, legal inventory, and one selected-item detail block, but must not stack picker/modal layers.
+- `src/styles/workshop_editor.css` is the dedicated editor skin. On narrow screens the work surface is a single-column bottom region with vertical scrolling only, no horizontal page scroll, 44px minimum interactive targets, native buttons/ARIA state, Escape cancel, and focus restoration to the opener.
+- Regression entry points: `tests/workshop_editor_transaction.mjs`, `tests/workshop_editor_ui_contract.mjs`, and `tests/workshop_editor_browser.mjs`.
+
 ## 2026-06-26 Gathering Energy Target Coordinates
 
 - Canvas effects must not use raw `getBoundingClientRect()` viewport coordinates as in-game coordinates. Convert DOM target centers through `ui_getCanvasPointForElement()` before passing them to `EnergyOrb`, particles, shockwaves, or other canvas-space visuals.

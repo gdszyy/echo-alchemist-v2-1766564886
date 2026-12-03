@@ -77,6 +77,11 @@ def run(url, output):
         assert page.evaluate(PEGS) == pegs, 'A new-format checkpoint changed the board'
         record['newSaveViewport'] = page.evaluate('()=>JSON.parse(localStorage.getItem("echo_alchemist_run_state")).worldViewport')
         assert record['newSaveViewport']['width'] == original['world'][0]
+        page.wait_for_function('''()=>game.workshopState?.active
+            && ['choice','ready'].includes(game.workshopState.status)''')
+        grind = page.locator('#workshop-hud [data-workshop-action="grind"]')
+        if grind.is_visible():
+            grind.tap()
         # Record the public drop event's starting positions without adding a physics tick.
         observed = page.evaluate_handle("""() => {
             let resolve;
@@ -89,10 +94,45 @@ def run(url, output):
             return {result};
         }""")
         rect = page.locator('#gameCanvas').bounding_box()
-        page.touchscreen.tap(rect['x'] + rect['width'] * .66, rect['y'] + rect['height'] * .34)
+        landing_x = .66 * original['world'][0]
+        landing = page.evaluate("""fx => {
+            const canvas = document.querySelector('#gameCanvas');
+            const r = canvas.getBoundingClientRect();
+            for (const fy of [.28,.27,.26,.25,.29,.24]) {
+                const x = r.x + r.width * fx, y = r.y + r.height * fy;
+                if ([y-4,y,y+4].every(sampleY => document.elementFromPoint(x,sampleY) === canvas))
+                    return [x,y];
+            }
+            return null;
+        }""", .66)
+        assert landing, [rect, page.evaluate("""() => ({
+            phase:game.phase,status:game.workshopState?.status,
+            hud:document.querySelector('#workshop-hud')?.getBoundingClientRect().toJSON()
+        })""")]
+        page.touchscreen.tap(*landing)
+        page.wait_for_function('''(x)=>game.workshopState?.status==="ready"
+            && Math.abs(game.workshopState.launchX-x)<2''',arg=landing_x)
+        launch = page.locator('#workshop-hud [data-workshop-action="launch"]')
+        page.wait_for_function("""() => {
+            const button=document.querySelector('#workshop-hud [data-workshop-action="launch"]');
+            if(!button) return false;
+            const r=button.getBoundingClientRect();
+            return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2) === button;
+        }""")
+        launch_box = launch.bounding_box()
+        page.touchscreen.tap(launch_box['x'] + launch_box['width'] / 2,
+                             launch_box['y'] + launch_box['height'] / 2)
+        page.wait_for_function(
+            '()=>["launched","settled"].includes(game.workshopState?.status)')
         page.wait_for_function('()=>game.dropBalls.length>0')
         xs = record['threeDropX'] = observed.evaluate('w=>w.result')
         assert len(xs) == 3 and abs(sum(xs) / 3 - .66 * original['world'][0]) < 4, xs
+        page.wait_for_function('()=>game.workshopState?.status==="settled"',timeout=70000)
+        assert page.evaluate('()=>game.phase') == 'gathering'
+        results = page.locator('#workshop-hud .workshop-results .workshop-result')
+        results.first.wait_for(state='visible')
+        assert results.count() == 3
+        page.locator('#workshop-hud [data-workshop-action="emplace"]').tap()
         page.wait_for_function('()=>game.phase==="combat"',timeout=70000)
         record['combatBeforeSecondRotation'] = page.evaluate(OBSERVE)
         page.set_viewport_size(PORTRAIT)

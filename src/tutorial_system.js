@@ -95,7 +95,7 @@ const TUTORIAL_STEPS = [
             <p class="mt-2">${coarsePointer
                 ? '轻触一张遗物卡可先预览详情，<strong>再次轻触</strong>即可确认选择。'
                 : '<strong>单击</strong>任意一张遗物卡即可确认选择。'}</p>
-            <p class="mt-2">确认后会自动开启<strong>杂色弹珠包</strong>，并直接进入研磨阶段。</p>
+            <p class="mt-2">确认后会开启<strong>待加工弹珠包</strong>，进入研磨台等待你选位投珠。</p>
             <p class="mt-2 text-cyan-300/80 text-xs">💡 不同遗物组合可以产生强大的协同效果</p>
         `,
         position: 'bottom-fixed',   // 特殊值：固定在屏幕底部，不跟随高亮元素
@@ -114,13 +114,10 @@ const TUTORIAL_STEPS = [
         phase: 'gathering',
         targetId: null,
         highlightSelector: null,
-        title: '研磨阶段',
+        title: '先选落点，再确认',
         content: `
-            <p>点击画布<strong>上方约 85% 的研磨区域</strong>投入弹珠，让它在钉盘中弹跳。</p>
-            <p class="mt-2">每枚弹珠会根据碰撞到的钉子属性，<strong>装载对应的子弹效果</strong>。</p>
-            <p class="mt-2"><strong>💡 提示：左右倾斜手机可以让弹珠向左或向右移动。</strong></p>
-            <p class="mt-2">三枚弹珠全部装载完毕后，自动进入<strong>战斗阶段</strong>！</p>
-            <p class="mt-2 text-amber-300/80 text-xs">👆 现在试着点击上方区域投入弹珠吧！</p>
+            <p><strong>点盘面</strong>移动青色竖线，这一步不会投下。</p>
+            <p class="mt-1">想改钉子可点下方<strong>「编辑钉板」</strong>；确认后再按<strong>「投下 3 枚」</strong>。</p>
         `,
         position: 'bottom-fixed',   // 固定在底部，不遮挡钉板
         noOverlay: true,            // 取消遮罩，让玩家能操作
@@ -139,13 +136,9 @@ const TUTORIAL_STEPS = [
         phase: 'combat',
         targetId: null,
         highlightSelector: null,
-        title: '战斗阶段 — 发射子弹！',
+        title: '瞄准并开火',
         content: `
-            <p>弹珠装载完毕，进入<strong>战斗阶段</strong>！</p>
-            <p class="mt-2"><strong>🎯 如何发射子弹：</strong></p>
-            <p class="mt-1 text-cyan-300">在画布上<strong>按住并拖拽</strong>，瞄准敌人后<strong>松手</strong>即可发射。</p>
-            <p class="mt-2 text-amber-300/80 text-xs">💡 拖拽方向决定发射角度，消灭所有敌人后进入下一回合</p>
-            <p class="mt-1 text-red-300/80 text-xs">⚠️ 若敌人到达底部，游戏结束！</p>
+            <p>炮膛中是本发，斜轨上是下一发。<strong>按住战场拖动，松手开火。</strong></p>
         `,
         position: 'bottom-fixed',
         noOverlay: true,
@@ -457,7 +450,7 @@ export const tutorial_system = {
      * @private
      */
     _tutorial_removeDOM() {
-        ['tutorial-overlay', 'tutorial-highlight', 'tutorial-card', 'tutorial-launch-guide'].forEach(id => {
+        ['tutorial-overlay', 'tutorial-highlight', 'tutorial-card'].forEach(id => {
             const el = document.getElementById(id);
             if (el) el.remove();
         });
@@ -477,17 +470,23 @@ export const tutorial_system = {
 
         this._tutorial_cleanupListeners();
         this._tutorialStepIndex = index;
-        // 移除上一步可能残留的钉盘引导框
-        const oldGuide = document.getElementById('tutorial-launch-guide');
-        if (oldGuide) oldGuide.remove();
-
+        if (this._tutorialCardEl) this._tutorialCardEl.style.display = 'block';
+        const isGatheringStep = step.id === 'gathering_intro';
+        this._tutorialCardEl?.classList.toggle('is-gathering-compact', isGatheringStep || step.id === 'combat_intro');
+        this._tutorialCardEl?.classList.toggle('is-combat-hint', step.id === 'combat_intro');
         this._tutorial_updateCard(step, index);
         this._tutorial_updateHighlight(step);
         this._tutorial_positionCard(step);
 
-        // 研磨阶段引导：在钉盘顶部创建点击引导框
-        if (step.id === 'gathering_intro') {
-            this._tutorial_createLaunchGuide();
+        if (isGatheringStep) this._tutorial_bindGatheringFeedback();
+        if (step.id === 'combat_intro') {
+            const stage = document.getElementById('game-container');
+            if (stage && typeof ResizeObserver === 'function') {
+                const observer = new ResizeObserver(() => this._tutorial_positionCard(step));
+                observer.observe(stage);
+                observer.observe(this._tutorialCardEl);
+                this._tutorialUnsubscribers.push(() => observer.disconnect());
+            }
         }
 
         if (step.waitForEvent) {
@@ -496,67 +495,30 @@ export const tutorial_system = {
     },
 
     /**
-     * @method _tutorial_createLaunchGuide
-     * @description 在钉盘顶部创建动态引导框，提示玩家点击上方区域投入弹珠。
-     * 引导框占据 canvas 高度的上 85%（与 gathering 输入判断一致）。
+     * @method _tutorial_bindGatheringFeedback
+     * @description 研磨教程只保留一块小提示；投下后换成观察碰钉，结算时让位给结果区。
      * @private
      */
-    _tutorial_createLaunchGuide() {
-        const canvas = document.querySelector('canvas');
-        if (!canvas) return;
-        const rect = canvas.getBoundingClientRect();
-        const guideH = rect.height * 0.85;
-
-        const guide = document.createElement('div');
-        guide.id = 'tutorial-launch-guide';
-        guide.style.cssText = `
-            position: fixed;
-            left: ${rect.left}px;
-            top: ${rect.top}px;
-            width: ${rect.width}px;
-            height: ${guideH}px;
-            border: 2.5px dashed rgba(251,191,36,0.85);
-            border-radius: 12px;
-            pointer-events: none;
-            z-index: 9998;
-            box-sizing: border-box;
-            animation: tutorial-pulse-border 1.2s ease-in-out infinite;
-        `;
-
-        // 内部文字提示
-        guide.innerHTML = `
-            <div style="
-                position: absolute;
-                bottom: 10px;
-                left: 50%;
-                transform: translateX(-50%);
-                background: rgba(15,23,42,0.85);
-                color: #fbbf24;
-                font-size: 12px;
-                font-weight: 700;
-                padding: 4px 14px;
-                border-radius: 20px;
-                white-space: nowrap;
-                font-family: 'Noto Serif TC', serif;
-                letter-spacing: 0.05em;
-                pointer-events: none;
-            ">点击此区域投入弹珠 ↓</div>
-        `;
-
-        // 注入脉冲动画 CSS（如果尚未注入）
-        if (!document.getElementById('tutorial-launch-guide-style')) {
-            const style = document.createElement('style');
-            style.id = 'tutorial-launch-guide-style';
-            style.textContent = `
-                @keyframes tutorial-pulse-border {
-                    0%, 100% { border-color: rgba(251,191,36,0.85); box-shadow: 0 0 0 0 rgba(251,191,36,0); }
-                    50% { border-color: rgba(251,191,36,1); box-shadow: 0 0 0 6px rgba(251,191,36,0.15); }
-                }
-            `;
-            document.head.appendChild(style);
-        }
-
-        document.body.appendChild(guide);
+    _tutorial_bindGatheringFeedback() {
+        const update = status => {
+            const card = this._tutorialCardEl;
+            if (!card) return;
+            if (status === 'settled') {
+                card.style.display = 'none';
+                return;
+            }
+            card.style.display = 'block';
+            const title = document.getElementById('tutorial-title');
+            const content = document.getElementById('tutorial-content');
+            if (title) title.textContent = '观察碰钉';
+            if (content) {
+                content.innerHTML = '<p>弹珠碰到<strong>元素钉</strong>会加属性；<strong>连射进度</strong>攒满才多打 1 发。</p>';
+            }
+        };
+        this._tutorialUnsubscribers.push(
+            eventBus.on('workshop:launched', () => update('launched')),
+            eventBus.on('workshop:settled', () => update('settled')),
+        );
     },
 
     /**
@@ -739,19 +701,73 @@ export const tutorial_system = {
 
         const vw = window.innerWidth;
         const vh = window.innerHeight;
-        const cardWidth = Math.min(340, vw * 0.9);
+        const isGathering = step.id === 'gathering_intro';
+        const stageRect = document.getElementById('game-container')?.getBoundingClientRect();
+        const cardWidth = isGathering
+            ? Math.min(228, Math.max(180, (stageRect?.width || vw) - 20))
+            : Math.min(340, vw * 0.9);
 
         // 重置
+        card.style.width = isGathering ? `${cardWidth}px` : 'min(340px, 90vw)';
+        card.style.padding = isGathering ? '9px 10px' : '20px';
         card.style.left = '';
         card.style.right = '';
         card.style.top = '';
         card.style.bottom = '';
         card.style.transform = '';
 
+        if (step.id === 'combat_intro') {
+            // Keep the barrel, nine base sockets and feeding rail available during the first shot.
+            const leftGutter = stageRect?.left || 0;
+            const hasSideRoom = leftGutter >= 240;
+            const width = hasSideRoom ? 216 : Math.min(vw - 16, (stageRect?.width || vw) - 16);
+            card.style.width = `${width}px`;
+            card.style.padding = '5px 8px';
+            card.style.left = `${hasSideRoom ? leftGutter - width - 12 : leftGutter + 8}px`;
+            const top = stageRect?.top || 0;
+            const hintHeight = card.getBoundingClientRect().height;
+            if (hasSideRoom || !stageRect) {
+                card.style.top = `${top + 44}px`;
+            } else if (top >= hintHeight) {
+                card.style.top = `${Math.max(0, top - hintHeight - 4)}px`;
+            } else if (vh - stageRect.bottom >= hintHeight) {
+                card.style.top = `${Math.min(vh - hintHeight, stageRect.bottom + 4)}px`;
+            } else {
+                // Full-height phones have no letterbox. Find an open lane between the first
+                // wave and the turret without moving the board or intercepting enemy taps.
+                const scale = stageRect.height / Math.max(1, this.height);
+                const bounds = (this.enemies || []).filter(enemy => !enemy.dead && enemy.pos)
+                    .map(enemy => ({
+                        top: top + (enemy.pos.y - enemy.height / 2) * scale - 8,
+                        bottom: top + (enemy.pos.y + enemy.height / 2) * scale + 8,
+                    }))
+                    .sort((a, b) => a.top - b.top);
+                const end = top + stageRect.height * 0.76;
+                let cursor = top + stageRect.height * 0.30;
+                let widest = { top: cursor, height: 0 };
+                for (const band of [...bounds, { top: end, bottom: end }]) {
+                    const gap = Math.min(end, band.top) - cursor;
+                    if (gap > widest.height) widest = { top: cursor, height: gap };
+                    cursor = Math.max(cursor, band.bottom);
+                    if (cursor >= end) break;
+                }
+                card.style.top = `${Math.round(widest.top + Math.max(0, widest.height - hintHeight) / 2)}px`;
+            }
+            return;
+        }
+
         // 固定在屏幕底部中央（遗物选择、研磨阶段使用）
         if (step.position === 'bottom-fixed') {
-            card.style.left = `${(vw - cardWidth) / 2}px`;
-            card.style.bottom = '16px';
+            card.style.left = isGathering
+                ? `${Math.max(8, (stageRect?.left || 0) + 8)}px`
+                : `${(vw - cardWidth) / 2}px`;
+            if (step.id === 'gathering_intro') {
+                // Keep the workshop's sole primary action unobstructed.
+                card.style.top = `${Math.max(58, (stageRect?.top || 0) + 58)}px`;
+                card.style.bottom = '';
+            } else {
+                card.style.bottom = '16px';
+            }
             return;
         }
 

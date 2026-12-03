@@ -1,0 +1,152 @@
+[
+  {
+    "tier": "high",
+    "scale": 0.6666666666666666,
+    "summary": {
+      "heal": {
+        "source": "healer",
+        "target": "regen",
+        "coordinates": [
+          62,
+          76,
+          146,
+          91
+        ],
+        "stamps": 22
+      },
+      "relay": {
+        "source": "echoRelay",
+        "target": "regen",
+        "coordinates": [
+          58,
+          70,
+          148,
+          88
+        ],
+        "stamps": 22
+      },
+      "frost": {
+        "source": "glacies",
+        "target": "shield",
+        "coordinates": [
+          83,
+          87,
+          234,
+          96
+        ],
+        "stamps": 22
+      },
+      "shock": {
+        "source": "tesla",
+        "target": "haste",
+        "coordinates": [
+          83,
+          87,
+          232,
+          94
+        ],
+        "stamps": 22
+      }
+    }
+  },
+  {
+    "tier": "medium",
+    "scale": 0.6666666666666666,
+    "summary": {
+      "heal": {
+        "source": "healer",
+        "target": "regen",
+        "coordinates": [
+          62,
+          76,
+          146,
+          91
+        ],
+        "stamps": 14
+      },
+      "relay": {
+        "source": "echoRelay",
+        "target": "regen",
+        "coordinates": [
+          58,
+          70,
+          148,
+          88
+        ],
+        "stamps": 14
+      },
+      "frost": {
+        "source": "glacies",
+        "target": "shield",
+        "coordinates": [
+          83,
+          87,
+          234,
+          96
+        ],
+        "stamps": 14
+      },
+      "shock": {
+        "source": "tesla",
+        "target": "haste",
+        "coordinates": [
+          83,
+          87,
+          232,
+          94
+        ],
+        "stamps": 14
+      }
+    }
+  },
+  {
+    "tier": "low",
+    "scale": 0.6666666666666666,
+    "summary": {
+      "heal": {
+        "source": "healer",
+        "target": "regen",
+        "coordinates": [
+          62,
+          76,
+          146,
+          91
+        ],
+        "stamps": 8
+      },
+      "relay": {
+        "source": "echoRelay",
+        "target": "regen",
+        "coordinates": [
+          58,
+          70,
+          148,
+          88
+        ],
+        "stamps": 8
+      },
+      "frost": {
+        "source": "glacies",
+        "target": "shield",
+        "coordinates": [
+          83,
+          87,
+          234,
+          96
+        ],
+        "stamps": 8
+      },
+      "shock": {
+        "source": "tesla",
+        "target": "haste",
+        "coordinates": [
+          83,
+          87,
+          232,
+          94
+        ],
+        "stamps": 8
+      }
+    }
+  }
+]

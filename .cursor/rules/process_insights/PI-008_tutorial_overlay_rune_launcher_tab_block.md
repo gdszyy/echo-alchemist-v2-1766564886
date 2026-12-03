@@ -1,7 +1,7 @@
 ---
 id: "PI-008"
-version: "v1.1"
-last_updated: "2026-04-21"
+version: "v1.2"
+last_updated: "2026-12-03"
 author: "Manus Agent"
 related_modules: ["tutorial_system", "ui/rune_launcher", "ui_system"]
 status: "active"
@@ -52,3 +52,7 @@ status: "active"
 |------|------|---------|------|
 | v1.0 | 2026-04-21 | 初始记录：教程覆盖层遮挡 Tab（后发现为次要问题） | Manus Agent |
 | v1.1 | 2026-04-21 | 更新根因：ui_updateUI 重新激活底层阶段面板才是主要问题；补充 elementsFromPoint 调试技巧 | Manus Agent |
+
+### 触屏点中格子却没有 click
+
+浏览器记录能看到格子收到 touchstart 和 touchend，却没有后续 click 时，应检查 window 的战斗手势收尾。画布没有起手时若也执行取消逻辑，preventDefault 会吞掉原生按钮点击。在 input_handleInputEnd 先检查画布是否拥有这次手势，同时保留从画布开始、途中真正打开覆盖层时的取消。通过九格逐格卸下再装回、图鉴返回和关闭后没有发射来复验。

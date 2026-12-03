@@ -1,0 +1,26 @@
+{
+  "events": [
+    [
+      "touchstart",
+      "gameCanvas"
+    ],
+    [
+      "touchmove",
+      "gameCanvas"
+    ],
+    [
+      "touchmove",
+      "gameCanvas"
+    ],
+    [
+      "touchend",
+      "gameCanvas"
+    ],
+    [
+      "spawn",
+      1
+    ]
+  ],
+  "ammo": 2,
+  "step": 5
+}

@@ -1,0 +1,28 @@
+{
+  "values": [
+    [
+      9,
+      1,
+      130,
+      20,
+      "assets/effects/shields/shield_energy_membrane.png?v=20260629-shape-mask-v4"
+    ],
+    [
+      45,
+      0,
+      110,
+      20,
+      "assets/effects/shields/shield_energy_membrane.png?v=20260629-shape-mask-v4"
+    ]
+  ],
+  "ani": {
+    "enemy_elite_golem_noaffix_1x1_pass13_idle.png": 45,
+    "shield_energy_membrane.png?v=20260629-shape-mask-v4": 27
+  },
+  "end": [
+    0,
+    0,
+    0
+  ],
+  "body": "assets/sprites/enemies/composites/enemy_elite_golem_noaffix_1x1_pass13_idle.png"
+}

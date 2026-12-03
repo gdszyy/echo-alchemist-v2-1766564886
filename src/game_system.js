@@ -44,6 +44,14 @@ import {
     ensureModuleLayoutInstances,
     normalizeModuleInventory,
 } from './pinboard_modules.js';
+import {
+    WORKSHOP_PURCHASE_JOURNAL_KEY,
+    workshopApplyPurchaseJournal,
+    workshopCheckpointBindingsMatch,
+    workshopCreatePurchaseJournal,
+    workshopGetCheckpointBinding,
+    workshopNormalizePurchaseJournal,
+} from './workshop_flow.js';
 
 const RUN_STATE_SCHEMA = 'echo-alchemist-run-state';
 const RUN_STATE_VERSION = 2;
@@ -673,6 +681,12 @@ export const game_system = {
         this.combatGridTopY = this._runViewport?.gridTop ?? topBarH + 8 + this.enemyHeight / 2;
 
         this.ui_updateUICache();
+        if (this.workshopState?.active && Number.isFinite(this.workshopState.launchX)) {
+            this.workshopState.launchX = Math.max(16, Math.min(this.width - 16, this.workshopState.launchX));
+        }
+        if (this.phase === 'gathering' && typeof this.workshop_renderHud === 'function') {
+            this.workshop_renderHud();
+        }
 
         if (!this._runViewport && this.phase === 'gathering') {
             this.phase_gathering_initPachinko(true);
@@ -771,7 +785,7 @@ export const game_system = {
 
         // 新局首个遗物也走 round-start resolver，避免再依赖固定入口。
         this.sys_queueRoundStartReward({ type: 'relic', source: 'run_start', round: this.round });
-        // 开局直接给一次杂色弹珠包，作为本局第一次研磨入口；精华奖励不再参与主循环。
+        // 开局直接给一次待加工弹珠包，作为本局第一次研磨入口；精华奖励不再参与主循环。
         this.sys_queueRoundStartReward({ type: 'marble_pack', packId: 'mixed', source: 'run_start', round: this.round });
         this._roundStartCheckpointReady = true;
         this.sys_saveRunState();
@@ -845,6 +859,10 @@ export const game_system = {
         this._roundFinalizeKey = null;
         this._marblePackGrindActive = false;
         this._marblePackGrindKey = null;
+        this.pendingWorkshopPacks = [];
+        this.workshopState = null;
+        this._appliedWorkshopPurchaseIds = new Set();
+        this.isWorkshopAiming = false;
         this._lastFiredAmmoSnapshot = null; // [bullet-charge-fix] 上回合实际发射的子弹快照
         this.ownedRelics = [];
         this.potionAlchemyUnlocked = false;
@@ -1022,6 +1040,9 @@ export const game_system = {
         this._runeLauncherReturnFocus = null;
         this._runeLauncherReturnPhase = null;
 
+        if (typeof this.workshop_resetRunState === 'function') {
+            this.workshop_resetRunState();
+        }
         // 输入状态必须与 run 生命周期同时清空，避免新局继承旧拖拽或待发射状态。
         this.input_cancelActiveInteraction(null, { reason: 'reset' });
     },
@@ -1909,49 +1930,23 @@ export const game_system = {
     },
 
     sys_startMarblePackGrind(reward = {}) {
+        if (this.workshopState?.active) return false;
         if (!Number.isInteger(this._marblePackEntrySequence)) this._marblePackEntrySequence = 0;
-        const entryId = String(reward.id || reward.rewardId || reward.entryId || reward._grindEntryId ||
-            `pack-${this._runLifecycleEpoch || 0}-${++this._marblePackEntrySequence}`);
-        reward._grindEntryId = entryId;
-        if (this._marblePackGrindKey === entryId) return false;
-        if (this._marblePackGrindActive && this.phase === 'gathering') return false;
-        this._marblePackGrindKey = entryId;
-        this._marblePackGrindActive = true;
-        this._roundStartCheckpointReady = false;
-
-        const count = CONFIG.gameplay.selectionReq || 3;
-        const marbleTypes = Array.isArray(reward.marbleTypes) && reward.marbleTypes.length > 0
-            ? reward.marbleTypes.slice(0, count)
-            : this.sys_rollMarblePackTypes(reward.packId || 'mixed', count);
-        while (marbleTypes.length < count) marbleTypes.push('white');
-
-        const chargedSource = Array.isArray(this._lastFiredAmmoSnapshot) && this._lastFiredAmmoSnapshot.length > 0
-            ? this._lastFiredAmmoSnapshot
-            : (Array.isArray(this.ammoQueue) && this.ammoQueue.length > 0 ? this.ammoQueue : null);
-        this._chargedAmmoQueue = chargedSource
-            ? chargedSource.map(recipe => ({ ...recipe, finalHits: 0, multicast: recipe.multicast || 0 }))
+        const entryId = String(
+            reward.id
+            || reward.rewardId
+            || reward.entryId
+            || reward._grindEntryId
+            || `pack-${this._runLifecycleEpoch || 0}-${++this._marblePackEntrySequence}`
+        );
+        const enqueued = typeof this.workshop_enqueuePack === 'function'
+            ? this.workshop_enqueuePack({ ...reward, id: entryId })
             : null;
-
-        this.selectionMode = 'standard';
-        this.pendingSelectionMode = null;
-        this.fateMomentContext = null;
-        this.selectionInjectedRune = null;
-        this.selectedMarbles = marbleTypes.map((_, idx) => idx);
-        this.marbleQueue = marbleTypes.map(type => new MarbleDefinition(type || 'white'));
-        this.marblesPool = this.marbleQueue.slice();
-
-        // A pack purchase takes ownership of the transition. The generic shop
-        // close callback must not resume the resolver/banner in the same tick.
-        if (typeof this.ui_hideRunShop === 'function') {
-            this.ui_hideRunShop({ invokeOnClose: false, reason: 'marble_pack_grind' });
-        }
-        if (typeof showToast === 'function') {
-            showToast(`杂色弹珠包已开启：${marbleTypes.join(' / ')}，开始研磨。`);
-        }
-        if (typeof this.phase_startGatheringPhase === 'function') this.phase_startGatheringPhase();
-        if (typeof this.sys_showRoundStartBanner === 'function') {
-            this.sys_showRoundStartBanner({ enterCombat: false, protectCombat: false, flowId: entryId });
-        }
+        if (!enqueued?.pack) return false;
+        const started = typeof this.workshop_startPack === 'function'
+            ? this.workshop_startPack(enqueued.pack, { replaceActive: false })
+            : false;
+        if (!started) return false;
         return true;
     },
 
@@ -2428,6 +2423,12 @@ export const game_system = {
                 resolvedCount: 0,
             });
             if (this.sys_maybeOfferRunShopBeforeRoundStart()) return true;
+            if (typeof this.workshop_handleSafeBoundary === 'function'
+                && this.workshop_handleSafeBoundary()) {
+                this._roundStartTerminalKey = terminalKey;
+                this._roundStartCheckpointReady = false;
+                return true;
+            }
             const bannerStarted = this.sys_showRoundStartBanner({
                 flowId: terminalKey,
                 retryOwner: () => this.sys_startRoundStartResolver(),
@@ -2495,7 +2496,7 @@ export const game_system = {
         });
 
         const rewardLabel = rewardType === 'relic' ? '遗物线索'
-            : rewardType === 'marble_pack' ? '杂色弹珠包'
+            : rewardType === 'marble_pack' ? '待加工弹珠包'
                 : rewardType === 'run_resource_pack' ? '局内资源包'
                     : rewardType === 'pure_essence' ? '纯净精华' : '混沌精华';
         if (totalRewards > 1) showToast(`回合奖励 ${currentRewardIndex}/${totalRewards}：${rewardLabel}`);
@@ -2643,6 +2644,11 @@ export const game_system = {
      */
     sys_showRoundStartBanner() {
         const options = arguments[0] || {};
+        if (this.workshopState?.active
+            && ['choice', 'ready', 'launched', 'settled'].includes(this.workshopState.status)) {
+            if (typeof this.workshop_renderHud === 'function') this.workshop_renderHud();
+            return false;
+        }
         const enterCombat = options.enterCombat !== false;
         const protectCombat = options.protectCombat !== false && enterCombat;
         const durationMs = Math.max(1200, Number(options.durationMs) || 2200);
@@ -3110,6 +3116,7 @@ export const game_system = {
         this.dragCurrent = null;
         this.isTiltingGrip = false;
         this.gripStartPos = null;
+        this.isWorkshopAiming = false;
         this._activeInputIdentity = null;
         this._activeInputType = null;
 
@@ -3201,6 +3208,9 @@ export const game_system = {
                 this.fortuneWheel.spin();
                 return;
             }
+            if (this.workshopState?.active && this.workshopState.status !== 'ready') {
+                return;
+            }
             const gripPos = new Vec2(this.width / 2, this.height - 40);
             const gripRadius = CONFIG.physics.tiltGripRadius || 40;
             if (pos.dist(gripPos) < gripRadius) {
@@ -3251,6 +3261,19 @@ export const game_system = {
             return;
         }
 
+        if (this.phase === 'gathering' && this.isWorkshopAiming) {
+            e.preventDefault();
+            if (typeof this.workshop_selectLaunchX === 'function') {
+                this.workshop_selectLaunchX(logicPos.x);
+            }
+            return;
+        }
+
+        if (this.phase === 'gathering' && this.workshopState?.active
+            && this.workshopState.status !== 'ready') {
+            return;
+        }
+
         // 鼠标悬停倾斜（PC 端体验优化）
         if ((this.phase === 'gathering' || this.phase === 'combat') && !this.isTiltingGrip && !this.boardTilt.enabled) {
             const centerX = this.width / 2;
@@ -3271,11 +3294,27 @@ export const game_system = {
      * @description 处理输入结束（松手发射）。
      */
     input_handleInputEnd(pos, e) {
+        // Native buttons receive their click after touchend. Only a gesture that started on
+        // the canvas may be cancelled here when the rune configuration or editor is open.
+        if (!this._activeInputIdentity && !this.isDragging && !this.isTiltingGrip
+            && !this.isWorkshopAiming && e?.target && e.target !== this.canvas) return false;
         if (!this.input_isMatchingActiveInteraction(e)) return false;
         // Overlay/editor can appear between pointer-down and pointer-up. The end
         // event must still clean the old gesture, but it must never fire through.
         if (this._isRuneLauncherOpen() || this._moduleEditorActive) {
             return this.input_cancelActiveInteraction(e, { reason: 'overlay_opened' });
+        }
+        if (this.phase === 'gathering' && this.isWorkshopAiming) {
+            const offset = this.input_getTiltOffset();
+            const logicPos = pos.sub(offset);
+            if (typeof this.workshop_selectLaunchX === 'function') {
+                this.workshop_selectLaunchX(logicPos.x);
+            }
+            this._activeInputIdentity = null;
+            this._activeInputType = null;
+            return typeof this.workshop_finishAimSelection === 'function'
+                ? this.workshop_finishAimSelection()
+                : false;
         }
         return this.input_finishActiveInteraction(pos, e, { commit: true });
     },
@@ -3395,8 +3434,12 @@ export const game_system = {
             const hasSpinningWheel = !!this.isWheelSpinning
                 || (this.triangleSideWheels || []).some(wheel => wheel && wheel.spinning);
             const hasSettledAmmo = (this.ammoQueue || []).length > 0;
+            const workshopIdle = !!this.workshopState?.active
+                && ['choice', 'ready', 'settled'].includes(this.workshopState.status)
+                && !this._workshopActionInFlight
+                && !this._workshopLaunchInFlight;
             if ((this.dropBalls || []).length > 0 || hasActiveOrbs || hasActiveSessions
-                || hasSpinningWheel || hasSettledAmmo) return null;
+                || hasSpinningWheel || (hasSettledAmmo && !workshopIdle)) return null;
             return 'gathering_idle';
         }
         if (this.phase === 'combat') {
@@ -3452,7 +3495,14 @@ export const game_system = {
             'runShopInventory', 'activeSkills', 'windAnchors', 'stormCores',
             'bossDefeatedLog', 'roundDamageHistory',
         ];
-        const optionalArrayFields = ['_chargedAmmoQueue', '_lastFiredAmmoSnapshot', '_carryOverAmmo', 'currentModuleLayout'];
+        const optionalArrayFields = [
+            '_chargedAmmoQueue',
+            '_lastFiredAmmoSnapshot',
+            '_carryOverAmmo',
+            'currentModuleLayout',
+            'pendingWorkshopPacks',
+            'appliedWorkshopPurchaseIds',
+        ];
         if (requiredArrayFields.some(field => !Array.isArray(state[field]))
             || optionalArrayFields.some(field => state[field] != null && !Array.isArray(state[field]))
             || state.projectiles.length > 0
@@ -3497,6 +3547,32 @@ export const game_system = {
             .some(marble => !marble || typeof marble !== 'object' || typeof marble.type !== 'string'
                 || (marble.collected != null && !Array.isArray(marble.collected))
                 || (marble.runeSlots != null && !Array.isArray(marble.runeSlots)));
+        const pendingWorkshopValid = (state.pendingWorkshopPacks || []).every(pack =>
+            pack && typeof pack === 'object' && !Array.isArray(pack)
+            && typeof pack.id === 'string' && pack.id
+            && Array.isArray(pack.marbleTypes)
+            && pack.marbleTypes.length > 0
+            && pack.marbleTypes.every(type => typeof type === 'string' && type)
+        );
+        const workshopState = state.workshopState;
+        const workshopStateValid = workshopState == null || (
+            typeof workshopState === 'object' && !Array.isArray(workshopState)
+            && workshopState.active === true
+            && ['choice', 'ready', 'launched', 'settled'].includes(workshopState.status)
+            && Array.isArray(workshopState.marbleTypes)
+            && workshopState.marbleTypes.length > 0
+            && workshopState.marbleTypes.every(type => typeof type === 'string' && type)
+            && Array.isArray(workshopState.recipes)
+            && Array.isArray(workshopState.chargedRecipes)
+            && workshopState.recipes.every(recipe => recipe && typeof recipe === 'object' && !Array.isArray(recipe))
+            && workshopState.chargedRecipes.every(recipe => recipe && typeof recipe === 'object' && !Array.isArray(recipe))
+        );
+        if (!pendingWorkshopValid || !workshopStateValid) {
+            return { valid: false, reason: 'workshop_shape' };
+        }
+        if ((state.appliedWorkshopPurchaseIds || []).some(id => typeof id !== 'string' || !id)) {
+            return { valid: false, reason: 'workshop_purchase_ids' };
+        }
         const malformedEnemy = state.enemies.some(enemy => {
             if (!enemy || typeof enemy !== 'object' || Array.isArray(enemy)
                 || !['x', 'y', 'width', 'height', 'hp', 'maxHp'].every(field => Number.isFinite(enemy[field]))
@@ -3571,10 +3647,14 @@ export const game_system = {
         if (rewardIds.length !== state.pendingRoundStartRewards.length || new Set(rewardIds).size !== rewardIds.length) {
             return { valid: false, reason: 'reward_ids' };
         }
+        // A finished batch saves its compiled queue and an exact copy on the review bench.
+        const gatheringAmmoValid = workshopState?.status === 'settled'
+            ? state.ammoQueue.length > 0 && JSON.stringify(state.ammoQueue) === JSON.stringify(workshopState.recipes)
+            : workshopState?.status !== 'launched' && state.ammoQueue.length === 0;
         const routeInvalid = (state.resumePoint === 'selection'
             && !(replaceContext?.active || state.marblesPool.length > 0))
             || (state.resumePoint === 'gathering_idle'
-                && (state.ammoQueue.length > 0 || state.marbleQueue.length === 0))
+                && (!gatheringAmmoValid || state.marbleQueue.length === 0))
             || (state.resumePoint === 'combat_idle' && state.ammoQueue.length === 0);
         if (routeInvalid) return { valid: false, reason: 'resume_invariant' };
         return { valid: true, reason: null };
@@ -3602,6 +3682,136 @@ export const game_system = {
         } catch (error) {
             if (options.discardInvalid !== false) localStorage.removeItem('echo_alchemist_run_state');
             return { valid: false, reason: 'parse', round: null, phase: null };
+        }
+    },
+
+    /**
+     * Persist one already-committed shop purchase as a replayable delta against
+     * the last safe checkpoint. The live combat/gathering snapshot itself is
+     * never serialized from a possible unsafe boundary.
+     */
+    sys_commitWorkshopPurchase(operation = {}) {
+        const summary = this.sys_getRunStateSummary({ discardInvalid: false });
+        if (!summary.valid) {
+            return { ok: false, reason: summary.reason || 'checkpoint_missing' };
+        }
+        const rawJournal = localStorage.getItem(WORKSHOP_PURCHASE_JOURNAL_KEY);
+        let existingJournal = null;
+        if (rawJournal) {
+            existingJournal = workshopNormalizePurchaseJournal((() => {
+                try {
+                    return JSON.parse(rawJournal);
+                } catch {
+                    return null;
+                }
+            })());
+            const currentBinding = workshopGetCheckpointBinding(summary.state);
+            if (existingJournal && !workshopCheckpointBindingsMatch(existingJournal.base, currentBinding)) {
+                localStorage.removeItem(WORKSHOP_PURCHASE_JOURNAL_KEY);
+                return { ok: false, reason: 'checkpoint_mismatch' };
+            }
+            if (!existingJournal) {
+                localStorage.removeItem(WORKSHOP_PURCHASE_JOURNAL_KEY);
+            }
+        }
+
+        const journal = workshopCreatePurchaseJournal(
+            summary.state,
+            existingJournal,
+            { ...operation, createdAt: Date.now() }
+        );
+        if (!journal) return { ok: false, reason: 'journal_shape' };
+        try {
+            localStorage.setItem(WORKSHOP_PURCHASE_JOURNAL_KEY, JSON.stringify(journal));
+        } catch (error) {
+            console.error('[RunSave] 商店购买日志写入失败:', error);
+            return { ok: false, reason: 'storage_failed' };
+        }
+        if (!(this._appliedWorkshopPurchaseIds instanceof Set)) {
+            this._appliedWorkshopPurchaseIds = new Set();
+        }
+        this._appliedWorkshopPurchaseIds.add(String(operation.id || ''));
+        return { ok: true, journal };
+    },
+
+    sys_discardWorkshopPurchase(operationId) {
+        const normalizedId = String(operationId || '');
+        if (this._appliedWorkshopPurchaseIds instanceof Set) {
+            this._appliedWorkshopPurchaseIds.delete(normalizedId);
+        }
+        if (!normalizedId) return false;
+        const raw = localStorage.getItem(WORKSHOP_PURCHASE_JOURNAL_KEY);
+        if (!raw) return false;
+        try {
+            const journal = workshopNormalizePurchaseJournal(JSON.parse(raw));
+            if (!journal) {
+                localStorage.removeItem(WORKSHOP_PURCHASE_JOURNAL_KEY);
+                return true;
+            }
+            const operations = journal.operations.filter(entry => entry.id !== normalizedId);
+            if (operations.length === 0) {
+                localStorage.removeItem(WORKSHOP_PURCHASE_JOURNAL_KEY);
+            } else {
+                localStorage.setItem(WORKSHOP_PURCHASE_JOURNAL_KEY, JSON.stringify({
+                    ...journal,
+                    operations,
+                }));
+            }
+            return true;
+        } catch {
+            localStorage.removeItem(WORKSHOP_PURCHASE_JOURNAL_KEY);
+            return true;
+        }
+    },
+
+    /**
+     * Merge a purchase delta into a validated checkpoint exactly once. The
+     * merged payload is written back before restore so a second refresh cannot
+     * apply the fee or fixed pack again.
+     */
+    sys_applyWorkshopPurchaseJournal(checkpointState) {
+        const rawJournal = localStorage.getItem(WORKSHOP_PURCHASE_JOURNAL_KEY);
+        if (!rawJournal) return { ok: false, applied: false, reason: 'missing', state: checkpointState };
+        let parsed = null;
+        try {
+            parsed = JSON.parse(rawJournal);
+        } catch {
+            localStorage.removeItem(WORKSHOP_PURCHASE_JOURNAL_KEY);
+            return { ok: false, applied: false, reason: 'parse', state: checkpointState };
+        }
+        const result = workshopApplyPurchaseJournal(checkpointState, parsed);
+        if (!result.ok) {
+            localStorage.removeItem(WORKSHOP_PURCHASE_JOURNAL_KEY);
+            return { ...result, applied: false, state: checkpointState };
+        }
+        const mergedValidation = this.sys_validateRunStatePayload(result.state);
+        if (!mergedValidation.valid) {
+            localStorage.removeItem(WORKSHOP_PURCHASE_JOURNAL_KEY);
+            return {
+                ok: false,
+                applied: false,
+                reason: `merged_${mergedValidation.reason || 'invalid'}`,
+                state: checkpointState,
+            };
+        }
+        try {
+            localStorage.setItem('echo_alchemist_run_state', JSON.stringify(result.state));
+            localStorage.removeItem(WORKSHOP_PURCHASE_JOURNAL_KEY);
+            return {
+                ok: true,
+                applied: result.appliedIds.length > 0,
+                appliedCount: result.appliedIds.length,
+                state: result.state,
+            };
+        } catch (error) {
+            console.error('[RunSave] 商店购买恢复写回失败:', error);
+            return {
+                ok: true,
+                applied: result.appliedIds.length > 0,
+                appliedCount: result.appliedIds.length,
+                persistenceWarning: true,
+                state: result.state,
+            };
         }
     },
 
@@ -3918,6 +4128,13 @@ export const game_system = {
                 overlayState: null,
                 marblePackGrindActive: !!this._marblePackGrindActive,
                 marblePackGrindKey: this._marblePackGrindKey || null,
+                pendingWorkshopPacks: this.pendingWorkshopPacks
+                    ? JSON.parse(JSON.stringify(this.pendingWorkshopPacks))
+                    : [],
+                workshopState: this.workshopState
+                    ? JSON.parse(JSON.stringify(this.workshopState))
+                    : null,
+                appliedWorkshopPurchaseIds: Array.from(this._appliedWorkshopPurchaseIds || []),
                 // 难度
                 postBossMultiplier: this.postBossMultiplier || 1.0,
                 postBossSurgeRoundsLeft: this.postBossSurgeRoundsLeft || 0,
@@ -3982,6 +4199,7 @@ export const game_system = {
             };
             // @section:save_atomic_commit - 原子写入与结果反馈
             localStorage.setItem('echo_alchemist_run_state', JSON.stringify(state));
+            localStorage.removeItem(WORKSHOP_PURCHASE_JOURNAL_KEY);
             console.log(`[RunSave] 回合 ${this.round} 存档成功`);
             return true;
         } catch (e) {
@@ -3997,6 +4215,8 @@ export const game_system = {
     sys_clearRunState() {
         this.sys_invalidateRunLifecycle('clear_run_state');
         localStorage.removeItem('echo_alchemist_run_state');
+        localStorage.removeItem(WORKSHOP_PURCHASE_JOURNAL_KEY);
+        this._appliedWorkshopPurchaseIds = new Set();
         console.log('[RunSave] 局内存档已清除');
     },
 
@@ -4021,7 +4241,22 @@ export const game_system = {
         if (!summary.valid) return false;
         this._runStateRestoreActive = true;
         try {
-            const state = summary.state;
+            let state = summary.state;
+            let workshopRecoveryNotice = null;
+            if (typeof this.sys_applyWorkshopPurchaseJournal === 'function') {
+                const journalRestore = this.sys_applyWorkshopPurchaseJournal(state);
+                if (journalRestore.applied) {
+                    state = journalRestore.state;
+                    workshopRecoveryNotice = `商店购买已恢复到上一个安全检查点（${journalRestore.appliedCount || 1} 笔）`;
+                    if (journalRestore.persistenceWarning) {
+                        workshopRecoveryNotice += '，但写回存档失败';
+                    }
+                } else if (journalRestore.reason && journalRestore.reason !== 'missing') {
+                    workshopRecoveryNotice = journalRestore.reason === 'checkpoint_mismatch'
+                        ? '商店购买记录属于另一份战局，已忽略并回到当前安全检查点'
+                        : '商店购买记录失效，已使用上一个安全检查点';
+                }
+            }
             const savedPhase = state.phase || null;
 
             // --- 先重置游戏（清空实体、重置 UI）---
@@ -4127,6 +4362,16 @@ export const game_system = {
             }
             this._lastFiredAmmoSnapshot = state._lastFiredAmmoSnapshot ? state._lastFiredAmmoSnapshot.map(r => ({ ...r })) : null; // [bullet-charge-fix]
             this._carryOverAmmo = state._carryOverAmmo ? state._carryOverAmmo.map(r => ({ ...r })) : null;
+            this._appliedWorkshopPurchaseIds = new Set(state.appliedWorkshopPurchaseIds || []);
+            if (typeof this.workshop_restorePersistedState === 'function') {
+                this.workshop_restorePersistedState(
+                    state.pendingWorkshopPacks || [],
+                    state.workshopState || null
+                );
+            } else {
+                this.pendingWorkshopPacks = [];
+                this.workshopState = null;
+            }
 
             // @section:load_reward_director - 奖励队列与导演状态
             // --- 恢复 Boss 系统 ---
@@ -4550,8 +4795,11 @@ export const game_system = {
                 if (typeof this.combat_updateHitProgress === 'function') {
                     this.combat_updateHitProgress(0, this.persistentThreshold);
                 }
-                if (!this._isTutorialRun && typeof this.ui_showModuleEditorEntry === 'function') {
-                    this.ui_showModuleEditorEntry();
+                if (typeof this.workshop_ensureActiveForGathering === 'function') {
+                    this.workshop_ensureActiveForGathering('legacy_save');
+                }
+                if (typeof this.workshop_renderHud === 'function') {
+                    this.workshop_renderHud();
                 }
             } else if (resumePoint === 'combat_idle') {
                 this.sys_resumeCombatCheckpoint();
@@ -4564,7 +4812,9 @@ export const game_system = {
             if (resumePoint === 'selection' || resumePoint === 'gathering_idle') {
                 this.sys_saveRunState();
             }
-            showToast(`✅ 已恢复第 ${this.round} 回合的进度`);
+            showToast(workshopRecoveryNotice
+                ? `✅ 已恢复第 ${this.round} 回合的进度；${workshopRecoveryNotice}`
+                : `✅ 已恢复第 ${this.round} 回合的进度`);
             console.log(`[RunSave] 成功恢复回合 ${this.round} 的存档`);
             return true;
         } catch (e) {

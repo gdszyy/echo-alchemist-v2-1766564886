@@ -1,0 +1,575 @@
+/**
+ * Inline workshop station for the gathering phase.
+ *
+ * The station is intentionally not a modal. It exposes one primary action,
+ * keeps package provenance and fixed marble contents beside the board, and
+ * turns settlement into a review step rather than an automatic phase change.
+ */
+import { MarbleDefinition } from '../entities.js';
+import { CONFIG } from '../config.js';
+import {
+    WORKSHOP_MARBLE_COUNT,
+    workshopBuildActiveState,
+    workshopCanDeferBoundary,
+    workshopCloneRecipes,
+    workshopDescribeRecipe,
+    workshopGetUsableOldAmmo,
+    workshopIsAwaitingThrow,
+    workshopIsSettled,
+    workshopMarbleDisplay,
+    workshopNormalizePack,
+    workshopNormalizePersistedState,
+    workshopSourceLabel,
+} from '../workshop_flow.js';
+
+function escapeHtml(value) {
+    return String(value ?? '')
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&#039;');
+}
+
+function isEditableTarget(target) {
+    if (!target || typeof target.closest !== 'function') return false;
+    return !!target.closest('input, textarea, select, [contenteditable="true"], button, a[href]');
+}
+
+function clonePack(pack) {
+    return pack && typeof pack === 'object' ? JSON.parse(JSON.stringify(pack)) : null;
+}
+
+function workshopPackageOwnership(state) {
+    if (!state) return '';
+    if (state.source === 'run_shop_purchase') {
+        const price = Math.max(0, Number(CONFIG.gameplay?.runShopMixedMarblePackPrice) || 18);
+        return `局内商店购入 · 已付 ${price} 碎片`;
+    }
+    return `${workshopSourceLabel(state.source)} · 本局所属`;
+}
+
+export const workshop_system = {
+    _workshopKeyHandler: null,
+
+    workshop_resetRunState() {
+        this.pendingWorkshopPacks = [];
+        this.workshopState = null;
+        this._workshopActionInFlight = false;
+        this._workshopLaunchInFlight = false;
+        this.isWorkshopAiming = false;
+        this._workshopLastBoundaryKey = null;
+        this.workshop_hideHud();
+        if (typeof this.ui_hideModuleEditorEntry === 'function') this.ui_hideModuleEditorEntry();
+    },
+
+    workshop_restorePersistedState(pending, active, options = {}) {
+        const normalizerOptions = { round: this.round || 1, width: this.width || 400 };
+        const restoredPending = Array.isArray(pending)
+            ? pending
+                .map(pack => workshopNormalizePack(pack, normalizerOptions))
+                .filter(pack => pack && pack.id)
+            : [];
+        const restoredActive = workshopNormalizePersistedState(active, normalizerOptions);
+        const activeId = restoredActive?.packageId || null;
+        this.pendingWorkshopPacks = restoredPending.filter(pack => pack.id !== activeId);
+        this.workshopState = restoredActive;
+        this._workshopActionInFlight = false;
+        this._workshopLaunchInFlight = false;
+        if (restoredActive && Array.isArray(restoredActive.marbleTypes) && restoredActive.marbleTypes.length > 0) {
+            this.marbleQueue = restoredActive.marbleTypes.map(type => new MarbleDefinition(type));
+        }
+        return { pending: this.pendingWorkshopPacks.length, active: !!restoredActive };
+    },
+
+    workshop_enqueuePack(pack = {}, options = {}) {
+        if (!Array.isArray(this.pendingWorkshopPacks)) this.pendingWorkshopPacks = [];
+        const normalized = workshopNormalizePack(pack, {
+            round: this.round || 1,
+            packId: pack.packId || 'mixed',
+            fallbackId: options.fallbackId,
+            rollTypes: packId => this.sys_rollMarblePackTypes(packId, WORKSHOP_MARBLE_COUNT),
+        });
+        const activeId = this.workshopState?.packageId;
+        if (normalized.id === activeId || this.pendingWorkshopPacks.some(item => item?.id === normalized.id)) {
+            const existing = normalized.id === activeId
+                ? normalized
+                : this.pendingWorkshopPacks.find(item => item?.id === normalized.id);
+            return { pack: existing || normalized, added: false };
+        }
+        this.pendingWorkshopPacks.push(normalized);
+        if (options.persist !== false
+            && !this._workshopPurchaseEnqueueSuppressSave
+            && typeof this.sys_saveRunState === 'function') {
+            this.sys_saveRunState();
+        }
+        return { pack: normalized, added: true };
+    },
+
+    workshop_hasPendingPacks() {
+        return Array.isArray(this.pendingWorkshopPacks) && this.pendingWorkshopPacks.length > 0;
+    },
+
+    workshop_ensureActiveForGathering(source = 'legacy_save') {
+        if (this.workshopState?.active) return false;
+        const types = (this.marbleQueue || []).map(marble => marble?.type || 'white');
+        const pack = workshopNormalizePack({
+            id: `legacy-grind:${this._runLifecycleEpoch || 0}:${this.round || 1}:${types.join('-')}`,
+            packId: 'mixed',
+            source,
+            round: this.round || 1,
+            marbleTypes: types,
+        }, { round: this.round || 1 });
+        this.workshopState = workshopBuildActiveState(pack, {
+            width: this.width || 400,
+            status: 'ready',
+            chargedRecipes: workshopGetUsableOldAmmo(this),
+        });
+        this._marblePackGrindActive = true;
+        this._marblePackGrindKey = pack.id;
+        return true;
+    },
+
+    workshop_startPack(pack, options = {}) {
+        if (!pack || !Array.isArray(pack.marbleTypes) || pack.marbleTypes.length === 0) return false;
+        if (this.workshopState?.active && !options.replaceActive) return false;
+        if (typeof this.phase_startGatheringPhase !== 'function') return false;
+        // Opening a package transfers it from the sealed queue to the bench.
+        // This is shared by starter gifts, paid packs and the round boundary.
+        this.pendingWorkshopPacks = (this.pendingWorkshopPacks || []).filter(item => item.id !== pack.id);
+        if ((this.ownedRelics || []).includes('chaos_pact')) {
+            // Chaos Pact explicitly forbids grinding. Compile the fixed package
+            // once into this round's ammo instead of entering a state that the
+            // pact would immediately reject.
+            const definitions = pack.marbleTypes.map(type => new MarbleDefinition(type));
+            this.ammoQueue = definitions.map(marble => {
+                const collected = Array.isArray(marble.collected) ? marble.collected : [];
+                return this.calc_compileCollectionToRecipe(marble, collected, false);
+            });
+            this.workshopState = null;
+            this._marblePackGrindActive = false;
+            this._marblePackGrindKey = null;
+            this.phase_startCombatPhase();
+            return true;
+        }
+        const chargedRecipes = workshopCloneRecipes(options.chargedRecipes || workshopGetUsableOldAmmo(this));
+        const canDefer = options.boundary === true && chargedRecipes.length > 0;
+        const status = options.status || (canDefer ? 'choice' : 'ready');
+        this.workshopState = workshopBuildActiveState(pack, {
+            width: this.width || 400,
+            status,
+            chargedRecipes,
+            boundaryChoice: canDefer,
+            deferAllowed: canDefer,
+        });
+        this._marblePackGrindActive = true;
+        this._marblePackGrindKey = pack.id;
+        this._roundStartCheckpointReady = false;
+        this.marbleQueue = pack.marbleTypes.map(type => new MarbleDefinition(type));
+        this.marblesPool = this.marbleQueue.slice();
+        this.selectedMarbles = this.marbleQueue.map((_, index) => index);
+        this.selectionMode = 'standard';
+        this.pendingSelectionMode = null;
+        this.fateMomentContext = null;
+
+        this.phase_startGatheringPhase();
+        if (this.phase !== 'gathering') {
+            this.workshopState = null;
+            this._marblePackGrindActive = false;
+            this._marblePackGrindKey = null;
+            if (Array.isArray(this.pendingWorkshopPacks)
+                && !this.pendingWorkshopPacks.some(item => item?.id === pack.id)) {
+                this.pendingWorkshopPacks.unshift(clonePack(pack));
+            }
+            return false;
+        }
+        this.workshop_renderHud();
+        this.workshop_syncEditorAvailability();
+        if (typeof this.sys_saveRunState === 'function') this.sys_saveRunState();
+        return true;
+    },
+
+    workshop_startNextPack(options = {}) {
+        if (!this.workshop_hasPendingPacks()) return false;
+        const pack = this.pendingWorkshopPacks[0];
+        return this.workshop_startPack(pack, { ...options, replaceActive: false });
+    },
+
+    workshop_handleSafeBoundary() {
+        if (!this.workshop_hasPendingPacks() || this.workshopState?.active) return false;
+        const pack = this.pendingWorkshopPacks[0];
+        const hasOldAmmo = workshopCanDeferBoundary(this);
+        return this.workshop_startPack(pack, {
+            boundary: true,
+            status: hasOldAmmo ? 'choice' : 'ready',
+            chargedRecipes: hasOldAmmo ? workshopGetUsableOldAmmo(this) : [],
+        });
+    },
+
+    workshop_acceptBoundaryGrind() {
+        if (!this.workshopState?.active || this.workshopState.status !== 'choice') return false;
+        this.workshopState.status = 'ready';
+        this.workshopState.boundaryChoice = false;
+        this.workshop_renderHud();
+        this.workshop_syncEditorAvailability();
+        if (typeof this.sys_saveRunState === 'function') this.sys_saveRunState();
+        return true;
+    },
+
+    workshop_deferAndContinue() {
+        if (this._workshopActionInFlight) return false;
+        const state = this.workshopState;
+        if (!state?.active || !['choice', 'ready'].includes(state.status)) return false;
+        const oldAmmo = state.chargedRecipes.length > 0
+            ? workshopCloneRecipes(state.chargedRecipes)
+            : workshopGetUsableOldAmmo(this);
+        if (oldAmmo.length === 0) return false;
+
+        const deferredPack = workshopNormalizePack({
+            id: state.packageId,
+            packId: state.packId || 'mixed',
+            source: state.source,
+            sourceLabel: state.sourceLabel,
+            round: state.round,
+            purchasedItemId: state.purchasedItemId || null,
+            rewardId: state.rewardId || null,
+            createdAt: state.createdAt,
+            marbleTypes: state.marbleTypes,
+            deferredCount: Math.max(
+                Number(state.deferredCount) || 0,
+                (this.pendingWorkshopPacks || []).find(pack => pack.id === state.packageId)?.deferredCount || 0
+            ) + 1,
+        }, { round: this.round || 1 });
+        if (!Array.isArray(this.pendingWorkshopPacks)) this.pendingWorkshopPacks = [];
+        this.pendingWorkshopPacks.unshift(deferredPack);
+
+        this._workshopActionInFlight = true;
+        this.workshopState = null;
+        this._marblePackGrindActive = false;
+        this._marblePackGrindKey = null;
+        this.marbleQueue = [];
+        this.marblesPool = [];
+        this.selectedMarbles = [];
+        this.ammoQueue = workshopCloneRecipes(oldAmmo);
+        this._chargedAmmoQueue = workshopCloneRecipes(oldAmmo);
+        this.isWorkshopAiming = false;
+        this.workshop_hideHud();
+        if (typeof this.ui_hideModuleEditorEntry === 'function') this.ui_hideModuleEditorEntry();
+
+        const flowId = `workshop-deferred:${this._runLifecycleEpoch || 0}:${this.round || 1}:${state.packageId}`;
+        const bannerStarted = typeof this.sys_showRoundStartBanner === 'function'
+            ? this.sys_showRoundStartBanner({
+                flowId,
+                retryOwner: () => this.workshop_deferAndContinue(),
+            })
+            : false;
+        if (!bannerStarted && typeof this.phase_startCombatPhase === 'function') {
+            this.phase_startCombatPhase();
+        }
+        this._workshopActionInFlight = false;
+        return true;
+    },
+
+    workshop_selectLaunchX(x) {
+        if (!workshopIsAwaitingThrow(this.workshopState) || this.workshop_isInteractionLocked()) return false;
+        const width = this.width || 400;
+        this.workshopState.launchX = Math.max(16, Math.min(width - 16, Number(x) || width / 2));
+        this.workshop_renderHud();
+        return true;
+    },
+
+    workshop_finishAimSelection() {
+        this.isWorkshopAiming = false;
+        if (!this.workshopState?.active) return false;
+        this.workshop_renderHud();
+        if (typeof this.sys_saveRunState === 'function') this.sys_saveRunState();
+        return true;
+    },
+
+    workshop_requestLaunch() {
+        if (!workshopIsAwaitingThrow(this.workshopState)
+            || this._workshopLaunchInFlight
+            || this.workshop_isInteractionLocked()) return false;
+        if ((this.dropBalls || []).length > 0
+            || (this.energyOrbs || []).some(orb => orb?.active)
+            || (this.gatheringSessions || []).some(session => session && !session.isFinished)) {
+            return false;
+        }
+        this._workshopLaunchInFlight = true;
+        const launchX = Number.isFinite(this.workshopState.launchX)
+            ? this.workshopState.launchX
+            : (this.width || 400) / 2;
+        let started = false;
+        try {
+            started = typeof this.phase_gathering_launchMarbleBatch === 'function'
+                ? this.phase_gathering_launchMarbleBatch({ x: launchX, y: 24 })
+                : false;
+            if (!started) return false;
+            this.workshopState.status = 'launched';
+            this.workshopState.launchX = launchX;
+            this.isWorkshopAiming = false;
+            this.workshop_renderHud();
+            this.workshop_syncEditorAvailability();
+            this.eventBus?.emit?.('workshop:launched', {
+                round: this.round || 1,
+                packageId: this.workshopState.packageId,
+                count: this.workshopState.marbleTypes.length,
+                launchX,
+            });
+            return true;
+        } finally {
+            this._workshopLaunchInFlight = false;
+        }
+    },
+
+    workshop_markSettled() {
+        if (!this.workshopState?.active || this.workshopState.status === 'settled') return false;
+        const recipes = workshopCloneRecipes(this.ammoQueue);
+        if (recipes.length === 0) return false;
+        this.workshopState.status = 'settled';
+        this.workshopState.recipes = recipes;
+        this._marblePackGrindActive = false;
+        this.isWorkshopAiming = false;
+        this.workshop_renderHud();
+        this.workshop_syncEditorAvailability();
+        this.eventBus?.emit?.('workshop:settled', {
+            round: this.round || 1,
+            packageId: this.workshopState.packageId,
+            recipes,
+        });
+        if (typeof this.sys_saveRunState === 'function') this.sys_saveRunState();
+        return true;
+    },
+
+    workshop_confirmEmplace() {
+        if (this._workshopActionInFlight || !workshopIsSettled(this.workshopState)) return false;
+        const state = this.workshopState;
+        const newRecipes = workshopCloneRecipes(state.recipes);
+        const chargedRecipes = workshopCloneRecipes(state.chargedRecipes);
+        if (newRecipes.length === 0) return false;
+
+        this._workshopActionInFlight = true;
+        this.ammoQueue = newRecipes;
+        this.workshopState = null;
+        this._marblePackGrindActive = false;
+        this._marblePackGrindKey = null;
+        this.workshop_hideHud();
+        if (typeof this.ui_hideModuleEditorEntry === 'function') this.ui_hideModuleEditorEntry();
+        try {
+            if (chargedRecipes.length > 0 && typeof this.sys_initReplaceAmmoPhase === 'function') {
+                this._chargedAmmoQueue = chargedRecipes;
+                this.sys_initReplaceAmmoPhase();
+                return true;
+            }
+            this._chargedAmmoQueue = null;
+            if (typeof this.phase_startCombatPhase !== 'function') return false;
+            this.phase_startCombatPhase();
+            return true;
+        } finally {
+            this._workshopActionInFlight = false;
+        }
+    },
+
+    workshop_openEditor() {
+        if (!workshopIsAwaitingThrow(this.workshopState) || this.workshop_isInteractionLocked()) return false;
+        if (typeof this.ui_showModuleEditor !== 'function') return false;
+        return this.ui_showModuleEditor();
+    },
+
+    workshop_syncEditorAvailability() {
+        const workshopOwnsEntry = this.phase === 'gathering' && !!this.workshopState?.active;
+        document.body?.classList.toggle('workshop-suppress-external-editor', workshopOwnsEntry);
+        // The workshop itself owns the sole "编辑钉板" action. The generic
+        // gathering entry would otherwise create a second, competing button.
+        if (workshopOwnsEntry || typeof this.ui_hideModuleEditorEntry === 'function') {
+            this.ui_hideModuleEditorEntry?.();
+        }
+    },
+
+    workshop_isInteractionLocked() {
+        if (this.isPaused || this._moduleEditorActive) return true;
+        if (this._relicOverlaySession?.active || this._runShopSession?.active) return true;
+        if (this._roundStartBannerActive || this._roundStartResolverActive) return true;
+        return !workshopIsAwaitingThrow(this.workshopState);
+    },
+
+    workshop_drawLaunchMarker(ctx = this.ctx) {
+        if (this.phase !== 'gathering' || !workshopIsAwaitingThrow(this.workshopState) || !ctx) return;
+        const x = Number.isFinite(this.workshopState.launchX)
+            ? this.workshopState.launchX
+            : (this.width || 400) / 2;
+        const top = Math.max(90, (this.height || 600) * 0.17);
+        const bottom = (this.height || 600) * 0.84;
+        ctx.save();
+        ctx.strokeStyle = 'rgba(103, 232, 249, 0.72)';
+        ctx.fillStyle = 'rgba(103, 232, 249, 0.92)';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([5, 6]);
+        ctx.beginPath();
+        ctx.moveTo(x, top);
+        ctx.lineTo(x, bottom);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.beginPath();
+        ctx.moveTo(x - 6, top - 9);
+        ctx.lineTo(x + 6, top - 9);
+        ctx.lineTo(x, top + 1);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+    },
+
+    workshop_hideHud() {
+        const hud = document.getElementById('workshop-hud');
+        const phaseGathering = document.getElementById('phase-gathering');
+        if (hud) hud.hidden = true;
+        if (phaseGathering) {
+            phaseGathering.classList.remove('workshop-active');
+            delete phaseGathering.dataset.workshopStatus;
+        }
+        document.body?.classList.remove('workshop-phase-active', 'workshop-suppress-external-editor');
+    },
+
+    workshop_handleAction(action) {
+        switch (action) {
+            case 'grind':
+                return this.workshop_acceptBoundaryGrind();
+            case 'launch':
+                return this.workshop_requestLaunch();
+            case 'emplace':
+                return this.workshop_confirmEmplace();
+            case 'defer':
+                return this.workshop_deferAndContinue();
+            case 'edit':
+                return this.workshop_openEditor();
+            default:
+                return false;
+        }
+    },
+
+    workshop_ensureHudBinding() {
+        const hud = document.getElementById('workshop-hud');
+        if (!hud) return null;
+        if (hud.dataset.workshopBound !== 'true') {
+            hud.dataset.workshopBound = 'true';
+            hud.addEventListener('click', event => {
+                const button = event.target?.closest?.('[data-workshop-action]');
+                if (!button || button.disabled) return;
+                event.preventDefault();
+                this.workshop_handleAction(button.dataset.workshopAction);
+            });
+        }
+        if (!this._workshopKeyHandler) {
+            this._workshopKeyHandler = event => {
+                if (!['Enter', ' ', 'Spacebar'].includes(event.key)) return;
+                if (isEditableTarget(event.target)) return;
+                if (this.phase !== 'gathering' || !this.workshopState?.active) return;
+                if (this.workshop_isInteractionLocked()) return;
+                const state = this.workshopState;
+                if (state.status === 'ready') {
+                    event.preventDefault();
+                    this.workshop_requestLaunch();
+                } else if (state.status === 'choice') {
+                    event.preventDefault();
+                    this.workshop_acceptBoundaryGrind();
+                } else if (state.status === 'settled') {
+                    event.preventDefault();
+                    this.workshop_confirmEmplace();
+                }
+            };
+            document.addEventListener('keydown', this._workshopKeyHandler);
+        }
+        return hud;
+    },
+
+    workshop_renderHud() {
+        const phaseGathering = document.getElementById('phase-gathering');
+        if (this.phase !== 'gathering' || !this.workshopState?.active) {
+            this.workshop_hideHud();
+            return;
+        }
+        const hud = this.workshop_ensureHudBinding();
+        if (!hud) return;
+        const state = this.workshopState;
+        const status = state.status || 'ready';
+        const pendingCount = Array.isArray(this.pendingWorkshopPacks) ? this.pendingWorkshopPacks.length : 0;
+        const ownership = workshopPackageOwnership(state);
+        const packageLedger = ownership.startsWith('局内商店购入')
+            ? ownership.replace('局内商店购入 · ', '')
+            : '本局所属 · 不扣碎片';
+        const marbleCards = state.marbleTypes.map((type, index) => {
+            const marble = workshopMarbleDisplay(type);
+            return `<span class="workshop-marble" style="--marble-color:${escapeHtml(marble.color)}" title="${escapeHtml(marble.name)} · 主属性：${escapeHtml(marble.attributeName)}">
+                <b>原料 ${index + 1}</b><i aria-hidden="true">${escapeHtml(marble.icon)}</i><strong>${escapeHtml(marble.name)}</strong>
+            </span>`;
+        }).join('');
+        const resultCards = state.recipes.map((recipe, index) => {
+            const result = workshopDescribeRecipe(recipe, index, this);
+            const power = result.power !== null && result.power !== result.damage
+                ? `<span>预计出膛</span><b>${escapeHtml(result.power)}</b>` : '';
+            return `<article class="workshop-result" style="--result-color:${escapeHtml(result.color)}" aria-label="${escapeHtml(result.summary)}">
+                <div class="workshop-result-head">
+                    <b>第 ${index + 1} 枚</b>
+                    <span>${escapeHtml(result.shape)}</span>
+                </div>
+                <strong>${escapeHtml(result.title.replace(/^第 \d+ 枚 · /, ''))}</strong>
+                <div class="workshop-result-line"><span>属性</span><b>${escapeHtml(result.attributes)}</b></div>
+                <div class="workshop-result-line"><span>基础伤害</span><b>${escapeHtml(result.damage)}</b>${power}</div>
+                <div class="workshop-result-line"><b>${escapeHtml(result.action)}</b>${result.detail ? `<span>${escapeHtml(result.detail)}</span>` : ''}</div>
+            </article>`;
+        }).join('');
+
+        let hint = '① 点盘面移动落点，这一步不会投下　② 点「投下 3 枚」才确认。';
+        let actions = `
+            <button type="button" class="workshop-action workshop-action-primary" data-workshop-action="launch" aria-label="投下 ${state.marbleTypes.length} 枚弹珠">投下 ${state.marbleTypes.length} 枚</button>
+            <button type="button" class="workshop-action" data-workshop-action="edit">编辑钉板</button>`;
+        if ((state.deferAllowed || state.boundaryChoice) && state.chargedRecipes.length > 0) {
+            actions += `<button type="button" class="workshop-action" data-workshop-action="defer">存好并继续</button>`;
+        }
+        if (status === 'choice') {
+            hint = '旧弹还能打本回合。现在研磨会消耗这包；存好则下一安全时点再打开。';
+            actions = `
+                <button type="button" class="workshop-action workshop-action-primary" data-workshop-action="grind">现在研磨</button>
+                <button type="button" class="workshop-action" data-workshop-action="defer">存好并继续</button>`;
+        } else if (status === 'settled') {
+            const hasOld = state.chargedRecipes.length > 0;
+            hint = hasOld
+                ? `${ownership}。确认后对比旧弹，再决定装填。`
+                : `${ownership}。确认后装入下一场战斗。`;
+            actions = `<button type="button" class="workshop-action workshop-action-primary" data-workshop-action="emplace">${hasOld ? '对比并装填' : '装填并出战'}</button>`;
+        }
+
+        hud.hidden = false;
+        phaseGathering?.classList.add('workshop-active');
+        if (phaseGathering) phaseGathering.dataset.workshopStatus = status;
+        document.body?.classList.add('workshop-phase-active');
+        hud.dataset.status = status;
+        hud.innerHTML = `
+            <div class="workshop-head">
+                <span class="workshop-kicker">研磨台</span>
+                <span class="workshop-identity">
+                    <strong>${escapeHtml(state.sourceLabel || workshopSourceLabel(state.source))}</strong>
+                    <small>${escapeHtml(packageLedger)}</small>
+                </span>
+                <span class="workshop-count">第 ${state.round} 回合${pendingCount > 0 ? ` · 另有 ${pendingCount} 包` : ''}</span>
+            </div>
+            ${status === 'launched' ? `
+                <div class="workshop-live" aria-live="polite">
+                    <strong>弹珠正在碰钉</strong>
+                    <span>碰元素钉加属性。普通弹攒满连射进度会多打一发。</span>
+                </div>
+            ` : `
+                <div class="workshop-main">
+                    <div class="workshop-marbles" aria-label="本包三种原料">${marbleCards}</div>
+                    <p class="workshop-rule"><b>成品怎么来</b><span>碰元素钉加属性。普通弹攒满连射进度会多打一发。</span></p>
+                </div>
+                ${status === 'settled' ? `<div class="workshop-results" aria-label="本包研磨结果">${resultCards}</div>` : ''}
+                <div class="workshop-foot">
+                    <span class="workshop-hint">${escapeHtml(hint)}</span>
+                    <div class="workshop-actions">${actions}</div>
+                </div>
+            `}
+        `;
+        this.workshop_syncEditorAvailability();
+    },
+};

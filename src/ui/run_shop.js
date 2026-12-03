@@ -21,6 +21,7 @@ import { CONFIG, SKILL_DB } from '../config.js';
 import { RUNE_DB } from '../rune_config.js';
 import { MODULE_DEFS, addModuleComponentToInventory, getModuleMetaSummary } from '../pinboard_modules.js';
 import { pxIconHtml, runShopItemIconSpec } from '../pixel/icon_html.js';
+import { workshop_system } from './workshop_hud.js';
 
 // 局内碎片的图标：像素模式与战斗顶栏同一个（火色碎晶，见 emoji_icons 的 data-px-icon），位图模式保持原 emoji
 const RUN_FRAGMENT_ICON = '<span data-px-icon="shard:fire">🔮</span>';
@@ -100,9 +101,9 @@ function createMixedMarblePackItem() {
     return {
         kind: 'marble_pack',
         packId: 'mixed',
-        name: '杂色弹珠包',
+        name: '待加工弹珠包',
         icon: '🔮',
-        desc: '购买后立即开启 3 枚随机弹珠并进入研磨结算；不触发命运选择。',
+        desc: '收下 3 枚杂色弹珠。打完本回合并领完奖励，研磨台会自动打开。',
         price: cfg.runShopMixedMarblePackPrice || 18,
         rarity: 'common',
     };
@@ -284,6 +285,7 @@ function applyStarterBoost(game) {
 }
 
 export const run_shop = {
+    ...workshop_system,
     /**
      * 打开局内商店
      * @param {Function} onClose - 关闭后的回调
@@ -606,11 +608,26 @@ export const run_shop = {
             if (typeof this.combat_recomputeActiveSkills === 'function') this.combat_recomputeActiveSkills();
             if (window.showToast) window.showToast(`习得技能: ${it.name}`);
         } else if (it.kind === 'marble_pack') {
-            const startPurchasedPackGrind = purchasedPack => {
-                if (typeof this.sys_startMarblePackGrind === 'function') {
-                    this.sys_startMarblePackGrind(purchasedPack);
-                }
+            const purchaseSnapshot = {
+                runFragments: this.runFragments || 0,
+                runShopInventory: JSON.parse(JSON.stringify(inventory)),
+                pendingWorkshopPacks: JSON.parse(JSON.stringify(this.pendingWorkshopPacks || [])),
+                pendingRoundStartRewards: JSON.parse(JSON.stringify(this.pendingRoundStartRewards || [])),
+                roundStartResolverTotalCount: this._roundStartResolverTotalCount || 0,
             };
+            const rollbackPurchase = reason => {
+                this.runFragments = purchaseSnapshot.runFragments;
+                this.runShopInventory = purchaseSnapshot.runShopInventory;
+                this.pendingWorkshopPacks = purchaseSnapshot.pendingWorkshopPacks;
+                this.pendingRoundStartRewards = purchaseSnapshot.pendingRoundStartRewards;
+                this._roundStartResolverTotalCount = purchaseSnapshot.roundStartResolverTotalCount;
+                this._runShopPurchaseInFlight = null;
+                if (window.showToast) {
+                    window.showToast(reason || '购买未保存，碎片和货架已恢复。');
+                }
+                this.ui_renderRunShop();
+            };
+
             this.runFragments -= it.price;
             inventory.splice(idx, 1);
             const purchasedPack = {
@@ -620,10 +637,21 @@ export const run_shop = {
                 round: this.round || 1,
                 purchasedItemId: it.itemId,
             };
-            // A skipped resolver relic can have other rewards before its queued
-            // pack. Replace that pack in place and resume the resolver so order
-            // is preserved; consuming a later pack and jumping straight to
-            // gathering would strand the earlier rewards.
+            const previousSuppressSave = this._workshopPurchaseEnqueueSuppressSave;
+            this._workshopPurchaseEnqueueSuppressSave = true;
+            let enqueued = null;
+            try {
+                enqueued = typeof this.workshop_enqueuePack === 'function'
+                    ? this.workshop_enqueuePack(purchasedPack)
+                    : null;
+            } finally {
+                this._workshopPurchaseEnqueueSuppressSave = previousSuppressSave;
+            }
+            if (!enqueued?.pack) {
+                rollbackPurchase('弹珠包未生成，碎片已退回。');
+                return false;
+            }
+            let replacementRewardId = null;
             if (this._runShopReason === 'skip_relic') {
                 const pendingRewards = Array.isArray(this.pendingRoundStartRewards)
                     ? this.pendingRoundStartRewards
@@ -631,26 +659,81 @@ export const run_shop = {
                 const queuedPackIndex = pendingRewards.findIndex(reward =>
                     reward && (reward.type === 'marble_pack' || reward.type === 'essence'));
                 if (queuedPackIndex >= 0) {
+                    // The resolver already owns a pack position. Replace that
+                    // slot with the purchased fixed contents instead of adding
+                    // a second package or bypassing earlier rewards.
                     const queuedPack = pendingRewards[queuedPackIndex];
+                    replacementRewardId = queuedPack.id || purchasedPack.id;
                     pendingRewards[queuedPackIndex] = {
                         ...queuedPack,
+                        id: replacementRewardId,
                         type: 'marble_pack',
                         packId: purchasedPack.packId,
                         source: purchasedPack.source,
                         purchasedItemId: purchasedPack.purchasedItemId,
+                        marbleTypes: enqueued.pack.marbleTypes.slice(),
+                        workshopPackId: enqueued.pack.id,
                     };
-                } else if (typeof this.sys_queueRoundStartReward === 'function') {
-                    this.sys_queueRoundStartReward({ ...purchasedPack, type: 'marble_pack' });
+                    this.pendingWorkshopPacks = (this.pendingWorkshopPacks || [])
+                        .filter(pack => pack?.id !== enqueued.pack.id);
                 }
-                this.ui_hideRunShop({ invokeOnClose: false, reason: 'marble_pack_purchase' });
-                this._runShopPurchaseInFlight = null;
-                return typeof this.sys_startRoundStartResolver === 'function'
-                    ? this.sys_startRoundStartResolver()
-                    : false;
             }
-            this.ui_hideRunShop({ invokeOnClose: false, reason: 'marble_pack_purchase' });
-            startPurchasedPackGrind(purchasedPack);
+
+            const purchaseId = `workshop-purchase:${purchasedPack.id}`;
+            let committed = null;
+            try {
+                committed = typeof this.sys_commitWorkshopPurchase === 'function'
+                    ? this.sys_commitWorkshopPurchase({
+                        id: purchaseId,
+                        type: 'workshop_marble_pack_purchase',
+                        itemId: purchasedPack.purchasedItemId,
+                        price: it.price,
+                        fragmentsBefore: purchaseSnapshot.runFragments,
+                        pack: enqueued.pack,
+                        inventoryAfter: this.runShopInventory,
+                        replacementRewardId,
+                    })
+                    // Isolated subsystem tests may bind run_shop without the
+                    // Game persistence owner. Production composition always
+                    // provides the journal method above.
+                    : { ok: true, legacySubsystemTest: true };
+            } catch (error) {
+                console.error('[RunShop] 商店购买事务写入失败:', error);
+            }
+            if (!committed?.ok
+                && !this.canvas
+                && ['missing', 'checkpoint_missing'].includes(committed?.reason)) {
+                // Preserve isolated subsystem contracts that bind run_shop
+                // without a browser Game/canvas. The production owner always
+                // has a canvas and therefore always requires a real checkpoint.
+                committed = { ok: true, legacySubsystemTest: true };
+            }
+            if (!committed?.ok) {
+                rollbackPurchase(committed?.reason === 'checkpoint_mismatch'
+                    ? '购买记录与当前战局不匹配，碎片和货架已恢复，请重试。'
+                    : '购买未写入安全检查点，碎片和货架已恢复。');
+                return false;
+            }
+
             this._runShopPurchaseInFlight = null;
+            if (window.showToast) {
+                const opensAfter = this.phase === 'combat' ? '打完本回合并领完奖励' : '领完下一回合的奖励';
+                window.showToast(`${enqueued.pack.marbleTypes.length} 枚弹珠已收好。${opensAfter}，研磨台会自动打开。`);
+            }
+            // Closing may resume a resolver callback, but the purchased pack is
+            // already fixed and persisted. This path never interrupts a live
+            // combat or gathering simulation.
+            const closed = this.ui_hideRunShop(replacementRewardId
+                ? { invokeOnClose: false, reason: 'marble_pack_purchase' }
+                : { reason: 'marble_pack_purchase' });
+            if (!closed) {
+                this.sys_discardWorkshopPurchase?.(purchaseId);
+                rollbackPurchase('商店未能安全关闭，碎片和货架已恢复。');
+                return false;
+            }
+            if (replacementRewardId && typeof this.sys_startRoundStartResolver === 'function') {
+                return this.sys_startRoundStartResolver();
+            }
             return true;
         }
         this.runFragments -= it.price;

@@ -3,15 +3,14 @@
  *
  * 信息层级见 docs/design/pixel_art_mode.md §4：
  * - 顶栏（研磨 + 战斗）：回合 · 首领倒计时 · 商人 | 碎片 · 屏障（实时）· 倍速 · 暂停
- * - 战斗底部左：本发配方、下一发预览、换弹与剩余发数
+ * - 炮台本体：弹膛、候弹轨和九格符文座，热区与机身同位置
  * - 战斗底部右：SP（显示容量）+ 下一点充能条 + 技能键（消耗晶）+ 药剂键（装药）
  * 可点区域登记到 hotspots，由 hud_hotspots.js 生成透明 DOM 按钮（键盘焦点 / 无障碍 / 复用原处理函数）。
  * @module pixel/hud_combat
  */
 import { CONFIG, BOSS_DB, ENEMY_CURVE_CONFIG } from '../config.js';
 import { getBossPreviewInfo, getBossShortName, normalizeBossKey } from '../utils/boss_schedule_utils.js';
-import { getAmmoReadabilityProfile } from '../utils/ammo_readability.js';
-import { canCycleCombatAmmo } from '../combat/ammo_magazine.js';
+import { getEmplacementHotspots, skillDockStart } from './emplacement.js';
 import { RAMPS, INK, UI } from './palette.js';
 import { getIcon, getAttributeIcon, ATTRIBUTE_STYLE, attributeColor } from './icons.js';
 import { getPixelTextCanvas, measurePixelText } from './pixel_font.js';
@@ -163,65 +162,6 @@ function drawAmmoOrb(g, x, y, r, rampName) {
     }
 }
 
-function drawAmmoPanel(game, g, x, y, w, h, hot) {
-    stonePanel(g, x, y, w, h);
-    const q = Array.isArray(game.ammoQueue) ? game.ammoQueue : [];
-    const cur = !game.isEnemyTurn ? q[0] : null;
-    let cy = y + 3;
-    label(g, game.isEnemyTurn ? '敌方行动' : '本发', x + 4, cy - 1, game.isEnemyTurn ? RAMPS.blood[5] : UI.textSub);
-    if (!cur) {
-        if (!game.isEnemyTurn) label(g, q.length ? '' : '弹药耗尽', x + 4, cy + 14, UI.textDim);
-        return;
-    }
-    const p = getAmmoReadabilityProfile(cur);
-    // 基础伤害（开火时加成未计入，按规范标注"基础"）
-    const ix = x + 30;
-    img(g, getIcon('sword', 'arcane'), ix, cy);
-    const dw = num(g, p.damage, ix + 11, cy + 1, UI.textMain);
-    label(g, '基础', ix + 13 + dw, cy - 1, UI.textDim);
-    hot.push({ id: 'dmg', x: ix, y: cy, w: w - (ix - x) - 2, h: 10, label: `本发基础伤害 ${p.damage}（未计入遗物与词条的开火加成）`, info: true });
-    cy += 13;
-    // 多重射击
-    const mc = Math.max(1, Math.round(p.multicastCount || 1));
-    // 属性层数
-    let ax = x + 4;
-    const entries = p.entries || [];
-    const maxChips = Math.max(1, Math.floor((w - 8) / 20));
-    entries.slice(0, maxChips).forEach((e) => {
-        img(g, getAttributeIcon(e.key), ax, cy);
-        num(g, Math.round(e.value), ax + 10, cy + 3, attributeColor(e.key, 'light'), { font: '3x5' });
-        ax += 20;
-    });
-    if (entries.length > maxChips) num(g, `+${entries.length - maxChips}`, ax, cy + 3, UI.textSub, { font: '3x5' });
-    if (!entries.length) label(g, cur.isMatryoshka ? '套娃' : '无属性', ax, cy - 2, UI.textDim);
-    cy += 12;
-    const left = q.length;
-    const bw = w - 6;
-    const bh = Math.max(12, y + h - cy - 3);
-    if (left > 1) {
-        const ok = canCycleCombatAmmo(game);
-        const next = getAmmoReadabilityProfile(q[1]);
-        const nextName = q[1].isMatryoshka ? '套娃' : (ATTRIBUTE_STYLE[next.entries[0]?.key]?.name || '直击');
-        brassButton(g, x + 3, cy, bw, bh, ok ? 'normal' : 'disabled');
-        label(g, '换弹', x + 6, cy + 1, ok ? UI.textGold : UI.textDim);
-        label(g, `余${left}`, x + w - 7, cy + 1, UI.textSub, { align: 'right', size: 9 });
-        const ty = cy + Math.min(13, bh - 9);
-        const nw = label(g, nextName, x + 7, ty - 1, UI.textSub, { size: 9 });
-        img(g, getIcon('sword', 'arcane'), x + 9 + nw, ty - 1);
-        num(g, `${next.damage}×${next.multicastCount}`, x + 20 + nw, ty, UI.textMain, { font: '3x5' });
-        hot.push({ id: 'cycleAmmo', x: x + 3, y: cy, w: bw, h: bh, disabled: !ok,
-            label: `换弹，装入${nextName}，基础伤害 ${next.damage}，连射 ${next.multicastCount} 发，剩余 ${left} 发`,
-            action: () => game.ui_cycleCombatAmmo() });
-    } else {
-        insetWell(g, x + 3, cy, bw, bh);
-        label(g, '最后一发', x + 6, cy + 2, RAMPS.blood[5]);
-    }
-    if (mc > 1) {
-        const t = `×${mc}`;
-        num(g, t, x + w - 5, y + 3, RAMPS.volt[4], { align: 'right' });
-    }
-}
-
 function skillRamp(color) {
     // 技能色只用于选择最接近的元素色阶
     const map = { '#67e8f9': 'ice', '#a78bfa': 'arcane', '#f97316': 'fire', '#ef4444': 'blood', '#34d399': 'mint', '#4ade80': 'venom', '#facc15': 'volt', '#fbbf24': 'brass' };
@@ -286,9 +226,17 @@ function drawSkillPanel(game, g, x, y, w, h, hot) {
         const reason = ok ? '' : (game.isEnemyTurn ? '敌方行动中' : (sp < cost ? 'SP不足' : '仅战斗可用'));
         hot.push({ id: `skill${i}`, x: bx, y: by, w: bs, h: bs, label: `${skill.name}，消耗 ${cost} SP${reason ? `，不可用：${reason}` : ''}。${skill.desc || ''}`, disabled: !ok, action: () => game.combat_activateSkill(skill) });
     });
+    const skillEditor = typeof document !== 'undefined' && document.getElementById('skill-editor-open-btn');
     for (let i = skills.length; i < slots; i++) {
         const [bx, by] = slotAt(i);
-        insetWell(g, bx, by, bs, bs);
+        if (i === skills.length && skillEditor && skillEditor.style.display !== 'none') {
+            brassButton(g, bx, by, bs, bs, 'normal');
+            img(g, getIcon('gear', 'brass'), bx + ((bs - 9) >> 1), by + ((bs - 9) >> 1));
+            hot.push({ id: 'skilledit', x: bx, y: by, w: bs, h: bs,
+                label: '技能装配', target: '#skill-editor-open-btn' });
+        } else {
+            insetWell(g, bx, by, bs, bs);
+        }
     }
     if (potionUnlocked) {
         const [bx, by] = slotAt(slots);
@@ -303,29 +251,6 @@ function drawSkillPanel(game, g, x, y, w, h, hot) {
     }
 }
 
-function drawUtilityButtons(game, g, x, y, hot) {
-    // 炼金台、伤害分析：小黄铜键，挂在弹药面板左上角外侧
-    const size = touchTarget(game);
-    const h = size ? Math.max(14, Math.min(size, Math.floor((g.canvas.height - y) / 3) - 1)) : 14;
-    const w = size ? Math.max(14, Math.min(size, Math.floor(g.canvas.width / 2 - x) - 2)) : 14;
-    const row = h + (size ? 1 : 2);
-    let c = brassButton(g, x, y, w, h, 'normal');
-    img(g, getIcon('runestone', 'arcane', { outline: false }), c.x + ((c.w - 7) >> 1), c.y + ((c.h - 7) >> 1));
-    hot.push({ id: 'runes', x, y, w, h, label: '打开炼金台（符文与药剂）', target: '.combat-rune-config-btn' });
-    c = brassButton(g, x, y + row, w, h, 'normal');
-    img(g, getIcon('chart', 'brass', { outline: false }), c.x + ((c.w - 7) >> 1), c.y + ((c.h - 7) >> 1));
-    hot.push({ id: 'stats', x, y: y + row, w, h, label: '伤害分析', target: '#damage-stats-btn' });
-    // 技能装配：显隐沿用原按钮（combat_system 每次刷新技能池时写它的 display），原按钮所在底栏在像素模式隐藏
-    const edit = typeof document !== 'undefined' ? document.getElementById('skill-editor-open-btn') : null;
-    if (edit && edit.style.display !== 'none') {
-        const ey = y + row * 2;
-        c = brassButton(g, x, ey, w, h, 'normal');
-        img(g, getIcon('gem', 'cyan', { outline: false }), c.x + ((c.w - 7) >> 1), c.y + ((c.h - 7) >> 1));
-        const count = String(edit.textContent || '').replace(/[^\d/]/g, '');
-        hot.push({ id: 'skilledit', x, y: ey, w, h, label: `技能装配${count ? `（已装备 ${count}）` : ''}`, target: '#skill-editor-open-btn' });
-    }
-}
-
 // ─── 研磨底部：三颗弹珠各自的收集结果 ─────────────────────────
 
 function marbleLabel(model) {
@@ -337,6 +262,9 @@ function marbleLabel(model) {
 }
 
 function drawGatheringPanels(game, g, W, H, hot) {
+    // The inline workshop owns package, flight and review feedback. Keeping the
+    // legacy canvas cards here would render the same three marbles a second time.
+    if (game.workshopState?.active) return;
     let models = [];
     try { models = typeof game._hud_getGatheringSessionViewModels === 'function' ? game._hud_getGatheringSessionViewModels() : []; } catch (_) { models = []; }
     models = models.slice(0, 3);
@@ -345,12 +273,6 @@ function drawGatheringPanels(game, g, W, H, hot) {
     const cw = Math.floor((W - 4 - gap * (models.length - 1)) / models.length);
     const ch = 46;
     const y = H - ch - 2;
-    const anyActive = models.some((m) => m.active);
-    if (!anyActive && !models.some((m) => m.finished)) {
-        // 提示放在钉盘上方——它说的正是"点这里"
-        const sy = game.pixelLayout ? game.pixelLayout.sy : 1;
-        label(g, '点击这一带放出弹珠', W >> 1, Math.round(PIXEL_HUD_TOP_CSS * sy) + 3, UI.textSub, { align: 'center', outline: true });
-    }
     models.forEach((m, i) => {
         const x = 2 + i * (cw + gap);
         stonePanel(g, x, y, cw, ch, { trim: m.active });
@@ -414,14 +336,10 @@ export function drawPixelHud(game, ctx) {
     if (phase === 'gathering') drawGatheringPanels(game, ctx, W, H, hot);
     if (phase === 'combat') {
         const dockTop = Math.round(((game.defeatLineY || (game.height - 120)) + 6) * sy);
-        const launcherX = W >> 1;
-        const gap = Math.round(36 * game.pixelLayout.sx);
-        const leftW = launcherX - gap - 2;
-        const rightX = launcherX + gap;
+        const rightX = skillDockStart(W);
         const panelH = H - dockTop - 2;
-        drawAmmoPanel(game, ctx, 2, dockTop, leftW, panelH, hot);
+        hot.push(...getEmplacementHotspots(game));
         drawSkillPanel(game, ctx, rightX, dockTop, W - rightX - 2, panelH, hot);
-        drawUtilityButtons(game, ctx, leftW + 4, dockTop + 2, hot);
     }
     ctx.restore();
     syncHotspots(game, hot);

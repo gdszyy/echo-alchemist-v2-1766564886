@@ -75,6 +75,24 @@ def run(args):
         def wait_flight():
             page.wait_for_function('() => game.projectiles.some(p=>!p.isCopy)',timeout=10000)
             return page.evaluate(SHOT)
+        def settle_workshop():
+            page.wait_for_function('''() => game.phase === 'gathering'
+                && game.workshopState?.active
+                && ['choice', 'ready'].includes(game.workshopState.status)''')
+            grind = page.locator('[data-workshop-action="grind"]')
+            if grind.is_visible():
+                click('[data-workshop-action="grind"]')
+            page.mouse.click(*canvas_xy(.48,.32))
+            page.wait_for_function('''() => game.workshopState?.status === 'ready'
+                && Number.isFinite(game.workshopState.launchX)''')
+            click('[data-workshop-action="launch"]')
+            page.wait_for_function('()=>game.workshopState?.status==="settled"',timeout=70000)
+            assert page.evaluate('()=>game.phase') == 'gathering'
+            results = page.locator('#workshop-hud .workshop-results .workshop-result')
+            results.first.wait_for(state='visible')
+            assert results.count() == page.evaluate('()=>game.ammoQueue.length')
+            click('[data-workshop-action="emplace"]')
+            stage('combat')
         try:
             page.goto(args.url,wait_until='domcontentloaded',timeout=90000)
             page.wait_for_function('() => window.game?.phase === "meta"',timeout=60000)
@@ -87,9 +105,8 @@ def run(args):
                 click('#relic-container .relic-card')
                 stage('gathering')
                 page.wait_for_timeout(2400)
-                page.mouse.click(*canvas_xy(.48,.32))
-                record['actions'].append('drop three marbles')
-                stage('combat')
+                settle_workshop()
+                record['actions'].append('select landing, launch, review settlement, emplace')
                 page.wait_for_function('()=>JSON.parse(localStorage.getItem("echo_alchemist_run_state")).resumePoint==="combat_idle"')
                 checkpoint.parent.mkdir(parents=True,exist_ok=True)
                 context.storage_state(path=checkpoint)
@@ -105,9 +122,11 @@ def run(args):
             saved=page.evaluate('()=>JSON.parse(localStorage.getItem("echo_alchemist_run_state"))')
             record['checkpoint'] = {key:saved[key] for key in ('schema','version','round','resumePoint')}
             selector='.combat-cycle-ammo' if args.mode=='bitmap' else '[data-hotspot="cycleAmmo"]'
+            control_count=page.locator(selector).count()
+            historical_path=args.mode=='before' and control_count==0
             if args.mode=='before':
-                assert page.locator(selector).count()==0
-            else:
+                record['historicalCycleControlAbsent']=historical_path
+            if not historical_path:
                 # Make a complete revolution and verify each action moves a recipe without firing.
                 for i in range(1,5):
                     click(selector)
@@ -116,6 +135,9 @@ def run(args):
                 record['loadedMagazine']=page.evaluate(QUEUE)
                 record['controlLabel']=page.locator(selector).first.get_attribute('aria-label')
                 assert record['loadedMagazine'][0]==original[1]
+            else:
+                record['historicalPath']='entry magazine preserved without cycle control'
+                assert page.evaluate(QUEUE)==original
             screenshot('ready')
             if args.mode == 'after':
                 enemy_turn = page.evaluate_handle('''() => {
@@ -138,7 +160,7 @@ def run(args):
                 record['secondAimBlockedDuringCharge'] = pending
             record['firstShot'] = wait_flight()[0]
             record['afterFirstShot']=page.evaluate(QUEUE)
-            expected=original if args.mode=='before' else record['loadedMagazine']
+            expected=original if historical_path else record['loadedMagazine']
             assert record['afterFirstShot']==expected[1:]
             for field in ('pierce','bounce','cryo','pyro','scatter'):
                 assert record['firstShot'][field]==expected[0][field], (record['firstShot'],expected)

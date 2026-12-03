@@ -1,0 +1,68 @@
+{
+  "high": {
+    "electric": {
+      "pixels": 12,
+      "afterExpiry": 0
+    },
+    "wind": {
+      "pixels": 49,
+      "afterExpiry": 0
+    },
+    "bounce": {
+      "pixels": 17,
+      "afterExpiry": 0
+    },
+    "scatter": {
+      "pixels": 41,
+      "afterExpiry": 0
+    },
+    "echo": {
+      "pixels": 60,
+      "afterExpiry": 0
+    }
+  },
+  "medium": {
+    "electric": {
+      "pixels": 12,
+      "afterExpiry": 0
+    },
+    "wind": {
+      "pixels": 49,
+      "afterExpiry": 0
+    },
+    "bounce": {
+      "pixels": 17,
+      "afterExpiry": 0
+    },
+    "scatter": {
+      "pixels": 41,
+      "afterExpiry": 0
+    },
+    "echo": {
+      "pixels": 60,
+      "afterExpiry": 0
+    }
+  },
+  "low": {
+    "electric": {
+      "pixels": 12,
+      "afterExpiry": 0
+    },
+    "wind": {
+      "pixels": 21,
+      "afterExpiry": 0
+    },
+    "bounce": {
+      "pixels": 17,
+      "afterExpiry": 0
+    },
+    "scatter": {
+      "pixels": 26,
+      "afterExpiry": 0
+    },
+    "echo": {
+      "pixels": 52,
+      "afterExpiry": 0
+    }
+  }
+}

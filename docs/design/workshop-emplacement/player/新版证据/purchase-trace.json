@@ -1,0 +1,365 @@
+{
+  "before": {
+    "round": 1,
+    "phase": "combat",
+    "bal": 40,
+    "oldAmmo": [
+      [
+        1,
+        2
+      ],
+      [
+        7,
+        1
+      ],
+      [
+        1,
+        0
+      ]
+    ],
+    "held": [],
+    "active": null,
+    "saved": {
+      "money": 40,
+      "held": [],
+      "round": 1,
+      "check": "combat_idle",
+      "journal": []
+    }
+  },
+  "paid": {
+    "round": 1,
+    "phase": "combat",
+    "bal": 22,
+    "oldAmmo": [
+      [
+        1,
+        2
+      ],
+      [
+        7,
+        1
+      ],
+      [
+        1,
+        0
+      ]
+    ],
+    "held": [
+      [
+        "purchase:shop-1-1",
+        [
+          "white",
+          "white",
+          "white"
+        ],
+        0
+      ]
+    ],
+    "active": null,
+    "saved": {
+      "money": 40,
+      "held": [],
+      "round": 1,
+      "check": "combat_idle",
+      "journal": [
+        "echo_alchemist_workshop_purchase_journal"
+      ]
+    }
+  },
+  "continued": {
+    "round": 1,
+    "phase": "combat",
+    "bal": 22,
+    "oldAmmo": [
+      [
+        1,
+        2
+      ],
+      [
+        7,
+        1
+      ],
+      [
+        1,
+        0
+      ]
+    ],
+    "held": [
+      [
+        "purchase:shop-1-1",
+        [
+          "white",
+          "white",
+          "white"
+        ],
+        0
+      ]
+    ],
+    "active": null,
+    "saved": {
+      "money": 22,
+      "held": [
+        {
+          "version": 1,
+          "id": "purchase:shop-1-1",
+          "packId": "mixed",
+          "source": "run_shop_purchase",
+          "sourceLabel": "局内商店购入",
+          "round": 1,
+          "marbleTypes": [
+            "white",
+            "white",
+            "white"
+          ],
+          "purchasedItemId": "shop-1-1",
+          "rewardId": "purchase:shop-1-1",
+          "createdAt": 1796276562079,
+          "deferredCount": 0
+        }
+      ],
+      "round": 1,
+      "check": "combat_idle",
+      "journal": []
+    }
+  },
+  "round_transition": {
+    "round": 2,
+    "phase": "combat",
+    "bal": 23,
+    "oldAmmo": [],
+    "held": [
+      [
+        "purchase:shop-1-1",
+        [
+          "white",
+          "white",
+          "white"
+        ],
+        0
+      ]
+    ],
+    "active": null,
+    "saved": {
+      "money": 23,
+      "held": [
+        {
+          "version": 1,
+          "id": "purchase:shop-1-1",
+          "packId": "mixed",
+          "source": "run_shop_purchase",
+          "sourceLabel": "局内商店购入",
+          "round": 1,
+          "marbleTypes": [
+            "white",
+            "white",
+            "white"
+          ],
+          "purchasedItemId": "shop-1-1",
+          "rewardId": "purchase:shop-1-1",
+          "createdAt": 1796276562079,
+          "deferredCount": 0
+        }
+      ],
+      "round": 2,
+      "check": "round_start",
+      "journal": []
+    }
+  },
+  "after_reward": {
+    "round": 2,
+    "phase": "gathering",
+    "bal": 23,
+    "oldAmmo": [],
+    "held": [],
+    "active": [
+      "choice",
+      "purchase:shop-1-1",
+      [
+        "white",
+        "white",
+        "white"
+      ]
+    ],
+    "saved": {
+      "money": 23,
+      "held": [],
+      "round": 2,
+      "check": "gathering_idle",
+      "journal": []
+    }
+  },
+  "deferred": {
+    "round": 2,
+    "phase": "combat",
+    "bal": 23,
+    "oldAmmo": [
+      [
+        1,
+        2
+      ],
+      [
+        7,
+        1
+      ],
+      [
+        1,
+        0
+      ]
+    ],
+    "held": [
+      [
+        "purchase:shop-1-1",
+        [
+          "white",
+          "white",
+          "white"
+        ],
+        1
+      ]
+    ],
+    "active": null,
+    "saved": {
+      "money": 23,
+      "held": [],
+      "round": 2,
+      "check": "gathering_idle",
+      "journal": []
+    }
+  },
+  "after_delay": {
+    "round": 2,
+    "phase": "combat",
+    "bal": 23,
+    "oldAmmo": [
+      [
+        1,
+        2
+      ],
+      [
+        7,
+        1
+      ],
+      [
+        1,
+        0
+      ]
+    ],
+    "held": [
+      [
+        "purchase:shop-1-1",
+        [
+          "white",
+          "white",
+          "white"
+        ],
+        1
+      ]
+    ],
+    "active": null,
+    "saved": {
+      "money": 23,
+      "held": [
+        {
+          "version": 1,
+          "id": "purchase:shop-1-1",
+          "packId": "mixed",
+          "source": "run_shop_purchase",
+          "sourceLabel": "局内商店购入",
+          "round": 1,
+          "marbleTypes": [
+            "white",
+            "white",
+            "white"
+          ],
+          "purchasedItemId": "shop-1-1",
+          "rewardId": "purchase:shop-1-1",
+          "createdAt": 1796276562079,
+          "deferredCount": 1
+        }
+      ],
+      "round": 2,
+      "check": "combat_idle",
+      "journal": []
+    }
+  },
+  "reoffered": {
+    "round": 3,
+    "phase": "gathering",
+    "bal": 24,
+    "oldAmmo": [],
+    "held": [],
+    "active": [
+      "choice",
+      "purchase:shop-1-1",
+      [
+        "white",
+        "white",
+        "white"
+      ]
+    ],
+    "saved": {
+      "money": 24,
+      "held": [],
+      "round": 3,
+      "check": "gathering_idle",
+      "journal": []
+    }
+  },
+  "comparing": {
+    "round": 3,
+    "phase": "selection",
+    "bal": 24,
+    "oldAmmo": [
+      [
+        1,
+        0
+      ],
+      [
+        1,
+        0
+      ],
+      [
+        5,
+        0
+      ]
+    ],
+    "held": [],
+    "active": null,
+    "saved": {
+      "money": 24,
+      "held": [],
+      "round": 3,
+      "check": "selection",
+      "journal": []
+    }
+  },
+  "finished": {
+    "round": 3,
+    "phase": "combat",
+    "bal": 24,
+    "oldAmmo": [
+      [
+        1,
+        0
+      ],
+      [
+        1,
+        0
+      ],
+      [
+        5,
+        0
+      ]
+    ],
+    "held": [],
+    "active": null,
+    "saved": {
+      "money": 24,
+      "held": [],
+      "round": 3,
+      "check": "combat_idle",
+      "journal": []
+    }
+  }
+}

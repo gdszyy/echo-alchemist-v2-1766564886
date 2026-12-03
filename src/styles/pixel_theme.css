@@ -192,7 +192,49 @@ html.art-pixel.px-kit-ready button:not(.px-hotspot):is(:disabled, [aria-disabled
     border-image-source: var(--px-frame-button-disabled) !important;
     color: #606b79 !important;
 }
+
+/* Workshop's gold primary action uses dark lettering on a light frame. This
+   scoped exception prevents the shared light button text rule from erasing it. */
+html.art-pixel.px-kit-ready #phase-gathering #workshop-hud .workshop-action-primary:not(:disabled) {
+    color: #20151b !important;
+    background: #f6c85f !important;
+    border-image: none !important;
+    border-color: #fff0b8 #a16d29 #765026 #ffe29a !important;
+}
+html.art-pixel.px-kit-ready #phase-gathering #workshop-hud .workshop-action:not(.workshop-action-primary):not(:disabled) {
+    color: #eef8ff !important;
+}
+
 /* 页签：未选为内凹槽，选中为带黄铜角扣的面板 */
+#tutorial-card.is-combat-hint {
+    /* Measure settled geometry on the first frame after the workshop card changes shape. */
+    transition: opacity 120ms ease !important;
+    pointer-events: none !important;
+}
+#tutorial-card.is-combat-hint #tutorial-skip-btn {
+    pointer-events: auto;
+}
+#tutorial-card.is-combat-hint #tutorial-card-inner {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    column-gap: 6px;
+    align-items: center;
+}
+#tutorial-card.is-combat-hint #tutorial-card-inner > :first-child {
+    grid-column: 2;
+    grid-row: 1 / 3;
+    margin: 0 !important;
+}
+#tutorial-card.is-combat-hint #tutorial-card-inner > :nth-child(2),
+#tutorial-card.is-combat-hint #tutorial-card-inner > :last-child,
+#tutorial-card.is-combat-hint #tutorial-step-indicator {
+    display: none !important;
+}
+#tutorial-card.is-combat-hint #tutorial-title,
+#tutorial-card.is-combat-hint #tutorial-content {
+    grid-column: 1;
+    margin: 0 !important;
+}
 html.art-pixel.px-kit-ready .tab-btn {
     border-style: solid !important;
     border-width: calc(3 * var(--px)) !important;
@@ -429,3 +471,24 @@ html.art-pixel body #tutorial-highlight {
     border-color: #e8ad50 !important;
     transition: none !important;
 }
+
+#emplacement-inspection {
+    box-sizing: border-box;
+    width: min(390px, calc(100vw - 32px));
+    max-height: 80dvh;
+    overflow: auto;
+    margin: auto;
+    padding: 20px;
+    color: #e3e7e9;
+    background: #171c23;
+    border: 2px solid #a87418;
+    box-shadow: 0 5px 0 #080b10;
+    font: 16px/1.5 "Fusion Pixel 12px Proportional SC", sans-serif;
+}
+#emplacement-inspection::backdrop { background: rgba(5,8,13,.75); }
+#emplacement-inspection h2 { margin: 0; color: #fde9a6; font-size: 22px; }
+#emplacement-inspection h3 { margin: 14px 0 2px; color: #efc75a; }
+#emplacement-inspection p { margin: 0; }
+#emplacement-inspection small { display: block; margin: 12px 0; color: #b9c2c7; }
+#emplacement-inspection div { display: flex; flex-wrap: wrap; gap: 6px; }
+#emplacement-inspection button { min-height: 44px; padding: 6px 10px; border: 1px solid #85662c; background: #242b32; color: #fff1c3; }

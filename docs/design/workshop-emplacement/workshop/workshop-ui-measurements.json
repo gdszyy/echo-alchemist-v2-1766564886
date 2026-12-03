@@ -1,0 +1,1050 @@
+{
+  "390x844-normal": {
+    "profile": "390x844",
+    "entry": "normal",
+    "pageErrors": [],
+    "ready": {
+      "viewport": [
+        390,
+        844
+      ],
+      "canvas": {
+        "x": 0,
+        "y": 75.328125,
+        "w": 390,
+        "h": 693.328125,
+        "right": 390,
+        "bottom": 768.65625
+      },
+      "stage": {
+        "x": 0,
+        "y": 75.328125,
+        "w": 390,
+        "h": 693.328125,
+        "right": 390,
+        "bottom": 768.65625
+      },
+      "workshop": {
+        "x": 6,
+        "y": 593.234375,
+        "w": 378,
+        "h": 169.421875,
+        "right": 384,
+        "bottom": 762.65625
+      },
+      "workshopStatus": "ready",
+      "primary": {
+        "x": 15,
+        "y": 707.65625,
+        "w": 205.265625,
+        "h": 46,
+        "right": 220.265625,
+        "bottom": 753.65625
+      },
+      "secondary": {
+        "x": 226.265625,
+        "y": 707.65625,
+        "w": 148.734375,
+        "h": 46,
+        "right": 375,
+        "bottom": 753.65625
+      },
+      "primaryStyle": {
+        "color": "rgb(32, 21, 27)",
+        "background": "rgb(246, 200, 95)",
+        "border": "rgb(255, 240, 184) rgb(161, 109, 41) rgb(118, 80, 38) rgb(255, 226, 154)",
+        "fontSize": "11px",
+        "lineHeight": "13.2px",
+        "display": "block"
+      },
+      "secondaryStyle": {
+        "color": "rgb(238, 248, 255)",
+        "background": "rgba(0, 0, 0, 0)",
+        "border": "rgb(101, 130, 149)",
+        "fontSize": "11px",
+        "lineHeight": "13.2px",
+        "display": "block"
+      },
+      "primaryHittable": true,
+      "secondaryHittable": true,
+      "tutorial": {
+        "x": 8,
+        "y": 133.328125,
+        "w": 228,
+        "h": 141.296875,
+        "right": 236,
+        "bottom": 274.625
+      },
+      "gauge": {
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0,
+        "right": 0,
+        "bottom": 0
+      },
+      "session": {
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0,
+        "right": 0,
+        "bottom": 0
+      },
+      "flightPanelRects": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        }
+      ],
+      "tutorialOverlapsPrimary": false,
+      "tutorialOverlapsSecondary": false,
+      "tutorialOverlapsWorkshop": false,
+      "tutorialTitle": "先选落点，再确认",
+      "marbleCount": 3,
+      "resultCount": 0,
+      "primaryText": "投下 3 枚",
+      "hasLegacyHint": false,
+      "oldCanvasDockVisible": false,
+      "pcLeftVisible": false,
+      "pcRightVisible": false,
+      "externalRuneVisible": false,
+      "genericEditorEntryVisible": false,
+      "gaugeVisible": false,
+      "sessionPanels": 3,
+      "liveText": "",
+      "ledger": "本局所属 · 不扣碎片",
+      "hint": "① 点盘面移动落点，这一步不会投下　② 点「投下 3 枚」才确认。",
+      "actions": [
+        {
+          "id": "launch",
+          "text": "投下 3 枚",
+          "disabled": false
+        },
+        {
+          "id": "edit",
+          "text": "编辑钉板",
+          "disabled": false
+        }
+      ],
+      "bodyClasses": "workshop-phase-active workshop-suppress-external-editor",
+      "screenshot": "workshop-ui-390x844-ready.png"
+    },
+    "editor": {
+      "active": true,
+      "cancelVisible": true,
+      "tutorialTitle": "先选落点，再确认"
+    },
+    "afterEditor": {
+      "workshopVisible": true,
+      "genericEditorEntryVisible": false,
+      "editorButtonHittable": true
+    },
+    "flight": {
+      "viewport": [
+        390,
+        844
+      ],
+      "canvas": {
+        "x": 0,
+        "y": 75.328125,
+        "w": 390,
+        "h": 693.328125,
+        "right": 390,
+        "bottom": 768.65625
+      },
+      "stage": {
+        "x": 0,
+        "y": 75.328125,
+        "w": 390,
+        "h": 693.328125,
+        "right": 390,
+        "bottom": 768.65625
+      },
+      "workshop": {
+        "x": 6,
+        "y": 689.515625,
+        "w": 378,
+        "h": 73.140625,
+        "right": 384,
+        "bottom": 762.65625
+      },
+      "workshopStatus": "launched",
+      "primary": null,
+      "secondary": null,
+      "primaryStyle": null,
+      "secondaryStyle": null,
+      "primaryHittable": false,
+      "secondaryHittable": false,
+      "tutorial": {
+        "x": 8,
+        "y": 133.328125,
+        "w": 228,
+        "h": 122.796875,
+        "right": 236,
+        "bottom": 256.125
+      },
+      "gauge": {
+        "x": 8,
+        "y": 559.65625,
+        "w": 374,
+        "h": 121,
+        "right": 382,
+        "bottom": 680.65625
+      },
+      "session": {
+        "x": 8,
+        "y": 586.65625,
+        "w": 374,
+        "h": 94,
+        "right": 382,
+        "bottom": 680.65625
+      },
+      "flightPanelRects": [
+        {
+          "x": 8,
+          "y": 586.65625,
+          "w": 122,
+          "h": 94
+        },
+        {
+          "x": 134,
+          "y": 586.65625,
+          "w": 122,
+          "h": 94
+        },
+        {
+          "x": 260,
+          "y": 586.65625,
+          "w": 122,
+          "h": 94
+        }
+      ],
+      "tutorialOverlapsPrimary": false,
+      "tutorialOverlapsSecondary": false,
+      "tutorialOverlapsWorkshop": false,
+      "tutorialTitle": "观察碰钉",
+      "marbleCount": 0,
+      "resultCount": 0,
+      "primaryText": "",
+      "hasLegacyHint": false,
+      "oldCanvasDockVisible": false,
+      "pcLeftVisible": false,
+      "pcRightVisible": false,
+      "externalRuneVisible": false,
+      "genericEditorEntryVisible": false,
+      "gaugeVisible": true,
+      "sessionPanels": 3,
+      "liveText": "弹珠正在碰钉\n                    只看真实结算：元素钉加属性，连射进度攒满后多打 1 发。",
+      "ledger": "本局所属 · 不扣碎片",
+      "hint": "",
+      "actions": [],
+      "bodyClasses": "workshop-phase-active workshop-suppress-external-editor",
+      "screenshot": "workshop-ui-390x844-flight.png"
+    },
+    "review": {
+      "viewport": [
+        390,
+        844
+      ],
+      "canvas": {
+        "x": 0,
+        "y": 75.328125,
+        "w": 390,
+        "h": 693.328125,
+        "right": 390,
+        "bottom": 768.65625
+      },
+      "stage": {
+        "x": 0,
+        "y": 75.328125,
+        "w": 390,
+        "h": 693.328125,
+        "right": 390,
+        "bottom": 768.65625
+      },
+      "workshop": {
+        "x": 6,
+        "y": 500.234375,
+        "w": 378,
+        "h": 262.421875,
+        "right": 384,
+        "bottom": 762.65625
+      },
+      "workshopStatus": "settled",
+      "primary": {
+        "x": 15,
+        "y": 707.65625,
+        "w": 360,
+        "h": 46,
+        "right": 375,
+        "bottom": 753.65625
+      },
+      "secondary": null,
+      "primaryStyle": {
+        "color": "rgb(32, 21, 27)",
+        "background": "rgb(246, 200, 95)",
+        "border": "rgb(255, 240, 184) rgb(161, 109, 41) rgb(118, 80, 38) rgb(255, 226, 154)",
+        "fontSize": "11px",
+        "lineHeight": "13.2px",
+        "display": "block"
+      },
+      "secondaryStyle": null,
+      "primaryHittable": true,
+      "secondaryHittable": false,
+      "tutorial": {
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0,
+        "right": 0,
+        "bottom": 0
+      },
+      "gauge": {
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0,
+        "right": 0,
+        "bottom": 0
+      },
+      "session": {
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0,
+        "right": 0,
+        "bottom": 0
+      },
+      "flightPanelRects": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        }
+      ],
+      "tutorialOverlapsPrimary": false,
+      "tutorialOverlapsSecondary": false,
+      "tutorialOverlapsWorkshop": false,
+      "tutorialTitle": "观察碰钉",
+      "marbleCount": 3,
+      "resultCount": 3,
+      "primaryText": "装填并出战",
+      "hasLegacyHint": false,
+      "oldCanvasDockVisible": false,
+      "pcLeftVisible": false,
+      "pcRightVisible": false,
+      "externalRuneVisible": false,
+      "genericEditorEntryVisible": false,
+      "gaugeVisible": false,
+      "sessionPanels": 3,
+      "liveText": "",
+      "ledger": "本局所属 · 不扣碎片",
+      "hint": "开局遗物附赠 · 本局所属。确认后装入下一场战斗。",
+      "actions": [
+        {
+          "id": "emplace",
+          "text": "装填并出战",
+          "disabled": false
+        }
+      ],
+      "bodyClasses": "workshop-phase-active workshop-suppress-external-editor",
+      "screenshot": "workshop-ui-390x844-review.png"
+    },
+    "copyVariants": {
+      "ledger": "已付 18 碎片",
+      "hint": "局内商店购入 · 已付 18 碎片。确认后对比旧弹，再决定装填。",
+      "primary": "对比并装填"
+    }
+  },
+  "1280x800-normal": {
+    "profile": "1280x800",
+    "entry": "normal",
+    "pageErrors": [],
+    "ready": {
+      "viewport": [
+        1280,
+        800
+      ],
+      "canvas": {
+        "x": 415,
+        "y": 0,
+        "w": 450,
+        "h": 800,
+        "right": 865,
+        "bottom": 800
+      },
+      "stage": {
+        "x": 415,
+        "y": 0,
+        "w": 450,
+        "h": 800,
+        "right": 865,
+        "bottom": 800
+      },
+      "workshop": {
+        "x": 423,
+        "y": 611.578125,
+        "w": 434,
+        "h": 180.421875,
+        "right": 857,
+        "bottom": 792
+      },
+      "workshopStatus": "ready",
+      "primary": {
+        "x": 435,
+        "y": 735,
+        "w": 234.234375,
+        "h": 46,
+        "right": 669.234375,
+        "bottom": 781
+      },
+      "secondary": {
+        "x": 675.234375,
+        "y": 735,
+        "w": 169.765625,
+        "h": 46,
+        "right": 845,
+        "bottom": 781
+      },
+      "primaryStyle": {
+        "color": "rgb(32, 21, 27)",
+        "background": "rgb(246, 200, 95)",
+        "border": "rgb(255, 240, 184) rgb(161, 109, 41) rgb(118, 80, 38) rgb(255, 226, 154)",
+        "fontSize": "11px",
+        "lineHeight": "13.2px",
+        "display": "block"
+      },
+      "secondaryStyle": {
+        "color": "rgb(238, 248, 255)",
+        "background": "rgba(0, 0, 0, 0)",
+        "border": "rgb(101, 130, 149)",
+        "fontSize": "11px",
+        "lineHeight": "13.2px",
+        "display": "block"
+      },
+      "primaryHittable": true,
+      "secondaryHittable": true,
+      "tutorial": {
+        "x": 423,
+        "y": 58,
+        "w": 228,
+        "h": 145.796875,
+        "right": 651,
+        "bottom": 203.796875
+      },
+      "gauge": {
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0,
+        "right": 0,
+        "bottom": 0
+      },
+      "session": {
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0,
+        "right": 0,
+        "bottom": 0
+      },
+      "flightPanelRects": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        }
+      ],
+      "tutorialOverlapsPrimary": false,
+      "tutorialOverlapsSecondary": false,
+      "tutorialOverlapsWorkshop": false,
+      "tutorialTitle": "先选落点，再确认",
+      "marbleCount": 3,
+      "resultCount": 0,
+      "primaryText": "投下 3 枚",
+      "hasLegacyHint": false,
+      "oldCanvasDockVisible": false,
+      "pcLeftVisible": false,
+      "pcRightVisible": false,
+      "externalRuneVisible": false,
+      "genericEditorEntryVisible": false,
+      "gaugeVisible": false,
+      "sessionPanels": 3,
+      "liveText": "",
+      "ledger": "本局所属 · 不扣碎片",
+      "hint": "① 点盘面移动落点，这一步不会投下　② 点「投下 3 枚」才确认。",
+      "actions": [
+        {
+          "id": "launch",
+          "text": "投下 3 枚",
+          "disabled": false
+        },
+        {
+          "id": "edit",
+          "text": "编辑钉板",
+          "disabled": false
+        }
+      ],
+      "bodyClasses": "pc-mode workshop-phase-active workshop-suppress-external-editor",
+      "screenshot": "workshop-ui-1280x800-ready.png"
+    },
+    "editor": {
+      "active": true,
+      "cancelVisible": true,
+      "tutorialTitle": "先选落点，再确认"
+    },
+    "afterEditor": {
+      "workshopVisible": true,
+      "genericEditorEntryVisible": false,
+      "editorButtonHittable": true
+    },
+    "flight": {
+      "viewport": [
+        1280,
+        800
+      ],
+      "canvas": {
+        "x": 415,
+        "y": 0,
+        "w": 450,
+        "h": 800,
+        "right": 865,
+        "bottom": 800
+      },
+      "stage": {
+        "x": 415,
+        "y": 0,
+        "w": 450,
+        "h": 800,
+        "right": 865,
+        "bottom": 800
+      },
+      "workshop": {
+        "x": 423,
+        "y": 712.859375,
+        "w": 434,
+        "h": 79.140625,
+        "right": 857,
+        "bottom": 792
+      },
+      "workshopStatus": "launched",
+      "primary": null,
+      "secondary": null,
+      "primaryStyle": null,
+      "secondaryStyle": null,
+      "primaryHittable": false,
+      "secondaryHittable": false,
+      "tutorial": {
+        "x": 423,
+        "y": 58,
+        "w": 228,
+        "h": 127.296875,
+        "right": 651,
+        "bottom": 185.296875
+      },
+      "gauge": {
+        "x": 423,
+        "y": 589,
+        "w": 434,
+        "h": 123,
+        "right": 857,
+        "bottom": 712
+      },
+      "session": {
+        "x": 423,
+        "y": 616,
+        "w": 434,
+        "h": 96,
+        "right": 857,
+        "bottom": 712
+      },
+      "flightPanelRects": [
+        {
+          "x": 423,
+          "y": 616,
+          "w": 142,
+          "h": 96
+        },
+        {
+          "x": 569,
+          "y": 616,
+          "w": 142,
+          "h": 96
+        },
+        {
+          "x": 715,
+          "y": 616,
+          "w": 142,
+          "h": 96
+        }
+      ],
+      "tutorialOverlapsPrimary": false,
+      "tutorialOverlapsSecondary": false,
+      "tutorialOverlapsWorkshop": false,
+      "tutorialTitle": "观察碰钉",
+      "marbleCount": 0,
+      "resultCount": 0,
+      "primaryText": "",
+      "hasLegacyHint": false,
+      "oldCanvasDockVisible": false,
+      "pcLeftVisible": false,
+      "pcRightVisible": false,
+      "externalRuneVisible": false,
+      "genericEditorEntryVisible": false,
+      "gaugeVisible": true,
+      "sessionPanels": 3,
+      "liveText": "弹珠正在碰钉\n                    只看真实结算：元素钉加属性，连射进度攒满后多打 1 发。",
+      "ledger": "本局所属 · 不扣碎片",
+      "hint": "",
+      "actions": [],
+      "bodyClasses": "pc-mode workshop-phase-active workshop-suppress-external-editor",
+      "screenshot": "workshop-ui-1280x800-flight.png"
+    },
+    "review": {
+      "viewport": [
+        1280,
+        800
+      ],
+      "canvas": {
+        "x": 415,
+        "y": 0,
+        "w": 450,
+        "h": 800,
+        "right": 865,
+        "bottom": 800
+      },
+      "stage": {
+        "x": 415,
+        "y": 0,
+        "w": 450,
+        "h": 800,
+        "right": 865,
+        "bottom": 800
+      },
+      "workshop": {
+        "x": 423,
+        "y": 512.578125,
+        "w": 434,
+        "h": 279.421875,
+        "right": 857,
+        "bottom": 792
+      },
+      "workshopStatus": "settled",
+      "primary": {
+        "x": 435,
+        "y": 735,
+        "w": 410,
+        "h": 46,
+        "right": 845,
+        "bottom": 781
+      },
+      "secondary": null,
+      "primaryStyle": {
+        "color": "rgb(32, 21, 27)",
+        "background": "rgb(246, 200, 95)",
+        "border": "rgb(255, 240, 184) rgb(161, 109, 41) rgb(118, 80, 38) rgb(255, 226, 154)",
+        "fontSize": "11px",
+        "lineHeight": "13.2px",
+        "display": "block"
+      },
+      "secondaryStyle": null,
+      "primaryHittable": true,
+      "secondaryHittable": false,
+      "tutorial": {
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0,
+        "right": 0,
+        "bottom": 0
+      },
+      "gauge": {
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0,
+        "right": 0,
+        "bottom": 0
+      },
+      "session": {
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0,
+        "right": 0,
+        "bottom": 0
+      },
+      "flightPanelRects": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        }
+      ],
+      "tutorialOverlapsPrimary": false,
+      "tutorialOverlapsSecondary": false,
+      "tutorialOverlapsWorkshop": false,
+      "tutorialTitle": "观察碰钉",
+      "marbleCount": 3,
+      "resultCount": 3,
+      "primaryText": "装填并出战",
+      "hasLegacyHint": false,
+      "oldCanvasDockVisible": false,
+      "pcLeftVisible": false,
+      "pcRightVisible": false,
+      "externalRuneVisible": false,
+      "genericEditorEntryVisible": false,
+      "gaugeVisible": false,
+      "sessionPanels": 3,
+      "liveText": "",
+      "ledger": "本局所属 · 不扣碎片",
+      "hint": "开局遗物附赠 · 本局所属。确认后装入下一场战斗。",
+      "actions": [
+        {
+          "id": "emplace",
+          "text": "装填并出战",
+          "disabled": false
+        }
+      ],
+      "bodyClasses": "pc-mode workshop-phase-active workshop-suppress-external-editor",
+      "screenshot": "workshop-ui-1280x800-review.png"
+    },
+    "copyVariants": {
+      "ledger": "已付 18 碎片",
+      "hint": "局内商店购入 · 已付 18 碎片。确认后对比旧弹，再决定装填。",
+      "primary": "对比并装填"
+    }
+  },
+  "844x390-landscape": {
+    "profile": "844x390",
+    "entry": "quick",
+    "pageErrors": [],
+    "ready": {
+      "viewport": [
+        844,
+        390
+      ],
+      "canvas": {
+        "x": 309.3125,
+        "y": 0,
+        "w": 219.375,
+        "h": 390,
+        "right": 528.6875,
+        "bottom": 390
+      },
+      "stage": {
+        "x": 312.3125,
+        "y": 0,
+        "w": 219.375,
+        "h": 390,
+        "right": 531.6875,
+        "bottom": 390
+      },
+      "workshop": {
+        "x": 315.3125,
+        "y": 238.578125,
+        "w": 207.375,
+        "h": 145.421875,
+        "right": 522.6875,
+        "bottom": 384
+      },
+      "workshopStatus": "ready",
+      "primary": {
+        "x": 323.3125,
+        "y": 332,
+        "w": 107.375,
+        "h": 44,
+        "right": 430.6875,
+        "bottom": 376
+      },
+      "secondary": {
+        "x": 436.6875,
+        "y": 332,
+        "w": 78,
+        "h": 44,
+        "right": 514.6875,
+        "bottom": 376
+      },
+      "primaryStyle": {
+        "color": "rgb(32, 21, 27)",
+        "background": "rgb(246, 200, 95)",
+        "border": "rgb(255, 240, 184) rgb(161, 109, 41) rgb(118, 80, 38) rgb(255, 226, 154)",
+        "fontSize": "11px",
+        "lineHeight": "13.2px",
+        "display": "block"
+      },
+      "secondaryStyle": {
+        "color": "rgb(238, 248, 255)",
+        "background": "rgba(0, 0, 0, 0)",
+        "border": "rgb(101, 130, 149)",
+        "fontSize": "11px",
+        "lineHeight": "13.2px",
+        "display": "block"
+      },
+      "primaryHittable": true,
+      "secondaryHittable": true,
+      "tutorial": null,
+      "gauge": {
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0,
+        "right": 0,
+        "bottom": 0
+      },
+      "session": {
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0,
+        "right": 0,
+        "bottom": 0
+      },
+      "flightPanelRects": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        }
+      ],
+      "tutorialOverlapsPrimary": false,
+      "tutorialOverlapsSecondary": false,
+      "tutorialOverlapsWorkshop": false,
+      "tutorialTitle": "",
+      "marbleCount": 3,
+      "resultCount": 0,
+      "primaryText": "投下 3 枚",
+      "hasLegacyHint": false,
+      "oldCanvasDockVisible": false,
+      "pcLeftVisible": false,
+      "pcRightVisible": false,
+      "externalRuneVisible": false,
+      "genericEditorEntryVisible": false,
+      "gaugeVisible": false,
+      "sessionPanels": 3,
+      "liveText": "",
+      "ledger": "本局所属 · 不扣碎片",
+      "hint": "① 点盘面移动落点，这一步不会投下　② 点「投下 3 枚」才确认。",
+      "actions": [
+        {
+          "id": "launch",
+          "text": "投下 3 枚",
+          "disabled": false
+        },
+        {
+          "id": "edit",
+          "text": "编辑钉板",
+          "disabled": false
+        }
+      ],
+      "bodyClasses": "workshop-phase-active workshop-suppress-external-editor",
+      "screenshot": "workshop-ui-844x390-ready.png"
+    }
+  },
+  "390x844-quick": {
+    "profile": "390x844-quick",
+    "entry": "quick",
+    "pageErrors": [],
+    "ready": {
+      "viewport": [
+        390,
+        844
+      ],
+      "canvas": {
+        "x": 0,
+        "y": 75.328125,
+        "w": 390,
+        "h": 693.328125,
+        "right": 390,
+        "bottom": 768.65625
+      },
+      "stage": {
+        "x": 0,
+        "y": 75.328125,
+        "w": 390,
+        "h": 693.328125,
+        "right": 390,
+        "bottom": 768.65625
+      },
+      "workshop": {
+        "x": 6,
+        "y": 593.234375,
+        "w": 378,
+        "h": 169.421875,
+        "right": 384,
+        "bottom": 762.65625
+      },
+      "workshopStatus": "ready",
+      "primary": {
+        "x": 15,
+        "y": 707.65625,
+        "w": 205.265625,
+        "h": 46,
+        "right": 220.265625,
+        "bottom": 753.65625
+      },
+      "secondary": {
+        "x": 226.265625,
+        "y": 707.65625,
+        "w": 148.734375,
+        "h": 46,
+        "right": 375,
+        "bottom": 753.65625
+      },
+      "primaryStyle": {
+        "color": "rgb(32, 21, 27)",
+        "background": "rgb(246, 200, 95)",
+        "border": "rgb(255, 240, 184) rgb(161, 109, 41) rgb(118, 80, 38) rgb(255, 226, 154)",
+        "fontSize": "11px",
+        "lineHeight": "13.2px",
+        "display": "block"
+      },
+      "secondaryStyle": {
+        "color": "rgb(238, 248, 255)",
+        "background": "rgba(0, 0, 0, 0)",
+        "border": "rgb(101, 130, 149)",
+        "fontSize": "11px",
+        "lineHeight": "13.2px",
+        "display": "block"
+      },
+      "primaryHittable": true,
+      "secondaryHittable": true,
+      "tutorial": null,
+      "gauge": {
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0,
+        "right": 0,
+        "bottom": 0
+      },
+      "session": {
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0,
+        "right": 0,
+        "bottom": 0
+      },
+      "flightPanelRects": [
+        {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0
+        }
+      ],
+      "tutorialOverlapsPrimary": false,
+      "tutorialOverlapsSecondary": false,
+      "tutorialOverlapsWorkshop": false,
+      "tutorialTitle": "",
+      "marbleCount": 3,
+      "resultCount": 0,
+      "primaryText": "投下 3 枚",
+      "hasLegacyHint": false,
+      "oldCanvasDockVisible": false,
+      "pcLeftVisible": false,
+      "pcRightVisible": false,
+      "externalRuneVisible": false,
+      "genericEditorEntryVisible": false,
+      "gaugeVisible": false,
+      "sessionPanels": 3,
+      "liveText": "",
+      "ledger": "本局所属 · 不扣碎片",
+      "hint": "① 点盘面移动落点，这一步不会投下　② 点「投下 3 枚」才确认。",
+      "actions": [
+        {
+          "id": "launch",
+          "text": "投下 3 枚",
+          "disabled": false
+        },
+        {
+          "id": "edit",
+          "text": "编辑钉板",
+          "disabled": false
+        }
+      ],
+      "bodyClasses": "workshop-phase-active workshop-suppress-external-editor",
+      "screenshot": "workshop-ui-390x844-quick-ready.png"
+    }
+  }
+}

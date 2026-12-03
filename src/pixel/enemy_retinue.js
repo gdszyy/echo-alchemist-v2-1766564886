@@ -13,12 +13,14 @@ export function getRetinueSprite(enemy, w, h, seed) {
     if (enemy.type === 'boss' || enemy.baseArchetype || !(larva || drone || vertices || enemy.bossOwnerId)) return null;
     const prev = cache.get(enemy),
         id = enemy.bossOwnerId;
+    const orbitSlot=id==='ouroboros' && enemy.visualAssetKey?.startsWith('orbitEcho:') ? enemy.visualAssetKey.slice(10) : '';
     if (
         prev &&
         prev.w === w &&
         prev.h === h &&
         prev.vertices === vertices &&
         prev.id === id &&
+        prev.orbitSlot === orbitSlot &&
         prev.elite === enemy.type
     )
         return prev.canvas;
@@ -61,7 +63,7 @@ export function getRetinueSprite(enemy, w, h, seed) {
     gem(r, cx, cy, core, tint, larva ? 'round' : drone ? 'hex' : 'diamond');
     // The facing plate carries a scaled relief from the same workshop as the owner.
     // The rolled polygon underneath remains the projectile contact outline.
-    if (BOSS_RAMP[id]) {
+    if (BOSS_RAMP[id] && !orbitSlot) {
         const embossW = Math.max(10, Math.round(w * 0.8));
         const embossH = Math.max(9, Math.round(h * 0.77));
         r.blit(buildBoss(embossW, embossH, seed, false, id), (w - embossW) >> 1, Math.max(1, (h - embossH) >> 2));
@@ -111,9 +113,40 @@ export function getRetinueSprite(enemy, w, h, seed) {
             bolt(0.68, 0.48, 'rose', Math.max(1, core >> 1));
             break;
     }
+    if (orbitSlot) {
+        const key=.235*Math.min(w,h), d=Math.max(3,Math.round(key));
+        const x=cx, y=Math.round(h*.36);
+        roundSocket(r,x,y,d+2);
+        switch(orbitSlot){
+            case 'aegis':
+                r.poly([[x-d,y-d],[x+d,y-d],[x+d,y],[x,y+d],[x-d,y]],RAMPS.ice[3]);
+                r.poly([[x-d,y-d],[x,y-d],[x,y+d],[x-d,y]],RAMPS.ice[2]);
+                r.line(x-d,y-d,x+d,y-d,RAMPS.ice[5]);r.line(x,y-d,x,y+d-1,RAMPS.ice[4]);break;
+            case 'graft':
+                for(const sign of [-1,1]){
+                    r.poly([[x,y+d],[x+sign*d,y],[x+sign*d,y-d],[x+sign*3,y-2]],RAMPS.mint[3]);
+                    r.line(x,y+d,x+sign*(d-2),y-d+2,RAMPS.mint[5]);
+                }break;
+            case 'brood':
+                for(const sign of [-1,1]){
+                    roundSocket(r,x+sign*(d-2),y,d-1);
+                    gem(r,x+sign*(d-2),y,d-3,'arcane','round');
+                }break;
+            case 'stride':
+                for(const sign of [-1,1]){
+                    r.poly([[x+sign*2,y+d],[x+sign*(d+3),y-d],[x+sign*3,y-3],[x,y+2]],RAMPS.brass[3]);
+                    r.line(x+sign*2,y+d,x+sign*(d+3),y-d,RAMPS.brass[5]);
+                }break;
+            case 'maw':
+                r.rect(x-d,y-d,2*d,d*2,RAMPS.blood[1]);
+                for(const sign of [-1,1])r.poly([[x+sign*d,y-d],[x+sign,y-d],[x+sign*2,y+1]],RAMPS.stone[6]);break;
+            case 'surge':
+                for(let i=-1;i<2;i++)r.line(x-d,y+i*3+1,x+d,y+i*3-1,RAMPS.volt[4]);break;
+        }
+    }
     for (let i = 0; i < r.px.length; i++) if (!mask.px[i]) r.px[i] = 0;
     r.outline();
     const canvas = r.toCanvas();
-    cache.set(enemy, { w, h, vertices, id, elite: enemy.type, canvas });
+    cache.set(enemy, { w, h, vertices, id, orbitSlot, elite: enemy.type, canvas });
     return canvas;
 }
