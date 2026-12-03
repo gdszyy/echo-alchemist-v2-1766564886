@@ -2923,6 +2923,7 @@
             border: 1px solid #475569;
         }
         .toast-visible { opacity: 1 !important; }
+        #game-container:has(> #phase-shop.active-phase) > #toast { z-index: 301; }
         body:not(.pc-mode) #toast.toast-visible[data-placement="rune-arrange"] { z-index: 301; }
         
         /*
