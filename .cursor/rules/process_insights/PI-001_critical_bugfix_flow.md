@@ -1,7 +1,7 @@
 ---
 id: "PI-001"
-version: "v1.9"
-last_updated: "2026-12-03"
+version: "v1.10"
+last_updated: "2026-12-04"
 author: "tsk-b1def027-9d1"
 related_modules: ["game_phase", "ui_system", "game_system", "entities/enemy", "entities/projectile"]
 status: "active"
@@ -155,6 +155,10 @@ status: "active"
 
 ---
 
+### 高回合遇到运输敌后首页缺少「继续」
+
+从普通 R39 打进 R40 时，运输敌会把五格占地写成 `footprintCells: 5`，另存 `[[1,1,1],[1,0,1]]` 表示实心位置。旧校验只接受数组，因而把刚写成的战场档判为 `payload_shape`。只用 1×1 敌人做保存测试会漏掉这个问题。保留出错的原档，用同一档走首页继续、暂停保存、刷新、打开研磨台与回到战场，并重查运输敌生命、掩码和首领。老档已在旧版首页被清除时，新代码只能读取仍存在的副本。
+
 ## 关键耦合点
 
 - `phase_advanceWave` 和 `phase_finalizeRound` 共同维护 `this.round`，修改任一函数时必须检查另一个。
@@ -180,3 +184,4 @@ status: "active"
 | v1.7 | 2026-12-03 | 记录转屏重掷钉盘、异宽存档裁切敌人及触点复验 | Codex |
 | v1.8 | 2026-12-03 | 补充盾膜时长、连续碰撞与超额蓄能的实弹检查 | Codex |
 | v1.9 | 2026-12-03 | 补充越线现场快照、回合与整局伤害对账、全额和部分格挡的反例 | Codex |
+| v1.10 | 2026-12-04 | 追溯运输敌实际占格数引发的高回合续局失败 | Codex |

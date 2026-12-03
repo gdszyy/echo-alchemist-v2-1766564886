@@ -3733,7 +3733,9 @@ export const game_system = {
                 || !['x', 'y', 'width', 'height', 'hp', 'maxHp'].every(field => Number.isFinite(enemy[field]))
                 || typeof enemy.type !== 'string'
                 || (enemy.affixes != null && !Array.isArray(enemy.affixes))
-                || (enemy.footprintCells != null && !Array.isArray(enemy.footprintCells))
+                // Carriers store their occupied cell count; older saves can carry an array.
+                || (enemy.footprintCells != null && !Array.isArray(enemy.footprintCells)
+                    && !(Number.isInteger(enemy.footprintCells) && enemy.footprintCells > 0))
                 || (enemy.footprintMask != null && (!Array.isArray(enemy.footprintMask)
                     || !enemy.footprintMask.every(row => Array.isArray(row))))
                 || (enemy.dropTargetY != null && !Number.isFinite(enemy.dropTargetY))

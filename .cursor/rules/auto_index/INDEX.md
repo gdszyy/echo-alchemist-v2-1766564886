@@ -12,7 +12,7 @@
 | `src\combat_system.js` | 6252 | 121 | **6** | 22 | [src_combat_system_js_index.md](src_combat_system_js_index.md) |
 | `src\entities.js` | 5501 | 108 | **2** | 23 | [src_entities_js_index.md](src_entities_js_index.md) |
 | `src\effects\particles.js` | 5274 | 135 | **2** | 3 | [src_effects_particles_js_index.md](src_effects_particles_js_index.md) |
-| `src\game_system.js` | 5210 | 101 | **6** | 33 | [src_game_system_js_index.md](src_game_system_js_index.md) |
+| `src\game_system.js` | 5212 | 101 | **6** | 33 | [src_game_system_js_index.md](src_game_system_js_index.md) |
 | `src\game_phase.js` | 4534 | 42 | **7** | 20 | [src_game_phase_js_index.md](src_game_phase_js_index.md) |
 | `src\spawn_system.js` | 3924 | 67 | **3** | 10 | [src_spawn_system_js_index.md](src_spawn_system_js_index.md) |
 | `src\ui_system.js` | 3810 | 74 | **2** | 5 | [src_ui_system_js_index.md](src_ui_system_js_index.md) |

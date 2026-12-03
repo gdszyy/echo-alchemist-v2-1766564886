@@ -947,6 +947,18 @@ console.log('===================================================\n');
 
     localStorage.setItem('echo_alchemist_run_state', JSON.stringify({ ...payload, enemies: [null] }));
     check(game.sys_hasRunState() === false, 'malformed enemy records are rejected before Continue is displayed');
+    const carrier = {
+        ...payload.enemies[0], baseArchetype: 'carrier', gridCols: 3, gridRows: 2,
+        footprintCells: 5, footprintMask: [[1, 1, 1], [1, 0, 1]],
+    };
+    const withFootprint = value => ({ ...payload, enemies: [{ ...carrier, footprintCells: value }] });
+    localStorage.setItem('echo_alchemist_run_state', JSON.stringify(withFootprint(5)));
+    check(game.sys_hasRunState() && JSON.parse(localStorage.getItem('echo_alchemist_run_state')).enemies[0].footprintCells === 5,
+        'Continue retains the five-cell carrier checkpoint created by the ordinary wave generator');
+    check(game.sys_validateRunStatePayload(withFootprint([])).valid,
+        'previously supported array footprints remain readable');
+    check([0, -1, 1.5, '5', {}].every(value => !game.sys_validateRunStatePayload(withFootprint(value)).valid),
+        'other numeric and malformed footprint records remain invalid');
     localStorage.setItem('echo_alchemist_run_state', JSON.stringify({
         ...payload,
         enemies: [{ ...payload.enemies[0], footprintMask: [null] }],
