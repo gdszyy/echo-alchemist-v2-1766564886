@@ -135,7 +135,7 @@ Boss 专属机制参数必须优先放在 `CONFIG.balance.bossConfigs[bossId]` �
 - 异型布局不修改 `spacingX`/`spacingY`，仅通过逐行控制列数和水平偏移实现形状变化。严禁在遗物效果中修改间距値，否则弹珠会卡在钉子之间。
 - `boardLayout` 是互斥枚举，同时只能激活一种布局。玩家获得第二个钉盘形态遗物时，新布局会覆盖旧布局。
 - 各布局均保留标准交错偏移（`isOddRow` 逻辑），除非该布局明确需要对齐排列（`mirror_sync`）。
-- **单局互斥限制**：`dimension_shard`（行数遗物）与所有布局形态遗物共同构成 `BOARD_STRUCTURE_RELICS` 集合（定义于 `config.js`）。`shop.js` 的 `ui_showRelicSelection` 在过滤遗物池时，若玩家本局已拥有任意一个钉盘结构遗物，则将所有其他钉盘结构遗物从候选池中排除。此外 `dimension_shard` 的 `maxStacks` 已从 `3` 改为 `1`。
+- 原有钉盘形态已迁入模块系统，`BOARD_STRUCTURE_RELICS` 保留为空集合，供旧调用读取。当前可选遗物「第二行钉盘」使用 `module_row_unlock` 扩展模块位。[当前遗物表](../../src/config.js)
 
 ## 5. probabilities 初始权重设计规范
 
@@ -144,7 +144,7 @@ Boss 专属机制参数必须优先放在 `CONFIG.balance.bossConfigs[bossId]` �
 - **设计原则**：
 - **所有弹珠默认进池**：`white` 权重最高，`bounce`、`damage`、`cryo`、`pyro` 等常规弹珠默认可出现，`rainbow`、`matryoshka` 等特殊弹珠使用低权重控制稀有度。
 - **遗物权重机制**：玩家选择弹珠倾向遗物时，`shop.js` 中的 `ui_selectRelic` 只提高对应 `this.unlockedWeights[key]`；遗物不再提供倾向胚珠包、解锁弹珠或触发精华奖励。
-- **局内商店弹珠包**：`CONFIG.gameplay.runShopMixedMarblePackPrice` 控制杂色弹珠包价格。局内商人必须出售弹珠包；购买后调用 `sys_startMarblePackGrind()` 立即进入 3 弹珠研磨结算，不进入命运选择。
+- 局内商人的杂色三珠包使用 `CONFIG.gameplay.runShopMixedMarblePackPrice` 定价。购买确定包内三枚原料，已付款的包可以存到安全备战时再用。有旧弹时可以暂存新包、沿用原匣。[购包与续玩实测](../../docs/design/workshop-emplacement/workshop/购包与续玩.md)
 - **闪电属性特殊性**：自 2026-04-14 起，**闪电（lightning）属性不再拥有对应的钉子**，也不再通过遗物直接解锁其生成权重。闪电属性仅能通过收集阶段中【冰霜】与【火焰】属性的抗消（合成）产生。
 - **奖励专属属性特殊性**：自 2026-06-21 起，`explosive` / `laser` / `overcharge` 均为底部奖励区专属属性，不进入普通弹珠候选池；相关遗物只能提高底部奖励区权重并发放局内资源，不直接发放对应弹珠包。
 - **修改警告**：`allPegTypes` / `RANDOMIZABLE_PEG_TYPES` 是钉板初始化随机刷新池，只允许 `bounce` 与 `damage` 两种纯净弹珠属性。严禁在其中加入 `lightning`、`laser`、`overcharge`、`wind` 或其它元素/变异属性；这些属性只能作为弹珠本身、符文融合、奖励区或其它显式来源进入收集结果。调整 `white` 权重会直接影响杂色包价格和玩家获得纯净弹珠的体感，必须同步检查商店包价格。
@@ -195,6 +195,8 @@ Boss 对抗属性不再使用旧 `weakness` 字段。每个 Boss 使用 `vulnera
 - `cloneDamageReductionMax`: 分身减伤上限 (默认 0.50)
 
 ## 8. 参数调整记录
+
+本节按当时版本保留调整记录。6 月 22 日的动态包价、6 月 23 日用资源包替换弹珠包均已被当前的杂色三珠包取代。现行价格由 `runShopMixedMarblePackPrice` 定义，`run_resource_pack` 供旧奖励结算。
 
 | 日期 | 文件 | 修改内容 |
 |------|------|----------|

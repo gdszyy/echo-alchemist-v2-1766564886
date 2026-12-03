@@ -5,7 +5,7 @@ globs: ["src/game_phase.js"]
 # 游戏阶段规范 (Game Phase)
 
 ## 1. 状态机概述
-游戏主流程围绕三个核心阶段进行循环：命运抉择 (Selection) → 研磨 (Gathering) → 战斗 (Combat)。
+普通局开局从遗物选择和首包研磨进入战斗。每轮守住防线后，先处理回合奖励。满足加工条件时可进入工作台，其余回合沿用已有配方守线。教学局与试炼场有独立的结束规则。[玩家循环与入口](../../docs/design/player-experience/features/README.md)
 - 阶段流转由 `game_phase.js` 统一管理。
 - 严禁跨阶段直接调用生命周期方法，必须通过标准状态机接口切换。
 
@@ -53,7 +53,7 @@ globs: ["src/game_phase.js"]
 - **实现**: 默认路径先调用 `phase_switchPhase('combat')` 切换背景，然后显示 `#round-start-banner` 游戏容器内大字提示（「第 X 回合開始」），持续约 2.2 秒后自动调用 `phase_startCombatPhase()` 进入战斗。弹珠包开包/历史精华兼容等显式研磨入口仍必须直接调用 `phase_startGatheringPhase()`，但可以把横幅作为非阻塞 overlay 播放，不得为了横幅把弹珠包重新路由到战斗入口。
 - **终点提交**: resolver 的 terminal key 与 banner flow key 只有在横幅实际启动后才能提交。若药剂炼成中断确认被取消，必须保留可重试状态，不能提前占用 key 导致回合永久停在横幅前。
 - **下一 Boss 威胁预告**: `#round-start-banner` 内的 `#round-start-threat` 必须显示下一 Boss 倒计时；未遭遇 Boss 只能显示未知 Boss + 剪影预告，已遭遇 Boss 才显示名称。预告数据统一来自 `src/utils/boss_schedule_utils.js`，不得调用会写入 `bossHistory` 的 `spawn_selectBossForRound()`。
-- **子弹队列边界（2026-06-19）**: `sys_showRoundStartBanner()` 只负责进入下一轮战斗阶段，普通回合开始时不得从 `_lastFiredAmmoSnapshot` 或 `marbleQueue` 重建 `ammoQueue`。这两个来源仅用于精华触发 / 子弹替换等显式充能流程，避免下一回合待发射子弹串成上一轮保留子弹或新生成候选弹珠。
+- 横幅结束后由 `phase_startCombatPhase()` 装填。若弹仓为空而已有 `marbleQueue`，会按既有原料与收集结果重新编译，并包含合法的清屏留弹，最终按弹仓上限截取。普通装填与额外蓄能升级各有触发条件。
 - **空弹珠兜底（2026-06-19）**: `phase_startGatheringPhase()` 只允许由精华/命运选择等显式研磨入口调用，并必须在真正初始化时确认 `marbleQueue` 非空；若存档恢复、overlay 返回或特殊流程清空了队列，应通过 `buildFallbackMarbleQueue()` 从选择池/当前权重补齐可发射弹珠，禁止进入没有弹珠的研磨阶段。
 - **充能特效**: 同时为 `#pc-left-sidebar` 添加 CSS 动画类 `.ammo-panel-charging`（high/medium 档：边框光流扫过）或 `.ammo-panel-charging-simple`（low 档：简单淡入淡出）。
 - **性能门控**: 特效等级由 `CONFIG.performance[perfQualityLevel].roundStartBannerGlow` 控制（high/medium: `true`，low: `false`）。
@@ -95,7 +95,7 @@ globs: ["src/game_phase.js"]
 - **职责**: 使用收集到的弹药队列攻击敌人，进行回合制结算。
 - **入口**: 研磨阶段结束，弹药队列生成，敌人刷新。
 - **出口**: 
-  - 胜利: 敌人血量清零，触发掉落结算，`phase_finalizeRound()` 在 `ammoQueue` 为空时自动调用 `sys_saveRunState()` 将局内全量状态写入 `localStorage`，然后进入下一回合的命运抉择阶段。
+  - 普通局升轮时可以有存活敌人。弹仓、在飞弹丸和连发队列清空后结算敌方行动与奖励，`phase_finalizeRound()` 保存安全检查点并启动下一轮。弹尽提示只报告当前弹仓。教学局守过第五回合进入胜利战报。
   - 失败: 玩家防线被突破，调用 `sys_clearRunState()` 清除局内存档，游戏结束 (Game Over)。
 
 ### 2.4 局内存档与刷新恢复
@@ -206,7 +206,7 @@ globs: ["src/game_phase.js"]
 
 ## 6. Boss 遗物与 round-start 延迟奖励处理
 
-**当前设计**：Boss 击杀后仍只掉落符文；固定回合遗物事件已移除。非 Boss 敌人可以在死亡时登记 `relic`、`chaos_essence` 或 `pure_essence` 到 `pendingRoundStartRewards`，并在下一回合开始由 `sys_startRoundStartResolver()` 统一结算。
+普通敌人生成时可被标记为携带遗物线索，击破后进回合奖励队列，下一轮由 `sys_startRoundStartResolver()` 结算。首领有独立的符文掉落。旧档中的精华奖励有兼容分支。当前生成条件见[遗物掉落与保底](../../docs/core_mechanics.md)。
 
 - 当 `pendingRoundStartRewards` 同时存在多个奖励时，resolver 必须显示“回合奖励 X/Y：奖励类型”的进度提示；单个奖励保持原有类型提示即可，避免 Toast 噪声。
 - 奖励队列清空后，局内商人只能作为右上角状态入口出现；`sys_maybeOfferRunShopBeforeRoundStart()` 不得打开 overlay 或打断横幅。调度状态由 `runShopNextOfferRound`、`runShopActiveUntilRound`、`runShopLastArrivalRound`、`runShopScheduleStartRound`、`runShopScheduleGap` 共同描述；首访第 3 回合固定生成免费 `starter_boost` 占位援助包（护盾/碎片即时发放，基础伤害按 `runShopStarterBoostDamageRounds` 临时衰减），后续商人按 3..当前回合数随机等待并停留 2 回合。放弃遗物进入商店时仍必须先发放 `runShopSkipRelicBonus`。

@@ -2322,7 +2322,7 @@ phase_gathering_getRandomPegType() {
         // UI 提示
         const msgEl = document.getElementById('combat-message');
         if (msgEl) {
-            msgEl.innerHTML = '<span class="text-yellow-400 font-bold text-xl drop-shadow-md">⚠️ ENEMY TURN</span>';
+            msgEl.innerHTML = '<span class="text-yellow-400 font-bold text-xl drop-shadow-md">敌方行动</span>';
             msgEl.classList.remove('opacity-0');
             msgEl.classList.add('pop-anim'); 
         }
@@ -3611,7 +3611,7 @@ phase_gathering_getRandomPegType() {
             this.combat_wind_mergeStormCores();
             this.combat_wind_decayStormCoresEnergy();
             // @section:combat_update_phase_end - 战斗结束条件检查与阶段切换
-            document.getElementById('combat-message').innerHTML = '<div class="bg-black/50 p-4 rounded-xl backdrop-blur-md border border-blue-500/50 pointer-events-none"><span class="text-blue-300 font-bold text-xl block mb-2">弹药耗尽</span><span class="text-sm text-slate-300">等待下一回合进入研磨台</span></div>';
+            document.getElementById('combat-message').innerHTML = '<div class="bg-black/50 p-4 rounded-xl backdrop-blur-md border border-blue-500/50 pointer-events-none"><span class="text-blue-300 font-bold text-xl">本轮弹药已用完</span></div>';
         } else if (!_roundAmmoClear && !this.gameOver) {
             document.getElementById('combat-message').innerHTML = '';
         }

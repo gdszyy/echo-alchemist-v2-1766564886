@@ -1,5 +1,9 @@
 # Echo Alchemist V2 改造工程 TODO 清单
 
+## 2026-12-03 · 整局机制、成长与功能入口
+
+普通局与教学的实际路径、第一次研磨后的补料条件见[玩家循环与功能入口](docs/design/player-experience/features/README.md)。[功能落地卡](docs/work_items/active/REQ-20261203-feature-leads.md)记录各负责人和实测标准。
+
 ## 2026-12-03 · 从首次开火到终局
 
 两端新档、三局普通资源旅程和中晚期实战已完成体验复核。按玩家影响排序的结果与候选修复见[整局体验报告](docs/design/player-experience/README.md)和[需求卡](docs/work_items/active/REQ-20261203-player-experience.md)。

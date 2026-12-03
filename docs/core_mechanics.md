@@ -2,6 +2,8 @@
 
 本文档详细解析了《Echo Alchemist V2》中的几项核心游戏机制，包括弹珠包研磨、子弹充能与技能充能机制、遗物掉落保底机制、以及基于玩家套路的智能掉落算法。
 
+普通局的备战、守线、补料与跨局成长路径见[玩家循环与功能入口](design/player-experience/features/README.md)。
+
 ## 1. 充能机制解析
 
 游戏中的“充能”概念主要分为两类：**子弹充能（Ammo Charge）**与**技能充能（Skill Charge）**。
@@ -10,9 +12,7 @@
 
 子弹充能机制当前主要与弹珠包研磨后的“保留旧子弹 / 使用新研磨子弹”替换阶段相关。
 
-当玩家通过开局杂色包或局内商店购买弹珠包进入研磨时，如果上一轮已有可保留子弹，系统会将这些配方转化为**充能子弹（Charged Ammo）**并保存在 `_chargedAmmoQueue` 中。
-
-在随后的战斗阶段中，这些充能子弹会作为额外的弹药提供给玩家，通常显示在界面的右侧。充能子弹继承了原弹珠的属性和收集到的元素层数，但在生成时会重置其多重施法（multicast）和最终连击数（finalHits）。
+打开新包时，工作台会用当前可沿用的旧弹配方建立快照。新珠落定后，玩家在同一弹仓容量内选择新旧配方。首包没有旧弹时可以直接装填。比较页同时列出两批供选的配方，战斗只消耗最终装入的那一匣。[工作台的配方来源](../src/workshop_flow.js) · [成品比较与装填](../src/ui/workshop_hud.js)
 
 ### 1.2 技能充能（Skill Charge）
 
@@ -28,7 +28,7 @@
 **SP 发放：**
 当“实际条 + 临时条”的总值达到 100%（1.0）时，系统立刻尝试发放 1 个 SP，并消耗 1 条充能。若 SP 已达 `maxSkillPoints` 上限，则满条充能会以实际条形式保留，等玩家消耗 SP 后再尝试转换。
 
-## 2. 遗物与精华的掉落保底机制
+## 2. 普通局的遗物线索和保底
 
 为了保证玩家的游戏体验，防止长时间“脸黑”无法获得关键道具，游戏引入了严格的保底机制（Pity System）。该机制在 `config.js` 的 `dropPity` 配置中定义，并在 `game_system.js` 的 `sys_determineEnemyReward` 函数中执行。
 
@@ -36,20 +36,15 @@
 
 在没有保底干预的情况下，敌人掉落奖励的基础概率如下：
 - **基础掉落率：** 4%（`enemyDropBaseChance`）
-- **回合加成：** 每回合增加 0.4%，上限为 20%
-- **词缀加成：** 带有词缀的精英敌人额外增加 3%
+- **回合加成：** 每回合加 0.4 个百分点，最多计 20 回合，共 8 个百分点。
+- **词缀加成：** 每个词缀加 3 个百分点。
 - **最大掉落率上限：** 24%
 
-当判定触发掉落后，系统会进一步决定掉落的具体类型：
-- **纯净精华概率：** 35%（`enemyDropPureEssenceChance`）
-- **遗物概率：** 基础 12%，精英敌人额外 12%，高血量敌人（>120 HP）额外 8%，最高不超过 45%。
-- **混沌精华概率：** 剩余的概率份额。
+随机检定通过后再抽遗物线索。基础概率 12%，每个词缀加 12 个百分点，最大生命至少 120 再加 8 个百分点，上限 45%。落空时该敌人不携带线索。旧精华的读取与处理见第 4.3 节。[生成时的奖励判定](../src/game_system.js)
 
 ### 2.2 保底阈值与强制掉落
 
-系统通过追踪连续未掉落的行数来实现保底：
-- **精华保底（Essence Pity）：** 连续 4 行敌人未掉落精华时，第 5 行强制触发精华掉落。
-- **遗物保底（Relic Pity）：** 连续 12 行敌人未掉落遗物时，第 13 行强制触发遗物掉落。
+普通局按每行的代表敌人记录未出遗物的次数。新局和正常重抽阈值取 2、3、4 行之一。达到阈值后，还要结合最近三回合平均伤害、当前敌人和预计增援的总生命判断玩家是否需要补给。符合条件时才强制标记遗物。兼容存档保留精华计数；现行判定给普通敌人生成遗物线索或空结果。[重置、判定与计数](../src/game_system.js)
 
 ### 2.3 动态概率修正与限制
 
@@ -92,12 +87,12 @@
 
 符文组合与药剂炼成的当前权威规范见 [`docs/rune_potion_spell_contract.md`](rune_potion_spell_contract.md)。后续涉及 `RUNEWORD_DB` 法术化、`POTION_SPELL_DB`、药剂炼成顺序、法阵形态、嵌套合法性、防御塔构筑或坠击/扫射激光形态时，必须以该文档为准。
 
-核心口径：符文组合生成法术内容；玩家绘制法阵决定形态与嵌套合约；药剂炼成是工作台草稿态，流程为“投入符文并立即消耗 -> 内部判定是否能形成法术 -> 绘制法阵 -> 手动接触封装成药剂，或继续投入符文配置下一层法术并查表校验复合嵌套”。最终生成前，玩家只能知道结构是否可生成/可继续，不知道具体会生成什么药剂。纯扣血、同类弹体套娃、链式反应、吸取/链接和未实现的场域不进入本版药剂嵌套。
+符文组合决定法术内容，法阵决定形态和嵌套方式。当前可玩的炼金台用按钮选择法阵。投入的符文立即消耗，玩家可以封装稳定结构，或继续加入下一层符文。封装前展示结构是否稳定，封装后才揭示成品。轨迹绘制是设计稿里的交互形态。[当前炼金台的形态选择](../src/ui/rune_launcher.js)
 ## 4. 子弹替换机制（Ammo Replace）
 
-子弹替换机制是“命运抉择”与“研磨阶段”之间的一个重要衔接环节，旨在让玩家在获得精华奖励后，能够灵活管理自己的弹药库。
+普通局使用新包并完成研磨后，如果有可保留的旧弹，装填会进入比较页。没有新材料时可以继续使用原配方。历史存档另有精华奖励处理流程。
 
-### 4.1 触发条件与充能子弹生成
+### 4.1 旧精华存档如何准备可选弹药
 
 当玩家在回合开始时触发了“混沌精华”或“纯净精华”奖励，系统会进入命运抉择阶段。此时，如果玩家在上一回合的研磨阶段已经收集并编译了弹珠配方（`marbleQueue`），系统会执行以下操作：
 1. 将这些配方转化为**充能子弹（Charged Ammo）**。
@@ -135,7 +130,7 @@
 这一机制赋予了玩家在弹珠包研磨后“保留上回合强力子弹”的策略选择权；历史精华分支仅作兼容，不再作为主循环奖励来源。
 ## 2026-06-21 Marble Rune Slot Update
 
-- Essence rewards are no longer a new-run reward source. `marble_pack` is the active grind entry: run start queues one mixed pack, and run-shop purchases open a mixed pack directly into gathering.
+- Run start provides one mixed pack. A run-shop purchase reserves a specific pack of three marbles. It can open at a safe workshop boundary and can be deferred when a previous magazine is available.
 - Each `MarbleDefinition` can hold up to 3 fused rune slots through `runeSlots`.
 - Fusing a rune in the marble selection preview consumes the rune immediately and adds temporary recipe stats through `source: 'rune_slot'`.
 - Gathering settlement must not persist `source: 'rune_slot'` entries inside `marble.collected`; the durable source of truth is the marble's `runeSlots` array.

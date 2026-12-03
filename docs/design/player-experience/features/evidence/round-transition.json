@@ -1,0 +1,130 @@
+{
+  "fixture": "导航桌面实测：普通局 R1、首匣就绪的 combat_idle 存档",
+  "steps": "从首页续局，用真实鼠标各发三次，经过敌方行动，若有回合遗物则领取，观察 R2 已重新装填。未注入材料或改动敌阵。",
+  "samples": [
+    {
+      "mode": "bitmap",
+      "browser": "159.0.8154.33",
+      "inputCheckpoint": "R1 ordinary combat_idle",
+      "shots": [
+        {
+          "before": {
+            "ammo": 3,
+            "shot": 0,
+            "round": 1
+          },
+          "after": {
+            "ammo": 2,
+            "shot": 1
+          }
+        },
+        {
+          "before": {
+            "ammo": 2,
+            "shot": 1,
+            "round": 1
+          },
+          "after": {
+            "ammo": 1,
+            "shot": 2
+          }
+        },
+        {
+          "before": {
+            "ammo": 1,
+            "shot": 2,
+            "round": 1
+          },
+          "after": {
+            "ammo": 0,
+            "shot": 3
+          }
+        }
+      ],
+      "messages": [
+        {
+          "text": "本轮弹药已用完",
+          "display": "block",
+          "stillAttached": false,
+          "round": 1,
+          "ammo": 0
+        },
+        {
+          "text": "敌方行动",
+          "display": "block",
+          "stillAttached": true,
+          "round": 1,
+          "ammo": 0
+        }
+      ],
+      "round": 2,
+      "phase": "combat",
+      "marbles": 3,
+      "newMaterial": 0,
+      "workshop": false,
+      "pageErrors": []
+    },
+    {
+      "mode": "pixel",
+      "browser": "159.0.8154.33",
+      "inputCheckpoint": "R1 ordinary combat_idle",
+      "shots": [
+        {
+          "before": {
+            "ammo": 3,
+            "shot": 0,
+            "round": 1
+          },
+          "after": {
+            "ammo": 2,
+            "shot": 1
+          }
+        },
+        {
+          "before": {
+            "ammo": 2,
+            "shot": 1,
+            "round": 1
+          },
+          "after": {
+            "ammo": 1,
+            "shot": 2
+          }
+        },
+        {
+          "before": {
+            "ammo": 1,
+            "shot": 2,
+            "round": 1
+          },
+          "after": {
+            "ammo": 0,
+            "shot": 3
+          }
+        }
+      ],
+      "messages": [
+        {
+          "text": "本轮弹药已用完",
+          "display": "none",
+          "stillAttached": false,
+          "round": 1,
+          "ammo": 0
+        },
+        {
+          "text": "敌方行动",
+          "display": "none",
+          "stillAttached": true,
+          "round": 1,
+          "ammo": 0
+        }
+      ],
+      "round": 2,
+      "phase": "combat",
+      "marbles": 3,
+      "newMaterial": 0,
+      "workshop": false,
+      "pageErrors": []
+    }
+  ]
+}
