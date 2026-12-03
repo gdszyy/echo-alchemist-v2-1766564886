@@ -2,7 +2,7 @@
 
 ## 2026-12-03 · 整局机制、成长与功能入口
 
-2026-12-04 已把总设计、八条功能线与实玩结果接入本地玩家体验分支。普通局可首发前主动借磨单槽或打开已购三珠包，回原敌阵继续射击。零购买同开局实测从一局仅在首回合加工，变为第 1、4、7 回合加工。核心页面、局内外成长和所有负责人的交付可从这两个入口查看。[玩家循环与功能入口](docs/design/player-experience/features/README.md) · [功能落地卡](docs/work_items/active/REQ-20261203-feature-leads.md)
+2026-12-04 整局机制、成长与功能入口已通过独立验收，发行版 `2d5940a` 已在生产运行。普通局首发前可借磨单槽或打开已购三珠包，再回原敌阵继续射击。同开局、零购买的实测中，第 1、4、7 回合都能加工。触屏开局选遗物时，先预览效果，再点同一件确认领取。[进入游戏](https://echo-alchemist-production.up.railway.app/) · [玩家循环与功能入口](docs/design/player-experience/features/README.md) · [功能落地与发布记录](docs/work_items/active/REQ-20261203-feature-leads.md)
 
 ## 2026-12-03 · 从首次开火到终局
 
