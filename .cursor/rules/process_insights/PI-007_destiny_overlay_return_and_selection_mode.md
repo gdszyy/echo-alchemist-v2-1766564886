@@ -1,13 +1,17 @@
 ---
 id: "PI-007"
-version: "v1.5"
-last_updated: "2026-12-03"
+version: "v1.6"
+last_updated: "2026-12-04"
 author: "agt-50c9e9de-077"
 related_modules: ["ui/shop.js", "game_system.js", "ui_system.js", "spawn_system.js", "game_phase.js", "entities.js", "config.js", "core.js"]
 status: "active"
 ---
 
 # PI-007: 命运时刻 Overlay 返回流与纯净精华选择模式
+
+## 触屏首次选遗物的确认提示
+
+首次轻点会把卡片的 `data-touch-ready` 设为 `true`。此前生产页做到这一步后，连续观察 1.8 秒都没出现确认提示。`src/ui/shop.js` 已导入 `showToast`，原调用却另查 `window.showToast`，这个全局属性在该页面为 `undefined`。调用模块函数后，提示还需显示在当前遗物面板之上。复验要在第二次点按前读取提示、检查可见图层，再切换预览对象并点同一张确认。
 
 ## 常驻符文面板的点击归属（2026-12-03）
 

@@ -23,7 +23,7 @@
 | `src\pinboard_modules.js` | 1693 | 77 | 0 | 0 | [src_pinboard_modules_js_index.md](src_pinboard_modules_js_index.md) |
 | `src\ui\hud.js` | 1671 | 32 | **2** | 4 | [src_ui_hud_js_index.md](src_ui_hud_js_index.md) |
 | `src\render_system.js` | 1299 | 20 | **1** | 4 | [src_render_system_js_index.md](src_render_system_js_index.md) |
-| `src\ui\shop.js` | 1169 | 22 | 0 | 4 | [src_ui_shop_js_index.md](src_ui_shop_js_index.md) |
+| `src\ui\shop.js` | 1172 | 22 | 0 | 4 | [src_ui_shop_js_index.md](src_ui_shop_js_index.md) |
 | `src\pixel\art_objects.js` | 1097 | 72 | 0 | 0 | [src_pixel_art_objects_js_index.md](src_pixel_art_objects_js_index.md) |
 | `src\music_engine.js` | 1069 | 53 | 0 | 0 | [src_music_engine_js_index.md](src_music_engine_js_index.md) |
 | `src\audio.js` | 1048 | 29 | 0 | 10 | [src_audio_js_index.md](src_audio_js_index.md) |

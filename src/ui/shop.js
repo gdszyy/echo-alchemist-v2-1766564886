@@ -376,7 +376,7 @@ export const shop_system = {
                         });
                         el.dataset.touchReady = 'true';
                         renderRelicPreview(relic, el);
-                        if (window.showToast) showToast('再次点击以选择该遗物');
+                        showToast('再次点击以选择该遗物', 'relic-choice');
                         return;
                     }
                     this.ui_selectRelic(relic, { sessionId: cardSessionId });
@@ -410,7 +410,10 @@ export const shop_system = {
                 titleEl.id = 'relic-dialog-title';
                 titleEl.textContent = showAllRelics ? '测试遗物库' : '古代遗物';
             }
-            if (subtitleEl) subtitleEl.textContent = showAllRelics ? '点击切换多个开局遗物，返回商店后从首页开始下一局生效' : '命运的馈赠，选择一种力量';
+            if (subtitleEl) {
+                const choiceHint = _isCoarsePointerInput() ? '轻点遗物查看效果，再点同一件确认选择' : '命运的馈赠，选择一种力量';
+                subtitleEl.textContent = showAllRelics ? '点击切换多个开局遗物，返回商店后从首页开始下一局生效' : choiceHint;
+            }
             const skipBtn = document.getElementById('relic-skip-to-shop-btn');
             if (skipBtn) {
                 const skipBonus = ((CONFIG.gameplay || {}).runShopSkipRelicBonus || 0);
