@@ -30,7 +30,7 @@ def capture_layers(page, directory, scene):
             return c.toDataURL().split(',')[1];
         });
         return { images, round: game.round, scene, canvas: [game.canvas.width, game.canvas.height],
-            marbles: game.activeBalls?.length, enemies: game.enemies?.length,
+            fallingMarbles: game.dropBalls?.length, enemies: game.enemies?.length,
             launcherY: game.height - 70, defeatLineY: game.defeatLineY };
     }""", {'source': source, 'scene': scene})
     left, right = [Image.open(io.BytesIO(base64.b64decode(img))).convert('RGB')

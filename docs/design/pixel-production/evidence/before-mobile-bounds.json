@@ -1,0 +1,543 @@
+[
+  {
+    "stage": "initial",
+    "game": "meta",
+    "scrollY": 0,
+    "visual": [
+      0,
+      0,
+      844
+    ],
+    "ancestry": [
+      [
+        "canvas#gameCanvas.",
+        0,
+        0,
+        693,
+        693,
+        "clip",
+        [
+          0,
+          75.328125,
+          390,
+          693.328125
+        ]
+      ],
+      [
+        "div#game-container.",
+        0,
+        0,
+        693,
+        1213,
+        "hidden",
+        [
+          0,
+          75.328125,
+          390,
+          693.328125
+        ]
+      ],
+      [
+        "div#app-wrapper.",
+        0,
+        0,
+        844,
+        844,
+        "hidden",
+        [
+          0,
+          0,
+          390,
+          844
+        ]
+      ],
+      [
+        "body#.",
+        0,
+        0,
+        844,
+        844,
+        "hidden",
+        [
+          0,
+          0,
+          390,
+          844
+        ]
+      ],
+      [
+        "html#.art-pixel px-kit-ready",
+        0,
+        0,
+        844,
+        844,
+        "visible",
+        [
+          0,
+          0,
+          390,
+          844
+        ]
+      ]
+    ],
+    "pauseRect": null,
+    "pauseHit": null
+  },
+  {
+    "tap": "dismiss tutorial",
+    "xy": [
+      305.09375,
+      296.25
+    ],
+    "inViewAndHittable": true
+  },
+  {
+    "stage": "dismiss tutorial",
+    "game": "meta",
+    "scrollY": 0,
+    "visual": [
+      0,
+      0,
+      844
+    ],
+    "ancestry": [
+      [
+        "canvas#gameCanvas.",
+        0,
+        0,
+        693,
+        693,
+        "clip",
+        [
+          0,
+          75.328125,
+          390,
+          693.328125
+        ]
+      ],
+      [
+        "div#game-container.",
+        0,
+        0,
+        693,
+        1213,
+        "hidden",
+        [
+          0,
+          75.328125,
+          390,
+          693.328125
+        ]
+      ],
+      [
+        "div#app-wrapper.",
+        0,
+        0,
+        844,
+        844,
+        "hidden",
+        [
+          0,
+          0,
+          390,
+          844
+        ]
+      ],
+      [
+        "body#.",
+        0,
+        0,
+        844,
+        844,
+        "hidden",
+        [
+          0,
+          0,
+          390,
+          844
+        ]
+      ],
+      [
+        "html#.art-pixel px-kit-ready",
+        0,
+        0,
+        844,
+        844,
+        "visible",
+        [
+          0,
+          0,
+          390,
+          844
+        ]
+      ]
+    ],
+    "pauseRect": null,
+    "pauseHit": null
+  },
+  {
+    "tap": "start",
+    "xy": [
+      195.0,
+      475.484375
+    ],
+    "inViewAndHittable": true
+  },
+  {
+    "stage": "start",
+    "game": "meta",
+    "scrollY": 0,
+    "visual": [
+      0,
+      0,
+      844
+    ],
+    "ancestry": [
+      [
+        "canvas#gameCanvas.",
+        0,
+        0,
+        693,
+        693,
+        "clip",
+        [
+          0,
+          75.328125,
+          390,
+          693.328125
+        ]
+      ],
+      [
+        "div#game-container.",
+        0,
+        0,
+        693,
+        1213,
+        "hidden",
+        [
+          0,
+          75.328125,
+          390,
+          693.328125
+        ]
+      ],
+      [
+        "div#app-wrapper.",
+        0,
+        0,
+        844,
+        844,
+        "hidden",
+        [
+          0,
+          0,
+          390,
+          844
+        ]
+      ],
+      [
+        "body#.",
+        0,
+        0,
+        844,
+        844,
+        "hidden",
+        [
+          0,
+          0,
+          390,
+          844
+        ]
+      ],
+      [
+        "html#.art-pixel px-kit-ready",
+        0,
+        0,
+        844,
+        844,
+        "visible",
+        [
+          0,
+          0,
+          390,
+          844
+        ]
+      ]
+    ],
+    "pauseRect": null,
+    "pauseHit": null
+  },
+  {
+    "tap": "preview relic",
+    "xy": [
+      56.25,
+      253.796875
+    ],
+    "inViewAndHittable": true
+  },
+  {
+    "stage": "preview relic",
+    "game": "meta",
+    "scrollY": 0,
+    "visual": [
+      0,
+      0,
+      844
+    ],
+    "ancestry": [
+      [
+        "canvas#gameCanvas.",
+        0,
+        0,
+        693,
+        693,
+        "clip",
+        [
+          0,
+          75.328125,
+          390,
+          693.328125
+        ]
+      ],
+      [
+        "div#game-container.",
+        0,
+        0,
+        693,
+        1213,
+        "hidden",
+        [
+          0,
+          75.328125,
+          390,
+          693.328125
+        ]
+      ],
+      [
+        "div#app-wrapper.",
+        0,
+        0,
+        844,
+        844,
+        "hidden",
+        [
+          0,
+          0,
+          390,
+          844
+        ]
+      ],
+      [
+        "body#.",
+        0,
+        0,
+        844,
+        844,
+        "hidden",
+        [
+          0,
+          0,
+          390,
+          844
+        ]
+      ],
+      [
+        "html#.art-pixel px-kit-ready",
+        0,
+        0,
+        844,
+        844,
+        "visible",
+        [
+          0,
+          0,
+          390,
+          844
+        ]
+      ]
+    ],
+    "pauseRect": null,
+    "pauseHit": null
+  },
+  {
+    "tap": "confirm relic",
+    "xy": [
+      56.25000190734863,
+      251.796875
+    ],
+    "inViewAndHittable": true
+  },
+  {
+    "stage": "confirm relic",
+    "game": "meta",
+    "scrollY": 0,
+    "visual": [
+      0,
+      0,
+      844
+    ],
+    "ancestry": [
+      [
+        "canvas#gameCanvas.",
+        0,
+        0,
+        693,
+        693,
+        "clip",
+        [
+          0,
+          75.328125,
+          390,
+          693.328125
+        ]
+      ],
+      [
+        "div#game-container.",
+        0,
+        0,
+        693,
+        1213,
+        "hidden",
+        [
+          0,
+          75.328125,
+          390,
+          693.328125
+        ]
+      ],
+      [
+        "div#app-wrapper.",
+        0,
+        0,
+        844,
+        844,
+        "hidden",
+        [
+          0,
+          0,
+          390,
+          844
+        ]
+      ],
+      [
+        "body#.",
+        0,
+        0,
+        844,
+        844,
+        "hidden",
+        [
+          0,
+          0,
+          390,
+          844
+        ]
+      ],
+      [
+        "html#.art-pixel px-kit-ready",
+        0,
+        0,
+        844,
+        844,
+        "visible",
+        [
+          0,
+          0,
+          390,
+          844
+        ]
+      ]
+    ],
+    "pauseRect": null,
+    "pauseHit": null
+  },
+  {
+    "stage": "gathering idle",
+    "game": "gathering",
+    "scrollY": 0,
+    "visual": [
+      0,
+      0,
+      844
+    ],
+    "ancestry": [
+      [
+        "canvas#gameCanvas.",
+        0,
+        0,
+        693,
+        693,
+        "clip",
+        [
+          0,
+          75.328125,
+          390,
+          693.328125
+        ]
+      ],
+      [
+        "div#game-container.",
+        0,
+        0,
+        693,
+        1213,
+        "hidden",
+        [
+          0,
+          75.328125,
+          390,
+          693.328125
+        ]
+      ],
+      [
+        "div#app-wrapper.",
+        0,
+        0,
+        844,
+        844,
+        "hidden",
+        [
+          0,
+          0,
+          390,
+          844
+        ]
+      ],
+      [
+        "body#.",
+        0,
+        0,
+        844,
+        844,
+        "hidden",
+        [
+          0,
+          0,
+          390,
+          844
+        ]
+      ],
+      [
+        "html#.art-pixel px-kit-ready",
+        0,
+        0,
+        844,
+        844,
+        "visible",
+        [
+          0,
+          0,
+          390,
+          844
+        ]
+      ]
+    ],
+    "pauseRect": [
+      362,
+      77.328125,
+      26,
+      26
+    ],
+    "pauseHit": "button#.px-hotspot"
+  }
+]

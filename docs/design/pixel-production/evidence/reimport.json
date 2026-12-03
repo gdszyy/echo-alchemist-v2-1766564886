@@ -1,0 +1,41 @@
+{
+  "procedure": "Windows PowerShell 5.1 import-workshop.ps1 in isolated temporary copy, then replace only the string e0aa6c with e8a86a in the copied palette and run again. Both invocations exited 0.",
+  "source": "docs/design/pixel-production/source/workshop.png",
+  "sourceSha256": "8686e10715fa5bf7842711a31c523137e2af06323b2e9d25f8eb96a56594906b",
+  "runtime": "assets/pixel-production/workshop.png",
+  "consumer": "src/styles/pixel_workshop.css",
+  "consumerRelativeUrl": "../../assets/pixel-production/workshop.png",
+  "deliveredSha256": "f28c3036652b58b75b2600274af26d094266efd1d83e4e2a82aaee5af810a37b",
+  "unmodifiedImportSha256": "f28c3036652b58b75b2600274af26d094266efd1d83e4e2a82aaee5af810a37b",
+  "revisedImportSha256": "8cd769cf05f54171ec17e783dc53bd62b4765f8c7738b76961af290563c9232c",
+  "size": [
+    256,
+    384
+  ],
+  "alphaRangeBefore": [
+    255,
+    255
+  ],
+  "alphaRangeAfter": [
+    255,
+    255
+  ],
+  "differentAlphaPixels": 0,
+  "differentRgbPixels": 1106,
+  "sampleXY": [
+    215,
+    0
+  ],
+  "rgbaBefore": [
+    224,
+    170,
+    108,
+    255
+  ],
+  "rgbaAfter": [
+    232,
+    168,
+    106,
+    255
+  ]
+}

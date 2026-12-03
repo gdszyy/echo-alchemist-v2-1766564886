@@ -1,0 +1,13 @@
+{
+  "url": "http://127.0.0.1:3002/",
+  "view": [
+    1366,
+    900
+  ],
+  "text": "Echo Alchemist",
+  "backgroundImage": "none",
+  "backgroundColor": "rgb(239, 199, 90)",
+  "color": "rgb(239, 199, 90)",
+  "webkitTextFillColor": "rgb(239, 199, 90)",
+  "backgroundClip": "border-box"
+}

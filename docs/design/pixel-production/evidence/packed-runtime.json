@@ -1,0 +1,72 @@
+{
+  "runtimeCommit": "81379e8fe110b7d5028c6b298b235359cea6f53d",
+  "sizeBytes": 435541993,
+  "sha256": "4b2dcda7f04dd72e0d87936aec011ecd634f9961f710cd8c2e4d1ef560dad892",
+  "files": 1383,
+  "zipCrc": "passed",
+  "serveRoot": "fresh temporary extraction",
+  "port": 3002,
+  "serverClosed": true,
+  "browser": "156.0.8078.4",
+  "viewport": [
+    1366,
+    900
+  ],
+  "captures": [
+    {
+      "stage": "home",
+      "phase": "meta",
+      "round": 1,
+      "ammo": 0,
+      "art": "art-pixel px-kit-ready"
+    },
+    {
+      "stage": "reward",
+      "phase": "meta",
+      "round": 1,
+      "ammo": 0,
+      "art": "art-pixel px-kit-ready"
+    },
+    {
+      "stage": "gathering",
+      "phase": "gathering",
+      "round": 1,
+      "ammo": 0,
+      "art": "art-pixel px-kit-ready"
+    },
+    {
+      "stage": "combat",
+      "phase": "combat",
+      "round": 1,
+      "ammo": 3,
+      "art": "art-pixel px-kit-ready"
+    },
+    {
+      "stage": "round-result",
+      "phase": "combat",
+      "round": 2,
+      "ammo": 3,
+      "art": "art-pixel px-kit-ready"
+    },
+    {
+      "stage": "exit",
+      "phase": "meta",
+      "round": 1,
+      "ammo": 0,
+      "art": "art-pixel px-kit-ready"
+    },
+    {
+      "stage": "restart",
+      "phase": "meta",
+      "round": 1,
+      "ammo": 0,
+      "art": "art-pixel px-kit-ready"
+    }
+  ],
+  "pageErrors": [],
+  "preExistingHttpErrorPaths": 31,
+  "additionalHttpErrorPaths": [],
+  "result": "passed",
+  "inputCount": 11,
+  "repeat": "Serve a freshly extracted ZIP on loopback. From the source repository, run python tests/pixel_playthrough.py http://127.0.0.1:3002/ --build packed --output tmp/pack-smoke."
+}

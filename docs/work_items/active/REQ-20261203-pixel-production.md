@@ -11,3 +11,7 @@
 | 可继续开发的版本 | Codex 实施负责人 | 执行测试，按游戏任务分支提交并从提交生成运行包 |
 
 指定旧目录起始分支为 `codex/dirty-worktree-isolation`，HEAD 为 `6f5a74e`，有 12 个已修改文件和 31 个未跟踪文件。工作树的版本为 `origin/main` 的 `01a124a`，两者有不同渲染器。旧目录的战斗、文档、音频等本地工作均属原任务。分支 `codex/REQ-20261203-pixel-production` 承载本次交付。结果、运行方式、复现条件与限制集中在[实测复盘](../../design/pixel-production/实测复盘.md)。
+
+## 批次结果
+
+状态为 `done`。桌面与模拟触屏完成主流程，桌面失守后正常复射，两处缺陷均有修前修后对照。可玩包已从独立解压目录通过浏览器实玩。原始日志、截图与包校验见[实测证据](../../design/pixel-production/evidence/README.md)和[运行包记录](../../design/pixel-production/evidence/packed-runtime.json)。

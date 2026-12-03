@@ -1,0 +1,1407 @@
+{
+  "url": "http://127.0.0.1:3002/",
+  "viewport": [
+    390,
+    844
+  ],
+  "dpr": 1,
+  "inputs": [
+    {
+      "s": 2.58,
+      "action": "#tutorial-skip-btn tap at 305.1,296.2",
+      "phase": "meta",
+      "round": 1,
+      "overlay": "phase-meta",
+      "shield": null,
+      "ammo": 0,
+      "marbles": 0,
+      "falling": 0,
+      "energy": 0,
+      "shots": 0,
+      "burst": 0,
+      "charging": false,
+      "enemyTurn": false,
+      "enemies": 0,
+      "wheel": false,
+      "spinning": false,
+      "paused": false,
+      "drawerOpen": false,
+      "drawerExposed": false,
+      "width": 390,
+      "height": 693
+    },
+    {
+      "s": 3.06,
+      "action": "[onclick*=\"meta_startRun\"] tap at 195.0,475.5",
+      "phase": "meta",
+      "round": 1,
+      "overlay": "phase-meta",
+      "shield": 0,
+      "ammo": 0,
+      "marbles": 0,
+      "falling": 0,
+      "energy": 0,
+      "shots": 0,
+      "burst": 0,
+      "charging": false,
+      "enemyTurn": false,
+      "enemies": 9,
+      "wheel": false,
+      "spinning": false,
+      "paused": true,
+      "drawerOpen": false,
+      "drawerExposed": false,
+      "width": 390,
+      "height": 693
+    },
+    {
+      "s": 3.16,
+      "action": "#relic-container .relic-card tap at 56.2,235.3",
+      "phase": "meta",
+      "round": 1,
+      "overlay": "phase-meta",
+      "shield": 0,
+      "ammo": 0,
+      "marbles": 0,
+      "falling": 0,
+      "energy": 0,
+      "shots": 0,
+      "burst": 0,
+      "charging": false,
+      "enemyTurn": false,
+      "enemies": 9,
+      "wheel": false,
+      "spinning": false,
+      "paused": true,
+      "drawerOpen": false,
+      "drawerExposed": false,
+      "width": 390,
+      "height": 693
+    },
+    {
+      "s": 3.23,
+      "action": "#relic-container .relic-card tap at 56.2,235.3",
+      "phase": "meta",
+      "round": 1,
+      "overlay": "phase-meta",
+      "shield": 0,
+      "ammo": 0,
+      "marbles": 0,
+      "falling": 0,
+      "energy": 0,
+      "shots": 0,
+      "burst": 0,
+      "charging": false,
+      "enemyTurn": false,
+      "enemies": 9,
+      "wheel": false,
+      "spinning": false,
+      "paused": false,
+      "drawerOpen": false,
+      "drawerExposed": false,
+      "width": 390,
+      "height": 693
+    },
+    {
+      "s": 6.95,
+      "action": "board tap 187,297",
+      "phase": "gathering",
+      "round": 1,
+      "overlay": "phase-gathering",
+      "shield": 0,
+      "ammo": 0,
+      "marbles": 3,
+      "falling": 3,
+      "energy": 0,
+      "shots": 0,
+      "burst": 0,
+      "charging": false,
+      "enemyTurn": false,
+      "enemies": 9,
+      "wheel": false,
+      "spinning": false,
+      "paused": false,
+      "drawerOpen": false,
+      "drawerExposed": false,
+      "width": 390,
+      "height": 693
+    },
+    {
+      "s": 10.56,
+      "action": "board tap 187,297",
+      "phase": "gathering",
+      "round": 1,
+      "overlay": "phase-gathering",
+      "shield": 0,
+      "ammo": 3,
+      "marbles": 3,
+      "falling": 3,
+      "energy": 0,
+      "shots": 0,
+      "burst": 0,
+      "charging": false,
+      "enemyTurn": false,
+      "enemies": 9,
+      "wheel": false,
+      "spinning": false,
+      "paused": false,
+      "drawerOpen": false,
+      "drawerExposed": false,
+      "width": 390,
+      "height": 693
+    },
+    {
+      "s": 12.03,
+      "action": "aim 195,477 to 179,249 and release",
+      "phase": "combat",
+      "round": 1,
+      "overlay": "phase-combat",
+      "shield": 0,
+      "ammo": 3,
+      "marbles": 3,
+      "falling": 3,
+      "energy": 0,
+      "shots": 0,
+      "burst": 0,
+      "charging": true,
+      "enemyTurn": false,
+      "enemies": 9,
+      "wheel": false,
+      "spinning": false,
+      "paused": false,
+      "drawerOpen": false,
+      "drawerExposed": false,
+      "width": 390,
+      "height": 693
+    },
+    {
+      "s": 13.59,
+      "action": "aim 195,477 to 179,249 and release",
+      "phase": "combat",
+      "round": 1,
+      "overlay": "phase-combat",
+      "shield": 0,
+      "ammo": 2,
+      "marbles": 3,
+      "falling": 3,
+      "energy": 0,
+      "shots": 0,
+      "burst": 0,
+      "charging": true,
+      "enemyTurn": false,
+      "enemies": 9,
+      "wheel": false,
+      "spinning": false,
+      "paused": false,
+      "drawerOpen": false,
+      "drawerExposed": false,
+      "width": 390,
+      "height": 693
+    },
+    {
+      "s": 14.59,
+      "action": "aim 195,477 to 179,249 and release",
+      "phase": "combat",
+      "round": 1,
+      "overlay": "phase-combat",
+      "shield": 0,
+      "ammo": 1,
+      "marbles": 3,
+      "falling": 3,
+      "energy": 0,
+      "shots": 0,
+      "burst": 0,
+      "charging": true,
+      "enemyTurn": false,
+      "enemies": 9,
+      "wheel": false,
+      "spinning": false,
+      "paused": false,
+      "drawerOpen": false,
+      "drawerExposed": false,
+      "width": 390,
+      "height": 693
+    },
+    {
+      "s": 20.09,
+      "action": "[data-hotspot=\"pause\"] tap at 375.0,90.3",
+      "phase": "combat",
+      "round": 2,
+      "overlay": "phase-combat",
+      "shield": 0,
+      "ammo": 0,
+      "marbles": 3,
+      "falling": 3,
+      "energy": 0,
+      "shots": 0,
+      "burst": 0,
+      "charging": false,
+      "enemyTurn": false,
+      "enemies": 23,
+      "wheel": false,
+      "spinning": false,
+      "paused": true,
+      "drawerOpen": false,
+      "drawerExposed": false,
+      "width": 390,
+      "height": 693
+    },
+    {
+      "s": 20.89,
+      "action": "swipe pause panel; scrollTop=171",
+      "phase": "combat",
+      "round": 2,
+      "overlay": "phase-combat",
+      "shield": 0,
+      "ammo": 0,
+      "marbles": 3,
+      "falling": 3,
+      "energy": 0,
+      "shots": 0,
+      "burst": 0,
+      "charging": false,
+      "enemyTurn": false,
+      "enemies": 23,
+      "wheel": false,
+      "spinning": false,
+      "paused": true,
+      "drawerOpen": false,
+      "drawerExposed": false,
+      "width": 390,
+      "height": 693
+    },
+    {
+      "s": 21.65,
+      "action": "swipe pause panel; scrollTop=171",
+      "phase": "combat",
+      "round": 2,
+      "overlay": "phase-combat",
+      "shield": 0,
+      "ammo": 0,
+      "marbles": 3,
+      "falling": 3,
+      "energy": 0,
+      "shots": 0,
+      "burst": 0,
+      "charging": false,
+      "enemyTurn": false,
+      "enemies": 23,
+      "wheel": false,
+      "spinning": false,
+      "paused": true,
+      "drawerOpen": false,
+      "drawerExposed": false,
+      "width": 390,
+      "height": 693
+    },
+    {
+      "s": 21.7,
+      "action": "#pause-abandon-button tap at 195.0,648.1",
+      "phase": "meta",
+      "round": 1,
+      "overlay": null,
+      "shield": 0,
+      "ammo": 0,
+      "marbles": 0,
+      "falling": 0,
+      "energy": 0,
+      "shots": 0,
+      "burst": 0,
+      "charging": false,
+      "enemyTurn": false,
+      "enemies": 0,
+      "wheel": false,
+      "spinning": false,
+      "paused": false,
+      "drawerOpen": false,
+      "drawerExposed": false,
+      "width": 390,
+      "height": 693
+    },
+    {
+      "s": 22.43,
+      "action": "[onclick*=\"meta_startRun\"] tap at 195.0,475.5",
+      "phase": "meta",
+      "round": 1,
+      "overlay": "phase-meta",
+      "shield": 0,
+      "ammo": 0,
+      "marbles": 0,
+      "falling": 0,
+      "energy": 0,
+      "shots": 0,
+      "burst": 0,
+      "charging": false,
+      "enemyTurn": false,
+      "enemies": 14,
+      "wheel": false,
+      "spinning": false,
+      "paused": true,
+      "drawerOpen": false,
+      "drawerExposed": false,
+      "width": 390,
+      "height": 693
+    }
+  ],
+  "captures": [
+    {
+      "file": "before-mobile-home.png",
+      "layout": {
+        "art": "art-pixel px-kit-ready",
+        "canvas": [
+          390,
+          693
+        ],
+        "cssBounds": [
+          0,
+          75.328125,
+          390,
+          693.328125
+        ],
+        "imageRendering": "pixelated",
+        "dpr": 1
+      },
+      "phase": "meta",
+      "round": 1,
+      "overlay": "phase-meta",
+      "shield": null,
+      "ammo": 0,
+      "marbles": 0,
+      "falling": 0,
+      "energy": 0,
+      "shots": 0,
+      "burst": 0,
+      "charging": false,
+      "enemyTurn": false,
+      "enemies": 0,
+      "wheel": false,
+      "spinning": false,
+      "paused": false,
+      "drawerOpen": false,
+      "drawerExposed": false,
+      "width": 390,
+      "height": 693
+    },
+    {
+      "file": "before-mobile-reward.png",
+      "layout": {
+        "art": "art-pixel px-kit-ready",
+        "canvas": [
+          390,
+          693
+        ],
+        "cssBounds": [
+          0,
+          75.328125,
+          390,
+          693.328125
+        ],
+        "imageRendering": "pixelated",
+        "dpr": 1
+      },
+      "phase": "meta",
+      "round": 1,
+      "overlay": "phase-meta",
+      "shield": 0,
+      "ammo": 0,
+      "marbles": 0,
+      "falling": 0,
+      "energy": 0,
+      "shots": 0,
+      "burst": 0,
+      "charging": false,
+      "enemyTurn": false,
+      "enemies": 9,
+      "wheel": false,
+      "spinning": false,
+      "paused": true,
+      "drawerOpen": false,
+      "drawerExposed": false,
+      "width": 390,
+      "height": 693
+    },
+    {
+      "file": "before-mobile-gathering.png",
+      "layout": {
+        "art": "art-pixel px-kit-ready",
+        "canvas": [
+          390,
+          693
+        ],
+        "cssBounds": [
+          0,
+          75.328125,
+          390,
+          693.328125
+        ],
+        "imageRendering": "pixelated",
+        "dpr": 1
+      },
+      "phase": "gathering",
+      "round": 1,
+      "overlay": "phase-gathering",
+      "shield": 0,
+      "ammo": 0,
+      "marbles": 3,
+      "falling": 0,
+      "energy": 0,
+      "shots": 0,
+      "burst": 0,
+      "charging": false,
+      "enemyTurn": false,
+      "enemies": 9,
+      "wheel": false,
+      "spinning": false,
+      "paused": false,
+      "drawerOpen": false,
+      "drawerExposed": false,
+      "width": 390,
+      "height": 693,
+      "touchLayout": {
+        "top": 75.328125,
+        "stageTop": 75.328125,
+        "pauseHittable": true
+      }
+    },
+    {
+      "file": "before-mobile-combat.png",
+      "layout": {
+        "art": "art-pixel px-kit-ready",
+        "canvas": [
+          390,
+          693
+        ],
+        "cssBounds": [
+          0,
+          75.328125,
+          390,
+          693.328125
+        ],
+        "imageRendering": "pixelated",
+        "dpr": 1
+      },
+      "phase": "combat",
+      "round": 1,
+      "overlay": "phase-combat",
+      "shield": 0,
+      "ammo": 3,
+      "marbles": 3,
+      "falling": 3,
+      "energy": 0,
+      "shots": 0,
+      "burst": 0,
+      "charging": false,
+      "enemyTurn": false,
+      "enemies": 9,
+      "wheel": false,
+      "spinning": false,
+      "paused": false,
+      "drawerOpen": false,
+      "drawerExposed": false,
+      "width": 390,
+      "height": 693,
+      "touchLayout": {
+        "top": 75.328125,
+        "stageTop": 75.328125,
+        "pauseHittable": true
+      }
+    },
+    {
+      "file": "before-mobile-round-result.png",
+      "layout": {
+        "art": "art-pixel px-kit-ready",
+        "canvas": [
+          390,
+          693
+        ],
+        "cssBounds": [
+          0,
+          75.328125,
+          390,
+          693.328125
+        ],
+        "imageRendering": "pixelated",
+        "dpr": 1
+      },
+      "phase": "combat",
+      "round": 2,
+      "overlay": "phase-combat",
+      "shield": 0,
+      "ammo": 0,
+      "marbles": 3,
+      "falling": 3,
+      "energy": 0,
+      "shots": 0,
+      "burst": 0,
+      "charging": false,
+      "enemyTurn": false,
+      "enemies": 23,
+      "wheel": false,
+      "spinning": false,
+      "paused": false,
+      "drawerOpen": false,
+      "drawerExposed": false,
+      "width": 390,
+      "height": 693
+    },
+    {
+      "file": "before-mobile-exit.png",
+      "layout": {
+        "art": "art-pixel px-kit-ready",
+        "canvas": [
+          390,
+          693
+        ],
+        "cssBounds": [
+          0,
+          75.328125,
+          390,
+          693.328125
+        ],
+        "imageRendering": "pixelated",
+        "dpr": 1
+      },
+      "phase": "meta",
+      "round": 1,
+      "overlay": "phase-meta",
+      "shield": 0,
+      "ammo": 0,
+      "marbles": 0,
+      "falling": 0,
+      "energy": 0,
+      "shots": 0,
+      "burst": 0,
+      "charging": false,
+      "enemyTurn": false,
+      "enemies": 0,
+      "wheel": false,
+      "spinning": false,
+      "paused": false,
+      "drawerOpen": false,
+      "drawerExposed": false,
+      "width": 390,
+      "height": 693
+    },
+    {
+      "file": "before-mobile-restart.png",
+      "layout": {
+        "art": "art-pixel px-kit-ready",
+        "canvas": [
+          390,
+          693
+        ],
+        "cssBounds": [
+          0,
+          75.328125,
+          390,
+          693.328125
+        ],
+        "imageRendering": "pixelated",
+        "dpr": 1
+      },
+      "phase": "meta",
+      "round": 1,
+      "overlay": "phase-meta",
+      "shield": 0,
+      "ammo": 0,
+      "marbles": 0,
+      "falling": 0,
+      "energy": 0,
+      "shots": 0,
+      "burst": 0,
+      "charging": false,
+      "enemyTurn": false,
+      "enemies": 14,
+      "wheel": false,
+      "spinning": false,
+      "paused": true,
+      "drawerOpen": false,
+      "drawerExposed": false,
+      "width": 390,
+      "height": 693
+    }
+  ],
+  "pageErrors": [],
+  "requestFailures": [
+    [
+      "http://127.0.0.1:3002/src/music_clip_packs.js",
+      "net::ERR_ABORTED"
+    ]
+  ],
+  "httpErrors": [
+    [
+      404,
+      "http://127.0.0.1:3002/assets/audio-local/sfx/shoot_laser_2.wav"
+    ],
+    [
+      404,
+      "http://127.0.0.1:3002/assets/audio-local/sfx/shoot_laser_1.wav"
+    ],
+    [
+      404,
+      "http://127.0.0.1:3002/assets/audio-local/sfx/hit_peg_3.wav"
+    ],
+    [
+      404,
+      "http://127.0.0.1:3002/assets/audio-local/sfx/shoot_laser_5.wav"
+    ],
+    [
+      404,
+      "http://127.0.0.1:3002/assets/audio-local/sfx/shoot_zip_1.wav"
+    ],
+    [
+      404,
+      "http://127.0.0.1:3002/assets/audio-local/sfx/hit_peg_2.wav"
+    ],
+    [
+      404,
+      "http://127.0.0.1:3002/assets/audio-local/sfx/hit_peg_4.wav"
+    ],
+    [
+      404,
+      "http://127.0.0.1:3002/assets/audio-local/sfx/hit_switch_3.wav"
+    ],
+    [
+      404,
+      "http://127.0.0.1:3002/assets/audio-local/sfx/enemy_hit_1.wav"
+    ],
+    [
+      404,
+      "http://127.0.0.1:3002/assets/audio-local/sfx/hit_bounce_7.wav"
+    ],
+    [
+      404,
+      "http://127.0.0.1:3002/assets/audio-local/sfx/enemy_hit_5.wav"
+    ],
+    [
+      404,
+      "http://127.0.0.1:3002/assets/audio-local/sfx/enemy_hit_6.wav"
+    ],
+    [
+      404,
+      "http://127.0.0.1:3002/assets/audio-local/sfx/slash_swoosh_1.wav"
+    ],
+    [
+      404,
+      "http://127.0.0.1:3002/assets/audio-local/sfx/slash_swoosh_2.wav"
+    ],
+    [
+      404,
+      "http://127.0.0.1:3002/assets/audio-local/sfx/collect_bell_4.wav"
+    ],
+    [
+      404,
+      "http://127.0.0.1:3002/assets/audio-local/sfx/slash_zip_2.wav"
+    ],
+    [
+      404,
+      "http://127.0.0.1:3002/assets/audio-local/sfx/collect_bell_5.wav"
+    ],
+    [
+      404,
+      "http://127.0.0.1:3002/assets/audio-local/sfx/slash_swoosh_3.wav"
+    ],
+    [
+      404,
+      "http://127.0.0.1:3002/assets/audio-local/sfx/collect_switch_1.wav"
+    ],
+    [
+      404,
+      "http://127.0.0.1:3002/assets/audio-local/sfx/split_glitch_2.wav"
+    ],
+    [
+      404,
+      "http://127.0.0.1:3002/assets/audio-local/sfx/shatter_artifact_3.wav"
+    ],
+    [
+      404,
+      "http://127.0.0.1:3002/assets/audio-local/sfx/shatter_artifact_1.wav"
+    ],
+    [
+      404,
+      "http://127.0.0.1:3002/assets/audio-local/sfx/split_glitch_4.wav"
+    ],
+    [
+      404,
+      "http://127.0.0.1:3002/assets/audio-local/sfx/split_glitch_3.wav"
+    ],
+    [
+      404,
+      "http://127.0.0.1:3002/assets/audio-local/sfx/shatter_artifact_5.wav"
+    ],
+    [
+      404,
+      "http://127.0.0.1:3002/assets/audio-local/sfx/lightning_laser_3.wav"
+    ],
+    [
+      404,
+      "http://127.0.0.1:3002/assets/audio-local/sfx/lightning_laser_4.wav"
+    ],
+    [
+      404,
+      "http://127.0.0.1:3002/assets/audio-local/sfx/explosion_sub_16.wav"
+    ],
+    [
+      404,
+      "http://127.0.0.1:3002/assets/audio-local/sfx/explosion_sub_19.wav"
+    ],
+    [
+      404,
+      "http://127.0.0.1:3002/assets/audio-local/sfx/explosion_sub_18.wav"
+    ],
+    [
+      404,
+      "http://127.0.0.1:3002/src/music_clip_packs.js"
+    ]
+  ],
+  "status": "passed",
+  "browser": "156.0.8078.4",
+  "homeTitle": {
+    "text": "Echo Alchemist",
+    "backgroundImage": "none",
+    "backgroundColor": "rgb(239, 199, 90)",
+    "color": "rgb(239, 199, 90)",
+    "webkitTextFillColor": "rgb(239, 199, 90)",
+    "backgroundClip": "border-box"
+  },
+  "observedPegContact": {
+    "index": 24,
+    "type": "normal",
+    "xy": [
+      178.6,
+      73.97435897435898
+    ],
+    "canvas": [
+      390,
+      693
+    ],
+    "samples": [
+      {
+        "frame": 20,
+        "ms": 320,
+        "drops": 3,
+        "litTimer": 0
+      },
+      {
+        "frame": 21,
+        "ms": 336,
+        "litTimer": 8,
+        "lit": true,
+        "drops": 3,
+        "nearestBall": 9.9
+      },
+      {
+        "frame": 22,
+        "ms": 353,
+        "litTimer": 7,
+        "lit": true,
+        "drops": 3,
+        "nearestBall": 13.89
+      },
+      {
+        "frame": 23,
+        "ms": 370,
+        "litTimer": 6,
+        "lit": true,
+        "drops": 3,
+        "nearestBall": 17.56
+      },
+      {
+        "frame": 24,
+        "ms": 386,
+        "litTimer": 5,
+        "lit": true,
+        "drops": 3,
+        "nearestBall": 20.89
+      },
+      {
+        "frame": 25,
+        "ms": 403,
+        "litTimer": 4,
+        "lit": true,
+        "drops": 3,
+        "nearestBall": 23.9
+      },
+      {
+        "frame": 26,
+        "ms": 420,
+        "litTimer": 3,
+        "lit": true,
+        "drops": 3,
+        "nearestBall": 26.58
+      },
+      {
+        "frame": 27,
+        "ms": 436,
+        "litTimer": 2,
+        "lit": true,
+        "drops": 3,
+        "nearestBall": 28.94
+      },
+      {
+        "frame": 28,
+        "ms": 453,
+        "litTimer": 1,
+        "lit": true,
+        "drops": 3,
+        "nearestBall": 30.99
+      },
+      {
+        "frame": 29,
+        "ms": 470,
+        "litTimer": 0,
+        "lit": true,
+        "drops": 3,
+        "nearestBall": 32.72
+      },
+      {
+        "frame": 30,
+        "ms": 486,
+        "litTimer": 0,
+        "lit": false,
+        "drops": 3,
+        "nearestBall": 34.14
+      }
+    ],
+    "shots": [
+      {
+        "label": "before",
+        "frame": 20,
+        "crop": [
+          147,
+          42,
+          64,
+          64
+        ],
+        "file": "before-mobile-hit-before.png"
+      },
+      {
+        "label": "lit",
+        "frame": 21,
+        "crop": [
+          147,
+          42,
+          64,
+          64
+        ],
+        "file": "before-mobile-hit-lit.png"
+      },
+      {
+        "label": "decay",
+        "frame": 26,
+        "crop": [
+          147,
+          42,
+          64,
+          64
+        ],
+        "file": "before-mobile-hit-decay.png"
+      },
+      {
+        "label": "ended",
+        "frame": 30,
+        "crop": [
+          147,
+          42,
+          64,
+          64
+        ],
+        "file": "before-mobile-hit-ended.png"
+      }
+    ]
+  },
+  "touchLog": [
+    {
+      "ms": 1806,
+      "type": "touchstart",
+      "target": "tutorial-skip-btn",
+      "x": 305.09375,
+      "y": 296.25,
+      "phase": "meta",
+      "round": 1,
+      "paused": false,
+      "drawerOpen": false,
+      "drawerClass": "absolute bottom-0 left-0 w-full bg-slate-900/95 backdrop-blur-md border-t border-slate-600 text-slate-200 transform transition-transform duration-300 translate-y-full z-[600] flex flex-col safe-area-pb"
+    },
+    {
+      "ms": 1891,
+      "type": "touchend",
+      "target": "tutorial-skip-btn",
+      "x": 305.09375,
+      "y": 296.25,
+      "phase": "meta",
+      "round": 1,
+      "paused": false,
+      "drawerOpen": false,
+      "drawerClass": "absolute bottom-0 left-0 w-full bg-slate-900/95 backdrop-blur-md border-t border-slate-600 text-slate-200 transform transition-transform duration-300 translate-y-full z-[600] flex flex-col safe-area-pb"
+    },
+    {
+      "ms": 1896,
+      "type": "click",
+      "target": "tutorial-skip-btn",
+      "x": 305,
+      "y": 296,
+      "phase": "meta",
+      "round": 1,
+      "paused": false,
+      "drawerOpen": false,
+      "drawerClass": "absolute bottom-0 left-0 w-full bg-slate-900/95 backdrop-blur-md border-t border-slate-600 text-slate-200 transform transition-transform duration-300 translate-y-full z-[600] flex flex-col safe-area-pb"
+    },
+    {
+      "ms": 2337,
+      "type": "touchstart",
+      "target": "SPAN",
+      "x": 195,
+      "y": 475.484375,
+      "phase": "meta",
+      "round": 1,
+      "paused": false,
+      "drawerOpen": false,
+      "drawerClass": "absolute bottom-0 left-0 w-full bg-slate-900/95 backdrop-blur-md border-t border-slate-600 text-slate-200 transform transition-transform duration-300 translate-y-full z-[600] flex flex-col safe-area-pb"
+    },
+    {
+      "ms": 2337,
+      "type": "touchend",
+      "target": "SPAN",
+      "x": 195,
+      "y": 475.484375,
+      "phase": "meta",
+      "round": 1,
+      "paused": false,
+      "drawerOpen": false,
+      "drawerClass": "absolute bottom-0 left-0 w-full bg-slate-900/95 backdrop-blur-md border-t border-slate-600 text-slate-200 transform transition-transform duration-300 translate-y-full z-[600] flex flex-col safe-area-pb"
+    },
+    {
+      "ms": 2338,
+      "type": "click",
+      "target": "SPAN",
+      "x": 195,
+      "y": 475,
+      "phase": "meta",
+      "round": 1,
+      "paused": false,
+      "drawerOpen": false,
+      "drawerClass": "absolute bottom-0 left-0 w-full bg-slate-900/95 backdrop-blur-md border-t border-slate-600 text-slate-200 transform transition-transform duration-300 translate-y-full z-[600] flex flex-col safe-area-pb"
+    },
+    {
+      "ms": 2471,
+      "type": "touchstart",
+      "target": "IMG",
+      "x": 56.25,
+      "y": 235.328125,
+      "phase": "meta",
+      "round": 1,
+      "paused": true,
+      "drawerOpen": false,
+      "drawerClass": "absolute bottom-0 left-0 w-full bg-slate-900/95 backdrop-blur-md border-t border-slate-600 text-slate-200 transform transition-transform duration-300 translate-y-full z-[600] flex flex-col safe-area-pb"
+    },
+    {
+      "ms": 2473,
+      "type": "touchend",
+      "target": "IMG",
+      "x": 56.25,
+      "y": 235.328125,
+      "phase": "meta",
+      "round": 1,
+      "paused": true,
+      "drawerOpen": false,
+      "drawerClass": "absolute bottom-0 left-0 w-full bg-slate-900/95 backdrop-blur-md border-t border-slate-600 text-slate-200 transform transition-transform duration-300 translate-y-full z-[600] flex flex-col safe-area-pb"
+    },
+    {
+      "ms": 2475,
+      "type": "click",
+      "target": "IMG",
+      "x": 56,
+      "y": 235,
+      "phase": "meta",
+      "round": 1,
+      "paused": true,
+      "drawerOpen": false,
+      "drawerClass": "absolute bottom-0 left-0 w-full bg-slate-900/95 backdrop-blur-md border-t border-slate-600 text-slate-200 transform transition-transform duration-300 translate-y-full z-[600] flex flex-col safe-area-pb"
+    },
+    {
+      "ms": 2521,
+      "type": "touchstart",
+      "target": "IMG",
+      "x": 56.25,
+      "y": 235.328125,
+      "phase": "meta",
+      "round": 1,
+      "paused": true,
+      "drawerOpen": false,
+      "drawerClass": "absolute bottom-0 left-0 w-full bg-slate-900/95 backdrop-blur-md border-t border-slate-600 text-slate-200 transform transition-transform duration-300 translate-y-full z-[600] flex flex-col safe-area-pb"
+    },
+    {
+      "ms": 2523,
+      "type": "touchend",
+      "target": "IMG",
+      "x": 56.25,
+      "y": 235.328125,
+      "phase": "meta",
+      "round": 1,
+      "paused": true,
+      "drawerOpen": false,
+      "drawerClass": "absolute bottom-0 left-0 w-full bg-slate-900/95 backdrop-blur-md border-t border-slate-600 text-slate-200 transform transition-transform duration-300 translate-y-full z-[600] flex flex-col safe-area-pb"
+    },
+    {
+      "ms": 2523,
+      "type": "click",
+      "target": "IMG",
+      "x": 56,
+      "y": 235,
+      "phase": "meta",
+      "round": 1,
+      "paused": true,
+      "drawerOpen": false,
+      "drawerClass": "absolute bottom-0 left-0 w-full bg-slate-900/95 backdrop-blur-md border-t border-slate-600 text-slate-200 transform transition-transform duration-300 translate-y-full z-[600] flex flex-col safe-area-pb"
+    },
+    {
+      "ms": 6240,
+      "type": "touchstart",
+      "target": "gameCanvas",
+      "x": 187,
+      "y": 297,
+      "phase": "gathering",
+      "round": 1,
+      "paused": false,
+      "drawerOpen": false,
+      "drawerClass": "absolute bottom-0 left-0 w-full bg-slate-900/95 backdrop-blur-md border-t border-slate-600 text-slate-200 transform transition-transform duration-300 translate-y-full z-[600] flex flex-col safe-area-pb"
+    },
+    {
+      "ms": 6256,
+      "type": "touchend",
+      "target": "gameCanvas",
+      "x": 187,
+      "y": 297,
+      "phase": "gathering",
+      "round": 1,
+      "paused": false,
+      "drawerOpen": false,
+      "drawerClass": "absolute bottom-0 left-0 w-full bg-slate-900/95 backdrop-blur-md border-t border-slate-600 text-slate-200 transform transition-transform duration-300 translate-y-full z-[600] flex flex-col safe-area-pb"
+    },
+    {
+      "ms": 6264,
+      "type": "click",
+      "target": "gameCanvas",
+      "x": 187,
+      "y": 297,
+      "phase": "gathering",
+      "round": 1,
+      "paused": false,
+      "drawerOpen": false,
+      "drawerClass": "absolute bottom-0 left-0 w-full bg-slate-900/95 backdrop-blur-md border-t border-slate-600 text-slate-200 transform transition-transform duration-300 translate-y-full z-[600] flex flex-col safe-area-pb"
+    },
+    {
+      "ms": 9874,
+      "type": "touchstart",
+      "target": "gameCanvas",
+      "x": 187,
+      "y": 297,
+      "phase": "gathering",
+      "round": 1,
+      "paused": false,
+      "drawerOpen": false,
+      "drawerClass": "absolute bottom-0 left-0 w-full bg-slate-900/95 backdrop-blur-md border-t border-slate-600 text-slate-200 transform transition-transform duration-300 translate-y-full z-[600] flex flex-col safe-area-pb"
+    },
+    {
+      "ms": 9876,
+      "type": "touchend",
+      "target": "gameCanvas",
+      "x": 187,
+      "y": 297,
+      "phase": "gathering",
+      "round": 1,
+      "paused": false,
+      "drawerOpen": false,
+      "drawerClass": "absolute bottom-0 left-0 w-full bg-slate-900/95 backdrop-blur-md border-t border-slate-600 text-slate-200 transform transition-transform duration-300 translate-y-full z-[600] flex flex-col safe-area-pb"
+    },
+    {
+      "ms": 9876,
+      "type": "click",
+      "target": "gameCanvas",
+      "x": 187,
+      "y": 297,
+      "phase": "gathering",
+      "round": 1,
+      "paused": false,
+      "drawerOpen": false,
+      "drawerClass": "absolute bottom-0 left-0 w-full bg-slate-900/95 backdrop-blur-md border-t border-slate-600 text-slate-200 transform transition-transform duration-300 translate-y-full z-[600] flex flex-col safe-area-pb"
+    },
+    {
+      "ms": 11256,
+      "type": "touchstart",
+      "target": "gameCanvas",
+      "x": 195,
+      "y": 477,
+      "phase": "combat",
+      "round": 1,
+      "paused": false,
+      "drawerOpen": false,
+      "drawerClass": "absolute bottom-0 left-0 w-full bg-slate-900/95 backdrop-blur-md border-t border-slate-600 text-slate-200 transform transition-transform duration-300 translate-y-full z-[600] flex flex-col safe-area-pb"
+    },
+    {
+      "ms": 11258,
+      "type": "drawer class",
+      "target": "info-drawer",
+      "x": null,
+      "y": null,
+      "phase": "combat",
+      "round": 1,
+      "paused": false,
+      "drawerOpen": false,
+      "drawerClass": "absolute bottom-0 left-0 w-full bg-slate-900/95 backdrop-blur-md border-t border-slate-600 text-slate-200 transform transition-transform duration-300 translate-y-full z-[600] flex flex-col safe-area-pb"
+    },
+    {
+      "ms": 11340,
+      "type": "touchend",
+      "target": "gameCanvas",
+      "x": 179,
+      "y": 249,
+      "phase": "combat",
+      "round": 1,
+      "paused": false,
+      "drawerOpen": false,
+      "drawerClass": "absolute bottom-0 left-0 w-full bg-slate-900/95 backdrop-blur-md border-t border-slate-600 text-slate-200 transform transition-transform duration-300 translate-y-full z-[600] flex flex-col safe-area-pb"
+    },
+    {
+      "ms": 12822,
+      "type": "touchstart",
+      "target": "gameCanvas",
+      "x": 195,
+      "y": 477,
+      "phase": "combat",
+      "round": 1,
+      "paused": false,
+      "drawerOpen": false,
+      "drawerClass": "absolute bottom-0 left-0 w-full bg-slate-900/95 backdrop-blur-md border-t border-slate-600 text-slate-200 transform transition-transform duration-300 translate-y-full z-[600] flex flex-col safe-area-pb"
+    },
+    {
+      "ms": 12823,
+      "type": "drawer class",
+      "target": "info-drawer",
+      "x": null,
+      "y": null,
+      "phase": "combat",
+      "round": 1,
+      "paused": false,
+      "drawerOpen": false,
+      "drawerClass": "absolute bottom-0 left-0 w-full bg-slate-900/95 backdrop-blur-md border-t border-slate-600 text-slate-200 transform transition-transform duration-300 translate-y-full z-[600] flex flex-col safe-area-pb"
+    },
+    {
+      "ms": 12906,
+      "type": "touchend",
+      "target": "gameCanvas",
+      "x": 179,
+      "y": 249,
+      "phase": "combat",
+      "round": 1,
+      "paused": false,
+      "drawerOpen": false,
+      "drawerClass": "absolute bottom-0 left-0 w-full bg-slate-900/95 backdrop-blur-md border-t border-slate-600 text-slate-200 transform transition-transform duration-300 translate-y-full z-[600] flex flex-col safe-area-pb"
+    },
+    {
+      "ms": 13822,
+      "type": "touchstart",
+      "target": "gameCanvas",
+      "x": 195,
+      "y": 477,
+      "phase": "combat",
+      "round": 1,
+      "paused": false,
+      "drawerOpen": false,
+      "drawerClass": "absolute bottom-0 left-0 w-full bg-slate-900/95 backdrop-blur-md border-t border-slate-600 text-slate-200 transform transition-transform duration-300 translate-y-full z-[600] flex flex-col safe-area-pb"
+    },
+    {
+      "ms": 13823,
+      "type": "drawer class",
+      "target": "info-drawer",
+      "x": null,
+      "y": null,
+      "phase": "combat",
+      "round": 1,
+      "paused": false,
+      "drawerOpen": false,
+      "drawerClass": "absolute bottom-0 left-0 w-full bg-slate-900/95 backdrop-blur-md border-t border-slate-600 text-slate-200 transform transition-transform duration-300 translate-y-full z-[600] flex flex-col safe-area-pb"
+    },
+    {
+      "ms": 13906,
+      "type": "touchend",
+      "target": "gameCanvas",
+      "x": 179,
+      "y": 249,
+      "phase": "combat",
+      "round": 1,
+      "paused": false,
+      "drawerOpen": false,
+      "drawerClass": "absolute bottom-0 left-0 w-full bg-slate-900/95 backdrop-blur-md border-t border-slate-600 text-slate-200 transform transition-transform duration-300 translate-y-full z-[600] flex flex-col safe-area-pb"
+    },
+    {
+      "ms": 19358,
+      "type": "touchstart",
+      "target": "pause",
+      "x": 375,
+      "y": 90.328125,
+      "phase": "combat",
+      "round": 2,
+      "paused": false,
+      "drawerOpen": false,
+      "drawerClass": "absolute bottom-0 left-0 w-full bg-slate-900/95 backdrop-blur-md border-t border-slate-600 text-slate-200 transform transition-transform duration-300 translate-y-full z-[600] flex flex-col safe-area-pb"
+    },
+    {
+      "ms": 19358,
+      "type": "touchend",
+      "target": "pause",
+      "x": 375,
+      "y": 90.328125,
+      "phase": "combat",
+      "round": 2,
+      "paused": false,
+      "drawerOpen": false,
+      "drawerClass": "absolute bottom-0 left-0 w-full bg-slate-900/95 backdrop-blur-md border-t border-slate-600 text-slate-200 transform transition-transform duration-300 translate-y-full z-[600] flex flex-col safe-area-pb"
+    },
+    {
+      "ms": 19359,
+      "type": "click",
+      "target": "pause",
+      "x": 375,
+      "y": 90,
+      "phase": "combat",
+      "round": 2,
+      "paused": false,
+      "drawerOpen": false,
+      "drawerClass": "absolute bottom-0 left-0 w-full bg-slate-900/95 backdrop-blur-md border-t border-slate-600 text-slate-200 transform transition-transform duration-300 translate-y-full z-[600] flex flex-col safe-area-pb"
+    },
+    {
+      "ms": 19359,
+      "type": "click",
+      "target": "settings-btn",
+      "x": 0,
+      "y": 0,
+      "phase": "combat",
+      "round": 2,
+      "paused": false,
+      "drawerOpen": false,
+      "drawerClass": "absolute bottom-0 left-0 w-full bg-slate-900/95 backdrop-blur-md border-t border-slate-600 text-slate-200 transform transition-transform duration-300 translate-y-full z-[600] flex flex-col safe-area-pb"
+    },
+    {
+      "ms": 19471,
+      "type": "touchstart",
+      "target": "SPAN",
+      "x": 46.79999923706055,
+      "y": 568.884033203125,
+      "phase": "combat",
+      "round": 2,
+      "paused": true,
+      "drawerOpen": false,
+      "drawerClass": "absolute bottom-0 left-0 w-full bg-slate-900/95 backdrop-blur-md border-t border-slate-600 text-slate-200 transform transition-transform duration-300 translate-y-full z-[600] flex flex-col safe-area-pb"
+    },
+    {
+      "ms": 19960,
+      "type": "touchend",
+      "target": "SPAN",
+      "x": 46.79999923706055,
+      "y": 269.1003112792969,
+      "phase": "combat",
+      "round": 2,
+      "paused": true,
+      "drawerOpen": false,
+      "drawerClass": "absolute bottom-0 left-0 w-full bg-slate-900/95 backdrop-blur-md border-t border-slate-600 text-slate-200 transform transition-transform duration-300 translate-y-full z-[600] flex flex-col safe-area-pb"
+    },
+    {
+      "ms": 20237,
+      "type": "touchstart",
+      "target": "IMG",
+      "x": 46.79999923706055,
+      "y": 568.884033203125,
+      "phase": "combat",
+      "round": 2,
+      "paused": true,
+      "drawerOpen": false,
+      "drawerClass": "absolute bottom-0 left-0 w-full bg-slate-900/95 backdrop-blur-md border-t border-slate-600 text-slate-200 transform transition-transform duration-300 translate-y-full z-[600] flex flex-col safe-area-pb"
+    },
+    {
+      "ms": 20726,
+      "type": "touchend",
+      "target": "IMG",
+      "x": 46.79999923706055,
+      "y": 269.1003112792969,
+      "phase": "combat",
+      "round": 2,
+      "paused": true,
+      "drawerOpen": false,
+      "drawerClass": "absolute bottom-0 left-0 w-full bg-slate-900/95 backdrop-blur-md border-t border-slate-600 text-slate-200 transform transition-transform duration-300 translate-y-full z-[600] flex flex-col safe-area-pb"
+    },
+    {
+      "ms": 21004,
+      "type": "touchstart",
+      "target": "pause-abandon-button",
+      "x": 195,
+      "y": 648.09375,
+      "phase": "combat",
+      "round": 2,
+      "paused": true,
+      "drawerOpen": false,
+      "drawerClass": "absolute bottom-0 left-0 w-full bg-slate-900/95 backdrop-blur-md border-t border-slate-600 text-slate-200 transform transition-transform duration-300 translate-y-full z-[600] flex flex-col safe-area-pb"
+    },
+    {
+      "ms": 21004,
+      "type": "touchend",
+      "target": "pause-abandon-button",
+      "x": 195,
+      "y": 648.09375,
+      "phase": "combat",
+      "round": 2,
+      "paused": true,
+      "drawerOpen": false,
+      "drawerClass": "absolute bottom-0 left-0 w-full bg-slate-900/95 backdrop-blur-md border-t border-slate-600 text-slate-200 transform transition-transform duration-300 translate-y-full z-[600] flex flex-col safe-area-pb"
+    },
+    {
+      "ms": 21007,
+      "type": "click",
+      "target": "pause-abandon-button",
+      "x": 195,
+      "y": 648,
+      "phase": "combat",
+      "round": 2,
+      "paused": true,
+      "drawerOpen": false,
+      "drawerClass": "absolute bottom-0 left-0 w-full bg-slate-900/95 backdrop-blur-md border-t border-slate-600 text-slate-200 transform transition-transform duration-300 translate-y-full z-[600] flex flex-col safe-area-pb"
+    },
+    {
+      "ms": 21705,
+      "type": "touchstart",
+      "target": "SPAN",
+      "x": 195,
+      "y": 475.484375,
+      "phase": "meta",
+      "round": 1,
+      "paused": false,
+      "drawerOpen": false,
+      "drawerClass": "absolute bottom-0 left-0 w-full bg-slate-900/95 backdrop-blur-md border-t border-slate-600 text-slate-200 transform transition-transform duration-300 translate-y-full z-[600] flex flex-col safe-area-pb"
+    },
+    {
+      "ms": 21705,
+      "type": "touchend",
+      "target": "SPAN",
+      "x": 195,
+      "y": 475.484375,
+      "phase": "meta",
+      "round": 1,
+      "paused": false,
+      "drawerOpen": false,
+      "drawerClass": "absolute bottom-0 left-0 w-full bg-slate-900/95 backdrop-blur-md border-t border-slate-600 text-slate-200 transform transition-transform duration-300 translate-y-full z-[600] flex flex-col safe-area-pb"
+    },
+    {
+      "ms": 21708,
+      "type": "click",
+      "target": "SPAN",
+      "x": 195,
+      "y": 475,
+      "phase": "meta",
+      "round": 1,
+      "paused": false,
+      "drawerOpen": false,
+      "drawerClass": "absolute bottom-0 left-0 w-full bg-slate-900/95 backdrop-blur-md border-t border-slate-600 text-slate-200 transform transition-transform duration-300 translate-y-full z-[600] flex flex-col safe-area-pb"
+    }
+  ]
+}

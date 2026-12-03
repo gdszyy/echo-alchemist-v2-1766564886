@@ -1,0 +1,14 @@
+{
+  "round": 1,
+  "scene": "gathering",
+  "canvas": [
+    240,
+    427
+  ],
+  "marbles": null,
+  "enemies": 9,
+  "launcherY": 783,
+  "defeatLineY": 733,
+  "changedPixels": 11605,
+  "layout": "left: reference; right: revised; background layer only"
+}
