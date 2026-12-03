@@ -1,0 +1,1241 @@
+{
+  "375": {
+    "homeButtons": [
+      {
+        "text": "开始炼成\n开始新的一局",
+        "title": null,
+        "id": null,
+        "x": 43.5,
+        "y": 246.1,
+        "w": 288,
+        "h": 97,
+        "sz": "16px",
+        "front": true
+      },
+      {
+        "text": "▶\n继续上次游戏\nRound 1",
+        "title": "继续游戏，Round 1",
+        "id": "meta-continue-btn",
+        "x": 43.5,
+        "y": 359.1,
+        "w": 288,
+        "h": 75,
+        "sz": "16px",
+        "front": true
+      },
+      {
+        "text": "炼金工坊",
+        "title": null,
+        "id": null,
+        "x": 32,
+        "y": 466.1,
+        "w": 87.7,
+        "h": 138,
+        "sz": "16px",
+        "front": true
+      },
+      {
+        "text": "真理之书",
+        "title": null,
+        "id": null,
+        "x": 143.7,
+        "y": 466.1,
+        "w": 87.7,
+        "h": 138,
+        "sz": "16px",
+        "front": true
+      },
+      {
+        "text": "试炼场",
+        "title": null,
+        "id": null,
+        "x": 255.3,
+        "y": 466.1,
+        "w": 87.7,
+        "h": 138,
+        "sz": "16px",
+        "front": true
+      },
+      {
+        "text": "重新开始教程",
+        "title": null,
+        "id": null,
+        "x": 123,
+        "y": 580.8,
+        "w": 128.9,
+        "h": 38,
+        "sz": "11px",
+        "front": true
+      }
+    ],
+    "chamber": [
+      {
+        "text": "炮膛",
+        "title": null,
+        "id": "emplacement-title",
+        "x": 41,
+        "y": 175.8,
+        "w": 293,
+        "h": 33,
+        "sz": "22px",
+        "front": false
+      },
+      {
+        "text": "本发",
+        "title": null,
+        "id": null,
+        "x": 41,
+        "y": 222.8,
+        "w": 293,
+        "h": 24,
+        "sz": "16px",
+        "front": false
+      },
+      {
+        "text": "弹性，弹性 2 层，基础伤害 13，出膛伤害 13，连射 4 发",
+        "title": null,
+        "id": null,
+        "x": 41,
+        "y": 248.8,
+        "w": 293,
+        "h": 48,
+        "sz": "16px",
+        "front": false
+      },
+      {
+        "text": "下一次发射",
+        "title": null,
+        "id": null,
+        "x": 41,
+        "y": 310.8,
+        "w": 293,
+        "h": 24,
+        "sz": "16px",
+        "front": false
+      },
+      {
+        "text": "直击，无属性，基础伤害 13，出膛伤害 13，连射 2 发",
+        "title": null,
+        "id": null,
+        "x": 41,
+        "y": 336.8,
+        "w": 293,
+        "h": 48,
+        "sz": "16px",
+        "front": false
+      },
+      {
+        "text": "伤害刻度显示配方基础值。出膛时计入当前遗物和词条，命中时再结算目标防御、克制与暴击。",
+        "title": null,
+        "id": null,
+        "x": 41,
+        "y": 396.8,
+        "w": 293,
+        "h": 38.4,
+        "sz": "12.8px",
+        "front": false
+      },
+      {
+        "text": "返回战斗",
+        "title": null,
+        "id": null,
+        "x": 41,
+        "y": 447.2,
+        "w": 91.3,
+        "h": 44,
+        "sz": "16px",
+        "front": true
+      },
+      {
+        "text": "伤害分析",
+        "title": null,
+        "id": null,
+        "x": 138.3,
+        "y": 447.2,
+        "w": 91.3,
+        "h": 44,
+        "sz": "16px",
+        "front": true
+      },
+      {
+        "text": "技能装配",
+        "title": null,
+        "id": null,
+        "x": 235.6,
+        "y": 447.2,
+        "w": 91.3,
+        "h": 44,
+        "sz": "16px",
+        "front": true
+      }
+    ],
+    "runeButtons": [
+      {
+        "text": "",
+        "title": "关闭炼金台",
+        "id": null,
+        "x": 29,
+        "y": 89.2,
+        "w": 34,
+        "h": 34,
+        "sz": "16px",
+        "front": true
+      },
+      {
+        "text": "符文配置",
+        "title": null,
+        "id": "rune-tab-launcher",
+        "x": 31,
+        "y": 148.2,
+        "w": 100.3,
+        "h": 34,
+        "sz": "10.24px",
+        "front": true
+      },
+      {
+        "text": "仓库管理",
+        "title": null,
+        "id": "rune-tab-management",
+        "x": 139.3,
+        "y": 148.2,
+        "w": 98.3,
+        "h": 34,
+        "sz": "10.24px",
+        "front": true
+      },
+      {
+        "text": "图鉴",
+        "title": null,
+        "id": "rune-tab-codex",
+        "x": 245.7,
+        "y": 148.2,
+        "w": 98.3,
+        "h": 34,
+        "sz": "10.24px",
+        "front": true
+      },
+      {
+        "text": "一键排布",
+        "title": null,
+        "id": null,
+        "x": 249.6,
+        "y": 211.2,
+        "w": 83.4,
+        "h": 29,
+        "sz": "10px",
+        "front": true
+      }
+    ],
+    "home": {
+      "overlap": [
+        87.671875,
+        23.28125
+      ],
+      "point": [
+        187.4921875,
+        592.46875
+      ],
+      "hit": "重新开始教程"
+    },
+    "samples": [
+      {
+        "ms": 0,
+        "opacity": "0.969376",
+        "label": " 已恢复第 1 回合的进度",
+        "n": 10,
+        "coveredCenters": 6,
+        "toast": [
+          93.75,
+          98.5,
+          187.5,
+          70
+        ],
+        "world": [
+          480,
+          853
+        ],
+        "canvas": [
+          375,
+          667
+        ]
+      },
+      {
+        "ms": 207,
+        "opacity": "1",
+        "label": " 已恢复第 1 回合的进度",
+        "n": 10,
+        "coveredCenters": 6,
+        "toast": [
+          93.75,
+          98.5,
+          187.5,
+          70
+        ],
+        "world": [
+          480,
+          853
+        ],
+        "canvas": [
+          375,
+          667
+        ]
+      },
+      {
+        "ms": 665,
+        "opacity": "1",
+        "label": " 已恢复第 1 回合的进度",
+        "n": 10,
+        "coveredCenters": 6,
+        "toast": [
+          93.75,
+          98.5,
+          187.5,
+          70
+        ],
+        "world": [
+          480,
+          853
+        ],
+        "canvas": [
+          375,
+          667
+        ]
+      },
+      {
+        "ms": 1064,
+        "opacity": "1",
+        "label": " 已恢复第 1 回合的进度",
+        "n": 10,
+        "coveredCenters": 6,
+        "toast": [
+          93.75,
+          98.5,
+          187.5,
+          70
+        ],
+        "world": [
+          480,
+          853
+        ],
+        "canvas": [
+          375,
+          667
+        ]
+      },
+      {
+        "ms": 1405,
+        "opacity": "0.655429",
+        "label": " 已恢复第 1 回合的进度",
+        "n": 10,
+        "coveredCenters": 6,
+        "toast": [
+          93.75,
+          98.5,
+          187.5,
+          70
+        ],
+        "world": [
+          480,
+          853
+        ],
+        "canvas": [
+          375,
+          667
+        ]
+      },
+      {
+        "ms": 1806,
+        "opacity": "0",
+        "label": " 已恢复第 1 回合的进度",
+        "n": 10,
+        "coveredCenters": 6,
+        "toast": [
+          93.75,
+          98.5,
+          187.5,
+          70
+        ],
+        "world": [
+          480,
+          853
+        ],
+        "canvas": [
+          375,
+          667
+        ]
+      }
+    ],
+    "autoArrange": [
+      {
+        "grid": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "stock": 0
+      },
+      {
+        "grid": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "stock": 0,
+        "text": "库存中没有符文"
+      }
+    ],
+    "fire": {
+      "shots": [
+        1796290165385.884
+      ],
+      "remaining": 2
+    }
+  },
+  "390": {
+    "homeButtons": [
+      {
+        "text": "开始炼成\n开始新的一局",
+        "title": null,
+        "id": null,
+        "x": 51,
+        "y": 340.7,
+        "w": 288,
+        "h": 97,
+        "sz": "16px",
+        "front": true
+      },
+      {
+        "text": "▶\n继续上次游戏\nRound 1",
+        "title": "继续游戏，Round 1",
+        "id": "meta-continue-btn",
+        "x": 51,
+        "y": 453.7,
+        "w": 288,
+        "h": 75,
+        "sz": "16px",
+        "front": true
+      },
+      {
+        "text": "炼金工坊",
+        "title": null,
+        "id": null,
+        "x": 32,
+        "y": 560.7,
+        "w": 92.7,
+        "h": 138,
+        "sz": "16px",
+        "front": true
+      },
+      {
+        "text": "真理之书",
+        "title": null,
+        "id": null,
+        "x": 148.7,
+        "y": 560.7,
+        "w": 92.7,
+        "h": 138,
+        "sz": "16px",
+        "front": true
+      },
+      {
+        "text": "试炼场",
+        "title": null,
+        "id": null,
+        "x": 265.3,
+        "y": 560.7,
+        "w": 92.7,
+        "h": 138,
+        "sz": "16px",
+        "front": true
+      },
+      {
+        "text": "重新开始教程",
+        "title": null,
+        "id": null,
+        "x": 130.5,
+        "y": 682.7,
+        "w": 128.9,
+        "h": 38,
+        "sz": "11px",
+        "front": true
+      }
+    ],
+    "chamber": [
+      {
+        "text": "炮膛",
+        "title": null,
+        "id": "emplacement-title",
+        "x": 41,
+        "y": 264.3,
+        "w": 308,
+        "h": 33,
+        "sz": "22px",
+        "front": false
+      },
+      {
+        "text": "本发",
+        "title": null,
+        "id": null,
+        "x": 41,
+        "y": 311.3,
+        "w": 308,
+        "h": 24,
+        "sz": "16px",
+        "front": false
+      },
+      {
+        "text": "弹性，弹性 2 层，基础伤害 13，出膛伤害 13，连射 4 发",
+        "title": null,
+        "id": null,
+        "x": 41,
+        "y": 337.3,
+        "w": 308,
+        "h": 48,
+        "sz": "16px",
+        "front": false
+      },
+      {
+        "text": "下一次发射",
+        "title": null,
+        "id": null,
+        "x": 41,
+        "y": 399.3,
+        "w": 308,
+        "h": 24,
+        "sz": "16px",
+        "front": false
+      },
+      {
+        "text": "直击，无属性，基础伤害 13，出膛伤害 13，连射 2 发",
+        "title": null,
+        "id": null,
+        "x": 41,
+        "y": 425.3,
+        "w": 308,
+        "h": 48,
+        "sz": "16px",
+        "front": false
+      },
+      {
+        "text": "伤害刻度显示配方基础值。出膛时计入当前遗物和词条，命中时再结算目标防御、克制与暴击。",
+        "title": null,
+        "id": null,
+        "x": 41,
+        "y": 485.3,
+        "w": 308,
+        "h": 38.4,
+        "sz": "12.8px",
+        "front": false
+      },
+      {
+        "text": "返回战斗",
+        "title": null,
+        "id": null,
+        "x": 41,
+        "y": 535.7,
+        "w": 91.3,
+        "h": 44,
+        "sz": "16px",
+        "front": true
+      },
+      {
+        "text": "伤害分析",
+        "title": null,
+        "id": null,
+        "x": 138.3,
+        "y": 535.7,
+        "w": 91.3,
+        "h": 44,
+        "sz": "16px",
+        "front": true
+      },
+      {
+        "text": "技能装配",
+        "title": null,
+        "id": null,
+        "x": 235.6,
+        "y": 535.7,
+        "w": 91.3,
+        "h": 44,
+        "sz": "16px",
+        "front": true
+      }
+    ],
+    "runeButtons": [
+      {
+        "text": "",
+        "title": "关闭炼金台",
+        "id": null,
+        "x": 29,
+        "y": 164.3,
+        "w": 34,
+        "h": 34,
+        "sz": "16px",
+        "front": true
+      },
+      {
+        "text": "符文配置",
+        "title": null,
+        "id": "rune-tab-launcher",
+        "x": 31,
+        "y": 223.3,
+        "w": 105.3,
+        "h": 34,
+        "sz": "10.24px",
+        "front": true
+      },
+      {
+        "text": "仓库管理",
+        "title": null,
+        "id": "rune-tab-management",
+        "x": 144.3,
+        "y": 223.3,
+        "w": 103.3,
+        "h": 34,
+        "sz": "10.24px",
+        "front": true
+      },
+      {
+        "text": "图鉴",
+        "title": null,
+        "id": "rune-tab-codex",
+        "x": 255.7,
+        "y": 223.3,
+        "w": 103.3,
+        "h": 34,
+        "sz": "10.24px",
+        "front": true
+      },
+      {
+        "text": "一键排布",
+        "title": null,
+        "id": null,
+        "x": 264.6,
+        "y": 286.3,
+        "w": 83.4,
+        "h": 29,
+        "sz": "10px",
+        "front": true
+      }
+    ],
+    "home": {
+      "overlap": [
+        92.671875,
+        16.015625
+      ],
+      "point": [
+        194.9921875,
+        690.6640625
+      ],
+      "hit": "重新开始教程"
+    },
+    "samples": [
+      {
+        "ms": 0,
+        "opacity": "1",
+        "label": " 已恢复第 1 回合的进度",
+        "n": 10,
+        "coveredCenters": 6,
+        "toast": [
+          97.5,
+          178.984375,
+          195,
+          70
+        ],
+        "world": [
+          480,
+          853
+        ],
+        "canvas": [
+          390,
+          693
+        ]
+      },
+      {
+        "ms": 202,
+        "opacity": "1",
+        "label": " 已恢复第 1 回合的进度",
+        "n": 10,
+        "coveredCenters": 6,
+        "toast": [
+          97.5,
+          178.984375,
+          195,
+          70
+        ],
+        "world": [
+          480,
+          853
+        ],
+        "canvas": [
+          390,
+          693
+        ]
+      },
+      {
+        "ms": 653,
+        "opacity": "1",
+        "label": " 已恢复第 1 回合的进度",
+        "n": 10,
+        "coveredCenters": 6,
+        "toast": [
+          97.5,
+          178.984375,
+          195,
+          70
+        ],
+        "world": [
+          480,
+          853
+        ],
+        "canvas": [
+          390,
+          693
+        ]
+      },
+      {
+        "ms": 1051,
+        "opacity": "1",
+        "label": " 已恢复第 1 回合的进度",
+        "n": 10,
+        "coveredCenters": 6,
+        "toast": [
+          97.5,
+          178.984375,
+          195,
+          70
+        ],
+        "world": [
+          480,
+          853
+        ],
+        "canvas": [
+          390,
+          693
+        ]
+      },
+      {
+        "ms": 1401,
+        "opacity": "0.257935",
+        "label": " 已恢复第 1 回合的进度",
+        "n": 10,
+        "coveredCenters": 6,
+        "toast": [
+          97.5,
+          178.984375,
+          195,
+          70
+        ],
+        "world": [
+          480,
+          853
+        ],
+        "canvas": [
+          390,
+          693
+        ]
+      },
+      {
+        "ms": 1803,
+        "opacity": "0",
+        "label": " 已恢复第 1 回合的进度",
+        "n": 10,
+        "coveredCenters": 6,
+        "toast": [
+          97.5,
+          178.984375,
+          195,
+          70
+        ],
+        "world": [
+          480,
+          853
+        ],
+        "canvas": [
+          390,
+          693
+        ]
+      }
+    ],
+    "autoArrange": [
+      {
+        "grid": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "stock": 0
+      },
+      {
+        "grid": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "stock": 0,
+        "text": "库存中没有符文"
+      }
+    ],
+    "fire": {
+      "shots": [
+        1796290164452.2327
+      ],
+      "remaining": 2
+    }
+  },
+  "1280": {
+    "homeButtons": [
+      {
+        "text": "开始炼成\n开始新的一局",
+        "title": null,
+        "id": null,
+        "x": 496,
+        "y": 331.3,
+        "w": 288,
+        "h": 103,
+        "sz": "16px",
+        "front": true
+      },
+      {
+        "text": "▶\n继续上次游戏\nRound 1",
+        "title": "继续游戏，Round 1",
+        "id": "meta-continue-btn",
+        "x": 496,
+        "y": 450.3,
+        "w": 288,
+        "h": 81,
+        "sz": "16px",
+        "front": true
+      },
+      {
+        "text": "炼金工坊",
+        "title": null,
+        "id": null,
+        "x": 447,
+        "y": 563.3,
+        "w": 112.7,
+        "h": 128,
+        "sz": "16px",
+        "front": true
+      },
+      {
+        "text": "真理之书",
+        "title": null,
+        "id": null,
+        "x": 583.7,
+        "y": 563.3,
+        "w": 112.7,
+        "h": 128,
+        "sz": "16px",
+        "front": true
+      },
+      {
+        "text": "试炼场",
+        "title": null,
+        "id": null,
+        "x": 720.3,
+        "y": 563.3,
+        "w": 112.7,
+        "h": 128,
+        "sz": "16px",
+        "front": true
+      },
+      {
+        "text": "重新开始教程",
+        "title": null,
+        "id": null,
+        "x": 572.5,
+        "y": 708,
+        "w": 134.9,
+        "h": 44,
+        "sz": "11px",
+        "front": true
+      }
+    ],
+    "chamber": [
+      {
+        "text": "炮膛",
+        "title": null,
+        "id": "emplacement-title",
+        "x": 467,
+        "y": 240.3,
+        "w": 346,
+        "h": 33,
+        "sz": "22px",
+        "front": false
+      },
+      {
+        "text": "本发",
+        "title": null,
+        "id": null,
+        "x": 467,
+        "y": 287.3,
+        "w": 346,
+        "h": 24,
+        "sz": "16px",
+        "front": false
+      },
+      {
+        "text": "弹性，弹性 2 层，基础伤害 13，出膛伤害 13，连射 4 发",
+        "title": null,
+        "id": null,
+        "x": 467,
+        "y": 313.3,
+        "w": 346,
+        "h": 48,
+        "sz": "16px",
+        "front": false
+      },
+      {
+        "text": "下一次发射",
+        "title": null,
+        "id": null,
+        "x": 467,
+        "y": 375.3,
+        "w": 346,
+        "h": 24,
+        "sz": "16px",
+        "front": false
+      },
+      {
+        "text": "直击，无属性，基础伤害 13，出膛伤害 13，连射 2 发",
+        "title": null,
+        "id": null,
+        "x": 467,
+        "y": 401.3,
+        "w": 346,
+        "h": 48,
+        "sz": "16px",
+        "front": false
+      },
+      {
+        "text": "伤害刻度显示配方基础值。出膛时计入当前遗物和词条，命中时再结算目标防御、克制与暴击。",
+        "title": null,
+        "id": null,
+        "x": 467,
+        "y": 461.3,
+        "w": 346,
+        "h": 38.4,
+        "sz": "12.8px",
+        "front": false
+      },
+      {
+        "text": "返回战斗",
+        "title": null,
+        "id": null,
+        "x": 467,
+        "y": 511.7,
+        "w": 97.3,
+        "h": 48,
+        "sz": "16px",
+        "front": true
+      },
+      {
+        "text": "伤害分析",
+        "title": null,
+        "id": null,
+        "x": 570.3,
+        "y": 511.7,
+        "w": 97.3,
+        "h": 48,
+        "sz": "16px",
+        "front": true
+      },
+      {
+        "text": "技能装配",
+        "title": null,
+        "id": null,
+        "x": 673.6,
+        "y": 511.7,
+        "w": 97.3,
+        "h": 48,
+        "sz": "16px",
+        "front": true
+      }
+    ],
+    "runeButtons": [
+      {
+        "text": "符文配置",
+        "title": null,
+        "id": "rune-tab-launcher",
+        "x": 876,
+        "y": 166,
+        "w": 110,
+        "h": 34,
+        "sz": "11px",
+        "front": false
+      },
+      {
+        "text": "仓库管理",
+        "title": null,
+        "id": "rune-tab-management",
+        "x": 994,
+        "y": 166,
+        "w": 106,
+        "h": 34,
+        "sz": "11px",
+        "front": false
+      },
+      {
+        "text": "图鉴",
+        "title": null,
+        "id": "rune-tab-codex",
+        "x": 1108,
+        "y": 166,
+        "w": 106,
+        "h": 34,
+        "sz": "11px",
+        "front": false
+      },
+      {
+        "text": "一键排布",
+        "title": null,
+        "id": null,
+        "x": 1110.6,
+        "y": 234,
+        "w": 89.4,
+        "h": 35,
+        "sz": "10px",
+        "front": false
+      }
+    ],
+    "home": {
+      "overlap": [
+        112.671875,
+        0
+      ],
+      "point": [
+        639.9921875,
+        699.6484375
+      ],
+      "hit": null,
+      "desktopTools": [
+        {
+          "x": 1155.296875,
+          "y": 251.5,
+          "top": "pc-right-rune-mount",
+          "topName": "DIV",
+          "clicked": "\n                        \n                        一键排布\n                    ",
+          "action": null,
+          "pointer": "none",
+          "container": "none",
+          "toast": " 已恢复第 1 回合的进度",
+          "tab": "flex-1 py-2 px-2 rounded-lg text-[11px] font-bold tracking-wider transition-all duration-200 bg-slate-800/60 text-slate-400 border border-slate-700/40 hover:bg-slate-700/60 hover:text-slate-200"
+        },
+        {
+          "x": 1161,
+          "y": 183,
+          "top": "pc-right-rune-mount",
+          "topName": "DIV",
+          "clicked": "rune-tab-codex",
+          "action": null,
+          "pointer": "none",
+          "container": "none",
+          "toast": " 已恢复第 1 回合的进度",
+          "tab": "flex-1 py-2 px-2 rounded-lg text-[11px] font-bold tracking-wider transition-all duration-200 bg-slate-800/60 text-slate-400 border border-slate-700/40 hover:bg-slate-700/60 hover:text-slate-200"
+        },
+        {
+          "x": 1045.65625,
+          "y": 397,
+          "top": "pc-right-rune-mount",
+          "topName": "DIV",
+          "clicked": "rune-cell-4",
+          "action": null,
+          "pointer": "none",
+          "container": "none",
+          "toast": " 已恢复第 1 回合的进度",
+          "tab": "flex-1 py-2 px-2 rounded-lg text-[11px] font-bold tracking-wider transition-all duration-200 bg-slate-800/60 text-slate-400 border border-slate-700/40 hover:bg-slate-700/60 hover:text-slate-200"
+        }
+      ]
+    },
+    "samples": [
+      {
+        "ms": 0,
+        "opacity": "0.802403",
+        "label": " 已恢复第 1 回合的进度",
+        "n": 10,
+        "coveredCenters": 6,
+        "toast": [
+          497.5,
+          122,
+          225,
+          76
+        ],
+        "world": [
+          480,
+          853
+        ],
+        "canvas": [
+          225,
+          400
+        ]
+      },
+      {
+        "ms": 202,
+        "opacity": "1",
+        "label": " 已恢复第 1 回合的进度",
+        "n": 10,
+        "coveredCenters": 6,
+        "toast": [
+          497.5,
+          122,
+          225,
+          76
+        ],
+        "world": [
+          480,
+          853
+        ],
+        "canvas": [
+          225,
+          400
+        ]
+      },
+      {
+        "ms": 660,
+        "opacity": "1",
+        "label": " 已恢复第 1 回合的进度",
+        "n": 10,
+        "coveredCenters": 6,
+        "toast": [
+          497.5,
+          122,
+          225,
+          76
+        ],
+        "world": [
+          480,
+          853
+        ],
+        "canvas": [
+          225,
+          400
+        ]
+      },
+      {
+        "ms": 1050,
+        "opacity": "1",
+        "label": " 已恢复第 1 回合的进度",
+        "n": 10,
+        "coveredCenters": 6,
+        "toast": [
+          497.5,
+          122,
+          225,
+          76
+        ],
+        "world": [
+          480,
+          853
+        ],
+        "canvas": [
+          225,
+          400
+        ]
+      },
+      {
+        "ms": 1416,
+        "opacity": "0.887678",
+        "label": " 已恢复第 1 回合的进度",
+        "n": 10,
+        "coveredCenters": 6,
+        "toast": [
+          497.5,
+          122,
+          225,
+          76
+        ],
+        "world": [
+          480,
+          853
+        ],
+        "canvas": [
+          225,
+          400
+        ]
+      },
+      {
+        "ms": 1803,
+        "opacity": "0",
+        "label": " 已恢复第 1 回合的进度",
+        "n": 10,
+        "coveredCenters": 6,
+        "toast": [
+          497.5,
+          122,
+          225,
+          76
+        ],
+        "world": [
+          480,
+          853
+        ],
+        "canvas": [
+          225,
+          400
+        ]
+      }
+    ],
+    "autoArrange": [
+      {
+        "grid": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "stock": 0
+      },
+      {
+        "grid": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "stock": 0,
+        "text": " 已恢复第 1 回合的进度"
+      }
+    ],
+    "fire": {
+      "shots": [
+        1796290256120.077
+      ],
+      "remaining": 2
+    }
+  }
+}

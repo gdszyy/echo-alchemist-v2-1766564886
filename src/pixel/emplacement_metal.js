@@ -63,7 +63,7 @@ export function drawFeed(g, mouth, bearing, shot, scale, ram) {
     g.fillStyle=B[5];g.fillRect(handle[0]-4,handle[1]+4,8,3);
 }
 
-export function drawChamber(g, bx, by, mx, my, shot, recoil, charging, burstsLeft) {
+export function drawChamber(g, bx, by, mx, my, shot, recoil, charging, burstsLeft, cycle) {
     const length=Math.hypot(mx,my)||1;
     const a=metalAxis(g,{x:bx-Math.round(mx/length*recoil),y:by-Math.round(my/length*recoil)},
         {x:bx+mx-Math.round(mx/length*recoil),y:by+my-Math.round(my/length*recoil)});
@@ -75,9 +75,16 @@ export function drawChamber(g, bx, by, mx, my, shot, recoil, charging, burstsLef
     band(.08,.6,-r-1,-r+2,S[6]);
     band(.08,.6,r-2,r+1,S[4]);
     band(.12,.48,-r*.7,r*.7,S[0]);
-    if(shot) jacket(g,a,shot,.15,.60,r*.78);
-    band(.02,.11,-r-1,r+1,B[3]);
-    band(.04,.07,-r-1,r+1,B[6]);
+    if(shot && !cycle) jacket(g,a,shot,.15,.60,r*.78);
+    // The two locking dogs slide apart perpendicular to the bore before a cartridge can pass.
+    const p=cycle?.progress || 0;
+    const open=Math.round(r*.9*Math.min(1,p/.13,(1-p)/.14));
+    for(const side of [-1,1]) {
+        const offset=side*open;
+        const lo=(side<0?-r-1:0)+offset, hi=(side<0?0:r+1)+offset;
+        band(.02,.11,lo,hi,B[3]);
+        band(.04,.07,lo,hi,B[6]);
+    }
     band(.58,.68,-r*.72,r*.72,B[3]);
     band(.59,.62,-r*.72,r*.72,B[5]);
     for(const t of [.74,.88,.95]) {
@@ -88,5 +95,57 @@ export function drawChamber(g, bx, by, mx, my, shot, recoil, charging, burstsLef
     for(let i=0;i<count;i++) {
         const t=.13+i*.065;
         band(t,t+.036,r-1,r+1,charging ? RAMPS.cyan[5] : B[5]);
+    }
+}
+
+function blendPose(a,b,t) {
+    t=Math.min(1,Math.max(0,t));
+    t=t*t*(3-2*t);
+    const mix=(x,y)=>x+(y-x)*t;
+    const delta=Math.atan2(Math.sin(b.angle-a.angle),Math.cos(b.angle-a.angle));
+    return {x:mix(a.x,b.x),y:mix(a.y,b.y),angle:a.angle+delta*t,l:mix(a.l,b.l),r:mix(a.r,b.r)};
+}
+
+function cartridge(g,pose,shot) {
+    if(!shot || pose.l<2) return;
+    const dx=Math.cos(pose.angle)*pose.l/2, dy=Math.sin(pose.angle)*pose.l/2;
+    const a=metalAxis(g,{x:pose.x-dx,y:pose.y-dy},{x:pose.x+dx,y:pose.y+dy});
+    if(pose.l>=9) jacket(g,a,shot,0,1,Math.max(2,pose.r));
+    else a.band(0,1,-pose.r,pose.r,B[3]);
+}
+
+export function drawReloadTransfer(g,head,bx,by,mx,my) {
+    const {rim,mouth,feedEnd,cycle,scale}=head;
+    const pivot={x:bx+rim.half*.37,y:rim.heel-7};
+    // This return box is cast into the front wall. Its black throat remains when loading stops.
+    const socket=metalAxis(g,{x:pivot.x-6,y:pivot.y-4},{x:pivot.x+6,y:pivot.y+1});
+    socket.band(0,1,-3,3,B[2]); socket.band(.09,.91,-2,2,INK);
+    socket.band(.08,.91,2,3,S[5]);
+    if(!cycle) return;
+    const p=cycle.progress, len=Math.hypot(mx,my)||1;
+    const chamber={x:bx+mx*.375,y:by+my*.375,angle:Math.atan2(my,mx),l:len*.45,r:Math.max(5,Math.min(14,Math.round(len*.19)))*.78};
+    const dx=feedEnd.x-mouth.x,dy=feedEnd.y-mouth.y;
+    const feed={x:mouth.x+dx*.48,y:mouth.y+dy*.48,angle:Math.atan2(dy,dx),l:Math.hypot(dx,dy)*.56,r:Math.max(6,Math.round(9*scale))};
+    const breech={...chamber,x:bx-mx*.10,y:by-my*.10};
+    const turn={...breech,x:bx+rim.half*.29,y:by+rim.bearing*.50,angle:Math.PI*.57};
+    const chute={...turn,x:pivot.x,y:pivot.y,l:1,r:1};
+    const departing = p<.14 ? chamber : p<.35 ? blendPose(chamber,breech,(p-.14)/.21)
+        : p<.51 ? blendPose(breech,turn,(p-.35)/.16) : blendPose(turn,chute,(p-.51)/.16);
+    cartridge(g,departing,cycle.outgoing);
+    // If rotation opens a nested shell, its actual inner round starts inside that shell.
+    // Otherwise the incoming jacket sits on the visible rail while the outgoing one clears the bore.
+    let arriving;
+    if(cycle.fromCore) {
+        const core={...breech,l:breech.l*.64,r:breech.r*.64};
+        if(p>=.31) arriving=blendPose(core,breech,(p-.31)/.26);
+    } else {
+        arriving=blendPose(feed,breech,(p-.31)/.34);
+    }
+    if(p>=.65) arriving=blendPose(breech,chamber,(p-.65)/.21);
+    if(arriving) cartridge(g,arriving,cycle.incoming);
+    // Only once it is safe does the following independent round enter the empty side cradle.
+    if(p>.80 && head.load.next && (!cycle.fromCore || cycle.waiting?.raw!==head.load.next.raw)) {
+        const magazine={...feed,x:mouth.x,y:mouth.y,l:1,r:1};
+        cartridge(g,blendPose(magazine,feed,(p-.80)/.20),head.load.next);
     }
 }

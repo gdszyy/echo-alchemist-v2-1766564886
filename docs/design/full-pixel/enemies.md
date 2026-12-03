@@ -1,5 +1,9 @@
 # 敌人、首领与护盾
 
+## 生命与战损
+
+从完整到濒死，甲面嵌线、结晶截面、炉腔及环肢的亮面积依次缩小。相同血比会因敌人形状从不同位置破损，回血会恢复同一片组织。战场点选敌人能查看精确生命；图鉴可用同一绘制器预览。护盾材质和实际吸收由独立的防御状态驱动。[原尺寸战场](../diegetic-combat-ui/vitality/390-battlefield.png) · [八位首领](../diegetic-combat-ui/vitality/eight-bosses.png)
+
 在试炼场选择「敌人 · 护盾魔像」。来弹被截时，冰蓝膜在命中侧沿魔像外壳显形。最后一层消耗时，膜缘向外略鼓，再贴着原处淡出。绕到敌人背面可以保留其盾层。盾层、减伤、护甲及实际生命由战斗结算决定。玩家于 12 月 3 日确认以 6 月 29 日版为复刻依据。[原件与认样](../workshop-emplacement/history/README.md)
 
 ![同一只魔像待机、拦截、最后一层与消散，依次对照六月原版、旧像素版和当前像素版](../workshop-emplacement/shields/evidence/june-before-after.png)

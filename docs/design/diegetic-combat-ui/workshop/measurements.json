@@ -1,0 +1,943 @@
+{
+  "375x667": {
+    "ready": {
+      "viewport": [
+        375,
+        667
+      ],
+      "status": "ready",
+      "hud": {
+        "x": 6,
+        "y": 450.375,
+        "w": 363,
+        "h": 210.453125,
+        "right": 369,
+        "bottom": 660.828125
+      },
+      "stage": {
+        "x": 0,
+        "y": 0.171875,
+        "w": 375,
+        "h": 666.65625,
+        "right": 375,
+        "bottom": 666.828125
+      },
+      "tutorial": {
+        "x": 8,
+        "y": 58.171875,
+        "w": 337.5,
+        "h": 126.796875,
+        "right": 345.5,
+        "bottom": 184.96875
+      },
+      "workshopScroll": {
+        "clientHeight": 206,
+        "scrollHeight": 206,
+        "clientWidth": 359,
+        "scrollWidth": 359
+      },
+      "text": "研磨台\n开局遗物附赠\n本局所属 · 不扣碎片\n第 4 回合\n原料 1\n纯净弹\n原料 2\n纯净弹\n原料 3\n纯净弹\n成品怎么来\n落点盘面中线 · 点盘移动\n投下消耗本包 3 枚\n投下 3 枚\n编辑钉板",
+      "tutorialTitle": "先选落点，再确认",
+      "tutorialVisible": true,
+      "sourceOccurrences": {
+        "starter": 1,
+        "paid": 0
+      },
+      "packageLedger": "本局所属 · 不扣碎片",
+      "roundSummary": "第 4 回合",
+      "materialCount": 3,
+      "resultCount": 0,
+      "resultText": [],
+      "details": {
+        "open": false,
+        "summary": "成品怎么来",
+        "body": "准备页显示本包原料；投下后按实际碰钉结算。成品页按投放顺序列出配方基础值、预计出膛值与出射发数，不以原料外观代替结算结果。"
+      },
+      "context": "落点盘面中线 · 点盘移动\n投下消耗本包 3 枚",
+      "hint": "落点盘面中线 · 点盘移动\n投下消耗本包 3 枚",
+      "actions": [
+        {
+          "action": "launch",
+          "text": "投下 3 枚",
+          "rect": {
+            "x": 14,
+            "y": 604.828125,
+            "w": 245,
+            "h": 48,
+            "right": 259,
+            "bottom": 652.828125
+          },
+          "fontSize": 13,
+          "primary": true,
+          "hitTag": "BUTTON",
+          "hitId": "",
+          "hitClass": "workshop-action workshop-action-primary"
+        },
+        {
+          "action": "edit",
+          "text": "编辑钉板",
+          "rect": {
+            "x": 265,
+            "y": 604.828125,
+            "w": 96,
+            "h": 48,
+            "right": 361,
+            "bottom": 652.828125
+          },
+          "fontSize": 12,
+          "primary": false,
+          "hitTag": "BUTTON",
+          "hitId": "",
+          "hitClass": "workshop-action"
+        }
+      ],
+      "fontSizes": {
+        "source": 13,
+        "cost": 11,
+        "material": 13,
+        "result": null,
+        "detail": null,
+        "explainer": 11,
+        "context": 12,
+        "hint": 12
+      },
+      "actionHittable": true,
+      "primaryWidth": 245,
+      "tutorialOverlapsHud": false,
+      "boardExposedAboveHud": 450.203125,
+      "boardExposedRatio": 0.6753152393006141,
+      "screenshot": "diegetic-workshop-375x667-ready.png"
+    },
+    "settled": {
+      "viewport": [
+        375,
+        667
+      ],
+      "status": "settled",
+      "hud": {
+        "x": 6,
+        "y": 366.3125,
+        "w": 363,
+        "h": 294.515625,
+        "right": 369,
+        "bottom": 660.828125
+      },
+      "stage": {
+        "x": 0,
+        "y": 0.171875,
+        "w": 375,
+        "h": 666.65625,
+        "right": 375,
+        "bottom": 666.828125
+      },
+      "tutorial": {
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0,
+        "right": 0,
+        "bottom": 0
+      },
+      "workshopScroll": {
+        "clientHeight": 291,
+        "scrollHeight": 291,
+        "clientWidth": 359,
+        "scrollWidth": 359
+      },
+      "text": "研磨台\n开局遗物附赠\n本局所属 · 不扣碎片\n第 4 回合\n结算成品\n按投放顺序\n成品 1\n基础弹\n纯净弹\n\n基础 4\n\n弹性+2 · 散射+1\n\n单发\n\n成品 2\n基础弹\n纯净弹\n\n基础 4\n\n弹性+1\n\n连射 3 发\n\n成品 3\n基础弹\n纯净弹\n\n基础 4\n\n穿透+1\n\n单发\n\n成品怎么来\n确认后把这三枚成品装入下一场战斗。\n装填并出战",
+      "tutorialTitle": "先选落点，再确认",
+      "tutorialVisible": false,
+      "sourceOccurrences": {
+        "starter": 1,
+        "paid": 0
+      },
+      "packageLedger": "本局所属 · 不扣碎片",
+      "roundSummary": "第 4 回合",
+      "materialCount": 0,
+      "resultCount": 3,
+      "resultText": [
+        "成品 1\n基础弹\n纯净弹\n\n基础 4\n\n弹性+2 · 散射+1\n\n单发",
+        "成品 2\n基础弹\n纯净弹\n\n基础 4\n\n弹性+1\n\n连射 3 发",
+        "成品 3\n基础弹\n纯净弹\n\n基础 4\n\n穿透+1\n\n单发"
+      ],
+      "details": {
+        "open": false,
+        "summary": "成品怎么来",
+        "body": "准备页显示本包原料；投下后按实际碰钉结算。成品页按投放顺序列出配方基础值、预计出膛值与出射发数，不以原料外观代替结算结果。"
+      },
+      "context": "",
+      "hint": "确认后把这三枚成品装入下一场战斗。",
+      "actions": [
+        {
+          "action": "emplace",
+          "text": "装填并出战",
+          "rect": {
+            "x": 14,
+            "y": 604.828125,
+            "w": 341,
+            "h": 48,
+            "right": 355,
+            "bottom": 652.828125
+          },
+          "fontSize": 13,
+          "primary": true,
+          "hitTag": "BUTTON",
+          "hitId": "",
+          "hitClass": "workshop-action workshop-action-primary"
+        }
+      ],
+      "fontSizes": {
+        "source": 13,
+        "cost": 11,
+        "material": null,
+        "result": 13,
+        "detail": 11,
+        "explainer": 11,
+        "context": null,
+        "hint": 12
+      },
+      "actionHittable": true,
+      "primaryWidth": 341,
+      "tutorialOverlapsHud": false,
+      "boardExposedAboveHud": 366.140625,
+      "boardExposedRatio": 0.5492195190549852,
+      "screenshot": "diegetic-workshop-375x667-settled.png"
+    },
+    "pageErrors": []
+  },
+  "390x844": {
+    "ready": {
+      "viewport": [
+        390,
+        844
+      ],
+      "status": "ready",
+      "hud": {
+        "x": 6,
+        "y": 552.203125,
+        "w": 378,
+        "h": 210.453125,
+        "right": 384,
+        "bottom": 762.65625
+      },
+      "stage": {
+        "x": 0,
+        "y": 75.328125,
+        "w": 390,
+        "h": 693.328125,
+        "right": 390,
+        "bottom": 768.65625
+      },
+      "tutorial": {
+        "x": 8,
+        "y": 133.328125,
+        "w": 317.015625,
+        "h": 126.796875,
+        "right": 325.015625,
+        "bottom": 260.125
+      },
+      "workshopScroll": {
+        "clientHeight": 206,
+        "scrollHeight": 206,
+        "clientWidth": 374,
+        "scrollWidth": 374
+      },
+      "text": "研磨台\n开局遗物附赠\n本局所属 · 不扣碎片\n第 4 回合\n原料 1\n纯净弹\n原料 2\n纯净弹\n原料 3\n纯净弹\n成品怎么来\n落点盘面中线 · 点盘移动\n投下消耗本包 3 枚\n投下 3 枚\n编辑钉板",
+      "tutorialTitle": "先选落点，再确认",
+      "tutorialVisible": true,
+      "sourceOccurrences": {
+        "starter": 1,
+        "paid": 0
+      },
+      "packageLedger": "本局所属 · 不扣碎片",
+      "roundSummary": "第 4 回合",
+      "materialCount": 3,
+      "resultCount": 0,
+      "resultText": [],
+      "details": {
+        "open": false,
+        "summary": "成品怎么来",
+        "body": "准备页显示本包原料；投下后按实际碰钉结算。成品页按投放顺序列出配方基础值、预计出膛值与出射发数，不以原料外观代替结算结果。"
+      },
+      "context": "落点盘面中线 · 点盘移动\n投下消耗本包 3 枚",
+      "hint": "落点盘面中线 · 点盘移动\n投下消耗本包 3 枚",
+      "actions": [
+        {
+          "action": "launch",
+          "text": "投下 3 枚",
+          "rect": {
+            "x": 14,
+            "y": 706.65625,
+            "w": 260,
+            "h": 48,
+            "right": 274,
+            "bottom": 754.65625
+          },
+          "fontSize": 13,
+          "primary": true,
+          "hitTag": "BUTTON",
+          "hitId": "",
+          "hitClass": "workshop-action workshop-action-primary"
+        },
+        {
+          "action": "edit",
+          "text": "编辑钉板",
+          "rect": {
+            "x": 280,
+            "y": 706.65625,
+            "w": 96,
+            "h": 48,
+            "right": 376,
+            "bottom": 754.65625
+          },
+          "fontSize": 12,
+          "primary": false,
+          "hitTag": "BUTTON",
+          "hitId": "",
+          "hitClass": "workshop-action"
+        }
+      ],
+      "fontSizes": {
+        "source": 13,
+        "cost": 11,
+        "material": 13,
+        "result": null,
+        "detail": null,
+        "explainer": 11,
+        "context": 12,
+        "hint": 12
+      },
+      "actionHittable": true,
+      "primaryWidth": 260,
+      "tutorialOverlapsHud": false,
+      "boardExposedAboveHud": 476.875,
+      "boardExposedRatio": 0.6878056475784824,
+      "screenshot": "diegetic-workshop-390x844-ready.png"
+    },
+    "settled": {
+      "viewport": [
+        390,
+        844
+      ],
+      "status": "settled",
+      "hud": {
+        "x": 6,
+        "y": 468.140625,
+        "w": 378,
+        "h": 294.515625,
+        "right": 384,
+        "bottom": 762.65625
+      },
+      "stage": {
+        "x": 0,
+        "y": 75.328125,
+        "w": 390,
+        "h": 693.328125,
+        "right": 390,
+        "bottom": 768.65625
+      },
+      "tutorial": {
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0,
+        "right": 0,
+        "bottom": 0
+      },
+      "workshopScroll": {
+        "clientHeight": 291,
+        "scrollHeight": 291,
+        "clientWidth": 374,
+        "scrollWidth": 374
+      },
+      "text": "研磨台\n开局遗物附赠\n本局所属 · 不扣碎片\n第 4 回合\n结算成品\n按投放顺序\n成品 1\n基础弹\n纯净弹\n\n基础 4\n\n弹性+2 · 散射+1\n\n单发\n\n成品 2\n基础弹\n纯净弹\n\n基础 4\n\n弹性+1\n\n连射 3 发\n\n成品 3\n基础弹\n纯净弹\n\n基础 4\n\n穿透+1\n\n单发\n\n成品怎么来\n确认后把这三枚成品装入下一场战斗。\n装填并出战",
+      "tutorialTitle": "先选落点，再确认",
+      "tutorialVisible": false,
+      "sourceOccurrences": {
+        "starter": 1,
+        "paid": 0
+      },
+      "packageLedger": "本局所属 · 不扣碎片",
+      "roundSummary": "第 4 回合",
+      "materialCount": 0,
+      "resultCount": 3,
+      "resultText": [
+        "成品 1\n基础弹\n纯净弹\n\n基础 4\n\n弹性+2 · 散射+1\n\n单发",
+        "成品 2\n基础弹\n纯净弹\n\n基础 4\n\n弹性+1\n\n连射 3 发",
+        "成品 3\n基础弹\n纯净弹\n\n基础 4\n\n穿透+1\n\n单发"
+      ],
+      "details": {
+        "open": false,
+        "summary": "成品怎么来",
+        "body": "准备页显示本包原料；投下后按实际碰钉结算。成品页按投放顺序列出配方基础值、预计出膛值与出射发数，不以原料外观代替结算结果。"
+      },
+      "context": "",
+      "hint": "确认后把这三枚成品装入下一场战斗。",
+      "actions": [
+        {
+          "action": "emplace",
+          "text": "装填并出战",
+          "rect": {
+            "x": 14,
+            "y": 706.65625,
+            "w": 356,
+            "h": 48,
+            "right": 370,
+            "bottom": 754.65625
+          },
+          "fontSize": 13,
+          "primary": true,
+          "hitTag": "BUTTON",
+          "hitId": "",
+          "hitClass": "workshop-action workshop-action-primary"
+        }
+      ],
+      "fontSizes": {
+        "source": 13,
+        "cost": 11,
+        "material": null,
+        "result": 13,
+        "detail": 11,
+        "explainer": 11,
+        "context": null,
+        "hint": 12
+      },
+      "actionHittable": true,
+      "primaryWidth": 356,
+      "tutorialOverlapsHud": false,
+      "boardExposedAboveHud": 392.8125,
+      "boardExposedRatio": 0.5665607463998378,
+      "screenshot": "diegetic-workshop-390x844-settled.png"
+    },
+    "pageErrors": [],
+    "paidChoice": {
+      "viewport": [
+        390,
+        844
+      ],
+      "status": "choice",
+      "hud": {
+        "x": 6,
+        "y": 544.8125,
+        "w": 378,
+        "h": 217.84375,
+        "right": 384,
+        "bottom": 762.65625
+      },
+      "stage": {
+        "x": 0,
+        "y": 75.328125,
+        "w": 390,
+        "h": 693.328125,
+        "right": 390,
+        "bottom": 768.65625
+      },
+      "tutorial": {
+        "x": 8,
+        "y": 133.328125,
+        "w": 340,
+        "h": 126.796875,
+        "right": 348,
+        "bottom": 260.125
+      },
+      "workshopScroll": {
+        "clientHeight": 214,
+        "scrollHeight": 214,
+        "clientWidth": 374,
+        "scrollWidth": 374
+      },
+      "text": "研磨台\n局内商店购入\n已付 18 碎片 · 本局归属\n第 5 回合\n原料 1\n纯净弹\n原料 2\n纯净弹\n原料 3\n散射弹\n成品怎么来\n旧弹还能打本回合。现在研磨会消耗这包；存好则下一安全时点再打开。\n现在研磨\n存好并继续",
+      "tutorialTitle": "先选落点，再确认",
+      "tutorialVisible": true,
+      "sourceOccurrences": {
+        "starter": 0,
+        "paid": 1
+      },
+      "packageLedger": "已付 18 碎片 · 本局归属",
+      "roundSummary": "第 5 回合",
+      "materialCount": 3,
+      "resultCount": 0,
+      "resultText": [],
+      "details": {
+        "open": false,
+        "summary": "成品怎么来",
+        "body": "准备页显示本包原料；投下后按实际碰钉结算。成品页按投放顺序列出配方基础值、预计出膛值与出射发数，不以原料外观代替结算结果。"
+      },
+      "context": "",
+      "hint": "旧弹还能打本回合。现在研磨会消耗这包；存好则下一安全时点再打开。",
+      "actions": [
+        {
+          "action": "grind",
+          "text": "现在研磨",
+          "rect": {
+            "x": 14,
+            "y": 706.65625,
+            "w": 260,
+            "h": 48,
+            "right": 274,
+            "bottom": 754.65625
+          },
+          "fontSize": 13,
+          "primary": true,
+          "hitTag": "BUTTON",
+          "hitId": "",
+          "hitClass": "workshop-action workshop-action-primary"
+        },
+        {
+          "action": "defer",
+          "text": "存好并继续",
+          "rect": {
+            "x": 280,
+            "y": 706.65625,
+            "w": 96,
+            "h": 48,
+            "right": 376,
+            "bottom": 754.65625
+          },
+          "fontSize": 12,
+          "primary": false,
+          "hitTag": "BUTTON",
+          "hitId": "",
+          "hitClass": "workshop-action"
+        }
+      ],
+      "fontSizes": {
+        "source": 13,
+        "cost": 11,
+        "material": 13,
+        "result": null,
+        "detail": null,
+        "explainer": 11,
+        "context": null,
+        "hint": 12
+      },
+      "actionHittable": true,
+      "primaryWidth": 260,
+      "tutorialOverlapsHud": false,
+      "boardExposedAboveHud": 469.484375,
+      "boardExposedRatio": 0.677146012214635,
+      "screenshot": "diegetic-workshop-390x844-paid-choice.png"
+    },
+    "deferredChoice": {
+      "viewport": [
+        390,
+        844
+      ],
+      "status": "choice",
+      "hud": {
+        "x": 6,
+        "y": 544.8125,
+        "w": 378,
+        "h": 217.84375,
+        "right": 384,
+        "bottom": 762.65625
+      },
+      "stage": {
+        "x": 0,
+        "y": 75.328125,
+        "w": 390,
+        "h": 693.328125,
+        "right": 390,
+        "bottom": 768.65625
+      },
+      "tutorial": {
+        "x": 8,
+        "y": 0,
+        "w": 374,
+        "h": 71.796875,
+        "right": 382,
+        "bottom": 71.796875
+      },
+      "workshopScroll": {
+        "clientHeight": 214,
+        "scrollHeight": 214,
+        "clientWidth": 374,
+        "scrollWidth": 374
+      },
+      "text": "研磨台\n局内商店购入\n已付 18 碎片 · 本局归属\n第 5 回合 · 延期 1 次\n原料 1\n纯净弹\n原料 2\n纯净弹\n原料 3\n散射弹\n成品怎么来\n旧弹还能打本回合。现在研磨会消耗这包；存好则下一安全时点再打开。\n现在研磨\n存好并继续",
+      "tutorialTitle": "瞄准并开火",
+      "tutorialVisible": true,
+      "sourceOccurrences": {
+        "starter": 0,
+        "paid": 1
+      },
+      "packageLedger": "已付 18 碎片 · 本局归属",
+      "roundSummary": "第 5 回合 · 延期 1 次",
+      "materialCount": 3,
+      "resultCount": 0,
+      "resultText": [],
+      "details": {
+        "open": false,
+        "summary": "成品怎么来",
+        "body": "准备页显示本包原料；投下后按实际碰钉结算。成品页按投放顺序列出配方基础值、预计出膛值与出射发数，不以原料外观代替结算结果。"
+      },
+      "context": "",
+      "hint": "旧弹还能打本回合。现在研磨会消耗这包；存好则下一安全时点再打开。",
+      "actions": [
+        {
+          "action": "grind",
+          "text": "现在研磨",
+          "rect": {
+            "x": 14,
+            "y": 706.65625,
+            "w": 260,
+            "h": 48,
+            "right": 274,
+            "bottom": 754.65625
+          },
+          "fontSize": 13,
+          "primary": true,
+          "hitTag": "BUTTON",
+          "hitId": "",
+          "hitClass": "workshop-action workshop-action-primary"
+        },
+        {
+          "action": "defer",
+          "text": "存好并继续",
+          "rect": {
+            "x": 280,
+            "y": 706.65625,
+            "w": 96,
+            "h": 48,
+            "right": 376,
+            "bottom": 754.65625
+          },
+          "fontSize": 12,
+          "primary": false,
+          "hitTag": "BUTTON",
+          "hitId": "",
+          "hitClass": "workshop-action"
+        }
+      ],
+      "fontSizes": {
+        "source": 13,
+        "cost": 11,
+        "material": 13,
+        "result": null,
+        "detail": null,
+        "explainer": 11,
+        "context": null,
+        "hint": 12
+      },
+      "actionHittable": true,
+      "primaryWidth": 260,
+      "tutorialOverlapsHud": false,
+      "boardExposedAboveHud": 469.484375,
+      "boardExposedRatio": 0.677146012214635,
+      "screenshot": "diegetic-workshop-390x844-deferred-choice.png"
+    },
+    "detailsOpen": {
+      "viewport": [
+        390,
+        844
+      ],
+      "status": "choice",
+      "hud": {
+        "x": 6,
+        "y": 480,
+        "w": 378,
+        "h": 282.65625,
+        "right": 384,
+        "bottom": 762.65625
+      },
+      "stage": {
+        "x": 0,
+        "y": 75.328125,
+        "w": 390,
+        "h": 693.328125,
+        "right": 390,
+        "bottom": 768.65625
+      },
+      "tutorial": {
+        "x": 8,
+        "y": 0,
+        "w": 374,
+        "h": 71.796875,
+        "right": 382,
+        "bottom": 71.796875
+      },
+      "workshopScroll": {
+        "clientHeight": 279,
+        "scrollHeight": 279,
+        "clientWidth": 374,
+        "scrollWidth": 374
+      },
+      "text": "研磨台\n局内商店购入\n已付 18 碎片 · 本局归属\n第 5 回合 · 延期 1 次\n原料 1\n纯净弹\n原料 2\n纯净弹\n原料 3\n散射弹\n成品怎么来\n\n准备页显示本包原料；投下后按实际碰钉结算。成品页按投放顺序列出配方基础值、预计出膛值与出射发数，不以原料外观代替结算结果。\n\n旧弹还能打本回合。现在研磨会消耗这包；存好则下一安全时点再打开。\n现在研磨\n存好并继续",
+      "tutorialTitle": "瞄准并开火",
+      "tutorialVisible": true,
+      "sourceOccurrences": {
+        "starter": 0,
+        "paid": 1
+      },
+      "packageLedger": "已付 18 碎片 · 本局归属",
+      "roundSummary": "第 5 回合 · 延期 1 次",
+      "materialCount": 3,
+      "resultCount": 0,
+      "resultText": [],
+      "details": {
+        "open": true,
+        "summary": "成品怎么来",
+        "body": "准备页显示本包原料；投下后按实际碰钉结算。成品页按投放顺序列出配方基础值、预计出膛值与出射发数，不以原料外观代替结算结果。"
+      },
+      "context": "",
+      "hint": "旧弹还能打本回合。现在研磨会消耗这包；存好则下一安全时点再打开。",
+      "actions": [
+        {
+          "action": "grind",
+          "text": "现在研磨",
+          "rect": {
+            "x": 14,
+            "y": 706.65625,
+            "w": 260,
+            "h": 48,
+            "right": 274,
+            "bottom": 754.65625
+          },
+          "fontSize": 13,
+          "primary": true,
+          "hitTag": "BUTTON",
+          "hitId": "",
+          "hitClass": "workshop-action workshop-action-primary"
+        },
+        {
+          "action": "defer",
+          "text": "存好并继续",
+          "rect": {
+            "x": 280,
+            "y": 706.65625,
+            "w": 96,
+            "h": 48,
+            "right": 376,
+            "bottom": 754.65625
+          },
+          "fontSize": 12,
+          "primary": false,
+          "hitTag": "BUTTON",
+          "hitId": "",
+          "hitClass": "workshop-action"
+        }
+      ],
+      "fontSizes": {
+        "source": 13,
+        "cost": 11,
+        "material": 13,
+        "result": null,
+        "detail": null,
+        "explainer": 11,
+        "context": null,
+        "hint": 12
+      },
+      "actionHittable": true,
+      "primaryWidth": 260,
+      "tutorialOverlapsHud": false,
+      "boardExposedAboveHud": 404.671875,
+      "boardExposedRatio": 0.5836657426813603
+    }
+  },
+  "1280x800": {
+    "ready": {
+      "viewport": [
+        1280,
+        800
+      ],
+      "status": "ready",
+      "hud": {
+        "x": 423,
+        "y": 533.46875,
+        "w": 434,
+        "h": 258.53125,
+        "right": 857,
+        "bottom": 792
+      },
+      "stage": {
+        "x": 415,
+        "y": 0,
+        "w": 450,
+        "h": 800,
+        "right": 865,
+        "bottom": 800
+      },
+      "tutorial": {
+        "x": 423,
+        "y": 58,
+        "w": 316.890625,
+        "h": 131.296875,
+        "right": 739.890625,
+        "bottom": 189.296875
+      },
+      "workshopScroll": {
+        "clientHeight": 255,
+        "scrollHeight": 255,
+        "clientWidth": 430,
+        "scrollWidth": 430
+      },
+      "text": "研磨台\n开局遗物附赠\n本局所属 · 不扣碎片\n第 4 回合\n本包原料\n按投放顺序，共 3 枚\n原料 1\n纯净弹\n原料 2\n纯净弹\n原料 3\n纯净弹\n成品怎么来\n落点盘面中线 · 点盘移动\n投下消耗本包 3 枚\n投下 3 枚\n编辑钉板",
+      "tutorialTitle": "先选落点，再确认",
+      "tutorialVisible": true,
+      "sourceOccurrences": {
+        "starter": 1,
+        "paid": 0
+      },
+      "packageLedger": "本局所属 · 不扣碎片",
+      "roundSummary": "第 4 回合",
+      "materialCount": 3,
+      "resultCount": 0,
+      "resultText": [],
+      "details": {
+        "open": false,
+        "summary": "成品怎么来",
+        "body": "准备页显示本包原料；投下后按实际碰钉结算。成品页按投放顺序列出配方基础值、预计出膛值与出射发数，不以原料外观代替结算结果。"
+      },
+      "context": "落点盘面中线 · 点盘移动\n投下消耗本包 3 枚",
+      "hint": "落点盘面中线 · 点盘移动\n投下消耗本包 3 枚",
+      "actions": [
+        {
+          "action": "launch",
+          "text": "投下 3 枚",
+          "rect": {
+            "x": 437,
+            "y": 732,
+            "w": 304,
+            "h": 48,
+            "right": 741,
+            "bottom": 780
+          },
+          "fontSize": 13,
+          "primary": true,
+          "hitTag": "BUTTON",
+          "hitId": "",
+          "hitClass": "workshop-action workshop-action-primary"
+        },
+        {
+          "action": "edit",
+          "text": "编辑钉板",
+          "rect": {
+            "x": 747,
+            "y": 732,
+            "w": 96,
+            "h": 48,
+            "right": 843,
+            "bottom": 780
+          },
+          "fontSize": 12,
+          "primary": false,
+          "hitTag": "BUTTON",
+          "hitId": "",
+          "hitClass": "workshop-action"
+        }
+      ],
+      "fontSizes": {
+        "source": 13,
+        "cost": 11,
+        "material": 13,
+        "result": null,
+        "detail": null,
+        "explainer": 11,
+        "context": 12,
+        "hint": 12
+      },
+      "actionHittable": true,
+      "primaryWidth": 304,
+      "tutorialOverlapsHud": false,
+      "boardExposedAboveHud": 533.46875,
+      "boardExposedRatio": 0.6668359375,
+      "screenshot": "diegetic-workshop-1280x800-ready.png"
+    },
+    "settled": {
+      "viewport": [
+        1280,
+        800
+      ],
+      "status": "settled",
+      "hud": {
+        "x": 423,
+        "y": 473.484375,
+        "w": 434,
+        "h": 318.515625,
+        "right": 857,
+        "bottom": 792
+      },
+      "stage": {
+        "x": 415,
+        "y": 0,
+        "w": 450,
+        "h": 800,
+        "right": 865,
+        "bottom": 800
+      },
+      "tutorial": {
+        "x": 0,
+        "y": 0,
+        "w": 0,
+        "h": 0,
+        "right": 0,
+        "bottom": 0
+      },
+      "workshopScroll": {
+        "clientHeight": 315,
+        "scrollHeight": 315,
+        "clientWidth": 430,
+        "scrollWidth": 430
+      },
+      "text": "研磨台\n开局遗物附赠\n本局所属 · 不扣碎片\n第 4 回合\n结算成品\n按投放顺序\n成品 1\n基础弹\n纯净弹\n\n基础 4\n\n弹性+2 · 散射+1\n\n单发\n\n成品 2\n基础弹\n纯净弹\n\n基础 4\n\n弹性+1\n\n连射 3 发\n\n成品 3\n基础弹\n纯净弹\n\n基础 4\n\n穿透+1\n\n单发\n\n成品怎么来\n确认后把这三枚成品装入下一场战斗。\n装填并出战",
+      "tutorialTitle": "先选落点，再确认",
+      "tutorialVisible": false,
+      "sourceOccurrences": {
+        "starter": 1,
+        "paid": 0
+      },
+      "packageLedger": "本局所属 · 不扣碎片",
+      "roundSummary": "第 4 回合",
+      "materialCount": 0,
+      "resultCount": 3,
+      "resultText": [
+        "成品 1\n基础弹\n纯净弹\n\n基础 4\n\n弹性+2 · 散射+1\n\n单发",
+        "成品 2\n基础弹\n纯净弹\n\n基础 4\n\n弹性+1\n\n连射 3 发",
+        "成品 3\n基础弹\n纯净弹\n\n基础 4\n\n穿透+1\n\n单发"
+      ],
+      "details": {
+        "open": false,
+        "summary": "成品怎么来",
+        "body": "准备页显示本包原料；投下后按实际碰钉结算。成品页按投放顺序列出配方基础值、预计出膛值与出射发数，不以原料外观代替结算结果。"
+      },
+      "context": "",
+      "hint": "确认后把这三枚成品装入下一场战斗。",
+      "actions": [
+        {
+          "action": "emplace",
+          "text": "装填并出战",
+          "rect": {
+            "x": 437,
+            "y": 732,
+            "w": 400,
+            "h": 48,
+            "right": 837,
+            "bottom": 780
+          },
+          "fontSize": 13,
+          "primary": true,
+          "hitTag": "BUTTON",
+          "hitId": "",
+          "hitClass": "workshop-action workshop-action-primary"
+        }
+      ],
+      "fontSizes": {
+        "source": 13,
+        "cost": 11,
+        "material": null,
+        "result": 13,
+        "detail": 11,
+        "explainer": 11,
+        "context": null,
+        "hint": 12
+      },
+      "actionHittable": true,
+      "primaryWidth": 400,
+      "tutorialOverlapsHud": false,
+      "boardExposedAboveHud": 473.484375,
+      "boardExposedRatio": 0.59185546875,
+      "screenshot": "diegetic-workshop-1280x800-settled.png"
+    },
+    "pageErrors": []
+  }
+}

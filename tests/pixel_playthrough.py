@@ -330,6 +330,13 @@ def play(args):
             assert launched, 'No accepted combat fire'
             assert state()['round'] > first_round or state()['phase'] == 'gameover', f'Round did not resolve: {state()}'
             capture('round-result')
+            # A round-start blessing can legitimately appear before the pause control is usable.
+            reward = page.locator('#relic-container .relic-card').first
+            if reward.is_visible():
+                choose('#relic-container .relic-card')
+                if mobile and reward.is_visible():
+                    choose('#relic-container .relic-card')
+                reward.wait_for(state='hidden')
             choose('[data-hotspot="pause"]')
             page.locator('#pause-abandon-button').wait_for()
             if mobile:

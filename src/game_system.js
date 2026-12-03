@@ -538,6 +538,7 @@ export const game_system = {
             case 'training':
             case 'combat':
                 this.phase_combat_update(timeScale);
+                if (this.ui?.hoveredEnemy) this.ui.updateInspectedHealth();
                 break;
         }
 
@@ -4812,9 +4813,11 @@ export const game_system = {
             if (resumePoint === 'selection' || resumePoint === 'gathering_idle') {
                 this.sys_saveRunState();
             }
-            showToast(workshopRecoveryNotice
-                ? `✅ 已恢复第 ${this.round} 回合的进度；${workshopRecoveryNotice}`
-                : `✅ 已恢复第 ${this.round} 回合的进度`);
+            if (workshopRecoveryNotice) {
+                showToast(workshopRecoveryNotice);
+            } else {
+                showToast('已恢复第 ' + this.round + ' 回合的进度', 'resume');
+            }
             console.log(`[RunSave] 成功恢复回合 ${this.round} 的存档`);
             return true;
         } catch (e) {

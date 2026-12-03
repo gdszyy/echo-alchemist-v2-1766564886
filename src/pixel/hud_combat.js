@@ -47,7 +47,7 @@ function bossThreat(game) {
         return {
             state: 'active',
             text: getBossShortName(id, CONFIG.balance?.bossConfigs, BOSS_DB) || '首领',
-            ratio: active.maxHp > 0 ? Math.max(0, Math.min(1, active.hp / active.maxHp)) : 1,
+            maxHp: active.maxHp,
             hp: Math.ceil(active.hp),
         };
     }
@@ -77,16 +77,13 @@ function drawTopBar(game, g, W, topH, hot) {
         img(g, getIcon('crown', danger ? 'blood' : 'brass'), x, cy);
         x += 10;
         if (th.state === 'active') {
-            // 交战中：首领名 + 血条（首领没有独立血条的老问题在这里补上）
             x += label(g, th.text, x, cy - 2, RAMPS.blood[5]) + 3;
-            bar(g, x, cy + 2, 40, 5, th.ratio, 'blood');
-            x += 42;
         } else {
             const nw = num(g, th.turns, x, cy + 1, danger ? RAMPS.blood[5] : UI.textMain);
             x += nw + 1;
             x += label(g, '回合', x, cy - 2, UI.textDim);
         }
-        hot.push({ id: 'boss', x: x0, y: 0, w: x - x0, h: topH, label: th.state === 'active' ? `首领交战中：${th.text}` : `${th.turns} 回合后首领登场`, info: true });
+        hot.push({ id: 'boss', x: x0, y: 0, w: x - x0, h: topH, label: th.state === 'active' ? `首领交战中，${th.text}，生命 ${th.hp}/${th.maxHp}` : `${th.turns} 回合后首领登场`, info: true });
         x += 6;
     }
     // 商人

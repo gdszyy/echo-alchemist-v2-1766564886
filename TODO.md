@@ -1,10 +1,14 @@
 # Echo Alchemist V2 改造工程 TODO 清单
 
+## 2026-12-03 · 敌人生命与炮台换弹
+
+战损和回血直接体现在甲片、结晶与肢体上。炮台外缘显示真正生效的符文，机闩与弹壳表现装填顺序。首页、研磨台、炮膛详情和桌面侧栏已通过三种视口独立试玩。发布记录随[本轮需求卡](docs/work_items/active/REQ-20261203-diegetic-combat-ui.md)更新。
+
 ## 2026-12-03 · 弹珠、炮台和敌人反馈
 
-工坊把拿包、投珠、研磨结算和装填串成一次备战。购包可以留到下次研磨，钉盘修改在应用时生效。炮台九格、弹膛和候弹轨直接读取当前局的符文与配方。敌人的词条改变躯体，首领死亡保留自身的头、肢体与材质。候选实玩与验收见[本轮需求](docs/work_items/active/REQ-20261203-workshop-and-emplacement.md)。
+工坊把拿包、投珠、研磨结算和装填串成一次备战。购包可以留到下次研磨，钉盘修改在应用时生效。该批次实现了炮台符文、弹膛和候弹轨。敌人的词条改变躯体，首领死亡保留自身的头、肢体与材质。候选实玩与验收见[本轮需求](docs/work_items/active/REQ-20261203-workshop-and-emplacement.md)。
 
-暗黑版的 16 组魔像、8 位首领与 7 种护盾膜已从历史版本恢复。[原画与受击动图](docs/design/workshop-emplacement/history/README.md)。玩家已确认六月二十九日的七种贴体盾膜与受击动作。七类受击时长、异形占格和双端实弹已完成[独立复验](docs/design/workshop-emplacement/review/护盾终验.md)。现有 [Railway 正式服务](https://echo-alchemist-production.up.railway.app/) 已发布 `a2419ad2eb`。
+暗黑版的 16 组魔像、8 位首领与 7 种护盾膜已从历史版本恢复。[原画与受击动图](docs/design/workshop-emplacement/history/README.md)。玩家已确认六月二十九日的七种贴体盾膜与受击动作。七类受击时长、异形占格和双端实弹已完成[独立复验](docs/design/workshop-emplacement/review/护盾终验.md)。该批次的 [Railway 正式服务](https://echo-alchemist-production.up.railway.app/) 已发布 `a2419ad2eb`。
 
 ## 2026-12-03 · 全游戏像素重构
 
@@ -199,7 +203,7 @@
 | 优先级 | 页面 / 场景 | 后续优化重点 | 当前状态 |
 | :--- | :--- | :--- | :--- |
 | P0 | 战斗主界面（`#phase-combat`） | 明确战场、敌人、发射器、技能栏、符文充能、伤害反馈的首屏层级；作为全局美术基调锚点；战斗场地与 UI 重绘设计见 `docs/design/combat_battlefield_ui_asset_redesign.md` | 🟡 背景 V2 保留；墙体/HUD/V4 发射器已撤回，等待绿幕源图重做 |
-| P0 | 敌人视觉系统（战斗碰撞边界 / 基底 / 状态 Overlay） | 将敌人从战斗 UI 中单独拆出设计，明确可反弹物理边界、多格占位、血条、护盾、温度、词缀与 Boss 层级 | 🎨 概念图待定稿 |
+| P0 | 敌人视觉系统（战斗碰撞边界 / 基底 / 状态 Overlay） | 区分反弹边界、多格占位、机体生命、护盾和词条。像素模式已在正常战场核对各层 | 像素版实装，旧位图设计保留用于对照 |
 | P0 | 钉板收集 / 配置编辑态（`#phase-gathering` + `#module-editor-layer`） | 区分钉盘运行态与编辑态，梳理 4×3 模块槽、模块选择浮层、符文融合、开始采集的编辑流程；后续应补入 UI 素材清单 | 🎨 概念图待定稿 |
 | P0 | 弹珠选择 / 命运时刻（`#phase-selection`） | 区分常规弹珠选择、子弹替换、混沌/纯净精华命运时刻的视觉状态与操作动线 | 🎨 概念图待定稿 |
 | P1 | 符文发射器（`#phase-rune-launcher`） | 统一配置、管理、词条图鉴三个 Tab 的信息架构，并与钉板符文融合流程建立清晰关联 | ⬜ 待梳理 |

@@ -10,8 +10,8 @@
     },
     {
       "file": "src\\systems.js",
-      "lines": 6664,
-      "funcs": 104,
+      "lines": 6681,
+      "funcs": 105,
       "sections": 14,
       "mega_funcs": 2,
       "index_path": ".cursor\\rules\\auto_index\\src_systems_js_index.md"
@@ -42,7 +42,7 @@
     },
     {
       "file": "src\\game_system.js",
-      "lines": 4892,
+      "lines": 4895,
       "funcs": 92,
       "sections": 33,
       "mega_funcs": 6,
@@ -114,7 +114,7 @@
     },
     {
       "file": "src\\ui\\hud.js",
-      "lines": 1665,
+      "lines": 1669,
       "funcs": 32,
       "sections": 4,
       "mega_funcs": 2,
@@ -225,6 +225,14 @@
       "index_path": ".cursor\\rules\\auto_index\\src_core_js_index.md"
     },
     {
+      "file": "src\\ui\\workshop_hud.js",
+      "lines": 598,
+      "funcs": 28,
+      "sections": 0,
+      "mega_funcs": 0,
+      "index_path": ".cursor\\rules\\auto_index\\src_ui_workshop_hud_js_index.md"
+    },
+    {
       "file": "src\\plinko_physics.js",
       "lines": 597,
       "funcs": 15,
@@ -247,14 +255,6 @@
       "sections": 0,
       "mega_funcs": 0,
       "index_path": ".cursor\\rules\\auto_index\\src_rune_system_js_index.md"
-    },
-    {
-      "file": "src\\ui\\workshop_hud.js",
-      "lines": 575,
-      "funcs": 27,
-      "sections": 0,
-      "mega_funcs": 0,
-      "index_path": ".cursor\\rules\\auto_index\\src_ui_workshop_hud_js_index.md"
     },
     {
       "file": "src\\combat\\damage_calc.js",
@@ -298,7 +298,7 @@
     },
     {
       "file": "src\\utils\\math_utils.js",
-      "lines": 267,
+      "lines": 268,
       "funcs": 20,
       "sections": 0,
       "mega_funcs": 0,
@@ -394,21 +394,21 @@
     },
     {
       "file": "src\\pixel\\hud_combat.js",
-      "lines": 346,
+      "lines": 343,
       "funcs": 10,
-      "reason": "未达阈值(行数=346<500, 函数数=10<20)"
-    },
-    {
-      "file": "src\\pixel\\enemy_render.js",
-      "lines": 339,
-      "funcs": 11,
-      "reason": "未达阈值(行数=339<500, 函数数=11<20)"
+      "reason": "未达阈值(行数=343<500, 函数数=10<20)"
     },
     {
       "file": "src\\world_sim\\params.js",
       "lines": 313,
       "funcs": 0,
       "reason": "未达阈值(行数=313<500, 函数数=0<20)"
+    },
+    {
+      "file": "src\\pixel\\enemy_render.js",
+      "lines": 309,
+      "funcs": 11,
+      "reason": "未达阈值(行数=309<500, 函数数=11<20)"
     },
     {
       "file": "src\\pixel\\shield_membrane_atlas.js",
@@ -424,9 +424,9 @@
     },
     {
       "file": "src\\pixel\\launcher_render.js",
-      "lines": 296,
+      "lines": 288,
       "funcs": 12,
-      "reason": "未达阈值(行数=296<500, 函数数=12<20)"
+      "reason": "未达阈值(行数=288<500, 函数数=12<20)"
     },
     {
       "file": "src\\world_sim\\climate_layer.js",
@@ -483,6 +483,12 @@
       "reason": "未达阈值(行数=230<500, 函数数=1<20)"
     },
     {
+      "file": "src\\pixel\\enemy_vitality.js",
+      "lines": 229,
+      "funcs": 7,
+      "reason": "未达阈值(行数=229<500, 函数数=7<20)"
+    },
+    {
       "file": "src\\potion_spell_content.js",
       "lines": 203,
       "funcs": 13,
@@ -519,12 +525,6 @@
       "reason": "未达阈值(行数=184<500, 函数数=18<20)"
     },
     {
-      "file": "src\\pixel\\emplacement.js",
-      "lines": 175,
-      "funcs": 9,
-      "reason": "未达阈值(行数=175<500, 函数数=9<20)"
-    },
-    {
       "file": "src\\pixel\\shot_effects.js",
       "lines": 174,
       "funcs": 6,
@@ -555,10 +555,22 @@
       "reason": "未达阈值(行数=152<500, 函数数=1<20)"
     },
     {
+      "file": "src\\pixel\\emplacement_metal.js",
+      "lines": 151,
+      "funcs": 7,
+      "reason": "未达阈值(行数=151<500, 函数数=7<20)"
+    },
+    {
       "file": "src\\pixel\\board_render.js",
       "lines": 145,
       "funcs": 7,
       "reason": "未达阈值(行数=145<500, 函数数=7<20)"
+    },
+    {
+      "file": "src\\pixel\\emplacement.js",
+      "lines": 145,
+      "funcs": 8,
+      "reason": "未达阈值(行数=145<500, 函数数=8<20)"
     },
     {
       "file": "src\\potion_nesting.js",
@@ -571,6 +583,12 @@
       "lines": 129,
       "funcs": 4,
       "reason": "未达阈值(行数=129<500, 函数数=4<20)"
+    },
+    {
+      "file": "src\\combat\\emplacement_load.js",
+      "lines": 128,
+      "funcs": 6,
+      "reason": "未达阈值(行数=128<500, 函数数=6<20)"
     },
     {
       "file": "src\\world_sim\\cell.js",
@@ -645,22 +663,16 @@
       "reason": "未达阈值(行数=99<500, 函数数=2<20)"
     },
     {
+      "file": "src\\pixel\\emplacement_rim.js",
+      "lines": 98,
+      "funcs": 6,
+      "reason": "未达阈值(行数=98<500, 函数数=6<20)"
+    },
+    {
       "file": "src\\pixel\\dom_cards.js",
       "lines": 94,
       "funcs": 3,
       "reason": "未达阈值(行数=94<500, 函数数=3<20)"
-    },
-    {
-      "file": "src\\pixel\\emplacement_metal.js",
-      "lines": 92,
-      "funcs": 4,
-      "reason": "未达阈值(行数=92<500, 函数数=4<20)"
-    },
-    {
-      "file": "src\\combat\\emplacement_load.js",
-      "lines": 91,
-      "funcs": 5,
-      "reason": "未达阈值(行数=91<500, 函数数=5<20)"
     },
     {
       "file": "src\\pixel\\hud_hotspots.js",
@@ -697,6 +709,12 @@
       "lines": 77,
       "funcs": 3,
       "reason": "未达阈值(行数=77<500, 函数数=3<20)"
+    },
+    {
+      "file": "src\\ui\\emplacement_inspection.js",
+      "lines": 75,
+      "funcs": 3,
+      "reason": "未达阈值(行数=75<500, 函数数=3<20)"
     },
     {
       "file": "src\\world_sim\\perlin.js",
@@ -759,10 +777,10 @@
       "reason": "未达阈值(行数=45<500, 函数数=0<20)"
     },
     {
-      "file": "src\\ui\\emplacement_inspection.js",
-      "lines": 45,
-      "funcs": 1,
-      "reason": "未达阈值(行数=45<500, 函数数=1<20)"
+      "file": "src\\pixel\\emplacement_reload.js",
+      "lines": 42,
+      "funcs": 3,
+      "reason": "未达阈值(行数=42<500, 函数数=3<20)"
     },
     {
       "file": "src\\pixel\\instrument_art.js",

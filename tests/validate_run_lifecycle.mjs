@@ -1031,7 +1031,7 @@ console.log('===================================================\n');
     elements.set('meta-continue-btn', button);
     game.sys_getRunStateSummary = () => ({ valid: true, round: 12, phase: 'combat' });
     game.meta_updateContinueButton();
-    check(button.style.display === 'block' && button.disabled === false && roundLabel.textContent === 'Round 12', 'continue button displays validated Round 12');
+    check(button.style.display === 'block' && button.disabled === false && roundLabel.textContent === '第 12 回合', 'continue button displays validated Round 12');
     game.sys_getRunStateSummary = () => ({ valid: false, round: null });
     game.meta_updateContinueButton();
     check(button.style.display === 'none' && button.disabled === true && button.getAttribute('aria-disabled') === 'true', 'invalid checkpoint hides and disables Continue');

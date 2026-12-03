@@ -1,6 +1,6 @@
 # src\utils\math_utils.js 函数索引
 
-> 自动生成于 2026-10-07 | 总行数: 267 | 函数数: 20 | 语言: javascript
+> 自动生成于 2026-12-03 | 总行数: 268 | 函数数: 20 | 语言: javascript
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 ## 函数列表
@@ -23,7 +23,7 @@
 | dot | method | `dot(v)` |  |
 | rotate | method | `rotate(angle)` |  |
 | distSq | method | `distSq(v)` |  |
-| showToast | function | `showToast(msg)` |  |
+| showToast | function | `showToast(msg, placement = '')` |  |
 | rotateTowards | function | `rotateTowards(currentAngle, targetAngle, maxStep)` |  |
 | getThemeSegment | function | `getThemeSegment(round, enemyCurveConfig)` |  |
 | interpolateAffixWeights | function | `interpolateAffixWeights(round, enemyCurveConfig)` |  |

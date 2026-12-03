@@ -3,10 +3,9 @@
  *
  * 本体：普通及精英基底、八位首领的专属合金轮廓、随从与释放端口。
  * 动态：全部整像素——待机 1px 起伏、受击白闪 + 1px 抖动、预警抖动、跳跃整像素抬升 + 像素阴影。
- * 状态覆层：冻结（冰色抖动罩 + 冰壳描边）、过热（橙色描边闪烁 + 火星）、剧毒（绿色滴落）、
- *           低血（<30% 裂纹）。
+ * 状态覆层：冻结（冰色抖动罩 + 冰壳描边）、过热（橙色描边闪烁 + 火星）、剧毒（绿色滴落）。
+ * 生命：从本体的心核、甲片、导管、巢室和环形线圈读取，按真实 HP 回填。
  * 读数（固定四角，不叠字，docs/design/pixel_art_mode.md §5）：
- *   底边中 = 血量（下降时红）；精英/首领加 2px 血条
  *   左上   = 防御（护盾层 / 光耀 / 能量 / 活体护甲，最多 2 个）
  *   右侧列 = 状态（热 / 寒 / 毒）+ 随机词条图标（合计最多按高度排）
  *   右上   = 行动倒计时（重甲、首领：_moveCooldown）
@@ -23,6 +22,7 @@ import { drawEquipment } from './enemy_abilities.js';
 import { getBossPlates } from './enemy_boss_plates.js';
 import { graftEnemySprite } from './enemy_grafts.js';
 import { getRetinueSprite } from './enemy_retinue.js';
+import { livingPlate } from './enemy_vitality.js';
 import { hash2 } from './raster.js';
 
 const _silhouette = new WeakMap();
@@ -93,7 +93,8 @@ function resolveBody(enemy, scale) {
         archetype: arch, w, h, seed, elite: enemy.type === 'elite' || !!enemy.isElite,
         theme: enemy.bossType || enemy.bossId
     });
-    return {sprite:graftEnemySprite(enemy, base, arch), w, h, isWheel, seed};
+    const physical = graftEnemySprite(enemy, base, arch);
+    return {sprite: livingPlate(enemy, physical, base, arch), w, h, seed};
 }
 
 /** The exact unlabelled body drawn while alive, retained as a source for material fracture at death. */
@@ -167,7 +168,7 @@ export function pxDrawEnemy(ctx, enemy) {
     const cx = m.a * cxL + m.c * cyL + m.e;
     const cy = m.b * cxL + m.d * cyL + m.f;
     const body = resolveBody(enemy, s);
-    const {sprite, w:wA, h:hA, isWheel, seed} = body;
+    const {sprite, w:wA, h:hA, seed} = body;
     body.scale=s; lastLivingBody.set(enemy,body);
     const now = performance.now();
 
@@ -188,7 +189,6 @@ export function pxDrawEnemy(ctx, enemy) {
         lift = Math.round(Math.min(hA * 0.42, (18 + (enemy._jumpFxRows || 1) * 5) * s) * arc);
     }
 
-    const elite = enemy.type === 'elite' || !!enemy.isElite;
     const bx = Math.round(cx - wA / 2) + dx;
     const by = Math.round(cy - hA / 2) + dy - lift;
 
@@ -237,18 +237,6 @@ export function pxDrawEnemy(ctx, enemy) {
             ctx.fillRect(ex, by + hA - 2 + Math.round(ph * 4), 1, 2);
         }
     }
-    const hpRatio = enemy.maxHp > 0 ? enemy.hp / enemy.maxHp : 1;
-    if (hpRatio < 0.3) {
-        ctx.fillStyle = INK;
-        for (let i = 0; i < 3; i++) {
-            let x = bx + 4 + Math.round(hash2(i, seed, 21) * (wA - 10));
-            let y = by + 4 + Math.round(hash2(seed, i, 23) * (hA - 10));
-            for (let k = 0; k < 5; k++) {
-                ctx.fillRect(x, y, 1, 1);
-                if (hash2(k, i, seed) > 0.5) x++; else y++;
-            }
-        }
-    }
     // 受击白闪（前 2 帧）
     const shieldInterception = enemy.shieldHitTimer > 0 || enemy._wardBlockTimer > 0
         || enemy._phaseShieldBlockTimer > 0 || enemy._radiantAegisPulseTimer > 0
@@ -272,24 +260,6 @@ export function pxDrawEnemy(ctx, enemy) {
     drawEnemyStates(ctx, enemy, bx, by, wA, hA, s, quality);
     drawDefenseContacts(ctx, enemy, bx, by, wA, hA, quality);
 
-    // ── 读数 ──
-    if ((enemy.displayHp || 0) > 0) {
-        const hpTxt = fmt(enemy.displayHp);
-        const dropping = (enemy.displayHp - enemy.hp) > 0.5;
-        const elevated = enemy.baseArchetype === 'carrier' || isWheel;
-        const hpY = elevated ? by + Math.round(hA * (isWheel ? .5 : .30)) - 4 : by + hA - (elite || enemy.type === 'boss' ? 11 : 9);
-        digits(ctx, hpTxt, Math.round(cx) + dx, hpY, dropping ? RAMPS.blood[5] : UI.textMain, '5x7', 'center');
-        if (elite || enemy.type === 'boss') {
-            const barW = elevated ? Math.round(wA * .38) : wA - 8;
-            const barX = bx + ((wA - barW) >> 1);
-            const barY = elevated ? hpY + 9 : by + hA - 2;
-            const bw = Math.max(0, Math.round(barW * Math.max(0, Math.min(1, hpRatio))));
-            ctx.fillStyle = INK;
-            ctx.fillRect(barX, barY, barW, 2);
-            ctx.fillStyle = enemy.type === 'boss' ? RAMPS.blood[4] : RAMPS.brass[4];
-            ctx.fillRect(barX, barY, bw, 2);
-        }
-    }
     // 左上：防御
     let ly = by + 2;
     const defenses = defenseItems(enemy).slice(0, 2);

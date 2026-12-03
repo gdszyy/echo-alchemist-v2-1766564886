@@ -22,6 +22,7 @@ import { getAmmoIconSrc, getAttributeIconSrcByKey } from '../bitmap_icons.js';
 import { getAmmoReadabilityProfile } from '../utils/ammo_readability.js';
 import { resolveArtSrc } from '../render/art_mode.js';
 import { canCycleCombatAmmo, cycleCombatAmmo } from '../combat/ammo_magazine.js';
+import { captureChamberBeforeCycle, beginChamberCycle } from '../pixel/emplacement_reload.js';
 
 /**
  * 构建符文图标 DOM 元素（hud.js 内部辅助函数）
@@ -204,7 +205,10 @@ function _playRuneAcquireReveal(runeDef, runeLevel, delay = 0) {
 export const hud_system = {
 
     ui_cycleCombatAmmo() {
+        if (!canCycleCombatAmmo(this)) return false;
+        const previous = captureChamberBeforeCycle(this);
         if (!cycleCombatAmmo(this)) return false;
+        beginChamberCycle(this, previous);
         this.ui_updateAmmoUI();
         this.ui_renderRecipeHUD();
         return true;

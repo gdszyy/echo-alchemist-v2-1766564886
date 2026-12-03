@@ -41,3 +41,94 @@ html.art-pixel #phase-meta button[onclick="game.meta_startRun()"] > div:last-chi
 /* An opaque backing keeps the title and brass menu buttons from showing through the relic choice. */
 html.art-pixel.px-kit-ready #phase-relic { background: #101924 !important; }
 html.art-pixel #phase-relic #relic-preview-panel { border-top: 2px solid #97845b; }
+
+/* Entry, codex and training share a single flow at portrait heights. */
+html.art-pixel #phase-meta .meta-content {
+    box-sizing: border-box;
+    min-height: 0;
+    overflow-y: auto;
+    justify-content: safe center;
+    gap: clamp(6px, 1.2vh, 12px);
+    padding: 60px 14px max(14px, env(safe-area-inset-bottom));
+}
+html.art-pixel #phase-meta .meta-content > * { flex-shrink: 0; }
+html.art-pixel #phase-meta .meta-content .text-center:has(> h1) { margin: 0 0 clamp(12px, 3vh, 28px); }
+html.art-pixel #phase-meta .meta-content > button { margin: 0; }
+html.art-pixel #phase-meta .meta-content > :is(.btn-main, #meta-continue-btn) {
+    width: min(100%, 310px);
+    min-height: 54px;
+    padding: 8px 14px;
+}
+html.art-pixel #phase-meta #meta-continue-btn > .flex { justify-content: center; }
+html.art-pixel #phase-meta #meta-continue-btn .continue-round { color: #d8f3db; font-size: 13px; }
+html.art-pixel #phase-meta .meta-content:has(#meta-continue-btn[aria-disabled="false"]) .btn-main,
+html.art-pixel #phase-meta .meta-shortcuts button,
+html.art-pixel #phase-meta .meta-tutorial {
+    border-image: none !important;
+    border: 2px solid #736747 !important;
+    background: #15232b !important;
+    box-shadow: inset 0 1px #34434a, 0 2px #0b1218 !important;
+}
+html.art-pixel #phase-meta .meta-content:has(#meta-continue-btn[aria-disabled="false"]) .btn-main { min-height: 44px; }
+html.art-pixel #phase-meta .meta-content:has(#meta-continue-btn[aria-disabled="false"]) .btn-main > span { font-size: 17px; }
+html.art-pixel #phase-meta .meta-shortcuts {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: min(100%, 340px);
+    margin-top: 6px;
+    gap: 8px;
+    padding: 0;
+}
+html.art-pixel #phase-meta .meta-shortcuts button { min-width: 0; padding: 7px 3px; }
+html.art-pixel #phase-meta .meta-shortcuts button > div { width: 30px; height: 30px; margin: 0 0 3px; }
+html.art-pixel #phase-meta .meta-shortcuts button > span { font-size: 14px; letter-spacing: 0; white-space: nowrap; }
+html.art-pixel #phase-meta .meta-tutorial {
+    position: static;
+    transform: none !important;
+    min-height: 44px;
+    padding: 5px 14px;
+    color: #d1d6cf;
+    font-size: 13px;
+}
+html.art-pixel #phase-meta > div:last-child { display: none; }
+html.art-pixel #phase-meta button:focus-visible,
+html.art-pixel #info-drawer button:focus-visible {
+    outline: 2px solid #f5d578;
+    outline-offset: 1px;
+}
+
+/* A successful resume lives in the non-interactive end of the top rail. */
+html.art-pixel #toast[data-placement="resume"] {
+    inset: 0 auto auto 0;
+    transform: none;
+    max-width: calc(100% - 110px);
+    height: 27px;
+    padding: 3px 9px;
+    border-image: none !important;
+    border: 1px solid #678776 !important;
+    background: #132a2c !important;
+    color: #e3f4d5;
+    font-size: 13px;
+    line-height: 19px;
+    white-space: nowrap;
+}
+html.art-pixel body:not(.pc-mode) #info-drawer {
+    height: min(62%, 460px) !important;
+}
+html.art-pixel body:not(.pc-mode) #info-drawer .enemy-info-tabs {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    padding-right: 44px;
+    flex-shrink: 0;
+}
+html.art-pixel body:not(.pc-mode) #info-drawer .enemy-info-tabs button {
+    min-width: 0;
+    min-height: 44px;
+    padding: 4px 0;
+    font-size: clamp(12px, 3.5vw, 15px);
+    letter-spacing: 0;
+    white-space: nowrap;
+}
+html.art-pixel body:not(.pc-mode) #info-drawer .enemy-info-close {
+    top: 0; right: 0; width: 44px; height: 44px; padding: 0;
+}

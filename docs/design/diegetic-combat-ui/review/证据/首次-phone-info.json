@@ -1,0 +1,80 @@
+{
+  "before": {
+    "hp": 100,
+    "ui": "HP: 100/100",
+    "display": 100,
+    "pointed": true,
+    "open": true,
+    "shield": 0,
+    "paused": false,
+    "dialog": {
+      "x": 0,
+      "y": 388.3838806152344,
+      "width": 390,
+      "height": 429.8594055175781,
+      "top": 388.3838806152344,
+      "right": 390,
+      "bottom": 818.2432861328125,
+      "left": 0
+    },
+    "buttons": [
+      [
+        "",
+        "✕",
+        ""
+      ],
+      [
+        "",
+        "敌人状态",
+        ""
+      ],
+      [
+        "",
+        "特殊词条",
+        ""
+      ],
+      [
+        "",
+        "配方图鉴",
+        ""
+      ],
+      [
+        "",
+        "伤害统计",
+        ""
+      ]
+    ]
+  },
+  "inOpen": {
+    "hp": 100,
+    "now": {
+      "hp": 73,
+      "ui": "HP: 100/100",
+      "display": 100,
+      "pointed": true,
+      "open": true,
+      "shield": 0
+    },
+    "paused": false
+  },
+  "delayed": {
+    "hp": 73,
+    "ui": "HP: 100/100",
+    "display": 73,
+    "pointed": true,
+    "open": true,
+    "shield": 0,
+    "paused": false
+  },
+  "after": {
+    "hp": 73,
+    "ui": "",
+    "display": 73,
+    "pointed": false,
+    "open": false,
+    "shield": 0,
+    "paused": false,
+    "projectiles": 0,
+    "queued": 0
+  }
+}

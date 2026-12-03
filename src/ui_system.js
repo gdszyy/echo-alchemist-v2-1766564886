@@ -2342,10 +2342,10 @@ export const ui_system = {
         btn.disabled = !summary.valid;
         btn.setAttribute('aria-disabled', summary.valid ? 'false' : 'true');
         const roundEl = btn.querySelector('.continue-round');
-        if (roundEl) roundEl.textContent = summary.valid ? `Round ${summary.round}` : '无有效存档';
+        if (roundEl) roundEl.textContent = summary.valid ? `第 ${summary.round} 回合` : '无有效存档';
         if (summary.valid) {
-            btn.title = `继续 Round ${summary.round}`;
-            btn.setAttribute('aria-label', `继续游戏，Round ${summary.round}`);
+            btn.title = `继续 第 ${summary.round} 回合`;
+            btn.setAttribute('aria-label', `继续游戏，第 ${summary.round} 回合`);
         } else {
             btn.title = '没有可安全恢复的局内存档';
             btn.setAttribute('aria-label', '没有可安全恢复的局内存档');

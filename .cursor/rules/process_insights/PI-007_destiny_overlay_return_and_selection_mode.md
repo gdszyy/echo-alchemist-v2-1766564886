@@ -1,13 +1,17 @@
 ---
 id: "PI-007"
-version: "v1.4"
-last_updated: "2026-07-18"
+version: "v1.5"
+last_updated: "2026-12-03"
 author: "agt-50c9e9de-077"
 related_modules: ["ui/shop.js", "game_system.js", "ui_system.js", "spawn_system.js", "game_phase.js", "entities.js", "config.js", "core.js"]
 status: "active"
 ---
 
 # PI-007: 命运时刻 Overlay 返回流与纯净精华选择模式
+
+## 常驻符文面板的点击归属（2026-12-03）
+
+切换阶段会给普通覆盖层设置行内 `pointer-events: none`。桌面迁移后的炼金台由侧栏强制显示，必须在同一挂载条件下恢复点击，否则看得到的“图鉴”“一键排布”和符文槽全部点不到。通过 `elementFromPoint` 检查目标，再用真实鼠标点击验证；手机侧打开和退出仍由原覆盖层管理。
 
 ## 流程概述
 

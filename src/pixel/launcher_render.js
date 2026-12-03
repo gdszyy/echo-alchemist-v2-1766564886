@@ -5,7 +5,7 @@
  * 候弹轨、炮膛与符文座共享本帧的旋转中心。
  * @module pixel/launcher_render
  */
-import { drawChamber } from './emplacement_metal.js';
+import { drawChamber, drawReloadTransfer } from './emplacement_metal.js';
 import { paintEmplacement, paintMountedSockets } from './emplacement.js';
 import { RAMPS, INK } from './palette.js';
 import { Raster } from './raster.js';
@@ -134,9 +134,8 @@ export function pxDrawLauncher(ctx, x, y, isCharging, chargeProgress, reloadProg
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.imageSmoothingEnabled = false;
     const head = paintEmplacement(ctx, game, bx, by);
-    const recipe = head.load.current?.fired;
     ctx.drawImage(base, bx - (base.width >> 1), by - (base.height >> 1));
-    // 六个蓄力刻度固定在转环；真实符文另有九格插座。
+    // Six charging points are on the moving bearing. Runes sit on the outer cast rim.
     const lit = isCharging ? Math.round(Math.max(0, Math.min(1, chargeProgress)) * 6) : 0;
     const rr = Math.round(size * 0.42);
     for (let i = 0; i < 6; i++) {
@@ -151,16 +150,9 @@ export function pxDrawLauncher(ctx, x, y, isCharging, chargeProgress, reloadProg
     const dx = Math.round(-Math.cos(ang) * recoil);
     const dy = Math.round(-Math.sin(ang) * recoil);
     ctx.drawImage(barrel, bx - (barrel.width >> 1) + dx, by - (barrel.height >> 1) + dy);
-    // 弹膛：本发子弹主色
-    if (recipe) {
-        const orb = shotSprite(Math.max(2, Math.round(size * 0.1)), ammoRamp(recipe), shotShape(recipe), ang);
-        ctx.drawImage(orb, bx - (orb.width >> 1), by - (orb.height >> 1));
-    } else {
-        ctx.fillStyle = RAMPS.slate[0];
-        ctx.fillRect(bx - 2, by - 2, 5, 5);
-    }
-    drawChamber(ctx, bx, by, mx, my, head.load.current, recoil, isCharging, head.load.burstsLeft);
+    drawChamber(ctx, bx, by, mx, my, head.load.current, recoil, isCharging, head.load.burstsLeft,head.cycle);
     paintMountedSockets(ctx, head);
+    drawReloadTransfer(ctx,head,bx,by,mx,my);
     // @perf-impact: 最多四次真实发射，每次按炮口方向画有限方簇，退火后即清掉队列项。
     if (fireFx) {
         for (let i = fireFx.length - 1; i >= 0; i--) {

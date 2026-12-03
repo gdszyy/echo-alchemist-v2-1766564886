@@ -1,0 +1,923 @@
+{
+  "normal-390": {
+    "holes": [
+      [
+        "rune_pyro_1",
+        2,
+        true
+      ],
+      [
+        "rune_pyro_2",
+        1,
+        true
+      ],
+      [
+        "rune_cryo_1",
+        1,
+        false
+      ],
+      [
+        "rune_cryo_2",
+        0,
+        false
+      ],
+      [
+        "rune_lightning_1",
+        0,
+        false
+      ],
+      [
+        "rune_lightning_2",
+        0,
+        false
+      ],
+      [
+        "rune_bounce_1",
+        0,
+        false
+      ],
+      [
+        "rune_bounce_2",
+        0,
+        false
+      ],
+      [
+        "rune_pierce_1",
+        0,
+        false
+      ],
+      [
+        "rune_pierce_2",
+        0,
+        false
+      ],
+      [
+        "rune_scatter_1",
+        0,
+        false
+      ],
+      [
+        "rune_venom_1",
+        0,
+        false
+      ],
+      [
+        "rune_venom_2",
+        0,
+        false
+      ],
+      [
+        "rune_overcharge_1",
+        0,
+        false
+      ],
+      [
+        "rune_echo_1",
+        0,
+        false
+      ],
+      [
+        "rune_laser_1",
+        0,
+        false
+      ],
+      [
+        "rune_laser_2",
+        0,
+        false
+      ]
+    ],
+    "controls": {
+      "cycleAmmo": {
+        "x": 6.984375,
+        "y": 680.609375,
+        "w": 144,
+        "h": 88.03125
+      },
+      "chamber": {
+        "x": 239,
+        "y": 668.59375,
+        "w": 44,
+        "h": 100.046875
+      },
+      "chamberGlass": {
+        "x": 151,
+        "y": 668.59375,
+        "w": 88,
+        "h": 44.015625
+      },
+      "runes": {
+        "x": 151,
+        "y": 712.625,
+        "w": 88,
+        "h": 56.015625
+      }
+    },
+    "phases": [
+      {
+        "p": 0.13607142858562016,
+        "out": 0,
+        "incoming": 1,
+        "core": false
+      },
+      {
+        "p": 0.3141666666737625,
+        "out": 0,
+        "incoming": 1,
+        "core": false
+      },
+      {
+        "p": 0.5117857142928101,
+        "out": 0,
+        "incoming": 1,
+        "core": false
+      },
+      {
+        "p": 0.7701190476261434,
+        "out": 0,
+        "incoming": 1,
+        "core": false
+      }
+    ],
+    "afterRemoving": [],
+    "extinguishedPixelGroups": [
+      36,
+      36
+    ],
+    "rapid": {
+      "head": 1,
+      "target": 1
+    },
+    "shot": {
+      "damage": 15,
+      "kind": 2,
+      "visual": false,
+      "queued": [
+        2,
+        0
+      ],
+      "burst": [
+        {
+          "damage": 15,
+          "cryo": 2,
+          "id": 1796291851063.5317
+        },
+        {
+          "damage": 15,
+          "cryo": 2,
+          "id": 1796291851378.1843
+        }
+      ]
+    }
+  },
+  "normal-375": {
+    "holes": [
+      [
+        "rune_pyro_1",
+        2,
+        true
+      ],
+      [
+        "rune_pyro_2",
+        1,
+        true
+      ],
+      [
+        "rune_cryo_1",
+        1,
+        false
+      ],
+      [
+        "rune_cryo_2",
+        0,
+        false
+      ],
+      [
+        "rune_lightning_1",
+        0,
+        false
+      ],
+      [
+        "rune_lightning_2",
+        0,
+        false
+      ],
+      [
+        "rune_bounce_1",
+        0,
+        false
+      ],
+      [
+        "rune_bounce_2",
+        0,
+        false
+      ],
+      [
+        "rune_pierce_1",
+        0,
+        false
+      ],
+      [
+        "rune_pierce_2",
+        0,
+        false
+      ],
+      [
+        "rune_scatter_1",
+        0,
+        false
+      ],
+      [
+        "rune_venom_1",
+        0,
+        false
+      ],
+      [
+        "rune_venom_2",
+        0,
+        false
+      ],
+      [
+        "rune_overcharge_1",
+        0,
+        false
+      ],
+      [
+        "rune_echo_1",
+        0,
+        false
+      ],
+      [
+        "rune_laser_1",
+        0,
+        false
+      ],
+      [
+        "rune_laser_2",
+        0,
+        false
+      ]
+    ],
+    "controls": {
+      "cycleAmmo": {
+        "x": 6,
+        "y": 669.359375,
+        "w": 141.984375,
+        "h": 85.953125
+      },
+      "chamber": {
+        "x": 228,
+        "y": 657.375,
+        "w": 44,
+        "h": 97.9375
+      },
+      "chamberGlass": {
+        "x": 148,
+        "y": 657.375,
+        "w": 80,
+        "h": 43.96875
+      },
+      "runes": {
+        "x": 148,
+        "y": 701.34375,
+        "w": 80,
+        "h": 53.96875
+      }
+    },
+    "phases": [
+      {
+        "p": 0.1363095238095238,
+        "out": 0,
+        "incoming": 1,
+        "core": false
+      },
+      {
+        "p": 0.3146428571570487,
+        "out": 0,
+        "incoming": 1,
+        "core": false
+      },
+      {
+        "p": 0.51321428570719,
+        "out": 0,
+        "incoming": 1,
+        "core": false
+      },
+      {
+        "p": 0.7716666666524751,
+        "out": 0,
+        "incoming": 1,
+        "core": false
+      }
+    ],
+    "afterRemoving": [],
+    "extinguishedPixelGroups": [
+      16,
+      16
+    ],
+    "rapid": {
+      "head": 1,
+      "target": 1
+    },
+    "shot": {
+      "damage": 15,
+      "kind": 2,
+      "visual": false,
+      "queued": [
+        2,
+        0
+      ],
+      "burst": [
+        {
+          "damage": 15,
+          "cryo": 2,
+          "id": 1796291858098.0068
+        },
+        {
+          "damage": 15,
+          "cryo": 2,
+          "id": 1796291858428.4036
+        }
+      ]
+    }
+  },
+  "normal-1366": {
+    "holes": [
+      [
+        "rune_pyro_1",
+        2,
+        true
+      ],
+      [
+        "rune_pyro_2",
+        1,
+        true
+      ],
+      [
+        "rune_cryo_1",
+        1,
+        false
+      ],
+      [
+        "rune_cryo_2",
+        0,
+        false
+      ],
+      [
+        "rune_lightning_1",
+        0,
+        false
+      ],
+      [
+        "rune_lightning_2",
+        0,
+        false
+      ],
+      [
+        "rune_bounce_1",
+        0,
+        false
+      ],
+      [
+        "rune_bounce_2",
+        0,
+        false
+      ],
+      [
+        "rune_pierce_1",
+        0,
+        false
+      ],
+      [
+        "rune_pierce_2",
+        0,
+        false
+      ],
+      [
+        "rune_scatter_1",
+        0,
+        false
+      ],
+      [
+        "rune_venom_1",
+        0,
+        false
+      ],
+      [
+        "rune_venom_2",
+        0,
+        false
+      ],
+      [
+        "rune_overcharge_1",
+        0,
+        false
+      ],
+      [
+        "rune_echo_1",
+        0,
+        false
+      ],
+      [
+        "rune_laser_1",
+        0,
+        false
+      ],
+      [
+        "rune_laser_2",
+        0,
+        false
+      ]
+    ],
+    "controls": {
+      "cycleAmmo": {
+        "x": 421,
+        "y": 762.734375,
+        "w": 172,
+        "h": 113.90625
+      },
+      "chamber": {
+        "x": 713,
+        "y": 760.734375,
+        "w": 44,
+        "h": 115.90625
+      },
+      "chamberGlass": {
+        "x": 593,
+        "y": 760.734375,
+        "w": 120,
+        "h": 43.953125
+      },
+      "runes": {
+        "x": 593,
+        "y": 804.703125,
+        "w": 120,
+        "h": 71.9375
+      }
+    },
+    "phases": [
+      {
+        "p": 0.128928571442763,
+        "out": 0,
+        "incoming": 1,
+        "core": false
+      },
+      {
+        "p": 0.3286904761833804,
+        "out": 0,
+        "incoming": 1,
+        "core": false
+      },
+      {
+        "p": 0.5260714285785244,
+        "out": 0,
+        "incoming": 1,
+        "core": false
+      },
+      {
+        "p": 0.7636904761904761,
+        "out": 0,
+        "incoming": 1,
+        "core": false
+      }
+    ],
+    "afterRemoving": [],
+    "extinguishedPixelGroups": [
+      12,
+      16
+    ],
+    "rapid": {
+      "head": 1,
+      "target": 1
+    },
+    "shot": {
+      "damage": 15,
+      "kind": 2,
+      "visual": false,
+      "queued": [
+        2,
+        0
+      ],
+      "burst": [
+        {
+          "damage": 15,
+          "cryo": 2,
+          "id": 1796291866063.5505
+        },
+        {
+          "damage": 15,
+          "cryo": 2,
+          "id": 1796291866378.8164
+        }
+      ]
+    }
+  },
+  "twins-390": {
+    "holes": [
+      [
+        "rune_pyro_1",
+        2,
+        true
+      ],
+      [
+        "rune_pyro_2",
+        1,
+        true
+      ],
+      [
+        "rune_cryo_1",
+        1,
+        false
+      ],
+      [
+        "rune_cryo_2",
+        0,
+        false
+      ],
+      [
+        "rune_lightning_1",
+        0,
+        false
+      ],
+      [
+        "rune_lightning_2",
+        0,
+        false
+      ],
+      [
+        "rune_bounce_1",
+        0,
+        false
+      ],
+      [
+        "rune_bounce_2",
+        0,
+        false
+      ],
+      [
+        "rune_pierce_1",
+        0,
+        false
+      ],
+      [
+        "rune_pierce_2",
+        0,
+        false
+      ],
+      [
+        "rune_scatter_1",
+        0,
+        false
+      ],
+      [
+        "rune_venom_1",
+        0,
+        false
+      ],
+      [
+        "rune_venom_2",
+        0,
+        false
+      ],
+      [
+        "rune_overcharge_1",
+        0,
+        false
+      ],
+      [
+        "rune_echo_1",
+        0,
+        false
+      ],
+      [
+        "rune_laser_1",
+        0,
+        false
+      ],
+      [
+        "rune_laser_2",
+        0,
+        false
+      ]
+    ],
+    "controls": {
+      "cycleAmmo": {
+        "x": 6.984375,
+        "y": 680.609375,
+        "w": 144,
+        "h": 88.03125
+      },
+      "chamber": {
+        "x": 239,
+        "y": 668.59375,
+        "w": 44,
+        "h": 100.046875
+      },
+      "chamberGlass": {
+        "x": 151,
+        "y": 668.59375,
+        "w": 88,
+        "h": 44.015625
+      },
+      "runes": {
+        "x": 151,
+        "y": 712.625,
+        "w": 88,
+        "h": 56.015625
+      }
+    },
+    "phases": [
+      {
+        "p": 0.136190476197572,
+        "out": 0,
+        "incoming": 1,
+        "core": false
+      },
+      {
+        "p": 0.313809523802428,
+        "out": 0,
+        "incoming": 1,
+        "core": false
+      },
+      {
+        "p": 0.5127380952593826,
+        "out": 0,
+        "incoming": 1,
+        "core": false
+      },
+      {
+        "p": 0.7707142857213815,
+        "out": 0,
+        "incoming": 1,
+        "core": false
+      }
+    ],
+    "afterRemoving": [],
+    "extinguishedPixelGroups": [
+      36,
+      36
+    ]
+  },
+  "nested-390": {
+    "holes": [
+      [
+        "rune_pyro_1",
+        2,
+        true
+      ],
+      [
+        "rune_pyro_2",
+        1,
+        true
+      ],
+      [
+        "rune_cryo_1",
+        1,
+        false
+      ],
+      [
+        "rune_cryo_2",
+        0,
+        false
+      ],
+      [
+        "rune_lightning_1",
+        0,
+        false
+      ],
+      [
+        "rune_lightning_2",
+        0,
+        false
+      ],
+      [
+        "rune_bounce_1",
+        0,
+        false
+      ],
+      [
+        "rune_bounce_2",
+        0,
+        false
+      ],
+      [
+        "rune_pierce_1",
+        0,
+        false
+      ],
+      [
+        "rune_pierce_2",
+        0,
+        false
+      ],
+      [
+        "rune_scatter_1",
+        0,
+        false
+      ],
+      [
+        "rune_venom_1",
+        0,
+        false
+      ],
+      [
+        "rune_venom_2",
+        0,
+        false
+      ],
+      [
+        "rune_overcharge_1",
+        0,
+        false
+      ],
+      [
+        "rune_echo_1",
+        0,
+        false
+      ],
+      [
+        "rune_laser_1",
+        0,
+        false
+      ],
+      [
+        "rune_laser_2",
+        0,
+        false
+      ]
+    ],
+    "controls": {
+      "cycleAmmo": {
+        "x": 6.984375,
+        "y": 680.609375,
+        "w": 144,
+        "h": 88.03125
+      },
+      "chamber": {
+        "x": 239,
+        "y": 668.59375,
+        "w": 44,
+        "h": 100.046875
+      },
+      "chamberGlass": {
+        "x": 151,
+        "y": 668.59375,
+        "w": 88,
+        "h": 44.015625
+      },
+      "runes": {
+        "x": 151,
+        "y": 712.625,
+        "w": 88,
+        "h": 56.015625
+      }
+    },
+    "phases": [
+      {
+        "p": 0.13369047620466779,
+        "out": 0,
+        "incoming": 1,
+        "core": true
+      },
+      {
+        "p": 0.3123809523880482,
+        "out": 0,
+        "incoming": 1,
+        "core": true
+      },
+      {
+        "p": 0.5104761904903821,
+        "out": 0,
+        "incoming": 1,
+        "core": true
+      },
+      {
+        "p": 0.768452380952381,
+        "out": 0,
+        "incoming": 1,
+        "core": true
+      }
+    ],
+    "afterRemoving": [],
+    "extinguishedPixelGroups": [
+      36,
+      36
+    ]
+  },
+  "normal-375-reduced": {
+    "holes": [
+      [
+        "rune_pyro_1",
+        2,
+        true
+      ],
+      [
+        "rune_pyro_2",
+        1,
+        true
+      ],
+      [
+        "rune_cryo_1",
+        1,
+        false
+      ],
+      [
+        "rune_cryo_2",
+        0,
+        false
+      ],
+      [
+        "rune_lightning_1",
+        0,
+        false
+      ],
+      [
+        "rune_lightning_2",
+        0,
+        false
+      ],
+      [
+        "rune_bounce_1",
+        0,
+        false
+      ],
+      [
+        "rune_bounce_2",
+        0,
+        false
+      ],
+      [
+        "rune_pierce_1",
+        0,
+        false
+      ],
+      [
+        "rune_pierce_2",
+        0,
+        false
+      ],
+      [
+        "rune_scatter_1",
+        0,
+        false
+      ],
+      [
+        "rune_venom_1",
+        0,
+        false
+      ],
+      [
+        "rune_venom_2",
+        0,
+        false
+      ],
+      [
+        "rune_overcharge_1",
+        0,
+        false
+      ],
+      [
+        "rune_echo_1",
+        0,
+        false
+      ],
+      [
+        "rune_laser_1",
+        0,
+        false
+      ],
+      [
+        "rune_laser_2",
+        0,
+        false
+      ]
+    ],
+    "controls": {
+      "cycleAmmo": {
+        "x": 6,
+        "y": 669.359375,
+        "w": 141.984375,
+        "h": 85.953125
+      },
+      "chamber": {
+        "x": 228,
+        "y": 657.375,
+        "w": 44,
+        "h": 97.9375
+      },
+      "chamberGlass": {
+        "x": 148,
+        "y": 657.375,
+        "w": 80,
+        "h": 43.96875
+      },
+      "runes": {
+        "x": 148,
+        "y": 701.34375,
+        "w": 80,
+        "h": 53.96875
+      }
+    },
+    "afterRemoving": []
+  }
+}

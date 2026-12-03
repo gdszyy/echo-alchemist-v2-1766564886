@@ -130,8 +130,9 @@ class Vec2 {
  */
 // [fix] 保存 showToast 的定时器引用，防止重复调用时泳出多个定时器
 let _toastTimer = null;
-function showToast(msg) {
+function showToast(msg, placement = '') {
     const el = document.getElementById('toast');
+    if (el.dataset) el.dataset.placement = placement;
     el.innerText = msg;
     el.classList.add('toast-visible');
     if (_toastTimer) clearTimeout(_toastTimer); // 清理上一个定时器

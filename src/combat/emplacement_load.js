@@ -4,19 +4,56 @@ import { parseRuneGrid, getRuneId } from '../rune_system.js';
 import { RUNE_DB, RUNEWORD_DB } from '../rune_config.js';
 
 const runeById = new Map(RUNE_DB.map(def => [def.id, def]));
+const runeHoleIds = Object.freeze(RUNE_DB.map(def => def.id));
 const runeCache = new WeakMap();
 
+function readRuneLevel(entry) {
+    const value = typeof entry === 'object' && entry !== null ? Number(entry.level) : 1;
+    return Number.isFinite(value) && value > 0 ? value : 1;
+}
+
 export function readBaseSockets(game) {
-    const grid = game.runeGrid || [];
-    const signature = grid.map(entry => `${getRuneId(entry) || ''}.${entry?.level || 1}`).join('/');
+    const sourceGrid = Array.isArray(game.runeGrid) ? game.runeGrid : [];
+    const grid = Array.from({ length: 9 }, (_, index) => sourceGrid[index] ?? null);
+    const signature = JSON.stringify(grid.map(entry => [getRuneId(entry), readRuneLevel(entry)]));
     const cached = runeCache.get(game);
     if (cached?.signature === signature) return cached;
     const { activatedCells, activatedRunewords } = parseRuneGrid(grid, RUNEWORD_DB);
     const slots = Array.from({ length: 9 }, (_, index) => {
         const entry = grid[index], id = getRuneId(entry);
-        return id ? { id, def: runeById.get(id), level: entry?.level || 1, active: activatedCells.has(index) } : null;
+        return id ? { id, def: runeById.get(id), level: readRuneLevel(entry), active: activatedCells.has(index) } : null;
     });
-    const value = { signature, slots, words: activatedRunewords.map(word => word.name) };
+    const installed = new Map(runeHoleIds.map(id => [id, { count: 0, level: 0, active: false }]));
+    grid.forEach((entry, index) => {
+        const id = getRuneId(entry);
+        const state = installed.get(id);
+        if (!state) return;
+        state.count += 1;
+        state.level = Math.max(state.level, readRuneLevel(entry));
+        if (activatedCells.has(index)) state.active = true;
+    });
+    const activeWordsByRune = new Map();
+    activatedRunewords.forEach(word => {
+        for (const id of new Set(word.pattern || [])) {
+            if (!installed.has(id)) continue;
+            if (!activeWordsByRune.has(id)) activeWordsByRune.set(id, []);
+            if (word.name && !activeWordsByRune.get(id).includes(word.name)) {
+                activeWordsByRune.get(id).push(word.name);
+            }
+        }
+    });
+    const holes = runeHoleIds.map(id => {
+        const state = installed.get(id);
+        return {
+            id,
+            def: runeById.get(id),
+            active: state.active,
+            level: state.level,
+            count: state.count,
+            words: state.active ? (activeWordsByRune.get(id) || []) : [],
+        };
+    });
+    const value = { signature, slots, words: activatedRunewords.map(word => word.name), holes };
     runeCache.set(game, value);
     return value;
 }

@@ -44,9 +44,17 @@ function workshopPackageOwnership(state) {
     if (!state) return '';
     if (state.source === 'run_shop_purchase') {
         const price = Math.max(0, Number(CONFIG.gameplay?.runShopMixedMarblePackPrice) || 18);
-        return `局内商店购入 · 已付 ${price} 碎片`;
+        return `已付 ${price} 碎片 · 本局归属`;
     }
-    return `${workshopSourceLabel(state.source)} · 本局所属`;
+    return '本局所属 · 不扣碎片';
+}
+
+function workshopLaunchLabel(state, width) {
+    const launchX = Number.isFinite(state?.launchX) ? state.launchX : width / 2;
+    const ratio = width > 0 ? launchX / width : 0.5;
+    if (ratio < 0.42) return '盘面左侧';
+    if (ratio > 0.58) return '盘面右侧';
+    return '盘面中线';
 }
 
 export const workshop_system = {
@@ -493,33 +501,45 @@ export const workshop_system = {
         const state = this.workshopState;
         const status = state.status || 'ready';
         const pendingCount = Array.isArray(this.pendingWorkshopPacks) ? this.pendingWorkshopPacks.length : 0;
-        const ownership = workshopPackageOwnership(state);
-        const packageLedger = ownership.startsWith('局内商店购入')
-            ? ownership.replace('局内商店购入 · ', '')
-            : '本局所属 · 不扣碎片';
+        const deferredCount = Math.max(0, Number(state.deferredCount) || 0);
+        const packageLedger = workshopPackageOwnership(state);
+        const roundSummary = [
+            `第 ${state.round} 回合`,
+            deferredCount > 0 ? `延期 ${deferredCount} 次` : '',
+            pendingCount > 0 ? `另有 ${pendingCount} 包` : '',
+        ].filter(Boolean).join(' · ');
         const marbleCards = state.marbleTypes.map((type, index) => {
             const marble = workshopMarbleDisplay(type);
-            return `<span class="workshop-marble" style="--marble-color:${escapeHtml(marble.color)}" title="${escapeHtml(marble.name)} · 主属性：${escapeHtml(marble.attributeName)}">
+            return `<span class="workshop-marble" style="--marble-color:${escapeHtml(marble.color)}" title="${escapeHtml(marble.name)} · 主属性：${escapeHtml(marble.attributeName)}" aria-label="原料 ${index + 1}，${escapeHtml(marble.name)}">
                 <b>原料 ${index + 1}</b><i aria-hidden="true">${escapeHtml(marble.icon)}</i><strong>${escapeHtml(marble.name)}</strong>
             </span>`;
         }).join('');
         const resultCards = state.recipes.map((recipe, index) => {
             const result = workshopDescribeRecipe(recipe, index, this);
             const power = result.power !== null && result.power !== result.damage
-                ? `<span>预计出膛</span><b>${escapeHtml(result.power)}</b>` : '';
+                ? `<span>出膛 <b>${escapeHtml(result.power)}</b></span>` : '';
             return `<article class="workshop-result" style="--result-color:${escapeHtml(result.color)}" aria-label="${escapeHtml(result.summary)}">
                 <div class="workshop-result-head">
-                    <b>第 ${index + 1} 枚</b>
+                    <b>成品 ${index + 1}</b>
                     <span>${escapeHtml(result.shape)}</span>
                 </div>
                 <strong>${escapeHtml(result.title.replace(/^第 \d+ 枚 · /, ''))}</strong>
-                <div class="workshop-result-line"><span>属性</span><b>${escapeHtml(result.attributes)}</b></div>
-                <div class="workshop-result-line"><span>基础伤害</span><b>${escapeHtml(result.damage)}</b>${power}</div>
-                <div class="workshop-result-line"><b>${escapeHtml(result.action)}</b>${result.detail ? `<span>${escapeHtml(result.detail)}</span>` : ''}</div>
+                <p class="workshop-result-metric"><span>基础 <b>${escapeHtml(result.damage)}</b></span>${power}</p>
+                <p class="workshop-result-attrs">${escapeHtml(result.attributes)}</p>
+                <p class="workshop-result-action"><b>${escapeHtml(result.action)}</b>${result.detail ? `<span>${escapeHtml(result.detail)}</span>` : ''}</p>
             </article>`;
         }).join('');
+        const launchLabel = workshopLaunchLabel(state, this.width || phaseGathering?.clientWidth || 400);
+        const explainer = `
+            <details class="workshop-explainer">
+                <summary>成品怎么来</summary>
+                <p>准备页显示本包原料；投下后按实际碰钉结算。成品页按投放顺序列出配方基础值、预计出膛值与出射发数，不以原料外观代替结算结果。</p>
+            </details>`;
 
-        let hint = '① 点盘面移动落点，这一步不会投下　② 点「投下 3 枚」才确认。';
+        let hint = `<div class="workshop-context">
+            <span><b>落点</b>${escapeHtml(launchLabel)} · 点盘移动</span>
+            <span><b>投下</b>消耗本包 ${state.marbleTypes.length} 枚</span>
+        </div>`;
         let actions = `
             <button type="button" class="workshop-action workshop-action-primary" data-workshop-action="launch" aria-label="投下 ${state.marbleTypes.length} 枚弹珠">投下 ${state.marbleTypes.length} 枚</button>
             <button type="button" class="workshop-action" data-workshop-action="edit">编辑钉板</button>`;
@@ -527,15 +547,15 @@ export const workshop_system = {
             actions += `<button type="button" class="workshop-action" data-workshop-action="defer">存好并继续</button>`;
         }
         if (status === 'choice') {
-            hint = '旧弹还能打本回合。现在研磨会消耗这包；存好则下一安全时点再打开。';
+            hint = escapeHtml('旧弹还能打本回合。现在研磨会消耗这包；存好则下一安全时点再打开。');
             actions = `
                 <button type="button" class="workshop-action workshop-action-primary" data-workshop-action="grind">现在研磨</button>
                 <button type="button" class="workshop-action" data-workshop-action="defer">存好并继续</button>`;
         } else if (status === 'settled') {
             const hasOld = state.chargedRecipes.length > 0;
             hint = hasOld
-                ? `${ownership}。确认后对比旧弹，再决定装填。`
-                : `${ownership}。确认后装入下一场战斗。`;
+                ? escapeHtml('旧弹已经备好。确认后进入新旧配方对比，再决定装填。')
+                : escapeHtml('确认后把这三枚成品装入下一场战斗。');
             actions = `<button type="button" class="workshop-action workshop-action-primary" data-workshop-action="emplace">${hasOld ? '对比并装填' : '装填并出战'}</button>`;
         }
 
@@ -551,21 +571,24 @@ export const workshop_system = {
                     <strong>${escapeHtml(state.sourceLabel || workshopSourceLabel(state.source))}</strong>
                     <small>${escapeHtml(packageLedger)}</small>
                 </span>
-                <span class="workshop-count">第 ${state.round} 回合${pendingCount > 0 ? ` · 另有 ${pendingCount} 包` : ''}</span>
+                <span class="workshop-count">${escapeHtml(roundSummary)}</span>
             </div>
             ${status === 'launched' ? `
                 <div class="workshop-live" aria-live="polite">
                     <strong>弹珠正在碰钉</strong>
-                    <span>碰元素钉加属性。普通弹攒满连射进度会多打一发。</span>
+                    <span>只看实际碰撞：元素钉加属性，连射进度满后多发。</span>
                 </div>
             ` : `
                 <div class="workshop-main">
-                    <div class="workshop-marbles" aria-label="本包三种原料">${marbleCards}</div>
-                    <p class="workshop-rule"><b>成品怎么来</b><span>碰元素钉加属性。普通弹攒满连射进度会多打一发。</span></p>
+                    ${status === 'settled'
+                        ? `<div class="workshop-results-head"><b>结算成品</b><span>按投放顺序</span></div>
+                           <div class="workshop-results" aria-label="本包研磨结果">${resultCards}</div>`
+                        : `<div class="workshop-material-bar"><b>本包原料</b><span>按投放顺序，共 ${state.marbleTypes.length} 枚</span></div>
+                           <div class="workshop-marbles" aria-label="本包三种原料">${marbleCards}</div>`}
+                    ${explainer}
                 </div>
-                ${status === 'settled' ? `<div class="workshop-results" aria-label="本包研磨结果">${resultCards}</div>` : ''}
                 <div class="workshop-foot">
-                    <span class="workshop-hint">${escapeHtml(hint)}</span>
+                    <span class="workshop-hint">${hint}</span>
                     <div class="workshop-actions">${actions}</div>
                 </div>
             `}

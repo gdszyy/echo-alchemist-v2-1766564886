@@ -1,0 +1,85 @@
+{
+  "initial": {
+    "hp": 100,
+    "ui": "HP: 100/100",
+    "display": 100,
+    "pointed": false,
+    "open": false,
+    "shield": 0
+  },
+  "selected": {
+    "hp": 100,
+    "ui": "HP: 100/100",
+    "display": 100,
+    "pointed": true,
+    "open": true,
+    "shield": 0
+  },
+  "postShotSelected": {
+    "hp": 36,
+    "ui": "HP: 100/100",
+    "display": 36,
+    "pointed": true,
+    "open": true,
+    "shield": 0
+  },
+  "events": [
+    {
+      "before": 100,
+      "after": 36,
+      "amount": 64,
+      "blocked": 0,
+      "shot": true,
+      "info": {
+        "hp": 36,
+        "ui": "HP: 100/100",
+        "display": 100,
+        "pointed": true,
+        "open": true,
+        "shield": 0
+      }
+    }
+  ],
+  "reselectAfterShot": {
+    "hp": 36,
+    "ui": "HP: 36/100",
+    "display": 36,
+    "pointed": true,
+    "open": true,
+    "shield": 0
+  },
+  "heal": [
+    {
+      "hp": 36,
+      "ui": "HP: 36/100",
+      "display": 36,
+      "pointed": true,
+      "open": true,
+      "shield": 0
+    },
+    {
+      "hp": 48,
+      "ui": "HP: 36/100",
+      "display": 36,
+      "pointed": true,
+      "open": true,
+      "shield": 0
+    }
+  ],
+  "postHealTime": {
+    "hp": 48,
+    "ui": "HP: 36/100",
+    "display": 37.2,
+    "pointed": true,
+    "open": true,
+    "shield": 0
+  },
+  "shieldStatus": {
+    "hp": 48,
+    "layers": 3,
+    "temp": -48,
+    "poison": 3,
+    "sameShield": false,
+    "sameStatus": true
+  }
+}

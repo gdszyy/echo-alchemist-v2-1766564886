@@ -1,6 +1,6 @@
 # src\ui\workshop_hud.js 函数索引
 
-> 自动生成于 2026-12-03 | 总行数: 575 | 函数数: 27 | 语言: javascript
+> 自动生成于 2026-12-03 | 总行数: 598 | 函数数: 28 | 语言: javascript
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 ## 函数列表
@@ -13,6 +13,7 @@
 | isEditableTarget | function | `isEditableTarget(target)` |  |
 | clonePack | function | `clonePack(pack)` |  |
 | workshopPackageOwnership | function | `workshopPackageOwnership(state)` |  |
+| workshopLaunchLabel | function | `workshopLaunchLabel(state, width)` |  |
 | workshop_resetRunState | method | `workshop_resetRunState()` |  |
 | workshop_restorePersistedState | method | `workshop_restorePersistedState(pending, active, options = {})` |  |
 | workshop_enqueuePack | method | `workshop_enqueuePack(pack = {}, options = {})` |  |

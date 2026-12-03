@@ -871,6 +871,8 @@ class UIManager {
         this.currentTab = 'status';
         this.hoveredEnemy = null;
         this.isOpen = false;
+        this._drawerHp = null;
+        this._drawerMaxHp = null;
         this.spContainer = document.getElementById('sp-panel');
         this._skillBarTurnWatchFrame = 0;
         this._skillBarEnemyTurnSnapshot = null;
@@ -1270,11 +1272,26 @@ class UIManager {
         }
     }
 
+    updateInspectedHealth() {
+        const enemy = this.hoveredEnemy;
+        if (!enemy) return;
+        const hp = Math.max(0, Math.ceil(enemy.hp));
+        const hasLeft = !enemy.active || enemy.isDead || hp === 0;
+        if (hp !== this._drawerHp || enemy.maxHp !== this._drawerMaxHp || hasLeft) {
+            this._drawerHp = hp;
+            this._drawerMaxHp = enemy.maxHp;
+            const status = hasLeft ? (hp === 0 || enemy.isDead ? ' · 已击破' : ' · 已离场') : '';
+            document.getElementById('info-hp').textContent = `HP: ${hp}/${enemy.maxHp}${status}`;
+        }
+        if (hasLeft) this.hoveredEnemy = null;
+    }
+
     showEnemyInfo(enemy) {
         if (!enemy || !enemy.active) {
             this.closeDrawer();
             return;
         }
+        if (this.hoveredEnemy !== enemy) this._drawerHp = null;
         this.hoveredEnemy = enemy;
         this.isOpen = true;
         // PC 模式下 drawer 已迁移到左侧边栏常驻展开，无需操作 translate
@@ -1284,7 +1301,7 @@ class UIManager {
         const typeName = enemy.type === 'boss' ? '💀 BOSS' : (enemy.type === 'elite' ? '⚠️ 精英魔像' : '普通魔像');
         document.getElementById('info-enemy-type').innerText = typeName;
         document.getElementById('info-enemy-type').className = enemy.type === 'boss' ? 'text-xl font-bold text-red-500' : (enemy.type === 'elite' ? 'text-lg font-bold text-yellow-400' : 'text-lg font-bold text-slate-200');
-        document.getElementById('info-hp').innerText = `HP: ${Math.ceil(enemy.displayHp)}/${enemy.maxHp}`;
+        this.updateInspectedHealth();
         const tempBar = document.getElementById('info-temp-bar');
         const tempText = document.getElementById('info-temp-text');
         const tempPct = Math.min(100, Math.abs(enemy.temp));

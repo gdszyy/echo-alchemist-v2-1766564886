@@ -1,6 +1,6 @@
 # src\systems.js 函数索引
 
-> 自动生成于 2026-12-03 | 总行数: 6664 | 函数数: 104 | 语言: javascript
+> 自动生成于 2026-12-03 | 总行数: 6681 | 函数数: 105 | 语言: javascript
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 **巨型函数警告**: 本文件包含 2 个超过 200 行的函数，建议优先通过 `@section` 标记进行内部导航。
@@ -24,6 +24,7 @@
 | _syncSkillBarTurnWatch | method | `_syncSkillBarTurnWatch()` |  |
 | updateSkillBar | method | `updateSkillBar(currentSP, activeSkills)` |  |
 | updateSkillPoints | method | `updateSkillPoints(current, max = null)` |  |
+| updateInspectedHealth | method | `updateInspectedHealth()` |  |
 | showEnemyInfo | method | `showEnemyInfo(enemy)` |  |
 | addStatusItem | method | `addStatusItem(container, title, desc, colorClass)` |  |
 | closeDrawer | method | `closeDrawer()` |  |

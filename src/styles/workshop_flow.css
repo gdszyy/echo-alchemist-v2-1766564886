@@ -15,11 +15,14 @@
     right: max(8px, env(safe-area-inset-right));
     bottom: max(8px, calc(env(safe-area-inset-bottom) + 8px));
     display: grid;
-    gap: 7px;
-    max-height: min(44dvh, 350px);
-    padding: 9px 10px;
-    overflow: hidden;
+    gap: 8px;
+    max-height: min(52dvh, 350px);
+    padding: 10px 12px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
     color: var(--ws-ink);
+    font-family: "Microsoft YaHei", sans-serif;
     background:
         linear-gradient(180deg, rgba(17, 38, 55, 0.98), rgba(5, 14, 25, 0.98)),
         var(--ws-panel);
@@ -75,18 +78,19 @@ body.workshop-suppress-external-editor #module-editor-entry-layer {
 }
 
 #phase-gathering .workshop-head {
-    display: flex;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     min-width: 0;
     align-items: center;
-    gap: 7px;
+    gap: 9px;
 }
 
 #phase-gathering .workshop-kicker {
     flex: 0 0 auto;
-    padding: 4px 7px;
+    padding: 5px 8px;
     color: #06131d;
     background: var(--ws-cyan);
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 900;
     letter-spacing: 0.04em;
 }
@@ -100,8 +104,8 @@ body.workshop-suppress-external-editor #module-editor-entry-layer {
 #phase-gathering .workshop-identity strong {
     overflow: hidden;
     color: #fff2c8;
-    font-size: 12px;
-    line-height: 1.15;
+    font-size: 13px;
+    line-height: 1.25;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
@@ -109,8 +113,8 @@ body.workshop-suppress-external-editor #module-editor-entry-layer {
 #phase-gathering .workshop-identity small {
     overflow: hidden;
     color: var(--ws-muted);
-    font-size: 9px;
-    line-height: 1.15;
+    font-size: 11px;
+    line-height: 1.3;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
@@ -119,20 +123,46 @@ body.workshop-suppress-external-editor #module-editor-entry-layer {
     flex: 0 0 auto;
     margin-left: auto;
     color: #c5d6df;
-    font-size: 9px;
+    font-size: 11px;
+    line-height: 1.3;
     white-space: nowrap;
 }
 
 #phase-gathering .workshop-main {
     display: grid;
     min-width: 0;
-    gap: 5px;
+    gap: 6px;
+}
+
+#phase-gathering .workshop-material-bar,
+#phase-gathering .workshop-results-head {
+    display: flex;
+    min-width: 0;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    color: #a9bdcc;
+    font-size: 11px;
+    line-height: 1.3;
+}
+
+#phase-gathering .workshop-material-bar b,
+#phase-gathering .workshop-results-head b {
+    color: #f6d986;
+    font-size: 12px;
+}
+
+#phase-gathering .workshop-material-bar span,
+#phase-gathering .workshop-results-head span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 #phase-gathering .workshop-marbles {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 5px;
+    gap: 6px;
     min-width: 0;
 }
 
@@ -140,10 +170,10 @@ body.workshop-suppress-external-editor #module-editor-entry-layer {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
     align-items: center;
-    gap: 2px 5px;
+    gap: 3px 6px;
     min-width: 0;
-    min-height: 38px;
-    padding: 4px 6px;
+    min-height: 48px;
+    padding: 6px 8px;
     color: #f4fbff;
     background: color-mix(in srgb, var(--marble-color) 13%, #091a26);
     border: 1px solid color-mix(in srgb, var(--marble-color) 58%, #3e5969);
@@ -152,56 +182,84 @@ body.workshop-suppress-external-editor #module-editor-entry-layer {
 #phase-gathering .workshop-marble b {
     grid-column: 1 / -1;
     color: color-mix(in srgb, var(--marble-color) 76%, #ffffff);
-    font-size: 8px;
-    line-height: 1;
+    font-size: 11px;
+    line-height: 1.15;
     letter-spacing: 0.05em;
 }
 
 #phase-gathering .workshop-marble i {
     color: var(--marble-color);
-    font-size: 13px;
+    font-size: 16px;
     font-style: normal;
     line-height: 1;
 }
 
 #phase-gathering .workshop-marble strong {
     overflow: hidden;
-    font-size: 10px;
+    font-size: 13px;
     font-weight: 800;
-    line-height: 1.15;
+    line-height: 1.25;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
-#phase-gathering .workshop-rule {
-    display: flex;
+#phase-gathering .workshop-explainer {
     min-width: 0;
-    gap: 6px;
-    margin: 0;
     color: #bed0da;
-    font-size: 9px;
-    line-height: 1.35;
+    font-size: 11px;
+    line-height: 1.45;
 }
 
-#phase-gathering .workshop-rule b {
-    flex: 0 0 auto;
+#phase-gathering .workshop-explainer summary {
+    display: inline-flex;
+    min-height: 26px;
+    align-items: center;
+    gap: 5px;
     color: #ffe39a;
-    font-weight: 900;
+    font-weight: 800;
+    text-decoration: underline;
+    text-decoration-style: dotted;
+    text-underline-offset: 3px;
+    cursor: pointer;
+    list-style: none;
+}
+
+#phase-gathering .workshop-explainer summary::-webkit-details-marker {
+    display: none;
+}
+
+#phase-gathering .workshop-explainer summary::after {
+    content: "▸";
+    color: var(--ws-cyan);
+    font-size: 10px;
+    text-decoration: none;
+}
+
+#phase-gathering .workshop-explainer[open] summary::after {
+    transform: rotate(90deg);
+}
+
+#phase-gathering .workshop-explainer p {
+    margin: 2px 0 1px;
+    padding: 7px 9px;
+    color: #c4d7df;
+    background: rgba(14, 35, 49, 0.92);
+    border-left: 3px solid rgba(103, 232, 249, 0.58);
 }
 
 #phase-gathering .workshop-results {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 4px;
+    gap: 6px;
 }
 
 #phase-gathering .workshop-result {
     display: grid;
     align-content: start;
-    gap: 3px;
+    gap: 5px;
     min-width: 0;
-    min-height: 92px;
-    padding: 5px;
+    min-height: 112px;
+    padding: 7px;
     background: color-mix(in srgb, var(--result-color) 10%, #071722);
     border-top: 3px solid var(--result-color);
     border-right: 1px solid color-mix(in srgb, var(--result-color) 36%, #294353);
@@ -209,24 +267,25 @@ body.workshop-suppress-external-editor #module-editor-entry-layer {
     border-left: 1px solid color-mix(in srgb, var(--result-color) 36%, #294353);
 }
 
-#phase-gathering .workshop-result-head,
-#phase-gathering .workshop-result-line {
+#phase-gathering .workshop-result-head {
     display: flex;
     min-width: 0;
     align-items: center;
     justify-content: space-between;
-    gap: 3px;
+    gap: 4px;
 }
 
 #phase-gathering .workshop-result-head b {
     color: #e9f7ff;
-    font-size: 9px;
+    font-size: 11px;
+    line-height: 1.25;
 }
 
 #phase-gathering .workshop-result-head span {
     overflow: hidden;
     color: var(--result-color);
-    font-size: 8px;
+    font-size: 11px;
+    line-height: 1.25;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
@@ -234,29 +293,48 @@ body.workshop-suppress-external-editor #module-editor-entry-layer {
 #phase-gathering .workshop-result > strong {
     overflow: hidden;
     color: #ffffff;
-    font-size: 10px;
-    line-height: 1.15;
+    font-size: 13px;
+    line-height: 1.25;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
-#phase-gathering .workshop-result-line {
-    color: #9eb4c1;
-    font-size: 8px;
-    line-height: 1.25;
+#phase-gathering .workshop-result-metric,
+#phase-gathering .workshop-result-attrs,
+#phase-gathering .workshop-result-action {
+    min-width: 0;
+    margin: 0;
+    color: #b9cdd7;
+    font-size: 11px;
+    line-height: 1.4;
 }
 
-#phase-gathering .workshop-result-line b {
-    min-width: 0;
+#phase-gathering .workshop-result-metric {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 8px;
+}
+
+#phase-gathering .workshop-result-metric b,
+#phase-gathering .workshop-result-action b {
     color: #dceef7;
-    font-size: 9px;
+    font-size: 12px;
     font-weight: 800;
 }
 
-#phase-gathering .workshop-result-line:nth-of-type(2) b {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+#phase-gathering .workshop-result-attrs {
+    color: #d4e7ed;
+}
+
+#phase-gathering .workshop-result-action {
+    display: grid;
+    gap: 1px;
+    padding-top: 4px;
+    border-top: 1px solid rgba(158, 180, 193, 0.22);
+}
+
+#phase-gathering .workshop-result-action span {
+    color: #94abb7;
 }
 
 #phase-gathering .workshop-foot {
@@ -265,28 +343,48 @@ body.workshop-suppress-external-editor #module-editor-entry-layer {
 }
 
 #phase-gathering .workshop-hint {
+    display: block;
     min-width: 0;
     color: #b5c8d2;
-    font-size: 9px;
-    line-height: 1.35;
+    font-size: 12px;
+    line-height: 1.45;
+}
+
+#phase-gathering .workshop-context {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    padding: 7px 9px;
+    color: #c4d7df;
+    background: rgba(12, 31, 44, 0.9);
+    border-left: 3px solid rgba(246, 200, 95, 0.72);
+}
+
+#phase-gathering .workshop-context span {
+    min-width: 0;
+}
+
+#phase-gathering .workshop-context b {
+    margin-right: 4px;
+    color: #ffe39a;
 }
 
 #phase-gathering .workshop-actions {
-    display: flex;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
     min-width: 0;
     gap: 6px;
 }
 
 #phase-gathering .workshop-action {
-    flex: 0 1 auto;
-    min-width: 48px;
-    min-height: 46px;
-    padding: 7px 10px;
+    min-width: 96px;
+    min-height: 48px;
+    padding: 9px 13px;
     color: #f4fbff;
     font: inherit;
-    font-size: 11px;
+    font-size: 13px;
     font-weight: 900;
-    line-height: 1.2;
+    line-height: 1.25;
     background: #193246;
     border: 2px solid #658295;
     cursor: pointer;
@@ -295,7 +393,6 @@ body.workshop-suppress-external-editor #module-editor-entry-layer {
 }
 
 #phase-gathering .workshop-action-primary {
-    flex: 1 1 58%;
     color: #06131d;
     background: var(--ws-gold);
     border-color: #fff0b8;
@@ -304,8 +401,8 @@ body.workshop-suppress-external-editor #module-editor-entry-layer {
 }
 
 #phase-gathering .workshop-action:not(.workshop-action-primary) {
-    flex: 0 1 42%;
     color: #e5f4fb;
+    font-size: 12px;
 }
 
 #phase-gathering .workshop-action:hover {
@@ -342,14 +439,14 @@ body.workshop-suppress-external-editor #module-editor-entry-layer {
 #phase-gathering .workshop-live strong {
     flex: 0 0 auto;
     color: #ccfff7;
-    font-size: 10px;
+    font-size: 12px;
 }
 
 #phase-gathering .workshop-live span {
     min-width: 0;
     color: #a8c8d0;
-    font-size: 9px;
-    line-height: 1.3;
+    font-size: 12px;
+    line-height: 1.4;
 }
 
 /* The gathering tutorial is a compact in-board note. It remains click-through
@@ -427,71 +524,111 @@ body.workshop-suppress-external-editor #module-editor-entry-layer {
         left: max(6px, env(safe-area-inset-left));
         right: max(6px, env(safe-area-inset-right));
         bottom: max(6px, calc(env(safe-area-inset-bottom) + 6px));
-        gap: 5px;
-        padding: 7px;
+        gap: 4px;
+        padding: 6px;
+    }
+
+    #phase-gathering .workshop-head {
+        display: flex;
+        flex-wrap: nowrap;
+        gap: 7px;
+    }
+
+    #phase-gathering .workshop-identity {
+        flex: 1 1 0;
     }
 
     #phase-gathering .workshop-count {
+        margin-left: auto;
+    }
+
+    #phase-gathering .workshop-main {
+        gap: 4px;
+    }
+
+    #phase-gathering .workshop-material-bar {
         display: none;
     }
 
     #phase-gathering .workshop-marble {
-        min-height: 35px;
-        padding: 3px 5px;
+        min-height: 44px;
+        padding: 5px 6px;
     }
 
     #phase-gathering .workshop-result {
-        min-height: 88px;
-        padding: 4px;
+        min-height: 110px;
+        padding: 6px;
     }
 
     #phase-gathering .workshop-action {
-        min-height: 46px;
-        padding: 6px 8px;
+        min-height: 48px;
+        padding: 8px 10px;
+    }
+
+    #phase-gathering .workshop-context {
+        flex-wrap: nowrap;
+        gap: 8px;
+        padding: 5px 7px;
+        white-space: nowrap;
+    }
+
+    #phase-gathering .workshop-context span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    #phase-gathering .workshop-explainer summary {
+        min-height: 24px;
     }
 
 }
 
 @media (orientation: landscape) and (max-height: 520px) {
     #phase-gathering .workshop-hud {
-        max-height: 46dvh;
-        gap: 4px;
+        max-height: min(52dvh, 240px);
+        gap: 5px;
         padding: 6px;
     }
 
     #phase-gathering .workshop-kicker {
-        padding: 3px 5px;
-        font-size: 9px;
+        padding: 4px 6px;
+        font-size: 11px;
     }
 
     #phase-gathering .workshop-identity strong {
+        font-size: 12px;
+    }
+
+    #phase-gathering .workshop-identity small {
+        font-size: 11px;
+    }
+
+    #phase-gathering .workshop-count,
+    #phase-gathering .workshop-material-bar,
+    #phase-gathering .workshop-results-head {
         font-size: 10px;
     }
 
-    #phase-gathering .workshop-identity small,
-    #phase-gathering .workshop-rule {
-        font-size: 8px;
-    }
-
-    #phase-gathering .workshop-identity small,
-    #phase-gathering .workshop-hint {
-        display: none;
-    }
-
     #phase-gathering .workshop-marble {
-        min-height: 27px;
+        min-height: 40px;
     }
 
     #phase-gathering .workshop-marble b {
-        font-size: 7px;
+        font-size: 10px;
     }
 
     #phase-gathering .workshop-result {
-        min-height: 74px;
+        min-height: 100px;
     }
 
     #phase-gathering .workshop-action {
-        min-height: 44px;
+        min-height: 46px;
+        padding: 7px 9px;
+    }
+
+    #phase-gathering .workshop-hint,
+    #phase-gathering .workshop-context {
+        font-size: 11px;
     }
 
     #phase-gathering[data-workshop-status="launched"] #hero-gauge-container {
