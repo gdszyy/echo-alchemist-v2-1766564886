@@ -484,9 +484,9 @@
     },
     {
       "file": "src\\pixel\\enemy_vitality.js",
-      "lines": 229,
+      "lines": 228,
       "funcs": 7,
-      "reason": "未达阈值(行数=229<500, 函数数=7<20)"
+      "reason": "未达阈值(行数=228<500, 函数数=7<20)"
     },
     {
       "file": "src\\potion_spell_content.js",

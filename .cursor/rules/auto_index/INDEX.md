@@ -80,7 +80,7 @@
 | `src\world_sim\mantle_layer.js` | 245 | 2 |
 | `src\pixel\boss_sprites.js` | 238 | 9 |
 | `src\data\enemy_v2_metadata.js` | 230 | 1 |
-| `src\pixel\enemy_vitality.js` | 229 | 7 |
+| `src\pixel\enemy_vitality.js` | 228 | 7 |
 | `src\potion_spell_content.js` | 203 | 13 |
 | `src\pixel\materials.js` | 199 | 13 |
 | `src\pixel\icons.js` | 198 | 5 |

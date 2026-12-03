@@ -1,0 +1,464 @@
+{
+  "checkedTo": "2026-12-03T18:23:57",
+  "modules": {
+    "timestamp": "2026-12-03T18:21:15",
+    "domain": "https://echo-alchemist-production.up.railway.app/",
+    "commit": "17b5956f36254e8f5aba4ac66156a0dde3f4cc04",
+    "modules": {
+      "src/pixel/enemy_vitality.js": {
+        "http": 200,
+        "bytes": 12471,
+        "sha256": "d76945c00e505d170e2de04e46382eb40e0d48d3a7d9946894cc363c9a2c6ba0",
+        "equal": true
+      },
+      "src/pixel/emplacement_rim.js": {
+        "http": 200,
+        "bytes": 4365,
+        "sha256": "227577cfb28868b9f11aa46d9b106194fb54642d729dc01faf311f3bf95b1dde",
+        "equal": true
+      },
+      "src/pixel/emplacement_reload.js": {
+        "http": 200,
+        "bytes": 1909,
+        "sha256": "795c5416985d53ba94effd9cb955b563f031071c5ca4381aadc5e77cb725ab15",
+        "equal": true
+      },
+      "src/ui/emplacement_inspection.js": {
+        "http": 200,
+        "bytes": 3591,
+        "sha256": "4e40a355c71ba5316e71d78e5b6876872e679ccade2327a0fa3bb499b8096020",
+        "equal": true
+      }
+    }
+  },
+  "oldSaveTouch": {
+    "legacyPlaythrough": {
+      "pre": [
+        0,
+        1,
+        2
+      ],
+      "afterCycle": {
+        "queue": [
+          1,
+          2,
+          0
+        ],
+        "shots": 0,
+        "pending": 0
+      },
+      "oldInspection": "炮膛\n本发\n弹性\n出膛伤害\n13\n连射 4 发\n弹性 2 层\n下一次发射\n直击\n出膛伤害\n13\n连射 2 发\n无元素\n查看配方与伤害结算\n伤害分析\n技能装配\n返回战斗",
+      "afterInspection": "炮膛\n本发\n直击\n出膛伤害\n13\n连射 2 发\n无元素\n下一次发射\n弹性\n出膛伤害\n13\n连射 2 发\n弹性 2 层\n查看配方与伤害结算\n伤害分析\n技能装配\n返回战斗",
+      "shot": {
+        "queue": [
+          2,
+          0
+        ],
+        "shots": [
+          {
+            "id": 1796293409159.7073,
+            "damage": 13,
+            "multicast": 1,
+            "bounce": 0,
+            "origin": [
+              240,
+              679
+            ],
+            "copy": false
+          },
+          {
+            "id": 1796293409475.1118,
+            "damage": 13,
+            "multicast": 1,
+            "bounce": 0,
+            "origin": [
+              240,
+              679
+            ],
+            "copy": false
+          }
+        ]
+      }
+    },
+    "before": {
+      "ids": [
+        "rune_pyro_1",
+        "rune_pyro_2",
+        "rune_cryo_1",
+        "rune_cryo_2",
+        "rune_lightning_1",
+        "rune_lightning_2",
+        "rune_bounce_1",
+        "rune_bounce_2",
+        "rune_pierce_1",
+        "rune_pierce_2",
+        "rune_scatter_1",
+        "rune_venom_1",
+        "rune_venom_2",
+        "rune_overcharge_1",
+        "rune_echo_1",
+        "rune_laser_1",
+        "rune_laser_2"
+      ],
+      "active": [
+        "rune_cryo_1",
+        "rune_cryo_2",
+        "rune_bounce_1"
+      ],
+      "words": [
+        "冰霜新星"
+      ],
+      "dormant": [
+        "rune_pyro_2"
+      ],
+      "effects": [
+        "frost_nova"
+      ],
+      "projectiles": 0,
+      "queued": 0
+    },
+    "after": {
+      "ids": [
+        "rune_pyro_1",
+        "rune_pyro_2",
+        "rune_cryo_1",
+        "rune_cryo_2",
+        "rune_lightning_1",
+        "rune_lightning_2",
+        "rune_bounce_1",
+        "rune_bounce_2",
+        "rune_pierce_1",
+        "rune_pierce_2",
+        "rune_scatter_1",
+        "rune_venom_1",
+        "rune_venom_2",
+        "rune_overcharge_1",
+        "rune_echo_1",
+        "rune_laser_1",
+        "rune_laser_2"
+      ],
+      "active": [],
+      "words": [],
+      "dormant": [
+        "rune_pyro_2",
+        "rune_cryo_2",
+        "rune_bounce_1"
+      ],
+      "effects": [],
+      "projectiles": 0,
+      "queued": 0
+    },
+    "boxes": [
+      {
+        "id": "cycleAmmo",
+        "box": [
+          6.984375,
+          680.609375,
+          144,
+          88.03125
+        ],
+        "centerTarget": "cycleAmmo"
+      },
+      {
+        "id": "chamber",
+        "box": [
+          239,
+          676.609375,
+          44,
+          92.03125
+        ],
+        "centerTarget": "chamber"
+      },
+      {
+        "id": "runes",
+        "box": [
+          151,
+          720.625,
+          88,
+          48.015625
+        ],
+        "centerTarget": "runes"
+      },
+      {
+        "id": "chamberGlass",
+        "box": [
+          151,
+          676.609375,
+          88,
+          44.015625
+        ],
+        "centerTarget": "chamberGlass"
+      }
+    ],
+    "home": "▶\n继续上次游戏\n第 1 回合",
+    "homeArea": {
+      "x": 40,
+      "y": 427.859375,
+      "width": 310,
+      "height": 71.5
+    },
+    "detail": "炮膛\n本发\n弹性\n出膛伤害\n13\n连射 4 发\n弹性 2 层\n下一次发射\n直击\n出膛伤害\n13\n连射 2 发\n无元素\n查看配方与伤害结算\n伤害分析\n技能装配\n返回战斗",
+    "url": "https://echo-alchemist-production.up.railway.app/",
+    "cache": [
+      "echo-alchemist-core-v20261203-vitality-reload",
+      "echo-alchemist-assets-v20261203-vitality-reload"
+    ],
+    "sw": true,
+    "visualDiffComponents": [
+      {
+        "n": 29,
+        "x": 4.344827586206897,
+        "y": 20.379310344827587
+      },
+      {
+        "n": 34,
+        "x": 28.5,
+        "y": 32.64705882352941
+      },
+      {
+        "n": 32,
+        "x": 7.5,
+        "y": 26.53125
+      }
+    ]
+  },
+  "chamber": {
+    "normal": {
+      "singleTap": {
+        "order": [
+          "B",
+          "C",
+          "A"
+        ],
+        "hits": 50,
+        "projectiles": 0,
+        "queued": 0,
+        "cycle": false,
+        "drag": false,
+        "shots": []
+      },
+      "phases": [
+        {
+          "p": 0.07654761902633167,
+          "from": "A",
+          "to": "B",
+          "ord": [
+            "B",
+            "C",
+            "A"
+          ]
+        },
+        {
+          "p": 0.41392857141437983,
+          "from": "A",
+          "to": "B",
+          "ord": [
+            "B",
+            "C",
+            "A"
+          ]
+        },
+        {
+          "p": 0.7521428571215698,
+          "from": "A",
+          "to": "B",
+          "ord": [
+            "B",
+            "C",
+            "A"
+          ]
+        }
+      ],
+      "sameTwoTaps": {
+        "order": [
+          "C",
+          "A",
+          "B"
+        ],
+        "hits": 58,
+        "projectiles": 0,
+        "queued": 0,
+        "cycle": true,
+        "drag": false,
+        "shots": []
+      },
+      "unavailable": {
+        "order": [
+          "A"
+        ],
+        "hits": 105,
+        "projectiles": 0,
+        "queued": 0,
+        "cycle": false,
+        "drag": false,
+        "shots": []
+      },
+      "firstFired": {
+        "order": [
+          "C",
+          "A"
+        ],
+        "observed": [
+          {
+            "id": 1796293355261.9531,
+            "damage": 6,
+            "cryo": 2,
+            "mark": "B"
+          }
+        ],
+        "cycle": false
+      }
+    },
+    "reduce": {
+      "singleTap": {
+        "order": [
+          "B",
+          "C",
+          "A"
+        ],
+        "hits": 0,
+        "projectiles": 0,
+        "queued": 0,
+        "cycle": false,
+        "drag": false,
+        "shots": []
+      },
+      "phases": [],
+      "sameTwoTaps": {
+        "order": [
+          "C",
+          "A",
+          "B"
+        ],
+        "hits": 0,
+        "projectiles": 0,
+        "queued": 0,
+        "cycle": false,
+        "drag": false,
+        "shots": []
+      },
+      "unavailable": {
+        "order": [
+          "A"
+        ],
+        "hits": 0,
+        "projectiles": 0,
+        "queued": 0,
+        "cycle": false,
+        "drag": false,
+        "shots": []
+      },
+      "firstFired": {
+        "order": [
+          "C",
+          "A"
+        ],
+        "observed": [
+          {
+            "id": 1796293364849.2573,
+            "damage": 6,
+            "cryo": 2,
+            "mark": "B"
+          }
+        ],
+        "cycle": false
+      }
+    }
+  },
+  "target": {
+    "initial": {
+      "hp": 100,
+      "ui": "HP: 100/100",
+      "display": 100,
+      "pointed": false,
+      "open": false,
+      "shield": 0
+    },
+    "selected": {
+      "hp": 100,
+      "ui": "HP: 100/100",
+      "display": 100,
+      "pointed": true,
+      "open": true,
+      "shield": 0
+    },
+    "postShotSelected": {
+      "hp": 36,
+      "ui": "HP: 36/100",
+      "display": 36,
+      "pointed": true,
+      "open": true,
+      "shield": 0
+    },
+    "events": [
+      {
+        "before": 100,
+        "after": 36,
+        "amount": 64,
+        "blocked": 0,
+        "shot": true,
+        "info": {
+          "hp": 36,
+          "ui": "HP: 100/100",
+          "display": 100,
+          "pointed": true,
+          "open": true,
+          "shield": 0
+        }
+      }
+    ],
+    "reselectAfterShot": {
+      "hp": 36,
+      "ui": "HP: 36/100",
+      "display": 36,
+      "pointed": true,
+      "open": true,
+      "shield": 0
+    },
+    "heal": [
+      {
+        "hp": 36,
+        "ui": "HP: 36/100",
+        "display": 36,
+        "pointed": true,
+        "open": true,
+        "shield": 0
+      },
+      {
+        "hp": 48,
+        "ui": "HP: 36/100",
+        "display": 36,
+        "pointed": true,
+        "open": true,
+        "shield": 0
+      }
+    ],
+    "postHealTime": {
+      "hp": 48,
+      "ui": "HP: 48/100",
+      "display": 36,
+      "pointed": true,
+      "open": true,
+      "shield": 0
+    },
+    "shieldStatus": {
+      "hp": 48,
+      "layers": 3,
+      "temp": -48,
+      "poison": 3,
+      "sameShield": true,
+      "sameStatus": true
+    },
+    "switch": {
+      "medic": true,
+      "target": false,
+      "text": "HP: 100/100"
+    },
+    "died": {
+      "active": false,
+      "pointed": false,
+      "open": true,
+      "text": "HP: 0/100 · 已击破"
+    }
+  }
+}

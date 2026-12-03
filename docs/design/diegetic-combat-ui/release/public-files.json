@@ -1,0 +1,184 @@
+{
+  "releaseCommit": "17b5956f36254e8f5aba4ac66156a0dde3f4cc04",
+  "deployment": "f7072ab9-fd48-4d2a-8e64-18bebb6b3d6a",
+  "publicUrl": "https://echo-alchemist-production.up.railway.app/",
+  "checkedUtc": "2026-12-03T10:20:59.339464+00:00",
+  "files": [
+    {
+      "file": "index.html",
+      "http": 200,
+      "bytes": 248374,
+      "gitSha256": "d8924dbb16288a5e94c3e4d48798840ef4586a3b5ce2c099eec1081f2a2788c2",
+      "publicSha256": "d8924dbb16288a5e94c3e4d48798840ef4586a3b5ce2c099eec1081f2a2788c2",
+      "matches": true
+    },
+    {
+      "file": "src/combat/emplacement_load.js",
+      "http": 200,
+      "bytes": 6762,
+      "gitSha256": "25c53396772430c85ee4837be1467623137425a9133167bc3965b6e6f4ebede2",
+      "publicSha256": "25c53396772430c85ee4837be1467623137425a9133167bc3965b6e6f4ebede2",
+      "matches": true
+    },
+    {
+      "file": "src/game_system.js",
+      "http": 200,
+      "bytes": 253580,
+      "gitSha256": "f3ad34037b774ef1c3310d42480ae143f755f2be8b7701dcf473aca793ebdfcd",
+      "publicSha256": "f3ad34037b774ef1c3310d42480ae143f755f2be8b7701dcf473aca793ebdfcd",
+      "matches": true
+    },
+    {
+      "file": "src/pixel/emplacement.js",
+      "http": 200,
+      "bytes": 7911,
+      "gitSha256": "cf857211717a92837a8a7e1dd302b0ff939be8e5c782eb3d30deff288d5b291b",
+      "publicSha256": "cf857211717a92837a8a7e1dd302b0ff939be8e5c782eb3d30deff288d5b291b",
+      "matches": true
+    },
+    {
+      "file": "src/pixel/emplacement_metal.js",
+      "http": 200,
+      "bytes": 7174,
+      "gitSha256": "fd3a6b115653aa5be852b337af7846eb285579c336d12f838429df18620619d1",
+      "publicSha256": "fd3a6b115653aa5be852b337af7846eb285579c336d12f838429df18620619d1",
+      "matches": true
+    },
+    {
+      "file": "src/pixel/emplacement_reload.js",
+      "http": 200,
+      "bytes": 1909,
+      "gitSha256": "795c5416985d53ba94effd9cb955b563f031071c5ca4381aadc5e77cb725ab15",
+      "publicSha256": "795c5416985d53ba94effd9cb955b563f031071c5ca4381aadc5e77cb725ab15",
+      "matches": true
+    },
+    {
+      "file": "src/pixel/emplacement_rim.js",
+      "http": 200,
+      "bytes": 4365,
+      "gitSha256": "227577cfb28868b9f11aa46d9b106194fb54642d729dc01faf311f3bf95b1dde",
+      "publicSha256": "227577cfb28868b9f11aa46d9b106194fb54642d729dc01faf311f3bf95b1dde",
+      "matches": true
+    },
+    {
+      "file": "src/pixel/enemy_render.js",
+      "http": 200,
+      "bytes": 14463,
+      "gitSha256": "d99c6e603f0254318e322caf2f559066d8001d1e49b58ef664522b8bcce75127",
+      "publicSha256": "d99c6e603f0254318e322caf2f559066d8001d1e49b58ef664522b8bcce75127",
+      "matches": true
+    },
+    {
+      "file": "src/pixel/enemy_vitality.js",
+      "http": 200,
+      "bytes": 12471,
+      "gitSha256": "d76945c00e505d170e2de04e46382eb40e0d48d3a7d9946894cc363c9a2c6ba0",
+      "publicSha256": "d76945c00e505d170e2de04e46382eb40e0d48d3a7d9946894cc363c9a2c6ba0",
+      "matches": true
+    },
+    {
+      "file": "src/pixel/hud_combat.js",
+      "http": 200,
+      "bytes": 18059,
+      "gitSha256": "bbc583b07820a85c31fc790c96fb51eba965a7a77e5b9260cd3e65b217e84206",
+      "publicSha256": "bbc583b07820a85c31fc790c96fb51eba965a7a77e5b9260cd3e65b217e84206",
+      "matches": true
+    },
+    {
+      "file": "src/pixel/launcher_render.js",
+      "http": 200,
+      "bytes": 13246,
+      "gitSha256": "66b730fba35567f1d798793c31ea1ac8c9d94fcd48619b0af53f97a54187ebb7",
+      "publicSha256": "66b730fba35567f1d798793c31ea1ac8c9d94fcd48619b0af53f97a54187ebb7",
+      "matches": true
+    },
+    {
+      "file": "src/styles/pixel_palette.css",
+      "http": 200,
+      "bytes": 24582,
+      "gitSha256": "1365873d47a96c6ad7d805c76fd80120f4c593e81e7dd1c224091e0fa7cc9eee",
+      "publicSha256": "1365873d47a96c6ad7d805c76fd80120f4c593e81e7dd1c224091e0fa7cc9eee",
+      "matches": true
+    },
+    {
+      "file": "src/styles/pixel_theme.css",
+      "http": 200,
+      "bytes": 22903,
+      "gitSha256": "2e45c32e98740d679e7c755c0a77187dc3e7b5a743bb5873c72406451b2a7352",
+      "publicSha256": "2e45c32e98740d679e7c755c0a77187dc3e7b5a743bb5873c72406451b2a7352",
+      "matches": true
+    },
+    {
+      "file": "src/styles/pixel_workshop.css",
+      "http": 200,
+      "bytes": 5454,
+      "gitSha256": "9fccd2c526b549f7240bd5074637739c09c89334d91550e996a8612a4ceb4db8",
+      "publicSha256": "9fccd2c526b549f7240bd5074637739c09c89334d91550e996a8612a4ceb4db8",
+      "matches": true
+    },
+    {
+      "file": "src/styles/workshop_flow.css",
+      "http": 200,
+      "bytes": 15324,
+      "gitSha256": "89946cec2349e50cfd4f5009548e92c36e9a1c423ffb46dc3524f42a604a1acc",
+      "publicSha256": "89946cec2349e50cfd4f5009548e92c36e9a1c423ffb46dc3524f42a604a1acc",
+      "matches": true
+    },
+    {
+      "file": "src/systems.js",
+      "http": 200,
+      "bytes": 350668,
+      "gitSha256": "ca35ebd426ad91f2e2deb19163ceba9bfd70083e97e839748eb7689c6a2a5452",
+      "publicSha256": "ca35ebd426ad91f2e2deb19163ceba9bfd70083e97e839748eb7689c6a2a5452",
+      "matches": true
+    },
+    {
+      "file": "src/ui/emplacement_inspection.js",
+      "http": 200,
+      "bytes": 3591,
+      "gitSha256": "4e40a355c71ba5316e71d78e5b6876872e679ccade2327a0fa3bb499b8096020",
+      "publicSha256": "4e40a355c71ba5316e71d78e5b6876872e679ccade2327a0fa3bb499b8096020",
+      "matches": true
+    },
+    {
+      "file": "src/ui/hud.js",
+      "http": 200,
+      "bytes": 83558,
+      "gitSha256": "390a3b4a85fe31eafc54078471e9803786ab4e00c9252fc84213cd3b60c2d1ec",
+      "publicSha256": "390a3b4a85fe31eafc54078471e9803786ab4e00c9252fc84213cd3b60c2d1ec",
+      "matches": true
+    },
+    {
+      "file": "src/ui/workshop_hud.js",
+      "http": 200,
+      "bytes": 27839,
+      "gitSha256": "2dc450c506e9b30a8f486635109ca906916298714090ca94f6d50fe85f93423e",
+      "publicSha256": "2dc450c506e9b30a8f486635109ca906916298714090ca94f6d50fe85f93423e",
+      "matches": true
+    },
+    {
+      "file": "src/ui_system.js",
+      "http": 200,
+      "bytes": 184571,
+      "gitSha256": "208b440eb3faa3896d5692a5c9d7ab1fca4e24f1c0ce29ed503f773cb878165f",
+      "publicSha256": "208b440eb3faa3896d5692a5c9d7ab1fca4e24f1c0ce29ed503f773cb878165f",
+      "matches": true
+    },
+    {
+      "file": "src/utils/math_utils.js",
+      "http": 200,
+      "bytes": 9427,
+      "gitSha256": "48e8801fbf5bd1ac3a7749a4bc9827c077bfd42414631547324fe7ac2676b44b",
+      "publicSha256": "48e8801fbf5bd1ac3a7749a4bc9827c077bfd42414631547324fe7ac2676b44b",
+      "matches": true
+    },
+    {
+      "file": "sw.js",
+      "http": 200,
+      "bytes": 3939,
+      "gitSha256": "4e4c37eb963125aa5b7eac2fbb3e23b6788f1343f5e7af673f310bf5ac4859f2",
+      "publicSha256": "4e4c37eb963125aa5b7eac2fbb3e23b6788f1343f5e7af673f310bf5ac4859f2",
+      "matches": true
+    }
+  ]
+}
