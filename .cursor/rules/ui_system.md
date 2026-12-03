@@ -455,7 +455,7 @@ for (const subsystem of _subsystems) {
 - A stable potion node presents two adjacent, enabled actions: `手动接触封装` and `继续投料（选择符文）`. Continue-feeding only focuses the next consumable rune and does not auto-consume it. Before sealing, the preview remains a black box: stability, paid rune count, and next action are visible; spell-content IDs, runeword IDs, spell type, potion identity, charges, and effect values stay hidden.
 - Fragment scope must be explicit wherever the two economies coexist: `局内碎片（仅本局）` uses the in-run symbol, while `局外符文碎片（跨局保留）` uses the meta-resource symbol. Do not reuse an unlabeled `符文碎片` counter in launcher or settlement copy.
 - Game-over settlement captures its snapshot before `runFragments` is cleared. The harvest section shows four non-interchangeable values: total gained this run, remaining before settlement, configured carry-out eligibility, and the actual meta-resource write, followed by the resulting meta balance.
-- Settlement UX must not redefine business rules. Keep the configured ratio read, `Math.floor(leftover * ratio)`, and the unified `meta_addCurrency(settled)` write unchanged; do not change potion legality, rune formulas, economy multipliers, or the 30% default while adjusting presentation.
+- 终局按配置计算 `Math.floor(leftover * ratio)`，默认比例 30%。生产入口由 `sys_settleRunElementRunes` 一次写入碎片与元素材料，战报按收据显示。写盘失败保留原局与待结算状态，原按钮可重试。单独调用旧 UI 子系统且未接入账号事务时，才使用 `meta_addCurrency` 兼容路径。
 
 ## 放弃本局时收起敌情抽屉
 

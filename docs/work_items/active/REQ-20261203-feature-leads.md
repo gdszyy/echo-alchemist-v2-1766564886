@@ -33,3 +33,7 @@
 | 第一局看不清行动，战斗反馈失真 | 首页提示随所属页面收起，两端都已从空档走到自主开火。治疗者给 99/100 的敌人回复时，显示实际到账的 +1，并能查看来源。[教学](../../design/player-experience/features/onboarding/README.md) · [战场反馈](../../design/player-experience/features/combat/README.md) |
 | 买了是否到账，失败后能否恢复 | 实触购买按钮位移为零，拒写后不扣账，恢复后只扣一次。第 7 回合终局两次拒写后成功，24 局内碎片结转 7，火与冰各一份，重绘、再开、刷新余额相同。[购买](../../design/player-experience/features/commerce/integration-20261204/README.md) · [终局](../../design/player-experience/features/settlement/README.md) |
 | 装拆符文和中断制药是否有效 | 同料两种排列实测 13×4 与 18×1。93 项保存与过渡检查包含首包取消、药剂退款、原弹不增发和连续刷新。普通空档另走到第 12 回合，33 发实弹只得两枚弹跃；受控配方不能当作自然获得率。[构筑](../../design/player-experience/features/builds/README.md) |
+
+2026-12-04，整局主设计与八位功能负责人均已交付。研磨的独立验收覆盖极端投位遮挡、拖动中存档及跨轮还原。主控另从首领前一轮实际打进第 19 和第 40 回合，修复大型运输敌写入五格占地时存档无法读取的问题。两次均能在首领在场时保存、刷新、继续、进研磨台再回战场。本地运行提交为 `0ea6ac6`。15 组相关回归检查通过，存档生命周期检查含新反例共 116 项。Chrome 实测 RTX 4070 / Direct3D 11，Canvas 2D、合成、光栅与 WebGL 均已启用。验证使用桌面浏览器及触屏模拟。玩家理解和长期平衡仍须真人与更多自然局观察。[最终回放](../../design/player-experience/features/evidence/grinding-final.zip) · [研磨独立验收与证据](../../design/player-experience/features/grinding/README.md)
+
+研磨的投口提示在高、中、低画质均显示一至三枚珠的实际位置和编号。控制条使用页面按钮，倾盘按固定物理步还原。新增提示不分配粒子，原有碰撞特效沿用各画质预算。硬件回执记录实际渲染后端，本次没有测量三个画质档的帧率或 CPU 占用变化。[性能规范](../../../.cursor/rules/performance.md)

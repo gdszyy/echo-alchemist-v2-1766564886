@@ -2,7 +2,7 @@
 
 ## 2026-12-03 · 整局机制、成长与功能入口
 
-普通局与教学的实际路径、第一次研磨后的补料条件见[玩家循环与功能入口](docs/design/player-experience/features/README.md)。[功能落地卡](docs/work_items/active/REQ-20261203-feature-leads.md)记录各负责人和实测标准。
+2026-12-04 已把总设计、八条功能线与实玩结果接入本地玩家体验分支。普通局可首发前主动借磨单槽或打开已购三珠包，回原敌阵继续射击。零购买同开局实测从一局仅在首回合加工，变为第 1、4、7 回合加工。核心页面、局内外成长和所有负责人的交付可从这两个入口查看。[玩家循环与功能入口](docs/design/player-experience/features/README.md) · [功能落地卡](docs/work_items/active/REQ-20261203-feature-leads.md)
 
 ## 2026-12-03 · 从首次开火到终局
 
