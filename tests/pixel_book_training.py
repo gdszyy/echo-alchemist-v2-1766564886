@@ -7,6 +7,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 from playwright.sync_api import sync_playwright
+from gpu_chrome import launch_gpu_chrome
 
 
 def png(url):
@@ -137,7 +138,7 @@ if __name__ == '__main__':
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(channel='chrome')
+        browser = launch_gpu_chrome(pw.chromium, channel='chrome')
         results = {name: run(browser, name, {'width': w, 'height': h}, args.url, args.out)
                    for name, w, h in [('mobile',390,844),('desktop',1280,840)]}
         browser.close()

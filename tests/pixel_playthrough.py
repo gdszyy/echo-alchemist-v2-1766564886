@@ -6,6 +6,7 @@ import time
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
+from gpu_chrome import launch_gpu_chrome
 
 
 READ_STATE = """() => {
@@ -98,7 +99,7 @@ def play(args):
     start = time.monotonic()
 
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(args=['--autoplay-policy=no-user-gesture-required'])
+        browser = launch_gpu_chrome(playwright.chromium, args=['--autoplay-policy=no-user-gesture-required'])
         result['browser'] = browser.version
         context = browser.new_context(viewport={'width': width, 'height': height},
                                       device_scale_factor=1, is_mobile=mobile,

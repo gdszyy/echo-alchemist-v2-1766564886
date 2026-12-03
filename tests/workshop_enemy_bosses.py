@@ -5,6 +5,7 @@ import zipfile
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 from playwright.sync_api import sync_playwright
+from gpu_chrome import launch_gpu_chrome
 from workshop_enemy_bodies import OUT, decoded
 
 IDS=['ignis','glacies','mikro','devourer','viridis','tesla','chimera','ouroboros']
@@ -32,7 +33,7 @@ RUN="""async ids=>{
 if __name__=='__main__':
     ap=argparse.ArgumentParser();ap.add_argument('--stage',choices=['before','after'],required=True);ap.add_argument('--archive',type=Path,default=ARCHIVE);args=ap.parse_args()
     with sync_playwright() as pw:
-        b=pw.chromium.launch(channel='chrome',headless=True);p=b.new_page(viewport={'width':420,'height':760},device_scale_factor=2)
+        b=launch_gpu_chrome(pw.chromium, channel='chrome',headless=True);p=b.new_page(viewport={'width':420,'height':760},device_scale_factor=2)
         p.goto('http://127.0.0.1:3002/?art=pixel&nosw',wait_until='domcontentloaded');p.wait_for_function('window.game && game.trainingGround && game.enemyWidth>0')
         if args.stage=='after':
             p.wait_for_function("""async ()=>Boolean((await import('/src/pixel/enemy_boss_plates.js')).getBossPlates({bossType:'ignis'},40,38))""")

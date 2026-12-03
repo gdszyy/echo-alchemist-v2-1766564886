@@ -2,6 +2,7 @@
 import json
 from PIL import Image, ImageDraw
 from playwright.sync_api import sync_playwright
+from gpu_chrome import launch_gpu_chrome
 from workshop_enemy_bodies import OUT, decoded
 
 SHOT="""async tier=>{
@@ -41,7 +42,7 @@ SHOT="""async tier=>{
 if __name__=='__main__':
     results=[];sources=[];labels=[]
     with sync_playwright() as pw:
-        b=pw.chromium.launch(channel='chrome',headless=True)
+        b=launch_gpu_chrome(pw.chromium, channel='chrome',headless=True)
         for quality in ['high','medium','low']:
             page=b.new_page(viewport={'width':420,'height':760},device_scale_factor=2)
             page.goto('http://127.0.0.1:3002/?art=pixel&nosw',wait_until='domcontentloaded')

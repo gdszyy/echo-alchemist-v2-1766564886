@@ -2,6 +2,7 @@
 import argparse
 from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright
+from gpu_chrome import launch_gpu_chrome
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -9,7 +10,7 @@ def main():
     args = parser.parse_args()
     origin = urlsplit(args.url).netloc
     with sync_playwright() as p:
-        browser = p.chromium.launch()
+        browser = launch_gpu_chrome(p.chromium)
         ctx = browser.new_context(ignore_https_errors=True)
         page = ctx.new_page()
         external, bad, requested = [], [], []

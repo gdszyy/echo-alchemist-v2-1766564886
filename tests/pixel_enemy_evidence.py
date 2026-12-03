@@ -8,6 +8,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 from playwright.sync_api import sync_playwright
+from gpu_chrome import launch_gpu_chrome
 
 ROOT = Path(__file__).resolve().parents[1]
 FRAME = """async ({mode,quality}) => {
@@ -154,7 +155,7 @@ def main():
     args=parser.parse_args();args.out.mkdir(parents=True,exist_ok=True)
     font=ImageFont.truetype('segoeui.ttf',13) if Path('C:/Windows/Fonts/segoeui.ttf').exists() else None
     with sync_playwright() as pw:
-        browser=pw.chromium.launch(channel='chrome',headless=True)
+        browser=launch_gpu_chrome(pw.chromium, channel='chrome',headless=True)
         context=browser.new_context(viewport={'width':430,'height':765},device_scale_factor=2,service_workers='block')
         rows=[];states=[]
         modes=[('bitmap','high')]+([('before','high')] if args.baseline_ref else [])+[('pixel','high'),('pixel','low')]

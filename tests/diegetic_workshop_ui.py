@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
+from gpu_chrome import launch_gpu_chrome
 
 
 URL = os.environ.get("ECHO_URL", "http://127.0.0.1:3002/")
@@ -247,10 +248,10 @@ def run() -> int:
 
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(
+        browser = launch_gpu_chrome(
+            playwright.chromium,
             executable_path=CHROME,
             headless=True,
-            args=["--disable-gpu"],
         )
 
         for profile, width, height in VIEWPORTS:

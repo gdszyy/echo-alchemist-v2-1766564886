@@ -55,6 +55,32 @@ async function evaluate(expression) {
     return result.result?.value;
 }
 
+async function verifyAttachedHeadlessGpu() {
+    const version = await (await fetch(new URL('/json/version', listUrl))).json();
+    if (!/HeadlessChrome/i.test(version['User-Agent'])) return;
+    const browserSocket = new WebSocket(version.webSocketDebuggerUrl);
+    try {
+        const gpu = await new Promise((resolve, reject) => {
+            const timeout = setTimeout(() => reject(new Error('Chrome GPU query timed out')), 30000);
+            const finish = callback => value => { clearTimeout(timeout); callback(value); };
+            browserSocket.addEventListener('error', finish(reject), { once: true });
+            browserSocket.addEventListener('open', () => {
+                browserSocket.send(JSON.stringify({ id: 1, method: 'SystemInfo.getInfo' }));
+            }, { once: true });
+            browserSocket.addEventListener('message', event => {
+                const response = JSON.parse(event.data);
+                if (response.id !== 1) return;
+                if (response.error) finish(reject)(new Error(response.error.message));
+                else finish(resolve)(response.result.gpu);
+            });
+        });
+        const probe = fs.readFileSync(new URL('chrome_gpu_probe.js', import.meta.url), 'utf8');
+        console.log('[Chrome GPU]', JSON.stringify(await evaluate(`(${probe})(${JSON.stringify(gpu)})`)));
+    } finally {
+        browserSocket.close();
+    }
+}
+
 async function waitFor(expression, timeout = 60000) {
     const started = Date.now();
     while (Date.now() - started < timeout) {
@@ -93,6 +119,7 @@ function pass(message) {
 }
 
 await send('Runtime.enable');
+await verifyAttachedHeadlessGpu();
 await send('Log.enable');
 await send('Page.enable');
 await send('Emulation.setDeviceMetricsOverride', {

@@ -249,7 +249,8 @@ def paid_rune(browser):
         c.close()
 
 with sync_playwright() as playwright:
-    browser=playwright.chromium.launch(executable_path=str(support.DEFAULT_CHROME),headless=True,args=["--disable-gpu","--no-first-run"])
+    browser = support.launch_gpu_chrome(playwright.chromium, executable_path=str(support.DEFAULT_CHROME),
+                                        headless=True, args=["--no-first-run"])
     try:
         for scenario in (purchase, terminal, legacy, starter, full_sp, consumed, paid_rune):
             if not args.only or scenario.__name__ in args.only:

@@ -7,6 +7,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 from playwright.sync_api import sync_playwright
+from gpu_chrome import launch_gpu_chrome
 
 OUT = Path(__file__).resolve().parents[1] / 'docs/design/workshop-emplacement/enemies'
 CAPTURE = """async stage => {
@@ -71,7 +72,7 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser();parser.add_argument('--stage',choices=['before','after'],default='after')
     parser.add_argument('--url',default='http://127.0.0.1:3002');args=parser.parse_args()
     with sync_playwright() as pw:
-        browser=pw.chromium.launch(channel='chrome',headless=True)
+        browser=launch_gpu_chrome(pw.chromium, channel='chrome',headless=True)
         page=browser.new_page(viewport={'width':420,'height':760},device_scale_factor=2)
         page.goto(args.url+'/?art=pixel&nosw',wait_until='domcontentloaded');page.wait_for_function('window.game && game.enemyWidth>0 && game.trainingGround')
         result=page.evaluate(CAPTURE,args.stage);browser.close()

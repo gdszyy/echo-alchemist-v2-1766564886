@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
+from gpu_chrome import launch_gpu_chrome
 
 READ_FLIGHT = """async () => {
     const {ammoRamp} = await import('/src/pixel/launcher_render.js');
@@ -56,7 +57,7 @@ def main():
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as p:
-        browser = p.chromium.launch()
+        browser = launch_gpu_chrome(p.chromium)
         page = browser.new_page(viewport={'width': 1366, 'height': 900}, ignore_https_errors=True)
         page.goto(args.url, wait_until='domcontentloaded', timeout=90000)
         page.wait_for_function('()=>window.game?.phase==="meta"')

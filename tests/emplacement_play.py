@@ -3,6 +3,7 @@ import argparse
 import json
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+from gpu_chrome import launch_gpu_chrome
 from combat_magazine_play import read_storage
 
 BASE = Path(__file__).parent / 'fixtures/magazine-legacy-v2.json.gz'
@@ -205,7 +206,7 @@ def main():
     args.out.mkdir(exist_ok=True,parents=True)
     record={}
     with sync_playwright() as p:
-        b=p.chromium.launch()
+        b=launch_gpu_chrome(p.chromium)
         for mobile,variant in [(False,False),(True,False),(True,True)]:
             name,recording=exercise(b,args.url,args.out,mobile,variant)
             record[name]=recording

@@ -4,6 +4,7 @@ import base64
 import json
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+from gpu_chrome import launch_gpu_chrome
 
 SCRIPT = """async () => {
     const [icons, art, styles, plans, config, objects, skillGlyphs] = await Promise.all([
@@ -79,7 +80,7 @@ def main():
     args = parser.parse_args()
     args.output.mkdir(exist_ok=True, parents=True)
     with sync_playwright() as p:
-        browser = p.chromium.launch()
+        browser = launch_gpu_chrome(p.chromium)
         page = browser.new_page(ignore_https_errors=True)
         page.goto(args.url, wait_until='domcontentloaded', timeout=90000)
         page.wait_for_function("window.game && document.documentElement.classList.contains('px-kit-ready')", timeout=90000)

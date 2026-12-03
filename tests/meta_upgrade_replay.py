@@ -5,6 +5,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from playwright.sync_api import sync_playwright
+from gpu_chrome import launch_gpu_chrome
 
 
 FILES = ['src/config.js', 'src/meta_upgrades.js', 'src/game_system.js', 'src/game_phase.js',
@@ -22,7 +23,7 @@ def run(url, overlay, output):
         'localStorage': [{'name': ACCOUNT, 'value': json.dumps(account)}]}]}
     results = {}
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(channel='chrome', headless=True)
+        browser = launch_gpu_chrome(pw.chromium, channel='chrome', headless=True)
         ctx = browser.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True,
                                   storage_state=storage, service_workers='block')
         page = ctx.new_page()

@@ -7,6 +7,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 from playwright.sync_api import sync_playwright
+from gpu_chrome import launch_gpu_chrome
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / 'docs/design/workshop-emplacement/shields'
@@ -135,7 +136,7 @@ if __name__=='__main__':
     args=parser.parse_args();labels=['能量','相位','流彩','偏折','金属','活体','低伤硬壳']
     measures=[]
     with sync_playwright() as pw:
-        b=pw.chromium.launch(channel='chrome',headless=True)
+        b=launch_gpu_chrome(pw.chromium, channel='chrome',headless=True)
         for tier in ['high','medium','low']:
             p=b.new_page(viewport={'width':420,'height':760},device_scale_factor=2)
             # Pixel Canvas is the tested runtime. Third-party CDNs can hold DOMContentLoaded on an offline host.

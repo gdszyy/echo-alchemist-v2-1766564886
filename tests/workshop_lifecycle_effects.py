@@ -9,6 +9,7 @@ from urllib.parse import unquote, urlparse
 
 from PIL import Image, ImageDraw
 from playwright.sync_api import sync_playwright
+from gpu_chrome import launch_gpu_chrome
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -365,7 +366,7 @@ def main():
     args.output.mkdir(parents=True, exist_ok=True)
 
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(channel="chrome", headless=True)
+        browser = launch_gpu_chrome(pw.chromium, channel="chrome", headless=True)
         context = browser.new_context(viewport={"width": 900, "height": 700})
         # No dev server is started by this bounded slice; the same-origin routes serve
         # only this checkout's checked-in source through Chromium's browser process.

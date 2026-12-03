@@ -7,6 +7,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 from playwright.sync_api import sync_playwright
+from gpu_chrome import launch_gpu_chrome
 from combat_magazine_play import read_storage
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -208,7 +209,7 @@ def main():
     args=parser.parse_args();OUT.mkdir(parents=True,exist_ok=True)
     records={}
     with sync_playwright() as p:
-        b=p.chromium.launch(channel='chrome',headless=True)
+        b=launch_gpu_chrome(p.chromium, channel='chrome',headless=True)
         cases=[(390,'normal',False)] if args.one else [(390,'normal',False),(375,'normal',False),
             (1366,'normal',False),(390,'twins',False),(390,'nested',False),(375,'normal',True)]
         for w,k,r in cases:

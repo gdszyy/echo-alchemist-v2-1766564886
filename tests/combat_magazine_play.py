@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 from urllib.parse import urlsplit
 from playwright.sync_api import sync_playwright
+from gpu_chrome import launch_gpu_chrome
 
 QUEUE = '() => game.ammoQueue.map(r => ({type:r.type,damage:r.damage,bounce:r.bounce||0,pierce:r.pierce||0,cryo:r.cryo||0,pyro:r.pyro||0,multicast:r.multicast||0,scatter:r.scatter||0}))'
 SHOT = '() => game.projectiles.filter(p => !p.isCopy).map(p => ({damage:p.config.damage,bounce:p.config.bounce||0,pierce:p.config.pierce||0,cryo:p.config.cryo||0,pyro:p.config.pyro||0,multicast:p.config.multicast||0,scatter:p.config.scatter||0,shotId:p.shotId}))'
@@ -27,7 +28,7 @@ def run(args):
     checkpoint = args.checkpoint
     prefix = 'magazine-' + args.mode
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(args=['--autoplay-policy=no-user-gesture-required'])
+        browser = launch_gpu_chrome(pw.chromium, args=['--autoplay-policy=no-user-gesture-required'])
         mobile = args.mode == 'touch'
         context = browser.new_context(viewport={'width':390 if mobile else 1366,'height':844 if mobile else 900},
             is_mobile=mobile, has_touch=mobile,device_scale_factor=1,ignore_https_errors=True,

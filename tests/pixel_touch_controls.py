@@ -5,6 +5,7 @@ from pathlib import Path
 from PIL import Image, ImageChops
 from io import BytesIO
 from playwright.sync_api import sync_playwright
+from gpu_chrome import launch_gpu_chrome
 from combat_magazine_play import read_storage
 
 def spotlight(browser, width, height, url, out):
@@ -41,7 +42,7 @@ def main():
     args=parser.parse_args()
     args.output.mkdir(exist_ok=True,parents=True)
     with sync_playwright() as play:
-        browser=play.chromium.launch()
+        browser=launch_gpu_chrome(play.chromium)
         for width,height in [(390,844),(1366,900)]:
             spotlight(browser,width,height,args.url,args.output)
         ctx=browser.new_context(viewport={'width':390,'height':844},has_touch=True,is_mobile=True,

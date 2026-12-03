@@ -69,6 +69,8 @@
 
 ## 2.5 Dev Server / 本地服务进程管理规范
 
+无头 Chrome 测试必须使用实际硬件 GPU。用项目测试入口读取 Chrome 的实际渲染器和加速状态，失败即退出。Python、Node 和历史脚本重放的入口见 [测试基础设施规范](.cursor/rules/testing.md#31-套件列表)。
+
 > **本地 npm 测试/预览默认端口**：根项目执行 `npm start` 时必须默认使用 `http://localhost:3002`。启动前优先检查 `:3002` 是否已有可复用服务；T2/T3 测试、Puppeteer 和浏览器实机验证默认 URL 均为 `http://localhost:3002`。只有当 3002 被占用且不可复用时，才允许临时换端口，并必须在任务总结中说明原因、端口与关闭方式。
 
 为避免 AI Agent 在开发过程中反复启动 `node dev` / `vite` / `serve` / `http-server` 等本地服务并遗留后台进程，所有 Agent 必须遵守以下规则：

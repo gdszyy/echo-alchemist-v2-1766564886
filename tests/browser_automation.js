@@ -1,6 +1,20 @@
 'use strict';
 
 const fs = require('fs');
+const path = require('path');
+
+const gpuProbe = fs.readFileSync(path.join(__dirname, 'chrome_gpu_probe.js'), 'utf8');
+
+async function checkHeadlessGpu(session, page) {
+    try {
+        const { gpu } = await session.send('SystemInfo.getInfo');
+        const receipt = await page.evaluate(`(${gpuProbe})(${JSON.stringify(gpu)})`);
+        console.info('[Chrome GPU]', JSON.stringify(receipt));
+        return receipt;
+    } finally {
+        await session.detach();
+    }
+}
 
 function tryRequire(name) {
     try {
@@ -81,6 +95,13 @@ function adaptPlaywrightPage(rawPage) {
 }
 
 async function createBrowserSession({ headless, defaultViewport }) {
+    const args = ['--no-sandbox', '--disable-setuid-sandbox', '--disable-web-security'];
+    const ignoreDefaultArgs = [];
+    if (headless) {
+        args.push('--enable-gpu', '--disable-software-rasterizer');
+        if (process.platform === 'win32') args.push('--use-gl=angle', '--use-angle=d3d11');
+        ignoreDefaultArgs.push('--enable-unsafe-swiftshader', '--disable-gpu');
+    }
     const puppeteer = tryRequire('puppeteer');
     let puppeteerLaunchError = null;
     if (puppeteer) {
@@ -88,10 +109,12 @@ async function createBrowserSession({ headless, defaultViewport }) {
         try {
             browser = await puppeteer.launch({
                 headless: headless ? 'new' : false,
-                args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-web-security'],
+                args,
+                ignoreDefaultArgs,
                 defaultViewport,
             });
             const page = await browser.newPage();
+            if (headless) await checkHeadlessGpu(await browser.target().createCDPSession(), page);
             return {
                 browser,
                 page,
@@ -114,8 +137,13 @@ async function createBrowserSession({ headless, defaultViewport }) {
 
     const launchOptions = {
         headless: !!headless,
-        args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-web-security'],
+        args,
+        ignoreDefaultArgs,
     };
+    if (headless && process.platform === 'win32') {
+        const installedChrome = findChromeExecutable();
+        if (installedChrome) launchOptions.executablePath = installedChrome;
+    }
     let browser;
     try {
         browser = await playwright.chromium.launch(launchOptions);
@@ -128,6 +156,14 @@ async function createBrowserSession({ headless, defaultViewport }) {
     }
     const context = await browser.newContext({ viewport: defaultViewport });
     const rawPage = await context.newPage();
+    if (headless) {
+        try {
+            await checkHeadlessGpu(await browser.newBrowserCDPSession(), rawPage);
+        } catch (error) {
+            await browser.close();
+            throw error;
+        }
+    }
     return {
         browser,
         context,

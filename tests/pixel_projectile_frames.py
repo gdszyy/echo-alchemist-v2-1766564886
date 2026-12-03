@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
+from gpu_chrome import launch_gpu_chrome
 
 
 PROBE = """async () => {
@@ -207,7 +208,7 @@ def main():
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as p:
-        browser = p.chromium.launch(args=['--enable-unsafe-swiftshader'] if args.pixi_js else [])
+        browser = launch_gpu_chrome(p.chromium)
         page = browser.new_page()
         # Blank same-origin document keeps unrelated scene pixels out of the measurements.
         page.route('**/__projectile_probe', lambda route: route.fulfill(content_type='text/html', body='<html></html>'))

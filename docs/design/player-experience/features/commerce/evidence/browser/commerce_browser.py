@@ -30,6 +30,9 @@ from urllib.parse import unquote, urlsplit
 
 from playwright.sync_api import sync_playwright
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[7] / "tests"))
+from gpu_chrome import launch_gpu_chrome
+
 
 URL = "http://localhost:3002/"
 ORIGIN = "http://localhost:3002"
@@ -1824,10 +1827,11 @@ def main() -> int:
     source_digests = commerce_source_digests(root)
     cases = []
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(
+        browser = launch_gpu_chrome(
+            playwright.chromium,
             executable_path=str(args.chrome),
             headless=True,
-            args=["--disable-gpu", "--no-first-run"],
+            args=["--no-first-run"],
         )
         try:
             version = browser.version

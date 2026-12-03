@@ -8,6 +8,7 @@ import argparse
 import json
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+from gpu_chrome import launch_gpu_chrome
 from combat_magazine_play import read_storage
 
 
@@ -149,6 +150,6 @@ if __name__ == '__main__':
     args = parser.parse_args()
     args.evidence.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch()
+        browser = launch_gpu_chrome(playwright.chromium)
         run(browser, args.url, args.evidence)
         browser.close()

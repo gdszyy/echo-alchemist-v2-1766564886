@@ -7,6 +7,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 from playwright.sync_api import sync_playwright
+from gpu_chrome import launch_gpu_chrome
 
 ROOT=Path(__file__).resolve().parents[1]
 OUT=ROOT/'docs/design/diegetic-combat-ui/vitality'
@@ -168,7 +169,7 @@ def run():
     OUT.mkdir(exist_ok=True,parents=True)
     report={}; every=[]
     with sync_playwright() as pw:
-        browser=pw.chromium.launch(channel='chrome',headless=True)
+        browser=launch_gpu_chrome(pw.chromium, channel='chrome',headless=True)
         for old in [True,False]:
             p=start(browser,old);states= p.evaluate(DETACHED);part={}
             for t,frames in states.items():

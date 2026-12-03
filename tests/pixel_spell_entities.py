@@ -7,6 +7,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 from playwright.sync_api import sync_playwright
+from gpu_chrome import launch_gpu_chrome
 
 PROBE = """async (quality) => {
     let seed=67;
@@ -179,7 +180,7 @@ def main():
     args.output.mkdir(parents=True,exist_ok=True)
     report=[]
     with sync_playwright() as p:
-        browser=p.chromium.launch()
+        browser=launch_gpu_chrome(p.chromium)
         for tier in ('high','medium','low'):
             context=browser.new_context(viewport={'width':430,'height':765},service_workers='block')
             page=context.new_page()

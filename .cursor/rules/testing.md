@@ -94,6 +94,10 @@
 
 ### 3.1 套件列表
 
+本项目无头 Chrome 测试使用硬件 GPU。Python 用例从 `tests/gpu_chrome.py` 导入 `launch_gpu_chrome`，Node 套件使用 `tests/browser_automation.js`。Windows 通过 ANGLE 的 Direct3D 11 后端启动。每次启动先在空白页创建硬件 WebGL 上下文，向浏览器查询实际渲染器、Canvas 2D 与合成状态；检查失败就关闭该测试浏览器。测试结束时关闭自己启动的浏览器。
+
+`python tests/gpu_chrome.py` 可以单独核对本机。重放使用同步 Playwright 的历史脚本时，执行 `python tests/gpu_chrome.py <脚本路径> <原参数>`。标准错误的 `[Chrome GPU]` 行给出本次设备与各项状态；可将 `ECHO_GPU_RECEIPT` 设为证据文件路径另存。只记录了启动参数的历史运行保留原测试范围。
+
 | 套件名 | 用例数 | 主要断言 |
 |--------|--------|---------|
 | `smoke` | 5 | 游戏加载、试炼场进入、DOM 渲染、relic 分类存在 |

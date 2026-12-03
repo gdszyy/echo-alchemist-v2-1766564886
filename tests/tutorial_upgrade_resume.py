@@ -5,6 +5,7 @@ import mimetypes
 from pathlib import Path
 from urllib.parse import urlsplit, unquote
 from playwright.sync_api import sync_playwright
+from gpu_chrome import launch_gpu_chrome
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--url', default='http://localhost:3002/')
@@ -19,7 +20,7 @@ result={}
 errors=[]
 
 with sync_playwright() as pw:
-    browser=pw.chromium.launch(channel='chrome',headless=True)
+    browser=launch_gpu_chrome(pw.chromium, channel='chrome',headless=True)
     ctx=browser.new_context(viewport={'width':390,'height':844},has_touch=True,is_mobile=True,service_workers='block',
         storage_state={'cookies':[],'origins':[{'origin':base,'localStorage':[{'name':'echo_alchemist_save',
         'value':json.dumps({'tutorialCompleted':True,'resources':{'rune_scatter':2,'rune_pierce':3}})}]}]})

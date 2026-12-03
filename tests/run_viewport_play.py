@@ -5,6 +5,7 @@ import subprocess
 from functools import partial
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+from gpu_chrome import launch_gpu_chrome
 from combat_magazine_play import read_storage
 
 PORTRAIT = {'width': 390, 'height': 844}
@@ -24,7 +25,7 @@ def run(url, output):
     record = {'errors': []}
     legacy = Path(__file__).parent / 'fixtures/magazine-legacy-v2.json.gz'
     with sync_playwright() as p:
-        b = p.chromium.launch()
+        b = launch_gpu_chrome(p.chromium)
         for build in ('before', 'after'):
             ctx = b.new_context(viewport=PORTRAIT, has_touch=True, is_mobile=True,
                                 ignore_https_errors=True, storage_state=read_storage(legacy, url))

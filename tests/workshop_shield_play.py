@@ -12,6 +12,7 @@ import zipfile
 
 from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageSequence
 from playwright.sync_api import sync_playwright
+from gpu_chrome import launch_gpu_chrome
 from combat_magazine_play import read_storage
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -301,7 +302,7 @@ def main():
         print('Verified 283 archive objects; extracted four actual playback frames.')
         return
     with sync_playwright() as pw:
-        browser=pw.chromium.launch(channel='chrome',headless=True)
+        browser=launch_gpu_chrome(pw.chromium, channel='chrome',headless=True)
         if args.stage=='after' and not all((OUT/name).is_file() for name in ('before-readings.json','before-motion.gif')):
             read_probe(browser,args.url,'before')
         read_probe(browser,args.url,args.stage)
