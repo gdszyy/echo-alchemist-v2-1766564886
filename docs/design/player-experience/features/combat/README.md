@@ -26,6 +26,8 @@
 
 16 种魔像、8 位首领、贴体盾和炮膛的原有绘制与资源保持；没有新图像资产。性能自适应影响：high / medium / low 的必要端点均为每实体至多两种固定短刻，只使用固定次数 `fillRect`，不加发光、渐变或粒子；`CONFIG.performance.healingFeedbackFrames=22`，装饰线受 `healingLinkLimit=2` 与各档 `affixSkillVFXLimit` 双重限制。本轮不是目标真机帧率基准测试。
 
-复现时将压缩包解到对应源码目录的 `tmp/codex/REQ-20261203-feature-leads/combat/`。安装 Python Playwright 和 Pillow 后，运行 `python matrix.py`、`python visual.py`、`python blast.py`，以及 `python formation_regression.py --installed --url http://localhost:3002/`。脚本通过浏览器路由响应本地文件，无需启动服务，也不连接正式账号。基线反例须在 `290bb04` 源码下运行 `probe.py --baseline` 或 `blast.py --baseline`。原始 JSON、连续帧和输入记录均随包保留。
+用无头 Chrome 复跑前，在当前项目根目录的 PowerShell 取得硬件启动器路径 `$gpuRunner=(Resolve-Path tests/gpu_chrome.py).Path`，再进入脚本规定的工作目录。每次启动会核对实际渲染器。
+
+复现时将压缩包解到对应源码目录的 `tmp/codex/REQ-20261203-feature-leads/combat/`。安装 Python Playwright 和 Pillow 后，运行 `python -X utf8 $gpuRunner matrix.py`、`python -X utf8 $gpuRunner visual.py`、`python -X utf8 $gpuRunner blast.py`，以及 `python -X utf8 $gpuRunner formation_regression.py --installed --url http://localhost:3002/`。脚本通过浏览器路由响应本地文件，无需启动服务，也不连接正式账号。基线反例须在 `290bb04` 源码下运行 `probe.py --baseline` 或 `blast.py --baseline`。原始 JSON、连续帧和输入记录均随包保留。
 
 **非作者独立复验通过。** 来源列号、离场标记、所选目标连线优先级以及低预算空测已在初审后修正并复验。21 个用例中的 16 条有效记录逐笔与 HP 增量相符，真实队列占满 12/12 时的 1.5 HP 与端点仍保留。[独立验收报告](evidence/review.md) 已保留初审反例及最终判定。源码交付与被审候选的九个运行文件逐字节相等。没有真人首次辨认测试、真机触感、完整无障碍或线上发布结论。当前交付给整局体验主对话作本地集成；用户业务接受与线上发布分别由用户决定。

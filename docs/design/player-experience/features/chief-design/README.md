@@ -180,9 +180,11 @@
 | 实际进台轮、决策与飞行停留、旧版和候选的开局差异 | `grinding/natural-base-20261203/run.json`、`grinding/natural-final-20261203/run.json`；原发行三档完整事件另见项目的 [resource-window.zip](../../evidence/resource-window.zip) |
 | 方法版本、独立审阅和受控实验边界 | `methods/source.json` 及各专业体系原名册；`independent/设计证据审阅.md`、`independent/replay.py`；`chief-design/physical_pair.py`、`physical-pair.js`、`summarize_pairs.py` |
 
+用无头 Chrome 复跑前，在当前项目根目录的 PowerShell 取得硬件启动器路径 `$gpuRunner=(Resolve-Path tests/gpu_chrome.py).Path`，再进入脚本规定的工作目录。每次启动会核对实际渲染器。
+
 - **机制诊断。** 按 `design-game-systems` 的信息、决策时点、反馈三问选择“可存的主动入口”。`game-design` 0.1.0 只在其原项目范围获验证。本项目另用普通轨迹、对照和具体反例立证。出处为本机能力库。[游戏系统设计方法、专业体系名册 game-design](evidence.zip)
 - **资源与概率。** 所查名册中，通用游戏经济的可用方法嵌在候选专家 `game-economy-designer` 0.1.0。同一资金源、消费点、局末余额与机会成本导出第 2、5 节。钉盘设计/概率共用候选体系 `pachinko-board-design` 0.1.0（索引对象 1.0.0）。试验按器件职责区分“碰到”和“对战造成后果”，布局配对、留出新种子、统计到盘。它直接导致撤回 y=72 并重测。没有另建经济总设计。[经济专家名册、钉盘体系名册](evidence.zip)
 - **渐进教学。** 候选体系 `progressive-tutoring` 0.1.0 把知识区分为不可逆操作前必须知道、遇到时才需要、可主动查阅。于是投前告诉玩家消耗对象与到期轮，碰钉时只反馈本次命中，词条全表留图鉴。用第二次无提示命中及说明来检验毕业。[渐进教学体系名册](evidence.zip) · [本项目教学线的基线输入](../onboarding/README.md)
-- **复算路径。** 将同目录证据包解压后，在包内 `chief-design/` 运行 `python opportunity_model.py` 重算七种机会日程、三种消费策略和 22 项边界断言（含 80 次反复读档）。`python physical_pair.py --kind stock` 与 `--kind guided` 共用种子 3101～3124。最终入口先以 `--kind inlet` 跑回原 24 盘隔离几何变化，再用 `--kind inlet --holdout` 分别配 `--beads 1`、`--beads 3`。32 个种子由 `random.Random(120304).sample(range(2**30),32)` 固定。然后 `python physical_pair.py --early-check` 用原档护盾规格重打。每组 A/A 重放首盘，每次出手均核对只消耗一个弹槽。单珠两枚中性陪测弹、固定直瞄与固定局部战斗窗均可从脚本恢复。需要系统 Chrome、Python 与 Playwright，游戏由本地 Git 对象离线响应，无须启动服务。[浏览器复跑、逐盘统计与反例、统计复算](evidence.zip)
+- **复算路径。** 将同目录证据包解压后，在包内 `chief-design/` 运行 `python opportunity_model.py` 重算七种机会日程、三种消费策略和 22 项边界断言（含 80 次反复读档）。`python -X utf8 $gpuRunner physical_pair.py --kind stock` 与 `--kind guided` 共用种子 3101～3124。最终入口先以 `--kind inlet` 跑回原 24 盘隔离几何变化，再用 `--kind inlet --holdout` 分别配 `--beads 1`、`--beads 3`。32 个种子由 `random.Random(120304).sample(range(2**30),32)` 固定。然后 `python -X utf8 $gpuRunner physical_pair.py --early-check` 用原档护盾规格重打。每组 A/A 重放首盘，每次出手均核对只消耗一个弹槽。单珠两枚中性陪测弹、固定直瞄与固定局部战斗窗均可从脚本恢复。需要系统 Chrome、Python 与 Playwright，游戏由本地 Git 对象离线响应，无须启动服务。[浏览器复跑、逐盘统计与反例、统计复算](evidence.zip)
 
 交付前在空目录解压本包，重新跑了机会账、32 盘单珠、32 盘三珠、相同两组盘的早段护盾对照和逐盘统计。六份输出逐项与包中底表相符。独立审阅另行覆盖旧版路径、首版物理回放与最终留出底表，指出早段敌情和三珠承诺两项限制。整合后的新增入口、账号结转、跨轮实射与真人读懂分别由对应实现和独立验收者核实。M1 由主控复核登记，线上发布另行授权。[各功能线事实与接口快照](evidence.zip) · [需求与主控验收职责](../../../../work_items/active/REQ-20261203-feature-leads.md)

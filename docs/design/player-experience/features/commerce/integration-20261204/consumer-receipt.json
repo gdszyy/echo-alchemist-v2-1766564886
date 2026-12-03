@@ -1,0 +1,14 @@
+[
+  {
+    "consumer": "src/ui/shop.js",
+    "candidate": "C:\\Users\\Administrator\\.codex\\worktrees\\echo-player-experience\\echo-alchemist-v2-1766564886\\tmp\\codex\\REQ-20261203-feature-leads\\commerce\\integration-recheck\\impl\\snapshot\\src\\ui\\shop.js",
+    "byteEqual": false,
+    "textEqual": true
+  },
+  {
+    "consumer": "src/ui_system.js",
+    "candidate": "C:\\Users\\Administrator\\.codex\\worktrees\\echo-player-experience\\echo-alchemist-v2-1766564886\\tmp\\codex\\REQ-20261203-feature-leads\\commerce\\integration-recheck\\impl\\purchase-rollback\\snapshot\\src\\ui_system.js",
+    "byteEqual": false,
+    "textEqual": true
+  }
+]

@@ -1,0 +1,207 @@
+{
+  "roundInSave": 7,
+  "seed": 20261203,
+  "setup": "One last shot; enemy centre 708, line 733, shield 0. Other slots unchanged.",
+  "errors": [],
+  "beforeFusion": [
+    "rune_pyro_1",
+    "rune_pierce_1"
+  ],
+  "fusion": {
+    "ok": true,
+    "message": "已融合 穿刺符文 → 钉板将赋予 1 颗 pierce 钉子",
+    "element": "pierce",
+    "count": 1
+  },
+  "afterFusion": {
+    "inventory": [
+      "rune_pyro_1"
+    ],
+    "socket": "rune_cryo_1",
+    "fusion": "rune_pierce_1"
+  },
+  "walletBefore": {
+    "rune_fragments": 0,
+    "rune_pyro": 0,
+    "rune_cryo": 0,
+    "rune_pierce": 0
+  },
+  "before": {
+    "round": 7,
+    "phase": "combat",
+    "ammo": 1,
+    "shield": 0,
+    "enemies": [
+      {
+        "type": "normal",
+        "x": 408.3333333333333,
+        "y": 708,
+        "hp": 7
+      }
+    ],
+    "line": 733,
+    "balance": 0,
+    "runFragments": 24
+  },
+  "failed": {
+    "text": "防线失守\n\n第 7 回合，从左数第 6 列的普通魔像越过了防线。\n\n回合历程\n共 7 回合\nR1\nR2\nR3\nR4\nR5\nR6\nR7\n起始\n普通回合\n小首领\n大首领\n失守回合\n本局统计\n0\n已记录伤害（旧档）\n0\n击杀数\n选用遗物 (0)\n本局未获得遗物\n最后一轮配备的弹药\n基础弹 · 基础伤害 3 · 单发\n本局收获\n24\n本局获得 · 局内碎片（仅本局）\n24\n结算前剩余 · 局内碎片（仅本局）\n7\n30% 可带出 · 局外符文碎片（跨局保留）\n待结算\n局外符文碎片\n局外元素材料\n待结算\n结束时持有的符文 (2)\n寒冰符文\n已装备 · Lv.1\n烈焰符文\n背包 · Lv.1\n\n奖励保存失败。请恢复浏览器存储空间，然后重试结算。\n\n重试结算",
+    "wallet": {
+      "rune_fragments": 0,
+      "rune_pyro": 0,
+      "rune_cryo": 0,
+      "rune_pierce": 0
+    },
+    "saved": true,
+    "blockedWrites": 2
+  },
+  "successfulWrites": 1,
+  "end": {
+    "round": 7,
+    "phase": "gameover",
+    "ammo": 0,
+    "shield": 0,
+    "enemies": [
+      {
+        "type": "normal",
+        "x": 408.3333333333333,
+        "y": 714,
+        "hp": 7
+      }
+    ],
+    "line": 733,
+    "balance": 7,
+    "wallet": {
+      "rune_fragments": 7,
+      "rune_pyro": 1,
+      "rune_cryo": 1,
+      "rune_pierce": 0
+    },
+    "hasRunSave": false
+  },
+  "visibleResult": "防线失守\n\n第 7 回合，从左数第 6 列的普通魔像越过了防线。\n\n回合历程\n共 7 回合\nR1\nR2\nR3\nR4\nR5\nR6\nR7\n起始\n普通回合\n小首领\n大首领\n失守回合\n本局统计\n0\n已记录伤害（旧档）\n0\n击杀数\n选用遗物 (0)\n本局未获得遗物\n最后一轮配备的弹药\n基础弹 · 基础伤害 3 · 单发\n本局收获\n24\n本局获得 · 局内碎片（仅本局）\n24\n结算前剩余 · 局内碎片（仅本局）\n7\n30% 可带出 · 局外符文碎片（跨局保留）\n+7\n已结算 · 局外符文碎片（跨局保留）\n结算后持有 7\n实际到账 · 局外元素材料\n火焰符文 +1\n冰霜符文 +1\n结束时持有的符文 (2)\n寒冰符文\n已装备 · Lv.1\n烈焰符文\n背包 · Lv.1\n\n新一局保留局外资源与永久升级，重新选择遗物、制作弹药和收集局内符文。\n\n前往商店\n再来一局\n返回首页",
+  "elementReceiptText": "实际到账 · 局外元素材料\n火焰符文 +1\n冰霜符文 +1",
+  "fragmentReceiptText": "+7\n已结算 · 局外符文碎片（跨局保留）\n结算后持有 7",
+  "receipt": {
+    "runId": "legacy-1796268332694-7-0",
+    "round": 7,
+    "outcome": "defeat",
+    "credited": [
+      {
+        "resourceId": "rune_pyro",
+        "count": 1
+      },
+      {
+        "resourceId": "rune_cryo",
+        "count": 1
+      }
+    ],
+    "total": 2,
+    "fragmentsCredited": 7,
+    "fragmentBalanceAfter": 7
+  },
+  "presentationChecks": {
+    "missing": true,
+    "zero": true
+  },
+  "redraw": {
+    "wallet": {
+      "rune_fragments": 7,
+      "rune_pyro": 1,
+      "rune_cryo": 1,
+      "rune_pierce": 0
+    },
+    "sameText": true,
+    "balance": 7
+  },
+  "newRunBeforeRelic": {
+    "fragments": 0,
+    "runes": 0
+  },
+  "restart": {
+    "round": 1,
+    "phase": "gathering",
+    "ammo": 0,
+    "shield": 0,
+    "enemies": [
+      {
+        "type": "normal",
+        "x": 71.66666666666666,
+        "y": 71.66666666666666,
+        "hp": 9
+      },
+      {
+        "type": "normal",
+        "x": 206.33333333333331,
+        "y": 71.66666666666666,
+        "hp": 7
+      },
+      {
+        "type": "normal",
+        "x": 139,
+        "y": 139,
+        "hp": 8
+      },
+      {
+        "type": "normal",
+        "x": 273.6666666666667,
+        "y": 139,
+        "hp": 9
+      },
+      {
+        "type": "normal",
+        "x": 71.66666666666666,
+        "y": 139,
+        "hp": 8
+      },
+      {
+        "type": "normal",
+        "x": 341,
+        "y": 139,
+        "hp": 9
+      },
+      {
+        "type": "elite",
+        "x": 71.66666666666666,
+        "y": 206.33333333333331,
+        "hp": 13
+      },
+      {
+        "type": "elite",
+        "x": 139,
+        "y": 206.33333333333331,
+        "hp": 15
+      },
+      {
+        "type": "elite",
+        "x": 206.33333333333331,
+        "y": 206.33333333333331,
+        "hp": 14
+      },
+      {
+        "type": "elite",
+        "x": 408.3333333333333,
+        "y": 206.33333333333331,
+        "hp": 6
+      }
+    ],
+    "line": 733,
+    "balance": 7,
+    "wallet": {
+      "rune_fragments": 7,
+      "rune_pyro": 1,
+      "rune_cryo": 1,
+      "rune_pierce": 0
+    },
+    "runFragments": 24
+  },
+  "callsBeforeReload": 3,
+  "afterReload": {
+    "balance": 7,
+    "wallet": {
+      "rune_fragments": 7,
+      "rune_pyro": 1,
+      "rune_cryo": 1,
+      "rune_pierce": 0
+    }
+  }
+}

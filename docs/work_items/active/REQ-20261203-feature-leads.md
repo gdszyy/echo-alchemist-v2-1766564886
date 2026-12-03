@@ -15,6 +15,21 @@
 
 用户追加指定 Astra Max 主设计。由「整局玩法总设计」一人裁定全游戏机制、成长与研磨规则。「整局机制与成长」CEO 负责盘点现状、核实资源账和协调接入。功能 CEO 的本地实现采用主设计给出的专业判定；研磨频率、体验与数值取舍由团队论证决定，无须用户替设计师挑选。主设计的阶段结论写入本需求临时目录的 chief-design/interface.md，正本位于 docs/design/player-experience/features/chief-design/README.md。
 
+## 负责人对话
+
+[整局玩法总设计](codex://threads/01a23c66-e069-7113-8e79-a97b3410d2d6) · [机制与成长](codex://threads/01a23c58-fdc0-7e11-962b-ab6be939568e) · [页面与入口](codex://threads/01a23c5a-04ce-78e2-a203-9e7d5e09fab9) · [研磨](codex://threads/01a23c59-cf2a-7e02-920a-3e218340a5ca) · [商店](codex://threads/01a23c5c-fb7f-7331-b3f1-218293074d00) · [战报](codex://threads/01a23c5d-c1cb-7cc1-915e-c8b0bee1ee54) · [教学](codex://threads/01a23c5d-c1cd-7cd0-9caa-48bedfd7f0f9) · [战斗](codex://threads/01a23c5a-1827-7333-9777-c4e951172d1c) · [构筑](codex://threads/01a23c66-acdc-7d41-a46c-78e34cb88c9e)
+
 页面负责人拥有公共入口，研磨负责人拥有台内操作、比较装填及机会规则的实现，商店负责人拥有交易，构筑负责人拥有符文与药剂，战场负责人拥有局内敌情，教学与终局各自维护自己的提示。涉及共享函数由主对话整合独立补丁。各功能负责人核实原有修复后，只对有实证的缺口及本轮明确要求的设计实施改动。
 
 研磨频率比较当前包触发和更常见的可选机会，同时测决策、耗时、下一轮弹药/战局与资源重复领取。主设计论证并选定本地方案，整合后的运行时改动和玩家旅程由不同于作者的人员验收。真机手感、真人辨认和全局胜率需要相应的人与样本。
+
+## 本地整合与实测
+
+| 玩家问题 | 实测结果 |
+| --- | --- |
+| 一局怎样成长，哪些能留到下一局 | 总设计定下三个时间跨度。投珠改变一发，符文、技能、药剂与三珠包塑造本局，终局结转和工坊升级作用于后续新局。普通、教学、试炼的入口、资源与终点均有实走记录。[整局设计](../../design/player-experience/features/chief-design/README.md) |
+| 找不到入口，返回会不会丢进度 | 桌面与窄触屏覆盖 20 条路径、149 项断言及 178 个界面状态，包含保留旧弹、保存回首页、继续原局和取消预约后继续开火。[页面图和原始证据](../../design/player-experience/features/navigation/README.md) |
+| 改完研磨会不会影响下一战 | 同开局零购买，两版到第八回合都实射 21 次，实际加工由一次变成三次。受控实射将同一敌人从 1000 血打到 985、997、994，换新两臂在第六回合恢复原匣。[自然路线](../../design/player-experience/features/evidence/natural-grinding.zip) · [七条受控路线](../../design/player-experience/features/evidence/grinding-battle.zip) |
+| 第一局看不清行动，战斗反馈失真 | 首页提示随所属页面收起，两端都已从空档走到自主开火。治疗者给 99/100 的敌人回复时，显示实际到账的 +1，并能查看来源。[教学](../../design/player-experience/features/onboarding/README.md) · [战场反馈](../../design/player-experience/features/combat/README.md) |
+| 买了是否到账，失败后能否恢复 | 实触购买按钮位移为零，拒写后不扣账，恢复后只扣一次。第 7 回合终局两次拒写后成功，24 局内碎片结转 7，火与冰各一份，重绘、再开、刷新余额相同。[购买](../../design/player-experience/features/commerce/integration-20261204/README.md) · [终局](../../design/player-experience/features/settlement/README.md) |
+| 装拆符文和中断制药是否有效 | 同料两种排列实测 13×4 与 18×1。93 项保存与过渡检查包含首包取消、药剂退款、原弹不增发和连续刷新。普通空档另走到第 12 回合，33 发实弹只得两枚弹跃；受控配方不能当作自然获得率。[构筑](../../design/player-experience/features/builds/README.md) |

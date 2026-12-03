@@ -12,9 +12,11 @@
 
 ## 配方数据与复现
 
-终局用最后一轮进入战斗时保存的配方队列。换弹顺序和逐发战果不从本字段反推。若未来从待瞄状态原地回到研磨台并在首发前装填，装填入口要同步该战斗快照。没有配方的旧档明确显示缺失。战报重绘读取终局快照，奖励仍由终局入口发放。
+终局使用最后一轮进入战斗时保存的配方队列。玩家在首发前从战场进入研磨台时，成功装填会同步本轮战斗快照；若写盘失败，保留原队列和比较界面。旧档缺少配方时，战报明确显示该记录缺失。重绘战报只读取终局快照，到账由终局入口负责。
 
-解开 [浏览器证据](browser-evidence.zip)。在仓库根目录运行包内的 Python 脚本，需 Playwright 与本机 Chrome。设置 PowerShell 环境变量 `FIRST_RUN_FINISH=1` 后运行 `python natural-defend.py mobile-repeat-win http://127.0.0.1:3002/` 或 `python natural-miss.py desktop-loss http://127.0.0.1:3002/`。脚本用 Playwright 文件路由，无需服务。自然配方与波次有随机性，输入原始记录与截图随包保存。固定旧档复跑为 `python replay-breach.py --local --expect-correct --url http://127.0.0.1:3002/ --out <输出目录>`。复验可再运行 `node tests/validate_launcher_settlement_ux.mjs`。两条自然回放先核对配方和账目，之后对标题说明增加了纯色背景并简化了胜利说明与「单发」字样，同档普通旧档复跑用于核对最终显示。
+用无头 Chrome 复跑前，在当前项目根目录的 PowerShell 取得硬件启动器路径 `$gpuRunner=(Resolve-Path tests/gpu_chrome.py).Path`，再进入脚本规定的工作目录。每次启动会核对实际渲染器。
+
+解开 [浏览器证据](browser-evidence.zip)。在仓库根目录运行包内的 Python 脚本，需 Playwright 与本机 Chrome。设置 PowerShell 环境变量 `FIRST_RUN_FINISH=1` 后运行 `python -X utf8 $gpuRunner natural-defend.py mobile-repeat-win http://127.0.0.1:3002/` 或 `python -X utf8 $gpuRunner natural-miss.py desktop-loss http://127.0.0.1:3002/`。脚本用 Playwright 文件路由，无需服务。自然配方与波次有随机性，输入原始记录与截图随包保存。固定旧档复跑为 `python -X utf8 $gpuRunner replay-breach.py --local --expect-correct --url http://127.0.0.1:3002/ --out <输出目录>`。复验可再运行 `node tests/validate_launcher_settlement_ux.mjs`。两条自然回放先核对配方和账目，之后对标题说明增加了纯色背景并简化了胜利说明与「单发」字样，同档普通旧档复跑用于核对最终显示。
 
 ## 局外材料到账
 
@@ -22,8 +24,10 @@
 
 受控 R7 样本以火焰符文在背包、冰霜符文在基座、穿透符文由游戏的融合逻辑实际扣除开局。最后一发实际越线后，局外钱包从四项全零变为火焰 1、冰霜 1、穿透 0、碎片 7。战报显示两项元素和 +7。两次重绘、重开、刷新后的钱包一致。新局选遗物前背包与局内碎片均为空。
 
-[跨局回执取证](receipt-replay.zip) 包含浏览器脚本、实际回执与钱包轨迹、页面截图和测试时的商务文件哈希。先整合商务的终局钩子，再从仓库根目录运行 `python replay-commerce-settlement.py --local --expect-correct --url http://127.0.0.1:3002/ --out <输出目录>`。重绘只读取终局快照中的 `elementRuneSettlement`。商务在结算钩子中把碎片和元素一起写入钱包。
+[跨局回执取证](receipt-replay.zip) 包含浏览器脚本、实际回执与钱包轨迹、页面截图和测试时的商务文件哈希。先整合商务的终局钩子，再从仓库根目录运行 `python -X utf8 $gpuRunner replay-commerce-settlement.py --local --expect-correct --url http://127.0.0.1:3002/ --out <输出目录>`。重绘只读取终局快照中的 `elementRuneSettlement`。商务在结算钩子中把碎片和元素一起写入钱包。
 
 ### 保存失败时
 
 账号写盘失败后，战报显示「待结算」，并提示恢复浏览器存储后点「重试结算」。待结算页仅提供重试，保留当局资源与安全存档。重试沿用原局的商务事务，取得成功回执后才恢复离场按钮并清除旧局存档。没有回执字段的旧战报显示缺少记录，成功回执的零到账显示为 0。
+
+整合版由独立测试者用 RTX 4070 重放了同一份 R7 旧档。连续两次写盘失败时，账号仍为零，原局的 24 碎片可恢复。恢复写入后只到账一次，得到 7 碎片、1 火、1 冰；已经消耗的穿透符文到账 0。战报重绘、再开与刷新后的钱包一致。[逐步钱包与战报原文](settlement-retry.json) · [无头 Chrome 的实际渲染器](../evidence/chrome-gpu.json)

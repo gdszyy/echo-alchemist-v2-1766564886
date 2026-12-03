@@ -1,0 +1,11 @@
+{
+  "rawAutomaticPasses": 24,
+  "accepted": 23,
+  "rejected": [
+    "failure displays readable failure message"
+  ],
+  "reason": "The failure text was reported in DOM, but absent in the captured pixels. The opaque shop is above the toast.",
+  "screenshot": "touch-keyboard-gpu/refused.png",
+  "mechanism": "index.html #toast z-index 200, #phase-shop z-index 300",
+  "status": "FAIL"
+}

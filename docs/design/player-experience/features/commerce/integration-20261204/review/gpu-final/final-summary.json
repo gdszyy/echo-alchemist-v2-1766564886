@@ -1,0 +1,50 @@
+{
+  "decision": "PASS",
+  "formalPurchase": {
+    "pass": 10,
+    "total": 10
+  },
+  "originalTouchKeyboard": {
+    "rawPass": 24,
+    "total": 24,
+    "independentPass": 23,
+    "falseGreen": [
+      "failure displays readable failure message"
+    ]
+  },
+  "terminal": {
+    "pass": 11,
+    "total": 11
+  },
+  "finalVisibleFailure": {
+    "pass": 10,
+    "total": 10,
+    "manualReadBack": "手机和桌面均逐字读到：购买未保存，余额和等级已恢复。两张自然淡出图中同位置提示消失。",
+    "gpu": {
+      "chrome": "159.0.8154.33",
+      "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 (0x00002786) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "browserRenderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 (0x00002786) Direct3D11 vs_5_0 ps_5_0, D3D11-32.0.16.2114)",
+      "canvas2d": "enabled",
+      "compositing": "enabled",
+      "rasterization": "enabled",
+      "webgl": "enabled"
+    },
+    "geometry": [
+      [
+        116,
+        190,
+        263,
+        238
+      ],
+      [
+        542,
+        170,
+        738,
+        218
+      ]
+    ]
+  },
+  "testedHead": "77ab804b498b40e1c1ef2635a28913e291cdc018",
+  "allObservedInputsUnchanged": true,
+  "scope": "three overlay candidates on integrated worktree; no release assertion"
+}
