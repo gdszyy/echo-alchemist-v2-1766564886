@@ -75,6 +75,8 @@ skillChargeLevel: number;       // 本场战斗已成功发放 SP 的次数
 
 ### 3.1 伤害管线（Damage Pipeline）
 
+战报在 `combat_recordDamage` 累加正式战斗的已结算伤害。热灼烧与炎核溅射读取 `Enemy.takeDamage().hpDamage`，盾吸收的部分不计入，也不显示为掉血。有关续档口径见[战斗模块规范](../../src/combat/combat.md)。
+
 ```
 combat_damageEnemy()
   ├─ 1. damage_pre_calc      基础值 × 暴击 × 穿透

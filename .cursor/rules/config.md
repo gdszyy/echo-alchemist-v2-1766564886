@@ -4,6 +4,11 @@ globs: ["src/config.js"]
 ---
 # 配置模块规范 (Config System)
 
+## 局外强化的配置重放（2026-12-03）
+
+`META_SHOP_CONFIG.upgrades` 定义商品价格、上限和配置增量，`src/meta_upgrades.js` 按发行默认数值和实际已购等级重放。临时商品有待用和本局两份归属。未接入实战回复的「雷光充能」现以 `unavailableReason` 保留可见的已购等级，卡片和购买方法均禁止再次扣费。[刷新与下一局复测](../../docs/design/player-experience/README.md)
+
+
 ## 1. 配置结构
 `src/config.js` 集中管理游戏的所有常量和静态数据字典，主要包含：
 - **系统配置**: 屏幕尺寸、帧率、物理引擎参数等。

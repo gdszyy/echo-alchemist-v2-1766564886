@@ -14,7 +14,9 @@
  */
 
 import { RUNE_DB } from '../rune_config.js';
-import { RELIC_DB, CONFIG } from '../config.js';
+import { RELIC_DB, BOSS_DB, CONFIG } from '../config.js';
+import { getRuneId } from '../rune_system.js';
+import { normalizeBossKey } from '../utils/boss_schedule_utils.js';
 import { pxIconHtml } from '../pixel/icon_html.js';
 
 // ==================== Boss 元数据（用于节点图标注） ====================
@@ -38,10 +40,12 @@ export const game_over_mixin = {
      * @description 触发游戏结束阶段切换，由 game_phase.js 中 gameOver 设为 true 后调用。
      * 使用 run 生命周期调度器延迟切换，确保渲染循环安全退出，且旧局回调不能复活终局。
      */
-    _gameover_triggerPhase() {
+    _gameover_triggerPhase(lastRound = this.round, breachedBy = null) {
+        const pityRuneId = breachedBy?.type === 'boss' ? this._triggerPityDrop(breachedBy) : null;
         // 在局内碎片清零前收集完整快照；结算完成后把真实写入值附加到同一对象，
         // 再传给延迟渲染，避免 gameover_show 从已清零状态重算收益。
-        const snapshot = this._gameover_collectSnapshot();
+        const snapshot = this._gameover_collectSnapshot(lastRound, breachedBy);
+        snapshot.pityRuneName = RUNE_DB.find(rune => rune.id === pityRuneId)?.name;
         // ==================== [v2 局内符文碎片结算] ====================
         // 局结束时把未消费的 runFragments 按比例转换为 saveData.runeFragments
         // 避免玩家屯币不花。比例由 CONFIG.gameplay.runShopEndOfRunFragmentSettle 控制。
@@ -116,27 +120,24 @@ export const game_over_mixin = {
      * @description 从当前 Game 实例状态中收集本局所有统计数据。
      * @returns {Object} 统计数据快照
      */
-    _gameover_collectSnapshot() {
-        // --- 回合数 ---
-        const totalRounds = Math.max(1, this.round - 1); // round 在 finalizeRound 中已 ++，减 1 得实际回合数
+    _gameover_collectSnapshot(lastRound = this.round, breachedBy = null) {
+        const totalRounds = Math.max(1, lastRound || 1);
+        let breach = null;
+        if (breachedBy) {
+            const bossId = normalizeBossKey(breachedBy.bossType || breachedBy.bossId);
+            const boss = BOSS_DB.find(entry => normalizeBossKey(entry.id) === bossId);
+            const type = breachedBy.type;
+            const name = type === 'boss' ? (boss?.name || '首领') : type === 'elite' ? '精英魔像' : '普通魔像';
+            const lane = Math.floor((breachedBy.pos.x - this.combatGridLeftX) / this.enemyWidth);
+            const column = Number.isFinite(lane) ? Math.max(1, Math.min(CONFIG.gameplay.enemyCols, lane + 1)) : null;
+            breach = { name, column };
+        }
 
         // --- Boss 出现记录 ---
         // bossDefeatedLog: [{ bossId, bossName, round, isBigBoss }]
         const bossLog = (this.bossDefeatedLog || []).slice();
 
-        // --- 总伤害（汇总 roundDamageHistory） ---
-        let totalDamage = 0;
-        if (this.roundDamageHistory && this.roundDamageHistory.length > 0) {
-            for (const rec of this.roundDamageHistory) {
-                if (rec.shots && Array.isArray(rec.shots)) {
-                    for (const shot of rec.shots) {
-                        totalDamage += (shot.total || 0);
-                    }
-                }
-            }
-        }
-        // 加上当前回合尚未入历史的伤害
-        totalDamage += (this.roundDamage || 0);
+        const totalDamage = this.runDamageTotal || 0;
 
         // --- 击杀数 ---
         const killCount = this.runKillCount || 0;
@@ -150,16 +151,23 @@ export const game_over_mixin = {
         // --- 符文碎片（本局新增量） ---
         const runeFragmentsGained = this.runRuneFragmentsGained || 0;
 
-        // --- 符文列表（本局获得） ---
-        const runesGained = (this.runeInventory || []).map(runeObj => {
-            const def = RUNE_DB.find(r => r.id === runeObj.id);
-            return def ? { id: runeObj.id, element: def.element, name: def.name, icon: def.icon, rarity: def.rarity, level: runeObj.level || 1 } : null;
-        }).filter(Boolean);
+        const runesGained = [];
+        for (const [location, entries] of [['已装备', this.runeGrid], ['背包', this.runeInventory]]) {
+            for (const entry of entries || []) {
+                const def = RUNE_DB.find(r => r.id === getRuneId(entry));
+                if (!def) continue;
+                const level = Number.isInteger(entry.level) && entry.level > 0 ? entry.level : 1;
+                runesGained.push({ ...def, level, location });
+            }
+        }
 
         return {
             totalRounds,
+            tutorialVictory: this._isTutorialRunCleared === true,
+            breach,
             bossLog,
             totalDamage,
+            damagePartial: this.runDamagePartial === true,
             killCount,
             relics,
             runeFragmentsGained,
@@ -177,7 +185,7 @@ export const game_over_mixin = {
         if (!container) return;
 
         container.innerHTML = `
-            ${this._gameover_renderHeader()}
+            ${this._gameover_renderHeader(snapshot)}
             ${this._gameover_renderRoundTimeline(snapshot)}
             ${this._gameover_renderStats(snapshot)}
             ${this._gameover_renderHarvest(snapshot)}
@@ -189,9 +197,9 @@ export const game_over_mixin = {
      * @method _gameover_renderHeader
      * @description 渲染顶部标题区域。
      */
-    _gameover_renderHeader() {
+    _gameover_renderHeader(snapshot) {
         // [爽游模式] 新手教程局胜利时显示胜利标题
-        if (this._isTutorialRunCleared) {
+        if (snapshot.tutorialVictory) {
             return `
             <div class="gameover-header text-center mb-6 pt-8">
                 <div class="text-6xl mb-3 animate-pulse-slow">⚡</div>
@@ -203,13 +211,17 @@ export const game_over_mixin = {
             </div>
             `;
         }
+        const { breach, totalRounds } = snapshot;
+        const lane = breach?.column ? `从左数第 ${breach.column} 列的` : '';
+        const cause = breach ? `第 ${totalRounds} 回合，${lane}${breach.name}越过了防线。` : '本局结束';
         return `
         <div class="gameover-header text-center mb-6 pt-8">
             <div class="text-6xl mb-3 animate-pulse-slow">💀</div>
             <h1 class="text-4xl font-bold text-red-400 font-[Cinzel] tracking-widest drop-shadow-[0_0_20px_rgba(248,113,113,0.5)] mb-1">
                 防线失守
             </h1>
-            <p class="text-slate-500 text-sm tracking-[0.4em]">本局结束</p>
+            <p class="text-slate-300 text-sm">${cause}</p>
+            ${snapshot.pityRuneName ? `<p class="text-slate-300 text-sm">首领越线补偿 · ${snapshot.pityRuneName}已收入本局背包。</p>` : ''}
         </div>
         `;
     },
@@ -221,6 +233,8 @@ export const game_over_mixin = {
      */
     _gameover_renderRoundTimeline(snapshot) {
         const { totalRounds, bossLog } = snapshot;
+        const endLabel = snapshot.tutorialVictory ? '通关回合' : '失守回合';
+        const endColor = snapshot.tutorialVictory ? 'bg-emerald-400' : 'bg-red-500';
 
         // 构建 Boss 回合索引 Map: round -> bossInfo
         const bossRoundMap = {};
@@ -259,6 +273,7 @@ export const game_over_mixin = {
                              style="background: ${meta.color}22; border: 2px solid ${meta.color}; box-shadow: 0 0 10px ${meta.color}44;"
                              title="Round ${node.round}: ${meta.name}">
                             <span>${meta.icon}</span>
+                            ${isLast ? `<span class="absolute -top-1 -right-1 w-3 h-3 rounded-full ${endColor}" aria-label="第 ${node.round} 回合 · ${endLabel}" title="${endLabel}"></span>` : ''}
                         </div>
                         <span class="text-[9px] font-bold" style="color: ${meta.color};">${meta.name}</span>
                         <span class="text-[8px] text-slate-600">R${node.round}</span>
@@ -266,7 +281,7 @@ export const game_over_mixin = {
                     `;
                 } else {
                     const dotClass = isLast
-                        ? 'w-3 h-3 bg-red-500 ring-2 ring-red-400 ring-offset-1 ring-offset-slate-900'
+                        ? `w-3 h-3 ${endColor} ring-2 ring-offset-1 ring-offset-slate-900`
                         : isFirst
                             ? 'w-3 h-3 bg-indigo-500 ring-2 ring-indigo-400 ring-offset-1 ring-offset-slate-900'
                             : 'w-2.5 h-2.5 bg-slate-600 hover:bg-slate-400';
@@ -317,8 +332,8 @@ export const game_over_mixin = {
                         <span class="text-[10px] text-slate-500">大首领</span>
                     </div>
                     <div class="flex items-center gap-1.5">
-                        <div class="w-3 h-3 rounded-full bg-red-500"></div>
-                        <span class="text-[10px] text-slate-500">失守回合</span>
+                        <div class="w-3 h-3 rounded-full ${endColor}"></div>
+                        <span class="text-[10px] text-slate-500">${endLabel}</span>
                     </div>
                 </div>
             </div>
@@ -363,7 +378,7 @@ export const game_over_mixin = {
                 <div class="gameover-stat-card bg-slate-900/60 border border-slate-800 rounded-xl p-4 flex flex-col items-center justify-center gap-1 hover:border-red-500/30 transition-colors">
                     <span class="text-2xl">⚔️</span>
                     <span class="text-xl font-bold text-red-400 tabular-nums">${Math.floor(totalDamage).toLocaleString()}</span>
-                    <span class="text-[10px] text-slate-500 tracking-wider uppercase">总伤害</span>
+                    <span class="text-[10px] text-slate-500 tracking-wider uppercase">${snapshot.damagePartial ? '已记录伤害（旧档）' : '总伤害'}</span>
                 </div>
                 <!-- 击杀数 -->
                 <div class="gameover-stat-card bg-slate-900/60 border border-slate-800 rounded-xl p-4 flex flex-col items-center justify-center gap-1 hover:border-amber-500/30 transition-colors">
@@ -421,7 +436,7 @@ export const game_over_mixin = {
                     <span class="text-base">${pxIconHtml({ kind: 'rune', element: r.element, level: Math.min(2, r.level || 1) }, r.icon)}</span>
                     <div class="flex flex-col">
                         <span class="text-xs font-medium leading-tight" style="color: ${rarityColor};">${r.name}</span>
-                        <span class="text-[9px] text-slate-600">Lv.${r.level}</span>
+                        <span class="text-[9px] text-slate-400">${r.location || '背包'} · Lv.${r.level}</span>
                     </div>
                 </div>
                 `;

@@ -154,6 +154,8 @@ Glacies keeps `cryo + pierce` as its vulnerability attrs, but those attrs also d
 - **战斗状态管理**（技能充能状态初始化等）
 
 ### 1.2 `src/combat/damage_calc.js`（纯伤害计算与统计）
+
+`runDamageTotal` 从开局到实际终局持续累计，换回合和刷新都保留。只有正式战斗经过 `combat_recordDamage` 的数额计入。它记录每次在攻击结算中造成的伤害，敌人后续回复不会倒扣。老存档只有近期逐发历史可恢复，标记 `runDamagePartial` 并显示「已记录伤害（旧档）」。训练场独立于该计数。
 负责所有与数值计算、伤害评估相关的纯逻辑：
 - **DDA 评估** (`combat_calculatePlayerExpectedDamage`)
 - **伤害记录与统计汇总** (`combat_recordDamage`, `combat_reportDamage`)

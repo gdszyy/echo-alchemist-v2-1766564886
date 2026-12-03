@@ -568,4 +568,35 @@ function check(condition, message) {
         'settled old-ammo action names the real compare/emplace step');
 }
 
+// The workshop owns per-marble results. A transfer still animates on the legacy board.
+{
+    const { hud_system } = await import('../src/ui/hud.js');
+    const { eventBus, EVENT_TYPES } = await import('../src/event_bus.js');
+    const originalDocument = globalThis.document;
+    const originalFrame = globalThis.requestAnimationFrame;
+    const target = { getBoundingClientRect: () => ({ left: 0, top: 0, width: 40, height: 40 }), style: {} };
+    const badges = [];
+    try {
+        globalThis.document = {
+            querySelector: () => target,
+            createElement: () => ({ style: {}, classList: { add() {} }, remove() {} }),
+            body: { appendChild: el => badges.push(el) },
+        };
+        globalThis.requestAnimationFrame = callback => callback();
+        const game = { workshopState: { active: true } };
+        hud_system.hud_initEventListeners.call(game);
+        const transfer = { multicastValue: 3, activeMarbleIndex: 0 };
+        eventBus.emit(EVENT_TYPES.UI_MULTICAST_TRANSFER, transfer);
+        check(badges.length === 0, 'workshop transfer leaves the result card unobstructed');
+        game.workshopState = null;
+        eventBus.emit(EVENT_TYPES.UI_MULTICAST_TRANSFER, transfer);
+        check(badges.length === 1 && badges[0].className === 'flying-badge' && badges[0].innerText === 'x3',
+            'legacy gathering still displays the transferred multicast value');
+    } finally {
+        globalThis.document = originalDocument;
+        if (originalFrame === undefined) delete globalThis.requestAnimationFrame;
+        else globalThis.requestAnimationFrame = originalFrame;
+    }
+}
+
 console.log(`PASS: ${passed} workshop flow checks (paid journal recovery, safe save, double click, rollback, skip-relic replacement, defer identity, launch, settlement, old ammo).`);

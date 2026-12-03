@@ -44,6 +44,7 @@ globs: ["src/game_phase.js"]
 - **出口**: 玩家做出选择并确认，触发转场动画进入研磨阶段。纯净精华模式下，确认时必须先完成合法性校验，把合成属性写回 `MarbleDefinition.collected`；研磨发射时必须把弹珠已有 `collected` 拷贝进本次 `currentSession.collected`，确保最终子弹 recipe 获得对应属性，并为对应 `marble.type` 写入 `doubleAssimilationBoostRounds`。
 
 ### 2.5 回合开始提示与充能特效 (Round Start Banner)
+- 顶栏和回合横幅读取同一个 `getBossPreviewInfo`。在场的存活首领显示「交战中」，等待登场者按本次实体与原有发现记录预告，过期排期不产生倒计时。
 - 回合奖励与商人调度完成、且无需处理待加工包时播放开战横幅。研磨台处于选择、待投、飞行或成品审阅时，由研磨台持有本次交互。
 - **局内商人调度**: 在奖励队列清空后、`sys_showRoundStartBanner()` 之前，`sys_maybeOfferRunShopBeforeRoundStart()` 只负责更新商人到访调度并返回 `false`，不得阻塞回合开始横幅。首访固定第 3 回合，后续由 `sys_rollNextRunShopRound()` 按 3..当前回合数随机等待；每次到访停留 2 回合，由右上角紧凑 `#run-shop-status-dock` 在研磨/战斗阶段显示到访/离开倒计时并打开商店。
 - **充能触发条件**: 普通回合开始横幅不触发子弹充能；`ammoQueue` 只来自当前保留的最多 3 枚弹珠或显式替换确认。三发上限来自三枚晶石核心充能位，禁止通过遗物或存档字段扩大选择数量。
@@ -110,6 +111,7 @@ globs: ["src/game_phase.js"]
 - **恢复流程**: 先深度校验 payload，再在 restore-write guard 下执行 `sys_resetGame()` + `meta_applyUpgrades()` 与状态注入。`selection` 重建候选/替换 UI；`gathering_idle` 直接恢复稳定钉盘与队列；`combat_idle` 恢复 `ammoQueue`/敌人后进入战斗但不得重放 round 初始化；`round_start` 重新进入 resolver。恢复不得重放上次安全点之后未提交的 overlay 或动画副作用；任一 hydration 异常必须二次 reset、清档并回到 meta。
 - **继续入口**: `meta_updateContinueButton()` 只能读取已校验摘要，并显示存档真实 `Round N`；坏档或不兼容版本不得显示伪继续按钮。
 - **清档时机**: 游戏结束（`_gameover_triggerPhase`）或新开一局（`meta_startRun`）时自动清除。
+- 永久工坊等级在加载账号和进局时从发行默认值重算。待用临时强化在新局第一次成功存档时从账号交给该局，继续此局重放同一份效果；下次新开局只接收新购买。旧 v2 局保留其实际棋盘，账号里的新购买留给下一局。
 
 ## 3. 阶段转换规范
 - **清理与重置**: 每次阶段切换（`phase_switchPhase`）时，必须彻底清理上一个阶段的残留状态（如清空粒子特效容器、重置物理引擎状态）。
@@ -256,8 +258,9 @@ globs: ["src/game_phase.js"]
   - 如果越线的敌人是 Boss（`e.type === 'boss'`），触发 `_triggerPityDrop` 怜悯掉落。
   - 系统分析玩家近期的伤害历史，找出主属性（占比最高的属性）。
   - 将该主属性作为 `themeWeights` 注入 `loot_calcRuneDrop`。
-  - 调用 `loot_calcRuneDrop` 生成一个同主题 1 级符文，掉落在 Boss 越线位置。
-  - 触发 UI 提示："💔 怜悯掉落：获得主属性符文"。
+  - 有可用伤害历史时，终局按既有主题加权生成一枚 1 级符文，直接收入本局背包，战报列出其名称。检测越线本身不会发奖，同一 Boss 只发放一次。
+
+终局快照接收实际越线者与刚结束的回合。逐帧失守采用当前回合，升轮后决定的终局采用升轮前的回合。新手胜利使用「通关回合」。战报同时列出装备孔和背包中的符文。
 
 ### 8.3 掉落权重边际递减 (Marginal Decay)
 - **触发时机**: 计算符文掉落权重时（`loot_system.js` 中的 `_calcBuildVector`）

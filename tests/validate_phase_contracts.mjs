@@ -696,7 +696,12 @@ check(has(runShop, /const\s+visiblePhase\s*=\s*this\.phase\s*===\s*['"]gathering
 check(has(gamePhase, /multicast:\s*Math\.max\(0,\s*Math\.floor\(marbleDef\.multicast\s*\|\|\s*0\)\)/), 'gathering sessions inherit stored marble multicast layers');
 check(has(gamePhase, /const\s+inheritedMulticast\s*=\s*Math\.max\(0,\s*Math\.floor\(marbleDef\.multicast\s*\|\|\s*0\)\)[\s\S]{0,220}recipe\.multicast\s*=\s*inheritedMulticast/), 'combat fallback compile preserves stored marble multicast layers');
 check(has(indexHtml, /id=["']session-charge-stack["'][\s\S]{0,80}session-charge-stack/), 'gathering HUD has a three-session charge stack container');
-check(has(read('src/ui/hud.js'), /_hud_renderSessionChargeStack[\s\S]{0,900}(?:session-charge-row|gathering-ammo-panel)[\s\S]{0,420}session-charge-multicast/), 'gathering HUD renders per-marble charge and multicast rows');
+const chargeRenderer = hud_system._hud_renderSessionChargeStack.toString();
+check(chargeRenderer.includes('panel.dataset.marbleIndex = String(model.index)')
+    && chargeRenderer.includes('session-charge-multicast')
+    && chargeRenderer.includes('1 + model.multicast')
+    && chargeRenderer.includes('panel.append(charge, main, stats, multi)'),
+    'gathering HUD renders per-marble charge and multicast rows');
 check(has(read('src/ui/hud.js'), /UI_HIT_PROGRESS[\s\S]{0,220}_hud_renderSessionChargeStack/), 'hit progress updates refresh the per-marble charge stack');
 const canvasRectFixture = { left: 100, top: 50, width: 400, height: 200 };
 const canvasPointFixture = hud_system.ui_getCanvasPointForElement.call({

@@ -1,6 +1,6 @@
 # src\ui\rune_launcher.js 函数索引
 
-> 自动生成于 2026-10-07 | 总行数: 3517 | 函数数: 75 | 语言: javascript
+> 自动生成于 2026-12-03 | 总行数: 3523 | 函数数: 75 | 语言: javascript
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 **巨型函数警告**: 本文件包含 1 个超过 200 行的函数，建议优先通过 `@section` 标记进行内部导航。
@@ -26,7 +26,7 @@
 | ui_closeRunePicker | method | `ui_closeRunePicker(options = {})` |  |
 | ui_initRuneGrid | method | `ui_initRuneGrid()` |  |
 | ui_openRunePicker | method | `ui_openRunePicker(cellIndex)` | ⚠️ 巨型函数，见 @section 导航 |
-| ui_updateRuneGrid | method | `ui_updateRuneGrid()` |  |
+| ui_updateRuneGrid | method | `ui_updateRuneGrid({ announceUnlocks = true } = {})` |  |
 | _ui_updateRuneInventoryDisplay | method | `_ui_updateRuneInventoryDisplay()` |  |
 | _ui_renderLauncherInventory | method | `_ui_renderLauncherInventory()` |  |
 | _ui_renderManagementInventory | method | `_ui_renderManagementInventory()` |  |

@@ -16,7 +16,6 @@
 import {
     Vec2,
     showToast,
-    RuneLoot,
     Enemy,
     RewardDropEffect,
     FieldLootItem,
@@ -26,7 +25,7 @@ import {
 } from './entities.js';
 import { CONFIG, RELIC_DB, BOSS_DB, ENEMY_CURVE_CONFIG } from './config.js';
 import { audio } from './audio.js';
-import { loot_calcRuneDrop } from './loot_system.js';
+import { loot_calcRuneDrop, loot_calcDefeatRuneDrop } from './loot_system.js';
 import { RUNE_DB } from './rune_config.js';
 import { pixiTick, pixiResize, pixiSetVisibility } from './render/pixi_bridge.js';
 import { computePixelLayout, readPixelTargetWidth, beginPixelFrame, snapToArtPixel } from './render/pixel_canvas.js';
@@ -52,9 +51,11 @@ import {
     workshopGetCheckpointBinding,
     workshopNormalizePurchaseJournal,
 } from './workshop_flow.js';
+import { consumeTemporaryGrant, pendingTemporaryGrant } from './meta_upgrades.js';
 
 const RUN_STATE_SCHEMA = 'echo-alchemist-run-state';
 const RUN_STATE_VERSION = 2;
+const TUTORIAL_START_PEGS_PER_TYPE = 3;
 const RUN_SAVE_POINTS = new Set(['round_start', 'selection', 'gathering_idle', 'combat_idle']);
 const PERMANENT_ROUND_BOOST = 'permanent';
 
@@ -91,6 +92,14 @@ function _getRoundStartBossThreat(game) {
     const shortName = known ? getBossShortName(bossId, CONFIG.balance?.bossConfigs, BOSS_DB) : '未知首领';
     const fullName = known ? getBossDisplayName(bossId, CONFIG.balance?.bossConfigs, BOSS_DB) : '未知首领';
 
+    if (preview.activeBoss) {
+        return {
+            bossId, known, stateClass: 'is-now', kicker: '当前首领',
+            label: shortName + ' · 交战中', meta: '',
+            iconSrc: getBossPreviewIconSrc(bossId, { known }),
+            title: fullName + ' 交战中',
+        };
+    }
     return {
         bossId,
         known,
@@ -722,7 +731,8 @@ export const game_system = {
     sys_initGameStart() {
         if (this.canvas) this.sys_resize();
         this._runViewport = captureRunViewport(this);
-        // 注入局外升级效果
+        // Keep the paid bundle pending until its first durable run checkpoint.
+        this._runTemporaryGrant = pendingTemporaryGrant(this.saveData);
         this.meta_applyUpgrades();
 
         // ==================== [爽游模式] 新手教程专属配置注入 ====================
@@ -735,8 +745,8 @@ export const game_system = {
             // 1. 符文钉：3 个三级风属性 + 3 个三级飞剑属性
             //    使用专属字段存储教程局钉子数量，避免直接修改全局 CONFIG（防止影响正常局）
             //    game_phase.js 的 phase_gathering_initPachinko 会在 round===1 时读取这两个字段
-            this._tutorialInitWindPegs = 3;
-            this._tutorialInitSwordPegs = 3;
+            this._tutorialInitWindPegs = TUTORIAL_START_PEGS_PER_TYPE;
+            this._tutorialInitSwordPegs = TUTORIAL_START_PEGS_PER_TYPE;
 
             // 2. 解锁所有弹珠类型（向 unlockedWeights 注入全部权重）
             const allMarbleTypes = ['explosive', 'rainbow', 'resonance', 'matryoshka',
@@ -823,9 +833,8 @@ export const game_system = {
         }
 
         // @section:reset_run_progression - 局内进度与选择态重置
-        // 清空临时增强
-        this.saveData.temporaryUpgrades = {};
-        this.sys_saveData();
+        this._runTemporaryGrant = undefined;
+        this.meta_applyUpgrades();
 
         this.round = 1;
         this.score = 0;
@@ -998,6 +1007,8 @@ export const game_system = {
         // @section:reset_stats_modules_shop - 统计模块与商店重置
         // [本局统计] 重置本局统计字段
         this.runKillCount = 0;
+        this.runDamageTotal = 0;
+        this.runDamagePartial = false;
         this.runRuneFragmentsGained = 0;
         this.bossDefeatedLog = [];
         // [词条 Hook] 嗜血初锋 (bloodthirst_growth) - 每局重置击杀计数（跨回合持久）
@@ -1072,10 +1083,16 @@ export const game_system = {
                 // 确保 tutorialCompleted 字段存在（存档升级兼容：老存档默认视为已完成，不重复触发教程）
                 if (this.saveData.tutorialCompleted === undefined) this.saveData.tutorialCompleted = true;
                 if (typeof this._meta_ensureResourceStore === 'function') this._meta_ensureResourceStore();
+                // Recover a tab closed between the run write and the account write.
+                if (pendingTemporaryGrant(this.saveData)) {
+                    const savedRun = this.sys_getRunStateSummary({ discardInvalid: false }).state;
+                    if (consumeTemporaryGrant(this.saveData, savedRun?.temporaryGrant)) this.sys_saveData();
+                }
             } catch (e) {
                 console.error('[sys_loadSaveData] Save load failed:', e);
             }
         }
+        this.meta_applyUpgrades();
         this.ui_updateMetaCurrency();
     },
 
@@ -3330,6 +3347,11 @@ export const game_system = {
      * @returns {boolean} 是否失败。
      */
     input_checkDefeat() {
+        return Boolean(this.input_findBreachingEnemy());
+    },
+
+    // Return the actual crossing enemy so the result can identify it before the next frame.
+    input_findBreachingEnemy() {
         const viewShiftY = this.boardTilt.current.y * -20;
         for (let e of this.enemies) {
             if (e.active && (e.pos.y + viewShiftY) > this.defeatLineY) {
@@ -3341,75 +3363,22 @@ export const game_system = {
                     if (typeof this.spawn_createFloatingText === 'function') {
                         this.spawn_createFloatingText(e.pos.x, barrierY - e.height / 2, '屏障拦截', '#93c5fd');
                     }
-                    return false;
+                    return null;
                 }
-                // [难度平衡] Boss 越线：触发怜悯掉落
-                if (e.type === 'boss') {
-                    this._triggerPityDrop(e);
-                }
-                return true;
+                return e;
             }
         }
-        return false;
+        return null;
     },
 
-    /**
-     * @method _triggerPityDrop
-     * @description [难度平衡] Boss 越线时触发怜悯掉落，按玩家主属性生成一个同主题符文。
-     * @param {Enemy} bossEnemy - 越线的 Boss 实体
-     */
+    // The run ends before another floor-loot pickup. Grant only this boss reward.
     _triggerPityDrop(bossEnemy) {
-        try {
-            // 1. 找到玩家当前 buildVector 中占比最高的属性
-            // 直接使用导入的 loot_calcRuneDrop 函数，它内部会调用 _calcBuildVector
-            // 这里我们手动计算 buildVector，以便找到主属性
-            const attrTotals = {};
-            const history = this.roundDamageHistory;
-            if (history && history.length > 0) {
-                const recentHistory = history.slice(-5);
-                for (const roundRecord of recentHistory) {
-                    if (roundRecord.shots && Array.isArray(roundRecord.shots)) {
-                        for (const shot of roundRecord.shots) {
-                            if (shot.byAttr) {
-                                for (const [attr, dmg] of Object.entries(shot.byAttr)) {
-                                    attrTotals[attr] = (attrTotals[attr] || 0) + (typeof dmg === 'number' ? dmg : 0);
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            const grandTotal = Object.values(attrTotals).reduce((a, b) => a + b, 0);
-            const buildVector = {};
-            if (grandTotal > 0) {
-                for (const [attr, dmg] of Object.entries(attrTotals)) {
-                    buildVector[attr] = dmg / grandTotal;
-                }
-            }
-            let dominantAttr = null;
-            let maxWeight = -1;
-            for (const attr of Object.keys(buildVector)) {
-                if (buildVector[attr] > maxWeight) {
-                    maxWeight = buildVector[attr];
-                    dominantAttr = attr;
-                }
-            }
-            if (!dominantAttr) return;
-
-            // 2. 调用 loot_calcRuneDrop 生成 1 个同主题怜悯符文
-            const themeWeights = { [dominantAttr]: 10.0 };
-            const drop = loot_calcRuneDrop(this, { forcedLevel: 1, themeWeights });
-            if (drop && drop.runeId) {
-                const loot = new RuneLoot(bossEnemy.pos.x, bossEnemy.pos.y, drop.runeId);
-                loot.level = drop.level || 1;
-                this.runeLootItems.push(loot);
-                // 4. 通过 EventBus 显示提示
-                eventBus.emit('ui:toast', { message: '💔 怜悯掉落：获得主属性符文' });
-                showToast('💔 怜悯掉落：获得主属性符文');
-            }
-        } catch (err) {
-            console.warn('[_triggerPityDrop] 怜悯掉落失败:', err);
-        }
+        if (bossEnemy._breachRewardClaimed) return null;
+        const drop = loot_calcDefeatRuneDrop(this);
+        if (!drop?.runeId) return null;
+        this.runeInventory.push({ id: drop.runeId, level: drop.level });
+        bossEnemy._breachRewardClaimed = true;
+        return drop.runeId;
     },
 
     // ==================== [局内存档] ====================
@@ -4039,6 +4008,8 @@ export const game_system = {
                 version: RUN_STATE_VERSION,
                 resumePoint,
                 worldViewport: this._runViewport || captureRunViewport(this),
+                temporaryGrant: this._runTemporaryGrant || null,
+                isTutorialRun: this._isTutorialRun === true,
                 // 基础
                 phase: this.phase || 'meta',
                 round: this.round,
@@ -4181,6 +4152,8 @@ export const game_system = {
                 })),
                 // 统计
                 runKillCount: this.runKillCount || 0,
+                runDamageTotal: this.runDamageTotal || 0,
+                runDamagePartial: this.runDamagePartial === true,
                 runewordKillCount: this.runewordKillCount || 0,
                 prevRoundCleared: !!this._prevRoundCleared,
                 runRuneFragmentsGained: this.runRuneFragmentsGained || 0,
@@ -4200,6 +4173,7 @@ export const game_system = {
             };
             // @section:save_atomic_commit - 原子写入与结果反馈
             localStorage.setItem('echo_alchemist_run_state', JSON.stringify(state));
+            if (consumeTemporaryGrant(this.saveData, state.temporaryGrant)) this.sys_saveData();
             localStorage.removeItem(WORKSHOP_PURCHASE_JOURNAL_KEY);
             console.log(`[RunSave] 回合 ${this.round} 存档成功`);
             return true;
@@ -4216,6 +4190,8 @@ export const game_system = {
     sys_clearRunState() {
         this.sys_invalidateRunLifecycle('clear_run_state');
         localStorage.removeItem('echo_alchemist_run_state');
+        this._runTemporaryGrant = undefined;
+        this.meta_applyUpgrades();
         localStorage.removeItem(WORKSHOP_PURCHASE_JOURNAL_KEY);
         this._appliedWorkshopPurchaseIds = new Set();
         console.log('[RunSave] 局内存档已清除');
@@ -4268,7 +4244,18 @@ export const game_system = {
                 this.sys_resize();
             }
             // 注入局外升级（确保 CONFIG 参数正确）
+            // v2 saves predating this field keep their actual saved pegs and no new grant.
+            this._runTemporaryGrant = state.temporaryGrant || null;
             this.meta_applyUpgrades();
+            // Only the tutorial scheduler can put the first boss at round 2.
+            const legacyTutorialSchedule = state.isTutorialRun === undefined && state.round <= 5
+                && ((state._bossSpawnCount === 0 && state._nextBossRound === 2 && state.round <= 2)
+                    || (state._bossSpawnCount === 1 && state._lastBossSpawnRound === 2));
+            this._isTutorialRun = state.isTutorialRun === true || legacyTutorialSchedule;
+            if (this._isTutorialRun) {
+                this._tutorialInitWindPegs = TUTORIAL_START_PEGS_PER_TYPE;
+                this._tutorialInitSwordPegs = TUTORIAL_START_PEGS_PER_TYPE;
+            }
 
             // @section:load_core_progression - 基础遗物符文选择态
             // --- 恢复基础字段 ---
@@ -4487,6 +4474,18 @@ export const game_system = {
             this.runRuneFragmentsGained = state.runRuneFragmentsGained || 0;
             this.bossDefeatedLog = (state.bossDefeatedLog || []).slice();
             this.roundDamageHistory = (state.roundDamageHistory || []).slice();
+            // Older checkpoints stored recent shots, which can omit whole rounds.
+            const hasDamageTotal = Number.isFinite(state.runDamageTotal) && state.runDamageTotal >= 0;
+            this.runDamagePartial = !hasDamageTotal || state.runDamagePartial === true;
+            this.runDamageTotal = hasDamageTotal ? state.runDamageTotal : 0;
+            if (!hasDamageTotal) {
+                for (const rec of this.roundDamageHistory) {
+                    if (!Array.isArray(rec?.shots)) continue;
+                    for (const shot of rec.shots) {
+                        if (Number.isFinite(shot?.total) && shot.total > 0) this.runDamageTotal += shot.total;
+                    }
+                }
+            }
             this.prevRoundDamage = state.prevRoundDamage || 0;
             this.relicSelectionCount = state.relicSelectionCount || 0;
             // [动态掉落与保底系统 V2] 恢复计数器
@@ -4721,7 +4720,7 @@ export const game_system = {
             // 这些元素在 ui_openRuneLauncher 时才会创建，此处用 setTimeout 延迟执行
             const restoreRuneGrid = () => {
                 if (typeof this.ui_initRuneGrid === 'function') this.ui_initRuneGrid();
-                if (typeof this.ui_updateRuneGrid === 'function') this.ui_updateRuneGrid();
+                if (typeof this.ui_updateRuneGrid === 'function') this.ui_updateRuneGrid({ announceUnlocks: false });
             };
             if (typeof this.sys_scheduleLifecycleTimeout === 'function') {
                 this.sys_scheduleLifecycleTimeout(restoreRuneGrid, 100);
@@ -4810,6 +4809,7 @@ export const game_system = {
             }
 
             this._runStateRestoreActive = false;
+            this.tutorial_resumeRun?.(resumePoint);
             if (resumePoint === 'selection' || resumePoint === 'gathering_idle') {
                 this.sys_saveRunState();
             }

@@ -63,7 +63,7 @@ const TUTORIAL_STEPS = [
         actionFn: null,
     },
     // ── 第 1 步：开始游戏按钮 ─────────────────────────────────────────────────────
-    // 高亮「开始练成」按钮，卡片固定在屏幕底部，不遮挡按钮，教程等待事件自动前进
+    // 高亮主页的开始按钮，确认开局后自动进入遗物步骤。
     {
         id: 'start_run',
         phase: 'meta',
@@ -71,9 +71,8 @@ const TUTORIAL_STEPS = [
         highlightSelector: 'button[onclick="game.meta_startRun()"]',
         title: '开始一局游戏',
         content: `
-            <p>点击高亮的「<strong>开始练成</strong>」按钮，开始新的一局冒险。</p>
+            <p>点击高亮的「<strong>开始炼成</strong>」按钮，开始新的一局冒险。</p>
             <p class="mt-2">每一局都是独立的旅程，你需要收集弹珠、击败敌人。</p>
-            <p class="mt-2 text-amber-300/80 text-xs">↑ 直接点击上方高亮按钮，教程自动继续</p>
         `,
         position: 'top',
         noOverlay: false,
@@ -148,25 +147,6 @@ const TUTORIAL_STEPS = [
         actionLabel: null,
         actionFn: null,
     },
-    // ── 第 5 步：教程完成 ─────────────────────────────────────────────────────
-    {
-        id: 'tutorial_complete',
-        phase: null,
-        targetId: null,
-        highlightSelector: null,
-        title: '教程完成！',
-        content: `
-            <p>你已掌握《回声炼金师》的基础玩法！</p>
-            <p class="mt-2">继续探索更多遗物、符文词条和弹珠组合，解锁强大的协同效果。</p>
-            <p class="mt-3 text-amber-400 font-bold text-center">祝你炼金愉快！⚗️</p>
-        `,
-        position: 'center',
-        noOverlay: false,
-        waitForEvent: null,
-        autoAdvance: false,
-        actionLabel: null,
-        actionFn: null,
-    },
 ];
 
 // ==================== 教程子系统 ====================
@@ -192,7 +172,18 @@ export const tutorial_system = {
      */
     tutorial_checkAndStart() {
         if (this.saveData?.tutorialCompleted === true) return;
+        if (this.sys_hasRunState?.()) return;
         this._tutorial_scheduleStart();
+    },
+
+    tutorial_resumeRun(resumePoint) {
+        if (this._tutorialActive) this.tutorial_end();
+        if (!this._isTutorialRun || this.round !== 1 || this.saveData?.tutorialCompleted === true) return;
+        const stepId = { round_start: 'relic_selection', gathering_idle: 'gathering_intro', combat_idle: 'combat_intro' }[resumePoint];
+        if (!stepId) return;
+        this._tutorialActive = true;
+        this._tutorial_createDOM();
+        this._tutorial_showStep(TUTORIAL_STEPS.findIndex(step => step.id === stepId));
     },
 
     /**
@@ -519,6 +510,7 @@ export const tutorial_system = {
             eventBus.on('workshop:launched', () => update('launched')),
             eventBus.on('workshop:settled', () => update('settled')),
         );
+        if (this.workshopState?.status === 'settled') update('settled');
     },
 
     /**
@@ -526,7 +518,6 @@ export const tutorial_system = {
      * @description 更新卡片内容和按钮状态。
      *
      * 按钮逻辑：
-     * - 最后一步：绿色「开始游戏」按钮，点击结束教程
      * - actionLabel 有值（需要玩家操作游戏）：
      *     显示具体操作提示按钮（如「点击开始游戏」），点击时调用 actionFn 对应的游戏方法，
      *     按钮本身不推进教程，教程由 waitForEvent 事件自动推进
@@ -542,7 +533,6 @@ export const tutorial_system = {
 
         const total = TUTORIAL_STEPS.length;
         const progress = ((index + 1) / total) * 100;
-        const isLast = index === total - 1;
 
         const indicator = document.getElementById('tutorial-step-indicator');
         if (indicator) indicator.textContent = `第 ${index + 1} / ${total} 步`;
@@ -566,14 +556,7 @@ export const tutorial_system = {
         nextBtn.onmouseover = () => { nextBtn.style.transform = 'scale(1.05)'; };
         nextBtn.onmouseout = () => { nextBtn.style.transform = 'scale(1)'; };
 
-        if (isLast) {
-            // 最后一步：完成教程
-            nextBtn.textContent = '开始游戏 🎮';
-            nextBtn.style.background = 'linear-gradient(135deg, #059669, #10b981)';
-            nextBtn.style.display = 'inline-block';
-            nextBtn.onclick = () => this.tutorial_complete();
-
-        } else if (step.actionLabel) {
+        if (step.actionLabel) {
             // 需要玩家操作游戏：显示操作提示按钮
             // 按钮点击时调用对应游戏方法（如 meta_startRun），但不推进教程
             // 教程由 waitForEvent 事件自动推进

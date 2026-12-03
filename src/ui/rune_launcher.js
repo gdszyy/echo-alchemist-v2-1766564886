@@ -18,6 +18,7 @@ import { RUNE_DB, RUNEWORD_DB, STAT_DISPLAY, RARITY_DISPLAY, ELEMENT_RESONANCE_D
 import { parseRuneGrid, calcRuneBaseStats, getRuneId, rune_merge, rune_reforge, getNewRunewordsOnPlacement } from '../rune_system.js';
 import { audio } from '../audio.js';
 import { showToast } from '../entities.js';
+import { showCombatHint } from './formation_hint.js';
 import { SKILL_DB, CONFIG, POTION_SPELL_DB } from '../config.js'; // [技能系统迭代] 用于符文解锁技能派生 + 技能装配上限
 import { getRuneIconSrc } from '../bitmap_icons.js'; // [Phase 5A Task 5.A6] 位图符文图标
 import { pxIconHtml } from '../pixel/icon_html.js';
@@ -751,7 +752,7 @@ export const rune_launcher_system = {
      * ui_updateRuneGrid - 更新网格 DOM 显示，重新解析词条，更新 activeRunewordStats
      * 每次网格内容变化时调用。
      */
-    ui_updateRuneGrid() {
+    ui_updateRuneGrid({ announceUnlocks = true } = {}) {
         // 1. 更新每个格子的显示
         for (let i = 0; i < 9; i++) {
             const cell = document.getElementById(`rune-cell-${i}`);
@@ -865,13 +866,13 @@ export const rune_launcher_system = {
                 };
             }
         }
-        // 检测共鸣变化并弹出 Toast 提示
+        // A restored grid already owns its effects. Announce only player changes.
+        const activationNotices = [];
         const prevResonances = this.activeElementResonances || {};
         for (const [element, res] of Object.entries(newResonances)) {
             const prev = prevResonances[element];
-            if (!prev || prev.threshold !== res.threshold) {
-                const def = ELEMENT_RESONANCE_DB[element];
-                showToast(`✨ ${def ? def.icon : ''} ${res.label}已激活！`);
+            if (announceUnlocks && (!prev || prev.threshold !== res.threshold)) {
+                activationNotices.push(`${res.label}已激活`);
             }
         }
         this.activeElementResonances = newResonances;
@@ -907,8 +908,13 @@ export const rune_launcher_system = {
 
         // 词条新解锁技能时给出提示（基于技能池增量，避免局开始的基础技能也弹提示）
         const newlyUnlocked = (this.unlockedSkills || []).filter(s => s.unlockRuneword && !prevPoolIds.has(s.id));
-        if (newlyUnlocked.length > 0) {
-            showToast(`✨ 符文解锁技能：${newlyUnlocked.map(s => s.name).join('、')}`);
+        if (newlyUnlocked.length > 0 && announceUnlocks) {
+            activationNotices.push(`符文解锁技能：${newlyUnlocked.map(s => s.name).join('、')}`);
+        }
+        if (activationNotices.length) {
+            const message = activationNotices.join(' · ');
+            if (this.phase === 'combat' || this.phase === 'training') showCombatHint(this, message);
+            else showToast(message);
         }
     },
 

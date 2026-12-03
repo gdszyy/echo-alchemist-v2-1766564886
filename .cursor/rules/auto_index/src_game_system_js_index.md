@@ -1,6 +1,6 @@
 # src\game_system.js 函数索引
 
-> 自动生成于 2026-12-03 | 总行数: 4895 | 函数数: 92 | 语言: javascript
+> 自动生成于 2026-12-03 | 总行数: 4895 | 函数数: 93 | 语言: javascript
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 **巨型函数警告**: 本文件包含 6 个超过 200 行的函数，建议优先通过 `@section` 标记进行内部导航。
@@ -89,6 +89,7 @@
 | input_handleInputEnd | method | `input_handleInputEnd(pos, e)` |  |
 | input_handleInputCancel | method | `input_handleInputCancel(e)` |  |
 | input_checkDefeat | method | `input_checkDefeat()` |  |
+| input_findBreachingEnemy | method | `input_findBreachingEnemy()` |  |
 | _triggerPityDrop | method | `_triggerPityDrop(bossEnemy)` |  |
 | sys_getRunSavePoint | method | `sys_getRunSavePoint()` |  |
 | sys_resumeCombatCheckpoint | method | `sys_resumeCombatCheckpoint()` |  |

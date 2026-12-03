@@ -1269,6 +1269,8 @@ export const hud_system = {
 
         // ── 倍率转移飞行特效 ──────────────────────────────────────────
         eventBus.on(EVENT_TYPES.UI_MULTICAST_TRANSFER, ({ multicastValue, activeMarbleIndex }) => {
+            // 工坊自带分弹珠的连射读数，旧研磨台才需要飞向配方卡的倍率标记。
+            if (this.workshopState?.active) return;
             const startEl = document.querySelector(`.gathering-ammo-panel[data-marble-index="${activeMarbleIndex}"] .gathering-ammo-multicast`)
                 || document.querySelector(`.session-charge-row[data-marble-index="${activeMarbleIndex}"] .session-charge-multicast`)
                 || document.getElementById('multicast-ui');

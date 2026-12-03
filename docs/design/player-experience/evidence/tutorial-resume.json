@@ -1,0 +1,673 @@
+{
+  "start": {
+    "phase": "meta",
+    "round": 1,
+    "liveTutorial": true,
+    "guide": true,
+    "title": "选择你的起始遗物",
+    "workshop": null,
+    "visible": "第 3 / 5 步\n跳过教程 ✕\n选择你的起始遗物\n\n遗物是强力的被动增益道具，将贯穿整局游戏。\n\n轻触一张遗物卡可先预览详情，再次轻触即可确认选择。\n\n确认后会开启待加工弹珠包，进入研磨台等待你选位投珠。\n\n 不同遗物组合可以产生强大的协同效果\n\n请按游戏提示操作，教程将自动继续…",
+    "livePegs": {
+      "wind": [],
+      "flying_sword": []
+    },
+    "boardPositions": 0,
+    "pending": {},
+    "shot": 0,
+    "completed": false,
+    "ammo": 0,
+    "saved": {
+      "resume": "round_start",
+      "round": 1,
+      "isTutorialRun": true,
+      "grant": {
+        "batch": 2,
+        "levels": {
+          "init_wind_peg": 1,
+          "init_sword_peg": 1
+        }
+      },
+      "pegs": {
+        "wind": [],
+        "flying_sword": []
+      },
+      "bossRound": null,
+      "lastBoss": null,
+      "history": []
+    },
+    "ordinaryEnemyEvidence": 8
+  },
+  "beforeReload": {
+    "phase": "gathering",
+    "round": 1,
+    "liveTutorial": true,
+    "guide": true,
+    "title": "先选落点，再确认",
+    "workshop": "ready",
+    "visible": "第 4 / 5 步\n跳过教程 ✕\n先选落点，再确认\n\n点盘面移动青色竖线，这一步不会投下。\n\n想改钉子可点下方「编辑钉板」；确认后再按「投下 3 枚」。",
+    "livePegs": {
+      "wind": [
+        1,
+        3,
+        3,
+        3
+      ],
+      "flying_sword": [
+        1,
+        3,
+        3,
+        3
+      ]
+    },
+    "boardPositions": 60,
+    "pending": {},
+    "shot": 0,
+    "completed": false,
+    "ammo": 0,
+    "saved": {
+      "resume": "gathering_idle",
+      "round": 1,
+      "isTutorialRun": true,
+      "grant": {
+        "batch": 2,
+        "levels": {
+          "init_wind_peg": 1,
+          "init_sword_peg": 1
+        }
+      },
+      "pegs": {
+        "wind": [
+          1,
+          3,
+          3,
+          3
+        ],
+        "flying_sword": [
+          1,
+          3,
+          3,
+          3
+        ]
+      },
+      "bossRound": null,
+      "lastBoss": null,
+      "history": []
+    },
+    "ordinaryEnemyEvidence": 8
+  },
+  "homeAfterReload": {
+    "phase": "meta",
+    "round": 1,
+    "liveTutorial": false,
+    "guide": false,
+    "title": null,
+    "workshop": null,
+    "visible": null,
+    "livePegs": {
+      "wind": [],
+      "flying_sword": []
+    },
+    "boardPositions": 0,
+    "pending": {},
+    "shot": 0,
+    "completed": false,
+    "ammo": 0,
+    "saved": {
+      "resume": "gathering_idle",
+      "round": 1,
+      "isTutorialRun": true,
+      "grant": {
+        "batch": 2,
+        "levels": {
+          "init_wind_peg": 1,
+          "init_sword_peg": 1
+        }
+      },
+      "pegs": {
+        "wind": [
+          1,
+          3,
+          3,
+          3
+        ],
+        "flying_sword": [
+          1,
+          3,
+          3,
+          3
+        ]
+      },
+      "bossRound": null,
+      "lastBoss": null,
+      "history": []
+    },
+    "ordinaryEnemyEvidence": 0
+  },
+  "resumed": {
+    "phase": "gathering",
+    "round": 1,
+    "liveTutorial": true,
+    "guide": true,
+    "title": "先选落点，再确认",
+    "workshop": "ready",
+    "visible": "第 4 / 5 步\n跳过教程 ✕\n先选落点，再确认\n\n点盘面移动青色竖线，这一步不会投下。\n\n想改钉子可点下方「编辑钉板」；确认后再按「投下 3 枚」。",
+    "livePegs": {
+      "wind": [
+        1,
+        3,
+        3,
+        3
+      ],
+      "flying_sword": [
+        1,
+        3,
+        3,
+        3
+      ]
+    },
+    "boardPositions": 60,
+    "pending": {},
+    "shot": 0,
+    "completed": false,
+    "ammo": 0,
+    "saved": {
+      "resume": "gathering_idle",
+      "round": 1,
+      "isTutorialRun": true,
+      "grant": {
+        "batch": 2,
+        "levels": {
+          "init_wind_peg": 1,
+          "init_sword_peg": 1
+        }
+      },
+      "pegs": {
+        "wind": [
+          1,
+          3,
+          3,
+          3
+        ],
+        "flying_sword": [
+          1,
+          3,
+          3,
+          3
+        ]
+      },
+      "bossRound": null,
+      "lastBoss": null,
+      "history": []
+    },
+    "ordinaryEnemyEvidence": 8
+  },
+  "beforeFirstShot": {
+    "phase": "combat",
+    "round": 1,
+    "liveTutorial": true,
+    "guide": true,
+    "title": "瞄准并开火",
+    "workshop": null,
+    "visible": "跳过教程 ✕\n瞄准并开火\n\n炮膛中是本发，斜轨上是下一发。按住战场拖动，松手开火。",
+    "livePegs": {
+      "wind": [
+        1,
+        3,
+        3,
+        3
+      ],
+      "flying_sword": [
+        1,
+        3,
+        3,
+        3
+      ]
+    },
+    "boardPositions": 60,
+    "pending": {},
+    "shot": 0,
+    "completed": false,
+    "ammo": 3,
+    "saved": {
+      "resume": "combat_idle",
+      "round": 1,
+      "isTutorialRun": true,
+      "grant": {
+        "batch": 2,
+        "levels": {
+          "init_wind_peg": 1,
+          "init_sword_peg": 1
+        }
+      },
+      "pegs": {
+        "wind": [
+          1,
+          3,
+          3,
+          3
+        ],
+        "flying_sword": [
+          1,
+          3,
+          3,
+          3
+        ]
+      },
+      "bossRound": null,
+      "lastBoss": null,
+      "history": []
+    },
+    "ordinaryEnemyEvidence": 8
+  },
+  "firstShot": {
+    "phase": "combat",
+    "round": 1,
+    "liveTutorial": true,
+    "guide": false,
+    "title": null,
+    "workshop": null,
+    "visible": null,
+    "livePegs": {
+      "wind": [
+        1,
+        3,
+        3,
+        3
+      ],
+      "flying_sword": [
+        1,
+        3,
+        3,
+        3
+      ]
+    },
+    "boardPositions": 60,
+    "pending": {},
+    "shot": 1,
+    "completed": true,
+    "ammo": 2,
+    "saved": {
+      "resume": "combat_idle",
+      "round": 1,
+      "isTutorialRun": true,
+      "grant": {
+        "batch": 2,
+        "levels": {
+          "init_wind_peg": 1,
+          "init_sword_peg": 1
+        }
+      },
+      "pegs": {
+        "wind": [
+          1,
+          3,
+          3,
+          3
+        ],
+        "flying_sword": [
+          1,
+          3,
+          3,
+          3
+        ]
+      },
+      "bossRound": null,
+      "lastBoss": null,
+      "history": []
+    },
+    "ordinaryEnemyEvidence": 8
+  },
+  "afterFirstShotReload": {
+    "phase": "combat",
+    "round": 1,
+    "liveTutorial": true,
+    "guide": false,
+    "title": null,
+    "workshop": null,
+    "visible": null,
+    "livePegs": {
+      "wind": [
+        1,
+        3,
+        3,
+        3
+      ],
+      "flying_sword": [
+        1,
+        3,
+        3,
+        3
+      ]
+    },
+    "boardPositions": 60,
+    "pending": {},
+    "shot": 0,
+    "completed": true,
+    "ammo": 3,
+    "saved": {
+      "resume": "combat_idle",
+      "round": 1,
+      "isTutorialRun": true,
+      "grant": {
+        "batch": 2,
+        "levels": {
+          "init_wind_peg": 1,
+          "init_sword_peg": 1
+        }
+      },
+      "pegs": {
+        "wind": [
+          1,
+          3,
+          3,
+          3
+        ],
+        "flying_sword": [
+          1,
+          3,
+          3,
+          3
+        ]
+      },
+      "bossRound": null,
+      "lastBoss": null,
+      "history": []
+    },
+    "ordinaryEnemyEvidence": 8
+  },
+  "victory": {
+    "phase": "gameover",
+    "round": 6,
+    "liveTutorial": true,
+    "guide": false,
+    "title": null,
+    "workshop": null,
+    "visible": null,
+    "livePegs": {
+      "wind": [
+        1,
+        3,
+        3,
+        3
+      ],
+      "flying_sword": [
+        1,
+        3,
+        3,
+        3
+      ]
+    },
+    "boardPositions": 60,
+    "pending": {},
+    "shot": 3,
+    "completed": true,
+    "ammo": 0,
+    "saved": null,
+    "ordinaryEnemyEvidence": 19
+  },
+  "roundFive": {
+    "placedRound": 5,
+    "input": "native touch volleys",
+    "final": {
+      "phase": "gameover",
+      "round": 6,
+      "liveTutorial": true,
+      "guide": false,
+      "title": null,
+      "workshop": null,
+      "visible": null,
+      "livePegs": {
+        "wind": [
+          1,
+          3,
+          3,
+          3
+        ],
+        "flying_sword": [
+          1,
+          3,
+          3,
+          3
+        ]
+      },
+      "boardPositions": 60,
+      "pending": {},
+      "shot": 3,
+      "completed": true,
+      "ammo": 0,
+      "saved": null,
+      "ordinaryEnemyEvidence": 19
+    },
+    "text": "爽游通关！\n\nTUTORIAL CLEARED\n\n你已穿越 5 回合的炼金考验！现在可以开始真正的冒险了。\n\n回合历程\n共 5 回合\nR1\nR2\nR3\nR4\nR5\n起始\n普通回合\n小首领\n大首领\n通关回合\n本局统计\n41\n总伤害\n0\n击杀数\n选用遗物 (5)\n倍化之术\n炼金火药管\n炼金火药管\n炼金火药管\n技能虹吸管\n本局收获\n0\n本局获得 · 局内碎片（仅本局）\n0\n结算前剩余 · 局内碎片（仅本局）\n0\n30% 可带出 · 局外符文碎片（跨局保留）\n+0\n已结算 · 局外符文碎片（跨局保留）\n结算后持有 0\n结束时持有的符文 (0)\n结束时没有持有符文\n前往商店\n再来一局\n返回首页",
+    "win": true
+  },
+  "legacy_ambiguous": {
+    "phase": "combat",
+    "round": 1,
+    "liveTutorial": false,
+    "guide": false,
+    "title": null,
+    "workshop": null,
+    "visible": null,
+    "livePegs": {
+      "wind": [
+        1,
+        3,
+        3,
+        3
+      ],
+      "flying_sword": [
+        1,
+        3,
+        3,
+        3
+      ]
+    },
+    "boardPositions": 60,
+    "pending": {},
+    "shot": 0,
+    "completed": true,
+    "ammo": 3,
+    "saved": {
+      "resume": "combat_idle",
+      "round": 1,
+      "isTutorialRun": null,
+      "grant": {
+        "batch": 2,
+        "levels": {
+          "init_wind_peg": 1,
+          "init_sword_peg": 1
+        }
+      },
+      "pegs": {
+        "wind": [
+          1,
+          3,
+          3,
+          3
+        ],
+        "flying_sword": [
+          1,
+          3,
+          3,
+          3
+        ]
+      },
+      "bossRound": null,
+      "lastBoss": null,
+      "history": []
+    },
+    "ordinaryEnemyEvidence": 8
+  },
+  "legacy_exclusive": {
+    "phase": "combat",
+    "round": 2,
+    "liveTutorial": true,
+    "guide": false,
+    "title": null,
+    "workshop": null,
+    "visible": null,
+    "livePegs": {
+      "wind": [
+        1,
+        3,
+        3,
+        3
+      ],
+      "flying_sword": [
+        1,
+        3,
+        3,
+        3
+      ]
+    },
+    "boardPositions": 60,
+    "pending": {},
+    "shot": 0,
+    "completed": true,
+    "ammo": 3,
+    "saved": {
+      "resume": "combat_idle",
+      "round": 2,
+      "isTutorialRun": null,
+      "grant": {
+        "batch": 2,
+        "levels": {
+          "init_wind_peg": 1,
+          "init_sword_peg": 1
+        }
+      },
+      "pegs": {
+        "wind": [
+          1,
+          3,
+          3,
+          3
+        ],
+        "flying_sword": [
+          1,
+          3,
+          3,
+          3
+        ]
+      },
+      "bossRound": null,
+      "lastBoss": 2,
+      "history": []
+    },
+    "ordinaryEnemyEvidence": 8
+  },
+  "unpaidStart": {
+    "phase": "meta",
+    "round": 1,
+    "liveTutorial": true,
+    "guide": true,
+    "title": "选择你的起始遗物",
+    "workshop": null,
+    "visible": "第 3 / 5 步\n跳过教程 ✕\n选择你的起始遗物\n\n遗物是强力的被动增益道具，将贯穿整局游戏。\n\n轻触一张遗物卡可先预览详情，再次轻触即可确认选择。\n\n确认后会开启待加工弹珠包，进入研磨台等待你选位投珠。\n\n 不同遗物组合可以产生强大的协同效果\n\n请按游戏提示操作，教程将自动继续…",
+    "livePegs": {
+      "wind": [],
+      "flying_sword": []
+    },
+    "boardPositions": 0,
+    "pending": {},
+    "shot": 0,
+    "completed": false,
+    "ammo": 0,
+    "saved": {
+      "resume": "round_start",
+      "round": 1,
+      "isTutorialRun": true,
+      "grant": null,
+      "pegs": {
+        "wind": [],
+        "flying_sword": []
+      },
+      "bossRound": null,
+      "lastBoss": null,
+      "history": []
+    },
+    "ordinaryEnemyEvidence": 9
+  },
+  "unpaidTutorial": {
+    "phase": "gathering",
+    "round": 1,
+    "liveTutorial": true,
+    "guide": true,
+    "title": "先选落点，再确认",
+    "workshop": "ready",
+    "visible": "第 4 / 5 步\n跳过教程 ✕\n先选落点，再确认\n\n点盘面移动青色竖线，这一步不会投下。\n\n想改钉子可点下方「编辑钉板」；确认后再按「投下 3 枚」。",
+    "livePegs": {
+      "wind": [
+        3,
+        3,
+        3
+      ],
+      "flying_sword": [
+        3,
+        3,
+        3
+      ]
+    },
+    "boardPositions": 60,
+    "pending": {},
+    "shot": 0,
+    "completed": false,
+    "ammo": 0,
+    "saved": {
+      "resume": "gathering_idle",
+      "round": 1,
+      "isTutorialRun": true,
+      "grant": null,
+      "pegs": {
+        "wind": [
+          3,
+          3,
+          3
+        ],
+        "flying_sword": [
+          3,
+          3,
+          3
+        ]
+      },
+      "bossRound": null,
+      "lastBoss": null,
+      "history": []
+    },
+    "ordinaryEnemyEvidence": 9
+  },
+  "ordinaryAfterTutorial": {
+    "phase": "gathering",
+    "round": 1,
+    "liveTutorial": false,
+    "guide": false,
+    "title": null,
+    "workshop": "ready",
+    "visible": null,
+    "livePegs": {
+      "wind": [],
+      "flying_sword": []
+    },
+    "boardPositions": 62,
+    "pending": {},
+    "shot": 0,
+    "completed": true,
+    "ammo": 0,
+    "saved": {
+      "resume": "gathering_idle",
+      "round": 1,
+      "isTutorialRun": false,
+      "grant": null,
+      "pegs": {
+        "wind": [],
+        "flying_sword": []
+      },
+      "bossRound": null,
+      "lastBoss": null,
+      "history": []
+    },
+    "ordinaryEnemyEvidence": 9
+  },
+  "pageErrors": []
+}

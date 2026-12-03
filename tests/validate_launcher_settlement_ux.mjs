@@ -611,6 +611,46 @@ check(settlementSnapshot?.runFragmentsRemaining === 11, 'settlement snapshot kee
 check(settlementSnapshot?.carryOutEligible === 3, 'settlement snapshot exposes the configured carry-out amount');
 check(settlementSnapshot?.settledRuneFragments === 3, 'settlement snapshot exposes the actual meta-resource write');
 
+Object.assign(settlementGame, {
+    round: 8, combatGridLeftX: 10, enemyWidth: 40,
+    runDamageTotal: 73.75, runDamagePartial: true, roundDamage: 4,
+    runeGrid: ['rune_cryo_1'], runeInventory: [{ id: 'rune_pierce_1', level: 2 }],
+});
+const breachSnapshot = settlementGame._gameover_collectSnapshot(7, { type: 'elite', pos: { x: 234 } });
+check(breachSnapshot.totalDamage === 73.75 && breachSnapshot.damagePartial
+    && settlementGame._gameover_renderHeader(breachSnapshot).includes('第 7 回合，从左数第 6 列的精英魔像'),
+    'a terminal snapshot preserves the real breach, column, round and cumulative damage');
+check(breachSnapshot.runesGained.map(r => [r.id, r.level, r.location].join('/')).join(',') ===
+    'rune_cryo_1/1/已装备,rune_pierce_1/2/背包', 'settlement includes equipped and stored runes in both save formats');
+settlementGame._isTutorialRunCleared = true;
+const victory = settlementGame._gameover_collectSnapshot(5);
+check(victory.totalRounds === 5 && settlementGame._gameover_renderRoundTimeline(victory).includes('通关回合')
+    && !settlementGame._gameover_renderRoundTimeline(victory).includes('失守回合'),
+    'the tutorial victory marks its fifth round as won');
+const finalBossRound = { ...victory, bossLog: [{ round: 5, bossId: 'viridis' }] };
+check(settlementGame._gameover_renderRoundTimeline(finalBossRound).includes('aria-label="第 5 回合 · 通关回合"'),
+    'a boss defeated in the final round keeps both its icon and its outcome marker');
+
+settlementGame._isTutorialRunCleared = false;
+const boss = { type: 'boss', bossType: 'tesla', pos: { x: 155, y: 300 }, active: true };
+Object.assign(settlementGame, {
+    enemies: [boss], defeatLineY: 290, boardTilt: { current: { y: 0 } }, playerShield: 0,
+    runeInventory: [], runeLootItems: [{ active: true, runeId: 'rune_pierce_2' }],
+    roundDamageHistory: [null, { shots: [null, { byAttr: { cryo: { main: 13 } } }] }],
+    input_findBreachingEnemy: game_system.input_findBreachingEnemy,
+    _triggerPityDrop: game_system._triggerPityDrop,
+});
+check(settlementGame.input_findBreachingEnemy() === boss && !settlementGame.runeInventory.length,
+    'checking a crossing alone cannot award a rune');
+settlementGame._gameover_triggerPhase(8, boss);
+flushTimers();
+const bossLoss = settlementGame.deliveredGameoverSnapshot;
+check(bossLoss.pityRuneName && bossLoss.runesGained.some(r => r.name === bossLoss.pityRuneName && r.location === '背包')
+    && settlementGame._gameover_renderHeader(bossLoss).includes(bossLoss.pityRuneName), 'the boss compensation names the rune actually received');
+settlementGame._triggerPityDrop(boss);
+check(settlementGame.runeInventory.length === 1 && settlementGame.runeLootItems[0].active,
+    'a terminal boss grants one rune, preserving unrelated uncollected loot');
+
 const settlementWrites = [];
 const ratioLockGame = attachMethods({
     round: 6,

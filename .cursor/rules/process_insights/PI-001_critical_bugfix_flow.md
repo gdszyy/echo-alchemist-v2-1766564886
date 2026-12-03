@@ -1,6 +1,6 @@
 ---
 id: "PI-001"
-version: "v1.8"
+version: "v1.9"
 last_updated: "2026-12-03"
 author: "tsk-b1def027-9d1"
 related_modules: ["game_phase", "ui_system", "game_system", "entities/enemy", "entities/projectile"]
@@ -8,6 +8,8 @@ status: "active"
 ---
 
 # PI-001: 核心 Bug 修复流程与高频陷阱
+
+同一终局可以从战斗帧或回合自增之后到达。回合、越线敌人、补偿和装备都在真实终点取快照。近五轮的发射历史用于配装分析，无法重建所有战斗伤害。验总伤害时还应提供全额和部分格挡的敌人，逐轮与整局能同时高估同一次被格挡的打击。[可复核的游玩记录](../../../docs/design/player-experience/README.md)
 
 ## 流程概述
 
@@ -177,3 +179,4 @@ status: "active"
 | v1.6 | 2026-04-25 | 新增坑 11：`fieldLootItems` 渲染放在 `sys_loop` 全局循环（无阶段限制），导致宝石在 `selection` 阶段泄漏显示且无入场动画 | echo-developer |
 | v1.7 | 2026-12-03 | 记录转屏重掷钉盘、异宽存档裁切敌人及触点复验 | Codex |
 | v1.8 | 2026-12-03 | 补充盾膜时长、连续碰撞与超额蓄能的实弹检查 | Codex |
+| v1.9 | 2026-12-03 | 补充越线现场快照、回合与整局伤害对账、全额和部分格挡的反例 | Codex |

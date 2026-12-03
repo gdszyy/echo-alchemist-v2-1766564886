@@ -1,6 +1,6 @@
 # src\tutorial_system.js 函数索引
 
-> 自动生成于 2026-12-03 | 总行数: 864 | 函数数: 19 | 语言: javascript
+> 自动生成于 2026-12-03 | 总行数: 847 | 函数数: 20 | 语言: javascript
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 ## 函数列表
@@ -10,6 +10,7 @@
 | 函数名 | 类型 | 签名 | 备注 |
 |--------|------|------|------|
 | tutorial_checkAndStart | method | `tutorial_checkAndStart()` |  |
+| tutorial_resumeRun | method | `tutorial_resumeRun(resumePoint)` |  |
 | tutorial_start | method | `tutorial_start()` |  |
 | tutorial_restartFromHome | method | `tutorial_restartFromHome()` |  |
 | tutorial_end | method | `tutorial_end()` |  |

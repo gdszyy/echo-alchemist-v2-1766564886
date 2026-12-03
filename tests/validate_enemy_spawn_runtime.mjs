@@ -846,6 +846,34 @@ withRandom(() => 0, () => {
     check(ignis.temp < 100, 'Ignis overheat settlement vents temperature below burn threshold');
 }
 
+// Both reported damage and visible burn numbers must follow the shield resolution.
+for (const cause of ['burn', 'splash']) {
+    for (const shield of [40, 8]) {
+        const game = makeGame(spawn_system, CONFIG);
+        bindSystem(game, game_phase);
+        globalThis.game = game;
+        const target = new Enemy(160, 180, 60, 50, 1000, 1000, 'elite', ['radiantAegis']);
+        target._initRadiantAegis();
+        target.radiantAegis = shield;
+        target.startTurnAction = () => {};
+        const ignis = new Enemy(180, 160, 180, 100, 1000, 1000, 'boss', []);
+        ignis.bossType = 'ignis';
+        ignis._berserkedTempRise = 5;
+        ignis._berserkedFireSplash = { radius: 100, damage: 25 };
+        ignis.startTurnAction = () => {};
+        game.enemies = [target, ignis];
+        game.combat_reportDamage = () => {};
+        target.temp = cause === 'burn' ? 120 : 0;
+        game.phase_enemy_processTurn(cause === 'burn' ? target : ignis);
+        const expected = Math.max(0, 25 - shield);
+        check(1000 - target.hp === expected && game.damageReported === expected,
+            `${cause} records only HP damage with ${shield} shield remaining before impact`);
+        const burnLabels = game.floatingTexts.filter(({ text }) => text.startsWith('🔥-'));
+        check(expected ? burnLabels.some(({ text }) => text === `🔥-${expected}`) : !burnLabels.length,
+            `${cause} displays the HP loss from the hit, including a full block`);
+    }
+}
+
 {
     const game = makeGame(spawn_system, CONFIG);
     globalThis.game = game;

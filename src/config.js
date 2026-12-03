@@ -117,6 +117,7 @@ const META_SHOP_CONFIG = {
             id: 'sp_regen',
             category: 'resource',
             name: '雷光充能',
+            unavailableReason: '当前版本的战斗未启用每回合技能点回复。',
             desc: '提升每回合战斗开始时回复的技能点数量。',
             icon: '⚡',
             maxLevel: 3,

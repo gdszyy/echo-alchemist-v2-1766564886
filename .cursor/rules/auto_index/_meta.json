@@ -43,14 +43,14 @@
     {
       "file": "src\\game_system.js",
       "lines": 4895,
-      "funcs": 92,
+      "funcs": 93,
       "sections": 33,
       "mega_funcs": 6,
       "index_path": ".cursor\\rules\\auto_index\\src_game_system_js_index.md"
     },
     {
       "file": "src\\game_phase.js",
-      "lines": 4503,
+      "lines": 4514,
       "funcs": 41,
       "sections": 21,
       "mega_funcs": 6,
@@ -58,7 +58,7 @@
     },
     {
       "file": "src\\spawn_system.js",
-      "lines": 3915,
+      "lines": 3916,
       "funcs": 67,
       "sections": 10,
       "mega_funcs": 3,
@@ -66,7 +66,7 @@
     },
     {
       "file": "src\\ui_system.js",
-      "lines": 3708,
+      "lines": 3717,
       "funcs": 73,
       "sections": 5,
       "mega_funcs": 2,
@@ -74,7 +74,7 @@
     },
     {
       "file": "src\\ui\\rune_launcher.js",
-      "lines": 3517,
+      "lines": 3523,
       "funcs": 75,
       "sections": 6,
       "mega_funcs": 1,
@@ -90,7 +90,7 @@
     },
     {
       "file": "src\\config.js",
-      "lines": 2757,
+      "lines": 2758,
       "funcs": 1,
       "sections": 0,
       "mega_funcs": 0,
@@ -114,7 +114,7 @@
     },
     {
       "file": "src\\ui\\hud.js",
-      "lines": 1669,
+      "lines": 1671,
       "funcs": 32,
       "sections": 4,
       "mega_funcs": 2,
@@ -130,7 +130,7 @@
     },
     {
       "file": "src\\ui\\shop.js",
-      "lines": 1128,
+      "lines": 1136,
       "funcs": 19,
       "sections": 4,
       "mega_funcs": 1,
@@ -178,8 +178,8 @@
     },
     {
       "file": "src\\tutorial_system.js",
-      "lines": 864,
-      "funcs": 19,
+      "lines": 847,
+      "funcs": 20,
       "sections": 0,
       "mega_funcs": 0,
       "index_path": ".cursor\\rules\\auto_index\\src_tutorial_system_js_index.md"
@@ -218,7 +218,7 @@
     },
     {
       "file": "src\\core.js",
-      "lines": 634,
+      "lines": 636,
       "funcs": 8,
       "sections": 0,
       "mega_funcs": 1,
@@ -258,7 +258,7 @@
     },
     {
       "file": "src\\combat\\damage_calc.js",
-      "lines": 558,
+      "lines": 561,
       "funcs": 9,
       "sections": 0,
       "mega_funcs": 0,
@@ -266,7 +266,7 @@
     },
     {
       "file": "src\\ui\\game_over.js",
-      "lines": 528,
+      "lines": 543,
       "funcs": 12,
       "sections": 0,
       "mega_funcs": 0,
@@ -305,20 +305,20 @@
       "index_path": ".cursor\\rules\\auto_index\\src_utils_math_utils_js_index.md"
     },
     {
+      "file": "src\\loot_system.js",
+      "lines": 267,
+      "funcs": 6,
+      "sections": 0,
+      "mega_funcs": 0,
+      "index_path": ".cursor\\rules\\auto_index\\src_loot_system_js_index.md"
+    },
+    {
       "file": "src\\event_bus.js",
       "lines": 261,
       "funcs": 12,
       "sections": 0,
       "mega_funcs": 0,
       "index_path": ".cursor\\rules\\auto_index\\src_event_bus_js_index.md"
-    },
-    {
-      "file": "src\\loot_system.js",
-      "lines": 259,
-      "funcs": 5,
-      "sections": 0,
-      "mega_funcs": 0,
-      "index_path": ".cursor\\rules\\auto_index\\src_loot_system_js_index.md"
     },
     {
       "file": "src\\pixel\\art_registry.js",
@@ -394,9 +394,9 @@
     },
     {
       "file": "src\\pixel\\hud_combat.js",
-      "lines": 343,
+      "lines": 341,
       "funcs": 10,
-      "reason": "未达阈值(行数=343<500, 函数数=10<20)"
+      "reason": "未达阈值(行数=341<500, 函数数=10<20)"
     },
     {
       "file": "src\\world_sim\\params.js",
@@ -603,6 +603,12 @@
       "reason": "未达阈值(行数=120<500, 函数数=7<20)"
     },
     {
+      "file": "src\\utils\\boss_schedule_utils.js",
+      "lines": 117,
+      "funcs": 8,
+      "reason": "未达阈值(行数=117<500, 函数数=8<20)"
+    },
+    {
       "file": "src\\pixel\\emoji_icons.js",
       "lines": 116,
       "funcs": 6,
@@ -651,10 +657,10 @@
       "reason": "未达阈值(行数=104<500, 函数数=4<20)"
     },
     {
-      "file": "src\\utils\\boss_schedule_utils.js",
-      "lines": 103,
-      "funcs": 8,
-      "reason": "未达阈值(行数=103<500, 函数数=8<20)"
+      "file": "src\\ui\\formation_hint.js",
+      "lines": 100,
+      "funcs": 2,
+      "reason": "未达阈值(行数=100<500, 函数数=2<20)"
     },
     {
       "file": "src\\pixel\\art_registry_data.js",
@@ -757,6 +763,12 @@
       "lines": 51,
       "funcs": 1,
       "reason": "未达阈值(行数=51<500, 函数数=1<20)"
+    },
+    {
+      "file": "src\\meta_upgrades.js",
+      "lines": 49,
+      "funcs": 4,
+      "reason": "未达阈值(行数=49<500, 函数数=4<20)"
     },
     {
       "file": "src\\pixel\\chiseled_metal.js",

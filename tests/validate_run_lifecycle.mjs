@@ -785,6 +785,8 @@ console.log('===================================================\n');
         energy: 2, energyRequired: 4, chargeTimer: 3, active: true, alpha: 0.8, pulsePhase: 1.2,
     }];
     game.runewordKillCount = 9;
+    game.runDamageTotal = 62.5;
+    game.runDamagePartial = false;
     game._prevRoundCleared = true;
     game.persistentThreshold = 19;
     check(game.sys_saveRunState() === true, 'selection safe point saves successfully');
@@ -892,6 +894,31 @@ console.log('===================================================\n');
         && secondRestore.marblesPool?.[0]?.runeSlots?.[0]?.runeId === 'saved-rune'
         && secondRestore.selectedMarbles[0] === 0,
     'a second refresh preserves the first restore without type-only selection drift');
+    check(payload.runDamageTotal === 62.5 && secondRestore.runDamageTotal === 62.5
+        && secondRestore.runDamagePartial === false,
+    'the whole-run damage total survives two checkpoint restores');
+
+    const oldDamageState = JSON.parse(restoreSeedRaw);
+    delete oldDamageState.runDamageTotal;
+    delete oldDamageState.runDamagePartial;
+    oldDamageState.roundDamageHistory = [{ shots: [{ total: 7 }, { total: 5.5 }] }, { shots: [] }];
+    localStorage.setItem('echo_alchemist_run_state', JSON.stringify(oldDamageState));
+    const migrated = makeRestoreGame();
+    check(migrated.sys_loadRunState() && migrated.runDamageTotal === 12.5 && migrated.runDamagePartial,
+        'an older checkpoint retains the known damage and marks the rest of its history incomplete');
+    const { DamageCalc } = await import('../src/combat/damage_calc.js');
+    Object.assign(migrated, { phase: 'combat', roundDamage: 0, currentShotDamage: 0,
+        currentShotDamageByAttr: {}, ui_updateRoundDamage() {} });
+    DamageCalc.combat_recordDamage.call(migrated, 4.75, 'venom');
+    migrated.trainingGround = { active: true };
+    DamageCalc.combat_recordDamage.call(migrated, 520, 'lightning');
+    migrated.phase = 'training';
+    DamageCalc.combat_recordDamage.call(migrated, 100);
+    migrated.phase = 'selection';
+    check(migrated.sys_saveRunState(), 'the migrated run reaches another safe checkpoint');
+    const resumed = makeRestoreGame();
+    check(resumed.sys_loadRunState() && resumed.runDamageTotal === 17.25 && resumed.runDamagePartial,
+        'new combat damage is added once, training is excluded, and the partial flag persists');
 
     const replaceRestoreRaw = JSON.stringify({
         ...payload,

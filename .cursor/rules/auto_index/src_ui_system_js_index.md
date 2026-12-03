@@ -1,6 +1,6 @@
 # src\ui_system.js 函数索引
 
-> 自动生成于 2026-12-03 | 总行数: 3708 | 函数数: 73 | 语言: javascript
+> 自动生成于 2026-12-03 | 总行数: 3717 | 函数数: 73 | 语言: javascript
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 **巨型函数警告**: 本文件包含 2 个超过 200 行的函数，建议优先通过 `@section` 标记进行内部导航。
@@ -21,6 +21,7 @@
 | _meta_getRuneInventoryResourceCount | method | `_meta_getRuneInventoryResourceCount(resourceId)` |  |
 | meta_getResourceCount | method | `meta_getResourceCount(resourceId)` |  |
 | meta_spendResource | method | `meta_spendResource(resourceId, amount)` |  |
+| _meta_deductResource | method | `_meta_deductResource(resourceId, amount)` |  |
 | ui_updateUI | method | `ui_updateUI()` |  |
 | ui_updatePCLayout | method | `ui_updatePCLayout()` |  |
 | _ui_updateLeftSidebarContent | method | `_ui_updateLeftSidebarContent(phase /* , wasPC */)` |  |
@@ -29,7 +30,6 @@
 | _ui_migrateHUDToLeftSidebar | method | `_ui_migrateHUDToLeftSidebar(toSidebar)` |  |
 | _ui_migrateRuneLauncherToSidebar | method | `_ui_migrateRuneLauncherToSidebar(toSidebar)` |  |
 | ui_confirmSelection | method | `ui_confirmSelection()` |  |
-| meta_applyUpgrades | method | `meta_applyUpgrades()` |  |
 | meta_addCurrency | method | `meta_addCurrency(amount, resourceId = 'rune_fragments')` |  |
 | meta_startRun | method | `meta_startRun()` |  |
 | meta_continueRun | method | `meta_continueRun()` |  |

@@ -9,7 +9,7 @@
  * @module pixel/hud_combat
  */
 import { CONFIG, BOSS_DB, ENEMY_CURVE_CONFIG } from '../config.js';
-import { getBossPreviewInfo, getBossShortName, normalizeBossKey } from '../utils/boss_schedule_utils.js';
+import { getBossPreviewInfo, getBossShortName } from '../utils/boss_schedule_utils.js';
 import { getEmplacementHotspots, skillDockStart } from './emplacement.js';
 import { RAMPS, INK, UI } from './palette.js';
 import { getIcon, getAttributeIcon, ATTRIBUTE_STYLE, attributeColor } from './icons.js';
@@ -41,19 +41,17 @@ function num(g, text, x, y, color, o = {}) {
 }
 
 function bossThreat(game) {
-    const active = (game.enemies || []).find((e) => e && !e.isDead && e.hp > 0 && e.type === 'boss');
-    if (active) {
-        const id = normalizeBossKey(active.bossType || active.bossId || active.id);
+    const info = getBossPreviewInfo(game, ENEMY_CURVE_CONFIG);
+    if (!info) return null;
+    if (info.activeBoss) {
+        const active = info.activeBoss;
         return {
             state: 'active',
-            text: getBossShortName(id, CONFIG.balance?.bossConfigs, BOSS_DB) || '首领',
+            text: getBossShortName(info.bossId, CONFIG.balance?.bossConfigs, BOSS_DB) || '首领',
             maxHp: active.maxHp,
             hp: Math.ceil(active.hp),
         };
     }
-    let info = null;
-    try { info = getBossPreviewInfo(game, ENEMY_CURVE_CONFIG); } catch (_) { info = null; }
-    if (!info) return null;
     const turns = Math.max(0, info.turnsUntil | 0);
     return { state: turns <= 1 ? 'soon' : 'countdown', turns };
 }

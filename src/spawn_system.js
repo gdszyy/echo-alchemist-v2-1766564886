@@ -8,6 +8,7 @@ import {
     rotateTowards, adjustColorBrightness, lerpColor, lerp, hexToRgba 
 } from './entities.js';
 import { getThemeSegment } from './utils/math_utils.js';
+import { showCombatHint } from './ui/formation_hint.js';
 import { UIManager, TrainingGround, TruthBook, TRUTH_BOOK_DATA } from './systems.js';
 import { audio } from './audio.js';
 import { eventBus, EVENT_TYPES } from './event_bus.js';
@@ -3340,10 +3341,10 @@ export const spawn_system = {
             this._directorLastScriptId = preset.scriptId;
         }
 
-        if (preset.introText && !this._wavePresetIntroShown?.[preset.id] && typeof showToast === 'function') {
+        if (preset.introText && !this._wavePresetIntroShown?.[preset.id]) {
             this._wavePresetIntroShown = this._wavePresetIntroShown || {};
             this._wavePresetIntroShown[preset.id] = true;
-            showToast(preset.introText);
+            showCombatHint(this, preset.introText);
         }
         return true;
     },

@@ -1,0 +1,221 @@
+{
+  "baseline": {
+    "rows": 3,
+    "wind": 0,
+    "sword": 0,
+    "pending": {},
+    "grant": null,
+    "resume": null,
+    "valid": false,
+    "resources": {
+      "rune_fragments": 3,
+      "rune_scatter": 4,
+      "rune_lightning": 4,
+      "rune_pierce": 3
+    },
+    "savedLevels": {
+      "sp_regen": 1
+    },
+    "phase": "meta"
+  },
+  "disabled": "雷光充能\n永久强化\nLV.1\n当前版本的战斗未启用每回合技能点回复。\n暂不可购买",
+  "reloadBeforeStart": {
+    "rows": 2,
+    "wind": 1,
+    "sword": 1,
+    "pending": {
+      "init_wind_peg": 1,
+      "init_sword_peg": 1
+    },
+    "grant": null,
+    "resume": null,
+    "valid": false,
+    "resources": {
+      "rune_fragments": 0,
+      "rune_scatter": 2,
+      "rune_lightning": 4,
+      "rune_pierce": 0
+    },
+    "savedLevels": {
+      "sp_regen": 1,
+      "defense_line": 1
+    },
+    "phase": "meta"
+  },
+  "runOneRowYs": [
+    65.33333333333333,
+    120
+  ],
+  "firstCheckpoint": {
+    "rows": 2,
+    "wind": 1,
+    "sword": 1,
+    "pending": {},
+    "grant": {
+      "batch": 2,
+      "levels": {
+        "init_wind_peg": 1,
+        "init_sword_peg": 1
+      }
+    },
+    "resume": "round_start",
+    "valid": true,
+    "resources": {
+      "rune_fragments": 0,
+      "rune_scatter": 2,
+      "rune_lightning": 4,
+      "rune_pierce": 0
+    },
+    "savedLevels": {
+      "sp_regen": 1,
+      "defense_line": 1
+    },
+    "phase": "meta"
+  },
+  "recoverAfterRunWrite": {
+    "rows": 2,
+    "wind": 0,
+    "sword": 0,
+    "pending": {},
+    "grant": {
+      "batch": 2,
+      "levels": {
+        "init_wind_peg": 1,
+        "init_sword_peg": 1
+      }
+    },
+    "resume": "round_start",
+    "valid": true,
+    "resources": {
+      "rune_fragments": 0,
+      "rune_scatter": 2,
+      "rune_lightning": 4,
+      "rune_pierce": 0
+    },
+    "savedLevels": {
+      "sp_regen": 1,
+      "defense_line": 1
+    },
+    "phase": "meta"
+  },
+  "resumedFirst": {
+    "rows": 2,
+    "wind": 1,
+    "sword": 1,
+    "pending": {},
+    "grant": {
+      "batch": 2,
+      "levels": {
+        "init_wind_peg": 1,
+        "init_sword_peg": 1
+      }
+    },
+    "resume": "round_start",
+    "valid": true,
+    "resources": {
+      "rune_fragments": 0,
+      "rune_scatter": 2,
+      "rune_lightning": 4,
+      "rune_pierce": 0
+    },
+    "savedLevels": {
+      "sp_regen": 1,
+      "defense_line": 1
+    },
+    "phase": "meta"
+  },
+  "runTwoRowYs": [
+    65.33333333333333,
+    120
+  ],
+  "secondCheckpoint": {
+    "rows": 2,
+    "wind": 0,
+    "sword": 0,
+    "pending": {},
+    "grant": null,
+    "resume": "round_start",
+    "valid": true,
+    "resources": {
+      "rune_fragments": 0,
+      "rune_scatter": 2,
+      "rune_lightning": 4,
+      "rune_pierce": 0
+    },
+    "savedLevels": {
+      "sp_regen": 1,
+      "defense_line": 1
+    },
+    "phase": "meta"
+  },
+  "legacyContinueWithNewPurchase": {
+    "rows": 2,
+    "wind": 0,
+    "sword": 0,
+    "pending": {
+      "init_wind_peg": 1
+    },
+    "grant": null,
+    "resume": "round_start",
+    "valid": true,
+    "resources": {
+      "rune_fragments": 0,
+      "rune_scatter": 0,
+      "rune_lightning": 4,
+      "rune_pierce": 0
+    },
+    "savedLevels": {
+      "sp_regen": 1,
+      "defense_line": 1
+    },
+    "phase": "meta"
+  },
+  "failedCheckpoint": {
+    "rows": 2,
+    "wind": 1,
+    "sword": 0,
+    "pending": {
+      "init_wind_peg": 1
+    },
+    "grant": null,
+    "resume": null,
+    "valid": false,
+    "resources": {
+      "rune_fragments": 0,
+      "rune_scatter": 0,
+      "rune_lightning": 4,
+      "rune_pierce": 0
+    },
+    "savedLevels": {
+      "sp_regen": 1,
+      "defense_line": 1
+    },
+    "phase": "meta"
+  },
+  "retryCheckpoint": {
+    "rows": 2,
+    "wind": 1,
+    "sword": 0,
+    "pending": {},
+    "grant": {
+      "batch": 3,
+      "levels": {
+        "init_wind_peg": 1
+      }
+    },
+    "resume": "round_start",
+    "valid": true,
+    "resources": {
+      "rune_fragments": 0,
+      "rune_scatter": 0,
+      "rune_lightning": 4,
+      "rune_pierce": 0
+    },
+    "savedLevels": {
+      "sp_regen": 1,
+      "defense_line": 1
+    },
+    "phase": "meta"
+  },
+  "pageErrors": []
+}

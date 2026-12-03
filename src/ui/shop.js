@@ -938,7 +938,7 @@ export const shop_system = {
             const category = META_SHOP_CONFIG.categories[upgrade.category] || {};
             const resDef = state.resDef || META_SHOP_CONFIG.resources.rune_fragments;
             const levelText = state.isMax ? 'MAX' : `LV.${state.level}`;
-            const costText = state.isMax
+            const costText = upgrade.unavailableReason ? '暂不可购买' : state.isMax
                 ? '已达上限'
                 : `${resDef.icon} ${state.cost.toLocaleString()}`;
             preview.innerHTML = `
@@ -954,7 +954,7 @@ export const shop_system = {
                         </div>
                     </div>
                 </div>
-                <div class="shop-preview-desc">${upgrade.desc}</div>
+                <div class="shop-preview-desc">${upgrade.unavailableReason || upgrade.desc}</div>
             `;
         };
 
@@ -1034,14 +1034,22 @@ export const shop_system = {
                 
                 const desc = document.createElement('div');
                 desc.className = 'shop-upgrade-desc text-xs text-slate-400 leading-relaxed min-h-[3em]';
+                if (upgrade.unavailableReason) desc.classList.remove('shop-upgrade-desc');
                 desc.innerText = selectedDebugRelicNames
                     ? `${upgrade.desc}\n当前开局遗物：${selectedDebugRelicNames}`
-                    : upgrade.desc;
+                    : (upgrade.unavailableReason || upgrade.desc);
                 
                 const bottomRow = document.createElement('div');
                 bottomRow.className = 'flex items-center justify-between mt-auto pt-2 border-t border-slate-800/50';
                 
-                if (isMax) {
+                if (upgrade.unavailableReason) {
+                    const button = document.createElement('button');
+                    button.disabled = true;
+                    button.className = 'px-4 py-1.5 rounded-lg text-xs font-bold bg-slate-800 text-slate-400 cursor-not-allowed';
+                    button.textContent = '暂不可购买';
+                    button.setAttribute('aria-label', `${upgrade.name}暂不可购买，${upgrade.unavailableReason}`);
+                    bottomRow.appendChild(button);
+                } else if (isMax) {
                     bottomRow.innerHTML = `<div class="text-[10px] text-slate-600 uppercase font-bold">已达最高等级</div>`;
                 } else {
                     const costGroup = document.createElement('div');

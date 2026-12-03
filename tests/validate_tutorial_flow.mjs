@@ -117,7 +117,6 @@ check(
         'relic_selection',
         'gathering_intro',
         'combat_intro',
-        'tutorial_complete',
     ]),
     'tutorial steps match the real relic -> marble_pack -> gathering -> combat flow'
 );
@@ -125,6 +124,7 @@ check(
 const relicStep = getStepBlock('relic_selection');
 const startRunStep = getStepBlock('start_run');
 check(/position:\s*['"]top['"]/.test(startRunStep), 'start-run card stays above the highlighted home button');
+check(startRunStep.includes('开始炼成') && !/上方高亮|开始练成/.test(startRunStep), 'start-run copy uses the real button label without a fixed direction');
 check(/phase:\s*null/.test(relicStep), 'relic overlay does not invent a non-existent relic phase');
 check(/data\.to\s*===\s*['"]gathering['"]/.test(relicStep), 'relic step waits for the real gathering transition');
 check(!/data\.to\s*===\s*['"]selection['"]/.test(relicStep), 'relic step never waits for ordinary selection');
@@ -139,6 +139,26 @@ const completionWrites = tutorialSource.match(/tutorialCompleted\s*=\s*true/g) |
 check(completionWrites.length === 1, 'tutorial completion has one persisted write owner');
 check(/tutorial_complete\s*\([^)]*\)\s*\{[\s\S]{0,500}tutorialCompleted\s*=\s*true/.test(tutorialSource), 'the persisted completion write belongs to tutorial_complete');
 check(!/tutorial_end\s*\(\s*(?:true|false)\s*\)/.test(tutorialSource), 'tutorial_end is teardown-only and has no boolean completion call sites');
+
+{
+    const before = eventBus.listenerCount(EVENT_TYPES.UI_AMMO_FIRED);
+    const game = createTutorialGame({ phase: 'combat', _tutorialActive: true, _isTutorialRun: true });
+    const originalDocument = globalThis.document;
+    try {
+        globalThis.document = { getElementById: () => null };
+        game._tutorial_showStep(stepIds.indexOf('combat_intro'));
+        check(game._tutorialActive && !game.saveData.tutorialCompleted, 'the shot lesson stays active until actual fire');
+        eventBus.emit(EVENT_TYPES.UI_AMMO_FIRED, {});
+        check(!game._tutorialActive && game.removedDom === 1 && game.saveData.tutorialCompleted,
+            'the firing event removes the lesson immediately and persists completion');
+        eventBus.emit(EVENT_TYPES.UI_AMMO_FIRED, {});
+        check(game.saveCalls === 1 && game._isTutorialRun && eventBus.listenerCount(EVENT_TYPES.UI_AMMO_FIRED) === before,
+            'later shots do not save twice and the five-round tutorial expedition continues');
+    } finally {
+        if (originalDocument === undefined) delete globalThis.document;
+        else globalThis.document = originalDocument;
+    }
+}
 
 withFakeSchedulers(({ pending, runAll }) => {
     const phaseListenerBaseline = eventBus.listenerCount(EVENT_TYPES.PHASE_CHANGED);

@@ -375,6 +375,8 @@ class Game {
         this.runCurrency = 0;
         // ==================== 本局统计字段 ====================
         this.runKillCount = 0;          // 本局击杀数
+        this.runDamageTotal = 0;
+        this.runDamagePartial = false;
         this.runRuneFragmentsGained = 0; // 本局获得的符文碎片数
         this.bossDefeatedLog = [];       // 本局击败的 Boss 记录 [{bossId, bossName, round, isBigBoss}]
         this.runewordKillCount = 0;      // [词条 Hook] 嗜血初锋: 本局击杀累计数，跨回合持久

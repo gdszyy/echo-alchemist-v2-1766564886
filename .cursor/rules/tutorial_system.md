@@ -23,6 +23,8 @@
 
 `tutorialCompleted = true` 只能由 `tutorial_complete()` 写入；`tutorial_end()` 只负责清理。跳过与正常完成都调用同一个幂等完成入口，重复调用不得重复保存。
 
+账号是否已学会首发与存档是否仍是五回合教学局分别记录。续玩时，未完成首发的教学局恢复遗物、研磨或开火处对应步骤；已经发射则只恢复教学局规则。旧 v2 只在能识别教学特有的首领排期时迁移。教学赠送的风和飞剑钉各三枚、三级，购买的下一局强化另加一级钉。
+
 ## 4. 教程步骤配置 (TUTORIAL_STEPS)
 所有教程步骤通过常量数组 `TUTORIAL_STEPS` 静态配置，每个步骤对象包含以下属性：
 - `id` (string): 步骤唯一标识。
@@ -36,14 +38,13 @@
 - `waitForEventFilter` (Function|null): 过滤事件数据，返回 `true` 时才算满足条件。
 - `autoAdvance` (boolean): 事件触发后是否自动进入下一步。
 
-当前有效步骤顺序只有六步：
+当前教程共有五步。
 
 1. `welcome`
 2. `start_run`（卡片按高亮按钮上方定位，等待 `tutorial:relic_shown`）
 3. `relic_selection`（等待 `PHASE_CHANGED -> gathering`）
 4. `gathering_intro`（等待 `PHASE_CHANGED -> combat`）
-5. `combat_intro`（等待 `UI_AMMO_FIRED`）
-6. `tutorial_complete`
+5. `combat_intro` 在实际消耗弹药并发出 `UI_AMMO_FIRED` 时调用 `tutorial_complete()`，当帧移除教学卡，让玩家看见第一发命中。新手局继续按五回合规则运行。
 
 不得恢复已失效的 `marble_selection` / `confirm_selection` 步骤；首局 `marble_pack` 已自动生成三枚弹珠并直接进入研磨。
 

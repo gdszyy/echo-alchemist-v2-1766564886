@@ -1,6 +1,6 @@
 # src\ui\game_over.js 函数索引
 
-> 自动生成于 2026-10-07 | 总行数: 528 | 函数数: 12 | 语言: javascript
+> 自动生成于 2026-12-03 | 总行数: 543 | 函数数: 12 | 语言: javascript
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 ## 函数列表
@@ -9,11 +9,11 @@
 
 | 函数名 | 类型 | 签名 | 备注 |
 |--------|------|------|------|
-| _gameover_triggerPhase | method | `_gameover_triggerPhase()` |  |
+| _gameover_triggerPhase | method | `_gameover_triggerPhase(lastRound = this.round, breachedBy = null)` |  |
 | gameover_show | method | `gameover_show(settlementSnapshot = null)` |  |
-| _gameover_collectSnapshot | method | `_gameover_collectSnapshot()` |  |
+| _gameover_collectSnapshot | method | `_gameover_collectSnapshot(lastRound = this.round, breachedBy = null)` |  |
 | _gameover_render | method | `_gameover_render(snapshot)` |  |
-| _gameover_renderHeader | method | `_gameover_renderHeader()` |  |
+| _gameover_renderHeader | method | `_gameover_renderHeader(snapshot)` |  |
 | _gameover_renderRoundTimeline | method | `_gameover_renderRoundTimeline(snapshot)` |  |
 | _gameover_renderStats | method | `_gameover_renderStats(snapshot)` |  |
 | _gameover_renderHarvest | method | `_gameover_renderHarvest(snapshot)` |  |

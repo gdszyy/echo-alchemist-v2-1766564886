@@ -1,5 +1,9 @@
 # Echo Alchemist V2 改造工程 TODO 清单
 
+## 2026-12-03 · 从首次开火到终局
+
+两端新档、三局普通资源旅程和中晚期实战已完成体验复核。按玩家影响排序的结果与候选修复见[整局体验报告](docs/design/player-experience/README.md)和[需求卡](docs/work_items/active/REQ-20261203-player-experience.md)。
+
 ## 2026-12-03 · 敌人生命与炮台换弹
 
 战损和回血直接体现在甲片、结晶与肢体上。炮台外缘显示真正生效的符文，机闩与弹壳表现装填顺序。首页、研磨台、炮膛详情和桌面侧栏已通过三种视口独立试玩。现有正式服务已更新至 `17b5956f36`。[公网复验与发布记录](docs/design/diegetic-combat-ui/release/README.md)

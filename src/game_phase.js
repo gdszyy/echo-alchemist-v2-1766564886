@@ -880,6 +880,9 @@ export const game_phase = {
                 this.pegs.forEach(p => {
                     if (p.type === 'wind' || p.type === 'flying_sword') p.level = 3;
                 });
+                // Account purchases add level-one pegs after the three free level-three pegs.
+                replaceWithSpecial(cfg.initWindPegs, 'wind');
+                replaceWithSpecial(cfg.initSwordPegs, 'flying_sword');
             }
         }
 
@@ -1324,6 +1327,8 @@ export const game_phase = {
                         p.level = 3;
                     }
                 });
+                replaceWithSpecial(CONFIG.gameplay.initWindPegs, 'wind');
+                replaceWithSpecial(CONFIG.gameplay.initSwordPegs, 'flying_sword');
             }
         }
 
@@ -2077,9 +2082,11 @@ phase_gathering_getRandomPegType() {
                     e.temp = Math.max(0, e.temp - 5);
                 } else {
                     const dot = 5 + (e.temp - 100);
-                    e.takeDamage(dot);
-                    this.combat_recordDamage(dot, 'pyro', 'main');
-                    e.playBurnTickEffect(this, Math.floor(dot));
+                    const burnDamage = e.takeDamage(dot).hpDamage;
+                    if (burnDamage > 0) {
+                        this.combat_recordDamage(burnDamage, 'pyro', 'main');
+                        e.playBurnTickEffect(this, Math.floor(burnDamage));
+                    }
                     const decay = Math.floor(e.temp / 20);
                     e.temp = Math.max(0, e.temp - decay);
                 }
@@ -2123,13 +2130,15 @@ phase_gathering_getRandomPegType() {
                     const dy = other.pos.y - e.pos.y;
                     const dist = Math.sqrt(dx * dx + dy * dy);
                     if (dist <= radius) {
-                        other.takeDamage(damage);
-                        this.combat_recordDamage(damage, 'pyro', 'main');
+                        const splashDamage = other.takeDamage(damage).hpDamage;
+                        if (splashDamage > 0) {
+                            this.combat_recordDamage(splashDamage, 'pyro', 'main');
+                            this.spawn_createFloatingText(other.pos.x, other.pos.y - 20, `🔥-${Math.floor(splashDamage)}`, '#f97316');
+                        }
                         // 被溅射敌人的火焰粒子特效
                         for (let i = 0; i < 4; i++) {
                             this.spawn_createParticle(other.pos.x, other.pos.y, '#ff4500', 'spark');
                         }
-                        this.spawn_createFloatingText(other.pos.x, other.pos.y - 20, `🔥-${damage}`, '#f97316');
                     }
                 });
             }
@@ -2564,16 +2573,17 @@ phase_gathering_getRandomPegType() {
             this.gameOver = true;
             this._isTutorialRunCleared = true; // 标记为胜利结局
             if (typeof this.sys_invalidateRunLifecycle === 'function') this.sys_invalidateRunLifecycle('gameover');
-            this._gameover_triggerPhase();
+            this._gameover_triggerPhase(this.round - 1);
             return;
         }
 
         // 检查失败
-        if (this.input_checkDefeat()) {
+        const breachingEnemy = this.input_findBreachingEnemy();
+        if (breachingEnemy) {
             this.gameOver = true;
             // [游戏结束] 切换到结算阶段
             if (typeof this.sys_invalidateRunLifecycle === 'function') this.sys_invalidateRunLifecycle('gameover');
-            this._gameover_triggerPhase();
+            this._gameover_triggerPhase(this.round - 1, breachingEnemy);
             return;
         }
 
@@ -3179,11 +3189,12 @@ phase_gathering_getRandomPegType() {
                 }
             }
 
-            if (this.input_checkDefeat()) {
+            const breachingEnemy = this.input_findBreachingEnemy();
+            if (breachingEnemy) {
                 this.gameOver = true;
                 // [游戏结束] 切换到结算阶段
                 if (typeof this.sys_invalidateRunLifecycle === 'function') this.sys_invalidateRunLifecycle('gameover');
-                this._gameover_triggerPhase();
+                this._gameover_triggerPhase(this.round, breachingEnemy);
                 return;
             }
 

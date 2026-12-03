@@ -1,13 +1,14 @@
 import { eventBus, EVENT_TYPES } from './event_bus.js';
 import { audio } from './audio.js';
 import { RUNE_DB, RUNEWORD_DB, STAT_DISPLAY } from './rune_config.js';
-import { CONFIG, META_SHOP_CONFIG, RELIC_DB, BOSS_DB, ENEMY_CURVE_CONFIG, setDeepValue } from './config.js';
+import { CONFIG, META_SHOP_CONFIG, RELIC_DB, BOSS_DB, ENEMY_CURVE_CONFIG } from './config.js';
+import { applyMetaUpgradeLevels, metaUpgradeLevel } from './meta_upgrades.js';
 import { getAmmoIconSrcByKey, getBossPreviewIconSrc, getRelicIconSrc, getLootCapsuleSrc } from './bitmap_icons.js';
 import { buildPixelAmmoCard } from './pixel/dom_cards.js';
 import { pxIconHtml } from './pixel/icon_html.js';
 import { getAmmoReadabilityProfile } from './utils/ammo_readability.js';
 import { canCycleCombatAmmo } from './combat/ammo_magazine.js';
-import { getBossDisplayName, getBossPreviewInfo, getBossShortName, normalizeBossKey } from './utils/boss_schedule_utils.js';
+import { getBossDisplayName, getBossPreviewInfo, getBossShortName } from './utils/boss_schedule_utils.js';
 import {
     MODULE_DEFS,
     getModuleSpan,
@@ -53,11 +54,10 @@ function _getStatLabel(statKey) {
 }
 
 function _getNextBossThreatInfo(game) {
-    const activeBoss = (game?.enemies || []).find(enemy =>
-        enemy && enemy.active && !enemy.isDead && enemy.hp > 0 && enemy.type === 'boss'
-    );
-    if (activeBoss) {
-        const bossId = normalizeBossKey(activeBoss.bossType || activeBoss.bossId || activeBoss.id);
+    const preview = getBossPreviewInfo(game, ENEMY_CURVE_CONFIG);
+    if (!preview) return null;
+    const { bossId, known, nextRound, turnsUntil } = preview;
+    if (preview.activeBoss) {
         const name = getBossShortName(bossId, CONFIG.balance?.bossConfigs, BOSS_DB);
         return {
             state: 'active',
@@ -69,10 +69,6 @@ function _getNextBossThreatInfo(game) {
         };
     }
 
-    const preview = getBossPreviewInfo(game, ENEMY_CURVE_CONFIG);
-    if (!preview) return null;
-
-    const { bossId, known, nextRound, turnsUntil } = preview;
     const shortName = known ? getBossShortName(bossId, CONFIG.balance?.bossConfigs, BOSS_DB) : '未知';
     const label = turnsUntil <= 0
         ? (known ? '本回合' : '未知')
@@ -1970,6 +1966,13 @@ export const ui_system = {
     },
 
     meta_spendResource(resourceId, amount) {
+        if (!this._meta_deductResource(resourceId, amount)) return false;
+        this.sys_saveData();
+        this.ui_updateMetaCurrency();
+        return true;
+    },
+
+    _meta_deductResource(resourceId, amount) {
         const cost = Math.max(0, Math.floor(Number(amount || 0)));
         const resources = this._meta_ensureResourceStore();
         if (this.meta_getResourceCount(resourceId) < cost) return false;
@@ -2001,8 +2004,6 @@ export const ui_system = {
             }
         }
 
-        this.sys_saveData();
-        this.ui_updateMetaCurrency();
         return true;
     },
 
@@ -2299,8 +2300,9 @@ export const ui_system = {
         this.phase_startGatheringPhase();
     },
 
-    meta_applyUpgrades() {
-        if (typeof this.sys_applyUpgrades === 'function') this.sys_applyUpgrades();
+    meta_applyUpgrades(temporaryLevels = this._runTemporaryGrant === undefined
+        ? this.saveData?.temporaryUpgrades : (this._runTemporaryGrant?.levels || {})) {
+        applyMetaUpgradeLevels(this.saveData?.upgrades, temporaryLevels);
     },
 
     meta_addCurrency(amount, resourceId = 'rune_fragments') {
@@ -2369,6 +2371,10 @@ export const ui_system = {
     meta_buyUpgrade(upgradeId) {
         const upgrade = META_SHOP_CONFIG.upgrades.find(u => u.id === upgradeId);
         if (!upgrade) return false;
+        if (upgrade.unavailableReason) {
+            if (typeof showToast === 'function') showToast(`暂不可购买：${upgrade.unavailableReason}`);
+            return false;
+        }
         const debugShopDisabled = typeof localStorage !== 'undefined'
             && localStorage.getItem('echo_debug_shop') === '0';
         const debugShopEnabled = !debugShopDisabled && (
@@ -2400,7 +2406,7 @@ export const ui_system = {
         const store = isTemporary
             ? (this.saveData.temporaryUpgrades ||= {})
             : (this.saveData.upgrades ||= {});
-        const level = store[upgrade.id] || 0;
+        const level = metaUpgradeLevel(upgrade, store);
         if (level >= upgrade.maxLevel) {
             if (typeof showToast === 'function') showToast('已达到最高等级');
             return false;
@@ -2408,16 +2414,19 @@ export const ui_system = {
 
         const cost = this.meta_calculateUpgradeCost(upgrade, level);
         const resourceId = upgrade.cost.resourceId || 'rune_fragments';
-        if (!this.meta_spendResource(resourceId, cost)) {
+        if (!this._meta_deductResource(resourceId, cost)) {
             if (typeof showToast === 'function') showToast('资源不足');
             return false;
         }
 
         store[upgrade.id] = level + 1;
-        if (upgrade.effect && upgrade.effect.path) {
-            setDeepValue(CONFIG, upgrade.effect.path, upgrade.effect.valuePerLevel, upgrade.effect.type);
+        if (isTemporary) {
+            this.saveData.temporaryUpgradeBatch = (this.saveData.temporaryUpgradeBatch || 0) + 1;
         }
+        // Write the paid levels and resource debit together in the account save.
         this.sys_saveData();
+        this.meta_applyUpgrades();
+        this.ui_updateMetaCurrency();
         if (typeof this.ui_renderShop === 'function') this.ui_renderShop();
         if (typeof showToast === 'function') showToast(`已购买：${upgrade.name}`);
         return true;

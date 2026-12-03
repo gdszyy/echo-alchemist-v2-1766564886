@@ -1,0 +1,204 @@
+{
+  "checkedUtc": "2026-12-03T13:05:41.003098+00:00",
+  "release": "17b5956f36254e8f5aba4ac66156a0dde3f4cc04",
+  "priorEvidence": "6da951a",
+  "url": "https://echo-alchemist-production.up.railway.app/",
+  "files": [
+    {
+      "path": "index.html",
+      "status": 200,
+      "size": 248374,
+      "sha256": "d8924dbb16288a5e94c3e4d48798840ef4586a3b5ce2c099eec1081f2a2788c2",
+      "matches": true
+    },
+    {
+      "path": "src/combat/emplacement_load.js",
+      "status": 200,
+      "size": 6762,
+      "sha256": "25c53396772430c85ee4837be1467623137425a9133167bc3965b6e6f4ebede2",
+      "matches": true
+    },
+    {
+      "path": "src/game_system.js",
+      "status": 200,
+      "size": 253580,
+      "sha256": "f3ad34037b774ef1c3310d42480ae143f755f2be8b7701dcf473aca793ebdfcd",
+      "matches": true
+    },
+    {
+      "path": "src/pixel/emplacement.js",
+      "status": 200,
+      "size": 7911,
+      "sha256": "cf857211717a92837a8a7e1dd302b0ff939be8e5c782eb3d30deff288d5b291b",
+      "matches": true
+    },
+    {
+      "path": "src/pixel/emplacement_metal.js",
+      "status": 200,
+      "size": 7174,
+      "sha256": "fd3a6b115653aa5be852b337af7846eb285579c336d12f838429df18620619d1",
+      "matches": true
+    },
+    {
+      "path": "src/pixel/emplacement_reload.js",
+      "status": 200,
+      "size": 1909,
+      "sha256": "795c5416985d53ba94effd9cb955b563f031071c5ca4381aadc5e77cb725ab15",
+      "matches": true
+    },
+    {
+      "path": "src/pixel/emplacement_rim.js",
+      "status": 200,
+      "size": 4365,
+      "sha256": "227577cfb28868b9f11aa46d9b106194fb54642d729dc01faf311f3bf95b1dde",
+      "matches": true
+    },
+    {
+      "path": "src/pixel/enemy_render.js",
+      "status": 200,
+      "size": 14463,
+      "sha256": "d99c6e603f0254318e322caf2f559066d8001d1e49b58ef664522b8bcce75127",
+      "matches": true
+    },
+    {
+      "path": "src/pixel/enemy_vitality.js",
+      "status": 200,
+      "size": 12471,
+      "sha256": "d76945c00e505d170e2de04e46382eb40e0d48d3a7d9946894cc363c9a2c6ba0",
+      "matches": true
+    },
+    {
+      "path": "src/pixel/hud_combat.js",
+      "status": 200,
+      "size": 18059,
+      "sha256": "bbc583b07820a85c31fc790c96fb51eba965a7a77e5b9260cd3e65b217e84206",
+      "matches": true
+    },
+    {
+      "path": "src/pixel/launcher_render.js",
+      "status": 200,
+      "size": 13246,
+      "sha256": "66b730fba35567f1d798793c31ea1ac8c9d94fcd48619b0af53f97a54187ebb7",
+      "matches": true
+    },
+    {
+      "path": "src/styles/pixel_palette.css",
+      "status": 200,
+      "size": 24582,
+      "sha256": "1365873d47a96c6ad7d805c76fd80120f4c593e81e7dd1c224091e0fa7cc9eee",
+      "matches": true
+    },
+    {
+      "path": "src/styles/pixel_theme.css",
+      "status": 200,
+      "size": 22903,
+      "sha256": "2e45c32e98740d679e7c755c0a77187dc3e7b5a743bb5873c72406451b2a7352",
+      "matches": true
+    },
+    {
+      "path": "src/styles/pixel_workshop.css",
+      "status": 200,
+      "size": 5454,
+      "sha256": "9fccd2c526b549f7240bd5074637739c09c89334d91550e996a8612a4ceb4db8",
+      "matches": true
+    },
+    {
+      "path": "src/styles/workshop_flow.css",
+      "status": 200,
+      "size": 15324,
+      "sha256": "89946cec2349e50cfd4f5009548e92c36e9a1c423ffb46dc3524f42a604a1acc",
+      "matches": true
+    },
+    {
+      "path": "src/systems.js",
+      "status": 200,
+      "size": 350668,
+      "sha256": "ca35ebd426ad91f2e2deb19163ceba9bfd70083e97e839748eb7689c6a2a5452",
+      "matches": true
+    },
+    {
+      "path": "src/ui/emplacement_inspection.js",
+      "status": 200,
+      "size": 3591,
+      "sha256": "4e40a355c71ba5316e71d78e5b6876872e679ccade2327a0fa3bb499b8096020",
+      "matches": true
+    },
+    {
+      "path": "src/ui/hud.js",
+      "status": 200,
+      "size": 83558,
+      "sha256": "390a3b4a85fe31eafc54078471e9803786ab4e00c9252fc84213cd3b60c2d1ec",
+      "matches": true
+    },
+    {
+      "path": "src/ui/workshop_hud.js",
+      "status": 200,
+      "size": 27839,
+      "sha256": "2dc450c506e9b30a8f486635109ca906916298714090ca94f6d50fe85f93423e",
+      "matches": true
+    },
+    {
+      "path": "src/ui_system.js",
+      "status": 200,
+      "size": 184571,
+      "sha256": "208b440eb3faa3896d5692a5c9d7ab1fca4e24f1c0ce29ed503f773cb878165f",
+      "matches": true
+    },
+    {
+      "path": "src/utils/math_utils.js",
+      "status": 200,
+      "size": 9427,
+      "sha256": "48e8801fbf5bd1ac3a7749a4bc9827c077bfd42414631547324fe7ac2676b44b",
+      "matches": true
+    },
+    {
+      "path": "sw.js",
+      "status": 200,
+      "size": 3939,
+      "sha256": "4e4c37eb963125aa5b7eac2fbb3e23b6788f1343f5e7af673f310bf5ac4859f2",
+      "matches": true
+    },
+    {
+      "path": "src/game_phase.js",
+      "status": 200,
+      "size": 224191,
+      "sha256": "b57067fc61b51eece502bd262207a57524daa73b3fedd38e838c48ffa38faee8",
+      "matches": true
+    },
+    {
+      "path": "src/combat_system.js",
+      "status": 200,
+      "size": 321077,
+      "sha256": "5eeeba5d2f682e3f1ca01c9dc30520414a2a2212a96aaf86fd229d46f05810e2",
+      "matches": true
+    },
+    {
+      "path": "src/config.js",
+      "status": 200,
+      "size": 135185,
+      "sha256": "edcfbf42d87e230a4a319a5a7047bf651f49a19a15e5f93736116df6d5bed34b",
+      "matches": true
+    },
+    {
+      "path": "src/entities/enemy.js",
+      "status": 200,
+      "size": 640162,
+      "sha256": "ca69128c9db565ff43b99bf5eb877f108d7e48383c4ae9329d6f6c778e652ee9",
+      "matches": true
+    },
+    {
+      "path": "src/spawn_system.js",
+      "status": 200,
+      "size": 196490,
+      "sha256": "c3edbf46f50b2d6f782e99eb14e93d669c1ee1c442da9b142f280000c1745a99",
+      "matches": true
+    },
+    {
+      "path": "src/rune_config.js",
+      "status": 200,
+      "size": 38675,
+      "sha256": "dfa13eae615301bb904ab53f8adf9047851de1801c578371976dfe368ee30261",
+      "matches": true
+    }
+  ]
+}
