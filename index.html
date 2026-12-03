@@ -372,6 +372,10 @@
             background: rgba(14, 116, 144, 0.28);
             box-shadow: inset 0 0 0 1px rgba(224, 242, 254, 0.08);
         }
+        #rune-codex-list .rune-codex-card { flex-direction: column; align-items: stretch; }
+        #rune-codex-list .rune-codex-card > * { min-width: 0; }
+        #rune-codex-list .rune-codex-card .rune-codex-levels { flex-wrap: wrap; }
+        #rune-codex-list .rune-codex-card .codex-lv-tab { flex: 0 0 auto; white-space: nowrap; }
         .rune-list-card--active {
             align-items: flex-start;
             border-color: rgba(52, 211, 153, 0.45);
@@ -2919,6 +2923,7 @@
             border: 1px solid #475569;
         }
         .toast-visible { opacity: 1 !important; }
+        body:not(.pc-mode) #toast.toast-visible[data-placement="rune-arrange"] { z-index: 301; }
         
         /*
         .recipe-hud-floating {
@@ -5232,11 +5237,11 @@
                 </div>
             </div>
 
-            <!-- 属性加成汇总 -->
+            <!-- 共鸣层数汇总 -->
             <div id="rune-stats-summary" class="hidden bg-purple-900/20 border border-purple-700/30 rounded-xl p-4">
-                <div class="text-xs text-purple-300/60 tracking-widest uppercase mb-2">属性加成汇总</div>
+                <div class="text-xs text-purple-300/60 tracking-widest uppercase mb-2">共鸣层数</div>
                 <div id="rune-stats-list" class="flex flex-wrap gap-2">
-                    <!-- 由 JS 动态生成：包括基础属性（蓝色标签）和词条共鸣（金色标签） -->
+                    <!-- 由 JS 动态生成各属性的累计层数 -->
                 </div>
             </div>
 

@@ -1,0 +1,1107 @@
+{
+  "rows": [
+    {
+      "round": 3,
+      "seed": 101,
+      "enemies": [
+        {
+          "type": "elite",
+          "base": null,
+          "hp": 19,
+          "affixes": [
+            "shield"
+          ],
+          "rewardType": "relic"
+        },
+        {
+          "type": "normal",
+          "base": null,
+          "hp": 15,
+          "affixes": [],
+          "rewardType": null
+        },
+        {
+          "type": "normal",
+          "base": null,
+          "hp": 15,
+          "affixes": [],
+          "rewardType": null
+        },
+        {
+          "type": "normal",
+          "base": null,
+          "hp": 14,
+          "affixes": [],
+          "rewardType": null
+        }
+      ],
+      "killAllRowFragments": 4,
+      "dropPity": null
+    },
+    {
+      "round": 3,
+      "seed": 211,
+      "enemies": [
+        {
+          "type": "normal",
+          "base": null,
+          "hp": 18,
+          "affixes": [],
+          "rewardType": null
+        },
+        {
+          "type": "normal",
+          "base": null,
+          "hp": 16,
+          "affixes": [],
+          "rewardType": null
+        },
+        {
+          "type": "normal",
+          "base": null,
+          "hp": 19,
+          "affixes": [],
+          "rewardType": null
+        }
+      ],
+      "killAllRowFragments": 0,
+      "dropPity": null
+    },
+    {
+      "round": 3,
+      "seed": 307,
+      "enemies": [
+        {
+          "type": "elite",
+          "base": null,
+          "hp": 14,
+          "affixes": [
+            "shield"
+          ],
+          "rewardType": null
+        },
+        {
+          "type": "normal",
+          "base": null,
+          "hp": 14,
+          "affixes": [],
+          "rewardType": null
+        },
+        {
+          "type": "elite",
+          "base": null,
+          "hp": 26,
+          "affixes": [
+            "shield"
+          ],
+          "rewardType": null
+        },
+        {
+          "type": "elite",
+          "base": null,
+          "hp": 28,
+          "affixes": [
+            "shield"
+          ],
+          "rewardType": null
+        },
+        {
+          "type": "elite",
+          "base": null,
+          "hp": 13,
+          "affixes": [
+            "healer"
+          ],
+          "rewardType": null
+        },
+        {
+          "type": "elite",
+          "base": null,
+          "hp": 12,
+          "affixes": [
+            "healer"
+          ],
+          "rewardType": null
+        }
+      ],
+      "killAllRowFragments": 12,
+      "dropPity": null
+    },
+    {
+      "round": 3,
+      "seed": 401,
+      "enemies": [
+        {
+          "type": "elite",
+          "base": null,
+          "hp": 13,
+          "affixes": [
+            "shield"
+          ],
+          "rewardType": null
+        },
+        {
+          "type": "normal",
+          "base": null,
+          "hp": 15,
+          "affixes": [],
+          "rewardType": null
+        },
+        {
+          "type": "normal",
+          "base": null,
+          "hp": 20,
+          "affixes": [],
+          "rewardType": null
+        }
+      ],
+      "killAllRowFragments": 4,
+      "dropPity": null
+    },
+    {
+      "round": 3,
+      "seed": 503,
+      "enemies": [
+        {
+          "type": "normal",
+          "base": null,
+          "hp": 16,
+          "affixes": [],
+          "rewardType": null
+        },
+        {
+          "type": "normal",
+          "base": null,
+          "hp": 16,
+          "affixes": [],
+          "rewardType": null
+        },
+        {
+          "type": "normal",
+          "base": null,
+          "hp": 14,
+          "affixes": [],
+          "rewardType": null
+        }
+      ],
+      "killAllRowFragments": 0,
+      "dropPity": null
+    },
+    {
+      "round": 3,
+      "seed": 601,
+      "enemies": [
+        {
+          "type": "normal",
+          "base": null,
+          "hp": 15,
+          "affixes": [],
+          "rewardType": null
+        },
+        {
+          "type": "elite",
+          "base": null,
+          "hp": 15,
+          "affixes": [
+            "shield"
+          ],
+          "rewardType": null
+        },
+        {
+          "type": "normal",
+          "base": null,
+          "hp": 18,
+          "affixes": [],
+          "rewardType": null
+        }
+      ],
+      "killAllRowFragments": 4,
+      "dropPity": null
+    },
+    {
+      "round": 3,
+      "seed": 701,
+      "enemies": [
+        {
+          "type": "elite",
+          "base": null,
+          "hp": 14,
+          "affixes": [
+            "shield"
+          ],
+          "rewardType": null
+        },
+        {
+          "type": "normal",
+          "base": null,
+          "hp": 14,
+          "affixes": [],
+          "rewardType": null
+        },
+        {
+          "type": "elite",
+          "base": null,
+          "hp": 19,
+          "affixes": [
+            "shield"
+          ],
+          "rewardType": null
+        }
+      ],
+      "killAllRowFragments": 6,
+      "dropPity": null
+    },
+    {
+      "round": 3,
+      "seed": 809,
+      "enemies": [
+        {
+          "type": "normal",
+          "base": null,
+          "hp": 13,
+          "affixes": [],
+          "rewardType": null
+        },
+        {
+          "type": "normal",
+          "base": null,
+          "hp": 20,
+          "affixes": [],
+          "rewardType": null
+        },
+        {
+          "type": "normal",
+          "base": null,
+          "hp": 19,
+          "affixes": [],
+          "rewardType": null
+        },
+        {
+          "type": "normal",
+          "base": null,
+          "hp": 14,
+          "affixes": [],
+          "rewardType": null
+        }
+      ],
+      "killAllRowFragments": 1,
+      "dropPity": null
+    },
+    {
+      "round": 16,
+      "seed": 101,
+      "enemies": [
+        {
+          "type": "elite",
+          "base": null,
+          "hp": 176,
+          "affixes": [
+            "echoRelay"
+          ],
+          "rewardType": null
+        },
+        {
+          "type": "elite",
+          "base": null,
+          "hp": 128,
+          "affixes": [
+            "regen"
+          ],
+          "rewardType": null
+        },
+        {
+          "type": "elite",
+          "base": null,
+          "hp": 135,
+          "affixes": [
+            "shield"
+          ],
+          "rewardType": null
+        },
+        {
+          "type": "elite",
+          "base": null,
+          "hp": 320,
+          "affixes": [
+            "devour"
+          ],
+          "rewardType": null
+        },
+        {
+          "type": "elite",
+          "base": null,
+          "hp": 80,
+          "affixes": [
+            "shield"
+          ],
+          "rewardType": null
+        },
+        {
+          "type": "elite",
+          "base": null,
+          "hp": 80,
+          "affixes": [
+            "regen"
+          ],
+          "rewardType": null
+        }
+      ],
+      "killAllRowFragments": 18,
+      "dropPity": null
+    },
+    {
+      "round": 16,
+      "seed": 211,
+      "enemies": [
+        {
+          "type": "elite",
+          "base": null,
+          "hp": 174,
+          "affixes": [
+            "jump"
+          ],
+          "rewardType": null
+        },
+        {
+          "type": "elite",
+          "base": null,
+          "hp": 148,
+          "affixes": [
+            "jump"
+          ],
+          "rewardType": null
+        },
+        {
+          "type": "elite",
+          "base": null,
+          "hp": 137,
+          "affixes": [
+            "jump"
+          ],
+          "rewardType": null
+        },
+        {
+          "type": "elite",
+          "base": null,
+          "hp": 112,
+          "affixes": [
+            "haste",
+            "jump"
+          ],
+          "rewardType": null
+        },
+        {
+          "type": "elite",
+          "base": null,
+          "hp": 112,
+          "affixes": [
+            "haste",
+            "jump"
+          ],
+          "rewardType": null
+        },
+        {
+          "type": "normal",
+          "base": null,
+          "hp": 160,
+          "affixes": [],
+          "rewardType": null
+        }
+      ],
+      "killAllRowFragments": 13,
+      "dropPity": null
+    },
+    {
+      "round": 16,
+      "seed": 307,
+      "enemies": [
+        {
+          "type": "elite",
+          "base": null,
+          "hp": 498,
+          "affixes": [
+            "prism"
+          ],
+          "rewardType": null
+        },
+        {
+          "type": "elite",
+          "base": null,
+          "hp": 186,
+          "affixes": [
+            "healer"
+          ],
+          "rewardType": null
+        },
+        {
+          "type": "elite",
+          "base": null,
+          "hp": 248,
+          "affixes": [
+            "shield"
+          ],
+          "rewardType": null
+        },
+        {
+          "type": "elite",
+          "base": null,
+          "hp": 272,
+          "affixes": [
+            "shield"
+          ],
+          "rewardType": null
+        },
+        {
+          "type": "elite",
+          "base": null,
+          "hp": 124,
+          "affixes": [
+            "healer"
+          ],
+          "rewardType": null
+        },
+        {
+          "type": "elite",
+          "base": null,
+          "hp": 117,
+          "affixes": [
+            "healer"
+          ],
+          "rewardType": null
+        }
+      ],
+      "killAllRowFragments": 15,
+      "dropPity": null
+    },
+    {
+      "round": 16,
+      "seed": 401,
+      "enemies": [
+        {
+          "type": "normal",
+          "base": null,
+          "hp": 154,
+          "affixes": [],
+          "rewardType": null
+        },
+        {
+          "type": "normal",
+          "base": null,
+          "hp": 142,
+          "affixes": [],
+          "rewardType": null
+        },
+        {
+          "type": "normal",
+          "base": null,
+          "hp": 188,
+          "affixes": [],
+          "rewardType": null
+        }
+      ],
+      "killAllRowFragments": 1,
+      "dropPity": null
+    },
+    {
+      "round": 16,
+      "seed": 503,
+      "enemies": [
+        {
+          "type": "elite",
+          "base": null,
+          "hp": 329,
+          "affixes": [
+            "echoRelay"
+          ],
+          "rewardType": null
+        },
+        {
+          "type": "normal",
+          "base": null,
+          "hp": 131,
+          "affixes": [],
+          "rewardType": null
+        },
+        {
+          "type": "normal",
+          "base": null,
+          "hp": 168,
+          "affixes": [],
+          "rewardType": null
+        },
+        {
+          "type": "elite",
+          "base": null,
+          "hp": 165,
+          "affixes": [
+            "deflectShell"
+          ],
+          "rewardType": "relic"
+        },
+        {
+          "type": "normal",
+          "base": null,
+          "hp": 172,
+          "affixes": [],
+          "rewardType": null
+        }
+      ],
+      "killAllRowFragments": 6,
+      "dropPity": null
+    },
+    {
+      "round": 16,
+      "seed": 601,
+      "enemies": [
+        {
+          "type": "elite",
+          "base": null,
+          "hp": 134,
+          "affixes": [
+            "clone"
+          ],
+          "rewardType": null
+        },
+        {
+          "type": "normal",
+          "base": null,
+          "hp": 139,
+          "affixes": [],
+          "rewardType": null
+        },
+        {
+          "type": "normal",
+          "base": null,
+          "hp": 130,
+          "affixes": [],
+          "rewardType": null
+        }
+      ],
+      "killAllRowFragments": 5,
+      "dropPity": null
+    },
+    {
+      "round": 16,
+      "seed": 701,
+      "enemies": [
+        {
+          "type": "elite",
+          "base": null,
+          "hp": 182,
+          "affixes": [
+            "energyArmor"
+          ],
+          "rewardType": null
+        },
+        {
+          "type": "normal",
+          "base": null,
+          "hp": 138,
+          "affixes": [],
+          "rewardType": null
+        },
+        {
+          "type": "elite",
+          "base": null,
+          "hp": 156,
+          "affixes": [
+            "energyArmor"
+          ],
+          "rewardType": null
+        },
+        {
+          "type": "elite",
+          "base": null,
+          "hp": 181,
+          "affixes": [
+            "energyArmor"
+          ],
+          "rewardType": null
+        },
+        {
+          "type": "elite",
+          "base": null,
+          "hp": 134,
+          "affixes": [
+            "energyArmor"
+          ],
+          "rewardType": null
+        },
+        {
+          "type": "normal",
+          "base": null,
+          "hp": 149,
+          "affixes": [],
+          "rewardType": null
+        }
+      ],
+      "killAllRowFragments": 9,
+      "dropPity": null
+    },
+    {
+      "round": 16,
+      "seed": 809,
+      "enemies": [
+        {
+          "type": "normal",
+          "base": null,
+          "hp": 183,
+          "affixes": [],
+          "rewardType": null
+        },
+        {
+          "type": "normal",
+          "base": null,
+          "hp": 181,
+          "affixes": [],
+          "rewardType": null
+        },
+        {
+          "type": "elite",
+          "base": null,
+          "hp": 147,
+          "affixes": [
+            "healer"
+          ],
+          "rewardType": null
+        },
+        {
+          "type": "normal",
+          "base": null,
+          "hp": 165,
+          "affixes": [],
+          "rewardType": null
+        },
+        {
+          "type": "elite",
+          "base": null,
+          "hp": 149,
+          "affixes": [
+            "healer"
+          ],
+          "rewardType": "relic"
+        },
+        {
+          "type": "normal",
+          "base": null,
+          "hp": 176,
+          "affixes": [],
+          "rewardType": null
+        }
+      ],
+      "killAllRowFragments": 9,
+      "dropPity": null
+    },
+    {
+      "round": 32,
+      "seed": 101,
+      "enemies": [
+        {
+          "type": "elite",
+          "base": null,
+          "hp": 57348,
+          "affixes": [
+            "gravityWell"
+          ],
+          "rewardType": null
+        },
+        {
+          "type": "elite",
+          "base": null,
+          "hp": 1226,
+          "affixes": [
+            "haste"
+          ],
+          "rewardType": "relic"
+        },
+        {
+          "type": "normal",
+          "base": null,
+          "hp": 883,
+          "affixes": [],
+          "rewardType": null
+        },
+        {
+          "type": "elite",
+          "base": null,
+          "hp": 1380,
+          "affixes": [
+            "berserk"
+          ],
+          "rewardType": null
+        }
+      ],
+      "killAllRowFragments": 10,
+      "dropPity": null
+    },
+    {
+      "round": 32,
+      "seed": 211,
+      "enemies": [
+        {
+          "type": "elite",
+          "base": null,
+          "hp": 1160,
+          "affixes": [
+            "berserk"
+          ],
+          "rewardType": null
+        },
+        {
+          "type": "elite",
+          "base": null,
+          "hp": 988,
+          "affixes": [
+            "berserk"
+          ],
+          "rewardType": null
+        },
+        {
+          "type": "elite",
+          "base": null,
+          "hp": 910,
+          "affixes": [
+            "berserk"
+          ],
+          "rewardType": null
+        },
+        {
+          "type": "elite",
+          "base": null,
+          "hp": 929,
+          "affixes": [
+            "berserk"
+          ],
+          "rewardType": null
+        },
+        {
+          "type": "elite",
+          "base": null,
+          "hp": 1274,
+          "affixes": [
+            "berserk"
+          ],
+          "rewardType": null
+        }
+      ],
+      "killAllRowFragments": 9,
+      "dropPity": null
+    },
+    {
+      "round": 32,
+      "seed": 307,
+      "enemies": [
+        {
+          "type": "elite",
+          "base": null,
+          "hp": 2204,
+          "affixes": [
+            "deflectionWard"
+          ],
+          "rewardType": null
+        },
+        {
+          "type": "elite",
+          "base": null,
+          "hp": 1646,
+          "affixes": [
+            "shield"
+          ],
+          "rewardType": "relic"
+        },
+        {
+          "type": "elite",
+          "base": null,
+          "hp": 1807,
+          "affixes": [
+            "shield"
+          ],
+          "rewardType": null
+        },
+        {
+          "type": "elite",
+          "base": null,
+          "hp": 828,
+          "affixes": [
+            "healer"
+          ],
+          "rewardType": null
+        },
+        {
+          "type": "elite",
+          "base": null,
+          "hp": 782,
+          "affixes": [
+            "healer"
+          ],
+          "rewardType": null
+        }
+      ],
+      "killAllRowFragments": 15,
+      "dropPity": null
+    },
+    {
+      "round": 32,
+      "seed": 401,
+      "enemies": [
+        {
+          "type": "elite",
+          "base": null,
+          "hp": 20390,
+          "affixes": [
+            "carrier"
+          ],
+          "rewardType": "relic"
+        },
+        {
+          "type": "elite",
+          "base": null,
+          "hp": 919,
+          "affixes": [
+            "energyArmor"
+          ],
+          "rewardType": null
+        },
+        {
+          "type": "normal",
+          "base": null,
+          "hp": 1256,
+          "affixes": [],
+          "rewardType": null
+        },
+        {
+          "type": "elite",
+          "base": null,
+          "hp": 1041,
+          "affixes": [
+            "energyArmor"
+          ],
+          "rewardType": null
+        }
+      ],
+      "killAllRowFragments": 6,
+      "dropPity": null
+    },
+    {
+      "round": 32,
+      "seed": 503,
+      "enemies": [
+        {
+          "type": "elite",
+          "base": null,
+          "hp": 4651,
+          "affixes": [
+            "devour"
+          ],
+          "rewardType": null
+        },
+        {
+          "type": "normal",
+          "base": null,
+          "hp": 1122,
+          "affixes": [],
+          "rewardType": null
+        },
+        {
+          "type": "normal",
+          "base": null,
+          "hp": 1153,
+          "affixes": [],
+          "rewardType": null
+        },
+        {
+          "type": "elite",
+          "base": null,
+          "hp": 1220,
+          "affixes": [
+            "lowDamageImmune"
+          ],
+          "rewardType": null
+        }
+      ],
+      "killAllRowFragments": 3,
+      "dropPity": null
+    },
+    {
+      "round": 32,
+      "seed": 601,
+      "enemies": [
+        {
+          "type": "elite",
+          "base": null,
+          "hp": 1055,
+          "affixes": [
+            "energyArmor"
+          ],
+          "rewardType": null
+        },
+        {
+          "type": "normal",
+          "base": null,
+          "hp": 923,
+          "affixes": [],
+          "rewardType": null
+        },
+        {
+          "type": "elite",
+          "base": null,
+          "hp": 868,
+          "affixes": [
+            "energyArmor"
+          ],
+          "rewardType": null
+        },
+        {
+          "type": "elite",
+          "base": null,
+          "hp": 1225,
+          "affixes": [
+            "energyArmor"
+          ],
+          "rewardType": null
+        },
+        {
+          "type": "normal",
+          "base": null,
+          "hp": 1226,
+          "affixes": [],
+          "rewardType": null
+        },
+        {
+          "type": "elite",
+          "base": null,
+          "hp": 1046,
+          "affixes": [
+            "energyArmor"
+          ],
+          "rewardType": null
+        }
+      ],
+      "killAllRowFragments": 9,
+      "dropPity": null
+    },
+    {
+      "round": 32,
+      "seed": 701,
+      "enemies": [
+        {
+          "type": "elite",
+          "base": null,
+          "hp": 1214,
+          "affixes": [
+            "lowDamageImmune"
+          ],
+          "rewardType": null
+        },
+        {
+          "type": "normal",
+          "base": null,
+          "hp": 917,
+          "affixes": [],
+          "rewardType": null
+        },
+        {
+          "type": "elite",
+          "base": null,
+          "hp": 1035,
+          "affixes": [
+            "lowDamageImmune"
+          ],
+          "rewardType": null
+        },
+        {
+          "type": "elite",
+          "base": null,
+          "hp": 1206,
+          "affixes": [
+            "lowDamageImmune"
+          ],
+          "rewardType": null
+        },
+        {
+          "type": "elite",
+          "base": null,
+          "hp": 890,
+          "affixes": [
+            "lowDamageImmune"
+          ],
+          "rewardType": null
+        },
+        {
+          "type": "normal",
+          "base": null,
+          "hp": 992,
+          "affixes": [],
+          "rewardType": null
+        }
+      ],
+      "killAllRowFragments": 9,
+      "dropPity": null
+    },
+    {
+      "round": 32,
+      "seed": 809,
+      "enemies": [
+        {
+          "type": "normal",
+          "base": null,
+          "hp": 1215,
+          "affixes": [],
+          "rewardType": null
+        },
+        {
+          "type": "normal",
+          "base": null,
+          "hp": 1206,
+          "affixes": [],
+          "rewardType": null
+        },
+        {
+          "type": "elite",
+          "base": null,
+          "hp": 976,
+          "affixes": [
+            "haste"
+          ],
+          "rewardType": null
+        },
+        {
+          "type": "normal",
+          "base": null,
+          "hp": 1098,
+          "affixes": [],
+          "rewardType": null
+        },
+        {
+          "type": "elite",
+          "base": null,
+          "hp": 991,
+          "affixes": [
+            "haste"
+          ],
+          "rewardType": "relic"
+        },
+        {
+          "type": "normal",
+          "base": null,
+          "hp": 1171,
+          "affixes": [],
+          "rewardType": null
+        }
+      ],
+      "killAllRowFragments": 9,
+      "dropPity": null
+    }
+  ],
+  "configured": {
+    "baseHp": 5,
+    "hpPerRound": 4,
+    "hpExponent": 1.08,
+    "firstShop": 3,
+    "shopInterval": null,
+    "starterShield": 2,
+    "starterFragments": 12,
+    "packPrice": 18,
+    "resourcePackCompatibilityOnly": 48
+  }
+}

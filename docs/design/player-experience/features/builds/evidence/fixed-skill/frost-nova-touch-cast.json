@@ -1,0 +1,1320 @@
+{
+  "git": "290bb04fe1dcbe9248d446b2e683fcbf0d8e4c95",
+  "device": "touch",
+  "leg": "cast",
+  "runes": [
+    {
+      "id": "rune_cryo_1",
+      "level": 1
+    },
+    {
+      "id": "rune_bounce_1",
+      "level": 1
+    },
+    {
+      "id": "rune_cryo_2",
+      "level": 1
+    }
+  ],
+  "fixtureSkillPoints": 2,
+  "errors": [],
+  "operations": [
+    {
+      "selector": "#meta-continue-btn",
+      "exactSkill": null
+    },
+    {
+      "selector": "[data-hotspot=runes]",
+      "exactSkill": null
+    },
+    {
+      "selector": "#rune-cell-3",
+      "exactSkill": null
+    },
+    {
+      "selector": "#rune-picker-list button",
+      "exactSkill": "寒冰符文"
+    },
+    {
+      "selector": "#rune-cell-4",
+      "exactSkill": null
+    },
+    {
+      "selector": "#rune-picker-list button",
+      "exactSkill": "弹跃符文"
+    },
+    {
+      "selector": "#rune-cell-5",
+      "exactSkill": null
+    },
+    {
+      "selector": "#rune-picker-list button",
+      "exactSkill": "冰晶符文"
+    },
+    {
+      "selector": "#phase-rune-launcher .rune-launcher-close-btn",
+      "exactSkill": null
+    },
+    {
+      "selector": "[data-hotspot=skilledit]",
+      "exactSkill": null
+    },
+    {
+      "selector": ".skill-editor-card",
+      "exactSkill": "冰霜新星"
+    },
+    {
+      "selector": ".skill-editor-card",
+      "exactSkill": "冰霜新星"
+    },
+    {
+      "selector": "#skill-editor-close-btn",
+      "exactSkill": null
+    },
+    {
+      "selector": "#info-drawer .enemy-info-close",
+      "exactSkill": null
+    },
+    {
+      "selector": "[data-hotspot^=skill][aria-label^=\"冰霜新星，\"]",
+      "exactSkill": null
+    }
+  ],
+  "initial": {
+    "round": 1,
+    "phase": "combat",
+    "skillPoints": 2,
+    "charge": 0,
+    "inventory": [
+      {
+        "id": "rune_cryo_1",
+        "level": 1
+      },
+      {
+        "id": "rune_bounce_1",
+        "level": 1
+      },
+      {
+        "id": "rune_cryo_2",
+        "level": 1
+      }
+    ],
+    "grid": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "purchased": [],
+    "words": [],
+    "unlocked": [
+      {
+        "id": "skill_arcane_missiles",
+        "cost": 1,
+        "source": "base"
+      },
+      {
+        "id": "skill_kinetic_charge",
+        "cost": 1,
+        "source": "base"
+      }
+    ],
+    "equipped": [
+      "skill_arcane_missiles",
+      "skill_kinetic_charge"
+    ],
+    "active": [
+      "skill_arcane_missiles",
+      "skill_kinetic_charge"
+    ],
+    "damage": 0,
+    "magazine": [
+      13,
+      13,
+      13
+    ],
+    "enemies": [
+      {
+        "hp": 100,
+        "temp": 0,
+        "x": 408.3333333333333,
+        "y": 71.66666666666666
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "x": 273.6666666666667,
+        "y": 71.66666666666666
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "x": 206.33333333333331,
+        "y": 139
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "x": 408.3333333333333,
+        "y": 139
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "x": 139,
+        "y": 139
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "x": 139,
+        "y": 206.33333333333331
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "x": 273.6666666666667,
+        "y": 206.33333333333331
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "x": 408.3333333333333,
+        "y": 206.33333333333331
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "x": 206.33333333333331,
+        "y": 206.33333333333331
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "x": 341,
+        "y": 206.33333333333331
+      }
+    ],
+    "inputs": [
+      {
+        "slot": "skill0",
+        "label": "奥术飞弹，消耗 1 SP。向最靠近防线的 3 个敌人各发射一枚奥术飞弹，每枚造成 4 + 回合数 × 3 伤害。",
+        "disabled": "false"
+      },
+      {
+        "slot": "skill1",
+        "label": "蓄能填装，消耗 1 SP。下一发弹珠基础伤害 +6、弹跳上限 +3、连射 +1。",
+        "disabled": "false"
+      },
+      {
+        "slot": "skilledit",
+        "label": "技能装配",
+        "disabled": "false"
+      }
+    ],
+    "editorCount": "已装备 0/4",
+    "toast": "已恢复第 1 回合的进度"
+  },
+  "unlocked": {
+    "round": 1,
+    "phase": "combat",
+    "skillPoints": 2,
+    "charge": 0,
+    "inventory": [],
+    "grid": [
+      null,
+      null,
+      null,
+      {
+        "id": "rune_cryo_1",
+        "level": 1
+      },
+      {
+        "id": "rune_bounce_1",
+        "level": 1
+      },
+      {
+        "id": "rune_cryo_2",
+        "level": 1
+      },
+      null,
+      null,
+      null
+    ],
+    "purchased": [],
+    "words": [
+      "runeword_frost_nova"
+    ],
+    "unlocked": [
+      {
+        "id": "skill_frost_nova_burst",
+        "cost": 2,
+        "source": "runeword"
+      },
+      {
+        "id": "skill_arcane_missiles",
+        "cost": 1,
+        "source": "base"
+      },
+      {
+        "id": "skill_kinetic_charge",
+        "cost": 1,
+        "source": "base"
+      }
+    ],
+    "equipped": [
+      "skill_arcane_missiles",
+      "skill_kinetic_charge",
+      "skill_frost_nova_burst"
+    ],
+    "active": [
+      "skill_arcane_missiles",
+      "skill_kinetic_charge",
+      "skill_frost_nova_burst"
+    ],
+    "damage": 0,
+    "magazine": [
+      13,
+      13,
+      13
+    ],
+    "enemies": [
+      {
+        "hp": 100,
+        "temp": 0,
+        "x": 408.3333333333333,
+        "y": 71.66666666666666
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "x": 273.6666666666667,
+        "y": 71.66666666666666
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "x": 206.33333333333331,
+        "y": 139
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "x": 408.3333333333333,
+        "y": 139
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "x": 139,
+        "y": 139
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "x": 139,
+        "y": 206.33333333333331
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "x": 273.6666666666667,
+        "y": 206.33333333333331
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "x": 408.3333333333333,
+        "y": 206.33333333333331
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "x": 206.33333333333331,
+        "y": 206.33333333333331
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "x": 341,
+        "y": 206.33333333333331
+      }
+    ],
+    "inputs": [
+      {
+        "slot": "skill0",
+        "label": "奥术飞弹，消耗 1 SP。向最靠近防线的 3 个敌人各发射一枚奥术飞弹，每枚造成 4 + 回合数 × 3 伤害。",
+        "disabled": "false"
+      },
+      {
+        "slot": "skill1",
+        "label": "蓄能填装，消耗 1 SP。下一发弹珠基础伤害 +6、弹跳上限 +3、连射 +1。",
+        "disabled": "false"
+      },
+      {
+        "slot": "skilledit",
+        "label": "技能装配",
+        "disabled": "false"
+      }
+    ],
+    "editorCount": "已装备 0/4",
+    "toast": "已恢复第 1 回合的进度"
+  },
+  "editorCard": "冰霜新星\n2 SP\n向全场释放冰霜新星，对所有敌人造成 回合数 × 3 冰属性伤害并大幅降温。\n词条\n✓ 已装备",
+  "unequipped": {
+    "round": 1,
+    "phase": "combat",
+    "skillPoints": 2,
+    "charge": 0,
+    "inventory": [],
+    "grid": [
+      null,
+      null,
+      null,
+      {
+        "id": "rune_cryo_1",
+        "level": 1
+      },
+      {
+        "id": "rune_bounce_1",
+        "level": 1
+      },
+      {
+        "id": "rune_cryo_2",
+        "level": 1
+      },
+      null,
+      null,
+      null
+    ],
+    "purchased": [],
+    "words": [
+      "runeword_frost_nova"
+    ],
+    "unlocked": [
+      {
+        "id": "skill_frost_nova_burst",
+        "cost": 2,
+        "source": "runeword"
+      },
+      {
+        "id": "skill_arcane_missiles",
+        "cost": 1,
+        "source": "base"
+      },
+      {
+        "id": "skill_kinetic_charge",
+        "cost": 1,
+        "source": "base"
+      }
+    ],
+    "equipped": [
+      "skill_arcane_missiles",
+      "skill_kinetic_charge"
+    ],
+    "active": [
+      "skill_arcane_missiles",
+      "skill_kinetic_charge"
+    ],
+    "damage": 0,
+    "magazine": [
+      13,
+      13,
+      13
+    ],
+    "enemies": [
+      {
+        "hp": 100,
+        "temp": 0,
+        "x": 408.3333333333333,
+        "y": 71.66666666666666
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "x": 273.6666666666667,
+        "y": 71.66666666666666
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "x": 206.33333333333331,
+        "y": 139
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "x": 408.3333333333333,
+        "y": 139
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "x": 139,
+        "y": 139
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "x": 139,
+        "y": 206.33333333333331
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "x": 273.6666666666667,
+        "y": 206.33333333333331
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "x": 408.3333333333333,
+        "y": 206.33333333333331
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "x": 206.33333333333331,
+        "y": 206.33333333333331
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "x": 341,
+        "y": 206.33333333333331
+      }
+    ],
+    "inputs": [
+      {
+        "slot": "skill0",
+        "label": "奥术飞弹，消耗 1 SP。向最靠近防线的 3 个敌人各发射一枚奥术飞弹，每枚造成 4 + 回合数 × 3 伤害。",
+        "disabled": "false"
+      },
+      {
+        "slot": "skill1",
+        "label": "蓄能填装，消耗 1 SP。下一发弹珠基础伤害 +6、弹跳上限 +3、连射 +1。",
+        "disabled": "false"
+      },
+      {
+        "slot": "skilledit",
+        "label": "技能装配",
+        "disabled": "false"
+      }
+    ],
+    "editorCount": "已装备 2/4",
+    "toast": "已恢复第 1 回合的进度"
+  },
+  "equipped": {
+    "round": 1,
+    "phase": "combat",
+    "skillPoints": 2,
+    "charge": 0,
+    "inventory": [],
+    "grid": [
+      null,
+      null,
+      null,
+      {
+        "id": "rune_cryo_1",
+        "level": 1
+      },
+      {
+        "id": "rune_bounce_1",
+        "level": 1
+      },
+      {
+        "id": "rune_cryo_2",
+        "level": 1
+      },
+      null,
+      null,
+      null
+    ],
+    "purchased": [],
+    "words": [
+      "runeword_frost_nova"
+    ],
+    "unlocked": [
+      {
+        "id": "skill_frost_nova_burst",
+        "cost": 2,
+        "source": "runeword"
+      },
+      {
+        "id": "skill_arcane_missiles",
+        "cost": 1,
+        "source": "base"
+      },
+      {
+        "id": "skill_kinetic_charge",
+        "cost": 1,
+        "source": "base"
+      }
+    ],
+    "equipped": [
+      "skill_arcane_missiles",
+      "skill_kinetic_charge",
+      "skill_frost_nova_burst"
+    ],
+    "active": [
+      "skill_arcane_missiles",
+      "skill_kinetic_charge",
+      "skill_frost_nova_burst"
+    ],
+    "damage": 0,
+    "magazine": [
+      13,
+      13,
+      13
+    ],
+    "enemies": [
+      {
+        "hp": 100,
+        "temp": 0,
+        "x": 408.3333333333333,
+        "y": 71.66666666666666
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "x": 273.6666666666667,
+        "y": 71.66666666666666
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "x": 206.33333333333331,
+        "y": 139
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "x": 408.3333333333333,
+        "y": 139
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "x": 139,
+        "y": 139
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "x": 139,
+        "y": 206.33333333333331
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "x": 273.6666666666667,
+        "y": 206.33333333333331
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "x": 408.3333333333333,
+        "y": 206.33333333333331
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "x": 206.33333333333331,
+        "y": 206.33333333333331
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "x": 341,
+        "y": 206.33333333333331
+      }
+    ],
+    "inputs": [
+      {
+        "slot": "skill0",
+        "label": "奥术飞弹，消耗 1 SP。向最靠近防线的 3 个敌人各发射一枚奥术飞弹，每枚造成 4 + 回合数 × 3 伤害。",
+        "disabled": "false"
+      },
+      {
+        "slot": "skill1",
+        "label": "蓄能填装，消耗 1 SP。下一发弹珠基础伤害 +6、弹跳上限 +3、连射 +1。",
+        "disabled": "false"
+      },
+      {
+        "slot": "skilledit",
+        "label": "技能装配",
+        "disabled": "false"
+      },
+      {
+        "slot": "skill2",
+        "label": "冰霜新星，消耗 2 SP。向全场释放冰霜新星，对所有敌人造成 回合数 × 3 冰属性伤害并大幅降温。",
+        "disabled": "false"
+      }
+    ],
+    "editorCount": "已装备 3/4",
+    "toast": "已恢复第 1 回合的进度"
+  },
+  "beforeCast": {
+    "round": 1,
+    "phase": "combat",
+    "skillPoints": 2,
+    "charge": 0,
+    "inventory": [],
+    "grid": [
+      null,
+      null,
+      null,
+      {
+        "id": "rune_cryo_1",
+        "level": 1
+      },
+      {
+        "id": "rune_bounce_1",
+        "level": 1
+      },
+      {
+        "id": "rune_cryo_2",
+        "level": 1
+      },
+      null,
+      null,
+      null
+    ],
+    "purchased": [],
+    "words": [
+      "runeword_frost_nova"
+    ],
+    "unlocked": [
+      {
+        "id": "skill_frost_nova_burst",
+        "cost": 2,
+        "source": "runeword"
+      },
+      {
+        "id": "skill_arcane_missiles",
+        "cost": 1,
+        "source": "base"
+      },
+      {
+        "id": "skill_kinetic_charge",
+        "cost": 1,
+        "source": "base"
+      }
+    ],
+    "equipped": [
+      "skill_arcane_missiles",
+      "skill_kinetic_charge",
+      "skill_frost_nova_burst"
+    ],
+    "active": [
+      "skill_arcane_missiles",
+      "skill_kinetic_charge",
+      "skill_frost_nova_burst"
+    ],
+    "damage": 0,
+    "magazine": [
+      13,
+      13,
+      13
+    ],
+    "enemies": [
+      {
+        "hp": 100,
+        "temp": 0,
+        "x": 408.3333333333333,
+        "y": 71.66666666666666
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "x": 273.6666666666667,
+        "y": 71.66666666666666
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "x": 206.33333333333331,
+        "y": 139
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "x": 408.3333333333333,
+        "y": 139
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "x": 139,
+        "y": 139
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "x": 139,
+        "y": 206.33333333333331
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "x": 273.6666666666667,
+        "y": 206.33333333333331
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "x": 408.3333333333333,
+        "y": 206.33333333333331
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "x": 206.33333333333331,
+        "y": 206.33333333333331
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "x": 341,
+        "y": 206.33333333333331
+      }
+    ],
+    "inputs": [
+      {
+        "slot": "skill0",
+        "label": "奥术飞弹，消耗 1 SP。向最靠近防线的 3 个敌人各发射一枚奥术飞弹，每枚造成 4 + 回合数 × 3 伤害。",
+        "disabled": "false"
+      },
+      {
+        "slot": "skill1",
+        "label": "蓄能填装，消耗 1 SP。下一发弹珠基础伤害 +6、弹跳上限 +3、连射 +1。",
+        "disabled": "false"
+      },
+      {
+        "slot": "skilledit",
+        "label": "技能装配",
+        "disabled": "false"
+      },
+      {
+        "slot": "skill2",
+        "label": "冰霜新星，消耗 2 SP。向全场释放冰霜新星，对所有敌人造成 回合数 × 3 冰属性伤害并大幅降温。",
+        "disabled": "false"
+      }
+    ],
+    "editorCount": "已装备 3/4",
+    "toast": "已恢复第 1 回合的进度"
+  },
+  "after": {
+    "round": 1,
+    "phase": "combat",
+    "skillPoints": 0,
+    "charge": 0,
+    "inventory": [],
+    "grid": [
+      null,
+      null,
+      null,
+      {
+        "id": "rune_cryo_1",
+        "level": 1
+      },
+      {
+        "id": "rune_bounce_1",
+        "level": 1
+      },
+      {
+        "id": "rune_cryo_2",
+        "level": 1
+      },
+      null,
+      null,
+      null
+    ],
+    "purchased": [],
+    "words": [
+      "runeword_frost_nova"
+    ],
+    "unlocked": [
+      {
+        "id": "skill_frost_nova_burst",
+        "cost": 2,
+        "source": "runeword"
+      },
+      {
+        "id": "skill_arcane_missiles",
+        "cost": 1,
+        "source": "base"
+      },
+      {
+        "id": "skill_kinetic_charge",
+        "cost": 1,
+        "source": "base"
+      }
+    ],
+    "equipped": [
+      "skill_arcane_missiles",
+      "skill_kinetic_charge",
+      "skill_frost_nova_burst"
+    ],
+    "active": [
+      "skill_arcane_missiles",
+      "skill_kinetic_charge",
+      "skill_frost_nova_burst"
+    ],
+    "damage": 38.99999999999999,
+    "magazine": [
+      13,
+      13,
+      13
+    ],
+    "enemies": [
+      {
+        "hp": 96.1,
+        "temp": -60,
+        "x": 408.3333333333333,
+        "y": 71.66666666666666
+      },
+      {
+        "hp": 96.1,
+        "temp": -60,
+        "x": 273.6666666666667,
+        "y": 71.66666666666666
+      },
+      {
+        "hp": 96.1,
+        "temp": -60,
+        "x": 206.33333333333331,
+        "y": 139
+      },
+      {
+        "hp": 96.1,
+        "temp": -60,
+        "x": 408.3333333333333,
+        "y": 139
+      },
+      {
+        "hp": 96.1,
+        "temp": -60,
+        "x": 139,
+        "y": 139
+      },
+      {
+        "hp": 96.1,
+        "temp": -60,
+        "x": 139,
+        "y": 206.33333333333331
+      },
+      {
+        "hp": 96.1,
+        "temp": -60,
+        "x": 273.6666666666667,
+        "y": 206.33333333333331
+      },
+      {
+        "hp": 96.1,
+        "temp": -60,
+        "x": 408.3333333333333,
+        "y": 206.33333333333331
+      },
+      {
+        "hp": 96.1,
+        "temp": -60,
+        "x": 206.33333333333331,
+        "y": 206.33333333333331
+      },
+      {
+        "hp": 96.1,
+        "temp": -60,
+        "x": 341,
+        "y": 206.33333333333331
+      }
+    ],
+    "inputs": [
+      {
+        "slot": "skill0",
+        "label": "奥术飞弹，消耗 1 SP，不可用：SP不足。向最靠近防线的 3 个敌人各发射一枚奥术飞弹，每枚造成 4 + 回合数 × 3 伤害。",
+        "disabled": "true"
+      },
+      {
+        "slot": "skill1",
+        "label": "蓄能填装，消耗 1 SP，不可用：SP不足。下一发弹珠基础伤害 +6、弹跳上限 +3、连射 +1。",
+        "disabled": "true"
+      },
+      {
+        "slot": "skilledit",
+        "label": "技能装配",
+        "disabled": "false"
+      },
+      {
+        "slot": "skill2",
+        "label": "冰霜新星，消耗 2 SP，不可用：SP不足。向全场释放冰霜新星，对所有敌人造成 回合数 × 3 冰属性伤害并大幅降温。",
+        "disabled": "true"
+      }
+    ],
+    "editorCount": "已装备 3/4",
+    "toast": "释放: 冰霜新星!"
+  },
+  "received": {
+    "inputs": [
+      {
+        "name": "pointerdown",
+        "id": "",
+        "hotspot": "runes",
+        "text": "设置基座符文。尚未镶嵌符文",
+        "trusted": true
+      },
+      {
+        "name": "pointerup",
+        "id": "",
+        "hotspot": "runes",
+        "text": "设置基座符文。尚未镶嵌符文",
+        "trusted": true
+      },
+      {
+        "name": "click",
+        "id": "",
+        "hotspot": "runes",
+        "text": "设置基座符文。尚未镶嵌符文",
+        "trusted": true
+      },
+      {
+        "name": "pointerdown",
+        "id": "rune-cell-3",
+        "hotspot": null,
+        "text": "符文配置格 4",
+        "trusted": true
+      },
+      {
+        "name": "pointerup",
+        "id": "rune-cell-3",
+        "hotspot": null,
+        "text": "符文配置格 4",
+        "trusted": true
+      },
+      {
+        "name": "click",
+        "id": "rune-cell-3",
+        "hotspot": null,
+        "text": "符文配置格 4",
+        "trusted": true
+      },
+      {
+        "name": "pointerdown",
+        "id": "",
+        "hotspot": null,
+        "text": "Lv.1\n                寒冰符文",
+        "trusted": true
+      },
+      {
+        "name": "pointerup",
+        "id": "",
+        "hotspot": null,
+        "text": "Lv.1\n                寒冰符文",
+        "trusted": true
+      },
+      {
+        "name": "pointerdown",
+        "id": "rune-cell-4",
+        "hotspot": null,
+        "text": "符文配置格 5",
+        "trusted": true
+      },
+      {
+        "name": "pointerup",
+        "id": "rune-cell-4",
+        "hotspot": null,
+        "text": "符文配置格 5",
+        "trusted": true
+      },
+      {
+        "name": "click",
+        "id": "rune-cell-4",
+        "hotspot": null,
+        "text": "符文配置格 5",
+        "trusted": true
+      },
+      {
+        "name": "pointerdown",
+        "id": "",
+        "hotspot": null,
+        "text": "Lv.1\n                弹跃符文",
+        "trusted": true
+      },
+      {
+        "name": "pointerup",
+        "id": "",
+        "hotspot": null,
+        "text": "Lv.1\n                弹跃符文",
+        "trusted": true
+      },
+      {
+        "name": "pointerdown",
+        "id": "rune-cell-5",
+        "hotspot": null,
+        "text": "符文配置格 6",
+        "trusted": true
+      },
+      {
+        "name": "pointerup",
+        "id": "rune-cell-5",
+        "hotspot": null,
+        "text": "符文配置格 6",
+        "trusted": true
+      },
+      {
+        "name": "click",
+        "id": "rune-cell-5",
+        "hotspot": null,
+        "text": "符文配置格 6",
+        "trusted": true
+      },
+      {
+        "name": "pointerdown",
+        "id": "",
+        "hotspot": null,
+        "text": "Lv.1\n                冰晶符文\n                NEW",
+        "trusted": true
+      },
+      {
+        "name": "pointerup",
+        "id": "",
+        "hotspot": null,
+        "text": "Lv.1\n                冰晶符文\n                NEW",
+        "trusted": true
+      },
+      {
+        "name": "pointerdown",
+        "id": "",
+        "hotspot": null,
+        "text": "关闭炼金台",
+        "trusted": true
+      },
+      {
+        "name": "pointerup",
+        "id": "",
+        "hotspot": null,
+        "text": "关闭炼金台",
+        "trusted": true
+      },
+      {
+        "name": "click",
+        "id": "",
+        "hotspot": null,
+        "text": "关闭炼金台",
+        "trusted": true
+      },
+      {
+        "name": "pointerdown",
+        "id": "",
+        "hotspot": "skilledit",
+        "text": "技能装配",
+        "trusted": true
+      },
+      {
+        "name": "pointerup",
+        "id": "",
+        "hotspot": "skilledit",
+        "text": "技能装配",
+        "trusted": true
+      },
+      {
+        "name": "click",
+        "id": "",
+        "hotspot": "skilledit",
+        "text": "技能装配",
+        "trusted": true
+      },
+      {
+        "name": "click",
+        "id": "skill-editor-open-btn",
+        "hotspot": null,
+        "text": "技能装配",
+        "trusted": false
+      },
+      {
+        "name": "pointerdown",
+        "id": "",
+        "hotspot": null,
+        "text": "冰霜新星\n                        2 SP\n                    \n                    向全场释放冰霜新星，",
+        "trusted": true
+      },
+      {
+        "name": "pointerup",
+        "id": "",
+        "hotspot": null,
+        "text": "冰霜新星\n                        2 SP\n                    \n                    向全场释放冰霜新星，",
+        "trusted": true
+      },
+      {
+        "name": "click",
+        "id": "",
+        "hotspot": null,
+        "text": "冰霜新星\n                        2 SP\n                    \n                    向全场释放冰霜新星，",
+        "trusted": true
+      },
+      {
+        "name": "pointerdown",
+        "id": "",
+        "hotspot": null,
+        "text": "冰霜新星\n                        2 SP\n                    \n                    向全场释放冰霜新星，",
+        "trusted": true
+      },
+      {
+        "name": "pointerup",
+        "id": "",
+        "hotspot": null,
+        "text": "冰霜新星\n                        2 SP\n                    \n                    向全场释放冰霜新星，",
+        "trusted": true
+      },
+      {
+        "name": "click",
+        "id": "",
+        "hotspot": null,
+        "text": "冰霜新星\n                        2 SP\n                    \n                    向全场释放冰霜新星，",
+        "trusted": true
+      },
+      {
+        "name": "pointerdown",
+        "id": "skill-editor-close-btn",
+        "hotspot": null,
+        "text": "关闭",
+        "trusted": true
+      },
+      {
+        "name": "pointerup",
+        "id": "skill-editor-close-btn",
+        "hotspot": null,
+        "text": "关闭",
+        "trusted": true
+      },
+      {
+        "name": "click",
+        "id": "skill-editor-close-btn",
+        "hotspot": null,
+        "text": "关闭",
+        "trusted": true
+      },
+      {
+        "name": "pointerdown",
+        "id": "",
+        "hotspot": null,
+        "text": "关闭敌人详情",
+        "trusted": true
+      },
+      {
+        "name": "pointerup",
+        "id": "",
+        "hotspot": null,
+        "text": "关闭敌人详情",
+        "trusted": true
+      },
+      {
+        "name": "click",
+        "id": "",
+        "hotspot": null,
+        "text": "关闭敌人详情",
+        "trusted": true
+      },
+      {
+        "name": "pointerdown",
+        "id": "",
+        "hotspot": "skill2",
+        "text": "冰霜新星，消耗 2 SP。向全场释放冰霜新星，对所有敌人造成 回合数 × 3 冰属性伤害并大幅降温。",
+        "trusted": true
+      },
+      {
+        "name": "pointerup",
+        "id": "",
+        "hotspot": "skill2",
+        "text": "冰霜新星，消耗 2 SP。向全场释放冰霜新星，对所有敌人造成 回合数 × 3 冰属性伤害并大幅降温。",
+        "trusted": true
+      },
+      {
+        "name": "click",
+        "id": "",
+        "hotspot": "skill2",
+        "text": "冰霜新星，消耗 2 SP。向全场释放冰霜新星，对所有敌人造成 回合数 × 3 冰属性伤害并大幅降温。",
+        "trusted": true
+      }
+    ],
+    "shots": [],
+    "impacts": [
+      {
+        "index": 0,
+        "before": 100,
+        "after": 96.1,
+        "requested": 3,
+        "hpDamage": 3.9000000000000004
+      },
+      {
+        "index": 1,
+        "before": 100,
+        "after": 96.1,
+        "requested": 3,
+        "hpDamage": 3.9000000000000004
+      },
+      {
+        "index": 2,
+        "before": 100,
+        "after": 96.1,
+        "requested": 3,
+        "hpDamage": 3.9000000000000004
+      },
+      {
+        "index": 3,
+        "before": 100,
+        "after": 96.1,
+        "requested": 3,
+        "hpDamage": 3.9000000000000004
+      },
+      {
+        "index": 4,
+        "before": 100,
+        "after": 96.1,
+        "requested": 3,
+        "hpDamage": 3.9000000000000004
+      },
+      {
+        "index": 5,
+        "before": 100,
+        "after": 96.1,
+        "requested": 3,
+        "hpDamage": 3.9000000000000004
+      },
+      {
+        "index": 6,
+        "before": 100,
+        "after": 96.1,
+        "requested": 3,
+        "hpDamage": 3.9000000000000004
+      },
+      {
+        "index": 7,
+        "before": 100,
+        "after": 96.1,
+        "requested": 3,
+        "hpDamage": 3.9000000000000004
+      },
+      {
+        "index": 8,
+        "before": 100,
+        "after": 96.1,
+        "requested": 3,
+        "hpDamage": 3.9000000000000004
+      },
+      {
+        "index": 9,
+        "before": 100,
+        "after": 96.1,
+        "requested": 3,
+        "hpDamage": 3.9000000000000004
+      }
+    ]
+  },
+  "completed": true
+}

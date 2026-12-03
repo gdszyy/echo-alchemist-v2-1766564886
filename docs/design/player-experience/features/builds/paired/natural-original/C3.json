@@ -1,0 +1,3297 @@
+{
+ "run": "C3",
+ "policy": "放弃R1遗物换12碎片",
+ "baseline": "17b5956 (working tree runtime at 6da951a release record)",
+ "source": "D:\\claude\\echo-alchemist-REQ-20261203-workshop-and-emplacement",
+ "inputs": [
+  [
+   3588,
+   "跳过教程，普通局",
+   "跳过教程 ✕",
+   "#tutorial-skip-btn"
+  ],
+  [
+   3729,
+   "开始炼成",
+   "开始炼成",
+   "button[onclick*=\"meta_startRun\"]"
+  ],
+  [
+   19283,
+   "取12碎片替代首件遗物",
+   "放弃遗物：获得 12 局内碎片并前往商人",
+   "#relic-skip-to-shop-btn"
+  ],
+  [
+   20913,
+   "离开商店",
+   "离开商店",
+   "#run-shop-close-btn"
+  ],
+  [
+   23549,
+   "投下三枚",
+   "投下 3 枚",
+   "[data-workshop-action=\"launch\"]"
+  ],
+  [
+   30362,
+   "装填成品",
+   "装填并出战",
+   "[data-workshop-action=\"emplace\"]"
+  ],
+  [
+   31665,
+   "守线瞄准拖动",
+   1,
+   [
+    653,
+    637
+   ],
+   [
+    638,
+    555
+   ]
+  ],
+  [
+   33945,
+   "守线瞄准拖动",
+   1,
+   [
+    653,
+    637
+   ],
+   [
+    638,
+    555
+   ]
+  ],
+  [
+   36353,
+   "守线瞄准拖动",
+   1,
+   [
+    653,
+    637
+   ],
+   [
+    610,
+    555
+   ]
+  ],
+  [
+   43185,
+   "领取遗物",
+   "炼金火药管"
+  ],
+  [
+   45467,
+   "主动启用加速",
+   "",
+   "[data-hotspot=\"speed\"]"
+  ],
+  [
+   45814,
+   "再次切换速度",
+   "",
+   "[data-hotspot=\"speed\"]"
+  ],
+  [
+   46384,
+   "守线瞄准拖动",
+   2,
+   [
+    653,
+    637
+   ],
+   [
+    610,
+    583
+   ]
+  ],
+  [
+   47329,
+   "守线瞄准拖动",
+   2,
+   [
+    653,
+    637
+   ],
+   [
+    610,
+    583
+   ]
+  ],
+  [
+   48397,
+   "守线瞄准拖动",
+   2,
+   [
+    653,
+    637
+   ],
+   [
+    667,
+    583
+   ]
+  ],
+  [
+   54973,
+   "点顶部商人图标",
+   "",
+   "[data-hotspot=\"shop\"]"
+  ],
+  [
+   55353,
+   "领取免费应急包",
+   "免费\n商人应急包\n免费：获得 2 层护盾、基础伤害 +1（2 回合），并补给 12 局内碎片。",
+   "#run-shop-overlay button[aria-label^=\"商人应急包\"]"
+  ],
+  [
+   55577,
+   "花18碎片买待加工弹珠包",
+   "18 \n待加工弹珠包\n收下 3 枚杂色弹珠。打完本回合并领完奖励，研磨台会自动打开。",
+   "#run-shop-overlay button[aria-label^=\"待加工弹珠包\"]"
+  ],
+  [
+   56087,
+   "守线瞄准拖动",
+   3,
+   [
+    653,
+    637
+   ],
+   [
+    667,
+    612
+   ]
+  ],
+  [
+   56981,
+   "守线瞄准拖动",
+   3,
+   [
+    653,
+    637
+   ],
+   [
+    582,
+    612
+   ]
+  ],
+  [
+   57786,
+   "守线瞄准拖动",
+   3,
+   [
+    653,
+    637
+   ],
+   [
+    723,
+    612
+   ]
+  ],
+  [
+   60329,
+   "研磨本包",
+   "现在研磨",
+   "[data-workshop-action=\"grind\"]"
+  ],
+  [
+   60402,
+   "投下三枚",
+   "投下 3 枚",
+   "[data-workshop-action=\"launch\"]"
+  ],
+  [
+   61429,
+   "装填成品",
+   "对比并装填",
+   "[data-workshop-action=\"emplace\"]"
+  ],
+  [
+   62001,
+   "比较后选本轮新弹",
+   "跳过，使用新研磨子弹",
+   "#replace-ammo-skip-btn"
+  ],
+  [
+   62863,
+   "点顶部商人图标",
+   "",
+   "[data-hotspot=\"shop\"]"
+  ],
+  [
+   63319,
+   "离开商店",
+   "离开商店",
+   "#run-shop-close-btn"
+  ],
+  [
+   63766,
+   "守线瞄准拖动",
+   4,
+   [
+    653,
+    637
+   ],
+   [
+    723,
+    640
+   ]
+  ],
+  [
+   64595,
+   "守线瞄准拖动",
+   4,
+   [
+    653,
+    637
+   ],
+   [
+    582,
+    612
+   ]
+  ],
+  [
+   65438,
+   "守线瞄准拖动",
+   4,
+   [
+    653,
+    637
+   ],
+   [
+    582,
+    612
+   ]
+  ],
+  [
+   70165,
+   "守线瞄准拖动",
+   5,
+   [
+    653,
+    637
+   ],
+   [
+    723,
+    640
+   ]
+  ],
+  [
+   71049,
+   "守线瞄准拖动",
+   5,
+   [
+    653,
+    637
+   ],
+   [
+    695,
+    640
+   ]
+  ],
+  [
+   71936,
+   "守线瞄准拖动",
+   5,
+   [
+    653,
+    637
+   ],
+   [
+    695,
+    640
+   ]
+  ],
+  [
+   76518,
+   "守线瞄准拖动",
+   6,
+   [
+    653,
+    637
+   ],
+   [
+    723,
+    668
+   ]
+  ],
+  [
+   77318,
+   "守线瞄准拖动",
+   6,
+   [
+    653,
+    637
+   ],
+   [
+    723,
+    668
+   ]
+  ],
+  [
+   78099,
+   "守线瞄准拖动",
+   6,
+   [
+    653,
+    637
+   ],
+   [
+    723,
+    668
+   ]
+  ],
+  [
+   82790,
+   "守线瞄准拖动",
+   7,
+   [
+    653,
+    637
+   ],
+   [
+    667,
+    696
+   ]
+  ],
+  [
+   83614,
+   "守线瞄准拖动",
+   7,
+   [
+    653,
+    637
+   ],
+   [
+    667,
+    696
+   ]
+  ],
+  [
+   84444,
+   "守线瞄准拖动",
+   7,
+   [
+    653,
+    637
+   ],
+   [
+    667,
+    696
+   ]
+  ],
+  [
+   108779,
+   "点顶部商人图标",
+   "",
+   "[data-hotspot=\"shop\"]"
+  ],
+  [
+   109138,
+   "离开商店",
+   "离开商店",
+   "#run-shop-close-btn"
+  ]
+ ],
+ "events": [
+  {
+   "round": 1,
+   "phase": "meta",
+   "wallet": 0,
+   "shield": 0,
+   "kills": 0,
+   "boost": 0,
+   "starter": false,
+   "tutorial": false,
+   "pack": null,
+   "pending": [],
+   "ammo": [],
+   "retained": [],
+   "charged": [],
+   "arrival": 0,
+   "until": 0,
+   "visit": 3,
+   "banner": false,
+   "gate": {
+    "drawer": false,
+    "wave": false,
+    "lot": false,
+    "pending": 0,
+    "fire": false,
+    "continuous": false,
+    "over": false,
+    "drag": false
+   },
+   "shots": 0,
+   "aiming": false,
+   "flight": 0,
+   "enemyTurn": false,
+   "paused": true,
+   "speed": null,
+   "event": "pulse",
+   "ms": 3830,
+   "surface": [
+    "relic-preview-panel",
+    "relic-shell flex flex-col items-center justify-center w-full h-full p-4",
+    "phase-relic",
+    "meta-content flex flex-col items-center justify-center w-full h-full pb-12 relative z-10",
+    "phase-meta"
+   ]
+  },
+  {
+   "round": 1,
+   "phase": "meta",
+   "wallet": 0,
+   "shield": 0,
+   "kills": 0,
+   "boost": 0,
+   "starter": false,
+   "tutorial": false,
+   "pack": null,
+   "pending": [],
+   "ammo": [],
+   "retained": [],
+   "charged": [],
+   "arrival": 0,
+   "until": 0,
+   "visit": 3,
+   "banner": false,
+   "gate": {
+    "drawer": false,
+    "wave": false,
+    "lot": false,
+    "pending": 0,
+    "fire": false,
+    "continuous": false,
+    "over": false,
+    "drag": false
+   },
+   "shots": 0,
+   "aiming": false,
+   "flight": 0,
+   "enemyTurn": false,
+   "paused": true,
+   "speed": null,
+   "event": "round-start",
+   "ms": 18908
+  },
+  {
+   "round": 1,
+   "phase": "meta",
+   "wallet": 0,
+   "shield": 0,
+   "kills": 0,
+   "boost": 0,
+   "starter": false,
+   "tutorial": false,
+   "pack": null,
+   "pending": [],
+   "ammo": [],
+   "retained": [],
+   "charged": [],
+   "arrival": 0,
+   "until": 0,
+   "visit": 3,
+   "banner": false,
+   "gate": {
+    "drawer": false,
+    "wave": false,
+    "lot": false,
+    "pending": 0,
+    "fire": false,
+    "continuous": false,
+    "over": false,
+    "drag": false
+   },
+   "shots": 0,
+   "aiming": false,
+   "flight": 0,
+   "enemyTurn": false,
+   "paused": true,
+   "speed": null,
+   "event": "relic-before",
+   "ms": 18979,
+   "text": "时滞结晶\n猎人本能\n技能虹吸管\n走私者的行囊\n当前层数: 0 / 3",
+   "image": "C3-02-relic-before.png"
+  },
+  {
+   "round": 1,
+   "phase": "meta",
+   "wallet": 12,
+   "shield": 0,
+   "kills": 0,
+   "boost": 0,
+   "starter": false,
+   "tutorial": false,
+   "pack": null,
+   "pending": [],
+   "ammo": [],
+   "retained": [],
+   "charged": [],
+   "arrival": 0,
+   "until": 0,
+   "visit": 3,
+   "banner": false,
+   "gate": {
+    "drawer": false,
+    "wave": false,
+    "lot": false,
+    "pending": 0,
+    "fire": false,
+    "continuous": false,
+    "over": false,
+    "drag": false
+   },
+   "shots": 0,
+   "aiming": false,
+   "flight": 0,
+   "enemyTurn": false,
+   "paused": true,
+   "speed": null,
+   "event": "relic-resolved",
+   "ms": 20503
+  },
+  {
+   "round": 1,
+   "phase": "meta",
+   "wallet": 12,
+   "shield": 0,
+   "kills": 0,
+   "boost": 0,
+   "starter": false,
+   "tutorial": false,
+   "pack": null,
+   "pending": [],
+   "ammo": [],
+   "retained": [],
+   "charged": [],
+   "arrival": 0,
+   "until": 0,
+   "visit": 3,
+   "banner": false,
+   "gate": {
+    "drawer": false,
+    "wave": false,
+    "lot": false,
+    "pending": 0,
+    "fire": false,
+    "continuous": false,
+    "over": false,
+    "drag": false
+   },
+   "shots": 0,
+   "aiming": false,
+   "flight": 0,
+   "enemyTurn": false,
+   "paused": true,
+   "speed": null,
+   "event": "pulse",
+   "ms": 20515,
+   "surface": [
+    "DIV",
+    "DIV",
+    "run-shop-overlay",
+    "meta-content flex flex-col items-center justify-center w-full h-full pb-12 relative z-10",
+    "phase-meta"
+   ]
+  },
+  {
+   "round": 1,
+   "phase": "meta",
+   "wallet": 12,
+   "shield": 0,
+   "kills": 0,
+   "boost": 0,
+   "starter": false,
+   "tutorial": false,
+   "pack": null,
+   "pending": [],
+   "ammo": [],
+   "retained": [],
+   "charged": [],
+   "arrival": 0,
+   "until": 0,
+   "visit": 3,
+   "banner": false,
+   "gate": {
+    "drawer": false,
+    "wave": false,
+    "lot": false,
+    "pending": 0,
+    "fire": false,
+    "continuous": false,
+    "over": false,
+    "drag": false
+   },
+   "shots": 0,
+   "aiming": false,
+   "flight": 0,
+   "enemyTurn": false,
+   "paused": true,
+   "speed": null,
+   "event": "shop-enter",
+   "ms": 20540,
+   "rows": [
+    {
+     "label": "待加工弹珠包，18 局内碎片，还差 6 碎片",
+     "text": "18 \n待加工弹珠包\n收下 3 枚杂色弹珠。打完本回合并领完奖励，研磨台会自动打开。\n还差 6 碎片",
+     "disabled": true
+    }
+   ],
+   "heading": "局内商店\n持有: 12 \n18 \n待加工弹珠包\n收下 3 枚杂色弹珠。打完本回合并领完奖励，研磨台会自动打开。\n还差 6 碎片\n155 \n涡轮回路\n2×2 · 入口：顶部 / 出口",
+   "image": "C3-05-shop-enter.png"
+  },
+  {
+   "round": 1,
+   "phase": "meta",
+   "wallet": 12,
+   "shield": 0,
+   "kills": 0,
+   "boost": 0,
+   "starter": false,
+   "tutorial": false,
+   "pack": null,
+   "pending": [],
+   "ammo": [],
+   "retained": [],
+   "charged": [],
+   "arrival": 0,
+   "until": 0,
+   "visit": 3,
+   "banner": false,
+   "gate": {
+    "drawer": false,
+    "wave": false,
+    "lot": false,
+    "pending": 0,
+    "fire": false,
+    "continuous": false,
+    "over": false,
+    "drag": false
+   },
+   "shots": 0,
+   "aiming": false,
+   "flight": 0,
+   "enemyTurn": false,
+   "paused": false,
+   "speed": null,
+   "event": "shop-exit",
+   "ms": 21734
+  },
+  {
+   "round": 1,
+   "phase": "gathering",
+   "wallet": 12,
+   "shield": 0,
+   "kills": 0,
+   "boost": 0,
+   "starter": false,
+   "tutorial": false,
+   "pack": {
+    "status": "ready",
+    "source": "run_start",
+    "raw": [
+     "white",
+     "white",
+     "bounce"
+    ]
+   },
+   "pending": [],
+   "ammo": [],
+   "retained": [],
+   "charged": [],
+   "arrival": 0,
+   "until": 0,
+   "visit": 3,
+   "banner": false,
+   "gate": {
+    "drawer": false,
+    "wave": false,
+    "lot": false,
+    "pending": 0,
+    "fire": false,
+    "continuous": false,
+    "over": false,
+    "drag": false
+   },
+   "shots": 0,
+   "aiming": false,
+   "flight": 0,
+   "enemyTurn": false,
+   "paused": false,
+   "speed": "当前速度 1x，点击切换",
+   "event": "pack-ready",
+   "ms": 23286,
+   "copy": "研磨台\n开局遗物附赠\n本局所属 · 不扣碎片\n第 1 回合\n本包原料\n按投放顺序，共 3 枚\n原料 1\n纯净弹\n原料 2\n纯净弹\n原料 3\n⤴️\n弹性弹\n成品怎么来\n落点盘面中线 · 点盘移动\n投下消耗本包 3 枚\n投下 3 枚\n编辑钉板",
+   "image": "C3-07-pack-ready.png"
+  },
+  {
+   "round": 1,
+   "phase": "gathering",
+   "wallet": 12,
+   "shield": 0,
+   "kills": 0,
+   "boost": 0,
+   "starter": false,
+   "tutorial": false,
+   "pack": {
+    "status": "launched",
+    "source": "run_start",
+    "raw": [
+     "white",
+     "white",
+     "bounce"
+    ]
+   },
+   "pending": [],
+   "ammo": [],
+   "retained": [],
+   "charged": [],
+   "arrival": 0,
+   "until": 0,
+   "visit": 3,
+   "banner": false,
+   "gate": {
+    "drawer": false,
+    "wave": false,
+    "lot": false,
+    "pending": 0,
+    "fire": false,
+    "continuous": false,
+    "over": false,
+    "drag": false
+   },
+   "shots": 0,
+   "aiming": false,
+   "flight": 0,
+   "enemyTurn": false,
+   "paused": false,
+   "speed": "当前速度 1x，点击切换",
+   "event": "pulse",
+   "ms": 28804,
+   "surface": [
+    "gameCanvas",
+    "game-container",
+    "app-wrapper",
+    "pc-mode workshop-phase-active workshop-suppress-external-editor",
+    "art-pixel px-kit-ready"
+   ]
+  },
+  {
+   "round": 1,
+   "phase": "gathering",
+   "wallet": 12,
+   "shield": 0,
+   "kills": 0,
+   "boost": 0,
+   "starter": false,
+   "tutorial": false,
+   "pack": {
+    "status": "settled",
+    "source": "run_start",
+    "raw": [
+     "white",
+     "white",
+     "bounce"
+    ]
+   },
+   "pending": [],
+   "ammo": [
+    {
+     "damage": 3,
+     "bounce": 4,
+     "type": "normal"
+    },
+    {
+     "damage": 3,
+     "bounce": 2,
+     "multicast": 1,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    }
+   ],
+   "retained": [],
+   "charged": [],
+   "arrival": 0,
+   "until": 0,
+   "visit": 3,
+   "banner": false,
+   "gate": {
+    "drawer": false,
+    "wave": false,
+    "lot": false,
+    "pending": 0,
+    "fire": false,
+    "continuous": false,
+    "over": false,
+    "drag": false
+   },
+   "shots": 0,
+   "aiming": false,
+   "flight": 0,
+   "enemyTurn": false,
+   "paused": false,
+   "speed": "当前速度 1x，点击切换",
+   "event": "ground",
+   "ms": 30241,
+   "copy": "研磨台\n开局遗物附赠\n本局所属 · 不扣碎片\n第 1 回合\n结算成品\n按投放顺序\n成品 1\n回弹芯\n纯净弹\n\n基础 3\n\n弹性+4\n\n单发\n\n成品 2\n基础弹\n纯净弹\n\n基础 3\n\n弹性+2\n\n连射 2 发\n\n成品 3\n基础弹\n弹性弹\n\n基础 1\n\n无附加属性\n\n单发\n\n成品怎么来\n确认后把这三枚成品装入下一场战斗。\n装填并出战",
+   "image": "C3-09-ground.png"
+  },
+  {
+   "round": 1,
+   "phase": "combat",
+   "wallet": 12,
+   "shield": 0,
+   "kills": 0,
+   "boost": 0,
+   "starter": false,
+   "tutorial": false,
+   "pack": null,
+   "pending": [],
+   "ammo": [
+    {
+     "damage": 3,
+     "bounce": 4,
+     "type": "normal"
+    },
+    {
+     "damage": 3,
+     "bounce": 2,
+     "multicast": 1,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    }
+   ],
+   "retained": [
+    {
+     "damage": 3,
+     "bounce": 4,
+     "type": "normal"
+    },
+    {
+     "damage": 3,
+     "bounce": 2,
+     "multicast": 1,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    }
+   ],
+   "charged": [],
+   "arrival": 0,
+   "until": 0,
+   "visit": 3,
+   "banner": false,
+   "gate": {
+    "drawer": false,
+    "wave": false,
+    "lot": false,
+    "pending": 0,
+    "fire": false,
+    "continuous": false,
+    "over": false,
+    "drag": false
+   },
+   "shots": 0,
+   "aiming": false,
+   "flight": 0,
+   "enemyTurn": false,
+   "paused": false,
+   "speed": "当前速度 1x，点击切换",
+   "event": "first-ready-shot",
+   "ms": 31000,
+   "image": "C3-10-first-ready-shot.png"
+  },
+  {
+   "round": 1,
+   "phase": "combat",
+   "wallet": 13,
+   "shield": 0,
+   "kills": 1,
+   "boost": 0,
+   "starter": false,
+   "tutorial": false,
+   "pack": null,
+   "pending": [],
+   "ammo": [],
+   "retained": [
+    {
+     "damage": 3,
+     "bounce": 4,
+     "type": "normal"
+    },
+    {
+     "damage": 3,
+     "bounce": 2,
+     "multicast": 1,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    }
+   ],
+   "charged": [],
+   "arrival": 0,
+   "until": 0,
+   "visit": 3,
+   "banner": false,
+   "gate": {
+    "drawer": false,
+    "wave": false,
+    "lot": false,
+    "pending": 0,
+    "fire": false,
+    "continuous": false,
+    "over": false,
+    "drag": false
+   },
+   "shots": 3,
+   "aiming": false,
+   "flight": 1,
+   "enemyTurn": false,
+   "paused": false,
+   "speed": "当前速度 1x，点击切换",
+   "event": "pulse",
+   "ms": 36943,
+   "surface": [
+    "gameCanvas",
+    "game-container",
+    "app-wrapper",
+    "pc-mode",
+    "art-pixel px-kit-ready"
+   ]
+  },
+  {
+   "round": 2,
+   "phase": "combat",
+   "wallet": 13,
+   "shield": 0,
+   "kills": 1,
+   "boost": 0,
+   "starter": false,
+   "tutorial": false,
+   "pack": null,
+   "pending": [],
+   "ammo": [],
+   "retained": [
+    {
+     "damage": 3,
+     "bounce": 4,
+     "type": "normal"
+    },
+    {
+     "damage": 3,
+     "bounce": 2,
+     "multicast": 1,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    }
+   ],
+   "charged": [],
+   "arrival": 0,
+   "until": 0,
+   "visit": 3,
+   "banner": false,
+   "gate": {
+    "drawer": false,
+    "wave": false,
+    "lot": false,
+    "pending": 0,
+    "fire": false,
+    "continuous": false,
+    "over": false,
+    "drag": false
+   },
+   "shots": 3,
+   "aiming": false,
+   "flight": 0,
+   "enemyTurn": false,
+   "paused": false,
+   "speed": "当前速度 1x，点击切换",
+   "event": "round-start",
+   "ms": 41453
+  },
+  {
+   "round": 2,
+   "phase": "combat",
+   "wallet": 13,
+   "shield": 0,
+   "kills": 1,
+   "boost": 0,
+   "starter": false,
+   "tutorial": false,
+   "pack": null,
+   "pending": [],
+   "ammo": [],
+   "retained": [
+    {
+     "damage": 3,
+     "bounce": 4,
+     "type": "normal"
+    },
+    {
+     "damage": 3,
+     "bounce": 2,
+     "multicast": 1,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    }
+   ],
+   "charged": [],
+   "arrival": 0,
+   "until": 0,
+   "visit": 3,
+   "banner": false,
+   "gate": {
+    "drawer": false,
+    "wave": false,
+    "lot": false,
+    "pending": 0,
+    "fire": false,
+    "continuous": false,
+    "over": false,
+    "drag": false
+   },
+   "shots": 3,
+   "aiming": false,
+   "flight": 0,
+   "enemyTurn": false,
+   "paused": true,
+   "speed": "当前速度 1x，点击切换",
+   "event": "relic-before",
+   "ms": 42757,
+   "text": "增幅补给\n高爆火药\n守护者结界\n当前层数: 0 / 2\n炼金火药管\n当前层数: 0 / 3",
+   "image": "C3-13-relic-before.png"
+  },
+  {
+   "round": 2,
+   "phase": "combat",
+   "wallet": 13,
+   "shield": 0,
+   "kills": 1,
+   "boost": 0,
+   "starter": false,
+   "tutorial": false,
+   "pack": null,
+   "pending": [],
+   "ammo": [],
+   "retained": [
+    {
+     "damage": 3,
+     "bounce": 4,
+     "type": "normal"
+    },
+    {
+     "damage": 3,
+     "bounce": 2,
+     "multicast": 1,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    }
+   ],
+   "charged": [],
+   "arrival": 0,
+   "until": 0,
+   "visit": 3,
+   "banner": true,
+   "gate": {
+    "drawer": false,
+    "wave": false,
+    "lot": false,
+    "pending": 0,
+    "fire": false,
+    "continuous": false,
+    "over": false,
+    "drag": false
+   },
+   "shots": 3,
+   "aiming": false,
+   "flight": 0,
+   "enemyTurn": false,
+   "paused": false,
+   "speed": "当前速度 1x，点击切换",
+   "event": "relic-resolved",
+   "ms": 43530
+  },
+  {
+   "round": 2,
+   "phase": "combat",
+   "wallet": 13,
+   "shield": 0,
+   "kills": 1,
+   "boost": 0,
+   "starter": false,
+   "tutorial": false,
+   "pack": null,
+   "pending": [],
+   "ammo": [],
+   "retained": [
+    {
+     "damage": 3,
+     "bounce": 4,
+     "type": "normal"
+    },
+    {
+     "damage": 3,
+     "bounce": 2,
+     "multicast": 1,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    }
+   ],
+   "charged": [],
+   "arrival": 0,
+   "until": 0,
+   "visit": 3,
+   "banner": true,
+   "gate": {
+    "drawer": false,
+    "wave": false,
+    "lot": false,
+    "pending": 0,
+    "fire": false,
+    "continuous": false,
+    "over": false,
+    "drag": false
+   },
+   "shots": 3,
+   "aiming": false,
+   "flight": 0,
+   "enemyTurn": false,
+   "paused": false,
+   "speed": "当前速度 1x，点击切换",
+   "event": "pulse",
+   "ms": 44970,
+   "surface": [
+    "gameCanvas",
+    "game-container",
+    "app-wrapper",
+    "pc-mode",
+    "art-pixel px-kit-ready"
+   ]
+  },
+  {
+   "round": 2,
+   "phase": "combat",
+   "wallet": 13,
+   "shield": 0,
+   "kills": 1,
+   "boost": 0,
+   "starter": false,
+   "tutorial": false,
+   "pack": null,
+   "pending": [],
+   "ammo": [
+    {
+     "damage": 3,
+     "bounce": 4,
+     "type": "normal"
+    },
+    {
+     "damage": 3,
+     "bounce": 2,
+     "multicast": 1,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    }
+   ],
+   "retained": [
+    {
+     "damage": 3,
+     "bounce": 4,
+     "type": "normal"
+    },
+    {
+     "damage": 3,
+     "bounce": 2,
+     "multicast": 1,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    }
+   ],
+   "charged": [],
+   "arrival": 0,
+   "until": 0,
+   "visit": 3,
+   "banner": false,
+   "gate": {
+    "drawer": false,
+    "wave": false,
+    "lot": false,
+    "pending": 0,
+    "fire": false,
+    "continuous": false,
+    "over": false,
+    "drag": false
+   },
+   "shots": 3,
+   "aiming": false,
+   "flight": 0,
+   "enemyTurn": false,
+   "paused": false,
+   "speed": "当前速度 1x，点击切换",
+   "event": "first-ready-shot",
+   "ms": 45463
+  },
+  {
+   "round": 2,
+   "phase": "combat",
+   "wallet": 13,
+   "shield": 0,
+   "kills": 1,
+   "boost": 0,
+   "starter": false,
+   "tutorial": false,
+   "pack": null,
+   "pending": [],
+   "ammo": [
+    {
+     "damage": 3,
+     "bounce": 4,
+     "type": "normal"
+    },
+    {
+     "damage": 3,
+     "bounce": 2,
+     "multicast": 1,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    }
+   ],
+   "retained": [
+    {
+     "damage": 3,
+     "bounce": 4,
+     "type": "normal"
+    },
+    {
+     "damage": 3,
+     "bounce": 2,
+     "multicast": 1,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    }
+   ],
+   "charged": [],
+   "arrival": 0,
+   "until": 0,
+   "visit": 3,
+   "banner": false,
+   "gate": {
+    "drawer": false,
+    "wave": false,
+    "lot": false,
+    "pending": 0,
+    "fire": false,
+    "continuous": false,
+    "over": false,
+    "drag": false
+   },
+   "shots": 3,
+   "aiming": false,
+   "flight": 0,
+   "enemyTurn": false,
+   "paused": false,
+   "speed": "当前速度 3x，点击切换",
+   "event": "speed",
+   "ms": 46230,
+   "image": "C3-17-speed.png"
+  },
+  {
+   "round": 3,
+   "phase": "combat",
+   "wallet": 13,
+   "shield": 0,
+   "kills": 2,
+   "boost": 0,
+   "starter": false,
+   "tutorial": false,
+   "pack": null,
+   "pending": [],
+   "ammo": [],
+   "retained": [
+    {
+     "damage": 3,
+     "bounce": 4,
+     "type": "normal"
+    },
+    {
+     "damage": 3,
+     "bounce": 2,
+     "multicast": 1,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    }
+   ],
+   "charged": [],
+   "arrival": 3,
+   "until": 4,
+   "visit": 0,
+   "banner": true,
+   "gate": {
+    "drawer": false,
+    "wave": false,
+    "lot": false,
+    "pending": 0,
+    "fire": false,
+    "continuous": false,
+    "over": false,
+    "drag": false
+   },
+   "shots": 6,
+   "aiming": false,
+   "flight": 0,
+   "enemyTurn": false,
+   "paused": false,
+   "speed": "当前速度 3x，点击切换",
+   "event": "round-start",
+   "ms": 50850
+  },
+  {
+   "round": 3,
+   "phase": "combat",
+   "wallet": 13,
+   "shield": 0,
+   "kills": 2,
+   "boost": 0,
+   "starter": false,
+   "tutorial": false,
+   "pack": null,
+   "pending": [],
+   "ammo": [
+    {
+     "damage": 3,
+     "bounce": 4,
+     "type": "normal"
+    },
+    {
+     "damage": 3,
+     "bounce": 2,
+     "multicast": 1,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    }
+   ],
+   "retained": [
+    {
+     "damage": 3,
+     "bounce": 4,
+     "type": "normal"
+    },
+    {
+     "damage": 3,
+     "bounce": 2,
+     "multicast": 1,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    }
+   ],
+   "charged": [],
+   "arrival": 3,
+   "until": 4,
+   "visit": 0,
+   "banner": false,
+   "gate": {
+    "drawer": false,
+    "wave": false,
+    "lot": false,
+    "pending": 0,
+    "fire": false,
+    "continuous": false,
+    "over": false,
+    "drag": false
+   },
+   "shots": 6,
+   "aiming": false,
+   "flight": 0,
+   "enemyTurn": false,
+   "paused": false,
+   "speed": "当前速度 3x，点击切换",
+   "event": "pulse",
+   "ms": 54854,
+   "surface": [
+    "gameCanvas",
+    "game-container",
+    "app-wrapper",
+    "pc-mode",
+    "art-pixel px-kit-ready"
+   ]
+  },
+  {
+   "round": 3,
+   "phase": "combat",
+   "wallet": 13,
+   "shield": 0,
+   "kills": 2,
+   "boost": 0,
+   "starter": false,
+   "tutorial": false,
+   "pack": null,
+   "pending": [],
+   "ammo": [
+    {
+     "damage": 3,
+     "bounce": 4,
+     "type": "normal"
+    },
+    {
+     "damage": 3,
+     "bounce": 2,
+     "multicast": 1,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    }
+   ],
+   "retained": [
+    {
+     "damage": 3,
+     "bounce": 4,
+     "type": "normal"
+    },
+    {
+     "damage": 3,
+     "bounce": 2,
+     "multicast": 1,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    }
+   ],
+   "charged": [],
+   "arrival": 3,
+   "until": 4,
+   "visit": 0,
+   "banner": false,
+   "gate": {
+    "drawer": false,
+    "wave": false,
+    "lot": false,
+    "pending": 0,
+    "fire": false,
+    "continuous": false,
+    "over": false,
+    "drag": false
+   },
+   "shots": 6,
+   "aiming": false,
+   "flight": 0,
+   "enemyTurn": false,
+   "paused": false,
+   "speed": "当前速度 3x，点击切换",
+   "event": "first-ready-shot",
+   "ms": 54872,
+   "image": "C3-20-first-ready-shot.png"
+  },
+  {
+   "round": 3,
+   "phase": "combat",
+   "wallet": 13,
+   "shield": 0,
+   "kills": 2,
+   "boost": 0,
+   "starter": false,
+   "tutorial": false,
+   "pack": null,
+   "pending": [],
+   "ammo": [
+    {
+     "damage": 3,
+     "bounce": 4,
+     "type": "normal"
+    },
+    {
+     "damage": 3,
+     "bounce": 2,
+     "multicast": 1,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    }
+   ],
+   "retained": [
+    {
+     "damage": 3,
+     "bounce": 4,
+     "type": "normal"
+    },
+    {
+     "damage": 3,
+     "bounce": 2,
+     "multicast": 1,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    }
+   ],
+   "charged": [],
+   "arrival": 3,
+   "until": 4,
+   "visit": 0,
+   "banner": false,
+   "gate": {
+    "drawer": true,
+    "wave": false,
+    "lot": false,
+    "pending": 0,
+    "fire": false,
+    "continuous": false,
+    "over": false,
+    "drag": false
+   },
+   "shots": 6,
+   "aiming": false,
+   "flight": 0,
+   "enemyTurn": false,
+   "paused": true,
+   "speed": "当前速度 3x，点击切换",
+   "event": "shop-enter",
+   "ms": 55278,
+   "rows": [
+    {
+     "label": "商人应急包，免费",
+     "text": "免费\n商人应急包\n免费：获得 2 层护盾、基础伤害 +1（2 回合），并补给 12 局内碎片。",
+     "disabled": false
+    },
+    {
+     "label": "待加工弹珠包，18 局内碎片，还差 5 碎片",
+     "text": "18 \n待加工弹珠包\n收下 3 枚杂色弹珠。打完本回合并领完奖励，研磨台会自动打开。\n还差 5 碎片",
+     "disabled": true
+    }
+   ],
+   "heading": "局内商店\n持有: 13 \n免费\n商人应急包\n免费：获得 2 层护盾、基础伤害 +1（2 回合），并补给 12 局内碎片。\n18 \n待加工弹珠包\n收下 3 枚杂色弹珠。打完本回合并领",
+   "image": "C3-21-shop-enter.png"
+  },
+  {
+   "round": 3,
+   "phase": "combat",
+   "wallet": 25,
+   "shield": 2,
+   "kills": 2,
+   "boost": 2,
+   "starter": true,
+   "tutorial": false,
+   "pack": null,
+   "pending": [],
+   "ammo": [
+    {
+     "damage": 3,
+     "bounce": 4,
+     "type": "normal"
+    },
+    {
+     "damage": 3,
+     "bounce": 2,
+     "multicast": 1,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    }
+   ],
+   "retained": [
+    {
+     "damage": 3,
+     "bounce": 4,
+     "type": "normal"
+    },
+    {
+     "damage": 3,
+     "bounce": 2,
+     "multicast": 1,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    }
+   ],
+   "charged": [],
+   "arrival": 3,
+   "until": 4,
+   "visit": 0,
+   "banner": false,
+   "gate": {
+    "drawer": true,
+    "wave": false,
+    "lot": false,
+    "pending": 0,
+    "fire": false,
+    "continuous": false,
+    "over": false,
+    "drag": false
+   },
+   "shots": 6,
+   "aiming": false,
+   "flight": 0,
+   "enemyTurn": false,
+   "paused": true,
+   "speed": "当前速度 3x，点击切换",
+   "event": "aid-received",
+   "ms": 55516,
+   "rows": [
+    {
+     "label": "待加工弹珠包，18 局内碎片",
+     "text": "18 \n待加工弹珠包\n收下 3 枚杂色弹珠。打完本回合并领完奖励，研磨台会自动打开。",
+     "disabled": false
+    }
+   ],
+   "heading": "局内商店\n持有: 25 \n18 \n待加工弹珠包\n收下 3 枚杂色弹珠。打完本回合并领完奖励，研磨台会自动打开。\n80 \n菱形阵形\n史诗\n上下窄、中段宽的菱形排布，中段碰撞密集。\n还",
+   "image": "C3-22-aid-received.png"
+  },
+  {
+   "round": 3,
+   "phase": "combat",
+   "wallet": 7,
+   "shield": 2,
+   "kills": 2,
+   "boost": 2,
+   "starter": true,
+   "tutorial": false,
+   "pack": null,
+   "pending": [
+    "run_shop_purchase"
+   ],
+   "ammo": [
+    {
+     "damage": 3,
+     "bounce": 4,
+     "type": "normal"
+    },
+    {
+     "damage": 3,
+     "bounce": 2,
+     "multicast": 1,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    }
+   ],
+   "retained": [
+    {
+     "damage": 3,
+     "bounce": 4,
+     "type": "normal"
+    },
+    {
+     "damage": 3,
+     "bounce": 2,
+     "multicast": 1,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    }
+   ],
+   "charged": [],
+   "arrival": 3,
+   "until": 4,
+   "visit": 0,
+   "banner": false,
+   "gate": {
+    "drawer": true,
+    "wave": false,
+    "lot": false,
+    "pending": 0,
+    "fire": false,
+    "continuous": false,
+    "over": false,
+    "drag": false
+   },
+   "shots": 6,
+   "aiming": false,
+   "flight": 0,
+   "enemyTurn": false,
+   "paused": false,
+   "speed": "当前速度 3x，点击切换",
+   "event": "pack-purchased",
+   "ms": 55735,
+   "rows": [
+    {
+     "label": "待加工弹珠包，18 局内碎片",
+     "text": "\n                \n                    \n                    18 \n                \n                待加工弹珠包\n                \n                收下 3 枚杂色弹珠。打完本回合并领完奖励，研磨台会自动打开。\n                \n            ",
+     "disabled": false
+    }
+   ],
+   "heading": "\n            \n                \n                    局内商店\n                    持有: 25 \n      ",
+   "image": "C3-23-pack-purchased.png"
+  },
+  {
+   "round": 3,
+   "phase": "combat",
+   "wallet": 7,
+   "shield": 2,
+   "kills": 2,
+   "boost": 2,
+   "starter": true,
+   "tutorial": false,
+   "pack": null,
+   "pending": [
+    "run_shop_purchase"
+   ],
+   "ammo": [
+    {
+     "damage": 3,
+     "bounce": 4,
+     "type": "normal"
+    },
+    {
+     "damage": 3,
+     "bounce": 2,
+     "multicast": 1,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    }
+   ],
+   "retained": [
+    {
+     "damage": 3,
+     "bounce": 4,
+     "type": "normal"
+    },
+    {
+     "damage": 3,
+     "bounce": 2,
+     "multicast": 1,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    }
+   ],
+   "charged": [],
+   "arrival": 3,
+   "until": 4,
+   "visit": 0,
+   "banner": false,
+   "gate": {
+    "drawer": true,
+    "wave": false,
+    "lot": false,
+    "pending": 0,
+    "fire": false,
+    "continuous": false,
+    "over": false,
+    "drag": false
+   },
+   "shots": 6,
+   "aiming": false,
+   "flight": 0,
+   "enemyTurn": false,
+   "paused": false,
+   "speed": "当前速度 3x，点击切换",
+   "event": "shop-exit",
+   "ms": 56045
+  },
+  {
+   "round": 4,
+   "phase": "gathering",
+   "wallet": 8,
+   "shield": 2,
+   "kills": 4,
+   "boost": 1,
+   "starter": true,
+   "tutorial": false,
+   "pack": {
+    "status": "choice",
+    "source": "run_shop_purchase",
+    "raw": [
+     "white",
+     "echo",
+     "white"
+    ]
+   },
+   "pending": [],
+   "ammo": [],
+   "retained": [
+    {
+     "damage": 3,
+     "bounce": 4,
+     "type": "normal"
+    },
+    {
+     "damage": 3,
+     "bounce": 2,
+     "multicast": 1,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    }
+   ],
+   "charged": [],
+   "arrival": 3,
+   "until": 4,
+   "visit": 0,
+   "banner": false,
+   "gate": {
+    "drawer": false,
+    "wave": false,
+    "lot": false,
+    "pending": 0,
+    "fire": false,
+    "continuous": false,
+    "over": false,
+    "drag": false
+   },
+   "shots": 9,
+   "aiming": false,
+   "flight": 0,
+   "enemyTurn": false,
+   "paused": false,
+   "speed": "当前速度 3x，点击切换",
+   "event": "round-start",
+   "ms": 60215
+  },
+  {
+   "round": 4,
+   "phase": "gathering",
+   "wallet": 8,
+   "shield": 2,
+   "kills": 4,
+   "boost": 1,
+   "starter": true,
+   "tutorial": false,
+   "pack": {
+    "status": "choice",
+    "source": "run_shop_purchase",
+    "raw": [
+     "white",
+     "echo",
+     "white"
+    ]
+   },
+   "pending": [],
+   "ammo": [],
+   "retained": [
+    {
+     "damage": 3,
+     "bounce": 4,
+     "type": "normal"
+    },
+    {
+     "damage": 3,
+     "bounce": 2,
+     "multicast": 1,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    }
+   ],
+   "charged": [],
+   "arrival": 3,
+   "until": 4,
+   "visit": 0,
+   "banner": false,
+   "gate": {
+    "drawer": false,
+    "wave": false,
+    "lot": false,
+    "pending": 0,
+    "fire": false,
+    "continuous": false,
+    "over": false,
+    "drag": false
+   },
+   "shots": 9,
+   "aiming": false,
+   "flight": 0,
+   "enemyTurn": false,
+   "paused": false,
+   "speed": "当前速度 3x，点击切换",
+   "event": "pack-ready",
+   "ms": 60230,
+   "copy": "研磨台\n局内商店购入\n已付 18 碎片 · 本局归属\n第 3 回合\n本包原料\n按投放顺序，共 3 枚\n原料 1\n纯净弹\n原料 2\n回响弹\n原料 3\n纯净弹\n成品怎么来\n旧弹还能打本回合。现在研磨会消耗这包；存好则下一安全时点再打开。\n现在研磨\n存好并继续",
+   "image": "C3-26-pack-ready.png"
+  },
+  {
+   "round": 4,
+   "phase": "gathering",
+   "wallet": 8,
+   "shield": 2,
+   "kills": 4,
+   "boost": 1,
+   "starter": true,
+   "tutorial": false,
+   "pack": {
+    "status": "settled",
+    "source": "run_shop_purchase",
+    "raw": [
+     "white",
+     "echo",
+     "white"
+    ]
+   },
+   "pending": [],
+   "ammo": [
+    {
+     "damage": 3,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    }
+   ],
+   "retained": [
+    {
+     "damage": 3,
+     "bounce": 4,
+     "type": "normal"
+    },
+    {
+     "damage": 3,
+     "bounce": 2,
+     "multicast": 1,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    }
+   ],
+   "charged": [],
+   "arrival": 3,
+   "until": 4,
+   "visit": 0,
+   "banner": false,
+   "gate": {
+    "drawer": false,
+    "wave": false,
+    "lot": false,
+    "pending": 0,
+    "fire": false,
+    "continuous": false,
+    "over": false,
+    "drag": false
+   },
+   "shots": 9,
+   "aiming": false,
+   "flight": 0,
+   "enemyTurn": false,
+   "paused": false,
+   "speed": "当前速度 3x，点击切换",
+   "event": "ground",
+   "ms": 61249,
+   "copy": "研磨台\n局内商店购入\n已付 18 碎片 · 本局归属\n第 3 回合\n结算成品\n按投放顺序\n成品 1\n基础弹\n纯净弹\n\n基础 3\n\n无附加属性\n\n待选装\n\n成品 2\n基础弹\n回响弹\n\n基础 1\n\n回响+4\n\n待选装\n\n成品 3\n基础弹\n纯净弹\n\n基础 1\n\n无附加属性\n\n待选装\n\n成品怎么来\n旧弹已经备好。确认后进入新旧配方对比，再决定装填。\n对比并装填",
+   "image": "C3-27-ground.png"
+  },
+  {
+   "round": 4,
+   "phase": "selection",
+   "wallet": 8,
+   "shield": 2,
+   "kills": 4,
+   "boost": 1,
+   "starter": true,
+   "tutorial": false,
+   "pack": null,
+   "pending": [],
+   "ammo": [
+    {
+     "damage": 3,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    }
+   ],
+   "retained": [
+    {
+     "damage": 3,
+     "bounce": 4,
+     "type": "normal"
+    },
+    {
+     "damage": 3,
+     "bounce": 2,
+     "multicast": 1,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    }
+   ],
+   "charged": [
+    {
+     "damage": 3,
+     "bounce": 4,
+     "type": "normal"
+    },
+    {
+     "damage": 3,
+     "bounce": 2,
+     "multicast": 1,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    }
+   ],
+   "arrival": 3,
+   "until": 4,
+   "visit": 0,
+   "banner": false,
+   "gate": {
+    "drawer": false,
+    "wave": false,
+    "lot": false,
+    "pending": 0,
+    "fire": false,
+    "continuous": false,
+    "over": false,
+    "drag": false
+   },
+   "shots": 9,
+   "aiming": false,
+   "flight": 0,
+   "enemyTurn": false,
+   "paused": false,
+   "speed": null,
+   "event": "compare-options",
+   "ms": 61870,
+   "image": "C3-28-compare-options.png"
+  },
+  {
+   "round": 4,
+   "phase": "combat",
+   "wallet": 8,
+   "shield": 2,
+   "kills": 4,
+   "boost": 1,
+   "starter": true,
+   "tutorial": false,
+   "pack": null,
+   "pending": [],
+   "ammo": [
+    {
+     "damage": 3,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    }
+   ],
+   "retained": [
+    {
+     "damage": 3,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    }
+   ],
+   "charged": [],
+   "arrival": 3,
+   "until": 4,
+   "visit": 0,
+   "banner": false,
+   "gate": {
+    "drawer": false,
+    "wave": false,
+    "lot": false,
+    "pending": 0,
+    "fire": false,
+    "continuous": false,
+    "over": false,
+    "drag": false
+   },
+   "shots": 9,
+   "aiming": false,
+   "flight": 0,
+   "enemyTurn": false,
+   "paused": false,
+   "speed": "当前速度 3x，点击切换",
+   "event": "first-ready-shot",
+   "ms": 62385
+  },
+  {
+   "round": 4,
+   "phase": "combat",
+   "wallet": 8,
+   "shield": 2,
+   "kills": 4,
+   "boost": 1,
+   "starter": true,
+   "tutorial": false,
+   "pack": null,
+   "pending": [],
+   "ammo": [
+    {
+     "damage": 3,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    }
+   ],
+   "retained": [
+    {
+     "damage": 3,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    }
+   ],
+   "charged": [],
+   "arrival": 3,
+   "until": 4,
+   "visit": 0,
+   "banner": false,
+   "gate": {
+    "drawer": false,
+    "wave": false,
+    "lot": false,
+    "pending": 0,
+    "fire": false,
+    "continuous": false,
+    "over": false,
+    "drag": false
+   },
+   "shots": 9,
+   "aiming": false,
+   "flight": 0,
+   "enemyTurn": false,
+   "paused": true,
+   "speed": "当前速度 3x，点击切换",
+   "event": "pulse",
+   "ms": 63126,
+   "surface": [
+    "DIV",
+    "DIV",
+    "run-shop-overlay",
+    "gameCanvas",
+    "game-container"
+   ]
+  },
+  {
+   "round": 4,
+   "phase": "combat",
+   "wallet": 8,
+   "shield": 2,
+   "kills": 4,
+   "boost": 1,
+   "starter": true,
+   "tutorial": false,
+   "pack": null,
+   "pending": [],
+   "ammo": [
+    {
+     "damage": 3,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    }
+   ],
+   "retained": [
+    {
+     "damage": 3,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    }
+   ],
+   "charged": [],
+   "arrival": 3,
+   "until": 4,
+   "visit": 0,
+   "banner": false,
+   "gate": {
+    "drawer": false,
+    "wave": false,
+    "lot": false,
+    "pending": 0,
+    "fire": false,
+    "continuous": false,
+    "over": false,
+    "drag": false
+   },
+   "shots": 9,
+   "aiming": false,
+   "flight": 0,
+   "enemyTurn": false,
+   "paused": true,
+   "speed": "当前速度 3x，点击切换",
+   "event": "shop-enter",
+   "ms": 63142,
+   "rows": [],
+   "heading": "局内商店\n持有: 8 \n80 \n菱形阵形\n史诗\n上下窄、中段宽的菱形排布，中段碰撞密集。\n还差 72 碎片\n90 \n陨石轰击\n天降陨石轰击全场，对所有敌人造成 回合数 × 6 伤害",
+   "image": "C3-31-shop-enter.png"
+  },
+  {
+   "round": 4,
+   "phase": "combat",
+   "wallet": 8,
+   "shield": 2,
+   "kills": 4,
+   "boost": 1,
+   "starter": true,
+   "tutorial": false,
+   "pack": null,
+   "pending": [],
+   "ammo": [
+    {
+     "damage": 3,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    }
+   ],
+   "retained": [
+    {
+     "damage": 3,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    }
+   ],
+   "charged": [],
+   "arrival": 3,
+   "until": 4,
+   "visit": 0,
+   "banner": false,
+   "gate": {
+    "drawer": false,
+    "wave": false,
+    "lot": false,
+    "pending": 0,
+    "fire": false,
+    "continuous": false,
+    "over": false,
+    "drag": false
+   },
+   "shots": 9,
+   "aiming": false,
+   "flight": 0,
+   "enemyTurn": false,
+   "paused": false,
+   "speed": "当前速度 3x，点击切换",
+   "event": "shop-exit",
+   "ms": 63573
+  },
+  {
+   "round": 5,
+   "phase": "combat",
+   "wallet": 9,
+   "shield": 2,
+   "kills": 6,
+   "boost": 0,
+   "starter": true,
+   "tutorial": false,
+   "pack": null,
+   "pending": [],
+   "ammo": [],
+   "retained": [
+    {
+     "damage": 3,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    }
+   ],
+   "charged": [],
+   "arrival": 3,
+   "until": 0,
+   "visit": 8,
+   "banner": true,
+   "gate": {
+    "drawer": false,
+    "wave": false,
+    "lot": false,
+    "pending": 0,
+    "fire": false,
+    "continuous": false,
+    "over": false,
+    "drag": false
+   },
+   "shots": 12,
+   "aiming": false,
+   "flight": 0,
+   "enemyTurn": false,
+   "paused": false,
+   "speed": "当前速度 3x，点击切换",
+   "event": "round-start",
+   "ms": 67767
+  },
+  {
+   "round": 5,
+   "phase": "combat",
+   "wallet": 9,
+   "shield": 2,
+   "kills": 6,
+   "boost": 0,
+   "starter": true,
+   "tutorial": false,
+   "pack": null,
+   "pending": [],
+   "ammo": [
+    {
+     "damage": 3,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    }
+   ],
+   "retained": [
+    {
+     "damage": 3,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    }
+   ],
+   "charged": [],
+   "arrival": 3,
+   "until": 0,
+   "visit": 8,
+   "banner": false,
+   "gate": {
+    "drawer": false,
+    "wave": false,
+    "lot": false,
+    "pending": 0,
+    "fire": false,
+    "continuous": false,
+    "over": false,
+    "drag": false
+   },
+   "shots": 12,
+   "aiming": false,
+   "flight": 0,
+   "enemyTurn": false,
+   "paused": false,
+   "speed": "当前速度 3x，点击切换",
+   "event": "first-ready-shot",
+   "ms": 69901,
+   "image": "C3-34-first-ready-shot.png"
+  },
+  {
+   "round": 5,
+   "phase": "combat",
+   "wallet": 9,
+   "shield": 2,
+   "kills": 6,
+   "boost": 0,
+   "starter": true,
+   "tutorial": false,
+   "pack": null,
+   "pending": [],
+   "ammo": [
+    {
+     "damage": 1,
+     "type": "normal"
+    }
+   ],
+   "retained": [
+    {
+     "damage": 3,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    }
+   ],
+   "charged": [],
+   "arrival": 3,
+   "until": 0,
+   "visit": 8,
+   "banner": false,
+   "gate": {
+    "drawer": false,
+    "wave": false,
+    "lot": false,
+    "pending": 0,
+    "fire": false,
+    "continuous": false,
+    "over": false,
+    "drag": false
+   },
+   "shots": 14,
+   "aiming": false,
+   "flight": 0,
+   "enemyTurn": false,
+   "paused": false,
+   "speed": "当前速度 3x，点击切换",
+   "event": "pulse",
+   "ms": 71387,
+   "surface": [
+    "gameCanvas",
+    "game-container",
+    "app-wrapper",
+    "pc-mode",
+    "art-pixel px-kit-ready"
+   ]
+  },
+  {
+   "round": 6,
+   "phase": "combat",
+   "wallet": 10,
+   "shield": 2,
+   "kills": 7,
+   "boost": 0,
+   "starter": true,
+   "tutorial": false,
+   "pack": null,
+   "pending": [],
+   "ammo": [],
+   "retained": [
+    {
+     "damage": 3,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    }
+   ],
+   "charged": [],
+   "arrival": 3,
+   "until": 0,
+   "visit": 8,
+   "banner": true,
+   "gate": {
+    "drawer": false,
+    "wave": false,
+    "lot": false,
+    "pending": 0,
+    "fire": false,
+    "continuous": false,
+    "over": false,
+    "drag": false
+   },
+   "shots": 15,
+   "aiming": false,
+   "flight": 0,
+   "enemyTurn": false,
+   "paused": false,
+   "speed": "当前速度 3x，点击切换",
+   "event": "round-start",
+   "ms": 74181
+  },
+  {
+   "round": 6,
+   "phase": "combat",
+   "wallet": 10,
+   "shield": 2,
+   "kills": 7,
+   "boost": 0,
+   "starter": true,
+   "tutorial": false,
+   "pack": null,
+   "pending": [],
+   "ammo": [
+    {
+     "damage": 3,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    }
+   ],
+   "retained": [
+    {
+     "damage": 3,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    }
+   ],
+   "charged": [],
+   "arrival": 3,
+   "until": 0,
+   "visit": 8,
+   "banner": false,
+   "gate": {
+    "drawer": false,
+    "wave": false,
+    "lot": false,
+    "pending": 0,
+    "fire": false,
+    "continuous": false,
+    "over": false,
+    "drag": false
+   },
+   "shots": 15,
+   "aiming": false,
+   "flight": 0,
+   "enemyTurn": false,
+   "paused": false,
+   "speed": "当前速度 3x，点击切换",
+   "event": "first-ready-shot",
+   "ms": 76500
+  },
+  {
+   "round": 6,
+   "phase": "combat",
+   "wallet": 10,
+   "shield": 2,
+   "kills": 8,
+   "boost": 0,
+   "starter": true,
+   "tutorial": false,
+   "pack": null,
+   "pending": [],
+   "ammo": [],
+   "retained": [
+    {
+     "damage": 3,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    }
+   ],
+   "charged": [],
+   "arrival": 3,
+   "until": 0,
+   "visit": 8,
+   "banner": false,
+   "gate": {
+    "drawer": false,
+    "wave": false,
+    "lot": false,
+    "pending": 0,
+    "fire": false,
+    "continuous": false,
+    "over": false,
+    "drag": false
+   },
+   "shots": 18,
+   "aiming": false,
+   "flight": 0,
+   "enemyTurn": true,
+   "paused": false,
+   "speed": "当前速度 3x，点击切换",
+   "event": "pulse",
+   "ms": 79561,
+   "surface": [
+    "gameCanvas",
+    "game-container",
+    "app-wrapper",
+    "pc-mode",
+    "art-pixel px-kit-ready"
+   ]
+  },
+  {
+   "round": 7,
+   "phase": "combat",
+   "wallet": 10,
+   "shield": 2,
+   "kills": 8,
+   "boost": 0,
+   "starter": true,
+   "tutorial": false,
+   "pack": null,
+   "pending": [],
+   "ammo": [],
+   "retained": [
+    {
+     "damage": 3,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    }
+   ],
+   "charged": [],
+   "arrival": 3,
+   "until": 0,
+   "visit": 8,
+   "banner": true,
+   "gate": {
+    "drawer": false,
+    "wave": false,
+    "lot": false,
+    "pending": 0,
+    "fire": false,
+    "continuous": false,
+    "over": false,
+    "drag": false
+   },
+   "shots": 18,
+   "aiming": false,
+   "flight": 0,
+   "enemyTurn": false,
+   "paused": false,
+   "speed": "当前速度 3x，点击切换",
+   "event": "round-start",
+   "ms": 80671
+  },
+  {
+   "round": 7,
+   "phase": "combat",
+   "wallet": 10,
+   "shield": 2,
+   "kills": 8,
+   "boost": 0,
+   "starter": true,
+   "tutorial": false,
+   "pack": null,
+   "pending": [],
+   "ammo": [
+    {
+     "damage": 3,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    }
+   ],
+   "retained": [
+    {
+     "damage": 3,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    }
+   ],
+   "charged": [],
+   "arrival": 3,
+   "until": 0,
+   "visit": 8,
+   "banner": false,
+   "gate": {
+    "drawer": false,
+    "wave": false,
+    "lot": false,
+    "pending": 0,
+    "fire": false,
+    "continuous": false,
+    "over": false,
+    "drag": false
+   },
+   "shots": 18,
+   "aiming": false,
+   "flight": 0,
+   "enemyTurn": false,
+   "paused": false,
+   "speed": "当前速度 3x，点击切换",
+   "event": "first-ready-shot",
+   "ms": 82755
+  },
+  {
+   "round": 8,
+   "phase": "combat",
+   "wallet": 10,
+   "shield": 2,
+   "kills": 8,
+   "boost": 0,
+   "starter": true,
+   "tutorial": false,
+   "pack": null,
+   "pending": [],
+   "ammo": [],
+   "retained": [
+    {
+     "damage": 3,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    }
+   ],
+   "charged": [],
+   "arrival": 8,
+   "until": 9,
+   "visit": 0,
+   "banner": true,
+   "gate": {
+    "drawer": false,
+    "wave": false,
+    "lot": false,
+    "pending": 0,
+    "fire": false,
+    "continuous": false,
+    "over": false,
+    "drag": false
+   },
+   "shots": 21,
+   "aiming": false,
+   "flight": 0,
+   "enemyTurn": false,
+   "paused": false,
+   "speed": "当前速度 3x，点击切换",
+   "event": "round-start",
+   "ms": 87061
+  },
+  {
+   "round": 8,
+   "phase": "combat",
+   "wallet": 10,
+   "shield": 2,
+   "kills": 8,
+   "boost": 0,
+   "starter": true,
+   "tutorial": false,
+   "pack": null,
+   "pending": [],
+   "ammo": [],
+   "retained": [
+    {
+     "damage": 3,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    }
+   ],
+   "charged": [],
+   "arrival": 8,
+   "until": 9,
+   "visit": 0,
+   "banner": true,
+   "gate": {
+    "drawer": false,
+    "wave": false,
+    "lot": false,
+    "pending": 0,
+    "fire": false,
+    "continuous": false,
+    "over": false,
+    "drag": false
+   },
+   "shots": 21,
+   "aiming": false,
+   "flight": 0,
+   "enemyTurn": false,
+   "paused": false,
+   "speed": "当前速度 3x，点击切换",
+   "event": "pulse",
+   "ms": 87754,
+   "surface": [
+    "gameCanvas",
+    "game-container",
+    "app-wrapper",
+    "pc-mode",
+    "art-pixel px-kit-ready"
+   ]
+  },
+  {
+   "round": 8,
+   "phase": "combat",
+   "wallet": 10,
+   "shield": 2,
+   "kills": 8,
+   "boost": 0,
+   "starter": true,
+   "tutorial": false,
+   "pack": null,
+   "pending": [],
+   "ammo": [
+    {
+     "damage": 3,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    }
+   ],
+   "retained": [
+    {
+     "damage": 3,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    }
+   ],
+   "charged": [],
+   "arrival": 8,
+   "until": 9,
+   "visit": 0,
+   "banner": false,
+   "gate": {
+    "drawer": false,
+    "wave": false,
+    "lot": false,
+    "pending": 0,
+    "fire": false,
+    "continuous": false,
+    "over": false,
+    "drag": false
+   },
+   "shots": 21,
+   "aiming": false,
+   "flight": 0,
+   "enemyTurn": false,
+   "paused": false,
+   "speed": "当前速度 3x，点击切换",
+   "event": "first-ready-shot",
+   "ms": 89145,
+   "image": "C3-43-first-ready-shot.png"
+  },
+  {
+   "round": 8,
+   "phase": "combat",
+   "wallet": 10,
+   "shield": 2,
+   "kills": 8,
+   "boost": 0,
+   "starter": true,
+   "tutorial": false,
+   "pack": null,
+   "pending": [],
+   "ammo": [
+    {
+     "damage": 3,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    }
+   ],
+   "retained": [
+    {
+     "damage": 3,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    }
+   ],
+   "charged": [],
+   "arrival": 8,
+   "until": 9,
+   "visit": 0,
+   "banner": false,
+   "gate": {
+    "drawer": false,
+    "wave": false,
+    "lot": false,
+    "pending": 0,
+    "fire": false,
+    "continuous": false,
+    "over": false,
+    "drag": false
+   },
+   "shots": 21,
+   "aiming": false,
+   "flight": 0,
+   "enemyTurn": false,
+   "paused": true,
+   "speed": "当前速度 3x，点击切换",
+   "event": "pulse",
+   "ms": 109036,
+   "surface": [
+    "DIV",
+    "DIV",
+    "run-shop-overlay",
+    "gameCanvas",
+    "game-container"
+   ]
+  },
+  {
+   "round": 8,
+   "phase": "combat",
+   "wallet": 10,
+   "shield": 2,
+   "kills": 8,
+   "boost": 0,
+   "starter": true,
+   "tutorial": false,
+   "pack": null,
+   "pending": [],
+   "ammo": [
+    {
+     "damage": 3,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    }
+   ],
+   "retained": [
+    {
+     "damage": 3,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    }
+   ],
+   "charged": [],
+   "arrival": 8,
+   "until": 9,
+   "visit": 0,
+   "banner": false,
+   "gate": {
+    "drawer": false,
+    "wave": false,
+    "lot": false,
+    "pending": 0,
+    "fire": false,
+    "continuous": false,
+    "over": false,
+    "drag": false
+   },
+   "shots": 21,
+   "aiming": false,
+   "flight": 0,
+   "enemyTurn": false,
+   "paused": true,
+   "speed": "当前速度 3x，点击切换",
+   "event": "shop-enter",
+   "ms": 109054,
+   "rows": [
+    {
+     "label": "待加工弹珠包，18 局内碎片，还差 8 碎片",
+     "text": "18 \n待加工弹珠包\n收下 3 枚杂色弹珠。打完本回合并领完奖励，研磨台会自动打开。\n还差 8 碎片",
+     "disabled": true
+    }
+   ],
+   "heading": "局内商店\n持有: 10 \n18 \n待加工弹珠包\n收下 3 枚杂色弹珠。打完本回合并领完奖励，研磨台会自动打开。\n还差 8 碎片\n110 \n蓄能杆轮\n入口：顶部 / 出口：连射 · ",
+   "image": "C3-45-shop-enter.png"
+  },
+  {
+   "round": 8,
+   "phase": "combat",
+   "wallet": 10,
+   "shield": 2,
+   "kills": 8,
+   "boost": 0,
+   "starter": true,
+   "tutorial": false,
+   "pack": null,
+   "pending": [],
+   "ammo": [
+    {
+     "damage": 3,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    }
+   ],
+   "retained": [
+    {
+     "damage": 3,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    }
+   ],
+   "charged": [],
+   "arrival": 8,
+   "until": 9,
+   "visit": 0,
+   "banner": false,
+   "gate": {
+    "drawer": false,
+    "wave": false,
+    "lot": false,
+    "pending": 0,
+    "fire": false,
+    "continuous": false,
+    "over": false,
+    "drag": false
+   },
+   "shots": 21,
+   "aiming": false,
+   "flight": 0,
+   "enemyTurn": false,
+   "paused": false,
+   "speed": "当前速度 3x，点击切换",
+   "event": "shop-exit",
+   "ms": 109396
+  },
+  {
+   "round": 8,
+   "phase": "combat",
+   "wallet": 10,
+   "shield": 2,
+   "kills": 8,
+   "boost": 0,
+   "starter": true,
+   "tutorial": false,
+   "pack": null,
+   "pending": [],
+   "ammo": [
+    {
+     "damage": 3,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    }
+   ],
+   "retained": [
+    {
+     "damage": 3,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    },
+    {
+     "damage": 1,
+     "type": "normal"
+    }
+   ],
+   "charged": [],
+   "arrival": 8,
+   "until": 9,
+   "visit": 0,
+   "banner": false,
+   "gate": {
+    "drawer": false,
+    "wave": false,
+    "lot": false,
+    "pending": 0,
+    "fire": false,
+    "continuous": false,
+    "over": false,
+    "drag": false
+   },
+   "shots": 21,
+   "aiming": false,
+   "flight": 0,
+   "enemyTurn": false,
+   "paused": false,
+   "speed": "当前速度 3x，点击切换",
+   "event": "stop-R8-ready",
+   "ms": 109418,
+   "image": "C3-47-stop-R8-ready.png"
+  }
+ ],
+ "errors": [],
+ "requestsFailed": [],
+ "acceleratedAtRound": 2,
+ "status": "complete"
+}

@@ -1,0 +1,4720 @@
+{
+  "git": "290bb04fe1dcbe9248d446b2e683fcbf0d8e4c95",
+  "setup": "Independent empty context, desktop mouse, ordinary run, no injected inventory, money, recipes, RNG or enemies",
+  "events": [
+    {
+      "action": "tutorial-skipped",
+      "label": "跳过教程 ✕",
+      "round": 1,
+      "phase": "meta",
+      "end": false,
+      "mode": "standard",
+      "wallet": 0,
+      "shield": null,
+      "inventory": [],
+      "equipped": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ownedRelics": [],
+      "skills": [],
+      "activeSkills": [],
+      "potionUnlocked": false,
+      "pendingLoot": [],
+      "offers": [],
+      "pending": [],
+      "pack": null,
+      "ammo": 0,
+      "shots": 0,
+      "speed": 1,
+      "wave": false,
+      "flying": false,
+      "aim": [
+        0.5,
+        0.2
+      ]
+    },
+    {
+      "action": "regular-run-start",
+      "label": "开始炼成",
+      "round": 1,
+      "phase": "meta",
+      "end": false,
+      "mode": "standard",
+      "wallet": 0,
+      "shield": 0,
+      "inventory": [],
+      "equipped": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ownedRelics": [],
+      "skills": [],
+      "activeSkills": [],
+      "potionUnlocked": false,
+      "pendingLoot": [],
+      "offers": [],
+      "pending": [
+        "relic",
+        "marble_pack"
+      ],
+      "pack": null,
+      "ammo": 0,
+      "shots": 0,
+      "speed": 1,
+      "wave": false,
+      "flying": false,
+      "aim": [
+        0.570138888888889,
+        0.24189136381398982
+      ]
+    },
+    {
+      "action": "phase-observed",
+      "round": 1,
+      "phase": "meta",
+      "end": false,
+      "mode": "standard",
+      "wallet": 0,
+      "shield": 0,
+      "inventory": [],
+      "equipped": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ownedRelics": [],
+      "skills": [],
+      "activeSkills": [],
+      "potionUnlocked": false,
+      "pendingLoot": [],
+      "offers": [],
+      "pending": [
+        "relic",
+        "marble_pack"
+      ],
+      "pack": null,
+      "ammo": 0,
+      "shots": 0,
+      "speed": 1,
+      "wave": false,
+      "flying": false,
+      "aim": [
+        0.570138888888889,
+        0.24189136381398982
+      ]
+    },
+    {
+      "action": "relic-obtained",
+      "label": "走私者的行囊",
+      "round": 1,
+      "phase": "meta",
+      "end": false,
+      "mode": "standard",
+      "wallet": 0,
+      "shield": 0,
+      "inventory": [
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        }
+      ],
+      "equipped": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ownedRelics": [
+        "smuggler_pouch_common"
+      ],
+      "skills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "activeSkills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "potionUnlocked": false,
+      "pendingLoot": [],
+      "offers": [],
+      "pending": [
+        "marble_pack"
+      ],
+      "pack": null,
+      "ammo": 0,
+      "shots": 0,
+      "speed": 1,
+      "wave": false,
+      "flying": false,
+      "aim": [
+        0.570138888888889,
+        0.24189136381398982
+      ]
+    },
+    {
+      "action": "phase-observed",
+      "round": 1,
+      "phase": "gathering",
+      "end": false,
+      "mode": "standard",
+      "wallet": 0,
+      "shield": 0,
+      "inventory": [
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        }
+      ],
+      "equipped": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ownedRelics": [
+        "smuggler_pouch_common"
+      ],
+      "skills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "activeSkills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "potionUnlocked": false,
+      "pendingLoot": [],
+      "offers": [],
+      "pending": [],
+      "pack": "ready",
+      "ammo": 0,
+      "shots": 0,
+      "speed": 1,
+      "wave": false,
+      "flying": false,
+      "aim": [
+        0.570138888888889,
+        0.24189136381398982
+      ]
+    },
+    {
+      "action": "grind-launched",
+      "label": "投下 3 枚弹珠",
+      "round": 1,
+      "phase": "gathering",
+      "end": false,
+      "mode": "standard",
+      "wallet": 0,
+      "shield": 0,
+      "inventory": [
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        }
+      ],
+      "equipped": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ownedRelics": [
+        "smuggler_pouch_common"
+      ],
+      "skills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "activeSkills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "potionUnlocked": false,
+      "pendingLoot": [],
+      "offers": [],
+      "pending": [],
+      "pack": "launched",
+      "ammo": 0,
+      "shots": 0,
+      "speed": 1,
+      "wave": false,
+      "flying": false,
+      "aim": [
+        0.570138888888889,
+        0.24189136381398982
+      ]
+    },
+    {
+      "action": "phase-observed",
+      "round": 1,
+      "phase": "gathering",
+      "end": false,
+      "mode": "standard",
+      "wallet": 0,
+      "shield": 0,
+      "inventory": [
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        }
+      ],
+      "equipped": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ownedRelics": [
+        "smuggler_pouch_common"
+      ],
+      "skills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "activeSkills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "potionUnlocked": false,
+      "pendingLoot": [],
+      "offers": [],
+      "pending": [],
+      "pack": "launched",
+      "ammo": 0,
+      "shots": 0,
+      "speed": 1,
+      "wave": false,
+      "flying": false,
+      "aim": [
+        0.570138888888889,
+        0.24189136381398982
+      ]
+    },
+    {
+      "action": "phase-observed",
+      "round": 1,
+      "phase": "gathering",
+      "end": false,
+      "mode": "standard",
+      "wallet": 0,
+      "shield": 0,
+      "inventory": [
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        }
+      ],
+      "equipped": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ownedRelics": [
+        "smuggler_pouch_common"
+      ],
+      "skills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "activeSkills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "potionUnlocked": false,
+      "pendingLoot": [],
+      "offers": [],
+      "pending": [],
+      "pack": "settled",
+      "ammo": 3,
+      "shots": 0,
+      "speed": 1,
+      "wave": false,
+      "flying": false,
+      "aim": [
+        0.570138888888889,
+        0.24189136381398982
+      ]
+    },
+    {
+      "action": "grind-product-confirmed",
+      "label": "装填并出战",
+      "round": 1,
+      "phase": "combat",
+      "end": false,
+      "mode": "standard",
+      "wallet": 0,
+      "shield": 0,
+      "inventory": [
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        }
+      ],
+      "equipped": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ownedRelics": [
+        "smuggler_pouch_common"
+      ],
+      "skills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "activeSkills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "potionUnlocked": false,
+      "pendingLoot": [],
+      "offers": [],
+      "pending": [],
+      "pack": null,
+      "ammo": 3,
+      "shots": 0,
+      "speed": 1,
+      "wave": false,
+      "flying": false,
+      "aim": [
+        0.570138888888889,
+        0.24189136381398982
+      ]
+    },
+    {
+      "action": "phase-observed",
+      "round": 1,
+      "phase": "combat",
+      "end": false,
+      "mode": "standard",
+      "wallet": 0,
+      "shield": 0,
+      "inventory": [
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        }
+      ],
+      "equipped": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ownedRelics": [
+        "smuggler_pouch_common"
+      ],
+      "skills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "activeSkills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "potionUnlocked": false,
+      "pendingLoot": [],
+      "offers": [],
+      "pending": [],
+      "pack": null,
+      "ammo": 3,
+      "shots": 0,
+      "speed": 1,
+      "wave": false,
+      "flying": false,
+      "aim": [
+        0.570138888888889,
+        0.24189136381398982
+      ]
+    },
+    {
+      "action": "combat-ready",
+      "round": 1,
+      "phase": "combat",
+      "end": false,
+      "mode": "standard",
+      "wallet": 0,
+      "shield": 0,
+      "inventory": [
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        }
+      ],
+      "equipped": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ownedRelics": [
+        "smuggler_pouch_common"
+      ],
+      "skills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "activeSkills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "potionUnlocked": false,
+      "pendingLoot": [],
+      "offers": [],
+      "pending": [],
+      "pack": null,
+      "ammo": 3,
+      "shots": 0,
+      "speed": 1,
+      "wave": false,
+      "flying": false,
+      "aim": [
+        0.570138888888889,
+        0.24189136381398982
+      ]
+    },
+    {
+      "action": "aimed-and-fired",
+      "target": [
+        0.570138888888889,
+        0.24189136381398982
+      ],
+      "round": 1,
+      "phase": "combat",
+      "end": false,
+      "mode": "standard",
+      "wallet": 0,
+      "shield": 0,
+      "inventory": [
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        }
+      ],
+      "equipped": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ownedRelics": [
+        "smuggler_pouch_common"
+      ],
+      "skills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "activeSkills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "potionUnlocked": false,
+      "pendingLoot": [],
+      "offers": [],
+      "pending": [],
+      "pack": null,
+      "ammo": 3,
+      "shots": 0,
+      "speed": 1,
+      "wave": false,
+      "flying": true,
+      "aim": [
+        0.570138888888889,
+        0.24189136381398982
+      ]
+    },
+    {
+      "action": "aimed-and-fired",
+      "target": [
+        0.570138888888889,
+        0.24189136381398982
+      ],
+      "round": 1,
+      "phase": "combat",
+      "end": false,
+      "mode": "standard",
+      "wallet": 0,
+      "shield": 0,
+      "inventory": [
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        }
+      ],
+      "equipped": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ownedRelics": [
+        "smuggler_pouch_common"
+      ],
+      "skills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "activeSkills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "potionUnlocked": false,
+      "pendingLoot": [],
+      "offers": [],
+      "pending": [],
+      "pack": null,
+      "ammo": 2,
+      "shots": 1,
+      "speed": 1,
+      "wave": false,
+      "flying": true,
+      "aim": [
+        0.570138888888889,
+        0.24189136381398982
+      ]
+    },
+    {
+      "action": "aimed-and-fired",
+      "target": [
+        0.570138888888889,
+        0.24189136381398982
+      ],
+      "round": 1,
+      "phase": "combat",
+      "end": false,
+      "mode": "standard",
+      "wallet": 0,
+      "shield": 0,
+      "inventory": [
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        }
+      ],
+      "equipped": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ownedRelics": [
+        "smuggler_pouch_common"
+      ],
+      "skills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "activeSkills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "potionUnlocked": false,
+      "pendingLoot": [],
+      "offers": [],
+      "pending": [],
+      "pack": null,
+      "ammo": 1,
+      "shots": 2,
+      "speed": 1,
+      "wave": false,
+      "flying": true,
+      "aim": [
+        0.570138888888889,
+        0.24189136381398982
+      ]
+    },
+    {
+      "action": "phase-observed",
+      "round": 2,
+      "phase": "combat",
+      "end": false,
+      "mode": "standard",
+      "wallet": 0,
+      "shield": 0,
+      "inventory": [
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        }
+      ],
+      "equipped": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ownedRelics": [
+        "smuggler_pouch_common"
+      ],
+      "skills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "activeSkills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "potionUnlocked": false,
+      "pendingLoot": [],
+      "offers": [],
+      "pending": [],
+      "pack": null,
+      "ammo": 0,
+      "shots": 3,
+      "speed": 1,
+      "wave": true,
+      "flying": false,
+      "aim": [
+        0.28958333333333336,
+        0.3208284486127393
+      ]
+    },
+    {
+      "action": "combat-ready",
+      "round": 2,
+      "phase": "combat",
+      "end": false,
+      "mode": "standard",
+      "wallet": 0,
+      "shield": 0,
+      "inventory": [
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        }
+      ],
+      "equipped": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ownedRelics": [
+        "smuggler_pouch_common"
+      ],
+      "skills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "activeSkills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "potionUnlocked": false,
+      "pendingLoot": [],
+      "offers": [],
+      "pending": [],
+      "pack": null,
+      "ammo": 3,
+      "shots": 3,
+      "speed": 1,
+      "wave": false,
+      "flying": false,
+      "aim": [
+        0.28958333333333336,
+        0.3208284486127393
+      ]
+    },
+    {
+      "action": "speed-switched",
+      "label": "当前速度 1x，点击切换",
+      "round": 2,
+      "phase": "combat",
+      "end": false,
+      "mode": "standard",
+      "wallet": 0,
+      "shield": 0,
+      "inventory": [
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        }
+      ],
+      "equipped": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ownedRelics": [
+        "smuggler_pouch_common"
+      ],
+      "skills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "activeSkills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "potionUnlocked": false,
+      "pendingLoot": [],
+      "offers": [],
+      "pending": [],
+      "pack": null,
+      "ammo": 3,
+      "shots": 3,
+      "speed": 2,
+      "wave": false,
+      "flying": false,
+      "aim": [
+        0.28958333333333336,
+        0.3208284486127393
+      ]
+    },
+    {
+      "action": "speed-switched",
+      "label": "当前速度 1x，点击切换",
+      "round": 2,
+      "phase": "combat",
+      "end": false,
+      "mode": "standard",
+      "wallet": 0,
+      "shield": 0,
+      "inventory": [
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        }
+      ],
+      "equipped": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ownedRelics": [
+        "smuggler_pouch_common"
+      ],
+      "skills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "activeSkills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "potionUnlocked": false,
+      "pendingLoot": [],
+      "offers": [],
+      "pending": [],
+      "pack": null,
+      "ammo": 3,
+      "shots": 3,
+      "speed": 3,
+      "wave": false,
+      "flying": false,
+      "aim": [
+        0.28958333333333336,
+        0.3208284486127393
+      ]
+    },
+    {
+      "action": "aimed-and-fired",
+      "target": [
+        0.28958333333333336,
+        0.3208284486127393
+      ],
+      "round": 2,
+      "phase": "combat",
+      "end": false,
+      "mode": "standard",
+      "wallet": 0,
+      "shield": 0,
+      "inventory": [
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        }
+      ],
+      "equipped": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ownedRelics": [
+        "smuggler_pouch_common"
+      ],
+      "skills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "activeSkills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "potionUnlocked": false,
+      "pendingLoot": [],
+      "offers": [],
+      "pending": [],
+      "pack": null,
+      "ammo": 3,
+      "shots": 3,
+      "speed": 3,
+      "wave": false,
+      "flying": true,
+      "aim": [
+        0.28958333333333336,
+        0.3208284486127393
+      ]
+    },
+    {
+      "action": "aimed-and-fired",
+      "target": [
+        0.28958333333333336,
+        0.3208284486127393
+      ],
+      "round": 2,
+      "phase": "combat",
+      "end": false,
+      "mode": "standard",
+      "wallet": 0,
+      "shield": 0,
+      "inventory": [
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        }
+      ],
+      "equipped": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ownedRelics": [
+        "smuggler_pouch_common"
+      ],
+      "skills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "activeSkills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "potionUnlocked": false,
+      "pendingLoot": [],
+      "offers": [],
+      "pending": [],
+      "pack": null,
+      "ammo": 2,
+      "shots": 4,
+      "speed": 3,
+      "wave": false,
+      "flying": true,
+      "aim": [
+        0.28958333333333336,
+        0.3208284486127393
+      ]
+    },
+    {
+      "action": "aimed-and-fired",
+      "target": [
+        0.28958333333333336,
+        0.3208284486127393
+      ],
+      "round": 2,
+      "phase": "combat",
+      "end": false,
+      "mode": "standard",
+      "wallet": 0,
+      "shield": 0,
+      "inventory": [
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        }
+      ],
+      "equipped": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ownedRelics": [
+        "smuggler_pouch_common"
+      ],
+      "skills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "activeSkills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "potionUnlocked": false,
+      "pendingLoot": [],
+      "offers": [],
+      "pending": [],
+      "pack": null,
+      "ammo": 1,
+      "shots": 5,
+      "speed": 3,
+      "wave": false,
+      "flying": true,
+      "aim": [
+        0.28958333333333336,
+        0.3208284486127393
+      ]
+    },
+    {
+      "action": "phase-observed",
+      "round": 3,
+      "phase": "combat",
+      "end": false,
+      "mode": "standard",
+      "wallet": 0,
+      "shield": 0,
+      "inventory": [
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        }
+      ],
+      "equipped": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ownedRelics": [
+        "smuggler_pouch_common"
+      ],
+      "skills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "activeSkills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "potionUnlocked": false,
+      "pendingLoot": [],
+      "offers": [],
+      "pending": [],
+      "pack": null,
+      "ammo": 0,
+      "shots": 6,
+      "speed": 3,
+      "wave": true,
+      "flying": false,
+      "aim": [
+        0.8506944444444444,
+        0.3997655334114888
+      ]
+    },
+    {
+      "action": "combat-ready",
+      "round": 3,
+      "phase": "combat",
+      "end": false,
+      "mode": "standard",
+      "wallet": 0,
+      "shield": 0,
+      "inventory": [
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        }
+      ],
+      "equipped": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ownedRelics": [
+        "smuggler_pouch_common"
+      ],
+      "skills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "activeSkills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "potionUnlocked": false,
+      "pendingLoot": [],
+      "offers": [],
+      "pending": [],
+      "pack": null,
+      "ammo": 3,
+      "shots": 6,
+      "speed": 3,
+      "wave": false,
+      "flying": false,
+      "aim": [
+        0.8506944444444444,
+        0.3997655334114888
+      ]
+    },
+    {
+      "action": "aimed-and-fired",
+      "target": [
+        0.8506944444444444,
+        0.3997655334114888
+      ],
+      "round": 3,
+      "phase": "combat",
+      "end": false,
+      "mode": "standard",
+      "wallet": 0,
+      "shield": 0,
+      "inventory": [
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        }
+      ],
+      "equipped": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ownedRelics": [
+        "smuggler_pouch_common"
+      ],
+      "skills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "activeSkills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "potionUnlocked": false,
+      "pendingLoot": [],
+      "offers": [],
+      "pending": [],
+      "pack": null,
+      "ammo": 3,
+      "shots": 6,
+      "speed": 3,
+      "wave": false,
+      "flying": true,
+      "aim": [
+        0.8506944444444444,
+        0.3997655334114888
+      ]
+    },
+    {
+      "action": "aimed-and-fired",
+      "target": [
+        0.8506944444444444,
+        0.3997655334114888
+      ],
+      "round": 3,
+      "phase": "combat",
+      "end": false,
+      "mode": "standard",
+      "wallet": 0,
+      "shield": 0,
+      "inventory": [
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        }
+      ],
+      "equipped": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ownedRelics": [
+        "smuggler_pouch_common"
+      ],
+      "skills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "activeSkills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "potionUnlocked": false,
+      "pendingLoot": [],
+      "offers": [],
+      "pending": [],
+      "pack": null,
+      "ammo": 2,
+      "shots": 7,
+      "speed": 3,
+      "wave": false,
+      "flying": true,
+      "aim": [
+        0.8506944444444444,
+        0.3997655334114888
+      ]
+    },
+    {
+      "action": "aimed-and-fired",
+      "target": [
+        0.8506944444444444,
+        0.3997655334114888
+      ],
+      "round": 3,
+      "phase": "combat",
+      "end": false,
+      "mode": "standard",
+      "wallet": 0,
+      "shield": 0,
+      "inventory": [
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        }
+      ],
+      "equipped": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ownedRelics": [
+        "smuggler_pouch_common"
+      ],
+      "skills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "activeSkills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "potionUnlocked": false,
+      "pendingLoot": [],
+      "offers": [],
+      "pending": [],
+      "pack": null,
+      "ammo": 1,
+      "shots": 8,
+      "speed": 3,
+      "wave": false,
+      "flying": true,
+      "aim": [
+        0.8506944444444444,
+        0.3997655334114888
+      ]
+    },
+    {
+      "action": "phase-observed",
+      "round": 4,
+      "phase": "combat",
+      "end": false,
+      "mode": "standard",
+      "wallet": 1,
+      "shield": 0,
+      "inventory": [
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        }
+      ],
+      "equipped": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ownedRelics": [
+        "smuggler_pouch_common"
+      ],
+      "skills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "activeSkills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "potionUnlocked": false,
+      "pendingLoot": [],
+      "offers": [],
+      "pending": [],
+      "pack": null,
+      "ammo": 0,
+      "shots": 9,
+      "speed": 3,
+      "wave": true,
+      "flying": false,
+      "aim": [
+        0.4298611111111111,
+        0.3997655334114888
+      ]
+    },
+    {
+      "action": "combat-ready",
+      "round": 4,
+      "phase": "combat",
+      "end": false,
+      "mode": "standard",
+      "wallet": 1,
+      "shield": 0,
+      "inventory": [
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        }
+      ],
+      "equipped": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ownedRelics": [
+        "smuggler_pouch_common"
+      ],
+      "skills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "activeSkills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "potionUnlocked": false,
+      "pendingLoot": [],
+      "offers": [],
+      "pending": [],
+      "pack": null,
+      "ammo": 3,
+      "shots": 9,
+      "speed": 3,
+      "wave": false,
+      "flying": false,
+      "aim": [
+        0.4298611111111111,
+        0.3997655334114888
+      ]
+    },
+    {
+      "action": "aimed-and-fired",
+      "target": [
+        0.4298611111111111,
+        0.3997655334114888
+      ],
+      "round": 4,
+      "phase": "combat",
+      "end": false,
+      "mode": "standard",
+      "wallet": 1,
+      "shield": 0,
+      "inventory": [
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        }
+      ],
+      "equipped": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ownedRelics": [
+        "smuggler_pouch_common"
+      ],
+      "skills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "activeSkills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "potionUnlocked": false,
+      "pendingLoot": [],
+      "offers": [],
+      "pending": [],
+      "pack": null,
+      "ammo": 3,
+      "shots": 9,
+      "speed": 3,
+      "wave": false,
+      "flying": true,
+      "aim": [
+        0.4298611111111111,
+        0.3997655334114888
+      ]
+    },
+    {
+      "action": "aimed-and-fired",
+      "target": [
+        0.4298611111111111,
+        0.3997655334114888
+      ],
+      "round": 4,
+      "phase": "combat",
+      "end": false,
+      "mode": "standard",
+      "wallet": 1,
+      "shield": 0,
+      "inventory": [
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        }
+      ],
+      "equipped": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ownedRelics": [
+        "smuggler_pouch_common"
+      ],
+      "skills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "activeSkills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "potionUnlocked": false,
+      "pendingLoot": [],
+      "offers": [],
+      "pending": [],
+      "pack": null,
+      "ammo": 2,
+      "shots": 10,
+      "speed": 3,
+      "wave": false,
+      "flying": true,
+      "aim": [
+        0.4298611111111111,
+        0.3997655334114888
+      ]
+    },
+    {
+      "action": "aimed-and-fired",
+      "target": [
+        0.4298611111111111,
+        0.3997655334114888
+      ],
+      "round": 4,
+      "phase": "combat",
+      "end": false,
+      "mode": "standard",
+      "wallet": 1,
+      "shield": 0,
+      "inventory": [
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        }
+      ],
+      "equipped": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ownedRelics": [
+        "smuggler_pouch_common"
+      ],
+      "skills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "activeSkills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "potionUnlocked": false,
+      "pendingLoot": [],
+      "offers": [],
+      "pending": [],
+      "pack": null,
+      "ammo": 1,
+      "shots": 11,
+      "speed": 3,
+      "wave": false,
+      "flying": true,
+      "aim": [
+        0.4298611111111111,
+        0.3997655334114888
+      ]
+    },
+    {
+      "action": "phase-observed",
+      "round": 5,
+      "phase": "combat",
+      "end": false,
+      "mode": "standard",
+      "wallet": 2,
+      "shield": 0,
+      "inventory": [
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        }
+      ],
+      "equipped": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ownedRelics": [
+        "smuggler_pouch_common"
+      ],
+      "skills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "activeSkills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "potionUnlocked": false,
+      "pendingLoot": [],
+      "offers": [],
+      "pending": [],
+      "pack": null,
+      "ammo": 0,
+      "shots": 12,
+      "speed": 3,
+      "wave": true,
+      "flying": false,
+      "aim": [
+        0.28958333333333336,
+        0.4787026182102383
+      ]
+    },
+    {
+      "action": "combat-ready",
+      "round": 5,
+      "phase": "combat",
+      "end": false,
+      "mode": "standard",
+      "wallet": 2,
+      "shield": 0,
+      "inventory": [
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        }
+      ],
+      "equipped": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ownedRelics": [
+        "smuggler_pouch_common"
+      ],
+      "skills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "activeSkills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "potionUnlocked": false,
+      "pendingLoot": [],
+      "offers": [],
+      "pending": [],
+      "pack": null,
+      "ammo": 3,
+      "shots": 12,
+      "speed": 3,
+      "wave": false,
+      "flying": false,
+      "aim": [
+        0.28958333333333336,
+        0.4787026182102383
+      ]
+    },
+    {
+      "action": "aimed-and-fired",
+      "target": [
+        0.28958333333333336,
+        0.4787026182102383
+      ],
+      "round": 5,
+      "phase": "combat",
+      "end": false,
+      "mode": "standard",
+      "wallet": 2,
+      "shield": 0,
+      "inventory": [
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        }
+      ],
+      "equipped": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ownedRelics": [
+        "smuggler_pouch_common"
+      ],
+      "skills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "activeSkills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "potionUnlocked": false,
+      "pendingLoot": [],
+      "offers": [],
+      "pending": [],
+      "pack": null,
+      "ammo": 3,
+      "shots": 12,
+      "speed": 3,
+      "wave": false,
+      "flying": true,
+      "aim": [
+        0.28958333333333336,
+        0.4787026182102383
+      ]
+    },
+    {
+      "action": "aimed-and-fired",
+      "target": [
+        0.28958333333333336,
+        0.4787026182102383
+      ],
+      "round": 5,
+      "phase": "combat",
+      "end": false,
+      "mode": "standard",
+      "wallet": 2,
+      "shield": 0,
+      "inventory": [
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        }
+      ],
+      "equipped": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ownedRelics": [
+        "smuggler_pouch_common"
+      ],
+      "skills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "activeSkills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "potionUnlocked": false,
+      "pendingLoot": [],
+      "offers": [],
+      "pending": [],
+      "pack": null,
+      "ammo": 2,
+      "shots": 13,
+      "speed": 3,
+      "wave": false,
+      "flying": true,
+      "aim": [
+        0.28958333333333336,
+        0.4787026182102383
+      ]
+    },
+    {
+      "action": "aimed-and-fired",
+      "target": [
+        0.28958333333333336,
+        0.4787026182102383
+      ],
+      "round": 5,
+      "phase": "combat",
+      "end": false,
+      "mode": "standard",
+      "wallet": 2,
+      "shield": 0,
+      "inventory": [
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        }
+      ],
+      "equipped": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ownedRelics": [
+        "smuggler_pouch_common"
+      ],
+      "skills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "activeSkills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "potionUnlocked": false,
+      "pendingLoot": [],
+      "offers": [],
+      "pending": [],
+      "pack": null,
+      "ammo": 1,
+      "shots": 14,
+      "speed": 3,
+      "wave": false,
+      "flying": true,
+      "aim": [
+        0.28958333333333336,
+        0.4787026182102383
+      ]
+    },
+    {
+      "action": "phase-observed",
+      "round": 6,
+      "phase": "combat",
+      "end": false,
+      "mode": "standard",
+      "wallet": 2,
+      "shield": 0,
+      "inventory": [
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        }
+      ],
+      "equipped": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ownedRelics": [
+        "smuggler_pouch_common"
+      ],
+      "skills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "activeSkills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "potionUnlocked": false,
+      "pendingLoot": [],
+      "offers": [],
+      "pending": [],
+      "pack": null,
+      "ammo": 0,
+      "shots": 15,
+      "speed": 3,
+      "wave": true,
+      "flying": false,
+      "aim": [
+        0.7104166666666667,
+        0.5576397030089878
+      ]
+    },
+    {
+      "action": "combat-ready",
+      "round": 6,
+      "phase": "combat",
+      "end": false,
+      "mode": "standard",
+      "wallet": 2,
+      "shield": 0,
+      "inventory": [
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        }
+      ],
+      "equipped": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ownedRelics": [
+        "smuggler_pouch_common"
+      ],
+      "skills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "activeSkills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "potionUnlocked": false,
+      "pendingLoot": [],
+      "offers": [],
+      "pending": [],
+      "pack": null,
+      "ammo": 3,
+      "shots": 15,
+      "speed": 3,
+      "wave": false,
+      "flying": false,
+      "aim": [
+        0.7104166666666667,
+        0.5576397030089878
+      ]
+    },
+    {
+      "action": "aimed-and-fired",
+      "target": [
+        0.7104166666666667,
+        0.5576397030089878
+      ],
+      "round": 6,
+      "phase": "combat",
+      "end": false,
+      "mode": "standard",
+      "wallet": 2,
+      "shield": 0,
+      "inventory": [
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        }
+      ],
+      "equipped": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ownedRelics": [
+        "smuggler_pouch_common"
+      ],
+      "skills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "activeSkills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "potionUnlocked": false,
+      "pendingLoot": [],
+      "offers": [],
+      "pending": [],
+      "pack": null,
+      "ammo": 3,
+      "shots": 15,
+      "speed": 3,
+      "wave": false,
+      "flying": true,
+      "aim": [
+        0.7104166666666667,
+        0.5576397030089878
+      ]
+    },
+    {
+      "action": "aimed-and-fired",
+      "target": [
+        0.7104166666666667,
+        0.5576397030089878
+      ],
+      "round": 6,
+      "phase": "combat",
+      "end": false,
+      "mode": "standard",
+      "wallet": 2,
+      "shield": 0,
+      "inventory": [
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        }
+      ],
+      "equipped": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ownedRelics": [
+        "smuggler_pouch_common"
+      ],
+      "skills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "activeSkills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "potionUnlocked": false,
+      "pendingLoot": [],
+      "offers": [],
+      "pending": [],
+      "pack": null,
+      "ammo": 2,
+      "shots": 16,
+      "speed": 3,
+      "wave": false,
+      "flying": true,
+      "aim": [
+        0.7104166666666667,
+        0.5576397030089878
+      ]
+    },
+    {
+      "action": "aimed-and-fired",
+      "target": [
+        0.7104166666666667,
+        0.5576397030089878
+      ],
+      "round": 6,
+      "phase": "combat",
+      "end": false,
+      "mode": "standard",
+      "wallet": 2,
+      "shield": 0,
+      "inventory": [
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        }
+      ],
+      "equipped": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ownedRelics": [
+        "smuggler_pouch_common"
+      ],
+      "skills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "activeSkills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "potionUnlocked": false,
+      "pendingLoot": [],
+      "offers": [],
+      "pending": [],
+      "pack": null,
+      "ammo": 1,
+      "shots": 17,
+      "speed": 3,
+      "wave": false,
+      "flying": true,
+      "aim": [
+        0.7104166666666667,
+        0.5576397030089878
+      ]
+    },
+    {
+      "action": "phase-observed",
+      "round": 7,
+      "phase": "combat",
+      "end": false,
+      "mode": "standard",
+      "wallet": 2,
+      "shield": 0,
+      "inventory": [
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        }
+      ],
+      "equipped": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ownedRelics": [
+        "smuggler_pouch_common"
+      ],
+      "skills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "activeSkills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "potionUnlocked": false,
+      "pendingLoot": [],
+      "offers": [],
+      "pending": [],
+      "pack": null,
+      "ammo": 0,
+      "shots": 18,
+      "speed": 3,
+      "wave": true,
+      "flying": false,
+      "aim": [
+        0.7104166666666667,
+        0.6365767878077373
+      ]
+    },
+    {
+      "action": "combat-ready",
+      "round": 7,
+      "phase": "combat",
+      "end": false,
+      "mode": "standard",
+      "wallet": 2,
+      "shield": 0,
+      "inventory": [
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        }
+      ],
+      "equipped": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ownedRelics": [
+        "smuggler_pouch_common"
+      ],
+      "skills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "activeSkills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "potionUnlocked": false,
+      "pendingLoot": [],
+      "offers": [],
+      "pending": [],
+      "pack": null,
+      "ammo": 3,
+      "shots": 18,
+      "speed": 3,
+      "wave": false,
+      "flying": false,
+      "aim": [
+        0.7104166666666667,
+        0.6365767878077373
+      ]
+    },
+    {
+      "action": "aimed-and-fired",
+      "target": [
+        0.7104166666666667,
+        0.6365767878077373
+      ],
+      "round": 7,
+      "phase": "combat",
+      "end": false,
+      "mode": "standard",
+      "wallet": 2,
+      "shield": 0,
+      "inventory": [
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        }
+      ],
+      "equipped": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ownedRelics": [
+        "smuggler_pouch_common"
+      ],
+      "skills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "activeSkills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "potionUnlocked": false,
+      "pendingLoot": [],
+      "offers": [],
+      "pending": [],
+      "pack": null,
+      "ammo": 3,
+      "shots": 18,
+      "speed": 3,
+      "wave": false,
+      "flying": true,
+      "aim": [
+        0.7104166666666667,
+        0.6365767878077373
+      ]
+    },
+    {
+      "action": "aimed-and-fired",
+      "target": [
+        0.7104166666666667,
+        0.6365767878077373
+      ],
+      "round": 7,
+      "phase": "combat",
+      "end": false,
+      "mode": "standard",
+      "wallet": 2,
+      "shield": 0,
+      "inventory": [
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        }
+      ],
+      "equipped": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ownedRelics": [
+        "smuggler_pouch_common"
+      ],
+      "skills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "activeSkills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "potionUnlocked": false,
+      "pendingLoot": [],
+      "offers": [],
+      "pending": [],
+      "pack": null,
+      "ammo": 2,
+      "shots": 19,
+      "speed": 3,
+      "wave": false,
+      "flying": true,
+      "aim": [
+        0.7104166666666667,
+        0.6365767878077373
+      ]
+    },
+    {
+      "action": "aimed-and-fired",
+      "target": [
+        0.8506944444444444,
+        0.6365767878077373
+      ],
+      "round": 7,
+      "phase": "combat",
+      "end": false,
+      "mode": "standard",
+      "wallet": 5,
+      "shield": 0,
+      "inventory": [
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        }
+      ],
+      "equipped": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ownedRelics": [
+        "smuggler_pouch_common"
+      ],
+      "skills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "activeSkills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "potionUnlocked": false,
+      "pendingLoot": [],
+      "offers": [],
+      "pending": [],
+      "pack": null,
+      "ammo": 1,
+      "shots": 20,
+      "speed": 3,
+      "wave": false,
+      "flying": true,
+      "aim": [
+        0.8506944444444444,
+        0.6365767878077373
+      ]
+    },
+    {
+      "action": "phase-observed",
+      "round": 8,
+      "phase": "combat",
+      "end": false,
+      "mode": "standard",
+      "wallet": 5,
+      "shield": 0,
+      "inventory": [
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        }
+      ],
+      "equipped": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ownedRelics": [
+        "smuggler_pouch_common"
+      ],
+      "skills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "activeSkills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "potionUnlocked": false,
+      "pendingLoot": [],
+      "offers": [],
+      "pending": [],
+      "pack": null,
+      "ammo": 0,
+      "shots": 21,
+      "speed": 3,
+      "wave": true,
+      "flying": false,
+      "aim": [
+        0.8506944444444444,
+        0.7155138726064868
+      ]
+    },
+    {
+      "action": "combat-ready",
+      "round": 8,
+      "phase": "combat",
+      "end": false,
+      "mode": "standard",
+      "wallet": 5,
+      "shield": 0,
+      "inventory": [
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        }
+      ],
+      "equipped": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ownedRelics": [
+        "smuggler_pouch_common"
+      ],
+      "skills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "activeSkills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "potionUnlocked": false,
+      "pendingLoot": [],
+      "offers": [],
+      "pending": [],
+      "pack": null,
+      "ammo": 3,
+      "shots": 21,
+      "speed": 3,
+      "wave": false,
+      "flying": false,
+      "aim": [
+        0.8506944444444444,
+        0.7155138726064868
+      ]
+    },
+    {
+      "action": "aimed-and-fired",
+      "target": [
+        0.8506944444444444,
+        0.7155138726064868
+      ],
+      "round": 8,
+      "phase": "combat",
+      "end": false,
+      "mode": "standard",
+      "wallet": 5,
+      "shield": 0,
+      "inventory": [
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        }
+      ],
+      "equipped": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ownedRelics": [
+        "smuggler_pouch_common"
+      ],
+      "skills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "activeSkills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "potionUnlocked": false,
+      "pendingLoot": [],
+      "offers": [],
+      "pending": [],
+      "pack": null,
+      "ammo": 3,
+      "shots": 21,
+      "speed": 3,
+      "wave": false,
+      "flying": true,
+      "aim": [
+        0.8506944444444444,
+        0.7155138726064868
+      ]
+    },
+    {
+      "action": "aimed-and-fired",
+      "target": [
+        0.8506944444444444,
+        0.7155138726064868
+      ],
+      "round": 8,
+      "phase": "combat",
+      "end": false,
+      "mode": "standard",
+      "wallet": 5,
+      "shield": 0,
+      "inventory": [
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        }
+      ],
+      "equipped": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ownedRelics": [
+        "smuggler_pouch_common"
+      ],
+      "skills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "activeSkills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "potionUnlocked": false,
+      "pendingLoot": [],
+      "offers": [],
+      "pending": [],
+      "pack": null,
+      "ammo": 2,
+      "shots": 22,
+      "speed": 3,
+      "wave": false,
+      "flying": true,
+      "aim": [
+        0.8506944444444444,
+        0.7155138726064868
+      ]
+    },
+    {
+      "action": "aimed-and-fired",
+      "target": [
+        0.570138888888889,
+        0.6365767878077373
+      ],
+      "round": 8,
+      "phase": "combat",
+      "end": false,
+      "mode": "standard",
+      "wallet": 5,
+      "shield": 0,
+      "inventory": [
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        }
+      ],
+      "equipped": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ownedRelics": [
+        "smuggler_pouch_common"
+      ],
+      "skills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "activeSkills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "potionUnlocked": false,
+      "pendingLoot": [],
+      "offers": [],
+      "pending": [],
+      "pack": null,
+      "ammo": 1,
+      "shots": 23,
+      "speed": 3,
+      "wave": false,
+      "flying": true,
+      "aim": [
+        0.570138888888889,
+        0.6365767878077373
+      ]
+    },
+    {
+      "action": "phase-observed",
+      "round": 9,
+      "phase": "combat",
+      "end": false,
+      "mode": "standard",
+      "wallet": 5,
+      "shield": 0,
+      "inventory": [
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        }
+      ],
+      "equipped": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ownedRelics": [
+        "smuggler_pouch_common"
+      ],
+      "skills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "activeSkills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "potionUnlocked": false,
+      "pendingLoot": [],
+      "offers": [],
+      "pending": [],
+      "pack": null,
+      "ammo": 0,
+      "shots": 24,
+      "speed": 3,
+      "wave": true,
+      "flying": false,
+      "aim": [
+        0.570138888888889,
+        0.7155138726064868
+      ]
+    },
+    {
+      "action": "combat-ready",
+      "round": 9,
+      "phase": "combat",
+      "end": false,
+      "mode": "standard",
+      "wallet": 5,
+      "shield": 0,
+      "inventory": [
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        }
+      ],
+      "equipped": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ownedRelics": [
+        "smuggler_pouch_common"
+      ],
+      "skills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "activeSkills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "potionUnlocked": false,
+      "pendingLoot": [],
+      "offers": [],
+      "pending": [],
+      "pack": null,
+      "ammo": 3,
+      "shots": 24,
+      "speed": 3,
+      "wave": false,
+      "flying": false,
+      "aim": [
+        0.570138888888889,
+        0.7155138726064868
+      ]
+    },
+    {
+      "action": "aimed-and-fired",
+      "target": [
+        0.570138888888889,
+        0.7155138726064868
+      ],
+      "round": 9,
+      "phase": "combat",
+      "end": false,
+      "mode": "standard",
+      "wallet": 5,
+      "shield": 0,
+      "inventory": [
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        }
+      ],
+      "equipped": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ownedRelics": [
+        "smuggler_pouch_common"
+      ],
+      "skills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "activeSkills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "potionUnlocked": false,
+      "pendingLoot": [],
+      "offers": [],
+      "pending": [],
+      "pack": null,
+      "ammo": 3,
+      "shots": 24,
+      "speed": 3,
+      "wave": false,
+      "flying": true,
+      "aim": [
+        0.570138888888889,
+        0.7155138726064868
+      ]
+    },
+    {
+      "action": "aimed-and-fired",
+      "target": [
+        0.570138888888889,
+        0.7155138726064868
+      ],
+      "round": 9,
+      "phase": "combat",
+      "end": false,
+      "mode": "standard",
+      "wallet": 5,
+      "shield": 0,
+      "inventory": [
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        }
+      ],
+      "equipped": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ownedRelics": [
+        "smuggler_pouch_common"
+      ],
+      "skills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "activeSkills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "potionUnlocked": false,
+      "pendingLoot": [],
+      "offers": [],
+      "pending": [],
+      "pack": null,
+      "ammo": 2,
+      "shots": 25,
+      "speed": 3,
+      "wave": false,
+      "flying": true,
+      "aim": [
+        0.570138888888889,
+        0.7155138726064868
+      ]
+    },
+    {
+      "action": "aimed-and-fired",
+      "target": [
+        0.8506944444444444,
+        0.7155138726064868
+      ],
+      "round": 9,
+      "phase": "combat",
+      "end": false,
+      "mode": "standard",
+      "wallet": 8,
+      "shield": 0,
+      "inventory": [
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        }
+      ],
+      "equipped": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ownedRelics": [
+        "smuggler_pouch_common"
+      ],
+      "skills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "activeSkills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "potionUnlocked": false,
+      "pendingLoot": [],
+      "offers": [],
+      "pending": [],
+      "pack": null,
+      "ammo": 1,
+      "shots": 26,
+      "speed": 3,
+      "wave": false,
+      "flying": true,
+      "aim": [
+        0.8506944444444444,
+        0.7155138726064868
+      ]
+    },
+    {
+      "action": "phase-observed",
+      "round": 10,
+      "phase": "combat",
+      "end": false,
+      "mode": "standard",
+      "wallet": 8,
+      "shield": 0,
+      "inventory": [
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        }
+      ],
+      "equipped": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ownedRelics": [
+        "smuggler_pouch_common"
+      ],
+      "skills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "activeSkills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "potionUnlocked": false,
+      "pendingLoot": [],
+      "offers": [],
+      "pending": [],
+      "pack": null,
+      "ammo": 0,
+      "shots": 27,
+      "speed": 3,
+      "wave": true,
+      "flying": false,
+      "aim": [
+        0.8506944444444444,
+        0.7944509574052364
+      ]
+    },
+    {
+      "action": "combat-ready",
+      "round": 10,
+      "phase": "combat",
+      "end": false,
+      "mode": "standard",
+      "wallet": 8,
+      "shield": 0,
+      "inventory": [
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        }
+      ],
+      "equipped": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ownedRelics": [
+        "smuggler_pouch_common"
+      ],
+      "skills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "activeSkills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "potionUnlocked": false,
+      "pendingLoot": [],
+      "offers": [],
+      "pending": [],
+      "pack": null,
+      "ammo": 3,
+      "shots": 27,
+      "speed": 3,
+      "wave": false,
+      "flying": false,
+      "aim": [
+        0.8506944444444444,
+        0.7944509574052364
+      ]
+    },
+    {
+      "action": "aimed-and-fired",
+      "target": [
+        0.8506944444444444,
+        0.7944509574052364
+      ],
+      "round": 10,
+      "phase": "combat",
+      "end": false,
+      "mode": "standard",
+      "wallet": 8,
+      "shield": 0,
+      "inventory": [
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        }
+      ],
+      "equipped": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ownedRelics": [
+        "smuggler_pouch_common"
+      ],
+      "skills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "activeSkills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "potionUnlocked": false,
+      "pendingLoot": [],
+      "offers": [],
+      "pending": [],
+      "pack": null,
+      "ammo": 3,
+      "shots": 27,
+      "speed": 3,
+      "wave": false,
+      "flying": true,
+      "aim": [
+        0.8506944444444444,
+        0.7944509574052364
+      ]
+    },
+    {
+      "action": "aimed-and-fired",
+      "target": [
+        0.8506944444444444,
+        0.7944509574052364
+      ],
+      "round": 10,
+      "phase": "combat",
+      "end": false,
+      "mode": "standard",
+      "wallet": 8,
+      "shield": 0,
+      "inventory": [
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        }
+      ],
+      "equipped": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ownedRelics": [
+        "smuggler_pouch_common"
+      ],
+      "skills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "activeSkills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "potionUnlocked": false,
+      "pendingLoot": [],
+      "offers": [],
+      "pending": [],
+      "pack": null,
+      "ammo": 2,
+      "shots": 28,
+      "speed": 3,
+      "wave": false,
+      "flying": true,
+      "aim": [
+        0.8506944444444444,
+        0.7944509574052364
+      ]
+    },
+    {
+      "action": "aimed-and-fired",
+      "target": [
+        0.8506944444444444,
+        0.7944509574052364
+      ],
+      "round": 10,
+      "phase": "combat",
+      "end": false,
+      "mode": "standard",
+      "wallet": 8,
+      "shield": 0,
+      "inventory": [
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        }
+      ],
+      "equipped": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ownedRelics": [
+        "smuggler_pouch_common"
+      ],
+      "skills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "activeSkills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "potionUnlocked": false,
+      "pendingLoot": [],
+      "offers": [],
+      "pending": [],
+      "pack": null,
+      "ammo": 1,
+      "shots": 29,
+      "speed": 3,
+      "wave": false,
+      "flying": true,
+      "aim": [
+        0.8506944444444444,
+        0.7944509574052364
+      ]
+    },
+    {
+      "action": "phase-observed",
+      "round": 11,
+      "phase": "combat",
+      "end": false,
+      "mode": "standard",
+      "wallet": 8,
+      "shield": 0,
+      "inventory": [
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        }
+      ],
+      "equipped": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ownedRelics": [
+        "smuggler_pouch_common"
+      ],
+      "skills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "activeSkills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "potionUnlocked": false,
+      "pendingLoot": [],
+      "offers": [],
+      "pending": [],
+      "pack": null,
+      "ammo": 0,
+      "shots": 30,
+      "speed": 3,
+      "wave": true,
+      "flying": false,
+      "aim": [
+        0.8506944444444444,
+        0.7944509574052364
+      ]
+    },
+    {
+      "action": "combat-ready",
+      "round": 11,
+      "phase": "combat",
+      "end": false,
+      "mode": "standard",
+      "wallet": 8,
+      "shield": 0,
+      "inventory": [
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        }
+      ],
+      "equipped": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ownedRelics": [
+        "smuggler_pouch_common"
+      ],
+      "skills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "activeSkills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "potionUnlocked": false,
+      "pendingLoot": [],
+      "offers": [],
+      "pending": [],
+      "pack": null,
+      "ammo": 3,
+      "shots": 30,
+      "speed": 3,
+      "wave": false,
+      "flying": false,
+      "aim": [
+        0.8506944444444444,
+        0.7944509574052364
+      ]
+    },
+    {
+      "action": "aimed-and-fired",
+      "target": [
+        0.8506944444444444,
+        0.7944509574052364
+      ],
+      "round": 11,
+      "phase": "combat",
+      "end": false,
+      "mode": "standard",
+      "wallet": 8,
+      "shield": 0,
+      "inventory": [
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        }
+      ],
+      "equipped": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ownedRelics": [
+        "smuggler_pouch_common"
+      ],
+      "skills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "activeSkills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "potionUnlocked": false,
+      "pendingLoot": [],
+      "offers": [],
+      "pending": [],
+      "pack": null,
+      "ammo": 3,
+      "shots": 30,
+      "speed": 3,
+      "wave": false,
+      "flying": true,
+      "aim": [
+        0.8506944444444444,
+        0.7944509574052364
+      ]
+    },
+    {
+      "action": "aimed-and-fired",
+      "target": [
+        0.8506944444444444,
+        0.6365767878077373
+      ],
+      "round": 11,
+      "phase": "combat",
+      "end": false,
+      "mode": "standard",
+      "wallet": 8,
+      "shield": 0,
+      "inventory": [
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        }
+      ],
+      "equipped": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ownedRelics": [
+        "smuggler_pouch_common"
+      ],
+      "skills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "activeSkills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "potionUnlocked": false,
+      "pendingLoot": [],
+      "offers": [],
+      "pending": [
+        "relic"
+      ],
+      "pack": null,
+      "ammo": 2,
+      "shots": 31,
+      "speed": 3,
+      "wave": false,
+      "flying": true,
+      "aim": [
+        0.8506944444444444,
+        0.6365767878077373
+      ]
+    },
+    {
+      "action": "aimed-and-fired",
+      "target": [
+        0.8506944444444444,
+        0.6365767878077373
+      ],
+      "round": 11,
+      "phase": "combat",
+      "end": false,
+      "mode": "standard",
+      "wallet": 8,
+      "shield": 0,
+      "inventory": [
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        }
+      ],
+      "equipped": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ownedRelics": [
+        "smuggler_pouch_common"
+      ],
+      "skills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "activeSkills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "potionUnlocked": false,
+      "pendingLoot": [],
+      "offers": [],
+      "pending": [
+        "relic"
+      ],
+      "pack": null,
+      "ammo": 1,
+      "shots": 32,
+      "speed": 3,
+      "wave": false,
+      "flying": true,
+      "aim": [
+        0.8506944444444444,
+        0.6365767878077373
+      ]
+    },
+    {
+      "action": "phase-observed",
+      "round": 12,
+      "phase": "combat",
+      "end": false,
+      "mode": "standard",
+      "wallet": 8,
+      "shield": 0,
+      "inventory": [
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        }
+      ],
+      "equipped": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ownedRelics": [
+        "smuggler_pouch_common"
+      ],
+      "skills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "activeSkills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "potionUnlocked": false,
+      "pendingLoot": [],
+      "offers": [],
+      "pending": [
+        "relic"
+      ],
+      "pack": null,
+      "ammo": 0,
+      "shots": 33,
+      "speed": 3,
+      "wave": false,
+      "flying": false,
+      "aim": [
+        0.14930555555555552,
+        0.5576397030089878
+      ]
+    },
+    {
+      "action": "relic-obtained",
+      "label": "选择遗物 守护者结界：获得 5 层防线屏障。敌人抵达防线前会被屏障拦停，之后每次移动撞击消耗 1 层屏障。",
+      "round": 12,
+      "phase": "combat",
+      "end": false,
+      "mode": "standard",
+      "wallet": 8,
+      "shield": 5,
+      "inventory": [
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        }
+      ],
+      "equipped": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ownedRelics": [
+        "smuggler_pouch_common",
+        "guardian_barrier"
+      ],
+      "skills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "activeSkills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "potionUnlocked": false,
+      "pendingLoot": [],
+      "offers": [],
+      "pending": [],
+      "pack": null,
+      "ammo": 0,
+      "shots": 33,
+      "speed": 3,
+      "wave": true,
+      "flying": false,
+      "aim": [
+        0.14930555555555552,
+        0.5576397030089878
+      ]
+    },
+    {
+      "action": "combat-ready",
+      "round": 12,
+      "phase": "combat",
+      "end": false,
+      "mode": "standard",
+      "wallet": 8,
+      "shield": 5,
+      "inventory": [
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_bounce_1",
+          "level": 1
+        }
+      ],
+      "equipped": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "ownedRelics": [
+        "smuggler_pouch_common",
+        "guardian_barrier"
+      ],
+      "skills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "activeSkills": [
+        [
+          "skill_arcane_missiles",
+          "奥术飞弹"
+        ],
+        [
+          "skill_kinetic_charge",
+          "蓄能填装"
+        ]
+      ],
+      "potionUnlocked": false,
+      "pendingLoot": [],
+      "offers": [],
+      "pending": [],
+      "pack": null,
+      "ammo": 3,
+      "shots": 33,
+      "speed": 3,
+      "wave": false,
+      "flying": false,
+      "aim": [
+        0.14930555555555552,
+        0.5576397030089878
+      ]
+    }
+  ],
+  "errors": [],
+  "relicOffers": [
+    {
+      "round": 1,
+      "options": [
+        "守护者结界\n当前层数: 0 / 2",
+        "炼金火药管\n当前层数: 0 / 3",
+        "增幅补给",
+        "走私者的行囊\n当前层数: 0 / 3"
+      ]
+    },
+    {
+      "round": 12,
+      "options": [
+        "守护者结界\n当前层数: 0 / 2",
+        "技能共鸣核",
+        "粉红凝胶\n当前层数: 0 / 5",
+        "炼金火药管\n当前层数: 0 / 3"
+      ]
+    }
+  ],
+  "stop": "ready-r12"
+}

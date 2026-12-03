@@ -118,7 +118,7 @@ export function paintEmplacement(g, game, bx, by) {
     const hitY=Math.max(top,fy-6);
     const holes=load.sockets.holes || [];
     const text=holes.filter(h=>h.count).map(h=>
-        `${h.def?.name || h.id}，装有${h.count}枚，${h.active?'参与已激活词条':'提供基础加成'}`).join('。');
+        `${h.def?.name || h.id}，装有${h.count}枚，${h.active?'参与已激活词条':'计入属性共鸣层数'}`).join('。');
     const rotateName=load.rotationTarget && load.current?.payloads[0]===load.rotationTarget
         ? '轮换后，原先的第一枚内芯入膛' : '轮换后，仓内第二枚入膛';
     const socketLeft=bx-rim.half-5, socketRight=bx+rim.half+5;

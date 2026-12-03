@@ -1,0 +1,1068 @@
+{
+  "viewport": {
+    "width": 1366,
+    "height": 900
+  },
+  "variant": "edge",
+  "actions": [
+    {
+      "selector": "#meta-continue-btn",
+      "label": "继续游戏，第 1 回合"
+    },
+    {
+      "selector": "[data-hotspot=runes]",
+      "label": "设置基座符文。尚未镶嵌符文"
+    },
+    {
+      "selector": "#rune-cell-0",
+      "label": "符文配置格 1"
+    },
+    {
+      "cell": 1,
+      "rune": "寒冰符文"
+    },
+    {
+      "selector": "#rune-cell-1",
+      "label": "符文配置格 2"
+    },
+    {
+      "cell": 2,
+      "rune": "穿刺符文"
+    },
+    {
+      "selector": "#rune-cell-2",
+      "label": "符文配置格 3"
+    },
+    {
+      "cell": 3,
+      "rune": "寒冰符文"
+    },
+    {
+      "selector": "[data-hotspot=chamber]",
+      "label": "本发，弹性，弹性 2 层，基础伤害 13，出膛伤害 13，连射 4 发。查看炮膛"
+    },
+    {
+      "gesture": "aim and release",
+      "from": [
+        653.0,
+        595.05796875
+      ],
+      "to": [
+        821.3333333333333,
+        229.74082893708479
+      ],
+      "target": {
+        "x": 408.3333333333333,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      }
+    }
+  ],
+  "errors": [],
+  "before": {
+    "round": 1,
+    "phase": "combat",
+    "paused": false,
+    "inventory": [
+      {
+        "id": "rune_cryo_1",
+        "level": 1
+      },
+      {
+        "id": "rune_pierce_1",
+        "level": 1
+      },
+      {
+        "id": "rune_cryo_1",
+        "level": 1
+      }
+    ],
+    "grid": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "slots": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "words": [],
+    "effects": {},
+    "ammo": [
+      {
+        "damage": 13,
+        "bounce": 2,
+        "multicast": 3,
+        "pierce": 0,
+        "cryo": 0,
+        "critChance": 0
+      },
+      {
+        "damage": 13,
+        "bounce": 0,
+        "multicast": 1,
+        "pierce": 0,
+        "cryo": 0,
+        "critChance": 0
+      },
+      {
+        "damage": 13,
+        "bounce": 2,
+        "multicast": 1,
+        "pierce": 0,
+        "cryo": 0,
+        "critChance": 0
+      }
+    ],
+    "enemies": [
+      {
+        "x": 408.3333333333333,
+        "y": 71.66666666666666,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 273.6666666666667,
+        "y": 71.66666666666666,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 206.33333333333331,
+        "y": 139,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 408.3333333333333,
+        "y": 139,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 139,
+        "y": 139,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 139,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 273.6666666666667,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 408.3333333333333,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 206.33333333333331,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 341,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      }
+    ],
+    "preview": {
+      "count": 4,
+      "damage": 13,
+      "bounce": 2,
+      "multicast": 3,
+      "pierce": 0,
+      "cryo": 0,
+      "critChance": 0
+    },
+    "shownWords": "尚无激活词条",
+    "roundDamage": 0
+  },
+  "assembled": {
+    "round": 1,
+    "phase": "combat",
+    "paused": false,
+    "inventory": [],
+    "grid": [
+      {
+        "id": "rune_cryo_1",
+        "level": 1
+      },
+      {
+        "id": "rune_pierce_1",
+        "level": 1
+      },
+      {
+        "id": "rune_cryo_1",
+        "level": 1
+      },
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "slots": [
+      "rune_cryo_1",
+      "rune_pierce_1",
+      "rune_cryo_1",
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "words": [],
+    "effects": {},
+    "ammo": [
+      {
+        "damage": 13,
+        "bounce": 2,
+        "multicast": 3,
+        "pierce": 0,
+        "cryo": 0,
+        "critChance": 0
+      },
+      {
+        "damage": 13,
+        "bounce": 0,
+        "multicast": 1,
+        "pierce": 0,
+        "cryo": 0,
+        "critChance": 0
+      },
+      {
+        "damage": 13,
+        "bounce": 2,
+        "multicast": 1,
+        "pierce": 0,
+        "cryo": 0,
+        "critChance": 0
+      }
+    ],
+    "enemies": [
+      {
+        "x": 408.3333333333333,
+        "y": 71.66666666666666,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 273.6666666666667,
+        "y": 71.66666666666666,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 206.33333333333331,
+        "y": 139,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 408.3333333333333,
+        "y": 139,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 139,
+        "y": 139,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 139,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 273.6666666666667,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 408.3333333333333,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 206.33333333333331,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 341,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      }
+    ],
+    "preview": {
+      "count": 4,
+      "damage": 13,
+      "bounce": 2,
+      "multicast": 3,
+      "pierce": 0,
+      "cryo": 0,
+      "critChance": 0
+    },
+    "shownWords": "尚无激活词条",
+    "roundDamage": 0
+  },
+  "chamber": "炮膛\n本发\n弹性\n出膛伤害\n13\n连射 4 发\n弹性 2 层\n下一次发射\n直击\n出膛伤害\n13\n连射 2 发\n无元素\n查看配方与伤害结算\n伤害分析\n技能装配\n返回战斗",
+  "beforeFire": {
+    "round": 1,
+    "phase": "combat",
+    "paused": false,
+    "inventory": [],
+    "grid": [
+      {
+        "id": "rune_cryo_1",
+        "level": 1
+      },
+      {
+        "id": "rune_pierce_1",
+        "level": 1
+      },
+      {
+        "id": "rune_cryo_1",
+        "level": 1
+      },
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "slots": [
+      "rune_cryo_1",
+      "rune_pierce_1",
+      "rune_cryo_1",
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "words": [],
+    "effects": {},
+    "ammo": [
+      {
+        "damage": 13,
+        "bounce": 2,
+        "multicast": 3,
+        "pierce": 0,
+        "cryo": 0,
+        "critChance": 0
+      },
+      {
+        "damage": 13,
+        "bounce": 0,
+        "multicast": 1,
+        "pierce": 0,
+        "cryo": 0,
+        "critChance": 0
+      },
+      {
+        "damage": 13,
+        "bounce": 2,
+        "multicast": 1,
+        "pierce": 0,
+        "cryo": 0,
+        "critChance": 0
+      }
+    ],
+    "enemies": [
+      {
+        "x": 408.3333333333333,
+        "y": 71.66666666666666,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 273.6666666666667,
+        "y": 71.66666666666666,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 206.33333333333331,
+        "y": 139,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 408.3333333333333,
+        "y": 139,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 139,
+        "y": 139,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 139,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 273.6666666666667,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 408.3333333333333,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 206.33333333333331,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 341,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      }
+    ],
+    "preview": {
+      "count": 4,
+      "damage": 13,
+      "bounce": 2,
+      "multicast": 3,
+      "pierce": 0,
+      "cryo": 0,
+      "critChance": 0
+    },
+    "shownWords": "尚无激活词条",
+    "roundDamage": 0
+  },
+  "firstImpact": {
+    "index": 7,
+    "before": 100,
+    "after": 87,
+    "requested": 13,
+    "hpDamage": 13
+  },
+  "afterImpact": {
+    "round": 1,
+    "phase": "combat",
+    "paused": false,
+    "inventory": [],
+    "grid": [
+      {
+        "id": "rune_cryo_1",
+        "level": 1
+      },
+      {
+        "id": "rune_pierce_1",
+        "level": 1
+      },
+      {
+        "id": "rune_cryo_1",
+        "level": 1
+      },
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "slots": [
+      "rune_cryo_1",
+      "rune_pierce_1",
+      "rune_cryo_1",
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "words": [],
+    "effects": {},
+    "ammo": [
+      {
+        "damage": 13,
+        "bounce": 0,
+        "multicast": 1,
+        "pierce": 0,
+        "cryo": 0,
+        "critChance": 0
+      },
+      {
+        "damage": 13,
+        "bounce": 2,
+        "multicast": 1,
+        "pierce": 0,
+        "cryo": 0,
+        "critChance": 0
+      }
+    ],
+    "enemies": [
+      {
+        "x": 408.3333333333333,
+        "y": 71.66666666666666,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 273.6666666666667,
+        "y": 71.66666666666666,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 206.33333333333331,
+        "y": 139,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 408.3333333333333,
+        "y": 139,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 139,
+        "y": 139,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 139,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 273.6666666666667,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 408.3333333333333,
+        "y": 206.33333333333331,
+        "hp": 87,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 206.33333333333331,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 341,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      }
+    ],
+    "preview": {
+      "count": 4,
+      "damage": 13,
+      "bounce": 2,
+      "multicast": 3,
+      "pierce": 0,
+      "cryo": 0,
+      "critChance": 0
+    },
+    "shownWords": "尚无激活词条",
+    "roundDamage": 13
+  },
+  "afterShot": {
+    "round": 1,
+    "phase": "combat",
+    "paused": false,
+    "inventory": [],
+    "grid": [
+      {
+        "id": "rune_cryo_1",
+        "level": 1
+      },
+      {
+        "id": "rune_pierce_1",
+        "level": 1
+      },
+      {
+        "id": "rune_cryo_1",
+        "level": 1
+      },
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "slots": [
+      "rune_cryo_1",
+      "rune_pierce_1",
+      "rune_cryo_1",
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "words": [],
+    "effects": {},
+    "ammo": [
+      {
+        "damage": 13,
+        "bounce": 0,
+        "multicast": 1,
+        "pierce": 0,
+        "cryo": 0,
+        "critChance": 0
+      },
+      {
+        "damage": 13,
+        "bounce": 2,
+        "multicast": 1,
+        "pierce": 0,
+        "cryo": 0,
+        "critChance": 0
+      }
+    ],
+    "enemies": [
+      {
+        "x": 408.3333333333333,
+        "y": 71.66666666666666,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 273.6666666666667,
+        "y": 71.66666666666666,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 206.33333333333331,
+        "y": 139,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 408.3333333333333,
+        "y": 139,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 139,
+        "y": 139,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 139,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 273.6666666666667,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 408.3333333333333,
+        "y": 206.33333333333331,
+        "hp": 48,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 206.33333333333331,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 341,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      }
+    ],
+    "preview": {
+      "count": 2,
+      "damage": 13,
+      "bounce": 0,
+      "multicast": 1,
+      "pierce": 0,
+      "cryo": 0,
+      "critChance": 0
+    },
+    "shownWords": "尚无激活词条",
+    "roundDamage": 52
+  },
+  "received": {
+    "inputs": [
+      {
+        "name": "pointerdown",
+        "id": "",
+        "hotspot": "runes",
+        "text": "设置基座符文。尚未镶嵌符文",
+        "trusted": true
+      },
+      {
+        "name": "pointerup",
+        "id": "",
+        "hotspot": "runes",
+        "text": "设置基座符文。尚未镶嵌符文",
+        "trusted": true
+      },
+      {
+        "name": "click",
+        "id": "",
+        "hotspot": "runes",
+        "text": "设置基座符文。尚未镶嵌符文",
+        "trusted": true
+      },
+      {
+        "name": "pointerdown",
+        "id": "rune-cell-0",
+        "hotspot": null,
+        "text": "符文配置格 1",
+        "trusted": true
+      },
+      {
+        "name": "pointerup",
+        "id": "rune-cell-0",
+        "hotspot": null,
+        "text": "符文配置格 1",
+        "trusted": true
+      },
+      {
+        "name": "click",
+        "id": "rune-cell-0",
+        "hotspot": null,
+        "text": "符文配置格 1",
+        "trusted": true
+      },
+      {
+        "name": "pointerdown",
+        "id": "",
+        "hotspot": null,
+        "text": "Lv.1\n                寒冰符文",
+        "trusted": true
+      },
+      {
+        "name": "pointerup",
+        "id": "",
+        "hotspot": null,
+        "text": "Lv.1\n                寒冰符文",
+        "trusted": true
+      },
+      {
+        "name": "click",
+        "id": "",
+        "hotspot": null,
+        "text": "Lv.1\n                寒冰符文",
+        "trusted": true
+      },
+      {
+        "name": "pointerdown",
+        "id": "rune-cell-1",
+        "hotspot": null,
+        "text": "符文配置格 2",
+        "trusted": true
+      },
+      {
+        "name": "pointerup",
+        "id": "rune-cell-1",
+        "hotspot": null,
+        "text": "符文配置格 2",
+        "trusted": true
+      },
+      {
+        "name": "click",
+        "id": "rune-cell-1",
+        "hotspot": null,
+        "text": "符文配置格 2",
+        "trusted": true
+      },
+      {
+        "name": "pointerdown",
+        "id": "",
+        "hotspot": null,
+        "text": "Lv.1\n                穿刺符文",
+        "trusted": true
+      },
+      {
+        "name": "pointerup",
+        "id": "",
+        "hotspot": null,
+        "text": "Lv.1\n                穿刺符文",
+        "trusted": true
+      },
+      {
+        "name": "click",
+        "id": "",
+        "hotspot": null,
+        "text": "Lv.1\n                穿刺符文",
+        "trusted": true
+      },
+      {
+        "name": "pointerdown",
+        "id": "rune-cell-2",
+        "hotspot": null,
+        "text": "符文配置格 3",
+        "trusted": true
+      },
+      {
+        "name": "pointerup",
+        "id": "rune-cell-2",
+        "hotspot": null,
+        "text": "符文配置格 3",
+        "trusted": true
+      },
+      {
+        "name": "click",
+        "id": "rune-cell-2",
+        "hotspot": null,
+        "text": "符文配置格 3",
+        "trusted": true
+      },
+      {
+        "name": "pointerdown",
+        "id": "",
+        "hotspot": null,
+        "text": "Lv.1\n                寒冰符文",
+        "trusted": true
+      },
+      {
+        "name": "pointerup",
+        "id": "",
+        "hotspot": null,
+        "text": "Lv.1\n                寒冰符文",
+        "trusted": true
+      },
+      {
+        "name": "click",
+        "id": "",
+        "hotspot": null,
+        "text": "Lv.1\n                寒冰符文",
+        "trusted": true
+      },
+      {
+        "name": "pointerdown",
+        "id": "",
+        "hotspot": "chamber",
+        "text": "本发，弹性，弹性 2 层，基础伤害 13，出膛伤害 13，连射 4 发。查看炮膛",
+        "trusted": true
+      },
+      {
+        "name": "pointerup",
+        "id": "",
+        "hotspot": "chamber",
+        "text": "本发，弹性，弹性 2 层，基础伤害 13，出膛伤害 13，连射 4 发。查看炮膛",
+        "trusted": true
+      },
+      {
+        "name": "click",
+        "id": "",
+        "hotspot": "chamber",
+        "text": "本发，弹性，弹性 2 层，基础伤害 13，出膛伤害 13，连射 4 发。查看炮膛",
+        "trusted": true
+      },
+      {
+        "name": "pointerdown",
+        "id": "gameCanvas",
+        "hotspot": null,
+        "text": "",
+        "trusted": true
+      },
+      {
+        "name": "pointerup",
+        "id": "gameCanvas",
+        "hotspot": null,
+        "text": "",
+        "trusted": true
+      },
+      {
+        "name": "click",
+        "id": "gameCanvas",
+        "hotspot": null,
+        "text": "",
+        "trusted": true
+      }
+    ],
+    "shots": [
+      {
+        "ammoBefore": 3,
+        "ammoAfter": 2,
+        "burst": [
+          {
+            "delay": 0,
+            "damage": 13,
+            "bounce": 2,
+            "pierce": 0,
+            "cryo": 0,
+            "multicast": 3,
+            "critChance": 0
+          },
+          {
+            "delay": 20,
+            "damage": 13,
+            "bounce": 2,
+            "pierce": 0,
+            "cryo": 0,
+            "multicast": 3,
+            "critChance": 0
+          },
+          {
+            "delay": 40,
+            "damage": 13,
+            "bounce": 2,
+            "pierce": 0,
+            "cryo": 0,
+            "multicast": 3,
+            "critChance": 0
+          },
+          {
+            "delay": 60,
+            "damage": 13,
+            "bounce": 2,
+            "pierce": 0,
+            "cryo": 0,
+            "multicast": 3,
+            "critChance": 0
+          }
+        ]
+      }
+    ],
+    "impacts": [
+      {
+        "index": 7,
+        "before": 100,
+        "after": 87,
+        "requested": 13,
+        "hpDamage": 13
+      },
+      {
+        "index": 7,
+        "before": 87,
+        "after": 74,
+        "requested": 13,
+        "hpDamage": 13
+      },
+      {
+        "index": 7,
+        "before": 74,
+        "after": 61,
+        "requested": 13,
+        "hpDamage": 13
+      },
+      {
+        "index": 7,
+        "before": 61,
+        "after": 48,
+        "requested": 13,
+        "hpDamage": 13
+      }
+    ]
+  },
+  "passed": true
+}

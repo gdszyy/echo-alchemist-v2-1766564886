@@ -1,0 +1,566 @@
+{
+  "git": "290bb04fe1dcbe9248d446b2e683fcbf0d8e4c95",
+  "device": "touch",
+  "case": "auto-single",
+  "fixture": [
+    {
+      "id": "rune_cryo_1",
+      "level": 1
+    }
+  ],
+  "errors": [],
+  "inputs": [
+    "#meta-continue-btn",
+    "[data-hotspot=runes]",
+    "[onclick*=\"ui_autoArrangeRunes\"]",
+    "[onclick*=\"ui_autoArrangeRunes\"]"
+  ],
+  "initial": {
+    "round": 1,
+    "phase": "combat",
+    "paused": true,
+    "inventory": [
+      {
+        "id": "rune_cryo_1",
+        "level": 1
+      }
+    ],
+    "grid": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "slots": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "words": [],
+    "effects": {},
+    "ammo": [
+      {
+        "damage": 13,
+        "bounce": 2,
+        "multicast": 3,
+        "pierce": 0,
+        "cryo": 0,
+        "critChance": 0
+      },
+      {
+        "damage": 13,
+        "bounce": 0,
+        "multicast": 1,
+        "pierce": 0,
+        "cryo": 0,
+        "critChance": 0
+      },
+      {
+        "damage": 13,
+        "bounce": 2,
+        "multicast": 1,
+        "pierce": 0,
+        "cryo": 0,
+        "critChance": 0
+      }
+    ],
+    "enemies": [
+      {
+        "x": 408.3333333333333,
+        "y": 71.66666666666666,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 273.6666666666667,
+        "y": 71.66666666666666,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 206.33333333333331,
+        "y": 139,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 408.3333333333333,
+        "y": 139,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 139,
+        "y": 139,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 139,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 273.6666666666667,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 408.3333333333333,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 206.33333333333331,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 341,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      }
+    ],
+    "preview": {
+      "count": 4,
+      "damage": 13,
+      "bounce": 2,
+      "multicast": 3,
+      "pierce": 0,
+      "cryo": 0,
+      "critChance": 0
+    },
+    "shownWords": "尚无激活词条",
+    "roundDamage": 0,
+    "toast": "已恢复第 1 回合的进度",
+    "toastShown": true,
+    "detail": "",
+    "layers": "\n                共鸣层数\n                \n            ",
+    "resonance": "",
+    "cryoTier": 0,
+    "launcherLabel": "设置基座符文。尚未镶嵌符文"
+  },
+  "arranged": {
+    "round": 1,
+    "phase": "combat",
+    "paused": true,
+    "inventory": [],
+    "grid": [
+      {
+        "id": "rune_cryo_1",
+        "level": 1
+      },
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "slots": [
+      "rune_cryo_1",
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "words": [],
+    "effects": {},
+    "ammo": [
+      {
+        "damage": 13,
+        "bounce": 2,
+        "multicast": 3,
+        "pierce": 0,
+        "cryo": 0,
+        "critChance": 0
+      },
+      {
+        "damage": 13,
+        "bounce": 0,
+        "multicast": 1,
+        "pierce": 0,
+        "cryo": 0,
+        "critChance": 0
+      },
+      {
+        "damage": 13,
+        "bounce": 2,
+        "multicast": 1,
+        "pierce": 0,
+        "cryo": 0,
+        "critChance": 0
+      }
+    ],
+    "enemies": [
+      {
+        "x": 408.3333333333333,
+        "y": 71.66666666666666,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 273.6666666666667,
+        "y": 71.66666666666666,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 206.33333333333331,
+        "y": 139,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 408.3333333333333,
+        "y": 139,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 139,
+        "y": 139,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 139,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 273.6666666666667,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 408.3333333333333,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 206.33333333333331,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 341,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      }
+    ],
+    "preview": {
+      "count": 4,
+      "damage": 13,
+      "bounce": 2,
+      "multicast": 3,
+      "pierce": 0,
+      "cryo": 0,
+      "critChance": 0
+    },
+    "shownWords": "尚无激活词条",
+    "roundDamage": 0,
+    "toast": "已排布，当前组合未激活词条",
+    "toastShown": true,
+    "detail": "",
+    "layers": "共鸣层数\n同属性层数达到门槛后激活共鸣\n 冰霜 1 层",
+    "resonance": "",
+    "cryoTier": 0,
+    "launcherLabel": "设置基座符文。尚未镶嵌符文"
+  },
+  "zero-toast": {
+    "text": "已排布，当前组合未激活词条",
+    "placement": "rune-arrange",
+    "toastLayer": "301",
+    "panelLayer": "300",
+    "opacity": 1,
+    "pointerEvents": "none",
+    "rect": [
+      97.5,
+      178.984375,
+      195,
+      70
+    ]
+  },
+  "empty-toast": {
+    "text": "库存中没有符文",
+    "placement": "rune-arrange",
+    "toastLayer": "301",
+    "panelLayer": "300",
+    "opacity": 1,
+    "pointerEvents": "none",
+    "rect": [
+      118.875,
+      190.984375,
+      152.25,
+      46
+    ]
+  },
+  "afterEmpty": {
+    "round": 1,
+    "phase": "combat",
+    "paused": true,
+    "inventory": [],
+    "grid": [
+      {
+        "id": "rune_cryo_1",
+        "level": 1
+      },
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "slots": [
+      "rune_cryo_1",
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "words": [],
+    "effects": {},
+    "ammo": [
+      {
+        "damage": 13,
+        "bounce": 2,
+        "multicast": 3,
+        "pierce": 0,
+        "cryo": 0,
+        "critChance": 0
+      },
+      {
+        "damage": 13,
+        "bounce": 0,
+        "multicast": 1,
+        "pierce": 0,
+        "cryo": 0,
+        "critChance": 0
+      },
+      {
+        "damage": 13,
+        "bounce": 2,
+        "multicast": 1,
+        "pierce": 0,
+        "cryo": 0,
+        "critChance": 0
+      }
+    ],
+    "enemies": [
+      {
+        "x": 408.3333333333333,
+        "y": 71.66666666666666,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 273.6666666666667,
+        "y": 71.66666666666666,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 206.33333333333331,
+        "y": 139,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 408.3333333333333,
+        "y": 139,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 139,
+        "y": 139,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 139,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 273.6666666666667,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 408.3333333333333,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 206.33333333333331,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 341,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      }
+    ],
+    "preview": {
+      "count": 4,
+      "damage": 13,
+      "bounce": 2,
+      "multicast": 3,
+      "pierce": 0,
+      "cryo": 0,
+      "critChance": 0
+    },
+    "shownWords": "尚无激活词条",
+    "roundDamage": 0,
+    "toast": "库存中没有符文",
+    "toastShown": true,
+    "detail": "",
+    "layers": "共鸣层数\n同属性层数达到门槛后激活共鸣\n 冰霜 1 层",
+    "resonance": "",
+    "cryoTier": 0,
+    "launcherLabel": "设置基座符文。尚未镶嵌符文"
+  },
+  "toastExpired": true,
+  "received": {
+    "inputs": [
+      {
+        "name": "pointerdown",
+        "id": "",
+        "hotspot": "runes",
+        "text": "设置基座符文。尚未镶嵌符文",
+        "trusted": true
+      },
+      {
+        "name": "pointerup",
+        "id": "",
+        "hotspot": "runes",
+        "text": "设置基座符文。尚未镶嵌符文",
+        "trusted": true
+      },
+      {
+        "name": "click",
+        "id": "",
+        "hotspot": "runes",
+        "text": "设置基座符文。尚未镶嵌符文",
+        "trusted": true
+      },
+      {
+        "name": "pointerdown",
+        "id": "",
+        "hotspot": null,
+        "text": "一键排布",
+        "trusted": true
+      },
+      {
+        "name": "pointerup",
+        "id": "",
+        "hotspot": null,
+        "text": "一键排布",
+        "trusted": true
+      },
+      {
+        "name": "click",
+        "id": "",
+        "hotspot": null,
+        "text": "一键排布",
+        "trusted": true
+      },
+      {
+        "name": "pointerdown",
+        "id": "",
+        "hotspot": null,
+        "text": "一键排布",
+        "trusted": true
+      },
+      {
+        "name": "pointerup",
+        "id": "",
+        "hotspot": null,
+        "text": "一键排布",
+        "trusted": true
+      },
+      {
+        "name": "click",
+        "id": "",
+        "hotspot": null,
+        "text": "一键排布",
+        "trusted": true
+      }
+    ],
+    "shots": [],
+    "impacts": []
+  },
+  "completed": true
+}

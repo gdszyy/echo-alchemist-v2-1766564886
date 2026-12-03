@@ -310,7 +310,8 @@ for (const subsystem of _subsystems) {
 | `ui_openRunePicker(cellIndex)` | 打开符文选择弹出层 |
 | `ui_updateRuneGrid()` | 更新符文网格显示 |
 | `_ui_updateRuneInventoryDisplay()` | 更新符文库存显示 |
-| `_ui_updateActivatedRunewordsDisplay(rws)` | 更新已激活词条列表 |
+| `_ui_updateActivatedRunewordsDisplay(rws)` | 更新已激活词条列表。详情和图鉴从解析器的穿心轴数提供等级预览，默认选中实装等级，切换仅改变预览。图鉴已发现卡独立纵排，等级按钮允许换行。 |
+| `ui_autoArrangeRunes()` | 在当前四条穿心轴上比较正式解析器激活的不同词条种数。同分优先保留原孔位，再按固定顺序排布。仅提交最终结果。触屏排布反馈使用专属 Toast 层级。 |
 | `_ui_updateRuneStatsDisplay(stats, base)` | 更新属性加成汇总显示 |
 | `_ui_updateRuneActionButtons()` | 更新合成/重铸按鈕状态 |
 | `ui_doRuneMerge()` | 执行符文合成（合成成功后自动发放符文碎片并触发飞行动画） |
@@ -412,6 +413,13 @@ for (const subsystem of _subsystems) {
 - `src/styles/workshop_editor.css` is the dedicated editor skin. On narrow screens the work surface is a single-column bottom region with vertical scrolling only, no horizontal page scroll, 44px minimum interactive targets, native buttons/ARIA state, Escape cancel, and focus restoration to the opener.
 - Regression entry points: `tests/workshop_editor_transaction.mjs`, `tests/workshop_editor_ui_contract.mjs`, and `tests/workshop_editor_browser.mjs`.
 
+## 2026-12-03 Rune Launcher Loadout Persistence
+
+- Every committed mutation to the launcher's 3×3 `runeGrid` / `runeInventory` loadout must go through `_ui_commitRuneLoadoutChange()`. This covers direct inventory-to-grid placement, picker placement, manual unequip, auto-arrange (after the final grid is selected), rune merge, and rune reforge.
+- The helper refreshes `ui_updateRuneGrid()` first so derived runewords, resonances, and active skills are current, then calls `sys_saveRunState()` once. Safe-point rejection and checkpoint semantics remain owned by `sys_saveRunState()`. Before ammo is spent from the active combat checkpoint, the launcher may update the affected loadout fields against the operation’s prior values. Rune placement writes the rune and derived skill state. Direct skill changes also check the prior equipment list. Mobile must own the launcher pause lease. Desktop can save while unpaused. The existing checkpoint retains its enemies, ammo and timestamp. Merge and reforge restore the original inventory if the save fails. The merge grants profile shards only after the inventory write succeeds.
+- Failed mutations, previews, selection changes, and no-op commits must not request a run save. A save failure must be logged without rolling back the in-memory change or blocking the launcher UI.
+- Potion draft/confirm/abort and skill-loadout paths retain their existing save calls; do not add a second save when those paths also rebuild the rune grid.
+
 ## 2026-06-26 Gathering Energy Target Coordinates
 
 - Canvas effects must not use raw `getBoundingClientRect()` viewport coordinates as in-game coordinates. Convert DOM target centers through `ui_getCanvasPointForElement()` before passing them to `EnergyOrb`, particles, shockwaves, or other canvas-space visuals.
@@ -431,6 +439,7 @@ for (const subsystem of _subsystems) {
 
 ## 2026-07-18 Launcher And Settlement UX Contract
 
+- 选符文详情和「共鸣层数」汇总都按 `calcRuneBaseStats()` 的计数和 `STAT_DISPLAY` 展示。累计层数达到门槛后才显示对应共鸣效果。
 - 玩家可见页面统一称“炼金台”，3×3 页签称“符文配置”，持久 `runeInventory` 统一称“符文仓库”；“符文发射器”只用于战场物理装置。局内/局外碎片必须分别显示“局内碎片（仅本局）”和“局外符文碎片（跨局保留）”。唯一主解释位于真理之书 `truth_core_alchemy_table`，炼金台图鉴与该条目提供双向跳转。
 - `ui_openRuneLauncher()` may pause an active run only on the mobile modal path, by acquiring `sys_acquirePauseLease('rune_launcher')` and storing the returned opaque token. `ui_closeRuneLauncher()` may release only that stored token through `sys_releasePauseLease(token)`; repeated close is idempotent, and launcher code must never write `isPaused` directly or release another surface's lease. The PC persistent sidebar is a non-modal named region and never acquires a launcher lease; mobile → PC releases the owned token, while PC → mobile hides the region until the next explicit open.
 - Launcher close must clear `_runeLauncherPauseToken` before calling `sys_releasePauseLease()`, because the last release synchronously flushes deferred continuations. A continuation may open a replacement launcher/modal; the old close path must preserve the replacement token and may restore its opener only when the owning phase is unchanged, the launcher has not reopened, and no newer modal owns focus.
@@ -438,6 +447,7 @@ for (const subsystem of _subsystems) {
 - The launcher and rune picker are named dialogs on the mobile overlay path. Both must support Escape, a closed Tab / Shift+Tab focus loop, initial focus on the first actionable control, and focus restoration to the exact opener when closed. Grid cells remain keyboard-operable with Enter and Space. The PC persistent region must not focus its CSS-hidden close control.
 - Rune-picker touch handling distinguishes four terminal paths: a short stationary `touchend` selects, a completed long press previews without selecting, movement of at least 10px cancels while preserving native scrolling, and `touchcancel` / `pointercancel` never selects. Long-press and movement paths must suppress the following synthetic click so one physical gesture cannot both preview/scroll and place a rune.
 - The runeword codex exposes `undiscovered`, `active`, `activatable`, and `insufficient` as separate `data-codex-state` values. `active` comes only from the currently parsed 3×3 grid; `activatable` requires every formula material, including duplicate rune counts, across the current grid plus inventory. Visible copy must not leak internal runeword IDs.
+- All potion actions write the rune ledger, the draft or sealed spell, recipe history and any run fragment refund together. Combat alchemy compares its operation’s prior values to the unspent checkpoint. Failed writes restore the original live values, and pending transitions retry only after a successful seal or refund.
 - A stable potion node presents two adjacent, enabled actions: `手动接触封装` and `继续投料（选择符文）`. Continue-feeding only focuses the next consumable rune and does not auto-consume it. Before sealing, the preview remains a black box: stability, paid rune count, and next action are visible; spell-content IDs, runeword IDs, spell type, potion identity, charges, and effect values stay hidden.
 - Fragment scope must be explicit wherever the two economies coexist: `局内碎片（仅本局）` uses the in-run symbol, while `局外符文碎片（跨局保留）` uses the meta-resource symbol. Do not reuse an unlabeled `符文碎片` counter in launcher or settlement copy.
 - Game-over settlement captures its snapshot before `runFragments` is cleared. The harvest section shows four non-interchangeable values: total gained this run, remaining before settlement, configured carry-out eligibility, and the actual meta-resource write, followed by the resulting meta balance.
@@ -446,6 +456,8 @@ for (const subsystem of _subsystems) {
 ## 放弃本局时收起敌情抽屉
 
 `ui_abandonRunToMeta` 在释放暂停界面之前调用 `ui.closeDrawer()`，让手机敌情抽屉及对应查看状态随该局退出。桌面常驻侧栏沿用原方法的布局判断。
+
+工坊装填、封存后出战或混沌升级遇到药剂草稿时，先保留当前检查点和原控件。玩家取消就回到刚才的操作。确认返还时先写盘，成功后同一操作最多续行一次，再切换弹仓或开启动画。
 
 
 ## 2026-12-03 · 实际治疗反馈

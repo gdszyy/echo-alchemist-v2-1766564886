@@ -138,14 +138,33 @@ export const workshop_system = {
         return true;
     },
 
+    workshop_resolvePotionBeforeCombat(key, retry) {
+        if (typeof this.ui_handlePotionAlchemyInterrupt !== 'function'
+            || this.ui_handlePotionAlchemyInterrupt('enter_combat')) return true;
+        this.sys_deferPotionBlockedContinuation?.(key, retry, { expectedPhase: this.phase });
+        return false;
+    },
+
     workshop_startPack(pack, options = {}) {
         if (!pack || !Array.isArray(pack.marbleTypes) || pack.marbleTypes.length === 0) return false;
         if (this.workshopState?.active && !options.replaceActive) return false;
         if (typeof this.phase_startGatheringPhase !== 'function') return false;
+        const bypassGrind = (this.ownedRelics || []).includes('chaos_pact');
+        if (bypassGrind) {
+            const pending = this.pendingWorkshopPacks;
+            const active = this.workshopState;
+            const retryKey = `workshop-pack:${this._runLifecycleEpoch || 0}:${this.round || 1}:${pack.id}`;
+            if (!this.workshop_resolvePotionBeforeCombat(retryKey, () => {
+                if (this.pendingWorkshopPacks === pending && this.workshopState === active) {
+                    this.workshop_startPack(pack, options);
+                }
+            })) return false;
+            if (this.pendingWorkshopPacks !== pending || this.workshopState !== active) return true;
+        }
         // Opening a package transfers it from the sealed queue to the bench.
         // This is shared by starter gifts, paid packs and the round boundary.
         this.pendingWorkshopPacks = (this.pendingWorkshopPacks || []).filter(item => item.id !== pack.id);
-        if ((this.ownedRelics || []).includes('chaos_pact')) {
+        if (bypassGrind) {
             // Chaos Pact explicitly forbids grinding. Compile the fixed package
             // once into this round's ammo instead of entering a state that the
             // pact would immediately reject.
@@ -232,6 +251,12 @@ export const workshop_system = {
             ? workshopCloneRecipes(state.chargedRecipes)
             : workshopGetUsableOldAmmo(this);
         if (oldAmmo.length === 0) return false;
+        const flowId = `workshop-deferred:${this._runLifecycleEpoch || 0}:${this.round || 1}:${state.packageId}`;
+        if (!this.workshop_resolvePotionBeforeCombat(flowId, () => {
+            if (this.workshopState === state) this.workshop_deferAndContinue();
+        })) return false;
+        // A successful refund may already have replayed this action.
+        if (this.workshopState !== state) return true;
 
         const deferredPack = workshopNormalizePack({
             id: state.packageId,
@@ -264,7 +289,6 @@ export const workshop_system = {
         this.workshop_hideHud();
         if (typeof this.ui_hideModuleEditorEntry === 'function') this.ui_hideModuleEditorEntry();
 
-        const flowId = `workshop-deferred:${this._runLifecycleEpoch || 0}:${this.round || 1}:${state.packageId}`;
         const bannerStarted = typeof this.sys_showRoundStartBanner === 'function'
             ? this.sys_showRoundStartBanner({
                 flowId,
@@ -355,6 +379,14 @@ export const workshop_system = {
         const newRecipes = workshopCloneRecipes(state.recipes);
         const chargedRecipes = workshopCloneRecipes(state.chargedRecipes);
         if (newRecipes.length === 0) return false;
+        const replaceAmmo = chargedRecipes.length > 0 && typeof this.sys_initReplaceAmmoPhase === 'function';
+        // Keep the settled workbench eligible for an alchemy refund checkpoint.
+        const retryKey = `workshop-emplace:${this._runLifecycleEpoch || 0}:${this.round || 1}`;
+        if (!replaceAmmo && !this.workshop_resolvePotionBeforeCombat(retryKey, () => {
+            if (this.workshopState === state) this.workshop_confirmEmplace();
+        })) return false;
+        // Resolving the draft may already have retried this exact emplace action.
+        if (this.workshopState !== state) return true;
 
         this._workshopActionInFlight = true;
         this.ammoQueue = newRecipes;
@@ -364,7 +396,7 @@ export const workshop_system = {
         this.workshop_hideHud();
         if (typeof this.ui_hideModuleEditorEntry === 'function') this.ui_hideModuleEditorEntry();
         try {
-            if (chargedRecipes.length > 0 && typeof this.sys_initReplaceAmmoPhase === 'function') {
+            if (replaceAmmo) {
                 this._chargedAmmoQueue = chargedRecipes;
                 this.sys_initReplaceAmmoPhase();
                 return true;

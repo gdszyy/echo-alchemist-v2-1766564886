@@ -53,6 +53,7 @@ globs: ["src/combat/**/*", "src/combat_system.js"]
 | `combat_fireNextShot(vel)` | `combat_system.js` | 从弹药队列取出下一发并发射 |
 | `combat_laser_fire(x, y, vel, recipe, ...)` | `combat_system.js` | 发射激光（含折射递归） |
 | `combat_damageEnemy(enemy, projectile, ...)` | `combat_system.js` | 对敌人造成伤害（含属性反应、词条 Hook、击杀处理） |
+| `combat_finalizeEnemyKill(enemy, hpDamage, shotId)` | `combat_system.js` | 对本次致命命中结算一次计分、击杀和掉落。弹丸、冰霜新星与殒命爆裂共用，弹丸清场由链首处理 |
 | `combat_wind_executeCircleEffect(...)` | `combat_system.js` | 执行风圈范围伤害 |
 | `combat_calculatePlayerExpectedDamage()` | `damage_calc.js` | DDA 核心：计算玩家当前弹药队列的修剪均值期望伤害 |
 | `combat_recordDamage(amount, attrType, sourceType, shotId)` | `damage_calc.js` | 记录伤害到回合统计和子弹历史 |

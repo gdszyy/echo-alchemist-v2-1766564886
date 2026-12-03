@@ -1,0 +1,36 @@
+Rune launcher loadout persistence validation
+[RunSave] 回合 3 存档成功
+[RunSave] 回合 3 存档成功
+[RunSave] 回合 3 存档成功
+[RunSave] 回合 3 存档成功
+[RunSave] 回合 3 存档成功
+[RunSave] 回合 3 存档成功
+[RunSave] 回合 3 存档成功
+[RunSave] 回合 3 存档成功
+[RunSave] 回合 3 存档成功
+[RunSave] 回合 3 存档成功
+[RunSave] 回合 3 存档成功
+
+Result: 45 passed, 0 failed
+
+STDERR
+[enemy_visual_assets] manifest 加载失败，使用内嵌默认值: Failed to parse URL from assets/sprites/enemies/enemy_sprite_manifest.json
+[RunSave] 符文配置存档失败: Error: run storage write rejected
+    at Object.setItem (file:///C:/Users/Administrator/.codex/worktrees/feature-builds/echo-alchemist-v2-1766564886/tests/validate_rune_loadout_persistence.mjs:320:61)
+    at Object._sys_saveRuneLoadoutAtCombatCheckpoint (file:///C:/Users/Administrator/.codex/worktrees/feature-builds/echo-alchemist-v2-1766564886/src/game_system.js:3824:22)
+    at Object.sys_saveRunState (file:///C:/Users/Administrator/.codex/worktrees/feature-builds/echo-alchemist-v2-1766564886/src/game_system.js:3845:30)
+    at Object._ui_commitRuneLoadoutChange (file:///C:/Users/Administrator/.codex/worktrees/feature-builds/echo-alchemist-v2-1766564886/src/ui/rune_launcher.js:450:44)
+    at Object.ui_doRuneMerge (file:///C:/Users/Administrator/.codex/worktrees/feature-builds/echo-alchemist-v2-1766564886/src/ui/rune_launcher.js:1413:32)
+    at file:///C:/Users/Administrator/.codex/worktrees/feature-builds/echo-alchemist-v2-1766564886/tests/validate_rune_loadout_persistence.mjs:407:17
+[RunSave] 符文配置存档失败: Error: run storage write rejected
+    at Object.setItem (file:///C:/Users/Administrator/.codex/worktrees/feature-builds/echo-alchemist-v2-1766564886/tests/validate_rune_loadout_persistence.mjs:320:61)
+    at Object._sys_saveRuneLoadoutAtCombatCheckpoint (file:///C:/Users/Administrator/.codex/worktrees/feature-builds/echo-alchemist-v2-1766564886/src/game_system.js:3824:22)
+    at Object.sys_saveRunState (file:///C:/Users/Administrator/.codex/worktrees/feature-builds/echo-alchemist-v2-1766564886/src/game_system.js:3845:30)
+    at Object._ui_commitRuneLoadoutChange (file:///C:/Users/Administrator/.codex/worktrees/feature-builds/echo-alchemist-v2-1766564886/src/ui/rune_launcher.js:450:44)
+    at Object.ui_doRuneReforge (file:///C:/Users/Administrator/.codex/worktrees/feature-builds/echo-alchemist-v2-1766564886/src/ui/rune_launcher.js:1475:32)
+    at file:///C:/Users/Administrator/.codex/worktrees/feature-builds/echo-alchemist-v2-1766564886/tests/validate_rune_loadout_persistence.mjs:407:17
+(node:39800) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///C:/Users/Administrator/.codex/worktrees/feature-builds/echo-alchemist-v2-1766564886/src/audio.js is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to \\?\C:\Users\Administrator\.codex\worktrees\feature-builds\echo-alchemist-v2-1766564886\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:39800) ExperimentalWarning: localStorage is not available because --localstorage-file was not provided.

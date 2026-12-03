@@ -114,6 +114,7 @@ function makeGame() {
         ui_updatePotionAlchemyPanel() {},
         sys_saveRunState() {
             this.saved = true;
+            return true;
         },
     });
     gameLike._ui_resetPotionAlchemyDraft();

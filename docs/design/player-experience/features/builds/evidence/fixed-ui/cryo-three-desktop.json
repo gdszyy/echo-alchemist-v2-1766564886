@@ -1,0 +1,711 @@
+{
+  "git": "290bb04fe1dcbe9248d446b2e683fcbf0d8e4c95",
+  "device": "desktop",
+  "case": "cryo-three",
+  "fixture": [
+    {
+      "id": "rune_cryo_1",
+      "level": 3
+    }
+  ],
+  "errors": [],
+  "inputs": [
+    "#meta-continue-btn",
+    "[data-hotspot=runes]",
+    "#rune-cell-0",
+    "#rune-picker-list button",
+    "[data-hotspot=chamber]"
+  ],
+  "initial": {
+    "round": 1,
+    "phase": "combat",
+    "paused": false,
+    "inventory": [
+      {
+        "id": "rune_cryo_1",
+        "level": 3
+      }
+    ],
+    "grid": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "slots": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "words": [],
+    "effects": {},
+    "ammo": [
+      {
+        "damage": 13,
+        "bounce": 2,
+        "multicast": 3,
+        "pierce": 0,
+        "cryo": 0,
+        "critChance": 0
+      },
+      {
+        "damage": 13,
+        "bounce": 0,
+        "multicast": 1,
+        "pierce": 0,
+        "cryo": 0,
+        "critChance": 0
+      },
+      {
+        "damage": 13,
+        "bounce": 2,
+        "multicast": 1,
+        "pierce": 0,
+        "cryo": 0,
+        "critChance": 0
+      }
+    ],
+    "enemies": [
+      {
+        "x": 408.3333333333333,
+        "y": 71.66666666666666,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 273.6666666666667,
+        "y": 71.66666666666666,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 206.33333333333331,
+        "y": 139,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 408.3333333333333,
+        "y": 139,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 139,
+        "y": 139,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 139,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 273.6666666666667,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 408.3333333333333,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 206.33333333333331,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 341,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      }
+    ],
+    "preview": {
+      "count": 4,
+      "damage": 13,
+      "bounce": 2,
+      "multicast": 3,
+      "pierce": 0,
+      "cryo": 0,
+      "critChance": 0
+    },
+    "shownWords": "尚无激活词条",
+    "roundDamage": 0,
+    "toast": "已恢复第 1 回合的进度",
+    "toastShown": true,
+    "detail": "",
+    "layers": "\n                共鸣层数\n                \n            ",
+    "resonance": "",
+    "cryoTier": 0,
+    "launcherLabel": "设置基座符文。尚未镶嵌符文"
+  },
+  "picker": {
+    "round": 1,
+    "phase": "combat",
+    "paused": false,
+    "inventory": [
+      {
+        "id": "rune_cryo_1",
+        "level": 3
+      }
+    ],
+    "grid": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "slots": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "words": [],
+    "effects": {},
+    "ammo": [
+      {
+        "damage": 13,
+        "bounce": 2,
+        "multicast": 3,
+        "pierce": 0,
+        "cryo": 0,
+        "critChance": 0
+      },
+      {
+        "damage": 13,
+        "bounce": 0,
+        "multicast": 1,
+        "pierce": 0,
+        "cryo": 0,
+        "critChance": 0
+      },
+      {
+        "damage": 13,
+        "bounce": 2,
+        "multicast": 1,
+        "pierce": 0,
+        "cryo": 0,
+        "critChance": 0
+      }
+    ],
+    "enemies": [
+      {
+        "x": 408.3333333333333,
+        "y": 71.66666666666666,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 273.6666666666667,
+        "y": 71.66666666666666,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 206.33333333333331,
+        "y": 139,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 408.3333333333333,
+        "y": 139,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 139,
+        "y": 139,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 139,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 273.6666666666667,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 408.3333333333333,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 206.33333333333331,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 341,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      }
+    ],
+    "preview": {
+      "count": 4,
+      "damage": 13,
+      "bounce": 2,
+      "multicast": 3,
+      "pierce": 0,
+      "cryo": 0,
+      "critChance": 0
+    },
+    "shownWords": "尚无激活词条",
+    "roundDamage": 0,
+    "toast": "已恢复第 1 回合的进度",
+    "toastShown": true,
+    "detail": "Lv.3\n寒冰符文\n普通\n冰霜\nLv.3\n装入后，冰霜共鸣累积 3 层。\n放入此格暂不会触发新词条。",
+    "layers": "\n                共鸣层数\n                \n            ",
+    "resonance": "",
+    "cryoTier": 0,
+    "launcherLabel": "设置基座符文。尚未镶嵌符文"
+  },
+  "fitted": {
+    "round": 1,
+    "phase": "combat",
+    "paused": false,
+    "inventory": [],
+    "grid": [
+      {
+        "id": "rune_cryo_1",
+        "level": 3
+      },
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "slots": [
+      "rune_cryo_1",
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "words": [],
+    "effects": {},
+    "ammo": [
+      {
+        "damage": 13,
+        "bounce": 2,
+        "multicast": 3,
+        "pierce": 0,
+        "cryo": 0,
+        "critChance": 0
+      },
+      {
+        "damage": 13,
+        "bounce": 0,
+        "multicast": 1,
+        "pierce": 0,
+        "cryo": 0,
+        "critChance": 0
+      },
+      {
+        "damage": 13,
+        "bounce": 2,
+        "multicast": 1,
+        "pierce": 0,
+        "cryo": 0,
+        "critChance": 0
+      }
+    ],
+    "enemies": [
+      {
+        "x": 408.3333333333333,
+        "y": 71.66666666666666,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 273.6666666666667,
+        "y": 71.66666666666666,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 206.33333333333331,
+        "y": 139,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 408.3333333333333,
+        "y": 139,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 139,
+        "y": 139,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 139,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 273.6666666666667,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 408.3333333333333,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 206.33333333333331,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 341,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      }
+    ],
+    "preview": {
+      "count": 4,
+      "damage": 13,
+      "bounce": 2,
+      "multicast": 3,
+      "pierce": 0,
+      "cryo": 0,
+      "critChance": 0
+    },
+    "shownWords": "尚无激活词条",
+    "roundDamage": 0,
+    "toast": "已恢复第 1 回合的进度",
+    "toastShown": true,
+    "detail": "\n                \n                    Lv.3\n                    \n                        寒冰符文\n                        \n                            普通\n                             冰霜\n                            Lv.3\n                        \n                    \n                \n                装入后，冰霜共鸣累积 3 层。\n                放入此格暂不会触发新词条。\n            ",
+    "layers": "共鸣层数\n同属性层数达到门槛后激活共鸣\n 冰霜 3 层",
+    "resonance": "属性共鸣\n同属性符文累积层数激活\n冰霜共鸣\n一阶\n3层 / 6\n冰冻触发温度提升至 -60°，基础冰霜属性 +5",
+    "cryoTier": 3,
+    "launcherLabel": "设置基座符文。寒冰符文，装有1枚，计入属性共鸣层数"
+  },
+  "combat": {
+    "round": 1,
+    "phase": "combat",
+    "paused": false,
+    "inventory": [],
+    "grid": [
+      {
+        "id": "rune_cryo_1",
+        "level": 3
+      },
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "slots": [
+      "rune_cryo_1",
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "words": [],
+    "effects": {},
+    "ammo": [
+      {
+        "damage": 13,
+        "bounce": 2,
+        "multicast": 3,
+        "pierce": 0,
+        "cryo": 0,
+        "critChance": 0
+      },
+      {
+        "damage": 13,
+        "bounce": 0,
+        "multicast": 1,
+        "pierce": 0,
+        "cryo": 0,
+        "critChance": 0
+      },
+      {
+        "damage": 13,
+        "bounce": 2,
+        "multicast": 1,
+        "pierce": 0,
+        "cryo": 0,
+        "critChance": 0
+      }
+    ],
+    "enemies": [
+      {
+        "x": 408.3333333333333,
+        "y": 71.66666666666666,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 273.6666666666667,
+        "y": 71.66666666666666,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 206.33333333333331,
+        "y": 139,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 408.3333333333333,
+        "y": 139,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 139,
+        "y": 139,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 139,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 273.6666666666667,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 408.3333333333333,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 206.33333333333331,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 341,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      }
+    ],
+    "preview": {
+      "count": 4,
+      "damage": 13,
+      "bounce": 2,
+      "multicast": 3,
+      "pierce": 0,
+      "cryo": 0,
+      "critChance": 0
+    },
+    "shownWords": "尚无激活词条",
+    "roundDamage": 0,
+    "toast": "已恢复第 1 回合的进度",
+    "toastShown": true,
+    "detail": "\n                \n                    Lv.3\n                    \n                        寒冰符文\n                        \n                            普通\n                             冰霜\n                            Lv.3\n                        \n                    \n                \n                装入后，冰霜共鸣累积 3 层。\n                放入此格暂不会触发新词条。\n            ",
+    "layers": "共鸣层数\n同属性层数达到门槛后激活共鸣\n 冰霜 3 层",
+    "resonance": "属性共鸣\n同属性符文累积层数激活\n冰霜共鸣\n一阶\n3层 / 6\n冰冻触发温度提升至 -60°，基础冰霜属性 +5",
+    "cryoTier": 3,
+    "launcherLabel": "设置基座符文。寒冰符文，装有1枚，计入属性共鸣层数"
+  },
+  "chamber": "炮膛\n本发\n弹性\n出膛伤害\n13\n连射 4 发\n弹性 2 层\n下一次发射\n直击\n出膛伤害\n13\n连射 2 发\n无元素\n查看配方与伤害结算\n伤害分析\n技能装配\n返回战斗",
+  "received": {
+    "inputs": [
+      {
+        "name": "pointerdown",
+        "id": "",
+        "hotspot": "runes",
+        "text": "设置基座符文。尚未镶嵌符文",
+        "trusted": true
+      },
+      {
+        "name": "pointerup",
+        "id": "",
+        "hotspot": "runes",
+        "text": "设置基座符文。尚未镶嵌符文",
+        "trusted": true
+      },
+      {
+        "name": "click",
+        "id": "",
+        "hotspot": "runes",
+        "text": "设置基座符文。尚未镶嵌符文",
+        "trusted": true
+      },
+      {
+        "name": "pointerdown",
+        "id": "rune-cell-0",
+        "hotspot": null,
+        "text": "符文配置格 1",
+        "trusted": true
+      },
+      {
+        "name": "pointerup",
+        "id": "rune-cell-0",
+        "hotspot": null,
+        "text": "符文配置格 1",
+        "trusted": true
+      },
+      {
+        "name": "click",
+        "id": "rune-cell-0",
+        "hotspot": null,
+        "text": "符文配置格 1",
+        "trusted": true
+      },
+      {
+        "name": "pointerdown",
+        "id": "",
+        "hotspot": null,
+        "text": "Lv.3\n                寒冰符文",
+        "trusted": true
+      },
+      {
+        "name": "pointerup",
+        "id": "",
+        "hotspot": null,
+        "text": "Lv.3\n                寒冰符文",
+        "trusted": true
+      },
+      {
+        "name": "click",
+        "id": "",
+        "hotspot": null,
+        "text": "Lv.3\n                寒冰符文",
+        "trusted": true
+      },
+      {
+        "name": "pointerdown",
+        "id": "",
+        "hotspot": "chamber",
+        "text": "本发，弹性，弹性 2 层，基础伤害 13，出膛伤害 13，连射 4 发。查看炮膛",
+        "trusted": true
+      },
+      {
+        "name": "pointerup",
+        "id": "",
+        "hotspot": "chamber",
+        "text": "本发，弹性，弹性 2 层，基础伤害 13，出膛伤害 13，连射 4 发。查看炮膛",
+        "trusted": true
+      },
+      {
+        "name": "click",
+        "id": "",
+        "hotspot": "chamber",
+        "text": "本发，弹性，弹性 2 层，基础伤害 13，出膛伤害 13，连射 4 发。查看炮膛",
+        "trusted": true
+      }
+    ],
+    "shots": [],
+    "impacts": []
+  },
+  "completed": true
+}

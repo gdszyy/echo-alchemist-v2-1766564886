@@ -27,6 +27,7 @@ import { CONFIG, RELIC_DB, BOSS_DB, ENEMY_CURVE_CONFIG } from './config.js';
 import { audio } from './audio.js';
 import { loot_calcRuneDrop, loot_calcDefeatRuneDrop } from './loot_system.js';
 import { RUNE_DB } from './rune_config.js';
+import { POTION_SPELL_CONTENT_RUNE_COUNT } from './potion_spell_content.js';
 import { pixiTick, pixiResize, pixiSetVisibility } from './render/pixi_bridge.js';
 import { computePixelLayout, readPixelTargetWidth, beginPixelFrame, snapToArtPixel } from './render/pixel_canvas.js';
 import { drawPixelHud, PIXEL_HUD_TOP_CSS } from './pixel/hud_combat.js';
@@ -94,6 +95,26 @@ function _isValidRoundBoostMap(source) {
     return !!source && typeof source === 'object' && !Array.isArray(source)
         && Object.values(source).every(value => value === PERMANENT_ROUND_BOOST
             || (Number.isFinite(value) && value >= 0));
+}
+
+function _potionAlchemyFingerprint(state) {
+    const draft = state.potionAlchemyDraft || {};
+    // Rendered state, the restoration notice and hydrated descriptions are derived.
+    const runeKeys = entries => (entries || []).map(rune => [rune.id, Number(rune.level) || 1]);
+    const consumed = Array.isArray(draft.consumedRunes) ? draft.consumedRunes : [];
+    const pending = Array.isArray(draft.pendingRunes) ? draft.pendingRunes
+        : (draft.root ? [] : consumed.slice(-POTION_SPELL_CONTENT_RUNE_COUNT));
+    return JSON.stringify([
+        state.preparedPotionSpell ?? null,
+        state.knownPotionSpellIds || [],
+        state.potionRecipeHistory || [],
+        state.runFragments || 0,
+        runeKeys(consumed),
+        runeKeys(pending),
+        draft.root ?? null,
+        draft.formId || 'bottle',
+        draft.slotType ?? null,
+    ]);
 }
 
 function _getRoundStartBossThreat(game) {
@@ -312,6 +333,7 @@ export const game_system = {
         this._roundStartTerminalKey = null;
         this._roundStartCheckpointReady = false;
         this._combatCheckpointReady = false;
+        this._combatCheckpointSavedAt = null;
         this._roundFinalizeKey = null;
         this._roundStartRelicHookDelayActive = false;
         this._marblePackGrindActive = false;
@@ -1789,6 +1811,18 @@ export const game_system = {
             console.warn('[sys_skipChaosEssenceUpgrade] 没有可升级的充能子弹');
             return;
         }
+        // Settle any draft while selection is still a writable checkpoint.
+        if (typeof this.ui_handlePotionAlchemyInterrupt === 'function'
+            && !this.ui_handlePotionAlchemyInterrupt('enter_combat')) {
+            this.sys_deferPotionBlockedContinuation?.(
+                `chaos-upgrade:${this._runLifecycleEpoch || 0}:${this.round || 1}`,
+                () => this.sys_skipChaosEssenceUpgrade(),
+                { expectedPhase: 'selection' }
+            );
+            return false;
+        }
+        // A successful refund can synchronously retry an earlier cancelled action.
+        if (this._chaosSlotMachineActive || this._chargedAmmoQueue !== charged) return;
         this._chaosSlotMachineActive = true;
 
         const STAT_KEYS = ['damage','bounce','pierce','scatter','multicast','cryo','pyro','lightning','laser','overcharge','flying_sword','wind'];
@@ -1811,20 +1845,6 @@ export const game_system = {
         const incVal = allSame ? 5 : 1;
 
         const applyUpgrade = () => {
-            if (typeof this.ui_handlePotionAlchemyInterrupt === 'function'
-                && !this.ui_handlePotionAlchemyInterrupt('enter_combat')) {
-                if (typeof this.sys_deferPotionBlockedContinuation === 'function') {
-                    this.sys_deferPotionBlockedContinuation(
-                        `chaos-upgrade:${this._runLifecycleEpoch || 0}:${this.round || 1}`,
-                        applyUpgrade,
-                        {
-                            expectedPhase: 'selection',
-                            onCancel: () => { this._chaosSlotMachineActive = false; },
-                        }
-                    );
-                }
-                return false;
-            }
             if (allSame) {
                 const attr = finalPicks[0];
                 charged.forEach(r => { r[attr] = (r[attr] || 0) + incVal; });
@@ -3462,6 +3482,17 @@ export const game_system = {
 
     // ==================== [局内存档] ====================
 
+    _sys_hasRunSaveBlockers() {
+        if (this.gameOver || ['shop', 'truth_book', 'gameover', 'training'].includes(this.phase)) return true;
+        if (this._roundStartResolverActive || this._roundStartBannerActive || this._roundStartRelicHookDelayActive) return true;
+        if (this._relicOverlaySession?.active || this._runShopSession?.active) return true;
+        if (this._chaosSlotMachineActive || this._inWallClearLotteryActive) return true;
+
+        const hasLiveProjectiles = (this.projectiles || []).some(projectile => projectile && projectile.active !== false);
+        const hasPendingBursts = (this.burstQueue || []).length > 0 || (this.pendingShots || []).length > 0;
+        return hasLiveProjectiles || hasPendingBursts || !!this.pendingFireVelocity || this.isChargingShot;
+    },
+
     sys_getRunSavePoint({ pauseMenu = false } = {}) {
         if (pauseMenu && (!this.isPaused || !this._pauseLeases?.has(this._pauseMenuLeaseToken)
             || this._pauseLeases.size !== 1 || this._pauseTruthBookOpen
@@ -3469,14 +3500,7 @@ export const game_system = {
             || this._moduleEditorActive || this._skillEditorForced
             || this._potionBlockedContinuation || this._workshopActionInFlight
             || this._workshopLaunchInFlight || this.workshopState?.status === 'launched')) return null;
-        if (this.gameOver || ['shop', 'truth_book', 'gameover', 'training'].includes(this.phase)) return null;
-        if (this._roundStartResolverActive || this._roundStartBannerActive || this._roundStartRelicHookDelayActive) return null;
-        if (this._relicOverlaySession?.active || this._runShopSession?.active) return null;
-        if (this._chaosSlotMachineActive || this._inWallClearLotteryActive) return null;
-
-        const hasLiveProjectiles = (this.projectiles || []).some(projectile => projectile && projectile.active !== false);
-        const hasPendingBursts = (this.burstQueue || []).length > 0 || (this.pendingShots || []).length > 0;
-        if (hasLiveProjectiles || hasPendingBursts || this.pendingFireVelocity || this.isChargingShot) return null;
+        if (this._sys_hasRunSaveBlockers()) return null;
 
         if (this._roundStartCheckpointReady && !this._roundStartResolverCurrentRewardId) {
             return 'round_start';
@@ -3921,20 +3945,75 @@ export const game_system = {
     },
 
     /**
+     * Write just the launcher change to the active, unspent combat checkpoint.
+     * Ammo, enemies and the checkpoint timestamp retain their existing resume boundary.
+     */
+    _sys_saveLauncherAtCombatCheckpoint({ runeLoadoutBefore, potionAlchemyBefore, equippedSkillsBefore }) {
+        if (this.phase !== 'combat' || this._combatCheckpointSavedAt == null
+            || this._sys_hasRunSaveBlockers() || this.isEnemyTurn || this.enemyWaveActive
+            || this._runeClaimPending || this._moduleEditorActive) return false;
+        if (this.isPaused && (this._pauseLeases?.size !== 1
+            || this._pauseLeases.get(this._runeLauncherPauseToken) !== 'rune_launcher'
+            || this._pausedFromPhase !== 'combat' || !this._isRuneLauncherOpen())) return false;
+
+        const summary = this.sys_getRunStateSummary({ discardInvalid: false });
+        if (!summary.valid || summary.resumePoint !== 'combat_idle' || summary.round !== this.round
+            || summary.savedAt !== this._combatCheckpointSavedAt) return false;
+
+        const state = summary.state;
+        if (JSON.stringify([state.runeGrid, state.runeInventory]) !== runeLoadoutBefore
+            || JSON.stringify(state.ammoQueue) !== JSON.stringify(this.ammoQueue)) return false;
+
+        if (potionAlchemyBefore && _potionAlchemyFingerprint(state) !== _potionAlchemyFingerprint(potionAlchemyBefore)) return false;
+        if (equippedSkillsBefore && JSON.stringify(state.equippedSkillIds) !== JSON.stringify(equippedSkillsBefore)) return false;
+
+        const updated = potionAlchemyBefore ? {
+            ...state,
+            runeInventory: this.runeInventory,
+            preparedPotionSpell: this.preparedPotionSpell ?? null,
+            knownPotionSpellIds: this.knownPotionSpellIds || [],
+            potionRecipeHistory: this.potionRecipeHistory || [],
+            potionAlchemyDraft: this._potionAlchemyDraft ?? null,
+            runFragments: this.runFragments || 0,
+        } : {
+            ...state,
+            runeGrid: this.runeGrid,
+            runeInventory: this.runeInventory,
+            activeRunewordEffects: this.activeRunewordEffects || {},
+            activeRunewordIds: Array.from(this._activeRunewordIds || []),
+            seenSkillIds: Array.from(this._seenSkillIds || []),
+            equippedSkillIds: (this.equippedSkillIds || []).slice(),
+            activeSkills: (this.activeSkills || []).map(skill => skill.id || skill),
+        };
+        if (!this.sys_validateRunStatePayload(updated).valid) return false;
+        localStorage.setItem('echo_alchemist_run_state', JSON.stringify(updated));
+        return true;
+    },
+
+    /**
      * @method sys_saveRunState
      * @description 将当前局内关键状态序列化到 localStorage，供刷新后恢复。
      * 应在每回合结算完毕（phase_finalizeRound 末尾）调用。
      */
-    sys_saveRunState(options) {
+    sys_saveRunState(options = {}) {
+        const { runeLoadoutBefore, potionAlchemyBefore } = options;
 
         // @section:save_checkpoint_guard - 安全点与恢复写守卫
         if (this._runStateRestoreActive) return false;
-        if (!options?.pauseMenu && !this._retryingPotionBlockedContinuation
+        // An alchemy action may roll back. Its continuation runs only after its write succeeds.
+        if (!options.pauseMenu && !potionAlchemyBefore && !this._retryingPotionBlockedContinuation
             && typeof this.sys_retryPotionBlockedContinuation === 'function') {
             this.sys_retryPotionBlockedContinuation();
         }
         const resumePoint = this.sys_getRunSavePoint(options);
         if (!resumePoint) {
+            if (typeof runeLoadoutBefore === 'string') {
+                try {
+                    if (this._sys_saveLauncherAtCombatCheckpoint(options)) return true;
+                } catch (error) {
+                    console.error('[RunSave] 炼金台检查点写入失败:', error);
+                }
+            }
             if (CONFIG.debug) console.info('[RunSave] 跳过非安全点存档', this.phase);
             return false;
         }
@@ -4319,6 +4398,7 @@ export const game_system = {
             if (resumePoint === 'combat_idle') {
                 this._shopChargeCheckpoint = { runId: state.runId, binding: workshopGetCheckpointBinding(state) };
             }
+            this._combatCheckpointSavedAt = resumePoint === 'combat_idle' ? state.savedAt : null;
             if (consumeTemporaryGrant(this.saveData, state.temporaryGrant)) this.sys_saveData();
             localStorage.removeItem(WORKSHOP_PURCHASE_JOURNAL_KEY);
             console.log(`[RunSave] 回合 ${this.round} 存档成功`);
@@ -4960,6 +5040,7 @@ export const game_system = {
                     this.workshop_renderHud();
                 }
             } else if (resumePoint === 'combat_idle') {
+                this._combatCheckpointSavedAt = state.savedAt ?? null;
                 this.sys_resumeCombatCheckpoint();
             } else {
                 this._runStateRestoreActive = false;

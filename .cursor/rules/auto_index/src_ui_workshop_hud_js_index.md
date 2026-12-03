@@ -1,6 +1,6 @@
 # src\ui\workshop_hud.js 函数索引
 
-> 自动生成于 2026-12-03 | 总行数: 598 | 函数数: 28 | 语言: javascript
+> 自动生成于 2026-12-04 | 总行数: 630 | 函数数: 29 | 语言: javascript
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 ## 函数列表
@@ -19,6 +19,7 @@
 | workshop_enqueuePack | method | `workshop_enqueuePack(pack = {}, options = {})` |  |
 | workshop_hasPendingPacks | method | `workshop_hasPendingPacks()` |  |
 | workshop_ensureActiveForGathering | method | `workshop_ensureActiveForGathering(source = 'legacy_save')` |  |
+| workshop_resolvePotionBeforeCombat | method | `workshop_resolvePotionBeforeCombat(key, retry)` |  |
 | workshop_startPack | method | `workshop_startPack(pack, options = {})` |  |
 | workshop_startNextPack | method | `workshop_startNextPack(options = {})` |  |
 | workshop_handleSafeBoundary | method | `workshop_handleSafeBoundary()` |  |

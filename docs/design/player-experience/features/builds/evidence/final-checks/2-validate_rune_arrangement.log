@@ -1,0 +1,27 @@
+(node:40664) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///C:/Users/Administrator/.codex/worktrees/feature-builds/echo-alchemist-v2-1766564886/src/audio.js is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to \\?\C:\Users\Administrator\.codex\worktrees\feature-builds\echo-alchemist-v2-1766564886\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+[enemy_visual_assets] manifest 加载失败，使用内嵌默认值: Failed to parse URL from assets/sprites/enemies/enemy_sprite_manifest.json
+(node:40664) ExperimentalWarning: localStorage is not available because --localstorage-file was not provided.
+✔ three runes activate Focused Fire; two matching axes still count once (9.1215ms)
+✔ five runes activate both different words, regardless of inventory order (14.0879ms)
+✔ uses all four axes where possible and finds rare material beyond the first nine inventory entries (53.4512ms)
+✔ same maximum retains every original position and fills empty cells in inventory order (1.4851ms)
+✔ shared materials are reserved for required positions before filling free cells (1.5217ms)
+✔ duplicate old-save strings remain separate owned runes (0.9685ms)
+✔ button submits once after choosing and reports the final distinct words (3.2926ms)
+✔ single rune reports zero; an empty inventory preserves the current grid (1.5568ms)
+✔ full optimal grid reports actual words and stays untouched without another save (7.3011ms)
+✔ picker and summary report actual layers for level 1 and 3 (3.764ms)
+✔ summary heading and battlefield accessible name use resonance layer wording (4.0381ms)
+ℹ tests 11
+ℹ suites 0
+ℹ pass 11
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2008.2424
+
+STDERR

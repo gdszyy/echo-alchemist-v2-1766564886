@@ -1,9 +1,9 @@
 # src\game_system.js 函数索引
 
-> 自动生成于 2026-12-04 | 总行数: 5053 | 函数数: 98 | 语言: javascript
+> 自动生成于 2026-12-04 | 总行数: 5134 | 函数数: 101 | 语言: javascript
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
-**巨型函数警告**: 本文件包含 6 个超过 200 行的函数，建议优先通过 `@section` 标记进行内部导航。
+**巨型函数警告**: 本文件包含 5 个超过 200 行的函数，建议优先通过 `@section` 标记进行内部导航。
 
 ## 函数列表
 
@@ -16,6 +16,7 @@
 | _encodeRoundBoostMap | function | `_encodeRoundBoostMap(source)` |  |
 | _decodeRoundBoostMap | function | `_decodeRoundBoostMap(source)` |  |
 | _isValidRoundBoostMap | function | `_isValidRoundBoostMap(source)` |  |
+| _potionAlchemyFingerprint | function | `_potionAlchemyFingerprint(state)` |  |
 | _getRoundStartBossThreat | function | `_getRoundStartBossThreat(game)` |  |
 | sys_captureLifecycleToken | method | `sys_captureLifecycleToken(options = {})` |  |
 | sys_isLifecycleTokenCurrent | method | `sys_isLifecycleTokenCurrent(token)` |  |
@@ -95,6 +96,7 @@
 | input_checkDefeat | method | `input_checkDefeat()` |  |
 | input_findBreachingEnemy | method | `input_findBreachingEnemy()` |  |
 | _triggerPityDrop | method | `_triggerPityDrop(bossEnemy)` |  |
+| _sys_hasRunSaveBlockers | method | `_sys_hasRunSaveBlockers()` |  |
 | sys_getRunSavePoint | method | `sys_getRunSavePoint({ pauseMenu = false } = {})` |  |
 | sys_resumeCombatCheckpoint | method | `sys_resumeCombatCheckpoint()` |  |
 | sys_validateRunStatePayload | method | `sys_validateRunStatePayload(state)` |  |
@@ -103,7 +105,8 @@
 | sys_commitWorkshopPurchase | method | `sys_commitWorkshopPurchase(operation = {})` |  |
 | sys_discardWorkshopPurchase | method | `sys_discardWorkshopPurchase(operationId)` |  |
 | sys_applyWorkshopPurchaseJournal | method | `sys_applyWorkshopPurchaseJournal(checkpointState)` |  |
-| sys_saveRunState | method | `sys_saveRunState(options)` | ⚠️ 巨型函数，见 @section 导航 |
+| _sys_saveLauncherAtCombatCheckpoint | method | `_sys_saveLauncherAtCombatCheckpoint({ runeLoadoutBefore, potionAlchemyBefore, equippedSkillsBefore })` |  |
+| sys_saveRunState | method | `sys_saveRunState(options = {})` |  |
 | sys_clearRunState | method | `sys_clearRunState()` |  |
 | sys_hasRunState | method | `sys_hasRunState()` |  |
 | sys_loadRunState | method | `sys_loadRunState()` | ⚠️ 巨型函数，见 @section 导航 |
@@ -156,19 +159,6 @@
 | `@section:resolver_reward_animation` | 奖励动画与延迟续接 |
 | `@section:resolver_reward_routes` | 各奖励类型提交路由 |
 
-### sys_saveRunState
-
-> 定位：`grep -n '@section:节点名'` 跳转到对应节点
-
-| 节点标记 | 说明 |
-|----------|------|
-| `@section:save_checkpoint_guard` | 安全点与恢复写守卫 |
-| `@section:save_enemy_snapshot` | 敌人与碰撞状态快照 |
-| `@section:save_board_snapshot` | 确定性钉盘几何快照 |
-| `@section:save_queue_snapshot` | 弹珠与弹药队列快照 |
-| `@section:save_state_payload` | 版本化运行态载荷 |
-| `@section:save_atomic_commit` | 原子写入与结果反馈 |
-
 ### sys_loadRunState
 
 > 定位：`grep -n '@section:节点名'` 跳转到对应节点
@@ -183,3 +173,15 @@
 | `@section:load_board_hydration` | 弹珠与确定性钉盘重建 |
 | `@section:load_resume_route` | 安全点分流与界面恢复 |
 | `@section:load_failure_recovery` | 失败后二次重置清档 |
+
+
+## 其他 @section 标记
+
+| 节点标记 | 说明 |
+|----------|------|
+| `@section:save_checkpoint_guard` | 安全点与恢复写守卫 |
+| `@section:save_enemy_snapshot` | 敌人与碰撞状态快照 |
+| `@section:save_board_snapshot` | 确定性钉盘几何快照 |
+| `@section:save_queue_snapshot` | 弹珠与弹药队列快照 |
+| `@section:save_state_payload` | 版本化运行态载荷 |
+| `@section:save_atomic_commit` | 原子写入与结果反馈 |

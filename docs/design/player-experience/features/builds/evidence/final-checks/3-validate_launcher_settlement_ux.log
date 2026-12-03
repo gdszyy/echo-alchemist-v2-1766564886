@@ -1,0 +1,66 @@
+Launcher and settlement UX validation
+[ui_openRuneLauncher] ▶ 符文发射器打开 — 状态快照
+    game.phase         = gathering
+    isPCMode           = false
+    panel 存在         = true
+    panel.style.display= none
+    computed display   = flex
+    computed visibility= visible
+    computed opacity   = 1
+    computed z-index   = 300
+    classList          =
+    dataset            = {}
+    BoundingRect       = top:0.0 left:0.0 width:100.0 height:40.0
+    parentElement      = body
+    调用栈             =     at Object.ui_openRuneLauncher (file:///C:/Users/Administrator/.codex/worktrees/feature-builds/echo-alchemist-v2-1766564886/src/ui/rune_launcher.js:210:48) |     at file:///C:/Users/Administrator/.codex/worktrees/feature-builds/echo-alchemist-v2-1766564886/tests/validate_launcher_settlement_ux.mjs:342:14 |     at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+[ui_closeRuneLauncher] 关闭符文发射器，调用栈: Error
+    at Object.ui_closeRuneLauncher (file:///C:/Users/Administrator/.codex/worktrees/feature-builds/echo-alchemist-v2-1766564886/src/ui/rune_launcher.js:351:60)
+    at file:///C:/Users/Administrator/.codex/worktrees/feature-builds/echo-alchemist-v2-1766564886/src/ui/rune_launcher.js:229:36
+    at FakeElement.dispatch (file:///C:/Users/Administrator/.codex/worktrees/feature-builds/echo-alchemist-v2-1766564886/tests/validate_launcher_settlement_ux.mjs:97:64)
+    at file:///C:/Users/Administrator/.codex/worktrees/feature-builds/echo-alchemist-v2-1766564886/tests/validate_launcher_settlement_ux.mjs:348:7
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+[ui_closeRuneLauncher] 关闭符文发射器，调用栈: Error
+    at Object.ui_closeRuneLauncher (file:///C:/Users/Administrator/.codex/worktrees/feature-builds/echo-alchemist-v2-1766564886/src/ui/rune_launcher.js:351:60)
+    at file:///C:/Users/Administrator/.codex/worktrees/feature-builds/echo-alchemist-v2-1766564886/tests/validate_launcher_settlement_ux.mjs:351:14
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+[ui_closeRuneLauncher] 关闭符文发射器，调用栈: Error
+    at Object.ui_closeRuneLauncher (file:///C:/Users/Administrator/.codex/worktrees/feature-builds/echo-alchemist-v2-1766564886/src/ui/rune_launcher.js:351:60)
+    at file:///C:/Users/Administrator/.codex/worktrees/feature-builds/echo-alchemist-v2-1766564886/tests/validate_launcher_settlement_ux.mjs:393:23
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+[ui_openRuneLauncher] ▶ 符文发射器打开 — 状态快照
+    game.phase         = gathering
+    isPCMode           = true
+    panel 存在         = true
+    panel.style.display= flex
+    computed display   = flex
+    computed visibility= visible
+    computed opacity   = 1
+    computed z-index   = 300
+    classList          =
+    dataset            = {}
+    BoundingRect       = top:0.0 left:0.0 width:100.0 height:40.0
+    parentElement      = body
+    调用栈             =     at Object.ui_openRuneLauncher (file:///C:/Users/Administrator/.codex/worktrees/feature-builds/echo-alchemist-v2-1766564886/src/ui/rune_launcher.js:210:48) |     at file:///C:/Users/Administrator/.codex/worktrees/feature-builds/echo-alchemist-v2-1766564886/tests/validate_launcher_settlement_ux.mjs:435:16 |     at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+[ui_openRuneLauncher] ▶ 符文发射器打开 — 状态快照
+    game.phase         = gathering
+    isPCMode           = false
+    panel 存在         = true
+    panel.style.display= none
+    computed display   = flex
+    computed visibility= visible
+    computed opacity   = 1
+    computed z-index   = 300
+    classList          =
+    dataset            = {}
+    BoundingRect       = top:0.0 left:0.0 width:100.0 height:40.0
+    parentElement      = body
+    调用栈             =     at Object.ui_openRuneLauncher (file:///C:/Users/Administrator/.codex/worktrees/feature-builds/echo-alchemist-v2-1766564886/src/ui/rune_launcher.js:210:48) |     at file:///C:/Users/Administrator/.codex/worktrees/feature-builds/echo-alchemist-v2-1766564886/tests/validate_launcher_settlement_ux.mjs:474:20 |     at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+Result: 76/76 passed
+
+STDERR
+(node:71788) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///C:/Users/Administrator/.codex/worktrees/feature-builds/echo-alchemist-v2-1766564886/src/config.js is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to \\?\C:\Users\Administrator\.codex\worktrees\feature-builds\echo-alchemist-v2-1766564886\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+[enemy_visual_assets] manifest 加载失败，使用内嵌默认值: Failed to parse URL from assets/sprites/enemies/enemy_sprite_manifest.json
+(node:71788) ExperimentalWarning: localStorage is not available because --localstorage-file was not provided.

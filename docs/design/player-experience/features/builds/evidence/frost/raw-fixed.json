@@ -1,0 +1,533 @@
+{
+  "runtime": "v26.2.0",
+  "parameters": {
+    "requiredBounces": 5,
+    "radius": 80,
+    "tempDrop": 10,
+    "damageRatio": 0.3
+  },
+  "cases": [
+    {
+      "type": "normal",
+      "route": "projectile",
+      "initial": {
+        "hp": 8,
+        "active": true,
+        "relicMark": "relic"
+      },
+      "contacts": [
+        {
+          "id": "target",
+          "hpAfter": -27,
+          "bounceCount": 1
+        }
+      ],
+      "novaCalls": [],
+      "events": [
+        {
+          "name": "damage:dealt",
+          "enemy": "target",
+          "amount": 35,
+          "killed": true,
+          "shotId": "fixture-shot"
+        },
+        {
+          "name": "round:start_reward_queued",
+          "reward": "relic",
+          "pendingCount": 1
+        },
+        {
+          "name": "enemy:killed",
+          "enemy": "target",
+          "shotId": "fixture-shot"
+        }
+      ],
+      "logs": [],
+      "after": {
+        "hp": -27,
+        "active": false,
+        "temp": 0,
+        "score": 120,
+        "scoreMultiplier": 1.2,
+        "runRuneFragmentsGained": 1,
+        "runKillCount": 1,
+        "runewordKillCount": 1,
+        "runDamageTotal": 35,
+        "runeLootItems": [
+          {
+            "runeId": "rune_pyro_1",
+            "level": 1,
+            "sourceAffix": "runeBearer"
+          }
+        ],
+        "pendingRoundStartRewards": [
+          {
+            "id": "run-0-round-5-reward-1",
+            "type": "relic",
+            "source": "enemy_drop",
+            "round": 5,
+            "enemyType": "normal",
+            "enemyMaxHp": 120,
+            "sourceRelicId": null,
+            "sourceRelicName": null,
+            "packId": "mixed",
+            "marbleTypes": null,
+            "fragmentAmount": 0,
+            "dropX": 805,
+            "dropY": 140,
+            "lootItemId": "25rcyk5rc"
+          }
+        ],
+        "fieldLootItems": 1,
+        "bossDefeatedLog": [],
+        "postBossMultiplier": 1,
+        "postBossSurgeRoundsLeft": 0,
+        "nextBossRound": 5,
+        "nextBossDueAtRound12": null
+      }
+    },
+    {
+      "type": "normal",
+      "route": "frost_nova",
+      "initial": {
+        "hp": 8,
+        "active": true,
+        "relicMark": "relic"
+      },
+      "contacts": [
+        {
+          "id": "anchor-1",
+          "hpAfter": 465,
+          "targetHpAfter": 8,
+          "bounceCount": 1
+        },
+        {
+          "id": "anchor-2",
+          "hpAfter": 465,
+          "targetHpAfter": 8,
+          "bounceCount": 2
+        },
+        {
+          "id": "anchor-3",
+          "hpAfter": 465,
+          "targetHpAfter": 8,
+          "bounceCount": 3
+        },
+        {
+          "id": "anchor-4",
+          "hpAfter": 465,
+          "targetHpAfter": 8,
+          "bounceCount": 4
+        },
+        {
+          "id": "anchor-5",
+          "hpAfter": 454.5,
+          "targetHpAfter": -2.5,
+          "bounceCount": 5
+        }
+      ],
+      "novaCalls": [
+        {
+          "center": {
+            "x": 737,
+            "y": 140
+          },
+          "radius": 80,
+          "distance": 68,
+          "depth": 0,
+          "bounceCount": 5,
+          "targetHpBefore": 8,
+          "requestedDamage": 10,
+          "targetHpAfter": -2.5
+        }
+      ],
+      "events": [
+        {
+          "name": "damage:dealt",
+          "enemy": "anchor-1",
+          "amount": 35,
+          "killed": false,
+          "shotId": "fixture-shot"
+        },
+        {
+          "name": "damage:dealt",
+          "enemy": "anchor-2",
+          "amount": 35,
+          "killed": false,
+          "shotId": "fixture-shot"
+        },
+        {
+          "name": "damage:dealt",
+          "enemy": "anchor-3",
+          "amount": 35,
+          "killed": false,
+          "shotId": "fixture-shot"
+        },
+        {
+          "name": "damage:dealt",
+          "enemy": "anchor-4",
+          "amount": 35,
+          "killed": false,
+          "shotId": "fixture-shot"
+        },
+        {
+          "name": "damage:dealt",
+          "enemy": "anchor-5",
+          "amount": 35,
+          "killed": false,
+          "shotId": "fixture-shot"
+        },
+        {
+          "name": "round:start_reward_queued",
+          "reward": "relic",
+          "pendingCount": 1
+        },
+        {
+          "name": "enemy:killed",
+          "enemy": "target",
+          "shotId": null
+        }
+      ],
+      "logs": [],
+      "after": {
+        "hp": -2.5,
+        "active": false,
+        "temp": -10,
+        "score": 120,
+        "scoreMultiplier": 1.2,
+        "runRuneFragmentsGained": 1,
+        "runKillCount": 1,
+        "runewordKillCount": 1,
+        "runDamageTotal": 196,
+        "runeLootItems": [
+          {
+            "runeId": "rune_pyro_1",
+            "level": 1,
+            "sourceAffix": "runeBearer"
+          }
+        ],
+        "pendingRoundStartRewards": [
+          {
+            "id": "run-0-round-5-reward-1",
+            "type": "relic",
+            "source": "enemy_drop",
+            "round": 5,
+            "enemyType": "normal",
+            "enemyMaxHp": 120,
+            "sourceRelicId": null,
+            "sourceRelicName": null,
+            "packId": "mixed",
+            "marbleTypes": null,
+            "fragmentAmount": 0,
+            "dropX": 805,
+            "dropY": 140,
+            "lootItemId": "25rcyk5rc"
+          }
+        ],
+        "fieldLootItems": 1,
+        "bossDefeatedLog": [],
+        "postBossMultiplier": 1,
+        "postBossSurgeRoundsLeft": 0,
+        "nextBossRound": 5,
+        "nextBossDueAtRound12": null
+      }
+    },
+    {
+      "type": "boss",
+      "route": "projectile",
+      "initial": {
+        "hp": 8,
+        "active": true,
+        "relicMark": null
+      },
+      "contacts": [
+        {
+          "id": "target",
+          "hpAfter": -27,
+          "bounceCount": 1
+        }
+      ],
+      "novaCalls": [],
+      "events": [
+        {
+          "name": "damage:dealt",
+          "enemy": "target",
+          "amount": 35,
+          "killed": true,
+          "shotId": "fixture-shot"
+        },
+        {
+          "name": "enemy:killed",
+          "enemy": "target",
+          "shotId": "fixture-shot"
+        },
+        {
+          "name": "boss:defeated",
+          "enemy": "target",
+          "bossId": "ignis"
+        }
+      ],
+      "logs": [
+        "[DifficultyBalance] 首领击杀，战后高压因子激活: x1.3，持续3回合，双词缀精英概率提升25%",
+        "[BossSchedule] 首领击杀用时 0 回合，延期 2 回合",
+        "[BossSchedule] 首领 #2 预定在 Round 12（段落: 持续压力段）"
+      ],
+      "after": {
+        "hp": -27,
+        "active": false,
+        "temp": 0,
+        "score": 120,
+        "scoreMultiplier": 1.2,
+        "runRuneFragmentsGained": 8,
+        "runKillCount": 1,
+        "runewordKillCount": 1,
+        "runDamageTotal": 35,
+        "runeLootItems": [
+          {
+            "runeId": "rune_pyro_1",
+            "level": 2
+          },
+          {
+            "runeId": "rune_pyro_1",
+            "level": 2
+          },
+          {
+            "runeId": "rune_pyro_1",
+            "level": 1
+          }
+        ],
+        "pendingRoundStartRewards": [],
+        "fieldLootItems": 0,
+        "bossDefeatedLog": [
+          {
+            "bossId": "ignis",
+            "bossName": "熔炉守卫·伊格尼斯",
+            "round": 5,
+            "isBigBoss": false
+          }
+        ],
+        "postBossMultiplier": 1.3,
+        "postBossSurgeRoundsLeft": 3,
+        "nextBossRound": 12,
+        "nextBossDueAtRound12": true
+      }
+    },
+    {
+      "type": "boss",
+      "route": "frost_nova",
+      "initial": {
+        "hp": 8,
+        "active": true,
+        "relicMark": null
+      },
+      "contacts": [
+        {
+          "id": "anchor-1",
+          "hpAfter": 465,
+          "targetHpAfter": 8,
+          "bounceCount": 1
+        },
+        {
+          "id": "anchor-2",
+          "hpAfter": 465,
+          "targetHpAfter": 8,
+          "bounceCount": 2
+        },
+        {
+          "id": "anchor-3",
+          "hpAfter": 465,
+          "targetHpAfter": 8,
+          "bounceCount": 3
+        },
+        {
+          "id": "anchor-4",
+          "hpAfter": 465,
+          "targetHpAfter": 8,
+          "bounceCount": 4
+        },
+        {
+          "id": "anchor-5",
+          "hpAfter": 454.5,
+          "targetHpAfter": -2.5,
+          "bounceCount": 5
+        }
+      ],
+      "novaCalls": [
+        {
+          "center": {
+            "x": 737,
+            "y": 140
+          },
+          "radius": 80,
+          "distance": 68,
+          "depth": 0,
+          "bounceCount": 5,
+          "targetHpBefore": 8,
+          "requestedDamage": 10,
+          "targetHpAfter": -2.5
+        }
+      ],
+      "events": [
+        {
+          "name": "damage:dealt",
+          "enemy": "anchor-1",
+          "amount": 35,
+          "killed": false,
+          "shotId": "fixture-shot"
+        },
+        {
+          "name": "damage:dealt",
+          "enemy": "anchor-2",
+          "amount": 35,
+          "killed": false,
+          "shotId": "fixture-shot"
+        },
+        {
+          "name": "damage:dealt",
+          "enemy": "anchor-3",
+          "amount": 35,
+          "killed": false,
+          "shotId": "fixture-shot"
+        },
+        {
+          "name": "damage:dealt",
+          "enemy": "anchor-4",
+          "amount": 35,
+          "killed": false,
+          "shotId": "fixture-shot"
+        },
+        {
+          "name": "damage:dealt",
+          "enemy": "anchor-5",
+          "amount": 35,
+          "killed": false,
+          "shotId": "fixture-shot"
+        },
+        {
+          "name": "enemy:killed",
+          "enemy": "target",
+          "shotId": null
+        },
+        {
+          "name": "boss:defeated",
+          "enemy": "target",
+          "bossId": "ignis"
+        }
+      ],
+      "logs": [
+        "[DifficultyBalance] 首领击杀，战后高压因子激活: x1.3，持续3回合，双词缀精英概率提升25%",
+        "[BossSchedule] 首领击杀用时 0 回合，延期 2 回合",
+        "[BossSchedule] 首领 #2 预定在 Round 12（段落: 持续压力段）"
+      ],
+      "after": {
+        "hp": -2.5,
+        "active": false,
+        "temp": -10,
+        "score": 120,
+        "scoreMultiplier": 1.2,
+        "runRuneFragmentsGained": 8,
+        "runKillCount": 1,
+        "runewordKillCount": 1,
+        "runDamageTotal": 196,
+        "runeLootItems": [
+          {
+            "runeId": "rune_pyro_1",
+            "level": 2
+          },
+          {
+            "runeId": "rune_pyro_1",
+            "level": 2
+          },
+          {
+            "runeId": "rune_pyro_1",
+            "level": 1
+          }
+        ],
+        "pendingRoundStartRewards": [],
+        "fieldLootItems": 0,
+        "bossDefeatedLog": [
+          {
+            "bossId": "ignis",
+            "bossName": "熔炉守卫·伊格尼斯",
+            "round": 5,
+            "isBigBoss": false
+          }
+        ],
+        "postBossMultiplier": 1.3,
+        "postBossSurgeRoundsLeft": 3,
+        "nextBossRound": 12,
+        "nextBossDueAtRound12": true
+      }
+    }
+  ],
+  "edgeCases": [
+    {
+      "withMortalBurst": false,
+      "clearCount": 1,
+      "killed": [
+        "victim"
+      ],
+      "hits": [
+        {
+          "amount": 11.5,
+          "attribute": "cryo",
+          "type": "main",
+          "shotId": null
+        }
+      ],
+      "shockwaves": [
+        "#06b6d4",
+        "#06b6d4"
+      ],
+      "deathEffects": [
+        "victim"
+      ],
+      "score": 120,
+      "runRuneFragmentsGained": 1,
+      "runKillCount": 1,
+      "pendingRewards": 1,
+      "runeDrops": 1,
+      "projectileDestroyed": true
+    },
+    {
+      "withMortalBurst": true,
+      "clearCount": 1,
+      "killed": [
+        "victim",
+        "neighbor"
+      ],
+      "hits": [
+        {
+          "amount": 11.5,
+          "attribute": "cryo",
+          "type": "main",
+          "shotId": null
+        },
+        {
+          "amount": 10.5,
+          "attribute": "cryo",
+          "type": "main",
+          "shotId": null
+        }
+      ],
+      "shockwaves": [
+        "#06b6d4",
+        "#fb923c",
+        "#b91c1c",
+        "#fb923c",
+        "#b91c1c",
+        "#06b6d4"
+      ],
+      "deathEffects": [
+        "victim",
+        "neighbor"
+      ],
+      "score": 264,
+      "runRuneFragmentsGained": 2,
+      "runKillCount": 2,
+      "pendingRewards": 2,
+      "runeDrops": 2,
+      "projectileDestroyed": true
+    }
+  ]
+}

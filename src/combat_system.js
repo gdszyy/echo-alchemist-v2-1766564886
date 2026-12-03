@@ -4544,209 +4544,8 @@ export const combat_system = {
              }
         }
 
-        if (killed) { 
-            this.spawn_addScore(enemy.maxHp, enemy);
-
-            // [打击感] 击杀震动：伤害越高震幅越大，按敌人类型分级加成
-            if (typeof this.triggerScreenShake === 'function') {
-                // 基础震幅 = 伤害 / maxHp 的对数映射，上限 20px
-                const dmgRatio = Math.min(1, actualDmg / Math.max(1, enemy.maxHp));
-                const baseShake = 4 + dmgRatio * 16; // 4~20px
-                let killShake;
-                if (enemy.type === 'boss') {
-                    killShake = baseShake * 3.5;   // Boss 击杀：最强
-                } else if (enemy.type === 'elite') {
-                    killShake = baseShake * 2.0;   // 精英击杀
-                } else {
-                    killShake = baseShake * 1.2;   // 普通击杀
-                }
-                this.triggerScreenShake(Math.min(killShake, 40));
-            }
-            
-            // [词条 Hook] 嗜血初锋 (bloodthirst_growth)
-            // runewordKillCount 跨回合持久，仅在 sys_resetGame 中重置（每局一次）
-            if (this.activeRunewordEffects && this.activeRunewordEffects['bloodthirst_growth']) {
-                this.runewordKillCount = (this.runewordKillCount || 0) + 1;
-            }
-            
-            // 事件总线广播敌人死亡
-            eventBus.emit(EVENT_TYPES.COMBAT_ENEMY_KILLED, {
-                enemy: enemy,
-                maxHp: enemy.maxHp,
-                shotId: shotId
-            });
-
-            // --- [遗物 Hook] 殒命爆裂 (mortal_burst) ---
-            // 击杀时在敌人位置爆炸，对附近敌人造成 max(2, maxHp*10%) 的固定真实伤害
-            if (this.ownedRelics && this.ownedRelics.includes('mortal_burst') && !enemy._mortalBurstTriggered) {
-                enemy._mortalBurstTriggered = true; // 防止穿透/AOE 链反应触发死循环
-                const relicBudget = CONFIG.performance[this.perfQualityLevel || 'high'];
-                this._relicCombatCinematicFrames = Math.max(
-                    this._relicCombatCinematicFrames || 0,
-                    Math.ceil((relicBudget.relicCinematicDelayMs || 300) / 16.67)
-                );
-                this.isVisualEffectActive = true;
-                const burstDmg = Math.max(2, Math.floor((enemy.maxHp || 0) * 0.10));
-                const burstRadius = Math.max(60, (enemy.width || 40) * 2);
-                const cx = enemy.pos.x;
-                const cy = enemy.pos.y;
-
-                // 殒命爆裂特效：橙红爆炸主题，体现尸体爆炸的暴烈感
-                // 1. 中心火焰波扩散（FireWave 橙红）
-                // @perf-impact: 遗物击杀动画（殒命爆裂）- FireWave/粒子经 CONFIG.performance 三档预算限流
-                if (this.fireWaves && this.fireWaves.length < (relicBudget.waveLimit || 0)) {
-                    this.fireWaves.push(new FireWave(cx, cy));
-                }
-                // 2. 双层冲击波（橙 → 深红，表现爆炸冲击与火焰余波）
-                if (typeof this.spawn_createShockwave === 'function') {
-                    this.spawn_createShockwave(cx, cy, '#fb923c');
-                    setTimeout(() => { if (this.spawn_createShockwave) this.spawn_createShockwave(cx, cy, '#b91c1c'); }, 100);
-                }
-                this.combat_applyExplosionKnockback(cx, cy, burstRadius, 13);
-                // 3. 大量橙红 ember 余烬粒子（焦碎感）
-                const emberCount = Math.max(3, Math.floor((relicBudget.relicCinematicSparkCount || 0) * 0.8));
-                for (let i = 0; i < emberCount; i++) {
-                    if (typeof this.spawn_createParticle === 'function') {
-                        const p = this.spawn_createParticle(cx + (Math.random() - 0.5) * 20, cy + (Math.random() - 0.5) * 15, i % 3 === 0 ? '#fbbf24' : '#fb923c', 'ember');
-                        if (p) { p.vel.x = (Math.random() - 0.5) * 3; p.vel.y = -(Math.random() * 3.5 + 0.5); }
-                    }
-                }
-                // 4. spark 碎片（爆炸飞溅）
-                const shardCount = Math.max(2, Math.floor((relicBudget.relicCinematicSparkCount || 0) * 0.6));
-                for (let i = 0; i < shardCount; i++) {
-                    if (typeof this.spawn_createParticle === 'function') {
-                        this.spawn_createParticle(cx, cy, i % 2 === 0 ? '#f97316' : '#fcd34d', 'spark');
-                    }
-                }
-                // 5. 浮动文字：骷髅 + 伤害（体现"殒命"主题）
-                if (typeof this.spawn_createFloatingText === 'function') {
-                    this.spawn_createFloatingText(cx, cy - 28, `💀 爆裂 ${burstDmg}`, '#fb923c');
-                }
-
-                for (const other of this.enemies) {
-                    if (!other || !other.active || other === enemy) continue;
-                    const dx = (other.pos.x - cx);
-                    const dy = (other.pos.y - cy);
-                    if (dx * dx + dy * dy <= burstRadius * burstRadius) {
-                        const aoeResult = other.takeDamage(burstDmg);
-                        const aoeHpDamage = aoeResult.hpDamage ?? aoeResult.actualDamage ?? 0;
-                        if (aoeHpDamage > 0 && typeof this.spawn_createExplosionHitGust === 'function') {
-                            this.spawn_createExplosionHitGust(other, cx, cy, {
-                                color: '#dc2626',
-                                emberColor: '#fb923c',
-                                intensity: 1.15,
-                            });
-                        }
-                        if (aoeResult && aoeResult.killed) this.spawn_addScore(other.maxHp, other);
-                    }
-                }
-            }
-
-            // [新增] 子剑回收逻辑：如果敌人被杀，插在上面的子剑需要回收
-            if (enemy.stuckSwords && enemy.stuckSwords.length > 0) {
-                enemy.stuckSwords.forEach(sword => {
-                    if (sword.active) {
-                        // 寻找回收目标
-                        let recallTarget = null;
-                        // 寻找母剑是否还插在某个敌人身上
-                        const motherBladeMarker = this.sonSwords.find(s => s.mother === sword.mother && s.isMotherBlade && s.state === 'stuck' && s.active);
-                        if (motherBladeMarker) {
-                            recallTarget = motherBladeMarker.pos;
-                        } else {
-                            // 母剑不存在或未插在敌人身上，回到玩家位置（[emitter-port] 对齐到素材上沿发射口）
-                            recallTarget = { x: this.width / 2, y: this.height - 102 };
-                        }
-                        sword.triggerRecall(recallTarget);
-                    }
-                });
-                enemy.stuckSwords = [];
-            }
-
-            // ============================================================
-            // [分级死亡特效系统] v2 - 区分普通/精英/Boss，支持冰冻/燃烧状态
-            // ============================================================
-            this._triggerDeathFX(enemy, shotId);
-            const activeCount = typeof this.calc_countActiveCombatEnemies === 'function'
-                ? this.calc_countActiveCombatEnemies({ includePendingBoss: true })
-                : this.enemies.filter(e => e.active && (!this.phase_isEnemyClearable || this.phase_isEnemyClearable(e))).length;
-            if(activeCount === 0) {
-                this.data_clearProjectiles(); 
-                if (this.isEnemyTurn) {
-                    console.error(">>> [BUG] 严重错误：在清理子弹时，isEnemyTurn 竟然是 TRUE！");
-                }
-            }
-            if (enemy.type === 'boss') {
-                // 广播 Boss 被击杀事件
-                eventBus.emit(EVENT_TYPES.BOSS_DEFEATED, {
-                    boss: enemy,
-                    bossId: enemy.bossType,
-                    bossName: enemy.bossName,
-                    round: this.round
-                });
-
-                // [新增] Boss 死亡丰厚掉落：必定掉落 3 个符文
-                // 读取当前 Boss 的主题权重配置（如果有）
-                const bossThemeWeights = (enemy.bossConfig && enemy.bossConfig.themeWeights)
-                    ? enemy.bossConfig.themeWeights
-                    : {};
-
-// @section:damage_dda_feedback - 动态难度调整（DDA）数据采集
-
-                // 掉落 1：必定 Lv2 + 主题权重（主题符文）
-                const drop1 = loot_calcRuneDrop(this, { forcedLevel: 2, themeWeights: bossThemeWeights });
-                if (drop1.runeId) {
-                    const loot1 = new RuneLoot(enemy.pos.x - 20, enemy.pos.y, drop1.runeId);
-                    loot1.level = drop1.level;
-                    this.runeLootItems.push(loot1);
-                }
-
-                // 掉落 2：20% 概率 Lv2，否则 Lv1（智能掉落）
-                const forcedLevel2 = Math.random() < 0.20 ? 2 : 1;
-                const drop2 = loot_calcRuneDrop(this, { forcedLevel: forcedLevel2 });
-                if (drop2.runeId) {
-                    const loot2 = new RuneLoot(enemy.pos.x, enemy.pos.y, drop2.runeId);
-                    loot2.level = drop2.level;
-                    this.runeLootItems.push(loot2);
-                }
-
-                // 掉落 3：标准掉落（无 overrideOptions）
-                const drop3 = loot_calcRuneDrop(this);
-                if (drop3.runeId) {
-                    const loot3 = new RuneLoot(enemy.pos.x + 20, enemy.pos.y, drop3.runeId);
-                    loot3.level = drop3.level;
-                    this.runeLootItems.push(loot3);
-                }
-            } else {
-                // 普通敌人：[符文掉落] 三因子动态掉落率公式
-                // 因子1：基础掉落率（随回合数线性增长，上限 40%）
-                const BaseDropRate = Math.min(0.05 + (this.round / 10) * 0.05, 0.40);
-                // 因子2：敌人数量修正（敌人越多，单个掉落率越低）
-                const spawnedEnemiesInRound = this.spawnedEnemiesInRound || Math.max(1, this.enemies.length);
-                const EnemyModifier = Math.max(0.3, 1.0 / Math.sqrt(spawnedEnemiesInRound));
-                // 因子3：背包与网格占用率衰减（防溢出机制）
-                const MAX_RUNE_CAPACITY = 20;
-                const runesInGrid = (this.runeGrid || []).filter(r => r !== null).length;
-                const OccupancyPenalty = Math.max(0.2, 1.0 - (this.runeInventory.length + runesInGrid) / MAX_RUNE_CAPACITY);
-                // 最终掉落率
-                const FinalDropRate = BaseDropRate * EnemyModifier * OccupancyPenalty;
-                const enemyAffixes = enemy.affixes || [];
-                const runeDropAffix = enemyAffixes.includes('adaptiveRune')
-                    ? 'adaptiveRune'
-                    : (enemyAffixes.includes('runeBearer') ? 'runeBearer' : null);
-                if (runeDropAffix || Math.random() < FinalDropRate) {
-                    const adaptiveElement = runeDropAffix === 'adaptiveRune' && typeof enemy._getAdaptiveRuneDropElement === 'function'
-                        ? enemy._getAdaptiveRuneDropElement()
-                        : null;
-                    const dropResult = loot_calcRuneDrop(this, adaptiveElement ? { forcedElement: adaptiveElement } : {});
-                    if (dropResult.runeId) {
-                        const loot = new RuneLoot(enemy.pos.x, enemy.pos.y, dropResult.runeId);
-                        loot.level = dropResult.level;
-                        loot.sourceAffix = runeDropAffix;
-                        loot.sourceElement = adaptiveElement;
-                        this.runeLootItems.push(loot);
-                    }
-                }
-            }
+        if (killed) {
+            this.combat_finalizeEnemyKill(enemy, actualDmg, shotId);
         }
         
         // 爆炸逻辑 (保留并增强视觉)
@@ -4838,6 +4637,218 @@ export const combat_system = {
             });
         }
         return damageResult;
+    },
+
+    // @perf-impact: 冰霜新星击杀复用现有死亡特效与遗物粒子预算，仅在击杀时触发。
+    combat_finalizeEnemyKill(enemy, hpDamage, shotId = null, isRelicChainKill = false) {
+        // 调用者持有本次伤害的致命结果。此处只处理死亡后的结算。
+        this.spawn_addScore(enemy.maxHp, enemy);
+
+        // [打击感] 击杀震动：伤害越高震幅越大，按敌人类型分级加成
+        if (typeof this.triggerScreenShake === 'function') {
+            // 基础震幅 = 伤害 / maxHp 的对数映射，上限 20px
+            const dmgRatio = Math.min(1, hpDamage / Math.max(1, enemy.maxHp));
+            const baseShake = 4 + dmgRatio * 16; // 4~20px
+            let killShake;
+            if (enemy.type === 'boss') {
+                killShake = baseShake * 3.5;   // Boss 击杀：最强
+            } else if (enemy.type === 'elite') {
+                killShake = baseShake * 2.0;   // 精英击杀
+            } else {
+                killShake = baseShake * 1.2;   // 普通击杀
+            }
+            this.triggerScreenShake(Math.min(killShake, 40));
+        }
+
+        // [词条 Hook] 嗜血初锋 (bloodthirst_growth)
+        // runewordKillCount 跨回合持久，仅在 sys_resetGame 中重置（每局一次）
+        if (this.activeRunewordEffects && this.activeRunewordEffects['bloodthirst_growth']) {
+            this.runewordKillCount = (this.runewordKillCount || 0) + 1;
+        }
+
+        // 事件总线广播敌人死亡
+        eventBus.emit(EVENT_TYPES.COMBAT_ENEMY_KILLED, {
+            enemy: enemy,
+            maxHp: enemy.maxHp,
+            shotId: shotId
+        });
+
+        // --- [遗物 Hook] 殒命爆裂 (mortal_burst) ---
+        // 击杀时在敌人位置爆炸，对附近敌人造成 max(2, maxHp*10%) 的固定真实伤害
+        if (this.ownedRelics && this.ownedRelics.includes('mortal_burst') && !enemy._mortalBurstTriggered) {
+            enemy._mortalBurstTriggered = true; // 防止穿透/AOE 链反应触发死循环
+            const relicBudget = CONFIG.performance[this.perfQualityLevel || 'high'];
+            this._relicCombatCinematicFrames = Math.max(
+                this._relicCombatCinematicFrames || 0,
+                Math.ceil((relicBudget.relicCinematicDelayMs || 300) / 16.67)
+            );
+            this.isVisualEffectActive = true;
+            const burstDmg = Math.max(2, Math.floor((enemy.maxHp || 0) * 0.10));
+            const burstRadius = Math.max(60, (enemy.width || 40) * 2);
+            const cx = enemy.pos.x;
+            const cy = enemy.pos.y;
+
+            // 殒命爆裂特效：橙红爆炸主题，体现尸体爆炸的暴烈感
+            // 1. 中心火焰波扩散（FireWave 橙红）
+            // @perf-impact: 遗物击杀动画（殒命爆裂）- FireWave/粒子经 CONFIG.performance 三档预算限流
+            if (this.fireWaves && this.fireWaves.length < (relicBudget.waveLimit || 0)) {
+                this.fireWaves.push(new FireWave(cx, cy));
+            }
+            // 2. 双层冲击波（橙 → 深红，表现爆炸冲击与火焰余波）
+            if (typeof this.spawn_createShockwave === 'function') {
+                this.spawn_createShockwave(cx, cy, '#fb923c');
+                setTimeout(() => { if (this.spawn_createShockwave) this.spawn_createShockwave(cx, cy, '#b91c1c'); }, 100);
+            }
+            this.combat_applyExplosionKnockback(cx, cy, burstRadius, 13);
+            // 3. 大量橙红 ember 余烬粒子（焦碎感）
+            const emberCount = Math.max(3, Math.floor((relicBudget.relicCinematicSparkCount || 0) * 0.8));
+            for (let i = 0; i < emberCount; i++) {
+                if (typeof this.spawn_createParticle === 'function') {
+                    const p = this.spawn_createParticle(cx + (Math.random() - 0.5) * 20, cy + (Math.random() - 0.5) * 15, i % 3 === 0 ? '#fbbf24' : '#fb923c', 'ember');
+                    if (p) { p.vel.x = (Math.random() - 0.5) * 3; p.vel.y = -(Math.random() * 3.5 + 0.5); }
+                }
+            }
+            // 4. spark 碎片（爆炸飞溅）
+            const shardCount = Math.max(2, Math.floor((relicBudget.relicCinematicSparkCount || 0) * 0.6));
+            for (let i = 0; i < shardCount; i++) {
+                if (typeof this.spawn_createParticle === 'function') {
+                    this.spawn_createParticle(cx, cy, i % 2 === 0 ? '#f97316' : '#fcd34d', 'spark');
+                }
+            }
+            // 5. 浮动文字：骷髅 + 伤害（体现"殒命"主题）
+            if (typeof this.spawn_createFloatingText === 'function') {
+                this.spawn_createFloatingText(cx, cy - 28, `💀 爆裂 ${burstDmg}`, '#fb923c');
+            }
+
+            for (const other of this.enemies) {
+                if (!other || !other.active || other === enemy) continue;
+                const dx = (other.pos.x - cx);
+                const dy = (other.pos.y - cy);
+                if (dx * dx + dy * dy <= burstRadius * burstRadius) {
+                    const aoeResult = other.takeDamage(burstDmg);
+                    const aoeHpDamage = aoeResult.hpDamage ?? aoeResult.actualDamage ?? 0;
+                    if (aoeHpDamage > 0 && typeof this.spawn_createExplosionHitGust === 'function') {
+                        this.spawn_createExplosionHitGust(other, cx, cy, {
+                            color: '#dc2626',
+                            emberColor: '#fb923c',
+                            intensity: 1.15,
+                        });
+                    }
+                    if (aoeResult.killed) {
+                        this.combat_finalizeEnemyKill(other, aoeHpDamage, shotId, true);
+                    }
+                }
+            }
+        }
+
+        // [新增] 子剑回收逻辑：如果敌人被杀，插在上面的子剑需要回收
+        if (enemy.stuckSwords && enemy.stuckSwords.length > 0) {
+            enemy.stuckSwords.forEach(sword => {
+                if (sword.active) {
+                    // 寻找回收目标
+                    let recallTarget = null;
+                    // 寻找母剑是否还插在某个敌人身上
+                    const motherBladeMarker = this.sonSwords.find(s => s.mother === sword.mother && s.isMotherBlade && s.state === 'stuck' && s.active);
+                    if (motherBladeMarker) {
+                        recallTarget = motherBladeMarker.pos;
+                    } else {
+                        // 母剑不存在或未插在敌人身上，回到玩家位置（[emitter-port] 对齐到素材上沿发射口）
+                        recallTarget = { x: this.width / 2, y: this.height - 102 };
+                    }
+                    sword.triggerRecall(recallTarget);
+                }
+            });
+            enemy.stuckSwords = [];
+        }
+
+        // ============================================================
+        // [分级死亡特效系统] v2 - 区分普通/精英/Boss，支持冰冻/燃烧状态
+        // ============================================================
+        this._triggerDeathFX(enemy, shotId);
+        // 殒命爆裂可能清掉最后一批敌人，由最初的击杀统一清理弹丸。
+        if (!isRelicChainKill) {
+            const activeCount = typeof this.calc_countActiveCombatEnemies === 'function'
+                ? this.calc_countActiveCombatEnemies({ includePendingBoss: true })
+                : this.enemies.filter(e => e.active && (!this.phase_isEnemyClearable || this.phase_isEnemyClearable(e))).length;
+            if (activeCount === 0) {
+                this.data_clearProjectiles();
+                if (this.isEnemyTurn) {
+                    console.error(">>> [BUG] 严重错误：在清理子弹时，isEnemyTurn 竟然是 TRUE！");
+                }
+            }
+        }
+        if (enemy.type === 'boss') {
+            // 广播 Boss 被击杀事件
+            eventBus.emit(EVENT_TYPES.BOSS_DEFEATED, {
+                boss: enemy,
+                bossId: enemy.bossType,
+                bossName: enemy.bossName,
+                round: this.round
+            });
+
+            // [新增] Boss 死亡丰厚掉落：必定掉落 3 个符文
+            // 读取当前 Boss 的主题权重配置（如果有）
+            const bossThemeWeights = (enemy.bossConfig && enemy.bossConfig.themeWeights)
+                ? enemy.bossConfig.themeWeights
+                : {};
+
+            // @section:kill_rune_rewards - 符文掉落结算
+
+            // 掉落 1：必定 Lv2 + 主题权重（主题符文）
+            const drop1 = loot_calcRuneDrop(this, { forcedLevel: 2, themeWeights: bossThemeWeights });
+            if (drop1.runeId) {
+                const loot1 = new RuneLoot(enemy.pos.x - 20, enemy.pos.y, drop1.runeId);
+                loot1.level = drop1.level;
+                this.runeLootItems.push(loot1);
+            }
+
+            // 掉落 2：20% 概率 Lv2，否则 Lv1（智能掉落）
+            const forcedLevel2 = Math.random() < 0.20 ? 2 : 1;
+            const drop2 = loot_calcRuneDrop(this, { forcedLevel: forcedLevel2 });
+            if (drop2.runeId) {
+                const loot2 = new RuneLoot(enemy.pos.x, enemy.pos.y, drop2.runeId);
+                loot2.level = drop2.level;
+                this.runeLootItems.push(loot2);
+            }
+
+            // 掉落 3：标准掉落（无 overrideOptions）
+            const drop3 = loot_calcRuneDrop(this);
+            if (drop3.runeId) {
+                const loot3 = new RuneLoot(enemy.pos.x + 20, enemy.pos.y, drop3.runeId);
+                loot3.level = drop3.level;
+                this.runeLootItems.push(loot3);
+            }
+        } else {
+            // 普通敌人：[符文掉落] 三因子动态掉落率公式
+            // 因子1：基础掉落率（随回合数线性增长，上限 40%）
+            const BaseDropRate = Math.min(0.05 + (this.round / 10) * 0.05, 0.40);
+            // 因子2：敌人数量修正（敌人越多，单个掉落率越低）
+            const spawnedEnemiesInRound = this.spawnedEnemiesInRound || Math.max(1, this.enemies.length);
+            const EnemyModifier = Math.max(0.3, 1.0 / Math.sqrt(spawnedEnemiesInRound));
+            // 因子3：背包与网格占用率衰减（防溢出机制）
+            const MAX_RUNE_CAPACITY = 20;
+            const runesInGrid = (this.runeGrid || []).filter(r => r !== null).length;
+            const OccupancyPenalty = Math.max(0.2, 1.0 - (this.runeInventory.length + runesInGrid) / MAX_RUNE_CAPACITY);
+            // 最终掉落率
+            const FinalDropRate = BaseDropRate * EnemyModifier * OccupancyPenalty;
+            const enemyAffixes = enemy.affixes || [];
+            const runeDropAffix = enemyAffixes.includes('adaptiveRune')
+                ? 'adaptiveRune'
+                : (enemyAffixes.includes('runeBearer') ? 'runeBearer' : null);
+            if (runeDropAffix || Math.random() < FinalDropRate) {
+                const adaptiveElement = runeDropAffix === 'adaptiveRune' && typeof enemy._getAdaptiveRuneDropElement === 'function'
+                    ? enemy._getAdaptiveRuneDropElement()
+                    : null;
+                const dropResult = loot_calcRuneDrop(this, adaptiveElement ? { forcedElement: adaptiveElement } : {});
+                if (dropResult.runeId) {
+                    const loot = new RuneLoot(enemy.pos.x, enemy.pos.y, dropResult.runeId);
+                    loot.level = dropResult.level;
+                    loot.sourceAffix = runeDropAffix;
+                    loot.sourceElement = adaptiveElement;
+                    this.runeLootItems.push(loot);
+                }
+            }
+        }
     },
 
     // @perf-impact: Explosion knockback only iterates active enemies at explosion moments and updates visual offsets; no new particles or persistent physics state.
@@ -5266,8 +5277,8 @@ export const combat_system = {
                 const novaResult = ne.takeDamage(novaDmg);
                 const novaHpDamage = novaResult.hpDamage ?? novaResult.actualDamage ?? 0;
                 this.combat_recordDamage(novaHpDamage, 'cryo', 'main', null);
-                if (novaResult.killed && typeof this.spawn_addScore === 'function') {
-                    this.spawn_addScore(ne.maxHp, ne);
+                if (novaResult.killed) {
+                    this.combat_finalizeEnemyKill(ne, novaHpDamage);
                 }
             }
 

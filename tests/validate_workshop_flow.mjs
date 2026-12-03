@@ -562,8 +562,9 @@ function check(condition, message) {
     check(/workshop_handleSafeBoundary/.test(system), 'safe round boundary owns pending package choice');
     check(/id="workshop-hud"/.test(index), 'inline workshop HUD mount exists');
     check(/workshop_flow\.css/.test(index), 'workshop styles are loaded');
-    check(/投下 3 枚/.test(tutorial) && /编辑钉板/.test(tutorial),
-        'tutorial copy matches the actual choose/throw/edit actions');
+    check(/点盘面把青线移到/.test(tutorial) && /「投下 3 枚」/.test(tutorial)
+        && /data-workshop-action="edit">编辑钉板<\/button>/.test(workshopHud),
+        'first-throw guidance explains the aim and confirmation, and the workshop exposes its edit button');
     check(/对比并装填/.test(workshopHud) && !/选择旧弹并出战/.test(workshopHud),
         'settled old-ammo action names the real compare/emplace step');
 }

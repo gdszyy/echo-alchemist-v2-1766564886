@@ -1,0 +1,1465 @@
+{
+  "purpose": "构筑线交付：运行实现、自然观察与受控机械/同条件对照分开。所有原始负腿保留为历史，不宣称通过。",
+  "paths": [
+    {
+      "path": "evidence/add-desktop-edited.png",
+      "role": "截图证据",
+      "bytes": 144244
+    },
+    {
+      "path": "evidence/add-desktop-resumed.png",
+      "role": "截图证据",
+      "bytes": 133410
+    },
+    {
+      "path": "evidence/add-desktop.json",
+      "role": "原始或汇总证据",
+      "bytes": 13776
+    },
+    {
+      "path": "evidence/add-touch-edited.png",
+      "role": "截图证据",
+      "bytes": 60795
+    },
+    {
+      "path": "evidence/add-touch-resumed.png",
+      "role": "截图证据",
+      "bytes": 59877
+    },
+    {
+      "path": "evidence/add-touch.json",
+      "role": "原始或汇总证据",
+      "bytes": 14124
+    },
+    {
+      "path": "evidence/arrangement_ui_replay.py",
+      "role": "复现脚本",
+      "bytes": 15472
+    },
+    {
+      "path": "evidence/auto-desktop-edited.png",
+      "role": "截图证据",
+      "bytes": 135584
+    },
+    {
+      "path": "evidence/auto-desktop-resumed.png",
+      "role": "截图证据",
+      "bytes": 133364
+    },
+    {
+      "path": "evidence/auto-desktop.json",
+      "role": "原始或汇总证据",
+      "bytes": 12821
+    },
+    {
+      "path": "evidence/auto-touch-edited.png",
+      "role": "截图证据",
+      "bytes": 58945
+    },
+    {
+      "path": "evidence/auto-touch-resumed.png",
+      "role": "截图证据",
+      "bytes": 25706
+    },
+    {
+      "path": "evidence/auto-touch.json",
+      "role": "原始或汇总证据",
+      "bytes": 12999
+    },
+    {
+      "path": "evidence/desktop-axis-assembled.png",
+      "role": "截图证据",
+      "bytes": 142832
+    },
+    {
+      "path": "evidence/desktop-axis-chamber.png",
+      "role": "截图证据",
+      "bytes": 127135
+    },
+    {
+      "path": "evidence/desktop-axis-impact.png",
+      "role": "截图证据",
+      "bytes": 142558
+    },
+    {
+      "path": "evidence/desktop-axis-removed.png",
+      "role": "截图证据",
+      "bytes": 136568
+    },
+    {
+      "path": "evidence/desktop-axis.json",
+      "role": "原始或汇总证据",
+      "bytes": 29663
+    },
+    {
+      "path": "evidence/desktop-edge-assembled.png",
+      "role": "截图证据",
+      "bytes": 132383
+    },
+    {
+      "path": "evidence/desktop-edge-chamber.png",
+      "role": "截图证据",
+      "bytes": 119931
+    },
+    {
+      "path": "evidence/desktop-edge-impact.png",
+      "role": "截图证据",
+      "bytes": 134456
+    },
+    {
+      "path": "evidence/desktop-edge.json",
+      "role": "原始或汇总证据",
+      "bytes": 21793
+    },
+    {
+      "path": "evidence/final-checks/1-validate_rune_loadout_persistence.log",
+      "role": "原始或汇总证据",
+      "bytes": 3340
+    },
+    {
+      "path": "evidence/final-checks/2-validate_rune_arrangement.log",
+      "role": "原始或汇总证据",
+      "bytes": 1933
+    },
+    {
+      "path": "evidence/final-checks/3-validate_launcher_settlement_ux.log",
+      "role": "原始或汇总证据",
+      "bytes": 5178
+    },
+    {
+      "path": "evidence/final-checks/4-frost-final.log",
+      "role": "原始或汇总证据",
+      "bytes": 786
+    },
+    {
+      "path": "evidence/final-checks/document-checks.json",
+      "role": "原始或汇总证据",
+      "bytes": 55
+    },
+    {
+      "path": "evidence/final-checks/final-1.log",
+      "role": "原始或汇总证据",
+      "bytes": 6484
+    },
+    {
+      "path": "evidence/final-checks/final-2.log",
+      "role": "原始或汇总证据",
+      "bytes": 1933
+    },
+    {
+      "path": "evidence/final-checks/final-3.log",
+      "role": "原始或汇总证据",
+      "bytes": 5178
+    },
+    {
+      "path": "evidence/final-checks/final-4.log",
+      "role": "原始或汇总证据",
+      "bytes": 788
+    },
+    {
+      "path": "evidence/final-checks/final-5.log",
+      "role": "原始或汇总证据",
+      "bytes": 10
+    },
+    {
+      "path": "evidence/final-checks/frost-final.json",
+      "role": "原始或汇总证据",
+      "bytes": 17382
+    },
+    {
+      "path": "evidence/final-checks/summary.json",
+      "role": "原始或汇总证据",
+      "bytes": 913
+    },
+    {
+      "path": "evidence/final-potion/potion-desktop-release.png",
+      "role": "截图证据",
+      "bytes": 235307
+    },
+    {
+      "path": "evidence/final-potion/potion-desktop-sealed.png",
+      "role": "截图证据",
+      "bytes": 229131
+    },
+    {
+      "path": "evidence/final-potion/potion-desktop-stable.png",
+      "role": "截图证据",
+      "bytes": 150146
+    },
+    {
+      "path": "evidence/final-potion/potion-desktop.json",
+      "role": "原始或汇总证据",
+      "bytes": 41216
+    },
+    {
+      "path": "evidence/final-potion/potion-touch-release.png",
+      "role": "截图证据",
+      "bytes": 98702
+    },
+    {
+      "path": "evidence/final-potion/potion-touch-sealed.png",
+      "role": "截图证据",
+      "bytes": 143065
+    },
+    {
+      "path": "evidence/final-potion/potion-touch-stable.png",
+      "role": "截图证据",
+      "bytes": 69651
+    },
+    {
+      "path": "evidence/final-potion/potion-touch.json",
+      "role": "原始或汇总证据",
+      "bytes": 42616
+    },
+    {
+      "path": "evidence/final-ui/auto-five-touch-words.png",
+      "role": "截图证据",
+      "bytes": 73674
+    },
+    {
+      "path": "evidence/final-ui/auto-five-touch.json",
+      "role": "原始或汇总证据",
+      "bytes": 9134
+    },
+    {
+      "path": "evidence/final-ui/auto-five-touch.png",
+      "role": "截图证据",
+      "bytes": 61829
+    },
+    {
+      "path": "evidence/final-ui/word-four-touch.json",
+      "role": "原始或汇总证据",
+      "bytes": 8525
+    },
+    {
+      "path": "evidence/fixed-copy/codex-layout/word-four-desktop-codex.png",
+      "role": "截图证据",
+      "bytes": 167519
+    },
+    {
+      "path": "evidence/fixed-copy/codex-layout/word-four-desktop-modal.png",
+      "role": "截图证据",
+      "bytes": 126182
+    },
+    {
+      "path": "evidence/fixed-copy/codex-layout/word-four-desktop.json",
+      "role": "原始或汇总证据",
+      "bytes": 23966
+    },
+    {
+      "path": "evidence/fixed-copy/codex-layout/word-four-touch-codex.png",
+      "role": "截图证据",
+      "bytes": 81759
+    },
+    {
+      "path": "evidence/fixed-copy/codex-layout/word-four-touch-modal.png",
+      "role": "截图证据",
+      "bytes": 57658
+    },
+    {
+      "path": "evidence/fixed-copy/codex-layout/word-four-touch.json",
+      "role": "原始或汇总证据",
+      "bytes": 23739
+    },
+    {
+      "path": "evidence/fixed-copy/potion/potion-desktop-release.png",
+      "role": "截图证据",
+      "bytes": 157548
+    },
+    {
+      "path": "evidence/fixed-copy/potion/potion-desktop-reloaded-card.png",
+      "role": "截图证据",
+      "bytes": 229713
+    },
+    {
+      "path": "evidence/fixed-copy/potion/potion-desktop-reloaded-notes.png",
+      "role": "截图证据",
+      "bytes": 155718
+    },
+    {
+      "path": "evidence/fixed-copy/potion/potion-desktop-sealed-card.png",
+      "role": "截图证据",
+      "bytes": 229640
+    },
+    {
+      "path": "evidence/fixed-copy/potion/potion-desktop-sealed-notes.png",
+      "role": "截图证据",
+      "bytes": 152763
+    },
+    {
+      "path": "evidence/fixed-copy/potion/potion-desktop-sealed.png",
+      "role": "截图证据",
+      "bytes": 152777
+    },
+    {
+      "path": "evidence/fixed-copy/potion/potion-desktop-stable.png",
+      "role": "截图证据",
+      "bytes": 150218
+    },
+    {
+      "path": "evidence/fixed-copy/potion/potion-desktop.json",
+      "role": "原始或汇总证据",
+      "bytes": 47622
+    },
+    {
+      "path": "evidence/fixed-copy/potion/potion-touch-release.png",
+      "role": "截图证据",
+      "bytes": 97632
+    },
+    {
+      "path": "evidence/fixed-copy/potion/potion-touch-reloaded-card.png",
+      "role": "截图证据",
+      "bytes": 142775
+    },
+    {
+      "path": "evidence/fixed-copy/potion/potion-touch-reloaded-notes.png",
+      "role": "截图证据",
+      "bytes": 73187
+    },
+    {
+      "path": "evidence/fixed-copy/potion/potion-touch-sealed-card.png",
+      "role": "截图证据",
+      "bytes": 143065
+    },
+    {
+      "path": "evidence/fixed-copy/potion/potion-touch-sealed-notes.png",
+      "role": "截图证据",
+      "bytes": 73755
+    },
+    {
+      "path": "evidence/fixed-copy/potion/potion-touch-sealed.png",
+      "role": "截图证据",
+      "bytes": 73755
+    },
+    {
+      "path": "evidence/fixed-copy/potion/potion-touch-stable.png",
+      "role": "截图证据",
+      "bytes": 69652
+    },
+    {
+      "path": "evidence/fixed-copy/potion/potion-touch.json",
+      "role": "原始或汇总证据",
+      "bytes": 49022
+    },
+    {
+      "path": "evidence/fixed-copy/ui/auto-five-desktop-success-toast.png",
+      "role": "截图证据",
+      "bytes": 155238
+    },
+    {
+      "path": "evidence/fixed-copy/ui/auto-five-desktop-words.png",
+      "role": "截图证据",
+      "bytes": 156954
+    },
+    {
+      "path": "evidence/fixed-copy/ui/auto-five-desktop.json",
+      "role": "原始或汇总证据",
+      "bytes": 9381
+    },
+    {
+      "path": "evidence/fixed-copy/ui/auto-five-desktop.png",
+      "role": "截图证据",
+      "bytes": 155386
+    },
+    {
+      "path": "evidence/fixed-copy/ui/auto-five-touch-success-toast.png",
+      "role": "截图证据",
+      "bytes": 61812
+    },
+    {
+      "path": "evidence/fixed-copy/ui/auto-five-touch-words.png",
+      "role": "截图证据",
+      "bytes": 73674
+    },
+    {
+      "path": "evidence/fixed-copy/ui/auto-five-touch.json",
+      "role": "原始或汇总证据",
+      "bytes": 9229
+    },
+    {
+      "path": "evidence/fixed-copy/ui/auto-five-touch.png",
+      "role": "截图证据",
+      "bytes": 61812
+    },
+    {
+      "path": "evidence/fixed-copy/ui/auto-single-desktop-empty-toast.png",
+      "role": "截图证据",
+      "bytes": 133396
+    },
+    {
+      "path": "evidence/fixed-copy/ui/auto-single-desktop-zero-toast.png",
+      "role": "截图证据",
+      "bytes": 133144
+    },
+    {
+      "path": "evidence/fixed-copy/ui/auto-single-desktop.json",
+      "role": "原始或汇总证据",
+      "bytes": 11474
+    },
+    {
+      "path": "evidence/fixed-copy/ui/auto-single-touch-empty-toast.png",
+      "role": "截图证据",
+      "bytes": 59634
+    },
+    {
+      "path": "evidence/fixed-copy/ui/auto-single-touch-zero-toast.png",
+      "role": "截图证据",
+      "bytes": 57620
+    },
+    {
+      "path": "evidence/fixed-copy/ui/auto-single-touch.json",
+      "role": "原始或汇总证据",
+      "bytes": 11400
+    },
+    {
+      "path": "evidence/fixed-copy/ui/word-four-desktop-codex.png",
+      "role": "截图证据",
+      "bytes": 165189
+    },
+    {
+      "path": "evidence/fixed-copy/ui/word-four-desktop-modal.png",
+      "role": "截图证据",
+      "bytes": 125989
+    },
+    {
+      "path": "evidence/fixed-copy/ui/word-four-desktop.json",
+      "role": "原始或汇总证据",
+      "bytes": 23020
+    },
+    {
+      "path": "evidence/fixed-copy/ui/word-four-touch-codex.png",
+      "role": "截图证据",
+      "bytes": 77990
+    },
+    {
+      "path": "evidence/fixed-copy/ui/word-four-touch-modal.png",
+      "role": "截图证据",
+      "bytes": 57680
+    },
+    {
+      "path": "evidence/fixed-copy/ui/word-four-touch.json",
+      "role": "原始或汇总证据",
+      "bytes": 22814
+    },
+    {
+      "path": "evidence/fixed-panel-save/seal-replay/potion-desktop-resumed.png",
+      "role": "截图证据",
+      "bytes": 230104
+    },
+    {
+      "path": "evidence/fixed-panel-save/seal-replay/potion-desktop-sealed.png",
+      "role": "截图证据",
+      "bytes": 156307
+    },
+    {
+      "path": "evidence/fixed-panel-save/seal-replay/potion-desktop-stable.png",
+      "role": "截图证据",
+      "bytes": 151071
+    },
+    {
+      "path": "evidence/fixed-panel-save/seal-replay/potion-desktop.json",
+      "role": "原始或汇总证据",
+      "bytes": 38518
+    },
+    {
+      "path": "evidence/fixed-panel-save/seal-replay/potion-touch-resumed.png",
+      "role": "截图证据",
+      "bytes": 143186
+    },
+    {
+      "path": "evidence/fixed-panel-save/seal-replay/potion-touch-sealed.png",
+      "role": "截图证据",
+      "bytes": 75262
+    },
+    {
+      "path": "evidence/fixed-panel-save/seal-replay/potion-touch-stable.png",
+      "role": "截图证据",
+      "bytes": 69628
+    },
+    {
+      "path": "evidence/fixed-panel-save/seal-replay/potion-touch.json",
+      "role": "原始或汇总证据",
+      "bytes": 37970
+    },
+    {
+      "path": "evidence/fixed-panel-save/transactions/independent-skill-desktop-resumed.png",
+      "role": "截图证据",
+      "bytes": 134048
+    },
+    {
+      "path": "evidence/fixed-panel-save/transactions/independent-skill-desktop.json",
+      "role": "原始或汇总证据",
+      "bytes": 29831
+    },
+    {
+      "path": "evidence/fixed-panel-save/transactions/independent-skill-touch-resumed.png",
+      "role": "截图证据",
+      "bytes": 74935
+    },
+    {
+      "path": "evidence/fixed-panel-save/transactions/independent-skill-touch.json",
+      "role": "原始或汇总证据",
+      "bytes": 29829
+    },
+    {
+      "path": "evidence/fixed-panel-save/transactions/potion-abort-desktop-no-repeat.png",
+      "role": "截图证据",
+      "bytes": 129811
+    },
+    {
+      "path": "evidence/fixed-panel-save/transactions/potion-abort-desktop-resumed.png",
+      "role": "截图证据",
+      "bytes": 216230
+    },
+    {
+      "path": "evidence/fixed-panel-save/transactions/potion-abort-desktop.json",
+      "role": "原始或汇总证据",
+      "bytes": 46066
+    },
+    {
+      "path": "evidence/fixed-panel-save/transactions/potion-abort-touch-no-repeat.png",
+      "role": "截图证据",
+      "bytes": 57400
+    },
+    {
+      "path": "evidence/fixed-panel-save/transactions/potion-abort-touch-resumed.png",
+      "role": "截图证据",
+      "bytes": 130049
+    },
+    {
+      "path": "evidence/fixed-panel-save/transactions/potion-abort-touch.json",
+      "role": "原始或汇总证据",
+      "bytes": 44554
+    },
+    {
+      "path": "evidence/fixed-panel-save/transactions/potion-draft-desktop-resumed.png",
+      "role": "截图证据",
+      "bytes": 215502
+    },
+    {
+      "path": "evidence/fixed-panel-save/transactions/potion-draft-desktop.json",
+      "role": "原始或汇总证据",
+      "bytes": 27033
+    },
+    {
+      "path": "evidence/fixed-panel-save/transactions/potion-draft-touch-resumed.png",
+      "role": "截图证据",
+      "bytes": 130269
+    },
+    {
+      "path": "evidence/fixed-panel-save/transactions/potion-draft-touch.json",
+      "role": "原始或汇总证据",
+      "bytes": 25937
+    },
+    {
+      "path": "evidence/fixed-save/add-touch-edited.png",
+      "role": "截图证据",
+      "bytes": 60795
+    },
+    {
+      "path": "evidence/fixed-save/add-touch-resumed.png",
+      "role": "截图证据",
+      "bytes": 59982
+    },
+    {
+      "path": "evidence/fixed-save/add-touch.json",
+      "role": "原始或汇总证据",
+      "bytes": 14124
+    },
+    {
+      "path": "evidence/fixed-save-v2/add-desktop-edited.png",
+      "role": "截图证据",
+      "bytes": 118587
+    },
+    {
+      "path": "evidence/fixed-save-v2/add-desktop-resumed.png",
+      "role": "截图证据",
+      "bytes": 141445
+    },
+    {
+      "path": "evidence/fixed-save-v2/add-desktop.json",
+      "role": "原始或汇总证据",
+      "bytes": 14009
+    },
+    {
+      "path": "evidence/fixed-save-v2/add-touch-edited.png",
+      "role": "截图证据",
+      "bytes": 60795
+    },
+    {
+      "path": "evidence/fixed-save-v2/add-touch-resumed.png",
+      "role": "截图证据",
+      "bytes": 60811
+    },
+    {
+      "path": "evidence/fixed-save-v2/add-touch.json",
+      "role": "原始或汇总证据",
+      "bytes": 14527
+    },
+    {
+      "path": "evidence/fixed-save-v2/auto-desktop-edited.png",
+      "role": "截图证据",
+      "bytes": 144308
+    },
+    {
+      "path": "evidence/fixed-save-v2/auto-desktop-resumed.png",
+      "role": "截图证据",
+      "bytes": 139823
+    },
+    {
+      "path": "evidence/fixed-save-v2/auto-desktop.json",
+      "role": "原始或汇总证据",
+      "bytes": 13664
+    },
+    {
+      "path": "evidence/fixed-save-v2/auto-touch-edited.png",
+      "role": "截图证据",
+      "bytes": 60795
+    },
+    {
+      "path": "evidence/fixed-save-v2/auto-touch-resumed.png",
+      "role": "截图证据",
+      "bytes": 60831
+    },
+    {
+      "path": "evidence/fixed-save-v2/auto-touch.json",
+      "role": "原始或汇总证据",
+      "bytes": 14182
+    },
+    {
+      "path": "evidence/fixed-save-v2/remove-desktop-edited.png",
+      "role": "截图证据",
+      "bytes": 134765
+    },
+    {
+      "path": "evidence/fixed-save-v2/remove-desktop-resumed.png",
+      "role": "截图证据",
+      "bytes": 135887
+    },
+    {
+      "path": "evidence/fixed-save-v2/remove-desktop.json",
+      "role": "原始或汇总证据",
+      "bytes": 12990
+    },
+    {
+      "path": "evidence/fixed-save-v2/remove-touch-edited.png",
+      "role": "截图证据",
+      "bytes": 59622
+    },
+    {
+      "path": "evidence/fixed-save-v2/remove-touch-resumed.png",
+      "role": "截图证据",
+      "bytes": 59555
+    },
+    {
+      "path": "evidence/fixed-save-v2/remove-touch.json",
+      "role": "原始或汇总证据",
+      "bytes": 13168
+    },
+    {
+      "path": "evidence/fixed-skill/frost-nova-desktop-cast-after.png",
+      "role": "截图证据",
+      "bytes": 151212
+    },
+    {
+      "path": "evidence/fixed-skill/frost-nova-desktop-cast-equipped.png",
+      "role": "截图证据",
+      "bytes": 156725
+    },
+    {
+      "path": "evidence/fixed-skill/frost-nova-desktop-cast.json",
+      "role": "原始或汇总证据",
+      "bytes": 29071
+    },
+    {
+      "path": "evidence/fixed-skill/frost-nova-desktop-control-equipped.png",
+      "role": "截图证据",
+      "bytes": 149236
+    },
+    {
+      "path": "evidence/fixed-skill/frost-nova-desktop-control.json",
+      "role": "原始或汇总证据",
+      "bytes": 26727
+    },
+    {
+      "path": "evidence/fixed-skill/frost-nova-touch-cast-after.png",
+      "role": "截图证据",
+      "bytes": 102780
+    },
+    {
+      "path": "evidence/fixed-skill/frost-nova-touch-cast-equipped.png",
+      "role": "截图证据",
+      "bytes": 76440
+    },
+    {
+      "path": "evidence/fixed-skill/frost-nova-touch-cast.json",
+      "role": "原始或汇总证据",
+      "bytes": 29676
+    },
+    {
+      "path": "evidence/fixed-skill/frost-nova-touch-control-equipped.png",
+      "role": "截图证据",
+      "bytes": 75661
+    },
+    {
+      "path": "evidence/fixed-skill/frost-nova-touch-control.json",
+      "role": "原始或汇总证据",
+      "bytes": 27106
+    },
+    {
+      "path": "evidence/fixed-ui/auto-five-desktop.json",
+      "role": "原始或汇总证据",
+      "bytes": 9082
+    },
+    {
+      "path": "evidence/fixed-ui/auto-five-desktop.png",
+      "role": "截图证据",
+      "bytes": 156610
+    },
+    {
+      "path": "evidence/fixed-ui/auto-five-reversed-desktop.json",
+      "role": "原始或汇总证据",
+      "bytes": 9091
+    },
+    {
+      "path": "evidence/fixed-ui/auto-five-reversed-desktop.png",
+      "role": "截图证据",
+      "bytes": 157613
+    },
+    {
+      "path": "evidence/fixed-ui/auto-five-reversed-touch.json",
+      "role": "原始或汇总证据",
+      "bytes": 8952
+    },
+    {
+      "path": "evidence/fixed-ui/auto-five-reversed-touch.png",
+      "role": "截图证据",
+      "bytes": 62772
+    },
+    {
+      "path": "evidence/fixed-ui/auto-five-touch.json",
+      "role": "原始或汇总证据",
+      "bytes": 8943
+    },
+    {
+      "path": "evidence/fixed-ui/auto-five-touch.png",
+      "role": "截图证据",
+      "bytes": 62806
+    },
+    {
+      "path": "evidence/fixed-ui/cryo-one-desktop-chamber.png",
+      "role": "截图证据",
+      "bytes": 119709
+    },
+    {
+      "path": "evidence/fixed-ui/cryo-one-desktop-fitted.png",
+      "role": "截图证据",
+      "bytes": 133729
+    },
+    {
+      "path": "evidence/fixed-ui/cryo-one-desktop-picker.png",
+      "role": "截图证据",
+      "bytes": 87789
+    },
+    {
+      "path": "evidence/fixed-ui/cryo-one-desktop.json",
+      "role": "原始或汇总证据",
+      "bytes": 17275
+    },
+    {
+      "path": "evidence/fixed-ui/cryo-one-touch-chamber.png",
+      "role": "截图证据",
+      "bytes": 68520
+    },
+    {
+      "path": "evidence/fixed-ui/cryo-one-touch-fitted.png",
+      "role": "截图证据",
+      "bytes": 57802
+    },
+    {
+      "path": "evidence/fixed-ui/cryo-one-touch-picker.png",
+      "role": "截图证据",
+      "bytes": 59277
+    },
+    {
+      "path": "evidence/fixed-ui/cryo-one-touch.json",
+      "role": "原始或汇总证据",
+      "bytes": 17523
+    },
+    {
+      "path": "evidence/fixed-ui/cryo-three-desktop-chamber.png",
+      "role": "截图证据",
+      "bytes": 120725
+    },
+    {
+      "path": "evidence/fixed-ui/cryo-three-desktop-fitted.png",
+      "role": "截图证据",
+      "bytes": 136078
+    },
+    {
+      "path": "evidence/fixed-ui/cryo-three-desktop-picker.png",
+      "role": "截图证据",
+      "bytes": 88199
+    },
+    {
+      "path": "evidence/fixed-ui/cryo-three-desktop.json",
+      "role": "原始或汇总证据",
+      "bytes": 16145
+    },
+    {
+      "path": "evidence/fixed-ui/cryo-three-touch-chamber.png",
+      "role": "截图证据",
+      "bytes": 69572
+    },
+    {
+      "path": "evidence/fixed-ui/cryo-three-touch-fitted.png",
+      "role": "截图证据",
+      "bytes": 58226
+    },
+    {
+      "path": "evidence/fixed-ui/cryo-three-touch-picker.png",
+      "role": "截图证据",
+      "bytes": 60396
+    },
+    {
+      "path": "evidence/fixed-ui/cryo-three-touch.json",
+      "role": "原始或汇总证据",
+      "bytes": 16401
+    },
+    {
+      "path": "evidence/frost/raw-chain-fixed.json",
+      "role": "原始或汇总证据",
+      "bytes": 17382
+    },
+    {
+      "path": "evidence/frost/raw-chain-negative.json",
+      "role": "原始或汇总证据",
+      "bytes": 16236
+    },
+    {
+      "path": "evidence/frost/raw-fixed.json",
+      "role": "原始或汇总证据",
+      "bytes": 12503
+    },
+    {
+      "path": "evidence/frost/raw.json",
+      "role": "原始或汇总证据",
+      "bytes": 9339
+    },
+    {
+      "path": "evidence/frost/repro.mjs",
+      "role": "复现脚本",
+      "bytes": 11087
+    },
+    {
+      "path": "evidence/frost/result-chain-fixed.md",
+      "role": "规格或验证说明",
+      "bytes": 2780
+    },
+    {
+      "path": "evidence/frost/result-fixed.md",
+      "role": "规格或验证说明",
+      "bytes": 3184
+    },
+    {
+      "path": "evidence/frost/result.md",
+      "role": "规格或验证说明",
+      "bytes": 4472
+    },
+    {
+      "path": "evidence/implementation/result-copy-fixed.md",
+      "role": "规格或验证说明",
+      "bytes": 2322
+    },
+    {
+      "path": "evidence/implementation/result-potion-save-fixed.md",
+      "role": "规格或验证说明",
+      "bytes": 3051
+    },
+    {
+      "path": "evidence/implementation/result-save-fixed.md",
+      "role": "规格或验证说明",
+      "bytes": 2857
+    },
+    {
+      "path": "evidence/implementation/result.md",
+      "role": "规格或验证说明",
+      "bytes": 4639
+    },
+    {
+      "path": "evidence/loadout_transactions_replay.py",
+      "role": "复现脚本",
+      "bytes": 10394
+    },
+    {
+      "path": "evidence/natural-build-window.json",
+      "role": "原始或汇总证据",
+      "bytes": 93042
+    },
+    {
+      "path": "evidence/natural-round12.png",
+      "role": "截图证据",
+      "bytes": 155302
+    },
+    {
+      "path": "evidence/natural_build_window.py",
+      "role": "复现脚本",
+      "bytes": 10562
+    },
+    {
+      "path": "evidence/potion-desktop-release.png",
+      "role": "截图证据",
+      "bytes": 159658
+    },
+    {
+      "path": "evidence/potion-desktop-sealed.png",
+      "role": "截图证据",
+      "bytes": 155188
+    },
+    {
+      "path": "evidence/potion-desktop-stable.png",
+      "role": "截图证据",
+      "bytes": 150956
+    },
+    {
+      "path": "evidence/potion-desktop-turn--60-control-sealed.png",
+      "role": "截图证据",
+      "bytes": 159723
+    },
+    {
+      "path": "evidence/potion-desktop-turn--60-control-stable.png",
+      "role": "截图证据",
+      "bytes": 155215
+    },
+    {
+      "path": "evidence/potion-desktop-turn--60-control.json",
+      "role": "原始或汇总证据",
+      "bytes": 61838
+    },
+    {
+      "path": "evidence/potion-desktop-turn--60-release-sealed.png",
+      "role": "截图证据",
+      "bytes": 160316
+    },
+    {
+      "path": "evidence/potion-desktop-turn--60-release-stable.png",
+      "role": "截图证据",
+      "bytes": 156886
+    },
+    {
+      "path": "evidence/potion-desktop-turn--60-release.json",
+      "role": "原始或汇总证据",
+      "bytes": 63843
+    },
+    {
+      "path": "evidence/potion-desktop-turn-0-control-sealed.png",
+      "role": "截图证据",
+      "bytes": 153957
+    },
+    {
+      "path": "evidence/potion-desktop-turn-0-control-stable.png",
+      "role": "截图证据",
+      "bytes": 150059
+    },
+    {
+      "path": "evidence/potion-desktop-turn-0-control.json",
+      "role": "原始或汇总证据",
+      "bytes": 61806
+    },
+    {
+      "path": "evidence/potion-desktop-turn-0-release-sealed.png",
+      "role": "截图证据",
+      "bytes": 154667
+    },
+    {
+      "path": "evidence/potion-desktop-turn-0-release-stable.png",
+      "role": "截图证据",
+      "bytes": 150091
+    },
+    {
+      "path": "evidence/potion-desktop-turn-0-release.json",
+      "role": "原始或汇总证据",
+      "bytes": 63975
+    },
+    {
+      "path": "evidence/potion-desktop.json",
+      "role": "原始或汇总证据",
+      "bytes": 40813
+    },
+    {
+      "path": "evidence/potion-native-save/potion-desktop-resumed.png",
+      "role": "截图证据",
+      "bytes": 217568
+    },
+    {
+      "path": "evidence/potion-native-save/potion-desktop-sealed.png",
+      "role": "截图证据",
+      "bytes": 157064
+    },
+    {
+      "path": "evidence/potion-native-save/potion-desktop-stable.png",
+      "role": "截图证据",
+      "bytes": 149964
+    },
+    {
+      "path": "evidence/potion-native-save/potion-desktop.json",
+      "role": "原始或汇总证据",
+      "bytes": 30496
+    },
+    {
+      "path": "evidence/potion-native-save/potion-touch-resumed.png",
+      "role": "截图证据",
+      "bytes": 130174
+    },
+    {
+      "path": "evidence/potion-native-save/potion-touch-sealed.png",
+      "role": "截图证据",
+      "bytes": 75267
+    },
+    {
+      "path": "evidence/potion-native-save/potion-touch-stable.png",
+      "role": "截图证据",
+      "bytes": 69651
+    },
+    {
+      "path": "evidence/potion-native-save/potion-touch.json",
+      "role": "原始或汇总证据",
+      "bytes": 30585
+    },
+    {
+      "path": "evidence/potion-touch-release.png",
+      "role": "截图证据",
+      "bytes": 83171
+    },
+    {
+      "path": "evidence/potion-touch-sealed.png",
+      "role": "截图证据",
+      "bytes": 70554
+    },
+    {
+      "path": "evidence/potion-touch-stable.png",
+      "role": "截图证据",
+      "bytes": 69577
+    },
+    {
+      "path": "evidence/potion-touch-turn--60-control-sealed.png",
+      "role": "截图证据",
+      "bytes": 70358
+    },
+    {
+      "path": "evidence/potion-touch-turn--60-control-stable.png",
+      "role": "截图证据",
+      "bytes": 69657
+    },
+    {
+      "path": "evidence/potion-touch-turn--60-control.json",
+      "role": "原始或汇总证据",
+      "bytes": 63242
+    },
+    {
+      "path": "evidence/potion-touch-turn--60-release-sealed.png",
+      "role": "截图证据",
+      "bytes": 70647
+    },
+    {
+      "path": "evidence/potion-touch-turn--60-release-stable.png",
+      "role": "截图证据",
+      "bytes": 69657
+    },
+    {
+      "path": "evidence/potion-touch-turn--60-release.json",
+      "role": "原始或汇总证据",
+      "bytes": 65243
+    },
+    {
+      "path": "evidence/potion-touch-turn-0-control-sealed.png",
+      "role": "截图证据",
+      "bytes": 70465
+    },
+    {
+      "path": "evidence/potion-touch-turn-0-control-stable.png",
+      "role": "截图证据",
+      "bytes": 69651
+    },
+    {
+      "path": "evidence/potion-touch-turn-0-control.json",
+      "role": "原始或汇总证据",
+      "bytes": 63206
+    },
+    {
+      "path": "evidence/potion-touch-turn-0-release-sealed.png",
+      "role": "截图证据",
+      "bytes": 70426
+    },
+    {
+      "path": "evidence/potion-touch-turn-0-release-stable.png",
+      "role": "截图证据",
+      "bytes": 69657
+    },
+    {
+      "path": "evidence/potion-touch-turn-0-release.json",
+      "role": "原始或汇总证据",
+      "bytes": 65375
+    },
+    {
+      "path": "evidence/potion-touch.json",
+      "role": "原始或汇总证据",
+      "bytes": 42213
+    },
+    {
+      "path": "evidence/potion_and_persistence_replay.py",
+      "role": "复现脚本",
+      "bytes": 19339
+    },
+    {
+      "path": "evidence/remove-desktop-edited.png",
+      "role": "截图证据",
+      "bytes": 133376
+    },
+    {
+      "path": "evidence/remove-desktop-resumed.png",
+      "role": "截图证据",
+      "bytes": 141454
+    },
+    {
+      "path": "evidence/remove-desktop.json",
+      "role": "原始或汇总证据",
+      "bytes": 13259
+    },
+    {
+      "path": "evidence/remove-touch-edited.png",
+      "role": "截图证据",
+      "bytes": 59636
+    },
+    {
+      "path": "evidence/remove-touch-resumed.png",
+      "role": "截图证据",
+      "bytes": 60809
+    },
+    {
+      "path": "evidence/remove-touch.json",
+      "role": "原始或汇总证据",
+      "bytes": 13172
+    },
+    {
+      "path": "evidence/rune-socket-summary.json",
+      "role": "原始或汇总证据",
+      "bytes": 2103
+    },
+    {
+      "path": "evidence/rune_socket_replay.py",
+      "role": "复现脚本",
+      "bytes": 11477
+    },
+    {
+      "path": "evidence/skill_unlock_replay.py",
+      "role": "复现脚本",
+      "bytes": 7424
+    },
+    {
+      "path": "evidence/touch-axis-assembled.png",
+      "role": "截图证据",
+      "bytes": 60833
+    },
+    {
+      "path": "evidence/touch-axis-chamber.png",
+      "role": "截图证据",
+      "bytes": 69891
+    },
+    {
+      "path": "evidence/touch-axis-impact.png",
+      "role": "截图证据",
+      "bytes": 85203
+    },
+    {
+      "path": "evidence/touch-axis-removed.png",
+      "role": "截图证据",
+      "bytes": 59619
+    },
+    {
+      "path": "evidence/touch-axis.json",
+      "role": "原始或汇总证据",
+      "bytes": 30041
+    },
+    {
+      "path": "evidence/touch-edge-assembled.png",
+      "role": "截图证据",
+      "bytes": 59139
+    },
+    {
+      "path": "evidence/touch-edge-chamber.png",
+      "role": "截图证据",
+      "bytes": 70242
+    },
+    {
+      "path": "evidence/touch-edge-impact.png",
+      "role": "截图证据",
+      "bytes": 84294
+    },
+    {
+      "path": "evidence/touch-edge.json",
+      "role": "原始或汇总证据",
+      "bytes": 21875
+    },
+    {
+      "path": "evidence/ui-scroll/auto-five-reversed-touch-words.png",
+      "role": "截图证据",
+      "bytes": 71479
+    },
+    {
+      "path": "evidence/ui-scroll/auto-five-reversed-touch.json",
+      "role": "原始或汇总证据",
+      "bytes": 8952
+    },
+    {
+      "path": "evidence/ui-scroll/auto-five-reversed-touch.png",
+      "role": "截图证据",
+      "bytes": 62772
+    },
+    {
+      "path": "evidence/ui-scroll/auto-five-touch-words.png",
+      "role": "截图证据",
+      "bytes": 71458
+    },
+    {
+      "path": "evidence/ui-scroll/auto-five-touch.json",
+      "role": "原始或汇总证据",
+      "bytes": 8943
+    },
+    {
+      "path": "evidence/ui-scroll/auto-five-touch.png",
+      "role": "截图证据",
+      "bytes": 62779
+    },
+    {
+      "path": "evidence/ui-scroll/cryo-one-touch-chamber.png",
+      "role": "截图证据",
+      "bytes": 68575
+    },
+    {
+      "path": "evidence/ui-scroll/cryo-one-touch-fitted.png",
+      "role": "截图证据",
+      "bytes": 49432
+    },
+    {
+      "path": "evidence/ui-scroll/cryo-one-touch-picker.png",
+      "role": "截图证据",
+      "bytes": 59279
+    },
+    {
+      "path": "evidence/ui-scroll/cryo-one-touch.json",
+      "role": "原始或汇总证据",
+      "bytes": 17523
+    },
+    {
+      "path": "evidence/ui-scroll/cryo-three-touch-chamber.png",
+      "role": "截图证据",
+      "bytes": 68404
+    },
+    {
+      "path": "evidence/ui-scroll/cryo-three-touch-fitted.png",
+      "role": "截图证据",
+      "bytes": 57032
+    },
+    {
+      "path": "evidence/ui-scroll/cryo-three-touch-picker.png",
+      "role": "截图证据",
+      "bytes": 60391
+    },
+    {
+      "path": "evidence/ui-scroll/cryo-three-touch.json",
+      "role": "原始或汇总证据",
+      "bytes": 16401
+    },
+    {
+      "path": "evidence/word-four-before/word-four-desktop-codex.png",
+      "role": "截图证据",
+      "bytes": 164436
+    },
+    {
+      "path": "evidence/word-four-before/word-four-desktop-modal.png",
+      "role": "截图证据",
+      "bytes": 124893
+    },
+    {
+      "path": "evidence/word-four-before/word-four-desktop.json",
+      "role": "原始或汇总证据",
+      "bytes": 10790
+    },
+    {
+      "path": "evidence/word-four-before/word-four-touch-codex.png",
+      "role": "截图证据",
+      "bytes": 73917
+    },
+    {
+      "path": "evidence/word-four-before/word-four-touch-modal.png",
+      "role": "截图证据",
+      "bytes": 55848
+    },
+    {
+      "path": "evidence/word-four-before/word-four-touch.json",
+      "role": "原始或汇总证据",
+      "bytes": 10703
+    },
+    {
+      "path": "evidence-report.md",
+      "role": "规格或验证说明",
+      "bytes": 18088
+    },
+    {
+      "path": "first-path.md",
+      "role": "规格或验证说明",
+      "bytes": 2107
+    },
+    {
+      "path": "interaction-spec.md",
+      "role": "规格或验证说明",
+      "bytes": 6533
+    },
+    {
+      "path": "paired/balance/probe.js",
+      "role": "复现脚本",
+      "bytes": 7772
+    },
+    {
+      "path": "paired/balance/summary.json",
+      "role": "原始或汇总证据",
+      "bytes": 7022
+    },
+    {
+      "path": "paired/balance/valid_samples.json.gz",
+      "role": "原始或汇总证据",
+      "bytes": 14259
+    },
+    {
+      "path": "paired/candidate/replay-176.json.gz",
+      "role": "原始或汇总证据",
+      "bytes": 19911
+    },
+    {
+      "path": "paired/candidate/replay-summary.json",
+      "role": "原始或汇总证据",
+      "bytes": 24998
+    },
+    {
+      "path": "paired/candidate/replay-supply.json",
+      "role": "原始或汇总证据",
+      "bytes": 22994
+    },
+    {
+      "path": "paired/candidate_replay.py",
+      "role": "复现脚本",
+      "bytes": 7397
+    },
+    {
+      "path": "paired/natural-original/A2-15-shop-enter.png",
+      "role": "截图证据",
+      "bytes": 106927
+    },
+    {
+      "path": "paired/natural-original/A2-16-aid-received.png",
+      "role": "截图证据",
+      "bytes": 101889
+    },
+    {
+      "path": "paired/natural-original/A2-21-shop-enter.png",
+      "role": "截图证据",
+      "bytes": 101964
+    },
+    {
+      "path": "paired/natural-original/A2-38-shop-enter.png",
+      "role": "截图证据",
+      "bytes": 102583
+    },
+    {
+      "path": "paired/natural-original/A2.json",
+      "role": "原始或汇总证据",
+      "bytes": 60913
+    },
+    {
+      "path": "paired/natural-original/B3-18-aid-received.png",
+      "role": "截图证据",
+      "bytes": 101697
+    },
+    {
+      "path": "paired/natural-original/B3-19-pack-purchased.png",
+      "role": "截图证据",
+      "bytes": 133450
+    },
+    {
+      "path": "paired/natural-original/B3-22-pack-ready.png",
+      "role": "截图证据",
+      "bytes": 106191
+    },
+    {
+      "path": "paired/natural-original/B3-24-compare-options.png",
+      "role": "截图证据",
+      "bytes": 225408
+    },
+    {
+      "path": "paired/natural-original/B3.json",
+      "role": "原始或汇总证据",
+      "bytes": 60680
+    },
+    {
+      "path": "paired/natural-original/C3-05-shop-enter.png",
+      "role": "截图证据",
+      "bytes": 193442
+    },
+    {
+      "path": "paired/natural-original/C3-22-aid-received.png",
+      "role": "截图证据",
+      "bytes": 97636
+    },
+    {
+      "path": "paired/natural-original/C3-27-ground.png",
+      "role": "截图证据",
+      "bytes": 120609
+    },
+    {
+      "path": "paired/natural-original/C3-45-shop-enter.png",
+      "role": "截图证据",
+      "bytes": 102523
+    },
+    {
+      "path": "paired/natural-original/C3.json",
+      "role": "原始或汇总证据",
+      "bytes": 59296
+    },
+    {
+      "path": "paired/natural-original/resource-window.json",
+      "role": "原始或汇总证据",
+      "bytes": 8973
+    },
+    {
+      "path": "paired/replay-176.json.gz",
+      "role": "原始或汇总证据",
+      "bytes": 19911
+    },
+    {
+      "path": "paired/replay-summary.json",
+      "role": "原始或汇总证据",
+      "bytes": 8191
+    },
+    {
+      "path": "paired/replay-supply.json",
+      "role": "原始或汇总证据",
+      "bytes": 22994
+    },
+    {
+      "path": "paired/replay.py",
+      "role": "复现脚本",
+      "bytes": 6648
+    },
+    {
+      "path": "potion-copy-spec.md",
+      "role": "规格或验证说明",
+      "bytes": 10312
+    },
+    {
+      "path": "README.md",
+      "role": "规格或验证说明",
+      "bytes": 11522
+    }
+  ]
+}

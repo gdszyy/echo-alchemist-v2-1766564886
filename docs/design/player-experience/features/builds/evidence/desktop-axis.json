@@ -1,0 +1,1443 @@
+{
+  "viewport": {
+    "width": 1366,
+    "height": 900
+  },
+  "variant": "axis",
+  "actions": [
+    {
+      "selector": "#meta-continue-btn",
+      "label": "继续游戏，第 1 回合"
+    },
+    {
+      "selector": "[data-hotspot=runes]",
+      "label": "设置基座符文。尚未镶嵌符文"
+    },
+    {
+      "selector": "#rune-cell-3",
+      "label": "符文配置格 4"
+    },
+    {
+      "cell": 4,
+      "rune": "寒冰符文"
+    },
+    {
+      "selector": "#rune-cell-4",
+      "label": "符文配置格 5"
+    },
+    {
+      "cell": 5,
+      "rune": "穿刺符文"
+    },
+    {
+      "selector": "#rune-cell-5",
+      "label": "符文配置格 6"
+    },
+    {
+      "cell": 6,
+      "rune": "寒冰符文"
+    },
+    {
+      "selector": "#rune-cell-4",
+      "label": "符文配置格 5"
+    },
+    {
+      "selector": "#rune-cell-4",
+      "label": "符文配置格 5"
+    },
+    {
+      "cell": 5,
+      "rune": "穿刺符文"
+    },
+    {
+      "selector": "[data-hotspot=chamber]",
+      "label": "本发，直击，无属性，基础伤害 13，出膛伤害 18，单发。查看炮膛"
+    },
+    {
+      "gesture": "aim and release",
+      "from": [
+        653.0,
+        595.05796875
+      ],
+      "to": [
+        821.3333333333333,
+        229.74082893708479
+      ],
+      "target": {
+        "x": 408.3333333333333,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      }
+    }
+  ],
+  "errors": [],
+  "before": {
+    "round": 1,
+    "phase": "combat",
+    "paused": false,
+    "inventory": [
+      {
+        "id": "rune_cryo_1",
+        "level": 1
+      },
+      {
+        "id": "rune_pierce_1",
+        "level": 1
+      },
+      {
+        "id": "rune_cryo_1",
+        "level": 1
+      }
+    ],
+    "grid": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "slots": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "words": [],
+    "effects": {},
+    "ammo": [
+      {
+        "damage": 13,
+        "bounce": 2,
+        "multicast": 3,
+        "pierce": 0,
+        "cryo": 0,
+        "critChance": 0
+      },
+      {
+        "damage": 13,
+        "bounce": 0,
+        "multicast": 1,
+        "pierce": 0,
+        "cryo": 0,
+        "critChance": 0
+      },
+      {
+        "damage": 13,
+        "bounce": 2,
+        "multicast": 1,
+        "pierce": 0,
+        "cryo": 0,
+        "critChance": 0
+      }
+    ],
+    "enemies": [
+      {
+        "x": 408.3333333333333,
+        "y": 71.66666666666666,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 273.6666666666667,
+        "y": 71.66666666666666,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 206.33333333333331,
+        "y": 139,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 408.3333333333333,
+        "y": 139,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 139,
+        "y": 139,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 139,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 273.6666666666667,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 408.3333333333333,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 206.33333333333331,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 341,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      }
+    ],
+    "preview": {
+      "count": 4,
+      "damage": 13,
+      "bounce": 2,
+      "multicast": 3,
+      "pierce": 0,
+      "cryo": 0,
+      "critChance": 0
+    },
+    "shownWords": "尚无激活词条",
+    "roundDamage": 0
+  },
+  "activated": {
+    "round": 1,
+    "phase": "combat",
+    "paused": false,
+    "inventory": [],
+    "grid": [
+      null,
+      null,
+      null,
+      {
+        "id": "rune_cryo_1",
+        "level": 1
+      },
+      {
+        "id": "rune_pierce_1",
+        "level": 1
+      },
+      {
+        "id": "rune_cryo_1",
+        "level": 1
+      },
+      null,
+      null,
+      null
+    ],
+    "slots": [
+      null,
+      null,
+      null,
+      "rune_cryo_1",
+      "rune_pierce_1",
+      "rune_cryo_1",
+      null,
+      null,
+      null
+    ],
+    "words": [
+      "专注射击"
+    ],
+    "effects": {
+      "focused_fire": {
+        "level": 1,
+        "params": {
+          "critChance": 0.2,
+          "critDamage": 2
+        }
+      }
+    },
+    "ammo": [
+      {
+        "damage": 13,
+        "bounce": 2,
+        "multicast": 3,
+        "pierce": 0,
+        "cryo": 0,
+        "critChance": 0
+      },
+      {
+        "damage": 13,
+        "bounce": 0,
+        "multicast": 1,
+        "pierce": 0,
+        "cryo": 0,
+        "critChance": 0
+      },
+      {
+        "damage": 13,
+        "bounce": 2,
+        "multicast": 1,
+        "pierce": 0,
+        "cryo": 0,
+        "critChance": 0
+      }
+    ],
+    "enemies": [
+      {
+        "x": 408.3333333333333,
+        "y": 71.66666666666666,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 273.6666666666667,
+        "y": 71.66666666666666,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 206.33333333333331,
+        "y": 139,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 408.3333333333333,
+        "y": 139,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 139,
+        "y": 139,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 139,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 273.6666666666667,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 408.3333333333333,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 206.33333333333331,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 341,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      }
+    ],
+    "preview": {
+      "count": 1,
+      "damage": 18,
+      "bounce": 0,
+      "multicast": 0,
+      "pierce": 0,
+      "cryo": 0,
+      "critChance": 0.2
+    },
+    "shownWords": "专注射击 Lv.1\n将所有弹跳和连射层数转化为基础伤害。伤害有 20% 概率暴击，造成 200% 伤害。\n激活",
+    "roundDamage": 0
+  },
+  "removed": {
+    "round": 1,
+    "phase": "combat",
+    "paused": false,
+    "inventory": [
+      {
+        "id": "rune_pierce_1",
+        "level": 1
+      }
+    ],
+    "grid": [
+      null,
+      null,
+      null,
+      {
+        "id": "rune_cryo_1",
+        "level": 1
+      },
+      null,
+      {
+        "id": "rune_cryo_1",
+        "level": 1
+      },
+      null,
+      null,
+      null
+    ],
+    "slots": [
+      null,
+      null,
+      null,
+      "rune_cryo_1",
+      null,
+      "rune_cryo_1",
+      null,
+      null,
+      null
+    ],
+    "words": [],
+    "effects": {},
+    "ammo": [
+      {
+        "damage": 13,
+        "bounce": 2,
+        "multicast": 3,
+        "pierce": 0,
+        "cryo": 0,
+        "critChance": 0
+      },
+      {
+        "damage": 13,
+        "bounce": 0,
+        "multicast": 1,
+        "pierce": 0,
+        "cryo": 0,
+        "critChance": 0
+      },
+      {
+        "damage": 13,
+        "bounce": 2,
+        "multicast": 1,
+        "pierce": 0,
+        "cryo": 0,
+        "critChance": 0
+      }
+    ],
+    "enemies": [
+      {
+        "x": 408.3333333333333,
+        "y": 71.66666666666666,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 273.6666666666667,
+        "y": 71.66666666666666,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 206.33333333333331,
+        "y": 139,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 408.3333333333333,
+        "y": 139,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 139,
+        "y": 139,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 139,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 273.6666666666667,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 408.3333333333333,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 206.33333333333331,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 341,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      }
+    ],
+    "preview": {
+      "count": 4,
+      "damage": 13,
+      "bounce": 2,
+      "multicast": 3,
+      "pierce": 0,
+      "cryo": 0,
+      "critChance": 0
+    },
+    "shownWords": "尚无激活词条",
+    "roundDamage": 0
+  },
+  "restored": {
+    "round": 1,
+    "phase": "combat",
+    "paused": false,
+    "inventory": [],
+    "grid": [
+      null,
+      null,
+      null,
+      {
+        "id": "rune_cryo_1",
+        "level": 1
+      },
+      {
+        "id": "rune_pierce_1",
+        "level": 1
+      },
+      {
+        "id": "rune_cryo_1",
+        "level": 1
+      },
+      null,
+      null,
+      null
+    ],
+    "slots": [
+      null,
+      null,
+      null,
+      "rune_cryo_1",
+      "rune_pierce_1",
+      "rune_cryo_1",
+      null,
+      null,
+      null
+    ],
+    "words": [
+      "专注射击"
+    ],
+    "effects": {
+      "focused_fire": {
+        "level": 1,
+        "params": {
+          "critChance": 0.2,
+          "critDamage": 2
+        }
+      }
+    },
+    "ammo": [
+      {
+        "damage": 13,
+        "bounce": 2,
+        "multicast": 3,
+        "pierce": 0,
+        "cryo": 0,
+        "critChance": 0
+      },
+      {
+        "damage": 13,
+        "bounce": 0,
+        "multicast": 1,
+        "pierce": 0,
+        "cryo": 0,
+        "critChance": 0
+      },
+      {
+        "damage": 13,
+        "bounce": 2,
+        "multicast": 1,
+        "pierce": 0,
+        "cryo": 0,
+        "critChance": 0
+      }
+    ],
+    "enemies": [
+      {
+        "x": 408.3333333333333,
+        "y": 71.66666666666666,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 273.6666666666667,
+        "y": 71.66666666666666,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 206.33333333333331,
+        "y": 139,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 408.3333333333333,
+        "y": 139,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 139,
+        "y": 139,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 139,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 273.6666666666667,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 408.3333333333333,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 206.33333333333331,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 341,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      }
+    ],
+    "preview": {
+      "count": 1,
+      "damage": 18,
+      "bounce": 0,
+      "multicast": 0,
+      "pierce": 0,
+      "cryo": 0,
+      "critChance": 0.2
+    },
+    "shownWords": "专注射击 Lv.1\n将所有弹跳和连射层数转化为基础伤害。伤害有 20% 概率暴击，造成 200% 伤害。\n激活",
+    "roundDamage": 0
+  },
+  "chamber": "炮膛\n本发\n直击\n出膛伤害\n18\n单发\n无元素\n下一次发射\n直击\n出膛伤害\n14\n单发\n无元素\n查看配方与伤害结算\n伤害分析\n技能装配\n返回战斗",
+  "beforeFire": {
+    "round": 1,
+    "phase": "combat",
+    "paused": false,
+    "inventory": [],
+    "grid": [
+      null,
+      null,
+      null,
+      {
+        "id": "rune_cryo_1",
+        "level": 1
+      },
+      {
+        "id": "rune_pierce_1",
+        "level": 1
+      },
+      {
+        "id": "rune_cryo_1",
+        "level": 1
+      },
+      null,
+      null,
+      null
+    ],
+    "slots": [
+      null,
+      null,
+      null,
+      "rune_cryo_1",
+      "rune_pierce_1",
+      "rune_cryo_1",
+      null,
+      null,
+      null
+    ],
+    "words": [
+      "专注射击"
+    ],
+    "effects": {
+      "focused_fire": {
+        "level": 1,
+        "params": {
+          "critChance": 0.2,
+          "critDamage": 2
+        }
+      }
+    },
+    "ammo": [
+      {
+        "damage": 13,
+        "bounce": 2,
+        "multicast": 3,
+        "pierce": 0,
+        "cryo": 0,
+        "critChance": 0
+      },
+      {
+        "damage": 13,
+        "bounce": 0,
+        "multicast": 1,
+        "pierce": 0,
+        "cryo": 0,
+        "critChance": 0
+      },
+      {
+        "damage": 13,
+        "bounce": 2,
+        "multicast": 1,
+        "pierce": 0,
+        "cryo": 0,
+        "critChance": 0
+      }
+    ],
+    "enemies": [
+      {
+        "x": 408.3333333333333,
+        "y": 71.66666666666666,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 273.6666666666667,
+        "y": 71.66666666666666,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 206.33333333333331,
+        "y": 139,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 408.3333333333333,
+        "y": 139,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 139,
+        "y": 139,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 139,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 273.6666666666667,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 408.3333333333333,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 206.33333333333331,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 341,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      }
+    ],
+    "preview": {
+      "count": 1,
+      "damage": 18,
+      "bounce": 0,
+      "multicast": 0,
+      "pierce": 0,
+      "cryo": 0,
+      "critChance": 0.2
+    },
+    "shownWords": "专注射击 Lv.1\n将所有弹跳和连射层数转化为基础伤害。伤害有 20% 概率暴击，造成 200% 伤害。\n激活",
+    "roundDamage": 0
+  },
+  "firstImpact": {
+    "index": 7,
+    "before": 100,
+    "after": 82,
+    "requested": 18,
+    "hpDamage": 18
+  },
+  "afterImpact": {
+    "round": 1,
+    "phase": "combat",
+    "paused": false,
+    "inventory": [],
+    "grid": [
+      null,
+      null,
+      null,
+      {
+        "id": "rune_cryo_1",
+        "level": 1
+      },
+      {
+        "id": "rune_pierce_1",
+        "level": 1
+      },
+      {
+        "id": "rune_cryo_1",
+        "level": 1
+      },
+      null,
+      null,
+      null
+    ],
+    "slots": [
+      null,
+      null,
+      null,
+      "rune_cryo_1",
+      "rune_pierce_1",
+      "rune_cryo_1",
+      null,
+      null,
+      null
+    ],
+    "words": [
+      "专注射击"
+    ],
+    "effects": {
+      "focused_fire": {
+        "level": 1,
+        "params": {
+          "critChance": 0.2,
+          "critDamage": 2
+        }
+      }
+    },
+    "ammo": [
+      {
+        "damage": 13,
+        "bounce": 0,
+        "multicast": 1,
+        "pierce": 0,
+        "cryo": 0,
+        "critChance": 0
+      },
+      {
+        "damage": 13,
+        "bounce": 2,
+        "multicast": 1,
+        "pierce": 0,
+        "cryo": 0,
+        "critChance": 0
+      }
+    ],
+    "enemies": [
+      {
+        "x": 408.3333333333333,
+        "y": 71.66666666666666,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 273.6666666666667,
+        "y": 71.66666666666666,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 206.33333333333331,
+        "y": 139,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 408.3333333333333,
+        "y": 139,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 139,
+        "y": 139,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 139,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 273.6666666666667,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 408.3333333333333,
+        "y": 206.33333333333331,
+        "hp": 82,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 206.33333333333331,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 341,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      }
+    ],
+    "preview": {
+      "count": 1,
+      "damage": 14,
+      "bounce": 0,
+      "multicast": 0,
+      "pierce": 0,
+      "cryo": 0,
+      "critChance": 0.2
+    },
+    "shownWords": "专注射击 Lv.1\n将所有弹跳和连射层数转化为基础伤害。伤害有 20% 概率暴击，造成 200% 伤害。\n激活",
+    "roundDamage": 18
+  },
+  "afterShot": {
+    "round": 1,
+    "phase": "combat",
+    "paused": false,
+    "inventory": [],
+    "grid": [
+      null,
+      null,
+      null,
+      {
+        "id": "rune_cryo_1",
+        "level": 1
+      },
+      {
+        "id": "rune_pierce_1",
+        "level": 1
+      },
+      {
+        "id": "rune_cryo_1",
+        "level": 1
+      },
+      null,
+      null,
+      null
+    ],
+    "slots": [
+      null,
+      null,
+      null,
+      "rune_cryo_1",
+      "rune_pierce_1",
+      "rune_cryo_1",
+      null,
+      null,
+      null
+    ],
+    "words": [
+      "专注射击"
+    ],
+    "effects": {
+      "focused_fire": {
+        "level": 1,
+        "params": {
+          "critChance": 0.2,
+          "critDamage": 2
+        }
+      }
+    },
+    "ammo": [
+      {
+        "damage": 13,
+        "bounce": 0,
+        "multicast": 1,
+        "pierce": 0,
+        "cryo": 0,
+        "critChance": 0
+      },
+      {
+        "damage": 13,
+        "bounce": 2,
+        "multicast": 1,
+        "pierce": 0,
+        "cryo": 0,
+        "critChance": 0
+      }
+    ],
+    "enemies": [
+      {
+        "x": 408.3333333333333,
+        "y": 71.66666666666666,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 273.6666666666667,
+        "y": 71.66666666666666,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 206.33333333333331,
+        "y": 139,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 408.3333333333333,
+        "y": 139,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 139,
+        "y": 139,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 139,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 273.6666666666667,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 408.3333333333333,
+        "y": 206.33333333333331,
+        "hp": 82,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 206.33333333333331,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      },
+      {
+        "x": 341,
+        "y": 206.33333333333331,
+        "hp": 100,
+        "temp": 0,
+        "type": "normal"
+      }
+    ],
+    "preview": {
+      "count": 1,
+      "damage": 14,
+      "bounce": 0,
+      "multicast": 0,
+      "pierce": 0,
+      "cryo": 0,
+      "critChance": 0.2
+    },
+    "shownWords": "专注射击 Lv.1\n将所有弹跳和连射层数转化为基础伤害。伤害有 20% 概率暴击，造成 200% 伤害。\n激活",
+    "roundDamage": 18
+  },
+  "received": {
+    "inputs": [
+      {
+        "name": "pointerdown",
+        "id": "",
+        "hotspot": "runes",
+        "text": "设置基座符文。尚未镶嵌符文",
+        "trusted": true
+      },
+      {
+        "name": "pointerup",
+        "id": "",
+        "hotspot": "runes",
+        "text": "设置基座符文。尚未镶嵌符文",
+        "trusted": true
+      },
+      {
+        "name": "click",
+        "id": "",
+        "hotspot": "runes",
+        "text": "设置基座符文。尚未镶嵌符文",
+        "trusted": true
+      },
+      {
+        "name": "pointerdown",
+        "id": "rune-cell-3",
+        "hotspot": null,
+        "text": "符文配置格 4",
+        "trusted": true
+      },
+      {
+        "name": "pointerup",
+        "id": "rune-cell-3",
+        "hotspot": null,
+        "text": "符文配置格 4",
+        "trusted": true
+      },
+      {
+        "name": "click",
+        "id": "rune-cell-3",
+        "hotspot": null,
+        "text": "符文配置格 4",
+        "trusted": true
+      },
+      {
+        "name": "pointerdown",
+        "id": "",
+        "hotspot": null,
+        "text": "Lv.1\n                寒冰符文",
+        "trusted": true
+      },
+      {
+        "name": "pointerup",
+        "id": "",
+        "hotspot": null,
+        "text": "Lv.1\n                寒冰符文",
+        "trusted": true
+      },
+      {
+        "name": "click",
+        "id": "",
+        "hotspot": null,
+        "text": "Lv.1\n                寒冰符文",
+        "trusted": true
+      },
+      {
+        "name": "pointerdown",
+        "id": "rune-cell-4",
+        "hotspot": null,
+        "text": "符文配置格 5",
+        "trusted": true
+      },
+      {
+        "name": "pointerup",
+        "id": "rune-cell-4",
+        "hotspot": null,
+        "text": "符文配置格 5",
+        "trusted": true
+      },
+      {
+        "name": "click",
+        "id": "rune-cell-4",
+        "hotspot": null,
+        "text": "符文配置格 5",
+        "trusted": true
+      },
+      {
+        "name": "pointerdown",
+        "id": "",
+        "hotspot": null,
+        "text": "Lv.1\n                穿刺符文",
+        "trusted": true
+      },
+      {
+        "name": "pointerup",
+        "id": "",
+        "hotspot": null,
+        "text": "Lv.1\n                穿刺符文",
+        "trusted": true
+      },
+      {
+        "name": "click",
+        "id": "",
+        "hotspot": null,
+        "text": "Lv.1\n                穿刺符文",
+        "trusted": true
+      },
+      {
+        "name": "pointerdown",
+        "id": "rune-cell-5",
+        "hotspot": null,
+        "text": "符文配置格 6",
+        "trusted": true
+      },
+      {
+        "name": "pointerup",
+        "id": "rune-cell-5",
+        "hotspot": null,
+        "text": "符文配置格 6",
+        "trusted": true
+      },
+      {
+        "name": "click",
+        "id": "rune-cell-5",
+        "hotspot": null,
+        "text": "符文配置格 6",
+        "trusted": true
+      },
+      {
+        "name": "pointerdown",
+        "id": "",
+        "hotspot": null,
+        "text": "Lv.1\n                寒冰符文\n                NEW",
+        "trusted": true
+      },
+      {
+        "name": "pointerup",
+        "id": "",
+        "hotspot": null,
+        "text": "Lv.1\n                寒冰符文\n                NEW",
+        "trusted": true
+      },
+      {
+        "name": "click",
+        "id": "",
+        "hotspot": null,
+        "text": "Lv.1\n                寒冰符文\n                NEW",
+        "trusted": true
+      },
+      {
+        "name": "pointerdown",
+        "id": "rune-cell-4",
+        "hotspot": null,
+        "text": "符文配置格 5",
+        "trusted": true
+      },
+      {
+        "name": "pointerup",
+        "id": "rune-cell-4",
+        "hotspot": null,
+        "text": "符文配置格 5",
+        "trusted": true
+      },
+      {
+        "name": "click",
+        "id": "rune-cell-4",
+        "hotspot": null,
+        "text": "符文配置格 5",
+        "trusted": true
+      },
+      {
+        "name": "pointerdown",
+        "id": "rune-cell-4",
+        "hotspot": null,
+        "text": "符文配置格 5",
+        "trusted": true
+      },
+      {
+        "name": "pointerup",
+        "id": "rune-cell-4",
+        "hotspot": null,
+        "text": "符文配置格 5",
+        "trusted": true
+      },
+      {
+        "name": "click",
+        "id": "rune-cell-4",
+        "hotspot": null,
+        "text": "符文配置格 5",
+        "trusted": true
+      },
+      {
+        "name": "pointerdown",
+        "id": "",
+        "hotspot": null,
+        "text": "Lv.1\n                穿刺符文\n                NEW",
+        "trusted": true
+      },
+      {
+        "name": "pointerup",
+        "id": "",
+        "hotspot": null,
+        "text": "Lv.1\n                穿刺符文\n                NEW",
+        "trusted": true
+      },
+      {
+        "name": "click",
+        "id": "",
+        "hotspot": null,
+        "text": "Lv.1\n                穿刺符文\n                NEW",
+        "trusted": true
+      },
+      {
+        "name": "pointerdown",
+        "id": "",
+        "hotspot": "chamber",
+        "text": "本发，直击，无属性，基础伤害 13，出膛伤害 18，单发。查看炮膛",
+        "trusted": true
+      },
+      {
+        "name": "pointerup",
+        "id": "",
+        "hotspot": "chamber",
+        "text": "本发，直击，无属性，基础伤害 13，出膛伤害 18，单发。查看炮膛",
+        "trusted": true
+      },
+      {
+        "name": "click",
+        "id": "",
+        "hotspot": "chamber",
+        "text": "本发，直击，无属性，基础伤害 13，出膛伤害 18，单发。查看炮膛",
+        "trusted": true
+      },
+      {
+        "name": "pointerdown",
+        "id": "gameCanvas",
+        "hotspot": null,
+        "text": "",
+        "trusted": true
+      },
+      {
+        "name": "pointerup",
+        "id": "gameCanvas",
+        "hotspot": null,
+        "text": "",
+        "trusted": true
+      },
+      {
+        "name": "click",
+        "id": "gameCanvas",
+        "hotspot": null,
+        "text": "",
+        "trusted": true
+      }
+    ],
+    "shots": [
+      {
+        "ammoBefore": 3,
+        "ammoAfter": 2,
+        "burst": [
+          {
+            "delay": 0,
+            "damage": 18,
+            "bounce": 0,
+            "pierce": 0,
+            "cryo": 0,
+            "multicast": 0,
+            "critChance": 0.2
+          }
+        ]
+      }
+    ],
+    "impacts": [
+      {
+        "index": 7,
+        "before": 100,
+        "after": 82,
+        "requested": 18,
+        "hpDamage": 18
+      }
+    ]
+  },
+  "passed": true
+}

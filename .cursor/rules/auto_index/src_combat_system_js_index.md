@@ -1,9 +1,9 @@
 # src\combat_system.js 函数索引
 
-> 自动生成于 2026-12-04 | 总行数: 6240 | 函数数: 120 | 语言: javascript
+> 自动生成于 2026-12-04 | 总行数: 6251 | 函数数: 121 | 语言: javascript
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
-**巨型函数警告**: 本文件包含 5 个超过 200 行的函数，建议优先通过 `@section` 标记进行内部导航。
+**巨型函数警告**: 本文件包含 6 个超过 200 行的函数，建议优先通过 `@section` 标记进行内部导航。
 
 ## 函数列表
 
@@ -100,6 +100,7 @@
 | combat_updateBossVulnerabilityProgress | method | `combat_updateBossVulnerabilityProgress(enemy, bossVulnerability, actualDamage = 0)` |  |
 | combat_getHitFeedbackLabel | method | `combat_getHitFeedbackLabel(enemy, config = {}, projectile = null, damageResult = null, context = {})` |  |
 | combat_damageEnemy | method | `combat_damageEnemy(enemy, projectile, damageOverride = null)` | ⚠️ 巨型函数，见 @section 导航 |
+| combat_finalizeEnemyKill | method | `combat_finalizeEnemyKill(enemy, hpDamage, shotId = null, isRelicChainKill = false)` | ⚠️ 巨型函数，见 @section 导航 |
 | combat_applyExplosionKnockback | method | `combat_applyExplosionKnockback(cx, cy, radius = 100, maxOffset = 12)` |  |
 | combat_fireNextShot | method | `combat_fireNextShot(vel, origin = null)` |  |
 | combat_laser_fire | method | `combat_laser_fire(startX, startY, vel, recipe, shotId = null, isTickFire = false)` | ⚠️ 巨型函数，见 @section 导航 |
@@ -168,8 +169,15 @@
 | `@section:damage_runeword_hooks` | 符文词条 Hook 注入点 |
 | `@section:damage_apply_to_enemy` | 伤害写入敌人并触发属性反应 |
 | `@section:damage_kill_check` | 击杀判断与掉落物/经验触发 |
-| `@section:damage_dda_feedback` | 动态难度调整（DDA）数据采集 |
 | `@section:damage_visual_and_audio` | 伤害视觉反馈与音效播放 |
+
+### combat_finalizeEnemyKill
+
+> 定位：`grep -n '@section:节点名'` 跳转到对应节点
+
+| 节点标记 | 说明 |
+|----------|------|
+| `@section:kill_rune_rewards` | 符文掉落结算 |
 
 ### combat_laser_fire
 

@@ -2434,7 +2434,7 @@ const POTION_SPELL_DB = [
         vfxProfile: { targetMode: 'all_enemies', shatterStyle: 'mist_bloom', trailMode: 'mist', burstMode: 'shard', label: '霜封碎裂', radius: 118 },
         baseCharges: 2,
         maxCharges: 4,
-        desc: '冻结全场并造成少量冰属性伤害。',
+        desc: '药瓶对全场敌人造成少量冰伤并使其降温。温度够低的敌人可能冻结，跳过行动。',
         params: { tempDown: 40, freezeFrames: 60, roundMult: 2 }
     },
     {

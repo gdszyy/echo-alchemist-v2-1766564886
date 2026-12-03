@@ -81,6 +81,10 @@ Current combat relic presentations:
 
 New combat relic animations must read `CONFIG.performance.relicCinematicDelayMs`, `relicCinematicSparkCount`, and `relicCinematicBoltCount`, while still respecting the existing effect limits (`shockwaveLimit`, `waveLimit`, `lightningLimit`, and particle limits).
 
+## 击杀结算（2026-12-03）
+
+命中与死亡分别结算。普通弹丸和弹跳触发的冰霜新星各自施加伤害，并在确认本次击杀后调用 `combat_finalizeEnemyKill`，依序处理积分与碎片、击杀事件、死亡反馈、清场和符文掉落。普通敌人的预标遗物由击杀事件登记，首领事件负责击败记录、余波和下一次首领排程。新星仍直接应用自身的降温、伤害和链式判定。殒命爆裂直接造成的击杀也沿用同一死亡结算，继承触发击杀的射击 ID。死亡连锁完毕后由最初的击杀检查并统一清理弹丸。
+
 ## 0.1 Hit Feedback Labels (2026-06-18)
 
 `combat_getHitFeedbackLabel()` is a visual-only helper used by `combat_damageEnemy()` after `Enemy.takeDamage()` returns. It adds a short floating label near the normal damage number for high-signal outcomes:

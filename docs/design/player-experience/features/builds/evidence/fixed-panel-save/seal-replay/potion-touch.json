@@ -1,0 +1,1647 @@
+{
+  "git": "290bb04fe1dcbe9248d446b2e683fcbf0d8e4c95",
+  "kind": "potion",
+  "device": "touch",
+  "viewport": {
+    "width": 390,
+    "height": 844
+  },
+  "inputs": [
+    {
+      "selector": "#meta-continue-btn",
+      "text": null
+    },
+    {
+      "selector": "[data-hotspot=runes]",
+      "text": null
+    },
+    {
+      "selector": "#rune-tab-potion",
+      "text": null
+    },
+    {
+      "selector": "#potion-rune-inventory button",
+      "text": "寒冰符文"
+    },
+    {
+      "selector": "#potion-rune-inventory button",
+      "text": "冰晶符文"
+    },
+    {
+      "selector": "#potion-rune-inventory button",
+      "text": "寒冰符文"
+    },
+    {
+      "selector": "#potion-form-controls [data-form-id=bottle]",
+      "text": null
+    },
+    {
+      "selector": "#potion-confirm-btn",
+      "text": null
+    },
+    {
+      "selector": "#phase-rune-launcher .rune-launcher-close-btn",
+      "text": null
+    },
+    {
+      "selector": "#meta-continue-btn",
+      "text": null
+    },
+    {
+      "selector": "[data-hotspot=runes]",
+      "text": null
+    },
+    {
+      "selector": "#rune-tab-potion",
+      "text": null
+    }
+  ],
+  "errors": [],
+  "fixture": {
+    "inventory": [
+      {
+        "id": "rune_cryo_1",
+        "level": 1
+      },
+      {
+        "id": "rune_cryo_2",
+        "level": 1
+      },
+      {
+        "id": "rune_cryo_1",
+        "level": 1
+      }
+    ],
+    "grid": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    "ownedRelics": [
+      "tactical_kit_damage",
+      "relic_sage_apothecary"
+    ],
+    "enemyHp": 100
+  },
+  "empty": {
+    "round": 1,
+    "phase": "combat",
+    "inventory": [
+      {
+        "id": "rune_cryo_1",
+        "level": 1
+      },
+      {
+        "id": "rune_cryo_2",
+        "level": 1
+      },
+      {
+        "id": "rune_cryo_1",
+        "level": 1
+      }
+    ],
+    "spell": null,
+    "draft": {
+      "state": "empty",
+      "consumedRunes": [],
+      "pendingRunes": [],
+      "root": null,
+      "nodeSeq": 0,
+      "formId": "bottle",
+      "nestingMode": "shatter",
+      "slotType": null
+    },
+    "recipeHistory": [],
+    "sp": 0,
+    "magazine": [
+      13,
+      13,
+      13
+    ],
+    "roundDamage": 0,
+    "enemies": [
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      }
+    ],
+    "text": [
+      "炉内尚未成法\n已投入 0 个符文。继续投料；投入符文不会返还。",
+      "本节点 0 / 3 · 炉中 0",
+      "空药剂槽\n炼成后会显示在战斗技能栏。",
+      ""
+    ],
+    "control": "药剂槽为空"
+  },
+  "feed1": {
+    "round": 1,
+    "phase": "combat",
+    "inventory": [
+      {
+        "id": "rune_cryo_2",
+        "level": 1
+      },
+      {
+        "id": "rune_cryo_1",
+        "level": 1
+      }
+    ],
+    "spell": null,
+    "draft": {
+      "state": "feeding",
+      "consumedRunes": [
+        {
+          "id": "rune_cryo_1",
+          "def": {
+            "id": "rune_cryo_1",
+            "name": "寒冰符文",
+            "rarity": "common",
+            "element": "cryo",
+            "baseStat": "cryo",
+            "baseStatPerLevel": 1,
+            "icon": "❄️",
+            "baseDropWeight": 12,
+            "affinity_tags": [
+              "haste",
+              "jump"
+            ]
+          },
+          "level": 1,
+          "element": "cryo"
+        }
+      ],
+      "pendingRunes": [
+        {
+          "id": "rune_cryo_1",
+          "def": {
+            "id": "rune_cryo_1",
+            "name": "寒冰符文",
+            "rarity": "common",
+            "element": "cryo",
+            "baseStat": "cryo",
+            "baseStatPerLevel": 1,
+            "icon": "❄️",
+            "baseDropWeight": 12,
+            "affinity_tags": [
+              "haste",
+              "jump"
+            ]
+          },
+          "level": 1,
+          "element": "cryo"
+        }
+      ],
+      "root": null,
+      "nodeSeq": 0,
+      "formId": "bottle",
+      "nestingMode": "shatter",
+      "slotType": null
+    },
+    "recipeHistory": [],
+    "sp": 0,
+    "magazine": [
+      13,
+      13,
+      13
+    ],
+    "roundDamage": 0,
+    "enemies": [
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      }
+    ],
+    "text": [
+      "炉内尚未成法\n已投入 1 个符文。继续投料；投入符文不会返还。",
+      "本节点 1 / 3 · 炉中 1",
+      "空药剂槽\n炼成后会显示在战斗技能栏。",
+      ""
+    ],
+    "control": "药剂槽为空"
+  },
+  "feed2": {
+    "round": 1,
+    "phase": "combat",
+    "inventory": [
+      {
+        "id": "rune_cryo_1",
+        "level": 1
+      }
+    ],
+    "spell": null,
+    "draft": {
+      "state": "feeding",
+      "consumedRunes": [
+        {
+          "id": "rune_cryo_1",
+          "def": {
+            "id": "rune_cryo_1",
+            "name": "寒冰符文",
+            "rarity": "common",
+            "element": "cryo",
+            "baseStat": "cryo",
+            "baseStatPerLevel": 1,
+            "icon": "❄️",
+            "baseDropWeight": 12,
+            "affinity_tags": [
+              "haste",
+              "jump"
+            ]
+          },
+          "level": 1,
+          "element": "cryo"
+        },
+        {
+          "id": "rune_cryo_2",
+          "def": {
+            "id": "rune_cryo_2",
+            "name": "冰晶符文",
+            "rarity": "epic",
+            "element": "cryo",
+            "baseStat": "cryo",
+            "baseStatPerLevel": 2,
+            "icon": "🧊",
+            "baseDropWeight": 2,
+            "affinity_tags": [
+              "haste",
+              "regen"
+            ]
+          },
+          "level": 1,
+          "element": "cryo"
+        }
+      ],
+      "pendingRunes": [
+        {
+          "id": "rune_cryo_1",
+          "def": {
+            "id": "rune_cryo_1",
+            "name": "寒冰符文",
+            "rarity": "common",
+            "element": "cryo",
+            "baseStat": "cryo",
+            "baseStatPerLevel": 1,
+            "icon": "❄️",
+            "baseDropWeight": 12,
+            "affinity_tags": [
+              "haste",
+              "jump"
+            ]
+          },
+          "level": 1,
+          "element": "cryo"
+        },
+        {
+          "id": "rune_cryo_2",
+          "def": {
+            "id": "rune_cryo_2",
+            "name": "冰晶符文",
+            "rarity": "epic",
+            "element": "cryo",
+            "baseStat": "cryo",
+            "baseStatPerLevel": 2,
+            "icon": "🧊",
+            "baseDropWeight": 2,
+            "affinity_tags": [
+              "haste",
+              "regen"
+            ]
+          },
+          "level": 1,
+          "element": "cryo"
+        }
+      ],
+      "root": null,
+      "nodeSeq": 0,
+      "formId": "bottle",
+      "nestingMode": "shatter",
+      "slotType": null
+    },
+    "recipeHistory": [],
+    "sp": 0,
+    "magazine": [
+      13,
+      13,
+      13
+    ],
+    "roundDamage": 0,
+    "enemies": [
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      }
+    ],
+    "text": [
+      "炉内尚未成法\n已投入 2 个符文。继续投料；投入符文不会返还。",
+      "本节点 2 / 3 · 炉中 2",
+      "空药剂槽\n炼成后会显示在战斗技能栏。",
+      ""
+    ],
+    "control": "药剂槽为空"
+  },
+  "feed3": {
+    "round": 1,
+    "phase": "combat",
+    "inventory": [],
+    "spell": null,
+    "draft": {
+      "state": "form_ready",
+      "consumedRunes": [
+        {
+          "id": "rune_cryo_1",
+          "def": {
+            "id": "rune_cryo_1",
+            "name": "寒冰符文",
+            "rarity": "common",
+            "element": "cryo",
+            "baseStat": "cryo",
+            "baseStatPerLevel": 1,
+            "icon": "❄️",
+            "baseDropWeight": 12,
+            "affinity_tags": [
+              "haste",
+              "jump"
+            ]
+          },
+          "level": 1,
+          "element": "cryo"
+        },
+        {
+          "id": "rune_cryo_2",
+          "def": {
+            "id": "rune_cryo_2",
+            "name": "冰晶符文",
+            "rarity": "epic",
+            "element": "cryo",
+            "baseStat": "cryo",
+            "baseStatPerLevel": 2,
+            "icon": "🧊",
+            "baseDropWeight": 2,
+            "affinity_tags": [
+              "haste",
+              "regen"
+            ]
+          },
+          "level": 1,
+          "element": "cryo"
+        },
+        {
+          "id": "rune_cryo_1",
+          "def": {
+            "id": "rune_cryo_1",
+            "name": "寒冰符文",
+            "rarity": "common",
+            "element": "cryo",
+            "baseStat": "cryo",
+            "baseStatPerLevel": 1,
+            "icon": "❄️",
+            "baseDropWeight": 12,
+            "affinity_tags": [
+              "haste",
+              "jump"
+            ]
+          },
+          "level": 1,
+          "element": "cryo"
+        }
+      ],
+      "pendingRunes": [
+        {
+          "id": "rune_cryo_1",
+          "def": {
+            "id": "rune_cryo_1",
+            "name": "寒冰符文",
+            "rarity": "common",
+            "element": "cryo",
+            "baseStat": "cryo",
+            "baseStatPerLevel": 1,
+            "icon": "❄️",
+            "baseDropWeight": 12,
+            "affinity_tags": [
+              "haste",
+              "jump"
+            ]
+          },
+          "level": 1,
+          "element": "cryo"
+        },
+        {
+          "id": "rune_cryo_2",
+          "def": {
+            "id": "rune_cryo_2",
+            "name": "冰晶符文",
+            "rarity": "epic",
+            "element": "cryo",
+            "baseStat": "cryo",
+            "baseStatPerLevel": 2,
+            "icon": "🧊",
+            "baseDropWeight": 2,
+            "affinity_tags": [
+              "haste",
+              "regen"
+            ]
+          },
+          "level": 1,
+          "element": "cryo"
+        },
+        {
+          "id": "rune_cryo_1",
+          "def": {
+            "id": "rune_cryo_1",
+            "name": "寒冰符文",
+            "rarity": "common",
+            "element": "cryo",
+            "baseStat": "cryo",
+            "baseStatPerLevel": 1,
+            "icon": "❄️",
+            "baseDropWeight": 12,
+            "affinity_tags": [
+              "haste",
+              "jump"
+            ]
+          },
+          "level": 1,
+          "element": "cryo"
+        }
+      ],
+      "root": null,
+      "nodeSeq": 0,
+      "formId": "bottle",
+      "nestingMode": "shatter",
+      "slotType": null
+    },
+    "recipeHistory": [],
+    "sp": 0,
+    "magazine": [
+      13,
+      13,
+      13
+    ],
+    "roundDamage": 0,
+    "enemies": [
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      }
+    ],
+    "text": [
+      "结构稳定，可以封装\n最终药剂会在手动接触后揭示。\n已投入 3 个符文，成本已支付。",
+      "本节点 3 / 3 · 炉中 3",
+      "空药剂槽\n炼成后会显示在战斗技能栏。",
+      ""
+    ],
+    "control": "药剂槽为空"
+  },
+  "stable": {
+    "round": 1,
+    "phase": "combat",
+    "inventory": [],
+    "spell": null,
+    "draft": {
+      "state": "form_ready",
+      "consumedRunes": [
+        {
+          "id": "rune_cryo_1",
+          "def": {
+            "id": "rune_cryo_1",
+            "name": "寒冰符文",
+            "rarity": "common",
+            "element": "cryo",
+            "baseStat": "cryo",
+            "baseStatPerLevel": 1,
+            "icon": "❄️",
+            "baseDropWeight": 12,
+            "affinity_tags": [
+              "haste",
+              "jump"
+            ]
+          },
+          "level": 1,
+          "element": "cryo"
+        },
+        {
+          "id": "rune_cryo_2",
+          "def": {
+            "id": "rune_cryo_2",
+            "name": "冰晶符文",
+            "rarity": "epic",
+            "element": "cryo",
+            "baseStat": "cryo",
+            "baseStatPerLevel": 2,
+            "icon": "🧊",
+            "baseDropWeight": 2,
+            "affinity_tags": [
+              "haste",
+              "regen"
+            ]
+          },
+          "level": 1,
+          "element": "cryo"
+        },
+        {
+          "id": "rune_cryo_1",
+          "def": {
+            "id": "rune_cryo_1",
+            "name": "寒冰符文",
+            "rarity": "common",
+            "element": "cryo",
+            "baseStat": "cryo",
+            "baseStatPerLevel": 1,
+            "icon": "❄️",
+            "baseDropWeight": 12,
+            "affinity_tags": [
+              "haste",
+              "jump"
+            ]
+          },
+          "level": 1,
+          "element": "cryo"
+        }
+      ],
+      "pendingRunes": [
+        {
+          "id": "rune_cryo_1",
+          "def": {
+            "id": "rune_cryo_1",
+            "name": "寒冰符文",
+            "rarity": "common",
+            "element": "cryo",
+            "baseStat": "cryo",
+            "baseStatPerLevel": 1,
+            "icon": "❄️",
+            "baseDropWeight": 12,
+            "affinity_tags": [
+              "haste",
+              "jump"
+            ]
+          },
+          "level": 1,
+          "element": "cryo"
+        },
+        {
+          "id": "rune_cryo_2",
+          "def": {
+            "id": "rune_cryo_2",
+            "name": "冰晶符文",
+            "rarity": "epic",
+            "element": "cryo",
+            "baseStat": "cryo",
+            "baseStatPerLevel": 2,
+            "icon": "🧊",
+            "baseDropWeight": 2,
+            "affinity_tags": [
+              "haste",
+              "regen"
+            ]
+          },
+          "level": 1,
+          "element": "cryo"
+        },
+        {
+          "id": "rune_cryo_1",
+          "def": {
+            "id": "rune_cryo_1",
+            "name": "寒冰符文",
+            "rarity": "common",
+            "element": "cryo",
+            "baseStat": "cryo",
+            "baseStatPerLevel": 1,
+            "icon": "❄️",
+            "baseDropWeight": 12,
+            "affinity_tags": [
+              "haste",
+              "jump"
+            ]
+          },
+          "level": 1,
+          "element": "cryo"
+        }
+      ],
+      "root": null,
+      "nodeSeq": 0,
+      "formId": "bottle",
+      "nestingMode": "shatter",
+      "slotType": null
+    },
+    "recipeHistory": [],
+    "sp": 0,
+    "magazine": [
+      13,
+      13,
+      13
+    ],
+    "roundDamage": 0,
+    "enemies": [
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      }
+    ],
+    "text": [
+      "结构稳定，可以封装\n最终药剂会在手动接触后揭示。\n已投入 3 个符文，成本已支付。",
+      "本节点 3 / 3 · 炉中 3",
+      "空药剂槽\n炼成后会显示在战斗技能栏。",
+      ""
+    ],
+    "control": "药剂槽为空"
+  },
+  "sealed": {
+    "round": 1,
+    "phase": "combat",
+    "inventory": [],
+    "spell": {
+      "potionId": "potion_frost_seal",
+      "charges": 3,
+      "maxCharges": 4,
+      "quality": 1,
+      "sourceRunes": [
+        {
+          "id": "rune_cryo_1",
+          "def": {
+            "id": "rune_cryo_1",
+            "name": "寒冰符文",
+            "rarity": "common",
+            "element": "cryo",
+            "baseStat": "cryo",
+            "baseStatPerLevel": 1,
+            "icon": "❄️",
+            "baseDropWeight": 12,
+            "affinity_tags": [
+              "haste",
+              "jump"
+            ]
+          },
+          "level": 1,
+          "element": "cryo"
+        },
+        {
+          "id": "rune_cryo_2",
+          "def": {
+            "id": "rune_cryo_2",
+            "name": "冰晶符文",
+            "rarity": "epic",
+            "element": "cryo",
+            "baseStat": "cryo",
+            "baseStatPerLevel": 2,
+            "icon": "🧊",
+            "baseDropWeight": 2,
+            "affinity_tags": [
+              "haste",
+              "regen"
+            ]
+          },
+          "level": 1,
+          "element": "cryo"
+        },
+        {
+          "id": "rune_cryo_1",
+          "def": {
+            "id": "rune_cryo_1",
+            "name": "寒冰符文",
+            "rarity": "common",
+            "element": "cryo",
+            "baseStat": "cryo",
+            "baseStatPerLevel": 1,
+            "icon": "❄️",
+            "baseDropWeight": 12,
+            "affinity_tags": [
+              "haste",
+              "jump"
+            ]
+          },
+          "level": 1,
+          "element": "cryo"
+        }
+      ],
+      "formId": "bottle",
+      "nestingMode": "shatter",
+      "slotType": null,
+      "spellTree": {
+        "root": {
+          "nodeId": "node_root",
+          "potionId": "potion_frost_seal",
+          "spellContentId": "runeword_absolute_zero",
+          "spellType": "status",
+          "formId": "bottle",
+          "nestingMode": "shatter",
+          "slotType": null,
+          "sourceRunes": [
+            {
+              "id": "rune_cryo_1",
+              "level": 1,
+              "element": "cryo",
+              "formulaSlot": 0
+            },
+            {
+              "id": "rune_cryo_2",
+              "level": 1,
+              "element": "cryo",
+              "formulaSlot": 1
+            },
+            {
+              "id": "rune_cryo_1",
+              "level": 1,
+              "element": "cryo",
+              "formulaSlot": 2
+            }
+          ],
+          "children": []
+        }
+      },
+      "createdRound": 1
+    },
+    "draft": {
+      "state": "empty",
+      "consumedRunes": [],
+      "pendingRunes": [],
+      "root": null,
+      "nodeSeq": 0,
+      "formId": "bottle",
+      "nestingMode": "shatter",
+      "slotType": null
+    },
+    "recipeHistory": [
+      {
+        "outcome": "success",
+        "potionId": "potion_frost_seal",
+        "formId": "bottle",
+        "slotType": null,
+        "round": 1,
+        "levelSum": 3
+      }
+    ],
+    "sp": 0,
+    "magazine": [
+      13,
+      13,
+      13
+    ],
+    "roundDamage": 0,
+    "enemies": [
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      }
+    ],
+    "text": [
+      "炉内尚未成法\n已投入 0 个符文。继续投料；投入符文不会返还。",
+      "本节点 0 / 3 · 炉中 0",
+      "霜封药剂\n药瓶对全场敌人造成少量冰伤并使其降温。温度够低的敌人可能冻结，跳过行动。\n封装新药剂会弃置当前剩余装药，不返还。\n3/4",
+      "炼成成功：霜封药剂 3/4"
+    ],
+    "control": "药剂槽为空"
+  },
+  "stored": {
+    "spell": {
+      "potionId": "potion_frost_seal",
+      "charges": 3,
+      "maxCharges": 4,
+      "quality": 1,
+      "sourceRunes": [
+        {
+          "id": "rune_cryo_1",
+          "def": {
+            "id": "rune_cryo_1",
+            "name": "寒冰符文",
+            "rarity": "common",
+            "element": "cryo",
+            "baseStat": "cryo",
+            "baseStatPerLevel": 1,
+            "icon": "❄️",
+            "baseDropWeight": 12,
+            "affinity_tags": [
+              "haste",
+              "jump"
+            ]
+          },
+          "level": 1,
+          "element": "cryo"
+        },
+        {
+          "id": "rune_cryo_2",
+          "def": {
+            "id": "rune_cryo_2",
+            "name": "冰晶符文",
+            "rarity": "epic",
+            "element": "cryo",
+            "baseStat": "cryo",
+            "baseStatPerLevel": 2,
+            "icon": "🧊",
+            "baseDropWeight": 2,
+            "affinity_tags": [
+              "haste",
+              "regen"
+            ]
+          },
+          "level": 1,
+          "element": "cryo"
+        },
+        {
+          "id": "rune_cryo_1",
+          "def": {
+            "id": "rune_cryo_1",
+            "name": "寒冰符文",
+            "rarity": "common",
+            "element": "cryo",
+            "baseStat": "cryo",
+            "baseStatPerLevel": 1,
+            "icon": "❄️",
+            "baseDropWeight": 12,
+            "affinity_tags": [
+              "haste",
+              "jump"
+            ]
+          },
+          "level": 1,
+          "element": "cryo"
+        }
+      ],
+      "formId": "bottle",
+      "nestingMode": "shatter",
+      "slotType": null,
+      "spellTree": {
+        "root": {
+          "nodeId": "node_root",
+          "potionId": "potion_frost_seal",
+          "spellContentId": "runeword_absolute_zero",
+          "spellType": "status",
+          "formId": "bottle",
+          "nestingMode": "shatter",
+          "slotType": null,
+          "sourceRunes": [
+            {
+              "id": "rune_cryo_1",
+              "level": 1,
+              "element": "cryo",
+              "formulaSlot": 0
+            },
+            {
+              "id": "rune_cryo_2",
+              "level": 1,
+              "element": "cryo",
+              "formulaSlot": 1
+            },
+            {
+              "id": "rune_cryo_1",
+              "level": 1,
+              "element": "cryo",
+              "formulaSlot": 2
+            }
+          ],
+          "children": []
+        }
+      },
+      "createdRound": 1
+    },
+    "inventory": [],
+    "point": "combat_idle"
+  },
+  "resumed": {
+    "round": 1,
+    "phase": "combat",
+    "inventory": [],
+    "spell": {
+      "potionId": "potion_frost_seal",
+      "charges": 3,
+      "maxCharges": 4,
+      "quality": 1,
+      "sourceRunes": [
+        {
+          "id": "rune_cryo_1",
+          "def": {
+            "id": "rune_cryo_1",
+            "name": "寒冰符文",
+            "rarity": "common",
+            "element": "cryo",
+            "baseStat": "cryo",
+            "baseStatPerLevel": 1,
+            "icon": "❄️",
+            "baseDropWeight": 12,
+            "affinity_tags": [
+              "haste",
+              "jump"
+            ]
+          },
+          "level": 1,
+          "element": "cryo"
+        },
+        {
+          "id": "rune_cryo_2",
+          "def": {
+            "id": "rune_cryo_2",
+            "name": "冰晶符文",
+            "rarity": "epic",
+            "element": "cryo",
+            "baseStat": "cryo",
+            "baseStatPerLevel": 2,
+            "icon": "🧊",
+            "baseDropWeight": 2,
+            "affinity_tags": [
+              "haste",
+              "regen"
+            ]
+          },
+          "level": 1,
+          "element": "cryo"
+        },
+        {
+          "id": "rune_cryo_1",
+          "def": {
+            "id": "rune_cryo_1",
+            "name": "寒冰符文",
+            "rarity": "common",
+            "element": "cryo",
+            "baseStat": "cryo",
+            "baseStatPerLevel": 1,
+            "icon": "❄️",
+            "baseDropWeight": 12,
+            "affinity_tags": [
+              "haste",
+              "jump"
+            ]
+          },
+          "level": 1,
+          "element": "cryo"
+        }
+      ],
+      "formId": "bottle",
+      "nestingMode": "shatter",
+      "slotType": null,
+      "spellTree": {
+        "root": {
+          "nodeId": "node_root",
+          "potionId": "potion_frost_seal",
+          "spellContentId": "runeword_absolute_zero",
+          "spellType": "status",
+          "formId": "bottle",
+          "nestingMode": "shatter",
+          "slotType": null,
+          "sourceRunes": [
+            {
+              "id": "rune_cryo_1",
+              "level": 1,
+              "element": "cryo",
+              "formulaSlot": 0
+            },
+            {
+              "id": "rune_cryo_2",
+              "level": 1,
+              "element": "cryo",
+              "formulaSlot": 1
+            },
+            {
+              "id": "rune_cryo_1",
+              "level": 1,
+              "element": "cryo",
+              "formulaSlot": 2
+            }
+          ],
+          "children": []
+        }
+      },
+      "createdRound": 1
+    },
+    "draft": {
+      "state": "empty",
+      "consumedRunes": [],
+      "pendingRunes": [],
+      "root": null,
+      "nodeSeq": 0,
+      "formId": "bottle",
+      "nestingMode": "shatter",
+      "slotType": null
+    },
+    "recipeHistory": [
+      {
+        "outcome": "success",
+        "potionId": "potion_frost_seal",
+        "formId": "bottle",
+        "slotType": null,
+        "round": 1,
+        "levelSum": 3
+      }
+    ],
+    "sp": 0,
+    "magazine": [
+      13,
+      13,
+      13
+    ],
+    "roundDamage": 0,
+    "enemies": [
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      }
+    ],
+    "text": [
+      "投入符文后只显示结构是否稳定；最终药剂会在封装后揭示。",
+      "0 / 4",
+      "",
+      ""
+    ],
+    "control": "药剂，剩余 3/4 装药"
+  },
+  "editRetained": true,
+  "resumedPanel": {
+    "round": 1,
+    "phase": "combat",
+    "inventory": [],
+    "spell": {
+      "potionId": "potion_frost_seal",
+      "charges": 3,
+      "maxCharges": 4,
+      "quality": 1,
+      "sourceRunes": [
+        {
+          "id": "rune_cryo_1",
+          "def": {
+            "id": "rune_cryo_1",
+            "name": "寒冰符文",
+            "rarity": "common",
+            "element": "cryo",
+            "baseStat": "cryo",
+            "baseStatPerLevel": 1,
+            "icon": "❄️",
+            "baseDropWeight": 12,
+            "affinity_tags": [
+              "haste",
+              "jump"
+            ]
+          },
+          "level": 1,
+          "element": "cryo"
+        },
+        {
+          "id": "rune_cryo_2",
+          "def": {
+            "id": "rune_cryo_2",
+            "name": "冰晶符文",
+            "rarity": "epic",
+            "element": "cryo",
+            "baseStat": "cryo",
+            "baseStatPerLevel": 2,
+            "icon": "🧊",
+            "baseDropWeight": 2,
+            "affinity_tags": [
+              "haste",
+              "regen"
+            ]
+          },
+          "level": 1,
+          "element": "cryo"
+        },
+        {
+          "id": "rune_cryo_1",
+          "def": {
+            "id": "rune_cryo_1",
+            "name": "寒冰符文",
+            "rarity": "common",
+            "element": "cryo",
+            "baseStat": "cryo",
+            "baseStatPerLevel": 1,
+            "icon": "❄️",
+            "baseDropWeight": 12,
+            "affinity_tags": [
+              "haste",
+              "jump"
+            ]
+          },
+          "level": 1,
+          "element": "cryo"
+        }
+      ],
+      "formId": "bottle",
+      "nestingMode": "shatter",
+      "slotType": null,
+      "spellTree": {
+        "root": {
+          "nodeId": "node_root",
+          "potionId": "potion_frost_seal",
+          "spellContentId": "runeword_absolute_zero",
+          "spellType": "status",
+          "formId": "bottle",
+          "nestingMode": "shatter",
+          "slotType": null,
+          "sourceRunes": [
+            {
+              "id": "rune_cryo_1",
+              "level": 1,
+              "element": "cryo",
+              "formulaSlot": 0
+            },
+            {
+              "id": "rune_cryo_2",
+              "level": 1,
+              "element": "cryo",
+              "formulaSlot": 1
+            },
+            {
+              "id": "rune_cryo_1",
+              "level": 1,
+              "element": "cryo",
+              "formulaSlot": 2
+            }
+          ],
+          "children": []
+        }
+      },
+      "createdRound": 1
+    },
+    "draft": {
+      "state": "empty",
+      "consumedRunes": [],
+      "pendingRunes": [],
+      "root": null,
+      "nodeSeq": 0,
+      "formId": "bottle",
+      "nestingMode": "shatter",
+      "slotType": null
+    },
+    "recipeHistory": [
+      {
+        "outcome": "success",
+        "potionId": "potion_frost_seal",
+        "formId": "bottle",
+        "slotType": null,
+        "round": 1,
+        "levelSum": 3
+      }
+    ],
+    "sp": 0,
+    "magazine": [
+      13,
+      13,
+      13
+    ],
+    "roundDamage": 0,
+    "enemies": [
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      },
+      {
+        "hp": 100,
+        "temp": 0,
+        "frozenFrames": 0,
+        "isFrozen": false
+      }
+    ],
+    "text": [
+      "炉内尚未成法\n已投入 0 个符文。继续投料；投入符文不会返还。",
+      "本节点 0 / 3 · 炉中 0",
+      "霜封药剂\n药瓶对全场敌人造成少量冰伤并使其降温。温度够低的敌人可能冻结，跳过行动。\n封装新药剂会弃置当前剩余装药，不返还。\n3/4",
+      ""
+    ],
+    "control": "药剂，剩余 3/4 装药"
+  },
+  "completed": true
+}

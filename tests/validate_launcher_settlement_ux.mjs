@@ -508,6 +508,119 @@ check(cardById('runeword_thunderstorm')?.dataset.codexState === 'insufficient', 
 check(codexList.children.some(card => card.dataset.codexState === 'undiscovered'), 'codex keeps undiscovered entries distinct');
 check(!codexList.children.some(card => card.innerHTML.replace(/<[^>]+>/g, ' ').includes('runeword_')), 'codex visible copy does not leak internal runeword ids');
 
+// Level preview displays parsed equipment, leaves the real grid intact, and hides undiscovered entries.
+resetDom();
+const focusedId = 'runeword_focused_fire';
+const focusedGrid = Array(9).fill('rune_cryo_1');
+focusedGrid[4] = 'rune_pierce_1';
+const focused = attachMethods({
+    runeGrid: focusedGrid,
+    runeInventory: [],
+    saveData: { discoveredRunewords: [focusedId, 'runeword_meltdown'] },
+}, rune_launcher_system);
+const focusedCodex = register(new FakeElement('rune-codex-list'));
+const getCard = id => focusedCodex.children.find(card => card.dataset.runewordId === id);
+const hasLv4 = copy => copy.includes('50% 暴击率') && copy.includes('350% 伤害');
+const hasLv1 = copy => copy.includes('20% 暴击率') && copy.includes('200% 伤害');
+const codexTabs = copy => [...copy.matchAll(/data-level="(\d+)"\s+aria-pressed="(true|false)"/g)];
+focused.ui_renderRuneCodex();
+const focusedCard = getCard(focusedId);
+const tabs = codexTabs(focusedCard.innerHTML);
+check(tabs.map(match => match[1]).join(',') === '1,2,3,4' && tabs.filter(match => match[2] === 'true').map(match => match[1]).join(',') === '4'
+    && hasLv4(focusedCard.innerHTML) && focusedCard.innerHTML.includes('Lv.1 基础效果'),
+'active codex card renders all four formal levels, actual Lv.4 stats and labelled Lv.1 copy');
+check(codexTabs(getCard('runeword_meltdown').innerHTML).filter(match => match[2] === 'true').map(match => match[1]).join(',') === '1'
+    && focusedCodex.children.filter(card => card.dataset.codexState === 'undiscovered').every(card => !card.innerHTML.includes('data-level=')),
+'discovered inactive codex card defaults to Lv.1 while undiscovered cards hide preview buttons');
+
+const dynamic = register(new FakeElement('codex-desc-' + focusedId));
+const tabElements = tabs.map(([, level, selected]) => {
+    const tab = new FakeElement('', 'button');
+    tab.dataset.level = level;
+    tab.setAttribute('aria-pressed', selected);
+    return tab;
+});
+const savedQueryAll = document.querySelectorAll;
+document.querySelectorAll = () => tabElements;
+focused.ui_switchRunewordCodexLevel(focusedId, 1);
+check(hasLv1(dynamic.textContent) && tabElements.filter(btn => btn.getAttribute('aria-pressed') === 'true').map(btn => btn.dataset.level).join(',') === '1',
+'codex switching to Lv.1 updates only one pressed tab and the dynamic effect');
+focused.ui_switchRunewordCodexLevel(focusedId, 4);
+check(hasLv4(dynamic.textContent) && tabElements.filter(btn => btn.getAttribute('aria-pressed') === 'true').map(btn => btn.dataset.level).join(',') === '4',
+'codex switching back to Lv.4 restores the formal stats and one selected tab');
+document.querySelectorAll = savedQueryAll;
+
+const detailOverlay = register(new FakeElement('runeword-detail-overlay'));
+const savedCreate = document.createElement;
+const currentDetail = () => detailOverlay.children[0];
+let detailBtns;
+document.createElement = tag => {
+    const node = savedCreate(tag);
+    node.querySelector = () => new FakeElement('runeword-detail-close', 'button');
+    node.querySelectorAll = () => {
+        detailBtns = [...node.innerHTML.matchAll(/data-lv="(\d+)" aria-pressed="(true|false)"/g)].map(([, level, selected]) => ({
+            dataset: { lv: level },
+            selected,
+        }));
+        return detailBtns;
+    };
+    return node;
+};
+const selectedDetail = () => detailBtns.filter(btn => btn.selected === 'true').map(btn => btn.dataset.lv).join(',');
+focused.ui_showRunewordDetail(focusedId);
+check(detailBtns.map(btn => btn.dataset.lv).join(',') === '1,2,3,4' && selectedDetail() === '4'
+    && hasLv4(currentDetail().innerHTML) && currentDetail().innerHTML.includes('Lv.1 基础效果'),
+'detail opens with the real grid level, four selectable levels and a distinct base description');
+detailBtns[0]?.onclick();
+check(selectedDetail() === '1' && hasLv1(currentDetail().innerHTML), 'detail button switches to the Lv.1 preview');
+detailBtns[3]?.onclick();
+check(selectedDetail() === '4' && hasLv4(currentDetail().innerHTML), 'detail button switches back to the Lv.4 preview');
+check(focused.runeGrid.join(',') === ['rune_cryo_1','rune_cryo_1','rune_cryo_1','rune_cryo_1','rune_pierce_1','rune_cryo_1','rune_cryo_1','rune_cryo_1','rune_cryo_1'].join(','),
+'preview interactions leave the original loadout intact');
+document.createElement = savedCreate;
+
+const potionCurrent = register(new FakeElement('potion-current-card'));
+const potionNotes = register(new FakeElement('potion-alchemy-notes'));
+focused.preparedPotionSpell = { potionId: 'potion_frost_seal', charges: 3, maxCharges: 3 };
+focused.knownPotionSpellIds = ['potion_frost_seal'];
+focused._ui_renderPotionCurrent();
+focused._ui_renderAlchemyNotes();
+const frostSealCopy = '药瓶对全场敌人造成少量冰伤并使其降温。温度够低的敌人可能冻结，跳过行动。';
+check([potionCurrent, potionNotes].every(node => node.innerHTML.includes(frostSealCopy) && !node.innerHTML.includes('冻结全场并造成少量冰属性伤害。')),
+'frost-seal current card and notes show the same conditional description');
+
+const arrangeToast = register(new FakeElement('toast'));
+focused.runeGrid = Array(9).fill(null);
+focused._ui_commitRuneLoadoutChange = commit => commit();
+focused.runeInventory = ['rune_cryo_1', 'rune_pierce_1', 'rune_cryo_1'];
+focused.ui_autoArrangeRunes();
+check(arrangeToast.dataset.placement === 'rune-arrange' && arrangeToast.innerText === '已排布，激活 1 种词条',
+'positive arrange feedback uses its dedicated placement');
+focused.runeGrid = Array(9).fill(null);
+focused.runeInventory = ['rune_cryo_1'];
+focused.ui_autoArrangeRunes();
+check(arrangeToast.dataset.placement === 'rune-arrange' && arrangeToast.innerText === '已排布，当前组合未激活词条',
+'zero-word arrange feedback replaces the positive message with the same placement');
+focused.ui_autoArrangeRunes();
+check(arrangeToast.dataset.placement === 'rune-arrange' && arrangeToast.innerText === '库存中没有符文' && timers.size === 1,
+'empty inventory replaces the earlier arrangement message and timer');
+flushTimers();
+check(!arrangeToast.classList.contains('toast-visible'), 'arrange feedback still dismisses through the existing timer');
+const { showToast: showExistingToast } = await import('../src/utils/math_utils.js');
+showExistingToast('其他操作');
+check(arrangeToast.dataset.placement === '' && arrangeToast.innerText === '其他操作',
+'other operations clear the arrange placement on the shared toast node');
+const page = fs.readFileSync(path.join(repoRoot, 'index.html'), 'utf8');
+check(/body:not\(\.pc-mode\) #toast\.toast-visible\[data-placement="rune-arrange"\]\s*\{\s*z-index:\s*301;\s*\}/.test(page)
+    && /#toast\s*\{[^}]*pointer-events:\s*none;[^}]*z-index:\s*200;/.test(page),
+'only visible mobile arrangement feedback raises its layer and the general toast keeps its input behavior');
+check(focusedCard.classList.contains('rune-codex-card') && getCard('runeword_meltdown').classList.contains('rune-codex-card')
+    && focusedCodex.children.filter(card => card.dataset.codexState === 'undiscovered').every(card => !card.classList.contains('rune-codex-card'))
+    && /#rune-codex-list \.rune-codex-card \{ flex-direction: column; align-items: stretch; \}/.test(page)
+    && /#rune-codex-list \.rune-codex-card \.rune-codex-levels \{ flex-wrap: wrap; \}/.test(page)
+    && /#rune-codex-list \.rune-codex-card \.codex-lv-tab \{ flex: 0 0 auto; white-space: nowrap; \}/.test(page),
+'only discovered codex cards opt into stacked text and a wrapping level group');
+
 // Stable alchemy renders and executes two real actions while preserving the black-box preview.
 resetDom();
 register(new FakeElement('toast'));
@@ -527,7 +640,7 @@ const stableDraft = {
     pendingRunes: [],
     state: 'form_ready',
 };
-const potionGame = attachMethods({ preparedPotionSpell: null }, rune_launcher_system);
+const potionGame = attachMethods({ preparedPotionSpell: null, runeInventory: [] }, rune_launcher_system);
 let potionDraftReset = false;
 let potionSaveCount = 0;
 Object.assign(potionGame, {
@@ -560,7 +673,7 @@ Object.assign(potionGame, {
     ui_updateRuneGrid() {},
     ui_updatePotionAlchemyPanel() {},
     _ui_showPotionActionResult(message, type) { this.lastPotionAction = { message, type }; },
-    sys_saveRunState() { potionSaveCount += 1; },
+    sys_saveRunState() { potionSaveCount += 1; return true; },
 });
 potionGame._ui_updatePotionAlchemyPreview();
 const potionContinue = potionActions.children.find(child => child.id === 'potion-continue-btn');

@@ -1,0 +1,45 @@
+[
+  {
+    "command": [
+      "node",
+      "tests/validate_rune_loadout_persistence.mjs"
+    ],
+    "exit": 0,
+    "log": "final-1.log"
+  },
+  {
+    "command": [
+      "node",
+      "--test",
+      "tests/validate_rune_arrangement.mjs"
+    ],
+    "exit": 0,
+    "log": "final-2.log"
+  },
+  {
+    "command": [
+      "node",
+      "tests/validate_launcher_settlement_ux.mjs"
+    ],
+    "exit": 0,
+    "log": "final-3.log"
+  },
+  {
+    "command": [
+      "node",
+      "tests/validate_frost_nova_kill_settlement.mjs",
+      "C:\\Users\\Administrator\\.codex\\worktrees\\echo-player-experience\\echo-alchemist-v2-1766564886\\tmp\\codex\\REQ-20261203-feature-leads\\builds\\final-checks\\frost-final.json"
+    ],
+    "exit": 0,
+    "log": "final-4.log"
+  },
+  {
+    "command": [
+      "git",
+      "diff",
+      "--check"
+    ],
+    "exit": 0,
+    "log": "final-5.log"
+  }
+]

@@ -1,0 +1,1276 @@
+{
+  "git": "290bb04fe1dcbe9248d446b2e683fcbf0d8e4c95",
+  "device": "desktop",
+  "case": "independent-skill",
+  "errors": [],
+  "inputs": [
+    {
+      "selector": "#meta-continue-btn",
+      "label": null
+    },
+    {
+      "selector": "[data-hotspot=skilledit]",
+      "label": null
+    },
+    {
+      "selector": ".skill-editor-card",
+      "label": "奥术飞弹"
+    },
+    {
+      "selector": "#meta-continue-btn",
+      "label": null
+    },
+    {
+      "selector": "[data-hotspot=skilledit]",
+      "label": null
+    },
+    {
+      "selector": ".skill-editor-card",
+      "label": "奥术飞弹"
+    },
+    {
+      "selector": "#meta-continue-btn",
+      "label": null
+    },
+    {
+      "selector": "[data-hotspot=skilledit]",
+      "label": null
+    }
+  ],
+  "dialogs": [],
+  "initial": {
+    "live": {
+      "preparedPotionSpell": null,
+      "runeInventory": [
+        {
+          "id": "rune_cryo_1",
+          "level": 1
+        },
+        {
+          "id": "rune_pierce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_cryo_1",
+          "level": 1
+        }
+      ],
+      "potionRecipeHistory": [],
+      "knownPotionSpellIds": [],
+      "runFragments": 24,
+      "equippedSkillIds": [
+        "skill_arcane_missiles",
+        "skill_kinetic_charge"
+      ],
+      "skillPoints": 0,
+      "runeGrid": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "round": 1,
+      "phase": "combat",
+      "ammoQueue": [
+        {
+          "damage": 13,
+          "bounce": 2,
+          "pierce": 0,
+          "scatter": 0,
+          "explosive": false,
+          "isMatryoshka": false,
+          "isLaser": false,
+          "nestedPayload": null,
+          "chainPayload": null,
+          "multicast": 3,
+          "flying_sword": 0,
+          "cryo": 0,
+          "pyro": 0,
+          "lightning": 0,
+          "laser": 0,
+          "overcharge": 0,
+          "wind": 0,
+          "level": 1,
+          "type": "normal",
+          "finalHits": 25,
+          "_marbleIndex": 0
+        },
+        {
+          "damage": 13,
+          "bounce": 0,
+          "pierce": 0,
+          "scatter": 0,
+          "explosive": false,
+          "isMatryoshka": false,
+          "isLaser": false,
+          "nestedPayload": null,
+          "chainPayload": null,
+          "multicast": 1,
+          "flying_sword": 0,
+          "cryo": 0,
+          "pyro": 0,
+          "lightning": 0,
+          "laser": 0,
+          "overcharge": 0,
+          "wind": 0,
+          "level": 1,
+          "type": "normal",
+          "finalHits": 23,
+          "_marbleIndex": 1
+        },
+        {
+          "damage": 13,
+          "bounce": 2,
+          "pierce": 0,
+          "scatter": 0,
+          "explosive": false,
+          "isMatryoshka": false,
+          "isLaser": false,
+          "nestedPayload": null,
+          "chainPayload": null,
+          "multicast": 1,
+          "flying_sword": 0,
+          "cryo": 0,
+          "pyro": 0,
+          "lightning": 0,
+          "laser": 0,
+          "overcharge": 0,
+          "wind": 0,
+          "level": 1,
+          "type": "normal",
+          "finalHits": 20,
+          "_marbleIndex": 2
+        }
+      ],
+      "draft": {
+        "form": "bottle",
+        "state": "empty",
+        "consumed": [],
+        "pending": [],
+        "rootId": null,
+        "restored": false
+      },
+      "activeSkills": [
+        "skill_arcane_missiles",
+        "skill_kinetic_charge"
+      ]
+    },
+    "saved": {
+      "preparedPotionSpell": null,
+      "runeInventory": [
+        {
+          "id": "rune_cryo_1",
+          "level": 1
+        },
+        {
+          "id": "rune_pierce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_cryo_1",
+          "level": 1
+        }
+      ],
+      "potionRecipeHistory": [],
+      "knownPotionSpellIds": [],
+      "runFragments": 24,
+      "equippedSkillIds": [
+        "skill_arcane_missiles",
+        "skill_kinetic_charge"
+      ],
+      "skillPoints": 0,
+      "runeGrid": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "round": 1,
+      "phase": "combat",
+      "ammoQueue": [
+        {
+          "damage": 13,
+          "bounce": 2,
+          "pierce": 0,
+          "scatter": 0,
+          "explosive": false,
+          "isMatryoshka": false,
+          "isLaser": false,
+          "nestedPayload": null,
+          "chainPayload": null,
+          "multicast": 3,
+          "flying_sword": 0,
+          "cryo": 0,
+          "pyro": 0,
+          "lightning": 0,
+          "laser": 0,
+          "overcharge": 0,
+          "wind": 0,
+          "level": 1,
+          "type": "normal",
+          "finalHits": 25,
+          "_marbleIndex": 0
+        },
+        {
+          "damage": 13,
+          "bounce": 0,
+          "pierce": 0,
+          "scatter": 0,
+          "explosive": false,
+          "isMatryoshka": false,
+          "isLaser": false,
+          "nestedPayload": null,
+          "chainPayload": null,
+          "multicast": 1,
+          "flying_sword": 0,
+          "cryo": 0,
+          "pyro": 0,
+          "lightning": 0,
+          "laser": 0,
+          "overcharge": 0,
+          "wind": 0,
+          "level": 1,
+          "type": "normal",
+          "finalHits": 23,
+          "_marbleIndex": 1
+        },
+        {
+          "damage": 13,
+          "bounce": 2,
+          "pierce": 0,
+          "scatter": 0,
+          "explosive": false,
+          "isMatryoshka": false,
+          "isLaser": false,
+          "nestedPayload": null,
+          "chainPayload": null,
+          "multicast": 1,
+          "flying_sword": 0,
+          "cryo": 0,
+          "pyro": 0,
+          "lightning": 0,
+          "laser": 0,
+          "overcharge": 0,
+          "wind": 0,
+          "level": 1,
+          "type": "normal",
+          "finalHits": 20,
+          "_marbleIndex": 2
+        }
+      ],
+      "draft": {
+        "form": "bottle",
+        "state": "empty",
+        "consumed": [],
+        "pending": [],
+        "rootId": null,
+        "restored": false
+      },
+      "point": "combat_idle"
+    },
+    "slot": null,
+    "ui": [
+      "投入符文后只显示结构是否稳定；最终药剂会在封装后揭示。",
+      "",
+      "",
+      "已装备 0/4"
+    ]
+  },
+  "unequipped": {
+    "live": {
+      "preparedPotionSpell": null,
+      "runeInventory": [
+        {
+          "id": "rune_cryo_1",
+          "level": 1
+        },
+        {
+          "id": "rune_pierce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_cryo_1",
+          "level": 1
+        }
+      ],
+      "potionRecipeHistory": [],
+      "knownPotionSpellIds": [],
+      "runFragments": 24,
+      "equippedSkillIds": [
+        "skill_kinetic_charge"
+      ],
+      "skillPoints": 0,
+      "runeGrid": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "round": 1,
+      "phase": "combat",
+      "ammoQueue": [
+        {
+          "damage": 13,
+          "bounce": 2,
+          "pierce": 0,
+          "scatter": 0,
+          "explosive": false,
+          "isMatryoshka": false,
+          "isLaser": false,
+          "nestedPayload": null,
+          "chainPayload": null,
+          "multicast": 3,
+          "flying_sword": 0,
+          "cryo": 0,
+          "pyro": 0,
+          "lightning": 0,
+          "laser": 0,
+          "overcharge": 0,
+          "wind": 0,
+          "level": 1,
+          "type": "normal",
+          "finalHits": 25,
+          "_marbleIndex": 0
+        },
+        {
+          "damage": 13,
+          "bounce": 0,
+          "pierce": 0,
+          "scatter": 0,
+          "explosive": false,
+          "isMatryoshka": false,
+          "isLaser": false,
+          "nestedPayload": null,
+          "chainPayload": null,
+          "multicast": 1,
+          "flying_sword": 0,
+          "cryo": 0,
+          "pyro": 0,
+          "lightning": 0,
+          "laser": 0,
+          "overcharge": 0,
+          "wind": 0,
+          "level": 1,
+          "type": "normal",
+          "finalHits": 23,
+          "_marbleIndex": 1
+        },
+        {
+          "damage": 13,
+          "bounce": 2,
+          "pierce": 0,
+          "scatter": 0,
+          "explosive": false,
+          "isMatryoshka": false,
+          "isLaser": false,
+          "nestedPayload": null,
+          "chainPayload": null,
+          "multicast": 1,
+          "flying_sword": 0,
+          "cryo": 0,
+          "pyro": 0,
+          "lightning": 0,
+          "laser": 0,
+          "overcharge": 0,
+          "wind": 0,
+          "level": 1,
+          "type": "normal",
+          "finalHits": 20,
+          "_marbleIndex": 2
+        }
+      ],
+      "draft": {
+        "form": "bottle",
+        "state": "empty",
+        "consumed": [],
+        "pending": [],
+        "rootId": null,
+        "restored": false
+      },
+      "activeSkills": [
+        "skill_kinetic_charge"
+      ]
+    },
+    "saved": {
+      "preparedPotionSpell": null,
+      "runeInventory": [
+        {
+          "id": "rune_cryo_1",
+          "level": 1
+        },
+        {
+          "id": "rune_pierce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_cryo_1",
+          "level": 1
+        }
+      ],
+      "potionRecipeHistory": [],
+      "knownPotionSpellIds": [],
+      "runFragments": 24,
+      "equippedSkillIds": [
+        "skill_kinetic_charge"
+      ],
+      "skillPoints": 0,
+      "runeGrid": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "round": 1,
+      "phase": "combat",
+      "ammoQueue": [
+        {
+          "damage": 13,
+          "bounce": 2,
+          "pierce": 0,
+          "scatter": 0,
+          "explosive": false,
+          "isMatryoshka": false,
+          "isLaser": false,
+          "nestedPayload": null,
+          "chainPayload": null,
+          "multicast": 3,
+          "flying_sword": 0,
+          "cryo": 0,
+          "pyro": 0,
+          "lightning": 0,
+          "laser": 0,
+          "overcharge": 0,
+          "wind": 0,
+          "level": 1,
+          "type": "normal",
+          "finalHits": 25,
+          "_marbleIndex": 0
+        },
+        {
+          "damage": 13,
+          "bounce": 0,
+          "pierce": 0,
+          "scatter": 0,
+          "explosive": false,
+          "isMatryoshka": false,
+          "isLaser": false,
+          "nestedPayload": null,
+          "chainPayload": null,
+          "multicast": 1,
+          "flying_sword": 0,
+          "cryo": 0,
+          "pyro": 0,
+          "lightning": 0,
+          "laser": 0,
+          "overcharge": 0,
+          "wind": 0,
+          "level": 1,
+          "type": "normal",
+          "finalHits": 23,
+          "_marbleIndex": 1
+        },
+        {
+          "damage": 13,
+          "bounce": 2,
+          "pierce": 0,
+          "scatter": 0,
+          "explosive": false,
+          "isMatryoshka": false,
+          "isLaser": false,
+          "nestedPayload": null,
+          "chainPayload": null,
+          "multicast": 1,
+          "flying_sword": 0,
+          "cryo": 0,
+          "pyro": 0,
+          "lightning": 0,
+          "laser": 0,
+          "overcharge": 0,
+          "wind": 0,
+          "level": 1,
+          "type": "normal",
+          "finalHits": 20,
+          "_marbleIndex": 2
+        }
+      ],
+      "draft": {
+        "form": "bottle",
+        "state": "empty",
+        "consumed": [],
+        "pending": [],
+        "rootId": null,
+        "restored": false
+      },
+      "point": "combat_idle"
+    },
+    "slot": null,
+    "ui": [
+      "投入符文后只显示结构是否稳定；最终药剂会在封装后揭示。",
+      "",
+      "",
+      "已装备 1/4"
+    ]
+  },
+  "resumedUnequipped": {
+    "live": {
+      "preparedPotionSpell": null,
+      "runeInventory": [
+        {
+          "id": "rune_cryo_1",
+          "level": 1
+        },
+        {
+          "id": "rune_pierce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_cryo_1",
+          "level": 1
+        }
+      ],
+      "potionRecipeHistory": [],
+      "knownPotionSpellIds": [],
+      "runFragments": 24,
+      "equippedSkillIds": [
+        "skill_kinetic_charge"
+      ],
+      "skillPoints": 0,
+      "runeGrid": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "round": 1,
+      "phase": "combat",
+      "ammoQueue": [
+        {
+          "damage": 13,
+          "bounce": 2,
+          "pierce": 0,
+          "scatter": 0,
+          "explosive": false,
+          "isMatryoshka": false,
+          "isLaser": false,
+          "nestedPayload": null,
+          "chainPayload": null,
+          "multicast": 3,
+          "flying_sword": 0,
+          "cryo": 0,
+          "pyro": 0,
+          "lightning": 0,
+          "laser": 0,
+          "overcharge": 0,
+          "wind": 0,
+          "level": 1,
+          "type": "normal",
+          "finalHits": 25,
+          "_marbleIndex": 0
+        },
+        {
+          "damage": 13,
+          "bounce": 0,
+          "pierce": 0,
+          "scatter": 0,
+          "explosive": false,
+          "isMatryoshka": false,
+          "isLaser": false,
+          "nestedPayload": null,
+          "chainPayload": null,
+          "multicast": 1,
+          "flying_sword": 0,
+          "cryo": 0,
+          "pyro": 0,
+          "lightning": 0,
+          "laser": 0,
+          "overcharge": 0,
+          "wind": 0,
+          "level": 1,
+          "type": "normal",
+          "finalHits": 23,
+          "_marbleIndex": 1
+        },
+        {
+          "damage": 13,
+          "bounce": 2,
+          "pierce": 0,
+          "scatter": 0,
+          "explosive": false,
+          "isMatryoshka": false,
+          "isLaser": false,
+          "nestedPayload": null,
+          "chainPayload": null,
+          "multicast": 1,
+          "flying_sword": 0,
+          "cryo": 0,
+          "pyro": 0,
+          "lightning": 0,
+          "laser": 0,
+          "overcharge": 0,
+          "wind": 0,
+          "level": 1,
+          "type": "normal",
+          "finalHits": 20,
+          "_marbleIndex": 2
+        }
+      ],
+      "draft": {
+        "form": "bottle",
+        "state": "empty",
+        "consumed": [],
+        "pending": [],
+        "rootId": null,
+        "restored": false
+      },
+      "activeSkills": [
+        "skill_kinetic_charge"
+      ]
+    },
+    "saved": {
+      "preparedPotionSpell": null,
+      "runeInventory": [
+        {
+          "id": "rune_cryo_1",
+          "level": 1
+        },
+        {
+          "id": "rune_pierce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_cryo_1",
+          "level": 1
+        }
+      ],
+      "potionRecipeHistory": [],
+      "knownPotionSpellIds": [],
+      "runFragments": 24,
+      "equippedSkillIds": [
+        "skill_kinetic_charge"
+      ],
+      "skillPoints": 0,
+      "runeGrid": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "round": 1,
+      "phase": "combat",
+      "ammoQueue": [
+        {
+          "damage": 13,
+          "bounce": 2,
+          "pierce": 0,
+          "scatter": 0,
+          "explosive": false,
+          "isMatryoshka": false,
+          "isLaser": false,
+          "nestedPayload": null,
+          "chainPayload": null,
+          "multicast": 3,
+          "flying_sword": 0,
+          "cryo": 0,
+          "pyro": 0,
+          "lightning": 0,
+          "laser": 0,
+          "overcharge": 0,
+          "wind": 0,
+          "level": 1,
+          "type": "normal",
+          "finalHits": 25,
+          "_marbleIndex": 0
+        },
+        {
+          "damage": 13,
+          "bounce": 0,
+          "pierce": 0,
+          "scatter": 0,
+          "explosive": false,
+          "isMatryoshka": false,
+          "isLaser": false,
+          "nestedPayload": null,
+          "chainPayload": null,
+          "multicast": 1,
+          "flying_sword": 0,
+          "cryo": 0,
+          "pyro": 0,
+          "lightning": 0,
+          "laser": 0,
+          "overcharge": 0,
+          "wind": 0,
+          "level": 1,
+          "type": "normal",
+          "finalHits": 23,
+          "_marbleIndex": 1
+        },
+        {
+          "damage": 13,
+          "bounce": 2,
+          "pierce": 0,
+          "scatter": 0,
+          "explosive": false,
+          "isMatryoshka": false,
+          "isLaser": false,
+          "nestedPayload": null,
+          "chainPayload": null,
+          "multicast": 1,
+          "flying_sword": 0,
+          "cryo": 0,
+          "pyro": 0,
+          "lightning": 0,
+          "laser": 0,
+          "overcharge": 0,
+          "wind": 0,
+          "level": 1,
+          "type": "normal",
+          "finalHits": 20,
+          "_marbleIndex": 2
+        }
+      ],
+      "draft": {
+        "form": "bottle",
+        "state": "empty",
+        "consumed": [],
+        "pending": [],
+        "rootId": null,
+        "restored": false
+      },
+      "point": "combat_idle"
+    },
+    "slot": null,
+    "ui": [
+      "投入符文后只显示结构是否稳定；最终药剂会在封装后揭示。",
+      "",
+      "",
+      "已装备 0/4"
+    ]
+  },
+  "reequipped": {
+    "live": {
+      "preparedPotionSpell": null,
+      "runeInventory": [
+        {
+          "id": "rune_cryo_1",
+          "level": 1
+        },
+        {
+          "id": "rune_pierce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_cryo_1",
+          "level": 1
+        }
+      ],
+      "potionRecipeHistory": [],
+      "knownPotionSpellIds": [],
+      "runFragments": 24,
+      "equippedSkillIds": [
+        "skill_kinetic_charge",
+        "skill_arcane_missiles"
+      ],
+      "skillPoints": 0,
+      "runeGrid": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "round": 1,
+      "phase": "combat",
+      "ammoQueue": [
+        {
+          "damage": 13,
+          "bounce": 2,
+          "pierce": 0,
+          "scatter": 0,
+          "explosive": false,
+          "isMatryoshka": false,
+          "isLaser": false,
+          "nestedPayload": null,
+          "chainPayload": null,
+          "multicast": 3,
+          "flying_sword": 0,
+          "cryo": 0,
+          "pyro": 0,
+          "lightning": 0,
+          "laser": 0,
+          "overcharge": 0,
+          "wind": 0,
+          "level": 1,
+          "type": "normal",
+          "finalHits": 25,
+          "_marbleIndex": 0
+        },
+        {
+          "damage": 13,
+          "bounce": 0,
+          "pierce": 0,
+          "scatter": 0,
+          "explosive": false,
+          "isMatryoshka": false,
+          "isLaser": false,
+          "nestedPayload": null,
+          "chainPayload": null,
+          "multicast": 1,
+          "flying_sword": 0,
+          "cryo": 0,
+          "pyro": 0,
+          "lightning": 0,
+          "laser": 0,
+          "overcharge": 0,
+          "wind": 0,
+          "level": 1,
+          "type": "normal",
+          "finalHits": 23,
+          "_marbleIndex": 1
+        },
+        {
+          "damage": 13,
+          "bounce": 2,
+          "pierce": 0,
+          "scatter": 0,
+          "explosive": false,
+          "isMatryoshka": false,
+          "isLaser": false,
+          "nestedPayload": null,
+          "chainPayload": null,
+          "multicast": 1,
+          "flying_sword": 0,
+          "cryo": 0,
+          "pyro": 0,
+          "lightning": 0,
+          "laser": 0,
+          "overcharge": 0,
+          "wind": 0,
+          "level": 1,
+          "type": "normal",
+          "finalHits": 20,
+          "_marbleIndex": 2
+        }
+      ],
+      "draft": {
+        "form": "bottle",
+        "state": "empty",
+        "consumed": [],
+        "pending": [],
+        "rootId": null,
+        "restored": false
+      },
+      "activeSkills": [
+        "skill_kinetic_charge",
+        "skill_arcane_missiles"
+      ]
+    },
+    "saved": {
+      "preparedPotionSpell": null,
+      "runeInventory": [
+        {
+          "id": "rune_cryo_1",
+          "level": 1
+        },
+        {
+          "id": "rune_pierce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_cryo_1",
+          "level": 1
+        }
+      ],
+      "potionRecipeHistory": [],
+      "knownPotionSpellIds": [],
+      "runFragments": 24,
+      "equippedSkillIds": [
+        "skill_kinetic_charge",
+        "skill_arcane_missiles"
+      ],
+      "skillPoints": 0,
+      "runeGrid": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "round": 1,
+      "phase": "combat",
+      "ammoQueue": [
+        {
+          "damage": 13,
+          "bounce": 2,
+          "pierce": 0,
+          "scatter": 0,
+          "explosive": false,
+          "isMatryoshka": false,
+          "isLaser": false,
+          "nestedPayload": null,
+          "chainPayload": null,
+          "multicast": 3,
+          "flying_sword": 0,
+          "cryo": 0,
+          "pyro": 0,
+          "lightning": 0,
+          "laser": 0,
+          "overcharge": 0,
+          "wind": 0,
+          "level": 1,
+          "type": "normal",
+          "finalHits": 25,
+          "_marbleIndex": 0
+        },
+        {
+          "damage": 13,
+          "bounce": 0,
+          "pierce": 0,
+          "scatter": 0,
+          "explosive": false,
+          "isMatryoshka": false,
+          "isLaser": false,
+          "nestedPayload": null,
+          "chainPayload": null,
+          "multicast": 1,
+          "flying_sword": 0,
+          "cryo": 0,
+          "pyro": 0,
+          "lightning": 0,
+          "laser": 0,
+          "overcharge": 0,
+          "wind": 0,
+          "level": 1,
+          "type": "normal",
+          "finalHits": 23,
+          "_marbleIndex": 1
+        },
+        {
+          "damage": 13,
+          "bounce": 2,
+          "pierce": 0,
+          "scatter": 0,
+          "explosive": false,
+          "isMatryoshka": false,
+          "isLaser": false,
+          "nestedPayload": null,
+          "chainPayload": null,
+          "multicast": 1,
+          "flying_sword": 0,
+          "cryo": 0,
+          "pyro": 0,
+          "lightning": 0,
+          "laser": 0,
+          "overcharge": 0,
+          "wind": 0,
+          "level": 1,
+          "type": "normal",
+          "finalHits": 20,
+          "_marbleIndex": 2
+        }
+      ],
+      "draft": {
+        "form": "bottle",
+        "state": "empty",
+        "consumed": [],
+        "pending": [],
+        "rootId": null,
+        "restored": false
+      },
+      "point": "combat_idle"
+    },
+    "slot": null,
+    "ui": [
+      "投入符文后只显示结构是否稳定；最终药剂会在封装后揭示。",
+      "",
+      "",
+      "已装备 2/4"
+    ]
+  },
+  "resumedReequipped": {
+    "live": {
+      "preparedPotionSpell": null,
+      "runeInventory": [
+        {
+          "id": "rune_cryo_1",
+          "level": 1
+        },
+        {
+          "id": "rune_pierce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_cryo_1",
+          "level": 1
+        }
+      ],
+      "potionRecipeHistory": [],
+      "knownPotionSpellIds": [],
+      "runFragments": 24,
+      "equippedSkillIds": [
+        "skill_kinetic_charge",
+        "skill_arcane_missiles"
+      ],
+      "skillPoints": 0,
+      "runeGrid": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "round": 1,
+      "phase": "combat",
+      "ammoQueue": [
+        {
+          "damage": 13,
+          "bounce": 2,
+          "pierce": 0,
+          "scatter": 0,
+          "explosive": false,
+          "isMatryoshka": false,
+          "isLaser": false,
+          "nestedPayload": null,
+          "chainPayload": null,
+          "multicast": 3,
+          "flying_sword": 0,
+          "cryo": 0,
+          "pyro": 0,
+          "lightning": 0,
+          "laser": 0,
+          "overcharge": 0,
+          "wind": 0,
+          "level": 1,
+          "type": "normal",
+          "finalHits": 25,
+          "_marbleIndex": 0
+        },
+        {
+          "damage": 13,
+          "bounce": 0,
+          "pierce": 0,
+          "scatter": 0,
+          "explosive": false,
+          "isMatryoshka": false,
+          "isLaser": false,
+          "nestedPayload": null,
+          "chainPayload": null,
+          "multicast": 1,
+          "flying_sword": 0,
+          "cryo": 0,
+          "pyro": 0,
+          "lightning": 0,
+          "laser": 0,
+          "overcharge": 0,
+          "wind": 0,
+          "level": 1,
+          "type": "normal",
+          "finalHits": 23,
+          "_marbleIndex": 1
+        },
+        {
+          "damage": 13,
+          "bounce": 2,
+          "pierce": 0,
+          "scatter": 0,
+          "explosive": false,
+          "isMatryoshka": false,
+          "isLaser": false,
+          "nestedPayload": null,
+          "chainPayload": null,
+          "multicast": 1,
+          "flying_sword": 0,
+          "cryo": 0,
+          "pyro": 0,
+          "lightning": 0,
+          "laser": 0,
+          "overcharge": 0,
+          "wind": 0,
+          "level": 1,
+          "type": "normal",
+          "finalHits": 20,
+          "_marbleIndex": 2
+        }
+      ],
+      "draft": {
+        "form": "bottle",
+        "state": "empty",
+        "consumed": [],
+        "pending": [],
+        "rootId": null,
+        "restored": false
+      },
+      "activeSkills": [
+        "skill_kinetic_charge",
+        "skill_arcane_missiles"
+      ]
+    },
+    "saved": {
+      "preparedPotionSpell": null,
+      "runeInventory": [
+        {
+          "id": "rune_cryo_1",
+          "level": 1
+        },
+        {
+          "id": "rune_pierce_1",
+          "level": 1
+        },
+        {
+          "id": "rune_cryo_1",
+          "level": 1
+        }
+      ],
+      "potionRecipeHistory": [],
+      "knownPotionSpellIds": [],
+      "runFragments": 24,
+      "equippedSkillIds": [
+        "skill_kinetic_charge",
+        "skill_arcane_missiles"
+      ],
+      "skillPoints": 0,
+      "runeGrid": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "round": 1,
+      "phase": "combat",
+      "ammoQueue": [
+        {
+          "damage": 13,
+          "bounce": 2,
+          "pierce": 0,
+          "scatter": 0,
+          "explosive": false,
+          "isMatryoshka": false,
+          "isLaser": false,
+          "nestedPayload": null,
+          "chainPayload": null,
+          "multicast": 3,
+          "flying_sword": 0,
+          "cryo": 0,
+          "pyro": 0,
+          "lightning": 0,
+          "laser": 0,
+          "overcharge": 0,
+          "wind": 0,
+          "level": 1,
+          "type": "normal",
+          "finalHits": 25,
+          "_marbleIndex": 0
+        },
+        {
+          "damage": 13,
+          "bounce": 0,
+          "pierce": 0,
+          "scatter": 0,
+          "explosive": false,
+          "isMatryoshka": false,
+          "isLaser": false,
+          "nestedPayload": null,
+          "chainPayload": null,
+          "multicast": 1,
+          "flying_sword": 0,
+          "cryo": 0,
+          "pyro": 0,
+          "lightning": 0,
+          "laser": 0,
+          "overcharge": 0,
+          "wind": 0,
+          "level": 1,
+          "type": "normal",
+          "finalHits": 23,
+          "_marbleIndex": 1
+        },
+        {
+          "damage": 13,
+          "bounce": 2,
+          "pierce": 0,
+          "scatter": 0,
+          "explosive": false,
+          "isMatryoshka": false,
+          "isLaser": false,
+          "nestedPayload": null,
+          "chainPayload": null,
+          "multicast": 1,
+          "flying_sword": 0,
+          "cryo": 0,
+          "pyro": 0,
+          "lightning": 0,
+          "laser": 0,
+          "overcharge": 0,
+          "wind": 0,
+          "level": 1,
+          "type": "normal",
+          "finalHits": 20,
+          "_marbleIndex": 2
+        }
+      ],
+      "draft": {
+        "form": "bottle",
+        "state": "empty",
+        "consumed": [],
+        "pending": [],
+        "rootId": null,
+        "restored": false
+      },
+      "point": "combat_idle"
+    },
+    "slot": null,
+    "ui": [
+      "投入符文后只显示结构是否稳定；最终药剂会在封装后揭示。",
+      "",
+      "",
+      "已装备 0/4"
+    ]
+  },
+  "completed": true
+}

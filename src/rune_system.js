@@ -47,6 +47,8 @@ const CORE_AXIS_PATHS = [
     [2, 4, 6],
 ];
 
+export const MAX_CORE_AXIS_RUNEWORD_LEVEL = CORE_AXIS_PATHS.length;
+
 /**
  * getRuneId - 从网格条目中提取符文 ID（向后兼容辅助函数）
  *
