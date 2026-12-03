@@ -3,7 +3,7 @@
 > 自动生成于 2026-12-04 | 由 code-indexer 脚本维护
 > **本文件由脚本自动生成，严禁手动编辑。**
 
-## 已索引文件 (44 个)
+## 已索引文件 (45 个)
 
 | 文件 | 总行数 | 函数数 | 巨型函数 | @section 标记 | 索引文件 |
 |------|--------|--------|----------|--------------|---------|
@@ -12,7 +12,7 @@
 | `src\combat_system.js` | 6252 | 121 | **6** | 22 | [src_combat_system_js_index.md](src_combat_system_js_index.md) |
 | `src\entities.js` | 5501 | 108 | **2** | 23 | [src_entities_js_index.md](src_entities_js_index.md) |
 | `src\effects\particles.js` | 5274 | 135 | **2** | 3 | [src_effects_particles_js_index.md](src_effects_particles_js_index.md) |
-| `src\game_system.js` | 5202 | 101 | **6** | 33 | [src_game_system_js_index.md](src_game_system_js_index.md) |
+| `src\game_system.js` | 5210 | 101 | **6** | 33 | [src_game_system_js_index.md](src_game_system_js_index.md) |
 | `src\game_phase.js` | 4534 | 42 | **7** | 20 | [src_game_phase_js_index.md](src_game_phase_js_index.md) |
 | `src\spawn_system.js` | 3924 | 67 | **3** | 10 | [src_spawn_system_js_index.md](src_spawn_system_js_index.md) |
 | `src\ui_system.js` | 3810 | 74 | **2** | 5 | [src_ui_system_js_index.md](src_ui_system_js_index.md) |
@@ -33,18 +33,19 @@
 | `src\ui\run_shop.js` | 855 | 24 | 0 | 0 | [src_ui_run_shop_js_index.md](src_ui_run_shop_js_index.md) |
 | `src\pixel\lifecycle_effects.js` | 825 | 44 | 0 | 0 | [src_pixel_lifecycle_effects_js_index.md](src_pixel_lifecycle_effects_js_index.md) |
 | `src\pixel\enemy_grafts.js` | 708 | 9 | 0 | 0 | [src_pixel_enemy_grafts_js_index.md](src_pixel_enemy_grafts_js_index.md) |
-| `src\ui\workshop_hud.js` | 705 | 30 | 0 | 0 | [src_ui_workshop_hud_js_index.md](src_ui_workshop_hud_js_index.md) |
+| `src\ui\workshop_hud.js` | 708 | 30 | 0 | 0 | [src_ui_workshop_hud_js_index.md](src_ui_workshop_hud_js_index.md) |
 | `src\data\enemy_visual_assets.js` | 638 | 15 | 0 | 0 | [src_data_enemy_visual_assets_js_index.md](src_data_enemy_visual_assets_js_index.md) |
 | `src\core.js` | 636 | 8 | **1** | 0 | [src_core_js_index.md](src_core_js_index.md) |
 | `src\ui\game_over.js` | 630 | 14 | 0 | 0 | [src_ui_game_over_js_index.md](src_ui_game_over_js_index.md) |
 | `src\plinko_physics.js` | 598 | 15 | 0 | 0 | [src_plinko_physics_js_index.md](src_plinko_physics_js_index.md) |
 | `src\render\pixi_filter_manager.js` | 590 | 20 | 0 | 0 | [src_render_pixi_filter_manager_js_index.md](src_render_pixi_filter_manager_js_index.md) |
 | `src\rune_system.js` | 583 | 13 | 0 | 0 | [src_rune_system_js_index.md](src_rune_system_js_index.md) |
+| `src\ui\workshop_regrind_runtime.js` | 572 | 40 | 0 | 0 | [src_ui_workshop_regrind_runtime_js_index.md](src_ui_workshop_regrind_runtime_js_index.md) |
 | `src\combat\damage_calc.js` | 561 | 9 | 0 | 0 | [src_combat_damage_calc_js_index.md](src_combat_damage_calc_js_index.md) |
-| `src\ui\workshop_regrind_runtime.js` | 543 | 39 | 0 | 0 | [src_ui_workshop_regrind_runtime_js_index.md](src_ui_workshop_regrind_runtime_js_index.md) |
 | `src\workshop_flow.js` | 490 | 23 | 0 | 0 | [src_workshop_flow_js_index.md](src_workshop_flow_js_index.md) |
 | `src\combat\collision.js` | 454 | 3 | **1** | 0 | [src_combat_collision_js_index.md](src_combat_collision_js_index.md) |
 | `src\calc_utils.js` | 425 | 10 | 0 | 0 | [src_calc_utils_js_index.md](src_calc_utils_js_index.md) |
+| `src\ui\workshop_regrind_hud.js` | 419 | 21 | 0 | 0 | [src_ui_workshop_regrind_hud_js_index.md](src_ui_workshop_regrind_hud_js_index.md) |
 | `src\utils\math_utils.js` | 268 | 20 | 0 | 0 | [src_utils_math_utils_js_index.md](src_utils_math_utils_js_index.md) |
 | `src\loot_system.js` | 267 | 6 | 0 | 0 | [src_loot_system_js_index.md](src_loot_system_js_index.md) |
 | `src\event_bus.js` | 262 | 12 | 0 | 0 | [src_event_bus_js_index.md](src_event_bus_js_index.md) |
@@ -52,7 +53,7 @@
 | `src\workshop_regrind.js` | 225 | 23 | 0 | 0 | [src_workshop_regrind_js_index.md](src_workshop_regrind_js_index.md) |
 | `src\combat\collision_shapes.js` | 146 | 2 | 0 | 0 | [src_combat_collision_shapes_js_index.md](src_combat_collision_shapes_js_index.md) |
 
-## 未索引文件 (92 个)
+## 未索引文件 (91 个)
 
 以下文件未达到大文件阈值，不生成独立索引（可通过 `--force` 强制生成）。
 
@@ -66,9 +67,8 @@
 | `src\render\pixel_canvas.js` | 399 | 13 |
 | `src\pixel\enemy_sprites.js` | 395 | 16 |
 | `src\wave_presets.js` | 387 | 5 |
-| `src\pixel\hud_combat.js` | 360 | 11 |
+| `src\pixel\hud_combat.js` | 363 | 11 |
 | `src\pixel\enemy_defenses.js` | 348 | 9 |
-| `src\ui\workshop_regrind_hud.js` | 330 | 18 |
 | `src\world_sim\params.js` | 313 | 0 |
 | `src\pixel\enemy_render.js` | 309 | 11 |
 | `src\pixel\shield_membrane_atlas.js` | 299 | 0 |

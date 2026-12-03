@@ -42,7 +42,7 @@
     },
     {
       "file": "src\\game_system.js",
-      "lines": 5202,
+      "lines": 5210,
       "funcs": 101,
       "sections": 33,
       "mega_funcs": 6,
@@ -210,7 +210,7 @@
     },
     {
       "file": "src\\ui\\workshop_hud.js",
-      "lines": 705,
+      "lines": 708,
       "funcs": 30,
       "sections": 0,
       "mega_funcs": 0,
@@ -265,20 +265,20 @@
       "index_path": ".cursor\\rules\\auto_index\\src_rune_system_js_index.md"
     },
     {
+      "file": "src\\ui\\workshop_regrind_runtime.js",
+      "lines": 572,
+      "funcs": 40,
+      "sections": 0,
+      "mega_funcs": 0,
+      "index_path": ".cursor\\rules\\auto_index\\src_ui_workshop_regrind_runtime_js_index.md"
+    },
+    {
       "file": "src\\combat\\damage_calc.js",
       "lines": 561,
       "funcs": 9,
       "sections": 0,
       "mega_funcs": 0,
       "index_path": ".cursor\\rules\\auto_index\\src_combat_damage_calc_js_index.md"
-    },
-    {
-      "file": "src\\ui\\workshop_regrind_runtime.js",
-      "lines": 543,
-      "funcs": 39,
-      "sections": 0,
-      "mega_funcs": 0,
-      "index_path": ".cursor\\rules\\auto_index\\src_ui_workshop_regrind_runtime_js_index.md"
     },
     {
       "file": "src\\workshop_flow.js",
@@ -303,6 +303,14 @@
       "sections": 0,
       "mega_funcs": 0,
       "index_path": ".cursor\\rules\\auto_index\\src_calc_utils_js_index.md"
+    },
+    {
+      "file": "src\\ui\\workshop_regrind_hud.js",
+      "lines": 419,
+      "funcs": 21,
+      "sections": 0,
+      "mega_funcs": 0,
+      "index_path": ".cursor\\rules\\auto_index\\src_ui_workshop_regrind_hud_js_index.md"
     },
     {
       "file": "src\\utils\\math_utils.js",
@@ -404,21 +412,15 @@
     },
     {
       "file": "src\\pixel\\hud_combat.js",
-      "lines": 360,
+      "lines": 363,
       "funcs": 11,
-      "reason": "未达阈值(行数=360<500, 函数数=11<20)"
+      "reason": "未达阈值(行数=363<500, 函数数=11<20)"
     },
     {
       "file": "src\\pixel\\enemy_defenses.js",
       "lines": 348,
       "funcs": 9,
       "reason": "未达阈值(行数=348<500, 函数数=9<20)"
-    },
-    {
-      "file": "src\\ui\\workshop_regrind_hud.js",
-      "lines": 330,
-      "funcs": 18,
-      "reason": "未达阈值(行数=330<500, 函数数=18<20)"
     },
     {
       "file": "src\\world_sim\\params.js",

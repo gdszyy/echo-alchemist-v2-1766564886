@@ -523,9 +523,12 @@ export const workshop_system = {
             phaseGathering.classList.remove('workshop-active', 'workshop-guided');
             delete phaseGathering.dataset.workshopStatus;
         }
-        if (this._workshopUsesGuides) document.getElementById('toast')?.classList.remove('toast-visible');
+        const wasGuided = this._workshopUsesGuides;
+        if (wasGuided) document.getElementById('toast')?.classList.remove('toast-visible');
         this._workshopUsesGuides = false;
+        this.workshop_setFlightLayout?.();
         document.body?.classList.remove('workshop-phase-active', 'workshop-suppress-external-editor', 'workshop-guidance-active');
+        if (wasGuided) document.getElementById('game-container')?.scrollTo?.(0, 0);
     },
 
     workshop_handleAction(action) {

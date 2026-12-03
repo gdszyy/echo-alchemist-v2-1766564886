@@ -52,6 +52,7 @@ function makeBaseGame() {
     const game = {
         round: 4,
         width: 400,
+        boardTilt: { current: { x: 0, y: 0 }, target: { x: 0, y: 0 }, enabled: false },
         canvas: {},
         phase: 'combat',
         isPaused: false,

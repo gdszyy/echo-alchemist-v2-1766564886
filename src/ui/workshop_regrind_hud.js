@@ -140,7 +140,86 @@ function getReviewContent(state, bead) {
         <div class="workshop-actions">${button('replay-track', '重播轨迹')}${button('review', '返回比较', { primary: true })}</div>`;
 }
 
+function positionWorkshopFlightBar(wrapper) {
+    const style = getComputedStyle(wrapper);
+    const width = wrapper.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    const height = wrapper.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+    const boardWidth = Math.min(width, height * 9 / 16, 480);
+    wrapper.classList.toggle('workshop-flight-side', (width - boardWidth) / 2 >= 168);
+}
+
+function getWorkshopInletLabels(ctx, launchX, width, count) {
+    const spread = Math.min(30, Math.max(16, width / 18));
+    const groups = new Map();
+    for (let index = 0; index < count; index++) {
+        const inlet = Math.max(20, Math.min(width - 20, launchX + (index - (count - 1) / 2) * spread));
+        groups.set(inlet, (groups.get(inlet) || '') + MARBLE_NUMBERS[index]);
+    }
+    const labels = [...groups].map(([inlet, text]) => {
+        const atLeft = inlet === 20;
+        const atRight = inlet === width - 20;
+        const align = atLeft ? 'left' : atRight ? 'right' : 'center';
+        const labelX = inlet + (atLeft ? 3 : atRight ? -3 : 0);
+        ctx.textAlign = align;
+        const metrics = ctx.measureText(text);
+        const advance = atRight ? metrics.width : atLeft ? 0 : metrics.width / 2;
+        const left = labelX - (metrics.actualBoundingBoxLeft ?? advance);
+        const right = labelX + (metrics.actualBoundingBoxRight ?? metrics.width - advance);
+        return { inlet, text, labelX, align, left, right, row: 0 };
+    });
+    const rows = [];
+    // Keep isolated bead labels nearest their arrows when a combined label needs more room.
+    for (const label of [...labels].sort((a, b) => a.text.length - b.text.length)) {
+        const clear = rows.findIndex(row => row.every(other =>
+            label.right + 2 <= other.left || other.right + 2 <= label.left));
+        label.row = clear === -1 ? rows.length : clear;
+        (rows[label.row] ??= []).push(label);
+    }
+    return labels;
+}
+
 export const workshop_regrind_hud = {
+    workshop_setFlightLayout(status) {
+        const wrapper = document.getElementById('app-wrapper');
+        if (!wrapper) return null;
+        let bar = wrapper.querySelector('#workshop-flight-bar');
+        const reserve = status === 'ready' || status === 'launched';
+        wrapper.classList.toggle('workshop-flight-layout', reserve);
+        wrapper.classList.toggle('workshop-flight-playing', status === 'launched');
+        if (!reserve) {
+            wrapper.classList.remove('workshop-flight-side');
+            if (bar) {
+                bar.hidden = true;
+                delete bar.dataset.status;
+            }
+            this._workshopFlightObserver?.disconnect();
+            this._workshopFlightObserver = null;
+            return null;
+        }
+        if (!bar) {
+            bar = document.createElement('div');
+            bar.id = 'workshop-flight-bar';
+            bar.className = 'workshop-guided-flight';
+            bar.addEventListener('click', event => {
+                const control = event.target.closest('[data-workshop-action]');
+                const status = this.workshopState?.status;
+                const action = control?.dataset.workshopAction;
+                if (!action || this.isPaused
+                    || (status !== 'launched' && !(status === 'ready' && action === 'regrind-pause'))) return;
+                event.stopPropagation();
+                this.workshop_handleRegrindAction(action, control);
+            });
+            wrapper.append(bar);
+        }
+        bar.hidden = false;
+        positionWorkshopFlightBar(wrapper);
+        if (!this._workshopFlightObserver) {
+            this._workshopFlightObserver = new ResizeObserver(() => positionWorkshopFlightBar(wrapper));
+            this._workshopFlightObserver.observe(wrapper);
+        }
+        return bar;
+    },
+
     workshop_renderRegrindHud(hud, phaseGathering) {
         const state = this.workshopState;
         const { status, regrind } = state;
@@ -150,11 +229,21 @@ export const workshop_regrind_hud = {
         if (phaseGathering) phaseGathering.dataset.workshopStatus = status;
         document.body?.classList.add('workshop-phase-active', 'workshop-guidance-active');
         hud.dataset.status = status;
+        const bar = this.workshop_setFlightLayout(status);
+        if (status === 'ready' && bar && bar.dataset.status !== status) {
+            bar.dataset.status = status;
+            bar.innerHTML = button('pause', '暂停');
+        }
         if (status === 'launched') {
             const last = state.contacts?.at(-1);
-            hud.innerHTML = `<div class="workshop-guided-flight"><span data-workshop-contact role="status">${last ? safe(contactText(last)) : '弹珠下落中'}</span>
+            hud.hidden = true;
+            hud.replaceChildren();
+            if (!bar) return;
+            bar.dataset.status = status;
+            bar.innerHTML = `<span data-workshop-contact role="status">${last ? safe(contactText(last)) : '弹珠下落中'}</span>
                 ${button('speed', '慢看 ½×', { value: 'slow', pressed: this._workshopPlayback === 'slow' })}
-                ${button('speed', '快进', { value: 'fast', pressed: this._workshopPlayback === 'fast' })}</div>`;
+                ${button('speed', '快进', { value: 'fast', pressed: this._workshopPlayback === 'fast' })}
+                ${button('pause', '暂停')}`;
             return;
         }
         const title = regrind ? (regrind.slot == null ? '选择要借磨的旧槽'
@@ -206,11 +295,12 @@ export const workshop_regrind_hud = {
             case 'regrind-emplace': this.workshop_confirmEmplace(); return;
             case 'regrind-keep-legacy': this.workshop_keepLegacyAmmoAfterPack(); return;
             case 'regrind-finish': this.workshop_finishRegrind(value === 'new'); return;
+            case 'regrind-pause': this.ui_openPause(); return;
             case 'regrind-speed':
                 this._workshopPlayback = this._workshopPlayback === value ? null : value;
                 this._workshopRegrindFastForward = this._workshopPlayback === 'fast';
                 this.workshop_renderHud();
-                document.querySelector(`[data-workshop-action="regrind-speed"][data-value="${value}"]`)?.focus();
+                document.querySelector(`[data-workshop-action="regrind-speed"][data-value="${value}"]`)?.focus({ preventScroll: true });
                 return;
             case 'regrind-review':
                 this._workshopReviewContacts = !this._workshopReviewContacts;
@@ -306,23 +396,22 @@ export const workshop_regrind_hud = {
             ctx.lineTo(gateX - sign * 7, 79);
             ctx.stroke();
         }
-        if (active) {
-            const spread = Math.min(30, Math.max(16, this.width / 18));
-            ctx.fillStyle = '#ffe8a1';
-            ctx.strokeStyle = '#24180d';
-            ctx.textAlign = 'center';
-            ctx.font = 'bold 13px sans-serif';
-            for (let i = 0; i < count; i++) {
-                const inlet = Math.max(20, Math.min(this.width - 20, state.launchX + (i - (count - 1) / 2) * spread));
-                ctx.beginPath();
-                ctx.moveTo(inlet - 6, 20);
-                ctx.lineTo(inlet + 6, 20);
-                ctx.lineTo(inlet, 28);
-                ctx.closePath();
-                ctx.fill();
-                ctx.stroke();
-                ctx.fillText(String(i + 1), inlet, 17);
-            }
+        ctx.fillStyle = '#ffe8a1';
+        ctx.strokeStyle = '#24180d';
+        ctx.font = 'bold 13px sans-serif';
+        const labels = getWorkshopInletLabels(ctx, state.launchX, this.width, count);
+        for (const label of labels) {
+            const { inlet, text, labelX, align, row } = label;
+            ctx.beginPath();
+            ctx.moveTo(inlet - 6, 20);
+            ctx.lineTo(inlet + 6, 20);
+            ctx.lineTo(inlet, 28);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.textAlign = align;
+            ctx.fillText(text, labelX, row === 0 ? 17 : 39 + (row - 1) * 14);
         }
         ctx.restore();
         return true;

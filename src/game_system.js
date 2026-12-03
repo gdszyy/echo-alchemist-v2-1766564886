@@ -571,9 +571,13 @@ export const game_system = {
         this.render_clearCanvas();
 
         // 2. 全局状态更新（平滑倾斜插值）
-        const smoothSpeed = Math.min(1, (CONFIG.physics.tiltSmoothing || 0.05) * timeScale);
-        this.boardTilt.current.x += (this.boardTilt.target.x - this.boardTilt.current.x) * smoothSpeed;
-        this.boardTilt.current.y += (this.boardTilt.target.y - this.boardTilt.current.y) * smoothSpeed;
+        const manualWorkshopFlight = this.phase === 'gathering'
+            && isWorkshopLockedThrow(this.workshopState) && this.workshopState.physics.mode === 'manual';
+        if (!manualWorkshopFlight) {
+            const smoothSpeed = Math.min(1, (CONFIG.physics.tiltSmoothing || 0.05) * timeScale);
+            this.boardTilt.current.x += (this.boardTilt.target.x - this.boardTilt.current.x) * smoothSpeed;
+            this.boardTilt.current.y += (this.boardTilt.target.y - this.boardTilt.current.y) * smoothSpeed;
+        }
 
         // 3. 背景层渲染
         if (this.phase !== 'combat' && this.phase !== 'training') {
@@ -3274,7 +3278,7 @@ export const game_system = {
         this._activeInputType = null;
         this._dismissEnemyDrawerInput = false;
 
-        if (wasTiltingGrip && this.boardTilt) {
+        if (wasTiltingGrip && this.boardTilt && !this.workshop_setManualTiltTarget?.(0, 0)) {
             this.boardTilt.target = { x: 0, y: 0 };
         }
 
@@ -3412,8 +3416,12 @@ export const game_system = {
             const deltaX = pos.x - this.gripStartPos.x;
             const deltaY = pos.y - this.gripStartPos.y;
             const sensitivity = CONFIG.physics.tiltDragSensitivity || 0.005;
-            this.boardTilt.target.x = Math.max(-1, Math.min(1, deltaX * sensitivity));
-            this.boardTilt.target.y = Math.max(-1, Math.min(1, deltaY * sensitivity));
+            const x = Math.max(-1, Math.min(1, deltaX * sensitivity));
+            const y = Math.max(-1, Math.min(1, deltaY * sensitivity));
+            if (!this.workshop_setManualTiltTarget?.(x, y)) {
+                this.boardTilt.target.x = x;
+                this.boardTilt.target.y = y;
+            }
             return;
         }
 

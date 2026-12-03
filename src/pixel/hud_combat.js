@@ -343,10 +343,13 @@ export function drawPixelHud(game, ctx) {
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
     ctx.imageSmoothingEnabled = false;
-    // The workshop inlets occupy the board's upper rows. Reserve only the
-    // separate right-hand pause control while the guided bench owns that space.
-    if (phase === 'gathering' && game._workshopUsesGuides) drawPauseButton(game, ctx, W, topH, hot);
-    else drawTopBar(game, ctx, W, topH, hot);
+    if (phase === 'gathering' && game._workshopUsesGuides) {
+        const status = game.workshopState?.status;
+        // Ready and launched share the same off-board pause control.
+        if (status !== 'ready' && status !== 'launched') drawPauseButton(game, ctx, W, topH, hot);
+    } else {
+        drawTopBar(game, ctx, W, topH, hot);
+    }
     if (phase === 'gathering') drawGatheringPanels(game, ctx, W, H, hot);
     if (phase === 'combat') {
         const dockTop = Math.round(((game.defeatLineY || (game.height - 120)) + 6) * sy);

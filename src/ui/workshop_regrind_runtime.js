@@ -48,7 +48,7 @@ function readWorkshopTiltTrace(identity) {
     } catch {
         // A missing or malformed trace never changes the locked launch point.
     }
-    return { identity, step: 0, changes: [] };
+    return { identity, step: 0, changes: [], current: NEUTRAL_TILT, target: NEUTRAL_TILT };
 }
 
 function saveWorkshopTiltTrace(trace) {
@@ -494,7 +494,13 @@ export const workshop_regrind_system = {
         if (state.physics.mode === 'manual') {
             const identity = JSON.stringify([this.workshopRun.id, state.packageId, state.physics.seed]);
             const trace = readWorkshopTiltTrace(identity);
+            const last = trace.changes.at(-1);
+            // Older in-flight saves contain only the quantized tilt used by the ball.
+            trace.current ??= last ? { x: last[1], y: last[2] } : NEUTRAL_TILT;
+            trace.target ??= NEUTRAL_TILT;
             this._workshopTiltTrace = { trace, replayUntil: trace.step, cursor: 0, tilt: NEUTRAL_TILT };
+            this.boardTilt.current = { ...NEUTRAL_TILT };
+            this.boardTilt.target = { ...trace.target };
         }
         const started = this.phase_gathering_launchMarbleBatch({ x: state.launchX, y: 24 });
         if (!started) return false;
@@ -503,6 +509,19 @@ export const workshop_regrind_system = {
         this.eventBus?.emit?.(restored ? 'workshop:throw-resumed' : 'workshop:launched', {
             round: this.round, packageId: state.packageId, count: this.marbleQueue.length, launchX: state.launchX,
         });
+        return true;
+    },
+
+    workshop_setManualTiltTarget(x, y) {
+        const active = this._workshopTiltTrace;
+        if (!active || !isWorkshopLockedThrow(this.workshopState)
+            || this.workshopState.physics.mode !== 'manual') return false;
+        const trace = active.trace;
+        if (trace.target.x === x && trace.target.y === y) return true;
+        const target = trace.target;
+        trace.target = { x, y };
+        if (!saveWorkshopTiltTrace(trace)) trace.target = target;
+        this.boardTilt.target = { ...trace.target };
         return true;
     },
 
@@ -517,20 +536,30 @@ export const workshop_regrind_system = {
                 active.tilt = { x: record[1], y: record[2] };
                 active.cursor++;
             }
+            this.boardTilt.current = { ...active.tilt };
             return active.tilt;
         }
-        const x = Math.round(this.boardTilt.current.x * 100) / 100;
-        const y = Math.round(this.boardTilt.current.y * 100) / 100;
+        const smooth = Math.min(1, CONFIG.physics.tiltSmoothing || 0.05);
+        const current = trace.current;
+        const next = {
+            x: current.x + (trace.target.x - current.x) * smooth,
+            y: current.y + (trace.target.y - current.y) * smooth,
+        };
+        const x = Math.round(next.x * 100) / 100 || 0;
+        const y = Math.round(next.y * 100) / 100 || 0;
         const changed = (x !== active.tilt.x || y !== active.tilt.y) && trace.changes.length < TRACE_STEP_LIMIT;
         const before = trace.step;
         trace.step = step;
+        trace.current = next;
         if (changed) trace.changes.push([step, x, y]);
         if (!saveWorkshopTiltTrace(trace)) {
             if (changed) trace.changes.pop();
             trace.step = before;
+            trace.current = current;
             return active.tilt;
         }
         if (changed) active.tilt = { x, y };
+        this.boardTilt.current = { ...active.tilt };
         return active.tilt;
     },
 

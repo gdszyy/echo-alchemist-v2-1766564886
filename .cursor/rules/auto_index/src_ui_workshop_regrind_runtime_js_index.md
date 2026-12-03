@@ -1,6 +1,6 @@
 # src\ui\workshop_regrind_runtime.js 函数索引
 
-> 自动生成于 2026-12-04 | 总行数: 543 | 函数数: 39 | 语言: javascript
+> 自动生成于 2026-12-04 | 总行数: 572 | 函数数: 40 | 语言: javascript
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 ## 函数列表
@@ -46,5 +46,6 @@
 | workshop_regrindLaunches | method | `workshop_regrindLaunches()` |  |
 | workshop_startLockedThrow | method | `workshop_startLockedThrow()` |  |
 | workshop_resumeRegrindThrow | method | `workshop_resumeRegrindThrow({ restored = false } = {})` |  |
+| workshop_setManualTiltTarget | method | `workshop_setManualTiltTarget(x, y)` |  |
 | workshop_simulationTilt | method | `workshop_simulationTilt()` |  |
 | workshop_fastForwardRegrind | method | `workshop_fastForwardRegrind()` |  |
