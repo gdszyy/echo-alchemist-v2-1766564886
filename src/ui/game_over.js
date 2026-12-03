@@ -199,7 +199,7 @@ export const game_over_mixin = {
             ${this._gameover_renderStats(snapshot)}
             ${this._gameover_renderLoadout(snapshot)}
             ${this._gameover_renderHarvest(snapshot)}
-            ${this._gameover_renderButtons()}
+            ${this._gameover_renderButtons(snapshot)}
         `;
     },
 
@@ -423,18 +423,19 @@ export const game_over_mixin = {
             runesGained = [],
         } = snapshot;
         const carryOutPercent = Math.round(Math.max(0, carryOutRatio) * 100);
+        const pending = elementRuneSettlement === null;
         const credits = Array.isArray(elementRuneSettlement?.credited) ? elementRuneSettlement.credited : null;
         const fragmentCount = elementRuneSettlement?.fragmentsCredited;
         const fragmentText = Number.isFinite(fragmentCount) && fragmentCount >= 0
             ? `+${fragmentCount.toLocaleString()}`
-            : '缺少记录';
+            : (pending ? '待结算' : '缺少记录');
         const elementRows = (credits || []).flatMap(entry => {
             const resource = META_SHOP_CONFIG.resources[entry?.resourceId];
             if (!resource?.element || !Number.isFinite(entry.count) || entry.count <= 0) return [];
             return [`<li>${resource.name} +${entry.count.toLocaleString()}</li>`];
         });
         const elementText = credits === null
-            ? '缺少元素材料到账记录'
+            ? (pending ? '待结算' : '缺少元素材料到账记录')
             : (elementRows.length ? `<ul>${elementRows.join('')}</ul>` : '本局到账 0 份');
 
         const runesHtml = runesGained.length > 0
@@ -487,14 +488,16 @@ export const game_over_mixin = {
                 </div>
                 <div class="bg-slate-900/60 border border-emerald-700/40 rounded-xl p-3">
                     <div class="flex items-center gap-2"><span aria-hidden="true">🔮</span><span class="text-lg font-bold text-emerald-300 tabular-nums">${fragmentText}</span></div>
-                    <div class="text-[10px] text-slate-400 mt-1">已结算 · 局外符文碎片（跨局保留）</div>
+                    <div class="text-[10px] text-slate-400 mt-1">${Number.isFinite(fragmentCount) && fragmentCount >= 0
+                        ? '已结算 · 局外符文碎片（跨局保留）'
+                        : '局外符文碎片'}</div>
                     ${Number.isFinite(elementRuneSettlement?.fragmentBalanceAfter)
                         ? `<div class="text-[9px] text-slate-400 mt-1">结算后持有 ${elementRuneSettlement.fragmentBalanceAfter.toLocaleString()}</div>`
                         : ''}
                 </div>
             </div>
             <div class="bg-slate-900/60 border border-slate-800 rounded-xl p-3 mb-3">
-                <h2 class="text-xs font-bold text-slate-200 mb-2">实际到账 · 局外元素材料</h2>
+                <h2 class="text-xs font-bold text-slate-200 mb-2">${credits === null ? '局外元素材料' : '实际到账 · 局外元素材料'}</h2>
                 <div class="text-xs text-slate-300">${elementText}</div>
             </div>
             <!-- 符文列表 -->
@@ -526,7 +529,17 @@ export const game_over_mixin = {
      * @method _gameover_renderButtons
      * @description 渲染底部操作按钮区域。
      */
-    _gameover_renderButtons() {
+    _gameover_renderButtons({ elementRuneSettlement } = {}) {
+        if (elementRuneSettlement === null) {
+            return `
+            <section class="gameover-buttons px-4 pb-10 flex flex-col gap-3">
+                <p role="status" class="text-sm text-slate-200">奖励保存失败。请恢复浏览器存储空间，然后重试结算。</p>
+                <button onclick="game.gameover_retrySettlement()"
+                        class="w-full py-4 rounded-xl border border-amber-500/50 text-amber-200">
+                    重试结算
+                </button>
+            </section>`;
+        }
         return `
         <section class="gameover-buttons px-4 pb-10 flex flex-col gap-3">
             <p class="text-xs text-slate-400">新一局保留局外资源与永久升级，重新选择遗物、制作弹药和收集局内符文。</p>
@@ -560,6 +573,26 @@ export const game_over_mixin = {
 
     // ==================== 按钮回调 ====================
 
+    gameover_retrySettlement() {
+        const snapshot = this._gameoverSettlementSnapshot;
+        if (this.phase !== 'gameover' || snapshot?.elementRuneSettlement !== null) return;
+
+        const result = this.sys_settleRunElementRunes({
+            round: snapshot.totalRounds,
+            outcome: snapshot.tutorialVictory ? 'victory' : 'defeat',
+            fragmentCredit: snapshot.carryOutEligible,
+        });
+        if (!result?.ok || !result.receipt) {
+            this.gameover_show();
+            return;
+        }
+
+        snapshot.elementRuneSettlement = result.receipt;
+        this.runFragments = 0;
+        this.sys_clearRunState();
+        this.gameover_show();
+    },
+
     /**
      * @method gameover_goToShop
      * @description 前往商店按钮回调。
@@ -573,6 +606,7 @@ export const game_over_mixin = {
      * @description 再来一局按钮回调。
      */
     gameover_playAgain() {
+        if (this._gameoverSettlementSnapshot?.elementRuneSettlement === null) return;
         this.meta_startRun();
     },
 

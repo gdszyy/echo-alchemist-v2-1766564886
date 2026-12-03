@@ -722,7 +722,7 @@ const harvestHtml = game_over_mixin._gameover_renderHarvest.call(settlementGame,
     settledRuneFragments: 0,
     runesGained: [],
 });
-check(['本局获得', '结算前剩余', '30% 可带出', '已结算'].every(label => harvestHtml.includes(label)), 'game-over harvest distinguishes all four settlement values');
+check(['本局获得', '结算前剩余', '30% 可带出', '局外符文碎片'].every(label => harvestHtml.includes(label)), 'game-over harvest distinguishes all four settlement values');
 check(harvestHtml.includes('局内碎片') && harvestHtml.includes('局外符文碎片'), 'game-over harvest names in-run and meta fragments separately');
 check(gameoverSource.includes('Math.floor(leftover * ratio)'), 'settlement formula remains the existing floor(leftover * ratio) contract');
 
@@ -749,6 +749,16 @@ check(zeroHarvest.includes('到账 0 份') && zeroHarvest.includes('+0</span>'),
 const legacyHarvest = game_over_mixin._gameover_renderHarvest({ settledRuneFragments: 7 });
 check(legacyHarvest.includes('缺少元素材料到账记录') && legacyHarvest.includes('缺少记录')
     && !legacyHarvest.includes('+7</span>'), 'a legacy snapshot without a receipt cannot report confirmed credits');
+
+const pendingSnapshot = { elementRuneSettlement: null };
+const pendingHarvest = game_over_mixin._gameover_renderHarvest(pendingSnapshot);
+check(pendingHarvest.includes('待结算') && !pendingHarvest.includes('已结算')
+    && !pendingHarvest.includes('实际到账') && !pendingHarvest.includes('缺少记录'),
+    'a failed write is distinct from success, zero, and a missing historical receipt');
+const pendingActions = game_over_mixin._gameover_renderButtons(pendingSnapshot);
+check(pendingActions.includes('重试结算') && !pendingActions.includes('再来一局')
+    && !pendingActions.includes('返回首页') && !pendingActions.includes('前往商店'),
+    'a pending report offers retry and protects the current run from leaving');
 
 const total = passed + failed;
 console.log(`Result: ${passed}/${total} passed`);
