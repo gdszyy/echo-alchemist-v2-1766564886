@@ -2924,6 +2924,7 @@
         }
         .toast-visible { opacity: 1 !important; }
         #game-container:has(> #phase-shop.active-phase) > #toast { z-index: 301; }
+        #game-container:has(> #phase-relic.active-phase) > #toast[data-placement="relic-choice"] { z-index: 1000; }
         body:not(.pc-mode) #toast.toast-visible[data-placement="rune-arrange"] { z-index: 301; }
         
         /*
