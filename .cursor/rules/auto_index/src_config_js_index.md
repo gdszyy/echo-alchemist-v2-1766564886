@@ -1,6 +1,6 @@
 # src\config.js 函数索引
 
-> 自动生成于 2026-12-03 | 总行数: 2758 | 函数数: 1 | 语言: javascript
+> 自动生成于 2026-12-03 | 总行数: 2774 | 函数数: 3 | 语言: javascript
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 ## 函数列表
@@ -10,3 +10,5 @@
 | 函数名 | 类型 | 签名 | 备注 |
 |--------|------|------|------|
 | setDeepValue | function | `setDeepValue(obj, path, value, type)` |  |
+| getRelicGiftFragments | function | `getRelicGiftFragments()` |  |
+| describeMarbleAffinity | function | `describeMarbleAffinity(type)` |  |

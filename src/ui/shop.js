@@ -13,7 +13,7 @@
  * @module ui/shop
  */
 
-import { META_SHOP_CONFIG, CONFIG, RELIC_DB, BOARD_STRUCTURE_RELICS, SKILL_DB } from '../config.js';
+import { META_SHOP_CONFIG, CONFIG, RELIC_DB, BOARD_STRUCTURE_RELICS, SKILL_DB, getRelicGiftFragments } from '../config.js';
 import { RUNE_DB } from '../rune_config.js';
 import { showToast } from '../entities.js';
 import { eventBus } from '../event_bus.js';
@@ -111,9 +111,8 @@ function _restoreFocusAfterOverlayClose(game, target) {
     return document.activeElement === focusTarget;
 }
 
-function _grantRelicResourcePack(game, multiplier = 0.5) {
-    const base = CONFIG.gameplay?.runResourcePackFragments || 48;
-    const amount = Math.max(1, Math.round(base * multiplier));
+function _grantRelicResourcePack(game) {
+    const amount = getRelicGiftFragments();
     if (typeof game.spawn_dropRuneFragments === 'function') {
         const x = (game.width || 400) / 2;
         const y = Math.max(90, (game.height || 700) * 0.32);
@@ -640,15 +639,12 @@ export const shop_system = {
             if (rewardOnlyTypes.has(mt)) {
                 if (window.showToast) showToast(`${display}奖励区权重提升！只能通过底部奖励区获得。`);
             } else {
-            // 2. 立即提供局内资源包，让玩家去商店消费。
-            const packFragments = _grantRelicResourcePack(this, 0.5);
-            // 3. 永久翻倍同化概率
-            if (!this.assimilationBoostRounds) this.assimilationBoostRounds = {};
-            if (!this.doubleAssimilationBoostRounds) this.doubleAssimilationBoostRounds = {};
-            this.assimilationBoostRounds[mt] = Infinity;
-            this.doubleAssimilationBoostRounds[mt] = Infinity;
-            // 4. 提示
-            if (window.showToast) showToast(`${display}权重提升！资源包 +${packFragments}，去局内商店换构筑。`);
+                const fragments = _grantRelicResourcePack(this);
+                if (!this.assimilationBoostRounds) this.assimilationBoostRounds = {};
+                if (!this.doubleAssimilationBoostRounds) this.doubleAssimilationBoostRounds = {};
+                this.assimilationBoostRounds[mt] = Infinity;
+                this.doubleAssimilationBoostRounds[mt] = Infinity;
+                if (window.showToast) showToast(`${display}出现概率提高，获得 ${fragments} 局内碎片。`);
             }
         } else if (relic.effect === 'assimilation_surge') {
             // [兼容旧存档] 保留旧效果处理
@@ -662,9 +658,9 @@ export const shop_system = {
             this.doubleAssimilationBoostRounds[mt] = 2;
             const display = CONFIG.ui?.attributeDisplay?.[mt]?.name || mt;
             if (window.showToast) showToast(`${relic.name}已启动！${display} 同化率 x${CONFIG.gameplay.assimilationDoubleMultiplier || 2}（持续 2 回合）。`);
-            _grantRelicResourcePack(this, 0.5);
+            _grantRelicResourcePack(this);
         } else if (relic.effect === 'pure_essence') {
-            const packFragments = _grantRelicResourcePack(this, 0.5);
+            const packFragments = _grantRelicResourcePack(this);
             if (window.showToast) showToast(`纯净精华已转化为资源包 +${packFragments}，去局内商店消费。`);
         }
         

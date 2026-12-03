@@ -1005,7 +1005,7 @@ const CONFIG = {
         runShopItemsPerOffer: 5,       // 每次刷新提供的商品数
         runShopRunesRatio: 0.6,        // 商品中符文占比
         runShopMixedMarblePackPrice: 18, // 杂色弹珠包：购买后立即进入 3 弹珠研磨
-        runResourcePackFragments: 48,  // 旧存档兜底资源包：仅兼容旧奖励，不作为新主循环入口
+        runResourcePackFragments: 48,  // 兼容旧资源包；普通弹珠倾向遗物按半包发局内碎片
         runShopEndOfRunFragmentSettle: 0.3, // 局结束时未消费碎片转换为 saveData 的比例
         enemyDropFragmentChance: 0.30, // 普通敌人击杀掉落碎片基础概率
         enemyDropFragmentBaseAmount: 1,
@@ -1660,6 +1660,21 @@ const BOARD_STRUCTURE_RELICS = new Set();
 
 // ==================== 遗物数据库 ====================
 
+function getRelicGiftFragments() {
+    return Math.max(1, Math.round((CONFIG.gameplay.runResourcePackFragments || 48) * 0.5));
+}
+
+function describeMarbleAffinity(type) {
+    const name = CONFIG.ui.attributeDisplay[type].name;
+    if (CONFIG.gameplay.bottomRewardOnlyTypes.includes(type)) {
+        return `提高${name}在研磨台底部奖励区出现的概率。`;
+    }
+    const assimilation = CONFIG.gameplay.assimilationChance[type] > 0
+        ? `本局${name}弹珠同化钉子的概率变为 ${CONFIG.gameplay.assimilationDoubleMultiplier} 倍。`
+        : '';
+    return `立即获得 ${getRelicGiftFragments()} 局内碎片。提高${name}弹珠出现的概率。${assimilation}`;
+}
+
 const RELIC_DB = [
     { 
     id: 'gigantism_relic', 
@@ -1676,8 +1691,8 @@ const RELIC_DB = [
     // [v2 模块化] 旧 dimension_shard / dimension_crystal 行数遗物已移除，迁移为
     // pinboard_modules.js 中的 dim_shard_module / dim_crystal_module（高密度钉板模块），
     // 通过商店购买后挂载到模块槽位。
-    { id: 'stars_shines', name: '群星闪烁', icon: '✨', desc: '提高 [回响弹珠] 出现权重，并立即获得一包回响倾向胚珠。', rarity: 'rare', effect: 'unlock_marble', marbleType: 'resonance', boost: 8, maxStacks: 1 },
-    { id: 'optical_lens', name: '聚焦透镜', icon: '🔭', desc: '提高 [激光弹珠] 出现权重，并立即获得一包激光倾向胚珠。', rarity: 'legendary', effect: 'unlock_marble', marbleType: 'laser', boost: 10, maxStacks: 1 },
+    { id: 'stars_shines', name: '群星闪烁', icon: '✨', desc: describeMarbleAffinity('resonance'), rarity: 'rare', effect: 'unlock_marble', marbleType: 'resonance', boost: 8, maxStacks: 1 },
+    { id: 'optical_lens', name: '聚焦透镜', icon: '🔭', desc: describeMarbleAffinity('laser'), rarity: 'legendary', effect: 'unlock_marble', marbleType: 'laser', boost: 10, maxStacks: 1 },
     //  1. 粉色钉子遗物
     { id: 'pink_slime', name: '粉红凝胶', icon: '💗', desc: '收集阶段：出现 3 个高弹性粉色钉子 (可叠加)。', rarity: 'common', effect: 'pink_peg_up', maxStacks: 5},
 
@@ -1702,28 +1717,28 @@ const RELIC_DB = [
     // 槽数 +1 (slot_expander) 已从遗物池移除，迁移到局内商店出售
     // （详见 src/ui/run_shop.js 中 slot_unlock / slot_count 商品）。
     //  独立元素遗物
-    { id: 'cryo_stone', name: '永恒冻土', icon: '❄️', desc: '提高 [冰霜弹珠] 出现权重，并立即获得一包冰霜倾向胚珠；冰霜弹珠同化概率永久翻倍。', rarity: 'rare', effect: 'unlock_marble', marbleType: 'cryo', boost: 15, maxStacks: 1 },
-    { id: 'pyro_stone', name: '不灭火种', icon: '🔥', desc: '提高 [火焰弹珠] 出现权重，并立即获得一包火焰倾向胚珠；火焰弹珠同化概率永久翻倍。', rarity: 'rare', effect: 'unlock_marble', marbleType: 'pyro', boost: 15, maxStacks: 1 },
+    { id: 'cryo_stone', name: '永恒冻土', icon: '❄️', desc: describeMarbleAffinity('cryo'), rarity: 'rare', effect: 'unlock_marble', marbleType: 'cryo', boost: 15, maxStacks: 1 },
+    { id: 'pyro_stone', name: '不灭火种', icon: '🔥', desc: describeMarbleAffinity('pyro'), rarity: 'rare', effect: 'unlock_marble', marbleType: 'pyro', boost: 15, maxStacks: 1 },
     // { id: 'lightning_stone', name: '雷霆之怒', icon: '⚡', desc: '解锁 [闪电] 属性 (弹珠与钉子)。', rarity: 'rare', unlocks: 'lightning', boost: 15 },
 
     //  物理套装遗物
-    { id: 'tactical_kit_pierce', name: '穿透补给', icon: '↗', desc: '提高 [穿透弹珠] 出现权重，并立即获得一包穿透倾向胚珠；穿透弹珠同化概率永久翻倍。', rarity: 'legendary', effect: 'unlock_marble', marbleType: 'pierce', boost: 5, maxStacks: 1 },
-    { id: 'tactical_kit_scatter', name: '散射补给', icon: '🔱', desc: '提高 [散射弹珠] 出现权重，并立即获得一包散射倾向胚珠；散射弹珠同化概率永久翻倍。', rarity: 'legendary', effect: 'unlock_marble', marbleType: 'scatter', boost: 5, maxStacks: 1 },
-    { id: 'tactical_kit_damage', name: '增幅补给', icon: '⚔️', desc: '提高 [增幅弹珠] 出现权重，并立即获得一包增幅倾向胚珠；增幅弹珠同化概率永久翻倍。', rarity: 'common', effect: 'unlock_marble', marbleType: 'damage', boost: 5, maxStacks: 1, recommended: true, tags: ['伤害核心', '新手友好'], recommendTip: '提高增幅弹珠概率并立即获得一包增幅倾向胚珠！' },
+    { id: 'tactical_kit_pierce', name: '穿透补给', icon: '↗', desc: describeMarbleAffinity('pierce'), rarity: 'legendary', effect: 'unlock_marble', marbleType: 'pierce', boost: 5, maxStacks: 1 },
+    { id: 'tactical_kit_scatter', name: '散射补给', icon: '🔱', desc: describeMarbleAffinity('scatter'), rarity: 'legendary', effect: 'unlock_marble', marbleType: 'scatter', boost: 5, maxStacks: 1 },
+    { id: 'tactical_kit_damage', name: '增幅补给', icon: '⚔️', desc: describeMarbleAffinity('damage'), rarity: 'common', effect: 'unlock_marble', marbleType: 'damage', boost: 5, maxStacks: 1, recommended: true, tags: ['伤害核心', '新手友好'], recommendTip: '碎片可在局内商店购买杂色弹珠包。' },
 
-    { id: 'explosive_ammo', name: '高爆火药', icon: '🧨', desc: '提高 [爆破弹珠] 出现权重，并立即获得一包爆破倾向胚珠。', rarity: 'rare', effect: 'unlock_marble', marbleType: 'explosive', boost: 10, maxStacks: 1 },
-    { id: 'prism_shard', name: '七彩棱镜', icon: '🌈', desc: '提高 [彩虹弹珠] 出现权重，并立即获得一包彩虹倾向胚珠。', rarity: 'legendary', effect: 'unlock_marble', marbleType: 'rainbow', boost: 5, maxStacks: 1 },
-    { id: 'russian_doll', name: '俄罗斯套娃', icon: '🪆', desc: '提高 [套娃弹珠] 出现权重，并立即获得一包套娃倾向胚珠。', rarity: 'legendary', effect: 'unlock_marble', marbleType: 'matryoshka', boost: 5, maxStacks: 1 },
+    { id: 'explosive_ammo', name: '高爆火药', icon: '🧨', desc: describeMarbleAffinity('explosive'), rarity: 'rare', effect: 'unlock_marble', marbleType: 'explosive', boost: 10, maxStacks: 1 },
+    { id: 'prism_shard', name: '七彩棱镜', icon: '🌈', desc: describeMarbleAffinity('rainbow'), rarity: 'legendary', effect: 'unlock_marble', marbleType: 'rainbow', boost: 5, maxStacks: 1 },
+    { id: 'russian_doll', name: '俄罗斯套娃', icon: '🪆', desc: describeMarbleAffinity('matryoshka'), rarity: 'legendary', effect: 'unlock_marble', marbleType: 'matryoshka', boost: 5, maxStacks: 1 },
 
     // [v2 模块化] 旧的钉盘布局遗物（triangle_formation / diamond_formation /
     // sparse_interval / mirror_sync / wide_narrow）已从遗物池移除，迁移为
     // pinboard_modules.js 中的 triangle_module / diamond_module / sparse_module /
     // mirror_module / wide_narrow_module，通过商店购买后挂载到模块槽位。
     // ==================== 属性弹珠解锁遗物 ====================
-    // 效果：提高该属性弹珠概率，立即提供一包对应倾向胚珠；同化概率永久翻倍
-    { id: 'surge_bounce', name: '弹性潮涌', icon: '🔵', desc: '提高 [弹性弹珠] 出现权重，并立即获得一包弹性倾向胚珠；弹性弹珠同化概率永久翻倍。', rarity: 'rare', effect: 'unlock_marble', marbleType: 'bounce', boost: 10, maxStacks: 1 },
-    { id: 'surge_echo',   name: '回响潮涌', icon: '🔊', desc: '提高 [回响弹珠] 出现权重，并立即获得一包回响倾向胚珠；回响弹珠同化概率永久翻倍。', rarity: 'rare', effect: 'unlock_marble', marbleType: 'echo',   boost: 10, maxStacks: 1 },
-    { id: 'surge_venom',  name: '剧毒潮涌', icon: '☠️', desc: '提高 [剧毒弹珠] 出现权重，并立即获得一包剧毒倾向胚珠；剧毒弹珠同化概率永久翻倍。', rarity: 'rare', effect: 'unlock_marble', marbleType: 'venom',  boost: 10, maxStacks: 1 },
+    // 倾向遗物的卡面与领取效果使用同一份奖励区、碎片和同化配置。
+    { id: 'surge_bounce', name: '弹性潮涌', icon: '🔵', desc: describeMarbleAffinity('bounce'), rarity: 'rare', effect: 'unlock_marble', marbleType: 'bounce', boost: 10, maxStacks: 1 },
+    { id: 'surge_echo',   name: '回响潮涌', icon: '🔊', desc: describeMarbleAffinity('echo'), rarity: 'rare', effect: 'unlock_marble', marbleType: 'echo',   boost: 10, maxStacks: 1 },
+    { id: 'surge_venom',  name: '剧毒潮涌', icon: '☠️', desc: describeMarbleAffinity('venom'), rarity: 'rare', effect: 'unlock_marble', marbleType: 'venom',  boost: 10, maxStacks: 1 },
 
     // ==================== 新手前期过渡遗物 ====================
     // 炼金火药管：所有弹珠基础伤害 +2（可叠加3次），后期自然稀释
@@ -2745,6 +2760,7 @@ const ENEMY_CURVE_CONFIG = {
 // 注意：TRUTH_BOOK_DATA 已移动到 systems.js，因为它需要使用 Enemy 类
 
 export {
+    getRelicGiftFragments,
     META_SHOP_CONFIG,
     ATTRIBUTES_FOR_SHOP,
     setDeepValue,

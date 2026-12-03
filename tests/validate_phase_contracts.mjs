@@ -13,6 +13,7 @@ import { DEFENSE_CONTACT_TIMING } from '../src/data/defense_contact_timing.js';
 globalThis.window ??= {};
 globalThis.document ??= { getElementById: () => null };
 const { hud_system } = await import('../src/ui/hud.js');
+const { CONFIG, RELIC_DB, getRelicGiftFragments } = await import('../src/config.js');
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -305,7 +306,12 @@ check(has(runShop, /this\.workshop_enqueuePack\(purchasedPack(?:,|\))/) &&
     has(gameSystem, /this\.workshop_handleSafeBoundary\(\)/) &&
     has(workshopHud, /workshop_handleSafeBoundary\(\)[\s\S]+?this\.workshop_startPack\(pack,/),
     'purchasing queues a sealed package for the round boundary while the current turn continues');
-check(has(shop, /_grantRelicResourcePack\s*\(game,\s*multiplier\s*=\s*0\.5\)/), 'relic marble-weight bonuses grant run resource packs');
+const affinityRelics = RELIC_DB.filter(relic => relic.effect === 'unlock_marble');
+check(affinityRelics.length > 0 && affinityRelics.every(relic => {
+    const bottomOnly = CONFIG.gameplay.bottomRewardOnlyTypes.includes(relic.marbleType);
+    return bottomOnly ? relic.desc.includes('底部奖励区') && !relic.desc.includes('碎片')
+        : relic.desc.includes(`${getRelicGiftFragments()} 局内碎片`) && !relic.desc.includes('胚珠');
+}), 'marble affinity relic cards identify their actual reward before selection');
 check(has(uiSystem, /type\s*===\s*['"]marble_pack['"][\s\S]{0,240}title\s*=\s*['"]杂色弹珠包['"]/), 'marble packs use a dedicated reveal animation card');
 check(has(indexHtml, /#round-start-banner\s*\{[\s\S]{0,140}position:\s*absolute;[\s\S]{0,80}inset:\s*0;/), 'round-start banner centers inside the game container');
 check(

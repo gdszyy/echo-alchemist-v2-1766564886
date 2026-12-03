@@ -1,0 +1,26 @@
+{
+  "fragments": {
+    "seed": 20261203,
+    "name": "不灭火种",
+    "label": "选择遗物 不灭火种：立即获得 24 局内碎片。提高火焰弹珠出现的概率。本局火焰弹珠同化钉子的概率变为 2 倍。",
+    "walletBefore": 0,
+    "weightBefore": 12,
+    "balance": 24,
+    "weight": 34,
+    "extras": 0,
+    "source": "run_start",
+    "ordinary": true
+  },
+  "bottom": {
+    "seed": 15,
+    "name": "高爆火药",
+    "label": "选择遗物 高爆火药：提高爆破在研磨台底部奖励区出现的概率。",
+    "walletBefore": 0,
+    "weightBefore": 3,
+    "balance": 0,
+    "weight": 18,
+    "extras": 0,
+    "source": "run_start",
+    "ordinary": true
+  }
+}

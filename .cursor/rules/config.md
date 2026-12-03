@@ -143,7 +143,7 @@ Boss 专属机制参数必须优先放在 `CONFIG.balance.bossConfigs[bossId]` �
 
 - **设计原则**：
 - **所有弹珠默认进池**：`white` 权重最高，`bounce`、`damage`、`cryo`、`pyro` 等常规弹珠默认可出现，`rainbow`、`matryoshka` 等特殊弹珠使用低权重控制稀有度。
-- **遗物权重机制**：玩家选择弹珠倾向遗物时，`shop.js` 中的 `ui_selectRelic` 只提高对应 `this.unlockedWeights[key]`；遗物不再提供倾向胚珠包、解锁弹珠或触发精华奖励。
+- **弹珠倾向遗物**。领取时提高对应属性的出现权重。激光和爆破只影响研磨台底部奖励区。其余属性立即入账 `getRelicGiftFragments()` 枚局内碎片，现值 24。有基础同化概率的对应弹珠，本局同化概率变为 2 倍。卡面、推荐语和领取提示均使用这一口径。首轮免费杂色包单独计数。
 - 局内商人的杂色三珠包使用 `CONFIG.gameplay.runShopMixedMarblePackPrice` 定价。购买确定包内三枚原料，已付款的包可以存到安全备战时再用。有旧弹时可以暂存新包、沿用原匣。[购包与续玩实测](../../docs/design/workshop-emplacement/workshop/购包与续玩.md)
 - **闪电属性特殊性**：自 2026-04-14 起，**闪电（lightning）属性不再拥有对应的钉子**，也不再通过遗物直接解锁其生成权重。闪电属性仅能通过收集阶段中【冰霜】与【火焰】属性的抗消（合成）产生。
 - **奖励专属属性特殊性**：自 2026-06-21 起，`explosive` / `laser` / `overcharge` 均为底部奖励区专属属性，不进入普通弹珠候选池；相关遗物只能提高底部奖励区权重并发放局内资源，不直接发放对应弹珠包。
