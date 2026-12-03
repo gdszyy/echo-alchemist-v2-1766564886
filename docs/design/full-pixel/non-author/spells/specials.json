@@ -1,0 +1,497 @@
+[
+  {
+    "quality": "high",
+    "frames": {
+      "qi": {
+        "count": 589,
+        "exact": 589,
+        "near": 589,
+        "green": 0,
+        "vectors": 0
+      },
+      "blade": {
+        "count": 79,
+        "exact": 79,
+        "near": 79,
+        "green": 0,
+        "vectors": 0
+      },
+      "slash": {
+        "count": 86,
+        "exact": 86,
+        "near": 86,
+        "green": 0,
+        "vectors": 0
+      },
+      "pierce": {
+        "count": 84,
+        "exact": 84,
+        "near": 84,
+        "green": 0,
+        "vectors": 0
+      },
+      "dash": {
+        "count": 98,
+        "exact": 98,
+        "near": 98,
+        "green": 0,
+        "vectors": 0
+      },
+      "embedded": {
+        "count": 49,
+        "exact": 49,
+        "near": 49,
+        "green": 0,
+        "vectors": 0
+      },
+      "recall": {
+        "count": 86,
+        "exact": 86,
+        "near": 86,
+        "green": 0,
+        "vectors": 0
+      },
+      "spore": {
+        "count": 70,
+        "exact": 70,
+        "near": 70,
+        "green": 0,
+        "vectors": 0
+      },
+      "wind-circle": {
+        "count": 2642,
+        "exact": 2430,
+        "near": 2431,
+        "green": 0,
+        "vectors": 0
+      },
+      "wind-blade": {
+        "count": 1275,
+        "exact": 1275,
+        "near": 1275,
+        "green": 0,
+        "vectors": 0
+      },
+      "storm-core": {
+        "count": 299,
+        "exact": 299,
+        "near": 299,
+        "green": 0,
+        "vectors": 0
+      },
+      "bottle": {
+        "count": 108,
+        "exact": 108,
+        "near": 108,
+        "green": 0,
+        "vectors": 0
+      },
+      "shatter": {
+        "count": 249,
+        "exact": 236,
+        "near": 249,
+        "green": 0,
+        "vectors": 0
+      },
+      "orb-release": {
+        "count": 1025,
+        "exact": 1025,
+        "near": 1025,
+        "green": 0,
+        "vectors": 0
+      },
+      "orb-flight": {
+        "count": 1044,
+        "exact": 1044,
+        "near": 1044,
+        "green": 0,
+        "vectors": 0
+      },
+      "orb-land": {
+        "count": 1005,
+        "exact": 1005,
+        "near": 1005,
+        "green": 0,
+        "vectors": 0
+      },
+      "tower-ready": {
+        "count": 1148,
+        "exact": 1148,
+        "near": 1148,
+        "green": 28,
+        "vectors": 0
+      },
+      "tower-hurt": {
+        "count": 1148,
+        "exact": 1148,
+        "near": 1148,
+        "green": 15,
+        "vectors": 0
+      },
+      "tower-trigger": {
+        "count": 1148,
+        "exact": 1148,
+        "near": 1148,
+        "green": 0,
+        "vectors": 0
+      },
+      "pulse": {
+        "count": 84,
+        "exact": 84,
+        "near": 84,
+        "green": 0,
+        "vectors": 0
+      },
+      "tower-sealed": {
+        "count": 1099,
+        "exact": 1099,
+        "near": 1099,
+        "green": 0,
+        "vectors": 0
+      }
+    },
+    "state": {
+      "sons": 1,
+      "qis": 1,
+      "dash": true,
+      "dashSample": true,
+      "recall": "recalling",
+      "finiteWind": true,
+      "poolReset": true,
+      "held": true,
+      "ruptured": true,
+      "activeHit": true,
+      "deathHit": true
+    }
+  },
+  {
+    "quality": "medium",
+    "frames": {
+      "qi": {
+        "count": 589,
+        "exact": 589,
+        "near": 589,
+        "green": 0,
+        "vectors": 0
+      },
+      "blade": {
+        "count": 79,
+        "exact": 79,
+        "near": 79,
+        "green": 0,
+        "vectors": 0
+      },
+      "slash": {
+        "count": 84,
+        "exact": 84,
+        "near": 84,
+        "green": 0,
+        "vectors": 0
+      },
+      "pierce": {
+        "count": 91,
+        "exact": 91,
+        "near": 91,
+        "green": 0,
+        "vectors": 0
+      },
+      "dash": {
+        "count": 101,
+        "exact": 101,
+        "near": 101,
+        "green": 0,
+        "vectors": 0
+      },
+      "embedded": {
+        "count": 49,
+        "exact": 49,
+        "near": 49,
+        "green": 0,
+        "vectors": 0
+      },
+      "recall": {
+        "count": 86,
+        "exact": 86,
+        "near": 86,
+        "green": 0,
+        "vectors": 0
+      },
+      "spore": {
+        "count": 70,
+        "exact": 70,
+        "near": 70,
+        "green": 0,
+        "vectors": 0
+      },
+      "wind-circle": {
+        "count": 2642,
+        "exact": 2430,
+        "near": 2431,
+        "green": 0,
+        "vectors": 0
+      },
+      "wind-blade": {
+        "count": 939,
+        "exact": 939,
+        "near": 939,
+        "green": 0,
+        "vectors": 0
+      },
+      "storm-core": {
+        "count": 299,
+        "exact": 299,
+        "near": 299,
+        "green": 0,
+        "vectors": 0
+      },
+      "bottle": {
+        "count": 108,
+        "exact": 108,
+        "near": 108,
+        "green": 0,
+        "vectors": 0
+      },
+      "shatter": {
+        "count": 227,
+        "exact": 214,
+        "near": 227,
+        "green": 0,
+        "vectors": 0
+      },
+      "orb-release": {
+        "count": 1025,
+        "exact": 1025,
+        "near": 1025,
+        "green": 0,
+        "vectors": 0
+      },
+      "orb-flight": {
+        "count": 1034,
+        "exact": 1034,
+        "near": 1034,
+        "green": 0,
+        "vectors": 0
+      },
+      "orb-land": {
+        "count": 1005,
+        "exact": 1005,
+        "near": 1005,
+        "green": 0,
+        "vectors": 0
+      },
+      "tower-ready": {
+        "count": 1148,
+        "exact": 1148,
+        "near": 1148,
+        "green": 28,
+        "vectors": 0
+      },
+      "tower-hurt": {
+        "count": 1148,
+        "exact": 1148,
+        "near": 1148,
+        "green": 15,
+        "vectors": 0
+      },
+      "tower-trigger": {
+        "count": 1148,
+        "exact": 1148,
+        "near": 1148,
+        "green": 0,
+        "vectors": 0
+      },
+      "pulse": {
+        "count": 80,
+        "exact": 80,
+        "near": 80,
+        "green": 0,
+        "vectors": 0
+      },
+      "tower-sealed": {
+        "count": 1099,
+        "exact": 1099,
+        "near": 1099,
+        "green": 0,
+        "vectors": 0
+      }
+    },
+    "state": {
+      "sons": 1,
+      "qis": 1,
+      "dash": true,
+      "dashSample": true,
+      "recall": "recalling",
+      "finiteWind": true,
+      "poolReset": true,
+      "held": true,
+      "ruptured": true,
+      "activeHit": true,
+      "deathHit": true
+    }
+  },
+  {
+    "quality": "low",
+    "frames": {
+      "qi": {
+        "count": 589,
+        "exact": 589,
+        "near": 589,
+        "green": 0,
+        "vectors": 0
+      },
+      "blade": {
+        "count": 78,
+        "exact": 78,
+        "near": 78,
+        "green": 0,
+        "vectors": 0
+      },
+      "slash": {
+        "count": 84,
+        "exact": 84,
+        "near": 84,
+        "green": 0,
+        "vectors": 0
+      },
+      "pierce": {
+        "count": 81,
+        "exact": 0,
+        "near": 81,
+        "green": 0,
+        "vectors": 0
+      },
+      "dash": {
+        "count": 96,
+        "exact": 96,
+        "near": 96,
+        "green": 0,
+        "vectors": 0
+      },
+      "embedded": {
+        "count": 48,
+        "exact": 48,
+        "near": 48,
+        "green": 0,
+        "vectors": 0
+      },
+      "recall": {
+        "count": 90,
+        "exact": 90,
+        "near": 90,
+        "green": 0,
+        "vectors": 0
+      },
+      "spore": {
+        "count": 70,
+        "exact": 70,
+        "near": 70,
+        "green": 0,
+        "vectors": 0
+      },
+      "wind-circle": {
+        "count": 2642,
+        "exact": 2430,
+        "near": 2431,
+        "green": 0,
+        "vectors": 0
+      },
+      "wind-blade": {
+        "count": 635,
+        "exact": 635,
+        "near": 635,
+        "green": 0,
+        "vectors": 0
+      },
+      "storm-core": {
+        "count": 299,
+        "exact": 299,
+        "near": 299,
+        "green": 0,
+        "vectors": 0
+      },
+      "bottle": {
+        "count": 108,
+        "exact": 108,
+        "near": 108,
+        "green": 0,
+        "vectors": 0
+      },
+      "shatter": {
+        "count": 206,
+        "exact": 193,
+        "near": 206,
+        "green": 0,
+        "vectors": 0
+      },
+      "orb-release": {
+        "count": 1025,
+        "exact": 1025,
+        "near": 1025,
+        "green": 0,
+        "vectors": 0
+      },
+      "orb-flight": {
+        "count": 1026,
+        "exact": 1026,
+        "near": 1026,
+        "green": 0,
+        "vectors": 0
+      },
+      "orb-land": {
+        "count": 1005,
+        "exact": 1005,
+        "near": 1005,
+        "green": 0,
+        "vectors": 0
+      },
+      "tower-ready": {
+        "count": 1148,
+        "exact": 1148,
+        "near": 1148,
+        "green": 28,
+        "vectors": 0
+      },
+      "tower-hurt": {
+        "count": 1148,
+        "exact": 1148,
+        "near": 1148,
+        "green": 15,
+        "vectors": 0
+      },
+      "tower-trigger": {
+        "count": 1148,
+        "exact": 1148,
+        "near": 1148,
+        "green": 0,
+        "vectors": 0
+      },
+      "pulse": {
+        "count": 74,
+        "exact": 74,
+        "near": 74,
+        "green": 0,
+        "vectors": 0
+      },
+      "tower-sealed": {
+        "count": 1099,
+        "exact": 1099,
+        "near": 1099,
+        "green": 0,
+        "vectors": 0
+      }
+    },
+    "state": {
+      "sons": 1,
+      "qis": 1,
+      "dash": true,
+      "dashSample": true,
+      "recall": "recalling",
+      "finiteWind": true,
+      "poolReset": true,
+      "held": true,
+      "ruptured": true,
+      "activeHit": true,
+      "deathHit": true
+    }
+  }
+]

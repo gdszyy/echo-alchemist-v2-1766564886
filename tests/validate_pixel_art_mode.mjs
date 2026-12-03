@@ -184,7 +184,7 @@ try {
 console.log('== 接线契约 ==');
 const indexHtml = read('index.html');
 const headScript = indexHtml.indexOf("classList.add('art-' + mode)");
-check(headScript > 0 && headScript < indexHtml.indexOf('cdn.tailwindcss.com'), '<head> 首帧前写入 art-pixel / art-bitmap 类');
+check(headScript > 0 && headScript < indexHtml.indexOf('tailwind-browser-'), '<head> 首帧前写入 art-pixel / art-bitmap 类');
 const bootIdx = indexHtml.indexOf("import './src/render/art_boot.js';");
 check(bootIdx > 0 && bootIdx < indexHtml.indexOf("from './src/core.js';"), '入口先 import art_boot 再 import core（图片路径兜底先就位）');
 check(indexHtml.includes('pixel_theme.css') && indexHtml.includes('pixel_assets.css'), '像素主题与资源覆盖样式已链接');
@@ -227,7 +227,7 @@ try {
 } catch (e) {
     check(false, `t2s 外字检测自检失败：${String(e.message).slice(0, 200)}`);
 }
-check(/if \(isPixelArtMode\(\)\) \{\s*pxDrawProjectile\(ctx, this\);/.test(read('src/entities/projectile.js')), 'Projectile.draw 像素分支');
+check(/if \(isPixelArtMode\(\)\) \{[^}]*pxDrawProjectile\(ctx, this, budget\.pixelTrailSteps\)/.test(read('src/entities/projectile.js')), 'Projectile.draw 像素分支使用当前画质的尾迹预算');
 check(/isPixelArtMode\(\) && pxDrawPeg\(ctx, this, baseRadius\)/.test(read('src/entities.js')), 'Peg.draw 像素分支');
 const rs = read('src/render_system.js');
 check(rs.includes('pxDrawBackground(this, this.ctx)') && rs.includes('pxDrawCombatWalls(this, ctx') && rs.includes('pxDrawDefeatLine(this, ctx)') && rs.includes('pxDrawLauncher('), '场景层（背景/墙/防线/发射器）像素分支');

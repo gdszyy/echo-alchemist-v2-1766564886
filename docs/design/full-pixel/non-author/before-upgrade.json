@@ -1,0 +1,29 @@
+{
+  "oldHash": "6c7d5f2a7997",
+  "newHash": "5d877090eb9e",
+  "port": 4894,
+  "legacyController": "http://127.0.0.1:4894/sw.js",
+  "first": {
+    "css": "6c7d5f2a7997",
+    "url": "http://127.0.0.1:4894/src/styles/pixel_assets.css?v=20261007-pixel-art",
+    "fromSW": true,
+    "phase": "meta",
+    "version": "20261007-pixel-art",
+    "caches": [
+      "echo-alchemist-core-v20261007-pixel-art",
+      "echo-alchemist-assets-v20261007-pixel-art"
+    ]
+  },
+  "second": {
+    "css": "6c7d5f2a7997",
+    "url": "http://127.0.0.1:4894/src/styles/pixel_assets.css?v=20261007-pixel-art",
+    "fromSW": true,
+    "phase": "meta",
+    "version": "20261007-pixel-art",
+    "caches": [
+      "echo-alchemist-core-v20261007-pixel-art",
+      "echo-alchemist-assets-v20261007-pixel-art",
+      "echo-alchemist-core-v20261203-full-pixel"
+    ]
+  }
+}

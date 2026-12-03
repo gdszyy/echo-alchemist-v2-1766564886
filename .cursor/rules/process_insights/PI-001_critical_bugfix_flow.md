@@ -1,7 +1,7 @@
 ---
 id: "PI-001"
-version: "v1.6"
-last_updated: "2026-04-25"
+version: "v1.7"
+last_updated: "2026-12-03"
 author: "tsk-b1def027-9d1"
 related_modules: ["game_phase", "ui_system", "game_system"]
 status: "active"
@@ -162,6 +162,8 @@ status: "active"
 
 ## 版本变更日志
 
+**转屏与恢复。** 窗口监听和 `sys_resize` 以前都会重建研磨盘，改一次尺寸会重掷已保存的钉子。战斗中直接以新显示宽度替代世界宽度也会裁掉旧敌人。固定一局的物理场地后，检查 Canvas 缓冲、Pixi 叠层、透明按钮和指针四者对同一舞台矩形的映射。用异宽旧档对照裁切数量，并在投珠前后转屏校验钉子、触点和队列。[实测](../../../docs/design/full-pixel/gameplay.md)
+
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|---------|------|
 | v1.0 | 2026-04-16 | 初始记录，整合 tsk-b1def027-9d1 的 5 个致命 Bug 修复经验 | repo-indexer |
@@ -171,3 +173,4 @@ status: "active"
 | v1.4 | 2026-04-21 | 新增坑 9：`ui_confirmSelection` 调用不存在的 `sys_confirmSelection`，导致“开始炼金”按鈕完全无响应 | echo-developer |
 | v1.5 | 2026-04-22 | 新增坑 10：`sys_skipGrindGetRune` 未充能 `ammoQueue`，跳过研磨后子弹列表为空导致敌人回合循环 | echo-developer |
 | v1.6 | 2026-04-25 | 新增坑 11：`fieldLootItems` 渲染放在 `sys_loop` 全局循环（无阶段限制），导致宝石在 `selection` 阶段泄漏显示且无入场动画 | echo-developer |
+| v1.7 | 2026-12-03 | 记录转屏重掷钉盘、异宽存档裁切敌人及触点复验 | Codex |

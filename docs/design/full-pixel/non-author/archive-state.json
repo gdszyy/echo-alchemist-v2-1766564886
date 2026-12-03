@@ -1,0 +1,68 @@
+{
+  "before": {
+    "main": 0,
+    "mainTypes": [],
+    "demo": 0,
+    "demoTypes": [],
+    "phase": "truth_book",
+    "t": 0,
+    "entry": ""
+  },
+  "cases": [
+    {
+      "tab": "首领机制",
+      "state": {
+        "main": 0,
+        "mainTypes": [],
+        "demo": 1,
+        "demoTypes": [
+          "boss"
+        ],
+        "phase": "truth_book",
+        "t": 18,
+        "entry": "熔炉守卫·伊格尼斯"
+      }
+    },
+    {
+      "tab": "敌人词缀",
+      "state": {
+        "main": 0,
+        "mainTypes": [],
+        "demo": 1,
+        "demoTypes": [
+          "normal"
+        ],
+        "phase": "truth_book",
+        "t": 17,
+        "entry": "护盾魔像"
+      }
+    },
+    {
+      "tab": "属性百科",
+      "state": {
+        "main": 0,
+        "mainTypes": [],
+        "demo": 5,
+        "demoTypes": [
+          "normal",
+          "normal",
+          "normal",
+          "normal",
+          "normal"
+        ],
+        "phase": "truth_book",
+        "t": 18,
+        "entry": "弹性"
+      }
+    }
+  ],
+  "after": {
+    "main": 0,
+    "mainTypes": [],
+    "demo": 0,
+    "demoTypes": [],
+    "phase": "meta",
+    "t": 19,
+    "entry": "弹性"
+  }
+}

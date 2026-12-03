@@ -27,6 +27,8 @@ import {
     pixiCleanupAllEffects,
 } from './render/pixi_effect_adapter.js';
 import { calcCombatLauncherGeometry, calcCombatLauncherGeometryToTarget } from './utils/emitter_geometry.js';
+import { pxDrawAimPath } from './pixel/launcher_render.js';
+import { canAimCombatShot } from './combat/ammo_magazine.js';
 import {
     calcDropDistribution,
     generateHeatmapData,
@@ -1832,7 +1834,7 @@ phase_gathering_getRandomPegType() {
                  this.ui.closeDrawer();
                  return;
              }
-             if (!this.isEnemyTurn && this.ammoQueue.length > 0 && this.projectiles.length === 0 && this.burstQueue.length === 0) {
+             if (canAimCombatShot(this)) {
                 this.isDragging = true;
                 // [emitter-anchor] 发射锚点固定为炮台旋转圆心，统一由 emitter_geometry 计算。
                 this.dragStart = calcCombatLauncherGeometry(this.width, this.height).muzzle;
@@ -2882,7 +2884,7 @@ phase_gathering_getRandomPegType() {
                     this.burstQueue.splice(i, 1);
                     continue;
                 }
-                // [emitter-anchor] 子弹从炮台旋转圆心生成；炮管火光只作为美术层反馈。
+                // 常规发射从瞄准方向的炮口生成；回响弹保留明确给出的反弹位置。
                 // [echo-origin] 若 shot 携带 x/y（如回响弹），则从该坐标发射，否则回退到发射器
                 const fallbackMuzzle = calcCombatLauncherGeometry(this.width, this.height, shot.vel).muzzle;
                 const spawnX = (typeof shot.x === 'number') ? shot.x : fallbackMuzzle.x;
@@ -3173,7 +3175,7 @@ phase_gathering_getRandomPegType() {
                 const p = this.projectiles[i]; 
                 if(p) { 
                     p.update(this.width, this.height, this.enemies, (spawnInfo) => { this.spawn_spawnBullet(spawnInfo.x, spawnInfo.y, spawnInfo.vel, spawnInfo.config, p.shotId); }, timeScale); 
-                    p.draw(this.ctx); 
+                    p.draw(this.ctx, entityShiftX, entityShiftY);
                     if (p.destroyed) {
                         // [修复] 当该shotId的所有子弹都销毁时，保存统计
                         if (p.shotId !== null && this.shotDamageMap.has(p.shotId)) {
@@ -3396,7 +3398,7 @@ phase_gathering_getRandomPegType() {
             }
             // 拖拽瞄准线
             if (this.isDragging && this.projectiles.length === 0 && this.ammoQueue.length > 0 && this.burstQueue.length === 0) {
-                // [emitter-anchor] 瞄准线起点对齐到炮台旋转圆心。
+                // 瞄准方向以炮台圆心计算，轨迹起点与实际发射炮口一致。
                 const aimGeometry = calcCombatLauncherGeometryToTarget(this.width, this.height, this.lastMousePos);
                 const start = aimGeometry.muzzle;
                 let force = this.lastMousePos.sub(aimGeometry.port);
@@ -3409,15 +3411,19 @@ phase_gathering_getRandomPegType() {
                     this.ctx.save();
                     guides.forEach(({ kind, guide }, guideIndex) => {
                         const isMainGuide = kind === 'main';
-                        this.ctx.strokeStyle = isMainGuide ? 'rgba(255, 255, 255, 0.55)' : 'rgba(250, 204, 21, 0.34)';
-                        this.ctx.lineWidth = isMainGuide ? 2 : 1.4;
-                        this.ctx.setLineDash(isMainGuide ? [6, 6] : [4, 8]);
-                        this.ctx.beginPath();
-                        guide.points.forEach((point, index) => {
-                            if (index === 0) this.ctx.moveTo(point.x, point.y);
-                            else this.ctx.lineTo(point.x, point.y);
-                        });
-                        this.ctx.stroke();
+                        if (this.pixelArtMode) {
+                            pxDrawAimPath(this.ctx, guide.points, isMainGuide);
+                        } else {
+                            this.ctx.strokeStyle = isMainGuide ? 'rgba(255, 255, 255, 0.55)' : 'rgba(250, 204, 21, 0.34)';
+                            this.ctx.lineWidth = isMainGuide ? 2 : 1.4;
+                            this.ctx.setLineDash(isMainGuide ? [6, 6] : [4, 8]);
+                            this.ctx.beginPath();
+                            guide.points.forEach((point, index) => {
+                                if (index === 0) this.ctx.moveTo(point.x, point.y);
+                                else this.ctx.lineTo(point.x, point.y);
+                            });
+                            this.ctx.stroke();
+                        }
 
                         if (guideIndex > 0) return;
 
@@ -3715,7 +3721,7 @@ phase_gathering_getRandomPegType() {
         // 应用与实体层相同的视差偏移
         this.ctx.translate(entityShiftX, entityShiftY);
 
-        // [emitter-anchor] startPos/portPos 均为炮台旋转圆心；muzzle 仅供美术炮管效果使用。
+        // base/port 位于炮台旋转圆心，muzzle 为预瞄及常规发射的起点。
         let launcherGeometry = (this.pendingFireVelocity && !idle)
             ? calcCombatLauncherGeometry(this.width, this.height, this.pendingFireVelocity)
             : calcCombatLauncherGeometry(this.width, this.height);
@@ -3765,8 +3771,8 @@ phase_gathering_getRandomPegType() {
         // 位图未加载时 fallback 到原始 arc 椭圆。
         this.render_combat_launcherEmitterBase(this.ctx, startPos.x, startPos.y, baseIsCharging, baseChargeProgress, this.isReloading ? this.reloadProgress : 0, previewRotation);
 
-        if (idle) {
-            // 弹膛处搏动的能量核心：预示下一轮弹药正在装填成形。
+        if (idle && !this.pixelArtMode) {
+            // 像素炮座已用六盏符文灯表达装填；位图炮膛用连续能量晕。
             const tt = Date.now() / 1000;
             const corePulse = 0.4 + 0.6 * ((Math.sin(tt * 3.2) + 1) / 2);
             const coreR = 22 + corePulse * 8;

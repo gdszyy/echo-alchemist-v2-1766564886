@@ -1,0 +1,103 @@
+[
+  {
+    "name": "archive",
+    "vis": true,
+    "hit": {
+      "x": 194.9921875,
+      "y": 576.171875,
+      "hit": true,
+      "w": 92.671875,
+      "h": 138
+    },
+    "audit": {
+      "rect": [
+        0,
+        75.328125,
+        390,
+        693.328125
+      ],
+      "canvas": [
+        390,
+        693
+      ],
+      "legacy": [],
+      "pixels": [
+        "http://127.0.0.1:3002/assets/pixel-production/rooms/archive.png"
+      ],
+      "remainingEmoji": [],
+      "bodyScroll": [
+        390,
+        390
+      ]
+    },
+    "errors": []
+  },
+  {
+    "name": "shop",
+    "vis": true,
+    "hit": {
+      "x": 78.328125,
+      "y": 576.171875,
+      "hit": true,
+      "w": 92.65625,
+      "h": 138
+    },
+    "audit": {
+      "rect": [
+        0,
+        75.328125,
+        390,
+        693.328125
+      ],
+      "canvas": [
+        390,
+        693
+      ],
+      "legacy": [],
+      "pixels": [
+        "http://127.0.0.1:3002/assets/pixel-production/rooms/merchant.png"
+      ],
+      "remainingEmoji": [],
+      "bodyScroll": [
+        390,
+        390
+      ]
+    },
+    "errors": []
+  },
+  {
+    "name": "training",
+    "vis": true,
+    "hit": {
+      "x": 311.65625,
+      "y": 576.171875,
+      "hit": true,
+      "w": 92.65625,
+      "h": 138
+    },
+    "audit": {
+      "rect": [
+        0,
+        776.78125,
+        390,
+        890
+      ],
+      "canvas": [
+        390,
+        693
+      ],
+      "legacy": [],
+      "pixels": [
+        "http://127.0.0.1:3002/assets/pixel-production/rooms/training.png"
+      ],
+      "remainingEmoji": [
+        "◀"
+      ],
+      "bodyScroll": [
+        390,
+        390
+      ]
+    },
+    "errors": []
+  }
+]

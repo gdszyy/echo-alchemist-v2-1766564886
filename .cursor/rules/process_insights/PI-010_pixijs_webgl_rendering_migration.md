@@ -1,7 +1,7 @@
 ---
 id: "PI-010"
-version: "v1.0"
-last_updated: "2026-06-25"
+version: "v1.1"
+last_updated: "2026-12-03"
 author: "pixijs_migration_phase1-3"
 related_modules: ["render_system", "particles", "combat_system", "spawn_system", "game_phase", "pixi_bridge", "pixi_effect_adapter"]
 status: "active"
@@ -199,6 +199,9 @@ sprite.blendMode = (mode === 'wind_slash')
 
 ## 版本变更日志
 
+像素子弹由主 Canvas 绘制。进入单位矩阵贴图前应保存当前矩阵，头部与全部历史点都用这一矩阵投影。位图/WebGL 分支的根节点已经接受屏震，弹体的实体层视差应单独传给 GPU 尾迹与光晕。仅在默认单位缩放且无视差的画面检查，会漏掉两种错误。见[回归数据与复跑方法](../../../docs/design/full-pixel/projectiles.md)。
+
 | 版本 | 日期 | 变更内容 | 作者 |
 |------|------|---------|------|
 | v1.0 | 2026-06-25 | 初始记录：阶段一～三迁移完成，7 个坑位、20 种特效适配器、26 项性能瓶颈标记 | pixijs_migration |
+| v1.1 | 2026-12-03 | 增加像素网格、实体视差与 GPU 屏震定位的逐帧检查 | Codex |

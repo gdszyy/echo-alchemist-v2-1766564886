@@ -399,7 +399,7 @@ alchemyDraft = {
 | 释放方式 | 基础运行时提供确定性范围索敌、active 冷却 pulse、death 一次释放；复杂发射 AI、多子法术调度仍是 debt。 |
 | 回响 | 只提供防御塔血量加成，不允许提供第二槽或复制施法。 |
 
-防御塔 done 范围只包括“站位 + AABB 阻挡/承伤 + active/death 互斥触发 + 范围/冷却/生命周期参数 + 非法树拒绝”。专用塔资产、长期多塔平衡和深层子法术调度仍为 debt。
+防御塔已覆盖站位、AABB 阻挡与承伤、active/death 互斥触发、范围、冷却、生命周期及非法树拒绝。像素模式为两种槽位分别绘制叉架晶体与封印晶体，参见[防御塔实机帧](design/full-pixel/projectiles.md)。长期多塔平衡和深层子法术调度仍为 debt。
 
 2026-06-30 done 证据：
 
@@ -408,7 +408,7 @@ alchemyDraft = {
 - active tower：生成后有较短 `pulseTimer` 与周期 `pulseInterval`，按范围最近优先且稳定 tie-break 选择敌人结算轻量效果。
 - death tower：不会周期 pulse，只有 `hp <= 0` 或被销毁时通过 `combat_destroyPotionTower(..., 'death')` 触发一次较强释放。
 - 合法性：`validatePotionSpellTree()` 在战斗释放前拒绝非法树；Tower 不得生成 Tower，active/death 混用不消耗药剂且不生成 carrier/tower runtime。
-- debt：专用塔资产、长期多塔平衡和深层子法术调度。
+- 专用像素塔形已接入，剩余 debt 为长期多塔平衡和深层子法术调度。
 
 Root Orb done 证据：
 
@@ -563,7 +563,7 @@ C6 已由 `src/ui/rune_launcher.js` 和 `tests/validate_potion_c6_nesting_ui.mjs
 | P0 | 药剂合成解析顺序改为“投入符文即消耗 -> 内部判定是否成法术 -> 玩家绘制法阵 -> 手动接触封装或继续投入符文嵌套” | 避免把炼成误写成免费预览或一次性线性流程。 |
 | P0 | 在 `POTION_SPELL_DB` 中拆分 `spellType`、`formId`、`nestingMode`、`vfxProfile` | contract-only：静态药剂库和战斗释放表现层已读取字段；C4 `spellContent` 解析的完成证据见 `src/potion_spell_content.js` 与 `tests/validate_potion_spell_content.mjs`。 |
 | P0 | 禁用 Orb 生 Orb、Beam 生 Orb、纯扣血嵌套 | done：由 `src/potion_nesting.js` 的共享 ruleId 与 `tests/validate_potion_nesting.mjs` 覆盖。 |
-| P1 | 防御塔 active/death 互斥槽 | done：基础系统已覆盖阻挡/承伤、范围/冷却、生命周期、互斥槽与非法树拒绝；debt：专用资产、长期平衡与深层调度。 |
+| P1 | 防御塔 active/death 互斥槽 | done：阻挡/承伤、范围/冷却、生命周期、互斥槽与非法树拒绝及专用像素塔形。debt：长期平衡与深层调度。 |
 | P1 | 坠击/迫击法阵 | 替代产出类 Orb 嵌套。 |
 | P1 | 扫射激光复合形态 | 承接 Beam + 回旋幻想。 |
 | P2 | 旧 `RUNEWORD_DB` 分类迁移 | 保留旧词条表现，同时逐步对齐新法术类型。 |

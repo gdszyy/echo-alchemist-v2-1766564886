@@ -35,6 +35,7 @@ import { installDomKit } from './pixel/dom_kit.js';
 import { pixiCleanupAllEffects, fireWave_pixiDestroy, greedyWheelEffect_pixiDestroy, doomsdayClock_pixiDestroy } from './render/pixi_effect_adapter.js';
 import { eventBus, EVENT_TYPES } from './event_bus.js';
 import { calcCombatLauncherGeometryToTarget } from './utils/emitter_geometry.js';
+import { captureRunViewport, combatSideInset, restoreRunViewport } from './utils/run_viewport.js';
 import { getBossDisplayName, getBossPreviewInfo, getBossShortName } from './utils/boss_schedule_utils.js';
 import { getBossPreviewIconSrc } from './bitmap_icons.js';
 import {
@@ -625,19 +626,22 @@ export const game_system = {
         // [BUGFIX] 若 rect.width/height 为 0（CSS 布局未完成），跳过本次 resize，
         // 等待下一帧由 ResizeObserver 或 window.resize 重新触发。
         if (!rect.width || !rect.height) return;
+        const displayW = this._displayWidth = Math.round(rect.width);
+        const displayH = this._displayHeight = Math.round(rect.height);
+        this.width = this._runViewport?.width || displayW;
+        this.height = this._runViewport?.height || displayH;
         if (this.pixelArtMode) {
-            // [像素风] 逻辑坐标保持 CSS 像素；后备缓冲 = 美术像素网格（每美术像素整数个设备像素）
-            this.width = Math.round(rect.width);
-            this.height = Math.round(rect.height);
-            this.pixelLayout = computePixelLayout(this.width, this.height, window.devicePixelRatio || 1, readPixelTargetWidth());
+            this.pixelLayout = computePixelLayout(displayW, displayH, window.devicePixelRatio || 1, readPixelTargetWidth());
+            this.pixelLayout.sx = this.pixelLayout.bufW / this.width;
+            this.pixelLayout.sy = this.pixelLayout.bufH / this.height;
             this.canvas.width = this.pixelLayout.bufW;
             this.canvas.height = this.pixelLayout.bufH;
             beginPixelFrame(this.ctx, this.pixelLayout);
             // DOM 菜单与画布同一像素尺度（--px）与同一套组件外观
             installDomKit(Math.round(this.pixelLayout.cssPerArtPx * 1000) / 1000);
         } else {
-            this.width = this.canvas.width = Math.round(rect.width);
-            this.height = this.canvas.height = Math.round(rect.height);
+            this.canvas.width = this.width;
+            this.canvas.height = this.height;
         }
 
         // [PixiJS 迁移] 同步 WebGL canvas 尺寸
@@ -648,18 +652,8 @@ export const game_system = {
         // 动态调整失败判定线
         // PC 模式下底部面板隐藏，可以缩小安全边距
         const isPCMode = document.body.classList.contains('pc-mode');
-        this.defeatLineY = this.height - (isPCMode ? 20 : 120);
-
-        const rawCombatInset = this.width * (CONFIG.gameplay.combatSideInsetRatio ?? 0);
-        const minCombatInset = CONFIG.gameplay.combatSideInsetMin ?? 0;
-        const maxCombatInset = CONFIG.gameplay.combatSideInsetMax ?? this.width / 4;
-        const safeMinCellWidth = 28;
-        const maxSafeInset = Math.max(0, Math.floor((this.width - CONFIG.gameplay.enemyCols * safeMinCellWidth) / 2));
-        const combatInset = Math.min(
-            maxSafeInset,
-            Math.max(minCombatInset, Math.min(maxCombatInset, rawCombatInset))
-        );
-        this.combatSideInset = Math.round(combatInset);
+        this.defeatLineY = this._runViewport?.defeatLine ?? this.height - (isPCMode && !this.pixelArtMode ? 20 : 120);
+        this.combatSideInset = combatSideInset(this.width, CONFIG.gameplay);
         this.combatGridLeftX = this.combatSideInset;
         this.combatGridRightX = this.width - this.combatSideInset;
         this.combatGridWidth = Math.max(1, this.combatGridRightX - this.combatGridLeftX);
@@ -676,11 +670,11 @@ export const game_system = {
         const topBarH = this.pixelArtMode
             ? PIXEL_HUD_TOP_CSS
             : (topBarEl ? topBarEl.getBoundingClientRect().height : 64);
-        this.combatGridTopY = topBarH + 8 + this.enemyHeight / 2;
+        this.combatGridTopY = this._runViewport?.gridTop ?? topBarH + 8 + this.enemyHeight / 2;
 
         this.ui_updateUICache();
 
-        if (this.phase === 'gathering') {
+        if (!this._runViewport && this.phase === 'gathering') {
             this.phase_gathering_initPachinko(true);
         }
     },
@@ -711,6 +705,8 @@ export const game_system = {
      * @description 初始化游戏开始状态（注入局外升级、生成初始敌人、进入遗物选择）。
      */
     sys_initGameStart() {
+        if (this.canvas) this.sys_resize();
+        this._runViewport = captureRunViewport(this);
         // 注入局外升级效果
         this.meta_applyUpgrades();
 
@@ -787,6 +783,7 @@ export const game_system = {
      * @description 重置游戏状态（清空实体、重置回合/分数/货币、清空临时升级）。
      */
     sys_resetGame() {
+        this._runViewport = null;
 
         // @section:reset_lifecycle_pause - 生命周期与暂停清理
         this.sys_invalidateRunLifecycle('reset');
@@ -1103,11 +1100,11 @@ export const game_system = {
             const contact = (e.touches && e.touches.length > 0)
                 ? e.touches[0]
                 : ((e.changedTouches && e.changedTouches.length > 0) ? e.changedTouches[0] : e);
-            const fallbackX = (this.lastMousePos?.x || 0) + rect.left;
-            const fallbackY = (this.lastMousePos?.y || 0) + rect.top;
-            const x = Number.isFinite(contact?.clientX) ? contact.clientX : fallbackX;
-            const y = Number.isFinite(contact?.clientY) ? contact.clientY : fallbackY;
-            return new Vec2(x - rect.left, y - rect.top);
+            const x = Number.isFinite(contact?.clientX) && rect.width
+                ? (contact.clientX - rect.left) * this.width / rect.width : this.lastMousePos?.x || 0;
+            const y = Number.isFinite(contact?.clientY) && rect.height
+                ? (contact.clientY - rect.top) * this.height / rect.height : this.lastMousePos?.y || 0;
+            return new Vec2(x, y);
         };
 
         // 绑定输入事件
@@ -3830,6 +3827,7 @@ export const game_system = {
                 schema: RUN_STATE_SCHEMA,
                 version: RUN_STATE_VERSION,
                 resumePoint,
+                worldViewport: this._runViewport || captureRunViewport(this),
                 // 基础
                 phase: this.phase || 'meta',
                 round: this.round,
@@ -4028,6 +4026,11 @@ export const game_system = {
 
             // --- 先重置游戏（清空实体、重置 UI）---
             this.sys_resetGame();
+            if (this.canvas) {
+                this.sys_resize();
+                this._runViewport = restoreRunViewport(state, captureRunViewport(this), CONFIG.gameplay);
+                this.sys_resize();
+            }
             // 注入局外升级（确保 CONFIG 参数正确）
             this.meta_applyUpgrades();
 

@@ -6,6 +6,7 @@ import { getAmmoIconSrcByKey, getBossPreviewIconSrc, getRelicIconSrc, getLootCap
 import { buildPixelAmmoCard } from './pixel/dom_cards.js';
 import { pxIconHtml } from './pixel/icon_html.js';
 import { getAmmoReadabilityProfile } from './utils/ammo_readability.js';
+import { canCycleCombatAmmo } from './combat/ammo_magazine.js';
 import { getBossDisplayName, getBossPreviewInfo, getBossShortName, normalizeBossKey } from './utils/boss_schedule_utils.js';
 import {
     MODULE_DEFS,
@@ -770,6 +771,12 @@ export const ui_system = {
         const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
         if (!force && this._combatStatusUpdatedAt && now - this._combatStatusUpdatedAt < 180) return;
         this._combatStatusUpdatedAt = now;
+
+        const cycleButton = this._hudAmmoCycleButton;
+        if (!this.pixelArtMode && cycleButton?.isConnected) {
+            const disabled = !canCycleCombatAmmo(this);
+            if (cycleButton.disabled !== disabled) cycleButton.disabled = disabled;
+        }
 
         const activeEnemies = (this.enemies || []).filter(e => e && e.active && !e.isDead && e.hp > 0);
         let eliteCount = 0;

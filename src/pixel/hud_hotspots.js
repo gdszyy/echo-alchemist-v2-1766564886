@@ -52,11 +52,10 @@ function makeButton(item) {
 export function syncHotspots(game, items) {
     const root = ensureRoot();
     if (!root) return;
-    const layout = game.pixelLayout;
-    const sx = layout ? layout.sx : 1;
-    const sy = layout ? layout.sy : 1;
+    const width = game.canvas.width;
+    const height = game.canvas.height;
     const actionable = items.filter((it) => !it.info);
-    const sig = actionable.map((it) => `${it.id}:${it.x},${it.y},${it.w},${it.h},${it.disabled ? 1 : 0},${it.label}`).join('|');
+    const sig = `${width}x${height}|` + actionable.map((it) => `${it.id}:${it.x},${it.y},${it.w},${it.h},${it.disabled ? 1 : 0},${it.label}`).join('|');
     // 每帧刷新 action 闭包（技能对象可能换了），位置/文案只在变化时写 DOM
     for (const it of actionable) {
         const node = _nodes.get(it.id);
@@ -74,10 +73,10 @@ export function syncHotspots(game, items) {
             root.appendChild(node);
         }
         node.__item = it;
-        node.style.left = `${(it.x / sx).toFixed(2)}px`;
-        node.style.top = `${(it.y / sy).toFixed(2)}px`;
-        node.style.width = `${(it.w / sx).toFixed(2)}px`;
-        node.style.height = `${(it.h / sy).toFixed(2)}px`;
+        node.style.left = `${it.x / width * 100}%`;
+        node.style.top = `${it.y / height * 100}%`;
+        node.style.width = `${it.w / width * 100}%`;
+        node.style.height = `${it.h / height * 100}%`;
         node.setAttribute('aria-label', it.label);
         node.title = it.label;
         node.setAttribute('aria-disabled', it.disabled ? 'true' : 'false');

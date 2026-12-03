@@ -2191,7 +2191,7 @@ export const spawn_system = {
         const _budget = CONFIG.performance[this.perfQualityLevel || 'high'];
         if (this.shockwaves.length >= _budget.shockwaveLimit) return;
         this.shockwaves.push(new ImpactBlastWave(x, y, color || '#f87171', {
-            impactDirection: opts.impactDirection || opts.direction,
+            direction: opts.impactDirection || opts.direction,
             directionAngle: opts.directionAngle,
             maxRadius: opts.maxRadius,
             damageRadius: opts.damageRadius,

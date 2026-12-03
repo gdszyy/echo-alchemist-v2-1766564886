@@ -7,7 +7,7 @@
       ]
     },
     {
-      "source": "**/*.{html,js,json,ico}",
+      "source": "**/*.{html,js,css,json,ico}",
       "headers": [
         { "key": "Cache-Control", "value": "no-cache" }
       ]

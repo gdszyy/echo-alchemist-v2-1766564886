@@ -1,3 +1,4 @@
+import { localAudioEnabled } from './render/local_audio.js';
 /**
  * audio.js - 音频引擎 (重构版 v5 - 纯合成 + Reverb)
  * 
@@ -58,7 +59,7 @@ class SoundManager {
         this.sampleBuffers = {};
         this.sampleLoadPromises = {};
         this.sampleFailed = new Set();
-        this.sampleManifest = {
+        this.sampleManifest = localAudioEnabled() ? {
             shoot_laser_1: 'assets/audio-local/sfx/shoot_laser_1.wav',
             shoot_laser_2: 'assets/audio-local/sfx/shoot_laser_2.wav',
             shoot_laser_5: 'assets/audio-local/sfx/shoot_laser_5.wav',
@@ -89,7 +90,7 @@ class SoundManager {
             explosion_sub_16: 'assets/audio-local/sfx/explosion_sub_16.wav',
             explosion_sub_18: 'assets/audio-local/sfx/explosion_sub_18.wav',
             explosion_sub_19: 'assets/audio-local/sfx/explosion_sub_19.wav',
-        };
+        } : {};
         this.sampleGroups = {
             shootCore: ['shoot_laser_1', 'shoot_laser_2', 'shoot_laser_5'],
             shootTransient: ['shoot_zip_1'],

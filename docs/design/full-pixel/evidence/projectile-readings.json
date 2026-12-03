@@ -1,0 +1,236 @@
+{
+  "base": "32fff1b",
+  "engine": "Chromium with Canvas2D / PixiJS 7.4.2 WebGL via SwiftShader",
+  "before": {
+    "frames": 432,
+    "failed": 423,
+    "maxStrayPixels": 41,
+    "byQuality": {
+      "high": 141,
+      "medium": 141,
+      "low": 141
+    },
+    "muzzle": [
+      {
+        "angle": -1.5707963267948966,
+        "atMuzzle": 0,
+        "changed": 0,
+        "expired": false
+      },
+      {
+        "angle": -0.8,
+        "atMuzzle": 0,
+        "changed": 0,
+        "expired": false
+      },
+      {
+        "angle": -2.23,
+        "atMuzzle": 0,
+        "changed": 0,
+        "expired": false
+      }
+    ]
+  },
+  "after": {
+    "frames": 432,
+    "failed": 0,
+    "maxStrayPixels": 0,
+    "byQuality": {},
+    "muzzle": [
+      {
+        "angle": -1.5707963267948966,
+        "atMuzzle": 9,
+        "changed": 25,
+        "expired": true
+      },
+      {
+        "angle": -0.8,
+        "atMuzzle": 8,
+        "changed": 26,
+        "expired": true
+      },
+      {
+        "angle": -2.23,
+        "atMuzzle": 8,
+        "changed": 27,
+        "expired": true
+      }
+    ]
+  },
+  "feedback": [
+    {
+      "quality": "high",
+      "ring": true,
+      "trueRange": true,
+      "direction": true,
+      "beamNodes": true,
+      "beamEnded": true,
+      "visible": 9
+    },
+    {
+      "quality": "medium",
+      "ring": true,
+      "trueRange": true,
+      "direction": true,
+      "beamNodes": true,
+      "beamEnded": true,
+      "visible": 9
+    },
+    {
+      "quality": "low",
+      "ring": true,
+      "trueRange": true,
+      "direction": true,
+      "beamNodes": true,
+      "beamEnded": true,
+      "visible": 9
+    }
+  ],
+  "affineTurn": true,
+  "live": {
+    "frames": [
+      {
+        "x": 114,
+        "y": 340,
+        "a": 115,
+        "b": 346,
+        "quality": "high",
+        "head": 19,
+        "tail": 12,
+        "muzzleFx": 1
+      },
+      {
+        "x": 113,
+        "y": 334,
+        "a": 114,
+        "b": 340,
+        "quality": "high",
+        "head": 19,
+        "tail": 14,
+        "muzzleFx": 1
+      },
+      {
+        "x": 112,
+        "y": 328,
+        "a": 113,
+        "b": 334,
+        "quality": "high",
+        "head": 19,
+        "tail": 14,
+        "muzzleFx": 1
+      },
+      {
+        "x": 112,
+        "y": 322,
+        "a": 112,
+        "b": 328,
+        "quality": "high",
+        "head": 19,
+        "tail": 13,
+        "muzzleFx": 1
+      },
+      {
+        "x": 111,
+        "y": 316,
+        "a": 112,
+        "b": 322,
+        "quality": "high",
+        "head": 19,
+        "tail": 13,
+        "muzzleFx": 1
+      },
+      {
+        "x": 110,
+        "y": 310,
+        "a": 111,
+        "b": 316,
+        "quality": "high",
+        "head": 19,
+        "tail": 14,
+        "muzzleFx": 1
+      },
+      {
+        "x": 109,
+        "y": 304,
+        "a": 110,
+        "b": 310,
+        "quality": "high",
+        "head": 19,
+        "tail": 14,
+        "muzzleFx": 1
+      },
+      {
+        "x": 109,
+        "y": 298,
+        "a": 109,
+        "b": 304,
+        "quality": "high",
+        "head": 19,
+        "tail": 13,
+        "muzzleFx": 1
+      }
+    ],
+    "pixi": false,
+    "endState": {
+      "phase": "combat",
+      "queue": [
+        "normal",
+        "normal"
+      ],
+      "shooting": false,
+      "enemyTurn": false,
+      "shots": 1
+    }
+  },
+  "webgl": {
+    "active": true,
+    "shots": [
+      {
+        "quality": "high",
+        "n": 1,
+        "dx": 0,
+        "dy": 0,
+        "glowError": 0,
+        "anchor": [
+          0.5,
+          0.5
+        ],
+        "alive": true
+      },
+      {
+        "quality": "medium",
+        "n": 2,
+        "dx": 0,
+        "dy": 0,
+        "glowError": 0,
+        "anchor": [
+          0.5,
+          0.5
+        ],
+        "alive": true
+      },
+      {
+        "quality": "low",
+        "n": 0,
+        "dx": null,
+        "dy": null,
+        "glowError": null,
+        "anchor": null,
+        "alive": true
+      },
+      {
+        "quality": "high",
+        "n": 4,
+        "dx": 0,
+        "dy": 0,
+        "glowError": 0,
+        "anchor": [
+          0.5,
+          0.5
+        ],
+        "alive": true
+      }
+    ],
+    "released": true
+  }
+}

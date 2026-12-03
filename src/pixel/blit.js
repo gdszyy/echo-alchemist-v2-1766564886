@@ -14,7 +14,11 @@ export function artScale(ctx) {
 
 /** 逻辑坐标 → 缓冲像素坐标（未取整） */
 export function toBuffer(ctx, x, y) {
-    const m = ctx.getTransform();
+    return projectToBuffer(ctx.getTransform(), x, y);
+}
+
+/** 一组世界坐标必须共用进入绘制前捕获的矩阵，含相机震动与实体视差。 */
+export function projectToBuffer(m, x, y) {
     return { x: m.a * x + m.c * y + m.e, y: m.b * x + m.d * y + m.f, s: Math.hypot(m.a, m.b) || 1 };
 }
 

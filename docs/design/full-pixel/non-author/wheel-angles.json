@@ -1,0 +1,80 @@
+{
+  "rows": [
+    {
+      "name": "main",
+      "id": "cryo",
+      "sectorMatches": true,
+      "color": "#509fec",
+      "palette": true
+    },
+    {
+      "name": "main",
+      "id": "pyro",
+      "sectorMatches": true,
+      "color": "#ad3f12",
+      "palette": true
+    },
+    {
+      "name": "main",
+      "id": "damage",
+      "sectorMatches": true,
+      "color": "#a768dc",
+      "palette": true
+    },
+    {
+      "name": "side",
+      "id": "空",
+      "sectorMatches": true,
+      "color": "#232a34",
+      "palette": true
+    },
+    {
+      "name": "side",
+      "id": "1x",
+      "sectorMatches": true,
+      "color": "#336fc4",
+      "palette": true
+    },
+    {
+      "name": "side",
+      "id": "2x",
+      "sectorMatches": true,
+      "color": "#16806a",
+      "palette": true
+    },
+    {
+      "name": "side",
+      "id": "3x",
+      "sectorMatches": true,
+      "color": "#552a8e",
+      "palette": true
+    },
+    {
+      "name": "side",
+      "id": "5x",
+      "sectorMatches": true,
+      "color": "#7a4e14",
+      "palette": true
+    }
+  ],
+  "ghost": [
+    {
+      "life": 180,
+      "active": true,
+      "alpha": 6630,
+      "pixels": 26
+    },
+    {
+      "life": 90,
+      "active": true,
+      "alpha": 3328,
+      "pixels": 26
+    },
+    {
+      "life": 0,
+      "active": false,
+      "alpha": 0,
+      "pixels": 0
+    }
+  ]
+}

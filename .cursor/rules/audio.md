@@ -109,3 +109,7 @@ globs: ["src/audio.js", "src/core.js"]
   - 严禁在 UI 或业务逻辑中直接操作 `AudioContext` 或创建 `Audio` 对象。
   - 新增 `playEffect` 子类型时，在 `switch` 中添加新 `case`，并同步更新本文档的子类型详表（§3.4）。
   - 有并发风险的高频音效必须添加 `lastPlayTime` 防抖保护（参考 `playEnemyHit`、`playLightning`、`playSlash`）。
+
+## 发布环境与本地试听
+
+默认远征使用合成音效。浏览器首次操作不拉取本地制作机专有的采样或音乐片段加载器。使用已安装的开发音源时，在地址上加 `?localAudio=1`；缺少可选音源时，合成器仍可工作。

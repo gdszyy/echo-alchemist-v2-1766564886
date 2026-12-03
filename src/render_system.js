@@ -43,7 +43,7 @@ import {
 import { getAmmoReadabilityProfile } from './utils/ammo_readability.js';
 import { pxDrawBackground, pxDrawCombatWalls, pxDrawDefeatLine } from './pixel/world_render.js';
 import { drawPixelText } from './pixel/pixel_font.js';
-import { pxDrawLauncher } from './pixel/launcher_render.js';
+import { ammoRamp, pxDrawLauncher } from './pixel/launcher_render.js';
 
 export const render_system = {
 /**
@@ -812,6 +812,7 @@ export const render_system = {
             color,
             born: now,
             flashLife: charged ? 210 : 150,   // 明亮发射火光持续时长
+            pixelRamp: this.pixelArtMode ? ammoRamp(recipe) : null,
             life: charged ? 900 : 700,        // 含热辉余烬冷却的总时长
             intensity: charged ? 1.65 : 1,
             charged,
@@ -832,7 +833,8 @@ export const render_system = {
     render_combat_launcherEmitterBase(ctx, cx, cy, isCharging, chargeProgress, reloadProgress = 0, aimRotation = -Math.PI / 2) {
         if (this.pixelArtMode) {
             const loaded = (!this.isEnemyTurn && Array.isArray(this.ammoQueue)) ? this.ammoQueue[0] : null;
-            pxDrawLauncher(ctx, cx, cy, isCharging, chargeProgress, reloadProgress, aimRotation, loaded || null);
+            pxDrawLauncher(ctx, cx, cy, isCharging, chargeProgress, reloadProgress, aimRotation,
+                loaded || null, this._launcherBarrelFireFx, performance.now());
             return;
         }
         const baseImg = getUiBitmap(EMITTER_BASE_SRC);

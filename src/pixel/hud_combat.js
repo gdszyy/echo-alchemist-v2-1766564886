@@ -3,7 +3,7 @@
  *
  * 信息层级见 docs/design/pixel_art_mode.md §4：
  * - 顶栏（研磨 + 战斗）：回合 · 首领倒计时 · 商人 | 碎片 · 屏障（实时）· 倍速 · 暂停
- * - 战斗底部左：本发子弹（基础伤害、多重射击、属性与层数）+ 后续两发 + 剩余发数
+ * - 战斗底部左：本发配方、下一发预览、换弹与剩余发数
  * - 战斗底部右：SP（显示容量）+ 下一点充能条 + 技能键（消耗晶）+ 药剂键（装药）
  * 可点区域登记到 hotspots，由 hud_hotspots.js 生成透明 DOM 按钮（键盘焦点 / 无障碍 / 复用原处理函数）。
  * @module pixel/hud_combat
@@ -11,6 +11,7 @@
 import { CONFIG, BOSS_DB, ENEMY_CURVE_CONFIG } from '../config.js';
 import { getBossPreviewInfo, getBossShortName, normalizeBossKey } from '../utils/boss_schedule_utils.js';
 import { getAmmoReadabilityProfile } from '../utils/ammo_readability.js';
+import { canCycleCombatAmmo } from '../combat/ammo_magazine.js';
 import { RAMPS, INK, UI } from './palette.js';
 import { getIcon, getAttributeIcon, ATTRIBUTE_STYLE, attributeColor } from './icons.js';
 import { getPixelTextCanvas, measurePixelText } from './pixel_font.js';
@@ -21,6 +22,13 @@ import { syncHotspots } from './hud_hotspots.js';
 export const PIXEL_HUD_TOP_CSS = 30;
 
 const S = RAMPS.slate;
+
+// Hit geometry is in art pixels; coarse pointers need a physical CSS-sized target.
+const coarsePointer = globalThis.matchMedia?.('(pointer: coarse)');
+function touchTarget(game) {
+    return coarsePointer?.matches
+        ? Math.ceil(44 / (game.pixelLayout?.cssPerArtPx || 1)) : 0;
+}
 
 function num(g, text, x, y, color, o = {}) {
     const c = getPixelTextCanvas(String(text), { font: o.font || '5x7', color, outline: o.outline === undefined ? INK : o.outline });
@@ -87,11 +95,12 @@ function drawTopBar(game, g, W, topH, hot) {
     try { shop = typeof game.sys_getRunShopScheduleState === 'function' ? game.sys_getRunShopScheduleState() : null; } catch (_) { shop = null; }
     if (shop && !shop.hidden) {
         if (shop.isActive) {
-            const c = brassButton(g, x, 2, 22, topH - 4, 'active');
+            const shopWidth = Math.max(22, touchTarget(game));
+            const c = brassButton(g, x, 2, shopWidth, topH - 4, 'active');
             img(g, getIcon('bag', 'brass'), c.x + 2, c.y + ((c.h - 9) >> 1));
             num(g, shop.remainingRounds || 1, c.x + 13, c.y + ((c.h - 5) >> 1), UI.textMain, { font: '3x5' });
-            hot.push({ id: 'shop', x, y: 2, w: 22, h: topH - 4, label: `商人已到访，${shop.remainingRounds || 1} 回合后离开，点击进入商店`, target: '#run-shop-status-open' });
-            x += 24;
+            hot.push({ id: 'shop', x, y: 0, w: shopWidth, h: Math.max(topH, touchTarget(game)), label: `商人已到访，${shop.remainingRounds || 1} 回合后离开，点击进入商店`, target: '#run-shop-status-open' });
+            x += shopWidth + 2;
         } else {
             img(g, getIcon('bag', 'slate', { dim: true }), x, cy);
             x += 10;
@@ -103,18 +112,19 @@ function drawTopBar(game, g, W, topH, hot) {
     // 右侧：暂停、倍速、屏障、碎片
     let rx = W - 2;
     const bh = topH - 4;
-    rx -= bh;
-    const pc = brassButton(g, rx, 2, bh, bh, 'normal');
+    const bw = Math.max(bh, touchTarget(game));
+    rx -= bw;
+    const pc = brassButton(g, rx, 2, bw, bh, 'normal');
     img(g, getIcon('pause', 'slate', { outline: false }), pc.x + ((pc.w - 7) >> 1), pc.y + ((pc.h - 7) >> 1));
-    hot.push({ id: 'pause', x: rx, y: 2, w: bh, h: bh, label: '暂停与设置', target: '#settings-btn' });
+    hot.push({ id: 'pause', x: rx, y: 0, w: bw, h: Math.max(topH, touchTarget(game)), label: '暂停与设置', target: '#settings-btn' });
     rx -= 2;
     const speed = game.baseTimeScale || 1;
     const speedText = speed === 0.42 ? '1/2' : `${Math.round(speed)}x`;
-    const sw = Math.max(bh, measurePixelText(speedText, '3x5').w + 8);
+    const sw = Math.max(bw, measurePixelText(speedText, '3x5').w + 8);
     rx -= sw;
     const sc = brassButton(g, rx, 2, sw, bh, speed !== 1 ? 'active' : 'normal');
     num(g, speedText, sc.x + (sc.w >> 1), sc.y + ((sc.h - 5) >> 1), UI.textMain, { font: '3x5', outline: null, align: 'center' });
-    hot.push({ id: 'speed', x: rx, y: 2, w: sw, h: bh, label: `当前速度 ${speedText}，点击切换`, target: '#speed-btn' });
+    hot.push({ id: 'speed', x: rx, y: 0, w: sw, h: Math.max(topH, touchTarget(game)), label: `当前速度 ${speedText}，点击切换`, target: '#speed-btn' });
     rx -= 5;
     // 屏障（实时）
     const shield = Math.max(0, game.playerShield | 0);
@@ -138,12 +148,6 @@ function drawTopBar(game, g, W, topH, hot) {
 }
 
 // ─── 战斗底部 ─────────────────────────────────────────────────
-
-function ammoPrimaryRamp(recipe) {
-    const p = getAmmoReadabilityProfile(recipe);
-    const key = p.primary && p.primary.key;
-    return (ATTRIBUTE_STYLE[key] && ATTRIBUTE_STYLE[key].ramp) || 'slate';
-}
 
 function drawAmmoOrb(g, x, y, r, rampName) {
     const R = RAMPS[rampName] || S;
@@ -189,30 +193,33 @@ function drawAmmoPanel(game, g, x, y, w, h, hot) {
         ax += 20;
     });
     if (entries.length > maxChips) num(g, `+${entries.length - maxChips}`, ax, cy + 3, UI.textSub, { font: '3x5' });
-    if (!entries.length) label(g, '无属性', ax, cy - 2, UI.textDim);
+    if (!entries.length) label(g, cur.isMatryoshka ? '套娃' : '无属性', ax, cy - 2, UI.textDim);
     cy += 12;
-    // 后续 + 剩余
-    insetWell(g, x + 3, cy, w - 6, Math.max(11, y + h - cy - 3));
-    const rowY = cy + 1;
-    label(g, '后续', x + 5, rowY - 1, UI.textDim);
-    let ox = x + 31;
-    for (let i = 1; i <= 2; i++) {
-        const nx = q[i];
-        if (!nx) {
-            rect(g, ox - 3, rowY + 4, 7, 1, S[3]);
-        } else {
-            drawAmmoOrb(g, ox, rowY + 4, 3, ammoPrimaryRamp(nx));
-        }
-        ox += 10;
-    }
     const left = q.length;
-    num(g, left, x + w - 6, rowY + 1, left <= 1 ? RAMPS.blood[5] : UI.textMain, { align: 'right' });
-    label(g, '剩', x + w - 8 - measurePixelText(String(left)).w - 12, rowY - 1, UI.textDim);
+    const bw = w - 6;
+    const bh = Math.max(12, y + h - cy - 3);
+    if (left > 1) {
+        const ok = canCycleCombatAmmo(game);
+        const next = getAmmoReadabilityProfile(q[1]);
+        const nextName = q[1].isMatryoshka ? '套娃' : (ATTRIBUTE_STYLE[next.entries[0]?.key]?.name || '直击');
+        brassButton(g, x + 3, cy, bw, bh, ok ? 'normal' : 'disabled');
+        label(g, '换弹', x + 6, cy + 1, ok ? UI.textGold : UI.textDim);
+        label(g, `余${left}`, x + w - 7, cy + 1, UI.textSub, { align: 'right', size: 9 });
+        const ty = cy + Math.min(13, bh - 9);
+        const nw = label(g, nextName, x + 7, ty - 1, UI.textSub, { size: 9 });
+        img(g, getIcon('sword', 'arcane'), x + 9 + nw, ty - 1);
+        num(g, `${next.damage}×${next.multicastCount}`, x + 20 + nw, ty, UI.textMain, { font: '3x5' });
+        hot.push({ id: 'cycleAmmo', x: x + 3, y: cy, w: bw, h: bh, disabled: !ok,
+            label: `换弹，装入${nextName}，基础伤害 ${next.damage}，连射 ${next.multicastCount} 发，剩余 ${left} 发`,
+            action: () => game.ui_cycleCombatAmmo() });
+    } else {
+        insetWell(g, x + 3, cy, bw, bh);
+        label(g, '最后一发', x + 6, cy + 2, RAMPS.blood[5]);
+    }
     if (mc > 1) {
         const t = `×${mc}`;
         num(g, t, x + w - 5, y + 3, RAMPS.volt[4], { align: 'right' });
     }
-    hot.push({ id: 'queue', x: x + 3, y: cy, w: w - 6, h: 12, label: `剩余 ${left} 发弹药`, info: true });
 }
 
 function skillRamp(color) {
@@ -256,11 +263,15 @@ function drawSkillPanel(game, g, x, y, w, h, hot) {
     const skills = Array.isArray(game.activeSkills) ? game.activeSkills : [];
     const potionUnlocked = !!(game.potionAlchemyUnlocked || (game.ownedRelics || []).includes('relic_sage_apothecary'));
     const slots = potionUnlocked ? 3 : 4;
-    const bs = Math.min(22, Math.floor((w - 8 - (slots + (potionUnlocked ? 1 : 0) - 1) * 2) / (slots + (potionUnlocked ? 1 : 0))));
-    let bx = x + 4;
-    const by = cy;
+    const target = touchTarget(game);
+    const columns = target && (w - 8) < 4 * (target + 2) ? 2 : 4;
+    const rows = 4 / columns;
+    const bs = Math.max(1, Math.min(Math.max(22, target), Math.floor((w - 8) / columns) - 2,
+        Math.floor((y + h - cy - 2) / rows) - 2));
+    const slotAt = i => [x + 4 + (i % columns) * (bs + 2), cy + Math.floor(i / columns) * (bs + 2)];
     const usableTurn = game.phase === 'combat' && !game.isEnemyTurn;
     skills.slice(0, slots).forEach((skill, i) => {
+        const [bx, by] = slotAt(i);
         const cost = Math.max(0, Number(skill.cost) || 0);
         const ok = usableTurn && sp >= cost;
         const c = brassButton(g, bx, by, bs, bs, ok ? 'normal' : 'disabled');
@@ -274,13 +285,13 @@ function drawSkillPanel(game, g, x, y, w, h, hot) {
         }
         const reason = ok ? '' : (game.isEnemyTurn ? '敌方行动中' : (sp < cost ? 'SP不足' : '仅战斗可用'));
         hot.push({ id: `skill${i}`, x: bx, y: by, w: bs, h: bs, label: `${skill.name}，消耗 ${cost} SP${reason ? `，不可用：${reason}` : ''}。${skill.desc || ''}`, disabled: !ok, action: () => game.combat_activateSkill(skill) });
-        bx += bs + 2;
     });
     for (let i = skills.length; i < slots; i++) {
+        const [bx, by] = slotAt(i);
         insetWell(g, bx, by, bs, bs);
-        bx += bs + 2;
     }
     if (potionUnlocked) {
+        const [bx, by] = slotAt(slots);
         const pot = game.preparedPotionSpell;
         const charges = Math.max(0, Number(pot?.charges) || 0);
         const maxCharges = Math.max(charges, Number(pot?.maxCharges) || 0);
@@ -294,21 +305,24 @@ function drawSkillPanel(game, g, x, y, w, h, hot) {
 
 function drawUtilityButtons(game, g, x, y, hot) {
     // 炼金台、伤害分析：小黄铜键，挂在弹药面板左上角外侧
-    const s = 14;
-    let c = brassButton(g, x, y, s, s, 'normal');
+    const size = touchTarget(game);
+    const h = size ? Math.max(14, Math.min(size, Math.floor((g.canvas.height - y) / 3) - 1)) : 14;
+    const w = size ? Math.max(14, Math.min(size, Math.floor(g.canvas.width / 2 - x) - 2)) : 14;
+    const row = h + (size ? 1 : 2);
+    let c = brassButton(g, x, y, w, h, 'normal');
     img(g, getIcon('runestone', 'arcane', { outline: false }), c.x + ((c.w - 7) >> 1), c.y + ((c.h - 7) >> 1));
-    hot.push({ id: 'runes', x, y, w: s, h: s, label: '打开炼金台（符文与药剂）', target: '.combat-rune-config-btn' });
-    c = brassButton(g, x, y + s + 2, s, s, 'normal');
+    hot.push({ id: 'runes', x, y, w, h, label: '打开炼金台（符文与药剂）', target: '.combat-rune-config-btn' });
+    c = brassButton(g, x, y + row, w, h, 'normal');
     img(g, getIcon('chart', 'brass', { outline: false }), c.x + ((c.w - 7) >> 1), c.y + ((c.h - 7) >> 1));
-    hot.push({ id: 'stats', x, y: y + s + 2, w: s, h: s, label: '伤害分析', target: '#damage-stats-btn' });
+    hot.push({ id: 'stats', x, y: y + row, w, h, label: '伤害分析', target: '#damage-stats-btn' });
     // 技能装配：显隐沿用原按钮（combat_system 每次刷新技能池时写它的 display），原按钮所在底栏在像素模式隐藏
     const edit = typeof document !== 'undefined' ? document.getElementById('skill-editor-open-btn') : null;
     if (edit && edit.style.display !== 'none') {
-        const ey = y + (s + 2) * 2;
-        c = brassButton(g, x, ey, s, s, 'normal');
+        const ey = y + row * 2;
+        c = brassButton(g, x, ey, w, h, 'normal');
         img(g, getIcon('gem', 'cyan', { outline: false }), c.x + ((c.w - 7) >> 1), c.y + ((c.h - 7) >> 1));
         const count = String(edit.textContent || '').replace(/[^\d/]/g, '');
-        hot.push({ id: 'skilledit', x, y: ey, w: s, h: s, label: `技能装配${count ? `（已装备 ${count}）` : ''}`, target: '#skill-editor-open-btn' });
+        hot.push({ id: 'skilledit', x, y: ey, w, h, label: `技能装配${count ? `（已装备 ${count}）` : ''}`, target: '#skill-editor-open-btn' });
     }
 }
 

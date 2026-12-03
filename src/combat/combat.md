@@ -309,7 +309,7 @@ combat_lightning_triggerChain(sourceEnemy, dmg, history, level = 1, shotId = nul
 
 ## 2026-06-23 Launcher Muzzle Contract
 
-- `src/utils/emitter_geometry.js` is the shared launcher geometry source. The base remains at `(width / 2, height - 80)`, `port` is the turret rotation center, and `muzzle` remains available as the visual barrel endpoint.
+- `src/utils/emitter_geometry.js` defines the turret pivot at `(width / 2, height - 80)` and the muzzle at 82 logical units along the aim vector. The muzzle anchors the guide, normal shot origin and shot flash. The pixel barrel ends on its projected buffer pixel. See [projectile rendering and measurements](../../docs/design/full-pixel/projectiles.md).
 - Drag release in `game_system.js`, combat aim guides in `game_phase.js`, launcher preview rendering, and `burstQueue` fallback spawn points must all use this shared geometry rather than a fixed `height - 80 - offset` point.
 - `burstQueue` queues `render_queueLauncherBarrelFireEffect()` immediately before every real launcher shot. This covers normal shots, multicast shots, and `greedy_wheel` chain refires; echo-style shots with explicit `x/y` keep their custom projectile origin while the emitter art layer still flashes from the barrel direction.
 - Launcher fire feedback is a short-lived fixed-shape Canvas overlay in `render_combat_launcherEmitterBase()`. The old `spawn_createLauncherFireEffect()` particle/shockwave path is removed.

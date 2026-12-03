@@ -12,12 +12,14 @@
  * 规格：docs/design/pixel_art_mode.md §6、§7
  * @module pixel/art_registry
  */
+import { instrumentUrl } from './instrument_art.js';
 import { Raster } from './raster.js';
 import { RAMPS } from './palette.js';
 import { ATTRIBUTE_STYLE, AFFIX_STYLE, getIcon, ICON_ROWS } from './icons.js';
 import * as A from './art_objects.js';
 import { SKILL_GLYPH, skillRampOf, emojiIconSpec } from './art_registry_data.js';
-import { buildEnemyRaster, BOSS_RAMP } from './enemy_sprites.js';
+import { buildEnemyRaster } from './enemy_sprites.js';
+import { drawModulePortrait } from './module_portraits.js';
 import { PIXEL_FONTS } from './pixel_font.js';
 
 const _entries = new Map(); // key → { art: HTMLCanvasElement, url: string }
@@ -104,14 +106,9 @@ export function marbleArt(type) {
 }
 
 const RARITY_RAMP = { common: 'slate', rare: 'ice', epic: 'arcane', legendary: 'brass', cursed: 'blood' };
-const PEG_PATTERN_KEYS = ['rows', 'triangle', 'diamond', 'sparse', 'mirror', 'widenarrow'];
-
-/** 钉盘模块：石板钉阵（阵型按模块 id 固定选取，色阶按稀有度） */
+/** Shop and inventory use the board definition's neutral, unmodified layout. */
 export function moduleArt(moduleId, rarity) {
-    let h = 0;
-    for (const ch of String(moduleId)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-    const pattern = PEG_PATTERN_KEYS[h % PEG_PATTERN_KEYS.length];
-    return entry(`module:${moduleId}:${rarity || ''}`, () => A.drawObject('pegtile', RARITY_RAMP[rarity] || 'brass', pattern), 2);
+    return entry(`module:${moduleId}:${rarity || ''}`, () => drawModulePortrait(moduleId, RARITY_RAMP[rarity]), 2);
 }
 
 /** 符文石（按元素与等级），与 RUNE_ICON_MAP 的路径图标同一画法 */
@@ -162,9 +159,8 @@ function enemyPortrait(file) {
 }
 
 function bossPortrait(id, tiny) {
-    const theme = BOSS_RAMP[id] || 'blood';
     const W = tiny ? 16 : 32;
-    const br = buildEnemyRaster('boss', tiny ? 16 : 30, tiny ? 12 : 22, 5, false, theme);
+    const br = buildEnemyRaster('boss', tiny ? 16 : 30, id === 'ouroboros' ? W - 2 : (tiny ? 12 : 22), 5, false, id);
     const out = new Raster(W, W);
     out.blit(br, (W - br.w) >> 1, (W - br.h) >> 1);
     return out;
@@ -199,7 +195,7 @@ const PATH_RULES = [
     [/^ui\/icons\/boss_preview\/boss_unknown_seal(_tiny)?\.png$/, (m) => entry(`boss:?${m[1] || ''}`, () => A.drawUnknownSeal(), m[1] ? 1 : 3)],
     [/^ui\/icons\/boss_preview\/boss_([a-z]+)_(preview|tiny)\.png$/, (m) => entry(`boss:${m[1]}:${m[2]}`, () => bossPortrait(m[1], m[2] === 'tiny'), m[2] === 'tiny' ? 2 : 3)],
     [/^ui\/icons\/enemy_affixes\/affix_(\w+)\.(?:png|svg)$/, (m) => {
-        const id = m[1] === 'rune_bearer' ? 'runeBearer' : m[1];
+        const id = m[1].replace(/_([a-z])/g, (_, letter) => letter.toUpperCase());
         const s = AFFIX_STYLE[id];
         return s ? entry(`affix:${id}`, () => A.drawAffixBadge(s.icon, s.ramp), 4) : null;
     }],
@@ -225,13 +221,15 @@ function relOf(path) {
 /** 纯匹配（不画图）：该路径是否由程序化图标接管。测试用来核对覆盖面。 */
 export function isArtPath(path) {
     const rel = relOf(path);
-    return !!rel && PATH_RULES.some(([re]) => re.test(rel));
+    return !!rel && (Boolean(instrumentUrl(rel)) || PATH_RULES.some(([re]) => re.test(rel)));
 }
 
 /** 资源路径 → 程序化图标 data URL；认不出返回 null */
 export function artUrlForPath(path) {
     const rel = relOf(path);
     if (!rel) return null;
+    const instrument = instrumentUrl(rel);
+    if (instrument) return instrument;
     for (const [re, fn] of PATH_RULES) {
         const m = re.exec(rel);
         if (m) {

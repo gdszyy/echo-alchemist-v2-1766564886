@@ -363,6 +363,15 @@ body.pc-mode #pc-left-sidebar, body.pc-mode #pc-right-sidebar {
     background:
         var(--pxa-ui-sprites-skill-editor-button, none) center/34px 34px no-repeat;
 }
+.potion-workbench {
+    --potion-furnace-asset: var(--pxa-ui-panels-potion-potion-alchemy-furnace-runtime, none);
+    --potion-stable-asset: var(--pxa-ui-sprites-potion-potion-circle-stable-runtime, none);
+    --potion-rejected-asset: var(--pxa-ui-sprites-potion-potion-circle-rejected-runtime, none);
+    --potion-collapse-asset: var(--pxa-ui-sprites-potion-potion-collapse-smoke-runtime, none);
+    --potion-bottle-slot-asset: var(--pxa-ui-sprites-potion-potion-bottle-slot-runtime, none);
+    --potion-unknown-core-asset: var(--pxa-ui-sprites-potion-potion-unknown-core-runtime, none);
+    --potion-unknown-link-asset: var(--pxa-ui-sprites-potion-potion-unknown-link-runtime, none);
+}
 .potion-draft-rune {
     background:
         var(--pxa-ui-sprites-rune-slot-filled, none) center/100% 100% no-repeat,

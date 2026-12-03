@@ -1,0 +1,20 @@
+{
+  "counts": {
+    "AMMO_ICON_MAP": 20,
+    "ATTRIBUTE_ICON_MAP": 21,
+    "BOSS_PREVIEW_ICON_MAP": 20,
+    "DEFENSE_ICON_MAP": 6,
+    "ENEMY_AFFIX_ICON_MAP": 27,
+    "ENEMY_V2_ICON_MAP": 19,
+    "LOOT_CAPSULE_MAP": 3,
+    "RELIC_ICON_MAP": 56,
+    "RUNE_ICON_MAP": 17,
+    "css": 70,
+    "relics": 45,
+    "skills": 19,
+    "modules": 42,
+    "distinctModulePortraits": 38
+  },
+  "uniqueDecodedUrls": 275,
+  "issues": []
+}

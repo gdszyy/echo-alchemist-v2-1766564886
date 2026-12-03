@@ -14,7 +14,7 @@
  * 或在 DevTools → Application → Service Workers 里 Unregister。
  */
 
-const CACHE_VERSION = 'v20261007-pixel-art';
+const CACHE_VERSION = 'v20261203-full-pixel';
 const ASSET_CACHE = `echo-alchemist-assets-${CACHE_VERSION}`;
 const CORE_CACHE = `echo-alchemist-core-${CACHE_VERSION}`;
 
@@ -38,7 +38,7 @@ self.addEventListener('activate', (event) => {
     event.waitUntil(
         caches.keys()
             .then((names) => Promise.all(
-                names.filter((n) => !keep.has(n)).map((n) => caches.delete(n))
+                names.filter((n) => n.startsWith('echo-alchemist-') && !keep.has(n)).map((n) => caches.delete(n))
             ))
             .then(() => self.clients.claim())
     );
@@ -99,7 +99,7 @@ self.addEventListener('fetch', (event) => {
     }
 
     // 导航请求、JS、HTML 等 → network-first
-    if (request.mode === 'navigate' || url.pathname.endsWith('.js') || url.pathname.endsWith('.html')) {
+    if (request.mode === 'navigate' || /\.(?:js|css|html)$/.test(url.pathname)) {
         event.respondWith(networkFirst(request));
         return;
     }

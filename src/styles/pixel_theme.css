@@ -422,3 +422,10 @@ html.art-pixel .pause-volume-slider::-webkit-slider-thumb {
     background: #d29c2a !important;
     box-shadow: none !important;
 }
+
+/* The solid outer shadow is the tutorial's mask aperture. Its edge has no blur. */
+html.art-pixel body #tutorial-highlight {
+    box-shadow: 0 0 0 150vmax rgba(2, 6, 23, .75) !important;
+    border-color: #e8ad50 !important;
+    transition: none !important;
+}

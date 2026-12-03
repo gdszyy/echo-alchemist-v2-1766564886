@@ -57,6 +57,8 @@ import {
 } from './bitmap_icons.js';
 import { sb as _sb } from './utils/perf.js';
 import { isPixelArtMode } from './render/art_mode.js';
+import { drawFortuneDial, drawGhostPeg } from './pixel/fortune_wheel.js';
+import { drawSonSword, drawSwordQi, drawSwordCut, drawCloneSpore } from './pixel/spell_entities.js';
 import { pxDrawPeg, pxDrawBall } from './pixel/board_render.js';
 
 // ==================== 音频依赖注入 (重构 v2) ====================
@@ -477,6 +479,7 @@ class FortuneWheel {
 
     draw(ctx) {
         if (!this.active) return;
+        if (isPixelArtMode()) { drawFortuneDial(ctx, this); return; }
         
         // 绘制半透明黑色背景遮罩，突出轮盘
         ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
@@ -667,6 +670,7 @@ class GhostPeg {
 
     draw(ctx) {
         if (!this.active) return;
+        if (isPixelArtMode()) { drawGhostPeg(ctx, this); return; }
         const x = this.pos.x, y = this.pos.y, r = this.radius;
         const lifeRatio = this.life / this.maxLife;
         const pulse = (Math.sin(Date.now() / 200) + 1) / 2;
@@ -823,6 +827,7 @@ class TriangleSideWheel {
     }
 
     draw(ctx) {
+        if (isPixelArtMode()) { drawFortuneDial(ctx, this, true); return; }
         const x = this.x, y = this.y, r = this.radius;
         const pulse = (Math.sin(Date.now() / 500) + 1) / 2;
 
@@ -3927,6 +3932,7 @@ class SwordQi {
 
     draw(ctx) {
         if (!this.active) return;
+        if (isPixelArtMode()) return drawSwordQi(ctx, this);
         ctx.save();
         ctx.translate(this.pos.x, this.pos.y);
         ctx.rotate(Math.atan2(this.vel.y, this.vel.x));
@@ -3961,6 +3967,7 @@ class SlashAnim {
     }
     draw(ctx) {
         if (!this.active) return;
+        if (isPixelArtMode()) return drawSwordCut(ctx, this, 'hit');
         ctx.save();
         ctx.translate(this.pos.x, this.pos.y);
         ctx.rotate(this.angle);
@@ -4018,7 +4025,7 @@ class SonSword {
         this.dashTimer = 0; 
         this.hitEnemiesInDash = new Set(); // [修复] 记录单次冲刺中已命中的敌人
         this.hitEnemiesInRecall = new Set(); // [新增] 记录回收阶段已命中的敌人
-        this.trail = []; // [新增] 拖尾轨迹
+        this.trail = [{x, y}];
         this.maxTrailLength = 8; // 拖尾长度
 
         // [性能优化]：索敌计时器
@@ -4129,6 +4136,7 @@ class SonSword {
              } else {
                  this.pos = this.pos.add(this.vel.mult(timeScale));
                  this.angle = Math.atan2(this.vel.y, this.vel.x);
+                 this.recordTrail();
                  return; 
              }
         }
@@ -4236,8 +4244,7 @@ class SonSword {
         this.angle = Math.atan2(this.vel.y, this.vel.x);
 
         // 更新拖尾
-        this.trail.push({x: this.pos.x, y: this.pos.y});
-        if (this.trail.length > this.maxTrailLength) this.trail.shift();
+        this.recordTrail();
 
         // 碰撞检测
             for (let i = 0; i < enemies.length; i++) {
@@ -4260,6 +4267,11 @@ class SonSword {
                 this.active = false;
             }
         }
+    }
+
+    recordTrail() {
+        this.trail.push({x: this.pos.x, y: this.pos.y});
+        if (this.trail.length > this.maxTrailLength) this.trail.shift();
     }
 
     handleHit(enemy, game) {
@@ -4333,6 +4345,7 @@ class SonSword {
     }
 
     triggerRecall(targetPos) {
+        this.trail = [{x: this.pos.x, y: this.pos.y}];
         this.state = 'recalling';
         this.stuckHost = null;
         this.recallTarget = targetPos;
@@ -4342,8 +4355,10 @@ class SonSword {
         this.hitEnemiesInRecall.clear(); // [新增] 开始回收时清空命中记录
     }
 
-        draw(ctx) {
-        if (!this.active || this.state === 'stuck') return; 
+    draw(ctx) {
+        if (!this.active) return;
+        if (isPixelArtMode()) return drawSonSword(ctx, this);
+        if (this.state === 'stuck') return;
 
         const color = this.level >= 3 ? '#f43f5e' : (this.level >= 2 ? '#6366f1' : '#0ea5e9');
 
@@ -4484,6 +4499,7 @@ class CloneSpore {
 
     draw(ctx) {
         if (!this.active) return;
+        if (isPixelArtMode()) return drawCloneSpore(ctx, this);
         ctx.save();
         ctx.translate(this.pos.x, this.pos.y);
         ctx.rotate(this.progress * Math.PI * 4); // 旋转效果

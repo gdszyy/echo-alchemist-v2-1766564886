@@ -3,7 +3,7 @@
  *
  * 像素模式下：
  * - 画布后备缓冲 = 低分辨率「美术像素」网格（约 targetWidth 宽），每个美术像素占整数个设备像素（k）；
- *   游戏逻辑坐标仍是 CSS 像素（game.width/height），每帧用 setTransform(sx, sy) 映射到缓冲，
+ *   游戏使用本局开场的舞台坐标（game.width/height），每帧用 setTransform(sx, sy) 映射到显示缓冲，
  *   所以全部现有绘制代码（位图、矢量、粒子、文字）都落在同一张像素网格上，不会出现大小不一的像素。
  * - CSS `image-rendering: pixelated` 把缓冲按最近邻放大到屏幕（见 src/styles/pixel_theme.css）。
  * - 上下文补丁（只装在主画布这一个 ctx 实例上，位图模式不安装）：

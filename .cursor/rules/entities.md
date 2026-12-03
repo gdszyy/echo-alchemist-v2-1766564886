@@ -319,6 +319,15 @@
 - Mikro and Devourer receive runtime-only sprite target-rect boosts (`1.18x` / `1.22x`) in the post-clip complete body draw. This does not change collision data, footprint cues, projectile hit tests, or Boss placement.
 - `tests/validate_boss_sprite_assets.mjs` requires Viridis and Ouroboros source-art files in `assets/sprites/bosses/redraw_drafts/source_ai/` so future path regressions or missing painterly source assets fail before runtime review.
 
+## 弹丸飞行历史
+
+弹丸保存发射原点与每帧移动、碰撞修正之后的位置。像素尾迹和本体先共享世界到缓冲矩阵再落到整数网格；位图 GPU 的尾迹和光晕额外消费实体视差。分档、几何和回归检查见[弹道与命中](../../docs/design/full-pixel/projectiles.md)。
+
 ## 钉子点亮原因
 
 `Peg.hit()` 与 `Peg.upgrade()` 设置 `lightSource` 并沿用各自的 `litTimer`。只有 contact 能触发研磨的短促接触帧。暂停或重复绘制读取同一帧。没有该字段的旧对象在下一次实际命中时进入该表现。
+
+
+## 敌人像素身份与防御命中
+
+敌人像素层按真实起始基底、首领 ID、附体槽、随从身份和已装备词缀选择精灵。普通护盾命中读取防御结算保存的来弹方向、持续时钟和破裂标志，耗尽后按原计时消散。八位首领、九种大型基底、随从与盾膜分档的逐项对应见[敌人与护盾](../../docs/design/full-pixel/enemies.md)。

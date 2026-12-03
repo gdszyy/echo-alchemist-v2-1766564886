@@ -1,0 +1,150 @@
+{
+  "mobile": {
+    "view": {
+      "scene": [
+        360,
+        390
+      ],
+      "buffer": [
+        236,
+        187
+      ],
+      "css": [
+        354,
+        280
+      ],
+      "physicalScale": 3,
+      "smoothing": false,
+      "nearest": "pixelated",
+      "patched": true,
+      "bookBoss": "ouroboros",
+      "liveBosses": 0,
+      "crest": 96
+    },
+    "shield": [
+      [
+        2,
+        500,
+        0,
+        0
+      ],
+      [
+        2,
+        500,
+        0,
+        0
+      ],
+      [
+        1,
+        490,
+        20,
+        0
+      ],
+      [
+        0,
+        480,
+        13,
+        17
+      ]
+    ],
+    "laserForegroundPixels": [
+      4324,
+      2571,
+      0
+    ],
+    "sweep": {
+      "entries": 61,
+      "framesPerEntry": 214,
+      "before": [
+        0,
+        0,
+        0
+      ],
+      "after": [
+        0,
+        0,
+        0
+      ]
+    },
+    "selectedSkill": "skill_thunder_call",
+    "scenario": "boss_tesla",
+    "button": {
+      "border": true,
+      "corner": "0px"
+    }
+  },
+  "desktop": {
+    "view": {
+      "scene": [
+        360,
+        390
+      ],
+      "buffer": [
+        167,
+        201
+      ],
+      "css": [
+        251.015625,
+        302
+      ],
+      "physicalScale": 3,
+      "smoothing": false,
+      "nearest": "pixelated",
+      "patched": true,
+      "bookBoss": "ouroboros",
+      "liveBosses": 0,
+      "crest": 96
+    },
+    "shield": [
+      [
+        2,
+        500,
+        0,
+        0
+      ],
+      [
+        2,
+        500,
+        0,
+        0
+      ],
+      [
+        1,
+        490,
+        20,
+        0
+      ],
+      [
+        0,
+        480,
+        13,
+        17
+      ]
+    ],
+    "laserForegroundPixels": [
+      4542,
+      2715,
+      0
+    ],
+    "sweep": {
+      "entries": 61,
+      "framesPerEntry": 214,
+      "before": [
+        0,
+        0,
+        0
+      ],
+      "after": [
+        0,
+        0,
+        0
+      ]
+    },
+    "selectedSkill": "skill_thunder_call",
+    "scenario": "boss_tesla",
+    "button": {
+      "border": true,
+      "corner": "0px"
+    }
+  }
+}

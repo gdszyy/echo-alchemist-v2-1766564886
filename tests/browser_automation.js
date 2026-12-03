@@ -25,7 +25,7 @@ function findChromeExecutable() {
 }
 
 const EXTERNAL_FONT_URL = /^https:\/\/fonts\.(?:googleapis|gstatic)\.com\//;
-const PIXI_CDN_URL = 'https://cdn.jsdelivr.net/npm/pixi.js@7.4.2/dist/pixi.min.js';
+const PIXI_SCRIPT = /(?:\/assets\/vendor\/pixi-7\.4\.2\.min\.js|\/pixi\.js@7\.4\.2\/dist\/pixi\.min\.js)$/;
 const PIXI_CANVAS_FALLBACK = '/* UI regression: exercise the application\'s documented Canvas 2D fallback. */';
 
 async function installPuppeteerExternalFallbacks(page) {
@@ -35,7 +35,7 @@ async function installPuppeteerExternalFallbacks(page) {
             request.respond({ status: 204, contentType: 'text/css', body: '' });
             return;
         }
-        if (request.url() === PIXI_CDN_URL) {
+        if (PIXI_SCRIPT.test(request.url())) {
             request.respond({ status: 200, contentType: 'application/javascript', body: PIXI_CANVAS_FALLBACK });
             return;
         }
@@ -45,7 +45,7 @@ async function installPuppeteerExternalFallbacks(page) {
 
 async function installPlaywrightExternalFallbacks(page) {
     await page.route(EXTERNAL_FONT_URL, route => route.fulfill({ status: 204, contentType: 'text/css', body: '' }));
-    await page.route(PIXI_CDN_URL, route => route.fulfill({
+    await page.route(PIXI_SCRIPT, route => route.fulfill({
         status: 200,
         contentType: 'application/javascript',
         body: PIXI_CANVAS_FALLBACK,

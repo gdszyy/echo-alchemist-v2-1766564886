@@ -21,6 +21,7 @@ import { RUNE_DB, RARITY_DISPLAY, STAT_DISPLAY } from '../rune_config.js';
 import { getAmmoIconSrc, getAttributeIconSrcByKey } from '../bitmap_icons.js';
 import { getAmmoReadabilityProfile } from '../utils/ammo_readability.js';
 import { resolveArtSrc } from '../render/art_mode.js';
+import { canCycleCombatAmmo, cycleCombatAmmo } from '../combat/ammo_magazine.js';
 
 /**
  * 构建符文图标 DOM 元素（hud.js 内部辅助函数）
@@ -201,6 +202,13 @@ function _playRuneAcquireReveal(runeDef, runeLevel, delay = 0) {
  * 通过 bind(this) 组合模式作为实例方法注入到 Game 实例
  */
 export const hud_system = {
+
+    ui_cycleCombatAmmo() {
+        if (!cycleCombatAmmo(this)) return false;
+        this.ui_updateAmmoUI();
+        this.ui_renderRecipeHUD();
+        return true;
+    },
 
 
 /**
@@ -653,7 +661,7 @@ export const hud_system = {
                     copy.className = 'combat-ammo-copy';
                     const label = document.createElement('span');
                     label.className = 'combat-ammo-label';
-                    label.textContent = '下一发';
+                    label.textContent = '换弹';
                     const name = document.createElement('span');
                     name.className = 'combat-ammo-name';
                     name.textContent = nextProfile.shapeLabel || '基础弹';
@@ -664,6 +672,21 @@ export const hud_system = {
                     damage.textContent = String(nextRecipe.damage || 0);
                     damage.title = 'damage';
                     nextSlot.append(icon, copy, damage);
+
+                    const cycleButton = document.createElement('button');
+                    cycleButton.type = 'button';
+                    cycleButton.className = 'combat-cycle-ammo';
+                    cycleButton.setAttribute('aria-label', `换弹，装入下一发：${nextProfile.summary}，基础伤害 ${nextProfile.damage}`);
+                    cycleButton.title = cycleButton.getAttribute('aria-label');
+                    cycleButton.disabled = !canCycleCombatAmmo(this);
+                    cycleButton.addEventListener('click', () => {
+                        const focused = document.activeElement === cycleButton;
+                        if (this.ui_cycleCombatAmmo() && focused) {
+                            this._hudAmmoCycleButton?.focus({ preventScroll: true });
+                        }
+                    });
+                    nextSlot.appendChild(cycleButton);
+                    this._hudAmmoCycleButton = cycleButton;
 
                     const attributeRow = document.createElement('div');
                     attributeRow.className = 'combat-ammo-attribute-row';

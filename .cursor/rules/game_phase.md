@@ -94,6 +94,7 @@ globs: ["src/game_phase.js"]
 - **融合目标说明（2026-06-23）**：模块编辑器符文融合预览必须同时说明目标槽位与承载组件名称，并用画布高亮实际落点，避免玩家不清楚符文会融合到哪个钉盘模块。
 
 ### 2.3 战斗阶段 (Combat Phase)
+- 玩家可在瞄准前轮换剩余弹药。每次将当前配方移至队尾，原有发射、套娃与清场结算继续消费同一队列。充能快照仅轮换尚未发射的尾段。拖动、松手蓄力、弹丸/连射飞行及敌方回合时同时锁定新瞄准和换弹。像素与位图 HUD 共用 `src/combat/ammo_magazine.js`。
 - **职责**: 使用收集到的弹药队列攻击敌人，进行回合制结算。
 - **入口**: 研磨阶段结束，弹药队列生成，敌人刷新。
 - **出口**: 
@@ -101,6 +102,7 @@ globs: ["src/game_phase.js"]
   - 失败: 玩家防线被突破，调用 `sys_clearRunState()` 清除局内存档，游戏结束 (Game Over)。
 
 ### 2.4 局内存档与刷新恢复
+- v2 存档可带 `worldViewport`，记录开局逻辑宽高、网格顶和防线。继续、转屏和浏览器缩放沿用同一套物理坐标，显示尺寸只影响画布缓冲和输入换算。老档用至少两列普通敌人和整套格宽规则校验原宽度。无法确定、且已有对象越界时按最大标准场地展示原坐标；老档缺少的顶部与防线位置沿用当前布局的边距。
 - **格式合同**: `echo_alchemist_run_state` 必须带固定 `schema`、整数 `version`、`resumePoint` 与 `savedAt`。解析失败、版本不兼容、重复/缺失 reward ID、非法 phase/resumePoint 或关键队列缺失时，继续入口必须隐藏并安全丢弃坏档。
 - **安全点**: 只允许保存 `round_start`、`selection`、`gathering_idle`、`combat_idle`。resolver/banner/relic hook 正在推进、遗物/商店 overlay 打开、弹射物/爆发/待发射/充能仍活动、研磨球体/能量球/session/转盘仍活动或敌人回合进行中时，`sys_saveRunState()` 必须返回 `false`，且不得覆盖上一个有效 checkpoint。
 - `round_start` 只能由显式 `_roundStartCheckpointReady` 判定，禁止因为 combat 中仍有 pending reward 就推断为回合起点；`combat_idle` 也只能在战斗初始化完成后的短暂 `_combatCheckpointReady` 窗口写入。

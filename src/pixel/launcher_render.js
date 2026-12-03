@@ -1,9 +1,7 @@
 /**
  * src/pixel/launcher_render.js — 像素模式的发射器与子弹
  *
- * 发射器：八角磨石台 + 黄铜环 + 6 颗充能符文（按蓄力进度点亮）+ 炮管（64 个角度桶各生成一张
- * 像素线条炮管，避免任意角度旋转位图造成的重采样）+ 弹膛里本发子弹的主属性色球。
- * 子弹：主属性色阶的像素球（1px INK 描边、左上高光），拖尾为隔点取样的递暗方块。
+ * 炮管按实际发射口的整数像素端点生成。子弹与尾迹共用同一帧的世界到像素变换。
  * 当前子弹的数值读数不再画在发射器上（统一放在底部"本发"面板，避免两处不一致）。
  * @module pixel/launcher_render
  */
@@ -11,7 +9,9 @@ import { RAMPS, INK } from './palette.js';
 import { Raster } from './raster.js';
 import { shadeStone, maskFromShapes, rivet } from './materials.js';
 import { ATTRIBUTE_STYLE } from './icons.js';
-import { getAmmoReadabilityProfile } from '../utils/ammo_readability.js';
+import { getAmmoSignalEntries } from '../utils/ammo_readability.js';
+import { EMITTER_PORT_OFFSET_Y } from '../bitmap_icons.js';
+import { projectToBuffer } from './blit.js';
 
 const _cache = new Map();
 function cached(key, make) {
@@ -53,13 +53,13 @@ function buildBase(size) {
     return r.toCanvas();
 }
 
-function buildBarrel(len, bucket, buckets) {
-    const a = (bucket / buckets) * Math.PI * 2;
-    const size = len * 2 + 6;
+function buildBarrel(mx, my) {
+    const len = Math.hypot(mx, my) || 1;
+    const size = Math.max(Math.abs(mx), Math.abs(my)) * 2 + 11;
     const r = new Raster(size, size);
     const c = size >> 1;
-    const dx = Math.cos(a);
-    const dy = Math.sin(a);
+    const dx = mx / len;
+    const dy = my / len;
     const B = RAMPS.brass;
     // 三条平行线组成 3px 宽炮管：上侧亮、中间主色、下侧暗（光从左上）
     const nx = -dy;
@@ -72,10 +72,14 @@ function buildBarrel(len, bucket, buckets) {
         if (k !== 0) col = ((k === -1) === lit) ? B[2] : B[5];
         r.line(c + ox, c + oy, Math.round(c + dx * len) + ox, Math.round(c + dy * len) + oy, col);
     }
-    // 炮口箍
-    const mx = Math.round(c + dx * len);
-    const my = Math.round(c + dy * len);
-    for (let k = -2; k <= 2; k++) r.set(mx + Math.round(nx * k), my + Math.round(ny * k), B[6]);
+    // 收束线圈、散热铜箍与炮口。沿炮轴取样，朝向变化不会旋转重采样位图。
+    for (const t of [0.31, 0.40, 0.49, 0.66, 0.85, 1]) {
+        const x = c + Math.round(mx * t), y = c + Math.round(my * t);
+        const width = t < 0.5 ? 3 : 2;
+        for (let k = -width; k <= width; k++) {
+            r.set(x + Math.round(nx * k), y + Math.round(ny * k), k === 0 && t < 1 ? RAMPS.cyan[4] : B[k < 0 ? 5 : 3]);
+        }
+    }
     r.outline();
     return r.toCanvas();
 }
@@ -105,30 +109,24 @@ function orbSprite(rad, rampName) {
 
 export function ammoRamp(recipe) {
     if (!recipe) return 'slate';
-    const p = getAmmoReadabilityProfile(recipe);
-    const key = p.primary && p.primary.key;
+    const key = getAmmoSignalEntries(recipe)[0]?.key || 'damage';
     return (ATTRIBUTE_STYLE[key] && ATTRIBUTE_STYLE[key].ramp) || 'slate';
-}
-
-function toBuf(ctx, x, y) {
-    const m = ctx.getTransform();
-    return { x: m.a * x + m.c * y + m.e, y: m.b * x + m.d * y + m.f, s: Math.hypot(m.a, m.b) || 1 };
 }
 
 /**
  * 发射器底座 + 炮管（替代 render_combat_launcherEmitterBase）。
  */
-export function pxDrawLauncher(ctx, x, y, isCharging, chargeProgress, reloadProgress, rotation, recipe) {
-    const p = toBuf(ctx, x, y);
+export function pxDrawLauncher(ctx, x, y, isCharging, chargeProgress, reloadProgress, rotation, recipe, fireFx, now) {
+    const matrix = ctx.getTransform();
+    const p = projectToBuffer(matrix, x, y);
     const size = Math.max(24, Math.round(64 * p.s) | 1);
     const base = cached(`base|${size}`, () => buildBase(size));
-    const buckets = 64;
-    const ang = ((rotation % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
-    const bucket = Math.round(ang / (Math.PI * 2) * buckets) % buckets;
-    const len = Math.round(size * 0.55);
-    const barrel = cached(`barrel|${len}|${bucket}`, () => buildBarrel(len, bucket, buckets));
     const bx = Math.round(p.x);
     const by = Math.round(p.y);
+    const ang = rotation;
+    const muzzle = projectToBuffer(matrix, x + Math.cos(ang) * EMITTER_PORT_OFFSET_Y, y + Math.sin(ang) * EMITTER_PORT_OFFSET_Y);
+    const mx = Math.round(muzzle.x) - bx, my = Math.round(muzzle.y) - by;
+    const barrel = cached(`barrel|${mx}|${my}`, () => buildBarrel(mx, my));
     const recoil = reloadProgress > 0 ? Math.round(Math.sin(reloadProgress * Math.PI) * 2) : 0;
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -151,37 +149,142 @@ export function pxDrawLauncher(ctx, x, y, isCharging, chargeProgress, reloadProg
     ctx.drawImage(barrel, bx - (barrel.width >> 1) + dx, by - (barrel.height >> 1) + dy);
     // 弹膛：本发子弹主色
     if (recipe) {
-        const orb = orbSprite(Math.max(2, Math.round(size * 0.1)), ammoRamp(recipe));
+        const orb = shotSprite(Math.max(2, Math.round(size * 0.1)), ammoRamp(recipe), shotShape(recipe), ang);
         ctx.drawImage(orb, bx - (orb.width >> 1), by - (orb.height >> 1));
     } else {
         ctx.fillStyle = RAMPS.slate[0];
         ctx.fillRect(bx - 2, by - 2, 5, 5);
     }
+    // @perf-impact: 最多四次真实发射，每次按炮口方向画有限方簇，退火后即清掉队列项。
+    if (fireFx) {
+        for (let i = fireFx.length - 1; i >= 0; i--) {
+            const fx = fireFx[i];
+            const age = now - fx.born;
+            if (age >= fx.life) { fireFx.splice(i, 1); continue; }
+            if (age < 0) continue;
+            const m = projectToBuffer(matrix, x + fx.dir.x * EMITTER_PORT_OFFSET_Y, y + fx.dir.y * EMITTER_PORT_OFFSET_Y);
+            const fxX = Math.round(m.x), fxY = Math.round(m.y);
+            const d = Math.hypot(m.x - p.x, m.y - p.y) || 1;
+            const ux = (m.x - p.x) / d, uy = (m.y - p.y) / d;
+            const ramp = RAMPS[fx.pixelRamp] || RAMPS.fire;
+            if (age < fx.flashLife) {
+                const length = Math.max(2, Math.round((fx.charged ? 14 : 10) * (1 - age / fx.flashLife)));
+                for (let k = 0; k < length; k++) {
+                    const width = k < length / 2 ? 3 : 1;
+                    ctx.fillStyle = k < length / 3 ? ramp.at(-1) : ramp.at(-2);
+                    ctx.fillRect(fxX + Math.round(k * ux) - (width >> 1), fxY + Math.round(k * uy) - (width >> 1), width, width);
+                }
+            } else {
+                ctx.fillStyle = ramp[age < fx.life * 0.6 ? 3 : 1];
+                ctx.fillRect(fxX, fxY, 1, 1);
+            }
+        }
+    }
     ctx.restore();
 }
 
-// @perf-impact: 每颗子弹 1 次像素球 drawImage + 最多 6 次拖尾 fillRect；无渐变与模糊。
-/**
- * 子弹（替代 Projectile.draw 的矢量路径）。
- */
-export function pxDrawProjectile(ctx, proj) {
-    const p = toBuf(ctx, proj.pos.x, proj.pos.y);
-    const rad = Math.max(1, Math.min(6, Math.round((proj.radius || 5) * p.s * 0.8)));
-    const rampName = ammoRamp(proj.config);
-    const R = RAMPS[rampName] || RAMPS.slate;
+/** 瞄准轨迹逐段消费碰撞预测器的原始折点。在同一条美术网格线上点出行进方向。 */
+export function pxDrawAimPath(ctx, points, main) {
+    if (points.length < 2) return;
+    const matrix = ctx.getTransform();
+    let a = projectToBuffer(matrix, points[0].x, points[0].y);
     ctx.save();
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.imageSmoothingEnabled = false;
-    // 拖尾：隔点取样，越旧越暗越小
-    const trail = proj.trail || [];
-    const n = trail.length;
-    for (let i = n - 1, k = 0; i >= 0 && k < 6; i -= 2, k++) {
-        const t = toBuf(ctx, trail[i].x, trail[i].y);
-        const sz = Math.max(1, rad - Math.floor(k / 2));
-        ctx.fillStyle = R[Math.max(1, R.length - 2 - k)];
-        ctx.fillRect(Math.round(t.x) - (sz >> 1), Math.round(t.y) - (sz >> 1), sz, sz);
+    ctx.resetTransform();
+    ctx.fillStyle = main ? RAMPS.slate[7] : RAMPS.brass[4];
+    ctx.globalAlpha *= main ? 0.78 : 0.55;
+    const gap = main ? 6 : 9;
+    for (let i = 1; i < points.length; i++) {
+        const b = projectToBuffer(matrix, points[i].x, points[i].y);
+        const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
+        for (let k = 2; k < d; k += gap) {
+            ctx.fillRect(Math.round(a.x + dx * k / d), Math.round(a.y + dy * k / d), 1, 1);
+            if (main && k + 1 < d) ctx.fillRect(Math.round(a.x + dx * (k + 1) / d), Math.round(a.y + dy * (k + 1) / d), 1, 1);
+        }
+        a = b;
     }
-    const orb = orbSprite(rad, rampName);
-    ctx.drawImage(orb, Math.round(p.x) - (orb.width >> 1), Math.round(p.y) - (orb.height >> 1));
+    ctx.restore();
+}
+
+// @perf-impact: 每弹一张缓存精灵，尾迹按 CONFIG.performance 的美术像素步数封顶。
+export function drawPixelTrail(ctx, proj, m, head, ramp, radius, budget) {
+    let x = Math.round(head.x), y = Math.round(head.y);
+    let drawn = 0;
+    // 从弹心沿真实运动历史向后走，保留拐点；所有采样点共用同一帧矩阵。
+    for (let i = proj.trail.length - 1; i >= 0 && drawn < budget; i--) {
+        const point = proj.trail[i];
+        const t = projectToBuffer(m, point.x, point.y);
+        const dx = Math.round(t.x) - x, dy = Math.round(t.y) - y;
+        const steps = Math.max(Math.abs(dx), Math.abs(dy));
+        const count = Math.min(steps, budget - drawn);
+        for (let j = 1; j <= count; j++) {
+            const fraction = (drawn + j) / budget;
+            const size = fraction < 0.28 && radius >= 3 ? 3 : 1;
+            const tone = Math.max(1, Math.round((1 - fraction) * (ramp.length - 3)));
+            ctx.fillStyle = ramp[tone];
+            ctx.fillRect(x + Math.round(dx * j / steps) - (size >> 1),
+                y + Math.round(dy * j / steps) - (size >> 1), size, size);
+        }
+        drawn += count;
+        x += dx; y += dy;
+    }
+}
+
+function shotShape(cfg) {
+    if (cfg.type === 'flying_sword') return 'sword';
+    if (cfg.explosive) return 'shell';
+    if (cfg.pierce > 0) return 'lance';
+    if (cfg.scatter > 0 || cfg.isScatterChild) return 'split';
+    if (cfg.cryo > 0) return 'crystal';
+    if (cfg.bounce > 0 || cfg.echo > 0 || cfg.resonance > 0) return 'ring';
+    return 'orb';
+}
+
+function shotSprite(rad, rampName, shape, angle) {
+    if (shape === 'orb') return orbSprite(rad, rampName);
+    const directional = shape === 'lance' || shape === 'sword' || shape === 'split';
+    const bucket = directional ? (Math.round(angle / Math.PI * 8) + 16) % 16 : 0;
+    return cached(`shot|${rad}|${rampName}|${shape}|${bucket}`, () => {
+        const c = rad + 2, s = new Raster(c * 2 + 1, c * 2 + 1);
+        const ramp = RAMPS[rampName], a = bucket * Math.PI / 8;
+        const co = Math.cos(a), si = Math.sin(a);
+        for (let y = -rad; y <= rad; y++) {
+            for (let x = -rad; x <= rad; x++) {
+                const u = (x * co + y * si) / rad, v = Math.abs(-x * si + y * co) / rad;
+                const r2 = u * u + v * v;
+                let solid;
+                switch (shape) {
+                    case 'lance': solid = u >= -0.75 && v <= (1.2 - u) * 0.41; break;
+                    case 'sword': solid = (v <= 0.33 && u >= -1) || (Math.abs(u + 0.38) < 0.16 && v <= 0.8); break;
+                    case 'split': solid = (u > -0.85 && v < 0.30) || (u < 0.35 && Math.abs(v - (0.35 - u) * 0.7) <= 0.22); break;
+                    case 'crystal': solid = Math.abs(u) + v < 1.25; break;
+                    case 'shell': solid = Math.max(Math.abs(u),v) <= 1 && Math.abs(u) + v <= 1.5; break;
+                    case 'ring': solid = r2 <= 1.12 && r2 >= 0.18; break;
+                }
+                if (!solid) continue;
+                let col = x + y < -rad * 0.18 ? ramp.at(-2) : ramp[3];
+                if (x + y > rad * 0.38) col = ramp[1];
+                if (v < 0.13 && directional) col = ramp.at(-1);
+                if (shape === 'shell' && x === y) col = RAMPS.brass[5];
+                s.set(c + x, c + y, col);
+            }
+        }
+        s.outline();
+        return s.toCanvas();
+    });
+}
+
+export function pxDrawProjectile(ctx, proj, budget) {
+    const matrix = ctx.getTransform();
+    const head = projectToBuffer(matrix, proj.pos.x, proj.pos.y);
+    const radius = Math.max(2, Math.min(12, Math.round(proj.radius * head.s)));
+    const rampName = ammoRamp(proj.config), ramp = RAMPS[rampName];
+    const angle = Math.atan2(matrix.b * proj.vel.x + matrix.d * proj.vel.y,
+        matrix.a * proj.vel.x + matrix.c * proj.vel.y);
+    const shot = shotSprite(radius, rampName, shotShape(proj.config), angle);
+    ctx.save();
+    ctx.resetTransform();
+    ctx.imageSmoothingEnabled = false;
+    drawPixelTrail(ctx, proj, matrix, head, ramp, radius, budget);
+    ctx.drawImage(shot, Math.round(head.x) - (shot.width >> 1), Math.round(head.y) - (shot.height >> 1));
     ctx.restore();
 }

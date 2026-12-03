@@ -12,7 +12,7 @@ GUIDE = """Echo Alchemist V2 / 回声炼金师
 python -m http.server 3002 --bind 127.0.0.1
 用浏览器访问 http://127.0.0.1:3002/ 。按 Ctrl+C 可关闭。
 默认使用像素画面。曾选位图模式的浏览器可在网址后加 ?art=pixel。
-本版沿用原作网络依赖，首次启动请联网加载 Tailwind、PixiJS 及备用字体。
+像素模式的脚本、字体和画面均随包提供。位图模式可联网加载备用字体。
 """
 
 def main():

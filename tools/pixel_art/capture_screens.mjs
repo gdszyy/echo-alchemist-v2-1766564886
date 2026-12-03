@@ -243,7 +243,6 @@ async function runMode(browserWs, mode) {
     await cdp.eval(`
         const t0 = performance.now();
         while (!(window.game && game.canvas) && performance.now() - t0 < 15000) await new Promise(r => setTimeout(r, 100));
-        try { localStorage.setItem('ea_tutorial_completed', 'true'); } catch (e) {}
         await (document.fonts ? document.fonts.ready : Promise.resolve());
         await new Promise(r => setTimeout(r, 1200));
         // 跳过首次教程
@@ -266,9 +265,10 @@ async function runMode(browserWs, mode) {
     }
     report.assets = await cdp.eval(`
         const res = performance.getEntriesByType('resource').map(e => e.name);
-        const imgs = res.filter(n => /\\/assets\\/.*\\.(png|webp|jpg)/.test(n));
-        // 像素模式应为空：图标都是程序化像素图（data URL），不下载旧位图
-        return { images: imgs.length, originals: imgs.map(n => n.replace(location.origin, '')) };`);
+        const paths = [...new Set(res.map(n => new URL(n)).filter(u => u.origin === location.origin).map(u => u.pathname))];
+        const images = paths.filter(p => p.includes('/assets/') && /\\.(png|webp|jpe?g|gif|svg)$/i.test(p));
+        const authored = images.filter(p => p.startsWith('/assets/pixel-production/'));
+        return { images: images.length, authored, originals: images.filter(p => !authored.includes(p)) };`);
     await browserWs.send('Target.closeTarget', { targetId });
     return report;
 }

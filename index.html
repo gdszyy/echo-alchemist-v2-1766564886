@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-TW">
+<html lang="zh-Hans">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -17,11 +17,16 @@
             else if (s === 'pixel' || s === 'bitmap') mode = s;
         } catch (e) { /* storage blocked: keep default */ }
         document.documentElement.classList.add('art-' + mode);
+        if (mode === 'bitmap') {
+            var fonts = document.createElement('link');
+            fonts.rel = 'stylesheet';
+            fonts.href = 'https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700&family=Noto+Serif+TC:wght@400;700&display=swap';
+            document.head.appendChild(fonts);
+        }
     })();
     </script>
-    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="./assets/vendor/tailwind-browser-3.4.17.min.js"></script>
     <style>
-        @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700&family=Noto+Serif+TC:wght@400;700&display=swap');
 
         body {
             background-color: #020617;
@@ -4806,17 +4811,19 @@
         }
     </style>
     <!-- Phase 5A: 位图化 UI 样式覆盖层 -->
-    <link rel="stylesheet" href="src/styles/bitmap_ui.css?v=20260626-skill-charge-right-panel">
+    <link rel="stylesheet" href="src/styles/bitmap_ui.css?v=20261203-full-pixel">
     <!-- 像素风：位图 url() → 程序化像素图变量（生成文件，仅像素模式由解析器同步插入，保证首帧不拉原图）
          + Tailwind 颜色 → 像素调色板（生成文件）+ 像素主题层（均按 html.art-pixel 作用域，位图模式下不生效） -->
     <script>
     if (document.documentElement.classList.contains('art-pixel')) {
-        document.write('<link rel="stylesheet" id="pixel-assets-css" href="src/styles/pixel_assets.css?v=20261007-pixel-art">');
-        document.write('<link rel="stylesheet" id="pixel-palette-css" href="src/styles/pixel_palette.css?v=20261007-pixel-art">');
+        document.write('<link rel="stylesheet" id="pixel-assets-css" href="src/styles/pixel_assets.css?v=20261203-full-pixel">');
+        document.write('<link rel="stylesheet" id="pixel-palette-css" href="src/styles/pixel_palette.css?v=20261203-full-pixel">');
     }
     </script>
-    <link rel="stylesheet" href="src/styles/pixel_theme.css?v=20261007-pixel-art">
+    <link rel="stylesheet" href="src/styles/pixel_theme.css?v=20261203-full-pixel">
     <link rel="stylesheet" href="src/styles/pixel_workshop.css">
+    <link rel="stylesheet" href="src/styles/pixel_rooms.css?v=20261203-full-pixel">
+    <link rel="stylesheet" href="src/styles/pixel_training.css?v=20261203-full-pixel">
 </head>
 <body>
 <div id="app-wrapper">
@@ -5795,7 +5802,7 @@
 
 
 <script>
-const APP_ASSET_CACHE_VERSION = '20261007-pixel-art';
+const APP_ASSET_CACHE_VERSION = '20261203-full-pixel';
 
 async function clearStaleAssetCaches() {
     if (!('caches' in window)) return;
@@ -5805,7 +5812,7 @@ async function clearStaleAssetCaches() {
     const names = await caches.keys();
     await Promise.all(
         names
-            .filter((name) => name.startsWith('echo-alchemist-'))
+            .filter((name) => name.startsWith('echo-alchemist-') && !name.endsWith('v' + APP_ASSET_CACHE_VERSION))
             .map((name) => caches.delete(name))
     );
     localStorage.setItem(versionKey, APP_ASSET_CACHE_VERSION);
@@ -5833,7 +5840,6 @@ async function clearStaleAssetCaches() {
 })();
 </script>
 
-<script src="https://cdn.jsdelivr.net/npm/pixi.js@7.4.2/dist/pixi.min.js"></script>
 <script type="module">
 // ==================== 模块化导入 (v2 - EventBus 架构) ====================
 // [美术模式] 必须先于 core.js 求值：像素模式的图片路径兜底要在任何模块创建 Image 之前就位
@@ -5843,6 +5849,14 @@ import { Game, audio, eventBus } from './src/core.js';
 
 // ==================== 创建全局游戏实例 ====================
 // 注意：必须在 window 对象上声明，以便 HTML 中的 onclick 属性可以访问
+if (getArtMode() === 'bitmap') {
+    await new Promise(resolve => {
+        const renderer = document.createElement('script');
+        renderer.src = './assets/vendor/pixi-7.4.2.min.js';
+        renderer.onload = renderer.onerror = resolve; // Game also supports Canvas 2D.
+        document.head.appendChild(renderer);
+    });
+}
 const game = new Game();
 window.game = game;
 // [v2 变更] 移除 window.audio 直接挂载，改用事件总线和依赖注入

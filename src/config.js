@@ -1514,6 +1514,7 @@ const CONFIG = {
             // [Trail V2] 拖尾 GPU 批渲染
             trailV2: true,                 // 拖尾 V2 总开关
             trailV2MaxSegments: 22,        // 最大拖尾渲染段数
+            pixelTrailSteps: 36,           // 像素尾迹从当前位置向后最多绘制的栅格步数
             trailV2WidthMult: 1.0,         // 拖尾宽度倍率
             trailV2SpeedDynamic: true,     // 速度动态宽度（高速→宽尾）
             trailV2OpeningSalvo: true,     // 开幕齐射金色拖尾
@@ -1573,6 +1574,7 @@ const CONFIG = {
             // [Trail V2] 拖尾 GPU 批渲染（medium: 段数削减、宽度收窄）
             trailV2: true,
             trailV2MaxSegments: 14,
+            pixelTrailSteps: 26,
             trailV2WidthMult: 0.8,
             trailV2SpeedDynamic: true,
             trailV2OpeningSalvo: false,
@@ -1634,6 +1636,7 @@ const CONFIG = {
             // [Trail V2] 拖尾 GPU 批渲染（low: 关闭 V2，回退 Canvas 2D 极简拖尾）
             trailV2: false,
             trailV2MaxSegments: 6,
+            pixelTrailSteps: 18,
             trailV2WidthMult: 0.5,
             trailV2SpeedDynamic: false,
             trailV2OpeningSalvo: false,

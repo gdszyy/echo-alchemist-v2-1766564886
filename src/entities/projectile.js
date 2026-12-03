@@ -90,7 +90,7 @@ class Projectile {
         // 回响子弹寿命限制为 1 秒，避免镜像反方向子弹长时间留存
         if (this._isEchoChild) this.lifeTime = 60;
         this.chainHistory = [];
-        this.trail = [];
+        this.trail = [{ x, y }];
         // [拖尾调优] 根据子弹强度（属性层数）和类型决定拖尾长度。
         // 用户反馈：拖尾过长且过实，需要更短更淡的视觉效果。
         const _tierStat = (config.damage || 0) + (config.bounce || 0) + (config.pierce || 0)
@@ -155,8 +155,6 @@ class Projectile {
         }
         this.deformation.x += (this.targetDeformation.x - this.deformation.x) * this.elasticity * timeScale;
         this.deformation.y += (this.targetDeformation.y - this.deformation.y) * this.elasticity * timeScale;
-        this.trail.push({x: this.pos.x, y: this.pos.y});
-        if (this.trail.length > (this.maxTrailLength || 8)) this.trail.shift();
         for (const [enemy, timer] of this.hitCooldowns) {
             if (timer > 0) this.hitCooldowns.set(enemy, timer - timeScale);
             else this.hitCooldowns.delete(enemy);
@@ -212,6 +210,9 @@ class Projectile {
             }
         }
         // 委托给 _spawnEffect 处理爆炸粒子特效
+        // 记录分步移动及碰撞修正后的实际弹心，也保留构造时的发射原点。
+        this.trail.push({ x: this.pos.x, y: this.pos.y });
+        if (this.trail.length > this.maxTrailLength + 1) this.trail.shift();
         this._spawnEffect();
     }
 
@@ -1037,7 +1038,7 @@ class Projectile {
         });
     }
 
-    draw(ctx) {
+    draw(ctx, entityShiftX = 0, entityShiftY = 0) {
         // [拖尾/光晕残留修复] 仅绘制「存活且未销毁」的子弹。
         // 关键：主循环顺序为 update()→draw()→（destroyed 则 splice）。若 update() 内部
         // 触发了 destroy()（生命周期耗尽 / 命中销毁），此处必须早退，否则会重新创建弹道
@@ -1047,22 +1048,23 @@ class Projectile {
         if (this.destroyed || !this.active) return;
         // [像素风] 主属性色像素球 + 阶梯拖尾（src/pixel/launcher_render.js）
         if (isPixelArtMode()) {
-            pxDrawProjectile(ctx, this);
+            const budget = CONFIG.performance[Projectile.resolvePerfQuality()] || CONFIG.performance.high;
+            pxDrawProjectile(ctx, this, budget.pixelTrailSteps);
             return;
         }
         const integrity = (this.bouncesLeft + this.piercesLeft) / (this.maxDurability || 1);
 
         // [Bullet Glow V2] 弹道环境光照 — PixiJS 激活时在子弹下方绘制柔和发光精灵
-        this._syncBulletGlow();
+        this._syncBulletGlow(entityShiftX, entityShiftY);
 
         // [拖尾 #6] 在主体之前先绘制拖尾，主体覆盖在最前
-        this._drawTrail(ctx);
+        this._drawTrail(ctx, entityShiftX, entityShiftY);
         Projectile.drawVisuals(ctx, this.pos.x, this.pos.y, this.radius, this.config, this.rotation, this.intensity, this.deformation, integrity, this.crackSeed, this.windBladeAngle);
     }
 
     // [Bullet Glow V2] 同步子弹环境光照精灵
     // @perf-impact: 每子弹 1 个 Sprite（ADD 混合），低透明度微弱光照；命中时短暂脉冲
-    _syncBulletGlow() {
+    _syncBulletGlow(entityShiftX, entityShiftY) {
         const perfCfg = CONFIG.performance;
         const perfQuality = Projectile.resolvePerfQuality();
         const glowEnabled = perfCfg && perfCfg[perfQuality] && perfCfg[perfQuality].bulletGlow;
@@ -1080,8 +1082,8 @@ class Projectile {
             }
 
             const glow = this._bulletGlowSprite;
-            glow.x = this.pos.x;
-            glow.y = this.pos.y;
+            glow.x = this.pos.x + entityShiftX;
+            glow.y = this.pos.y + entityShiftY;
 
             // 元素色 tint
             const cfg = this.config || {};
@@ -1121,7 +1123,7 @@ class Projectile {
 
     // @perf-impact: 子弹拖尾 - 每子弹每帧 1 条 lineTo + 渐变描边；高强度子弹 trail 长度可达 ~30 个点。
     // [Trail V2] PixiJS 激活时使用 GPU 批渲染 Sprite 替代 Canvas 2D 逐段 stroke
-    _drawTrail(ctx) {
+    _drawTrail(ctx, entityShiftX, entityShiftY) {
         const trail = this.trail;
         if (!trail || trail.length < 2) {
             // 拖尾太短或为空时，释放残留 V2 精灵
@@ -1137,7 +1139,7 @@ class Projectile {
         const perfQuality = Projectile.resolvePerfQuality();
         const trailV2Enabled = perfCfg && perfCfg[perfQuality] && perfCfg[perfQuality].trailV2;
         if (trailV2Enabled && pixiIsActive()) {
-            this._drawTrailV2();
+            this._drawTrailV2(entityShiftX, entityShiftY);
             return;
         }
 
@@ -1150,7 +1152,7 @@ class Projectile {
     }
 
     // [Trail V2] GPU 批渲染拖尾：每个 trail 段一个 Sprite，统一 ParticleContainer 一次 draw call
-    _drawTrailV2() {
+    _drawTrailV2(entityShiftX = 0, entityShiftY = 0) {
         const trail = this.trail;
         const len = trail.length;
         if (!this._trailV2Sprites) this._trailV2Sprites = [];
@@ -1205,8 +1207,9 @@ class Projectile {
             const sprite = this._trailV2Sprites[j];
 
             // 位置：段中点
-            sprite.x = (a.x + b.x) * 0.5;
-            sprite.y = (a.y + b.y) * 0.5;
+            // Pixi 根容器已有屏震；战斗实体的独立视差由调用者提供。
+            sprite.x = (a.x + b.x) * 0.5 + entityShiftX;
+            sprite.y = (a.y + b.y) * 0.5 + entityShiftY;
 
             // 旋转：对齐运动方向
             const dx = b.x - a.x;

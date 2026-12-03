@@ -97,6 +97,8 @@ globs: ["src/effects/**/*"]
 
 ## 5. 详细设计文档索引
 
+默认像素模式的 `Particle`、`LaserBeam`、冲击型 `Shockwave` 使用 `src/pixel/shot_effects.js` 绘制。`spawn_createImpactWave` 把传入的冲量向量映射到 `direction`。普通命中以该方向扩散，覆盖波以 `damageRadius` 控制范围，收尾与回收沿用原对象的生命期。分档与验证见[弹道与命中](../../docs/design/full-pixel/projectiles.md)。
+
 - 函数级索引：[auto_index/src_effects_particles_js_index.md](auto_index/src_effects_particles_js_index.md)
 - 性能规范（粒子数量上限）：[performance.md](performance.md)
 - 实体系统（特效的创建入口）：[entities.md](entities.md)

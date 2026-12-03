@@ -12,20 +12,25 @@
  * - eventBus, EVENT_TYPES（来自 event_bus.js）
  */
 
+import { spawn_system } from './spawn_system.js';
+import { combat_system } from './combat_system.js';
+import { game_phase } from './game_phase.js';
+import { calc_utils } from './calc_utils.js';
 import { CONFIG, SKILL_DB, RELIC_DB, POTION_SPELL_DB } from './config.js';
 import { Enemy, Projectile, Particle, FloatingText, CloneSpore } from './entities.js';
 import { eventBus, EVENT_TYPES } from './event_bus.js';
 import { Vec2, adjustColorBrightness } from './utils/math_utils.js';
 import { RUNEWORD_DB, ELEMENT_RESONANCE_DB } from './rune_config.js';
 import { ENEMY_V2_METADATA, ENEMY_V2_BY_ID } from './data/enemy_v2_metadata.js';
-import { getEnemyAffixIconSrc, getEnemyV2IconSrc } from './bitmap_icons.js';
+import { getAttributeIconSrcByKey, getBossPreviewIconSrc, getEnemyAffixIconSrc, getEnemyV2IconSrc } from './bitmap_icons.js';
 import { resolveEnemyVisualAsset, describeAssetHitStatus } from './data/enemy_visual_assets.js';
 import {
     pixiCleanupAllEffects,
-    floatingText_pixiDestroy, shockwave_pixiDestroy, lightningBolt_pixiDestroy,
+    floatingText_pixiDestroy, shockwave_pixiDestroy, lightningBolt_pixiDestroy, affixSkillVFX_pixiDestroy,
     fireWave_pixiDestroy, healWave_pixiDestroy,
 } from './render/pixi_effect_adapter.js';
-import { pixiReleaseParticleSprite } from './render/pixi_bridge.js';
+import { isPixelArtMode } from './render/art_mode.js';
+import { beginPixelFrame, computePixelLayout, installPixelContextPatches } from './render/pixel_canvas.js';
 
 // ==================== 真理之书数据 ====================
 
@@ -98,17 +103,23 @@ const TRUTH_BOOK_DATA = {
             id: 'shield',
             name: '护盾魔像',
             icon: '🛡️',
-            tags: ['高防御', '反射激光'],
-            desc: '全身覆盖着强化合金，受到的伤害减少 50%。注意：它的护盾可以反射激光类攻击。',
+            tags: ['正面拦截', '背面弱点'],
+            desc: '从正面命中会消耗一层护盾，减少本次伤害。最后一层耗尽时盾膜碎裂。从背后命中可以绕过护盾。',
             setup: (game) => {
                 // 统一尺寸 60x60，对齐网格 (col: 2.5, row: 1) - 靠近窗口中间
                 const x = 2.5 * game.enemyWidth + game.enemyWidth / 2;
                 const y = game.combatGridTopY + 1 * game.enemyHeight + game.enemyHeight / 2;
-                game.enemies.push(new Enemy(x, y, 60, 60, 500, 500, 'normal', ['shield']));
+                const guard = new Enemy(x, y, 60, 60, 500, 500, 'normal', ['shield']);
+                guard.shieldCharges = 1 + game.round;
+                game.enemies.push(guard);
             },
             loop: [
-                { type: 'log', text: '检测到护盾：伤害减免 50%' },
-                { type: 'spawn_projectile', config: { damage: 20 } },
+                { type: 'log', text: '两层护盾。观察弹珠接触的一侧。' },
+                { type: 'wait', frames: 24 },
+                { type: 'spawn_projectile', x: 180, y: 285, vel: { x: 0, y: -8 }, config: { damage: 20 } },
+                { type: 'wait', frames: 70 },
+                { type: 'log', text: '第二次正面命中击碎最后一层。' },
+                { type: 'spawn_projectile', x: 180, y: 285, vel: { x: 0, y: -8 }, config: { damage: 20 } },
                 { type: 'wait', frames: 120 },
                 { type: 'reset' }
             ]
@@ -815,7 +826,12 @@ function normalizeTruthBookEntry(entry, categoryId) {
     const title = entry.title || entry.name || entry.id;
     const content = entry.content || entry.desc || '';
     const resolvedCategoryId = entry.categoryId || categoryId;
-    const iconSrc = entry.iconSrc || (resolvedCategoryId === 'enemy_affix' ? getEnemyAffixIconSrc(entry.id) : null);
+    let iconSrc = entry.iconSrc || null;
+    if (!iconSrc && resolvedCategoryId === 'enemy_affix') iconSrc = getEnemyAffixIconSrc(entry.id);
+    if (!iconSrc && resolvedCategoryId === 'attribute' && isPixelArtMode()) iconSrc = getAttributeIconSrcByKey(entry.id);
+    if (!iconSrc && resolvedCategoryId === 'boss' && isPixelArtMode()) {
+        iconSrc = getBossPreviewIconSrc(entry.trainingScenarioId);
+    }
     return {
         ...entry,
         categoryId: resolvedCategoryId,
@@ -1539,7 +1555,9 @@ const TRAINING_SCENARIOS = {
             setup: (game) => {
                 const x = 2.5 * game.enemyWidth + game.enemyWidth / 2;
                 const y = game.combatGridTopY + 1 * game.enemyHeight + game.enemyHeight / 2;
-                game.enemies.push(new Enemy(x, y, 60, 60, 500, 500, 'normal', ['shield']));
+                const enemy = new Enemy(x, y, 60, 60, 500, 500, 'normal', ['shield']);
+                enemy.shieldCharges = 1 + (game.round || 0);
+                game.enemies.push(enemy);
             },
             bulletConfig: { damage: 30, bounce: 0, pierce: 0, scatter: 0, multicast: 0, pyro: 0, cryo: 0, lightning: 0, wind: 0, isLaser: true, isMatryoshka: false, type: 'normal', laser: 5 },
             demoAction: (game) => { game.phase_enemy_startLogic(); }
@@ -5285,6 +5303,17 @@ class TrainingGround {
             return '#ef4444';
         };
         listEl.innerHTML = scenarios.map(s => {
+            let icon = s.icon;
+            if (isPixelArtMode()) {
+                let src;
+                if (s.categoryId === 'boss' && CONFIG.balance.bossConfigs[s.id.slice(5)]) src = getBossPreviewIconSrc(s.id, { tiny: true });
+                if (s.categoryId === 'attribute' && s.id.startsWith('attr_')) src = getAttributeIconSrcByKey(s.id.slice(5));
+                if (s.categoryId === 'enemy') {
+                    const affix = s.id.slice(6).replace(/_([a-z])/g, (_, ch) => ch.toUpperCase());
+                    src = getEnemyAffixIconSrc(affix);
+                }
+                if (src) icon = `<img src="${src}" alt="">`;
+            }
             const tagBadge = s.assetHitTag
                 ? `<span class="train-scenario-asset-tag" style="display:inline-block;margin-left:6px;padding:1px 6px;border-radius:8px;font-size:10px;font-family:monospace;background:${assetTagColor(s.assetHitTag)};color:#fff;vertical-align:middle;">${s.assetHitTag}</span>`
                 : '';
@@ -5292,7 +5321,7 @@ class TrainingGround {
             <button type="button" onclick="game.trainingGround.loadScenario('${s.id}')"
                 id="scenario-btn-${s.id}"
                 class="train-scenario-btn ${this.currentScenario?.id === s.id ? 'active' : ''}">
-                <span class="train-scenario-icon">${s.icon}</span>
+                <span class="train-scenario-icon">${icon}</span>
                 <span class="train-scenario-name">${s.name}</span>${tagBadge}
             </button>
         `;
@@ -6129,6 +6158,7 @@ class TruthBook {
         btn.type = 'button';
         btn.className = 'truth-list-btn flex items-center gap-3 p-3 w-full bg-slate-800/40 border border-slate-700/50 rounded-xl hover:bg-cyan-900/20 hover:border-cyan-500/50 transition-all text-left group mb-2';
         btn.dataset.entryId = entry.id;
+        btn.setAttribute('aria-current', String(this.currentEntry?.id === entry.id));
         const iconWrap = document.createElement('span');
         iconWrap.className = 'text-2xl group-hover:scale-110 transition-transform filter drop-shadow-md truth-list-icon';
         if (entry.iconSrc) {
@@ -6251,6 +6281,7 @@ class TruthBook {
             });
         }
         document.querySelectorAll('.truth-list-btn').forEach(b => {
+            b.setAttribute('aria-current', String(b === btnElement));
             b.classList.remove('border-cyan-500', 'bg-cyan-900/30');
             b.classList.add('border-slate-700/50', 'bg-slate-800/40');
         });
@@ -6274,19 +6305,32 @@ class TruthBook {
     resetDemo() { if (this.currentEntry) this.startDemo(this.currentEntry); }
 
     startDemo(entry) {
+        if (this.demoGame) pixiCleanupAllEffects(this.demoGame);
+        this.resize();
         this.demoGame = createCombatContext(this.mainGame, this.canvas);
-        if (this.canvas && this.canvas.width > 0) {
+        if (this.pixelLayout) {
+            // The authored encounters use a six-column, 60-unit grid on every screen.
+            this.demoGame.width = 360;
+            this.demoGame.height = 390;
+        } else if (this.canvas && this.canvas.width > 0) {
             this.demoGame.width = this.viewWidth || this.canvas.width;
             this.demoGame.height = this.viewHeight || this.canvas.height;
         }
-        if (entry.setup) entry.setup(this.demoGame);
+        if (entry.setup) {
+            const owner = window.game;
+            try {
+                window.game = this.demoGame;
+                entry.setup(this.demoGame);
+            } finally {
+                window.game = owner;
+            }
+        }
         this.instructionIdx = 0;
         this.waitTimer = 0;
         this.simFrame = 0;
         this.scanLineY = 0;
         document.getElementById('truth-demo-log').innerHTML = '';
         this.active = true;
-        this.resize();
         this.addLog("SIMULATION_INIT... OK", "text-green-400");
     }
 
@@ -6296,11 +6340,25 @@ class TruthBook {
         if (parent) {
             const rect = parent.getBoundingClientRect();
             const dpr = window.devicePixelRatio || 1;
-            this.canvas.width = rect.width * dpr;
-            this.canvas.height = rect.height * dpr;
-            this.ctx.scale(dpr, dpr);
+            if (rect.width <= 0 || rect.height <= 0) return;
             this.viewWidth = rect.width;
             this.viewHeight = rect.height;
+            if (isPixelArtMode()) {
+                // The viewfinder uses the same integer physical pixel size as the battlefield.
+                const field = document.getElementById('gameCanvas');
+                const cssPerPixel = this.mainGame.width / (field?.width || 1);
+                const target = Number.isFinite(cssPerPixel) && cssPerPixel > 0
+                    ? rect.width / cssPerPixel : rect.width / 1.5;
+                this.pixelLayout = computePixelLayout(rect.width, rect.height, dpr, target);
+                this.canvas.width = this.pixelLayout.bufW;
+                this.canvas.height = this.pixelLayout.bufH;
+                installPixelContextPatches(this.ctx, () => this.pixelLayout);
+                beginPixelFrame(this.ctx, this.pixelLayout);
+            } else {
+                this.canvas.width = rect.width * dpr;
+                this.canvas.height = rect.height * dpr;
+                this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            }
         }
     }
 
@@ -6340,7 +6398,7 @@ class TruthBook {
                     p.pos.y = margin;
                     if (p.config.bounce) p.config.bounce--;
                 }
-                p.update(this.demoGame.width, this.demoGame.height, this.demoGame.enemies, this.demoGame.spawn_spawnBullet.bind(this.demoGame), ts);
+                p.update(this.demoGame.width, this.demoGame.height, this.demoGame.enemies, shot => this.demoGame.spawn_spawnBullet(shot.x, shot.y, shot.vel, shot.config, p.shotId), ts);
             });
             this.demoGame.particles.forEach(p => p.update(ts));
             // [修复] 更新分身孢子，确保分身逻辑正常触发
@@ -6350,6 +6408,7 @@ class TruthBook {
                 if (f instanceof FloatingText && f.life <= 0) f.active = false;
                 else if (f.life !== undefined) { f.pos.y -= 0.5; f.life--; }
             });
+            this.demoGame.affixSkillVFXList.forEach(fx => fx.update(ts));
             this.demoGame.shockwaves.forEach(s => s.update(ts));
             this.demoGame.lightningBolts.forEach(l => l.update(ts));
             this.demoGame.fireWaves.forEach(f => f.update(ts));
@@ -6365,18 +6424,20 @@ class TruthBook {
             };
             this.demoGame.projectiles = filterAndRelease(this.demoGame.projectiles, p => p.active,
                 p => { if (typeof p.releasePixiResources === 'function') p.releasePixiResources(); });
-            this.demoGame.particles = filterAndRelease(this.demoGame.particles, p => p.active,
-                p => { if (p._pixiSprite) { pixiReleaseParticleSprite(p._pixiSprite); p._pixiSprite = null; } });
+            this.demoGame.particles = filterAndRelease(this.demoGame.particles, p => p.life > 0,
+                p => { if (p._pixi || p._pixiSprite) pixiCleanupAllEffects({ particles: [p] }); });
             this.demoGame.spores = this.demoGame.spores.filter(s => s.active);
             this.demoGame.floatingTexts = filterAndRelease(this.demoGame.floatingTexts, f => f.life > 0,
                 f => { if (f._pixi) { floatingText_pixiDestroy(f._pixi); f._pixi = null; } });
+            this.demoGame.affixSkillVFXList = filterAndRelease(this.demoGame.affixSkillVFXList, fx => !fx.dead,
+                fx => { if (fx._pixi) { affixSkillVFX_pixiDestroy(fx._pixi); fx._pixi = null; } });
             this.demoGame.shockwaves = filterAndRelease(this.demoGame.shockwaves, s => s.alpha > 0,
                 s => { if (s._pixi) { shockwave_pixiDestroy(s._pixi); s._pixi = null; } });
             this.demoGame.lightningBolts = filterAndRelease(this.demoGame.lightningBolts, l => l.life > 0,
                 l => { if (l._pixi) { lightningBolt_pixiDestroy(l._pixi); l._pixi = null; } });
-            this.demoGame.fireWaves = filterAndRelease(this.demoGame.fireWaves, f => f.active,
+            this.demoGame.fireWaves = filterAndRelease(this.demoGame.fireWaves, f => f.life > 0,
                 f => { if (f._pixi) { fireWave_pixiDestroy(f._pixi); f._pixi = null; } });
-            this.demoGame.healWaves = filterAndRelease(this.demoGame.healWaves, h => h.active,
+            this.demoGame.healWaves = filterAndRelease(this.demoGame.healWaves, h => h.life > 0,
                 h => { if (h._pixi) { healWave_pixiDestroy(h._pixi); h._pixi = null; } });
             this.draw();
         } finally {
@@ -6393,7 +6454,7 @@ class TruthBook {
                 const actor = this.demoGame.enemies[inst.targetIdx || 0];
                 if (actor) {
                     actor.hasActedThisTurn = false;
-                    this.mainGame.phase_enemy_processTurn.call(this.demoGame, actor);
+                    game_phase.phase_enemy_processTurn.call(this.demoGame, actor);
                 }
                 break;
             case 'spawn_projectile':
@@ -6403,10 +6464,7 @@ class TruthBook {
                 const pvel = inst.vel ? new Vec2(inst.vel.x, inst.vel.y) : new Vec2(Math.cos(angle)*15, Math.sin(angle)*15);
                 const config = inst.config || {};
                 if (config.isLaser && config.laser > 0) {
-                    const bullet = this.demoGame.spawn_spawnBullet(px, py, pvel, config);
-                    if (this.demoGame.combat_laser_fire) {
-                        this.demoGame.combat_laser_fire(bullet, config.laser);
-                    }
+                    this.demoGame.combat_laser_fire(px, py, pvel, config);
                 } else {
                     this.demoGame.spawn_spawnBullet(px, py, pvel, config);
                 }
@@ -6436,15 +6494,26 @@ class TruthBook {
         const h = this.viewHeight;
         const gameW = this.demoGame.width;
         const gameH = this.demoGame.height;
+        if (this.pixelLayout) beginPixelFrame(ctx, this.pixelLayout);
         ctx.clearRect(0, 0, w, h);
-        const gridSize = 60;
-        this.gridOffset = (this.gridOffset + 0.5) % gridSize;
-        ctx.strokeStyle = 'rgba(6, 182, 212, 0.08)';
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        for (let x = 0; x <= w; x += gridSize) { ctx.moveTo(x, 0); ctx.lineTo(x, h); }
-        for (let y = this.gridOffset; y <= h; y += gridSize) { ctx.moveTo(0, y); ctx.lineTo(w, y); }
-        ctx.stroke();
+        if (this.pixelLayout) {
+            ctx.fillStyle = '#101722';
+            ctx.fillRect(0, 0, w, h);
+            const cell = 24 * this.pixelLayout.cssPerArtPx;
+            ctx.fillStyle = '#263442';
+            for (let x = 0; x < w; x += cell) {
+                for (let y = 0; y < h; y += cell) ctx.fillRect(x, y, this.pixelLayout.cssPerArtPx, this.pixelLayout.cssPerArtPx);
+            }
+        } else {
+            const gridSize = 60;
+            this.gridOffset = (this.gridOffset + 0.5) % gridSize;
+            ctx.strokeStyle = 'rgba(6, 182, 212, 0.08)';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            for (let x = 0; x <= w; x += gridSize) { ctx.moveTo(x, 0); ctx.lineTo(x, h); }
+            for (let y = this.gridOffset; y <= h; y += gridSize) { ctx.moveTo(0, y); ctx.lineTo(w, y); }
+            ctx.stroke();
+        }
         ctx.save();
         const padding = 20;
         const scale = Math.min((w - padding) / gameW, (h - padding) / gameH);
@@ -6462,10 +6531,13 @@ class TruthBook {
         this.demoGame.lightningBolts.forEach(l => l.draw(ctx));
         this.demoGame.fireWaves.forEach(f => f.draw(ctx));
         this.demoGame.healWaves.forEach(h => h.draw(ctx));
+        this.demoGame.affixSkillVFXList.forEach(fx => fx.draw(ctx));
         this.demoGame.floatingTexts.forEach(f => f.draw(ctx));
-        this.scanLineY = (this.scanLineY + 2) % gameH;
-        ctx.fillStyle = `rgba(6, 182, 212, 0.1)`;
-        ctx.fillRect(0, this.scanLineY, gameW, 2);
+        if (!this.pixelLayout) {
+            this.scanLineY = (this.scanLineY + 2) % gameH;
+            ctx.fillStyle = 'rgba(6, 182, 212, 0.1)';
+            ctx.fillRect(0, this.scanLineY, gameW, 2);
+        }
         ctx.restore();
     }
 }
@@ -6474,8 +6546,7 @@ class TruthBook {
 /**
  * 创建演示用的战斗上下文对象。
  *
- * 通过 .call(context, ...) 借用 mainGame 的真实战斗方法，避免手动 Mock 带来的
- * 逻辑漂移问题。UI 类方法统一屏蔽为空函数，不影响演示逻辑。
+ * 演示直接复用子系统的原始方法。主实例的方法已 bind 到正式局，无法用 .call 重定向。
  *
  * @param {object} mainGame - 主游戏实例（已混入所有 Mixin 方法）
  * @param {HTMLCanvasElement} canvas - 演示画布（供 combat_wind 系列方法读取尺寸）
@@ -6486,6 +6557,10 @@ function createCombatContext(mainGame, canvas) {
     const context = {
         // ── 全局配置引用（演示环境需要访问 CONFIG）────────────────────────────
         CONFIG: CONFIG,
+        perfQualityLevel: mainGame.perfQualityLevel,
+        roundDamageHistory: [],
+        prevRoundDamage: 0,
+        affixSkillVFXList: [],
         
         // ── 画布与尺寸 ────────────────────────────────────────────────────────
         canvas: canvas,
@@ -6564,179 +6639,25 @@ function createCombatContext(mainGame, canvas) {
         },
         ui_triggerScreenShake() {},
 
-        // @section:demo_spawn_bridge - 生成与Boss转发
+        // The demo owns its geometry, entities and combat bookkeeping.
         sys_getCombatBounds() {
-            if (typeof mainGame.sys_getCombatBounds === 'function') {
-                return mainGame.sys_getCombatBounds.call(this);
-            }
-            return { left: 0, right: this.width, top: 0, bottom: this.height, width: this.width };
-        },
-        calc_getRecentAverageDamage(...args) {
-            if (typeof mainGame.calc_getRecentAverageDamage === 'function') {
-                return mainGame.calc_getRecentAverageDamage.call(this, ...args);
-            }
-            return 60;
-        },
-        combat_calculatePlayerExpectedDamage(...args) {
-            if (typeof mainGame.combat_calculatePlayerExpectedDamage === 'function') {
-                return mainGame.combat_calculatePlayerExpectedDamage.call(this, ...args);
-            }
-            return 60;
-        },
-        spawn_calculateBossHP(...args) {
-            if (typeof mainGame.spawn_calculateBossHP === 'function') {
-                return mainGame.spawn_calculateBossHP.call(this, ...args);
-            }
-            return args[0] ? 1200 : 700;
-        },
-        spawn_getBossMinionProfile(...args) {
-            if (typeof mainGame.spawn_getBossMinionProfile === 'function') {
-                return mainGame.spawn_getBossMinionProfile.call(this, ...args);
-            }
-            return null;
-        },
-        spawn_applyBossMinionMetadata(...args) {
-            if (typeof mainGame.spawn_applyBossMinionMetadata === 'function') {
-                return mainGame.spawn_applyBossMinionMetadata.call(this, ...args);
-            }
-        },
-        spawn_applyMinionShape(...args) {
-            if (typeof mainGame.spawn_applyMinionShape === 'function') {
-                return mainGame.spawn_applyMinionShape.call(this, ...args);
-            }
-        },
-        spawn_applyArchetypeShape(...args) {
-            if (typeof mainGame.spawn_applyArchetypeShape === 'function') {
-                return mainGame.spawn_applyArchetypeShape.call(this, ...args);
-            }
-        },
-        spawn_spawnBoss(...args) {
-            if (typeof mainGame.spawn_spawnBoss === 'function') {
-                return mainGame.spawn_spawnBoss.call(this, ...args);
-            }
-            return null;
-        },
-        spawn_createParticle(...args) {
-            return mainGame.spawn_createParticle.call(this, ...args);
-        },
-        spawn_pushParticleWithLimit(...args) {
-            return mainGame.spawn_pushParticleWithLimit.call(this, ...args);
-        },
-        spawn_createShockwave(...args) {
-            return mainGame.spawn_createShockwave.call(this, ...args);
-        },
-        spawn_createFloatingText(...args) {
-            return mainGame.spawn_createFloatingText.call(this, ...args);
-        },
-        spawn_createExplosion(...args) {
-            return mainGame.spawn_createExplosion.call(this, ...args);
-        },
-        spawn_smallWhirlwind(...args) {
-            return mainGame.spawn_smallWhirlwind.call(this, ...args);
-        },
-        spawn_createHealWave(...args) {
-            return mainGame.spawn_createHealWave.call(this, ...args);
-        },
-        spawn_createFireWave(...args) {
-            return mainGame.spawn_createFireWave.call(this, ...args);
-        },
-        spawn_createHitFeedback() {},
-        spawn_spawnBullet(...args) {
-            return mainGame.spawn_spawnBullet.call(this, ...args);
-        },
-
-        // @section:demo_combat_bridge - 战斗逻辑转发
-        spawn_triggerCloneSpawn(...args) {
-            return mainGame.spawn_triggerCloneSpawn.call(this, ...args);
-        },
-        spawn_stormCore(...args) {
-            return mainGame.spawn_stormCore.call(this, ...args);
-        },
-        combat_wind_updateStormCores(...args) {
-            return mainGame.combat_wind_updateStormCores.call(this, ...args);
-        },
-        combat_wind_drawStormCores(...args) {
-            return mainGame.combat_wind_drawStormCores.call(this, ...args);
-        },
-        combat_damageEnemy(...args) {
-            return mainGame.combat_damageEnemy.call(this, ...args);
-        },
-        combat_lightning_triggerChain(...args) {
-            return mainGame.combat_lightning_triggerChain.call(this, ...args);
-        },
-        combat_wind_addAnchor(...args) {
-            return mainGame.combat_wind_addAnchor.call(this, ...args);
-        },
-        combat_wind_triggerSmallWhirlwindDamage(...args) {
-            return mainGame.combat_wind_triggerSmallWhirlwindDamage.call(this, ...args);
-        },
-        combat_wind_triggerMagicCircle(...args) {
-            return mainGame.combat_wind_triggerMagicCircle.call(this, ...args);
-        },
-        combat_wind_triggerButterflyCircle(...args) {
-            return mainGame.combat_wind_triggerButterflyCircle.call(this, ...args);
-        },
-        combat_wind_updateButterflyCircles(...args) {
-            return mainGame.combat_wind_updateButterflyCircles.call(this, ...args);
-        },
-        combat_wind_updateButterflyBlades(...args) {
-            return mainGame.combat_wind_updateButterflyBlades.call(this, ...args);
-        },
-        combat_flyingSword_assignTarget(...args) {
-            return mainGame.combat_flyingSword_assignTarget.call(this, ...args);
-        },
-        combat_flyingSword_addSon(...args) {
-            return mainGame.combat_flyingSword_addSon.call(this, ...args);
-        },
-        combat_laser_fire(...args) {
-            return mainGame.combat_laser_fire.call(this, ...args);
-        },
-        combat_recordDamage(...args) {
-            return mainGame.combat_recordDamage.call(this, ...args);
-        },
-        combat_reportDamage(...args) {
-            return mainGame.combat_reportDamage.call(this, ...args);
-        },
-
-        // @section:demo_charge_bridge - 充能兼容转发
-        combat_skillCharge_onHit(...args) {
-            return mainGame.combat_skillCharge_onHit.call(this, ...args);
-        },
-        combat_skillCharge_tryAward(...args) {
-            return mainGame.combat_skillCharge_tryAward.call(this, ...args);
-        },
-        combat_skillCharge_updateUI(...args) {
-            return mainGame.combat_skillCharge_updateUI.call(this, ...args);
-        },
-        combat_skillCharge_decay(...args) {
-            return mainGame.combat_skillCharge_decay.call(this, ...args);
-        },
-        combat_skillCharge_syncLegacyState(...args) {
-            return mainGame.combat_skillCharge_syncLegacyState.call(this, ...args);
-        },
-        combat_runeCharge_onHit(...args) {
-            return this.combat_skillCharge_onHit(...args);
-        },
-        combat_checkBossPhaseChange(...args) {
-            return mainGame.combat_checkBossPhaseChange.call(this, ...args);
-        },
-        combat_tryMoveEnemy(...args) {
-            return mainGame.combat_tryMoveEnemy.call(this, ...args);
-        },
-        calc_isAreaOccupied(...args) {
-            return mainGame.calc_isAreaOccupied.call(this, ...args);
+            return { left: 0, right: this.width, top: 0, bottom: this.height, width: this.width, height: this.height };
         },
         spawn_addScore() {},
         spawn_addSkillPoint() {},
-        combat_skillCharge_init(...args) {
-            return mainGame.combat_skillCharge_init.call(this, ...args);
-        },
-        combat_runeCharge_init(...args) {
-            return this.combat_skillCharge_init(...args);
-        },
+        spawn_createHitFeedback() {},
         combat_runeCharge_update() {},
-        combat_runeCharge_draw() {}
+        combat_runeCharge_draw() {},
+        combat_skillCharge_updateUI() {},
+        ui_updateUI() {},
+        ui_updateRoundDamage() {}
     };
+    // Bind simulation methods to the miniature. Main Game's bound methods always mutate the live run.
+    for (const subsystem of [spawn_system, combat_system, calc_utils]) {
+        for (const [key, fn] of Object.entries(subsystem)) {
+            if (typeof fn === 'function' && !(key in context)) context[key] = fn.bind(context);
+        }
+    }
     return context;
 }
 

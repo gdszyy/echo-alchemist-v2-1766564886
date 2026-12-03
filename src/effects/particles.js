@@ -16,9 +16,13 @@
  * 注意：本文件从 entities.js 提取，不依赖游戏逻辑（无 CONFIG、audio 依赖）。
  * 提取时间：Task 2.1
  */
+import { drawAffixCast } from '../pixel/enemy_casts.js';
+import { isPixelArtMode } from '../render/art_mode.js';
 import { Vec2, lerp } from '../utils/math_utils.js';
 import { sb as _sb } from '../utils/perf.js';
 import { pixiIsActive } from '../render/pixi_bridge.js';
+import { drawPixelImpact, drawPixelLaser, drawShotParticle } from '../pixel/shot_effects.js';
+import { drawSwordCut, drawPulseRing, drawBottleSample } from '../pixel/spell_entities.js';
 import {
     iceWave_pixiCreate, iceWave_pixiSync, iceWave_pixiDestroy,
     collectionBeam_pixiCreate, collectionBeam_pixiSync, collectionBeam_pixiDestroy,
@@ -92,6 +96,7 @@ class Particle {
         this.life = 1.0;
         this.maxLife = 1.0;
         this.turbulence = 0;
+        this.potionBottle = false;
         this.wobble = Math.random() * Math.PI * 2;
         // 复用上次设置的字段缺省值（避免读到陈旧值）
         this.scale = null;
@@ -196,6 +201,10 @@ class Particle {
         // [PixiJS 迁移] 若已绑定 WebGL Sprite，跳过 Canvas 2D 绘制
         // Sprite 的 position/alpha/rotation 由 compaction 循环同步
         if (this._pixiSprite) return;
+        if (isPixelArtMode()) {
+            if (this.potionBottle) return drawBottleSample(ctx, this);
+            return drawShotParticle(ctx, this);
+        }
         ctx.save();
         ctx.translate(this.pos.x, this.pos.y);
         
@@ -342,6 +351,7 @@ class SlashEffect {
     draw(ctx) {
         if (!this.active) return;
         // [PixiJS 迁移 · 阶段三] SlashEffect
+        if (isPixelArtMode()) return drawSwordCut(ctx, this, 'slash');
         if (pixiIsActive()) {
             if (!this._pixi) this._pixi = slashEffect_pixiCreate(this);
             if (this._pixi) { slashEffect_pixiSync(this, this._pixi); return; }
@@ -450,6 +460,7 @@ class PierceCutEffect {
     draw(ctx) {
         if (!this.active || this.life <= 0) return;
         // [PixiJS 迁移 · 阶段三] PierceCutEffect
+        if (isPixelArtMode()) return drawSwordCut(ctx, this, 'pierce');
         if (pixiIsActive()) {
             if (!this._pixi) this._pixi = pierceCutEffect_pixiCreate(this);
             if (this._pixi) { pierceCutEffect_pixiSync(this, this._pixi); return; }
@@ -688,14 +699,17 @@ class Shockwave {
         const band = 10 + 14 * (1 - t);
 
         if (this.kind === 'impact') {
+            if (isPixelArtMode()) { drawPixelImpact(ctx, this, quality); return; }
             this._drawImpact(ctx, isLow, radius, t);
             return;
         }
         if (this.kind === 'assimilation') {
+            if (isPixelArtMode()) return drawPulseRing(ctx, this, quality);
             this._drawAssimilation(ctx, isLow, radius, t);
             return;
         }
 
+        if (isPixelArtMode()) return drawPulseRing(ctx, this, quality);
         ctx.save();
         ctx.globalCompositeOperation = isLow ? 'source-over' : 'lighter';
 
@@ -1354,6 +1368,10 @@ class LaserBeam {
     draw(ctx) {
         if (this.life <= 0) return;
         // [PixiJS 迁移 · 阶段三] LaserBeam → PIXI.Graphics 多层辉光（消除 shadowBlur + lighter）
+        if (isPixelArtMode()) {
+            drawPixelLaser(ctx, this, (typeof game !== 'undefined' && game.perfQualityLevel) || 'high');
+            return;
+        }
         if (pixiIsActive()) {
             if (!this._pixi) this._pixi = laserBeam_pixiCreate();
             if (this._pixi) { laserBeam_pixiSync(this, this._pixi); return; }
@@ -4728,6 +4746,11 @@ class AffixSkillVFX {
 
     draw(ctx) {
         if (this.life <= 0) return;
+
+        if (isPixelArtMode()) {
+            drawAffixCast(ctx, this);
+            return;
+        }
 
         // PixiJS path
         if (pixiIsActive()) {

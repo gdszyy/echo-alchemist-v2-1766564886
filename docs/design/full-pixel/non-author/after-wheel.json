@@ -1,0 +1,43 @@
+{
+  "rendered": {
+    "wheel": {
+      "drawCalls": 9,
+      "gradients": 0,
+      "text": []
+    },
+    "slot-relic": {
+      "drawCalls": 1,
+      "gradients": 0,
+      "text": []
+    },
+    "slot-wheel": {
+      "drawCalls": 1,
+      "gradients": 0,
+      "text": []
+    },
+    "slot-giant": {
+      "drawCalls": 1,
+      "gradients": 0,
+      "text": []
+    }
+  },
+  "updates": 0,
+  "pxFont": true,
+  "slices": [
+    [
+      "cryo",
+      "❄️",
+      1.8849555921538759
+    ],
+    [
+      "pyro",
+      "🔥",
+      2.5132741228718345
+    ],
+    [
+      "damage",
+      "⚔️",
+      1.8849555921538759
+    ]
+  ]
+}

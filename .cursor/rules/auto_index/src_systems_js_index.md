@@ -1,9 +1,9 @@
 # src\systems.js 函数索引
 
-> 自动生成于 2026-10-07 | 总行数: 6743 | 函数数: 104 | 语言: javascript
+> 自动生成于 2026-12-03 | 总行数: 6664 | 函数数: 104 | 语言: javascript
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
-**巨型函数警告**: 本文件包含 3 个超过 200 行的函数，建议优先通过 `@section` 标记进行内部导航。
+**巨型函数警告**: 本文件包含 2 个超过 200 行的函数，建议优先通过 `@section` 标记进行内部导航。
 
 ## 函数列表
 
@@ -114,7 +114,7 @@
 | executeInstruction | method | `executeInstruction(inst)` |  |
 | addLog | method | `addLog(text, colorClass = 'text-cyan-400')` |  |
 | draw | method | `draw()` |  |
-| createCombatContext | function | `createCombatContext(mainGame, canvas)` | ⚠️ 巨型函数，见 @section 导航 |
+| createCombatContext | function | `createCombatContext(mainGame, canvas)` |  |
 
 ## 巨型函数内部节点 (@section 标记)
 
@@ -138,17 +138,6 @@
 | `@section:training_responsive_styles` | 训练场响应式布局样式 |
 | `@section:training_accessible_markup` | 训练场可达控制结构 |
 
-### createCombatContext
-
-> 定位：`grep -n '@section:节点名'` 跳转到对应节点
-
-| 节点标记 | 说明 |
-|----------|------|
-| `@section:demo_state_seed` | 演示状态初始化 |
-| `@section:demo_spawn_bridge` | 生成与Boss转发 |
-| `@section:demo_combat_bridge` | 战斗逻辑转发 |
-| `@section:demo_charge_bridge` | 充能兼容转发 |
-
 
 ## 其他 @section 标记
 
@@ -161,3 +150,4 @@
 | `@section:drawer_ui_transition` | UI 过渡动画与阶段切换触发 |
 | `@section:drawer_event_emit` | 事件总线通知与后续流程触发 |
 | `@section:ui_canvas_setup` | Canvas 尺寸与 DPI 初始化 |
+| `@section:demo_state_seed` | 演示状态初始化 |

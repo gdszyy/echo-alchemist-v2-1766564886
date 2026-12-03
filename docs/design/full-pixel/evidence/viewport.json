@@ -1,0 +1,106 @@
+{
+  "errors": [],
+  "oldSave-before": {
+    "css": [
+      390,
+      693.328125
+    ],
+    "world": [
+      390,
+      693
+    ],
+    "outside": 3,
+    "rightEdge": 442,
+    "round": 1,
+    "ammo": 3,
+    "defense": 573
+  },
+  "oldSave-after": {
+    "css": [
+      390,
+      693.328125
+    ],
+    "world": [
+      480,
+      853
+    ],
+    "outside": 0,
+    "rightEdge": 442,
+    "round": 1,
+    "ammo": 3,
+    "defense": 733
+  },
+  "newRun": {
+    "css": [
+      390,
+      693.328125
+    ],
+    "world": [
+      390,
+      693
+    ],
+    "outside": 0,
+    "rightEdge": 358.99999999999994,
+    "round": 1,
+    "ammo": 0,
+    "defense": 573
+  },
+  "rotatedGathering": {
+    "css": [
+      219.375,
+      390
+    ],
+    "world": [
+      390,
+      693
+    ],
+    "outside": 0,
+    "rightEdge": 358.99999999999994,
+    "round": 1,
+    "ammo": 0,
+    "defense": 573
+  },
+  "newSaveViewport": {
+    "width": 390,
+    "height": 693,
+    "gridTop": 65.33333333333333,
+    "defeatLine": 573
+  },
+  "threeDropX": [
+    234.69155358907815,
+    257.0610637016497,
+    279.03749262234095
+  ],
+  "combatBeforeSecondRotation": {
+    "css": [
+      219.375,
+      390
+    ],
+    "world": [
+      390,
+      693
+    ],
+    "outside": 0,
+    "rightEdge": 358.99999999999994,
+    "round": 1,
+    "ammo": 3,
+    "defense": 573
+  },
+  "combatAfterSecondRotation": {
+    "css": [
+      390,
+      693.328125
+    ],
+    "world": [
+      390,
+      693
+    ],
+    "outside": 0,
+    "rightEdge": 358.99999999999994,
+    "round": 1,
+    "ammo": 3,
+    "defense": 573
+  },
+  "preservedPegs": 60,
+  "passed": true
+}

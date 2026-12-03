@@ -1,0 +1,182 @@
+[
+  {
+    "filmPixels": [],
+    "mode": "bitmap",
+    "quality": "high",
+    "canvas": [
+      430,
+      764
+    ],
+    "scale": 1,
+    "first": {
+      "hp": 115,
+      "charges": 1,
+      "block": 20,
+      "fracture": 0,
+      "theta": 0.3805063771123649,
+      "facets": false
+    },
+    "second": {
+      "hp": 110,
+      "charges": 0,
+      "block": 11,
+      "fracture": 15,
+      "theta": 0.3805063771123649,
+      "facets": true
+    },
+    "third": {
+      "hp": 110,
+      "charges": 0,
+      "block": 0,
+      "fracture": 0,
+      "theta": 0.3805063771123649,
+      "facets": true
+    },
+    "back": 2
+  },
+  {
+    "filmPixels": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "mode": "before",
+    "quality": "high",
+    "canvas": [
+      287,
+      509
+    ],
+    "scale": 0.6674418604651163,
+    "first": {
+      "hp": 115,
+      "charges": 1,
+      "block": 20,
+      "fracture": 0,
+      "theta": 0.3805063771123649,
+      "facets": false
+    },
+    "second": {
+      "hp": 110,
+      "charges": 0,
+      "block": 11,
+      "fracture": 15,
+      "theta": 0.3805063771123649,
+      "facets": true
+    },
+    "third": {
+      "hp": 110,
+      "charges": 0,
+      "block": 0,
+      "fracture": 0,
+      "theta": 0.3805063771123649,
+      "facets": true
+    },
+    "back": 2
+  },
+  {
+    "filmPixels": [
+      0,
+      196,
+      138,
+      0
+    ],
+    "mode": "pixel",
+    "quality": "high",
+    "canvas": [
+      287,
+      509
+    ],
+    "scale": 0.6674418604651163,
+    "first": {
+      "hp": 115,
+      "charges": 1,
+      "block": 20,
+      "fracture": 0,
+      "theta": 0.3805063771123649,
+      "facets": false
+    },
+    "second": {
+      "hp": 110,
+      "charges": 0,
+      "block": 11,
+      "fracture": 15,
+      "theta": 0.3805063771123649,
+      "facets": true
+    },
+    "third": {
+      "hp": 110,
+      "charges": 0,
+      "block": 0,
+      "fracture": 0,
+      "theta": 0.3805063771123649,
+      "facets": true
+    },
+    "back": 2
+  },
+  {
+    "filmPixels": [
+      0,
+      242,
+      145,
+      0
+    ],
+    "mode": "pixel",
+    "quality": "low",
+    "canvas": [
+      287,
+      509
+    ],
+    "scale": 0.6674418604651163,
+    "first": {
+      "hp": 115,
+      "charges": 1,
+      "block": 20,
+      "fracture": 0,
+      "theta": 0.3805063771123649,
+      "facets": false
+    },
+    "second": {
+      "hp": 110,
+      "charges": 0,
+      "block": 11,
+      "fracture": 15,
+      "theta": 0.3805063771123649,
+      "facets": true
+    },
+    "third": {
+      "hp": 110,
+      "charges": 0,
+      "block": 0,
+      "fracture": 0,
+      "theta": 0.3805063771123649,
+      "facets": true
+    },
+    "back": 2
+  },
+  {
+    "mode": "training / actual launched projectile",
+    "initial": 2,
+    "oldHP": 500,
+    "traces": [
+      {
+        "from": 2,
+        "to": 1,
+        "hp": 495,
+        "flightFrames": 25,
+        "side": 1.5044012332838583
+      },
+      {
+        "from": 1,
+        "to": 0,
+        "hp": 490,
+        "flightFrames": 25,
+        "side": 1.5044012332838583
+      }
+    ],
+    "final": 0,
+    "width": 287,
+    "height": 509,
+    "scale": 0.6674418604651163
+  }
+]

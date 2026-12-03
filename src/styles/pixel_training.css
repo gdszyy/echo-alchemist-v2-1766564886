@@ -1,0 +1,50 @@
+/* Field manual and practice instruments share the combat kit's nine-slice artwork.
+   Select the instrument itself because desktop docks reparent it outside the overlay. */
+html.art-pixel .truth-category-btn,
+html.art-pixel .truth-list-btn,
+html.art-pixel :is(#train-control-panel, #train-sidebar, #train-quick-actions) :is(button, input, select),
+html.art-pixel :is(.train-attr-card, .train-skill-icon, .train-skill-cost, .train-skill-current) {
+    border-radius: 0 !important;
+    backdrop-filter: none !important;
+    filter: none !important;
+}
+html.art-pixel.px-kit-ready :is(#train-control-panel, #train-sidebar, #truth-detail-panel) {
+    border-image: var(--px-frame-panel) 3 fill / calc(3 * var(--px)) stretch !important;
+    background-color: #171c26 !important;
+}
+html.art-pixel.px-kit-ready :is(#truth-search, #train-scenario-desc, .train-skill-current, .train-attr-card),
+html.art-pixel.px-kit-ready #train-control-panel :is(input, select) {
+    border-image: var(--px-frame-inset) 3 fill / calc(2 * var(--px)) stretch !important;
+    background-color: #10151f !important;
+    color: #d4dae0;
+}
+html.art-pixel.px-kit-ready :is(.truth-category-btn, .truth-list-btn, .train-tab-btn, .train-scat-btn, .train-scenario-btn, .train-skill-card) {
+    border-image: var(--px-frame-panel) 3 fill / calc(2 * var(--px)) stretch !important;
+    background-color: #202634 !important;
+    box-shadow: none !important;
+}
+html.art-pixel.px-kit-ready :is(.truth-category-btn, .truth-list-btn, .train-tab-btn, .train-scat-btn, .train-scenario-btn, .train-skill-card):is(.active, [aria-current="true"]) {
+    border-image: var(--px-frame-panel-trim) 4 fill / calc(3 * var(--px)) stretch !important;
+    background-color: #353025 !important;
+    color: #fde9a6 !important;
+}
+html.art-pixel .truth-list-btn[aria-current="true"] .truth-list-icon,
+html.art-pixel .train-scenario-btn.active .train-scenario-icon {
+    background-color: #49391f;
+    box-shadow: inset 0 -2px #d29c2a;
+}
+html.art-pixel.px-kit-ready :is(.train-demo-btn, .train-reset-btn, .train-skill-action, #truth-entry-action, .truth-demo-reset, #train-toggle-main),
+html.art-pixel.px-kit-ready #train-quick-actions > button {
+    border-image: var(--px-frame-button) 3 fill / calc(3 * var(--px)) stretch !important;
+    background-color: #282f3b !important;
+}
+html.art-pixel :is(#truth-demo-canvas, .truth-list-icon img, #truth-item-icon img, .train-scenario-icon img) {
+    image-rendering: pixelated;
+}
+html.art-pixel .train-scenario-icon img { width: 1.5em; height: 1.5em; object-fit: contain; }
+html.art-pixel #truth-content > :first-child { background: #182330 !important; }
+html.art-pixel #truth-demo-log { text-shadow: 1px 1px #0c0a14; }
+html.art-pixel :is(#phase-truth-book, #train-control-panel, #train-sidebar, #train-quick-actions) :is(button, input, select):focus-visible {
+    outline: 2px solid #efc75a !important;
+    outline-offset: -3px;
+}

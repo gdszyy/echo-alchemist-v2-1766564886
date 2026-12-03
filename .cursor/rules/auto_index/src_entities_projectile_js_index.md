@@ -1,6 +1,6 @@
 # src\entities\projectile.js 函数索引
 
-> 自动生成于 2026-10-07 | 总行数: 1964 | 函数数: 20 | 语言: javascript
+> 自动生成于 2026-12-03 | 总行数: 1967 | 函数数: 20 | 语言: javascript
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 **巨型函数警告**: 本文件包含 1 个超过 200 行的函数，建议优先通过 `@section` 标记进行内部导航。
@@ -25,10 +25,10 @@
 | destroy | method | `destroy(spawnCallback)` |  |
 | stickToEnemy | method | `stickToEnemy(enemy)` |  |
 | handleFlyingSwordFinish | method | `handleFlyingSwordFinish(host, game, isBottomExit = false)` |  |
-| draw | method | `draw(ctx)` |  |
-| _syncBulletGlow | method | `_syncBulletGlow()` |  |
-| _drawTrail | method | `_drawTrail(ctx)` |  |
-| _drawTrailV2 | method | `_drawTrailV2()` |  |
+| draw | method | `draw(ctx, entityShiftX = 0, entityShiftY = 0)` |  |
+| _syncBulletGlow | method | `_syncBulletGlow(entityShiftX, entityShiftY)` |  |
+| _drawTrail | method | `_drawTrail(ctx, entityShiftX, entityShiftY)` |  |
+| _drawTrailV2 | method | `_drawTrailV2(entityShiftX = 0, entityShiftY = 0)` |  |
 | _resolveTrailColor | method | `_resolveTrailColor(cfg)` |  |
 | _drawTrailCanvas2D | method | `_drawTrailCanvas2D(ctx, perfQuality)` |  |
 

@@ -13,6 +13,7 @@ const port = String(process.env.PORT || (onRailway ? 8080 : 3002));
 console.log(`[start_server] serving . on port ${port}${process.env.PORT ? ' (PORT)' : onRailway ? ' (Railway default)' : ' (local default)'}`);
 const child = spawn('npx', ['serve', '.', '-l', port], {
     stdio: 'inherit',
+    env: { ...process.env, NO_UPDATE_CHECK: '1' },
     shell: process.platform === 'win32', // Windows 上 npx 是 .cmd，需要经 shell 启动
 });
 

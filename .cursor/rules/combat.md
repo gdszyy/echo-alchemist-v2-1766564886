@@ -17,6 +17,8 @@ globs: ["src/combat/**/*", "src/combat_system.js"]
 
 ## 2. 核心数据模型 / API 接口
 
+像素模式下，药瓶沿抛物线占用既有残影粒子的一个名额。法球和塔在自身运行时的更新入口投影到主画布。瓶即时碎裂，法球抵达后释放，主动塔与死亡塔继续按各自的生命与时钟触发。风刃颜色消费实际属性，风暴核心进度消费能量，三档实测见[飞剑与药剂帧](../../docs/design/full-pixel/projectiles.md)。
+
 ### 2.1 弹药配方（Recipe）
 
 弹药配方是战斗系统的核心数据结构，由 `calc_compileCollectionToRecipe()` 从收集阶段的属性列表编译生成：

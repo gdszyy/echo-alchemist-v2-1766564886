@@ -1,7 +1,7 @@
 /**
  * src/pixel/enemy_render.js — 像素模式下的敌人绘制（替代 Enemy.draw 的位图/矢量路径）
  *
- * 本体：enemy_sprites.js 的程序化磨石精灵（原型轮廓 + 机制核心；精英黄铜扣带；首领冠饰）。
+ * 本体：普通及精英基底、八位首领的专属合金轮廓、随从与释放端口。
  * 动态：全部整像素——待机 1px 起伏、受击白闪 + 1px 抖动、预警抖动、跳跃整像素抬升 + 像素阴影。
  * 状态覆层：冻结（冰色抖动罩 + 冰壳描边）、过热（橙色描边闪烁 + 火星）、剧毒（绿色滴落）、
  *           低血（<30% 裂纹）。
@@ -14,9 +14,12 @@
  * @module pixel/enemy_render
  */
 import { RAMPS, INK, UI } from './palette.js';
-import { getEnemySprite, BOSS_RAMP, hasEnemyArchetype } from './enemy_sprites.js';
+import { getEnemySprite, hasEnemyArchetype } from './enemy_sprites.js';
 import { getIcon, getAffixIcon, AFFIX_STYLE } from './icons.js';
 import { getPixelTextCanvas } from './pixel_font.js';
+import { drawDefenseContacts } from './enemy_defenses.js';
+import { drawEquipment } from './enemy_abilities.js';
+import { getRetinueSprite } from './enemy_retinue.js';
 import { hash2 } from './raster.js';
 
 const _silhouette = new WeakMap();
@@ -68,14 +71,8 @@ function frostOverlay(sprite) {
 function archetypeOf(enemy) {
     if (enemy.type === 'boss') return 'boss';
     if (enemy.baseArchetype && hasEnemyArchetype(enemy.baseArchetype)) return enemy.baseArchetype;
-    if (enemy.isElite) return 'eliteGolem';
+    if (enemy.type === 'elite' || enemy.isElite) return 'eliteGolem';
     return 'residue';
-}
-
-function bossTheme(enemy) {
-    const id = String(enemy.bossType || enemy.bossId || '').toLowerCase();
-    for (const k of Object.keys(BOSS_RAMP)) if (id.includes(k)) return BOSS_RAMP[k];
-    return 'blood';
 }
 
 function digits(g, text, x, y, color, font = '5x7', align = 'left') {
@@ -100,18 +97,18 @@ function defenseItems(enemy) {
     const layers = Math.max(0, Math.floor(enemy.shieldCharges || 0));
     if (layers > 0) {
         const phase = affixes.includes('phaseShield');
-        items.push({ icon: 'hex', ramp: phase ? (enemy.phaseShieldDisabledThisTurn ? 'slate' : 'arcane') : 'ice', value: layers });
+        items.push({ kind: phase ? 'phaseShield' : 'shield', icon: 'hex', ramp: phase ? (enemy.phaseShieldDisabledThisTurn ? 'slate' : 'arcane') : 'ice', value: layers });
     }
-    if ((enemy.radiantAegis || 0) > 0 && !enemy.radiantAegisBroken) items.push({ icon: 'hex', ramp: 'brass', value: enemy.radiantAegis });
-    if ((enemy.energyArmorShield || 0) > 0) items.push({ icon: 'shield', ramp: 'volt', value: enemy.energyArmorShield });
-    if ((enemy.livingArmorHp || 0) > 0 && !enemy.livingArmorBroken) items.push({ icon: 'shield', ramp: 'venom', value: enemy.livingArmorHp });
-    if ((enemy.wardBarrier || 0) > 0) items.push({ icon: 'slant', ramp: 'cyan', value: enemy.wardBarrier });
+    if ((enemy.radiantAegis || 0) > 0 && !enemy.radiantAegisBroken) items.push({ kind: 'radiantAegis', icon: 'hex', ramp: 'brass', value: enemy.radiantAegis });
+    if ((enemy.energyArmorShield || 0) > 0) items.push({ kind: 'energyArmor', icon: 'shield', ramp: 'volt', value: enemy.energyArmorShield });
+    if ((enemy.livingArmorHp || 0) > 0 && !enemy.livingArmorBroken) items.push({ kind: 'livingArmor', icon: 'shield', ramp: 'venom', value: enemy.livingArmorHp });
+    if ((enemy.wardBarrier || 0) > 0) items.push({ kind: 'deflectionWard', icon: 'slant', ramp: 'cyan', value: enemy.wardBarrier });
     return items;
 }
 
 const BASE_ONLY = new Set(['heavyArmor', 'deflectionWard', 'echoRelay', 'prism', 'hive', 'siege', 'carrier', 'gravityWell']);
 
-function sideIcons(enemy) {
+function sideIcons(enemy, defenses) {
     const out = [];
     const t = enemy.temp || 0;
     if (t >= 24) out.push(getIcon('flame', 'fire', { dim: t < 34 }));
@@ -119,6 +116,8 @@ function sideIcons(enemy) {
     if ((enemy.venomStacks || 0) > 0) out.push({ icon: getIcon('drop', 'venom'), n: enemy.venomStacks });
     for (const a of enemy.affixes || []) {
         if (BASE_ONLY.has(a) || !AFFIX_STYLE[a]) continue;
+        if (defenses.some(item => item.kind === a)) continue;
+        if (a === 'runeBearer' || a === 'adaptiveRune') continue;
         const ic = getAffixIcon(a);
         if (ic) out.push(ic);
     }
@@ -142,7 +141,11 @@ export function pxDrawEnemy(ctx, enemy) {
     const cx = m.a * cxL + m.c * cyL + m.e;
     const cy = m.b * cxL + m.d * cyL + m.f;
     const wA = Math.max(8, Math.round((enemy.width - 2) * s));
-    const hA = Math.max(8, Math.round((enemy.height - 2) * s));
+    const isWheel = enemy.type === 'boss' && enemy.bossType === 'ouroboros';
+    const wheelRadius = enemy.collisionData?.radius || enemy.width * 0.4;
+    const wheelThickness = enemy.collisionData?.thickness || enemy.height * 0.2;
+    const hA = isWheel ? Math.round((wheelRadius * 2 + wheelThickness) * s) + 4
+        : Math.max(8, Math.round((enemy.height - 2) * s));
     const now = performance.now();
     const seed = Math.floor((enemy.visualSeed || 0.37) * 9973);
 
@@ -164,8 +167,10 @@ export function pxDrawEnemy(ctx, enemy) {
     }
 
     const arch = archetypeOf(enemy);
-    const theme = arch === 'boss' ? bossTheme(enemy) : undefined;
-    const sprite = getEnemySprite({ archetype: arch, w: wA, h: hA, elite: !!enemy.isElite, seed, theme });
+    const elite = enemy.type === 'elite' || !!enemy.isElite;
+    const theme = enemy.bossType || enemy.bossId;
+    const sprite = getRetinueSprite(enemy, wA, hA, seed)
+        || getEnemySprite({ archetype: arch, w: wA, h: hA, elite, seed, theme });
     const bx = Math.round(cx - wA / 2) + dx;
     const by = Math.round(cy - hA / 2) + dy - lift;
 
@@ -227,9 +232,12 @@ export function pxDrawEnemy(ctx, enemy) {
         }
     }
     // 受击白闪（前 2 帧）
-    if (enemy.hitTimer > 0 && (enemy.hitTimer > (enemy._hitFlashFrames || 8) - 3)) {
+    const shieldInterception = enemy.shieldHitTimer > 0 || enemy._wardBlockTimer > 0
+        || enemy._phaseShieldBlockTimer > 0 || enemy._radiantAegisPulseTimer > 0
+        || enemy._livingArmorHitTimer > 0 || enemy._energyArmorBlockTimer > 0;
+    if (!shieldInterception && enemy.hitTimer > 0 && (enemy.hitTimer > (enemy._hitFlashFrames || 8) - 3)) {
         ctx.drawImage(silhouette(sprite, '#ffffff'), bx, by);
-    } else if (enemy._hitImpact > 0.25) {
+    } else if (!shieldInterception && enemy._hitImpact > 0.25) {
         ctx.globalAlpha = alpha * 0.6;
         ctx.drawImage(silhouette(sprite, '#ffffff'), bx, by);
         ctx.globalAlpha = alpha;
@@ -241,30 +249,38 @@ export function pxDrawEnemy(ctx, enemy) {
         ctx.globalAlpha = alpha;
     }
 
+    const quality = globalThis.window?.game?.perfQualityLevel || 'high';
+    drawEquipment(ctx, enemy, bx, by, wA, hA, frozen ? 0 : now, quality, s);
+    drawDefenseContacts(ctx, enemy, bx, by, wA, hA, quality);
+
     // ── 读数 ──
     if ((enemy.displayHp || 0) > 0) {
         const hpTxt = fmt(enemy.displayHp);
         const dropping = (enemy.displayHp - enemy.hp) > 0.5;
-        const hpY = by + hA - 9;
+        const elevated = enemy.baseArchetype === 'carrier' || isWheel;
+        const hpY = elevated ? by + Math.round(hA * (isWheel ? .5 : .30)) - 4 : by + hA - (elite || enemy.type === 'boss' ? 13 : 9);
         digits(ctx, hpTxt, Math.round(cx) + dx, hpY, dropping ? RAMPS.blood[5] : UI.textMain, '5x7', 'center');
-        if (enemy.isElite || enemy.type === 'boss') {
-            const barW = wA - 8;
+        if (elite || enemy.type === 'boss') {
+            const barW = elevated ? Math.round(wA * .38) : wA - 8;
+            const barX = bx + ((wA - barW) >> 1);
+            const barY = elevated ? hpY + 9 : by + hA - 2;
             const bw = Math.max(0, Math.round(barW * Math.max(0, Math.min(1, hpRatio))));
             ctx.fillStyle = INK;
-            ctx.fillRect(bx + 4, by + hA - 2, barW, 2);
+            ctx.fillRect(barX, barY, barW, 2);
             ctx.fillStyle = enemy.type === 'boss' ? RAMPS.blood[4] : RAMPS.brass[4];
-            ctx.fillRect(bx + 4, by + hA - 2, bw, 2);
+            ctx.fillRect(barX, barY, bw, 2);
         }
     }
     // 左上：防御
     let ly = by + 2;
-    defenseItems(enemy).slice(0, 2).forEach((it) => {
+    const defenses = defenseItems(enemy).slice(0, 2);
+    defenses.forEach((it) => {
         ctx.drawImage(getIcon(it.icon, it.ramp), bx + 1, ly);
         digits(ctx, fmt(it.value), bx + 10, ly + 2, RAMPS[it.ramp][RAMPS[it.ramp].length - 1], '3x5');
         ly += 10;
     });
     // 右侧列：状态 + 词条
-    const side = sideIcons(enemy);
+    const side = sideIcons(enemy, defenses);
     const maxSide = Math.max(1, Math.floor((hA - 12) / 10));
     side.slice(0, maxSide).forEach((it, i) => {
         const iy = by + 2 + i * 10;

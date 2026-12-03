@@ -854,6 +854,10 @@ export function pixiTick(shakeX, shakeY) {
 export function pixiResize(w, h) {
     if (!_active || !pixiApp) return;
     pixiApp.renderer.resize(w, h);
+    // autoDensity writes logical dimensions to the inline CSS size. Present
+    // the overlay on the same responsive rectangle as the world canvas.
+    pixiApp.view.style.width = '100%';
+    pixiApp.view.style.height = '100%';
 }
 
 /**

@@ -1,0 +1,232 @@
+{
+  "build": "bitmap",
+  "actions": [
+    "#meta-continue-btn",
+    ".combat-cycle-ammo",
+    ".combat-cycle-ammo",
+    ".combat-cycle-ammo",
+    ".combat-cycle-ammo",
+    [
+      "aim",
+      0.5701,
+      0.2419
+    ]
+  ],
+  "pageErrors": [],
+  "entryMagazine": [
+    {
+      "type": "normal",
+      "damage": 13,
+      "bounce": 2,
+      "pierce": 0,
+      "cryo": 0,
+      "pyro": 0,
+      "multicast": 3,
+      "scatter": 0
+    },
+    {
+      "type": "normal",
+      "damage": 13,
+      "bounce": 0,
+      "pierce": 0,
+      "cryo": 0,
+      "pyro": 0,
+      "multicast": 1,
+      "scatter": 0
+    },
+    {
+      "type": "normal",
+      "damage": 13,
+      "bounce": 2,
+      "pierce": 0,
+      "cryo": 0,
+      "pyro": 0,
+      "multicast": 1,
+      "scatter": 0
+    }
+  ],
+  "entryEnemies": [
+    {
+      "x": 408.3333333333333,
+      "y": 71.66666666666666,
+      "base": "normal",
+      "hp": 7
+    },
+    {
+      "x": 273.6666666666667,
+      "y": 71.66666666666666,
+      "base": "normal",
+      "hp": 9
+    },
+    {
+      "x": 206.33333333333331,
+      "y": 139,
+      "base": "normal",
+      "hp": 7
+    },
+    {
+      "x": 408.3333333333333,
+      "y": 139,
+      "base": "normal",
+      "hp": 10
+    },
+    {
+      "x": 139,
+      "y": 139,
+      "base": "normal",
+      "hp": 10
+    },
+    {
+      "x": 139,
+      "y": 206.33333333333331,
+      "base": "normal",
+      "hp": 8
+    },
+    {
+      "x": 273.6666666666667,
+      "y": 206.33333333333331,
+      "base": "normal",
+      "hp": 9
+    },
+    {
+      "x": 408.3333333333333,
+      "y": 206.33333333333331,
+      "base": "normal",
+      "hp": 8
+    },
+    {
+      "x": 206.33333333333331,
+      "y": 206.33333333333331,
+      "base": "normal",
+      "hp": 8
+    },
+    {
+      "x": 341,
+      "y": 206.33333333333331,
+      "base": "normal",
+      "hp": 8
+    }
+  ],
+  "checkpoint": {
+    "schema": "echo-alchemist-run-state",
+    "version": 2,
+    "round": 1,
+    "resumePoint": "combat_idle"
+  },
+  "loadedMagazine": [
+    {
+      "type": "normal",
+      "damage": 13,
+      "bounce": 0,
+      "pierce": 0,
+      "cryo": 0,
+      "pyro": 0,
+      "multicast": 1,
+      "scatter": 0
+    },
+    {
+      "type": "normal",
+      "damage": 13,
+      "bounce": 2,
+      "pierce": 0,
+      "cryo": 0,
+      "pyro": 0,
+      "multicast": 1,
+      "scatter": 0
+    },
+    {
+      "type": "normal",
+      "damage": 13,
+      "bounce": 2,
+      "pierce": 0,
+      "cryo": 0,
+      "pyro": 0,
+      "multicast": 3,
+      "scatter": 0
+    }
+  ],
+  "controlLabel": "换弹，装入下一发：基础弹 · ⤴️2 x2，基础伤害 13",
+  "firstShot": {
+    "damage": 13,
+    "bounce": 0,
+    "pierce": 0,
+    "cryo": 0,
+    "pyro": 0,
+    "multicast": 1,
+    "scatter": 0,
+    "shotId": 1796269043526.3196
+  },
+  "afterFirstShot": [
+    {
+      "type": "normal",
+      "damage": 13,
+      "bounce": 2,
+      "pierce": 0,
+      "cryo": 0,
+      "pyro": 0,
+      "multicast": 1,
+      "scatter": 0
+    },
+    {
+      "type": "normal",
+      "damage": 13,
+      "bounce": 2,
+      "pierce": 0,
+      "cryo": 0,
+      "pyro": 0,
+      "multicast": 3,
+      "scatter": 0
+    }
+  ],
+  "afterImpactEnemies": [
+    {
+      "x": 408.3333333333333,
+      "y": 71.66666666666666,
+      "base": "normal",
+      "hp": 7
+    },
+    {
+      "x": 206.33333333333331,
+      "y": 139,
+      "base": "normal",
+      "hp": 7
+    },
+    {
+      "x": 408.3333333333333,
+      "y": 139,
+      "base": "normal",
+      "hp": 10
+    },
+    {
+      "x": 139,
+      "y": 139,
+      "base": "normal",
+      "hp": 10
+    },
+    {
+      "x": 139,
+      "y": 206.33333333333331,
+      "base": "normal",
+      "hp": 8
+    },
+    {
+      "x": 408.3333333333333,
+      "y": 206.33333333333331,
+      "base": "normal",
+      "hp": 8
+    },
+    {
+      "x": 206.33333333333331,
+      "y": 206.33333333333331,
+      "base": "normal",
+      "hp": 8
+    },
+    {
+      "x": 341,
+      "y": 206.33333333333331,
+      "base": "normal",
+      "hp": 8
+    }
+  ],
+  "passed": true
+}

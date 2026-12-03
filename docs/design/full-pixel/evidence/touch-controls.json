@@ -1,0 +1,50 @@
+[
+  {
+    "id": "pause",
+    "w": 44,
+    "h": 44,
+    "hit": true
+  },
+  {
+    "id": "speed",
+    "w": 44,
+    "h": 44,
+    "hit": true
+  },
+  {
+    "id": "cycleAmmo",
+    "w": 158,
+    "h": 60,
+    "hit": true
+  },
+  {
+    "id": "skill0",
+    "w": 32,
+    "h": 32,
+    "hit": true
+  },
+  {
+    "id": "skill1",
+    "w": 32,
+    "h": 32,
+    "hit": true
+  },
+  {
+    "id": "runes",
+    "w": 25,
+    "h": 29,
+    "hit": true
+  },
+  {
+    "id": "stats",
+    "w": 25,
+    "h": 29,
+    "hit": true
+  },
+  {
+    "id": "skilledit",
+    "w": 25,
+    "h": 29,
+    "hit": true
+  }
+]

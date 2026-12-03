@@ -91,8 +91,6 @@ def rewrite_value(value, used):
         if idx < 0 or url.startswith('data:'):
             return m.group(0)
         rel = url[idx + len('assets/'):].split('?')[0].split('#')[0]
-        if rel.lower().endswith('.svg'):
-            return m.group(0)  # 矢量线稿（药剂炼成面板的示意图）保留原样：功能性图形，不是旧位图材质
         changed = True
         used.add(rel)
         return f'var(--pxa-{slug(rel)}, none)'

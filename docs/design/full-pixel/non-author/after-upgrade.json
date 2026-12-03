@@ -1,0 +1,62 @@
+{
+  "port": 7384,
+  "reference": {
+    "/src/styles/pixel_assets.css": [
+      "6c7d5f2a7997",
+      "5d877090eb9e"
+    ],
+    "/src/styles/bitmap_ui.css": [
+      "ddf3ea451a55",
+      "2913fd616884"
+    ],
+    "/src/styles/pixel_theme.css": [
+      "5aedf2ab4f7c",
+      "eb6616093610"
+    ]
+  },
+  "oldController": "http://127.0.0.1:7384/sw.js",
+  "first": {
+    "css": {
+      "/src/styles/bitmap_ui.css": {
+        "hash": "2913fd616884",
+        "url": "http://127.0.0.1:7384/src/styles/bitmap_ui.css?v=20261203-full-pixel",
+        "fromSW": true
+      },
+      "/src/styles/pixel_theme.css": {
+        "hash": "eb6616093610",
+        "url": "http://127.0.0.1:7384/src/styles/pixel_theme.css?v=20261203-full-pixel",
+        "fromSW": true
+      },
+      "/src/styles/pixel_assets.css": {
+        "hash": "5d877090eb9e",
+        "url": "http://127.0.0.1:7384/src/styles/pixel_assets.css?v=20261203-full-pixel",
+        "fromSW": true
+      }
+    },
+    "errors": [],
+    "phase": "meta",
+    "version": "20261203-full-pixel"
+  },
+  "second": {
+    "css": {
+      "/src/styles/bitmap_ui.css": {
+        "hash": "2913fd616884",
+        "url": "http://127.0.0.1:7384/src/styles/bitmap_ui.css?v=20261203-full-pixel",
+        "fromSW": true
+      },
+      "/src/styles/pixel_theme.css": {
+        "hash": "eb6616093610",
+        "url": "http://127.0.0.1:7384/src/styles/pixel_theme.css?v=20261203-full-pixel",
+        "fromSW": true
+      },
+      "/src/styles/pixel_assets.css": {
+        "hash": "5d877090eb9e",
+        "url": "http://127.0.0.1:7384/src/styles/pixel_assets.css?v=20261203-full-pixel",
+        "fromSW": true
+      }
+    },
+    "errors": [],
+    "phase": "meta",
+    "version": "20261203-full-pixel"
+  }
+}

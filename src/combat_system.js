@@ -21,6 +21,7 @@ import { DamageCalc } from './combat/damage_calc.js';
 import { CollisionSystem } from './combat/collision.js';
 import { getUiBitmap, DEFENSE_ICON_MAP } from './bitmap_icons.js';
 import { normalizePotionNode, validatePotionSpellTree } from './potion_nesting.js';
+import { drawPotionOrb, drawPotionTower, drawWindCircle, drawWindBlade, drawStormCore } from './pixel/spell_entities.js';
 
 export const combat_system = {
 // [已迁移至 src/combat/damage_calc.js] combat_calculatePlayerExpectedDamage
@@ -208,6 +209,7 @@ export const combat_system = {
     },
 
     combat_emitPotionArcingTrail(profile, origin, point, color, targetMode) {
+        let bottleSample = null;
         const budget = this.combat_getPotionVfxBudget(targetMode);
         const styleLift = profile.spellType === 'construct' ? 0.24 : (profile.spellType === 'status' ? 0.42 : 0.34);
         const arcLift = Math.min(140, Math.max(34, Math.abs(origin.y - point.y) * styleLift));
@@ -222,13 +224,15 @@ export const combat_system = {
             const dx = point.x - origin.x;
             const dy = point.y - origin.y;
             const len = Math.max(1, Math.hypot(dx, dy));
-            this.combat_spawnPotionVfxParticle(x, y, color, profile.trailMode, {
+            const particle = this.combat_spawnPotionVfxParticle(x, y, color, profile.trailMode, {
                 vx: (dx / len) * (0.55 + t * 0.65) + (Math.random() - 0.5) * 0.35,
                 vy: (dy / len) * (0.55 + t * 0.65) - 0.45 + (Math.random() - 0.5) * 0.25,
                 sizeMult: 0.7 + t * 0.55,
                 drag: profile.spellType === 'status' ? 0.94 : undefined,
             });
+            if (i === Math.floor(budget.trailCount / 2)) bottleSample = particle;
         }
+        return bottleSample;
     },
 
     combat_emitPotionTargetAccents(profile, targets, color, targetMode) {
@@ -462,7 +466,8 @@ export const combat_system = {
             });
         }
 
-        this.combat_emitPotionArcingTrail(profile, origin, point, color, targetMode);
+        const bottleSample = this.combat_emitPotionArcingTrail(profile, origin, point, color, targetMode);
+        if (this.pixelArtMode && bottleSample) bottleSample.potionBottle = true;
         this.combat_playPotionShatterVFX(profile, targets, { point, origin, color, radius, intensity, targetMode });
         this.combat_emitPotionTargetAccents(profile, targets, color, targetMode);
 
@@ -932,7 +937,9 @@ export const combat_system = {
             .filter(point => point.life > 0)
             .slice(-8);
 
-        if (ctx && typeof ctx.save === 'function') {
+        if (ctx && this.pixelArtMode) {
+            drawPotionOrb(ctx, carrier);
+        } else if (ctx && typeof ctx.save === 'function') {
             ctx.save();
             ctx.globalAlpha = 0.78;
             ctx.strokeStyle = carrier.color;
@@ -1202,7 +1209,9 @@ export const combat_system = {
             tower.pulseTimer = tower.pulseInterval;
         }
 
-        if (ctx && tower.active && typeof ctx.save === 'function') {
+        if (ctx && this.pixelArtMode && tower.active) {
+            drawPotionTower(ctx, tower);
+        } else if (ctx && tower.active && typeof ctx.save === 'function') {
             const x = tower.pos.x;
             const baseY = tower.pos.y;
             const topY = baseY - tower.height;
@@ -2702,7 +2711,7 @@ export const combat_system = {
         // 5. 计算伤害冷却（使用配置参数，根据multicast减少冷却）
         const cfg = CONFIG.wind_system.butterfly;
         // 冷却帧数随multicast增加而减少
-        const cooldown = Math.max(cfg.minCooldown, Math.floor(cfg.baseCooldown-bulletConfig.scatter));
+        const cooldown = Math.max(cfg.minCooldown, Math.floor(cfg.baseCooldown - (bulletConfig.scatter || 0)));
         
         // 6. 计算风刃数量（1 + multicast）
         const bladeCount = 1 + multicast;
@@ -2878,6 +2887,7 @@ export const combat_system = {
         
         this.butterflyCircles.forEach(bc => {
             if (bc.startAnim > 0) {
+                if (this.pixelArtMode) return drawWindCircle(ctx, bc);
                 const progress = 1 - bc.startAnim / 60;
                 const alpha = Math.sin(progress * Math.PI) * 0.6;
                 
@@ -2920,6 +2930,7 @@ export const combat_system = {
         if (!this.butterflyBlades) return;
         
         this.butterflyBlades.forEach(blade => {
+            if (this.pixelArtMode) return drawWindBlade(ctx, blade);
             // 1. 绘制辅助风粒子流（龙卷风气流感）
             const particleCount = 6;
             for (let i = 0; i < particleCount; i++) {
@@ -3209,6 +3220,7 @@ export const combat_system = {
     combat_wind_drawStormCores(ctx) {
         if (!this.stormCores) return;
         this.stormCores.forEach(core => {
+            if (this.pixelArtMode) return drawStormCore(ctx, core);
             ctx.save();
             ctx.translate(core.pos.x, core.pos.y);
             

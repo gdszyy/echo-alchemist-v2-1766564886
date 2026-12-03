@@ -38,7 +38,9 @@ import { SoundManager, audio, _setAudioInstance } from './audio.js';
 import { MusicEngine } from './music_engine.js';
 
 // clip_pack 属于可选运行时增强。缺失时必须保留 legacy 音乐并允许核心游戏启动。
+import { localAudioEnabled } from './render/local_audio.js';
 async function loadClipPacks() {
+    if (!localAudioEnabled()) return false;
     try {
         const loader = await import('./music_clip_packs.js');
         return typeof loader.loadClipPacks === 'function' ? await loader.loadClipPacks() : false;
@@ -442,7 +444,6 @@ class Game {
             this._onWindowResize = () => {
                 this.ui_updatePCLayout();
                 this.sys_resize();
-                if (this.phase === 'gathering') this.phase_gathering_initPachinko();
             };
             window.addEventListener('resize', this._onWindowResize);
         }
@@ -450,7 +451,8 @@ class Game {
         // 确保页面首次渲染后（CSS aspect-ratio 计算完成）canvas 尺寸能被正确设置。
         if (!this._resizeObserver) {
             this._resizeObserver = new ResizeObserver(() => {
-                if (this.width !== Math.round(document.getElementById('game-container').getBoundingClientRect().width)) {
+                const rect = document.getElementById('game-container').getBoundingClientRect();
+                if (this._displayWidth !== Math.round(rect.width) || this._displayHeight !== Math.round(rect.height)) {
                     this.sys_resize();
                 }
             });

@@ -9,6 +9,9 @@
  * 生成结果按 (archetype, 尺寸, tier, seed%VARIANTS) 缓存。
  * @module pixel/enemy_sprites
  */
+import { carveArchetype } from './archetype_carvings.js';
+import { buildBoss as boss, BOSS_RAMP } from './boss_sprites.js';
+export { BOSS_RAMP };
 import { RAMPS } from './palette.js';
 import { Raster, hash2 } from './raster.js';
 import {
@@ -191,7 +194,7 @@ function maw(w, h, seed) {
 function deflector(w, h, seed) {
     // 低矮楔形盾石，前缘（上沿）青蓝偏折薄膜
     const r = new Raster(w, h);
-    const top = Math.round(h * 0.3);
+    const top = Math.max(1, Math.round(h * 0.05));
     const mask = maskFromShapes(w, h, [{ poly: [[2, h - 2], [2, top + 4], [Math.round(w * 0.3), top], [w - Math.round(w * 0.3), top], [w - 3, top + 4], [w - 3, h - 2]] }]);
     chipEdges(mask, seed, 0.05);
     finish(r, mask, seed);
@@ -213,7 +216,7 @@ function echoSpire(w, h, seed) {
     const cw = Math.round(w * 0.62);
     const x0 = ((w - cw) / 2) | 0;
     const mask = maskFromShapes(w, h, [
-        { poly: chamferRect(x0, Math.round(h * 0.12), cw, Math.round(h * 0.86), 3) },
+        { poly: [[w >> 1, 1], [x0 + cw, h * 0.20], [x0 + cw + 1, h - 3], [x0 - 1, h - 3], [x0, h * 0.20]] },
         { poly: chamferRect(x0 - 2, h - Math.round(h * 0.14) - 2, cw + 4, Math.round(h * 0.14), 2) },
     ]);
     chipEdges(mask, seed, 0.05);
@@ -237,7 +240,7 @@ function prism(w, h, seed) {
     const r = new Raster(w, h);
     const cx = (w / 2) | 0;
     const pw = Math.round(w * 0.42);
-    const pts = [[cx, 1], [cx + pw, Math.round(h * 0.1)], [cx + pw, h - Math.round(h * 0.1)], [cx, h - 2], [cx - pw, h - Math.round(h * 0.1)], [cx - pw, Math.round(h * 0.1)]];
+    const pts = [[cx, 1], [cx + pw, h >> 1], [cx, h - 2], [cx - pw, h >> 1]];
     const mask = maskFromShapes(w, h, [{ poly: pts }]);
     finish(r, mask, seed, 3);
     // 右切面压暗一级
@@ -355,47 +358,6 @@ function gravityWell(w, h, seed) {
     return r;
 }
 
-/** 首领主题色阶（P4 再换专属造型；先用统一的大型磨石 + 主题核心 + 冠饰） */
-export const BOSS_RAMP = Object.freeze({
-    ignis: 'fire', glacies: 'ice', mikro: 'cyan', devourer: 'blood',
-    viridis: 'venom', tesla: 'volt', chimera: 'arcane', ouroboros: 'rose',
-});
-
-function boss(w, h, seed, _elite, theme = 'blood') {
-    const r = new Raster(w, h);
-    const crownH = Math.max(4, Math.round(h * 0.14));
-    const body = chamferRect(1, crownH, w - 3, h - crownH - 2, Math.round(Math.min(w, h) * 0.18));
-    // 冠饰：三根尖角
-    const horns = [0.2, 0.5, 0.8].map((fx, i) => {
-        const cx = Math.round(w * fx);
-        const hw = i === 1 ? 5 : 4;
-        return { poly: [[cx - hw, crownH + 2], [cx, 1 + (i === 1 ? 0 : 2)], [cx + hw, crownH + 2]] };
-    });
-    const mask = maskFromShapes(w, h, [{ poly: body }, ...horns]);
-    chipEdges(mask, seed, 0.04);
-    shadeStone(r, mask, { ramp: 'stone', base: 2, seed, bevel: 1, cluster: 8 });
-    // 主题刻线 + 黄铜冠带
-    const T = RAMPS[theme] || RAMPS.blood;
-    brassBar(r, 3, crownH + 2, w - 7, 2);
-    for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * Math.PI * 2 + 0.3;
-        const cx = w >> 1;
-        const cy = Math.round(h * 0.56);
-        const rr = Math.round(Math.min(w, h) * 0.34);
-        r.line(cx, cy, Math.round(cx + Math.cos(a) * rr), Math.round(cy + Math.sin(a) * rr), T[3], 255, true);
-    }
-    const gr = Math.max(4, Math.round(Math.min(w, h) * 0.17));
-    roundSocket(r, w >> 1, Math.round(h * 0.56), gr + 2);
-    gem(r, w >> 1, Math.round(h * 0.56), gr, theme, 'round');
-    for (const fx of [0.18, 0.82]) {
-        gem(r, Math.round(w * fx), Math.round(h * 0.62), Math.max(2, Math.round(gr * 0.45)), theme, 'diamond');
-        rivet(r, Math.round(w * fx) - 1, Math.round(h * 0.84));
-    }
-    addCracks(r, w, h, seed, 4);
-    inkOutline(r);
-    return r;
-}
-
 const BUILDERS = { residue, eliteGolem, bastion, maw, deflector, echoSpire, prism, hive, carrier, siege, gravityWell, boss };
 
 export function hasEnemyArchetype(id) {
@@ -408,7 +370,7 @@ export const ENEMY_ARCHETYPE_IDS = Object.freeze(Object.keys(BUILDERS));
 export function buildEnemyRaster(archetype, w, h, seed = 1, elite = false, theme = undefined) {
     const fn = BUILDERS[archetype];
     if (!fn) throw new Error(`unknown archetype ${archetype}`);
-    return fn(Math.max(8, w | 0), Math.max(8, h | 0), seed, elite, theme);
+    return carveArchetype(fn(Math.max(8, w | 0), Math.max(8, h | 0), seed, elite, theme), archetype);
 }
 
 /**
@@ -424,7 +386,7 @@ export function getEnemySprite(o) {
     let c = _cache.get(key);
     if (!c) {
         const seed = 1013 + v * 7919 + w * 31 + h;
-        const r = BUILDERS[arch](w, h, seed, !!o.elite, o.theme);
+        const r = buildEnemyRaster(arch, w, h, seed, !!o.elite, o.theme);
         c = r.toCanvas();
         _cache.set(key, c);
         if (_cache.size > 256) _cache.delete(_cache.keys().next().value);
