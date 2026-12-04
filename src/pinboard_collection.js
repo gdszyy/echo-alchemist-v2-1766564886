@@ -19,12 +19,12 @@ import {
 } from './pinboard_modules.js';
 
 const RARITIES = ['common', 'rare', 'epic', 'legendary'];
-const INFUSION_LEVELS = [
-    { radius: 60, probability: 0.35 },
-    { radius: 80, probability: 0.50 },
-    { radius: 100, probability: 0.65 },
-    { radius: 120, probability: 0.80 },
-];
+export const PINBOARD_INFUSION_LEVELS = Object.freeze([
+    Object.freeze({ radius: 60, guaranteedCount: 1, extraProbability: 0.04 }),
+    Object.freeze({ radius: 80, guaranteedCount: 1, extraProbability: 0.06 }),
+    Object.freeze({ radius: 100, guaranteedCount: 2, extraProbability: 0.08 }),
+    Object.freeze({ radius: 120, guaranteedCount: 2, extraProbability: 0.10 }),
+]);
 const BOARD_FIELDS = [
     'pegs', 'specialSlots', 'bottomRewardZones', 'boardBottomY', 'ghostPegs',
     'triangleSideWheels', 'currentLayout', '_dropDistribution', '_heatmapData',
@@ -249,7 +249,7 @@ function readRune(entry) {
     const id = getRuneId(entry);
     const level = entry?.level ?? 1;
     const def = RUNE_DB.find(rune => rune.id === id);
-    if (!def || !Number.isInteger(level) || !INFUSION_LEVELS[level - 1]) return null;
+    if (!def || !Number.isInteger(level) || !PINBOARD_INFUSION_LEVELS[level - 1]) return null;
     return { id, level, uid: entry?.uid, element: def.element || def.baseStat };
 }
 
@@ -275,10 +275,15 @@ function modulePegs(game) {
 }
 
 function infusionTargets(game, center, radius) {
-    return modulePegs(game).filter(({ peg }) => (
-        peg.type === 'normal' && (peg.shape ?? 'circle') === 'circle'
-        && Math.hypot(peg.pos?.x - center.x, peg.pos?.y - center.y) <= radius
-    ));
+    return modulePegs(game)
+        .map((target, stableIndex) => ({
+            ...target,
+            stableIndex,
+            distance: Math.hypot(target.peg.pos?.x - center.x, target.peg.pos?.y - center.y),
+        }))
+        .filter(target => target.peg.type === 'normal' && (target.peg.shape ?? 'circle') === 'circle'
+            && target.distance <= radius)
+        .sort((a, b) => a.distance - b.distance || a.stableIndex - b.stableIndex);
 }
 
 export function previewPinboardInfusion(game, runeIndex, point) {
@@ -290,14 +295,17 @@ export function previewPinboardInfusion(game, runeIndex, point) {
     if (!Number.isFinite(point?.x) || !Number.isFinite(point?.y)) return failure('请在钉板上选择赋能中心');
 
     const { level, element } = rune;
-    const { radius, probability } = INFUSION_LEVELS[level - 1];
+    const { radius, guaranteedCount: levelGuarantee, extraProbability } = PINBOARD_INFUSION_LEVELS[level - 1];
     const center = Object.freeze({ x: point.x, y: point.y });
     const selected = infusionTargets(game, center, radius);
+    if (!selected.length) return failure('范围内没有可以赋能的白钉');
+    const guaranteedCount = Math.min(levelGuarantee, selected.length);
     const targets = selected.map(({ peg, moduleSlotIdx, modulePegIdx }) => Object.freeze({
         x: peg.pos.x, y: peg.pos.y, moduleSlotIdx, modulePegIdx,
     }));
     const preview = Object.freeze({
-        ok: true, token: ++previewSequence, center, radius, probability,
+        ok: true, token: ++previewSequence, center, radius,
+        guaranteedCount, extraProbability, extraCandidateCount: selected.length - guaranteedCount,
         eligibleCount: selected.length, targets: Object.freeze(targets), element, level, cost: 1,
     });
     infusionPreviews.set(game, {
@@ -358,14 +366,16 @@ export function confirmPinboardInfusion(game, previewToken) {
         || currentRune.id !== rune.id || currentRune.level !== rune.level || currentRune.uid !== rune.uid) {
         return failure('符文背包已变化，请重新预览');
     }
-    const { center, radius, probability, element, level } = preview;
+    const { center, radius, guaranteedCount, extraProbability, element, level } = preview;
     const targets = infusionTargets(game, center, radius);
-    if (!targets.length) return failure('范围内没有可以赋能的白钉');
     if (targets.length !== selected.length || targets.some((target, i) => !sameTarget(target, selected[i], preview.targets[i]))) {
         return failure('钉板已变化，请重新预览');
     }
 
-    const hitTargets = targets.filter(() => Math.random() < probability);
+    const guaranteedTargets = targets.slice(0, guaranteedCount);
+    const extraHitTargets = targets.slice(guaranteedCount)
+        .filter(() => Math.random() < extraProbability);
+    const hitTargets = [...guaranteedTargets, ...extraHitTargets];
     const { layout } = getPinboardCollection(game);
     const changes = { runeInventory: inventory.filter((_, i) => i !== runeIndex) };
     const state = { type: element, level, infusedRuneId: rune.id, fusionSourceLevel: level };
@@ -379,11 +389,19 @@ export function confirmPinboardInfusion(game, previewToken) {
     if (!commit(game, changes, { pegChanges })) return failure('赋能结果未保存，请重试');
 
     const affected = hitTargets.length;
+    const extraAffected = extraHitTargets.length;
     const affectedPegs = hitTargets.map(({ peg, moduleSlotIdx, modulePegIdx }) => ({
         moduleSlotIdx, modulePegIdx, x: peg.pos.x, y: peg.pos.y, type: peg.type, level: peg.level,
     }));
-    eventBus.emit('pinboard:infused', { center, radius, element, affected, affectedPegs });
-    return { ok: true, center, radius, element, level, affected, affectedPegs, cost: 1 };
+    const id = `${runId}:pinboard-infusion:${preview.token}`;
+    eventBus.emit('pinboard:infused', {
+        id, center, radius, element, level, guaranteedCount, extraProbability,
+        affected, extraAffected, affectedPegs,
+    });
+    return {
+        ok: true, id, center, radius, element, level, guaranteedCount, extraProbability,
+        affected, extraAffected, affectedPegs, cost: 1,
+    };
 }
 
 function hasAttribute(peg) {

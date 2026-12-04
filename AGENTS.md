@@ -249,7 +249,7 @@
 
 - 战场尺寸与符文触控见[战场入口](.cursor/rules/battlefield_navigation.md)。敌人生命、持续伤害、护罩、携带标记与进场演出见[敌人战场表现](.cursor/rules/battle_visuals_20261204.md)。
 - 常设柜台、抽珠及续局见[弹珠商店](.cursor/rules/marble_shop.md)。钉盘放置、升阶和洗盘见[钉盘收藏](.cursor/rules/pinboard_collection.md)，初盘与符文灌注的逐钉演出见[钉盘揭晓](.cursor/rules/pinboard_reveal.md)。
-- 成品、炮座试射及装填见[工坊演出](.cursor/rules/workshop_presentation.md)。遗物候选及其数值生效条件见[遗物选择](.cursor/rules/relic_choices.md)。
+- 成品、炮座试射及装填见[工坊演出](.cursor/rules/workshop_presentation.md)，装填前的主副弹合成见[子弹合成](.cursor/rules/ammo_fusion.md)。遗物候选及其数值生效条件见[遗物选择](.cursor/rules/relic_choices.md)。
 
 项目在 `.cursor/rules/` 目录下维护详细模块规范文档。以下是当前常用文档索引：
 *   **全局规范**：[`.cursor/rules/global.md`](.cursor/rules/global.md) - 包含项目整体架构概述、模块依赖关系及全局禁止行为清单。

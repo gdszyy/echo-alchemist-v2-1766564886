@@ -1,4 +1,34 @@
 import { readEnemyVenomPerTurn } from '../render/enemy_status_readout.js';
+import { BURN_TEMPERATURE, getTurnBurnDamage, isFurnaceBoss } from '../combat/turn_burn.js';
+
+export function updateEnemyTemperatureDetails(enemy) {
+    const bar = document.getElementById('info-temp-bar');
+    const label = document.getElementById('info-temp-text');
+    if (!bar || !label) return;
+    const temperature = enemy.temp || 0;
+    const width = Math.min(100, Math.abs(temperature)) / 2;
+    bar.style.width = `${width}%`;
+    bar.style.left = temperature < 0 ? `${50 - width}%` : '50%';
+    bar.style.transformOrigin = temperature < 0 ? 'right' : 'left';
+    bar.style.background = temperature < 0 ? '#06b6d4' : '#f97316';
+    label.style.color = temperature < 0 ? '#67e8f9' : temperature > 0 ? '#fbbf24' : '#94a3b8';
+
+    const display = `${temperature > 0 ? '+' : ''}${Number(temperature.toFixed(1))}°C`;
+    let effect = temperature < 0 ? '过冷' : '稳定';
+    if (temperature > 0) {
+        if (isFurnaceBoss(enemy)) {
+            effect = temperature >= BURN_TEMPERATURE ? '回合末转为温压' : '升至 100°C 可积累温压';
+        } else if (temperature < BURN_TEMPERATURE) {
+            effect = '升至 100°C 触发灼烧';
+        } else {
+            const damage = getTurnBurnDamage(temperature);
+            effect = enemy.affixes?.includes('berserk')
+                ? `首次灼烧 ${damage} 点（护盾前），降温后再结算`
+                : `回合末灼烧 ${damage} 点（护盾前）`;
+        }
+    }
+    label.textContent = `${display} · ${effect}`;
+}
 
 /** Same read-only tick estimate as the body label; details retain the exact HP value. */
 export function updateEnemyPoisonDetails(enemy, game) {

@@ -1,13 +1,17 @@
 ---
 id: "PI-006"
-version: "v1.12"
-last_updated: "2026-12-03"
+version: "v1.13"
+last_updated: "2026-12-05"
 author: "Codex"
 related_modules: ["game_phase", "game_system", "core", "ui/shop", "ui/run_shop"]
 status: "active"
 ---
 
 # PI-006: Round-Start 延迟奖励结算流程
+
+## 确认合成后再装填
+
+合成和正式装填之间允许刷新。合成成功时应先保存已选顺序、新成品身份和被消费的两个原配方身份。之后装填、恢复或清场补弹都从这份结果确定可用配方；原材料对应的清场留弹也要撤下。只验证当前匣会漏掉下一回合把副弹补回的问题。专项测试对同一合成结果执行存档、恢复、实际发射和下轮补弹。[合成事务与复验](../ammo_fusion.md)
 
 ## 已付款的包与正打开的包
 

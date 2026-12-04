@@ -46,7 +46,8 @@ function handleStylesheetFailure(session, game, stylesheet) {
     if (sessions.get(game) !== session) return;
     stylesheet.dataset.failed = 'true';
     game.workshop_closeTrial();
-    const entry = document.querySelector(TRIAL_ENTRY_SELECTOR);
+    const fusionEntry = session.invoker?.isConnected && session.invoker.matches?.('[data-fusion="trial"], .ammo-fusion-entry');
+    const entry = fusionEntry ? session.invoker : document.querySelector(TRIAL_ENTRY_SELECTOR);
     if (!entry) return;
     const alert = document.createElement('p');
     alert.id = STYLESHEET_ALERT_ID;
@@ -185,8 +186,8 @@ function renderControls(session) {
     const { arena, controls, pause, skip, views } = session;
     selected(controls['use-new'], arena.side === 'new');
     selected(controls['use-old'], arena.side === 'old');
-    writeText(controls['use-new'], arena.side === 'new' ? '✓ 新弹' : '新弹');
-    writeText(controls['use-old'], arena.side === 'old' ? '✓ 旧弹' : '旧弹');
+    writeText(controls['use-new'], (arena.side === 'new' ? '✓ ' : '') + session.sideNames.new);
+    writeText(controls['use-old'], (arena.side === 'old' ? '✓ ' : '') + session.sideNames.old);
     controls['use-new'].disabled = arena.busy || !arena.slots.new.some(Boolean);
     controls['use-old'].disabled = arena.busy || !arena.slots.old.some(Boolean);
     const noTargets = !arena.enemies.some(enemy => enemy.active);
@@ -227,7 +228,7 @@ function renderControls(session) {
     writeText(views.recipe, shot ? [shotDescription(shot), limit].filter(Boolean).join('。') : '');
     writeText(views.status, summarize(session));
     const other = arena.comparison;
-    const comparison = other ? show(other.result, other.side === 'new' ? '新弹' : '旧弹') + ' · 按当前靶状态；重置后可从满血比较' : '';
+    const comparison = other ? show(other.result, session.sideNames[other.side]) + ' · 按当前靶状态；重置后可从满血比较' : '';
     views.compare.hidden = !comparison;
     writeText(views.compare, comparison);
 }
@@ -436,6 +437,7 @@ export const workshop_trial_system = {
         document.getElementById(STYLESHEET_ALERT_ID)?.remove();
         const stylesheet = addStylesheet();
         const root = buildDialog();
+        if (options.fusion) root.querySelector('[data-trial="close"]').textContent = '返回合成';
         const canvas = root.querySelector('canvas');
         const ctx = canvas.getContext('2d');
         if (!ctx) return false;
@@ -446,6 +448,7 @@ export const workshop_trial_system = {
         const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         const session = {
             root, canvas, ctx, arena, controls, views, invoker, onClose: options.onClose,
+            sideNames: options.fusion ? { new: '合成后', old: '合成前' } : { new: '新弹', old: '旧弹' },
             speed: NORMAL_SPEED, pause: false, skip: false, previous: null, accumulator: 0,
             point: arena.aimPoint(), manualPoint: null, lastAim: null, hint: '',
             reduceMotion,

@@ -4,6 +4,8 @@ import { readQueuedShot } from '../combat/emplacement_load.js';
 import { getWorkshopOrigin, getWorkshopRegrindSlotReason } from '../workshop_regrind.js';
 import { workshopMarbleDisplay, workshopSourceLabel } from '../workshop_flow.js';
 import { workshopSettlementStage } from './workshop_presentation.js';
+import { getAmmoFusionContext } from '../ammo_fusion.js';
+import { openAmmoFusion } from './ammo_fusion.js';
 
 const LABELS = { heavy: '增幅钉', volley: '连射槽' };
 const MARBLE_NUMBERS = ['①', '②', '③'];
@@ -86,7 +88,7 @@ function slotChoices(game) {
     return ammo.map((recipe, index) => {
         const origin = getWorkshopOrigin(recipe);
         const reason = getWorkshopRegrindSlotReason(recipe, ammo[index - 1], base);
-        const disabledLabels = { missing_origin: '原料身份缺失', carry_only: '本轮清场留弹', combined_recipe: '内芯或组合配方' };
+        const disabledLabels = { missing_origin: '原料身份缺失', carry_only: '本轮清场留弹', combined_recipe: '内芯或组合配方', fused_recipe: '已合成的子弹' };
         const label = reason ? disabledLabels[reason] : workshopMarbleDisplay(origin.type).name;
         const bindings = origin?.runeSlots?.map(slot => slot.name || slot.runeId).join('、');
         const baseIndex = base.findIndex(entry => getWorkshopOrigin(entry)?.id === origin?.id);
@@ -102,6 +104,14 @@ function slotChoices(game) {
 
 function getSettlementContent(game, state) {
     if (!state.regrind) {
+        if (state.ammoFusionSealed) {
+            const slots = state.recipes.map((recipe, index) => `<article class="workshop-result">
+                <strong>${index + 1} · ${safe(recipe._ammoFusion ? '合成弹' : getAmmoReadabilityProfile(recipe).shapeLabel)}</strong>
+                <small>${safe(getAmmoReadabilityProfile(recipe).entries.map(attr => attr.name + '+' + attr.value).join(' · ') || '直接伤害')}</small>
+                <span class="workshop-shot-metric">${shotMetric(game, state.recipes, index)}</span></article>`).join('');
+            return `<div class="workshop-results" aria-label="已合成的待装弹匣">${slots}</div><div class="workshop-actions">
+                ${button('emplace', '装填 ' + state.recipes.length + ' 枚并出战', { primary: true })}${button('trial', '试射待装弹匣')}</div>`;
+        }
         const cards = state.recipes.map((recipe, index) =>
             `<button class="workshop-result workshop-result-bead" type="button" data-workshop-action="regrind-review-bead"
                 data-value="${index}" aria-label="回看第 ${index + 1} 枚碰钉">
@@ -114,7 +124,7 @@ function getSettlementContent(game, state) {
         const keepLegacy = game._workshopBattleReturn && !state.chargedRecipes.length
             ? button('keep-legacy', '沿用已装旧弹') : '';
         return `<div class="workshop-results" aria-label="研磨结果">${cards}</div>
-            <div class="workshop-actions">${button('trial', '进入试射', { primary: true })}${button('emplace', action)}${keepLegacy}${button('review', '回看碰钉')}</div>`;
+            <div class="workshop-actions">${button('trial', '进入试射', { primary: true })}${button('emplace', action)}${fusionEntry(game)}${keepLegacy}${button('review', '回看碰钉')}</div>`;
     }
     const original = game._workshopBattleReturn?.ammo || [];
     const slot = state.regrind.slot;
@@ -128,6 +138,11 @@ function getSettlementContent(game, state) {
     <small>${liveThrough}。两种选择均已用本次机会。</small>
     <div class="workshop-actions">${button('trial', '进入试射', { primary: true })}${button('finish', `替换第 ${slot + 1} 槽`, { value: 'new' })}
         ${button('finish', '保留旧弹', { value: 'old' })}${button('review', '回看碰钉')}</div>`;
+}
+
+function fusionEntry(game) {
+    const context = getAmmoFusionContext(game);
+    return context && !context.reason ? button('fusion', '合成子弹') : '';
 }
 
 function getProgressiveSettlement(game, state) {
@@ -146,7 +161,7 @@ function getProgressiveSettlement(game, state) {
             <small>有效碰钉 ${recipe.finalHits || 0} 次</small></article>
         <div class="workshop-actions">${button('next-result', reveal < state.recipes.length - 1 ? '看下一枚' : '查看全部成品', { primary: true })}
             ${reveal < state.recipes.length - 1 ? button('all-results', '直接看全部') : ''}${button('trial', '直接试射')}
-            ${state.regrind ? button('finish', '直接换新', { value: 'new' }) : button('emplace', '直接装填')}</div>
+            ${state.regrind ? button('finish', '直接换新', { value: 'new' }) : button('emplace', '直接装填')}${fusionEntry(game)}</div>
         </div>`;
 }
 
@@ -321,6 +336,7 @@ export const workshop_regrind_hud = {
             case 'regrind-emplace': this.workshop_confirmEmplace(); return;
             case 'regrind-keep-legacy': this.workshop_keepLegacyAmmoAfterPack(); return;
             case 'regrind-finish': this.workshop_finishRegrind(value === 'new'); return;
+            case 'regrind-fusion': openAmmoFusion(this, buttonEl); return;
             case 'regrind-next-result': this.workshop_advanceSettlement(); return;
             case 'regrind-all-results':
                 state.presentation = { ...state.presentation, reveal: state.recipes.length };

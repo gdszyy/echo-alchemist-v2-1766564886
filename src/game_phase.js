@@ -30,6 +30,7 @@ import { calcCombatLauncherGeometry, calcCombatLauncherGeometryToTarget } from '
 import { pxDrawAimPath } from './pixel/launcher_render.js';
 import { canAimCombatShot, compileKnownAmmo, hasUnexpectedEmptyOpening, ignoreRepeatedCombatEntry, recoverEmptyMagazine } from './combat/ammo_magazine.js';
 import { isUsableAmmo, recordAmmo } from './combat/ammo_diagnostics.js';
+import { BURN_TEMPERATURE, getTurnBurnDamage, isFurnaceBoss } from './combat/turn_burn.js';
 import {
     calcDropDistribution,
     generateHeatmapData,
@@ -796,7 +797,10 @@ export const game_phase = {
             const starter = this.workshopState?.active ? initializeStarterPinboard(this) : { seeded: false };
             applyPinboardStageBonuses(this, cfg, starter.seeded);
             if (starter.seeded) {
-                this.pinboardReveal?.showInitial({ id: this._runId + ':starter', pegs: this.pegs, specialPegs: starter.results });
+                this.pinboardReveal?.showInitial({
+                    id: this._runId + ':starter', pegs: this.pegs, specialPegs: starter.results,
+                    bounceChance: starter.randomChances.bounce,
+                });
             }
         }
         if (!this._runStateRestoreActive
@@ -1866,7 +1870,7 @@ phase_gathering_getRandomPegType() {
         // 一阶: -60, 二阶: -40, 三阶: -20（默认: -100 必冻 / -50~-100 概率冻）
         const _freezeHardThreshold = _cryoResParams ? (_cryoResParams.freezeTempThreshold || -100) : -100;
         const _freezeSoftThreshold = _freezeHardThreshold + 50; // 概率触发起始点（比必冻阈值高50度）
-        const _isIgnisFurnace = e.type === 'boss' && e.bossType === 'ignis';
+        const _isIgnisFurnace = isFurnaceBoss(e);
         const _ignisCfg = _isIgnisFurnace && CONFIG.balance.bossConfigs ? CONFIG.balance.bossConfigs.ignis : null;
         const _ignisPressureThreshold = _ignisCfg ? (_ignisCfg.furnacePressureThreshold || 45) : 45;
         const _applyIgnisPressurePulse = (label = '温压流彩') => {
@@ -1930,16 +1934,15 @@ phase_gathering_getRandomPegType() {
                 e.temp = Math.ceil(e.temp / 2);
             }
             if (e.temp > 0 && e.active) {
-                if (_isIgnisFurnace && e.temp >= 100) {
-                    const overflow = Math.max(0, e.temp - 100);
+                if (_isIgnisFurnace && e.temp >= BURN_TEMPERATURE) {
+                    const overflow = e.temp - BURN_TEMPERATURE;
                     _addIgnisPressure(overflow);
                     const decay = Math.max(5, Math.floor(e.temp / 20));
-                    e.temp = Math.max(0, 100 - decay);
-                } else if (e.temp < 100) {
+                    e.temp = Math.max(0, BURN_TEMPERATURE - decay);
+                } else if (e.temp < BURN_TEMPERATURE) {
                     e.temp = Math.max(0, e.temp - 5);
                 } else {
-                    const dot = 5 + (e.temp - 100);
-                    const burnDamage = e.takeDamage(dot).hpDamage;
+                    const burnDamage = e.takeDamage(getTurnBurnDamage(e.temp)).hpDamage;
                     if (burnDamage > 0) {
                         this.combat_recordDamage(burnDamage, 'pyro', 'main');
                         if (!this.suppressCombatEffects) e.playBurnTickEffect(this, Math.floor(burnDamage));
@@ -2197,6 +2200,7 @@ phase_gathering_getRandomPegType() {
         const finalizeKey = `${this._runLifecycleEpoch || 0}:${this.round || 1}`;
         if (this._roundFinalizeKey === finalizeKey) return false;
         this._roundFinalizeKey = finalizeKey;
+        const nextRound = this.round + 1;
         // 1. 统计当前存活敌人数据
         const activeEnemies = this.enemies.filter(e => e.active);
         // [清屏检测] 仅统计围墙内 (pos.y > 0) 且能被子弹击中的敌人。
@@ -2235,7 +2239,7 @@ phase_gathering_getRandomPegType() {
                 activeEnemies.map(e => e._spawnColIndex).filter(c => c !== undefined)
             );
             // 额外生成一行（画面外入场，下回合敌人行动阶段移动进入网格顶部）
-            this.spawn_spawnEnemyRowOffScreen(1);
+            this.spawn_spawnEnemyRowOffScreen(1, { spawnRound: nextRound });
             // 找出原本没有敌人的列（生成前的空列）
             const emptyCols = [];
             for (let c = 0; c < totalCols; c++) {
@@ -2266,8 +2270,7 @@ phase_gathering_getRandomPegType() {
         // =========================================
         // Boss 回合触发检测
         // =========================================
-        // round++ 在下方执行，这里的 this.round 是即将到来的回合数
-        const nextRound = this.round + 1;
+        // 新一波先入场，再推进界面回合数。
         const bossCheck = this.spawn_checkBossRoundFor(nextRound);
         if (bossCheck.shouldSpawn) {
             // Boss 回合：不生成普通敌人行，改为生成 Boss
@@ -2288,16 +2291,16 @@ phase_gathering_getRandomPegType() {
             // 短暂无敌人"的空窗（玩家若仍持有子弹会立刻被 perfect-clear-upgrade 再次结算）。
             // 因此清屏后第一行直接生成在网格顶部（IN-WALL），其余行保留画面外入场演出。
             if (clearedThisRound) {
-                this.spawn_spawnEnemyRowAt(this.combatGridTopY);
+                this.spawn_spawnEnemyRowAt(this.combatGridTopY, { spawnRound: nextRound });
                 for (let i = 1; i < spawnCount; i++) {
                     this.spawn_spawnEnemyRowAt(
                         this.combatGridTopY - i * this.enemyHeight,
-                        { offScreenEntrance: true }
+                        { offScreenEntrance: true, spawnRound: nextRound }
                     );
                 }
             } else {
                 // [issue-2] 非清屏回合维持画面外入场，新敌人从画面外滑入网格顶部，避免凭空出现
-                this.spawn_spawnEnemyRowOffScreen(spawnCount);
+                this.spawn_spawnEnemyRowOffScreen(spawnCount, { spawnRound: nextRound });
             }
         }
         // [清屏状态] 将本回合清屏结果写入标志位，供下一回合读取

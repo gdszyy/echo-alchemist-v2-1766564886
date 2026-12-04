@@ -10,7 +10,7 @@
     },
     {
       "file": "src\\systems.js",
-      "lines": 6688,
+      "lines": 6677,
       "funcs": 105,
       "sections": 14,
       "mega_funcs": 2,
@@ -34,7 +34,7 @@
     },
     {
       "file": "src\\game_system.js",
-      "lines": 5310,
+      "lines": 5330,
       "funcs": 102,
       "sections": 33,
       "mega_funcs": 6,
@@ -50,7 +50,7 @@
     },
     {
       "file": "src\\game_phase.js",
-      "lines": 4392,
+      "lines": 4395,
       "funcs": 42,
       "sections": 20,
       "mega_funcs": 5,
@@ -58,15 +58,15 @@
     },
     {
       "file": "src\\spawn_system.js",
-      "lines": 3921,
-      "funcs": 67,
+      "lines": 3964,
+      "funcs": 68,
       "sections": 10,
       "mega_funcs": 3,
       "index_path": ".cursor\\rules\\auto_index\\src_spawn_system_js_index.md"
     },
     {
       "file": "src\\ui_system.js",
-      "lines": 3820,
+      "lines": 3823,
       "funcs": 74,
       "sections": 5,
       "mega_funcs": 2,
@@ -90,7 +90,7 @@
     },
     {
       "file": "src\\config.js",
-      "lines": 2784,
+      "lines": 2795,
       "funcs": 3,
       "sections": 0,
       "mega_funcs": 0,
@@ -106,8 +106,8 @@
     },
     {
       "file": "src\\pinboard_modules.js",
-      "lines": 1782,
-      "funcs": 80,
+      "lines": 1820,
+      "funcs": 81,
       "sections": 0,
       "mega_funcs": 0,
       "index_path": ".cursor\\rules\\auto_index\\src_pinboard_modules_js_index.md"
@@ -194,7 +194,7 @@
     },
     {
       "file": "src\\ui\\workshop_hud.js",
-      "lines": 756,
+      "lines": 758,
       "funcs": 31,
       "sections": 0,
       "mega_funcs": 0,
@@ -241,6 +241,14 @@
       "index_path": ".cursor\\rules\\auto_index\\src_ui_game_over_js_index.md"
     },
     {
+      "file": "src\\ui\\pinboard_reveal.js",
+      "lines": 605,
+      "funcs": 48,
+      "sections": 0,
+      "mega_funcs": 0,
+      "index_path": ".cursor\\rules\\auto_index\\src_ui_pinboard_reveal_js_index.md"
+    },
+    {
       "file": "src\\plinko_physics.js",
       "lines": 598,
       "funcs": 15,
@@ -273,14 +281,6 @@
       "index_path": ".cursor\\rules\\auto_index\\src_ui_workshop_regrind_runtime_js_index.md"
     },
     {
-      "file": "src\\ui\\pinboard_reveal.js",
-      "lines": 568,
-      "funcs": 48,
-      "sections": 0,
-      "mega_funcs": 0,
-      "index_path": ".cursor\\rules\\auto_index\\src_ui_pinboard_reveal_js_index.md"
-    },
-    {
       "file": "src\\combat\\damage_calc.js",
       "lines": 563,
       "funcs": 9,
@@ -290,7 +290,7 @@
     },
     {
       "file": "src\\workshop_flow.js",
-      "lines": 526,
+      "lines": 527,
       "funcs": 23,
       "sections": 0,
       "mega_funcs": 0,
@@ -298,7 +298,7 @@
     },
     {
       "file": "src\\ui\\workshop_trial.js",
-      "lines": 491,
+      "lines": 494,
       "funcs": 24,
       "sections": 0,
       "mega_funcs": 0,
@@ -306,15 +306,15 @@
     },
     {
       "file": "src\\ui\\workshop_regrind_hud.js",
-      "lines": 464,
-      "funcs": 22,
+      "lines": 480,
+      "funcs": 23,
       "sections": 0,
       "mega_funcs": 0,
       "index_path": ".cursor\\rules\\auto_index\\src_ui_workshop_regrind_hud_js_index.md"
     },
     {
       "file": "src\\pinboard_collection.js",
-      "lines": 436,
+      "lines": 454,
       "funcs": 30,
       "sections": 0,
       "mega_funcs": 0,
@@ -370,7 +370,7 @@
     },
     {
       "file": "src\\workshop_regrind.js",
-      "lines": 258,
+      "lines": 259,
       "funcs": 22,
       "sections": 0,
       "mega_funcs": 0,
@@ -587,6 +587,12 @@
       "reason": "未达阈值(行数=207<500, 函数数=14<20)"
     },
     {
+      "file": "src\\utils\\boss_schedule_utils.js",
+      "lines": 204,
+      "funcs": 15,
+      "reason": "未达阈值(行数=204<500, 函数数=15<20)"
+    },
+    {
       "file": "src\\potion_spell_content.js",
       "lines": 203,
       "funcs": 13,
@@ -641,6 +647,12 @@
       "reason": "未达阈值(行数=170<500, 函数数=1<20)"
     },
     {
+      "file": "src\\ui\\ammo_fusion.js",
+      "lines": 169,
+      "funcs": 7,
+      "reason": "未达阈值(行数=169<500, 函数数=7<20)"
+    },
+    {
       "file": "src\\pixel\\peg_contact.js",
       "lines": 167,
       "funcs": 7,
@@ -681,6 +693,12 @@
       "lines": 152,
       "funcs": 1,
       "reason": "未达阈值(行数=152<500, 函数数=1<20)"
+    },
+    {
+      "file": "src\\ammo_fusion.js",
+      "lines": 148,
+      "funcs": 5,
+      "reason": "未达阈值(行数=148<500, 函数数=5<20)"
     },
     {
       "file": "src\\combat\\ammo_magazine.js",
@@ -735,12 +753,6 @@
       "lines": 120,
       "funcs": 7,
       "reason": "未达阈值(行数=120<500, 函数数=7<20)"
-    },
-    {
-      "file": "src\\utils\\boss_schedule_utils.js",
-      "lines": 117,
-      "funcs": 8,
-      "reason": "未达阈值(行数=117<500, 函数数=8<20)"
     },
     {
       "file": "src\\pixel\\emoji_icons.js",
@@ -804,9 +816,9 @@
     },
     {
       "file": "src\\pixel\\dom_cards.js",
-      "lines": 94,
+      "lines": 95,
       "funcs": 3,
-      "reason": "未达阈值(行数=94<500, 函数数=3<20)"
+      "reason": "未达阈值(行数=95<500, 函数数=3<20)"
     },
     {
       "file": "src\\combat\\enemy_contour.js",
@@ -855,6 +867,12 @@
       "lines": 82,
       "funcs": 4,
       "reason": "未达阈值(行数=82<500, 函数数=4<20)"
+    },
+    {
+      "file": "src\\pinboard_geometry.js",
+      "lines": 81,
+      "funcs": 4,
+      "reason": "未达阈值(行数=81<500, 函数数=4<20)"
     },
     {
       "file": "src\\data\\pixel_css_art_paths.js",
@@ -911,12 +929,6 @@
       "reason": "未达阈值(行数=61<500, 函数数=5<20)"
     },
     {
-      "file": "src\\pinboard_geometry.js",
-      "lines": 59,
-      "funcs": 2,
-      "reason": "未达阈值(行数=59<500, 函数数=2<20)"
-    },
-    {
       "file": "src\\world_sim\\bio_settlement.js",
       "lines": 59,
       "funcs": 6,
@@ -933,6 +945,12 @@
       "lines": 52,
       "funcs": 1,
       "reason": "未达阈值(行数=52<500, 函数数=1<20)"
+    },
+    {
+      "file": "src\\ui\\enemy_status_details.js",
+      "lines": 52,
+      "funcs": 2,
+      "reason": "未达阈值(行数=52<500, 函数数=2<20)"
     },
     {
       "file": "src\\pixel\\chiseled_metal.js",
@@ -1043,12 +1061,6 @@
       "reason": "未达阈值(行数=26<500, 函数数=1<20)"
     },
     {
-      "file": "src\\ui\\enemy_status_details.js",
-      "lines": 22,
-      "funcs": 1,
-      "reason": "未达阈值(行数=22<500, 函数数=1<20)"
-    },
-    {
       "file": "src\\relic_echo.js",
       "lines": 21,
       "funcs": 2,
@@ -1065,6 +1077,12 @@
       "lines": 14,
       "funcs": 1,
       "reason": "未达阈值(行数=14<500, 函数数=1<20)"
+    },
+    {
+      "file": "src\\combat\\turn_burn.js",
+      "lines": 13,
+      "funcs": 2,
+      "reason": "未达阈值(行数=13<500, 函数数=2<20)"
     },
     {
       "file": "src\\data\\defense_contact_timing.js",

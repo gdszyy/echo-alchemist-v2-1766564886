@@ -1,6 +1,6 @@
 # src\ui\pinboard_reveal.js 函数索引
 
-> 自动生成于 2026-12-04 | 总行数: 568 | 函数数: 48 | 语言: javascript
+> 自动生成于 2026-12-05 | 总行数: 605 | 函数数: 48 | 语言: javascript
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 ## 函数列表
@@ -10,7 +10,6 @@
 | 函数名 | 类型 | 签名 | 备注 |
 |--------|------|------|------|
 | finitePoint | function | `finitePoint(point)` |  |
-| orderPegsZigzag | function | `orderPegsZigzag(pegs, pegRadius = CONFIG.physics?.pegRadius || 4)` |  |
 | validateInitialReveal | function | `validateInitialReveal(input, fallbackPegs)` |  |
 | resolveAffectedPegs | function | `resolveAffectedPegs(affected, pegs)` |  |
 | pegsReachedByWave | function | `pegsReachedByWave(affected, center, radiusProgress)` |  |
@@ -25,8 +24,8 @@
 | _quality | method | `_quality()` |  |
 | _isStatic | method | `_isStatic()` |  |
 | _canStart | method | `_canStart()` |  |
-| showInitial | method | `showInitial({ id, pegs, specialPegs, restored = false } = {})` |  |
-| showEmpowerment | method | `showEmpowerment({ id, center, radius, element, affected, affectedPegs, pegs } = {})` |  |
+| showInitial | method | `showInitial({ id, pegs, specialPegs, bounceChance, restored = false } = {})` |  |
+| showEmpowerment | method | `showEmpowerment({ id, center, radius, element, affected, affectedPegs, guaranteedCount, extraProbability, pegs } = {})` |  |
 | visualPeg | method | `visualPeg(peg)` |  |
 | continue | method | `continue()` |  |
 | skip | method | `skip()` |  |
@@ -35,6 +34,7 @@
 | _begin | method | `_begin(kind, id)` |  |
 | _enterStaticInitial | method | `_enterStaticInitial()` |  |
 | _showInitialStop | method | `_showInitialStop()` |  |
+| _revealInitialThrough | method | `_revealInitialThrough(distance)` |  |
 | _scheduleTick | method | `_scheduleTick()` |  |
 | _cancelTick | method | `_cancelTick()` |  |
 | _tick | method | `_tick(stamp)` |  |

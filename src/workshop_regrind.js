@@ -243,6 +243,7 @@ export function getWorkshopStableBase(magazine, recipe) {
 
 export function getWorkshopRegrindSlotReason(recipe, previous, baseMagazine) {
     if (recipe?._workshopCarry) return 'carry_only';
+    if (recipe?._ammoFusion) return 'fused_recipe';
     if (!getWorkshopStableBase(baseMagazine, recipe)) return 'missing_origin';
     if (previous?.isMatryoshka || recipe.isMatryoshka || recipe.nestedPayload || recipe.chainPayload || recipe.potionPayload
         || recipe.potionSpell || recipe.enchantment) return 'combined_recipe';

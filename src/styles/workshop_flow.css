@@ -983,3 +983,57 @@ body.workshop-guidance-active #toast {
     user-select: text;
 }
 #ammo-error-dialog button { min-height: 44px; padding: 0 .8rem; margin-right: .4rem; }
+
+.ammo-fusion-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ammo-fusion-sheet {
+    box-sizing: border-box;
+    position: fixed;
+    inset: 0;
+    width: min(32rem, calc(100% - 1.25rem));
+    max-height: calc(100dvh - 1.5rem);
+    margin: auto;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: clamp(12px, 3vw, 22px);
+    color: #f3e9d2;
+    background: #201e20;
+    border: 2px solid #b39768;
+    text-align: start;
+    font: inherit;
+    line-height: 1.45;
+}
+.ammo-fusion-sheet[open] { display: grid; gap: 12px; }
+.ammo-fusion-sheet::backdrop { background: rgb(13 11 14 / 85%); }
+.ammo-fusion-sheet :is(h2, p) { margin: 0; }
+.ammo-fusion-sheet header, .ammo-fusion-sheet footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ammo-fusion-sheet h2 { font-size: 1.35rem; }
+.ammo-fusion-sheet button, .ammo-fusion-entry, .ammo-fusion-sheet select {
+    min-height: 44px;
+    padding: 5px 12px;
+    border: 1px solid #938267;
+    color: #f6eddc;
+    background: #322b29;
+    font: inherit;
+    cursor: pointer;
+}
+.ammo-fusion-entry { font-size: 13px; letter-spacing: normal; }
+.ammo-fusion-sheet select { display: block; width: 100%; min-width: 0; padding-inline: 5px; }
+.ammo-fusion-sheet [data-fusion="confirm"] { color: #251b0d; background: #f4c981; border: 1px solid #e0a957; font-weight: 700; }
+html.art-pixel .ammo-fusion-sheet [data-fusion="confirm"] { border-image: none !important; background: #f4c981 !important; color: #251b0d !important; }
+.ammo-fusion-sheet :is(button, select, summary):focus-visible, .ammo-fusion-entry:focus-visible {
+    outline: 3px solid #9ce2e3;
+    outline-offset: 1px;
+}
+.ammo-fusion-sheet button:disabled, .ammo-fusion-entry:disabled { opacity: .6; cursor: default; }
+.ammo-fusion-inputs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.ammo-fusion-inputs label { display: grid; align-content: start; gap: 4px; color: #e4d6ba; }
+.ammo-fusion-inputs small { font-size: .83rem; }
+.ammo-fusion-product { display: grid; gap: 6px; padding: 10px 12px; border-left: 4px solid #e2b46b; background: #322c25; }
+.ammo-fusion-product strong { color: #ffda97; }
+.ammo-fusion-sheet summary { width: fit-content; padding-block: 6px; cursor: pointer; }
+.ammo-fusion-sheet details p { margin-block: 5px; font-size: .9rem; }
+.ammo-fusion-sheet [role="alert"] { color: #ffc7ae; }
+@media (max-width: 410px) {
+    .ammo-fusion-inputs { grid-template-columns: 1fr; gap: 6px; }
+    .ammo-fusion-sheet[open] { gap: 8px; }
+}

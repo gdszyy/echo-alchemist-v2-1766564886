@@ -41,7 +41,13 @@ import { isUsableAmmo, recordAmmo, restoreAmmoHistory } from './combat/ammo_diag
 import { hasUnexpectedEmptyOpening, recoverEmptyMagazine } from './combat/ammo_magazine.js';
 import { calcCombatLauncherGeometryToTarget } from './utils/emitter_geometry.js';
 import { captureRunViewport, combatSideInset, restoreRunViewport } from './utils/run_viewport.js';
-import { getBossDisplayName, getBossPreviewInfo, getBossShortName } from './utils/boss_schedule_utils.js';
+import {
+    getBossDisplayName,
+    getBossPreviewInfo,
+    getBossShortName,
+    readSavedBossCount,
+    resolveBossScheduleOnLoad,
+} from './utils/boss_schedule_utils.js';
 import { getBossPreviewIconSrc } from './bitmap_icons.js';
 import {
     addModuleComponentToInventory,
@@ -884,7 +890,11 @@ export const game_system = {
         // 生成初始敌人（使用 combatGridTopY 确保不被顶部半透明栏遮挡）
         const startY = this.combatGridTopY;
         for (let i = 0; i < CONFIG.gameplay.startRows; i++) {
-            this.spawn_spawnEnemyRowAt(startY + i * this.enemyHeight);
+            // 真实新局起手入口；最终血量由行生成末尾统一收口，避免导演和精英覆盖。
+            this.spawn_spawnEnemyRowAt(startY + i * this.enemyHeight, {
+                openingWave: true,
+                spawnRound: 1,
+            });
         }
 
         // 新局首个遗物也走 round-start resolver，避免再依赖固定入口。
@@ -1682,6 +1692,7 @@ export const game_system = {
     sys_skipReplaceAmmo() {
         if (!this.replaceAmmoContext) return;
         const ctx = this.replaceAmmoContext;
+        if (ctx.ammoFusionSealed) return false;
         const newRecipes = ctx.newRecipes || [];
         if (newRecipes.length === 0) {
             showToast('当前没有新研磨子弹可跳过');
@@ -4746,9 +4757,18 @@ export const game_system = {
             // --- 恢复 Boss 系统 ---
             this.bossHistory = (state.bossHistory || []).slice();
             this._pendingBossSpawn = state._pendingBossSpawn ? { ...state._pendingBossSpawn } : null;
-            this._nextBossRound = state._nextBossRound || null;
+            this._bossSpawnCount = readSavedBossCount(state);
+            this._nextBossRound = resolveBossScheduleOnLoad(
+                {
+                    round: this.round,
+                    _bossSpawnCount: this._bossSpawnCount,
+                    _pendingBossSpawn: this._pendingBossSpawn,
+                    isTutorialRun: this._isTutorialRun,
+                },
+                ENEMY_CURVE_CONFIG,
+                CONFIG.balance?.bossRounds
+            );
             this._lastBossSpawnRound = state._lastBossSpawnRound || null;
-            this._bossSpawnCount = state._bossSpawnCount || 0;
             this.directorSeenAffixes = new Set(state.directorSeenAffixes || []);
             this._pendingBossRelic = state._pendingBossRelic || false;
             this._pendingRelicEvent = state._pendingRelicEvent || false;

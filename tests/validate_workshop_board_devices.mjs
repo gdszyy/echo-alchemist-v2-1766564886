@@ -35,9 +35,20 @@ for (const tutorial of [false, true]) {
     const game = build('starter');
     Object.assign(game, { _isTutorialRun: tutorial, _tutorialInitWindPegs: 1, pinkPegCount: 2 });
     const cfg = { initSwordPegs: 1 };
-    const starter = initializeStarterPinboard(game, () => 0.3);
+    let starterDraws = 0;
+    const starterRandom = () => {
+        starterDraws++;
+        if (starterDraws <= game.pegs.length - 1) return 0.5;
+        return starterDraws % 6 === 0 ? 0.1 : 0.9;
+    };
+    const starter = initializeStarterPinboard(game, starterRandom);
     applyPinboardStageBonuses(game, cfg, starter.seeded);
-    assert.deepEqual(game.pegs.filter(p => p.type !== 'normal').map(p => p.type).sort(), ['bounce', 'damage', 'pierce']);
+    const guaranteed = starter.results.filter(result => result.guaranteed);
+    assert.equal(guaranteed.length, 3);
+    assert.deepEqual(guaranteed.map(result => result.type).sort(), ['bounce', 'damage', 'pierce']);
+    assert.ok(starter.results.length > 3, 'random starter attributes may exceed the three entry guarantees');
+    assert.ok(game.pegs.filter(p => p.type !== 'normal')
+        .every(p => ['bounce', 'damage', 'pierce'].includes(p.type)));
     game.workshopState.packageId = 'second';
     applyPinboardStageBonuses(game, cfg, false);
     assert.equal(game.pegs.filter(p => p.type === 'pink').length, 2);

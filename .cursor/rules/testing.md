@@ -6,6 +6,8 @@
 
 研磨及商店涉及物理与账户状态时，从桌面和窄屏各走一次新局。记录真实显卡、已消费的碎片、待磨珠身份、成品、试射前后敌阵以及正式装填结果。钉盘库存、初盘白钉和奖励重建另有可复跑检查。见[实体钉盘](pinboard_collection.md)、[研磨与试射](workshop_presentation.md)、[遗物选项](relic_choices.md)。
 
+初盘概率用 `node tests/validate_pinboard_geometry.mjs` 检查三颗保底以外的分母、真实五盘和逐钉存档，用 `validate_pinboard_reveal.mjs` 复核扫光经过才显色。装填合成用 `validate_ammo_fusion.mjs` 核对取消、试射、材料消耗、续局和下轮正式补弹。首波生命、首领排期与温度结算分别由 `validate_enemy_spawn_runtime.mjs` 和 `validate_workshop_trial.mjs` 覆盖。
+
 ## 1. 测试架构总览
 
 项目采用三层防护网，从低成本到高成本依次递进：

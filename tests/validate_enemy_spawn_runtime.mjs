@@ -365,7 +365,19 @@ function check(condition, message) {
 
 installBrowserStubs();
 
-const [{ spawn_system }, { combat_system }, { game_phase }, { CONFIG }, wavePresetModule, { Enemy }, { loot_calcRuneDrop }, { RUNE_DB }, visualAssetModule] = await Promise.all([
+const [
+    { spawn_system },
+    { combat_system },
+    { game_phase },
+    { CONFIG, ENEMY_CURVE_CONFIG },
+    wavePresetModule,
+    { Enemy },
+    { loot_calcRuneDrop },
+    { RUNE_DB },
+    visualAssetModule,
+    bossScheduleModule,
+    mathUtilsModule,
+] = await Promise.all([
     import('../src/spawn_system.js'),
     import('../src/combat_system.js'),
     import('../src/game_phase.js'),
@@ -375,6 +387,8 @@ const [{ spawn_system }, { combat_system }, { game_phase }, { CONFIG }, wavePres
     import('../src/loot_system.js'),
     import('../src/rune_config.js'),
     import('../src/data/enemy_visual_assets.js'),
+    import('../src/utils/boss_schedule_utils.js'),
+    import('../src/utils/math_utils.js'),
 ]);
 const {
     STATIC_FOOTPRINT_OVERLAY_AFFIXES,
@@ -387,6 +401,15 @@ const {
     ENEMY_BASE_EXCLUSIVE_AFFIXES,
     normalizeEnemyAffixesForArchetype,
 } = wavePresetModule;
+const {
+    getBossScheduleRound,
+    getBossScheduleRoundAtOrAfter,
+    getEnemyHealthRound,
+    readSavedBossCount,
+    resolveBossScheduleOnLoad,
+    getBossPreviewInfo,
+} = bossScheduleModule;
+const { getThemeSegment } = mathUtilsModule;
 
 console.log('===================================================');
 console.log('  V2 large enemy runtime spawn validation');
@@ -865,7 +888,7 @@ for (const cause of ['burn', 'splash']) {
         game.combat_reportDamage = () => {};
         target.temp = cause === 'burn' ? 120 : 0;
         game.phase_enemy_processTurn(cause === 'burn' ? target : ignis);
-        const expected = Math.max(0, 25 - shield);
+        const expected = Math.max(0, (cause === 'burn' ? 15 : 25) - shield);
         check(1000 - target.hp === expected && game.damageReported === expected,
             `${cause} records only HP damage with ${shield} shield remaining before impact`);
         const burnLabels = game.floatingTexts.filter(({ text }) => text.startsWith('🔥-'));
@@ -1791,6 +1814,264 @@ withRandom(() => 0.25, () => {
     check(
         !bastion.affixes.includes('haste') && !bastion.affixes.includes('clone'),
         'boss shockwave cannot add blocked speed/clone affixes to bastion'
+    );
+}
+
+{
+    const initialSeeds = [0x1001, 0x1002, 0x1003, 0x1004, 0x1005];
+    for (const seed of initialSeeds) {
+        const game = makeGame(spawn_system, CONFIG);
+        game.round = 1;
+        withRandom(makeRng(seed), () => {
+            for (let row = 0; row < CONFIG.gameplay.startRows; row++) {
+                game.spawn_spawnEnemyRowAt(
+                    game.combatGridTopY + row * game.enemyHeight,
+                    { openingWave: true, spawnRound: 1 }
+                );
+            }
+        });
+        const initialEnemies = game.enemies.filter(enemy => enemy.active && enemy.type !== 'boss');
+        check(initialEnemies.length > 0, `opening seed ${seed.toString(16)} generates ordinary enemies`);
+        check(
+            initialEnemies.every(enemy => enemy.hp === 1 && enemy.maxHp === 1),
+            `opening seed ${seed.toString(16)} caps post-director ordinary HP at 1/1`
+        );
+
+        const fallbackGame = makeGame(spawn_system, CONFIG);
+        fallbackGame.round = 1;
+        const existingEnemy = new Enemy(20, 1000, 60, 50, 37, 37, 'normal', []);
+        fallbackGame.enemies.push(existingEnemy);
+        withRandom(makeRng(seed), () =>
+            fallbackGame.spawn_spawnEnemyRowAt(fallbackGame.combatGridTopY));
+        const fallbackNewEnemies = fallbackGame.enemies.filter(enemy => enemy !== existingEnemy);
+        check(
+            fallbackNewEnemies.length > 0
+            && fallbackNewEnemies.every(enemy => enemy.hp === 1 && enemy.maxHp === 1)
+            && existingEnemy.hp === 37 && existingEnemy.maxHp === 37,
+            `opening fallback seed ${seed.toString(16)} also enters the player path at 1/1`
+        );
+    }
+
+    const finalizeRows = [
+        { currentRound: 1, expectedCap: 2 },
+        { currentRound: 2, expectedCap: 3 },
+        { currentRound: 3, expectedCap: 4 },
+    ];
+    for (const { currentRound, expectedCap } of finalizeRows) {
+        const game = makeGame(spawn_system, CONFIG);
+        game.round = currentRound;
+        const before = game.enemies.length;
+        withRandom(makeRng(0x2200 + currentRound), () => game.spawn_spawnEnemyRowOffScreen(1));
+        const spawned = game.enemies.slice(before);
+        check(
+            spawned.length > 0 && spawned.every(enemy => enemy.hp <= expectedCap && enemy.maxHp <= expectedCap),
+            `offscreen wave prepared during R${currentRound} uses R${currentRound + 1} cap ${expectedCap}`
+        );
+    }
+
+    const clearPathGame = makeGame(spawn_system, CONFIG);
+    clearPathGame.round = 1;
+    clearPathGame._runLifecycleEpoch = 0;
+    clearPathGame._roundFinalizeKey = '0:1';
+    withRandom(makeRng(0x2301), () => clearPathGame.spawn_spawnEnemyRowAt(clearPathGame.combatGridTopY));
+    check(
+        clearPathGame.enemies.length > 0
+        && clearPathGame.enemies.every(enemy => enemy.hp <= 2 && enemy.maxHp <= 2),
+        'clear-round in-wall row prepared for R2 resolves the upcoming-round cap without changing game_phase'
+    );
+
+    const formalRoundGame = makeGame(spawn_system, CONFIG);
+    formalRoundGame.round = 5;
+    withRandom(makeRng(0x2501), () => formalRoundGame.spawn_spawnEnemyRowAt(formalRoundGame.combatGridTopY));
+    check(
+        formalRoundGame.enemies.length > 0
+        && formalRoundGame.enemies.every(enemy => Number.isFinite(enemy.maxHp) && enemy.maxHp > 4),
+        'R5 restores the formal ordinary-enemy HP curve'
+    );
+
+    const bossAtOpening = makeGame(spawn_system, CONFIG);
+    bossAtOpening.round = 1;
+    bossAtOpening.spawn_spawnBoss('ignis', false);
+    const openingBoss = bossAtOpening.enemies.find(enemy => enemy.type === 'boss');
+    check(
+        openingBoss && openingBoss.maxHp > 1 && openingBoss.maxHp === openingBoss.hp,
+        'explicit Boss templates bypass the opening ordinary-HP cap'
+    );
+}
+
+{
+    const expectedBossRounds = [5, 19, 33, 47, 61, 75, 89, 103];
+    expectedBossRounds.forEach((round, index) => {
+        check(
+            getBossScheduleRound(index, CONFIG, CONFIG.balance.bossRounds) === round,
+            `fixed boss cadence entry #${index + 1} is R${round}`
+        );
+    });
+    check(
+        getBossScheduleRound(8, CONFIG, CONFIG.balance.bossRounds) === 117,
+        'fixed boss cadence extends by 14 after R103'
+    );
+    check(
+        getBossScheduleRound(1, null, {}) === 19,
+        'missing boss-round config falls back to the same fixed cadence'
+    );
+    check(
+        getBossScheduleRoundAtOrAfter(2, 34, CONFIG, CONFIG.balance.bossRounds) === 47,
+        'a boss that survives past R33 shifts its queued identity to the next free 14-round slot'
+    );
+
+    const schedulerGame = makeGame(spawn_system, CONFIG);
+    expectedBossRounds.forEach((round, index) => {
+        schedulerGame.round = round - 1;
+        schedulerGame._bossSpawnCount = index;
+        schedulerGame._nextBossRound = null;
+        schedulerGame.spawn_scheduleNextBoss();
+        check(schedulerGame._nextBossRound === round, `real scheduler initializes boss #${index + 1} at R${round}`);
+        const due = schedulerGame.spawn_checkBossRoundFor(round);
+        check(
+            due.shouldSpawn && due.isBigBoss === (index >= 4),
+            `real scheduler marks boss #${index + 1} due with the expected mini/big tier`
+        );
+    });
+
+    schedulerGame.bossHistory = [];
+    const expectedBossIds = ['ignis', 'glacies', 'mikro', 'devourer', 'viridis', 'tesla', 'chimera', 'ouroboros'];
+    expectedBossIds.forEach((bossId, index) => {
+        const selected = schedulerGame.spawn_selectBossForRound(index >= 4);
+        check(selected === bossId, `boss identity #${index + 1} remains ${bossId}`);
+    });
+
+    const activeBossGame = makeGame(spawn_system, CONFIG);
+    activeBossGame.round = 7;
+    activeBossGame._bossSpawnCount = 1;
+    activeBossGame._nextBossRound = 19;
+    const activeBoss = new Enemy(180, 220, 180, 100, 1000, 1000, 'boss', []);
+    activeBoss.bossType = 'ignis';
+    activeBoss.active = true;
+    activeBossGame.enemies = [activeBoss];
+    const activePreview = getBossPreviewInfo(activeBossGame, CONFIG, CONFIG.balance.bossRounds);
+    check(
+        activePreview?.activeBoss === activeBoss && activePreview.currentRound === 7,
+        'an active boss keeps preview/preparation state instead of scheduling a duplicate'
+    );
+
+    activeBossGame.round = 18;
+    check(!activeBossGame.spawn_checkBossRoundFor(19).shouldSpawn,
+        'an earlier living boss blocks a second real spawn, including after resume');
+    activeBossGame.enemies = [];
+    activeBossGame._pendingBossSpawn = { bossId: 'glacies', isBigBoss: false };
+    check(!activeBossGame.spawn_checkBossRoundFor(19).shouldSpawn, 'a staged entrance cannot be queued twice');
+
+    const lateGame = makeGame(spawn_system, CONFIG);
+    lateGame.round = 103;
+    const lateBossHp = lateGame.spawn_calculateBossHP(true);
+    const bossRounds = CONFIG.balance.bossRounds;
+    const fullInterval = bossRounds.fixedInterval;
+    try {
+        bossRounds.fixedInterval = 7;
+        lateGame.round = 54;
+        check(lateBossHp === lateGame.spawn_calculateBossHP(true),
+            'the R103 boss has the same HP as the final R54 boss on the former seven-round cadence at identical player power');
+    } finally {
+        bossRounds.fixedInterval = fullInterval;
+        lateGame.round = 103;
+    }
+    check([5, 19, 33, 47, 61, 75, 89, 103].every((round, i) => getEnemyHealthRound(round) === 5 + i * 7),
+        'every boss uses its original HP milestone after extending its journey');
+    withRandom(makeRng(0x10301), () => lateGame.spawn_spawnEnemyRowAt(lateGame.combatGridTopY));
+    check(
+        Number.isFinite(lateBossHp) && lateBossHp > 0
+        && lateGame.enemies.length > 0
+        && lateGame.enemies.every(enemy => Number.isFinite(enemy.maxHp) && enemy.maxHp > 0),
+        'R103 cadence extension keeps ordinary and boss HP calculations finite'
+    );
+}
+
+{
+    const atBoundary = { round: 19, _bossSpawnCount: 1, _nextBossRound: 12, bossHistory: ['ignis'] };
+    const recovered = makeGame(spawn_system, CONFIG);
+    Object.assign(recovered, atBoundary, { _nextBossRound: resolveBossScheduleOnLoad(atBoundary) });
+    check(recovered._nextBossRound === 33 && !recovered.spawn_checkBossRoundFor(20).shouldSpawn
+        && recovered.spawn_checkBossRoundFor(33).shouldSpawn, 'old mid-R19 checkpoint previews and actually spawns the next boss');
+    recovered._nextBossRound = 19;
+    check(!recovered.spawn_checkBossRoundFor(20).shouldSpawn && recovered._nextBossRound === 33
+        && recovered.spawn_checkBossRoundFor(33).shouldSpawn, 'a stale live schedule advances to the next available milestone');
+    const staged = { round: 12, bossHistory: ['ignis', 'glacies'], _pendingBossSpawn: {bossId: 'glacies'} };
+    check(readSavedBossCount(staged) === 1 && resolveBossScheduleOnLoad(staged) === 12,
+        'an old entrance already in progress stays on its original round without counting the pending actor twice');
+    check(readSavedBossCount({ _bossSpawnCount: 0, bossHistory: ['ignis'] }) === 0, 'an explicit zero count survives recovery');
+    const legacyCases = [
+        { round: 7, count: 1, saved: 12, expected: 19 },
+        { round: 13, count: 2, saved: 19, expected: 33 },
+        { round: 20, count: 3, saved: 26, expected: 47 },
+        { round: 28, count: 4, saved: 33, expected: 61 },
+        { round: 34, count: 5, saved: 40, expected: 75 },
+        { round: 41, count: 6, saved: 47, expected: 89 },
+        { round: 48, count: 7, saved: 54, expected: 103 },
+    ];
+    for (const entry of legacyCases) {
+        const migrated = resolveBossScheduleOnLoad({
+            round: entry.round,
+            _bossSpawnCount: entry.count,
+            _nextBossRound: entry.saved,
+            bossHistory: [],
+            isTutorialRun: false,
+        }, CONFIG, CONFIG.balance.bossRounds);
+        check(migrated === entry.expected, `legacy R${entry.round} checkpoint migrates ${entry.saved} -> ${entry.expected}`);
+    }
+
+    const missedMilestone = resolveBossScheduleOnLoad({
+        round: 34,
+        _bossSpawnCount: 2,
+        _nextBossRound: 33,
+        bossHistory: ['ignis', 'glacies'],
+        isTutorialRun: false,
+    }, CONFIG, CONFIG.balance.bossRounds);
+    check(missedMilestone === 47, 'legacy save whose next boss milestone already passed moves to the next free slot');
+
+    const repeatedA = resolveBossScheduleOnLoad({
+        round: 18,
+        _bossSpawnCount: 1,
+        _nextBossRound: 12,
+        bossHistory: ['ignis'],
+        isTutorialRun: false,
+    }, CONFIG, CONFIG.balance.bossRounds);
+    const repeatedB = resolveBossScheduleOnLoad({
+        round: 18,
+        _bossSpawnCount: 1,
+        _nextBossRound: repeatedA,
+        bossHistory: ['ignis'],
+        isTutorialRun: false,
+    }, CONFIG, CONFIG.balance.bossRounds);
+    check(repeatedA === 19 && repeatedB === 19, 'legacy schedule migration is idempotent across repeated refreshes');
+
+    check(resolveBossScheduleOnLoad({
+        round: 1,
+        _bossSpawnCount: 0,
+        isTutorialRun: true,
+    }, CONFIG, CONFIG.balance.bossRounds) === 2, 'tutorial run keeps its single R2 boss');
+    check(resolveBossScheduleOnLoad({
+        round: 4,
+        _bossSpawnCount: 1,
+        isTutorialRun: true,
+    }, CONFIG, CONFIG.balance.bossRounds) === 9999, 'tutorial run does not enqueue a second boss');
+}
+
+{
+    const expectedSegmentRanges = [
+        [1, 5], [6, 12], [13, 19], [20, 26],
+        [27, 33], [34, 40], [41, 47], [48, 54],
+    ];
+    expectedSegmentRanges.forEach(([start, end], index) => {
+        const segment = CONFIG.THEME_SEGMENTS?.[index] || ENEMY_CURVE_CONFIG.THEME_SEGMENTS[index];
+        check(
+            segment.startRound === start && segment.endRound === end && getThemeSegment(end, ENEMY_CURVE_CONFIG) === index,
+            `difficulty segment ${index + 1} keeps its delivered R${start}-R${end} milestone`
+        );
+    });
+    check(
+        getThemeSegment(103, ENEMY_CURVE_CONFIG) === ENEMY_CURVE_CONFIG.THEME_SEGMENTS.length - 1,
+        'R55-R103 keeps consuming the final delivered difficulty segment'
     );
 }
 

@@ -1,3 +1,25 @@
+import { CONFIG } from './config.js';
+
+export function isCircularPeg(peg) {
+    return Boolean(peg && peg.shape !== 'barrier' && Number.isFinite(peg.pos?.x) && Number.isFinite(peg.pos?.y));
+}
+
+/** The opening draw and the light that reveals it visit the same physical sites. */
+export function orderPegsZigzag(pegs, pegRadius = CONFIG.physics?.pegRadius || 4) {
+    const sorted = (Array.isArray(pegs) ? pegs : []).filter(isCircularPeg).sort((a, b) => a.pos.y - b.pos.y || a.pos.x - b.pos.x);
+    const rows = [];
+    for (const peg of sorted) {
+        let row = rows.at(-1);
+        if (!row || peg.pos.y - row.y > pegRadius) {
+            row = { y: peg.pos.y, pegs: [] };
+            rows.push(row);
+        }
+        row.pegs.push(peg);
+    }
+    return rows.flatMap((row, index) => row.pegs.sort(index % 2
+        ? (a, b) => b.pos.x - a.pos.x : (a, b) => a.pos.x - b.pos.x));
+}
+
 /** Attribute placement survives a change of module footprint or viewport. */
 const clone = value => JSON.parse(JSON.stringify(value));
 const bounded = value => Math.max(0, Math.min(1, Number(value) || 0));

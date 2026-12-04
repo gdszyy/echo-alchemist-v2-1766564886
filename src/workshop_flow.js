@@ -214,6 +214,7 @@ export function workshopNormalizePersistedState(raw, options = {}) {
         launchX,
         recipes,
         chargedRecipes,
+        ...(raw.ammoFusionSealed === true ? { ammoFusionSealed: true } : {}),
         deferredCount: Math.max(0, Math.floor(Number(raw.deferredCount) || 0)),
         boundaryChoice: raw.boundaryChoice === true,
         deferAllowed: raw.deferAllowed === true,

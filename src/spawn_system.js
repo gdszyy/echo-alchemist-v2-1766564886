@@ -19,7 +19,11 @@ import { captureEnemyDeathBody } from './pixel/enemy_render.js';
 import { beginEnemyTransformation, rememberBossCrushVictim } from './pixel/enemy_transitions.js';
 import { pixiAcquireParticleSprite, pixiIsActive } from './render/pixi_bridge.js';
 import { interpolateAffixWeights, weightedRandom, getEliteDualAffixChance } from './utils/math_utils.js';
-import { predictBossIdFromHistory } from './utils/boss_schedule_utils.js';
+import {
+    getEnemyHealthRound,
+    getBossScheduleRoundAtOrAfter,
+    predictBossIdFromHistory,
+} from './utils/boss_schedule_utils.js';
 import {
     ENEMY_WAVE_PRESETS,
     ENEMY_WAVE_PRESET_ARCHETYPES,
@@ -44,6 +48,22 @@ function looksLikeFloatingTextOptions(value) {
         !('complete' in value) &&
         !('naturalWidth' in value) &&
         !('nodeType' in value);
+}
+
+function resolveEnemySpawnRound(game, options = {}) {
+    const explicitRound = Math.floor(Number(options.spawnRound));
+    if (Number.isFinite(explicitRound) && explicitRound > 0) return explicitRound;
+
+    const currentRound = Math.max(1, Math.floor(Number(game?.round) || 1));
+    // phase_finalizeRound prepares the next wave before incrementing round.
+    // Its idempotency key is the durable signal that new enemies belong to the
+    // upcoming round, including the in-wall first row generated on a clear.
+    const finalizeKey = String(game?._roundFinalizeKey || '');
+    const finalizeRound = Number(finalizeKey.slice(finalizeKey.lastIndexOf(':') + 1));
+    if (Number.isFinite(finalizeRound) && finalizeRound === currentRound) {
+        return currentRound + 1;
+    }
+    return currentRound;
 }
 
 function findFloatingTextOwner(enemies, x, y) {
@@ -448,10 +468,12 @@ export const spawn_system = {
     // 让本回合扫描波跳过它们，由后续回合的扫描波正常触发。
     spawn_spawnEnemyRowAt(yPos, options = {}) {
         const b = CONFIG.balance;
+        const spawnStartIndex = this.enemies.length;
+        const spawnRound = resolveEnemySpawnRound(this, options);
         
         // --- [优化] 动态血量修正逻辑 (V2: 指数膨胀) ---
         // [爽游模式] 新手教程局：始终按第 10 回合的强度生成敌人
-        const effectiveRound = this._isTutorialRun ? 10 : this.round;
+        const effectiveRound = this._isTutorialRun ? 10 : getEnemyHealthRound(spawnRound);
         // 1. [修改] 引入指数曲线
         // 设定一个基础膨胀率（从 config 读取，默认 1.12 即 12%），随回合数呈指数级放大
         // 前5回合保护期不膨胀，Math.max(0, ...) 确保前期不会变成小数
@@ -887,6 +909,31 @@ export const spawn_system = {
                 this.enemies.push(e);
             }
         }
+
+        // 前四轮的起手血量在地图、导演、精英和基底全部生成后统一收口。
+        // Boss 与试炼场显式模板不经过本方法，因此保留各自原有生命值。
+        const openingHpCap = CONFIG.balance?.openingEnemyHpCaps?.[spawnRound];
+        if (Number.isFinite(openingHpCap) && openingHpCap > 0) {
+            const cap = Math.max(1, Math.floor(openingHpCap));
+            for (let i = spawnStartIndex; i < this.enemies.length; i++) {
+                const enemy = this.enemies[i];
+                if (!enemy || enemy.type === 'boss') continue;
+                const cappedMaxHp = Math.min(
+                    cap,
+                    Math.max(1, Number(enemy.maxHp) || Number(enemy.hp) || cap)
+                );
+                const cappedHp = Math.min(
+                    cappedMaxHp,
+                    Math.max(1, Number(enemy.hp) || cappedMaxHp)
+                );
+                enemy.maxHp = cappedMaxHp;
+                enemy.hp = cappedHp;
+                enemy.displayHp = cappedHp;
+                enemy.delayedHp = cappedHp;
+                enemy.greenHp = cappedHp;
+                enemy._openingHpCapped = true;
+            }
+        }
     },
 
 /**
@@ -908,7 +955,14 @@ export const spawn_system = {
      * @description 生成指定数量的敌人行。
      * @param {number} [count=1] - **重要参数** 要生成的敌人行数。
      */
-    spawn_spawnEnemyRow(count = 1) { for(let i=0; i<count; i++) { this.spawn_spawnEnemyRowAt(this.combatGridTopY - (i * this.enemyHeight)); } },
+    spawn_spawnEnemyRow(count = 1, options = {}) {
+        for (let i = 0; i < count; i++) {
+            this.spawn_spawnEnemyRowAt(
+                this.combatGridTopY - (i * this.enemyHeight),
+                options
+            );
+        }
+    },
 
 /**
      * @method spawn_spawnEnemyRowOffScreen
@@ -918,11 +972,18 @@ export const spawn_system = {
      * 配合 hasActedThisTurn=true，避免新敌人还在画面外/未到位时被本回合扫描波误触。
      * @param {number} [count=1] - 要生成的行数。
      */
-    spawn_spawnEnemyRowOffScreen(count = 1) {
+    spawn_spawnEnemyRowOffScreen(count = 1, options = {}) {
+        const spawnRound = Number.isFinite(Number(options.spawnRound))
+            ? Math.max(1, Math.floor(Number(options.spawnRound)))
+            : Math.max(1, (Number(this.round) || 1) + 1);
         for (let i = 0; i < count; i++) {
             // 与 spawn_spawnEnemyRow 相同的 dropTargetY 序列：第 0 行落在网格顶部，多行依次向上栈式排列
             const yPos = this.combatGridTopY - i * this.enemyHeight;
-            this.spawn_spawnEnemyRowAt(yPos, { offScreenEntrance: true });
+            this.spawn_spawnEnemyRowAt(yPos, {
+                ...options,
+                spawnRound,
+                offScreenEntrance: true,
+            });
         }
     },
 
@@ -2463,15 +2524,11 @@ export const spawn_system = {
     /**
      * @method spawn_scheduleNextBoss
      * @description 预计算下一个 Boss 应在哪个回合出现，并将结果存入 this._nextBossRound。
-     *   - 使用 ENEMY_CURVE_CONFIG.THEME_SEGMENTS 中各段落的 endRound 作为固定 Boss 出现回合
-     *   - 每个段落的最后一回合（endRound）即为该段落 Boss 的出现回合
-     *   - 对齐表：R5(Ignis), R12(Glacies), R19(Mikro), R26(Devourer), R33(Viridis), R40(Tesla), R47(Chimera), R54(Ouroboros)
-     * @param {number} [extraDelay=0] - 额外延期回合数（保留参数兼容性，固定回合模式下忽略）
+     *   - 正式局固定为 R5 后每隔 14 回合：R5/R19/R33/R47/R61/R75/R89/R103
+     *   - Boss 日程与 ENEMY_CURVE_CONFIG.THEME_SEGMENTS 的难度/词缀分段解耦
+     * @param {number} [extraDelay=0] - 旧调用兼容参数；固定回合模式下忽略
      */
     spawn_scheduleNextBoss(extraDelay = 0) {
-        const cfg = CONFIG.balance.bossRounds;
-        if (!cfg) return;
-
         // [爽游模式] 新手教程局：第一个 Boss 固定在第 2 回合，后续不再调度（局只有 5 回合）
         if (this._isTutorialRun) {
             if (!this._bossSpawnCount || this._bossSpawnCount === 0) {
@@ -2484,37 +2541,15 @@ export const spawn_system = {
             return;
         }
 
-        // [主题段落对齐] 使用 ENEMY_CURVE_CONFIG.THEME_SEGMENTS 的 endRound 作为固定 Boss 出现回合
-        // 每个段落的 endRound 对应该段落的 Boss：R5/R12/R19/R26/R33/R40/R47/R54
-        const segments = ENEMY_CURVE_CONFIG && ENEMY_CURVE_CONFIG.THEME_SEGMENTS;
-        if (segments && segments.length > 0) {
-            const spawnCount = this._bossSpawnCount || 0;
-            if (spawnCount < segments.length) {
-                // 下一个 Boss 对应的段落索引 = 当前已生成数量
-                this._nextBossRound = segments[spawnCount].endRound;
-                console.log(`[BossSchedule] 首领 #${spawnCount + 1} 预定在 Round ${this._nextBossRound}（段落: ${segments[spawnCount].label}）`);
-            } else {
-                // 超出段落数量（循环游戏）：以最后一个段落间隔为基准继续延伸
-                const lastSegment = segments[segments.length - 1];
-                const prevSegment = segments[segments.length - 2];
-                const segInterval = lastSegment.endRound - prevSegment.endRound;
-                const lastSpawnRound = this._lastBossSpawnRound || this.round;
-                this._nextBossRound = lastSpawnRound + segInterval;
-                console.log(`[BossSchedule] 首领 #${spawnCount + 1} 预定在 Round ${this._nextBossRound}（循环延伸，间隔=${segInterval}）`);
-            }
-            return;
-        }
-
-        // 降级回退：ENEMY_CURVE_CONFIG 不可用时，使用固定回合表
-        const fallbackRounds = [5, 12, 19, 26, 33, 40, 47, 54];
-        const spawnCount = this._bossSpawnCount || 0;
-        if (spawnCount < fallbackRounds.length) {
-            this._nextBossRound = fallbackRounds[spawnCount];
-        } else {
-            const lastSpawnRound = this._lastBossSpawnRound || this.round;
-            this._nextBossRound = lastSpawnRound + 7;
-        }
-        console.log(`[BossSchedule][Fallback] 首领 #${spawnCount + 1} 预定在 Round ${this._nextBossRound}`);
+        const spawnCount = Math.max(0, Math.floor(Number(this._bossSpawnCount) || 0));
+        const currentRound = Math.max(1, Math.floor(Number(this.round) || 1));
+        this._nextBossRound = getBossScheduleRoundAtOrAfter(
+            spawnCount,
+            currentRound + 1,
+            ENEMY_CURVE_CONFIG,
+            CONFIG.balance?.bossRounds
+        );
+        console.log(`[BossSchedule] 首领 #${spawnCount + 1} 预定在 Round ${this._nextBossRound}（固定间隔 14）`);
     },
 
     /**
@@ -2525,9 +2560,17 @@ export const spawn_system = {
      * @returns {{ shouldSpawn: boolean, isBigBoss: boolean }}
      */
     spawn_checkBossRoundFor(round) {
+        const occupied = this._pendingBossSpawn || (this.enemies || []).some(enemy =>
+            enemy?.type === 'boss' && enemy.active && !enemy.isDead && enemy.hp > 0);
+        if (occupied || round === this._lastBossSpawnRound) {
+            return { shouldSpawn: false, isBigBoss: false };
+        }
         // 如果 _nextBossRound 尚未初始化（游戏开始第一次），先调度
         if (this._nextBossRound === undefined || this._nextBossRound === null) {
             this.spawn_scheduleNextBoss(0);
+        }
+        if (!this._isTutorialRun && this._nextBossRound < round) {
+            this._nextBossRound = getBossScheduleRoundAtOrAfter(this._bossSpawnCount, round);
         }
         if (round === this._nextBossRound) {
             // [爽游模式] 新手教程局：强制为大 Boss（ouroboros）
@@ -2578,7 +2621,7 @@ export const spawn_system = {
         const b = CONFIG.balance;
         const f = b.bossHpFormula;
         // [爽游模式] 新手教程局：始终按第 10 回合强度计算 Boss 血量
-        const r = this._isTutorialRun ? 10 : this.round;
+        const r = this._isTutorialRun ? 10 : getEnemyHealthRound(this.round);
 
         // 1. 计算基础模板血量（使用原始 bossMult，后续梯度调整）
         const hpExponent = b.hpExponent || 1.12;

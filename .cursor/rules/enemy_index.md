@@ -231,23 +231,25 @@
 
 ## 3. Boss 总览（8 个）
 
-### 3.1 Mini-Boss（出场回合：R5 → R12 → R19 → R26，固定对齐主题段落）
+### 3.1 Mini-Boss（正式局出场回合：R5 → R19 → R33 → R47）
+
+Boss 日程与 `THEME_SEGMENTS` 已解耦：主题段落继续按 R1-R54 控制普通敌人词缀和导演难度，Boss 则按固定 14 回合间隔出现。下表“主题段落”保留 Boss 的设计身份，不再表示其实际出场时仍位于该普通敌人难度段。
 
 | ID | 名称 | 出场回合 | 主题段落 | 词缀 | 破绽谱 | 狂暴行为 |
 |---|---|---|---|---|---|---|
 | `ignis` | 熔炉守卫·伊格尼斯 | **R5** | 基础教学段（shield+haste+radiantAegis） | shield + haste + radiantAegis | pierce、pyro | 不触发烧伤 DoT；100℃以上结算转为温压，温压满时触发流光彩护盾；狂暴后每回合升温 +30°C |
-| `glacies` | 霜晶缝合怪·格拉西斯 | **R12** | 持续压力段（regen+jump） | jump + regen | cryo、pierce | 跳跃行数增加至 3 行；回合 tick / 跳跃落地在战斗场内缝合 `frostStitch` 与周围敌人，提供短暂减伤、回血和护盾；cryo 冻结下一次霜缝 tick，pierce 切断霜缝并增伤 |
-| `mikro` | 裂变母体·米克罗 | **R19** | 群体控制段（clone+healer） | clone + healer | lightning、scatter | 分身概率提升至 100%；每个存活分身与入场 `fission_cell` 提供 10% 减伤（上限 50%） |
-| `devourer` | 贪婪之渊·噬神者 | **R26** | 机制复合段（devour+shield） | devour + shield | bounce、laser | 每回合深渊胃域拉拽并召唤 `maw_thrall`；吞噬胃域内所有非 Boss 敌人转化为护盾；狂暴后吞噬范围全屏 |
+| `glacies` | 霜晶缝合怪·格拉西斯 | **R19** | 持续压力段（regen+jump） | jump + regen | cryo、pierce | 跳跃行数增加至 3 行；回合 tick / 跳跃落地在战斗场内缝合 `frostStitch` 与周围敌人，提供短暂减伤、回血和护盾；cryo 冻结下一次霜缝 tick，pierce 切断霜缝并增伤 |
+| `mikro` | 裂变母体·米克罗 | **R33** | 群体控制段（clone+healer） | clone + healer | lightning、scatter | 分身概率提升至 100%；每个存活分身与入场 `fission_cell` 提供 10% 减伤（上限 50%） |
+| `devourer` | 贪婪之渊·噬神者 | **R47** | 机制复合段（devour+shield） | devour + shield | bounce、laser | 每回合深渊胃域拉拽并召唤 `maw_thrall`；吞噬胃域内所有非 Boss 敌人转化为护盾；狂暴后吞噬范围全屏 |
 
-### 3.2 大 Boss（出场回合：R33 → R40 → R47 → R54，固定对齐主题段落）
+### 3.2 大 Boss（正式局出场回合：R61 → R75 → R89 → R103）
 
 | ID | 名称 | 出场回合 | 主题段落 | 词缀 | 破绽谱 | 狂暴行为 |
 |---|---|---|---|---|---|---|
-| `viridis` | 翠绿共生体·维里迪斯 | **R33** | 进阶测试段（regen+healer+孢甲） | regen + healer + livingArmor + armorSpore | pyro、venom | 专属孢子侍体和治疗会累积 `viridisSporeBloom`，达到阈值为自身/侍体补活体护甲；火焰/毒素会蚀甲并削资源；狂暴后自疗并加速孢甲循环 |
-| `tesla` | 雷霆幻影·特斯拉 | **R40** | 速度地狱段（haste+clone） | haste + clone | cryo、bounce | 每回合电击敌人转为导体；导体越多场强越高，场强提升行动与召唤压力 |
-| `chimera` | 混沌融合体·奇美拉 | **R47** | 混沌段（热核吞噬） | devour | venom、laser | 每回合先吞噬两个目标，左侧倾向低温、右侧倾向高温；吞噬结算后生成 2-3 名不带 berserk 的热核养料，左侧低温、右侧高温；吞噬温度按绝对值一比一转热核/冰核，冷热抵消 100% 生成流彩护盾，狂暴后护盾量翻倍 |
-| `ouroboros` | 永恒回声·奥罗波罗斯 | **R54** | 终极考验段（六附体轮转） | 六附体（见下） | 动态六组 | 六个附体槽每回合转位，当前前位附体授予 Boss 词缀与主机制；打满当前破绽会封印该附体并跳到下一个可用槽 |
+| `viridis` | 翠绿共生体·维里迪斯 | **R61** | 进阶测试段（regen+healer+孢甲） | regen + healer + livingArmor + armorSpore | pyro、venom | 专属孢子侍体和治疗会累积 `viridisSporeBloom`，达到阈值为自身/侍体补活体护甲；火焰/毒素会蚀甲并削资源；狂暴后自疗并加速孢甲循环 |
+| `tesla` | 雷霆幻影·特斯拉 | **R75** | 速度地狱段（haste+clone） | haste + clone | cryo、bounce | 每回合电击敌人转为导体；导体越多场强越高，场强提升行动与召唤压力 |
+| `chimera` | 混沌融合体·奇美拉 | **R89** | 混沌段（热核吞噬） | devour | venom、laser | 每回合先吞噬两个目标，左侧倾向低温、右侧倾向高温；吞噬结算后生成 2-3 名不带 berserk 的热核养料，左侧低温、右侧高温；吞噬温度按绝对值一比一转热核/冰核，冷热抵消 100% 生成流彩护盾，狂暴后护盾量翻倍 |
+| `ouroboros` | 永恒回声·奥罗波罗斯 | **R103** | 终极考验段（六附体轮转） | 六附体（见下） | 动态六组 | 六个附体槽每回合转位，当前前位附体授予 Boss 词缀与主机制；打满当前破绽会封印该附体并跳到下一个可用槽 |
 
 ### 3.3 奥罗波罗斯词缀轮转规则
 
@@ -391,23 +393,22 @@ Ouroboros 的终局语义从“三组词缀轮换”升级为六个附体槽位�
 | `chimera` | venom、laser | 实际伤害量，基础 9% 最大生命 |
 | `ouroboros` | 动态六组：鳞盾 pierce/cryo；愈合 laser/pyro；裂群 lightning/scatter；疾步 cryo/bounce；吞尾 pierce/laser；雷回 lightning/bounce | 动态：命中次数 / 实际伤害量按附体配置切换 |
 
-## 4. Boss 出场机制（Task C.3 修正后）
+## 4. Boss 出场机制（固定 14 回合间隔）
 
-> **修正说明（2026-04-19 Task C.3）**：
-> - **修正前**：`spawn_scheduleNextBoss` 使用随机间隔（7~9 回合），导致 Boss 出场回合不可预测，无法与主题段落精确对齐。
-> - **修正后**：改为直接读取 `ENEMY_CURVE_CONFIG.THEME_SEGMENTS[n].endRound` 作为固定出场回合，实现与八大主题段落的严格对齐。
-> - **isBigBoss 修正**：阈值从 `>= 3` 改为 `>= 4`，确保 Devourer（第4个）正确识别为 Mini-Boss。
-> - **BOSS_DB 修正**：chimera 的 `affixes` 已移除 `berserk`，与当前热核养料不带狂暴词条的配置保持一致。
+> **2026-12-05 调整**：正式局首只仍为 R5，之后两只 Boss 的出场回合差固定为 14。Boss 日程只读取 `CONFIG.balance.bossRounds.schedule`，不再借用 `THEME_SEGMENTS[n].endRound`；普通敌人主题段落继续保留 R1-R54 的已交付难度里程碑，R55+ 按最后一段消费。
 
 | 参数 | 值 | 说明 |
 |---|---|---|
-| Boss 出场回合 | **固定**：R5/R12/R19/R26/R33/R40/R47/R54 | 由 `ENEMY_CURVE_CONFIG.THEME_SEGMENTS[n].endRound` 决定 |
-| 循环延伸间隔 | 7 回合（最后两段落间隔） | 超出 8 个 Boss 时按此间隔延伸 |
+| Boss 出场回合 | **固定**：R5/R19/R33/R47/R61/R75/R89/R103 | 由 `CONFIG.balance.bossRounds.schedule` 决定 |
+| 循环延伸间隔 | 14 回合 | 超出 8 个 Boss 后按 R117、R131…延伸 |
+| 血量里程碑 | `healthCurveInterval = 7` | R5/R19/R33/… 依次沿用原 R5/R12/R19/… 的生命预算；R103 不额外外推终局指数 |
 | Mini-Boss 判定 | `_bossSpawnCount < 4` | 第 1-4 个 Boss 为 Mini-Boss |
 | 大 Boss 判定 | `_bossSpawnCount >= 4` | 第 5-8 个 Boss 为大 Boss |
 | Mini-Boss 顺序 | ignis → glacies → mikro → devourer | 固定顺序 |
 | 大 Boss 顺序 | viridis → tesla → chimera → ouroboros | 固定顺序 |
-| 降级回退 | 固定回合表 `[5,12,19,26,33,40,47,54]` | `ENEMY_CURVE_CONFIG` 不可用时使用 |
+| 降级回退 | `[5,19,33,47,61,75,89,103]` | Boss 配置缺失时使用；回退与主题段落解耦 |
+| 活跃 Boss 跨期 | 顺延到下一个空闲 14 回合节点 | 保留 `_bossSpawnCount` 对应的 Boss 身份，不跳过已交付 Boss |
+| 旧档迁移 | 按 `_bossSpawnCount` 重算下一节点 | 旧 R12/R19/R26/R33/R40/R47/R54 日程在 `sys_loadRunState()` 中幂等迁移；教学局保持 R2 单 Boss |
 
 ## 5. Boss 血量公式
 
@@ -493,7 +494,8 @@ finalHP = max(
 | 词缀生成逻辑 | `src/spawn_system.js` | `spawn_generateAffixes()` |
 | 词缀行为实现 | `src/game_phase.js` | `phase_enemy_startLogic()` 及各词缀分支 |
 | Boss 生成 | `src/spawn_system.js` | `spawn_spawnBoss(bossId, isBigBoss)` |
-| **Boss 调度（固定回合）** | `src/spawn_system.js` | `spawn_scheduleNextBoss()` — 读取 `ENEMY_CURVE_CONFIG.THEME_SEGMENTS[n].endRound` |
+| **Boss 调度（固定 14 回合）** | `src/spawn_system.js` / `src/utils/boss_schedule_utils.js` | `spawn_scheduleNextBoss()` / `getBossScheduleRoundAtOrAfter()` — 读取 `CONFIG.balance.bossRounds.schedule` |
+| Boss 旧档日程迁移 | `src/game_system.js` / `src/utils/boss_schedule_utils.js` | `sys_loadRunState()` / `resolveBossScheduleOnLoad()` |
 | Boss 回合检测 | `src/spawn_system.js` | `spawn_checkBossRoundFor(round)` |
 | Boss 出场顺序 | `src/spawn_system.js` | `spawn_selectBossForRound(isBigBoss)` |
 | Boss 狂暴触发 | `src/combat_system.js` | `combat_checkBossPhaseChange()` 约第 3072 行 |

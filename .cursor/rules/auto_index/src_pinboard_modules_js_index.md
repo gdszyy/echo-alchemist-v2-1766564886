@@ -1,6 +1,6 @@
 # src\pinboard_modules.js 函数索引
 
-> 自动生成于 2026-12-04 | 总行数: 1782 | 函数数: 80 | 语言: javascript
+> 自动生成于 2026-12-05 | 总行数: 1820 | 函数数: 81 | 语言: javascript
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 ## 函数列表
@@ -26,6 +26,7 @@
 | ensureModuleLayoutInstances | function | `ensureModuleLayoutInstances(layout, totalSlots, defaultSlots = CONFIG.gameplay.moduleDefaultSlots || 3)` |  |
 | getRandomPegTypeFromWeights | function | `getRandomPegTypeFromWeights(weights)` |  |
 | applyWeightedPegTypes | function | `applyWeightedPegTypes(pegs, ctx)` |  |
+| rollStarterPegType | function | `rollStarterPegType(random = Math.random)` |  |
 | generateStaggeredPegs | function | `generateStaggeredPegs(originX, originY, w, h, cols, rows, type = 'normal')` |  |
 | generateFunnelPegs | function | `generateFunnelPegs(originX, originY, w, h, topCols, rows)` |  |
 | markFusionFocus | function | `markFusionFocus(pegs, originX, originY, w, h, maxPriority = 3)` |  |

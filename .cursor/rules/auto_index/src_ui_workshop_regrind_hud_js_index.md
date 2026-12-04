@@ -1,6 +1,6 @@
 # src\ui\workshop_regrind_hud.js 函数索引
 
-> 自动生成于 2026-12-04 | 总行数: 464 | 函数数: 22 | 语言: javascript
+> 自动生成于 2026-12-05 | 总行数: 480 | 函数数: 23 | 语言: javascript
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 ## 函数列表
@@ -19,6 +19,7 @@
 | getReadyContent | function | `getReadyContent(game, state)` |  |
 | slotChoices | function | `slotChoices(game)` |  |
 | getSettlementContent | function | `getSettlementContent(game, state)` |  |
+| fusionEntry | function | `fusionEntry(game)` |  |
 | getProgressiveSettlement | function | `getProgressiveSettlement(game, state)` |  |
 | getReviewContent | function | `getReviewContent(state, bead)` |  |
 | positionWorkshopFlightBar | function | `positionWorkshopFlightBar(wrapper)` |  |

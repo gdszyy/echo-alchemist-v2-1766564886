@@ -12,6 +12,7 @@ import { workshop_regrind_system } from './workshop_regrind_runtime.js';
 import { workshop_regrind_hud } from './workshop_regrind_hud.js';
 import { workshop_presentation_system } from './workshop_presentation.js';
 import { workshop_trial_system } from './workshop_trial.js';
+import { closeAmmoFusion } from './ammo_fusion.js';
 import {
     WORKSHOP_MARBLE_COUNT,
     workshopBuildActiveState,
@@ -75,6 +76,7 @@ export const workshop_system = {
 
     workshop_resetRunState() {
         this.workshop_closeTrial();
+        closeAmmoFusion(this, false);
         this._workshopPlaybackPaused = false;
         this._workshopClock = {};
         this.workshop_resetRegrindState();

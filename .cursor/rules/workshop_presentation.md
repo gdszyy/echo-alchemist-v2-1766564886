@@ -35,6 +35,8 @@
 
 ## 验证
 
+装填前可从成品页或已选弹匣试射合成前后的完整配置，主副弹、替换、续局和补弹详见[子弹合成](ammo_fusion.md)。
+
 `node tests/validate_workshop_playback.mjs`、`validate_workshop_presentation.mjs`、`validate_workshop_trial.mjs`、`validate_workshop_skip_launch.mjs`；真实输入必须另验GPU Chrome。试射单测以全局game/Math.random、local/sessionStorage及全事件故障门证明副本不偷读正式状态；这不替代DOM命中、实际弹道和触屏的浏览器证据。
 
 性能：演出不创建全局粒子，装置沿用已有最多3个zone；细节读取 `CONFIG.performance[level].pegGlowHalo`，高档8刻度、中低4刻度。试射独立对象清理与轨迹预算见其render模块，离开后不留rAF或对象池。主控统一维护自动索引及规范入口登记。

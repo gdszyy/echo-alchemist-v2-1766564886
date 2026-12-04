@@ -1,5 +1,9 @@
 # Echo Alchemist V2 改造工程 TODO 清单
 
+## 2026-12-05 · 初盘扫光、符文灌注与子弹合成
+
+首次之字形扫盘保底弹性、增幅、穿透各一枚，其余白钉每颗有 15% 的机会成为弹性钉。灌注显示落点保底和额外概率，研磨成品可两枚合一并在装填前试射。普通局从 1 生命敌人开局，首领间隔从 7 回合改为 14 回合。120°C、200°C 的回合末灼烧为 15、50 点。[六项调整与验收记录](docs/work_items/active/REQ-20261205-workshop-balance.md)
+
 ## 2026-12-04 · 战场与弹珠工坊
 
 修复版 `f2a7350` 已部署到 [Railway 正式服](https://echo-alchemist-production.up.railway.app/)。战场显示敌人生命与每回合毒伤，实弹、瞄准线和激光共用敌人本体轮廓。常设工坊把碎片抽珠、初盘揭晓、消耗符文改盘、三槽试射与正式装填接到同一局。各入口、掉落规则和新旧弹留存的实玩结果见[本批验收](docs/design/player-experience/arcade-workshop/验收记录.md)，抽取概率及盘数对物理碰撞的影响见[玩法设计](docs/design/player-experience/arcade-workshop/玩法设计.md)。

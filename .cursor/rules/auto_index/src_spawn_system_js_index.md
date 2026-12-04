@@ -1,6 +1,6 @@
 # src\spawn_system.js 函数索引
 
-> 自动生成于 2026-12-04 | 总行数: 3921 | 函数数: 67 | 语言: javascript
+> 自动生成于 2026-12-05 | 总行数: 3964 | 函数数: 68 | 语言: javascript
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 **巨型函数警告**: 本文件包含 3 个超过 200 行的函数，建议优先通过 `@section` 标记进行内部导航。
@@ -13,6 +13,7 @@
 |--------|------|------|------|
 | isDamageFloatingText | function | `isDamageFloatingText(text)` |  |
 | looksLikeFloatingTextOptions | function | `looksLikeFloatingTextOptions(value)` |  |
+| resolveEnemySpawnRound | function | `resolveEnemySpawnRound(game, options = {})` |  |
 | findFloatingTextOwner | function | `findFloatingTextOwner(enemies, x, y)` |  |
 | spawn_windSkillParticles | method | `spawn_windSkillParticles(type, rect, progress)` |  |
 | spawn_createFloatingText | method | `spawn_createFloatingText(x, y, text, color, fontSize, iconImg, options = {})` |  |
@@ -26,8 +27,8 @@
 | spawn_spawnEnemyRowAt | method | `spawn_spawnEnemyRowAt(yPos, options = {})` |  |
 | addPreset | function | `addPreset(col, hpMult, forceAffixes, extraInit)` |  |
 | spawn_addSkillPoint | method | `spawn_addSkillPoint(amount = 1)` |  |
-| spawn_spawnEnemyRow | method | `spawn_spawnEnemyRow(count = 1)` |  |
-| spawn_spawnEnemyRowOffScreen | method | `spawn_spawnEnemyRowOffScreen(count = 1)` |  |
+| spawn_spawnEnemyRow | method | `spawn_spawnEnemyRow(count = 1, options = {})` |  |
+| spawn_spawnEnemyRowOffScreen | method | `spawn_spawnEnemyRowOffScreen(count = 1, options = {})` |  |
 | spawn_spawnEliteJumperRows | method | `spawn_spawnEliteJumperRows(count = 3)` |  |
 | spawn_triggerCloneSpawn | method | `spawn_triggerCloneSpawn(sourceEnemy)` |  |
 | spawn_smallWhirlwind | method | `spawn_smallWhirlwind(x, y)` |  |

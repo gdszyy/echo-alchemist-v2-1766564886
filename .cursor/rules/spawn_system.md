@@ -5,7 +5,7 @@
 > **索引**：[auto_index/src_spawn_system_js_index.md](auto_index/src_spawn_system_js_index.md)
 > **用途**：记录导演系统（The Director）所有阵型模板的设计意图、触发条件和实现细节。
 > **临场导演索引**：[`director_system.md`](director_system.md) 记录压力画像、preset 标签、反压制调参旋钮、扩展流程与测试入口。
-> **最后更新**：Boss 顺序预测与 UI 预告共用 `src/utils/boss_schedule_utils.js`，`spawn_selectBossForRound()` 仍是唯一写入 `bossHistory` 的入口（2026-06-23）
+> **最后更新**：正式局 Boss 改为 R5 起固定 14 回合间隔，开局普通敌人按目标回合计血（2026-12-05）
 
 ---
 
@@ -103,9 +103,21 @@ Tesla 的 `conductor` 入场画像当前只给 `clone`，不直接给 `haste`。
 
 ### 2.0.3 Boss 顺序预测与预告（2026-06-23）
 
-`src/utils/boss_schedule_utils.js` 提供 Boss 调度的纯读取工具：`normalizeBossKey()`、`getBossOrder()`、`predictBossIdFromHistory()` 与 `getNextBossRoundPreview()`。这些函数只读取 `bossHistory`、`_nextBossRound`、`_bossSpawnCount`、`_lastBossSpawnRound` 和 `ENEMY_CURVE_CONFIG.THEME_SEGMENTS`，不得写入游戏状态。
+`src/utils/boss_schedule_utils.js` 提供 Boss 调度的纯读取工具：`getBossScheduleRound()`、`getBossScheduleRoundAtOrAfter()`、`resolveBossScheduleOnLoad()`、`normalizeBossKey()`、`getBossOrder()`、`predictBossIdFromHistory()` 与 `getNextBossRoundPreview()`。正式局日程来自 `CONFIG.balance.bossRounds.schedule`：`R5/R19/R33/R47/R61/R75/R89/R103`，之后每 14 回合延伸；配置缺失时使用同值回退表。Boss 身份顺序仍只由 `bossHistory` 与 mini/big 顺序决定。
+
+`ENEMY_CURVE_CONFIG.THEME_SEGMENTS` 继续负责普通敌人词缀和导演模板难度，不与 Boss 出场回合绑定。若上一只 Boss 跨过下一日程仍在场，下一只保留原身份顺延到下一个空闲 14 回合节点，避免丢失已交付 Boss 或把两只 Boss 同回合叠加。
+
+普通局第 5 回合之后，每两个日历回合推进一轮基础生命曲线，玩家近期真实输出仍参加动态估算。第 103 回合的终局首领沿用原第 54 回合的生命预算。续局时，当轮已铺好敌阵就从下一个未来节点预告，已经决定入场的首领保留当轮出场，仍存活的首领继续战斗。
+
+旧档读取时由 `resolveBossScheduleOnLoad()` 按 `_bossSpawnCount` 与当前回合重算下一出场点，可把旧 `R12/R19/R26/R33/R40/R47/R54` 档迁移到新日程；教学局仍保持单 Boss R2 和之后的 `9999` 终止值。读档重算幂等，活动中的 Boss 以 `getBossPreviewInfo()` 的真实实体优先显示。
 
 `spawn_selectBossForRound(isBigBoss)` 是唯一允许把选中的 Boss 追加到 `bossHistory` 的入口；UI 的 `#combat-next-threat` 只能调用纯工具做倒计时和未知剪影预告，禁止为了预览调用 `spawn_selectBossForRound()`。
+
+### 2.0.4 开局普通敌人血量收口（2026-12-05）
+
+`CONFIG.balance.openingEnemyHpCaps` 定义目标生成回合的最终普通敌人血量上限：R1=1、R2=2、R3=3、R4=4。`spawn_spawnEnemyRowAt()` 在导演、V2 preset、随机大型基底、普通填充和精英类型判定全部结束后，对本次新增的非 Boss 敌人统一写回 `hp/maxHp/displayHp/delayedHp/greenHp`，所以导演倍率、精英提升、护盾生成和大型基底倍率不会把首波抬回大血量。
+
+`phase_finalizeRound()` 在 `round++` 之前预生成下一波，因此行生成必须使用目标回合而不是当前回合。`spawn_spawnEnemyRowOffScreen()` 默认传 `spawnRound = this.round + 1`；清屏后直接落在围墙内的首行由 `_roundFinalizeKey` 识别为结算中的下一回合。显式 Boss、试炼场模板和旧档已有敌人不经过该收口，保留各自实际生命值。
 
 | 阵型 ID | 名称 | 最早回合 | 教学目标 | 常量引用 |
 |---|---|---|---|---|

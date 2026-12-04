@@ -1,6 +1,103 @@
+import { CONFIG } from '../config.js';
+
 const DEFAULT_MINI_BOSS_ORDER = ['ignis', 'glacies', 'mikro', 'devourer'];
 const DEFAULT_BIG_BOSS_ORDER = ['viridis', 'tesla', 'chimera', 'ouroboros'];
-const FALLBACK_BOSS_ROUNDS = [5, 12, 19, 26, 33, 40, 47, 54];
+const DEFAULT_BOSS_FIRST_ROUND = 5;
+const DEFAULT_BOSS_INTERVAL = 14;
+const FALLBACK_BOSS_ROUNDS = [5, 19, 33, 47, 61, 75, 89, 103];
+
+function _positiveInteger(value, fallback) {
+    const number = Number(value);
+    return Number.isFinite(number) && number > 0 ? Math.floor(number) : fallback;
+}
+
+function _resolveBossRoundConfig(curveConfig, bossRounds) {
+    if (bossRounds !== undefined) return bossRounds || {};
+    return curveConfig?.BOSS_SCHEDULE || CONFIG?.balance?.bossRounds || {};
+}
+
+function _getBossScheduleConfig(curveConfig, bossRounds) {
+    const config = _resolveBossRoundConfig(curveConfig, bossRounds);
+    const configuredSchedule = Array.isArray(config?.schedule)
+        ? config.schedule
+            .map(round => Number(round))
+            .filter(round => Number.isFinite(round) && round > 0)
+            .map(round => Math.floor(round))
+        : [];
+    const schedule = configuredSchedule.length > 0 ? configuredSchedule : FALLBACK_BOSS_ROUNDS;
+    const firstRound = _positiveInteger(
+        config?.firstBoss ?? schedule[0],
+        DEFAULT_BOSS_FIRST_ROUND
+    );
+    const interval = _positiveInteger(
+        config?.fixedInterval ?? config?.intervalMin,
+        DEFAULT_BOSS_INTERVAL
+    );
+    return { schedule, firstRound, interval };
+}
+
+export function getBossScheduleRound(spawnCount, curveConfig = null, bossRounds = undefined) {
+    const index = Math.max(0, Math.floor(Number(spawnCount) || 0));
+    const { schedule, firstRound, interval } = _getBossScheduleConfig(curveConfig, bossRounds);
+
+    if (schedule.length > 0 && index < schedule.length) return schedule[index];
+    return firstRound + index * interval;
+}
+
+/** The HP templates were tuned on a seven-round boss cycle. Keep each boss's
+ * template milestone when extending the number of playable rounds between them. */
+export function getEnemyHealthRound(round, bossRounds = CONFIG.balance.bossRounds) {
+    const wave = Math.max(1, Number(round) || 1);
+    const first = _positiveInteger(bossRounds?.firstBoss, DEFAULT_BOSS_FIRST_ROUND);
+    const interval = _positiveInteger(bossRounds?.fixedInterval, DEFAULT_BOSS_INTERVAL);
+    const healthInterval = _positiveInteger(bossRounds?.healthCurveInterval, 7);
+    return wave <= first ? wave : first + (wave - first) * healthInterval / interval;
+}
+
+/**
+ * Return the next free fixed-schedule round at or after minRound.
+ *
+ * Boss identity remains tied to spawnCount. If a boss survives past its next
+ * scheduled milestone, advancing only the due round would silently skip that
+ * boss forever; this helper instead shifts the queued boss to the next free
+ * cadence slot.
+ */
+export function getBossScheduleRoundAtOrAfter(
+    spawnCount,
+    minRound,
+    curveConfig = null,
+    bossRounds = undefined
+) {
+    const lowerBound = Math.max(1, Math.floor(Number(minRound) || 1));
+    let scheduledRound = getBossScheduleRound(spawnCount, curveConfig, bossRounds);
+    if (scheduledRound >= lowerBound) return scheduledRound;
+
+    const { interval } = _getBossScheduleConfig(curveConfig, bossRounds);
+    const steps = Math.ceil((lowerBound - scheduledRound) / interval);
+    scheduledRound += steps * interval;
+    return scheduledRound;
+}
+
+export function readSavedBossCount(state) {
+    if (Number.isInteger(state?._bossSpawnCount) && state._bossSpawnCount >= 0) return state._bossSpawnCount;
+    const history = Array.isArray(state?.bossHistory) ? state.bossHistory : [];
+    const pending = normalizeBossKey(state?._pendingBossSpawn?.bossId);
+    // Selecting a boss appends its ID before the pending entrance actually spawns it.
+    return Math.max(0, history.length - (pending && normalizeBossKey(history.at(-1)) === pending ? 1 : 0));
+}
+
+/** Old saves use their actual encounter history to join the extended schedule. */
+export function resolveBossScheduleOnLoad(state, curveConfig = null, bossRounds = undefined) {
+    const round = Math.max(1, Math.floor(Number(state?.round) || 1));
+    const spawnCount = readSavedBossCount(state);
+    if (state?.isTutorialRun === true) {
+        return spawnCount === 0 ? 2 : 9999;
+    }
+    // A saved combat round has already prepared its wave. A real staged
+    // entrance can still be due this round and must retain its identity.
+    if (state?._pendingBossSpawn) return round;
+    return getBossScheduleRoundAtOrAfter(spawnCount, round + 1, curveConfig, bossRounds);
+}
 
 export function normalizeBossKey(id) {
     const raw = String(id || '').replace(/^boss_/, '');
@@ -48,7 +145,7 @@ export function predictBossIdFromHistory(history, isBigBoss, curveConfig = null)
     return remaining.length > 0 ? remaining[0] : order[appeared.length % order.length];
 }
 
-export function getNextBossRoundPreview(game, curveConfig = null) {
+export function getNextBossRoundPreview(game, curveConfig = null, bossRounds = undefined) {
     if (!game) return null;
 
     const scheduledRound = Number(game._nextBossRound);
@@ -60,20 +157,10 @@ export function getNextBossRoundPreview(game, curveConfig = null) {
     const spawnCount = game._bossSpawnCount || 0;
     if (game._isTutorialRun) return spawnCount === 0 ? 2 : null;
 
-    const segments = curveConfig?.THEME_SEGMENTS || [];
-    if (segments.length > 0) {
-        if (spawnCount < segments.length) return segments[spawnCount].endRound;
-        const lastSegment = segments[segments.length - 1];
-        const prevSegment = segments[segments.length - 2];
-        const interval = lastSegment && prevSegment ? lastSegment.endRound - prevSegment.endRound : 7;
-        return (game._lastBossSpawnRound || game.round || 1) + interval;
-    }
-
-    if (spawnCount < FALLBACK_BOSS_ROUNDS.length) return FALLBACK_BOSS_ROUNDS[spawnCount];
-    return (game._lastBossSpawnRound || game.round || 1) + 7;
+    return getBossScheduleRound(spawnCount, curveConfig, bossRounds);
 }
 
-export function getBossPreviewInfo(game, curveConfig = null) {
+export function getBossPreviewInfo(game, curveConfig = null, bossRounds = undefined) {
     if (!game) return null;
     const currentRound = Math.max(1, Number(game.round) || 1);
     const boss = (game.enemies || []).find(enemy =>
@@ -89,7 +176,7 @@ export function getBossPreviewInfo(game, curveConfig = null) {
 
     // A boss is allocated (and appended to history) before its entrance is shown.
     const pendingBossId = entityId || normalizeBossKey(game._pendingBossSpawn?.bossId);
-    const nextRound = boss ? currentRound : getNextBossRoundPreview(game, curveConfig);
+    const nextRound = boss ? currentRound : getNextBossRoundPreview(game, curveConfig, bossRounds);
     if (!nextRound || nextRound < currentRound
         || (!pendingBossId && nextRound === game._lastBossSpawnRound)) return null;
     const isBigBoss = pendingBossId

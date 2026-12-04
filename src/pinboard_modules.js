@@ -9,7 +9,7 @@
  *
  * 设计约束：
  *   - 模块内部仍然走"交错"逻辑（用户已确认）
- *   - 普通 peg 默认保持白色；新局只由 initializeStarterPinboard 跨盘初始化三枚。
+ *   - 新局初盘按之字形为白钉赋属性，选定的教学钉和逐钉抽取结果一并存盘。
  *   - 特殊钉状态属于独立盘实例；显式清洗 normal 能覆盖内建属性。
  *   - 形制或视口变化按归一位点分配属性，放不下的属性保存为 pegStateOverflow。
  *
@@ -21,12 +21,18 @@
 
 import { CONFIG } from './config.js';
 import { Peg, SpecialSlot } from './entities.js';
-import { remapSavedPegStates, changeSavedModuleShape } from './pinboard_geometry.js';
+import { remapSavedPegStates, changeSavedModuleShape, orderPegsZigzag } from './pinboard_geometry.js';
 import { eventBus } from './event_bus.js';
 
 // 与 game_phase.phase_gathering_getRandomPegType 保持一致：
 // 初始随机属性钉只保留纯净弹珠属性；wind 是变异属性，不参与初始化随机刷新。
 const RANDOMIZABLE_PEG_TYPES = ['bounce', 'damage'];
+export const STARTER_GUARANTEE_TYPES = Object.freeze(['bounce', 'damage', 'pierce']);
+export const STARTER_PEG_CHANCES = Object.freeze({
+    bounce: 0.15,
+    damage: 0.03,
+    pierce: 0.02,
+});
 
 const PEG_RADIUS = CONFIG.physics.pegRadius || 4;
 const MARBLE_RADIUS = CONFIG.physics.marbleRadius || 5.8;
@@ -249,6 +255,17 @@ function applyWeightedPegTypes(pegs, ctx) {
         }
     }
     return pegs;
+}
+
+export function rollStarterPegType(random = Math.random) {
+    const raw = Number(random());
+    const roll = Number.isFinite(raw) ? Math.min(0.9999999999999999, Math.max(0, raw)) : 0;
+    if (roll < STARTER_PEG_CHANCES.bounce) return 'bounce';
+    if (roll < STARTER_PEG_CHANCES.bounce + STARTER_PEG_CHANCES.damage) return 'damage';
+    if (roll < STARTER_PEG_CHANCES.bounce + STARTER_PEG_CHANCES.damage + STARTER_PEG_CHANCES.pierce) {
+        return 'pierce';
+    }
+    return 'normal';
 }
 
 /**
@@ -1653,8 +1670,9 @@ export function initializeStarterPinboard(game, random = Math.random) {
     if (!game || game._runStateRestoreActive || game.pinboardStarterSeeded !== false) {
         return { seeded: false, legacy: game?.pinboardStarterSeeded === undefined, results: [] };
     }
-    const candidates = (game.pegs || []).filter(peg => Number.isInteger(peg.moduleSlotIdx)
-        && peg.modulePegIdx !== undefined && peg.shape !== 'barrier');
+    const scanOrder = orderPegsZigzag(game.pegs).filter(peg => Number.isInteger(peg.moduleSlotIdx)
+        && Number.isInteger(peg.modulePegIdx));
+    const candidates = [...scanOrder];
     if (candidates.length < 3) return { seeded: false, reason: 'not-enough-pegs', results: [] };
     for (const peg of candidates) {
         peg.type = 'normal';
@@ -1670,18 +1688,38 @@ export function initializeStarterPinboard(game, random = Math.random) {
         const other = Math.min(index, Math.max(0, Math.floor((Number.isFinite(raw) ? raw : 0) * (index + 1))));
         [candidates[index], candidates[other]] = [candidates[other], candidates[index]];
     }
-    const results = ['bounce', 'damage', 'pierce'].map((type, order) => {
+    const results = STARTER_GUARANTEE_TYPES.map((type, order) => {
         const peg = candidates[order];
         peg.type = type;
         setModulePegState(game.currentModuleLayout[peg.moduleSlotIdx], peg, { type, level: 1, source: 'starter' });
-        return { order, type, level: 1, x: peg.pos.x, y: peg.pos.y,
+        return { order, type, level: 1, guaranteed: true, x: peg.pos.x, y: peg.pos.y,
             moduleSlotIdx: peg.moduleSlotIdx, modulePegIdx: peg.modulePegIdx };
     });
+    const guaranteed = new Set(candidates.slice(0, STARTER_GUARANTEE_TYPES.length));
+    for (const peg of scanOrder) {
+        if (guaranteed.has(peg)) continue;
+        const type = rollStarterPegType(random);
+        if (type === 'normal') continue;
+        peg.type = type;
+        setModulePegState(game.currentModuleLayout[peg.moduleSlotIdx], peg, { type, level: 1, source: 'starter-random' });
+        results.push({
+            order: results.length,
+            type,
+            level: 1,
+            guaranteed: false,
+            x: peg.pos.x,
+            y: peg.pos.y,
+            moduleSlotIdx: peg.moduleSlotIdx,
+            modulePegIdx: peg.modulePegIdx,
+        });
+    }
     game.pinboardStarterSeeded = true;
     game.pinboardCollectionVersion = 1;
     game.pinboardStarterResults = results;
-    eventBus.emit('pinboard:starter-seeded', { results, legacy: false });
-    return { seeded: true, legacy: false, results };
+    const guaranteedCount = STARTER_GUARANTEE_TYPES.length;
+    const randomChances = { ...STARTER_PEG_CHANCES };
+    eventBus.emit('pinboard:starter-seeded', { results, guaranteedCount, randomChances, legacy: false });
+    return { seeded: true, legacy: false, results, guaranteedCount, randomChances };
 }
 
 export function buildModuleEntities(moduleEntry, originX, originY, width, height, ctx, slotIdx) {

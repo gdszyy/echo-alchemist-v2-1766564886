@@ -1,5 +1,7 @@
 import { CONFIG } from '../config.js';
 import { EVENT_TYPES, eventBus } from '../event_bus.js';
+import { isCircularPeg, orderPegsZigzag } from '../pinboard_geometry.js';
+export { isCircularPeg, orderPegsZigzag };
 const INITIAL_TYPES = ['bounce', 'damage', 'pierce'], SEEN_KEY = 'echo-alchemist.pinboard-reveal.initial.v1', SEEN_LIMIT = 12;
 const PANEL_SELECTOR = '#phase-gathering #workshop-hud .workshop-main';
 const controllers = new WeakMap();
@@ -11,7 +13,6 @@ const INITIAL_COPY = {
     pierce: { name: '穿透钉', text: '弹珠撞中后，这发弹药多一次穿透。' },
 };
 const finitePoint = point => Number.isFinite(point?.x) && Number.isFinite(point?.y);
-export const isCircularPeg = peg => Boolean(peg && peg.shape !== 'barrier' && finitePoint(peg.pos));
 // Successful transactions return stable module coordinates, not live references.
 function resolveBoardPeg(item, board) {
     if (board.includes(item)) return item;
@@ -28,31 +29,28 @@ function resolveBoardPeg(item, board) {
     if (finitePoint(item) && (Math.abs(peg.pos.x - item.x) > 0.01 || Math.abs(peg.pos.y - item.y) > 0.01)) return null;
     return peg;
 }
-export function orderPegsZigzag(pegs, pegRadius = CONFIG.physics?.pegRadius || 4) {
-    const sorted = (Array.isArray(pegs) ? pegs : []).filter(isCircularPeg).sort((a, b) => a.pos.y - b.pos.y || a.pos.x - b.pos.x);
-    const rows = [];
-    for (const peg of sorted) {
-        let row = rows.at(-1);
-        if (!row || Math.abs(peg.pos.y - row.y) > pegRadius) rows.push(row = { y: peg.pos.y, pegs: [] });
-        row.pegs.push(peg);
-    }
-    return rows.flatMap((row, rowIndex) => row.pegs.sort((a, b) => a.pos.x - b.pos.x)
-        .sort(rowIndex % 2 === 0 ? (a, b) => a.pos.x - b.pos.x : (a, b) => b.pos.x - a.pos.x));
-}
 export function validateInitialReveal(input, fallbackPegs) {
     const id = typeof input?.id === 'string' ? input.id.trim() : '';
     const pegs = Array.isArray(input?.pegs) ? input.pegs : fallbackPegs;
     const specialPegs = Array.isArray(input?.specialPegs)
         ? input.specialPegs.map(item => resolveBoardPeg(item, pegs || [])) : [];
     if (!id) return { ok: false, reason: '初盘 ID 无效' };
-    if (!Array.isArray(pegs) || specialPegs.length !== 3) return { ok: false, reason: '初盘必须交付恰三枚属性钉' };
-    if (new Set(specialPegs).size !== 3 || specialPegs.some(peg => !isCircularPeg(peg))) return { ok: false, reason: '属性钉必须是三枚不同的真实圆钉' };
+    if (!Array.isArray(pegs) || specialPegs.length < 3) return { ok: false, reason: '初盘至少需要三枚属性钉' };
+    if (specialPegs.length !== new Set(specialPegs).size
+        || specialPegs.some(peg => !isCircularPeg(peg))) return { ok: false, reason: '属性钉必须是三枚以上不同的真实圆钉' };
     const pegsSet = new Set(pegs);
     if (specialPegs.some(peg => !pegsSet.has(peg))) return { ok: false, reason: '属性钉不属于本次盘面' };
     const byType = new Set(specialPegs.map(peg => peg.type));
-    if (byType.size !== 3 || INITIAL_TYPES.some(type => !byType.has(type))) return { ok: false, reason: '属性钉必须恰为弹性、增幅、穿透各一枚' };
+    if (specialPegs.some(peg => !INITIAL_TYPES.includes(peg.type))
+        || INITIAL_TYPES.some(type => !byType.has(type))) return { ok: false, reason: '属性钉必须包含弹性、增幅、穿透各至少一枚' };
     const order = orderPegsZigzag(pegs, CONFIG.physics?.pegRadius || 4);
-    const stops = order.map((peg, index) => ({ peg, index })).filter(item => specialPegs.includes(item.peg));
+    const specialSet = new Set(specialPegs);
+    const stopTypes = new Set();
+    const stops = order.map((peg, index) => ({ peg, index })).filter(item => {
+        if (!specialSet.has(item.peg) || stopTypes.has(item.peg.type)) return false;
+        stopTypes.add(item.peg.type);
+        return true;
+    });
     return { ok: true, id, pegs, specialPegs, order, stops };
 }
 export function resolveAffectedPegs(affected, pegs) {
@@ -76,10 +74,13 @@ export function pegsReachedByWave(affected, center, radiusProgress) {
     return (Array.isArray(affected) ? affected : []).filter(peg => isCircularPeg(peg) && Math.hypot(peg.pos.x - center.x, peg.pos.y - center.y) <= distance + 1e-6);
 }
 export const scanTrailCount = quality => quality === 'high' ? 3 : (quality === 'medium' ? 1 : 0);
-export function empowermentSummary(element, count) {
+export function empowermentSummary(element, count, details = {}) {
     if (count === 0) return '这次没有白钉改变，已消耗 1 枚符文。';
     const name = CONFIG.ui?.attributeDisplay?.[element]?.name || element || '同属性';
-    return `${count} 枚白钉变为${name}钉。`;
+    const guarantee = Number.isInteger(details.guaranteedCount) ? `保底 ${details.guaranteedCount} 颗；` : '';
+    const extra = Number.isFinite(details.extraProbability)
+        ? `其余白钉 ${Math.round(details.extraProbability * 100)}% 额外；` : '';
+    return `${guarantee}${extra}本次共 ${count} 枚白钉变为${name}钉。`;
 }
 function whiteView(peg) {
     if (!isCircularPeg(peg)) return peg;
@@ -169,7 +170,7 @@ class PinboardRevealController {
         if (balls.some(ball => ball && ball.active !== false && ball.destroyed !== true)) return { ok: false, reason: '已有弹珠正在运动' };
         return { ok: true };
     }
-    showInitial({ id, pegs, specialPegs, restored = false } = {}) {
+    showInitial({ id, pegs, specialPegs, bounceChance, restored = false } = {}) {
         const checked = validateInitialReveal({ id, pegs, specialPegs }, this.game.pegs);
         if (!checked.ok) return checked;
         const allowed = this._canStart();
@@ -180,32 +181,45 @@ class PinboardRevealController {
         }
         this._rememberInitial(checked.id);
         this._begin('initial', checked.id);
-        this._initial = { ...checked, travel: 0, cursor: 0, distanceAt: [] };
+        this._initial = { ...checked, bounceChance, travel: 0, cursor: 0, distanceAt: [] };
+        this._affectedSet = new Set(checked.specialPegs);
         let total = 0;
         checked.order.forEach((peg, index) => {
             if (index > 0) total += Math.hypot(peg.pos.x - checked.order[index - 1].pos.x, peg.pos.y - checked.order[index - 1].pos.y);
             this._initial.distanceAt[index] = total;
         });
         this._initial.totalDistance = total;
+        this._initial.nextSite = 0;
         this._revealed = new Set();
         this._phase = 'white';
         this._whiteUntil = this._now() + 160;
         this._render();
         if (!this._raf) this._enterStaticInitial();
         else this._scheduleTick();
-        return { ok: true, stops: checked.stops };
+        return { ok: true, stops: checked.stops, totalSpecialPegs: checked.specialPegs.length };
     }
-    showEmpowerment({ id, center, radius, element, affected, affectedPegs, pegs } = {}) {
+    showEmpowerment({ id, center, radius, element, affected, affectedPegs, guaranteedCount, extraProbability, pegs } = {}) {
         const affectedResult = resolveAffectedPegs(affectedPegs ?? affected, pegs || this.game.pegs);
         if (!affectedResult.ok) return affectedResult;
         if (typeof affected === 'number' && affected !== affectedResult.pegs.length) return { ok: false, reason: '赋能计数与实际钉清单不一致' };
+        if (guaranteedCount != null && (!Number.isInteger(guaranteedCount)
+            || guaranteedCount < 0 || guaranteedCount > affectedResult.pegs.length)) {
+            return { ok: false, reason: '赋能保底数与真实钉清单不一致' };
+        }
+        if (extraProbability != null && (!Number.isFinite(extraProbability)
+            || extraProbability < 0 || extraProbability > 1)) {
+            return { ok: false, reason: '赋能额外概率无效' };
+        }
         if (!finitePoint(center) || !(Number(radius) > 0) || !element) return { ok: false, reason: '赋能结果字段不完整' };
         if (id && this._seenIds.has(id)) return { ok: true, skipped: true };
         const allowed = this._canStart();
         if (!allowed.ok) return allowed;
         if (id) this._seenIds.add(id);
         this._begin('empowerment', id || 'pinboard:infused');
-        this._empowerment = { center: { x: center.x, y: center.y }, radius: Number(radius), element, affected: affectedResult.pegs };
+        this._empowerment = {
+            center: { x: center.x, y: center.y }, radius: Number(radius), element,
+            affected: affectedResult.pegs, guaranteedCount, extraProbability,
+        };
         this._affectedSet = new Set(affectedResult.pegs);
         this._revealed = new Set();
         this._phase = 'wave';
@@ -229,9 +243,13 @@ class PinboardRevealController {
             else { this._phase = 'travel'; this._render(); this._scheduleTick(); }
             return true;
         }
-        this._initial.specialPegs.forEach(peg => this._revealed.add(peg));
         this._initial.cursor = Infinity;
-        if (!this._raf || this._isStatic() || this._initial.travel >= this._initial.totalDistance - 1e-6) return this._finish('complete');
+        if (!this._raf || this._isStatic()) {
+            this._initial.specialPegs.forEach(peg => this._revealed.add(peg));
+            return this._finish('complete');
+        }
+        this._revealInitialThrough(this._initial.travel);
+        if (this._initial.travel >= this._initial.totalDistance - 1e-6) return this._finish('complete');
         this._phase = 'tail';
         this._render();
         this._scheduleTick();
@@ -270,8 +288,15 @@ class PinboardRevealController {
         this._phase = 'stop';
         this._stopStarted = this._now();
         this._initial.travel = this._initial.distanceAt[stop.index] || 0;
-        this._revealed.add(stop.peg);
+        this._revealInitialThrough(this._initial.travel);
         this._render(true);
+    }
+    _revealInitialThrough(distance) {
+        const scan = this._initial;
+        while (scan.nextSite < scan.order.length && scan.distanceAt[scan.nextSite] <= distance + 1e-6) {
+            const peg = scan.order[scan.nextSite++];
+            if (this._affectedSet.has(peg)) this._revealed.add(peg);
+        }
     }
     _scheduleTick() {
         if (this._rafId != null || !this._raf || !this.active) return;
@@ -312,6 +337,7 @@ class PinboardRevealController {
                 return this._showInitialStop();
             }
         }
+        this._revealInitialThrough(this._initial.travel);
         if (this._initial.travel >= this._initial.totalDistance - 1e-6) this._finish('complete');
     }
     _advanceWave(now) {
@@ -343,14 +369,25 @@ class PinboardRevealController {
     _text() {
         if (this._kind === 'empowerment') {
             const name = CONFIG.ui?.attributeDisplay?.[this._empowerment.element]?.name || this._empowerment.element;
-            if (this._phase === 'result') return { title: `${name}赋能已结算`, text: empowermentSummary(this._empowerment.element, this._empowerment.affected.length) };
+            if (this._phase === 'result') return {
+                title: `${name}赋能已结算`,
+                text: empowermentSummary(this._empowerment.element, this._empowerment.affected.length, this._empowerment),
+            };
             return { title: `${name}赋能`, text: '观察细波经过的钉；只有真实受影响的白钉会改变。' };
         }
         if (this._phase === 'stop') {
             const copy = INITIAL_COPY[this._initial.stops[this._initial.cursor]?.peg.type];
             return copy ? { title: copy.name, text: copy.text } : { title: '属性钉', text: '碰中后会改变这发弹药。' };
         }
-        return { title: '先看三枚属性钉', text: '白色圆钉等待揭晓；光点会按盘面逐行折返，经过三枚属性钉时停下。' };
+        if (this._phase === 'tail') {
+            return { title: '继续扫光', text: '看看剩下的白钉还能扫出哪些属性。' };
+        }
+        return {
+            title: '初始钉盘',
+            text: Number.isFinite(this._initial?.bounceChance)
+                ? `保底三种属性钉。光扫过其余白钉时，每颗有 ${Math.round(100 * this._initial.bounceChance)}% 的机会变成弹性钉。`
+                : '跟着光点看，每种属性钉首次出现时会停下来。',
+        };
     }
     _render(focusContinue = false) {
         if (!this.active || !this.doc) return;

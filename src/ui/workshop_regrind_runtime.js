@@ -249,7 +249,7 @@ export const workshop_regrind_system = {
 
     workshop_keepLegacyAmmoAfterPack() {
         const state = this.workshopState;
-        if (!state?.active || state.regrind || state.status !== 'settled'
+        if (!state?.active || state.regrind || state.ammoFusionSealed || state.status !== 'settled'
             || this.workshopRun?.baseMagazine?.length || !this._workshopBattleReturn?.ammo?.length) return false;
         const ammo = workshopCloneRecipes(this._workshopBattleReturn.ammo);
         return this.workshop_returnToBattle(ammo, { ...this.workshopRun, overlay: null });

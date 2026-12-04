@@ -13,12 +13,13 @@
  */
 
 import { updateEnemyHealingDetails } from './ui/enemy_healing_details.js';
-import { updateEnemyPoisonDetails } from './ui/enemy_status_details.js';
+import { updateEnemyPoisonDetails, updateEnemyTemperatureDetails } from './ui/enemy_status_details.js';
 import { spawn_system } from './spawn_system.js';
 import { combat_system } from './combat_system.js';
 import { game_phase } from './game_phase.js';
 import { calc_utils } from './calc_utils.js';
-import { CONFIG, SKILL_DB, RELIC_DB, POTION_SPELL_DB } from './config.js';
+import { CONFIG, ENEMY_CURVE_CONFIG, SKILL_DB, RELIC_DB, POTION_SPELL_DB } from './config.js';
+import { getBossScheduleRound, normalizeBossKey } from './utils/boss_schedule_utils.js';
 import { Enemy, Projectile, Particle, FloatingText, CloneSpore } from './entities.js';
 import { eventBus, EVENT_TYPES } from './event_bus.js';
 import { Vec2, adjustColorBrightness } from './utils/math_utils.js';
@@ -358,7 +359,7 @@ const TRUTH_BOOK_DATA = {
         },
         {
             id: 'pyro', name: '火焰', icon: '🔥', tags: ['元素', '范围爆炸'],
-            desc: '升高敌人温度。温度 ≥ 34°C 时触发「燃烧」，造成额外伤害（公式：火属性层数 × 温度 / 200）。温度 > 200°C 时有概率触发「过热爆炸」，对自身及半径 120 内的敌人造成范围伤害，并消耗 27% 热量。爆炸概率从 200°C 的 15% 线性增至 800°C 的 90%。',
+            desc: '火弹命中会升温。达到 34°C 时，命中附带火伤（火属性层数 × 温度 / 200，至少 1 点才触发）。回合末达到 100°C 会灼烧，120°C 造成 15 点，200°C 造成 50 点，更高温度的增伤逐渐减少。持有余烬保险丝时，超过 200°C 的火弹命中还有机会引爆周围 120 范围，消耗 27% 热量。基础引爆率从 15% 升至 800°C 时的 90%。',
             setup: (game) => { 
                 const w = game.enemyWidth;
                 const h = game.enemyHeight;
@@ -604,7 +605,7 @@ const TRUTH_BOOK_BOSS_ENTRIES = [
         categoryId: 'boss',
         title: '熔炉守卫·伊格尼斯',
         icon: '🔥',
-        tags: ['第5回合', '温压', '流彩护盾', '破绽: 穿透/火焰'],
+        tags: ['温压', '流彩护盾', '破绽: 穿透/火焰'],
         trainingScenarioId: 'boss_ignis',
         content: '护盾、极速与流彩护盾构成第一段首领教学。伊格尼斯不会把过热当作普通烧伤结算，100°C 以上的正温度会转化为温压；温压达到阈值时触发一次流彩护盾脉冲。狂暴后每回合额外升温，并对周围产生火焰溅射。穿透用于破甲，火焰用于推动炉心压力。试炼场入口：boss_ignis。',
         setup: (game) => setupTruthBookBossDemo(game, 'ignis', false),
@@ -622,7 +623,7 @@ const TRUTH_BOOK_BOSS_ENTRIES = [
         categoryId: 'boss',
         title: '霜晶缝合怪·格拉西斯',
         icon: '❄️',
-        tags: ['第12回合', '霜缝', '减伤提示', '破绽: 冰霜/穿透'],
+        tags: ['霜缝', '减伤提示', '破绽: 冰霜/穿透'],
         trainingScenarioId: 'boss_glacies',
         content: '格拉西斯会在战斗场内缝合霜缝，给周围敌人短暂减伤、回血与护盾。被缝目标现在会有冰蓝缝线、外框与“减伤”状态提示，玩家能直接看到霜缝收益来源。冰霜会切断霜缝并冻结下一次机制 tick，穿透会切断霜缝并在本次命中获得额外伤害。试炼场入口：boss_glacies。',
         setup: (game) => setupTruthBookBossDemo(game, 'glacies', false),
@@ -640,7 +641,7 @@ const TRUTH_BOOK_BOSS_ENTRIES = [
         categoryId: 'boss',
         title: '裂变母体·米克罗',
         icon: '🦠',
-        tags: ['第19回合', '分身减伤', '治疗链', '破绽: 闪电/散射'],
+        tags: ['分身减伤', '治疗链', '破绽: 闪电/散射'],
         trainingScenarioId: 'boss_mikro',
         content: '米克罗把分身与治疗组合成群体压力。每个存活分身和入场裂变细胞都会为母体提供减伤，最高 50%；狂暴后分裂概率提升到 100%。闪电适合过载分身链，散射适合清理复制体和治疗站位。试炼场入口：boss_mikro。',
         setup: (game) => setupTruthBookBossDemo(game, 'mikro', false),
@@ -658,7 +659,7 @@ const TRUTH_BOOK_BOSS_ENTRIES = [
         categoryId: 'boss',
         title: '贪婪之渊·噬神者',
         icon: '👅',
-        tags: ['第26回合', '深渊胃域', '吞噬换盾', '破绽: 弹性/激光'],
+        tags: ['深渊胃域', '吞噬换盾', '破绽: 弹性/激光'],
         trainingScenarioId: 'boss_devourer',
         content: '噬神者现在接管“胃域”机制。每回合先拉拽胃域范围内的非首领敌人，并周期性召唤养料；消化时会吞噬胃域内所有非首领目标，把吞噬次数与被吞护盾转化为自身护盾。狂暴后候选范围扩至全屏。弹性用于胃袋反弹消耗，激光用于精准灼穿。试炼场入口：boss_devourer。',
         setup: (game) => setupTruthBookBossDemo(game, 'devourer', false),
@@ -676,7 +677,7 @@ const TRUTH_BOOK_BOSS_ENTRIES = [
         categoryId: 'boss',
         title: '翠绿共生体·维里迪斯',
         icon: '🍃',
-        tags: ['第33回合', '孢甲资源', '活体护甲', '破绽: 火焰/剧毒'],
+        tags: ['孢甲资源', '活体护甲', '破绽: 火焰/剧毒'],
         trainingScenarioId: 'boss_viridis',
         content: '维里迪斯围绕孢子活甲循环展开。专属孢子侍体、再生和治疗会积累孢甲资源；资源达到阈值后，为自身或侍体补充活体护甲。非反制破甲会反哺孢甲，火焰与 剧毒会直接蚀甲、降低资源并留下腐蚀反馈。试炼场入口：boss_viridis。',
         setup: (game) => setupTruthBookBossDemo(game, 'viridis', true),
@@ -694,7 +695,7 @@ const TRUTH_BOOK_BOSS_ENTRIES = [
         categoryId: 'boss',
         title: '雷霆幻影·特斯拉',
         icon: '⚡',
-        tags: ['第40回合', '导体网络', '场强', '破绽: 冰霜/弹性'],
+        tags: ['导体网络', '场强', '破绽: 冰霜/弹性'],
         trainingScenarioId: 'boss_tesla',
         content: '特斯拉每回合电击敌人并制造导体，导体越多场强越高；场强会带来额外行动和召唤压力，但有上限与回合衰减。闪电会给导体充能，反过来喂给特斯拉；冰霜能移除临时 极速并泄场，弹性能接地并压低网络收益。试炼场入口：boss_tesla。',
         setup: (game) => setupTruthBookBossDemo(game, 'tesla', true),
@@ -712,7 +713,7 @@ const TRUTH_BOOK_BOSS_ENTRIES = [
         categoryId: 'boss',
         title: '混沌融合体·奇美拉',
         icon: '◇',
-        tags: ['第47回合', '热核吞噬', '冷热抵消', '破绽: 剧毒/激光'],
+        tags: ['热核吞噬', '冷热抵消', '破绽: 剧毒/激光'],
         trainingScenarioId: 'boss_chimera',
         content: '奇美拉现在是左右热核吞噬。每个奇美拉回合会先吞噬两个目标，左侧倾向低温、右侧倾向高温；吞噬结算后再在左侧生成低温养料、右侧生成高温养料，共 2-3 个且不带狂暴词条。被吞目标温度达到阈值时，按温度绝对值一比一转成热核或冰核；冷热核心互相抵消，并按抵消层数 100% 转化为流彩护盾，狂暴阶段最终护盾量翻倍。试炼场入口：boss_chimera。',
         setup: (game) => setupTruthBookBossDemo(game, 'chimera', true),
@@ -730,7 +731,7 @@ const TRUTH_BOOK_BOSS_ENTRIES = [
         categoryId: 'boss',
         title: '永恒回声·奥罗波罗斯',
         icon: '🔄',
-        tags: ['第54回合', '六附体', '动态破绽', '轮转封印'],
+        tags: ['六附体', '动态破绽', '轮转封印'],
         trainingScenarioId: 'boss_ouroboros',
         content: '奥罗波罗斯携带六个附体槽，前位附体每回合轮转，并授予护盾、治疗、召唤、位移、吞噬、加速六类机制。当前附体决定动态破绽谱；打满正确属性会封印该附体若干回合，使后续轮转跳过它。附体槽美术验收入口：boss_ouroboros_attachment_slots。',
         setup: (game) => setupTruthBookBossDemo(game, 'ouroboros', true),
@@ -828,6 +829,12 @@ function normalizeTruthBookEntry(entry, categoryId) {
     const title = entry.title || entry.name || entry.id;
     const content = entry.content || entry.desc || '';
     const resolvedCategoryId = entry.categoryId || categoryId;
+    let tags = Array.isArray(entry.tags) ? entry.tags : [];
+    if (resolvedCategoryId === 'boss') {
+        const bossId = normalizeBossKey(entry.trainingScenarioId);
+        const order = ENEMY_CURVE_CONFIG.THEME_SEGMENTS.findIndex(s => normalizeBossKey(s.bossId) === bossId);
+        if (order >= 0) tags = [`第${getBossScheduleRound(order, ENEMY_CURVE_CONFIG)}回合`, ...tags];
+    }
     let iconSrc = entry.iconSrc || null;
     if (!iconSrc && resolvedCategoryId === 'enemy_affix') iconSrc = getEnemyAffixIconSrc(entry.id);
     if (!iconSrc && resolvedCategoryId === 'attribute' && isPixelArtMode()) iconSrc = getAttributeIconSrcByKey(entry.id);
@@ -842,7 +849,7 @@ function normalizeTruthBookEntry(entry, categoryId) {
         content,
         name: entry.name || title,
         desc: entry.desc || content,
-        tags: Array.isArray(entry.tags) ? entry.tags : [],
+        tags,
         loop: Array.isArray(entry.loop) ? entry.loop : []
     };
 }
@@ -1287,6 +1294,12 @@ class UIManager {
         }
         updateEnemyHealingDetails(enemy, globalThis.window?.game);
         updateEnemyPoisonDetails(enemy, globalThis.window?.game);
+        const hasBerserk = !!enemy.affixes?.includes('berserk');
+        if (this._drawerTemp !== enemy.temp || this._drawerHasBerserk !== hasBerserk) {
+            this._drawerTemp = enemy.temp;
+            this._drawerHasBerserk = hasBerserk;
+            updateEnemyTemperatureDetails(enemy);
+        }
         if (hasLeft) this.hoveredEnemy = null;
     }
 
@@ -1295,9 +1308,13 @@ class UIManager {
             this.closeDrawer();
             return;
         }
-        if (this.hoveredEnemy !== enemy) this._drawerHp = null;
+        if (this.hoveredEnemy !== enemy) {
+            this._drawerHp = null;
+            this._drawerTemp = null;
+        }
         this.hoveredEnemy = enemy;
         this.isOpen = true;
+        this.drawer.dataset.enemySelected = 'true';
         // PC 模式下 drawer 已迁移到左侧边栏常驻展开，无需操作 translate
         if (!this.drawer.dataset.pcDrawerMigrated) {
             this.drawer.classList.remove('translate-y-full');
@@ -1306,27 +1323,6 @@ class UIManager {
         document.getElementById('info-enemy-type').innerText = typeName;
         document.getElementById('info-enemy-type').className = enemy.type === 'boss' ? 'text-xl font-bold text-red-500' : (enemy.type === 'elite' ? 'text-lg font-bold text-yellow-400' : 'text-lg font-bold text-slate-200');
         this.updateInspectedHealth();
-        const tempBar = document.getElementById('info-temp-bar');
-        const tempText = document.getElementById('info-temp-text');
-        const tempPct = Math.min(100, Math.abs(enemy.temp));
-        tempBar.style.width = `${tempPct/2}%`;
-        if (enemy.temp > 0) {
-            tempBar.style.left = '50%';
-            tempBar.style.transformOrigin = 'left';
-            tempBar.style.background = '#f97316';
-            tempText.innerText = `温度: +${enemy.temp.toFixed(0)}°C (过热)`;
-            tempText.style.color = '#fbbf24';
-        } else if (enemy.temp < 0) {
-            tempBar.style.left = `${50 - tempPct/2}%`;
-            tempBar.style.transformOrigin = 'right';
-            tempBar.style.background = '#06b6d4';
-            tempText.innerText = `温度: ${enemy.temp.toFixed(0)}°C (过冷)`;
-            tempText.style.color = '#67e8f9';
-        } else {
-            tempBar.style.width = '0';
-            tempText.innerText = `温度: 0°C (稳定)`;
-            tempText.style.color = '#94a3b8';
-        }
         const statusList = document.getElementById('info-status-list');
         statusList.innerHTML = '';
         if (enemy.isFrozenCurrentTurn || enemy.temp <= -100) {
@@ -1335,17 +1331,9 @@ class UIManager {
             const freezeChance = Math.min(100, Math.abs(enemy.temp)) / 2;
             this.addStatusItem(statusList, '📉 低温影响', `下回合有 ${freezeChance.toFixed(0)}% 概率被冻结。`, 'text-cyan-200');
         }
-        if (enemy.temp > 0) {
-            if (enemy.temp >= 100) {
-                const dmg = 5 + (enemy.temp - 100);
-                this.addStatusItem(statusList, '🔥 极限燃烧', `每回合受到 ${dmg.toFixed(0)} 点伤害，并向周围扩散。`, 'text-orange-400');
-            } else {
-                this.addStatusItem(statusList, '🌡️ 过热状态', '温度 >100°C 时触发燃烧伤害。', 'text-orange-200');
-            }
-            if (enemy.affixes.includes('berserk')) {
-                const berserkChance = (enemy.temp / 100) * 0.5 * 100;
-                this.addStatusItem(statusList, '😡 热能狂暴', `因过热，有 ${berserkChance.toFixed(0)}% 概率行动两次。`, 'text-red-400');
-            }
+        if (enemy.temp > 0 && enemy.affixes.includes('berserk')) {
+            const berserkChance = (enemy.temp / 100) * 0.5 * 100;
+            this.addStatusItem(statusList, '😡 热能狂暴', `因过热，有 ${berserkChance.toFixed(0)}% 概率行动两次。`, 'text-red-400');
         }
         if (enemy.temp < 0) {
             const conductBonus = Math.min(100, 15 + Math.abs(enemy.temp) * 0.85);
@@ -1398,6 +1386,7 @@ class UIManager {
     closeDrawer() {
         this.isOpen = false;
         this.hoveredEnemy = null;
+        delete this.drawer.dataset.enemySelected;
         // PC 模式下 drawer 常驻展开，不隐藏
         if (!this.drawer.dataset.pcDrawerMigrated) {
             this.drawer.classList.add('translate-y-full');
@@ -1819,7 +1808,7 @@ const TRAINING_SCENARIOS = {
             categoryId: 'attribute',
             name: '火焰',
             icon: '🔥',
-            desc: '升高敌人温度。高温触发【燃烧】持续伤害，过热可引发【爆炸】范围伤害。',
+            desc: '火弹命中会升温。回合末，120°C 灼烧 15 点，200°C 灼烧 50 点。继续升温的增伤逐渐减少。持有余烬保险丝时，过热后的火弹命中还有机会引发范围爆炸。',
             setup: (game) => {
                 const w = game.enemyWidth, h = game.enemyHeight, top = game.combatGridTopY;
                 game.enemies.push(new Enemy(2.5 * w + w/2, top + 1 * h + h/2, 60, 60, 1500));

@@ -412,6 +412,31 @@ check('continue resumes the physical route before the next actual stop and names
     c.destroy();
 });
 
+check('extra attributes turn on at their own zigzag positions with just three teaching pauses', () => {
+    const pegs = ['bounce', 'bounce', 'damage', 'pierce', 'bounce', 'normal'].map((type, i) =>
+        peg(String(i), (i % 3) * 40, Math.floor(i / 3) * 40, type));
+    const clock = fakeRaf();
+    const c = attachPinboardReveal({ phase: 'gathering', pegs, perfQualityLevel: 'high' }, {
+        now: clock.now, requestAnimationFrame: clock.request, cancelAnimationFrame: clock.cancel,
+    });
+    c.showInitial({ id: 'additional-bounces', pegs, specialPegs: pegs.slice(0, 5), bounceChance: 0.15 });
+    assert.match(c._text().text, /15%/);
+    let pauses = 0;
+    for (let frame = 0; frame < 450 && c.active; frame++) {
+        clock.advance(16);
+        if (!c.active) break;
+        for (const [i, p] of c._initial.order.entries()) {
+            const passed = c._phase !== 'white' && c._initial.distanceAt[i] <= c._initial.travel + 1e-6;
+            assert.equal(c.visualPeg(p).type, passed ? p.type : 'normal');
+        }
+        if (c._phase === 'stop') { pauses++; c.continue(); }
+    }
+    assert.equal(pauses, 3);
+    assert.equal(c.active, false);
+    assert.deepEqual(pegs.map(p => c.visualPeg(p).type), ['bounce', 'bounce', 'damage', 'pierce', 'bounce', 'normal']);
+    c.destroy();
+});
+
 check('actual count plus affected descriptors starts only after the successful UI callback', () => {
     const target = peg('hit', 20, 20, 'pyro', { level: 1 });
     Object.assign(target, { moduleSlotIdx: 2, modulePegIdx: 3 });

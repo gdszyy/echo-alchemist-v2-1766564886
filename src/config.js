@@ -526,6 +526,14 @@ const CONFIG = {
         // [修改] 提高基础血量，降低线性斜率，依靠指数在后期发力
         enemyBaseHp: 5,        // [难度调低] 原 6 -> 进一步降低基础血量
         enemyHpPerRound: 4,    // [难度调低] 原 5 -> 进一步降低线性斜率，减少每回合血量增加值
+        // 新局前四轮的最终普通敌人血量上限。生成、导演和精英判定全部结束后统一收口；
+        // Boss 与试炼场显式模板不经过该表。R5 起恢复正式难度曲线。
+        openingEnemyHpCaps: {
+            1: 1,
+            2: 2,
+            3: 3,
+            4: 4,
+        },
         // [新增] 指数膨胀系数，1.12 表示每回合血量额外膨胀 12%
         hpExponent: 1.08,      // [难度调低] 原 1.10 -> 进一步降低指数膨胀，减少后期血量增速
         
@@ -638,15 +646,18 @@ const CONFIG = {
         /** Boss 出现回合配置 */
         bossRounds: {
             firstBoss: 5,             // 第一个 Boss 固定在 Round 5
-            intervalMin: 7,           // 后续 Boss 最小间隔回合数
-            intervalMax: 9,           // 后续 Boss 最大间隔回合数
-            // 延期机制：根据玩家击杀上个 Boss 的速度动态延期
+            fixedInterval: 14,        // 正式局后续 Boss 固定间隔
+            healthCurveInterval: 7,   // 每个首领阶段推进七轮原血量曲线
+            schedule: [5, 19, 33, 47, 61, 75, 89, 103], // 8 位 Boss 的首轮固定日程
+            intervalMin: 14,          // 兼容旧消费端：正式间隔已固定为 14
+            intervalMax: 14,          // 兼容旧消费端：正式间隔已固定为 14
+            // 延期字段仅为旧档/旧调用兼容保留。固定日程模式下 extraDelay 不生效。
             // 快速击杀（≤ 2 回合）：延期 2 回合；中速（3 回合）：延期 1 回合；慢速（≥ 4 回合）：不延期
             delayFastKillThreshold: 2,  // 快速击杀阈值（回合数）
             delayFastKillRounds: 2,     // 快速击杀时延期回合数
             delayMidKillThreshold: 3,   // 中速击杀阈值（回合数）
             delayMidKillRounds: 1,      // 中速击杀时延期回合数
-            delayMaxBossIndex: 3,       // 第几个 Boss 之后不再延期（含）：第 3 个 Boss 之后（即第 4 个起）不延期
+            delayMaxBossIndex: 0,       // 固定日程不启用击杀速度延期
         },
 
         /** Boss 血量公式参数 */

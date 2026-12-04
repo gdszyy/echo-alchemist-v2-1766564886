@@ -75,11 +75,11 @@ try {
     assert.equal(trial.startWave(), true);
     finish(trial);
     assert.deepEqual(trial.lastWave, [
-        { target: 2, poison: 0, burn: 13 },
+        { target: 2, poison: 0, burn: 9 },
         { target: 1, poison: 4, burn: 0 },
         { target: 3, poison: 0, burn: 0 },
     ]);
-    assert.deepEqual(trial.enemies.map(enemy => enemy.hp), [146, 137, 150]);
+    assert.deepEqual(trial.enemies.map(enemy => enemy.hp), [146, 141, 150]);
     assert.equal(trial.enemies[2].venomStacks, 5);
     assert.equal(trial.stats.hits, 0);
 
@@ -435,13 +435,18 @@ try {
     assert.deepEqual([sideSwitch.enemies[1].hp, sideSwitch.enemies[1].temp, sideSwitch.enemies[1].venomStacks], beforeSwitch[1]);
     finish(sideSwitch);
     assert.equal(sideSwitch.result.old.damage, 8);
-    const burning = createWorkshopTrial({}, { recipes: [{ damage: 10 }] });
-    burning.enemies[0].applyTemp(108);
-    assert.equal(burning.fireFromSlot(0).fired, true);
-    finish(burning);
-    assert.equal(burning.result.new.damage, 10);
-    assert.equal(burning.lastWave.find(result => result.target === 1).burn, 13);
-    assert.equal(burning.enemies[0].hp, 127);
+    for (const [temperature, tick] of [[99, 0], [100, 5], [108, 9], [120, 15],
+        [200, 50], [300, 85], [400, 113], [800, 185]]) {
+        const burning = createWorkshopTrial({}, { recipes: [{ damage: 10 }] });
+        const target = burning.enemies[0];
+        target.hp = target.maxHp = 1000;
+        target.applyTemp(temperature);
+        assert.equal(burning.fireFromSlot(0).fired, true);
+        finish(burning);
+        assert.equal(burning.result.new.damage, 10);
+        assert.equal(burning.lastWave.find(result => result.target === 1).burn, tick);
+        assert.equal(target.hp, 1000 - 10 - tick, `actual HP after one shot at ${temperature}°C`);
+    }
     assert.equal(emitted, 0);
     assert.equal(JSON.stringify({ game: initialGame, recipes, oldRecipes }), baseline);
 } finally {

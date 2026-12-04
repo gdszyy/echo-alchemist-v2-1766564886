@@ -53,7 +53,8 @@ export function buildPixelAmmoCard({ recipe, selected, tier, mainAttrKey, onTogg
     head.appendChild(icon(mUrl && mUrl.url, 'px-ammo-card__marble'));
     const title = el('div', 'px-ammo-card__title');
     const primary = p.entries[0];
-    title.appendChild(el('div', 'px-ammo-card__name', primary ? `${primary.name}·${p.shapeLabel}` : p.shapeLabel));
+    const name = primary ? `${primary.name}·${p.shapeLabel}` : p.shapeLabel;
+    title.appendChild(el('div', 'px-ammo-card__name', recipe._ammoFusion ? '合成·' + p.shapeLabel : name));
     title.appendChild(el('div', `px-ammo-card__tier tier-${card.dataset.tier}`, TIER_LABEL[tier] || TIER_LABEL[0]));
     head.appendChild(title);
     card.appendChild(head);

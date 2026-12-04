@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { CONFIG } from '../src/config.js';
 import {
-    MODULE_DEFS, buildModuleEntities, createDefaultModuleLayout, createModuleInstance,
+    MODULE_DEFS, buildModuleEntities, calcModuleSlotRect, createDefaultModuleLayout, createModuleInstance,
     ensureModuleLayoutInstances, collectModuleLayoutOverflow, getModuleSpan,
-    initializeStarterPinboard, remapModulePegStates, setModulePegState,
+    initializeStarterPinboard, remapModulePegStates, rollStarterPegType, setModulePegState,
 } from '../src/pinboard_modules.js';
 
 let checks = 0;
@@ -57,13 +57,75 @@ layout.forEach((entry, index) => {
     game.pegs.push(...generated.pegs);
 });
 const seeded = initializeStarterPinboard(game, () => 0.234);
-check(seeded.seeded && seeded.results.length === 3, 'starter generates exactly three results');
-check(game.pegs.filter(peg => peg.type !== 'normal').length === 3, 'physical board has exactly three attributes');
+check(seeded.seeded && seeded.guaranteedCount === 3, 'starter reserves three guaranteed results');
+check(seeded.results.filter(result => result.guaranteed).length === 3, 'starter marks three distinct guaranteed sites');
+check(game.pegs.filter(peg => peg.type !== 'normal').length === 3, 'fixed white sample adds no random attributes');
 check(new Set(seeded.results.map(result => result.type)).size === 3, 'bounce damage pierce all usable initially');
 check(initializeStarterPinboard(game).seeded === false, 'rebuild never reseeds');
 check(initializeStarterPinboard({ pegs: game.pegs }).legacy, 'missing old-save flag does not seed');
 check(initializeStarterPinboard({ ...game, pinboardStarterSeeded: false, _runStateRestoreActive: true }).seeded === false,
     'restore cannot seed while loading');
+
+check(rollStarterPegType(() => 0.149999) === 'bounce', '15% band includes its lower boundary');
+check(rollStarterPegType(() => 0.15) === 'damage', 'damage starts after the 15% bounce denominator');
+check(rollStarterPegType(() => 0.18) === 'pierce', 'pierce starts after the next 3% band');
+check(rollStarterPegType(() => 0.20) === 'normal', 'remaining 80% stays white');
+
+function mulberry32(seed) {
+    return function random() {
+        seed |= 0;
+        seed = (seed + 0x6d2b79f5) | 0;
+        let value = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+        value = (value + Math.imul(value ^ (value >>> 7), 61 | value)) ^ value;
+        return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
+    };
+}
+
+// All six pegs arrive in storage order. The first row goes right, the next left.
+const twoRows = Array.from({ length: 6 }, (_, i) => ({
+    pos: { x: (i % 3) * 30, y: Math.floor(i / 3) * 30 },
+    type: 'normal', moduleSlotIdx: 0, modulePegIdx: i,
+}));
+const draws = [0.999, 0.999, 0.999, 0.999, 0.999, 0.14, 0.18, 0.5];
+initializeStarterPinboard({ currentModuleLayout: [createModuleInstance('dense_stagger')],
+    pegs: twoRows, pinboardStarterSeeded: false }, () => draws.shift());
+assert.deepEqual(twoRows.map(p => p.type), ['bounce', 'damage', 'pierce', 'normal', 'pierce', 'bounce']);
+check(draws.length === 0, 'each unreserved peg takes exactly one roll in reveal order');
+
+const config = CONFIG.gameplay;
+const totalSlots = config.moduleCols * config.moduleRows;
+const boards = 1024;
+const rolledCounts = { bounce: 0, damage: 0, pierce: 0, normal: 0 };
+let rollDenominator = 0;
+for (let i = 0; i < boards; i++) {
+    const modules = createDefaultModuleLayout(totalSlots, config.moduleDefaultSlots);
+    const pegs = [];
+    modules.forEach((entry, slot) => {
+        if (!entry?.id) return;
+        const rect = calcModuleSlotRect(slot, 480, 720, config, getModuleSpan(entry.id));
+        const built = buildModuleEntities(entry, rect.x, rect.y, rect.w, rect.h, {}, slot);
+        for (const p of built.pegs) {
+            p.moduleSlotIdx = slot;
+            pegs.push(p);
+        }
+    });
+    const receipt = initializeStarterPinboard({ pegs, currentModuleLayout: modules,
+        pinboardStarterSeeded: false }, mulberry32(0x5eed1234 + i));
+    assert.equal(receipt.results.filter(p => p.guaranteed).length, 3);
+    for (const p of pegs.filter(p => p.shape !== 'barrier')) {
+        const state = modules[p.moduleSlotIdx].pegStates[p.modulePegIdx];
+        assert.equal(state.type, p.type, 'saved type must equal the physical type');
+        if (state.source === 'starter') continue;
+        rolledCounts[p.type]++;
+        rollDenominator++;
+    }
+}
+for (const [type, probability] of Object.entries({bounce: 0.15, damage: 0.03, pierce: 0.02, normal: 0.80})) {
+    const deviation = Math.sqrt(probability * (1 - probability) / rollDenominator);
+    check(Math.abs(rolledCounts[type] / rollDenominator - probability) < 4 * deviation,
+        `seeded five-module boards reproduce the ${type} drop rate`);
+}
+console.log('Opening boards:', JSON.stringify({ boards, rollDenominator, rolledCounts }));
 
 const legacy = Array.from({ length: 20 }, (_, i) => createModuleInstance('dense_stagger', { uid: `legacy-${i}` }));
 const reduced = ensureModuleLayoutInstances(legacy, 15, 10);

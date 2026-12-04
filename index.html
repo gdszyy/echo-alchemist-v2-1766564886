@@ -485,6 +485,10 @@
             height: auto !important;
             flex-wrap: nowrap;
         }
+        #info-drawer:not([data-enemy-selected]) #tab-status > :not([data-enemy-prompt]),
+        #info-drawer:not([data-enemy-selected]) #info-affix-list,
+        #info-drawer[data-enemy-selected] [data-enemy-prompt] { display: none; }
+
         /* PC 左侧边栏内的 info-drawer：去除绝对定位和滑入动画，改为静态展开 */
         #pc-left-drawer-mount #info-drawer {
             position: static !important;
@@ -5778,23 +5782,24 @@
         <div class="flex-1 overflow-y-auto p-4 relative">
             
             <div id="tab-status" class="tab-content h-full space-y-3">
+                <p data-enemy-prompt class="text-sm text-slate-400">点选战场上的敌人，查看生命和状态。</p>
                 <div class="flex items-center justify-between">
-                    <span class="text-lg font-bold" id="info-enemy-type">普通魔像</span>
-                    <span class="text-xs bg-slate-700 px-2 py-1 rounded" id="info-hp">HP: 100/100</span>
+                    <span class="text-lg font-bold" id="info-enemy-type"></span>
+                    <span class="text-xs bg-slate-700 px-2 py-1 rounded" id="info-hp"></span>
                 </div>
                 
                 <div class="w-full bg-slate-700 h-2 rounded-full overflow-hidden relative mt-1">
                     <div id="info-temp-bar" class="h-full bg-orange-500 absolute transition-all" style="width: 0%; left: 50%;"></div>
                     <div class="absolute top-0 bottom-0 w-0.5 bg-white/50 left-1/2"></div> </div>
-                <p id="info-temp-text" class="text-xs text-center text-slate-400 mt-1">温度: 0°C</p>
+                <p id="info-temp-text" class="text-xs text-center text-slate-400 mt-1"></p>
 
                 <div id="info-status-list" class="space-y-2 text-xs text-slate-300 mt-2">
                     </div>
             </div>
 
             <div id="tab-affix" class="tab-content hidden h-full space-y-2 overflow-y-auto">
+                <p data-enemy-prompt class="text-sm text-slate-400">点选战场上的敌人，查看词条。</p>
                 <div id="info-affix-list" class="space-y-2">
-                    <p class="text-slate-500 text-center italic mt-4">该敌人无特殊词条</p>
                 </div>
             </div>
 

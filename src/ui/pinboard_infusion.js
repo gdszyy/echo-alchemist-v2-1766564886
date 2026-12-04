@@ -112,7 +112,7 @@ function updateControls(game, controls) {
     controls.querySelector('[data-infusion-action="confirm"]').disabled = Boolean(busy) || !preview?.eligibleCount;
 
     const summary = preview?.ok
-        ? `半径 ${preview.radius} · 单钉成功率 ${Math.round(preview.probability * 100)}% · 圈内白钉 ${preview.eligibleCount}`
+        ? `保底 ${preview.guaranteedCount} 颗 · 其余白钉 ${Math.round(preview.extraProbability * 100)}% 额外 · 半径 ${preview.radius} · 圈内白钉 ${preview.eligibleCount}`
         : '点击钉盘选圆心，或用「圆心定位」和方向键。';
     const cleanNote = !active && stock > 0 && !cleanable ? '在场钉盘没有可清洗属性。' : '';
     status.textContent = infusion.message || (active ? summary : cleanNote);
@@ -182,7 +182,7 @@ function handleAction(game, controls, action) {
         if (result.ok) {
             game._ui_updatePinboardFusionDisplay?.();
             game.ui_hideModuleEditor({ reason: 'apply' });
-            showToast(result.affected ? `已赋能 ${result.affected} 颗钉` : '已使用 1 枚符文，这次没有命中白钉');
+            showToast(`已消耗 1 枚符文：保底 ${result.guaranteedCount} 颗，其余白钉按 ${Math.round(result.extraProbability * 100)}% 额外；本次共赋能 ${result.affected} 颗钉。`);
             return;
         }
         game.pinboardInfusionPreview = null;

@@ -46,6 +46,10 @@ spawn_spawnEnemyRowAt()
 
 设计原则：导演不直接改敌人行为，不直接给全局加血加攻，而是用已有敌人职能制造不同“局面题”。
 
+### 2.1 目标生成回合与开局血量收口
+
+`phase_finalizeRound()` 在回合自增前预生成下一波，`spawn_spawnEnemyRowAt()` 因此先解析 `options.spawnRound`；画面外补行默认使用 `this.round + 1`，清屏后直接落在围墙内的首行由结算闸门识别为下一回合。所有导演阵型、V2 preset、随机大型基底与普通填充完成后，才按 `CONFIG.balance.openingEnemyHpCaps` 对本次新增非 Boss 敌人收口：R1-R4 上限依次为 1/2/3/4，R5 起恢复正式血量曲线。Boss、试炼场显式模板和已存在敌人不受该表影响。
+
 ---
 
 ## 3. 压力画像信号

@@ -9,7 +9,7 @@ import {
 import {
     changePinboardShape, cleanPinboard, confirmPinboardInfusion, countCleanablePinboardPegs,
     fusePinboardModules, getPinboardCollection, getPinboardShapeOptions, grantPinboardPack, openPinboardPack,
-    previewPinboardInfusion,
+    PINBOARD_INFUSION_LEVELS, previewPinboardInfusion,
 } from '../src/pinboard_collection.js';
 
 let passed = 0;
@@ -258,67 +258,96 @@ test('rebuilding a changed or consumed board also retains neighbouring live upgr
     assert.deepEqual(game.pegs.filter(peg => peg.type === 'cryo').map(peg => peg.level), [finalLevel]);
 });
 
-function createInfusionGame(level = 2) {
+function createInfusionGame(level = 2, fixturePegs) {
     const game = createGame({ runes: [{ id: 'rune_pyro_1', level, uid: 'real-rune' }] });
-    const fixtures = [
+    const fixtures = fixturePegs || [
         new Peg(10, 10), new Peg(90, 10), new Peg(91, 10),
         new Peg(15, 10, 'bounce'), new Peg(20, 10), new Peg(22, 10),
     ];
-    fixtures.forEach((peg, index) => {
-        if (index !== 5) peg.moduleSlotIdx = 0;
-        peg.modulePegIdx = index;
-    });
-    fixtures[4].shape = 'barrier';
+    if (!fixturePegs) {
+        fixtures.forEach((peg, index) => {
+            if (index !== 5) peg.moduleSlotIdx = 0;
+            peg.modulePegIdx = index;
+        });
+        fixtures[4].shape = 'barrier';
+    }
     game.pegs = fixtures;
     return game;
 }
 
 const CENTER = { x: 10, y: 10 };
 
-test('per-level preview reports the exact table without rolling or charging', () => {
-    const table = [[60, 0.35], [80, 0.50], [100, 0.65], [120, 0.80]];
-    for (const [index, [radius, probability]] of table.entries()) {
+test('per-level preview reports a capped guarantee and the shared extra-roll table without rolling or charging', () => {
+    const eligible = [1, 2, 3, 3];
+    const guaranteed = [1, 1, 2, 2];
+    for (const [index, config] of PINBOARD_INFUSION_LEVELS.entries()) {
         const game = createInfusionGame(index + 1);
         const preview = withRandom([], () => previewPinboardInfusion(game, 0, CENTER));
         assert.equal(preview.ok, true);
-        assert.equal(preview.radius, radius);
-        assert.equal(preview.probability, probability);
-        assert.equal(preview.eligibleCount, [1, 2, 3, 3][index]);
+        assert.equal(preview.radius, config.radius);
+        assert.equal(preview.guaranteedCount, guaranteed[index]);
+        assert.equal(preview.extraProbability, config.extraProbability);
+        assert.equal(preview.eligibleCount, eligible[index]);
+        assert.equal(preview.extraCandidateCount, eligible[index] - guaranteed[index]);
         assert.equal(preview.cost, 1);
         assert.equal(game.runeInventory.length, 1);
         assert.equal(game.saveCount, 0);
     }
+
+    const sparse = createInfusionGame(4, [Object.assign(new Peg(10, 10), { moduleSlotIdx: 0, modulePegIdx: 0 })]);
+    const capped = previewPinboardInfusion(sparse, 0, CENTER);
+    assert.equal(capped.ok, true);
+    assert.equal(capped.eligibleCount, 1);
+    assert.equal(capped.guaranteedCount, 1);
+    assert.equal(capped.extraCandidateCount, 0);
 });
 
-test('confirmation rolls only eligible circular pegs, persists one rune charge and emits one result', () => {
-    const game = createInfusionGame();
+test('guarantee takes nearest balls then stable ties, and only remaining white pegs roll extra', () => {
+    const tieCenter = { x: 20, y: 10 };
+    const fixtures = [
+        Object.assign(new Peg(20, 10), { moduleSlotIdx: 0, modulePegIdx: 0 }),
+        Object.assign(new Peg(10, 10), { moduleSlotIdx: 0, modulePegIdx: 1 }),
+        Object.assign(new Peg(30, 10), { moduleSlotIdx: 0, modulePegIdx: 2 }),
+        Object.assign(new Peg(50, 10), { moduleSlotIdx: 0, modulePegIdx: 3 }),
+        Object.assign(new Peg(20, 10, 'bounce'), { moduleSlotIdx: 0, modulePegIdx: 4 }),
+        Object.assign(new Peg(20, 10), { moduleSlotIdx: 0, modulePegIdx: 5, shape: 'barrier' }),
+    ];
+    const game = createInfusionGame(3, fixtures);
     const audit = [];
     const off = eventBus.on('pinboard:infused', event => audit.push(event));
     try {
-        const preview = previewPinboardInfusion(game, 0, CENTER);
-        assert.equal(preview.eligibleCount, 2);
-        const result = withRandom([0.49, 0.5], () => confirmPinboardInfusion(game, preview.token));
+        const preview = previewPinboardInfusion(game, 0, tieCenter);
+        assert.equal(preview.eligibleCount, 4);
+        assert.equal(preview.guaranteedCount, 2);
+        assert.deepEqual(preview.targets.slice(0, 2).map(target => [target.x, target.y]), [[20, 10], [10, 10]]);
+        const result = withRandom([0.05, 0.09], () => confirmPinboardInfusion(game, preview.token));
         assert.equal(result.ok, true);
-        assert.equal(result.affected, 1);
+        assert.equal(result.affected, 3);
+        assert.equal(result.guaranteedCount, 2);
+        assert.equal(result.extraAffected, 1);
+        assert.equal(result.extraProbability, 0.08);
         assert.deepEqual(game.runeInventory, []);
-        assert.deepEqual(game.pegs.map(peg => peg.type), ['pyro', 'normal', 'normal', 'bounce', 'normal', 'normal']);
+        assert.deepEqual(game.pegs.map(peg => peg.type), ['pyro', 'pyro', 'pyro', 'normal', 'bounce', 'normal']);
         assert.equal(game.currentModuleLayout[0].pegStates[0].infusedRuneId, 'rune_pyro_1');
-        assert.equal(game.currentModuleLayout[0].pegStates[0].fusionSourceLevel, 2);
+        assert.equal(game.currentModuleLayout[0].pegStates[0].fusionSourceLevel, 3);
         assert.equal(game.saveCount, 1);
         assert.equal(confirmPinboardInfusion(game, preview.token).ok, false);
-        const affectedPegs = [{ moduleSlotIdx: 0, modulePegIdx: 0, x: 10, y: 10, type: 'pyro', level: 2 }];
-        assert.deepEqual(result.affectedPegs, affectedPegs);
-        assert.deepEqual(audit, [{ center: CENTER, radius: 80, element: 'pyro', affected: 1, affectedPegs }]);
+        assert.deepEqual(result.affectedPegs.map(item => item.modulePegIdx), [0, 1, 2]);
+        assert.equal(audit.length, 1);
+        assert.equal(audit[0].id, result.id);
+        assert.equal(audit[0].affected, 3);
+        assert.equal(audit[0].guaranteedCount, 2);
+        assert.equal(audit[0].extraAffected, 1);
     } finally {
         off();
     }
 });
 
-test('charges once for a legal zero-hit roll and never charges empty, canceled, or stale previews', () => {
+test('always guarantees at least one hit and never charges empty, canceled, stale, or repeated confirms', () => {
     const game = createInfusionGame(1);
-    const empty = previewPinboardInfusion(game, 0, { x: 999, y: 999 });
-    assert.equal(empty.eligibleCount, 0);
-    assert.equal(withRandom([], () => confirmPinboardInfusion(game, empty.token)).ok, false);
+    const empty = withRandom([], () => previewPinboardInfusion(game, 0, { x: 999, y: 999 }));
+    assert.equal(empty.ok, false);
+    assert.equal(game.pinboardInfusionPreview, null);
     const canceled = previewPinboardInfusion(game, 0, CENTER);
     game.pinboardInfusionPreview = null;
     assert.equal(withRandom([], () => confirmPinboardInfusion(game, canceled.token)).ok, false);
@@ -332,16 +361,20 @@ test('charges once for a legal zero-hit roll and never charges empty, canceled, 
     const latest = previewPinboardInfusion(game, 0, CENTER);
     assert.equal(withRandom([], () => confirmPinboardInfusion(game, old.token)).ok, false);
     assert.equal(game.saveCount, 0);
-    const result = withRandom([0.8], () => confirmPinboardInfusion(game, latest.token));
+    const result = withRandom([], () => confirmPinboardInfusion(game, latest.token));
     assert.equal(result.ok, true);
-    assert.equal(result.affected, 0);
-    assert.deepEqual(result.affectedPegs, []);
+    assert.equal(result.affected, 1);
+    assert.equal(result.guaranteedCount, 1);
+    assert.equal(result.extraAffected, 0);
+    assert.deepEqual(result.affectedPegs.map(item => item.modulePegIdx), [0]);
     assert.equal(game.runeInventory.length, 0);
+    assert.equal(game.saveCount, 1);
+    assert.equal(withRandom([], () => confirmPinboardInfusion(game, latest.token)).ok, false);
     assert.equal(game.saveCount, 1);
 });
 
 test('a failed infusion save restores the exact rune array, module records, and live peg attributes', () => {
-    const game = createInfusionGame();
+    const game = createInfusionGame(2);
     const inventory = game.runeInventory;
     const layout = game.currentModuleLayout;
     const pegBefore = { ...game.pegs[0] };
@@ -350,7 +383,7 @@ test('a failed infusion save restores the exact rune array, module records, and 
     let events = 0;
     const off = eventBus.on('pinboard:infused', () => events++);
     try {
-        assert.equal(withRandom([0, 0], () => confirmPinboardInfusion(game, preview.token)).ok, false);
+        assert.equal(withRandom([0], () => confirmPinboardInfusion(game, preview.token)).ok, false);
         assert.equal(game.runeInventory, inventory);
         assert.equal(game.currentModuleLayout, layout);
         assert.deepEqual({ ...game.pegs[0] }, pegBefore);

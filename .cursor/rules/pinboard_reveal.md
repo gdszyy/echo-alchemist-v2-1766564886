@@ -6,9 +6,9 @@
 
 `attachPinboardReveal(game, options?)` 幂等建立 `game.pinboardReveal` 并自挂 `pinboard_reveal.css`。公共启动和绘制由主控接入：逐钉只对 `controller.visualPeg(p)` 调用 draw，更新、碰撞与 resetLight 仍用原实体；正常钉画完再 `controller.draw(ctx)`。不直接改 Peg 类型、物理坐标或资源，不调用命中函数造反馈。
 
-`showInitial({id, pegs, specialPegs, restored})` 接收本局稳定 `_runId + ':starter'` 和初始化器成功返回的三钉 descriptor。按模块双索引匹配，并复核类型、等级、位置；三钉必须不同，且为弹性、增幅、穿透各一。旧档、不完整或陈旧回执不补猜。新局160ms普通白钉帧，按全盘逻辑 y 分行、x左右交替扫描；各特殊钉手动停读，正常high/medium播放一次180ms局部图形展开，low/减动保持最终静态；继续恢复中间实际路径。sessionStorage只留最近12个初盘演出身份；`restored`和同ID不重播，这不是授予或学会标记。
+`showInitial` 接收本局稳定 ID、实装圆钉、成功回执中的全部属性钉和开局反弹概率。按模块双索引匹配并复核位置、类型、等级。抽取与扫光共用 `orderPegsZigzag`。先显示全白盘 160ms，随后逐行折返。每颗属性钉等光扫到自己才显色，弹性、增幅、穿透各在第一次出现时停读一次。继续从该处往下扫，最后一次停读后仍扫完余下钉位。高和中档显示局部展开，低档和减动模式使用静态停点。刷新、跳过、重建均沿用已经保存的整盘结果。
 
-`pinboard:infused`成功事件携带 `center/radius/element/affected/affectedPegs`。affected为计数，affectedPegs才是逐钉真实名单。编辑器拥有预览与确认，预览候选集合不等于抽中集合。成功事务UI回调退出编辑器后，教学以queueMicrotask启动450ms距离波，按中心到钉心距离揭示实际名单；数目不符或不能映射的名单拒绝演出，不随机补齐。零命中直接如实说明已消耗1枚符文，取消/跳过不再次扣费。
+`pinboard:infused` 成功事件携带落点、半径、属性、保底数、额外概率和实际受影响的钉。编辑器退出后以 450ms 距离波按钉心远近显色。回执数量和钉位须相符。没有合格白钉时可以重选位置，符文留在库存。成功后显示保底与额外命中的颗数。
 
 ## 交互与清理
 

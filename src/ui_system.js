@@ -36,6 +36,7 @@ import {
     previewSlotOperation,
 } from './ui/workshop_editor.js';
 import { workshopQueuedMetrics } from './ui/workshop_regrind_hud.js';
+import { mountAmmoFusionEntry } from './ui/ammo_fusion.js';
 import { issueWorkshopSelection } from './workshop_regrind.js';
 
 function _escapeHtml(value) {
@@ -1467,7 +1468,7 @@ export const ui_system = {
         const selectedIndices = ctx.selectedIndices || [];
         const needed = Math.max(0, maxSelect - selectedIndices.length);
 
-        if (labelEl) labelEl.innerText = '子弹替换';
+        if (labelEl) labelEl.innerText = ctx.ammoFusionSealed ? '合成后的弹匣' : '子弹替换';
         if (subtitleEl) {
             subtitleEl.style.display = 'block';
             const allAmmo = [...newRecipes, ...chargedRecipes];
@@ -1720,6 +1721,7 @@ ${workshopQueuedMetrics(this, selectedAmmo)}`
                 const header = document.createElement('div');
                 header.style.cssText = 'font-size:11px;color:' + headerColor + ';font-weight:800;text-align:center;text-transform:uppercase;letter-spacing:1px;margin-bottom:4px;';
                 header.innerText = headerText;
+                if (recipes === newRecipes) mountAmmoFusionEntry(this, header);
                 row.appendChild(header);
                 const cards = document.createElement('div');
                 cards.style.cssText = 'display:grid;gap:8px;width:100%;flex:1;min-height:0;align-content:stretch;';
@@ -1732,8 +1734,8 @@ ${workshopQueuedMetrics(this, selectedAmmo)}`
                 return row;
             };
 
-            if (newRecipes.length > 0) wrapper.appendChild(makeRow(newRecipes, 0, '✨ 本回合研磨', '#38bdf8'));
-            if (chargedRecipes.length > 0) wrapper.appendChild(makeRow(chargedRecipes, newRecipes.length, '⚡ 上回合充能', '#fbbf24'));
+            if (newRecipes.length > 0) wrapper.appendChild(makeRow(newRecipes, 0, ctx.ammoFusionSealed ? '合成与新弹' : '✨ 本回合研磨', '#38bdf8'));
+            if (chargedRecipes.length > 0) wrapper.appendChild(makeRow(chargedRecipes, newRecipes.length, ctx.ammoFusionSealed ? '保留旧弹' : '⚡ 上回合充能', '#fbbf24'));
             gridEl.appendChild(wrapper);
         }
 
@@ -1743,7 +1745,8 @@ ${workshopQueuedMetrics(this, selectedAmmo)}`
             confirmBtn.innerText = '确认（已选 ' + selectedIndices.length + '/' + maxSelect + '）';
             confirmBtn.innerText = maxSelect <= 0
                 ? '没有可用子弹'
-                : '确认（已选 ' + selectedIndices.length + '/' + maxSelect + '）';
+                : ctx.ammoFusionSealed ? '装填 ' + selectedIndices.length + ' 枚并出战'
+                    : '确认（已选 ' + selectedIndices.length + '/' + maxSelect + '）';
             confirmBtn.title = confirmBtn.disabled
                 ? (maxSelect <= 0 ? '当前没有可用子弹' : `还需要选择 ${needed} 枚子弹`)
                 : '确认这些子弹并进入战斗';
@@ -1778,7 +1781,7 @@ ${workshopQueuedMetrics(this, selectedAmmo)}`
         }
         // [bullet-replace-fix] 纯净精华跳过研磨场景下没有「新研磨子弹」可回退，
         // 跳过将导致 ammoQueue 为空进入战斗死循环，因此仅在有新研磨子弹时显示该按钮。
-        skipBtn.style.display = newRecipes.length > 0 ? 'flex' : 'none';
+        skipBtn.style.display = newRecipes.length > 0 && !ctx.ammoFusionSealed ? 'flex' : 'none';
         skipBtn.onclick = () => { if (typeof this.sys_skipReplaceAmmo === 'function') this.sys_skipReplaceAmmo(); };
     },
 
