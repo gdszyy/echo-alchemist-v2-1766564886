@@ -62,6 +62,8 @@ import { createDefaultModuleLayout } from './pinboard_modules.js';
 import { hud_system } from './ui/hud.js';
 import { shop_system } from './ui/shop.js';
 import { run_shop } from './ui/run_shop.js';
+import { marble_shop_system } from './ui/marble_shop.js';
+import { attachPinboardReveal } from './ui/pinboard_reveal.js';
 import { rune_launcher_system } from './ui/rune_launcher.js';
 import { calc_utils } from './calc_utils.js';
 import { tutorial_system } from './tutorial_system.js';
@@ -185,7 +187,7 @@ class Game {
             game_system, game_phase, combat_system, render_system, spawn_system,
             ui_system, hud_system, shop_system, rune_launcher_system,
             calc_utils, tutorial_system, game_over_mixin,
-            run_shop
+            run_shop, marble_shop_system
         ];
         for (const subsystem of _subsystems) {
             for (const [key, val] of Object.entries(subsystem)) {
@@ -218,6 +220,7 @@ class Game {
         this.isWheelSpinning = false;
         this.canvas = document.getElementById('gameCanvas'); 
         this.ctx = this.canvas.getContext('2d');
+        this.pinboardReveal = attachPinboardReveal(this);
         // [像素风] 像素模式：主画布改为低分辨率美术像素缓冲（sys_resize 计算 pixelLayout），
         // ctx 装最近邻/像素字体/无模糊补丁；PixiJS 不初始化，全部特效走 Canvas 2D 后备路径，
         // 保证所有画面落在同一张像素网格上。见 docs/design/pixel_art_mode.md。
@@ -389,6 +392,12 @@ class Game {
             this.unlockedModuleSlots
         );
         this.ownedModuleComponents = [];
+        this.pinboardCollectionVersion = 1;
+        this.pinboardPacks = [];
+        this.pinboardCleaners = 0;
+        this.pinboardStarterSeeded = false;
+        this.pinboardBonusStage = null;
+        this.pinboardStartUpgradesApplied = false;
         this.pendingFusions = [];
 
         // ==================== [v2 局内商店 + 符文碎片经济] ====================
@@ -545,10 +554,6 @@ class Game {
             }
             // [本局统计] 累计击杀数
             this.runKillCount = (this.runKillCount || 0) + 1;
-            // [延迟掉落] 非 Boss 敌人的遗物/精华不再立即结算，而是登记到下一回合开始统一解析。
-            if (data && data.enemy && data.enemy.type !== 'boss' && typeof this.sys_tryQueueEnemyRoundReward === 'function') {
-                this.sys_tryQueueEnemyRoundReward(data.enemy);
-            }
         });
 
         // 音频就绪事件

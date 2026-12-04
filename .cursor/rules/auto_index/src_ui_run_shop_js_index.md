@@ -1,6 +1,6 @@
 # src\ui\run_shop.js 函数索引
 
-> 自动生成于 2026-12-04 | 总行数: 855 | 函数数: 24 | 语言: javascript
+> 自动生成于 2026-12-04 | 总行数: 656 | 函数数: 22 | 语言: javascript
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 ## 函数列表
@@ -10,15 +10,13 @@
 | 函数名 | 类型 | 签名 | 备注 |
 |--------|------|------|------|
 | takeRandom | function | `takeRandom(pool)` |  |
-| takeRandomByTag | function | `takeRandomByTag(pool, tag)` |  |
 | countAffordable | function | `countAffordable(items, fragments)` |  |
 | isStarterBoostVisit | function | `isStarterBoostVisit(game)` |  |
 | createStarterBoostItem | function | `createStarterBoostItem()` |  |
-| getMarblePackContext | function | `getMarblePackContext(game)` |  |
-| createMixedMarblePackItem | function | `createMixedMarblePackItem()` |  |
 | generateInventory | function | `generateInventory(game, count)` |  |
 | generateInventoryForCurrentVisit | function | `generateInventoryForCurrentVisit(game, count)` |  |
 | getRunShopVisitKey | function | `getRunShopVisitKey(game)` |  |
+| isMerchantStock | function | `isMerchantStock(item)` |  |
 | ensureInventoryForCurrentVisit | function | `ensureInventoryForCurrentVisit(game, count)` |  |
 | getDialogFocusable | function | `getDialogFocusable(container)` |  |
 | isVisibleFocusTarget | function | `isVisibleFocusTarget(target)` |  |

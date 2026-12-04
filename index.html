@@ -6,6 +6,7 @@
     <title>回声炼金师 (Echo Alchemist) - Ver 8.2</title>
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
     <link id="workshop-editor-styles" rel="stylesheet" href="src/styles/workshop_editor.css">
+    <link rel="stylesheet" href="src/styles/pinboard_infusion.css">
     <script>
     // [美术模式] 首帧前给 <html> 加 art-pixel / art-bitmap 类（规则与 src/render/art_mode.js 一致：
     // URL ?art=pixel|bitmap > localStorage ea_art_mode > 默认 pixel）。详见 docs/design/pixel_art_mode.md。
@@ -74,38 +75,66 @@
         .regrind-source-actions { display: flex; gap: 4px; flex-wrap: wrap; }
         .regrind-source-actions button { padding-inline: 6px; }
         .regrind-toolbar--desktop { margin-bottom: 8px; }
+        .regrind-toolbar--desktop .regrind-toolbar-controls { flex-wrap: wrap; }
+        .regrind-toolbar--desktop .regrind-coarse-control { display: none; }
+        @media (any-pointer: coarse) {
+            .regrind-toolbar--desktop .regrind-coarse-control:not([hidden]) { display: inline-block; min-width: 44px; }
+            body.pc-mode:has(.regrind-toolbar--desktop:not([hidden])) :is(#speed-btn, #settings-btn) { display: none; }
+        }
         .regrind-toolbar--mobile {
+            position: relative;
+            z-index: 40;
             box-sizing: border-box;
             width: min(100%, 480px);
             flex: 0 0 var(--regrind-toolbar-height);
             min-height: 0;
-            padding: 6px 8px;
+            padding: calc(2px + var(--combat-safe-top)) max(8px, var(--combat-safe-right)) 2px max(8px, var(--combat-safe-left));
             background: #0e1920;
         }
-        .regrind-toolbar--mobile .regrind-toolbar-controls { justify-content: flex-end; }
-        .regrind-toolbar--mobile .regrind-toolbar-controls button { min-width: 44px; }
+        .regrind-toolbar--mobile .regrind-toolbar-controls { justify-content: flex-end; gap: 4px; }
+        .regrind-toolbar--mobile .regrind-toolbar-controls button { min-width: 44px; padding-inline: 3px; white-space: nowrap; }
+        .regrind-toolbar--mobile [data-regrind-command="marbles"] { width: 76px; }
         .regrind-toolbar--mobile [data-regrind-command="toggle"] {
-            width: 68px;
+            width: 72px;
             padding-inline: 4px;
             line-height: 1.15;
         }
         .regrind-toolbar--mobile [data-regrind-arrived]:not([hidden]) { display: block; }
         .regrind-toolbar--mobile .regrind-arrived-divider { display: none; }
-        body.regrind-mobile #app-wrapper {
-            --regrind-toolbar-height: 92px;
-            flex-direction: column;
+        .regrind-toolbar--mobile .regrind-choices {
+            position: absolute;
+            inset: calc(var(--combat-safe-top) + 2px) max(8px, var(--combat-safe-right)) auto max(8px, var(--combat-safe-left));
+            max-height: calc(100dvh - var(--combat-safe-top) - var(--combat-safe-bottom) - 12px);
+            padding: 6px;
+            border: 1px solid #74674c;
+            background: #0e1920;
+            overflow-y: auto;
+            overscroll-behavior: contain;
+            grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr);
         }
-        @media (max-width: 350px) {
-            body.regrind-mobile #app-wrapper { --regrind-toolbar-height: 108px; }
+        .regrind-toolbar--mobile .regrind-choices button { min-width: 44px; }
+        body.regrind-mobile {
+            --combat-safe-top: env(safe-area-inset-top, 0px);
+            --combat-safe-bottom: env(safe-area-inset-bottom, 0px);
+            --combat-safe-left: env(safe-area-inset-left, 0px);
+            --combat-safe-right: env(safe-area-inset-right, 0px);
+        }
+        body.regrind-mobile #app-wrapper {
+            --regrind-toolbar-height: calc(48px + var(--combat-safe-top));
+            flex-direction: column;
+            box-sizing: border-box;
+            padding-bottom: var(--combat-safe-bottom);
         }
         body.regrind-mobile #game-container {
-            width: min(100vw, calc((100dvh - var(--regrind-toolbar-height)) * 9 / 16), 480px);
+            width: min(calc(100vw - var(--combat-safe-left) - var(--combat-safe-right)), calc((100dvh - var(--regrind-toolbar-height) - var(--combat-safe-bottom)) * 9 / 16), 480px);
         }
         body.regrind-mobile :is(#speed-btn, #settings-btn) { display: none; }
         body.regrind-mobile.is-regrind-choice-open :is(#unified-top-bar, #run-shop-status-dock) {
             visibility: hidden;
         }
-        body:has(#phase-pause.active-phase) .regrind-toolbar { visibility: hidden; }
+        body:has(#phase-pause.active-phase, #phase-rune-launcher[aria-modal="true"][aria-hidden="false"], #marble-shop-dialog[open], #run-shop-overlay[style*="display: flex"], #run-shop-offer-overlay[style*="display: flex"], #emplacement-inspection[open]) .regrind-toolbar {
+            visibility: hidden;
+        }
 
         /* ===== 核心游戏容器：固定 9:16 宽高比，对屏幕宽高双向等比缩放 ===== */
         #game-container {
@@ -4884,20 +4913,21 @@
         }
     </style>
     <!-- Phase 5A: 位图化 UI 样式覆盖层 -->
-    <link rel="stylesheet" href="src/styles/bitmap_ui.css?v=20261203-vitality-reload">
+    <link rel="stylesheet" href="src/styles/bitmap_ui.css?v=20261204-arcade-workshop">
     <!-- 像素风：位图 url() → 程序化像素图变量（生成文件，仅像素模式由解析器同步插入，保证首帧不拉原图）
          + Tailwind 颜色 → 像素调色板（生成文件）+ 像素主题层（均按 html.art-pixel 作用域，位图模式下不生效） -->
     <script>
     if (document.documentElement.classList.contains('art-pixel')) {
-        document.write('<link rel="stylesheet" id="pixel-assets-css" href="src/styles/pixel_assets.css?v=20261203-vitality-reload">');
-        document.write('<link rel="stylesheet" id="pixel-palette-css" href="src/styles/pixel_palette.css?v=20261203-vitality-reload">');
+        document.write('<link rel="stylesheet" id="pixel-assets-css" href="src/styles/pixel_assets.css?v=20261204-arcade-workshop">');
+        document.write('<link rel="stylesheet" id="pixel-palette-css" href="src/styles/pixel_palette.css?v=20261204-arcade-workshop">');
     }
     </script>
-    <link rel="stylesheet" href="src/styles/pixel_theme.css?v=20261203-vitality-reload">
-    <link rel="stylesheet" href="src/styles/pixel_workshop.css?v=20261203-vitality-reload">
-    <link rel="stylesheet" href="src/styles/workshop_flow.css?v=20261203-vitality-reload">
-    <link rel="stylesheet" href="src/styles/pixel_rooms.css?v=20261203-vitality-reload">
-    <link rel="stylesheet" href="src/styles/pixel_training.css?v=20261203-vitality-reload">
+    <link rel="stylesheet" href="src/styles/pixel_theme.css?v=20261204-arcade-workshop">
+    <link rel="stylesheet" href="src/styles/pixel_workshop.css?v=20261204-arcade-workshop">
+    <link rel="stylesheet" href="src/styles/workshop_flow.css?v=20261204-arcade-workshop">
+    <link rel="stylesheet" href="src/styles/marble_shop.css">
+    <link rel="stylesheet" href="src/styles/pixel_rooms.css?v=20261204-arcade-workshop">
+    <link rel="stylesheet" href="src/styles/pixel_training.css?v=20261204-arcade-workshop">
 </head>
 <body>
 <div id="app-wrapper">
@@ -4916,7 +4946,11 @@
     <div id="pc-left-combat" style="display:none; flex-direction:column; height:100%; overflow:hidden;">
         <div class="regrind-toolbar regrind-toolbar--desktop" data-regrind="desktop" hidden>
             <div class="regrind-toolbar-controls" data-regrind-collapsed>
+                <button type="button" data-regrind-command="marbles" disabled>弹珠商店</button>
                 <button type="button" data-regrind-command="toggle" aria-expanded="false" aria-controls="regrind-desktop-choices" aria-label="研磨台"><span>研磨台</span><span data-regrind-arrived hidden><span class="regrind-arrived-divider" aria-hidden="true"> · </span>预约已到</span></button>
+                <button type="button" class="regrind-coarse-control" data-regrind-command="speed" aria-label="切换游戏速度">1x</button>
+                <button type="button" class="regrind-coarse-control" data-regrind-command="pause" aria-label="打开暂停菜单">暂停</button>
+                <button type="button" class="regrind-coarse-control" data-regrind-command="merchant" aria-label="进商店，局内到访商人" hidden>商店</button>
             </div>
             <div class="regrind-choices" id="regrind-desktop-choices" data-regrind-expanded hidden>
                 <button type="button" data-regrind-command="back">返回</button>
@@ -4944,11 +4978,13 @@
 
         <div class="regrind-toolbar regrind-toolbar--mobile" data-regrind="mobile" hidden>
             <div class="regrind-toolbar-controls" data-regrind-collapsed>
+                <button type="button" data-regrind-command="marbles" disabled>弹珠商店</button>
                 <button type="button" data-regrind-command="toggle" aria-expanded="false" aria-controls="regrind-mobile-choices" aria-label="研磨台"><span>研磨台</span><span data-regrind-arrived hidden><span class="regrind-arrived-divider" aria-hidden="true"> · </span>预约已到</span></button>
             <button type="button" data-regrind-command="speed" data-hotspot="speed" aria-label="切换游戏速度">1x</button>
-            <button type="button" data-regrind-command="pause" data-hotspot="pause" aria-label="打开暂停菜单">暂停</button>
+                <button type="button" data-regrind-command="pause" data-hotspot="pause" aria-label="打开暂停菜单">暂停</button>
+                <button type="button" data-regrind-command="merchant" data-hotspot="shop" aria-label="进商店，局内到访商人" hidden>商店</button>
             </div>
-            <div class="regrind-choices" id="regrind-mobile-choices" data-regrind-expanded hidden>
+            <div class="regrind-choices" id="regrind-mobile-choices" data-regrind-expanded role="dialog" aria-modal="true" aria-label="研磨台" hidden>
                 <button type="button" data-regrind-command="back">返回</button>
                 <div>
                     <button type="button" data-regrind-command="pack" hidden></button>
@@ -5589,14 +5625,11 @@
                     <button id="damage-stats-btn" onclick="game.ui_toggleDamagePanel()" class="combat-dock-icon-btn combat-action-btn pointer-events-auto" title="伤害分析">
                         <span>📊</span>
                     </button>
-                    <button onclick="game.ui_openRuneLauncher()" class="combat-rune-config-btn combat-action-btn pointer-events-auto" title="符文配置">
-                        <span>⚡</span>
-                        <span>符文</span>
-                    </button>
                 </div>
             </div>
 
             <div class="combat-emitter-column" aria-hidden="true"></div>
+            <button type="button" onclick="game.ui_openCombatRunes(event)" class="combat-rune-config-btn combat-rune-base combat-action-btn pointer-events-auto" aria-label="炼金台，配置符文" title="符文配置">符文</button>
 
             <div class="combat-dock-pane combat-skill-pane">
                 <div id="combat-rune-charge-ui" class="skill-charge-meter-v2" style="display:none;">
@@ -5920,7 +5953,7 @@
 
 
 <script>
-const APP_ASSET_CACHE_VERSION = '20261203-vitality-reload';
+const APP_ASSET_CACHE_VERSION = '20261204-arcade-workshop';
 
 async function clearStaleAssetCaches() {
     if (!('caches' in window)) return;

@@ -264,4 +264,19 @@ function loot_calcDefeatRuneDrop(game) {
     return loot_calcRuneDrop(game, { forcedLevel: 1, themeWeights: { [dominant]: 10 } });
 }
 
+// A legacy mark is authoritative only when the current field is absent.
+export function readEnemyRelicCarrier(enemy, { includeDefeated = false } = {}) {
+    if (!enemy || enemy.type === 'boss' || enemy._roundStartRewardQueued) return false;
+    if (!includeDefeated && (enemy.active === false || enemy.hp <= 0)) return false;
+    return (enemy.rewardType === undefined ? enemy._pendingRewardType : enemy.rewardType) === 'relic';
+}
+
+export function loot_calcBossDeathRunes(game, boss) {
+    return [
+        loot_calcRuneDrop(game, { forcedLevel: 2, themeWeights: boss.bossConfig?.themeWeights || {} }),
+        loot_calcRuneDrop(game, { forcedLevel: Math.random() < 0.20 ? 2 : 1 }),
+        loot_calcRuneDrop(game),
+    ];
+}
+
 export { loot_calcRuneDrop, loot_calcDefeatRuneDrop };

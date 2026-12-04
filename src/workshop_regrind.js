@@ -1,5 +1,6 @@
 import { CONFIG } from './config.js';
 import { canAimCombatShot } from './combat/ammo_magazine.js';
+import { isUsableAmmo, recordAmmo } from './combat/ammo_diagnostics.js';
 import { workshopCloneRecipes } from './workshop_flow.js';
 
 const JOURNAL_KEY = 'echo_alchemist_workshop_run_checkpoint';
@@ -24,7 +25,8 @@ export function normalizeWorkshopRun(raw, round, scope = null) {
     const id = typeof raw?.id === 'string' && raw.id ? raw.id : scope || newWorkshopRunId();
     const lastActualRound = savedRound(raw?.lastActualRound, round) || round;
     let overlay = null;
-    if (savedRound(raw?.overlay?.round, round)
+    if (savedRound(raw?.overlay?.round, round) && typeof raw.overlay.id === 'string' && raw.overlay.id
+        && isUsableAmmo(raw.overlay.base) && isUsableAmmo(raw.overlay.result)
         && getWorkshopOrigin(raw.overlay.base) && getWorkshopOrigin(raw.overlay.result)?.id === raw.overlay.base._workshopOrigin.id) {
         overlay = clone(raw.overlay);
     }
@@ -37,7 +39,9 @@ export function normalizeWorkshopRun(raw, round, scope = null) {
         shotRound: savedRound(raw?.shotRound, round),
         reservedForRound: savedRound(raw?.reservedForRound, round + 1),
         baseMagazine: workshopCloneRecipes(raw?.baseMagazine)
-            .filter(recipe => !recipe._workshopCarry && !recipe._workshopTemporary)
+            .map(recipe => overlay && recipe._workshopTemporary === overlay.id && !recipe._workshopCarry
+                ? clone(overlay.base) : recipe)
+            .filter(recipe => isUsableAmmo(recipe) && !recipe._workshopCarry && !recipe._workshopTemporary)
             .slice(0, CONFIG.gameplay.selectionReq || 3),
         overlay,
     };
@@ -112,37 +116,66 @@ export function setWorkshopOrigin(recipe, workshop, marble, index) {
     return recipe;
 }
 
-export function workshopBaseRecipes(run, recipes) {
-    const overlay = run?.overlay;
-    return workshopCloneRecipes(recipes).map(recipe =>
-        overlay && recipe._workshopTemporary === overlay.id ? clone(overlay.base) : recipe);
-}
-
-export function workshopEffectiveRecipes(run, recipes, round) {
-    const base = workshopBaseRecipes(run, recipes);
-    const overlay = run?.overlay;
-    if (!overlay || round < overlay.round || round > overlay.round + 1) return base;
-    const target = getWorkshopOrigin(overlay.base)?.id;
-    const slot = base.findIndex(recipe => !recipe._workshopCarry && getWorkshopOrigin(recipe)?.id === target);
-    if (slot !== -1) base[slot] = { ...clone(overlay.result), _workshopTemporary: overlay.id };
-    return base;
-}
-
-export function workshopInstallRegrind(run, round, base, result) {
-    const origin = getWorkshopOrigin(base);
-    if (!origin || getWorkshopOrigin(result)?.id !== origin.id) return false;
-    run.overlay = { id: `${round}:${origin.id}`, round, base: clone(base), result: clone(result) };
+export function workshopInstallRegrind(run, issued, result) {
+    const base = getWorkshopStableBase(run.baseMagazine, issued);
+    if (!base || !isUsableAmmo(result) || getWorkshopStableBase([base], result) !== base) return false;
+    // Replace the unique origin. The battle order may have been cycled and
+    // may contain single-use carry in front of the permanent slots.
+    run.baseMagazine = run.baseMagazine.map(recipe => recipe === base ? clone(result) : recipe);
+    run.overlay = null;
     return true;
 }
 
-// A paid comparison or a subsequent fresh round must begin with the durable recipes.
-export function workshopEndOverlay(game) {
+// The comparison supplies the actual old card index for each retained slot.
+// Identical-looking new cards must still displace an old clear reward.
+export function issueWorkshopSelection(selected, oldCards, retained, previouslyIssued) {
+    const cap = CONFIG.gameplay.selectionReq || 3;
+    if (oldCards.length > 0 && previouslyIssued.length > 0 && selected.length === oldCards.length
+        && selected.every((_, slot) => retained[slot] === slot)) {
+        return workshopCloneRecipes(previouslyIssued).slice(0, cap);
+    }
+    const carries = previouslyIssued.filter(recipe => recipe._workshopCarry);
+    return workshopCloneRecipes(selected).slice(0, cap).map((recipe, slot) => {
+        const origin = getWorkshopOrigin(oldCards[retained[slot]]);
+        if (!origin) return recipe;
+        const match = carries.findIndex(carry => getWorkshopOrigin(carry)?.id === origin.id);
+        return match < 0 ? recipe : clone(carries.splice(match, 1)[0]);
+    });
+}
+
+// Only old checkpoints carry a timed coating. Convert it once, without
+// replenishing a spent slot or treating an earned carry as a base recipe.
+export function migrateLegacyWorkshopOverlay(game, checkpoint) {
     const run = game.workshopRun;
-    if (!run?.overlay) return;
-    for (const key of ['ammoQueue', '_lastFiredAmmoSnapshot', '_chargedAmmoQueue', '_carryOverAmmo']) {
-        if (Array.isArray(game[key])) game[key] = workshopBaseRecipes(run, game[key]);
+    const overlay = run.overlay;
+    if (!overlay) return;
+    const active = game.round <= overlay.round + 1;
+    const base = getWorkshopStableBase(run.baseMagazine, overlay.base);
+    if (active && base) workshopInstallRegrind(run, base, overlay.result);
+    function migrate(recipes, includeBase = false, carries = false) {
+        if (!Array.isArray(recipes)) return recipes;
+        return recipes.map(recipe => {
+            if (recipe?._workshopTemporary === overlay.id) {
+                if (!active && !carries && !recipe._workshopCarry) return clone(overlay.base);
+                const { _workshopTemporary, ...issued } = recipe;
+                return issued;
+            }
+            if (active && base && includeBase && !recipe?._workshopCarry
+                && getWorkshopStableBase([base], recipe)) return clone(overlay.result);
+            return recipe;
+        });
+    }
+    const issued = checkpoint?.resumePoint === 'combat_idle' || checkpoint?.resumePoint === 'round_start';
+    game.ammoQueue = migrate(game.ammoQueue, issued);
+    game._lastFiredAmmoSnapshot = migrate(game._lastFiredAmmoSnapshot, issued);
+    game._chargedAmmoQueue = migrate(game._chargedAmmoQueue, true);
+    game._carryOverAmmo = migrate(game._carryOverAmmo, false, true);
+    if (game._workshopBattleReturn) game._workshopBattleReturn.ammo = migrate(game._workshopBattleReturn.ammo, true);
+    for (const bench of [game.workshopState, game.replaceAmmoContext]) {
+        if (bench?.chargedRecipes) bench.chargedRecipes = migrate(bench.chargedRecipes, true);
     }
     run.overlay = null;
+    recordAmmo(game, 'migrate', active ? 'active-coating' : 'expired-coating', 'checkpoint', run.baseMagazine);
 }
 
 export function workshopAllowsRegrind(game) {

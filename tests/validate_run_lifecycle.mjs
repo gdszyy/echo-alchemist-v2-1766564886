@@ -108,11 +108,12 @@ globalThis.clearTimeout = id => clock.cancel(id);
 globalThis.requestAnimationFrame = fn => clock.schedule(fn);
 globalThis.cancelAnimationFrame = id => clock.cancel(id);
 
-const [{ game_system }, { ui_system }, { run_shop }, { shop_system }] = await Promise.all([
+const [{ game_system }, { ui_system }, { run_shop }, { shop_system }, { marble_shop_system }] = await Promise.all([
     import('../src/game_system.js'),
     import('../src/ui_system.js'),
     import('../src/ui/run_shop.js'),
     import('../src/ui/shop.js'),
+    import('../src/ui/marble_shop.js'),
 ]);
 
 function bind(game, system) {
@@ -197,6 +198,22 @@ console.log('===================================================\n');
     check(continuationRuns === 0, 'nested pause owner keeps deferred lifecycle work frozen');
     game.sys_releasePauseLease(inner);
     check(continuationRuns === 1, 'last pause owner release flushes deferred lifecycle work once');
+}
+
+// Closing the shop resumes this run. Leaving the run discards the queued action.
+for (const leaveRun of [false, true]) {
+    const game = bind(makeLifecycleGame(), marble_shop_system);
+    const pauseToken = game.sys_acquirePauseLease('marble-shop');
+    game._marbleShopSession = { pauseToken, dialog: { close() {}, remove() {} } };
+    const actions = [];
+    game.sys_runOrDeferLifecycleContinuation('shop-transition', () => actions.push('resume'), {
+        onCancel: () => actions.push('cancel'),
+    });
+    if (leaveRun) game.sys_invalidateRunLifecycle('return-to-menu');
+    else game.ui_closeMarbleShop({ restoreFocus: false });
+    const expected = leaveRun ? 'cancel' : 'resume';
+    check(actions.length === 1 && actions[0] === expected && !game.isPaused && !game._marbleShopSession,
+        `closing the marble shop on ${leaveRun ? 'abandon' : 'return'} must ${expected} exactly once`);
 }
 
 // Terminal cleanup explicitly force-closes the mobile launcher and clears only
@@ -386,7 +403,7 @@ console.log('===================================================\n');
     check(banners === 1, 'duplicate reward callback cannot duplicate terminal continuation');
 }
 
-// Skip-relic shop purchases preserve resolver order and replace one queued pack.
+// The merchant no longer sells a pack during skip-relic; the existing resolver owns the reward.
 {
     const game = bind(makeLifecycleGame(), run_shop);
     game.runFragments = 100;
@@ -409,17 +426,20 @@ console.log('===================================================\n');
     game.sys_startRoundStartResolver = () => { resolverStarts++; return true; };
     game.sys_startMarblePackGrind = () => { directGrinds++; return true; };
     game.ui_hideRunShop = options => { if (options?.invokeOnClose === false) silentClose++; return true; };
-    check(game.ui_buyRunShopItem('pack-item-1', 'run-shop-test') === true, 'skip-relic marble pack purchase is accepted once');
-    check(game.pendingRoundStartRewards[0].id === 'resource-before-pack'
+    check(game.ui_buyRunShopItem('pack-item-1', 'run-shop-test') === false && game.runFragments === 100,
+        'stale skip-relic merchant stock cannot sell a pack or debit its price');
+    check(game.pendingRoundStartRewards.length === 2
+        && game.pendingRoundStartRewards[0].id === 'resource-before-pack'
         && game.pendingRoundStartRewards[1].id === 'queued-pack'
-        && game.pendingRoundStartRewards[1].source === 'run_shop_purchase',
-    'pack purchase preserves earlier reward order and replaces the queued pack in place');
-    check(resolverStarts === 1 && directGrinds === 0 && silentClose === 1, 'skip-relic pack resumes resolver instead of bypassing earlier rewards');
-    const fragmentsAfterPurchase = game.runFragments;
+        && game.pendingRoundStartRewards[1].source === 'run_start',
+    'rejecting the moved product preserves the pending reward and original order');
+    check(resolverStarts === 0 && directGrinds === 0 && silentClose === 0,
+        'rejecting a moved product does not close the merchant or advance its resolver');
+    const fragmentsBeforeStaleHandler = game.runFragments;
     game._runShopSession.active = false;
     game.runShopInventory = [{ itemId: 'stale-item', kind: 'damage', price: 1, value: 99 }];
     check(game.ui_buyRunShopItem('stale-item', 'run-shop-test') === false
-        && game.runFragments === fragmentsAfterPurchase,
+        && game.runFragments === fragmentsBeforeStaleHandler,
     'a stale run-shop handler cannot buy from a closed or replaced session');
 }
 
@@ -471,6 +491,13 @@ console.log('===================================================\n');
         && game.ui_hideRunShop({ sessionId: secondSession.id }) === false
         && secondCloses === 1,
     'fresh run-shop session also settles exactly once');
+    game.round++;
+    let canceledCloses = 0;
+    game.ui_showRunShop(() => { canceledCloses++; });
+    const canceledId = game._runShopSession.id;
+    check(game.ui_hideRunShop({ sessionId: canceledId, invokeOnClose: false }) === true
+        && game.ui_hideRunShop({ sessionId: canceledId }) === false && canceledCloses === 0,
+    'cancelling the merchant ownership neither advances nor rearms the continuation');
     elements.delete('run-shop-overlay');
 }
 
@@ -1096,7 +1123,6 @@ check(/ui_openPause\(\)[\s\S]{0,700}sys_acquirePauseLease/.test(uiSource) && /ui
 check(!/ui_closePause\(\)[\s\S]{0,360}isPaused\s*=\s*false/.test(uiSource), 'pause close never directly unpauses another owner');
 check(/terminalPhase[\s\S]{0,320}forceRuneLauncher:\s*true/.test(uiSource), 'terminal UI phases force-close the launcher instead of retaining its overlay');
 check(/ui_showChaosBulletSlotMachine[\s\S]{0,2200}sys_runOrDeferLifecycleContinuation/.test(uiSource), 'slot-machine animation defers and re-enters after a temporary phase interruption');
-check(/_runShopSession\?\.active/.test(runShopSource) && /invokeOnClose:\s*false/.test(runShopSource), 'run shop repeat-open and takeover use an idempotent session');
 check(/role',\s*'dialog'/.test(runShopSource) && /aria-modal/.test(runShopSource) && /aria-disabled/.test(runShopSource), 'run shop exposes dialog and disabled semantics');
 check(/restoreFocusAfterRender/.test(runShopSource) && /focusedItemId/.test(runShopSource), 'run shop restores focus after inventory rerenders');
 check(/_relicOverlaySession/.test(shopSource) && /session\.settled\s*=\s*true/.test(shopSource), 'relic actions settle their overlay session before effects');

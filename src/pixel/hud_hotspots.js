@@ -36,13 +36,56 @@ function makeButton(item) {
         const cur = b.__item;
         if (!cur || cur.disabled) return;
         if (typeof cur.action === 'function') {
-            cur.action();
+            cur.action(e);
         } else if (cur.target) {
             const el = document.querySelector(cur.target);
             if (el) el.click();
         }
     });
     return b;
+}
+
+export function openCombatRunes(game, event) {
+    if (game.phase !== 'combat' || game.isPaused || game.gameOver) return false;
+    const trigger = event?.currentTarget;
+    trigger?.focus({ preventScroll: true });
+    game.ui_openRuneLauncher();
+    const pc = document.body.classList.contains('pc-mode');
+    if (pc) {
+        const panel = document.getElementById('phase-rune-launcher');
+        if (panel && trigger) {
+            const returnFromPanel = key => {
+                if (key.key !== 'Escape') return;
+                key.preventDefault();
+                trigger.focus({ preventScroll: true });
+            };
+            const clearOnLeave = focus => {
+                if (panel.contains(focus.relatedTarget)) return;
+                panel.removeEventListener('keydown', returnFromPanel);
+                panel.removeEventListener('focusout', clearOnLeave);
+            };
+            panel.addEventListener('keydown', returnFromPanel);
+            panel.addEventListener('focusout', clearOnLeave);
+        }
+        document.getElementById('rune-tab-launcher')?.focus({ preventScroll: true });
+    } else if (event?.detail > 0) {
+        // A second touch at the old button position can now hit the dialog.
+        const { clientX, clientY } = event;
+        const events = ['pointerdown', 'touchstart', 'click'];
+        const suppressRepeat = repeat => {
+            const dialog = document.getElementById('phase-rune-launcher');
+            const point = repeat.changedTouches?.[0] || repeat;
+            if (dialog?.getAttribute('aria-hidden') !== 'false' || (repeat.detail === 0 && repeat.type === 'click')
+                || Math.hypot(point.clientX - clientX, point.clientY - clientY) > 14) return;
+            repeat.preventDefault();
+            repeat.stopImmediatePropagation();
+        };
+        events.forEach(type => document.addEventListener(type, suppressRepeat, { capture: true, passive: false }));
+        window.setTimeout(() => {
+            events.forEach(type => document.removeEventListener(type, suppressRepeat, true));
+        }, 350);
+    }
+    return true;
 }
 
 /**

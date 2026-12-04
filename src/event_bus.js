@@ -46,6 +46,7 @@ export const EVENT_TYPES = {
     UI_MULTICAST_TRANSFER: 'ui:multicast_transfer',     // 播放倍率转移飞行特效
     UI_HIT_PROGRESS: 'ui:hit_progress',                // 更新命中进度条
     UI_AMMO_FIRED: 'ui:ammo_fired',                    // 弹药发射（触发动画+更新UI）
+    UI_AMMO_DIAGNOSTIC: 'ui:ammo_diagnostic',          // 无配方且无法继续，携带本局诊断文本
     UI_SKILL_CHARGE_INIT: 'ui:skill_charge_init',
     UI_SKILL_CHARGE_LEVEL_UP: 'ui:skill_charge_level_up',
     UI_SKILL_CHARGE_UPDATE: 'ui:skill_charge_update',

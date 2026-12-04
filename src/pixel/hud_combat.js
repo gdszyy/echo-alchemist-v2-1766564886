@@ -16,14 +16,17 @@ import { getIcon, getAttributeIcon, ATTRIBUTE_STYLE, attributeColor } from './ic
 import { getPixelTextCanvas, measurePixelText } from './pixel_font.js';
 import { stonePanel, insetWell, brassButton, bar, img, label, rect } from './hud_kit.js';
 import { syncHotspots } from './hud_hotspots.js';
+import { PIXEL_FONT_FAMILY } from '../render/pixel_canvas.js';
 
 /** 顶栏高度（CSS 像素）。sys_resize 用它计算战斗网格顶部，二者必须一致。 */
-export const PIXEL_HUD_TOP_CSS = 30;
+export const PIXEL_HUD_TOP_CSS = 24;
+const PIXEL_GATHERING_HUD_TOP = 30;
 
 const S = RAMPS.slate;
 
 // Hit geometry is in art pixels; coarse pointers need a physical CSS-sized target.
 const coarsePointer = globalThis.matchMedia?.('(pointer: coarse)');
+const anyCoarsePointer = globalThis.matchMedia?.('(any-pointer: coarse)');
 function touchTarget(game) {
     return coarsePointer?.matches
         ? Math.ceil(44 / (game.pixelLayout?.cssPerArtPx || 1)) : 0;
@@ -60,40 +63,78 @@ function bossThreat(game) {
 
 function drawPauseButton(game, g, W, topH, hot) {
     const height = topH - 4;
-    const width = Math.max(height, touchTarget(game));
+    const combat = game.phase === 'combat';
+    const mouseTarget = combat ? Math.ceil(24 * W / Math.max(1, (game._displayWidth || W) - 0.5)) : 0;
+    const width = Math.max(height, combat ? mouseTarget : touchTarget(game));
     const x = W - width - 2;
     const button = brassButton(g, x, 2, width, height, 'normal');
     img(g, getIcon('pause', 'slate', { outline: false }), button.x + ((button.w - 7) >> 1),
         button.y + ((button.h - 7) >> 1));
-    hot.push({ id: 'pause', x, y: 0, w: width, h: Math.max(topH, touchTarget(game)),
+    hot.push({ id: 'pause', x, y: 0, w: width, h: combat ? topH : Math.max(topH, touchTarget(game)),
         label: '暂停与设置', target: '#settings-btn' });
     return { x, width, height };
+}
+
+function combatTopBarLabel(g, text, x, topH, color, align = 'left') {
+    // The patched game context clamps all font sizes to at least 12 art pixels.
+    // The combat readout needs a smaller real size when the board scales down.
+    const prototype = Object.getPrototypeOf(g);
+    g.save();
+    g.font = `${Math.min(12, Math.max(1, topH - 2))}px ${PIXEL_FONT_FAMILY}, sans-serif`;
+    g.textAlign = align;
+    g.textBaseline = 'alphabetic';
+    const metrics = prototype.measureText.call(g, text);
+    if (color) {
+        const asc = metrics.actualBoundingBoxAscent || 0;
+        const desc = metrics.actualBoundingBoxDescent || 0;
+        const baseline = asc + Math.max(0, Math.floor((topH - asc - desc) / 2));
+        g.fillStyle = color;
+        prototype.fillText.call(g, text, Math.round(x), baseline);
+    }
+    g.restore();
+    return metrics.width;
 }
 
 function drawTopBar(game, g, W, topH, hot) {
     stonePanel(g, -1, -1, W + 2, topH + 1);
     const cy = ((topH - 9) >> 1) + 0;
-    const mobileToolbar = game.phase === 'combat' && document.body.classList.contains('regrind-mobile');
+    const combat = game.phase === 'combat';
+    const mobileToolbar = combat && document.body.classList.contains('regrind-mobile');
+    const externalControls = mobileToolbar || (combat && anyCoarsePointer?.matches && game._regrindEntry);
     if (mobileToolbar && document.body.classList.contains('is-regrind-choice-open')) return;
+    const text = (value, x, color, align) => combat
+        ? combatTopBarLabel(g, value, x, topH, color, align)
+        : label(g, value, x, cy - 2, color, { align });
+    const icon = (sprite, x) => {
+        if (!combat) return img(g, sprite, x, cy);
+        if (!sprite) return;
+        const h = Math.min(sprite.height, topH);
+        const w = Math.round(sprite.width * h / sprite.height);
+        g.drawImage(sprite, Math.round(x), Math.floor((topH - h) / 2), w, h);
+    };
+    const digits = combat && topH < 9 ? '3x5' : '5x7';
+    const amount = (value, x, color) => num(g, value, x,
+        combat ? Math.max(0, Math.floor((topH - (digits === '3x5' ? 7 : 9)) / 2)) : cy + 1,
+        color, { font: digits });
     let x = 4;
     // 回合
-    x += label(g, '回合', x, cy - 2, UI.textSub);
+    x += text('回合', x, UI.textSub);
     x += 2;
-    x += num(g, game.round || 1, x, cy + 1, UI.textGold);
+    x += amount(game.round || 1, x, UI.textGold);
     x += 6;
     // 首领倒计时
     const th = bossThreat(game);
     if (th) {
         const danger = th.state !== 'countdown';
         const x0 = x;
-        img(g, getIcon('crown', danger ? 'blood' : 'brass'), x, cy);
+        icon(getIcon('crown', danger ? 'blood' : 'brass'), x);
         x += 10;
         if (th.state === 'active') {
-            x += label(g, th.text, x, cy - 2, RAMPS.blood[5]) + 3;
+            x += text(th.text, x, RAMPS.blood[5]) + 3;
         } else {
-            const nw = num(g, th.turns, x, cy + 1, danger ? RAMPS.blood[5] : UI.textMain);
+            const nw = amount(th.turns, x, danger ? RAMPS.blood[5] : UI.textMain);
             x += nw + 1;
-            x += label(g, '回合', x, cy - 2, UI.textDim);
+            x += text('回合', x, UI.textDim);
         }
         hot.push({ id: 'boss', x: x0, y: 0, w: x - x0, h: topH, label: th.state === 'active' ? `首领交战中，${th.text}，生命 ${th.hp}/${th.maxHp}` : `${th.turns} 回合后首领登场`, info: true });
         x += 6;
@@ -101,7 +142,7 @@ function drawTopBar(game, g, W, topH, hot) {
     // 右侧：暂停、倍速、屏障、碎片
     let rx = W - 2;
     const bh = topH - 4;
-    if (!mobileToolbar) {
+    if (!externalControls) {
         const { x: pauseX, width: bw } = drawPauseButton(game, g, W, topH, hot);
         rx = pauseX;
         rx -= 2;
@@ -111,49 +152,55 @@ function drawTopBar(game, g, W, topH, hot) {
         rx -= sw;
         const sc = brassButton(g, rx, 2, sw, bh, speed !== 1 ? 'active' : 'normal');
         num(g, speedText, sc.x + (sc.w >> 1), sc.y + ((sc.h - 5) >> 1), UI.textMain, { font: '3x5', outline: null, align: 'center' });
-        hot.push({ id: 'speed', x: rx, y: 0, w: sw, h: Math.max(topH, touchTarget(game)), label: `当前速度 ${speedText}，点击切换`, target: '#speed-btn' });
+        hot.push({ id: 'speed', x: rx, y: 0, w: sw, h: combat ? topH : Math.max(topH, touchTarget(game)), label: `当前速度 ${speedText}，点击切换`, target: '#speed-btn' });
         rx -= 5;
     }
     // 屏障（实时）
     const shield = Math.max(0, game.playerShield | 0);
     const sTxt = String(shield);
-    const sTw = measurePixelText(sTxt).w + 2;
+    const sTw = measurePixelText(sTxt, digits).w + 2;
     rx -= sTw;
-    num(g, sTxt, rx, cy + 1, shield > 0 ? RAMPS.ice[5] : UI.textDim);
+    amount(sTxt, rx, shield > 0 ? RAMPS.ice[5] : UI.textDim);
     rx -= 11;
-    img(g, getIcon('shield', shield > 0 ? 'ice' : 'slate', { dim: shield <= 0 }), rx, cy);
+    icon(getIcon('shield', shield > 0 ? 'ice' : 'slate', { dim: shield <= 0 }), rx);
     hot.push({ id: 'barrier', x: rx, y: 0, w: sTw + 11, h: topH, label: `屏障 ${shield} 层：敌人触碰防线时消耗`, info: true });
     rx -= 5;
     // 局内碎片
     const frags = Math.max(0, Math.floor(game.runFragments || 0));
     const fTxt = String(frags);
-    const fTw = measurePixelText(fTxt).w + 2;
+    const fTw = measurePixelText(fTxt, digits).w + 2;
     rx -= fTw;
-    num(g, fTxt, rx, cy + 1, RAMPS.fire[5]);
+    amount(fTxt, rx, RAMPS.fire[5]);
     rx -= 11;
-    img(g, getIcon('shard', 'fire'), rx, cy);
+    icon(getIcon('shard', 'fire'), rx);
     hot.push({ id: 'frags', x: rx, y: 0, w: fTw + 11, h: topH, label: `局内碎片 ${frags}（仅本局，在商人处使用）`, info: true });
 
     const shop = game.sys_getRunShopScheduleState?.();
     if (!shop || shop.hidden) return;
     const space = rx - x - 4;
-    const primary = shop.isActive ? '进商店' : `商人 ${shop.roundsUntilArrival} 回合后到`;
-    const compact = shop.isActive ? '商店' : `${shop.roundsUntilArrival}轮后`;
-    const buttonPadding = shop.isActive ? 8 : 0;
-    g.save();
-    g.font = '12px sans-serif';
-    const primaryWidth = Math.ceil(g.measureText(primary).width) + buttonPadding;
-    const compactWidth = Math.ceil(g.measureText(compact).width) + buttonPadding;
-    g.restore();
+    const drawShopControl = shop.isActive && !externalControls;
+    const primary = shop.isActive ? (drawShopControl ? '进商店' : '商人到访') : `商人 ${shop.roundsUntilArrival} 回合后到`;
+    const compact = shop.isActive ? (drawShopControl ? '商店' : '到访') : `${shop.roundsUntilArrival}轮后`;
+    const buttonPadding = drawShopControl ? 8 : 0;
+    const measure = value => {
+        if (combat) return combatTopBarLabel(g, value, 0, topH);
+        g.save();
+        g.font = '12px sans-serif';
+        const width = g.measureText(value).width;
+        g.restore();
+        return width;
+    };
+    const primaryWidth = Math.ceil(measure(primary)) + buttonPadding;
+    const compactWidth = Math.ceil(measure(compact)) + buttonPadding;
     const showPrimary = primaryWidth <= space;
-    if (shop.isActive) {
+    if (drawShopControl) {
         const shopWidth = Math.max(showPrimary ? primaryWidth : compactWidth, touchTarget(game));
         const c = brassButton(g, x, 2, shopWidth, bh, 'active');
-        label(g, showPrimary ? primary : compact, c.x + (c.w >> 1), cy - 2, UI.textMain, { align: 'center' });
-        hot.push({ id: 'shop', x, y: 0, w: shopWidth, h: Math.max(topH, touchTarget(game)),
+        text(showPrimary ? primary : compact, c.x + (c.w >> 1), UI.textMain, 'center');
+        hot.push({ id: 'shop', x, y: 0, w: shopWidth, h: combat ? topH : Math.max(topH, touchTarget(game)),
             label: `进商店，商人到访至第 ${shop.activeUntilRound} 回合结束`, target: '#run-shop-status-open' });
     } else {
-        label(g, showPrimary ? primary : compact, x, cy - 2, UI.textSub);
+        text(showPrimary ? primary : compact, x, UI.textSub);
     }
 }
 
@@ -336,7 +383,13 @@ export function drawPixelHud(game, ctx) {
     const W = game.canvas.width;
     const H = game.canvas.height;
     const sy = game.pixelLayout ? game.pixelLayout.sy : 1;
-    const topH = Math.round(PIXEL_HUD_TOP_CSS * sy);
+    let topH = Math.round(PIXEL_GATHERING_HUD_TOP * sy);
+    if (phase === 'combat') {
+        const nominal = Math.round(PIXEL_HUD_TOP_CSS * H / (game._displayHeight || game.height || H));
+        const firstRowTop = (game.combatGridTopY - game.enemyHeight / 2) * sy;
+        // Leave at least one buffer pixel of clear field for a compressed, locked viewport.
+        topH = Math.min(nominal, Math.max(0, Math.floor(firstRowTop - 1)));
+    }
     const hot = [];
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -347,7 +400,7 @@ export function drawPixelHud(game, ctx) {
         const status = game.workshopState?.status;
         // Ready and launched share the same off-board pause control.
         if (status !== 'ready' && status !== 'launched') drawPauseButton(game, ctx, W, topH, hot);
-    } else {
+    } else if (topH > 0) {
         drawTopBar(game, ctx, W, topH, hot);
     }
     if (phase === 'gathering') drawGatheringPanels(game, ctx, W, H, hot);

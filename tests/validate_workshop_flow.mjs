@@ -216,152 +216,32 @@ function check(condition, message) {
     check(interrupted.status === 'ready', 'an interrupted live throw restores to the pre-throw checkpoint');
 }
 
-// Shop purchase during combat deducts once, stores exactly three fixed marbles, and never changes phase.
+// Old stock entries cannot be bought, but old sealed packages still belong to the workshop.
 {
     localStorage.clear();
     const game = bind(run_shop, makeBaseGame());
     game.runFragments = 18;
-    game.runShopInventory = [{
-        itemId: 'shop-4-1',
-        kind: 'marble_pack',
-        packId: 'mixed',
-        name: '待加工弹珠包',
-        price: 18,
-    }];
+    game._runShopInventoryGeneratedForRound = game.round;
     game._runShopSession = { active: true, id: 'shop-session' };
-    game._combatCheckpointReady = true;
-    check(game.sys_saveRunState() === true, 'a real safe combat checkpoint exists before the paid transaction');
-    const checkpointBeforePurchase = localStorage.getItem('echo_alchemist_run_state');
-    game.projectiles = [{ active: true }];
-    game.isEnemyTurn = true;
-    game.ui_hideRunShop = options => {
-        game.hideOptions = options;
-        return true;
-    };
-    game.ui_renderRunShop = () => {};
-    const first = game.ui_buyRunShopItem('shop-4-1', 'shop-session');
-    const second = game.ui_buyRunShopItem('shop-4-1', 'shop-session');
-    check(first === true, 'first purchase succeeds');
-    check(second === false, 'double purchase is rejected');
-    check(game.runFragments === 0, 'purchase deducts exactly once');
-    check(game.runShopInventory.length === 0, 'sold pack leaves the shelf');
-    check(game.pendingWorkshopPacks.length === 1, 'one fixed package is stored');
-    assert.deepEqual(game.pendingWorkshopPacks[0].marbleTypes, ['white', 'scatter', 'bounce']);
-    check(game.pendingWorkshopPacks[0].source === 'run_shop_purchase', 'purchase source is persisted');
-    check(game.rollCount === 1, 'package rolls exactly once');
-    check(game.phase === 'combat' && !game.gatherStarts, 'combat is not interrupted by purchase');
-    check(game.hideOptions?.reason === 'marble_pack_purchase', 'shop closes through the normal close path');
-    check(localStorage.getItem('echo_alchemist_run_state') === checkpointBeforePurchase,
-        'unsafe live projectiles/enemy turn do not overwrite the last safe checkpoint');
-    const journal = workshopNormalizePurchaseJournal(JSON.parse(
-        localStorage.getItem(WORKSHOP_PURCHASE_JOURNAL_KEY)
-    ));
-    check(journal?.operations.length === 1 && journal.operations[0].price === 18,
-        'purchase writes a one-shot relative journal instead of a battle snapshot');
-    check(journal.operations[0].pack.marbleTypes.length === WORKSHOP_MARBLE_COUNT,
-        'journal stores the fixed three-marble package');
-
-    const recovered = game.sys_applyWorkshopPurchaseJournal(JSON.parse(checkpointBeforePurchase));
-    check(recovered.applied === true && recovered.appliedCount === 1,
-        'the next load applies the paid delta exactly once');
-    check(recovered.state.runFragments === 0
-        && recovered.state.pendingWorkshopPacks.length === 1
-        && recovered.state.pendingWorkshopPacks[0].purchasedItemId === 'shop-4-1',
-    'recovery subtracts the real fee and preserves package identity');
-    assert.deepEqual(recovered.state.pendingWorkshopPacks[0].marbleTypes, ['white', 'scatter', 'bounce']);
-    check(localStorage.getItem(WORKSHOP_PURCHASE_JOURNAL_KEY) === null,
-        'the journal is consumed after the merged checkpoint is persisted');
-    const secondRecovery = game.sys_applyWorkshopPurchaseJournal(recovered.state);
-    check(secondRecovery.applied === false
-        && secondRecovery.state.runFragments === 0
-        && secondRecovery.state.pendingWorkshopPacks.length === 1,
-    'a second refresh cannot deduct the fee or duplicate the package');
-}
-
-// At a genuinely safe boundary the same purchase closes through the real save
-// gate immediately, consumes its journal, and leaves no duplicate delta.
-{
-    localStorage.clear();
-    const game = bind(run_shop, makeBaseGame());
-    game.runFragments = 18;
-    game.runShopInventory = [{
-        itemId: 'safe-pack',
-        kind: 'marble_pack',
-        packId: 'mixed',
-        name: '待加工弹珠包',
-        price: 18,
-    }];
-    game._runShopSession = { active: true, id: 'safe-session' };
-    game.ui_renderRunShop = () => {};
-    game._combatCheckpointReady = true;
-    check(game.sys_saveRunState() === true, 'safe purchase test begins from a real checkpoint');
-    game.ui_hideRunShop = options => {
-        game.hideOptions = options;
-        game._runShopSession = null;
-        return game.sys_saveRunState();
-    };
-    check(game.ui_buyRunShopItem('safe-pack', 'safe-session') === true,
-        'a safe-time fixed pack purchase succeeds');
-    const saved = JSON.parse(localStorage.getItem('echo_alchemist_run_state'));
-    check(saved.runFragments === 0
-        && saved.pendingWorkshopPacks.length === 1
-        && saved.pendingWorkshopPacks[0].id === 'purchase:safe-pack',
-    'safe-time save contains the real fee and fixed pack in one checkpoint');
-    check(localStorage.getItem(WORKSHOP_PURCHASE_JOURNAL_KEY) === null,
-        'safe-time save consumes the temporary purchase journal');
-}
-
-// Missing history and write failure fail closed: the fee and shelf are restored,
-// and the player sees why rather than receiving a silently ephemeral purchase.
-{
-    localStorage.clear();
-    const noHistory = bind(run_shop, makeBaseGame());
-    noHistory.runFragments = 18;
-    noHistory.runShopInventory = [{
-        itemId: 'no-history-pack',
-        kind: 'marble_pack',
-        packId: 'mixed',
-        name: '待加工弹珠包',
-        price: 18,
-    }];
-    noHistory._runShopSession = { active: true, id: 'no-history-session' };
-    noHistory.ui_renderRunShop = () => {};
-    noHistory.ui_hideRunShop = () => true;
-    let noHistoryToast = '';
-    globalThis.window.showToast = message => { noHistoryToast = message; };
-    check(noHistory.ui_buyRunShopItem('no-history-pack', 'no-history-session') === false,
-        'purchase without a recoverable checkpoint is rejected');
-    check(noHistory.runFragments === 18
-        && noHistory.runShopInventory.length === 1
-        && noHistory.pendingWorkshopPacks.length === 0,
-    'missing history restores fragments, shelf item and pack state');
-    check(/碎片.*恢复|恢复.*碎片/.test(noHistoryToast), 'missing-history payment failure is visible');
-
-    localStorage.clear();
-    const writeFailure = bind(run_shop, makeBaseGame());
-    writeFailure.runFragments = 18;
-    writeFailure.runShopInventory = [{
-        itemId: 'write-fail-pack',
-        kind: 'marble_pack',
-        packId: 'mixed',
-        name: '待加工弹珠包',
-        price: 18,
-    }];
-    writeFailure._runShopSession = { active: true, id: 'write-fail-session' };
-    writeFailure.ui_renderRunShop = () => {};
-    writeFailure.ui_hideRunShop = () => true;
-    writeFailure._combatCheckpointReady = true;
-    writeFailure.sys_saveRunState();
-    writeFailure.sys_commitWorkshopPurchase = () => ({ ok: false, reason: 'storage_failed' });
-    let writeFailureToast = '';
-    globalThis.window.showToast = message => { writeFailureToast = message; };
-    check(writeFailure.ui_buyRunShopItem('write-fail-pack', 'write-fail-session') === false,
-        'journal storage failure rejects the purchase');
-    check(writeFailure.runFragments === 18
-        && writeFailure.runShopInventory.length === 1
-        && writeFailure.pendingWorkshopPacks.length === 0,
-    'journal storage failure rolls back the complete payment/shelf/pack transaction');
-    check(/未写入|恢复/.test(writeFailureToast), 'storage payment failure is visible');
+    game.runShopInventory = [
+        { itemId: 'old-pack', kind: 'marble_pack', price: 18 },
+        { itemId: 'old-module', kind: 'module', price: 1 },
+        { itemId: 'rune-on-shelf', kind: 'rune', price: 40 },
+    ];
+    const oldPack = workshopNormalizePack({
+        id: 'paid-before-separation', source: 'run_shop_purchase', round: 3,
+        marbleTypes: ['white', 'scatter', 'bounce'],
+    });
+    game.pendingWorkshopPacks = [oldPack];
+    check(game.ui_buyRunShopItem('old-pack', 'shop-session') === false
+        && game.ui_buyRunShopItem('old-module', 'shop-session') === false,
+    'stale pack and module references cannot still be bought from the merchant');
+    check(game.ui_hasAffordableRunShopItem() === false
+        && game.runShopInventory[0].itemId === 'rune-on-shelf' && game.runShopInventory.length === 1,
+    'opening an existing visit filters moved stock without refreshing the retained rune');
+    check(game.runFragments === 18 && game.pendingWorkshopPacks[0] === oldPack
+        && !localStorage.getItem(WORKSHOP_PURCHASE_JOURNAL_KEY),
+    'removing old stock never consumes a paid pack or changes the balance');
 }
 
 // A stale journal cannot be applied to another run or checkpoint.
@@ -400,49 +280,34 @@ function check(condition, message) {
         'purchase journal is bound to the exact save/run checkpoint');
 }
 
-// skip_relic replaces the already-owned pack slot instead of creating a second
-// package, and the paid replacement is replayable after refresh.
+// A replacement bought before the split still restores the same reward slot.
 {
     localStorage.clear();
-    const game = bind(run_shop, makeBaseGame());
+    const game = bind(workshop_system, makeBaseGame());
     game.runFragments = 18;
-    game._runShopReason = 'skip_relic';
-    game._runShopSession = { active: true, id: 'skip-session' };
-    game.runShopInventory = [{
-        itemId: 'skip-pack',
-        kind: 'marble_pack',
-        packId: 'mixed',
-        name: '待加工弹珠包',
-        price: 18,
-    }];
     game.pendingRoundStartRewards = [{
-        id: 'skip-reward',
-        type: 'marble_pack',
-        packId: 'mixed',
-        source: 'skip_relic',
-        round: 4,
-        marbleTypes: ['white', 'white', 'white'],
+        id: 'skip-reward', type: 'marble_pack', packId: 'mixed', source: 'skip_relic',
+        round: 4, marbleTypes: ['white', 'white', 'white'],
     }];
-    game.ui_renderRunShop = () => {};
-    game.ui_hideRunShop = () => true;
-    let resolverCalls = 0;
-    game.sys_startRoundStartResolver = () => { resolverCalls++; return true; };
     game._combatCheckpointReady = true;
-    game.sys_saveRunState();
-    const baseRaw = localStorage.getItem('echo_alchemist_run_state');
-    check(game.ui_buyRunShopItem('skip-pack', 'skip-session') === true
-        && resolverCalls === 1,
-    'skip-relic purchase commits before continuing its resolver');
-    check(game.pendingWorkshopPacks.length === 0
-        && game.pendingRoundStartRewards.length === 1
-        && game.pendingRoundStartRewards[0].id === 'skip-reward'
-        && game.pendingRoundStartRewards[0].purchasedItemId === 'skip-pack',
-    'skip-relic replacement keeps one reward slot and the paid identity');
-    const skipRecovery = game.sys_applyWorkshopPurchaseJournal(JSON.parse(baseRaw));
-    check(skipRecovery.applied === true
-        && skipRecovery.state.pendingRoundStartRewards.length === 1
-        && skipRecovery.state.pendingRoundStartRewards[0].purchasedItemId === 'skip-pack',
-    'refresh rehydrates the paid skip-relic replacement once');
+    check(game.sys_saveRunState(), 'legacy skip reward has a safe saved position');
+    const base = JSON.parse(localStorage.getItem('echo_alchemist_run_state'));
+    const oldPack = {
+        id: 'purchase:skip-pack', packId: 'mixed', source: 'run_shop_purchase',
+        purchasedItemId: 'skip-pack', round: 4, marbleTypes: ['white', 'scatter', 'bounce'],
+    };
+    check(game.sys_commitWorkshopPurchase({
+        id: 'workshop-purchase:skip-pack', type: 'workshop_marble_pack_purchase',
+        itemId: 'skip-pack', price: 18, fragmentsBefore: 18, pack: oldPack, inventoryAfter: [],
+        replacementRewardId: 'skip-reward',
+    }).ok, 'legacy merchant purchase log remains readable');
+    const recovered = game.sys_applyWorkshopPurchaseJournal(base);
+    check(recovered.applied === true && recovered.state.runFragments === 0
+        && recovered.state.pendingRoundStartRewards.length === 1
+        && recovered.state.pendingRoundStartRewards[0].id === 'skip-reward'
+        && recovered.state.pendingRoundStartRewards[0].purchasedItemId === 'skip-pack'
+        && recovered.state.pendingWorkshopPacks.length === 0,
+    'refresh rehydrates the legacy paid skip-relic replacement in place once');
 }
 
 // An unarmed start opens the pack. Armed ordinary players choose when to visit.
@@ -612,4 +477,4 @@ function check(condition, message) {
     }
 }
 
-console.log(`PASS: ${passed} workshop flow checks (paid journal recovery, safe save, double click, rollback, skip-relic replacement, defer identity, launch, settlement, old ammo).`);
+console.log(`PASS: ${passed} workshop flow checks (merchant split, legacy journal recovery, defer identity, launch, settlement, old ammo).`);

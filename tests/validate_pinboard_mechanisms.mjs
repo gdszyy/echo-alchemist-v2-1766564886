@@ -5,7 +5,9 @@ const root = path.resolve(import.meta.dirname, '..');
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
 const entities = read('src/entities.js');
 const modules = read('src/pinboard_modules.js');
-const runShop = read('src/ui/run_shop.js');
+const { MODULE_DEFS } = await import('../src/pinboard_modules.js');
+const { openPinboardPack } = await import('../src/pinboard_collection.js');
+const { buyPinboardShopItem } = await import('../src/ui/marble_shop_pinboards.js');
 
 let passed = 0;
 let failed = 0;
@@ -40,8 +42,16 @@ for (const id of expectedModules) {
     check(new RegExp(`id:\\s*['"]${id}['"][\\s\\S]{1,260}price:\\s*[1-9]`).test(modules), `${id} has a non-zero shop price`);
 }
 
-check(/Object\.values\(MODULE_DEFS\)\.filter\(d => d\.price > 0 && !d\.isAttrPin\)/.test(runShop), 'run shop module pool still sources priced MODULE_DEFS entries');
-check(/MODULE_SHOWCASE_TAG/.test(runShop), 'run shop can bias toward showcased new mechanism modules');
+// Exercise the same drawer and voucher used by the dedicated shop.
+const game = { _runId: 'mechanism-shop', runFragments: 24, currentModuleLayout: [],
+    sys_getRunSavePoint: () => 'gathering_idle', sys_saveRunState: () => true };
+const purchase = buyPinboardShopItem(game, 'pack', { rng: () => 0.93 });
+check(purchase.ok && game.runFragments === 0 && purchase.pack.rarity === 'epic',
+    '24 fragments buy a rarity-bound voucher at the pinboard counter');
+const opened = openPinboardPack(game, purchase.pack.uid);
+check(opened.ok && MODULE_DEFS[opened.module.id]?.rarity === 'epic'
+    && game.ownedModuleComponents.length === 1 && !openPinboardPack(game, purchase.pack.uid).ok,
+    'opening gives one real module of the voucher tier and cannot award it twice');
 
 const total = passed + failed;
 console.log(`Result: ${passed}/${total} passed`);

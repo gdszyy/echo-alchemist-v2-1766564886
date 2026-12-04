@@ -4,6 +4,8 @@
 
 ---
 
+研磨及商店涉及物理与账户状态时，从桌面和窄屏各走一次新局。记录真实显卡、已消费的碎片、待磨珠身份、成品、试射前后敌阵以及正式装填结果。钉盘库存、初盘白钉和奖励重建另有可复跑检查。见[实体钉盘](pinboard_collection.md)、[研磨与试射](workshop_presentation.md)、[遗物选项](relic_choices.md)。
+
 ## 1. 测试架构总览
 
 项目采用三层防护网，从低成本到高成本依次递进：
@@ -93,6 +95,8 @@
 > **本地 npm 测试环境端口**：根项目 `npm start` 默认监听 `http://localhost:3002`，T2 试炼场实机验证与 T3 Puppeteer 自动化默认都应使用该 URL。启动前先按 AGENTS.md 的本地服务规范检查 `:3002` 是否已有可复用服务；只有 3002 被占用且不可复用时，才临时改用其他端口并记录原因。
 
 ### 3.1 套件列表
+
+弹仓持久性用 `node tests/validate_workshop_ammo_persistence.mjs` 验证各轮发射、余弹恢复、换装、旧档和无解诊断。硬件 Chrome 的交互回归用 `python tests/workshop_ammo_persistence_play.py --evidence tmp/codex/ammo-check`，默认连接本机 3002。记录包含实际投珠成品、刷新、三次鼠标开火、自然跨轮、故障全文和复制回退截图。
 
 本项目无头 Chrome 测试使用硬件 GPU。Python 用例从 `tests/gpu_chrome.py` 导入 `launch_gpu_chrome`，Node 套件使用 `tests/browser_automation.js`。Windows 通过 ANGLE 的 Direct3D 11 后端启动。每次启动先在空白页创建硬件 WebGL 上下文，向浏览器查询实际渲染器、Canvas 2D 与合成状态；检查失败就关闭该测试浏览器。测试结束时关闭自己启动的浏览器。
 
@@ -302,6 +306,8 @@ node tests/validate_boss_sprite_assets.mjs
 | 多遗物组合效果 | 组合数量指数级增长，无法穷举 | 选取高频组合人工测试 |
 
 ---
+
+正式交易用 `node tests/validate_marble_shop.mjs` 检查抽取边界与写盘失败、恢复及重复扣费，用 `node tests/validate_marble_shop_feedback.mjs` 核对切柜、继承读数与合成前预估。`node tests/validate_run_lifecycle.mjs` 区分正常关店恢复和换局取消旧动作。
 
 ## 6. 禁止行为
 

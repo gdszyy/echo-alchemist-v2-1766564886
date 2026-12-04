@@ -1,6 +1,6 @@
 # src\pinboard_modules.js 函数索引
 
-> 自动生成于 2026-10-07 | 总行数: 1693 | 函数数: 77 | 语言: javascript
+> 自动生成于 2026-12-04 | 总行数: 1782 | 函数数: 80 | 语言: javascript
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 ## 函数列表
@@ -81,6 +81,9 @@
 | selectFusionTargetPegs | function | `selectFusionTargetPegs(pegs, fusion, canvasWidth, canvasHeight, randomize = false)` |  |
 | applyModulePegStates | function | `applyModulePegStates(pegs, ctx, moduleInstance)` |  |
 | setModulePegState | function | `setModulePegState(moduleEntry, peg, state)` |  |
+| remapModulePegStates | function | `remapModulePegStates(instance, newModuleId)` |  |
+| collectModuleLayoutOverflow | function | `collectModuleLayoutOverflow(layout, inventory = [])` |  |
+| initializeStarterPinboard | function | `initializeStarterPinboard(game, random = Math.random)` |  |
 | buildModuleEntities | function | `buildModuleEntities(moduleEntry, originX, originY, width, height, ctx, slotIdx)` |  |
 | calcModuleSlotRect | function | `calcModuleSlotRect(slotIdx, canvasWidth, canvasHeight, cfg, span)` |  |
 | getModuleSpan | function | `getModuleSpan(moduleId)` |  |

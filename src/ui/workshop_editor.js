@@ -16,6 +16,7 @@ import {
     getModuleInstance,
     getModuleSpan,
     isModuleRef,
+    setModulePegState,
 } from '../pinboard_modules.js';
 
 function cloneEditorEntry(entry) {
@@ -23,11 +24,10 @@ function cloneEditorEntry(entry) {
     if (isModuleRef(entry)) return { ref: entry.ref };
     if (typeof entry === 'string') return { id: entry };
     if (typeof entry !== 'object' || !entry.id) return null;
-    return {
-        ...entry,
-        pegStates: { ...(entry.pegStates || {}) },
-        pluginStates: { ...(entry.pluginStates || {}) },
-    };
+    const clone = structuredClone(entry);
+    clone.pegStates ||= {};
+    clone.pluginStates ||= {};
+    return clone;
 }
 
 function getGridConfig(cfg = CONFIG.gameplay || {}) {
@@ -112,6 +112,21 @@ export function createWorkshopEditorDraft(game, cfg = CONFIG.gameplay || {}) {
         ? game.currentModuleLayout.map(cloneEditorEntry)
         : [];
     while (layout.length < totalSlots) layout.push(null);
+    // Runtime upgrades belong to the instance being put into storage. Capture
+    // them in the draft only, keeping preview/cancel free of formal mutations.
+    const counts = new Map();
+    for (const peg of game?.pegs || []) {
+        const slot = peg?.moduleSlotIdx;
+        const instance = layout[slot];
+        if (!instance?.id) continue;
+        const index = counts.get(slot) || 0;
+        counts.set(slot, index + 1);
+        setModulePegState(instance, { ...peg, modulePegIdx: peg.modulePegIdx ?? index }, {
+            type: peg.type, level: peg.level || 1,
+            infusedRuneId: peg.infusedRuneId || null,
+            fusionSourceLevel: peg.fusionSourceLevel || null,
+        });
+    }
 
     const inventory = Array.isArray(game?.ownedModuleComponents)
         ? game.ownedModuleComponents.map(cloneEditorEntry).filter(Boolean)
@@ -194,6 +209,13 @@ export function previewSlotOperation(draft, operation, cfg = draft?.cfg || CONFI
     if (operation.kind === 'remove') {
         if (!current) {
             return { ok: false, reason: '该槽位已经是空的' };
+        }
+        const remaining = Array.from(sessionActiveSet).some(index => {
+            const entry = layout[index];
+            return index !== anchorIdx && MODULE_DEFS[getModuleIdFromEntry(entry)];
+        });
+        if (!remaining) {
+            return { ok: false, reason: '至少需要保留一块在场钉盘' };
         }
         for (const ci of currentCovered) layout[ci] = null;
         inventory.push(current);

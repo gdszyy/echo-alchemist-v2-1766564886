@@ -9,6 +9,7 @@ import {
 } from './entities.js';
 import { UIManager, TrainingGround, TruthBook } from './systems.js';
 import { audio } from './audio.js';
+import { applyRelicEcho } from './relic_echo.js';
 
 export const calc_utils = {
 /**
@@ -411,14 +412,10 @@ export const calc_utils = {
         }
 
         // --- [遗物 Hook] 余韵回响 (echo_reverberation) ---
-        // 触发钉板时，单一属性收集到 10 层及以上，自动额外再 +1 层（每属性每次只触发一次）
-        if (this.ownedRelics && this.ownedRelics.includes('echo_reverberation')) {
-            const echoKeys = ['cryo', 'pyro', 'lightning', 'laser', 'overcharge', 'wind', 'damage'];
-            for (const k of echoKeys) {
-                if ((recipe[k] || 0) >= 10) {
-                    recipe[k] = (recipe[k] || 0) + 1;
-                }
-            }
+        // New grinding only: old-ammo recovery and save hydration do not grant retroactive awards.
+        if (this.ownedRelics?.includes('echo_reverberation') && !this.ownedRelics.includes('chaos_pact')
+            && (!this.phase || this.phase === 'gathering') && !this._runStateRestoreActive) {
+            applyRelicEcho(recipe);
         }
         return recipe;
     },

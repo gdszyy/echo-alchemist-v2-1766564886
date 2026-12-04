@@ -32,6 +32,20 @@ baseLayout[0] = {
 
 console.log('Workshop editor transaction validation');
 
+test('stowing a live upgraded instance snapshots its real level without mutating the source during preview', () => {
+    const original = structuredClone(baseLayout);
+    original[1] = { id: 'dense_stagger', uid: 'kept-board', pegStates: {} };
+    const game = { currentModuleLayout: original, ownedModuleComponents: [], runeInventory: [],
+        unlockedModuleSlots: 3, pegs: [{ moduleSlotIdx: 0, modulePegIdx: 0,
+            type: 'pyro', level: 3, pos: { x: 30, y: 40 } }] };
+    const draft = createWorkshopEditorDraft(game);
+    assert.equal(original[0].pegStates[0].level, 2);
+    const removal = previewSlotOperation(draft, { kind: 'remove', slotIdx: 0 });
+    assert.equal(removal.ok, true);
+    assert.equal(removal.inventory.find(item => item.uid === 'module-current').pegStates[0].level, 3);
+    assert.equal(original[0].pegStates[0].level, 2);
+});
+
 test('previewing replacement does not mutate formal layout or inventory', () => {
     const game = {
         currentModuleLayout: baseLayout,
@@ -55,8 +69,10 @@ test('previewing replacement does not mutate formal layout or inventory', () => 
 });
 
 test('removing a component yields an explicit empty slot and returns the same UID', () => {
+    const layout = [...baseLayout];
+    layout[1] = { id: 'dense_stagger', uid: 'module-kept' };
     const game = {
-        currentModuleLayout: baseLayout,
+        currentModuleLayout: layout,
         ownedModuleComponents: [],
         runeInventory: [],
         unlockedModuleSlots: 3,
@@ -67,7 +83,44 @@ test('removing a component yields an explicit empty slot and returns the same UI
     assert.equal(result.ok, true);
     assert.equal(result.layout[0], null, 'removal preview leaves a legal empty slot');
     assert.equal(result.inventory[0].uid, 'module-current');
+    assert.equal(result.layout[1].uid, 'module-kept');
+    assert.equal(result.layout.filter(Boolean).length, 1);
     assert.equal(game.currentModuleLayout[0].uid, 'module-current', 'formal slot is untouched');
+});
+
+test('removing the last playable pinboard is refused even with boards in inventory', () => {
+    const draft = createWorkshopEditorDraft({
+        currentModuleLayout: baseLayout,
+        ownedModuleComponents: [{ id: 'dense_stagger', uid: 'module-inventory' }],
+        unlockedModuleSlots: 3,
+    });
+    assert.match(previewSlotOperation(draft, { kind: 'remove', slotIdx: 0 }).reason, /保留一块/);
+});
+
+test('draft and operation snapshots isolate nested peg, plugin and overflow state', () => {
+    const entry = {
+        ...baseLayout[0],
+        pluginStates: { wheel: { turn: 1 } },
+        normalizedPegStates: [{ type: 'pyro' }],
+        overflow: [{ type: 'damage' }],
+    };
+    const layout = [...baseLayout];
+    layout[0] = entry;
+    layout[1] = { id: 'dense_stagger', uid: 'module-kept' };
+    const draft = createWorkshopEditorDraft({ currentModuleLayout: layout, unlockedModuleSlots: 3 });
+    const removed = previewSlotOperation(draft, { kind: 'remove', slotIdx: 0 }).inventory[0];
+
+    removed.pegStates[0].type = 'normal';
+    removed.pluginStates.wheel.turn = 2;
+    removed.normalizedPegStates[0].type = 'normal';
+    removed.overflow[0].type = 'normal';
+
+    for (const unmodified of [entry, draft.layout[0]]) {
+        assert.equal(unmodified.pegStates[0].type, 'pyro');
+        assert.equal(unmodified.pluginStates.wheel.turn, 1);
+        assert.equal(unmodified.normalizedPegStates[0].type, 'pyro');
+        assert.equal(unmodified.overflow[0].type, 'damage');
+    }
 });
 
 test('available inventory lists only components that can fit the selected slot', () => {

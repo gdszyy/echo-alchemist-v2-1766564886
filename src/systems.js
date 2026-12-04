@@ -13,6 +13,7 @@
  */
 
 import { updateEnemyHealingDetails } from './ui/enemy_healing_details.js';
+import { updateEnemyPoisonDetails } from './ui/enemy_status_details.js';
 import { spawn_system } from './spawn_system.js';
 import { combat_system } from './combat_system.js';
 import { game_phase } from './game_phase.js';
@@ -782,7 +783,7 @@ const TRUTH_BOOK_CORE_ENTRIES = [
         title: '子弹替换',
         icon: '🔁',
         tags: ['充能子弹', 'New Grind', 'Charged'],
-        content: '当上一轮已有可保留弹药，而本轮又完成研磨时，系统会进入子弹替换阶段。左侧展示本轮新研磨子弹，右侧展示上轮保留下来的充能子弹；玩家最多选择子弹上限数量进入战斗。当前主循环以弹珠包研磨为入口；纯净/混沌精华仅保留旧存档和调试兼容，不再作为新奖励来源。',
+        content: '在弹珠商店花碎片抽弹珠，或在研磨台加工现有的一槽。研磨结束可以试射，再把想保留的新弹和旧弹装进三个槽。留下的配方会用于后续回合，直到你再次换装。',
         loop: [
             { type: 'log', text: '上一轮弹药进入 Charged 队列' },
             { type: 'wait', frames: 90 },
@@ -1276,7 +1277,7 @@ class UIManager {
     updateInspectedHealth() {
         const enemy = this.hoveredEnemy;
         if (!enemy) return;
-        const hp = Math.max(0, Math.ceil(enemy.hp));
+        const hp = Math.max(0, Number(enemy.hp) || 0);
         const hasLeft = !enemy.active || enemy.isDead || hp === 0;
         if (hp !== this._drawerHp || enemy.maxHp !== this._drawerMaxHp || hasLeft) {
             this._drawerHp = hp;
@@ -1285,6 +1286,7 @@ class UIManager {
             document.getElementById('info-hp').textContent = `HP: ${hp}/${enemy.maxHp}${status}`;
         }
         updateEnemyHealingDetails(enemy, globalThis.window?.game);
+        updateEnemyPoisonDetails(enemy, globalThis.window?.game);
         if (hasLeft) this.hoveredEnemy = null;
     }
 

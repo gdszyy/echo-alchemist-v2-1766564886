@@ -20,6 +20,7 @@ import { showToast } from '../entities.js';
 import { eventBus } from '../event_bus.js';
 import { getRelicIconSrc } from '../bitmap_icons.js'; // [Phase 5A Task 5.A7] 位图遗物图标
 import { createModuleInstance, getActiveModuleSlots } from '../pinboard_modules.js';
+import { drawRelicChoices, relicImpactText, relicUnavailableReason, persistRelicOffer, relicRecipeStrength } from '../relic_choices.js';
 
 // ==================== [v2 即时感重塑] 子弹评分与属性操作辅助函数 ====================
 // 这些工具函数被 mirror_magazine / element_injector 调用以判定"最强/最弱"子弹与属性翻倍。
@@ -36,13 +37,7 @@ function firstShotChargeDescription(upgrade, level) {
 const _ATTR_KEYS = ['cryo', 'pyro', 'lightning', 'laser', 'overcharge', 'wind', 'bounce', 'pierce', 'scatter', 'flying_sword'];
 
 function _scoreRecipeStrength(r) {
-    if (!r) return -Infinity;
-    let s = (r.damage || 0);
-    for (const k of _ATTR_KEYS) s += (r[k] || 0);
-    s += (r.multicast || 0) * 2;
-    if (r.explosive) s += 3;
-    if (r.isLaser) s += 2;
-    return s;
+    return relicRecipeStrength(r);
 }
 
 function _doubleRecipeAttrs(r) {
@@ -149,6 +144,9 @@ export const shop_system = {
         this.stateBeforeRelic = options.resumeTarget || this.phase;
         const isReroll = options.isReroll === true;
         const existingSession = this._relicOverlaySession;
+        const restoredOffer = !existingSession?.active && options.rewardId
+            && this.relicOverlayReturnState?.rewardId === options.rewardId
+            ? this.relicOverlayReturnState : null;
         if (existingSession?.active && !isReroll) {
             const existingOverlay = document.getElementById('phase-relic');
             (_getDialogFocusable(existingOverlay)[0] || existingOverlay)?.focus?.();
@@ -174,115 +172,29 @@ export const shop_system = {
         this._relicOverlayPauseLeaseToken = session.pauseToken;
         this.relicOverlayReturnState = { ...session.returnState, rewardId: session.rewardId };
 
-        // --- 配置权重 ---
-        const RARITY_WEIGHTS = CONFIG.balance.relicRarityWright;
-
-        // 判断是否处于前三次遗物选择（计数器尚未超过3）
-        const isEarlyGame = (this.relicSelectionCount || 0) < 3;
-
-        // 2. 准备遗物池
-        // 过滤掉玩家已经拥有的遗物 (this.ownedRelics)
-        const fateMomentRewardIds = new Set(['chaos_essence', 'pure_essence']);
-        // 开局义务选择（run_start）时排除需要现有弹药序列才能生效的遗物
-        const isRunStart = options.source === 'run_start';
         const showAllRelics = options.showAllRelics === true;
         this._lastRelicSelectionOptions = {
             resumeTarget: options.resumeTarget || this.stateBeforeRelic,
-            source: options.source || null,
-            showAllRelics,
-            rewardId: session.rewardId,
+            source: options.source || null, showAllRelics, rewardId: session.rewardId,
         };
-        if (!isReroll) this.relicRerollUsed = false;
         this.relicSelectionContext = showAllRelics && options.source === 'debug_pick_any_relic'
-            ? { mode: 'debug_start_relics' }
-            : null;
-        const ammoRequiredRelics = new Set(['mirror_magazine', 'element_injector']);
-        let pool = RELIC_DB.filter(r => {
-            if (showAllRelics) return true;
-            if (r.deprecated) return false;
-            if (fateMomentRewardIds.has(r.id)) return false;
-            if (isRunStart && ammoRequiredRelics.has(r.id)) return false;
-            const count = (this.ownedRelics || []).filter(id => id === r.id).length;
-            const max = r.maxStacks || 1;
-            return count < max;
-        });
-
-        // 钉盘结构遗物互斥规则：
-        // - 布局遗物（triangle/diamond/sparse/mirror_sync/wide_narrow）内部互斥：选了一种布局就不能选其他布局
-        // - 行数遗物（dimension_shard / dimension_crystal）内部互斥：两者不能同时拥有，但同种可叠加
-        // - 布局遗物与行数遗物不互斥，可同时拥有
-        const LAYOUT_RELICS = new Set(['triangle_formation','diamond_formation','sparse_interval','mirror_sync','wide_narrow']);
-        const ROW_RELICS = new Set(['dimension_shard','dimension_crystal']);
-        const ownedSet = new Set(this.ownedRelics || []);
-        const hasLayoutRelic = [...ownedSet].some(id => LAYOUT_RELICS.has(id));
-        const ownedRowRelic = [...ownedSet].find(id => ROW_RELICS.has(id));
-        // 已选布局遗物：仅排除其他布局遗物（不影响行数遗物）
-        if (!showAllRelics && hasLayoutRelic) {
-            pool = pool.filter(r => !LAYOUT_RELICS.has(r.id));
-        }
-        // 已选行数遗物：仅排除另一种行数遗物（不影响布局遗物）
-        if (!showAllRelics && ownedRowRelic) {
-            pool = pool.filter(r => !(ROW_RELICS.has(r.id) && r.id !== ownedRowRelic));
-        }
-        
-        // 如果池子空了（全收集了），就给一些保底的或者是空的
-        if (pool.length === 0) {
-            if (window.showToast) showToast("已收集所有遗物！");
-            this.ui_closeRelicSelection({ sessionId: session.id });
-            return;
-        }
-
-        const choices = [];
-        const choiceNum = (CONFIG.gameplay && CONFIG.gameplay.relicChoiceNum) || 3;
-        
-        // 3. 抄取遗物 (加权随机 & 不放回)
-        // 早期游戏：提高推荐遗物的权重，确保至少出现一个推荐遗物
-        const RECOMMENDED_WEIGHT_BOOST = 3; // 推荐遗物权重倍数
-        if (showAllRelics) {
-            const rarityOrder = { common: 1, rare: 2, epic: 3, legendary: 4, cursed: 5 };
-            choices.push(...pool.slice().sort((a, b) => {
-                const byRarity = (rarityOrder[a.rarity] || 99) - (rarityOrder[b.rarity] || 99);
-                if (byRarity !== 0) return byRarity;
-                return (a.name || a.id).localeCompare(b.name || b.id, 'zh-Hans-CN');
-            }));
-        } else {
-            for(let i=0; i < choiceNum; i++) {
-                if(pool.length === 0) break;
-
-                // A. 计算当前临时池子的总权重
-                let totalWeight = 0;
-                pool.forEach(r => {
-                    let w = RARITY_WEIGHTS[r.rarity] || 10;
-                    // 早期游戏且该遗物标记为推荐，则提升权重
-                    if (isEarlyGame && r.recommended) w *= RECOMMENDED_WEIGHT_BOOST;
-                    totalWeight += w;
-                });
-
-                // B. 生成随机数 [0, totalWeight)
-                let randomVal = Math.random() * totalWeight;
-                let selectedIdx = -1;
-
-                // C. 遍历寻找命中的遗物
-                for (let j = 0; j < pool.length; j++) {
-                    let w = RARITY_WEIGHTS[pool[j].rarity] || 10;
-                    if (isEarlyGame && pool[j].recommended) w *= RECOMMENDED_WEIGHT_BOOST;
-                    randomVal -= w;
-                    if (randomVal <= 0) {
-                        selectedIdx = j;
-                        break;
-                    }
-                }
-
-                if (selectedIdx === -1) selectedIdx = 0;
-
-                choices.push(pool[selectedIdx]);
-                pool.splice(selectedIdx, 1);
-            }
-        }
+            ? { mode: 'debug_start_relics' } : null;
+        if (!isReroll) this.relicRerollUsed = !!restoredOffer?.rerollUsed;
+        const cached = !isReroll && Array.isArray(restoredOffer?.choiceIds)
+            ? restoredOffer.choiceIds.map(id => RELIC_DB.find(r => r.id === id)).filter(Boolean) : [];
+        const choices = showAllRelics
+            ? RELIC_DB.slice().sort((a, b) => (a.name || a.id).localeCompare(b.name || b.id, 'zh-Hans-CN'))
+            : cached.length ? cached : drawRelicChoices(this, options);
         session.choiceIds = choices.map(relic => relic.id);
-
-        // 计数器自增（每次打开遗物选择界面时计数）
-        if (!showAllRelics && !isReroll) this.relicSelectionCount = (this.relicSelectionCount || 0) + 1;
+        if (!showAllRelics && !isReroll && !restoredOffer?.selectionCounted) {
+            this.relicSelectionCount = (this.relicSelectionCount || 0) + 1;
+        }
+        this.relicOverlayReturnState = {
+            ...session.returnState, rewardId: session.rewardId,
+            choiceIds: session.choiceIds.slice(), selectionCounted: true,
+            rerollUsed: !!this.relicRerollUsed,
+        };
+        if (!showAllRelics) persistRelicOffer(this, session);
         const showRecommendation = !showAllRelics && this.relicSelectionCount <= 3;
         const renderRelicPreview = (relic, cardEl) => {
             const preview = document.getElementById('relic-preview-panel');
@@ -315,6 +227,7 @@ export const shop_system = {
                     </div>
                 </div>
                 <div class="relic-preview-desc">${relic.desc}</div>
+                <div class="relic-preview-tip" data-relic-impact>${relicImpactText(this, relic, options)}</div>
                 ${stackInfo}
                 ${tagsHtml}
                 ${tipHtml}
@@ -332,7 +245,7 @@ export const shop_system = {
                 el.className = `relic-card ${relic.rarity || 'common'}`; 
                 el.tabIndex = 0;
                 el.setAttribute('role', 'button');
-                el.setAttribute('aria-label', `选择遗物 ${relic.name}：${relic.desc}`);
+                el.setAttribute('aria-label', `选择遗物 ${relic.name}：${relicImpactText(this, relic, options)}`);
                 el.dataset.relicId = relic.id;
                 el.dataset.rarity = relic.rarity || 'common';
                 const count = (this.ownedRelics || []).filter(id => id === relic.id).length;
@@ -364,7 +277,7 @@ export const shop_system = {
                 el.innerHTML = `
                     <div class="relic-icon">${relicIconHtml}</div>
                     <div class="relic-name">${relic.name}</div>
-                    <div class="relic-desc">${relic.desc}</div>
+                    <div class="relic-desc" data-relic-impact>${relicImpactText(this, relic, options)}</div>
                     ${stackInfo}
                     ${recommendHtml}
                 `;
@@ -411,7 +324,7 @@ export const shop_system = {
                 titleEl.textContent = showAllRelics ? '测试遗物库' : '古代遗物';
             }
             if (subtitleEl) {
-                const choiceHint = _isCoarsePointerInput() ? '轻点遗物查看效果，再点同一件确认选择' : '命运的馈赠，选择一种力量';
+                const choiceHint = _isCoarsePointerInput() ? '先看本次作用，再点同一件领取；也可换碎片' : '三种取舍，选一件立即带走；也可放弃换碎片';
                 subtitleEl.textContent = showAllRelics ? '点击切换多个开局遗物，返回商店后从首页开始下一局生效' : choiceHint;
             }
             const skipBtn = document.getElementById('relic-skip-to-shop-btn');
@@ -518,6 +431,11 @@ export const shop_system = {
             if (options.sessionId && options.sessionId !== relicSession.id) return false;
             if (Array.isArray(relicSession.choiceIds) && relicSession.choiceIds.length > 0
                 && !relicSession.choiceIds.includes(relic.id)) return false;
+            if (RELIC_DB.some(r => r.id === relic.id)
+                && relicUnavailableReason(this, relic, this._lastRelicSelectionOptions || {})) {
+                showToast('当前构筑已不满足这件遗物的条件，请重开选择。');
+                return false;
+            }
             // Claim the UI action before applying any effect. Queued click/key
             // events from the old card can no longer grant the relic twice.
             relicSession.settled = true;

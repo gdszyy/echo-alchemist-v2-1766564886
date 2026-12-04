@@ -1,7 +1,9 @@
+import { MARBLE_SHOP_RARITY_BY_ID } from '../marble_shop_data.js';
 import { getAmmoReadabilityProfile } from '../utils/ammo_readability.js';
 import { readQueuedShot } from '../combat/emplacement_load.js';
 import { getWorkshopOrigin, getWorkshopRegrindSlotReason } from '../workshop_regrind.js';
 import { workshopMarbleDisplay, workshopSourceLabel } from '../workshop_flow.js';
+import { workshopSettlementStage } from './workshop_presentation.js';
 
 const LABELS = { heavy: '增幅钉', volley: '连射槽' };
 const MARBLE_NUMBERS = ['①', '②', '③'];
@@ -45,35 +47,36 @@ function titleForType(type) {
 
 function contactText(contact) {
     const card = MARBLE_NUMBERS[contact.index] || String(contact.index + 1);
+    if (contact.guide === 'device') return `${card} 捕获${workshopMarbleDisplay(contact.type).attributeName} · 已写入成品`;
     return contact.guide === 'volley' ? `${card} 穿过连射槽`
         : `${card} 碰到${contact.guide === 'heavy' ? '增幅钉' : titleForType(contact.type)}`;
 }
 
 function getReadyContent(game, state) {
-    const lane = state.aimGuide;
-    const threatened = game.enemies?.some(enemy => enemy.active && enemy.affixes?.includes?.('lowDamageImmune'));
-    const affected = state.marbleTypes.length > 1 ? ' · 主要对准②' : '';
-    const current = lane ? `${LABELS[lane]}${affected}` : '自由投位';
+    const targets = game.workshop_regrindTargets?.() || {};
+    const devices = game.pinboardReveal?.active ? [] : Object.entries(targets).filter(([, target]) => target);
     const guidance = `
-        <div class="workshop-guide" role="group" aria-label="往哪投？">
-            <strong>往哪投？</strong>
-            <div class="workshop-guide-options">
-                ${button('guide', '增幅钉 · 提高每发伤害', { value: 'heavy', pressed: lane === 'heavy' })}
-                ${button('guide', '连射槽 · 争取多发', { value: 'volley', pressed: lane === 'volley' })}
-            </div>
-            <small>${safe(current)}${lane && state.marbleTypes.length > 1 ? ' · 本批可争取' : ''}
-                ${threatened ? ' · 敌阵有低伤免疫' : ''}</small>
+        <div class="workshop-guide" role="group" aria-label="选择投放位置">
+            <strong>点钉盘选投放位置</strong>
+            ${devices.length ? `<div class="workshop-guide-options">${devices.map(([key]) =>
+                button('guide', key === 'heavy' ? '瞄准增幅钉' : '瞄准连射槽',
+                    { value: key, pressed: state.aimGuide === key })).join('')}</div>` : ''}
+            ${state.aimGuide && targets[state.aimGuide] ? `<small>已对准${LABELS[state.aimGuide]}所在列，碰到才生效。</small>` : ''}
         </div>`;
     const materials = state.marbleTypes.map((type, index) => {
         const display = workshopMarbleDisplay(type);
+        const tier = MARBLE_SHOP_RARITY_BY_ID[state.marbleRarities?.[index]];
         return `<span class="workshop-marble" style="--marble-color:${safe(display.color)}">
-            <b>${MARBLE_NUMBERS[index]}</b><i aria-hidden="true">${safe(display.icon)}</i><strong>${safe(display.name)}</strong>
+            <b>${MARBLE_NUMBERS[index]}</b><i aria-hidden="true">${safe(display.icon)}</i><strong>${tier ? safe(tier.label) + ' · ' : ''}${safe(display.name)}</strong>
         </span>`;
     }).join('');
     const n = state.marbleTypes.length;
+    const reveal = game.pinboardReveal;
+    const skipInitial = reveal?.active && reveal.kind === 'initial';
     return `<div class="workshop-main">${guidance}<div class="workshop-marbles">${materials}</div></div>
-        <div class="workshop-actions">${button('launch', `投下 ${n} 枚`, { primary: true })}
+        <div class="workshop-actions">${button(skipInitial ? 'skip-launch' : 'launch', skipInitial ? `跳过并投下 ${n} 枚` : reveal?.active ? '先看完或跳过扫光' : `投下 ${n} 枚`, { primary: true, disabled: !!reveal?.active && !skipInitial })}
         ${state.regrind ? button('cancel', '返回') : button('edit', '编辑钉板')}
+        ${state.regrind ? '' : button('shop', '钉盘商店', { disabled: !!game.pinboardReveal?.active })}
         ${!state.regrind && state.deferAllowed ? button('defer', '存好并继续') : ''}</div>`;
 }
 
@@ -111,20 +114,40 @@ function getSettlementContent(game, state) {
         const keepLegacy = game._workshopBattleReturn && !state.chargedRecipes.length
             ? button('keep-legacy', '沿用已装旧弹') : '';
         return `<div class="workshop-results" aria-label="研磨结果">${cards}</div>
-            <div class="workshop-actions">${button('emplace', action, { primary: true })}${keepLegacy}${button('review', '回看碰钉')}</div>`;
+            <div class="workshop-actions">${button('trial', '进入试射', { primary: true })}${button('emplace', action)}${keepLegacy}${button('review', '回看碰钉')}</div>`;
     }
     const original = game._workshopBattleReturn?.ammo || [];
     const slot = state.regrind.slot;
     const proposal = original.slice();
     proposal[slot] = state.recipes[0];
-    const liveThrough = `第 ${game.round}、${game.round + 1} 回合生效，第 ${game.round + 2} 回合恢复`;
+    const liveThrough = '确认换新后持续使用，直到再次换装';
     return `<div class="workshop-results workshop-slot-comparison" aria-label="同槽新旧比较">
         <article class="workshop-result"><strong>旧弹</strong><p class="workshop-shot-metric">${shotMetric(game, original, slot)}</p></article>
         <article class="workshop-result"><strong>新成品</strong><p class="workshop-shot-metric">${shotMetric(game, proposal, slot)}</p></article>
     </div>
     <small>${liveThrough}。两种选择均已用本次机会。</small>
-    <div class="workshop-actions">${button('finish', `替换第 ${slot + 1} 槽`, { primary: true, value: 'new' })}
+    <div class="workshop-actions">${button('trial', '进入试射', { primary: true })}${button('finish', `替换第 ${slot + 1} 槽`, { value: 'new' })}
         ${button('finish', '保留旧弹', { value: 'old' })}${button('review', '回看碰钉')}</div>`;
+}
+
+function getProgressiveSettlement(game, state) {
+    const reveal = workshopSettlementStage(state);
+    if (reveal >= state.recipes.length) return getSettlementContent(game, state);
+    const recipe = state.recipes[reveal];
+    const gain = state.presentation?.gains?.[reveal];
+    const actual = gain && Object.entries(gain.attributes || {}).map(([type, amount]) => `${workshopMarbleDisplay(type).attributeName}+${amount}`);
+    if (gain?.multicast) actual.push(`连射+${gain.multicast}`);
+    const attrs = gain ? `本次获得 ${actual.join(' · ') || '无新增属性'}`
+        : `配方含 ${getAmmoReadabilityProfile(recipe).entries.map(attr => `${attr.name}+${attr.value}`).join(' · ') || '直接伤害'}`;
+    return `<div class="workshop-settlement-step" aria-label="逐枚查看成品">
+        <div class="workshop-settlement-progress">${state.recipes.map((_, index) => `<span${index === reveal ? ' aria-current="step"' : ''}>${MARBLE_NUMBERS[index]}</span>`).join('')}</div>
+        <article class="workshop-result"><strong>${MARBLE_NUMBERS[reveal]} ${safe(workshopMarbleDisplay(recipe._marbleType || state.marbleTypes[reveal]).name)}</strong>
+            <p>${safe(attrs)}</p><p class="workshop-shot-metric">${shotMetric(game, state.recipes, reveal)}</p>
+            <small>有效碰钉 ${recipe.finalHits || 0} 次</small></article>
+        <div class="workshop-actions">${button('next-result', reveal < state.recipes.length - 1 ? '看下一枚' : '查看全部成品', { primary: true })}
+            ${reveal < state.recipes.length - 1 ? button('all-results', '直接看全部') : ''}${button('trial', '直接试射')}
+            ${state.regrind ? button('finish', '直接换新', { value: 'new' }) : button('emplace', '直接装填')}</div>
+        </div>`;
 }
 
 function getReviewContent(state, bead) {
@@ -136,7 +159,7 @@ function getReviewContent(state, bead) {
             value: index, pressed: bead === index,
         })).join('')}
     </div>` : '';
-    return `${group}<div class="workshop-review" tabindex="0" aria-label="碰钉记录">${rows ? `<ol>${rows}</ol>` : '<p>没有碰钉记录。</p>'}</div>
+    return `${group}<div class="workshop-review" tabindex="0" aria-label="碰钉记录">${(state.contacts || []).length >= CONTACT_LIMIT ? '<small>显示最近160次碰钉；所有实际收益均已计入成品。</small>' : ''}${rows ? `<ol>${rows}</ol>` : '<p>没有碰钉记录。</p>'}</div>
         <div class="workshop-actions">${button('replay-track', '重播轨迹')}${button('review', '返回比较', { primary: true })}</div>`;
 }
 
@@ -240,14 +263,14 @@ export const workshop_regrind_hud = {
             hud.replaceChildren();
             if (!bar) return;
             bar.dataset.status = status;
-            bar.innerHTML = `<span data-workshop-contact role="status">${last ? safe(contactText(last)) : '弹珠下落中'}</span>
-                ${button('speed', '慢看 ½×', { value: 'slow', pressed: this._workshopPlayback === 'slow' })}
-                ${button('speed', '快进', { value: 'fast', pressed: this._workshopPlayback === 'fast' })}
-                ${button('pause', '暂停')}`;
+            bar.innerHTML = `<span data-workshop-contact role="status">${safe(this.workshop_contactFeedback())}</span>
+                ${button('speed', this._workshopPlayback === 'fast' ? '0.7×' : '快进 3×', { value: 'fast', pressed: this._workshopPlayback === 'fast' })}
+                ${button('pause', this._workshopPlaybackPaused ? '继续' : '暂停', { pressed: !!this._workshopPlaybackPaused })}
+                ${button('skip', '跳过')}`;
             return;
         }
         const title = regrind ? (regrind.slot == null ? '选择要借磨的旧槽'
-            : `借磨第 ${regrind.slot + 1} 槽 · 本轮和下轮`)
+            : `重新研磨第 ${regrind.slot + 1} 槽`)
             : state.source === 'run_shop_purchase' ? '已购三珠 · 本局最多换三槽'
                 : state.sourceLabel || workshopSourceLabel(state.source);
         let content;
@@ -255,7 +278,7 @@ export const workshop_regrind_hud = {
             content = `<div class="workshop-slot-options">${slotChoices(this)}</div>
                 <div class="workshop-actions">${button('cancel', '继续用旧弹')}</div>`;
         } else if (status === 'settled') {
-            content = this._workshopReviewContacts ? getReviewContent(state, this._workshopReviewBead) : getSettlementContent(this, state);
+            content = this._workshopReviewContacts ? getReviewContent(state, this._workshopReviewBead) : getProgressiveSettlement(this, state);
         } else {
             content = getReadyContent(this, state);
         }
@@ -271,7 +294,8 @@ export const workshop_regrind_hud = {
         const state = this.workshopState;
         switch (action) {
             case 'regrind-guide':
-                if (this.workshop_selectLaunchX(this.workshop_regrindLaunches()[value], value)) {
+                if (Number.isFinite(this.workshop_regrindLaunches()[value])
+                    && this.workshop_selectLaunchX(this.workshop_regrindLaunches()[value], value)) {
                     this.workshop_finishAimSelection();
                     this.workshop_focusGuide(value);
                 }
@@ -290,12 +314,35 @@ export const workshop_regrind_hud = {
                 return;
             case 'regrind-cancel': this.workshop_cancelRegrind(); return;
             case 'regrind-launch': this.workshop_requestLaunch(); return;
+            case 'regrind-skip-launch': this.workshop_skipInitialRevealAndLaunch(); return;
             case 'regrind-edit': this.workshop_openEditor(); return;
+            case 'regrind-shop': this.ui_openMarbleShop?.({ tab: 'pinboards', returnFocus: buttonEl }); return;
             case 'regrind-defer': this.workshop_deferAndContinue(); return;
             case 'regrind-emplace': this.workshop_confirmEmplace(); return;
             case 'regrind-keep-legacy': this.workshop_keepLegacyAmmoAfterPack(); return;
             case 'regrind-finish': this.workshop_finishRegrind(value === 'new'); return;
-            case 'regrind-pause': this.ui_openPause(); return;
+            case 'regrind-next-result': this.workshop_advanceSettlement(); return;
+            case 'regrind-all-results':
+                state.presentation = { ...state.presentation, reveal: state.recipes.length };
+                this.workshop_renderHud(); this.sys_saveRunState?.(); return;
+            case 'regrind-trial':
+                this.workshop_openTrial?.({ recipes: state.regrind
+                    ? (this._workshopBattleReturn?.ammo || []).map((recipe, index) => index === state.regrind.slot ? state.recipes[0] : recipe)
+                    : state.recipes,
+                    oldRecipes: state.regrind ? this._workshopBattleReturn?.ammo || []
+                        : state.chargedRecipes.length ? state.chargedRecipes : this._workshopBattleReturn?.ammo || [],
+                    slot: state.regrind?.slot,
+                    onConfirm: () => state.regrind ? this.workshop_finishRegrind(true) : this.workshop_confirmEmplace(),
+                    onKeep: state.regrind ? () => this.workshop_finishRegrind(false) : null,
+                    onClose: () => this.workshop_renderHud(),
+                }); return;
+            case 'regrind-pause':
+                if (state.status === 'ready') { this.ui_openPause(); return; }
+                this._workshopPlaybackPaused = !this._workshopPlaybackPaused;
+                this.workshop_renderHud(); return;
+            case 'regrind-skip':
+                this._workshopPlayback = 'skip'; this._workshopPlaybackPaused = false;
+                this.workshop_renderHud(); return;
             case 'regrind-speed':
                 this._workshopPlayback = this._workshopPlayback === value ? null : value;
                 this._workshopRegrindFastForward = this._workshopPlayback === 'fast';
@@ -329,12 +376,16 @@ export const workshop_regrind_hud = {
     workshop_noteContact(index, type, guide = null) {
         const state = this.workshopState;
         if (!this._workshopUsesGuides || state?.status !== 'launched' || !Number.isInteger(index)) return;
-        const record = { index, type, guide };
+        const step = this._workshopPhysicsFrame || 0;
+        const previous = state.contacts?.findLast(contact => contact.index === index);
+        const combo = previous && step - previous.step <= 36 ? (previous.combo || 1) + 1 : 1;
+        const record = { index, type, guide, step, combo };
         if (!state.contacts) state.contacts = [];
-        if (state.contacts.length < CONTACT_LIMIT) state.contacts.push(record);
+        if (state.contacts.length >= CONTACT_LIMIT) state.contacts.shift();
+        state.contacts.push(record);
         if (guide) this._workshopGuidePulse = { guide, frame: this._workshopPhysicsFrame || 0 };
         const indicator = document.querySelector('[data-workshop-contact]');
-        if (indicator) indicator.textContent = contactText(record);
+        if (indicator) indicator.textContent = this.workshop_contactFeedback();
     },
 
     workshop_recordTrajectory() {
@@ -371,29 +422,23 @@ export const workshop_regrind_hud = {
         const state = this.workshopState;
         const active = state?.status === 'ready' || state?.status === 'launched';
         if (!ctx || !this._workshopUsesGuides || !active) return false;
-        const launches = this.workshop_regrindLaunches();
         const count = state.marbleTypes.length;
+        const targets = this.workshop_regrindTargets?.() || {};
         const pulse = this._workshopGuidePulse;
-        const highlight = pulse && this._workshopPhysicsFrame - pulse.frame < 16 ? pulse.guide : null;
+        const recent = pulse && this._workshopPhysicsFrame - pulse.frame < 16 ? pulse.guide : null;
+        const selected = this.pinboardReveal?.active ? null : targets[recent || state.aimGuide];
         ctx.save();
         ctx.lineWidth = 2;
-        ctx.strokeStyle = highlight === 'heavy' || state.aimGuide === 'heavy' ? '#ffe8a1' : '#ad9162';
-        const x = launches.heavy + 4;
-        ctx.beginPath();
-        ctx.moveTo(x, 34);
-        ctx.lineTo(x + 10, 44);
-        ctx.lineTo(x, 54);
-        ctx.lineTo(x - 10, 44);
-        ctx.closePath();
-        ctx.stroke();
-        ctx.strokeStyle = highlight === 'volley' || state.aimGuide === 'volley' ? '#ffe8a1' : '#ad9162';
-        for (const sign of [-1, 1]) {
-            const gateX = launches.volley + sign * 33;
+        if (selected) {
+            const x = selected.pos?.x ?? (selected.x + selected.x2) / 2;
+            const y = selected.pos?.y ?? (selected.y + selected.y2) / 2;
+            ctx.strokeStyle = '#ffe8a1';
             ctx.beginPath();
-            ctx.moveTo(gateX - sign * 7, 65);
-            ctx.lineTo(gateX, 65);
-            ctx.lineTo(gateX, 79);
-            ctx.lineTo(gateX - sign * 7, 79);
+            ctx.moveTo(x, y - 10);
+            ctx.lineTo(x + 10, y);
+            ctx.lineTo(x, y + 10);
+            ctx.lineTo(x - 10, y);
+            ctx.closePath();
             ctx.stroke();
         }
         ctx.fillStyle = '#ffe8a1';

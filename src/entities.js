@@ -27,6 +27,7 @@
  * - Task 2.2: 提取 Enemy 到 entities/enemy.js，提取 Projectile 到 entities/projectile.js
  */
 import { CONFIG } from './config.js';
+import { drawFieldRelic } from './pixel/enemy_relic.js';
 import { 
     adjustColorBrightness, lerpColor, lerp, hexToRgba, 
     Vec2, showToast, rotateTowards 
@@ -2447,6 +2448,8 @@ class DropBall {
 	     * @returns {string|object|null} 碰撞结果 ('finished' 或 {action: 'split', ...} 或 null)。
 	     */
 	    update(pegs, slots, width, height, timeScale, tilt = {x:0, y:0}) {
+            const previousX = this.pos.x;
+            const previousY = this.pos.y;
             if (!this.active) {
                 this.stopSound(); // 确保非活跃时停止声音
                 return null;
@@ -2680,8 +2683,17 @@ class DropBall {
                 if (this._bottomRewardZoneHits.has(zoneKey)) continue;
                 const entryX1 = Number.isFinite(zone.entryX1) ? zone.entryX1 : zone.x;
                 const entryX2 = Number.isFinite(zone.entryX2) ? zone.entryX2 : zone.x + zone.w;
-                const inZone = this.pos.x >= entryX1 && this.pos.x <= entryX2
+                let inZone = this.pos.x >= entryX1 && this.pos.x <= entryX2
                     && this.pos.y >= zone.y && this.pos.y <= zone.y + zone.h;
+                if (!inZone && zone.workshopDevice && previousY < zone.y && this.pos.y >= zone.y) {
+                    const fraction = (zone.y - previousY) / (this.pos.y - previousY);
+                    const crossingX = previousX + (this.pos.x - previousX) * fraction;
+                    inZone = crossingX >= entryX1 && crossingX <= entryX2;
+                    if (inZone) {
+                        this.pos.x = crossingX;
+                        this.pos.y = zone.y + 1;
+                    }
+                }
                 if (!inZone) continue;
                 this._bottomRewardZoneHits.add(zoneKey);
                 const rewardType = zone.type || 'explosive';
@@ -2738,7 +2750,7 @@ class DropBall {
                         if (typeof slot.tryActivate === 'function' && !slot.tryActivate(this.session, game, this)) continue;
                         if (typeof slot.tryActivate !== 'function') slot.hit = true;
                         this.portalCooldown = 40; 
-                        if (slot.layoutRole === 'workshop_guide_volley') {
+                        if (slot.type === 'multicast') {
                             game.workshop_noteContact?.(this.session?.marbleIndex, slot.type, 'volley');
                         }
                         if (slot.type === 'recall') {
@@ -3095,7 +3107,7 @@ class DropBall {
                         this.markScoredPeg(peg);
                         peg.hit(impactSpeedVal);
                         game.workshop_noteContact?.(this.session?.marbleIndex, peg.type,
-                            peg.layoutRole === 'workshop_guide_damage' ? 'heavy' : null);
+                            peg.type === 'damage' ? 'heavy' : null);
                         this.hitCount++; 
                         // 如果是普通钉子 (normal)，触发两次能量球反馈
                         game.spawn_createHitFeedback(this.pos.x, this.pos.y, impactVel, peg.type, { session: this.session });
@@ -4001,10 +4013,12 @@ class SlashAnim {
 
 // --- 替换原有的 SonSword 类 ---
 class SonSword {
-    constructor(x, y, mother, level, config, startDelay = 0) {
+    constructor(x, y, mother, level, config, startDelay = 0, combatHost = null) {
+        this.combatHost = combatHost;
+        const random = combatHost?.combatRandom || Math.random;
         this.pos = new Vec2(x, y);
         // 初始速度稍微随机化，避免重叠
-        this.vel = new Vec2(Math.random()-0.5, Math.random()-0.5).mult(5);
+        this.vel = new Vec2(random()-0.5, random()-0.5).mult(5);
         this.mother = mother;
         this.level = level;
         this.config = config;
@@ -4022,11 +4036,11 @@ class SonSword {
         this.stuckOffset = new Vec2(0, 0);
         this.isMotherBlade = false; 
         
-        this.startDelay = startDelay + Math.random() * 20;
-        this.speedRandomizer = 0.8 + Math.random() * 0.5;
-        this.turnRandomizer = 0.7 + Math.random() * 0.6;
-        this.dashSpeed = 22 + Math.random() * 10;
-        this.dashOvershoot = Math.random() * 8;
+        this.startDelay = startDelay + random() * 20;
+        this.speedRandomizer = 0.8 + random() * 0.5;
+        this.turnRandomizer = 0.7 + random() * 0.6;
+        this.dashSpeed = 22 + random() * 10;
+        this.dashOvershoot = random() * 8;
 
         this.angle = 0;
         this.passingThroughEnemy = null;
@@ -4038,7 +4052,7 @@ class SonSword {
 
         // [性能优化]：索敌计时器
         // 初始化为随机值，让不同子剑错开索敌时间，避免同一帧计算量过大
-        this.searchTimer = Math.floor(Math.random() * 15);
+        this.searchTimer = Math.floor(random() * 15);
     }
 
     addTarget(enemy) {
@@ -4048,7 +4062,8 @@ class SonSword {
     searchForTarget(enemies) {
         // [修复-targeting] 放宽 Y 边界，允许刚入场（y 略低于 0）或刚要出场的敌人也作为目标，
         // 避免 lv3 自动猎杀子剑在 enemies 全部处于过渡区时误判为「无敌人」并空转盘旋。
-        const margin = (game && game.height ? game.height : 0) + 100;
+        const host = this.combatHost ?? globalThis.game;
+        const margin = (host?.height || 0) + 100;
         const candidates = enemies.filter(e => e.active && e.pos.y > -100 && e.pos.y < margin && e !== this.passingThroughEnemy);
         if (candidates.length === 0) return;
         
@@ -4120,8 +4135,8 @@ class SonSword {
                              // [修复] 传入子剑当前朝向 vel，使穿透切割特效（PierceCutEffect）沿飞行方向，而非固定水平。
                              game.combat_damageEnemy(e, { config: cfgForHit, pos: this.pos, isCopy: true, vel: new Vec2(Math.cos(this.angle), Math.sin(this.angle)) });
                              // [限制] SlashAnim 受全局粒子上限约束
-                             game.spawn_pushParticleWithLimit(new SlashAnim(this.pos.x, this.pos.y, this.angle, 0.4));
-                             audio.playSlash();
+                             if (!game.suppressCombatEffects) game.spawn_pushParticleWithLimit(new SlashAnim(this.pos.x, this.pos.y, this.angle, 0.4));
+                             if (!game.suppressCombatEffects) audio.playSlash();
 
                              // [新增] 冲刺中击中敌人也消耗攻击次数
                              this.attacksLeft--;
@@ -4291,8 +4306,8 @@ class SonSword {
             const fsCfg = CONFIG.mechanics.flying_sword;
             game.combat_damageEnemy(enemy, { config: this.config, pos: this.pos, isCopy: true, vel: new Vec2(Math.cos(this.angle), Math.sin(this.angle)) }, fsCfg.recallDamageMult);
              // [限制] SlashAnim 受全局粒子上限约束
-            game.spawn_pushParticleWithLimit(new SlashAnim(this.pos.x, this.pos.y, this.angle, 0.35));
-                audio.playSlash();
+            if (!game.suppressCombatEffects) game.spawn_pushParticleWithLimit(new SlashAnim(this.pos.x, this.pos.y, this.angle, 0.35));
+                if (!game.suppressCombatEffects) audio.playSlash();
             }
             return;
         }
@@ -4310,9 +4325,9 @@ class SonSword {
 
             // 特效
             // [限制] SlashAnim 受全局粒子上限约束
-            game.spawn_pushParticleWithLimit(new SlashAnim(this.pos.x, this.pos.y, this.angle, 0.5));
+            if (!game.suppressCombatEffects) game.spawn_pushParticleWithLimit(new SlashAnim(this.pos.x, this.pos.y, this.angle, 0.5));
             game.spawn_createParticle(this.pos.x, this.pos.y, '#0ea5e9', 'spark');
-            audio.playSlash();
+            if (!game.suppressCombatEffects) audio.playSlash();
             this.passingThroughEnemy = enemy;;
             this.vel = this.vel.norm().mult(this.dashSpeed);
             this.currentTarget = null; 
@@ -4343,13 +4358,13 @@ class SonSword {
         }
         
         // [修复] 子剑插在敌人身上时也添加剑痕标记
-        if (enemy.addSwordCrack) {
+        if (!game.suppressCombatEffects && enemy.addSwordCrack) {
             enemy.addSwordCrack(this.stuckOffset, this.angle + Math.PI/2);
         }
         
         // 视觉反馈
         game.spawn_createFloatingText(this.pos.x, this.pos.y, "🗡️卡住", "#0ea5e9");
-        audio.playSlash();
+        if (!game.suppressCombatEffects) audio.playSlash();
     }
 
     triggerRecall(targetPos) {
@@ -5168,6 +5183,9 @@ class FieldLootItem {
 
     draw(ctx) {
         if (!this.active || this.opacity <= 0) return;
+
+        // @perf-impact: a fixed pixel cartridge replaces the floating relic bitmap; existing entity controls pickup/lifetime.
+        if (isPixelArtMode() && drawFieldRelic(ctx, this)) return;
 
         const floatY = Math.sin(this._animTimer) * 5;
         const pulseScale = 1 + Math.sin(this._animTimer * 0.8) * 0.05;

@@ -53,6 +53,46 @@ export function getAmmoSignalEntries(recipe) {
     return entries.sort((a, b) => b.value - a.value);
 }
 
+/** The emission branch determines the silhouette. An elemental mix can still tint its core. */
+export function getAmmoAppearance(recipe, entries) {
+    const cfg = recipe || {};
+    let primary, secondary, first = 0, second = 0;
+    let layers = Math.max(0, _num(cfg.multicast));
+    if (entries) {
+        primary = entries[0]?.key;
+        secondary = entries[1]?.key;
+        for (const entry of entries) layers += entry.value;
+    } else {
+        // Flight reads the mutable recipe (a wall relic can add lightning in midair).
+        // Only the leading two hues and the layer total are needed for the sprite.
+        for (const key of SIGNAL_KEYS) {
+            let level = Number(cfg[key]) || 0;
+            if (key === 'laser' && cfg.isLaser || key === 'flying_sword' && cfg.type === 'flying_sword') level = Math.max(1, level);
+            if (level <= 0) continue;
+            layers += level;
+            if (level > first) {
+                second = first; secondary = primary; first = level; primary = key;
+            } else if (level > second) {
+                second = level; secondary = key;
+            }
+        }
+        if (cfg.explosive) {
+            layers++;
+            if (!primary) primary = 'explosive';
+            else if (!secondary) secondary = 'explosive';
+        }
+    }
+    // Some earlier saves have a laser level without the flag that emits a beam.
+    // Keep their cyan inlay on the ordinary physical round that actually leaves the chamber.
+    const physical = primary === 'laser' || primary === 'flying_sword' ? 'white' : primary;
+    const kind = cfg._replaceWithSonSword || cfg.type === 'flying_sword' ? 'flying_sword'
+        : cfg.wind ? 'wind' : cfg.isLaser ? 'laser' : cfg.explosive ? 'explosive'
+        : cfg.isMatryoshka ? 'matryoshka' : physical || (cfg.isScatterChild ? 'scatter' : 'white');
+    const accent = (primary === kind ? secondary : primary) || kind;
+    const tier = layers >= 6 ? 3 : layers >= 3 ? 2 : layers > 0 ? 1 : 0;
+    return { kind, accent, tier };
+}
+
 export function getAmmoReadabilityProfile(recipe) {
     const entries = getAmmoSignalEntries(recipe);
     const damage = Math.max(0, _num(recipe && recipe.damage));
@@ -63,10 +103,12 @@ export function getAmmoReadabilityProfile(recipe) {
     const totalStacks = entries.reduce((sum, entry) => sum + entry.value, 0);
     const attributeCount = entries.filter(entry => entry.key !== 'explosive').length;
 
-    let shapeLabel = '基础弹';
-    if (recipe && recipe.isLaser) shapeLabel = '光束炮';
-    else if (recipe && recipe.explosive) shapeLabel = '爆破弹';
-    else if (recipe && recipe.type === 'flying_sword') shapeLabel = '剑匣';
+    let shapeLabel = entries[0] ? entries[0].name + '弹' : '基础弹';
+    if (recipe?._replaceWithSonSword || recipe?.type === 'flying_sword') shapeLabel = '剑匣';
+    else if (recipe?.wind) shapeLabel = '风弹';
+    else if (recipe?.isLaser) shapeLabel = '光束炮';
+    else if (recipe?.explosive) shapeLabel = '爆破弹';
+    else if (recipe?.isMatryoshka) shapeLabel = '套娃弹';
     else if (scatter >= 3) shapeLabel = '散射扇';
     else if (pierce >= 3) shapeLabel = '穿甲锥';
     else if (bounce >= 3) shapeLabel = '回弹芯';
@@ -80,9 +122,10 @@ export function getAmmoReadabilityProfile(recipe) {
         color: _displayFor('damage').color || '#a855f7',
     };
 
-    const multicastCount = _clamp(1 + multicast, 1, 6);
-    const scatterPelletCount = _clamp(1 + scatter, 1, 7);
-    const barrelCount = multicastCount;
+    const single = recipe?.wind || recipe?._replaceWithSonSword || recipe?.type === 'flying_sword';
+    const multicastCount = single ? 1 : 1 + Math.floor(multicast);
+    const scatterPelletCount = single ? 1 : 1 + Math.ceil(scatter / 2);
+    const barrelCount = Math.min(6, multicastCount);
     const loadCount = _clamp(Math.ceil((totalStacks + Math.max(0, damage - 2)) / 4), 1, 6);
     const signalRatio = _clamp((totalStacks + Math.max(0, damage - 2)) / 24, 0.08, 1);
     const attributeSummary = entries.slice(0, 4).map(entry => `${entry.icon}${entry.value}`).join(' ');

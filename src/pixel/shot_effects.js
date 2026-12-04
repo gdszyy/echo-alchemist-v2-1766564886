@@ -112,7 +112,8 @@ export function drawShotParticle(ctx, p) {
     ctx.restore();
 }
 
-// @perf-impact: 激光仍用原来的反射点和消退时钟；双层栅格路径，低档只留核心及窄边。
+// @perf-impact: Thick beams use two one-pixel rails on the real width and one narrow energy core;
+// three batched strokes at most, with the same reflection points and no extra particles.
 export function drawPixelLaser(ctx, beam, quality) {
     if (beam.segments.length < 2) return;
     const m = ctx.getTransform(), tint = pigment(beam.color);
@@ -121,7 +122,22 @@ export function drawPixelLaser(ctx, beam, quality) {
     ctx.save();
     ctx.resetTransform();
     ctx.globalAlpha *= Math.sqrt(beam.life) * tint.alpha;
-    for (const [ink, w] of [[tint.color, width + (quality === 'low' ? 1 : 2)], [RAMPS.cyan.at(-1), Math.max(1, Math.ceil(width / 2))]]) {
+    if (width >= 8) {
+        ctx.fillStyle = tint.color;
+        ctx.beginPath();
+        const offset = (width-1)/2;
+        for (let i=1; i<points.length; i++) {
+            const a=points[i-1], b=points[i];
+            const len=Math.hypot(b.x-a.x,b.y-a.y) || 1;
+            const nx=(a.y-b.y)/len*offset, ny=(b.x-a.x)/len*offset;
+            addLine(ctx,a.x+nx,a.y+ny,b.x+nx,b.y+ny,1);
+            addLine(ctx,a.x-nx,a.y-ny,b.x-nx,b.y-ny,1);
+        }
+        ctx.fill();
+    }
+    const core = width >= 8 ? (quality === 'low' ? 2 : 3) : Math.max(1,Math.ceil(width/2));
+    const edge = width >= 8 ? core+2 : width + (quality === 'low' ? 1 : 2);
+    for (const [ink, w] of [[tint.color, edge], [RAMPS.cyan.at(-1), core]]) {
         ctx.fillStyle = ink;
         ctx.beginPath();
         for (let i = 1; i < points.length; i++)

@@ -489,6 +489,7 @@ html.art-pixel body #tutorial-highlight {
 #emplacement-inspection h3 { margin: 0; font-size: 15px; color: #f3ddb3; }
 #emplacement-inspection .load-type, #emplacement-inspection .load-empty { color: #becec9; }
 #emplacement-inspection .load-output { margin: 2px 0; font-size: 13px; }
+#emplacement-inspection .load-token { width: 25px; height: 25px; flex: 0 0 25px; align-self: center; pointer-events: none; image-rendering: pixelated; }
 #emplacement-inspection .load-output strong { font-size: 25px; font-variant-numeric: tabular-nums; color: #fff2c7; }
 #emplacement-inspection .load-pattern { font-size: 15px; }
 #emplacement-inspection .load-traits { gap: 4px 10px; }

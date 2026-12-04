@@ -1,9 +1,9 @@
 # src\game_phase.js 函数索引
 
-> 自动生成于 2026-12-04 | 总行数: 4534 | 函数数: 42 | 语言: javascript
+> 自动生成于 2026-12-04 | 总行数: 4392 | 函数数: 42 | 语言: javascript
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
-**巨型函数警告**: 本文件包含 7 个超过 200 行的函数，建议优先通过 `@section` 标记进行内部导航。
+**巨型函数警告**: 本文件包含 5 个超过 200 行的函数，建议优先通过 `@section` 标记进行内部导航。
 
 ## 函数列表
 
@@ -11,7 +11,7 @@
 
 | 函数名 | 类型 | 签名 | 备注 |
 |--------|------|------|------|
-| getCombatAimEnemyHit | function | `getCombatAimEnemyHit(game, start, dir, maxDist, radius)` |  |
+| getCombatAimEnemyHit | function | `getCombatAimEnemyHit(game, start, dir, maxDist, radius, pierced, includeStart)` |  |
 | buildCombatAimGuide | function | `buildCombatAimGuide(game, start, dir, bounceCount = 3, options = {})` |  |
 | buildCombatAimGuides | function | `buildCombatAimGuides(game, start, dir, recipe)` |  |
 | buildCombatAimScatterOffsets | function | `buildCombatAimScatterOffsets(game, recipe)` |  |
@@ -24,12 +24,12 @@
 | phase_advanceWave | method | `phase_advanceWave()` |  |
 | phase_switchPhase | method | `phase_switchPhase(newPhase)` |  |
 | phase_startGatheringPhase | method | `phase_startGatheringPhase()` |  |
-| phase_gathering_initPachinko_v2 | method | `phase_gathering_initPachinko_v2(shouldInherit = false)` | ⚠️ 巨型函数，见 @section 导航 |
+| phase_gathering_initPachinko_v2 | method | `phase_gathering_initPachinko_v2(shouldInherit = false)` |  |
 | phase_gathering_initPachinko | method | `phase_gathering_initPachinko(shouldInherit = false)` |  |
 | render_moduleEditorOverlay | method | `render_moduleEditorOverlay()` |  |
 | phase_gathering_initPachinko_legacy | method | `phase_gathering_initPachinko_legacy(shouldInherit = false)` | ⚠️ 巨型函数，见 @section 导航 |
 | phase_gathering_getRandomPegType | method | `phase_gathering_getRandomPegType()` |  |
-| phase_startCombatPhase | method | `phase_startCombatPhase()` | ⚠️ 巨型函数，见 @section 导航 |
+| phase_startCombatPhase | method | `phase_startCombatPhase()` |  |
 | phase_gathering_createSession | method | `phase_gathering_createSession(marbleDef, marbleIndex)` |  |
 | phase_gathering_launchMarbleBatch | method | `phase_gathering_launchMarbleBatch(pos)` |  |
 | phase_handleInputStart | method | `phase_handleInputStart(pos)` |  |
@@ -56,10 +56,6 @@
 
 ## 巨型函数内部节点 (@section 标记)
 
-### phase_gathering_initPachinko_v2
-
-> **缺少 @section 标记**：此巨型函数内部没有节点标记，建议添加以提升导航精度。
-
 ### phase_gathering_initPachinko_legacy
 
 > 定位：`grep -n '@section:节点名'` 跳转到对应节点
@@ -70,10 +66,6 @@
 | `@section:pachinko_inherit_state` | 继承上局状态（符文/弹珠/加成） |
 | `@section:pachinko_special_pegs` | 特殊钉子生成（布局角色分配） |
 | `@section:pachinko_ui_init` | 弹珠台 UI 初始化与事件绑定 |
-
-### phase_startCombatPhase
-
-> **缺少 @section 标记**：此巨型函数内部没有节点标记，建议添加以提升导航精度。
 
 ### phase_enemy_processTurn
 

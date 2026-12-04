@@ -53,7 +53,7 @@ globs: ["src/game_phase.js"]
 - **实现**: 默认路径先调用 `phase_switchPhase('combat')` 切换背景，然后显示 `#round-start-banner` 游戏容器内大字提示（「第 X 回合開始」），持续约 2.2 秒后自动调用 `phase_startCombatPhase()` 进入战斗。弹珠包开包/历史精华兼容等显式研磨入口仍必须直接调用 `phase_startGatheringPhase()`，但可以把横幅作为非阻塞 overlay 播放，不得为了横幅把弹珠包重新路由到战斗入口。
 - **终点提交**: resolver 的 terminal key 与 banner flow key 只有在横幅实际启动后才能提交。若药剂炼成中断确认被取消，必须保留可重试状态，不能提前占用 key 导致回合永久停在横幅前。
 - **下一 Boss 威胁预告**: `#round-start-banner` 内的 `#round-start-threat` 必须显示下一 Boss 倒计时；未遭遇 Boss 只能显示未知 Boss + 剪影预告，已遭遇 Boss 才显示名称。预告数据统一来自 `src/utils/boss_schedule_utils.js`，不得调用会写入 `bossHistory` 的 `spawn_selectBossForRound()`。
-- 横幅结束后由 `phase_startCombatPhase()` 装填。若弹仓为空而已有 `marbleQueue`，会按既有原料与收集结果重新编译，并包含合法的清屏留弹，最终按弹仓上限截取。普通装填与额外蓄能升级各有触发条件。
+- 横幅结束后由 `phase_startCombatPhase()` 装填。普通局优先使用已确认的本局配方。旧局缺少基础配方时，可从已有原料与收集结果重新编译。清屏奖励依实际留弹和弹仓上限处理。
 - **空弹珠兜底（2026-06-19）**: `phase_startGatheringPhase()` 只允许由精华/命运选择等显式研磨入口调用，并必须在真正初始化时确认 `marbleQueue` 非空；若存档恢复、overlay 返回或特殊流程清空了队列，应通过 `buildFallbackMarbleQueue()` 从选择池/当前权重补齐可发射弹珠，禁止进入没有弹珠的研磨阶段。
 - **充能特效**: 同时为 `#pc-left-sidebar` 添加 CSS 动画类 `.ammo-panel-charging`（high/medium 档：边框光流扫过）或 `.ammo-panel-charging-simple`（low 档：简单淡入淡出）。
 - **性能门控**: 特效等级由 `CONFIG.performance[perfQualityLevel].roundStartBannerGlow` 控制（high/medium: `true`，low: `false`）。
@@ -73,22 +73,22 @@ globs: ["src/game_phase.js"]
 - **模块接缝**：`moduleSpacingX/Y` 默认为 `0`；默认 `dense_stagger` 依靠同一交错节奏跨模块连续铺排。新增默认组件时必须按倍化弹珠半径审计圆钉两两中心距，挡板/杯口/导流翼必须使用 barrier，不能用近距离圆钉硬拼。
 - **组件实例**：`currentModuleLayout` 的管理单位是钉盘组件实例 `{ id, uid, pegStates, pluginStates }`；多格组件的非锚点槽位使用 `{ ref: anchorIdx }`。旧版字符串布局只允许在 `ensureModuleLayoutInstances()` 中兼容升级。
 - **组件库存**：可替换来源必须是 `ownedModuleComponents` 中的组件实例。商店或遗物获得组件时只能向该库存加入 1 个实例，禁止通过 `unlockedModuleTypes` 形成“解锁一次即可无限替换”的模板仓库。
-- **融合承载模块**：初始盘使用 `rune_lattice_light` 作为轻量符文融合承载组件，`rune_lattice` / `rune_focus_module` 是后续可获得的强化融合组件；三者通过 `fusionPriority` 标记影响符文注入落点。
+- 符文赋能的范围由消耗的符文决定，落在范围内的任一实装盘均可承载。老存档遗留的地点选择按其已存编辑队列结算。
 - **模块扩展池**：商店可出售的组件可组合现有 Peg / `SpecialSlot` 能力形成新玩法，如 `split_gate_module`（分裂槽）、`recall_loop_module`（召回槽）、`cascade_bank_module`（弹钉斜坡）、`crucible_core_module`（固定属性三角）、`double_wheel_module`（双轮盘）、`fusion_garden_module`（2x1 融合承载）、`split_yoke_module`（Y 字分流）、`hourglass_gate_module`（1x2 聚焦/分流）、`crescent_bank_module`（2x1 横移导流）、`spiral_return_module`（2x2 回收）、`prism_splitter_module`（固定属性分光）、`twin_wheel_bridge_module`（3x1 双轮盘横桥）、`launcher_gate_module`（旋向高速发射槽）、`pinwheel_capacitor_module`（5 杆连射蓄能轮）、`turbine_loop_module`（杆轮 + 发射器回路）和 `swerve_cannon_module`（定向斜炮）。
 - **机关槽位语义**：`SpecialSlot` 可使用 `launcher` 与 `energy_wheel` 两种可重复触发机关。两者必须设置 `persistent: true`、`activationCooldown` 和 `maxCharges`，通过 `tryActivate()` 控制同一研磨会话的触发上限；旧 `recall` / `multicast` / `split` / `wheel` 槽仍保持触发后消失。`launcher` 只改变当前弹珠速度与位置，`energy_wheel` 只向最多 3 个当前 `gatheringSessions` 增加 `multicast`，不得直接改写 `ammoQueue` 或跨阶段状态。
 - **组件路线元数据**：组件可通过 `shape` 声明 `footprint`、`entry`、`exit`。该元数据只用于商店/编辑器说明与后续轻量轮廓绘制，不参与物理结算。
 - **编辑器轮廓**：`render_moduleEditorOverlay()` 会根据 `shape.footprint` 绘制轻量组件轮廓（导流翼、菱格、杯形、沙漏、螺旋、桥形等）。轮廓仅使用平面 `stroke` / 曲线，不得新增粒子、渐变或额外 `shadowBlur`。
-- 待投时点「编辑钉板」。选槽位、换组件、卸下和融合先写入本次编辑草稿。应用时一次提交并允许空槽，取消则恢复进编辑器前的布局、库存、符文及奖励区。
+- 待投时可进「编辑钉板」或「钉盘商店」。换装和卸下先预览草稿，应用后改变已装备实例。符文施放与清洗独立确认并保存。
 - **密度参数**：模块内部最小钉距由 `CONFIG.physics.pegRadius`、`CONFIG.physics.marbleRadius` 与 `CONFIG.physics.pinboardSpacingBuffer` 共同决定；不得在模块生成器里重新硬编码旧版大弹珠间距。
-- **权重来源**：模块生成普通钉子时必须读取当前 `game.unlockedWeights`，其中 `white` 映射为普通钉子权重，初始化随机属性钉只允许 `bounce` 与 `damage` 两种纯净弹珠属性。`pierce`、`scatter`、`cryo`、`pyro` 等元素/战斗属性只能由弹珠本身、符文融合、奖励区或其它显式机制写入。
-- **禁止类型**：与旧版 `phase_gathering_getRandomPegType()` 保持一致，`laser`、`lightning` 与变异属性 `wind` 不得作为初始化随机钉子类型生成。
+- 新局先生成白色实钉，在三个随机位置各落增幅、弹射、穿透之一。普通局和教学首盘共用处理，重复进场、刷新及改形读取已有属性。
+- 密集交错盘根据实例身份决定是否自带连射槽，约四分之一具备候选资格。场上优先使用盘型原有连射机关，每批最多补一个，位置在同一模块的两个真实相邻钉之间。瞄准只改变投放列，收益取决于碰撞。
 - **底部奖励分栏**：`phase_gathering_initPachinko_v2()` 会按 `CONFIG.gameplay.bottomRewardZoneChance` 小概率在底部生成 1 个窄奖励区，宽度由 `bottomRewardZoneWidthMultiplier` 按倍化弹珠直径换算，两侧使用 `shape='barrier'` 的竖直 Peg 挡板。弹珠进入分栏时返回 `reward_zone`，向当前收集列表写入 `{ type, level: 1, source: 'bottom_reward_zone' }`，用于提供 `explosive` / `laser` 等奖励专属属性。
 - **覆盖边界**：只允许随机覆盖模块生成出的 `normal` 钉子；模块预置的 `pink`、固定 `cryo` / `pyro` 等特殊钉子必须保留，以免破坏模块本身定位。
-- 应用融合时，pendingFusions 优先注入 fusionPriority 较高的普通钉子，再按中下区域价值排序。通过 setModulePegState() 将属性写入组件实例，保留布局及奖励区中的既有结果。预览与取消不会消耗符文。
-- **融合预览**：模块编辑器存在 `_moduleEditorRunePreview` 时，`render_moduleEditorOverlay()` 必须用 `selectFusionTargetPegs()` 高亮目标钉子；该高亮只做轻量描边/填充，不新增粒子或高开销阴影。
+- 移动圆心可预览半径、逐钉概率及白钉数量。确认扣一枚符文，逐钉抽取，一次保存同批结果。确认后由圆心扩散的波揭晓抽中的实体。旧档待交付的 pendingFusions 仍可兑现。
+- 编辑器暂停物理时，由独立透明画布在同一逻辑坐标画预览圆和合格白钉。取消、退出或切换圆心时更新表现。
 - **空槽契约（2026-06-23）**：`ensureModuleLayoutInstances()` 只能规范化已有布局，不得把已解锁但为 `null` 的槽位重新补成默认 `dense_stagger`。玩家在编辑器中卸下组件后，该槽位必须保持为空，避免重复向 `ownedModuleComponents` 生成同一默认组件。
 - **第二行解锁遗物（2026-06-23）**：`pinboard_second_row` 使用 `effect: 'module_row_unlock'` 将 `unlockedModuleSlots` 提升到 `targetSlots: 10`。只有这次新解锁的槽位允许一次性填入 `dense_stagger` 起始组件；之后玩家可卸下并保持为空。
-- **融合目标说明（2026-06-23）**：模块编辑器符文融合预览必须同时说明目标槽位与承载组件名称，并用画布高亮实际落点，避免玩家不清楚符文会融合到哪个钉盘模块。
+- 换形保留同一块盘的属性，已有属性暂时无位置时由盘内溢出记录保管。卸下实例时，属性随盘归仓。清洗作用于实装盘及其溢出记录。具体字段与事务见[钉盘规范](pinboard_collection.md)。
 
 ### 2.3 战斗阶段 (Combat Phase)
 - 玩家可在瞄准前轮换剩余弹药。每次将当前配方移至队尾，原有发射、套娃与清场结算继续消费同一队列。充能快照仅轮换尚未发射的尾段。拖动、松手蓄力、弹丸/连射飞行及敌方回合时同时锁定新瞄准和换弹。像素与位图 HUD 共用 `src/combat/ammo_magazine.js`。
@@ -312,6 +312,8 @@ globs: ["src/game_phase.js"]
 - 同一回合只实投一批。进入飞行前将原战场结点、原槽、盘面、投位和物理随机种子持久化。再次打开该结点完成同一次投放。成品安全点保留真实配方及碰撞回看。研磨台不发新碎片、符文、旧弹或研磨包。
 - 首包与付费包的自由投位仍可拖握柄。投放后只收真实握柄的拖动和释放，以固定物理步平滑倾角。恢复时重现每步已经生效的倾角，再从最后的未量化倾角和有效目标继续。当前指针位置、刷新页面的时间及点击继续都不参与飞行物理。
 - 从研磨台或付费比较返回原战场时，先把战场与确认结果写为 `combat_idle`。写入失败留在当前界面，不发阶段变化事件。写入成功才调用 `sys_resumeCombatCheckpoint()`，发布一次进入战斗的阶段变化。
-- 选新仅覆盖一个配方，作用于加工当轮及下一轮。用原槽或保留旧弹都结清这次借磨。第三轮恢复原配方。付费包比较使用基础配方，确认后结束临时覆盖。清屏留弹保留原有前置与容量截断，不把临时结果写成永久升级。
+- 借磨选新按原料身份更新本局基础配方和本轮该槽。之后每次补弹沿用已确认配方，直到再次换装。投后留旧也结清这次机会。三珠包按玩家最终选中的卡片装填。已换掉的槽退出本轮与后续补弹，保留的旧槽可延续本轮已经领到的清场留弹。全部留旧或取消时保持整匣原样。
+- 旧存档中仍在原两轮期限内的借磨结果随原槽转为本局配方。已过期的原槽沿用基础配方。迁移保留未发射的余量、已升级的单次留弹和未开的包。恢复 `combat_idle` 只激活存档里的剩余槽，重复的本轮开战回调不得重发弹药、取消连射或重置首发。
+- 本地诊断保留最近 32 次发射、换序、换装、补弹、读档和清空记录。正常弹尽推进敌方行动。正式局首发前意外空仓时按实际出战、已确认配方、可编译原料及已有合法续玩入口恢复。全部不可用时记录控制台错误并显示可复制报告，剪贴板拒绝时选中报告全文。正式发射前也核对当前队列。若有损坏槽，记录并移除它，按原顺序发射其余弹。若该轮已经出手且剩余槽全部损坏，只报一次错误；普通局与教学局均可复制，累计出手数不增加。专项回归使用 `node tests/validate_workshop_ammo_persistence.mjs`。
 - 同一已开战回合返回时复用 combat 安全恢复入口，保留现有敌人、回合、战斗序列和战场输入资格，无需重新执行回合初始化。
 - 战场的敌方快照保留异形敌人的占格数与掩码。运输敌占用 `3×2` 外框中的五格，将 `footprintCells: 5` 写入存档。读取时接受正整数及既有数组记录，`footprintMask` 仍须是二维数组。验证高回合续局时包含一只实际生成的运输敌，在暂停保存、首页继续和研磨返回后复核其形状与血量。

@@ -1,5 +1,6 @@
 import { INK, RAMPS } from './palette.js';
-import { getIcon, getAttributeIcon, ATTRIBUTE_STYLE } from './icons.js';
+import { ATTRIBUTE_STYLE } from './icons.js';
+import { ammoSprite } from './ammo_token.js';
 
 // Axial coordinates make the live round turn with the muzzle. The same metal profile
 // in the side feed ends at the bearing, while only the chamber opens toward the board.
@@ -24,16 +25,20 @@ const B=RAMPS.brass, S=RAMPS.slate;
 function jacket(g, axis, shot, a, b, r) {
     const {face,band,point}=axis;
     const at=n=>a+(b-a)*n;
-    const key=shot.entries[0]?.key;
-    const ramp=RAMPS[ATTRIBUTE_STYLE[key || 'damage']?.ramp || 'slate'];
+    const { kind, tier } = shot.appearance;
+    const ramp=RAMPS[ATTRIBUTE_STYLE[kind]?.ramp || 'slate'];
     face([[a,-r*.8],[at(.13),-r],[at(.68),-r],[b,0],[at(.68),r],[at(.13),r],[a,r*.8]], INK);
     face([[at(.04),-r*.72],[at(.18),-r*.85],[at(.65),-r*.85],[at(.92),0],[at(.64),r*.78],[at(.05),r*.7]],ramp[3]);
     face([[at(.10),-r*.62],[at(.6),-r*.7],[at(.85),0],[at(.56),-r*.15],[at(.12),-r*.15]],ramp.at(-2));
     band(a,at(.115),-r*.9,r*.9,B[4]);
     band(at(.025),at(.07),-r*.9,r*.9,B[6]);
-    const [cx,cy]=point(at(.44),0);
-    const icon=shot.fired.isMatryoshka?getIcon('nested','arcane'):key?getAttributeIcon(key):getIcon('hex','slate');
-    g.drawImage(icon,cx-4,cy-4);
+    for (let i=0; i<tier; i++) {
+        const pos = .14 + i*.09;
+        band(at(pos),at(pos+.036),-r*.78,-r*.22,ramp.at(-1));
+    }
+    const [cx,cy]=point(at(.50),0);
+    const token=ammoSprite(shot.appearance,Math.max(7,Math.min(19,Math.round(r*1.9))));
+    g.drawImage(token,cx-(token.width>>1),cy-(token.height>>1));
     if (shot.payloads.length) {
         const [ix,iy]=point(at(.65),0);
         g.fillStyle=B[6];g.fillRect(ix,iy,2,2);

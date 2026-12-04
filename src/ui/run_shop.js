@@ -2,7 +2,6 @@
  * run_shop.js - [v2] 局内商店
  *
  * 玩家用局内累计的符文碎片 (game.runFragments) 购买：
- *   - 钉盘组件（购买单个可拆装的组件实例）
  *   - 单个符文（按稀有度定价）
  *   - 模块槽位扩张（一次性 +1）
  *
@@ -19,7 +18,6 @@
 
 import { CONFIG, SKILL_DB } from '../config.js';
 import { RUNE_DB } from '../rune_config.js';
-import { MODULE_DEFS, addModuleComponentToInventory, getModuleMetaSummary } from '../pinboard_modules.js';
 import { pxIconHtml, runShopItemIconSpec } from '../pixel/icon_html.js';
 import { workshop_system } from './workshop_hud.js';
 import { applyRunShopResourcePurchase } from '../workshop_flow.js';
@@ -46,27 +44,9 @@ const SLOT_TYPE_META = {
     split:     { name: '解锁分裂槽',  icon: '☢️', desc: '加入「分裂」特殊槽到鉴池。' },
 };
 
-const MODULE_SHOWCASE_TAG = 'showcase';
-const MODULE_SHOWCASE_PRIORITY = 0.65;
-
 function takeRandom(pool) {
     if (!pool || pool.length === 0) return null;
     const idx = Math.floor(Math.random() * pool.length);
-    return pool.splice(idx, 1)[0];
-}
-
-function takeRandomByTag(pool, tag) {
-    if (!Array.isArray(pool) || pool.length === 0 || !tag) return null;
-    const candidates = [];
-    for (let i = 0; i < pool.length; i++) {
-        const def = pool[i];
-        if (!def) continue;
-        if (Array.isArray(def.tags) && def.tags.includes(tag)) {
-            candidates.push(i);
-        }
-    }
-    if (candidates.length === 0) return null;
-    const idx = candidates[Math.floor(Math.random() * candidates.length)];
     return pool.splice(idx, 1)[0];
 }
 
@@ -97,77 +77,12 @@ function createStarterBoostItem() {
     };
 }
 
-function getMarblePackContext(game) {
-    if (game._runShopReason === 'skip_relic') {
-        const pendingRewards = Array.isArray(game.pendingRoundStartRewards) ? game.pendingRoundStartRewards : [];
-        const rewardIndex = pendingRewards.findIndex(reward =>
-            reward && (reward.type === 'marble_pack' || reward.type === 'essence'));
-        if (rewardIndex >= 0) {
-            return {
-                rewardIndex,
-                detail: '用 3 枚杂色弹珠替换本次待领包，按原领奖顺序研磨。',
-                receipt: '已换成 3 枚杂色弹珠。',
-            };
-        }
-    } else if (game.phase === 'combat') {
-        return {
-            rewardIndex: -1,
-            detail: '先继续战斗，回合结束并领完奖励后按顺序研磨。',
-            receipt: '已收好 3 枚弹珠，继续本回合。',
-        };
-    } else if (game.phase === 'gathering') {
-        return {
-            rewardIndex: -1,
-            detail: '先完成当前操作，再在回合交接时按顺序研磨。',
-            receipt: '已收好 3 枚弹珠，继续当前操作。',
-        };
-    }
-    return {
-        rewardIndex: -1,
-        detail: '收好这包，回合交接时按顺序研磨。',
-        receipt: '已收好 3 枚弹珠。',
-    };
-}
-
-function createMixedMarblePackItem() {
-    const cfg = CONFIG.gameplay || {};
-    return {
-        kind: 'marble_pack',
-        packId: 'mixed',
-        name: '待加工弹珠包',
-        icon: '🔮',
-        desc: '3 枚杂色弹珠 · 仅本局',
-        price: cfg.runShopMixedMarblePackPrice || 18,
-        rarity: 'common',
-    };
-}
-
 /**
  * 生成商品列表
  */
 function generateInventory(game, count) {
     const cfg = CONFIG.gameplay || {};
-    const items = [createMixedMarblePackItem()];
-
-    // 1. 构筑组件：购买得到的是单个组件实例，不是无限使用的模板解锁。
-    const modulePool = Object.values(MODULE_DEFS).filter(d => d.price > 0 && !d.isAttrPin);
-    const addModuleItem = (preferShowcase = false) => {
-        let def = null;
-        if (preferShowcase) {
-            def = takeRandomByTag(modulePool, MODULE_SHOWCASE_TAG);
-        }
-        if (!def) def = takeRandom(modulePool);
-        if (!def) return false;
-        const meta = getModuleMetaSummary(def.id);
-        items.push({ kind: 'module', moduleId: def.id, name: def.name, icon: def.icon, desc: def.desc, meta, price: def.price, rarity: def.rarity });
-        return true;
-    };
-    if (items.length < count) {
-        const forceShowcase = modulePool.some(d => Array.isArray(d.tags) && d.tags.includes(MODULE_SHOWCASE_TAG));
-        addModuleItem(forceShowcase && Math.random() < MODULE_SHOWCASE_PRIORITY);
-    }
-
-    // 1.5 [技能来源扩展] 主动技能商品：出售 source:'shop' 的技能，每局每个技能仅售一次。
+    const items = [];
     const purchasedSkillSet = new Set(game.purchasedSkillIds || []);
     const skillPool = (SKILL_DB || []).filter(s => s && s.source === 'shop' && !purchasedSkillSet.has(s.id));
     const skillItem = takeRandom(skillPool);
@@ -209,7 +124,6 @@ function generateInventory(game, count) {
         const price = RUNE_PRICE_BY_RARITY[r.rarity] || 25;
         items.push({ kind: 'rune', runeId: r.id, element: r.element, name: r.name || r.id, icon: r.icon || '🔮', desc: r.desc || `${(CONFIG.ui.attributeDisplay[r.element] || {}).name || r.element}符文`, price, rarity: r.rarity });
     }
-    while (items.length < count && addModuleItem()) {}
 
     return items;
 }
@@ -230,7 +144,14 @@ function getRunShopVisitKey(game) {
     return game && game.round ? game.round : 0;
 }
 
+function isMerchantStock(item) {
+    return item && item.kind !== 'marble_pack' && item.kind !== 'module';
+}
+
 function ensureInventoryForCurrentVisit(game, count) {
+    if (Array.isArray(game.runShopInventory) && game.runShopInventory.some(item => !isMerchantStock(item))) {
+        game.runShopInventory = game.runShopInventory.filter(isMerchantStock);
+    }
     const visitKey = getRunShopVisitKey(game);
     const alreadyGenerated = game._runShopInventoryGeneratedForRound === visitKey;
     if (!Array.isArray(game.runShopInventory) || (game.runShopInventory.length === 0 && !alreadyGenerated)) {
@@ -500,19 +421,16 @@ export const run_shop = {
             const metaHtml = it.meta ? `<div style="font-size:9px;color:${rarityColor};line-height:1.35;text-transform:uppercase;">${it.meta}</div>` : '';
             // 读屏用文字（emoji 会被念成「水晶球」）；画面上的价格带局内碎片图标
             const priceLabel = (it.price || 0) <= 0 ? '免费' : `${it.price} 局内碎片`;
-            const isPack = it.kind === 'marble_pack';
-            const priceHtml = (isPack || !it.price) ? priceLabel : `${it.price} ${RUN_FRAGMENT_ICON}`;
-            const detail = isPack ? getMarblePackContext(this).detail : '';
-            const desc = isPack ? `3 枚杂色弹珠 · 仅本局<br>${detail}` : it.desc;
+            const priceHtml = it.price ? `${it.price} ${RUN_FRAGMENT_ICON}` : priceLabel;
             const disabledReason = canAfford ? '' : `还差 ${Math.max(0, it.price - fragments)} 碎片`;
-            return `<button type="button" data-item-id="${it.itemId}" data-item-idx="${i}" class="run-shop-item" ${canAfford ? '' : 'disabled'} aria-disabled="${canAfford ? 'false' : 'true'}" title="${canAfford ? `购买 ${it.name}` : disabledReason}" aria-label="${it.name}，${priceLabel}${detail ? `，3 枚杂色弹珠，仅本局。${detail}` : ''}${disabledReason ? `，${disabledReason}` : ''}" style="width:100%;text-align:left;color:inherit;cursor:${cursor};opacity:${opacity};background:rgba(30, 41, 59, 0.7);border:1px solid ${rarityColor};border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:6px;transition:all 0.15s;">
+            return `<button type="button" data-item-id="${it.itemId}" data-item-idx="${i}" class="run-shop-item" ${canAfford ? '' : 'disabled'} aria-disabled="${canAfford ? 'false' : 'true'}" title="${canAfford ? `购买 ${it.name}` : disabledReason}" aria-label="${it.name}，${priceLabel}${disabledReason ? `，${disabledReason}` : ''}" style="width:100%;text-align:left;color:inherit;cursor:${cursor};opacity:${opacity};background:rgba(30, 41, 59, 0.7);border:1px solid ${rarityColor};border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:6px;transition:all 0.15s;">
                 <div style="display:flex;align-items:center;justify-content:space-between;">
                     <div style="font-size:22px;">${pxIconHtml(runShopItemIconSpec(it), it.icon)}</div>
                     <div style="font-size:12px;font-weight:bold;color:${rarityColor};">${priceHtml}</div>
                 </div>
                 <div style="font-size:13px;font-weight:bold;">${it.name}</div>
                 ${metaHtml}
-                <div style="font-size:10px;color:#94a3b8;line-height:1.4;">${desc}</div>
+                <div style="font-size:10px;color:#94a3b8;line-height:1.4;">${it.desc}</div>
                 ${disabledReason ? `<div style="font-size:10px;color:#fca5a5;">${disabledReason}</div>` : ''}
             </button>`;
         }).join('');
@@ -523,9 +441,10 @@ export const run_shop = {
         overlay.innerHTML = `
             <div style="background: rgba(15, 23, 42, 0.96); border: 1px solid rgba(168, 85, 247, 0.4); border-radius: 12px; padding: 18px; max-width: 760px; width: 100%; max-height: 92vh; overflow: auto; display: flex; flex-direction: column; gap: 14px;">
                 <div style="display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid rgba(168, 85, 247, 0.3);padding-bottom:10px;">
-                    <div id="run-shop-dialog-title" style="font-size:18px;font-weight:bold;color:#c084fc;">局内商店</div>
+                    <div id="run-shop-dialog-title" style="font-size:18px;font-weight:bold;color:#c084fc;">局内商人</div>
                     <div style="font-size:13px;">持有: <span style="color:#fbbf24;font-weight:bold;">${fragments} ${RUN_FRAGMENT_ICON}</span></div>
                 </div>
+                <button id="run-shop-arcade-link" type="button" style="min-height:44px;color:#e2e8f0;">弹珠和钉盘在弹珠商店购买</button>
                 <div style="display:grid;grid-template-columns:repeat(auto-fill, minmax(160px, 1fr));gap:10px;">
                     ${itemsHtml || '<div style="color:#64748b;font-size:12px;">商店为空</div>'}
                 </div>
@@ -540,6 +459,10 @@ export const run_shop = {
             el.addEventListener('click', () => {
                 this.ui_buyRunShopItem(el.dataset.itemId, sessionId);
             });
+        });
+        const arcadeLink = overlay.querySelector('#run-shop-arcade-link');
+        arcadeLink?.addEventListener('click', () => {
+            if (this._runShopSession?.id === sessionId) this.ui_openMarbleShop?.({ returnFocus: arcadeLink });
         });
         const refreshBtn = overlay.querySelector('#run-shop-refresh-btn');
         if (refreshBtn && canRefresh) {
@@ -637,7 +560,7 @@ export const run_shop = {
             ? inventory.findIndex(item => item?.itemId === itemRef)
             : Number(itemRef);
         const it = inventory[idx];
-        if (!it || it._sold || this._runShopPurchaseInFlight) return false;
+        if (!isMerchantStock(it) || it._sold || this._runShopPurchaseInFlight) return false;
         if ((this.runFragments || 0) < it.price) {
             if (window.showToast) window.showToast('碎片不足');
             return false;
@@ -648,10 +571,7 @@ export const run_shop = {
         this._runShopPurchaseInFlight = it.itemId || `index:${idx}`;
         it._sold = true;
         const cfg = CONFIG.gameplay || {};
-        if (it.kind === 'module') {
-            this.ownedModuleComponents = addModuleComponentToInventory(this.ownedModuleComponents, it.moduleId);
-            if (window.showToast) window.showToast(`获得钉盘组件: ${it.name}`);
-        } else if (it.kind === 'slot_expand') {
+        if (it.kind === 'slot_expand') {
             const totalSlots = (cfg.moduleCols || 4) * (cfg.moduleRows || 3);
             this.unlockedModuleSlots = Math.min(totalSlots, (this.unlockedModuleSlots || cfg.moduleDefaultSlots || 3) + 1);
             if (window.showToast) window.showToast(`钉板槽位 +1（当前 ${this.unlockedModuleSlots}/${totalSlots}）`);
@@ -671,125 +591,6 @@ export const run_shop = {
             if (!this.purchasedSkillIds.includes(it.skillId)) this.purchasedSkillIds.push(it.skillId);
             if (typeof this.combat_recomputeActiveSkills === 'function') this.combat_recomputeActiveSkills();
             if (window.showToast) window.showToast(`习得技能: ${it.name}`);
-        } else if (it.kind === 'marble_pack') {
-            const packContext = getMarblePackContext(this);
-            const purchaseSnapshot = {
-                runFragments: this.runFragments || 0,
-                runShopInventory: JSON.parse(JSON.stringify(inventory)),
-                pendingWorkshopPacks: JSON.parse(JSON.stringify(this.pendingWorkshopPacks || [])),
-                pendingRoundStartRewards: JSON.parse(JSON.stringify(this.pendingRoundStartRewards || [])),
-                roundStartResolverTotalCount: this._roundStartResolverTotalCount || 0,
-            };
-            const rollbackPurchase = reason => {
-                this.runFragments = purchaseSnapshot.runFragments;
-                this.runShopInventory = purchaseSnapshot.runShopInventory;
-                this.pendingWorkshopPacks = purchaseSnapshot.pendingWorkshopPacks;
-                this.pendingRoundStartRewards = purchaseSnapshot.pendingRoundStartRewards;
-                this._roundStartResolverTotalCount = purchaseSnapshot.roundStartResolverTotalCount;
-                this._runShopPurchaseInFlight = null;
-                if (window.showToast) {
-                    window.showToast(reason || '购买未保存，碎片和货架已恢复。');
-                }
-                this.ui_renderRunShop();
-            };
-
-            this.runFragments -= it.price;
-            inventory.splice(idx, 1);
-            const purchasedPack = {
-                id: `purchase:${it.itemId}`,
-                packId: it.packId || 'mixed',
-                source: 'run_shop_purchase',
-                round: this.round || 1,
-                purchasedItemId: it.itemId,
-            };
-            const previousSuppressSave = this._workshopPurchaseEnqueueSuppressSave;
-            this._workshopPurchaseEnqueueSuppressSave = true;
-            let enqueued = null;
-            try {
-                enqueued = typeof this.workshop_enqueuePack === 'function'
-                    ? this.workshop_enqueuePack(purchasedPack)
-                    : null;
-            } finally {
-                this._workshopPurchaseEnqueueSuppressSave = previousSuppressSave;
-            }
-            if (!enqueued?.pack) {
-                rollbackPurchase('弹珠包未生成，碎片已退回。');
-                return false;
-            }
-            let replacementRewardId = null;
-            const queuedPackIndex = packContext.rewardIndex;
-            if (queuedPackIndex >= 0) {
-                const pendingRewards = this.pendingRoundStartRewards;
-                // Replace the existing reward position with the purchased contents.
-                const queuedPack = pendingRewards[queuedPackIndex];
-                replacementRewardId = queuedPack.id || purchasedPack.id;
-                pendingRewards[queuedPackIndex] = {
-                    ...queuedPack,
-                    id: replacementRewardId,
-                    type: 'marble_pack',
-                    packId: purchasedPack.packId,
-                    source: purchasedPack.source,
-                    purchasedItemId: purchasedPack.purchasedItemId,
-                    marbleTypes: enqueued.pack.marbleTypes.slice(),
-                    workshopPackId: enqueued.pack.id,
-                };
-                this.pendingWorkshopPacks = (this.pendingWorkshopPacks || [])
-                    .filter(pack => pack?.id !== enqueued.pack.id);
-            }
-
-            const purchaseId = `workshop-purchase:${purchasedPack.id}`;
-            let committed = null;
-            try {
-                committed = typeof this.sys_commitWorkshopPurchase === 'function'
-                    ? this.sys_commitWorkshopPurchase({
-                        id: purchaseId,
-                        type: 'workshop_marble_pack_purchase',
-                        itemId: purchasedPack.purchasedItemId,
-                        price: it.price,
-                        fragmentsBefore: purchaseSnapshot.runFragments,
-                        pack: enqueued.pack,
-                        inventoryAfter: this.runShopInventory,
-                        replacementRewardId,
-                    })
-                    // Isolated subsystem tests may bind run_shop without the
-                    // Game persistence owner. Production composition always
-                    // provides the journal method above.
-                    : { ok: true, legacySubsystemTest: true };
-            } catch (error) {
-                console.error('[RunShop] 商店购买事务写入失败:', error);
-            }
-            if (!committed?.ok
-                && !this.canvas
-                && ['missing', 'checkpoint_missing'].includes(committed?.reason)) {
-                // Preserve isolated subsystem contracts that bind run_shop
-                // without a browser Game/canvas. The production owner always
-                // has a canvas and therefore always requires a real checkpoint.
-                committed = { ok: true, legacySubsystemTest: true };
-            }
-            if (!committed?.ok) {
-                rollbackPurchase(committed?.reason === 'checkpoint_mismatch'
-                    ? '购买记录与当前战局不匹配，碎片和货架已恢复，请重试。'
-                    : '购买未写入安全检查点，碎片和货架已恢复。');
-                return false;
-            }
-
-            this._runShopPurchaseInFlight = null;
-            // Closing may resume a resolver callback, but the purchased pack is
-            // already fixed and persisted. This path never interrupts a live
-            // combat or gathering simulation.
-            const closed = this.ui_hideRunShop(replacementRewardId
-                ? { invokeOnClose: false, reason: 'marble_pack_purchase' }
-                : { reason: 'marble_pack_purchase' });
-            if (!closed) {
-                this.sys_discardWorkshopPurchase?.(purchaseId);
-                rollbackPurchase('商店未能安全关闭，碎片和货架已恢复。');
-                return false;
-            }
-            if (replacementRewardId && typeof this.sys_startRoundStartResolver === 'function') {
-                this.sys_startRoundStartResolver();
-            }
-            if (window.showToast) window.showToast(packContext.receipt);
-            return true;
         }
         this.runFragments -= it.price;
         // 售出后从商店列表移除

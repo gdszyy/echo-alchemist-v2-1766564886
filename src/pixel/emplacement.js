@@ -1,7 +1,7 @@
 import { RAMPS, INK, UI } from './palette.js';
-import { rect, img, label } from './hud_kit.js';
-import { getIcon, getAttributeIcon, ATTRIBUTE_STYLE } from './icons.js';
-import { getPixelTextCanvas } from './pixel_font.js';
+import { brassButton, rect, img, label } from './hud_kit.js';
+import { openCombatRunes } from './hud_hotspots.js';
+import { ATTRIBUTE_STYLE, getAttributeIcon } from './icons.js';
 import { canCycleCombatAmmo } from '../combat/ammo_magazine.js';
 import { readEmplacement, shotDescription } from '../combat/emplacement_load.js';
 import { drawFeed } from './emplacement_metal.js';
@@ -20,45 +20,29 @@ function plate(ctx, points, color) {
     ctx.fill();
 }
 
-function digits(g, value, x, y, color = UI.textMain) {
-    const canvas = getPixelTextCanvas(String(value), { font: '5x7', color, outline: null });
-    img(g, canvas, x, y);
-    return canvas.width;
-}
-
 function rivet(g, x, y) {
     rect(g, x, y, 3, 3, INK);
     rect(g, x, y, 2, 2, B[4]);
     rect(g, x, y, 1, 1, B[6]);
 }
 
+function gaugeLine(g, value, x, y, width, color, size) {
+    g.save();
+    g.font = `bold ${size}px sans-serif`;
+    g.fillStyle = color;
+    g.textBaseline = 'top';
+    g.fillText(value, x, y, width);
+    g.restore();
+}
+
 function shotGauge(g, x, y, w, shot, idle) {
     if (!shot) { label(g,idle,x,y+2,UI.textSub); return; }
-    const big = w>=53;
-    img(g,getIcon('sword','slate'),x,y+1);
-    const val=getPixelTextCanvas(String(shot.base ?? shot.power),{font:'5x7',color:UI.textMain,outline:null});
-    const zoom=big?2:1;
-    g.drawImage(val,x+10,y,val.width*zoom,val.height*zoom);
-    const start=x+12+val.width*zoom;
-    digits(g,`×${shot.count}`,start,y+(big?4:1),B[6]);
-    y+=big?5:0;
-    let at=x;
-    const attrs=shot.entries;
-    if (attrs.length<=1) {
-        const entry=attrs[0];
-        const title=entry?.name || (shot.fired.isMatryoshka?'套娃':'直击');
-        const width=label(g,title,x,y+9,entry ? RAMPS[ATTRIBUTE_STYLE[entry.key]?.ramp || 'slate'].at(-2) : UI.textSub,{size:9});
-        if(entry) digits(g,entry.value,x+width+1,y+11,UI.textMain);
-        return;
-    }
-    for (let i=0;i<attrs.length;i++) {
-        if (at + 15 > x + w - (i<attrs.length-1?6:0)) {
-            digits(g,'+',at,y+12,B[5]);
-            break;
-        }
-        img(g,getAttributeIcon(attrs[i].key),at,y+10);
-        at+=10+digits(g,attrs[i].value,at+9,y+11,UI.textMain)+2;
-    }
+    const entry = shot.entries.find(e => e.key === shot.appearance.kind) || shot.entries[0];
+    const tint = RAMPS[ATTRIBUTE_STYLE[shot.appearance.kind]?.ramp || 'slate'].at(-2);
+    gaugeLine(g,shot.compact.stats,x,y,w,UI.textMain,w >= 50 ? 12 : 10);
+    const glyph = w >= 57 && entry ? 10 : 0;
+    if (glyph) img(g,getAttributeIcon(entry.key),x,y+13);
+    gaugeLine(g,shot.compact.trait,x+glyph,y+13,w-glyph,tint,9);
 }
 
 export function skillDockStart(width) { return Math.round(width*0.735); }
@@ -97,7 +81,8 @@ export function paintEmplacement(g, game, bx, by) {
     const cycle=readChamberCycle(game,performance.now());
     const mouth={x:fx,y:fy};
     const keepWaiting=cycle?.fromCore && cycle.waiting?.raw===load.next?.raw;
-    drawFeed(g,mouth,feedEnd,cycle ? (keepWaiting ? cycle.waiting : null) : load.next,scale,cycle?.progress || 0);
+    const onRail = load.live ? load.current : load.next;
+    drawFeed(g,mouth,feedEnd,cycle ? (keepWaiting ? cycle.waiting : null) : onRail,scale,cycle?.progress || 0);
     const nextX=left+4, rightX=railX+4;
     const nextY=Math.min(floor-25,by+13), currentY=Math.min(by-10,floor-27);
     const nextW=Math.max(35,gx-nextX-7), curW=Math.max(26,end-rightX-2);
@@ -105,44 +90,75 @@ export function paintEmplacement(g, game, bx, by) {
     const lipHeight = Math.max(6, Math.round(9 * scale)) + 4;
     const railTop = fy - lipHeight - Math.ceil(Math.abs(feedEnd.y - fy) * 0.03);
     const captionY = railTop - 17;
-    rect(g, nextX - 2, captionY - 1, 40, 15, S[1]);
-    label(g, '下一发', nextX, captionY, UI.textMain);
+    rect(g, nextX - 2, captionY - 1, Math.min(nextW,73), 15, S[1]);
+    const nextLabel = onRail?.count > 1 ? `下一发 · 连${onRail.count}` : '下一发';
+    gaugeLine(g,nextLabel,nextX,captionY,nextW,UI.textMain,10);
     const waiting=cycle && cycle.progress<.8 ? (cycle.fromCore ? cycle.waiting : cycle.progress<.36 ? cycle.incoming : null) : load.next;
     const chambered=cycle && cycle.progress<.86 ? (cycle.progress<.24 ? cycle.outgoing : null) : load.current;
-    label(g,cycle?'换弹中':load.state,rightX,currentY-15,B[6]);
-    shotGauge(g,nextX,nextY,nextW,waiting,cycle?'送弹':load.current?'无候弹':'空');
-    shotGauge(g,rightX,currentY,curW,chambered,cycle?'开膛':'空膛');
+    const shown = load.live || chambered;
+    const stateLabel = cycle ? '换弹中' : load.live ? '飞行中' : load.state;
+    const burst = shown?.count > 1 ? ` · 连${shown.count}` : '';
+    gaugeLine(g,stateLabel+burst,rightX,currentY-15,curW,B[6],10);
+    shotGauge(g,nextX,nextY,nextW,load.live ? load.current : waiting,cycle?'送弹':load.current?'无候弹':'空');
+    shotGauge(g,rightX,currentY,curW,shown,cycle?'开膛':'空膛');
     const canCycle=canCycleCombatAmmo(game);
-    const handleX=gx-32;
-    label(g,canCycle?'换弹':(!load.next&&load.current?'末发':''),handleX,nextY+2,canCycle?B[6]:UI.textSub);
+    const handleX=gx-23;
+    label(g,canCycle?'换弹':(!load.next&&load.current&&!load.live?'末发':''),handleX,nextY+13,canCycle?B[6]:UI.textSub,{size:9});
     const hitY=Math.max(top,fy-6);
     const holes=load.sockets.holes || [];
     const text=holes.filter(h=>h.count).map(h=>
         `${h.def?.name || h.id}，装有${h.count}枚，${h.active?'参与已激活词条':'计入属性共鸣层数'}`).join('。');
     const rotateName=load.rotationTarget && load.current?.payloads[0]===load.rotationTarget
         ? '轮换后，原先的第一枚内芯入膛' : '轮换后，仓内第二枚入膛';
-    const socketLeft=bx-rim.half-5, socketRight=bx+rim.half+5;
-    const socketTop=Math.min(gy-5,H-minTouch);
-    const glassTop=Math.min(hitY,socketTop-minTouch);
-    const rightEdge=Math.min(end-minTouch,socketRight);
-    hot.push({id:'cycleAmmo',x:left,y:hitY,w:socketLeft-left,h:H-hitY,disabled:!canCycle,
-        label:`换弹，${canCycle?rotateName:'此刻无法轮换'}。候弹轨：${shotDescription(load.next)}。仓内 ${load.remaining} 枚`,
+    const displayWidth = game._displayWidth || W;
+    const artPerCssX = W / displayWidth;
+    const artPerCssY = H / (game._displayHeight || H);
+    const gapX = Math.ceil(4 * artPerCssX);
+    const gapY = Math.ceil(4 * artPerCssY);
+    const runeCenter = Math.round(W / 2);
+    const widthForRightNeighbor = 2 * (end - runeCenter - Math.ceil(44 * artPerCssX) - gapX);
+    // Resize stores displayWidth rounded to the nearest CSS pixel.
+    const minRuneWidth = Math.ceil(56 * W / Math.max(1, displayWidth - 0.5));
+    const runeWidth = Math.max(minRuneWidth,
+        Math.round(Math.min(72 * artPerCssX, widthForRightNeighbor)));
+    const runeHeight = Math.ceil(44 * artPerCssY);
+    const runeLeft = runeCenter - Math.floor(runeWidth / 2);
+    const runeRight = runeLeft + runeWidth;
+    const runeTop = H - Math.ceil(8 * artPerCssY) - runeHeight;
+    const glassBottom = runeTop - gapY;
+    const glassTop = Math.max(0, Math.min(hitY, glassBottom - runeHeight));
+    const rightEdge = runeRight + gapX;
+    hot.push({id:'cycleAmmo',x:left,y:hitY,w:runeLeft-gapX-left,h:H-hitY,disabled:!canCycle,
+        label:`换弹，${canCycle?rotateName:'此刻无法轮换'}。候弹轨：${shotDescription(onRail)}。仓内 ${load.remaining} 枚`,
         action:()=>game.ui_cycleCombatAmmo()});
-    hot.push({id:'chamber',x:rightEdge,y:glassTop,w:end-rightEdge,h:H-glassTop,
-        label:`${load.state}，${shotDescription(load.current)}。查看炮膛`,action:()=>openLoadInspection(game)});
-    if (!document.body.classList.contains('pc-mode')) {
-        label(g, '符文', bx, H - 14, B[6], { align: 'center', outline: true });
+    hot.push({id:'chamber',x:rightEdge,y:glassTop,w:Math.max(0,end-rightEdge),h:H-glassTop,
+        label:`${stateLabel}，${shotDescription(shown)}。查看炮膛`,action:()=>openLoadInspection(game)});
+    let runePlate = null;
+    if (game.phase === 'combat') {
+        const width = Math.min(runeWidth, Math.round(52 * artPerCssX));
+        const height = Math.round(26 * artPerCssY);
+        const top = runeTop + Math.floor((runeHeight - height) / 2);
+        runePlate = { center: runeCenter, top, width, height };
     }
-    hot.push({id:'runes',x:socketLeft,y:socketTop,w:socketRight-socketLeft,h:H-socketTop,
-        label:'炼金台，配置符文。'+(text || '尚未镶嵌符文'),action:()=>game.ui_openRuneLauncher()});
-    hot.push({id:'chamberGlass',x:socketLeft,y:glassTop,w:rightEdge-socketLeft,h:socketTop-glassTop,
+    hot.push({id:'runes',x:runeLeft,y:runeTop,w:runeWidth,h:runeHeight,
+        label:'炼金台，配置符文。'+(text || '尚未镶嵌符文'), action: event => openCombatRunes(game, event)});
+    hot.push({id:'chamberGlass',x:runeLeft,y:glassTop,w:runeWidth,h:glassBottom-glassTop,
         label:'查看炮膛，'+shotDescription(load.current),action:()=>openLoadInspection(game)});
-    frameByGame.set(game,hot);
-    return {load,rim,holes,cycle,mouth,feedEnd,scale};
+    frameByGame.set(game,hot.filter(({ w, h }) => w > 0 && h > 0));
+    return {load,rim,holes,cycle,mouth,feedEnd,scale,runePlate};
 }
 
 export function paintMountedSockets(g,head) {
     drawMountingRim(g,head.rim,head.holes);
+}
+
+export function paintRuneEntry(g, head) {
+    if (!head.runePlate) return;
+    // @perf-impact: fixed brass plate and text, with no particle or effect allocation.
+    const { center, top, width, height } = head.runePlate;
+    brassButton(g, center - Math.floor(width / 2), top, width, height, 'normal');
+    label(g, '符文', center, top + Math.floor(height / 2), B[6],
+        { align: 'center', baseline: 'middle' });
 }
 
 export function getEmplacementHotspots(game) { return frameByGame.get(game) || []; }

@@ -16,6 +16,7 @@
  * - Task 2.2: 从 entities.js 中提取
  */
 import { CONFIG } from '../config.js';
+import { readEnemyRelicCarrier } from '../loot_system.js';
 import { DEFENSE_CONTACT_TIMING } from '../data/defense_contact_timing.js';
 import { Vec2, lerp, lerpColor } from '../utils/math_utils.js';
 import { Particle, BurnEffect, ElectrocuteEffect, VenomEffect, WindMarkEffect, BounceArcEffect, ScatterBurstEffect, EchoRippleEffect } from '../effects/particles.js';
@@ -26,7 +27,7 @@ import { createSpriteRenderer } from '../render/sprite_renderer.js'; // [Phase 5
 import { resolveDynamicEnemyOverlayPaths, resolveEnemyVisualAsset } from '../data/enemy_visual_assets.js';
 import { getBossVulnerabilityOverlayPath, resolveBossVulnerabilityStateId } from '../data/boss_vulnerability_assets.js';
 import { isPixelArtMode } from '../render/art_mode.js';
-import { pxDrawEnemy } from '../pixel/enemy_render.js';
+import { pxDrawEnemy, getEnemyContactFrame } from '../pixel/enemy_render.js';
 import { showEnemyTransfer } from '../pixel/enemy_links.js';
 import { drawEnemyHealingFeedback } from '../render/enemy_healing_feedback.js';
 import { recordEnemyHealing, rememberFrostSeamSource, frostSeamSource, tickEnemyHealing } from '../combat/enemy_healing.js';
@@ -328,7 +329,9 @@ const _TEXTURE_SEED_BUCKETS = 16;
 
 // ==================== Enemy 类 ====================
 class Enemy {
-    constructor(x, y, width, height, hp, maxHp = hp, type = 'normal', affixes = []) {
+    constructor(x, y, width, height, hp, maxHp = hp, type = 'normal', affixes = [], combatHost = null) {
+        this.combatHost = combatHost;
+        const random = combatHost?.combatRandom || Math.random;
         this.pos = new Vec2(x, y); 
         this.width = width; 
         this.height = height;
@@ -376,7 +379,7 @@ class Enemy {
         this.venomStacks = 0;
 
         // 视觉种子
-        this.visualSeed = Math.random(); 
+        this.visualSeed = random();
 
         // === E1: 静态倾斜角度（一次性预计算，不在 update/draw 中重算）===
         // 普通敌人：最大 ±2.5°（弧度约 ±0.044），elite ±1.5°，boss 不倾斜
@@ -424,7 +427,7 @@ class Enemy {
         for(let i=0; i<crackCount; i++) {
             const points = [];
             // 1. 随机起点 (在边界上)
-            const angle = Math.random() * Math.PI * 2;
+            const angle = random() * Math.PI * 2;
             // 半径略小于宽的一半，保证在身体内部
             const startDist = (width/2) * 0.8; 
             const start = new Vec2(Math.cos(angle) * startDist, Math.sin(angle) * startDist);
@@ -432,7 +435,7 @@ class Enemy {
             
             // 2. 随机终点 (在对面)
             // 角度偏移 120~240度，保证裂纹是横穿的
-            const endAngle = angle + Math.PI + (Math.random() - 0.5); 
+            const endAngle = angle + Math.PI + (random() - 0.5);
             const endDist = (width/2) * 0.8;
             const end = new Vec2(Math.cos(endAngle) * endDist, Math.sin(endAngle) * endDist);
             
@@ -446,7 +449,7 @@ class Enemy {
                 const lerpY = start.y + (end.y - start.y) * t;
                 
                 // 垂直于路径方向的随机扰动
-                const jitter = (Math.random() - 0.5) * (width * 0.4); 
+                const jitter = (random() - 0.5) * (width * 0.4);
                 
                 points.push(new Vec2(lerpX + jitter, lerpY + jitter));
             }
@@ -566,7 +569,7 @@ class Enemy {
         // === Layer 1.5: 预计算底层纹理 (OffscreenCanvas) ===
         // 基于 visualSeed 一次性生成静态纹理，每帧仅执行一次 drawImage
         this._textureCanvas = null;
-        this._initTexture(width, height);
+        if (!combatHost?.suppressCombatEffects) this._initTexture(width, height);
 
         // === [Phase 5B Task 5.B3] SpriteRenderer 初始化 ===
         // bossType 在构造时可能尚未赋值，由 spawn_system.js 调用 initSprite() 完成
@@ -831,9 +834,9 @@ class Enemy {
 
     update(timeScale, game) {
         if (!this.active) return;
+        if (this.bossType === 'devourer') this._ensureDevourerBodyCollisionShape();
         tickEnemyHealing(this, game, timeScale);
         this._tickExplosionKnockback(timeScale);
-        if (this.bossType === 'devourer') this._ensureDevourerBodyCollisionShape();
 
         // === [Phase 5B Task 5.B3] SpriteRenderer 动画状态更新 ===
         if (this._spriteRenderer) {
@@ -1966,7 +1969,7 @@ class Enemy {
             showEnemyTransfer(game, this, target, 'shock');
             const damage = Math.max(1, Math.floor(cfg.teslaShockDamage || 1));
             if (typeof target.takeDamage === 'function') {
-                const result = target.takeDamage(damage, { config: { lightning: 1, _teslaShock: true }, pos: this.pos }, true);
+                const result = target.takeDamage(damage, { config: { lightning: 1, _teslaShock: true }, pos: this.pos }, true, { enemyAttack: true });
                 if (game && typeof game.combat_recordDamage === 'function') {
                     game.combat_recordDamage(result?.hpDamage ?? result?.actualDamage ?? damage, 'lightning', 'boss');
                 }
@@ -3458,7 +3461,7 @@ class Enemy {
                      this.hp += absorbHp;
                      victim.affixes.forEach(af => { if (!this.affixes.includes(af)) this.affixes.push(af); });
                      showEnemyTransfer(game, victim, this, 'devour');
-                     const damageResult = victim.takeDamage(99999);
+                     const damageResult = victim.takeDamage(99999, null, false, { enemyAttack: true });
                      if (damageResult.killed) game.spawn_addScore(absorbMax);
                      game.spawn_createFloatingText(this.pos.x, this.pos.y - 40, '吞噬', '#ef4444');
                      game.spawn_createParticle(victim.pos.x, victim.pos.y, '#ef4444', 'mist');
@@ -3713,7 +3716,7 @@ class Enemy {
                         if (!this.affixes.includes(af)) this.affixes.push(af);
                     });
                     showEnemyTransfer(game, victim, this, 'devour');
-                    const damageResult = victim.takeDamage(99999);
+                    const damageResult = victim.takeDamage(99999, null, false, { enemyAttack: true });
                     if (damageResult.killed) game.spawn_addScore(absorbMax);
                     game.spawn_createFloatingText(this.pos.x, this.pos.y - 40, "DEVOUR!", "#ef4444");
                     game.spawn_createParticle(victim.pos.x, victim.pos.y, '#ef4444', 'mist'); 
@@ -4136,7 +4139,7 @@ class Enemy {
                 if (victim) {
                     const shieldGain = Math.max(1, (victim.shieldCharges || 0) + 1);
                     const heal = Math.max(1, Math.ceil(victim.maxHp * 0.5));
-                    victim.takeDamage(99999);
+                    victim.takeDamage(99999, null, false, { enemyAttack: true });
                     const hpBefore = this.hp;
                     this.hp = Math.min(this.maxHp, this.hp + heal);
                     recordEnemyHealing(game, this, this, hpBefore, heal, 'digest');
@@ -7481,7 +7484,7 @@ class Enemy {
         // === Layer 6.8: 遗物标记敌人专属金边 (Relic Reward Border) ===
         // @perf-impact: 遗物金边使用 shadowBlur + createRadialGradient + 流光描边，已通过 rewardHaloEnabled/rewardRuneCount/rewardCrystalCount 三档门控。
         // [V3] 奖励敌人当前只承载 relic；旧 chaos/pure 字段不再进入视觉标记入口。
-        const _effectiveRewardType = this.rewardType !== undefined ? this.rewardType : this._pendingRewardType;
+        const _effectiveRewardType = readEnemyRelicCarrier(this) ? 'relic' : null;
         if (_effectiveRewardType === 'relic' && this.actionPhase === 'idle') {
             const _relicFrameW = this.width || w;
             const _relicFrameH = this.height || h;
@@ -8622,7 +8625,8 @@ class Enemy {
      * @param {object|null} source - 伤害来源 (通常是 projectile 或带有 pos 的对象)
      */
     // @section:damage_shield_check - 护盾吸收与穿透判断
-    takeDamage(amount, source = null, bypassShield = false) {
+    takeDamage(amount, source = null, bypassShield = false, { enemyAttack = false } = {}) {
+        const wasAlive = this.active && this.hp > 0;
         let actualDamage = amount;
         this._blockedPierceThisHit = false;
         this._applyPhaseShieldInitialBonus();
@@ -8651,6 +8655,7 @@ class Enemy {
             };
         };
 
+        const game = this.combatHost ?? globalThis.game;
         const gameRef = typeof game !== 'undefined' ? game : null;
         if (!bypassShield && actualDamage > 0 && typeof this._viridisApplyCounterHit === 'function') {
             this._viridisApplyCounterHit(source, gameRef);
@@ -8997,7 +9002,7 @@ class Enemy {
             
             // --- [B1] 词缀差异化受击粒子 ---
             // 根据主导词缀（affixes[0] 或优先级最高）选择不同粒子组合，增强打击感
-            if (this.affixes && this.affixes.length > 0) {
+            if (!this.combatHost?.suppressCombatEffects && this.affixes?.length > 0) {
                 // 优先级：高反制词条 > shield/haste > regen/clone/devour > jump
                 const dominantAffix = (() => {
                     const priority = ['carrier', 'overloadReactor', 'siegeBreaker', 'energyArmor', 'phaseShield', 'livingArmor', 'armorSpore', 'lowDamageImmune', 'deflectShell', 'berserk', 'radiantAegis', 'shield', 'haste', 'regen', 'clone', 'devour', 'jump'];
@@ -9104,7 +9109,7 @@ class Enemy {
             // --- [B1 END] ---
         }
         // 5. 返回详细结果
-        const killed = this.hp <= 0;
+        const killed = wasAlive && this.hp <= 0;
         if (killed) {
             this.active = false;
             // [ElementEffects] 死亡时销毁所有持续元素特效（燃烧/电弧/毒液/风场），释放 PixiJS 资源
@@ -9166,6 +9171,11 @@ class Enemy {
                 }, 133);
             }
             // --- [B2 END] ---
+            if (enemyAttack && this.type !== 'boss') {
+                this._roundStartRewardQueued = true;
+            } else {
+                gameRef?.sys_dispatchEnemyDeathLoot?.(this);
+            }
         }
 
         return makeDamageResult(actualDamage, { killed });
@@ -11952,6 +11962,10 @@ class Enemy {
             }
         }
         ctx.restore();
+    }
+
+    getProjectileContactFrame() {
+        return isPixelArtMode() ? getEnemyContactFrame(this) : null;
     }
 
     /**

@@ -1,6 +1,6 @@
 # src\ui\workshop_hud.js 函数索引
 
-> 自动生成于 2026-12-04 | 总行数: 708 | 函数数: 30 | 语言: javascript
+> 自动生成于 2026-12-04 | 总行数: 756 | 函数数: 31 | 语言: javascript
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 ## 函数列表
@@ -28,12 +28,13 @@
 | workshop_deferAndContinue | method | `workshop_deferAndContinue()` |  |
 | workshop_selectLaunchX | method | `workshop_selectLaunchX(x, guide = null)` |  |
 | workshop_finishAimSelection | method | `workshop_finishAimSelection()` |  |
+| workshop_skipInitialRevealAndLaunch | method | `workshop_skipInitialRevealAndLaunch()` |  |
 | workshop_requestLaunch | method | `workshop_requestLaunch()` |  |
 | workshop_markSettled | method | `workshop_markSettled()` |  |
 | workshop_confirmEmplace | method | `workshop_confirmEmplace()` |  |
 | workshop_openEditor | method | `workshop_openEditor()` |  |
 | workshop_syncEditorAvailability | method | `workshop_syncEditorAvailability()` |  |
-| workshop_isInteractionLocked | method | `workshop_isInteractionLocked()` |  |
+| workshop_isInteractionLocked | method | `workshop_isInteractionLocked({ allowInitialReveal = false } = {})` |  |
 | workshop_drawLaunchMarker | method | `workshop_drawLaunchMarker(ctx = this.ctx)` |  |
 | workshop_hideHud | method | `workshop_hideHud()` |  |
 | workshop_handleAction | method | `workshop_handleAction(action)` |  |

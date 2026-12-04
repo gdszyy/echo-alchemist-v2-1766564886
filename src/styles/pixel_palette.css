@@ -38,6 +38,7 @@ html.art-pixel .hover\:bg-cyan-900\/20:hover { background-color: rgba(6,64,79,0.
 html.art-pixel .hover\:bg-cyan-900\/60:hover { background-color: rgba(6,64,79,0.6) !important; }
 html.art-pixel .bg-cyan-950\/50 { background-color: rgba(3,32,42,0.5) !important; }
 html.art-pixel .bg-cyan-950\/80 { background-color: rgba(3,32,42,0.8) !important; }
+html.art-pixel .bg-emerald-400 { background-color: #2bb28e !important; }
 html.art-pixel .bg-emerald-500\/20 { background-color: rgba(22,128,106,0.2) !important; }
 html.art-pixel .bg-emerald-600 { background-color: #16806a !important; }
 html.art-pixel .hover\:bg-emerald-600\/80:hover { background-color: rgba(22,128,106,0.8) !important; }

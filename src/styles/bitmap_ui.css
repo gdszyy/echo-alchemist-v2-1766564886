@@ -4835,3 +4835,51 @@ body.pc-mode #combat-bottom-dock #damage-stats-btn {
         height: 32px !important;
     }
 }
+
+/* Give the bitmap readout its own lane; legacy saves can place row one at y=38. */
+html.art-bitmap body:has(#phase-combat.active-phase) #game-container {
+    --bitmap-combat-field-width: min(100vw, calc((100dvh - 44px) * 9 / 16), 480px);
+    box-sizing: border-box;
+    width: var(--bitmap-combat-field-width);
+    height: calc(var(--bitmap-combat-field-width) * 16 / 9 + 44px);
+    aspect-ratio: auto;
+    padding-top: 44px;
+    overflow: clip;
+}
+
+html.art-bitmap body.regrind-mobile:has(#phase-combat.active-phase) #game-container {
+    --bitmap-combat-field-width: min(
+        calc(100vw - var(--combat-safe-left) - var(--combat-safe-right)),
+        calc((100dvh - var(--regrind-toolbar-height) - var(--combat-safe-bottom) - 44px) * 9 / 16),
+        480px
+    );
+    width: var(--bitmap-combat-field-width);
+}
+
+html.art-bitmap #unified-top-bar.is-combat {
+    height: 44px !important;
+    min-height: 44px !important;
+    padding-block: 0 !important;
+}
+
+html.art-bitmap .run-shop-status-dock.is-combat-top {
+    top: 0;
+    height: 44px;
+    padding-block: 0;
+}
+
+html.art-bitmap .regrind-toolbar [data-regrind-command="merchant"] {
+    display: none;
+}
+
+html.art-bitmap #combat-bottom-dock > .combat-rune-base {
+    position: absolute !important;
+    inset: auto auto 8px 50% !important;
+    z-index: 55;
+    transform: translateX(-50%) !important;
+    width: clamp(56px, 16vw, 72px) !important;
+    min-width: 56px !important;
+    height: 44px !important;
+    min-height: 44px !important;
+    border-radius: 0 !important;
+}

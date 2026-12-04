@@ -1,4 +1,7 @@
 import { applyFiringModifiers, applyBeamModifiers } from './combat/emplacement_recipe.js';
+import { recordAmmo } from './combat/ammo_diagnostics.js';
+import { prepareAmmoForShot } from './combat/ammo_magazine.js';
+import { continuousBeamTiming } from './combat/projectile_recipe.js';
 import { 
     META_SHOP_CONFIG, ATTRIBUTES_FOR_SHOP, setDeepValue, CONFIG, RELIC_DB, SKILL_DB, POTION_SPELL_DB
 } from './config.js';
@@ -20,6 +23,7 @@ import { eventBus, EVENT_TYPES } from './event_bus.js';
 import { sb as _sb } from './utils/perf.js';
 import { DamageCalc } from './combat/damage_calc.js';
 import { CollisionSystem } from './combat/collision.js';
+import { getLaserBeamWidth } from './combat/collision_shapes.js';
 import { getUiBitmap, DEFENSE_ICON_MAP } from './bitmap_icons.js';
 import { normalizePotionNode, validatePotionSpellTree } from './potion_nesting.js';
 import { drawPotionOrb, drawPotionTower, drawWindCircle, drawWindBlade, drawStormCore } from './pixel/spell_entities.js';
@@ -2273,20 +2277,22 @@ export const combat_system = {
     combat_flyingSword_addSon(x, y, mother, level, config, delay = 0) {
         if (this.sonSwords.length >= 80) return;
         if (isNaN(x) || isNaN(y)) return;
-        const sword = new SonSword(x, y, mother, level, config, delay);
+        const combatHost = this.suppressCombatEffects ? this : null;
+        const random = this.combatRandom || Math.random;
+        const sword = new SonSword(x, y, mother, level, config, delay, combatHost);
         
         // [修复] 子剑继承母剑的飞行方向，并加上小随机偏移
         if (mother && mother.vel) {
             // 获取母剑的单位方向向量
             const motherDir = mother.vel.norm();
             // 加上小随机偏移，避免子剑完全重叠
-            const randomOffset = new Vec2(Math.random()-0.5, Math.random()-0.5).mult(2);
+            const randomOffset = new Vec2(random()-0.5, random()-0.5).mult(2);
             sword.vel = motherDir.mult(8).add(randomOffset);
             // 设置初始角度
             sword.angle = Math.atan2(sword.vel.y, sword.vel.x);
         } else {
             // 如果没有母剑，使用随机方向
-            sword.vel = new Vec2(Math.random()-0.5, Math.random()-0.5).mult(5);
+            sword.vel = new Vec2(random()-0.5, random()-0.5).mult(5);
             sword.angle = Math.atan2(sword.vel.y, sword.vel.x);
         }
         
@@ -3620,6 +3626,8 @@ export const combat_system = {
     // @section:damage_pre_calc - 伤害前置计算：基础值、暴击、穿透
     combat_damageEnemy(enemy, projectile, damageOverride = null) {
         if (!enemy || !enemy.active) return null;
+        const random = this.combatRandom || Math.random;
+        const showEffects = !this.suppressCombatEffects;
         // --- [修复]：如果是光球/伪造子弹，补齐 chainHistory 防止报措 ---
         if (!projectile.chainHistory) projectile.chainHistory = [];
 
@@ -3664,6 +3672,7 @@ export const combat_system = {
             projectile.piercesLeft !== undefined &&
             projectile.piercesLeft < config.pierce;
         const spawnPrimaryHitImpact = () => {
+            if (!showEffects) return;
         // 根据子弹属性决定打击特效
         // 根据子弹属性决定打击特效
         if (config.cryo > 0) {
@@ -3674,7 +3683,7 @@ export const combat_system = {
             const shardCount = 1 + Math.floor(config.cryo /3); 
             for(let i=0; i<shardCount; i++) {
                 // 颜色：随机在 青色 和 白色 之间跳动
-                const color = Math.random() > 0.5 ? '#cffafe' : '#ffffff';
+                const color = random() > 0.5 ? '#cffafe' : '#ffffff';
                 const shard = new Particle(hitX, hitY, color, 'shard');
                 // [限制] 冰刺受风属性压制
                 this.spawn_pushParticleWithLimit(shard);
@@ -3684,8 +3693,8 @@ export const combat_system = {
             const mistCount = 3 + Math.floor(config.cryo / 2);
             for(let i=0; i<mistCount; i++) {
                 // 随机分布在击中点周围
-                const mx = hitX + (Math.random()-0.5) * 20;
-                const my = hitY + (Math.random()-0.5) * 20;
+                const mx = hitX + (random()-0.5) * 20;
+                const my = hitY + (random()-0.5) * 20;
                 // 颜色传 null 即可，Mist 模式内部处理了颜色
                 const mist = new Particle(mx, my, null, 'mist');
                 // 初始给一个向外的扩散速度
@@ -3730,8 +3739,8 @@ export const combat_system = {
                 const p = this.spawn_createParticle(hitX, hitY, i % 2 ? '#fecaca' : '#fca5a5', 'spark');
                 if (p && p.vel) {
                     const side = i % 2 === 0 ? 1 : -1;
-                    const forward = (0.7 + Math.random() * 1.0) * (0.75 + pierceDamageScale * 0.4);
-                    const lift = (1.3 + Math.random() * 1.1) * side * (0.8 + pierceDamageScale * 0.35);
+                    const forward = (0.7 + random() * 1.0) * (0.75 + pierceDamageScale * 0.4);
+                    const lift = (1.3 + random() * 1.1) * side * (0.8 + pierceDamageScale * 0.35);
                     p.vel.x = Math.cos(pierceAngle) * forward + normalX * lift;
                     p.vel.y = Math.sin(pierceAngle) * forward + normalY * lift;
                     p.size *= 0.45 + pierceDamageScale * 0.25;
@@ -3838,16 +3847,16 @@ export const combat_system = {
                 const chainCount = projectile.chainHistory.length;
                 enemy.applyTemp(effectiveLightning + chainCount / 3);
                 // 三阶共鸣：闪电链可对同一目标二次触发
-                if (allowDoubleChain && Math.random() < 0.5) {
+                if (allowDoubleChain && random() < 0.5) {
                     this.combat_lightning_triggerChain(enemy, lightningDmgWithMult, [...projectile.chainHistory], effectiveLightning, shotId, chainChanceBonus, false, config);
                 }
             }
             // 标记本回合被闪电命中（供元素聚变使用）
             enemy._lightningHitThisRound = true;
             // [ElectrocuteEffect] 闪电命中时附加/刷新持续电弧视觉特效
-            if (enemy._electrocuteEffect) {
+            if (showEffects && enemy._electrocuteEffect) {
                 enemy._electrocuteEffect.refresh();
-            } else {
+            } else if (showEffects) {
                 enemy._electrocuteEffect = new ElectrocuteEffect(enemy);
             }
             if (typeof enemy._isTeslaConductor === 'function' && enemy._isTeslaConductor() && typeof enemy._applyTeslaConductorCharge === 'function') {
@@ -3907,7 +3916,7 @@ export const combat_system = {
             }
         }
         // --- [元素视觉特效] 风元素命中 → WindMarkEffect ---
-        if ((config.wind || 0) > 0) {
+        if (showEffects && (config.wind || 0) > 0) {
             const windLevel = config.wind;
             if (enemy._windMarkEffect) {
                 enemy._windMarkEffect.refresh(windLevel);
@@ -3920,7 +3929,7 @@ export const combat_system = {
         let isCrit = false;
         const critChance = config._critChance || 0;
         const critDamage = config._critDamage || 1.0;
-        if (critChance > 0 && Math.random() < critChance) {
+        if (critChance > 0 && random() < critChance) {
             isCrit = true;
             dmg = dmg * critDamage;
         }
@@ -3934,21 +3943,21 @@ export const combat_system = {
             if (stacks > 0 && typeof enemy.applyVenom === 'function') {
                 enemy.applyVenom(stacks);
                 // [元素视觉特效] 毒液命中 → VenomEffect 持续滴液
-                if (enemy._venomEffect) {
+                if (showEffects && enemy._venomEffect) {
                     enemy._venomEffect.addStacks(stacks);
-                } else {
+                } else if (showEffects) {
                     enemy._venomEffect = new VenomEffect(enemy, stacks);
                 }
                 if (this.spawn_createFloatingText) {
                     this.spawn_createFloatingText(hitX, hitY - 14, `☠️+${stacks}`, '#84cc16');
                 }
                 // @perf-impact: 命中毒素粒子爆发 - 已通过 venomLimit 预算门控
-                if (typeof this.spawn_createParticle === 'function') {
+                if (showEffects && typeof this.spawn_createParticle === 'function') {
                     const _vBurst = Math.min(4, 1 + stacks);
                     for (let _vi = 0; _vi < _vBurst; _vi++) {
                         this.spawn_createParticle(
-                            hitX + (Math.random() - 0.5) * 8,
-                            hitY + (Math.random() - 0.5) * 8,
+                            hitX + (random() - 0.5) * 8,
+                            hitY + (random() - 0.5) * 8,
                             '#4ade80', 'venom'
                         );
                     }
@@ -4070,7 +4079,7 @@ export const combat_system = {
         // 沿用 Phase 1 ElectrocuteEffect 模式：命中追加，update/draw/清理由 enemy.js 生命周期统一管理。
         // @perf-impact: PixiJS 优先单 Graphics 批绘 / Canvas 2D 回退；各自上限 3-4 并发实例、0.6-0.8s 自动消散；
         //               三阶增强（双螺旋/星闪/回声定位）经共鸣参数门控，未达三阶不触发额外绘制。
-        if (enemy && enemy.active && !enemy.dead) {
+        if (showEffects && enemy && enemy.active && !enemy.dead) {
             // — 弹跳动能弧线（Phase 2.7）：弹射命中追加绿色弧线 + 绿色 +1 计数 —
             if (isBounceHit) {
                 const _bRes = this.activeElementResonances && this.activeElementResonances['bounce'];
@@ -4111,7 +4120,7 @@ export const combat_system = {
                 // tempDamageRatio：剑光范围内的敌人额外升温（baseDamage * tempDamageRatio）
                 const tempDamageRatio = (flameSwordFx.params && flameSwordFx.params.tempDamageRatio) || 0;
                 const slashRadius = (flameSwordFx.params && flameSwordFx.params.radius) || 110;
-                if (Math.random() < triggerChance) {
+                if (random() < triggerChance) {
                     // 复用穿透剑光的 AOE 形态：在命中位置生成一道剑光，对范围内所有敌人造成火属性伤害
                     const slashDmg = Math.max(1, Math.ceil(config.damage * damageRatio));
                     const tempAmount = config.damage * tempDamageRatio;
@@ -4127,8 +4136,8 @@ export const combat_system = {
                         }
                     });
                     // 视觉表现：剑光 + 火星 + 浮动文字
-                    const slashAngle = Math.random() * Math.PI * 2;
-                    this.spawn_pushParticleWithLimit(new SlashAnim(hitX, hitY, slashAngle, 0.9, '#f97316'));
+                    const slashAngle = random() * Math.PI * 2;
+                    if (showEffects) this.spawn_pushParticleWithLimit(new SlashAnim(hitX, hitY, slashAngle, 0.9, '#f97316'));
                     for (let i = 0; i < 6; i++) {
                         this.spawn_createParticle(hitX, hitY, '#f97316', 'spark');
                     }
@@ -4146,7 +4155,7 @@ export const combat_system = {
                 const triggerChance = (lightningShieldFx.params && lightningShieldFx.params.triggerChance) || 0;
                 const damageRatio = (lightningShieldFx.params && lightningShieldFx.params.damageRatio) || 0.20;
                 const shockStacks = (lightningShieldFx.params && lightningShieldFx.params.shockStacks) || 1;
-                if (Math.random() < triggerChance) {
+                if (random() < triggerChance) {
                     // 静电场 AOE 伤害：直接对范围内所有敌人造成伤害，不依赖风系锚点机制
                     const staticDmg = Math.ceil(config.damage * damageRatio);
                     const STATIC_FIELD_RADIUS = 100; // 静电场 AOE 范围（像素）
@@ -4178,7 +4187,7 @@ export const combat_system = {
                             }
                             // LightningBolt 视觉特效：从命中点到每个受影响敌人
                             // [自适应性能] 闪电特效数量上限
-                            if (this.lightningBolts.length < CONFIG.performance[this.perfQualityLevel || 'high'].lightningLimit) {
+                            if (showEffects && this.lightningBolts.length < CONFIG.performance[this.perfQualityLevel || 'high'].lightningLimit) {
                                 this.lightningBolts.push(new LightningBolt(hitX, hitY, ne.pos.x, ne.pos.y));
                             }
                             // [加强] 静电场击中后 100% 触发闪电链（chainChanceBonus = 1 强制 p>=1）
@@ -4189,7 +4198,7 @@ export const combat_system = {
                         }
                     });
                     this.spawn_createFloatingText(hitX, hitY - 20, '⚡静电场!', '#c084fc');
-                    try { audio.playLightning(); } catch(e2) {}
+                    try { if (showEffects) audio.playLightning(); } catch(e2) {}
                 }
             }
         }
@@ -4202,7 +4211,7 @@ export const combat_system = {
                 const triggerChance = (sonSwordSummonFx.params && sonSwordSummonFx.params.triggerChance) || 0.07;
                 const swordLevel = (sonSwordSummonFx.params && sonSwordSummonFx.params.swordLevel) || 3;
                 const damageMultiplier = (sonSwordSummonFx.params && sonSwordSummonFx.params.damageMultiplier) || 1.0;
-                if (Math.random() < triggerChance) {
+                if (random() < triggerChance) {
                     // 子飞剑继承弹珠属性（火/冰/雷），遵循原有规则；伤害按词条等级倍率缩放
                     const swordConfig = {
                         damage: Math.max(1, Math.ceil(config.damage * damageMultiplier)),
@@ -4232,7 +4241,7 @@ export const combat_system = {
                     this.combat_flyingSword_assignTarget(enemy);
                     // 视觉特效：在炮台口生成蓝色剑光 + 在命中点保留浮动文字提示
                     const launchAngle = Math.atan2(hitY - cannonY, hitX - cannonX);
-                    this.spawn_pushParticleWithLimit(new SlashAnim(cannonX, cannonY, launchAngle, 0.5, '#0ea5e9'));
+                    if (showEffects) this.spawn_pushParticleWithLimit(new SlashAnim(cannonX, cannonY, launchAngle, 0.5, '#0ea5e9'));
                     this.spawn_createParticle(cannonX, cannonY, '#0ea5e9', 'spark');
                     this.spawn_createFloatingText(hitX, hitY - 20, '⚔召剑!', '#0ea5e9');
                 }
@@ -4276,7 +4285,7 @@ export const combat_system = {
         }
 
         // 事件总线广播伤害事件
-        eventBus.emit(EVENT_TYPES.COMBAT_DAMAGE_DEALT, {
+        if (showEffects) eventBus.emit(EVENT_TYPES.COMBAT_DAMAGE_DEALT, {
             enemy: enemy,
             amount: actualDmg,
             type: damageType,
@@ -4348,7 +4357,7 @@ export const combat_system = {
                 explodeChance = Math.min(pyroCfg.maxExplodeChance, explodeChance); // 最高限制
             }
 
-            if (explodeChance > 0 && this.ownedRelics && this.ownedRelics.includes('ember_fuse') && Math.random() < explodeChance) {
+            if (explodeChance > 0 && this.ownedRelics && this.ownedRelics.includes('ember_fuse') && random() < explodeChance) {
                 
                 // A. 计算消耗量
                 const consumedHeat = enemy.temp * pyroCfg.heatConsumptionRate;
@@ -4363,7 +4372,7 @@ export const combat_system = {
                     // --- 1. 视觉特效 (冲击爆破) ---
                     this.spawn_createShockwave(enemy.pos.x, enemy.pos.y, '#f97316'); // 橙色冲击波
                     this.spawn_createImpactBlast(enemy.pos.x, enemy.pos.y, '#fdba74');
-                    audio.playExplosion();
+                    if (showEffects) audio.playExplosion();
                     this.combat_applyExplosionKnockback(enemy.pos.x, enemy.pos.y, pyroCfg.radius, 10);
 
                     // --- 2. 核心伤害 (对当前敌人) ---
@@ -4460,7 +4469,7 @@ export const combat_system = {
             // 2. [修复] 移除黄色光圈冲击波，改为对敌人施加更大幅度的震动
             enemy.hitTimer = Math.max(enemy.hitTimer, 28); // 暴击震动：hitTimer=28，震动幅度最大 14px（普通为 5px）
         }
-        audio.playEnemyHit(hitType);
+        if (showEffects) audio.playEnemyHit(hitType);
 
         // --- [新增] 剑痕共鸣机制 (Stuck Sword Resonance) ---
         if (!killed && enemy.stuckSwords && enemy.stuckSwords.length > 0) {
@@ -4507,7 +4516,7 @@ export const combat_system = {
 // @section:damage_kill_check - 击杀判断与掉落物/经验触发
 
                     // 3. [修复] 视觉特效：斩击动画，使用元素属性颜色
-                    const angle = Math.random() * Math.PI * 2;
+                    const angle = random() * Math.PI * 2;
                     // 根据元素属性决定斩击颜色，优先级：雷 > 火/冰
                     let slashColor = '#0ea5e9'; // 默认飞剑颜色
                     if (sword.config.lightning > 0) slashColor = '#c084fc'; // 雷属性
@@ -4515,7 +4524,7 @@ export const combat_system = {
                     else if (sword.config.cryo > 0) slashColor = '#06b6d4'; // 冰属性
                     
                     // [限制] SlashAnim 受全局粒子上限约束
-                    this.spawn_pushParticleWithLimit(new SlashAnim(sword.pos.x, sword.pos.y, angle, 0.35, slashColor));
+                    if (showEffects) this.spawn_pushParticleWithLimit(new SlashAnim(sword.pos.x, sword.pos.y, angle, 0.35, slashColor));
                     this.spawn_createParticle(sword.pos.x, sword.pos.y, slashColor, 'spark');
                 }
             });
@@ -4525,7 +4534,7 @@ export const combat_system = {
 
         // 克隆词缀逻辑: 如果敌人被伤害且有 'clone' 词缀，有概率生成克隆
         
-        if (!killed && enemy.affixes.includes('clone') && Math.random() < afx.cloneChanceHit) {
+        if (!killed && enemy.affixes.includes('clone') && random() < afx.cloneChanceHit) {
              // ... (复制你原来的 clone 生成代码) ...
              const cloneHp = Math.max(1, Math.floor(enemy.maxHp * 0.2));
              const w = this.enemyWidth;
@@ -4534,7 +4543,7 @@ export const combat_system = {
              const validCols = [];
              for(let r = 0; r < 3; r++) { for(let c = 0; c < CONFIG.enemyCols; c++) { validCols.push({x: c*w+w/2, y: 80+r*50}); }} // 简单示意
              if (validCols.length > 0) {
-                 const pos = validCols[Math.floor(Math.random() * validCols.length)];
+                 const pos = validCols[Math.floor(random() * validCols.length)];
                  this.spores.push(new CloneSpore(enemy.pos.x, enemy.pos.y, pos.x, pos.y, () => {
                     const clone = new Enemy(pos.x, pos.y, w, this.enemyHeight, cloneHp, cloneHp);
                     clone.affixes = [];
@@ -4589,7 +4598,7 @@ export const combat_system = {
             });
 
             // 播放音效
-            audio.playExplosion();
+            if (showEffects) audio.playExplosion();
             this.combat_applyExplosionKnockback(projectile.pos.x, projectile.pos.y, explosionRadius, 12);
 
             // --- 3. 造成范围伤害与效果 ---
@@ -4612,7 +4621,7 @@ export const combat_system = {
                     if (aoeResult.killed) {
                         this.spawn_addScore(other.maxHp, other);
                         // One resolved kill, same statistics/charge/reward route as a direct hit.
-                        eventBus.emit(EVENT_TYPES.COMBAT_ENEMY_KILLED, {
+                        if (showEffects) eventBus.emit(EVENT_TYPES.COMBAT_ENEMY_KILLED, {
                             enemy: other, maxHp: other.maxHp, shotId,
                             damageSource: 'explosive',
                         });
@@ -4624,7 +4633,7 @@ export const combat_system = {
                         // 范围冰冻效果稍弱 (0.5倍)
                         other.applyTemp(-CONFIG.balance.cryoAmount * config.cryo * 0.5);
                         // 视觉反馈：给被波及的敌人也冒一点冷气
-                        if (Math.random() < 0.3) this.spawn_createParticle(other.pos.x, other.pos.y, '#a5f3fc', 'smoke');
+                        if (random() < 0.3) this.spawn_createParticle(other.pos.x, other.pos.y, '#a5f3fc', 'smoke');
                     }
                     if (config.pyro > 0) {
                         other.applyTemp(CONFIG.balance.pyroAmount * config.pyro * 0.5);
@@ -4642,6 +4651,8 @@ export const combat_system = {
     // @perf-impact: 冰霜新星击杀复用现有死亡特效与遗物粒子预算，仅在击杀时触发。
     combat_finalizeEnemyKill(enemy, hpDamage, shotId = null, isRelicChainKill = false) {
         // 调用者持有本次伤害的致命结果。此处只处理死亡后的结算。
+        if (enemy._combatKillFinalized) return;
+        enemy._combatKillFinalized = true;
         this.spawn_addScore(enemy.maxHp, enemy);
 
         // [打击感] 击杀震动：伤害越高震幅越大，按敌人类型分级加成
@@ -4777,48 +4788,7 @@ export const combat_system = {
                 }
             }
         }
-        if (enemy.type === 'boss') {
-            // 广播 Boss 被击杀事件
-            eventBus.emit(EVENT_TYPES.BOSS_DEFEATED, {
-                boss: enemy,
-                bossId: enemy.bossType,
-                bossName: enemy.bossName,
-                round: this.round
-            });
-
-            // [新增] Boss 死亡丰厚掉落：必定掉落 3 个符文
-            // 读取当前 Boss 的主题权重配置（如果有）
-            const bossThemeWeights = (enemy.bossConfig && enemy.bossConfig.themeWeights)
-                ? enemy.bossConfig.themeWeights
-                : {};
-
-            // @section:kill_rune_rewards - 符文掉落结算
-
-            // 掉落 1：必定 Lv2 + 主题权重（主题符文）
-            const drop1 = loot_calcRuneDrop(this, { forcedLevel: 2, themeWeights: bossThemeWeights });
-            if (drop1.runeId) {
-                const loot1 = new RuneLoot(enemy.pos.x - 20, enemy.pos.y, drop1.runeId);
-                loot1.level = drop1.level;
-                this.runeLootItems.push(loot1);
-            }
-
-            // 掉落 2：20% 概率 Lv2，否则 Lv1（智能掉落）
-            const forcedLevel2 = Math.random() < 0.20 ? 2 : 1;
-            const drop2 = loot_calcRuneDrop(this, { forcedLevel: forcedLevel2 });
-            if (drop2.runeId) {
-                const loot2 = new RuneLoot(enemy.pos.x, enemy.pos.y, drop2.runeId);
-                loot2.level = drop2.level;
-                this.runeLootItems.push(loot2);
-            }
-
-            // 掉落 3：标准掉落（无 overrideOptions）
-            const drop3 = loot_calcRuneDrop(this);
-            if (drop3.runeId) {
-                const loot3 = new RuneLoot(enemy.pos.x + 20, enemy.pos.y, drop3.runeId);
-                loot3.level = drop3.level;
-                this.runeLootItems.push(loot3);
-            }
-        } else {
+        if (enemy.type !== 'boss') {
             // 普通敌人：[符文掉落] 三因子动态掉落率公式
             // 因子1：基础掉落率（随回合数线性增长，上限 40%）
             const BaseDropRate = Math.min(0.05 + (this.round / 10) * 0.05, 0.40);
@@ -4878,7 +4848,7 @@ export const combat_system = {
      */
     // @section:fire_ammo_selection - 弹药选择与配方读取
     combat_fireNextShot(vel, origin = null) {
-        if (this.ammoQueue.length === 0) return;
+        if (!prepareAmmoForShot(this)) return;
         
         // 标记首发子弹
         if (this._roundFirstShotId === null) {
@@ -4886,15 +4856,16 @@ export const combat_system = {
         }
 
         // [修复] 递归提取套娃配方，并确保使用深拷贝防止后续逻辑修改原始配方
-        const pullNext = () => {
+        const pullNext = (nested = false) => {
             if (this.ammoQueue.length === 0) return null;
             let r = this.ammoQueue.shift();
+            recordAmmo(this, 'fire', nested ? 'nested-payload' : 'chambered-shot', r._workshopCarry ? 'clear-carry' : 'chamber', [r]);
             // 深拷贝配方对象，防止引用污染（structuredClone 比 JSON 字符串往返快 2-5 倍且无字符串中间产物）
             const recipeCopy = (typeof structuredClone === 'function')
                 ? structuredClone(r)
                 : JSON.parse(JSON.stringify(r));
             if (recipeCopy.isMatryoshka) {
-                const nextR = pullNext();
+                const nextR = pullNext(true);
                 if (nextR) recipeCopy.nestedPayload = nextR;
             }
             return recipeCopy;
@@ -4992,6 +4963,8 @@ export const combat_system = {
      */
     // @section:laser_ray_cast - 激光射线投射与穿透检测
     combat_laser_fire(startX, startY, vel, recipe, shotId = null, isTickFire = false) {
+        const random = this.combatRandom || Math.random;
+        const showEffects = !this.suppressCombatEffects;
         // 持续照射的计时伤害不是一次新的玩家射击。
         const chargeShotId = isTickFire ? null : shotId;
         // [统计] 激光是即时的，手动增加计数并在完成后减少
@@ -5011,10 +4984,8 @@ export const combat_system = {
         if (CONFIG.debug) console.log(`[LASER_FIRE] 调用 isTickFire=${isTickFire} _continuousLaserFiring=${this._continuousLaserFiring} irradiationFx=${!!irradiationFx} recipe.multicast=${recipe.multicast} elapsedFrames=${this._continuousLaserState ? this._continuousLaserState.elapsedFrames : 'N/A'}`);
         if ((irradiationFx || blazingBeamFxForLaser) && !this._continuousLaserFiring) {
             this._continuousLaserFiring = true;
-            const multicastCount = (recipe._originalMulticast !== undefined ? recipe._originalMulticast : (recipe.multicast || 0));
-            const tickInterval = Math.round(0.1 * 60); // 0.1s = 6帧
-            const totalDuration = Math.max(tickInterval, multicastCount * tickInterval);
-            if (CONFIG.debug) console.log(`[LASER_FIRE] 状态机启动: multicastCount=${multicastCount} tickInterval=${tickInterval} totalDuration=${totalDuration}帧(${(totalDuration/60).toFixed(2)}s)`);
+            const { interval: tickInterval, frames: totalDuration } = continuousBeamTiming(recipe);
+            if (CONFIG.debug) console.log(`[LASER_FIRE] 状态机启动: tickInterval=${tickInterval} totalDuration=${totalDuration}帧`);
             this._continuousLaserState = {
                 startX, startY, vel, recipe,
                 tickFrames: 0,
@@ -5033,13 +5004,12 @@ export const combat_system = {
             const numeric = Number(value);
             return Number.isFinite(numeric) ? numeric : fallback;
         };
-        const laserLevel = Math.max(0, toFiniteNumber(recipe.laser, recipe.isLaser ? 1 : 0));
         const pierceLevel = Math.max(0, toFiniteNumber(recipe.pierce, 0));
         // [射程] 基础 500 * 1.35 + 每层穿透 250 (决定光线能跑多远)
         const maxLen = (500 * 1.35) + (pierceLevel * 250) + (CONFIG.gameplay.laserLengthBonus || 0);
 
         // [粗细] 基础 3px + 每层激光 4px + 爆破加成 (决定光线视觉宽度)
-        const mainWidth = 3 + (laserLevel * 4) + (recipe.explosive ? 10 : 0);
+        const mainWidth = getLaserBeamWidth(recipe);
 
         // [颜色] 优先级：爆破 > 元素 > 默认蓝
         let color = '#0ea5e9';
@@ -5084,7 +5054,7 @@ export const combat_system = {
             // 单条射线的射线追踪循环
             while (remainLen > 0) {
                 // A. 寻找最近的反射面（墙壁或护盾敌人）
-                const hitResult = this.combat_laser_castRay(currPos, currDir, remainLen);
+                const hitResult = this.combat_laser_castRay(currPos, currDir, remainLen, width / 2);
 
                 // B. 结算这一段路径
                 const segmentLen = hitResult.dist;
@@ -5140,28 +5110,27 @@ export const combat_system = {
                     bouncesLeft--;
 
                     if (hitResult.hitType === 'wall') {
-                        audio.playHit('bounce');
+                        if (showEffects) audio.playHit('bounce');
                         this.spawn_createParticle(nextPos.x, nextPos.y, color, 'spark');
                     } else if (hitResult.hitType === 'shield') {
-                        this.combat_damageEnemy(hitResult.enemy, { config: taskRecipe, pos: nextPos, isCopy: false, chargeShotId: skipDmg ? null : chargeShotId });
-                        audio.playHit('bounce');
+                        if (showEffects) audio.playHit('bounce');
                         this.spawn_createParticle(nextPos.x, nextPos.y, '#3b82f6', 'spark');
                     } else if (hitResult.hitType === 'prism') {
-                        // [V2 prism] 折光棱柱：分束折射，命中伤害按 prismLaserDeflect 衰减
-                        const deflect = (CONFIG.balance.affixes && CONFIG.balance.affixes.prismLaserDeflect) || 0.5;
-                        const reducedRecipe = Object.assign({}, taskRecipe, { damage: (taskRecipe.damage || 0) * deflect });
-                        this.combat_damageEnemy(hitResult.enemy, { config: reducedRecipe, pos: nextPos, isCopy: false, chargeShotId: skipDmg ? null : chargeShotId });
-                        audio.playHit('bounce');
+                        // The incoming segment already settled damage on this reflecting surface.
+                        if (showEffects) audio.playHit('bounce');
                         // 折光七色粒子
                         const prismCols = ['#ef4444', '#22c55e', '#3b82f6', '#a855f7', '#facc15'];
                         for (let i = 0; i < 4; i++) {
-                            this.spawn_createParticle(nextPos.x, nextPos.y, prismCols[Math.floor(Math.random() * prismCols.length)], 'spark');
+                            this.spawn_createParticle(nextPos.x, nextPos.y, prismCols[Math.floor(random() * prismCols.length)], 'spark');
                         }
                     }
 
                     // 镜面反射方向
                     if (hitResult.normal === 'x') currDir = new Vec2(-currDir.x, currDir.y);
-                    else currDir = new Vec2(currDir.x, -currDir.y);
+                    else if (hitResult.normal === 'y') currDir = new Vec2(currDir.x, -currDir.y);
+                    else currDir = currDir.sub(hitResult.normal.mult(2 * currDir.dot(hitResult.normal))).norm();
+                    // Advance off the surface before testing the next segment at the reflected angle.
+                    currPos = nextPos.add(currDir.mult(0.01));
                 }
             }
 
@@ -5187,6 +5156,10 @@ export const combat_system = {
         for (const beam of beamsToRender) {
             // 折射光线颜色略微偏绿（混入 bounce 属性的绿色），主射线保持原色
             const beamColor = beam.isMain ? color : this._laser_blendRefractionColor(color);
+            if (!showEffects) {
+                this.combat_onLaserBeam?.(beam.points, beam.width, beamColor);
+                continue;
+            }
             const laserBeam = new LaserBeam(beam.points, beam.width, beamColor, isContinuousMode);
             const pushed = this.spawn_pushParticleWithLimit(laserBeam);
             // [修复] 只有成功加入粒子池的 beam 才注册到 newBeams，避免粒子池满时注册无效引用
@@ -5206,7 +5179,7 @@ export const combat_system = {
         }
 
         // @section:laser_audio - 激光束发射音效（sawtooth，频率随宽度反比：越粗越低沉，100~800Hz）
-        audio.playTone(Math.max(100, 800 - mainWidth * 20), 'sawtooth', 0.15, 0.2 + mainWidth * 0.01);
+        if (showEffects) audio.playTone(Math.max(100, 800 - mainWidth * 20), 'sawtooth', 0.15, 0.2 + mainWidth * 0.01);
         // [照射词条] 持续照射模式下，isVisualEffectActive 由状态机维持，不在此清除
         // [修复] 非持续模式改用帧计数淡出，避免 setTimeout 在回合切换后仍然执行
         if (!this._continuousLaserFiring) {
@@ -5249,6 +5222,7 @@ export const combat_system = {
      * @param {number} chainDepth - 当前链深度，仅用于安全限制，避免极端递归
      */
     combat_triggerFrostNova(centerPos, sourceConfig, novaParams, probMult = 1.0, chainDepth = 0) {
+        const random = this.combatRandom || Math.random;
         if (!centerPos || !novaParams) return;
         if (chainDepth > 8) return; // 安全上限，防止极端情况下无限递归
 
@@ -5286,7 +5260,7 @@ export const combat_system = {
             // 按敌人当前冻结概率进行链式触发；每次链式调用概率倍率减半
             const freezeChancePct = Math.min(100, Math.abs(ne.temp || 0)) / 2; // 0~50（百分比）
             const chainProb = (freezeChancePct / 100) * probMult;
-            if (chainProb > 0 && Math.random() < chainProb) {
+            if (chainProb > 0 && random() < chainProb) {
                 chainPositions.push(new Vec2(ne.pos.x, ne.pos.y));
             }
         });
@@ -5303,6 +5277,7 @@ export const combat_system = {
 
     // --- [修复] 剑刃风暴定期更新逻辑 ---
     combat_bladeStorm_update(timeScale) {
+        const random = this.combatRandom || Math.random;
         const bladeStormFx = this.activeRunewordEffects && this.activeRunewordEffects['blade_storm'];
         if (!bladeStormFx) { this._bladeStorm_killVortex(); this._bladeStormLingerTimer = null; return; }
 
@@ -5362,8 +5337,8 @@ export const combat_system = {
                     // [修复] 去掉伤害跳字，改为纯视觉特效
 
                     // === 敌人受击斩击光效（SlashEffect 梭形光束） ===
-                    const slashAngle = Math.random() * Math.PI * 2;
-                    const slashLen = 40 + Math.random() * 20;
+                    const slashAngle = random() * Math.PI * 2;
+                    const slashLen = 40 + random() * 20;
                     this.spawn_pushParticleWithLimit(new SlashEffect(e.pos.x, e.pos.y, slashAngle, slashLen, STORM_COLOR));
 
                     // === 剑痕残留（短暂消逝的斜线刀痕） ===
@@ -5375,7 +5350,7 @@ export const combat_system = {
 
             // 触发时在风暴中心额外加一道斩击光效（无论是否命中敌人）
             if (hitAny) {
-                const angle = Math.random() * Math.PI * 2;
+                const angle = random() * Math.PI * 2;
                 this.spawn_pushParticleWithLimit(new SlashAnim(cx, cy, angle, 0.4, STORM_COLOR));
             }
         }

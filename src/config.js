@@ -1678,6 +1678,12 @@ function describeMarbleAffinity(type) {
     return `立即获得 ${getRelicGiftFragments()} 局内碎片。提高${name}弹珠出现的概率。${assimilation}`;
 }
 
+const RELIC_ECHO_RULE = Object.freeze({
+    threshold: 6,
+    bonus: 2,
+    attributes: Object.freeze(['cryo', 'pyro', 'lightning', 'laser', 'overcharge', 'wind', 'damage']),
+});
+
 const RELIC_DB = [
     { 
     id: 'gigantism_relic', 
@@ -1697,7 +1703,7 @@ const RELIC_DB = [
     { id: 'stars_shines', name: '群星闪烁', icon: '✨', desc: describeMarbleAffinity('resonance'), rarity: 'rare', effect: 'unlock_marble', marbleType: 'resonance', boost: 8, maxStacks: 1 },
     { id: 'optical_lens', name: '聚焦透镜', icon: '🔭', desc: describeMarbleAffinity('laser'), rarity: 'legendary', effect: 'unlock_marble', marbleType: 'laser', boost: 10, maxStacks: 1 },
     //  1. 粉色钉子遗物
-    { id: 'pink_slime', name: '粉红凝胶', icon: '💗', desc: '收集阶段：出现 3 个高弹性粉色钉子 (可叠加)。', rarity: 'common', effect: 'pink_peg_up', maxStacks: 5},
+    { id: 'pink_slime', name: '粉红凝胶', icon: '💗', desc: '每次研磨随机染粉 3 次，可能选中同一钉；碰中粉钉改变弹跳，不保证增加成品强度。可叠加。', rarity: 'common', effect: 'pink_peg_up', maxStacks: 5},
 
     //  2. 战斗底部反弹墙（诅咒：每次墙体接触最多消耗 1 层反弹/穿透，但不吞子弹）
     { id: 'energy_shield', name: '力场护盾', icon: '🛡️', desc: '战斗阶段：底部边界可反弹子弹。但子弹每次触碰墙体（左/右/顶/底）最多消耗一层反弹或穿透；若已无耐久，仍按普通墙体反弹，不会被墙吞没。', rarity: 'cursed', effect: 'combat_wall' ,maxStacks: 1},
@@ -1727,7 +1733,7 @@ const RELIC_DB = [
     //  物理套装遗物
     { id: 'tactical_kit_pierce', name: '穿透补给', icon: '↗', desc: describeMarbleAffinity('pierce'), rarity: 'legendary', effect: 'unlock_marble', marbleType: 'pierce', boost: 5, maxStacks: 1 },
     { id: 'tactical_kit_scatter', name: '散射补给', icon: '🔱', desc: describeMarbleAffinity('scatter'), rarity: 'legendary', effect: 'unlock_marble', marbleType: 'scatter', boost: 5, maxStacks: 1 },
-    { id: 'tactical_kit_damage', name: '增幅补给', icon: '⚔️', desc: describeMarbleAffinity('damage'), rarity: 'common', effect: 'unlock_marble', marbleType: 'damage', boost: 5, maxStacks: 1, recommended: true, tags: ['伤害核心', '新手友好'], recommendTip: '碎片可在局内商店购买杂色弹珠包。' },
+    { id: 'tactical_kit_damage', name: '增幅补给', icon: '⚔️', desc: describeMarbleAffinity('damage'), rarity: 'common', effect: 'unlock_marble', marbleType: 'damage', boost: 5, maxStacks: 1, recommended: true, tags: ['伤害核心', '新手友好'], recommendTip: '18 局内碎片可在弹珠商店抽三颗，再上钉盘研磨。' },
 
     { id: 'explosive_ammo', name: '高爆火药', icon: '🧨', desc: describeMarbleAffinity('explosive'), rarity: 'rare', effect: 'unlock_marble', marbleType: 'explosive', boost: 10, maxStacks: 1 },
     { id: 'prism_shard', name: '七彩棱镜', icon: '🌈', desc: describeMarbleAffinity('rainbow'), rarity: 'legendary', effect: 'unlock_marble', marbleType: 'rainbow', boost: 5, maxStacks: 1 },
@@ -1951,7 +1957,7 @@ const RELIC_DB = [
         id: 'opening_salvo',
         name: '开幕齐射管',
         icon: '📯',
-        desc: '战斗阶段：每回合第一颗发射的子弹伤害 +25%；若该子弹可连射，则额外获得 +2 连射。',
+        desc: '每回合首发伤害 +25%，普通弹另加 2 连射；风属性与飞剑不追加连射。可先换弹，把强弹排在首发。',
         rarity: 'epic',
         effect: 'opening_salvo',
         maxStacks: 1,
@@ -1985,7 +1991,7 @@ const RELIC_DB = [
         id: 'mirror_magazine',
         name: '镜像弹夹',
         icon: '🪞',
-        desc: '获得后立刻将本回合弹药队列中伤害最高的子弹复制一份，加入队列末尾。',
+        desc: '本轮弹匣有空槽时，复制一发综合属性最高的剩余弹到末尾。只增加本轮可发数，不增加三槽上限。',
         rarity: 'rare',
         effect: 'mirror_magazine',
         maxStacks: 2
@@ -2003,12 +2009,12 @@ const RELIC_DB = [
         tags: ['持续伤害', '回合奖励'],
         recommendTip: '每回合自动削血，触发越久，击杀后的末日回响越多！'
     },
-    // 余韵回响：触发钉板时，单一属性收集到 10 层以上时，额外再收集 1 层
+    // 余韵回响：新成品最强单项到6加2，一颗一次，并列元素优先。
     {
         id: 'echo_reverberation',
         name: '余韵回响',
         icon: '🔔',
-        desc: '触发钉板时，若单一属性收集到 10 层以上，自动额外再收集 1 层（每种属性每次钉板仅触发一次）。',
+        desc: '新研磨成品的最强合格属性达到 6，只给该项 +2，每颗一次。并列按冰、火、雷、激光、超载、风、基础伤害取前者；不追补旧弹。',
         rarity: 'rare',
         effect: 'echo_reverberation',
         maxStacks: 1
@@ -2018,7 +2024,7 @@ const RELIC_DB = [
         id: 'element_injector',
         name: '元素注入器',
         icon: '💉',
-        desc: '获得后立刻删除本回合弹药队列中最强和最弱的两颗子弹，剩下那颗子弹的所有属性层数翻倍。',
+        desc: '只改本轮剩弹：三发删最强与最弱，两发留强者，支持的属性层数翻倍。不翻基础伤害、回响、剧毒或连射，下轮恢复基础匣。',
         rarity: 'epic',
         effect: 'element_injector',
         maxStacks: 1
@@ -2064,7 +2070,7 @@ const RELIC_DB = [
         id: 'chaos_pact',
         name: '混沌契约',
         icon: '🩸',
-        desc: '【诅咒】无法进行研磨阶段，获得精华只能选择跳过。【收益】立刻获得 3 个随机稀有符文，所有子弹伤害永久 ×2。',
+        desc: '立刻获得 3 枚随机稀有符文，本局子弹伤害 ×2；代价是不能研磨或借磨，之后买包直接编译成弹。',
         rarity: 'cursed',
         effect: 'chaos_pact',
         maxStacks: 1
@@ -2769,6 +2775,7 @@ export {
     setDeepValue,
     CONFIG,
     RELIC_DB,
+    RELIC_ECHO_RULE,
     BOARD_STRUCTURE_RELICS,
     SKILL_DB,
     POTION_SPELL_DB,

@@ -34,6 +34,7 @@
 | 事件名常量 | 字符串值 | 触发时机 | Payload 结构 | 监听方 |
 | :--- | :--- | :--- | :--- | :--- |
 | `UI_HUD_UPDATE` | `ui:hud_update` | 需要刷新 HUD（如乘数、弹药队列）时 | `{ type: string, data: object }` | HUD 渲染模块 |
+| `UI_AMMO_DIAGNOSTIC` | `ui:ammo_diagnostic` | 正式局找不到可用配方，已购包与选择原料均无法继续 | `{ diagnostic: string }`，与控制台相同的本地 JSON | HUD 故障对话框，支持复制与手选全文 |
 | `UI_SHOP_UPDATE` | `ui:shop_update` | 商店状态更新（如购买、刷新）时 | `{ type: string, item: object }` | 商店渲染模块 |
 | `UI_RUNE_UPDATE` | `ui:rune_update` | 符文网格或背包发生变化时 | `{ type: string, source: string }` | 符文发射器渲染模块 |
 | `UI_SKILL_CHARGE_INIT` | `ui:skill_charge_init` | 战斗开始初始化技能充能 UI 时 | `{ actualValue: number, tempValue: number, totalValue: number }` | HUD 渲染模块 |

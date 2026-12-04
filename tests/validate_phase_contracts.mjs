@@ -13,6 +13,7 @@ import { DEFENSE_CONTACT_TIMING } from '../src/data/defense_contact_timing.js';
 globalThis.window ??= {};
 globalThis.document ??= { getElementById: () => null };
 const { hud_system } = await import('../src/ui/hud.js');
+const { compileKnownAmmo } = await import('../src/combat/ammo_magazine.js');
 const { ui_system } = await import('../src/ui_system.js');
 const { CONFIG, RELIC_DB, getRelicGiftFragments } = await import('../src/config.js');
 
@@ -286,7 +287,7 @@ check(
     has(combatSystem, /const\s+swordHpDamage\s*=\s*swordResult\.hpDamage\s*\?\?\s*swordResult\.actualDamage\s*\?\?\s*0[\s\S]{0,160}combat_recordDamage\(swordHpDamage/) &&
     has(combatSystem, /const\s+spreadHpDamage\s*=\s*spreadResult\.hpDamage\s*\?\?\s*spreadResult\.actualDamage\s*\?\?\s*0[\s\S]{0,160}combat_recordDamage\(spreadHpDamage/) &&
     has(combatSystem, /const\s+hpDamage\s*=\s*result\.hpDamage\s*\?\?\s*result\.actualDamage\s*\?\?\s*0[\s\S]{0,520}末日/) &&
-    has(enemy, /const\s+damageResult\s*=\s*victim\.takeDamage\(99999\)[\s\S]{0,80}if\s*\(damageResult\.killed\)/) &&
+    has(enemy, /const\s+damageResult\s*=\s*victim\.takeDamage\(99999,\s*null,\s*false,\s*\{\s*enemyAttack:\s*true\s*\}\)[\s\S]{0,80}if\s*\(damageResult\.killed\)/) &&
     !has(enemy, /const\s+isDead\s*=\s*victim\.takeDamage/),
     'secondary damage and execute call sites consume takeDamage.hpDamage/killed instead of raw requested damage or truthy result objects'
 );
@@ -310,20 +311,55 @@ check(has(gameSystem, /sys_startMarblePackGrind\(reward = \{\}\)[\s\S]+?this\.wo
     has(workshopHud, /workshop_startPack\(pack, options = \{\}\)[\s\S]+?this\.phase_startGatheringPhase\(\)/),
     'a starter reward opens its fixed package at the grinding bench');
 check(!has(gameSystem, /sourceRewardType\s*===\s*['"]marble_pack['"]/), 'marble packs no longer enter selection mode');
-check(has(runShop, /kind:\s*['"]marble_pack['"][\s\S]{0,90}packId:\s*['"]mixed['"][\s\S]{0,80}name:\s*['"]待加工弹珠包['"]/),
-    'the shop identifies its sealed three-marble supply');
-check(has(runShop, /this\.workshop_enqueuePack\(purchasedPack(?:,|\))/) &&
-    !has(runShop, /this\.(?:sys_startMarblePackGrind|phase_startGatheringPhase)\(/) &&
-    has(gameSystem, /this\.workshop_handleSafeBoundary\(\)/) &&
-    has(workshopHud, /workshop_handleSafeBoundary\(\)[\s\S]+?this\.workshop_startPack\(pack,/),
-    'purchasing queues a sealed package for the round boundary while the current turn continues');
+const marbleShop = read('src/ui/marble_shop.js');
+const shopEntry = read('src/ui/regrind_entry.js');
+const regrindHud = read('src/ui/workshop_regrind_hud.js');
+check(has(core, /run_shop,\s*marble_shop_system/)
+    && has(shopEntry, /command === 'marbles'[\s\S]{0,180}ui_openMarbleShop/)
+    && has(regrindHud, /case 'regrind-shop':[\s\S]{0,180}ui_openMarbleShop\?\.\(\{\s*tab:\s*'pinboards'/)
+    && has(runShop, /run-shop-arcade-link[\s\S]*ui_openMarbleShop/)
+    && !has(runShop, /kind:\s*['"](?:marble_pack|module)['"]/),
+    'combat, idle grinding and the former merchant all lead to the independent shop; old stock stays off the shelf');
+const { marble_shop_system } = await import('../src/ui/marble_shop.js');
+const { MARBLE_SHOP_PRICE } = await import('../src/marble_shop_data.js');
+const { workshopCreatePurchaseJournal, workshopApplyPurchaseJournal } = await import('../src/workshop_flow.js');
+const shopCheckpoint = { savedAt: 1000, round: 4, phase: 'combat', resumePoint: 'combat_idle', runFragments: 18 };
+let drawJournal;
+const draw = {
+    _runId: 'phase-contract-draw', round: 4, phase: 'combat', runFragments: 18, pendingWorkshopPacks: [],
+    sys_commitWorkshopPurchase(operation) {
+        drawJournal = workshopCreatePurchaseJournal(shopCheckpoint, drawJournal, operation);
+        return { ok: !!drawJournal };
+    },
+    workshop_enqueuePack(pack) {
+        this.pendingWorkshopPacks.push(pack);
+        return { pack };
+    },
+    ...marble_shop_system,
+};
+const firstDraw = draw.ui_buyMarbleShopPack({ rng: () => 0 });
+const repeatedDraw = draw.ui_buyMarbleShopPack({ rng: () => 0 });
+const restoredDraw = workshopApplyPurchaseJournal(shopCheckpoint, drawJournal);
+const reappliedDraw = workshopApplyPurchaseJournal(restoredDraw.state, drawJournal);
+check(MARBLE_SHOP_PRICE === 18 && firstDraw.ok && repeatedDraw.reason === 'funds'
+    && draw.phase === 'combat' && draw.runFragments === 0 && draw.pendingWorkshopPacks.length === 1
+    && drawJournal?.operations.length === 1 && drawJournal.operations[0].price === 18
+    && restoredDraw.state?.runFragments === 0 && reappliedDraw.appliedIds.length === 0
+    && reappliedDraw.state?.pendingWorkshopPacks.length === 1
+    && reappliedDraw.state.pendingWorkshopPacks[0].id === firstDraw.pack.id
+    && has(gameSystem, /this\.workshop_handleSafeBoundary\(\)/)
+    && has(workshopHud, /workshop_handleSafeBoundary\(\)[\s\S]+?this\.workshop_startPack\(pack,/),
+    'one 18-fragment draw stays in combat and enqueues a sealed pack; journal replay cannot charge or enqueue it again');
 const affinityRelics = RELIC_DB.filter(relic => relic.effect === 'unlock_marble');
 check(affinityRelics.length > 0 && affinityRelics.every(relic => {
     const bottomOnly = CONFIG.gameplay.bottomRewardOnlyTypes.includes(relic.marbleType);
     return bottomOnly ? relic.desc.includes('底部奖励区') && !relic.desc.includes('碎片')
         : relic.desc.includes(`${getRelicGiftFragments()} 局内碎片`) && !relic.desc.includes('胚珠');
 }), 'marble affinity relic cards identify their actual reward before selection');
-check(has(uiSystem, /type\s*===\s*['"]marble_pack['"][\s\S]{0,240}title\s*=\s*['"]杂色弹珠包['"]/), 'marble packs use a dedicated reveal animation card');
+check(has(uiSystem, /type\s*===\s*['"]marble_pack['"][\s\S]{0,240}title\s*=\s*['"]待研磨的弹珠['"]/)
+    && has(marbleShop, /function revealNext[\s\S]{0,900}session\.resultPanel\?\.replaceChildren\(renderReveal\(session\)\)/)
+    && has(marbleShop, /marble-shop-reveal-skip/),
+    'grinding rewards have their own title and the independent shop reveals its fixed draw separately');
 check(has(indexHtml, /#round-start-banner\s*\{[\s\S]{0,140}position:\s*absolute;[\s\S]{0,80}inset:\s*0;/), 'round-start banner centers inside the game container');
 check(
     has(uiSystem, /const\s+isFateSelection\s*=\s*this\.selectionMode\s*===\s*['"]chaos_essence['"][\s\S]{0,120}this\.selectionMode\s*===\s*['"]pure_essence['"]/) &&
@@ -331,7 +367,6 @@ check(
     'marble packs are semantically distinct from fate selection reroll'
 );
 check(has(config, /combatSideInsetRatio\s*:\s*0\.08/), 'combat side inset ratio is configured');
-check(has(config, /runShopMixedMarblePackPrice:\s*18/), 'mixed marble pack shop price is configured');
 check(has(gameSystem, /combatGridLeftX[\s\S]*combatGridRightX[\s\S]*combatGridWidth[\s\S]*this\.enemyWidth\s*=\s*\(this\.combatGridWidth\s*\/\s*CONFIG\.gameplay\.enemyCols\)/), 'sys_resize derives enemy grid width from inset combat arena');
 check(has(gameSystem, /sys_getCombatBounds\s*\(\)/), 'combat bounds helper exists');
 check(has(gameSystem, /sys_getCombatColumnCenterX\s*\(col,\s*spanCols\s*=\s*1\)/), 'combat column center helper exists');
@@ -675,13 +710,21 @@ check(has(gamePhase, /function\s+buildFallbackMarbleQueue\s*\(game\)/), 'gatheri
 check(has(gamePhase, /phase_startGatheringPhase\s*\(\)\s*\{[\s\S]*this\.marbleQueue\s*=\s*buildFallbackMarbleQueue\(this\)/), 'gathering phase rebuilds missing marbleQueue before empty grind');
 check(has(gamePhase, /while\s*\(\s*queue\.length\s*<\s*required\s*\)\s*\{[\s\S]*new\s+MarbleDefinition\(pickType\(\)\)/), 'fallback marble queue fills partial stale pools to the required count');
 check(has(gamePhase, /runShopStarterBoostDamageRounds[\s\S]*flatDamageBonus[\s\S]*runShopStarterBoostDamageAmount/), 'starter merchant damage boost expires during round finalization');
-check(has(gamePhase, /import\s*\{\s*calc_getCirclePolygonCollision,\s*calc_getCircleArcCollision\s*\}\s*from\s*['"]\.\/combat\/collision_shapes\.js['"]/), 'combat aim guide imports shared collision shape helpers');
-check(has(gamePhase, /function\s+getCombatAimEnemyHit[\s\S]*enemy\.collisionShape\s*===\s*['"]polygon['"][\s\S]*calc_getCirclePolygonCollision[\s\S]*enemy\.collisionShape\s*===\s*['"]arc['"][\s\S]*calc_getCircleArcCollision/), 'combat aim guide respects polygon and arc enemy collision shapes');
+const {getLaserBeamWidth, traceEnemyContact} = await import('../src/combat/collision_shapes.js');
+check(has(gamePhase, /function getCombatAimEnemyHit[\s\S]*?traceEnemyContact\(enemy, start, dir,[^;]+radius, includeStart\)/)
+    && has(projectile, /traceEnemyContact\(enemy, start, dir, distance, this.radius/),
+    'combat aim and moving ammunition trace the same body with their projectile radius');
+const wheel = {pos:{x:0,y:0},width:20,height:20,collisionShape:'arc',
+    collisionData:{radius:8,thickness:2,startAngle:0,endAngle:2*Math.PI}};
+const ringExit = traceEnemyContact(wheel, {x:0,y:0}, {x:1,y:0}, 12, 1);
+check(ringExit && Math.abs(ringExit.dist-6)<.1 && ringExit.normal.x<-.98,
+    'a projectile starting in the central ring hole meets its inner face');
 check(has(gamePhase, /function\s+buildCombatAimScatterOffsets[\s\S]*extraScatterShots[\s\S]*scatterAngleReduction[\s\S]*Math\.floor\(scatterCount\s*\/\s*2\)\s*\+\s*\(scatterCount\s*%\s*2\)/), 'combat aim guide mirrors scatter layer branch count and resonance angle rules');
 check(
-    has(combatSystem, /const\s+laserLevel\s*=\s*Math\.max\(0,\s*toFiniteNumber\(recipe\.laser,\s*recipe\.isLaser\s*\?\s*1\s*:\s*0\)\)/) &&
+    getLaserBeamWidth({isLaser:true}) === 7 && getLaserBeamWidth({laser:'2',explosive:1}) === 21 &&
+    getLaserBeamWidth({laser:Infinity,isLaser:true}) === 7 &&
     has(combatSystem, /const\s+pierceLevel\s*=\s*Math\.max\(0,\s*toFiniteNumber\(recipe\.pierce,\s*0\)\)/) &&
-    has(combatSystem, /const\s+mainWidth\s*=\s*3\s*\+\s*\(laserLevel\s*\*\s*4\)\s*\+\s*\(recipe\.explosive\s*\?\s*10\s*:\s*0\)/) &&
+    has(combatSystem, /const\s+mainWidth\s*=\s*getLaserBeamWidth\(recipe\)/) &&
     has(audioSystem, /const\s+safeFreq\s*=\s*Number\.isFinite\(Number\(freq\)\)/) &&
     has(audioSystem, /osc\.frequency\.setValueAtTime\(safeFreq,\s*now\)/),
     'laser shots with isLaser but no laser level normalize finite beam/audio parameters'
@@ -711,7 +754,12 @@ check(has(indexHtml, /game\.ui_abandonRunToMeta\(\)/), 'pause abandon button use
 check(has(indexHtml, /id=["']run-shop-status-dock["']/), 'run-shop countdown dock exists');
 check(has(runShop, /const\s+visiblePhase\s*=\s*this\.phase\s*===\s*['"]gathering['"]\s*\|\|\s*this\.phase\s*===\s*['"]combat['"]/), 'run shop countdown remains visible in gathering and combat');
 check(has(gamePhase, /multicast:\s*Math\.max\(0,\s*Math\.floor\(marbleDef\.multicast\s*\|\|\s*0\)\)/), 'gathering sessions inherit stored marble multicast layers');
-check(has(gamePhase, /const\s+inheritedMulticast\s*=\s*Math\.max\(0,\s*Math\.floor\(marbleDef\.multicast\s*\|\|\s*0\)\)[\s\S]{0,220}recipe\.multicast\s*=\s*inheritedMulticast/), 'combat fallback compile preserves stored marble multicast layers');
+const inheritedShot = compileKnownAmmo({
+    marbleQueue: [{ type:'white', collected:['pyro'], multicast:3 }],
+    calc_compileCollectionToRecipe(marble, collected, multi) { return { type:marble.type, pyro:collected.length, multi }; },
+})[0];
+check(inheritedShot.multicast === 3 && inheritedShot.multi === true && inheritedShot.pyro === 1,
+    'combat fallback compile preserves stored marble multicast layers');
 check(has(indexHtml, /id=["']session-charge-stack["'][\s\S]{0,80}session-charge-stack/), 'gathering HUD has a three-session charge stack container');
 const chargeRenderer = hud_system._hud_renderSessionChargeStack.toString();
 check(chargeRenderer.includes('panel.dataset.marbleIndex = String(model.index)')

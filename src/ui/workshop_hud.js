@@ -7,9 +7,11 @@
  */
 import { MarbleDefinition } from '../entities.js';
 import { CONFIG } from '../config.js';
-import { setWorkshopOrigin, workshopAllowsRegrind, workshopBaseRecipes, workshopEffectiveRecipes } from '../workshop_regrind.js';
+import { setWorkshopOrigin, workshopAllowsRegrind } from '../workshop_regrind.js';
 import { workshop_regrind_system } from './workshop_regrind_runtime.js';
 import { workshop_regrind_hud } from './workshop_regrind_hud.js';
+import { workshop_presentation_system } from './workshop_presentation.js';
+import { workshop_trial_system } from './workshop_trial.js';
 import {
     WORKSHOP_MARBLE_COUNT,
     workshopBuildActiveState,
@@ -44,8 +46,7 @@ function clonePack(pack) {
 }
 
 function workshopEffectiveOldAmmo(game, state) {
-    return workshopEffectiveRecipes(game.workshopRun,
-        state.chargedRecipes.length > 0 ? state.chargedRecipes : workshopGetUsableOldAmmo(game), game.round);
+    return workshopCloneRecipes(state.chargedRecipes.length > 0 ? state.chargedRecipes : workshopGetUsableOldAmmo(game));
 }
 
 function workshopPackageOwnership(state) {
@@ -68,9 +69,14 @@ function workshopLaunchLabel(state, width) {
 export const workshop_system = {
     ...workshop_regrind_system,
     ...workshop_regrind_hud,
+    ...workshop_presentation_system,
+    ...workshop_trial_system,
     _workshopKeyHandler: null,
 
     workshop_resetRunState() {
+        this.workshop_closeTrial();
+        this._workshopPlaybackPaused = false;
+        this._workshopClock = {};
         this.workshop_resetRegrindState();
         this.pendingWorkshopPacks = [];
         this.workshopState = null;
@@ -193,12 +199,16 @@ export const workshop_system = {
             this.workshopState = null;
             this._marblePackGrindActive = false;
             this._marblePackGrindKey = null;
-            if (options.boundary) this._roundStartCheckpointReady = false;
+            if (options.boundary) {
+                this._roundStartCheckpointReady = false;
+                // The accepted boundary pack owns a fresh issue, even when a
+                // saved pre-boundary combat checkpoint used this round number.
+                this._combatAmmoRound = null;
+            }
             this.phase_startCombatPhase();
             return true;
         }
-        const chargedRecipes = workshopBaseRecipes(this.workshopRun,
-            options.chargedRecipes || workshopGetUsableOldAmmo(this));
+        const chargedRecipes = workshopCloneRecipes(options.chargedRecipes || workshopGetUsableOldAmmo(this));
         const canDefer = options.boundary === true
             && (chargedRecipes.length > 0 || this._workshopBattleReturn?.ammo?.length > 0);
         const status = options.status || (canDefer ? 'choice' : 'ready');
@@ -288,6 +298,7 @@ export const workshop_system = {
             rewardId: state.rewardId || null,
             createdAt: state.createdAt,
             marbleTypes: state.marbleTypes,
+            marbleRarities: state.marbleRarities,
             deferredCount: Math.max(
                 Number(state.deferredCount) || 0,
                 (this.pendingWorkshopPacks || []).find(pack => pack.id === state.packageId)?.deferredCount || 0
@@ -346,6 +357,28 @@ export const workshop_system = {
         return true;
     },
 
+    workshop_skipInitialRevealAndLaunch() {
+        const reveal = this.pinboardReveal;
+        if (this.phase !== 'gathering' || !reveal?.active || reveal.kind !== 'initial'
+            || this._workshopLaunchInFlight || this._workshopSkipLaunchInFlight
+            || this.workshop_isInteractionLocked({ allowInitialReveal: true })
+            || (this.dropBalls || []).length > 0
+            || (this.energyOrbs || []).some(orb => orb?.active)
+            || (this.gatheringSessions || []).some(session => session && !session.isFinished)) return false;
+        this._workshopSkipLaunchInFlight = true;
+        this._workshopLaunchInFlight = true;
+        try {
+            // Only this explicit two-action button may finish the reveal and throw.
+            // Block synchronous reveal listeners from launching the same batch.
+            if (!reveal.skip() || reveal.active) return false;
+            this._workshopLaunchInFlight = false;
+            return this.workshop_requestLaunch();
+        } finally {
+            this._workshopLaunchInFlight = false;
+            this._workshopSkipLaunchInFlight = false;
+        }
+    },
+
     workshop_requestLaunch() {
         if (!workshopIsAwaitingThrow(this.workshopState)
             || this._workshopLaunchInFlight
@@ -356,6 +389,7 @@ export const workshop_system = {
             return false;
         }
         if (this.workshopState.regrind || workshopAllowsRegrind(this)) return this.workshop_startLockedThrow();
+        if (this._isTutorialRun || this._tutorialActive) return this.workshop_startPresentationThrow();
         this._workshopLaunchInFlight = true;
         const launchX = Number.isFinite(this.workshopState.launchX)
             ? this.workshopState.launchX
@@ -397,6 +431,7 @@ export const workshop_system = {
         if (recipes.length === 0) return false;
         this._workshopRegrindRandom = null;
         this._workshopRegrindFastForward = false;
+        this._workshopPlaybackPaused = false;
         state.status = 'settled';
         this.workshopState.recipes = recipes;
         this._marblePackGrindActive = false;
@@ -481,7 +516,9 @@ export const workshop_system = {
         }
     },
 
-    workshop_isInteractionLocked() {
+    workshop_isInteractionLocked({ allowInitialReveal = false } = {}) {
+        if ((this.pinboardReveal?.active && !(allowInitialReveal && this.pinboardReveal.kind === 'initial'))
+            || this.workshop_trialActive?.()) return true;
         if (this.isPaused || this._moduleEditorActive) return true;
         if (this._relicOverlaySession?.active || this._runShopSession?.active) return true;
         if (this._roundStartBannerActive || this._roundStartResolverActive) return true;
@@ -516,6 +553,7 @@ export const workshop_system = {
     },
 
     workshop_hideHud() {
+        if (this.phase !== 'gathering' && this.workshop_trialActive?.()) this.workshop_closeTrial();
         const hud = document.getElementById('workshop-hud');
         const phaseGathering = document.getElementById('phase-gathering');
         if (hud) hud.hidden = true;
@@ -537,6 +575,8 @@ export const workshop_system = {
                 return this.workshop_acceptBoundaryGrind();
             case 'launch':
                 return this.workshop_requestLaunch();
+            case 'skip-launch':
+                return this.workshop_skipInitialRevealAndLaunch();
             case 'emplace':
                 return this.workshop_confirmEmplace();
             case 'defer':
@@ -551,6 +591,12 @@ export const workshop_system = {
     workshop_ensureHudBinding() {
         const hud = document.getElementById('workshop-hud');
         if (!hud) return null;
+        if (!this._workshopRevealBound) {
+            this._workshopRevealBound = true;
+            this.eventBus?.on?.('pinboard:reveal-state', () => {
+                if (this.phase === 'gathering' && this.workshopState?.active) this.workshop_renderHud();
+            });
+        }
         if (hud.dataset.workshopBound !== 'true') {
             hud.dataset.workshopBound = 'true';
             hud.addEventListener('click', event => {
@@ -605,7 +651,8 @@ export const workshop_system = {
         const hud = this.workshop_ensureHudBinding();
         if (!hud) return;
         const state = this.workshopState;
-        if (state.regrind || this.workshop_addsPackGuidance()) {
+        this.workshop_preparePresentation();
+        if (state.status === 'settled' || state.regrind || this.workshop_addsPackGuidance() || this._isTutorialRun || this._tutorialActive) {
             this.workshop_renderRegrindHud(hud, phaseGathering);
             return;
         }
@@ -652,7 +699,8 @@ export const workshop_system = {
         </div>`;
         let actions = `
             <button type="button" class="workshop-action workshop-action-primary" data-workshop-action="launch" aria-label="投下 ${state.marbleTypes.length} 枚弹珠">投下 ${state.marbleTypes.length} 枚</button>
-            <button type="button" class="workshop-action" data-workshop-action="edit">编辑钉板</button>`;
+            <button type="button" class="workshop-action" data-workshop-action="edit">编辑钉板</button>
+            <button type="button" class="workshop-action" data-workshop-action="regrind-shop">钉盘商店</button>`;
         if ((state.deferAllowed || state.boundaryChoice) && state.chargedRecipes.length > 0) {
             actions += `<button type="button" class="workshop-action" data-workshop-action="defer">存好并继续</button>`;
         }

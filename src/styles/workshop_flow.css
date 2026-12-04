@@ -960,3 +960,26 @@ body.workshop-guidance-active #toast {
 #phase-gathering .workshop-review-filter .workshop-action {
     min-width: 44px;
 }
+#ammo-error-dialog {
+    box-sizing: border-box;
+    width: min(90vw, 34rem);
+    max-height: 90dvh;
+    padding: 1.2rem;
+    border: 2px solid #e4ad63;
+    color: #ecf4ef;
+    background: #172321;
+}
+#ammo-error-dialog::backdrop { background: rgb(0 0 0 / 75%); }
+#ammo-error-dialog h2 { margin: 0; font-size: 1.25rem; }
+#ammo-error-dialog textarea {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    height: min(30dvh, 13rem);
+    margin: .75rem 0;
+    padding: .45rem;
+    color: #f5f3e8;
+    background: #0e1616;
+    user-select: text;
+}
+#ammo-error-dialog button { min-height: 44px; padding: 0 .8rem; margin-right: .4rem; }

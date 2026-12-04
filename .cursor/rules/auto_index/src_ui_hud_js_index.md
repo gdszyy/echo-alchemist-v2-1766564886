@@ -1,6 +1,6 @@
 # src\ui\hud.js 函数索引
 
-> 自动生成于 2026-12-03 | 总行数: 1671 | 函数数: 32 | 语言: javascript
+> 自动生成于 2026-12-04 | 总行数: 1678 | 函数数: 33 | 语言: javascript
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 **巨型函数警告**: 本文件包含 2 个超过 200 行的函数，建议优先通过 `@section` 标记进行内部导航。
@@ -23,6 +23,7 @@
 | _buildCombatQueueAttributeMoreIcon | function | `_buildCombatQueueAttributeMoreIcon(hiddenEntries)` |  |
 | _buildCombatQueueAttributeIcons | function | `_buildCombatQueueAttributeIcons(profile, maxIcons = 4)` |  |
 | _playRuneAcquireReveal | function | `_playRuneAcquireReveal(runeDef, runeLevel, delay = 0)` |  |
+| ui_openCombatRunes | method | `ui_openCombatRunes(event)` |  |
 | ui_cycleCombatAmmo | method | `ui_cycleCombatAmmo()` |  |
 | ui_updateMultiplierUI | method | `ui_updateMultiplierUI()` |  |
 | ui_saveShotDamage | method | `ui_saveShotDamage()` |  |

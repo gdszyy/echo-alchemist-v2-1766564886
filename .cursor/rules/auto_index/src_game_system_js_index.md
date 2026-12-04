@@ -1,6 +1,6 @@
 # src\game_system.js 函数索引
 
-> 自动生成于 2026-12-04 | 总行数: 5212 | 函数数: 101 | 语言: javascript
+> 自动生成于 2026-12-04 | 总行数: 5310 | 函数数: 102 | 语言: javascript
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 **巨型函数警告**: 本文件包含 6 个超过 200 行的函数，建议优先通过 `@section` 标记进行内部导航。
@@ -34,7 +34,7 @@
 | sys_retryPotionBlockedContinuation | method | `sys_retryPotionBlockedContinuation()` |  |
 | sys_loop | method | `sys_loop()` | ⚠️ 巨型函数，见 @section 导航 |
 | sys_setupVisibilityHandling | method | `sys_setupVisibilityHandling()` |  |
-| sys_resize | method | `sys_resize()` |  |
+| sys_resize | method | `sys_resize({ measureCombatEntry = false } = {})` |  |
 | sys_getCombatBounds | method | `sys_getCombatBounds()` |  |
 | sys_getCombatColumnCenterX | method | `sys_getCombatColumnCenterX(col, spanCols = 1)` |  |
 | sys_initGameStart | method | `sys_initGameStart()` |  |
@@ -60,6 +60,7 @@
 | sys_grantRunResourcePack | method | `sys_grantRunResourcePack(reward = {})` |  |
 | sys_determineEnemyReward | method | `sys_determineEnemyReward(enemy, isRowRepresentative = false)` | ⚠️ 巨型函数，见 @section 导航 |
 | sys_preCalcEnemyRewardType | method | `sys_preCalcEnemyRewardType(enemy)` |  |
+| sys_dispatchEnemyDeathLoot | method | `sys_dispatchEnemyDeathLoot(enemy)` |  |
 | sys_tryQueueEnemyRoundReward | method | `sys_tryQueueEnemyRoundReward(enemy)` |  |
 | sys_initRunShopSchedule | method | `sys_initRunShopSchedule()` |  |
 | sys_rollNextRunShopRound | method | `sys_rollNextRunShopRound(fromRound = this.round || 1)` |  |

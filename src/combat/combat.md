@@ -6,7 +6,7 @@ Laser firing must accept either numeric `recipe.laser > 0` or the derived flag `
 
 - Missing/non-finite `recipe.laser` falls back to `1` when `recipe.isLaser` is true, otherwise `0`.
 - Missing/non-finite `recipe.pierce` falls back to `0`.
-- Derived values such as `mainWidth`, laser tone frequency, and tone duration must remain finite even for TrainingGround/debug recipes that only set `isLaser`.
+- `getLaserBeamWidth(recipe)` in `collision_shapes.js` supplies the initial width for damage, reflection, the aiming guide and audio. A one-level beam spans seven world units. Each refracted branch uses its actual reduced width. The tone frequency and duration must remain finite even for TrainingGround/debug recipes that only set `isLaser`.
 
 ## 0.6 Venom Thermal Coupling (2026-06-26)
 

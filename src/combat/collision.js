@@ -14,6 +14,7 @@
 
 import { CONFIG } from '../config.js';
 import { Vec2 } from '../entities.js';
+import { getLaserBeamWidth, traceEnemyContact } from './collision_shapes.js';
 
 /**
  * @namespace CollisionSystem
@@ -67,9 +68,10 @@ export const CollisionSystem = {
      * @param {Vec2} start - 射线起点
      * @param {Vec2} dir - 射线方向（单位向量）
      * @param {number} maxDist - 最大检测距离
-     * @returns {{ dist: number, hitType: string, normal: string|null, enemy: Enemy|null }}
+     * @param {number} beamRadius - 当前光束半宽（世界坐标）
+     * @returns {{ dist: number, hitType: string, normal: string|Vec2|null, enemy?: Enemy|null }}
      */
-    combat_laser_castRay(start, dir, maxDist) {
+    combat_laser_castRay(start, dir, maxDist, beamRadius = 0) {
         let closest = { dist: maxDist, hitType: 'none', normal: null, enemy: null };
         const combatBounds = this.sys_getCombatBounds ? this.sys_getCombatBounds() : { left: 0, right: this.width };
         const leftBound = combatBounds.left + CONFIG.physics.bulletRadius;
@@ -101,28 +103,9 @@ export const CollisionSystem = {
             if (!e.active) return;
             if (!(e.affixes.includes('shield') || e.affixes.includes('prism'))) return;
 
-            // 使用线段与矩形相交检测（Slab method 简化版）
-            const halfW = e.width / 2 + 5;
-            const halfH = e.height / 2 + 5;
-
-            const t = this.calc_getLineRectIntersection(start, dir, e.pos.x - halfW, e.pos.y - halfH, e.width, e.height);
-            if (t !== null && t > 0 && t < closest.dist) {
-                // 确定法线 (简化：看击中点的相对位置)
-                const hitX = start.x + dir.x * t;
-                const hitY = start.y + dir.y * t;
-                const dx = Math.abs(hitX - e.pos.x);
-                const dy = Math.abs(hitY - e.pos.y);
-                // 如果 x 偏差比 y 偏差大，说明撞的是左右侧 (Normal X)，否则是上下侧
-                // 需归一化比较 (宽高比)
-                const nx = dx / halfW;
-                const ny = dy / halfH;
-
-                closest = {
-                    dist: t,
-                    hitType: e.affixes.includes('prism') ? 'prism' : 'shield',
-                    normal: nx > ny ? 'x' : 'y',
-                    enemy: e
-                };
+            const hit = traceEnemyContact(e, start, dir, closest.dist, beamRadius);
+            if (hit && hit.dist < closest.dist) {
+                closest = { ...hit, hitType:e.affixes.includes('prism') ? 'prism' : 'shield', enemy:e };
             }
         });
         return closest;
@@ -159,42 +142,22 @@ export const CollisionSystem = {
      *   bouncesLeft: 处理后剩余的反弹次数（已被折射消耗）
      */
     combat_laser_processPenetration(p1, p2, recipe, remainLen = 0, bouncesLeft = 0, hitEnemiesSet = null, currentWidth = null, refractionDepth = 0, skipDamage = false, chargeShotId = null) {
-        const laserVisualWidth = currentWidth !== null
-            ? currentWidth
-            : 3 + (recipe.laser * 4) + (recipe.explosive ? 10 : 0);
+        const random = this.combatRandom || Math.random;
+        const laserVisualWidth = currentWidth ?? getLaserBeamWidth(recipe);
         const laserLogicRadius = laserVisualWidth / 2;
 
         // 初始化已命中集合（首次调用时创建）
         if (!hitEnemiesSet) hitEnemiesSet = new Set();
 
-        // 构建线段包围盒用于快速剔除
-        const minX = Math.min(p1.x, p2.x) - 20;
-        const maxX = Math.max(p1.x, p2.x) + 20;
-        const minY = Math.min(p1.y, p2.y) - 20;
-        const maxY = Math.max(p1.y, p2.y) + 20;
-
-        // 收集命中敌人及其在激光路径上的投影参数 t（0~1），按距离排序
         const hits = [];
-        const l2 = p1.dist(p2) * p1.dist(p2);
-        if (l2 === 0) return { refractionTasks: [], bouncesLeft };
-
-        this.enemies.forEach(e => {
-            if (!e.active) return;
-            // 快速包围盒剔除
-            if (e.pos.x < minX || e.pos.x > maxX || e.pos.y < minY || e.pos.y > maxY) return;
-            // 点到线段距离公式
-            let t = ((e.pos.x - p1.x) * (p2.x - p1.x) + (e.pos.y - p1.y) * (p2.y - p1.y)) / l2;
-            t = Math.max(0, Math.min(1, t));
-            const projX = p1.x + t * (p2.x - p1.x);
-            const projY = p1.y + t * (p2.y - p1.y);
-            const dist = Math.sqrt(Math.pow(e.pos.x - projX, 2) + Math.pow(e.pos.y - projY, 2));
-            // 判定半径：敌人半径 + 激光粗细
-            const enemyRadius = Math.min(e.width, e.height) / 2;
-            const totalHitRadius = enemyRadius + laserLogicRadius;
-            if (dist < totalHitRadius) {
-                hits.push({ enemy: e, t, projX, projY });
-            }
-        });
+        const length = p1.dist(p2);
+        if (!length) return { refractionTasks: [], bouncesLeft };
+        const dir = new Vec2((p2.x-p1.x)/length, (p2.y-p1.y)/length);
+        for (const enemy of this.enemies) {
+            if (!enemy.active) continue;
+            const hit = traceEnemyContact(enemy, p1, dir, length, laserLogicRadius, true);
+            if (hit) hits.push({enemy, t:hit.dist/length, projX:hit.closestX, projY:hit.closestY});
+        }
 
         // 按激光路径顺序排序（t 值从小到大，即从激光起点到终点）
         hits.sort((a, b) => a.t - b.t);
@@ -230,7 +193,8 @@ export const CollisionSystem = {
             // 穿透层数改为伤害加深：每层 pierce +1% 伤害
             const pierce = recipe.pierce || 0;
             const pierceBonus = 1 + pierce * 0.01;
-            const finalDamage = recipe.damage * pierceBonus;
+            const prismFactor = hit.enemy.affixes?.includes('prism') ? CONFIG.balance.affixes.prismLaserDeflect ?? 0.5 : 1;
+            const finalDamage = recipe.damage * pierceBonus * prismFactor;
             const finalRecipe = { ...recipe, damage: finalDamage };
 
             if (!skipDamage) {
@@ -280,7 +244,7 @@ export const CollisionSystem = {
                 if (blazingBeamFx) {
                     const tempIncrease = (blazingBeamFx.params && blazingBeamFx.params.tempIncrease) || 0;
                     hit.enemy.applyTemp(tempIncrease);
-                    if (Math.random() < 0.3) this.spawn_createParticle(hit.projX, hit.projY, '#f97316', 'spark');
+                    if (random() < 0.3) this.spawn_createParticle(hit.projX, hit.projY, '#f97316', 'spark');
                 }
             } else {
                 // skipDamage=true：仅更新 hitEnemiesSet，不计算伤害
@@ -299,7 +263,7 @@ export const CollisionSystem = {
 
             if (candidates.length > 0) {
                 // 随机选取目标
-                const target = candidates[Math.floor(Math.random() * candidates.length)];
+                const target = candidates[Math.floor(random() * candidates.length)];
                 const rfDir = target.pos.sub(new Vec2(hit.projX, hit.projY)).norm();
                 const rfRemainLen = remainLen * (1 - hit.t);
                 // 折射伤害：继承当前伤害 × 折射衰减系数
@@ -354,19 +318,20 @@ export const CollisionSystem = {
         hits.forEach((hit, index) => {
             const damageMultiplier = Math.pow(_laserDecayBase, index);
             // [属性共鸣] 应用激光共鸣伤害倍率
-            const attenuatedDamage = recipe.damage * damageMultiplier * laserMultiplier;
+            const prismFactor = hit.enemy.affixes?.includes('prism') ? CONFIG.balance.affixes.prismLaserDeflect ?? 0.5 : 1;
+            const attenuatedDamage = recipe.damage * damageMultiplier * laserMultiplier * prismFactor;
             // 构造衰减后的配方，仅覆盖 damage 字段，其余属性保持不变
             const attenuatedRecipe = { ...recipe, damage: attenuatedDamage };
             this.combat_damageEnemy(hit.enemy, { config: attenuatedRecipe, pos: new Vec2(hit.projX, hit.projY), isCopy: false, chargeShotId: skipDamage ? null : chargeShotId });
             // 将此敌人加入已命中集合
             hitEnemiesSet.add(hit.enemy);
             // 视觉：受击点特效
-            if (Math.random() < 0.3) this.spawn_createParticle(hit.projX, hit.projY, '#fff', 'spark');
+            if (random() < 0.3) this.spawn_createParticle(hit.projX, hit.projY, '#fff', 'spark');
 
             // [属性共鸣] 激光共鸣：命中后额外升温
             if (laserTempBonus > 0) {
                 hit.enemy.applyTemp(laserTempBonus);
-                if (laserTempBonus >= 8 && Math.random() < 0.4) {
+                if (laserTempBonus >= 8 && random() < 0.4) {
                     this.spawn_createParticle(hit.projX, hit.projY, '#fde68a', 'spark');
                 }
             }
@@ -376,7 +341,7 @@ export const CollisionSystem = {
             if (blazingBeamFx) {
                 const tempIncrease = (blazingBeamFx.params && blazingBeamFx.params.tempIncrease) || 0;
                 hit.enemy.applyTemp(tempIncrease);
-                if (Math.random() < 0.3) this.spawn_createParticle(hit.projX, hit.projY, '#f97316', 'spark');
+                if (random() < 0.3) this.spawn_createParticle(hit.projX, hit.projY, '#f97316', 'spark');
             }
 
             // ─────────────────────────────────────────────────────────────────
@@ -401,7 +366,7 @@ export const CollisionSystem = {
                 const _laserRfBonus = _laserResParamsForRf ? (_laserResParamsForRf.laserRefractionBonus || 0) : 0;
                 const baseChance = Math.min(rfMaxChance, rfBaseChance + _laserRfBonus + bouncesLeft * rfBounceBonus);
                 const triggerChance = baseChance * Math.pow(rfDepthDecay, refractionDepth);
-                if (Math.random() < triggerChance) {
+                if (random() < triggerChance) {
                     // 在折射半径内寻找合法目标（排除已命中的敌人）
                     const candidates = this.enemies.filter(e =>
                         e.active &&
@@ -412,7 +377,7 @@ export const CollisionSystem = {
 
                     if (candidates.length > 0) {
                         // 随机选取一个目标
-                        const target = candidates[Math.floor(Math.random() * candidates.length)];
+                        const target = candidates[Math.floor(random() * candidates.length)];
                         // 计算折射方向（从当前命中点指向目标中心）
                         const rfDir = target.pos.sub(new Vec2(hit.projX, hit.projY)).norm();
                         // 折射光线的剩余长度：当前射线剩余长度 × 命中点之后的比例

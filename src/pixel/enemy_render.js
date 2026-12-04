@@ -24,6 +24,9 @@ import { graftEnemySprite } from './enemy_grafts.js';
 import { getRetinueSprite } from './enemy_retinue.js';
 import { livingPlate } from './enemy_vitality.js';
 import { hash2 } from './raster.js';
+import { drawEnemyReadouts } from './enemy_readouts.js';
+import { drawLivingMaterials } from './enemy_materials.js';
+import { drawTransformedEnemyBody, drawBossCrush } from './enemy_transitions.js';
 
 const _silhouette = new WeakMap();
 const lastLivingBody = new WeakMap();
@@ -94,7 +97,23 @@ function resolveBody(enemy, scale) {
         theme: enemy.bossType || enemy.bossId
     });
     const physical = graftEnemySprite(enemy, base, arch);
-    return {sprite: livingPlate(enemy, physical, base, arch), w, h, seed};
+    return {sprite: livingPlate(enemy, physical, base, arch), material:physical, w, h, seed};
+}
+
+/** World placement of the material pixels. Attachments cast with the body; detached effects do not. */
+export function getEnemyContactFrame(enemy) {
+    const last = lastLivingBody.get(enemy);
+    if (last) return last;
+    const host = enemy.combatHost ?? globalThis.window?.game;
+    const layout = host?.pixelLayout;
+    if (!layout?.sx || !layout.sy) return null;
+    const body = resolveBody(enemy, layout.sx);
+    body.scale = layout.sx;
+    body.scaleY = layout.sy;
+    body.offsetX = Math.round(enemy.pos.x * layout.sx - body.w / 2) / layout.sx - enemy.pos.x;
+    body.offsetY = Math.round(enemy.pos.y * layout.sy - body.h / 2) / layout.sy - enemy.pos.y;
+    lastLivingBody.set(enemy, body);
+    return body;
 }
 
 /** The exact unlabelled body drawn while alive, retained as a source for material fracture at death. */
@@ -106,7 +125,7 @@ export function captureEnemyDeathBody(enemy, scale) {
     }
     const last = lastLivingBody.get(enemy);
     const dying = !enemy.active || enemy.hp <= 0;
-    if (dying && last) return {canvas:last.sprite, worldWidth:last.w / last.scale, worldHeight:last.h / last.scale};
+    if (dying && last) return {canvas:last.sprite, worldWidth:last.w / last.scale, worldHeight:last.h / last.scaleY};
     const {sprite, w, h} = resolveBody(enemy, scale);
     return {canvas:sprite, worldWidth:w / scale, worldHeight:h / scale};
 }
@@ -147,7 +166,7 @@ function sideIcons(enemy) {
     const t = enemy.temp || 0;
     if (t >= 24) out.push(getIcon('flame', 'fire', { dim: t < 34 }));
     else if (t <= -24) out.push(getIcon('snow', 'ice', { dim: t > -34 }));
-    if ((enemy.venomStacks || 0) > 0) out.push({ icon: getIcon('drop', 'venom'), n: enemy.venomStacks });
+    // Venom has a dedicated amount/turn row; stacks are not damage.
     return out;
 }
 
@@ -169,7 +188,6 @@ export function pxDrawEnemy(ctx, enemy) {
     const cy = m.b * cxL + m.d * cyL + m.f;
     const body = resolveBody(enemy, s);
     const {sprite, w:wA, h:hA, seed} = body;
-    body.scale=s; lastLivingBody.set(enemy,body);
     const now = performance.now();
 
     // 整像素动态
@@ -191,6 +209,11 @@ export function pxDrawEnemy(ctx, enemy) {
 
     const bx = Math.round(cx - wA / 2) + dx;
     const by = Math.round(cy - hA / 2) + dy - lift;
+    body.scale = s;
+    body.scaleY = Math.hypot(m.c, m.d) || s;
+    body.offsetX = cxL - enemy.pos.x + (bx - cx) / s;
+    body.offsetY = cyL - enemy.pos.y + (by - cy) / body.scaleY;
+    lastLivingBody.set(enemy, body);
 
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -206,7 +229,10 @@ export function pxDrawEnemy(ctx, enemy) {
         ctx.fillRect(Math.round(cx - sw / 2), Math.round(cy + hA / 2) - 1, sw, 2);
         ctx.globalAlpha = alpha;
     }
-    ctx.drawImage(sprite, bx, by);
+    if (enemy.type === 'boss') drawBossCrush(ctx, enemy, enemy.combatHost ?? globalThis.window?.game, m,
+        (enemy.combatHost ?? globalThis.window?.game)?.perfQualityLevel || 'high');
+    if (!drawTransformedEnemyBody(ctx, enemy, enemy.combatHost ?? globalThis.window?.game, sprite, bx, by, wA, hA))
+        ctx.drawImage(sprite, bx, by);
 
     // 状态覆层
     const t = enemy.temp || 0;
@@ -256,7 +282,8 @@ export function pxDrawEnemy(ctx, enemy) {
     }
 
     const quality = globalThis.window?.game?.perfQualityLevel || 'high';
-    drawEquipment(ctx, enemy, bx, by, wA, hA, frozen ? 0 : now, quality, s);
+    drawEquipment(ctx, enemy, bx, by, wA, hA, frozen ? 0 : now, quality, s, sprite, m);
+    drawLivingMaterials(ctx, enemy, sprite, bx, by, wA, hA, quality, enemy.combatHost ?? globalThis.window?.game);
     drawEnemyStates(ctx, enemy, bx, by, wA, hA, s, quality);
     drawDefenseContacts(ctx, enemy, bx, by, wA, hA, quality);
 
@@ -304,6 +331,7 @@ export function pxDrawEnemy(ctx, enemy) {
         ctx.fillRect(ix - 1, iy - 1, 11, 11);
         ctx.drawImage(getIcon(iconName, ramp), ix, iy);
     }
+    drawEnemyReadouts(ctx, enemy, enemy.combatHost ?? globalThis.window?.game, bx, by, wA, hA);
     ctx.restore();
     enemy._echoRippleEffect?.draw(ctx);
 }

@@ -1,6 +1,6 @@
 # src\entities.js 函数索引
 
-> 自动生成于 2026-12-04 | 总行数: 5501 | 函数数: 108 | 语言: javascript
+> 自动生成于 2026-12-04 | 总行数: 5519 | 函数数: 108 | 语言: javascript
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 **巨型函数警告**: 本文件包含 2 个超过 200 行的函数，建议优先通过 `@section` 标记进行内部导航。
@@ -80,7 +80,7 @@
 | constructor | method | `constructor(x, y, angle, scale=1, color='#0ea5e9')` |  |
 | update | method | `update(timeScale)` |  |
 | draw | method | `draw(ctx)` |  |
-| constructor | method | `constructor(x, y, mother, level, config, startDelay = 0)` |  |
+| constructor | method | `constructor(x, y, mother, level, config, startDelay = 0, combatHost = null)` |  |
 | addTarget | method | `addTarget(enemy)` |  |
 | searchForTarget | method | `searchForTarget(enemies)` |  |
 | update | method | `update(timeScale, enemies, game)` | ⚠️ 巨型函数，见 @section 导航 |

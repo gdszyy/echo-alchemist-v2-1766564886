@@ -19,13 +19,16 @@ import {
     Enemy,
     RewardDropEffect,
     FieldLootItem,
+    RuneLoot,
     MarbleDefinition,
     Peg,
     SpecialSlot,
 } from './entities.js';
 import { CONFIG, RELIC_DB, BOSS_DB, ENEMY_CURVE_CONFIG } from './config.js';
+import { workshopPlaybackSteps } from './workshop_playback.js';
 import { audio } from './audio.js';
-import { loot_calcRuneDrop, loot_calcDefeatRuneDrop } from './loot_system.js';
+import { loot_calcRuneDrop, loot_calcDefeatRuneDrop, loot_calcBossDeathRunes, readEnemyRelicCarrier } from './loot_system.js';
+import { attachFieldRelicOrigin } from './pixel/enemy_relic.js';
 import { RUNE_DB } from './rune_config.js';
 import { POTION_SPELL_CONTENT_RUNE_COUNT } from './potion_spell_content.js';
 import { pixiTick, pixiResize, pixiSetVisibility } from './render/pixi_bridge.js';
@@ -34,6 +37,8 @@ import { drawPixelHud, PIXEL_HUD_TOP_CSS } from './pixel/hud_combat.js';
 import { installDomKit } from './pixel/dom_kit.js';
 import { pixiCleanupAllEffects, fireWave_pixiDestroy, greedyWheelEffect_pixiDestroy, doomsdayClock_pixiDestroy } from './render/pixi_effect_adapter.js';
 import { eventBus, EVENT_TYPES } from './event_bus.js';
+import { isUsableAmmo, recordAmmo, restoreAmmoHistory } from './combat/ammo_diagnostics.js';
+import { hasUnexpectedEmptyOpening, recoverEmptyMagazine } from './combat/ammo_magazine.js';
 import { calcCombatLauncherGeometryToTarget } from './utils/emitter_geometry.js';
 import { captureRunViewport, combatSideInset, restoreRunViewport } from './utils/run_viewport.js';
 import { getBossDisplayName, getBossPreviewInfo, getBossShortName } from './utils/boss_schedule_utils.js';
@@ -41,6 +46,8 @@ import { getBossPreviewIconSrc } from './bitmap_icons.js';
 import {
     addModuleComponentToInventory,
     createDefaultModuleLayout,
+    collectModuleLayoutOverflow,
+    setModulePegState,
     ensureModuleLayoutInstances,
     normalizeModuleInventory,
 } from './pinboard_modules.js';
@@ -293,6 +300,7 @@ export const game_system = {
      * cancelled callback forced by a test/fake clock still cannot mutate state.
      */
     sys_invalidateRunLifecycle(reason = 'reset') {
+        this.pinboardReveal?.cancel(reason);
         this._runLifecycleEpoch = (Number.isInteger(this._runLifecycleEpoch) ? this._runLifecycleEpoch : 0) + 1;
         this._phaseLifecycleEpoch = 1;
 
@@ -324,6 +332,7 @@ export const game_system = {
         if (typeof this.input_cancelActiveInteraction === 'function') {
             this.input_cancelActiveInteraction(null, { reason: `lifecycle:${reason}` });
         }
+        if (this._marbleShopSession) this.ui_closeMarbleShop?.({ restoreFocus: false });
         this._pauseLeases = new Map();
         this.isPaused = false;
         this._pausedFromPhase = null;
@@ -510,10 +519,16 @@ export const game_system = {
             return;
         }
 
-        if (this.phase === 'gathering' && isWorkshopLockedThrow(this.workshopState)
-            && this._workshopPlayback === 'slow') {
-            this._workshopSlowSkip = !this._workshopSlowSkip;
-            if (this._workshopSlowSkip) {
+        let workshopSteps = 0;
+        if (this.phase === 'gathering' && isWorkshopLockedThrow(this.workshopState)) {
+            this._workshopClock ??= {};
+            workshopSteps = workshopPlaybackSteps(this._workshopClock, _now, {
+                identity: this.workshopState.physics,
+                rate: this._workshopPlayback === 'fast' ? 3 : this._workshopPlayback === 'slow' ? 0.35 : 0.7,
+                paused: this._workshopPlaybackPaused,
+                skip: this._workshopPlayback === 'skip',
+            });
+            if (!workshopSteps) {
                 this._rafId = requestAnimationFrame(() => this.sys_loop());
                 return;
             }
@@ -596,17 +611,19 @@ export const game_system = {
         switch (this.phase) {
             case 'gathering':
                 if (isWorkshopLockedThrow(this.workshopState)) {
-                    const steps = this._workshopRegrindFastForward ? 3 : 1;
+                    const steps = workshopSteps;
                     for (let frame = 0; frame < steps && isWorkshopLockedThrow(this.workshopState); frame++) {
                         if (frame > 0) {
                             this.render_clearCanvas();
                             this.render_background();
                         }
+                        this.workshop_beginPresentationStep?.();
                         this.phase_gathering_update(1);
                     }
                 } else {
                     this.phase_gathering_update(timeScale);
                 }
+                this.workshop_drawPresentation?.(this.ctx);
                 break;
             case 'training':
             case 'combat':
@@ -696,7 +713,7 @@ export const game_system = {
      * @method sys_resize
      * @description 响应窗口大小变化，调整 Canvas 尺寸和游戏布局参数。
      */
-     sys_resize() {
+     sys_resize({ measureCombatEntry = false } = {}) {
         const container = document.getElementById('game-container');
         // [CSS 等比缩放] 宽高均由 CSS 控制：
         //   width: min(100vw, calc(100dvh*9/16), 480px)
@@ -748,11 +765,22 @@ export const game_system = {
         // 计算：顶部栏高度 + 8px 安全间距 + 半个敌人高度（中心点偏移）
         // 这样第一行上边界 = topBarH + 8，恰好在顶部栏下方，且与后续行网格完全对齐
         const topBarEl = document.getElementById('unified-top-bar');
-        // 像素模式的顶栏由画布绘制（DOM 顶栏隐藏），高度取固定常量与 HUD 保持一致
-        const topBarH = this.pixelArtMode
-            ? PIXEL_HUD_TOP_CSS
-            : (topBarEl ? topBarEl.getBoundingClientRect().height : 64);
-        this.combatGridTopY = this._runViewport?.gridTop ?? topBarH + 8 + this.enemyHeight / 2;
+        let combatDisplayH = rect.height;
+        if (measureCombatEntry && !this._runViewport && this.pixelArtMode && !isPCMode
+            && typeof this.workshop_getRegrindAvailability === 'function'
+            && !document.body.classList.contains('regrind-mobile')) {
+            // The first row is locked from the home page, before the combat toolbar occupies its slot.
+            document.body.classList.add('regrind-mobile');
+            try {
+                combatDisplayH = this.canvas.getBoundingClientRect().height || combatDisplayH;
+            } finally {
+                document.body.classList.remove('regrind-mobile');
+            }
+        }
+        const gridClearance = this.pixelArtMode
+            ? Math.ceil((PIXEL_HUD_TOP_CSS + 8) * this.height / combatDisplayH)
+            : (topBarEl ? topBarEl.getBoundingClientRect().height : 64) + 8;
+        this.combatGridTopY = this._runViewport?.gridTop ?? gridClearance + this.enemyHeight / 2;
 
         this.ui_updateUICache();
         if (this.workshopState?.active && Number.isFinite(this.workshopState.launchX)) {
@@ -794,7 +822,7 @@ export const game_system = {
      */
     sys_initGameStart() {
         this._runId = createRunId();
-        if (this.canvas) this.sys_resize();
+        if (this.canvas) this.sys_resize({ measureCombatEntry: true });
         this._runViewport = captureRunViewport(this);
         // Keep the paid bundle pending until its first durable run checkpoint.
         this._runTemporaryGrant = pendingTemporaryGrant(this.saveData);
@@ -943,6 +971,9 @@ export const game_system = {
         this._appliedWorkshopPurchaseIds = new Set();
         this.isWorkshopAiming = false;
         this._lastFiredAmmoSnapshot = null; // [bullet-charge-fix] 上回合实际发射的子弹快照
+        this._combatAmmoRound = null;
+        this._ammoFailureRound = null;
+        this._ammoHistory = [];
         this.ownedRelics = [];
         this.potionAlchemyUnlocked = false;
         this.preparedPotionSpell = null;
@@ -1092,6 +1123,13 @@ export const game_system = {
             this.unlockedModuleSlots
         );
         this.ownedModuleComponents = [];
+        this.pinboardCollectionVersion = 1;
+        this.pinboardPacks = [];
+        this.pinboardCleaners = 0;
+        this.pinboardStarterSeeded = false;
+        this.pinboardBonusStage = null;
+        this.pinboardStartUpgradesApplied = false;
+        this.pinboardInfusionPreview = null;
         // pendingFusions: 模块编辑器关闭时写入；phase_gathering_initPachinko 末尾消费
         // 形如 [{ element: 'pyro', count: 1, runeUid: '...' }]
         this.pendingFusions = [];
@@ -1554,7 +1592,8 @@ export const game_system = {
         const selectedIndices = ctx.selectedIndices || [];
         const bulletCap = (CONFIG.gameplay.selectionReq || 3);
         const maxSelect = Math.min(bulletCap, allRecipes.length);
-        if (maxSelect <= 0 || selectedIndices.length !== maxSelect) {
+        if (maxSelect <= 0 || selectedIndices.length !== maxSelect || new Set(selectedIndices).size !== maxSelect
+            || selectedIndices.some(i => !Number.isInteger(i) || !isUsableAmmo(allRecipes[i]))) {
             console.warn('[sys_confirmReplaceAmmo] 子弹选择数量不合法', {
                 selected: selectedIndices.length,
                 required: maxSelect,
@@ -1587,7 +1626,8 @@ export const game_system = {
         });
 
         const returningToBattle = !!this._workshopBattleReturn;
-        if (returningToBattle && !this.workshop_returnAfterPack(finalAmmo)) return false;
+        const retained = selectedIndices.map(i => i >= newRecipes.length ? i - newRecipes.length : -1);
+        if (returningToBattle && !this.workshop_returnAfterPack(finalAmmo, chargedRecipes, retained)) return false;
 
         // [tsk-bullet-ui] 记录玩家本回合实际选中子弹的特征签名，下回合用于继承默认选择。
         const _sigOf = (r) => {
@@ -1601,7 +1641,10 @@ export const game_system = {
         };
         this._lastReplaceAmmoSignatures = finalAmmo.map(_sigOf);
 
-        if (!returningToBattle) this.ammoQueue = finalAmmo;
+        if (!returningToBattle) {
+            this.ammoQueue = finalAmmo;
+            this.workshop_finishPackOverlay?.(finalAmmo, chargedRecipes, retained);
+        }
         this.replaceAmmoContext = null;
         this._chargedAmmoQueue = null;
         // 恢复滚动容器样式（子弹替换阶段修改过）
@@ -1658,7 +1701,10 @@ export const game_system = {
         // 跳过：直接使用新研磨的子弹
         const returningToBattle = !!this._workshopBattleReturn;
         if (returningToBattle && !this.workshop_returnAfterPack(newRecipes)) return false;
-        if (!returningToBattle) this.ammoQueue = newRecipes.slice();
+        if (!returningToBattle) {
+            this.ammoQueue = newRecipes.slice();
+            this.workshop_finishPackOverlay?.(this.ammoQueue);
+        }
         // [tsk-bullet-ui] 跳过时也记录签名（取新研磨子弹）以便下次继承
         const _sigOf = (r) => {
             if (!r) return '';
@@ -1966,8 +2012,19 @@ export const game_system = {
         const allSame = finalPicks.length >= 3 && finalPicks.every(p => p === finalPicks[0]);
         const baseInc = allSame ? 5 : 1;
         const incVal = baseInc + Math.max(0, bonusCount | 0);
+        const rewardRound = this.round;
+        const rewardEpoch = this._runLifecycleEpoch;
+        const equipped = this.workshopRun?.baseMagazine;
+        let settled = false;
 
         const applyUpgrade = () => {
+            if (settled || this.gameOver || this.round !== rewardRound || this._runLifecycleEpoch !== rewardEpoch) return;
+            settled = true;
+            if (this.workshopRun?.baseMagazine !== equipped) {
+                recordAmmo(this, 'ignore', 'loadout-replaced-before-reward', 'clear-lottery', charged);
+                onComplete?.();
+                return;
+            }
             if (allSame) {
                 const attr = finalPicks[0];
                 charged.forEach(r => { r[attr] = (r[attr] || 0) + incVal; });
@@ -1986,6 +2043,7 @@ export const game_system = {
                 recipe.multicast = r.multicast || 0;
                 return recipe;
             });
+            recordAmmo(this, 'carry', 'clear-lottery-resolved', 'reward', this._carryOverAmmo);
 
             if (typeof this.ui_updateAmmoUI === 'function') this.ui_updateAmmoUI();
             if (typeof this.ui_renderRecipeHUD === 'function') this.ui_renderRecipeHUD();
@@ -2148,7 +2206,8 @@ export const game_system = {
      * @param {boolean} [isRowRepresentative=false] - 是否为该行的代表敌人（只有代表敌人才进行保底判定）
      */
     sys_determineEnemyReward(enemy, isRowRepresentative = false) {
-        if (!enemy || enemy.type === 'boss') return;
+        if (!enemy || enemy.type === 'boss' || enemy.isClone || enemy.bossOwnerId
+            || enemy.rewardType !== undefined || enemy._pendingRewardType !== undefined) return;
 
         const affixCount = Array.isArray(enemy.affixes) ? enemy.affixes.length : 0;
         const gameplayCfg = CONFIG.gameplay || {};
@@ -2159,7 +2218,7 @@ export const game_system = {
         let fieldRewardCount = 0;
         if (this.enemies) {
             this.enemies.forEach(e => {
-                if (e !== enemy && e.active && e.rewardType) fieldRewardCount++;
+                if (e !== enemy && readEnemyRelicCarrier(e)) fieldRewardCount++;
             });
         }
         if (this.pendingRoundStartRewards) {
@@ -2360,44 +2419,36 @@ export const game_system = {
         return this.sys_determineEnemyReward(enemy, false);
     },
 
+    // Every lethal damage path pays the same reserved relic or Boss rune reward.
+    sys_dispatchEnemyDeathLoot(enemy) {
+        if (enemy.type !== 'boss') return this.sys_tryQueueEnemyRoundReward(enemy);
+        if (enemy.active !== false || !(enemy.hp <= 0)
+            || enemy._bossDeathLootDispatched || enemy._breachRewardClaimed) return;
+        enemy._bossDeathLootDispatched = true;
+
+        loot_calcBossDeathRunes(this, enemy).forEach((drop, index) => {
+            if (!drop.runeId) return;
+            const loot = new RuneLoot(enemy.pos.x + (index - 1) * 20, enemy.pos.y, drop.runeId);
+            loot.level = drop.level;
+            this.runeLootItems.push(loot);
+        });
+        eventBus.emit(EVENT_TYPES.BOSS_DEFEATED, {
+            boss: enemy,
+            bossId: enemy.bossType,
+            bossName: enemy.bossName,
+            round: this.round,
+        });
+    },
+
     /**
      * @method sys_tryQueueEnemyRoundReward
      * @description 敌人死亡后，为下一回合开始登记遗物线索奖励。
-     *              若敌人已有 _pendingRewardType（由生成时预计算），则直接使用该类型排队，
-     *              否则重新计算（兼容未经预计算的敌人，如分身）。
+     *              只消费生成时预定的遗物线索。
      */
     sys_tryQueueEnemyRoundReward(enemy) {
-        if (!enemy || enemy.type === 'boss' || enemy._roundStartRewardQueued) return null;
+        if (enemy?.active !== false || !(enemy.hp <= 0)
+            || !readEnemyRelicCarrier(enemy, { includeDefeated: true })) return null;
         enemy._roundStartRewardQueued = true;
-
-        // [V2] 优先读取 V2 字段 rewardType，其次兼容旧字段 _pendingRewardType
-        let rewardType = enemy.rewardType !== undefined ? enemy.rewardType : (enemy._pendingRewardType || null);
-
-        if (!rewardType) {
-            // 分身克隆在生成时跳过了预计算，在死亡时走兼容路径重新计算
-            if (!enemy.isClone) return null;
-
-            const affixCount = Array.isArray(enemy.affixes) ? enemy.affixes.length : 0;
-            const gameplayCfg = CONFIG.gameplay || {};
-            const dropChance = Math.min(
-                (gameplayCfg.enemyDropBaseChance || 0.04)
-                    + Math.min(this.round || 1, gameplayCfg.enemyDropRoundBonusCap || 20) * (gameplayCfg.enemyDropRoundBonus || 0.004)
-                    + affixCount * (gameplayCfg.enemyDropAffixBonus || 0.03),
-                gameplayCfg.enemyDropMaxChance || 0.24
-            );
-            if (Math.random() >= dropChance) return null;
-
-            const relicChance = Math.min(
-                (gameplayCfg.enemyDropRelicBaseChance || 0.12)
-                    + affixCount * (gameplayCfg.enemyDropRelicAffixBonus || 0.12)
-                    + ((enemy.maxHp || 0) >= (gameplayCfg.enemyDropRelicHighHpThreshold || 120) ? (gameplayCfg.enemyDropRelicHighHpBonus || 0.08) : 0),
-                gameplayCfg.enemyDropRelicMaxChance || 0.45
-            );
-            rewardType = Math.random() < relicChance ? 'relic' : null;
-            if (!rewardType) return null;
-        }
-
-        if (rewardType !== 'relic') return null;
         const queuedReward = this.sys_queueRoundStartReward(
             {
                 type: 'relic',
@@ -2420,6 +2471,7 @@ export const game_system = {
             // 生成持久掉落物实体
             if (!this.fieldLootItems) this.fieldLootItems = [];
             const lootItem = new FieldLootItem(enemy.pos.x, enemy.pos.y, queuedReward.type);
+            attachFieldRelicOrigin(lootItem, enemy);
             this.fieldLootItems.push(lootItem);
             
             // 将掉落物坐标存入奖励对象，供后续飞行动画使用
@@ -2653,7 +2705,7 @@ export const game_system = {
         });
 
         const rewardLabel = rewardType === 'relic' ? '遗物线索'
-            : rewardType === 'marble_pack' ? '待加工弹珠包'
+            : rewardType === 'marble_pack' ? '待研磨的弹珠'
                 : rewardType === 'run_resource_pack' ? '局内资源包'
                     : rewardType === 'pure_essence' ? '纯净精华' : '混沌精华';
         if (totalRewards > 1) showToast(`回合奖励 ${currentRewardIndex}/${totalRewards}：${rewardLabel}`);
@@ -3197,7 +3249,7 @@ export const game_system = {
     input_getTiltOffset() {
         if (this.phase === 'combat') {
             const tilt = this.boardTilt.current;
-            return new Vec2(tilt.x * -25, tilt.y * -20);
+            return new Vec2(tilt.x * -15, tilt.y * -10);
         }
         return new Vec2(0, 0);
     },
@@ -3520,7 +3572,7 @@ export const game_system = {
 
     // The run ends before another floor-loot pickup. Grant only this boss reward.
     _triggerPityDrop(bossEnemy) {
-        if (bossEnemy._breachRewardClaimed) return null;
+        if (bossEnemy._breachRewardClaimed || bossEnemy._bossDeathLootDispatched) return null;
         const drop = loot_calcDefeatRuneDrop(this);
         if (!drop?.runeId) return null;
         this.runeInventory.push({ id: drop.runeId, level: drop.level });
@@ -3555,7 +3607,11 @@ export const game_system = {
             return 'round_start';
         }
         if (savePhase === 'meta') return null;
-        if (savePhase === 'selection') return 'selection';
+        if (savePhase === 'selection') {
+            if (this._recoveringEmptyAmmo && !(this.marblesPool?.filter(marble => marble?.type).length
+                >= Math.max(1, this.selectionRequiredCount || 1))) return null;
+            return 'selection';
+        }
         if (savePhase === 'gathering') {
             const hasActiveOrbs = (this.energyOrbs || []).some(orb => orb && orb.active !== false);
             const hasActiveSessions = (this.gatheringSessions || []).some(session => session && !session.isFinished);
@@ -3572,8 +3628,9 @@ export const game_system = {
             return 'gathering_idle';
         }
         if (savePhase === 'combat') {
-            if (this.isEnemyTurn || this.enemyWaveActive || this._runeClaimPending) return null;
-            if (this._combatCheckpointReady) return 'combat_idle';
+            if (this.isEnemyTurn || this.enemyWaveActive || this._runeClaimPending
+                || this.runeLootItems?.some(item => item?.active)) return null;
+            if (this._combatCheckpointReady) return this.ammoQueue?.some(isUsableAmmo) ? 'combat_idle' : null;
             // Explicit exits may also serialize a settled player turn. In-flight
             // effects and unresolved outcomes are not part of the save payload.
             if (!pauseMenu || !this.ammoQueue?.length || this.isReloading
@@ -3581,7 +3638,6 @@ export const game_system = {
                 || this._inWallClearTriggered || this._chargeUpgradeApplied
                 || this.sonSwordQueue?.length || this.swordQis?.length || this.activeWindMatrices?.length
                 || this.fieldLootItems?.some(item => item?.active)
-                || this.runeLootItems?.some(item => item?.active)
                 || this.enemies?.some(enemy => enemy?.active && (enemy._pendingEntrance || enemy.entranceTimer > 0))) return null;
             return 'combat_idle';
         }
@@ -3595,8 +3651,15 @@ export const game_system = {
      */
     sys_resumeCombatCheckpoint() {
         this._combatCheckpointReady = false;
+        this._combatAmmoRound = this.round;
+        if (!Array.isArray(this.ammoQueue)) this.ammoQueue = [];
+        else if (!this.ammoQueue.every(isUsableAmmo)) this.ammoQueue = this.ammoQueue.filter(isUsableAmmo);
+        if (this.ammoQueue.length) this._ammoFailureRound = null;
+        recordAmmo(this, 'resume', 'restore-unspent-chambers', 'combat-checkpoint');
         if (typeof this.phase_switchPhase === 'function') this.phase_switchPhase('combat');
         else this.phase = 'combat';
+        if (!this.ammoQueue.length && hasUnexpectedEmptyOpening(this)
+            && !recoverEmptyMagazine(this, 'restore-empty-opening')) return false;
         if (typeof this.ui_updateUICache === 'function') this.ui_updateUICache();
         if (typeof this.ui_updateAmmoUI === 'function') this.ui_updateAmmoUI();
         if (typeof this.ui_renderRecipeHUD === 'function') this.ui_renderRecipeHUD();
@@ -3813,8 +3876,7 @@ export const game_system = {
             && !(replaceContext?.active || state.marblesPool.length > 0))
             || (state.resumePoint === 'gathering_idle'
                 && (!gatheringAmmoValid || (state.marbleQueue.length === 0
-                    && !(regrind && workshopState.status === 'choice'))))
-            || (state.resumePoint === 'combat_idle' && state.ammoQueue.length === 0);
+                    && !(regrind && workshopState.status === 'choice'))));
         if (routeInvalid) return { valid: false, reason: 'resume_invariant' };
         return { valid: true, reason: null };
     },
@@ -3906,7 +3968,7 @@ export const game_system = {
             { ...operation, createdAt: Date.now() }
         );
         if (!journal) return { ok: false, reason: 'journal_shape' };
-        if (operation.type === 'run_shop_starter_boost' || operation.type === 'run_shop_rune_purchase') {
+        if (['run_shop_starter_boost', 'run_shop_rune_purchase', 'marble_shop_pack_purchase'].includes(operation.type)) {
             if (summary.state.round !== this.round || (this._runId && getSavedRunId(summary.state) !== this._runId)) {
                 return { ok: false, reason: 'checkpoint_mismatch' };
             }
@@ -4106,6 +4168,8 @@ export const game_system = {
                     rewardType: e.rewardType,
                     _pendingRewardType: e._pendingRewardType,
                     _roundStartRewardQueued: !!e._roundStartRewardQueued,
+                    _bossDeathLootDispatched: !!e._bossDeathLootDispatched,
+                    _breachRewardClaimed: !!e._breachRewardClaimed,
                     isClone: !!e.isClone,
                     baseArchetype: e.baseArchetype || null,
                     gridCols: e.gridCols || 1,
@@ -4234,6 +4298,7 @@ export const game_system = {
                 layoutRole: p.layoutRole || null,
                 rewardLaneType: p.rewardLaneType || null,
                 moduleSlotIdx: Number.isInteger(p.moduleSlotIdx) ? p.moduleSlotIdx : null,
+                modulePegIdx: Number.isInteger(p.modulePegIdx) ? p.modulePegIdx : null,
                 infusedRuneId: p.infusedRuneId || null,
                 fusionSourceLevel: Number.isFinite(p.fusionSourceLevel) ? p.fusionSourceLevel : null,
             }));
@@ -4311,6 +4376,7 @@ export const game_system = {
                 bottomRewardZones: bottomRewardZonesData,
                 boardBottomY: Number.isFinite(this.boardBottomY) ? this.boardBottomY : 0,
                 ammoQueue: ammoQueueData,
+                ammoHistory: this._ammoHistory || [],
                 marbleQueue: marbleQueueData,
                 marblesPool: marblesPoolData,
                 selectedMarbles: (this.selectedMarbles || []).slice(),
@@ -4411,6 +4477,12 @@ export const game_system = {
                 unlockedModuleSlots: this.unlockedModuleSlots || CONFIG.gameplay.moduleDefaultSlots || 3,
                 currentModuleLayout: this.currentModuleLayout ? JSON.parse(JSON.stringify(this.currentModuleLayout)) : null,
                 ownedModuleComponents: this.ownedModuleComponents ? JSON.parse(JSON.stringify(this.ownedModuleComponents)) : [],
+                pinboardCollectionVersion: this.pinboardCollectionVersion || 1,
+                pinboardPacks: (this.pinboardPacks || []).map(pack => ({ ...pack })),
+                pinboardCleaners: this.pinboardCleaners || 0,
+                pinboardStarterSeeded: this.pinboardStarterSeeded === true,
+                pinboardBonusStage: this.pinboardBonusStage || null,
+                pinboardStartUpgradesApplied: this.pinboardStartUpgradesApplied === true,
                 pendingFusions: (this.pendingFusions || []).map(f => ({ ...f })),
                 // 局内商店经济
                 runFragments: this.runFragments || 0,
@@ -4658,7 +4730,7 @@ export const game_system = {
             this._lastFiredAmmoSnapshot = state._lastFiredAmmoSnapshot ? state._lastFiredAmmoSnapshot.map(r => ({ ...r })) : null; // [bullet-charge-fix]
             this._carryOverAmmo = state._carryOverAmmo ? state._carryOverAmmo.map(r => ({ ...r })) : null;
             this._appliedWorkshopPurchaseIds = new Set(state.appliedWorkshopPurchaseIds || []);
-            this.workshop_restoreRun?.(state.workshopRun, state.workshopBattleReturn, state.savedAt, state);
+            restoreAmmoHistory(this, state.ammoHistory);
             if (typeof this.workshop_restorePersistedState === 'function') {
                 this.workshop_restorePersistedState(
                     state.pendingWorkshopPacks || [],
@@ -4668,6 +4740,7 @@ export const game_system = {
                 this.pendingWorkshopPacks = [];
                 this.workshopState = null;
             }
+            this.workshop_restoreRun?.(state.workshopRun, state.workshopBattleReturn, state.savedAt, state);
 
             // @section:load_reward_director - 奖励队列与导演状态
             // --- 恢复 Boss 系统 ---
@@ -4728,6 +4801,12 @@ export const game_system = {
                 );
             }
             this.ownedModuleComponents = normalizeModuleInventory(state.ownedModuleComponents || []);
+            this.pinboardPacks = Array.isArray(state.pinboardPacks) ? state.pinboardPacks.map(pack => ({ ...pack })) : [];
+            this.pinboardCleaners = Number.isSafeInteger(state.pinboardCleaners) && state.pinboardCleaners > 0 ? state.pinboardCleaners : 0;
+            // Earlier checkpoints already contain their physical board. Preserve its attributes on resume.
+            this.pinboardStarterSeeded = state.pinboardCollectionVersion == null || state.pinboardStarterSeeded === true;
+            this.pinboardBonusStage = state.pinboardBonusStage || state.workshopState?.packageId || null;
+            this.pinboardStartUpgradesApplied = state.pinboardCollectionVersion == null || state.pinboardStartUpgradesApplied === true;
             if (!Object.prototype.hasOwnProperty.call(state, 'ownedModuleComponents') && Array.isArray(state.unlockedModuleTypes)) {
                 const starterTypes = new Set(['std_stagger', 'dense_stagger', 'rune_lattice', 'bouncer', 'funnel']);
                 for (const moduleId of state.unlockedModuleTypes) {
@@ -4736,6 +4815,7 @@ export const game_system = {
                     }
                 }
             }
+            this.ownedModuleComponents = collectModuleLayoutOverflow(this.currentModuleLayout, this.ownedModuleComponents);
             this.pendingFusions = (state.pendingFusions || []).map(f => ({ ...f }));
             this.runFragments = state.runFragments || 0;
             this.runShopInventory = state.runShopInventory ? JSON.parse(JSON.stringify(state.runShopInventory)) : [];
@@ -4823,6 +4903,8 @@ export const game_system = {
                 if (Object.prototype.hasOwnProperty.call(d, 'rewardType')) e.rewardType = d.rewardType;
                 if (Object.prototype.hasOwnProperty.call(d, '_pendingRewardType')) e._pendingRewardType = d._pendingRewardType;
                 e._roundStartRewardQueued = !!d._roundStartRewardQueued;
+                e._bossDeathLootDispatched = !!d._bossDeathLootDispatched;
+                e._breachRewardClaimed = !!d._breachRewardClaimed;
                 e.isClone = !!d.isClone;
                 e.shieldCharges = d.shieldCharges || 0;
                 e.radiantAegis = d.radiantAegis || 0;
@@ -4878,6 +4960,7 @@ export const game_system = {
                     e.bossType = d.bossType;
                     e.bossName = d.bossName;
                     e.isBigBoss = d.isBigBoss || false;
+                    if (e.bossType === 'devourer') e._ensureDevourerBodyCollisionShape();
                 }
                 e.bossOwnerId = d.bossOwnerId;
                 e.bossMinionRole = d.bossMinionRole;
@@ -4980,6 +5063,9 @@ export const game_system = {
             // Rebuild module-owned auxiliaries, then replace every randomized
             // board entity with the validated checkpoint snapshot.
             this.phase_gathering_initPachinko(false);
+            const builtPositions = new Map(this.pegs.filter(peg => Number.isInteger(peg.moduleSlotIdx))
+                .map(peg => [peg.moduleSlotIdx + '/' + peg.modulePegIdx, peg.moduleNormalizedPosition]));
+            const nextPegIndexByModule = new Map();
             this.pegs = state.pegs.map(saved => {
                 const peg = new Peg(saved.x, saved.y, saved.type || 'normal');
                 peg.level = saved.level || 1;
@@ -4993,9 +5079,21 @@ export const game_system = {
                 if (Number.isFinite(saved.radius)) peg.radius = saved.radius;
                 peg.layoutRole = saved.layoutRole || null;
                 peg.rewardLaneType = saved.rewardLaneType || null;
-                if (Number.isInteger(saved.moduleSlotIdx)) peg.moduleSlotIdx = saved.moduleSlotIdx;
+                if (Number.isInteger(saved.moduleSlotIdx)) {
+                    peg.moduleSlotIdx = saved.moduleSlotIdx;
+                    // Older saves stored the same per-module generation order, without the local index.
+                    peg.modulePegIdx = Number.isInteger(saved.modulePegIdx) ? saved.modulePegIdx : (nextPegIndexByModule.get(saved.moduleSlotIdx) || 0);
+                    nextPegIndexByModule.set(saved.moduleSlotIdx, peg.modulePegIdx + 1);
+                    peg.moduleNormalizedPosition = builtPositions.get(peg.moduleSlotIdx + '/' + peg.modulePegIdx);
+                }
                 peg.infusedRuneId = saved.infusedRuneId || null;
                 if (Number.isFinite(saved.fusionSourceLevel)) peg.fusionSourceLevel = saved.fusionSourceLevel;
+                if (state.pinboardCollectionVersion == null && Number.isInteger(peg.moduleSlotIdx) && peg.shape !== 'barrier') {
+                    setModulePegState(this.currentModuleLayout[peg.moduleSlotIdx], peg, {
+                        type: peg.type, level: peg.level, source: 'restored',
+                        infusedRuneId: peg.infusedRuneId, fusionSourceLevel: peg.fusionSourceLevel,
+                    });
+                }
                 return peg;
             });
             this.specialSlots = state.specialSlots.map(saved => {

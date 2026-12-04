@@ -1,0 +1,39 @@
+.we-infusion-buttons {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+
+/* Keep the existing lesson and wait event intact while the editor owns input.
+   Removing the editor restores the tutorial's original visibility automatically. */
+body:has(#module-editor-layer) #tutorial-card.is-gathering-compact {
+    visibility: hidden !important;
+    pointer-events: none !important;
+    transition: none !important;
+}
+
+.we-infusion-preview {
+    position: fixed;
+    pointer-events: none;
+    z-index: 0;
+}
+
+.we-infusion-buttons[hidden] {
+    display: none;
+}
+
+.we-infusion-buttons select {
+    min-width: 0;
+}
+
+.we-infusion .we-preview-copy {
+    font-size: 12px;
+}
+
+.we-panel[data-infusion-active] {
+    min-height: 0;
+}
+
+.we-panel[data-infusion-active] > :not(.we-infusion) {
+    display: none;
+}

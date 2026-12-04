@@ -26,6 +26,7 @@ import {
 } from './pinboard_modules.js';
 import { fuseRuneIntoBoard, getRuneId } from './rune_system.js';
 import { showToast } from './utils/math_utils.js';
+import { mountPinboardInfusionControls, resetPinboardInfusion, selectPinboardInfusionCenter } from './ui/pinboard_infusion.js';
 import {
     createWorkshopEditorDraft,
     getAvailableComponentChoices,
@@ -35,6 +36,7 @@ import {
     previewSlotOperation,
 } from './ui/workshop_editor.js';
 import { workshopQueuedMetrics } from './ui/workshop_regrind_hud.js';
+import { issueWorkshopSelection } from './workshop_regrind.js';
 
 function _escapeHtml(value) {
     return String(value ?? '')
@@ -559,7 +561,7 @@ export const ui_system = {
             icon = '🔮'; glow = 'rgba(125, 211, 252, 0.85)';
             cardBg = 'linear-gradient(160deg,#164e63 0%,#0f172a 58%,#020617 100%)';
             cardBorder = '#67e8f9';
-            title = '杂色弹珠包';
+            title = '待研磨的弹珠';
         }
 
         // ---- A. 掉落物开启脉冲 + 光束迸发（保留原图标位置感） ----
@@ -931,6 +933,8 @@ export const ui_system = {
             && typeof this.ui_closeRelicSelection === 'function') {
             this.ui_closeRelicSelection({ resume: false, restoreFocus: false, outcome: 'cancelled' });
         }
+        if (this._marbleShopSession) this.ui_closeMarbleShop?.({ restoreFocus: false });
+        resetPinboardInfusion(this);
         if (this._runShopSession?.active && typeof this.ui_hideRunShop === 'function') {
             this.ui_hideRunShop({ invokeOnClose: false, restoreFocus: false, reason: 'transient_cleanup' });
         }
@@ -1467,9 +1471,13 @@ export const ui_system = {
         if (subtitleEl) {
             subtitleEl.style.display = 'block';
             const allAmmo = [...newRecipes, ...chargedRecipes];
-            const selectedAmmo = selectedIndices.map(index => allAmmo[index]).filter(Boolean);
+            const selected = selectedIndices.map(index => allAmmo[index]).filter(Boolean);
+            const retainedOldSlots = selectedIndices.map(index => index < newRecipes.length ? -1 : index - newRecipes.length);
+            const selectedAmmo = ctx.workshopPackComparison
+                ? issueWorkshopSelection(selected, chargedRecipes, retainedOldSlots, this._workshopBattleReturn?.ammo || [])
+                : selected;
             subtitleEl.innerText = ctx.workshopPackComparison
-                ? `已选 ${selectedAmmo.length}/${maxSelect} 槽。确认后结束临时覆盖。
+                ? `已选 ${selectedAmmo.length}/${maxSelect} 槽。确认后，后续回合按此配方装填。
 ${workshopQueuedMetrics(this, selectedAmmo)}`
                 : '选择最终进入战斗的 ' + maxSelect + ' 枚子弹';
         }
@@ -1805,7 +1813,7 @@ ${workshopQueuedMetrics(this, selectedAmmo)}`
         if (this.phase !== 'selection' || (this.replaceAmmoContext && this.replaceAmmoContext.active)) return;
         const isFateSelection = this.selectionMode === 'chaos_essence' || this.selectionMode === 'pure_essence';
         if (!isFateSelection) {
-            if (window.showToast) showToast('胚珠包不能使用命运重铸。');
+            showToast('已抽出的弹珠不能使用命运重铸。');
             return;
         }
         if (!(this.ownedRelics || []).includes('fate_reroll_token')) {
@@ -1884,7 +1892,7 @@ ${workshopQueuedMetrics(this, selectedAmmo)}`
                 ? '纯净精华'
                 : this.selectionMode === 'chaos_essence'
                     ? '混沌精华'
-                    : '胚珠包';
+                    : '选择弹珠';
         }
         if (subtitleEl) {
             if (this.selectionMode === 'pure_essence') {
@@ -1901,7 +1909,7 @@ ${workshopQueuedMetrics(this, selectedAmmo)}`
             } else {
                 subtitleEl.style.display = 'block';
                 subtitleEl.classList.remove('hidden');
-                subtitleEl.innerText = `从本包胚珠中保留 ${required} 颗，作为本轮晶石核心的充能序列。`;
+                subtitleEl.innerText = `从这些弹珠中保留 ${required} 颗，按选中顺序装填。`;
             }
         }
         if (confirmBtn) {
@@ -3009,7 +3017,6 @@ ${workshopQueuedMetrics(this, selectedAmmo)}`
                     ${componentChoicesHtml ? `<div class="we-component-grid">${componentChoicesHtml}</div>` : '<div class="we-empty-box">库存中没有适配这个槽位的组件。已装备组件仍可取下。</div>'}
                     ${selectedCurrent ? `<button type="button" class="we-remove" data-we-remove="${selectedSlot.slotIdx}" data-we-focus="remove">取下当前组件</button>` : ''}
                     ${componentPreviewHtml}
-                    <button type="button" class="we-secondary" data-we-mode="runes" data-we-focus="mode-runes" ${runeCount ? '' : 'disabled'}>预览符文融合${runeCount ? ` · ${runeCount}` : ''}</button>
                 </div>`)
             : `<div class="we-empty-box">先在画布或上方槽位列表选择一个槽位。选定后，这里只列出该槽位可用的组件。</div>`;
 
@@ -3084,6 +3091,7 @@ ${workshopQueuedMetrics(this, selectedAmmo)}`
         });
         layer.querySelector('#me-start-btn')?.addEventListener('click', () => this._moduleEditor_commitChanges());
 
+        mountPinboardInfusionControls(this);
         const preferredFocus = previousFocusKey || (selectedSlot ? `slot-${selectedSlot.slotIdx}` : 'slot-0');
         const focusTarget = layer.querySelector(`[data-we-focus="${preferredFocus}"]`)
             || layer.querySelector('.we-slot-btn, .we-primary:not([disabled]), .we-cancel');
@@ -3456,6 +3464,7 @@ ${workshopQueuedMetrics(this, selectedAmmo)}`
         const wasActive = !!this._moduleEditorActive;
         const closingState = this._moduleEditorState;
         if (closingState?.committing && options.force !== true) return false;
+        resetPinboardInfusion(this);
         this._moduleEditorActive = false;
         const onComplete = (closingState || {}).onComplete;
         this._moduleEditorState = null;
@@ -3489,6 +3498,7 @@ ${workshopQueuedMetrics(this, selectedAmmo)}`
      * 命中槽位时只更新当前选中槽；装备/卸下由库存栏和槽位操作按钮确认。
      */
     _moduleEditor_handleClick(logicPos) {
+        if (selectPinboardInfusionCenter(this, logicPos)) return;
         const rects = this._moduleEditor_getSlotRects();
         for (const r of rects) {
             if (logicPos.x >= r.rect.x && logicPos.x <= r.rect.x + r.rect.w &&

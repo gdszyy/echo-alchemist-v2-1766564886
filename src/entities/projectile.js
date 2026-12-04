@@ -46,13 +46,16 @@ const audio = new Proxy({}, {
     }
 });
 
-import { calc_getCirclePolygonCollision, calc_getCircleArcCollision } from '../combat/collision_shapes.js';
+import { circleEnemyContact, traceEnemyContact } from '../combat/collision_shapes.js';
 
 class Projectile {
-    constructor(x, y, vel, config, isCopy = false, shotId = null, isLast = false) {
+    constructor(x, y, vel, config, isCopy = false, shotId = null, isLast = false, combatHost = null) {
+        this.combatHost = combatHost;
+        const random = combatHost?.combatRandom || Math.random;
         this.pos = new Vec2(x, y);
         this.vel = new Vec2(vel.x, vel.y); // 创建vel的副本，避免共享引用
         this.config = config;
+        this.launchDamage = config.damage || 0;
         this.shotId = shotId;
         this.isLast = isLast;
         this.maxBounces = config.bounce || 0;
@@ -115,9 +118,9 @@ class Projectile {
         this.lastHitEnemy = null;
         for(let i=0; i<3; i++) {
             this.crackSeed.push({
-                angle: Math.random() * Math.PI * 2,
-                len: 0.3 + Math.random() * 0.4,
-                jagged: (Math.random() - 0.5) * 0.5
+                angle: random() * Math.PI * 2,
+                len: 0.3 + random() * 0.4,
+                jagged: (random() - 0.5) * 0.5
             });
         }
     }
@@ -193,20 +196,33 @@ class Projectile {
         const speed = this.vel.mag();
         const safeStep = this.radius * 0.5;
         const steps = Math.ceil(speed * timeScale / safeStep) || 1;
-        const subStepVel = this.vel.mult(timeScale / steps);
+        const stepTime = timeScale / steps;
 
         // 获取活跃敌人列表 (优化遍历性能)
         const activeEnemies = enemies.filter(e => e.active);
 
         for (let s = 0; s < steps; s++) {
-            // 分步移动
-            this._applyMove(subStepVel, width, height, spawnCallback);
+            const start = this.pos;
+            this._applyMove(this.vel.mult(stepTime), width, height, spawnCallback);
             if (!this.active) return;
-
-            for (let e of activeEnemies) {
-                // 委托给 _handleCollision 处理单个敌人的碰撞逻辑
-                const result = this._handleCollision(e, enemies, spawnCallback);
-                if (result === 'destroyed') return;
+            const end = this.pos;
+            const delta = end.sub(start), distance = delta.mag();
+            const dir = distance > 0 ? delta.mult(1 / distance) : null;
+            const contacts = [];
+            for (const enemy of activeEnemies) {
+                if (!enemy.active || this.hitCooldowns.has(enemy)) continue;
+                const hit = dir ? traceEnemyContact(enemy, start, dir, distance, this.radius, true)
+                    : circleEnemyContact(enemy, end, this.radius);
+                if (hit) contacts.push({enemy, hit});
+            }
+            if (contacts.length > 1) contacts.sort((a,b) => a.hit.dist - b.hit.dist);
+            for (const {enemy, hit} of contacts) {
+                if (!enemy.active) continue;
+                this.pos = dir ? start.add(dir.mult(hit.dist)) : end;
+                const result = this._handleCollision(enemy, enemies, spawnCallback, hit);
+                if (!this.active) return;
+                if (result === 'bounced') break;
+                this.pos = end; // Piercing retains the unspent part of the substep.
             }
         }
         // 委托给 _spawnEffect 处理爆炸粒子特效
@@ -217,90 +233,17 @@ class Projectile {
     }
 
     /**
-     * 处理与单个敌人的碰撞检测与响应（Circle vs AABB）
+     * 处理弹丸接触实体后的伤害、穿透与法线反弹
      * @param {Enemy} e - 目标敌人
      * @param {Enemy[]} enemies - 所有敌人列表（用于 onHit）
      * @param {Function} spawnCallback - 子弹销毁时的回调
-     * @returns {'destroyed'|undefined} 若子弹被销毁则返回 'destroyed'
+     * @returns {'destroyed'|'bounced'|undefined} 反弹时结束旧方向的当前子步。
      */
-    _handleCollision(e, enemies, spawnCallback) {
-        let hitResult = null;
-        const hitRadius = this.radius + 2;
-
-        // 多态碰撞检测：根据敌人的 collisionShape 进行不同的检测
-        if (e.collisionShape === 'polygon' && e.collisionData) {
-            // 获取绝对坐标顶点（修复 Boss 移动后碰撞框不跟随的问题）
-            const absoluteVertices = e.getAbsoluteVertices();
-            hitResult = calc_getCirclePolygonCollision(this.pos, this.radius, absoluteVertices);
-            if (hitResult) {
-                hitResult.distVecX = this.pos.x - hitResult.closestX;
-                hitResult.distVecY = this.pos.y - hitResult.closestY;
-            }
-        } else if (e.collisionShape === 'arc' && e.collisionData) {
-            hitResult = calc_getCircleArcCollision(
-                this.pos, this.radius, 
-                e.pos, e.collisionData.radius, 
-                e.collisionData.startAngle, e.collisionData.endAngle, 
-                e.collisionData.thickness
-            );
-            if (hitResult) {
-                hitResult.distVecX = this.pos.x - hitResult.closestX;
-                hitResult.distVecY = this.pos.y - hitResult.closestY;
-            }
-
-            // ─────────────────────────────────────────────────────────────────────
-            // [Devourer 吞噬逻辑] DEVOURING 状态：子弹进入缺口区域时直接消失
-            // 条件：没有碰撞（hitResult=null）+ Devourer处于 DEVOURING 状态
-            //       + 子弹到 Devourer 中心的距离在圆弧半径范围内（进入缺口）
-            // ─────────────────────────────────────────────────────────────────────
-            if (!hitResult && e.bossType === 'devourer' && e.devourState === 'DEVOURING') {
-                const dx = this.pos.x - e.pos.x;
-                const dy = this.pos.y - e.pos.y;
-                const distToCenter = Math.sqrt(dx * dx + dy * dy);
-                const halfThick = e.collisionData.thickness / 2;
-                const innerRadius = e.collisionData.radius - halfThick - this.radius;
-                const outerRadius = e.collisionData.radius + halfThick + this.radius;
-
-                if (distToCenter >= innerRadius && distToCenter <= outerRadius) {
-                    // 子弹进入缺口区域，触发吞噬效果
-                    this.active = false;
-                    // [拖尾残留修复] 吞噬走非 destroy() 路径，立即释放拖尾 GPU 精灵，防止拖尾留在场上
-                    this.releasePixiResources();
-                    if (typeof game !== 'undefined') {
-                        // 吞噬特效：紫色冲击波 + 粒子散射
-                        game.spawn_createShockwave(this.pos.x, this.pos.y, '#a855f7');
-                        for (let i = 0; i < 6; i++) {
-                            game.spawn_createParticle(
-                                this.pos.x + (Math.random() - 0.5) * 20,
-                                this.pos.y + (Math.random() - 0.5) * 20,
-                                '#c084fc', 'mist'
-                            );
-                        }
-                        game.spawn_createFloatingText(
-                            this.pos.x, this.pos.y - 20,
-                            'DEVOURED', '#a855f7'
-                        );
-                    }
-                    return; // 子弹被吞噬，不造成伤害
-                }
-            }
-        } else {
-            // 默认 AABB 碰撞检测
-            const halfW = e.width / 2;
-            const halfH = e.height / 2;
-            const closestX = Math.max(e.pos.x - halfW, Math.min(this.pos.x, e.pos.x + halfW));
-            const closestY = Math.max(e.pos.y - halfH, Math.min(this.pos.y, e.pos.y + halfH));
-            const distVecX = this.pos.x - closestX;
-            const distVecY = this.pos.y - closestY;
-            const distSq = distVecX * distVecX + distVecY * distVecY;
-            
-            if (distSq < hitRadius * hitRadius) {
-                hitResult = { closestX, closestY, distSq, distVecX, distVecY };
-            }
-        }
-
+    _handleCollision(e, enemies, spawnCallback, hitResult = circleEnemyContact(e, this.pos, this.radius)) {
+        const game = this.combatHost ?? globalThis.game;
+        const random = this.combatHost?.combatRandom || Math.random;
         if (hitResult) {
-            const { closestX, closestY, distSq, distVecX, distVecY, normal: shapeNormal } = hitResult;
+            const {closestX, closestY, normal: shapeNormal} = hitResult;
             // [反弹算法优化] 命中冷却仅作用于"最近一次接触的同一目标"，
             // 防止同一帧/连续子步内对同一敌人重复结算（数值稳定性）。
             // 一旦子弹接触了任何其他敌人或墙壁（见反弹分支与 _applyMove 中的 hitCooldowns.clear），
@@ -313,7 +256,7 @@ class Projectile {
 
             // [词条 Hook] 回响射击 (echo_shot)
             // 首次命中时，有概率触发回响射击，按原角度额外发射一颗子弹
-            if (!this._echoShotFired && this.config._echoShotChance && Math.random() < this.config._echoShotChance) {
+            if (!this._echoShotFired && this.config._echoShotChance && random() < this.config._echoShotChance) {
                 this._echoShotFired = true; // 标记已触发，防止重复触发
                 if (typeof game !== 'undefined' && game.burstQueue) {
                     // 创建新的配方，继承原配方，但清空分裂属性并标记已回响
@@ -361,8 +304,8 @@ class Projectile {
                     const pegLevel = this.config.level || 1;
                     if (this.hasAreaDamage) this.performSlashAttack(e, game.enemies);
                     if (typeof game !== 'undefined') {
-                        const spawnX = e.pos.x + (Math.random()-0.5)*20;
-                        const spawnY = e.pos.y + (Math.random()-0.5)*20;
+                        const spawnX = e.pos.x + (random()-0.5)*20;
+                        const spawnY = e.pos.y + (random()-0.5)*20;
                         game.combat_flyingSword_addSon(spawnX, spawnY, this, pegLevel, this.config);
                     }
                 }
@@ -433,30 +376,7 @@ class Projectile {
                 }
 
                 // [核心修复] 基于最近点的精确物理反弹
-                const dist = Math.sqrt(distSq);
-                let normal;
-
-                if (shapeNormal) {
-                    // 1. 如果碰撞检测已经提供了法线（如 Polygon, Arc），优先使用
-                    normal = shapeNormal;
-                } else if (dist === 0) {
-                    // 2. 特殊情况：圆心在矩形内部 (Deep Penetration) 且为 AABB
-                    const halfW = e.width / 2;
-                    const halfH = e.height / 2;
-                    const dx = this.pos.x - e.pos.x;
-                    const dy = this.pos.y - e.pos.y;
-                    const overlapX = halfW - Math.abs(dx);
-                    const overlapY = halfH - Math.abs(dy);
-
-                    if (overlapX < overlapY) {
-                        normal = new Vec2(Math.sign(dx) || 1, 0);
-                    } else {
-                        normal = new Vec2(0, Math.sign(dy) || 1);
-                    }
-                } else {
-                    // 3. 正常情况：法线就是 "最近点 -> 圆心" 的单位向量
-                    normal = new Vec2(distVecX / dist, distVecY / dist);
-                }
+                let normal = shapeNormal;
                 if (e.affixes && e.affixes.includes('deflectShell')) {
                     const gridCols = Math.max(1, Math.round(e.gridCols || 1));
                     const gridRows = Math.max(1, Math.round(e.gridRows || 1));
@@ -510,6 +430,7 @@ class Projectile {
 
                 // 视觉挤压效果
                 this.deformation = { x: 1.3, y: 0.7 };
+                return 'bounced';
             } else {
                 this.destroy(spawnCallback);
                 return 'destroyed';
@@ -521,6 +442,8 @@ class Projectile {
      * 生成子弹自身的粒子特效（如爆炸子弹的火花）
      */
     _spawnEffect() {
+        const game = this.combatHost ?? globalThis.game;
+        if (this.combatHost?.suppressCombatEffects) return;
         if (this.config.explosive) {
             if (Math.random() < 0.7) {
                 const spark = new Particle(this.pos.x, this.pos.y, '#fbbf24', 'spark');
@@ -532,10 +455,12 @@ class Projectile {
     }
 
     _applyMove(vel, width, height, spawnCallback) {
+        const game = this.combatHost ?? globalThis.game;
+        const random = this.combatHost?.combatRandom || Math.random;
         this.pos = this.pos.add(vel);
 
         // [优化] 在 Demo 模式下强制开启底墙
-        const hasBottomWall = (this.game && this.game.isDemo) ? true : game.hasCombatWall;
+        const hasBottomWall = (this.game && this.game.isDemo) ? true : game?.hasCombatWall;
         const combatBounds = (typeof game !== 'undefined' && game.sys_getCombatBounds)
             ? game.sys_getCombatBounds()
             : { left: 0, right: width };
@@ -569,8 +494,8 @@ class Projectile {
                     if (typeof g.spawn_createParticle === 'function') {
                         const p = g.spawn_createParticle(this.pos.x, this.pos.y, '#d8b4fe', 'spark');
                         if (p) {
-                            p.vel.x += side === 'left' ? 2 + Math.random() * 2 : -2 - Math.random() * 2;
-                            p.vel.y += (Math.random() - 0.5) * 2;
+                            p.vel.x += side === 'left' ? 2 + random() * 2 : -2 - random() * 2;
+                            p.vel.y += (random() - 0.5) * 2;
                         }
                     }
                 }
@@ -671,9 +596,10 @@ class Projectile {
     }
 
     onHit(enemy, allEnemies) {
+        const game = this.combatHost ?? globalThis.game;
         // [Bullet Glow V2] 命中闪光脉冲：触发 6 帧光照增强（受三档配置门控）
         {
-            const _perfQ = Projectile.resolvePerfQuality();
+            const _perfQ = this.combatHost?.perfQualityLevel || Projectile.resolvePerfQuality();
             const _perfTier = CONFIG.performance && CONFIG.performance[_perfQ];
             if (_perfTier && _perfTier.bulletGlowHitFlash) {
                 this._bulletGlowHitFlash = 6;
@@ -727,7 +653,9 @@ class Projectile {
     }
 
     performSlashAttack(target, enemies) {
-        const angle = Math.random() * Math.PI * 2;
+        const game = this.combatHost ?? globalThis.game;
+        const random = this.combatHost?.combatRandom || Math.random;
+        const angle = random() * Math.PI * 2;
         const length = 160;
         const width = 40;
         const center = target.pos;
@@ -736,7 +664,7 @@ class Projectile {
         const p1 = center.add(dir.mult(-halfLen));
         const p2 = center.add(dir.mult(halfLen));
 
-        if (typeof game !== 'undefined') {
+        if (game && !this.combatHost?.suppressCombatEffects) {
             let slashColor = CONFIG.colors.flying_sword || '#0ea5e9';
             if (this.config.lightning > 0) slashColor = '#c084fc';
             else if (this.config.pyro > 0) slashColor = '#f97316';
@@ -791,6 +719,8 @@ class Projectile {
      * 二阶共鸣 allowOneRelay 时，echo 子弹也能再触发一次（通过 _echoRelayUsed 控制）。
      */
     _tryTriggerEchoBullet() {
+        const game = this.combatHost ?? globalThis.game;
+        const random = this.combatHost?.combatRandom || Math.random;
         if (typeof game === 'undefined') return;
         const echoLevel = this.echo || 0;
         if (echoLevel <= 0) return;
@@ -805,7 +735,7 @@ class Projectile {
         const inheritRatio = Math.min(0.9, (echoResParams ? (echoResParams.inheritRatio || 0.5) : 0.5) + chamberInheritBonus);
         const triggerChance = Math.min(1.0, baseChance + echoLevel * chancePerLevel + triggerBonus + chamberChanceBonus);
 
-        if (Math.random() >= triggerChance) return;
+        if (random() >= triggerChance) return;
 
         // 镜像方向（反方向）
         const mirrorVel = new Vec2(-this.vel.x, -this.vel.y);
@@ -851,6 +781,7 @@ class Projectile {
      * AoE 半径 = aoeBaseRadius + chargeCount × aoeRadiusPerCharge
      */
     _detonateOvercharge() {
+        const game = this.combatHost ?? globalThis.game;
         if (typeof game === 'undefined') return;
         if (this.overcharge <= 0 || this._chargeCount <= 0) return;
         const ocRes = game.activeElementResonances && game.activeElementResonances['overcharge'];
@@ -943,6 +874,7 @@ class Projectile {
     }
 
     destroy(spawnCallback) {
+        const game = this.combatHost ?? globalThis.game;
         // [新属性] 超载爆炸（在标记 destroyed 之前以便其它系统可读 chargeCount）
         try { this._detonateOvercharge(); } catch (e) { /* 防御性：销毁路径不应抛错 */ }
 
@@ -974,12 +906,14 @@ class Projectile {
     }
 
     stickToEnemy(enemy) {
+        const game = this.combatHost ?? globalThis.game;
+        const random = this.combatHost?.combatRandom || Math.random;
         if (typeof game !== 'undefined') {
             const pegLevel = this.config.level || 1;
             const hitAngle = Math.atan2(this.vel.y, this.vel.x);
-            const randomAngle = hitAngle + (Math.random() - 0.5) * (Math.PI / 6);
-            const randomOffsetX = (Math.random() - 0.5) * (enemy.width * 0.6);
-            const randomOffsetY = (Math.random() - 0.5) * (enemy.height * 0.6);
+            const randomAngle = hitAngle + (random() - 0.5) * (Math.PI / 6);
+            const randomOffsetX = (random() - 0.5) * (enemy.width * 0.6);
+            const randomOffsetY = (random() - 0.5) * (enemy.height * 0.6);
             const stuckPos = enemy.pos.add(new Vec2(randomOffsetX, randomOffsetY));
             
             // 使用 game.combat_flyingSword_addSon 而不是直接 new SonSword，以保持逻辑一致性

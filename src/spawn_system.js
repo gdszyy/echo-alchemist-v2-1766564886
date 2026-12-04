@@ -9,11 +9,14 @@ import {
 } from './entities.js';
 import { getThemeSegment } from './utils/math_utils.js';
 import { showCombatHint } from './ui/formation_hint.js';
+import { mainProjectileRecipe, scatterCopies } from './combat/projectile_recipe.js';
 import { UIManager, TrainingGround, TruthBook, TRUTH_BOOK_DATA } from './systems.js';
 import { audio } from './audio.js';
 import { eventBus, EVENT_TYPES } from './event_bus.js';
 import { getAmmoIconSrcByKey } from './bitmap_icons.js';
 import { isPixelArtMode } from './render/art_mode.js';
+import { captureEnemyDeathBody } from './pixel/enemy_render.js';
+import { beginEnemyTransformation, rememberBossCrushVictim } from './pixel/enemy_transitions.js';
 import { pixiAcquireParticleSprite, pixiIsActive } from './render/pixi_bridge.js';
 import { interpolateAffixWeights, weightedRandom, getEliteDualAffixChance } from './utils/math_utils.js';
 import { predictBossIdFromHistory } from './utils/boss_schedule_utils.js';
@@ -282,6 +285,9 @@ export const spawn_system = {
         if (!e || !bossId) return;
         const minionProfile = profile || this.spawn_getBossMinionProfile(bossId) || {};
         e.bossOwnerId = bossId;
+        // Summoned enemies get no relic reservation. Empowerment of a visible
+        // enemy preserves its earlier reservation, including old checkpoints.
+        if (e.rewardType === undefined && e._pendingRewardType === undefined) e.rewardType = null;
         e.bossMinionRole = roleOverride || minionProfile.role || 'boss_minion';
         e.bossMechanicTags = Array.isArray(minionProfile.tags) ? [...minionProfile.tags] : [];
         if (bossId === 'ignis') {
@@ -775,6 +781,7 @@ export const spawn_system = {
                 }
                 // [新增 C2] 记录列索引，供 shield 词缀蜂巢脉冲相位偏移使用
                 e._spawnColIndex = c;
+                const beforeForm = isPixelArtMode() ? captureEnemyDeathBody(e) : null;
                 e.affixes = this.spawn_generateAffixes();
 
                 // @section:spawn_entity_init - 敌人实体初始化与注入游戏状态
@@ -791,6 +798,7 @@ export const spawn_system = {
 
                 if (e.affixes.length > 0) {
                     e.type = 'elite';
+                    if (beforeForm) beginEnemyTransformation(this, e, beforeForm, '#facc15');
                     // [C3] 精英敌人出场强调：金色冲击波 + spark 粒子
                     this.spawn_createShockwave(e.pos.x, e.pos.y, '#facc15');
                     const sparkCount = 4 + Math.floor(Math.random() * 3); // 4~6 个
@@ -833,6 +841,7 @@ export const spawn_system = {
                 }
                 // [新增 C2] 记录列索引，供 shield 词缀蜂巢脉冲相位偏移使用
                 e._spawnColIndex = cfg.col;
+                const beforeForm = isPixelArtMode() ? captureEnemyDeathBody(e) : null;
                 e.affixes = cfg.affixes || [];
                 
                 // [新增] 初始化护盾层数
@@ -855,6 +864,7 @@ export const spawn_system = {
 
                 if (e.affixes.length > 0) {
                     e.type = 'elite';
+                    if (beforeForm) beginEnemyTransformation(this, e, beforeForm, '#facc15');
                     // [C3] 精英敌人出场强调：金色冲击波 + spark 粒子
                     this.spawn_createShockwave(e.pos.x, e.pos.y, '#facc15');
                     const sparkCount = 4 + Math.floor(Math.random() * 3); // 4~6 个
@@ -934,8 +944,10 @@ export const spawn_system = {
         const newcomers = this.enemies.filter(e => e.active && !before.has(e));
         newcomers.forEach(e => {
             // 强制覆盖词条为 jump+haste，并标记精英（含视觉强调）
+            const beforeForm = isPixelArtMode() ? captureEnemyDeathBody(e) : null;
             e.affixes = ['jump', 'haste'];
             e.type = 'elite';
+            if (beforeForm) beginEnemyTransformation(this, e, beforeForm, '#facc15');
             // 取消护盾层数残留（spawn_spawnEnemyRowAt 不会给 jump+haste 配护盾，这里只是兜底）
             if (typeof e.shieldCharges === 'number') e.shieldCharges = 0;
             this.spawn_createShockwave(e.pos.x, e.pos.y, '#facc15');
@@ -975,6 +987,7 @@ export const spawn_system = {
             this.spores.push(new CloneSpore(sourceEnemy.pos.x, sourceEnemy.pos.y, pos.x, pos.y, () => {
                 const clone = new Enemy(pos.x, pos.y, w, this.enemyHeight, cloneHp, cloneHp);
                 clone.affixes = []; // 分身没有词缀
+                clone.rewardType = null;
                 clone.isClone = true; // [Mikro联动] 标记为分身，用于母体减伤计算
                 this.enemies.push(clone);
                 this.spawn_createFloatingText(pos.x, pos.y, "生成", "#a855f7");
@@ -1571,7 +1584,9 @@ export const spawn_system = {
      */
     // @section:bullet_recipe_parse - 弹药配方解析与属性提取
     spawn_spawnBullet(x, y, vel, recipe, shotId = null, isLast = false) {
-        if (shotId == null) shotId = Date.now() + Math.random();
+        const combatHost = this.suppressCombatEffects ? this : null;
+        const random = this.combatRandom || Math.random;
+        if (shotId == null) shotId = Date.now() + random();
 
         // 初始化伤害统计结构 (支持二维统计: 伤害类型 -> 来源类型)
         if (!this.shotDamageMap.has(shotId)) {
@@ -1626,7 +1641,7 @@ export const spawn_system = {
         if (recipe.type === 'flying_sword') {
             // 1. 生成【唯一的母剑】 (Mother Sword)
             // 母剑强制只有一把，不受 scatter/multicast 影响而分裂
-            const motherSword = new Projectile(x, y, vel, recipe, false, shotId, isLast);
+            const motherSword = new Projectile(x, y, vel, recipe, false, shotId, isLast, combatHost);
             this.projectiles.push(motherSword);
 
             // 2. 处理散射 -> 生成【初始护卫子剑】
@@ -1640,8 +1655,8 @@ export const spawn_system = {
                     level: pegLevel,
                     config: recipe,
                     // 初始位置稍微随机一点，避免重叠
-                    x: x + (Math.random() - 0.5) * 20,
-                    y: y + (Math.random() - 0.5) * 20
+                    x: x + (random() - 0.5) * 20,
+                    y: y + (random() - 0.5) * 20
                 });
             }
 
@@ -1652,7 +1667,7 @@ export const spawn_system = {
                 if (typeof SwordQi !== 'undefined') {
                     this.swordQis = this.swordQis || [];
                     this.swordQis.push(new SwordQi(x, y, vel, 30));
-                    audio.playEffect('split');
+                    if (!combatHost) audio.playEffect('split');
                 }
             }
 
@@ -1666,9 +1681,7 @@ export const spawn_system = {
             
             // 处理散射激光 (如果激光带有散射属性，比如吃了黄色钉子)
             if (recipe.scatter > 0) {
-                const scatterCount = recipe.scatter;
-                const fullInheritCount = Math.floor(scatterCount / 2);
-                const halfInheritCount = scatterCount % 2;
+                const { full: fullInheritCount, half: halfInheritCount } = scatterCopies(this, recipe);
                 // [符文词条 Hook] 散射矩阵 (scatter_matrix) - 激光散射夹角缩小
                 const laserScatterAngleMult = recipe._scatterAngleMultiplier !== undefined ? recipe._scatterAngleMultiplier : 1.0;
                 
@@ -1703,8 +1716,6 @@ export const spawn_system = {
             // --- [属性共鸣] 散射共鸣：读取共鸣参数，增加额外散射子弹数和伤害倍率 ---
             const scatterResonance = this.activeElementResonances && this.activeElementResonances['scatter'];
             const scatterResParams = scatterResonance ? scatterResonance.params : null;
-            // 共鸣提供的额外散射子弹数：+1/+2/+3
-            const extraScatterShots = scatterResParams ? (scatterResParams.extraScatterShots || 0) : 0;
             // 共鸣整体散射伤害倍率：1.0/1.2/1.5
             const scatterMultiplier = scatterResParams ? (scatterResParams.scatterMultiplier || 1.0) : 1.0;
             // 三阶共鸣：散射角度收窄 20%
@@ -1722,9 +1733,7 @@ export const spawn_system = {
             }
             // 应用共鸣配方（包含伤害倍率和角度收窄）
             const effectiveRecipe = scatterAngleReduction > 0 && resonanceRecipe === recipe ? recipe : resonanceRecipe;
-            const scatterCount = effectiveRecipe.scatter + extraScatterShots;
-            const fullInheritCount = Math.floor(scatterCount / 2);
-            const halfInheritCount = scatterCount % 2;
+            const { full: fullInheritCount, half: halfInheritCount } = scatterCopies(this, effectiveRecipe);
             
             // 定义需要缩放的属性列表
             const scalableAttrs = ['damage', 'cryo', 'pyro', 'lightning', 'laser', 'wind', 'pierce', 'bounce', 'venom', 'overcharge', 'echo'];
@@ -1787,7 +1796,7 @@ export const spawn_system = {
                 // 全继承：因子为 1.0（使用 effectiveRecipe 包含共鸣伤害加成）
                 const copyRecipe = createScatterRecipe(effectiveRecipe, 1.0);
                 
-                this.projectiles.push(new Projectile(x, y, newVel, copyRecipe, true, shotId));
+                this.projectiles.push(new Projectile(x, y, newVel, copyRecipe, true, shotId, false, combatHost));
                 shotStats.projectileCount++;
                 currentScatterIdx++;
             }
@@ -1800,7 +1809,7 @@ export const spawn_system = {
                 // 半继承：因子为 0.5（使用 effectiveRecipe 包含共鸣伤害加成）
                 const copyRecipe = createScatterRecipe(effectiveRecipe, 0.5);
                 // @section:bullet_pool_push - 子弹推入对象池与粒子预热
-                this.projectiles.push(new Projectile(x, y, newVel, copyRecipe, true, shotId));
+                this.projectiles.push(new Projectile(x, y, newVel, copyRecipe, true, shotId, false, combatHost));
                 shotStats.projectileCount++;
                 currentScatterIdx++;
             }
@@ -1810,38 +1819,8 @@ export const spawn_system = {
         // 注意：散射共鸣的 effectiveRecipe 定义在 if(recipe.scatter > 0) 块内，此处不可访问。
         // 主子弹直接使用原始 recipe，属性共鸣伤害加成已在副子弹中应用。
         shotStats.projectileCount++;
-        let mainRecipe = { ...recipe, isScatterChild: false };
-        // --- [属性共鸣] 弹跳/穿透共鸣：注入 baseBounceBonus / extraBounces / basePierceBonus / extraPierces ---
-        // bounceDecayReduction 通过 _bounceDecayReduction 字段传递给 Projectile，在 combat_system.js 中消费
-        if (mainRecipe.bounce > 0) {
-            const _bounceRes = this.activeElementResonances && this.activeElementResonances['bounce'];
-            const _bounceResP = _bounceRes ? _bounceRes.params : null;
-            if (_bounceResP) {
-                const baseBounceBonus = _bounceResP.baseBounceBonus || 0;
-                const extraBounces = _bounceResP.extraBounces || 0;
-                const bounceDecayReduction = _bounceResP.bounceDecayReduction || 0;
-                mainRecipe = {
-                    ...mainRecipe,
-                    bounce: mainRecipe.bounce + baseBounceBonus + extraBounces,
-                    _bounceDecayReduction: bounceDecayReduction,
-                };
-            }
-        }
-        if (mainRecipe.pierce > 0) {
-            const _pierceRes = this.activeElementResonances && this.activeElementResonances['pierce'];
-            const _pierceResP = _pierceRes ? _pierceRes.params : null;
-            if (_pierceResP) {
-                const basePierceBonus = _pierceResP.basePierceBonus || 0;
-                const extraPierces = _pierceResP.extraPierces || 0;
-                const pierceDecayReduction = _pierceResP.pierceDecayReduction || 0;
-                mainRecipe = {
-                    ...mainRecipe,
-                    pierce: mainRecipe.pierce + basePierceBonus + extraPierces,
-                    _pierceDecayReduction: pierceDecayReduction,
-                };
-            }
-        }
-        this.projectiles.push(new Projectile(x, y, vel, mainRecipe, false, shotId, isLast)); 
+        const mainRecipe = mainProjectileRecipe(this, recipe);
+        this.projectiles.push(new Projectile(x, y, vel, mainRecipe, false, shotId, isLast, combatHost));
     },
 
     /**
@@ -2892,7 +2871,10 @@ export const spawn_system = {
                 const eb = e.getBounds();
                 const overlaps = eb.right > bL && eb.left < bR &&
                                  eb.bottom > bT && eb.top  < bB;
-                if (overlaps) { e.active = false; }
+                if (overlaps) {
+                    if (isPixelArtMode()) rememberBossCrushVictim(this, boss, e, captureEnemyDeathBody(e));
+                    e.active = false;
+                }
                 return !overlaps;
             });
         }
@@ -3760,6 +3742,17 @@ export const spawn_system = {
     spawn_triggerBossEntranceShockwave(boss) {
         if (!boss || boss.type !== 'boss') return;
 
+        // Delayed work belongs to this exact entrance, never the next run's board.
+        const entranceEpoch = this._runLifecycleEpoch;
+        const scheduleEntrance = (callback, delay) => {
+            const guarded = () => {
+                if (this._runLifecycleEpoch !== entranceEpoch || !boss.active || !this.enemies.includes(boss)) return;
+                callback();
+            };
+            if (typeof this.sys_scheduleLifecycleTimeout === 'function') this.sys_scheduleLifecycleTimeout(guarded, delay);
+            else setTimeout(guarded, delay);
+        };
+
         const cfg = CONFIG.balance.bossEntranceShockwave;
         const bossId = boss.bossType;
         const isBigBoss = boss.isBigBoss;
@@ -3801,7 +3794,7 @@ export const spawn_system = {
         const bossX = boss.pos.x;
         const bossY = boss.pos.y;
         for (let i = 0; i < cfg.waveCount; i++) {
-            setTimeout(() => {
+            scheduleEntrance(() => {
                 // 创建冲击波对象，并覆盖其 maxRadius
                 const sw = new Shockwave(bossX, bossY, bossColor);
                 sw.maxRadius = cfg.shockwaveMaxRadius;
@@ -3821,7 +3814,7 @@ export const spawn_system = {
 
         // === 处理被冲击波命中的普通敌人 ===
         // 延迟一圈冲击波扩散时间后再判断（让冲击波视觉先打到）
-        setTimeout(() => {
+        scheduleEntrance(() => {
             const affixNames = {
                 shield: '护盾', haste: '极速', regen: '再生',
                 healer: '治疗', jump: '跳跃', clone: '分身',
@@ -3841,6 +3834,7 @@ export const spawn_system = {
                 const roll = Math.random();
 
                 if (roll < minionChance) {
+                    const before = isPixelArtMode() ? captureEnemyDeathBody(e) : null;
                     // === 转化为 Boss 随从 ===
                     // 保留位置和尺寸，重置词条为 Boss 属性词条
                     e.affixes = e.baseArchetype
@@ -3858,6 +3852,7 @@ export const spawn_system = {
                     this.bossHistory = tempHistory;
                     this.spawn_applyMinionShape(e);
                     this.bossHistory = savedHistory; // 恢复原始 bossHistory
+                    if (before) beginEnemyTransformation(this, e, before, bossColor);
                     // 初始化护盾层数
                     if (e.affixes.includes('shield')) {
                         e.shieldCharges = Math.max(1, Math.floor((1 + this.round) * 0.5));
@@ -3878,6 +3873,7 @@ export const spawn_system = {
                     if (legalAffixPool.length === 0) return;
                     const newAffix = legalAffixPool[Math.floor(Math.random() * legalAffixPool.length)];
                     if (!e.affixes.includes(newAffix)) {
+                        const before = isPixelArtMode() ? captureEnemyDeathBody(e) : null;
                         e.affixes.push(newAffix);
                         if (e.baseArchetype) {
                             e.affixes = normalizeEnemyAffixesForArchetype(e.baseArchetype, e.affixes);
@@ -3886,6 +3882,7 @@ export const spawn_system = {
                         if (typeof this.spawn_applyBossMinionMetadata === 'function') {
                             this.spawn_applyBossMinionMetadata(e, bossId, minionProfile, 'boss_empowered');
                         }
+                        if (before) beginEnemyTransformation(this, e, before, bossColor);
                         // 初始化护盾层数
                         if (newAffix === 'shield') {
                             e.shieldCharges = Math.max(1, 1 + Math.floor(this.round * 0.5));
@@ -3906,7 +3903,7 @@ export const spawn_system = {
 
         // === [C1] Boss 入场气浪推力：周围小怪被震开 ===
         // 延迟与冲击波第一圈同步，让视觉与物理反馈对齐
-        setTimeout(() => {
+        scheduleEntrance(() => {
             const MAX_BUMP = 20;        // 最大垂直推力（像素）
             const BUMP_RADIUS = cfg.shockwaveMaxRadius; // 推力有效半径（与冲击波一致）
             this.enemies.forEach(e => {

@@ -2,15 +2,15 @@
   "indexed": [
     {
       "file": "src\\entities\\enemy.js",
-      "lines": 12277,
-      "funcs": 195,
+      "lines": 12291,
+      "funcs": 199,
       "sections": 29,
-      "mega_funcs": 10,
+      "mega_funcs": 9,
       "index_path": ".cursor\\rules\\auto_index\\src_entities_enemy_js_index.md"
     },
     {
       "file": "src\\systems.js",
-      "lines": 6686,
+      "lines": 6688,
       "funcs": 105,
       "sections": 14,
       "mega_funcs": 2,
@@ -18,19 +18,27 @@
     },
     {
       "file": "src\\combat_system.js",
-      "lines": 6252,
+      "lines": 6227,
       "funcs": 121,
-      "sections": 22,
-      "mega_funcs": 6,
+      "sections": 21,
+      "mega_funcs": 5,
       "index_path": ".cursor\\rules\\auto_index\\src_combat_system_js_index.md"
     },
     {
       "file": "src\\entities.js",
-      "lines": 5501,
+      "lines": 5519,
       "funcs": 108,
       "sections": 23,
       "mega_funcs": 2,
       "index_path": ".cursor\\rules\\auto_index\\src_entities_js_index.md"
+    },
+    {
+      "file": "src\\game_system.js",
+      "lines": 5310,
+      "funcs": 102,
+      "sections": 33,
+      "mega_funcs": 6,
+      "index_path": ".cursor\\rules\\auto_index\\src_game_system_js_index.md"
     },
     {
       "file": "src\\effects\\particles.js",
@@ -41,24 +49,16 @@
       "index_path": ".cursor\\rules\\auto_index\\src_effects_particles_js_index.md"
     },
     {
-      "file": "src\\game_system.js",
-      "lines": 5212,
-      "funcs": 101,
-      "sections": 33,
-      "mega_funcs": 6,
-      "index_path": ".cursor\\rules\\auto_index\\src_game_system_js_index.md"
-    },
-    {
       "file": "src\\game_phase.js",
-      "lines": 4534,
+      "lines": 4392,
       "funcs": 42,
       "sections": 20,
-      "mega_funcs": 7,
+      "mega_funcs": 5,
       "index_path": ".cursor\\rules\\auto_index\\src_game_phase_js_index.md"
     },
     {
       "file": "src\\spawn_system.js",
-      "lines": 3924,
+      "lines": 3921,
       "funcs": 67,
       "sections": 10,
       "mega_funcs": 3,
@@ -66,7 +66,7 @@
     },
     {
       "file": "src\\ui_system.js",
-      "lines": 3810,
+      "lines": 3820,
       "funcs": 74,
       "sections": 5,
       "mega_funcs": 2,
@@ -90,7 +90,7 @@
     },
     {
       "file": "src\\config.js",
-      "lines": 2777,
+      "lines": 2784,
       "funcs": 3,
       "sections": 0,
       "mega_funcs": 0,
@@ -98,24 +98,24 @@
     },
     {
       "file": "src\\entities\\projectile.js",
-      "lines": 1967,
-      "funcs": 20,
+      "lines": 1901,
+      "funcs": 19,
       "sections": 7,
-      "mega_funcs": 1,
+      "mega_funcs": 0,
       "index_path": ".cursor\\rules\\auto_index\\src_entities_projectile_js_index.md"
     },
     {
       "file": "src\\pinboard_modules.js",
-      "lines": 1693,
-      "funcs": 77,
+      "lines": 1782,
+      "funcs": 80,
       "sections": 0,
       "mega_funcs": 0,
       "index_path": ".cursor\\rules\\auto_index\\src_pinboard_modules_js_index.md"
     },
     {
       "file": "src\\ui\\hud.js",
-      "lines": 1671,
-      "funcs": 32,
+      "lines": 1678,
+      "funcs": 33,
       "sections": 4,
       "mega_funcs": 2,
       "index_path": ".cursor\\rules\\auto_index\\src_ui_hud_js_index.md"
@@ -129,20 +129,20 @@
       "index_path": ".cursor\\rules\\auto_index\\src_render_system_js_index.md"
     },
     {
-      "file": "src\\ui\\shop.js",
-      "lines": 1172,
-      "funcs": 22,
-      "sections": 4,
-      "mega_funcs": 0,
-      "index_path": ".cursor\\rules\\auto_index\\src_ui_shop_js_index.md"
-    },
-    {
       "file": "src\\pixel\\art_objects.js",
       "lines": 1097,
       "funcs": 72,
       "sections": 0,
       "mega_funcs": 0,
       "index_path": ".cursor\\rules\\auto_index\\src_pixel_art_objects_js_index.md"
+    },
+    {
+      "file": "src\\ui\\shop.js",
+      "lines": 1090,
+      "funcs": 22,
+      "sections": 4,
+      "mega_funcs": 0,
+      "index_path": ".cursor\\rules\\auto_index\\src_ui_shop_js_index.md"
     },
     {
       "file": "src\\music_engine.js",
@@ -185,20 +185,20 @@
       "index_path": ".cursor\\rules\\auto_index\\src_tutorial_system_js_index.md"
     },
     {
-      "file": "src\\ui\\run_shop.js",
-      "lines": 855,
-      "funcs": 24,
-      "sections": 0,
-      "mega_funcs": 0,
-      "index_path": ".cursor\\rules\\auto_index\\src_ui_run_shop_js_index.md"
-    },
-    {
       "file": "src\\pixel\\lifecycle_effects.js",
       "lines": 825,
       "funcs": 44,
       "sections": 0,
       "mega_funcs": 0,
       "index_path": ".cursor\\rules\\auto_index\\src_pixel_lifecycle_effects_js_index.md"
+    },
+    {
+      "file": "src\\ui\\workshop_hud.js",
+      "lines": 756,
+      "funcs": 31,
+      "sections": 0,
+      "mega_funcs": 0,
+      "index_path": ".cursor\\rules\\auto_index\\src_ui_workshop_hud_js_index.md"
     },
     {
       "file": "src\\pixel\\enemy_grafts.js",
@@ -209,12 +209,20 @@
       "index_path": ".cursor\\rules\\auto_index\\src_pixel_enemy_grafts_js_index.md"
     },
     {
-      "file": "src\\ui\\workshop_hud.js",
-      "lines": 708,
-      "funcs": 30,
+      "file": "src\\ui\\run_shop.js",
+      "lines": 656,
+      "funcs": 22,
       "sections": 0,
       "mega_funcs": 0,
-      "index_path": ".cursor\\rules\\auto_index\\src_ui_workshop_hud_js_index.md"
+      "index_path": ".cursor\\rules\\auto_index\\src_ui_run_shop_js_index.md"
+    },
+    {
+      "file": "src\\core.js",
+      "lines": 641,
+      "funcs": 8,
+      "sections": 0,
+      "mega_funcs": 1,
+      "index_path": ".cursor\\rules\\auto_index\\src_core_js_index.md"
     },
     {
       "file": "src\\data\\enemy_visual_assets.js",
@@ -223,14 +231,6 @@
       "sections": 0,
       "mega_funcs": 0,
       "index_path": ".cursor\\rules\\auto_index\\src_data_enemy_visual_assets_js_index.md"
-    },
-    {
-      "file": "src\\core.js",
-      "lines": 636,
-      "funcs": 8,
-      "sections": 0,
-      "mega_funcs": 1,
-      "index_path": ".cursor\\rules\\auto_index\\src_core_js_index.md"
     },
     {
       "file": "src\\ui\\game_over.js",
@@ -267,14 +267,22 @@
     {
       "file": "src\\ui\\workshop_regrind_runtime.js",
       "lines": 572,
-      "funcs": 40,
+      "funcs": 39,
       "sections": 0,
       "mega_funcs": 0,
       "index_path": ".cursor\\rules\\auto_index\\src_ui_workshop_regrind_runtime_js_index.md"
     },
     {
+      "file": "src\\ui\\pinboard_reveal.js",
+      "lines": 568,
+      "funcs": 48,
+      "sections": 0,
+      "mega_funcs": 0,
+      "index_path": ".cursor\\rules\\auto_index\\src_ui_pinboard_reveal_js_index.md"
+    },
+    {
       "file": "src\\combat\\damage_calc.js",
-      "lines": 561,
+      "lines": 563,
       "funcs": 9,
       "sections": 0,
       "mega_funcs": 0,
@@ -282,35 +290,67 @@
     },
     {
       "file": "src\\workshop_flow.js",
-      "lines": 490,
+      "lines": 526,
       "funcs": 23,
       "sections": 0,
       "mega_funcs": 0,
       "index_path": ".cursor\\rules\\auto_index\\src_workshop_flow_js_index.md"
     },
     {
-      "file": "src\\combat\\collision.js",
-      "lines": 454,
-      "funcs": 3,
+      "file": "src\\ui\\workshop_trial.js",
+      "lines": 491,
+      "funcs": 24,
       "sections": 0,
-      "mega_funcs": 1,
-      "index_path": ".cursor\\rules\\auto_index\\src_combat_collision_js_index.md"
+      "mega_funcs": 0,
+      "index_path": ".cursor\\rules\\auto_index\\src_ui_workshop_trial_js_index.md"
+    },
+    {
+      "file": "src\\ui\\workshop_regrind_hud.js",
+      "lines": 464,
+      "funcs": 22,
+      "sections": 0,
+      "mega_funcs": 0,
+      "index_path": ".cursor\\rules\\auto_index\\src_ui_workshop_regrind_hud_js_index.md"
+    },
+    {
+      "file": "src\\pinboard_collection.js",
+      "lines": 436,
+      "funcs": 30,
+      "sections": 0,
+      "mega_funcs": 0,
+      "index_path": ".cursor\\rules\\auto_index\\src_pinboard_collection_js_index.md"
+    },
+    {
+      "file": "src\\workshop_trial.js",
+      "lines": 431,
+      "funcs": 29,
+      "sections": 0,
+      "mega_funcs": 0,
+      "index_path": ".cursor\\rules\\auto_index\\src_workshop_trial_js_index.md"
     },
     {
       "file": "src\\calc_utils.js",
-      "lines": 425,
+      "lines": 422,
       "funcs": 10,
       "sections": 0,
       "mega_funcs": 0,
       "index_path": ".cursor\\rules\\auto_index\\src_calc_utils_js_index.md"
     },
     {
-      "file": "src\\ui\\workshop_regrind_hud.js",
+      "file": "src\\combat\\collision.js",
       "lines": 419,
-      "funcs": 21,
+      "funcs": 3,
+      "sections": 0,
+      "mega_funcs": 1,
+      "index_path": ".cursor\\rules\\auto_index\\src_combat_collision_js_index.md"
+    },
+    {
+      "file": "src\\loot_system.js",
+      "lines": 282,
+      "funcs": 8,
       "sections": 0,
       "mega_funcs": 0,
-      "index_path": ".cursor\\rules\\auto_index\\src_ui_workshop_regrind_hud_js_index.md"
+      "index_path": ".cursor\\rules\\auto_index\\src_loot_system_js_index.md"
     },
     {
       "file": "src\\utils\\math_utils.js",
@@ -321,20 +361,20 @@
       "index_path": ".cursor\\rules\\auto_index\\src_utils_math_utils_js_index.md"
     },
     {
-      "file": "src\\loot_system.js",
-      "lines": 267,
-      "funcs": 6,
-      "sections": 0,
-      "mega_funcs": 0,
-      "index_path": ".cursor\\rules\\auto_index\\src_loot_system_js_index.md"
-    },
-    {
       "file": "src\\event_bus.js",
-      "lines": 262,
+      "lines": 263,
       "funcs": 12,
       "sections": 0,
       "mega_funcs": 0,
       "index_path": ".cursor\\rules\\auto_index\\src_event_bus_js_index.md"
+    },
+    {
+      "file": "src\\workshop_regrind.js",
+      "lines": 258,
+      "funcs": 22,
+      "sections": 0,
+      "mega_funcs": 0,
+      "index_path": ".cursor\\rules\\auto_index\\src_workshop_regrind_js_index.md"
     },
     {
       "file": "src\\pixel\\art_registry.js",
@@ -345,17 +385,9 @@
       "index_path": ".cursor\\rules\\auto_index\\src_pixel_art_registry_js_index.md"
     },
     {
-      "file": "src\\workshop_regrind.js",
-      "lines": 225,
-      "funcs": 23,
-      "sections": 0,
-      "mega_funcs": 0,
-      "index_path": ".cursor\\rules\\auto_index\\src_workshop_regrind_js_index.md"
-    },
-    {
       "file": "src\\combat\\collision_shapes.js",
-      "lines": 146,
-      "funcs": 2,
+      "lines": 170,
+      "funcs": 10,
       "sections": 0,
       "mega_funcs": 0,
       "index_path": ".cursor\\rules\\auto_index\\src_combat_collision_shapes_js_index.md"
@@ -393,6 +425,12 @@
       "reason": "未达阈值(行数=417<500, 函数数=19<20)"
     },
     {
+      "file": "src\\pixel\\hud_combat.js",
+      "lines": 416,
+      "funcs": 12,
+      "reason": "未达阈值(行数=416<500, 函数数=12<20)"
+    },
+    {
       "file": "src\\render\\pixel_canvas.js",
       "lines": 399,
       "funcs": 13,
@@ -411,16 +449,28 @@
       "reason": "未达阈值(行数=387<500, 函数数=5<20)"
     },
     {
-      "file": "src\\pixel\\hud_combat.js",
-      "lines": 363,
-      "funcs": 11,
-      "reason": "未达阈值(行数=363<500, 函数数=11<20)"
-    },
-    {
       "file": "src\\pixel\\enemy_defenses.js",
       "lines": 348,
       "funcs": 9,
       "reason": "未达阈值(行数=348<500, 函数数=9<20)"
+    },
+    {
+      "file": "src\\pixel\\enemy_render.js",
+      "lines": 337,
+      "funcs": 12,
+      "reason": "未达阈值(行数=337<500, 函数数=12<20)"
+    },
+    {
+      "file": "src\\ui\\marble_shop.js",
+      "lines": 329,
+      "funcs": 18,
+      "reason": "未达阈值(行数=329<500, 函数数=18<20)"
+    },
+    {
+      "file": "src\\ui\\workshop_editor.js",
+      "lines": 319,
+      "funcs": 9,
+      "reason": "未达阈值(行数=319<500, 函数数=9<20)"
     },
     {
       "file": "src\\world_sim\\params.js",
@@ -429,10 +479,10 @@
       "reason": "未达阈值(行数=313<500, 函数数=0<20)"
     },
     {
-      "file": "src\\pixel\\enemy_render.js",
-      "lines": 309,
-      "funcs": 11,
-      "reason": "未达阈值(行数=309<500, 函数数=11<20)"
+      "file": "src\\pixel\\enemy_materials.js",
+      "lines": 307,
+      "funcs": 10,
+      "reason": "未达阈值(行数=307<500, 函数数=10<20)"
     },
     {
       "file": "src\\pixel\\shield_membrane_atlas.js",
@@ -441,28 +491,10 @@
       "reason": "未达阈值(行数=299<500, 函数数=0<20)"
     },
     {
-      "file": "src\\ui\\workshop_editor.js",
-      "lines": 297,
-      "funcs": 9,
-      "reason": "未达阈值(行数=297<500, 函数数=9<20)"
-    },
-    {
-      "file": "src\\pixel\\launcher_render.js",
-      "lines": 288,
-      "funcs": 12,
-      "reason": "未达阈值(行数=288<500, 函数数=12<20)"
-    },
-    {
       "file": "src\\world_sim\\climate_layer.js",
       "lines": 280,
       "funcs": 13,
       "reason": "未达阈值(行数=280<500, 函数数=13<20)"
-    },
-    {
-      "file": "src\\pixel\\enemy_abilities.js",
-      "lines": 277,
-      "funcs": 3,
-      "reason": "未达阈值(行数=277<500, 函数数=3<20)"
     },
     {
       "file": "src\\pixel\\world_render.js",
@@ -471,10 +503,22 @@
       "reason": "未达阈值(行数=272<500, 函数数=11<20)"
     },
     {
+      "file": "src\\ui\\workshop_presentation.js",
+      "lines": 267,
+      "funcs": 11,
+      "reason": "未达阈值(行数=267<500, 函数数=11<20)"
+    },
+    {
       "file": "src\\combat\\emplacement_recipe.js",
       "lines": 266,
       "funcs": 2,
       "reason": "未达阈值(行数=266<500, 函数数=2<20)"
+    },
+    {
+      "file": "src\\ui\\marble_shop_pinboards.js",
+      "lines": 266,
+      "funcs": 13,
+      "reason": "未达阈值(行数=266<500, 函数数=13<20)"
     },
     {
       "file": "src\\pixel\\pixel_font.js",
@@ -487,6 +531,18 @@
       "lines": 262,
       "funcs": 18,
       "reason": "未达阈值(行数=262<500, 函数数=18<20)"
+    },
+    {
+      "file": "src\\pixel\\enemy_abilities.js",
+      "lines": 259,
+      "funcs": 3,
+      "reason": "未达阈值(行数=259<500, 函数数=3<20)"
+    },
+    {
+      "file": "src\\ui\\pinboard_infusion.js",
+      "lines": 251,
+      "funcs": 8,
+      "reason": "未达阈值(行数=251<500, 函数数=8<20)"
     },
     {
       "file": "src\\world_sim\\mantle_layer.js",
@@ -513,6 +569,24 @@
       "reason": "未达阈值(行数=228<500, 函数数=7<20)"
     },
     {
+      "file": "src\\pixel\\launcher_render.js",
+      "lines": 226,
+      "funcs": 9,
+      "reason": "未达阈值(行数=226<500, 函数数=9<20)"
+    },
+    {
+      "file": "src\\workshop_trial_render.js",
+      "lines": 218,
+      "funcs": 10,
+      "reason": "未达阈值(行数=218<500, 函数数=10<20)"
+    },
+    {
+      "file": "src\\relic_choices.js",
+      "lines": 207,
+      "funcs": 14,
+      "reason": "未达阈值(行数=207<500, 函数数=14<20)"
+    },
+    {
       "file": "src\\potion_spell_content.js",
       "lines": 203,
       "funcs": 13,
@@ -531,10 +605,22 @@
       "reason": "未达阈值(行数=198<500, 函数数=5<20)"
     },
     {
+      "file": "src\\ui\\regrind_entry.js",
+      "lines": 195,
+      "funcs": 4,
+      "reason": "未达阈值(行数=195<500, 函数数=4<20)"
+    },
+    {
       "file": "src\\world_sim\\engine.js",
       "lines": 193,
       "funcs": 5,
       "reason": "未达阈值(行数=193<500, 函数数=5<20)"
+    },
+    {
+      "file": "src\\pixel\\shot_effects.js",
+      "lines": 190,
+      "funcs": 6,
+      "reason": "未达阈值(行数=190<500, 函数数=6<20)"
     },
     {
       "file": "src\\world_sim\\human_energy.js",
@@ -549,18 +635,6 @@
       "reason": "未达阈值(行数=184<500, 函数数=18<20)"
     },
     {
-      "file": "src\\pixel\\shot_effects.js",
-      "lines": 174,
-      "funcs": 6,
-      "reason": "未达阈值(行数=174<500, 函数数=6<20)"
-    },
-    {
-      "file": "src\\ui\\regrind_entry.js",
-      "lines": 171,
-      "funcs": 4,
-      "reason": "未达阈值(行数=171<500, 函数数=4<20)"
-    },
-    {
       "file": "src\\world_sim\\crystal_layer.js",
       "lines": 170,
       "funcs": 1,
@@ -573,10 +647,34 @@
       "reason": "未达阈值(行数=167<500, 函数数=7<20)"
     },
     {
+      "file": "src\\pixel\\emplacement.js",
+      "lines": 164,
+      "funcs": 9,
+      "reason": "未达阈值(行数=164<500, 函数数=9<20)"
+    },
+    {
       "file": "src\\render\\art_mode.js",
       "lines": 162,
       "funcs": 9,
       "reason": "未达阈值(行数=162<500, 函数数=9<20)"
+    },
+    {
+      "file": "src\\pixel\\emplacement_metal.js",
+      "lines": 156,
+      "funcs": 7,
+      "reason": "未达阈值(行数=156<500, 函数数=7<20)"
+    },
+    {
+      "file": "src\\utils\\ammo_readability.js",
+      "lines": 156,
+      "funcs": 6,
+      "reason": "未达阈值(行数=156<500, 函数数=6<20)"
+    },
+    {
+      "file": "src\\combat\\emplacement_load.js",
+      "lines": 153,
+      "funcs": 6,
+      "reason": "未达阈值(行数=153<500, 函数数=6<20)"
     },
     {
       "file": "src\\pixel\\enemy_retinue.js",
@@ -585,16 +683,10 @@
       "reason": "未达阈值(行数=152<500, 函数数=1<20)"
     },
     {
-      "file": "src\\pixel\\emplacement_metal.js",
-      "lines": 151,
-      "funcs": 7,
-      "reason": "未达阈值(行数=151<500, 函数数=7<20)"
-    },
-    {
-      "file": "src\\pixel\\emplacement.js",
+      "file": "src\\combat\\ammo_magazine.js",
       "lines": 148,
-      "funcs": 8,
-      "reason": "未达阈值(行数=148<500, 函数数=8<20)"
+      "funcs": 9,
+      "reason": "未达阈值(行数=148<500, 函数数=9<20)"
     },
     {
       "file": "src\\pixel\\board_render.js",
@@ -609,6 +701,12 @@
       "reason": "未达阈值(行数=142<500, 函数数=10<20)"
     },
     {
+      "file": "src\\pixel\\hud_hotspots.js",
+      "lines": 134,
+      "funcs": 4,
+      "reason": "未达阈值(行数=134<500, 函数数=4<20)"
+    },
+    {
       "file": "src\\ui\\rune_arrangement.js",
       "lines": 133,
       "funcs": 3,
@@ -619,12 +717,6 @@
       "lines": 129,
       "funcs": 4,
       "reason": "未达阈值(行数=129<500, 函数数=4<20)"
-    },
-    {
-      "file": "src\\combat\\emplacement_load.js",
-      "lines": 128,
-      "funcs": 6,
-      "reason": "未达阈值(行数=128<500, 函数数=6<20)"
     },
     {
       "file": "src\\world_sim\\cell.js",
@@ -669,16 +761,16 @@
       "reason": "未达阈值(行数=113<500, 函数数=4<20)"
     },
     {
-      "file": "src\\utils\\ammo_readability.js",
-      "lines": 113,
-      "funcs": 5,
-      "reason": "未达阈值(行数=113<500, 函数数=5<20)"
-    },
-    {
       "file": "src\\world_sim\\terrain_detectors.js",
       "lines": 113,
       "funcs": 9,
       "reason": "未达阈值(行数=113<500, 函数数=9<20)"
+    },
+    {
+      "file": "src\\pixel\\enemy_transitions.js",
+      "lines": 111,
+      "funcs": 6,
+      "reason": "未达阈值(行数=111<500, 函数数=6<20)"
     },
     {
       "file": "src\\pixel\\enemy_casts.js",
@@ -717,7 +809,13 @@
       "reason": "未达阈值(行数=94<500, 函数数=3<20)"
     },
     {
-      "file": "src\\pixel\\hud_hotspots.js",
+      "file": "src\\combat\\enemy_contour.js",
+      "lines": 92,
+      "funcs": 5,
+      "reason": "未达阈值(行数=92<500, 函数数=5<20)"
+    },
+    {
+      "file": "src\\pixel\\ammo_token.js",
       "lines": 91,
       "funcs": 3,
       "reason": "未达阈值(行数=91<500, 函数数=3<20)"
@@ -727,6 +825,12 @@
       "lines": 90,
       "funcs": 5,
       "reason": "未达阈值(行数=90<500, 函数数=5<20)"
+    },
+    {
+      "file": "src\\ui\\emplacement_inspection.js",
+      "lines": 88,
+      "funcs": 3,
+      "reason": "未达阈值(行数=88<500, 函数数=3<20)"
     },
     {
       "file": "src\\pixel\\archetype_carvings.js",
@@ -765,10 +869,16 @@
       "reason": "未达阈值(行数=77<500, 函数数=3<20)"
     },
     {
-      "file": "src\\ui\\emplacement_inspection.js",
-      "lines": 75,
-      "funcs": 3,
-      "reason": "未达阈值(行数=75<500, 函数数=3<20)"
+      "file": "src\\pixel\\enemy_relic.js",
+      "lines": 74,
+      "funcs": 5,
+      "reason": "未达阈值(行数=74<500, 函数数=5<20)"
+    },
+    {
+      "file": "src\\combat\\ammo_diagnostics.js",
+      "lines": 70,
+      "funcs": 7,
+      "reason": "未达阈值(行数=70<500, 函数数=7<20)"
     },
     {
       "file": "src\\world_sim\\perlin.js",
@@ -789,10 +899,22 @@
       "reason": "未达阈值(行数=65<500, 函数数=2<20)"
     },
     {
+      "file": "src\\marble_shop_data.js",
+      "lines": 61,
+      "funcs": 3,
+      "reason": "未达阈值(行数=61<500, 函数数=3<20)"
+    },
+    {
       "file": "src\\utils\\run_viewport.js",
       "lines": 61,
       "funcs": 5,
       "reason": "未达阈值(行数=61<500, 函数数=5<20)"
+    },
+    {
+      "file": "src\\pinboard_geometry.js",
+      "lines": 59,
+      "funcs": 2,
+      "reason": "未达阈值(行数=59<500, 函数数=2<20)"
     },
     {
       "file": "src\\world_sim\\bio_settlement.js",
@@ -808,9 +930,9 @@
     },
     {
       "file": "src\\pixel\\enemy_boss_plates.js",
-      "lines": 51,
+      "lines": 52,
       "funcs": 1,
-      "reason": "未达阈值(行数=51<500, 函数数=1<20)"
+      "reason": "未达阈值(行数=52<500, 函数数=1<20)"
     },
     {
       "file": "src\\pixel\\chiseled_metal.js",
@@ -831,16 +953,22 @@
       "reason": "未达阈值(行数=45<500, 函数数=0<20)"
     },
     {
+      "file": "src\\pixel\\enemy_readouts.js",
+      "lines": 45,
+      "funcs": 3,
+      "reason": "未达阈值(行数=45<500, 函数数=3<20)"
+    },
+    {
       "file": "src\\ui\\enemy_healing_details.js",
       "lines": 44,
       "funcs": 2,
       "reason": "未达阈值(行数=44<500, 函数数=2<20)"
     },
     {
-      "file": "src\\combat\\ammo_magazine.js",
+      "file": "src\\render\\enemy_status_readout.js",
       "lines": 43,
-      "funcs": 4,
-      "reason": "未达阈值(行数=43<500, 函数数=4<20)"
+      "funcs": 3,
+      "reason": "未达阈值(行数=43<500, 函数数=3<20)"
     },
     {
       "file": "src\\pixel\\emplacement_reload.js",
@@ -861,6 +989,24 @@
       "reason": "未达阈值(行数=40<500, 函数数=5<20)"
     },
     {
+      "file": "src\\ui\\ammo_error_dialog.js",
+      "lines": 38,
+      "funcs": 1,
+      "reason": "未达阈值(行数=38<500, 函数数=1<20)"
+    },
+    {
+      "file": "src\\combat\\projectile_recipe.js",
+      "lines": 35,
+      "funcs": 4,
+      "reason": "未达阈值(行数=35<500, 函数数=4<20)"
+    },
+    {
+      "file": "src\\pinboard_stage_bonuses.js",
+      "lines": 35,
+      "funcs": 2,
+      "reason": "未达阈值(行数=35<500, 函数数=2<20)"
+    },
+    {
       "file": "src\\render\\art_boot.js",
       "lines": 35,
       "funcs": 0,
@@ -871,6 +1017,12 @@
       "lines": 33,
       "funcs": 1,
       "reason": "未达阈值(行数=33<500, 函数数=1<20)"
+    },
+    {
+      "file": "src\\workshop_board_targets.js",
+      "lines": 32,
+      "funcs": 2,
+      "reason": "未达阈值(行数=32<500, 函数数=2<20)"
     },
     {
       "file": "src\\pixel\\module_portraits.js",
@@ -889,6 +1041,24 @@
       "lines": 26,
       "funcs": 1,
       "reason": "未达阈值(行数=26<500, 函数数=1<20)"
+    },
+    {
+      "file": "src\\ui\\enemy_status_details.js",
+      "lines": 22,
+      "funcs": 1,
+      "reason": "未达阈值(行数=22<500, 函数数=1<20)"
+    },
+    {
+      "file": "src\\relic_echo.js",
+      "lines": 21,
+      "funcs": 2,
+      "reason": "未达阈值(行数=21<500, 函数数=2<20)"
+    },
+    {
+      "file": "src\\workshop_playback.js",
+      "lines": 18,
+      "funcs": 1,
+      "reason": "未达阈值(行数=18<500, 函数数=1<20)"
     },
     {
       "file": "src\\utils\\perf.js",

@@ -226,6 +226,8 @@ export const DamageCalc = {
      * @returns {boolean} 是否成功触发了闪电链
      */
     combat_lightning_triggerChain(sourceEnemy, dmg, history, level = 1, shotId = null, chainChanceBonus = 0, isExtraChain = false, chainGuaranteeState = null, lightningVenomProcKey = null) {
+        const random = this.combatRandom || Math.random;
+        const schedule = this.combatSchedule || setTimeout;
         // [修复1] 安全检查
         if (!sourceEnemy || !sourceEnemy.pos) return false;
         // [修复2] 容错处理
@@ -257,7 +259,7 @@ export const DamageCalc = {
             return { target: t, weight: weight, dist: dist };
         });
         // 随机选择一个目标
-        let randomValue = Math.random() * totalWeight;
+        let randomValue = random() * totalWeight;
         let selected = null;
         for (const wt of weightedTargets) {
             randomValue -= wt.weight;
@@ -274,7 +276,7 @@ export const DamageCalc = {
         if (selected.temp < 0) p = Math.min(lightCfg.maxChainChance, p + Math.abs(selected.temp) * lightCfg.tempChainMult);
         const hasGuaranteedChain = !!(chainGuaranteeState && chainGuaranteeState._guaranteedLightningChains > 0);
 
-        if (hasGuaranteedChain || Math.random() < p) {
+        if (hasGuaranteedChain || random() < p) {
             if (hasGuaranteedChain) {
                 chainGuaranteeState._guaranteedLightningChains = Math.max(0, chainGuaranteeState._guaranteedLightningChains - 1);
             }
@@ -282,14 +284,14 @@ export const DamageCalc = {
             const chainCount = history.length;
             // 基础延迟从 150ms 增加到 250ms，且减速曲线更平缓
             const delay = Math.max(lightCfg.chainDelayMin, lightCfg.chainDelayBase - chainCount * lightCfg.chainDelayDecay);
-            setTimeout(() => {
+            schedule(() => {
                 if (!selected.active) return;
                 // 视觉效果：闪电链
                 // [自适应性能] 闪电特效数量上限
-                if (this.lightningBolts.length < CONFIG.performance[this.perfQualityLevel || 'high'].lightningLimit) {
+                if (!this.suppressCombatEffects && this.lightningBolts.length < CONFIG.performance[this.perfQualityLevel || 'high'].lightningLimit) {
                     this.lightningBolts.push(new LightningBolt(sourceEnemy.pos.x, sourceEnemy.pos.y, selected.pos.x, selected.pos.y));
                 }
-                audio.playLightning();
+                if (!this.suppressCombatEffects) audio.playLightning();
 
                 for (let i = 0; i < 5; i++) {
                     this.spawn_createParticle(selected.pos.x, selected.pos.y, '#c084fc', 'spark');
@@ -379,7 +381,7 @@ export const DamageCalc = {
                     const extraChains = Math.floor(thunderScatterEffect.params.extraChains || 0);
                     for (let i = 0; i < extraChains; i++) {
                         // 每次额外触发有 50% 概率实际触发，防止过于强力
-                        if (Math.random() < 0.5) {
+                        if (random() < 0.5) {
                             // 额外闪电链使用相同的 level，但独立的 history
                             // isExtraChain=true：额外链不会再次触发 thunder_scatter，防止无限循环
                             const extraHistory = [...history];
@@ -530,12 +532,12 @@ export const DamageCalc = {
         if (typeof this.triggerScreenShake === 'function') this.triggerScreenShake(18);
 
         // 7. 全屏紫色闪光（通过 EventBus 触发 UI 层）
-        if (typeof eventBus !== 'undefined' && typeof EVENT_TYPES !== 'undefined') {
+        if (!this.suppressCombatEffects && typeof eventBus !== 'undefined' && typeof EVENT_TYPES !== 'undefined') {
             eventBus.emit(EVENT_TYPES.UI_FLASH_EFFECT, { color: '#f0abfc', alpha: 0.25, duration: 350 });
             eventBus.emit(EVENT_TYPES.UI_CHROMATIC_ABERRATION, { effectClass: 'chromatic-heavy', duration: 600 });
         }
 
-        audio.playExplosion && audio.playExplosion();
+        if (!this.suppressCombatEffects) audio.playExplosion && audio.playExplosion();
 
         // 造成真实伤害（直接调用 takeDamage，不经过护盾）
         const fusionResult = enemy.takeDamage(fusionDmg, null, true);

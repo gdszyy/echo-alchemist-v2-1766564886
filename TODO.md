@@ -1,5 +1,9 @@
 # Echo Alchemist V2 改造工程 TODO 清单
 
+## 2026-12-04 · 战场与弹珠工坊
+
+战场显示敌人生命与每回合毒伤，实弹、瞄准线和激光共用敌人本体轮廓。常设工坊把碎片抽珠、初盘揭晓、消耗符文改盘、三槽试射与正式装填接到同一局。各入口、掉落规则和新旧弹留存的实玩结果见[本批验收](docs/design/player-experience/arcade-workshop/验收记录.md)，抽取概率及盘数对物理碰撞的影响见[玩法设计](docs/design/player-experience/arcade-workshop/玩法设计.md)。
+
 ## 2026-12-03 · 整局机制、成长与功能入口
 
 2026-12-04 整局机制、成长与功能入口已通过独立验收，发行版 `2d5940a` 已在生产运行。普通局首发前可借磨单槽或打开已购三珠包，再回原敌阵继续射击。同开局、零购买的实测中，第 1、4、7 回合都能加工。触屏开局选遗物时，先预览效果，再点同一件确认领取。[进入游戏](https://echo-alchemist-production.up.railway.app/) · [玩家循环与功能入口](docs/design/player-experience/features/README.md) · [功能落地与发布记录](docs/work_items/active/REQ-20261203-feature-leads.md)

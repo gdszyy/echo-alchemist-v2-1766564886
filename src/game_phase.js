@@ -28,7 +28,8 @@ import {
 } from './render/pixi_effect_adapter.js';
 import { calcCombatLauncherGeometry, calcCombatLauncherGeometryToTarget } from './utils/emitter_geometry.js';
 import { pxDrawAimPath } from './pixel/launcher_render.js';
-import { canAimCombatShot } from './combat/ammo_magazine.js';
+import { canAimCombatShot, compileKnownAmmo, hasUnexpectedEmptyOpening, ignoreRepeatedCombatEntry, recoverEmptyMagazine } from './combat/ammo_magazine.js';
+import { isUsableAmmo, recordAmmo } from './combat/ammo_diagnostics.js';
 import {
     calcDropDistribution,
     generateHeatmapData,
@@ -48,134 +49,24 @@ import {
     isModuleRef,
     selectFusionTargetPegs,
     setModulePegState,
+    initializeStarterPinboard,
 } from './pinboard_modules.js';
-import { calc_getCirclePolygonCollision, calc_getCircleArcCollision } from './combat/collision_shapes.js';
+import { applyPinboardStageBonuses } from './pinboard_stage_bonuses.js';
+import { getLaserBeamWidth, traceEnemyContact } from './combat/collision_shapes.js';
 
-function getCombatAimEnemyHit(game, start, dir, maxDist, radius) {
+function getCombatAimEnemyHit(game, start, dir, maxDist, radius, pierced, includeStart) {
     let closest = null;
-    const enemies = Array.isArray(game.enemies) ? game.enemies : [];
-
-    const rayAabbRange = (minX, maxX, minY, maxY) => {
-        let tMin = -Infinity;
-        let tMax = Infinity;
-        let normal = null;
-
-        if (Math.abs(dir.x) < 0.0001) {
-            if (start.x < minX || start.x > maxX) return null;
-        } else {
-            const tx1 = (minX - start.x) / dir.x;
-            const tx2 = (maxX - start.x) / dir.x;
-            const nearX = Math.min(tx1, tx2);
-            const farX = Math.max(tx1, tx2);
-            if (nearX > tMin) normal = new Vec2(tx1 < tx2 ? -1 : 1, 0);
-            tMin = Math.max(tMin, nearX);
-            tMax = Math.min(tMax, farX);
-        }
-
-        if (Math.abs(dir.y) < 0.0001) {
-            if (start.y < minY || start.y > maxY) return null;
-        } else {
-            const ty1 = (minY - start.y) / dir.y;
-            const ty2 = (maxY - start.y) / dir.y;
-            const nearY = Math.min(ty1, ty2);
-            const farY = Math.max(ty1, ty2);
-            if (nearY > tMin) normal = new Vec2(0, ty1 < ty2 ? -1 : 1);
-            tMin = Math.max(tMin, nearY);
-            tMax = Math.min(tMax, farY);
-        }
-
-        if (tMax < Math.max(0.01, tMin)) return null;
-        return { enter: tMin > 0.01 ? tMin : tMax, exit: tMax, normal };
-    };
-
-    const shapeHitAt = (enemy, point) => {
-        if (enemy.collisionShape === 'polygon' && enemy.collisionData) {
-            const absoluteVertices = typeof enemy.getAbsoluteVertices === 'function'
-                ? enemy.getAbsoluteVertices()
-                : (enemy.collisionData.vertices || []).map(v => new Vec2(enemy.pos.x + v.x, enemy.pos.y + v.y));
-            return calc_getCirclePolygonCollision(point, radius, absoluteVertices);
-        }
-
-        if (enemy.collisionShape === 'arc' && enemy.collisionData) {
-            return calc_getCircleArcCollision(
-                point,
-                radius,
-                enemy.pos,
-                enemy.collisionData.radius,
-                enemy.collisionData.startAngle,
-                enemy.collisionData.endAngle,
-                enemy.collisionData.thickness
-            );
-        }
-
-        return null;
-    };
-
-    for (const enemy of enemies) {
-        if (!enemy || !enemy.active) continue;
-        if (typeof game.phase_isEnemyClearable === 'function' && !game.phase_isEnemyClearable(enemy)) continue;
-
-        const halfW = (enemy.width || 0) / 2 + radius;
-        const halfH = (enemy.height || 0) / 2 + radius;
-        if (halfW <= 0 || halfH <= 0) continue;
-
-        const minX = enemy.pos.x - halfW;
-        const maxX = enemy.pos.x + halfW;
-        const minY = enemy.pos.y - halfH;
-        const maxY = enemy.pos.y + halfH;
-        const range = rayAabbRange(minX, maxX, minY, maxY);
-        if (!range) continue;
-
-        if (enemy.collisionShape === 'polygon' || enemy.collisionShape === 'arc') {
-            const endDist = Math.min(range.exit, maxDist);
-            if (endDist <= 0.01 || range.enter >= maxDist) continue;
-            const step = Math.max(2, Math.min(6, radius * 0.65));
-            let prevDist = Math.max(0.01, range.enter - step);
-            let found = null;
-
-            for (let dist = Math.max(0.01, range.enter); dist <= endDist; dist += step) {
-                const point = start.add(dir.mult(dist));
-                const hit = shapeHitAt(enemy, point);
-                if (!hit) {
-                    prevDist = dist;
-                    continue;
-                }
-
-                let lo = prevDist;
-                let hi = dist;
-                let refinedHit = hit;
-                for (let iter = 0; iter < 7; iter++) {
-                    const mid = (lo + hi) / 2;
-                    const midHit = shapeHitAt(enemy, start.add(dir.mult(mid)));
-                    if (midHit) {
-                        hi = mid;
-                        refinedHit = midHit;
-                    } else {
-                        lo = mid;
-                    }
-                }
-                found = { dist: hi, normal: refinedHit.normal, enemy };
-                break;
-            }
-
-            if (found && (!closest || found.dist < closest.dist)) {
-                closest = found;
-            }
-            continue;
-        }
-
-        const dist = range.enter;
-        if (dist <= 0.01 || dist >= maxDist) continue;
-        if (!closest || dist < closest.dist) {
-            closest = { dist, normal: range.normal, enemy };
-        }
+    for (const enemy of game.enemies || []) {
+        if (!enemy?.active || enemy === pierced) continue;
+        if (game.phase_isEnemyClearable && !game.phase_isEnemyClearable(enemy)) continue;
+        const hit = traceEnemyContact(enemy, start, dir, closest?.dist ?? maxDist, radius, includeStart);
+        if (hit && (!closest || hit.dist < closest.dist)) closest = {...hit, enemy};
     }
-
     return closest;
 }
 
 function buildCombatAimGuide(game, start, dir, bounceCount = 3, options = {}) {
-    const radius = CONFIG.physics.bulletRadius;
+    const radius = options.radius ?? CONFIG.physics.bulletRadius;
     const topBound = (game.combatGridTopY != null && game.enemyHeight != null)
         ? (game.combatGridTopY - game.enemyHeight / 2 + radius)
         : radius;
@@ -188,6 +79,7 @@ function buildCombatAimGuide(game, start, dir, bounceCount = 3, options = {}) {
     const enemyBouncePoints = [];
     let piercesLeft = Math.max(0, options.pierce || 0);
     let current = start;
+    let pierced = null;
     let currentDir = new Vec2(dir.x, dir.y);
 
     for (let i = 0; i < bounceCount; i++) {
@@ -224,12 +116,16 @@ function buildCombatAimGuide(game, start, dir, bounceCount = 3, options = {}) {
         } else if (currentDir.y > 0) {
             const terminalDist = (bottomBound - current.y) / currentDir.y;
             if (terminalDist > 0.01 && terminalDist < hitDist) {
-                points.push(current.add(currentDir.mult(terminalDist)));
-                return { points, bouncePoints, enemyBouncePoints };
+                hitDist = terminalDist;
+                hitType = 'exit';
             }
         }
 
-        const enemyHit = getCombatAimEnemyHit(game, current, currentDir, hitDist, radius);
+        const enemyHit = getCombatAimEnemyHit(game, current, currentDir, hitDist, radius, pierced, i === 0);
+        if (!enemyHit && hitType === 'exit') {
+            points.push(current.add(currentDir.mult(hitDist)));
+            return { points, bouncePoints, enemyBouncePoints };
+        }
         if (enemyHit && enemyHit.normal) {
             hitDist = enemyHit.dist;
             normal = enemyHit.normal;
@@ -242,10 +138,12 @@ function buildCombatAimGuide(game, start, dir, bounceCount = 3, options = {}) {
         points.push(hitPoint);
         if (hitType === 'enemy' && piercesLeft > 0) {
             piercesLeft--;
-            current = hitPoint.add(currentDir.mult(radius + 1));
+            pierced = enemyHit.enemy;
+            current = hitPoint.add(currentDir.mult(0.01));
             continue;
         }
 
+        pierced = null;
         if (hitType === 'enemy') enemyBouncePoints.push(hitPoint);
         else bouncePoints.push(hitPoint);
 
@@ -264,18 +162,22 @@ function buildCombatAimGuide(game, start, dir, bounceCount = 3, options = {}) {
     return { points, bouncePoints, enemyBouncePoints };
 }
 
-function buildCombatAimGuides(game, start, dir, recipe) {
+export function buildCombatAimGuides(game, start, dir, recipe) {
     const scatterOffsets = buildCombatAimScatterOffsets(game, recipe);
     const pierce = recipe ? Math.max(0, Math.floor(recipe.pierce || 0)) : 0;
+    const beamRadius = (recipe?.isLaser || recipe?.laser > 0) ? getLaserBeamWidth(recipe) / 2 : null;
+    const radiusFor = isCopy => beamRadius ?? (recipe
+        ? Projectile.calculateVisualParams(recipe, isCopy).radius
+        : CONFIG.physics.bulletRadius);
     const guides = [{
         kind: 'main',
-        guide: buildCombatAimGuide(game, start, dir, 3, { pierce }),
+        guide: buildCombatAimGuide(game, start, dir, 3, { pierce, radius: radiusFor(false) }),
     }];
 
     scatterOffsets.forEach((angleOffset) => {
         guides.push({
             kind: 'scatter',
-            guide: buildCombatAimGuide(game, start, dir.rotate(angleOffset), 3, { pierce }),
+            guide: buildCombatAimGuide(game, start, dir.rotate(angleOffset), 3, { pierce, radius: radiusFor(true) }),
         });
     });
 
@@ -505,6 +407,7 @@ function drawBottomRewardZones(ctx, zones) {
     ctx.font = '700 10px sans-serif';
     for (const zone of zones) {
         if (!zone) continue;
+        if (zone.workshopDevice) continue;
         const color = zone.color || '#fbbf24';
         ctx.globalAlpha = 0.16;
         ctx.fillStyle = color;
@@ -794,7 +697,7 @@ export const game_phase = {
         this.boardBottomY = maxPegY;
 
         // [继承] 上一回合钉子按索引保留 type/level（仅当数量一致且非粉色）
-        if (shouldInherit && previousPegs.length > 0) {
+        if (shouldInherit && this.pinboardCollectionVersion !== 1 && previousPegs.length > 0) {
             for (let i = 0; i < this.pegs.length && i < previousPegs.length; i++) {
                 const cur = this.pegs[i];
                 const prev = previousPegs[i];
@@ -803,15 +706,6 @@ export const game_phase = {
                     cur.level = prev.level || 1;
                     if (prev.cooldownTimer !== undefined) cur.cooldownTimer = prev.cooldownTimer;
                 }
-            }
-        }
-
-        // [pink_slime 遗物] 额外随机粉色钉子
-        const pinkCount = this.pinkPegCount || 0;
-        for (let i = 0; i < pinkCount; i++) {
-            if (this.pegs.length > 0) {
-                const idx = Math.floor(Math.random() * this.pegs.length);
-                this.pegs[idx].type = 'pink';
             }
         }
 
@@ -858,36 +752,6 @@ export const game_phase = {
             }
         }
 
-        // [初始 wind/sword 钉子] 仅第 1 回合且非继承时
-        if (this.round === 1 && !shouldInherit) {
-            const replaceWithSpecial = (count, type) => {
-                if (!count || count <= 0) return;
-                const normalPegs = this.pegs.filter(p => p.type === 'normal');
-                for (let i = normalPegs.length - 1; i > 0; i--) {
-                    const j = Math.floor(Math.random() * (i + 1));
-                    [normalPegs[i], normalPegs[j]] = [normalPegs[j], normalPegs[i]];
-                }
-                for (let i = 0; i < Math.min(count, normalPegs.length); i++) {
-                    normalPegs[i].type = type;
-                    normalPegs[i].level = 1;
-                }
-            };
-            const windPegsCount = this._isTutorialRun && this._tutorialInitWindPegs
-                ? this._tutorialInitWindPegs : (cfg.initWindPegs || 0);
-            const swordPegsCount = this._isTutorialRun && this._tutorialInitSwordPegs
-                ? this._tutorialInitSwordPegs : (cfg.initSwordPegs || 0);
-            replaceWithSpecial(windPegsCount, 'wind');
-            replaceWithSpecial(swordPegsCount, 'flying_sword');
-            if (this._isTutorialRun) {
-                this.pegs.forEach(p => {
-                    if (p.type === 'wind' || p.type === 'flying_sword') p.level = 3;
-                });
-                // Account purchases add level-one pegs after the three free level-three pegs.
-                replaceWithSpecial(cfg.initWindPegs, 'wind');
-                replaceWithSpecial(cfg.initSwordPegs, 'flying_sword');
-            }
-        }
-
         // ==================== [v2 符文融合] 应用 pendingFusions ====================
         // 将玩家在模块编辑器选择的符文随机注入到普通钉子上
         if (!this.workshopState?.regrind && !this._runStateRestoreActive
@@ -928,6 +792,13 @@ export const game_phase = {
         this.currentLayout = this.boardLayout || 'default';
         this._dropDistribution = null;
         this._heatmapData = null;
+        if (this.phase === 'gathering' && !this._runStateRestoreActive) {
+            const starter = this.workshopState?.active ? initializeStarterPinboard(this) : { seeded: false };
+            applyPinboardStageBonuses(this, cfg, starter.seeded);
+            if (starter.seeded) {
+                this.pinboardReveal?.showInitial({ id: this._runId + ':starter', pegs: this.pegs, specialPegs: starter.results });
+            }
+        }
         if (!this._runStateRestoreActive
             && (this.workshopState?.regrind || this.workshop_addsPackGuidance?.())) this.workshop_buildRegrindBoard();
         this.ui_updateGatheringQueueUI();
@@ -1562,6 +1433,7 @@ phase_gathering_getRandomPegType() {
      * @description 开始战斗阶段，初始化敌人和UI。
      */
     phase_startCombatPhase() {
+        if (ignoreRepeatedCombatEntry(this)) return false;
         if (typeof this.ui_handlePotionAlchemyInterrupt === 'function'
             && !this.ui_handlePotionAlchemyInterrupt('enter_combat')) {
             if (typeof this.sys_deferPotionBlockedContinuation === 'function') {
@@ -1590,29 +1462,21 @@ phase_gathering_getRandomPegType() {
         // [BUGFIX #5a] 删除冗余的 this.phase = 'combat' 赋值
         // 原 Bug: phase_switchPhase 内部已赋值 this.phase = newPhase，此处重复赋值冗余
         // --- [核心修复 1]：修复属性访问错误 ---
-        if (!this.ammoQueue) {
-            this.ammoQueue = [];
-        }
+        this.ammoQueue = Array.isArray(this.ammoQueue) ? this.ammoQueue.filter(isUsableAmmo) : [];
 
         this.workshop_rechargeOldAmmo?.();
 
         // [feat] 每回合开始检查 ammoQueue：若为空则从 marbleQueue 重新编译充能。
         // 覆盖所有进入战斗的路径（无精华直接充能、有精华研磨后进入战斗均适用）。
         if (this.ammoQueue.length === 0 && this.marbleQueue && this.marbleQueue.length > 0) {
-            this.ammoQueue = this.marbleQueue.map(marbleDef => {
-                const collected = Array.isArray(marbleDef.collected) ? marbleDef.collected : [];
-                const inheritedMulticast = Math.max(0, Math.floor(marbleDef.multicast || 0));
-                const recipe = this.calc_compileCollectionToRecipe(marbleDef, collected, inheritedMulticast > 0);
-                recipe.finalHits = 0;
-                recipe.multicast = inheritedMulticast;
-                return recipe;
-            });
+            this.ammoQueue = compileKnownAmmo(this);
+            if (this.ammoQueue.length) recordAmmo(this, 'reload', 'compile-known-marbles', 'marble-queue');
         }
 
         // [perfect-clear-upgrade] 上回合「围墙清空且仍有剩余弹药」蓄能升级保留下来的子弹，
         // prepend 回本回合 ammoQueue 首部，让升级首先生效。
         if (Array.isArray(this._carryOverAmmo) && this._carryOverAmmo.length > 0) {
-            const carried = this._carryOverAmmo.map(recipe => ({ ...recipe, _workshopCarry: true }));
+            const carried = this._carryOverAmmo.filter(isUsableAmmo).map(recipe => ({ ...recipe, _workshopCarry: true }));
             this.ammoQueue = [...carried, ...this.ammoQueue];
             this._carryOverAmmo = null;
         }
@@ -1621,7 +1485,10 @@ phase_gathering_getRandomPegType() {
         if (this.ammoQueue.length > _bulletCap) {
             this.ammoQueue = this.ammoQueue.slice(0, _bulletCap);
         }
-        this.workshop_applyRegrindToMagazine?.();
+        if (!this.ammoQueue.length && !recoverEmptyMagazine(this, 'round-entry')) return false;
+        this._combatAmmoRound = this.round;
+        this._ammoFailureRound = null;
+        recordAmmo(this, 'issue', 'round-opening', 'chamber');
         // [perfect-clear-upgrade] 重置「本回合是否已触发蓄能升级」标志
         this._chargeUpgradeApplied = false;
         // [in-wall-clear-lottery] 重置「本回合是否已触发围墙清空抽奖」标志
@@ -1650,27 +1517,6 @@ phase_gathering_getRandomPegType() {
             if (!hasInWallEnemy && typeof this.spawn_spawnEnemyRowAt === 'function') {
                 this.spawn_spawnEnemyRowAt(this.combatGridTopY);
             }
-        }
-
-        // [tsk-bullet-ui] 兜底保护：若 ammoQueue 与 marbleQueue 同时为空（例如玩家在
-        // 纯净精华命运时刻点击「跳过研磨」获取符文，且上回合无 _chargedAmmoQueue），
-        // 此时直接进入战斗会导致「弹药耗尽」横幅一直显示且敌人回合无法推进。
-        // 此处强制回退到研磨阶段，重新生成弹珠选择，避免无限敌人回合死循环。
-        if (this.ammoQueue.length === 0 && (!this.marbleQueue || this.marbleQueue.length === 0)) {
-            console.warn('[phase_startCombatPhase] ammoQueue 与 marbleQueue 均为空，回退到研磨阶段防止死循环');
-            // 重置可能残留的命运时刻状态，确保进入标准研磨流程
-            this.selectionMode = 'standard';
-            this.fateMomentContext = null;
-            this.pendingSelectionMode = null;
-            this.replaceAmmoContext = null;
-            this._chargedAmmoQueue = null;
-            // 进入标准选择阶段（非命运时刻），让玩家选择弹珠后再进研磨
-            if (typeof this.sys_initSelectionPhase === 'function') {
-                this.sys_initSelectionPhase();
-            } else {
-                this.phase_switchPhase('selection');
-            }
-            return;
         }
 
         // --- [核心修复 2]：UI 渲染 ---
@@ -1844,10 +1690,7 @@ phase_gathering_getRandomPegType() {
      */
     phase_handleInputStart(pos) {
         audio.resume();
-        const offset = this.input_getTiltOffset();
-        const logicPos = pos.sub(offset); 
-        
-        this.lastMousePos = logicPos;
+        this.lastMousePos = pos;
 
         // 处理 gameOver 状态的点击（gameover 阶段由其自身 UI 按钮处理，此处直接忽略）
         if (this.gameOver) {
@@ -1866,7 +1709,7 @@ phase_gathering_getRandomPegType() {
                 this.isDragging = true;
                 // [emitter-anchor] 发射锚点固定为炮台旋转圆心，统一由 emitter_geometry 计算。
                 this.dragStart = calcCombatLauncherGeometry(this.width, this.height).muzzle;
-                this.dragCurrent = logicPos;
+                this.dragCurrent = pos;
                 this.ui.closeDrawer();
             }
         }
@@ -1932,6 +1775,7 @@ phase_gathering_getRandomPegType() {
      */
     phase_enemy_processTurn(e) {
         if (!e.active || e.hasActedThisTurn) return;
+        const random = this.combatRandom || Math.random;
 
         e.hasActedThisTurn = true;
         const wasFrozenAtTurnStart = e._wasFrozenLastTurn === true || e.isFrozenCurrentTurn === true;
@@ -2069,13 +1913,13 @@ phase_gathering_getRandomPegType() {
                     shouldFreeze = true;
                 } else if (e.temp <= _freezeSoftThreshold) {
                     const chance = (Math.abs(e.temp) - Math.abs(_freezeSoftThreshold)) / 50;
-                    if (Math.random() < chance) shouldFreeze = true;
+                    if (random() < chance) shouldFreeze = true;
                 }
                 if (shouldFreeze && !(e.affixes && e.affixes.includes('siege'))) {
                     e.isFrozenCurrentTurn = true;
                     e.frozenCount = (e.frozenCount || 0) + 1;
                     this.spawn_createSkillIgnition(e.pos.x, e.pos.y, '#06b6d4');
-                    audio.playEffect('freeze');
+                    if (!this.suppressCombatEffects) audio.playEffect('freeze');
                 } else {
                     e.isFrozenCurrentTurn = false;
                     if (shouldFreeze && e.affixes && e.affixes.includes('siege')) {
@@ -2098,7 +1942,7 @@ phase_gathering_getRandomPegType() {
                     const burnDamage = e.takeDamage(dot).hpDamage;
                     if (burnDamage > 0) {
                         this.combat_recordDamage(burnDamage, 'pyro', 'main');
-                        e.playBurnTickEffect(this, Math.floor(burnDamage));
+                        if (!this.suppressCombatEffects) e.playBurnTickEffect(this, Math.floor(burnDamage));
                     }
                     const decay = Math.floor(e.temp / 20);
                     e.temp = Math.max(0, e.temp - decay);
@@ -2143,7 +1987,7 @@ phase_gathering_getRandomPegType() {
                     const dy = other.pos.y - e.pos.y;
                     const dist = Math.sqrt(dx * dx + dy * dy);
                     if (dist <= radius) {
-                        const splashDamage = other.takeDamage(damage).hpDamage;
+                        const splashDamage = other.takeDamage(damage, null, false, { enemyAttack: true }).hpDamage;
                         if (splashDamage > 0) {
                             this.combat_recordDamage(splashDamage, 'pyro', 'main');
                             this.spawn_createFloatingText(other.pos.x, other.pos.y - 20, `🔥-${Math.floor(splashDamage)}`, '#f97316');
@@ -2245,6 +2089,7 @@ phase_gathering_getRandomPegType() {
             this.data_clearProjectiles();
         }
         // 2. 清空 ammoQueue：让 playerTurnFinished 自然成立，但抽奖标志会阻断敌人回合启动
+        recordAmmo(this, 'clear', 'in-wall-clear-lottery', 'reward', snapshot);
         this.ammoQueue = [];
         if (typeof this.ui_updateAmmoUI === 'function') this.ui_updateAmmoUI();
         if (typeof this.ui_renderRecipeHUD === 'function') this.ui_renderRecipeHUD();
@@ -3586,7 +3431,7 @@ phase_gathering_getRandomPegType() {
                 this.nextRoundHpMultiplier = CONFIG.balance.nextRoundDifficultyMult;
                 // 2. 对每发剩余子弹施加 +1 强化（所有可累加属性）
                 const STACKABLE_KEYS = ['damage', 'pierce', 'bounce', 'scatter', 'pyro', 'cryo', 'lightning', 'laser', 'overcharge', 'wind'];
-                const upgradedAmmo = (this.workshop_getDurableAmmo?.(this.ammoQueue) || this.ammoQueue).map(recipe => {
+                const upgradedAmmo = this.ammoQueue.map(recipe => {
                     const enhanced = { ...recipe };
                     STACKABLE_KEYS.forEach(k => {
                         enhanced[k] = (enhanced[k] || 0) + 1;
@@ -3673,6 +3518,14 @@ phase_gathering_getRandomPegType() {
             }
 
             if (!this.isEnemyTurn) {
+                if (hasUnexpectedEmptyOpening(this)) {
+                    if (recoverEmptyMagazine(this, 'empty-before-first-shot')) {
+                        this.ui_updateAmmoUI?.();
+                        this.ui_renderRecipeHUD?.();
+                    }
+                    return;
+                }
+                recordAmmo(this, 'exhaust', 'player-turn-complete', 'combat');
                 this.phase_enemy_startLogic();
             } else {
                 if (this.enemyWaveActive) return;
@@ -3914,6 +3767,7 @@ phase_gathering_getRandomPegType() {
         this.activeMarbleIndex = this.marbleQueue.length;
         this.ui_updateGatheringQueueUI();
         this.pegs.forEach(p => p.resetCooldown());
+        this.workshop_finalizePresentation?.(sessions);
         this.currentSession = null;
         this.gatheringSessions = [];
 
@@ -4064,7 +3918,7 @@ phase_gathering_getRandomPegType() {
 
         this.pegs.forEach((p, idx) => { 
             p.update(); // 更新冷却和动画
-            p.draw(this.ctx, pegRadius); 
+            (this.pinboardReveal?.visualPeg(p) || p).draw(this.ctx, pegRadius);
             p.resetLight();
             
             // 调试日志：检查是否有槽位叠加在当前钉子上
@@ -4087,10 +3941,12 @@ phase_gathering_getRandomPegType() {
         this.specialSlots = this.specialSlots.filter(s => !s.hit);
         // 绘制特殊槽位
         this.specialSlots.forEach(s => s.draw(this.ctx));
+        this.pinboardReveal?.draw(this.ctx);
 
         // [v2 重构] 钉板编辑模式：在实时钉板上叠加可点击的虚框区域
         if (this._moduleEditorActive) {
             this.render_moduleEditorOverlay();
+
         }
 
         // --- [diamond 布局专属] 绘制裂变回响虚影钉子 ---
@@ -4218,6 +4074,7 @@ phase_gathering_getRandomPegType() {
                     this.ui_renderRecipeHUD();
                     
                 } else if (result.type === 'reward_zone') {
+                    this.workshop_captureReward?.(ball, result.material);
                     this.spawn_createHitFeedback(ball.pos.x, ball.pos.y, ball.vel, result.material, { session });
                     audio.playCollect();
                     this.ui_renderRecipeHUD();
@@ -4424,6 +4281,7 @@ phase_gathering_getRandomPegType() {
                 this.workshop_drawReviewTrajectory(this.ctx);
             } else this.workshop_drawLaunchMarker(this.ctx);
         }
+        this.workshop_updatePresentation?.();
 
     },
 

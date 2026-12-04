@@ -1,0 +1,127 @@
+#phase-gathering .workshop-main.pinboard-reveal-active > :not(.pinboard-reveal) {
+    display: none !important;
+}
+
+.pinboard-reveal {
+    --pr-ink: #f7fbff;
+    --pr-muted: #b8cbd5;
+    --pr-cyan: #67e8f9;
+    --pr-gold: #f6c85f;
+    display: grid;
+    min-width: 0;
+    gap: 8px;
+    padding: 2px 0;
+    color: var(--pr-ink);
+}
+
+.pinboard-reveal-copy {
+    display: grid;
+    min-width: 0;
+    gap: 3px;
+}
+
+.pinboard-reveal-kicker {
+    display: none;
+}
+
+.pinboard-reveal-copy strong {
+    color: #fff4c8;
+    font-size: clamp(15px, 4vw, 18px);
+    line-height: 1.25;
+}
+
+.pinboard-reveal-copy p {
+    margin: 0;
+    color: var(--pr-muted);
+    font-size: 12px;
+    line-height: 1.45;
+}
+
+.pinboard-reveal-actions {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(44px, 1fr));
+    gap: 6px;
+}
+
+.pinboard-reveal button {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 7px 9px;
+    color: var(--pr-ink);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 800;
+    line-height: 1.2;
+    background: #193246;
+    border: 2px solid #658295;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+.pinboard-reveal button:hover:not(:disabled) {
+    filter: brightness(1.08);
+}
+
+.pinboard-reveal button:active:not(:disabled) {
+    transform: translateY(1px);
+}
+
+.pinboard-reveal button:focus-visible {
+    outline: 3px solid #fff0c7;
+    outline-offset: 2px;
+}
+
+.pinboard-reveal button:disabled {
+    color: #7c8e99;
+    background: #14232e;
+    border-color: #3d535f;
+    cursor: default;
+}
+
+.pinboard-reveal .pinboard-reveal-primary {
+    color: #06131d;
+    background: var(--pr-gold);
+    border-color: #fff0b8;
+}
+
+@media (max-width: 430px) {
+    .pinboard-reveal-actions {
+        grid-template-columns: repeat(3, minmax(44px, 1fr));
+    }
+
+    .pinboard-reveal-copy p {
+        font-size: 13px;
+    }
+}
+
+body:has(.pinboard-reveal) #tutorial-card.is-gathering-compact {
+    visibility: hidden;
+    pointer-events: none;
+}
+#workshop-hud:has(.pinboard-reveal) > .workshop-head,
+#workshop-hud:has(.pinboard-reveal) .workshop-hint {
+    display: none !important;
+}
+
+.pinboard-reveal-floating {
+    position: absolute;
+    z-index: 74;
+    left: 8px;
+    right: 8px;
+    padding: 6px 8px;
+    border: 2px solid #658295;
+    background: #071824;
+    pointer-events: none;
+}
+.pinboard-reveal-floating button { pointer-events: auto; }
+body:has(.pinboard-reveal-floating) #workshop-hud > .workshop-head,
+body:has(.pinboard-reveal-floating) #workshop-hud .workshop-hint { display: none !important; }
+
+@media (prefers-reduced-motion: reduce) {
+    .pinboard-reveal,
+    .pinboard-reveal * {
+        animation: none !important;
+        transition: none !important;
+        scroll-behavior: auto !important;
+    }
+}

@@ -3,6 +3,7 @@ globalThis.window = globalThis;
 const { combat_system } = await import('../src/combat_system.js');
 import { readEmplacement } from '../src/combat/emplacement_load.js';
 import { workshopDescribeRecipe } from '../src/workshop_flow.js';
+import { getAmmoAppearance, getAmmoReadabilityProfile, getAmmoSignalEntries } from '../src/utils/ammo_readability.js';
 
 function actor(queue, equipment={}) {
     return {ammoQueue:structuredClone(queue),burstQueue:[],runeGrid:Array(9).fill(null),
@@ -23,6 +24,26 @@ function compare(queue, gear, expected) {
 }
 
 compare([{damage:10,multicast:8}],{}, {base:10,power:10,count:9});
+const resonant = actor([{damage:6,pierce:1,bounce:1,scatter:3}],{activeElementResonances:{
+    pierce:{params:{basePierceBonus:1,extraPierces:2}}, bounce:{params:{extraBounces:1}},
+    scatter:{params:{extraScatterShots:2}}
+}});
+const physical = readEmplacement(resonant).current;
+assert.equal(physical.maxHits,7);
+assert.deepEqual(physical.compact,{trait:'穿透4层+',stats:'6伤 · 7击',burst:''});
+assert.equal(physical.scatterLabel,'每发另有 3 枚散弹');
+assert.deepEqual(physical.entries.map(e=>[e.key,e.value]),[['pierce',4],['scatter',3],['bounce',2]]);
+resonant.projectiles=[{active:true, launchDamage:6, config:{...physical.projectile,damage:11},
+    piercesLeft:1,bouncesLeft:0}];
+const flying = readEmplacement(resonant).live;
+assert.deepEqual([flying.power,flying.hitsLeft,flying.maxHits],[6,2,7]);
+assert.equal(getAmmoReadabilityProfile({damage:6,multicast:13,scatter:9}).multicastCount,14);
+assert.equal(getAmmoReadabilityProfile({damage:6,multicast:13,scatter:9}).scatterPelletCount,6);
+for (const recipe of [{damage:6}, {cryo:1}, {pyro:4,cryo:2}, {explosive:true,cryo:3}, {type:'flying_sword',wind:3,isLaser:true}]) {
+    assert.deepEqual(getAmmoAppearance(recipe),getAmmoAppearance(recipe,getAmmoSignalEntries(recipe)));
+}
+assert.deepEqual(getAmmoAppearance({laser:1}),{kind:'white',accent:'laser',tier:1});
+assert.equal(getAmmoAppearance({laser:1,isLaser:true}).kind,'laser');
 compare([{damage:10,multicast:1}],{flatDamageBonus:2,ownedRelics:['opening_salvo'],chaosPactDamageMult:2},
     {base:10,power:30,count:4});
 compare([{damage:10,multicast:2,bounce:1}],{activeRunewordEffects:{focused_fire:{params:{critChance:.1,critDamage:.5}}}},
@@ -39,6 +60,7 @@ laser._continuousLaserState={recipe:laser.burstQueue[0].recipe,shotId:laser.burs
 laser.burstQueue.length=0;laser.ammoQueue.push({damage:5,cryo:1});
 assert.equal(readEmplacement(laser).state,'照射');
 assert.equal(readEmplacement(laser).current.burst,'持续照射');
+assert.equal(readEmplacement(laser).current.hitLabel,'持续 3 段照射');
 assert.equal(readEmplacement(laser).next.base,5);
 const nested=actor([{damage:5,isMatryoshka:true},{damage:3,isMatryoshka:true},{damage:4},{damage:7}]);
 assert.deepEqual(readEmplacement(nested).current.payloads.map(s=>s.damage),[3,4]);

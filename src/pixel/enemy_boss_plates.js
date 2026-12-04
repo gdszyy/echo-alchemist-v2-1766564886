@@ -14,7 +14,8 @@ if (typeof Image !== 'undefined' && isPixelArtMode()) {
 export function getBossPlates(e, w, h) {
     const index = IDS.indexOf(e.bossType);
     if (index < 0 || !image?.complete || !image.naturalWidth) return null;
-    const low = globalThis.window?.game?.perfQualityLevel === 'low';
+    const host = e.combatHost ?? globalThis.window?.game;
+    const low = host?.perfQualityLevel === 'low';
     const tick = low || e.isFrozen ? 0 : Math.floor(performance.now() / 167 + (e.visualSeed || 0) * 6) % 6;
     const wheel = e.bossType === 'ouroboros';
     const angle = wheel ? (Math.round(((e.gapAngle || 0) * 4) / Math.PI) + 2) % 8 : 0;

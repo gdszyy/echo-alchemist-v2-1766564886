@@ -1,9 +1,9 @@
 # src\entities\enemy.js 函数索引
 
-> 自动生成于 2026-12-04 | 总行数: 12277 | 函数数: 195 | 语言: javascript
+> 自动生成于 2026-12-04 | 总行数: 12291 | 函数数: 199 | 语言: javascript
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
-**巨型函数警告**: 本文件包含 10 个超过 200 行的函数，建议优先通过 `@section` 标记进行内部导航。
+**巨型函数警告**: 本文件包含 9 个超过 200 行的函数，建议优先通过 `@section` 标记进行内部导航。
 
 ## 函数列表
 
@@ -19,7 +19,7 @@
 | _createDefenseFlowShieldMembraneStack | function | `_createDefenseFlowShieldMembraneStack(kind = 'shield', randomize = true)` |  |
 | _hexToRgba | function | `_hexToRgba(hex, alpha)` |  |
 | _getBossHpThemePalette | function | `_getBossHpThemePalette(bossType)` |  |
-| constructor | method | `constructor(x, y, width, height, hp, maxHp = hp, type = 'normal', affixes = [])` | ⚠️ 巨型函数，见 @section 导航 |
+| constructor | method | `constructor(x, y, width, height, hp, maxHp = hp, type = 'normal', affixes = [], combatHost = null)` | ⚠️ 巨型函数，见 @section 导航 |
 | initSprite | method | `initSprite()` |  |
 | _initTexture | method | `_initTexture(width, height)` |  |
 | applyExplosionKnockback | method | `applyExplosionKnockback(cx, cy, radius = 100, maxOffset = 12)` |  |
@@ -177,7 +177,10 @@
 | playScanFeedback | method | `playScanFeedback()` |  |
 | draw | method | `draw(ctx)` | ⚠️ 巨型函数，见 @section 导航 |
 | addSwordMark | method | `addSwordMark(amount = 1)` |  |
-| takeDamage | method | `takeDamage(amount, source = null, bypassShield = false)` | ⚠️ 巨型函数，见 @section 导航 |
+| takeDamage | method | `takeDamage(amount, source = null, bypassShield = false, { enemyAttack = false } = {})` |  |
+| recordDefenseBlock | function | `recordDefenseBlock(kind, blocked = 0)` |  |
+| makeDamageResult | function | `makeDamageResult(hpDamage, extra = {})` |  |
+| dominantAffix | function | `dominantAffix(()` |  |
 | applyVenom | method | `applyVenom(stacks)` |  |
 | applyTemp | method | `applyTemp(amount)` |  |
 | getBounds | method | `getBounds()` |  |
@@ -204,6 +207,7 @@
 | _drawEnemyTargetingFallback | method | `_drawEnemyTargetingFallback(ctx, w, h)` | ⚠️ 巨型函数，见 @section 导航 |
 | _drawAffixBitmapOverlays | method | `_drawAffixBitmapOverlays(ctx, w, h)` |  |
 | _drawAffixSigil | method | `_drawAffixSigil(ctx, w, h)` |  |
+| getProjectileContactFrame | method | `getProjectileContactFrame()` |  |
 | getAbsoluteVertices | method | `getAbsoluteVertices()` |  |
 | doMove | function | `doMove()` |  |
 
@@ -250,16 +254,6 @@
 | `@section:draw_special_projectiles` | 特殊投射物与技能特效绘制 |
 | `@section:draw_death_animation` | 死亡动画与消散特效 |
 
-### takeDamage
-
-> 定位：`grep -n '@section:节点名'` 跳转到对应节点
-
-| 节点标记 | 说明 |
-|----------|------|
-| `@section:damage_element_reaction` | 属性反应触发（克制/共鸣/温度系统） |
-| `@section:damage_apply_and_feedback` | 伤害应用、浮动文字与击退效果 |
-| `@section:damage_death_trigger` | 死亡判断与掉落物触发 |
-
 ### _drawBossVulnerabilityOverlay
 
 > 定位：`grep -n '@section:节点名'` 跳转到对应节点
@@ -302,5 +296,8 @@
 | `@section:enemy_action_audio` | 敌人行动音效分发：regen/split/freeze 按词缀类型路由 |
 | `@section:draw_entry_and_perf_check` | 绘制入口与性能等级检查 |
 | `@section:damage_shield_check` | 护盾吸收与穿透判断 |
+| `@section:damage_element_reaction` | 属性反应触发（克制/共鸣/温度系统） |
+| `@section:damage_apply_and_feedback` | 伤害应用、浮动文字与击退效果 |
+| `@section:damage_death_trigger` | 死亡判断与掉落物触发 |
 | `@section:targeting_fallback_setup` | 计算绘制参数 |
 | `@section:boss_deco_phase_check` | Boss 阶段检查与装饰基础参数 |

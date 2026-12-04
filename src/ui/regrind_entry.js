@@ -48,6 +48,7 @@ export function createRegrindEntry(game, document, events) {
     let expanded = false;
     let cancelFailed = false;
     let touchRepeat = null;
+    const battlefield = document.getElementById('game-container');
     const controls = Array.from(document.querySelectorAll('[data-regrind]')).map(root => ({
         root,
         collapsed: root.querySelector('[data-regrind-collapsed]'),
@@ -59,6 +60,8 @@ export function createRegrindEntry(game, document, events) {
         packStatus: root.querySelector('[data-regrind-pack-status]'),
         source: root.querySelector('[data-regrind-command="source"]'),
         cancel: root.querySelector('[data-regrind-command="cancel"]'),
+        marbles: root.querySelector('[data-regrind-command="marbles"]'),
+        merchant: root.querySelector('[data-regrind-command="merchant"]'),
         sourceStatus: root.querySelector('[data-regrind-source-status]'),
         speed: root.querySelector('[data-regrind-command="speed"]'),
     }));
@@ -75,11 +78,15 @@ export function createRegrindEntry(game, document, events) {
             touchRepeat = null;
         }
         const pc = document.body.classList.contains('pc-mode');
+        const blockBattlefield = expanded && !pc;
+        if (battlefield && battlefield.inert !== blockBattlefield) battlefield.inert = blockBattlefield;
         document.body.classList.toggle('regrind-mobile', !!entry && !pc);
         document.body.classList.toggle('is-regrind-choice-open', expanded);
         for (const control of controls) {
             control.root.hidden = !entry || (control.root.dataset.regrind === 'desktop') !== pc;
             if (control.root.hidden) continue;
+            if (control.marbles) control.marbles.disabled = typeof game.ui_openMarbleShop !== 'function';
+            if (control.merchant) control.merchant.hidden = !game.sys_getRunShopScheduleState?.()?.isActive;
             control.collapsed.hidden = expanded;
             control.expanded.hidden = !expanded;
             const arrived = entry.reserved === true && (entry.canOpen || entry.canOpenPack);
@@ -101,10 +108,10 @@ export function createRegrindEntry(game, document, events) {
             const count = entry.pendingPacks;
             control.pack.hidden = !(count > 0);
             control.pack.disabled = !entry.canOpenPack;
-            if (count > 0) setText(control.pack, `开弹珠包（${count}）`);
+            if (count > 0) setText(control.pack, `研磨已抽弹珠（${count} 组）`);
             setText(control.packStatus, count > 0
-                ? entry.canOpenPack ? '' : `已存 ${count} 包 · 等待下次可开时机`
-                : '暂无弹珠包');
+                ? entry.canOpenPack ? '' : `${count} 组弹珠待研磨，下次首发前可用`
+                : '暂无待研磨弹珠');
             const source = sourceChoice(entry, game.round);
             control.source.hidden = !source.action;
             control.source.dataset.action = source.action || '';
@@ -122,9 +129,19 @@ export function createRegrindEntry(game, document, events) {
 
     for (const control of controls) {
         control.root.addEventListener('keydown', event => {
-            if (!expanded || event.key !== 'Escape') return;
-            event.preventDefault();
-            control.back.click();
+            if (!expanded) return;
+            if (event.key === 'Escape') {
+                event.preventDefault();
+                control.back.click();
+            } else if (event.key === 'Tab' && control.root.dataset.regrind === 'mobile') {
+                const targets = [...control.expanded.querySelectorAll('button:not([disabled]):not([hidden])')];
+                const first = targets[0];
+                const last = targets.at(-1);
+                if (event.target === (event.shiftKey ? first : last)) {
+                    event.preventDefault();
+                    (event.shiftKey ? last : first)?.focus();
+                }
+            }
         });
         control.root.addEventListener('click', event => {
             const button = event.target.closest('button[data-regrind-command]');
@@ -142,6 +159,13 @@ export function createRegrindEntry(game, document, events) {
             } else if (command === 'speed' || command === 'pause') {
                 document.getElementById(command === 'speed' ? 'speed-btn' : 'settings-btn')?.click();
                 update();
+            } else if (command === 'marbles') {
+                game.ui_openMarbleShop?.({ returnFocus: button });
+            } else if (command === 'merchant') {
+                if (game.sys_getRunShopScheduleState?.()?.isActive) {
+                    button.focus({ preventScroll: true });
+                    document.getElementById('run-shop-status-open')?.click();
+                }
             } else {
                 const action = command === 'source' ? button.dataset.action : command;
                 const touch = event.pointerType === 'touch';

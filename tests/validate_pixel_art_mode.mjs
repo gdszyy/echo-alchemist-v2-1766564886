@@ -199,7 +199,9 @@ check(indexHtml.includes('pixel_palette.css'), '像素模式链接 Tailwind 颜�
 }
 check(indexHtml.includes('id="pause-art-mode-row"') && indexHtml.includes('game.sys_toggleArtMode'), '暂停菜单提供像素画风开关');
 const gs = read('src/game_system.js');
-check(/this\.pixelArtMode\s*\?\s*PIXEL_HUD_TOP_CSS/.test(gs), 'sys_resize 用 PIXEL_HUD_TOP_CSS 计算战斗网格顶部（与画布顶栏一致）');
+check(/this\.pixelArtMode\s*\?\s*Math\.ceil\(\(PIXEL_HUD_TOP_CSS \+ 8\) \* this\.height \/ combatDisplayH\)/.test(gs)
+    && /this\.combatGridTopY = this\._runViewport\?\.gridTop \?\? gridClearance/.test(gs),
+    '像素模式把顶栏和留白换算到新局网格，已锁存档保留网格顶部');
 check(/if \(this\.pixelArtMode\) drawPixelHud\(this, this\.ctx\)/.test(gs), '主循环在像素模式下绘制画布 HUD');
 check(/this\.canvas\.width = this\.pixelLayout\.bufW/.test(gs), '像素模式后备缓冲 = 美术像素网格');
 const core = read('src/core.js');

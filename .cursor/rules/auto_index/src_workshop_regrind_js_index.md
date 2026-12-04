@@ -1,6 +1,6 @@
 # src\workshop_regrind.js 函数索引
 
-> 自动生成于 2026-12-04 | 总行数: 225 | 函数数: 23 | 语言: javascript
+> 自动生成于 2026-12-04 | 总行数: 258 | 函数数: 22 | 语言: javascript
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 ## 函数列表
@@ -21,10 +21,9 @@
 | recordWorkshopGrind | function | `recordWorkshopGrind(run, round, preserveAvailable = false)` |  |
 | getWorkshopOrigin | function | `getWorkshopOrigin(recipe)` |  |
 | setWorkshopOrigin | function | `setWorkshopOrigin(recipe, workshop, marble, index)` |  |
-| workshopBaseRecipes | function | `workshopBaseRecipes(run, recipes)` |  |
-| workshopEffectiveRecipes | function | `workshopEffectiveRecipes(run, recipes, round)` |  |
-| workshopInstallRegrind | function | `workshopInstallRegrind(run, round, base, result)` |  |
-| workshopEndOverlay | function | `workshopEndOverlay(game)` |  |
+| workshopInstallRegrind | function | `workshopInstallRegrind(run, issued, result)` |  |
+| issueWorkshopSelection | function | `issueWorkshopSelection(selected, oldCards, retained, previouslyIssued)` |  |
+| migrateLegacyWorkshopOverlay | function | `migrateLegacyWorkshopOverlay(game, checkpoint)` |  |
 | workshopAllowsRegrind | function | `workshopAllowsRegrind(game)` |  |
 | workshopHasShot | function | `workshopHasShot(game)` |  |
 | workshopCanSuspendCombat | function | `workshopCanSuspendCombat(game)` |  |

@@ -9,9 +9,9 @@
  *
  * 设计约束：
  *   - 模块内部仍然走"交错"逻辑（用户已确认）
- *   - 普通 peg 在模块构造完成后，会按当前钉盘属性生成权重随机获得已解锁属性
- *     （权重来源：game.unlockedWeights / CONFIG.probabilities 的运行态副本）
- *   - 模块自身预置的特殊钉子（如 pink、cryo、pyro）必须保留，不参与随机覆盖
+ *   - 普通 peg 默认保持白色；新局只由 initializeStarterPinboard 跨盘初始化三枚。
+ *   - 特殊钉状态属于独立盘实例；显式清洗 normal 能覆盖内建属性。
+ *   - 形制或视口变化按归一位点分配属性，放不下的属性保存为 pegStateOverflow。
  *
  * MVP 实现说明：
  *   - 转盘类模块复用 SpecialSlot type='wheel'（已有的转盘触发机制）
@@ -21,6 +21,8 @@
 
 import { CONFIG } from './config.js';
 import { Peg, SpecialSlot } from './entities.js';
+import { remapSavedPegStates, changeSavedModuleShape } from './pinboard_geometry.js';
+import { eventBus } from './event_bus.js';
 
 // 与 game_phase.phase_gathering_getRandomPegType 保持一致：
 // 初始随机属性钉只保留纯净弹珠属性；wind 是变异属性，不参与初始化随机刷新。
@@ -45,8 +47,11 @@ export function createModuleInstance(moduleId, seed = {}) {
     return {
         id: moduleId,
         uid: seed.uid || createModuleUid(moduleId),
+        rarity: seed.rarity || MODULE_DEFS[moduleId]?.rarity || 'common',
         pegStates: { ...(seed.pegStates || {}) },
         pluginStates: { ...(seed.pluginStates || {}) },
+        pegStateOverflow: JSON.parse(JSON.stringify(seed.pegStateOverflow || [])),
+        ...(seed.pegStateGeometryKey ? { pegStateGeometryKey: seed.pegStateGeometryKey } : {}),
     };
 }
 
@@ -76,6 +81,7 @@ export function normalizeModuleEntry(entry) {
         if (!entry.uid) entry.uid = createModuleUid(entry.id);
         if (!entry.pegStates) entry.pegStates = {};
         if (!entry.pluginStates) entry.pluginStates = {};
+        if (!entry.rarity) entry.rarity = MODULE_DEFS[entry.id]?.rarity || 'common';
         return entry;
     }
     return null;
@@ -146,7 +152,12 @@ function migrateModuleLayoutToCurrentGrid(layout, totalSlots, defaultSlots) {
             placed = true;
             break;
         }
-        if (!placed) break;
+        if (!placed) {
+            // Keep every displaced module on a serialized anchor until the
+            // caller drains it to inventory; never truncate a full legacy grid.
+            const keeper = next.find(entry => entry && !isModuleRef(entry));
+            if (keeper) (keeper.layoutOverflow ||= []).push(component);
+        }
     }
     if (anchors.length === 0) return createDefaultModuleLayout(count, defaultSlots);
     return next;
@@ -192,7 +203,8 @@ export function ensureModuleLayoutInstances(layout, totalSlots, defaultSlots = C
     let source = Array.isArray(layout)
         ? migrateModuleLayoutToCurrentGrid(layout, count, defaultSlots)
         : createDefaultModuleLayout(count, defaultSlots);
-    if (shouldResetLegacyStarterLayout(source, count, defaultSlots)) {
+    if (Array.isArray(layout) && layout.every(entry => !entry || typeof entry === 'string' || isModuleRef(entry))
+        && shouldResetLegacyStarterLayout(source, count, defaultSlots)) {
         source = createDefaultModuleLayout(count, defaultSlots);
     }
     return Array.from({ length: count }, (_, i) => normalizeModuleEntry(source[i]));
@@ -1562,7 +1574,14 @@ function applyModulePegStates(pegs, ctx, moduleInstance) {
         peg.modulePegIdx = i;
         const key = String(i);
         const saved = states ? states[key] : null;
-        if (saved && peg.type === 'normal') {
+        if (saved) {
+            // Old inventories stored index-only attributes. Their original
+            // shape is built before a switch, so capture its real sites now.
+            states[key] = {
+                ...saved,
+                nx: peg.moduleNormalizedPosition?.x ?? saved.nx,
+                ny: peg.moduleNormalizedPosition?.y ?? saved.ny,
+            };
             peg.type = saved.type || peg.type;
             peg.level = saved.level || peg.level || 1;
             if (saved.infusedRuneId) peg.infusedRuneId = saved.infusedRuneId;
@@ -1570,17 +1589,25 @@ function applyModulePegStates(pegs, ctx, moduleInstance) {
             continue;
         }
         if (peg.type === 'normal') {
-            peg.type = getRandomPegTypeFromWeights(ctx && ctx.unlockedWeights);
+            // Fresh modules are white. New-run attributes are seeded exactly
+            // once across the whole board, never rerolled per module rebuild.
+            peg.type = 'normal';
             peg.level = peg.level || 1;
             if (states) {
                 states[key] = {
                     type: peg.type,
                     level: peg.level,
                     source: 'generated',
+                    nx: peg.moduleNormalizedPosition?.x,
+                    ny: peg.moduleNormalizedPosition?.y,
                 };
             }
         } else {
             peg.level = peg.level || 1;
+            if (states) states[key] = {
+                type: peg.type, level: peg.level, source: 'built-in',
+                nx: peg.moduleNormalizedPosition?.x, ny: peg.moduleNormalizedPosition?.y,
+            };
         }
     }
     return pegs;
@@ -1593,8 +1620,68 @@ export function setModulePegState(moduleEntry, peg, state) {
     instance.pegStates[String(peg.modulePegIdx)] = {
         ...(instance.pegStates[String(peg.modulePegIdx)] || {}),
         ...state,
+        nx: peg.moduleNormalizedPosition?.x ?? instance.pegStates[String(peg.modulePegIdx)]?.nx,
+        ny: peg.moduleNormalizedPosition?.y ?? instance.pegStates[String(peg.modulePegIdx)]?.ny,
     };
     return true;
+}
+
+export function remapModulePegStates(instance, newModuleId) {
+    if (!instance || !MODULE_DEFS[newModuleId]) return null;
+    return changeSavedModuleShape(instance, newModuleId);
+}
+
+export function collectModuleLayoutOverflow(layout, inventory = []) {
+    const next = normalizeModuleInventory(inventory);
+    const seen = new Set(next.map(entry => entry.uid));
+    for (const entry of layout || []) {
+        if (!entry || isModuleRef(entry)) continue;
+        for (const component of entry.layoutOverflow || []) {
+            const normalized = normalizeModuleEntry(component);
+            if (normalized && !seen.has(normalized.uid)) {
+                next.push(normalized);
+                seen.add(normalized.uid);
+            }
+        }
+        delete entry.layoutOverflow;
+    }
+    return next;
+}
+
+/** Called after the actual board build, before its first waiting checkpoint. */
+export function initializeStarterPinboard(game, random = Math.random) {
+    if (!game || game._runStateRestoreActive || game.pinboardStarterSeeded !== false) {
+        return { seeded: false, legacy: game?.pinboardStarterSeeded === undefined, results: [] };
+    }
+    const candidates = (game.pegs || []).filter(peg => Number.isInteger(peg.moduleSlotIdx)
+        && peg.modulePegIdx !== undefined && peg.shape !== 'barrier');
+    if (candidates.length < 3) return { seeded: false, reason: 'not-enough-pegs', results: [] };
+    for (const peg of candidates) {
+        peg.type = 'normal';
+        peg.level = 1;
+        delete peg.infusedRuneId;
+        delete peg.fusionSourceLevel;
+        setModulePegState(game.currentModuleLayout[peg.moduleSlotIdx], peg, {
+            type: 'normal', level: 1, source: 'starter-white', infusedRuneId: null, fusionSourceLevel: null,
+        });
+    }
+    for (let index = candidates.length - 1; index > 0; index--) {
+        const raw = Number(random());
+        const other = Math.min(index, Math.max(0, Math.floor((Number.isFinite(raw) ? raw : 0) * (index + 1))));
+        [candidates[index], candidates[other]] = [candidates[other], candidates[index]];
+    }
+    const results = ['bounce', 'damage', 'pierce'].map((type, order) => {
+        const peg = candidates[order];
+        peg.type = type;
+        setModulePegState(game.currentModuleLayout[peg.moduleSlotIdx], peg, { type, level: 1, source: 'starter' });
+        return { order, type, level: 1, x: peg.pos.x, y: peg.pos.y,
+            moduleSlotIdx: peg.moduleSlotIdx, modulePegIdx: peg.modulePegIdx };
+    });
+    game.pinboardStarterSeeded = true;
+    game.pinboardCollectionVersion = 1;
+    game.pinboardStarterResults = results;
+    eventBus.emit('pinboard:starter-seeded', { results, legacy: false });
+    return { seeded: true, legacy: false, results };
 }
 
 export function buildModuleEntities(moduleEntry, originX, originY, width, height, ctx, slotIdx) {
@@ -1606,6 +1693,8 @@ export function buildModuleEntities(moduleEntry, originX, originY, width, height
     const result = def.build(originX, originY, width, height, ctx, slotIdx);
     addModuleSeamPegs(result.pegs, originX, originY, width, height, moduleId);
     result.pegs = enforceCirclePegSpacing(result.pegs);
+    const instance = getModuleInstance(moduleEntry);
+    if (instance) remapSavedPegStates(instance, result.pegs, { x: originX, y: originY, w: width, h: height });
     applyModulePegStates(result.pegs, ctx, getModuleInstance(moduleEntry));
     return result;
 }

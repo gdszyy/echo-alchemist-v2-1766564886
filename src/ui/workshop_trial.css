@@ -1,0 +1,368 @@
+.workshop-trial {
+    --trial-paper: #fff0d3;
+    --trial-line: #9f7656;
+    --trial-gold: #ffce84;
+    --trial-board: min(360px, calc((100svh - 100px) * .5625));
+    box-sizing: border-box;
+    inline-size: min(calc(100vw - 12px), 660px);
+    max-inline-size: none;
+    max-block-size: calc(100svh - 14px);
+    margin: auto;
+    padding: 9px;
+    color: var(--trial-paper);
+    background: #16171b;
+    border: 2px solid var(--trial-line);
+    border-radius: 3px;
+    box-shadow: inset 0 0 0 3px #332324, 0 8px 26px #000a;
+    color-scheme: dark;
+    font: 14px/1.35 system-ui, sans-serif;
+    overflow: hidden;
+    overscroll-behavior: contain;
+}
+
+.workshop-trial::backdrop {
+    background: #090b10;
+}
+
+.workshop-trial[open] {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+.workshop-trial[data-flipping] {
+    overflow: visible;
+}
+
+.workshop-trial[data-flipping] .workshop-trial__stage {
+    animation: workshop-trial-flip-in var(--trial-flip-in) var(--trial-flip-out) ease-out both;
+}
+
+.workshop-trial[data-flipping] .workshop-trial__rail,
+.workshop-trial[data-flipping] .workshop-trial__decisions {
+    animation: workshop-trial-rail-in var(--trial-flip-in) var(--trial-flip-out) ease-out both;
+    pointer-events: none;
+}
+
+.workshop-trial__flip-snapshot {
+    position: fixed;
+    inset: auto;
+    z-index: 5;
+    display: block;
+    margin: 0;
+    max-inline-size: none;
+    max-block-size: none;
+    image-rendering: pixelated;
+    pointer-events: none;
+    transform-origin: center top;
+    animation: workshop-trial-flip-out var(--trial-flip-out) ease-in both;
+}
+
+@keyframes workshop-trial-flip-out {
+    from { opacity: 1; transform: translateY(0) scaleY(1); }
+    to { opacity: 0; transform: translateY(-12%) scaleY(.6); }
+}
+
+@keyframes workshop-trial-flip-in {
+    from { opacity: 0; transform: translateY(8%); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes workshop-trial-rail-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+.workshop-trial__header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    padding: 0 0 7px;
+}
+
+.workshop-trial__header h2 {
+    margin: 0;
+    font: 700 20px/1.2 system-ui, sans-serif;
+    color: var(--trial-paper);
+}
+
+.workshop-trial button {
+    display: inline-flex;
+    justify-content: center;
+    align-items: center;
+    box-sizing: border-box;
+    min-inline-size: 44px;
+    min-block-size: 44px;
+    margin: 0;
+    padding: 4px 7px;
+    color: var(--trial-paper);
+    background: #302222;
+    border: 1px solid var(--trial-line);
+    border-radius: 2px;
+    font: 700 13px/1.19 system-ui, sans-serif;
+    white-space: normal;
+    touch-action: manipulation;
+    cursor: pointer;
+}
+
+.workshop-trial [hidden] {
+    display: none !important;
+}
+
+.workshop-trial button:focus-visible,
+.workshop-trial canvas:focus-visible {
+    outline: 2px solid #fff4be;
+    outline-offset: 1px;
+}
+
+.workshop-trial button[aria-pressed="true"] {
+    border-color: var(--trial-gold);
+    color: #ffe7b5;
+    background: #543928;
+    box-shadow: inset 0 -2px #db9d57;
+}
+
+.workshop-trial button:disabled {
+    background: #21191c;
+    border-color: #694f49;
+    color: #c8b0a3;
+    cursor: default;
+}
+
+.workshop-trial button.workshop-trial__scan:not(:disabled) {
+    border-color: #d1a477;
+    color: #fff8dd;
+    background: #534028;
+}
+
+.workshop-trial__body {
+    display: grid;
+    grid-template-columns: max-content minmax(168px, 1fr);
+    align-items: start;
+    gap: 10px;
+    overflow: auto;
+    padding-block-end: 5px;
+    overscroll-behavior: contain;
+    min-block-size: 0;
+}
+
+.workshop-trial__stage {
+    position: relative;
+    isolation: isolate;
+    justify-self: center;
+    inline-size: var(--trial-board);
+    aspect-ratio: 9 / 16;
+    margin-block-end: 20px;
+    background: #080b10;
+    box-shadow: inset 0 0 0 2px #8f6142;
+}
+
+.workshop-trial__stage canvas {
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    image-rendering: pixelated;
+    touch-action: none;
+    cursor: crosshair;
+}
+
+.workshop-trial__cannons {
+    position: absolute;
+    z-index: 1;
+    inset-inline: 5%;
+    inset-block-start: 88.6%;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+}
+
+.workshop-trial__cannons button {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    justify-self: center;
+    inline-size: min(100%, 84px);
+    padding: 3px;
+    background-color: #2b1d17b3;
+}
+
+.workshop-trial__cannons button[aria-pressed="true"] {
+    background-color: #593b24cb;
+    border-width: 2px;
+    border-color: #ffdb97;
+}
+
+.workshop-trial__cannons button[aria-pressed="true"] b {
+    color: #fff2bd;
+}
+
+.workshop-trial__cannons button[aria-pressed="true"]::before,
+.workshop-trial__cannons button[aria-pressed="true"]::after {
+    content: "";
+    position: absolute;
+    width: 7px;
+    height: 7px;
+    pointer-events: none;
+}
+
+.workshop-trial__cannons button[aria-pressed="true"]::before {
+    inset: -3px auto auto -3px;
+    border-top: 2px solid #fff0b4;
+    border-left: 2px solid #fff0b4;
+}
+
+.workshop-trial__cannons button[aria-pressed="true"]::after {
+    inset: auto -3px -3px auto;
+    border-right: 2px solid #fff0b4;
+    border-bottom: 2px solid #fff0b4;
+}
+
+.workshop-trial__slot-trait,
+.workshop-trial__slot-stats,
+.workshop-trial__slot-burst {
+    font-size: 10px;
+    text-align: center;
+}
+
+.workshop-trial__slot-trait b {
+    margin-inline-end: 3px;
+}
+
+.workshop-trial__slot-stats {
+    color: #fff0d2;
+    white-space: nowrap;
+}
+
+.workshop-trial__slot-burst {
+    color: #ffcc88;
+}
+
+.workshop-trial__rail {
+    display: grid;
+    gap: 6px;
+    min-inline-size: 0;
+}
+
+.workshop-trial__row {
+    display: flex;
+    gap: 4px;
+}
+
+.workshop-trial__selection {
+    position: relative;
+    display: grid;
+    gap: 4px;
+}
+
+.workshop-trial__selection:has(.workshop-trial__tools[open]) {
+    padding-block-end: 49px;
+}
+
+.workshop-trial__row button {
+    flex: 1 1 0;
+}
+
+.workshop-trial__tools {
+    flex: 1 1 0;
+    min-inline-size: 0;
+}
+
+.workshop-trial__tools summary {
+    display: grid;
+    box-sizing: border-box;
+    min-block-size: 44px;
+    place-items: center;
+    border: 1px solid var(--trial-line);
+    border-radius: 2px;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+.workshop-trial__tools[open] .workshop-trial__row {
+    position: absolute;
+    inset: auto 0 0;
+}
+
+.workshop-trial__rail p {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.workshop-trial__recipe {
+    color: #d9c2a7;
+    font-size: 12px;
+}
+
+.workshop-trial__recipe summary {
+    cursor: pointer;
+}
+
+.workshop-trial__decisions {
+    padding-top: 5px;
+    background: #17161b;
+    border-top: 1px solid #685044;
+}
+
+.workshop-trial__status {
+    min-block-size: 1.4em;
+    color: #fff2d1;
+    font-weight: 700;
+}
+
+.workshop-trial__compare {
+    color: #fcd19f;
+    font-size: 12px;
+}
+
+@media (max-width: 580px) and (orientation: portrait) {
+    .workshop-trial {
+        --trial-board: max(163px, min(326px, calc((100svh - 322px) * .5625), calc(100vw - 37px)));
+        inline-size: min(calc(100vw - 14px), 435px);
+        block-size: calc(100svh - 14px);
+        padding: 7px;
+    }
+
+    .workshop-trial__body {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 6px;
+    }
+
+    .workshop-trial__rail {
+        gap: 4px;
+    }
+
+    .workshop-trial__selection {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        align-items: start;
+    }
+
+    .workshop-trial__header {
+        padding-bottom: 4px;
+    }
+}
+
+@media (orientation: landscape) and (max-height: 480px) {
+    .workshop-trial {
+        --trial-board: max(150px, min(240px, calc((100svh - 72px) * .5625)));
+    }
+
+    .workshop-trial__body {
+        grid-template-columns: max-content minmax(168px, 1fr);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .workshop-trial[data-flipping] .workshop-trial__stage,
+    .workshop-trial[data-flipping] .workshop-trial__rail,
+    .workshop-trial[data-flipping] .workshop-trial__decisions {
+        animation: none;
+    }
+
+    .workshop-trial__flip-snapshot {
+        display: none;
+    }
+}

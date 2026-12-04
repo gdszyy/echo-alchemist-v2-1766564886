@@ -1,11 +1,14 @@
 import { CONFIG } from '../config.js';
-import { MarbleDefinition, Peg, SpecialSlot } from '../entities.js';
+import { MarbleDefinition, Peg } from '../entities.js';
 import { workshopCloneRecipes } from '../workshop_flow.js';
+import { installWorkshopVolleyGate } from '../workshop_board_targets.js';
+import { isUsableAmmo, recordAmmo } from '../combat/ammo_diagnostics.js';
 import {
     getWorkshopAvailability,
     getWorkshopOrigin,
     getWorkshopRegrindSlotReason,
-    getWorkshopStableBase,
+    issueWorkshopSelection,
+    migrateLegacyWorkshopOverlay,
     newWorkshopRunId,
     normalizeWorkshopRun,
     readWorkshopProgress,
@@ -13,10 +16,7 @@ import {
     recordWorkshopOpportunity,
     setWorkshopOrigin,
     workshopAllowsRegrind,
-    workshopBaseRecipes,
     workshopCanSuspendCombat,
-    workshopEffectiveRecipes,
-    workshopEndOverlay,
     workshopInstallRegrind,
     workshopSeedRandom,
     writeWorkshopProgress,
@@ -63,9 +63,9 @@ function saveWorkshopTiltTrace(trace) {
 function saveOriginalPegs(pegs) {
     return pegs.map(peg => {
         const { pos, type, level, shape, segment, radius, thickness, row, col, mirrorIdx,
-            layoutRole, moduleSlotIdx, infusedRuneId, fusionSourceLevel, frozenTurns, cooldownTimer } = peg;
+            layoutRole, moduleSlotIdx, modulePegIdx, moduleNormalizedPosition, infusedRuneId, fusionSourceLevel, frozenTurns, cooldownTimer } = peg;
         return { x: pos.x, y: pos.y, type, level, shape, segment, radius, thickness, row, col, mirrorIdx,
-            layoutRole, moduleSlotIdx, infusedRuneId, fusionSourceLevel, frozenTurns, cooldownTimer };
+            layoutRole, moduleSlotIdx, modulePegIdx, moduleNormalizedPosition, infusedRuneId, fusionSourceLevel, frozenTurns, cooldownTimer };
     });
 }
 
@@ -155,6 +155,7 @@ export const workshop_regrind_system = {
         if (journal) this.workshopRun.reservedForRound = Number.isInteger(journal.reservedForRound)
             && journal.reservedForRound <= this.round + 1 ? journal.reservedForRound : null;
         this._workshopBattleReturn = normalizeWorkshopBattle(rawBattle, this.round);
+        migrateLegacyWorkshopOverlay(this, checkpoint);
     },
 
     workshop_publishAvailability() {
@@ -202,17 +203,10 @@ export const workshop_regrind_system = {
     workshop_rechargeOldAmmo() {
         const run = this.workshopRun;
         if (!run || !workshopAllowsRegrind(this)) return;
-        if (run.overlay && this.round > run.overlay.round + 1) workshopEndOverlay(this);
         recordWorkshopOpportunity(run, this.round);
         if (this.ammoQueue.length === 0 && run.baseMagazine?.length) {
-            this.ammoQueue = workshopCloneRecipes(run.baseMagazine);
-        }
-    },
-
-    workshop_applyRegrindToMagazine() {
-        const run = this.workshopRun;
-        if (run?.overlay) {
-            this.ammoQueue = workshopEffectiveRecipes(run, this.ammoQueue, this.round);
+            this.ammoQueue = workshopCloneRecipes(run.baseMagazine).filter(isUsableAmmo);
+            if (this.ammoQueue.length) recordAmmo(this, 'reload', 'new-round', 'equipped');
         }
     },
 
@@ -224,37 +218,41 @@ export const workshop_regrind_system = {
         writeWorkshopProgress(workshopCheckpointStore(), this.workshopRun);
     },
 
-    workshop_finishPackOverlay(ammo = this.ammoQueue) {
+    workshop_finishPackOverlay(ammo = this.ammoQueue, oldCards = [], retained = []) {
         if (!this.workshopRun || !workshopAllowsRegrind(this)) return;
-        workshopEndOverlay(this);
-        this.workshopRun.baseMagazine = workshopCloneRecipes(ammo)
-            .filter(recipe => !recipe._workshopCarry && !recipe._workshopTemporary);
+        const selected = workshopCloneRecipes(ammo).filter(recipe => isUsableAmmo(recipe) && !recipe._workshopCarry);
+        if (selected.length) {
+            const carry = workshopCloneRecipes(this._carryOverAmmo).map(recipe => ({ ...recipe, _workshopCarry: true }));
+            if (carry.length) {
+                this.ammoQueue = issueWorkshopSelection(ammo, oldCards, retained, [...carry, ...oldCards]);
+                this._carryOverAmmo = null;
+            }
+            this.workshopRun.baseMagazine = selected;
+            this.workshopRun.overlay = null;
+            recordAmmo(this, 'equip', 'confirmed', 'pack-comparison', selected);
+        }
     },
 
     workshop_getBaseMagazineForPack() {
         return workshopCloneRecipes(this.workshopRun?.baseMagazine);
     },
 
-    workshop_returnAfterPack(ammo) {
+    workshop_returnAfterPack(ammo, oldCards = [], retained = []) {
         if (!this._workshopBattleReturn) return false;
         const boardAmmo = this._workshopBattleReturn.ammo;
-        const carry = boardAmmo.filter(recipe => recipe._workshopCarry);
-        const baseMagazine = workshopBaseRecipes(this.workshopRun, ammo)
-            .filter(recipe => !recipe._workshopCarry && !recipe._workshopTemporary);
-        const selected = [...carry, ...baseMagazine].slice(0, CONFIG.gameplay.selectionReq || 3);
-        return this.workshop_returnToBattle(selected, { ...this.workshopRun, baseMagazine, overlay: null });
+        const baseMagazine = workshopCloneRecipes(ammo).filter(recipe => isUsableAmmo(recipe) && !recipe._workshopCarry);
+        const selected = issueWorkshopSelection(ammo, oldCards, retained, boardAmmo);
+        const run = { ...this.workshopRun, overlay: null };
+        if (baseMagazine.length) run.baseMagazine = baseMagazine;
+        return this.workshop_returnToBattle(selected, run, 'pack-comparison');
     },
 
     workshop_keepLegacyAmmoAfterPack() {
         const state = this.workshopState;
         if (!state?.active || state.regrind || state.status !== 'settled'
             || this.workshopRun?.baseMagazine?.length || !this._workshopBattleReturn?.ammo?.length) return false;
-        const ammo = workshopBaseRecipes(this.workshopRun, this._workshopBattleReturn.ammo);
+        const ammo = workshopCloneRecipes(this._workshopBattleReturn.ammo);
         return this.workshop_returnToBattle(ammo, { ...this.workshopRun, overlay: null });
-    },
-
-    workshop_getDurableAmmo(recipes) {
-        return workshopBaseRecipes(this.workshopRun, recipes);
     },
 
     workshop_captureBattle() {
@@ -274,9 +272,10 @@ export const workshop_regrind_system = {
         return true;
     },
 
-    workshop_returnToBattle(ammo = this._workshopBattleReturn?.ammo, confirmedRun = this.workshopRun) {
+    workshop_returnToBattle(ammo = this._workshopBattleReturn?.ammo, confirmedRun = this.workshopRun, source = 'bench-return') {
         const battle = this._workshopBattleReturn;
-        if (!battle || battle.round !== this.round || !ammo?.length) return false;
+        if (!battle || battle.round !== this.round || !Array.isArray(ammo) || !ammo.length
+            || !ammo.every(isUsableAmmo)) return false;
         const bench = this.workshopState;
         const previousAmmo = this.ammoQueue;
         const previousRun = this.workshopRun;
@@ -319,10 +318,13 @@ export const workshop_regrind_system = {
         this._marblePackGrindActive = false;
         this._marblePackGrindKey = null;
         this.isWorkshopAiming = false;
+        recordAmmo(this, 'equip', 'confirm-return', source);
         this._combatCheckpointReady = true;
         let saved;
         try {
             saved = this.sys_saveRunState({ resumeWorkshopCombat: true });
+        } catch {
+            saved = false;
         } finally {
             this._combatCheckpointReady = false;
         }
@@ -343,6 +345,7 @@ export const workshop_regrind_system = {
             this.selectedMarbles = previousSelected;
             this._workshopReviewContacts = previousReview;
             for (const [key, value] of Object.entries(previousBoard)) this[key] = value;
+            recordAmmo(this, 'rollback', 'checkpoint-write-failed', source, battle.ammo);
             if (bench) this.workshop_renderHud?.();
             else globalThis.window?.showToast?.('未能保存装填，请重试。');
             return false;
@@ -407,11 +410,10 @@ export const workshop_regrind_system = {
         const slot = state.regrind.slot;
         const confirmedRun = { ...this.workshopRun };
         if (useNew) {
-            const base = getWorkshopStableBase(confirmedRun.baseMagazine, ammo[slot]);
-            if (!workshopInstallRegrind(confirmedRun, this.round, base, state.recipes[0])) return false;
-            ammo[slot] = { ...state.recipes[0], _workshopTemporary: confirmedRun.overlay.id };
+            if (!workshopInstallRegrind(confirmedRun, ammo[slot], state.recipes[0])) return false;
+            ammo[slot] = state.recipes[0];
         }
-        return this.workshop_returnToBattle(ammo, confirmedRun);
+        return this.workshop_returnToBattle(ammo, confirmedRun, useNew ? 'regrind-new' : 'regrind-keep');
     },
 
     workshop_openPendingPack() {
@@ -427,33 +429,29 @@ export const workshop_regrind_system = {
             && this.workshopState.source !== 'legacy_save';
     },
 
-    // @perf-impact: Two inlet devices share the existing peg and slot budgets.
     workshop_buildRegrindBoard() {
-        const width = this.width || 480;
-        const heavyX = width * 126 / 480;
-        const volleyX = width * 354 / 480;
-        const guide = new Peg(heavyX + 4, 44, 'damage');
-        guide.level = 3;
-        guide.layoutRole = 'workshop_guide_damage';
-        this.pegs.push(guide);
+        installWorkshopVolleyGate(this);
         if (this.workshopState?.regrind) {
             this.specialSlots = this.specialSlots.filter(slot => !['relic', 'skill_point', 'wheel'].includes(slot.type));
             this.triangleSideWheels = [];
-            // The borrowed material has no entitlement to a package reward lane.
             this.bottomRewardZones = [];
         }
-        const slot = new SpecialSlot(volleyX - 33, 72, volleyX + 33, 72, 'multicast');
-        slot.layoutRole = 'workshop_guide_volley';
-        this.specialSlots.push(slot);
+    },
+
+    workshop_regrindTargets() {
+        const heavy = this.pegs?.find(peg => peg.type === 'damage' && peg.shape !== 'barrier');
+        const volley = this.specialSlots?.find(slot => slot.type === 'multicast' && !slot.hit);
+        return { heavy, volley };
     },
 
     workshop_regrindLaunches() {
-        return { heavy: this.width * 126 / 480, volley: this.width * 354 / 480 };
+        const { heavy, volley } = this.workshop_regrindTargets();
+        return { heavy: heavy?.pos.x, volley: volley ? (volley.x + volley.x2) / 2 : undefined };
     },
 
     workshop_startLockedThrow() {
         const state = this.workshopState;
-        if (!state || state.status !== 'ready' || !(this.marbleQueue || []).length
+        if (!state || this.pinboardReveal?.active || state.status !== 'ready' || !(this.marbleQueue || []).length
             || (state.regrind && (!state.regrind.origin || !this._workshopBattleReturn))) return false;
         const run = this.workshopRun;
         const previous = { ...run };
@@ -465,6 +463,8 @@ export const workshop_regrind_system = {
         state.trajectory = [];
         this._workshopTiltTrace = null;
         this._workshopPlayback = null;
+        this._workshopPlaybackPaused = false;
+        this._workshopClock = {};
         this._workshopReviewContacts = false;
         this._workshopGuidePulse = null;
         this._workshopSlowSkip = false;

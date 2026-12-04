@@ -22,7 +22,9 @@ import { getAmmoIconSrc, getAttributeIconSrcByKey } from '../bitmap_icons.js';
 import { getAmmoReadabilityProfile } from '../utils/ammo_readability.js';
 import { resolveArtSrc } from '../render/art_mode.js';
 import { canCycleCombatAmmo, cycleCombatAmmo } from '../combat/ammo_magazine.js';
+import { showAmmoErrorDialog } from './ammo_error_dialog.js';
 import { captureChamberBeforeCycle, beginChamberCycle } from '../pixel/emplacement_reload.js';
+import { openCombatRunes } from '../pixel/hud_hotspots.js';
 
 /**
  * 构建符文图标 DOM 元素（hud.js 内部辅助函数）
@@ -203,6 +205,10 @@ function _playRuneAcquireReveal(runeDef, runeLevel, delay = 0) {
  * 通过 bind(this) 组合模式作为实例方法注入到 Game 实例
  */
 export const hud_system = {
+
+    ui_openCombatRunes(event) {
+        return openCombatRunes(this, event);
+    },
 
     ui_cycleCombatAmmo() {
         if (!canCycleCombatAmmo(this)) return false;
@@ -1328,6 +1334,7 @@ export const hud_system = {
         });
 
         // @section:hud_ammo_listeners - 弹药发射动画与命中进度条事件监听器
+        eventBus.on(EVENT_TYPES.UI_AMMO_DIAGNOSTIC, showAmmoErrorDialog);
         // ── 弹药发射动画 ────────────────────────────────────────────
         eventBus.on(EVENT_TYPES.UI_AMMO_FIRED, () => {
             const currentSlot = document.getElementById('current-ammo-render');

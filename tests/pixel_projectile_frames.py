@@ -68,6 +68,8 @@ PROBE = """async () => {
         }
     }
     c.width=240;c.height=320;
+    // The mounted launcher reads the real art-space canvas and defeat line from its host.
+    Object.assign(game,{canvas:c,pixelLayout:{sx:.5,sy:.5,cssPerArtPx:1},defeatLineY:370});
     const muzzle=[];
     const drawGun=(angle,fx) => {
         reset(); ctx.scale(0.5,0.5);

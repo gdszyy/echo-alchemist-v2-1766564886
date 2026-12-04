@@ -7,6 +7,7 @@
  */
 import { CONFIG } from './config.js';
 import { RUNE_DB } from './rune_config.js';
+import { MARBLE_SHOP_PRICE, isMarbleShopDraw } from './marble_shop_data.js';
 import { getAmmoReadabilityProfile } from './utils/ammo_readability.js';
 import { readQueuedShot } from './combat/emplacement_load.js';
 
@@ -55,6 +56,8 @@ export function workshopSourceLabel(source) {
             return '开局遗物附赠';
         case 'run_shop_purchase':
             return '局内商店购入';
+        case 'marble_shop_purchase':
+            return '弹珠商店购入';
         case 'enemy_reward':
         case 'round_reward':
             return '战斗战利品';
@@ -172,6 +175,7 @@ export function workshopNormalizePack(pack = {}, options = {}) {
         sourceLabel: pack.sourceLabel || workshopSourceLabel(source),
         round: finitePositiveInt(pack.round, finitePositiveInt(options.round, 1)),
         marbleTypes,
+        ...(isMarbleShopDraw(pack) ? { marbleRarities: pack.marbleRarities.slice() } : {}),
         purchasedItemId: pack.purchasedItemId || null,
         rewardId: pack.rewardId || pack.id || null,
         createdAt: Number.isFinite(pack.createdAt) ? pack.createdAt : Date.now(),
@@ -206,6 +210,7 @@ export function workshopNormalizePersistedState(raw, options = {}) {
         rewardId: raw.rewardId || null,
         createdAt: Number.isFinite(raw.createdAt) ? raw.createdAt : Date.now(),
         marbleTypes,
+        ...(isMarbleShopDraw(raw) ? { marbleRarities: raw.marbleRarities.slice() } : {}),
         launchX,
         recipes,
         chargedRecipes,
@@ -216,6 +221,14 @@ export function workshopNormalizePersistedState(raw, options = {}) {
         ...(raw.physics ? { physics: cloneJson(raw.physics) } : {}),
         ...(Array.isArray(raw.contacts) ? { contacts: cloneJson(raw.contacts.slice(0, 160)) } : {}),
         ...(Array.isArray(raw.trajectory) ? { trajectory: cloneJson(raw.trajectory.slice(0, 3600)) } : {}),
+        ...(raw.presentation ? { presentation: {
+            reveal: Math.max(0, Math.min(recipes.length, Math.floor(Number(raw.presentation.reveal) || 0))),
+            gains: Array.isArray(raw.presentation.gains) ? raw.presentation.gains.slice(0, recipes.length).map(gain => gain && ({
+                attributes: Object.fromEntries(Object.entries(gain.attributes || {}).filter(([type, amount]) =>
+                    type.length < 40 && Number.isFinite(amount) && amount > 0 && amount < 100000)),
+                multicast: Math.max(0, Math.min(10000, Math.floor(Number(gain.multicast) || 0))),
+            })) : [],
+        } } : {}),
         aimGuide: ['heavy', 'volley'].includes(raw.aimGuide) ? raw.aimGuide : null,
     };
 }
@@ -236,6 +249,7 @@ export function workshopBuildActiveState(pack, options = {}) {
         rewardId: pack.rewardId || null,
         createdAt: Number.isFinite(pack.createdAt) ? pack.createdAt : Date.now(),
         marbleTypes: workshopNormalizeMarbleTypes(pack.marbleTypes),
+        ...(isMarbleShopDraw(pack) ? { marbleRarities: pack.marbleRarities.slice() } : {}),
         launchX: width / 2,
         recipes: [],
         chargedRecipes: workshopCloneRecipes(options.chargedRecipes),
@@ -248,6 +262,7 @@ export function workshopBuildActiveState(pack, options = {}) {
 export function workshopGetUsableOldAmmo(game) {
     if (!game || typeof game !== 'object') return [];
     const sources = [
+        game.workshopRun?.baseMagazine,
         game._chargedAmmoQueue,
         game._carryOverAmmo,
         game._lastFiredAmmoSnapshot,
@@ -342,6 +357,12 @@ function workshopNormalizePurchaseOperation(raw) {
     if (raw.type === 'run_shop_starter_boost' || raw.type === 'run_shop_rune_purchase') {
         return normalizeRunShopResourcePurchase(raw);
     }
+    if (raw.type === 'marble_shop_pack_purchase') {
+        if (typeof raw.id !== 'string' || !raw.id || raw.pack?.id !== raw.id
+            || raw.price !== MARBLE_SHOP_PRICE || !isMarbleShopDraw(raw.pack)
+            || !Number.isInteger(raw.pack.round) || raw.pack.round < 1) return null;
+        return { type: raw.type, id: raw.id, price: raw.price, pack: workshopNormalizePack(raw.pack) };
+    }
     if (raw.type !== 'workshop_marble_pack_purchase') return null;
     const id = typeof raw.id === 'string' ? raw.id.trim() : '';
     const itemId = typeof raw.itemId === 'string' ? raw.itemId.trim() : '';
@@ -432,6 +453,21 @@ export function workshopApplyPurchaseJournal(baseState, rawJournal) {
     for (const operation of journal.operations) {
         if (applied.has(operation.id)) continue;
         const currentFragments = Number(next.runFragments) || 0;
+        if (operation.type === 'marble_shop_pack_purchase') {
+            if (operation.pack.round !== next.round) {
+                return { ok: false, reason: 'checkpoint_mismatch', state: null, appliedIds };
+            }
+            if (next.workshopState?.packageId === operation.pack.id
+                || next.pendingWorkshopPacks.some(pack => pack?.id === operation.pack.id)) continue;
+            if (currentFragments < operation.price) {
+                return { ok: false, reason: 'checkpoint_funds', state: null, appliedIds };
+            }
+            next.pendingWorkshopPacks.push(cloneJson(operation.pack));
+            next.runFragments = currentFragments - operation.price;
+            applied.add(operation.id);
+            appliedIds.push(operation.id);
+            continue;
+        }
         if (operation.type !== 'workshop_marble_pack_purchase') {
             if (operation.type === 'run_shop_starter_boost' && next.runShopStarterBoostClaimed) continue;
             if (currentFragments < operation.price) {

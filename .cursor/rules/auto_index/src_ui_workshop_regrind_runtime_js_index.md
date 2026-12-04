@@ -1,6 +1,6 @@
 # src\ui\workshop_regrind_runtime.js 函数索引
 
-> 自动生成于 2026-12-04 | 总行数: 572 | 函数数: 40 | 语言: javascript
+> 自动生成于 2026-12-04 | 总行数: 572 | 函数数: 39 | 语言: javascript
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 ## 函数列表
@@ -27,15 +27,13 @@
 | workshop_reserveRegrind | method | `workshop_reserveRegrind()` |  |
 | workshop_cancelRegrindReservation | method | `workshop_cancelRegrindReservation()` |  |
 | workshop_rechargeOldAmmo | method | `workshop_rechargeOldAmmo()` |  |
-| workshop_applyRegrindToMagazine | method | `workshop_applyRegrindToMagazine()` |  |
 | workshop_recordPackGrind | method | `workshop_recordPackGrind()` |  |
-| workshop_finishPackOverlay | method | `workshop_finishPackOverlay(ammo = this.ammoQueue)` |  |
+| workshop_finishPackOverlay | method | `workshop_finishPackOverlay(ammo = this.ammoQueue, oldCards = [], retained = [])` |  |
 | workshop_getBaseMagazineForPack | method | `workshop_getBaseMagazineForPack()` |  |
-| workshop_returnAfterPack | method | `workshop_returnAfterPack(ammo)` |  |
+| workshop_returnAfterPack | method | `workshop_returnAfterPack(ammo, oldCards = [], retained = [])` |  |
 | workshop_keepLegacyAmmoAfterPack | method | `workshop_keepLegacyAmmoAfterPack()` |  |
-| workshop_getDurableAmmo | method | `workshop_getDurableAmmo(recipes)` |  |
 | workshop_captureBattle | method | `workshop_captureBattle()` |  |
-| workshop_returnToBattle | method | `workshop_returnToBattle(ammo = this._workshopBattleReturn?.ammo, confirmedRun = this.workshopRun)` |  |
+| workshop_returnToBattle | method | `workshop_returnToBattle(ammo = this._workshopBattleReturn?.ammo, confirmedRun = this.workshopRun, source = 'bench-return')` |  |
 | workshop_openRegrind | method | `workshop_openRegrind()` |  |
 | workshop_selectRegrindSlot | method | `workshop_selectRegrindSlot(index)` |  |
 | workshop_cancelRegrind | method | `workshop_cancelRegrind()` |  |
@@ -43,6 +41,7 @@
 | workshop_openPendingPack | method | `workshop_openPendingPack()` |  |
 | workshop_addsPackGuidance | method | `workshop_addsPackGuidance()` |  |
 | workshop_buildRegrindBoard | method | `workshop_buildRegrindBoard()` |  |
+| workshop_regrindTargets | method | `workshop_regrindTargets()` |  |
 | workshop_regrindLaunches | method | `workshop_regrindLaunches()` |  |
 | workshop_startLockedThrow | method | `workshop_startLockedThrow()` |  |
 | workshop_resumeRegrindThrow | method | `workshop_resumeRegrindThrow({ restored = false } = {})` |  |

@@ -1,6 +1,8 @@
 import { CONFIG } from '../config.js';
+import { readEnemyRelicCarrier } from '../loot_system.js';
 import { RAMPS, INK } from './palette.js';
 import { getIcon, AFFIX_STYLE, ATTRIBUTE_STYLE } from './icons.js';
+import { drawEnemyRelic } from './enemy_relic.js';
 
 function pixelLine(g, x1, y1, x2, y2, color) {
     let x = Math.round(x1),
@@ -64,7 +66,7 @@ function attachmentSlots(g, e, cx, cy, radius) {
 }
 
 // @perf-impact: equipment, six live orbit slots, and timed effects are drawn in art pixels without new simulation objects.
-export function drawEquipment(g, e, x, y, w, h, tick, quality, scale) {
+export function drawEquipment(g, e, x, y, w, h, tick, quality, scale, body, transform) {
     const aff = e.affixes || [];
     const cx = x + (w >> 1),
         cy = y + (h >> 1),
@@ -96,23 +98,7 @@ export function drawEquipment(g, e, x, y, w, h, tick, quality, scale) {
         line(0.2, 0.09, 0.79, 0.09, RAMPS.cyan[3]);
         line(0.21, 0.1, 0.33, 0.1, RAMPS.cyan[5]);
     }
-    if (e.radiantAegis > 0 && !e.radiantAegisBroken) {
-        for (const [i, p] of [[0, 0.12], [1, 0.28], [2, 0.44], [3, 0.6], [4, 0.76]]) {
-            const colors = [RAMPS.rose[4], RAMPS.brass[5], RAMPS.cyan[4]];
-            line(p, 0.18, p + 0.08, 0.15, colors[(i + phase) % 3]);
-        }
-    }
-    if (e.livingArmorHp > 0 && !e.livingArmorBroken) {
-        const ratio = e.livingArmorHp / Math.max(1, e.livingArmorMax);
-        const count = ratio > 0.5 ? 3 : ratio > 0.2 ? 2 : 1;
-        for (const s of [-1, 1])
-            for (let i = 0; i < count; i++) {
-                const a = 0.5 + s * (0.39 - i * 0.015),
-                    b = 0.28 + i * 0.15;
-                line(a, b, a + s * 0.04, b + 0.12, RAMPS.venom[2]);
-                dot(a, b, RAMPS.mint[4], e.livingArmorStacked ? 3 : 2);
-            }
-    }
+    // Persistent bark and the complete translucent aegis now follow the actual body alpha in enemy_materials.
     // @section:affix_parts - 词缀装配与受击标记
     if (aff.includes('deflectShell')) {
         for (let i = 0; i < 3; i++) {
@@ -144,12 +130,8 @@ export function drawEquipment(g, e, x, y, w, h, tick, quality, scale) {
             g.drawImage(getIcon(glyph.icon, glyph.ramp), Math.round(cx) + 3, y - 3, 6, 6);
         }
     }
-    if ((e.rewardType ?? e._pendingRewardType) === 'relic') {
-        for (const s of [-1, 1]) {
-            const a = 0.5 + 0.38 * s;
-            line(a, 0.2, a, 0.35, RAMPS.brass[5]);
-            line(a, 0.2, a - 0.13 * s, 0.2, RAMPS.brass[4]);
-        }
+    if (readEnemyRelicCarrier(e)) {
+        drawEnemyRelic(g, e, x, y, w, h, body, transform);
     }
     if (
         e._armorSporeTrailTimer > 0 &&

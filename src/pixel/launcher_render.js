@@ -6,12 +6,13 @@
  * @module pixel/launcher_render
  */
 import { drawChamber, drawReloadTransfer } from './emplacement_metal.js';
-import { paintEmplacement, paintMountedSockets } from './emplacement.js';
+import { paintEmplacement, paintMountedSockets, paintRuneEntry } from './emplacement.js';
 import { RAMPS, INK } from './palette.js';
 import { Raster } from './raster.js';
 import { shadeStone, maskFromShapes, rivet } from './materials.js';
 import { ATTRIBUTE_STYLE } from './icons.js';
-import { getAmmoSignalEntries } from '../utils/ammo_readability.js';
+import { getAmmoAppearance } from '../utils/ammo_readability.js';
+import { ammoSprite } from './ammo_token.js';
 import { EMITTER_PORT_OFFSET_Y } from '../bitmap_icons.js';
 import { projectToBuffer } from './blit.js';
 
@@ -86,33 +87,8 @@ function buildBarrel(mx, my) {
     return r.toCanvas();
 }
 
-function orbSprite(rad, rampName) {
-    return cached(`orb|${rad}|${rampName}`, () => {
-        const size = rad * 2 + 3;
-        const r = new Raster(size, size);
-        const c = rad + 1;
-        const R = RAMPS[rampName] || RAMPS.slate;
-        const n = R.length;
-        for (let y = -rad; y <= rad; y++) {
-            for (let x = -rad; x <= rad; x++) {
-                const d = x * x + y * y;
-                if (d > rad * rad + rad * 0.8) continue;
-                let col = R[Math.min(n - 2, 3)];
-                if (x + y < -rad * 0.3) col = R[n - 2];
-                if (x + y > rad * 0.6) col = R[Math.max(1, Math.floor(n * 0.3))];
-                r.set(c + x, c + y, col);
-            }
-        }
-        r.set(c - Math.max(1, rad >> 1), c - Math.max(1, rad >> 1), R[n - 1]);
-        r.outline();
-        return r.toCanvas();
-    });
-}
-
 export function ammoRamp(recipe) {
-    if (!recipe) return 'slate';
-    const key = getAmmoSignalEntries(recipe)[0]?.key || 'damage';
-    return (ATTRIBUTE_STYLE[key] && ATTRIBUTE_STYLE[key].ramp) || 'slate';
+    return ATTRIBUTE_STYLE[getAmmoAppearance(recipe).kind]?.ramp || 'slate';
 }
 
 /**
@@ -150,9 +126,10 @@ export function pxDrawLauncher(ctx, x, y, isCharging, chargeProgress, reloadProg
     const dx = Math.round(-Math.cos(ang) * recoil);
     const dy = Math.round(-Math.sin(ang) * recoil);
     ctx.drawImage(barrel, bx - (barrel.width >> 1) + dx, by - (barrel.height >> 1) + dy);
-    drawChamber(ctx, bx, by, mx, my, head.load.current, recoil, isCharging, head.load.burstsLeft,head.cycle);
+    drawChamber(ctx, bx, by, mx, my, head.load.live ? null : head.load.current, recoil, isCharging, head.load.burstsLeft,head.cycle);
     paintMountedSockets(ctx, head);
     drawReloadTransfer(ctx,head,bx,by,mx,my);
+    paintRuneEntry(ctx, head);
     // @perf-impact: 最多四次真实发射，每次按炮口方向画有限方簇，退火后即清掉队列项。
     if (fireFx) {
         for (let i = fireFx.length - 1; i >= 0; i--) {
@@ -204,9 +181,10 @@ export function pxDrawAimPath(ctx, points, main) {
 }
 
 // @perf-impact: 每弹一张缓存精灵，尾迹按 CONFIG.performance 的美术像素步数封顶。
-export function drawPixelTrail(ctx, proj, m, head, ramp, radius, budget) {
+export function drawPixelTrail(ctx, proj, m, head, ramp, radius, budget, tier = 0) {
     let x = Math.round(head.x), y = Math.round(head.y);
     let drawn = 0;
+    const remaining = Math.min(3, Math.ceil(proj.piercesLeft || 0) + Math.ceil(proj.bouncesLeft || 0));
     // 从弹心沿真实运动历史向后走，保留拐点；所有采样点共用同一帧矩阵。
     for (let i = proj.trail.length - 1; i >= 0 && drawn < budget; i--) {
         const point = proj.trail[i];
@@ -216,9 +194,12 @@ export function drawPixelTrail(ctx, proj, m, head, ramp, radius, budget) {
         const count = Math.min(steps, budget - drawn);
         for (let j = 1; j <= count; j++) {
             const fraction = (drawn + j) / budget;
-            const size = fraction < 0.28 && radius >= 3 ? 3 : 1;
-            const tone = Math.max(1, Math.round((1 - fraction) * (ramp.length - 3)));
-            ctx.fillStyle = ramp[tone];
+            const size = fraction < .12+tier*.11 && radius >= 3 ? 3 : 1;
+            const tone = Math.max(1, Math.round((1 - fraction) * Math.min(ramp.length-2,2+tier)));
+            // Each lit notch survives while this physical round still has a direct hit after its next one.
+            const distance = drawn + j;
+            const notch = distance >= radius+1 && (distance-radius-1)%3 === 0 && distance < radius+1 + remaining*3;
+            ctx.fillStyle = notch ? ramp.at(-2) : ramp[tone];
             ctx.fillRect(x + Math.round(dx * j / steps) - (size >> 1),
                 y + Math.round(dy * j / steps) - (size >> 1), size, size);
         }
@@ -227,62 +208,19 @@ export function drawPixelTrail(ctx, proj, m, head, ramp, radius, budget) {
     }
 }
 
-function shotShape(cfg) {
-    if (cfg.type === 'flying_sword') return 'sword';
-    if (cfg.explosive) return 'shell';
-    if (cfg.pierce > 0) return 'lance';
-    if (cfg.scatter > 0 || cfg.isScatterChild) return 'split';
-    if (cfg.cryo > 0) return 'crystal';
-    if (cfg.bounce > 0 || cfg.echo > 0 || cfg.resonance > 0) return 'ring';
-    return 'orb';
-}
-
-function shotSprite(rad, rampName, shape, angle) {
-    if (shape === 'orb') return orbSprite(rad, rampName);
-    const directional = shape === 'lance' || shape === 'sword' || shape === 'split';
-    const bucket = directional ? (Math.round(angle / Math.PI * 8) + 16) % 16 : 0;
-    return cached(`shot|${rad}|${rampName}|${shape}|${bucket}`, () => {
-        const c = rad + 2, s = new Raster(c * 2 + 1, c * 2 + 1);
-        const ramp = RAMPS[rampName], a = bucket * Math.PI / 8;
-        const co = Math.cos(a), si = Math.sin(a);
-        for (let y = -rad; y <= rad; y++) {
-            for (let x = -rad; x <= rad; x++) {
-                const u = (x * co + y * si) / rad, v = Math.abs(-x * si + y * co) / rad;
-                const r2 = u * u + v * v;
-                let solid;
-                switch (shape) {
-                    case 'lance': solid = u >= -0.75 && v <= (1.2 - u) * 0.41; break;
-                    case 'sword': solid = (v <= 0.33 && u >= -1) || (Math.abs(u + 0.38) < 0.16 && v <= 0.8); break;
-                    case 'split': solid = (u > -0.85 && v < 0.30) || (u < 0.35 && Math.abs(v - (0.35 - u) * 0.7) <= 0.22); break;
-                    case 'crystal': solid = Math.abs(u) + v < 1.25; break;
-                    case 'shell': solid = Math.max(Math.abs(u),v) <= 1 && Math.abs(u) + v <= 1.5; break;
-                    case 'ring': solid = r2 <= 1.12 && r2 >= 0.18; break;
-                }
-                if (!solid) continue;
-                let col = x + y < -rad * 0.18 ? ramp.at(-2) : ramp[3];
-                if (x + y > rad * 0.38) col = ramp[1];
-                if (v < 0.13 && directional) col = ramp.at(-1);
-                if (shape === 'shell' && x === y) col = RAMPS.brass[5];
-                s.set(c + x, c + y, col);
-            }
-        }
-        s.outline();
-        return s.toCanvas();
-    });
-}
-
 export function pxDrawProjectile(ctx, proj, budget) {
     const matrix = ctx.getTransform();
     const head = projectToBuffer(matrix, proj.pos.x, proj.pos.y);
     const radius = Math.max(2, Math.min(12, Math.round(proj.radius * head.s)));
-    const rampName = ammoRamp(proj.config), ramp = RAMPS[rampName];
+    const appearance = getAmmoAppearance(proj.config);
+    const ramp = RAMPS[ATTRIBUTE_STYLE[appearance.kind]?.ramp || 'slate'];
     const angle = Math.atan2(matrix.b * proj.vel.x + matrix.d * proj.vel.y,
         matrix.a * proj.vel.x + matrix.c * proj.vel.y);
-    const shot = shotSprite(radius, rampName, shotShape(proj.config), angle);
+    const shot = ammoSprite(appearance, radius * 2 + 3, angle);
     ctx.save();
     ctx.resetTransform();
     ctx.imageSmoothingEnabled = false;
-    drawPixelTrail(ctx, proj, matrix, head, ramp, radius, budget);
+    drawPixelTrail(ctx, proj, matrix, head, ramp, radius, budget, appearance.tier);
     ctx.drawImage(shot, Math.round(head.x) - (shot.width >> 1), Math.round(head.y) - (shot.height >> 1));
     ctx.restore();
 }

@@ -1,5 +1,6 @@
-import { getAmmoSignalEntries } from '../utils/ammo_readability.js';
+import { getAmmoAppearance, getAmmoSignalEntries } from '../utils/ammo_readability.js';
 import { applyFiringModifiers, applyBeamModifiers } from './emplacement_recipe.js';
+import { continuousBeamTiming, directHitLimit, mainProjectileRecipe, scatterCopies } from './projectile_recipe.js';
 import { parseRuneGrid, getRuneId } from '../rune_system.js';
 import { RUNE_DB, RUNEWORD_DB } from '../rune_config.js';
 
@@ -58,10 +59,13 @@ export function readBaseSockets(game) {
     return value;
 }
 
-function describe(raw, fired, payloads, effects) {
-    const entries = getAmmoSignalEntries(fired);
+function describe(game, raw, fired, payloads, live = null) {
+    const effects = game.activeRunewordEffects;
     const special = fired._replaceWithSonSword || fired.type === 'flying_sword' ? '飞剑'
         : fired.wind ? '风弹' : (effects?.irradiation || effects?.blazing_beam) && fired.isLaser ? '照射' : '';
+    const beam = !fired.wind && special !== '飞剑' && fired.isLaser;
+    const projectile = live || beam || special === '飞剑' ? fired : mainProjectileRecipe(game, fired);
+    const entries = getAmmoSignalEntries(projectile);
     const cycles = 1 + Math.max(0, Math.floor(fired.multicast || 0));
     const count = special ? 1 : cycles;
     let burst = special === '照射' ? '持续照射' : special === '飞剑' ? '单次出剑'
@@ -71,9 +75,26 @@ function describe(raw, fired, payloads, effects) {
     }
     // The native mother sword is one projectile. Only child swords get an attack budget.
     const swordAttacks = special === '飞剑' && (fired._replaceWithSonSword || fired.scatter > 0) ? cycles : null;
-    const name = fired.isMatryoshka ? '套娃' : special || (fired.explosive ? '爆破' : entries[0]?.name || '直击');
-    return { raw, fired, entries, payloads, name, special, count, burst, swordAttacks,
-        base: raw?.damage ?? null, power: fired.damage || 0 };
+    const name = special || (beam ? '激光' : fired.isMatryoshka ? '套娃' : fired.explosive ? '爆破'
+        : entries[0]?.key === 'laser' ? '光能弹' : entries[0]?.name || '直击');
+    const maxHits = beam ? null : fired._replaceWithSonSword ? cycles : directHitLimit(projectile.pierce, projectile.bounce);
+    const hitsLeft = live ? directHitLimit(live.piercesLeft, live.bouncesLeft) : maxHits;
+    const hitLabel = special === '照射' ? `持续 ${continuousBeamTiming(fired).pulses} 段照射`
+        : beam ? '射线沿途命中' : fired._replaceWithSonSword ? `子剑最多 ${maxHits} 击`
+        : live ? `本弹剩余最多 ${hitsLeft} 击` : `主弹最多 ${maxHits} 击`;
+    const copies = scatterCopies(game, fired);
+    const scatterLabel = copies.full + copies.half ? `每发另有 ${copies.full + copies.half} ${beam ? '束散射' : '枚散弹'}` : '';
+    const appearance = getAmmoAppearance(projectile, entries);
+    const signal = entries.find(e => e.key === appearance.kind) || entries[0];
+    const power = live?.launchDamage ?? (fired.damage || 0);
+    const compact = {
+        trait: signal ? `${signal.name}${signal.value}层${entries.length > 1 ? '+' : ''}` : name,
+        stats: `${power}伤 · ${beam ? (special === '照射' ? '持续' : '沿途') : hitsLeft + '击'}`,
+        burst: count > 1 ? `连${count}` : '',
+    };
+    return { raw, fired, projectile, entries, appearance, compact, payloads, name, special,
+        count, burst, swordAttacks, beam, maxHits, hitsLeft, hitLabel, scatterLabel,
+        base: raw?.damage ?? null, power };
 }
 
 /** Preview one independent trigger pull without consuming its outer round or its inner recipes. */
@@ -90,7 +111,7 @@ export function readQueuedShot(game, queue, start, opening) {
         payloads.push(carried);
         carried = carried.nestedPayload;
     }
-    return { ...describe(raw, fired, payloads, game.activeRunewordEffects), end };
+    return { ...describe(game, raw, fired, payloads), end };
 }
 
 export function readEmplacement(game) {
@@ -98,18 +119,21 @@ export function readEmplacement(game) {
     const idle = game.isEnemyTurn || game.enemyWaveActive;
     const laser = !idle && game._continuousLaserFiring && game._continuousLaserState;
     const pending = !idle && (laser || game.burstQueue?.find(shot => shot.recipe));
+    const live = !idle && !pending && (game.projectiles?.find(p => p.active && p.config && !p.isCopy)
+        || game.projectiles?.find(p => p.active && p.config));
     let current = null, next = null;
     if (pending) {
         const r = pending.recipe;
         const payloads = [];
         for (let inner = r.nestedPayload; inner && !payloads.includes(inner); inner = inner.nestedPayload) payloads.push(inner);
-        current = describe(null, r, payloads, game.activeRunewordEffects);
+        current = describe(game, null, r, payloads);
         next = readQueuedShot(game, queue, 0, false);
     } else if (!idle) {
         current = readQueuedShot(game, queue, 0, game._roundFirstShotId == null || game._roundFirstShotId === game.shotIdCounter);
         if (current) next = readQueuedShot(game, queue, current.end, false);
     }
-    return { current, next, sockets: readBaseSockets(game), remaining: queue.length,
+    return { current, next, live: live ? describe(game, null, live.config, [], live) : null,
+        sockets: readBaseSockets(game), remaining: queue.length,
         state: idle ? '敌方行动' : laser ? '照射' : pending?.type?.startsWith('greedy_wheel') ? '续射' : pending ? '出膛' : game.isChargingShot ? '蓄力' : '本发',
         burstsLeft: pending ? (game.burstQueue || []).filter(s => s.recipe && s.shotId === pending.shotId).length : 0,
         rotationTarget: queue.length > 1 ? queue[1] : null };
@@ -123,6 +147,7 @@ export function shotDescription(shot) {
         const attrs = getAmmoSignalEntries(r).map(e => `${e.name} ${e.value} 层`).join('、');
         return `${r.isMatryoshka ? '套娃' : attrs || '直击'}，基础伤害 ${r.damage || 0}`;
     }).join('；');
-    const sword = shot.swordAttacks ? `，子剑各最多 ${shot.swordAttacks} 击` : '';
-    return `${shot.name}，${attributes}，${damage}，${shot.burst}${sword}${payload ? '，内芯依次为 ' + payload : ''}`;
+    const sword = shot.swordAttacks && !shot.fired._replaceWithSonSword ? `，子剑各最多 ${shot.swordAttacks} 击` : '';
+    const pattern = [shot.burst, shot.hitLabel, shot.scatterLabel].filter(Boolean).join('，');
+    return `${shot.name}，${attributes}，${damage}，${pattern}${sword}${payload ? '，内芯依次为 ' + payload : ''}`;
 }
