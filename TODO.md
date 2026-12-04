@@ -2,7 +2,7 @@
 
 ## 2026-12-04 · 战场与弹珠工坊
 
-战场显示敌人生命与每回合毒伤，实弹、瞄准线和激光共用敌人本体轮廓。常设工坊把碎片抽珠、初盘揭晓、消耗符文改盘、三槽试射与正式装填接到同一局。各入口、掉落规则和新旧弹留存的实玩结果见[本批验收](docs/design/player-experience/arcade-workshop/验收记录.md)，抽取概率及盘数对物理碰撞的影响见[玩法设计](docs/design/player-experience/arcade-workshop/玩法设计.md)。
+修复版 `f2a7350` 已部署到 [Railway 正式服](https://echo-alchemist-production.up.railway.app/)。战场显示敌人生命与每回合毒伤，实弹、瞄准线和激光共用敌人本体轮廓。常设工坊把碎片抽珠、初盘揭晓、消耗符文改盘、三槽试射与正式装填接到同一局。各入口、掉落规则和新旧弹留存的实玩结果见[本批验收](docs/design/player-experience/arcade-workshop/验收记录.md)，抽取概率及盘数对物理碰撞的影响见[玩法设计](docs/design/player-experience/arcade-workshop/玩法设计.md)。
 
 ## 2026-12-03 · 整局机制、成长与功能入口
 
