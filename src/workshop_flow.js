@@ -345,8 +345,18 @@ export function applyRunShopResourcePurchase(state, operation) {
         state.runFragments += operation.fragments;
         state.runShopStarterBoostClaimed = true;
     } else {
-        state.runeInventory ||= [];
-        state.runeInventory.push({ id: operation.runeId, level: 1, uid: operation.id });
+        // [v9 里程碑2] 商店购得符文优先自动填入 3×3 炼金盘首个空位立即生效，满格后再入背包
+        if (!Array.isArray(state.runeGrid) || state.runeGrid.length < 9) {
+            state.runeGrid = Array.from({ length: 9 }, (_, idx) => state.runeGrid?.[idx] || null);
+        }
+        const entry = { id: operation.runeId, level: 1, uid: operation.id };
+        const emptyIdx = state.runeGrid.findIndex(cell => !cell);
+        if (emptyIdx >= 0) {
+            state.runeGrid[emptyIdx] = entry;
+        } else {
+            state.runeInventory ||= [];
+            state.runeInventory.push(entry);
+        }
     }
     state.runShopInventory = cloneJson(operation.inventoryAfter);
     state._runShopInventoryGeneratedForRound = operation.visit;

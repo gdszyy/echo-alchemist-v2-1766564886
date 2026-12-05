@@ -1,4 +1,4 @@
-export const MARBLE_SHOP_PRICE = 18;
+export const MARBLE_SHOP_PRICE = 12;
 export const MARBLE_SHOP_DRAW_SIZE = 3;
 
 const rarities = [

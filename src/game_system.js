@@ -66,7 +66,12 @@ import {
     workshopNormalizePurchaseJournal,
 } from './workshop_flow.js';
 import {
-    applyElementRuneCredits, consumeTemporaryGrant, countPayableElementRunes, pendingTemporaryGrant,
+    applyElementRuneCredits,
+    calculateBossAlchemyEssence,
+    calculateRuneFragmentConversion,
+    consumeTemporaryGrant,
+    countPayableElementRunes,
+    pendingTemporaryGrant,
 } from './meta_upgrades.js';
 
 const RUN_STATE_SCHEMA = 'echo-alchemist-run-state';
@@ -1232,12 +1237,19 @@ export const game_system = {
         if (prior) return { ok: true, receipt: prior };
         const credited = countPayableElementRunes(this.runeInventory || [], this.runeGrid || []);
         const resources = applyElementRuneCredits(account.resources, credited);
-        const fragmentsCredited = Math.max(0, Math.floor(fragmentCredit || 0));
+        // [v9 里程碑2] 全部 17 种符文（含 venom/echo/overcharge）折算为通用符文碎片 + 首领击杀发放炼金精华
+        const runeConversion = calculateRuneFragmentConversion(this.runeInventory || [], this.runeGrid || []);
+        const essenceCredited = calculateBossAlchemyEssence(this.bossDefeatedLog || [], this._isStandardVictory === true);
+        const fragmentsCredited = Math.max(0, Math.floor(fragmentCredit || 0)) + runeConversion.totalFragments;
         const fragmentBalanceAfter = this.meta_getResourceCount('rune_fragments') + fragmentsCredited;
+        const essenceBalanceAfter = this.meta_getResourceCount('alchemy_essence') + essenceCredited;
         resources.rune_fragments = fragmentBalanceAfter;
+        resources.alchemy_essence = essenceBalanceAfter;
         const receipt = {
             runId, round, outcome, credited, total: credited.reduce((sum, grant) => sum + grant.count, 0),
+            runeConversionFragments: runeConversion.totalFragments,
             fragmentsCredited, fragmentBalanceAfter,
+            essenceCredited, essenceBalanceAfter,
         };
         const nextAccount = {
             ...account,
@@ -1903,14 +1915,31 @@ export const game_system = {
         const allSame = finalPicks.length >= 3 && finalPicks.every(p => p === finalPicks[0]);
         const incVal = allSame ? 5 : 1;
 
-        const applyUpgrade = () => {
-            if (allSame) {
+        const applyUpgrade = (chosenPlan = 'focus') => {
+            if (chosenPlan === 'firepower') {
+                charged.forEach((r, idx) => {
+                    r.damage = (r.damage || 1) + 2;
+                    if (idx === 0) r.multicast = (r.multicast || 0) + 1;
+                });
+            } else if (chosenPlan === 'alchemy') {
+                const maxSp = CONFIG.gameplay?.maxSkillPoints || 3;
+                if (typeof this.skillPoints === 'number') {
+                    this.skillPoints = Math.min(maxSp, this.skillPoints + 1);
+                    if (typeof this.ui_updateSkillBar === 'function') this.ui_updateSkillBar();
+                }
+                this.runFragments = (this.runFragments || 0) + 15;
+                if (typeof this.ui_updateRunFragments === 'function') this.ui_updateRunFragments();
+                charged.forEach((r, i) => {
+                    const attr = finalPicks[i] || 'damage';
+                    r[attr] = (r[attr] || 0) + 1;
+                });
+            } else if (allSame) {
                 const attr = finalPicks[0];
-                charged.forEach(r => { r[attr] = (r[attr] || 0) + incVal; });
+                charged.forEach(r => { r[attr] = (r[attr] || 0) + 5; });
             } else {
                 charged.forEach((r, i) => {
                     const attr = finalPicks[i];
-                    r[attr] = (r[attr] || 0) + incVal;
+                    r[attr] = (r[attr] || 0) + 2;
                 });
             }
             // 重新生效衍生标记（如 laser>0 时 isLaser 必须为 true）
@@ -1993,7 +2022,7 @@ export const game_system = {
         const equipped = this.workshopRun?.baseMagazine;
         let settled = false;
 
-        const applyUpgrade = () => {
+        const applyUpgrade = (chosenPlan = 'focus') => {
             if (settled || this.gameOver || this.round !== rewardRound || this._runLifecycleEpoch !== rewardEpoch) return;
             settled = true;
             if (this.workshopRun?.baseMagazine !== equipped) {
@@ -2001,13 +2030,28 @@ export const game_system = {
                 onComplete?.();
                 return;
             }
-            if (allSame) {
+            if (chosenPlan === 'firepower') {
+                charged.forEach((r, idx) => {
+                    r.damage = (r.damage || 1) + 2;
+                    if (idx === 0) r.multicast = (r.multicast || 0) + 1;
+                });
+            } else if (chosenPlan === 'alchemy') {
+                const maxSp = CONFIG.gameplay?.maxSkillPoints || 3;
+                if (typeof this.skillPoints === 'number') {
+                    this.skillPoints = Math.min(maxSp, this.skillPoints + 1);
+                }
+                this.runFragments = (this.runFragments || 0) + 15;
+                charged.forEach((r, i) => {
+                    const attr = finalPicks[i] || 'damage';
+                    r[attr] = (r[attr] || 0) + 1;
+                });
+            } else if (allSame) {
                 const attr = finalPicks[0];
                 charged.forEach(r => { r[attr] = (r[attr] || 0) + incVal; });
             } else {
                 charged.forEach((r, i) => {
                     const attr = finalPicks[i];
-                    r[attr] = (r[attr] || 0) + incVal;
+                    r[attr] = (r[attr] || 0) + Math.max(2, incVal);
                 });
             }
             charged.forEach(r => { if ((r.laser || 0) > 0) r.isLaser = true; });
@@ -2475,13 +2519,12 @@ export const game_system = {
     },
 
     sys_rollNextRunShopRound(fromRound = this.round || 1) {
-        const cfg = CONFIG.gameplay || {};
-        const minWait = Math.max(1, cfg.runShopRandomWaitMin || 3);
-        const maxWait = Math.max(minWait, Math.floor(fromRound || minWait));
-        const wait = minWait + Math.floor(Math.random() * (maxWait - minWait + 1));
+        // [v9 里程碑2] 按 5 回合章节节拍固定开放章节工坊站：R3 → R8 → R13 → R18 → 每 5 回合一次
+        const nextChapterShop = (Math.floor((fromRound - 1) / 5) + 1) * 5 + 3;
+        const targetRound = nextChapterShop <= fromRound ? fromRound + 5 : nextChapterShop;
         this.runShopScheduleStartRound = fromRound;
-        this.runShopScheduleGap = wait;
-        this.runShopNextOfferRound = fromRound + wait;
+        this.runShopScheduleGap = Math.max(1, targetRound - fromRound);
+        this.runShopNextOfferRound = targetRound;
     },
 
     sys_activateRunShopVisit(round = this.round || 1) {

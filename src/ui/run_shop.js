@@ -21,6 +21,8 @@ import { RUNE_DB } from '../rune_config.js';
 import { pxIconHtml, runShopItemIconSpec } from '../pixel/icon_html.js';
 import { workshop_system } from './workshop_hud.js';
 import { applyRunShopResourcePurchase } from '../workshop_flow.js';
+import { MODULE_DEFS, addModuleComponentToInventory } from '../pinboard_modules.js';
+import { showToast } from '../entities.js';
 
 // 局内碎片的图标：像素模式与战斗顶栏同一个（火色碎晶，见 emoji_icons 的 data-px-icon），位图模式保持原 emoji
 const RUN_FRAGMENT_ICON = '<span data-px-icon="shard:fire">🔮</span>';
@@ -116,6 +118,21 @@ function generateInventory(game, count) {
     }
     const utility = takeRandom(utilityItems);
     if (utility && items.length < count) items.push(utility);
+
+    // 2.5 [v9 里程碑2] 章节工坊融合：每次必上架 1 个可负担的钉板模块（20/35/55 三档）
+    const buyableModules = Object.values(MODULE_DEFS || {}).filter(m => m && Number(m.price) > 0);
+    if (buyableModules.length > 0 && items.length < count) {
+        const mod = buyableModules[Math.floor(Math.random() * buyableModules.length)];
+        items.push({
+            kind: 'pinboard_module',
+            moduleId: mod.id,
+            name: `钉板模块·${mod.name || mod.id}`,
+            icon: mod.icon || '🧩',
+            desc: mod.desc || '装入钉板后改变弹珠下落与碰撞收益。',
+            price: mod.price,
+            rarity: mod.rarity || 'rare',
+        });
+    }
 
     // 3. 符文商品：保底至少一个，其余按缺口补齐到目标数量。
     const allRunes = (RUNE_DB || []).filter(r => r && r.id);
@@ -548,9 +565,13 @@ export const run_shop = {
             return false;
         }
         applyRunShopResourcePurchase(this, operation);
-        window.showToast?.(starter
+        if (!starter) {
+            if (typeof this.ui_updateRuneGrid === 'function') this.ui_updateRuneGrid();
+            if (typeof this._ui_updateRuneInventoryDisplay === 'function') this._ui_updateRuneInventoryDisplay();
+        }
+        showToast(starter
             ? `首访援助：防线屏障 +${offer.shield} / 伤害 +${offer.damage}（${offer.damageRounds} 回合） / 碎片 +${offer.fragments}`
-            : `获得符文: ${item.name}`);
+            : `获得符文「${item.name}」并已自动生效`);
         this.ui_renderRunShop();
         return true;
     },
@@ -588,6 +609,9 @@ export const run_shop = {
         } else if (it.kind === 'slot_count') {
             this.slotCount = Math.min(3, (this.slotCount || 0) + 1);
             if (window.showToast) window.showToast(`特殊槽数量 +1（当前 ${this.slotCount}/3）`);
+        } else if (it.kind === 'pinboard_module') {
+            this.ownedModuleComponents = addModuleComponentToInventory(this.ownedModuleComponents, it.moduleId);
+            showToast(`获得${it.name}！可在研磨台「编辑钉板」装配`);
         } else if (it.kind === 'skill_unlock') {
             // [技能来源扩展] 购买主动技能：写入 purchasedSkillIds 并重算技能并集
             if (!Array.isArray(this.purchasedSkillIds)) this.purchasedSkillIds = [];

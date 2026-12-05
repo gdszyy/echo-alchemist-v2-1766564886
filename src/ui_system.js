@@ -1358,86 +1358,81 @@ export const ui_system = {
         resultEl.innerText = '';
         continueBtn.style.display = 'none';
 
-        const ITEM_HEIGHT = 64;
-        const slotElements = [];
-        slotAttrs.forEach((attrs, idx) => {
-            const slotEl = document.createElement('div');
-            slotEl.className = 'chaos-slot';
-            const win = document.createElement('div');
-            win.className = 'chaos-slot-window';
-            const inner = document.createElement('div');
-            inner.className = 'chaos-slot-window-inner chaos-slot-spinning';
-            // 构造一个滚动序列，反复循环 attrs，最后一项确保是 finalPicks[idx]
-            const cycleCount = 22 + idx * 6;
-            const sequence = [];
-            for (let i = 0; i < cycleCount; i++) sequence.push(attrs[i % attrs.length]);
-            sequence.push(finalPicks[idx]);
-            sequence.push(finalPicks[idx]);
-            sequence.forEach(attr => {
-                const div = document.createElement('div');
-                div.innerText = ATTR_LABEL[attr] || attr;
-                inner.appendChild(div);
-            });
-            win.appendChild(inner);
-            slotEl.appendChild(win);
-            const labelEl = document.createElement('div');
-            labelEl.className = 'chaos-slot-label';
-            labelEl.innerText = `子弹 ${idx + 1}`;
-            slotEl.appendChild(labelEl);
-            slotsEl.appendChild(slotEl);
-            slotElements.push({ slotEl, inner, sequenceLen: sequence.length });
+        // [v9 里程碑2] 将原“结果先定、仅单按钮观看”的假老虎机升级为【真三选一强化】
+        const focusSummary = allSame
+            ? `三连共鸣：全弹匣【${ATTR_LABEL[finalPicks[0]] || finalPicks[0]}】+5`
+            : finalPicks.map((p, i) => `弹${i + 1} ${ATTR_LABEL[p] || p}+2`).join(' · ');
+        const plans = [
+            {
+                id: 'focus',
+                icon: '🎯',
+                title: allSame ? '共鸣爆发' : '精准强化',
+                desc: focusSummary,
+                tag: '强化现有流派',
+            },
+            {
+                id: 'firepower',
+                icon: '🔥',
+                title: '火力倍增',
+                desc: '全弹匣 增幅 +2 · 首位弹药 连射 +1',
+                tag: '爆发输出',
+            },
+            {
+                id: 'alchemy',
+                icon: '⚗️',
+                title: '炼金补给',
+                desc: '+1 SP · +15 局内碎片 · 全弹匣随机属性 +1',
+                tag: '资源续航',
+            },
+        ];
+
+        const finishWithPlan = (chosenPlan) => {
+            if (completed || (runToken && !this.sys_isLifecycleTokenCurrent(runToken))) return;
+            const completeChoice = () => {
+                if (completed) return false;
+                completed = true;
+                this._chaosSlotMachineActive = false;
+                teardownSlotMachine();
+                if (typeof onComplete === 'function') onComplete(chosenPlan);
+                return true;
+            };
+            if (typeof this.sys_runOrDeferLifecycleContinuation === 'function') {
+                this.sys_runOrDeferLifecycleContinuation(`${sessionKey}:complete`, completeChoice, {
+                    token: runToken,
+                    expectedPhase,
+                    onCancel: cancelSlotMachine,
+                });
+            } else {
+                completeChoice();
+            }
+        };
+
+        resultEl.innerText = '请选择本回合的炼金强化方案（三选一）';
+        slotsEl.style.display = 'grid';
+        slotsEl.style.gridTemplateColumns = 'repeat(auto-fit, minmax(150px, 1fr))';
+        slotsEl.style.gap = '10px';
+        slotsEl.style.width = '100%';
+        plans.forEach((plan) => {
+            const card = document.createElement('button');
+            card.type = 'button';
+            card.className = 'chaos-choice-card';
+            card.dataset.planId = plan.id;
+            card.style.cssText = 'display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:12px;border-radius:10px;border:1px solid rgba(251,191,36,0.45);background:rgba(15,23,42,0.92);color:#f8fafc;cursor:pointer;text-align:left;transition:transform 0.12s,border-color 0.12s;';
+            card.innerHTML = `
+                <div style="display:flex;justify-content:space-between;width:100%;align-items:center;">
+                    <span style="font-size:18px;">${plan.icon}</span>
+                    <span style="font-size:10px;padding:2px 6px;border-radius:999px;background:rgba(251,191,36,0.16);color:#fcd34d;">${plan.tag}</span>
+                </div>
+                <div style="font-size:14px;font-weight:bold;color:#fef3c7;">${plan.title}</div>
+                <div style="font-size:12px;color:#cbd5e1;line-height:1.4;">${plan.desc}</div>
+            `;
+            card.onmouseenter = () => { card.style.borderColor = '#fbbf24'; card.style.transform = 'translateY(-2px)'; };
+            card.onmouseleave = () => { card.style.borderColor = 'rgba(251,191,36,0.45)'; card.style.transform = 'none'; };
+            card.onclick = () => finishWithPlan(plan.id);
+            slotsEl.appendChild(card);
         });
 
         overlay.style.display = 'flex';
-
-        const baseSpinDuration = 1200;
-        const stagger = 380;
-        slotElements.forEach((s, idx) => {
-            const targetIdx = s.sequenceLen - 2; // finalPicks 是倒数第二项（最后一项是缓冲）
-            const totalDistance = targetIdx * ITEM_HEIGHT;
-            s.inner.style.top = '0px';
-            s.inner.style.transition = `top ${baseSpinDuration + idx * stagger}ms cubic-bezier(0.15, 0.85, 0.25, 1)`;
-            frame(() => {
-                s.inner.style.top = `-${totalDistance}px`;
-            });
-            schedule(() => {
-                s.inner.classList.remove('chaos-slot-spinning');
-                s.slotEl.classList.add('chaos-slot-locked');
-            }, baseSpinDuration + idx * stagger);
-        });
-
-        const totalDuration = baseSpinDuration + (slotElements.length - 1) * stagger + 250;
-        schedule(() => {
-            if (allSame) {
-                slotElements.forEach(s => s.slotEl.classList.add('chaos-slot-jackpot'));
-                const attr = finalPicks[0];
-                resultEl.innerText = `🎉 三连同款【${ATTR_LABEL[attr] || attr}】：每枚子弹 ${ATTR_LABEL[attr] || attr} +5`;
-            } else {
-                const summary = finalPicks.map((p, i) => `子弹${i+1} ${ATTR_LABEL[p] || p} +1`).join(' ｜ ');
-                resultEl.innerText = summary;
-            }
-            continueBtn.style.display = 'inline-flex';
-            continueBtn.onclick = () => {
-                if (completed || (runToken && !this.sys_isLifecycleTokenCurrent(runToken))) return;
-                const completeSlotMachine = () => {
-                    if (completed) return false;
-                    completed = true;
-                    this._chaosSlotMachineActive = false;
-                    teardownSlotMachine();
-                    if (typeof onComplete === 'function') onComplete();
-                    return true;
-                };
-                if (typeof this.sys_runOrDeferLifecycleContinuation === 'function') {
-                    this.sys_runOrDeferLifecycleContinuation(`${sessionKey}:complete`, completeSlotMachine, {
-                        token: runToken,
-                        expectedPhase,
-                        onCancel: cancelSlotMachine,
-                    });
-                } else {
-                    completeSlotMachine();
-                }
-            };
-        }, totalDuration);
     },
 
     ui_renderReplaceAmmoUI() {
@@ -2409,8 +2404,14 @@ ${workshopQueuedMetrics(this, selectedAmmo)}`
         const cost = this.meta_calculateUpgradeCost(upgrade, level);
         const resourceId = upgrade.cost.resourceId || 'rune_fragments';
         const nextAccount = { ...account, resources: { ...account.resources }, [levelsKey]: levels };
-        if (!this._meta_deductResource(resourceId, cost, nextAccount)) {
-            if (typeof showToast === 'function') showToast('资源不足');
+        // [v9 双货币兼容] 若旧版元素符文不足，自动允许用通用符文碎片按 1:4 折抵购买，彻底消除 7 种元素 0 锁死墙
+        let paid = this._meta_deductResource(resourceId, cost, nextAccount);
+        if (!paid && resourceId !== 'rune_fragments') {
+            const fragCost = Math.max(1, cost * 4);
+            paid = this._meta_deductResource('rune_fragments', fragCost, nextAccount);
+        }
+        if (!paid) {
+            if (typeof showToast === 'function') showToast('符文碎片不足');
             return false;
         }
 

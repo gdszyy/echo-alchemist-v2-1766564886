@@ -182,6 +182,7 @@ export const game_over_mixin = {
         return {
             totalRounds,
             tutorialVictory: this._isTutorialRunCleared === true,
+            standardVictory: this._isStandardVictory === true,
             breach,
             bossLog,
             totalDamage,
@@ -230,7 +231,19 @@ export const game_over_mixin = {
      * @description 渲染顶部标题区域。
      */
     _gameover_renderHeader(snapshot) {
-        // [爽游模式] 新手教程局胜利时显示胜利标题
+        if (snapshot.standardVictory) {
+            return `
+            <div class="gameover-header text-center mb-6 pt-8">
+                <div class="text-6xl mb-3 animate-pulse-slow">🏆</div>
+                <h1 class="text-4xl font-bold text-amber-400 font-[Cinzel] tracking-widest drop-shadow-[0_0_20px_rgba(251,191,36,0.6)] mb-1">
+                    炼金大成！标准局通关
+                </h1>
+                <p class="text-slate-400 text-sm tracking-[0.3em] uppercase">Standard Run Cleared</p>
+                <p class="mx-4 mt-2 rounded px-3 py-2 text-sm" style="background:#111827;color:#f1f5f9">你已征服全部 4 个章节（20 回合）并斩杀终局首领！可带回战利品或继续挑战无尽炼金。</p>
+            </div>
+            `;
+        }
+        // 新手试炼局真实击杀 R5 首领后的胜利标题
         if (snapshot.tutorialVictory) {
             return `
             <div class="gameover-header text-center mb-6 pt-8">
@@ -551,7 +564,7 @@ export const game_over_mixin = {
      * @method _gameover_renderButtons
      * @description 渲染底部操作按钮区域。
      */
-    _gameover_renderButtons({ elementRuneSettlement } = {}) {
+    _gameover_renderButtons({ elementRuneSettlement, standardVictory } = {}) {
         if (elementRuneSettlement === null) {
             return `
             <section class="gameover-buttons px-4 pb-10 flex flex-col gap-3">
@@ -562,9 +575,17 @@ export const game_over_mixin = {
                 </button>
             </section>`;
         }
+        const endlessBtn = standardVictory ? `
+            <button onclick="game.gameover_continueEndless()"
+                    class="w-full py-4 rounded-xl font-bold text-sm tracking-widest uppercase transition-all duration-200
+                           bg-emerald-700/40 border border-emerald-400/70 text-emerald-100
+                           hover:bg-emerald-600/50 hover:scale-[1.02] active:scale-[0.98] shadow-lg">
+                <span class="text-lg mr-2">♾️</span>继续无尽炼金（第 21 回合起）
+            </button>` : '';
         return `
         <section class="gameover-buttons px-4 pb-10 flex flex-col gap-3">
             <p class="text-xs text-slate-400">新一局保留局外资源与永久升级，重新选择遗物、制作弹药和收集局内符文。</p>
+            ${endlessBtn}
             <!-- 前往商店 -->
             <button onclick="game.gameover_goToShop()"
                     class="w-full py-4 rounded-xl font-bold text-sm tracking-widest uppercase transition-all duration-200
@@ -625,6 +646,17 @@ export const game_over_mixin = {
             panel.classList.remove('active-phase');
             panel.classList.add('hidden-phase');
             panel.style.display = 'none';
+        }
+    },
+
+    gameover_continueEndless() {
+        this._gameover_hideOverlay();
+        this._endlessMode = true;
+        this._isStandardVictory = false;
+        this.gameOver = false;
+        if (typeof this.phase_switchPhase === 'function') this.phase_switchPhase('combat');
+        if (typeof this.phase_continueFinalizeRoundAfterRelicHooks === 'function') {
+            this.phase_continueFinalizeRoundAfterRelicHooks();
         }
     },
 

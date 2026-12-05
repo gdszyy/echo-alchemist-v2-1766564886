@@ -1,4 +1,4 @@
-/**
+﻿/**
  * pinboard_modules.js - 钉板模块化（v2 养成深化）
  *
  * 钉板由 4×3 = 12 个模块槽组成。每个模块在自己的矩形区域内独立生成
@@ -533,7 +533,7 @@ export const MODULE_DEFS = {
         icon: '🎰',
         desc: '单槽内上下叠放两个 [轮盘槽]，弹珠下落时有机会连续触发两次；导向钉较少，回报更跳。占用 1×1 槽。',
         rarity: 'rare',
-        price: 70,
+        price: 35,
         shape: { footprint: 'stack', entry: 'top', exit: 'wheel' },
         build(ox, oy, w, h) {
             const pegs = [
@@ -560,7 +560,7 @@ export const MODULE_DEFS = {
         icon: '⫽',
         desc: '一排倾斜的粉色高弹性钉子，将弹珠导向侧方。',
         rarity: 'rare',
-        price: 50,
+        price: 20,
         build(ox, oy, w, h) {
             const pegs = [];
             const barrier = makeBarrierAt(ox, oy, w, h, 0.16, 0.82, 0.84, 0.28, 'pink', 0, 0);
@@ -583,7 +583,7 @@ export const MODULE_DEFS = {
         icon: '◈',
         desc: '在固定位置生成一个特殊槽（连射/回溯/分裂依槽位轮换）。',
         rarity: 'epic',
-        price: 80,
+        price: 35,
         build(ox, oy, w, h, ctx, slotIdx) {
             const pegs = generateStaggeredPegs(ox, oy, w, h, 3, 2, 'normal');
             let pegA = null, pegB = null;
@@ -612,7 +612,7 @@ export const MODULE_DEFS = {
         icon: '❄🔥',
         desc: '左冰霜 + 右火焰固定钉子对，搭配普通钉子。无需融合。',
         rarity: 'rare',
-        price: 70,
+        price: 35,
         build(ox, oy, w, h) {
             const pegs = generateStaggeredPegs(ox, oy, w, h, 3, 3, 'normal');
             const midRowPegs = pegs.filter(p => p.row === 1).sort((a, b) => a.pos.x - b.pos.x);
@@ -933,7 +933,7 @@ MODULE_DEFS.triangle_module = {
     icon: '🔺',
     desc: '顶宽底窄的三角交错，弹珠向中心聚焦。',
     rarity: 'rare',
-    price: 60,
+    price: 20,
     build(ox, oy, w, h) {
         const pegs = generateFunnelPegs(ox, oy, w, h, 4, 4);
         return { pegs, specialSlots: [] };
@@ -945,7 +945,7 @@ MODULE_DEFS.diamond_module = {
     icon: '🔷',
     desc: '上下窄、中段宽的菱形排布，中段碰撞密集。',
     rarity: 'epic',
-    price: 80,
+    price: 35,
     build(ox, oy, w, h) {
         const pegs = [];
         const rows = 5;
@@ -973,7 +973,7 @@ MODULE_DEFS.sparse_module = {
     icon: '〰️',
     desc: '宽窄行交替形成通道；底部一排粉色高弹性钉子。',
     rarity: 'rare',
-    price: 60,
+    price: 20,
     build(ox, oy, w, h) {
         const rows = 4;
         const spacingY = h / (rows + 0.5);
@@ -1001,7 +1001,7 @@ MODULE_DEFS.mirror_module = {
     icon: '🪞',
     desc: '左右对称排列。中轴高弹钉子使弹珠频繁镜像反弹。',
     rarity: 'epic',
-    price: 80,
+    price: 35,
     build(ox, oy, w, h) {
         const pegs = generateStaggeredPegs(ox, oy, w, h, 3, 3, 'normal');
         // 中轴（col=1）的钉子改为粉色高弹，模拟"镜像裂分"近似效果
@@ -1017,7 +1017,7 @@ MODULE_DEFS.wide_narrow_module = {
     icon: '📐',
     desc: '偶数行宽、奇数行窄，边缘捕获偏离弹珠。',
     rarity: 'common',
-    price: 40,
+    price: 20,
     build(ox, oy, w, h) {
         const rows = 4;
         const spacingY = h / (rows + 0.5);
@@ -1044,7 +1044,7 @@ MODULE_DEFS.dim_shard_module = {
     icon: '🌌',
     desc: '更高密度的 4×4 交错钉子，碰撞次数倍增。',
     rarity: 'rare',
-    price: 60,
+    price: 20,
     build(ox, oy, w, h) {
         const pegs = generateStaggeredPegs(ox, oy, w, h, 4, 4, 'normal');
         return { pegs, specialSlots: [] };
@@ -1056,7 +1056,7 @@ MODULE_DEFS.dim_crystal_module = {
     icon: '💠',
     desc: '极高密度 5×5 交错钉子，弹珠路径充满碰撞。',
     rarity: 'legendary',
-    price: 120,
+    price: 55,
     build(ox, oy, w, h) {
         const pegs = generateStaggeredPegs(ox, oy, w, h, 5, 5, 'normal');
         return { pegs, specialSlots: [] };
@@ -1069,7 +1069,7 @@ MODULE_DEFS.rune_focus_module = {
     icon: 'F',
     desc: '紧凑的融合室；被消耗的符文优先落在内圈。',
     rarity: 'rare',
-    price: 70,
+    price: 35,
     build(ox, oy, w, h) {
         const pegs = generateStaggeredPegs(ox, oy, w, h, 5, 4, 'normal');
         markFusionFocus(pegs, ox, oy, w, h, 4);
@@ -1086,7 +1086,7 @@ MODULE_DEFS.cascade_bank_module = {
     icon: 'K',
     desc: '交错的粉色钉轨形成阶梯式反弹路线。',
     rarity: 'rare',
-    price: 65,
+    price: 20,
     build(ox, oy, w, h) {
         const pegs = [];
         for (let i = 0; i < 5; i++) {
@@ -1114,7 +1114,7 @@ MODULE_DEFS.crucible_core_module = {
     icon: 'C',
     desc: '固定的冰霜 / 火焰 / 增幅三角，中央钉子适合融合。',
     rarity: 'epic',
-    price: 95,
+    price: 35,
     build(ox, oy, w, h) {
         const pegs = generateStaggeredPegs(ox, oy, w, h, 3, 3, 'normal');
         const byPos = [...pegs].sort((a, b) => a.pos.y - b.pos.y || a.pos.x - b.pos.x);
@@ -1132,7 +1132,7 @@ MODULE_DEFS.double_wheel_module = {
     icon: 'W',
     desc: '2×1 室内的两个转盘槽，奖励路线起伏更大。',
     rarity: 'legendary',
-    price: 130,
+    price: 55,
     span: { cols: 2, rows: 1 },
     build(ox, oy, w, h) {
         const pegs = [];
@@ -1162,7 +1162,7 @@ MODULE_DEFS.fusion_garden_module = {
     icon: 'G',
     desc: '宽幅 2×1 钉阵，为符文融合提供大量高价值目标。',
     rarity: 'rare',
-    price: 85,
+    price: 35,
     span: { cols: 2, rows: 1 },
     build(ox, oy, w, h) {
         const pegs = generateStaggeredPegs(ox, oy, w, h, 6, 3, 'normal');
@@ -1177,7 +1177,7 @@ MODULE_DEFS.split_yoke_module = {
     icon: 'Y',
     desc: '2x1 Y 字分流架，中心入口分成左右两路，并内置分裂槽。',
     rarity: 'rare',
-    price: 85,
+    price: 35,
     span: { cols: 2, rows: 1 },
     shape: { footprint: 'yoke', entry: 'top-center', exit: 'split' },
     build(ox, oy, w, h) {
@@ -1205,7 +1205,7 @@ MODULE_DEFS.hourglass_gate_module = {
     icon: '⌛',
     desc: '1x2 上宽下窄再张开，先聚焦再分流，适合接奖励槽。',
     rarity: 'rare',
-    price: 80,
+    price: 35,
     span: { cols: 1, rows: 2 },
     shape: { footprint: 'hourglass', entry: 'top', exit: 'split' },
     build(ox, oy, w, h) {
@@ -1233,7 +1233,7 @@ MODULE_DEFS.crescent_bank_module = {
     icon: ')',
     desc: '2x1 弧形弹钉坡，强制横移后回中，适合修正偏航弹珠。',
     rarity: 'rare',
-    price: 75,
+    price: 35,
     span: { cols: 2, rows: 1 },
     shape: { footprint: 'crescent', entry: 'top-left', exit: 'bottom-center' },
     build(ox, oy, w, h) {
@@ -1260,7 +1260,7 @@ MODULE_DEFS.spiral_return_module = {
     icon: 'S',
     desc: '2x2 高占位回收件，外圈弹钉包住回溯槽，给漏球第二次机会。',
     rarity: 'epic',
-    price: 115,
+    price: 55,
     span: { cols: 2, rows: 2 },
     shape: { footprint: 'spiral', entry: 'top', exit: 'recall' },
     build(ox, oy, w, h) {
@@ -1286,7 +1286,7 @@ MODULE_DEFS.prism_splitter_module = {
     icon: 'P',
     desc: '三射线固定属性组件，少量属性钉配合分流路线。',
     rarity: 'epic',
-    price: 90,
+    price: 35,
     shape: { footprint: 'prism', entry: 'top', exit: 'split' },
     build(ox, oy, w, h) {
         const pegs = [
@@ -1311,7 +1311,7 @@ MODULE_DEFS.twin_wheel_bridge_module = {
     icon: 'B',
     desc: '3x1 大型横桥，两个轮盘槽夹住中央导流，峰值高但占位大。',
     rarity: 'legendary',
-    price: 145,
+    price: 55,
     span: { cols: 3, rows: 1 },
     shape: { footprint: 'bridge', entry: 'top', exit: 'wheel' },
     build(ox, oy, w, h) {
@@ -1343,7 +1343,7 @@ MODULE_DEFS.launcher_gate_module = {
     icon: '↪',
     desc: '2x1 入口槽接持续旋转发射器，弹珠穿过时按当前朝向高速射出。',
     rarity: 'rare',
-    price: 95,
+    price: 35,
     tags: ['showcase'],
     span: { cols: 2, rows: 1 },
     shape: { footprint: 'launcher', entry: 'top-center', exit: 'rotating-shot' },
@@ -1385,7 +1385,7 @@ MODULE_DEFS.pinwheel_capacitor_module = {
     icon: '⚙',
     desc: '5 杆转轮，弹珠撞入后为最多 3 枚当前弹珠各储存 1 层连射能量。',
     rarity: 'epic',
-    price: 110,
+    price: 55,
     tags: ['showcase'],
     shape: { footprint: 'pinwheel', entry: 'top', exit: 'multicast' },
     build(ox, oy, w, h) {
@@ -1422,7 +1422,7 @@ MODULE_DEFS.turbine_loop_module = {
     icon: 'T',
     desc: '2x2 大型机关：上层杆轮充连射，下层旋向发射器把弹珠重新打回盘面。',
     rarity: 'legendary',
-    price: 155,
+    price: 55,
     tags: ['showcase'],
     span: { cols: 2, rows: 2 },
     shape: { footprint: 'turbine', entry: 'top', exit: 'loop-shot' },
@@ -1482,7 +1482,7 @@ MODULE_DEFS.swerve_cannon_module = {
     icon: '↗',
     desc: '1x2 定向加速器，把落入侧槽的弹珠高速斜射回中上区。',
     rarity: 'rare',
-    price: 85,
+    price: 35,
     tags: ['showcase'],
     span: { cols: 1, rows: 2 },
     shape: { footprint: 'cannon', entry: 'side', exit: 'up-right' },

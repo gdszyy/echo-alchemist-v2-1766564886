@@ -54,6 +54,53 @@ export function countPayableElementRunes(inventory, grid = []) {
         .map(resource => ({ resourceId: resource.id, count: counts.get(resource.id) }));
 }
 
+const RUNE_FRAGMENT_VALUE_BY_RARITY = {
+    common: 3,
+    rare: 5,
+    epic: 8,
+    legendary: 12,
+};
+const runeById = new Map(RUNE_DB.map(rune => [rune.id, rune]));
+
+/**
+ * [v9 里程碑2] 将局内带出的全部 17 种符文（含 venom/echo/overcharge，无 0 收益死项）统一折算为通用符文碎片。
+ */
+export function calculateRuneFragmentConversion(inventory = [], grid = []) {
+    const seenUids = new Set();
+    const seenObjects = new Set();
+    let totalFragments = 0;
+    let totalRunes = 0;
+    for (const entry of [...(inventory || []), ...(grid || [])]) {
+        if (!entry) continue;
+        const id = typeof entry === 'string' ? entry : entry?.id;
+        const def = runeById.get(id);
+        if (!def) continue;
+        if (typeof entry === 'object') {
+            if (seenObjects.has(entry) || (entry.uid != null && seenUids.has(entry.uid))) continue;
+            seenObjects.add(entry);
+            if (entry.uid != null) seenUids.add(entry.uid);
+        }
+        const level = Number.isInteger(entry?.level) && entry.level > 1 ? entry.level : 1;
+        const base = RUNE_FRAGMENT_VALUE_BY_RARITY[def.rarity] || 3;
+        totalFragments += base * level;
+        totalRunes += 1;
+    }
+    return { totalFragments, totalRunes };
+}
+
+/**
+ * [v9 里程碑2] 按本局击败的首领数量与通关里程碑发放局外「炼金精华」。
+ */
+export function calculateBossAlchemyEssence(bossLog = [], standardVictory = false) {
+    let total = 0;
+    for (const boss of (bossLog || [])) {
+        if (!boss) continue;
+        total += boss.isBigBoss ? 5 : 2;
+    }
+    if (standardVictory) total += 5;
+    return total;
+}
+
 export function applyElementRuneCredits(resources, credits) {
     const result = { ...resources };
     for (const { resourceId, count } of credits) {

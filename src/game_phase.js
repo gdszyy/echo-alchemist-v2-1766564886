@@ -2407,11 +2407,19 @@ phase_gathering_getRandomPegType() {
         if (this.emergencyCooldown > 0) this.emergencyCooldown--;
         // [tsk-f35c6d10] 移除旧的小 Toast 回合提示，改由 sys_showRoundStartBanner 提供更醒目的大字居中提示
 
-        // [v9] 废除第 5 回合无条件假通关：必须真正击杀第 5 回合首领（场上无存活 Boss）才算完成新手试炼！
+        // [v9] 1) 新手试炼通关：真正击杀第 5 回合首领（场上无存活 Boss）
         const hasAliveBoss = (this.enemies || []).some(e => e && e.type === 'boss' && e.active && !e.isDead && e.hp > 0);
         if (this._isTutorialRun && this.round > 5 && !hasAliveBoss && (this._bossSpawnCount || 0) > 0) {
             this.gameOver = true;
-            this._isTutorialRunCleared = true; // 仅在击杀 R5 真首领后标记胜利
+            this._isTutorialRunCleared = true;
+            if (typeof this.sys_invalidateRunLifecycle === 'function') this.sys_invalidateRunLifecycle('gameover');
+            this._gameover_triggerPhase(this.round - 1);
+            return;
+        }
+        // [v9 里程碑2] 2) 标准局 20 回合真通关（击败第 4 位终局大首领，且尚未切入无尽模式）
+        if (!this._isTutorialRun && !this._endlessMode && this.round > 20 && !hasAliveBoss && (this._bossSpawnCount || 0) >= 4) {
+            this.gameOver = true;
+            this._isStandardVictory = true;
             if (typeof this.sys_invalidateRunLifecycle === 'function') this.sys_invalidateRunLifecycle('gameover');
             this._gameover_triggerPhase(this.round - 1);
             return;

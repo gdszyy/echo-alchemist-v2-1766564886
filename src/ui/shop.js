@@ -820,23 +820,37 @@ export const shop_system = {
         }
 
         if (resourceOverview) {
+            // [v9 里程碑2] 将 8 种截断货币收敛为清晰的「双货币总览」（符文碎片 + 炼金精华），仅当旧档持有元素符文时附带展示
             resourceOverview.innerHTML = '';
-            Object.values(META_SHOP_CONFIG.resources || {}).forEach(res => {
+            resourceOverview.style.gridTemplateColumns = 'repeat(2, minmax(0, 1fr))';
+            const primaryIds = ['rune_fragments', 'alchemy_essence'];
+            primaryIds.forEach(id => {
+                const res = META_SHOP_CONFIG.resources?.[id];
+                if (!res) return;
                 const amount = (typeof this.meta_getResourceCount === 'function')
                     ? this.meta_getResourceCount(res.id)
                     : 0;
                 const item = document.createElement('div');
-                item.className = 'rounded-lg border border-slate-700/60 bg-slate-900/70 px-2 py-2 min-w-0';
+                item.className = 'rounded-lg border border-slate-700/60 bg-slate-900/70 px-3 py-2 min-w-0 flex items-center justify-between gap-2';
                 item.title = `${res.name}: ${amount.toLocaleString()}`;
                 item.innerHTML = `
-                    <div class="flex items-center gap-1 min-w-0">
-                        <span class="text-sm shrink-0">${res.icon}</span>
-                        <span class="text-[10px] text-slate-400 truncate">${res.name}</span>
+                    <div class="flex items-center gap-1.5 min-w-0">
+                        <span class="text-base shrink-0">${res.icon}</span>
+                        <span class="text-xs text-slate-300 font-medium whitespace-nowrap">${res.name}</span>
                     </div>
-                    <div class="mt-1 text-sm font-bold text-slate-100 tabular-nums">${amount.toLocaleString()}</div>
+                    <div class="text-sm font-bold text-amber-300 tabular-nums">${amount.toLocaleString()}</div>
                 `;
                 resourceOverview.appendChild(item);
             });
+            const legacyTotal = Object.values(META_SHOP_CONFIG.resources || {})
+                .filter(resource => resource.element)
+                .reduce((count, resource) => count + ((typeof this.meta_getResourceCount === 'function') ? this.meta_getResourceCount(resource.id) : 0), 0);
+            if (legacyTotal > 0) {
+                const legacyBadge = document.createElement('div');
+                legacyBadge.className = 'col-span-2 rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-1 text-[11px] text-slate-400 flex justify-between';
+                legacyBadge.innerHTML = `<span>旧档元素符文（可优先抵扣）</span><span class="text-slate-200 font-mono">${legacyTotal}</span>`;
+                resourceOverview.appendChild(legacyBadge);
+            }
         }
         
         const shopRuneCount = document.getElementById('shop-rune-count');
@@ -931,10 +945,14 @@ export const shop_system = {
                 const level = metaUpgradeLevel(upgrade, currentData);
                 const isMax = level >= upgrade.maxLevel;
                 const cost = (typeof this.meta_calculateUpgradeCost === 'function') ? this.meta_calculateUpgradeCost(upgrade, level) : 0;
-                const resourceId = upgrade.cost.resourceId || 'rune_fragments';
+                const rawResourceId = upgrade.cost.resourceId || 'rune_fragments';
+                const rawPlayerHas = (typeof this.meta_getResourceCount === 'function') ? this.meta_getResourceCount(rawResourceId) : 0;
+                const useFragmentFallback = rawResourceId !== 'rune_fragments' && rawPlayerHas < cost;
+                const resourceId = useFragmentFallback ? 'rune_fragments' : rawResourceId;
+                const effectiveCost = useFragmentFallback ? Math.max(1, cost * 4) : cost;
                 const resDef = META_SHOP_CONFIG.resources[resourceId] || META_SHOP_CONFIG.resources.rune_fragments;
                 const playerHas = (typeof this.meta_getResourceCount === 'function') ? this.meta_getResourceCount(resourceId) : 0;
-                const canAfford = playerHas >= cost;
+                const canAfford = playerHas >= effectiveCost;
 
                 const card = document.createElement('div');
                 card.className = `shop-upgrade-card bg-slate-900/60 border ${isMax ? 'border-slate-700 opacity-80' : 'border-slate-700/50'} p-4 rounded-xl flex flex-col gap-3 relative overflow-hidden group`;
@@ -942,7 +960,7 @@ export const shop_system = {
                 const levelText = isTemporary
                     ? (level > 0 ? '已购' : '未购买')
                     : `${isMax ? '已满级' : '当前'} ${level}/${upgrade.maxLevel} 级`;
-                const previewState = { level, levelText, isMax, cost, resDef };
+                const previewState = { level, levelText, isMax, cost: effectiveCost, resDef };
                 const isDebugRelicPicker = upgrade.effect && upgrade.effect.type === 'debug_pick_any_relic';
                 const debugStartRelicIds = isDebugRelicPicker
                     ? (Array.isArray(this.saveData?.debugStartRelicIds)
@@ -1000,11 +1018,11 @@ export const shop_system = {
                 } else {
                     const costGroup = document.createElement('div');
                     costGroup.className = 'flex items-center gap-1';
-                    costGroup.innerHTML = `<span class="text-sm font-bold ${canAfford ? 'text-slate-200' : 'text-red-400'}">${cost.toLocaleString()} ${resDef.name}</span>`;
+                    costGroup.innerHTML = `<span class="text-sm font-bold ${canAfford ? 'text-slate-200' : 'text-red-400'}">${effectiveCost.toLocaleString()} ${resDef.name}</span>`;
                     
                     const buyBtn = document.createElement('button');
                     buyBtn.className = `px-4 py-1.5 rounded-lg text-xs font-bold transition-all ${canAfford ? 'bg-amber-500 hover:bg-amber-400 text-slate-900 shadow-lg shadow-amber-500/20' : 'bg-slate-800 text-slate-500 cursor-not-allowed'}`;
-                    const shortfall = Math.max(0, cost - playerHas);
+                    const shortfall = Math.max(0, effectiveCost - playerHas);
                     buyBtn.disabled = !canAfford;
                     buyBtn.setAttribute('aria-disabled', canAfford ? 'false' : 'true');
                     const availableAction = isDebugRelicPicker ? '选择'
@@ -1012,7 +1030,7 @@ export const shop_system = {
                     const action = canAfford ? availableAction : `还差 ${shortfall} ${resDef.name}`;
                     buyBtn.title = action;
                     buyBtn.setAttribute('aria-label', canAfford
-                        ? `${upgrade.name}，${action}，花费 ${cost} ${resDef.name}`
+                        ? `${upgrade.name}，${action}，花费 ${effectiveCost} ${resDef.name}`
                         : `${upgrade.name}，${action}`);
                     buyBtn.innerText = action;
                     buyBtn.onclick = (e) => {

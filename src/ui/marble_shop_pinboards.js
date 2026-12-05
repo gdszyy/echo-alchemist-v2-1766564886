@@ -2,7 +2,7 @@ import { MARBLE_SHOP_RARITIES, MARBLE_SHOP_RARITY_BY_ID, rollMarbleShopRarity } 
 import { MODULE_DEFS } from '../pinboard_modules.js';
 import * as pinboards from '../pinboard_collection.js';
 
-export const PINBOARD_SHOP_PRICE = Object.freeze({ pack: 24, cleaner: 12 });
+export const PINBOARD_SHOP_PRICE = Object.freeze({ pack: 15, cleaner: 8 });
 const PINBOARD_RARITIES = MARBLE_SHOP_RARITIES.map(tier => tier.id);
 
 function pinboardRarityName(rarity) {

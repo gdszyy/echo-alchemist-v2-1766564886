@@ -16,7 +16,8 @@
 const META_SHOP_CONFIG = {
     // 商店货币定义：每种元素类型的符文均可作为货币
     resources: {
-        rune_fragments: { id: 'rune_fragments', name: '符文碎片', icon: '🔮', color: '#a855f7' },
+        rune_fragments:  { id: 'rune_fragments',  name: '符文碎片', icon: '🔮', color: '#a855f7' },
+        alchemy_essence: { id: 'alchemy_essence', name: '炼金精华', icon: '✨', color: '#fbbf24' },
         rune_pyro:      { id: 'rune_pyro',      name: '火焰符文', icon: '🔥', color: '#ef4444', element: 'pyro' },
         rune_cryo:      { id: 'rune_cryo',      name: '冰霜符文', icon: '❄️', color: '#60a5fa', element: 'cryo' },
         rune_lightning: { id: 'rune_lightning', name: '闪电符文', icon: '⚡',    color: '#facc15', element: 'lightning' },
@@ -529,7 +530,7 @@ const CONFIG = {
         // [v9 里程碑1] 平滑前 8 回合普通敌人血量上限，消除 R4→R5 10 倍断崖。
         // Boss 与试炼场显式模板不经过该表。
         openingEnemyHpCaps: {
-            1: 4,
+            1: 3,
             2: 7,
             3: 11,
             4: 16,
