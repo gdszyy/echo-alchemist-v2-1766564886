@@ -107,14 +107,23 @@ export function label(g, text, x, y, color = UI.textSub, o = {}) {
     g.font = `${o.size || 12}px sans-serif`;
     g.textAlign = o.align || 'left';
     g.textBaseline = o.baseline || 'top';
+    let drawn = String(text ?? '');
+    if (o.maxWidth && o.maxWidth > 0 && g.measureText(drawn).width > o.maxWidth) {
+        const ell = '…';
+        const ellW = g.measureText(ell).width;
+        while (drawn.length > 0 && g.measureText(drawn).width + ellW > o.maxWidth) {
+            drawn = drawn.slice(0, -1);
+        }
+        drawn += ell;
+    }
     if (o.outline) {
         g.strokeStyle = INK;
         g.lineWidth = 2;
-        g.strokeText(text, x | 0, y | 0);
+        g.strokeText(drawn, x | 0, y | 0);
     }
     g.fillStyle = color;
-    g.fillText(text, x | 0, y | 0);
-    const w = g.measureText(text).width;
+    g.fillText(drawn, x | 0, y | 0);
+    const w = g.measureText(drawn).width;
     g.restore();
     return w;
 }

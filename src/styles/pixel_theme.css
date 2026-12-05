@@ -502,3 +502,94 @@ html.art-pixel body #tutorial-highlight {
 html.art-pixel #emplacement-inspection nav button:not(.load-return) { border: 1px solid #697875 !important; border-image: none !important; background: #19272d !important; }
 #emplacement-inspection .load-return { margin-left: auto; }
 #emplacement-inspection :focus-visible { outline: 2px solid #b7dcbf; outline-offset: 1px; }
+
+/* =====================================================================
+ * [v9 里程碑3] 视觉统一、全局暗色滚动条、高对比度工坊按钮与图鉴横向分类
+ * ===================================================================== */
+
+/* 1. 全站暗色像素滚动条：根治结算页/工坊/图鉴/商人/暂停页刺眼亮白原生条 */
+html.art-pixel *,
+.custom-scrollbar {
+    scrollbar-width: thin;
+    scrollbar-color: #475569 #0b1120;
+}
+html.art-pixel *::-webkit-scrollbar,
+.custom-scrollbar::-webkit-scrollbar {
+    width: 7px;
+    height: 7px;
+}
+html.art-pixel *::-webkit-scrollbar-track,
+.custom-scrollbar::-webkit-scrollbar-track {
+    background: #0b1120;
+    border-left: 1px solid #1e293b;
+}
+html.art-pixel *::-webkit-scrollbar-thumb,
+.custom-scrollbar::-webkit-scrollbar-thumb {
+    background: #475569;
+    border: 1px solid #0b1120;
+}
+html.art-pixel *::-webkit-scrollbar-thumb:hover,
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+    background: #d97706;
+}
+
+/* 2. 首页主 CTA 按钮统一暖金像素鎏金风格（替换违和的扁平靛蓝矩形） */
+html.art-pixel #meta-start-button {
+    background: linear-gradient(180deg, #b45309 0%, #78350f 100%) !important;
+    border: 2px solid #fbbf24 !important;
+    box-shadow: 0 4px 0 #451a03, 0 0 24px rgba(251, 191, 36, 0.25) !important;
+}
+html.art-pixel #meta-start-button:hover {
+    background: linear-gradient(180deg, #d97706 0%, #92400e 100%) !important;
+    border-color: #fde68a !important;
+}
+html.art-pixel #meta-start-label {
+    color: #fffbeb !important;
+}
+html.art-pixel #meta-start-hint {
+    color: #fde68a !important;
+}
+
+/* 3. 工坊商店高对比度选中 Tab 与购买按钮（修复暗字压暗底看不清） */
+html.art-pixel #shop-category-tabs button.bg-amber-500,
+html.art-pixel #shop-items-container button.bg-amber-500 {
+    background: #b45309 !important;
+    color: #fffbeb !important;
+    border: 2px solid #fbbf24 !important;
+}
+html.art-pixel #shop-category-tabs button:not(.bg-amber-500) {
+    color: #cbd5e1 !important;
+}
+
+/* 4. 真理之书（图鉴）窄容器改为顶部横向分类栏，消灭 1 字 1 行竖排断字 */
+#phase-truth-book .truth-book-body {
+    flex-direction: column !important;
+    gap: 12px !important;
+}
+#phase-truth-book .truth-sidebar {
+    width: 100% !important;
+    max-height: 36% !important;
+    padding-right: 4px !important;
+    flex-shrink: 0 !important;
+}
+#phase-truth-book #truth-category-tabs {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 6px !important;
+}
+#phase-truth-book #truth-category-tabs button {
+    width: auto !important;
+    flex: 0 0 auto !important;
+    white-space: nowrap !important;
+    padding: 6px 10px !important;
+    writing-mode: horizontal-tb !important;
+}
+
+/* 5. 窄屏下展开 #info-drawer 时停靠在底部 134px 炮台上方，确保不遮挡炮台与技能槽 */
+body:not(.pc-mode) #info-drawer:not(.translate-y-full) {
+    bottom: 134px !important;
+    height: 40% !important;
+    max-height: 40% !important;
+    border-bottom: 1px solid #475569 !important;
+    box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.55) !important;
+}

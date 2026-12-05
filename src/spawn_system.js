@@ -1159,6 +1159,23 @@ export const spawn_system = {
         }
         this.scoreMultiplier = parseFloat((this.scoreMultiplier + 0.2).toFixed(1));
         this.ui_updateMultiplierUI();
+
+        // [v9 里程碑3] 接入分级打击顿帧（带 180ms 节流，防止多连射卡顿）与递进连击音高
+        const nowMs = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+        if (!this._lastKillHitStopAt || nowMs - this._lastKillHitStopAt >= 180) {
+            this._lastKillHitStopAt = nowMs;
+            const hitCfg = CONFIG.gameplay || {};
+            const frames = tier === 'boss' ? 5 : (tier === 'elite' ? 3 : 2);
+            this.slowMotionTimer = Math.max(this.slowMotionTimer || 0, frames);
+            this.timeScale = Math.min(this.timeScale || 1, hitCfg.hitStopScale || 0.08);
+            if (typeof this.triggerScreenShake === 'function') {
+                this.triggerScreenShake(tier === 'boss' ? 12 : (tier === 'elite' ? 7 : 4));
+            }
+        }
+        if (audio && typeof audio.playTone === 'function' && this.scoreMultiplier > 1.0) {
+            const comboStep = Math.min(8, Math.round((this.scoreMultiplier - 1) * 5));
+            audio.playTone(520 + comboStep * 55, 'triangle', 0.045, 0.055);
+        }
     },
 
     /**

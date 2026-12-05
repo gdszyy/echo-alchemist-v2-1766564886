@@ -225,17 +225,22 @@ export const hud_system = {
      * @method updateMultiplierUI
      * @description 更新分数乘数 UI。
      */
-    ui_updateMultiplierUI() { 
-        const el = document.getElementById('multiplier-val'); 
-        if (!el) return; // 元素已被移除（技能充能系统替代了 combo 显示）
-        el.innerText = `x${this.scoreMultiplier.toFixed(1)}`;  // [Mixin 正常用法：读取 Game 实例状态]
-        const container = document.getElementById('multiplier-display'); 
-        if (!container) return;
-        container.classList.remove('opacity-0'); 
-        container.classList.add('opacity-100'); 
-        el.classList.remove('pop-anim'); 
-        void el.offsetWidth; 
-        el.classList.add('pop-anim'); 
+    ui_updateMultiplierUI() {
+        const el = document.getElementById('multiplier-val');
+        const container = document.getElementById('multiplier-display');
+        if (!el || !container) return;
+        const mult = Number(this.scoreMultiplier) || 1;
+        if (mult <= 1.01) {
+            container.classList.add('opacity-0');
+            container.classList.remove('opacity-100');
+            return;
+        }
+        el.innerText = `连击 ×${mult.toFixed(1)}`;
+        container.classList.remove('opacity-0');
+        container.classList.add('opacity-100');
+        el.classList.remove('pop-anim');
+        void el.offsetWidth;
+        el.classList.add('pop-anim');
     },
 
 

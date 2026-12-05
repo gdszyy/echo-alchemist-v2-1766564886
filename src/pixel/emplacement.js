@@ -26,23 +26,41 @@ function rivet(g, x, y) {
     rect(g, x, y, 1, 1, B[6]);
 }
 
+function fitText(g, text, maxW) {
+    const str = String(text ?? '');
+    if (!maxW || maxW <= 0 || g.measureText(str).width <= maxW) return str;
+    const ell = '…';
+    const ellW = g.measureText(ell).width;
+    if (ellW >= maxW) return '';
+    let out = str;
+    while (out.length > 0 && g.measureText(out).width + ellW > maxW) {
+        out = out.slice(0, -1);
+    }
+    return out + ell;
+}
+
 function gaugeLine(g, value, x, y, width, color, size) {
+    // [v9 里程碑3] 改用 measureText 精确截断，严禁用 fillText 第 4 参横向压扁汉字成乱码
     g.save();
     g.font = `bold ${size}px sans-serif`;
     g.fillStyle = color;
     g.textBaseline = 'top';
-    g.fillText(value, x, y, width);
+    g.fillText(fitText(g, value, width), x, y);
     g.restore();
 }
 
 function shotGauge(g, x, y, w, shot, idle) {
-    if (!shot) { label(g,idle,x,y+2,UI.textSub); return; }
+    if (!shot) { label(g, idle, x, y + 2, UI.textSub, { maxWidth: w }); return; }
     const entry = shot.entries.find(e => e.key === shot.appearance.kind) || shot.entries[0];
     const tint = RAMPS[ATTRIBUTE_STYLE[shot.appearance.kind]?.ramp || 'slate'].at(-2);
-    gaugeLine(g,shot.compact.stats,x,y,w,UI.textMain,w >= 50 ? 12 : 10);
+    // 窄槽（如炮口右侧 curW≈35~48px）自动切换精简格式「9×3」防挤压，宽槽显示完整文案
+    const compactStats = w < 52
+        ? String(shot.compact.stats || '').replace(/伤\s*·\s*/g, '×').replace(/击$/g, '')
+        : shot.compact.stats;
+    gaugeLine(g, compactStats, x, y, w, UI.textMain, w >= 50 ? 11 : 10);
     const glyph = w >= 57 && entry ? 10 : 0;
-    if (glyph) img(g,getAttributeIcon(entry.key),x,y+13);
-    gaugeLine(g,shot.compact.trait,x+glyph,y+13,w-glyph,tint,9);
+    if (glyph) img(g, getAttributeIcon(entry.key), x, y + 13);
+    gaugeLine(g, shot.compact.trait, x + glyph, y + 13, Math.max(12, w - glyph), tint, 9);
 }
 
 export function skillDockStart(width) { return Math.round(width*0.735); }
@@ -96,9 +114,9 @@ export function paintEmplacement(g, game, bx, by) {
     const waiting=cycle && cycle.progress<.8 ? (cycle.fromCore ? cycle.waiting : cycle.progress<.36 ? cycle.incoming : null) : load.next;
     const chambered=cycle && cycle.progress<.86 ? (cycle.progress<.24 ? cycle.outgoing : null) : load.current;
     const shown = load.live || chambered;
-    const stateLabel = cycle ? '换弹中' : load.live ? '飞行中' : load.state;
-    const burst = shown?.count > 1 ? ` · 连${shown.count}` : '';
-    gaugeLine(g,stateLabel+burst,rightX,currentY-15,curW,B[6],10);
+    const stateLabel = cycle ? '换弹' : load.live ? '飞行' : load.state;
+    const burst = (curW >= 54 && shown?.count > 1) ? `·连${shown.count}` : '';
+    gaugeLine(g, stateLabel + burst, rightX, currentY - 14, curW, B[6], 10);
     shotGauge(g,nextX,nextY,nextW,load.live ? load.current : waiting,cycle?'送弹':load.current?'无候弹':'空');
     shotGauge(g,rightX,currentY,curW,shown,cycle?'开膛':'空膛');
     const canCycle=canCycleCombatAmmo(game);

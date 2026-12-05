@@ -50,13 +50,15 @@ function buildPeg(type, rad, level, state) {
                 const lo = state === 'cool' ? 0 : Math.max(1, Math.floor(n * 0.3));
                 col = (x + y) < -rad * 0.3 ? T[hi] : (x + y > rad * 0.4 ? T[lo] : T[mid]);
             } else if (edge) {
-                col = (x + y) < 0 ? S[state === 'lit' ? 9 : 7] : S[3];
+                // [v9 里程碑3] 提亮普通钉边缘与盘面高光，不再融进暗色石砖背景
+                col = (x + y) < 0 ? (state === 'lit' ? '#ffffff' : (S[9] || '#e2e8f0')) : (S[5] || '#64748b');
             } else {
-                col = (x + y) < 0 ? S[6] : S[4];
+                col = (x + y) < 0 ? (S[8] || '#cbd5e1') : (S[6] || '#94a3b8');
             }
             r.set(c + x, c + y, col);
         }
     }
+    if (!round && !typed && state !== 'cool') r.set(c - Math.max(1, rad >> 1), c - Math.max(1, rad >> 1), '#f8fafc');
     if (state === 'lit') r.set(c, c, '#ffffff');
     if (level >= 2) r.set(c, c - rad - 1 >= 0 ? c - rad : 0, RAMPS.brass[6]);
     if (level >= 3) { r.set(c - rad, c, RAMPS.brass[6]); r.set(c + rad, c, RAMPS.brass[6]); }
@@ -75,7 +77,7 @@ export function pxDrawPeg(ctx, peg, baseRadius) {
     if (peg.shape === 'barrier') return false;
     const p = toBuf(ctx, peg.pos.x, peg.pos.y);
     const lit = peg.lit && peg.litTimer > 0;
-    const rad = Math.max(2, Math.round(baseRadius * p.s * (lit ? 1.25 : 1)));
+    const rad = Math.max(4, Math.round(baseRadius * p.s * (lit ? 1.28 : 1.12)));
     const state = lit ? 'lit' : ((peg.cooldownTimer > 0 || peg.frozenTurns > 0) ? 'cool' : 'idle');
     const type = peg.type || 'normal';
     const img = cached(`peg|${type}|${rad}|${peg.level || 1}|${state}`, () => buildPeg(type, rad, peg.level || 1, state));
