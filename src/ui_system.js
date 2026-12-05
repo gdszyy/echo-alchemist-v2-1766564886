@@ -2190,6 +2190,12 @@ ${workshopQueuedMetrics(this, selectedAmmo)}`
     ui_updateUI() {
         // [BUGFIX] 使用 _isRuneLauncherOpen() 兼容 PC 模式和移动端模式
         const runeLauncherEl = document.getElementById('phase-rune-launcher');
+        // [v9.1 修复] 窄屏从 PC 切回移动视口时，若符文台已标记 hidden-phase 且无有效暂停租约，强制清理残留 display:flex，防止遮挡 #phase-combat 与顶部情报条
+        if (runeLauncherEl && !document.body.classList.contains('pc-mode')
+            && runeLauncherEl.classList.contains('hidden-phase') && this._runeLauncherPauseToken == null) {
+            runeLauncherEl.style.display = 'none';
+            runeLauncherEl.style.pointerEvents = 'none';
+        }
         let launcherVisible = this._isRuneLauncherOpen ? this._isRuneLauncherOpen()
             : (runeLauncherEl && runeLauncherEl.style.display !== 'none');
         const terminalPhase = ['meta', 'shop', 'truth_book', 'gameover'].includes(this.phase);
@@ -2242,6 +2248,9 @@ ${workshopQueuedMetrics(this, selectedAmmo)}`
             this.ui_updateRunShopScheduleUI();
         }
         this.ui_updateCombatStatusPanel(true);
+        if (typeof this.ui_updateChapterIntel === 'function') {
+            this.ui_updateChapterIntel();
+        }
         if (this.phase !== 'combat') {
             this.ui_resetCombatPhaseHud({ preserveStatusPanel: this.phase === 'training' });
         } else {

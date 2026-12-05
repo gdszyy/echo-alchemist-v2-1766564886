@@ -664,10 +664,13 @@ dialog.ammo-fusion-sheet header button {
     min-height: 42px;
     font-size: 13px;
 }
+html.art-pixel.px-kit-ready dialog.ammo-fusion-sheet header button[data-fusion="cancel"]:not(.px-hotspot):not(.tab-btn):not(.relic-card),
 dialog.ammo-fusion-sheet header button[data-fusion="cancel"] {
+    border-image: none !important;
     background: #1e293b !important;
+    background-image: none !important;
     color: #e2e8f0 !important;
-    border: 1px solid rgba(148, 163, 184, 0.45) !important;
+    border: 1px solid rgba(148, 163, 184, 0.5) !important;
     border-radius: 8px !important;
     padding: 0 12px !important;
 }
@@ -684,7 +687,7 @@ dialog.ammo-fusion-sheet footer button {
     border-radius: 8px !important;
     font-weight: 800 !important;
 }
-html.art-pixel dialog.ammo-fusion-sheet footer button[data-fusion="trial"],
+html.art-pixel.px-kit-ready dialog.ammo-fusion-sheet footer button[data-fusion="trial"]:not(.px-hotspot):not(.tab-btn):not(.relic-card),
 dialog.ammo-fusion-sheet footer button[data-fusion="trial"] {
     border-image: none !important;
     background: #1e293b !important;
@@ -692,13 +695,13 @@ dialog.ammo-fusion-sheet footer button[data-fusion="trial"] {
     color: #f8fafc !important;
     border: 1px solid rgba(148, 163, 184, 0.55) !important;
 }
-html.art-pixel dialog.ammo-fusion-sheet footer button[data-fusion="confirm"],
+html.art-pixel.px-kit-ready dialog.ammo-fusion-sheet footer button[data-fusion="confirm"]:not(.px-hotspot):not(.tab-btn):not(.relic-card),
 dialog.ammo-fusion-sheet footer button[data-fusion="confirm"] {
     border-image: none !important;
     background: #f59e0b !important;
     background-image: none !important;
     color: #0f172a !important;
-    border: 1px solid #fde68a !important;
+    border: 2px solid #fde68a !important;
     text-shadow: none !important;
 }
 dialog.ammo-fusion-sheet footer button:disabled {
