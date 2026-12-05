@@ -267,8 +267,8 @@ function setDeepValue(obj, path, value, type) {
 const CONFIG = {
     /** 调试日志总开关：玩家设备应保持 false，避免 console.* 在热路径产生开销 */
     debug: false,
-    /** 局外商店测试工具默认显示；设置 localStorage.echo_debug_shop = '0' 可临时关闭 */
-    debugShopDefaultEnabled: true,
+    /** 局外商店测试工具默认关闭；设置 localStorage.echo_debug_shop = '1' 或 ?dev=1 可临时开启 */
+    debugShopDefaultEnabled: false,
     /** 颜色配置 (保持不变) */
     ui: {
         damageStats: {
@@ -526,13 +526,17 @@ const CONFIG = {
         // [修改] 提高基础血量，降低线性斜率，依靠指数在后期发力
         enemyBaseHp: 5,        // [难度调低] 原 6 -> 进一步降低基础血量
         enemyHpPerRound: 4,    // [难度调低] 原 5 -> 进一步降低线性斜率，减少每回合血量增加值
-        // 新局前四轮的最终普通敌人血量上限。生成、导演和精英判定全部结束后统一收口；
-        // Boss 与试炼场显式模板不经过该表。R5 起恢复正式难度曲线。
+        // [v9 里程碑1] 平滑前 8 回合普通敌人血量上限，消除 R4→R5 10 倍断崖。
+        // Boss 与试炼场显式模板不经过该表。
         openingEnemyHpCaps: {
-            1: 1,
-            2: 2,
-            3: 3,
-            4: 4,
+            1: 4,
+            2: 7,
+            3: 11,
+            4: 16,
+            5: 22,
+            6: 29,
+            7: 37,
+            8: 46,
         },
         // [新增] 指数膨胀系数，1.12 表示每回合血量额外膨胀 12%
         hpExponent: 1.08,      // [难度调低] 原 1.10 -> 进一步降低指数膨胀，减少后期血量增速
@@ -553,8 +557,8 @@ const CONFIG = {
         // 伤害系数
         cloneSpawnRate: 0.2, // "分身"词缀触发概率
         shieldDmgReduct: 0.5, // "护盾"词缀受到的伤害倍率 (0.8 = 减伤20%)
-        unusedAmmoScoreMult: 1.5,   // 剩余每颗子弹让分数乘多少 (当前是 *2)
-        nextRoundDifficultyMult: 5, // 触发此机制后，下一轮敌人血量乘多少
+        unusedAmmoScoreMult: 1.5,   // 剩余每颗子弹让分数乘多少
+        nextRoundDifficultyMult: 1.0, // [v9] 取消清屏惩罚性的下回合血量翻倍
         cryoAmount:1,
         pyroAmount:0.5,
         lightningTempIncrease:1,
@@ -573,7 +577,7 @@ const CONFIG = {
             radiantAegisEliteCapPct: 0.05,    // 精英半强度满层阈值：最大生命 5%
             radiantAegisSpreadRangeCells: 1,  // 满层后再次获取护盾时，给周围一格敌人 +1 护盾层
             hasteActions: 2,        // 极速行动次数
-            regenPercent: 0.2,      // 再生回血百分比
+            regenPercent: 0.03,     // [v9] 再生回血百分比（由 0.20 下调至 0.03，防自愈超输出）
             cloneChanceHit: 0.2,    // 受击分身概率
             cloneChanceTurn: 0.5,   // 回合开始分身概率
             berserkChanceMult: 0.5, // 狂暴概率系数 (Temp * 0.5)
@@ -589,7 +593,7 @@ const CONFIG = {
             overloadStepPct: 0.20,         // 过量反应炉：每累积 20% 最大生命伤害 +1 行动/移动
             overloadMaxBonus: 3,           // 过量反应炉：每回合最多额外行动/移动次数
             lowDamageImmunePct: 0.05,      // 低伤免疫：低于最大生命 5% 的单次最终伤害无效
-            livingArmorPct: 0.10,          // 活体护甲：护甲生命 = 来源最大生命 10%
+            livingArmorPct: 0.03,          // [v9] 活体护甲：护甲生命 = 来源最大生命 3%（原 10%）
             armorSporeStackPct: 0.50,      // 护甲孢子：已有活体护甲时按 50% 数值叠加
             siegeBreakerDamageMult: 2,     // 撞城者：防线伤害倍率
             deflectShellNormalRotateAmp: 0.85, // 偏折壳：反弹法线最大旋转弧度
@@ -643,14 +647,14 @@ const CONFIG = {
         // =========================================
         // Boss 系统配置
         // =========================================
-        /** Boss 出现回合配置 */
+        /** Boss 出现回合配置（v9：4 章节 × 5 回合 = 20 回合标准局，后续无尽每 5 回合一位） */
         bossRounds: {
             firstBoss: 5,             // 第一个 Boss 固定在 Round 5
-            fixedInterval: 14,        // 正式局后续 Boss 固定间隔
-            healthCurveInterval: 7,   // 每个首领阶段推进七轮原血量曲线
-            schedule: [5, 19, 33, 47, 61, 75, 89, 103], // 8 位 Boss 的首轮固定日程
-            intervalMin: 14,          // 兼容旧消费端：正式间隔已固定为 14
-            intervalMax: 14,          // 兼容旧消费端：正式间隔已固定为 14
+            fixedInterval: 5,         // 标准局每章第 5 回合首领战
+            healthCurveInterval: 5,   // 每个首领阶段推进 5 轮血量曲线
+            schedule: [5, 10, 15, 20, 25, 30, 35, 40], // 8 位 Boss 的紧凑章节日程
+            intervalMin: 5,
+            intervalMax: 5,
             // 延期字段仅为旧档/旧调用兼容保留。固定日程模式下 extraDelay 不生效。
             // 快速击杀（≤ 2 回合）：延期 2 回合；中速（3 回合）：延期 1 回合；慢速（≥ 4 回合）：不延期
             delayFastKillThreshold: 2,  // 快速击杀阈值（回合数）
@@ -666,9 +670,9 @@ const CONFIG = {
             dynamicWeight: 0.6,          // 动态血量权重（增加每回合伤害占比）
             miniBossKillRounds: 2.5,     // Mini-Boss 期望击杀回合数
             bigBossKillRounds: 4.0,      // 大 Boss 期望击杀回合数
-            floorMultiplier: 0.7,        // 保底：模板血量的 70%（后期稳定值）
-            miniBossMult: 12,            // Mini-Boss 血量倍率 (减少 Boss 血量)
-            bigBossMult: 28,             // 大 Boss 血量倍率 (减少 Boss 血量)
+            floorMultiplier: 0.65,       // 保底：模板血量的 65%（后期稳定值）
+            miniBossMult: 8,             // [v9] Mini-Boss 血量倍率（匹配 20 回合节奏）
+            bigBossMult: 16,             // [v9] 大 Boss 血量倍率（匹配 20 回合节奏）
             // ── 前期保护参数（Early-Game Protection）──
             // 越早期的 Boss，动态权重越高（更贴近玩家实时战力），模板权重越低
             // 线性插值区间：[earlyRound, lateRound]
@@ -681,7 +685,7 @@ const CONFIG = {
             // ── Boss 倍率梯度调整（Mult Gradient）──
             // 前期区间内，根据玩家实时战力动态缩放 bossMult，使前几个 Boss 血量更贴近玩家实际战力
             // 缩放比值下限：即使玩家战力极弱， bossMult 也不低于原始倍率的该比例
-            bossMultGradientMin: 0.5     // Boss 倍率梯度下限（即最少为原始倍率的 50%）
+            bossMultGradientMin: 0.25    // [v9] Boss 倍率梯度下限（由 0.5 下调至 0.25，真正保护低战力）
         },
 
         /** 8 个 Boss 专属配置 */
@@ -768,9 +772,8 @@ const CONFIG = {
                 isBigBoss: true,
                 affixes: ['regen', 'healer', 'livingArmor', 'armorSpore'],
                 vulnerability: { attrs: ['pyro', 'venom'], label: '孢甲净化', mode: 'damage', damageRatio: 0.12 },
-                regenPercentBonus: 0.2,   // 额外再生百分比
                 berserkedHealerRange: 0,   // 狂暴后停止治疗其他敌人（放弃治疗他人）
-                berserkedSelfRegenMult: 3.0, // 狂暴后自身回血速度倍率（集中治疗自身）
+                berserkedSelfRegenMult: 1.5, // [v9] 狂暴后自身回血倍率封顶 1.5x（原 3.0x）
                 sporeBloomMax: 18,
                 sporeBloomBaseGain: 1,
                 sporeBloomPerVassal: 1,
@@ -1010,20 +1013,20 @@ const CONFIG = {
         runShopInterval: 0,            // 旧版固定周期入口已停用，由随机到访日程控制
         runShopOfferAfterBoss: false,  // 旧版 Boss 后强制入口已停用
         runShopMinFragmentsToOffer: 0, // 随机到访不再要求玩家预先持有碎片
-        runShopSkipRelicBonus: 12,     // 放弃遗物时补偿的局内碎片，避免空手进入商店
-        runShopRefreshCost: 10,        // 刷新一次商店消耗碎片
+        runShopSkipRelicBonus: 18,     // [v9] 放弃遗物补偿局内碎片（原 12）
+        runShopRefreshCost: 5,         // [v9] 刷新商店消耗碎片（原 10）
         runShopItemsPerOffer: 5,       // 每次刷新提供的商品数
         runShopRunesRatio: 0.6,        // 商品中符文占比
-        runShopMixedMarblePackPrice: 18, // 杂色三珠包在付款时确定原料，按回合与领奖顺序加工
+        runShopMixedMarblePackPrice: 12, // [v9] 杂色三珠包价格（原 18）
         runResourcePackFragments: 48,  // 兼容旧资源包；普通弹珠倾向遗物按半包发局内碎片
-        runShopEndOfRunFragmentSettle: 0.3, // 局结束时未消费碎片转换为 saveData 的比例
-        enemyDropFragmentChance: 0.30, // 普通敌人击杀掉落碎片基础概率
+        runShopEndOfRunFragmentSettle: 1.0, // [v9] 局末未消费碎片 100% 结转（原 30%）
+        enemyDropFragmentChance: 0.75, // [v9] 普通敌人击杀掉落碎片概率（原 30%）
         enemyDropFragmentBaseAmount: 1,
-        enemyDropFragmentRoundBonus: 0.02, // 每回合 +2% 慢爬升
-        enemyDropFragmentChanceCap: 0.55,  // 普通敌人掉落概率上限
-        eliteFragmentDrop: 3,           // 精英敌人击杀掉落（80% 概率）
-        eliteFragmentDropChance: 0.80,
-        bossFragmentDrop: 8,            // Boss 击杀必掉
+        enemyDropFragmentRoundBonus: 0.01, // 每回合 +1%
+        enemyDropFragmentChanceCap: 0.95,  // 普通敌人掉落概率上限
+        eliteFragmentDrop: 8,           // [v9] 精英敌人击杀必掉 8 碎片（原 3）
+        eliteFragmentDropChance: 1.0,
+        bossFragmentDrop: 25,           // [v9] Boss 击杀必掉 25 碎片（原 8）
         maxSkillPoints: 3,  // 技能点上限
         maxEquippedSkills: 4,  // [技能装配] 战斗技能栏可同时装备的技能上限（受 2×2 布局约束）
         skillChargeFirstShotBonus: 0,   // 局外雷光充能按已购等级重放

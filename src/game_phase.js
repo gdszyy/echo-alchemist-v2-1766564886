@@ -1715,6 +1715,13 @@ phase_gathering_getRandomPegType() {
                 this.dragStart = calcCombatLauncherGeometry(this.width, this.height).muzzle;
                 this.dragCurrent = pos;
                 this.ui.closeDrawer();
+            } else if (!this._roundStartBannerActive && !this._inWallClearLotteryActive) {
+                // [v9] 消除静默拦截：起手被阻断时给出简洁原因（直接调用模块导入的 showToast）
+                const reason = this.isEnemyTurn ? '敌军行动中，请稍候'
+                    : (this.projectiles?.length || this.burstQueue?.length || this._continuousLaserFiring) ? '弹药飞行中'
+                    : !(this.ammoQueue?.length > 0) ? '当前弹匣已空'
+                    : null;
+                if (reason) showToast(reason, 'aim-block');
             }
         }
         else if (this.phase === 'gathering') {
@@ -2075,49 +2082,38 @@ phase_gathering_getRandomPegType() {
         if (this._inWallClearTriggered) return;
         if (this.gameOver) return;
         if (this.phase !== 'combat') return;
-        // 已经处于敌人回合（例如手动调试触发），不再覆盖流程
         if (this.isEnemyTurn) return;
         this._inWallClearTriggered = true;
-        // 与 perfect-clear-upgrade 互斥：避免后者在同一帧再次升级 ammoQueue
         this._chargeUpgradeApplied = true;
 
+        // [v9] 翻转奖励函数：完美清场不再清空弹匣或刷 3 行精英援军，而是给予正面激励！
         const remaining = Array.isArray(this.ammoQueue) ? this.ammoQueue.length : 0;
-        // 抽奖输入：优先使用当前剩余 ammoQueue；若为空（极少数发完才清场），退化到上一回合实际发射的快照
-        let snapshot = (Array.isArray(this.ammoQueue) && this.ammoQueue.length > 0)
-            ? this.ammoQueue.map(r => ({ ...r }))
-            : (Array.isArray(this._lastFiredAmmoSnapshot) ? this._lastFiredAmmoSnapshot.map(r => ({ ...r })) : []);
+        const maxSp = CONFIG.gameplay?.maxSkillPoints || 3;
+        const bonusFragments = 5 + Math.min(remaining, 3) * 2;
+        if (typeof this.skillPoints === 'number') {
+            this.skillPoints = Math.min(maxSp, this.skillPoints + 1);
+            if (typeof this.ui_updateSkillBar === 'function') this.ui_updateSkillBar();
+        }
+        this.runFragments = (this.runFragments || 0) + bonusFragments;
+        if (typeof this.ui_updateRunFragments === 'function') this.ui_updateRunFragments();
 
-        // 1. 清空场上所有飞行子弹（projectiles / sonSwords / burstQueue 等）
+        // 清空飞行中的残留子弹，但保留至少 1 发未用弹药进下回合，不清空玩家成果
         if (typeof this.data_clearProjectiles === 'function') {
             this.data_clearProjectiles();
         }
-        // 2. 清空 ammoQueue：让 playerTurnFinished 自然成立，但抽奖标志会阻断敌人回合启动
-        recordAmmo(this, 'clear', 'in-wall-clear-lottery', 'reward', snapshot);
+        if (remaining > 0) {
+            this._carryOverAmmo = [this.ammoQueue[0]];
+        }
+        // 本回合敌军已清光，清空当前队列让回合顺滑进入奖励结算（不刷惩罚精英）
+        recordAmmo(this, 'clear', 'perfect-clear-reward', 'reward', this.ammoQueue);
         this.ammoQueue = [];
         if (typeof this.ui_updateAmmoUI === 'function') this.ui_updateAmmoUI();
         if (typeof this.ui_renderRecipeHUD === 'function') this.ui_renderRecipeHUD();
 
-        // 3. 标记抽奖暂停，开始老虎机
-        this._inWallClearLotteryActive = true;
-        showToast(`🎰 围墙清空！剩余 ${remaining} 发弹药 → 抽奖加成 +${remaining}`);
-
-        const finishLottery = () => {
-            // 4. 抽奖结束 → 刷新至少 3 排带 jump+haste 的精英援军
-            if (typeof this.spawn_spawnEliteJumperRows === 'function') {
-                this.spawn_spawnEliteJumperRows(3);
-                showToast("⚡ 精英援军入场：跳跃 + 极速！");
-                if (audio && typeof audio.playPowerup === 'function') audio.playPowerup();
-            }
-            // 5. 解除暂停，下一帧 phase_combat_update 会自动进入敌人回合
-            this._inWallClearLotteryActive = false;
-        };
-
-        if (typeof this.sys_runInWallClearLottery === 'function' && snapshot.length > 0) {
-            this.sys_runInWallClearLottery(snapshot, remaining, finishLottery);
-        } else {
-            // 无可抽奖子弹：跳过抽奖动画，直接刷援军并解除暂停
-            finishLottery();
-        }
+        if (typeof this.triggerScreenShake === 'function') this.triggerScreenShake(8);
+        if (audio && typeof audio.playPowerup === 'function') audio.playPowerup();
+        showToast(`✨ 完美清场！+1 SP · +${bonusFragments} 局内碎片`);
+        this._inWallClearLotteryActive = false;
     },
 
 /**
@@ -2278,15 +2274,10 @@ phase_gathering_getRandomPegType() {
             // 延迟到回合切换后生成 Boss，确保 round++ 已执行
             this._pendingBossSpawn = { bossId, isBigBoss: bossCheck.isBigBoss };
         } else {
-            // 普通回合：生成敌人行
+            // 普通回合：生成敌人行（[v9] 移除清屏反扑强制 3 行惩罚，清场后平滑刷新 2 行）
             const rowCountCurrent = uniqueRows.size;
             let spawnCount = 1;
-            if (rowCountCurrent < 4) spawnCount = 3;
-            // [清屏奖励] 上一回合完成清屏，本回合至少推进 3 行敌人
-            if (this._prevRoundCleared && spawnCount < 3) {
-                spawnCount = 3;
-                showToast('⚔️ 清屏反扑：敌军至少推进 3 行');
-            }
+            if (rowCountCurrent < 3) spawnCount = 2;
             // [Feature 2: 围墙非空保证] 本回合清屏 → 下回合若全部从画面外滑入，将出现"围墙范围内
             // 短暂无敌人"的空窗（玩家若仍持有子弹会立刻被 perfect-clear-upgrade 再次结算）。
             // 因此清屏后第一行直接生成在网格顶部（IN-WALL），其余行保留画面外入场演出。
@@ -2416,10 +2407,11 @@ phase_gathering_getRandomPegType() {
         if (this.emergencyCooldown > 0) this.emergencyCooldown--;
         // [tsk-f35c6d10] 移除旧的小 Toast 回合提示，改由 sys_showRoundStartBanner 提供更醒目的大字居中提示
 
-        // [爽游模式] 新手教程局：第 5 回合结算后触发胜利
-        if (this._isTutorialRun && this.round > 5) {
+        // [v9] 废除第 5 回合无条件假通关：必须真正击杀第 5 回合首领（场上无存活 Boss）才算完成新手试炼！
+        const hasAliveBoss = (this.enemies || []).some(e => e && e.type === 'boss' && e.active && !e.isDead && e.hp > 0);
+        if (this._isTutorialRun && this.round > 5 && !hasAliveBoss && (this._bossSpawnCount || 0) > 0) {
             this.gameOver = true;
-            this._isTutorialRunCleared = true; // 标记为胜利结局
+            this._isTutorialRunCleared = true; // 仅在击杀 R5 真首领后标记胜利
             if (typeof this.sys_invalidateRunLifecycle === 'function') this.sys_invalidateRunLifecycle('gameover');
             this._gameover_triggerPhase(this.round - 1);
             return;
@@ -3352,6 +3344,29 @@ phase_gathering_getRandomPegType() {
                     });
                     this.ctx.restore();
 
+                } else {
+                    // [v9] 无效瞄准方向：在炮口上方可见区域绘制红色警示线与“向上瞄准”标签（避免被底部炮台面板遮盖）
+                    const warnY = Math.min(start.y - 26, this.height - 148);
+                    this.ctx.save();
+                    this.ctx.strokeStyle = 'rgba(248, 113, 113, 0.85)';
+                    this.ctx.lineWidth = 2;
+                    this.ctx.setLineDash([5, 5]);
+                    this.ctx.beginPath();
+                    this.ctx.moveTo(Math.max(24, start.x - 84), warnY);
+                    this.ctx.lineTo(Math.min(this.width - 24, start.x + 84), warnY);
+                    this.ctx.stroke();
+                    this.ctx.setLineDash([]);
+                    this.ctx.fillStyle = 'rgba(127, 29, 29, 0.88)';
+                    this.ctx.fillRect(start.x - 66, warnY - 26, 132, 20);
+                    this.ctx.strokeStyle = '#f87171';
+                    this.ctx.lineWidth = 1;
+                    this.ctx.strokeRect(start.x - 66, warnY - 26, 132, 20);
+                    this.ctx.fillStyle = '#fecaca';
+                    this.ctx.font = 'bold 11px sans-serif';
+                    this.ctx.textAlign = 'center';
+                    this.ctx.textBaseline = 'middle';
+                    this.ctx.fillText('↑ 向上拖入战场发射', start.x, warnY - 16);
+                    this.ctx.restore();
                 }
             }
 

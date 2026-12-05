@@ -1,6 +1,7 @@
 import { CONFIG } from '../config.js';
 
 const SIGNAL_KEYS = [
+    'damage', 'multicast',
     'pyro', 'cryo', 'lightning', 'laser', 'pierce', 'bounce', 'scatter',
     'wind', 'flying_sword', 'resonance', 'venom', 'overcharge', 'echo'
 ];

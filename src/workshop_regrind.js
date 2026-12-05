@@ -4,8 +4,8 @@ import { isUsableAmmo, recordAmmo } from './combat/ammo_diagnostics.js';
 import { workshopCloneRecipes } from './workshop_flow.js';
 
 const JOURNAL_KEY = 'echo_alchemist_workshop_run_checkpoint';
-const MIN_REGRIND_ROUND = 4;
-const LATE_REGRIND_ROUND = 9;
+const MIN_REGRIND_ROUND = 2;
+const LATE_REGRIND_ROUND = 99;
 const RUNE_SLOT_LIMIT = 3;
 let workshopRunSequence = 0;
 
@@ -70,8 +70,8 @@ export function writeWorkshopProgress(store, run) {
 }
 
 export function nextWorkshopOpportunity(lastActualRound) {
-    const early = Math.max(MIN_REGRIND_ROUND, lastActualRound + 3);
-    return early < LATE_REGRIND_ROUND ? early : Math.max(LATE_REGRIND_ROUND, lastActualRound + 6);
+    // [v9] 让核心卖点“钉板研磨”回到回合节拍：从第 2 回合起每回合均可研磨
+    return Math.max(MIN_REGRIND_ROUND, lastActualRound + 1);
 }
 
 export function workshopOpportunityRound(run) {
@@ -179,7 +179,8 @@ export function migrateLegacyWorkshopOverlay(game, checkpoint) {
 }
 
 export function workshopAllowsRegrind(game) {
-    return !game._isTutorialRun && !game._tutorialActive && game.phase !== 'training'
+    // [v9] 放开教程局研磨权限，避免新玩家首局完全玩不到核心卖点
+    return game.phase !== 'training'
         && !game.trainingGround?.active && !game.gameOver
         && !(game.ownedRelics || []).includes('chaos_pact');
 }

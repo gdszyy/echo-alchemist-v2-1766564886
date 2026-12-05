@@ -90,9 +90,7 @@ export function readSavedBossCount(state) {
 export function resolveBossScheduleOnLoad(state, curveConfig = null, bossRounds = undefined) {
     const round = Math.max(1, Math.floor(Number(state?.round) || 1));
     const spawnCount = readSavedBossCount(state);
-    if (state?.isTutorialRun === true) {
-        return spawnCount === 0 ? 2 : 9999;
-    }
+    // [v9] 教程局复用标准首领日程（R5 首领），不再锁死 R2
     // A saved combat round has already prepared its wave. A real staged
     // entrance can still be due this round and must retain its identity.
     if (state?._pendingBossSpawn) return round;

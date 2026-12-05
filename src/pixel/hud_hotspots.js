@@ -28,11 +28,79 @@ function makeButton(item) {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'px-hotspot';
-    const stop = (e) => e.stopPropagation();
-    b.addEventListener('mousedown', stop);
-    b.addEventListener('touchstart', stop, { passive: true });
+    // [v9] 炮台区域手势分流：不再在 mousedown/touchstart 粗暴阻断冒泡导致无法拖拽瞄准，
+    // 仅当位移 < 8px 时识别为短按点击，拖出 >= 8px 时自动吞掉误触 click 让画布瞄准接管。
+    let downX = 0, downY = 0, dragged = false, activePointer = false;
+    const isCannonArea = () => {
+        const id = b.__item?.id || '';
+        return id === 'chamber' || id === 'chamberGlass' || id === 'cycleAmmo';
+    };
+    const forwardToCanvas = (type, clientX, clientY, buttons = 1) => {
+        const canvas = document.getElementById('gameCanvas');
+        if (!canvas) return;
+        try {
+            canvas.dispatchEvent(new MouseEvent(type, {
+                clientX, clientY, buttons, bubbles: false, cancelable: true,
+            }));
+        } catch { /* ignore synthetic event failure */ }
+    };
+    const cleanupWin = () => {
+        activePointer = false;
+        window.removeEventListener('mousemove', onWinMove);
+        window.removeEventListener('mouseup', onWinUp);
+        window.removeEventListener('touchmove', onWinTouchMove);
+        window.removeEventListener('touchend', onWinUp);
+    };
+    const promoteToDrag = (cx, cy, buttons = 1) => {
+        if (dragged) return;
+        dragged = true;
+        // #px-hud-hotspots 是 #gameCanvas 兄弟节点：仅在真实拖拽 >=8px 时才把起手交给画布，短按仍纯走按钮点击
+        forwardToCanvas('mousedown', downX, downY, buttons);
+        window.dispatchEvent(new MouseEvent('mousemove', { clientX: cx, clientY: cy, buttons, bubbles: false }));
+    };
+    const onWinMove = (e) => {
+        if (!activePointer) return;
+        if (!e.buttons) { cleanupWin(); return; }
+        if (Math.hypot(e.clientX - downX, e.clientY - downY) >= 8) {
+            promoteToDrag(e.clientX, e.clientY, e.buttons);
+            cleanupWin();
+        }
+    };
+    const onWinTouchMove = (e) => {
+        if (!activePointer) return;
+        const t = e.touches?.[0];
+        if (!t) return;
+        if (Math.hypot(t.clientX - downX, t.clientY - downY) >= 8) {
+            promoteToDrag(t.clientX, t.clientY, 1);
+            cleanupWin();
+        }
+    };
+    const onWinUp = () => cleanupWin();
+
+    b.addEventListener('mousedown', (e) => {
+        downX = e.clientX; downY = e.clientY; dragged = false;
+        if (!isCannonArea()) {
+            e.stopPropagation();
+        } else {
+            activePointer = true;
+            window.addEventListener('mousemove', onWinMove);
+            window.addEventListener('mouseup', onWinUp);
+        }
+    });
+    b.addEventListener('touchstart', (e) => {
+        const t = e.touches?.[0];
+        if (t) { downX = t.clientX; downY = t.clientY; dragged = false; }
+        if (!isCannonArea()) {
+            e.stopPropagation();
+        } else if (t) {
+            activePointer = true;
+            window.addEventListener('touchmove', onWinTouchMove, { passive: true });
+            window.addEventListener('touchend', onWinUp);
+        }
+    }, { passive: true });
     b.addEventListener('click', (e) => {
         e.stopPropagation();
+        if (dragged) { dragged = false; return; }
         const cur = b.__item;
         if (!cur || cur.disabled) return;
         if (typeof cur.action === 'function') {

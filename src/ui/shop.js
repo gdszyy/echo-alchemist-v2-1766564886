@@ -324,7 +324,8 @@ export const shop_system = {
                 titleEl.textContent = showAllRelics ? '测试遗物库' : '古代遗物';
             }
             if (subtitleEl) {
-                const choiceHint = _isCoarsePointerInput() ? '先看本次作用，再点同一件领取；也可换碎片' : '三种取舍，选一件立即带走；也可放弃换碎片';
+                const countLabel = choices.length === 3 ? '三种' : `${choices.length} 种`;
+                const choiceHint = _isCoarsePointerInput() ? '先看本次作用，再点同一件领取；也可换碎片' : `${countLabel}取舍，选一件立即带走；也可放弃换碎片`;
                 subtitleEl.textContent = showAllRelics ? '点击切换多个开局遗物，返回商店后从首页开始下一局生效' : choiceHint;
             }
             const skipBtn = document.getElementById('relic-skip-to-shop-btn');
@@ -1076,13 +1077,28 @@ export const shop_system = {
             }
             if (!this.runeInventory) this.runeInventory = [];
             if (!this.runeLootItems) this.runeLootItems = [];
+            if (!Array.isArray(this.runeGrid) || this.runeGrid.length < 9) {
+                this.runeGrid = Array(9).fill(null);
+            }
+            let autoEquippedCount = 0;
             for (let i = 0; i < count; i++) {
                 const picked = pool[Math.floor(Math.random() * pool.length)];
-                // 直接添加到背包（跳过掉落动画）
-                this.runeInventory.push({ id: picked.id, level: 1 });
+                const entry = { id: picked.id, level: 1 };
+                // [v9] 优先自动填入 3×3 首个空位立即生效，满格后再入背包
+                const emptyIdx = this.runeGrid.findIndex(cell => !cell);
+                if (emptyIdx >= 0) {
+                    this.runeGrid[emptyIdx] = entry;
+                    autoEquippedCount++;
+                } else {
+                    this.runeInventory.push(entry);
+                }
             }
-            // 触发 UI 更新
-            if (typeof this.ui_updateRuneInventory === 'function') this.ui_updateRuneInventory();
+            // [v9] 修复拼写错（ui_updateRuneInventory → _ui_updateRuneInventoryDisplay）并即时重算符文词条
+            if (typeof this.ui_updateRuneGrid === 'function') this.ui_updateRuneGrid();
+            if (typeof this._ui_updateRuneInventoryDisplay === 'function') this._ui_updateRuneInventoryDisplay();
+            if (autoEquippedCount > 0 && window.showToast) {
+                showToast(`✨ ${autoEquippedCount} 枚符文已自动装配至炼金盘并立即生效`);
+            }
         } catch(e) {
             console.error('[_grantRunesByRarity] 异常:', e);
         }

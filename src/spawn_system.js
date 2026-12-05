@@ -416,12 +416,13 @@ export const spawn_system = {
         // 预热：前 3 回合无可靠数据，保持中性（与 calc_evaluateAndAdjustDifficulty 的 round<3 一致）
         if ((this.round || 0) < 3) return NEUTRAL;
 
-        const fullRowsCapacity = 2 * (CONFIG.gameplay.enemyCols || 6); // "满 2 行"对标，用于口径换算
+        const shotsPerRound = Math.max(1, CONFIG.gameplay.selectionReq || 3);
         const recentRound = (typeof this.calc_getRecentAverageDamage === 'function')
             ? (this.calc_getRecentAverageDamage(3) || 0) : 0;
         const ammoPerEnemy = (typeof this.combat_calculatePlayerExpectedDamage === 'function')
             ? (this.combat_calculatePlayerExpectedDamage() || 0) : 0;
-        const ammoProjectedRound = ammoPerEnemy * fullRowsCapacity; // 单发期望 → 每回合总伤口径
+        // [v9] 口径对齐：按实际每回合弹匣发数（3 发）估算，不再误乘 fullRowsCapacity(12) 高估 4 倍
+        const ammoProjectedRound = ammoPerEnemy * shotsPerRound;
 
         const capacity = recentRound > 0
             ? (0.6 * recentRound + 0.4 * ammoProjectedRound)
@@ -472,8 +473,8 @@ export const spawn_system = {
         const spawnRound = resolveEnemySpawnRound(this, options);
         
         // --- [优化] 动态血量修正逻辑 (V2: 指数膨胀) ---
-        // [爽游模式] 新手教程局：始终按第 10 回合的强度生成敌人
-        const effectiveRound = this._isTutorialRun ? 10 : getEnemyHealthRound(spawnRound);
+        // [v9] 废除教程局锁死 effectiveRound=10 的特判，统一按真实回合曲线生成
+        const effectiveRound = getEnemyHealthRound(spawnRound);
         // 1. [修改] 引入指数曲线
         // 设定一个基础膨胀率（从 config 读取，默认 1.12 即 12%），随回合数呈指数级放大
         // 前5回合保护期不膨胀，Math.max(0, ...) 确保前期不会变成小数
@@ -2529,18 +2530,7 @@ export const spawn_system = {
      * @param {number} [extraDelay=0] - 旧调用兼容参数；固定回合模式下忽略
      */
     spawn_scheduleNextBoss(extraDelay = 0) {
-        // [爽游模式] 新手教程局：第一个 Boss 固定在第 2 回合，后续不再调度（局只有 5 回合）
-        if (this._isTutorialRun) {
-            if (!this._bossSpawnCount || this._bossSpawnCount === 0) {
-                this._nextBossRound = 2;
-                console.log('[TutorialRun][BossSchedule] 最终首领预定在 Round 2');
-            } else {
-                // 已经出现过 Boss，不再调度（局内只有一个 Boss）
-                this._nextBossRound = 9999;
-            }
-            return;
-        }
-
+        // [v9] 废除教程局第 2 回合强刷大 Boss 特判；统一复用标准首领日程（R5 首领为小首领伊格尼斯）
         const spawnCount = Math.max(0, Math.floor(Number(this._bossSpawnCount) || 0));
         const currentRound = Math.max(1, Math.floor(Number(this.round) || 1));
         this._nextBossRound = getBossScheduleRoundAtOrAfter(
@@ -2549,7 +2539,7 @@ export const spawn_system = {
             ENEMY_CURVE_CONFIG,
             CONFIG.balance?.bossRounds
         );
-        console.log(`[BossSchedule] 首领 #${spawnCount + 1} 预定在 Round ${this._nextBossRound}（固定间隔 14）`);
+        console.log(`[BossSchedule] 首领 #${spawnCount + 1} 预定在 Round ${this._nextBossRound}`);
     },
 
     /**
@@ -2573,15 +2563,8 @@ export const spawn_system = {
             this._nextBossRound = getBossScheduleRoundAtOrAfter(this._bossSpawnCount, round);
         }
         if (round === this._nextBossRound) {
-            // [爽游模式] 新手教程局：强制为大 Boss（ouroboros）
-            if (this._isTutorialRun) {
-                return { shouldSpawn: true, isBigBoss: true };
-            }
-            // 第五个 Boss 起为大 Boss（第 1-4 个为 Mini-Boss：Ignis/Glacies/Mikro/Devourer）
-            // _bossSpawnCount 是已生成的 Boss 数量（生成前读取）
-            // 检测第1个时 count=0, 第4个时 count=3 → 均 < 4 → mini ✓
-            // 检测第5个时 count=4 → >= 4 → big ✓
-            const isBigBoss = (this._bossSpawnCount || 0) >= 4;
+            // [v9] 前 2 位首领（R5/R10）为 Mini-Boss，第 3 位起（R15/R20）为大 Boss；教程局不再强刷大 Boss
+            const isBigBoss = (this._bossSpawnCount || 0) >= 2;
             return { shouldSpawn: true, isBigBoss };
         }
         return { shouldSpawn: false, isBigBoss: false };
@@ -2620,8 +2603,8 @@ export const spawn_system = {
     spawn_calculateBossHP(isBigBoss) {
         const b = CONFIG.balance;
         const f = b.bossHpFormula;
-        // [爽游模式] 新手教程局：始终按第 10 回合强度计算 Boss 血量
-        const r = this._isTutorialRun ? 10 : getEnemyHealthRound(this.round);
+        // [v9] 统一按真实回合计算 Boss 血量（不再锁死 r=10）
+        const r = getEnemyHealthRound(this.round);
 
         // 1. 计算基础模板血量（使用原始 bossMult，后续梯度调整）
         const hpExponent = b.hpExponent || 1.12;
@@ -2676,11 +2659,15 @@ export const spawn_system = {
         // 用梯度调整后的 effectiveBossMult 重新计算模板血量
         const adjustedTemplateHP = (b.enemyBaseHp + r * b.enemyHpPerRound) * exponentialFactor * effectiveBossMult;
 
-        // 6. 混合计算 + 保底
+        // 6. [v9] 温和双向动态难度：保底不得超过「玩家单回合输出 × 目标回合 × 1.25」，避免低战力被地板钉死
         const mixedHP = (adjustedTemplateHP * effectiveTplW) + (dynamicHP * effectiveDynW);
-        const finalHP = Math.max(adjustedTemplateHP * effectiveFloor, mixedHP);
+        const shotsPerRound = Math.max(1, CONFIG.gameplay.selectionReq || 3);
+        const roundOutput = Math.max(recentDPS || 0, (currentDPS || 0) * shotsPerRound);
+        const playerBoundCap = roundOutput > 0 ? Math.max(60, roundOutput * expectedTurns * 1.25) : Infinity;
+        const floorHP = Math.min(adjustedTemplateHP * effectiveFloor, playerBoundCap);
+        const finalHP = Math.min(Math.max(floorHP, mixedHP), Math.max(adjustedTemplateHP * 1.2, playerBoundCap));
 
-        return Math.floor(finalHP);
+        return Math.max(40, Math.floor(finalHP));
     },
 
     /**

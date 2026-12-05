@@ -4,7 +4,7 @@ import { drawWorkshopTrial } from '../workshop_trial_render.js';
 
 const sessions = new WeakMap();
 const FIXED_FRAME_MS = 1000 / 60;
-const NORMAL_SPEED = 0.7;
+const NORMAL_SPEED = 1.0;
 const FAST_SPEED = 3;
 const SKIP_STEPS = 24;
 const OLD_BOARD_EXIT_MS = 140;

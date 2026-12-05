@@ -124,7 +124,7 @@ function getSettlementContent(game, state) {
         const keepLegacy = game._workshopBattleReturn && !state.chargedRecipes.length
             ? button('keep-legacy', '沿用已装旧弹') : '';
         return `<div class="workshop-results" aria-label="研磨结果">${cards}</div>
-            <div class="workshop-actions">${button('trial', '进入试射', { primary: true })}${button('emplace', action)}${fusionEntry(game)}${keepLegacy}${button('review', '回看碰钉')}</div>`;
+            <div class="workshop-actions">${button('emplace', action, { primary: true })}${button('trial', '进入试射')}${fusionEntry(game)}${keepLegacy}${button('review', '回看碰钉')}</div>`;
     }
     const original = game._workshopBattleReturn?.ammo || [];
     const slot = state.regrind.slot;
@@ -136,7 +136,7 @@ function getSettlementContent(game, state) {
         <article class="workshop-result"><strong>新成品</strong><p class="workshop-shot-metric">${shotMetric(game, proposal, slot)}</p></article>
     </div>
     <small>${liveThrough}。两种选择均已用本次机会。</small>
-    <div class="workshop-actions">${button('trial', '进入试射', { primary: true })}${button('finish', `替换第 ${slot + 1} 槽`, { value: 'new' })}
+    <div class="workshop-actions">${button('finish', `替换第 ${slot + 1} 槽`, { value: 'new', primary: true })}${button('trial', '进入试射')}
         ${button('finish', '保留旧弹', { value: 'old' })}${button('review', '回看碰钉')}</div>`;
 }
 

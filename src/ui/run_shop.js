@@ -26,22 +26,22 @@ import { applyRunShopResourcePurchase } from '../workshop_flow.js';
 const RUN_FRAGMENT_ICON = '<span data-px-icon="shard:fire">🔮</span>';
 
 const RUNE_PRICE_BY_RARITY = {
-    common: 18,
-    rare: 40,
-    epic: 80,
-    legendary: 140,
+    common: 15,
+    rare: 28,
+    epic: 48,
+    legendary: 75,
 };
 
-const SLOT_EXPAND_PRICE = 100;
+const SLOT_EXPAND_PRICE = 45;
 
-// [v2] 旧的「特殊槽解锁/数量+1」遗物迁移到商店出售
-const SLOT_UNLOCK_PRICE = 60;
-const SLOT_COUNT_PRICE = 50;
+// [v9] 重锚局内商品价格并修正错别字（鉴池 → 奖池）
+const SLOT_UNLOCK_PRICE = 35;
+const SLOT_COUNT_PRICE = 30;
 const STARTER_BOOST_ID = 'starter_aid_bundle';
 const SLOT_TYPE_META = {
-    recall:    { name: '解锁回溯槽',  icon: '⏳', desc: '加入「回溯」特殊槽到鉴池。' },
-    multicast: { name: '解锁连射槽',  icon: '♊', desc: '加入「连射」特殊槽到鉴池。' },
-    split:     { name: '解锁分裂槽',  icon: '☢️', desc: '加入「分裂」特殊槽到鉴池。' },
+    recall:    { name: '解锁回溯槽',  icon: '⏳', desc: '加入「回溯」特殊槽到奖池。' },
+    multicast: { name: '解锁连射槽',  icon: '♊', desc: '加入「连射」特殊槽到奖池。' },
+    split:     { name: '解锁分裂槽',  icon: '☢️', desc: '加入「分裂」特殊槽到奖池。' },
 };
 
 function takeRandom(pool) {
@@ -122,7 +122,10 @@ function generateInventory(game, count) {
     while (items.length < count && allRunes.length > 0) {
         const r = allRunes[Math.floor(Math.random() * allRunes.length)];
         const price = RUNE_PRICE_BY_RARITY[r.rarity] || 25;
-        items.push({ kind: 'rune', runeId: r.id, element: r.element, name: r.name || r.id, icon: r.icon || '🔮', desc: r.desc || `${(CONFIG.ui.attributeDisplay[r.element] || {}).name || r.element}符文`, price, rarity: r.rarity });
+        const elemName = (CONFIG.ui.attributeDisplay[r.element] || {}).name || r.element;
+        const statBonus = Number(r.baseStatPerLevel) || 1;
+        const fallbackDesc = `提供「${elemName}」属性加成 +${statBonus}，放入炼金盘生效`;
+        items.push({ kind: 'rune', runeId: r.id, element: r.element, name: r.name || r.id, icon: r.icon || '🔮', desc: r.desc || fallbackDesc, price, rarity: r.rarity });
     }
 
     return items;
@@ -449,7 +452,7 @@ export const run_shop = {
                     ${itemsHtml || '<div style="color:#64748b;font-size:12px;">商店为空</div>'}
                 </div>
                 <div style="display:flex;justify-content:space-between;align-items:center;border-top:1px solid rgba(168, 85, 247, 0.3);padding-top:10px;">
-                    <button id="run-shop-refresh-btn" ${canRefresh ? '' : 'disabled'} aria-disabled="${canRefresh ? 'false' : 'true'}" title="${canRefresh ? '刷新商品' : refreshReason}" style="padding:6px 12px;background:rgba(56, 189, 248, 0.4);color:#fff;border:1px solid rgba(56, 189,248,0.7);border-radius:6px;cursor:${canRefresh ? 'pointer' : 'not-allowed'};font-size:12px;">刷新 (${refreshCost} 🔮)${refreshReason ? ` · ${refreshReason}` : ''}</button>
+                    <button id="run-shop-refresh-btn" ${canRefresh ? '' : 'disabled'} aria-disabled="${canRefresh ? 'false' : 'true'}" title="${canRefresh ? '刷新商品' : refreshReason}" style="padding:6px 12px;background:rgba(56, 189, 248, 0.4);color:#fff;border:1px solid rgba(56, 189,248,0.7);border-radius:6px;cursor:${canRefresh ? 'pointer' : 'not-allowed'};font-size:12px;">刷新 (${refreshCost} ${RUN_FRAGMENT_ICON})${refreshReason ? ` · ${refreshReason}` : ''}</button>
                     <button id="run-shop-close-btn" style="padding:8px 18px;background:rgba(34, 197, 94, 0.55);color:#fff;border:1px solid rgba(34, 197, 94, 0.8);border-radius:6px;cursor:pointer;font-weight:bold;">离开商店</button>
                 </div>
             </div>

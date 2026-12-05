@@ -1,5 +1,5 @@
 /** Real-time playback changes step scheduling, never the simulation timestep. */
-export const WORKSHOP_PLAYBACK_RATE = 0.7;
+export const WORKSHOP_PLAYBACK_RATE = 1.2;
 export function workshopPlaybackSteps(clock, now, { identity, rate = WORKSHOP_PLAYBACK_RATE, paused = false, skip = false } = {}) {
     if (clock.identity !== identity || !Number.isFinite(clock.at)) {
         clock.identity = identity;

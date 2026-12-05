@@ -211,6 +211,18 @@ export const game_over_mixin = {
             ${this._gameover_renderHarvest(snapshot)}
             ${this._gameover_renderButtons(snapshot)}
         `;
+        // [v9] 统一 Escape 快捷键关闭结算页返回首页
+        if (this._gameoverEscHandler) {
+            document.removeEventListener('keydown', this._gameoverEscHandler);
+        }
+        this._gameoverEscHandler = (e) => {
+            if (e.key !== 'Escape') return;
+            const panel = document.getElementById('phase-gameover');
+            if (!panel || panel.classList.contains('hidden-phase') || panel.style.display === 'none') return;
+            e.preventDefault();
+            this.gameover_goHome();
+        };
+        document.addEventListener('keydown', this._gameoverEscHandler);
     },
 
     /**
@@ -224,10 +236,10 @@ export const game_over_mixin = {
             <div class="gameover-header text-center mb-6 pt-8">
                 <div class="text-6xl mb-3 animate-pulse-slow">⚡</div>
                 <h1 class="text-4xl font-bold text-amber-400 font-[Cinzel] tracking-widest drop-shadow-[0_0_20px_rgba(251,191,36,0.6)] mb-1">
-                    爽游通关！
+                    试炼通关！
                 </h1>
-                <p class="text-slate-400 text-sm tracking-[0.4em] uppercase">Tutorial Cleared</p>
-                <p class="mx-4 mt-2 rounded px-3 py-2 text-sm" style="background:#111827;color:#f1f5f9">你已完成 5 回合的炼金考验。</p>
+                <p class="text-slate-400 text-sm tracking-[0.4em] uppercase">Chapter 1 Cleared</p>
+                <p class="mx-4 mt-2 rounded px-3 py-2 text-sm" style="background:#111827;color:#f1f5f9">你已击败首领，完成第一章炼金试炼。</p>
             </div>
             `;
         }
@@ -603,11 +615,25 @@ export const game_over_mixin = {
         this.gameover_show();
     },
 
+    _gameover_hideOverlay() {
+        if (this._gameoverEscHandler) {
+            document.removeEventListener('keydown', this._gameoverEscHandler);
+            this._gameoverEscHandler = null;
+        }
+        const panel = document.getElementById('phase-gameover');
+        if (panel) {
+            panel.classList.remove('active-phase');
+            panel.classList.add('hidden-phase');
+            panel.style.display = 'none';
+        }
+    },
+
     /**
      * @method gameover_goToShop
      * @description 前往商店按钮回调。
      */
     gameover_goToShop() {
+        this._gameover_hideOverlay();
         this.meta_openShop();
     },
 
@@ -617,6 +643,7 @@ export const game_over_mixin = {
      */
     gameover_playAgain() {
         if (this._gameoverSettlementSnapshot?.elementRuneSettlement === null) return;
+        this._gameover_hideOverlay();
         this.meta_startRun();
     },
 
@@ -625,6 +652,7 @@ export const game_over_mixin = {
      * @description 返回首页按钮回调。
      */
     gameover_goHome() {
+        this._gameover_hideOverlay();
         this.phase_switchPhase('meta');
     },
 };

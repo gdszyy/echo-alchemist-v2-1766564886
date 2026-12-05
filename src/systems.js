@@ -4757,8 +4757,10 @@ class TrainingGround {
             const item = document.createElement('div');
             item.className = 'train-attr-card';
 
-            // 布尔属性（isLaser / isMatryoshka）：TOGGLE 按钮
+            // 布尔属性（isLaser / isMatryoshka）：[v9] 仅开发态 (?dev=1 或 CONFIG.debug) 显示裸调试开关
             if (typeof val === 'boolean') {
+                const isDevMode = CONFIG.debug === true || (typeof location !== 'undefined' && location.search.includes('dev=1'));
+                if (!isDevMode) return;
                 item.innerHTML = `
                     <div class="train-attr-head">
                         <span class="train-attr-label">${key}</span>
@@ -5271,8 +5273,10 @@ class TrainingGround {
                 <button type="button" onclick="game.trainingGround.switchCategory('runeword')" id="scat-btn-runeword" class="train-scat-btn">符文</button>
                 <button type="button" onclick="game.trainingGround.switchCategory('resonance')" id="scat-btn-resonance" class="train-scat-btn" title="属性共鸣 1/2/3 阶验证">共鸣</button>
                 <button type="button" onclick="game.trainingGround.switchCategory('relic')" id="scat-btn-relic" class="train-scat-btn">遗物</button>
-                <button type="button" onclick="game.trainingGround.switchCategory('v2matrix')" id="scat-btn-v2matrix" class="train-scat-btn" title="敌人视觉 V2 基底矩阵">V2</button>
-                <button type="button" onclick="game.trainingGround.switchCategory('enemy_v2')" id="scat-btn-enemy_v2" class="train-scat-btn" title="敌人 V2 美术验收场景">验收</button>
+                ${(CONFIG.debug === true || (typeof location !== 'undefined' && location.search.includes('dev=1')))
+                    ? `<button type="button" onclick="game.trainingGround.switchCategory('v2matrix')" id="scat-btn-v2matrix" class="train-scat-btn" title="敌人视觉 V2 基底矩阵">V2</button>
+                <button type="button" onclick="game.trainingGround.switchCategory('enemy_v2')" id="scat-btn-enemy_v2" class="train-scat-btn" title="敌人 V2 美术验收场景">验收</button>`
+                    : ''}
             </div>
             <!-- 场景列表 -->
             <div id="train-scenario-list" class="train-scenario-list"></div>

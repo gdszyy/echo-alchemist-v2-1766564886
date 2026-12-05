@@ -15,7 +15,9 @@ function attributeCounts(items = []) {
 
 export function workshopSettlementStage(state) {
     const count = state?.recipes?.length || 0;
-    return Math.max(0, Math.min(count, Math.floor(state?.presentation?.reveal || 0)));
+    // [v9] 成品默认一屏全部展开，不再强制逐枚点 4 个按钮阻塞首枪
+    if (state?.presentation?.reveal == null) return count;
+    return Math.max(0, Math.min(count, Math.floor(state.presentation.reveal)));
 }
 
 export const workshop_presentation_system = {

@@ -1430,7 +1430,11 @@ class Enemy {
         if (this.livingArmorBroken) return;
         const afx = CONFIG.balance.affixes || {};
         const baseMax = Math.max(1, sourceMaxHp || this.maxHp || 1);
-        const armorMax = Math.max(1, Math.ceil(baseMax * (afx.livingArmorPct || 0.10)));
+        const armorPct = afx.livingArmorPct ?? 0.03;
+        let armorMax = Math.max(1, Math.ceil(baseMax * armorPct));
+        if (this.type === 'boss') {
+            armorMax = Math.min(armorMax, Math.max(8, Math.ceil(baseMax * 0.04)));
+        }
         if ((this.livingArmorMax || 0) <= 0) {
             this.livingArmorMax = armorMax;
             this.livingArmorHp = armorMax;
@@ -3381,9 +3385,20 @@ class Enemy {
                     ? CONFIG.balance.bossConfigs[this.bossType]
                     : null;
                 const regenPercent = Number.isFinite(bossRegenCfg?.regenPercentOverride)
-                    ? bossRegenCfg.regenPercentOverride
-                    : afx.regenPercent;
-                const heal = Math.floor(this.maxHp * regenPercent * selfRegenMult) || 1;
+                    ? Math.min(bossRegenCfg.regenPercentOverride, 0.04)
+                    : (afx.regenPercent ?? 0.03);
+                let heal = Math.floor(this.maxHp * regenPercent * selfRegenMult) || 1;
+                if (this.type === 'boss') {
+                    // [v9] 首领单回合回血硬上限：不超过玩家近期回合输出的 20%（最低保底 4 点），防止越打越满血
+                    const recentDps = typeof game?.calc_getRecentAverageDamage === 'function'
+                        ? (game.calc_getRecentAverageDamage(3) || 0) : 0;
+                    const expectedSingle = typeof game?.combat_calculatePlayerExpectedDamage === 'function'
+                        ? (game.combat_calculatePlayerExpectedDamage() || 0) * (CONFIG.gameplay?.selectionReq || 3) : 0;
+                    const playerRoundEst = Math.max(recentDps, expectedSingle);
+                    if (playerRoundEst > 0) {
+                        heal = Math.min(heal, Math.max(4, Math.floor(playerRoundEst * 0.20)));
+                    }
+                }
                 if(this.hp < this.maxHp) {
                     const hpBefore = this.hp;
                     this.hp = Math.min(this.maxHp, this.hp + heal);
@@ -3653,9 +3668,20 @@ class Enemy {
                     ? CONFIG.balance.bossConfigs[this.bossType]
                     : null;
                 const regenPercent = Number.isFinite(bossRegenCfg?.regenPercentOverride)
-                    ? bossRegenCfg.regenPercentOverride
-                    : afx.regenPercent;
-                const heal = Math.floor(this.maxHp * regenPercent * selfRegenMult) || 1;
+                    ? Math.min(bossRegenCfg.regenPercentOverride, 0.04)
+                    : (afx.regenPercent ?? 0.03);
+                let heal = Math.floor(this.maxHp * regenPercent * selfRegenMult) || 1;
+                if (this.type === 'boss') {
+                    // [v9] 首领单回合回血硬上限：不超过玩家近期回合输出的 20%（最低保底 4 点），防止越打越满血
+                    const recentDps = typeof game?.calc_getRecentAverageDamage === 'function'
+                        ? (game.calc_getRecentAverageDamage(3) || 0) : 0;
+                    const expectedSingle = typeof game?.combat_calculatePlayerExpectedDamage === 'function'
+                        ? (game.combat_calculatePlayerExpectedDamage() || 0) * (CONFIG.gameplay?.selectionReq || 3) : 0;
+                    const playerRoundEst = Math.max(recentDps, expectedSingle);
+                    if (playerRoundEst > 0) {
+                        heal = Math.min(heal, Math.max(4, Math.floor(playerRoundEst * 0.20)));
+                    }
+                }
                 if(this.hp < this.maxHp) {
                     const hpBefore = this.hp;
                     this.hp = Math.min(this.maxHp, this.hp + heal);

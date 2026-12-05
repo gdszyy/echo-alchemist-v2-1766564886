@@ -834,45 +834,10 @@ export const game_system = {
         this._runTemporaryGrant = pendingTemporaryGrant(this.saveData);
         this.meta_applyUpgrades();
 
-        // ==================== [爽游模式] 新手教程专属配置注入 ====================
-        // 仅在新手教程局（_tutorialActive === true）时生效，不影响正常局
-        // 在此处根据 _tutorialActive 设置 _isTutorialRun，确保整个 5 回合内爽游配置持续生效
+        // [v9] 废除教程暗中注入 4 件隐藏遗物（倍化 + 3 根火药管）的黑箱配置，让教程局复用真实标准局规则
         if (this._tutorialActive) {
             this._isTutorialRun = true;
         }
-        if (this._isTutorialRun) {
-            // 1. 符文钉：3 个三级风属性 + 3 个三级飞剑属性
-            //    使用专属字段存储教程局钉子数量，避免直接修改全局 CONFIG（防止影响正常局）
-            //    game_phase.js 的 phase_gathering_initPachinko 会在 round===1 时读取这两个字段
-            this._tutorialInitWindPegs = TUTORIAL_START_PEGS_PER_TYPE;
-            this._tutorialInitSwordPegs = TUTORIAL_START_PEGS_PER_TYPE;
-
-            // 2. 解锁所有弹珠类型（向 unlockedWeights 注入全部权重）
-            const allMarbleTypes = ['explosive', 'rainbow', 'resonance', 'matryoshka',
-                                    'laser', 'bounce', 'pierce', 'scatter', 'damage', 'cryo', 'pyro', 'echo', 'venom'];
-            allMarbleTypes.forEach(type => {
-                if (!this.unlockedWeights[type] || this.unlockedWeights[type] === 0) {
-                    this.unlockedWeights[type] = 10;
-                }
-            });
-
-            // 3. 添加倍化遗物（gigantism_relic）
-            if (!this.ownedRelics.includes('gigantism_relic')) {
-                this.ownedRelics.push('gigantism_relic');
-                // 应用倍化遗物效果：弹珠体积增大（与 shop.js 中 permanent_size_up 效果保持一致）
-                this.marbleSizeBonus = (this.marbleSizeBonus || 0) + (CONFIG.physics.maxMarbleSizeBonus || 1.6);
-            }
-
-            // 4. 添加三层炼金火药管（flat_damage_up，每层 +2 基础伤害）
-            const tubesToAdd = 3;
-            for (let i = 0; i < tubesToAdd; i++) {
-                this.ownedRelics.push('alchemist_powder_tube');
-                this.flatDamageBonus = (this.flatDamageBonus || 0) + 2;
-            }
-
-            console.log('[TutorialRun] 爽游配置已注入：wind×3, sword×3, 所有弹珠解锁, 倍化遗物, 炼金火药管×3');
-        }
-        // ==================== [爽游模式] 结束 ====================
 
         const debugStartRelicIds = Array.isArray(this.saveData?.debugStartRelicIds)
             ? this.saveData.debugStartRelicIds
@@ -3368,6 +3333,9 @@ export const game_system = {
                 this.pendingFireOrigin = null;
                 this.isChargingShot = false;
                 this.chargeProgress = 0;
+                // [v9] 无效瞄准方向松手不再静默失败，给出明确提示（直接调用模块导入的 showToast）
+                if (audio && typeof audio.playTone === 'function') audio.playTone(220, 'triangle', 0.08, 0.08);
+                showToast('请将准星拖向炮口上方敌阵区域再松手', 'aim-invalid');
             }
         }
         return wasDragging || wasTiltingGrip;
