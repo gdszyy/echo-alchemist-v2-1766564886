@@ -1,0 +1,12 @@
+.git/
+docs/
+tests/
+tools/
+tasks/
+artifacts/
+_work/
+.cursor/
+skills/
+architecture-graph/
+*.zip
+*.py
