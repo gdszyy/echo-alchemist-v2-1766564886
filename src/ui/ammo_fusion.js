@@ -17,10 +17,10 @@ function slotName(slot, index) {
     return '槽 ' + (index + 1) + ' · ' + (slot.oldIndex < 0 ? '新弹' : '旧弹') + ' · ' + shape;
 }
 
-function firstPair(game, context) {
+function firstPair(game, context, options = {}) {
     for (let primary = 0; primary < context.slots.length; primary++) {
         for (let donor = 0; donor < context.slots.length; donor++) {
-            const preview = previewAmmoFusion(game, primary, donor);
+            const preview = previewAmmoFusion(game, primary, donor, options);
             if (preview) return preview;
         }
     }
@@ -38,11 +38,11 @@ export function closeAmmoFusion(game, restoreFocus = true) {
 }
 
 function renderPreview(game, session) {
-    const { root, context } = session;
+    const { root, context, options } = session;
     const main = Number(root.querySelector('[data-fusion="primary"]').value);
     const donor = Number(root.querySelector('[data-fusion="donor"]').value);
-    const proposed = previewAmmoFusion(game, main, donor);
-    const preview = proposed?.owner === context.owner && proposed.signature === session.signature ? proposed : null;
+    const proposed = previewAmmoFusion(game, main, donor, options);
+    const preview = proposed && (proposed.standalone || proposed.owner === context.owner) && proposed.signature === session.signature ? proposed : null;
     session.preview = preview;
     const set = (field, content) => { root.querySelector('[data-fusion="' + field + '"]').textContent = content; };
     set('primary-desc', recipeSummary(context.slots[main].recipe));
@@ -63,25 +63,29 @@ function renderPreview(game, session) {
     const carryCost = root.querySelector('[data-fusion="carry-cost"]');
     carryCost.hidden = !carries.length;
     carryCost.textContent = carries.length ? '本轮同时撤下清场留弹 · ' + carries.map(recipeSummary).join(' ／ ') : '';
-    set('gain', '从副弹转入 ' + effect + ' +' + transfer.amount);
+    const gainParts = [];
+    if (transfer.amount > 0) gainParts.push(`${effect} +${transfer.amount}`);
+    if (transfer.bonusMulticast > 0) gainParts.push(`连射 +${transfer.bonusMulticast}`);
+    set('gain', '从副弹转入 ' + gainParts.join(' · '));
     set('result', recipeSummary(issued[productIndex]) + '。预计每发出膛 ' + shot.power + '，' + shot.burst + '。');
     const remaining = preview.slots.map((slot, index) => index === productIndex ? '合成弹'
+        : slot.isRefill ? '新胚珠'
         : getAmmoReadabilityProfile(slot.recipe).shapeLabel);
-    set('chambers', context.slots.length + ' 槽 → ' + issued.length + ' 槽 · ' + remaining.join(' → '));
+    set('chambers', '弹匣保持 ' + issued.length + ' 槽 · ' + remaining.join(' → '));
 }
 
-export function openAmmoFusion(game, invoker) {
+export function openAmmoFusion(game, invoker, options = {}) {
     if (sessions.has(game) || game.isPaused || game.workshop_trialActive?.()) return false;
-    const context = getAmmoFusionContext(game);
+    const context = getAmmoFusionContext(game, options);
     if (!context || context.reason) return false;
-    const initial = firstPair(game, context);
+    const initial = firstPair(game, context, options);
     if (!initial) return false;
     const root = document.createElement('dialog');
     root.className = 'ammo-fusion-sheet';
     root.setAttribute('aria-labelledby', 'ammo-fusion-title');
     root.innerHTML = `
         <header><h2 id="ammo-fusion-title">合成子弹</h2><button type="button" data-fusion="cancel">取消</button></header>
-        <p>用两枚配方合成一枚。主弹保留原形态、伤害、属性和连射。</p>
+        <p>用两枚配方合成一枚王牌弹。主弹保留全部能力，副弹位自动补入 1 枚纯净胚珠维持 3 槽弹匣。</p>
         <div class="ammo-fusion-inputs">
             <label>主弹<select data-fusion="primary"></select><small data-fusion="primary-desc"></small></label>
             <label>副弹 · 将消耗<select data-fusion="donor"></select><small data-fusion="donor-desc"></small></label>
@@ -89,13 +93,13 @@ export function openAmmoFusion(game, invoker) {
         <section class="ammo-fusion-product" aria-live="polite">
             <strong data-fusion="gain"></strong><p data-fusion="result"></p><p data-fusion="chambers"></p>
         </section>
-        <details><summary>继承规则与代价</summary>
-            <p>火、冰、雷、毒取副弹层数最高的一项，取一半向上取整，最多 2 层。同层按上述顺序。四项皆空时改取一半基础伤害，最多 +3。副弹其余能力随材料消耗。</p>
-            <p>原两枚配方退出弹匣，后续回合沿用合成结果。旧弹对应的清场留弹随之撤下。合成弹可射击和换装，无法再次合成或借磨。</p>
+        <details><summary>继承规则与说明</summary>
+            <p>支持火/冰/雷/毒/弹射/穿透/散射/激光 8 大属性取副弹最高项一半向上取整（最高 +3 层）；若无属性则转入一半基础伤害（最高 +4）；若副弹带连射则同步传承 +1 连射。</p>
+            <p>原副弹槽位会自动补入 1 枚纯净胚珠（不减少每回合射击发数），下回合可在钉板继续借磨养成。</p>
         </details>
         <p data-fusion="cost"></p><p data-fusion="carry-cost" hidden></p><p role="alert" data-fusion="error" hidden></p>
         <footer><button type="button" data-fusion="trial">试射合成前后</button><button type="button" data-fusion="confirm">确认合成</button></footer>`;
-    const session = { root, context, invoker, preview: initial, signature: initial.signature };
+    const session = { root, context, options, invoker, preview: initial, signature: initial.signature };
     const alerts = root.querySelector('[data-fusion="error"]');
     const primary = root.querySelector('[data-fusion="primary"]');
     const material = root.querySelector('[data-fusion="donor"]');
@@ -117,10 +121,17 @@ export function openAmmoFusion(game, invoker) {
             renderPreview(game, session);
         });
     }
-    root.querySelector('[data-fusion="cost"]').textContent = '确认消耗两枚材料和 0 碎片。本次少装一枚，后续回合沿用，直至下次换装。'
+    root.querySelector('[data-fusion="cost"]').textContent = '确认消耗 0 碎片：主弹吸收副弹精华，副弹位补入 1 枚纯净胚珠维持 3 槽弹匣。'
         + (context.discarded ? '本次未选的 ' + context.discarded + ' 枚配方一并放弃。' : '');
-    root.querySelector('[data-fusion="cancel"]').onclick = () => closeAmmoFusion(game);
-    root.addEventListener('cancel', event => { event.preventDefault(); closeAmmoFusion(game); });
+    root.querySelector('[data-fusion="cancel"]').onclick = () => {
+        closeAmmoFusion(game);
+        if (typeof options.onCancel === 'function') options.onCancel();
+    };
+    root.addEventListener('cancel', event => {
+        event.preventDefault();
+        closeAmmoFusion(game);
+        if (typeof options.onCancel === 'function') options.onCancel();
+    });
     root.querySelector('[data-fusion="trial"]').onclick = () => {
         if (session.preview) game.workshop_openTrial?.({
             recipes: session.preview.issued, oldRecipes: session.preview.before, fusion: true,
@@ -135,6 +146,10 @@ export function openAmmoFusion(game, invoker) {
             return;
         }
         closeAmmoFusion(game, false);
+        if (typeof options.onDone === 'function') {
+            options.onDone('ok');
+            return;
+        }
         if (context.comparing) game.ui_renderReplaceAmmoUI();
         else game.workshop_renderHud();
         const equip = document.querySelector(context.comparing ? '#confirm-selection-btn' : '#workshop-hud [data-workshop-action="emplace"]');

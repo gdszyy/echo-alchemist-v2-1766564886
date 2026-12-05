@@ -424,13 +424,31 @@ export const hud_system = {
         header.appendChild(nextBtn);
         container.appendChild(header);
 
-        if (!shotsData || shotsData.length === 0) {
-            container.innerHTML += `<div class="text-slate-500 text-center text-xs mt-10 italic">暂无伤害数据</div>`;
+        let renderShots = Array.isArray(shotsData) ? shotsData : [];
+        // [v9.1 修复] 当前回合正在飞行结算中的子弹实时展示，避免玩家点开面板看到空白
+        if (this.currentViewingRound === 0 && renderShots.length === 0 && this.shotDamageMap && this.shotDamageMap.size > 0) {
+            renderShots = Array.from(this.shotDamageMap.values())
+                .filter(s => s && s.total > 0)
+                .map(s => ({ total: s.total, byAttr: { ...s.byAttr } }));
+        }
+
+        if (!renderShots || renderShots.length === 0) {
+            const runTotal = Math.ceil(this.runDamageTotal || 0);
+            if (runTotal > 0) {
+                const kills = Math.max(0, Math.floor(this.runKillCount || 0));
+                container.innerHTML += `
+                    <div class="bg-slate-900/70 p-3 rounded-lg border border-amber-500/30 text-center mt-4">
+                        <div class="text-xs font-bold text-amber-300">本局累计输出：${runTotal.toLocaleString()}</div>
+                        <div class="text-[11px] text-slate-300 mt-1">已击败敌人 ${kills} 名 · 当前回合尚未完成新发射</div>
+                    </div>`;
+            } else {
+                container.innerHTML += `<div class="text-slate-500 text-center text-xs mt-10 italic">暂无伤害数据</div>`;
+            }
             return;
         }
 
         // --- 3. 遍历每一发子弹 (Shot) 分别渲染 ---
-        shotsData.forEach((shot, index) => {
+        renderShots.forEach((shot, index) => {
             const shotTotal = shot.total;
             if (shotTotal <= 0) return;
 
@@ -1134,7 +1152,27 @@ export const hud_system = {
      * @method updateAmmoUI
      * @description 更新战斗阶段的双槽位弹药UI (Current & Next)
      */
+    /**
+     * @method ui_updateChapterIntel
+     * @description [v9.1] 刷新移动端战斗顶部的单行章节与首领破绽情报条。
+     */
+    ui_updateChapterIntel() {
+        const el = document.getElementById('mobile-chapter-intel');
+        if (!el) return;
+        if (this.phase !== 'combat' || typeof this.sys_getUpcomingBossIntel !== 'function') {
+            el.style.display = 'none';
+            return;
+        }
+        const intel = this.sys_getUpcomingBossIntel();
+        const bossPart = intel.isBossActive || intel.roundsUntilBoss <= 0
+            ? `⚠️ ${intel.bossName} 压阵`
+            : `${intel.roundsUntilBoss}回合后 ${intel.bossName}`;
+        el.textContent = `第${intel.chapter}章 R${intel.round}/${intel.targetRounds} · ${bossPart} · 破绽:${intel.vulnLabel}`;
+        el.style.display = 'flex';
+    },
+
     ui_updateAmmoUI() {
+        this.ui_updateChapterIntel();
         const currentContainer = document.getElementById('current-ammo-render');
         const nextContainer = document.getElementById('next-ammo-render');
         const statsContainer = document.getElementById('current-bullet-stats');

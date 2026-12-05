@@ -1409,7 +1409,7 @@ export const ui_system = {
 
         resultEl.innerText = '请选择本回合的炼金强化方案（三选一）';
         slotsEl.style.display = 'grid';
-        slotsEl.style.gridTemplateColumns = 'repeat(auto-fit, minmax(150px, 1fr))';
+        slotsEl.style.gridTemplateColumns = window.innerWidth <= 520 ? '1fr' : 'repeat(auto-fit, minmax(150px, 1fr))';
         slotsEl.style.gap = '10px';
         slotsEl.style.width = '100%';
         plans.forEach((plan) => {
@@ -1417,7 +1417,7 @@ export const ui_system = {
             card.type = 'button';
             card.className = 'chaos-choice-card';
             card.dataset.planId = plan.id;
-            card.style.cssText = 'display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:12px;border-radius:10px;border:1px solid rgba(251,191,36,0.45);background:rgba(15,23,42,0.92);color:#f8fafc;cursor:pointer;text-align:left;transition:transform 0.12s,border-color 0.12s;';
+            card.style.cssText = 'display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-height:64px;padding:12px;border-radius:10px;border:1px solid rgba(251,191,36,0.45);background:rgba(15,23,42,0.94);color:#f8fafc;cursor:pointer;text-align:left;transition:transform 0.12s,border-color 0.12s;';
             card.innerHTML = `
                 <div style="display:flex;justify-content:space-between;width:100%;align-items:center;">
                     <span style="font-size:18px;">${plan.icon}</span>
@@ -1433,6 +1433,206 @@ export const ui_system = {
         });
 
         overlay.style.display = 'flex';
+    },
+
+    /**
+     * @method ui_showNormalWorkshopDispatch
+     * @description [v9.1] 普通局 R2+ 回合工坊整备三选一（移动端优先），深度耦合：
+     *              1) 钉板研磨（含调整钉盘/符文赋能入口）
+     *              2) 原生子弹合成工坊（8 属性+连射继承+3槽胚珠补位）
+     *              3) 章节首领破绽克制符文（自动装入炼金盘）+ 1 SP
+     */
+    ui_showNormalWorkshopDispatch(terminalKey) {
+        if (this._normalDispatchActive) return true;
+        const container = document.getElementById('game-container') || document.body;
+        if (!container) return false;
+
+        const runToken = typeof this.sys_captureLifecycleToken === 'function'
+            ? this.sys_captureLifecycleToken()
+            : null;
+        const intel = typeof this.sys_getUpcomingBossIntel === 'function'
+            ? this.sys_getUpcomingBossIntel()
+            : { round: this.round || 2, chapter: 1, targetRounds: 20, bossName: '伊格尼斯', roundsUntilBoss: 3, vulnLabel: '穿刺/火焰' };
+        const fusionCtx = typeof this.sys_getStandaloneAmmoFusionContext === 'function'
+            ? this.sys_getStandaloneAmmoFusionContext()
+            : null;
+        const canFuse = !!(fusionCtx && !fusionCtx.reason);
+        const counterRune = typeof this.sys_pickCounterRuneForBoss === 'function'
+            ? this.sys_pickCounterRuneForBoss(intel)
+            : null;
+        const attrDisplay = CONFIG?.ui?.attributeDisplay || {};
+        const runeElemName = counterRune ? (attrDisplay[counterRune.element]?.name || counterRune.element) : '属性';
+        const runeStatVal = Number(counterRune?.baseStatPerLevel) || 1;
+        const ownedModulesCount = Array.isArray(this.ownedModuleComponents) ? this.ownedModuleComponents.length : 0;
+
+        this._normalDispatchActive = true;
+        let resolved = false;
+
+        let overlay = document.getElementById('normal-workshop-dispatch-overlay');
+        if (overlay) overlay.remove();
+        overlay = document.createElement('div');
+        overlay.id = 'normal-workshop-dispatch-overlay';
+        overlay.setAttribute('role', 'dialog');
+        overlay.setAttribute('aria-modal', 'true');
+        overlay.setAttribute('aria-label', '回合工坊整备');
+        overlay.style.cssText = 'position:fixed;inset:0;z-index:9998;display:flex;align-items:center;justify-content:center;padding:14px;background:rgba(2,6,23,0.82);backdrop-filter:blur(4px);box-sizing:border-box;';
+
+        const bossBannerText = intel.roundsUntilBoss <= 0
+            ? `⚠️ 本回合首领压阵：${intel.bossName} · 破绽：${intel.vulnLabel}`
+            : `⚔️ ${intel.roundsUntilBoss} 回合后首领：${intel.bossName} · 破绽：${intel.vulnLabel}`;
+
+        const cards = [
+            {
+                id: 'grind',
+                icon: '🎲',
+                title: '研磨 3 枚新弹珠',
+                tag: ownedModulesCount > 0 ? `钉板构筑 · 可装${ownedModulesCount}模块` : '钉板构筑 · 可调钉盘',
+                accent: 'rgba(56, 189, 248, 0.55)',
+                tagBg: 'rgba(56, 189, 248, 0.16)',
+                tagColor: '#7dd3fc',
+                desc: '进入弹珠钉板研磨 3 枚新弹药，投珠前可先「调整钉盘 / 符文赋能」，结算后与现役弹匣对比装填或合成。',
+            },
+            canFuse ? {
+                id: 'fusion',
+                icon: '⚗️',
+                title: '合成子弹工坊',
+                tag: '原生子弹合成 · 保持3槽',
+                accent: 'rgba(251, 191, 36, 0.6)',
+                tagBg: 'rgba(251, 191, 36, 0.18)',
+                tagColor: '#fcd34d',
+                desc: '打开子弹合成台：主弹保留全部能力并吸收副弹 8 大属性/连射，副弹位自动补入新胚珠维持 3 槽弹匣。',
+            } : {
+                id: 'regrind_or_pack',
+                icon: '🔧',
+                title: '单槽精炼弹匣',
+                tag: '工坊借磨精炼',
+                accent: 'rgba(251, 191, 36, 0.5)',
+                tagBg: 'rgba(251, 191, 36, 0.16)',
+                tagColor: '#fcd34d',
+                desc: '当前弹匣暂不满足合成条件，直接补发 3 枚弹珠进入钉板重塑火力与属性胚珠。',
+            },
+            {
+                id: 'counter_rune',
+                icon: counterRune?.icon || '🔮',
+                title: counterRune ? `破绽符文 · ${counterRune.name}` : '破绽符文共鸣',
+                tag: `克制 ${intel.bossName}`,
+                accent: 'rgba(192, 132, 252, 0.58)',
+                tagBg: 'rgba(192, 132, 252, 0.18)',
+                tagColor: '#d8b4fe',
+                desc: counterRune
+                    ? `获得【${counterRune.name}】（${runeElemName} +${runeStatVal}）并自动装入炼金盘即刻生效，同步回复 +1 SP。`
+                    : `获得 1 枚克制首领破绽的符文并回复 +1 SP，立刻进入战斗。`,
+            },
+        ];
+
+        const cleanup = () => {
+            this._normalDispatchActive = false;
+            overlay.remove();
+        };
+
+        const choose = (choiceId) => {
+            if (resolved) return;
+            if (runToken && !this.sys_isLifecycleTokenCurrent(runToken)) {
+                cleanup();
+                return;
+            }
+            resolved = true;
+            cleanup();
+
+            if (choiceId === 'grind' || choiceId === 'regrind_or_pack') {
+                this._lastNormalDispatchRound = this.round || 2;
+                this.sys_queueRoundStartReward({
+                    type: 'marble_pack',
+                    packId: 'mixed',
+                    source: 'round_dispatch',
+                    round: this.round || 2,
+                });
+                this.sys_startRoundStartResolver();
+                return;
+            }
+
+            if (choiceId === 'fusion') {
+                const opened = typeof this.sys_openStandaloneAmmoFusion === 'function'
+                    ? this.sys_openStandaloneAmmoFusion({
+                        onDone: () => {
+                            this._lastNormalDispatchRound = this.round || 2;
+                            showToast('⚗️ 合成子弹已装入弹匣！');
+                            this.sys_startRoundStartResolver();
+                        },
+                        onCancel: () => {
+                            // 玩家取消合成时退回本回合工坊整备三选一，不白白丢失选择
+                            if (!runToken || this.sys_isLifecycleTokenCurrent(runToken)) {
+                                this.ui_showNormalWorkshopDispatch(terminalKey);
+                            }
+                        },
+                    })
+                    : false;
+                if (!opened) {
+                    // 极少数竞态兜底：直接进入钉板研磨
+                    this._lastNormalDispatchRound = this.round || 2;
+                    this.sys_queueRoundStartReward({
+                        type: 'marble_pack',
+                        packId: 'mixed',
+                        source: 'round_dispatch_fallback',
+                        round: this.round || 2,
+                    });
+                    this.sys_startRoundStartResolver();
+                }
+                return;
+            }
+
+            if (choiceId === 'counter_rune') {
+                this._lastNormalDispatchRound = this.round || 2;
+                const granted = typeof this.sys_grantCounterRuneForUpcomingBoss === 'function'
+                    ? this.sys_grantCounterRuneForUpcomingBoss(counterRune)
+                    : null;
+                this.skillPoints = Math.min(this.maxSkillPoints || 100, (this.skillPoints || 0) + 1);
+                if (typeof this.ui_updateSkillBar === 'function') this.ui_updateSkillBar();
+                if (typeof this.sys_saveRunState === 'function') this.sys_saveRunState();
+                const runeName = granted?.runeDef?.name || '破绽符文';
+                showToast(granted?.autoEquipped
+                    ? `🔮 【${runeName}】已装入炼金盘 (+1 SP)`
+                    : `🔮 【${runeName}】已存入符文背包 (+1 SP)`);
+                this.sys_startRoundStartResolver();
+            }
+        };
+
+        overlay.innerHTML = `
+            <div class="nwd-sheet" style="width:100%;max-width:420px;max-height:90vh;overflow-y:auto;background:linear-gradient(165deg,rgba(15,23,42,0.98),rgba(9,13,26,0.98));border:1px solid rgba(251,191,36,0.42);border-radius:14px;padding:14px;box-shadow:0 18px 48px rgba(0,0,0,0.65);display:flex;flex-direction:column;gap:10px;color:#f8fafc;">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid rgba(148,163,184,0.2);padding-bottom:8px;">
+                    <div>
+                        <div style="font-size:15px;font-weight:800;color:#fef3c7;letter-spacing:0.03em;">第 ${intel.chapter} 章 · R${intel.round}/${intel.targetRounds} 工坊整备</div>
+                        <div style="font-size:11px;color:#fbbf24;margin-top:3px;">${bossBannerText}</div>
+                    </div>
+                    <span style="font-size:10px;padding:3px 7px;border-radius:999px;background:rgba(251,191,36,0.14);color:#fde68a;white-space:nowrap;">三选一</span>
+                </div>
+                <div class="nwd-cards" style="display:flex;flex-direction:column;gap:9px;"></div>
+            </div>
+        `;
+
+        const cardsWrap = overlay.querySelector('.nwd-cards');
+        cards.forEach((item) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'nwd-choice-card';
+            btn.dataset.dispatchChoice = item.id;
+            btn.style.cssText = `width:100%;min-height:72px;padding:11px 12px;border-radius:11px;border:1px solid ${item.accent};background:rgba(30,41,59,0.72);color:#f8fafc;text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:5px;transition:transform 0.1s ease,background 0.12s ease;`;
+            btn.innerHTML = `
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;">
+                    <span style="font-size:14px;font-weight:800;color:#fef3c7;display:flex;align-items:center;gap:6px;">
+                        <span style="font-size:18px;line-height:1;">${item.icon}</span>
+                        <span>${item.title}</span>
+                    </span>
+                    <span style="font-size:10px;padding:2px 7px;border-radius:999px;background:${item.tagBg};color:${item.tagColor};white-space:nowrap;font-weight:700;">${item.tag}</span>
+                </div>
+                <div style="font-size:11.5px;color:#cbd5e1;line-height:1.42;">${item.desc}</div>
+            `;
+            btn.addEventListener('click', () => choose(item.id));
+            cardsWrap.appendChild(btn);
+        });
+
+        container.appendChild(overlay);
+        return true;
     },
 
     ui_renderReplaceAmmoUI() {

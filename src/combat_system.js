@@ -3576,6 +3576,15 @@ export const combat_system = {
             if (mech.enrageDelayOnBreak && !enemy.berserked) {
                 enemy._bossVulnerabilitySuppressedEnrage = true;
             }
+            // [v9.1] 首领破绽击破实质反制：清盾 + 禁疗 + 5 帧顿帧 + 清晰提示
+            enemy.shieldCharges = 0;
+            if (enemy.livingArmorHp > 0) enemy.livingArmorHp = 0;
+            if (enemy.radiantAegis > 0) enemy.radiantAegis = 0;
+            enemy._bossAntiHealTurns = Math.max(enemy._bossAntiHealTurns || 0, 2);
+            this.slowMotionTimer = Math.max(this.slowMotionTimer || 0, 5);
+            if (typeof this.spawn_createFloatingText === 'function') {
+                this.spawn_createFloatingText(enemy.pos.x, enemy.pos.y - 42, '破绽击破！破甲+禁疗', '#fde047', 14);
+            }
             bossVulnerability.breakTriggered = true;
             if (enemy.bossType === 'ouroboros' && typeof enemy._interruptOuroborosAttachment === 'function') {
                 if (!bossVulnerability.damageGateAlreadyShifted) {

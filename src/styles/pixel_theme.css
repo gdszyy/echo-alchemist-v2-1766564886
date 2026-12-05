@@ -593,3 +593,166 @@ body:not(.pc-mode) #info-drawer:not(.translate-y-full) {
     border-bottom: 1px solid #475569 !important;
     box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.55) !important;
 }
+
+/* ==================== [v9.1] 移动端优先（390x844）触控与排版打磨 ==================== */
+#gameCanvas,
+#px-hud-hotspots,
+#px-hud-hotspots .px-hotspot {
+    touch-action: none;
+}
+
+/* 战斗顶部单行章节与首领破绽情报条（严禁拦截瞄准事件） */
+.mobile-chapter-intel {
+    position: absolute;
+    top: 46px;
+    left: 8px;
+    right: 8px;
+    height: 22px;
+    z-index: 35;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 10px;
+    border-radius: 999px;
+    background: rgba(9, 13, 26, 0.82);
+    border: 1px solid rgba(251, 191, 36, 0.34);
+    color: #fde68a;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    pointer-events: none;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+}
+
+/* 移动端像素模式下直达伤害分析抽屉的轻量按钮（与右侧连击胶囊对称，不遮挡炮台） */
+.mobile-damage-stats-btn {
+    position: absolute;
+    top: 72px;
+    left: 8px;
+    width: 30px;
+    height: 30px;
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 8px;
+    background: rgba(15, 23, 42, 0.84);
+    border: 1px solid rgba(148, 163, 184, 0.42);
+    color: #f8fafc;
+    font-size: 14px;
+    line-height: 1;
+    cursor: pointer;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+}
+
+/* 原生子弹合成弹窗：移动端 390px 触控友好与高对比度按钮 */
+dialog.ammo-fusion-sheet {
+    width: min(376px, 94vw) !important;
+    max-width: 94vw !important;
+    max-height: 88vh !important;
+    overflow-y: auto !important;
+    box-sizing: border-box !important;
+    padding: 14px !important;
+    border-radius: 12px !important;
+}
+dialog.ammo-fusion-sheet select,
+dialog.ammo-fusion-sheet footer button,
+dialog.ammo-fusion-sheet header button {
+    min-height: 42px;
+    font-size: 13px;
+}
+dialog.ammo-fusion-sheet header button[data-fusion="cancel"] {
+    background: #1e293b !important;
+    color: #e2e8f0 !important;
+    border: 1px solid rgba(148, 163, 184, 0.45) !important;
+    border-radius: 8px !important;
+    padding: 0 12px !important;
+}
+dialog.ammo-fusion-sheet footer {
+    display: flex;
+    gap: 8px;
+    position: sticky;
+    bottom: -14px;
+    padding: 10px 0 4px;
+    background: #1b1716;
+}
+dialog.ammo-fusion-sheet footer button {
+    flex: 1 1 0;
+    border-radius: 8px !important;
+    font-weight: 800 !important;
+}
+html.art-pixel dialog.ammo-fusion-sheet footer button[data-fusion="trial"],
+dialog.ammo-fusion-sheet footer button[data-fusion="trial"] {
+    border-image: none !important;
+    background: #1e293b !important;
+    background-image: none !important;
+    color: #f8fafc !important;
+    border: 1px solid rgba(148, 163, 184, 0.55) !important;
+}
+html.art-pixel dialog.ammo-fusion-sheet footer button[data-fusion="confirm"],
+dialog.ammo-fusion-sheet footer button[data-fusion="confirm"] {
+    border-image: none !important;
+    background: #f59e0b !important;
+    background-image: none !important;
+    color: #0f172a !important;
+    border: 1px solid #fde68a !important;
+    text-shadow: none !important;
+}
+dialog.ammo-fusion-sheet footer button:disabled {
+    opacity: 0.45 !important;
+}
+
+.nwd-choice-card:active {
+    transform: scale(0.98);
+    background: rgba(51, 65, 85, 0.92) !important;
+}
+
+@media (max-width: 480px) {
+    #phase-relic .relic-shell {
+        justify-content: flex-start !important;
+        padding: 18px 12px 16px !important;
+        overflow-y: auto !important;
+    }
+    #phase-relic .relic-title-block {
+        margin-bottom: 12px !important;
+    }
+    #phase-relic .relic-title-block h2 {
+        font-size: 24px !important;
+    }
+    #phase-relic .relic-title-block p {
+        color: #cbd5e1 !important;
+        font-size: 12px !important;
+    }
+    #phase-relic #relic-container {
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 10px !important;
+        width: 100% !important;
+        padding-bottom: 8px !important;
+    }
+    #phase-relic #relic-container > * {
+        width: 100% !important;
+        min-width: 0 !important;
+        max-width: none !important;
+    }
+    #phase-relic #relic-skip-to-shop-btn {
+        position: relative !important;
+        z-index: 10 !important;
+        margin-top: 10px !important;
+        padding: 10px 14px !important;
+        min-height: 42px !important;
+        border-radius: 8px !important;
+        background: rgba(88, 28, 135, 0.45) !important;
+        border: 1px solid rgba(192, 132, 252, 0.5) !important;
+        color: #f3e8ff !important;
+        text-decoration: none !important;
+    }
+    #phase-shop .shop-header,
+    #phase-shop header {
+        padding-top: 8px !important;
+        padding-bottom: 8px !important;
+    }
+}

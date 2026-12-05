@@ -50,6 +50,7 @@ function makeButton(item) {
         window.removeEventListener('mouseup', onWinUp);
         window.removeEventListener('touchmove', onWinTouchMove);
         window.removeEventListener('touchend', onWinUp);
+        window.removeEventListener('touchcancel', onWinUp);
     };
     const promoteToDrag = (cx, cy, buttons = 1) => {
         if (dragged) return;
@@ -96,6 +97,7 @@ function makeButton(item) {
             activePointer = true;
             window.addEventListener('touchmove', onWinTouchMove, { passive: true });
             window.addEventListener('touchend', onWinUp);
+            window.addEventListener('touchcancel', onWinUp);
         }
     }, { passive: true });
     b.addEventListener('click', (e) => {

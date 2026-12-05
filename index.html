@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <title>回声炼金师 (Echo Alchemist) - Ver 9.0</title>
+    <title>回声炼金师 (Echo Alchemist) - Ver 9.1</title>
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
     <link id="workshop-editor-styles" rel="stylesheet" href="src/styles/workshop_editor.css">
     <link rel="stylesheet" href="src/styles/pinboard_infusion.css">
@@ -5622,6 +5622,8 @@
 
     <!-- Phase 3: Combat -->
     <div id="phase-combat" class="ui-overlay" style="display: none;">
+        <div id="mobile-chapter-intel" class="mobile-chapter-intel pointer-events-none" aria-live="polite" style="display:none;"></div>
+        <button id="mobile-damage-stats-btn" type="button" onclick="game.ui_toggleDamagePanel()" class="mobile-damage-stats-btn pointer-events-auto" aria-label="伤害统计" title="伤害统计">📊</button>
         <div id="combat-bottom-dock" role="group" aria-label="战斗底部操作区">
             <div class="combat-dock-pane combat-ammo-pane">
                 <div id="recipe-hud-container" class="z-40 pointer-events-none"></div>
@@ -5655,7 +5657,7 @@
         </div>
 
         <!-- [v9 里程碑3] 复活轻量连击倍率显示（击杀累加 scoreMultiplier，x1.0 时自动隐藏） -->
-        <div id="multiplier-display" class="absolute top-12 right-3 pointer-events-none z-40 opacity-0 transition-opacity duration-200">
+        <div id="multiplier-display" class="absolute right-2 pointer-events-none z-40 opacity-0 transition-opacity duration-200" style="top: 72px;">
             <span id="multiplier-val" class="inline-block px-2.5 py-1 rounded border border-amber-400/70 bg-slate-950/85 text-amber-300 text-xs font-bold tracking-wider shadow-md">连击 ×1.0</span>
         </div>
 

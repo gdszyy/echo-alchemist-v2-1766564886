@@ -3372,11 +3372,22 @@ class Enemy {
             }
         }
 
+        const antiHealActive = (this._bossAntiHealTurns || 0) > 0;
+        let antiHealNotified = false;
+        if (antiHealActive) {
+            this._bossAntiHealTurns = Math.max(0, this._bossAntiHealTurns - 1);
+        }
+
         for (let i = 0; i < actionCount; i++) {
             const isSecondAction = (i === 1);
 
             // --- 1. 再生 ---
-            if(this.affixes.includes('regen')) {
+            if (this.affixes.includes('regen') && antiHealActive) {
+                if (!antiHealNotified && typeof game.spawn_createFloatingText === 'function') {
+                    antiHealNotified = true;
+                    game.spawn_createFloatingText(this.pos.x, this.pos.y - 44, '禁疗', '#f87171', 12);
+                }
+            } else if(this.affixes.includes('regen')) {
                 // Boss 维里迪斯狂暴后自身回血速度加速（_berserkedSelfRegenMult 倍率）
                 const selfRegenMult = (this.type === 'boss' && this.bossType === 'viridis' && this.berserked && this._berserkedSelfRegenMult)
                     ? this._berserkedSelfRegenMult
@@ -3414,7 +3425,12 @@ class Enemy {
             }
 
             // --- 2. 治疗 ---
-            if (this.affixes.includes('healer')) {
+            if (this.affixes.includes('healer') && antiHealActive) {
+                if (!antiHealNotified && typeof game.spawn_createFloatingText === 'function') {
+                    antiHealNotified = true;
+                    game.spawn_createFloatingText(this.pos.x, this.pos.y - 44, '禁疗', '#f87171', 12);
+                }
+            } else if (this.affixes.includes('healer')) {
                 // Boss 维里迪斯特殊：狂暴后 _berserkedHealerRange = 0，停止治疗其他敌人
                 let effectiveHealerRange = afx.healerRange;
                 if (this.type === 'boss' && this.bossType === 'viridis' && this.berserked) {

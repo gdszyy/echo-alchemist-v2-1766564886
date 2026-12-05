@@ -457,20 +457,28 @@ export const run_shop = {
 
         const canRefresh = fragments >= refreshCost;
         const refreshReason = canRefresh ? '' : `还差 ${refreshCost - fragments} 碎片`;
+        const ownedModulesCount = Array.isArray(this.ownedModuleComponents) ? this.ownedModuleComponents.length : 0;
+        const canEditBoardNow = this.phase === 'gathering' && typeof this.ui_showModuleEditor === 'function';
+        const moduleBtnText = canEditBoardNow
+            ? `🧩 立刻装配钉板模块（持有 ${ownedModulesCount} 件）`
+            : `🧩 已持有 ${ownedModulesCount} 件钉板模块（下回合研磨台「调整钉盘」可装配）`;
 
         overlay.innerHTML = `
-            <div style="background: rgba(15, 23, 42, 0.96); border: 1px solid rgba(168, 85, 247, 0.4); border-radius: 12px; padding: 18px; max-width: 760px; width: 100%; max-height: 92vh; overflow: auto; display: flex; flex-direction: column; gap: 14px;">
-                <div style="display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid rgba(168, 85, 247, 0.3);padding-bottom:10px;">
-                    <div id="run-shop-dialog-title" style="font-size:18px;font-weight:bold;color:#c084fc;">局内商人</div>
+            <div style="background: rgba(15, 23, 42, 0.96); border: 1px solid rgba(168, 85, 247, 0.4); border-radius: 12px; padding: 14px; max-width: 760px; width: 100%; max-height: 92vh; overflow: auto; display: flex; flex-direction: column; gap: 11px;">
+                <div style="display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid rgba(168, 85, 247, 0.3);padding-bottom:8px;">
+                    <div id="run-shop-dialog-title" style="font-size:17px;font-weight:bold;color:#c084fc;">章节工坊商店</div>
                     <div style="font-size:13px;">持有: <span style="color:#fbbf24;font-weight:bold;">${fragments} ${RUN_FRAGMENT_ICON}</span></div>
                 </div>
-                <button id="run-shop-arcade-link" type="button" style="min-height:44px;color:#e2e8f0;">弹珠和钉盘在弹珠商店购买</button>
-                <div style="display:grid;grid-template-columns:repeat(auto-fill, minmax(160px, 1fr));gap:10px;">
+                <div style="display:flex;flex-wrap:wrap;gap:8px;">
+                    <button id="run-shop-arcade-link" type="button" style="flex:1 1 150px;min-height:44px;padding:8px 10px;border-radius:8px;border:1px solid rgba(56,189,248,0.45);background:rgba(30,41,59,0.85);color:#e2e8f0;font-size:12px;font-weight:700;cursor:pointer;">🎱 弹珠与钉盘商店</button>
+                    <button id="run-shop-module-link" type="button" style="flex:1 1 150px;min-height:44px;padding:8px 10px;border-radius:8px;border:1px solid rgba(251,191,36,0.45);background:rgba(30,41,59,0.85);color:#fde68a;font-size:11.5px;font-weight:700;cursor:pointer;">${moduleBtnText}</button>
+                </div>
+                <div style="display:grid;grid-template-columns:repeat(auto-fill, minmax(140px, 1fr));gap:8px;">
                     ${itemsHtml || '<div style="color:#64748b;font-size:12px;">商店为空</div>'}
                 </div>
-                <div style="display:flex;justify-content:space-between;align-items:center;border-top:1px solid rgba(168, 85, 247, 0.3);padding-top:10px;">
-                    <button id="run-shop-refresh-btn" ${canRefresh ? '' : 'disabled'} aria-disabled="${canRefresh ? 'false' : 'true'}" title="${canRefresh ? '刷新商品' : refreshReason}" style="padding:6px 12px;background:rgba(56, 189, 248, 0.4);color:#fff;border:1px solid rgba(56, 189,248,0.7);border-radius:6px;cursor:${canRefresh ? 'pointer' : 'not-allowed'};font-size:12px;">刷新 (${refreshCost} ${RUN_FRAGMENT_ICON})${refreshReason ? ` · ${refreshReason}` : ''}</button>
-                    <button id="run-shop-close-btn" style="padding:8px 18px;background:rgba(34, 197, 94, 0.55);color:#fff;border:1px solid rgba(34, 197, 94, 0.8);border-radius:6px;cursor:pointer;font-weight:bold;">离开商店</button>
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid rgba(168, 85, 247, 0.3);padding-top:10px;">
+                    <button id="run-shop-refresh-btn" ${canRefresh ? '' : 'disabled'} aria-disabled="${canRefresh ? 'false' : 'true'}" title="${canRefresh ? '刷新商品' : refreshReason}" style="min-height:42px;padding:6px 12px;background:rgba(56, 189, 248, 0.4);color:#fff;border:1px solid rgba(56, 189,248,0.7);border-radius:6px;cursor:${canRefresh ? 'pointer' : 'not-allowed'};font-size:12px;">刷新 (${refreshCost} ${RUN_FRAGMENT_ICON})${refreshReason ? ` · ${refreshReason}` : ''}</button>
+                    <button id="run-shop-close-btn" style="min-height:42px;padding:8px 18px;background:rgba(34, 197, 94, 0.55);color:#fff;border:1px solid rgba(34, 197, 94, 0.8);border-radius:6px;cursor:pointer;font-weight:bold;">离开商店</button>
                 </div>
             </div>
         `;
@@ -483,6 +491,18 @@ export const run_shop = {
         const arcadeLink = overlay.querySelector('#run-shop-arcade-link');
         arcadeLink?.addEventListener('click', () => {
             if (this._runShopSession?.id === sessionId) this.ui_openMarbleShop?.({ returnFocus: arcadeLink });
+        });
+        const moduleLink = overlay.querySelector('#run-shop-module-link');
+        moduleLink?.addEventListener('click', () => {
+            if (this._runShopSession?.id !== sessionId) return;
+            if (canEditBoardNow) {
+                this.ui_hideRunShop({ sessionId });
+                this.ui_showModuleEditor?.();
+            } else {
+                showToast(ownedModulesCount > 0
+                    ? `已持有 ${ownedModulesCount} 件钉板模块，下回合选择「研磨 3 枚新弹珠」即可在钉板右上角装配！`
+                    : '购买钉板模块后，下回合选择「研磨 3 枚新弹珠」即可装配到钉板上！');
+            }
         });
         const refreshBtn = overlay.querySelector('#run-shop-refresh-btn');
         if (refreshBtn && canRefresh) {

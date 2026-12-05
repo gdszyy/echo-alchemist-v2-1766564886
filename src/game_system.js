@@ -45,9 +45,12 @@ import {
     getBossDisplayName,
     getBossPreviewInfo,
     getBossShortName,
+    predictBossIdFromHistory,
     readSavedBossCount,
     resolveBossScheduleOnLoad,
 } from './utils/boss_schedule_utils.js';
+import { getAmmoFusionContext } from './ammo_fusion.js';
+import { openAmmoFusion } from './ui/ammo_fusion.js';
 import { getBossPreviewIconSrc } from './bitmap_icons.js';
 import {
     addModuleComponentToInventory,
@@ -361,6 +364,8 @@ export const game_system = {
         this._roundFinalizeKey = null;
         this._roundStartRelicHookDelayActive = false;
         this._marblePackGrindActive = false;
+        this._normalDispatchActive = false;
+        if (typeof document !== 'undefined') document.getElementById('normal-workshop-dispatch-overlay')?.remove();
         return this._runLifecycleEpoch;
     },
 
@@ -946,6 +951,9 @@ export const game_system = {
         this._roundFinalizeKey = null;
         this._marblePackGrindActive = false;
         this._marblePackGrindKey = null;
+        this._lastNormalDispatchRound = 0;
+        this._normalDispatchActive = false;
+        this._ammoFusionSeq = 0;
         this.pendingWorkshopPacks = [];
         this.workshopState = null;
         this._appliedWorkshopPurchaseIds = new Set();
@@ -2452,6 +2460,18 @@ export const game_system = {
             loot.level = drop.level;
             this.runeLootItems.push(loot);
         });
+        // [v9.1] 普通局击杀首领后，额外掉落 1 组待研磨弹珠包直通下回合钉板构筑
+        if (!this._isTutorialRun && !enemy._marblePackQueued) {
+            enemy._marblePackQueued = true;
+            this.sys_queueRoundStartReward({
+                type: 'marble_pack',
+                packId: 'mixed',
+                source: 'boss_drop',
+                round: this.round,
+                enemyType: 'boss',
+            });
+            showToast('🏆 首领战利品：额外掉落【3 枚弹珠包】下回合研磨');
+        }
         eventBus.emit(EVENT_TYPES.BOSS_DEFEATED, {
             boss: enemy,
             bossId: enemy.bossType,
@@ -2462,12 +2482,23 @@ export const game_system = {
 
     /**
      * @method sys_tryQueueEnemyRoundReward
-     * @description 敌人死亡后，为下一回合开始登记遗物线索奖励。
-     *              只消费生成时预定的遗物线索。
+     * @description 敌人死亡后，为下一回合开始登记遗物线索与精英弹珠包奖励。
      */
     sys_tryQueueEnemyRoundReward(enemy) {
-        if (enemy?.active !== false || !(enemy.hp <= 0)
-            || !readEnemyRelicCarrier(enemy, { includeDefeated: true })) return null;
+        if (enemy?.active !== false || !(enemy.hp <= 0)) return null;
+        // [v9.1] 普通局击杀精英怪时额外掉落 1 组 3 枚弹珠包，打通战斗 -> 钉板研磨循环
+        if (!this._isTutorialRun && enemy.isElite && !enemy._marblePackQueued) {
+            enemy._marblePackQueued = true;
+            this.sys_queueRoundStartReward({
+                type: 'marble_pack',
+                packId: 'mixed',
+                source: 'elite_drop',
+                round: this.round,
+                enemyType: enemy.type || 'elite',
+            });
+            showToast('✨ 击破精英！掉落【3 枚弹珠包】将在下回合研磨');
+        }
+        if (!readEnemyRelicCarrier(enemy, { includeDefeated: true })) return null;
         enemy._roundStartRewardQueued = true;
         const queuedReward = this.sys_queueRoundStartReward(
             {
@@ -2618,6 +2649,91 @@ export const game_system = {
     },
 
     /**
+     * @method sys_getUpcomingBossIntel
+     * @description [v9.1] 返回当前章节、回合与下一个首领及其破绽情报，供移动端顶部情报条与工坊调度复用。
+     */
+    sys_getUpcomingBossIntel() {
+        const round = Math.max(1, Number(this.round) || 1);
+        const chapter = Math.floor((round - 1) / 5) + 1;
+        const preview = getBossPreviewInfo(this, ENEMY_CURVE_CONFIG, CONFIG?.balance?.bossRounds);
+        const bossId = preview?.bossId || predictBossIdFromHistory(this.bossHistory, (this._bossSpawnCount || 0) >= 4, ENEMY_CURVE_CONFIG) || 'ignis';
+        const bossCfg = CONFIG?.balance?.bossConfigs?.[bossId] || null;
+        const bossName = getBossShortName(bossId, CONFIG?.balance?.bossConfigs, BOSS_DB) || bossId;
+        const rawVuln = bossCfg?.vulnerability || {};
+        const vulnAttrs = Array.isArray(rawVuln.attrs) && rawVuln.attrs.length > 0
+            ? rawVuln.attrs
+            : (Array.isArray(rawVuln.rotationAttrs?.[0]) ? rawVuln.rotationAttrs[0] : ['pierce', 'pyro']);
+        const attrDisplay = CONFIG?.ui?.attributeDisplay || {};
+        const vulnLabel = vulnAttrs.map(attr => attrDisplay[attr]?.name || attr).join('/');
+        const roundsUntilBoss = preview?.activeBoss ? 0
+            : (Number.isFinite(preview?.turnsUntil) ? Math.max(0, preview.turnsUntil) : Math.max(0, chapter * 5 - round));
+        return {
+            round,
+            chapter,
+            targetRounds: 20,
+            bossId,
+            bossName,
+            roundsUntilBoss,
+            isBossActive: !!preview?.activeBoss,
+            vulnAttrs,
+            vulnLabel,
+            vulnTag: rawVuln.label || '',
+        };
+    },
+
+    /**
+     * @method sys_pickCounterRuneForBoss
+     * @description [v9.1] 按当前章节首领破绽属性筛选 1 枚克制符文。
+     */
+    sys_pickCounterRuneForBoss(intel = null) {
+        const info = intel || this.sys_getUpcomingBossIntel();
+        const attrs = Array.isArray(info?.vulnAttrs) ? info.vulnAttrs : [];
+        const all = (RUNE_DB || []).filter(r => r && r.id);
+        const matched = all.filter(r => attrs.includes(r.element) && r.rarity !== 'legendary');
+        const pool = matched.length > 0 ? matched : all.filter(r => r.rarity === 'common' || r.rarity === 'rare');
+        const safePool = pool.length > 0 ? pool : all;
+        if (!safePool.length) return null;
+        // 同一回合内按回合数确定性挑选，避免重复打开界面时跳变
+        const idx = ((info?.round || 1) + (this._runLifecycleEpoch || 0)) % safePool.length;
+        return safePool[idx];
+    },
+
+    /**
+     * @method sys_grantCounterRuneForUpcomingBoss
+     * @description [v9.1] 发放克制当前章节首领破绽的符文，并优先自动装入炼金盘空格使其即刻生效。
+     */
+    sys_grantCounterRuneForUpcomingBoss(preferredRune = null) {
+        const intel = this.sys_getUpcomingBossIntel();
+        const runeDef = preferredRune || this.sys_pickCounterRuneForBoss(intel);
+        if (!runeDef) return { runeDef: null, autoEquipped: false, intel };
+        const runeObj = { id: runeDef.id, level: 1 };
+        let autoEquipped = false;
+        if (Array.isArray(this.runeGrid)) {
+            const emptyIdx = this.runeGrid.findIndex(slot => !slot);
+            if (emptyIdx >= 0) {
+                this.runeGrid[emptyIdx] = runeObj;
+                autoEquipped = true;
+            }
+        }
+        if (!autoEquipped) {
+            if (!Array.isArray(this.runeInventory)) this.runeInventory = [];
+            this.runeInventory.push(runeObj);
+        }
+        if (typeof this.ui_updateRuneGrid === 'function') this.ui_updateRuneGrid();
+        if (typeof this._ui_updateRuneInventoryDisplay === 'function') this._ui_updateRuneInventoryDisplay();
+        if (typeof this.combat_recomputeActiveSkills === 'function') this.combat_recomputeActiveSkills();
+        return { runeDef, autoEquipped, intel };
+    },
+
+    sys_getStandaloneAmmoFusionContext() {
+        return getAmmoFusionContext(this, { standalone: true });
+    },
+
+    sys_openStandaloneAmmoFusion(options = {}) {
+        return openAmmoFusion(this, null, { ...options, standalone: true });
+    },
+
+    /**
      * @method sys_startRoundStartResolver
      * @description 在回合开始前统一结算遗物/精华，再决定是否进入选择阶段。
      */
@@ -2657,6 +2773,16 @@ export const game_system = {
                 this._roundStartCheckpointReady = false;
                 return true;
             }
+            // [v9.1] 普通局 R2+ 回合整备：耦合【钉板研磨 / 原生子弹合成 / 首领破绽符文】三选一
+            if (!this._isTutorialRun
+                && !this.gameOver
+                && (this.round || 1) >= 2
+                && this._lastNormalDispatchRound !== this.round
+                && typeof this.ui_showNormalWorkshopDispatch === 'function') {
+                const shown = this.ui_showNormalWorkshopDispatch(terminalKey);
+                if (shown) return true;
+            }
+            if (typeof this.ui_updateChapterIntel === 'function') this.ui_updateChapterIntel();
             const bannerStarted = this.sys_showRoundStartBanner({
                 flowId: terminalKey,
                 retryOwner: () => this.sys_startRoundStartResolver(),

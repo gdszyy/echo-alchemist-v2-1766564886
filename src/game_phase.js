@@ -3085,11 +3085,43 @@ phase_gathering_getRandomPegType() {
                         }
                         this.projectiles.splice(i, 1);
                     } else if (!p.active) {
+                        // [v9.1 修复] 子弹经非 destroy() 路径失活时同样计入 destroyedCount，避免伤害统计永久滞留在 shotDamageMap
+                        if (p.shotId !== null && this.shotDamageMap?.has(p.shotId)) {
+                            const shotStats = this.shotDamageMap.get(p.shotId);
+                            shotStats.destroyedCount++;
+                            if (shotStats.destroyedCount >= shotStats.projectileCount && shotStats.total > 0) {
+                                this.shotDamageHistory.push({
+                                    total: shotStats.total,
+                                    byAttr: { ...shotStats.byAttr }
+                                });
+                                if (this.shotDamageHistory.length > 10) this.shotDamageHistory.shift();
+                                this.ui_updateDamageStats();
+                                this.shotDamageMap.delete(p.shotId);
+                            }
+                        }
                         // [拖尾残留修复] 子弹经非 destroy() 路径失活（如被吞噬），
                         // 释放其拖尾/光晕 GPU 精灵后再移出数组，避免残留 + 长期滞留
                         if (typeof p.releasePixiResources === 'function') p.releasePixiResources();
                         this.projectiles.splice(i, 1);
                     }
+                }
+                // [v9.1 修复] 当所有投射物与连发队列均清空后，冲刷残余 shotDamageMap，确保伤害面板永不丢数
+                if (this.projectiles.length === 0
+                    && (!this.burstQueue || this.burstQueue.length === 0)
+                    && this.shotDamageMap && this.shotDamageMap.size > 0) {
+                    let flushed = false;
+                    for (const [sid, shotStats] of this.shotDamageMap.entries()) {
+                        if (shotStats && shotStats.total > 0) {
+                            this.shotDamageHistory.push({
+                                total: shotStats.total,
+                                byAttr: { ...shotStats.byAttr }
+                            });
+                            if (this.shotDamageHistory.length > 10) this.shotDamageHistory.shift();
+                            flushed = true;
+                        }
+                        this.shotDamageMap.delete(sid);
+                    }
+                    if (flushed) this.ui_updateDamageStats();
                 }
             }
 

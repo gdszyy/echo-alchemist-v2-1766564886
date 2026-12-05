@@ -150,9 +150,8 @@ export const tutorial_system = {
      * @description 检查是否需要触发新手教程（首次游玩时自动调用）。
      */
     tutorial_checkAndStart() {
-        if (this.saveData?.tutorialCompleted === true) return;
-        if (this.sys_hasRunState?.()) return;
-        this._tutorial_scheduleStart();
+        // [v9.1] 专注普通标准局：首次进入不再自动弹出教程遮挡，仅在手动点击「重新开始教程」时启动
+        return;
     },
 
     tutorial_resumeRun(resumePoint) {
