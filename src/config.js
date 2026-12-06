@@ -182,6 +182,57 @@ const META_SHOP_CONFIG = {
             cost: { resourceId: 'rune_lightning', base: 3, growth: 2.0, type: 'exponential' },
             effect: { path: 'gameplay.initTriggerThreshold', valuePerLevel: -1, type: 'add' }
         },
+        // ===== [v10.0] 炼金倍率熔炉专属天赋 =====
+        {
+            id: 'plinko_slot_widen',
+            category: 'plinko',
+            name: '槽位拓宽',
+            desc: '升级倍率弹珠机底槽：Lv1 将 1 个 ×0 变为 ×1；Lv2 极边缘 ×3 升为 ×4；Lv3 将 1 个 ×2 升为 ×3。',
+            icon: '🎰',
+            maxLevel: 3,
+            cost: { resourceId: 'rune_fragments', values: [8, 18, 35], type: 'fixed' },
+            effect: { path: 'plinkoFusion.slotWidenLevel', valuePerLevel: 1, type: 'add' }
+        },
+        {
+            id: 'plinko_slag_salvage',
+            category: 'plinko',
+            name: '熔渣回收',
+            desc: 'Lv1 每颗落 0 珠返还 2 局内碎片；Lv2 每 4 颗 0 珠自动挽救 1 颗按 ×1 生效；Lv3 每 3 颗挽救且返 3 碎片。',
+            icon: '♻️',
+            maxLevel: 3,
+            cost: { resourceId: 'rune_fragments', values: [6, 15, 28], type: 'fixed' },
+            effect: { path: 'plinkoFusion.slagSalvageLevel', valuePerLevel: 1, type: 'add' }
+        },
+        {
+            id: 'plinko_magnet_bias',
+            category: 'plinko',
+            name: '偏折磁铁',
+            desc: '解锁熔炉顶部的「左偏 / 居中 / 右偏」磁场开关，每级提供 4% 向高倍率边缘槽偏折的概率倾向。',
+            icon: '🧲',
+            maxLevel: 2,
+            cost: { resourceId: 'rune_fragments', values: [10, 24], type: 'fixed' },
+            effect: { path: 'plinkoFusion.magnetBiasLevel', valuePerLevel: 1, type: 'add' }
+        },
+        {
+            id: 'plinko_essence_clone',
+            category: 'plinko',
+            name: '精华增殖',
+            desc: '副弹拆解时，每级额外克隆 1 颗最高层数属性珠免费投入倍率机，大幅拉高爆发上限。',
+            icon: '✨',
+            maxLevel: 2,
+            cost: { resourceId: 'rune_fragments', values: [12, 28], type: 'fixed' },
+            effect: { path: 'plinkoFusion.essenceCloneLevel', valuePerLevel: 1, type: 'add' }
+        },
+        {
+            id: 'plinko_crit_overload',
+            category: 'plinko',
+            name: '暴击过载',
+            desc: '单次合成命中 ×2 及以上倍率槽时，Lv1 主弹基础伤害 +1；Lv2 基础伤害 +2 且立刻回复 +1 SP。',
+            icon: '⚡',
+            maxLevel: 2,
+            cost: { resourceId: 'alchemy_essence', values: [3, 7], type: 'fixed' },
+            effect: { path: 'plinkoFusion.critOverloadLevel', valuePerLevel: 1, type: 'add' }
+        },
         {
             id: 'debug_pick_any_relic',
             category: 'debug',
@@ -195,6 +246,7 @@ const META_SHOP_CONFIG = {
         }
     ],
     categories: {
+        plinko: { name: '熔炉天赋', icon: '🎰' },
         attribute: { name: '属性炼金', icon: '🧪' },
         defense: { name: '阵地防御', icon: '🏰' },
         resource: { name: '资源调度', icon: '📦' },
@@ -938,6 +990,14 @@ const CONFIG = {
             }
         }
     },
+    /** [v10.0] 倍率弹珠机合成天赋配置（由局外商店重放） */
+    plinkoFusion: {
+        slotWidenLevel: 0,
+        slagSalvageLevel: 0,
+        magnetBiasLevel: 0,
+        essenceCloneLevel: 0,
+        critOverloadLevel: 0,
+    },
     /** 游戏玩法配置 */
     gameplay: {
         deviceTiltBaseAngle: 60,
@@ -1029,12 +1089,14 @@ const CONFIG = {
         eliteFragmentDropChance: 1.0,
         bossFragmentDrop: 25,           // [v9] Boss 击杀必掉 25 碎片（原 8）
         maxSkillPoints: 3,  // 技能点上限
-        maxEquippedSkills: 4,  // [技能装配] 战斗技能栏可同时装备的技能上限（受 2×2 布局约束）
+        maxEquippedSkills: 3,  // [v10.0] 精简为 3 槽高辨识度主动技（战术强化 / 流派奥义 / 战术王牌）
         skillChargeFirstShotBonus: 0,   // 局外雷光充能按已购等级重放
-        skillChargeHitGain: 0.03,       // 命中获得的技能充能
-        skillChargeKillGain: 0.10,      // 击杀获得的技能充能
-        skillChargeRetainRatio: 0.35,   // 充能衰减后保留到实际条的比例
-        skillChargeDecayRate: 0.003,    // 临时条每帧衰减速度
+        skillChargeShotGain: 0.25,      // [v10.0] 每发射 1 发子弹 +25% 永久充能
+        skillChargeHitGain: 0.05,       // [v10.0] 命中 +5% 永久充能
+        skillChargeKillGain: 0.20,      // [v10.0] 击杀 +20% 永久充能
+        skillChargeReactionGain: 0.35,  // [v10.0] 元素反应/破绽击破 +35% 永久充能
+        skillChargeRetainRatio: 1.0,    // [v10.0] 100% 永久保留，取消隐蔽衰减
+        skillChargeDecayRate: 0,        // [v10.0] 零衰减
         spSlotsStartRow:3,
         spSlotsEndRow:8,
         fireSpreadDamagePercent:0.25,
@@ -2209,12 +2271,123 @@ const SKILL_DB = [
         }
     },
 
-    // ==================== [技能来源扩展] 基础技能（无需解锁，每局常驻可用） ====================
-    // 设计目的：保证任何构筑下 SP 都有去处，根治「有技能点但无技能可放」的问题。
+    // ==================== [v10.0 技能系统重做] 3 槽弹道/流派联动主动技 ====================
+    {
+        id: 'skill_overload_chamber',
+        methodId: 'skill_overload_chamber',
+        source: 'base',
+        slotRole: 'tactical',
+        name: '过载填装',
+        shortName: '过载',
+        icon: '⚡',
+        cost: 1,
+        color: '#fbbf24',
+        desc: '强化炮膛内下一发子弹：基础伤害 ×1.5（至少 +2）、连射 +1，并为其主属性额外注入 +2 层。',
+        params: { damageMult: 1.5, minFlatDamage: 2, multicastBonus: 1, attrBonus: 2, particleColor: '#fbbf24' }
+    },
+    {
+        id: 'skill_res_volley',
+        methodId: 'skill_res_volley',
+        source: 'resonance',
+        slotRole: 'resonance',
+        resonanceElements: ['pierce', 'scatter', 'damage'],
+        name: '幻影齐射',
+        shortName: '齐射',
+        icon: '🏹',
+        cost: 2,
+        color: '#f87171',
+        desc: '流派奥义（穿刺/散射/物理）：立刻沿正上方无消耗补射 1 发 75% 威力的当前炮膛复制弹，并使全敌易伤 +20%。',
+        params: { damageScale: 0.75, ampBonus: 0.20, particleColor: '#f87171' }
+    },
+    {
+        id: 'skill_res_pyro',
+        methodId: 'skill_res_pyro',
+        source: 'resonance',
+        slotRole: 'resonance',
+        resonanceElements: ['pyro'],
+        name: '焦土引爆',
+        shortName: '焦土',
+        icon: '🔥',
+        cost: 2,
+        color: '#fb923c',
+        desc: '流派奥义（火焰）：引爆全场热量，造成（炮膛伤害×2 + 火焰层数×4）火伤、升温 +45 并剥离 2 层护盾。',
+        params: { dmgMult: 2, pyroScale: 4, tempUp: 45, shieldStrip: 2, particleColor: '#fb923c' }
+    },
+    {
+        id: 'skill_res_cryo',
+        methodId: 'skill_res_cryo',
+        source: 'resonance',
+        slotRole: 'resonance',
+        resonanceElements: ['cryo'],
+        name: '绝对零度',
+        shortName: '极冻',
+        icon: '❄️',
+        cost: 2,
+        color: '#67e8f9',
+        desc: '流派奥义（冰霜）：冻结全场敌人（大幅降温 + 跳过行动压力），冻结期间受到的伤害提升 35%。',
+        params: { tempDown: 80, ampBonus: 0.35, particleColor: '#67e8f9' }
+    },
+    {
+        id: 'skill_res_lightning',
+        methodId: 'skill_res_lightning',
+        source: 'resonance',
+        slotRole: 'resonance',
+        resonanceElements: ['lightning'],
+        name: '超导链雷',
+        shortName: '链雷',
+        icon: '🌩️',
+        cost: 2,
+        color: '#c4b5fd',
+        desc: '流派奥义（闪电）：降下 5 道超导天雷轰击前排与高血敌人，每道伤害 = 炮膛伤害×1.6 + 闪电层数×3 并感电。',
+        params: { strikes: 5, dmgMult: 1.6, lightningScale: 3, particleColor: '#c4b5fd' }
+    },
+    {
+        id: 'skill_res_echo',
+        methodId: 'skill_res_echo',
+        source: 'resonance',
+        slotRole: 'resonance',
+        resonanceElements: ['bounce', 'laser'],
+        name: '回声增幅',
+        shortName: '回声',
+        icon: '💎',
+        cost: 2,
+        color: '#34d399',
+        desc: '流派奥义（弹射/激光）：下一发炮膛弹药弹射 +10、穿透 +2、基础伤害 ×1.4，把弹道拉满全屏回弹。',
+        params: { bounceBonus: 10, pierceBonus: 2, damageMult: 1.4, particleColor: '#34d399' }
+    },
+    {
+        id: 'skill_res_venom',
+        methodId: 'skill_res_venom',
+        source: 'resonance',
+        slotRole: 'resonance',
+        resonanceElements: ['venom'],
+        name: '瘟疫爆裂',
+        shortName: '瘟疫',
+        icon: '☠️',
+        cost: 2,
+        color: '#86efac',
+        desc: '流派奥义（剧毒）：全场敌人附着剧毒并使现有毒层 ×1.5，立刻引爆 1 次全额毒伤结算。',
+        params: { basePoison: 4, poisonMult: 1.5, particleColor: '#86efac' }
+    },
+    {
+        id: 'skill_alchemy_aegis',
+        methodId: 'skill_alchemy_aegis',
+        source: 'base',
+        slotRole: 'trump',
+        name: '炼金屏障',
+        shortName: '屏障',
+        icon: '🛡️',
+        cost: 2,
+        color: '#38bdf8',
+        desc: '战术王牌：立刻获得 +2 层防线屏障，并将最靠近防线的 3 名敌人击退 1 格且击碎 2 层护盾。',
+        params: { shieldGain: 2, pushCount: 3, shieldStrip: 2, particleColor: '#38bdf8' }
+    },
+
+    // ==================== [技能来源扩展] 兼容旧存档基础技能 ====================
     {
         id: 'skill_arcane_missiles',
         methodId: 'skill_arcane_missiles',
-        source: 'base',
+        source: 'legacy',
         name: '奥术飞弹',
         icon: '✨',
         cost: 1,
@@ -2230,7 +2403,7 @@ const SKILL_DB = [
     {
         id: 'skill_kinetic_charge',
         methodId: 'skill_kinetic_charge',
-        source: 'base',
+        source: 'legacy',
         name: '蓄能填装',
         icon: '🔋',
         cost: 1,

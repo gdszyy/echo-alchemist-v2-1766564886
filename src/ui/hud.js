@@ -25,6 +25,8 @@ import { canCycleCombatAmmo, cycleCombatAmmo } from '../combat/ammo_magazine.js'
 import { showAmmoErrorDialog } from './ammo_error_dialog.js';
 import { captureChamberBeforeCycle, beginChamberCycle } from '../pixel/emplacement_reload.js';
 import { openCombatRunes } from '../pixel/hud_hotspots.js';
+import { renderBulletCardHtml, openBulletAnatomyModal } from './bullet_card.js';
+import { showToast } from '../entities.js';
 
 /**
  * 构建符文图标 DOM 元素（hud.js 内部辅助函数）
@@ -1153,10 +1155,218 @@ export const hud_system = {
      * @description 更新战斗阶段的双槽位弹药UI (Current & Next)
      */
     /**
+     * @method ui_swapAmmoToChamber
+     * @description [v10.0] 移动端一键点击任意候弹卡切入主膛（无需猜换弹按钮位置）。
+     */
+    ui_swapAmmoToChamber(targetIndex) {
+        if (this.phase !== 'combat' || this.isEnemyTurn || this.isPaused) return false;
+        if (this.projectiles?.length > 0 || this.burstQueue?.length > 0) {
+            showToast('子弹飞行中，稍后再换弹');
+            return false;
+        }
+        const idx = Math.floor(Number(targetIndex));
+        if (!Array.isArray(this.ammoQueue) || idx <= 0 || idx >= this.ammoQueue.length) return false;
+        const previous = captureChamberBeforeCycle(this);
+        const [picked] = this.ammoQueue.splice(idx, 1);
+        this.ammoQueue.unshift(picked);
+        beginChamberCycle(this, previous);
+        this.ui_updateAmmoUI();
+        this.ui_renderRecipeHUD?.();
+        showToast(`已切换【${getAmmoReadabilityProfile(picked).shapeLabel}】入膛`);
+        return true;
+    },
+
+    /**
+     * @method ui_openMobileSkillGuide
+     * @description [v10.0] 移动端技能说明与流派奥义/王牌切换抽屉。
+     */
+    ui_openMobileSkillGuide() {
+        if (typeof document === 'undefined') return false;
+        const existing = document.getElementById('mobile-skill-guide-overlay');
+        if (existing) existing.remove();
+
+        const container = document.getElementById('game-container') || document.body;
+        const activeIds = new Set((this.activeSkills || []).map(s => s?.id));
+        const pool = Array.isArray(this.unlockedSkills) ? this.unlockedSkills : (this.activeSkills || []);
+        const tactical = pool.filter(s => s?.slotRole === 'tactical');
+        const resonances = pool.filter(s => s?.slotRole === 'resonance');
+        const trumps = pool.filter(s => s && s.slotRole !== 'tactical' && s.slotRole !== 'resonance' && s.source !== 'legacy');
+
+        const renderSection = (title, items, slotIdx) => `
+            <div style="display:flex;flex-direction:column;gap:6px;">
+                <div style="font-size:12px;font-weight:800;color:#7dd3fc;">${title}</div>
+                ${items.map(sk => {
+                    const eq = activeIds.has(sk.id);
+                    return `<div class="msg-card ${eq ? 'is-equipped' : ''}">
+                        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                            <div style="font-size:13px;font-weight:800;color:${sk.color || '#f8fafc'};">${sk.icon || '⚡'} ${sk.name} <span style="font-size:11px;color:#7dd3fc;">(${sk.cost} SP)</span></div>
+                            ${slotIdx > 0
+                                ? `<button type="button" data-msg-pick="${slotIdx}:${sk.id}" style="min-height:30px;padding:0 10px;border-radius:7px;border:1px solid ${eq ? '#fbbf24' : 'rgba(148,163,184,0.45)'};background:${eq ? '#f59e0b' : '#1e293b'};color:${eq ? '#0f172a' : '#f8fafc'};font-size:11px;font-weight:800;cursor:pointer;">${eq ? '已装备' : '切换装备'}</button>`
+                                : `<span style="font-size:10.5px;color:#fde68a;font-weight:700;">常驻槽 1</span>`
+                            }
+                        </div>
+                        <div style="font-size:11px;color:#cbd5e1;line-height:1.4;">${sk.desc || ''}</div>
+                    </div>`;
+                }).join('')}
+            </div>
+        `;
+
+        const overlay = document.createElement('div');
+        overlay.id = 'mobile-skill-guide-overlay';
+        overlay.setAttribute('role', 'dialog');
+        overlay.setAttribute('aria-modal', 'true');
+        overlay.setAttribute('aria-label', '炼金技能与充能说明');
+        overlay.innerHTML = `
+            <div class="msg-sheet">
+                <div style="display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid rgba(148,163,184,0.22);padding-bottom:8px;">
+                    <div>
+                        <div style="font-size:15px;font-weight:900;color:#bae6fd;">⚡ 炼金主动技能（3 槽联动）</div>
+                        <div style="font-size:10.5px;color:#94a3b8;margin-top:2px;">每回合 +1 SP · 发射 +25% · 击杀 +20% · 破绽 +35%（永不衰减）</div>
+                    </div>
+                    <button type="button" class="vbc-anatomy-close" data-msg-close aria-label="关闭">✕</button>
+                </div>
+                ${renderSection('槽 1 · 战术强化（固定 1 SP）', tactical, 0)}
+                ${renderSection('槽 2 · 流派奥义（随最高属性自动共鸣，可自由切换）', resonances, 1)}
+                ${renderSection('槽 3 · 战术王牌（默认炼金屏障 / 遗物商店大招）', trumps, 2)}
+            </div>
+        `;
+
+        const close = () => overlay.remove();
+        overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
+        overlay.querySelector('[data-msg-close]')?.addEventListener('click', close);
+        overlay.querySelectorAll('[data-msg-pick]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const [slotStr, skillId] = String(btn.dataset.msgPick || '').split(':');
+                this.combat_selectV10SkillSlot?.(Number(slotStr), skillId);
+                close();
+                showToast('技能槽已更新');
+            });
+        });
+
+        container.appendChild(overlay);
+        return true;
+    },
+
+    /**
+     * @method ui_renderMobileCombatDock
+     * @description [v10.0] 渲染移动端战斗底部 3 槽可视弹匣条（一键换弹/解剖）+ 3 槽大号主动技能栏。
+     */
+    ui_renderMobileCombatDock() {
+        const dock = document.getElementById('mobile-combat-dock');
+        if (!dock) return;
+        const isMobileCombat = this.phase === 'combat' && !document.body.classList.contains('pc-mode');
+        if (!isMobileCombat) {
+            dock.classList.remove('is-visible');
+            return;
+        }
+
+        // 兜底保障：无论经由研磨直入 R1 还是回合结算进入 R2+，每回合均保底到账 +1 SP 与 3 槽技能
+        const roundNow = this.round || 1;
+        if (this._lastSpGrantRound !== roundNow) {
+            this._lastSpGrantRound = roundNow;
+            const spCap = CONFIG?.gameplay?.maxSkillPoints || 3;
+            this.skillPoints = Math.min(spCap, (this.skillPoints || 0) + 1);
+        }
+        if (!Array.isArray(this.activeSkills) || this.activeSkills.length === 0) {
+            if (typeof this.combat_recomputeActiveSkills === 'function') {
+                this.combat_recomputeActiveSkills({ allowEditorPopup: false });
+            }
+        }
+
+        dock.classList.add('is-visible');
+        const queue = Array.isArray(this.ammoQueue) ? this.ammoQueue : [];
+        const firing = (this.projectiles?.length > 0) || (this.burstQueue?.length > 0) || !!this.isEnemyTurn;
+
+        // Row 1: 3 槽可视弹匣条 + 符文台按钮
+        const slotsHtml = [0, 1, 2].map(idx => {
+            const recipe = queue[idx] || null;
+            return renderBulletCardHtml(recipe, {
+                index: idx,
+                role: idx === 0 ? 'chamber' : 'reserve',
+                badgeText: idx === 0 ? '主膛' : (recipe ? '换弹' : ''),
+                compact: true,
+                disabled: !recipe || (idx > 0 && firing),
+                dataAttrs: `data-mcd-ammo="${idx}"`,
+            });
+        }).join('');
+
+        // Row 2: SP 整数充能箱 + 3 槽大号技能按钮 + 技能说明键
+        const sp = Math.max(0, Math.floor(this.skillPoints || 0));
+        const spCap = Math.max(sp, CONFIG?.gameplay?.maxSkillPoints || 3);
+        const chargePct = sp >= spCap ? 100 : Math.round(Math.max(0, Math.min(1, this.skillChargeActualValue || 0)) * 100);
+        const gemsHtml = Array.from({ length: Math.min(spCap, 4) }, (_, i) =>
+            `<span class="mcd-sp-gem ${i < sp ? 'is-full' : ''}"></span>`
+        ).join('');
+
+        const usableTurn = this.phase === 'combat' && !this.isEnemyTurn && !this.isPaused;
+        const skills = (this.activeSkills || []).slice(0, 3);
+        const skillsHtml = [0, 1, 2].map(i => {
+            const sk = skills[i];
+            if (!sk) {
+                return `<button type="button" class="mcd-skill-btn" disabled><span class="mcd-skill-top">空槽</span></button>`;
+            }
+            const cost = Math.max(0, Number(sk.cost) || 1);
+            const ready = usableTurn && sp >= cost;
+            const shortName = sk.shortName || String(sk.name || '技').slice(0, 2);
+            return `<button type="button" class="mcd-skill-btn ${ready ? 'is-ready' : ''}"
+                style="--skill-color:${sk.color || '#fbbf24'};"
+                data-mcd-skill="${i}" ${ready ? '' : 'disabled aria-disabled="true"'}
+                title="${sk.name}（${cost} SP）：${sk.desc || ''}">
+                <span class="mcd-skill-top"><span>${sk.icon || '⚡'}</span><span>${shortName}</span></span>
+                <span class="mcd-skill-cost">${cost} SP</span>
+            </button>`;
+        }).join('');
+
+        dock.innerHTML = `
+            <div class="mcd-row mcd-mag-strip">
+                ${slotsHtml}
+                <button type="button" class="mcd-rune-pill" data-mcd-rune title="打开炼金台配置符文">
+                    <span style="font-size:15px;line-height:1;">🔮</span>
+                    <span>符文</span>
+                </button>
+            </div>
+            <div class="mcd-row mcd-skill-row">
+                <div class="mcd-sp-box" title="技能点 ${sp}/${spCap}，下一点充能 ${chargePct}%">
+                    <div class="mcd-sp-label"><span>SP</span><span>${sp}/${spCap}</span></div>
+                    <div class="mcd-sp-gems">${gemsHtml}</div>
+                    <div class="mcd-sp-bar"><div class="mcd-sp-bar-fill" style="width:${chargePct}%;"></div></div>
+                </div>
+                ${skillsHtml}
+                <button type="button" class="mcd-skill-info-btn" data-mcd-skill-info aria-label="技能说明与切换" title="技能说明与流派切换">ⓘ</button>
+            </div>
+        `;
+
+        dock.querySelectorAll('[data-mcd-ammo]').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const idx = Number(btn.dataset.mcdAmmo);
+                if (idx === 0) openBulletAnatomyModal(this, 0);
+                else this.ui_swapAmmoToChamber(idx);
+            });
+        });
+        dock.querySelector('[data-mcd-rune]')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            openCombatRunes(this, e);
+        });
+        dock.querySelectorAll('[data-mcd-skill]').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const sk = skills[Number(btn.dataset.mcdSkill)];
+                if (sk) this.combat_activateSkill(sk);
+            });
+        });
+        dock.querySelector('[data-mcd-skill-info]')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this.ui_openMobileSkillGuide();
+        });
+    },
+
+    /**
      * @method ui_updateChapterIntel
      * @description [v9.1] 刷新移动端战斗顶部的单行章节与首领破绽情报条。
      */
     ui_updateChapterIntel() {
+        this.ui_renderMobileCombatDock();
         const el = document.getElementById('mobile-chapter-intel');
         if (!el) return;
         if (this.phase !== 'combat' || typeof this.sys_getUpcomingBossIntel !== 'function') {

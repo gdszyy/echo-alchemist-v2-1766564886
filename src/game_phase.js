@@ -2457,6 +2457,7 @@ phase_gathering_getRandomPegType() {
         }
 
         this.isEnemyTurn = false;
+        if (typeof this.ui_renderMobileCombatDock === 'function') this.ui_renderMobileCombatDock();
 
         if (this.ammoQueue.length === 0) {
             // [局内存档] 每回合结算完毕后自动存档，防止刷新丢失进度
@@ -3122,6 +3123,7 @@ phase_gathering_getRandomPegType() {
                         this.shotDamageMap.delete(sid);
                     }
                     if (flushed) this.ui_updateDamageStats();
+                    if (typeof this.ui_renderMobileCombatDock === 'function') this.ui_renderMobileCombatDock();
                 }
             }
 

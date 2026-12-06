@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <title>回声炼金师 (Echo Alchemist) - Ver 9.1</title>
+    <title>回声炼金师 (Echo Alchemist) - Ver 10.0</title>
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
     <link id="workshop-editor-styles" rel="stylesheet" href="src/styles/workshop_editor.css">
     <link rel="stylesheet" href="src/styles/pinboard_infusion.css">
@@ -4926,9 +4926,10 @@
         document.write('<link rel="stylesheet" id="pixel-palette-css" href="src/styles/pixel_palette.css?v=20261204-arcade-workshop">');
     }
     </script>
-    <link rel="stylesheet" href="src/styles/pixel_theme.css?v=20261206-v91">
-    <link rel="stylesheet" href="src/styles/pixel_workshop.css?v=20261206-v91">
-    <link rel="stylesheet" href="src/styles/workshop_flow.css?v=20261206-v91">
+    <link rel="stylesheet" href="src/styles/pixel_theme.css?v=20261206-v100">
+    <link rel="stylesheet" href="src/styles/pixel_workshop.css?v=20261206-v100">
+    <link rel="stylesheet" href="src/styles/workshop_flow.css?v=20261206-v100">
+    <link rel="stylesheet" href="src/styles/plinko_fusion.css?v=20261206-v100">
     <link rel="stylesheet" href="src/styles/marble_shop.css">
     <link rel="stylesheet" href="src/styles/pixel_rooms.css?v=20261204-arcade-workshop">
     <link rel="stylesheet" href="src/styles/pixel_training.css?v=20261204-arcade-workshop">
@@ -5624,6 +5625,7 @@
     <div id="phase-combat" class="ui-overlay" style="display: none;">
         <div id="mobile-chapter-intel" class="mobile-chapter-intel pointer-events-none" aria-live="polite" style="display:none;"></div>
         <button id="mobile-damage-stats-btn" type="button" onclick="game.ui_toggleDamagePanel()" class="mobile-damage-stats-btn pointer-events-auto" aria-label="伤害统计" title="伤害统计">📊</button>
+        <div id="mobile-combat-dock" aria-label="移动端战斗操作栏"></div>
         <div id="combat-bottom-dock" role="group" aria-label="战斗底部操作区">
             <div class="combat-dock-pane combat-ammo-pane">
                 <div id="recipe-hud-container" class="z-40 pointer-events-none"></div>

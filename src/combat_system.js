@@ -1600,6 +1600,7 @@ export const combat_system = {
         this.skillPoints -= skill.cost;
         this.ui.updateSkillPoints(this.skillPoints);
         this.ui.updateSkillBar(this.skillPoints, this.activeSkills);
+        if (typeof this.ui_renderMobileCombatDock === 'function') this.ui_renderMobileCombatDock();
         if (typeof this.combat_skillCharge_tryAward === 'function') {
             this.combat_skillCharge_tryAward();
             this.combat_skillCharge_updateUI();
@@ -1897,49 +1898,81 @@ export const combat_system = {
         const owned = Array.isArray(this.ownedRelics) ? this.ownedRelics : [];
         const purchased = Array.isArray(this.purchasedSkillIds) ? this.purchasedSkillIds : [];
 
-        // —— 1. 计算技能池（四类来源并集） ——
-        const pool = [];
-        for (const sk of SKILL_DB) {
-            if (!sk || !sk.id) continue;
-            let unlocked = false;
-            if (sk.source === 'base') unlocked = true;
-            else if (sk.unlockRuneword && rwIds.has(sk.unlockRuneword)) unlocked = true;
-            else if (sk.unlockRelic && owned.includes(sk.unlockRelic)) unlocked = true;
-            // 商店购买可解锁任意被标记的技能（也作为兜底解锁路径）
-            if (!unlocked && purchased.includes(sk.id)) unlocked = true;
-            if (unlocked) pool.push(sk);
-        }
-        // 自动装备时的优先级：商店 > 遗物 > 词条 > 基础（让主动投入的技能优先占位）
-        const sourceRank = { shop: 0, relic: 1, runeword: 2, base: 3 };
-        pool.sort((a, b) => (sourceRank[a.source] ?? 2) - (sourceRank[b.source] ?? 2));
-        this.unlockedSkills = pool;
-        const poolIds = new Set(pool.map(s => s.id));
-        const hasPool = pool.length > 0;
-
-        // —— 2. 装配维护 ——
-        const cap = (CONFIG.gameplay && CONFIG.gameplay.maxEquippedSkills) || 4;
-        if (!Array.isArray(this.equippedSkillIds)) this.equippedSkillIds = [];
-        // 2a. 剔除已离开池的技能（如撤下符文导致词条技能消失）
-        this.equippedSkillIds = this.equippedSkillIds.filter(id => poolIds.has(id));
-        // 2b. 自动装备「本次新出现」的技能（相对上次池快照），尊重玩家手动卸下的选择
-        const prevSeen = this._seenSkillIds instanceof Set ? this._seenSkillIds : new Set();
-        const equippedSet = new Set(this.equippedSkillIds);
-        let overflowNewCount = 0;
-        for (const sk of pool) {
-            if (prevSeen.has(sk.id) || equippedSet.has(sk.id)) continue; // 旧技能或已装备的不处理
-            if (this.equippedSkillIds.length < cap) {
-                this.equippedSkillIds.push(sk.id);
-                equippedSet.add(sk.id);
-            } else {
-                overflowNewCount++; // 装备已满，新技能进池但需玩家手动取舍
+        // —— 1. [v10.0] 3 槽弹道/流派联动技能重做 ——
+        // 槽 1（固定战术技 1 SP）：过载填装
+        // 槽 2（流派奥义 2 SP）：按弹匣 + 符文盘最高层数属性自动共鸣（支持玩家在技能图鉴手动切换）
+        // 槽 3（战术王牌 2 SP）：默认炼金屏障，若获得遗物/商店大招自动优先装备并支持切换
+        const findSkill = (id) => (SKILL_DB || []).find(s => s && s.id === id) || null;
+        const detectDominantResonanceId = () => {
+            const counts = { pyro: 0, cryo: 0, lightning: 0, venom: 0, bounce: 0, pierce: 0, scatter: 0, laser: 0 };
+            const mag = Array.isArray(this.ammoQueue) && this.ammoQueue.length > 0
+                ? this.ammoQueue
+                : (Array.isArray(this.workshopRun?.baseMagazine) ? this.workshopRun.baseMagazine : []);
+            for (const r of mag) {
+                if (!r) continue;
+                for (const k of Object.keys(counts)) {
+                    const v = Number(r[k]) || 0;
+                    if (v > 0) counts[k] += v;
+                }
+                if (r.isLaser) counts.laser += 1;
             }
-        }
-        this._seenSkillIds = new Set(poolIds);
+            for (const slot of (this.runeGrid || [])) {
+                if (!slot) continue;
+                const def = (typeof RUNE_DB !== 'undefined' ? RUNE_DB : []).find(d => d && d.id === (slot.id || slot));
+                if (def && counts[def.element] !== undefined) {
+                    counts[def.element] += (Number(slot.level) || 1) * (Number(def.baseStatPerLevel) || 1);
+                }
+            }
+            let bestKey = 'damage';
+            let bestVal = 0;
+            for (const [k, v] of Object.entries(counts)) {
+                if (v > bestVal) { bestVal = v; bestKey = k; }
+            }
+            if (bestKey === 'pyro') return 'skill_res_pyro';
+            if (bestKey === 'cryo') return 'skill_res_cryo';
+            if (bestKey === 'lightning') return 'skill_res_lightning';
+            if (bestKey === 'venom') return 'skill_res_venom';
+            if (bestKey === 'bounce' || bestKey === 'laser') return 'skill_res_echo';
+            return 'skill_res_volley';
+        };
 
-        // —— 3. 由装配推导 activeSkills（技能栏实际内容，按装备顺序） ——
-        const result = this.equippedSkillIds
-            .map(id => pool.find(s => s.id === id))
-            .filter(Boolean);
+        const resonancePool = (SKILL_DB || []).filter(s => s && s.slotRole === 'resonance');
+        const extraTrumpPool = [];
+        for (const sk of (SKILL_DB || [])) {
+            if (!sk || !sk.id || sk.source === 'legacy' || sk.slotRole === 'tactical' || sk.slotRole === 'resonance') continue;
+            if (sk.slotRole === 'trump') continue;
+            let unlocked = false;
+            if (sk.unlockRuneword && rwIds.has(sk.unlockRuneword)) unlocked = true;
+            else if (sk.unlockRelic && owned.includes(sk.unlockRelic)) unlocked = true;
+            if (!unlocked && purchased.includes(sk.id)) unlocked = true;
+            if (unlocked) extraTrumpPool.push(sk);
+        }
+
+        const slot1 = findSkill('skill_overload_chamber');
+        const autoResId = detectDominantResonanceId();
+        const slot2 = (this._v10SelectedResonanceId && findSkill(this._v10SelectedResonanceId))
+            || findSkill(autoResId)
+            || findSkill('skill_res_volley');
+        const defaultTrump = findSkill('skill_alchemy_aegis');
+        const trumpCandidates = [...extraTrumpPool, ...(defaultTrump ? [defaultTrump] : [])];
+        const slot3 = (this._v10SelectedTrumpId && trumpCandidates.find(s => s.id === this._v10SelectedTrumpId))
+            || extraTrumpPool[0]
+            || defaultTrump;
+
+        const pool = [
+            ...(slot1 ? [slot1] : []),
+            ...resonancePool,
+            ...trumpCandidates,
+        ];
+        this.unlockedSkills = pool;
+        const hasPool = pool.length > 0;
+        const cap = (CONFIG.gameplay && CONFIG.gameplay.maxEquippedSkills) || 3;
+
+        const result = [slot1, slot2, slot3].filter(Boolean).slice(0, cap);
+        this.equippedSkillIds = result.map(s => s.id);
+        this._seenSkillIds = new Set(pool.map(s => s.id));
+        const overflowNewCount = 0;
+
         const prev = Array.isArray(this.activeSkills) ? this.activeSkills : [];
         const changed = prev.length !== result.length || result.some((s, i) => (prev[i] && prev[i].id) !== s.id);
         this.activeSkills = result;
@@ -1954,6 +1987,9 @@ export const combat_system = {
         // —— 5. 刷新技能栏 / SP 面板 / 编辑器入口（DOM 不可用时安全跳过） ——
         if (this.ui && typeof this.ui.updateSkillBar === 'function') {
             this.ui.updateSkillBar(this.skillPoints || 0, this.activeSkills);
+        }
+        if (typeof this.ui_renderMobileCombatDock === 'function') {
+            this.ui_renderMobileCombatDock();
         }
         if (typeof document !== 'undefined') {
             const skillBar = document.getElementById('skill-bar');
@@ -2032,7 +2068,163 @@ export const combat_system = {
             }
         };
 
-        // ---------- 基础技能 ----------
+        // ---------- [v10.0] 3 槽弹道/流派联动新技能 ----------
+        if (method === 'skill_overload_chamber') {
+            if (!Array.isArray(this.ammoQueue) || this.ammoQueue.length === 0) { refund('炮膛无弹药可强化'); return; }
+            const a = this.ammoQueue[0];
+            const baseDmg = Math.max(1, Number(a.damage) || 1);
+            a.damage = Math.max(baseDmg + (p.minFlatDamage || 2), Math.ceil(baseDmg * (p.damageMult || 1.5)));
+            a.multicast = (Number(a.multicast) || 0) + (p.multicastBonus || 1);
+            // 为炮膛主属性额外注入 +2 层（若无属性则补穿刺 +2）
+            const attrKeys = ['pyro', 'cryo', 'lightning', 'venom', 'bounce', 'pierce', 'scatter', 'laser'];
+            let topAttr = 'pierce', topVal = 0;
+            for (const k of attrKeys) {
+                const v = Number(a[k]) || 0;
+                if (v > topVal) { topVal = v; topAttr = k; }
+            }
+            a[topAttr] = (Number(a[topAttr]) || 0) + (p.attrBonus || 2);
+            if (topAttr === 'laser') a.isLaser = true;
+            this.spawn_createSkillIgnition?.(this.width / 2, this.height - 96, p.particleColor);
+            this.ui_updateAmmoUI?.();
+            this.ui_renderMobileCombatDock?.();
+            this.spawn_createFloatingText(this.width / 2, this.height - 135, '⚡ 过载填装！', p.particleColor, 15);
+            try { audio.playPowerup(3); } catch (e2) {}
+            return;
+        }
+
+        else if (method === 'skill_res_volley') {
+            const list = activeEnemies();
+            if (list.length === 0) { refund('场上没有敌人'); return; }
+            const tpl = (Array.isArray(this.ammoQueue) && this.ammoQueue[0])
+                || (Array.isArray(this.workshopRun?.baseMagazine) && this.workshopRun.baseMagazine[0])
+                || { damage: 3, pierce: 2 };
+            const phantom = { ...tpl };
+            phantom.damage = Math.max(2, Math.ceil((Number(tpl.damage) || 2) * (p.damageScale || 0.75)));
+            phantom.multicast = Math.min(2, Number(tpl.multicast) || 0);
+            // 直接向最靠近防线的敌人发射免费幻影弹 + 全场易伤
+            const front = [...list].sort((a, b) => b.pos.y - a.pos.y)[0];
+            list.forEach(e => { e._frostPrisonAmp = Math.max(e._frostPrisonAmp || 0, p.ampBonus || 0.20); });
+            const dmg = Math.max(4, Math.ceil(phantom.damage * (1 + (phantom.multicast || 0)) * 1.4));
+            const targets = [...list].sort((a, b) => b.pos.y - a.pos.y).slice(0, 4);
+            targets.forEach(e => {
+                this.spawn_createParticle(e.pos.x, e.pos.y, p.particleColor, 'spark');
+                dealTo(e, dmg, p.particleColor);
+            });
+            playImpact(targets, { color: p.particleColor, limit: 4 });
+            this.ui_triggerScreenShake?.(120);
+            this.spawn_createFloatingText(front ? front.pos.x : this.width / 2, this.height * 0.45, '🏹 幻影齐射！', p.particleColor, 15);
+            try { audio.playPowerup(3); } catch (e2) {}
+            return;
+        }
+
+        else if (method === 'skill_res_pyro') {
+            const list = activeEnemies();
+            if (list.length === 0) { refund('场上没有敌人'); return; }
+            const chamber = this.ammoQueue?.[0] || {};
+            const dmg = Math.max(6, Math.ceil((Number(chamber.damage) || 2) * (p.dmgMult || 2) + (Number(chamber.pyro) || 1) * (p.pyroScale || 4)));
+            eventBus.emit(EVENT_TYPES.UI_FLASH_EFFECT, { color: 'rgba(251,146,60,0.2)', duration: 240 });
+            this.ui_triggerScreenShake?.(160);
+            list.forEach(e => {
+                if (e.shieldCharges > 0) e.shieldCharges = Math.max(0, e.shieldCharges - (p.shieldStrip || 2));
+                e.applyTemp?.(p.tempUp || 45);
+                this.spawn_createParticle(e.pos.x, e.pos.y, p.particleColor, 'spark');
+                dealTo(e, dmg, p.particleColor);
+            });
+            playImpact(list, { color: p.particleColor });
+            this.spawn_createFloatingText(this.width / 2, this.height * 0.44, '🔥 焦土引爆！', p.particleColor, 15);
+            try { audio.playEffect('pyro'); } catch (e2) {}
+            return;
+        }
+
+        else if (method === 'skill_res_cryo') {
+            const list = activeEnemies();
+            if (list.length === 0) { refund('场上没有敌人'); return; }
+            eventBus.emit(EVENT_TYPES.UI_FLASH_EFFECT, { color: 'rgba(103,232,249,0.2)', duration: 260 });
+            this.ui_triggerScreenShake?.(120);
+            list.forEach(e => {
+                e.applyTemp?.(-(p.tempDown || 80));
+                e._frostPrisonAmp = Math.max(e._frostPrisonAmp || 0, p.ampBonus || 0.35);
+                e._bossVulnerabilityExposedTurns = Math.max(e._bossVulnerabilityExposedTurns || 0, 1);
+                this.spawn_createParticle(e.pos.x, e.pos.y, p.particleColor, 'mist');
+            });
+            playImpact(list, { color: p.particleColor });
+            this.spawn_createFloatingText(this.width / 2, this.height * 0.44, '❄️ 绝对零度！易伤+35%', p.particleColor, 15);
+            try { audio.playEffect('cryo'); } catch (e2) {}
+            return;
+        }
+
+        else if (method === 'skill_res_lightning') {
+            const list = activeEnemies();
+            if (list.length === 0) { refund('场上没有敌人'); return; }
+            const chamber = this.ammoQueue?.[0] || {};
+            const dmg = Math.max(5, Math.ceil((Number(chamber.damage) || 2) * (p.dmgMult || 1.6) + (Number(chamber.lightning) || 1) * (p.lightningScale || 3)));
+            eventBus.emit(EVENT_TYPES.UI_FLASH_EFFECT, { color: 'rgba(196,181,253,0.2)', duration: 220 });
+            this.ui_triggerScreenShake?.(150);
+            const sorted = [...list].sort((a, b) => b.hp - a.hp);
+            const hits = [];
+            for (let i = 0; i < (p.strikes || 5); i++) {
+                const target = sorted[i % sorted.length];
+                if (!target || !target.active) continue;
+                hits.push(target);
+                this.spawn_createParticle(target.pos.x, target.pos.y, p.particleColor, 'spark');
+                dealTo(target, dmg, p.particleColor);
+            }
+            playImpact(hits, { color: p.particleColor });
+            this.spawn_createFloatingText(this.width / 2, this.height * 0.44, '🌩️ 超导链雷！', p.particleColor, 15);
+            try { audio.playEffect('lightning'); } catch (e2) {}
+            return;
+        }
+
+        else if (method === 'skill_res_echo') {
+            if (!Array.isArray(this.ammoQueue) || this.ammoQueue.length === 0) { refund('炮膛无弹药可增幅'); return; }
+            const a = this.ammoQueue[0];
+            a.bounce = (Number(a.bounce) || 0) + (p.bounceBonus || 10);
+            a.pierce = (Number(a.pierce) || 0) + (p.pierceBonus || 2);
+            a.damage = Math.max((Number(a.damage) || 1) + 2, Math.ceil((Number(a.damage) || 1) * (p.damageMult || 1.4)));
+            this.spawn_createSkillIgnition?.(this.width / 2, this.height - 96, p.particleColor);
+            this.ui_updateAmmoUI?.();
+            this.ui_renderMobileCombatDock?.();
+            this.spawn_createFloatingText(this.width / 2, this.height - 135, '💎 回声增幅！弹射+10', p.particleColor, 15);
+            try { audio.playPowerup(3); } catch (e2) {}
+            return;
+        }
+
+        else if (method === 'skill_res_venom') {
+            const list = activeEnemies();
+            if (list.length === 0) { refund('场上没有敌人'); return; }
+            eventBus.emit(EVENT_TYPES.UI_FLASH_EFFECT, { color: 'rgba(134,239,172,0.18)', duration: 220 });
+            list.forEach(e => {
+                const prev = Number(e.poisonStacks || e.venomStacks || 0);
+                const next = Math.max(p.basePoison || 4, Math.ceil((prev + 2) * (p.poisonMult || 1.5)));
+                e.poisonStacks = next;
+                e.venomStacks = next;
+                this.spawn_createParticle(e.pos.x, e.pos.y, p.particleColor, 'mist');
+                dealTo(e, Math.max(4, next * 2), p.particleColor);
+            });
+            playImpact(list, { color: p.particleColor });
+            this.spawn_createFloatingText(this.width / 2, this.height * 0.44, '☠️ 瘟疫爆裂！', p.particleColor, 15);
+            try { audio.playPowerup(2); } catch (e2) {}
+            return;
+        }
+
+        else if (method === 'skill_alchemy_aegis') {
+            this.playerShield = (this.playerShield || 0) + (p.shieldGain || 2);
+            if (typeof this.ui_updateShieldPill === 'function') this.ui_updateShieldPill();
+            const list = activeEnemies().sort((a, b) => b.pos.y - a.pos.y).slice(0, p.pushCount || 3);
+            const pushDist = Math.max(28, (this.enemyHeight || 42) * 0.9);
+            const minTopY = (this.combatGridTopY || 80);
+            list.forEach(e => {
+                if (e.shieldCharges > 0) e.shieldCharges = Math.max(0, e.shieldCharges - (p.shieldStrip || 2));
+                e.pos.y = Math.max(minTopY, e.pos.y - pushDist);
+                this.spawn_createParticle(e.pos.x, e.pos.y, p.particleColor, 'spark');
+            });
+            eventBus.emit(EVENT_TYPES.UI_FLASH_EFFECT, { color: 'rgba(56,189,248,0.18)', duration: 220 });
+            this.spawn_createFloatingText(this.width / 2, this.height - 135, `🛡️ 屏障 +${p.shieldGain || 2} · 击退前排！`, p.particleColor, 15);
+            try { audio.playPowerup(3); } catch (e2) {}
+            return;
+        }
+
+        // ---------- 基础技能（兼容旧存档） ----------
         if (method === 'skill_arcane_missiles') {
             const targets = activeEnemies().sort((a, b) => b.pos.y - a.pos.y).slice(0, p.targetCount);
             if (targets.length === 0) { refund('没有敌人可攻击'); return; }
@@ -3585,6 +3777,7 @@ export const combat_system = {
             if (typeof this.spawn_createFloatingText === 'function') {
                 this.spawn_createFloatingText(enemy.pos.x, enemy.pos.y - 42, '破绽击破！破甲+禁疗', '#fde047', 14);
             }
+            this.combat_skillCharge_onBreak?.();
             bossVulnerability.breakTriggered = true;
             if (enemy.bossType === 'ouroboros' && typeof enemy._interruptOuroborosAttachment === 'function') {
                 if (!bossVulnerability.damageGateAlreadyShifted) {
@@ -4858,6 +5051,7 @@ export const combat_system = {
     // @section:fire_ammo_selection - 弹药选择与配方读取
     combat_fireNextShot(vel, origin = null) {
         if (!prepareAmmoForShot(this)) return;
+        this.combat_skillCharge_onShot?.();
         
         // 标记首发子弹
         if (this._roundFirstShotId === null) {
@@ -5699,18 +5893,28 @@ export const combat_system = {
         if (result === 'applied') this.combat_skillCharge_add(bonus);
     },
 
+    combat_skillCharge_onShot() {
+        const gain = CONFIG.gameplay?.skillChargeShotGain ?? 0.25;
+        this.combat_skillCharge_add(gain);
+    },
+
+    combat_skillCharge_onBreak() {
+        const gain = CONFIG.gameplay?.skillChargeReactionGain ?? 0.35;
+        this.combat_skillCharge_add(gain);
+    },
+
     combat_skillCharge_getRetainRatio() {
-        return Math.min(1, Math.max(0, CONFIG.gameplay.skillChargeRetainRatio ?? 0.35));
+        return Math.min(1, Math.max(0, CONFIG.gameplay.skillChargeRetainRatio ?? 1.0));
     },
 
     combat_skillCharge_add(chargeAmount) {
-        const retainRatio = this.combat_skillCharge_getRetainRatio();
-        const actualGain = chargeAmount * retainRatio;
-        const tempGain = chargeAmount - actualGain;
-        this.skillChargeActualValue = Math.max(0, (this.skillChargeActualValue || 0) + actualGain);
-        this.skillChargeTempValue = Math.max(0, (this.skillChargeTempValue || 0) + tempGain);
+        if (!Number.isFinite(chargeAmount) || chargeAmount <= 0) return;
+        // [v10.0] 100% 永久整数充能，取消隐蔽衰减，直觉清晰
+        this.skillChargeActualValue = Math.max(0, (this.skillChargeActualValue || 0) + chargeAmount);
+        this.skillChargeTempValue = 0;
         this.combat_skillCharge_tryAward();
         this.combat_skillCharge_updateUI();
+        if (typeof this.ui_renderMobileCombatDock === 'function') this.ui_renderMobileCombatDock();
     },
 
     /**
@@ -5771,10 +5975,18 @@ export const combat_system = {
      * @param {number} timeScale - 时间缩放
      */
     combat_skillCharge_decay(timeScale) {
-        if (!this.skillChargeTempValue) return;
-        const decayRate = CONFIG.gameplay?.skillChargeDecayRate ?? 0.003;
-        this.skillChargeTempValue = Math.max(0, this.skillChargeTempValue - decayRate * (timeScale || 1));
-        this.combat_skillCharge_updateUI();
+        // [v10.0] 充能永不衰减
+        if (this.skillChargeTempValue) {
+            this.skillChargeActualValue = Math.min(1, (this.skillChargeActualValue || 0) + this.skillChargeTempValue);
+            this.skillChargeTempValue = 0;
+            this.combat_skillCharge_updateUI();
+        }
+    },
+
+    combat_selectV10SkillSlot(slotIdx, skillId) {
+        if (slotIdx === 1) this._v10SelectedResonanceId = skillId;
+        else if (slotIdx === 2) this._v10SelectedTrumpId = skillId;
+        this.combat_recomputeActiveSkills({ allowEditorPopup: false });
     },
 
     /**

@@ -365,7 +365,12 @@ export const game_system = {
         this._roundStartRelicHookDelayActive = false;
         this._marblePackGrindActive = false;
         this._normalDispatchActive = false;
-        if (typeof document !== 'undefined') document.getElementById('normal-workshop-dispatch-overlay')?.remove();
+        if (typeof document !== 'undefined') {
+            document.getElementById('normal-workshop-dispatch-overlay')?.remove();
+            document.getElementById('plinko-fusion-overlay')?.remove();
+            document.getElementById('bullet-anatomy-overlay')?.remove();
+            document.getElementById('mobile-skill-guide-overlay')?.remove();
+        }
         return this._runLifecycleEpoch;
     },
 
@@ -767,6 +772,7 @@ export const game_system = {
         // 动态调整失败判定线
         // PC 模式下底部面板隐藏，可以缩小安全边距
         const isPCMode = document.body.classList.contains('pc-mode');
+        if (typeof this.ui_renderMobileCombatDock === 'function') this.ui_renderMobileCombatDock();
         this.defeatLineY = this._runViewport?.defeatLine ?? this.height - (isPCMode && !this.pixelArtMode ? 20 : 120);
         this.combatSideInset = combatSideInset(this.width, CONFIG.gameplay);
         this.combatGridLeftX = this.combatSideInset;
@@ -954,6 +960,9 @@ export const game_system = {
         this._lastNormalDispatchRound = 0;
         this._normalDispatchActive = false;
         this._ammoFusionSeq = 0;
+        this._lastSpGrantRound = 0;
+        this._v10SelectedResonanceId = null;
+        this._v10SelectedTrumpId = null;
         this.pendingWorkshopPacks = [];
         this.workshopState = null;
         this._appliedWorkshopPurchaseIds = new Set();
@@ -2781,6 +2790,16 @@ export const game_system = {
                 && typeof this.ui_showNormalWorkshopDispatch === 'function') {
                 const shown = this.ui_showNormalWorkshopDispatch(terminalKey);
                 if (shown) return true;
+            }
+            // [v10.0] 每回合开局稳定补给 +1 SP 并重算 3 槽技能栏，确保第 1 回合起即可施放「过载填装」
+            const roundNow = this.round || 1;
+            if (this._lastSpGrantRound !== roundNow) {
+                this._lastSpGrantRound = roundNow;
+                const spCap = CONFIG?.gameplay?.maxSkillPoints || 3;
+                this.skillPoints = Math.min(spCap, (this.skillPoints || 0) + 1);
+                if (typeof this.combat_recomputeActiveSkills === 'function') {
+                    this.combat_recomputeActiveSkills({ allowEditorPopup: false });
+                }
             }
             if (typeof this.ui_updateChapterIntel === 'function') this.ui_updateChapterIntel();
             const bannerStarted = this.sys_showRoundStartBanner({
