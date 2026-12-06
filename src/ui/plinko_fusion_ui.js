@@ -13,9 +13,10 @@ import {
     buildPlinkoBoardConfig,
     commitPlinkoFusion,
     dissolveDonorToMarbles,
+    finalizePlinkoFusion,
     getPlinkoFusionContext,
     readPlinkoTalents,
-    simulatePlinkoFusion,
+    stepPlinkoRow,
     summarizeMarbles,
 } from '../plinko_fusion.js';
 import { getAttrMeta, buildBulletCardModel } from './bullet_card.js';
@@ -181,6 +182,7 @@ export function closePlinkoFusion(game) {
     if (!session) return;
     activeSessions.delete(game);
     if (session.rafId) cancelAnimationFrame(session.rafId);
+    if (typeof session.cleanupTilt === 'function') session.cleanupTilt();
     session.root.remove();
     if (session.pause != null) game.sys_releasePauseLease?.(session.pause);
 }
@@ -218,9 +220,18 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
         donor: pair.donor,
         pickingSlot: 'donor', // 点击哪个炉膛，下方点选弹匣就填哪个炉膛
         bias: 0,
+        liveTilt: 0,          // 当前 3D 物理倾台平滑值 ∈ [-1, 1]
+        targetTilt: 0,        // 目标倾台值（触控滑条 / 按住左右 / 陀螺仪 / 键盘）
+        gyroEnabled: false,
+        gyroTilt: 0,
+        manualTilt: 0,
+        isManualDragging: false,
+        keyTilt: 0,
         state: 'picking',     // 'picking' | 'dissolving' | 'dropping' | 'settled'
         dissolveTimer: 0,
-        dissolveDuration: 0.58,
+        dissolveDuration: 0.56,
+        pendingMarbles: [],
+        completedDrops: [],
         simulation: null,
         balls: [],
         infusionBeams: [],    // 从倍率槽飞向顶部主弹槽的能量流光
@@ -236,6 +247,7 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
         dropElapsed: 0,
         nextSpawnIndex: 0,
         pause: null,
+        cleanupTilt: null,
     };
 
     const container = document.getElementById('game-container') || document.body;
@@ -260,12 +272,26 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
             <!-- 弹匣快速指派条（picking 阶段选主/副弹；演出阶段显示拆解出的彩色元素弹珠队列） -->
             <div class="pf-tray-bar" data-pf="tray"></div>
 
-            <!-- 中部独立深曜石 8 行标准倍率弹珠机舞台 -->
-            <div class="pf-stage-wrap">
-                <canvas id="plinko-fusion-canvas"></canvas>
+            <!-- 中部独立深曜石 8 行标准倍率弹珠机 3D 倾台舞台 -->
+            <div class="pf-stage-wrap pf-board-stage" data-pf="stage">
+                <div class="pf-board-3d" data-pf="cabinet">
+                    <canvas id="plinko-fusion-canvas"></canvas>
+                    <div class="pf-glass-sheen" data-pf="sheen"></div>
+                </div>
             </div>
 
-            <div class="pf-magnet-row" data-pf="magnet-row"></div>
+            <!-- 3D 倾台操控栏：触控/滑条水平仪 + 陀螺仪体感开关 -->
+            <div class="pf-tilt-dock" data-pf="tilt-dock">
+                <button type="button" class="pf-tilt-btn" data-pf-tilt-btn="-1" aria-label="向左倾斜">◀</button>
+                <div class="pf-tilt-track" data-pf="tilt-track" role="slider" aria-label="左右倾台操控" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0">
+                    <div class="pf-tilt-center-mark"></div>
+                    <div class="pf-tilt-fill" data-pf="tilt-fill"></div>
+                    <div class="pf-tilt-bubble" data-pf="tilt-bubble"></div>
+                    <span class="pf-tilt-readout" data-pf="tilt-readout">左右滑动/倾斜操控 · 0°</span>
+                </div>
+                <button type="button" class="pf-tilt-btn" data-pf-tilt-btn="1" aria-label="向右倾斜">▶</button>
+                <button type="button" class="pf-gyro-btn" data-pf="gyro-btn" title="开启手机重力感应倾台">📱体感</button>
+            </div>
             <div class="pf-tally-box" data-pf="tally"></div>
 
             <div class="pf-footer-actions">
@@ -280,12 +306,185 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
         cancel: root.querySelector('[data-pf="cancel"]'),
         altar: root.querySelector('[data-pf="altar"]'),
         tray: root.querySelector('[data-pf="tray"]'),
+        stage: root.querySelector('[data-pf="stage"]'),
+        cabinet: root.querySelector('[data-pf="cabinet"]'),
+        sheen: root.querySelector('[data-pf="sheen"]'),
         canvas: root.querySelector('#plinko-fusion-canvas'),
-        magnetRow: root.querySelector('[data-pf="magnet-row"]'),
+        tiltDock: root.querySelector('[data-pf="tilt-dock"]'),
+        tiltTrack: root.querySelector('[data-pf="tilt-track"]'),
+        tiltFill: root.querySelector('[data-pf="tilt-fill"]'),
+        tiltBubble: root.querySelector('[data-pf="tilt-bubble"]'),
+        tiltReadout: root.querySelector('[data-pf="tilt-readout"]'),
+        gyroBtn: root.querySelector('[data-pf="gyro-btn"]'),
         tally: root.querySelector('[data-pf="tally"]'),
         action: root.querySelector('[data-pf="action"]'),
     };
     session.els = els;
+
+    // G3 门禁：阻断浮层内一切指针/鼠标/触控事件向底层画布或 window 冒泡
+    const stopOverlayLeak = (e) => { e.stopPropagation(); };
+    ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'touchend'].forEach(evt => {
+        root.addEventListener(evt, stopOverlayLeak, { passive: true });
+    });
+
+    const syncTargetTilt = () => {
+        if (session.isManualDragging || session.keyTilt !== 0) {
+            session.targetTilt = Math.max(-1, Math.min(1, session.isManualDragging ? session.manualTilt : session.keyTilt));
+        } else if (session.gyroEnabled) {
+            session.targetTilt = Math.max(-1, Math.min(1, session.gyroTilt));
+        } else {
+            session.targetTilt = 0;
+        }
+    };
+
+    const setTrackTiltFromClientX = (clientX) => {
+        const rect = els.tiltTrack.getBoundingClientRect();
+        if (!rect.width) return;
+        const norm = ((clientX - rect.left) / rect.width) * 2 - 1;
+        session.manualTilt = Math.max(-1, Math.min(1, norm));
+        session.isManualDragging = true;
+        syncTargetTilt();
+    };
+
+    // 水平仪滑条拖动操控
+    let trackPointerId = null;
+    els.tiltTrack.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        trackPointerId = e.pointerId;
+        els.tiltTrack.setPointerCapture?.(e.pointerId);
+        setTrackTiltFromClientX(e.clientX);
+    });
+    els.tiltTrack.addEventListener('pointermove', (e) => {
+        if (trackPointerId !== e.pointerId) return;
+        setTrackTiltFromClientX(e.clientX);
+    });
+    const endTrackDrag = (e) => {
+        if (trackPointerId !== null && e.pointerId !== undefined && e.pointerId !== trackPointerId) return;
+        trackPointerId = null;
+        session.isManualDragging = false;
+        session.manualTilt = 0;
+        syncTargetTilt();
+    };
+    els.tiltTrack.addEventListener('pointerup', endTrackDrag);
+    els.tiltTrack.addEventListener('pointercancel', endTrackDrag);
+
+    // 直接在倍率台画布上左右拖动也能倾斜台面
+    let boardDragStartX = null;
+    let boardPointerId = null;
+    els.stage.addEventListener('pointerdown', (e) => {
+        boardPointerId = e.pointerId;
+        boardDragStartX = e.clientX;
+        els.stage.setPointerCapture?.(e.pointerId);
+    });
+    els.stage.addEventListener('pointermove', (e) => {
+        if (boardPointerId !== e.pointerId || boardDragStartX === null) return;
+        const dx = e.clientX - boardDragStartX;
+        if (Math.abs(dx) > 4) {
+            session.manualTilt = Math.max(-1, Math.min(1, dx / 95));
+            session.isManualDragging = true;
+            syncTargetTilt();
+        }
+    });
+    const endBoardDrag = (e) => {
+        if (boardPointerId !== null && e.pointerId !== undefined && e.pointerId !== boardPointerId) return;
+        boardPointerId = null;
+        boardDragStartX = null;
+        session.isManualDragging = false;
+        session.manualTilt = 0;
+        syncTargetTilt();
+    };
+    els.stage.addEventListener('pointerup', endBoardDrag);
+    els.stage.addEventListener('pointercancel', endBoardDrag);
+
+    // 左右按住倾台键
+    root.querySelectorAll('[data-pf-tilt-btn]').forEach(btn => {
+        const dir = Number(btn.dataset.pfTiltBtn) || 0;
+        const holdStart = (e) => {
+            e.preventDefault();
+            session.manualTilt = dir;
+            session.isManualDragging = true;
+            btn.classList.add('is-held');
+            syncTargetTilt();
+        };
+        const holdEnd = () => {
+            session.isManualDragging = false;
+            session.manualTilt = 0;
+            btn.classList.remove('is-held');
+            syncTargetTilt();
+        };
+        btn.addEventListener('pointerdown', holdStart);
+        btn.addEventListener('pointerup', holdEnd);
+        btn.addEventListener('pointerleave', holdEnd);
+        btn.addEventListener('pointercancel', holdEnd);
+    });
+
+    // 真机陀螺仪重力感应监听（含 iOS 13+ 显式授权）
+    const onDeviceOrientation = (e) => {
+        if (!session.gyroEnabled) return;
+        const gamma = Number(e?.gamma);
+        if (!Number.isFinite(gamma)) return;
+        const maxDeg = 28;
+        const clamped = Math.max(-maxDeg, Math.min(maxDeg, gamma));
+        session.gyroTilt = Math.abs(clamped) < 2.5 ? 0 : clamped / maxDeg;
+        syncTargetTilt();
+    };
+    window.addEventListener('deviceorientation', onDeviceOrientation);
+
+    // 如果全局陀螺仪已启用，默认自动联动体感
+    if (game?.boardTilt?.enabled) {
+        session.gyroEnabled = true;
+        els.gyroBtn.classList.add('is-active');
+    }
+    els.gyroBtn.addEventListener('click', async () => {
+        if (session.gyroEnabled) {
+            session.gyroEnabled = false;
+            session.gyroTilt = 0;
+            els.gyroBtn.classList.remove('is-active');
+            syncTargetTilt();
+            showToast('已关闭重力感应（仍可拖动滑条倾台）');
+            return;
+        }
+        try {
+            if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+                const perm = await DeviceOrientationEvent.requestPermission();
+                if (perm !== 'granted') {
+                    showToast('未授予陀螺仪权限，请拖动滑条倾台');
+                    return;
+                }
+            }
+            session.gyroEnabled = true;
+            if (game?.boardTilt) game.boardTilt.enabled = true;
+            els.gyroBtn.classList.add('is-active');
+            showToast('📱 重力感应倾台已开启：左右倾斜手机操控弹珠！');
+        } catch {
+            showToast('当前设备不支持陀螺仪，请拖动滑条倾台');
+        }
+    });
+
+    // PC 键盘 A/D / ←→ 倾台操控
+    const keysDown = new Set();
+    const updateKeyTilt = () => {
+        const left = keysDown.has('ArrowLeft') || keysDown.has('KeyA');
+        const right = keysDown.has('ArrowRight') || keysDown.has('KeyD');
+        session.keyTilt = (right ? 1 : 0) - (left ? 1 : 0);
+        syncTargetTilt();
+    };
+    const onKeyDown = (e) => {
+        if (e.code === 'ArrowLeft' || e.code === 'ArrowRight' || e.code === 'KeyA' || e.code === 'KeyD') {
+            keysDown.add(e.code);
+            updateKeyTilt();
+        }
+    };
+    const onKeyUp = (e) => {
+        if (keysDown.delete(e.code)) updateKeyTilt();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    session.cleanupTilt = () => {
+        window.removeEventListener('deviceorientation', onDeviceOrientation);
+        window.removeEventListener('keydown', onKeyDown);
+        window.removeEventListener('keyup', onKeyUp);
+    };
 
     const getPegPos = (row, col, W, H) => {
         const topY = H * 0.16;
@@ -314,10 +513,10 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
     };
 
     const syncCanvasSize = () => {
-        const rect = els.canvas.getBoundingClientRect();
+        // 使用 clientWidth/clientHeight 避免 3D rotateY 投影导致 getBoundingClientRect 宽度抖动
         const dpr = Math.min(2, window.devicePixelRatio || 1);
-        const w = Math.max(260, Math.round(rect.width || 350));
-        const h = Math.max(200, Math.round(rect.height || 300));
+        const w = Math.max(260, Math.round(els.canvas.clientWidth || 350));
+        const h = Math.max(200, Math.round(els.canvas.clientHeight || 280));
         if (els.canvas.width !== Math.round(w * dpr) || els.canvas.height !== Math.round(h * dpr)) {
             els.canvas.width = Math.round(w * dpr);
             els.canvas.height = Math.round(h * dpr);
@@ -484,57 +683,33 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
 
     const renderMagnetRow = () => {
         els.ev.textContent = `期望 ×${board.expectedMultiplier.toFixed(2)}`;
-        if (talents.magnetBias > 0) {
-            const pct = Math.round(board.magnetMaxBias * 100);
-            const dis = session.state !== 'picking' ? 'disabled' : '';
-            els.magnetRow.innerHTML = `
-                <span class="pf-talent-hint">🧲 偏折磁场（±${pct}%）</span>
-                <div class="pf-magnet-btns">
-                    <button type="button" class="pf-magnet-btn ${session.bias === -1 ? 'is-active' : ''}" data-bias="-1" ${dis}>◀ 左偏</button>
-                    <button type="button" class="pf-magnet-btn ${session.bias === 0 ? 'is-active' : ''}" data-bias="0" ${dis}>居中</button>
-                    <button type="button" class="pf-magnet-btn ${session.bias === 1 ? 'is-active' : ''}" data-bias="1" ${dis}>右偏 ▶</button>
-                </div>
-            `;
-            els.magnetRow.querySelectorAll('[data-bias]').forEach(btn => {
-                btn.addEventListener('click', () => {
-                    if (session.state !== 'picking') return;
-                    session.bias = Number(btn.dataset.bias) || 0;
-                    renderMagnetRow();
-                });
-            });
-        } else {
-            const activeTalents = [];
-            if (talents.slotWiden > 0) activeTalents.push(`扩口Lv${talents.slotWiden}`);
-            if (talents.slagSalvage > 0) activeTalents.push(`回收Lv${talents.slagSalvage}`);
-            if (talents.essenceClone > 0) activeTalents.push(`增殖Lv${talents.essenceClone}`);
-            if (talents.critOverload > 0) activeTalents.push(`过载Lv${talents.critOverload}`);
-            els.magnetRow.innerHTML = `<span class="pf-talent-hint">${
-                activeTalents.length > 0
-                    ? `✨ 熔炉天赋生效：${activeTalents.join(' · ')}`
-                    : '💡 局外商店「熔炉天赋」可扩宽倍率槽、解锁熔渣回收与磁场偏移'
-            }</span>`;
-        }
     };
 
     const renderTallyAndAction = () => {
         if (session.state === 'picking') {
             const donorRecipe = context.slots[session.donor]?.recipe;
             const marbles = dissolveDonorToMarbles(donorRecipe, talents);
-            els.tally.innerHTML = `<span>主弹保留全部能力 · 副弹拆出 ${marbles.length} 颗属性珠投入倍率槽</span>`;
+            const activeTalents = [];
+            if (talents.slotWiden > 0) activeTalents.push(`扩口Lv${talents.slotWiden}`);
+            if (talents.slagSalvage > 0) activeTalents.push(`回收Lv${talents.slagSalvage}`);
+            if (talents.magnetBias > 0) activeTalents.push(`倾台增幅+${Math.round(board.magnetMaxBias * 100)}%`);
+            if (talents.essenceClone > 0) activeTalents.push(`增殖Lv${talents.essenceClone}`);
+            if (talents.critOverload > 0) activeTalents.push(`过载Lv${talents.critOverload}`);
+            els.tally.innerHTML = `<span>副弹拆出 ${marbles.length} 颗属性珠 · 滚落时可左右倾斜台面导向高倍槽${activeTalents.length ? ` · ✨${activeTalents.join('/')}` : ''}</span>`;
             els.action.textContent = `🔥 开始拆解并投入熔炉（${marbles.length} 颗珠）`;
             els.action.disabled = false;
             return;
         }
         if (session.state === 'dissolving' || session.state === 'dropping') {
-            const total = session.simulation?.drops?.length || 0;
+            const total = session.pendingMarbles?.length || 0;
             const gainChips = Object.entries(session.liveGains).map(([key, val]) => {
                 const m = getAttrMeta(key);
                 const orbUrl = getElementalMarbleDataUrl(key, false);
                 return `<span class="pf-orb-count" style="color:${m.color};"><img src="${orbUrl}" alt="" class="pf-micro-orb"/>+${val}</span>`;
             }).join('');
             els.tally.innerHTML = `
-                <span>${session.state === 'dissolving' ? '⚡ 副弹拆解中…' : `已注入 ${session.landedCount}/${total}`}</span>
-                <div class="pf-tally-gains">${gainChips || '<span style="color:#94a3b8;">等待命中倍率槽…</span>'}</div>
+                <span>${session.state === 'dissolving' ? '⚡ 副弹拆解中…' : `操控倾台！已注入 ${session.landedCount}/${total}`}</span>
+                <div class="pf-tally-gains">${gainChips || '<span style="color:#94a3b8;">倾斜台面冲向两侧高倍槽！</span>'}</div>
             `;
             els.action.textContent = '⚡ 瞬间结算';
             els.action.disabled = false;
@@ -585,8 +760,43 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
         }
     };
 
+    const settleLiveSimulation = (W, H) => {
+        const primaryRecipe = context.slots[session.primary]?.recipe;
+        const donorRecipe = context.slots[session.donor]?.recipe;
+        session.simulation = finalizePlinkoFusion({
+            primaryRecipe,
+            donorRecipe,
+            board,
+            marbles: session.pendingMarbles,
+            drops: session.completedDrops,
+            bias: session.liveTilt,
+            round: game.round || 1,
+        });
+        session.state = 'settled';
+        session.shockwaves.push({ x: W * 0.24, y: 12, r: 10, maxR: 95, color: '#fbbf24', life: 1 });
+        els.sub.textContent = session.simulation.maxHitMultiplier >= 2
+            ? `🎉 命中 ×${session.simulation.maxHitMultiplier} 高倍率暴击！主弹已进化`
+            : '✨ 熔炼完成！主弹已吸收倍率精华';
+        renderAllDom();
+        pulseMainSocket();
+    };
+
     const onBallLanded = (ball, W, H) => {
-        const drop = ball.drop;
+        const bucket = Math.max(0, Math.min(board.bucketCount - 1, ball.col));
+        const multiplier = board.buckets[bucket] ?? 0;
+        const gain = (ball.marble.weight || 1) * multiplier;
+        const drop = {
+            id: ball.marble.id,
+            key: ball.marble.key,
+            weight: ball.marble.weight || 1,
+            cloned: !!ball.marble.cloned,
+            steps: ball.steps,
+            bucket,
+            multiplier,
+            gain,
+        };
+        ball.drop = drop;
+        session.completedDrops.push(drop);
         session.landedCount += 1;
         session.bucketFlashes.set(drop.bucket, 1.0);
         const rect = getBucketRect(drop.bucket, W, H);
@@ -638,46 +848,60 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
         renderTrayBar();
         renderTallyAndAction();
 
-        if (session.landedCount >= session.simulation.drops.length) {
-            session.state = 'settled';
-            session.shockwaves.push({ x: W * 0.24, y: 12, r: 10, maxR: 95, color: '#fbbf24', life: 1 });
-            els.sub.textContent = session.simulation.maxHitMultiplier >= 2
-                ? `🎉 命中 ×${session.simulation.maxHitMultiplier} 高倍率暴击！主弹已进化`
-                : '✨ 熔炼完成！主弹已吸收倍率精华';
-            renderAllDom();
-            pulseMainSocket();
+        if (session.landedCount >= session.pendingMarbles.length) {
+            settleLiveSimulation(W, H);
         }
     };
 
     const finishInstant = () => {
-        if ((session.state !== 'dropping' && session.state !== 'dissolving') || !session.simulation) return;
+        if (session.state !== 'dropping' && session.state !== 'dissolving') return;
         const { W, H } = syncCanvasSize();
-        while (session.nextSpawnIndex < session.simulation.drops.length) {
-            const drop = session.simulation.drops[session.nextSpawnIndex++];
-            const rect = getBucketRect(drop.bucket, W, H);
-            session.bucketFlashes.set(drop.bucket, 1.0);
-            if (drop.gain > 0) {
-                session.liveGains[drop.key] = (session.liveGains[drop.key] || 0) + drop.gain;
-                spawnParticles(rect.cx, rect.y + 4, getBucketTheme(drop.multiplier).border, 8, 2.4);
+        // 1) 未出膛的弹珠按当前倾台值即时走完 8 行
+        while (session.nextSpawnIndex < session.pendingMarbles.length) {
+            const marble = session.pendingMarbles[session.nextSpawnIndex++];
+            const steps = [];
+            let col = 0;
+            for (let r = 0; r < board.rows; r++) {
+                const st = stepPlinkoRow(session.liveTilt, board);
+                steps.push(st);
+                col += st;
+            }
+            const multiplier = board.buckets[col] ?? 0;
+            const gain = (marble.weight || 1) * multiplier;
+            const drop = { id: marble.id, key: marble.key, weight: marble.weight || 1, cloned: !!marble.cloned, steps, bucket: col, multiplier, gain };
+            session.completedDrops.push(drop);
+            session.bucketFlashes.set(col, 1.0);
+            if (gain > 0) {
+                session.liveGains[drop.key] = (session.liveGains[drop.key] || 0) + gain;
+                const rect = getBucketRect(col, W, H);
+                spawnParticles(rect.cx, rect.y + 4, getBucketTheme(multiplier).border, 8, 2.4);
             }
             session.landedCount += 1;
         }
+        // 2) 飞行中的弹珠按当前倾台值即时补完剩余行
         for (const ball of session.balls) {
             if (!ball.landed) {
                 ball.landed = true;
-                const drop = ball.drop;
-                session.bucketFlashes.set(drop.bucket, 1.0);
-                if (drop.gain > 0) session.liveGains[drop.key] = (session.liveGains[drop.key] || 0) + drop.gain;
+                let col = ball.col;
+                const startRow = Math.max(0, ball.row);
+                for (let r = startRow; r < board.rows; r++) {
+                    const st = (ball.steps[r] !== undefined) ? ball.steps[r] : stepPlinkoRow(session.liveTilt, board);
+                    ball.steps[r] = st;
+                    col += st;
+                }
+                const multiplier = board.buckets[col] ?? 0;
+                const gain = (ball.marble.weight || 1) * multiplier;
+                const drop = { id: ball.marble.id, key: ball.marble.key, weight: ball.marble.weight || 1, cloned: !!ball.marble.cloned, steps: ball.steps, bucket: col, multiplier, gain };
+                session.completedDrops.push(drop);
+                session.bucketFlashes.set(col, 1.0);
+                if (gain > 0) session.liveGains[drop.key] = (session.liveGains[drop.key] || 0) + gain;
                 session.landedCount += 1;
             }
         }
         session.balls = [];
         session.infusionBeams = [];
-        session.state = 'settled';
-        session.shockwaves.push({ x: W / 2, y: H * 0.35, r: 12, maxR: 120, color: '#fbbf24', life: 1 });
+        settleLiveSimulation(W, H);
         playPlinkoTone(session.simulation.maxHitMultiplier >= 2 ? 780 : 520, 0.14, 'triangle', 0.07);
-        renderAllDom();
-        pulseMainSocket();
     };
 
     const startCeremony = () => {
@@ -686,14 +910,9 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
         const donorRecipe = context.slots[session.donor]?.recipe;
         if (!primaryRecipe || !donorRecipe) return;
 
-        session.simulation = simulatePlinkoFusion({
-            primaryRecipe,
-            donorRecipe,
-            talents,
-            bias: session.bias,
-            seed,
-            round: game.round || 1,
-        });
+        session.pendingMarbles = dissolveDonorToMarbles(donorRecipe, board.talents);
+        session.completedDrops = [];
+        session.simulation = null;
         session.state = 'dissolving';
         session.dissolveTimer = 0;
         session.balls = [];
@@ -703,7 +922,7 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
         session.dropElapsed = 0;
         session.nextSpawnIndex = 0;
         playPlinkoTone(280, 0.22, 'sine', 0.06);
-        els.sub.textContent = '⚡ 副弹拆解中… 即将投下属性弹珠';
+        els.sub.textContent = '⚡ 副弹拆解中… 准备左右倾斜台面导向高倍槽！';
         renderAllDom();
     };
 
@@ -740,6 +959,40 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
         session.lastTs = ts;
 
         const { W, H, dpr } = syncCanvasSize();
+
+        // 0. 实时 3D 物理倾台平滑插值与 3D 机台视觉驱动
+        const spring = Math.min(1, dt * 11);
+        session.liveTilt += (session.targetTilt - session.liveTilt) * spring;
+        if (Math.abs(session.liveTilt) < 0.002 && session.targetTilt === 0) session.liveTilt = 0;
+        const tilt = session.liveTilt;
+        if (els.cabinet) {
+            const rotY = (tilt * 15).toFixed(2);
+            const rotX = (Math.abs(tilt) * 3.8).toFixed(2);
+            const rotZ = (tilt * 3.2).toFixed(2);
+            els.cabinet.style.transform = `rotateY(${rotY}deg) rotateX(${rotX}deg) rotateZ(${rotZ}deg)`;
+            els.cabinet.style.boxShadow = `${(-tilt * 18).toFixed(1)}px 12px 28px rgba(0,0,0,0.58), inset 0 0 24px rgba(16,185,129,${(0.08 + Math.abs(tilt) * 0.14).toFixed(2)})`;
+        }
+        if (els.sheen) {
+            els.sheen.style.transform = `translateX(${(tilt * 44).toFixed(1)}%) skewX(-16deg)`;
+            els.sheen.style.opacity = String((0.18 + Math.abs(tilt) * 0.42).toFixed(2));
+        }
+        if (els.tiltBubble && els.tiltFill && els.tiltReadout) {
+            const pct = 50 + tilt * 44;
+            els.tiltBubble.style.left = `${pct.toFixed(1)}%`;
+            els.tiltTrack.setAttribute('aria-valuenow', String(Math.round(tilt * 100)));
+            if (tilt >= 0) {
+                els.tiltFill.style.left = '50%';
+                els.tiltFill.style.width = `${(tilt * 44).toFixed(1)}%`;
+            } else {
+                els.tiltFill.style.left = `${(50 + tilt * 44).toFixed(1)}%`;
+                els.tiltFill.style.width = `${(-tilt * 44).toFixed(1)}%`;
+            }
+            const deg = Math.round(Math.abs(tilt) * 15);
+            els.tiltReadout.textContent = deg <= 1
+                ? (session.gyroEnabled ? '📱 体感水平 · 0°' : '左右滑/按住倾台 · 0°')
+                : (tilt < 0 ? `◀ 左倾 ${deg}°` : `右倾 ${deg}° ▶`);
+        }
+
         const ctx = els.canvas.getContext('2d');
         ctx.save();
         ctx.scale(dpr, dpr);
@@ -749,8 +1002,20 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
         const leftBase = getBucketRect(0, W, H);
         const rightBase = getBucketRect(board.bucketCount - 1, W, H);
 
+        // 0.5 倾台侧向重力流场微光提示（左/右倾时对应侧亮起绿金流光）
+        if (Math.abs(tilt) > 0.04) {
+            const sideW = W * 0.32 * Math.abs(tilt);
+            const gGrad = tilt < 0
+                ? ctx.createLinearGradient(0, 0, sideW, 0)
+                : ctx.createLinearGradient(W, 0, W - sideW, 0);
+            gGrad.addColorStop(0, `rgba(52, 211, 153, ${(Math.abs(tilt) * 0.24).toFixed(2)})`);
+            gGrad.addColorStop(1, 'rgba(52, 211, 153, 0)');
+            ctx.fillStyle = gGrad;
+            ctx.fillRect(tilt < 0 ? 0 : W - sideW, 0, sideW, H);
+        }
+
         // 1. 金字塔棱镜背线
-        ctx.strokeStyle = 'rgba(52, 211, 153, 0.10)';
+        ctx.strokeStyle = 'rgba(52, 211, 153, 0.12)';
         ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.moveTo(W / 2, apex.topY - 22);
@@ -759,11 +1024,11 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
         ctx.closePath();
         ctx.stroke();
 
-        // 2. 顶部发射漏斗
+        // 2. 顶部发射漏斗（随物理倾台轻微滑动）
         const funnelY = apex.topY - 22;
-        const funnelX = W / 2 + session.bias * 12;
+        const funnelX = W / 2 + tilt * 14;
         ctx.fillStyle = '#0f172a';
-        ctx.strokeStyle = session.state === 'dissolving' ? '#e879f9' : (session.bias !== 0 ? '#34d399' : '#fbbf24');
+        ctx.strokeStyle = session.state === 'dissolving' ? '#e879f9' : (Math.abs(tilt) > 0.12 ? '#34d399' : '#fbbf24');
         ctx.lineWidth = 2;
         ctx.beginPath();
         ctx.moveTo(funnelX - 18, funnelY - 11);
@@ -774,13 +1039,12 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
         ctx.fill();
         ctx.stroke();
 
-        // 3. 演出阶段 1：副弹拆解裂变动画（0.58s）
-        if (session.state === 'dissolving' && session.simulation) {
+        // 3. 演出阶段 1：副弹拆解裂变动画（0.56s）
+        if (session.state === 'dissolving' && session.pendingMarbles.length > 0) {
             session.dissolveTimer += dt;
             const p = Math.min(1, session.dissolveTimer / session.dissolveDuration);
             const donorRecipe = context.slots[session.donor]?.recipe;
             if (p < 0.72) {
-                // 副弹大球在漏斗上方震颤充能并收缩
                 const shakeX = (Math.random() - 0.5) * 6 * p;
                 const shakeY = (Math.random() - 0.5) * 6 * p;
                 const orbY = funnelY - 4 + (1 - p) * -10;
@@ -798,40 +1062,40 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
                 ctx.lineWidth = 2;
                 ctx.stroke();
             } else if (session.shockwaves.length === 0) {
-                // 砰！炸裂为彩色元素弹珠
                 session.shockwaves.push({ x: funnelX, y: funnelY - 2, r: 6, maxR: 56, color: '#e879f9', life: 1 });
                 spawnParticles(funnelX, funnelY - 2, '#f0abfc', 16, 3.2);
                 playPlinkoTone(620, 0.14, 'triangle', 0.08);
             }
             if (p >= 1) {
                 session.state = 'dropping';
-                els.sub.textContent = '属性弹珠滚落中… 命中倍率槽将注入主弹';
+                els.sub.textContent = '左右倾斜机台操控落点！冲向两侧高倍槽';
                 renderTrayBar();
                 renderTallyAndAction();
             }
         }
 
-        // 4. 演出阶段 2：逐颗投珠
-        if (session.state === 'dropping' && session.simulation) {
+        // 4. 演出阶段 2：逐颗投珠（实时逐行受倾台影响）
+        if (session.state === 'dropping' && session.pendingMarbles.length > 0) {
             session.dropElapsed += dt;
-            const spawnInterval = 0.145;
-            while (session.nextSpawnIndex < session.simulation.drops.length
+            const spawnInterval = 0.16;
+            while (session.nextSpawnIndex < session.pendingMarbles.length
                 && session.dropElapsed >= session.nextSpawnIndex * spawnInterval) {
-                const drop = session.simulation.drops[session.nextSpawnIndex++];
+                const marble = session.pendingMarbles[session.nextSpawnIndex++];
                 session.balls.push({
-                    drop,
+                    marble,
+                    steps: [],
                     row: -1,
                     col: 0,
                     segT: 0,
-                    segDur: 0.125,
+                    segDur: 0.13,
                     landed: false,
                     trail: [],
                 });
-                playPlinkoTone(330 + (drop.id % 6) * 24, 0.04, 'sine', 0.028);
+                playPlinkoTone(330 + (marble.id % 6) * 24, 0.04, 'sine', 0.028);
             }
         }
 
-        // 5. 更新弹珠分段物理路径
+        // 5. 更新弹珠分段物理路径（到达每行钉子时实时按当前 liveTilt 判定左/右偏转）
         for (const ball of session.balls) {
             if (ball.landed) continue;
             ball.segT += dt / ball.segDur;
@@ -840,16 +1104,22 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
                 if (ball.row < 0) {
                     ball.row = 0;
                     ball.col = 0;
-                    ball.segDur = 0.145;
+                    ball.segDur = 0.165;
+                    ball.steps[0] = stepPlinkoRow(session.liveTilt, board);
                     session.pegFlashes.set(`0:0`, 1.0);
                     playPlinkoTone(420, 0.032, 'triangle', 0.024);
                 } else if (ball.row < board.rows - 1) {
-                    const step = ball.drop.steps[ball.row];
+                    const step = ball.steps[ball.row] ?? stepPlinkoRow(session.liveTilt, board);
+                    ball.steps[ball.row] = step;
                     ball.row += 1;
                     ball.col += step;
+                    ball.steps[ball.row] = stepPlinkoRow(session.liveTilt, board);
                     session.pegFlashes.set(`${ball.row}:${ball.col}`, 1.0);
                     playPlinkoTone(420 + ball.row * 34, 0.032, 'triangle', 0.022);
                 } else {
+                    const lastStep = ball.steps[ball.row] ?? stepPlinkoRow(session.liveTilt, board);
+                    ball.steps[ball.row] = lastStep;
+                    ball.col += lastStep;
                     ball.landed = true;
                     onBallLanded(ball, W, H);
                     continue;
@@ -857,7 +1127,9 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
             }
         }
 
-        // 6. 绘制 8 行正三角形圆钉
+        // 6. 绘制 8 行正三角形圆钉（含随 3D 倾角移动的立体投影）
+        const shadowDx = -tilt * 6.5;
+        const shadowDy = 3.2;
         for (let r = 0; r < board.rows; r++) {
             for (let c = 0; c <= r; c++) {
                 const p = getPegPos(r, c, W, H);
@@ -870,6 +1142,12 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
                     ctx.fillStyle = `rgba(110, 231, 183, ${flash * 0.42})`;
                     ctx.fill();
                 }
+                // 3D 立体钉柱阴影
+                ctx.beginPath();
+                ctx.arc(p.x + shadowDx * 0.55, p.y + shadowDy, 3.6, 0, Math.PI * 2);
+                ctx.fillStyle = 'rgba(2, 6, 23, 0.65)';
+                ctx.fill();
+
                 ctx.beginPath();
                 ctx.arc(p.x, p.y, 3.5, 0, Math.PI * 2);
                 ctx.fillStyle = flash > 0.1 ? '#ecfdf5' : '#94a3b8';
@@ -917,33 +1195,35 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
             }
         }
 
-        // 8. 绘制飞行中的原生视觉元素弹珠（零汉字！）
+        // 8. 绘制飞行中的原生视觉元素弹珠（零汉字 + 实时倾台弧线 + 3D 投影）
         for (const ball of session.balls) {
             if (ball.landed) continue;
-            const meta = getAttrMeta(ball.drop.key);
+            const meta = getAttrMeta(ball.marble.key);
             let x, y;
             if (ball.row < 0) {
                 const startX = funnelX;
                 const startY = funnelY + 4;
                 const target = getPegPos(0, 0, W, H);
                 const t = ball.segT;
-                x = startX + (target.x - startX) * t;
+                x = startX + (target.x - startX) * t + tilt * 6 * Math.sin(t * Math.PI);
                 y = startY + (target.y - 6 - startY) * (t * t);
             } else {
                 const from = getPegPos(ball.row, ball.col, W, H);
-                const step = ball.drop.steps[ball.row];
+                const step = ball.steps[ball.row] ?? 0;
                 let toX, toY;
                 if (ball.row < board.rows - 1) {
                     const nextPeg = getPegPos(ball.row + 1, ball.col + step, W, H);
                     toX = nextPeg.x;
                     toY = nextPeg.y - 6;
                 } else {
-                    const bucket = getBucketRect(ball.drop.bucket, W, H);
+                    const bucketIdx = Math.max(0, Math.min(board.bucketCount - 1, ball.col + step));
+                    const bucket = getBucketRect(bucketIdx, W, H);
                     toX = bucket.cx;
                     toY = bucket.y + 8;
                 }
                 const t = ball.segT;
-                x = from.x + (toX - from.x) * (1 - Math.pow(1 - t, 1.6));
+                const tiltArc = tilt * 8 * Math.sin(t * Math.PI);
+                x = from.x + (toX - from.x) * (1 - Math.pow(1 - t, 1.6)) + tiltArc;
                 const arcHop = Math.sin(t * Math.PI) * 9;
                 y = (from.y - 6) + (toY - (from.y - 6)) * (t * t) - arcHop;
             }
@@ -960,7 +1240,13 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
             }
             ctx.globalAlpha = 1;
 
-            const orbCanvas = getElementalMarbleCanvas(ball.drop.key, ball.drop.weight > 1);
+            // 3D 弹珠台面投影
+            ctx.beginPath();
+            ctx.ellipse(x + shadowDx, y + shadowDy + 3, 8.5, 5.2, 0, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(2, 6, 23, 0.52)';
+            ctx.fill();
+
+            const orbCanvas = getElementalMarbleCanvas(ball.marble.key, ball.marble.weight > 1);
             ctx.drawImage(orbCanvas, Math.round(x - orbCanvas.width / 2), Math.round(y - orbCanvas.height / 2));
         }
 

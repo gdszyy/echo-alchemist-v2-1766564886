@@ -473,7 +473,7 @@ export const workshop_regrind_system = {
             seed: Math.floor(Math.random() * 0x100000000),
             width: this.width,
             height: this.height,
-            mode: state.regrind || state.aimGuide ? 'fixed' : 'manual',
+            mode: state.aimGuide ? 'fixed' : 'manual',
         };
         // Claim and lock the exact launch point before running the real physics.
         if (!this.sys_saveRunState()) {

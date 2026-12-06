@@ -429,7 +429,7 @@ const CONFIG = {
         tiltDragSensitivity: 0.008,
         tiltHoverInfluence: 0.45,
         tiltGripRadius: 72,
-        tiltGravityScale: 0.105,
+        tiltGravityScale: 0.145,
         tiltVerticalGravityScale: 0.035,
         tiltDeadzone: 0.025,
         tiltBoostPeak: 1.35,

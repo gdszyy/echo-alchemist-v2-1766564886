@@ -496,21 +496,186 @@ html.art-pixel.px-kit-ready #plinko-fusion-overlay button.pf-mag-chip:not(.px-ho
     font-weight: 800;
 }
 
-/* 中部独立倍率弹珠机舞台 */
+/* 中部独立倍率弹珠机 3D 倾台舞台 */
 .pf-stage-wrap {
     position: relative;
     flex: 1 1 auto;
-    min-height: 250px;
+    min-height: 235px;
+    display: flex;
+    align-items: stretch;
+    justify-content: stretch;
+    touch-action: none;
+    user-select: none;
+}
+.pf-board-stage {
+    perspective: 840px;
+    perspective-origin: 50% 48%;
+    overflow: visible;
+    padding: 2px 4px;
+}
+.pf-board-3d {
+    position: relative;
+    width: 100%;
+    height: 100%;
     border-radius: 12px;
     overflow: hidden;
-    border: 1.5px solid rgba(52, 211, 153, 0.42);
+    border: 1.5px solid rgba(52, 211, 153, 0.44);
     background: radial-gradient(circle at 50% 18%, #10203a 0%, #070d1d 70%, #040812 100%);
-    box-shadow: inset 0 0 28px rgba(16, 185, 129, 0.12), 0 8px 24px rgba(0, 0, 0, 0.55);
+    box-shadow: inset 0 0 28px rgba(16, 185, 129, 0.12), 0 10px 26px rgba(0, 0, 0, 0.58);
+    transform-style: preserve-3d;
+    will-change: transform;
 }
 #plinko-fusion-canvas {
     width: 100%;
     height: 100%;
     display: block;
+}
+.pf-glass-sheen {
+    position: absolute;
+    inset: -12% -35%;
+    pointer-events: none;
+    background: linear-gradient(
+        104deg,
+        rgba(255, 255, 255, 0) 35%,
+        rgba(186, 230, 253, 0.13) 47%,
+        rgba(255, 255, 255, 0.24) 51%,
+        rgba(52, 211, 153, 0.10) 55%,
+        rgba(255, 255, 255, 0) 67%
+    );
+    opacity: 0.18;
+    will-change: transform, opacity;
+}
+
+/* 3D 倾台操控水平仪栏（倍率弹珠台 + 研磨钉盘共用视觉语言） */
+.pf-tilt-dock {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 6px;
+    border-radius: 10px;
+    background: rgba(10, 17, 32, 0.94);
+    border: 1px solid rgba(52, 211, 153, 0.38);
+    touch-action: none;
+    user-select: none;
+}
+.pf-tilt-track {
+    position: relative;
+    flex: 1;
+    height: 28px;
+    border-radius: 999px;
+    background: linear-gradient(180deg, #060b16, #0f172a);
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.72);
+    overflow: hidden;
+    cursor: ew-resize;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.pf-tilt-center-mark {
+    position: absolute;
+    left: 50%;
+    top: 3px;
+    bottom: 3px;
+    width: 2px;
+    transform: translateX(-50%);
+    background: rgba(251, 191, 36, 0.55);
+    pointer-events: none;
+}
+.pf-tilt-fill {
+    position: absolute;
+    top: 2px;
+    bottom: 2px;
+    left: 50%;
+    width: 0;
+    background: linear-gradient(90deg, rgba(16, 185, 129, 0.36), rgba(251, 191, 36, 0.44));
+    pointer-events: none;
+}
+.pf-tilt-bubble {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 16px;
+    height: 16px;
+    border-radius: 999px;
+    transform: translate(-50%, -50%);
+    background: radial-gradient(circle at 35% 30%, #fef08a, #34d399 65%, #065f46 100%);
+    border: 1.5px solid #ecfdf5;
+    box-shadow: 0 0 10px rgba(52, 211, 153, 0.85);
+    pointer-events: none;
+}
+.pf-tilt-readout {
+    position: relative;
+    z-index: 2;
+    font-size: 10.5px;
+    font-weight: 800;
+    color: #e2e8f0;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.92);
+    pointer-events: none;
+}
+html.art-pixel.px-kit-ready #plinko-fusion-overlay button.pf-tilt-btn:not(.px-hotspot):not(.tab-btn):not(.relic-card),
+html.art-pixel.px-kit-ready #pegboard-tilt-dock button.pf-tilt-btn:not(.px-hotspot):not(.tab-btn):not(.relic-card),
+.pf-tilt-btn {
+    width: 30px;
+    height: 28px;
+    padding: 0 !important;
+    border-radius: 7px !important;
+    border-image: none !important;
+    background-image: none !important;
+    border: 1.5px solid rgba(251, 191, 36, 0.55) !important;
+    background: rgba(30, 41, 59, 0.92) !important;
+    color: #fde68a !important;
+    font-size: 11px;
+    font-weight: 900;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+html.art-pixel.px-kit-ready #plinko-fusion-overlay button.pf-tilt-btn.is-held:not(.px-hotspot):not(.tab-btn):not(.relic-card),
+html.art-pixel.px-kit-ready #pegboard-tilt-dock button.pf-tilt-btn.is-held:not(.px-hotspot):not(.tab-btn):not(.relic-card),
+.pf-tilt-btn.is-held {
+    background: #10b981 !important;
+    border-color: #a7f3d0 !important;
+    color: #022c22 !important;
+}
+html.art-pixel.px-kit-ready #plinko-fusion-overlay button.pf-gyro-btn:not(.px-hotspot):not(.tab-btn):not(.relic-card),
+html.art-pixel.px-kit-ready #pegboard-tilt-dock button.pf-gyro-btn:not(.px-hotspot):not(.tab-btn):not(.relic-card),
+.pf-gyro-btn {
+    height: 28px;
+    padding: 0 7px !important;
+    border-radius: 7px !important;
+    border-image: none !important;
+    background-image: none !important;
+    border: 1.5px solid rgba(148, 163, 184, 0.45) !important;
+    background: rgba(15, 23, 42, 0.92) !important;
+    color: #cbd5e1 !important;
+    font-size: 10.5px;
+    font-weight: 800;
+    cursor: pointer;
+    flex-shrink: 0;
+    white-space: nowrap;
+}
+html.art-pixel.px-kit-ready #plinko-fusion-overlay button.pf-gyro-btn.is-active:not(.px-hotspot):not(.tab-btn):not(.relic-card),
+html.art-pixel.px-kit-ready #pegboard-tilt-dock button.pf-gyro-btn.is-active:not(.px-hotspot):not(.tab-btn):not(.relic-card),
+.pf-gyro-btn.is-active {
+    background: rgba(6, 78, 59, 0.95) !important;
+    border-color: #34d399 !important;
+    color: #6ee7b7 !important;
+    box-shadow: 0 0 8px rgba(52, 211, 153, 0.45);
+}
+
+/* 研磨钉盘底部悬浮 3D 倾台操控条（仅在弹珠下落阶段出现，绝不遮挡战斗） */
+#pegboard-tilt-dock {
+    position: absolute;
+    left: 10px;
+    right: 10px;
+    bottom: 8px;
+    z-index: 68;
+    display: none;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.65);
+}
+#pegboard-tilt-dock.is-visible {
+    display: flex;
 }
 
 /* 磁场偏移与天赋提示条 */

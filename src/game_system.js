@@ -617,6 +617,7 @@ export const game_system = {
             this.boardTilt.current.x += (this.boardTilt.target.x - this.boardTilt.current.x) * smoothSpeed;
             this.boardTilt.current.y += (this.boardTilt.target.y - this.boardTilt.current.y) * smoothSpeed;
         }
+        this.sys_syncPegboard3DTilt?.();
 
         // 3. 背景层渲染
         if (this.phase !== 'combat' && this.phase !== 'training') {
@@ -1419,6 +1420,31 @@ export const game_system = {
         };
         window.addEventListener('click', initialClickHandler);
         window.addEventListener('touchstart', initialClickHandler);
+
+        // [v10.3] 研磨钉盘键盘 A/D / ←→ 物理倾台操控
+        this._pegboardKeys = new Set();
+        const applyPegboardKeyTilt = () => {
+            if (this.phase !== 'gathering' || document.getElementById('plinko-fusion-overlay')) return;
+            const left = this._pegboardKeys.has('ArrowLeft') || this._pegboardKeys.has('KeyA');
+            const right = this._pegboardKeys.has('ArrowRight') || this._pegboardKeys.has('KeyD');
+            const dir = (right ? 1 : 0) - (left ? 1 : 0);
+            if (!this.workshop_setManualTiltTarget?.(dir, 0)) {
+                this.boardTilt.target.x = dir;
+                this.boardTilt.target.y = 0;
+            }
+        };
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'ArrowLeft' || e.code === 'ArrowRight' || e.code === 'KeyA' || e.code === 'KeyD') {
+                this._pegboardKeys.add(e.code);
+                applyPegboardKeyTilt();
+            }
+        });
+        window.addEventListener('keyup', (e) => {
+            if (this._pegboardKeys.delete(e.code)) {
+                applyPegboardKeyTilt();
+            }
+        });
+        this._enableGyroExplicit = enableGyro;
     },
 
     /**
@@ -3450,19 +3476,193 @@ export const game_system = {
 
     /**
      * @method input_handleOrientation
-     * @description 处理设备陀螺仪输入。
+     * @description 处理设备陀螺仪输入（同步驱动研磨钉盘手动倾台轨迹与全局 boardTilt）。
      */
     input_handleOrientation(e) {
         if (!this.boardTilt.enabled) return;
-        if (this.isTiltingGrip) return;
-        const maxTilt = 30;
-        let x = e.gamma || 0;
-        let y = e.beta || 0;
+        if (this.isTiltingGrip || this._pegboardManualTiltActive) return;
+        const maxTilt = 28;
+        let x = Number(e.gamma) || 0;
+        let y = Number(e.beta) || 0;
         y = y - CONFIG.gameplay.deviceTiltBaseAngle;
         x = Math.max(-maxTilt, Math.min(maxTilt, x));
         y = Math.max(-maxTilt, Math.min(maxTilt, y));
-        this.boardTilt.target.x = x / maxTilt;
-        this.boardTilt.target.y = y / maxTilt;
+        const nx = Math.abs(x) < 2 ? 0 : x / maxTilt;
+        const ny = Math.abs(y) < 3 ? 0 : y / maxTilt;
+        if (this.phase === 'gathering' && this.workshop_setManualTiltTarget?.(nx, ny)) {
+            return;
+        }
+        this.boardTilt.target.x = nx;
+        this.boardTilt.target.y = ny;
+    },
+
+    /**
+     * @method sys_syncPegboard3DTilt
+     * @description [v10.3] 研磨钉盘 3D 透视倾台效果 + 底部触控/陀螺仪水平仪条同步（离开钉盘自动归零）。
+     */
+    sys_syncPegboard3DTilt() {
+        if (typeof document === 'undefined' || !this.canvas) return;
+        const container = document.getElementById('game-container');
+        if (!container) return;
+
+        let dock = document.getElementById('pegboard-tilt-dock');
+        if (!dock) {
+            dock = document.createElement('div');
+            dock.id = 'pegboard-tilt-dock';
+            dock.className = 'pf-tilt-dock';
+            dock.innerHTML = `
+                <button type="button" class="pf-tilt-btn" data-peg-tilt="-1" aria-label="向左倾斜钉盘">◀</button>
+                <div class="pf-tilt-track" data-peg-track role="slider" aria-label="钉盘左右倾斜操控" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0">
+                    <div class="pf-tilt-center-mark"></div>
+                    <div class="pf-tilt-fill" data-peg-fill></div>
+                    <div class="pf-tilt-bubble" data-peg-bubble></div>
+                    <span class="pf-tilt-readout" data-peg-readout>左右滑动/倾斜钉盘 · 0°</span>
+                </div>
+                <button type="button" class="pf-tilt-btn" data-peg-tilt="1" aria-label="向右倾斜钉盘">▶</button>
+                <button type="button" class="pf-gyro-btn" data-peg-gyro title="开启/关闭重力感应倾台">📱体感</button>
+            `;
+            // G3 门禁：彻底阻断事件冒泡，不误触画布发射
+            const stopDockLeak = (e) => { e.stopPropagation(); };
+            ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'touchend', 'click'].forEach(evt => {
+                dock.addEventListener(evt, stopDockLeak, { passive: true });
+            });
+
+            const setManualTilt = (nx) => {
+                const val = Math.max(-1, Math.min(1, Number(nx) || 0));
+                if (!this.workshop_setManualTiltTarget?.(val, 0)) {
+                    this.boardTilt.target.x = val;
+                    this.boardTilt.target.y = 0;
+                }
+            };
+
+            const track = dock.querySelector('[data-peg-track]');
+            let pId = null;
+            const updateFromClientX = (cx) => {
+                const r = track.getBoundingClientRect();
+                if (!r.width) return;
+                const norm = ((cx - r.left) / r.width) * 2 - 1;
+                this._pegboardManualTiltActive = true;
+                setManualTilt(norm);
+            };
+            track.addEventListener('pointerdown', (e) => {
+                e.preventDefault();
+                pId = e.pointerId;
+                track.setPointerCapture?.(e.pointerId);
+                updateFromClientX(e.clientX);
+            });
+            track.addEventListener('pointermove', (e) => {
+                if (pId !== e.pointerId) return;
+                updateFromClientX(e.clientX);
+            });
+            const endTrack = (e) => {
+                if (pId !== null && e.pointerId !== undefined && e.pointerId !== pId) return;
+                pId = null;
+                this._pegboardManualTiltActive = false;
+                setManualTilt(0);
+            };
+            track.addEventListener('pointerup', endTrack);
+            track.addEventListener('pointercancel', endTrack);
+
+            dock.querySelectorAll('[data-peg-tilt]').forEach(btn => {
+                const dir = Number(btn.dataset.pegTilt) || 0;
+                const down = (e) => {
+                    e.preventDefault();
+                    this._pegboardManualTiltActive = true;
+                    btn.classList.add('is-held');
+                    setManualTilt(dir);
+                };
+                const up = () => {
+                    this._pegboardManualTiltActive = false;
+                    btn.classList.remove('is-held');
+                    setManualTilt(0);
+                };
+                btn.addEventListener('pointerdown', down);
+                btn.addEventListener('pointerup', up);
+                btn.addEventListener('pointerleave', up);
+                btn.addEventListener('pointercancel', up);
+            });
+
+            const gyroBtn = dock.querySelector('[data-peg-gyro]');
+            gyroBtn.addEventListener('click', async () => {
+                if (this.boardTilt.enabled) {
+                    this.boardTilt.enabled = false;
+                    setManualTilt(0);
+                    gyroBtn.classList.remove('is-active');
+                    showToast('已关闭重力感应（可拖动底部水平仪倾台）');
+                    return;
+                }
+                if (typeof this._enableGyroExplicit === 'function') {
+                    await this._enableGyroExplicit();
+                } else {
+                    this.boardTilt.enabled = true;
+                }
+                if (this.boardTilt.enabled) {
+                    gyroBtn.classList.add('is-active');
+                    showToast('📱 重力感应倾台已开启：左右倾斜手机操控钉盘！');
+                } else {
+                    showToast('未获得陀螺仪权限，请拖动底部水平仪倾台');
+                }
+            });
+
+            container.appendChild(dock);
+        }
+
+        const hasBlockingModal = !!(
+            document.getElementById('plinko-fusion-overlay')
+            || document.getElementById('normal-workshop-dispatch-overlay')
+            || document.getElementById('mobile-skill-guide-overlay')
+            || document.getElementById('bullet-anatomy-overlay')
+        );
+        const wsStatus = this.workshopState?.status;
+        const inActivePegboard = this.phase === 'gathering'
+            && !hasBlockingModal
+            && !this.isPaused
+            && (!this.workshopState?.active || wsStatus === 'launched' || wsStatus === 'ready')
+            && ((this.dropBalls && this.dropBalls.length > 0) || wsStatus === 'launched');
+
+        if (!inActivePegboard) {
+            if (dock.classList.contains('is-visible')) dock.classList.remove('is-visible');
+            if (this.canvas.style.transform) this.canvas.style.transform = '';
+            return;
+        }
+
+        if (!dock.classList.contains('is-visible')) dock.classList.add('is-visible');
+        const gyroBtn = dock.querySelector('[data-peg-gyro]');
+        if (gyroBtn) gyroBtn.classList.toggle('is-active', !!this.boardTilt.enabled);
+
+        const tx = Math.max(-1, Math.min(1, this.boardTilt?.current?.x || 0));
+        const ty = Math.max(-1, Math.min(1, this.boardTilt?.current?.y || 0));
+
+        // 3D 透视倾斜画布（仅在钉盘滚珠期间生效，切回战斗严格归零）
+        if (Math.abs(tx) > 0.008 || Math.abs(ty) > 0.008) {
+            const rotY = (tx * 11).toFixed(2);
+            const rotX = (-ty * 4.5).toFixed(2);
+            const rotZ = (tx * 2.0).toFixed(2);
+            this.canvas.style.transform = `perspective(960px) rotateY(${rotY}deg) rotateX(${rotX}deg) rotateZ(${rotZ}deg)`;
+        } else if (this.canvas.style.transform) {
+            this.canvas.style.transform = '';
+        }
+
+        const bubble = dock.querySelector('[data-peg-bubble]');
+        const fill = dock.querySelector('[data-peg-fill]');
+        const readout = dock.querySelector('[data-peg-readout]');
+        const track = dock.querySelector('[data-peg-track]');
+        if (bubble && fill && readout) {
+            const pct = 50 + tx * 44;
+            bubble.style.left = `${pct.toFixed(1)}%`;
+            track?.setAttribute('aria-valuenow', String(Math.round(tx * 100)));
+            if (tx >= 0) {
+                fill.style.left = '50%';
+                fill.style.width = `${(tx * 44).toFixed(1)}%`;
+            } else {
+                fill.style.left = `${(50 + tx * 44).toFixed(1)}%`;
+                fill.style.width = `${(-tx * 44).toFixed(1)}%`;
+            }
+            const deg = Math.round(Math.abs(tx) * 14);
+            readout.textContent = deg <= 1
+                ? (this.boardTilt.enabled ? '📱 体感水平 · 0°' : '左右滑/按住倾斜钉盘 · 0°')
+                : (tx < 0 ? `◀ 钉盘左倾 ${deg}°` : `钉盘右倾 ${deg}° ▶`);
+        }
     },
 
     /**

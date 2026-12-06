@@ -21,6 +21,7 @@ export const PLINKO_ROWS = 8;
 export const PLINKO_BUCKETS = PLINKO_ROWS + 1; // 9 槽: 0..8
 export const BASE_BUCKET_MULTIPLIERS = [3, 2, 1, 0, 0, 0, 1, 2, 3];
 export const MAX_FUSION_TIER = 3;
+export const BASE_TILT_INFLUENCE = 0.13; // 物理倾台基础偏移权重（满倾 ±13%，叠加磁场天赋最高 ±21%）
 
 export const DISSOLVE_ATTR_KEYS = [
     'pyro', 'cryo', 'lightning', 'venom',
@@ -238,68 +239,47 @@ function createRefillEmbryo(game, slotTag = 0) {
 }
 
 /**
- * 执行一次完整的倍率弹珠机模拟（返回每颗弹珠逐行路径 + 最终增益 + 产物配方）
- * @param {object} params
- * @param {object} params.primaryRecipe - 主弹
- * @param {object} params.donorRecipe - 副弹
- * @param {object} [params.talents] - 熔炉天赋
- * @param {number} [params.bias] - 磁场方向：-1 左偏 | 0 居中 | +1 右偏
- * @param {number} [params.seed] - 盘面种子
- * @param {Function} [params.rng] - 随机数发生器（默认 Math.random）
+ * 实时单行弹钉判定：根据当前物理倾台值 liveTilt ∈ [-1, 1] 与盘面磁场天赋决定向左(0)或向右(1)
  */
-export function simulatePlinkoFusion({
+export function stepPlinkoRow(tilt = 0, board = {}, rng = Math.random) {
+    const clampedTilt = Math.max(-1, Math.min(1, Number(tilt) || 0));
+    const maxShift = BASE_TILT_INFLUENCE + (Number(board?.magnetMaxBias) || 0);
+    const pRight = Math.max(0.26, Math.min(0.74, 0.5 + clampedTilt * maxShift));
+    return rng() < pRight ? 1 : 0;
+}
+
+/**
+ * 根据已落定的逐颗弹珠结果（可由实时倾台物理逐行产生，也可由离线模拟产生）统一结算天赋奖励与产物配方
+ */
+export function finalizePlinkoFusion({
     primaryRecipe,
     donorRecipe,
-    talents = {},
+    board,
+    marbles = [],
+    drops = [],
     bias = 0,
-    seed = 0,
-    rng = Math.random,
+    pRight = 0.5,
     round = 1,
 } = {}) {
-    const board = buildPlinkoBoardConfig(talents, seed);
-    const marbles = dissolveDonorToMarbles(donorRecipe, board.talents);
-    const clampBias = Math.max(-1, Math.min(1, Number(bias) || 0));
-    const shift = clampBias * board.magnetMaxBias;
-    const pRight = Math.max(0.35, Math.min(0.65, 0.5 + shift));
-
-    const drops = [];
     const gains = {};
-    let zeroDrops = [];
+    const zeroDrops = [];
     let maxHitMultiplier = 0;
     let totalHitCount = 0;
 
-    for (const marble of marbles) {
-        // 标准 8 行二项随机游走：每步 0 (左) 或 1 (右)，总和即为 0..8 槽位
-        const steps = [];
-        let bucket = 0;
-        for (let r = 0; r < board.rows; r++) {
-            const goRight = rng() < pRight ? 1 : 0;
-            steps.push(goRight);
-            bucket += goRight;
-        }
-        const multiplier = board.buckets[bucket] ?? 0;
-        const gain = (marble.weight || 1) * multiplier;
-        if (multiplier > maxHitMultiplier) maxHitMultiplier = multiplier;
+    for (const d of drops) {
+        const mult = Number(d.multiplier) || 0;
+        const gain = Number(d.gain) || 0;
+        if (mult > maxHitMultiplier) maxHitMultiplier = mult;
         if (gain > 0) {
             totalHitCount += 1;
-            gains[marble.key] = (gains[marble.key] || 0) + gain;
+            gains[d.key] = (gains[d.key] || 0) + gain;
         } else {
-            zeroDrops.push({ marble, bucket });
+            zeroDrops.push({ marble: d, bucket: d.bucket });
         }
-        drops.push({
-            id: marble.id,
-            key: marble.key,
-            weight: marble.weight || 1,
-            cloned: !!marble.cloned,
-            steps,
-            bucket,
-            multiplier,
-            gain,
-        });
     }
 
     // 天赋 2：熔渣回收（0 倍返碎片 + 累计归零挽救）
-    const slagLv = board.talents.slagSalvage || 0;
+    const slagLv = board?.talents?.slagSalvage || 0;
     const refundedFragments = slagLv >= 3
         ? zeroDrops.length * 3
         : (slagLv >= 1 ? zeroDrops.length * 2 : 0);
@@ -316,7 +296,7 @@ export function simulatePlinkoFusion({
     }
 
     // 天赋 5：暴击过载（任意弹珠命中 ≥ ×2 时额外增伤 + Lv2 送 1 SP）
-    const critLv = board.talents.critOverload || 0;
+    const critLv = board?.talents?.critOverload || 0;
     let critBonusDamage = 0;
     let critBonusSp = 0;
     if (critLv > 0 && maxHitMultiplier >= 2) {
@@ -351,7 +331,7 @@ export function simulatePlinkoFusion({
 
     return {
         board,
-        bias: clampBias,
+        bias: Math.max(-1, Math.min(1, Number(bias) || 0)),
         pRight,
         marbles,
         drops,
@@ -365,6 +345,59 @@ export function simulatePlinkoFusion({
         critBonusSp,
         product,
     };
+}
+
+/**
+ * 执行一次完整的倍率弹珠机模拟（返回每颗弹珠逐行路径 + 最终增益 + 产物配方）
+ */
+export function simulatePlinkoFusion({
+    primaryRecipe,
+    donorRecipe,
+    talents = {},
+    bias = 0,
+    seed = 0,
+    rng = Math.random,
+    round = 1,
+} = {}) {
+    const board = buildPlinkoBoardConfig(talents, seed);
+    const marbles = dissolveDonorToMarbles(donorRecipe, board.talents);
+    const clampBias = Math.max(-1, Math.min(1, Number(bias) || 0));
+    const shift = clampBias * board.magnetMaxBias;
+    const pRight = Math.max(0.35, Math.min(0.65, 0.5 + shift));
+
+    const drops = [];
+    for (const marble of marbles) {
+        const steps = [];
+        let bucket = 0;
+        for (let r = 0; r < board.rows; r++) {
+            const goRight = rng() < pRight ? 1 : 0;
+            steps.push(goRight);
+            bucket += goRight;
+        }
+        const multiplier = board.buckets[bucket] ?? 0;
+        const gain = (marble.weight || 1) * multiplier;
+        drops.push({
+            id: marble.id,
+            key: marble.key,
+            weight: marble.weight || 1,
+            cloned: !!marble.cloned,
+            steps,
+            bucket,
+            multiplier,
+            gain,
+        });
+    }
+
+    return finalizePlinkoFusion({
+        primaryRecipe,
+        donorRecipe,
+        board,
+        marbles,
+        drops,
+        bias: clampBias,
+        pRight,
+        round,
+    });
 }
 
 /**

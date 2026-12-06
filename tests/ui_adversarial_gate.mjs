@@ -1,0 +1,186 @@
+/**
+ * tests/ui_adversarial_gate.mjs — Echo Alchemist 移动端 UI 对抗验收自动化门禁
+ *
+ * 对应规范：docs/qa/mobile_ui_adversarial_gate.md（G1–G8 静态与核心逻辑硬门禁）
+ * 运行方式：node tests/ui_adversarial_gate.mjs
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(__dirname, '..');
+
+function readText(relPath) {
+    return fs.readFileSync(path.join(ROOT, relPath), 'utf8');
+}
+
+const failures = [];
+const passes = [];
+
+function check(gate, name, condition, detail = '') {
+    if (condition) {
+        passes.push(`[PASS][${gate}] ${name}`);
+    } else {
+        failures.push(`[FAIL][${gate}] ${name}${detail ? ` — ${detail}` : ''}`);
+    }
+}
+
+// ── G1: 沉浸式像素炮台不被 DOM 遮挡 ──
+{
+    const hudJs = readText('src/ui/hud.js');
+    const pixelCss = readText('src/styles/pixel_theme.css');
+    check(
+        'G1',
+        '#mobile-combat-dock 不覆盖战斗黄铜炮台',
+        !hudJs.includes("dock.classList.add('is-visible')"),
+        '发现 dock.classList.add("is-visible")，会遮挡底部像素炮台'
+    );
+    check(
+        'G1',
+        '浮空章节条与左侧统计按钮保持隐藏',
+        pixelCss.includes('.mobile-chapter-intel') && pixelCss.includes('display: none !important'),
+        'pixel_theme.css 缺少隐藏浮空战场条的保护规则'
+    );
+}
+
+// ── G2: 底部抽屉贴底且单行排布 ──
+{
+    const pixelCss = readText('src/styles/pixel_theme.css');
+    const hudJs = readText('src/ui/hud.js');
+    check(
+        'G2',
+        '#info-drawer 展开时贴底（bottom: 0）且高度受控',
+        /#info-drawer:not\(\.translate-y-full\)\s*\{[^}]*bottom:\s*0\s*!important/s.test(pixelCss),
+        '#info-drawer 未强制贴底，可能在移动端悬空居中'
+    );
+    check(
+        'G2',
+        '伤害分析头部防竖排折行（whitespace-nowrap）',
+        hudJs.includes('whitespace-nowrap'),
+        'hud.js 伤害分析头部缺少 whitespace-nowrap 保护'
+    );
+}
+
+// ── G3: 弹窗输入隔离与防穿透 ──
+{
+    const hudJs = readText('src/ui/hud.js');
+    const skillGuideBlock = hudJs.slice(hudJs.indexOf('ui_openMobileSkillGuide'), hudJs.indexOf('ui_renderMobileCombatDock'));
+    check(
+        'G3',
+        '技能图鉴浮层阻断 mouseup / touchend / pointerup 冒泡',
+        skillGuideBlock.includes("'mouseup'") && skillGuideBlock.includes("'touchend'") && skillGuideBlock.includes("'pointerup'"),
+        '未阻断 mouseup/touchend 冒泡，关闭时会触发 window 全局抬起导致误选底层敌人'
+    );
+}
+
+// ── G4: Pixel-Kit 按钮 CSS 优先级护盾 ──
+{
+    const plinkoCss = readText('src/styles/plinko_fusion.css');
+    check(
+        'G4',
+        '倍率熔炉主按钮匹配 html.art-pixel.px-kit-ready 高优先级护盾',
+        plinkoCss.includes('html.art-pixel.px-kit-ready #plinko-fusion-overlay button.pf-btn-primary:not(.px-hotspot):not(.tab-btn):not(.relic-card)'),
+        '主按钮可能被 pixel_theme.css:180 通用规则覆写变暗'
+    );
+}
+
+// ── G5: 禁止对 OffscreenCanvas 直接调用 ammoSprite(...).toDataURL() ──
+{
+    const plinkoUi = readText('src/ui/plinko_fusion_ui.js');
+    check(
+        'G5',
+        '倍率熔炉使用 getAmmoTokenCanvas() 而非直接 ammoSprite().toDataURL()',
+        plinkoUi.includes('getAmmoTokenCanvas(') && !/ammoSprite\([^)]*\)\.toDataURL/.test(plinkoUi),
+        'OffscreenCanvas 不支持 toDataURL()，会导致 DOM <img> 破图'
+    );
+}
+
+// ── G6: 敌人 1 位半透明小数血量 + 禁止最近邻压碎 3x5 位图 + 弹珠零汉字 ──
+{
+    const { battleNumber } = await import('../src/render/enemy_status_readout.js');
+    const samples = [
+        [0.37, '0', '.4'],
+        [0.5, '0', '.5'],
+        [0.02, '0', '.1'],
+        [3.0, '3', ''],
+        [2.96, '3', ''],
+        [12.34, '12', '.3'],
+    ];
+    let hpOk = true;
+    let badSample = '';
+    for (const [val, expInt, expDec] of samples) {
+        const r = battleNumber(val);
+        if (r.intPart !== expInt || r.decPart !== expDec || r.approximate) {
+            hpOk = false;
+            badSample = `${val} => ${JSON.stringify(r)}`;
+            break;
+        }
+    }
+    check('G6', 'battleNumber() 最多保留 1 位小数且整数不带 .0', hpOk, badSample);
+
+    const enemyReadouts = readText('src/pixel/enemy_readouts.js');
+    check(
+        'G6',
+        '像素血量小数位采用原生 1:1 3x5 绘制（禁止 <1.0 缩放抹字）且半透明',
+        !enemyReadouts.includes('decScale = 0.6') && enemyReadouts.includes("font: '3x5'") && enemyReadouts.includes('g.globalAlpha = prevAlpha * 0.5'),
+        '3x5 小数位不能被最近邻缩小，且必须保持半透明'
+    );
+
+    const plinkoUi = readText('src/ui/plinko_fusion_ui.js');
+    check(
+        'G6',
+        '倍率弹珠台掉落弹珠以像素纹章精灵渲染（无汉字贴片）',
+        plinkoUi.includes('getElementalMarbleCanvas(') && !plinkoUi.includes("ctx.fillText(meta.short"),
+        '倍率弹珠不得用中文字贴在弹珠上'
+    );
+}
+
+// ── G7: 钉盘与倍率弹珠台 3D 倾斜操控与物理联动 ──
+{
+    const plinkoJs = readText('src/plinko_fusion.js');
+    const plinkoUi = readText('src/ui/plinko_fusion_ui.js');
+    const plinkoCss = readText('src/styles/plinko_fusion.css');
+    const workshopRuntime = readText('src/ui/workshop_regrind_runtime.js');
+
+    check(
+        'G7',
+        '倍率熔炉引擎支持实时逐行倾台结算（finalizePlinkoFusion）',
+        plinkoJs.includes('export function finalizePlinkoFusion'),
+        'plinko_fusion.js 缺少实时逐行倾台结算导出'
+    );
+    check(
+        'G7',
+        '倍率熔炉界面含 3D 透视倾台与陀螺仪/滑条双控',
+        plinkoUi.includes('rotateY(') && plinkoUi.includes('deviceorientation') && plinkoCss.includes('perspective:'),
+        'plinko_fusion_ui.js / css 缺少 3D 倾台或双模操控'
+    );
+    check(
+        'G7',
+        '普通局研磨钉盘（含重磨）开启实时倾台操控',
+        /mode:\s*state\.aimGuide\s*\?\s*'fixed'\s*:\s*'manual'/.test(workshopRuntime),
+        'workshop_regrind_runtime.js 仍把非教程 regrind 锁死为 fixed'
+    );
+}
+
+// ── G8: index.html 与 sw.js 缓存版本号同步 ──
+{
+    const indexHtml = readText('index.html');
+    const swJs = readText('sw.js');
+    const htmlMatch = indexHtml.match(/\?v=(20\d{6}-v[\w.]+)/);
+    const swMatch = swJs.match(/CACHE_VERSION\s*=\s*'v(20\d{6}-v[\w.]+)'/);
+    check(
+        'G8',
+        'index.html 与 sw.js 版本缓存标识一致',
+        !!htmlMatch && !!swMatch && htmlMatch[1] === swMatch[1],
+        `index.html=${htmlMatch?.[1] || 'none'}, sw.js=${swMatch?.[1] || 'none'}`
+    );
+}
+
+console.log(passes.join('\n'));
+if (failures.length > 0) {
+    console.error('\n' + failures.join('\n'));
+    console.error(`\nUI ADVERSARIAL GATE FAILED: ${failures.length} violation(s).`);
+    process.exit(1);
+}
+console.log(`\nALL ${passes.length} UI ADVERSARIAL GATES PASSED.`);

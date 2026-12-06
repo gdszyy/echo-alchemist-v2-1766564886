@@ -1163,6 +1163,18 @@ export const render_system = {
             ctx.fillRect(startX, 0, vignetteWidth * absTilt, this.height);
         }
 
+        // [v10.3] 研磨钉盘 3D 玻璃斜向高光扫光：随台面左右倾角滑动，强化立体台面质感
+        if (this.phase === 'gathering' && absTilt > 0.04) {
+            const bandCenter = this.width * (0.5 + tiltX * 0.42);
+            const bandHalf = this.width * 0.22;
+            const sheen = ctx.createLinearGradient(bandCenter - bandHalf, 0, bandCenter + bandHalf, this.height * 0.45);
+            sheen.addColorStop(0, 'rgba(255, 255, 255, 0)');
+            sheen.addColorStop(0.5, `rgba(186, 230, 253, ${(absTilt * 0.16).toFixed(3)})`);
+            sheen.addColorStop(1, 'rgba(255, 255, 255, 0)');
+            ctx.fillStyle = sheen;
+            ctx.fillRect(0, 0, this.width, this.height);
+        }
+
         ctx.restore();
     },
 
