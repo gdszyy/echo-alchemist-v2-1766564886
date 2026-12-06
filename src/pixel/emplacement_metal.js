@@ -1,6 +1,7 @@
 import { INK, RAMPS } from './palette.js';
 import { ATTRIBUTE_STYLE } from './icons.js';
 import { ammoSprite } from './ammo_token.js';
+import { drawCompositeAmmo, extractCompositeProfile, getScatterStackOffsets } from '../render/composite_ammo_visuals.js';
 
 // Axial coordinates make the live round turn with the muzzle. The same metal profile
 // in the side feed ends at the bearing, while only the chamber opens toward the board.
@@ -36,9 +37,37 @@ function jacket(g, axis, shot, a, b, r) {
         const pos = .14 + i*.09;
         band(at(pos),at(pos+.036),-r*.78,-r*.22,ramp.at(-1));
     }
-    const [cx,cy]=point(at(.50),0);
-    const token=ammoSprite(shot.appearance,Math.max(7,Math.min(19,Math.round(r*1.9))));
-    g.drawImage(token,cx-(token.width>>1),cy-(token.height>>1));
+    // [v11.0-M3] 炮膛与供弹轨内绘制复合形态弹体；若含散射属性则以多枚弹体堆叠编队呈现散射层数（不覆盖本体色）
+    const [cx, cy] = point(at(.50), 0);
+    const [tipX, tipY] = point(at(.85), 0);
+    const boreAngle = Math.atan2(tipY - cy, tipX - cx);
+    const rawRecipe = shot.raw || shot.payloads?.[0] || {};
+    const comp = extractCompositeProfile(rawRecipe);
+    const orbR = Math.max(3.6, Math.min(8.5, r * 0.78));
+    if (comp.scatter > 0) {
+        // 暖古铜散射托箍
+        band(at(.26), at(.72), -r * .86, r * .86, 'rgba(217, 119, 6, 0.28)');
+        const offsets = getScatterStackOffsets(comp.scatter, orbR);
+        const ux = Math.cos(boreAngle), uy = Math.sin(boreAngle);
+        const vx = -uy, vy = ux;
+        for (const off of offsets) {
+            drawCompositeAmmo(g, rawRecipe, {
+                x: cx + ux * off.u + vx * off.v,
+                y: cy + uy * off.u + vy * off.v,
+                radius: Math.max(2.6, orbR * off.scale),
+                angle: boreAngle,
+                animated: false,
+            });
+        }
+    } else {
+        drawCompositeAmmo(g, rawRecipe, {
+            x: cx,
+            y: cy,
+            radius: orbR,
+            angle: boreAngle,
+            animated: false,
+        });
+    }
     if (shot.payloads.length) {
         const [ix,iy]=point(at(.65),0);
         g.fillStyle=B[6];g.fillRect(ix,iy,2,2);

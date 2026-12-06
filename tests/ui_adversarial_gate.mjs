@@ -209,6 +209,21 @@ function check(gate, name, condition, detail = '') {
         emplacement.includes('if (w < 54 && entry)') && emplacement.includes('getAttributeIcon(entry.key)'),
         'emplacement.js 窄槽仍可能截断中文属性名'
     );
+    const compJs = readText('src/render/composite_ammo_visuals.js');
+    const metalJs = readText('src/pixel/emplacement_metal.js');
+    const launcherJs = readText('src/pixel/launcher_render.js');
+    check(
+        'G6',
+        '10大属性复合分层视觉渲染器已接入战斗弹体、炮台散射堆叠与UI弹药卡',
+        compJs.includes("damage: '#ef4444'")
+            && compJs.includes("pierce: '#a855f7'")
+            && compJs.includes("bounce: '#f472b6'")
+            && compJs.includes("lightning: '#facc15'")
+            && compJs.includes('drawDamageFissures')
+            && metalJs.includes('getScatterStackOffsets')
+            && launcherJs.includes('drawCompositeAmmo'),
+        'M3 复合视觉规范未完整接入'
+    );
 }
 
 // ── G8: index.html 与 sw.js 缓存版本号同步 ──

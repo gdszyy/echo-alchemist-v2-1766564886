@@ -13,6 +13,7 @@ import { shadeStone, maskFromShapes, rivet } from './materials.js';
 import { ATTRIBUTE_STYLE } from './icons.js';
 import { getAmmoAppearance } from '../utils/ammo_readability.js';
 import { ammoSprite } from './ammo_token.js';
+import { drawCompositeAmmo } from '../render/composite_ammo_visuals.js';
 import { EMITTER_PORT_OFFSET_Y } from '../bitmap_icons.js';
 import { projectToBuffer } from './blit.js';
 
@@ -211,16 +212,23 @@ export function drawPixelTrail(ctx, proj, m, head, ramp, radius, budget, tier = 
 export function pxDrawProjectile(ctx, proj, budget) {
     const matrix = ctx.getTransform();
     const head = projectToBuffer(matrix, proj.pos.x, proj.pos.y);
-    const radius = Math.max(2, Math.min(12, Math.round(proj.radius * head.s)));
+    const radius = Math.max(3, Math.min(12, Math.round(proj.radius * head.s)));
     const appearance = getAmmoAppearance(proj.config);
     const ramp = RAMPS[ATTRIBUTE_STYLE[appearance.kind]?.ramp || 'slate'];
     const angle = Math.atan2(matrix.b * proj.vel.x + matrix.d * proj.vel.y,
         matrix.a * proj.vel.x + matrix.c * proj.vel.y);
-    const shot = ammoSprite(appearance, radius * 2 + 3, angle);
     ctx.save();
     ctx.resetTransform();
     ctx.imageSmoothingEnabled = false;
     drawPixelTrail(ctx, proj, matrix, head, ramp, radius, budget, appearance.tier);
-    ctx.drawImage(shot, Math.round(head.x) - (shot.width >> 1), Math.round(head.y) - (shot.height >> 1));
+    // [v11.0-M3] 使用 10 大属性复合分层渲染器绘制飞行弹体（红裂纹/粉紫穿透箭头/激光光球/毒绿描边/黄电弧/火舌/冰晶/回响虚影）
+    drawCompositeAmmo(ctx, proj.config, {
+        x: Math.round(head.x),
+        y: Math.round(head.y),
+        radius: Math.max(4.2, radius * 1.08),
+        angle,
+        time: performance.now() / 1000,
+        animated: true,
+    });
     ctx.restore();
 }

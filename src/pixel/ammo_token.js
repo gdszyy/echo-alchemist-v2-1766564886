@@ -2,8 +2,10 @@ import { getAmmoAppearance } from '../utils/ammo_readability.js';
 import { getAttributeIcon, ATTRIBUTE_STYLE } from './icons.js';
 import { INK, RAMPS } from './palette.js';
 import { Raster } from './raster.js';
+import { drawCompositeAmmo, extractCompositeProfile, getScatterStackOffsets } from '../render/composite_ammo_visuals.js';
 
 const cache = new Map();
+const compositeIconCache = new Map();
 const htmlTokens = new WeakMap();
 const directional = new Set(['flying_sword', 'pierce', 'scatter', 'laser']);
 
@@ -75,17 +77,54 @@ export function ammoSprite(appearance, diameter, angle = -Math.PI / 2) {
     return canvas;
 }
 
-/** Cached pixel canvas for a socket, inspection card or a workshop trial. */
+/**
+ * [v11.0-M3] 复合分层弹药图标画布（统一供熔炉炉膛、弹药库存、解剖卡与炮台外卡调用）
+ * 返回真实 HTMLCanvasElement（100% 支持 toDataURL()，满足 G5 门禁）。
+ */
 export function getAmmoTokenCanvas(recipe, diameter = 23) {
-    const sprite = ammoSprite(getAmmoAppearance(recipe), diameter);
-    if (typeof sprite.toDataURL === 'function' || typeof document === 'undefined') return sprite;
-    let canvas = htmlTokens.get(sprite);
-    if (!canvas) {
-        canvas = document.createElement('canvas');
-        canvas.width = sprite.width;
-        canvas.height = sprite.height;
-        canvas.getContext('2d').drawImage(sprite,0,0);
-        htmlTokens.set(sprite,canvas);
+    if (typeof document === 'undefined') {
+        return ammoSprite(getAmmoAppearance(recipe), diameter);
     }
+    const p = extractCompositeProfile(recipe);
+    const size = Math.max(18, Math.round(diameter + 8));
+    const key = [
+        size, p.damageLevel, p.pierce, p.bounce, p.lightning,
+        p.pyro, p.cryo, p.venom, p.echo, p.scatter, p.isLaser ? 1 : 0,
+    ].join('|');
+    const cached = compositeIconCache.get(key);
+    if (cached) return cached;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    const cx = size / 2;
+    const cy = size / 2;
+    const baseR = Math.max(4.5, diameter * 0.36);
+
+    if (p.scatter > 0) {
+        // 散射层数以多枚弹体堆叠编队展示（不改变单弹色彩）
+        const offsets = getScatterStackOffsets(p.scatter, baseR);
+        for (const off of offsets) {
+            drawCompositeAmmo(ctx, recipe, {
+                x: cx + off.v,
+                y: cy - off.u,
+                radius: Math.max(3.2, baseR * off.scale),
+                angle: -Math.PI / 2,
+                animated: false,
+            });
+        }
+    } else {
+        drawCompositeAmmo(ctx, recipe, {
+            x: cx,
+            y: cy,
+            radius: baseR,
+            angle: -Math.PI / 2,
+            animated: false,
+        });
+    }
+
+    if (compositeIconCache.size >= 256) compositeIconCache.delete(compositeIconCache.keys().next().value);
+    compositeIconCache.set(key, canvas);
     return canvas;
 }

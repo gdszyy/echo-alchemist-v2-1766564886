@@ -40,14 +40,15 @@ const BUCKET_THEME = {
 const MARBLE_VISUAL_MAP = {
     pyro:       { ramp: 'fire',   icon: 'flame',   rim: '#fb923c', core: '#fef08a' },
     cryo:       { ramp: 'ice',    icon: 'snow',    rim: '#67e8f9', core: '#ecfeff' },
-    lightning:  { ramp: 'volt',   icon: 'bolt',    rim: '#c4b5fd', core: '#fef9c3' },
-    venom:      { ramp: 'venom',  icon: 'drop',    rim: '#86efac', core: '#dcfce7' },
-    bounce:     { ramp: 'mint',   icon: 'bounce',  rim: '#34d399', core: '#d1fae5' },
-    pierce:     { ramp: 'blood',  icon: 'arrow',   rim: '#f87171', core: '#fee2e2' },
-    scatter:    { ramp: 'brass',  icon: 'trident', rim: '#facc15', core: '#fef9c3' },
+    lightning:  { ramp: 'volt',   icon: 'bolt',    rim: '#facc15', core: '#fef9c3' },
+    venom:      { ramp: 'venom',  icon: 'drop',    rim: '#4ade80', core: '#dcfce7' },
+    bounce:     { ramp: 'rose',   icon: 'bounce',  rim: '#f472b6', core: '#fce7f3' },
+    pierce:     { ramp: 'arcane', icon: 'arrow',   rim: '#a855f7', core: '#f3e8ff' },
+    scatter:    { ramp: 'brass',  icon: 'trident', rim: '#d97706', core: '#fef3c7' },
     laser:      { ramp: 'cyan',   icon: 'beam',    rim: '#38bdf8', core: '#e0f2fe' },
+    echo:       { ramp: 'slate',  icon: 'rings',   rim: '#cbd5e1', core: '#ffffff' },
     multicast:  { ramp: 'brass',  icon: 'star',    rim: '#fde047', core: '#ffffff' },
-    damage:     { ramp: 'slate',  icon: 'gem',     rim: '#e2e8f0', core: '#ffffff' },
+    damage:     { ramp: 'blood',  icon: 'gem',     rim: '#ef4444', core: '#fee2e2' },
 };
 
 const _orbDataUrlCache = new Map();
@@ -57,18 +58,19 @@ function getBucketTheme(mult) {
     return BUCKET_THEME[Math.min(4, Math.max(0, mult))] || BUCKET_THEME[0];
 }
 
+const _tokenCanvasUrlCache = new WeakMap();
+
 /**
- * 生成原生像素子弹 Sprite 的 DataURL（供顶部主/副炉膛与选弹条展示，零文字替代图形）
+ * 生成 10 大属性复合分层弹药图标的 DataURL（直接复用 getAmmoTokenCanvas 完整属性缓存）
  */
 function getRecipeSpriteDataUrl(recipe, size = 24) {
     if (!recipe) return '';
     try {
-        const appearance = getAmmoAppearance(recipe);
-        const key = `r|${appearance.kind}|${appearance.accent}|${appearance.tier}|${size}`;
-        if (_orbDataUrlCache.has(key)) return _orbDataUrlCache.get(key);
         const canvas = getAmmoTokenCanvas(recipe, size);
-        const url = typeof canvas?.toDataURL === 'function' ? canvas.toDataURL() : '';
-        if (url) _orbDataUrlCache.set(key, url);
+        if (!canvas || typeof canvas.toDataURL !== 'function') return '';
+        if (_tokenCanvasUrlCache.has(canvas)) return _tokenCanvasUrlCache.get(canvas);
+        const url = canvas.toDataURL();
+        if (url) _tokenCanvasUrlCache.set(canvas, url);
         return url;
     } catch {
         return '';
