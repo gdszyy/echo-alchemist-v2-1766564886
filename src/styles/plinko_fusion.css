@@ -688,6 +688,166 @@ html.art-pixel.px-kit-ready #pegboard-tilt-dock button.pf-gyro-btn.is-active:not
     box-shadow: 0 0 8px rgba(52, 211, 153, 0.45);
 }
 
+/* [v11.0-M2] 库存/出战双标签选弹条 + 弹药库管理弹窗（严格适配 375×667） */
+.pf-picker-row {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    width: 100%;
+    min-width: 0;
+}
+.pf-src-tabs {
+    display: flex;
+    gap: 3px;
+    flex-shrink: 0;
+}
+html.art-pixel.px-kit-ready #plinko-fusion-overlay button.pf-src-tab:not(.px-hotspot):not(.tab-btn):not(.relic-card),
+.pf-src-tab {
+    min-height: 26px;
+    padding: 0 6px !important;
+    border-radius: 6px !important;
+    border-image: none !important;
+    background-image: none !important;
+    border: 1px solid rgba(148, 163, 184, 0.35) !important;
+    background: rgba(15, 23, 42, 0.88) !important;
+    color: #94a3b8 !important;
+    font-size: 10px;
+    font-weight: 800;
+    cursor: pointer;
+    white-space: nowrap;
+}
+html.art-pixel.px-kit-ready #plinko-fusion-overlay button.pf-src-tab.is-active:not(.px-hotspot):not(.tab-btn):not(.relic-card),
+.pf-src-tab.is-active {
+    background: rgba(16, 185, 129, 0.22) !important;
+    border-color: #34d399 !important;
+    color: #a7f3d0 !important;
+}
+.pf-mag-scroll {
+    flex: 1;
+    min-width: 0;
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    scrollbar-width: none;
+}
+.pf-mag-scroll::-webkit-scrollbar { display: none; }
+
+#ammo-vault-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 10030;
+    background: rgba(2, 6, 23, 0.88);
+    backdrop-filter: blur(4px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Microsoft YaHei', system-ui, sans-serif;
+    color: #f8fafc;
+}
+.av-shell {
+    width: min(420px, 100vw);
+    height: 100%;
+    max-height: 100dvh;
+    padding: 10px 10px calc(10px + env(safe-area-inset-bottom, 0px));
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    background: linear-gradient(180deg, #0b1326 0%, #050a16 100%);
+    overflow: hidden;
+}
+.av-section-title {
+    font-size: 11px;
+    font-weight: 800;
+    color: #7dd3fc;
+    flex: 0 0 auto;
+}
+.av-mag-grid {
+    flex: 0 0 auto;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+}
+html.art-pixel.px-kit-ready #ammo-vault-overlay button:not(.px-hotspot):not(.tab-btn):not(.relic-card),
+#ammo-vault-overlay button {
+    border-image: none !important;
+    background-image: none !important;
+}
+.av-slot-card {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 6px;
+    border-radius: 9px !important;
+    border: 1.5px solid rgba(148, 163, 184, 0.35) !important;
+    background: rgba(15, 23, 42, 0.92) !important;
+    color: #f8fafc !important;
+    text-align: left;
+    cursor: pointer;
+}
+.av-slot-card.is-selected {
+    border-color: #fbbf24 !important;
+    box-shadow: 0 0 12px rgba(251, 191, 36, 0.38);
+    background: rgba(44, 32, 12, 0.72) !important;
+}
+.av-slot-head {
+    display: flex;
+    justify-content: space-between;
+    font-size: 10px;
+    font-weight: 800;
+    color: #fde68a;
+}
+.av-slot-body {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+.av-slot-meta { min-width: 0; flex: 1; }
+.av-slot-name { font-size: 11px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.av-slot-stat { font-size: 9.5px; color: #cbd5e1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.av-slot-attrs { font-size: 9.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.av-vault-list {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding-right: 2px;
+}
+.av-vault-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 8px;
+    border-radius: 9px;
+    background: rgba(15, 23, 42, 0.9);
+    border: 1px solid rgba(56, 189, 248, 0.28);
+}
+.av-swap-btn {
+    flex-shrink: 0;
+    min-height: 30px;
+    padding: 0 9px !important;
+    border-radius: 7px !important;
+    border: 1px solid rgba(52, 211, 153, 0.55) !important;
+    background: rgba(6, 78, 59, 0.85) !important;
+    color: #a7f3d0 !important;
+    font-size: 10.5px;
+    font-weight: 800;
+    cursor: pointer;
+}
+.av-empty {
+    padding: 20px 12px;
+    text-align: center;
+    font-size: 11.5px;
+    color: #94a3b8;
+    border: 1px dashed rgba(148, 163, 184, 0.3);
+    border-radius: 10px;
+    line-height: 1.5;
+}
+
 /* [v11.0-M1] 375×667 小屏竖屏严格自适应零裁切规则 */
 @media (max-height: 700px) {
     .pf-shell {

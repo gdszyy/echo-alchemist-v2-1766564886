@@ -25,6 +25,7 @@ import { ammoSprite, getAmmoTokenCanvas } from '../pixel/ammo_token.js';
 import { getAttributeIcon, getIcon } from '../pixel/icons.js';
 import { RAMPS } from '../pixel/palette.js';
 import { showToast } from '../entities.js';
+import { ensureAmmoVault } from '../combat/ammo_vault.js';
 
 const activeSessions = new WeakMap();
 
@@ -176,13 +177,27 @@ function playPlinkoTone(freq, duration = 0.06, type = 'triangle', gainVal = 0.05
     } catch { /* ignore */ }
 }
 
-function firstValidPair(context) {
-    const valid = context.slots
-        .map((slot, idx) => ({ idx, ok: !slot.reason }))
-        .filter(x => x.ok)
-        .map(x => x.idx);
-    if (valid.length < 2) return null;
-    return { primary: valid[0], donor: valid[1] };
+function firstValidPair(context, vault = []) {
+    const validMag = (context.slots || [])
+        .map((slot, idx) => ({ source: 'mag', index: idx, ok: !slot.reason }))
+        .filter(x => x.ok);
+    const validVault = (vault || []).map((_, idx) => ({ source: 'vault', index: idx }));
+    const all = [...validMag, ...validVault];
+    if (all.length < 2) return null;
+    // [v11.0-M2] 主弹默认取现役弹匣 1 号槽；副弹优先从弹药库存抽取（不破坏现役 3 槽！）
+    const primary = validMag[0] || validVault[0];
+    const donor = validVault.find(v => !(v.source === primary.source && v.index === primary.index))
+        || validMag.find(m => !(m.source === primary.source && m.index === primary.index));
+    if (!primary || !donor) return null;
+    return {
+        primary: { source: primary.source, index: primary.index },
+        donor: { source: donor.source, index: donor.index },
+        defaultTab: validVault.length > 0 ? 'vault' : 'mag',
+    };
+}
+
+function sameRef(a, b) {
+    return !!a && !!b && a.source === b.source && a.index === b.index;
 }
 
 export function closePlinkoFusion(game) {
@@ -202,11 +217,12 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
     if (activeSessions.has(game) || game.isPaused || game.workshop_trialActive?.()) return false;
     const context = getPlinkoFusionContext(game, options);
     if (!context || context.reason) return false;
-    const pair = firstValidPair(context);
+    const vault = ensureAmmoVault(game);
+    const pair = firstValidPair(context, vault);
     if (!pair) return false;
 
     const talents = readPlinkoTalents(game);
-    const seed = (game.round || 1) * 13 + (game._ammoFusionSeq || 0) * 7 + (game._runLifecycleEpoch || 0);
+    const seed = (game.round || 1) * 31 + (game._ammoFusionSeq || 0) * 17 + (game._runLifecycleEpoch || 0) * 7 + (Date.now() % 97);
     const board = buildPlinkoBoardConfig(talents, seed);
 
     const root = document.createElement('div');
@@ -218,6 +234,7 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
     const session = {
         game,
         context,
+        vault,
         options,
         invoker,
         root,
@@ -226,7 +243,8 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
         board,
         primary: pair.primary,
         donor: pair.donor,
-        pickingSlot: 'donor', // 点击哪个炉膛，下方点选弹匣就填哪个炉膛
+        pickerTab: pair.defaultTab, // 'vault' | 'mag'（库存优先）
+        pickingSlot: 'donor', // 点击哪个炉膛，下方点选即填哪个炉膛
         bias: 0,
         liveTilt: 0,          // 当前 3D 物理倾台平滑值 ∈ [-1, 1]
         targetTilt: 0,        // 目标倾台值（触控滑条 / 按住左右 / 陀螺仪 / 键盘）
@@ -495,11 +513,17 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
         window.removeEventListener('keyup', onKeyUp);
     };
 
+    const getRecipeByRef = (ref) => {
+        if (!ref) return null;
+        if (ref.source === 'vault') return session.vault[ref.index] || null;
+        return context.slots[ref.index]?.recipe || null;
+    };
+
     const getPegPos = (row, col, W, H) => {
-        const topY = H * 0.16;
-        const botY = H * 0.78;
+        const topY = H * 0.135;
+        const botY = H * 0.785;
         const rowH = (botY - topY) / board.rows;
-        const colSpacing = Math.min((W - 34) / board.bucketCount, 39);
+        const colSpacing = Math.min((W - 18) / board.bucketCount, 33);
         const y = topY + row * rowH;
         const rowWidth = row * colSpacing;
         const x = W / 2 - rowWidth / 2 + col * colSpacing;
@@ -507,15 +531,15 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
     };
 
     const getBucketRect = (bucketIdx, W, H) => {
-        const colSpacing = Math.min((W - 22) / board.bucketCount, 39);
+        const colSpacing = Math.min((W - 12) / board.bucketCount, 33);
         const totalW = colSpacing * board.bucketCount;
         const startX = (W - totalW) / 2;
         const y = H * 0.82;
-        const h = Math.max(36, H * 0.15);
+        const h = Math.max(32, H * 0.15);
         return {
-            x: startX + bucketIdx * colSpacing + 1.5,
+            x: startX + bucketIdx * colSpacing + 1.2,
             y,
-            w: colSpacing - 3,
+            w: colSpacing - 2.4,
             h,
             cx: startX + (bucketIdx + 0.5) * colSpacing,
         };
@@ -545,8 +569,8 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
         const isPicking = session.state === 'picking';
         els.cancel.disabled = session.state === 'dissolving' || session.state === 'dropping';
 
-        const basePrimary = context.slots[session.primary]?.recipe;
-        const donorRecipe = context.slots[session.donor]?.recipe;
+        const basePrimary = getRecipeByRef(session.primary);
+        const donorRecipe = getRecipeByRef(session.donor);
         // 实时合成中的主弹展示（累加已入槽的 liveGains；结算后展示最终 product）
         let displayPrimary = basePrimary;
         if (session.state === 'settled' && session.simulation?.product) {
@@ -559,12 +583,17 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
             }
         }
 
-        const pm = buildBulletCardModel(displayPrimary, session.primary);
-        const dm = buildBulletCardModel(donorRecipe, session.donor);
+        const pm = buildBulletCardModel(displayPrimary, session.primary.index);
+        const dm = buildBulletCardModel(donorRecipe, session.donor.index);
         const pImg = getRecipeSpriteDataUrl(displayPrimary, 26);
         const dImg = getRecipeSpriteDataUrl(donorRecipe, 26);
         const donorMarbles = dissolveDonorToMarbles(donorRecipe, talents);
         const donorSpent = session.state === 'dropping' || session.state === 'settled';
+        const pOriginTag = session.primary.source === 'vault' ? `库存#${session.primary.index + 1}` : `出战#${session.primary.index + 1}`;
+        const dOriginTag = session.donor.source === 'vault' ? `库存#${session.donor.index + 1}` : `出战#${session.donor.index + 1}`;
+        const donorSpentTag = session.donor.source === 'vault' ? '库存已拆解 · 不占弹匣' : '已拆解 · 补纯净胚珠';
+        const donorSpentName = session.donor.source === 'vault' ? '已出库消耗' : '纯净胚珠';
+        const donorSpentSub = session.donor.source === 'vault' ? '现役 3 槽完好' : '维持 3 槽弹匣';
 
         const renderMiniPills = (m) => {
             const list = m.traits.slice(0, 3).map(e => {
@@ -577,7 +606,7 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
 
         els.altar.innerHTML = `
             <button type="button" class="pf-socket pf-socket-main ${isPicking && session.pickingSlot === 'primary' ? 'is-focused' : ''} ${session.state === 'settled' ? 'is-forged' : ''}" data-pf-focus="primary" ${isPicking ? '' : 'disabled'}>
-                <div class="pf-socket-tag pf-tag-main">${session.state === 'settled' ? '✨ 锻成主弹' : '主弹 · 保留强化'}</div>
+                <div class="pf-socket-tag pf-tag-main">${session.state === 'settled' ? '✨ 锻成主弹' : `主弹(${pOriginTag})`}</div>
                 <div class="pf-socket-body">
                     <img src="${pImg}" alt="" class="pf-sprite-orb" />
                     <div class="pf-socket-info">
@@ -594,15 +623,15 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
             </div>
 
             <button type="button" class="pf-socket pf-socket-donor ${isPicking && session.pickingSlot === 'donor' ? 'is-focused' : ''} ${donorSpent ? 'is-consumed' : ''}" data-pf-focus="donor" ${isPicking ? '' : 'disabled'}>
-                <div class="pf-socket-tag pf-tag-donor">${donorSpent ? '已拆解 · 补纯净胚珠' : '副弹 · 拆解消耗'}</div>
+                <div class="pf-socket-tag pf-tag-donor">${donorSpent ? donorSpentTag : `副弹(${dOriginTag})`}</div>
                 <div class="pf-socket-body">
                     <img src="${dImg}" alt="" class="pf-sprite-orb ${donorSpent ? 'is-ghost' : ''}" />
                     <div class="pf-socket-info">
-                        <div class="pf-socket-name">${donorSpent ? '纯净胚珠' : dm.shapeLabel}</div>
-                        <div class="pf-socket-dmg">${donorSpent ? '维持 3 槽弹匣' : `拆出 ${donorMarbles.length} 颗珠`}</div>
+                        <div class="pf-socket-name">${donorSpent ? donorSpentName : dm.shapeLabel}</div>
+                        <div class="pf-socket-dmg">${donorSpent ? donorSpentSub : `拆出 ${donorMarbles.length} 颗珠`}</div>
                     </div>
                 </div>
-                <div class="pf-socket-attrs">${donorSpent ? '<span class="pf-mini-attr" style="color:#94a3b8;border-color:rgba(148,163,184,0.3);">待借磨</span>' : renderMiniPills(dm)}</div>
+                <div class="pf-socket-attrs">${donorSpent ? '<span class="pf-mini-attr" style="color:#94a3b8;border-color:rgba(148,163,184,0.3);">已入炉</span>' : renderMiniPills(dm)}</div>
             </button>
         `;
 
@@ -624,22 +653,29 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
     };
 
     const renderTrayBar = () => {
-        const donorRecipe = context.slots[session.donor]?.recipe;
+        const donorRecipe = getRecipeByRef(session.donor);
         const marbles = dissolveDonorToMarbles(donorRecipe, talents);
         const summary = summarizeMarbles(marbles);
 
         if (session.state === 'picking') {
-            const slotBtns = context.slots.map((slot, idx) => {
-                const isMain = idx === session.primary;
-                const isDonor = idx === session.donor;
-                const m = buildBulletCardModel(slot.recipe, idx);
-                const imgUrl = getRecipeSpriteDataUrl(slot.recipe, 20);
-                const tag = isMain ? '主' : (isDonor ? '副' : `槽${idx + 1}`);
-                return `<button type="button" class="pf-mag-chip ${isMain ? 'is-main' : ''} ${isDonor ? 'is-donor' : ''}" data-mag-idx="${idx}" ${slot.reason ? 'disabled' : ''}>
-                    <img src="${imgUrl}" alt="" class="pf-mag-sprite" />
-                    <span class="pf-mag-meta"><b>${tag}</b> ${m.statsBadge}</span>
-                </button>`;
-            }).join('');
+            const tabVault = session.pickerTab === 'vault';
+            const listItems = tabVault
+                ? session.vault.map((recipe, idx) => ({ ref: { source: 'vault', index: idx }, recipe, disabled: false, label: `库${idx + 1}` }))
+                : context.slots.map((slot, idx) => ({ ref: { source: 'mag', index: idx }, recipe: slot.recipe, disabled: !!slot.reason, label: `槽${idx + 1}` }));
+
+            const slotBtns = listItems.length > 0
+                ? listItems.map((item) => {
+                    const isMain = sameRef(item.ref, session.primary);
+                    const isDonor = sameRef(item.ref, session.donor);
+                    const m = buildBulletCardModel(item.recipe, item.ref.index);
+                    const imgUrl = getRecipeSpriteDataUrl(item.recipe, 20);
+                    const tag = isMain ? '主' : (isDonor ? '副' : item.label);
+                    return `<button type="button" class="pf-mag-chip ${isMain ? 'is-main' : ''} ${isDonor ? 'is-donor' : ''}" data-pick-src="${item.ref.source}" data-pick-idx="${item.ref.index}" ${item.disabled ? 'disabled' : ''}>
+                        <img src="${imgUrl}" alt="" class="pf-mag-sprite" />
+                        <span class="pf-mag-meta"><b>${tag}</b> ${m.statsBadge}</span>
+                    </button>`;
+                }).join('')
+                : '<span style="font-size:10.5px;color:#94a3b8;padding:0 6px;">库存暂无弹药，可点「出战」选现役槽</span>';
 
             const orbPreview = summary.groups.map(g => {
                 const url = getElementalMarbleDataUrl(g.key, false);
@@ -648,27 +684,35 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
             }).join('');
 
             els.tray.innerHTML = `
-                <div class="pf-mag-strip">${slotBtns}</div>
+                <div class="pf-picker-row">
+                    <div class="pf-src-tabs">
+                        <button type="button" class="pf-src-tab ${tabVault ? 'is-active' : ''}" data-pf-tab="vault">库存(${session.vault.length})</button>
+                        <button type="button" class="pf-src-tab ${!tabVault ? 'is-active' : ''}" data-pf-tab="mag">出战(${context.slots.length})</button>
+                    </div>
+                    <div class="pf-mag-strip pf-mag-scroll">${slotBtns}</div>
+                </div>
                 <div class="pf-orb-strip">
-                    <span style="color:#f0abfc;font-weight:800;font-size:10.5px;">拆解弹珠(${summary.totalCount})：</span>
+                    <span style="color:#f0abfc;font-weight:800;font-size:10px;">拆珠(${summary.totalCount})：</span>
                     ${orbPreview}
                 </div>
             `;
 
-            els.tray.querySelectorAll('[data-mag-idx]').forEach(btn => {
+            els.tray.querySelectorAll('[data-pf-tab]').forEach(btn => {
                 btn.addEventListener('click', () => {
-                    const idx = Number(btn.dataset.magIdx);
-                    if (context.slots[idx]?.reason) return;
+                    session.pickerTab = btn.dataset.pfTab === 'vault' ? 'vault' : 'mag';
+                    renderTrayBar();
+                });
+            });
+            els.tray.querySelectorAll('[data-pick-idx]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const ref = { source: btn.dataset.pickSrc, index: Number(btn.dataset.pickIdx) };
+                    if (ref.source === 'mag' && context.slots[ref.index]?.reason) return;
                     if (session.pickingSlot === 'primary') {
-                        if (idx === session.donor) {
-                            session.donor = session.primary;
-                        }
-                        session.primary = idx;
+                        if (sameRef(ref, session.donor)) session.donor = session.primary;
+                        session.primary = ref;
                     } else {
-                        if (idx === session.primary) {
-                            session.primary = session.donor;
-                        }
-                        session.donor = idx;
+                        if (sameRef(ref, session.primary)) session.primary = session.donor;
+                        session.donor = ref;
                     }
                     renderAllDom();
                 });
@@ -691,12 +735,18 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
     };
 
     const renderMagnetRow = () => {
-        els.ev.textContent = `期望 ×${board.expectedMultiplier.toFixed(2)}`;
+        const mutCount = (board.mutatedIndices || []).length;
+        els.ev.textContent = mutCount > 0 ? `期望 ×${board.expectedMultiplier.toFixed(2)} · 变异+${mutCount}` : `期望 ×${board.expectedMultiplier.toFixed(2)}`;
+        if (session.state === 'picking' && els.sub) {
+            els.sub.textContent = mutCount > 0
+                ? `🎲 11 槽动态盘面：本轮 ${mutCount} 处倍率槽升级（★标记）！倾台瞄准高倍槽`
+                : '11 槽动态倍率台：优先从库存挑副弹拆珠，滚落时可 3D 倾台导向';
+        }
     };
 
     const renderTallyAndAction = () => {
         if (session.state === 'picking') {
-            const donorRecipe = context.slots[session.donor]?.recipe;
+            const donorRecipe = getRecipeByRef(session.donor);
             const marbles = dissolveDonorToMarbles(donorRecipe, talents);
             const activeTalents = [];
             if (talents.slotWiden > 0) activeTalents.push(`扩口Lv${talents.slotWiden}`);
@@ -770,8 +820,8 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
     };
 
     const settleLiveSimulation = (W, H) => {
-        const primaryRecipe = context.slots[session.primary]?.recipe;
-        const donorRecipe = context.slots[session.donor]?.recipe;
+        const primaryRecipe = getRecipeByRef(session.primary);
+        const donorRecipe = getRecipeByRef(session.donor);
         session.simulation = finalizePlinkoFusion({
             primaryRecipe,
             donorRecipe,
@@ -918,8 +968,8 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
 
     const startCeremony = () => {
         if (session.state !== 'picking') return;
-        const primaryRecipe = context.slots[session.primary]?.recipe;
-        const donorRecipe = context.slots[session.donor]?.recipe;
+        const primaryRecipe = getRecipeByRef(session.primary);
+        const donorRecipe = getRecipeByRef(session.donor);
         if (!primaryRecipe || !donorRecipe) return;
 
         session.pendingMarbles = dissolveDonorToMarbles(donorRecipe, board.talents);
@@ -1073,7 +1123,7 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
         if (session.state === 'dissolving' && session.pendingMarbles.length > 0) {
             session.dissolveTimer += dt;
             const p = Math.min(1, session.dissolveTimer / session.dissolveDuration);
-            const donorRecipe = context.slots[session.donor]?.recipe;
+            const donorRecipe = getRecipeByRef(session.donor);
             if (p < 0.72) {
                 const shakeX = (Math.random() - 0.5) * 6 * p;
                 const shakeY = (Math.random() - 0.5) * 6 * p;
@@ -1188,8 +1238,9 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
             }
         }
 
-        // 7. 绘制底部 9 个倍率舱口
+        // 7. 绘制底部 11 个动态随机倍率舱口（本轮突变槽带金色 ★ 与增强霓虹边）
         const upgradedSet = new Set(board.upgradedIndices || []);
+        const mutatedSet = new Set(board.mutatedIndices || []);
         for (let i = 0; i < board.bucketCount; i++) {
             const mult = board.buckets[i];
             const theme = getBucketTheme(mult);
@@ -1198,33 +1249,34 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
             if (flash > 0) session.bucketFlashes.set(i, Math.max(0, flash - dt * 2.8));
 
             const popY = flash * 3;
-            const wingBiasBoost = mult > 0 && ((tilt < -0.2 && i <= 2) || (tilt > 0.2 && i >= board.bucketCount - 3))
+            const isMutated = mutatedSet.has(i);
+            const wingBiasBoost = mult > 0 && ((tilt < -0.2 && i <= 3) || (tilt > 0.2 && i >= board.bucketCount - 4))
                 ? Math.abs(tilt)
                 : 0;
             ctx.save();
-            if (flash > 0.05 || mult >= 2 || wingBiasBoost > 0) {
-                ctx.shadowColor = theme.glow;
-                ctx.shadowBlur = flash > 0.05 ? 14 * flash : (mult >= 3 ? 8 + wingBiasBoost * 8 : 4 + wingBiasBoost * 7);
+            if (flash > 0.05 || mult >= 2 || wingBiasBoost > 0 || isMutated) {
+                ctx.shadowColor = isMutated ? '#fde047' : theme.glow;
+                ctx.shadowBlur = flash > 0.05 ? 14 * flash : (isMutated ? 8 : (mult >= 3 ? 8 + wingBiasBoost * 8 : 4 + wingBiasBoost * 7));
             }
             ctx.fillStyle = theme.fill;
-            ctx.strokeStyle = flash > 0.1 ? '#ffffff' : (wingBiasBoost > 0.45 ? theme.text : theme.border);
-            ctx.lineWidth = flash > 0.1 ? 2.2 : (wingBiasBoost > 0.45 || upgradedSet.has(i) ? 1.9 : 1.2);
+            ctx.strokeStyle = flash > 0.1 ? '#ffffff' : (isMutated ? '#fde047' : (wingBiasBoost > 0.45 ? theme.text : theme.border));
+            ctx.lineWidth = flash > 0.1 ? 2.2 : (isMutated || wingBiasBoost > 0.45 || upgradedSet.has(i) ? 1.8 : 1.15);
             ctx.beginPath();
-            ctx.roundRect(r.x, r.y + popY, r.w, r.h, 6);
+            ctx.roundRect(r.x, r.y + popY, r.w, r.h, 5);
             ctx.fill();
             ctx.stroke();
             ctx.restore();
 
             ctx.fillStyle = theme.text;
-            ctx.font = `900 ${r.w >= 34 ? 13 : 11}px "Microsoft YaHei", sans-serif`;
+            ctx.font = `900 ${r.w >= 30 ? 12 : 10.5}px "Microsoft YaHei", sans-serif`;
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.fillText(`×${mult}`, r.cx, r.y + popY + r.h * 0.50);
+            ctx.fillText(`×${mult}`, r.cx, r.y + popY + r.h * (isMutated || upgradedSet.has(i) ? 0.58 : 0.50));
 
-            if (upgradedSet.has(i)) {
+            if (isMutated || upgradedSet.has(i)) {
                 ctx.fillStyle = '#fde047';
                 ctx.font = 'bold 8px sans-serif';
-                ctx.fillText('▲', r.cx, r.y + popY + 8);
+                ctx.fillText(isMutated ? '★' : '▲', r.cx, r.y + popY + 7);
             }
         }
 

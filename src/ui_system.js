@@ -38,6 +38,7 @@ import {
 import { workshopQueuedMetrics } from './ui/workshop_regrind_hud.js';
 import { mountAmmoFusionEntry } from './ui/ammo_fusion.js';
 import { issueWorkshopSelection } from './workshop_regrind.js';
+import { ensureAmmoVault, openAmmoVaultModal } from './combat/ammo_vault.js';
 
 function _escapeHtml(value) {
     return String(value ?? '')
@@ -1476,6 +1477,7 @@ export const ui_system = {
         const runeElemName = counterRune ? (attrDisplay[counterRune.element]?.name || counterRune.element) : '属性';
         const runeStatVal = Number(counterRune?.baseStatPerLevel) || 1;
         const ownedModulesCount = Array.isArray(this.ownedModuleComponents) ? this.ownedModuleComponents.length : 0;
+        const vaultCount = ensureAmmoVault(this).length;
 
         this._normalDispatchActive = true;
         let resolved = false;
@@ -1508,11 +1510,13 @@ export const ui_system = {
                 id: 'fusion',
                 icon: '🎰',
                 title: '炼金倍率熔炉',
-                tag: '倍率弹珠机 · ×0~×3+',
+                tag: vaultCount > 0 ? `库存 ${vaultCount} 枚优先 · 11槽随机` : '11槽动态倍率 · ×0~×4',
                 accent: 'rgba(52, 211, 153, 0.65)',
                 tagBg: 'rgba(16, 185, 129, 0.2)',
                 tagColor: '#6ee7b7',
-                desc: '把副弹属性拆成彩色属性珠投入独立倍率弹珠机：撞中 ×1/×2/×3 暴击注入主弹，副弹位补纯净胚珠保 3 槽！',
+                desc: vaultCount > 0
+                    ? `优先从弹药库存（${vaultCount} 枚）挑副弹投入 11 槽动态倍率台强化主弹，不占现役 3 槽！`
+                    : '把副弹属性拆成彩色属性珠投入 11 槽动态随机倍率机，3D 倾台导向突变高倍槽！',
             } : {
                 id: 'regrind_or_pack',
                 icon: '🔧',
@@ -1619,8 +1623,19 @@ export const ui_system = {
                     <span style="font-size:10px;padding:3px 7px;border-radius:999px;background:rgba(251,191,36,0.14);color:#fde68a;white-space:nowrap;">三选一</span>
                 </div>
                 <div class="nwd-cards" style="display:flex;flex-direction:column;gap:9px;"></div>
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding-top:4px;border-top:1px solid rgba(148,163,184,0.16);">
+                    <span style="font-size:10.5px;color:#94a3b8;">换下子弹自动入库，可随时无损换装或用于熔炉合成</span>
+                    <button type="button" data-nwd-vault style="flex-shrink:0;min-height:32px;padding:0 10px;border-radius:8px;border:1px solid rgba(251,191,36,0.5);background:rgba(30,41,59,0.92);color:#fde68a;font-size:11px;font-weight:800;cursor:pointer;">📦 弹药库 (${vaultCount})</button>
+                </div>
             </div>
         `;
+
+        overlay.querySelector('[data-nwd-vault]')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            openAmmoVaultModal(this, {
+                onOpenFusion: canFuse ? () => choose('fusion') : null,
+            });
+        });
 
         const cardsWrap = overlay.querySelector('.nwd-cards');
         cards.forEach((item) => {

@@ -3,6 +3,7 @@ import { MarbleDefinition, Peg } from '../entities.js';
 import { workshopCloneRecipes } from '../workshop_flow.js';
 import { installWorkshopVolleyGate } from '../workshop_board_targets.js';
 import { isUsableAmmo, recordAmmo } from '../combat/ammo_diagnostics.js';
+import { storeBulletsInVault } from '../combat/ammo_vault.js';
 import {
     getWorkshopAvailability,
     getWorkshopOrigin,
@@ -251,6 +252,9 @@ export const workshop_regrind_system = {
         const state = this.workshopState;
         if (!state?.active || state.regrind || state.ammoFusionSealed || state.status !== 'settled'
             || this.workshopRun?.baseMagazine?.length || !this._workshopBattleReturn?.ammo?.length) return false;
+        if (Array.isArray(state.recipes) && state.recipes.length > 0) {
+            storeBulletsInVault(this, state.recipes, { silent: false });
+        }
         const ammo = workshopCloneRecipes(this._workshopBattleReturn.ammo);
         return this.workshop_returnToBattle(ammo, { ...this.workshopRun, overlay: null });
     },
@@ -411,7 +415,12 @@ export const workshop_regrind_system = {
         const confirmedRun = { ...this.workshopRun };
         if (useNew) {
             if (!workshopInstallRegrind(confirmedRun, ammo[slot], state.recipes[0])) return false;
+            // [v11.0-M2] 换下来的旧子弹自动收入弹药库存，绝不凭空消失
+            if (ammo[slot]) storeBulletsInVault(this, [ammo[slot]], { silent: false });
             ammo[slot] = state.recipes[0];
+        } else if (state.recipes?.[0]) {
+            // 保留旧弹时，新炼成的弹药也收入弹药库存留作熔炉合成或后续换装
+            storeBulletsInVault(this, [state.recipes[0]], { silent: false });
         }
         return this.workshop_returnToBattle(ammo, confirmedRun, useNew ? 'regrind-new' : 'regrind-keep');
     },

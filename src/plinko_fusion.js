@@ -16,12 +16,25 @@
 import { CONFIG } from './config.js';
 import { getAmmoFusionContext } from './ammo_fusion.js';
 import { workshopCloneRecipes } from './workshop_flow.js';
+import { ensureAmmoVault, removeVaultBullet } from './combat/ammo_vault.js';
 
-export const PLINKO_ROWS = 8;
-export const PLINKO_BUCKETS = PLINKO_ROWS + 1; // 9 槽: 0..8
-export const BASE_BUCKET_MULTIPLIERS = [3, 2, 1, 0, 0, 0, 1, 2, 3];
+export const PLINKO_ROWS = 10;
+export const PLINKO_BUCKETS = PLINKO_ROWS + 1; // 11 槽: 0..10
+export const BASE_BUCKET_MULTIPLIERS = [3, 2, 1, 0, 0, 0, 0, 0, 1, 2, 3];
+const BINOM_10 = [1, 10, 45, 120, 210, 252, 210, 120, 45, 10, 1];
 export const MAX_FUSION_TIER = 3;
 export const BASE_TILT_INFLUENCE = 0.13; // 物理倾台基础偏移权重（满倾 ±13%，叠加磁场天赋最高 ±21%）
+
+function createSeededRng(seed = 1) {
+    let s = (Math.floor(Math.abs(Number(seed) || 1)) * 2654435761) >>> 0;
+    if (s === 0) s = 0x9e3779b9;
+    return () => {
+        s = (s + 0x6d2b79f5) >>> 0;
+        let t = Math.imul(s ^ (s >>> 15), 1 | s);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+}
 
 export const DISSOLVE_ATTR_KEYS = [
     'pyro', 'cryo', 'lightning', 'venom',
@@ -53,11 +66,13 @@ export function readPlinkoTalents(game) {
 }
 
 /**
- * 根据熔炉天赋构建独立 9 槽倍率排布
+ * 根据熔炉天赋 + 独立随机突变构建 10 行 11 槽动态倍率盘面
+ * 每轮每个槽位都有独立升级概率（中段 0 有概率升为 ×1/×2，外翼可升至 ×3/×4），告别固定死板排布
  * @param {object} talents - readPlinkoTalents 返回值
- * @param {number} seed - 确定性种子（用于本轮决定左/右对称升级槽）
+ * @param {number} seed - 确定性/每轮随机种子
+ * @param {Function} [rng] - 可选外部随机源
  */
-export function buildPlinkoBoardConfig(talents = {}, seed = 0) {
+export function buildPlinkoBoardConfig(talents = {}, seed = 0, rng = null) {
     const t = {
         slotWiden: Number(talents.slotWiden) || 0,
         slagSalvage: Number(talents.slagSalvage) || 0,
@@ -65,33 +80,66 @@ export function buildPlinkoBoardConfig(talents = {}, seed = 0) {
         essenceClone: Number(talents.essenceClone) || 0,
         critOverload: Number(talents.critOverload) || 0,
     };
+    const rand = typeof rng === 'function' ? rng : createSeededRng(seed + 17);
     const buckets = [...BASE_BUCKET_MULTIPLIERS];
     const upgradedIndices = new Set();
-    const side = Math.abs(Math.floor(seed)) % 2; // 0 -> 偏左槽，1 -> 偏右槽
+    const mutatedIndices = new Set();
 
-    // 天赋 1：槽位拓宽（3 级）
+    // 1) 每轮动态随机突变：中段 0 槽有概率突变为 ×1（极罕见 ×2），高倍翼有概率进一步升格至 ×3 / ×4
+    for (let i = 0; i < buckets.length; i++) {
+        const base = buckets[i];
+        const roll = rand();
+        if (base === 0) {
+            const pTo2 = 0.02 + t.slotWiden * 0.01;
+            const pTo1 = 0.16 + t.slotWiden * 0.06;
+            if (roll < pTo2) {
+                buckets[i] = 2;
+                mutatedIndices.add(i);
+            } else if (roll < pTo2 + pTo1) {
+                buckets[i] = 1;
+                mutatedIndices.add(i);
+            }
+        } else if (base === 1) {
+            if (roll < 0.14 + t.slotWiden * 0.05) {
+                buckets[i] = 2;
+                mutatedIndices.add(i);
+            }
+        } else if (base === 2) {
+            if (roll < 0.10 + t.slotWiden * 0.04) {
+                buckets[i] = 3;
+                mutatedIndices.add(i);
+            }
+        } else if (base === 3) {
+            if (roll < 0.06 + (t.slotWiden >= 2 ? 0.14 : 0)) {
+                buckets[i] = 4;
+                mutatedIndices.add(i);
+            }
+        }
+    }
+
+    // 2) 天赋 1（槽位拓宽）保底固定强化
+    const side = Math.abs(Math.floor(seed)) % 2;
     if (t.slotWiden >= 1) {
-        const idx = side === 0 ? 3 : 5;
-        buckets[idx] = 1;
+        const idx = side === 0 ? 3 : 7;
+        if (buckets[idx] < 1) buckets[idx] = 1;
         upgradedIndices.add(idx);
     }
     if (t.slotWiden >= 2) {
-        buckets[0] = 4;
-        buckets[8] = 4;
+        buckets[0] = Math.max(buckets[0], 4);
+        buckets[10] = Math.max(buckets[10], 4);
         upgradedIndices.add(0);
-        upgradedIndices.add(8);
+        upgradedIndices.add(10);
     }
     if (t.slotWiden >= 3) {
-        const idx = side === 0 ? 7 : 1;
-        buckets[idx] = 3;
+        const idx = side === 0 ? 9 : 1;
+        buckets[idx] = Math.max(buckets[idx], 3);
         upgradedIndices.add(idx);
     }
 
-    // 计算当前盘面理论数学期望（居中无偏移）
-    const binom = [1, 8, 28, 56, 70, 56, 28, 8, 1];
+    // 计算当前 10 行盘面精确二项理论数学期望（居中无倾台）
     let expectedMultiplier = 0;
     for (let i = 0; i < buckets.length; i++) {
-        expectedMultiplier += (binom[i] / 256) * buckets[i];
+        expectedMultiplier += (BINOM_10[i] / 1024) * buckets[i];
     }
 
     return {
@@ -99,6 +147,7 @@ export function buildPlinkoBoardConfig(talents = {}, seed = 0) {
         bucketCount: PLINKO_BUCKETS,
         buckets,
         upgradedIndices: Array.from(upgradedIndices),
+        mutatedIndices: Array.from(mutatedIndices),
         expectedMultiplier,
         magnetMaxBias: t.magnetBias * 0.04, // Lv1: ±4%, Lv2: ±8%
         talents: t,
@@ -401,12 +450,21 @@ export function simulatePlinkoFusion({
 }
 
 /**
- * 将倍率熔炉合成结果提交回游戏状态（支持 standalone 战前与 gathering/selection 结算双路径）
+ * 将倍率熔炉合成结果提交回游戏状态（支持库存副弹消耗不占弹匣 + 出战弹匣提交双路径）
+ * @param {number|{source:'mag'|'vault', index:number}} primaryRef
+ * @param {number|{source:'mag'|'vault', index:number}} donorRef
  */
-export function commitPlinkoFusion(game, context, primaryIndex, donorIndex, simulation) {
+export function commitPlinkoFusion(game, context, primaryRef, donorRef, simulation) {
     if (!game || !context || !simulation?.product) return 'stale';
     if (game._workshopActionInFlight || game._workshopLaunchInFlight || game._potionBlockedContinuation
         || game.workshop_trialActive?.()) return 'stale';
+
+    const pRef = typeof primaryRef === 'object' && primaryRef !== null
+        ? primaryRef
+        : { source: 'mag', index: primaryRef };
+    const dRef = typeof donorRef === 'object' && donorRef !== null
+        ? donorRef
+        : { source: 'mag', index: donorRef };
 
     // 额外奖励：熔渣返碎片 & 暴击过载 SP
     if (simulation.refundedFragments > 0) {
@@ -418,6 +476,65 @@ export function commitPlinkoFusion(game, context, primaryIndex, donorIndex, simu
         if (typeof game.ui_updateSkillBar === 'function') game.ui_updateSkillBar();
     }
 
+    const vault = ensureAmmoVault(game);
+
+    // 路径 A：主弹或副弹来自弹药库存（库存副弹拆解后直接出库，不消耗现役 3 槽弹匣！）
+    if (pRef.source === 'vault' || dRef.source === 'vault') {
+        const [productClone] = workshopCloneRecipes([simulation.product]);
+        if (pRef.source === 'vault') {
+            if (pRef.index < 0 || pRef.index >= vault.length) return 'stale';
+            vault[pRef.index] = productClone;
+        }
+        if (dRef.source === 'vault') {
+            if (dRef.index < 0 || dRef.index >= vault.length) return 'stale';
+            removeVaultBullet(game, dRef.index);
+        }
+
+        const nextSlots = context.slots.map((slot, idx) => {
+            if (pRef.source === 'mag' && idx === pRef.index) return { recipe: productClone, oldIndex: -1 };
+            if (dRef.source === 'mag' && idx === dRef.index) return { recipe: createRefillEmbryo(game, idx), oldIndex: -1, isRefill: true };
+            return slot;
+        });
+
+        if (context.standalone) {
+            game._ammoFusionSeq = (Number.isInteger(game._ammoFusionSeq) ? game._ammoFusionSeq : 0) + 1;
+            const nextMag = workshopCloneRecipes(nextSlots.map(s => s.recipe));
+            const carryBullets = Array.isArray(game.ammoQueue)
+                ? workshopCloneRecipes(game.ammoQueue.filter(r => r && r._workshopCarry))
+                : [];
+            if (game.workshopRun) game.workshopRun.baseMagazine = workshopCloneRecipes(nextMag);
+            game.ammoQueue = [...carryBullets, ...workshopCloneRecipes(nextMag)];
+            game._chargedAmmoQueue = null;
+            if (typeof game.ui_updateAmmoUI === 'function') game.ui_updateAmmoUI();
+            if (typeof game.ui_renderRecipeHUD === 'function') game.ui_renderRecipeHUD();
+            try { game.sys_saveRunState?.(); } catch { /* ignore */ }
+            return 'ok';
+        }
+        const comparing = game.phase === 'selection';
+        const stateKey = comparing ? 'replaceAmmoContext' : 'workshopState';
+        const fresh = [], old = [], selected = [];
+        const freshCount = nextSlots.filter(s => s.oldIndex < 0).length;
+        for (const slot of nextSlots) {
+            const [recipe] = workshopCloneRecipes([slot.recipe]);
+            selected.push(slot.oldIndex < 0 ? fresh.push(recipe) - 1 : freshCount + old.push(recipe) - 1);
+        }
+        game[stateKey] = comparing
+            ? { ...context.owner, ammoFusionSealed: true, newRecipes: fresh, chargedRecipes: old, selectedIndices: selected }
+            : {
+                ...context.owner,
+                ammoFusionSealed: true,
+                recipes: fresh,
+                presentation: { ...(context.owner.presentation || {}), reveal: fresh.length },
+            };
+        game.ammoQueue = workshopCloneRecipes(fresh);
+        game._chargedAmmoQueue = old.length ? workshopCloneRecipes(old) : null;
+        try { game.sys_saveRunState?.(); } catch { /* ignore */ }
+        return 'ok';
+    }
+
+    // 路径 B：主弹与副弹均来自出战弹匣（原兼容路径）
+    const primaryIndex = pRef.index;
+    const donorIndex = dRef.index;
     const refill = createRefillEmbryo(game, donorIndex);
     const nextSlots = context.slots.map((slot, idx) => {
         if (idx === primaryIndex) return { recipe: simulation.product, oldIndex: -1 };
@@ -464,5 +581,14 @@ export function commitPlinkoFusion(game, context, primaryIndex, donorIndex, simu
 }
 
 export function getPlinkoFusionContext(game, options = {}) {
-    return getAmmoFusionContext(game, options);
+    const base = getAmmoFusionContext(game, options);
+    const vault = ensureAmmoVault(game);
+    // 若弹匣有效槽位不足 2，但弹匣 + 库存合计 ≥ 2，依然允许开启倍率熔炉！
+    if (base && base.reason && vault.length > 0 && Array.isArray(base.slots)) {
+        const validMag = base.slots.filter(s => !s.reason).length;
+        if (validMag + vault.length >= 2) {
+            return { ...base, reason: null, vaultCount: vault.length };
+        }
+    }
+    return base ? { ...base, vaultCount: vault.length } : base;
 }

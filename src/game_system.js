@@ -33,6 +33,7 @@ import { RUNE_DB } from './rune_config.js';
 import { POTION_SPELL_CONTENT_RUNE_COUNT } from './potion_spell_content.js';
 import { pixiTick, pixiResize, pixiSetVisibility } from './render/pixi_bridge.js';
 import { computePixelLayout, readPixelTargetWidth, beginPixelFrame, snapToArtPixel } from './render/pixel_canvas.js';
+import { ensureAmmoVault, storeBulletsInVault } from './combat/ammo_vault.js';
 import { drawPixelHud, PIXEL_HUD_TOP_CSS } from './pixel/hud_combat.js';
 import { installDomKit } from './pixel/dom_kit.js';
 import { pixiCleanupAllEffects, fireWave_pixiDestroy, greedyWheelEffect_pixiDestroy, doomsdayClock_pixiDestroy } from './render/pixi_effect_adapter.js';
@@ -1019,6 +1020,7 @@ export const game_system = {
         this._inWallClearLotteryActive = false;
         this.dropBalls = [];
         this.ammoQueue = [];
+        this.ammoVault = [];
         this.marbleQueue = [];
         this.gatheringSessions = [];
         this.energyOrbs = [];
@@ -1652,7 +1654,12 @@ export const game_system = {
             return false;
         }
 
-        // 按选中索引构建最终 ammoQueue
+        // 按选中索引构建最终 ammoQueue；未入选的换下子弹自动收入弹药库存（绝不丢失）
+        const selectedSet = new Set(selectedIndices);
+        const benchedBullets = allRecipes.filter((r, i) => !selectedSet.has(i) && r);
+        if (benchedBullets.length > 0) {
+            storeBulletsInVault(this, benchedBullets, { silent: false });
+        }
         const finalAmmo = selectedIndices
             .filter(i => i >= 0 && i < allRecipes.length)
             .map(i => allRecipes[i]);
@@ -4839,6 +4846,7 @@ export const game_system = {
                 directorScriptUsage: this._directorScriptUsage ? JSON.parse(JSON.stringify(this._directorScriptUsage)) : {},
                 directorLastScriptId: this._directorLastScriptId || null,
                 replaceAmmoContext: this.replaceAmmoContext ? JSON.parse(JSON.stringify(this.replaceAmmoContext)) : null, // [ammo-replace]
+                ammoVault: ensureAmmoVault(this).map(r => JSON.parse(JSON.stringify(r))), // [v11.0-M2 弹药库存]
                 _chargedAmmoQueue: this._chargedAmmoQueue ? this._chargedAmmoQueue.map(r => ({ ...r })) : null, // [ammo-replace]
                 _lastFiredAmmoSnapshot: this._lastFiredAmmoSnapshot ? this._lastFiredAmmoSnapshot.map(r => ({ ...r })) : null, // [bullet-charge-fix]
                 _carryOverAmmo: this._carryOverAmmo ? this._carryOverAmmo.map(r => ({ ...r })) : null,
@@ -5050,6 +5058,7 @@ export const game_system = {
             const savedShotCounter = Number.isSafeInteger(state.shotIdCounter) ? state.shotIdCounter : 0;
             this.shotIdCounter = Math.max(savedShotCounter, (this._roundFirstShotId ?? -1) + 1);
             this.ammoQueue = (state.ammoQueue || []).map(recipe => JSON.parse(JSON.stringify(recipe)));
+            this.ammoVault = Array.isArray(state.ammoVault) ? state.ammoVault.map(recipe => JSON.parse(JSON.stringify(recipe))) : [];
 
             // --- 恢复遗物 ---
             this.ownedRelics = (state.ownedRelics || []).slice();

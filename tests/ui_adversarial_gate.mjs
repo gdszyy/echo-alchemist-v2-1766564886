@@ -151,9 +151,21 @@ function check(gate, name, condition, detail = '') {
 
     check(
         'G7',
-        '倍率熔炉引擎支持实时逐行倾台结算（finalizePlinkoFusion）',
-        plinkoJs.includes('export function finalizePlinkoFusion'),
-        'plinko_fusion.js 缺少实时逐行倾台结算导出'
+        '倍率熔炉引擎支持 11 槽动态随机突变盘面与实时逐行倾台结算（finalizePlinkoFusion）',
+        plinkoJs.includes('export const PLINKO_BUCKETS = PLINKO_ROWS + 1')
+            && plinkoJs.includes('export const PLINKO_ROWS = 10')
+            && plinkoJs.includes('mutatedIndices')
+            && plinkoJs.includes('export function finalizePlinkoFusion'),
+        'plinko_fusion.js 缺少 10 行 11 槽动态随机盘面或实时倾台结算'
+    );
+    const vaultJs = readText('src/combat/ammo_vault.js');
+    check(
+        'G5',
+        '持久化弹药库存系统已接入（换下不消失 + 熔炉库存优先）',
+        vaultJs.includes('export function storeBulletsInVault')
+            && vaultJs.includes('export function openAmmoVaultModal')
+            && plinkoUi.includes('data-pf-tab="vault"'),
+        '弹药库存系统或熔炉库存优先标签未接入'
     );
     check(
         'G7',
