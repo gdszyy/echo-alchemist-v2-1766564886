@@ -3773,7 +3773,12 @@ export const combat_system = {
             if (enemy.livingArmorHp > 0) enemy.livingArmorHp = 0;
             if (enemy.radiantAegis > 0) enemy.radiantAegis = 0;
             enemy._bossAntiHealTurns = Math.max(enemy._bossAntiHealTurns || 0, 2);
-            this.slowMotionTimer = Math.max(this.slowMotionTimer || 0, 5);
+            if (typeof this.combat_triggerBigDamageSlowMo === 'function') {
+                this.combat_triggerBigDamageSlowMo(0, 'break', '💥 破绽击破！破甲+禁疗');
+            } else {
+                this.slowMotionTimer = Math.max(this.slowMotionTimer || 0, 10);
+                this.timeScale = Math.min(this.timeScale || 1, 0.22);
+            }
             if (typeof this.spawn_createFloatingText === 'function') {
                 this.spawn_createFloatingText(enemy.pos.x, enemy.pos.y - 42, '破绽击破！破甲+禁疗', '#fde047', 14);
             }

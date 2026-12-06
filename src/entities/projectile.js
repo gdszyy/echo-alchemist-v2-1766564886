@@ -25,6 +25,7 @@ import { isPixelArtMode } from '../render/art_mode.js';
 import { pxDrawProjectile } from '../pixel/launcher_render.js';
 import { sb as _sb } from '../utils/perf.js';
 import { pixiIsActive, pixiAcquireParticleSprite, pixiReleaseParticleSprite, pixiCssColor, pixiGetEffectTexture, pixiGetEffectContainer } from '../render/pixi_bridge.js';
+import { evaluateProjectileFate } from '../combat/trajectory_guard.js';
 
 // audio 代理由 entities.js 注入，通过模块级变量共享
 let _audioProvider = null;
@@ -116,6 +117,12 @@ class Projectile {
         this.elasticity = 0.2;
         this.crackSeed = [];
         this.lastHitEnemy = null;
+        // [v10.1] 弹道可达性判定与长循环自动加速状态
+        this._wallBouncesSinceHit = 0;
+        this._noHitFrames = 0;
+        this._fateCheckCooldown = 8;
+        this._autoBoostScale = 1.0;
+        this._isAutoAccelerated = false;
         for(let i=0; i<3; i++) {
             this.crackSeed.push({
                 angle: random() * Math.PI * 2,
@@ -191,15 +198,58 @@ class Projectile {
             }
         }
 
-        // [优化 2] 动态子步进计算
-        // 确保每一步移动距离不超过半径的 50%，大幅提升高速碰撞的稳定性
-        const speed = this.vel.mag();
-        const safeStep = this.radius * 0.5;
-        const steps = Math.ceil(speed * timeScale / safeStep) || 1;
-        const stepTime = timeScale / steps;
-
         // 获取活跃敌人列表 (优化遍历性能)
         const activeEnemies = enemies.filter(e => e.active);
+        const gameRef = this.combatHost ?? globalThis.game;
+
+        // [v10.1] 弹道可达性判定：肯定无法再命中敌人 → 即时消除；长空弹循环 → 自动加速
+        this._noHitFrames += timeScale;
+        this._fateCheckCooldown -= 1;
+        if (this._fateCheckCooldown <= 0 && gameRef && !gameRef.isDemo) {
+            const combatBounds = typeof gameRef.sys_getCombatBounds === 'function'
+                ? gameRef.sys_getCombatBounds()
+                : { left: 0, right: width };
+            const topBound = (gameRef.combatGridTopY != null && gameRef.enemyHeight != null)
+                ? (gameRef.combatGridTopY - gameRef.enemyHeight / 2 + this.radius)
+                : this.radius;
+            const hasGravityWell = activeEnemies.some(e => e.affixes && e.affixes.includes('gravityWell'));
+            const verdict = evaluateProjectileFate(this, {
+                left: combatBounds.left + this.radius,
+                right: combatBounds.right - this.radius,
+                top: topBound,
+                bottom: height - this.radius,
+                hasBottomWall: !!gameRef.hasCombatWall,
+                activeEnemies,
+                hasGravityWell,
+            });
+            if (verdict.fate === 'hopeless') {
+                // 轻量消散火花 + 正常 destroy 以便伤害统计完整冲刷
+                if (!gameRef.suppressCombatEffects && typeof gameRef.spawn_createParticle === 'function') {
+                    for (let k = 0; k < 4; k++) {
+                        gameRef.spawn_createParticle(this.pos.x, this.pos.y, '#94a3b8', 'spark');
+                    }
+                }
+                this.destroy(spawnCallback);
+                return;
+            }
+            if (verdict.fate === 'long_loop') {
+                this._isAutoAccelerated = true;
+                const extra = Math.floor((verdict.bouncesToHit || 0) / 4) * 0.5 + (this._noHitFrames > 150 ? 0.6 : 0);
+                this._autoBoostScale = Math.min(4.2, 2.2 + extra);
+                this._fateCheckCooldown = 10;
+            } else {
+                this._isAutoAccelerated = false;
+                this._autoBoostScale = 1.0;
+                this._fateCheckCooldown = 16;
+            }
+        }
+
+        // [优化 2] 动态子步进计算（结合长循环自动加速，子步数随速度同步放大，确保零穿模）
+        const effectiveTimeScale = timeScale * (gameRef?.isSlowMotion ? 1.0 : (this._autoBoostScale || 1.0));
+        const speed = this.vel.mag();
+        const safeStep = this.radius * 0.5;
+        const steps = Math.ceil(speed * effectiveTimeScale / safeStep) || 1;
+        const stepTime = effectiveTimeScale / steps;
 
         for (let s = 0; s < steps; s++) {
             const start = this.pos;
@@ -467,8 +517,10 @@ class Projectile {
         const leftBound = combatBounds.left + this.radius;
         const rightBound = combatBounds.right - this.radius;
 
-        // [新属性] 超载/回响 墙壁碰撞钩子
+        // [新属性] 超载/回响 墙壁碰撞钩子 + [v10.1] 墙反弹后立即复核弹道可达性
         const _onWallBounce = () => {
+            this._wallBouncesSinceHit = (this._wallBouncesSinceHit || 0) + 1;
+            this._fateCheckCooldown = 0;
             if (this.overcharge > 0) this._chargeCount += 1;
             if (this.echo > 0 && !this._isEchoChild && typeof this._tryTriggerEchoBullet === 'function') {
                 this._tryTriggerEchoBullet();
@@ -597,6 +649,12 @@ class Projectile {
 
     onHit(enemy, allEnemies) {
         const game = this.combatHost ?? globalThis.game;
+        // [v10.1] 命中敌人瞬间立刻解除自动加速，保证打击感与大额慢动作清晰呈现
+        this._wallBouncesSinceHit = 0;
+        this._noHitFrames = 0;
+        this._autoBoostScale = 1.0;
+        this._isAutoAccelerated = false;
+        this._fateCheckCooldown = 10;
         // [Bullet Glow V2] 命中闪光脉冲：触发 6 帧光照增强（受三档配置门控）
         {
             const _perfQ = this.combatHost?.perfQualityLevel || Projectile.resolvePerfQuality();

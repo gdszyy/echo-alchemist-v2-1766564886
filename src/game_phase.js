@@ -3127,6 +3127,24 @@ phase_gathering_getRandomPegType() {
                 }
             }
 
+            // [v10.1] 长循环弹道自动加速状态胶囊指示
+            const boostPill = typeof document !== 'undefined' ? document.getElementById('trajectory-boost-pill') : null;
+            if (boostPill) {
+                let maxBoost = 1;
+                for (let k = 0; k < (this.projectiles?.length || 0); k++) {
+                    const pr = this.projectiles[k];
+                    if (pr?.active && pr._isAutoAccelerated && (pr._autoBoostScale || 1) > maxBoost) {
+                        maxBoost = pr._autoBoostScale;
+                    }
+                }
+                if (maxBoost > 1.1 && !this.isSlowMotion) {
+                    boostPill.textContent = `⚡ 弹道加速 ×${maxBoost.toFixed(1)}`;
+                    boostPill.style.display = 'inline-flex';
+                } else {
+                    boostPill.style.display = 'none';
+                }
+            }
+
             // 更新和绘制 FireWaves
             for (let i = this.fireWaves.length - 1; i >= 0; i--) {
                 const fw = this.fireWaves[i];

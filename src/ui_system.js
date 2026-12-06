@@ -728,12 +728,24 @@ export const ui_system = {
     ui_updateSlowMotion() {
         const overlay = document.getElementById('slow-motion-overlay');
         if (!overlay) return;
-        if (this.isSlowMotion) {
+        const callout = document.getElementById('slow-motion-callout');
+        if (this.isSlowMotion && this._slowMotionLabel) {
+            if (this._slowMoHideTimer) {
+                clearTimeout(this._slowMoHideTimer);
+                this._slowMoHideTimer = null;
+            }
+            if (callout) callout.textContent = this._slowMotionLabel;
             overlay.classList.remove('hidden');
             overlay.style.opacity = '1';
         } else {
-            overlay.style.opacity = '0';
-            setTimeout(() => overlay.classList.add('hidden'), 300);
+            if (overlay.style.opacity !== '0') {
+                overlay.style.opacity = '0';
+                if (this._slowMoHideTimer) clearTimeout(this._slowMoHideTimer);
+                this._slowMoHideTimer = setTimeout(() => {
+                    overlay.classList.add('hidden');
+                    this._slowMoHideTimer = null;
+                }, 220);
+            }
         }
     },
 

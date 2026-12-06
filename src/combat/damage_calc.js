@@ -139,6 +139,34 @@ export const DamageCalc = {
         for (let i = 0; i < this._damageRecentSamples.length; i++) windowSum += this._damageRecentSamples[i].amount;
         this._dps = windowSum / (windowMs / 1000);
 
+        // --- 4. [v10.1] 复活大额伤害子弹时间慢动作（220ms 短爆发窗口 + 回合动态阈值 + 2.6s 冷却）---
+        this.frameDamageAccumulator = (this.frameDamageAccumulator || 0) + amount;
+        if (this.phase === 'combat' && !this.suppressCombatEffects && !this.trainingGround?.active) {
+            if (!this._burstDamageSamples) this._burstDamageSamples = [];
+            this._burstDamageSamples.push({ t: now, amount });
+            const burstCutoff = now - 220;
+            while (this._burstDamageSamples.length > 0 && this._burstDamageSamples[0].t < burstCutoff) {
+                this._burstDamageSamples.shift();
+            }
+            let burstSum = 0;
+            for (let i = 0; i < this._burstDamageSamples.length; i++) burstSum += this._burstDamageSamples[i].amount;
+
+            const activeList = (this.enemies || []).filter(e => e && e.active && e.maxHp > 0);
+            const avgHp = activeList.length > 0
+                ? activeList.reduce((s, e) => s + e.maxHp, 0) / activeList.length
+                : Math.max(8, 6 + (this.round || 1) * 4);
+            const dynamicThreshold = Math.max(12, Math.round(avgHp * 1.45));
+            this.slowMotionThreshold = dynamicThreshold;
+
+            const cooldownMs = 2600;
+            if (burstSum >= dynamicThreshold
+                && (now - (this._lastBigSlowMoAt || 0)) >= cooldownMs
+                && typeof this.combat_triggerBigDamageSlowMo === 'function') {
+                this._burstDamageSamples.length = 0;
+                this.combat_triggerBigDamageSlowMo(burstSum, attrType);
+            }
+        }
+
         this.ui_updateRoundDamage();
         // 实时刷新伤害统计面板（rAF 节流，仅在面板可见且查看当前回合时实际重建 DOM）
         if (typeof this.ui_scheduleDamageStatsRefresh === 'function') {

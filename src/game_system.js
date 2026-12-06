@@ -555,16 +555,19 @@ export const game_system = {
             }
         }
 
-        // [修复-bullet-time] 子弹时间倒计时与恢复
-        // combat_system.js 的风系技能（旋风/风道）会把 timeScale 强制设为慢动作并将 slowMotionTimer 设为 5，
-        // 但此前没有任何地方倒计时该计时器、也没有任何地方把 timeScale 恢复为 baseTimeScale，
-        // 一旦风系特效短时间内连续触发（每 3 tick 重置一次），timeScale 就会永久卡在慢动作上。
-        // 这里使用「真实帧」倒计时（不乘 timeScale），到期后强制还原为玩家选择的 baseTimeScale。
+        // [修复-bullet-time + v10.1 平滑缓出] 子弹时间倒计时与恢复
+        this.frameDamageAccumulator = 0;
         if (this.slowMotionTimer > 0) {
             this.slowMotionTimer -= 1;
             if (this.slowMotionTimer <= 0) {
                 this.slowMotionTimer = 0;
                 this.timeScale = this.baseTimeScale;
+                this._slowMotionLabel = '';
+            } else if (this.slowMotionTimer <= 6) {
+                // 尾段 6 帧丝滑恢复至 baseTimeScale，手感更顺畅
+                const t = 1 - this.slowMotionTimer / 6;
+                const slowBase = this._slowMotionTargetScale || 0.22;
+                this.timeScale = slowBase + (this.baseTimeScale - slowBase) * t;
             }
         }
         // 同步 UI 蒙版状态（ui_updateSlowMotion 读取此 flag 控制 #slow-motion-overlay 显隐）
@@ -963,6 +966,10 @@ export const game_system = {
         this._lastSpGrantRound = 0;
         this._v10SelectedResonanceId = null;
         this._v10SelectedTrumpId = null;
+        this._lastBigSlowMoAt = 0;
+        this._burstDamageSamples = [];
+        this._slowMotionLabel = '';
+        this._slowMotionTargetScale = 0.22;
         this.pendingWorkshopPacks = [];
         this.workshopState = null;
         this._appliedWorkshopPurchaseIds = new Set();
@@ -2651,6 +2658,29 @@ export const game_system = {
      * @method sys_maybeOfferRunShopBeforeRoundStart
      * @description Updates scheduled merchant visits before the round banner; the bottom status UI opens the shop.
      */
+    /**
+     * @method combat_triggerBigDamageSlowMo
+     * @description [v10.1] 触发「大额伤害 / 破绽击破」子弹时间慢动作特效（约 300ms + 尾段缓出 + 电影暗金暗角 + 低频重击音）
+     */
+    combat_triggerBigDamageSlowMo(burstDamage = 0, attrType = 'damage', customLabel = null) {
+        const now = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+        this._lastBigSlowMoAt = now;
+        const frames = 18; // ~300ms 真实帧
+        this._slowMotionTargetScale = 0.22;
+        this.slowMotionTimer = Math.max(this.slowMotionTimer || 0, frames);
+        this.timeScale = Math.min(this.timeScale || 1, 0.22);
+        this.isSlowMotion = true;
+        this._slowMotionLabel = customLabel || `⚡ 重击爆发 · ${Math.ceil(burstDamage)}`;
+        if (typeof this.triggerScreenShake === 'function') {
+            this.triggerScreenShake(Math.min(14, 7 + Math.floor(burstDamage / 25)));
+        }
+        try {
+            if (audio && typeof audio.playTone === 'function') {
+                audio.playTone(115, 'sine', 0.16, 0.18);
+            }
+        } catch { /* ignore */ }
+    },
+
     sys_maybeOfferRunShopBeforeRoundStart() {
         this.sys_updateRunShopScheduleForRound();
         if (typeof this.sys_saveRunState === 'function') this.sys_saveRunState();
