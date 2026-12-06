@@ -10,10 +10,30 @@
  */
 import { getAmmoReadabilityProfile } from '../utils/ammo_readability.js';
 import { ATTRIBUTE_STYLE } from './icons.js';
-import { attributeArt, marbleArt, namedGlyphArt } from './art_registry.js';
+import { attributeArt, marbleArt } from './art_registry.js';
+import { getAmmoTokenCanvas } from './ammo_token.js';
 
 export const TIER_LABEL = Object.freeze(['普通', '稀有', '史诗', '传说']);
 const TIER_KEY = ['C', 'B', 'A', 'S'];
+
+const M3_ATTR_COLOR = Object.freeze({
+    damage: '#ef4444',
+    pierce: '#c084fc',
+    bounce: '#f472b6',
+    scatter: '#f59e0b',
+    pyro: '#fb923c',
+    cryo: '#67e8f9',
+    lightning: '#facc15',
+    venom: '#4ade80',
+    echo: '#818cf8',
+    laser: '#38bdf8',
+    multicast: '#fde047',
+    wind: '#34d399',
+    flying_sword: '#38bdf8',
+    explosive: '#fb923c',
+    matryoshka: '#c084fc',
+    rainbow: '#fde68a',
+});
 
 function el(tag, cls, text) {
     const n = document.createElement(tag);
@@ -31,13 +51,22 @@ function icon(url, cls = 'px-ammo-card__icon') {
     return i;
 }
 
+function resolveCompositeSpriteUrl(recipe, fallbackMarbleType) {
+    try {
+        const cvs = getAmmoTokenCanvas(recipe, 32);
+        if (cvs && typeof cvs.toDataURL === 'function') {
+            return cvs.toDataURL();
+        }
+    } catch { /* fallback to marbleArt below */ }
+    const mUrl = marbleArt(fallbackMarbleType === 'normal' ? 'white' : fallbackMarbleType);
+    return mUrl && mUrl.url ? mUrl.url : '';
+}
+
 /**
- * @param {object} o
- * @param {object} o.recipe 子弹配方
- * @param {boolean} o.selected
- * @param {number} o.tier 0..3（C/B/A/S）
- * @param {string} o.mainAttrKey 主属性（决定弹珠颜色）
- * @param {() => void} o.onToggle
+ * [v11.1] 重构子弹替换卡片：
+ * - 使用 M3 多属性复合弹珠渲染图标（一眼看出火/冰/电/穿透/反弹/回响/剧毒/伤害）
+ * - 紧凑防截断排版：375×667 双行 6 卡完整展示零裁剪
+ * - 选中角标内置于卡片右上角，不被溢出裁剪
  */
 export function buildPixelAmmoCard({ recipe, selected, tier, mainAttrKey, onToggle }) {
     const p = getAmmoReadabilityProfile(recipe);
@@ -49,41 +78,60 @@ export function buildPixelAmmoCard({ recipe, selected, tier, mainAttrKey, onTogg
 
     const marbleType = recipe._marbleType || recipe.type || mainAttrKey || 'white';
     const head = el('div', 'px-ammo-card__head');
-    const mUrl = marbleArt(marbleType === 'normal' ? 'white' : marbleType);
-    head.appendChild(icon(mUrl && mUrl.url, 'px-ammo-card__marble'));
+    const spriteUrl = resolveCompositeSpriteUrl(recipe, marbleType);
+    head.appendChild(icon(spriteUrl, 'px-ammo-card__marble'));
+
     const title = el('div', 'px-ammo-card__title');
     const primary = p.entries[0];
-    const name = primary ? `${primary.name}·${p.shapeLabel}` : p.shapeLabel;
-    title.appendChild(el('div', 'px-ammo-card__name', recipe._ammoFusion ? '合成·' + p.shapeLabel : name));
-    title.appendChild(el('div', `px-ammo-card__tier tier-${card.dataset.tier}`, TIER_LABEL[tier] || TIER_LABEL[0]));
+    const shortName = recipe._ammoFusion
+        ? `合成·${p.shapeLabel}`
+        : (primary ? `${primary.name}${p.shapeLabel.replace(/弹$/, '')}` : p.shapeLabel);
+    title.appendChild(el('div', 'px-ammo-card__name', shortName));
+    const metaRow = el('div', 'px-ammo-card__meta');
+    metaRow.appendChild(el('span', `px-ammo-card__tier tier-${card.dataset.tier}`, `${card.dataset.tier}·${TIER_LABEL[tier] || TIER_LABEL[0]}`));
+    if (selected) metaRow.appendChild(el('span', 'px-ammo-card__check', '✓已选'));
+    title.appendChild(metaRow);
     head.appendChild(title);
     card.appendChild(head);
 
     const dmg = el('div', 'px-ammo-card__dmg');
-    const sword = namedGlyphArt('sword', 'arcane');
-    dmg.appendChild(icon(sword && sword.url));
-    dmg.appendChild(el('b', '', String(p.damage)));
-    dmg.appendChild(el('span', 'px-ammo-card__dim', '基础伤害'));
-    if (p.multicastCount > 1) dmg.appendChild(el('b', 'px-ammo-card__mc', `×${p.multicastCount}`));
+    const dmgBadge = el('span', 'px-ammo-card__dmg-val', `伤 ${p.damage}`);
+    dmg.appendChild(dmgBadge);
+    if (p.multicastCount > 1) {
+        dmg.appendChild(el('span', 'px-ammo-card__mc', `连×${p.multicastCount}`));
+    }
+    if ((recipe.scatter || 0) > 0) {
+        dmg.appendChild(el('span', 'px-ammo-card__sc', `散${recipe.scatter}`));
+    }
     card.appendChild(dmg);
 
-    const list = el('ul', 'px-ammo-card__attrs');
-    const rows = p.entries.map((e) => ({ key: e.key, name: (ATTRIBUTE_STYLE[e.key] || {}).name || e.name, value: String(Math.round(e.value)) }));
-    if (recipe.isMatryoshka) rows.push({ key: 'matryoshka', name: ATTRIBUTE_STYLE.matryoshka.name, value: '✓' });
-    if (recipe.type === 'rainbow' || recipe._marbleType === 'rainbow') rows.push({ key: 'rainbow', name: ATTRIBUTE_STYLE.rainbow.name, value: '✓' });
-    if (!rows.length) list.appendChild(el('li', 'px-ammo-card__empty', '无属性'));
-    rows.forEach((r) => {
-        const li = el('li', 'px-ammo-card__attr');
-        const a = attributeArt(r.key);
-        li.appendChild(icon(a && a.url));
-        li.appendChild(el('span', '', r.name));
-        li.appendChild(el('b', '', r.value));
-        list.appendChild(li);
-    });
+    const list = el('div', 'px-ammo-card__attrs');
+    const rows = p.entries
+        .filter((e) => e.key !== 'scatter')
+        .map((e) => ({
+            key: e.key,
+            name: (ATTRIBUTE_STYLE[e.key] || {}).name || e.name,
+            value: String(Math.round(e.value)),
+        }));
+    if (recipe.isMatryoshka) rows.push({ key: 'matryoshka', name: '套娃', value: '✓' });
+    if (recipe.type === 'rainbow' || recipe._marbleType === 'rainbow') rows.push({ key: 'rainbow', name: '七彩', value: '✓' });
+    if (!rows.length && !(recipe.scatter > 0)) {
+        list.appendChild(el('span', 'px-ammo-card__empty', '纯胚弹'));
+    } else {
+        rows.slice(0, 6).forEach((r) => {
+            const pill = el('span', 'px-ammo-card__attr');
+            const col = M3_ATTR_COLOR[r.key] || '#cbd5e1';
+            pill.style.borderColor = `${col}66`;
+            pill.style.color = col;
+            const a = attributeArt(r.key);
+            if (a && a.url) pill.appendChild(icon(a.url, 'px-ammo-card__attr-ico'));
+            pill.appendChild(el('span', '', `${r.name.slice(0, 2)}${r.value}`));
+            list.appendChild(pill);
+        });
+    }
     card.appendChild(list);
 
-    if (selected) card.appendChild(el('div', 'px-ammo-card__badge', '已选'));
-    card.title = selected ? '已选择，点击或按 Enter 取消' : '点击或按 Enter 选择这枚子弹';
+    card.title = selected ? '已选择，点击取消（未入选自动存入弹药库存）' : '点击选择这枚子弹上阵';
     card.onclick = onToggle;
     card.onkeydown = (e) => {
         if (e.key === 'Enter' || e.key === ' ') {

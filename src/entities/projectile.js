@@ -117,10 +117,10 @@ class Projectile {
         this.elasticity = 0.2;
         this.crackSeed = [];
         this.lastHitEnemy = null;
-        // [v10.1] 弹道可达性判定与长循环自动加速状态
+        // [v10.1/v11.1] 弹道可达性判定与长循环自动加速状态
         this._wallBouncesSinceHit = 0;
         this._noHitFrames = 0;
-        this._fateCheckCooldown = 8;
+        this._fateCheckCooldown = 4;
         this._autoBoostScale = 1.0;
         this._isAutoAccelerated = false;
         for(let i=0; i<3; i++) {
@@ -234,13 +234,13 @@ class Projectile {
             }
             if (verdict.fate === 'long_loop') {
                 this._isAutoAccelerated = true;
-                const extra = Math.floor((verdict.bouncesToHit || 0) / 4) * 0.5 + (this._noHitFrames > 150 ? 0.6 : 0);
-                this._autoBoostScale = Math.min(4.2, 2.2 + extra);
-                this._fateCheckCooldown = 10;
+                const extra = Math.floor((verdict.bouncesToHit || 0) / 3) * 0.6 + (this._noHitFrames > 120 ? 0.7 : 0);
+                this._autoBoostScale = Math.min(5.0, 2.5 + extra);
+                this._fateCheckCooldown = 8;
             } else {
                 this._isAutoAccelerated = false;
                 this._autoBoostScale = 1.0;
-                this._fateCheckCooldown = 16;
+                this._fateCheckCooldown = 12;
             }
         }
 

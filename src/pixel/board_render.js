@@ -9,6 +9,7 @@
 import { RAMPS } from './palette.js';
 import { Raster } from './raster.js';
 import { ATTRIBUTE_STYLE } from './icons.js';
+import { drawCompositeAmmo } from '../render/composite_ammo_visuals.js';
 import { currentPegContactQuality, drawPegContact } from './peg_contact.js';
 
 const _cache = new Map();
@@ -119,29 +120,42 @@ export function marbleRamp(type) {
     return (ATTRIBUTE_STYLE[type] && ATTRIBUTE_STYLE[type].ramp) || 'slate';
 }
 
-/** 替代 DropBall.draw */
+/** 替代 DropBall.draw — [v11.1] 接入 M3 10属性复合分层渲染，回响弹珠在钉盘上明确展示扩散虚影+烟雾+火星 */
 export function pxDrawBall(ctx, ball) {
     const p = toBuf(ctx, ball.pos.x, ball.pos.y);
-    const rad = Math.max(2, Math.round((ball.radius || 6) * p.s));
-    const img = ballSprite(rad, marbleRamp(ball.def && ball.def.type));
+    const rad = Math.max(3.6, Math.round((ball.radius || 6) * p.s));
     const bx = Math.round(p.x);
     const by = Math.round(p.y);
+    let buffs = null;
+    try { buffs = typeof ball.getBuffState === 'function' ? ball.getBuffState() : null; } catch (_) { buffs = null; }
+    const type = ball.def?.type || 'white';
+    const liveRecipe = {
+        _marbleType: type,
+        damage: 1 + (buffs?.damage || 0) + (type === 'damage' ? 2 : 0),
+        pierce: (buffs?.pierce || 0) + (type === 'pierce' ? 1 : 0),
+        bounce: (buffs?.bounce || 0) + (type === 'bounce' ? 1 : 0),
+        lightning: (buffs?.lightning || 0) + (type === 'lightning' ? 1 : 0),
+        pyro: (buffs?.pyro || 0) + (type === 'pyro' ? 1 : 0),
+        cryo: (buffs?.cryo || 0) + (type === 'cryo' ? 1 : 0),
+        venom: (buffs?.venom || 0) + (type === 'venom' ? 1 : 0),
+        echo: (buffs?.echo || 0) + (type === 'echo' ? 2 : 0),
+        scatter: (buffs?.scatter || 0) + (type === 'scatter' ? 1 : 0),
+        isLaser: !!(buffs?.laser > 0 || type === 'laser'),
+        laser: (buffs?.laser || 0) + (type === 'laser' ? 1 : 0),
+    };
+    const angle = (ball.vel && (Math.abs(ball.vel.x) + Math.abs(ball.vel.y) > 0.15))
+        ? Math.atan2(ball.vel.y, ball.vel.x)
+        : Math.PI / 2;
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(img, bx - (img.width >> 1), by - (img.height >> 1));
-    // 最强两个属性：环绕像素点
-    let buffs = null;
-    try { buffs = typeof ball.getBuffState === 'function' ? ball.getBuffState() : null; } catch (_) { buffs = null; }
-    if (buffs) {
-        const top = Object.entries(buffs).filter(([k, v]) => v > 0 && ATTRIBUTE_STYLE[k]).sort((a, b) => b[1] - a[1]).slice(0, 2);
-        const t = (ball.lifeTime || 0) * 0.12;
-        top.forEach(([k], i) => {
-            const a = t + i * Math.PI;
-            const R = RAMPS[ATTRIBUTE_STYLE[k].ramp];
-            ctx.fillStyle = R[R.length - 2];
-            ctx.fillRect(Math.round(bx + Math.cos(a) * (rad + 2)), Math.round(by + Math.sin(a) * (rad + 2)), 1, 1);
-        });
-    }
+    drawCompositeAmmo(ctx, liveRecipe, {
+        x: bx,
+        y: by,
+        radius: rad,
+        angle,
+        time: performance.now() / 1000,
+        animated: true,
+    });
     ctx.restore();
 }

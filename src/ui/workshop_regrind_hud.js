@@ -55,15 +55,9 @@ function contactText(contact) {
 }
 
 function getReadyContent(game, state) {
-    const targets = game.workshop_regrindTargets?.() || {};
-    const devices = game.pinboardReveal?.active ? [] : Object.entries(targets).filter(([, target]) => target);
     const guidance = `
         <div class="workshop-guide" role="group" aria-label="选择投放位置">
-            <strong>点钉盘选投放位置</strong>
-            ${devices.length ? `<div class="workshop-guide-options">${devices.map(([key]) =>
-                button('guide', key === 'heavy' ? '瞄准增幅钉' : '瞄准连射槽',
-                    { value: key, pressed: state.aimGuide === key })).join('')}</div>` : ''}
-            ${state.aimGuide && targets[state.aimGuide] ? `<small>已对准${LABELS[state.aimGuide]}所在列，碰到才生效。</small>` : ''}
+            <strong>点钉盘选投放位置 · 下落时可微调倾台</strong>
         </div>`;
     const materials = state.marbleTypes.map((type, index) => {
         const display = workshopMarbleDisplay(type);
@@ -78,7 +72,7 @@ function getReadyContent(game, state) {
     return `<div class="workshop-main">${guidance}<div class="workshop-marbles">${materials}</div></div>
         <div class="workshop-actions">${button(skipInitial ? 'skip-launch' : 'launch', skipInitial ? `跳过并投下 ${n} 枚` : reveal?.active ? '先看完或跳过扫光' : `投下 ${n} 枚`, { primary: true, disabled: !!reveal?.active && !skipInitial })}
         ${state.regrind ? button('cancel', '返回') : button('edit', '编辑钉板')}
-        ${state.regrind ? '' : button('shop', '钉盘商店', { disabled: !!game.pinboardReveal?.active })}
+        ${state.regrind ? '' : button('shop', '钉盘商店', { disabled: false })}
         ${!state.regrind && state.deferAllowed ? button('defer', '存好并继续') : ''}</div>`;
 }
 
@@ -330,7 +324,10 @@ export const workshop_regrind_hud = {
             case 'regrind-launch': this.workshop_requestLaunch(); return;
             case 'regrind-skip-launch': this.workshop_skipInitialRevealAndLaunch(); return;
             case 'regrind-edit': this.workshop_openEditor(); return;
-            case 'regrind-shop': this.ui_openMarbleShop?.({ tab: 'pinboards', returnFocus: buttonEl }); return;
+            case 'regrind-shop':
+                if (this.pinboardReveal?.active) this.pinboardReveal.skip?.();
+                this.ui_openMarbleShop?.({ tab: 'pinboards', returnFocus: buttonEl });
+                return;
             case 'regrind-defer': this.workshop_deferAndContinue(); return;
             case 'regrind-emplace': this.workshop_confirmEmplace(); return;
             case 'regrind-keep-legacy': this.workshop_keepLegacyAmmoAfterPack(); return;

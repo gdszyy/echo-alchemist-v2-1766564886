@@ -259,7 +259,22 @@ export const workshop_system = {
         this.workshop_syncEditorAvailability();
         if (typeof this.sys_saveRunState === 'function') this.sys_saveRunState();
         if (gachaDrawn && gachaDrawn.length > 0) {
-            openGachaDrawCeremony(this, gachaDrawn);
+            const targetCount = gachaDrawn.length;
+            openGachaDrawCeremony(this, targetCount, {
+                onComplete: (physicallyDrawn) => {
+                    // [v11.1] 将物理摇奖机真实滚落出舱的 3 枚弹珠同步写回工坊队列与钉盘手牌
+                    if (Array.isArray(physicallyDrawn) && physicallyDrawn.length > 0 && this.workshopState?.active) {
+                        const types = physicallyDrawn.map(d => d.type);
+                        this.workshopState.marbleTypes = types.slice();
+                        if (this.workshopState.pack) this.workshopState.pack.marbleTypes = types.slice();
+                        this.marbleQueue = types.map(type => new MarbleDefinition(type));
+                        this.marblesPool = this.marbleQueue.slice();
+                        this.selectedMarbles = this.marbleQueue.map((_, index) => index);
+                        this.workshop_renderHud();
+                        if (typeof this.sys_saveRunState === 'function') this.sys_saveRunState();
+                    }
+                },
+            });
         }
         return true;
     },

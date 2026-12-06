@@ -1457,7 +1457,7 @@ export const ui_system = {
      */
     ui_showNormalWorkshopDispatch(terminalKey) {
         if (this._normalDispatchActive) return true;
-        const container = document.getElementById('game-container') || document.body;
+        const container = document.body || document.getElementById('game-container');
         if (!container) return false;
 
         const runToken = typeof this.sys_captureLifecycleToken === 'function'
@@ -1700,9 +1700,8 @@ export const ui_system = {
                 ? issueWorkshopSelection(selected, chargedRecipes, retainedOldSlots, this._workshopBattleReturn?.ammo || [])
                 : selected;
             subtitleEl.innerText = ctx.workshopPackComparison
-                ? `已选 ${selectedAmmo.length}/${maxSelect} 槽。确认后，后续回合按此配方装填。
-${workshopQueuedMetrics(this, selectedAmmo)}`
-                : '选择最终进入战斗的 ' + maxSelect + ' 枚子弹';
+                ? `已选 ${selectedAmmo.length}/${maxSelect} 槽 · 未入选子弹自动存入弹药库存`
+                : `选择出战的 ${maxSelect} 枚子弹（其余自动存入库存）`;
         }
         if (countEl) countEl.innerText = String(selectedIndices.length);
         if (requiredEl) requiredEl.innerText = String(maxSelect);
@@ -1787,8 +1786,10 @@ ${workshopQueuedMetrics(this, selectedAmmo)}`
             gridEl.style.cssText = 'position:absolute;inset:0;display:flex;flex-direction:column;padding:0;max-width:none;margin:0;gap:0;overflow:hidden;';
             gridEl.innerHTML = '';
 
+            // [v11.1] 允许纵向平滑滚动 + 紧凑内边距，彻底消除 375×667 下子弹卡片被截断
             const wrapper = document.createElement('div');
-            wrapper.style.cssText = 'width:100%;flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column;gap:12px;box-sizing:border-box;padding:20px 12px 4px;';
+            wrapper.className = 'replace-ammo-scroll-wrap custom-scrollbar';
+            wrapper.style.cssText = 'width:100%;flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column;gap:8px;box-sizing:border-box;padding:6px 8px 8px;';
 
             const renderCard = (recipe, globalIdx) => {
                 const isSelected = selectedIndices.includes(globalIdx);
@@ -1939,16 +1940,19 @@ ${workshopQueuedMetrics(this, selectedAmmo)}`
 
             const makeRow = (recipes, startIdx, headerText, headerColor) => {
                 const row = document.createElement('div');
-                row.style.cssText = 'display:flex;flex-direction:column;gap:6px;flex:1;min-height:0;overflow:hidden;';
+                row.className = 'replace-ammo-section';
+                row.style.cssText = 'display:flex;flex-direction:column;gap:5px;flex:0 0 auto;overflow:visible;';
                 const header = document.createElement('div');
-                header.style.cssText = 'font-size:11px;color:' + headerColor + ';font-weight:800;text-align:center;text-transform:uppercase;letter-spacing:1px;margin-bottom:4px;';
-                header.innerText = headerText;
+                header.style.cssText = 'font-size:11px;color:' + headerColor + ';font-weight:800;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:0 2px;letter-spacing:0.4px;';
+                const titleSpan = document.createElement('span');
+                titleSpan.innerText = headerText;
+                header.appendChild(titleSpan);
                 if (recipes === newRecipes) mountAmmoFusionEntry(this, header);
                 row.appendChild(header);
                 const cards = document.createElement('div');
-                cards.style.cssText = 'display:grid;gap:8px;width:100%;flex:1;min-height:0;align-content:stretch;';
-                cards.style.gridTemplateColumns = 'repeat(' + recipes.length + ', 1fr)';
-                cards.style.gridTemplateRows = '1fr';
+                cards.style.cssText = 'display:grid;gap:6px;width:100%;align-items:stretch;';
+                const cols = Math.min(3, Math.max(1, recipes.length));
+                cards.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
                 recipes.forEach((recipe, i) => {
                     cards.appendChild(renderCard(recipe, startIdx + i));
                 });

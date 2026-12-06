@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <title>回声炼金师 (Echo Alchemist) - Ver 11.0</title>
+    <title>回声炼金师 (Echo Alchemist) - Ver 11.1</title>
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
     <link id="workshop-editor-styles" rel="stylesheet" href="src/styles/workshop_editor.css">
     <link rel="stylesheet" href="src/styles/pinboard_infusion.css">
@@ -132,8 +132,11 @@
         body.regrind-mobile.is-regrind-choice-open :is(#unified-top-bar, #run-shop-status-dock) {
             visibility: hidden;
         }
-        body:has(#phase-pause.active-phase, #phase-rune-launcher[aria-modal="true"][aria-hidden="false"], #marble-shop-dialog[open], #run-shop-overlay[style*="display: flex"], #run-shop-offer-overlay[style*="display: flex"], #emplacement-inspection[open]) .regrind-toolbar {
-            visibility: hidden;
+        body:has(#phase-pause.active-phase, #phase-selection.active-phase, #phase-relic.active-phase, #phase-shop.active-phase, #phase-meta.active-phase, #phase-gameover.active-phase, #phase-truth-book.active-phase, #phase-rune-launcher[aria-modal="true"][aria-hidden="false"], #marble-shop-dialog[open], #run-shop-overlay[style*="display: flex"], #run-shop-offer-overlay[style*="display: flex"], #emplacement-inspection[open], #normal-workshop-dispatch-overlay, #plinko-fusion-overlay, #gacha-draw-overlay, #bullet-showcase-overlay) .regrind-toolbar {
+            display: none !important;
+        }
+        body.regrind-mobile:has(#phase-pause.active-phase, #phase-selection.active-phase, #phase-relic.active-phase, #phase-shop.active-phase, #phase-meta.active-phase, #phase-gameover.active-phase, #phase-truth-book.active-phase, #phase-rune-launcher[aria-modal="true"][aria-hidden="false"], #marble-shop-dialog[open], #run-shop-overlay[style*="display: flex"], #run-shop-offer-overlay[style*="display: flex"], #emplacement-inspection[open], #normal-workshop-dispatch-overlay, #plinko-fusion-overlay, #gacha-draw-overlay, #bullet-showcase-overlay) #app-wrapper {
+            --regrind-toolbar-height: 0px;
         }
 
         /* ===== 核心游戏容器：固定 9:16 宽高比，对屏幕宽高双向等比缩放 ===== */
@@ -4926,10 +4929,10 @@
         document.write('<link rel="stylesheet" id="pixel-palette-css" href="src/styles/pixel_palette.css?v=20261204-arcade-workshop">');
     }
     </script>
-    <link rel="stylesheet" href="src/styles/pixel_theme.css?v=20261206-v110">
-    <link rel="stylesheet" href="src/styles/pixel_workshop.css?v=20261206-v110">
-    <link rel="stylesheet" href="src/styles/workshop_flow.css?v=20261206-v110">
-    <link rel="stylesheet" href="src/styles/plinko_fusion.css?v=20261206-v110">
+    <link rel="stylesheet" href="src/styles/pixel_theme.css?v=20261207-v111">
+    <link rel="stylesheet" href="src/styles/pixel_workshop.css?v=20261207-v111">
+    <link rel="stylesheet" href="src/styles/workshop_flow.css?v=20261207-v111">
+    <link rel="stylesheet" href="src/styles/plinko_fusion.css?v=20261207-v111">
     <link rel="stylesheet" href="src/styles/marble_shop.css">
     <link rel="stylesheet" href="src/styles/pixel_rooms.css?v=20261204-arcade-workshop">
     <link rel="stylesheet" href="src/styles/pixel_training.css?v=20261204-arcade-workshop">
@@ -5624,7 +5627,7 @@
     <!-- Phase 3: Combat -->
     <div id="phase-combat" class="ui-overlay" style="display: none;">
         <div id="slow-motion-overlay" class="slow-motion-overlay hidden" aria-hidden="true"><span id="slow-motion-callout"></span></div>
-        <div id="mobile-chapter-intel" class="mobile-chapter-intel pointer-events-none" aria-live="polite" style="display:none;"></div>
+        <div id="mobile-chapter-intel" class="mobile-chapter-intel pointer-events-none" aria-live="polite" style="display:none !important;"></div>
         <div id="trajectory-boost-pill" class="trajectory-boost-pill pointer-events-none" style="display:none;">⚡ 弹道加速</div>
         <button id="mobile-damage-stats-btn" type="button" onclick="game.ui_toggleDamagePanel()" class="mobile-damage-stats-btn pointer-events-auto" aria-label="伤害统计" title="伤害统计">📊</button>
         <div id="mobile-combat-dock" aria-label="移动端战斗操作栏"></div>

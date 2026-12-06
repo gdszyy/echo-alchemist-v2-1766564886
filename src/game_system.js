@@ -3654,11 +3654,11 @@ export const game_system = {
         const tx = Math.max(-1, Math.min(1, this.boardTilt?.current?.x || 0));
         const ty = Math.max(-1, Math.min(1, this.boardTilt?.current?.y || 0));
 
-        // 3D 透视倾斜画布（仅在钉盘滚珠期间生效，切回战斗严格归零）
+        // 3D 透视倾斜画布（收敛至 ±7.5° 精致微倾，既有体感又不夸张甩飞）
         if (Math.abs(tx) > 0.008 || Math.abs(ty) > 0.008) {
-            const rotY = (tx * 11).toFixed(2);
-            const rotX = (-ty * 4.5).toFixed(2);
-            const rotZ = (tx * 2.0).toFixed(2);
+            const rotY = (tx * 7.5).toFixed(2);
+            const rotX = (-ty * 3.2).toFixed(2);
+            const rotZ = (tx * 1.4).toFixed(2);
             this.canvas.style.transform = `perspective(960px) rotateY(${rotY}deg) rotateX(${rotX}deg) rotateZ(${rotZ}deg)`;
         } else if (this.canvas.style.transform) {
             this.canvas.style.transform = '';

@@ -387,18 +387,20 @@ export const hud_system = {
             }
         }
 
-        // --- 2. 渲染顶部导航 ---
+        // --- 2. 渲染顶部导航（v11.1 紧凑单行，杜绝 375px 下「秒伤 0」竖排折行） ---
         const header = document.createElement('div');
-        header.className = 'w-full flex justify-between items-center bg-slate-800 p-2 rounded shrink-0 sticky top-0 z-10 border border-slate-700 shadow-md';
+        header.className = 'damage-stats-nav w-full flex justify-between items-center bg-slate-800/95 px-2 py-1.5 rounded shrink-0 sticky top-0 z-10 border border-slate-700 shadow-md gap-1.5';
 
         // [重构] 使用 createElement + addEventListener 替代 innerHTML 内联事件，移除 window.game 依赖
         const prevBtn = document.createElement('button');
-        prevBtn.className = 'text-slate-400 hover:text-white px-3 py-1';
+        prevBtn.type = 'button';
+        prevBtn.className = 'damage-nav-btn text-slate-300 hover:text-white shrink-0';
         prevBtn.textContent = '◀';
+        prevBtn.setAttribute('aria-label', '上一回合伤害');
         prevBtn.addEventListener('click', () => this.ui_switchDamageRound(1));
 
-        const roundLabel = document.createElement('span');
-        roundLabel.className = 'text-xs font-bold text-amber-400 font-[Cinzel] flex items-center gap-2 whitespace-nowrap';
+        const roundLabel = document.createElement('div');
+        roundLabel.className = 'damage-nav-center flex-1 min-w-0 text-xs font-bold text-amber-400 flex items-center justify-center gap-1.5 whitespace-nowrap overflow-hidden';
         const isLive = this.currentViewingRound === 0;
         if (isLive) {
             const dot = document.createElement('span');
@@ -406,20 +408,25 @@ export const hud_system = {
             dot.title = '实时';
             roundLabel.appendChild(dot);
             const liveText = document.createElement('span');
-            liveText.className = 'whitespace-nowrap';
-            liveText.textContent = `第 ${roundNumber} 回合`;
+            liveText.className = 'whitespace-nowrap shrink-0';
+            liveText.textContent = `R${roundNumber} 实时`;
             roundLabel.appendChild(liveText);
             const dpsBadge = document.createElement('span');
-            dpsBadge.className = 'text-[10px] font-normal text-amber-200 bg-slate-900/60 px-1.5 py-0.5 rounded whitespace-nowrap shrink-0';
+            dpsBadge.className = 'damage-dps-pill text-[11px] font-semibold text-amber-200 bg-slate-900/80 px-1.5 py-0.5 rounded whitespace-nowrap shrink-0';
             dpsBadge.textContent = `秒伤 ${Math.floor(this._dps || 0).toLocaleString()}`;
             roundLabel.appendChild(dpsBadge);
         } else {
-            roundLabel.textContent = `第 ${roundNumber} 回合`;
+            const histText = document.createElement('span');
+            histText.className = 'whitespace-nowrap';
+            histText.textContent = `第 ${roundNumber} 回合`;
+            roundLabel.appendChild(histText);
         }
 
         const nextBtn = document.createElement('button');
-        nextBtn.className = 'text-slate-400 hover:text-white px-3 py-1';
+        nextBtn.type = 'button';
+        nextBtn.className = 'damage-nav-btn text-slate-300 hover:text-white shrink-0';
         nextBtn.textContent = '▶';
+        nextBtn.setAttribute('aria-label', '下一回合伤害');
         nextBtn.addEventListener('click', () => this.ui_switchDamageRound(-1));
 
         header.appendChild(prevBtn);

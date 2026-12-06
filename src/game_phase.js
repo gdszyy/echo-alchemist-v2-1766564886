@@ -718,37 +718,53 @@ export const game_phase = {
         let effectiveSlots = [...(this.unlockedSlots || [])].filter(t => t !== 'skill_point');
         const effectiveSlotCount = Math.min(this.slotCount || 0, effectiveSlots.length > 0 ? this.slotCount : 0);
         if (effectiveSlots.length > 0 && effectiveSlotCount > 0) {
-            const validIdx = this.pegs.map((p, i) => i).filter(i => this.pegs[i].type !== 'pink');
-            const sortedByY = [...validIdx].sort((a, b) => this.pegs[b].pos.y - this.pegs[a].pos.y);
+            // [v11.1] 在钉盘中下区（32%~84% 高度）随机抽取相邻水平钉对，避免连射槽永远死刷在左下角
+            const validIdx = this.pegs.map((p, i) => i).filter(i => this.pegs[i].type !== 'pink' && this.pegs[i].shape !== 'barrier');
             const used = new Set();
-            // 也排除已被模块产生的 specialSlots 占用的钉子
             for (const s of this.specialSlots) {
                 if (s.pegIndex !== undefined) used.add(s.pegIndex);
                 if (s.pegIndex2 !== undefined) used.add(s.pegIndex2);
             }
-            let created = 0;
-            for (let i = 0; i < sortedByY.length && created < effectiveSlotCount; i++) {
-                const idxA = sortedByY[i];
+            const ys = validIdx.map(i => this.pegs[i].pos.y);
+            const minY = ys.length ? Math.min(...ys) : 0;
+            const maxY = ys.length ? Math.max(...ys) : 1;
+            const bandLo = minY + (maxY - minY) * 0.32;
+            const bandHi = minY + (maxY - minY) * 0.86;
+            const candidatePairs = [];
+            for (let a = 0; a < validIdx.length; a++) {
+                const idxA = validIdx[a];
                 if (used.has(idxA)) continue;
+                const pA = this.pegs[idxA];
+                if (pA.pos.y < bandLo || pA.pos.y > bandHi) continue;
                 let bestIdxB = -1;
                 let bestDist = Infinity;
-                for (let j = i + 1; j < sortedByY.length; j++) {
-                    const idxB = sortedByY[j];
-                    if (used.has(idxB)) continue;
-                    const dx = this.pegs[idxA].pos.x - this.pegs[idxB].pos.x;
-                    const dy = this.pegs[idxA].pos.y - this.pegs[idxB].pos.y;
-                    const d = Math.sqrt(dx * dx + dy * dy);
-                    if (d < bestDist && d < 80) { bestDist = d; bestIdxB = idxB; }
+                for (let b = 0; b < validIdx.length; b++) {
+                    const idxB = validIdx[b];
+                    if (idxB === idxA || used.has(idxB)) continue;
+                    const pB = this.pegs[idxB];
+                    if (pB.pos.x <= pA.pos.x || Math.abs(pB.pos.y - pA.pos.y) > 22) continue;
+                    const d = Math.hypot(pB.pos.x - pA.pos.x, pB.pos.y - pA.pos.y);
+                    if (d < bestDist && d < 85 && d > 18) { bestDist = d; bestIdxB = idxB; }
                 }
-                if (bestIdxB === -1) continue;
+                if (bestIdxB !== -1) candidatePairs.push([idxA, bestIdxB]);
+            }
+            // Fisher-Yates 洗牌随机位置
+            for (let k = candidatePairs.length - 1; k > 0; k--) {
+                const j = Math.floor(Math.random() * (k + 1));
+                [candidatePairs[k], candidatePairs[j]] = [candidatePairs[j], candidatePairs[k]];
+            }
+            let created = 0;
+            for (const [idxA, idxB] of candidatePairs) {
+                if (created >= effectiveSlotCount) break;
+                if (used.has(idxA) || used.has(idxB)) continue;
                 const pegA = this.pegs[idxA];
-                const pegB = this.pegs[bestIdxB];
+                const pegB = this.pegs[idxB];
                 const type = effectiveSlots[created % effectiveSlots.length];
                 const slot = new SpecialSlot(pegA.pos.x, pegA.pos.y, pegB.pos.x, pegB.pos.y, type);
                 slot.pegIndex = idxA;
-                slot.pegIndex2 = bestIdxB;
+                slot.pegIndex2 = idxB;
                 this.specialSlots.push(slot);
-                used.add(idxA); used.add(bestIdxB);
+                used.add(idxA); used.add(idxB);
                 created++;
             }
         }
@@ -1853,8 +1869,7 @@ phase_gathering_getRandomPegType() {
                         }
                     } else {
                         if (this.spawn_createFloatingText) {
-                            const venomLabel = thawedAtTurnStart ? `解冻☠️${dmg}` : `☠️${dmg}`;
-                            this.spawn_createFloatingText(e.pos.x, e.pos.y - 30, venomLabel, '#84cc16');
+                            this.spawn_createFloatingText(e.pos.x, e.pos.y - 30, `-${dmg}`, '#4ade80', undefined, { kind: 'damage', enemy: e });
                         }
                         if (this.spawn_createParticle) {
                             for (let i = 0; i < 3; i++) this.spawn_createParticle(e.pos.x, e.pos.y, '#84cc16', 'mist');

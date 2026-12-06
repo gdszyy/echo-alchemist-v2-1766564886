@@ -237,6 +237,59 @@ function check(gate, name, condition, detail = '') {
             && workshopHudJs.includes('openBulletShowcaseCeremony'),
         'M4 扭蛋演出或炼成实弹预演未完整接入'
     );
+
+    // ── Ver 11.1 新增对抗门禁（纯 2D 物理 + UI 修复 + 纯色伤害飘字 + 进化对比面板） ──
+    const boardRenderJs = readText('src/pixel/board_render.js');
+    const domCardsJs = readText('src/pixel/dom_cards.js');
+    const spawnJs = readText('src/spawn_system.js');
+    const pixelThemeCss = readText('src/styles/pixel_theme.css');
+    const trajGuardJs = readText('src/combat/trajectory_guard.js');
+
+    check(
+        'G7',
+        'Ver 11.1 倍率熔炉与摇奖机均采用纯 2D 刚体物理碰撞（非脚本动画）且含合成进化对比面板',
+        plinkoUi.includes('stepPhysicsBall')
+            && plinkoUi.includes('renderEvolutionComparisonPanel')
+            && !plinkoUi.includes('stepPlinkoRow(')
+            && gachaJs.includes('stepGachaPhysics')
+            && gachaJs.includes('CHAMBER_BALL_COUNT = 40')
+            && workshopHudJs.includes('physicallyDrawn'),
+        'Plinko 或 Gacha 仍非纯 2D 刚体物理，或缺少合成进化对比面板'
+    );
+    check(
+        'G1',
+        'Ver 11.1 研磨阶段已移除「瞄准增幅钉/瞄准连射槽」且「钉盘商店」高亮可用、连射槽随机分布',
+        !regrindHudJs.includes('瞄准增幅钉')
+            && !regrindHudJs.includes('瞄准连射槽')
+            && regrindHudJs.includes("button('shop', '钉盘商店', { disabled: false })")
+            && pixelThemeCss.includes('button[data-workshop-action="regrind-shop"]')
+            && !gamePhaseJs.includes('const lowestPeg = sortedByY[0]'),
+        '研磨按钮清理、钉盘商店可用性或连射槽随机生成未通过'
+    );
+    check(
+        'G6',
+        'Ver 11.1 钉盘弹珠使用 M3 复合渲染（回响可见虚影烟火）且倾台幅度温和克制',
+        boardRenderJs.includes('drawCompositeAmmo')
+            && configJs.includes('tiltGravityScale: 0.16')
+            && configJs.includes('tiltPegDeflectImpulse: 0.36'),
+        '钉盘弹珠未接入 drawCompositeAmmo 或倾台参数过高'
+    );
+    check(
+        'G4',
+        'Ver 11.1 子弹替换卡片采用 M3 图标+滚动防裁切，全站消除顶部留白且 #info-drawer/伤害统计零折行',
+        domCardsJs.includes('getAmmoTokenCanvas')
+            && uiSystem.includes('overflow-y:auto')
+            && pixelThemeCss.includes('.ui-overlay:not(#phase-combat):not(#phase-gathering)')
+            && pixelThemeCss.includes('.damage-dps-pill'),
+        '子弹替换卡片、顶部留白或 #info-drawer 排版门禁未通过'
+    );
+    check(
+        'G6',
+        'Ver 11.1 伤害飘字剥离「XX伤害-1」文字前缀（纯色 -N）且水平空带死弹即时消除',
+        spawnJs.includes('normalizeDamageFloatDisplay(text, color)')
+            && trajGuardJs.includes('below_enemies_shallow_horizontal'),
+        '伤害飘字标准化或水平空带死弹消除未接入'
+    );
 }
 
 // ── G8: index.html 与 sw.js 缓存版本号同步 ──

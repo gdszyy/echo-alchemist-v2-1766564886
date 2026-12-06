@@ -38,6 +38,33 @@ import {
 
 const DAMAGE_FLOATING_TEXT_RE = /(^|[\s(])[-−]\s*\d|^[^\d\n]{0,8}[-−]\s*\d|^(BOOM!|Burn|电弧|照射)\s*\+?\d/i;
 
+const DAMAGE_PREFIX_COLOR_RULES = [
+    [/火焰|灼烧|燃烧|过热|火伤|🔥/i, '#fb923c'],
+    [/冰霜|冰冻|寒霜|冰伤|❄️/i, '#67e8f9'],
+    [/闪电|雷电|电弧|雷伤|⚡/i, '#facc15'],
+    [/剧毒|毒素|中毒|毒伤|毒爆|解冻|☠️/i, '#4ade80'],
+    [/穿透/i, '#a855f7'],
+    [/反弹|弹射/i, '#f472b6'],
+    [/激光|照射/i, '#38bdf8'],
+    [/物理|伤害|暴击|重击|塔/i, '#ef4444'],
+];
+
+/**
+ * [v11.1] 伤害飘字纯色数字标准化：去除「XX伤害-1」「🔥-2」「⚡☠️3」「解冻☠️4」「照射+4」「塔-2」等冗余文字/emoji前缀，
+ * 仅保留干净的 `-N` 并以对应元素纯色标识。
+ */
+export function normalizeDamageFloatDisplay(rawText, rawColor) {
+    const str = String(rawText ?? '').trim();
+    const m = str.match(/^(?:(?:火焰|冰霜|闪电|雷电|剧毒|毒素|中毒|灼烧|燃烧|物理|穿透|反弹|弹射|激光|回响|散射|爆破|风暴|风|过载|飞剑|照射|毒伤|火伤|冰伤|雷伤|解冻|毒爆|过热|塔|Burn|BOOM!|电弧)[\u4e00-\u9fa5⚡☠️🔥❄️💥☢️]{0,4}|[⚡☠️🔥❄️💥☢️]+)\s*(?:伤害|伤)?\s*[-−+]?\s*(\d+(?:\.\d+)?)$/i)
+        || str.match(/^.+伤害\s*[-−+]?\s*(\d+(?:\.\d+)?)$/);
+    if (!m) return { text: rawText, color: rawColor };
+    let resolvedColor = rawColor;
+    for (const [re, col] of DAMAGE_PREFIX_COLOR_RULES) {
+        if (re.test(str)) { resolvedColor = col; break; }
+    }
+    return { text: `-${m[1]}`, color: resolvedColor };
+}
+
 function isDamageFloatingText(text) {
     return DAMAGE_FLOATING_TEXT_RE.test(String(text || '').trim());
 }
@@ -217,6 +244,10 @@ export const spawn_system = {
             iconImg = null;
         }
         const opts = options || {};
+        // [v11.1] 伤害飘字标准化：剥离「XX伤害-1」「🔥-2」「☠️3」等文字前缀，统一纯色 -N
+        const normalized = normalizeDamageFloatDisplay(text, color);
+        text = normalized.text;
+        color = normalized.color;
         const isDamageNumber = opts.kind === 'damage' || opts.isDamageNumber || isDamageFloatingText(text);
         const resolvedFontSize = Number.isFinite(fontSize) ? fontSize : (isDamageNumber ? 13 : undefined);
         const owner = opts.floatingDamageOwner || opts.owner || opts.enemy ||

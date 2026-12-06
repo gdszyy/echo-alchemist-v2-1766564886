@@ -110,9 +110,24 @@ export function evaluateProjectileFate(proj, ctx) {
         return { fate: 'hopeless', reason: 'below_all_enemies_downward' };
     }
 
-    // 解析分段折返模拟（最多模拟剩余 lifeTime 或 48 次墙反弹）
+    // [v11.1] 快速剪枝 2：近水平空带飞行（如炮口低仰角在所有敌人下方水平横穿）直接秒判 hopeless
     const maxTotalFrames = Math.max(1, Math.min(Number(proj.lifeTime) || 1800, 1800));
-    const maxWallSegments = 48;
+    const absVyRatio = Math.abs(vy) / speed;
+    if (absVyRatio < 0.06) {
+        const minReachY = Math.min(oy, oy + vy * maxTotalFrames);
+        const maxReachY = Math.max(oy, oy + vy * maxTotalFrames);
+        const overlapsNow = boxes.some(b => oy >= b.minY - 2 && oy <= b.maxY + 2);
+        const overlapsEver = boxes.some(b => maxReachY >= b.minY - 2 && minReachY <= b.maxY + 2);
+        if (!overlapsNow && (!overlapsEver || (!hasBottomWall && vy >= -0.02 && oy > maxEnemyBottom + 4))) {
+            return { fate: 'hopeless', reason: 'horizontal_empty_band' };
+        }
+    }
+    if (oy > maxEnemyBottom + 16 && absVyRatio < 0.09 && (!hasBottomWall || vy >= -0.02)) {
+        return { fate: 'hopeless', reason: 'below_enemies_shallow_horizontal' };
+    }
+
+    // 解析分段折返模拟（最多模拟剩余 lifeTime 或 64 次墙反弹）
+    const maxWallSegments = 64;
     let elapsedFrames = 0;
     let wallBounces = 0;
 
@@ -187,8 +202,8 @@ export function evaluateProjectileFate(proj, ctx) {
         else if (hitSide === 'top') { oy = top + 0.05; vy = Math.abs(vy); }
         else if (hitSide === 'bottom') { oy = bottom - 0.05; vy = -Math.abs(vy); }
 
-        // 极端近水平无底墙且在安全空带内来回撞墙（|vy| 极小），提前确认永不触及敌人
-        if (wallBounces >= 10 && Math.abs(vy) < 0.08) {
+        // 极端近水平在安全空带内来回撞墙，提前确认永不触及敌人
+        if (wallBounces >= 5 && Math.abs(vy) / speed < 0.09) {
             const minReachY = Math.min(oy, oy + vy * (maxTotalFrames - elapsedFrames));
             const maxReachY = Math.max(oy, oy + vy * (maxTotalFrames - elapsedFrames));
             const overlapsAny = boxes.some(b => maxReachY >= b.minY && minReachY <= b.maxY);
@@ -198,9 +213,9 @@ export function evaluateProjectileFate(proj, ctx) {
         }
     }
 
-    // 若跑满 48 段墙反弹仍未命中敌人，说明处于超长空弹循环：
-    // 若无底墙且在所有敌人下方或近水平空带 → hopeless；否则加速快进
-    if (elapsedFrames >= maxTotalFrames) {
+    // 若跑满 64 段墙反弹仍未命中敌人，说明处于超长空弹循环：
+    // 若在所有敌人下方空带或耗尽生命时间 → hopeless；否则加速快进
+    if (elapsedFrames >= maxTotalFrames || (oy > maxEnemyBottom + 8 && Math.abs(vy) / speed < 0.14)) {
         return { fate: 'hopeless', reason: 'lifetime_no_hit' };
     }
     return {
