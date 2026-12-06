@@ -20,7 +20,7 @@ import {
 } from '../plinko_fusion.js';
 import { getAttrMeta, buildBulletCardModel } from './bullet_card.js';
 import { getAmmoAppearance } from '../utils/ammo_readability.js';
-import { getAmmoTokenCanvas } from '../pixel/ammo_token.js';
+import { ammoSprite, getAmmoTokenCanvas } from '../pixel/ammo_token.js';
 import { getAttributeIcon, getIcon } from '../pixel/icons.js';
 import { RAMPS } from '../pixel/palette.js';
 import { showToast } from '../entities.js';
@@ -784,7 +784,7 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
                 const shakeX = (Math.random() - 0.5) * 6 * p;
                 const shakeY = (Math.random() - 0.5) * 6 * p;
                 const orbY = funnelY - 4 + (1 - p) * -10;
-                const sprite = ammoSprite(getAmmoAppearance(donorRecipe), 28, -Math.PI / 2);
+                const sprite = getAmmoTokenCanvas(donorRecipe, 28);
                 const scale = 1.25 - p * 0.35;
                 ctx.save();
                 ctx.translate(funnelX + shakeX, orbY + shakeY);

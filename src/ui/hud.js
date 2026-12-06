@@ -1246,8 +1246,11 @@ export const hud_system = {
         };
         const stopLeak = (e) => { e.stopPropagation(); };
         overlay.addEventListener('pointerdown', stopLeak);
+        overlay.addEventListener('pointerup', stopLeak);
         overlay.addEventListener('mousedown', stopLeak);
+        overlay.addEventListener('mouseup', stopLeak);
         overlay.addEventListener('touchstart', stopLeak, { passive: true });
+        overlay.addEventListener('touchend', stopLeak, { passive: true });
         overlay.addEventListener('click', (e) => {
             e.stopPropagation();
             if (e.target === overlay) close(e);
