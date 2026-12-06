@@ -1232,14 +1232,33 @@ export const hud_system = {
             </div>
         `;
 
-        const close = () => overlay.remove();
-        overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
+        let closing = false;
+        const close = (e) => {
+            if (closing) return;
+            closing = true;
+            if (e) {
+                e.preventDefault();
+                e.stopPropagation();
+            }
+            overlay.style.opacity = '0';
+            overlay.style.transition = 'opacity 60ms ease';
+            setTimeout(() => overlay.remove(), 80);
+        };
+        const stopLeak = (e) => { e.stopPropagation(); };
+        overlay.addEventListener('pointerdown', stopLeak);
+        overlay.addEventListener('mousedown', stopLeak);
+        overlay.addEventListener('touchstart', stopLeak, { passive: true });
+        overlay.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (e.target === overlay) close(e);
+        });
         overlay.querySelector('[data-msg-close]')?.addEventListener('click', close);
         overlay.querySelectorAll('[data-msg-pick]').forEach(btn => {
-            btn.addEventListener('click', () => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
                 const [slotStr, skillId] = String(btn.dataset.msgPick || '').split(':');
                 this.combat_selectV10SkillSlot?.(Number(slotStr), skillId);
-                close();
+                close(e);
                 showToast('技能槽已更新');
             });
         });

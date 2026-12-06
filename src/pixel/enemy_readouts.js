@@ -27,12 +27,12 @@ export function drawEnemyReadouts(g, enemy, game, x, y, w, h) {
     const intText = lbl.intPart ?? lbl.text;
     const decText = lbl.decPart || '';
 
-    // [v10.2] 整数部分全尺寸不透明，若存在 1 位小数则以半透明 + 缩小一倍字号贴右侧底对齐渲染
+    // [v10.2] 整数部分全尺寸不透明（5x7 粗描边），若存在 1 位小数则以原生 1:1 清晰小字号（3x5 无粗框，视觉约半大）+ 半透明贴右侧底对齐
     let intCanvas = getPixelTextCanvas(intText, { font: '5x7', color: '#fff1d5', outline: INK });
-    const decCanvas = decText ? getPixelTextCanvas(decText, { font: '3x5', color: '#fff1d5', outline: INK }) : null;
-    const decScale = 0.6;
-    const decW = decCanvas ? Math.max(4, Math.round(decCanvas.width * decScale)) : 0;
-    const decH = decCanvas ? Math.max(3, Math.round(decCanvas.height * decScale)) : 0;
+    const decCanvas = decText ? getPixelTextCanvas(decText, { font: '3x5', color: '#fff1d5', outline: null }) : null;
+    const decShadow = decText ? getPixelTextCanvas(decText, { font: '3x5', color: INK, outline: null }) : null;
+    const decW = decCanvas ? decCanvas.width : 0;
+    const decH = decCanvas ? decCanvas.height : 0;
     if (intCanvas.width + decW > room) {
         intCanvas = getPixelTextCanvas(intText, { font: '3x5', color: '#fff1d5', outline: INK });
     }
@@ -41,9 +41,15 @@ export function drawEnemyReadouts(g, enemy, game, x, y, w, h) {
     const hy = Math.round(y + h - intCanvas.height - 1);
     g.drawImage(intCanvas, hx, hy);
     if (decCanvas && decW > 0) {
+        const dx = hx + intCanvas.width;
+        const dy = hy + intCanvas.height - decH - 1;
         const prevAlpha = g.globalAlpha;
-        g.globalAlpha = prevAlpha * 0.48;
-        g.drawImage(decCanvas, hx + intCanvas.width - 1, hy + intCanvas.height - decH, decW, decH);
+        if (decShadow) {
+            g.globalAlpha = prevAlpha * 0.48;
+            g.drawImage(decShadow, dx + 1, dy + 1);
+        }
+        g.globalAlpha = prevAlpha * 0.54;
+        g.drawImage(decCanvas, dx, dy);
         g.globalAlpha = prevAlpha;
     }
     if (!status.venom) return;

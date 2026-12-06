@@ -20,7 +20,7 @@ import {
 } from '../plinko_fusion.js';
 import { getAttrMeta, buildBulletCardModel } from './bullet_card.js';
 import { getAmmoAppearance } from '../utils/ammo_readability.js';
-import { ammoSprite } from '../pixel/ammo_token.js';
+import { getAmmoTokenCanvas } from '../pixel/ammo_token.js';
 import { getAttributeIcon, getIcon } from '../pixel/icons.js';
 import { RAMPS } from '../pixel/palette.js';
 import { showToast } from '../entities.js';
@@ -64,9 +64,9 @@ function getRecipeSpriteDataUrl(recipe, size = 24) {
         const appearance = getAmmoAppearance(recipe);
         const key = `r|${appearance.kind}|${appearance.accent}|${appearance.tier}|${size}`;
         if (_orbDataUrlCache.has(key)) return _orbDataUrlCache.get(key);
-        const sprite = ammoSprite(appearance, size, -Math.PI / 2);
-        const url = sprite.toDataURL();
-        _orbDataUrlCache.set(key, url);
+        const canvas = getAmmoTokenCanvas(recipe, size);
+        const url = typeof canvas?.toDataURL === 'function' ? canvas.toDataURL() : '';
+        if (url) _orbDataUrlCache.set(key, url);
         return url;
     } catch {
         return '';
