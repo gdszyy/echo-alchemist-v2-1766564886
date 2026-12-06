@@ -8,6 +8,7 @@ import { drawFeed } from './emplacement_metal.js';
 import { readChamberCycle } from './emplacement_reload.js';
 import { mountingRim, drawMountingRim } from './emplacement_rim.js';
 import { openLoadInspection } from '../ui/emplacement_inspection.js';
+import { openBulletAnatomyModal, getFusionTier } from '../ui/bullet_card.js';
 
 const B = RAMPS.brass, S = RAMPS.slate;
 const frameByGame = new WeakMap();
@@ -115,7 +116,8 @@ export function paintEmplacement(g, game, bx, by) {
     const chambered=cycle && cycle.progress<.86 ? (cycle.progress<.24 ? cycle.outgoing : null) : load.current;
     const shown = load.live || chambered;
     const stateLabel = cycle ? '换弹' : load.live ? '飞行' : load.state;
-    const burst = (curW >= 54 && shown?.count > 1) ? `·连${shown.count}` : '';
+    const fusionTier = shown?.raw ? getFusionTier(shown.raw) : 0;
+    const burst = (curW >= 54 && shown?.count > 1) ? `·连${shown.count}` : (fusionTier > 0 ? `★${fusionTier}` : '');
     gaugeLine(g, stateLabel + burst, rightX, currentY - 14, curW, B[6], 10);
     shotGauge(g,nextX,nextY,nextW,load.live ? load.current : waiting,cycle?'送弹':load.current?'无候弹':'空');
     shotGauge(g,rightX,currentY,curW,shown,cycle?'开膛':'空膛');
@@ -150,7 +152,7 @@ export function paintEmplacement(g, game, bx, by) {
         label:`换弹，${canCycle?rotateName:'此刻无法轮换'}。候弹轨：${shotDescription(onRail)}。仓内 ${load.remaining} 枚`,
         action:()=>game.ui_cycleCombatAmmo()});
     hot.push({id:'chamber',x:rightEdge,y:glassTop,w:Math.max(0,end-rightEdge),h:H-glassTop,
-        label:`${stateLabel}，${shotDescription(shown)}。查看炮膛`,action:()=>openLoadInspection(game)});
+        label:`${stateLabel}，${shotDescription(shown)}。查看炮膛`,action:()=>openBulletAnatomyModal(game, 0) || openLoadInspection(game)});
     let runePlate = null;
     if (game.phase === 'combat') {
         const width = Math.min(runeWidth, Math.round(52 * artPerCssX));

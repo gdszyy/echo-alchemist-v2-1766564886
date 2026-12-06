@@ -3,9 +3,20 @@ import { CONFIG } from '../config.js';
 
 export function battleNumber(value) {
     const safe = Math.max(0, Number(value) || 0);
-    if (Number.isInteger(safe)) return { text: String(safe), approximate: false };
-    const rounded = Math.round(safe * 100) / 100;
-    return { text: String(rounded), approximate: Math.abs(safe - rounded) > 1e-8 };
+    if (safe === 0) return { text: '0', intPart: '0', decPart: '', approximate: false };
+    // [v10.2] 血量最多保留 1 位小数，且整数/近似整数不显示小数；活体极小残血下限 0.1
+    const rounded1 = Math.round(safe * 10) / 10;
+    const displayVal = rounded1 <= 0 ? 0.1 : rounded1;
+    const tenths = Math.round(displayVal * 10);
+    const whole = Math.floor(tenths / 10);
+    const frac = tenths % 10;
+    if (frac === 0) {
+        const str = String(whole);
+        return { text: str, intPart: str, decPart: '', approximate: false };
+    }
+    const intPart = String(whole);
+    const decPart = `.${frac}`;
+    return { text: `${intPart}${decPart}`, intPart, decPart, approximate: false };
 }
 
 export function readEnemyVenomPerTurn(enemy, game) {

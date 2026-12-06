@@ -585,13 +585,15 @@ html.art-pixel #shop-category-tabs button:not(.bg-amber-500) {
     writing-mode: horizontal-tb !important;
 }
 
-/* 5. 窄屏下展开 #info-drawer 时停靠在底部 134px 炮台上方，确保不遮挡炮台与技能槽 */
+/* 5. [v10.2] 窄屏下展开 #info-drawer 时改为贴底弹窗抽屉（不再悬空卡在战场正中），展开即专注阅读、点 ✕ 回到完整炮台 */
 body:not(.pc-mode) #info-drawer:not(.translate-y-full) {
-    bottom: 134px !important;
-    height: 40% !important;
-    max-height: 40% !important;
-    border-bottom: 1px solid #475569 !important;
-    box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.55) !important;
+    bottom: 0 !important;
+    height: 50vh !important;
+    max-height: 50vh !important;
+    border-top: 2px solid #b58d46 !important;
+    border-bottom: none !important;
+    box-shadow: 0 -10px 36px rgba(0, 0, 0, 0.78) !important;
+    z-index: 80 !important;
 }
 
 /* ==================== [v9.1] 移动端优先（390x844）触控与排版打磨 ==================== */
@@ -601,51 +603,10 @@ body:not(.pc-mode) #info-drawer:not(.translate-y-full) {
     touch-action: none;
 }
 
-/* 战斗顶部单行章节与首领破绽情报条（严禁拦截瞄准事件） */
-.mobile-chapter-intel {
-    position: absolute;
-    top: 46px;
-    left: 8px;
-    right: 8px;
-    height: 22px;
-    z-index: 35;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 0 10px;
-    border-radius: 999px;
-    background: rgba(9, 13, 26, 0.82);
-    border: 1px solid rgba(251, 191, 36, 0.34);
-    color: #fde68a;
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 0.02em;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    pointer-events: none;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
-}
-
-/* 移动端像素模式下直达伤害分析抽屉的轻量按钮（与右侧连击胶囊对称，不遮挡炮台） */
+/* [v10.2] 顶栏内嵌原生像素情报与统计图标，隐藏旧浮空压战场元素 */
+.mobile-chapter-intel,
 .mobile-damage-stats-btn {
-    position: absolute;
-    top: 72px;
-    left: 8px;
-    width: 30px;
-    height: 30px;
-    z-index: 40;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 8px;
-    background: rgba(15, 23, 42, 0.84);
-    border: 1px solid rgba(148, 163, 184, 0.42);
-    color: #f8fafc;
-    font-size: 14px;
-    line-height: 1;
-    cursor: pointer;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+    display: none !important;
 }
 
 /* 原生子弹合成弹窗：移动端 390px 触控友好与高对比度按钮 */

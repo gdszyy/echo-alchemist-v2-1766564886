@@ -398,22 +398,23 @@ export const hud_system = {
         prevBtn.addEventListener('click', () => this.ui_switchDamageRound(1));
 
         const roundLabel = document.createElement('span');
-        roundLabel.className = 'text-xs font-bold text-amber-400 font-[Cinzel] flex items-center gap-2';
+        roundLabel.className = 'text-xs font-bold text-amber-400 font-[Cinzel] flex items-center gap-2 whitespace-nowrap';
         const isLive = this.currentViewingRound === 0;
         if (isLive) {
             const dot = document.createElement('span');
-            dot.className = 'inline-block w-2 h-2 rounded-full bg-red-500 animate-pulse';
+            dot.className = 'inline-block w-2 h-2 rounded-full bg-red-500 animate-pulse shrink-0';
             dot.title = '实时';
             roundLabel.appendChild(dot);
             const liveText = document.createElement('span');
-            liveText.textContent = `第 ${roundNumber} 回合 · 进行中`;
+            liveText.className = 'whitespace-nowrap';
+            liveText.textContent = `第 ${roundNumber} 回合`;
             roundLabel.appendChild(liveText);
             const dpsBadge = document.createElement('span');
-            dpsBadge.className = 'text-[10px] font-normal text-amber-200 bg-slate-900/60 px-1.5 py-0.5 rounded';
+            dpsBadge.className = 'text-[10px] font-normal text-amber-200 bg-slate-900/60 px-1.5 py-0.5 rounded whitespace-nowrap shrink-0';
             dpsBadge.textContent = `秒伤 ${Math.floor(this._dps || 0).toLocaleString()}`;
             roundLabel.appendChild(dpsBadge);
         } else {
-            roundLabel.textContent = `Round ${roundNumber}`;
+            roundLabel.textContent = `第 ${roundNumber} 回合`;
         }
 
         const nextBtn = document.createElement('button');
@@ -1252,15 +1253,11 @@ export const hud_system = {
      * @description [v10.0] 渲染移动端战斗底部 3 槽可视弹匣条（一键换弹/解剖）+ 3 槽大号主动技能栏。
      */
     ui_renderMobileCombatDock() {
+        // [v10.2] 恢复沉浸式像素炮台 UI（不再用不透明 DOM 底栏遮盖黄铜炮台），仅保留每回合 +1 SP 与 3 槽技能自动就绪兜底
         const dock = document.getElementById('mobile-combat-dock');
-        if (!dock) return;
-        const isMobileCombat = this.phase === 'combat' && !document.body.classList.contains('pc-mode');
-        if (!isMobileCombat) {
-            dock.classList.remove('is-visible');
-            return;
-        }
+        if (dock) dock.classList.remove('is-visible');
+        if (this.phase !== 'combat') return;
 
-        // 兜底保障：无论经由研磨直入 R1 还是回合结算进入 R2+，每回合均保底到账 +1 SP 与 3 槽技能
         const roundNow = this.round || 1;
         if (this._lastSpGrantRound !== roundNow) {
             this._lastSpGrantRound = roundNow;
@@ -1272,113 +1269,16 @@ export const hud_system = {
                 this.combat_recomputeActiveSkills({ allowEditorPopup: false });
             }
         }
-
-        dock.classList.add('is-visible');
-        const queue = Array.isArray(this.ammoQueue) ? this.ammoQueue : [];
-        const firing = (this.projectiles?.length > 0) || (this.burstQueue?.length > 0) || !!this.isEnemyTurn;
-
-        // Row 1: 3 槽可视弹匣条 + 符文台按钮
-        const slotsHtml = [0, 1, 2].map(idx => {
-            const recipe = queue[idx] || null;
-            return renderBulletCardHtml(recipe, {
-                index: idx,
-                role: idx === 0 ? 'chamber' : 'reserve',
-                badgeText: idx === 0 ? '主膛' : (recipe ? '换弹' : ''),
-                compact: true,
-                disabled: !recipe || (idx > 0 && firing),
-                dataAttrs: `data-mcd-ammo="${idx}"`,
-            });
-        }).join('');
-
-        // Row 2: SP 整数充能箱 + 3 槽大号技能按钮 + 技能说明键
-        const sp = Math.max(0, Math.floor(this.skillPoints || 0));
-        const spCap = Math.max(sp, CONFIG?.gameplay?.maxSkillPoints || 3);
-        const chargePct = sp >= spCap ? 100 : Math.round(Math.max(0, Math.min(1, this.skillChargeActualValue || 0)) * 100);
-        const gemsHtml = Array.from({ length: Math.min(spCap, 4) }, (_, i) =>
-            `<span class="mcd-sp-gem ${i < sp ? 'is-full' : ''}"></span>`
-        ).join('');
-
-        const usableTurn = this.phase === 'combat' && !this.isEnemyTurn && !this.isPaused;
-        const skills = (this.activeSkills || []).slice(0, 3);
-        const skillsHtml = [0, 1, 2].map(i => {
-            const sk = skills[i];
-            if (!sk) {
-                return `<button type="button" class="mcd-skill-btn" disabled><span class="mcd-skill-top">空槽</span></button>`;
-            }
-            const cost = Math.max(0, Number(sk.cost) || 1);
-            const ready = usableTurn && sp >= cost;
-            const shortName = sk.shortName || String(sk.name || '技').slice(0, 2);
-            return `<button type="button" class="mcd-skill-btn ${ready ? 'is-ready' : ''}"
-                style="--skill-color:${sk.color || '#fbbf24'};"
-                data-mcd-skill="${i}" ${ready ? '' : 'disabled aria-disabled="true"'}
-                title="${sk.name}（${cost} SP）：${sk.desc || ''}">
-                <span class="mcd-skill-top"><span>${sk.icon || '⚡'}</span><span>${shortName}</span></span>
-                <span class="mcd-skill-cost">${cost} SP</span>
-            </button>`;
-        }).join('');
-
-        dock.innerHTML = `
-            <div class="mcd-row mcd-mag-strip">
-                ${slotsHtml}
-                <button type="button" class="mcd-rune-pill" data-mcd-rune title="打开炼金台配置符文">
-                    <span style="font-size:15px;line-height:1;">🔮</span>
-                    <span>符文</span>
-                </button>
-            </div>
-            <div class="mcd-row mcd-skill-row">
-                <div class="mcd-sp-box" title="技能点 ${sp}/${spCap}，下一点充能 ${chargePct}%">
-                    <div class="mcd-sp-label"><span>SP</span><span>${sp}/${spCap}</span></div>
-                    <div class="mcd-sp-gems">${gemsHtml}</div>
-                    <div class="mcd-sp-bar"><div class="mcd-sp-bar-fill" style="width:${chargePct}%;"></div></div>
-                </div>
-                ${skillsHtml}
-                <button type="button" class="mcd-skill-info-btn" data-mcd-skill-info aria-label="技能说明与切换" title="技能说明与流派切换">ⓘ</button>
-            </div>
-        `;
-
-        dock.querySelectorAll('[data-mcd-ammo]').forEach(btn => {
-            btn.addEventListener('click', (e) => {
-                e.stopPropagation();
-                const idx = Number(btn.dataset.mcdAmmo);
-                if (idx === 0) openBulletAnatomyModal(this, 0);
-                else this.ui_swapAmmoToChamber(idx);
-            });
-        });
-        dock.querySelector('[data-mcd-rune]')?.addEventListener('click', (e) => {
-            e.stopPropagation();
-            openCombatRunes(this, e);
-        });
-        dock.querySelectorAll('[data-mcd-skill]').forEach(btn => {
-            btn.addEventListener('click', (e) => {
-                e.stopPropagation();
-                const sk = skills[Number(btn.dataset.mcdSkill)];
-                if (sk) this.combat_activateSkill(sk);
-            });
-        });
-        dock.querySelector('[data-mcd-skill-info]')?.addEventListener('click', (e) => {
-            e.stopPropagation();
-            this.ui_openMobileSkillGuide();
-        });
     },
 
     /**
      * @method ui_updateChapterIntel
-     * @description [v9.1] 刷新移动端战斗顶部的单行章节与首领破绽情报条。
+     * @description [v10.2] 首领与回合情报已直接内嵌原生像素顶栏（drawTopBar），此处保持隐藏避免压住首行敌人。
      */
     ui_updateChapterIntel() {
         this.ui_renderMobileCombatDock();
         const el = document.getElementById('mobile-chapter-intel');
-        if (!el) return;
-        if (this.phase !== 'combat' || typeof this.sys_getUpcomingBossIntel !== 'function') {
-            el.style.display = 'none';
-            return;
-        }
-        const intel = this.sys_getUpcomingBossIntel();
-        const bossPart = intel.isBossActive || intel.roundsUntilBoss <= 0
-            ? `⚠️ ${intel.bossName} 压阵`
-            : `${intel.roundsUntilBoss}回合后 ${intel.bossName}`;
-        el.textContent = `第${intel.chapter}章 R${intel.round}/${intel.targetRounds} · ${bossPart} · 破绽:${intel.vulnLabel}`;
-        el.style.display = 'flex';
+        if (el) el.style.display = 'none';
     },
 
     ui_updateAmmoUI() {

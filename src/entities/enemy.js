@@ -9899,9 +9899,17 @@ class Enemy {
         const iconSize = isBoss ? 18 : (defItems.length >= 3 ? 14 : 16);
         const iconCountGap = 1; // 图标与其数值之间的间隙
         const unitGap = 4;      // 防御单元之间 / 防御单元与血量之间的间隙
-        const hpStr = String(Math.ceil(this.displayHp));
+        // [v10.2] 血量最多 1 位小数，且小数部分半透明 + 字号缩小一倍
+        const rawHp = Math.max(0, Number(this.displayHp) || 0);
+        const rounded1 = Math.round(rawHp * 10) / 10;
+        const dispVal = rawHp > 0 && rounded1 <= 0 ? 0.1 : rounded1;
+        const tenths = Math.round(dispVal * 10);
+        const hpIntStr = String(Math.floor(tenths / 10));
+        const hpDecStr = (tenths % 10) > 0 ? `.${tenths % 10}` : '';
+        const hpStr = `${hpIntStr}${hpDecStr}`;
         const countFont = isBoss ? 'bold 12px sans-serif' : (defItems.length >= 3 ? 'bold 10px sans-serif' : 'bold 11px sans-serif');
         const hpFont = 'bold 14px sans-serif';
+        const hpDecFont = 'bold 8px sans-serif';
         const midY = -h / 2 + 10;
 
         // @perf-impact: 常驻 HUD —— 仅 drawImage + strokeText/fillText（最多 4 图标 + 文本），
@@ -9965,8 +9973,18 @@ class Enemy {
         ctx.lineWidth = 3;
         ctx.strokeStyle = 'rgba(2, 6, 23, 0.85)';
         ctx.fillStyle = (this.displayHp > this.hp + 1) ? '#fca5a5' : '#ffffff';
-        ctx.strokeText(hpStr, cx, midY + 0.5);
-        ctx.fillText(hpStr, cx, midY + 0.5);
+        ctx.strokeText(hpIntStr, cx, midY + 0.5);
+        ctx.fillText(hpIntStr, cx, midY + 0.5);
+        if (hpDecStr) {
+            const intW = ctx.measureText(hpIntStr).width;
+            ctx.save();
+            ctx.globalAlpha *= 0.48;
+            ctx.font = hpDecFont;
+            ctx.lineWidth = 2;
+            ctx.strokeText(hpDecStr, cx + intW, midY + 2.5);
+            ctx.fillText(hpDecStr, cx + intW, midY + 2.5);
+            ctx.restore();
+        }
 
         ctx.restore();
     }

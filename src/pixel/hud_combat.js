@@ -17,6 +17,7 @@ import { getPixelTextCanvas, measurePixelText } from './pixel_font.js';
 import { stonePanel, insetWell, brassButton, bar, img, label, rect } from './hud_kit.js';
 import { syncHotspots } from './hud_hotspots.js';
 import { PIXEL_FONT_FAMILY } from '../render/pixel_canvas.js';
+import { showToast } from '../utils/math_utils.js';
 
 /** 顶栏高度（CSS 像素）。sys_resize 用它计算战斗网格顶部，二者必须一致。 */
 export const PIXEL_HUD_TOP_CSS = 24;
@@ -117,27 +118,38 @@ function drawTopBar(game, g, W, topH, hot) {
         combat ? Math.max(0, Math.floor((topH - (digits === '3x5' ? 7 : 9)) / 2)) : cy + 1,
         color, { font: digits });
     let x = 4;
-    // 回合
-    x += text('回合', x, UI.textSub);
-    x += 2;
-    x += amount(game.round || 1, x, UI.textGold);
-    x += 6;
-    // 首领倒计时
+    // 回合（v10.2：直接内嵌于原生顶栏，如 R2/20，不占战场空间）
+    x += text(`R${game.round || 1}/20`, x, UI.textGold);
+    x += 5;
+    // 首领倒计时 + 破绽属性微型像素图标（零文字压敌人）
     const th = bossThreat(game);
+    const intel = typeof game.sys_getUpcomingBossIntel === 'function' ? game.sys_getUpcomingBossIntel() : null;
     if (th) {
         const danger = th.state !== 'countdown';
         const x0 = x;
         icon(getIcon('crown', danger ? 'blood' : 'brass'), x);
         x += 10;
         if (th.state === 'active') {
-            x += text(th.text, x, RAMPS.blood[5]) + 3;
+            x += text(th.text, x, RAMPS.blood[5]) + 2;
         } else {
             const nw = amount(th.turns, x, danger ? RAMPS.blood[5] : UI.textMain);
-            x += nw + 1;
-            x += text('回合', x, UI.textDim);
+            x += nw + 2;
         }
-        hot.push({ id: 'boss', x: x0, y: 0, w: x - x0, h: topH, label: th.state === 'active' ? `首领交战中，${th.text}，生命 ${th.hp}/${th.maxHp}` : `${th.turns} 回合后首领登场`, info: true });
-        x += 6;
+        // 在皇冠旁并排显示 2 个首领破绽属性的像素图标（如穿刺箭 + 火焰）
+        const vulnAttrs = Array.isArray(intel?.vulnAttrs) ? intel.vulnAttrs.slice(0, 2) : [];
+        for (const attrKey of vulnAttrs) {
+            const sp = getAttributeIcon(attrKey);
+            if (sp) { icon(sp, x); x += 9; }
+        }
+        const bossHint = intel
+            ? `${intel.roundsUntilBoss <= 0 ? '首领压阵' : `${intel.roundsUntilBoss}回合后首领`}：${intel.bossName} · 破绽：${intel.vulnLabel}`
+            : (th.state === 'active' ? `首领交战中，${th.text}` : `${th.turns} 回合后首领登场`);
+        hot.push({
+            id: 'boss', x: x0, y: 0, w: Math.max(18, x - x0), h: topH,
+            label: bossHint,
+            action: () => { showToast(`👑 ${bossHint}`); },
+        });
+        x += 4;
     }
     // 右侧：暂停、倍速、屏障、碎片
     let rx = W - 2;
@@ -174,6 +186,19 @@ function drawTopBar(game, g, W, topH, hot) {
     rx -= 11;
     icon(getIcon('shard', 'fire'), rx);
     hot.push({ id: 'frags', x: rx, y: 0, w: fTw + 11, h: topH, label: `局内碎片 ${frags}（仅本局，在商人处使用）`, info: true });
+    // [v10.2] 伤害分析原生像素按钮内嵌至顶栏右侧（取代压战场的浮空 DOM 按钮）
+    if (combat) {
+        rx -= 4;
+        const chartW = Math.max(14, bh);
+        rx -= chartW;
+        const cc = brassButton(g, rx, 2, chartW, bh, 'normal');
+        img(g, getIcon('chart', 'cyan', { outline: false }), cc.x + ((cc.w - 7) >> 1), cc.y + ((cc.h - 7) >> 1));
+        hot.push({
+            id: 'stats', x: rx, y: 0, w: chartW, h: topH,
+            label: '伤害分析与敌人状态',
+            action: () => game.ui_toggleDamagePanel?.(),
+        });
+    }
 
     const shop = game.sys_getRunShopScheduleState?.();
     if (!shop || shop.hidden) return;
@@ -234,10 +259,25 @@ function skillRamp(color) {
     return 'cyan';
 }
 
+function skillIconName(skill) {
+    const id = String(skill?.id || '');
+    if (id.includes('overload')) return 'bolt';
+    if (id.includes('pyro') || id.includes('meltdown') || id.includes('flame')) return 'flame';
+    if (id.includes('cryo') || id.includes('frost')) return 'snow';
+    if (id.includes('lightning') || id.includes('thunder') || id.includes('static')) return 'bolt';
+    if (id.includes('volley') || id.includes('pierce') || id.includes('blade')) return 'arrow';
+    if (id.includes('echo') || id.includes('kinetic')) return 'bounce';
+    if (id.includes('venom')) return 'drop';
+    if (id.includes('aegis') || id.includes('shield')) return 'shield';
+    if (id.includes('gravity')) return 'rings';
+    if (id.includes('prismatic')) return 'star';
+    return 'burst';
+}
+
 function drawSkillPanel(game, g, x, y, w, h, hot) {
     stonePanel(g, x, y, w, h);
     const sp = Math.max(0, game.skillPoints | 0);
-    const cap = Math.max(sp, CONFIG.gameplay.maxSkillPoints || 0, 1);
+    const cap = Math.max(sp, CONFIG.gameplay.maxSkillPoints || 3, 1);
     let cy = y + 3;
     label(g, 'SP', x + 4, cy - 1, RAMPS.cyan[4]);
     // SP 晶（显示容量）
@@ -250,63 +290,61 @@ function drawSkillPanel(game, g, x, y, w, h, hot) {
     if (cap > showCap) num(g, `${sp}/${cap}`, x + w - 4, cy + 2, UI.textSub, { font: '3x5', align: 'right' });
     hot.push({ id: 'sp', x: x + 2, y: cy, w: w - 4, h: 10, label: `技能点 ${sp}/${cap}`, info: true });
     cy += 11;
-    // 下一点 SP 充能
+    // 下一点 SP 永久充能条（v10.0 零衰减）
     const full = sp >= cap;
     const charge = full ? 1 : Math.max(0, Math.min(1, game.skillChargeActualValue || 0));
-    const temp = full ? 0 : Math.max(0, Math.min(1 - charge, game.skillChargeTempValue || 0));
-    bar(g, x + 4, cy, w - 8, 4, charge, full ? 'brass' : 'cyan', { secondary: temp });
-    hot.push({ id: 'charge', x: x + 4, y: cy - 1, w: w - 8, h: 6, label: full ? 'SP 已满' : `下一点 SP 充能 ${Math.round(charge * 100)}%`, info: true });
+    bar(g, x + 4, cy, w - 8, 4, charge, full ? 'brass' : 'cyan');
+    hot.push({ id: 'charge', x: x + 4, y: cy - 1, w: w - 8, h: 6, label: full ? 'SP 已满' : `下一点 SP 永久充能 ${Math.round(charge * 100)}%`, info: true });
     cy += 7;
-    // 技能键
-    const skills = Array.isArray(game.activeSkills) ? game.activeSkills : [];
-    const potionUnlocked = !!(game.potionAlchemyUnlocked || (game.ownedRelics || []).includes('relic_sage_apothecary'));
-    const slots = potionUnlocked ? 3 : 4;
-    const target = touchTarget(game);
-    const columns = target && (w - 8) < 4 * (target + 2) ? 2 : 4;
-    const rows = 4 / columns;
-    const bs = Math.max(1, Math.min(Math.max(22, target), Math.floor((w - 8) / columns) - 2,
-        Math.floor((y + h - cy - 2) / rows) - 2));
-    const slotAt = i => [x + 4 + (i % columns) * (bs + 2), cy + Math.floor(i / columns) * (bs + 2)];
+    // [v10.2] 沉浸式像素石板 2×2 布局：3 个 V10 联动主动技（带专属像素图标 + 费用点）+ 第 4 格「技能说明与流派切换」
+    const skills = Array.isArray(game.activeSkills) ? game.activeSkills.slice(0, 3) : [];
+    const columns = 2;
+    const rows = 2;
+    const bs = Math.max(16, Math.min(Math.floor((w - 8) / columns) - 2, Math.floor((y + h - cy - 2) / rows) - 2));
+    const gridW = columns * bs + (columns - 1) * 2;
+    const startX = x + Math.max(3, Math.floor((w - gridW) / 2));
+    const slotAt = i => [startX + (i % columns) * (bs + 2), cy + Math.floor(i / columns) * (bs + 2)];
     const usableTurn = game.phase === 'combat' && !game.isEnemyTurn;
-    skills.slice(0, slots).forEach((skill, i) => {
+
+    for (let i = 0; i < 3; i++) {
         const [bx, by] = slotAt(i);
-        const cost = Math.max(0, Number(skill.cost) || 0);
+        const skill = skills[i];
+        if (!skill) {
+            insetWell(g, bx, by, bs, bs);
+            continue;
+        }
+        const cost = Math.max(0, Number(skill.cost) || 1);
         const ok = usableTurn && sp >= cost;
-        const c = brassButton(g, bx, by, bs, bs, ok ? 'normal' : 'disabled');
+        const c = brassButton(g, bx, by, bs, bs, ok ? 'active' : 'disabled');
         const ramp = skillRamp(skill.color);
-        const glyph = String(skill.name || '?').slice(0, 1);
-        label(g, glyph, c.x + (c.w >> 1), c.y + ((c.h - 12) >> 1) - 1, ok ? RAMPS[ramp][RAMPS[ramp].length - 1] : UI.textDim, { align: 'center' });
-        // 消耗晶（底边）
-        for (let k = 0; k < Math.min(cost, 5); k++) {
-            const px = c.x + 1 + k * 3;
-            rect(g, px, c.y + c.h - 3, 2, 2, k < sp ? RAMPS.cyan[5] : S[3]);
+        const ic = getIcon(skillIconName(skill), ok ? ramp : 'slate', { dim: !ok });
+        img(g, ic, c.x + ((c.w - ic.width) >> 1), c.y + Math.max(1, ((c.h - ic.height - 4) >> 1)));
+        // 底部清晰 SP 消耗点
+        const dotCount = Math.min(cost, 4);
+        const dotsW = dotCount * 3 - 1;
+        const dotX0 = c.x + ((c.w - dotsW) >> 1);
+        for (let k = 0; k < dotCount; k++) {
+            rect(g, dotX0 + k * 3, c.y + c.h - 3, 2, 2, ok ? RAMPS.cyan[5] : S[3]);
         }
         const reason = ok ? '' : (game.isEnemyTurn ? '敌方行动中' : (sp < cost ? 'SP不足' : '仅战斗可用'));
-        hot.push({ id: `skill${i}`, x: bx, y: by, w: bs, h: bs, label: `${skill.name}，消耗 ${cost} SP${reason ? `，不可用：${reason}` : ''}。${skill.desc || ''}`, disabled: !ok, action: () => game.combat_activateSkill(skill) });
+        hot.push({
+            id: `skill${i}`, x: bx, y: by, w: bs, h: bs,
+            label: `${skill.name}（${cost} SP）${reason ? `，不可用：${reason}` : ''}。${skill.desc || ''}`,
+            disabled: !ok,
+            action: () => game.combat_activateSkill(skill),
+        });
+    }
+
+    // 第 4 格：技能图鉴 / 流派奥义切换（像素问号/齿轮图标）
+    const [gx4, gy4] = slotAt(3);
+    const c4 = brassButton(g, gx4, gy4, bs, bs, 'normal');
+    const qIcon = getIcon('question', 'brass');
+    img(g, qIcon, c4.x + ((c4.w - qIcon.width) >> 1), c4.y + ((c4.h - qIcon.height) >> 1));
+    hot.push({
+        id: 'skillguide', x: gx4, y: gy4, w: bs, h: bs,
+        label: '技能说明与流派奥义切换',
+        action: () => game.ui_openMobileSkillGuide?.(),
     });
-    const skillEditor = typeof document !== 'undefined' && document.getElementById('skill-editor-open-btn');
-    for (let i = skills.length; i < slots; i++) {
-        const [bx, by] = slotAt(i);
-        if (i === skills.length && skillEditor && skillEditor.style.display !== 'none') {
-            brassButton(g, bx, by, bs, bs, 'normal');
-            img(g, getIcon('gear', 'brass'), bx + ((bs - 9) >> 1), by + ((bs - 9) >> 1));
-            hot.push({ id: 'skilledit', x: bx, y: by, w: bs, h: bs,
-                label: '技能装配', target: '#skill-editor-open-btn' });
-        } else {
-            insetWell(g, bx, by, bs, bs);
-        }
-    }
-    if (potionUnlocked) {
-        const [bx, by] = slotAt(slots);
-        const pot = game.preparedPotionSpell;
-        const charges = Math.max(0, Number(pot?.charges) || 0);
-        const maxCharges = Math.max(charges, Number(pot?.maxCharges) || 0);
-        const ok = usableTurn && !!pot && charges > 0;
-        const c = brassButton(g, bx, by, bs, bs, ok ? 'normal' : 'disabled');
-        img(g, getIcon('flask', ok ? 'rose' : 'slate', { dim: !ok }), c.x + ((c.w - 9) >> 1), c.y + 1);
-        num(g, maxCharges ? `${charges}/${maxCharges}` : '0', c.x + (c.w >> 1), c.y + c.h - 6, UI.textMain, { font: '3x5', align: 'center' });
-        hot.push({ id: 'potion', x: bx, y: by, w: bs, h: bs, label: pot ? `药剂，剩余 ${charges}/${maxCharges} 装药` : '药剂槽为空', disabled: !ok, action: () => game.combat_activatePotionSpell && game.combat_activatePotionSpell() });
-    }
 }
 
 // ─── 研磨底部：三颗弹珠各自的收集结果 ─────────────────────────

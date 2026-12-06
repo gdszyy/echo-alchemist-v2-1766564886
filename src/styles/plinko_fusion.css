@@ -332,37 +332,167 @@ html.art-pixel.px-kit-ready #plinko-fusion-overlay button:not(.px-hotspot):not(.
 }
 .pf-mini-btn:disabled { opacity: 0.4; cursor: not-allowed; }
 
-/* 顶部选弹区（3 枚可视化弹药卡） */
-.pf-picker-grid {
+/* [v10.2] 顶部双炼金炉膛（主弹 ⟵+ 副弹）与原生弹珠选弹条 */
+.pf-altar-row {
     flex: 0 0 auto;
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: 1fr 34px 1fr;
     gap: 6px;
+    align-items: stretch;
 }
-
-/* 副弹拆解属性珠预览条 */
-.pf-dissolve-bar {
-    flex: 0 0 auto;
+.pf-socket {
     display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 5px;
-    padding: 6px 8px;
-    border-radius: 9px;
-    background: rgba(15, 23, 42, 0.85);
-    border: 1px solid rgba(232, 121, 249, 0.30);
-    font-size: 11px;
-    color: #e2e8f0;
+    flex-direction: column;
+    gap: 4px;
+    padding: 6px 7px;
+    border-radius: 10px !important;
+    border: 1.5px solid rgba(148, 163, 184, 0.35) !important;
+    background: rgba(15, 23, 42, 0.92) !important;
+    color: #f8fafc !important;
+    text-align: left;
+    cursor: pointer;
+    transition: transform 0.14s ease, box-shadow 0.16s ease, border-color 0.16s ease;
 }
-.pf-dissolve-label { color: #f0abfc; font-weight: 800; white-space: nowrap; }
-.pf-marble-chip {
+.pf-socket-main {
+    border-color: rgba(251, 191, 36, 0.72) !important;
+    background: linear-gradient(165deg, rgba(48, 35, 12, 0.94), rgba(14, 20, 36, 0.98)) !important;
+}
+.pf-socket-donor {
+    border-color: rgba(232, 121, 249, 0.68) !important;
+    background: linear-gradient(165deg, rgba(46, 16, 56, 0.92), rgba(14, 18, 34, 0.98)) !important;
+}
+.pf-socket.is-focused {
+    box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.32), 0 0 16px rgba(251, 191, 36, 0.28);
+}
+.pf-socket.is-pulsing {
+    animation: pfSocketPulse 0.28s ease-out;
+}
+.pf-socket.is-forged {
+    border-color: #fde047 !important;
+    box-shadow: 0 0 20px rgba(251, 191, 36, 0.48);
+}
+.pf-socket.is-consumed {
+    opacity: 0.72;
+    border-style: dashed !important;
+}
+@keyframes pfSocketPulse {
+    0% { transform: scale(1); }
+    45% { transform: scale(1.05); box-shadow: 0 0 22px rgba(251, 191, 36, 0.7); }
+    100% { transform: scale(1); }
+}
+.pf-socket-tag {
+    font-size: 9.5px;
+    font-weight: 800;
+    padding: 1px 5px;
+    border-radius: 4px;
+    width: fit-content;
+}
+.pf-tag-main { background: rgba(251, 191, 36, 0.24); color: #fde68a; }
+.pf-tag-donor { background: rgba(232, 121, 249, 0.24); color: #f5d0fe; }
+.pf-socket-body { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.pf-sprite-orb {
+    width: 28px;
+    height: 28px;
+    image-rendering: pixelated;
+    flex: 0 0 auto;
+    filter: drop-shadow(0 0 5px rgba(251, 191, 36, 0.35));
+}
+.pf-sprite-orb.is-ghost { opacity: 0.42; filter: grayscale(0.6); }
+.pf-socket-info { flex: 1 1 auto; min-width: 0; }
+.pf-socket-name { font-size: 11.5px; font-weight: 800; color: #f8fafc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pf-socket-dmg { font-size: 10.5px; font-weight: 800; color: #fef08a; margin-top: 1px; }
+.pf-socket-attrs { display: flex; flex-wrap: wrap; gap: 3px; }
+.pf-mini-attr {
     display: inline-flex;
     align-items: center;
     gap: 2px;
-    padding: 1px 6px;
-    border-radius: 999px;
+    font-size: 10px;
+    font-weight: 800;
+    padding: 1px 4px;
+    border-radius: 5px;
     border: 1px solid;
+}
+.pf-micro-orb {
+    width: 13px;
+    height: 13px;
+    image-rendering: pixelated;
+    vertical-align: middle;
+}
+
+.pf-altar-mid {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+}
+.pf-flow-arrow { font-size: 15px; font-weight: 900; color: #fbbf24; line-height: 1; }
+html.art-pixel.px-kit-ready #plinko-fusion-overlay button.pf-swap-circle:not(.px-hotspot):not(.tab-btn):not(.relic-card),
+.pf-swap-circle {
+    width: 30px;
+    height: 30px;
+    border-radius: 50% !important;
+    border: 1px solid rgba(148, 163, 184, 0.5) !important;
+    background: #1e293b !important;
+    color: #f8fafc !important;
+    font-size: 13px;
+    font-weight: 800;
+    cursor: pointer;
+    padding: 0;
+}
+
+.pf-tray-bar {
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 6px 7px;
+    border-radius: 9px;
+    background: rgba(15, 23, 42, 0.86);
+    border: 1px solid rgba(148, 163, 184, 0.24);
+}
+.pf-mag-strip {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 5px;
+}
+html.art-pixel.px-kit-ready #plinko-fusion-overlay button.pf-mag-chip:not(.px-hotspot):not(.tab-btn):not(.relic-card),
+.pf-mag-chip {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-height: 32px;
+    padding: 3px 6px;
+    border-radius: 7px !important;
+    border: 1px solid rgba(100, 116, 139, 0.45) !important;
+    background: rgba(15, 23, 42, 0.92) !important;
+    color: #cbd5e1 !important;
     font-size: 10.5px;
+    cursor: pointer;
+}
+.pf-mag-chip.is-main {
+    border-color: #fbbf24 !important;
+    background: rgba(66, 46, 14, 0.85) !important;
+    color: #fef3c7 !important;
+}
+.pf-mag-chip.is-donor {
+    border-color: #e879f9 !important;
+    background: rgba(58, 18, 72, 0.85) !important;
+    color: #f5d0fe !important;
+}
+.pf-mag-sprite { width: 18px; height: 18px; image-rendering: pixelated; flex: 0 0 auto; }
+.pf-mag-meta { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pf-orb-strip {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.pf-orb-count {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    font-size: 11px;
     font-weight: 800;
 }
 
