@@ -3630,6 +3630,9 @@ export const game_system = {
             || document.getElementById('normal-workshop-dispatch-overlay')
             || document.getElementById('mobile-skill-guide-overlay')
             || document.getElementById('bullet-anatomy-overlay')
+            || document.getElementById('gacha-draw-overlay')
+            || document.getElementById('bullet-showcase-overlay')
+            || document.getElementById('ammo-vault-overlay')
         );
         const wsStatus = this.workshopState?.status;
         const inActivePegboard = this.phase === 'gathering'

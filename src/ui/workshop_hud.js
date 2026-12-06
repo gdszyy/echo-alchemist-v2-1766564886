@@ -13,6 +13,8 @@ import { workshop_regrind_hud } from './workshop_regrind_hud.js';
 import { workshop_presentation_system } from './workshop_presentation.js';
 import { workshop_trial_system } from './workshop_trial.js';
 import { closeAmmoFusion } from './ammo_fusion.js';
+import { rollRelicGatedMarbles, openGachaDrawCeremony } from './gacha_ceremony.js';
+import { openBulletShowcaseCeremony } from './bullet_showcase.js';
 import {
     WORKSHOP_MARBLE_COUNT,
     workshopBuildActiveState,
@@ -214,6 +216,17 @@ export const workshop_system = {
         const canDefer = options.boundary === true
             && (chargedRecipes.length > 0 || this._workshopBattleReturn?.ammo?.length > 0);
         const status = options.status || (canDefer ? 'choice' : 'ready');
+
+        // [v11.0-M4] 遗物解锁弹珠池 + 2.5% 未解锁奇迹出货：为本轮新弹珠包生成抽取结果并触发扭蛋机演出
+        let gachaDrawn = null;
+        if (!this._isTutorialRun && !options.restored && !options.skipGacha) {
+            gachaDrawn = rollRelicGatedMarbles(this, Math.max(1, pack.marbleTypes?.length || WORKSHOP_MARBLE_COUNT));
+            pack = {
+                ...pack,
+                marbleTypes: gachaDrawn.map(d => d.type),
+            };
+        }
+
         this.workshopState = workshopBuildActiveState(pack, {
             width: this.width || 400,
             status,
@@ -245,6 +258,9 @@ export const workshop_system = {
         this.workshop_renderHud();
         this.workshop_syncEditorAvailability();
         if (typeof this.sys_saveRunState === 'function') this.sys_saveRunState();
+        if (gachaDrawn && gachaDrawn.length > 0) {
+            openGachaDrawCeremony(this, gachaDrawn);
+        }
         return true;
     },
 
@@ -446,6 +462,14 @@ export const workshop_system = {
             recipes,
         });
         if (typeof this.sys_saveRunState === 'function') this.sys_saveRunState();
+        // [v11.0-M4] 子弹炼成高张力实弹预演演出（左下角铭牌 + 主画面实弹试射靶场）
+        if (!this._isTutorialRun && !state.regrind && recipes.length > 0) {
+            const label = state.chargedRecipes?.length > 0 ? '⚔️ 对比并装填' : '⚔️ 装填并出战';
+            openBulletShowcaseCeremony(this, recipes, {
+                primaryActionLabel: label,
+                onPrimaryAction: () => this.workshop_confirmEmplace(),
+            });
+        }
         return true;
     },
 

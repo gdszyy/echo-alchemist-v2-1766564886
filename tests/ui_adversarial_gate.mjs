@@ -224,6 +224,19 @@ function check(gate, name, condition, detail = '') {
             && launcherJs.includes('drawCompositeAmmo'),
         'M3 复合视觉规范未完整接入'
     );
+    const gachaJs = readText('src/ui/gacha_ceremony.js');
+    const showcaseJs = readText('src/ui/bullet_showcase.js');
+    const workshopHudJs = readText('src/ui/workshop_hud.js');
+    check(
+        'G8',
+        'M4 遗物解锁扭蛋机三选一（2.5%奇迹出货+向下运镜）与炼成实弹预演已接入',
+        gachaJs.includes('MIRACLE_UNLOCK_CHANCE = 0.025')
+            && gachaJs.includes('is-panning-down')
+            && showcaseJs.includes('openBulletShowcaseCeremony')
+            && workshopHudJs.includes('openGachaDrawCeremony')
+            && workshopHudJs.includes('openBulletShowcaseCeremony'),
+        'M4 扭蛋演出或炼成实弹预演未完整接入'
+    );
 }
 
 // ── G8: index.html 与 sw.js 缓存版本号同步 ──

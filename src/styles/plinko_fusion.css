@@ -848,6 +848,232 @@ html.art-pixel.px-kit-ready #ammo-vault-overlay button:not(.px-hotspot):not(.tab
     line-height: 1.5;
 }
 
+/* [v11.0-M4] 扭蛋弹珠机三选一抽奖演出 + 向下运镜转场 + 炼成实弹预演（严格适配 375×667） */
+#gacha-draw-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 10040;
+    background: radial-gradient(circle at 50% 34%, #182746 0%, #070d1d 68%, #03060f 100%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Microsoft YaHei', system-ui, sans-serif;
+    color: #f8fafc;
+    transition: transform 0.40s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.38s ease;
+}
+#gacha-draw-overlay.is-panning-down {
+    transform: translateY(-100%);
+    opacity: 0.25;
+}
+html.art-pixel.px-kit-ready #gacha-draw-overlay button:not(.px-hotspot):not(.tab-btn):not(.relic-card),
+#gacha-draw-overlay button,
+html.art-pixel.px-kit-ready #bullet-showcase-overlay button:not(.px-hotspot):not(.tab-btn):not(.relic-card),
+#bullet-showcase-overlay button {
+    border-image: none !important;
+    background-image: none !important;
+}
+.gacha-shell {
+    width: min(420px, 100vw);
+    height: 100%;
+    max-height: 100dvh;
+    padding: 10px 12px calc(12px + env(safe-area-inset-bottom, 0px));
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    overflow: hidden;
+}
+.gacha-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex: 0 0 auto;
+}
+.gacha-subtitle {
+    flex: 0 0 auto;
+    font-size: 11.5px;
+    color: #cbd5e1;
+    text-align: center;
+    font-weight: 700;
+}
+.gacha-stage {
+    flex: 1 1 0;
+    min-height: 170px;
+    border-radius: 14px;
+    border: 1.5px solid rgba(251, 191, 36, 0.38);
+    background: radial-gradient(circle at 50% 44%, rgba(30, 58, 95, 0.45), rgba(4, 8, 18, 0.94));
+    overflow: hidden;
+    cursor: pointer;
+}
+#gacha-machine-canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+}
+.gacha-reveal-row {
+    flex: 0 0 auto;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+}
+.gacha-pedestal {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    padding: 8px 4px;
+    border-radius: 10px;
+    background: rgba(15, 23, 42, 0.9);
+    border: 1.5px solid rgba(148, 163, 184, 0.3);
+    transition: transform 0.24s ease, border-color 0.24s ease, box-shadow 0.24s ease;
+}
+.gacha-pedestal.is-revealed {
+    border-color: rgba(52, 211, 153, 0.65);
+    transform: translateY(-2px);
+}
+.gacha-pedestal.is-miracle {
+    border-color: #fde047;
+    background: linear-gradient(180deg, rgba(113, 63, 18, 0.55), rgba(30, 20, 8, 0.92));
+    box-shadow: 0 0 18px rgba(253, 224, 71, 0.55);
+}
+.gacha-slot-badge { font-size: 9.5px; color: #94a3b8; font-weight: 800; }
+.gacha-slot-orb {
+    width: 34px;
+    height: 34px;
+    border-radius: 999px;
+    background: rgba(2, 6, 23, 0.8);
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+    font-weight: 900;
+    color: #64748b;
+}
+.gacha-orb-img { width: 30px; height: 30px; image-rendering: pixelated; }
+.gacha-slot-name {
+    font-size: 10.5px;
+    font-weight: 800;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+}
+
+/* 炼成高张力实弹预演演出 */
+#bullet-showcase-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 10035;
+    background: #03060f;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Microsoft YaHei', system-ui, sans-serif;
+    color: #f8fafc;
+}
+.bs-shell {
+    position: relative;
+    width: min(420px, 100vw);
+    height: 100%;
+    max-height: 100dvh;
+    overflow: hidden;
+}
+#bullet-showcase-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+}
+.bs-top-banner {
+    position: relative;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 8px 10px;
+    background: linear-gradient(180deg, rgba(2, 6, 23, 0.88), rgba(2, 6, 23, 0));
+}
+.bs-top-badge {
+    font-size: 12px;
+    font-weight: 900;
+    color: #fde68a;
+    letter-spacing: 0.04em;
+    white-space: nowrap;
+}
+.bs-tabs { display: flex; gap: 4px; }
+.bs-tab {
+    min-height: 26px;
+    padding: 0 8px !important;
+    border-radius: 6px !important;
+    border: 1px solid rgba(148, 163, 184, 0.42) !important;
+    background: rgba(15, 23, 42, 0.86) !important;
+    color: #cbd5e1 !important;
+    font-size: 10.5px;
+    font-weight: 800;
+    cursor: pointer;
+}
+.bs-tab.is-active {
+    border-color: #fbbf24 !important;
+    background: rgba(245, 158, 11, 0.28) !important;
+    color: #fef3c7 !important;
+}
+.bs-bottom-hud {
+    position: absolute;
+    left: 10px;
+    right: 10px;
+    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+    z-index: 6;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 8px;
+}
+.bs-info-card {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 8px 9px;
+    border-radius: 11px;
+    background: rgba(9, 15, 30, 0.92);
+    border: 1.5px solid rgba(251, 191, 36, 0.52);
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.72);
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+.bs-card-head { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.bs-card-orb { width: 32px; height: 32px; flex-shrink: 0; image-rendering: pixelated; }
+.bs-card-titles { min-width: 0; flex: 1; }
+.bs-card-name { font-size: 12.5px; font-weight: 900; color: #fef3c7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bs-card-stat { font-size: 10.5px; color: #cbd5e1; font-weight: 700; }
+.bs-card-pills { display: flex; flex-wrap: wrap; gap: 3px; }
+.bs-pill {
+    font-size: 9.5px;
+    font-weight: 800;
+    padding: 1px 5px;
+    border-radius: 5px;
+    border: 1px solid rgba(148, 163, 184, 0.4);
+}
+.bs-cta-col {
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+html.art-pixel.px-kit-ready #bullet-showcase-overlay button.bs-go-btn:not(.px-hotspot):not(.tab-btn):not(.relic-card),
+.bs-go-btn {
+    min-height: 44px !important;
+    padding: 0 14px !important;
+    border-radius: 10px !important;
+    font-size: 12.5px !important;
+    font-weight: 900 !important;
+    white-space: nowrap;
+}
+
 /* [v11.0-M1] 375×667 小屏竖屏严格自适应零裁切规则 */
 @media (max-height: 700px) {
     .pf-shell {
