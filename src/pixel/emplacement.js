@@ -54,14 +54,20 @@ function shotGauge(g, x, y, w, shot, idle) {
     if (!shot) { label(g, idle, x, y + 2, UI.textSub, { maxWidth: w }); return; }
     const entry = shot.entries.find(e => e.key === shot.appearance.kind) || shot.entries[0];
     const tint = RAMPS[ATTRIBUTE_STYLE[shot.appearance.kind]?.ramp || 'slate'].at(-2);
-    // 窄槽（如炮口右侧 curW≈35~48px）自动切换精简格式「9×3」防挤压，宽槽显示完整文案
+    // 窄槽（如炮口右侧 curW≈34~48px）用原生像素属性纹章 + 紧凑层数替代被截断的中文「增…」，零乱码零省略号
     const compactStats = w < 52
         ? String(shot.compact.stats || '').replace(/伤\s*·\s*/g, '×').replace(/击$/g, '')
         : shot.compact.stats;
     gaugeLine(g, compactStats, x, y, w, UI.textMain, w >= 50 ? 11 : 10);
-    const glyph = w >= 57 && entry ? 10 : 0;
-    if (glyph) img(g, getAttributeIcon(entry.key), x, y + 13);
-    gaugeLine(g, shot.compact.trait, x + glyph, y + 13, Math.max(12, w - glyph), tint, 9);
+    if (w < 54 && entry) {
+        img(g, getAttributeIcon(entry.key), x, y + 12);
+        const stackVal = Math.max(1, Math.floor(Number(entry.value) || 0));
+        gaugeLine(g, `×${stackVal}`, x + 10, y + 13, Math.max(12, w - 10), tint, 9);
+    } else {
+        const glyph = w >= 57 && entry ? 10 : 0;
+        if (glyph) img(g, getAttributeIcon(entry.key), x, y + 13);
+        gaugeLine(g, shot.compact.trait, x + glyph, y + 13, Math.max(12, w - glyph), tint, 9);
+    }
 }
 
 export function skillDockStart(width) { return Math.round(width*0.735); }
@@ -122,8 +128,8 @@ export function paintEmplacement(g, game, bx, by) {
     shotGauge(g,nextX,nextY,nextW,load.live ? load.current : waiting,cycle?'送弹':load.current?'无候弹':'空');
     shotGauge(g,rightX,currentY,curW,shown,cycle?'开膛':'空膛');
     const canCycle=canCycleCombatAmmo(game);
-    const handleX=gx-23;
-    label(g,canCycle?'换弹':(!load.next&&load.current&&!load.live?'末发':''),handleX,nextY+13,canCycle?B[6]:UI.textSub,{size:9});
+    const handleX = gx - 25;
+    label(g,canCycle?'换弹':(!load.next&&load.current&&!load.live?'末发':''),handleX,nextY+12,canCycle?B[6]:UI.textSub,{size:9});
     const hitY=Math.max(top,fy-6);
     const holes=load.sockets.holes || [];
     const text=holes.filter(h=>h.count).map(h=>

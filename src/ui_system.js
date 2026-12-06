@@ -2431,10 +2431,14 @@ ${workshopQueuedMetrics(this, selectedAmmo)}`
 
     _ui_migrateRuneLauncherToSidebar(toSidebar) {
         this._ui_movePanelTo('phase-rune-launcher', 'pc-right-rune-mount', toSidebar);
-        // PC 模式下符文发射器常驻显示
+        // PC 模式下符文发射器常驻显示；切回移动端时若非符文发射器阶段必须显式隐藏，防止桌面拉窄残留暗色背板
         const launcher = document.getElementById('phase-rune-launcher');
         if (launcher && toSidebar) {
             launcher.style.display = 'flex';
+        } else if (launcher && !toSidebar && this.phase !== 'rune_launcher') {
+            launcher.style.display = 'none';
+            launcher.classList.add('hidden-phase');
+            launcher.classList.remove('active-phase');
         }
     },
 

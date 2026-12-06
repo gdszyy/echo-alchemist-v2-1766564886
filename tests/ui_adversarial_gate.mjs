@@ -142,6 +142,8 @@ function check(gate, name, condition, detail = '') {
     const plinkoUi = readText('src/ui/plinko_fusion_ui.js');
     const plinkoCss = readText('src/styles/plinko_fusion.css');
     const workshopRuntime = readText('src/ui/workshop_regrind_runtime.js');
+    const uiSystem = readText('src/ui_system.js');
+    const emplacement = readText('src/pixel/emplacement.js');
 
     check(
         'G7',
@@ -157,9 +159,27 @@ function check(gate, name, condition, detail = '') {
     );
     check(
         'G7',
+        '水平仪采用文字与底轨分层排布（0° 气泡绝不遮挡文字）',
+        plinkoCss.includes('.pf-tilt-track::after') && /\.pf-tilt-readout\s*\{[^}]*top:\s*2px/s.test(plinkoCss),
+        '水平仪滑块与文字可能重叠'
+    );
+    check(
+        'G7',
         '普通局研磨钉盘（含重磨）开启实时倾台操控',
         /mode:\s*state\.aimGuide\s*\?\s*'fixed'\s*:\s*'manual'/.test(workshopRuntime),
         'workshop_regrind_runtime.js 仍把非教程 regrind 锁死为 fixed'
+    );
+    check(
+        'G3',
+        '桌面拉窄切回移动端时显式隐藏非当前阶段的 #phase-rune-launcher',
+        uiSystem.includes("!toSidebar && this.phase !== 'rune_launcher'"),
+        'ui_system.js 在 PC→移动端缩放时可能残留 #phase-rune-launcher 暗色背板'
+    );
+    check(
+        'G6',
+        '炮台右侧窄槽改用像素属性纹章 + 紧凑层数（避免中文截断为省略号）',
+        emplacement.includes('if (w < 54 && entry)') && emplacement.includes('getAttributeIcon(entry.key)'),
+        'emplacement.js 窄槽仍可能截断中文属性名'
     );
 }
 

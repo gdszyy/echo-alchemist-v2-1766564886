@@ -562,57 +562,80 @@ html.art-pixel.px-kit-ready #plinko-fusion-overlay button.pf-mag-chip:not(.px-ho
 .pf-tilt-track {
     position: relative;
     flex: 1;
-    height: 28px;
-    border-radius: 999px;
-    background: linear-gradient(180deg, #060b16, #0f172a);
-    border: 1px solid rgba(148, 163, 184, 0.35);
-    box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.72);
+    height: 32px;
+    border-radius: 9px;
+    background: linear-gradient(180deg, #091224 0%, #050a14 100%);
+    border: 1px solid rgba(148, 163, 184, 0.38);
+    box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.78);
     overflow: hidden;
     cursor: ew-resize;
-    display: flex;
-    align-items: center;
-    justify-content: center;
+}
+/* 底部独立玻璃水准槽底轨（与上方文字完全分离，0° 绝不遮挡文字） */
+.pf-tilt-track::after {
+    content: '';
+    position: absolute;
+    left: 6px;
+    right: 6px;
+    bottom: 4px;
+    height: 7px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.95);
+    border: 1px solid rgba(100, 116, 139, 0.35);
+    pointer-events: none;
+    z-index: 1;
 }
 .pf-tilt-center-mark {
     position: absolute;
     left: 50%;
-    top: 3px;
     bottom: 3px;
+    height: 9px;
     width: 2px;
     transform: translateX(-50%);
-    background: rgba(251, 191, 36, 0.55);
+    background: rgba(251, 191, 36, 0.72);
     pointer-events: none;
+    z-index: 2;
 }
 .pf-tilt-fill {
     position: absolute;
-    top: 2px;
-    bottom: 2px;
+    bottom: 5px;
+    height: 5px;
     left: 50%;
     width: 0;
-    background: linear-gradient(90deg, rgba(16, 185, 129, 0.36), rgba(251, 191, 36, 0.44));
+    border-radius: 999px;
+    background: linear-gradient(90deg, rgba(16, 185, 129, 0.78), rgba(251, 191, 36, 0.85));
     pointer-events: none;
+    z-index: 2;
 }
 .pf-tilt-bubble {
     position: absolute;
-    top: 50%;
+    bottom: 2.5px;
     left: 50%;
-    width: 16px;
-    height: 16px;
+    width: 10px;
+    height: 10px;
     border-radius: 999px;
-    transform: translate(-50%, -50%);
+    transform: translateX(-50%);
     background: radial-gradient(circle at 35% 30%, #fef08a, #34d399 65%, #065f46 100%);
     border: 1.5px solid #ecfdf5;
-    box-shadow: 0 0 10px rgba(52, 211, 153, 0.85);
+    box-shadow: 0 0 8px rgba(52, 211, 153, 0.92);
     pointer-events: none;
+    z-index: 3;
 }
 .pf-tilt-readout {
-    position: relative;
-    z-index: 2;
-    font-size: 10.5px;
+    position: absolute;
+    top: 2px;
+    left: 4px;
+    right: 4px;
+    z-index: 4;
+    text-align: center;
+    font-size: 9.5px;
+    line-height: 12px;
     font-weight: 800;
     color: #e2e8f0;
-    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.92);
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95);
     pointer-events: none;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 html.art-pixel.px-kit-ready #plinko-fusion-overlay button.pf-tilt-btn:not(.px-hotspot):not(.tab-btn):not(.relic-card),
 html.art-pixel.px-kit-ready #pegboard-tilt-dock button.pf-tilt-btn:not(.px-hotspot):not(.tab-btn):not(.relic-card),

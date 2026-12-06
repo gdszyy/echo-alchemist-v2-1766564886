@@ -147,6 +147,14 @@ function getElementalMarbleDataUrl(attrKey, isConcentrated = false) {
     return url;
 }
 
+function pulseHaptic(pattern) {
+    try {
+        if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+            navigator.vibrate(pattern);
+        }
+    } catch { /* ignore */ }
+}
+
 let _audioCtx = null;
 function playPlinkoTone(freq, duration = 0.06, type = 'triangle', gainVal = 0.055) {
     try {
@@ -810,6 +818,9 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
             spawnParticles(rect.cx, rect.y + 4, theme.border, drop.multiplier >= 2 ? 18 : 10, drop.multiplier >= 2 ? 3.8 : 2.2);
             if (drop.multiplier >= 2) {
                 session.shockwaves.push({ x: rect.cx, y: rect.y + 6, r: 8, maxR: 46, color: theme.border, life: 1 });
+                pulseHaptic([12, 22, 16]);
+            } else {
+                pulseHaptic(6);
             }
             // 发射彩色能量流光弧线飞向画布左上方（主弹炉膛）
             session.infusionBeams.push({
@@ -970,7 +981,10 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
             const rotX = (Math.abs(tilt) * 3.8).toFixed(2);
             const rotZ = (tilt * 3.2).toFixed(2);
             els.cabinet.style.transform = `rotateY(${rotY}deg) rotateX(${rotX}deg) rotateZ(${rotZ}deg)`;
-            els.cabinet.style.boxShadow = `${(-tilt * 18).toFixed(1)}px 12px 28px rgba(0,0,0,0.58), inset 0 0 24px rgba(16,185,129,${(0.08 + Math.abs(tilt) * 0.14).toFixed(2)})`;
+            // 3D 机台侧框景深厚度阴影（倾角越大，背光侧框体厚度感越明显）
+            const rimL = tilt > 0 ? Math.round(tilt * 5) : 0;
+            const rimR = tilt < 0 ? Math.round(-tilt * 5) : 0;
+            els.cabinet.style.boxShadow = `${(-tilt * 18).toFixed(1)}px 12px 28px rgba(0,0,0,0.62), inset ${rimL}px 0 0 rgba(16,185,129,0.28), inset ${-rimR}px 0 0 rgba(16,185,129,0.28), inset 0 0 24px rgba(16,185,129,${(0.08 + Math.abs(tilt) * 0.16).toFixed(2)})`;
         }
         if (els.sheen) {
             els.sheen.style.transform = `translateX(${(tilt * 44).toFixed(1)}%) skewX(-16deg)`;
@@ -1002,16 +1016,31 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
         const leftBase = getBucketRect(0, W, H);
         const rightBase = getBucketRect(board.bucketCount - 1, W, H);
 
-        // 0.5 倾台侧向重力流场微光提示（左/右倾时对应侧亮起绿金流光）
+        // 0.5 倾台侧向重力流场微光提示（左/右倾时对应侧亮起绿金流光 + 动态重力导向箭头）
         if (Math.abs(tilt) > 0.04) {
-            const sideW = W * 0.32 * Math.abs(tilt);
+            const sideW = W * 0.34 * Math.abs(tilt);
             const gGrad = tilt < 0
                 ? ctx.createLinearGradient(0, 0, sideW, 0)
                 : ctx.createLinearGradient(W, 0, W - sideW, 0);
-            gGrad.addColorStop(0, `rgba(52, 211, 153, ${(Math.abs(tilt) * 0.24).toFixed(2)})`);
+            gGrad.addColorStop(0, `rgba(52, 211, 153, ${(Math.abs(tilt) * 0.26).toFixed(2)})`);
             gGrad.addColorStop(1, 'rgba(52, 211, 153, 0)');
             ctx.fillStyle = gGrad;
             ctx.fillRect(tilt < 0 ? 0 : W - sideW, 0, sideW, H);
+
+            if (Math.abs(tilt) > 0.18) {
+                const chev = tilt < 0 ? '«' : '»';
+                const pulse = 0.22 + 0.18 * Math.sin(ts * 0.008);
+                ctx.save();
+                ctx.fillStyle = `rgba(110, 231, 183, ${(pulse * Math.abs(tilt)).toFixed(2)})`;
+                ctx.font = '900 18px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                const cxChev = tilt < 0 ? 22 : W - 22;
+                for (let k = 0; k < 3; k++) {
+                    ctx.fillText(chev, cxChev, H * (0.30 + k * 0.18));
+                }
+                ctx.restore();
+            }
         }
 
         // 1. 金字塔棱镜背线
@@ -1168,14 +1197,17 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
             if (flash > 0) session.bucketFlashes.set(i, Math.max(0, flash - dt * 2.8));
 
             const popY = flash * 3;
+            const wingBiasBoost = mult > 0 && ((tilt < -0.2 && i <= 2) || (tilt > 0.2 && i >= board.bucketCount - 3))
+                ? Math.abs(tilt)
+                : 0;
             ctx.save();
-            if (flash > 0.05 || mult >= 2) {
+            if (flash > 0.05 || mult >= 2 || wingBiasBoost > 0) {
                 ctx.shadowColor = theme.glow;
-                ctx.shadowBlur = flash > 0.05 ? 14 * flash : (mult >= 3 ? 8 : 4);
+                ctx.shadowBlur = flash > 0.05 ? 14 * flash : (mult >= 3 ? 8 + wingBiasBoost * 8 : 4 + wingBiasBoost * 7);
             }
             ctx.fillStyle = theme.fill;
-            ctx.strokeStyle = flash > 0.1 ? '#ffffff' : theme.border;
-            ctx.lineWidth = flash > 0.1 ? 2.2 : (upgradedSet.has(i) ? 1.8 : 1.2);
+            ctx.strokeStyle = flash > 0.1 ? '#ffffff' : (wingBiasBoost > 0.45 ? theme.text : theme.border);
+            ctx.lineWidth = flash > 0.1 ? 2.2 : (wingBiasBoost > 0.45 || upgradedSet.has(i) ? 1.9 : 1.2);
             ctx.beginPath();
             ctx.roundRect(r.x, r.y + popY, r.w, r.h, 6);
             ctx.fill();

@@ -706,11 +706,15 @@ dialog.ammo-fusion-sheet footer button:disabled {
         position: relative !important;
         z-index: 10 !important;
         margin-top: 10px !important;
+        margin-bottom: 18px !important;
         padding: 10px 14px !important;
         min-height: 42px !important;
+        flex-shrink: 0 !important;
         border-radius: 8px !important;
-        background: rgba(88, 28, 135, 0.45) !important;
-        border: 1px solid rgba(192, 132, 252, 0.5) !important;
+        border-image: none !important;
+        background-image: none !important;
+        background: rgba(88, 28, 135, 0.55) !important;
+        border: 1.5px solid rgba(192, 132, 252, 0.6) !important;
         color: #f3e8ff !important;
         text-decoration: none !important;
     }
