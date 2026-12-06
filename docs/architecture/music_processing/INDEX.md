@@ -30,6 +30,9 @@
    - 独立可听原型：固定音轨、阶段变动音轨、暂停效果器、强度开关层、Boss 风格差异。
    - 用途：不启动 dev server，直接用浏览器打开试听音乐层逻辑。
 
+7. [`unsampled_psytrance_synth_research.md`](unsampled_psytrance_synth_research.md)
+   - 无采样合成音色调研（暗黑炼金 Psytrance 引擎内实时生成，2026-12-07 自根目录归位）。
+
 ## P0/P1 落地规格（v0.1，2026-06-24 新增）
 
 > 承接 `music_system_handoff_prompts_v0.1.md` 与 `music_system_next_todo_v0.1.md`，把方法论落成可消费的数据规格。逐字段 / 逐条目可追溯到 v0.11 规则 ID 或 MIDI 章节；本批仍只沉淀规格，未改运行时代码。

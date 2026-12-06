@@ -1,10 +1,13 @@
 # 像素风重设计规范（Pixel Art Mode）
 
-## 2026-12 正式玩法与资源规范
+> **Status**: `Done / Current`（Ver 11.1 基线 · 2026-12-07 同步）
 
-现行规范见[回声炼金师的玩法、画面与结算](full-pixel/README.md)。敌人、UI 图标与弹体保留程序绘制；工作坊、六个功能室和炼成器件使用原创像素 PNG。下方 2026-10 的制作记录描述当时的纯程序出图方案。
+## 2026-12 正式玩法、复合弹体与资源规范
 
-> 需求：REQ-20261006-pixel-art（卡片：[docs/work_items/active/REQ-20261006-pixel-art.md](../work_items/active/REQ-20261006-pixel-art.md)）。
+- **Ver 11.1 现行增量**：10 大属性分层复合弹药渲染（`src/render/composite_ammo_visuals.js`）已贯通钉盘弹珠、战斗弹体、炮台散射堆叠与子弹替换卡；敌人残血采用原生 1:1 `3×5` 半透明小号 1 位小数（`src/pixel/enemy_readouts.js`）；伤害飘字统一纯色 `-N`；钉盘支持克制 `±7.5°` 3D 倾台表现与 `375×667` 零裁切验收。详见 [`docs/design/v11_architecture_and_systems.md`](v11_architecture_and_systems.md) 与 [`docs/qa/mobile_ui_adversarial_gate.md`](../qa/mobile_ui_adversarial_gate.md)。
+- 像素化基础架构见[回声炼金师的玩法、画面与结算](full-pixel/README.md)。敌人、UI 图标与弹体保留程序绘制；工作坊、六个功能室和炼成器件使用原创像素 PNG。下方 2026-10 的制作记录描述当时的纯程序出图方案。
+
+> 历史启动需求：REQ-20261006-pixel-art（已归档卡片：[docs/work_items/archive/REQ-20261006-pixel-art.md](../work_items/archive/REQ-20261006-pixel-art.md)）。
 > 保持 HTML 载体，以位图版本为**题材与设计意图**参考，用 2D canvas 重做像素风。
 > 2026-10-06 Owner 纠偏：**不做一比一复刻**——旧位图材质不一致、大量 UI 数据对不上；从信息呈现与内容层面重构。
 > 2026-10-07 Owner 纠偏：菜单里自动像素化的旧图带着绿幕残边——**该重构就重构**。像素模式不再使用任何旧位图或其像素化副本（§6）。

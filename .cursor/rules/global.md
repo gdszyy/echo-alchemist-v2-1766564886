@@ -1,10 +1,11 @@
 # Echo Alchemist V2 全局 AI 规范 (global.md)
 
-本文档是 Echo Alchemist V2 项目的核心全局规范，所有参与项目重构和开发的 AI Agent 必须严格遵守。它详细规定了项目的整体架构、模块依赖关系以及禁止行为清单，确保代码质量和可维护性。
+> **Status**: `Governance Standard`（同步于 `2026-12-07` · Ver 11.1 基线）
+> 本文档是 Echo Alchemist V2 项目的核心全局规范，所有参与项目重构和开发的 AI Agent 必须严格遵守。它详细规定了项目的整体架构、模块依赖关系以及禁止行为清单，确保代码质量和可维护性。
 
 ## 1. 项目整体架构概述
 
-《Echo Alchemist V2》是一个基于 HTML5 Canvas 和 JavaScript 开发的回合制 Roguelike 打砖块游戏。目前，项目正处于从巨型单体脚本演化初期向模块化、解耦架构迁移的阶段。根据诊断报告（`docs/diagnosis-report.md`），项目的核心问题在于巨型 Mixin 模式导致的高耦合、UI 层与业务逻辑的强绑定，以及异常的依赖注入与全局变量。
+《Echo Alchemist V2》是一个基于 HTML5 Canvas 和 JavaScript 开发的回合制 Roguelike 打砖块游戏（当前 Ver 11.1 基线，默认程序化像素风，移动端优先）。历史重构诊断报告已归档于 `docs/archive/completed_tasks/diagnosis-report.md`；当前总设计见 `docs/design/v11_architecture_and_systems.md`。
 
 为了解决这些问题，项目的目标架构如下：
 

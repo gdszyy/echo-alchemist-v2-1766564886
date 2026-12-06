@@ -1,8 +1,16 @@
 ﻿# Echo Alchemist V2 核心机制解析文档
 
-本文档详细解析了《Echo Alchemist V2》中的几项核心游戏机制，包括弹珠包研磨、子弹充能与技能充能机制、遗物掉落保底机制、以及基于玩家套路的智能掉落算法。
+> **Status**: `Done / Current`（更新于 `2026-12-07` · Ver 11.1 基线）
+> 本文档详细解析了《Echo Alchemist V2》中的核心游戏机制，包括 Ver 11.1 弹药库存/物理摇奖/倍率熔炉、弹珠包研磨、子弹充能与技能充能、遗物掉落保底（DropPity V3）以及智能掉落算法。
 
-普通局的备战、守线、补料与跨局成长路径见[玩家循环与功能入口](design/player-experience/features/README.md)。
+## 0. Ver 11.1 标准局机制增量速览
+
+- **持久化弹药库存（Ammo Vault）**：替换阶段换下或未入选的子弹自动存入容量 18 枚的持久库存（`src/combat/ammo_vault.js`），可跨回合换装并优先作为倍率熔炉副弹消耗。
+- **遗物解锁池 + 纯 2D 物理摇奖机**：局内持有遗物决定常规抽取池；球舱投入 40 颗刚体弹珠（未解锁稀有属性恰放 1 颗发光奇迹金珠 = 2.5% 物理出球率），真实物理出闸的 3 枚弹珠即本轮钉盘手牌（`src/ui/gacha_ceremony.js`）。
+- **纯 2D 物理 11 槽倍率熔炉**：R2+ 工坊调度可进入 10 行 55 钉 + 11 动态随机突变倍率槽（`×0~×4`）+ 12 道物理隔板的纯 2D 刚体熔炉，副弹拆珠落槽后触发主弹形态蜕变与原/新属性对比（`src/plinko_fusion.js`、`src/ui/plinko_fusion_ui.js`）。
+- **战斗节奏守卫**：水平空带/低仰角死弹首帧消除、长循环自动加速至最高 `5.0×`（`src/combat/trajectory_guard.js`）、纯色 `-N` 伤害飘字与 1 位半透明血量小数。详细见 [`docs/design/v11_architecture_and_systems.md`](design/v11_architecture_and_systems.md)。
+
+普通局的备战、守线、补料与跨局成长路径另见[玩家循环与功能入口](design/player-experience/features/README.md)。
 
 ## 1. 充能机制解析
 

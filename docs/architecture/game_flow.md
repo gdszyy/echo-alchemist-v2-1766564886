@@ -1,59 +1,50 @@
-# 游戏主流程阶段说明 (Game Flow Phases)
+# 游戏主流程阶段说明 (Game Flow Phases · Ver 11.1)
 
-本文档定义了 `Echo Alchemist` 的核心游戏循环阶段，不包括真理之书、试炼场等辅助系统。
+> **Status**: `Done / Current`（更新于 `2026-12-07` · Ver 11.1 基线）
+> 本文档定义 `Echo Alchemist V2` 普通 20 回合标准局的核心循环与阶段流转，不包括真理之书、试炼场等辅助模式。详细系统规格见 [`docs/design/v11_architecture_and_systems.md`](../design/v11_architecture_and_systems.md)。
 
 ## 阶段概览 (Phases Overview)
 
-游戏主流程在以下三个核心阶段中循环：
 ```mermaid
 graph TD
-    A[回合开始解析 round-start resolver] -->|奖励结算完成| B[命运抉择 selection]
-    B -->|选择属性| C[研磨阶段 gathering]
-    C -->|弹珠发射完毕| D[战斗阶段 combat]
-    D -->|敌人清空/回合结束| A
-    D -->|玩家死亡| E[游戏结束 gameover]
+    A["回合开始解析 round-start resolver"] -->|首个遗物 / 掉落奖励| B["遗物选择 phase-relic"]
+    A -->|R2+ 回合整备| W["工坊调度三选一（研磨 / 倍率熔炉 / 破绽符文）"]
+    B -->|新弹珠包| G0["纯 2D 物理摇奖机 gacha_ceremony"]
+    W -->|选研磨| G0
+    G0 -->|向下运镜转场| C["研磨钉盘 gathering"]
+    C -->|首包或新建弹匣| S["炼成实弹预演 bullet_showcase"]
+    C -->|已有旧弹匣| R["子弹替换 selection · 未入选自动入库存"]
+    W -->|选倍率熔炉| P["纯 2D 物理 11 槽 Plinko 熔炉 + 进化对比面板"]
+    W -->|选破绽符文| D["战斗阶段 combat"]
+    S --> D
+    R --> D
+    P --> D
+    D -->|敌阵清空 / 回合推进| A
+    D -->|防线击破| E["游戏结束 gameover"]
 ```
 
 ---
 
-## 1. 回合开始解析 (Round-Start Resolver)
-- **描述**: 统一结算 `pendingRoundStartRewards` 中登记的遗物或精华；首个遗物、非 Boss 敌人掉落与刷新恢复都先经过这一层。
-- **核心函数**:
-    - `sys_queueRoundStartReward()`: 记录待结算奖励。
-    - `sys_startRoundStartResolver()`: 顺序处理精华并在需要时打开遗物选择。
-    - `sys_continueRoundStartResolver()`: 遗物选择关闭后继续解析剩余奖励。
+## 1. 回合开始解析与工坊调度 (Round-Start Resolver & Dispatch)
+- **描述**：统一结算 `pendingRoundStartRewards` 登记的遗物、弹珠包与回合奖励；普通局 R2+ 弹出移动端三选一工坊整备（研磨 3 枚新弹珠 / 炼金倍率熔炉 / 克制章节首领破绽符文 +1 SP），并附带持久「📦 弹药库」入口。
+- **核心入口**：`sys_queueRoundStartReward()`、`sys_startRoundStartResolver()`、`sys_continueRoundStartResolver()`、`ui_showNormalWorkshopDispatch()`。
 
-## 2. 命运抉择 (Selection Phase)
-**阶段标识**: `selection`
-- **描述**: 玩家在 round-start resolver 结算完成后选择初始属性。
-- **核心函数**:
-    - `ui_showRelicSelection()`: 在 round-start resolver 需要时弹出遗物选择界面。
-    - `phase_switchPhase('selection')`: 切换至此阶段。
+## 2. 遗物解锁与纯 2D 物理摇奖机 (Relic Pool & Gacha Machine)
+- **描述**：遗物解锁决定弹珠池构成；进入研磨前打开全屏物理摇奖机（[`src/ui/gacha_ceremony.js`](../../src/ui/gacha_ceremony.js)），40 颗真实刚体弹珠（未解锁稀有属性恰含 1 颗发光奇迹金珠 = 2.5% 物理出球率）经搅拌桨碰撞并从底部物理滑门落出 3 枚结果珠，随后以向下运镜滑入钉盘，并将物理结果实时写回 `workshopState.marbleTypes` / `marbleQueue`。
 
 ## 3. 研磨阶段 (Gathering Phase)
-**阶段标识**: `gathering`
-- **描述**: 弹珠台玩法，玩家发射弹珠碰撞鑉子以收集/变异属性，填充弹药队列。鑉盘采用基于 Galton Board 理论的物理引擎，弹珠碰撞具备角动量、速度依赖弹性和 Magnus 效应。
-- **核心函数**:
-    - **初始化**: `phase_gathering_initPachinko()` (重置鑉子板、生成特殊槽位、存储布局类型到 `currentLayout`)。
-    - **逻辑更新**: `phase_gathering_update()` (处理 3D 倾斜效果、背景渲染、落点热力图绘制)。
-    - **交互**: `spawn_dropBall()` (玩家点击发射弹珠，同时注入布局物理参数并计算落点分布)。
-    - **结束判定**: 当所有弹珠停止运动且发射次数用尽时，触发 `phase_startCombatPhase()`。
-- **物理引擎** (`src/plinko_physics.js`):
-    - **布局专属物理**: 每种布局（default/triangle/diamond/sparse/mirror_sync/wide_narrow）拥有独立的弹性、摩擦、角动量转移和 Magnus 强度参数。
-    - **概率分布预测**: 基于二项分布 B(n, p) 计算弹珠落点概率，并根据布局类型施加修正（收敛分布/双峰/均匀/对称/多峰）。
-    - **落点热力图**: 弹珠发射后在鑉盘底部显示概率分布可视化，帮助玩家理解当前布局的落点特征。
+**阶段标识**：`gathering`
+- **描述**：玩家投掷 3 枚 M3 复合视觉弹珠碰撞钉盘收集/变异属性。支持温和 3D 倾台微调（陀螺仪 / 滑条 / 键盘，`tiltGravityScale: 0.16`、`tiltPegDeflectImpulse: 0.36`）、中下段随机连射槽、钉盘编辑、符文灌注与常亮可用的「钉盘商店」。历史正态分布热力图（`_drawDropHeatmap`）、轨迹回放与「瞄准增幅钉/连射槽」已于 Ver 11 移除。
+- **核心函数**：`workshop_startPack()`、`phase_gathering_initPachinko()`、`phase_gathering_update()`、`spawn_dropBall()`。
 
-## 4. 战斗阶段 (Combat Phase)
-**阶段标识**: `combat`
-- **描述**: Roguelike 战斗，玩家使用研磨阶段获得的弹药队列抵御敌人。
-- **核心函数**:
-    - **初始化**: `phase_startCombatPhase()` (重置战斗 UI、准备弹药队列)。
-    - **逻辑更新**: `phase_combat_update()` (处理子剑生成、蓄力发射逻辑)。
-    - **发射逻辑**: `combat_fireNextShot()` (从队列中取出并射出下一发弹药)。
-    - **伤害处理**: `combat_reportDamage()` (记录伤害，触发 DDA 评估)。
-    - **结束判定**: 
-        - 胜利: `phase_finalizeRound()` 存档后进入 `sys_startRoundStartResolver()`。
-        - 失败: `phase_switchPhase('gameover')`。
+## 4. 炼成实弹预演、子弹替换与持久化库存 (Showcase, Replace & Ammo Vault)
+- **实弹预演**（[`src/ui/bullet_showcase.js`](../../src/ui/bullet_showcase.js)）：研磨结算后以旋转后坐力黄铜炮台实弹试射晶石靶标，展示 M3 复合属性效果与左下角铭牌。
+- **子弹替换与持久库存**（[`src/ui_system.js`](../../src/ui_system.js) `ui_renderReplaceAmmoUI`、[`src/combat/ammo_vault.js`](../../src/combat/ammo_vault.js)）：双行 3 列可滚动防裁切卡片选择出战 3 槽，所有换下/未入选子弹自动存入弹药库存（上限 18 枚，跨回合持久保存）。
 
----
-**注意**: AI 在修改阶段跳转逻辑时，必须确保状态切换的完整性（初始化 -> 更新 -> 销毁）。
+## 5. 纯 2D 物理倍率熔炉 (Plinko Multiplier Fusion)
+- **描述**：全屏挂载于 `document.body`（[`src/plinko_fusion.js`](../../src/plinko_fusion.js)、[`src/ui/plinko_fusion_ui.js`](../../src/ui/plinko_fusion_ui.js)），优先从弹药库存挑选副弹拆解为属性珠，在 10 行 55 钉 + 11 动态随机突变倍率槽（`×0~×4`）+ 12 道物理金属隔板的 2D 刚体台面上滚落；结算播放属性球螺旋合入与「原形态 ━━▶ 新形态 / 原属性 → 新属性」进化对比面板。
+
+## 6. 战斗阶段 (Combat Phase)
+**阶段标识**：`combat`
+- **描述**：底部像素黄铜炮台与散射堆叠备弹、原生顶栏（`R{n}/20` + 首领破绽图标 + 伤害抽屉入口）与右下 2×2 像素技能区。战斗具备弹道可达性守卫（[`src/combat/trajectory_guard.js`](../../src/combat/trajectory_guard.js)：水平空带死弹首帧消除、长循环自动加速）、大额伤害慢动作、1 位半透明小号血量小数与纯色 `-N` 伤害飘字。
+- **核心函数**：`phase_startCombatPhase()`、`phase_combat_update()`、`combat_fireNextShot()`、`combat_reportDamage()`、`phase_finalizeRound()`。

@@ -18,7 +18,9 @@
 
 ## 活跃洞察 (Active Insights)
 
-当前共有 **14** 条活跃洞察。
+当前共有 **15** 条活跃洞察。
+
+> **[2026-12-07 新增]** PI-016：Ver 10–11 纯 2D 物理机台、10 属性复合渲染、像素按钮 `(0,5,2)` 优先级防线、移动端顶部留白、`#info-drawer` 单行排布与 SW `no-store` 刷新防坑指南。
 
 > **[2026-07-15 新增]** PI-014：可选运行时模块不得以顶层静态 import 阻断核心启动；记录受控动态 import、legacy fallback 与不借用其他 dirty checkout 未跟踪文件的门禁。
 > **[2026-07-01 更新]** PI-012 升版至 v1.1：补充多 Codex 共用 checkout 的坑位，默认使用 `git worktree` 做“一个 REQ 一个工作区”隔离；用户要求清洁时优先命名 stash 保护未知改动。
@@ -55,6 +57,7 @@
 | PI-012 | 任务收尾与 Git 工作区清洁流程 | v1.1 | AGENTS, global, git, workflow | 2026-07-01 | [PI-012_task_closeout_git_hygiene.md](PI-012_task_closeout_git_hygiene.md) |
 | PI-014 | 可选运行时模块启动边界 | v1.0 | core, audio, optional runtime assets, git worktree | 2026-07-15 | [PI-014_optional_runtime_import_boot.md](PI-014_optional_runtime_import_boot.md) |
 | PI-015 | 研磨飞行存档的物理重放 | v1.0 | 受控物理步、手动倾盘、飞行续档与成品对照 | 2026-12-04 | [PI-015_workshop_physics_replay.md](PI-015_workshop_physics_replay.md) |
+| PI-016 | Ver 10–11 纯 2D 物理机台、复合渲染与移动端 UI 防坑指南 | v1.0 | plinko_fusion_ui, gacha_ceremony, bullet_showcase, ammo_vault, trajectory_guard, composite_ammo_visuals, pixel_theme, sw | 2026-12-07 | [PI-016_v11_physics_and_mobile_ui_gates.md](PI-016_v11_physics_and_mobile_ui_gates.md) |
 
 ### 按模块快速检索
 

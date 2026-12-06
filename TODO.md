@@ -1,8 +1,22 @@
 # Echo Alchemist V2 改造工程 TODO 清单
 
+> **Status**: `Done / Current`（Ver 11.1 基线 · 2026-12-07）
+> **当前活跃需求卡**：[`docs/work_items/active/REQ-20261207-v11-baseline-consolidation.md`](docs/work_items/active/REQ-20261207-v11-baseline-consolidation.md) · **历史需求卡账本（27 项已归档）**：[`docs/work_items/README.md`](docs/work_items/README.md)
+
+## 2026-12-07 · Ver 11.1 纯 2D 物理机台、视觉体系与全仓基线沉淀（`524958f` / 部署 `f6f0c2c2`）
+
+**状态**：`done`（生产服 [`https://echo-alchemist-production.up.railway.app/`](https://echo-alchemist-production.up.railway.app/) 已于 `375×667` 实机全链路验收，0 控制台报错，`tests/ui_adversarial_gate.mjs` **26/26** 全绿）。
+
+- **纯 2D 刚体物理与核心演出**：倍率熔炉升级为 10 行 55 钉 + 11 动态突变倍率槽 + 12 道物理隔板的真实 2D 刚体物理引擎，落槽后播放属性球螺旋合入与「原形态 ━━▶ 新形态 / 原属性 → 新属性」进化对比面板；摇奖机升级为 40 颗真实刚体弹珠（含 1 颗 2.5% 奇迹金珠）+ 三叶搅拌桨 + 物理底闸落球与向下运镜；炼成实弹预演升级为旋转后坐力黄铜炮台与带血条碎晶靶标。
+- **弹药库存与 10 属性复合视觉**：落地 18 槽持久化弹药库存（`src/combat/ammo_vault.js`，替换不消失、熔炉库存优先）与 10 大属性复合分层渲染器（`src/render/composite_ammo_visuals.js`，贯通钉盘弹珠、战斗弹体、炮台散射堆叠与替换卡）。
+- **战斗节奏、HUD 与移动端零裁切**：新增水平空带死弹首帧消除与长循环自动加速；伤害飘字纯色 `-N` 化；敌人残血严格 1 位半透明小号小数；清理钉盘热力图/轨迹回放与「瞄准增幅钉/连射槽」按钮；修复连射槽随机刷新、「钉盘商店」常亮、子弹替换卡零截断、全站顶部留白、`#info-drawer` 贴底 `z-index: 9600` 及「秒伤 0」单行排布。
+- **全仓沉淀与重新索引**：27 张历史已完成需求卡与 18 份旧规划归档，新增 [`docs/README.md`](docs/README.md) 与 [`docs/design/v11_architecture_and_systems.md`](docs/design/v11_architecture_and_systems.md)，升级 `scripts/generate_index.py` 至 `code-indexer v2.3.0` 并完成 `.cursor/rules/auto_index/` 全量零漂移重建。
+
+---
+
 ## 2026-12-05 · 初盘扫光、符文灌注与子弹合成
 
-首次之字形扫盘保底弹性、增幅、穿透各一枚，其余白钉每颗有 15% 的机会成为弹性钉。灌注显示落点保底和额外概率，研磨成品可两枚合一并在装填前试射。普通局从 1 生命敌人开局，首领间隔从 7 回合改为 14 回合。120°C、200°C 的回合末灼烧为 15、50 点。[六项调整与验收记录](docs/work_items/active/REQ-20261205-workshop-balance.md)
+首次之字形扫盘保底弹性、增幅、穿透各一枚，其余白钉每颗有 15% 的机会成为弹性钉。灌注显示落点保底和额外概率，研磨成品可两枚合一并在装填前试射。普通局从 1 生命敌人开局，首领间隔从 7 回合改为 14 回合。120°C、200°C 的回合末灼烧为 15、50 点。[六项调整与验收记录（已归档）](docs/work_items/archive/REQ-20261205-workshop-balance.md)
 
 ## 2026-12-04 · 战场与弹珠工坊
 
@@ -10,11 +24,11 @@
 
 ## 2026-12-03 · 整局机制、成长与功能入口
 
-2026-12-04 整局机制、成长与功能入口已通过独立验收，发行版 `2d5940a` 已在生产运行。普通局首发前可借磨单槽或打开已购三珠包，再回原敌阵继续射击。同开局、零购买的实测中，第 1、4、7 回合都能加工。触屏开局选遗物时，先预览效果，再点同一件确认领取。[进入游戏](https://echo-alchemist-production.up.railway.app/) · [玩家循环与功能入口](docs/design/player-experience/features/README.md) · [功能落地与发布记录](docs/work_items/active/REQ-20261203-feature-leads.md)
+2026-12-04 整局机制、成长与功能入口已通过独立验收，发行版 `2d5940a` 已在生产运行。普通局首发前可借磨单槽或打开已购三珠包，再回原敌阵继续射击。同开局、零购买的实测中，第 1、4、7 回合都能加工。触屏开局选遗物时，先预览效果，再点同一件确认领取。[进入游戏](https://echo-alchemist-production.up.railway.app/) · [玩家循环与功能入口](docs/design/player-experience/features/README.md) · [功能落地与发布记录（已归档）](docs/work_items/archive/REQ-20261203-feature-leads.md)
 
 ## 2026-12-03 · 从首次开火到终局
 
-两端新档、三局普通资源旅程和中晚期实战已完成体验复核。按玩家影响排序的结果与候选修复见[整局体验报告](docs/design/player-experience/README.md)和[需求卡](docs/work_items/active/REQ-20261203-player-experience.md)。
+两端新档、三局普通资源旅程和中晚期实战已完成体验复核。按玩家影响排序的结果与候选修复见[整局体验报告](docs/design/player-experience/README.md)和[需求卡（已归档）](docs/work_items/archive/REQ-20261203-player-experience.md)。
 
 ## 2026-12-03 · 敌人生命与炮台换弹
 
@@ -22,7 +36,7 @@
 
 ## 2026-12-03 · 弹珠、炮台和敌人反馈
 
-工坊把拿包、投珠、研磨结算和装填串成一次备战。购包可以留到下次研磨，钉盘修改在应用时生效。该批次实现了炮台符文、弹膛和候弹轨。敌人的词条改变躯体，首领死亡保留自身的头、肢体与材质。候选实玩与验收见[本轮需求](docs/work_items/active/REQ-20261203-workshop-and-emplacement.md)。
+工坊把拿包、投珠、研磨结算和装填串成一次备战。购包可以留到下次研磨，钉盘修改在应用时生效。该批次实现了炮台符文、弹膛和候弹轨。敌人的词条改变躯体，首领死亡保留自身的头、肢体与材质。候选实玩与验收见[本轮需求（已归档）](docs/work_items/archive/REQ-20261203-workshop-and-emplacement.md)。
 
 暗黑版的 16 组魔像、8 位首领与 7 种护盾膜已从历史版本恢复。[原画与受击动图](docs/design/workshop-emplacement/history/README.md)。玩家已确认六月二十九日的七种贴体盾膜与受击动作。七类受击时长、异形占格和双端实弹已完成[独立复验](docs/design/workshop-emplacement/review/护盾终验.md)。该批次的 [Railway 正式服务](https://echo-alchemist-production.up.railway.app/) 已发布 `a2419ad2eb`。
 
@@ -42,13 +56,13 @@
 **当前药剂线 contract-only：** 静态药剂 metadata 与 VFX dispatcher。
 **当前药剂线 debt：** Tower 专用资产与长期平衡、正式 PNG/chroma 美术替换。
 
-> 当前完整优化 TODO、已完成项、下一轮 P0/P1/P2 优先级与验收清单见 [`docs/p0_interaction_optimization_todo.md`](docs/p0_interaction_optimization_todo.md)。该文档承接“先打磨现有机制、修 bug、再考虑减法”的最新执行优先级。
+> 历史 2026-06/07 P0 优化清单已归档至 [`docs/archive/2026_planning_archive/p0_interaction_optimization_todo.md`](docs/archive/2026_planning_archive/p0_interaction_optimization_todo.md)；当前移动端体验与验收底线以 [`docs/qa/mobile_ui_adversarial_gate.md`](docs/qa/mobile_ui_adversarial_gate.md) 与 [`docs/design/v11_architecture_and_systems.md`](docs/design/v11_architecture_and_systems.md) 为准。
 
 ---
 
 ## 2026-10-06 像素风美术重构（REQ-20261006-pixel-art）
 
-默认美术改为 2D canvas 像素风，不复刻旧位图：程序化场景/敌人/发射器、画布即时 HUD、菜单像素组件、繁转简与术语/数值对齐。规范 [`docs/design/pixel_art_mode.md`](docs/design/pixel_art_mode.md)，卡片 [`REQ-20261006-pixel-art`](docs/work_items/active/REQ-20261006-pixel-art.md)。
+默认美术改为 2D canvas 像素风，不复刻旧位图：程序化场景/敌人/发射器、画布即时 HUD、菜单像素组件、繁转简与术语/数值对齐。规范 [`docs/design/pixel_art_mode.md`](docs/design/pixel_art_mode.md)，卡片 [`REQ-20261006-pixel-art`（已归档）](docs/work_items/archive/REQ-20261006-pixel-art.md)。
 
 | 项 | 状态 |
 | :--- | :--- |
@@ -61,7 +75,7 @@
 
 ## 2026-07-22 UI / 交互硬化集成入口
 
-2026-07-17 巡检重开的四个独占实现批次已按 A -> B -> C -> D 合入干净集成 worktree；Goal E 已完成 pause lease、跨页术语、ARIA、CSS 状态与共享测试冲突修复，并完成最终全量证据、服务关闭与 Git 交付内容收口。完整合同与后续状态见 [`REQ-20260627-health-all-phases`](docs/work_items/active/REQ-20260627-health-all-phases.md) 的 Checkpoint 1 / Goal E，以及 [`REQ-20260717-ui-polish-integration`](docs/work_items/active/REQ-20260717-ui-polish-integration.md)。
+2026-07-17 巡检重开的四个独占实现批次已按 A -> B -> C -> D 合入干净集成 worktree；Goal E 已完成 pause lease、跨页术语、ARIA、CSS 状态与共享测试冲突修复，并完成最终全量证据、服务关闭与 Git 交付内容收口。完整合同与后续状态见 [`REQ-20260627-health-all-phases`（已归档）](docs/work_items/archive/REQ-20260627-health-all-phases.md) 的 Checkpoint 1 / Goal E，以及 [`REQ-20260717-ui-polish-integration`（已归档）](docs/work_items/archive/REQ-20260717-ui-polish-integration.md)。
 
 | 批次 | 目标 | 集成映射 | 当前状态 |
 | :--- | :--- | :--- | :--- |
@@ -103,7 +117,7 @@
 当前药剂机制的权威规则、工程现状、差距和分期计划已集中到以下文档：
 
 - [`docs/rune_potion_spell_contract.md`](docs/rune_potion_spell_contract.md)：机制权威口径，定义“符文组合 = 法术内容，法阵 = 形态 + 嵌套合约”。
-- [`docs/potion_alchemy_development_plan.md`](docs/potion_alchemy_development_plan.md)：当前代码现状、差距、P0-P5 路线图、文件影响范围与验收闸门。
+- [`docs/archive/2026_planning_archive/potion_alchemy_development_plan.md`](docs/archive/2026_planning_archive/potion_alchemy_development_plan.md)：历史 C1–C8 开发计划（已完成并归档）。
 - [`docs/spell_vfx_design.md`](docs/spell_vfx_design.md)：法阵形态 VFX 规格与 `combat_playSpellFormVFX()` 表现层要求。
 
 近期 Codex 执行批次：
@@ -199,7 +213,7 @@
 > 将现有纯矢量/CSS 绘制的 UI 与敌人，逐步替换为自动生成的位图（9-Slice 切图 + Sprite Sheet），在不破坏现有动态特效逻辑的前提下大幅提升视觉表现力。
 > 完整设计规格见 [`design_spec_bitmap.md`](./design_spec_bitmap.md)。
 > 具体生成规范见 [`docs/art_asset_generation_guidelines.md`](docs/art_asset_generation_guidelines.md)，用于约束场景、效果、材质、透明管线、Prompt 模板与验收标准。
-> 当前资产缺口、覆盖状态与生成排期见 [`docs/asset_gap_index.md`](docs/asset_gap_index.md)。该索引是后续生成 UI、ICON、Toast、遗物图标与敌人重绘 pass 的执行入口。
+> 当前资产缺口、覆盖状态与生成排期见 [`docs/archive/2026_planning_archive/asset_gap_index.md`](docs/archive/2026_planning_archive/asset_gap_index.md)。该索引是后续生成 UI、ICON、Toast、遗物图标与敌人重绘 pass 的执行入口。
 
 ### Phase 5 当前资产生成优先级（2026-06-25）
 
@@ -321,7 +335,7 @@ Phase C（Boss 专属）─── 依赖 Phase B 框架完成
 ## 阶段六：PixiJS 渲染管线迁移 🚀 规划中
 
 > 将粒子系统和特效对象的渲染从 Canvas 2D 渐进迁移至 PixiJS (WebGL)，彻底解决 `shadowBlur` / `createRadialGradient` / `lighter` 混合模式的 API 级性能天花板。
-> 完整迁移计划、33 个子任务与 36 条验收标准见 [`docs/pixijs_migration_todo.md`](docs/pixijs_migration_todo.md)。
+> 完整迁移计划、33 个子任务与 36 条验收标准见 [`docs/archive/2026_planning_archive/pixijs_migration_todo.md`](docs/archive/2026_planning_archive/pixijs_migration_todo.md)。
 
 | 阶段 | 目标 | 状态 |
 | :--- | :--- | :--- |
@@ -338,7 +352,7 @@ Phase C（Boss 专属）─── 依赖 Phase B 框架完成
 ## 阶段七：元素视觉重做 ✨ Phase 1 已完成
 
 > 让 11 种元素属性在战斗中拥有"一眼可辨"的视觉身份，充分利用 PixiJS WebGL 管线。
-> 完整设计方案见 [`docs/element_visual_redesign.md`](docs/element_visual_redesign.md)。
+> 完整设计方案见 [`docs/archive/2026_planning_archive/element_visual_redesign.md`](docs/archive/2026_planning_archive/element_visual_redesign.md)。
 > PIXI Filter 基础设施已就绪：[`src/render/pixi_filter_manager.js`](src/render/pixi_filter_manager.js)。
 
 ### 已完成 — Phase 1：持续效果类基础

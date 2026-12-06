@@ -1,5 +1,9 @@
 ﻿# Echo Alchemist V2 AI Agent 协作规范 (AGENTS.md)
-本文档是 Echo Alchemist V2 项目中所有 AI Agent（包括临时 Agent 和常驻 Agent）必须遵守的协作规范和工作指南。它定义了全局的编辑策略、代码风格约定以及各模块的规范文档索引。
+
+- Status: `Governance Standard`
+- Baseline: `Ver 11.1`（更新于 `2026-12-07`）
+
+> 本文档是 Echo Alchemist V2 项目中所有 AI Agent（包括临时 Agent 和常驻 Agent）必须遵守的协作规范和工作指南。它定义了全局的编辑策略、代码风格约定以及各模块的规范文档索引。
 ## 0. Codex 开发归属约定
 
 本项目的代码开发、资源接入、测试验证、文档同步、任务拆分与后续交接默认均由 **Codex / Codex Agent** 执行。文档中出现的“Agent”“后续 Agent”“临时 Agent”均按 Codex 执行主体理解；除非用户明确指定，不应假设存在其他外部开发执行者。
@@ -11,17 +15,17 @@
 为了确保各技能 (Skills) 与本项目之间的索引契约一致，所有 Agent 在介入本项目时，**必须**优先阅读以下入口文档：
 
 *   **项目全局规范入口**：本文档 (`AGENTS.md`)，包含核心编辑策略、禁止行为与文档索引。
+*   **正式文档总索引（L2）**：[`docs/README.md`](docs/README.md)（全仓活跃设计、架构、机制合同与归档映射的统一导航）。
+*   **Ver 11.1 核心玩法与视觉总基线**：[`docs/design/v11_architecture_and_systems.md`](docs/design/v11_architecture_and_systems.md)（必读：纯 2D 物理倍率熔炉与进化对比演出、40 球物理摇奖机、持久化弹药库存、10 属性复合分层视觉、炼成实弹预演、轨迹守卫与纯色伤害飘字）。
+*   **移动端 UI 对抗验收底线**：[`docs/qa/mobile_ui_adversarial_gate.md`](docs/qa/mobile_ui_adversarial_gate.md)（必读：`375×667` / `390×844` 8 道强制门禁与 26 项自动化校验 `tests/ui_adversarial_gate.mjs`，凡改 UI/HUD/弹窗发版前必过）。
 *   **架构与防坑指南**：[`.cursor/rules/global.md`](.cursor/rules/global.md)（必读，包含子系统扩展规范与全局状态流转）。
-*   **待办与进度大盘**：[`TODO.md`](TODO.md)（包含各阶段的完成状态与重构指标）。
-*   **P0 交互优化 TODO**：[`docs/p0_interaction_optimization_todo.md`](docs/p0_interaction_optimization_todo.md)（当前核心页面交互优化优先级、已落地项与下一轮 P0/P1 清单）。
+*   **工作项账本（L1）与进度大盘**：[`docs/work_items/README.md`](docs/work_items/README.md) · [`TODO.md`](TODO.md)（记录当前活跃 REQ、历史归档索引与发版基线）。
 *   **临场导演系统索引**：[`.cursor/rules/director_system.md`](.cursor/rules/director_system.md)（凡修改局内导演、压力画像、波次 preset、`directorTags`、反压制节奏或敌人生成调参时必读）。
 *   **世界观正典**：[`docs/world_lore_canon.md`](docs/world_lore_canon.md)（凡涉及剧情、NPC、重生循环、晶石灾害叙事或 `world_sim` 接入 gameplay 时必读；用于区分叙事真相与后续模拟器实现）。
 *   **自适应性能规范**：[`.cursor/rules/performance.md`](.cursor/rules/performance.md)（凡修改粒子/特效/Peg/敌人渲染相关代码，必读）。
-*   **PixiJS 渲染管线迁移计划**：[`docs/pixijs_migration_todo.md`](docs/pixijs_migration_todo.md)（凡涉及粒子系统、特效对象、渲染管线架构变更时必读；包含 Canvas 2D → WebGL 迁移的 5 阶段任务清单、36 条验收标准与风险控制要求）。
-*   **流程洞察索引**：[`.cursor/rules/process_insights/index.md`](.cursor/rules/process_insights/index.md)（在涉及复杂跨模块流程、修复历史 Bug 区域或新增特效时必读；包含历次任务沉淀的防坑经验与版本化洞察文档）。
-*   **自动函数索引**：[`.cursor/rules/auto_index/INDEX.md`](.cursor/rules/auto_index/INDEX.md)（在涉及大文件修改时必读；包含所有大文件的函数名、行号范围和 @section 内部节点映射，由 `code-indexer` 脚本自动维护，**严禁手动编辑**）。
-*   **位图化视觉重构规格**：[`design_spec_bitmap.md`](design_spec_bitmap.md)（凡涉及位图生成、Sprite 接入、图标替换的任务必读；包含 UI 切图清单、敌人 Sprite 规格、Boss 形象清单）。
-*   **像素风重设计规范**：[`docs/design/pixel_art_mode.md`](docs/design/pixel_art_mode.md)（默认美术模式；凡改动画布绘制、HUD、菜单外观、属性/货币/稀有度的名称与颜色、`src/pixel/`、`src/render/art_mode.js` / `pixel_canvas.js` 时必读；位图模式经 `?art=bitmap` 保留）。
+*   **流程洞察索引（L5）**：[`.cursor/rules/process_insights/index.md`](.cursor/rules/process_insights/index.md)（在涉及复杂跨模块流程、修复历史 Bug 区域或新增特效时必读；包含 PI-001 至 PI-016 防坑经验与版本化洞察文档）。
+*   **自动函数索引（L0）**：[`.cursor/rules/auto_index/INDEX.md`](.cursor/rules/auto_index/INDEX.md)（在涉及大文件修改时必读；包含所有大文件的函数名、行号范围和 @section 内部节点映射，由 `code-indexer v2.3.0` 脚本自动维护，**严禁手动编辑**）。
+*   **像素风重设计规范**：[`docs/design/pixel_art_mode.md`](docs/design/pixel_art_mode.md)（默认美术模式；凡改动画布绘制、HUD、菜单外观、属性/货币/稀有度的名称与颜色、`src/pixel/`、`src/render/art_mode.js` / `pixel_canvas.js` 时必读；位图模式经 `?art=bitmap` 保留，旧规格见 [`design_spec_bitmap.md`](design_spec_bitmap.md)）。
 *   **美术资产生成规范**：[`docs/art_asset_generation_guidelines.md`](docs/art_asset_generation_guidelines.md)（凡生成或替换 UI、ICON、Toast、敌人/Boss 位图时必读；包含场景化要求、Prompt 模板、透明管线、禁忌与验收清单）。
 *   **测试基础设施规范**：[`.cursor/rules/testing.md`](.cursor/rules/testing.md)（凡修改涉及遗物、精华、符文词条、敌人词条等核心机制时必读；包含试炼场场景规范、Puppeteer 测试套件运行方式、测试覆盖范围与已知盲区）。
 
@@ -227,16 +231,17 @@
 | 位置 | 用途 | 使用规则 |
 |------|------|----------|
 | `AGENTS.md` | 全项目 Codex 协作规范、编辑策略、收尾闸门、文档索引入口 | 每轮任务必读；新增跨项目流程规范优先写这里 |
-| `TODO.md` | 项目级进度大盘与当前优先级 | 批次状态变化必须同步 |
+| `docs/README.md` | L2 正式文档总索引与 L0–L5 路由表 | 新增、升版或归档设计文档时同步登记 |
+| `TODO.md` / `docs/work_items/README.md` | L1 项目级进度大盘与活跃/归档需求卡账本 | 批次状态变化或归档需求卡时同步 |
 | `.cursor/rules/*.md` | 稳定模块规范、数据索引、流程洞察、测试/性能规则 | 修改架构、API、状态流、性能或测试契约时必须同步 |
-| `.cursor/rules/auto_index/` | 大文件函数级索引，由脚本生成 | 只通过 `scripts/generate_index.py` 更新，严禁手动编辑 |
-| `docs/*_todo.md` / `docs/*_plan.md` / `docs/*_contract.md` | 机制计划、阶段路线、权威玩法合同 | 推进对应机制批次时同步状态词与验收清单 |
-| `docs/design/` | 当前活跃设计、资产契约、视觉方案 | UI/美术/资产接入前读取；接入资产后同步清单 |
-| `docs/architecture/` | 架构图、流程图、音乐等专项架构资料 | 架构或音乐系统相关任务读取 |
-| `docs/work_items/active/` | 当前活跃需求卡、治理卡、批次验收卡 | 每完成批次必须检查是否有旧 `debt` / `deferred` 残留 |
-| `docs/archive/` | 历史任务、旧设计、废弃方案 | 仅作历史参考，不作为实现依据；不得把新活跃规范写入归档目录 |
+| `.cursor/rules/auto_index/` | L0 大文件函数级索引，由 `code-indexer v2.3.0` 脚本生成 | 只通过 `scripts/generate_index.py` 更新，严禁手动编辑；提交前运行 `--check` 保证返回 0 |
+| `docs/design/` | 当前活跃设计（含 Ver 11 总设计、像素风规范）、资产契约、视觉方案 | UI/玩法/美术/资产接入前读取；接入后同步清单 |
+| `docs/qa/` | 移动端 UI 对抗验收底线与 QA 门禁规范 | 每次 UI/交互发版前必须跑通对应自动化门禁 |
+| `docs/architecture/` | 架构图、流程图、音乐引擎等专项架构资料 | 架构或音乐系统相关任务读取 |
+| `docs/work_items/active/` | 当前活跃需求卡 | 批次闭环后迁入 `docs/work_items/archive/` 并更新 `docs/work_items/README.md` |
+| `docs/archive/` | L4 历史任务、已取代规划（`2026_planning_archive/`）、旧脚本与原型素材 | 仅作历史参考，不作为实现依据；不得把新活跃规范写入归档目录 |
 | `src/combat/combat.md` | 战斗系统拆分后的模块规范 | 修改战斗药剂、伤害、释放入口或 VFX/结算边界时必读 |
-| `design_spec_bitmap.md` | 位图化视觉重构总规格 | 生成/接入位图、Sprite、图标替换时必读 |
+| `design_spec_bitmap.md` | 位图模式（`?art=bitmap`）视觉规格历史参考 | 仅在维护旧位图模式时查阅 |
 
 ### 4.1 索引维护规则
 
@@ -287,12 +292,12 @@
 
 ### 核心机制文档（深度阅读，含数值与流程说明）
 
-*   **核心机制文档**：[`docs/core_mechanics.md`](docs/core_mechanics.md) - 四大核心机制的完整数值与流程说明：“符文充能”、“子弹替换（混沌/纯净精华两条路径）”、“遗物/精华保底概率（DropPity V3）”、“符文智能掉落算法（三层加权）”。**凡修改上述任一机制时，必须先读此文档。**
+*   **Ver 11.1 总设计基线**：[`docs/design/v11_architecture_and_systems.md`](docs/design/v11_architecture_and_systems.md) - 汇总 Ver 10–11.1 纯 2D 物理倍率熔炉与进化对比演出、40 球物理摇奖机（2.5% 奇迹金珠）、持久化弹药库存（Ammo Vault）、10 属性复合分层视觉、炼成实弹预演、轨迹守卫与纯色伤害飘字。
+*   **核心机制文档**：[`docs/core_mechanics.md`](docs/core_mechanics.md) - 标准 20 回合循环、弹药库存、符文充能、子弹替换、遗物/精华保底概率（DropPity V3）与符文智能掉落算法（三层加权）。**凡修改上述任一机制时，必须先读此文档。**
 *   **符文法术与药剂炼成收口规范**：[`docs/rune_potion_spell_contract.md`](docs/rune_potion_spell_contract.md) - 当前符文组合=法术、法阵=形态+嵌套合约、药剂炼成顺序、嵌套合法性矩阵、防御塔/坠击/扫射激光收口规则。**凡修改药剂炼成、`POTION_SPELL_DB`、法阵形态或符文组合法术化时必读。**
 *   **敌人视觉设计 V2**：[`docs/enemy_visual_design_v2.md`](docs/enemy_visual_design_v2.md) - 敌人尺寸足迹、基底类型、专属词条与 3×3 范围内大型敌人的视觉/机制规范。**凡修改敌人尺寸、基底形体、敌人词条归属或大型敌人生成逻辑时，必须先读此文档。**
-*   **敌人美术与词条特效影响范围评估**：[`docs/enemy_art_implementation_impact.md`](docs/enemy_art_implementation_impact.md) - 记录敌人组合资产、非 1×1 词条特效、新词条特效和预设波次系统的影响范围、优先级与推荐落地路径。
-*   **敌人组合预设波次设计**：[`docs/enemy_wave_preset_design.md`](docs/enemy_wave_preset_design.md) - 定义大型敌人首批预设波次、出场节奏、放置规则、资产键联动和后续代码修改方案。
-*   **敌人 V2 分阶段 Agent 提示词**：[`docs/enemy_agent_phase_prompts.md`](docs/enemy_agent_phase_prompts.md) - 将敌人美术资产、非 1×1 词条特效、新专属词条特效、预设波次与最终联调拆分为可顺序交给后续 Agent 执行的提示词。
+*   **敌人组合预设波次设计**：[`docs/enemy_wave_preset_design.md`](docs/enemy_wave_preset_design.md) - 定义大型敌人首批预设波次、出场节奏、放置规则与资产键联动。
+*   **历史规划与旧执行单归档**：原 `enemy_art_implementation_impact.md`、`enemy_agent_phase_prompts.md`、`p0_interaction_optimization_todo.md`、`pixijs_migration_todo.md` 等已交付规划统一归档至 [`docs/archive/2026_planning_archive/README.md`](docs/archive/2026_planning_archive/README.md)（仅作历史参考）。
 
 > **架构状态（Task 3.3 更新）**：`core.js` 已完全移除 `Object.assign(Game.prototype, ...)` Mixin 模式。全部 10 个子系统均已迁移至组合模式（Composition via bind）。新增子系统必须遵循 [`.cursor/rules/global.md`](.cursor/rules/global.md) 第 5 节「子系统扩展规范」。
 
@@ -314,11 +319,12 @@
 | PI-004 | 性能预算扩展与新特效接入流程 | 新增粒子特效或高开销视觉效果时 |
 | PI-010 | PixiJS WebGL 渲染管线迁移流程与防坑指南 | 修改粒子系统、特效对象、渲染管线架构时 |
 | PI-012 | 任务收尾与 Git 工作区清洁流程 | 每个任务结束前、处理未跟踪文件或清理仓库时 |
+| PI-016 | Ver 10–11 纯 2D 物理机台、复合渲染与移动端 UI 防坑指南 | 修改倍率熔炉、物理摇奖机、复合弹药视觉、Pixel 主题按钮优先级、信息抽屉或 SW 缓存时 |
 
 **Agent 维护规范**：
 - 当任务中发现隐蔽逻辑或耦合陷阱时，**必须**在任务完成后在此目录创建或更新对应洞察文档。
 - 新增洞察的 Git Commit 必须包含对 `index.md` 的更新。
-- 因代码重构导致洞察失效时，必须将其标记为 `[DEPRECATED]` 并在索引中归档。
+- 因代码重构导致洞察失效时，必须将其标记为失效状态并在索引中移入归档区。
 
 ---
 
@@ -344,10 +350,14 @@
 python scripts/generate_index.py <仓库本地路径> --file src/combat_system.js
 ```
 
-**全量重建（修复索引损坏或初次建立时使用）**：
+**全量重建与漂移门禁（`code-indexer v2.3.0`）**：
 
 ```bash
+# 全量重建索引与 SHA256 清单
 python scripts/generate_index.py <仓库本地路径> --src-dirs src
+
+# staging / commit 前只读漂移检查（返回 0 才允许提交，返回 2 表示漂移）
+python scripts/generate_index.py <仓库本地路径> --src-dirs src --check
 ```
 
 ### 6.3 @section 标记规范
@@ -376,7 +386,7 @@ function combat_damageEnemy(enemy, projectile) {
 
 ### 6.4 已索引大文件清单
 
-已索引文件明细、行数、函数数与索引文件路径以脚本生成的 [`.cursor/rules/auto_index/INDEX.md`](.cursor/rules/auto_index/INDEX.md) 为唯一来源。当前入口记录 36 个已索引文件；不要在 `AGENTS.md` 手工复制完整表格，避免行数和函数数过期。
+已索引文件明细、行数、函数数、SHA256 清单与索引文件路径以 `code-indexer v2.3.0` 生成的 [`.cursor/rules/auto_index/INDEX.md`](.cursor/rules/auto_index/INDEX.md) 为唯一来源；不要在 `AGENTS.md` 手工复制文件数或明细表格，避免过期漂移。
 
 日常开发只需遵循：
 
