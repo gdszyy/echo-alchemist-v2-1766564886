@@ -3884,23 +3884,11 @@ phase_gathering_getRandomPegType() {
         const regrind = this.workshopState?.physics;
         const tilt = regrind ? this.workshop_simulationTilt() : this.boardTilt.current;
 
+        // [v11.0-M1] 统一交由 sys_syncPegboard3DTilt() 单一管线驱动画布 3D 透视倾斜，清除旧的容器重复变换冲突
         const container = document.getElementById('game-container');
-        if (container) {
-            // 1. 设置透视距离，值越小 3D 感越强
-            container.style.perspective = this._workshopUsesGuides ? 'none' : '1200px';
-            
-            // 2. 根据倾斜值旋转容器
-            // rotateX 对应上下倾斜 (tilt.y)，rotateY 对应左右倾斜 (tilt.x)
-            // 乘以 5 或 8 增加旋转角度的体感
-            const rotateX = tilt.y * -8; 
-            const rotateY = tilt.x * 8;
-            const translateZ = -20; // 稍微向后退一点，防止边缘穿模
-
-            container.style.transform = this._workshopUsesGuides ? 'none'
-                : `rotateX(${rotateX}deg) rotateY(${rotateY}deg) translateZ(${translateZ}px)`;
-            container.style.transition = "transform 0.1s ease-out"; // 平滑动画
-        } else {
-            console.warn("[DEBUG] phase_gathering_update: 未找到 game-container");
+        if (container && container.style.transform) {
+            container.style.transform = '';
+            container.style.perspective = '';
         }
         // 模拟板子边缘受光不均
         const grad = this.ctx.createRadialGradient(
@@ -4348,16 +4336,10 @@ phase_gathering_getRandomPegType() {
         // --- [新增] 手机偏移提示强化：绘制边缘泛光 ---
         this.drawTiltVignette(this.ctx, this.boardTilt.current);
 
-        // --- [概率分析] 绘制落点热力图 ---
-        // 只在没有弹珠正在运动时显示，避免干扰视觉
-        if (!this._workshopUsesGuides && this.dropBalls.length === 0 && this._heatmapData) {
-            this._drawDropHeatmap(this.ctx);
-        }
+        // [v11.0-M1] 移除正态分布热力图与历史轨迹回放线，保持钉盘视觉极简专注
         if (typeof this.workshop_drawLaunchMarker === 'function') {
             if (this.workshopState?.status === 'launched') this.workshop_drawGuidedInlets?.(this.ctx);
-            else if (this.workshopState?.status === 'settled' && this._workshopReviewContacts) {
-                this.workshop_drawReviewTrajectory(this.ctx);
-            } else this.workshop_drawLaunchMarker(this.ctx);
+            else if (this.workshopState?.status !== 'settled') this.workshop_drawLaunchMarker(this.ctx);
         }
         this.workshop_updatePresentation?.();
 

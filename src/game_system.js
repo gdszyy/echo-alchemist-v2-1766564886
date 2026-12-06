@@ -3481,14 +3481,21 @@ export const game_system = {
     input_handleOrientation(e) {
         if (!this.boardTilt.enabled) return;
         if (this.isTiltingGrip || this._pegboardManualTiltActive) return;
-        const maxTilt = 28;
-        let x = Number(e.gamma) || 0;
-        let y = Number(e.beta) || 0;
-        y = y - CONFIG.gameplay.deviceTiltBaseAngle;
+        const rawGamma = Number(e.gamma);
+        const rawBeta = Number(e.beta);
+        if (!Number.isFinite(rawGamma)) return;
+        // [v11.0-M1] 陀螺仪手持零点自适应校准：首次读数记录舒适持机角，后续计算相对倾角
+        if (this._gyroBaselineGamma == null) {
+            this._gyroBaselineGamma = Math.max(-25, Math.min(25, rawGamma));
+            this._gyroBaselineBeta = Number.isFinite(rawBeta) ? rawBeta : CONFIG.gameplay.deviceTiltBaseAngle;
+        }
+        const maxTilt = 24;
+        let x = rawGamma - this._gyroBaselineGamma;
+        let y = (Number.isFinite(rawBeta) ? rawBeta : this._gyroBaselineBeta) - this._gyroBaselineBeta;
         x = Math.max(-maxTilt, Math.min(maxTilt, x));
         y = Math.max(-maxTilt, Math.min(maxTilt, y));
-        const nx = Math.abs(x) < 2 ? 0 : x / maxTilt;
-        const ny = Math.abs(y) < 3 ? 0 : y / maxTilt;
+        const nx = Math.abs(x) < 2.2 ? 0 : x / maxTilt;
+        const ny = Math.abs(y) < 3.0 ? 0 : y / maxTilt;
         if (this.phase === 'gathering' && this.workshop_setManualTiltTarget?.(nx, ny)) {
             return;
         }
@@ -3586,11 +3593,15 @@ export const game_system = {
             gyroBtn.addEventListener('click', async () => {
                 if (this.boardTilt.enabled) {
                     this.boardTilt.enabled = false;
+                    this._gyroBaselineGamma = null;
+                    this._gyroBaselineBeta = null;
                     setManualTilt(0);
                     gyroBtn.classList.remove('is-active');
                     showToast('已关闭重力感应（可拖动底部水平仪倾台）');
                     return;
                 }
+                this._gyroBaselineGamma = null;
+                this._gyroBaselineBeta = null;
                 if (typeof this._enableGyroExplicit === 'function') {
                     await this._enableGyroExplicit();
                 } else {
@@ -3598,7 +3609,7 @@ export const game_system = {
                 }
                 if (this.boardTilt.enabled) {
                     gyroBtn.classList.add('is-active');
-                    showToast('📱 重力感应倾台已开启：左右倾斜手机操控钉盘！');
+                    showToast('📱 陀螺仪零点已校准：左右倾斜手机即可强力操控钉盘！');
                 } else {
                     showToast('未获得陀螺仪权限，请拖动底部水平仪倾台');
                 }

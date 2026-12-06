@@ -113,18 +113,17 @@ function getSettlementContent(game, state) {
                 ${button('emplace', '装填 ' + state.recipes.length + ' 枚并出战', { primary: true })}${button('trial', '试射待装弹匣')}</div>`;
         }
         const cards = state.recipes.map((recipe, index) =>
-            `<button class="workshop-result workshop-result-bead" type="button" data-workshop-action="regrind-review-bead"
-                data-value="${index}" aria-label="回看第 ${index + 1} 枚碰钉">
+            `<article class="workshop-result workshop-result-bead">
                 <strong>${MARBLE_NUMBERS[index]} ${safe(workshopMarbleDisplay(recipe._marbleType).name)}</strong>
                 <small>${safe(getAmmoReadabilityProfile(recipe).entries.slice(0, 2)
                     .map(attr => `${attr.name}+${attr.value}`).join('、') || '无附加属性')}</small>
                 <span class="workshop-shot-metric">${shotMetric(game, state.recipes, index)}</span>
-            </button>`).join('');
+            </article>`).join('');
         const action = state.chargedRecipes.length > 0 ? '对比并装填' : '装填并出战';
         const keepLegacy = game._workshopBattleReturn && !state.chargedRecipes.length
             ? button('keep-legacy', '沿用已装旧弹') : '';
         return `<div class="workshop-results" aria-label="研磨结果">${cards}</div>
-            <div class="workshop-actions">${button('emplace', action, { primary: true })}${button('trial', '进入试射')}${fusionEntry(game)}${keepLegacy}${button('review', '回看碰钉')}</div>`;
+            <div class="workshop-actions">${button('emplace', action, { primary: true })}${button('trial', '进入试射')}${fusionEntry(game)}${keepLegacy}</div>`;
     }
     const original = game._workshopBattleReturn?.ammo || [];
     const slot = state.regrind.slot;
@@ -137,7 +136,7 @@ function getSettlementContent(game, state) {
     </div>
     <small>${liveThrough}。两种选择均已用本次机会。</small>
     <div class="workshop-actions">${button('finish', `替换第 ${slot + 1} 槽`, { value: 'new', primary: true })}${button('trial', '进入试射')}
-        ${button('finish', '保留旧弹', { value: 'old' })}${button('review', '回看碰钉')}</div>`;
+        ${button('finish', '保留旧弹', { value: 'old' })}</div>`;
 }
 
 function fusionEntry(game) {
@@ -175,7 +174,7 @@ function getReviewContent(state, bead) {
         })).join('')}
     </div>` : '';
     return `${group}<div class="workshop-review" tabindex="0" aria-label="碰钉记录">${(state.contacts || []).length >= CONTACT_LIMIT ? '<small>显示最近160次碰钉；所有实际收益均已计入成品。</small>' : ''}${rows ? `<ol>${rows}</ol>` : '<p>没有碰钉记录。</p>'}</div>
-        <div class="workshop-actions">${button('replay-track', '重播轨迹')}${button('review', '返回比较', { primary: true })}</div>`;
+        <div class="workshop-actions">${button('review', '返回比较', { primary: true })}</div>`;
 }
 
 function positionWorkshopFlightBar(wrapper) {

@@ -272,12 +272,13 @@
 }
 .pf-shell {
     width: min(420px, 100vw);
-    height: 100dvh;
-    max-height: 100dvh;
+    height: 100%;
+    max-height: 100%;
+    overflow: hidden;
     display: flex;
     flex-direction: column;
-    padding: 8px 10px 10px;
-    gap: 7px;
+    padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px));
+    gap: 6px;
     box-sizing: border-box;
     background: linear-gradient(180deg, rgba(7, 13, 28, 0.96) 0%, rgba(5, 10, 22, 0.99) 100%);
     border-left: 1px solid rgba(52, 211, 153, 0.16);
@@ -499,8 +500,8 @@ html.art-pixel.px-kit-ready #plinko-fusion-overlay button.pf-mag-chip:not(.px-ho
 /* 中部独立倍率弹珠机 3D 倾台舞台 */
 .pf-stage-wrap {
     position: relative;
-    flex: 1 1 auto;
-    min-height: 235px;
+    flex: 1 1 0;
+    min-height: 165px;
     display: flex;
     align-items: stretch;
     justify-content: stretch;
@@ -685,6 +686,33 @@ html.art-pixel.px-kit-ready #pegboard-tilt-dock button.pf-gyro-btn.is-active:not
     border-color: #34d399 !important;
     color: #6ee7b7 !important;
     box-shadow: 0 0 8px rgba(52, 211, 153, 0.45);
+}
+
+/* [v11.0-M1] 375×667 小屏竖屏严格自适应零裁切规则 */
+@media (max-height: 700px) {
+    .pf-shell {
+        padding: 5px 8px calc(6px + env(safe-area-inset-bottom, 0px));
+        gap: 4px;
+    }
+    .pf-title { font-size: 13.5px; }
+    .pf-subtitle { font-size: 9.5px; }
+    .pf-mini-btn { min-height: 26px; padding: 0 8px; font-size: 10.5px; }
+    .pf-socket { padding: 4px 6px; gap: 2px; }
+    .pf-socket-body { gap: 5px; }
+    .pf-sprite-orb { width: 22px; height: 22px; }
+    .pf-socket-name { font-size: 11px; }
+    .pf-socket-stat { font-size: 9.5px; }
+    .pf-tray-bar { padding: 3px 6px; min-height: 28px; }
+    .pf-stage-wrap { min-height: 155px; }
+    .pf-tilt-dock { padding: 3px 5px; gap: 4px; }
+    .pf-tilt-track { height: 28px; }
+    .pf-tally-box { min-height: 26px; padding: 3px 8px; font-size: 10.5px; }
+    html.art-pixel.px-kit-ready #plinko-fusion-overlay button.pf-btn-primary:not(.px-hotspot):not(.tab-btn):not(.relic-card),
+    .pf-btn-primary {
+        min-height: 38px !important;
+        padding: 6px 12px !important;
+        font-size: 13px !important;
+    }
 }
 
 /* 研磨钉盘底部悬浮 3D 倾台操控条（仅在弹珠下落阶段出现，绝不遮挡战斗） */

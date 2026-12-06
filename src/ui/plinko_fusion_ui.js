@@ -258,7 +258,8 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
         cleanupTilt: null,
     };
 
-    const container = document.getElementById('game-container') || document.body;
+    // [v11.0-M1] 挂载至 document.body 独占完整 100dvh 视口，彻底解决 375×667 下被 #game-container 裁切上下空间的问题
+    const container = document.body;
     root.innerHTML = `
         <div class="pf-shell">
             <div class="pf-topbar">

@@ -3024,6 +3024,11 @@ class DropBall {
                             this.vel.y = collResult.newVel.y;
                             this.spin  = collResult.newSpin;
                         }
+                        // [v11.0-M1] 真实物理倾台碰钉偏转：倾斜台面时，每次碰钉均朝低侧施加明显横向冲量
+                        if (Math.abs(tiltX) > 0.02) {
+                            const pegDeflect = (CONFIG.physics.tiltPegDeflectImpulse || 0.95) * (this.tiltBoostMultiplier || 1);
+                            this.vel.x = Math.max(-9.5, Math.min(9.5, this.vel.x + tiltX * pegDeflect));
+                        }
                     }
 
                     // ==================== [布局位置物理修正] ====================

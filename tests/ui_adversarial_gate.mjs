@@ -144,6 +144,10 @@ function check(gate, name, condition, detail = '') {
     const workshopRuntime = readText('src/ui/workshop_regrind_runtime.js');
     const uiSystem = readText('src/ui_system.js');
     const emplacement = readText('src/pixel/emplacement.js');
+    const configJs = readText('src/config.js');
+    const entitiesJs = readText('src/entities.js');
+    const gamePhaseJs = readText('src/game_phase.js');
+    const regrindHudJs = readText('src/ui/workshop_regrind_hud.js');
 
     check(
         'G7',
@@ -153,9 +157,11 @@ function check(gate, name, condition, detail = '') {
     );
     check(
         'G7',
-        '倍率熔炉界面含 3D 透视倾台与陀螺仪/滑条双控',
-        plinkoUi.includes('rotateY(') && plinkoUi.includes('deviceorientation') && plinkoCss.includes('perspective:'),
-        'plinko_fusion_ui.js / css 缺少 3D 倾台或双模操控'
+        '倍率熔炉界面含 3D 透视倾台与陀螺仪/滑条双控，且挂载 document.body 适配 375×667 零裁切',
+        plinkoUi.includes('rotateY(') && plinkoUi.includes('deviceorientation')
+            && plinkoUi.includes('const container = document.body;')
+            && plinkoCss.includes('@media (max-height: 700px)'),
+        'plinko_fusion_ui.js / css 缺少 3D 倾台或 375×667 防裁切适配'
     );
     check(
         'G7',
@@ -165,9 +171,19 @@ function check(gate, name, condition, detail = '') {
     );
     check(
         'G7',
-        '普通局研磨钉盘（含重磨）开启实时倾台操控',
-        /mode:\s*state\.aimGuide\s*\?\s*'fixed'\s*:\s*'manual'/.test(workshopRuntime),
-        'workshop_regrind_runtime.js 仍把非教程 regrind 锁死为 fixed'
+        '普通局研磨钉盘（含重磨）开启实时倾台操控且具真实碰钉偏转冲量',
+        /mode:\s*state\.aimGuide\s*\?\s*'fixed'\s*:\s*'manual'/.test(workshopRuntime)
+            && configJs.includes('tiltPegDeflectImpulse')
+            && entitiesJs.includes('tiltPegDeflectImpulse'),
+        '钉盘倾台缺少真实碰钉偏转物理冲量或仍锁定为 fixed'
+    );
+    check(
+        'G1',
+        '钉盘已移除冗余正态分布热力图与历史轨迹回放UI',
+        !gamePhaseJs.includes('this._drawDropHeatmap(this.ctx)')
+            && !gamePhaseJs.includes('this.workshop_drawReviewTrajectory(this.ctx)')
+            && !regrindHudJs.includes('重播轨迹'),
+        '钉盘仍残留 _drawDropHeatmap 或历史轨迹回放按钮'
     );
     check(
         'G3',

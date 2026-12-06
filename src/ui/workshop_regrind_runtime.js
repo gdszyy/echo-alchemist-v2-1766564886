@@ -518,9 +518,9 @@ export const workshop_regrind_system = {
             || this.workshopState.physics.mode !== 'manual') return false;
         const trace = active.trace;
         if (trace.target.x === x && trace.target.y === y) return true;
-        const target = trace.target;
         trace.target = { x, y };
-        if (!saveWorkshopTiltTrace(trace)) trace.target = target;
+        // [v11.0-M1] 优先保证玩家实时倾台手感不被本地存储写入失败回滚锁死
+        try { saveWorkshopTiltTrace(trace); } catch { /* ignore */ }
         this.boardTilt.target = { ...trace.target };
         return true;
     },
@@ -539,7 +539,7 @@ export const workshop_regrind_system = {
             this.boardTilt.current = { ...active.tilt };
             return active.tilt;
         }
-        const smooth = Math.min(1, CONFIG.physics.tiltSmoothing || 0.05);
+        const smooth = Math.min(1, CONFIG.physics.tiltSmoothing || 0.11);
         const current = trace.current;
         const next = {
             x: current.x + (trace.target.x - current.x) * smooth,
@@ -548,17 +548,11 @@ export const workshop_regrind_system = {
         const x = Math.round(next.x * 100) / 100 || 0;
         const y = Math.round(next.y * 100) / 100 || 0;
         const changed = (x !== active.tilt.x || y !== active.tilt.y) && trace.changes.length < TRACE_STEP_LIMIT;
-        const before = trace.step;
         trace.step = step;
         trace.current = next;
         if (changed) trace.changes.push([step, x, y]);
-        if (!saveWorkshopTiltTrace(trace)) {
-            if (changed) trace.changes.pop();
-            trace.step = before;
-            trace.current = current;
-            return active.tilt;
-        }
-        if (changed) active.tilt = { x, y };
+        try { saveWorkshopTiltTrace(trace); } catch { /* ignore */ }
+        active.tilt = { x, y };
         this.boardTilt.current = { ...active.tilt };
         return active.tilt;
     },
