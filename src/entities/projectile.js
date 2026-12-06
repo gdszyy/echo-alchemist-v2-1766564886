@@ -493,11 +493,12 @@ class Projectile {
      */
     _spawnEffect() {
         const game = this.combatHost ?? globalThis.game;
-        if (this.combatHost?.suppressCombatEffects) return;
+        if (this.combatHost?.suppressCombatEffects || !game || typeof game.spawn_pushParticleWithLimit !== 'function') return;
+        const random = this.combatHost?.combatRandom || Math.random;
         if (this.config.explosive) {
-            if (Math.random() < 0.7) {
+            if (random() < 0.7) {
                 const spark = new Particle(this.pos.x, this.pos.y, '#fbbf24', 'spark');
-                spark.vel = this.vel.mult(-0.2).add(new Vec2((Math.random()-0.5)*2, (Math.random()-0.5)*2));
+                spark.vel = this.vel.mult(-0.2).add(new Vec2((random()-0.5)*2, (random()-0.5)*2));
                 // [限制] 爆炸火花受全局粒子上限约束
                 game.spawn_pushParticleWithLimit(spark);
             }
@@ -509,8 +510,8 @@ class Projectile {
         const random = this.combatHost?.combatRandom || Math.random;
         this.pos = this.pos.add(vel);
 
-        // [优化] 在 Demo 模式下强制开启底墙
-        const hasBottomWall = (this.game && this.game.isDemo) ? true : game?.hasCombatWall;
+        // [优化] 在 Demo / 沙盒模式下强制开启底墙（修复原 this.game 判空笔误）
+        const hasBottomWall = (game?.isDemo || this.game?.isDemo) ? true : game?.hasCombatWall;
         const combatBounds = (typeof game !== 'undefined' && game.sys_getCombatBounds)
             ? game.sys_getCombatBounds()
             : { left: 0, right: width };
@@ -728,8 +729,10 @@ class Projectile {
             else if (this.config.pyro > 0) slashColor = '#f97316';
             else if (this.config.cryo > 0) slashColor = '#06b6d4';
             // [限制] SlashEffect 受全局粒子上限约束
-            game.spawn_pushParticleWithLimit(new SlashEffect(center.x, center.y, angle, length, slashColor));
-            audio.playSlash();
+            if (typeof game.spawn_pushParticleWithLimit === 'function') {
+                game.spawn_pushParticleWithLimit(new SlashEffect(center.x, center.y, angle, length, slashColor));
+            }
+            if (!this.combatHost?.isShowcaseSandbox) audio.playSlash();
         }
 
         // [平衡] 三级子飞剑的剑痕仅对非主目标触发 20% 的伤害与属性效果
@@ -1038,9 +1041,10 @@ class Projectile {
         // 孤立残留在场上（即「拖尾/光晕有时滞留」）。原 `!active && !destroyed` 守卫只挡住
         // 被吞噬的 limbo 子弹，挡不住已 destroyed 的子弹。
         if (this.destroyed || !this.active) return;
-        // [像素风] 主属性色像素球 + 阶梯拖尾（src/pixel/launcher_render.js）
-        if (isPixelArtMode()) {
-            const budget = CONFIG.performance[Projectile.resolvePerfQuality()] || CONFIG.performance.high;
+        // [像素风 / 独立画布沙盒] 主属性色像素球 + 阶梯拖尾 + M3 复合渲染（零污染主战场 PixiJS 舞台）
+        if (isPixelArtMode() || this.combatHost?.isolatedCanvas) {
+            const perfQ = this.combatHost?.perfQualityLevel || Projectile.resolvePerfQuality();
+            const budget = CONFIG.performance[perfQ] || CONFIG.performance.high;
             pxDrawProjectile(ctx, this, budget.pixelTrailSteps);
             return;
         }

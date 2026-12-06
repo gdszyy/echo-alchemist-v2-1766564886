@@ -1,7 +1,7 @@
 # src/game_phase.js 函数索引
 
-> code-indexer 2.3.0 | 总行数: 4467 | 函数数: 63 | 语言: javascript
-> Source SHA256: `b5472b9961283338f8cdb658c88be8c34f430cdb85415dadfaa9ff12bdca2b66`
+> code-indexer 2.3.0 | 总行数: 4729 | 函数数: 71 | 语言: javascript
+> Source SHA256: `d315b1570ee01768c715796e8c3113551fef9e7ed8d4006d5ab629acb3d2f305`
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 **巨型函数警告**: 本文件包含 5 个超过 200 行的函数。
@@ -12,7 +12,7 @@
 
 | 模块 | 职责 | 函数范围 | 函数数 | 定位锚点 |
 |------|------|----------|--------|----------|
-| `pachinko_board_layout` | 弹珠台布局计算与钉子生成 | `phase_gathering_initPachinko_v2` → `phase_handleGreedyWheelQueueEvent` | 33 | `@section:pachinko_board_layout` |
+| `pachinko_board_layout` | 弹珠台布局计算与钉子生成 | `phase_gathering_initPachinko_v2` → `phase_handleGreedyWheelQueueEvent` | 34 | `@section:pachinko_board_layout` |
 | `combat_update_timescale` | 时间缩放与暂停状态检查 | `phase_combat_update` → `phase_gathering_attemptComplete` | 6 | `@section:combat_update_timescale` |
 | `gathering_update_balls` | 弹珠物理更新与碰撞处理 | `phase_gathering_update` → `phase_isEnemyClearable` | 4 | `@section:gathering_update_balls` |
 
@@ -31,7 +31,14 @@
 | `（未分组）` | drawModuleFootprintOutline | function | `drawModuleFootprintOutline(ctx, rect, footprint, color, pulse = 0)` |  |
 | `（未分组）` | px | arrow | `px(v)` |  |
 | `（未分组）` | py | arrow | `py(v)` |  |
-| `（未分组）` | pickBottomRewardType | function | `pickBottomRewardType(game)` |  |
+| `（未分组）` | getV12BottomRewardGates | function | `getV12BottomRewardGates()` |  |
+| `（未分组）` | getZoneTierForRound | function | `getZoneTierForRound(zoneChanceByRound, round)` |  |
+| `（未分组）` | isHighTierSlotUnlocked | function | `isHighTierSlotUnlocked(game, slotType)` |  |
+| `（未分组）` | filterAllowedSpecialSlots | function | `filterAllowedSpecialSlots(game, slotTypes = [])` |  |
+| `（未分组）` | getAllowedBottomRewardTypes | function | `getAllowedBottomRewardTypes(game)` |  |
+| `（未分组）` | seedScarceStarterPinboard | function | `seedScarceStarterPinboard(game, random = Math.random)` |  |
+| `（未分组）` | assignPeg | arrow | `assignPeg(peg, type, isGuaranteed)` |  |
+| `（未分组）` | pickBottomRewardType | function | `pickBottomRewardType(game, allowedTypes = null)` |  |
 | `（未分组）` | makeBottomRewardBarrier | function | `makeBottomRewardBarrier(x, y1, y2, rewardType)` |  |
 | `（未分组）` | buildBottomRewardZones | function | `buildBottomRewardZones(game, maxPegY, canvasWidth, canvasHeight)` |  |
 | `（未分组）` | drawBottomRewardZones | function | `drawBottomRewardZones(ctx, zones)` |  |
@@ -50,6 +57,7 @@
 | `pachinko_board_layout` | phase_startCombatPhase | method | `phase_startCombatPhase()` |  |
 | `pachinko_board_layout` | announceBoss | arrow | `announceBoss()` |  |
 | `pachinko_board_layout` | phase_gathering_createSession | method | `phase_gathering_createSession(marbleDef, marbleIndex)` |  |
+| `pachinko_board_layout` | phase_recordPegAssimilation | method | `phase_recordPegAssimilation(peg, ballType, opts = {})` |  |
 | `pachinko_board_layout` | phase_gathering_launchMarbleBatch | method | `phase_gathering_launchMarbleBatch(pos)` |  |
 | `pachinko_board_layout` | phase_handleInputStart | method | `phase_handleInputStart(pos)` |  |
 | `pachinko_board_layout` | phase_calcVenomEffectiveStacks | method | `phase_calcVenomEffectiveStacks(rawStacks)` |  |

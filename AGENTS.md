@@ -1,7 +1,7 @@
 ﻿# Echo Alchemist V2 AI Agent 协作规范 (AGENTS.md)
 
 - Status: `Governance Standard`
-- Baseline: `Ver 11.1`（更新于 `2026-12-07`）
+- Baseline: `Ver 12.0`（更新于 `2026-12-07`）
 
 > 本文档是 Echo Alchemist V2 项目中所有 AI Agent（包括临时 Agent 和常驻 Agent）必须遵守的协作规范和工作指南。它定义了全局的编辑策略、代码风格约定以及各模块的规范文档索引。
 ## 0. Codex 开发归属约定

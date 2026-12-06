@@ -1,8 +1,10 @@
 # src/plinko_fusion.js 函数索引
 
-> code-indexer 2.3.0 | 总行数: 594 | 函数数: 13 | 语言: javascript
-> Source SHA256: `d97247911e004f6df6e91e2b91b27d8378cbcacdf78189eaafff4f7f4d296e3a`
+> code-indexer 2.3.0 | 总行数: 1094 | 函数数: 19 | 语言: javascript
+> Source SHA256: `3fd4f98b9daf437f67f8646ad27bc459a534ff36f23f852211cb900774a84203`
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
+
+**巨型函数警告**: 本文件包含 1 个超过 200 行的函数。
 
 ## 函数列表
 
@@ -23,3 +25,15 @@
 | `（未分组）` | simulatePlinkoFusion | function | `simulatePlinkoFusion({ primaryRecipe, donorRecipe, talents = {}, bias = 0, seed = 0, rng = Math.random, round = 1, } = {})` |  |
 | `（未分组）` | commitPlinkoFusion | function | `commitPlinkoFusion(game, context, primaryRef, donorRef, simulation)` |  |
 | `（未分组）` | getPlinkoFusionContext | function | `getPlinkoFusionContext(game, options = {})` |  |
+| `（未分组）` | buildSlantedRail | function | `buildSlantedRail(side, x1, y1, x2, y2)` |  |
+| `（未分组）` | createPlinkoPhysicsLayout | function | `createPlinkoPhysicsLayout(W, H, board = {})` |  |
+| `（未分组）` | computeBallTiltFactor | function | `computeBallTiltFactor(ball, layout)` |  |
+| `（未分组）` | spawnPlinkoPhysicsBall | function | `spawnPlinkoPhysicsBall(marble, layout, rng = Math.random)` |  |
+| `（未分组）` | stepPlinkoPhysicsBall | function | `stepPlinkoPhysicsBall(ball, dt, layout, tilt = 0, options = {})` | ⚠️ 巨型函数，暂无内部节点 |
+| `（未分组）` | simulatePlinkoBallPhysics | function | `simulatePlinkoBallPhysics({ board = { rows: PLINKO_ROWS, bucketCount: PLINKO_BUCKETS, buckets: BASE_BUCKET_MULTIPLIERS, magnetMaxBias: 0 }, layout)` |  |
+
+## 巨型函数内部节点 (@section 标记)
+
+### stepPlinkoPhysicsBall
+
+> **缺少 @section 标记**：建议补充内部导航节点。

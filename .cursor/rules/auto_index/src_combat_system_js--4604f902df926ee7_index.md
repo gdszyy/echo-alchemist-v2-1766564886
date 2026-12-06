@@ -1,7 +1,7 @@
 # src/combat_system.js 函数索引
 
-> code-indexer 2.3.0 | 总行数: 6453 | 函数数: 142 | 语言: javascript
-> Source SHA256: `deab0b039ca7c70eef46a39b8e154d8658e50e3b51d9605fe42c9be591db7e49`
+> code-indexer 2.3.0 | 总行数: 6748 | 函数数: 146 | 语言: javascript
+> Source SHA256: `709cf5bd3acbfc9f1a390d19b7f051ee508ca5a573eb386a235d6ec96e048330`
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 **巨型函数警告**: 本文件包含 5 个超过 200 行的函数。
@@ -13,11 +13,11 @@
 | 模块 | 职责 | 函数范围 | 函数数 | 定位锚点 |
 |------|------|----------|--------|----------|
 | `skill_type_dispatch` | 技能类型分发：主动/被动/触发分支 | `combat_activateSkill` → `combat_wind_triggerMagicCircle` | 14 | `@section:skill_type_dispatch` |
-| `wind_circle_geometry` | 风圈几何计算与碰撞范围确定 | `combat_wind_executeCircleEffect` → `combat_getHitFeedbackLabel` | 22 | `@section:wind_circle_geometry` |
+| `wind_circle_geometry` | 风圈几何计算与碰撞范围确定 | `combat_wind_executeCircleEffect` → `safeUiBitmap` | 23 | `@section:wind_circle_geometry` |
 | `damage_pre_calc` | 伤害前置计算：基础值、暴击、穿透 | `combat_damageEnemy` → `combat_applyExplosionKnockback` | 4 | `@section:damage_pre_calc` |
 | `fire_ammo_selection` | 弹药选择与配方读取 | `combat_fireNextShot` → `pullNext` | 2 | `@section:fire_ammo_selection` |
-| `fire_post_effects` | 射击后效果：后坐力/音效/HUD更新 | （无函数） | 0 | `@section:fire_post_effects` |
-| `laser_ray_cast` | 激光射线投射与穿透检测 | `combat_laser_fire` → `combat_skillCharge_tryAward` | 23 | `@section:laser_ray_cast` |
+| `fire_post_effects` | 射击后效果：后坐力/音效/HUD更新 | `combat_calcContinuousLaserPlan` → `combat_calcContinuousLaserPlan` | 1 | `@section:fire_post_effects` |
+| `laser_ray_cast` | 激光射线投射与穿透检测 | `combat_laser_fire` → `combat_skillCharge_tryAward` | 25 | `@section:laser_ray_cast` |
 | `rune_charge_levelup_audio` | 充能满条发放技能点音效（520Hz sine，轻柔上升感） | `combat_skillCharge_decay` → `_triggerVenomDeathFX` | 15 | `@section:rune_charge_levelup_audio` |
 
 ## 函数列表
@@ -124,18 +124,22 @@
 | `wind_circle_geometry` | combat_applyBossVulnerability | method | `combat_applyBossVulnerability(enemy, config = {}, projectile = null, dmg = 0)` |  |
 | `wind_circle_geometry` | combat_updateBossVulnerabilityProgress | method | `combat_updateBossVulnerabilityProgress(enemy, bossVulnerability, actualDamage = 0)` |  |
 | `wind_circle_geometry` | combat_getHitFeedbackLabel | method | `combat_getHitFeedbackLabel(enemy, config = {}, projectile = null, damageResult = null, context = {})` |  |
+| `wind_circle_geometry` | safeUiBitmap | arrow | `safeUiBitmap(key)` |  |
 | `damage_pre_calc` | combat_damageEnemy | method | `combat_damageEnemy(enemy, projectile, damageOverride = null)` | ⚠️ 巨型函数，见下方内部节点 |
 | `damage_pre_calc` | spawnPrimaryHitImpact | arrow | `spawnPrimaryHitImpact()` |  |
 | `damage_pre_calc` | combat_finalizeEnemyKill | method | `combat_finalizeEnemyKill(enemy, hpDamage, shotId = null, isRelicChainKill = false)` |  |
 | `damage_pre_calc` | combat_applyExplosionKnockback | method | `combat_applyExplosionKnockback(cx, cy, radius = 100, maxOffset = 12)` |  |
 | `fire_ammo_selection` | combat_fireNextShot | method | `combat_fireNextShot(vel, origin = null)` |  |
 | `fire_ammo_selection` | pullNext | arrow | `pullNext(nested = false)` |  |
+| `fire_post_effects` | combat_calcContinuousLaserPlan | method | `combat_calcContinuousLaserPlan(recipe = {})` |  |
 | `laser_ray_cast` | combat_laser_fire | method | `combat_laser_fire(startX, startY, vel, recipe, shotId = null, isTickFire = false)` | ⚠️ 巨型函数，见下方内部节点 |
 | `laser_ray_cast` | toFiniteNumber | arrow | `toFiniteNumber(value, fallback = 0)` |  |
 | `laser_ray_cast` | combat_triggerFrostNova | method | `combat_triggerFrostNova(centerPos, sourceConfig, novaParams, probMult = 1.0, chainDepth = 0)` |  |
 | `laser_ray_cast` | combat_bladeStorm_update | method | `combat_bladeStorm_update(timeScale)` |  |
 | `laser_ray_cast` | _bladeStorm_killVortex | method | `_bladeStorm_killVortex()` |  |
 | `laser_ray_cast` | combat_continuousLaser_update | method | `combat_continuousLaser_update(timeScale = 1)` |  |
+| `laser_ray_cast` | emitters | arrow | `emitters(Array.isArray(state.emitters) && state.emitters.length > 0)` |  |
+| `laser_ray_cast` | fireNextPulse | arrow | `fireNextPulse()` |  |
 | `laser_ray_cast` | _laser_blendRefractionColor | method | `_laser_blendRefractionColor(baseColor)` |  |
 | `laser_ray_cast` | parseHex | arrow | `parseHex(hex)` |  |
 | `laser_ray_cast` | toHex | arrow | `toHex(r, g, b)` |  |
@@ -207,4 +211,4 @@
 |----------|------|
 | `@section:laser_hit_processing` | 激光命中处理与连锁反应 |
 | `@section:laser_visual_beam` | 激光光束视觉渲染 |
-| `@section:laser_audio` | 激光束发射音效（sawtooth，频率随宽度反比：越粗越低沉，100~800Hz） |
+| `@section:laser_audio` | 激光束发射音效（首帧厚重起束 + 持续高频脉冲滋滋声） |

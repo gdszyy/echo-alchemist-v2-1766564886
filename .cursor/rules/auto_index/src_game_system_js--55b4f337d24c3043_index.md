@@ -1,7 +1,7 @@
 # src/game_system.js 函数索引
 
-> code-indexer 2.3.0 | 总行数: 5739 | 函数数: 145 | 语言: javascript
-> Source SHA256: `0555c2fe5401fbd5bbc5671501c35baf10b8295c0d3a23092ab49cbd4937f271`
+> code-indexer 2.3.0 | 总行数: 5823 | 函数数: 146 | 语言: javascript
+> Source SHA256: `f1da2d54ad5feadc16be00371f23f98a1dfa07f2bce8f25393cf7824a58d1b26`
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 **巨型函数警告**: 本文件包含 7 个超过 200 行的函数。
@@ -92,7 +92,8 @@
 | `（未分组）` | sys_updateRunShopScheduleForRound | method | `sys_updateRunShopScheduleForRound()` |  |
 | `（未分组）` | sys_isRunShopActive | method | `sys_isRunShopActive()` |  |
 | `（未分组）` | sys_getRunShopScheduleState | method | `sys_getRunShopScheduleState()` |  |
-| `（未分组）` | combat_triggerBigDamageSlowMo | method | `combat_triggerBigDamageSlowMo(burstDamage = 0, attrType = 'damage', customLabel = null)` |  |
+| `（未分组）` | combat_clearSlowMotion | method | `combat_clearSlowMotion()` |  |
+| `（未分组）` | combat_triggerBigDamageSlowMo | method | `combat_triggerBigDamageSlowMo(burstDamage = 0, attrType = 'damage', customLabel = null, options = null)` |  |
 | `（未分组）` | sys_maybeOfferRunShopBeforeRoundStart | method | `sys_maybeOfferRunShopBeforeRoundStart()` |  |
 | `（未分组）` | sys_getUpcomingBossIntel | method | `sys_getUpcomingBossIntel()` |  |
 | `（未分组）` | sys_pickCounterRuneForBoss | method | `sys_pickCounterRuneForBoss(intel = null)` |  |

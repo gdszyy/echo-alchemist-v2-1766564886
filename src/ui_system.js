@@ -39,6 +39,14 @@ import { workshopQueuedMetrics } from './ui/workshop_regrind_hud.js';
 import { mountAmmoFusionEntry } from './ui/ammo_fusion.js';
 import { issueWorkshopSelection } from './workshop_regrind.js';
 import { ensureAmmoVault, openAmmoVaultModal } from './combat/ammo_vault.js';
+import {
+    DISCLOSURE_KEYS,
+    shouldShowAmmoVault,
+    shouldShowPinboardEdit,
+    shouldShowPlinkoFusion,
+    shouldShowRuneInfusion,
+    triggerFeatureTip,
+} from './ui/progressive_disclosure.js';
 
 function _escapeHtml(value) {
     return String(value ?? '')
@@ -1477,7 +1485,11 @@ export const ui_system = {
         const runeElemName = counterRune ? (attrDisplay[counterRune.element]?.name || counterRune.element) : '属性';
         const runeStatVal = Number(counterRune?.baseStatPerLevel) || 1;
         const ownedModulesCount = Array.isArray(this.ownedModuleComponents) ? this.ownedModuleComponents.length : 0;
+        const ownedRunesCount = Array.isArray(this.runeInventory) ? this.runeInventory.length : 0;
         const vaultCount = ensureAmmoVault(this).length;
+        const showAmmoVault = shouldShowAmmoVault(this);
+        const showPlinkoFusion = shouldShowPlinkoFusion(this, { canFuse });
+        const showPinboardEdit = shouldShowPinboardEdit(this);
 
         this._normalDispatchActive = true;
         let resolved = false;
@@ -1495,37 +1507,44 @@ export const ui_system = {
             ? `⚠️ 本回合首领压阵：${intel.bossName} · 破绽：${intel.vulnLabel}`
             : `⚔️ ${intel.roundsUntilBoss} 回合后首领：${intel.bossName} · 破绽：${intel.vulnLabel}`;
 
+        const grindTag = ownedModulesCount > 0
+            ? `钉板构筑 · 可装${ownedModulesCount}模块`
+            : (ownedRunesCount > 0 ? `钉板构筑 · 可灌注${ownedRunesCount}符文` : '摇奖 3 枚新珠 · 钉盘研磨');
+        const grindDesc = showPinboardEdit
+            ? '摇奖获取 3 枚新弹珠并在钉盘研磨，投珠前可「编辑钉板 / 符文灌注」，结算后与现役弹匣对比装填。'
+            : '摇奖获取 3 枚新弹珠投入钉盘研磨，结算后与现役弹匣对比装填；未入选子弹将自动留存。';
+
         const cards = [
             {
                 id: 'grind',
                 icon: '🎲',
                 title: '研磨 3 枚新弹珠',
-                tag: ownedModulesCount > 0 ? `钉板构筑 · 可装${ownedModulesCount}模块` : '钉板构筑 · 可调钉盘',
+                tag: grindTag,
                 accent: 'rgba(56, 189, 248, 0.55)',
                 tagBg: 'rgba(56, 189, 248, 0.16)',
                 tagColor: '#7dd3fc',
-                desc: '进入弹珠钉板研磨 3 枚新弹药，投珠前可先「调整钉盘 / 符文赋能」，结算后与现役弹匣对比装填或合成。',
+                desc: grindDesc,
             },
-            canFuse ? {
+            showPlinkoFusion ? {
                 id: 'fusion',
                 icon: '🎰',
                 title: '炼金倍率熔炉',
-                tag: vaultCount > 0 ? `库存 ${vaultCount} 枚优先 · 11槽随机` : '11槽动态倍率 · ×0~×4',
+                tag: vaultCount > 0 ? `库存 ${vaultCount} 枚优先 · 11槽倍率` : '11槽动态倍率 · ×0~×4',
                 accent: 'rgba(52, 211, 153, 0.65)',
                 tagBg: 'rgba(16, 185, 129, 0.2)',
                 tagColor: '#6ee7b7',
                 desc: vaultCount > 0
                     ? `优先从弹药库存（${vaultCount} 枚）挑副弹投入 11 槽动态倍率台强化主弹，不占现役 3 槽！`
-                    : '把副弹属性拆成彩色属性珠投入 11 槽动态随机倍率机，3D 倾台导向突变高倍槽！',
+                    : '把副弹属性拆成彩色属性珠投入 11 槽动态随机倍率机，中段倾台导向高倍槽！',
             } : {
                 id: 'regrind_or_pack',
                 icon: '🔧',
-                title: '单槽精炼弹匣',
-                tag: '工坊借磨精炼',
+                title: '补发胚珠精炼',
+                tag: '积累弹药储备',
                 accent: 'rgba(251, 191, 36, 0.5)',
                 tagBg: 'rgba(251, 191, 36, 0.16)',
                 tagColor: '#fcd34d',
-                desc: '当前弹匣暂不满足合成条件，直接补发 3 枚弹珠进入钉板重塑火力与属性胚珠。',
+                desc: '当前弹药储备尚在起步阶段，再抽 3 枚新弹珠进入钉盘重塑火力并积累库存弹药。',
             },
             {
                 id: 'counter_rune',
@@ -1613,6 +1632,13 @@ export const ui_system = {
             }
         };
 
+        const vaultBarHtml = showAmmoVault
+            ? `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding-top:4px;border-top:1px solid rgba(148,163,184,0.16);">
+                    <span style="font-size:10.5px;color:#94a3b8;">换下子弹自动入库，可随时无损换装或用于熔炉合成</span>
+                    <button type="button" data-nwd-vault class="v12-disclosed-highlight" style="flex-shrink:0;min-height:32px;padding:0 10px;border-radius:8px;border:1px solid rgba(251,191,36,0.5);background:rgba(30,41,59,0.92);color:#fde68a;font-size:11px;font-weight:800;cursor:pointer;">📦 弹药库 (${vaultCount})</button>
+                </div>`
+            : '';
+
         overlay.innerHTML = `
             <div class="nwd-sheet" style="width:100%;max-width:420px;max-height:90vh;overflow-y:auto;background:linear-gradient(165deg,rgba(15,23,42,0.98),rgba(9,13,26,0.98));border:1px solid rgba(251,191,36,0.42);border-radius:14px;padding:14px;box-shadow:0 18px 48px rgba(0,0,0,0.65);display:flex;flex-direction:column;gap:10px;color:#f8fafc;">
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid rgba(148,163,184,0.2);padding-bottom:8px;">
@@ -1623,19 +1649,22 @@ export const ui_system = {
                     <span style="font-size:10px;padding:3px 7px;border-radius:999px;background:rgba(251,191,36,0.14);color:#fde68a;white-space:nowrap;">三选一</span>
                 </div>
                 <div class="nwd-cards" style="display:flex;flex-direction:column;gap:9px;"></div>
-                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding-top:4px;border-top:1px solid rgba(148,163,184,0.16);">
-                    <span style="font-size:10.5px;color:#94a3b8;">换下子弹自动入库，可随时无损换装或用于熔炉合成</span>
-                    <button type="button" data-nwd-vault style="flex-shrink:0;min-height:32px;padding:0 10px;border-radius:8px;border:1px solid rgba(251,191,36,0.5);background:rgba(30,41,59,0.92);color:#fde68a;font-size:11px;font-weight:800;cursor:pointer;">📦 弹药库 (${vaultCount})</button>
-                </div>
+                ${vaultBarHtml}
             </div>
         `;
 
-        overlay.querySelector('[data-nwd-vault]')?.addEventListener('click', (e) => {
-            e.stopPropagation();
-            openAmmoVaultModal(this, {
-                onOpenFusion: canFuse ? () => choose('fusion') : null,
+        if (showAmmoVault) {
+            overlay.querySelector('[data-nwd-vault]')?.addEventListener('click', (e) => {
+                e.stopPropagation();
+                openAmmoVaultModal(this, {
+                    onOpenFusion: showPlinkoFusion ? () => choose('fusion') : null,
+                });
             });
-        });
+            triggerFeatureTip(this, DISCLOSURE_KEYS.AMMO_VAULT);
+        }
+        if (showPlinkoFusion) {
+            triggerFeatureTip(this, DISCLOSURE_KEYS.PLINKO_FUSION);
+        }
 
         const cardsWrap = overlay.querySelector('.nwd-cards');
         cards.forEach((item) => {
@@ -1902,7 +1931,8 @@ export const ui_system = {
                 if (recipe.type === 'venom' || recipe._marbleType === 'venom') specialAttrs.push({ key: 'venom', label: '✓' });
                 if (recipe.type === 'overcharge' || recipe._marbleType === 'overcharge') specialAttrs.push({ key: 'overcharge', label: '✓' });
                 if (recipe.type === 'echo' || recipe._marbleType === 'echo') specialAttrs.push({ key: 'echo', label: '✓' });
-                if ((recipe.multicast || 0) > 0) specialAttrs.push({ key: 'multicast', label: 'x' + recipe.multicast });
+                const extraMc = Math.max(0, Math.floor(Number(recipe.multicast) || 0));
+                if (extraMc > 0) specialAttrs.push({ key: 'multicast', label: `×${1 + extraMc}` });
 
                 const attrsContainer = document.createElement('div');
                 attrsContainer.style.cssText = 'display:flex;flex-direction:column;gap:3px;margin-top:auto;width:100%;';
@@ -3055,6 +3085,10 @@ export const ui_system = {
         const container = document.getElementById('game-container');
         if (!container || this._moduleEditorActive) return;
         if (getWorkshopEditorEntryBlockReason(this)) return;
+        if (!shouldShowPinboardEdit(this)) {
+            this.ui_hideModuleEditorEntry();
+            return;
+        }
         this._moduleEditor_ensureStyles();
         let layer = document.getElementById('module-editor-entry-layer');
         if (!layer) {
@@ -3063,9 +3097,10 @@ export const ui_system = {
             layer.className = 'me-edit-entry';
             container.appendChild(layer);
         }
-        layer.innerHTML = `<button id="me-edit-entry-btn" class="me-btn me-btn--edit-entry" type="button" aria-haspopup="dialog">调整钉盘<span>待投时编辑</span></button>`;
+        layer.innerHTML = `<button id="me-edit-entry-btn" class="me-btn me-btn--edit-entry v12-disclosed-highlight" type="button" aria-haspopup="dialog">调整钉盘<span>有可用组件/符文</span></button>`;
         const btn = layer.querySelector('#me-edit-entry-btn');
         if (btn) btn.addEventListener('click', () => this.ui_showModuleEditor());
+        triggerFeatureTip(this, DISCLOSURE_KEYS.PINBOARD_EDIT);
     },
 
     ui_hideModuleEditorEntry() {
@@ -3340,6 +3375,21 @@ export const ui_system = {
         layer.querySelector('#me-start-btn')?.addEventListener('click', () => this._moduleEditor_commitChanges());
 
         mountPinboardInfusionControls(this);
+        const infusionSection = layer.querySelector('.we-infusion');
+        if (infusionSection) {
+            const hasRunes = shouldShowRuneInfusion(this);
+            const hasCleaners = (Number(this.pinboardCleaners) || 0) > 0;
+            const infusionActive = this._moduleEditorState?.pinboardInfusion?.runeIndex !== null
+                && this._moduleEditorState?.pinboardInfusion?.runeIndex !== undefined;
+            if (!hasRunes && !hasCleaners && !infusionActive) {
+                infusionSection.hidden = true;
+            } else {
+                infusionSection.hidden = false;
+                const openBtn = infusionSection.querySelector('[data-infusion-action="open"]');
+                if (openBtn) openBtn.classList.toggle('v12-disclosed-highlight', hasRunes);
+                if (hasRunes) triggerFeatureTip(this, DISCLOSURE_KEYS.RUNE_INFUSION);
+            }
+        }
         const preferredFocus = previousFocusKey || (selectedSlot ? `slot-${selectedSlot.slotIdx}` : 'slot-0');
         const focusTarget = layer.querySelector(`[data-we-focus="${preferredFocus}"]`)
             || layer.querySelector('.we-slot-btn, .we-primary:not([disabled]), .we-cancel');

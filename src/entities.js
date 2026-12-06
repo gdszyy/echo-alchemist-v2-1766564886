@@ -972,6 +972,9 @@ class Peg {
         // --- [布局位置标记] 特殊钉盘中功能性位置的视觉标识 ---
         // 由 game_phase.initPachinko 在钉子创建后写入，用于 draw 方法绘制专属样式
         this.layoutRole = null;  // 'diamond_mid'|'sparse_narrow'|'wide_edge'|'triangle_funnel'|'mirror_center'
+        // --- [Ver 12.0] 钉子同化光环脉冲计时 ---
+        this.assimilationPulseTimer = 0;
+        this.assimilationPulseColor = null;
     }
     getColor() {
         let color = CONFIG.colors.peg;
@@ -994,6 +997,9 @@ class Peg {
             case 'damage': color = CONFIG.colors.matDamage; break;
             case 'cryo': color = CONFIG.colors.matCryo; break;
             case 'pyro': color = CONFIG.colors.matPyro; break;
+            case 'lightning': color = CONFIG.colors.matLightning; break;
+            case 'echo': color = CONFIG.colors.matEcho; break;
+            case 'overcharge': color = CONFIG.colors.matOvercharge; break;
 
             case 'wind': color = CONFIG.colors.matWind; break;
             case 'pink': color = CONFIG.colors.pegPink; break;
@@ -1219,11 +1225,40 @@ class Peg {
         }
         ctx.restore();
     }
+    drawAssimilationHalo(ctx, baseRadius) {
+        if (!this.assimilationPulseTimer || this.assimilationPulseTimer <= 0) return;
+        const progress = 1 - Math.min(1, this.assimilationPulseTimer / 42);
+        const alpha = Math.max(0, 1 - progress);
+        const haloColor = this.assimilationPulseColor || this.getColor() || '#fbbf24';
+        const ringR = (baseRadius || 4) + 3 + progress * 22;
+        ctx.save();
+        ctx.globalAlpha = alpha * 0.92;
+        ctx.strokeStyle = haloColor;
+        ctx.lineWidth = Math.max(1.2, 2.8 * (1 - progress * 0.6));
+        ctx.shadowBlur = _sb(12 * alpha);
+        ctx.shadowColor = haloColor;
+        ctx.beginPath();
+        ctx.arc(this.pos.x, this.pos.y, ringR, 0, Math.PI * 2);
+        ctx.stroke();
+        if (progress < 0.72) {
+            const innerR = (baseRadius || 4) + 1.5 + progress * 12;
+            ctx.globalAlpha = (1 - progress / 0.72) * 0.75;
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            ctx.arc(this.pos.x, this.pos.y, innerR, 0, Math.PI * 2);
+            ctx.stroke();
+        }
+        ctx.restore();
+    }
     // --- 替换 Peg 类的 draw 方法 ---
     // @section:peg_shadow_and_transform - 软阴影与碰撞旋转变换初始化
     draw(ctx, baseRadius, tilt = {x:0, y:0}) {
         // [像素风] 菱形石钉 + 属性核心（src/pixel/board_render.js）；线段障碍钉仍走原路径
-        if (isPixelArtMode() && pxDrawPeg(ctx, this, baseRadius)) return;
+        if (isPixelArtMode() && pxDrawPeg(ctx, this, baseRadius)) {
+            this.drawAssimilationHalo(ctx, baseRadius);
+            return;
+        }
         const currentRadius = baseRadius * this.scale;
         const isSpecial = this.type !== 'normal';
         const isLit = this.lit;
@@ -1519,6 +1554,7 @@ class Peg {
         if (this.impactAngle !== 0) {
             ctx.restore();
         }
+        this.drawAssimilationHalo(ctx, baseRadius);
     }
     // [新增] 绘制剑形钉子
     drawSwordPeg(ctx, r, isLit) {
@@ -2190,6 +2226,10 @@ class Peg {
             this.scale -= 0.1; // 回弹速度
             if (this.scale < 1.0) this.scale = 1.0;
         }
+        if (this.assimilationPulseTimer > 0) {
+            this.assimilationPulseTimer--;
+            if (this.assimilationPulseTimer <= 0) this.assimilationPulseColor = null;
+        }
     }
 }
 
@@ -2230,6 +2270,7 @@ class DropBall {
             this._pendingChannelBoost = false; // [sparse] 待处理的通道蓄力等级加成
             this._mirrorAxisCooldown = 0;    // [mirror_sync] 镜像裂分冷却，防止同一钉子连续触发
             this.lastScoringPegKey = null;   // Per-ball guard: the same peg must be left before it can score again.
+            this.assimilationsThisDrop = 0;  // [Ver 12.0] 单颗弹珠单次下落已触发的同化次数（防止满盘乱同化）
 	    }
         /**
          * [核心方法] 获取当前所有属性的层数
@@ -2402,39 +2443,110 @@ class DropBall {
                     }
                 }
             } 
-            // 3. 原有的普通同化逻辑 (Fallback)
+            // 3. [Ver 12.0] 恢复并精调的钉盘同化机制（消费 CONFIG.balance.v12Funnel.assimilation，珍贵低概率 + 单珠/单回合上限 + 盘面饱和衰减 + 永久落盘）
             else if (peg.type === 'normal' && ballType) {
-                // 这里保留原有的逻辑：普通弹珠同化普通钉子
-                // [设计约束] 激光弹珠不能将普通钉子同化为激光钉子，激光属性仅能由弹珠本身或符文提供。
-                if (ballType === 'laser') return;
-                let assimilationChance = CONFIG.gameplay.assimilationChance[ballType] || 0;
+                if (peg.shape === 'barrier') return;
+                const v12Assim = CONFIG?.balance?.v12Funnel?.assimilation || {};
+                if (v12Assim.enabled === false) return;
+                const forbiddenTypes = Array.isArray(v12Assim.forbiddenBallTypes)
+                    ? v12Assim.forbiddenBallTypes
+                    : ['white', 'normal', 'laser', 'rainbow', 'matryoshka', 'explosive'];
+                // [设计约束] 白珠及激光/爆破/七彩/套娃等超稀有珠不能同化普通白钉
+                if (forbiddenTypes.includes(ballType)) return;
+
+                const perBallCap = Math.max(1, Math.floor(Number(v12Assim.maxPerBallDrop ?? 1)));
+                if ((this.assimilationsThisDrop || 0) >= perBallCap) return;
+
+                const roundCap = Math.max(1, Math.floor(Number(v12Assim.maxPerRound ?? 2)));
+                const roundAssims = Math.max(0, Number(game?.roundAssimilationCount) || 0);
+                if (roundAssims >= roundCap) return;
+
+                let assimilationChance = Number.isFinite(CONFIG?.gameplay?.assimilationChance?.[ballType])
+                    ? Number(CONFIG.gameplay.assimilationChance[ballType])
+                    : (Number.isFinite(v12Assim.baseChanceDefault) ? Number(v12Assim.baseChanceDefault) : 0.10);
+
                 const hasLegacyBoost = !!(game.assimilationBoostRounds && game.assimilationBoostRounds[ballType] > 0);
                 const hasDoubleBoost = !!(game.doubleAssimilationBoostRounds && game.doubleAssimilationBoostRounds[ballType] > 0);
                 if (hasLegacyBoost || hasDoubleBoost) {
-                    assimilationChance *= Math.max(1, CONFIG.gameplay.assimilationDoubleMultiplier || 2);
+                    const boostMult = Number(v12Assim.relicBoostMult ?? CONFIG.gameplay.assimilationDoubleMultiplier ?? 1.5);
+                    assimilationChance *= Math.max(1, boostMult);
                 }
-                if (this._physicsRandom() < assimilationChance && assimilationChance > 0) {
-	                    peg.type = ballType;
-	                    
-	                    // [同化特效] 铭刻脉冲 + 浮动文字；不再叠通用爆炸冲击波。
-	                    const attrColor = this.def.getColor();
-	                    const attrName = CONFIG.ui.attributeDisplay[ballType] ? CONFIG.ui.attributeDisplay[ballType].name : "Assimilation";
-	                    game.spawn_createAssimilationPulse(peg.pos.x, peg.pos.y, attrColor);
-	                    game.spawn_createFloatingText(peg.pos.x, peg.pos.y - 20, attrName, attrColor);
-	                    
-	                    game.spawn_createParticle(peg.pos.x, peg.pos.y, attrColor);
-	                    audio.playMagic();
 
-                        // [镜像同步]
-                        if (game.boardLayout === 'mirror_sync' && peg.mirrorIdx !== -1) {
-                            const mirrorPeg = game.pegs[peg.mirrorIdx];
-                            if (mirrorPeg && mirrorPeg.type !== ballType) {
-                                mirrorPeg.type = ballType;
-                                game.spawn_createAssimilationPulse(mirrorPeg.pos.x, mirrorPeg.pos.y, attrColor, {isMirror: true});
-                                game.spawn_createParticle(mirrorPeg.pos.x, mirrorPeg.pos.y, attrColor);
-                            }
+                // 本回合已自然同化次数衰减
+                const decayFactor = Number.isFinite(v12Assim.perRoundDecayFactor)
+                    ? Math.max(0.2, Math.min(1, Number(v12Assim.perRoundDecayFactor)))
+                    : 0.60;
+                if (roundAssims > 0) {
+                    assimilationChance *= Math.pow(decayFactor, roundAssims);
+                }
+
+                // 盘面属性钉占比饱和衰减（超过 boardSaturationStartRatio 后线性衰减至 boardSaturationMinMult）
+                const circlePegs = Array.isArray(game?.pegs)
+                    ? game.pegs.filter(p => p && p.shape !== 'barrier' && p.type !== 'pink')
+                    : [];
+                if (circlePegs.length > 0) {
+                    const attrPegCount = circlePegs.filter(p => p.type !== 'normal').length;
+                    const ratio = attrPegCount / circlePegs.length;
+                    const satStart = Number.isFinite(v12Assim.boardSaturationStartRatio) ? Number(v12Assim.boardSaturationStartRatio) : 0.35;
+                    const satMinMult = Number.isFinite(v12Assim.boardSaturationMinMult) ? Number(v12Assim.boardSaturationMinMult) : 0.35;
+                    if (ratio > satStart && satStart < 1) {
+                        const progress = Math.min(1, (ratio - satStart) / (1 - satStart));
+                        const satMult = Math.max(satMinMult, 1 - progress * (1 - satMinMult));
+                        assimilationChance *= satMult;
+                    }
+                }
+
+                const maxChanceCap = Number.isFinite(v12Assim.maxEffectiveChance) ? Number(v12Assim.maxEffectiveChance) : 0.22;
+                assimilationChance = Math.max(0, Math.min(maxChanceCap, assimilationChance));
+
+                if (assimilationChance > 0 && this._physicsRandom() < assimilationChance) {
+                    this.assimilationsThisDrop = (this.assimilationsThisDrop || 0) + 1;
+                    peg.type = ballType;
+                    peg.level = Math.max(1, peg.level || 1);
+                    peg.scale = 2.25;
+                    peg.lit = true;
+                    peg.litTimer = 32;
+                    peg.lightSource = 'assimilation';
+
+                    // [Ver 12.0 同化特效] 清晰光环脉冲 + 扩散波 + 浮动文字 + 状态同步落盘
+                    const attrColor = this.def.getColor();
+                    const attrName = CONFIG.ui.attributeDisplay[ballType] ? CONFIG.ui.attributeDisplay[ballType].name : '属性';
+                    peg.assimilationPulseTimer = 42;
+                    peg.assimilationPulseColor = attrColor;
+                    game.spawn_createAssimilationPulse?.(peg.pos.x, peg.pos.y, attrColor);
+                    if (Array.isArray(game.shockwaves)) {
+                        game.shockwaves.push(new AssimilationPulseWave(peg.pos.x, peg.pos.y, attrColor));
+                    }
+                    game.spawn_createFloatingText?.(peg.pos.x, peg.pos.y - 22, `✨ ${attrName}同化!`, attrColor);
+                    game.spawn_createParticle?.(peg.pos.x, peg.pos.y, attrColor);
+                    audio.playMagic();
+
+                    game.phase_recordPegAssimilation?.(peg, ballType, {
+                        ball: this,
+                        attrName,
+                        attrColor,
+                        isMirror: false,
+                    });
+
+                    // [镜像同步]
+                    if (game.boardLayout === 'mirror_sync' && peg.mirrorIdx !== -1) {
+                        const mirrorPeg = game.pegs[peg.mirrorIdx];
+                        if (mirrorPeg && mirrorPeg.type !== ballType) {
+                            mirrorPeg.type = ballType;
+                            mirrorPeg.level = Math.max(1, mirrorPeg.level || 1);
+                            mirrorPeg.assimilationPulseTimer = 42;
+                            mirrorPeg.assimilationPulseColor = attrColor;
+                            game.spawn_createAssimilationPulse?.(mirrorPeg.pos.x, mirrorPeg.pos.y, attrColor, { isMirror: true });
+                            game.spawn_createParticle?.(mirrorPeg.pos.x, mirrorPeg.pos.y, attrColor);
+                            game.phase_recordPegAssimilation?.(mirrorPeg, ballType, {
+                                ball: this,
+                                attrName,
+                                attrColor,
+                                isMirror: true,
+                            });
                         }
-	                }
+                    }
+                }
             }
         }
 	    /**
@@ -2756,7 +2868,8 @@ class DropBall {
                         if (slot.type === 'recall') {
                             this.pos.y = 80; this.vel.y = 2; this.portalCooldown = 60; audio.playPowerup(); game.spawn_createSlotBurst(slot.x, slot.y, CONFIG.colors.slotRecall); showToast("时空回溯！");
                         } else if (slot.type === 'multicast') {
-                            if (this.session.multicastAdded.indexOf(slot) === -1) { 
+                            if (this.session.multicastAdded.indexOf(slot) === -1) {
+                                this.session.multicastAdded.push(slot);
                                 this.session.multicast += 2; audio.playPowerup(); game.spawn_createSlotBurst(slot.x, slot.y, CONFIG.colors.slotMulticast); showToast("连续发射+2！");
                                     game.combat_updateMulticastDisplay(2);
                             }

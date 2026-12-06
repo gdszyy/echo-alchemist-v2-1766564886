@@ -1,7 +1,7 @@
 # src/ui/gacha_ceremony.js 函数索引
 
-> code-indexer 2.3.0 | 总行数: 809 | 函数数: 14 | 语言: javascript
-> Source SHA256: `9d08184bb16c88227495fc1f0d045895fa1915fe8034197d85116c8cf446ef72`
+> code-indexer 2.3.0 | 总行数: 1039 | 函数数: 19 | 语言: javascript
+> Source SHA256: `e60b6ebf623da177f5e4b63263845847a6c9e90f93ff7d5f54c29071583521a2`
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 **巨型函数警告**: 本文件包含 2 个超过 200 行的函数。
@@ -12,11 +12,16 @@
 
 | 模块 | 函数名 | 类型 | 签名 | 备注 |
 |------|--------|------|------|------|
+| `（未分组）` | getGachaChamberConfig | function | `getGachaChamberConfig()` |  |
+| `（未分组）` | resolveMinWhiteForRound | function | `resolveMinWhiteForRound(minWhiteByRound, round)` |  |
 | `（未分组）` | resolveRelicMarblePools | function | `resolveRelicMarblePools(game)` |  |
+| `（未分组）` | computeChamberDistribution | function | `computeChamberDistribution(game)` |  |
+| `（未分组）` | addCount | arrow | `addCount(type, n)` |  |
+| `（未分组）` | formatChamberDistributionSummary | function | `formatChamberDistributionSummary(plan)` |  |
 | `（未分组）` | rollRelicGatedMarbles | function | `rollRelicGatedMarbles(game, count = 3, rng = Math.random)` |  |
 | `（未分组）` | makePreviewRecipe | function | `makePreviewRecipe(type)` |  |
 | `（未分组）` | playGachaTone | function | `playGachaTone(freq, dur = 0.055, type = 'triangle', vol = 0.045)` |  |
-| `（未分组）` | buildPhysicalChamberBalls | function | `buildPhysicalChamberBalls(game, domeR)` |  |
+| `（未分组）` | buildPhysicalChamberBalls | function | `buildPhysicalChamberBalls(game, domeR = 72, existingPlan = null)` |  |
 | `（未分组）` | openGachaDrawCeremony | function | `openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = null } = {})` | ⚠️ 巨型函数，暂无内部节点 |
 | `（未分组）` | stopLeak | arrow | `stopLeak(e)` |  |
 | `（未分组）` | revealSlot | arrow | `revealSlot(idx, item)` |  |

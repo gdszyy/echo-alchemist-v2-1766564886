@@ -1,7 +1,7 @@
 # src/combat/damage_calc.js 函数索引
 
-> code-indexer 2.3.0 | 总行数: 591 | 函数数: 9 | 语言: javascript
-> Source SHA256: `337c723c57d0592f1a97adad38ae35e561a2f873bd8e05a99f4f229c29b816f9`
+> code-indexer 2.3.0 | 总行数: 987 | 函数数: 27 | 语言: javascript
+> Source SHA256: `eae1966a745aaacf339b036ce14fb036845217645bf59454ca90867ef7bd2ba0`
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 ## 函数列表
@@ -10,6 +10,24 @@
 
 | 模块 | 函数名 | 类型 | 签名 | 备注 |
 |------|--------|------|------|------|
+| `（未分组）` | _readV12Funnel | function | `_readV12Funnel(override = null)` |  |
+| `（未分组）` | _readSoftCaps | function | `_readSoftCaps(override = null)` |  |
+| `（未分组）` | softCapLog | function | `softCapLog(value, knee = 10, scale = 12)` |  |
+| `（未分组）` | softCapHyperbolic | function | `softCapHyperbolic(value, knee = 0.6, maxCap = 1.5)` |  |
+| `（未分组）` | calcEffectiveBaseDamage | function | `calcEffectiveBaseDamage(rawDamage, softCapsOverride = null)` |  |
+| `（未分组）` | calcBounceDamageMultiplier | function | `calcBounceDamageMultiplier(bouncesUsed = 0, bounceDecayReduction = 0, softCapsOverride = null)` |  |
+| `（未分组）` | calcShotSynergyDampener | function | `calcShotSynergyDampener(recipe = {}, softCapsOverride = null)` |  |
+| `（未分组）` | calcElementalSoftLayer | function | `calcElementalSoftLayer(attr, rawLayers, softCapsOverride = null)` |  |
+| `（未分组）` | calcEffectivePyroBurnDamage | function | `calcEffectivePyroBurnDamage(pyroLayers, enemyTemp, softCapsOverride = null)` |  |
+| `（未分组）` | calcLightningChainDecay | function | `calcLightningChainDecay(level = 1, extraBonus = 0, softCapsOverride = null)` |  |
+| `（未分组）` | calcLaserContinuousTickScale | function | `calcLaserContinuousTickScale(multicast = 0, softCapsOverride = null)` |  |
+| `（未分组）` | calcPlinkoFusionDampenedGain | function | `calcPlinkoFusionDampenedGain(attrKey, existingLayers = 0, rawGain = 0, targetTier = 1, softCapsOverride = null)` |  |
+| `（未分组）` | calcV12HitDamage | function | `calcV12HitDamage(rawDamage, recipe = {}, options = {})` |  |
+| `（未分组）` | calcRoundBaseEnemyHp | function | `calcRoundBaseEnemyHp(round = 1, balanceOverride = null)` |  |
+| `（未分组）` | evaluateSlowMotionGate | function | `evaluateSlowMotionGate({ damage = 0, burstDamage = null, targetMaxHp = null, round = 1, now = (typeof performance !== 'undefined' ? performance)` |  |
+| `（未分组）` | estimateRecipeExpectedShotDamage | function | `estimateRecipeExpectedShotDamage(recipe = {}, context = {})` |  |
+| `（未分组）` | combat_calcV12HitDamage | method | `combat_calcV12HitDamage(rawDamage, recipe, options = {})` |  |
+| `（未分组）` | combat_evaluateSlowMotionGate | method | `combat_evaluateSlowMotionGate(params = {})` |  |
 | `（未分组）` | combat_calculatePlayerExpectedDamage | method | `combat_calculatePlayerExpectedDamage()` |  |
 | `（未分组）` | combat_reportDamage | method | `combat_reportDamage(amount)` |  |
 | `（未分组）` | combat_recordDamage | method | `combat_recordDamage(amount, attrType = 'damage', sourceType = 'main', shotId = null)` |  |

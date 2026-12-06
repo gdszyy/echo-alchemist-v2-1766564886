@@ -1,16 +1,948 @@
 /**
- * src/ui/bullet_showcase.js — [v11.0-M4] 子弹炼成「高张力实弹预演演出」
+ * src/ui/bullet_showcase.js — [v12.0] 子弹炼成「实弹预演演出」（完全复用真实战斗发射与碰撞内核）
  *
- * 画面布局（严格适配 375×667，零上下裁切）：
- *  - 全屏高张力试炼舞台：暗金试炼场中央排列 3 枚晶体靶标，实时发射刚炼成的新子弹，
- *    完整呈现 M3 的 10 属性视觉（纯红裂纹暴击慢动作、紫/粉紫渐变穿透箭头贯穿、散射多发齐射、
- *    激光粉紫光球贯通光束、黄色闪电链、火焰爆燃、冰晶碎裂、毒绿腐蚀与回响虚影火星！）；
- *  - 左下角浮卡：紧凑高对比度炼成子弹铭牌（M3 复合精灵 + 名字 + 伤/连射 + 色彩属性标签 + 多弹切换）；
- *  - 右下角按钮：一键「装填出战」或「返回工坊」（不阻塞流程，随时可跳过）。
+ * Ver 12.0 统一引擎架构：
+ *  - 彻底废弃假子弹/假反弹/假激光/假碰撞循环；
+ *  - 使用轻量独立 `ShowcaseCombatSandbox`（零污染真实 game、零事件泄漏、零主舞台 PixiJS 泄漏）：
+ *    1) 真实 `Projectile` 实例化 + `mainProjectileRecipe` + `scatterCopies`；
+ *    2) 真实 `pxDrawProjectile` / `drawCompositeAmmo` 飞行弹体与拖尾渲染；
+ *    3) 真实墙体反弹（`Projectile._applyMove`）与真实 `Enemy` 碰撞（`traceEnemyContact` / `combat_damageEnemy`）；
+ *    4) 真实激光持续高频照射（`combat_calcContinuousLaserPlan` + `combat_laser_fire` + `combat_continuousLaser_update` + `LaserBeam` + `drawPixelLaser`）；
+ *    5) 真实连射语义（`extraShots = Math.max(0, Math.floor(recipe.multicast || 0))`，单发=0 不显示连射标签，连射发射 `1 + extraShots` 发/脉冲）；
+ *    6) 真实 `normalizeDamageFloatDisplay` 纯色 `-N` 伤害飘字；
+ *  - 严格保持 `375×667` 下左下角铭牌 + 右下角按钮零裁切。
  */
-import { drawCompositeAmmo, extractCompositeProfile, COMPOSITE_COLORS } from '../render/composite_ammo_visuals.js';
+import { CONFIG } from '../config.js';
+import { combat_system } from '../combat_system.js';
+import { CollisionSystem } from '../combat/collision.js';
+import { DamageCalc } from '../combat/damage_calc.js';
+import { mainProjectileRecipe, scatterCopies } from '../combat/projectile_recipe.js';
+import { normalizeDamageFloatDisplay } from '../spawn_system.js';
+import { Projectile } from '../entities/projectile.js';
+import { Enemy } from '../entities/enemy.js';
+import { LaserBeam, Particle, LightningBolt } from '../effects/particles.js';
+import { pxDrawProjectile } from '../pixel/launcher_render.js';
+import { drawPixelLaser, drawShotParticle } from '../pixel/shot_effects.js';
+import { drawCompositeAmmo, extractCompositeProfile } from '../render/composite_ammo_visuals.js';
 import { getAmmoTokenCanvas } from '../pixel/ammo_token.js';
 import { buildBulletCardModel, getAttrMeta } from './bullet_card.js';
+import { getExtraMulticast, getTotalShotCount } from '../utils/ammo_readability.js';
+import { Vec2 } from '../utils/math_utils.js';
+
+const TARGET_LAYOUT = Object.freeze([
+    { rx: 0.25, ry: 0.30 },
+    { rx: 0.50, ry: 0.22 },
+    { rx: 0.75, ry: 0.30 },
+]);
+const TARGET_SIZE = 42;
+const MUZZLE_LENGTH = 28;
+const LAUNCH_SPEED = 12;
+const BURST_INTERVAL_FRAMES = 14;
+const SCALABLE_SCATTER_ATTRS = ['damage', 'cryo', 'pyro', 'lightning', 'laser', 'wind', 'pierce', 'bounce', 'venom', 'overcharge', 'echo'];
+
+const noop = () => {};
+
+function clonePlain(value, fallback = {}) {
+    if (value == null) return fallback;
+    try {
+        return typeof structuredClone === 'function'
+            ? structuredClone(value)
+            : JSON.parse(JSON.stringify(value));
+    } catch {
+        return fallback;
+    }
+}
+
+function getExtraShots(recipe) {
+    return getExtraMulticast(recipe);
+}
+
+function isLaserRecipe(recipe) {
+    if (!recipe || recipe.wind || recipe.type === 'flying_sword' || recipe._replaceWithSonSword) return false;
+    return !!(recipe.isLaser || (Number(recipe.laser) || 0) > 0);
+}
+
+/**
+ * 轻量独立战斗沙盒：直接复用真实战斗引擎（Projectile / Enemy / combat_system / CollisionSystem / DamageCalc）
+ * 保证零污染真实 game 状态，亦可在 Node 无头单测中直接步进验证。
+ */
+export class ShowcaseCombatSandbox {
+    constructor(game = null, { width = 375, height = 667 } = {}) {
+        this.width = Math.max(260, Math.round(width || 375));
+        this.stageHeight = Math.max(300, Math.round(height || 667));
+        this.arenaBottomY = Math.round(this.stageHeight * 0.78);
+        this.height = this.arenaBottomY;
+        this.combatGridTopY = 66;
+        this.enemyHeight = 38;
+
+        // 沙盒隔离标志：真实视觉效果开启，但严禁污染主战斗 PixiJS、全局 eventBus、全局 audio 与慢动作
+        this.isShowcaseSandbox = true;
+        this.isolatedCanvas = true;
+        this.suppressCombatEffects = false;
+        this.isDemo = true;
+        this.hasCombatWall = true;
+        this.showDamageNumbers = true;
+        this.phase = 'showcase';
+        this.isSlowMotion = false;
+        this.slowMotionTimer = 0;
+
+        // 从真实 game 只读快照必要的玩家强化上下文
+        const src = game && typeof game === 'object' ? game : {};
+        this.round = Math.max(1, Number(src.round) || 1);
+        this.flatDamageBonus = Number(src.flatDamageBonus) || 0;
+        this.chaosPactDamageMult = Number(src.chaosPactDamageMult) || 1;
+        this.ownedRelics = Array.isArray(src.ownedRelics) ? [...src.ownedRelics] : [];
+        this.activeRunewordEffects = clonePlain(src.activeRunewordEffects, {});
+        this.activeElementResonances = clonePlain(src.activeElementResonances, {});
+        this.perfQualityLevel = CONFIG.performance[src.perfQualityLevel] ? src.perfQualityLevel : 'high';
+        const despMult = this.ownedRelics.includes('desperation_blade')
+            ? (src._calcDesperationMult?.() ?? 1)
+            : 1;
+        this._calcDesperationMult = () => despMult;
+
+        // 运行态容器
+        this.frames = 0;
+        this.shotIdCounter = 0;
+        this.turretAngle = -Math.PI / 2;
+        this.turretRecoil = 0;
+        this.muzzleFlash = 0;
+        this.shakeTimer = 0;
+        this.shakeAmp = 0;
+        this.targetCycleIdx = 0;
+        this.currentRecipe = null;
+        this._targetBaseHp = 48;
+
+        this.projectiles = [];
+        this.burstQueue = [];
+        this.sonSwords = [];
+        this.sonSwordQueue = [];
+        this.sonSwordTimer = 0;
+        this.swordQis = [];
+        this.spores = [];
+        this.scheduled = [];
+        this.shotDamageMap = new Map();
+        this.shotDamageHistory = [];
+        this.roundDamage = 0;
+        this.currentShotDamage = 0;
+        this.currentShotDamageByAttr = {};
+
+        // 局部 Canvas2D 视觉队列（零 PixiJS 精灵）
+        this.laserBeams = [];
+        this.particles = [];
+        this.lightningBolts = [];
+        this.shockwaves = [];
+        this.shards = [];
+        this.floatNums = [];
+        this.enemies = [];
+
+        // 持续激光状态机字段
+        this._continuousLaserFiring = false;
+        this._continuousLaserState = null;
+        this._laserFadeOutFrames = 0;
+        this.isVisualEffectActive = false;
+        this._lightningVenomProcCounter = 0;
+
+        this._connectRealCombatEngine();
+        this.resetTargets(null);
+    }
+
+    _connectRealCombatEngine() {
+        Object.assign(this, {
+            combat_damageEnemy: combat_system.combat_damageEnemy,
+            combat_getBossVulnerabilityProfile: combat_system.combat_getBossVulnerabilityProfile,
+            combat_applyBossVulnerability: combat_system.combat_applyBossVulnerability,
+            combat_updateBossVulnerabilityProgress: combat_system.combat_updateBossVulnerabilityProgress,
+            combat_getHitFeedbackLabel: () => null,
+            combat_applyExplosionKnockback: combat_system.combat_applyExplosionKnockback,
+            combat_spreadVenomStacks: combat_system.combat_spreadVenomStacks,
+            combat_calcContinuousLaserPlan: combat_system.combat_calcContinuousLaserPlan,
+            combat_laser_fire: combat_system.combat_laser_fire,
+            combat_continuousLaser_update: combat_system.combat_continuousLaser_update,
+            _laser_blendRefractionColor: combat_system._laser_blendRefractionColor,
+            combat_laser_castRay: CollisionSystem.combat_laser_castRay,
+            combat_laser_processPenetration: CollisionSystem.combat_laser_processPenetration,
+            combat_lightningVenom_createProcKey: DamageCalc.combat_lightningVenom_createProcKey,
+            combat_lightningVenom_trigger: DamageCalc.combat_lightningVenom_trigger,
+            combat_lightning_triggerChain: DamageCalc.combat_lightning_triggerChain,
+            combat_runeword_absoluteZero_calcAmp: DamageCalc.combat_runeword_absoluteZero_calcAmp,
+            combat_runeword_elementalFusion_check: DamageCalc.combat_runeword_elementalFusion_check,
+            combat_flyingSword_assignTarget: combat_system.combat_flyingSword_assignTarget,
+            combat_flyingSword_addSon: combat_system.combat_flyingSword_addSon,
+            combat_triggerFrostNova: combat_system.combat_triggerFrostNova,
+            combat_reportDamage: noop,
+            combat_wind_addAnchor: noop,
+            combat_triggerChromaticAberration: noop,
+            combat_triggerBigDamageSlowMo: () => false,
+            combat_checkBossPhaseChange: noop,
+            combat_skillCharge_awardFirstShotBonus: noop,
+            combat_skillCharge_onBreak: noop,
+            _triggerDeathFX: noop,
+            spawn_createSkillIgnition: noop,
+            spawn_createAssimilationWave: noop,
+            spawn_createAssimilationPulse: noop,
+            spawn_addScore: noop,
+            ui_updateDamageStats: noop,
+            ui_updateRoundDamage: noop,
+        });
+    }
+
+    get turretX() { return this.width * 0.5; }
+    get turretY() { return Math.round(this.stageHeight * 0.715); }
+
+    get isIdle() {
+        return this.projectiles.length === 0
+            && this.burstQueue.length === 0
+            && !this._continuousLaserFiring
+            && this.scheduled.length === 0
+            && this.sonSwords.length === 0
+            && this.swordQis.length === 0;
+    }
+
+    sys_getCombatBounds() {
+        return { left: 10, right: this.width - 10 };
+    }
+
+    combatSchedule = (action, delayMs = 0) => {
+        const delayFrames = Math.max(1, Math.round((Number(delayMs) || 0) * 0.06));
+        this.scheduled.push({ action, frame: this.frames + delayFrames });
+    };
+
+    resize(width, height) {
+        const W = Math.max(260, Math.round(width || 375));
+        const H = Math.max(300, Math.round(height || 667));
+        if (W === this.width && H === this.stageHeight) return;
+        this.width = W;
+        this.stageHeight = H;
+        this.arenaBottomY = Math.round(H * 0.78);
+        this.height = this.arenaBottomY;
+        this.enemies.forEach((enemy, idx) => {
+            const slot = TARGET_LAYOUT[idx];
+            if (!enemy || !slot) return;
+            enemy.pos.x = W * slot.rx;
+            enemy.pos.y = H * slot.ry;
+            enemy._baseY = enemy.pos.y;
+        });
+    }
+
+    _calcTargetHpForRecipe(recipe) {
+        if (!recipe) return 48;
+        const dmg = Math.max(1, Number(recipe.damage) || 1);
+        const totalShots = 1 + getExtraShots(recipe);
+        return Math.max(36, Math.min(2400, Math.round(dmg * totalShots * 3.2)));
+    }
+
+    _createCrystalTarget(index, hp) {
+        const slot = TARGET_LAYOUT[index] || TARGET_LAYOUT[0];
+        const x = this.width * slot.rx;
+        const y = this.stageHeight * slot.ry;
+        const prevSuppress = this.suppressCombatEffects;
+        this.suppressCombatEffects = true;
+        let enemy;
+        try {
+            enemy = new Enemy(x, y, TARGET_SIZE, TARGET_SIZE, hp, hp, 'normal', [], this);
+        } finally {
+            this.suppressCombatEffects = prevSuppress;
+        }
+        enemy._showcaseSlot = index;
+        enemy._baseY = y;
+        enemy._respawnFlash = 0;
+        enemy.startTurnAction = noop;
+        return enemy;
+    }
+
+    resetTargets(recipe = null) {
+        if (recipe) this._targetBaseHp = this._calcTargetHpForRecipe(recipe);
+        this.enemies = TARGET_LAYOUT.map((_, idx) => this._createCrystalTarget(idx, this._targetBaseHp));
+    }
+
+    clearActiveVolley() {
+        for (const p of this.projectiles) {
+            if (p && typeof p.releasePixiResources === 'function') p.releasePixiResources();
+        }
+        this.projectiles = [];
+        this.burstQueue = [];
+        this.sonSwords = [];
+        this.sonSwordQueue = [];
+        this.swordQis = [];
+        this.scheduled = [];
+        this.laserBeams = [];
+        this.lightningBolts = [];
+        this._continuousLaserFiring = false;
+        this._continuousLaserState = null;
+        this._laserFadeOutFrames = 0;
+        this.isVisualEffectActive = false;
+    }
+
+    dispose() {
+        this.clearActiveVolley();
+        this.particles = [];
+        this.shockwaves = [];
+        this.shards = [];
+        this.floatNums = [];
+        this.enemies = [];
+    }
+
+    triggerScreenShake(amp = 4) {
+        this.shakeAmp = Math.max(this.shakeAmp, Math.min(8, Number(amp) || 3));
+        this.shakeTimer = Math.max(this.shakeTimer, 0.12);
+    }
+
+    triggerScreenShakeAdvanced(amp = 2, durFrames = 8) {
+        this.shakeAmp = Math.max(this.shakeAmp, Math.min(5, Number(amp) || 2));
+        this.shakeTimer = Math.max(this.shakeTimer, Math.min(0.16, (Number(durFrames) || 6) / 60));
+    }
+
+    combat_recordDamage(amount, attrType = 'damage', sourceType = 'main', shotId = null) {
+        if (!Number.isFinite(amount) || amount <= 0) return;
+        this.roundDamage += amount;
+        this.currentShotDamage += amount;
+        if (shotId !== null && this.shotDamageMap.has(shotId)) {
+            const shotStats = this.shotDamageMap.get(shotId);
+            shotStats.total += amount;
+            if (!shotStats.byAttr[attrType]) shotStats.byAttr[attrType] = {};
+            shotStats.byAttr[attrType][sourceType] = (shotStats.byAttr[attrType][sourceType] || 0) + amount;
+        }
+    }
+
+    combat_finalizeEnemyKill(enemy) {
+        if (!enemy || enemy._combatKillFinalized) return;
+        enemy._combatKillFinalized = true;
+        const tx = enemy.pos.x;
+        const ty = enemy.pos.y;
+        // 晶石靶标击碎爆裂并瞬间重构新靶，保持持续实弹预演张力
+        for (let sh = 0; sh < 8; sh++) {
+            const a = (Math.PI * 2 * sh) / 8 + Math.random() * 0.4;
+            this.shards.push({
+                x: tx,
+                y: ty,
+                vx: Math.cos(a) * (2.2 + Math.random() * 2.6),
+                vy: Math.sin(a) * (2.2 + Math.random() * 2.6) - 1.2,
+                rot: Math.random() * Math.PI,
+                vrot: (Math.random() - 0.5) * 0.25,
+                size: 4 + Math.random() * 3.5,
+                life: 1,
+                color: '#fde68a',
+            });
+        }
+        this.spawn_createShockwave(tx, ty, '#fbbf24', 52);
+        const slotIdx = Number.isInteger(enemy._showcaseSlot)
+            ? enemy._showcaseSlot
+            : this.enemies.indexOf(enemy);
+        if (slotIdx >= 0 && slotIdx < TARGET_LAYOUT.length) {
+            const fresh = this._createCrystalTarget(slotIdx, this._targetBaseHp);
+            fresh._respawnFlash = 1.0;
+            this.enemies[slotIdx] = fresh;
+        }
+    }
+
+    spawn_pushParticleWithLimit(item) {
+        if (!item) return false;
+        if (item instanceof LaserBeam || (Array.isArray(item.segments) && typeof item.startFadeOut === 'function')) {
+            if (this.laserBeams.length >= 24) this.laserBeams.shift();
+            this.laserBeams.push(item);
+            return true;
+        }
+        if (item instanceof LightningBolt) {
+            if (this.lightningBolts.length >= 16) this.lightningBolts.shift();
+            this.lightningBolts.push(item);
+            return true;
+        }
+        if (this.particles.length >= 140) this.particles.shift();
+        this.particles.push(item);
+        return true;
+    }
+
+    spawn_createParticle(x, y, color = '#fde047', mode = 'spark') {
+        const p = new Particle(x, y, color || '#fde047', mode || 'spark');
+        this.spawn_pushParticleWithLimit(p);
+        return p;
+    }
+
+    spawn_createShockwave(x, y, color = '#fbbf24', maxR = 46) {
+        if (this.shockwaves.length >= 16) this.shockwaves.shift();
+        this.shockwaves.push({ x, y, r: 8, maxR, color: color || '#fbbf24', life: 1 });
+    }
+
+    spawn_createImpactWave(x, y, color = '#ef4444', opts = {}) {
+        const maxR = Math.max(36, Math.min(110, Number(opts.radius || opts.maxRadius) || 58));
+        this.spawn_createShockwave(x, y, color, maxR);
+    }
+
+    spawn_createImpactBlast(x, y, color = '#fbbf24', opts = {}) {
+        const count = opts.isOvercharge ? 10 : 7;
+        const mode = opts.particleMode || 'spark';
+        for (let i = 0; i < count; i++) {
+            const p = this.spawn_createParticle(x, y, color, mode);
+            if (p?.vel) {
+                const ang = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+                const spd = 1.8 + Math.random() * 2.8;
+                p.vel.x = Math.cos(ang) * spd;
+                p.vel.y = Math.sin(ang) * spd;
+            }
+        }
+    }
+
+    spawn_createProjectileExplosion(x, y, theme = {}, opts = {}) {
+        const waveCol = (typeof theme === 'string' ? theme : theme?.waveColor) || '#ef4444';
+        const partCol = (typeof theme === 'string' ? theme : theme?.particleColor) || waveCol;
+        this.spawn_createImpactWave(x, y, waveCol, opts);
+        this.spawn_createImpactBlast(x, y, partCol, { ...opts, particleMode: theme?.particleMode || 'spark' });
+    }
+
+    spawn_createExplosionHitGust(target, originX, originY, opts = {}) {
+        if (!target?.pos) return;
+        for (let i = 0; i < 3; i++) {
+            this.spawn_createParticle(target.pos.x, target.pos.y, opts.emberColor || '#fb7185', 'spark');
+        }
+    }
+
+    spawn_createFloatingText(x, y, text, color = '#fef08a', fontSize = 14) {
+        const normalized = normalizeDamageFloatDisplay(text, color);
+        const finalText = String(normalized?.text ?? text ?? '').trim();
+        if (!finalText) return;
+        if (this.floatNums.length >= 28) this.floatNums.shift();
+        this.floatNums.push({
+            x: x + (Math.random() - 0.5) * 14,
+            y: y - 10,
+            text: finalText,
+            color: normalized?.color || color || '#fef08a',
+            size: Math.max(12, Math.min(19, Number(fontSize) || 14)),
+            life: 1.0,
+        });
+    }
+
+    /**
+     * 与 src/spawn_system.js 完全一致的实弹 / 散射 / 激光生成逻辑，显式绑定 combatHost = this。
+     */
+    spawn_spawnBullet(x, y, vel, recipe, shotId = null, isLast = false) {
+        const velVec = (vel && typeof vel.rotate === 'function')
+            ? vel
+            : new Vec2(Number(vel?.x) || 0, Number(vel?.y) || -LAUNCH_SPEED);
+        if (shotId == null) shotId = ++this.shotIdCounter;
+        if (!this.shotDamageMap.has(shotId)) {
+            this.shotDamageMap.set(shotId, { total: 0, projectileCount: 0, destroyedCount: 0, byAttr: {} });
+            this.currentShotDamage = 0;
+            this.currentShotDamageByAttr = {};
+        }
+        const shotStats = this.shotDamageMap.get(shotId);
+
+        // 1. 激光分支：直接复用真实 combat_laser_fire + scatterCopies + 持续高频照射
+        if (isLaserRecipe(recipe)) {
+            const laserRecipe = { ...recipe, isLaser: true };
+            this.combat_laser_fire(x, y, velVec, laserRecipe, shotId);
+            if ((laserRecipe.scatter || 0) > 0) {
+                const { full: fullInheritCount, half: halfInheritCount } = scatterCopies(this, laserRecipe);
+                const angleMult = laserRecipe._scatterAngleMultiplier !== undefined ? laserRecipe._scatterAngleMultiplier : 1.0;
+                let idx = 1;
+                for (let i = 0; i < fullInheritCount; i++) {
+                    const sign = idx % 2 === 0 ? -1 : 1;
+                    const mult = Math.ceil(idx / 2);
+                    const rotVel = velVec.rotate(0.2 * mult * sign * angleMult);
+                    this.combat_laser_fire(x, y, rotVel, { ...laserRecipe, scatter: 0 }, shotId);
+                    idx++;
+                }
+                for (let i = 0; i < halfInheritCount; i++) {
+                    const sign = idx % 2 === 0 ? -1 : 1;
+                    const mult = Math.ceil(idx / 2);
+                    const rotVel = velVec.rotate(0.2 * mult * sign * angleMult);
+                    this.combat_laser_fire(x, y, rotVel, {
+                        ...laserRecipe,
+                        scatter: 0,
+                        damage: Math.max(1, Math.floor((laserRecipe.damage || 1) * 0.5)),
+                    }, shotId);
+                    idx++;
+                }
+            }
+            return;
+        }
+
+        // 2. 实体子弹散射副弹：完全复用 scatterCopies + 真实 Projectile（绑定 combatHost = this）
+        if ((recipe.scatter || 0) > 0 && !recipe.wind && recipe.type !== 'flying_sword') {
+            const { full: fullInheritCount, half: halfInheritCount } = scatterCopies(this, recipe);
+            const scatterAngleMult = recipe._scatterAngleMultiplier !== undefined ? recipe._scatterAngleMultiplier : 1.0;
+            const createScatterRecipe = (base, factor) => {
+                const copy = { ...base, scatter: 0, chainPayload: null, isScatterChild: true, _scatterInheritRatio: factor };
+                for (const attr of SCALABLE_SCATTER_ATTRS) {
+                    if (typeof copy[attr] === 'number') {
+                        copy[attr] = attr === 'damage'
+                            ? Math.max(1, Math.floor(copy[attr] * factor))
+                            : Math.floor(copy[attr] * factor);
+                    }
+                }
+                return copy;
+            };
+            let idx = 1;
+            for (let i = 0; i < fullInheritCount; i++) {
+                const sign = idx % 2 === 0 ? -1 : 1;
+                const mult = Math.ceil(idx / 2);
+                const newVel = velVec.rotate(0.2 * mult * sign * scatterAngleMult);
+                const copyRecipe = createScatterRecipe(recipe, 1.0);
+                this.projectiles.push(new Projectile(x, y, newVel, copyRecipe, true, shotId, false, this));
+                shotStats.projectileCount++;
+                idx++;
+            }
+            for (let i = 0; i < halfInheritCount; i++) {
+                const sign = idx % 2 === 0 ? -1 : 1;
+                const mult = Math.ceil(idx / 2);
+                const newVel = velVec.rotate(0.2 * mult * sign * scatterAngleMult);
+                const copyRecipe = createScatterRecipe(recipe, 0.5);
+                this.projectiles.push(new Projectile(x, y, newVel, copyRecipe, true, shotId, false, this));
+                shotStats.projectileCount++;
+                idx++;
+            }
+        }
+
+        // 3. 主弹体：完全复用 mainProjectileRecipe + 真实 Projectile（绑定 combatHost = this）
+        const mainRecipe = mainProjectileRecipe(this, recipe);
+        shotStats.projectileCount++;
+        const proj = new Projectile(x, y, velVec, mainRecipe, false, shotId, isLast, this);
+        // 沙盒预演寿命收束至 3.2s，防止无限反弹拖慢循环观赏节奏
+        proj.lifeTime = Math.min(proj.lifeTime, 60 * 3.2);
+        this.projectiles.push(proj);
+    }
+
+    /**
+     * 发射一整轮预演弹药（严格遵循 Ver 12.0 multicast 与激光持续高频照射语义）
+     */
+    fireRecipe(recipe, targetIndex = null) {
+        if (!recipe) return false;
+        this.currentRecipe = recipe;
+        const desiredHp = this._calcTargetHpForRecipe(recipe);
+        if (Math.abs(desiredHp - this._targetBaseHp) > Math.max(8, this._targetBaseHp * 0.25)) {
+            this.resetTargets(recipe);
+        }
+
+        const idx = Number.isInteger(targetIndex)
+            ? ((targetIndex % this.enemies.length) + this.enemies.length) % this.enemies.length
+            : (this.targetCycleIdx++ % this.enemies.length);
+        const target = this.enemies[idx] || this.enemies[0];
+        if (!target) return false;
+
+        const sx = this.turretX;
+        const sy = this.turretY;
+        const aimVec = new Vec2(target.pos.x - sx, target.pos.y - sy);
+        const aimDir = aimVec.norm();
+        const baseAngle = Math.atan2(aimDir.y, aimDir.x);
+        this.turretAngle = baseAngle;
+        this.turretRecoil = 1.0;
+        this.muzzleFlash = 1.0;
+
+        const muzzleX = sx + aimDir.x * MUZZLE_LENGTH;
+        const muzzleY = sy + aimDir.y * MUZZLE_LENGTH;
+        const vel = aimDir.mult(LAUNCH_SPEED);
+
+        for (let i = 0; i < 6; i++) {
+            const p = this.spawn_createParticle(muzzleX, muzzleY, '#fde047', 'spark');
+            if (p?.vel) {
+                const a = baseAngle + (Math.random() - 0.5) * 0.7;
+                const s = 1.6 + Math.random() * 2.2;
+                p.vel.x = Math.cos(a) * s;
+                p.vel.y = Math.sin(a) * s;
+            }
+        }
+
+        const firedRecipe = clonePlain(recipe, { damage: 1 });
+        const extraShots = getExtraShots(firedRecipe);
+        firedRecipe.multicast = extraShots;
+        const laserShot = isLaserRecipe(firedRecipe);
+        if (laserShot) firedRecipe.isLaser = true;
+
+        const shotId = ++this.shotIdCounter;
+        this.shotDamageMap.set(shotId, { total: 0, byAttr: {}, projectileCount: 0, destroyedCount: 0 });
+
+        if (laserShot) {
+            // 激光连射不再拆分多次间隔发射，由单道高能持续高频照射统一结算 1 + extraShots 次脉冲
+            this.burstQueue.push({
+                delay: 0,
+                x: muzzleX,
+                y: muzzleY,
+                vel,
+                recipe: firedRecipe,
+                shotId,
+                isLast: true,
+            });
+            this.triggerScreenShake(3.5);
+            return true;
+        }
+
+        const totalShots = (firedRecipe.wind || firedRecipe.type === 'flying_sword' || firedRecipe._replaceWithSonSword)
+            ? 1
+            : (1 + extraShots);
+        for (let i = 0; i < totalShots; i++) {
+            this.burstQueue.push({
+                delay: i * BURST_INTERVAL_FRAMES,
+                x: muzzleX,
+                y: muzzleY,
+                vel: new Vec2(vel.x, vel.y),
+                recipe: clonePlain(firedRecipe, firedRecipe),
+                shotId,
+                isLast: i === totalShots - 1,
+            });
+        }
+        return true;
+    }
+
+    step(timeScale = 1, rawDt = 1 / 60) {
+        const ts = Number.isFinite(timeScale) ? Math.max(0, timeScale) : 1;
+        this.frames += ts;
+        if (this.turretRecoil > 0) this.turretRecoil = Math.max(0, this.turretRecoil - rawDt * 6.5);
+        if (this.muzzleFlash > 0) this.muzzleFlash = Math.max(0, this.muzzleFlash - rawDt * 10);
+        if (this.shakeTimer > 0) this.shakeTimer = Math.max(0, this.shakeTimer - rawDt);
+
+        // 1. 调度任务（闪电链延迟跳转等）
+        for (let i = this.scheduled.length - 1; i >= 0; i--) {
+            if (this.scheduled[i].frame <= this.frames) {
+                const task = this.scheduled.splice(i, 1)[0];
+                try { task.action(); } catch { /* ignore */ }
+            }
+        }
+
+        // 2. 连射队列出膛
+        for (let i = this.burstQueue.length - 1; i >= 0; i--) {
+            const shot = this.burstQueue[i];
+            shot.delay -= ts;
+            if (shot.delay <= 0) {
+                this.burstQueue.splice(i, 1);
+                this.turretRecoil = Math.max(this.turretRecoil, 0.72);
+                this.muzzleFlash = Math.max(this.muzzleFlash, 0.8);
+                this.spawn_spawnBullet(shot.x, shot.y, shot.vel, shot.recipe, shot.shotId, shot.isLast);
+            }
+        }
+
+        // 3. 真实 Projectile 物理步进、墙体反弹与 Enemy 碰撞
+        for (let i = this.projectiles.length - 1; i >= 0; i--) {
+            const p = this.projectiles[i];
+            if (!p) { this.projectiles.splice(i, 1); continue; }
+            p.update(this.width, this.arenaBottomY, this.enemies, (spawnInfo) => {
+                this.spawn_spawnBullet(spawnInfo.x, spawnInfo.y, spawnInfo.vel, spawnInfo.config, p.shotId, false);
+            }, ts);
+            if (p.destroyed || !p.active) {
+                if (typeof p.releasePixiResources === 'function') p.releasePixiResources();
+                this.projectiles.splice(i, 1);
+            }
+        }
+
+        // 4. 真实激光持续高频照射状态机驱动
+        if (this._continuousLaserFiring || this._laserFadeOutFrames > 0) {
+            this.combat_continuousLaser_update(ts);
+        }
+
+        // 5. 局部视觉对象衰减
+        for (let i = this.laserBeams.length - 1; i >= 0; i--) {
+            const b = this.laserBeams[i];
+            b.update(ts);
+            if (b.life <= 0) this.laserBeams.splice(i, 1);
+        }
+        for (let i = this.lightningBolts.length - 1; i >= 0; i--) {
+            const bolt = this.lightningBolts[i];
+            bolt.update(ts);
+            if (bolt.life <= 0) this.lightningBolts.splice(i, 1);
+        }
+        for (let i = this.particles.length - 1; i >= 0; i--) {
+            const pt = this.particles[i];
+            if (typeof pt.update === 'function') pt.update(ts);
+            if (pt.life <= 0 || pt.active === false) this.particles.splice(i, 1);
+        }
+        for (let i = this.shockwaves.length - 1; i >= 0; i--) {
+            const rg = this.shockwaves[i];
+            rg.r += (rg.maxR - rg.r) * Math.min(1, rawDt * 8.5);
+            rg.life -= rawDt * 2.5;
+            if (rg.life <= 0) this.shockwaves.splice(i, 1);
+        }
+        for (let i = this.shards.length - 1; i >= 0; i--) {
+            const sh = this.shards[i];
+            sh.x += sh.vx * ts;
+            sh.y += sh.vy * ts;
+            sh.vy += 0.14 * ts;
+            sh.rot += sh.vrot * ts;
+            sh.life -= rawDt * 1.9;
+            if (sh.life <= 0) this.shards.splice(i, 1);
+        }
+        for (let i = this.floatNums.length - 1; i >= 0; i--) {
+            const fn = this.floatNums[i];
+            fn.y -= rawDt * 34;
+            fn.life -= rawDt * 1.45;
+            if (fn.life <= 0) this.floatNums.splice(i, 1);
+        }
+        for (let i = 0; i < this.enemies.length; i++) {
+            const e = this.enemies[i];
+            if (!e) continue;
+            if (e.hitTimer > 0) e.hitTimer = Math.max(0, e.hitTimer - ts * 1.4);
+            if (e._respawnFlash > 0) e._respawnFlash = Math.max(0, e._respawnFlash - rawDt * 2.6);
+            if (e.temp > 0) e.temp = Math.max(0, e.temp - rawDt * 12);
+            else if (e.temp < 0) e.temp = Math.min(0, e.temp + rawDt * 12);
+            if (!e.active || e.hp <= 0) {
+                this.combat_finalizeEnemyKill(e);
+            }
+        }
+    }
+
+    render(ctx, ts, activeRecipe) {
+        const W = this.width;
+        const H = this.stageHeight;
+
+        // 暗金高张力试炼场背景
+        const bg = ctx.createRadialGradient(W * 0.5, H * 0.36, 20, W * 0.5, H * 0.44, H * 0.72);
+        bg.addColorStop(0, '#16223c');
+        bg.addColorStop(0.6, '#091022');
+        bg.addColorStop(1, '#03060f');
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, W, H);
+
+        if (this.shakeTimer > 0) {
+            const a = this.shakeAmp || 3;
+            ctx.translate((Math.random() - 0.5) * a, (Math.random() - 0.5) * a);
+        }
+
+        // 试炼场透视炼金阵地纹与真实反弹壁框线
+        ctx.strokeStyle = 'rgba(251, 191, 36, 0.08)';
+        ctx.lineWidth = 1;
+        for (let i = 1; i < 6; i++) {
+            ctx.beginPath();
+            ctx.moveTo(0, (H * i) / 6);
+            ctx.lineTo(W, (H * i) / 6);
+            ctx.stroke();
+        }
+        ctx.strokeStyle = 'rgba(251, 191, 36, 0.16)';
+        ctx.strokeRect(10, 47, W - 20, this.arenaBottomY - 47);
+
+        ctx.save();
+        ctx.translate(W * 0.5, H * 0.34);
+        ctx.rotate(ts * 0.00035);
+        ctx.strokeStyle = 'rgba(251, 191, 36, 0.12)';
+        ctx.setLineDash([8, 8]);
+        ctx.beginPath();
+        ctx.arc(0, 0, Math.min(W, H) * 0.28, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+
+        // 黄铜炼金炮台 + 膛口火光 + 真实复合形态备弹
+        const launchX = this.turretX;
+        const launchY = this.turretY;
+        const activeComp = extractCompositeProfile(activeRecipe || {});
+        ctx.save();
+        ctx.translate(launchX, launchY);
+        const padG = ctx.createRadialGradient(0, 0, 4, 0, 0, 26);
+        padG.addColorStop(0, '#334155');
+        padG.addColorStop(0.7, '#1e293b');
+        padG.addColorStop(1, '#090f1d');
+        ctx.fillStyle = padG;
+        ctx.strokeStyle = '#d97706';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(0, 0, 25, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.save();
+        ctx.rotate(this.turretAngle);
+        const kick = -this.turretRecoil * 6.5;
+        ctx.fillStyle = '#475569';
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.roundRect(kick - 4, -8, 30, 16, 4);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#f59e0b';
+        ctx.fillRect(kick + 20, -9.5, 6, 19);
+        if (this.muzzleFlash > 0.05) {
+            const fg = ctx.createRadialGradient(kick + 30, 0, 1, kick + 30, 0, 18 * this.muzzleFlash);
+            fg.addColorStop(0, '#ffffff');
+            fg.addColorStop(0.45, 'rgba(253, 224, 71, 0.85)');
+            fg.addColorStop(1, 'rgba(251, 146, 60, 0)');
+            ctx.fillStyle = fg;
+            ctx.beginPath();
+            ctx.arc(kick + 30, 0, 18 * this.muzzleFlash, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        ctx.restore();
+
+        if (activeComp.scatter > 0) {
+            const stackN = Math.min(3, 1 + activeComp.scatter);
+            for (let s = 0; s < stackN; s++) {
+                const ox = (s - (stackN - 1) / 2) * 5.5;
+                drawCompositeAmmo(ctx, activeRecipe, { x: ox, y: 2, radius: 5.5, angle: this.turretAngle, time: ts / 1000, animated: false });
+            }
+        } else if (activeRecipe) {
+            drawCompositeAmmo(ctx, activeRecipe, { x: 0, y: 0, radius: 7.5, angle: this.turretAngle, time: ts / 1000, animated: false });
+        }
+        ctx.restore();
+
+        // 3 枚真实 Enemy 晶石靶标（同步真实 hp / temp / venomStacks / hitTimer）
+        for (let i = 0; i < this.enemies.length; i++) {
+            const t = this.enemies[i];
+            if (!t || !t.active) continue;
+            const tx = t.pos.x;
+            const ty = t.pos.y + Math.sin(ts * 0.003 + i * 1.7) * 2.5;
+            const hitFlash = Math.min(1, (t.hitTimer || 0) / 10);
+            const isBurning = (t.temp || 0) > 8;
+            const isFrozen = (t.temp || 0) < -8;
+            const isPoisoned = (t.venomStacks || 0) > 0;
+            const r = 21 + hitFlash * 4;
+
+            ctx.save();
+            ctx.translate(tx, ty);
+            if (isBurning || isFrozen || isPoisoned) {
+                const auraCol = isBurning ? 'rgba(251,146,60,0.45)' : (isFrozen ? 'rgba(103,232,249,0.48)' : 'rgba(74,222,128,0.45)');
+                ctx.strokeStyle = auraCol;
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.arc(0, 0, r + 5, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+            const crystalG = ctx.createLinearGradient(-r, -r, r, r);
+            crystalG.addColorStop(0, hitFlash > 0.1 ? '#fef9c3' : (isFrozen ? '#164e63' : '#334155'));
+            crystalG.addColorStop(1, hitFlash > 0.1 ? '#f59e0b' : '#0f172a');
+            ctx.fillStyle = crystalG;
+            ctx.strokeStyle = hitFlash > 0.1 ? '#ffffff' : (t._respawnFlash > 0 ? '#38bdf8' : '#d97706');
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(0, -r);
+            ctx.lineTo(r * 0.82, -r * 0.25);
+            ctx.lineTo(r * 0.68, r * 0.78);
+            ctx.lineTo(0, r);
+            ctx.lineTo(-r * 0.68, r * 0.78);
+            ctx.lineTo(-r * 0.82, -r * 0.25);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.fillStyle = isBurning ? '#fb923c' : (isFrozen ? '#67e8f9' : (isPoisoned ? '#4ade80' : '#f59e0b'));
+            ctx.beginPath();
+            ctx.moveTo(0, -7);
+            ctx.lineTo(6, 0);
+            ctx.lineTo(0, 7);
+            ctx.lineTo(-6, 0);
+            ctx.closePath();
+            ctx.fill();
+
+            const hpRatio = Math.max(0, Math.min(1, t.hp / Math.max(1, t.maxHp)));
+            ctx.fillStyle = 'rgba(2, 6, 23, 0.85)';
+            ctx.fillRect(-18, r + 5, 36, 5);
+            ctx.fillStyle = hpRatio > 0.45 ? '#22c55e' : (hpRatio > 0.2 ? '#f59e0b' : '#ef4444');
+            ctx.fillRect(-17, r + 6, Math.round(34 * hpRatio), 3);
+            ctx.restore();
+        }
+
+        // 真实 LaserBeam 光束（含持续高频照射脉动核心 + 折射光线）
+        for (const beam of this.laserBeams) {
+            if (!beam || beam.life <= 0 || !Array.isArray(beam.segments) || beam.segments.length < 2) continue;
+            // 柔和外辉光
+            ctx.save();
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            ctx.globalAlpha = Math.max(0, Math.min(1, Math.sqrt(beam.life) * 0.42));
+            ctx.strokeStyle = beam.color || '#38bdf8';
+            ctx.lineWidth = Math.max(3, (beam.initialWidth || beam.width || 6) * beam.life * 2.1);
+            ctx.beginPath();
+            ctx.moveTo(beam.segments[0].x, beam.segments[0].y);
+            for (let k = 1; k < beam.segments.length; k++) ctx.lineTo(beam.segments[k].x, beam.segments[k].y);
+            ctx.stroke();
+            ctx.restore();
+            // 像素权威激光渲染
+            drawPixelLaser(ctx, beam, 'high');
+        }
+
+        // 真实 LightningBolt 闪电链
+        for (const bolt of this.lightningBolts) {
+            if (!bolt || bolt.life <= 0 || !Array.isArray(bolt.segments)) continue;
+            ctx.save();
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.lineCap = 'round';
+            for (const seg of bolt.segments) {
+                ctx.globalAlpha = Math.max(0, bolt.life * (seg.alpha || 1));
+                ctx.strokeStyle = '#facc15';
+                ctx.lineWidth = (seg.width || 2) + 1.5;
+                ctx.beginPath();
+                ctx.moveTo(seg.p1.x, seg.p1.y);
+                ctx.lineTo(seg.p2.x, seg.p2.y);
+                ctx.stroke();
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = Math.max(1, (seg.width || 2) * 0.6);
+                ctx.stroke();
+            }
+            ctx.restore();
+        }
+
+        // 真实 Projectile 绘制（经 Projectile.draw -> pxDrawProjectile -> drawCompositeAmmo）
+        for (const p of this.projectiles) {
+            if (p && p.active && !p.destroyed) {
+                p.draw(ctx);
+            }
+        }
+
+        // 冲击波环
+        for (const rg of this.shockwaves) {
+            ctx.save();
+            ctx.strokeStyle = rg.color;
+            ctx.globalAlpha = Math.max(0, rg.life);
+            ctx.lineWidth = 2.2;
+            ctx.beginPath();
+            ctx.arc(rg.x, rg.y, rg.r, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        // 晶石碎片
+        for (const sh of this.shards) {
+            ctx.save();
+            ctx.translate(sh.x, sh.y);
+            ctx.rotate(sh.rot);
+            ctx.globalAlpha = Math.max(0, sh.life);
+            ctx.fillStyle = sh.color;
+            ctx.beginPath();
+            ctx.moveTo(0, -sh.size);
+            ctx.lineTo(sh.size * 0.7, 0);
+            ctx.lineTo(0, sh.size * 0.8);
+            ctx.lineTo(-sh.size * 0.6, 0);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+        }
+
+        // 真实战斗粒子（drawShotParticle + 通用斩击/穿透切痕轻量绘制）
+        for (const pt of this.particles) {
+            if (!pt || pt.life <= 0) continue;
+            if (pt instanceof Particle || (pt.pos && pt.vel && pt.mode)) {
+                drawShotParticle(ctx, pt);
+            } else if (pt.pos && Number.isFinite(pt.angle)) {
+                ctx.save();
+                ctx.translate(pt.pos.x, pt.pos.y);
+                ctx.rotate(pt.angle);
+                ctx.globalAlpha = Math.max(0, Math.min(1, pt.life || 0.7));
+                ctx.strokeStyle = pt.color || '#fca5a5';
+                ctx.lineWidth = 2.2;
+                const half = Math.max(14, (pt.length || 48) * 0.45);
+                ctx.beginPath();
+                ctx.moveTo(-half, 0);
+                ctx.lineTo(half, 0);
+                ctx.stroke();
+                ctx.restore();
+            }
+        }
+
+        // 真实 normalizeDamageFloatDisplay 纯色伤害飘字
+        for (const fn of this.floatNums) {
+            ctx.save();
+            ctx.globalAlpha = Math.max(0, fn.life);
+            ctx.font = `900 ${fn.size || 15}px "Microsoft YaHei", sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.strokeStyle = '#020617';
+            ctx.lineWidth = 3;
+            ctx.strokeText(fn.text, fn.x, fn.y);
+            ctx.fillStyle = fn.color;
+            ctx.fillText(fn.text, fn.x, fn.y);
+            ctx.restore();
+        }
+    }
+}
+
+export function createShowcaseCombatSandbox(game, options = {}) {
+    return new ShowcaseCombatSandbox(game, options);
+}
 
 export function openBulletShowcaseCeremony(game, recipes = [], {
     primaryActionLabel = '⚔️ 装填并出战',
@@ -59,35 +991,35 @@ export function openBulletShowcaseCeremony(game, recipes = [], {
     const closeBtn = root.querySelector('[data-bs-close]');
     const goBtn = root.querySelector('[data-bs-go]');
 
+    const sandbox = createShowcaseCombatSandbox(game, { width: 375, height: 667 });
     let rafId = null;
     let lastTs = 0;
-    let fireCooldown = 0.25;
-    let slowMoTimer = 0;
-    let shakeTimer = 0;
-    let turretAngle = -Math.PI / 2;
-    let turretRecoil = 0;
-    let muzzleFlash = 0;
-    let projectiles = [];
-    let particles = [];
-    let shards = [];
-    let beams = [];
-    let rings = [];
-    let floatNums = [];
-    const targets = [
-        { rx: 0.26, ry: 0.31, hp: 30, maxHp: 30, hitFlash: 0, burn: 0, freeze: 0, venom: 0, respawnFlash: 0 },
-        { rx: 0.50, ry: 0.24, hp: 40, maxHp: 40, hitFlash: 0, burn: 0, freeze: 0, venom: 0, respawnFlash: 0 },
-        { rx: 0.74, ry: 0.31, hp: 30, maxHp: 30, hitFlash: 0, burn: 0, freeze: 0, venom: 0, respawnFlash: 0 },
-    ];
+    let fireCooldown = 0.22;
 
     const renderHud = () => {
         const recipe = recipes[activeIdx] || recipes[0];
         const m = buildBulletCardModel(recipe, activeIdx);
         const token = getAmmoTokenCanvas(recipe, 28);
         const url = typeof token?.toDataURL === 'function' ? token.toDataURL() : '';
-        const pills = (m.traits || []).slice(0, 4).map(t => {
+        const extraShots = getExtraMulticast(recipe);
+        const totalShots = getTotalShotCount(recipe);
+        const laserShot = isLaserRecipe(recipe);
+
+        // Ver 12.0 连射语义严格对齐：multicast === 0 不显示连射标签；multicast >= 1 清晰展示总发数
+        const dmgVal = Math.max(1, Math.round(Number(recipe?.damage) || m.dmg || 1));
+        const statsText = extraShots > 0
+            ? (laserShot ? `伤${dmgVal} · 持续×${totalShots}` : `伤${dmgVal} · ×${totalShots}连发`)
+            : `伤${dmgVal}`;
+
+        const visibleTraits = (m.traits || []).filter(t => t.key !== 'multicast');
+        const pillsList = visibleTraits.slice(0, 4).map(t => {
             const am = getAttrMeta(t.key);
             return `<span class="bs-pill" style="color:${am.color};border-color:${am.border};background:${am.bg};">${am.name}${t.value}</span>`;
-        }).join('');
+        });
+        if (extraShots > 0 && pillsList.length < 4) {
+            const mm = getAttrMeta('multicast');
+            pillsList.push(`<span class="bs-pill" style="color:${mm.color};border-color:${mm.border};background:${mm.bg};">连射+${extraShots}</span>`);
+        }
 
         if (tabsEl) {
             tabsEl.innerHTML = recipes.length > 1
@@ -97,8 +1029,8 @@ export function openBulletShowcaseCeremony(game, recipes = [], {
                 btn.addEventListener('click', (e) => {
                     e.stopPropagation();
                     activeIdx = Number(btn.dataset.bsIdx) || 0;
-                    projectiles = [];
-                    beams = [];
+                    sandbox.clearActiveVolley();
+                    sandbox.resetTargets(recipes[activeIdx] || recipes[0]);
                     fireCooldown = 0.08;
                     renderHud();
                 });
@@ -111,78 +1043,17 @@ export function openBulletShowcaseCeremony(game, recipes = [], {
                     <img src="${url}" alt="" class="bs-card-orb" />
                     <div class="bs-card-titles">
                         <div class="bs-card-name">${m.shapeLabel}${m.tier > 0 ? ` <span class="vbc-tier">★${m.tier}</span>` : ''}</div>
-                        <div class="bs-card-stat">${m.statsBadge}</div>
+                        <div class="bs-card-stat">${statsText}</div>
                     </div>
                 </div>
-                <div class="bs-card-pills">${pills || '<span class="bs-pill" style="color:#cbd5e1;border-color:rgba(148,163,184,0.45);">基础炼金弹</span>'}</div>
+                <div class="bs-card-pills">${pillsList.join('') || '<span class="bs-pill" style="color:#cbd5e1;border-color:rgba(148,163,184,0.45);">基础炼金弹</span>'}</div>
             `;
-        }
-    };
-
-    const spawnBurst = (x, y, color, count = 10, power = 3.2) => {
-        for (let i = 0; i < count; i++) {
-            const a = (Math.PI * 2 * i) / count + Math.random() * 0.4;
-            const s = (0.45 + Math.random() * 0.9) * power;
-            particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 1, color, size: 2 + Math.random() * 2.5 });
-        }
-    };
-
-    const fireVolley = (W, H) => {
-        const recipe = recipes[activeIdx] || recipes[0];
-        const comp = extractCompositeProfile(recipe);
-        const sx = W * 0.5;
-        const sy = H * 0.72;
-        const target = targets[Math.floor(Math.random() * targets.length)];
-        const tx = W * target.rx;
-        const ty = H * target.ry;
-        const baseAngle = Math.atan2(ty - sy, tx - sx);
-        turretAngle = baseAngle;
-        turretRecoil = 1.0;
-        muzzleFlash = 1.0;
-        const muzzleX = sx + Math.cos(baseAngle) * 28;
-        const muzzleY = sy + Math.sin(baseAngle) * 28;
-        spawnBurst(muzzleX, muzzleY, '#fde047', 7, 2.4);
-
-        if (comp.isLaser) {
-            // 激光：释放高能贯通光束 + 激光光球冲击
-            const endX = muzzleX + Math.cos(baseAngle) * H;
-            const endY = muzzleY + Math.sin(baseAngle) * H;
-            const beamCol = comp.bounce > comp.pierce
-                ? COMPOSITE_COLORS.bounce
-                : (comp.pierce > 0 ? COMPOSITE_COLORS.pierce : COMPOSITE_COLORS.laser);
-            beams.push({ x1: muzzleX, y1: muzzleY, x2: endX, y2: endY, life: 1, color: beamCol });
-            projectiles.push({
-                recipe, comp, x: muzzleX, y: muzzleY,
-                vx: Math.cos(baseAngle) * 12, vy: Math.sin(baseAngle) * 12,
-                bouncesLeft: Math.min(3, comp.bounce), piercesLeft: Math.min(4, comp.pierce + 2),
-                life: 0.75, hitSet: new Set(),
-            });
-            shakeTimer = 0.14;
-            return;
-        }
-
-        // 散射：实际多发扇形齐射
-        const count = comp.scatter > 0 ? Math.min(5, 2 + comp.scatter) : 1;
-        const spread = count > 1 ? 0.24 : 0;
-        for (let i = 0; i < count; i++) {
-            const offset = count > 1 ? (i - (count - 1) / 2) * (spread / (count - 1) * 2) : 0;
-            const ang = baseAngle + offset;
-            const speed = 9.5;
-            projectiles.push({
-                recipe, comp,
-                x: muzzleX, y: muzzleY,
-                vx: Math.cos(ang) * speed,
-                vy: Math.sin(ang) * speed,
-                bouncesLeft: Math.min(4, comp.bounce + 1),
-                piercesLeft: Math.min(4, comp.pierce),
-                life: 1.5,
-                hitSet: new Set(),
-            });
         }
     };
 
     const closeAll = (runPrimary) => {
         if (rafId) cancelAnimationFrame(rafId);
+        sandbox.dispose();
         root.style.opacity = '0';
         root.style.transition = 'opacity 70ms ease';
         setTimeout(() => {
@@ -198,9 +1069,7 @@ export function openBulletShowcaseCeremony(game, recipes = [], {
     const draw = (ts) => {
         const rawDt = lastTs ? Math.min(0.05, (ts - lastTs) / 1000) : 0.016;
         lastTs = ts;
-        if (slowMoTimer > 0) slowMoTimer = Math.max(0, slowMoTimer - rawDt);
-        if (shakeTimer > 0) shakeTimer = Math.max(0, shakeTimer - rawDt);
-        const dt = slowMoTimer > 0 ? rawDt * 0.35 : rawDt;
+        const frameScale = rawDt * 60;
 
         const dpr = Math.min(2, window.devicePixelRatio || 1);
         const W = Math.max(260, Math.round(canvas.clientWidth || 375));
@@ -209,367 +1078,30 @@ export function openBulletShowcaseCeremony(game, recipes = [], {
             canvas.width = Math.round(W * dpr);
             canvas.height = Math.round(H * dpr);
         }
+        sandbox.resize(W, H);
 
-        fireCooldown -= dt;
-        if (fireCooldown <= 0) {
-            fireVolley(W, H);
-            fireCooldown = 0.85;
+        const activeRecipe = recipes[activeIdx] || recipes[0];
+        if (sandbox.isIdle) {
+            fireCooldown -= rawDt;
+            if (fireCooldown <= 0) {
+                sandbox.fireRecipe(activeRecipe);
+                fireCooldown = 0.42;
+            }
         }
+
+        sandbox.step(frameScale, rawDt);
 
         const ctx = canvas.getContext('2d');
         ctx.save();
         ctx.scale(dpr, dpr);
-
-        // 暗金高张力试炼场背景
-        const bg = ctx.createRadialGradient(W * 0.5, H * 0.38, 20, W * 0.5, H * 0.45, H * 0.72);
-        bg.addColorStop(0, slowMoTimer > 0 ? '#271738' : '#16223c');
-        bg.addColorStop(0.6, '#091022');
-        bg.addColorStop(1, '#03060f');
-        ctx.fillStyle = bg;
-        ctx.fillRect(0, 0, W, H);
-
-        if (shakeTimer > 0) {
-            ctx.translate((Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6);
-        }
-
-        if (turretRecoil > 0) turretRecoil = Math.max(0, turretRecoil - rawDt * 6.5);
-        if (muzzleFlash > 0) muzzleFlash = Math.max(0, muzzleFlash - rawDt * 10);
-
-        // 试炼场透视炼金阵地纹
-        ctx.strokeStyle = 'rgba(251, 191, 36, 0.08)';
-        ctx.lineWidth = 1;
-        for (let i = 1; i < 6; i++) {
-            ctx.beginPath();
-            ctx.moveTo(0, (H * i) / 6);
-            ctx.lineTo(W, (H * i) / 6);
-            ctx.stroke();
-        }
-        ctx.save();
-        ctx.translate(W * 0.5, H * 0.34);
-        ctx.rotate(ts * 0.00035);
-        ctx.strokeStyle = 'rgba(251, 191, 36, 0.12)';
-        ctx.setLineDash([8, 8]);
-        ctx.beginPath();
-        ctx.arc(0, 0, Math.min(W, H) * 0.28, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.setLineDash([]);
+        sandbox.render(ctx, ts, activeRecipe);
         ctx.restore();
 
-        // 精致后坐力黄铜炼金炮台（底座 + 旋转双轨炮管 + 膛口火光 + 散射堆叠备弹）
-        const launchX = W * 0.5, launchY = H * 0.72;
-        const activeRecipe = recipes[activeIdx] || recipes[0];
-        const activeComp = extractCompositeProfile(activeRecipe);
-        ctx.save();
-        ctx.translate(launchX, launchY);
-        // 底座石盘与金环
-        const padG = ctx.createRadialGradient(0, 0, 4, 0, 0, 26);
-        padG.addColorStop(0, '#334155');
-        padG.addColorStop(0.7, '#1e293b');
-        padG.addColorStop(1, '#090f1d');
-        ctx.fillStyle = padG;
-        ctx.strokeStyle = '#d97706';
-        ctx.lineWidth = 2.2;
-        ctx.beginPath();
-        ctx.arc(0, 0, 25, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-
-        // 旋转炮管与后坐回弹
-        ctx.save();
-        ctx.rotate(turretAngle);
-        const kick = -turretRecoil * 6.5;
-        ctx.fillStyle = '#475569';
-        ctx.strokeStyle = '#fbbf24';
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.roundRect(kick - 4, -8, 30, 16, 4);
-        ctx.fill();
-        ctx.stroke();
-        // 炮口黄铜收束环
-        ctx.fillStyle = '#f59e0b';
-        ctx.fillRect(kick + 20, -9.5, 6, 19);
-        if (muzzleFlash > 0.05) {
-            const fg = ctx.createRadialGradient(kick + 30, 0, 1, kick + 30, 0, 18 * muzzleFlash);
-            fg.addColorStop(0, '#ffffff');
-            fg.addColorStop(0.45, 'rgba(253, 224, 71, 0.85)');
-            fg.addColorStop(1, 'rgba(251, 146, 60, 0)');
-            ctx.fillStyle = fg;
-            ctx.beginPath();
-            ctx.arc(kick + 30, 0, 18 * muzzleFlash, 0, Math.PI * 2);
-            ctx.fill();
-        }
-        ctx.restore();
-
-        // 炮膛中央镶嵌当前子弹微型形态（散射层数>0时显示多弹堆叠）
-        if (activeComp.scatter > 0) {
-            const stackN = Math.min(3, 1 + activeComp.scatter);
-            for (let s = 0; s < stackN; s++) {
-                const ox = (s - (stackN - 1) / 2) * 5.5;
-                drawCompositeAmmo(ctx, activeRecipe, { x: ox, y: 2, radius: 5.5, angle: turretAngle, time: ts / 1000, animated: false });
-            }
-        } else {
-            drawCompositeAmmo(ctx, activeRecipe, { x: 0, y: 0, radius: 7.5, angle: turretAngle, time: ts / 1000, animated: false });
-        }
-        ctx.restore();
-
-        // 绘制 3 枚武装晶石靶标（带血条、元素异常光晕与碎晶爆裂）
-        for (let i = 0; i < targets.length; i++) {
-            const t = targets[i];
-            const tx = W * t.rx;
-            const ty = H * t.ry + Math.sin(ts * 0.003 + i * 1.7) * 3;
-            if (t.hitFlash > 0) t.hitFlash = Math.max(0, t.hitFlash - rawDt * 4.5);
-            if (t.burn > 0) t.burn = Math.max(0, t.burn - rawDt * 0.7);
-            if (t.freeze > 0) t.freeze = Math.max(0, t.freeze - rawDt * 0.7);
-            if (t.venom > 0) t.venom = Math.max(0, t.venom - rawDt * 0.7);
-            if (t.respawnFlash > 0) t.respawnFlash = Math.max(0, t.respawnFlash - rawDt * 2.6);
-
-            const r = 21 + t.hitFlash * 4.5;
-            ctx.save();
-            ctx.translate(tx, ty);
-            // 状态光环（火/冰/毒）
-            if (t.burn > 0 || t.freeze > 0 || t.venom > 0) {
-                const auraCol = t.burn > 0 ? 'rgba(251,146,60,0.42)' : (t.freeze > 0 ? 'rgba(103,232,249,0.45)' : 'rgba(74,222,128,0.42)');
-                ctx.strokeStyle = auraCol;
-                ctx.lineWidth = 3;
-                ctx.beginPath();
-                ctx.arc(0, 0, r + 5, 0, Math.PI * 2);
-                ctx.stroke();
-            }
-            // 多面晶石魔像外壳
-            const crystalG = ctx.createLinearGradient(-r, -r, r, r);
-            crystalG.addColorStop(0, t.hitFlash > 0.1 ? '#fef9c3' : (t.freeze > 0.2 ? '#164e63' : '#334155'));
-            crystalG.addColorStop(1, t.hitFlash > 0.1 ? '#f59e0b' : '#0f172a');
-            ctx.fillStyle = crystalG;
-            ctx.strokeStyle = t.hitFlash > 0.1 ? '#ffffff' : (t.respawnFlash > 0 ? '#38bdf8' : '#d97706');
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            ctx.moveTo(0, -r);
-            ctx.lineTo(r * 0.82, -r * 0.25);
-            ctx.lineTo(r * 0.68, r * 0.78);
-            ctx.lineTo(0, r);
-            ctx.lineTo(-r * 0.68, r * 0.78);
-            ctx.lineTo(-r * 0.82, -r * 0.25);
-            ctx.closePath();
-            ctx.fill();
-            ctx.stroke();
-            // 核心菱形能量眼
-            ctx.fillStyle = t.burn > 0.2 ? '#fb923c' : (t.freeze > 0.2 ? '#67e8f9' : (t.venom > 0.2 ? '#4ade80' : '#f59e0b'));
-            ctx.beginPath();
-            ctx.moveTo(0, -7);
-            ctx.lineTo(6, 0);
-            ctx.lineTo(0, 7);
-            ctx.lineTo(-6, 0);
-            ctx.closePath();
-            ctx.fill();
-            // 实时血条
-            const hpRatio = Math.max(0, Math.min(1, t.hp / t.maxHp));
-            ctx.fillStyle = 'rgba(2, 6, 23, 0.85)';
-            ctx.fillRect(-18, r + 5, 36, 5);
-            ctx.fillStyle = hpRatio > 0.45 ? '#22c55e' : (hpRatio > 0.2 ? '#f59e0b' : '#ef4444');
-            ctx.fillRect(-17, r + 6, Math.round(34 * hpRatio), 3);
-            ctx.restore();
-        }
-
-        // 激光束与闪电链
-        for (let i = beams.length - 1; i >= 0; i--) {
-            const b = beams[i];
-            b.life -= rawDt * 3.4;
-            if (b.life <= 0) { beams.splice(i, 1); continue; }
-            ctx.save();
-            ctx.globalAlpha = Math.max(0, b.life);
-            ctx.strokeStyle = b.color;
-            ctx.shadowColor = b.color;
-            ctx.shadowBlur = 16;
-            ctx.lineWidth = 7 * b.life;
-            ctx.beginPath();
-            ctx.moveTo(b.x1, b.y1);
-            ctx.lineTo(b.x2, b.y2);
-            ctx.stroke();
-            ctx.strokeStyle = '#ffffff';
-            ctx.lineWidth = 2.5 * b.life;
-            ctx.stroke();
-            ctx.restore();
-        }
-
-        // 更新并绘制飞行中的复合子弹
-        const timeSec = ts / 1000;
-        for (let i = projectiles.length - 1; i >= 0; i--) {
-            const p = projectiles[i];
-            p.life -= dt;
-            p.x += p.vx * (dt * 60);
-            p.y += p.vy * (dt * 60);
-
-            // 左右墙反弹
-            if (p.x < 16 || p.x > W - 16) {
-                p.vx *= -1;
-                p.x = Math.max(16, Math.min(W - 16, p.x));
-                p.bouncesLeft--;
-            }
-            if (p.y < 48 || p.y > H * 0.80) {
-                p.vy *= -1;
-                p.y = Math.max(48, Math.min(H * 0.80, p.y));
-                p.bouncesLeft--;
-            }
-
-            // 命中晶体靶标
-            for (let ti = 0; ti < targets.length; ti++) {
-                if (p.hitSet.has(ti)) continue;
-                const t = targets[ti];
-                const tx = W * t.rx, ty = H * t.ry;
-                if (Math.hypot(p.x - tx, p.y - ty) < 28) {
-                    t.hitFlash = 1;
-                    p.hitSet.add(ti);
-                    const dmg = Math.max(1, Math.round(Number(p.recipe.damage) || 1));
-                    t.hp -= dmg;
-                    if (t.hp <= 0) {
-                        // 晶石靶标击碎爆裂并瞬间重构新靶，保持高张力实弹循环
-                        for (let sh = 0; sh < 8; sh++) {
-                            const a = (Math.PI * 2 * sh) / 8 + Math.random() * 0.4;
-                            shards.push({
-                                x: tx, y: ty,
-                                vx: Math.cos(a) * (2.2 + Math.random() * 2.8),
-                                vy: Math.sin(a) * (2.2 + Math.random() * 2.8) - 1.2,
-                                rot: Math.random() * Math.PI,
-                                vrot: (Math.random() - 0.5) * 0.25,
-                                size: 4 + Math.random() * 3.5,
-                                life: 1,
-                                color: '#fde68a',
-                            });
-                        }
-                        rings.push({ x: tx, y: ty, r: 8, maxR: 52, color: '#fbbf24', life: 1 });
-                        t.hp = t.maxHp;
-                        t.respawnFlash = 1;
-                    }
-                    const dmgColor = p.comp.pyro > 0 ? COMPOSITE_COLORS.pyro
-                        : (p.comp.cryo > 0 ? COMPOSITE_COLORS.cryo
-                            : (p.comp.lightning > 0 ? COMPOSITE_COLORS.lightning
-                                : (p.comp.venom > 0 ? COMPOSITE_COLORS.venom
-                                    : (p.comp.pierce > 0 ? COMPOSITE_COLORS.pierce
-                                        : (p.comp.damageLevel > 0 ? '#ef4444' : '#fef08a')))));
-                    floatNums.push({
-                        x: tx + (Math.random() - 0.5) * 14,
-                        y: ty - 18,
-                        text: `-${dmg}`,
-                        color: dmgColor,
-                        life: 1,
-                    });
-                    if (p.comp.damageLevel >= 2) {
-                        slowMoTimer = 0.12;
-                        shakeTimer = 0.14;
-                    }
-                    // 按属性绽放专属特效与靶标元素异常状态
-                    if (p.comp.pyro > 0) { t.burn = 1; spawnBurst(tx, ty, COMPOSITE_COLORS.pyro, 12, 3.6); }
-                    if (p.comp.cryo > 0) { t.freeze = 1; rings.push({ x: tx, y: ty, r: 8, maxR: 46, color: COMPOSITE_COLORS.cryo, life: 1 }); }
-                    if (p.comp.venom > 0) { t.venom = 1; spawnBurst(tx, ty, COMPOSITE_COLORS.venom, 8, 2.2); }
-                    if (p.comp.echo > 0) {
-                        rings.push({ x: tx, y: ty, r: 6, maxR: 54, color: '#e2e8f0', life: 1 });
-                        spawnBurst(tx, ty, '#fde047', 10, 4.0);
-                    }
-                    if (p.comp.lightning > 0) {
-                        const other = targets[(ti + 1) % targets.length];
-                        beams.push({ x1: tx, y1: ty, x2: W * other.rx, y2: H * other.ry, life: 0.9, color: COMPOSITE_COLORS.lightning });
-                    }
-                    if (p.piercesLeft > 0) {
-                        p.piercesLeft--;
-                    } else if (p.bouncesLeft > 0) {
-                        p.bouncesLeft--;
-                        p.vy = -p.vy;
-                        p.vx += (Math.random() - 0.5) * 4;
-                    } else {
-                        p.life = 0;
-                    }
-                }
-            }
-
-            if (p.life <= 0 || p.bouncesLeft < -1) {
-                projectiles.splice(i, 1);
-                continue;
-            }
-            drawCompositeAmmo(ctx, p.recipe, {
-                x: p.x,
-                y: p.y,
-                radius: 10.5,
-                angle: Math.atan2(p.vy, p.vx),
-                time: timeSec,
-                animated: true,
-            });
-        }
-
-        // 扩散冲击环与粒子
-        for (let i = rings.length - 1; i >= 0; i--) {
-            const rg = rings[i];
-            rg.r += (rg.maxR - rg.r) * Math.min(1, rawDt * 8);
-            rg.life -= rawDt * 2.4;
-            if (rg.life <= 0) { rings.splice(i, 1); continue; }
-            ctx.strokeStyle = rg.color;
-            ctx.globalAlpha = Math.max(0, rg.life);
-            ctx.lineWidth = 2.2;
-            ctx.beginPath();
-            ctx.arc(rg.x, rg.y, rg.r, 0, Math.PI * 2);
-            ctx.stroke();
-        }
-        ctx.globalAlpha = 1;
-
-        for (let i = shards.length - 1; i >= 0; i--) {
-            const sh = shards[i];
-            sh.x += sh.vx;
-            sh.y += sh.vy;
-            sh.vy += 0.14;
-            sh.rot += sh.vrot;
-            sh.life -= rawDt * 1.9;
-            if (sh.life <= 0) { shards.splice(i, 1); continue; }
-            ctx.save();
-            ctx.translate(sh.x, sh.y);
-            ctx.rotate(sh.rot);
-            ctx.globalAlpha = Math.max(0, sh.life);
-            ctx.fillStyle = sh.color;
-            ctx.beginPath();
-            ctx.moveTo(0, -sh.size);
-            ctx.lineTo(sh.size * 0.7, 0);
-            ctx.lineTo(0, sh.size * 0.8);
-            ctx.lineTo(-sh.size * 0.6, 0);
-            ctx.closePath();
-            ctx.fill();
-            ctx.restore();
-        }
-        ctx.globalAlpha = 1;
-
-        for (let i = particles.length - 1; i >= 0; i--) {
-            const pt = particles[i];
-            pt.x += pt.vx;
-            pt.y += pt.vy;
-            pt.life -= rawDt * 2.2;
-            if (pt.life <= 0) { particles.splice(i, 1); continue; }
-            ctx.globalAlpha = Math.max(0, pt.life);
-            ctx.fillStyle = pt.color;
-            ctx.beginPath();
-            ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
-            ctx.fill();
-        }
-        ctx.globalAlpha = 1;
-
-        for (let i = floatNums.length - 1; i >= 0; i--) {
-            const fn = floatNums[i];
-            fn.y -= rawDt * 34;
-            fn.life -= rawDt * 1.4;
-            if (fn.life <= 0) { floatNums.splice(i, 1); continue; }
-            ctx.save();
-            ctx.globalAlpha = Math.max(0, fn.life);
-            ctx.font = '900 15px "Microsoft YaHei", sans-serif';
-            ctx.textAlign = 'center';
-            ctx.strokeStyle = '#020617';
-            ctx.lineWidth = 3;
-            ctx.strokeText(fn.text, fn.x, fn.y);
-            ctx.fillStyle = fn.color;
-            ctx.fillText(fn.text, fn.x, fn.y);
-            ctx.restore();
-        }
-
-        ctx.restore();
         rafId = requestAnimationFrame(draw);
     };
 
     document.body.appendChild(root);
+    sandbox.resetTargets(recipes[0]);
     renderHud();
     rafId = requestAnimationFrame(draw);
     return true;

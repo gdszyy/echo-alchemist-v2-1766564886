@@ -54,9 +54,11 @@ function shotGauge(g, x, y, w, shot, idle) {
     if (!shot) { label(g, idle, x, y + 2, UI.textSub, { maxWidth: w }); return; }
     const entry = shot.entries.find(e => e.key === shot.appearance.kind) || shot.entries[0];
     const tint = RAMPS[ATTRIBUTE_STYLE[shot.appearance.kind]?.ramp || 'slate'].at(-2);
-    // 窄槽（如炮口右侧 curW≈34~48px）用原生像素属性纹章 + 紧凑层数替代被截断的中文「增…」，零乱码零省略号
+    // 窄槽（如炮口右侧 curW≈34~48px）避免将「伤 · 1击」误转为「×1」（单发绝不显示 ×1），用原生像素纹章零乱码展示
     const compactStats = w < 52
-        ? String(shot.compact.stats || '').replace(/伤\s*·\s*/g, '×').replace(/击$/g, '')
+        ? (shot.beam
+            ? `${shot.power}伤·光`
+            : (shot.hitsLeft > 1 ? `${shot.power}伤/${shot.hitsLeft}击` : `${shot.power}伤`))
         : shot.compact.stats;
     gaugeLine(g, compactStats, x, y, w, UI.textMain, w >= 50 ? 11 : 10);
     if (w < 54 && entry) {
@@ -116,14 +118,16 @@ export function paintEmplacement(g, game, bx, by) {
     const railTop = fy - lipHeight - Math.ceil(Math.abs(feedEnd.y - fy) * 0.03);
     const captionY = railTop - 17;
     rect(g, nextX - 2, captionY - 1, Math.min(nextW,73), 15, S[1]);
-    const nextLabel = onRail?.count > 1 ? `下一发 · 连${onRail.count}` : '下一发';
+    const nextExtra = Math.max(0, (onRail?.count || 1) - 1);
+    const nextLabel = nextExtra > 0 ? `下一发 · ×${onRail.count}` : '下一发';
     gaugeLine(g,nextLabel,nextX,captionY,nextW,UI.textMain,10);
     const waiting=cycle && cycle.progress<.8 ? (cycle.fromCore ? cycle.waiting : cycle.progress<.36 ? cycle.incoming : null) : load.next;
     const chambered=cycle && cycle.progress<.86 ? (cycle.progress<.24 ? cycle.outgoing : null) : load.current;
     const shown = load.live || chambered;
     const stateLabel = cycle ? '换弹' : load.live ? '飞行' : load.state;
     const fusionTier = shown?.raw ? getFusionTier(shown.raw) : 0;
-    const burst = (curW >= 54 && shown?.count > 1) ? `·连${shown.count}` : (fusionTier > 0 ? `★${fusionTier}` : '');
+    const shownExtra = Math.max(0, (shown?.count || 1) - 1);
+    const burst = shownExtra > 0 ? (curW >= 54 ? `·×${shown.count}连` : `×${shown.count}`) : (fusionTier > 0 ? `★${fusionTier}` : '');
     gaugeLine(g, stateLabel + burst, rightX, currentY - 14, curW, B[6], 10);
     shotGauge(g,nextX,nextY,nextW,load.live ? load.current : waiting,cycle?'送弹':load.current?'无候弹':'空');
     shotGauge(g,rightX,currentY,curW,shown,cycle?'开膛':'空膛');

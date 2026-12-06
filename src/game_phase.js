@@ -54,6 +54,7 @@ import {
 } from './pinboard_modules.js';
 import { applyPinboardStageBonuses } from './pinboard_stage_bonuses.js';
 import { getLaserBeamWidth, traceEnemyContact } from './combat/collision_shapes.js';
+import { DISCLOSURE_KEYS, triggerFeatureTip } from './ui/progressive_disclosure.js';
 
 function getCombatAimEnemyHit(game, start, dir, maxDist, radius, pierced, includeStart) {
     let closest = null;
@@ -307,9 +308,219 @@ function drawModuleFootprintOutline(ctx, rect, footprint, color, pulse = 0) {
     return true;
 }
 
-function pickBottomRewardType(game) {
+const DEFAULT_DELAYED_SLOT_ROUNDS = Object.freeze({
+    multicast: 1,
+    recall: 3,
+    split: 4,
+    wheel: 5,
+    giant: 5,
+    energy_wheel: 5,
+    launcher: 4,
+    explosive: 4,
+    overcharge: 5,
+    relic: 5,
+    laser: 6,
+});
+
+const DEFAULT_ZONE_CHANCE_BY_ROUND = Object.freeze([
+    { maxRound: 3, chance: 0, maxCount: 0 },
+    { maxRound: 5, chance: 0.14, maxCount: 1 },
+    { maxRound: 9, chance: 0.20, maxCount: 2 },
+    { maxRound: 999, chance: 0.24, maxCount: 2 },
+]);
+
+const SLOT_RELIC_ACCELERATORS = Object.freeze({
+    explosive: { relicId: 'explosive_ammo', minRound: 3 },
+    laser: { relicId: 'optical_lens', minRound: 4 },
+});
+
+function getV12BottomRewardGates() {
+    const gates = CONFIG?.balance?.v12Funnel?.bottomRewardGates || {};
+    const unlockRounds = {
+        ...DEFAULT_DELAYED_SLOT_ROUNDS,
+        ...(gates.specialSlotMinRound || {}),
+        ...(gates.unlockRoundByType || {}),
+    };
+    const zoneChanceByRound = Array.isArray(gates.zoneChanceByRound) && gates.zoneChanceByRound.length > 0
+        ? gates.zoneChanceByRound
+        : DEFAULT_ZONE_CHANCE_BY_ROUND;
+    return {
+        minZoneRound: Math.max(1, Math.floor(Number(gates.minZoneRound ?? 4))),
+        unlockRounds,
+        zoneChanceByRound,
+    };
+}
+
+function getZoneTierForRound(zoneChanceByRound, round) {
+    for (const tier of zoneChanceByRound) {
+        if (round <= (Number(tier?.maxRound) || 999)) {
+            return {
+                chance: Math.max(0, Math.min(1, Number(tier?.chance) || 0)),
+                maxCount: Math.max(0, Math.floor(Number(tier?.maxCount) || 0)),
+            };
+        }
+    }
+    return { chance: 0, maxCount: 0 };
+}
+
+/**
+ * [Ver 12.0] 判断高阶特殊槽/底部高阶槽在当前回合与前置资源条件下是否已解锁。
+ * 消费 CONFIG.balance.v12Funnel.bottomRewardGates：R1–R2 仅保留最基础槽位（连射槽 multicast）。
+ */
+export function isHighTierSlotUnlocked(game, slotType) {
+    if (!slotType) return false;
+    if (game?._isTutorialRun) return true;
+    const round = Math.max(1, Math.floor(Number(game?.round) || 1));
+    const { unlockRounds } = getV12BottomRewardGates();
+    const requiredRound = Math.max(1, Math.floor(Number(unlockRounds[slotType] ?? 4)));
+    if (round >= requiredRound) return true;
+
+    const accel = SLOT_RELIC_ACCELERATORS[slotType];
+    if (accel && Array.isArray(game?.ownedRelics) && game.ownedRelics.includes(accel.relicId)) {
+        return round >= accel.minRound;
+    }
+    return false;
+}
+
+export function filterAllowedSpecialSlots(game, slotTypes = []) {
+    if (!Array.isArray(slotTypes)) return [];
+    return slotTypes.filter(type => type && type !== 'skill_point' && isHighTierSlotUnlocked(game, type));
+}
+
+export function getAllowedBottomRewardTypes(game) {
     const cfg = CONFIG.gameplay || {};
-    const types = Array.isArray(cfg.bottomRewardOnlyTypes) ? cfg.bottomRewardOnlyTypes : ['explosive', 'laser'];
+    const allTypes = Array.isArray(cfg.bottomRewardOnlyTypes) ? cfg.bottomRewardOnlyTypes : ['explosive', 'laser', 'overcharge'];
+    if (game?._isTutorialRun) return allTypes.slice();
+    const round = Math.max(1, Math.floor(Number(game?.round) || 1));
+    const { minZoneRound } = getV12BottomRewardGates();
+    return allTypes.filter(type => {
+        if (isHighTierSlotUnlocked(game, type)) {
+            if (round >= minZoneRound) return true;
+            const accel = SLOT_RELIC_ACCELERATORS[type];
+            return !!(accel && Array.isArray(game?.ownedRelics) && game.ownedRelics.includes(accel.relicId) && round >= accel.minRound);
+        }
+        return false;
+    });
+}
+
+/**
+ * [Ver 12.0] 初期钉盘稀缺化种子函数（直接消费 CONFIG.balance.v12Funnel.starterPinboard）：
+ * R1 开局保底 2 弹 + 1 伤，至多 3 弹 + 2 伤，其余全为普通白钉，严禁白送穿透/散射/元素大礼包。
+ */
+export function seedScarceStarterPinboard(game, random = Math.random) {
+    if (!game || game._runStateRestoreActive || game.pinboardStarterSeeded !== false) {
+        return { seeded: false, legacy: game?.pinboardStarterSeeded === undefined, results: [] };
+    }
+    const candidates = (game.pegs || []).filter(peg => peg
+        && peg.shape !== 'barrier'
+        && Number.isInteger(peg.moduleSlotIdx)
+        && Number.isInteger(peg.modulePegIdx));
+    if (candidates.length < 3) {
+        return { seeded: false, reason: 'not-enough-pegs', results: [] };
+    }
+
+    // 全部先重置为纯净普通白钉，杜绝模块预置或旧逻辑混入穿透/元素钉
+    for (const peg of candidates) {
+        peg.type = 'normal';
+        peg.level = 1;
+        delete peg.infusedRuneId;
+        delete peg.fusionSourceLevel;
+        if (Array.isArray(game.currentModuleLayout)) {
+            setModulePegState(game.currentModuleLayout[peg.moduleSlotIdx], peg, {
+                type: 'normal', level: 1, source: 'v12-starter-white', infusedRuneId: null, fusionSourceLevel: null,
+            });
+        }
+    }
+
+    const starterCfg = CONFIG?.balance?.v12Funnel?.starterPinboard || {};
+    const guaranteed = starterCfg.guaranteedCounts || {};
+    const maxInit = starterCfg.maxInitialCounts || {};
+    const extraChances = starterCfg.extraRandomChances || {};
+
+    const minBounce = Math.max(0, Math.floor(Number(guaranteed.bounce ?? 2)));
+    const maxBounce = Math.max(minBounce, Math.floor(Number(maxInit.bounce ?? 3)));
+    const minDamage = Math.max(0, Math.floor(Number(guaranteed.damage ?? 1)));
+    const maxDamage = Math.max(minDamage, Math.floor(Number(maxInit.damage ?? 2)));
+    const extraBounceChance = Math.max(0, Number(extraChances.bounce ?? 0.025));
+    const extraDamageChance = Math.max(0, Number(extraChances.damage ?? 0.015));
+
+    // Fisher-Yates 随机洗牌挑选稀缺属性钉位点
+    const pool = candidates.slice();
+    for (let i = pool.length - 1; i > 0; i--) {
+        const raw = Number(random());
+        const j = Math.min(i, Math.max(0, Math.floor((Number.isFinite(raw) ? raw : 0) * (i + 1))));
+        [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+
+    const results = [];
+    const assignPeg = (peg, type, isGuaranteed) => {
+        peg.type = type;
+        peg.level = 1;
+        if (Array.isArray(game.currentModuleLayout)) {
+            setModulePegState(game.currentModuleLayout[peg.moduleSlotIdx], peg, {
+                type, level: 1, source: isGuaranteed ? 'v12-starter' : 'v12-starter-extra',
+            });
+        }
+        results.push({
+            order: results.length,
+            type,
+            level: 1,
+            guaranteed: isGuaranteed,
+            x: peg.pos.x,
+            y: peg.pos.y,
+            moduleSlotIdx: peg.moduleSlotIdx,
+            modulePegIdx: peg.modulePegIdx,
+        });
+    };
+
+    let cursor = 0;
+    let bounceCount = 0;
+    let damageCount = 0;
+    for (let i = 0; i < minBounce && cursor < pool.length; i++, cursor++) {
+        assignPeg(pool[cursor], 'bounce', true);
+        bounceCount++;
+    }
+    for (let i = 0; i < minDamage && cursor < pool.length; i++, cursor++) {
+        assignPeg(pool[cursor], 'damage', true);
+        damageCount++;
+    }
+    // 其余白钉仅按极低概率尝试补至 maxInitialCounts 上限（禁止穿透/散射/元素）
+    for (; cursor < pool.length; cursor++) {
+        if (bounceCount >= maxBounce && damageCount >= maxDamage) break;
+        const roll = Number(random());
+        if (!Number.isFinite(roll)) continue;
+        if (bounceCount < maxBounce && roll < extraBounceChance) {
+            assignPeg(pool[cursor], 'bounce', false);
+            bounceCount++;
+        } else if (damageCount < maxDamage && roll >= extraBounceChance && roll < extraBounceChance + extraDamageChance) {
+            assignPeg(pool[cursor], 'damage', false);
+            damageCount++;
+        }
+    }
+
+    game.pinboardStarterSeeded = true;
+    game.pinboardCollectionVersion = 1;
+    game.pinboardStarterResults = results;
+    const randomChances = {
+        bounce: extraBounceChance,
+        damage: extraDamageChance,
+        pierce: 0,
+    };
+    eventBus.emit('pinboard:starter-seeded', {
+        results,
+        guaranteedCount: minBounce + minDamage,
+        randomChances,
+        legacy: false,
+        v12Scarce: true,
+    });
+    return { seeded: true, legacy: false, results, guaranteedCount: minBounce + minDamage, randomChances };
+}
+
+function pickBottomRewardType(game, allowedTypes = null) {
+    const cfg = CONFIG.gameplay || {};
+    const types = Array.isArray(allowedTypes) && allowedTypes.length > 0
+        ? allowedTypes
+        : (Array.isArray(cfg.bottomRewardOnlyTypes) ? cfg.bottomRewardOnlyTypes : ['explosive', 'laser']);
     const baseWeights = cfg.bottomRewardZoneWeights || {};
     const runtimeWeights = game && game.unlockedWeights ? game.unlockedWeights : {};
     const weighted = types
@@ -338,13 +549,20 @@ function makeBottomRewardBarrier(x, y1, y2, rewardType) {
 }
 
 // @perf-impact: Bottom reward lanes add a small capped number of barrier Peg strokes and flat HUD bands; Peg shadow remains CONFIG.performance-gated.
-function buildBottomRewardZones(game, maxPegY, canvasWidth, canvasHeight) {
-    const cfg = CONFIG.gameplay || {};
-    const chance = cfg.bottomRewardZoneChance ?? 0.25;
-    if (Math.random() >= chance) return { zones: [], barriers: [] };
+export function buildBottomRewardZones(game, maxPegY, canvasWidth, canvasHeight) {
+    const allowedTypes = getAllowedBottomRewardTypes(game);
+    if (allowedTypes.length === 0) return { zones: [], barriers: [] };
 
-    const maxCount = Math.max(0, cfg.bottomRewardZoneMaxCount || 1);
-    if (maxCount <= 0) return { zones: [], barriers: [] };
+    const cfg = CONFIG.gameplay || {};
+    const round = Math.max(1, Math.floor(Number(game?.round) || 1));
+    const { zoneChanceByRound } = getV12BottomRewardGates();
+    const tier = game?._isTutorialRun
+        ? { chance: cfg.bottomRewardZoneChance ?? 0.22, maxCount: cfg.bottomRewardZoneMaxCount || 1 }
+        : getZoneTierForRound(zoneChanceByRound, round);
+    // 若玩家凭借遗物提前解锁了高阶奖励区但尚未到 minZoneRound，则给予最小概率与 1 槽上限
+    const effectiveChance = tier.chance > 0 ? tier.chance : (allowedTypes.length > 0 && round >= 3 ? 0.12 : 0);
+    const maxCount = tier.maxCount > 0 ? tier.maxCount : (effectiveChance > 0 ? 1 : 0);
+    if (effectiveChance <= 0 || maxCount <= 0 || Math.random() >= effectiveChance) return { zones: [], barriers: [] };
 
     const maxRadius = (CONFIG.physics.marbleRadius || 5.8) + (CONFIG.physics.maxMarbleSizeBonus || 0);
     const zoneWidth = Math.max(18, maxRadius * 2 * (cfg.bottomRewardZoneWidthMultiplier || 1.5));
@@ -377,7 +595,7 @@ function buildBottomRewardZones(game, maxPegY, canvasWidth, canvasHeight) {
     const barriers = [];
     for (let i = 0; i < count; i++) {
         const x = shuffled[i];
-        const type = pickBottomRewardType(game);
+        const type = pickBottomRewardType(game, allowedTypes);
         const display = CONFIG.ui.attributeDisplay[type] || {};
         const zone = {
             id: `bottom_reward_${type}_${Math.round(x)}_${Math.round(top)}_${i}`,
@@ -715,7 +933,8 @@ export const game_phase = {
             this.combat_recomputeActiveSkills({ allowEditorPopup: false });
         }
         // [unlock_slot 遗物 + slot_count_up] 在模块外额外创建特殊槽
-        let effectiveSlots = [...(this.unlockedSlots || [])].filter(t => t !== 'skill_point');
+        // [Ver 12.0] 按回合门槛过滤高阶特殊槽（R1–R2 仅保留最基础的连射槽）
+        let effectiveSlots = filterAllowedSpecialSlots(this, this.unlockedSlots || []);
         const effectiveSlotCount = Math.min(this.slotCount || 0, effectiveSlots.length > 0 ? this.slotCount : 0);
         if (effectiveSlots.length > 0 && effectiveSlotCount > 0) {
             // [v11.1] 在钉盘中下区（32%~84% 高度）随机抽取相邻水平钉对，避免连射槽永远死刷在左下角
@@ -793,10 +1012,10 @@ export const game_phase = {
             this.pendingFusions = [];
         }
 
-        // [兼容] boardLayout='triangle' 仍然在底部生成两个倍率转盘
+        // [兼容] boardLayout='triangle' 仍然在底部生成两个倍率转盘（Ver 12.0 按高阶轮盘解锁回合门控）
         this.ghostPegs = [];
         this.triangleSideWheels = [];
-        if ((this.boardLayout || 'default') === 'triangle') {
+        if ((this.boardLayout || 'default') === 'triangle' && isHighTierSlotUnlocked(this, 'wheel')) {
             const wheelY = maxPegY + 40;
             const wheelXLeft = canvasWidth * 0.15;
             const wheelXRight = canvasWidth * 0.85;
@@ -810,7 +1029,9 @@ export const game_phase = {
         this._dropDistribution = null;
         this._heatmapData = null;
         if (this.phase === 'gathering' && !this._runStateRestoreActive) {
-            const starter = this.workshopState?.active ? initializeStarterPinboard(this) : { seeded: false };
+            const starter = this.workshopState?.active
+                ? (this._isTutorialRun ? initializeStarterPinboard(this) : seedScarceStarterPinboard(this))
+                : { seeded: false };
             applyPinboardStageBonuses(this, cfg, starter.seeded);
             if (starter.seeded) {
                 this.pinboardReveal?.showInitial({
@@ -1676,9 +1897,49 @@ phase_gathering_getRandomPegType() {
         return session;
     },
 
+    /**
+     * [Ver 12.0] 记录钉子永久同化并持久化到模块 pegStates（确保跨回合保留）+ 首次触发渐进式机制说明
+     */
+    phase_recordPegAssimilation(peg, ballType, opts = {}) {
+        if (!peg || !ballType) return false;
+        if (Number.isInteger(peg.moduleSlotIdx) && Array.isArray(this.currentModuleLayout)) {
+            const entry = this.currentModuleLayout[peg.moduleSlotIdx];
+            if (entry) {
+                setModulePegState(entry, peg, {
+                    type: peg.type,
+                    level: peg.level || 1,
+                    source: 'assimilation',
+                });
+            }
+        }
+        if (!opts.isMirror) {
+            this.roundAssimilationCount = (Number(this.roundAssimilationCount) || 0) + 1;
+            this.runAssimilationCount = (Number(this.runAssimilationCount) || 0) + 1;
+            if (this.workshopState?.active) {
+                this.workshopState.assimilationCount = (Number(this.workshopState.assimilationCount) || 0) + 1;
+            }
+            const attrName = opts.attrName || CONFIG?.ui?.attributeDisplay?.[ballType]?.name || ballType;
+            if (typeof document !== 'undefined') {
+                showToast(`✨ 钉子同化！白钉永久转化为【${attrName}钉】`);
+            }
+            triggerFeatureTip(this, DISCLOSURE_KEYS.PEG_ASSIMILATION);
+        }
+        eventBus.emit('pinboard:peg-assimilated', {
+            round: this.round || 1,
+            type: ballType,
+            x: peg.pos?.x,
+            y: peg.pos?.y,
+            isMirror: !!opts.isMirror,
+            roundAssimilationCount: this.roundAssimilationCount || 0,
+            runAssimilationCount: this.runAssimilationCount || 0,
+        });
+        return true;
+    },
+
     phase_gathering_launchMarbleBatch(pos) {
         const queue = Array.isArray(this.marbleQueue) ? this.marbleQueue.slice(0, CONFIG.gameplay.selectionReq || 3) : [];
         if (queue.length === 0) return false;
+        this.roundAssimilationCount = 0;
         this.gatheringSessions = [];
         this.currentSession = null;
         this.activeMarbleIndex = 0;
@@ -3839,21 +4100,22 @@ phase_gathering_getRandomPegType() {
             marbleDef.collected = [...session.collected]
                 .filter(item => !(item && typeof item === 'object' && item.source === 'rune_slot'));
 
-            const totalMulticast = 1 + session.multicast;
-            if (totalMulticast > 0) {
+            // [Ver 12.0 统一 multicast 语义] multicast = 额外连射次数 (总发数 - 1)，0 = 单发不叫连射
+            const extraMulticast = Math.max(0, Math.floor(Number(session.multicast) || 0));
+            if (extraMulticast > 0) {
                 const previousActive = this.activeMarbleIndex;
                 this.activeMarbleIndex = marbleIndex;
-                this.combat_playMulticastTransferEffect(totalMulticast);
+                this.combat_playMulticastTransferEffect(1 + extraMulticast);
                 this.activeMarbleIndex = previousActive;
             }
 
-            const recipe = this.calc_compileCollectionToRecipe(marbleDef, session.collected, session.multicast > 0);
+            const recipe = this.calc_compileCollectionToRecipe(marbleDef, session.collected, extraMulticast);
             recipe.finalHits = session.totalHits;
-            recipe.multicast = session.multicast;
+            recipe.multicast = extraMulticast;
             recipe._marbleIndex = marbleIndex;
             this.ammoQueue.push(recipe);
 
-            marbleDef.multicast = session.multicast;
+            marbleDef.multicast = extraMulticast;
             marbleDef.finalHits = session.totalHits;
         });
 

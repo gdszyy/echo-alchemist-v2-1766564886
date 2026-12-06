@@ -28,10 +28,11 @@
 
 ## 当前有效设计、架构与合同清单
 
-### 1. Ver 11.1 主线架构与 QA 门禁
+### 1. Ver 12.0 主线架构、数值平衡与 QA 门禁
 | 文档 | 核心内容 | 状态 |
 | :--- | :--- | :--- |
-| [`docs/design/v11_architecture_and_systems.md`](design/v11_architecture_and_systems.md) | Ver 10–11.1 全量总设计（物理 Plinko/摇奖机、弹药库存、10 属性复合视觉、实弹预演、轨迹守卫） | `Done / Current` |
+| [`docs/design/v12_balance_and_funnel_spec.md`](design/v12_balance_and_funnel_spec.md) | **Ver 12.0 数值平衡与概率漏斗规格**（40 球物理配比、稀缺同化、软上限防爆、慢动作下限、20 回合模拟） | `Done / Current` |
+| [`docs/design/v11_architecture_and_systems.md`](design/v11_architecture_and_systems.md) | Ver 10–11.1 架构与视觉基线（物理 Plinko/摇奖机、弹药库存、10 属性复合视觉、实弹预演、轨迹守卫） | `Done / Current` |
 | [`docs/qa/mobile_ui_adversarial_gate.md`](qa/mobile_ui_adversarial_gate.md) | `375×667` / `390×844` 移动端 UI 8 道强制对抗门禁与 26 项自动化校验 | `Governance Standard` |
 | [`docs/architecture/game_flow.md`](architecture/game_flow.md) | 普通 20 回合主流程与阶段状态机说明 | `Done / Current` |
 | [`docs/architecture/architecture_map.md`](architecture/architecture_map.md) | 全项目模块、子系统与核心入口地图 | `Done / Current` |

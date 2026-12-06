@@ -290,6 +290,114 @@ function check(gate, name, condition, detail = '') {
             && trajGuardJs.includes('below_enemies_shallow_horizontal'),
         '伤害飘字标准化或水平空带死弹消除未接入'
     );
+
+    // ── Ver 12.0 新增对抗门禁（漏斗/同化/持续激光/斜挡板+中段倾台/连射语义/防爆/慢动作/真战斗预演/渐进披露） ──
+    const ammoReadJs = readText('src/utils/ammo_readability.js');
+    const bulletCardJs = readText('src/ui/bullet_card.js');
+    const combatSysJs = readText('src/combat_system.js');
+    const gameSysJs = readText('src/game_system.js');
+    const damageCalcJs = readText('src/combat/damage_calc.js');
+    const disclosureJs = readText('src/ui/progressive_disclosure.js');
+
+    check(
+        'G7',
+        'Ver 12.0 物理摇奖机消费 v12Funnel.gachaChamber 漏斗配比且顶栏透明展示 40 球构成',
+        configJs.includes('v12Funnel:')
+            && configJs.includes('gachaChamber:')
+            && gachaJs.includes('CONFIG?.balance?.v12Funnel?.gachaChamber')
+            && gachaJs.includes('computeChamberDistribution')
+            && gachaJs.includes('data-gacha-composition'),
+        '摇奖机未消费 CONFIG.balance.v12Funnel.gachaChamber 或缺少顶栏透明构成展示'
+    );
+    check(
+        'G7',
+        'Ver 12.0 钉盘同化回归（消费 v12Funnel.assimilation + 永久落盘 + 光环）且初期稀缺/高阶槽延后解锁',
+        entitiesJs.includes('CONFIG?.balance?.v12Funnel?.assimilation')
+            && entitiesJs.includes('drawAssimilationHalo')
+            && entitiesJs.includes('phase_recordPegAssimilation')
+            && gamePhaseJs.includes('export function seedScarceStarterPinboard')
+            && gamePhaseJs.includes('CONFIG?.balance?.v12Funnel?.starterPinboard')
+            && gamePhaseJs.includes('CONFIG?.balance?.v12Funnel?.bottomRewardGates'),
+        '钉盘同化回归、初期稀缺种子或底部高阶槽延后解锁未完整接入 v12Funnel'
+    );
+    check(
+        'G7',
+        'Ver 12.0 倍率熔炉具备两侧三角形物理斜挡板、中段倾台生效窗口与水平仪状态反馈',
+        plinkoJs.includes('export function createPlinkoPhysicsLayout')
+            && plinkoJs.includes('export function computeBallTiltFactor')
+            && plinkoJs.includes('railBumpers')
+            && plinkoJs.includes('tiltZone')
+            && plinkoUi.includes('dataset.tiltWindow')
+            && plinkoUi.includes('stepPlinkoPhysicsBall'),
+        '倍率熔炉缺少两侧斜挡板、中段倾台窗口或水平仪状态反馈'
+    );
+    check(
+        'G6',
+        'Ver 12.0 连射（multicast）五处语义统一为「首射=0、连射属性=总发数-1」（零 ×1 / 连射1 误显）',
+        ammoReadJs.includes('export function getExtraMulticast')
+            && ammoReadJs.includes('export function formatMulticastBadge')
+            && bulletCardJs.includes('formatMulticastBadge')
+            && domCardsJs.includes('getExtraMulticast')
+            && domCardsJs.includes('MULTICAST_RULE_EXPLAINER')
+            && !emplacement.includes(".replace(/伤\\s*·\\s*/g, '×')")
+            && !uiSystem.includes("label: 'x' + recipe.multicast")
+            && !gamePhaseJs.includes('calc_compileCollectionToRecipe(marbleDef, session.collected, session.multicast > 0)')
+            && !combatSysJs.includes('const multicast = bulletConfig.multicast || 1;'),
+        '连射语义在 readability / card / emplacement / game_phase / combat_system 存在残留不一致'
+    );
+    check(
+        'G6',
+        'Ver 12.0 激光连射合并为单道持续高频照射且大额慢动作接入严格下限与离战清理',
+        combatSysJs.includes('combat_calcContinuousLaserPlan')
+            && combatSysJs.includes('calcLaserContinuousTickScale')
+            && gameSysJs.includes('evaluateSlowMotionGate')
+            && gameSysJs.includes('combat_clearSlowMotion')
+            && configJs.includes('minAbsoluteDamage: 12')
+            && configJs.includes('minTargetMaxHp: 10'),
+        '持续激光照射或大额伤害慢动作严格下限/清理未完整接入'
+    );
+    check(
+        'G7',
+        'Ver 12.0 子弹炼成实弹预演完全复用真实战斗内核（Projectile + scatterCopies + Enemy + 持续激光）',
+        showcaseJs.includes('export class ShowcaseCombatSandbox')
+            && showcaseJs.includes('new Projectile(')
+            && showcaseJs.includes('new Enemy(')
+            && showcaseJs.includes('mainProjectileRecipe(')
+            && showcaseJs.includes('scatterCopies(')
+            && showcaseJs.includes('combat_laser_fire')
+            && showcaseJs.includes('pxDrawProjectile')
+            && showcaseJs.includes('normalizeDamageFloatDisplay'),
+        'bullet_showcase.js 未完全复用真实战斗 Projectile/Enemy/激光内核'
+    );
+    check(
+        'G3',
+        'Ver 12.0 渐进式功能披露与资源触发式非阻塞引导（G3 防穿透 + 375×667 适配 + 空资源隐藏入口）',
+        disclosureJs.includes('export function shouldShowAmmoVault')
+            && disclosureJs.includes('export function shouldShowPlinkoFusion')
+            && disclosureJs.includes('export function shouldShowPinboardEdit')
+            && disclosureJs.includes('export function triggerFeatureTip')
+            && disclosureJs.includes("'pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'touchend'")
+            && disclosureJs.includes('min(350px, calc(100vw - 20px))')
+            && uiSystem.includes('shouldShowAmmoVault')
+            && uiSystem.includes('shouldShowPlinkoFusion')
+            && workshopHudJs.includes('shouldShowPinboardEdit')
+            && regrindHudJs.includes('shouldShowPlinkoFusion'),
+        '渐进式功能披露或非阻塞引导卡的 G3/375×667 护盾未完整接入'
+    );
+    check(
+        'G8',
+        'Ver 12.0 防数值爆炸软上限全链路接通（CONFIG → damage_calc → 实战 combat_system + plinko_fusion）',
+        configJs.includes('softCaps:')
+            && damageCalcJs.includes('export function calcEffectiveBaseDamage')
+            && damageCalcJs.includes('export function calcShotSynergyDampener')
+            && damageCalcJs.includes('export function calcPlinkoFusionDampenedGain')
+            && combatSysJs.includes('calcEffectiveBaseDamage')
+            && combatSysJs.includes('calcShotSynergyDampener')
+            && combatSysJs.includes('calcBounceDamageMultiplier')
+            && combatSysJs.includes('calcEffectivePyroBurnDamage')
+            && plinkoJs.includes('calcPlinkoFusionDampenedGain'),
+        'V12 防爆软上限未全链路接通至 combat_system 或 plinko_fusion'
+    );
 }
 
 // ── G8: index.html 与 sw.js 缓存版本号同步 ──

@@ -39,6 +39,7 @@ import { installDomKit } from './pixel/dom_kit.js';
 import { pixiCleanupAllEffects, fireWave_pixiDestroy, greedyWheelEffect_pixiDestroy, doomsdayClock_pixiDestroy } from './render/pixi_effect_adapter.js';
 import { eventBus, EVENT_TYPES } from './event_bus.js';
 import { isUsableAmmo, recordAmmo, restoreAmmoHistory } from './combat/ammo_diagnostics.js';
+import { evaluateSlowMotionGate } from './combat/damage_calc.js';
 import { hasUnexpectedEmptyOpening, recoverEmptyMagazine } from './combat/ammo_magazine.js';
 import { calcCombatLauncherGeometryToTarget } from './utils/emitter_geometry.js';
 import { captureRunViewport, combatSideInset, restoreRunViewport } from './utils/run_viewport.js';
@@ -556,9 +557,14 @@ export const game_system = {
             }
         }
 
-        // [修复-bullet-time + v10.1 平滑缓出] 子弹时间倒计时与恢复
+        // [修复-bullet-time + v10.1 平滑缓出 + v12.0 离战自动清理] 子弹时间倒计时与恢复
         this.frameDamageAccumulator = 0;
-        if (this.slowMotionTimer > 0) {
+        if (this.phase !== 'combat' && (this.slowMotionTimer > 0 || this.isSlowMotion)) {
+            this.slowMotionTimer = 0;
+            this.isSlowMotion = false;
+            this._slowMotionLabel = '';
+            this.timeScale = this.baseTimeScale || 1.0;
+        } else if (this.slowMotionTimer > 0) {
             this.slowMotionTimer -= 1;
             if (this.slowMotionTimer <= 0) {
                 this.slowMotionTimer = 0;
@@ -968,10 +974,13 @@ export const game_system = {
         this._lastSpGrantRound = 0;
         this._v10SelectedResonanceId = null;
         this._v10SelectedTrumpId = null;
+        this.slowMotionTimer = 0;
+        this.isSlowMotion = false;
         this._lastBigSlowMoAt = 0;
         this._burstDamageSamples = [];
+        this._lastDamageContext = null;
         this._slowMotionLabel = '';
-        this._slowMotionTargetScale = 0.22;
+        this._slowMotionTargetScale = CONFIG?.balance?.v12Funnel?.slowMotion?.timeScale ?? 0.22;
         this.pendingWorkshopPacks = [];
         this.workshopState = null;
         this._appliedWorkshopPurchaseIds = new Set();
@@ -2692,26 +2701,101 @@ export const game_system = {
      * @description Updates scheduled merchant visits before the round banner; the bottom status UI opens the shop.
      */
     /**
-     * @method combat_triggerBigDamageSlowMo
-     * @description [v10.1] 触发「大额伤害 / 破绽击破」子弹时间慢动作特效（约 300ms + 尾段缓出 + 电影暗金暗角 + 低频重击音）
+     * @method combat_clearSlowMotion
+     * @description [v12.0] 强制清理慢动作与爆发采样状态（切换阶段/开新局/跳过演出时防残留）
      */
-    combat_triggerBigDamageSlowMo(burstDamage = 0, attrType = 'damage', customLabel = null) {
-        const now = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+    combat_clearSlowMotion() {
+        this.slowMotionTimer = 0;
+        this.isSlowMotion = false;
+        this._slowMotionLabel = '';
+        this._lastDamageContext = null;
+        if (Array.isArray(this._burstDamageSamples)) this._burstDamageSamples.length = 0;
+        if (Number.isFinite(this.baseTimeScale)) this.timeScale = this.baseTimeScale;
+    },
+
+    /**
+     * @method combat_triggerBigDamageSlowMo
+     * @description [v10.1/v12.0] 触发「大额伤害 / 首领破绽击破」子弹时间慢动作特效：
+     *   - 严格接入 CONFIG.balance.v12Funnel.slowMotion 与 evaluateSlowMotionGate：
+     *     1) 单次实际伤害 >= Math.max(12, Math.round(roundBaseHp * 0.65))（1–5 滴血严禁触发）；
+     *     2) 被击中目标有效血量 maxHp >= 10（低血杂兵不触发普通伤害慢动作）；
+     *     3) 两次慢动作冷却间隔 >= 2.2s（2200ms）；
+     *     4) 首领破绽击破（attrType === 'break' / options.isBossBreak）可豁免普通伤害与血量门槛，仍受冷却保护。
+     * @returns {boolean} 是否成功触发慢动作
+     */
+    combat_triggerBigDamageSlowMo(burstDamage = 0, attrType = 'damage', customLabel = null, options = null) {
+        if (this.suppressCombatEffects || this.isShowcaseSandbox || this.trainingGround?.active) return false;
+        if (this.phase && this.phase !== 'combat') return false;
+
+        const opts = options && typeof options === 'object' ? options : {};
+        const smCfg = CONFIG?.balance?.v12Funnel?.slowMotion || CONFIG?.mechanics?.slow_motion || {};
+        const now = Number.isFinite(opts.now)
+            ? opts.now
+            : (typeof performance !== 'undefined' ? performance.now() : Date.now());
+        const cooldownMs = Math.max(2200, Number(smCfg.cooldownMs ?? 2200));
+        const hasPriorSlowMo = Number.isFinite(this._lastBigSlowMoAt) && this._lastBigSlowMoAt > 0;
+
+        // 1. 严格冷却门槛：两次慢动作间隔 >= 2.2s
+        if (!opts.bypassCooldown && hasPriorSlowMo && (now - this._lastBigSlowMoAt) < cooldownMs) {
+            return false;
+        }
+
+        const isBreakOrSpecial = attrType === 'break' || !!opts.isBossBreak || !!opts.isBreakOrSpecial;
+        const freshCtx = (this._lastDamageContext && Math.abs(now - (this._lastDamageContext.at || 0)) <= 60)
+            ? this._lastDamageContext
+            : null;
+        const target = opts.target || freshCtx?.target || null;
+        let targetMaxHp = Number.isFinite(opts.targetMaxHp)
+            ? opts.targetMaxHp
+            : (Number.isFinite(target?.maxHp)
+                ? target.maxHp
+                : (Number.isFinite(freshCtx?.targetMaxHp) ? freshCtx.targetMaxHp : null));
+
+        if (targetMaxHp === null && !isBreakOrSpecial && Array.isArray(this.enemies) && this.enemies.length > 0) {
+            const activeList = this.enemies.filter(e => e && e.active && Number(e.maxHp) > 0);
+            if (activeList.length > 0) {
+                targetMaxHp = activeList.reduce((maxHp, e) => Math.max(maxHp, Number(e.maxHp) || 0), 0);
+            }
+        }
+
+        const singleHitDamage = Number.isFinite(opts.singleHitDamage)
+            ? opts.singleHitDamage
+            : (Number.isFinite(freshCtx?.singleHitDamage) ? freshCtx.singleHitDamage : (Number(burstDamage) || 0));
+
+        const gate = evaluateSlowMotionGate({
+            damage: singleHitDamage,
+            burstDamage: Number(burstDamage) || singleHitDamage,
+            targetMaxHp,
+            round: this.round || 1,
+            now,
+            lastSlowMoAt: hasPriorSlowMo ? this._lastBigSlowMoAt : (now - cooldownMs),
+            isBreakOrSpecial,
+            isBurstWindow: false,
+            configOverride: smCfg,
+        });
+        this.slowMotionThreshold = gate.minDamageThreshold;
+        if (!gate.allowed) {
+            return false;
+        }
+
         this._lastBigSlowMoAt = now;
-        const frames = 18; // ~300ms 真实帧
-        this._slowMotionTargetScale = 0.22;
+        const frames = Math.max(6, Math.round(Number(smCfg.durationFrames) || 18)); // ~300ms 真实帧
+        const targetScale = Math.max(0.1, Math.min(0.5, Number(smCfg.timeScale) || 0.22));
+        this._slowMotionTargetScale = targetScale;
         this.slowMotionTimer = Math.max(this.slowMotionTimer || 0, frames);
-        this.timeScale = Math.min(this.timeScale || 1, 0.22);
+        this.timeScale = Math.min(this.timeScale || 1, targetScale);
         this.isSlowMotion = true;
-        this._slowMotionLabel = customLabel || `⚡ 重击爆发 · ${Math.ceil(burstDamage)}`;
+        const displayDmg = Math.max(singleHitDamage, Number(burstDamage) || 0);
+        this._slowMotionLabel = customLabel || `⚡ 重击爆发 · ${Math.ceil(displayDmg)}`;
         if (typeof this.triggerScreenShake === 'function') {
-            this.triggerScreenShake(Math.min(14, 7 + Math.floor(burstDamage / 25)));
+            this.triggerScreenShake(Math.min(14, 7 + Math.floor(displayDmg / 25)));
         }
         try {
             if (audio && typeof audio.playTone === 'function') {
                 audio.playTone(115, 'sine', 0.16, 0.18);
             }
         } catch { /* ignore */ }
+        return true;
     },
 
     sys_maybeOfferRunShopBeforeRoundStart() {

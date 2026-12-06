@@ -1,7 +1,7 @@
 # src/ui/plinko_fusion_ui.js 函数索引
 
-> code-indexer 2.3.0 | 总行数: 1816 | 函数数: 54 | 语言: javascript
-> Source SHA256: `1220059443249d22f268568d01500e8e776a00330ede03d6614aac7aece0dfd1`
+> code-indexer 2.3.0 | 总行数: 1839 | 函数数: 54 | 语言: javascript
+> Source SHA256: `b769d969a2bad197d6f8e0abcc25d5eb7975c9e5408a338e230d5b4b2f7ca4b5`
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 **巨型函数警告**: 本文件包含 2 个超过 200 行的函数。
@@ -56,8 +56,7 @@
 | `（未分组）` | completeEvolutionToSettled | arrow | `completeEvolutionToSettled(W, H)` |  |
 | `（未分组）` | beginEvolutionCeremony | arrow | `beginEvolutionCeremony(W, H, instant = false)` |  |
 | `（未分组）` | getPlinkoLayout | arrow | `getPlinkoLayout(W, H)` |  |
-| `（未分组）` | spawnPhysicsBall | arrow | `spawnPhysicsBall(marble, layout, W, tilt)` |  |
-| `（未分组）` | jitterX | arrow | `jitterX(Math.random() - 0.5)` |  |
+| `（未分组）` | spawnPhysicsBall | arrow | `spawnPhysicsBall(marble, layout)` |  |
 | `（未分组）` | stepPhysicsBall | arrow | `stepPhysicsBall(ball, dt, layout, tilt, emitEffects = true)` |  |
 | `（未分组）` | onBallLanded | arrow | `onBallLanded(ball, W, H)` |  |
 | `（未分组）` | gain | arrow | `gain(ball.marble.weight || 1)` |  |
@@ -66,6 +65,7 @@
 | `（未分组）` | startCeremony | arrow | `startCeremony()` |  |
 | `（未分组）` | confirmAndExit | arrow | `confirmAndExit()` |  |
 | `（未分组）` | drawFrame | arrow | `drawFrame(ts)` | ⚠️ 巨型函数，暂无内部节点 |
+| `（未分组）` | drawGuardrail | arrow | `drawGuardrail(rail)` |  |
 
 ## 巨型函数内部节点 (@section 标记)
 

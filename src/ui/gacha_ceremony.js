@@ -1,14 +1,18 @@
 /**
- * src/ui/gacha_ceremony.js — [v11.1] 纯 2D 刚体物理炼金摇奖机（遗物池 + 1/40 物理奇迹金珠）+ 向下运镜滑入钉盘
+ * src/ui/gacha_ceremony.js — [Ver 12.0] 纯 2D 刚体物理炼金摇奖机（真实概率漏斗 40 球舱 + 1/40 物理奇迹金珠）+ 向下运镜滑入钉盘
  *
- * 物理概率设计（绝非预设脚本动画）：
- *  1) 球舱内投入 40 颗真实 2D 刚体弹珠：若存在遗物尚未解锁的稀有属性，则投入恰好 1 颗金色封印「奇迹珠」
- *     （单颗物理出球概率自然 = 1/40 = 2.5%），其余 39 颗按遗物已解锁池均匀配比；
- *  2) 中央三叶黄铜搅拌桨旋转拍击 + 全对全弹性球球碰撞 + 圆形玻璃内壁反弹 + 真实重力；
- *  3) 搅拌完成后底部黄铜闸门物理滑开：真正滚落穿过底部闸口滑入导轨的 3 颗物理弹珠，即为本轮真实抽中的 3 枚弹珠，
- *     并在转场结束后实时写回工坊弹珠队列（点「跳过」也会同步跑完同一物理引擎直到 3 颗弹珠真正出舱）。
+ * 物理概率漏斗设计（绝非预设脚本动画）：
+ *  1) 球舱内投入 40 颗真实 2D 刚体弹珠，严格读取 CONFIG.balance.v12Funnel 漏斗配比：
+ *     - 普通白珠占大头（开局 ~75–80%，随遗物解锁平滑保持在 >=60%），彻底杜绝开局满屏元素大礼包；
+ *     - 混入少量弹性珠（4–5 颗）与极少量增伤珠（2–3 颗）；
+ *     - 遗物解锁的穿透/散射/元素珠（火/冰/电/毒）仅获稀缺名额（每类 1–2 颗）；
+ *     - 激光/爆炸/回响等高阶特殊珠极稀缺（每类至多 1 颗）；
+ *     - 若存在尚未解锁的稀有属性，保留恰好 1 颗金色封印「奇迹珠」（单颗物理出球率 = 1/40 = 2.5%）；
+ *  2) 顶栏透明显示当前 40 球舱真实配比（如「白30 · 弹4 · 伤2 · 特3 · ✦1」）；
+ *  3) 中央三叶黄铜搅拌桨旋转拍击 + 全对全弹性球球碰撞 + 圆形玻璃内壁反弹 + 真实重力；
+ *  4) 底部黄铜闸门物理滑开：真正滚落穿过底部闸口滑入导轨的 3 颗物理弹珠，即为本轮真实抽中的 3 枚弹珠。
  */
-import { RELIC_DB } from '../config.js';
+import { CONFIG, RELIC_DB } from '../config.js';
 import { drawCompositeAmmo } from '../render/composite_ammo_visuals.js';
 import { getAmmoTokenCanvas } from '../pixel/ammo_token.js';
 import { getAttrMeta } from './bullet_card.js';
@@ -18,10 +22,46 @@ export const MIRACLE_UNLOCK_CHANCE = 0.025; // 未解锁稀有弹珠 2.5% 物理
 const CHAMBER_BALL_COUNT = 40;
 
 const BASE_STARTER_POOL = ['white', 'damage', 'bounce'];
+const RARE_ELEMENTAL_POOL = ['pierce', 'scatter', 'pyro', 'cryo', 'lightning', 'venom'];
+const ULTRA_RARE_POOL = ['laser', 'explosive', 'echo', 'resonance', 'rainbow', 'matryoshka'];
 const ALL_ELEMENTAL_POOL = [
     'pyro', 'cryo', 'lightning', 'venom', 'pierce', 'bounce',
-    'scatter', 'laser', 'echo', 'damage',
+    'scatter', 'laser', 'echo', 'explosive', 'damage',
 ];
+
+const DEFAULT_GACHA_CHAMBER = Object.freeze({
+    totalBalls: CHAMBER_BALL_COUNT,
+    miracleBallCount: 1,
+    miracleChance: MIRACLE_UNLOCK_CHANCE,
+    starterQuotas: { bounce: 5, damage: 3 },
+    bounceQuotaByRound: { early: 5, mid: 4, late: 4 },
+    damageQuotaByRound: { early: 3, mid: 3, late: 2 },
+    unlockedCategoryQuotas: {
+        rareCore: {
+            types: RARE_ELEMENTAL_POOL,
+            baseCount: 1,
+            lateRoundThreshold: 8,
+            lateCount: 2,
+            maxPerType: 2,
+            totalCapEarly: 4,
+            totalCapLate: 8,
+        },
+        highSpecial: {
+            types: ULTRA_RARE_POOL,
+            baseCount: 1,
+            maxPerType: 1,
+            totalCapEarly: 1,
+            totalCapMid: 2,
+            totalCapLate: 3,
+        },
+    },
+    minWhiteByRound: [
+        { maxRound: 4, minWhite: 28 },
+        { maxRound: 9, minWhite: 25 },
+        { maxRound: 14, minWhite: 22 },
+        { maxRound: 999, minWhite: 20 },
+    ],
+});
 
 const MARBLE_NAMES = {
     white: '纯净胚珠',
@@ -41,8 +81,38 @@ const MARBLE_NAMES = {
     matryoshka: '嵌套魔偶珠',
 };
 
+function getGachaChamberConfig() {
+    const raw = CONFIG?.balance?.v12Funnel?.gachaChamber || {};
+    const rawCats = raw.unlockedCategoryQuotas || {};
+    return {
+        ...DEFAULT_GACHA_CHAMBER,
+        ...raw,
+        starterQuotas: { ...DEFAULT_GACHA_CHAMBER.starterQuotas, ...(raw.starterQuotas || {}) },
+        bounceQuotaByRound: { ...DEFAULT_GACHA_CHAMBER.bounceQuotaByRound, ...(raw.bounceQuotaByRound || {}) },
+        damageQuotaByRound: { ...DEFAULT_GACHA_CHAMBER.damageQuotaByRound, ...(raw.damageQuotaByRound || {}) },
+        unlockedCategoryQuotas: {
+            rareCore: { ...DEFAULT_GACHA_CHAMBER.unlockedCategoryQuotas.rareCore, ...(rawCats.rareCore || {}) },
+            highSpecial: { ...DEFAULT_GACHA_CHAMBER.unlockedCategoryQuotas.highSpecial, ...(rawCats.highSpecial || {}) },
+        },
+        minWhiteByRound: Array.isArray(raw.minWhiteByRound) && raw.minWhiteByRound.length > 0
+            ? raw.minWhiteByRound
+            : DEFAULT_GACHA_CHAMBER.minWhiteByRound,
+    };
+}
+
+function resolveMinWhiteForRound(minWhiteByRound, round) {
+    for (const tier of minWhiteByRound) {
+        if (round <= (Number(tier?.maxRound) || 999)) {
+            return Math.max(0, Math.floor(Number(tier?.minWhite) || 20));
+        }
+    }
+    return 20;
+}
+
 /**
  * 解析当前局内「遗物已解锁」与「未解锁稀有」两个弹珠池
+ * [Ver 12.0 修复] 仅认遗物 unlock_marble / 显式解锁 / 局外显著加权(>基础表) 属性，
+ * 不再把 CONFIG.probabilities 默认非零权重误判为全属性已解锁。
  */
 export function resolveRelicMarblePools(game) {
     const unlocked = new Set(BASE_STARTER_POOL);
@@ -52,9 +122,20 @@ export function resolveRelicMarblePools(game) {
             unlocked.add(relic.marbleType);
         }
     }
+    if (Array.isArray(game?.unlockedMarbles)) {
+        for (const t of game.unlockedMarbles) {
+            if (ALL_ELEMENTAL_POOL.includes(t) || ULTRA_RARE_POOL.includes(t)) unlocked.add(t);
+        }
+    }
     if (game?.unlockedWeights && typeof game.unlockedWeights === 'object') {
+        const baseProbs = CONFIG?.probabilities || {};
         for (const [k, w] of Object.entries(game.unlockedWeights)) {
-            if (Number(w) > 0 && ALL_ELEMENTAL_POOL.includes(k)) unlocked.add(k);
+            const baseW = Number(baseProbs[k]) || 0;
+            const curW = Number(w) || 0;
+            // 仅当某属性在局内/局外被主动增幅至显著高于默认基线时视作已解锁
+            if (curW > baseW && (ALL_ELEMENTAL_POOL.includes(k) || ULTRA_RARE_POOL.includes(k))) {
+                unlocked.add(k);
+            }
         }
     }
     const unlockedList = Array.from(unlocked);
@@ -63,20 +144,168 @@ export function resolveRelicMarblePools(game) {
 }
 
 /**
- * 兜底无头抽取函数（保留导出供纯逻辑/单测或跳过 UI 路径调用）
+ * [Ver 12.0] 计算 40 颗物理球舱的真实概率漏斗配比（直接消费 CONFIG.balance.v12Funnel.gachaChamber）
+ */
+export function computeChamberDistribution(game) {
+    const cfg = getGachaChamberConfig();
+    const totalBalls = Math.max(10, Math.floor(Number(cfg.totalBalls) || CHAMBER_BALL_COUNT));
+    const { unlockedList, lockedList } = resolveRelicMarblePools(game);
+    const round = Math.max(1, Math.floor(Number(game?.round) || 1));
+    const rareCoreCfg = cfg.unlockedCategoryQuotas.rareCore;
+    const highSpecialCfg = cfg.unlockedCategoryQuotas.highSpecial;
+    const rareCoreTypes = Array.isArray(rareCoreCfg.types) ? rareCoreCfg.types : RARE_ELEMENTAL_POOL;
+    const highSpecialTypes = Array.isArray(highSpecialCfg.types) ? highSpecialCfg.types : ULTRA_RARE_POOL;
+
+    const unlockedRare = unlockedList.filter(t => rareCoreTypes.includes(t));
+    const unlockedUltra = unlockedList.filter(t => highSpecialTypes.includes(t));
+    const hasSpecialUnlocked = unlockedRare.length > 0 || unlockedUltra.length > 0;
+
+    const counts = {};
+    const addCount = (type, n) => {
+        const v = Math.max(0, Math.floor(n));
+        if (v > 0) counts[type] = (counts[type] || 0) + v;
+    };
+
+    const miracleCount = lockedList.length > 0
+        ? Math.min(1, Math.max(0, Math.floor(Number(cfg.miracleBallCount ?? 1))))
+        : 0;
+    const minWhite = Math.min(
+        totalBalls - miracleCount,
+        resolveMinWhiteForRound(cfg.minWhiteByRound, round)
+    );
+    let remainingNonWhiteBudget = Math.max(0, totalBalls - miracleCount - minWhite);
+
+    const phaseKey = round <= 4 ? 'early' : (round <= 11 ? 'mid' : 'late');
+
+    // 1) 基础功能珠：少量弹性珠 + 极少量增伤珠（读取 starterQuotas / bounceQuotaByRound / damageQuotaByRound）
+    const bounceTarget = (!hasSpecialUnlocked && round <= 2)
+        ? Math.floor(Number(cfg.starterQuotas.bounce ?? 5))
+        : Math.floor(Number(cfg.bounceQuotaByRound[phaseKey] ?? cfg.starterQuotas.bounce ?? 4));
+    const bounceCount = Math.min(Math.max(0, bounceTarget), remainingNonWhiteBudget);
+    addCount('bounce', bounceCount);
+    remainingNonWhiteBudget -= bounceCount;
+
+    const damageTarget = (!hasSpecialUnlocked && round <= 2)
+        ? Math.floor(Number(cfg.starterQuotas.damage ?? 3))
+        : Math.floor(Number(cfg.damageQuotaByRound[phaseKey] ?? cfg.starterQuotas.damage ?? 2));
+    const damageCount = Math.min(Math.max(0, damageTarget), remainingNonWhiteBudget);
+    addCount('damage', damageCount);
+    remainingNonWhiteBudget -= damageCount;
+
+    // 2) 高阶超稀有珠（激光/爆炸/回响等）：每类至多 maxPerType(1) 颗，按回合阶段封顶
+    const ultraPhaseCap = round <= 7
+        ? Number(highSpecialCfg.totalCapEarly ?? 1)
+        : (round <= 13 ? Number(highSpecialCfg.totalCapMid ?? 2) : Number(highSpecialCfg.totalCapLate ?? 3));
+    let ultraBudget = Math.min(remainingNonWhiteBudget, Math.max(0, Math.floor(ultraPhaseCap)));
+    let ultraTotal = 0;
+    const perUltra = Math.min(
+        Math.max(0, Math.floor(Number(highSpecialCfg.maxPerType ?? 1))),
+        Math.max(0, Math.floor(Number(highSpecialCfg.baseCount ?? 1)))
+    );
+    for (const type of unlockedUltra) {
+        if (ultraBudget <= 0 || perUltra <= 0) break;
+        const alloc = Math.min(perUltra, ultraBudget);
+        addCount(type, alloc);
+        ultraTotal += alloc;
+        ultraBudget -= alloc;
+        remainingNonWhiteBudget -= alloc;
+    }
+
+    // 3) 已解锁普通稀有/元素珠（穿透/散射/火/冰/电/毒）：稀缺配额，R8+ 才可放宽到 2 颗
+    const lateThreshold = Math.max(1, Math.floor(Number(rareCoreCfg.lateRoundThreshold ?? 8)));
+    const isLateRare = round >= lateThreshold;
+    const rareCap = isLateRare
+        ? Number(rareCoreCfg.totalCapLate ?? 8)
+        : Number(rareCoreCfg.totalCapEarly ?? 4);
+    let rareBudget = Math.min(remainingNonWhiteBudget, Math.max(0, Math.floor(rareCap)));
+    let rareTotal = 0;
+    if (unlockedRare.length > 0 && rareBudget > 0) {
+        const basePer = Math.max(1, Math.floor(Number(rareCoreCfg.baseCount ?? 1)));
+        const targetPer = isLateRare
+            ? Math.min(Math.floor(Number(rareCoreCfg.maxPerType ?? 2)), Math.floor(Number(rareCoreCfg.lateCount ?? 2)))
+            : basePer;
+        // 第一轮确保每个已解锁稀有属性先分配 basePer(1) 颗
+        for (const type of unlockedRare) {
+            if (rareBudget <= 0) break;
+            const alloc = Math.min(basePer, rareBudget);
+            addCount(type, alloc);
+            rareTotal += alloc;
+            rareBudget -= alloc;
+            remainingNonWhiteBudget -= alloc;
+        }
+        // R8+ 且预算充足时再补齐到 targetPer(2) 颗
+        if (rareBudget > 0 && targetPer > basePer) {
+            for (const type of unlockedRare) {
+                if (rareBudget <= 0) break;
+                const current = counts[type] || 0;
+                if (current >= targetPer) continue;
+                const extra = Math.min(targetPer - current, rareBudget, 1);
+                addCount(type, extra);
+                rareTotal += extra;
+                rareBudget -= extra;
+                remainingNonWhiteBudget -= extra;
+            }
+        }
+    }
+
+    // 4) 剩余全部由普通白珠填满，严格保证 whiteCount >= minWhite
+    const allocatedNonWhite = Object.values(counts).reduce((sum, n) => sum + n, 0);
+    const whiteCount = Math.max(0, totalBalls - miracleCount - allocatedNonWhite);
+    counts.white = whiteCount;
+
+    const specialTotal = rareTotal + ultraTotal;
+    return {
+        totalBalls,
+        counts,
+        whiteCount,
+        minWhite,
+        bounceCount: counts.bounce || 0,
+        damageCount: counts.damage || 0,
+        specialCount: specialTotal,
+        rareTotal,
+        ultraTotal,
+        miracleCount,
+        unlockedList,
+        lockedList,
+    };
+}
+
+/**
+ * 格式化摇奖机顶栏透明概率构成文案，如「白30 · 弹4 · 伤2 · 特3 · ✦1」
+ */
+export function formatChamberDistributionSummary(plan) {
+    if (!plan) return '';
+    const parts = [
+        `白${plan.whiteCount}`,
+        `弹${plan.bounceCount}`,
+        `伤${plan.damageCount}`,
+    ];
+    if (plan.specialCount > 0) parts.push(`特${plan.specialCount}`);
+    if (plan.miracleCount > 0) parts.push(`✦${plan.miracleCount}`);
+    return parts.join(' · ');
+}
+
+/**
+ * 兜底无头抽取函数（与 40 球物理球舱共用同一份漏斗配比，确保概率 100% 一致）
  */
 export function rollRelicGatedMarbles(game, count = 3, rng = Math.random) {
-    const { unlockedList, lockedList } = resolveRelicMarblePools(game);
-    const results = [];
-    for (let i = 0; i < count; i++) {
-        const isMiracle = lockedList.length > 0 && rng() < MIRACLE_UNLOCK_CHANCE;
-        if (isMiracle) {
-            const pick = lockedList[Math.floor(rng() * lockedList.length)];
-            results.push({ type: pick, miracle: true, name: MARBLE_NAMES[pick] || pick });
-        } else {
-            const pick = unlockedList[Math.floor(rng() * unlockedList.length)] || 'white';
-            results.push({ type: pick, miracle: false, name: MARBLE_NAMES[pick] || pick });
+    const plan = computeChamberDistribution(game);
+    const bag = [];
+    for (const [type, qty] of Object.entries(plan.counts)) {
+        for (let i = 0; i < qty; i++) {
+            bag.push({ type, miracle: false, name: MARBLE_NAMES[type] || type });
         }
+    }
+    for (let i = 0; i < plan.miracleCount; i++) {
+        const pick = plan.lockedList[Math.floor(rng() * plan.lockedList.length)] || 'pyro';
+        bag.push({ type: pick, miracle: true, name: MARBLE_NAMES[pick] || pick });
+    }
+    const results = [];
+    const drawCount = Math.max(1, Math.min(count, bag.length));
+    for (let i = 0; i < drawCount; i++) {
+        const idx = Math.floor(rng() * bag.length);
+        const [picked] = bag.splice(idx, 1);
+        if (picked) results.push(picked);
     }
     return results;
 }
@@ -85,6 +314,7 @@ function makePreviewRecipe(type) {
     const base = { damage: 1, _marbleType: type };
     if (type === 'damage') base.damage = 3;
     else if (type === 'laser') { base.laser = 1; base.isLaser = true; }
+    else if (type === 'explosive') { base.explosive = true; }
     else if (type !== 'white') base[type] = 2;
     return base;
 }
@@ -111,20 +341,19 @@ function playGachaTone(freq, dur = 0.055, type = 'triangle', vol = 0.045) {
 }
 
 /**
- * 构建 40 颗物理球舱实体池（含 1 颗未解锁稀有奇迹金珠，单颗物理概率恰好 2.5%）
+ * 构建 40 颗真实概率漏斗物理球舱实体池（白珠为主体 + 稀缺功能/元素珠 + 1 颗 2.5% 奇迹金珠）
  */
-function buildPhysicalChamberBalls(game, domeR) {
-    const { unlockedList, lockedList } = resolveRelicMarblePools(game);
+export function buildPhysicalChamberBalls(game, domeR = 72, existingPlan = null) {
+    const plan = existingPlan || computeChamberDistribution(game);
     const entries = [];
-    const hasLocked = lockedList.length > 0;
-    const normalCount = hasLocked ? CHAMBER_BALL_COUNT - 1 : CHAMBER_BALL_COUNT;
 
-    for (let i = 0; i < normalCount; i++) {
-        const type = unlockedList[i % unlockedList.length] || 'white';
-        entries.push({ type, miracle: false, name: MARBLE_NAMES[type] || type });
+    for (const [type, qty] of Object.entries(plan.counts)) {
+        for (let i = 0; i < qty; i++) {
+            entries.push({ type, miracle: false, name: MARBLE_NAMES[type] || type });
+        }
     }
-    if (hasLocked) {
-        const miracleType = lockedList[Math.floor(Math.random() * lockedList.length)];
+    for (let i = 0; i < plan.miracleCount; i++) {
+        const miracleType = plan.lockedList[Math.floor(Math.random() * plan.lockedList.length)] || 'pyro';
         entries.push({ type: miracleType, miracle: true, name: MARBLE_NAMES[miracleType] || miracleType });
     }
 
@@ -168,14 +397,15 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
         ? Math.max(1, fallbackOrCount.length)
         : Math.max(1, Math.floor(Number(fallbackOrCount) || 3));
 
-    if (typeof document === 'undefined') {
+    if (typeof document === 'undefined' || typeof document.createElement !== 'function') {
         const fallback = Array.isArray(fallbackOrCount) ? fallbackOrCount : rollRelicGatedMarbles(game, targetCount);
         onComplete?.(fallback);
         return false;
     }
     document.getElementById('gacha-draw-overlay')?.remove();
 
-    const { unlockedList, lockedList } = resolveRelicMarblePools(game);
+    const chamberPlan = computeChamberDistribution(game);
+    const compositionText = formatChamberDistributionSummary(chamberPlan);
 
     const root = document.createElement('div');
     root.id = 'gacha-draw-overlay';
@@ -191,14 +421,14 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
 
     root.innerHTML = `
         <div class="gacha-shell">
-            <div class="gacha-header">
-                <div class="pf-title">
+            <div class="gacha-header" style="flex-wrap:wrap;row-gap:4px;">
+                <div class="pf-title" style="flex-wrap:wrap;">
                     <span>🎰 炼金物理摇奖机</span>
-                    <span class="pf-ev-badge">池 ${unlockedList.length} 种${lockedList.length > 0 ? ' · ✦1金球' : ''}</span>
+                    <span class="pf-ev-badge" data-gacha-composition title="当前 40 颗物理球舱真实构成">${compositionText}</span>
                 </div>
                 <button type="button" class="pf-mini-btn" data-gacha-skip>跳过</button>
             </div>
-            <div class="gacha-subtitle" data-gacha-sub>搅拌桨物理搅动 40 颗弹珠中… 随后开启底闸自然落球</div>
+            <div class="gacha-subtitle" data-gacha-sub>搅拌桨物理搅动 ${chamberPlan.totalBalls} 颗弹珠中… 随后开启底闸自然落球</div>
             <div class="gacha-stage">
                 <canvas id="gacha-machine-canvas"></canvas>
             </div>
@@ -223,7 +453,7 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
     const skipBtn = root.querySelector('[data-gacha-skip]');
 
     let domeR = 72;
-    let balls = buildPhysicalChamberBalls(game, domeR);
+    let balls = buildPhysicalChamberBalls(game, domeR, chamberPlan);
     const drawnResults = [];
     let hasMiracle = false;
 

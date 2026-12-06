@@ -21,7 +21,15 @@ import { UIManager, TrainingGround, TruthBook } from './systems.js';
 import { audio } from './audio.js';
 import { eventBus, EVENT_TYPES } from './event_bus.js';
 import { sb as _sb } from './utils/perf.js';
-import { DamageCalc } from './combat/damage_calc.js';
+import {
+    DamageCalc,
+    calcEffectiveBaseDamage,
+    calcShotSynergyDampener,
+    calcElementalSoftLayer,
+    calcLaserContinuousTickScale,
+    calcEffectivePyroBurnDamage,
+    calcBounceDamageMultiplier,
+} from './combat/damage_calc.js';
 import { CollisionSystem } from './combat/collision.js';
 import { getLaserBeamWidth } from './combat/collision_shapes.js';
 import { getUiBitmap, DEFENSE_ICON_MAP } from './bitmap_icons.js';
@@ -2954,8 +2962,8 @@ export const combat_system = {
         const bulletConfig = { ...currentRecipe };
         const avgBulletDamage = anchors.reduce((sum, a) => sum + (a.bulletDamage || 2), 0) / anchors.length;
         
-        // 4. 计算 multicast（散射层数）
-        const multicast = bulletConfig.multicast || 1;
+        // 4. [v12.0] 计算额外连射次数（单发 = 0，总风刃 = 1 + multicast）
+        const multicast = Math.max(0, Math.floor(Number(bulletConfig.multicast) || 0));
         
         // 5. 计算伤害冷却（使用配置参数，根据multicast减少冷却）
         const cfg = CONFIG.wind_system.butterfly;
@@ -3329,13 +3337,20 @@ export const combat_system = {
 
             // 1. 造成伤害
             const tickShotId = this._currentDamageShotId ? `${this._currentDamageShotId}_cyclone_${currentTick}` : `cyclone_${Date.now()}_${currentTick}`;
+            let maxTickDamage = 0;
+            let maxTickTarget = null;
             this.enemies.forEach(e => {
                 if (!e.active) return;
                 const dist = Math.hypot(e.pos.x - pos.x, e.pos.y - pos.y);
                 if (dist < radius) {
                     const dmg = Math.max(1, Math.floor(bulletDamage * damageMult * 0.25));
                     const windConfig = { ...bulletConfig, damage: dmg };
-                    this.combat_damageEnemy(e, { config: windConfig, pos: e.pos, isCopy: false, shotId: tickShotId });
+                    const res = this.combat_damageEnemy(e, { config: windConfig, pos: e.pos, isCopy: false, shotId: tickShotId });
+                    const dealt = res?.hpDamage ?? res?.actualDamage ?? 0;
+                    if (dealt > maxTickDamage) {
+                        maxTickDamage = dealt;
+                        maxTickTarget = e;
+                    }
                     e.hitTimer = 10;
                 }
             });
@@ -3357,10 +3372,14 @@ export const combat_system = {
                 }
             }
 
-            if (currentTick % 3 === 0) {
-                this.slowMotionTimer = 5;
-                this.timeScale = 0.2;
-                this.triggerScreenShake(8);
+            if (currentTick % 3 === 0 && maxTickDamage > 0) {
+                if (typeof this.combat_triggerBigDamageSlowMo === 'function') {
+                    this.combat_triggerBigDamageSlowMo(maxTickDamage, 'wind', null, {
+                        target: maxTickTarget,
+                        singleHitDamage: maxTickDamage,
+                    });
+                }
+                if (typeof this.triggerScreenShake === 'function') this.triggerScreenShake(5);
             }
 
             cyclone.currentTick++;
@@ -3437,13 +3456,20 @@ export const combat_system = {
             const { x, y, w, h, isHorizontal, bulletConfig, tickDmg, currentTick, baseShotId } = t;
             const currentTickShotId = `${baseShotId}_tunnel_${currentTick}`;
             let hitCount = 0;
+            let maxTunnelDamage = 0;
+            let maxTunnelTarget = null;
 
             this.enemies.forEach(e => {
                 const inPath = isHorizontal ? (e.pos.y > y && e.pos.y < y + h) : (e.pos.x > x && e.pos.x < x + w);
                 if (e.active && inPath) {
                     hitCount++;
                     const windConfig = { ...bulletConfig, damage: tickDmg, wind: 1 };
-                    this.combat_damageEnemy(e, { config: windConfig, pos: e.pos, isCopy: false, shotId: currentTickShotId });
+                    const res = this.combat_damageEnemy(e, { config: windConfig, pos: e.pos, isCopy: false, shotId: currentTickShotId });
+                    const dealt = res?.hpDamage ?? res?.actualDamage ?? 0;
+                    if (dealt > maxTunnelDamage) {
+                        maxTunnelDamage = dealt;
+                        maxTunnelTarget = e;
+                    }
                     for (let k = 0; k < 3; k++) {
                         const p = this.spawn_createParticle(e.pos.x, e.pos.y, '#34d399', 'wind_slash');
                         if (p) { p.vel = new Vec2((Math.random()-0.5)*15, (Math.random()-0.5)*15); p.size = 8 + Math.random() * 8; p.life = 0.3; }
@@ -3451,9 +3477,13 @@ export const combat_system = {
                 }
             });
             if (hitCount > 0) {
-                this.slowMotionTimer = 5;
-                this.timeScale = cfg.hitStopScale;
-                this.triggerScreenShake(10);
+                if (maxTunnelDamage > 0 && typeof this.combat_triggerBigDamageSlowMo === 'function') {
+                    this.combat_triggerBigDamageSlowMo(maxTunnelDamage, 'wind', null, {
+                        target: maxTunnelTarget,
+                        singleHitDamage: maxTunnelDamage,
+                    });
+                }
+                if (typeof this.triggerScreenShake === 'function') this.triggerScreenShake(6);
             }
 
             t.currentTick++;
@@ -3774,7 +3804,13 @@ export const combat_system = {
             if (enemy.radiantAegis > 0) enemy.radiantAegis = 0;
             enemy._bossAntiHealTurns = Math.max(enemy._bossAntiHealTurns || 0, 2);
             if (typeof this.combat_triggerBigDamageSlowMo === 'function') {
-                this.combat_triggerBigDamageSlowMo(0, 'break', '💥 破绽击破！破甲+禁疗');
+                this.combat_triggerBigDamageSlowMo(Math.max(0, Number(actualDamage) || 0), 'break', '💥 破绽击破！破甲+禁疗', {
+                    isBossBreak: true,
+                    isBreakOrSpecial: true,
+                    target: enemy,
+                    targetMaxHp: enemy.maxHp,
+                    singleHitDamage: Math.max(0, Number(actualDamage) || 0),
+                });
             } else {
                 this.slowMotionTimer = Math.max(this.slowMotionTimer || 0, 10);
                 this.timeScale = Math.min(this.timeScale || 1, 0.22);
@@ -3802,24 +3838,25 @@ export const combat_system = {
             if (context.bossVulnerability.breakTriggered || context.bossVulnerability.exposedApplied || context.bossVulnerability.progressGain > 0) return null;
         }
         const hpDamage = damageResult.hpDamage ?? damageResult.actualDamage ?? 0;
+        const safeUiBitmap = (key) => (typeof Image !== 'undefined' ? getUiBitmap(key) : null);
         const blockLabels = {
-            ward: { text: '屏障', color: '#67e8f9', size: 14, iconImg: getUiBitmap(DEFENSE_ICON_MAP.ward) },
-            shield: { text: '护盾', color: '#93c5fd', size: 14, iconImg: getUiBitmap(DEFENSE_ICON_MAP.shield) },
-            phaseShield: { text: '相盾', color: '#a5b4fc', size: 14, iconImg: getUiBitmap(DEFENSE_ICON_MAP.phaseShield) },
-            radiantAegis: { text: '流彩', color: '#f0abfc', size: 14, iconImg: getUiBitmap(DEFENSE_ICON_MAP.radiantAegis) },
-            energyArmor: { text: '蓄盾', color: '#fbbf24', size: 14, iconImg: getUiBitmap(DEFENSE_ICON_MAP.energyArmor) },
-            livingArmor: { text: '活甲', color: '#bef264', size: 14, iconImg: getUiBitmap(DEFENSE_ICON_MAP.livingArmor) },
+            ward: { text: '屏障', color: '#67e8f9', size: 14, iconKey: DEFENSE_ICON_MAP.ward },
+            shield: { text: '护盾', color: '#93c5fd', size: 14, iconKey: DEFENSE_ICON_MAP.shield },
+            phaseShield: { text: '相盾', color: '#a5b4fc', size: 14, iconKey: DEFENSE_ICON_MAP.phaseShield },
+            radiantAegis: { text: '流彩', color: '#f0abfc', size: 14, iconKey: DEFENSE_ICON_MAP.radiantAegis },
+            energyArmor: { text: '蓄盾', color: '#fbbf24', size: 14, iconKey: DEFENSE_ICON_MAP.energyArmor },
+            livingArmor: { text: '活甲', color: '#bef264', size: 14, iconKey: DEFENSE_ICON_MAP.livingArmor },
             lowDamageImmune: { text: '免疫', color: '#cbd5e1', size: 14 },
         };
         if (damageResult.defenseBlocked || (damageResult.blockedDamage || 0) > 0) {
             const label = blockLabels[damageResult.blockedBy];
-            if (label) return label;
+            if (label) return { ...label, iconImg: label.iconKey ? safeUiBitmap(label.iconKey) : null };
         }
         if (context.wardSpent || damageResult.deflected) {
-            return { text: '屏障', color: '#67e8f9', size: 14, iconImg: getUiBitmap(DEFENSE_ICON_MAP.ward) };
+            return { text: '屏障', color: '#67e8f9', size: 14, iconImg: safeUiBitmap(DEFENSE_ICON_MAP.ward) };
         }
         if (context.shieldSpent && hpDamage > 0) {
-            return { text: '护盾', color: '#93c5fd', size: 14, iconImg: getUiBitmap(DEFENSE_ICON_MAP.shield) };
+            return { text: '护盾', color: '#93c5fd', size: 14, iconImg: safeUiBitmap(DEFENSE_ICON_MAP.shield) };
         }
         if (context.isCrit) {
             return { text: '暴击', color: '#ff4444', size: 16 };
@@ -3835,12 +3872,27 @@ export const combat_system = {
         if (!enemy || !enemy.active) return null;
         const random = this.combatRandom || Math.random;
         const showEffects = !this.suppressCombatEffects;
+        const isSandbox = !!this.isShowcaseSandbox;
+        const emitGlobalEvents = showEffects && !isSandbox;
+        const playGlobalAudio = showEffects && !isSandbox;
         // --- [修复]：如果是光球/伪造子弹，补齐 chainHistory 防止报措 ---
         if (!projectile.chainHistory) projectile.chainHistory = [];
 
-		const shotId = projectile.shotId !== undefined ? projectile.shotId : null;
+		const shotId = projectile.shotId != null
+            ? projectile.shotId
+            : (projectile.chargeShotId != null
+                ? projectile.chargeShotId
+                : (this._activeLaserShotId != null ? this._activeLaserShotId : null));
         const config = projectile.config;
         let dmg = damageOverride !== null ? damageOverride : (projectile.isCopy ? config.damage * 0.5 : config.damage);
+        // [v12.0] 实战单次基础伤害接入防爆软上限（dmg<=12 恒等 1.0×）与多维连乘收敛（激光剔除 multicast 防与 perPulseDamageScale 重复压缩）
+        if (damageOverride === null && dmg > 0) {
+            const synergyRecipe = (config.isLaser || (config.laser || 0) > 0)
+                ? { ...config, multicast: 0 }
+                : config;
+            const { shotDamageScale } = calcShotSynergyDampener(synergyRecipe);
+            dmg = Math.max(dmg >= 1 ? 1 : dmg, calcEffectiveBaseDamage(dmg) * shotDamageScale);
+        }
 
         // [技能系统迭代] 动能爆发技能：弹跳命中时额外加伤
         if (config._kineticBurstDmg && config._kineticBurstDmg > 0) {
@@ -3862,6 +3914,14 @@ export const combat_system = {
                 const retentionPerHit = 1 - effectiveDecayRate;
                 const decayMult = Math.max(0.15, Math.pow(retentionPerHit, piercesUsed));
                 dmg = dmg * decayMult;
+            }
+        }
+
+        // --- [v12.0 弹射防爆衰减] 前 2 次弹跳 100%，之后平滑递减（共鸣可减免或豁免）---
+        if (config.bounce > 0 && !config._noBounceDecay && projectile.bouncesLeft !== undefined && config.type !== 'flying_sword') {
+            const bouncesUsed = Math.max(0, config.bounce - projectile.bouncesLeft);
+            if (bouncesUsed > 0) {
+                dmg = dmg * calcBounceDamageMultiplier(bouncesUsed, config._bounceDecayReduction || 0);
             }
         }
 
@@ -4146,7 +4206,8 @@ export const combat_system = {
             const venomResParams = venomRes ? venomRes.params : null;
             const onHitBonus = venomResParams ? (venomResParams.applyOnHitBonus || 0) : 0;
             const inheritRatio = (projectile && typeof projectile._scatterInheritRatio === 'number') ? projectile._scatterInheritRatio : 1.0;
-            const stacks = Math.floor((config.venom || 0) * inheritRatio) + onHitBonus;
+            const softVenomLayers = calcElementalSoftLayer('venom', config.venom || 0);
+            const stacks = Math.floor(softVenomLayers * inheritRatio) + onHitBonus;
             if (stacks > 0 && typeof enemy.applyVenom === 'function') {
                 enemy.applyVenom(stacks);
                 // [元素视觉特效] 毒液命中 → VenomEffect 持续滴液
@@ -4262,13 +4323,16 @@ export const combat_system = {
             else if (config.cryo > 0) damageType = 'cryo';
             else if (config.lightning > 0) damageType = 'lightning';
             else if (config.wind > 0) damageType = 'wind';
+            else if (config.isLaser || (config.laser || 0) > 0) damageType = 'laser';
+            else if (config.venom > 0) damageType = 'venom';
             else if (config.type === 'flying_sword') damageType = 'flying_sword';
         }
 
         const colorMap = {
             'pyro': '#f97316', 'cryo': '#06b6d4', 'lightning': '#c084fc',
             'bounce': '#fbbf24', 'pierce': '#fca5a5', 'damage': '#ffffff',
-            'wind': '#34d399', 'flying_sword': '#0ea5e9', 'scatter': '#facc15'
+            'wind': '#34d399', 'flying_sword': '#0ea5e9', 'scatter': '#facc15',
+            'laser': '#38bdf8', 'venom': '#4ade80'
         };
         const damageColor = colorMap[damageType] || '#ffffff';
         const hitFeedback = this.combat_getHitFeedbackLabel(enemy, config, projectile, damageResult, {
@@ -4405,7 +4469,7 @@ export const combat_system = {
                         }
                     });
                     this.spawn_createFloatingText(hitX, hitY - 20, '⚡静电场!', '#c084fc');
-                    try { if (showEffects) audio.playLightning(); } catch(e2) {}
+                    try { if (playGlobalAudio) audio.playLightning(); } catch(e2) {}
                 }
             }
         }
@@ -4455,7 +4519,34 @@ export const combat_system = {
             }
         }
 
+        // [v12.0] 记录本次单次实际命中上下文（目标有效血量 + 单次实伤），供慢动作严格门禁复核
+        const _hitNow = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+        this._lastDamageContext = {
+            target: enemy,
+            targetMaxHp: Number(enemy?.maxHp) || 0,
+            targetType: enemy?.type || 'normal',
+            singleHitDamage: actualDmg,
+            isCrit: !!isCrit,
+            at: _hitNow,
+        };
         this.combat_recordDamage(actualDmg, damageType, sourceType, shotId);
+        // [v12.0] 单次重击 / 暴击 / 精英首领爆发直连慢动作严格门禁（内部强制校验绝对下限/目标血量下限/2.2s冷却）
+        if (emitGlobalEvents && actualDmg > 0
+            && (isCrit || enemy.type === 'boss' || enemy.type === 'elite' || actualDmg >= 12)
+            && typeof this.combat_triggerBigDamageSlowMo === 'function') {
+            this.combat_triggerBigDamageSlowMo(
+                actualDmg,
+                damageType,
+                isCrit ? `💥 致命重击 · ${Math.ceil(actualDmg)}` : null,
+                {
+                    target: enemy,
+                    targetMaxHp: Number(enemy?.maxHp) || 0,
+                    singleHitDamage: actualDmg,
+                    isCrit: !!isCrit,
+                    isEliteBurst: enemy.type === 'boss' || enemy.type === 'elite',
+                }
+            );
+        }
         const bossEnrageRatio = CONFIG.balance.bossEnrageHpRatio ?? 0.2;
 
         // [新增] Boss 狂暴阶段即时掉落：HP 首次降至 bossEnrageHpRatio 时生成 1 个 Lv1 符文并立即自动拾取
@@ -4492,7 +4583,7 @@ export const combat_system = {
         }
 
         // 事件总线广播伤害事件
-        if (showEffects) eventBus.emit(EVENT_TYPES.COMBAT_DAMAGE_DEALT, {
+        if (emitGlobalEvents) eventBus.emit(EVENT_TYPES.COMBAT_DAMAGE_DEALT, {
             enemy: enemy,
             amount: actualDmg,
             type: damageType,
@@ -4536,8 +4627,8 @@ export const combat_system = {
                 const bonus = (meltdownFx.params && meltdownFx.params.damageBonus) || 0;
                 meltdownMult = 1.0 + bonus;
             }
-            // Step 1: 计算当前的基础额外火伤（应用共鸣加成后的 effectivePyro）
-            const baseFireDmg = (effectivePyro * enemy.temp) / 200;
+            // Step 1: 计算当前的基础额外火伤（[v12.0] 应用对数软上限，低温/低层数 100% 保持原值）
+            const baseFireDmg = calcEffectivePyroBurnDamage(effectivePyro, enemy.temp);
             // Step 2: 造成基础燃烧伤害（应用热毁倍率 × 共鸣倍率）
             if (baseFireDmg >= 1) {
                 const fireResult = enemy.takeDamage(baseFireDmg * meltdownMult * pyroResMult);
@@ -4579,7 +4670,7 @@ export const combat_system = {
                     // --- 1. 视觉特效 (冲击爆破) ---
                     this.spawn_createShockwave(enemy.pos.x, enemy.pos.y, '#f97316'); // 橙色冲击波
                     this.spawn_createImpactBlast(enemy.pos.x, enemy.pos.y, '#fdba74');
-                    if (showEffects) audio.playExplosion();
+                    if (playGlobalAudio) audio.playExplosion();
                     this.combat_applyExplosionKnockback(enemy.pos.x, enemy.pos.y, pyroCfg.radius, 10);
 
                     // --- 2. 核心伤害 (对当前敌人) ---
@@ -4676,7 +4767,7 @@ export const combat_system = {
             // 2. [修复] 移除黄色光圈冲击波，改为对敌人施加更大幅度的震动
             enemy.hitTimer = Math.max(enemy.hitTimer, 28); // 暴击震动：hitTimer=28，震动幅度最大 14px（普通为 5px）
         }
-        if (showEffects) audio.playEnemyHit(hitType);
+        if (playGlobalAudio) audio.playEnemyHit(hitType);
 
         // --- [新增] 剑痕共鸣机制 (Stuck Sword Resonance) ---
         if (!killed && enemy.stuckSwords && enemy.stuckSwords.length > 0) {
@@ -4805,7 +4896,7 @@ export const combat_system = {
             });
 
             // 播放音效
-            if (showEffects) audio.playExplosion();
+            if (playGlobalAudio) audio.playExplosion();
             this.combat_applyExplosionKnockback(projectile.pos.x, projectile.pos.y, explosionRadius, 12);
 
             // --- 3. 造成范围伤害与效果 ---
@@ -4828,7 +4919,7 @@ export const combat_system = {
                     if (aoeResult.killed) {
                         this.spawn_addScore(other.maxHp, other);
                         // One resolved kill, same statistics/charge/reward route as a direct hit.
-                        if (showEffects) eventBus.emit(EVENT_TYPES.COMBAT_ENEMY_KILLED, {
+                        if (emitGlobalEvents) eventBus.emit(EVENT_TYPES.COMBAT_ENEMY_KILLED, {
                             enemy: other, maxHp: other.maxHp, shotId,
                             damageSource: 'explosive',
                         });
@@ -4860,7 +4951,20 @@ export const combat_system = {
         // 调用者持有本次伤害的致命结果。此处只处理死亡后的结算。
         if (enemy._combatKillFinalized) return;
         enemy._combatKillFinalized = true;
+        const smCfg = CONFIG?.balance?.v12Funnel?.slowMotion || CONFIG?.mechanics?.slow_motion || {};
+        const minTargetMaxHp = Math.max(1, Number(smCfg.minTargetMaxHp ?? 10));
+        const hadActiveSlowMo = (this.slowMotionTimer || 0) > 0;
+        const prevTimeScale = this.timeScale;
         this.spawn_addScore(enemy.maxHp, enemy);
+        // [v12.0] 低血杂兵（maxHp < 10）击杀严禁触发慢动作/顿帧拉低时间缩放
+        if (!hadActiveSlowMo
+            && enemy.type !== 'boss' && enemy.type !== 'elite'
+            && (Number(enemy.maxHp) || 0) < minTargetMaxHp
+            && (this.slowMotionTimer || 0) > 0 && !this._slowMotionLabel) {
+            this.slowMotionTimer = 0;
+            this.isSlowMotion = false;
+            this.timeScale = Number.isFinite(this.baseTimeScale) ? this.baseTimeScale : (prevTimeScale || 1.0);
+        }
 
         // [打击感] 击杀震动：伤害越高震幅越大，按敌人类型分级加成
         if (typeof this.triggerScreenShake === 'function') {
@@ -5110,7 +5214,18 @@ export const combat_system = {
 
         applyBeamModifiers(this, finalRecipe);
         const isReplacedSword = !!finalRecipe._replaceWithSonSword;
-        const isOnlyOne = isReplacedSword || !(finalRecipe.multicast > 0 && finalRecipe.type != 'flying_sword' && !finalRecipe.wind);
+        // [v12.0] 统一连射权威语义：multicast = 额外连射次数（单发 = 0，总发数 = 1 + extraShots）
+        const extraShots = Math.max(0, Math.floor(Number(finalRecipe.multicast) || 0));
+        finalRecipe.multicast = extraShots;
+        // [v12.0] 激光（含 isLaser 或 laser > 0）连射不再拆分为多次间隔发射，改为单道持续高频照射
+        const isLaserBeamShot = !isReplacedSword && finalRecipe.type !== 'flying_sword' && !finalRecipe.wind
+            && !!(finalRecipe.isLaser || (Number(finalRecipe.laser) || 0) > 0);
+        if (isLaserBeamShot) {
+            finalRecipe.isLaser = true;
+        }
+        const shouldQueuePhysicalMulticast = !isReplacedSword && !isLaserBeamShot
+            && extraShots > 0 && finalRecipe.type != 'flying_sword' && !finalRecipe.wind;
+        const isOnlyOne = !shouldQueuePhysicalMulticast;
 
         // [剑刃风暴] 携带剑刃风暴的回合首发子弹飞行速度减半，让风暴更久停留在战场
         let fireVel = vel;
@@ -5131,10 +5246,10 @@ export const combat_system = {
             greedyWheelChainCount: 0
         });
 
-        // 多重射击
-        if (!isReplacedSword && finalRecipe.multicast > 0 && finalRecipe.type != 'flying_sword' && !finalRecipe.wind) {
-            for(let i=1; i<=finalRecipe.multicast; i++) {
-                const isLastInBurst = (i === finalRecipe.multicast);
+        // 非激光实体子弹多重射击（激光连射已由单道持续高频照射接管）
+        if (shouldQueuePhysicalMulticast) {
+            for (let i = 1; i <= extraShots; i++) {
+                const isLastInBurst = (i === extraShots);
                 this.burstQueue.push({
                     delay: i * 20,
                     x: fireOrigin ? fireOrigin.x : undefined,
@@ -5146,6 +5261,45 @@ export const combat_system = {
                 });
             }
         }
+    },
+
+    /**
+     * @method combat_calcContinuousLaserPlan
+     * @description [v12.0] 计算激光持续高频照射计划：
+     *   - extraShots = Math.max(0, Math.floor(recipe.multicast || 0))
+     *   - totalHits = 1 + extraShots
+     *   - durationSec = 0.38 + Math.min(0.42, extraShots * 0.08)
+     *   - 高频脉冲间隔 65–85ms（~4.0–5.1帧），超大连射时自动压缩以确保全部 totalHits 次脉冲完整结算
+     */
+    combat_calcContinuousLaserPlan(recipe = {}) {
+        const extraShots = Math.max(0, Math.floor(Number(recipe?.multicast) || 0));
+        const irradiationFx = !!(this.activeRunewordEffects && this.activeRunewordEffects['irradiation']);
+        const blazingBeamFx = !!(this.activeRunewordEffects && this.activeRunewordEffects['blazing_beam']);
+        const origExtra = Math.max(0, Math.floor(Number(recipe?._originalMulticast) || 0));
+        const effectiveExtra = (irradiationFx || blazingBeamFx) ? Math.max(extraShots, origExtra) : extraShots;
+        const totalHits = 1 + effectiveExtra;
+        const durationSec = 0.38 + Math.min(0.42, effectiveExtra * 0.08);
+        const totalDurationFrames = Math.max(22, Math.round(durationSec * 60));
+        let pulseIntervalMs = 75;
+        if (effectiveExtra > 0) {
+            const usableMs = Math.max(120, durationSec * 1000 - 65);
+            const idealMs = usableMs / effectiveExtra;
+            pulseIntervalMs = idealMs < 65
+                ? Math.max(24, idealMs)
+                : Math.min(85, Math.max(65, idealMs));
+        }
+        const tickIntervalFrames = Math.max(1.5, (pulseIntervalMs / 1000) * 60);
+        const tickScaleInfo = calcLaserContinuousTickScale(effectiveExtra);
+        return {
+            extraShots: effectiveExtra,
+            totalHits,
+            durationSec,
+            totalDurationFrames,
+            pulseIntervalMs,
+            tickIntervalFrames,
+            perPulseDamageScale: tickScaleInfo.perPulseDamageScale,
+            isContinuous: effectiveExtra > 0 || irradiationFx || blazingBeamFx,
+        };
     },
 
 /**
@@ -5173,38 +5327,105 @@ export const combat_system = {
     combat_laser_fire(startX, startY, vel, recipe, shotId = null, isTickFire = false) {
         const random = this.combatRandom || Math.random;
         const showEffects = !this.suppressCombatEffects;
+        const isSandbox = !!this.isShowcaseSandbox;
+        const playGlobalAudio = showEffects && !isSandbox;
+        const velVec = (vel && typeof vel.norm === 'function')
+            ? vel
+            : new Vec2(Number(vel?.x) || 0, Number(vel?.y) || -1);
+
+        // [v12.0] 防御旧调用点残留的额外连射队列项：同一 shotId 已进入持续高频照射后直接跳过
+        if (!isTickFire && this._continuousLaserFiring && this._continuousLaserState) {
+            const existingState = this._continuousLaserState;
+            if (existingState.elapsedFrames > 0 && existingState.shotId === shotId) {
+                return;
+            }
+            if (existingState.shotId !== shotId) {
+                if (Array.isArray(existingState.activeBeams)) {
+                    existingState.activeBeams.forEach(b => { b.decay = 0.25; b.startFadeOut(); });
+                }
+                this._continuousLaserFiring = false;
+                this._continuousLaserState = null;
+            }
+        }
+
         // 持续照射的计时伤害不是一次新的玩家射击。
         const chargeShotId = isTickFire ? null : shotId;
-        // [统计] 激光是即时的，手动增加计数并在完成后减少
-        if (shotId !== null && this.shotDamageMap.has(shotId)) {
+
+        // ─────────────────────────────────────────────────────────────────
+        // [v12.0 激光连射 → 单道高能持续高频照射]
+        // 当存在连射（extraShots = Math.max(0, floor(recipe.multicast || 0)) >= 1）
+        // 或激活 irradiation / blazing_beam 词条时，启动持续高频照射状态机：
+        //   - 总时长：0.38s + Math.min(0.42s, extraShots * 0.08s)
+        //   - 高频脉冲：65–85ms 间隔，共 1 + extraShots 次完整照射/折射/元素伤害判定
+        // ─────────────────────────────────────────────────────────────────
+        const plan = typeof this.combat_calcContinuousLaserPlan === 'function'
+            ? this.combat_calcContinuousLaserPlan(recipe)
+            : {
+                extraShots: Math.max(0, Math.floor(Number(recipe?.multicast) || 0)),
+                totalHits: 1 + Math.max(0, Math.floor(Number(recipe?.multicast) || 0)),
+                durationSec: 0.38,
+                totalDurationFrames: 23,
+                pulseIntervalMs: 75,
+                tickIntervalFrames: 4.5,
+                perPulseDamageScale: 1.0,
+                isContinuous: false,
+            };
+
+        if (CONFIG.debug) {
+            console.log(`[LASER_FIRE] isTickFire=${isTickFire} continuous=${plan.isContinuous} extraShots=${plan.extraShots} totalHits=${plan.totalHits} dur=${plan.durationSec.toFixed(2)}s`);
+        }
+
+        let startedContinuousNow = false;
+        if (plan.isContinuous && !this._continuousLaserFiring && !isTickFire) {
+            this._continuousLaserFiring = true;
+            startedContinuousNow = true;
+            const hasReservedShotStat = !!(shotId !== null && this.shotDamageMap?.has(shotId));
+            if (hasReservedShotStat) {
+                this.shotDamageMap.get(shotId).projectileCount++;
+            }
+            this._continuousLaserState = {
+                startX,
+                startY,
+                vel: velVec,
+                recipe,
+                emitters: [{ startX, startY, vel: velVec, recipe }],
+                tickFrames: 0,
+                tickInterval: plan.tickIntervalFrames,
+                pulseIntervalMs: plan.pulseIntervalMs,
+                totalDuration: plan.totalDurationFrames,
+                durationSec: plan.durationSec,
+                totalHits: plan.totalHits,
+                pulsesFired: 1,
+                perPulseDamageScale: plan.perPulseDamageScale,
+                elapsedFrames: 0,
+                pulseFlash: 1.0,
+                sparkCooldown: 0,
+                shotId,
+                hasReservedShotStat,
+                lastHitEnemy: null,
+                lastImpactPoints: [],
+                activeBeams: [],
+            };
+        } else if (!isTickFire && this._continuousLaserFiring && this._continuousLaserState && this._continuousLaserState.elapsedFrames === 0) {
+            // 同帧散射激光副束注册到持续照射发射器列表，随主束同步高频脉冲
+            this._continuousLaserState.emitters.push({ startX, startY, vel: velVec, recipe });
+        }
+
+        const isContinuousMode = !!this._continuousLaserFiring;
+        const contState = isContinuousMode ? this._continuousLaserState : null;
+
+        // [统计] 非持续模式按单发即时统计；持续模式在状态机启动时占位、结束时统一结算
+        if (!isContinuousMode && shotId !== null && this.shotDamageMap?.has(shotId)) {
             this.shotDamageMap.get(shotId).projectileCount++;
         }
 
-        // ─────────────────────────────────────────────────────────────────
-        // [照射词条 / 炽热光线词条] 持续照射模式：启动状态机，每 0.5s 重新计算一次激光
-        // 只在「首次发射」时启动（非持续照射内部的重算调用）
-        // irradiation：激光变为持续照射，累积伤害加深
-        // blazing_beam：激光变为持续升温模式，每 0.5s 额外提升敌人温度
-        // ─────────────────────────────────────────────────────────────────
-        const irradiationFx = this.activeRunewordEffects && this.activeRunewordEffects['irradiation'];
-        const blazingBeamFxForLaser = this.activeRunewordEffects && this.activeRunewordEffects['blazing_beam'];
-        // [DEBUG-LASER] 每次调用打印入口状态
-        if (CONFIG.debug) console.log(`[LASER_FIRE] 调用 isTickFire=${isTickFire} _continuousLaserFiring=${this._continuousLaserFiring} irradiationFx=${!!irradiationFx} recipe.multicast=${recipe.multicast} elapsedFrames=${this._continuousLaserState ? this._continuousLaserState.elapsedFrames : 'N/A'}`);
-        if ((irradiationFx || blazingBeamFxForLaser) && !this._continuousLaserFiring) {
-            this._continuousLaserFiring = true;
-            const { interval: tickInterval, frames: totalDuration } = continuousBeamTiming(recipe);
-            if (CONFIG.debug) console.log(`[LASER_FIRE] 状态机启动: tickInterval=${tickInterval} totalDuration=${totalDuration}帧`);
-            this._continuousLaserState = {
-                startX, startY, vel, recipe,
-                tickFrames: 0,
-                tickInterval,
-                totalDuration,
-                elapsedFrames: 0,
-                shotId,
-                lastHitEnemy: null,
-                activeBeams: []
-            };
-        }
+        // [v12.0] 高连射持续脉冲应用防爆单脉冲缩放（extraShots <= 2 时为 1.0）
+        const pulseScale = (isContinuousMode && contState && contState.perPulseDamageScale < 1)
+            ? contState.perPulseDamageScale
+            : 1.0;
+        const effectiveRecipe = pulseScale < 1
+            ? { ...recipe, damage: Math.max(1, (Number(recipe.damage) || 1) * pulseScale) }
+            : recipe;
 
         // --- 1. 参数计算 ---
         this.isVisualEffectActive = true;
@@ -5219,18 +5440,20 @@ export const combat_system = {
         // [粗细] 基础 3px + 每层激光 4px + 爆破加成 (决定光线视觉宽度)
         const mainWidth = getLaserBeamWidth(recipe);
 
-        // [颜色] 优先级：爆破 > 元素 > 默认蓝
-        let color = '#0ea5e9';
-        if (recipe.pyro > 0) color = '#f97316';
-        else if (recipe.cryo > 0) color = '#06b6d4';
-        else if (recipe.lightning > 0) color = '#d8b4fe';
-        else if (recipe.explosive) color = '#ef4444';
+        // [颜色] 优先级：元素 > 爆破 > 默认青蓝
+        let color = '#38bdf8';
+        if (effectiveRecipe.pyro > 0) color = '#f97316';
+        else if (effectiveRecipe.cryo > 0) color = '#06b6d4';
+        else if (effectiveRecipe.lightning > 0) color = '#d8b4fe';
+        else if (effectiveRecipe.venom > 0) color = '#4ade80';
+        else if (effectiveRecipe.explosive) color = '#ef4444';
 
         // --- 2. 队列式射线处理（主射线 + 折射链）---
         // 已命中敌人集合：整条折射链共享，防止同一敌人被重复折射
         const hitEnemiesSet = new Set();
+        const impactPoints = [];
         // 最大折射总次数限制（防止极端情况导致性能问题）
-        const maxRefractionTotal = CONFIG.gameplay.laserRefractionMaxTotal || 50;
+        const maxRefractionTotal = CONFIG.gameplay.laserRefractionMaxTotal || 14;
         let refractionCount = 0;
 
         // 所有射线的路径点集合，用于批量绘制
@@ -5240,15 +5463,19 @@ export const combat_system = {
         // 初始化任务队列：主射线
         const laserQueue = [{
             startPos: new Vec2(startX, startY),
-            dir: vel.norm(),
+            dir: velVec.norm(),
             remainLen: maxLen,
-            recipe: recipe,
-            bouncesLeft: recipe.bounce || 0,
+            recipe: effectiveRecipe,
+            bouncesLeft: effectiveRecipe.bounce || 0,
             width: mainWidth,
             isMain: true,
             refractionDepth: 0   // 主射线深度为 0
         }];
 
+        // [v12.0] 绑定当前激光 shotId 上下文，确保单发与持续高频脉冲伤害均准确归入 shotDamageMap
+        const prevActiveLaserShotId = this._activeLaserShotId;
+        this._activeLaserShotId = shotId;
+        try {
         while (laserQueue.length > 0) {
             const task = laserQueue.shift();
             let { startPos, dir, remainLen, recipe: taskRecipe, bouncesLeft, width, isMain, refractionDepth = 0 } = task;
@@ -5269,14 +5496,7 @@ export const combat_system = {
                 const nextPos = currPos.add(currDir.mult(segmentLen));
 
                 // C. 伤害路径上的普通敌人，并尝试触发折射
-                // [动画与伤害同步] 照射持续模式下，只有首次发射和 tick 触发时才计算伤害。
-                // burstQueue 额外连射（delay=20/40/60）时 _continuousLaserFiring=true 且 isTickFire=false，跳过伤害。
-                const skipDmg = this._continuousLaserFiring && !isTickFire
-                    && this._continuousLaserState && this._continuousLaserState.elapsedFrames > 0;
-                // [DEBUG-LASER] 照射模式下每次射线段打印 skipDmg
-                if (this._continuousLaserFiring) {
-                    if (CONFIG.debug) console.log(`[LASER_FIRE] 射线段 skipDmg=${skipDmg} isTickFire=${isTickFire} elapsedFrames=${this._continuousLaserState ? this._continuousLaserState.elapsedFrames : 'N/A'}`);
-                }
+                const skipDmg = false;
                 if (refractionCount < maxRefractionTotal) {
                     const penetrationResult = this.combat_laser_processPenetration(
                         currPos, nextPos, taskRecipe,
@@ -5313,24 +5533,28 @@ export const combat_system = {
                     if (bouncesLeft <= 0) {
                         // 反弹次数耗尽，光线终止
                         this.spawn_createParticle(nextPos.x, nextPos.y, color, 'spark');
+                        impactPoints.push({ x: nextPos.x, y: nextPos.y, color });
                         break;
                     }
                     bouncesLeft--;
 
                     if (hitResult.hitType === 'wall') {
-                        if (showEffects) audio.playHit('bounce');
+                        if (playGlobalAudio) audio.playHit('bounce');
                         this.spawn_createParticle(nextPos.x, nextPos.y, color, 'spark');
+                        impactPoints.push({ x: nextPos.x, y: nextPos.y, color });
                     } else if (hitResult.hitType === 'shield') {
-                        if (showEffects) audio.playHit('bounce');
+                        if (playGlobalAudio) audio.playHit('bounce');
                         this.spawn_createParticle(nextPos.x, nextPos.y, '#3b82f6', 'spark');
+                        impactPoints.push({ x: nextPos.x, y: nextPos.y, color: '#3b82f6' });
                     } else if (hitResult.hitType === 'prism') {
                         // The incoming segment already settled damage on this reflecting surface.
-                        if (showEffects) audio.playHit('bounce');
+                        if (playGlobalAudio) audio.playHit('bounce');
                         // 折光七色粒子
                         const prismCols = ['#ef4444', '#22c55e', '#3b82f6', '#a855f7', '#facc15'];
                         for (let i = 0; i < 4; i++) {
                             this.spawn_createParticle(nextPos.x, nextPos.y, prismCols[Math.floor(random() * prismCols.length)], 'spark');
                         }
+                        impactPoints.push({ x: nextPos.x, y: nextPos.y, color: '#fde047' });
                     }
 
                     // 镜面反射方向
@@ -5345,21 +5569,29 @@ export const combat_system = {
             // 收集本条射线的绘制信息
             beamsToRender.push({ points, width, isMain });
         }
+        } finally {
+            this._activeLaserShotId = prevActiveLaserShotId;
+        }
+
+        // [v12.0] 持续照射命中点溅射烧灼火花（同步给状态机，在脉冲间隙也保持灼烧火花）
+        for (const enemy of hitEnemiesSet) {
+            if (!enemy?.pos) continue;
+            impactPoints.push({ x: enemy.pos.x, y: enemy.pos.y, color });
+            if (isContinuousMode && showEffects) {
+                this.spawn_createParticle(enemy.pos.x, enemy.pos.y, '#ffffff', 'spark');
+                this.spawn_createParticle(enemy.pos.x, enemy.pos.y, color, 'spark');
+            }
+        }
+        if (isContinuousMode && contState && impactPoints.length > 0) {
+            contState.lastImpactPoints.push(...impactPoints.slice(0, 6));
+            if (contState.lastImpactPoints.length > 10) {
+                contState.lastImpactPoints.length = 10;
+            }
+        }
 
         // --- 3. 生成视觉与音效 ---
         // 绘制所有射线（主射线 + 折射链）
         // @section:laser_visual_beam - 激光光束视觉渲染
-        // [持续照射] 持续模式下创建 isContinuous=true 的 LaserBeam，不自动衰减，
-        // 由状态机在 tick 切换或结束时统一调用 startFadeOut()，确保动画与伤害同步。
-        const isContinuousMode = !!this._continuousLaserFiring;
-        // [修复] 只有首次发射（elapsedFrames=0 且非 isTickFire）或 tick 触发时，才更新 activeBeams
-        // burstQueue 额外连射（delay=20/40/60）时 _continuousLaserFiring=true 但不应覆盖 activeBeams，
-        // 否则旧 beams 永远不会被 startFadeOut，导致激光动画残留不消失。
-        const shouldUpdateActiveBeams = isContinuousMode && (
-            isTickFire ||
-            !this._continuousLaserState ||
-            this._continuousLaserState.elapsedFrames === 0
-        );
         const newBeams = [];
         for (const beam of beamsToRender) {
             // 折射光线颜色略微偏绿（混入 bounce 属性的绿色），主射线保持原色
@@ -5369,33 +5601,36 @@ export const combat_system = {
                 continue;
             }
             const laserBeam = new LaserBeam(beam.points, beam.width, beamColor, isContinuousMode);
+            // 扩展实例属性（不改 src/entities.js），供持续高频照射脉动核心宽度
+            laserBeam._baseInitialWidth = beam.width;
+            laserBeam._isContinuousMulticast = isContinuousMode;
             const pushed = this.spawn_pushParticleWithLimit(laserBeam);
-            // [修复] 只有成功加入粒子池的 beam 才注册到 newBeams，避免粒子池满时注册无效引用
             if (isContinuousMode && pushed) newBeams.push(laserBeam);
         }
-        // [持续照射] 将新建的 beams 注册到状态机：
-        //   - 首次发射 / tick 触发：替换 activeBeams（旧引用已在 update 中被 startFadeOut，无需保留）
-        //   - burstQueue 额外连射（delay=20/40/60）：追加到 activeBeams，
-        //     否则这些 isContinuous=true 的 beam 永远不会被 startFadeOut（decay=0），
-        //     导致照射词条 + 多重连射时激光残留在屏幕上不消失。
-        if (isContinuousMode && this._continuousLaserState) {
-            if (shouldUpdateActiveBeams) {
-                this._continuousLaserState.activeBeams = newBeams;
-            } else if (newBeams.length > 0) {
-                this._continuousLaserState.activeBeams.push(...newBeams);
+        if (isContinuousMode && contState && newBeams.length > 0) {
+            if (startedContinuousNow) {
+                contState.activeBeams = newBeams;
+            } else {
+                contState.activeBeams.push(...newBeams);
             }
         }
 
-        // @section:laser_audio - 激光束发射音效（sawtooth，频率随宽度反比：越粗越低沉，100~800Hz）
-        if (showEffects) audio.playTone(Math.max(100, 800 - mainWidth * 20), 'sawtooth', 0.15, 0.2 + mainWidth * 0.01);
-        // [照射词条] 持续照射模式下，isVisualEffectActive 由状态机维持，不在此清除
-        // [修复] 非持续模式改用帧计数淡出，避免 setTimeout 在回合切换后仍然执行
-        if (!this._continuousLaserFiring) {
-            this._laserFadeOutFrames = 36; // 600ms ≈ 36帧
+        // @section:laser_audio - 激光束发射音效（首帧厚重起束 + 持续高频脉冲滋滋声）
+        if (playGlobalAudio) {
+            if (isTickFire) {
+                const tickPitch = Math.max(180, 960 - mainWidth * 16 + ((contState?.pulsesFired || 1) * 32));
+                audio.playTone(tickPitch, 'triangle', 0.045, 0.085);
+            } else {
+                audio.playTone(Math.max(100, 800 - mainWidth * 20), 'sawtooth', 0.14, 0.18 + mainWidth * 0.008);
+            }
+        }
+        // 非持续单发模式使用紧凑帧计数淡出
+        if (!isContinuousMode) {
+            this._laserFadeOutFrames = 18; // ~300ms 紧凑收束
         }
 
-        // [统计] 激光发射完成，增加销毁计数以触发统计保存
-        if (shotId !== null && this.shotDamageMap.has(shotId)) {
+        // [统计] 非持续单发模式即时结算；持续模式留待 combat_continuousLaser_update 结束时统一冲刷
+        if (!isContinuousMode && shotId !== null && this.shotDamageMap?.has(shotId)) {
             const shotStats = this.shotDamageMap.get(shotId);
             shotStats.destroyedCount++;
             if (shotStats.destroyedCount >= shotStats.projectileCount && shotStats.total > 0) {
@@ -5573,9 +5808,10 @@ export const combat_system = {
     },
 
     combat_continuousLaser_update(timeScale = 1) {
+        const ts = Number.isFinite(timeScale) ? Math.max(0, timeScale) : 1;
         // [修复] 处理激光淡出等待帧计数（替代 setTimeout，避免回合切换后异步清理失效）
         if (this._laserFadeOutFrames > 0) {
-            this._laserFadeOutFrames -= timeScale;
+            this._laserFadeOutFrames -= ts;
             if (this._laserFadeOutFrames <= 0) {
                 this._laserFadeOutFrames = 0;
                 this.isVisualEffectActive = false;
@@ -5584,46 +5820,105 @@ export const combat_system = {
         if (!this._continuousLaserFiring || !this._continuousLaserState) return;
 
         const state = this._continuousLaserState;
-        state.elapsedFrames += timeScale;
-        state.tickFrames += timeScale;
+        const emitters = (Array.isArray(state.emitters) && state.emitters.length > 0)
+            ? state.emitters
+            : [{ startX: state.startX, startY: state.startY, vel: state.vel, recipe: state.recipe }];
+        const totalHits = Math.max(1, Number(state.totalHits) || 1);
+        const tickInterval = Math.max(1.5, Number(state.tickInterval) || 4.5);
+
+        state.elapsedFrames += ts;
+        state.tickFrames += ts;
+        state.pulseFlash = Math.max(0, (state.pulseFlash || 0) - 0.24 * ts);
 
         // 维持 isVisualEffectActive 为 true（阻止回合结束判定）
         this.isVisualEffectActive = true;
 
-        // [DEBUG-LASER] 每5帧打印一次状态机状态
-        if (Math.round(state.elapsedFrames) % 5 === 0) {
-            if (CONFIG.debug) console.log(`[LASER_UPDATE] elapsedFrames=${state.elapsedFrames.toFixed(1)} tickFrames=${state.tickFrames.toFixed(1)} totalDuration=${state.totalDuration} tickInterval=${state.tickInterval}`);
+        const fireNextPulse = () => {
+            state.pulsesFired = (state.pulsesFired || 1) + 1;
+            state.pulseFlash = 1.0;
+            state.lastImpactPoints = [];
+            if (Array.isArray(state.activeBeams)) {
+                state.activeBeams.forEach(b => {
+                    b.decay = 0.28;
+                    if (typeof b.startFadeOut === 'function') b.startFadeOut();
+                    b.decay = 0.28;
+                });
+            }
+            state.activeBeams = [];
+            for (const em of emitters) {
+                this.combat_laser_fire(em.startX, em.startY, em.vel, em.recipe, state.shotId, true);
+            }
+        };
+
+        // 1. 高频脉冲结算：while 循环保证高倍速（2x/3x）下不丢任何一次脉冲伤害
+        while ((state.pulsesFired || 1) < totalHits && state.tickFrames >= tickInterval) {
+            state.tickFrames -= tickInterval;
+            fireNextPulse();
         }
 
-        // 持续时间结束，清理状态
-        if (state.elapsedFrames >= state.totalDuration) {
-            if (CONFIG.debug) console.log(`[LASER_UPDATE] 状态机结束: elapsedFrames=${state.elapsedFrames.toFixed(1)} >= totalDuration=${state.totalDuration}`);
-            // [动画同步] 先触发当前所有持续激光淡出，再清理状态
-            if (state.activeBeams) {
-                state.activeBeams.forEach(b => b.startFadeOut());
+        // 2. 持续照射期间：光束核心高频脉动增亮 + 命中点持续溅射火花
+        if (Array.isArray(state.activeBeams) && state.activeBeams.length > 0) {
+            const pulseWave = 0.88 + 0.30 * Math.abs(Math.sin(state.elapsedFrames * 0.85)) + (state.pulseFlash || 0) * 0.42;
+            const pulseLife = Math.min(1.0, 0.86 + (state.pulseFlash || 0) * 0.14);
+            for (const b of state.activeBeams) {
+                if (!b || b.life <= 0) continue;
+                const baseW = b._baseInitialWidth || b.initialWidth || b.width || 6;
+                b.initialWidth = baseW * pulseWave;
+                b.life = pulseLife;
             }
+        }
+        if (!this.suppressCombatEffects && Array.isArray(state.lastImpactPoints) && state.lastImpactPoints.length > 0) {
+            state.sparkCooldown = (state.sparkCooldown || 0) - ts;
+            if (state.sparkCooldown <= 0) {
+                state.sparkCooldown = 2.0;
+                const random = this.combatRandom || Math.random;
+                const count = Math.min(2, state.lastImpactPoints.length);
+                for (let k = 0; k < count; k++) {
+                    const pt = state.lastImpactPoints[Math.floor(random() * state.lastImpactPoints.length)];
+                    if (pt && typeof this.spawn_createParticle === 'function') {
+                        this.spawn_createParticle(
+                            pt.x + (random() - 0.5) * 10,
+                            pt.y + (random() - 0.5) * 10,
+                            k === 0 ? '#ffffff' : (pt.color || '#38bdf8'),
+                            'spark'
+                        );
+                    }
+                }
+            }
+        }
+
+        // 3. 持续时间结束：补齐任何未触发脉冲（确保精确 1 + extraShots 次）→ 干脆淡出 → 冲刷伤害统计
+        if (state.elapsedFrames >= state.totalDuration) {
+            while ((state.pulsesFired || 1) < totalHits) {
+                fireNextPulse();
+            }
+            if (Array.isArray(state.activeBeams)) {
+                state.activeBeams.forEach(b => {
+                    if (typeof b.startFadeOut === 'function') b.startFadeOut();
+                    b.decay = 0.14;
+                });
+            }
+            const finishedShotId = state.shotId;
+            const hadReserved = !!state.hasReservedShotStat;
             this._continuousLaserFiring = false;
             this._continuousLaserState = null;
             // 重置所有敌人的照射叠加层数
-            this.enemies.forEach(e => { if (e._irradiationStacks) e._irradiationStacks = 0; });
-            // [修复] 使用帧计数淡出等待，避免 setTimeout 在回合切换后仍然执行导致 isVisualEffectActive 永远不清除
-            // 600ms ≈ 36帧（60fps），用 _laserFadeOutFrames 倒计时代替 setTimeout
-            this._laserFadeOutFrames = 36;
-            return;
-        }
-
-        // 每 tickInterval 帧重新计算一次激光（伤害 + 视觉）
-        if (state.tickFrames >= state.tickInterval) {
-            if (CONFIG.debug) console.log(`[LASER_UPDATE] tick触发! elapsedFrames=${state.elapsedFrames.toFixed(1)} tickFrames=${state.tickFrames.toFixed(1)}`);
-            state.tickFrames = 0;
-            // [动画同步] tick 切换前，先触发旧 beams 淡出，再创建新 beams
-            // 新一轮激光的视觉与伤害同时产生，旧一轮开始淡出——动画与伤害严格同步。
-            if (state.activeBeams) {
-                state.activeBeams.forEach(b => b.startFadeOut());
+            (this.enemies || []).forEach(e => { if (e && e._irradiationStacks) e._irradiationStacks = 0; });
+            // 统一冲刷本次持续激光的整发伤害统计
+            if (hadReserved && finishedShotId !== null && this.shotDamageMap?.has(finishedShotId)) {
+                const shotStats = this.shotDamageMap.get(finishedShotId);
+                shotStats.destroyedCount++;
+                if (shotStats.destroyedCount >= shotStats.projectileCount && shotStats.total > 0) {
+                    this.shotDamageHistory.push({
+                        total: shotStats.total,
+                        byAttr: { ...shotStats.byAttr }
+                    });
+                    if (this.shotDamageHistory.length > 10) this.shotDamageHistory.shift();
+                    this.ui_updateDamageStats?.();
+                    this.shotDamageMap.delete(finishedShotId);
+                }
             }
-            // 重新执行激光射线计算（_continuousLaserFiring 已为 true，不会再次启动状态机）
-            // isTickFire=true 确保伤害计算正常执行，不会被 skipDmg 逻辑跳过。
-            this.combat_laser_fire(state.startX, state.startY, state.vel, state.recipe, state.shotId, true);
+            this._laserFadeOutFrames = 10; // ~165ms 干脆收尾
         }
     },
 

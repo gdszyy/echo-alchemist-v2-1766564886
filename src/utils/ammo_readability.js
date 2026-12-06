@@ -1,13 +1,56 @@
 import { CONFIG } from '../config.js';
 
 const SIGNAL_KEYS = [
-    'damage', 'multicast',
     'pyro', 'cryo', 'lightning', 'laser', 'pierce', 'bounce', 'scatter',
     'wind', 'flying_sword', 'resonance', 'venom', 'overcharge', 'echo'
 ];
 
+export const MULTICAST_RULE_EXPLAINER = '普通单发不算连射（连射=0）；通过钉盘连射槽、充能满格或倍率熔炉获得的每 +1 层连射额外追加 1 发（总发数 = 1 + 连射层数）。';
+
 function _num(value) {
+    if (typeof value === 'boolean') return 0;
     return Number.isFinite(Number(value)) ? Number(value) : 0;
+}
+
+/**
+ * 判断配方是否为强制单发（风弹 / 飞剑不受连射倍增）
+ */
+export function isSingleShotLockedRecipe(recipe) {
+    return !!(recipe?.wind || recipe?._replaceWithSonSword || recipe?.type === 'flying_sword');
+}
+
+/**
+ * Ver 12.0 权威连射语义：
+ * 返回额外连射次数 = Math.max(0, totalShots - 1)。
+ * 普通单发子弹（总发射 1 次）严格返回 0；布尔脏值绝不当作 1 层连射。
+ */
+export function getExtraMulticast(recipe, { respectSingleLock = false } = {}) {
+    if (!recipe || typeof recipe !== 'object') return 0;
+    if (respectSingleLock && isSingleShotLockedRecipe(recipe)) return 0;
+    const val = _num(recipe.multicast);
+    return val > 0 ? Math.floor(val) : 0;
+}
+
+/**
+ * 返回本次实际发射总发数：普通单发返回 1，连射+N 返回 1 + N。
+ */
+export function getTotalShotCount(recipe) {
+    if (isSingleShotLockedRecipe(recipe)) return 1;
+    return 1 + getExtraMulticast(recipe, { respectSingleLock: true });
+}
+
+/**
+ * 格式化连射标签：单发（multicast === 0）严格返回空串 ''，绝不显示「连射 1 / ×1」。
+ * @param {object} recipe
+ * @param {'short'|'full'|'verbose'} [style='short']
+ */
+export function formatMulticastBadge(recipe, style = 'short') {
+    const extra = getExtraMulticast(recipe, { respectSingleLock: true });
+    if (extra <= 0) return '';
+    const total = 1 + extra;
+    if (style === 'full') return `连射+${extra} (${total}连发)`;
+    if (style === 'verbose') return `连射+${extra} · 共${total}发`;
+    return `×${total}`;
 }
 
 function _displayFor(key) {
@@ -58,7 +101,7 @@ export function getAmmoSignalEntries(recipe) {
 export function getAmmoAppearance(recipe, entries) {
     const cfg = recipe || {};
     let primary, secondary, first = 0, second = 0;
-    let layers = Math.max(0, _num(cfg.multicast));
+    let layers = getExtraMulticast(cfg);
     if (entries) {
         primary = entries[0]?.key;
         secondary = entries[1]?.key;
@@ -97,7 +140,12 @@ export function getAmmoAppearance(recipe, entries) {
 export function getAmmoReadabilityProfile(recipe) {
     const entries = getAmmoSignalEntries(recipe);
     const damage = Math.max(0, _num(recipe && recipe.damage));
-    const multicast = Math.max(0, _num(recipe && recipe.multicast));
+    const single = isSingleShotLockedRecipe(recipe);
+    // Ver 12.0 权威语义：multicast 严格表示额外连射次数 = Math.max(0, totalShots - 1)
+    const multicast = getExtraMulticast(recipe, { respectSingleLock: false });
+    const effectiveMulticast = single ? 0 : multicast;
+    const multicastCount = getTotalShotCount(recipe);
+    const multicastBadge = formatMulticastBadge(recipe, 'full');
     const scatter = Math.max(0, _num(recipe && recipe.scatter));
     const pierce = Math.max(0, _num(recipe && recipe.pierce));
     const bounce = Math.max(0, _num(recipe && recipe.bounce));
@@ -123,8 +171,6 @@ export function getAmmoReadabilityProfile(recipe) {
         color: _displayFor('damage').color || '#a855f7',
     };
 
-    const single = recipe?.wind || recipe?._replaceWithSonSword || recipe?.type === 'flying_sword';
-    const multicastCount = single ? 1 : 1 + Math.floor(multicast);
     const scatterPelletCount = single ? 1 : 1 + Math.ceil(scatter / 2);
     const barrelCount = Math.min(6, multicastCount);
     const loadCount = _clamp(Math.ceil((totalStacks + Math.max(0, damage - 2)) / 4), 1, 6);
@@ -133,7 +179,7 @@ export function getAmmoReadabilityProfile(recipe) {
     const directSummary = [
         attributeSummary || `⚔${damage}`,
         scatter > 0 ? `散${scatterPelletCount}` : '',
-        multicast > 0 ? `x${multicastCount}` : '',
+        effectiveMulticast > 0 ? `×${multicastCount}` : '',
     ].filter(Boolean).join(' ');
 
     return {
@@ -147,7 +193,9 @@ export function getAmmoReadabilityProfile(recipe) {
         barrelCount,
         loadCount,
         multicast,
+        effectiveMulticast,
         multicastCount,
+        multicastBadge,
         scatter,
         scatterPelletCount,
         summary: `${shapeLabel} · ${directSummary}`,

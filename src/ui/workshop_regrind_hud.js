@@ -6,6 +6,13 @@ import { workshopMarbleDisplay, workshopSourceLabel } from '../workshop_flow.js'
 import { workshopSettlementStage } from './workshop_presentation.js';
 import { getAmmoFusionContext } from '../ammo_fusion.js';
 import { openAmmoFusion } from './ammo_fusion.js';
+import {
+    DISCLOSURE_KEYS,
+    shouldShowPinboardEdit,
+    shouldShowPlinkoFusion,
+    shouldShowRuneInfusion,
+    triggerFeatureTip,
+} from './progressive_disclosure.js';
 
 const LABELS = { heavy: '增幅钉', volley: '连射槽' };
 const MARBLE_NUMBERS = ['①', '②', '③'];
@@ -16,9 +23,9 @@ function safe(value) {
         .replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#039;');
 }
 
-function button(action, label, { primary = false, value, pressed, disabled = false } = {}) {
+function button(action, label, { primary = false, highlight = false, value, pressed, disabled = false } = {}) {
     const name = ['launch', 'edit', 'defer', 'emplace'].includes(action) ? action : `regrind-${action}`;
-    return `<button type="button" aria-label="${safe(label)}" class="workshop-action${primary ? ' workshop-action-primary' : ''}" data-workshop-action="${name}"${value == null ? '' : ` data-value="${safe(value)}"`}${pressed == null ? '' : ` aria-pressed="${pressed}"`}${disabled ? ' disabled' : ''}>${safe(label)}</button>`;
+    return `<button type="button" aria-label="${safe(label)}" class="workshop-action${primary ? ' workshop-action-primary' : ''}${highlight ? ' v12-disclosed-highlight' : ''}" data-workshop-action="${name}"${value == null ? '' : ` data-value="${safe(value)}"`}${pressed == null ? '' : ` aria-pressed="${pressed}"`}${disabled ? ' disabled' : ''}>${safe(label)}</button>`;
 }
 
 function formatShot(game, ammo, index) {
@@ -69,9 +76,16 @@ function getReadyContent(game, state) {
     const n = state.marbleTypes.length;
     const reveal = game.pinboardReveal;
     const skipInitial = reveal?.active && reveal.kind === 'initial';
+    const showEdit = !state.regrind && shouldShowPinboardEdit(game);
+    const showRune = !state.regrind && shouldShowRuneInfusion(game);
+    if (showEdit) {
+        triggerFeatureTip(game, DISCLOSURE_KEYS.PINBOARD_EDIT);
+        if (showRune) triggerFeatureTip(game, DISCLOSURE_KEYS.RUNE_INFUSION);
+    }
+    const editLabel = showRune ? '编辑钉板 · 符文' : '编辑钉板';
     return `<div class="workshop-main">${guidance}<div class="workshop-marbles">${materials}</div></div>
         <div class="workshop-actions">${button(skipInitial ? 'skip-launch' : 'launch', skipInitial ? `跳过并投下 ${n} 枚` : reveal?.active ? '先看完或跳过扫光' : `投下 ${n} 枚`, { primary: true, disabled: !!reveal?.active && !skipInitial })}
-        ${state.regrind ? button('cancel', '返回') : button('edit', '编辑钉板')}
+        ${state.regrind ? button('cancel', '返回') : (showEdit ? button('edit', editLabel, { highlight: true }) : '')}
         ${state.regrind ? '' : button('shop', '钉盘商店', { disabled: false })}
         ${!state.regrind && state.deferAllowed ? button('defer', '存好并继续') : ''}</div>`;
 }
@@ -135,7 +149,10 @@ function getSettlementContent(game, state) {
 
 function fusionEntry(game) {
     const context = getAmmoFusionContext(game);
-    return context && !context.reason ? button('fusion', '合成子弹') : '';
+    const canFuse = !!(context && !context.reason);
+    if (!shouldShowPlinkoFusion(game, { canFuse })) return '';
+    triggerFeatureTip(game, DISCLOSURE_KEYS.PLINKO_FUSION);
+    return button('fusion', '合成子弹', { highlight: true });
 }
 
 function getProgressiveSettlement(game, state) {

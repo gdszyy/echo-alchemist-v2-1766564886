@@ -1,7 +1,7 @@
 # src/config.js 函数索引
 
-> code-indexer 2.3.0 | 总行数: 2973 | 函数数: 3 | 语言: javascript
-> Source SHA256: `8274524195d0713215e1ded774a5ed6de5fc4c153e26adc2adfd18c7c3e68f68`
+> code-indexer 2.3.0 | 总行数: 3144 | 函数数: 3 | 语言: javascript
+> Source SHA256: `7100659321eef5659ac27a7f093008d5788c405857728a26ef835ab86ffebb9e`
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 ## 函数列表

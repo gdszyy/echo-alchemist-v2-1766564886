@@ -16,6 +16,12 @@ import { closeAmmoFusion } from './ammo_fusion.js';
 import { rollRelicGatedMarbles, openGachaDrawCeremony } from './gacha_ceremony.js';
 import { openBulletShowcaseCeremony } from './bullet_showcase.js';
 import {
+    DISCLOSURE_KEYS,
+    shouldShowPinboardEdit,
+    shouldShowRuneInfusion,
+    triggerFeatureTip,
+} from './progressive_disclosure.js';
+import {
     WORKSHOP_MARBLE_COUNT,
     workshopBuildActiveState,
     workshopCanDeferBoundary,
@@ -88,6 +94,8 @@ export const workshop_system = {
         this._workshopLaunchInFlight = false;
         this.isWorkshopAiming = false;
         this._workshopLastBoundaryKey = null;
+        this.roundAssimilationCount = 0;
+        this.runAssimilationCount = 0;
         this.workshop_hideHud();
         if (typeof this.ui_hideModuleEditorEntry === 'function') this.ui_hideModuleEditorEntry();
     },
@@ -198,7 +206,7 @@ export const workshop_system = {
             const definitions = pack.marbleTypes.map(type => new MarbleDefinition(type));
             this.ammoQueue = definitions.map(marble => {
                 const collected = Array.isArray(marble.collected) ? marble.collected : [];
-                return this.calc_compileCollectionToRecipe(marble, collected, false);
+                return this.calc_compileCollectionToRecipe(marble, collected, 0);
             });
             this.workshopState = null;
             this._marblePackGrindActive = false;
@@ -734,14 +742,20 @@ export const workshop_system = {
                 <p>准备页显示本包原料；投下后按实际碰钉结算。成品页按投放顺序列出配方基础值、预计出膛值与出射发数，不以原料外观代替结算结果。</p>
             </details>`;
 
+        const showPinboardEdit = shouldShowPinboardEdit(this);
+        const showRuneInfusion = shouldShowRuneInfusion(this);
         let hint = `<div class="workshop-context">
             <span><b>落点</b>${escapeHtml(launchLabel)} · 点盘移动</span>
             <span><b>投下</b>消耗本包 ${state.marbleTypes.length} 枚</span>
         </div>`;
         let actions = `
             <button type="button" class="workshop-action workshop-action-primary" data-workshop-action="launch" aria-label="投下 ${state.marbleTypes.length} 枚弹珠">投下 ${state.marbleTypes.length} 枚</button>
-            <button type="button" class="workshop-action" data-workshop-action="edit">编辑钉板</button>
+            ${showPinboardEdit ? `<button type="button" class="workshop-action v12-disclosed-highlight" data-workshop-action="edit">编辑钉板</button>` : ''}
             <button type="button" class="workshop-action" data-workshop-action="regrind-shop">钉盘商店</button>`;
+        if (status === 'ready' && showPinboardEdit) {
+            triggerFeatureTip(this, DISCLOSURE_KEYS.PINBOARD_EDIT);
+            if (showRuneInfusion) triggerFeatureTip(this, DISCLOSURE_KEYS.RUNE_INFUSION);
+        }
         if ((state.deferAllowed || state.boundaryChoice) && state.chargedRecipes.length > 0) {
             actions += `<button type="button" class="workshop-action" data-workshop-action="defer">存好并继续</button>`;
         }

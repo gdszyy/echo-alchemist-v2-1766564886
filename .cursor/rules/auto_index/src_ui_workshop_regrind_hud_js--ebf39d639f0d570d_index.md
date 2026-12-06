@@ -1,7 +1,7 @@
 # src/ui/workshop_regrind_hud.js 函数索引
 
-> code-indexer 2.3.0 | 总行数: 476 | 函数数: 23 | 语言: javascript
-> Source SHA256: `a2af7a209136fde5b89d4b71d236c83af2e6fe2404cf1b61e88ac851e6b8f7a9`
+> code-indexer 2.3.0 | 总行数: 493 | 函数数: 23 | 语言: javascript
+> Source SHA256: `8649d6368f4c72992148ad0ea1e8d414c951dc34b448840154ee88726eda3900`
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 ## 函数列表
@@ -11,7 +11,7 @@
 | 模块 | 函数名 | 类型 | 签名 | 备注 |
 |------|--------|------|------|------|
 | `（未分组）` | safe | function | `safe(value)` |  |
-| `（未分组）` | button | function | `button(action, label, { primary = false, value, pressed, disabled = false } = {})` |  |
+| `（未分组）` | button | function | `button(action, label, { primary = false, highlight = false, value, pressed, disabled = false } = {})` |  |
 | `（未分组）` | formatShot | function | `formatShot(game, ammo, index)` |  |
 | `（未分组）` | shotMetric | function | `shotMetric(game, ammo, index)` |  |
 | `（未分组）` | workshopQueuedMetrics | function | `workshopQueuedMetrics(game, ammo)` |  |

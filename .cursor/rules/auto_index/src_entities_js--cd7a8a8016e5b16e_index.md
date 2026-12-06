@@ -1,10 +1,10 @@
 # src/entities.js 函数索引
 
-> code-indexer 2.3.0 | 总行数: 5524 | 函数数: 122 | 语言: javascript
-> Source SHA256: `37d853b9a7147a52e883423d7bc5ecb64baf917f2783bbef9a60dd8bca60b1c4`
+> code-indexer 2.3.0 | 总行数: 5637 | 函数数: 123 | 语言: javascript
+> Source SHA256: `c8fd72eaa13e4b6cb7f1693dfbb22641a453a1734b88d5b0f5074d3a724e4b2f`
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
-**巨型函数警告**: 本文件包含 4 个超过 200 行的函数。
+**巨型函数警告**: 本文件包含 5 个超过 200 行的函数。
 
 ## 模块导航 (@section)
 
@@ -12,8 +12,7 @@
 
 | 模块 | 职责 | 函数范围 | 函数数 | 定位锚点 |
 |------|------|----------|--------|----------|
-| `peg_shadow_and_transform` | 软阴影与碰撞旋转变换初始化 | `draw` → `handlePegInteraction` | 24 | `@section:peg_shadow_and_transform` |
-| `peg_audio_feedback` | 钉子属性触发音效路由（mutation→playMagic, upgrade→playPowerup, attribute→playMagic） | `update` → `searchForTarget` | 17 | `@section:peg_audio_feedback` |
+| `peg_shadow_and_transform` | 软阴影与碰撞旋转变换初始化 | `draw` → `searchForTarget` | 41 | `@section:peg_shadow_and_transform` |
 | `son_sword_state_machine` | 子剑状态机：冲刺/悬停/回收分支 | `update` → `endAiming` | 22 | `@section:son_sword_state_machine` |
 | `charge_shot_audio` | 玩家蓄力发射开始音效（高频 800Hz，区别于敌人预警 200Hz） | `canFire` → `checkPickup` | 18 | `@section:charge_shot_audio` |
 
@@ -64,6 +63,7 @@
 | `（未分组）` | calculateLight | method | `calculateLight(sourcePos, lightRadius)` |  |
 | `（未分组）` | hit | method | `hit(impactSpeed = 5)` |  |
 | `（未分组）` | drawBarrierPeg | method | `drawBarrierPeg(ctx, color, isLit)` |  |
+| `（未分组）` | drawAssimilationHalo | method | `drawAssimilationHalo(ctx, baseRadius)` |  |
 | `peg_shadow_and_transform` | draw | method | `draw(ctx, baseRadius, tilt = {x:0, y:0})` | ⚠️ 巨型函数，见下方内部节点 |
 | `peg_shadow_and_transform` | drawPegPlate | arrow | `drawPegPlate(radius)` |  |
 | `peg_shadow_and_transform` | drawSwordPeg | method | `drawSwordPeg(ctx, r, isLit)` |  |
@@ -87,24 +87,24 @@
 | `peg_shadow_and_transform` | _getPegTriggerKey | method | `_getPegTriggerKey(peg)` |  |
 | `peg_shadow_and_transform` | canScorePeg | method | `canScorePeg(peg)` |  |
 | `peg_shadow_and_transform` | markScoredPeg | method | `markScoredPeg(peg)` |  |
-| `peg_shadow_and_transform` | handlePegInteraction | method | `handlePegInteraction(peg, game)` |  |
-| `peg_audio_feedback` | update | method | `update(pegs, slots, width, height, timeScale, tilt = {x:0, y:0})` | ⚠️ 巨型函数，见下方内部节点 |
-| `peg_audio_feedback` | stopSound | method | `stopSound()` |  |
-| `peg_audio_feedback` | draw | method | `draw(ctx)` | ⚠️ 巨型函数，见下方内部节点 |
-| `peg_audio_feedback` | _drawBaseBall | method | `_drawBaseBall(ctx, r, cLight, cDark)` |  |
-| `peg_audio_feedback` | _drawHighlight | method | `_drawHighlight(ctx, r)` |  |
-| `peg_audio_feedback` | SwordQi | class | `SwordQi()` |  |
-| `peg_audio_feedback` | constructor | method | `constructor(x, y, velocity, width)` |  |
-| `peg_audio_feedback` | update | method | `update(timeScale, enemies, game)` |  |
-| `peg_audio_feedback` | draw | method | `draw(ctx)` |  |
-| `peg_audio_feedback` | SlashAnim | class | `SlashAnim()` |  |
-| `peg_audio_feedback` | constructor | method | `constructor(x, y, angle, scale=1, color='#0ea5e9')` |  |
-| `peg_audio_feedback` | update | method | `update(timeScale)` |  |
-| `peg_audio_feedback` | draw | method | `draw(ctx)` |  |
-| `peg_audio_feedback` | SonSword | class | `SonSword()` |  |
-| `peg_audio_feedback` | constructor | method | `constructor(x, y, mother, level, config, startDelay = 0, combatHost = null)` |  |
-| `peg_audio_feedback` | addTarget | method | `addTarget(enemy)` |  |
-| `peg_audio_feedback` | searchForTarget | method | `searchForTarget(enemies)` |  |
+| `peg_shadow_and_transform` | handlePegInteraction | method | `handlePegInteraction(peg, game)` | ⚠️ 巨型函数，见下方内部节点 |
+| `peg_shadow_and_transform` | update | method | `update(pegs, slots, width, height, timeScale, tilt = {x:0, y:0})` | ⚠️ 巨型函数，见下方内部节点 |
+| `peg_shadow_and_transform` | stopSound | method | `stopSound()` |  |
+| `peg_shadow_and_transform` | draw | method | `draw(ctx)` | ⚠️ 巨型函数，见下方内部节点 |
+| `peg_shadow_and_transform` | _drawBaseBall | method | `_drawBaseBall(ctx, r, cLight, cDark)` |  |
+| `peg_shadow_and_transform` | _drawHighlight | method | `_drawHighlight(ctx, r)` |  |
+| `peg_shadow_and_transform` | SwordQi | class | `SwordQi()` |  |
+| `peg_shadow_and_transform` | constructor | method | `constructor(x, y, velocity, width)` |  |
+| `peg_shadow_and_transform` | update | method | `update(timeScale, enemies, game)` |  |
+| `peg_shadow_and_transform` | draw | method | `draw(ctx)` |  |
+| `peg_shadow_and_transform` | SlashAnim | class | `SlashAnim()` |  |
+| `peg_shadow_and_transform` | constructor | method | `constructor(x, y, angle, scale=1, color='#0ea5e9')` |  |
+| `peg_shadow_and_transform` | update | method | `update(timeScale)` |  |
+| `peg_shadow_and_transform` | draw | method | `draw(ctx)` |  |
+| `peg_shadow_and_transform` | SonSword | class | `SonSword()` |  |
+| `peg_shadow_and_transform` | constructor | method | `constructor(x, y, mother, level, config, startDelay = 0, combatHost = null)` |  |
+| `peg_shadow_and_transform` | addTarget | method | `addTarget(enemy)` |  |
+| `peg_shadow_and_transform` | searchForTarget | method | `searchForTarget(enemies)` |  |
 | `son_sword_state_machine` | update | method | `update(timeScale, enemies, game)` | ⚠️ 巨型函数，见下方内部节点 |
 | `son_sword_state_machine` | recordTrail | method | `recordTrail()` |  |
 | `son_sword_state_machine` | handleHit | method | `handleHit(enemy, game)` |  |
@@ -155,6 +155,12 @@
 | `@section:peg_base_fill_and_glow` | 基础圆形填充与发光效果 |
 | `@section:peg_type_icons` | 各属性钉子专属图标绘制 |
 | `@section:peg_border_and_level_pip` | 钉子边框、等级指示器与光照反光 |
+
+### handlePegInteraction
+
+| 节点标记 | 说明 |
+|----------|------|
+| `@section:peg_audio_feedback` | 钉子属性触发音效路由（mutation→playMagic, upgrade→playPowerup, attribute→playMagic） |
 
 ### update
 

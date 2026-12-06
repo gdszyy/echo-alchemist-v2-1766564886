@@ -8,7 +8,12 @@
  * 外观只用像素组件（pixel_theme.css 的 .px-ammo-card 规则）与程序化图标。
  * @module pixel/dom_cards
  */
-import { getAmmoReadabilityProfile } from '../utils/ammo_readability.js';
+import {
+    getAmmoReadabilityProfile,
+    getExtraMulticast,
+    getTotalShotCount,
+    MULTICAST_RULE_EXPLAINER,
+} from '../utils/ammo_readability.js';
 import { ATTRIBUTE_STYLE } from './icons.js';
 import { attributeArt, marbleArt } from './art_registry.js';
 import { getAmmoTokenCanvas } from './ammo_token.js';
@@ -94,11 +99,15 @@ export function buildPixelAmmoCard({ recipe, selected, tier, mainAttrKey, onTogg
     head.appendChild(title);
     card.appendChild(head);
 
+    const extraMulticast = getExtraMulticast(recipe, { respectSingleLock: true });
+    const totalShots = getTotalShotCount(recipe);
     const dmg = el('div', 'px-ammo-card__dmg');
     const dmgBadge = el('span', 'px-ammo-card__dmg-val', `伤 ${p.damage}`);
     dmg.appendChild(dmgBadge);
-    if (p.multicastCount > 1) {
-        dmg.appendChild(el('span', 'px-ammo-card__mc', `连×${p.multicastCount}`));
+    if (extraMulticast > 0) {
+        const mcTag = el('span', 'px-ammo-card__mc', `连×${totalShots}`);
+        mcTag.title = `连射+${extraMulticast} (${totalShots}连发)：${MULTICAST_RULE_EXPLAINER}`;
+        dmg.appendChild(mcTag);
     }
     if ((recipe.scatter || 0) > 0) {
         dmg.appendChild(el('span', 'px-ammo-card__sc', `散${recipe.scatter}`));
@@ -107,7 +116,7 @@ export function buildPixelAmmoCard({ recipe, selected, tier, mainAttrKey, onTogg
 
     const list = el('div', 'px-ammo-card__attrs');
     const rows = p.entries
-        .filter((e) => e.key !== 'scatter')
+        .filter((e) => e.key !== 'scatter' && e.key !== 'damage' && e.key !== 'multicast')
         .map((e) => ({
             key: e.key,
             name: (ATTRIBUTE_STYLE[e.key] || {}).name || e.name,
@@ -116,7 +125,16 @@ export function buildPixelAmmoCard({ recipe, selected, tier, mainAttrKey, onTogg
     if (recipe.isMatryoshka) rows.push({ key: 'matryoshka', name: '套娃', value: '✓' });
     if (recipe.type === 'rainbow' || recipe._marbleType === 'rainbow') rows.push({ key: 'rainbow', name: '七彩', value: '✓' });
     if (!rows.length && !(recipe.scatter > 0)) {
-        list.appendChild(el('span', 'px-ammo-card__empty', '纯胚弹'));
+        if (extraMulticast > 0) {
+            const mcPill = el('span', 'px-ammo-card__attr');
+            mcPill.style.borderColor = `${M3_ATTR_COLOR.multicast}66`;
+            mcPill.style.color = M3_ATTR_COLOR.multicast;
+            mcPill.title = MULTICAST_RULE_EXPLAINER;
+            mcPill.appendChild(el('span', '', `连+${extraMulticast}(${totalShots}发)`));
+            list.appendChild(mcPill);
+        } else {
+            list.appendChild(el('span', 'px-ammo-card__empty', '纯胚弹'));
+        }
     } else {
         rows.slice(0, 6).forEach((r) => {
             const pill = el('span', 'px-ammo-card__attr');

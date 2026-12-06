@@ -1,10 +1,10 @@
 # src/ui/bullet_showcase.js 函数索引
 
-> code-indexer 2.3.0 | 总行数: 576 | 函数数: 10 | 语言: javascript
-> Source SHA256: `02bce1bf2f067e6ad0e0da5533df5fa6d675fe63733d0203a8a73040a54ebc0f`
+> code-indexer 2.3.0 | 总行数: 1108 | 函数数: 40 | 语言: javascript
+> Source SHA256: `f1e15c6edb26593ddc6ca9dc072b2a0f80de134a32290f3c39d4cf51424106da`
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
-**巨型函数警告**: 本文件包含 2 个超过 200 行的函数。
+**巨型函数警告**: 本文件包含 1 个超过 200 行的函数。
 
 ## 函数列表
 
@@ -12,23 +12,49 @@
 
 | 模块 | 函数名 | 类型 | 签名 | 备注 |
 |------|--------|------|------|------|
-| `（未分组）` | openBulletShowcaseCeremony | function | `openBulletShowcaseCeremony(game, recipes = [], { primaryActionLabel = '⚔️ 装填并出战', onPrimaryAction = null, onDismiss = null, } = {})` | ⚠️ 巨型函数，暂无内部节点 |
+| `（未分组）` | noop | arrow | `noop()` |  |
+| `（未分组）` | clonePlain | function | `clonePlain(value, fallback = {})` |  |
+| `（未分组）` | getExtraShots | function | `getExtraShots(recipe)` |  |
+| `（未分组）` | isLaserRecipe | function | `isLaserRecipe(recipe)` |  |
+| `（未分组）` | ShowcaseCombatSandbox | class | `ShowcaseCombatSandbox()` |  |
+| `（未分组）` | constructor | method | `constructor(game = null, { width = 375, height = 667 } = {})` |  |
+| `（未分组）` | _connectRealCombatEngine | method | `_connectRealCombatEngine()` |  |
+| `（未分组）` | turretX | method | `turretX()` |  |
+| `（未分组）` | turretY | method | `turretY()` |  |
+| `（未分组）` | isIdle | method | `isIdle()` |  |
+| `（未分组）` | sys_getCombatBounds | method | `sys_getCombatBounds()` |  |
+| `（未分组）` | resize | method | `resize(width, height)` |  |
+| `（未分组）` | _calcTargetHpForRecipe | method | `_calcTargetHpForRecipe(recipe)` |  |
+| `（未分组）` | _createCrystalTarget | method | `_createCrystalTarget(index, hp)` |  |
+| `（未分组）` | resetTargets | method | `resetTargets(recipe = null)` |  |
+| `（未分组）` | clearActiveVolley | method | `clearActiveVolley()` |  |
+| `（未分组）` | dispose | method | `dispose()` |  |
+| `（未分组）` | triggerScreenShake | method | `triggerScreenShake(amp = 4)` |  |
+| `（未分组）` | triggerScreenShakeAdvanced | method | `triggerScreenShakeAdvanced(amp = 2, durFrames = 8)` |  |
+| `（未分组）` | combat_recordDamage | method | `combat_recordDamage(amount, attrType = 'damage', sourceType = 'main', shotId = null)` |  |
+| `（未分组）` | combat_finalizeEnemyKill | method | `combat_finalizeEnemyKill(enemy)` |  |
+| `（未分组）` | spawn_pushParticleWithLimit | method | `spawn_pushParticleWithLimit(item)` |  |
+| `（未分组）` | spawn_createParticle | method | `spawn_createParticle(x, y, color = '#fde047', mode = 'spark')` |  |
+| `（未分组）` | spawn_createShockwave | method | `spawn_createShockwave(x, y, color = '#fbbf24', maxR = 46)` |  |
+| `（未分组）` | spawn_createImpactWave | method | `spawn_createImpactWave(x, y, color = '#ef4444', opts = {})` |  |
+| `（未分组）` | spawn_createImpactBlast | method | `spawn_createImpactBlast(x, y, color = '#fbbf24', opts = {})` |  |
+| `（未分组）` | spawn_createProjectileExplosion | method | `spawn_createProjectileExplosion(x, y, theme = {}, opts = {})` |  |
+| `（未分组）` | spawn_createExplosionHitGust | method | `spawn_createExplosionHitGust(target, originX, originY, opts = {})` |  |
+| `（未分组）` | spawn_createFloatingText | method | `spawn_createFloatingText(x, y, text, color = '#fef08a', fontSize = 14)` |  |
+| `（未分组）` | spawn_spawnBullet | method | `spawn_spawnBullet(x, y, vel, recipe, shotId = null, isLast = false)` |  |
+| `（未分组）` | createScatterRecipe | arrow | `createScatterRecipe(base, factor)` |  |
+| `（未分组）` | fireRecipe | method | `fireRecipe(recipe, targetIndex = null)` |  |
+| `（未分组）` | step | method | `step(timeScale = 1, rawDt = 1 / 60)` |  |
+| `（未分组）` | render | method | `render(ctx, ts, activeRecipe)` | ⚠️ 巨型函数，暂无内部节点 |
+| `（未分组）` | createShowcaseCombatSandbox | function | `createShowcaseCombatSandbox(game, options = {})` |  |
+| `（未分组）` | openBulletShowcaseCeremony | function | `openBulletShowcaseCeremony(game, recipes = [], { primaryActionLabel = '⚔️ 装填并出战', onPrimaryAction = null, onDismiss = null, } = {})` |  |
 | `（未分组）` | stopLeak | arrow | `stopLeak(e)` |  |
 | `（未分组）` | renderHud | arrow | `renderHud()` |  |
-| `（未分组）` | pills | arrow | `pills(m.traits || [])` |  |
-| `（未分组）` | spawnBurst | arrow | `spawnBurst(x, y, color, count = 10, power = 3.2)` |  |
-| `（未分组）` | a | arrow | `a(Math.PI * 2 * i)` |  |
-| `（未分组）` | s | arrow | `s(0.45 + Math.random() * 0.9)` |  |
-| `（未分组）` | fireVolley | arrow | `fireVolley(W, H)` |  |
 | `（未分组）` | closeAll | arrow | `closeAll(runPrimary)` |  |
-| `（未分组）` | draw | arrow | `draw(ts)` | ⚠️ 巨型函数，暂无内部节点 |
+| `（未分组）` | draw | arrow | `draw(ts)` |  |
 
 ## 巨型函数内部节点 (@section 标记)
 
-### openBulletShowcaseCeremony
-
-> **缺少 @section 标记**：建议补充内部导航节点。
-
-### draw
+### render
 
 > **缺少 @section 标记**：建议补充内部导航节点。

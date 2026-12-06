@@ -22,11 +22,405 @@ import { LightningBolt } from '../entities.js';
 import { audio } from '../audio.js';
 import { eventBus, EVENT_TYPES } from '../event_bus.js';
 
+// ─────────────────────────────────────────────────────────────────────────────
+// [v12.0] 防数值爆炸软上限、递减收益与慢动作严格门槛（纯计算工具，供实战与模拟器复用）
+// ─────────────────────────────────────────────────────────────────────────────
+
+function _readV12Funnel(override = null) {
+    return override || (CONFIG && CONFIG.balance && CONFIG.balance.v12Funnel) || {};
+}
+
+function _readSoftCaps(override = null) {
+    if (override) return override;
+    return _readV12Funnel().softCaps || {};
+}
+
+/**
+ * C¹ 连续对数软上限：value <= knee 时 100% 原值保留，超出部分按对数平滑递减。
+ */
+export function softCapLog(value, knee = 10, scale = 12) {
+    const v = Number(value);
+    if (!Number.isFinite(v) || v <= 0) return 0;
+    const k = Math.max(0, Number(knee) || 0);
+    const s = Math.max(0.0001, Number(scale) || 1);
+    if (v <= k) return v;
+    return k + s * Math.log1p((v - k) / s);
+}
+
+/**
+ * C¹ 连续双曲渐近软上限：value <= knee 时原值保留，超出部分渐近逼近 maxCap。
+ */
+export function softCapHyperbolic(value, knee = 0.6, maxCap = 1.5) {
+    const v = Number(value);
+    if (!Number.isFinite(v) || v <= 0) return 0;
+    const k = Math.max(0, Number(knee) || 0);
+    const cap = Math.max(k + 0.0001, Number(maxCap) || (k + 1));
+    if (v <= k) return v;
+    const excess = v - k;
+    const span = cap - k;
+    return k + span * (excess / (excess + span));
+}
+
+/**
+ * 计算应用 V12 伤害软上限后的单次基础伤害（<=12 原值，>12 平滑递减）
+ */
+export function calcEffectiveBaseDamage(rawDamage, softCapsOverride = null) {
+    const sc = _readSoftCaps(softCapsOverride).damage || {};
+    return softCapLog(rawDamage, sc.knee ?? 12, sc.scale ?? 16);
+}
+
+/**
+ * 计算弹射逐次衰减倍率（前 freeBounces 次 100%，之后每次按 decayPerBounce 递减，保底 minRetention）
+ */
+export function calcBounceDamageMultiplier(bouncesUsed = 0, bounceDecayReduction = 0, softCapsOverride = null) {
+    const used = Math.max(0, Math.floor(Number(bouncesUsed) || 0));
+    const sc = _readSoftCaps(softCapsOverride).bounceDecay || {};
+    const freeBounces = Math.max(0, Math.floor(sc.freeBounces ?? 2));
+    if (used <= freeBounces) return 1.0;
+    const baseDecay = Math.max(0, Math.min(0.8, sc.decayPerBounce ?? 0.14));
+    const reduction = Math.max(0, Math.min(0.9, Number(bounceDecayReduction) || 0));
+    const effectiveDecay = baseDecay * (1 - reduction);
+    const minRetention = Math.max(0.1, Math.min(1, sc.minRetention ?? 0.35));
+    return Math.max(minRetention, Math.pow(1 - effectiveDecay, used - freeBounces));
+}
+
+/**
+ * 计算多维连乘（连射 × 散射 × 弹射/穿透）防爆压缩系数。
+ * 遵循 Ver 12.0 multicast 语义：multicast = 额外连射次数（单发=0，总发数=1+multicast）。
+ */
+export function calcShotSynergyDampener(recipe = {}, softCapsOverride = null) {
+    const c = _readSoftCaps(softCapsOverride).multiAxisCombo || {};
+    const extraMulticast = Math.max(0, Math.floor(Number(recipe?.multicast) || 0));
+    const scatter = Math.max(0, Number(recipe?.scatter) || 0);
+    const bounce = Math.max(0, Number(recipe?.bounce) || 0);
+    const pierce = Math.max(0, Number(recipe?.pierce) || 0);
+
+    const rawMulticastMult = 1 + extraMulticast;
+    const softMulticastMult = 1 + softCapLog(extraMulticast, c.multicastKnee ?? 2, c.multicastScale ?? 2.5);
+
+    const rawScatterMult = 1 + 0.5 * scatter;
+    const softScatterMult = 1 + 0.5 * softCapLog(scatter, c.scatterKnee ?? 3, c.scatterScale ?? 4.0);
+
+    const rawKinematicHits = 1 + 0.55 * bounce + 0.45 * pierce;
+    const softKinematicHits = 1
+        + 0.55 * softCapLog(bounce, c.bounceKnee ?? 3, c.bounceScale ?? 4.0)
+        + 0.45 * softCapLog(pierce, c.pierceKnee ?? 2, c.pierceScale ?? 3.0);
+
+    const rawVolume = rawMulticastMult * rawScatterMult * rawKinematicHits;
+    const softVolume = softMulticastMult * softScatterMult * softKinematicHits;
+    const effectiveVolume = softCapLog(softVolume, c.totalMultKnee ?? 10.0, c.totalMultScale ?? 12.0);
+    const minScale = Math.max(0.05, Math.min(1, c.minShotDamageScale ?? 0.18));
+    const shotDamageScale = rawVolume <= 1
+        ? 1.0
+        : Math.max(minScale, Math.min(1.0, effectiveVolume / rawVolume));
+
+    return {
+        shotDamageScale,
+        rawVolume,
+        softVolume,
+        effectiveVolume,
+        softMulticastMult,
+        softScatterMult,
+        softKinematicHits,
+    };
+}
+
+/**
+ * 计算五大元素高叠层的平滑有效层数
+ */
+export function calcElementalSoftLayer(attr, rawLayers, softCapsOverride = null) {
+    const val = Math.max(0, Number(rawLayers) || 0);
+    if (val <= 0) return 0;
+    const elems = _readSoftCaps(softCapsOverride).elements || {};
+    const eCfg = elems[attr] || {};
+    if (attr === 'lightning') {
+        return softCapLog(val, eCfg.levelKnee ?? 5, eCfg.levelScale ?? 6);
+    }
+    if (attr === 'venom') {
+        return softCapLog(val, eCfg.applyKnee ?? 6, eCfg.applyScale ?? 8);
+    }
+    return softCapLog(val, eCfg.layerKnee ?? 6, eCfg.layerScale ?? 8);
+}
+
+/**
+ * 计算火焰附加燃烧伤害（对 pyro 层数与 enemyTemp 同时应用软上限，消除二次方爆炸）
+ */
+export function calcEffectivePyroBurnDamage(pyroLayers, enemyTemp, softCapsOverride = null) {
+    const p = calcElementalSoftLayer('pyro', pyroLayers, softCapsOverride);
+    if (p <= 0 || !Number.isFinite(enemyTemp) || enemyTemp <= 0) return 0;
+    const pyroCfg = (_readSoftCaps(softCapsOverride).elements && _readSoftCaps(softCapsOverride).elements.pyro) || {};
+    const effTemp = softCapLog(enemyTemp, pyroCfg.tempKnee ?? 220, pyroCfg.tempScale ?? 260);
+    return (p * effTemp) / 200;
+}
+
+/**
+ * 计算闪电链每跳伤害保持系数（修复旧版 level>=11 时 decayFactor>=1.0 指数爆炸缺陷）
+ */
+export function calcLightningChainDecay(level = 1, extraBonus = 0, softCapsOverride = null) {
+    const lightCfg = (CONFIG && CONFIG.mechanics && CONFIG.mechanics.lightning) || {};
+    const scLight = (_readSoftCaps(softCapsOverride).elements && _readSoftCaps(softCapsOverride).elements.lightning) || {};
+    const effLevel = calcElementalSoftLayer('lightning', level, softCapsOverride);
+    const base = lightCfg.damageDecayBase ?? 0.45;
+    const perLevel = lightCfg.damageDecayPerLevel ?? 0.05;
+    const maxBase = scLight.maxDecayFactor ?? lightCfg.maxDecayFactor ?? 0.82;
+    const maxWithBonus = scLight.maxDecayFactorWithBonus ?? lightCfg.maxDecayFactorWithBonus ?? 0.88;
+    const clampedBase = Math.min(maxBase, base + perLevel * effLevel);
+    const bonus = Math.max(0, Number(extraBonus) || 0);
+    return bonus > 0 ? Math.min(maxWithBonus, clampedBase + bonus) : clampedBase;
+}
+
+/**
+ * 计算持续高频激光照射（1 + extraShots 次脉冲）的单脉冲伤害防爆缩放系数
+ */
+export function calcLaserContinuousTickScale(multicast = 0, softCapsOverride = null) {
+    const extraShots = Math.max(0, Math.floor(Number(multicast) || 0));
+    const totalPulses = 1 + extraShots;
+    const scLaser = (_readSoftCaps(softCapsOverride).elements && _readSoftCaps(softCapsOverride).elements.laser) || {};
+    const effectivePulses = 1 + softCapLog(extraShots, scLaser.multicastTickKnee ?? 2, scLaser.multicastTickScale ?? 2.5);
+    const perPulseDamageScale = Math.min(1.0, effectivePulses / totalPulses);
+    return { extraShots, totalPulses, effectivePulses, perPulseDamageScale };
+}
+
+/**
+ * 计算倍率熔炉高阶合成的递减增益（T1 100%，T2 85%，T3 70%，高存量平滑收敛，单次封顶）
+ */
+export function calcPlinkoFusionDampenedGain(attrKey, existingLayers = 0, rawGain = 0, targetTier = 1, softCapsOverride = null) {
+    const gain = Math.max(0, Number(rawGain) || 0);
+    if (gain <= 0) return 0;
+    const pf = _readSoftCaps(softCapsOverride).plinkoFusion || {};
+    const tierArr = Array.isArray(pf.tierRetention) ? pf.tierRetention : [1.0, 1.0, 0.85, 0.70];
+    const tierIdx = Math.max(0, Math.min(tierArr.length - 1, Math.floor(Number(targetTier) || 1)));
+    const tierMult = tierArr[tierIdx] ?? 1.0;
+    const knee = attrKey === 'damage' ? (pf.existingDamageKnee ?? 10) : (pf.existingAttrKnee ?? 6);
+    const excessExisting = Math.max(0, (Number(existingLayers) || 0) - knee);
+    const decayPerLayer = pf.existingDecayPerLayer ?? 0.08;
+    const minEff = pf.minExistingEfficiency ?? 0.45;
+    const existingMult = Math.max(minEff, 1 / (1 + excessExisting * decayPerLayer));
+    const cap = Math.max(1, Math.floor(pf.maxSingleAttrGainPerFusion ?? 8));
+    return Math.min(cap, Math.max(1, Math.round(gain * tierMult * existingMult)));
+}
+
+/**
+ * 统一入口：应用 V12 软上限计算单次命中最终基础伤害（供 combat_system / 模拟器调用）
+ */
+export function calcV12HitDamage(rawDamage, recipe = {}, options = {}) {
+    const dmg = Math.max(0, Number(rawDamage) || 0);
+    if (dmg <= 0) return 0;
+    const softCaps = options.softCaps || null;
+    let out = calcEffectiveBaseDamage(dmg, softCaps);
+    if (options.bouncesUsed > 0) {
+        out *= calcBounceDamageMultiplier(options.bouncesUsed, options.bounceDecayReduction || 0, softCaps);
+    }
+    const { shotDamageScale } = calcShotSynergyDampener(recipe, softCaps);
+    out *= shotDamageScale;
+    if ((recipe?.isLaser || (recipe?.laser || 0) > 0) && options.isContinuousLaserTick) {
+        out *= calcLaserContinuousTickScale(recipe?.multicast || 0, softCaps).perPulseDamageScale;
+    }
+    return Math.max(dmg >= 1 ? 1 : dmg, out);
+}
+
+/**
+ * 计算指定回合的基准普通敌人血量（与 spawn_system.js + openingEnemyHpCaps 口径一致）
+ */
+export function calcRoundBaseEnemyHp(round = 1, balanceOverride = null) {
+    const b = balanceOverride || (CONFIG && CONFIG.balance) || {};
+    const r = Math.max(1, Math.floor(Number(round) || 1));
+    const cap = b.openingEnemyHpCaps && b.openingEnemyHpCaps[r];
+    if (Number.isFinite(cap) && cap > 0) return Math.floor(cap);
+    const baseHp = b.enemyBaseHp ?? 6;
+    const perRound = b.enemyHpPerRound ?? 4;
+    const exp = b.hpExponent ?? 1.055;
+    const expFactor = Math.pow(exp, Math.max(0, r - 5));
+    return Math.max(1, Math.floor((baseHp + r * perRound) * expFactor));
+}
+
+/**
+ * 评估当前伤害事件是否满足 Ver 12.0 慢动作触发门槛（供 combat_system / game_system / damage_calc 共用）
+ */
+export function evaluateSlowMotionGate({
+    damage = 0,
+    burstDamage = null,
+    targetMaxHp = null,
+    round = 1,
+    now = (typeof performance !== 'undefined' ? performance.now() : Date.now()),
+    lastSlowMoAt = 0,
+    isBreakOrSpecial = false,
+    isBurstWindow = false,
+    configOverride = null,
+} = {}) {
+    const smCfg = configOverride
+        || (_readV12Funnel().slowMotion)
+        || (CONFIG && CONFIG.mechanics && CONFIG.mechanics.slow_motion)
+        || {};
+    const minAbsoluteDamage = Math.max(1, Number(smCfg.minAbsoluteDamage ?? smCfg.minThreshold ?? 12));
+    const minTargetMaxHp = Math.max(1, Number(smCfg.minTargetMaxHp ?? 10));
+    const cooldownMs = Math.max(0, Number(smCfg.cooldownMs ?? 2200));
+    const roundBaseHp = calcRoundBaseEnemyHp(round);
+    const ratio = isBurstWindow
+        ? Number(smCfg.burstRoundHpRatio ?? 1.45)
+        : Number(smCfg.minRoundHpRatio ?? 0.65);
+    const minDamageThreshold = Math.max(minAbsoluteDamage, Math.round(roundBaseHp * ratio));
+
+    if (isBreakOrSpecial && smCfg.allowBossBreakBypass !== false) {
+        return {
+            allowed: true,
+            reason: 'boss_break_bypass',
+            minDamageThreshold,
+            minTargetMaxHp,
+            cooldownMs,
+            roundBaseHp,
+        };
+    }
+
+    const effectiveDamage = isBurstWindow
+        ? Number(burstDamage !== null && burstDamage !== undefined ? burstDamage : damage)
+        : Number(damage);
+
+    if (!Number.isFinite(effectiveDamage) || effectiveDamage < minDamageThreshold) {
+        return {
+            allowed: false,
+            reason: 'below_damage_floor',
+            minDamageThreshold,
+            minTargetMaxHp,
+            cooldownMs,
+            roundBaseHp,
+        };
+    }
+
+    if (targetMaxHp !== null && targetMaxHp !== undefined && Number(targetMaxHp) < minTargetMaxHp) {
+        return {
+            allowed: false,
+            reason: 'low_hp_target',
+            minDamageThreshold,
+            minTargetMaxHp,
+            cooldownMs,
+            roundBaseHp,
+        };
+    }
+
+    if ((now - (Number(lastSlowMoAt) || 0)) < cooldownMs) {
+        return {
+            allowed: false,
+            reason: 'cooldown',
+            minDamageThreshold,
+            minTargetMaxHp,
+            cooldownMs,
+            roundBaseHp,
+        };
+    }
+
+    return {
+        allowed: true,
+        reason: 'ok',
+        minDamageThreshold,
+        minTargetMaxHp,
+        cooldownMs,
+        roundBaseHp,
+    };
+}
+
+/**
+ * 估算单发弹药配方在 V12 软上限下的综合期望伤害（用于 DDA 与 20 回合平衡模拟器）
+ */
+export function estimateRecipeExpectedShotDamage(recipe = {}, context = {}) {
+    if (!recipe) return 0;
+    const softCaps = context.softCaps || null;
+    const targetsInWave = Math.max(1, Number(context.targetsInWave) || 4);
+    const avgEnemyTemp = Number(context.avgEnemyTemp) || 0;
+    const baseDmg = calcEffectiveBaseDamage(Math.max(1, Number(recipe.damage) || 1), softCaps);
+    const extraMulticast = Math.max(0, Math.floor(Number(recipe.multicast) || 0));
+    const scatter = Math.max(0, Number(recipe.scatter) || 0);
+    const bounce = Math.max(0, Number(recipe.bounce) || 0);
+    const pierce = Math.max(0, Number(recipe.pierce) || 0);
+    const isLaser = !!(recipe.isLaser || (recipe.laser || 0) > 0);
+    const { shotDamageScale } = calcShotSynergyDampener(recipe, softCaps);
+
+    let directExpected = 0;
+    if (isLaser) {
+        const { totalPulses, perPulseDamageScale } = calcLaserContinuousTickScale(extraMulticast, softCaps);
+        const laserLayers = calcElementalSoftLayer('laser', Math.max(1, Number(recipe.laser) || 1), softCaps);
+        const lineTargets = Math.min(targetsInWave, 1.8 + 0.35 * Math.min(4, pierce) + 0.15 * laserLayers);
+        const maxRefractions = (_readSoftCaps(softCaps).elements?.laser?.maxRefractions) ?? 14;
+        const refChance = Math.min(0.8, 0.30 + 0.05 * bounce);
+        const expectedRefractions = Math.min(maxRefractions, bounce * refChance * 0.85);
+        const refractionMult = 1 + expectedRefractions * 0.65;
+        directExpected = baseDmg * shotDamageScale * totalPulses * perPulseDamageScale * lineTargets * refractionMult;
+    } else {
+        // 主弹 + 散射副弹（半伤/整伤），结合真实弹射衰减与穿透衰减
+        const projMult = 1 + Math.floor(scatter / 2) * 0.5 + (scatter % 2) * 0.25;
+        let bounceHitsSum = 1.0;
+        const effectiveBounces = Math.min(bounce, 12);
+        for (let b = 1; b <= effectiveBounces; b++) {
+            bounceHitsSum += calcBounceDamageMultiplier(b, context.bounceDecayReduction || 0, softCaps) * 0.72;
+        }
+        let pierceHitsSum = 0;
+        const effectivePierces = Math.min(pierce, targetsInWave);
+        for (let p = 1; p <= effectivePierces; p++) {
+            pierceHitsSum += Math.max(0.15, Math.pow(0.65, p)) * 0.85;
+        }
+        directExpected = baseDmg * shotDamageScale * (1 + extraMulticast) * projMult * (bounceHitsSum + pierceHitsSum);
+    }
+
+    // 元素附加收益（均应用 V12 软上限）
+    let elementalBonus = 0;
+    const hitEvents = Math.max(1, (1 + extraMulticast) * (1 + 0.45 * bounce + 0.4 * pierce + 0.25 * scatter));
+    if ((recipe.pyro || 0) > 0) {
+        const effPyro = calcElementalSoftLayer('pyro', recipe.pyro, softCaps);
+        const estTemp = avgEnemyTemp + effPyro * (CONFIG?.balance?.pyroAmount ?? 0.5) * Math.min(12, hitEvents) * 8;
+        const burnPerHit = calcEffectivePyroBurnDamage(recipe.pyro, Math.max(35, estTemp), softCaps);
+        elementalBonus += burnPerHit * Math.min(6, hitEvents * 0.55);
+    }
+    if ((recipe.cryo || 0) > 0) {
+        const effCryo = calcElementalSoftLayer('cryo', recipe.cryo, softCaps);
+        // 冰霜控场 + 低温增伤折算
+        elementalBonus += directExpected * Math.min(0.28, effCryo * 0.035);
+    }
+    if ((recipe.lightning || 0) > 0) {
+        const decay = calcLightningChainDecay(recipe.lightning, context.lightningDecayBonus || 0, softCaps);
+        const chainProb = Math.min(0.85, (CONFIG?.mechanics?.lightning?.baseChainChance ?? 0.15) + 0.06 * calcElementalSoftLayer('lightning', recipe.lightning, softCaps));
+        const expectedJumps = Math.min(6, (chainProb / Math.max(0.18, 1 - chainProb * 0.65)) * (targetsInWave > 1 ? 1 : 0));
+        const chainSum = expectedJumps > 0 ? (decay * (1 - Math.pow(decay, expectedJumps)) / Math.max(0.1, 1 - decay)) : 0;
+        elementalBonus += baseDmg * shotDamageScale * chainSum * Math.min(4, hitEvents * 0.45);
+    }
+    if ((recipe.venom || 0) > 0) {
+        const appliedPerHit = calcElementalSoftLayer('venom', recipe.venom, softCaps);
+        const totalStacks = appliedPerHit * Math.min(5, hitEvents * 0.5);
+        const venomCfg = (CONFIG && CONFIG.mechanics && CONFIG.mechanics.venom) || {};
+        const lin = venomCfg.linearStacks ?? 30;
+        const sqrtScale = venomCfg.overflowSqrtScale ?? 6;
+        const effStacks = totalStacks <= lin ? totalStacks : lin + Math.sqrt(totalStacks - lin) * sqrtScale;
+        elementalBonus += effStacks * (venomCfg.dotPerStack ?? 0.8) * 1.6;
+    }
+    if (recipe.explosive) {
+        const splashTargets = Math.min(2.2, Math.max(0, targetsInWave - 1) * 0.55);
+        elementalBonus += baseDmg * shotDamageScale * 0.5 * splashTargets * Math.min(4, (1 + extraMulticast) * (1 + 0.25 * bounce));
+    }
+    if ((recipe.echo || 0) > 0) {
+        const effEcho = softCapLog(recipe.echo, 3, 4);
+        elementalBonus += directExpected * Math.min(0.32, effEcho * 0.065);
+    }
+
+    return directExpected + elementalBonus;
+}
+
 /**
  * @namespace DamageCalc
  * @description 伤害计算 mixin，挂载到 Game 实例上使用。
  */
 export const DamageCalc = {
+
+    // 暴露给 Game / combat_system 的 V12 防爆与慢动作评估 mixin 入口
+    combat_calcV12HitDamage(rawDamage, recipe, options = {}) {
+        return calcV12HitDamage(rawDamage, recipe, options);
+    },
+
+    combat_evaluateSlowMotionGate(params = {}) {
+        return evaluateSlowMotionGate({
+            round: this.round || 1,
+            lastSlowMoAt: this._lastBigSlowMoAt || 0,
+            ...params,
+        });
+    },
 
     // ─────────────────────────────────────────────────────────────────────────
     // 1. DDA 评估
@@ -34,23 +428,19 @@ export const DamageCalc = {
 
     /**
      * @method combat_calculatePlayerExpectedDamage
-     * @description 计算玩家当前弹药队列的平均预期伤害 (DDA 核心算法)。
+     * @description 计算玩家当前弹药队列的平均预期伤害 (DDA 核心算法，[v12.0] 对齐防爆软上限与 multicast 语义)。
      *   使用修剪均值 + 离群值过滤，避免极端弹药扭曲评估结果。
      * @returns {number} 平均预期伤害评分
      */
     combat_calculatePlayerExpectedDamage() {
-        if (this.ammoQueue.length === 0) return 0;
-        // 1. 计算每一发弹药的单发期望评分 (Raw Score)
-        // 公式: 伤害 * (1 + 连射数 + 特效加成)
-        const scores = this.ammoQueue.map(recipe => {
-            let specialBonus = 0;
-            if (recipe.explosive) specialBonus += 2; // 爆炸权重 +2
-            if (recipe.cryo > 0 || recipe.pyro > 0 || recipe.isLaser) specialBonus += 1; // 元素权重 +1
-
-            // 基础伤害 * (1 (本体) + 连射次数 + 特效系数)
-            // 注意：multicast 是额外发射次数，所以总量是 1 + multicast
-            return (recipe.damage || 2) * (1 + (recipe.multicast || 0) + specialBonus);
-        });
+        if (!Array.isArray(this.ammoQueue) || this.ammoQueue.length === 0) return 0;
+        const activeCount = Array.isArray(this.enemies)
+            ? Math.max(1, this.enemies.filter(e => e && e.active).length)
+            : 4;
+        // 1. 使用 V12 软上限公式计算每一发弹药的单发期望评分，避免高连乘弹药误导 DDA 拉爆血量
+        const scores = this.ammoQueue.map(recipe =>
+            estimateRecipeExpectedShotDamage(recipe, { targetsInWave: activeCount })
+        );
         // 如果样本太少 (<3)，直接算平均值，不进行统计学剔除
         if (scores.length < 3) {
             return scores.reduce((a, b) => a + b, 0) / scores.length;
@@ -139,12 +529,14 @@ export const DamageCalc = {
         for (let i = 0; i < this._damageRecentSamples.length; i++) windowSum += this._damageRecentSamples[i].amount;
         this._dps = windowSum / (windowMs / 1000);
 
-        // --- 4. [v10.1] 复活大额伤害子弹时间慢动作（220ms 短爆发窗口 + 回合动态阈值 + 2.6s 冷却）---
+        // --- 4. [v12.0] 大额伤害子弹时间慢动作（严格执行绝对伤害下限 + 目标血量下限 + >=2.2s 冷却）---
         this.frameDamageAccumulator = (this.frameDamageAccumulator || 0) + amount;
         if (this.phase === 'combat' && !this.suppressCombatEffects && !this.trainingGround?.active) {
+            const smCfg = _readV12Funnel().slowMotion || CONFIG.mechanics?.slow_motion || {};
+            const burstWindowMs = smCfg.burstWindowMs || 220;
             if (!this._burstDamageSamples) this._burstDamageSamples = [];
             this._burstDamageSamples.push({ t: now, amount });
-            const burstCutoff = now - 220;
+            const burstCutoff = now - burstWindowMs;
             while (this._burstDamageSamples.length > 0 && this._burstDamageSamples[0].t < burstCutoff) {
                 this._burstDamageSamples.shift();
             }
@@ -152,16 +544,22 @@ export const DamageCalc = {
             for (let i = 0; i < this._burstDamageSamples.length; i++) burstSum += this._burstDamageSamples[i].amount;
 
             const activeList = (this.enemies || []).filter(e => e && e.active && e.maxHp > 0);
-            const avgHp = activeList.length > 0
-                ? activeList.reduce((s, e) => s + e.maxHp, 0) / activeList.length
-                : Math.max(8, 6 + (this.round || 1) * 4);
-            const dynamicThreshold = Math.max(12, Math.round(avgHp * 1.45));
-            this.slowMotionThreshold = dynamicThreshold;
+            const highestActiveMaxHp = activeList.length > 0
+                ? activeList.reduce((m, e) => Math.max(m, e.maxHp || 0), 0)
+                : 0;
+            const gate = evaluateSlowMotionGate({
+                damage: amount,
+                burstDamage: burstSum,
+                targetMaxHp: highestActiveMaxHp,
+                round: this.round || 1,
+                now,
+                lastSlowMoAt: this._lastBigSlowMoAt || 0,
+                isBurstWindow: true,
+                configOverride: smCfg,
+            });
+            this.slowMotionThreshold = gate.minDamageThreshold;
 
-            const cooldownMs = 2600;
-            if (burstSum >= dynamicThreshold
-                && (now - (this._lastBigSlowMoAt || 0)) >= cooldownMs
-                && typeof this.combat_triggerBigDamageSlowMo === 'function') {
+            if (gate.allowed && typeof this.combat_triggerBigDamageSlowMo === 'function') {
                 this._burstDamageSamples.length = 0;
                 this.combat_triggerBigDamageSlowMo(burstSum, attrType);
             }
@@ -326,30 +724,22 @@ export const DamageCalc = {
                 }
 
                 // ─────────────────────────────────────────────────────────────
-                // [词条 Hook] 雷暴之语（thunderstorm）
-                // 效果：提升闪电链的伤害衰减系数（decayBonus 越大，衰减越少）
-                // 公式：decayFactor = base + perLevel * level + thunderstorm.params.decayBonus
+                // [v12.0 软上限 + 词条 Hook] 雷暴之语（thunderstorm）与雷霆共鸣
+                // 修复旧版 level >= 11 时 decayFactor >= 1.0 导致 100 跳指数爆炸的问题：
+                // 对闪电层数做平滑对数软上限，并强制保持系数封顶（基础 <=0.82，含词条/共鸣 <=0.88）。
                 // ─────────────────────────────────────────────────────────────
-                let decayFactor = lightCfg.damageDecayBase + (lightCfg.damageDecayPerLevel * level);
                 const thunderstormEffect = this.activeRunewordEffects && this.activeRunewordEffects['thunderstorm'];
-                if (thunderstormEffect) {
-                    // decayBonus 增加衰减系数（越接近 1.0 衰减越少）
-                    // 限制最大值为 0.95，防止无限伤害
-                    decayFactor = Math.min(0.95, decayFactor + (thunderstormEffect.params.decayBonus || 0));
-                }
-                // --- [属性共鸣] 雷霆共鸣：读取 chainDecayReduction，降低闪电链伤害衰减 ---
-                // 三阶共鸣：衰减系数额外 +0.2（默认 0.45 提升至 0.65）
                 const _lightningRes = this.activeElementResonances && this.activeElementResonances['lightning'];
                 const _lightningResParams = _lightningRes ? _lightningRes.params : null;
-                const _chainDecayReduction = _lightningResParams ? (_lightningResParams.chainDecayReduction || 0) : 0;
-                if (_chainDecayReduction > 0) {
-                    decayFactor = Math.min(0.95, decayFactor + _chainDecayReduction);
-                }
+                const _extraDecayBonus = (thunderstormEffect ? (thunderstormEffect.params.decayBonus || 0) : 0)
+                    + (_lightningResParams ? (_lightningResParams.chainDecayReduction || 0) : 0);
+                const decayFactor = calcLightningChainDecay(level, _extraDecayBonus);
 
                 const nextDmg = Math.max(1, Math.floor(dmg * decayFactor));
-                // 伤害与状态：提升温度 (公式：闪电层数 + 连锁次数/3)
+                // 伤害与状态：提升温度 (公式：有效闪电层数 + 连锁次数/3)
                 const chainCountInner = history.length;
-                selected.applyTemp(level + chainCountInner / 3);
+                const effLightLevel = calcElementalSoftLayer('lightning', level);
+                selected.applyTemp(effLightLevel + chainCountInner / 3);
 
                 // [词条 Hook] 元素聚变（elemental_fusion）
                 // 标记该敌人本回合被闪电命中（用于元素聚变的三元素判断）
@@ -391,10 +781,12 @@ export const DamageCalc = {
                 // ─────────────────────────────────────────────────────────────
                 this.combat_runeword_elementalFusion_check(selected, dmg, shotId);
 
-                // 递归
+                // 递归（[v12.0] 限制最大连锁跳跃次数，默认 16，防止高密波次卡顿与数值爆炸）
                 history.push(selected);
-                // 限制最大连锁次数防止死循环 (增加到 100 次)
-                if (selected.active && history.length < 100) {
+                const maxChainJumps = (_readSoftCaps().elements?.lightning?.maxChainJumps)
+                    ?? lightCfg.maxChainJumps
+                    ?? 16;
+                if (selected.active && history.length < maxChainJumps) {
                     this.combat_lightning_triggerChain(selected, nextDmg, history, level, shotId, 0, false, chainGuaranteeState, procKey);
                 }
 
@@ -483,9 +875,11 @@ export const DamageCalc = {
         if (!enemy._absoluteZeroHitCount) enemy._absoluteZeroHitCount = 0;
         enemy._absoluteZeroHitCount++;
 
-        // 计算伤害加深系数：hitCount * damageAmp
+        // 计算伤害加深系数：[v12.0] 对高频冰冻易伤叠层引入双曲软上限（<=60% 原值，渐近封顶 150%）
         const damageAmp = effect.params.damageAmp || 0;
-        return enemy._absoluteZeroHitCount * damageAmp;
+        const rawAmp = enemy._absoluteZeroHitCount * damageAmp;
+        const cryoSc = (_readSoftCaps().elements && _readSoftCaps().elements.cryo) || {};
+        return softCapHyperbolic(rawAmp, cryoSc.absoluteZeroAmpKnee ?? 0.60, cryoSc.absoluteZeroAmpCap ?? 1.50);
     },
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -587,5 +981,7 @@ export const DamageCalc = {
 
 };
 
-// 暴露到全局，供非模块化脚本访问
-window.DamageCalc = DamageCalc;
+// 暴露到全局，供非模块化脚本访问（兼容 Node ESM 无 window 单测环境）
+if (typeof window !== 'undefined') {
+    window.DamageCalc = DamageCalc;
+}

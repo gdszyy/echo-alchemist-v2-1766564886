@@ -7,7 +7,13 @@
  *   3) 弹药详情解剖弹窗（完整属性、输出预估、合成阶数）
  */
 import { CONFIG } from '../config.js';
-import { getAmmoReadabilityProfile } from '../utils/ammo_readability.js';
+import {
+    getAmmoReadabilityProfile,
+    getExtraMulticast,
+    getTotalShotCount,
+    formatMulticastBadge,
+    MULTICAST_RULE_EXPLAINER,
+} from '../utils/ammo_readability.js';
 import { readQueuedShot } from '../combat/emplacement_load.js';
 
 export const BULLET_ATTR_META = {
@@ -53,9 +59,12 @@ export function buildBulletCardModel(recipe, index = 0) {
     const profile = getAmmoReadabilityProfile(recipe || {});
     const tier = getFusionTier(recipe);
     const dmg = Math.max(1, Math.round(Number(recipe?.damage) || 1));
-    const hits = Math.max(1, profile.multicastCount || 1);
+    // Ver 12.0 权威语义：单发不算连射（extraMulticast=0, hits=1）；连射+N 对应总发数 1+N
+    const extraMulticast = getExtraMulticast(recipe, { respectSingleLock: true });
+    const hits = getTotalShotCount(recipe);
+    const multicastBadge = formatMulticastBadge(recipe, 'full');
     const traits = profile.entries.filter(e => e.key !== 'damage' && e.key !== 'multicast');
-    const primaryKey = traits[0]?.key || (recipe?.isLaser ? 'laser' : (recipe?.multicast > 0 ? 'multicast' : 'damage'));
+    const primaryKey = traits[0]?.key || (recipe?.isLaser ? 'laser' : (extraMulticast > 0 ? 'multicast' : 'damage'));
     const primaryMeta = getAttrMeta(primaryKey);
     const isCarry = !!recipe?._workshopCarry;
     const isRefill = !!(recipe?._workshopOrigin?.id && String(recipe._workshopOrigin.id).startsWith('refill:'));
@@ -67,13 +76,15 @@ export function buildBulletCardModel(recipe, index = 0) {
         tier,
         dmg,
         hits,
+        extraMulticast,
+        multicastBadge,
         shapeLabel: profile.shapeLabel || '基础弹',
         primaryKey,
         primaryMeta,
         traits,
         isCarry,
         isRefill,
-        statsBadge: hits > 1 ? `伤${dmg} ×${hits}` : `伤${dmg}`,
+        statsBadge: extraMulticast > 0 ? `伤${dmg} ×${hits}` : `伤${dmg}`,
     };
 }
 
@@ -105,8 +116,13 @@ export function renderBulletCardHtml(recipe, options = {}) {
         return `<span class="vbc-pill" style="color:${meta.color};background:${meta.bg};border-color:${meta.border};">${meta.icon}${entry.value}</span>`;
     });
     if (pills.length === 0) {
-        const dm = getAttrMeta('damage');
-        pills.push(`<span class="vbc-pill" style="color:${dm.color};background:${dm.bg};border-color:${dm.border};">纯胚</span>`);
+        if (m.extraMulticast > 0) {
+            const mm = getAttrMeta('multicast');
+            pills.push(`<span class="vbc-pill" style="color:${mm.color};background:${mm.bg};border-color:${mm.border};" title="${MULTICAST_RULE_EXPLAINER}">${mm.icon}连射+${m.extraMulticast}(${m.hits}连发)</span>`);
+        } else {
+            const dm = getAttrMeta('damage');
+            pills.push(`<span class="vbc-pill" style="color:${dm.color};background:${dm.bg};border-color:${dm.border};">纯胚</span>`);
+        }
     }
     const extraCount = Math.max(0, m.traits.length - maxPills);
     if (extraCount > 0) {
@@ -162,13 +178,13 @@ export function openBulletAnatomyModal(game, ammoIndex = 0) {
         color: '#fef08a',
         desc: '单次碰撞基础伤害（受符文、遗物与技能倍率加成）',
     });
-    if (m.hits > 1) {
+    if (m.extraMulticast > 0) {
         allRows.push({
             icon: '⭐',
-            name: '连射发数',
-            val: `${m.hits} 发`,
+            name: `连射+${m.extraMulticast} (${m.hits}连发)`,
+            val: `×${m.hits}`,
             color: '#fde047',
-            desc: '单次发射连续倾泻的子弹数量',
+            desc: MULTICAST_RULE_EXPLAINER,
         });
     }
     for (const entry of m.traits) {

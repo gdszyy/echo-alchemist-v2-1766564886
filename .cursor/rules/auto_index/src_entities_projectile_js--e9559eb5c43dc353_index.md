@@ -1,7 +1,7 @@
 # src/entities/projectile.js 函数索引
 
-> code-indexer 2.3.0 | 总行数: 1959 | 函数数: 36 | 语言: javascript
-> Source SHA256: `d5a31c15526b3e9ef66d337baf88ce97096e0a934918098676800c4c9213d2a0`
+> code-indexer 2.3.0 | 总行数: 1963 | 函数数: 36 | 语言: javascript
+> Source SHA256: `82da664ed150088a0e0ce52e97fe400cdf6a1f19cf427d5cd26bdce864b2a115`
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 **巨型函数警告**: 本文件包含 1 个超过 200 行的函数。
@@ -20,7 +20,7 @@
 | `（未分组）` | _handleCollision | method | `_handleCollision(e, enemies, spawnCallback, hitResult = circleEnemyContact(e, this.pos, this.radius))` |  |
 | `（未分组）` | _spawnEffect | method | `_spawnEffect()` |  |
 | `（未分组）` | _applyMove | method | `_applyMove(vel, width, height, spawnCallback)` |  |
-| `（未分组）` | hasBottomWall | arrow | `hasBottomWall(this.game && this.game.isDemo)` |  |
+| `（未分组）` | hasBottomWall | arrow | `hasBottomWall(game?.isDemo || this.game?.isDemo)` |  |
 | `（未分组）` | combatBounds | arrow | `combatBounds(typeof game !== 'undefined' && game.sys_getCombatBounds)` |  |
 | `（未分组）` | _onWallBounce | arrow | `_onWallBounce()` |  |
 | `（未分组）` | handleRelicWallHit | arrow | `handleRelicWallHit(side)` |  |

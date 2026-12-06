@@ -497,15 +497,20 @@ const CONFIG = {
             playerPowerThresholdMult: 0.5, // 玩家战力阈值倍率 (基于敌人期望血量)
             difficultyGrowthFactorLow: 0.65, // 战力不足时的成长系数
         },
-        // 慢动作系统
+        // 慢动作系统 ([v12.0] 与 CONFIG.balance.v12Funnel.slowMotion 对齐，杜绝 1-5 滴血误触)
         slow_motion: {
             percentCurrent: 0.10, // 造成当前剩余总血量的 10% 伤害算“重击”
             percentMax: 0.05,     // 造成最大总血量的 5% 伤害算“重击”
             wCurrent: 0.7,        // 权重：更看重“当前血量”的比例
             wMax: 0.3,            // 权重：最大血量的比例
-            minThreshold: 25,     // 保底值
-            duration: 12,         // 持续帧数
-            timeScale: 0.1,       // 触发时的降速值
+            minThreshold: 12,     // 绝对伤害保底值（单次或爆发伤害严禁低于 12）
+            minTargetMaxHp: 10,   // 低血杂兵（maxHp < 10）不触发普通伤害慢动作
+            minRoundHpRatio: 0.65, // 单次伤害慢动作占回合基准血量下限（65%）
+            burstRoundHpRatio: 1.45, // 220ms 短爆发窗口慢动作占回合基准血量下限
+            cooldownMs: 2200,     // 两次慢动作冷却下限 >= 2.2s
+            burstWindowMs: 220,   // 爆发伤害采样窗口 (ms)
+            duration: 18,         // 持续帧数 (~300ms)
+            timeScale: 0.22,      // 触发时的降速值
             recoveryRate: 0.1     // 恢复速率
         },
         // 风属性系统
@@ -532,7 +537,10 @@ const CONFIG = {
             chainDelayMin: 50,        // 最小连锁延迟 (ms)
             chainDelayDecay: 10,      // 每次连锁减少的延迟
             damageDecayBase: 0.45,    // 基础伤害衰减系数
-            damageDecayPerLevel: 0.05 // 每级闪电增加的伤害保持系数
+            damageDecayPerLevel: 0.05, // 每级闪电增加的伤害保持系数
+            maxDecayFactor: 0.82,     // [v12.0] 无词条/共鸣时单跳保持上限，杜绝 level>=11 时 >=1.0 指数爆炸
+            maxDecayFactorWithBonus: 0.88, // [v12.0] 叠加雷暴词条/共鸣后的绝对保持上限
+            maxChainJumps: 16         // [v12.0] 单次闪电链最大跳跃次数上限（原 100）
         },
         // 飞剑属性
         flying_sword: {
@@ -577,23 +585,183 @@ const CONFIG = {
         // [镜像同步] 中轴线特殊钉子：弹珠撞击后在对称位置复制弹珠的概率
         mirrorAxisCloneChance: 0.35,
         // 敌人血量 = (baseHp + 当前回合数 * hpPerRound) * 指数因子 * 难度系数
-        // [修改] 提高基础血量，降低线性斜率，依靠指数在后期发力
-        enemyBaseHp: 5,        // [难度调低] 原 6 -> 进一步降低基础血量
-        enemyHpPerRound: 4,    // [难度调低] 原 5 -> 进一步降低线性斜率，减少每回合血量增加值
-        // [v9 里程碑1] 平滑前 8 回合普通敌人血量上限，消除 R4→R5 10 倍断崖。
+        // [v12.0] 校准 R1–R20 血量曲线：消除 R1 1–3 血纸片怪，保证开局轻快不刮痧且与慢动作下限对齐
+        enemyBaseHp: 6,        // [v12.0] 基础血量 6（保证 0.5x 编队副怪在 R1 也有 5 血而非 1–2 血纸片）
+        enemyHpPerRound: 4,    // 线性斜率：每回合 +4
+        // [v12.0] 平滑前 8 回合普通敌人血量上限（R1=5 血不纸片也不刮痧；R3=12 血进入高血慢动作区）
         // Boss 与试炼场显式模板不经过该表。
         openingEnemyHpCaps: {
-            1: 3,
-            2: 7,
-            3: 11,
-            4: 16,
-            5: 22,
+            1: 5,
+            2: 8,
+            3: 12,
+            4: 17,
+            5: 23,
             6: 29,
-            7: 37,
-            8: 46,
+            7: 36,
+            8: 44,
         },
-        // [新增] 指数膨胀系数，1.12 表示每回合血量额外膨胀 12%
-        hpExponent: 1.08,      // [难度调低] 原 1.10 -> 进一步降低指数膨胀，减少后期血量增速
+        // [v12.0] 前 3 回合普通敌最低血量参考下限（防止低倍率变体跌回 1–2 血纸片）
+        minEnemyHpByRound: {
+            1: 4,
+            2: 6,
+            3: 8,
+        },
+        // [v12.0] 指数膨胀系数 1.055（经 20 回合蒙特卡洛验算：R9–R20 平滑爬升至 ~192 HP，匹配 V12 防爆软上限）
+        hpExponent: 1.055,
+
+        // ==================== [v12.0] 概率漏斗、钉盘稀缺、同化与防爆软上限单一事实源 ====================
+        v12Funnel: {
+            version: '12.0',
+            // 1. 摇奖 40 球物理球舱配比（供 gacha_ceremony.js 消费）
+            gachaChamber: {
+                totalBalls: 40,
+                miracleBallCount: 1,       // 未解锁稀有属性存在时，恰好投放 1 颗封印奇迹金珠（2.5%）
+                miracleChance: 0.025,
+                // R1 开局默认配比（白31 · 弹5 · 伤3 · ✦1 = 40，白珠占 77.5%）
+                starterQuotas: {
+                    bounce: 5,
+                    damage: 3,
+                },
+                bounceQuotaByRound: { early: 5, mid: 4, late: 4 },
+                damageQuotaByRound: { early: 3, mid: 3, late: 2 },
+                // 已解锁的非开局属性稀缺名额（每类仅给极少数名额，避免泛滥）
+                unlockedCategoryQuotas: {
+                    rareCore: {
+                        types: ['pierce', 'scatter', 'pyro', 'cryo', 'lightning', 'venom'],
+                        baseCount: 1,           // 刚解锁给 1 颗（2.5%）
+                        lateRoundThreshold: 8,  // R8+ 才可放宽到每类最多 2 颗
+                        lateCount: 2,
+                        maxPerType: 2,
+                        totalCapEarly: 4,       // R1–R7 稀缺核心珠合计上限 4 颗
+                        totalCapLate: 8,        // R8+ 稀缺核心珠合计上限 8 颗
+                    },
+                    highSpecial: {
+                        types: ['laser', 'explosive', 'echo', 'resonance', 'rainbow', 'matryoshka'],
+                        baseCount: 1,           // 高阶特殊珠每类绝对最多 1 颗
+                        maxPerType: 1,
+                        totalCapEarly: 1,       // R1–R7 全舱最多 1 颗高阶特殊珠
+                        totalCapMid: 2,         // R8–R13 最多 2 颗
+                        totalCapLate: 3,        // R14+ 最多 3 颗
+                    },
+                },
+                // 白珠保底数量（随回合平滑演进，即使全解锁白珠仍占 >= 50%）
+                minWhiteByRound: [
+                    { maxRound: 4, minWhite: 28 },
+                    { maxRound: 9, minWhite: 25 },
+                    { maxRound: 14, minWhite: 22 },
+                    { maxRound: 999, minWhite: 20 },
+                ],
+            },
+            // 2. 初期钉盘稀缺参数（供 pinboard_modules.js / game_phase.js 消费）
+            starterPinboard: {
+                guaranteedCounts: {
+                    bounce: 2,      // 开局保底 2 颗弹性钉
+                    damage: 1,      // 开局保底 1 颗增伤钉
+                },
+                maxInitialCounts: {
+                    bounce: 3,      // 开局全盘弹性钉上限 3 颗
+                    damage: 2,      // 开局全盘增伤钉上限 2 颗
+                    pierce: 0,      // 严禁开局白送穿透钉
+                    scatter: 0,     // 严禁开局白送散射钉
+                    elemental: 0,   // 严禁开局白送火/冰/电/毒/激光钉
+                },
+                extraRandomChances: {
+                    bounce: 0.025,  // 其余白钉极低概率再刷至多 1 颗弹性钉（受 maxInitialCounts 封顶）
+                    damage: 0.015,  // 其余白钉极低概率再刷至多 1 颗增伤钉（受 maxInitialCounts 封顶）
+                },
+                forbiddenStarterTypes: [
+                    'pierce', 'scatter', 'pyro', 'cryo', 'lightning', 'venom',
+                    'laser', 'explosive', 'echo', 'overcharge', 'wind', 'flying_sword',
+                ],
+            },
+            // 3. 底部高阶特殊奖励区与特殊槽延后解锁门槛（供 game_phase.js 消费）
+            bottomRewardGates: {
+                minZoneRound: 4,    // R1–R3 不刷底部高阶奖励槽（爆破/超载/激光）
+                unlockRoundByType: {
+                    explosive: 4,
+                    overcharge: 5,
+                    laser: 6,
+                },
+                specialSlotMinRound: {
+                    multicast: 1,   // R1–R2 仅开放基础连射槽
+                    recall: 3,
+                    split: 4,
+                    wheel: 5,
+                    giant: 5,
+                },
+                zoneChanceByRound: [
+                    { maxRound: 3, chance: 0, maxCount: 0 },
+                    { maxRound: 5, chance: 0.14, maxCount: 1 },
+                    { maxRound: 9, chance: 0.20, maxCount: 2 },
+                    { maxRound: 999, chance: 0.24, maxCount: 2 },
+                ],
+            },
+            // 4. 稀缺珍贵同化参数（供 entities.js / game_phase.js 消费）
+            assimilation: {
+                enabled: true,
+                baseChanceDefault: 0.10,        // 基础同化概率 8%–11%，默认 10%
+                maxPerBallDrop: 1,              // 单颗弹珠单次下落最多同化 1 颗白钉
+                maxPerRound: 2,                 // 单回合全盘自然同化上限 2 颗（符文定向灌注不受限）
+                perRoundDecayFactor: 0.60,      // 本回合每已自然同化 1 颗，后续概率 ×0.60
+                boardSaturationStartRatio: 0.35, // 盘面属性钉占比超 35% 后进入饱和衰减
+                boardSaturationMinMult: 0.35,   // 饱和衰减最低保留 35% 基础概率
+                relicBoostMult: 1.5,            // 对应属性倾向遗物的同化倍率
+                maxEffectiveChance: 0.22,       // 单次碰白钉同化概率绝对封顶 22%
+                forbiddenBallTypes: ['white', 'normal', 'laser', 'rainbow', 'matryoshka', 'explosive'],
+            },
+            // 5. 防数值爆炸软上限与递减收益参数（供 damage_calc.js / combat_system.js / plinko_fusion.js 消费）
+            softCaps: {
+                // 单发基础伤害对数软上限（<=12 原值，>12 平滑递减）
+                damage: { knee: 12, scale: 16 },
+                // 弹射逐次衰减（前 2 次弹射 100%，第 3 次起每次保留 86%，保底 35%）
+                bounceDecay: { freeBounces: 2, decayPerBounce: 0.14, minRetention: 0.35 },
+                // 穿透逐次衰减（与 combat_system.js 对齐）
+                pierceDecay: { baseDecayRate: 0.35, minRetention: 0.15 },
+                // 多维连乘防爆（multicast × scatter × (bounce+pierce)）
+                multiAxisCombo: {
+                    multicastKnee: 2,
+                    multicastScale: 2.5,
+                    scatterKnee: 3,
+                    scatterScale: 4.0,
+                    bounceKnee: 3,
+                    bounceScale: 4.0,
+                    pierceKnee: 2,
+                    pierceScale: 3.0,
+                    totalMultKnee: 10.0,
+                    totalMultScale: 12.0,
+                    minShotDamageScale: 0.18,
+                },
+                // 五大元素高叠层递减收益
+                elements: {
+                    pyro: { layerKnee: 6, layerScale: 8, tempKnee: 220, tempScale: 260 },
+                    cryo: { layerKnee: 6, layerScale: 8, absoluteZeroAmpKnee: 0.60, absoluteZeroAmpCap: 1.50 },
+                    lightning: { levelKnee: 5, levelScale: 6, maxDecayFactor: 0.82, maxDecayFactorWithBonus: 0.88, maxChainJumps: 16 },
+                    venom: { applyKnee: 6, applyScale: 8, linearStacks: 30, overflowSqrtScale: 6 },
+                    laser: { layerKnee: 4, layerScale: 5, maxRefractions: 14, multicastTickKnee: 2, multicastTickScale: 2.5 },
+                },
+                // 倍率熔炉高阶叠层递减（T1 全额，T2 85%，T3 70%，高存量平滑压缩）
+                plinkoFusion: {
+                    tierRetention: [1.0, 1.0, 0.85, 0.70],
+                    existingAttrKnee: 6,
+                    existingDamageKnee: 10,
+                    existingDecayPerLayer: 0.08,
+                    minExistingEfficiency: 0.45,
+                    maxSingleAttrGainPerFusion: 8,
+                },
+            },
+            // 6. 大额伤害慢动作严格门槛（供 combat_system.js / game_system.js / damage_calc.js 消费）
+            slowMotion: {
+                minAbsoluteDamage: 12,       // 单次/爆发实际伤害绝对下限（1–5 滴血绝对严禁触发）
+                minRoundHpRatio: 0.65,       // 单次实际伤害 >= max(12, round(roundBaseHp * 0.65))
+                burstRoundHpRatio: 1.45,     // 220ms 多段爆发窗口门槛 >= max(12, round(roundBaseHp * 1.45))
+                minTargetMaxHp: 10,          // 目标最大血量 < 10 的低血杂兵不触发普通伤害慢动作
+                cooldownMs: 2200,            // 两次慢动作冷却下限 >= 2.2s
+                burstWindowMs: 220,
+                durationFrames: 18,
+                timeScale: 0.22,
+                allowBossBreakBypass: true,  // 首领破绽击破豁免普通血量/伤害门槛
+            },
+        },
         
         // 特殊敌人血量倍率
         eliteHpMult: 7,     // 精英怪是普通怪的多少倍
@@ -718,15 +886,15 @@ const CONFIG = {
             delayMaxBossIndex: 0,       // 固定日程不启用击杀速度延期
         },
 
-        /** Boss 血量公式参数 */
+        /** Boss 血量公式参数 ([v12.0] 匹配防爆软上限后期的 R5–R20 实战 DPS，避免 R20 终极首领出现 12 回合刮痧) */
         bossHpFormula: {
-            templateWeight: 0.4,         // 模板血量权重（降低算式系数）
-            dynamicWeight: 0.6,          // 动态血量权重（增加每回合伤害占比）
+            templateWeight: 0.25,        // [v12.0] 模板血量权重（由 0.40 下调至 0.25）
+            dynamicWeight: 0.75,         // [v12.0] 动态血量权重（由 0.60 上调至 0.75，紧密贴合软上限后的玩家实时战力）
             miniBossKillRounds: 2.5,     // Mini-Boss 期望击杀回合数
-            bigBossKillRounds: 4.0,      // 大 Boss 期望击杀回合数
-            floorMultiplier: 0.65,       // 保底：模板血量的 65%（后期稳定值）
-            miniBossMult: 8,             // [v9] Mini-Boss 血量倍率（匹配 20 回合节奏）
-            bigBossMult: 16,             // [v9] 大 Boss 血量倍率（匹配 20 回合节奏）
+            bigBossKillRounds: 3.5,      // [v12.0] 大 Boss 期望击杀回合数（由 4.0 微调至 3.5）
+            floorMultiplier: 0.48,       // [v12.0] 保底：模板血量的 48%（由 0.65 下调至 0.48）
+            miniBossMult: 6.5,           // [v12.0] Mini-Boss 血量倍率（由 8 校准至 6.5，对齐防爆软上限）
+            bigBossMult: 8.5,            // [v12.0] 大 Boss 血量倍率（由 16 校准至 8.5，R20 约 3.4–4.7 回合决战）
             // ── 前期保护参数（Early-Game Protection）──
             // 越早期的 Boss，动态权重越高（更贴近玩家实时战力），模板权重越低
             // 线性插值区间：[earlyRound, lateRound]
@@ -1027,7 +1195,7 @@ const CONFIG = {
         spawnMin: 2,        // [难度调低] 原 3 -> 每波最少生成2个，降低前期压力
         selectionCount: 6,  // 选卡阶段提供多少张卡
         selectionReq: 3,     // 需要选择多少张卡
-        assimilationDoubleMultiplier: 2,
+        assimilationDoubleMultiplier: 1.5,
         enemyDropBaseChance: 0.04,
         enemyDropRoundBonus: 0.004,
         enemyDropRoundBonusCap: 20,
@@ -1104,14 +1272,16 @@ const CONFIG = {
         fireSpreadTempIncrease:50,
         fireSpreadRadius:100,
         assimilationChance: {
-            bounce: 0.13,
-            pierce: 0.078,
-            scatter: 0.078,
-            damage: 0.13,
-            cryo: 0.13,
-            pyro: 0.13,
-            echo: 0.10,
-            venom: 0.10
+            bounce: 0.11,
+            damage: 0.10,
+            cryo: 0.10,
+            pyro: 0.10,
+            lightning: 0.09,
+            pierce: 0.08,
+            scatter: 0.08,
+            echo: 0.08,
+            venom: 0.09,
+            overcharge: 0.08
         },
         // [新增] 特殊变体概率乘子
         // [重要] 设为 0 彻底关闭无词条时的默认变异；变异概率完全由符文词条控制
@@ -1124,7 +1294,7 @@ const CONFIG = {
         laserRefractionRadius: 150,       // 折射搜寻范围半径 (px)
         laserRefractionDamageDecay: 0.75, // 每次折射的伤害衰减系数 (75%)
         laserRefractionWidthDecay: 0.85,  // 每次折射的光线宽度衰减系数 (85%)
-        laserRefractionMaxTotal: 50,      // 单次发射最大折射总次数 (防止极端情况)
+        laserRefractionMaxTotal: 14,      // [v12.0] 单次发射最大折射总次数 (由 50 收紧至 14，防激光叠层防爆)
         laserRefractionDepthDecay: 0.65,   // 每增加一层折射深度，概率乘以该系数 (65%)。第 1 层折射概率 × 0.65，第 2 层 × 0.65^2，以此类推
         
         // [动态掉落与保底系统 - V2 回合生成时判定]
@@ -1155,26 +1325,27 @@ const CONFIG = {
             emergencyReliefCooldown: 3      // 紧急救援触发后的冷却回合数
         }
     },
-    //  初始概率配置。所有弹珠默认进入池；遗物只提高对应权重，不再负责解锁。
+    //  [v12.0] 初始概率权重配置（与 40 球漏斗稀缺哲学对齐：白珠大头、弹性/增伤少量、元素与高阶稀缺）
     probabilities: { 
         white: 100,
-        bounce: 18,
-        laser: 3,
-        pierce: 6, 
-        scatter: 6,
-        damage: 12,
-        
-        // 元素系
-        cryo: 12, 
-        pyro: 12, 
-        
-        // 特殊系
-        explosive: 3,
+        bounce: 12,
+        damage: 7,
+
+        // 稀缺物理与元素系
+        pierce: 3,
+        scatter: 3,
+        cryo: 4,
+        pyro: 4,
+        lightning: 4,
+        venom: 3,
+
+        // 极稀缺特殊系
+        laser: 1,
+        explosive: 1,
+        echo: 2,
+        resonance: 2,
         rainbow: 1,
         matryoshka: 1,
-        resonance: 4,
-        echo: 4,
-        venom: 4,
     },
     /** 视觉表现配置 (新增) */
     visuals: {
