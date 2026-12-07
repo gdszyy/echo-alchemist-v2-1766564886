@@ -4645,19 +4645,20 @@ phase_gathering_getRandomPegType() {
 
         if (this.ammoQueue.length === 0) return;
         // [Ver 14.0 Item 8] 若所有弹珠已滚入底部 1/2/3 号黄铜槽并展示属性，先播放 ~420ms 钉板退场无缝切换试车台
+        const isWorkshopSkip = this._workshopPlayback === 'skip';
         const hasVisualCatcherSlots = !!(
             this.ctx
-            && !this.workshopState?.regrind
             && !this._isTutorialRun
-            && !this._workshopRegrindFastForward
+            && !isWorkshopSkip
             && Array.isArray(this._gatheringCatcherSlots)
             && this._gatheringCatcherSlots.some(Boolean)
         );
         if (hasVisualCatcherSlots) {
+            const isFast = this._workshopPlayback === 'fast' || this._workshopRegrindFastForward;
             this._gatheringExitTransition = {
                 active: true,
-                holdMs: 340,
-                exitMs: 420,
+                holdMs: isFast ? 140 : 340,
+                exitMs: isFast ? 180 : 420,
                 elapsedMs: 0,
                 settledCalled: false,
             };
@@ -4913,16 +4914,17 @@ phase_gathering_getRandomPegType() {
                 this.collectionBeams.splice(i, 1);
             }
         }
-        // 更新和绘制下落的弹珠（[Ver 14.1 Item 4] 动态 N 槽接球装置 + 100% 必触发物理接球滚槽动画）
+        // 更新和绘制下落的弹珠（[Ver 15.1] 修复 live workshopState.physics 误禁用接球轨：仅「跳过」模式绕过物理滚槽）
+        const isWorkshopSkip = this._workshopPlayback === 'skip';
         const shouldUseCatcher = !!(
             catcherLayout
-            && !regrind
-            && !this._workshopRegrindFastForward
+            && !isWorkshopSkip
         );
         for (let i = this.dropBalls.length - 1; i >= 0; i--) {
             const ball = this.dropBalls[i];
             if (ball._catchState) {
-                const catchResult = this._stepBallCatchRoll(ball, regrind ? 1 : this.timeScale);
+                const catchScale = isWorkshopSkip ? 99 : (regrind ? 1 : this.timeScale);
+                const catchResult = this._stepBallCatchRoll(ball, catchScale);
                 ball.draw(this.ctx, tilt);
                 if (catchResult === 'docked') {
                     const session = ball.session || this.currentSession;
@@ -5046,10 +5048,11 @@ phase_gathering_getRandomPegType() {
                 }
             }
 
-            // 2. 100% 强制物理接球截获：只要非借磨回放/非快进跳过且尚未入槽，
+            // 2. 100% 强制物理接球截获：只要非「跳过」且不在底部奖励槽短暂充能中、尚未入槽，
             //    无论当帧 result 是 null、collected、reward_zone 还是 'finished'，
             //    只要触达接球线或落底就强制进入 _beginBallCatchRoll 物理滚槽动画（严禁直掉消失！）
-            if (!ballRemoved && shouldUseCatcher && !ball._workshopCapture && !ball._catchState) {
+            const inActiveRewardCapture = !!(ball._workshopCapture && ball._workshopCapture.remaining > 0);
+            if (!ballRemoved && shouldUseCatcher && !inActiveRewardCapture && !ball._catchState) {
                 const reachedCatcher = (result === 'finished')
                     || (ball.pos.y >= catcherLayout.catchTriggerY);
                 if (reachedCatcher) {

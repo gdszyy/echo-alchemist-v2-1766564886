@@ -506,14 +506,18 @@ html.art-pixel body #tutorial-highlight {
 
 #emplacement-inspection {
     box-sizing: border-box; width: min(396px, calc(100vw - 24px));
-    max-height: 88dvh; overflow-y: auto; overscroll-behavior: contain;
+    max-height: 88dvh; overflow: hidden; overscroll-behavior: contain;
     margin: auto; padding: 16px; border: 2px solid #a38752;
     background: #141c23; color: #e6e9e5; box-shadow: 0 5px #080e13;
     font: 15px/1.45 "Fusion Pixel 12px Proportional SC", sans-serif;
 }
+#emplacement-inspection[open] {
+    display: flex;
+    flex-direction: column;
+}
 #emplacement-inspection::backdrop { background: rgb(5 10 15 / 72%); }
-#emplacement-inspection h2 { margin: 0 0 10px; color: #ffe3a6; font-size: 23px; }
-#emplacement-inspection .load-card { padding: 8px 12px; margin-top: 6px; border-left: 3px solid #61757a; background: #202c34; }
+#emplacement-inspection h2 { margin: 0 0 10px; color: #ffe3a6; font-size: 23px; flex: 0 0 auto; }
+#emplacement-inspection .load-card { padding: 8px 12px; margin-top: 6px; border-left: 3px solid #61757a; background: #202c34; flex: 0 0 auto; }
 #emplacement-inspection .load-card.current { border-color: #edb85b; background: #30302b; }
 #emplacement-inspection header, #emplacement-inspection .load-output,
 #emplacement-inspection .load-traits, #emplacement-inspection nav { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
@@ -526,10 +530,10 @@ html.art-pixel body #tutorial-highlight {
 #emplacement-inspection .load-pattern { font-size: 15px; }
 #emplacement-inspection .load-traits { gap: 4px 10px; }
 #emplacement-inspection .load-traits span { border-left: 3px solid var(--signal, #7a8787); padding-left: 5px; font-size: 13px; }
-#emplacement-inspection .load-formula { margin-top: 5px; border-bottom: 1px solid #38464c; }
+#emplacement-inspection .load-formula { margin-top: 5px; border-bottom: 1px solid #38464c; flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 #emplacement-inspection summary { display: list-item; cursor: pointer; padding: 11px 0; min-height: 44px; color: #c9d4d0; }
 #emplacement-inspection .load-formula p { margin: 0 0 10px; font-size: 14px; }
-#emplacement-inspection nav { align-items: stretch; margin-top: 10px; gap: 5px; }
+#emplacement-inspection nav { align-items: stretch; margin-top: auto; padding-top: 10px; gap: 5px; flex: 0 0 auto; }
 #emplacement-inspection nav button { min-height: 44px; padding: 5px 8px; color: #fff1c3; font-size: 14px; }
 html.art-pixel #emplacement-inspection nav button:not(.load-return) { border: 1px solid #697875 !important; border-image: none !important; background: #19272d !important; }
 #emplacement-inspection .load-return { margin-left: auto; }
@@ -593,56 +597,283 @@ html.art-pixel #shop-category-tabs button:not(.bg-amber-500) {
     color: #cbd5e1 !important;
 }
 
-/* 4. 真理之书（图鉴）窄容器顶部横向分类栏；宽屏跨浮层叠加态解放左右双栏 */
+/* 4. [Ver 15.1] 真理之书固定视口壳：严禁整页竖滚；<900px 目录/详情二级切换；>=900px 经典左右双栏 */
+#phase-truth-book {
+    overflow: hidden !important;
+    height: 100% !important;
+    max-height: 100dvh !important;
+}
+#phase-truth-book > .flex.flex-col,
+#phase-truth-book .truth-book-shell {
+    flex: 1 1 0 !important;
+    height: 100% !important;
+    min-height: 0 !important;
+    overflow: hidden !important;
+    box-sizing: border-box;
+}
+#phase-truth-book > .flex.flex-col > .flex.justify-between,
+#phase-truth-book .truth-book-header {
+    position: relative !important;
+    top: auto !important;
+    flex: 0 0 auto !important;
+    background: #0c0e17 !important;
+    z-index: 5 !important;
+}
 #phase-truth-book .truth-book-body {
-    flex-direction: column !important;
-    gap: 12px !important;
+    display: flex !important;
+    flex: 1 1 0 !important;
+    min-height: 0 !important;
+    overflow: hidden !important;
+    gap: 10px !important;
 }
 #phase-truth-book .truth-sidebar {
-    width: 100% !important;
-    max-height: 36% !important;
-    padding-right: 4px !important;
-    flex-shrink: 0 !important;
-}
-@media (min-width: 900px) {
-    #phase-truth-book.is-from-overlay .truth-book-body,
-    #phase-truth-book.is-from-pause .truth-book-body {
-        flex-direction: row !important;
-        gap: 14px !important;
-    }
-    #phase-truth-book.is-from-overlay .truth-sidebar,
-    #phase-truth-book.is-from-pause .truth-sidebar {
-        width: 340px !important;
-        max-height: none !important;
-        height: 100% !important;
-    }
+    display: flex !important;
+    flex-direction: column !important;
+    min-height: 0 !important;
+    overflow: hidden !important;
+    gap: 8px !important;
 }
 #phase-truth-book #truth-category-tabs {
     display: flex !important;
-    flex-wrap: wrap !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
     gap: 6px !important;
+    padding-bottom: 2px !important;
+    max-height: 42px !important;
+    min-height: 36px !important;
+    flex: 0 0 auto !important;
+    scrollbar-width: none !important;
+    -webkit-overflow-scrolling: touch;
 }
-#phase-truth-book #truth-category-tabs button {
+#phase-truth-book #truth-category-tabs::-webkit-scrollbar {
+    display: none;
+}
+#phase-truth-book #truth-category-tabs button,
+#phase-truth-book #truth-category-tabs .truth-category-btn {
+    display: inline-flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    gap: 5px !important;
     width: auto !important;
     flex: 0 0 auto !important;
+    min-height: 34px !important;
+    max-height: 38px !important;
     white-space: nowrap !important;
-    padding: 6px 10px !important;
+    padding: 4px 10px !important;
     writing-mode: horizontal-tb !important;
 }
+#phase-truth-book #truth-category-tabs .truth-category-hint {
+    display: none !important;
+}
+#phase-truth-book #truth-search,
+#phase-truth-book #truth-entry-count {
+    flex: 0 0 auto !important;
+}
+#phase-truth-book #truth-entry-list {
+    flex: 1 1 0 !important;
+    min-height: 0 !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    overscroll-behavior: contain !important;
+    -webkit-overflow-scrolling: touch;
+    align-content: start !important;
+}
+#phase-truth-book #truth-detail-panel {
+    min-height: 0 !important;
+    overflow: hidden !important;
+}
+#phase-truth-book #truth-content {
+    display: flex;
+    flex-direction: column;
+    height: 100% !important;
+    min-height: 0 !important;
+    overflow: hidden !important;
+}
+#phase-truth-book #truth-content.hidden {
+    display: none !important;
+}
+#phase-truth-book .truth-detail-header {
+    flex: 0 0 auto !important;
+    position: relative !important;
+    background: #0c0e17 !important;
+    z-index: 5 !important;
+}
+#phase-truth-book #truth-detail-scroll {
+    flex: 0 1 auto;
+    max-height: 46%;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+}
+#phase-truth-book #truth-detail-scroll:has(#truth-transcendent-card:not(.hidden)) {
+    flex: 1 1 0;
+    max-height: none;
+}
+#phase-truth-book .truth-demo-stage {
+    flex: 1 1 0;
+    min-height: 150px;
+    overflow: hidden;
+    position: relative;
+}
+#phase-truth-book #truth-content:has(#truth-transcendent-card:not(.hidden)) .truth-demo-stage {
+    flex: 0 0 165px;
+    min-height: 145px;
+}
 
-/* 5. [v11.1 / v14.1] 窄屏下展开 #info-drawer 贴底并收归 L3 (z:2100)，不再反压暂停页与机关浮层 */
+@media (max-width: 899px) {
+    #phase-truth-book .truth-book-shell {
+        padding: 10px 10px max(10px, env(safe-area-inset-bottom)) !important;
+    }
+    #phase-truth-book .truth-book-header {
+        margin-bottom: 8px !important;
+        padding: 2px 0 8px !important;
+    }
+    #phase-truth-book .truth-book-body {
+        flex-direction: column !important;
+        gap: 8px !important;
+    }
+    #phase-truth-book:not(.is-detail-open) .truth-sidebar {
+        display: flex !important;
+        width: 100% !important;
+        flex: 1 1 0 !important;
+        max-height: none !important;
+        padding-right: 0 !important;
+    }
+    #phase-truth-book:not(.is-detail-open) #truth-detail-panel {
+        display: none !important;
+    }
+    #phase-truth-book.is-detail-open .truth-sidebar {
+        display: none !important;
+    }
+    #phase-truth-book.is-detail-open #truth-detail-panel {
+        display: flex !important;
+        flex: 1 1 0 !important;
+        width: 100% !important;
+        height: 100% !important;
+        max-height: none !important;
+    }
+}
+
+@media (min-width: 900px) {
+    #phase-truth-book {
+        position: fixed !important;
+        inset: 0 !important;
+        max-width: none !important;
+        width: 100% !important;
+        z-index: var(--z-phase-truthbook, 1090);
+    }
+    #phase-truth-book.is-from-overlay,
+    #phase-truth-book.is-from-pause {
+        z-index: var(--z-truthbook-overlay, 6100) !important;
+    }
+    #phase-truth-book .truth-book-body {
+        flex-direction: row !important;
+        gap: 14px !important;
+    }
+    #phase-truth-book .truth-sidebar {
+        display: flex !important;
+        width: 340px !important;
+        flex: 0 0 340px !important;
+        max-height: none !important;
+        height: 100% !important;
+        padding-right: 2px !important;
+    }
+    #phase-truth-book #truth-detail-panel {
+        display: flex !important;
+        flex: 1 1 0 !important;
+        height: 100% !important;
+    }
+    #phase-truth-book #truth-mobile-back-btn {
+        display: none !important;
+    }
+    #phase-truth-book .truth-detail-nav-row:not(:has(button:not(#truth-mobile-back-btn))) {
+        display: none !important;
+    }
+    #phase-truth-book #truth-content:has(#truth-transcendent-card:not(.hidden)) .truth-demo-stage {
+        flex: 0 0 210px;
+        min-height: 180px;
+    }
+}
+
+/* 5. [v11.1 / v14.1 / Ver 15.1] 窄屏下 #info-drawer Portal 挂于 document.body，锁定视口安全宽零左右截断 + 仅内部 Tab 内容区滚动 */
+body:not(.pc-mode) #info-drawer {
+    position: fixed !important;
+    left: 50% !important;
+    right: auto !important;
+    bottom: 0 !important;
+    width: min(calc(100vw - 12px), 440px) !important;
+    max-width: calc(100vw - 12px) !important;
+    box-sizing: border-box !important;
+    overflow: hidden !important;
+    display: flex !important;
+    flex-direction: column !important;
+    z-index: var(--z-drawer, 2100) !important;
+}
+body:not(.pc-mode) #info-drawer.translate-y-full {
+    transform: translate(-50%, 110%) !important;
+    visibility: hidden !important;
+    pointer-events: none !important;
+}
 body:not(.pc-mode) #info-drawer:not(.translate-y-full) {
     position: fixed !important;
     left: 50% !important;
+    right: auto !important;
     transform: translateX(-50%) !important;
-    width: min(100vw, 480px) !important;
+    width: min(calc(100vw - 12px), 440px) !important;
+    max-width: calc(100vw - 12px) !important;
     bottom: 0 !important;
     height: min(62dvh, 420px) !important;
     max-height: 68dvh !important;
+    box-sizing: border-box !important;
+    overflow: hidden !important;
+    display: flex !important;
+    flex-direction: column !important;
+    visibility: visible !important;
+    pointer-events: auto !important;
     border-top: 2px solid #b58d46 !important;
+    border-left: 2px solid #6e5529 !important;
+    border-right: 2px solid #6e5529 !important;
     border-bottom: none !important;
     box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.86) !important;
     z-index: var(--z-drawer, 2100) !important;
+}
+body:not(.pc-mode) #info-drawer > .enemy-info-tabs,
+body:not(.pc-mode) #info-drawer > #info-drawer-transcendent-strip {
+    flex: 0 0 auto !important;
+}
+body:not(.pc-mode) #info-drawer > .info-drawer-body {
+    flex: 1 1 0 !important;
+    min-height: 0 !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    overscroll-behavior: contain !important;
+}
+/* [Ver 15.1] 神秘炼金商商店页头立绘与操作条样式 */
+#marble-shop-dialog .marble-shop-merchant-portrait {
+    width: 44px;
+    height: 44px;
+    flex: 0 0 44px;
+    border: 1.5px solid #d4a644;
+    background: #090b13;
+    object-fit: contain;
+    image-rendering: auto !important;
+}
+#marble-shop-dialog .marble-shop-merchant-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 0 4px;
+    flex: 0 0 auto;
+}
+#marble-shop-dialog .marble-shop-merchant-actions button {
+    flex: 1 1 0;
+    min-height: 36px;
+    font-weight: 800;
 }
 html.art-pixel.px-kit-ready #info-drawer button.damage-nav-btn:not(.px-hotspot):not(.tab-btn):not(.relic-card) {
     border-image: none !important;
@@ -704,15 +935,29 @@ html.art-pixel #phase-selection #confirm-selection-btn {
     display: none !important;
 }
 
-/* 原生子弹合成弹窗：移动端 390px 触控友好与高对比度按钮 */
+/* 原生子弹合成弹窗：外框固定不滚，头底常驻，仅中间内容可滚 */
 dialog.ammo-fusion-sheet {
     width: min(376px, 94vw) !important;
     max-width: 94vw !important;
-    max-height: 88vh !important;
-    overflow-y: auto !important;
+    max-height: 88dvh !important;
+    overflow: hidden !important;
     box-sizing: border-box !important;
     padding: 14px !important;
     border-radius: 12px !important;
+}
+dialog.ammo-fusion-sheet[open] {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 8px !important;
+}
+dialog.ammo-fusion-sheet > header {
+    flex: 0 0 auto;
+}
+dialog.ammo-fusion-sheet > :not(header):not(footer) {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
 }
 dialog.ammo-fusion-sheet select,
 dialog.ammo-fusion-sheet footer button,
@@ -733,9 +978,9 @@ dialog.ammo-fusion-sheet header button[data-fusion="cancel"] {
 dialog.ammo-fusion-sheet footer {
     display: flex;
     gap: 8px;
-    position: sticky;
-    bottom: -14px;
-    padding: 10px 0 4px;
+    flex: 0 0 auto;
+    position: relative;
+    padding: 10px 0 0;
     background: #1b1716;
 }
 dialog.ammo-fusion-sheet footer button {
@@ -776,11 +1021,14 @@ dialog.ammo-fusion-sheet footer button:disabled {
 @media (max-width: 480px) {
     #phase-relic .relic-shell {
         justify-content: flex-start !important;
-        padding: 18px 12px 16px !important;
-        overflow-y: auto !important;
+        padding: 12px 12px max(12px, env(safe-area-inset-bottom)) !important;
+        height: 100% !important;
+        min-height: 0 !important;
+        overflow: hidden !important;
     }
     #phase-relic .relic-title-block {
-        margin-bottom: 12px !important;
+        margin-bottom: 8px !important;
+        flex: 0 0 auto !important;
     }
     #phase-relic .relic-title-block h2 {
         font-size: 24px !important;
@@ -792,9 +1040,20 @@ dialog.ammo-fusion-sheet footer button:disabled {
     #phase-relic #relic-container {
         display: grid !important;
         grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-        gap: 10px !important;
+        gap: 8px !important;
         width: 100% !important;
-        padding-bottom: 8px !important;
+        flex: 0 1 auto !important;
+        max-height: 44% !important;
+        overflow-y: auto !important;
+        overflow-x: hidden !important;
+        overscroll-behavior: contain !important;
+        padding-bottom: 4px !important;
+    }
+    #phase-relic #relic-preview-panel {
+        flex: 1 1 0 !important;
+        min-height: 0 !important;
+        overflow-y: auto !important;
+        overscroll-behavior: contain !important;
     }
     #phase-relic #relic-container > * {
         width: 100% !important;
@@ -804,11 +1063,11 @@ dialog.ammo-fusion-sheet footer button:disabled {
     #phase-relic #relic-skip-to-shop-btn {
         position: relative !important;
         z-index: 10 !important;
-        margin-top: 10px !important;
-        margin-bottom: 18px !important;
-        padding: 10px 14px !important;
+        margin-top: 8px !important;
+        margin-bottom: 4px !important;
+        padding: 8px 14px !important;
         min-height: 42px !important;
-        flex-shrink: 0 !important;
+        flex: 0 0 auto !important;
         border-radius: 8px !important;
         border-image: none !important;
         background-image: none !important;

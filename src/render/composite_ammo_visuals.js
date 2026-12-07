@@ -1,25 +1,23 @@
 /**
- * src/render/composite_ammo_visuals.js — [v13.2] 复合分层弹珠/子弹视觉渲染引擎（属性保真 + 高辨识材质版）
+ * src/render/composite_ammo_visuals.js — [Ver 15.1] 统一单引擎复合弹珠/子弹视觉渲染器
  *
- * 严格遵循单一眼神直觉语义（形态严守实际属性、元素一眼可读、零撞色）：
- *  1. 伤害加强（damage）：赤红（#ef4444）内部发光红裂纹与灼核；
- *  2. 额外连射（multicast）：蔚蓝（#60a5fa，彻底分离雷霆黄）；
- *  3. 穿透（pierce）：穿甲紫（#a855f7）锐利矛尖箭头（仅 pierce > 0 呈箭头，无穿透绝不画尖头）；
- *  4. 弹射（bounce）：弹力粉（#f472b6）圆润弹珠球 + 双层弹性波纹环（与元素共存时保留元素主核+粉弹性环）；
- *  5. 散射（scatter）：琥珀橙（#f59e0b）多弹堆叠编队；
- *  6. 火焰（pyro）：烈焰橙（#fb923c）熔岩焰核 + 双层跃动焰舌 + 上浮火星；
- *  7. 冰霜（cryo）：寒冰青（#67e8f9）冰晶折光多面核 + 六角雪晶星冠 + 旋转棱镜冰锥 + 淡青霜雾；
- *  8. 闪电（lightning）：雷霆黄（#facc15，全站唯一黄色）高能电浆核 + 跳动锯齿外电弧 + 亮白电节点；
- *  9. 剧毒（venom）：剧毒绿（#4ade80）酸液晶核 + 荧光毒绿双层描边 + 上浮毒液气泡；
- * 10. 回响（echo）：多层扩散虚影 + 尾部淡烟雾 + 迸溅火星子；
- * 11. 激光（laser）：纯高能激光光球 + 透镜光环（绝不做箭头）；
- * 12. 爆破（explosive）：脉冲赤金警示环 + 高压熔岩裂核；
- * 13. 超载（overcharge）：高压蓝白电浆环 + 频闪星芒核；
- * 14. 疾风（wind）：青翠双螺旋涡流 + 切风弧刃；
- * 15. 飞剑（flying_sword）：寒芒剑形轮廓 + 青白游离小剑影绕核；
- * 16. 七彩棱镜（rainbow）：虹彩棱镜光环 + 晶面微闪。
+ * 架构原则（彻底消除两套割裂风格，三层合一）：
+ *  - 球体本体 100% 委托 `marble_craft_renderer.js` 的 `drawUnifiedOrb` 渲染：
+ *      1) 5 档提亮锻造金属外环（亮银/亮蓝秘银/亮紫鎏金/耀金皇室赤金/星辉虹金，环厚 r*0.14~0.19）
+ *      2) 高饱和自发光琉璃核心（单元素精美刻纹 / 多元素融合涡流扇区 + 发光脉络）
+ *      3) 世界坐标系锁定左上高光与右下反光月牙
+ *  - 本层在其之上统一叠加高可读性多元素外围与内核特效：
+ *      伤害赤红裂纹 / 连射蔚蓝 / 穿透紫锻造矛锋 / 弹射粉金弹性环 / 散射多珠编队 /
+ *      火焰双层焰尾与火星 / 冰霜六棱雪晶盾与棱镜冰锥 / 闪电锯齿电弧 / 剧毒酸液泡与浮球 /
+ *      回响声波虚影与烟火 / 激光光学准星镜环 / 爆破熔岩热核与警示环 / 过载蓝紫电浆环与星芒 /
+ *      疾风双螺旋风刃 / 飞剑锻造剑体与环绕子剑 / 套娃内嵌琉璃子核 / 彩虹棱镜 / 8 大超凡精炼形态 Ⅰ–Ⅲ 阶。
  */
 import { CONFIG } from '../config.js';
+import {
+    drawUnifiedOrb,
+    resolveMarbleTier,
+    MARBLE_VISUAL_PALETTE,
+} from './marble_craft_renderer.js';
 
 export const COMPOSITE_COLORS = Object.freeze({
     damage: '#ef4444',      // 赤红
@@ -865,7 +863,37 @@ function drawRefinedPrismRing(ctx, r, rank, t) {
 }
 
 /**
- * 在给定 2D Context 上绘制单枚复合分层弹珠/子弹（支持实时动态战斗帧 & 静态离屏图标）
+ * [Ver 15.1] 从已校验保真的复合属性摘要构建统一核心渲染用的带权多元素列表（最多 3 种主导元素）
+ */
+function _buildCompositeElements(p, recipe) {
+    const list = [];
+    const push = (key, weight) => {
+        if (weight > 0 && MARBLE_VISUAL_PALETTE[key]) list.push({ key, weight });
+    };
+    if (p.pyro > 0) push('pyro', p.pyro * 1.35);
+    if (p.cryo > 0) push('cryo', p.cryo * 1.35);
+    if (p.lightning > 0) push('lightning', p.lightning * 1.35);
+    if (p.venom > 0) push('venom', p.venom * 1.35);
+    if (p.isLaser) push('laser', Math.max(1.8, Number(recipe?.laser) || 1.8) * 1.3);
+    if (p.wind > 0) push('wind', p.wind * 1.3);
+    if (p.flyingSword > 0) push('flying_sword', p.flyingSword * 1.3);
+    if (p.explosive > 0) push('explosive', p.explosive * 1.25);
+    if (p.overcharge > 0) push('overcharge', p.overcharge * 1.2);
+    if (p.pierce > 0) push('pierce', p.pierce * 1.05);
+    if (p.bounce > 0) push('bounce', p.bounce * 1.0);
+    if (p.scatter > 0) push('scatter', p.scatter * 0.9);
+    if (p.echo > 0) push('echo', p.echo * 0.88);
+    if (recipe?.isMatryoshka) push('matryoshka', 2.1);
+    if (p.rainbow) push('rainbow', 2.1);
+    if (p.damageLevel > 0) push('damage', p.damageLevel * 0.75);
+    list.sort((a, b) => b.weight - a.weight);
+    return list.slice(0, 3);
+}
+
+/**
+ * 在给定 2D Context 上绘制单枚统一单引擎复合弹珠/子弹（支持实时动态战斗帧 & 静态离屏图标）
+ * 球体本体 100% 委托 `drawUnifiedOrb`（亮金锻造环 + 高饱和多元素琉璃核心 + 世界锁光），
+ * 上层叠加完整高可读性多元素外环与 8 大超凡形态特效。
  */
 export function drawCompositeAmmo(ctx, recipe, opts = {}) {
     const {
@@ -878,9 +906,30 @@ export function drawCompositeAmmo(ctx, recipe, opts = {}) {
     } = opts;
     const p = extractCompositeProfile(recipe);
     const r = Math.max(3, radius);
+
+    // 可选自动散射多珠编队展开（消费者亦可自行用 getScatterStackOffsets 控制布局）
+    if (opts.expandScatter === true && p.scatter > 0 && !opts.inScatterFormation) {
+        const offsets = getScatterStackOffsets(p.scatter, r);
+        for (const off of offsets) {
+            drawCompositeAmmo(ctx, recipe, {
+                ...opts,
+                x: x + off.v,
+                y: y - off.u,
+                radius: Math.max(3.2, r * off.scale),
+                expandScatter: false,
+                inScatterFormation: true,
+            });
+        }
+        return;
+    }
+
     const shapeMode = p.isLaser ? 'orb' : (p.flyingSword > 0 ? 'sword' : (p.pierce > 0 ? 'arrow' : 'orb'));
     const isArrow = shapeMode === 'arrow';
     const t = animated ? time : 0.42;
+    const orbTier = opts.tier || resolveMarbleTier(recipe || {});
+    const orbElements = _buildCompositeElements(p, recipe);
+    const primaryType = orbElements.length > 0 ? orbElements[0].key : 'white';
+    const orbRot = Number.isFinite(opts.rot) ? opts.rot : (animated ? t * 0.65 : 0.35);
 
     ctx.save();
     ctx.translate(x, y);
@@ -1027,28 +1076,28 @@ export function drawCompositeAmmo(ctx, recipe, opts = {}) {
         ctx.restore();
     }
 
-    // ── Layer 1D: 超载（Overcharge）高压蓝白电浆环 ──
+    // ── Layer 1D: 超载（Overcharge）高压蓝紫电浆环 + 过载紫电节点 ──
     if (p.overcharge > 0) {
         const plasmaR = r * (1.26 + 0.05 * Math.sin(t * 16));
         ctx.save();
-        ctx.strokeStyle = COMPOSITE_COLORS.overcharge;
+        ctx.strokeStyle = '#a855f7';
         ctx.shadowColor = COMPOSITE_COLORS.overchargePlasma;
         ctx.shadowBlur = Math.max(4, r * 0.55);
         ctx.lineWidth = Math.max(1.4, r * 0.15);
         ctx.beginPath();
         ctx.arc(0, 0, plasmaR, 0, Math.PI * 2);
         ctx.stroke();
-        // 高压内白电浆细线
+        // 高压蓝白内电浆细线
         ctx.strokeStyle = COMPOSITE_COLORS.overchargeCore;
         ctx.lineWidth = Math.max(0.75, r * 0.075);
         ctx.beginPath();
-        ctx.arc(0, 0, plasmaR, 0, Math.PI * 2);
+        ctx.arc(0, 0, plasmaR * 0.96, 0, Math.PI * 2);
         ctx.stroke();
-        // 4 个电浆节点
+        // 4 个蓝紫电浆放电节点
         const nodes = 4;
         for (let n = 0; n < nodes; n++) {
             const na = (n * Math.PI * 2) / nodes - t * 3.2;
-            ctx.fillStyle = '#ffffff';
+            ctx.fillStyle = n % 2 === 0 ? '#ffffff' : '#e9d5ff';
             ctx.beginPath();
             ctx.arc(Math.cos(na) * plasmaR, Math.sin(na) * plasmaR, Math.max(1.1, r * 0.13), 0, Math.PI * 2);
             ctx.fill();
@@ -1056,205 +1105,91 @@ export function drawCompositeAmmo(ctx, recipe, opts = {}) {
         ctx.restore();
     }
 
-    // ── Layer 2: 旋转主体形态与色彩渐变（元素主色优先 + 真实立体材质 + 绝不把纯反弹画成紫穿透） ──
-    ctx.save();
-    ctx.rotate(angle);
-    traceBodyPath(ctx, r, shapeMode);
+    // ── Layer 2: 统一单引擎核心本体（100% 委托 drawUnifiedOrb：亮金锻造环 + 高饱和多元素琉璃核 + 世界锁光） ──
+    const activeElems = orbElements;
 
-    const activeElems = [];
-    if (p.pyro > 0) activeElems.push({ key: 'pyro', val: p.pyro, core: COMPOSITE_COLORS.pyroCore, mid: COMPOSITE_COLORS.pyro, deep: COMPOSITE_COLORS.pyroDeep });
-    if (p.cryo > 0) activeElems.push({ key: 'cryo', val: p.cryo, core: COMPOSITE_COLORS.cryoCore, mid: COMPOSITE_COLORS.cryo, deep: COMPOSITE_COLORS.cryoDeep });
-    if (p.lightning > 0) activeElems.push({ key: 'lightning', val: p.lightning, core: COMPOSITE_COLORS.lightningCore, mid: COMPOSITE_COLORS.lightning, deep: COMPOSITE_COLORS.lightningDeep });
-    if (p.venom > 0) activeElems.push({ key: 'venom', val: p.venom, core: COMPOSITE_COLORS.venomCore, mid: COMPOSITE_COLORS.venom, deep: COMPOSITE_COLORS.venomDeep });
-    activeElems.sort((a, b) => b.val - a.val);
-
-    if (p.isLaser) {
-        // 激光纯光球：优先呈现元素色调，否则按反弹(粉)/穿透(紫)/光束天蓝渐变
-        const totalBP = p.bounce + p.pierce;
-        const grad = ctx.createLinearGradient(-r, 0, r, 0);
-        if (activeElems.length >= 2) {
-            grad.addColorStop(0, activeElems[0].deep);
-            grad.addColorStop(0.35, activeElems[0].mid);
-            grad.addColorStop(0.70, activeElems[1].mid);
-            grad.addColorStop(1, '#ffffff');
-        } else if (activeElems.length === 1) {
-            grad.addColorStop(0, activeElems[0].deep);
-            grad.addColorStop(0.55, activeElems[0].mid);
-            grad.addColorStop(1, '#ffffff');
-        } else if (totalBP > 0) {
-            const pinkRatio = Math.max(0.15, Math.min(0.85, p.bounce / totalBP));
-            if (p.bounce > 0 && p.pierce > 0) {
-                grad.addColorStop(0, COMPOSITE_COLORS.bounce);
-                grad.addColorStop(pinkRatio, '#f0abfc');
-                grad.addColorStop(1, COMPOSITE_COLORS.pierce);
-            } else if (p.bounce > 0) {
-                grad.addColorStop(0, COMPOSITE_COLORS.bounceDeep);
-                grad.addColorStop(0.55, COMPOSITE_COLORS.bounce);
-                grad.addColorStop(1, '#ffffff');
-            } else {
-                grad.addColorStop(0, COMPOSITE_COLORS.pierceDeep);
-                grad.addColorStop(0.55, COMPOSITE_COLORS.pierce);
-                grad.addColorStop(1, '#ffffff');
-            }
+    // 方向性锻造载具外翼（仅穿透矛锋 / 飞剑剑体绘制锻造金属刃壳，球芯依然 100% 由 drawUnifiedOrb 绘制）
+    if (shapeMode === 'sword' || isArrow) {
+        ctx.save();
+        ctx.rotate(angle);
+        traceBodyPath(ctx, r, shapeMode);
+        if (shapeMode === 'sword') {
+            const bladeGrad = ctx.createLinearGradient(-r * 1.15, 0, r * 1.42, 0);
+            bladeGrad.addColorStop(0, '#334155');
+            bladeGrad.addColorStop(0.32, '#38bdf8');
+            bladeGrad.addColorStop(0.72, '#e0f2fe');
+            bladeGrad.addColorStop(1, '#ffffff');
+            ctx.fillStyle = bladeGrad;
+            ctx.fill();
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = Math.max(0.95, r * 0.11);
+            ctx.stroke();
+            // 剑脊与护手亮金线
+            ctx.strokeStyle = '#fef08a';
+            ctx.lineWidth = Math.max(0.85, r * 0.09);
+            ctx.beginPath();
+            ctx.moveTo(-r * 0.36, -r * 0.66);
+            ctx.lineTo(-r * 0.36, r * 0.66);
+            ctx.stroke();
         } else {
-            grad.addColorStop(0, '#0284c7');
-            grad.addColorStop(0.55, '#38bdf8');
-            grad.addColorStop(1, '#f0f9ff');
+            // 穿透紫晶锻造矛尖（严格仅 pierce > 0）
+            const spearGrad = ctx.createLinearGradient(-r, 0, r * 1.26, 0);
+            spearGrad.addColorStop(0, p.bounce > 0 ? COMPOSITE_COLORS.bounce : '#7e22ce');
+            spearGrad.addColorStop(0.55, COMPOSITE_COLORS.pierce);
+            spearGrad.addColorStop(1, '#f5d0fe');
+            ctx.fillStyle = spearGrad;
+            ctx.fill();
+            ctx.strokeStyle = COMPOSITE_COLORS.pierceLight;
+            ctx.shadowColor = COMPOSITE_COLORS.pierce;
+            ctx.shadowBlur = Math.max(2.2, r * 0.36);
+            ctx.lineWidth = Math.max(1.05, r * 0.13);
+            ctx.stroke();
+            ctx.shadowBlur = 0;
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+            ctx.lineWidth = Math.max(0.85, r * 0.10);
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.lineTo(r * 1.14, 0);
+            ctx.stroke();
         }
-        ctx.fillStyle = grad;
-        ctx.fill();
-        // 激光高能光学透镜白核
-        const core = ctx.createRadialGradient(0, 0, 0.5, 0, 0, r * 0.68);
-        core.addColorStop(0, 'rgba(255,255,255,0.95)');
-        core.addColorStop(0.55, 'rgba(224,242,254,0.42)');
-        core.addColorStop(1, 'rgba(255,255,255,0)');
-        ctx.fillStyle = core;
-        ctx.fill();
-    } else if (shapeMode === 'sword') {
-        // 飞剑剑形轮廓：寒芒青银剑刃渐变 + 中央血槽寒光脊线
-        const grad = ctx.createLinearGradient(-r * 1.1, 0, r * 1.4, 0);
-        grad.addColorStop(0, '#0f172a');
-        grad.addColorStop(0.28, activeElems[0] ? activeElems[0].deep : '#0284c7');
-        grad.addColorStop(0.68, activeElems[0] ? activeElems[0].mid : COMPOSITE_COLORS.flyingSword);
-        grad.addColorStop(1, COMPOSITE_COLORS.flyingSwordEdge);
-        ctx.fillStyle = grad;
-        ctx.fill();
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = Math.max(0.9, r * 0.11);
-        ctx.beginPath();
-        ctx.moveTo(-r * 0.32, 0);
-        ctx.lineTo(r * 1.24, 0);
-        ctx.stroke();
-        ctx.strokeStyle = '#38bdf8';
-        ctx.lineWidth = Math.max(0.8, r * 0.09);
-        ctx.beginPath();
-        ctx.moveTo(-r * 0.36, -r * 0.64);
-        ctx.lineTo(-r * 0.36, r * 0.64);
-        ctx.stroke();
-    } else if (isArrow) {
-        // 穿透矛尖（严格仅 pierce > 0）：带元素时尾部融合元素色、尖端保留穿甲紫锋；纯弹穿则底粉→顶紫
-        const grad = ctx.createLinearGradient(-r, 0, r * 1.24, 0);
-        if (activeElems.length > 0) {
-            grad.addColorStop(0, activeElems[0].deep);
-            grad.addColorStop(0.42, activeElems[0].mid);
-            grad.addColorStop(0.76, COMPOSITE_COLORS.pierce);
-            grad.addColorStop(1, COMPOSITE_COLORS.pierceLight);
-        } else if (p.bounce > 0) {
-            grad.addColorStop(0, COMPOSITE_COLORS.bounce);
-            grad.addColorStop(0.45, '#d946ef');
-            grad.addColorStop(1, COMPOSITE_COLORS.pierce);
-        } else {
-            grad.addColorStop(0, COMPOSITE_COLORS.pierceDeep);
-            grad.addColorStop(0.55, COMPOSITE_COLORS.pierce);
-            grad.addColorStop(1, COMPOSITE_COLORS.pierceLight);
-        }
-        ctx.fillStyle = grad;
-        ctx.fill();
-        // 锐利穿甲中心棱脊 + 紫白锋芒线
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.78)';
-        ctx.lineWidth = Math.max(0.9, r * 0.12);
-        ctx.beginPath();
-        ctx.moveTo(-r * 0.45, 0);
-        ctx.lineTo(r * 1.08, 0);
-        ctx.stroke();
-    } else if (activeElems.length >= 2) {
-        // 多元素混修球：斜向双/三元素宝石渐变，一眼辨出混合元素构成
-        const grad = ctx.createLinearGradient(-r * 0.85, -r * 0.85, r * 0.85, r * 0.85);
-        if (activeElems.length === 2) {
-            grad.addColorStop(0, activeElems[0].core);
-            grad.addColorStop(0.32, activeElems[0].mid);
-            grad.addColorStop(0.68, activeElems[1].mid);
-            grad.addColorStop(1, activeElems[1].deep);
-        } else {
-            grad.addColorStop(0, activeElems[0].mid);
-            grad.addColorStop(0.50, activeElems[1].mid);
-            grad.addColorStop(1, activeElems[2].mid);
-        }
-        ctx.fillStyle = grad;
-        ctx.fill();
-        // 内部立体球面光影叠加
-        const sheen = ctx.createRadialGradient(-r * 0.30, -r * 0.30, r * 0.08, 0, 0, r * 1.02);
-        sheen.addColorStop(0, 'rgba(255, 255, 255, 0.48)');
-        sheen.addColorStop(0.55, 'rgba(255, 255, 255, 0)');
-        sheen.addColorStop(1, 'rgba(8, 12, 22, 0.46)');
-        ctx.fillStyle = sheen;
-        ctx.fill();
-    } else if (activeElems.length === 1) {
-        // 单元素晶核球体：火/冰/雷/毒各自饱满高辨识主色，绝不落回暗灰！
-        const el = activeElems[0];
-        const grad = ctx.createRadialGradient(-r * 0.28, -r * 0.28, r * 0.08, 0, 0, r * 1.02);
-        grad.addColorStop(0, el.core);
-        grad.addColorStop(0.46, el.mid);
-        grad.addColorStop(0.84, el.deep);
-        grad.addColorStop(1, '#090d16');
-        ctx.fillStyle = grad;
-        ctx.fill();
-    } else if (p.explosive > 0) {
-        // 爆破暗曜外壳（由内部高亮熔岩裂核点亮）
-        const grad = ctx.createRadialGradient(-r * 0.22, -r * 0.22, r * 0.1, 0, 0, r);
-        grad.addColorStop(0, '#9a3412');
-        grad.addColorStop(0.58, '#292524');
-        grad.addColorStop(1, '#0c0a09');
-        ctx.fillStyle = grad;
-        ctx.fill();
-    } else if (p.wind > 0) {
-        // 原生疾风翠青核
-        const grad = ctx.createRadialGradient(-r * 0.28, -r * 0.28, r * 0.08, 0, 0, r);
-        grad.addColorStop(0, '#f0fdfa');
-        grad.addColorStop(0.48, COMPOSITE_COLORS.wind);
-        grad.addColorStop(1, COMPOSITE_COLORS.windDeep);
-        ctx.fillStyle = grad;
-        ctx.fill();
-    } else if (p.bounce > 0) {
-        // 纯反弹：饱满弹力粉玻璃球体 + 双层高弹性高光环（绝不画尖头、绝不泛紫）
-        const grad = ctx.createRadialGradient(-r * 0.30, -r * 0.30, r * 0.08, 0, 0, r * 1.02);
-        grad.addColorStop(0, '#fff1f2');
-        grad.addColorStop(0.32, COMPOSITE_COLORS.bounceLight);
-        grad.addColorStop(0.68, COMPOSITE_COLORS.bounce);
-        grad.addColorStop(1, COMPOSITE_COLORS.bounceDeep);
-        ctx.fillStyle = grad;
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(255, 241, 242, 0.80)';
-        ctx.lineWidth = Math.max(0.85, r * 0.11);
-        ctx.beginPath();
-        ctx.arc(0, 0, r * 0.62, -Math.PI * 0.85, Math.PI * 0.18);
-        ctx.stroke();
-    } else if (p.damageLevel > 0) {
-        // 纯增伤球：赤红锻铁能核球体（一眼区别于白胚金属球）
-        const grad = ctx.createRadialGradient(-r * 0.28, -r * 0.28, r * 0.08, 0, 0, r * 1.02);
-        grad.addColorStop(0, '#fecaca');
-        grad.addColorStop(0.42, COMPOSITE_COLORS.damage);
-        grad.addColorStop(0.82, COMPOSITE_COLORS.damageDeep);
-        grad.addColorStop(1, '#1c0a0a');
-        ctx.fillStyle = grad;
-        ctx.fill();
-    } else {
-        // 纯净/基础白胚金属球体（朴素清晰，与强弹拉开强视觉层次）
-        const grad = ctx.createRadialGradient(-r * 0.32, -r * 0.32, r * 0.08, 0, 0, r * 1.02);
-        grad.addColorStop(0, '#ffffff');
-        grad.addColorStop(0.38, '#cbd5e1');
-        grad.addColorStop(0.78, '#64748b');
-        grad.addColorStop(1, '#1e293b');
-        ctx.fillStyle = grad;
-        ctx.fill();
+        ctx.restore();
     }
 
-    // ── Layer 3: 内部叠加材质（冰裂折光 / 熔岩裂核 / 毒液气泡 / 闪电内芯 / 赤红增伤裂纹 / 超载星芒） ──
-    if (p.cryo > 0) drawCryoIceCore(ctx, r, p.cryo, shapeMode);
-    if (p.explosive > 0) drawExplosiveLavaCore(ctx, r, p.explosive, shapeMode, t);
+    // 核心本体：统一单引擎调用（vfx: false 避免与本层完整复合外环特效重复叠画）
+    const coreR = shapeMode === 'sword' ? r * 0.68 : (isArrow ? r * 0.82 : r);
+    drawUnifiedOrb(ctx, {
+        x: 0,
+        y: 0,
+        radius: coreR,
+        recipe,
+        type: primaryType,
+        tier: orbTier,
+        elements: orbElements,
+        rot: orbRot,
+        ts: t * 1000,
+        shadow: opts.shadow === true,
+        showRarityRing: opts.showRarityRing !== false && shapeMode === 'orb',
+        vfx: false,
+    });
+
+    // ── Layer 3: 高可读性内核叠加材质（轻透不遮暗琉璃核：冰裂 / 熔岩 / 毒泡 / 闪电芯 / 赤红裂纹 / 超载星芒 / 套娃内嵌核 / 激光准星） ──
+    ctx.save();
+    ctx.rotate(angle);
+    if (p.cryo > 0) drawCryoIceCore(ctx, coreR * 0.90, p.cryo, 'orb');
+    if (p.explosive > 0) drawExplosiveLavaCore(ctx, coreR * 0.90, p.explosive, 'orb', t);
     if (p.venom > 0) {
-        // 剧毒内部酸液气泡（一眼看穿毒属性）
         ctx.save();
-        traceBodyPath(ctx, r, shapeMode);
+        ctx.beginPath();
+        ctx.arc(0, 0, coreR * 0.84, 0, Math.PI * 2);
         ctx.clip();
         const bubbles = Math.min(4, 2 + Math.floor(p.venom * 0.5));
         for (let b = 0; b < bubbles; b++) {
             const ba = b * 1.85 + 0.5;
-            const bd = r * (0.28 + (b % 2) * 0.26);
+            const bd = coreR * (0.26 + (b % 2) * 0.24);
             const bx = Math.cos(ba) * bd;
-            const by = Math.sin(ba) * bd + Math.sin(t * 4.5 + b) * r * 0.08;
-            const br = Math.max(1.0, r * (0.14 + (b % 2) * 0.05));
-            ctx.fillStyle = 'rgba(220, 252, 231, 0.72)';
+            const by = Math.sin(ba) * bd + Math.sin(t * 4.5 + b) * coreR * 0.08;
+            const br = Math.max(1.0, coreR * (0.14 + (b % 2) * 0.05));
+            ctx.fillStyle = 'rgba(235, 255, 241, 0.78)';
             ctx.beginPath();
             ctx.arc(bx, by, br, 0, Math.PI * 2);
             ctx.fill();
@@ -1262,29 +1197,29 @@ export function drawCompositeAmmo(ctx, recipe, opts = {}) {
         ctx.restore();
     }
     if (p.lightning > 0) {
-        // 闪电内部高亮金白电浆核心
         ctx.save();
-        traceBodyPath(ctx, r, shapeMode);
+        ctx.beginPath();
+        ctx.arc(0, 0, coreR * 0.84, 0, Math.PI * 2);
         ctx.clip();
-        const lCore = ctx.createRadialGradient(0, 0, r * 0.05, 0, 0, r * 0.62);
-        lCore.addColorStop(0, 'rgba(255, 255, 255, 0.92)');
-        lCore.addColorStop(0.5, 'rgba(250, 204, 21, 0.52)');
-        lCore.addColorStop(1, 'rgba(250, 204, 21, 0)');
+        const lCore = ctx.createRadialGradient(0, 0, coreR * 0.04, 0, 0, coreR * 0.58);
+        lCore.addColorStop(0, 'rgba(255, 255, 255, 0.94)');
+        lCore.addColorStop(0.5, 'rgba(255, 218, 26, 0.48)');
+        lCore.addColorStop(1, 'rgba(255, 218, 26, 0)');
         ctx.fillStyle = lCore;
-        ctx.fillRect(-r, -r, r * 2, r * 2);
+        ctx.fillRect(-coreR, -coreR, coreR * 2, coreR * 2);
         ctx.restore();
     }
-    drawDamageFissures(ctx, r, p.damageLevel, shapeMode);
+    drawDamageFissures(ctx, coreR * 0.88, p.damageLevel, 'orb');
 
     if (p.overcharge > 0) {
-        const starR = r * (0.58 + 0.16 * Math.sin(t * 18));
+        const starR = coreR * (0.56 + 0.14 * Math.sin(t * 18));
         ctx.save();
         ctx.fillStyle = COMPOSITE_COLORS.overchargeCore;
-        ctx.shadowColor = COMPOSITE_COLORS.overcharge;
+        ctx.shadowColor = '#a855f7';
         ctx.shadowBlur = Math.max(3, r * 0.4);
         ctx.beginPath();
         for (let k = 0; k < 8; k++) {
-            const rad = k % 2 === 0 ? starR : starR * 0.28;
+            const rad = k % 2 === 0 ? starR : starR * 0.26;
             const ang = (k * Math.PI) / 4;
             const sx = Math.cos(ang) * rad;
             const sy = Math.sin(ang) * rad;
@@ -1296,53 +1231,61 @@ export function drawCompositeAmmo(ctx, recipe, opts = {}) {
         ctx.restore();
     }
 
-    // ── Layer 4: 外描边（剧毒荧光绿双边 / 穿透紫光棱边 / 常规深墨立体边） ──
-    traceBodyPath(ctx, r, shapeMode);
+    // 剧毒荧光绿外环描边（在亮金环外形成鲜明酸液能量边）
     if (p.venom > 0) {
         ctx.save();
         ctx.strokeStyle = COMPOSITE_COLORS.venom;
         ctx.shadowColor = '#22c55e';
-        ctx.shadowBlur = Math.max(3.5, r * 0.60);
-        ctx.lineWidth = Math.min(3.2, 1.55 + p.venom * 0.32);
-        ctx.stroke();
-        ctx.restore();
-    } else if (isArrow) {
-        ctx.save();
-        ctx.strokeStyle = COMPOSITE_COLORS.pierceLight;
-        ctx.shadowColor = COMPOSITE_COLORS.pierce;
-        ctx.shadowBlur = Math.max(2.5, r * 0.4);
-        ctx.lineWidth = Math.max(1.1, r * 0.14);
-        ctx.stroke();
-        ctx.restore();
-    } else {
-        ctx.strokeStyle = p.isLaser ? '#e0f2fe'
-            : (shapeMode === 'sword' ? '#e0f2fe' : COMPOSITE_COLORS.ink);
-        ctx.lineWidth = Math.max(1.1, r * 0.15);
-        ctx.stroke();
-    }
-
-    // 球体立体镜面高光弧 + 右下环境反光（赋予宝石/弹珠真实体积质感）
-    if (shapeMode === 'orb') {
-        ctx.save();
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
-        ctx.lineWidth = Math.max(1.0, r * 0.14);
-        ctx.lineCap = 'round';
+        ctx.shadowBlur = Math.max(3.2, r * 0.52);
+        ctx.lineWidth = Math.min(2.8, 1.35 + p.venom * 0.28);
         ctx.beginPath();
-        ctx.arc(0, 0, r * 0.72, -Math.PI * 0.86, -Math.PI * 0.46);
-        ctx.stroke();
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
-        ctx.beginPath();
-        ctx.arc(-r * 0.34, -r * 0.34, Math.max(1.0, r * 0.16), 0, Math.PI * 2);
-        ctx.fill();
-        // 底部柔和环境反光弧
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
-        ctx.lineWidth = Math.max(0.75, r * 0.08);
-        ctx.beginPath();
-        ctx.arc(0, 0, r * 0.78, Math.PI * 0.18, Math.PI * 0.48);
+        ctx.arc(0, 0, coreR * 1.03, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
     }
     ctx.restore(); // 结束 angle 旋转
+
+    // ── Layer 3B: 套娃（Matryoshka）清晰内嵌子核 ──
+    if (recipe?.isMatryoshka) {
+        ctx.save();
+        const innerOrbR = coreR * 0.42;
+        ctx.strokeStyle = 'rgba(245, 208, 254, 0.92)';
+        ctx.lineWidth = Math.max(0.95, coreR * 0.11);
+        ctx.beginPath();
+        ctx.arc(0, 0, innerOrbR, 0, Math.PI * 2);
+        ctx.stroke();
+        const nestG = ctx.createRadialGradient(-innerOrbR * 0.25, -innerOrbR * 0.25, 0.3, 0, 0, innerOrbR);
+        nestG.addColorStop(0, '#ffffff');
+        nestG.addColorStop(0.55, '#f0abfc');
+        nestG.addColorStop(1, '#a21caf');
+        ctx.fillStyle = nestG;
+        ctx.beginPath();
+        ctx.arc(0, 0, innerOrbR * 0.72, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+    }
+
+    // ── Layer 3C: 激光（Laser）聚能光学准星与聚焦镜环 ──
+    if (p.isLaser) {
+        ctx.save();
+        const lensR = r * 1.24;
+        ctx.strokeStyle = 'rgba(186, 230, 253, 0.90)';
+        ctx.lineWidth = Math.max(1.0, r * 0.10);
+        ctx.beginPath();
+        ctx.arc(0, 0, lensR, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = Math.max(0.9, r * 0.09);
+        ctx.lineCap = 'round';
+        for (let i = 0; i < 4; i++) {
+            const a = (i * Math.PI) / 2 + (animated ? t * 0.5 : 0);
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(a) * (lensR - r * 0.14), Math.sin(a) * (lensR - r * 0.14));
+            ctx.lineTo(Math.cos(a) * (lensR + r * 0.18), Math.sin(a) * (lensR + r * 0.18));
+            ctx.stroke();
+        }
+        ctx.restore();
+    }
 
     // ── Layer 4B: 弹射（Bounce）独立弹力粉弹性环（即使球心被元素染色，仍一眼可见弹射波环） ──
     if (p.bounce > 0 && !p.isLaser) {

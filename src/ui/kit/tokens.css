@@ -599,3 +599,85 @@ body > #toast,
     position: fixed !important;
     z-index: var(--z-toast, 7500) !important;
 }
+
+/* ============================================================================
+ * L3 全站游戏级固定视口壳（App Shell）标准原语与禁止整页竖滚铁律（Ver 15.1）
+ * - 铁律：全站所有页面与浮层外框严禁整页竖直滚动（锁定 height:100% / max-height:100dvh /
+ *   overflow:hidden），顶栏/页签/底栏实底固定，仅内部明确的物品/条目/设置/卡片列表允许竖滚。
+ * - 注：绝不对 html / body / * 施放 overflow:hidden !important（保持移动契约门禁安全）。
+ * ============================================================================ */
+.alch-viewport-shell {
+    height: 100%;
+    max-height: 100dvh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    box-sizing: border-box;
+    overscroll-behavior: none;
+}
+
+.alch-shell-header {
+    flex: 0 0 auto;
+    position: relative;
+    background: #0c0e17;
+    z-index: 5;
+    box-sizing: border-box;
+}
+
+.alch-shell-tabs {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    flex: 0 0 auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    box-sizing: border-box;
+}
+.alch-shell-tabs::-webkit-scrollbar {
+    display: none;
+}
+
+/* 唯一允许竖向滚动的内部物品 / 条目 / 设置 / 卡片列表容器 */
+.alch-scroll-list {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    box-sizing: border-box;
+}
+
+.alch-shell-footer {
+    flex: 0 0 auto;
+    position: relative;
+    background: #0c0e17;
+    z-index: 5;
+    box-sizing: border-box;
+}
+
+/* 全站 17 个主页面与全屏浮层外框统一锁死：严禁整页竖直滚动 */
+#phase-truth-book,
+#phase-pause,
+#phase-gameover,
+#phase-shop,
+#phase-selection,
+#phase-relic,
+#phase-meta,
+#phase-rune-launcher,
+#normal-workshop-dispatch-overlay,
+#plinko-fusion-overlay,
+#gacha-draw-overlay,
+#bullet-showcase-overlay,
+#ammo-vault-overlay,
+#bullet-anatomy-overlay,
+#bullet-visual-demo-overlay,
+#rune-anvil-forge-overlay,
+#mobile-skill-guide-overlay {
+    overflow: hidden !important;
+    max-height: 100dvh;
+    overscroll-behavior: none;
+    box-sizing: border-box;
+}

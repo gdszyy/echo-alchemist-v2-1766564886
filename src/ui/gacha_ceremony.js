@@ -971,6 +971,398 @@ function drawWinChuteIcon(ctx, cx, topY, floorY, pulse, ts, golden = false) {
     ctx.restore();
 }
 
+// ── [Ver 15.1] 最终出货口距离感应发光（纯表现层，绝不改变概率/物理/出货判定） ──
+export const CHUTE_PROXIMITY_RADIUS_RATIO = 0.18; // 18% 机箱高度（同步落于 375×667~390×844 屏高 19.7%~24.9% 区间）
+export const CHUTE_PROXIMITY_RADIUS = Math.round(TRACK_H * CHUTE_PROXIMITY_RADIUS_RATIO); // 166 世界像素
+export const CHUTE_PROXIMITY_EXPONENT = 1.6; // 非线性幂次：接近入洞时才明显亮起
+const CHUTE_PROXIMITY_RISE_TAU = 0.035;  // 上升平滑时间常数 35ms
+const CHUTE_PROXIMITY_DECAY_TAU = 0.042; // 入洞/离口衰减时间常数 42ms（120~200ms 内平滑衰减至 0）
+const CHUTE_PROXIMITY_SNAP_EPS = 0.012;  // 衰减尾段归零阈值（<1.2% 暗场不可见）
+const CHUTE_PROXIMITY_PRED_MAX_T = 0.24; // 落点预测前瞻时间上限（秒）
+const CHUTE_PROXIMITY_G_PIN = 570;       // 第 3 段裁定钉盘重力加速度（仅用于落点预测）
+const CHUTE_PROXIMITY_BEAM_MAX_H = 68;   // 标准槽向上柔和光柱满载高度（30%→100% 即 20.4→68）
+const EXPRESS_PROXIMITY_BEAM_MAX_H = 54; // 黄金密道口向上柔和光柱满载高度（30%→100% 即 16.2→54）
+
+/**
+ * 暗黑炼金出货口四档倍率主题配色（×0 灰蓝 / ×1 绿 / ×2 金 / ×3 紫），严禁出现纯白刺眼
+ */
+export const CHUTE_PROXIMITY_THEMES = Object.freeze({
+    0: Object.freeze({
+        key: 'x0',
+        label: '×0 灰蓝',
+        rgb: Object.freeze([122, 148, 184]),
+        wallRgb: Object.freeze([98, 122, 156]),
+        rimIdle: '#64748b',
+        rimBright: '#9cb3cf',
+        beamCore: 'rgba(136, 162, 198, 0.42)',
+        beamMid: 'rgba(94, 118, 150, 0.18)',
+        beamEdge: 'rgba(51, 65, 85, 0)',
+        intensityCap: 0.62,
+    }),
+    1: Object.freeze({
+        key: 'x1',
+        label: '×1 绿',
+        rgb: Object.freeze([52, 211, 153]),
+        wallRgb: Object.freeze([28, 176, 126]),
+        rimIdle: '#34d399',
+        rimBright: '#8ef0cb',
+        beamCore: 'rgba(74, 222, 168, 0.56)',
+        beamMid: 'rgba(16, 185, 129, 0.24)',
+        beamEdge: 'rgba(6, 78, 59, 0)',
+        intensityCap: 1.0,
+    }),
+    2: Object.freeze({
+        key: 'x2',
+        label: '×2 金',
+        rgb: Object.freeze([244, 192, 68]),
+        wallRgb: Object.freeze([212, 150, 38]),
+        rimIdle: '#d4a644',
+        rimBright: '#f9df8b',
+        beamCore: 'rgba(248, 204, 88, 0.62)',
+        beamMid: 'rgba(212, 146, 36, 0.26)',
+        beamEdge: 'rgba(120, 53, 15, 0)',
+        intensityCap: 1.0,
+    }),
+    3: Object.freeze({
+        key: 'x3',
+        label: '×3 紫',
+        rgb: Object.freeze([196, 126, 248]),
+        wallRgb: Object.freeze([154, 78, 224]),
+        rimIdle: '#a855f7',
+        rimBright: '#dfb6fc',
+        beamCore: 'rgba(208, 138, 252, 0.64)',
+        beamMid: 'rgba(147, 51, 234, 0.28)',
+        beamEdge: 'rgba(76, 29, 149, 0)',
+        intensityCap: 1.0,
+    }),
+});
+
+const FINAL_CHUTE_GEOMETRIES = Object.freeze([
+    ...Array.from({ length: ARCADE_PINBOARD_SLOTS }, (_, i) => {
+        const xMin = BOARD_LEFT + i * SLOT_W;
+        const xMax = xMin + SLOT_W;
+        const kind = PINBOARD_SLOTS[i];
+        return Object.freeze({
+            index: i,
+            id: `slot_${i}`,
+            kind,
+            baseTier: kind === 'win' ? 1 : 0,
+            xMin,
+            xMax,
+            cx: xMin + SLOT_W * 0.5,
+            halfW: SLOT_W * 0.5,
+            width: SLOT_W,
+            topY: SLOT_DIV_TOP_Y,
+            floorY: SLOT_FLOOR_Y,
+            beamMaxH: CHUTE_PROXIMITY_BEAM_MAX_H,
+        });
+    }),
+    Object.freeze({
+        index: ARCADE_PINBOARD_SLOTS,
+        id: 'express_outlet',
+        kind: 'express',
+        baseTier: 2,
+        xMin: EXPRESS_OUTLET_X - 12,
+        xMax: EXPRESS_OUTLET_X + 12,
+        cx: EXPRESS_OUTLET_X,
+        halfW: 12,
+        width: 24,
+        topY: SLOT_FLOOR_Y - 8,
+        floorY: SLOT_FLOOR_Y,
+        beamMaxH: EXPRESS_PROXIMITY_BEAM_MAX_H,
+    }),
+]);
+
+const CHUTE_BEAM_GRAD_CACHE = new WeakMap();
+
+export function getFinalChuteGeometries() {
+    return FINAL_CHUTE_GEOMETRIES;
+}
+
+export function resolveChuteGlowTier(chute, ball = null) {
+    if (!chute) return 1;
+    if (Number.isInteger(chute.multiplier) && chute.multiplier >= 0 && chute.multiplier <= 3) {
+        return chute.multiplier;
+    }
+    if (chute.kind === 'miss') return 0;
+    const rarityTier = ball ? getGachaMarbleRarityTier(ball) : 'common';
+    if (chute.kind === 'express') {
+        return (rarityTier === 'ultra' || rarityTier === 'miracle') ? 3 : 2;
+    }
+    if (rarityTier === 'ultra' || rarityTier === 'miracle') return 3;
+    if (rarityTier === 'rare') return 2;
+    return 1;
+}
+
+export function computeBallChuteProximity(ball, chute, radius = CHUTE_PROXIMITY_RADIUS) {
+    if (!ball || !chute || !(radius > 0)) return 0;
+    const st = ball.state;
+    if (st !== 'pinboard' && st !== 'express_rail') return 0;
+
+    if (st === 'express_rail') {
+        if (chute.kind !== 'express') return 0;
+        if (ball.y >= chute.floorY - 1) return 0;
+        const dy = Math.max(0, chute.topY - ball.y);
+        if (dy >= radius) return 0;
+        const raw = Math.max(0, Math.min(1, 1 - dy / radius));
+        return Math.pow(raw, CHUTE_PROXIMITY_EXPONENT);
+    }
+
+    if (chute.kind === 'express') return 0;
+    const rBall = Number.isFinite(ball.r) ? ball.r : 7;
+    if (ball.y >= chute.floorY - rBall) return 0;
+
+    if (ball.y > chute.topY) {
+        const ballSlotIdx = Math.max(
+            0,
+            Math.min(ARCADE_PINBOARD_SLOTS - 1, Math.floor((ball.x - BOARD_LEFT) / SLOT_W))
+        );
+        return ballSlotIdx === chute.index ? 1 : 0;
+    }
+
+    const dy = chute.topY - ball.y;
+    if (dy >= radius) return 0;
+
+    const vx = Number.isFinite(ball.vx) ? ball.vx : 0;
+    const vy = Number.isFinite(ball.vy) ? ball.vy : 0;
+    const tFallRaw = (-vy + Math.sqrt(vy * vy + 2 * CHUTE_PROXIMITY_G_PIN * dy)) / CHUTE_PROXIMITY_G_PIN;
+    const tPred = Math.min(CHUTE_PROXIMITY_PRED_MAX_T, Math.max(0, tFallRaw));
+    const predX = Math.max(BOARD_LEFT, Math.min(BOARD_RIGHT, ball.x + vx * tPred));
+
+    const dxMouth = predX < chute.xMin
+        ? (chute.xMin - predX)
+        : (predX > chute.xMax ? (predX - chute.xMax) : 0);
+    const dxCenter = Math.abs(predX - chute.cx);
+    const dx = dxMouth * 7.2 + dxCenter * 0.55;
+
+    const dist = Math.hypot(dx, dy);
+    if (dist >= radius) return 0;
+    const raw = Math.max(0, Math.min(1, 1 - dist / radius));
+    return Math.pow(raw, CHUTE_PROXIMITY_EXPONENT);
+}
+
+export function createChuteProximityState() {
+    const chutes = FINAL_CHUTE_GEOMETRIES;
+    const n = chutes.length;
+    const tiers = new Uint8Array(n);
+    const targetTiers = new Uint8Array(n);
+    for (let i = 0; i < n; i++) {
+        tiers[i] = chutes[i].baseTier;
+        targetTiers[i] = chutes[i].baseTier;
+    }
+    return {
+        chutes,
+        values: new Float32Array(n),
+        targets: new Float32Array(n),
+        tiers,
+        targetTiers,
+        activeCount: 0,
+    };
+}
+
+export function resetChuteProximityState(proxState) {
+    if (!proxState) return;
+    const { chutes, values, targets, tiers, targetTiers } = proxState;
+    for (let i = 0; i < chutes.length; i++) {
+        values[i] = 0;
+        targets[i] = 0;
+        tiers[i] = chutes[i].baseTier;
+        targetTiers[i] = chutes[i].baseTier;
+    }
+    proxState.activeCount = 0;
+}
+
+export function updateChuteProximityGlow(proxState, balls, dt, opts = {}) {
+    if (!proxState) return proxState;
+    const { chutes, values, targets, tiers, targetTiers } = proxState;
+    const chuteCount = chutes.length;
+    const radius = Number.isFinite(opts.radius) && opts.radius > 0 ? opts.radius : CHUTE_PROXIMITY_RADIUS;
+    const safeDt = Math.max(0.001, Math.min(0.1, Number.isFinite(dt) ? dt : 0.016));
+    const list = Array.isArray(balls) ? balls : [];
+    const ballCount = list.length;
+
+    // 1) O(球数 × 口数) 几何接近度计算：多球严格取最大值，每口独立
+    for (let c = 0; c < chuteCount; c++) {
+        const chute = chutes[c];
+        let maxVal = 0;
+        let bestTier = chute.baseTier;
+        for (let bIdx = 0; bIdx < ballCount; bIdx++) {
+            const b = list[bIdx];
+            if (!b || (b.state !== 'pinboard' && b.state !== 'express_rail')) continue;
+            const v = computeBallChuteProximity(b, chute, radius);
+            if (v > maxVal) {
+                maxVal = v;
+                bestTier = resolveChuteGlowTier(chute, b);
+            } else if (v > 0 && v === maxVal) {
+                const candTier = resolveChuteGlowTier(chute, b);
+                if (candTier > bestTier) bestTier = candTier;
+            }
+        }
+        targets[c] = maxVal;
+        targetTiers[c] = bestTier;
+    }
+
+    // 2) 平滑指数 lerp：逼近响应快，入洞/移除后 120~200ms 内平滑衰减归零
+    const riseAlpha = 1 - Math.exp(-safeDt / CHUTE_PROXIMITY_RISE_TAU);
+    const decayAlpha = 1 - Math.exp(-safeDt / CHUTE_PROXIMITY_DECAY_TAU);
+    let activeCount = 0;
+    for (let c = 0; c < chuteCount; c++) {
+        const tgt = targets[c];
+        let cur = values[c];
+        if (tgt > 0.015) {
+            tiers[c] = targetTiers[c];
+        }
+        if (tgt >= cur) {
+            cur += (tgt - cur) * riseAlpha;
+        } else {
+            cur += (tgt - cur) * decayAlpha;
+            if (tgt === 0 && cur < CHUTE_PROXIMITY_SNAP_EPS) {
+                cur = 0;
+                tiers[c] = chutes[c].baseTier;
+            }
+        }
+        values[c] = cur;
+        if (cur > 0.005) activeCount++;
+    }
+    proxState.activeCount = activeCount;
+    return proxState;
+}
+
+function getCachedChuteBeamGradient(ctx, tier) {
+    if (!ctx || typeof ctx.createLinearGradient !== 'function') return null;
+    let map = CHUTE_BEAM_GRAD_CACHE.get(ctx);
+    if (!map) {
+        map = Object.create(null);
+        CHUTE_BEAM_GRAD_CACHE.set(ctx, map);
+    }
+    const key = (tier >= 0 && tier <= 3) ? tier : 1;
+    if (!map[key]) {
+        const theme = CHUTE_PROXIMITY_THEMES[key] || CHUTE_PROXIMITY_THEMES[1];
+        const g = ctx.createLinearGradient(0, 0, 0, -100);
+        g.addColorStop(0, theme.beamCore);
+        g.addColorStop(0.45, theme.beamMid);
+        g.addColorStop(1, theme.beamEdge);
+        map[key] = g;
+    }
+    return map[key];
+}
+
+function resolveGachaPerfQuality(game) {
+    const q = game?.perfQualityLevel
+        || (typeof globalThis !== 'undefined' && globalThis.window?.game?.perfQualityLevel)
+        || 'high';
+    return (q === 'low' || q === 'medium' || q === 'high') ? q : 'high';
+}
+
+export function drawChuteProximityInteriorGlow(ctx, chute, glow, tier, ts, isLowPerf = false) {
+    if (!ctx || !chute || !(glow > 0.005)) return;
+    const theme = CHUTE_PROXIMITY_THEMES[tier] || CHUTE_PROXIMITY_THEMES[chute.baseTier] || CHUTE_PROXIMITY_THEMES[1];
+    const g = Math.min(1, glow) * theme.intensityCap;
+    if (g <= 0.005) return;
+
+    const breath = 0.88 + 0.12 * Math.sin((ts || 0) * 0.0085 + chute.index * 1.15);
+    const [r, gr, b] = theme.rgb;
+    const [wr, wg, wb] = theme.wallRgb;
+
+    const isExpress = chute.kind === 'express';
+    const xLeft = isExpress ? (chute.xMin + 2) : (chute.xMin + 3);
+    const xRight = isExpress ? (chute.xMax - 2) : (chute.xMax - 3);
+    const innerW = Math.max(4, xRight - xLeft);
+    const yTop = chute.topY;
+    const yBot = isExpress ? (chute.floorY + 2) : (chute.kind === 'win' ? chute.floorY + 12 : chute.floorY - 11);
+    const depth = Math.max(10, yBot - yTop);
+
+    ctx.save();
+
+    // 口内壁金属高光呼吸增强（low 画质跳过内壁渐变，降级为仅描边亮度）
+    if (!isLowPerf) {
+        const beamGrad = getCachedChuteBeamGradient(ctx, tier);
+        if (beamGrad) {
+            ctx.save();
+            ctx.translate(xLeft, yTop);
+            ctx.scale(1, -(depth / 100));
+            ctx.globalAlpha = Math.min(0.68, g * breath * 0.60);
+            ctx.fillStyle = beamGrad;
+            ctx.fillRect(0, -100, innerW, 100);
+            ctx.restore();
+        }
+        const stripW = 1.3 + g * 1.5;
+        const wallAlpha = (0.16 + g * 0.48) * breath;
+        ctx.fillStyle = `rgba(${wr}, ${wg}, ${wb}, ${wallAlpha.toFixed(3)})`;
+        ctx.fillRect(xLeft + 0.5, yTop + 1, stripW, depth * (0.45 + 0.45 * g));
+        ctx.fillRect(xRight - 0.5 - stripW, yTop + 1, stripW, depth * (0.45 + 0.45 * g));
+    }
+
+    // 口沿描边亮度与线宽按 proximity 提升（高/中/低画质均保留）
+    const rimAlpha = Math.min(0.95, (isLowPerf ? 0.34 : 0.28) + g * 0.64 * breath);
+    const rimLineW = 1.6 + g * 2.0;
+    ctx.strokeStyle = `rgba(${r}, ${gr}, ${b}, ${rimAlpha.toFixed(3)})`;
+    ctx.lineWidth = rimLineW;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(xLeft, yBot);
+    ctx.lineTo(xLeft, yTop);
+    ctx.lineTo(xRight, yTop);
+    ctx.lineTo(xRight, yBot);
+    ctx.stroke();
+
+    if (g > 0.12) {
+        ctx.strokeStyle = theme.rimBright;
+        ctx.globalAlpha = Math.min(0.85, g * breath * 0.82);
+        ctx.lineWidth = 1.0 + g * 0.9;
+        ctx.beginPath();
+        ctx.moveTo(xLeft + 2, yTop + 0.6);
+        ctx.lineTo(xRight - 2, yTop + 0.6);
+        ctx.stroke();
+    }
+
+    ctx.restore();
+}
+
+export function drawChuteProximityBeam(ctx, chute, glow, tier, ts, isLowPerf = false) {
+    if (isLowPerf || !ctx || !chute || !(glow > 0.005)) return;
+    const theme = CHUTE_PROXIMITY_THEMES[tier] || CHUTE_PROXIMITY_THEMES[chute.baseTier] || CHUTE_PROXIMITY_THEMES[1];
+    const g = Math.min(1, glow) * theme.intensityCap;
+    if (g <= 0.005) return;
+
+    const beamGrad = getCachedChuteBeamGradient(ctx, tier);
+    if (!beamGrad) return;
+
+    const breath = 0.88 + 0.12 * Math.sin((ts || 0) * 0.0085 + chute.index * 1.15);
+    const heightFrac = 0.30 + 0.70 * Math.min(1, glow);
+    const beamH = (chute.beamMaxH || CHUTE_PROXIMITY_BEAM_MAX_H) * heightFrac;
+    const baseHalfW = Math.max(4, chute.halfW - 3);
+    const flareHalfW = baseHalfW + 3.5 + g * 3.0;
+    const coreHalfW = baseHalfW * 0.50;
+
+    ctx.save();
+    ctx.translate(chute.cx, chute.topY);
+    ctx.scale(1, beamH / 100);
+    ctx.fillStyle = beamGrad;
+
+    // 外层柔和散射光柱（克制暗黑炼金质感，无纯白过曝）
+    ctx.globalAlpha = Math.min(0.62, g * breath * 0.56);
+    ctx.beginPath();
+    ctx.moveTo(-baseHalfW, 0);
+    ctx.lineTo(baseHalfW, 0);
+    ctx.lineTo(flareHalfW, -100);
+    ctx.lineTo(-flareHalfW, -100);
+    ctx.closePath();
+    ctx.fill();
+
+    // 内核柔和收束光柱
+    ctx.globalAlpha = Math.min(0.46, g * breath * 0.42);
+    ctx.beginPath();
+    ctx.moveTo(-coreHalfW, 0);
+    ctx.lineTo(coreHalfW, 0);
+    ctx.lineTo(coreHalfW * 0.68, -82);
+    ctx.lineTo(-coreHalfW * 0.68, -82);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.restore();
+}
+
 function drawGlassConduit(ctx, pathFn, opts = {}) {
     const outerW = opts.outerW ?? 22;
     const innerW = opts.innerW ?? 14;
@@ -1031,6 +1423,766 @@ function drawGlassConduit(ctx, pathFn, opts = {}) {
     pathFn(ctx);
     ctx.stroke();
     ctx.restore();
+
+    ctx.restore();
+}
+
+// ── [Ver 15.1] 炼金分馏仪 · 暗黑炼金蒸馏实验室工坊背景装饰层（WeakMap 渐变缓存，零逐帧分配） ──
+const FRACTIONATOR_BACKDROP_CACHE = new WeakMap();
+
+function getFractionatorBackdropCache(ctx, W, H) {
+    if (!ctx) return null;
+    const key = `${Math.round(W)}x${Math.round(H)}`;
+    let entry = FRACTIONATOR_BACKDROP_CACHE.get(ctx);
+    if (entry && entry.key === key) return entry;
+
+    const canRad = typeof ctx.createRadialGradient === 'function';
+    const canLin = typeof ctx.createLinearGradient === 'function';
+    const cx = W * 0.5;
+
+    let wallVignette = null;
+    if (canLin) {
+        wallVignette = ctx.createLinearGradient(0, 12, 0, H - 12);
+        wallVignette.addColorStop(0, 'rgba(6, 9, 16, 0.36)');
+        wallVignette.addColorStop(0.24, 'rgba(10, 14, 24, 0.06)');
+        wallVignette.addColorStop(0.76, 'rgba(8, 11, 20, 0.10)');
+        wallVignette.addColorStop(1, 'rgba(4, 6, 12, 0.44)');
+    }
+
+    let lanternHaloL = null;
+    let lanternHaloR = null;
+    if (canRad) {
+        lanternHaloL = ctx.createRadialGradient(50, 52, 3, 50, 52, 62);
+        lanternHaloL.addColorStop(0, 'rgba(224, 170, 74, 0.17)');
+        lanternHaloL.addColorStop(0.45, 'rgba(182, 120, 38, 0.065)');
+        lanternHaloL.addColorStop(1, 'rgba(12, 16, 26, 0)');
+
+        lanternHaloR = ctx.createRadialGradient(W - 50, 52, 3, W - 50, 52, 62);
+        lanternHaloR.addColorStop(0, 'rgba(224, 170, 74, 0.17)');
+        lanternHaloR.addColorStop(0.45, 'rgba(182, 120, 38, 0.065)');
+        lanternHaloR.addColorStop(1, 'rgba(12, 16, 26, 0)');
+    }
+
+    let emeraldElixir = null;
+    let amberElixir = null;
+    let alcoveDepth = null;
+    if (canLin) {
+        emeraldElixir = ctx.createLinearGradient(0, -16, 0, 16);
+        emeraldElixir.addColorStop(0, 'rgba(52, 211, 153, 0.42)');
+        emeraldElixir.addColorStop(0.55, 'rgba(16, 185, 129, 0.30)');
+        emeraldElixir.addColorStop(1, 'rgba(6, 78, 59, 0.48)');
+
+        amberElixir = ctx.createLinearGradient(0, -16, 0, 16);
+        amberElixir.addColorStop(0, 'rgba(251, 191, 36, 0.40)');
+        amberElixir.addColorStop(0.55, 'rgba(217, 119, 6, 0.30)');
+        amberElixir.addColorStop(1, 'rgba(120, 53, 15, 0.46)');
+
+        alcoveDepth = ctx.createLinearGradient(0, -34, 0, 34);
+        alcoveDepth.addColorStop(0, '#04060c');
+        alcoveDepth.addColorStop(0.55, '#090d16');
+        alcoveDepth.addColorStop(1, '#111725');
+    }
+
+    let drumAura = null;
+    if (canRad) {
+        drumAura = ctx.createRadialGradient(cx, DRUM_CY, 30, cx, DRUM_CY, 96);
+        drumAura.addColorStop(0, 'rgba(196, 154, 69, 0.06)');
+        drumAura.addColorStop(1, 'rgba(10, 13, 22, 0)');
+    }
+
+    entry = {
+        key,
+        wallVignette,
+        lanternHaloL,
+        lanternHaloR,
+        emeraldElixir,
+        amberElixir,
+        alcoveDepth,
+        drumAura,
+    };
+    FRACTIONATOR_BACKDROP_CACHE.set(ctx, entry);
+    return entry;
+}
+
+function drawBackdropBrassPipe(ctx, points, width = 6, isLowPerf = false) {
+    if (!points || points.length < 2) return;
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    // 低对比投射影
+    if (!isLowPerf) {
+        ctx.strokeStyle = 'rgba(2, 4, 10, 0.56)';
+        ctx.lineWidth = width + 2.6;
+        ctx.beginPath();
+        ctx.moveTo(points[0][0] + 1.4, points[0][1] + 1.6);
+        for (let i = 1; i < points.length; i++) ctx.lineTo(points[i][0] + 1.4, points[i][1] + 1.6);
+        ctx.stroke();
+    }
+    // 暗旧黄铜管壳
+    ctx.strokeStyle = '#38250e';
+    ctx.lineWidth = width + 1.2;
+    ctx.beginPath();
+    ctx.moveTo(points[0][0], points[0][1]);
+    for (let i = 1; i < points.length; i++) ctx.lineTo(points[i][0], points[i][1]);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#6b4c1f';
+    ctx.lineWidth = Math.max(2, width - 1.2);
+    ctx.stroke();
+
+    // 固定世界左上方向暗金微光棱
+    if (!isLowPerf) {
+        ctx.strokeStyle = 'rgba(218, 174, 96, 0.34)';
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.moveTo(points[0][0] - 1.1, points[0][1] - 1.1);
+        for (let i = 1; i < points.length; i++) ctx.lineTo(points[i][0] - 1.1, points[i][1] - 1.1);
+        ctx.stroke();
+    }
+    ctx.restore();
+}
+
+function drawBackdropPipeFlange(ctx, x, y, horizontal = true, isLowPerf = false) {
+    ctx.save();
+    const w = horizontal ? 12 : 5.5;
+    const h = horizontal ? 5.5 : 12;
+    ctx.fillStyle = '#4e3514';
+    ctx.strokeStyle = '#1b1106';
+    ctx.lineWidth = 1;
+    ctx.fillRect(x - w * 0.5, y - h * 0.5, w, h);
+    ctx.strokeRect(x - w * 0.5, y - h * 0.5, w, h);
+    if (!isLowPerf) {
+        ctx.fillStyle = 'rgba(226, 184, 108, 0.42)';
+        ctx.fillRect(x - w * 0.5 + 0.8, y - h * 0.5 + 0.7, horizontal ? w - 1.6 : 1.4, horizontal ? 1.3 : h - 1.6);
+        // 双铆钉
+        ctx.fillStyle = '#b48335';
+        const dx = horizontal ? w * 0.32 : 0;
+        const dy = horizontal ? 0 : h * 0.32;
+        ctx.beginPath();
+        ctx.arc(x - dx, y - dy, 1.05, 0, Math.PI * 2);
+        ctx.arc(x + dx, y + dy, 1.05, 0, Math.PI * 2);
+        ctx.fill();
+    }
+    ctx.restore();
+}
+
+function drawBackdropPressureGauge(ctx, cx, cy, r, drumOmega, ts, phase, isLowPerf) {
+    ctx.save();
+    // 底部阴影
+    if (!isLowPerf) {
+        ctx.fillStyle = 'rgba(2, 4, 10, 0.62)';
+        ctx.beginPath();
+        ctx.arc(cx + 1.4, cy + 1.8, r + 2.2, 0, Math.PI * 2);
+        ctx.fill();
+    }
+    // 复古暗黄铜外环
+    ctx.fillStyle = '#5a3d16';
+    ctx.beginPath();
+    ctx.arc(cx, cy, r + 1.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#9c7130';
+    ctx.lineWidth = 1.1;
+    ctx.stroke();
+
+    // 烟熏羊皮/暗石表盘面
+    ctx.fillStyle = '#141923';
+    ctx.beginPath();
+    ctx.arc(cx, cy, r - 1.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 刻度线（右上方微红高压区）
+    const tickCount = isLowPerf ? 5 : 9;
+    for (let i = 0; i < tickCount; i++) {
+        const u = i / (tickCount - 1);
+        const a = -Math.PI * 0.82 + u * Math.PI * 1.18;
+        const inner = r - (i % 2 === 0 ? 4.4 : 3.2);
+        const outer = r - 1.8;
+        ctx.strokeStyle = u >= 0.72 ? 'rgba(185, 72, 62, 0.65)' : 'rgba(196, 168, 114, 0.44)';
+        ctx.lineWidth = i % 2 === 0 ? 1.1 : 0.7;
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(a) * inner, cy + Math.sin(a) * inner);
+        ctx.lineTo(cx + Math.cos(a) * outer, cy + Math.sin(a) * outer);
+        ctx.stroke();
+    }
+
+    // 表针随混汞摇球转速微微摆动
+    const safeOmega = Number.isFinite(drumOmega) ? Math.max(0, drumOmega) : 1.0;
+    const speedNorm = Math.min(1, safeOmega / 4.0);
+    const flutter = isLowPerf
+        ? 0
+        : Math.sin(ts * (0.010 + speedNorm * 0.015) + phase) * (0.055 + speedNorm * 0.13)
+          + Math.sin(ts * 0.029 + phase * 1.9) * (0.02 + speedNorm * 0.045);
+    const needleAng = -Math.PI * 0.80 + speedNorm * Math.PI * 1.08 + flutter;
+
+    ctx.strokeStyle = '#d99b44';
+    ctx.lineWidth = 1.4;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(cx - Math.cos(needleAng) * 2.4, cy - Math.sin(needleAng) * 2.4);
+    ctx.lineTo(cx + Math.cos(needleAng) * (r - 3.6), cy + Math.sin(needleAng) * (r - 3.6));
+    ctx.stroke();
+
+    // 表心黄铜轴帽与微弱玻璃反光
+    ctx.fillStyle = '#c89643';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 2.0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (!isLowPerf) {
+        ctx.strokeStyle = 'rgba(226, 240, 255, 0.22)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r - 2.6, Math.PI * 1.08, Math.PI * 1.48);
+        ctx.stroke();
+    }
+    ctx.restore();
+}
+
+function drawBackdropElixirAlcove(ctx, cx, cy, w, h, kind, ts, isLowPerf, cache) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    const hw = w * 0.5;
+    const hh = h * 0.5;
+    const archR = hw;
+
+    // 1. 凹嵌暗石拱形壁龛
+    ctx.beginPath();
+    ctx.moveTo(-hw, hh);
+    ctx.lineTo(-hw, -hh + archR);
+    ctx.arc(0, -hh + archR, archR, Math.PI, 0, false);
+    ctx.lineTo(hw, hh);
+    ctx.closePath();
+    ctx.fillStyle = cache?.alcoveDepth || '#070a12';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(62, 74, 96, 0.36)';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    // 底部石台檐
+    ctx.fillStyle = '#1b2232';
+    ctx.fillRect(-hw - 2, hh - 3, w + 4, 4);
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.12)';
+    ctx.fillRect(-hw - 2, hh - 3, w + 4, 1);
+
+    // 2. 玻璃曲颈烧瓶 / 蒸馏管（盛装幽绿与琥珀炼金药液 + 缓慢上升微小气泡）
+    const drawRisingBubbles = (bx, botY, topY, spanX, color, seedOffset, count) => {
+        if (isLowPerf) return;
+        ctx.fillStyle = color;
+        for (let i = 0; i < count; i++) {
+            const period = 2600 + i * 520;
+            const prog = ((ts + seedOffset * 730 + i * 640) % period) / period;
+            const py = botY - prog * (botY - topY);
+            const px = bx + Math.sin(prog * Math.PI * 3 + i * 1.7 + seedOffset) * spanX;
+            const br = 0.95 + (i % 2) * 0.55;
+            ctx.globalAlpha = Math.sin(prog * Math.PI) * 0.58;
+            ctx.beginPath();
+            ctx.arc(px, py, br, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+    };
+
+    if (kind === 'retort_emerald') {
+        // 幽绿药液曲颈烧瓶
+        const bulbY = hh - 16;
+        const bulbR = 12.5;
+        // 曲颈导气管（玻璃弯颈向右上方引出）
+        ctx.strokeStyle = 'rgba(186, 220, 236, 0.24)';
+        ctx.lineWidth = 4.2;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(0, bulbY - bulbR + 2);
+        ctx.quadraticCurveTo(2, -hh + 10, hw - 3, -hh + 15);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(52, 211, 153, 0.16)';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+
+        // 烧瓶球体与幽绿药液
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(0, bulbY, bulbR, 0, Math.PI * 2);
+        ctx.clip();
+        ctx.fillStyle = 'rgba(10, 20, 28, 0.55)';
+        ctx.fillRect(-bulbR, bulbY - bulbR, bulbR * 2, bulbR * 2);
+        const liqTop = bulbY - 2 + (isLowPerf ? 0 : Math.sin(ts * 0.0024) * 1.1);
+        ctx.save();
+        ctx.translate(0, bulbY + 2);
+        ctx.fillStyle = cache?.emeraldElixir || 'rgba(16, 185, 129, 0.34)';
+        ctx.fillRect(-bulbR, liqTop - (bulbY + 2), bulbR * 2, bulbR * 2);
+        ctx.restore();
+        // 液面微光弯月线
+        ctx.strokeStyle = 'rgba(110, 231, 183, 0.42)';
+        ctx.lineWidth = 1.0;
+        ctx.beginPath();
+        ctx.moveTo(-bulbR + 1, liqTop);
+        ctx.quadraticCurveTo(0, liqTop + 1.8, bulbR - 1, liqTop);
+        ctx.stroke();
+        drawRisingBubbles(0, bulbY + bulbR - 2.5, liqTop + 1.5, 4.5, 'rgba(167, 243, 208, 0.85)', 1, 4);
+        ctx.restore();
+
+        // 玻璃外壳轮廓与左上反光
+        ctx.strokeStyle = 'rgba(196, 228, 242, 0.30)';
+        ctx.lineWidth = 1.15;
+        ctx.beginPath();
+        ctx.arc(0, bulbY, bulbR, 0, Math.PI * 2);
+        ctx.stroke();
+        if (!isLowPerf) {
+            ctx.strokeStyle = 'rgba(240, 250, 255, 0.32)';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.arc(0, bulbY, bulbR - 2.6, Math.PI * 1.10, Math.PI * 1.46);
+            ctx.stroke();
+        }
+        // 微型铁质支架脚
+        ctx.strokeStyle = '#333b4a';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(-7, bulbY + bulbR - 1);
+        ctx.lineTo(-9, hh - 3);
+        ctx.moveTo(7, bulbY + bulbR - 1);
+        ctx.lineTo(9, hh - 3);
+        ctx.stroke();
+    } else if (kind === 'distill_amber') {
+        // 琥珀药液锥形蒸馏烧瓶 + 冷凝管
+        const botY = hh - 4;
+        const neckTop = -hh + 13;
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(-4, neckTop);
+        ctx.lineTo(4, neckTop);
+        ctx.lineTo(4, neckTop + 11);
+        ctx.lineTo(12, botY - 3);
+        ctx.quadraticCurveTo(12.5, botY, 9, botY);
+        ctx.lineTo(-9, botY);
+        ctx.quadraticCurveTo(-12.5, botY, -12, botY - 3);
+        ctx.lineTo(-4, neckTop + 11);
+        ctx.closePath();
+        ctx.save();
+        ctx.clip();
+        ctx.fillStyle = 'rgba(12, 16, 24, 0.55)';
+        ctx.fillRect(-14, neckTop, 28, botY - neckTop + 2);
+        const liqTop = botY - 17 + (isLowPerf ? 0 : Math.sin(ts * 0.0021 + 1.4) * 1.0);
+        ctx.save();
+        ctx.translate(0, botY - 8);
+        ctx.fillStyle = cache?.amberElixir || 'rgba(217, 119, 6, 0.34)';
+        ctx.fillRect(-14, liqTop - (botY - 8), 28, 26);
+        ctx.restore();
+        ctx.strokeStyle = 'rgba(253, 224, 138, 0.40)';
+        ctx.lineWidth = 1.0;
+        ctx.beginPath();
+        ctx.moveTo(-11, liqTop);
+        ctx.quadraticCurveTo(0, liqTop + 1.4, 11, liqTop);
+        ctx.stroke();
+        drawRisingBubbles(0, botY - 2, liqTop + 1.5, 4.2, 'rgba(254, 240, 178, 0.82)', 3, 4);
+        ctx.restore();
+        ctx.strokeStyle = 'rgba(206, 228, 242, 0.28)';
+        ctx.lineWidth = 1.1;
+        ctx.stroke();
+        // 瓶口黄铜塞环
+        ctx.fillStyle = '#6c4d1f';
+        ctx.fillRect(-5.5, neckTop - 2, 11, 3.2);
+        ctx.restore();
+    } else {
+        // 双管蒸馏架（左幽绿 + 右琥珀）
+        const tubes = [
+            { x: -8.5, elixir: cache?.emeraldElixir || 'rgba(16, 185, 129, 0.34)', hi: 'rgba(110, 231, 183, 0.42)', bub: 'rgba(167, 243, 208, 0.80)', fillH: 22, seed: 5 },
+            { x: 8.5, elixir: cache?.amberElixir || 'rgba(217, 119, 6, 0.34)', hi: 'rgba(253, 224, 138, 0.40)', bub: 'rgba(254, 240, 178, 0.80)', fillH: 18, seed: 8 },
+        ];
+        const topY = -hh + 14;
+        const botY = hh - 6;
+        for (const tb of tubes) {
+            ctx.save();
+            ctx.beginPath();
+            ctx.moveTo(tb.x - 4.8, topY);
+            ctx.lineTo(tb.x + 4.8, topY);
+            ctx.lineTo(tb.x + 4.8, botY - 4.5);
+            ctx.arc(tb.x, botY - 4.5, 4.8, 0, Math.PI, false);
+            ctx.closePath();
+            ctx.save();
+            ctx.clip();
+            const liqTop = botY - tb.fillH + (isLowPerf ? 0 : Math.sin(ts * 0.0025 + tb.seed) * 0.9);
+            ctx.save();
+            ctx.translate(tb.x, botY - 10);
+            ctx.fillStyle = tb.elixir;
+            ctx.fillRect(-6, liqTop - (botY - 10), 12, tb.fillH + 4);
+            ctx.restore();
+            ctx.strokeStyle = tb.hi;
+            ctx.lineWidth = 0.9;
+            ctx.beginPath();
+            ctx.moveTo(tb.x - 4.5, liqTop);
+            ctx.lineTo(tb.x + 4.5, liqTop);
+            ctx.stroke();
+            drawRisingBubbles(tb.x, botY - 3, liqTop + 1.5, 2.0, tb.bub, tb.seed, 3);
+            ctx.restore();
+            ctx.strokeStyle = 'rgba(196, 226, 240, 0.28)';
+            ctx.lineWidth = 1.0;
+            ctx.stroke();
+            // 顶部软木黄铜塞
+            ctx.fillStyle = '#5a3d17';
+            ctx.fillRect(tb.x - 3.6, topY - 2.5, 7.2, 3);
+            ctx.restore();
+        }
+        // 横向黄铜管架
+        ctx.fillStyle = '#4e3514';
+        ctx.fillRect(-16, botY - 15, 32, 2.5);
+    }
+
+    ctx.restore();
+}
+
+function drawBackdropWallLantern(ctx, x, y, side, wallW, ts, isLowPerf, cache) {
+    ctx.save();
+    // 1. 柔和低饱和暖光晕（固定世界光感，低配跳过径向光晕）
+    if (!isLowPerf) {
+        const halo = side < 0 ? cache?.lanternHaloL : cache?.lanternHaloR;
+        if (halo) {
+            const flicker = 0.88 + 0.12 * Math.sin(ts * 0.0046 + (side < 0 ? 0.3 : 2.2));
+            ctx.save();
+            ctx.globalAlpha = flicker;
+            ctx.fillStyle = halo;
+            ctx.beginPath();
+            ctx.arc(x, y + 4, 62, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+        }
+    }
+
+    // 2. 锻铁壁挂托架
+    const anchorX = side < 0 ? 12 : wallW - 12;
+    ctx.strokeStyle = '#363d4d';
+    ctx.lineWidth = 2.0;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(anchorX, y - 8);
+    ctx.quadraticCurveTo((anchorX + x) * 0.5, y - 13, x, y - 7);
+    ctx.stroke();
+    ctx.strokeStyle = '#252a36';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.moveTo(anchorX, y + 1);
+    ctx.quadraticCurveTo((anchorX + x) * 0.52, y - 2, x - side * 5, y - 8);
+    ctx.stroke();
+
+    // 3. 暗古铜提灯顶帽、灯笼体与暖金玻璃灯芯
+    ctx.fillStyle = '#5a3e17';
+    ctx.beginPath();
+    ctx.moveTo(x - 7, y - 2);
+    ctx.lineTo(x, y - 7.5);
+    ctx.lineTo(x + 7, y - 2);
+    ctx.closePath();
+    ctx.fill();
+
+    // 灯体暖金微光玻璃腔
+    ctx.fillStyle = isLowPerf ? '#8c6122' : '#c68a32';
+    ctx.beginPath();
+    ctx.moveTo(x - 5.2, y - 2);
+    ctx.lineTo(x + 5.2, y - 2);
+    ctx.lineTo(x + 4.0, y + 9.5);
+    ctx.lineTo(x - 4.0, y + 9.5);
+    ctx.closePath();
+    ctx.fill();
+
+    // 左上一致光感暖芯
+    ctx.fillStyle = '#fde68a';
+    ctx.beginPath();
+    ctx.arc(x - 0.8, y + 3.2, 2.3, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 提灯金属细肋与底托
+    ctx.strokeStyle = '#3b260c';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.moveTo(x - 5.2, y - 2);
+    ctx.lineTo(x - 4.0, y + 9.5);
+    ctx.moveTo(x + 5.2, y - 2);
+    ctx.lineTo(x + 4.0, y + 9.5);
+    ctx.moveTo(x, y - 2);
+    ctx.lineTo(x, y + 9.5);
+    ctx.stroke();
+    ctx.fillStyle = '#4a3110';
+    ctx.fillRect(x - 5.5, y + 9.2, 11, 2.4);
+    ctx.restore();
+}
+
+function drawBackdropEtchedStarChart(ctx, cx, cy, outerR, isLowPerf) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    // 微弱暗金星图同心圆阵（严格低对比，不抢前景滚珠与轮盘）
+    ctx.strokeStyle = 'rgba(196, 154, 69, 0.11)';
+    ctx.lineWidth = 1.0;
+    ctx.beginPath();
+    ctx.arc(0, 0, outerR, 0, Math.PI * 2);
+    ctx.stroke();
+
+    if (isLowPerf) {
+        ctx.restore();
+        return;
+    }
+
+    const midR = outerR - 10;
+    const innerR = outerR - 20;
+    ctx.strokeStyle = 'rgba(196, 154, 69, 0.08)';
+    ctx.lineWidth = 0.85;
+    ctx.beginPath();
+    ctx.arc(0, 0, midR, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(196, 154, 69, 0.055)';
+    ctx.beginPath();
+    ctx.arc(0, 0, innerR, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // 十二宫微弱刻度与刻线星芒
+    ctx.strokeStyle = 'rgba(196, 154, 69, 0.09)';
+    ctx.lineWidth = 0.8;
+    for (let i = 0; i < 12; i++) {
+        const a = (Math.PI * 2 * i) / 12;
+        const c = Math.cos(a);
+        const s = Math.sin(a);
+        ctx.beginPath();
+        ctx.moveTo(c * innerR, s * innerR);
+        ctx.lineTo(c * outerR, s * outerR);
+        ctx.stroke();
+    }
+
+    // 双内接等边三角星阵（六芒炼金几何线）
+    ctx.strokeStyle = 'rgba(196, 154, 69, 0.065)';
+    ctx.lineWidth = 0.85;
+    for (let phase = 0; phase < 2; phase++) {
+        const baseA = -Math.PI / 2 + (phase * Math.PI) / 3;
+        ctx.beginPath();
+        for (let k = 0; k < 3; k++) {
+            const a = baseA + (k * Math.PI * 2) / 3;
+            const px = Math.cos(a) * midR;
+            const py = Math.sin(a) * midR;
+            if (k === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.stroke();
+    }
+
+    // 方位小星点
+    ctx.fillStyle = 'rgba(218, 178, 96, 0.14)';
+    for (let i = 0; i < 6; i++) {
+        const a = (Math.PI * 2 * i) / 6 + Math.PI / 6;
+        ctx.beginPath();
+        ctx.arc(Math.cos(a) * (outerR - 5), Math.sin(a) * (outerR - 5), 1.6, 0, Math.PI * 2);
+        ctx.fill();
+    }
+    ctx.restore();
+}
+
+function drawBackdropSteamWisps(ctx, joints, ts) {
+    ctx.save();
+    for (let j = 0; j < joints.length; j++) {
+        const [jx, jy, dirX, seed] = joints[j];
+        const cycle = 5200 + j * 900;
+        const localT = (ts + seed * 1300) % cycle;
+        const activeDur = 2700;
+        if (localT > activeDur) continue;
+        const u = localT / activeDur;
+        for (let p = 0; p < 3; p++) {
+            const pu = Math.max(0, Math.min(1, u * 1.25 - p * 0.16));
+            if (pu <= 0 || pu >= 1) continue;
+            const alpha = Math.sin(pu * Math.PI) * 0.085;
+            const wx = jx + dirX * (4 + pu * 11) + Math.sin(pu * 5.2 + seed + p) * 3.2;
+            const wy = jy - pu * 26 - p * 3.5;
+            const rx = 2.6 + pu * 5.4;
+            const ry = 2.0 + pu * 4.2;
+            ctx.fillStyle = `rgba(203, 213, 225, ${alpha.toFixed(3)})`;
+            ctx.beginPath();
+            if (typeof ctx.ellipse === 'function') {
+                ctx.ellipse(wx, wy, rx, ry, 0, 0, Math.PI * 2);
+            } else {
+                ctx.arc(wx, wy, (rx + ry) * 0.5, 0, Math.PI * 2);
+            }
+            ctx.fill();
+        }
+    }
+    ctx.restore();
+}
+
+/**
+ * [Ver 15.1] 绘制炼金分馏仪内部的暗黑炼金蒸馏实验室工坊背景装饰层：
+ * - 拱形暗石实验室砖墙与顶部拱券石；
+ * - 左右黄铜铆钉导气管、弯头法兰与复古气压表（表针随混汞摇球转速微微摆动）；
+ * - 两侧壁龛内嵌玻璃曲颈烧瓶/蒸馏管（幽绿与琥珀药液 + 缓慢上升微小气泡）；
+ * - 上方左右两盏暖金壁挂炼金提灯（柔和低饱和暖光晕）；
+ * - 摇球釜与分馏轮后方石壁淡刻炼金几何星图圆阵；
+ * - 管口接头偶有极轻柔的半透明蒸汽缕升腾；
+ * - perfQualityLevel === 'low' 自动降级为静态石拱 + 铜管轮廓（跳过气泡、蒸汽与径向光晕）。
+ */
+export function drawFractionatorWorkshopBackdrop(ctx, opts = {}) {
+    if (!ctx) return;
+    const cfg = (opts && typeof opts === 'object') ? opts : {};
+    const W = Number.isFinite(cfg.width) && cfg.width > 0 ? cfg.width : TRACK_W;
+    const H = Number.isFinite(cfg.height) && cfg.height > 0 ? cfg.height : TRACK_H;
+    const ts = Number.isFinite(cfg.ts) ? cfg.ts : 0;
+    const drumOmega = Number.isFinite(cfg.drumOmega) ? cfg.drumOmega : 3.35;
+    const perfQuality = cfg.perfQualityLevel || (cfg.isLowPerf ? 'low' : 'high');
+    const isLowPerf = cfg.isLowPerf === true || perfQuality === 'low';
+    const cx = W * 0.5;
+    const cache = getFractionatorBackdropCache(ctx, W, H);
+
+    ctx.save();
+    // 裁切在机箱外框内侧，确保绝不越出暗金锻铁外框
+    ctx.beginPath();
+    ctx.rect(11, 12, Math.max(0, W - 22), Math.max(0, H - 24));
+    ctx.clip();
+
+    // 1. 拱形暗石实验室砖墙（交错灰黑砖缝，极低对比暗影层级）
+    const brickH = 22;
+    const brickW = 40;
+    if (isLowPerf) {
+        // 低配降级：稀疏暗石水平砖缝与纵向交错缝
+        ctx.strokeStyle = 'rgba(4, 6, 12, 0.58)';
+        ctx.lineWidth = 1;
+        for (let y = 34; y < H - 14; y += brickH * 2) {
+            ctx.beginPath();
+            ctx.moveTo(11, y);
+            ctx.lineTo(W - 11, y);
+            ctx.stroke();
+        }
+    } else {
+        const stoneTones = ['#101522', '#0d111c', '#121827', '#0e131f', '#131928'];
+        const rows = Math.ceil((H - 24) / brickH);
+        for (let r = 0; r < rows; r++) {
+            const by = 12 + r * brickH;
+            const rowOff = (r % 2) * (brickW * 0.5);
+            for (let bx = 11 - rowOff; bx < W - 11; bx += brickW) {
+                const hash = Math.abs((r * 17 + Math.round(bx) * 7) % stoneTones.length);
+                ctx.fillStyle = stoneTones[hash];
+                ctx.fillRect(bx + 1, by + 1, brickW - 2, brickH - 2);
+                // 极微弱左上石面受光边
+                ctx.fillStyle = 'rgba(148, 163, 184, 0.032)';
+                ctx.fillRect(bx + 1, by + 1, brickW - 2, 1);
+            }
+        }
+        // 深暗砖缝网格
+        ctx.strokeStyle = 'rgba(3, 5, 10, 0.68)';
+        ctx.lineWidth = 1.1;
+        for (let r = 1; r < rows; r++) {
+            const by = 12 + r * brickH;
+            ctx.beginPath();
+            ctx.moveTo(11, by);
+            ctx.lineTo(W - 11, by);
+            ctx.stroke();
+        }
+    }
+
+    // 顶部拱券石（拱形暗石穹顶 + 放射梯形拱券石块 + 拱心石）
+    const archCenterY = 322;
+    const archInnerR = 294;
+    const archOuterR = 312;
+    const archSpan = 0.54; // 覆盖左右两侧石壁
+    // 顶部拱外暗石三角墙肩
+    ctx.fillStyle = '#090c14';
+    ctx.beginPath();
+    ctx.moveTo(11, 12);
+    ctx.lineTo(W - 11, 12);
+    ctx.lineTo(W - 11, 74);
+    ctx.arc(cx, archCenterY, archInnerR, -Math.PI / 2 + archSpan, -Math.PI / 2 - archSpan, true);
+    ctx.closePath();
+    ctx.fill();
+
+    // 放射梯形拱券石块（Voussoirs）
+    const stoneCount = isLowPerf ? 7 : 11;
+    for (let i = 0; i < stoneCount; i++) {
+        const a0 = -Math.PI / 2 - archSpan + (i / stoneCount) * (archSpan * 2);
+        const a1 = -Math.PI / 2 - archSpan + ((i + 1) / stoneCount) * (archSpan * 2);
+        const isKeystone = i === Math.floor(stoneCount / 2);
+        ctx.beginPath();
+        ctx.arc(cx, archCenterY, isKeystone ? archOuterR + 3 : archOuterR, a0 + 0.006, a1 - 0.006);
+        ctx.arc(cx, archCenterY, isKeystone ? archInnerR - 3 : archInnerR, a1 - 0.006, a0 + 0.006, true);
+        ctx.closePath();
+        ctx.fillStyle = isKeystone ? '#1d2434' : (i % 2 === 0 ? '#161c2a' : '#121724');
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(4, 6, 12, 0.82)';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        if (!isLowPerf) {
+            ctx.strokeStyle = isKeystone ? 'rgba(196, 154, 69, 0.22)' : 'rgba(148, 163, 184, 0.07)';
+            ctx.lineWidth = 0.9;
+            ctx.beginPath();
+            ctx.arc(cx, archCenterY, isKeystone ? archInnerR - 2 : archInnerR + 1, a0 + 0.012, a1 - 0.012);
+            ctx.stroke();
+        }
+    }
+
+    // 中层与下层石砌过梁暗拱（分隔三段工坊空间）
+    for (const lintelY of [214, 526]) {
+        ctx.fillStyle = '#0e131e';
+        ctx.fillRect(11, lintelY, W - 22, 8);
+        ctx.strokeStyle = 'rgba(3, 5, 10, 0.72)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(11, lintelY, W - 22, 8);
+    }
+
+    // 2. 摇球釜与分馏轮后方石壁淡刻炼金几何星图圆阵（微弱暗金线条）
+    if (!isLowPerf && cache?.drumAura) {
+        ctx.fillStyle = cache.drumAura;
+        ctx.beginPath();
+        ctx.arc(cx, DRUM_CY, 96, 0, Math.PI * 2);
+        ctx.fill();
+    }
+    drawBackdropEtchedStarChart(ctx, cx, DRUM_CY, 82, isLowPerf);
+    drawBackdropEtchedStarChart(ctx, cx, WHEEL_CY, 134, isLowPerf);
+
+    // 3. 两侧壁龛内嵌透明玻璃曲颈烧瓶/蒸馏管（幽绿与琥珀药液 + 缓慢上升微小气泡）
+    if (!isLowPerf) {
+        drawBackdropElixirAlcove(ctx, 40, 350, 42, 74, 'retort_emerald', ts, false, cache);
+        drawBackdropElixirAlcove(ctx, W - 82, 240, 40, 56, 'distill_amber', ts, false, cache);
+        drawBackdropElixirAlcove(ctx, 48, 486, 46, 62, 'twin_tubes', ts, false, cache);
+    } else {
+        // 低配保留静态拱形壁龛轮廓与简易烧瓶剪影（无气泡动画）
+        drawBackdropElixirAlcove(ctx, 40, 350, 42, 74, 'retort_emerald', 0, true, cache);
+        drawBackdropElixirAlcove(ctx, W - 82, 240, 40, 56, 'distill_amber', 0, true, cache);
+    }
+
+    // 4. 左右两侧黄铜铆钉导气管、弯头法兰与复古气压表（表针随混汞摇球转速微微摆动）
+    // 左侧主管路：顶部拱肩下垂 -> 摇球釜下弯头 -> 气压表支管 -> 沿左石壁贯通至底部
+    drawBackdropBrassPipe(ctx, [[22, 66], [22, 138], [56, 138], [56, 158]], 5.5, isLowPerf);
+    drawBackdropBrassPipe(ctx, [[22, 138], [22, 236], [56, 236]], 5.5, isLowPerf);
+    drawBackdropBrassPipe(ctx, [[22, 236], [22, 294], [48, 294]], 5.0, isLowPerf);
+    drawBackdropBrassPipe(ctx, [[22, 294], [22, 536], [22, 892], [72, 892]], 5.5, isLowPerf);
+    // 右侧主管路：顶部拱肩下垂 -> 右下弯头 -> 右侧气压表 -> 侧壁总管
+    drawBackdropBrassPipe(ctx, [[W - 22, 66], [W - 22, 138], [W - 56, 138], [W - 56, 158]], 5.5, isLowPerf);
+    drawBackdropBrassPipe(ctx, [[W - 22, 138], [W - 22, 240], [W - 42, 240]], 5.5, isLowPerf);
+    drawBackdropBrassPipe(ctx, [[W - 22, 240], [W - 22, 292], [W - 46, 292]], 5.0, isLowPerf);
+
+    // 管道接头法兰盘与铆钉
+    for (const [fx, fy, horiz] of [
+        [22, 102, true], [22, 146, true], [22, 212, true], [22, 294, true],
+        [22, 418, true], [22, 624, true], [22, 768, true],
+        [W - 22, 102, true], [W - 22, 146, true], [W - 22, 212, true],
+    ]) {
+        drawBackdropPipeFlange(ctx, fx, fy, horiz, isLowPerf);
+    }
+
+    // 左右两枚复古黄铜气压表（表针随混汞摇球转速微微摆动）
+    drawBackdropPressureGauge(ctx, 56, 236, 13.5, drumOmega, ts, 0.4, isLowPerf);
+    drawBackdropPressureGauge(ctx, W - 42, 240, 13.5, drumOmega, ts, 2.1, isLowPerf);
+
+    // 5. 上方左右两盏暖金壁挂炼金提灯（低饱和暖光晕）
+    drawBackdropWallLantern(ctx, 50, 48, -1, W, ts, isLowPerf, cache);
+    drawBackdropWallLantern(ctx, W - 50, 48, 1, W, ts, isLowPerf, cache);
+
+    // 6. 管口接头偶有极轻柔的半透明蒸汽缕升腾（low 画质自动跳过）
+    if (!isLowPerf) {
+        drawBackdropSteamWisps(ctx, [
+            [24, 146, 1, 0.4],
+            [W - 24, 146, -1, 2.3],
+            [24, 294, 1, 4.1],
+            [24, 624, 1, 1.5],
+        ], ts);
+    }
+
+    // 整体纵深暗角压暗（严格锁住背景明度，绝不抢弹珠与出货口焦点）
+    if (cache?.wallVignette) {
+        ctx.fillStyle = cache.wallVignette;
+        ctx.fillRect(11, 12, W - 22, H - 24);
+    }
 
     ctx.restore();
 }
@@ -1185,6 +2337,7 @@ export function createArcadeGachaEngine(game, options = {}) {
         dividers,
         slotPulse: new Array(ARCADE_PINBOARD_SLOTS).fill(0),
         slotStackCounts: new Array(ARCADE_PINBOARD_SLOTS).fill(0),
+        chuteProximity: createChuteProximityState(),
 
         // 阶段状态机：'shaking'（摇球釜出珠+齐备候审） -> 'waterwheel' -> 'pinboard' -> 'ready'
         phase: 'shaking',
@@ -2727,6 +3880,7 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
             engine.stepGachaPhysics(1 / 60, false);
             guard++;
         }
+        resetChuteProximityState(engine.chuteProximity);
         cameraY = TRACK_H;
         markReady();
     };
@@ -2817,6 +3971,8 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
         const viewH = H / scale;
         const offsetX = (W - TRACK_W * scale) * 0.5;
         const maxCam = Math.max(0, TRACK_H - viewH);
+        const isLowPerf = resolveGachaPerfQuality(game) === 'low';
+        const chuteProx = engine.chuteProximity;
 
         const targetCam = computeTargetCameraY(viewH);
         cameraY += (targetCam - cameraY) * Math.min(1, 0.10);
@@ -2834,6 +3990,20 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
         bgGrad.addColorStop(1, '#070911');
         ctx.fillStyle = bgGrad;
         ctx.fillRect(4, 4, TRACK_W - 8, TRACK_H - 8);
+
+        // 0.5 [Ver 15.1] 暗黑炼金蒸馏实验室工坊背景装饰层（严格位于背板之上、机械主体与滚珠之下）
+        const activeDrumOmega = engine.phase === 'shaking'
+            ? (engine.extractedCount < engine.candidateCount ? engine.drumOmega : 1.1)
+            : 0.35;
+        drawFractionatorWorkshopBackdrop(ctx, {
+            width: TRACK_W,
+            height: TRACK_H,
+            ts,
+            drumOmega: activeDrumOmega,
+            wheelAngle: engine.wheelAngle,
+            perfQualityLevel: resolveGachaPerfQuality(game),
+            isLowPerf,
+        });
 
         // 锻铁背板纵横铆接装甲缝（增添工业立体质感，告别单调纯色底板）
         ctx.save();
@@ -3281,6 +4451,14 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
         const exitShift = ((ts * 0.03) % 7);
         drawChevronArrow(ctx, EXPRESS_OUTLET_X, SLOT_FLOOR_Y - 1 + exitShift, 8.5, 0, '#fde047', 2.0);
         drawChevronArrow(ctx, EXPRESS_OUTLET_X, SLOT_FLOOR_Y + 5 + exitShift, 8.5, 0, 'rgba(254, 240, 138, 0.72)', 1.7);
+        if (chuteProx) {
+            const exIdx = ARCADE_PINBOARD_SLOTS;
+            const exGlow = chuteProx.values[exIdx] || 0;
+            if (exGlow > 0.005) {
+                drawChuteProximityInteriorGlow(ctx, chuteProx.chutes[exIdx], exGlow, chuteProx.tiers[exIdx], ts, isLowPerf);
+                drawChuteProximityBeam(ctx, chuteProx.chutes[exIdx], exGlow, chuteProx.tiers[exIdx], ts, isLowPerf);
+            }
+        }
         ctx.restore();
 
         // ── STAGE 2: 十二曜黄铜分馏轮（厚实铸铁/古铜立体扇叶 + 实心锻铁锁板 + 纯矢量 ICON）──
@@ -3583,6 +4761,9 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
             const cxSlot = x + SLOT_W * 0.5;
             const isWin = PINBOARD_SLOTS[i] === 'win';
             const pulse = engine.slotPulse[i] || 0;
+            const proxGlow = chuteProx ? (chuteProx.values[i] || 0) : 0;
+            const proxTier = chuteProx ? chuteProx.tiers[i] : (isWin ? 1 : 0);
+            const proxChute = chuteProx ? chuteProx.chutes[i] : null;
 
             if (isWin) {
                 // 绿金开放式出货漏口：底部真正放开直通下方托盘，配有璀璨古铜炼金烧瓶与动态金色双箭头！
@@ -3603,8 +4784,21 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
                 ctx.lineTo(x + SLOT_W - 3, SLOT_FLOOR_Y + 12);
                 ctx.stroke();
 
+                // [Ver 15.1] 出货口距离感应：口内壁金属高光呼吸 + 口沿描边亮度与线宽提升
+                if (proxGlow > 0.005 && proxChute) {
+                    drawChuteProximityInteriorGlow(ctx, proxChute, proxGlow, proxTier, ts, isLowPerf);
+                }
+
                 // 璀璨古铜烧瓶 + 向下金色双箭头 ICON（完全替代「出货↓」文字）
-                drawWinChuteIcon(ctx, cxSlot, SLOT_DIV_TOP_Y, SLOT_FLOOR_Y, pulse, ts, false);
+                drawWinChuteIcon(
+                    ctx,
+                    cxSlot,
+                    SLOT_DIV_TOP_Y,
+                    SLOT_FLOOR_Y,
+                    isLowPerf ? pulse : Math.max(pulse, proxGlow * 0.65),
+                    ts,
+                    false
+                );
             } else {
                 // 封闭死槽：深暗铸铁凹槽 + 底部厚实锻铁铆钉实心锁板 + 极简小锁头 ICON（绝不写字！）
                 const deadWellG = ctx.createLinearGradient(0, SLOT_DIV_TOP_Y, 0, SLOT_FLOOR_Y);
@@ -3621,6 +4815,11 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
                     ctx.moveTo(gx, SLOT_DIV_TOP_Y + 6);
                     ctx.lineTo(gx, SLOT_FLOOR_Y - 12);
                     ctx.stroke();
+                }
+
+                // [Ver 15.1] 落空死槽 ×0 寒铁灰蓝距离感应（克制内壁微光呼吸 + 口沿描边）
+                if (proxGlow > 0.005 && proxChute) {
+                    drawChuteProximityInteriorGlow(ctx, proxChute, proxGlow, proxTier, ts, isLowPerf);
                 }
 
                 // 厚实锻铁铆钉实心底锁板（严密封底）
@@ -3657,6 +4856,16 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
             ctx.arc(div.x, div.topY, capR, 0, Math.PI * 2);
             ctx.fill();
             drawRivet(ctx, div.x, div.bottomY + 3, 1.3, 'gold');
+        }
+
+        // [Ver 15.1] 口内向上射出的柔和光柱（高度随 proximity 30%→100%，low 画质不画光柱）
+        if (chuteProx && !isLowPerf && chuteProx.activeCount > 0) {
+            for (let i = 0; i < ARCADE_PINBOARD_SLOTS; i++) {
+                const proxGlow = chuteProx.values[i] || 0;
+                if (proxGlow > 0.005) {
+                    drawChuteProximityBeam(ctx, chuteProx.chutes[i], proxGlow, chuteProx.tiers[i], ts, false);
+                }
+            }
         }
         ctx.restore();
 
@@ -3917,6 +5126,7 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
 
         const prevPhase = engine.phase;
         engine.stepGachaPhysics(physicsDt, true);
+        updateChuteProximityGlow(engine.chuteProximity, engine.balls, dt);
 
         if (engine.phase !== prevPhase || engine.phase !== 'ready') {
             updateStageBar();

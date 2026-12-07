@@ -78,16 +78,24 @@ function ok(msg) {
     ok('2/6 五角星去灰边 + 战斗 3 槽放大实效弹珠直换/长按详情/具体属性标签验证通过');
 }
 
-// ── 4. 融合炉多弹珠投料 + 赔率变异保底机制 ──
+// ── 4. 融合炉多弹珠投料 + Ver 15.1 双通道 Fever 狂热保底机制（取代旧 3 次变异保底） ──
 {
     const {
+        BASE_BUCKET_MULTIPLIERS,
+        PLINKO_FEVER_THRESHOLD,
+        PLINKO_FEVER_SLOT_CAP,
         PLINKO_MUTATION_PITY_THRESHOLD,
         dissolveDonorsToMarbles,
+        createPlinkoFeverState,
+        recordPlinkoFeverMiss,
+        decayPlinkoTemporaryFever,
+        applyPlinkoFeverToBoard,
+        tickPlinkoFeverCursor,
         applyPlinkoMutationPity,
         updatePlinkoMutationPity,
-        createPlinkoPhysicsLayout,
     } = await import('../src/plinko_fusion.js');
-    assert.equal(PLINKO_MUTATION_PITY_THRESHOLD, 3, '变异保底阈值应为连续 3 次未变异');
+    assert.equal(PLINKO_FEVER_THRESHOLD, 10, 'Fever 触发阈值必须为 10');
+    assert.equal(PLINKO_MUTATION_PITY_THRESHOLD, PLINKO_FEVER_THRESHOLD, '兼容别名 PLINKO_MUTATION_PITY_THRESHOLD 必须对齐 Fever 阈值 10');
 
     const marbles = dissolveDonorsToMarbles([
         { damage: 3, pyro: 2 },
@@ -95,17 +103,35 @@ function ok(msg) {
     ]);
     assert.ok(marbles.length >= 4, '多颗素材弹珠必须全部拆解为合并属性珠流');
 
-    const baseSlots = createPlinkoPhysicsLayout().slots;
-    const pityRes = applyPlinkoMutationPity(baseSlots, 3);
-    assert.equal(pityRes.active, true, '达到保底阈值时必须激活变异保底');
-    assert.ok(Array.isArray(pityRes.pityIndices) && pityRes.pityIndices.length >= 4, '保底必须覆盖中轴变异槽');
-    assert.ok(pityRes.pityIndices.every((idx) => pityRes.buckets[idx] >= 2), '保底槽倍率必须全部升级为 >= ×2');
-    assert.equal(updatePlinkoMutationPity(2, 1), 3, '命中 ×1 应累加保底计数');
-    assert.equal(updatePlinkoMutationPity(3, 2), 0, '命中 ×2 变异倍率应归零保底');
+    const after1Miss = recordPlinkoFeverMiss(createPlinkoFeverState());
+    assert.equal(after1Miss.persistentFever, 1, '落空 1 次必须 +1 持久 Fever');
+    assert.equal(after1Miss.temporaryFever, 1, '落空 1 次必须 +1 临时 Fever');
+    assert.equal(decayPlinkoTemporaryFever(4, 3), 2.5, '临时 Fever 按 0.5/1 衰减：4 走 3 步应为 2.5');
+
+    let fever = createPlinkoFeverState({ persistentFever: 10, temporaryFever: 0, active: true });
+    const feverBoard = applyPlinkoFeverToBoard(BASE_BUCKET_MULTIPLIERS, fever);
+    assert.equal(feverBoard.active, true, '达到阈值 10 必须激活 Fever');
+    assert.ok(feverBoard.buckets.every((m) => m >= 1), 'Fever 时所有槽位倍率必须 >= ×1');
+    fever = tickPlinkoFeverCursor(fever, BASE_BUCKET_MULTIPLIERS);
+    const afterTick = applyPlinkoFeverToBoard(BASE_BUCKET_MULTIPLIERS, fever);
+    assert.ok(afterTick.buckets[0] >= BASE_BUCKET_MULTIPLIERS[0] + 1 && afterTick.buckets[0] <= PLINKO_FEVER_SLOT_CAP, '加成游标必须对停靠槽位施加 +1（受单槽封顶保护）');
+
+    // 兼容旧导出名语义对齐 Fever
+    assert.equal(updatePlinkoMutationPity(2, 0), 3, '落空 (×0) 必须累加持久 Fever 计数');
+    assert.equal(updatePlinkoMutationPity(2, 1), 2, '命中 ×1 不应清空持久 Fever 计数');
+    const compatRes = applyPlinkoMutationPity(BASE_BUCKET_MULTIPLIERS, 10);
+    assert.equal(compatRes.active, true, '兼容导出 applyPlinkoMutationPity 在满 10 时必须激活 Fever');
+    assert.ok(compatRes.buckets.every((m) => m >= 1), '兼容导出 Fever 盘面必须全槽 >= ×1');
 
     const plinkoUiSrc = readText('src/ui/plinko_fusion_ui.js');
-    assert.ok(plinkoUiSrc.includes('selectedDonorIds') && plinkoUiSrc.includes('data-pf="pity-chip"'), '熔炉 UI 必须接入多选集合与保底芯片');
-    ok('3/6 融合炉多弹珠投料拆解 + 连续 3 次未变异赔率保底状态机验证通过');
+    assert.ok(
+        plinkoUiSrc.includes('selectedDonorIds')
+            && plinkoUiSrc.includes('data-pf="fever-meter"')
+            && plinkoUiSrc.includes('data-pf="fever-cursor"')
+            && plinkoUiSrc.includes('data-pf="pity-chip"'),
+        '熔炉 UI 必须接入多选集合与 Fever 进度条/加成游标芯片'
+    );
+    ok('3/6 融合炉多弹珠投料拆解 + Ver 15.1 双通道 Fever 狂热状态机验证通过');
 }
 
 // ── 6A & 6B. 钉子颜色统一映射 + 14 枚遗物弹珠解锁找回 ──
@@ -149,7 +175,7 @@ function ok(msg) {
     const sw = readText('sw.js');
     const htmlV = (html.match(/\?v=(20\d{6}-v[\w.]+)/) || [])[1];
     const swV = (sw.match(/CACHE_VERSION\s*=\s*'v(20\d{6}-v[\w.]+)'/) || [])[1];
-    assert.ok(/Ver 1[5-9]\.0|Ver 14\.0/.test(html), 'index.html 版本号必须 >= Ver 14.0');
+    assert.ok(/Ver 1[4-9]\.\d+/.test(html), 'index.html 版本号必须 >= Ver 14.0');
     assert.ok(htmlV && swV && htmlV === swV, `index.html(${htmlV}) 与 sw.js(${swV}) 缓存版本必须一致`);
     assert.ok(Number((swV.match(/v(\d{3})$/) || [])[1] || 0) >= 140, 'sw.js 缓存版本必须 >= v140');
     ok('6/6 index.html 与 sw.js 版本号同步（>= Ver 14.0，当前 ' + htmlV + '）验证通过');

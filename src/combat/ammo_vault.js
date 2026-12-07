@@ -131,10 +131,10 @@ function spriteUrl(recipe, size = 36) {
     }
 }
 
-function safeComputeStarProfile(recipe) {
+function safeComputeStarProfile(recipe, opts = {}) {
     if (typeof BulletCard.computeBulletStarProfile === 'function') {
         try {
-            return BulletCard.computeBulletStarProfile(recipe || {});
+            return BulletCard.computeBulletStarProfile(recipe || {}, opts);
         } catch { /* fallback below */ }
     }
     const m = BulletCard.buildBulletCardModel(recipe || {}, 0);
@@ -261,6 +261,7 @@ export function renderRefinementWorkspaceHtml(game, state = {}, options = {}) {
                 <div class="rf-empty-resonance">
                     <div class="rf-empty-title">尚未感应到超凡共鸣</div>
                     <div class="rf-empty-sub">当任意弹药的单项弹道或元素层数达到阈值时，此区域将自动浮现未知超凡形态与感应概率。</div>
+                    <button type="button" class="pf-mini-btn" data-refine-codex aria-label="查阅超凡子弹全图鉴" style="margin-top:8px;background:#141923;color:#fde9a6;border:1.5px solid #a6823c;">📖 查阅超凡子弹图鉴</button>
                 </div>
             </div>
         `;
@@ -312,7 +313,7 @@ export function renderRefinementWorkspaceHtml(game, state = {}, options = {}) {
                     ? `<span class="rf-ticket-badge">🎫 Ⅰ阶 100%</span>`
                     : `<span class="rf-mini-pill" title="淬火微裂仅损 1 层">💔-1</span><span class="rf-mini-pill" title="垫刀下次成功率 +15%">⚒️+15%</span><span class="rf-mini-pill" title="微裂返还 3 碎片">💎+3</span>`
                 }
-                <button type="button" class="pf-mini-btn rf-codex-btn" data-refine-codex aria-label="查看超凡淬火图鉴说明" title="图鉴说明">📖</button>
+                <button type="button" class="pf-mini-btn rf-codex-btn" data-refine-codex aria-label="查看全部超凡子弹图鉴" title="超凡子弹全图鉴">📖 图鉴</button>
             </span>
         </div>
     `;
@@ -335,6 +336,7 @@ export function renderRefinementWorkspaceHtml(game, state = {}, options = {}) {
         return BulletCard.renderBulletCardHtml(item.recipe, {
             index: idx,
             compact: true,
+            round: game?.round,
             selected: active,
             badgeText: item.label,
             statusBadgeHtml,
@@ -391,6 +393,9 @@ export function renderRefinementWorkspaceHtml(game, state = {}, options = {}) {
             const subRight = pityPct > 0
                 ? `<span style="color:#e8cf8e;font-weight:800;">垫刀+${pityPct}%</span>`
                 : `<span>${discovered ? (st.maxed ? '已满阶' : `→ ${ROMAN_RANKS[st.nextRank]}`) : '未知阶'}</span>`;
+            const codexLinkHtml = discovered
+                ? `<span class="rf-form-codex-chip" role="button" tabindex="0" data-refine-form-codex="${def.formKey}" title="查看${def.name}超凡图鉴" style="padding:0 4px;border:1px solid #6e5529;background:#141923;color:#fde9a6;font-size:9px;font-weight:800;cursor:pointer;">📖</span>`
+                : '';
 
             return `
                 <button type="button" class="av-refine-recipe-card rf-form-card ${active ? 'is-active' : ''} ${st.eligible ? 'is-ready' : ''} ${discovered ? '' : 'is-mystery'}"
@@ -404,7 +409,7 @@ export function renderRefinementWorkspaceHtml(game, state = {}, options = {}) {
                     </div>
                     <div class="rf-form-sub">
                         <span>${subLeft}</span>
-                        ${subRight}
+                        <span style="display:inline-flex;align-items:center;gap:4px;">${subRight}${codexLinkHtml}</span>
                     </div>
                 </button>
             `;
@@ -454,6 +459,10 @@ export function renderRefinementWorkspaceHtml(game, state = {}, options = {}) {
                             ${status.ticketApplied ? `<span class="rf-ticket-badge">🎫 100%</span>` : ''}
                             ${pityPct > 0 ? `<span class="rf-pity-pill ${pityPct >= 30 ? 'is-warm' : ''}">⚒️+${pityPct}%</span>` : ''}
                             <span class="rf-prob-pct ${detailBarTier}">${chancePct}%</span>
+                            ${discovered
+                                ? `<button type="button" class="pf-mini-btn rf-form-codex-btn" data-refine-form-codex="${activeDef.formKey}" aria-label="查看${activeDef.name}超凡图鉴" title="直达${activeDef.name}超凡图鉴">📖</button>`
+                                : `<button type="button" class="pf-mini-btn" data-refine-codex aria-label="查阅超凡子弹总览图鉴" title="查阅超凡图鉴">📖</button>`
+                            }
                         </div>
                     </div>
                     <div class="rf-prob-bar ${detailBarTier}">
@@ -488,7 +497,10 @@ export function renderRefinementWorkspaceHtml(game, state = {}, options = {}) {
                 <div class="rf-detail-panel">
                     <div class="rf-prob-head">
                         <span style="font-size:11.5px;font-weight:900;color:${activeDef.color};">${activeDef.icon} ${activeDef.name}（${curRankLabel} ➜ ${nextRankLabel}）</span>
-                        ${pityPct > 0 ? `<span class="rf-pity-pill ${pityPct >= 30 ? 'is-warm' : ''}">垫刀 +${pityPct}%</span>` : ''}
+                        <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;">
+                            ${pityPct > 0 ? `<span class="rf-pity-pill ${pityPct >= 30 ? 'is-warm' : ''}">垫刀 +${pityPct}%</span>` : ''}
+                            <button type="button" class="pf-mini-btn rf-form-codex-btn" data-refine-form-codex="${activeDef.formKey}" aria-label="查看${activeDef.name}超凡图鉴" title="直达${activeDef.name}超凡图鉴">📖 图鉴</button>
+                        </div>
                     </div>
                     <div class="rf-kv-list">
                         <div class="rf-kv-row"><span class="rf-kv-key">门槛</span><span class="rf-kv-val">${activeDef.requireSummary}</span></div>
@@ -556,13 +568,34 @@ export function bindRefinementWorkspaceEvents(container, game, state, { context 
             if (typeof onRefresh === 'function') onRefresh();
         });
     });
-    container.querySelector('[data-refine-codex]')?.addEventListener('click', (e) => {
+    container.querySelectorAll('[data-refine-codex]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            audio.playUiClick('tap');
+            game?.ui_openTruthBook?.({ fromOverlay: true, categoryId: 'transcendent' });
+        });
+    });
+    const openFormCodex = (el, e) => {
+        e.preventDefault();
         e.stopPropagation();
         audio.playUiClick('tap');
-        game?.ui_openTruthBook?.({ fromOverlay: true, entryId: 'truth_core_refinement' });
+        const formKey = normalizeRefineFormKey(el.dataset.refineFormCodex || '');
+        game?.ui_openTruthBook?.({
+            fromOverlay: true,
+            categoryId: 'transcendent',
+            entryId: formKey ? `truth_transcendent_${formKey}` : undefined,
+        });
+    };
+    container.querySelectorAll('[data-refine-form-codex]').forEach(el => {
+        el.addEventListener('click', (e) => openFormCodex(el, e));
+        el.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') openFormCodex(el, e);
+        });
     });
     container.querySelectorAll('[data-refine-recipe]').forEach(btn => {
         btn.addEventListener('click', (e) => {
+            if (e.target && e.target.closest && e.target.closest('[data-refine-form-codex]')) return;
             e.stopPropagation();
             state.recipeId = normalizeRefineFormKey(btn.dataset.refineRecipe);
             state.lastOutcome = null;
@@ -678,6 +711,7 @@ export function openAmmoVaultModal(game, { onOpenFusion = null, onClose = null, 
                 return BulletCard.renderBulletCardHtml(r, {
                     index: i,
                     compact: true,
+                    round: game?.round,
                     selected: selectedMag === i,
                     badgeText: `出战 #${i + 1}`,
                     statusBadgeHtml,
@@ -688,12 +722,33 @@ export function openAmmoVaultModal(game, { onOpenFusion = null, onClose = null, 
                 });
             }).join('');
 
+            const magRefinedMap = new Map();
+            for (const r of mag) {
+                for (const rf of getAllRefinedForms(r)) {
+                    const prev = magRefinedMap.get(rf.formKey);
+                    if (!prev || rf.rank > prev.rank) magRefinedMap.set(rf.formKey, rf);
+                }
+            }
+            const magRefinedCodexBarHtml = magRefinedMap.size > 0
+                ? `<div class="av-refined-codex-bar" style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-top:4px;padding:4px 6px;background:#121620;border:1px solid #3c4657;">
+                    <span style="font-size:10px;font-weight:800;color:#f3dfaa;">✦ 超凡直达</span>
+                    ${Array.from(magRefinedMap.values()).map(rf => `
+                        <button type="button" class="pf-mini-btn" data-av-form-codex="${rf.formKey}" title="查看${rf.name}超凡图鉴" style="min-height:22px;padding:0 6px;background:#141923;color:#fde9a6;border:1px solid #a6823c;font-size:10px;font-weight:800;">📖 ${rf.icon}${rf.shortName}${rf.roman}</button>
+                    `).join('')}
+                </div>`
+                : '';
+
             const vaultHtml = vault.length > 0
                 ? vault.map((r, idx) => {
                     const elig = getEligibleRefinements(r, evalOpts);
+                    const refinedForms = getAllRefinedForms(r);
+                    const refinedBtnsHtml = refinedForms.map(rf => `
+                        <button type="button" class="pf-mini-btn" data-av-form-codex="${rf.formKey}" title="查看${rf.name}超凡图鉴" style="min-height:24px;padding:0 6px;background:#141923;color:#fde9a6;border:1px solid #a6823c;font-size:10px;font-weight:800;">📖 ${rf.icon}${rf.shortName}${rf.roman}</button>
+                    `).join('');
                     const cardHtml = BulletCard.renderBulletCardHtml(r, {
                         index: idx,
                         compact: true,
+                        round: game?.round,
                         badgeText: `库存 #${idx + 1}`,
                         statusBadgeHtml: elig.length > 0 ? `<span class="vbc-ctx-pill">淬${Math.round((elig[0].chance || 0.1) * 100)}%</span>` : '',
                         showInfoBtn: true,
@@ -707,6 +762,7 @@ export function openAmmoVaultModal(game, { onOpenFusion = null, onClose = null, 
                             <div class="av-vault-card-actions">
                                 <button type="button" class="av-swap-btn" data-av-swap="${idx}">⇄ 换入 #${selectedMag + 1}</button>
                                 ${elig.length > 0 ? `<button type="button" class="av-swap-btn is-refine" data-av-quick-refine-vault="${idx}">⚗️ 淬火 ${Math.round((elig[0].chance || 0.1) * 100)}%</button>` : ''}
+                                ${refinedBtnsHtml}
                             </div>
                         </div>
                     `;
@@ -716,6 +772,7 @@ export function openAmmoVaultModal(game, { onOpenFusion = null, onClose = null, 
             bodyHtml = `
                 <div class="av-section-title"><span>当前出战弹匣</span><span class="av-section-sub">点选待替换槽位</span></div>
                 <div class="av-mag-grid">${magHtml}</div>
+                ${magRefinedCodexBarHtml}
                 <div class="av-section-title"><span>弹药库存</span><span class="av-section-sub">换下不消失 · 优先用于熔炉</span></div>
                 <div class="av-vault-list">${vaultHtml}</div>
             `;
@@ -733,6 +790,7 @@ export function openAmmoVaultModal(game, { onOpenFusion = null, onClose = null, 
                         </div>
                     </div>
                     <div class="pf-top-actions">
+                        <button type="button" class="pf-mini-btn" data-av-transcendent-codex aria-label="打开超凡子弹全图鉴" title="超凡子弹全图鉴" style="background:#141923;color:#fde9a6;border:1.5px solid #a6823c;">✦ 超凡图鉴</button>
                         <button type="button" class="pf-mini-btn" data-av-codex aria-label="查看弹药库与淬火图鉴说明" title="图鉴说明">📖</button>
                         <button type="button" class="pf-mini-btn" data-av-close>完成</button>
                     </div>
@@ -748,12 +806,29 @@ export function openAmmoVaultModal(game, { onOpenFusion = null, onClose = null, 
             </div>
         `;
 
+        overlay.querySelector('[data-av-transcendent-codex]')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            audio.playUiClick('tap');
+            game?.ui_openTruthBook?.({ fromOverlay: true, categoryId: 'transcendent' });
+        });
         overlay.querySelector('[data-av-codex]')?.addEventListener('click', (e) => {
             e.stopPropagation();
             audio.playUiClick('tap');
-            game?.ui_openTruthBook?.({
-                fromOverlay: true,
-                entryId: activeTab === 'refine' ? 'truth_core_refinement' : 'truth_core_workshop_dispatch',
+            game?.ui_openTruthBook?.(activeTab === 'refine'
+                ? { fromOverlay: true, categoryId: 'transcendent' }
+                : { fromOverlay: true, entryId: 'truth_core_workshop_dispatch' });
+        });
+        overlay.querySelectorAll('[data-av-form-codex]').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                audio.playUiClick('tap');
+                const formKey = normalizeRefineFormKey(btn.dataset.avFormCodex || '');
+                game?.ui_openTruthBook?.({
+                    fromOverlay: true,
+                    categoryId: 'transcendent',
+                    entryId: formKey ? `truth_transcendent_${formKey}` : undefined,
+                });
             });
         });
         overlay.querySelectorAll('[data-av-close]').forEach(btn => {

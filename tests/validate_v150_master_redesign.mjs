@@ -312,11 +312,11 @@ const ok = (msg) => { passed++; console.log(`[PASS] ${msg}`); };
 {
     const indexHtml = readText('index.html');
     const swJs = readText('sw.js');
-    assert.ok(indexHtml.includes('Ver 15.0'), 'index.html 必须升至 Ver 15.0');
+    assert.ok(/Ver 1[5-9]\.\d+/.test(indexHtml), 'index.html 必须 >= Ver 15.0');
     const htmlV = indexHtml.match(/\?v=(20\d{6}-v[\w.]+)/);
     const swV = swJs.match(/CACHE_VERSION\s*=\s*'v(20\d{6}-v[\w.]+)'/);
     assert.ok(htmlV && swV && htmlV[1] === swV[1], `index.html(${htmlV?.[1]}) 与 sw.js(${swV?.[1]}) 版本必须一致`);
-    assert.equal(swV[1], '20261207-v150');
+    assert.ok(Number((swV[1].match(/v(\d{3})$/) || [])[1] || 0) >= 150, `sw.js 缓存版本必须 >= v150 (实测 ${swV[1]})`);
 
     const manifest = JSON.parse(readText('assets/audio/manifest.json'));
     const stems = manifest.stems || {};

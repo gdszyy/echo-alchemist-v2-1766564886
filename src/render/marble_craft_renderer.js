@@ -1,15 +1,20 @@
 /**
- * src/render/marble_craft_renderer.js — [Ver 14.1] 全站唯一共享「5 档金属立体弹珠渲染器 + 品阶/自带层数事实源」
+ * src/render/marble_craft_renderer.js — [Ver 15.1] 全站唯一统一单引擎核心：「亮金锻造环 + 高饱和自发光琉璃多元素核心 + 单珠精炼微特效」
  *
- * 严格遵循统一暗黑炼金金属质感规范：
- *  - 世界坐标系光照绝对锁定：左上主高光、菲涅耳反光、右下暗部明暗交界与接触投影 100% 不随球自转；
- *  - 仅内部属性纹理、元素核芯、超凡棱镜刻面随 `rot` 物理滚转；
- *  - 5 档辨识度极强的金属外环与高光工艺：
- *      1) common       (普通 · 1层) ：磨砂锻铁 / 铅锡暗银金属环 + 柔和单高光
- *      2) rare         (稀有 · 2层) ：冷光抛光秘银 / 精钢斜切环 + 锐利亮边
- *      3) epic         (史诗 · 3层) ：淬火鎏紫秘金环 + 双点镜面反光 + 紫金微光晕
- *      4) legendary    (传说 · 4层) ：锻造皇室赤金 / 古铜雕花环 + 十字星芒高光 + 暖金光环
- *      5) transcendent (超凡 · 5层) ：星界暗金虹彩核 + 旋转棱镜内刻面 + 双层星辉边光
+ * 彻底根治旧版两套割裂视觉痛点（金属单珠过暗缺特效 vs 复合子弹平淡缺质感）：
+ *  1. 提亮全 5 档金属锻造环并收束环厚至 `r * 0.14~0.19`（为内部高饱和自发光核留出 `81%~86%` 视觉直径）：
+ *      1) common       (普通 · 1层 · 0.140r)：亮银锻铁环 + 柔和单高光
+ *      2) rare         (稀有 · 2层 · 0.150r)：亮蓝秘银斜切环 + 锐利亮边
+ *      3) epic         (史诗 · 3层 · 0.165r)：亮紫鎏金嵌丝环 + 双点镜面反光 + 紫金辉晕
+ *      4) legendary    (传说 · 4层 · 0.180r)：耀金皇室赤金浮雕环 + 十字星芒高光 + 暖金光环
+ *      5) transcendent (超凡 · 5层 · 0.190r)：星辉虹金冠铆环 + 旋转棱镜内刻面 + 双层星辉边光
+ *  2. 全元素高饱和自发光琉璃色阶（所有非白胚元素 `mid` 均满足 HSV Saturation >= 0.65, Value >= 0.80），
+ *     具备中心炽亮白核 `core` + 饱和纯色中域 `mid` + 透亮暗彩底 `deep` + 强烈内发光辉 `emissive`；
+ *  3. 原生支持单元素精美刻纹与多元素融合涡流核心（`recipe` / `buffs` / `elements: [{key, weight}]`）；
+ *  4. 世界坐标系光照绝对锁定：左上主高光、菲涅耳反光月牙、右下浅体积影与接触投影 100% 不随球自转，
+ *     仅内部琉璃涡流、元素刻纹与超凡棱镜刻面随旋转角物理滚转；
+ *  5. 单弹珠默认自带精炼微特效（`r >= 6 && opts.vfx !== false`），使分馏仪/钉盘/接球轨/熔炉单珠
+ *     一眼辨识属性且与战斗复合子弹 100% 同源。
  */
 
 export const MARBLE_TIER_ORDER = Object.freeze([
@@ -26,23 +31,25 @@ export const MARBLE_TIER_SPEC = Object.freeze({
         rank: 0,
         label: '普通',
         defaultStacks: 1,
-        ringStops: Object.freeze(['#9aa6b5', '#556070', '#252c38', '#0e131b']),
-        ringRim: '#cbd5e1',
-        bevelHi: 'rgba(226, 232, 240, 0.44)',
-        outerInk: '#090c14',
-        glowColor: null,
-        badgeColor: '#94a3b8',
+        bezelRatio: 0.14,
+        ringStops: Object.freeze(['#f8fafc', '#cbd5e1', '#7d8ea3', '#475569']),
+        ringRim: '#f8fafc',
+        bevelHi: 'rgba(255, 255, 255, 0.72)',
+        outerInk: '#1e293b',
+        glowColor: 'rgba(203, 213, 225, 0.30)',
+        badgeColor: '#cbd5e1',
     }),
     rare: Object.freeze({
         id: 'rare',
         rank: 1,
         label: '稀有',
         defaultStacks: 2,
-        ringStops: Object.freeze(['#f0f9ff', '#93c5fd', '#3b82f6', '#1e3a8a']),
-        ringRim: '#e0f2fe',
-        bevelHi: 'rgba(224, 242, 254, 0.85)',
-        outerInk: '#071124',
-        glowColor: 'rgba(96, 165, 250, 0.42)',
+        bezelRatio: 0.15,
+        ringStops: Object.freeze(['#ffffff', '#bae6fd', '#60a5fa', '#2563eb']),
+        ringRim: '#f0f9ff',
+        bevelHi: 'rgba(240, 249, 255, 0.94)',
+        outerInk: '#172554',
+        glowColor: 'rgba(96, 165, 250, 0.56)',
         badgeColor: '#60a5fa',
     }),
     epic: Object.freeze({
@@ -50,76 +57,75 @@ export const MARBLE_TIER_SPEC = Object.freeze({
         rank: 2,
         label: '史诗',
         defaultStacks: 3,
-        ringStops: Object.freeze(['#fae8ff', '#c084fc', '#7e22ce', '#3b0764']),
-        ringRim: '#f5d0fe',
-        accentGold: '#f5d06e',
-        bevelHi: 'rgba(245, 208, 110, 0.86)',
-        outerInk: '#170728',
-        glowColor: 'rgba(192, 132, 252, 0.56)',
-        badgeColor: '#c084fc',
+        bezelRatio: 0.165,
+        ringStops: Object.freeze(['#fff5ff', '#f0abfc', '#b45dff', '#6d28d9']),
+        ringRim: '#fae8ff',
+        accentGold: '#fde047',
+        bevelHi: 'rgba(254, 240, 138, 0.94)',
+        outerInk: '#3b0764',
+        glowColor: 'rgba(216, 180, 254, 0.68)',
+        badgeColor: '#d8b4fe',
     }),
     legendary: Object.freeze({
         id: 'legendary',
         rank: 3,
         label: '传说',
         defaultStacks: 4,
-        ringStops: Object.freeze(['#fffbeb', '#fcd34d', '#d97706', '#78350f']),
-        ringRim: '#fef08a',
-        accentCrimson: '#dc2626',
-        bevelHi: 'rgba(255, 251, 235, 0.94)',
-        outerInk: '#210e04',
-        glowColor: 'rgba(251, 191, 36, 0.70)',
-        badgeColor: '#fbbf24',
+        bezelRatio: 0.18,
+        ringStops: Object.freeze(['#ffffff', '#fef08a', '#fbbf24', '#d97706']),
+        ringRim: '#fffbeb',
+        accentCrimson: '#f43f5e',
+        bevelHi: 'rgba(255, 255, 255, 0.98)',
+        outerInk: '#78350f',
+        glowColor: 'rgba(253, 224, 71, 0.82)',
+        badgeColor: '#fde047',
     }),
     transcendent: Object.freeze({
         id: 'transcendent',
         rank: 4,
         label: '超凡',
         defaultStacks: 5,
-        ringStops: Object.freeze(['#fffbeb', '#fde047', '#f472b6', '#38bdf8', '#2e1065']),
+        bezelRatio: 0.19,
+        ringStops: Object.freeze(['#ffffff', '#fef08a', '#f472b6', '#67e8f9', '#a855f7']),
         ringRim: '#ffffff',
         accentCyan: '#67e8f9',
-        accentGold: '#fde047',
-        bevelHi: 'rgba(255, 255, 255, 0.98)',
-        outerInk: '#16092b',
-        glowColor: 'rgba(253, 224, 71, 0.85)',
-        badgeColor: '#fde047',
+        accentGold: '#fef08a',
+        bevelHi: 'rgba(255, 255, 255, 1.0)',
+        outerInk: '#581c87',
+        glowColor: 'rgba(254, 240, 138, 0.94)',
+        badgeColor: '#fef08a',
     }),
 });
 
 /**
- * 全站零撞色弹珠色盘（严格对齐 damage=赤红, pierce=穿甲紫, cryo=寒冰青, bounce=弹力粉, lightning=雷霆黄）
+ * 全站零撞色高饱和自发光宝石核色盘（Ver 15.1 量化达标：所有非 white/normal 元素 mid 满足 S >= 0.65, V >= 0.80）
+ * 严格保持既有语义色相：damage=赤红, pierce=穿甲紫, cryo=寒冰青, bounce=弹力粉, lightning=雷霆黄(唯一纯黄)
  */
 export const MARBLE_VISUAL_PALETTE = Object.freeze({
-    white:       { lit: '#f8fafc', mid: '#94a3b8', deep: '#334155', rim: '#e2e8f0', core: '#ffffff', accent: '#cbd5e1' },
-    normal:      { lit: '#f8fafc', mid: '#94a3b8', deep: '#334155', rim: '#e2e8f0', core: '#ffffff', accent: '#cbd5e1' },
-    damage:      { lit: '#fca5a5', mid: '#dc2626', deep: '#5c0b0b', rim: '#f87171', core: '#fef2f2', accent: '#ef4444' },
-    bounce:      { lit: '#fbcfe8', mid: '#ec4899', deep: '#701a4a', rim: '#f9a8d4', core: '#fff1f2', accent: '#f472b6' },
-    pierce:      { lit: '#e9d5ff', mid: '#9333ea', deep: '#3b0764', rim: '#c084fc', core: '#faf5ff', accent: '#a855f7' },
-    pyro:        { lit: '#fed7aa', mid: '#ea580c', deep: '#6c1a09', rim: '#fb923c', core: '#fef08a', accent: '#fb923c' },
-    cryo:        { lit: '#cffafe', mid: '#06b6d4', deep: '#0c4a6e', rim: '#67e8f9', core: '#ecfeff', accent: '#67e8f9' },
-    lightning:   { lit: '#fef9c3', mid: '#eab308', deep: '#713f12', rim: '#fde047', core: '#ffffff', accent: '#facc15' },
-    venom:       { lit: '#bbf7d0', mid: '#16a34a', deep: '#052e16', rim: '#4ade80', core: '#dcfce7', accent: '#4ade80' },
-    scatter:     { lit: '#fde68a', mid: '#d97706', deep: '#612c06', rim: '#fbbf24', core: '#fffbeb', accent: '#f59e0b' },
-    laser:       { lit: '#e0f2fe', mid: '#0284c7', deep: '#0c2d52', rim: '#7dd3fc', core: '#ffffff', accent: '#38bdf8' },
-    explosive:   { lit: '#fdba74', mid: '#9a3412', deep: '#240b06', rim: '#fb923c', core: '#fef08a', accent: '#f97316' },
-    echo:        { lit: '#f1f5f9', mid: '#64748b', deep: '#1e293b', rim: '#cbd5e1', core: '#ffffff', accent: '#94a3b8' },
-    resonance:   { lit: '#fef3c7', mid: '#d97706', deep: '#451a03', rim: '#fde68a', core: '#fffbeb', accent: '#fbbf24' },
-    overcharge:  { lit: '#e0f2fe', mid: '#3b82f6', deep: '#172554', rim: '#7dd3fc', core: '#f0f9ff', accent: '#60a5fa' },
-    wind:        { lit: '#ccfbf1', mid: '#14b8a6', deep: '#064e3b', rim: '#5eead4', core: '#f0fdfa', accent: '#2dd4bf' },
-    flying_sword:{ lit: '#e0f2fe', mid: '#0ea5e9', deep: '#0c2d48', rim: '#bae6fd', core: '#ffffff', accent: '#7dd3fc' },
-    rainbow:     { lit: '#fef3c7', mid: '#c084fc', deep: '#312e81', rim: '#fde68a', core: '#ffffff', accent: '#f472b6' },
-    matryoshka:  { lit: '#f5d0fe', mid: '#a21caf', deep: '#4a044e', rim: '#f0abfc', core: '#fdf4ff', accent: '#d946ef' },
-    miracle:     { lit: '#fffbeb', mid: '#f59e0b', deep: '#451a03', rim: '#fde047', core: '#ffffff', accent: '#fde047' },
+    white:       Object.freeze({ core: '#ffffff', lit: '#ffffff', mid: '#dbeafe', deep: '#64748b', rim: '#f8fafc', accent: '#e2e8f0', emissive: 'rgba(226, 232, 240, 0.60)' }),
+    normal:      Object.freeze({ core: '#ffffff', lit: '#ffffff', mid: '#dbeafe', deep: '#64748b', rim: '#f8fafc', accent: '#e2e8f0', emissive: 'rgba(226, 232, 240, 0.60)' }),
+    damage:      Object.freeze({ core: '#fff5f5', lit: '#ff9e9e', mid: '#ff3333', deep: '#991111', rim: '#ff7878', accent: '#ff4747', emissive: 'rgba(255, 51, 51, 0.80)' }),
+    bounce:      Object.freeze({ core: '#fff2f8', lit: '#ffb8df', mid: '#ff3fa4', deep: '#9e135e', rim: '#ff85c8', accent: '#ff5eb5', emissive: 'rgba(255, 63, 164, 0.78)' }),
+    pierce:      Object.freeze({ core: '#faf5ff', lit: '#dfb8ff', mid: '#a842ff', deep: '#58149c', rim: '#d094ff', accent: '#b964ff', emissive: 'rgba(168, 66, 255, 0.80)' }),
+    pyro:        Object.freeze({ core: '#fffbd6', lit: '#ffd085', mid: '#ff6a14', deep: '#a82905', rim: '#ffa047', accent: '#ff8524', emissive: 'rgba(255, 106, 20, 0.86)' }),
+    cryo:        Object.freeze({ core: '#f0ffff', lit: '#b3f9ff', mid: '#14e0ff', deep: '#076896', rim: '#82f2ff', accent: '#3be8ff', emissive: 'rgba(20, 224, 255, 0.84)' }),
+    lightning:   Object.freeze({ core: '#ffffff', lit: '#fff6a6', mid: '#ffda1a', deep: '#9e6b04', rim: '#ffeb66', accent: '#ffe133', emissive: 'rgba(255, 218, 26, 0.88)' }),
+    venom:       Object.freeze({ core: '#ebfff1', lit: '#9effb8', mid: '#1ee85b', deep: '#0c6b2a', rim: '#6bff96', accent: '#39f272', emissive: 'rgba(30, 232, 91, 0.82)' }),
+    scatter:     Object.freeze({ core: '#fffbeb', lit: '#ffe08a', mid: '#ffa214', deep: '#9c4b05', rim: '#ffc554', accent: '#ffb32e', emissive: 'rgba(255, 162, 20, 0.82)' }),
+    laser:       Object.freeze({ core: '#ffffff', lit: '#b8e8ff', mid: '#1eb2ff', deep: '#085199', rim: '#7dd8ff', accent: '#42c4ff', emissive: 'rgba(30, 178, 255, 0.86)' }),
+    explosive:   Object.freeze({ core: '#fff8b3', lit: '#ffad66', mid: '#ff4814', deep: '#871808', rim: '#ff7a42', accent: '#ff5c26', emissive: 'rgba(255, 72, 20, 0.86)' }),
+    echo:        Object.freeze({ core: '#ffffff', lit: '#c7dcff', mid: '#4d82ff', deep: '#1e3a8a', rim: '#94bdff', accent: '#6b9aff', emissive: 'rgba(77, 130, 255, 0.80)' }),
+    resonance:   Object.freeze({ core: '#fffdf0', lit: '#ffea99', mid: '#ffba1a', deep: '#8f5205', rim: '#ffd966', accent: '#ffc83b', emissive: 'rgba(255, 186, 26, 0.84)' }),
+    overcharge:  Object.freeze({ core: '#ffffff', lit: '#b3d9ff', mid: '#2e86ff', deep: '#123d99', rim: '#7dbbff', accent: '#4da0ff', emissive: 'rgba(46, 134, 255, 0.84)' }),
+    wind:        Object.freeze({ core: '#f0fffc', lit: '#9effef', mid: '#14e8c4', deep: '#086e5d', rim: '#6ef7e0', accent: '#30f2d2', emissive: 'rgba(20, 232, 196, 0.82)' }),
+    flying_sword:Object.freeze({ core: '#ffffff', lit: '#c2f2ff', mid: '#24c8ff', deep: '#0a588a', rim: '#8ce6ff', accent: '#54d7ff', emissive: 'rgba(36, 200, 255, 0.84)' }),
+    rainbow:     Object.freeze({ core: '#ffffff', lit: '#ffeb99', mid: '#cf4aff', deep: '#4c1d95', rim: '#ffe073', accent: '#ff66c4', emissive: 'rgba(207, 74, 255, 0.84)' }),
+    matryoshka:  Object.freeze({ core: '#fff2ff', lit: '#f7b3ff', mid: '#e633ff', deep: '#781087', rim: '#f285ff', accent: '#ed59ff', emissive: 'rgba(230, 51, 255, 0.82)' }),
+    miracle:     Object.freeze({ core: '#ffffff', lit: '#fff5b8', mid: '#ffc414', deep: '#8f5404', rim: '#ffea75', accent: '#ffd847', emissive: 'rgba(255, 210, 48, 0.92)' }),
 });
 
 /**
  * 全弹珠默认品阶与自带初始层数表（1–5 档标准映射）
- * - common       (1 层): white(纯白胚不加元素), damage, bounce
- * - rare         (2 层): pyro, cryo, lightning, venom
- * - epic         (3 层): explosive, echo, resonance, overcharge, wind, flying_sword
- * - legendary    (4 层): laser, rainbow, matryoshka, pierce, scatter
- * - transcendent (5 层): miracle 或显式超凡精炼/升阶弹珠
  */
 export const MARBLE_DEFAULT_PROFILE_BY_TYPE = Object.freeze({
     white:        Object.freeze({ rarity: 'common',       innateStacks: 1 }),
@@ -186,12 +192,10 @@ export function resolveMarbleTier(marbleOrRecipe) {
     }
     if (typeof marbleOrRecipe !== 'object') return 'common';
 
-    // 若传入 DropBall，则先读取其 def 与会话信息
     const base = marbleOrRecipe.def && typeof marbleOrRecipe.def === 'object'
         ? marbleOrRecipe.def
         : marbleOrRecipe;
 
-    // 1. 显式奇迹 / 超凡精炼 / 显式品阶优先
     if (
         marbleOrRecipe.miracle
         || base.miracle
@@ -215,20 +219,17 @@ export function resolveMarbleTier(marbleOrRecipe) {
     );
     if (explicit) return explicit;
 
-    // 2. 依据自带层数推断
     const innate = Number(marbleOrRecipe.innateStacks ?? marbleOrRecipe._innateStacks ?? base.innateStacks ?? base._innateStacks);
     if (Number.isFinite(innate) && innate >= 5) return 'transcendent';
     if (Number.isFinite(innate) && innate >= 4) return 'legendary';
     if (Number.isFinite(innate) && innate >= 3) return 'epic';
     if (Number.isFinite(innate) && innate >= 2) return 'rare';
 
-    // 3. 依据弹珠类型默认映射
     const rawType = marbleOrRecipe._marbleType || base.type || marbleOrRecipe.type;
     if (rawType && rawType !== 'normal' && MARBLE_DEFAULT_PROFILE_BY_TYPE[rawType]) {
         return MARBLE_DEFAULT_PROFILE_BY_TYPE[rawType].rarity;
     }
 
-    // 4. 纯编译子弹配方（无 _marbleRarity / _marbleType）按属性总强度与特质分级
     const r = marbleOrRecipe;
     const isLaser = !!(r.isLaser || (Number(r.laser) || 0) > 0);
     const multicast = Math.max(0, Math.floor(typeof r.multicast === 'boolean' ? 0 : (Number(r.multicast) || 0)));
@@ -305,11 +306,6 @@ export function resolveMarbleInnateStacks(marbleOrType, explicitOpts = null) {
 
 /**
  * 根据弹珠类型与自带层数（1..5），生成真实计入 calc_compileCollectionToRecipe 的初始 collected 列表。
- * 约束：
- *  - 纯净白胚珠 white/normal 返回 []（仅保持基础伤害，绝不乱加元素）
- *  - laser 在 calc_utils.js 中已自带基础 1 层 laser，故写入 stacks - 1 层 'laser'，最终精确等于 stacks (1..5)
- *  - bounce / pierce / scatter 在 calc_utils.js 中按条目计数 += 1，故逐条写入确保 N 层 100% 实计入配方
- *  - rainbow / matryoshka / explosive / resonance / flying_sword 均严格映射为可编译生效的真实属性层数
  */
 export function getMarbleInnateCollected(type, stacks = 1) {
     const t = String(type || 'white');
@@ -317,27 +313,22 @@ export function getMarbleInnateCollected(type, stacks = 1) {
     const n = Math.max(1, Math.min(5, Math.floor(Number(stacks) || 1)));
 
     if (t === 'laser') {
-        // calc_compileCollectionToRecipe 为 laser 弹珠预置 laser=1，此处补足 n - 1 层使其精确等于 n 层
         return Array.from({ length: Math.max(0, n - 1) }, () => 'laser');
     }
     if (t === 'rainbow') {
-        // 棱镜七彩：自带多元棱镜属性（1..5 层依次覆盖 火/冰/雷/弹/穿）
         const prismOrder = ['pyro', 'cryo', 'lightning', 'bounce', 'pierce'];
         return prismOrder.slice(0, n);
     }
     if (t === 'matryoshka') {
-        // 嵌套魔偶：除 isMatryoshka 嵌套特质外，自带弹性+增幅+回响层数（1..5 层）
         const nestOrder = ['bounce', 'damage', 'bounce', 'damage', 'echo'];
         return nestOrder.slice(0, n);
     }
     if (t === 'explosive') {
-        // 高爆火药：保留 explosive=true 标记，并附带 n - 1 层爆破增伤（总强度 n 层）
         const out = ['explosive'];
         for (let i = 1; i < n; i++) out.push('damage');
         return out;
     }
     if (t === 'resonance') {
-        // 共鸣星尘：自带回响 + 增幅组合层数（总计 n 层，全部可被 calc_compileCollectionToRecipe 真实编译）
         const resOrder = ['echo', 'damage', 'echo', 'damage', 'echo'];
         return resOrder.slice(0, n);
     }
@@ -347,7 +338,6 @@ export function getMarbleInnateCollected(type, stacks = 1) {
         return out;
     }
 
-    // 所有直接数值叠加属性：damage / bounce / pierce / scatter / pyro / cryo / lightning / venom / echo / overcharge / wind
     const directTypes = new Set([
         'damage', 'bounce', 'pierce', 'scatter',
         'pyro', 'cryo', 'lightning', 'venom',
@@ -359,12 +349,98 @@ export function getMarbleInnateCollected(type, stacks = 1) {
     return Array.from({ length: n }, () => 'damage');
 }
 
-function _safeEllipse(ctx, x, y, rx, ry, rot = 0) {
+function _safeEllipse(ctx, x, y, rx, ry, angle = 0) {
     if (typeof ctx.ellipse === 'function') {
-        ctx.ellipse(x, y, Math.max(0.2, rx), Math.max(0.2, ry), rot, 0, Math.PI * 2);
+        ctx.ellipse(x, y, Math.max(0.2, rx), Math.max(0.2, ry), angle, 0, Math.PI * 2);
     } else {
         ctx.arc(x, y, Math.max(0.2, (rx + ry) * 0.5), 0, Math.PI * 2);
     }
+}
+
+function _isCompiledNumericRecipe(r) {
+    if (!r || typeof r !== 'object' || r._isMarblePreview === true) return false;
+    return (
+        r.damage !== undefined
+        || r.bounce !== undefined
+        || r.pierce !== undefined
+        || r.scatter !== undefined
+        || r.pyro !== undefined
+        || r.cryo !== undefined
+        || r.lightning !== undefined
+        || r.venom !== undefined
+        || r.echo !== undefined
+        || r.laser !== undefined
+    );
+}
+
+/**
+ * 从 opts / elements / recipe / buffs 解析最多 3 种带权重融合属性列表
+ * @param {object} opts
+ * @returns {Array<{ key: string, weight: number }>}
+ */
+export function extractOrbElements(opts = {}) {
+    const map = new Map();
+    const add = (key, w) => {
+        if (!key || key === 'white' || key === 'normal') return;
+        if (!MARBLE_VISUAL_PALETTE[key]) return;
+        const val = Number(w) || 0;
+        if (val <= 0) return;
+        map.set(key, (map.get(key) || 0) + val);
+    };
+
+    if (Array.isArray(opts.elements) && opts.elements.length > 0) {
+        for (const item of opts.elements) {
+            if (!item) continue;
+            if (typeof item === 'string') add(item, 1);
+            else add(item.key || item.type, item.weight ?? item.val ?? item.value ?? 1);
+        }
+    } else {
+        const recipe = opts.recipe && typeof opts.recipe === 'object' ? opts.recipe : null;
+        const buffs = opts.buffs && typeof opts.buffs === 'object' ? opts.buffs : null;
+        const src = recipe || buffs;
+        if (src) {
+            const isCompiled = recipe ? _isCompiledNumericRecipe(recipe) : false;
+            add('pyro', (Number(src.pyro) || 0) * 1.35);
+            add('cryo', (Number(src.cryo) || 0) * 1.35);
+            add('lightning', (Number(src.lightning) || 0) * 1.35);
+            add('venom', (Number(src.venom) || 0) * 1.35);
+            add('laser', (src.isLaser || (Number(src.laser) || 0) > 0) ? Math.max(1.5, Number(src.laser) || 1.5) * 1.3 : 0);
+            add('wind', (src.wind === true ? 1 : (Number(src.wind) || 0)) * 1.3);
+            add('flying_sword', (Number(src.flying_sword ?? src.flyingSword) || (src._replaceWithSonSword ? 1 : 0)) * 1.3);
+            add('explosive', (src.explosive === true ? 1.5 : (Number(src.explosive) || 0)) * 1.25);
+            add('overcharge', (Number(src.overcharge) || 0) * 1.2);
+            add('pierce', (Number(src.pierce) || 0) * 1.05);
+            add('bounce', (Number(src.bounce) || 0) * 1.0);
+            add('scatter', (Number(src.scatter) || 0) * 0.95);
+            add('echo', (Number(src.echo) || 0) * 0.9);
+            if (src.isMatryoshka) add('matryoshka', 2.1);
+            if (src.rainbow || src._prismRefined) add('rainbow', 2.1);
+            const dmgVal = recipe
+                ? Math.max(0, (Number(src.damage) || 1) - 1)
+                : Math.max(0, Number(src.damage) || 0);
+            add('damage', dmgVal * 0.75);
+
+            // 若是未编译实时弹珠（buffs 或 rawPreview），同时保留弹珠固有主属性
+            if (!isCompiled) {
+                const rawType = opts.type || opts.marble?.type || opts.marble?.def?.type || src._marbleType || src.type;
+                if (rawType && rawType !== 'white' && rawType !== 'normal' && MARBLE_VISUAL_PALETTE[rawType] && !map.has(rawType)) {
+                    add(rawType, 1.15);
+                }
+            }
+        }
+    }
+
+    if (map.size === 0) {
+        const single = _resolveVisualType(opts);
+        if (single && single !== 'white' && single !== 'normal') {
+            add(single, 1);
+        }
+    }
+
+    return Array.from(map.entries())
+        .map(([key, weight]) => ({ key, weight }))
+        .sort((a, b) => b.weight - a.weight)
+        .slice(0, 3);
 }
 
 function _resolveVisualType(opts) {
@@ -373,21 +449,24 @@ function _resolveVisualType(opts) {
         if (inner && inner !== 'white' && inner !== 'normal' && MARBLE_VISUAL_PALETTE[inner]) return inner;
         return 'miracle';
     }
-    const raw = opts.type
-        || opts.marble?.type
-        || opts.marble?.def?.type
-        || opts.recipe?._marbleType
-        || opts.recipe?.type;
-    if (raw && raw !== 'normal' && MARBLE_VISUAL_PALETTE[raw]) return raw;
-
-    // 若只有编译配方，按最强主导属性选主色
     const r = opts.recipe || opts.buffs;
+    const isCompiled = opts.recipe ? _isCompiledNumericRecipe(opts.recipe) : false;
+
+    if (!isCompiled) {
+        const raw = opts.type
+            || opts.marble?.type
+            || opts.marble?.def?.type
+            || opts.recipe?._marbleType
+            || opts.recipe?.type;
+        if (raw && raw !== 'normal' && MARBLE_VISUAL_PALETTE[raw]) return raw;
+    }
+
     if (r && typeof r === 'object') {
         if (r.isLaser || (Number(r.laser) || 0) > 0) return 'laser';
         if (r.rainbow || r._prismRefined) return 'rainbow';
         if (r.isMatryoshka) return 'matryoshka';
-        if (r.flying_sword > 0) return 'flying_sword';
-        if (r.wind > 0) return 'wind';
+        if ((Number(r.flying_sword ?? r.flyingSword) || 0) > 0 || r._replaceWithSonSword) return 'flying_sword';
+        if (r.wind) return 'wind';
         if (r.explosive) return 'explosive';
         const candidates = [
             ['pyro', Number(r.pyro) || 0],
@@ -430,231 +509,652 @@ function _drawFourPointStar(ctx, cx, cy, armLen, waist, color, alpha = 1) {
     ctx.restore();
 }
 
+/**
+ * 多元素融合琉璃涡流核心（≥2 种属性：按权重绘制高饱和双色/三色琉璃涡流扇区 + 发光脉络分界线）
+ */
+function _drawMultiElementCore(ctx, elements, innerR, tier) {
+    const r = innerR;
+    const totalW = elements.reduce((sum, e) => sum + Math.max(0.1, e.weight), 0) || 1;
+    let startA = -Math.PI * 0.5;
+    const boundaries = [];
+
+    for (let i = 0; i < elements.length; i++) {
+        const el = elements[i];
+        const pal = MARBLE_VISUAL_PALETTE[el.key] || MARBLE_VISUAL_PALETTE.white;
+        const frac = Math.max(0.18, Math.min(0.68, el.weight / totalW));
+        const span = i === elements.length - 1
+            ? (Math.PI * 2 - (startA + Math.PI * 0.5))
+            : frac * Math.PI * 2;
+        const endA = startA + Math.max(0.45, span);
+        const midA = (startA + endA) * 0.5;
+        boundaries.push(startA);
+
+        const gx = Math.cos(midA) * r * 0.36;
+        const gy = Math.sin(midA) * r * 0.36;
+        const secGrad = ctx.createRadialGradient(gx * 0.45, gy * 0.45, r * 0.05, gx, gy, r * 1.06);
+        secGrad.addColorStop(0, pal.lit);
+        secGrad.addColorStop(0.48, pal.mid);
+        secGrad.addColorStop(1, pal.deep);
+
+        // 涡流弧形扇区（中心旋涡曲线向边缘旋出，形成通透琉璃融色感）
+        const ctrlA1 = startA + 0.34;
+        const ctrlA2 = endA + 0.34;
+        ctx.fillStyle = secGrad;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.quadraticCurveTo(
+            Math.cos(ctrlA1) * r * 0.52,
+            Math.sin(ctrlA1) * r * 0.52,
+            Math.cos(startA) * r * 1.05,
+            Math.sin(startA) * r * 1.05
+        );
+        ctx.arc(0, 0, r * 1.05, startA, endA);
+        ctx.quadraticCurveTo(
+            Math.cos(ctrlA2) * r * 0.52,
+            Math.sin(ctrlA2) * r * 0.52,
+            0, 0
+        );
+        ctx.closePath();
+        ctx.fill();
+
+        startA = endA;
+    }
+
+    // 发光琉璃脉络分界线（清晰区分各融合元素边界并提亮内核）
+    ctx.save();
+    ctx.lineCap = 'round';
+    for (let i = 0; i < boundaries.length; i++) {
+        const a = boundaries[i];
+        const ctrlA = a + 0.34;
+        const ex = Math.cos(a) * r * 0.96;
+        const ey = Math.sin(a) * r * 0.96;
+        const cx = Math.cos(ctrlA) * r * 0.52;
+        const cy = Math.sin(ctrlA) * r * 0.52;
+
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.38)';
+        ctx.lineWidth = Math.max(1.4, r * 0.20);
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.quadraticCurveTo(cx, cy, ex, ey);
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+        ctx.lineWidth = Math.max(0.75, r * 0.085);
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.quadraticCurveTo(cx, cy, ex, ey);
+        ctx.stroke();
+    }
+
+    // 中心融合炽亮琉璃核
+    const heart = ctx.createRadialGradient(0, 0, r * 0.02, 0, 0, r * 0.38);
+    heart.addColorStop(0, 'rgba(255, 255, 255, 0.96)');
+    heart.addColorStop(0.55, (MARBLE_VISUAL_PALETTE[elements[0].key] || MARBLE_VISUAL_PALETTE.white).lit);
+    heart.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = heart;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.38, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    if (tier === 'transcendent') {
+        _drawTranscendentPrismFacets(ctx, r);
+    }
+}
+
+function _drawTranscendentPrismFacets(ctx, r) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255, 251, 235, 0.72)';
+    ctx.lineWidth = Math.max(0.75, r * 0.095);
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+        const a = (i * Math.PI) / 3;
+        const px = Math.cos(a) * r * 0.76;
+        const py = Math.sin(a) * r * 0.76;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.stroke();
+
+    const facetCols = ['rgba(254, 240, 138, 0.28)', 'rgba(103, 232, 249, 0.26)', 'rgba(244, 114, 182, 0.24)'];
+    for (let f = 0; f < 3; f++) {
+        const a1 = (f * Math.PI * 2) / 3;
+        const a2 = a1 + Math.PI / 3;
+        ctx.fillStyle = facetCols[f];
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(Math.cos(a1) * r * 0.76, Math.sin(a1) * r * 0.76);
+        ctx.lineTo(Math.cos(a2) * r * 0.76, Math.sin(a2) * r * 0.76);
+        ctx.closePath();
+        ctx.fill();
+    }
+    ctx.restore();
+}
+
 function _drawInteriorEmblem(ctx, type, innerR, pal, tier) {
     const r = innerR;
     if (type === 'white' || type === 'normal') {
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.44)';
-        ctx.lineWidth = Math.max(0.95, r * 0.22);
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.68)';
+        ctx.lineWidth = Math.max(0.95, r * 0.20);
         ctx.lineCap = 'round';
         ctx.beginPath();
-        ctx.arc(r * 0.12, 0, r * 0.56, -Math.PI * 0.42, Math.PI * 0.42);
+        ctx.arc(r * 0.10, 0, r * 0.56, -Math.PI * 0.44, Math.PI * 0.44);
         ctx.stroke();
-        ctx.strokeStyle = 'rgba(51, 65, 85, 0.36)';
-        ctx.lineWidth = Math.max(0.75, r * 0.14);
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.42)';
+        ctx.lineWidth = Math.max(0.75, r * 0.13);
         ctx.beginPath();
-        ctx.arc(-r * 0.14, 0, r * 0.52, Math.PI * 0.62, Math.PI * 1.38);
+        ctx.arc(-r * 0.12, 0, r * 0.50, Math.PI * 0.62, Math.PI * 1.38);
         ctx.stroke();
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.66)';
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
         ctx.beginPath();
-        ctx.arc(r * 0.26, -r * 0.18, Math.max(0.75, r * 0.15), 0, Math.PI * 2);
+        ctx.arc(r * 0.24, -r * 0.18, Math.max(0.8, r * 0.16), 0, Math.PI * 2);
         ctx.fill();
     } else if (type === 'damage') {
-        ctx.strokeStyle = '#fecaca';
-        ctx.lineWidth = Math.max(0.9, r * 0.18);
+        ctx.strokeStyle = '#fff1f2';
+        ctx.lineWidth = Math.max(0.95, r * 0.18);
         ctx.lineCap = 'round';
         for (let i = 0; i < 3; i++) {
             const a = (i * Math.PI * 2) / 3 + 0.2;
             ctx.beginPath();
             ctx.moveTo(0, 0);
-            ctx.lineTo(Math.cos(a + 0.32) * r * 0.46, Math.sin(a + 0.32) * r * 0.46);
+            ctx.lineTo(Math.cos(a + 0.30) * r * 0.48, Math.sin(a + 0.30) * r * 0.48);
             ctx.lineTo(Math.cos(a) * r * 0.84, Math.sin(a) * r * 0.84);
             ctx.stroke();
         }
-        ctx.fillStyle = '#fef2f2';
+        ctx.fillStyle = '#ffffff';
         ctx.beginPath();
-        ctx.arc(r * 0.10, 0, r * 0.24, 0, Math.PI * 2);
+        ctx.arc(0, 0, r * 0.24, 0, Math.PI * 2);
         ctx.fill();
     } else if (type === 'bounce') {
-        ctx.strokeStyle = 'rgba(255, 241, 242, 0.86)';
-        ctx.lineWidth = Math.max(0.95, r * 0.20);
+        ctx.strokeStyle = 'rgba(255, 245, 250, 0.94)';
+        ctx.lineWidth = Math.max(1.0, r * 0.20);
         ctx.lineCap = 'round';
         ctx.beginPath();
-        ctx.arc(0, 0, r * 0.58, -0.78, 0.78);
+        ctx.arc(0, 0, r * 0.58, -0.82, 0.82);
         ctx.stroke();
         ctx.beginPath();
-        ctx.arc(0, 0, r * 0.58, Math.PI - 0.78, Math.PI + 0.78);
+        ctx.arc(0, 0, r * 0.58, Math.PI - 0.82, Math.PI + 0.82);
         ctx.stroke();
+        ctx.fillStyle = '#fff1f2';
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.19, 0, Math.PI * 2);
+        ctx.fill();
     } else if (type === 'pierce') {
-        ctx.fillStyle = '#f3e8ff';
+        ctx.fillStyle = '#faf5ff';
         ctx.beginPath();
-        ctx.moveTo(r * 0.76, 0);
-        ctx.lineTo(-r * 0.18, -r * 0.44);
-        ctx.lineTo(-r * 0.52, 0);
-        ctx.lineTo(-r * 0.18, r * 0.44);
+        ctx.moveTo(r * 0.78, 0);
+        ctx.lineTo(-r * 0.14, -r * 0.44);
+        ctx.lineTo(-r * 0.54, 0);
+        ctx.lineTo(-r * 0.14, r * 0.44);
         ctx.closePath();
         ctx.fill();
-        ctx.strokeStyle = '#c084fc';
-        ctx.lineWidth = Math.max(0.7, r * 0.1);
+        ctx.strokeStyle = '#d8b4fe';
+        ctx.lineWidth = Math.max(0.75, r * 0.10);
         ctx.stroke();
     } else if (type === 'pyro') {
-        ctx.strokeStyle = '#fde047';
-        ctx.lineWidth = Math.max(1.0, r * 0.24);
+        ctx.strokeStyle = '#fef08a';
+        ctx.lineWidth = Math.max(1.0, r * 0.22);
         ctx.lineCap = 'round';
         for (let k = 0; k < 2; k++) {
             const a0 = k * Math.PI;
             ctx.beginPath();
-            ctx.arc(Math.cos(a0) * r * 0.16, Math.sin(a0) * r * 0.16, r * 0.48, a0, a0 + Math.PI * 0.72);
+            ctx.arc(Math.cos(a0) * r * 0.15, Math.sin(a0) * r * 0.15, r * 0.50, a0, a0 + Math.PI * 0.76);
             ctx.stroke();
         }
-        ctx.fillStyle = '#fef9c3';
+        ctx.fillStyle = '#fffbeb';
         ctx.beginPath();
-        ctx.arc(0, 0, r * 0.24, 0, Math.PI * 2);
+        ctx.arc(0, 0, r * 0.25, 0, Math.PI * 2);
         ctx.fill();
     } else if (type === 'cryo') {
-        ctx.strokeStyle = 'rgba(236, 254, 255, 0.90)';
+        ctx.strokeStyle = 'rgba(240, 255, 255, 0.96)';
         ctx.lineWidth = Math.max(0.85, r * 0.15);
         ctx.lineCap = 'round';
         for (let i = 0; i < 6; i++) {
             const a = (i * Math.PI) / 3;
             ctx.beginPath();
             ctx.moveTo(0, 0);
-            ctx.lineTo(Math.cos(a) * r * 0.78, Math.sin(a) * r * 0.78);
+            ctx.lineTo(Math.cos(a) * r * 0.80, Math.sin(a) * r * 0.80);
             ctx.stroke();
         }
         ctx.fillStyle = '#ffffff';
         ctx.beginPath();
-        ctx.arc(0, 0, r * 0.18, 0, Math.PI * 2);
+        ctx.arc(0, 0, r * 0.20, 0, Math.PI * 2);
         ctx.fill();
     } else if (type === 'lightning') {
         ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = Math.max(1.0, r * 0.20);
+        ctx.lineWidth = Math.max(1.05, r * 0.21);
         ctx.lineJoin = 'round';
+        ctx.lineCap = 'round';
         ctx.beginPath();
-        ctx.moveTo(-r * 0.70, -r * 0.18);
-        ctx.lineTo(-r * 0.12, -r * 0.36);
-        ctx.lineTo(r * 0.08, r * 0.30);
-        ctx.lineTo(r * 0.68, -r * 0.08);
+        ctx.moveTo(-r * 0.72, -r * 0.18);
+        ctx.lineTo(-r * 0.12, -r * 0.38);
+        ctx.lineTo(r * 0.10, r * 0.32);
+        ctx.lineTo(r * 0.70, -r * 0.10);
         ctx.stroke();
     } else if (type === 'venom') {
-        ctx.fillStyle = 'rgba(220, 252, 231, 0.88)';
-        const pts = [[0.34, -0.22, 0.23], [-0.30, 0.24, 0.19], [0.06, 0.38, 0.15]];
+        ctx.fillStyle = 'rgba(235, 255, 241, 0.92)';
+        const pts = [[0.34, -0.22, 0.24], [-0.30, 0.24, 0.20], [0.06, 0.38, 0.16]];
         for (const [bx, by, br] of pts) {
             ctx.beginPath();
-            ctx.arc(bx * r, by * r, Math.max(0.75, br * r), 0, Math.PI * 2);
+            ctx.arc(bx * r, by * r, Math.max(0.8, br * r), 0, Math.PI * 2);
             ctx.fill();
         }
     } else if (type === 'scatter') {
-        ctx.fillStyle = '#fef3c7';
+        ctx.fillStyle = '#fffbeb';
         for (let i = 0; i < 3; i++) {
             const a = (i * Math.PI * 2) / 3;
             ctx.beginPath();
-            ctx.arc(Math.cos(a) * r * 0.39, Math.sin(a) * r * 0.39, Math.max(0.95, r * 0.23), 0, Math.PI * 2);
+            ctx.arc(Math.cos(a) * r * 0.40, Math.sin(a) * r * 0.40, Math.max(1.0, r * 0.23), 0, Math.PI * 2);
             ctx.fill();
         }
     } else if (type === 'laser') {
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.90)';
-        ctx.fillRect(-r * 0.80, -r * 0.16, r * 1.60, r * 0.32);
-        ctx.fillStyle = '#bae6fd';
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
+        ctx.fillRect(-r * 0.80, -r * 0.15, r * 1.60, r * 0.30);
+        ctx.fillStyle = '#e0f2fe';
         ctx.beginPath();
-        ctx.arc(0, 0, r * 0.32, 0, Math.PI * 2);
+        ctx.arc(0, 0, r * 0.33, 0, Math.PI * 2);
         ctx.fill();
     } else if (type === 'explosive') {
-        ctx.strokeStyle = '#fde047';
-        ctx.lineWidth = Math.max(0.95, r * 0.18);
+        ctx.strokeStyle = '#fef08a';
+        ctx.lineWidth = Math.max(1.0, r * 0.19);
+        ctx.lineCap = 'round';
         for (let i = 0; i < 4; i++) {
             const a = (i * Math.PI) / 2 + 0.35;
             ctx.beginPath();
             ctx.moveTo(0, 0);
-            ctx.lineTo(Math.cos(a) * r * 0.80, Math.sin(a) * r * 0.80);
+            ctx.lineTo(Math.cos(a) * r * 0.82, Math.sin(a) * r * 0.82);
             ctx.stroke();
         }
-        ctx.fillStyle = '#fef08a';
+        ctx.fillStyle = '#ffffff';
         ctx.beginPath();
-        ctx.arc(0, 0, r * 0.24, 0, Math.PI * 2);
+        ctx.arc(0, 0, r * 0.26, 0, Math.PI * 2);
         ctx.fill();
     } else if (type === 'wind') {
-        ctx.strokeStyle = '#ccfbf1';
-        ctx.lineWidth = Math.max(0.95, r * 0.18);
+        ctx.strokeStyle = '#f0fffc';
+        ctx.lineWidth = Math.max(1.0, r * 0.19);
         ctx.lineCap = 'round';
         for (let k = 0; k < 2; k++) {
             ctx.beginPath();
-            ctx.arc(0, 0, r * 0.52, k * Math.PI, k * Math.PI + Math.PI * 0.8);
+            ctx.arc(0, 0, r * 0.54, k * Math.PI, k * Math.PI + Math.PI * 0.82);
             ctx.stroke();
         }
     } else if (type === 'flying_sword') {
-        ctx.fillStyle = '#f8fafc';
+        ctx.fillStyle = '#ffffff';
         ctx.beginPath();
-        ctx.moveTo(r * 0.72, -r * 0.22);
-        ctx.lineTo(r * 0.12, r * 0.18);
-        ctx.lineTo(-r * 0.62, r * 0.56);
-        ctx.lineTo(-r * 0.22, -r * 0.08);
+        ctx.moveTo(r * 0.78, 0);
+        ctx.lineTo(r * 0.10, -r * 0.22);
+        ctx.lineTo(-r * 0.14, -r * 0.54);
+        ctx.lineTo(-r * 0.30, -r * 0.16);
+        ctx.lineTo(-r * 0.72, 0);
+        ctx.lineTo(-r * 0.30, r * 0.16);
+        ctx.lineTo(-r * 0.14, r * 0.54);
+        ctx.lineTo(r * 0.10, r * 0.22);
         ctx.closePath();
         ctx.fill();
+    } else if (type === 'overcharge') {
+        _drawFourPointStar(ctx, 0, 0, r * 0.78, r * 0.20, '#ffffff', 0.96);
+    } else if (type === 'echo') {
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.90)';
+        ctx.lineWidth = Math.max(0.9, r * 0.14);
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.62, -Math.PI * 0.75, Math.PI * 0.75);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.34, 0, Math.PI * 2);
+        ctx.stroke();
     } else if (type === 'matryoshka') {
-        ctx.strokeStyle = '#fdf4ff';
-        ctx.lineWidth = Math.max(0.9, r * 0.16);
+        ctx.strokeStyle = '#fff2ff';
+        ctx.lineWidth = Math.max(0.95, r * 0.16);
         ctx.beginPath();
         ctx.arc(0, 0, r * 0.62, 0, Math.PI * 2);
         ctx.stroke();
-        ctx.fillStyle = '#f0abfc';
+        ctx.fillStyle = '#f5d0fe';
         ctx.beginPath();
-        ctx.arc(r * 0.12, 0, r * 0.28, 0, Math.PI * 2);
+        ctx.arc(r * 0.10, 0, r * 0.29, 0, Math.PI * 2);
         ctx.fill();
     } else if (type === 'rainbow') {
-        const bands = ['#f87171', '#facc15', '#4ade80', '#38bdf8', '#c084fc'];
+        const bands = ['#ff4d4d', '#ffda1a', '#1ee85b', '#14e0ff', '#cf4aff'];
         for (let i = 0; i < bands.length; i++) {
             ctx.strokeStyle = bands[i];
-            ctx.lineWidth = Math.max(0.9, r * 0.18);
+            ctx.lineWidth = Math.max(0.95, r * 0.17);
             ctx.beginPath();
-            ctx.arc(0, 0, r * (0.28 + i * 0.13), i * 0.55, i * 0.55 + Math.PI * 1.15);
+            ctx.arc(0, 0, r * (0.26 + i * 0.13), i * 0.55, i * 0.55 + Math.PI * 1.18);
             ctx.stroke();
         }
     } else if (type === 'miracle') {
-        _drawFourPointStar(ctx, 0, 0, r * 0.82, r * 0.24, '#fffbeb', 0.96);
+        _drawFourPointStar(ctx, 0, 0, r * 0.84, r * 0.25, '#ffffff', 0.98);
     } else {
         ctx.strokeStyle = pal.core;
         ctx.lineWidth = Math.max(0.95, r * 0.18);
         ctx.beginPath();
-        ctx.arc(r * 0.14, 0, r * 0.52, 0, Math.PI * 1.45);
+        ctx.arc(r * 0.10, 0, r * 0.54, 0, Math.PI * 1.48);
         ctx.stroke();
-        ctx.fillStyle = pal.accent;
+        ctx.fillStyle = pal.lit;
         ctx.beginPath();
-        ctx.arc(-r * 0.24, r * 0.18, r * 0.19, 0, Math.PI * 2);
+        ctx.arc(-r * 0.22, r * 0.18, r * 0.20, 0, Math.PI * 2);
         ctx.fill();
     }
 
-    // 超凡档专属：旋转棱镜内刻面（仅随 rot 自转的星界暗金虹彩多面体折射）
     if (tier === 'transcendent') {
-        ctx.save();
-        ctx.strokeStyle = 'rgba(255, 251, 235, 0.58)';
-        ctx.lineWidth = Math.max(0.7, r * 0.10);
-        ctx.beginPath();
-        for (let i = 0; i < 6; i++) {
-            const a = (i * Math.PI) / 3;
-            const px = Math.cos(a) * r * 0.74;
-            const py = Math.sin(a) * r * 0.74;
-            if (i === 0) ctx.moveTo(px, py);
-            else ctx.lineTo(px, py);
-        }
-        ctx.closePath();
-        ctx.stroke();
-
-        // 棱镜斜切虹彩折射三角面
-        const facetCols = ['rgba(253, 224, 71, 0.26)', 'rgba(103, 232, 249, 0.24)', 'rgba(244, 114, 182, 0.22)'];
-        for (let f = 0; f < 3; f++) {
-            const a1 = (f * Math.PI * 2) / 3;
-            const a2 = a1 + Math.PI / 3;
-            ctx.fillStyle = facetCols[f];
-            ctx.beginPath();
-            ctx.moveTo(0, 0);
-            ctx.lineTo(Math.cos(a1) * r * 0.74, Math.sin(a1) * r * 0.74);
-            ctx.lineTo(Math.cos(a2) * r * 0.74, Math.sin(a2) * r * 0.74);
-            ctx.closePath();
-            ctx.fill();
-        }
-        ctx.restore();
+        _drawTranscendentPrismFacets(ctx, r);
     }
 }
 
 /**
- * 全站唯一共享「5 档金属立体弹珠渲染器」
- * - 外部金属环、左上主高光、菲涅耳反光、右下暗部阴影与接触投影 100% 锁定世界坐标系绝对不自转！
- * - 仅内部核心、属性徽记与超凡棱镜刻面随 `rot` 自转！
+ * 单弹珠自带精炼微特效（r >= 6 && opts.vfx !== false）：
+ * 根治「单珠缺特效辨识度低」，与复合弹体特效 100% 视觉同源，零重度 shadowBlur，60fps 友好。
+ */
+function _drawSingleElementMicroVfx(ctx, elemKey, r, t, secondary = false) {
+    const pal = MARBLE_VISUAL_PALETTE[elemKey] || MARBLE_VISUAL_PALETTE.white;
+    const scale = secondary ? 0.84 : 1.0;
+
+    ctx.save();
+    if (secondary) ctx.globalAlpha *= 0.82;
+
+    if (elemKey === 'pyro') {
+        // 火焰：暖橙光晕 + 3 颗跃动火星与微焰
+        const gR = r * 1.38;
+        const g = ctx.createRadialGradient(0, 0, r * 0.85, 0, 0, gR);
+        g.addColorStop(0, 'rgba(255, 128, 32, 0.36)');
+        g.addColorStop(1, 'rgba(255, 106, 20, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(0, 0, gR, 0, Math.PI * 2);
+        ctx.fill();
+
+        const count = secondary ? 2 : 3;
+        for (let i = 0; i < count; i++) {
+            const ph = (t * 1.55 + i * 0.37) % 1;
+            const a = -Math.PI * 0.5 + (i - (count - 1) / 2) * 0.82 + Math.sin(t * 7 + i * 2.1) * 0.22;
+            const dist = r * (1.06 + ph * 0.34) * scale;
+            const px = Math.cos(a) * dist;
+            const py = Math.sin(a) * dist;
+            const sr = Math.max(1.0, r * (0.14 - ph * 0.05));
+            ctx.fillStyle = i % 2 === 0 ? '#fef08a' : '#ff6a14';
+            ctx.beginPath();
+            ctx.arc(px, py, sr, 0, Math.PI * 2);
+            ctx.fill();
+        }
+    } else if (elemKey === 'cryo') {
+        // 冰霜：外绕 6 点晶芒角（缓慢旋动）
+        const spin = t * 0.7;
+        const spikes = secondary ? 4 : 6;
+        ctx.strokeStyle = 'rgba(186, 250, 255, 0.90)';
+        ctx.lineWidth = Math.max(0.85, r * 0.09);
+        ctx.lineCap = 'round';
+        for (let i = 0; i < spikes; i++) {
+            const a = spin + (i * Math.PI * 2) / spikes;
+            const r0 = r * 0.98;
+            const r1 = r * (i % 2 === 0 ? 1.28 : 1.18) * scale;
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(a) * r0, Math.sin(a) * r0);
+            ctx.lineTo(Math.cos(a) * r1, Math.sin(a) * r1);
+            ctx.stroke();
+        }
+    } else if (elemKey === 'lightning') {
+        // 雷电：2 道细锐黄白跳动电弧
+        const arcs = secondary ? 1 : 2;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        for (let b = 0; b < arcs; b++) {
+            const a0 = b * Math.PI + Math.floor(t * 10) * 0.85;
+            const arcR = r * 1.16 * scale;
+            ctx.beginPath();
+            for (let s = 0; s <= 4; s++) {
+                const a = a0 + (1.05 * s) / 4;
+                const jag = (s === 0 || s === 4) ? 0 : (((s + b + Math.floor(t * 14)) % 2 === 0 ? 1 : -1) * r * 0.16);
+                const px = Math.cos(a) * (arcR + jag);
+                const py = Math.sin(a) * (arcR + jag);
+                if (s === 0) ctx.moveTo(px, py);
+                else ctx.lineTo(px, py);
+            }
+            ctx.strokeStyle = '#ffda1a';
+            ctx.lineWidth = Math.max(1.1, r * 0.12);
+            ctx.stroke();
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = Math.max(0.55, r * 0.055);
+            ctx.stroke();
+        }
+    } else if (elemKey === 'venom') {
+        // 剧毒：荧光绿外边晕 + 上浮毒液气泡
+        ctx.strokeStyle = 'rgba(30, 232, 91, 0.72)';
+        ctx.lineWidth = Math.max(0.95, r * 0.10);
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 1.07, 0, Math.PI * 2);
+        ctx.stroke();
+
+        const bubbles = secondary ? 2 : 3;
+        for (let i = 0; i < bubbles; i++) {
+            const ph = (t * 0.95 + i * 0.34) % 1;
+            const a = -Math.PI * 0.5 + (i - (bubbles - 1) / 2) * 0.95 + Math.sin(t * 3 + i) * 0.14;
+            const dist = r * (1.10 + ph * 0.26) * scale;
+            const bx = Math.cos(a) * dist;
+            const by = Math.sin(a) * dist;
+            const br = Math.max(1.0, r * 0.125);
+            ctx.fillStyle = '#1ee85b';
+            ctx.beginPath();
+            ctx.arc(bx, by, br, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#ebfff1';
+            ctx.beginPath();
+            ctx.arc(bx - br * 0.25, by - br * 0.25, br * 0.40, 0, Math.PI * 2);
+            ctx.fill();
+        }
+    } else if (elemKey === 'wind') {
+        // 疾风：青翠双旋流弧
+        const spin = t * 3.1;
+        ctx.lineCap = 'round';
+        for (let k = 0; k < 2; k++) {
+            const a0 = spin + k * Math.PI;
+            ctx.strokeStyle = k === 0 ? '#14e8c4' : '#9effef';
+            ctx.lineWidth = Math.max(1.0, r * 0.11);
+            ctx.beginPath();
+            ctx.arc(0, 0, r * (1.17 + k * 0.06) * scale, a0, a0 + Math.PI * 0.58);
+            ctx.stroke();
+        }
+    } else if (elemKey === 'flying_sword') {
+        // 飞剑：微缩悬剑尖绕核
+        const count = secondary ? 1 : 2;
+        const orbitR = r * 1.24 * scale;
+        for (let i = 0; i < count; i++) {
+            const a = t * 2.4 + (i * Math.PI * 2) / count;
+            const sx = Math.cos(a) * orbitR;
+            const sy = Math.sin(a) * orbitR;
+            const len = Math.max(2.6, r * 0.36);
+            const w = Math.max(0.85, r * 0.10);
+            ctx.save();
+            ctx.translate(sx, sy);
+            ctx.rotate(a + Math.PI / 2);
+            ctx.fillStyle = '#ffffff';
+            ctx.strokeStyle = '#24c8ff';
+            ctx.lineWidth = Math.max(0.55, r * 0.05);
+            ctx.beginPath();
+            ctx.moveTo(len, 0);
+            ctx.lineTo(-len * 0.2, -w);
+            ctx.lineTo(-len * 0.65, 0);
+            ctx.lineTo(-len * 0.2, w);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+        }
+    } else if (elemKey === 'damage') {
+        // 伤害：赤红 4 向棱芒
+        const rays = secondary ? 2 : 4;
+        ctx.fillStyle = '#ff4747';
+        for (let i = 0; i < rays; i++) {
+            const a = (i * Math.PI * 2) / rays + Math.PI * 0.25;
+            const r0 = r * 0.99;
+            const r1 = r * 1.24 * scale;
+            const spread = 0.14;
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(a) * r1, Math.sin(a) * r1);
+            ctx.lineTo(Math.cos(a - spread) * r0, Math.sin(a - spread) * r0);
+            ctx.lineTo(Math.cos(a + spread) * r0, Math.sin(a + spread) * r0);
+            ctx.closePath();
+            ctx.fill();
+        }
+    } else if (elemKey === 'pierce') {
+        // 穿透：紫晶破甲环 + 双尖晶簇
+        const ringR = r * 1.16 * scale;
+        ctx.strokeStyle = 'rgba(208, 148, 255, 0.82)';
+        ctx.lineWidth = Math.max(0.95, r * 0.10);
+        ctx.beginPath();
+        ctx.arc(0, 0, ringR, 0, Math.PI * 2);
+        ctx.stroke();
+        const tips = 2;
+        ctx.fillStyle = '#faf5ff';
+        for (let i = 0; i < tips; i++) {
+            const a = -Math.PI * 0.5 + i * Math.PI + t * 0.9;
+            ctx.save();
+            ctx.rotate(a);
+            ctx.beginPath();
+            ctx.moveTo(ringR + r * 0.18, 0);
+            ctx.lineTo(ringR - r * 0.06, -r * 0.10);
+            ctx.lineTo(ringR - r * 0.06, r * 0.10);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+        }
+    } else if (elemKey === 'bounce') {
+        // 弹射：粉金双弹性波环
+        const spin = t * 2.0;
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = '#ff5eb5';
+        ctx.lineWidth = Math.max(1.0, r * 0.11);
+        for (let k = 0; k < 2; k++) {
+            const a0 = spin + k * Math.PI;
+            ctx.beginPath();
+            ctx.arc(0, 0, r * 1.16 * scale, a0, a0 + Math.PI * 0.52);
+            ctx.stroke();
+        }
+        ctx.strokeStyle = 'rgba(254, 240, 138, 0.75)';
+        ctx.lineWidth = Math.max(0.65, r * 0.065);
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 1.24 * scale, spin + 0.4, spin + 0.4 + Math.PI * 0.35);
+        ctx.stroke();
+    } else if (elemKey === 'laser') {
+        // 激光：青蓝聚能镜晕 + 4 向微准星
+        const lensR = r * 1.20 * scale;
+        ctx.strokeStyle = 'rgba(125, 216, 255, 0.85)';
+        ctx.lineWidth = Math.max(0.95, r * 0.095);
+        ctx.beginPath();
+        ctx.arc(0, 0, lensR, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = Math.max(0.8, r * 0.08);
+        for (let i = 0; i < 4; i++) {
+            const a = (i * Math.PI) / 2;
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(a) * (lensR - r * 0.08), Math.sin(a) * (lensR - r * 0.08));
+            ctx.lineTo(Math.cos(a) * (lensR + r * 0.15), Math.sin(a) * (lensR + r * 0.15));
+            ctx.stroke();
+        }
+    } else if (elemKey === 'scatter') {
+        // 散射：3 颗金琥珀绕核微珠
+        const orbitR = r * 1.20 * scale;
+        for (let i = 0; i < 3; i++) {
+            const a = t * 1.8 + (i * Math.PI * 2) / 3;
+            ctx.fillStyle = '#ffa214';
+            ctx.beginPath();
+            ctx.arc(Math.cos(a) * orbitR, Math.sin(a) * orbitR, Math.max(1.0, r * 0.12), 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#fffbeb';
+            ctx.beginPath();
+            ctx.arc(Math.cos(a) * orbitR, Math.sin(a) * orbitR, Math.max(0.5, r * 0.055), 0, Math.PI * 2);
+            ctx.fill();
+        }
+    } else if (elemKey === 'explosive') {
+        // 爆破：赤金脉冲警示虚环
+        const ringR = r * (1.18 + 0.04 * Math.sin(t * 9)) * scale;
+        ctx.strokeStyle = '#ff6a14';
+        ctx.lineWidth = Math.max(1.0, r * 0.11);
+        ctx.setLineDash([Math.max(2, r * 0.28), Math.max(1.8, r * 0.22)]);
+        ctx.beginPath();
+        ctx.arc(0, 0, ringR, t * 1.2, t * 1.2 + Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+    } else if (elemKey === 'overcharge') {
+        // 过载：电浆蓝紫双环 + 3 个高压节点
+        const ringR = r * 1.18 * scale;
+        ctx.strokeStyle = '#60a5fa';
+        ctx.lineWidth = Math.max(1.0, r * 0.10);
+        ctx.beginPath();
+        ctx.arc(0, 0, ringR, 0, Math.PI * 2);
+        ctx.stroke();
+        for (let i = 0; i < 3; i++) {
+            const a = -t * 2.8 + (i * Math.PI * 2) / 3;
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(Math.cos(a) * ringR, Math.sin(a) * ringR, Math.max(1.0, r * 0.11), 0, Math.PI * 2);
+            ctx.fill();
+        }
+    } else if (elemKey === 'echo') {
+        // 回响：靛蓝声波扩散弧
+        const ph = (t * 1.4) % 1;
+        ctx.strokeStyle = `rgba(148, 189, 255, ${(0.78 * (1 - ph * 0.65)).toFixed(2)})`;
+        ctx.lineWidth = Math.max(0.85, r * 0.09);
+        ctx.beginPath();
+        ctx.arc(0, 0, r * (1.12 + ph * 0.24) * scale, -Math.PI * 0.72, Math.PI * 0.72);
+        ctx.stroke();
+    } else if (elemKey === 'rainbow') {
+        // 彩虹棱镜：六色微环
+        const hues = ['#ff4d4d', '#ffa214', '#ffda1a', '#1ee85b', '#14e0ff', '#cf4aff'];
+        const ringR = r * 1.18 * scale;
+        ctx.lineWidth = Math.max(1.0, r * 0.10);
+        for (let i = 0; i < hues.length; i++) {
+            const a0 = t * 1.2 + (i * Math.PI * 2) / hues.length;
+            ctx.strokeStyle = hues[i];
+            ctx.beginPath();
+            ctx.arc(0, 0, ringR, a0, a0 + (Math.PI * 2) / hues.length + 0.06);
+            ctx.stroke();
+        }
+    } else if (elemKey === 'matryoshka') {
+        // 套娃：洋红双环+外绕微珠
+        const ringR = r * 1.17 * scale;
+        ctx.strokeStyle = 'rgba(242, 133, 255, 0.80)';
+        ctx.lineWidth = Math.max(0.85, r * 0.09);
+        ctx.beginPath();
+        ctx.arc(0, 0, ringR, 0, Math.PI * 2);
+        ctx.stroke();
+        for (let i = 0; i < 2; i++) {
+            const a = t * 1.9 + i * Math.PI;
+            ctx.fillStyle = '#fff2ff';
+            ctx.beginPath();
+            ctx.arc(Math.cos(a) * ringR, Math.sin(a) * ringR, Math.max(1.1, r * 0.12), 0, Math.PI * 2);
+            ctx.fill();
+        }
+    } else if (elemKey === 'miracle' || elemKey === 'resonance') {
+        // 奇迹/共鸣：星辉彩芒四星闪耀
+        const orbitR = r * 1.22 * scale;
+        for (let i = 0; i < 2; i++) {
+            const a = t * 1.5 + i * Math.PI + 0.4;
+            _drawFourPointStar(
+                ctx,
+                Math.cos(a) * orbitR,
+                Math.sin(a) * orbitR,
+                Math.max(2.2, r * 0.26),
+                Math.max(0.55, r * 0.065),
+                i === 0 ? '#fef08a' : pal.rim,
+                0.92
+            );
+        }
+    }
+    ctx.restore();
+}
+
+/**
+ * 全站唯一统一单引擎弹珠核心渲染器（Ver 15.1）：
+ *  - 亮金/秘银/鎏紫/耀金/星辉 5 档提亮锻造外环（环厚 r*0.14~0.19，核占比 81%~86%）
+ *  - 高饱和自发光琉璃核心（单元素刻纹 / 多元素融合涡流）
+ *  - 世界坐标系固定光照与高光（绝不随自转旋转）
+ *  - 单珠自带精炼微特效（r >= 6 && opts.vfx !== false）
  *
  * @param {CanvasRenderingContext2D} ctx
  * @param {object} opts
  */
-export function drawMetallicMarble(ctx, opts = {}) {
+export function drawUnifiedOrb(ctx, opts = {}) {
     if (!ctx) return;
     const marble = opts.marble || null;
     const recipe = opts.recipe || null;
@@ -664,7 +1164,10 @@ export function drawMetallicMarble(ctx, opts = {}) {
     const rot = Number.isFinite(opts.rot)
         ? opts.rot
         : (Number.isFinite(marble?.rollAngle) ? marble.rollAngle : (Number.isFinite(marble?.rot) ? marble.rot : 0));
-    const ts = Number.isFinite(opts.ts) ? opts.ts : (typeof performance !== 'undefined' ? performance.now() : 0);
+    const ts = Number.isFinite(opts.ts)
+        ? opts.ts
+        : (Number.isFinite(opts.time) ? opts.time * 1000 : (typeof performance !== 'undefined' ? performance.now() : 0));
+    const tSec = ts / 1000;
     const dimmed = !!opts.dimmed;
     const expressRail = !!(opts.expressRail || marble?.expressRail);
     const isMiracle = !!(opts.miracle || marble?.miracle || marble?.def?.miracle || recipe?._isMiracle);
@@ -672,113 +1175,126 @@ export function drawMetallicMarble(ctx, opts = {}) {
     const tier = normalizeMarbleTier(opts.tier || opts.rarity)
         || resolveMarbleTier(isMiracle ? { miracle: true } : (marble || recipe || opts.type || 'white'));
     const tierSpec = MARBLE_TIER_SPEC[tier] || MARBLE_TIER_SPEC.common;
-    const type = _resolveVisualType({ ...opts, marble, recipe, miracle: isMiracle });
+
+    const elements = extractOrbElements({ ...opts, marble, recipe, miracle: isMiracle });
+    const type = elements.length > 0
+        ? elements[0].key
+        : _resolveVisualType({ ...opts, marble, recipe, miracle: isMiracle });
     const pal = MARBLE_VISUAL_PALETTE[type] || MARBLE_VISUAL_PALETTE.white;
 
-    // 金属外环厚度按球半径自适应（保证小至 5px、大至 28px 都能清晰辨认 5 档金属质感）
-    const bezelRatio = tier === 'transcendent' ? 0.24
-        : (tier === 'legendary' ? 0.23
-            : (tier === 'epic' ? 0.21
-                : (tier === 'rare' ? 0.19 : 0.17)));
-    const bezelW = Math.max(1.2, r * bezelRatio);
-    const innerR = Math.max(1.8, r - bezelW);
+    // 外环厚度严格收束至 r * 0.14~0.19（为内部高饱和自发光琉璃核留出 81%~86% 视觉面积/直径）
+    const bezelRatio = tierSpec.bezelRatio || (tier === 'transcendent' ? 0.19
+        : (tier === 'legendary' ? 0.18
+            : (tier === 'epic' ? 0.165
+                : (tier === 'rare' ? 0.15 : 0.14))));
+    const bezelW = Math.max(0.95, r * bezelRatio);
+    const innerR = Math.max(2.0, r - bezelW);
     const pulse = 0.55 + 0.45 * Math.sin(ts * (tier === 'transcendent' ? 0.011 : 0.0075) + (marble?.id || 0));
 
     ctx.save();
     ctx.translate(x, y);
-    if (dimmed) ctx.globalAlpha *= 0.54;
+    if (dimmed) ctx.globalAlpha *= 0.56;
 
-    // ── Layer 1: 世界坐标系固定右下接触投影（绝不随 rot 自转） ──
+    // ── Layer 1: 世界坐标系固定右下接触投影（绝不自转） ──
     if (opts.shadow !== false) {
-        const shGrad = ctx.createRadialGradient(r * 0.24, r * 0.30, r * 0.08, r * 0.24, r * 0.30, r * 1.18);
-        shGrad.addColorStop(0, 'rgba(2, 5, 14, 0.64)');
-        shGrad.addColorStop(0.65, 'rgba(2, 5, 14, 0.26)');
-        shGrad.addColorStop(1, 'rgba(2, 5, 14, 0)');
+        const shGrad = ctx.createRadialGradient(r * 0.20, r * 0.26, r * 0.08, r * 0.20, r * 0.26, r * 1.14);
+        shGrad.addColorStop(0, 'rgba(2, 6, 18, 0.52)');
+        shGrad.addColorStop(0.62, 'rgba(2, 6, 18, 0.20)');
+        shGrad.addColorStop(1, 'rgba(2, 6, 18, 0)');
         ctx.fillStyle = shGrad;
         ctx.beginPath();
-        ctx.arc(r * 0.24, r * 0.30, r * 1.18, 0, Math.PI * 2);
+        ctx.arc(r * 0.20, r * 0.26, r * 1.14, 0, Math.PI * 2);
         ctx.fill();
     }
 
-    // ── Layer 2: 世界坐标系品阶外光晕 / 星辉边光（绝不随 rot 自转） ──
+    // ── Layer 2: 世界坐标系品阶外光晕 + 元素自发光透射晕（绝不自转） ──
     if (!dimmed && opts.showRarityRing !== false) {
-        if (tier === 'transcendent' || expressRail) {
-            // 超凡：双层星辉边光（外星界金虹光晕 + 双反向高光星辉弧）
+        // 球体本身的高饱和元素内光外溢（彻底消除发暗死板感）
+        if (type !== 'white' && type !== 'normal') {
+            const elemHaloR = r * 1.32;
+            const ehg = ctx.createRadialGradient(0, 0, r * 0.72, 0, 0, elemHaloR);
+            ehg.addColorStop(0, pal.emissive);
+            ehg.addColorStop(1, 'rgba(0, 0, 0, 0)');
             ctx.save();
-            const haloR = r * 1.52;
-            const hg = ctx.createRadialGradient(0, 0, r * 0.78, 0, 0, haloR);
-            hg.addColorStop(0, expressRail ? 'rgba(253, 224, 71, 0.56)' : 'rgba(253, 224, 71, 0.44)');
-            hg.addColorStop(0.55, 'rgba(103, 232, 249, 0.22)');
+            ctx.globalAlpha *= tier === 'common' ? 0.34 : 0.46;
+            ctx.fillStyle = ehg;
+            ctx.beginPath();
+            ctx.arc(0, 0, elemHaloR, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+        }
+
+        if (tier === 'transcendent' || expressRail) {
+            ctx.save();
+            const haloR = r * 1.54;
+            const hg = ctx.createRadialGradient(0, 0, r * 0.76, 0, 0, haloR);
+            hg.addColorStop(0, expressRail ? 'rgba(254, 240, 138, 0.62)' : 'rgba(254, 240, 138, 0.50)');
+            hg.addColorStop(0.55, 'rgba(103, 232, 249, 0.28)');
             hg.addColorStop(1, 'rgba(168, 85, 247, 0)');
             ctx.fillStyle = hg;
             ctx.beginPath();
             ctx.arc(0, 0, haloR, 0, Math.PI * 2);
             ctx.fill();
 
-            // 第一层星辉边光（暖星金）
-            ctx.strokeStyle = `rgba(253, 224, 71, ${(0.62 + 0.34 * pulse).toFixed(2)})`;
-            ctx.lineWidth = Math.max(1.2, r * 0.14);
+            ctx.strokeStyle = `rgba(254, 240, 138, ${(0.68 + 0.30 * pulse).toFixed(2)})`;
+            ctx.lineWidth = Math.max(1.15, r * 0.13);
             ctx.beginPath();
-            ctx.arc(0, 0, r + Math.max(1.6, r * 0.16), 0, Math.PI * 2);
+            ctx.arc(0, 0, r + Math.max(1.5, r * 0.15), 0, Math.PI * 2);
             ctx.stroke();
 
-            // 第二层星辉边光（星界青虹虚弧）
-            ctx.strokeStyle = `rgba(103, 232, 249, ${(0.48 + 0.36 * (1 - pulse)).toFixed(2)})`;
-            ctx.lineWidth = Math.max(0.95, r * 0.10);
-            const drift = ts * 0.0012;
+            ctx.strokeStyle = `rgba(103, 232, 249, ${(0.54 + 0.36 * (1 - pulse)).toFixed(2)})`;
+            ctx.lineWidth = Math.max(0.95, r * 0.095);
+            const drift = ts * 0.0013;
             for (let s = 0; s < 3; s++) {
                 const a0 = drift + (s * Math.PI * 2) / 3;
                 ctx.beginPath();
-                ctx.arc(0, 0, r + Math.max(3.1, r * 0.32), a0, a0 + 0.95);
+                ctx.arc(0, 0, r + Math.max(3.0, r * 0.30), a0, a0 + 0.98);
                 ctx.stroke();
             }
             ctx.restore();
         } else if (tier === 'legendary') {
-            // 传说：暖金光环
             ctx.save();
-            const haloR = r * 1.42;
-            const hg = ctx.createRadialGradient(0, 0, r * 0.82, 0, 0, haloR);
-            hg.addColorStop(0, `rgba(251, 191, 36, ${(0.34 + 0.16 * pulse).toFixed(2)})`);
-            hg.addColorStop(1, 'rgba(217, 119, 6, 0)');
+            const haloR = r * 1.44;
+            const hg = ctx.createRadialGradient(0, 0, r * 0.80, 0, 0, haloR);
+            hg.addColorStop(0, `rgba(253, 224, 71, ${(0.42 + 0.18 * pulse).toFixed(2)})`);
+            hg.addColorStop(1, 'rgba(245, 158, 11, 0)');
             ctx.fillStyle = hg;
             ctx.beginPath();
             ctx.arc(0, 0, haloR, 0, Math.PI * 2);
             ctx.fill();
 
-            ctx.strokeStyle = `rgba(253, 224, 71, ${(0.52 + 0.30 * pulse).toFixed(2)})`;
-            ctx.lineWidth = Math.max(1.1, r * 0.12);
+            ctx.strokeStyle = `rgba(254, 240, 138, ${(0.60 + 0.30 * pulse).toFixed(2)})`;
+            ctx.lineWidth = Math.max(1.05, r * 0.11);
             ctx.beginPath();
-            ctx.arc(0, 0, r + Math.max(1.5, r * 0.15), 0, Math.PI * 2);
+            ctx.arc(0, 0, r + Math.max(1.4, r * 0.14), 0, Math.PI * 2);
             ctx.stroke();
             ctx.restore();
         } else if (tier === 'epic') {
-            // 史诗：紫金微光晕
             ctx.save();
-            const haloR = r * 1.34;
-            const hg = ctx.createRadialGradient(0, 0, r * 0.82, 0, 0, haloR);
-            hg.addColorStop(0, `rgba(192, 132, 252, ${(0.28 + 0.14 * pulse).toFixed(2)})`);
-            hg.addColorStop(0.6, `rgba(245, 208, 110, ${(0.14 + 0.08 * pulse).toFixed(2)})`);
-            hg.addColorStop(1, 'rgba(126, 34, 206, 0)');
+            const haloR = r * 1.36;
+            const hg = ctx.createRadialGradient(0, 0, r * 0.80, 0, 0, haloR);
+            hg.addColorStop(0, `rgba(216, 180, 254, ${(0.36 + 0.16 * pulse).toFixed(2)})`);
+            hg.addColorStop(0.58, `rgba(253, 224, 71, ${(0.18 + 0.10 * pulse).toFixed(2)})`);
+            hg.addColorStop(1, 'rgba(168, 85, 247, 0)');
             ctx.fillStyle = hg;
             ctx.beginPath();
             ctx.arc(0, 0, haloR, 0, Math.PI * 2);
             ctx.fill();
             ctx.restore();
         } else if (tier === 'rare') {
-            // 稀有：冷光秘银微光边
             ctx.save();
-            ctx.strokeStyle = 'rgba(186, 230, 253, 0.36)';
+            ctx.strokeStyle = 'rgba(186, 230, 253, 0.56)';
             ctx.lineWidth = Math.max(0.85, r * 0.09);
             ctx.beginPath();
-            ctx.arc(0, 0, r + 0.9, -Math.PI * 0.92, -Math.PI * 0.22);
+            ctx.arc(0, 0, r + 0.9, -Math.PI * 0.94, -Math.PI * 0.18);
             ctx.stroke();
             ctx.restore();
         }
     }
 
-    // ── Layer 3: 世界坐标系 5 档金属立体外环（左上受光、右下压暗的斜切锻造金属壳） ──
+    // ── Layer 3: 世界坐标系 5 档提亮锻造金属外环（环厚收束 r*0.14~0.19，高光通透不压黑） ──
     ctx.save();
-    const ringGrad = ctx.createLinearGradient(-r * 0.85, -r * 0.85, r * 0.85, r * 0.85);
+    const ringGrad = ctx.createLinearGradient(-r * 0.86, -r * 0.86, r * 0.86, r * 0.86);
     const stops = tierSpec.ringStops;
     for (let i = 0; i < stops.length; i++) {
         ringGrad.addColorStop(i / Math.max(1, stops.length - 1), stops[i]);
@@ -788,51 +1304,51 @@ export function drawMetallicMarble(ctx, opts = {}) {
     ctx.arc(0, 0, r, 0, Math.PI * 2);
     ctx.fill();
 
-    // 金属环左上锐利斜切亮边（稀有/史诗/传说/超凡逐级提锐）
-    if (tier !== 'common') {
-        ctx.strokeStyle = tierSpec.bevelHi;
-        ctx.lineWidth = Math.max(0.9, r * (tier === 'rare' ? 0.13 : 0.11));
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.arc(0, 0, r - bezelW * 0.22, -Math.PI * 0.92, -Math.PI * 0.28);
-        ctx.stroke();
-    } else {
-        // 普通：磨砂锻铁柔和暗银边缘
-        ctx.strokeStyle = 'rgba(203, 213, 225, 0.28)';
-        ctx.lineWidth = Math.max(0.75, r * 0.09);
-        ctx.beginPath();
-        ctx.arc(0, 0, r - bezelW * 0.25, -Math.PI * 0.85, -Math.PI * 0.38);
-        ctx.stroke();
-    }
+    // 金属环左上锐利斜切亮边（5 档皆具明亮金属反光）
+    ctx.strokeStyle = tierSpec.bevelHi;
+    ctx.lineWidth = Math.max(0.85, r * (tier === 'common' ? 0.095 : (tier === 'rare' ? 0.12 : 0.11)));
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(0, 0, r - bezelW * 0.26, -Math.PI * 0.92, -Math.PI * 0.26);
+    ctx.stroke();
 
-    // 史诗：淬火鎏紫秘金内嵌金细丝环
+    // 金属环右下细微暖/冷反光边，保持整圈金属立体通透不发死黑
+    ctx.strokeStyle = tierSpec.ringRim;
+    ctx.globalAlpha *= 0.36;
+    ctx.lineWidth = Math.max(0.65, r * 0.065);
+    ctx.beginPath();
+    ctx.arc(0, 0, r - bezelW * 0.28, Math.PI * 0.14, Math.PI * 0.54);
+    ctx.stroke();
+    ctx.globalAlpha = dimmed ? 0.56 : 1;
+
+    // 史诗：淬火鎏紫秘金内嵌耀金细丝环
     if (tier === 'epic') {
-        ctx.strokeStyle = 'rgba(245, 208, 110, 0.85)';
-        ctx.lineWidth = Math.max(0.75, r * 0.075);
+        ctx.strokeStyle = 'rgba(254, 240, 138, 0.92)';
+        ctx.lineWidth = Math.max(0.75, r * 0.07);
         ctx.beginPath();
-        ctx.arc(0, 0, innerR + bezelW * 0.32, 0, Math.PI * 2);
+        ctx.arc(0, 0, innerR + bezelW * 0.34, 0, Math.PI * 2);
         ctx.stroke();
     }
 
-    // 传说：皇室赤金 / 古铜雕花 4 向浮雕花铆 + 赤金内缘嵌线
+    // 传说：皇室耀金 4 向浮雕铆钉 + 赤金嵌丝
     if (tier === 'legendary') {
-        ctx.strokeStyle = 'rgba(220, 38, 38, 0.65)';
-        ctx.lineWidth = Math.max(0.8, r * 0.08);
+        ctx.strokeStyle = 'rgba(244, 63, 94, 0.72)';
+        ctx.lineWidth = Math.max(0.75, r * 0.07);
         ctx.beginPath();
         ctx.arc(0, 0, innerR + bezelW * 0.22, 0, Math.PI * 2);
         ctx.stroke();
         if (r >= 6.5) {
-            const studR = innerR + bezelW * 0.56;
-            const pipR = Math.max(0.85, r * 0.095);
+            const studR = innerR + bezelW * 0.54;
+            const pipR = Math.max(0.8, r * 0.085);
             for (let k = 0; k < 4; k++) {
                 const a = (k * Math.PI) / 2;
                 const sx = Math.cos(a) * studR;
                 const sy = Math.sin(a) * studR;
-                ctx.fillStyle = '#451a03';
+                ctx.fillStyle = '#92400e';
                 ctx.beginPath();
-                ctx.arc(sx + 0.35, sy + 0.35, pipR + 0.25, 0, Math.PI * 2);
+                ctx.arc(sx + 0.3, sy + 0.3, pipR + 0.2, 0, Math.PI * 2);
                 ctx.fill();
-                ctx.fillStyle = '#fffbeb';
+                ctx.fillStyle = '#ffffff';
                 ctx.beginPath();
                 ctx.arc(sx, sy, pipR, 0, Math.PI * 2);
                 ctx.fill();
@@ -840,84 +1356,105 @@ export function drawMetallicMarble(ctx, opts = {}) {
         }
     }
 
-    // 超凡：6 点星界微冠铆钉 + 暗金内嵌槽
+    // 超凡：6 点星辉微冠铆钉
     if (tier === 'transcendent' && r >= 6) {
-        const studR = innerR + bezelW * 0.54;
-        const pipR = Math.max(0.75, r * 0.085);
+        const studR = innerR + bezelW * 0.52;
+        const pipR = Math.max(0.75, r * 0.08);
         for (let k = 0; k < 6; k++) {
             const a = (k * Math.PI) / 3 - Math.PI / 6;
             const sx = Math.cos(a) * studR;
             const sy = Math.sin(a) * studR;
-            ctx.fillStyle = k % 2 === 0 ? '#fffbeb' : '#67e8f9';
+            ctx.fillStyle = k % 2 === 0 ? '#ffffff' : '#67e8f9';
             ctx.beginPath();
             ctx.arc(sx, sy, pipR, 0, Math.PI * 2);
             ctx.fill();
         }
     }
 
-    // 金属环内倒角暗槽（托起内部琉璃球芯的立体深度）
-    ctx.strokeStyle = 'rgba(4, 6, 14, 0.78)';
-    ctx.lineWidth = Math.max(0.8, r * 0.09);
+    // 轻量内倒角托槽（收细收淡，绝不把球芯压黑）
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.38)';
+    ctx.lineWidth = Math.max(0.65, r * 0.065);
     ctx.beginPath();
-    ctx.arc(0, 0, innerR + 0.35, 0, Math.PI * 2);
+    ctx.arc(0, 0, innerR + 0.25, 0, Math.PI * 2);
     ctx.stroke();
     ctx.restore();
 
-    // ── Layer 4 & 5 & 6: 球芯体积渐变 + 旋转内部核芯 + 世界锁定暗部阴影/菲涅耳 ──
+    // ── Layer 4 & 5 & 6: 高饱和自发光琉璃核心 + 旋转元素纹/融色涡流 + 世界锁定通透立体光影 ──
     ctx.save();
     ctx.beginPath();
     ctx.arc(0, 0, innerR, 0, Math.PI * 2);
     ctx.clip();
 
-    // 4. 世界坐标系球体主色体积渐变（左上受光、右下暗部）
-    const baseGrad = ctx.createRadialGradient(-innerR * 0.34, -innerR * 0.36, innerR * 0.06, 0, 0, innerR * 1.08);
+    // 4. 世界坐标系高饱和自发光宝石核体积渐变（中心炽亮白核 -> 高饱和纯色中域 -> 透亮彩底，杜绝黑泥！）
+    const baseGrad = ctx.createRadialGradient(-innerR * 0.26, -innerR * 0.28, innerR * 0.04, 0, 0, innerR * 1.06);
     if (tier === 'transcendent' && (type === 'miracle' || type === 'rainbow')) {
-        baseGrad.addColorStop(0, '#fffbeb');
-        baseGrad.addColorStop(0.32, '#f59e0b');
-        baseGrad.addColorStop(0.65, '#6d28d9');
-        baseGrad.addColorStop(1, '#09071a');
+        baseGrad.addColorStop(0, '#ffffff');
+        baseGrad.addColorStop(0.28, '#ffda1a');
+        baseGrad.addColorStop(0.64, '#cf4aff');
+        baseGrad.addColorStop(1, '#312e81');
     } else {
-        baseGrad.addColorStop(0, pal.lit);
-        baseGrad.addColorStop(0.42, pal.mid);
-        baseGrad.addColorStop(0.84, pal.deep);
-        baseGrad.addColorStop(1, '#06080f');
+        baseGrad.addColorStop(0, pal.core);
+        baseGrad.addColorStop(0.26, pal.lit);
+        baseGrad.addColorStop(0.66, pal.mid);
+        baseGrad.addColorStop(1, pal.deep);
     }
     ctx.fillStyle = baseGrad;
     ctx.fillRect(-innerR, -innerR, innerR * 2, innerR * 2);
 
-    // 超凡档叠加星界暗金虹彩核底光
+    // 内部强烈自发光中心辉光（使球芯仿佛内置炼金发光晶核）
+    if (type !== 'white' && type !== 'normal') {
+        const innerGlow = ctx.createRadialGradient(0, 0, innerR * 0.04, 0, 0, innerR * 0.92);
+        innerGlow.addColorStop(0, 'rgba(255, 255, 255, 0.42)');
+        innerGlow.addColorStop(0.45, pal.emissive);
+        innerGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = innerGlow;
+        ctx.fillRect(-innerR, -innerR, innerR * 2, innerR * 2);
+    }
+
+    // 超凡档叠加星辉虹彩核底光
     if (tier === 'transcendent') {
         const iriGrad = ctx.createLinearGradient(-innerR, -innerR, innerR, innerR);
-        iriGrad.addColorStop(0, 'rgba(253, 224, 71, 0.24)');
-        iriGrad.addColorStop(0.5, 'rgba(103, 232, 249, 0.14)');
-        iriGrad.addColorStop(1, 'rgba(244, 114, 182, 0.22)');
+        iriGrad.addColorStop(0, 'rgba(254, 240, 138, 0.26)');
+        iriGrad.addColorStop(0.5, 'rgba(103, 232, 249, 0.18)');
+        iriGrad.addColorStop(1, 'rgba(244, 114, 182, 0.24)');
         ctx.fillStyle = iriGrad;
         ctx.fillRect(-innerR, -innerR, innerR * 2, innerR * 2);
     }
 
-    // 5. 仅内部属性核心 / 纹样 / 棱镜刻面随 rot 物理自转！
+    // 5. 仅内部多元素涡流 / 元素刻纹 / 超凡棱镜刻面随物理角度自转（世界光影绝不随其旋转！）
     ctx.save();
     ctx.rotate(rot);
-    _drawInteriorEmblem(ctx, type, innerR, pal, tier);
+    if (elements.length >= 2) {
+        _drawMultiElementCore(ctx, elements, innerR, tier);
+    } else {
+        _drawInteriorEmblem(ctx, type, innerR, pal, tier);
+    }
     ctx.restore();
 
-    // 6a. 世界坐标系锁定：右下暗部球面阴影（压暗旋入暗面的内部纹理）
-    const shadeGrad = ctx.createRadialGradient(-innerR * 0.38, -innerR * 0.40, innerR * 0.34, innerR * 0.24, innerR * 0.26, innerR * 1.18);
+    // 6a. 世界坐标系锁定：轻透球面边缘体积影（严控最大不透明度 <=0.34，绝不压暗高饱和发光核心）
+    const shadeGrad = ctx.createRadialGradient(-innerR * 0.36, -innerR * 0.38, innerR * 0.44, innerR * 0.22, innerR * 0.24, innerR * 1.15);
     shadeGrad.addColorStop(0, 'rgba(0, 0, 0, 0)');
-    shadeGrad.addColorStop(0.58, 'rgba(4, 7, 16, 0.10)');
-    shadeGrad.addColorStop(0.85, 'rgba(3, 6, 14, 0.46)');
-    shadeGrad.addColorStop(1, 'rgba(2, 4, 10, 0.72)');
+    shadeGrad.addColorStop(0.68, 'rgba(8, 12, 28, 0.04)');
+    shadeGrad.addColorStop(0.88, 'rgba(6, 10, 24, 0.20)');
+    shadeGrad.addColorStop(1, 'rgba(4, 8, 20, 0.34)');
     ctx.fillStyle = shadeGrad;
     ctx.fillRect(-innerR, -innerR, innerR * 2, innerR * 2);
 
-    // 6b. 世界坐标系锁定：右下菲涅耳环境反射弧
+    // 6b. 世界坐标系锁定：通透琉璃内发光环 + 右下反光月牙
     ctx.save();
     ctx.strokeStyle = pal.rim;
-    ctx.globalAlpha *= tier === 'common' ? 0.30 : 0.48;
-    ctx.lineWidth = Math.max(0.85, innerR * 0.16);
+    ctx.globalAlpha *= tier === 'common' ? 0.56 : 0.78;
+    ctx.lineWidth = Math.max(0.9, innerR * 0.16);
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.arc(0, 0, innerR * 0.85, Math.PI * 0.10, Math.PI * 0.56);
+    ctx.arc(0, 0, innerR * 0.84, Math.PI * 0.08, Math.PI * 0.58);
+    ctx.stroke();
+
+    // 右下亮白微月牙反光
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.48)';
+    ctx.lineWidth = Math.max(0.6, innerR * 0.08);
+    ctx.beginPath();
+    ctx.arc(0, 0, innerR * 0.76, Math.PI * 0.18, Math.PI * 0.46);
     ctx.stroke();
     ctx.restore();
 
@@ -926,72 +1463,71 @@ export function drawMetallicMarble(ctx, opts = {}) {
     // ── Layer 7: 世界坐标系锁定：按 5 档工艺分化的左上主高光系统（绝对不旋转！） ──
     ctx.save();
     if (tier === 'common') {
-        // 普通：柔和单高光点
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
-        ctx.beginPath();
-        _safeEllipse(ctx, -innerR * 0.34, -innerR * 0.36, Math.max(0.95, innerR * 0.24), Math.max(0.7, innerR * 0.15), -Math.PI * 0.25);
-        ctx.fill();
-    } else if (tier === 'rare') {
-        // 稀有：锐利亮边弧 + 抛光主高光
-        ctx.strokeStyle = 'rgba(240, 249, 255, 0.80)';
-        ctx.lineWidth = Math.max(0.95, innerR * 0.15);
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.58)';
+        ctx.lineWidth = Math.max(0.85, innerR * 0.12);
         ctx.lineCap = 'round';
         ctx.beginPath();
-        ctx.arc(0, 0, innerR * 0.74, -Math.PI * 0.88, -Math.PI * 0.44);
+        ctx.arc(0, 0, innerR * 0.74, -Math.PI * 0.86, -Math.PI * 0.48);
         ctx.stroke();
 
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
         ctx.beginPath();
-        _safeEllipse(ctx, -innerR * 0.35, -innerR * 0.37, Math.max(1.0, innerR * 0.23), Math.max(0.72, innerR * 0.14), -Math.PI * 0.25);
+        _safeEllipse(ctx, -innerR * 0.34, -innerR * 0.36, Math.max(0.95, innerR * 0.25), Math.max(0.7, innerR * 0.15), -Math.PI * 0.25);
         ctx.fill();
-    } else if (tier === 'epic') {
-        // 史诗：双点镜面反光 + 紫金高光弧
-        ctx.strokeStyle = 'rgba(250, 232, 255, 0.76)';
+    } else if (tier === 'rare') {
+        ctx.strokeStyle = 'rgba(240, 249, 255, 0.86)';
         ctx.lineWidth = Math.max(0.95, innerR * 0.14);
         ctx.lineCap = 'round';
         ctx.beginPath();
-        ctx.arc(0, 0, innerR * 0.73, -Math.PI * 0.87, -Math.PI * 0.44);
+        ctx.arc(0, 0, innerR * 0.74, -Math.PI * 0.88, -Math.PI * 0.42);
         ctx.stroke();
 
-        // 主镜面高光点
         ctx.fillStyle = 'rgba(255, 255, 255, 0.96)';
         ctx.beginPath();
-        _safeEllipse(ctx, -innerR * 0.35, -innerR * 0.36, Math.max(1.05, innerR * 0.24), Math.max(0.75, innerR * 0.14), -Math.PI * 0.25);
+        _safeEllipse(ctx, -innerR * 0.35, -innerR * 0.37, Math.max(1.0, innerR * 0.24), Math.max(0.72, innerR * 0.14), -Math.PI * 0.25);
+        ctx.fill();
+    } else if (tier === 'epic') {
+        ctx.strokeStyle = 'rgba(250, 232, 255, 0.84)';
+        ctx.lineWidth = Math.max(0.95, innerR * 0.14);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(0, 0, innerR * 0.74, -Math.PI * 0.87, -Math.PI * 0.42);
+        ctx.stroke();
+
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.98)';
+        ctx.beginPath();
+        _safeEllipse(ctx, -innerR * 0.35, -innerR * 0.36, Math.max(1.05, innerR * 0.25), Math.max(0.75, innerR * 0.14), -Math.PI * 0.25);
         ctx.fill();
 
-        // 次镜面反光点（清晰双点镜面质感）
-        ctx.fillStyle = 'rgba(254, 240, 138, 0.86)';
+        ctx.fillStyle = 'rgba(254, 240, 138, 0.92)';
         ctx.beginPath();
         ctx.arc(-innerR * 0.08, -innerR * 0.56, Math.max(0.75, innerR * 0.12), 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = 'rgba(233, 213, 255, 0.62)';
+        ctx.fillStyle = 'rgba(245, 208, 254, 0.72)';
         ctx.beginPath();
         ctx.arc(innerR * 0.38, innerR * 0.36, Math.max(0.65, innerR * 0.10), 0, Math.PI * 2);
         ctx.fill();
     } else if (tier === 'legendary') {
-        // 传说：皇室暖金弧 + 主高光 + 十字星芒高光
-        ctx.strokeStyle = 'rgba(255, 251, 235, 0.84)';
+        ctx.strokeStyle = 'rgba(255, 251, 235, 0.90)';
         ctx.lineWidth = Math.max(1.0, innerR * 0.15);
         ctx.lineCap = 'round';
         ctx.beginPath();
-        ctx.arc(0, 0, innerR * 0.73, -Math.PI * 0.88, -Math.PI * 0.42);
+        ctx.arc(0, 0, innerR * 0.74, -Math.PI * 0.88, -Math.PI * 0.40);
         ctx.stroke();
 
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.96)';
+        ctx.fillStyle = '#ffffff';
         ctx.beginPath();
-        _safeEllipse(ctx, -innerR * 0.34, -innerR * 0.36, Math.max(1.05, innerR * 0.22), Math.max(0.75, innerR * 0.14), -Math.PI * 0.25);
+        _safeEllipse(ctx, -innerR * 0.34, -innerR * 0.36, Math.max(1.05, innerR * 0.23), Math.max(0.75, innerR * 0.14), -Math.PI * 0.25);
         ctx.fill();
 
-        // 世界锁定左上十字星芒高光（不随球滚动旋转）
-        const starSize = Math.max(2.6, r * (0.42 + 0.08 * pulse));
-        _drawFourPointStar(ctx, -r * 0.34, -r * 0.36, starSize, Math.max(0.65, starSize * 0.18), '#fffbeb', 0.94);
+        const starSize = Math.max(2.6, r * (0.44 + 0.08 * pulse));
+        _drawFourPointStar(ctx, -r * 0.34, -r * 0.36, starSize, Math.max(0.65, starSize * 0.18), '#ffffff', 0.96);
     } else {
-        // 超凡：虹彩镜面弧 + 主高光 + 双十字星辉星芒
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.90)';
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.94)';
         ctx.lineWidth = Math.max(1.05, innerR * 0.16);
         ctx.lineCap = 'round';
         ctx.beginPath();
-        ctx.arc(0, 0, innerR * 0.74, -Math.PI * 0.90, -Math.PI * 0.40);
+        ctx.arc(0, 0, innerR * 0.75, -Math.PI * 0.90, -Math.PI * 0.38);
         ctx.stroke();
 
         ctx.fillStyle = '#ffffff';
@@ -999,28 +1535,47 @@ export function drawMetallicMarble(ctx, opts = {}) {
         _safeEllipse(ctx, -innerR * 0.34, -innerR * 0.36, Math.max(1.1, innerR * 0.24), Math.max(0.78, innerR * 0.15), -Math.PI * 0.25);
         ctx.fill();
 
-        const starSize = Math.max(3.2, r * (0.50 + 0.10 * pulse));
+        const starSize = Math.max(3.2, r * (0.52 + 0.10 * pulse));
         _drawFourPointStar(ctx, -r * 0.35, -r * 0.37, starSize, Math.max(0.7, starSize * 0.17), '#ffffff', 0.98);
-        _drawFourPointStar(ctx, r * 0.36, r * 0.32, starSize * 0.56, Math.max(0.5, starSize * 0.11), '#67e8f9', 0.82);
+        _drawFourPointStar(ctx, r * 0.36, r * 0.32, starSize * 0.58, Math.max(0.5, starSize * 0.11), '#67e8f9', 0.88);
     }
 
-    // ── Layer 8: 世界坐标系深墨外轮廓线 ──
+    // ── Layer 8: 世界坐标系精致外轮廓线（提亮金属收边，绝不用粗黑框包暗） ──
     ctx.strokeStyle = tier === 'transcendent'
-        ? 'rgba(254, 240, 138, 0.94)'
+        ? 'rgba(254, 240, 138, 0.96)'
         : tierSpec.outerInk;
-    ctx.lineWidth = Math.max(1.0, r * 0.12);
+    ctx.lineWidth = Math.max(0.85, r * 0.095);
     ctx.beginPath();
     ctx.arc(0, 0, r, 0, Math.PI * 2);
     ctx.stroke();
     ctx.restore();
 
+    // ── Layer 9: 单弹珠自带精炼微特效（r >= 6 && opts.vfx !== false） ──
+    if (!dimmed && opts.vfx !== false && r >= 6) {
+        if (elements.length > 0) {
+            _drawSingleElementMicroVfx(ctx, elements[0].key, r, tSec, false);
+            if (elements.length >= 2) {
+                _drawSingleElementMicroVfx(ctx, elements[1].key, r, tSec, true);
+            }
+        } else if (tier === 'transcendent' || isMiracle) {
+            _drawSingleElementMicroVfx(ctx, 'miracle', r, tSec, false);
+        }
+    }
+
     ctx.restore();
+}
+
+/**
+ * 兼容既有导出签名：`drawMetallicMarble` 与 `drawUnifiedOrb` 100% 同源单引擎执行
+ */
+export function drawMetallicMarble(ctx, opts = {}) {
+    return drawUnifiedOrb(ctx, opts);
 }
 
 const _metallicCanvasCache = new Map();
 
 /**
- * 渲染缓存的 5 档金属立体弹珠离屏画布（供 DOM 托盘、飞行落珠、顶栏配比条等复用）
+ * 渲染缓存的 5 档统一金属琉璃弹珠离屏画布（供 DOM 托盘、飞行落珠、顶栏配比条等复用）
  * @param {object|string} marbleOrOpts
  * @param {number} diameter
  * @returns {HTMLCanvasElement|null}
@@ -1036,25 +1591,28 @@ export function getMetallicMarbleCanvas(marbleOrOpts, diameter = 32) {
     const existing = _metallicCanvasCache.get(key);
     if (existing) return existing;
 
-    const pad = Math.max(6, Math.round(reqDia * 0.24));
+    const pad = Math.max(8, Math.round(reqDia * 0.30));
     const size = reqDia + pad * 2;
     const canvas = document.createElement('canvas');
     canvas.width = size;
     canvas.height = size;
     const ctx = canvas.getContext('2d');
     if (ctx) {
-        drawMetallicMarble(ctx, {
+        drawUnifiedOrb(ctx, {
             x: size * 0.5,
             y: size * 0.5,
             radius: reqDia * 0.46,
             type,
             tier,
+            recipe: isObj ? marbleOrOpts.recipe : null,
+            elements: isObj ? marbleOrOpts.elements : null,
             miracle: tier === 'transcendent' && (isObj ? !!marbleOrOpts.miracle : type === 'miracle'),
             expressRail: !!express,
             rot: 0.35,
             ts: 0,
             shadow: true,
             showRarityRing: true,
+            vfx: true,
         });
     }
     if (_metallicCanvasCache.size > 160) {

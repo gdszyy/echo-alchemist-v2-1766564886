@@ -35,6 +35,22 @@ import {
 import { isPixelArtMode } from './render/art_mode.js';
 import { renderGameIcon } from './ui/kit/icon_registry.js';
 import { beginPixelFrame, computePixelLayout, installPixelContextPatches } from './render/pixel_canvas.js';
+import {
+    REFINEMENT_RECIPES,
+    REFINEMENT_RECIPE_LIST,
+    ROMAN_RANKS,
+    REFINE_BASE_CHANCE,
+    REFINE_FAILURE_PITY_STEP,
+    REFINE_FAILURE_FRAGMENT_REFUND,
+    MAX_REFINE_PER_RUN,
+} from './combat/ammo_refinement.js';
+import { drawCompositeAmmo } from './render/composite_ammo_visuals.js';
+import {
+    MARBLE_TIER_SPEC,
+    MARBLE_DEFAULT_PROFILE_BY_TYPE,
+    resolveMarbleInnateStacks,
+    getMarbleInnateCollected,
+} from './render/marble_craft_renderer.js';
 
 // ==================== 真理之书数据 ====================
 
@@ -59,45 +75,60 @@ function buildV2BestiaryEntries() {
     // V2 基底的视觉标识（图鉴列表使用 emoji；正式美术上线后可改用 iconSrc）
     const ICON_GLYPH = {
         bastion: '🧱', maw: '🕳️', deflector: '🔷', echoSpire: '🔮',
-        prism: '🌈', hive: '🥚', siege: '🚜', gravityCore: '🌀',
+        prism: '🌈', hive: '🥚', siege: '🚜', carrier: '▱', gravityCore: '🌀',
     };
-    return ENEMY_V2_METADATA.map(meta => ({
-        id: 'v2_' + meta.id,
-        name: meta.name,
-        icon: ICON_GLYPH[meta.id] || meta.footprint,
-        iconSrc: meta.iconPath,                 // 后续可由 TruthBook 渲染为 <img>
-        tags: [meta.footprint, meta.priority, ...meta.affixes],
-        desc: `【${meta.name}・${meta.footprint}】基底=${meta.baseArchetype}，专属词条=${meta.affixes.join('/') || '无'}\n` +
-              `登场阶段：${meta.stage}\n战术职责：${meta.role}\n针对提示：${meta.targeting}\n` +
-              (meta.placeholder ? '※ 当前为占位资源，待正式美术替换。' : ''),
-        // 图鉴演示直接调用 V2 矩阵的单体场景
-        setup: (game) => {
-            const cx = 2.5 * game.enemyWidth + game.enemyWidth / 2;
-            const cy = game.combatGridTopY + 1 * game.enemyHeight + game.enemyHeight / 2;
-            const wPx = game.enemyWidth * meta.cols;
-            const hPx = game.enemyHeight * meta.rows;
-            const hp = Math.floor(200 * Math.max(1, meta.cols * meta.rows));
-            const e = new Enemy(cx, cy, wPx, hPx, hp, hp,
-                meta.affixes.length > 0 ? 'elite' : 'normal', meta.affixes.slice());
-            e.baseArchetype = meta.baseArchetype;
-            e.gridCols = meta.cols;
-            e.gridRows = meta.rows;
-            if (meta.cols >= 2) e.isWideEnemy = true;
-            e._moveInterval = 9999;
-            e._moveCooldown = 9999;
-            e.hasActedThisTurn = true;
-            if (typeof game.spawn_applyArchetypeShape === 'function') {
-                game.spawn_applyArchetypeShape(e, meta.baseArchetype);
-            }
-            if (typeof e.initSprite === 'function') e.initSprite();
-            game.enemies.push(e);
-        },
-        loop: [
-            { type: 'log', text: `${meta.name}（${meta.footprint}）登场` },
-            { type: 'wait', frames: 180 },
-            { type: 'reset' }
-        ]
-    }));
+    const V2_AFFIX_CN = {
+        heavyArmor: '重装',
+        devour: '吞噬',
+        deflectionWard: '偏折屏障',
+        echoRelay: '回响中继',
+        prism: '折光',
+        hive: '孵化',
+        siege: '破阵',
+        carrier: '铸巢母架',
+        gravityWell: '引力井',
+    };
+    return ENEMY_V2_METADATA.map(meta => {
+        const cnAffixes = (meta.affixes || []).map(a => V2_AFFIX_CN[a] || a);
+        const shortFootprint = String(meta.footprint || '').replace(/（.*）/, '').trim() || meta.footprint;
+        return {
+            id: 'v2_' + meta.id,
+            name: meta.name,
+            icon: ICON_GLYPH[meta.id] || shortFootprint,
+            iconSrc: meta.iconPath,                 // 后续可由 TruthBook 渲染为 <img>
+            tags: [shortFootprint, '多格基底', ...cnAffixes],
+            desc: `【${meta.name}・${meta.footprint}】专属词条：${cnAffixes.join(' / ') || '无'}\n` +
+                  `登场阶段：${meta.stage}\n战术职责：${meta.role}\n针对提示：${meta.targeting}\n` +
+                  (meta.placeholder ? '※ 当前为占位资源，待正式美术替换。' : ''),
+            // 图鉴演示直接调用 V2 矩阵的单体场景
+            setup: (game) => {
+                const cx = 2.5 * game.enemyWidth + game.enemyWidth / 2;
+                const cy = game.combatGridTopY + 1 * game.enemyHeight + game.enemyHeight / 2;
+                const wPx = game.enemyWidth * meta.cols;
+                const hPx = game.enemyHeight * meta.rows;
+                const hp = Math.floor(200 * Math.max(1, meta.cols * meta.rows));
+                const e = new Enemy(cx, cy, wPx, hPx, hp, hp,
+                    meta.affixes.length > 0 ? 'elite' : 'normal', meta.affixes.slice());
+                e.baseArchetype = meta.baseArchetype;
+                e.gridCols = meta.cols;
+                e.gridRows = meta.rows;
+                if (meta.cols >= 2) e.isWideEnemy = true;
+                e._moveInterval = 9999;
+                e._moveCooldown = 9999;
+                e.hasActedThisTurn = true;
+                if (typeof game.spawn_applyArchetypeShape === 'function') {
+                    game.spawn_applyArchetypeShape(e, meta.baseArchetype);
+                }
+                if (typeof e.initSprite === 'function') e.initSprite();
+                game.enemies.push(e);
+            },
+            loop: [
+                { type: 'log', text: `${meta.name}（${shortFootprint}）登场` },
+                { type: 'wait', frames: 180 },
+                { type: 'reset' }
+            ]
+        };
+    });
 }
 
 const TRUTH_BOOK_DATA = {
@@ -428,7 +459,7 @@ const TRUTH_BOOK_DATA = {
             ]
         },
         {
-            id: 'venom', name: '毒素', icon: '☠️', tags: ['元素', 'DoT'],
+            id: 'venom', name: '毒素', icon: '☠️', tags: ['元素', '持续伤害'],
             desc: '命中敌人时叠加毒素层数。每次敌人行动开始前结算一次毒素伤害（每层 0.8 伤害 × 共鸣倍率）。冰冻状态下毒素暂停发作但保留层数，解冻当回合一次性结算；过热（≥100°C）时每回合结算 2 次。毒素持续伤害不受护盾减伤影响。',
             setup: (game) => {
                 const w = game.enemyWidth;
@@ -536,12 +567,1167 @@ const TRUTH_BOOK_DATA = {
 
 const TRUTH_BOOK_CATEGORIES = [
     { id: 'boss', name: '首领机制', icon: '☠️', hint: '专属资源、破绽谱与狂暴变化' },
+    { id: 'transcendent', name: '✦ 超凡子弹', icon: '✦', hint: '8大超凡形态 · 7种特殊传奇弹珠 · 阶位与特效预览' },
     { id: 'enemy_affix', name: '敌人词缀', icon: '◇', hint: '普通/精英敌人的行为规则' },
     { id: 'enemy_v2', name: '敌人基底', icon: '▣', hint: '多格敌人与专属形体' },
     { id: 'attribute', name: '属性百科', icon: '✦', hint: '弹药属性、元素反应与演示' },
     { id: 'skill', name: '主动技能', icon: '✨', hint: '四类来源、SP 消耗与效果' },
     { id: 'core', name: '核心机制', icon: '📘', hint: '充能、替换、保底与掉落' }
 ];
+
+// ==================== [Ver 15.1] 超凡子弹与特殊传奇弹珠全图鉴 ====================
+
+const _transcendentThumbCache = new Map();
+
+function buildTranscendentPreviewRecipe(entryOrKey, rankOrStacks = null) {
+    const key = typeof entryOrKey === 'string'
+        ? entryOrKey
+        : (entryOrKey?.formKey || entryOrKey?.marbleKey || '');
+    const rank = Math.max(1, Math.min(3, Math.floor(Number(rankOrStacks) || 3)));
+    const stacks = Math.max(1, Math.min(5, Math.floor(Number(rankOrStacks) || resolveMarbleInnateStacks(key) || 3)));
+    const tierOrder = ['common', 'rare', 'epic', 'legendary', 'transcendent'];
+    const tierId = tierOrder[stacks - 1] || 'epic';
+
+    switch (key) {
+        case 'wind':
+            return { damage: 6, bounce: 6, multicast: 1, _refine: { forms: { wind: { rank } } } };
+        case 'sword':
+            return { damage: 8, pierce: 5, multicast: 1, _refine: { forms: { sword: { rank } } } };
+        case 'cluster':
+            return { damage: 7, scatter: 4, multicast: 1, _refine: { forms: { cluster: { rank } } } };
+        case 'solar':
+            return { damage: 6, pyro: 7, _refine: { forms: { solar: { rank } } } };
+        case 'permafrost':
+            return { damage: 6, cryo: 7, _refine: { forms: { permafrost: { rank } } } };
+        case 'tesla':
+            return { damage: 6, lightning: 7, _refine: { forms: { tesla: { rank } } } };
+        case 'plague':
+            return { damage: 6, venom: 7, _refine: { forms: { plague: { rank } } } };
+        case 'prism':
+            return { damage: 6, pyro: 4, cryo: 4, lightning: 3, _refine: { forms: { prism: { rank } } } };
+        case 'laser':
+            return { damage: 4, laser: stacks, isLaser: true, bounce: 2, _marbleType: 'laser', _marbleRarity: tierId, innateStacks: stacks };
+        case 'explosive':
+            return { damage: 4 + stacks, explosive: stacks, pyro: 2, _marbleType: 'explosive', _marbleRarity: tierId, innateStacks: stacks };
+        case 'rainbow':
+            return { damage: 4, pyro: 2, cryo: 2, lightning: 2, bounce: 2, rainbow: true, _marbleType: 'rainbow', _marbleRarity: tierId, innateStacks: stacks };
+        case 'matryoshka':
+            return { damage: 4 + stacks, bounce: Math.max(2, stacks), echo: 1, isMatryoshka: true, nestedPayload: { damage: 6, pyro: 3, scatter: 2 }, _marbleType: 'matryoshka', _marbleRarity: tierId, innateStacks: stacks };
+        case 'resonance':
+            return { damage: 4 + stacks, echo: Math.max(1, Math.ceil(stacks / 2)), multicast: Math.min(3, stacks), _marbleType: 'resonance', _marbleRarity: tierId, innateStacks: stacks };
+        case 'overcharge':
+            return { damage: 4, overcharge: stacks, bounce: 3, pierce: 2, _marbleType: 'overcharge', _marbleRarity: tierId, innateStacks: stacks };
+        case 'echo':
+            return { damage: 4, echo: stacks, bounce: 4, _marbleType: 'echo', _marbleRarity: tierId, innateStacks: stacks };
+        default:
+            return { damage: 6, bounce: 3 };
+    }
+}
+
+function renderCompositeAmmoThumbUrl(recipe, cacheKey, size = 44) {
+    if (!recipe || typeof document === 'undefined' || typeof document.createElement !== 'function') return '';
+    const fullKey = `${cacheKey}@${size}`;
+    if (_transcendentThumbCache.has(fullKey)) return _transcendentThumbCache.get(fullKey);
+    try {
+        const c = document.createElement('canvas');
+        if (!c || typeof c.getContext !== 'function' || typeof c.toDataURL !== 'function') return '';
+        c.width = size;
+        c.height = size;
+        const ctx = c.getContext('2d');
+        if (!ctx) return '';
+        ctx.clearRect(0, 0, size, size);
+        drawCompositeAmmo(ctx, recipe, {
+            x: size / 2,
+            y: size / 2,
+            radius: Math.max(6, Math.round(size * 0.28)),
+            angle: -Math.PI / 4,
+            time: 0.65,
+            animated: false,
+        });
+        const url = c.toDataURL();
+        if (url && typeof url === 'string' && url.startsWith('data:image')) {
+            _transcendentThumbCache.set(fullKey, url);
+            return url;
+        }
+    } catch { /* headless fallback */ }
+    return '';
+}
+
+function ensureTruthTranscendentCodexStyles() {
+    if (typeof document === 'undefined' || !document.head || typeof document.createElement !== 'function') return;
+    if (document.getElementById('truth-transcendent-codex-styles')) return;
+    const style = document.createElement('style');
+    style.id = 'truth-transcendent-codex-styles';
+    style.textContent = `
+        #truth-transcendent-card {
+            margin-top: 10px;
+            background: #0d121d;
+            border: 1.5px solid #6e5529;
+            padding: 10px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            max-height: none;
+            overflow: visible;
+            box-shadow: inset 1px 1px 0 rgba(253, 233, 166, 0.12), inset -2px -2px 0 #07060c;
+        }
+        #truth-mobile-nav-bar {
+            flex: 0 0 auto;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 7px 10px;
+            background: #0c0e17;
+            border-bottom: 1.5px solid #2b3549;
+            z-index: 6;
+        }
+        #truth-mobile-back-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            min-height: 36px;
+            padding: 0 11px;
+            background: #241a09;
+            border: 1.5px solid #d4a644;
+            color: #fef3c7;
+            font-size: 12px;
+            font-weight: 900;
+            cursor: pointer;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+        #truth-mobile-back-btn:hover,
+        #truth-mobile-back-btn:focus-visible {
+            background: #35260e;
+            border-color: #f4c856;
+        }
+        .truth-detail-pager {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            margin-left: auto;
+            min-width: 0;
+        }
+        .truth-pager-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 32px;
+            padding: 0 9px;
+            background: #161d2e;
+            border: 1px solid #4a576c;
+            color: #f1f5f9;
+            font-size: 11px;
+            font-weight: 800;
+            cursor: pointer;
+            white-space: nowrap;
+        }
+        .truth-pager-btn:hover:not(:disabled) {
+            background: #222c44;
+            border-color: #94a3b8;
+        }
+        .truth-pager-btn:disabled {
+            background: #101522;
+            border-color: #2b3548;
+            border-style: dashed;
+            color: #94a3b8;
+            opacity: 0.9;
+            cursor: not-allowed;
+        }
+        .truth-pager-pos {
+            font-size: 10.5px;
+            font-weight: 800;
+            color: #fde68a;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            white-space: nowrap;
+        }
+        #truth-content:not(.hidden) {
+            display: flex !important;
+            flex-direction: column !important;
+            height: 100% !important;
+            min-height: 0 !important;
+            overflow: hidden !important;
+        }
+        #truth-content > .truth-detail-header,
+        #truth-content > .truth-detail-head {
+            flex: 0 0 auto !important;
+            background: #111726 !important;
+            border-bottom: 1px solid #263146;
+            padding: 10px 12px !important;
+            z-index: 4;
+        }
+        #truth-detail-scroll,
+        #truth-detail-scroll-body,
+        #truth-content .truth-detail-scroll-body {
+            flex: 1 1 0;
+            min-height: 0 !important;
+            overflow-y: auto !important;
+            overflow-x: hidden !important;
+            overscroll-behavior-y: contain;
+            -webkit-overflow-scrolling: touch;
+            padding: 10px 12px 14px !important;
+            background: #0b101b;
+            border-bottom: 1px solid #1e293b;
+        }
+        #truth-content > .truth-demo-stage {
+            flex: 1 1 0;
+            min-height: 165px;
+            position: relative;
+            overflow: hidden;
+            background: #020617;
+        }
+        @media (min-width: 900px) {
+            #truth-mobile-back-btn {
+                display: none !important;
+            }
+            #truth-mobile-nav-bar {
+                padding: 5px 12px;
+            }
+            #truth-detail-scroll:not(:has(#truth-transcendent-card:not(.hidden))),
+            #truth-detail-scroll-body:not(:has(#truth-transcendent-card:not(.hidden))) {
+                flex: 0 1 auto;
+                max-height: 46%;
+            }
+            #truth-detail-scroll:has(#truth-transcendent-card:not(.hidden)),
+            #truth-detail-scroll-body:has(#truth-transcendent-card:not(.hidden)) {
+                flex: 1 1 0;
+                max-height: none;
+            }
+            #truth-content > .truth-demo-stage {
+                flex: 1 1 0;
+                min-height: 210px;
+            }
+            #truth-content:has(#truth-transcendent-card:not(.hidden)) > .truth-demo-stage {
+                flex: 0 0 210px;
+                min-height: 180px;
+            }
+        }
+        @media (max-width: 899px) {
+            #phase-truth-book:not(.is-detail-open) #truth-detail-panel {
+                display: none !important;
+            }
+            #phase-truth-book:not(.is-detail-open) .truth-sidebar {
+                display: flex !important;
+                flex: 1 1 0 !important;
+                width: 100% !important;
+                height: 100% !important;
+                max-height: none !important;
+                min-height: 0 !important;
+                overflow: hidden !important;
+            }
+            #phase-truth-book.is-detail-open .truth-sidebar {
+                display: none !important;
+            }
+            #phase-truth-book.is-detail-open #truth-detail-panel {
+                display: flex !important;
+                flex: 1 1 0 !important;
+                width: 100% !important;
+                height: 100% !important;
+                min-height: 0 !important;
+                overflow: hidden !important;
+            }
+            #truth-content > .truth-detail-header,
+            #truth-content > .truth-detail-head {
+                padding: 8px 10px !important;
+            }
+            #truth-detail-scroll,
+            #truth-detail-scroll-body,
+            #truth-content .truth-detail-scroll-body {
+                flex: 1 1 0 !important;
+                max-height: none !important;
+                min-height: 0 !important;
+            }
+            #truth-content > .truth-demo-stage {
+                flex: 0 0 clamp(148px, 26dvh, 204px) !important;
+                min-height: 144px !important;
+                max-height: 210px !important;
+                border-top: 1px solid #263146;
+            }
+        }
+        #truth-transcendent-card.hidden { display: none !important; }
+        .ttc-top-row {
+            display: flex;
+            align-items: stretch;
+            gap: 10px;
+        }
+        .ttc-orb-stage {
+            flex: 0 0 92px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 5px;
+            background: #070a12;
+            border: 1.5px solid #a6823c;
+            padding: 6px 4px;
+            box-shadow: inset 0 0 14px rgba(212, 166, 68, 0.16);
+        }
+        #truth-orb-preview-canvas {
+            width: 72px;
+            height: 72px;
+            display: block;
+        }
+        .ttc-orb-caption {
+            font-size: 9px;
+            font-weight: 800;
+            color: #f3dfaa;
+            letter-spacing: 0.04em;
+            text-align: center;
+            line-height: 1.15;
+        }
+        .ttc-rank-pills {
+            display: flex;
+            gap: 3px;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+        .ttc-rank-pill {
+            min-width: 22px;
+            height: 20px;
+            padding: 0 5px;
+            background: #141923;
+            border: 1px solid #4a576c;
+            color: #e2e8f0;
+            font-size: 10px;
+            font-weight: 900;
+            cursor: pointer;
+            line-height: 18px;
+        }
+        .ttc-rank-pill.is-active {
+            background: #2b1f09;
+            border-color: #f4c856;
+            color: #fef3c7;
+            box-shadow: 0 0 8px rgba(244, 200, 86, 0.35);
+        }
+        .ttc-summary-col {
+            flex: 1 1 auto;
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+        .ttc-threshold-box {
+            background: #161b26;
+            border-left: 3px solid #d4a644;
+            padding: 6px 8px;
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+        }
+        .ttc-threshold-label {
+            font-size: 10px;
+            font-weight: 900;
+            color: #fde9a6;
+            letter-spacing: 0.03em;
+        }
+        .ttc-threshold-text {
+            font-size: 11px;
+            font-weight: 700;
+            color: #f0f3f5;
+            line-height: 1.38;
+        }
+        .ttc-meta-sub {
+            font-size: 10px;
+            color: #cbd5e1;
+            line-height: 1.35;
+        }
+        .ttc-tiers-list {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+        .ttc-tier-row {
+            display: flex;
+            align-items: flex-start;
+            gap: 8px;
+            padding: 6px 8px;
+            background: #121722;
+            border: 1px solid #2b3342;
+            transition: border-color 0.12s ease, background 0.12s ease;
+        }
+        .ttc-tier-row.is-active {
+            background: #1d180d;
+            border-color: #d4a644;
+        }
+        .ttc-tier-badge {
+            flex: 0 0 auto;
+            min-width: 38px;
+            padding: 2px 6px;
+            text-align: center;
+            background: #1f2636;
+            border: 1px solid #6e5529;
+            color: #fde9a6;
+            font-size: 10.5px;
+            font-weight: 900;
+            line-height: 1.3;
+        }
+        .ttc-tier-body {
+            flex: 1 1 auto;
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+        .ttc-tier-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+        .ttc-tier-title {
+            font-size: 11px;
+            font-weight: 900;
+            color: #f8fafc;
+        }
+        .ttc-tier-req {
+            font-size: 10px;
+            font-weight: 800;
+            color: #fcd34d;
+        }
+        .ttc-tier-desc {
+            font-size: 11px;
+            color: #e2e8f0;
+            line-height: 1.42;
+        }
+        .ttc-footer-chips {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 6px;
+            padding-top: 4px;
+            border-top: 1px solid #252e3f;
+        }
+        .ttc-kv-chip {
+            background: #111622;
+            border: 1px solid #2c3547;
+            padding: 5px 7px;
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+        .ttc-kv-chip.is-wide {
+            grid-column: 1 / -1;
+            border-color: #4f4024;
+            background: #18140d;
+        }
+        .ttc-kv-k {
+            font-size: 9.5px;
+            font-weight: 900;
+            color: #f3dfaa;
+        }
+        .ttc-kv-v {
+            font-size: 10.5px;
+            color: #e2e8f0;
+            line-height: 1.36;
+        }
+        #phase-truth-book .truth-visual-card.is-transcendent-form {
+            border-color: #a6823c !important;
+        }
+        #phase-truth-book .truth-visual-card.is-special-marble {
+            border-color: #5b4d8a !important;
+        }
+        .recipe-transcendent-section {
+            margin-bottom: 10px;
+            padding-bottom: 8px;
+            border-bottom: 1.5px solid #2e3748;
+        }
+        .recipe-transcendent-grid {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 5px;
+        }
+        .recipe-transcendent-tile {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 3px;
+            padding: 6px 3px;
+            background: #17140d !important;
+            color: #f3dfaa !important;
+            border: 1.5px solid #8a6a30 !important;
+            border-radius: 0 !important;
+            cursor: pointer;
+            box-shadow: inset 1px 1px 0 rgba(253, 233, 166, 0.12), 1px 1px 0 #07060c;
+        }
+        .recipe-transcendent-tile:hover,
+        .recipe-transcendent-tile:focus-visible {
+            border-color: #f4c856 !important;
+            background: #251d0e !important;
+        }
+        .recipe-transcendent-orb {
+            width: 34px;
+            height: 34px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: #090c14;
+            border: 1px solid #6e5529;
+            border-radius: 999px;
+        }
+        .recipe-transcendent-orb img {
+            width: 30px;
+            height: 30px;
+            object-fit: contain;
+            display: block;
+        }
+        .recipe-transcendent-name {
+            font-size: 10.5px;
+            font-weight: 900;
+            line-height: 1.15;
+            white-space: nowrap;
+        }
+        .recipe-transcendent-sub {
+            font-size: 9px;
+            font-weight: 700;
+            color: #cbd5e1;
+            line-height: 1.1;
+        }
+        @media (max-width: 720px) {
+            #truth-transcendent-card {
+                max-height: none;
+                overflow: visible;
+            }
+            .ttc-top-row {
+                flex-direction: column;
+            }
+            .ttc-orb-stage {
+                flex: 0 0 auto;
+                flex-direction: row;
+                justify-content: flex-start;
+                padding: 6px 8px;
+                gap: 10px;
+            }
+            .ttc-footer-chips {
+                grid-template-columns: 1fr;
+            }
+            .recipe-transcendent-grid {
+                grid-template-columns: repeat(4, minmax(0, 1fr));
+            }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .ttc-tier-row { transition: none; }
+        }
+    `;
+    document.head.appendChild(style);
+}
+
+function buildTranscendentCodexEntries() {
+    const basePct = Math.round((REFINE_BASE_CHANCE || 0.10) * 100);
+    const pityPct = Math.round((REFINE_FAILURE_PITY_STEP || 0.15) * 100);
+    const refundFrag = Number(REFINE_FAILURE_FRAGMENT_REFUND) || 3;
+    const maxRun = Number(MAX_REFINE_PER_RUN) || 6;
+
+    const relicNameByMarble = (marbleType, fallbackName) => {
+        const hit = (RELIC_DB || []).find(r => r && r.effect === 'unlock_marble' && r.marbleType === marbleType);
+        return hit ? `${hit.icon || ''}「${hit.name}」` : fallbackName;
+    };
+
+    // ── 子组 1：八大超凡精炼形态（动态读取 REFINEMENT_RECIPE_LIST / REFINEMENT_RECIPES） ──
+    const FORM_PLAIN_GUIDE = {
+        wind: {
+            title: '疾风 · 几何风阵与聚怪',
+            summary: '把高弹射子弹淬炼成超凡疾风态：完整保留 ≥2 层弹射与全部连射，每次弹跳都在落点种下青翠风锚。凑齐 4 枚锚点立刻按真实几何构型自动织出「蝴蝶双三角 / 飓风隧道 / 风暴核 / 大飓风」持续切风刃，高阶开启网格安全聚怪（绝不错格、绝不往下拉怪、不推 Boss）与 6 锚点终极超级风暴！',
+            tags: ['超凡形态', '弹射系', '4/6锚风阵', '安全聚怪', '不锁连射'],
+            coreTrait: '弹跳落风锚自动按几何构型成阵（蝴蝶双刃/飓风道/风暴核/大飓风）',
+            bestSynergy: '弹性 + 连射 + 剧毒/熔核（先网格安全聚怪，再吃满范围传染与爆燃）',
+            tierHeadlines: [
+                '4 锚点几何风阵觉醒',
+                '网格安全聚怪 + 减速 30%',
+                '6 锚点超级飓风终阵',
+            ],
+            tierPlainDetails: [
+                '每跳落 1 枚风锚（单发上限 4 锚），凑齐 4 锚立即按四角几何形状自动织出蝴蝶双三角、飓风隧道、风暴核或大飓风并高速切出风刃。',
+                '单发锚点上限提升至 5 枚；风阵激活时对周围非 Boss 小怪发动「网格安全聚怪」有序拉拢到中心格位，并附带 30% 减速控制。',
+                '单发锚点上限提升至 6 枚；集齐 6 锚织就全屏级「六锚超级飓风终阵」，强化范围风刃并在风阵收口时追加终结爆发。',
+            ],
+            setup: (game) => {
+                const w = game.enemyWidth, h = game.enemyHeight, top = game.combatGridTopY;
+                const coords = [
+                    [1.5, 0], [2.5, 0], [3.5, 0],
+                    [1.5, 1], [2.5, 1], [3.5, 1],
+                    [1.5, 2], [3.5, 2],
+                ];
+                coords.forEach(([c, r]) => {
+                    game.enemies.push(new Enemy(c * w + w / 2, top + r * h + h / 2, 56, 56, 650));
+                });
+            },
+            loop: [
+                { type: 'log', text: '发射疾风超凡弹：每次弹跳落风锚并按几何构型织阵' },
+                { type: 'spawn_projectile', config: { damage: 14, bounce: 8, wind: 2, _refine: { forms: { wind: { rank: 2 } } } }, vel: { x: 4.5, y: -15 } },
+                { type: 'wait', frames: 120 },
+                { type: 'log', text: '4 锚成阵：蝴蝶双刃/风道切风 + 网格安全聚怪' },
+                { type: 'wait', frames: 140 },
+                { type: 'reset' },
+            ],
+        },
+        sword: {
+            title: '飞剑 · 母子剑群与万剑归宗',
+            summary: '穿透系终极超凡形态（绝不锁连射！）。母剑每穿透一名敌人即召唤联结「子剑」悬停护航、同时挥出范围剑气斩，并令全屏子剑立刻锁敌俯冲集火斩击、叠印剑痕；Ⅱ 阶在母剑穿透轨线驻留 1.2 秒青白「剑气光墙」持续切割；Ⅲ 阶叠满 3 层剑痕清零引爆「万剑归宗」齐射，子剑无限追猎余敌！',
+            tags: ['超凡形态', '穿透系', '母子剑群', '剑墙弹幕', '万剑归宗'],
+            coreTrait: '母剑穿刺召子剑群 + 全屏锁敌俯冲斩击 + 驻场剑墙 + 万剑归宗齐射',
+            bestSynergy: '穿透 + 连射 + 冰霜/增幅（冻结易伤下接万剑归宗瞬秒高血精英）',
+            tierHeadlines: [
+                '母剑穿刺召子剑 + 剑气斩',
+                '1.2s 青白剑气光墙驻场切割',
+                '3 剑痕引爆「万剑归宗」齐射',
+            ],
+            tierPlainDetails: [
+                '母剑每穿透 1 名敌人就在现场召唤联结子剑并挥出剑气斩，全屏子剑自动锁敌俯冲斩击并叠加剑痕（触发 0.6× 剑痕斩）。',
+                '母剑穿透轨线额外留下持续 1.2 秒的青白「剑气光墙」反复切割路径敌人，且母剑终结时会重置并唤醒全场子剑补刀。',
+                '目标叠满 3 层剑痕时自动清零并引爆「万剑归宗」高伤齐射，同时召出额外汇聚子剑持续追猎场上残余敌人。',
+            ],
+            setup: (game) => {
+                const w = game.enemyWidth, h = game.enemyHeight, top = game.combatGridTopY;
+                for (let r = 0; r < 4; r++) {
+                    game.enemies.push(new Enemy(2.5 * w + w / 2, top + r * h + h / 2, 56, 56, 550));
+                }
+                game.enemies.push(
+                    new Enemy(1.5 * w + w / 2, top + 1 * h + h / 2, 56, 56, 450),
+                    new Enemy(3.5 * w + w / 2, top + 2 * h + h / 2, 56, 56, 450),
+                );
+            },
+            loop: [
+                { type: 'log', text: '发射飞剑超凡弹：母剑贯穿召子剑群并留下剑气光墙' },
+                { type: 'spawn_projectile', config: { damage: 16, pierce: 6, _refine: { forms: { sword: { rank: 3 } } } }, vel: { x: 0.4, y: -16 } },
+                { type: 'wait', frames: 90 },
+                { type: 'log', text: '子剑群锁敌俯冲斩击，3 剑痕触发万剑归宗！' },
+                { type: 'wait', frames: 150 },
+                { type: 'reset' },
+            ],
+        },
+        cluster: {
+            title: '集束星雨 · 扇形裂变与陨星雨',
+            summary: '散射系专属超凡形态，把广面齐射升级成高命中爆裂星瀑。Ⅰ 阶首命中自动向后排扇形迸裂 2 枚高能子破片（绝不递归卡顿）；Ⅱ 阶散射与破片飞行自带温和「磁吸索敌」（偏角 ≤ ±12°），边缘弹不再放空；Ⅲ 阶发射 0.35 秒后自动向场上最密集敌列降下 3 道垂直「陨星雨」重击清列！',
+            tags: ['超凡形态', '散射系', '二段裂变', '磁吸索敌', '陨星砸列'],
+            coreTrait: '首击扇形裂变 + 飞行自动磁吸修正 + 锁定最密列降下 3 道陨星雨',
+            bestSynergy: '散射 + 火焰/闪电/剧毒（破片与陨星雨全面放大元素铺场效率）',
+            tierHeadlines: [
+                '首击向后排扇形裂变 2 破片',
+                '散射与破片飞行磁吸索敌',
+                '最密敌列降下 3 道垂直陨星雨',
+            ],
+            tierPlainDetails: [
+                '子弹首次命中敌人时，向敌人后排扇形迸裂出 2 枚高能子破片继续打击后排（带安全防递归保护，零卡顿）。',
+                '所有散射弹体与裂变子破片在飞行中自动触发温和磁吸微转向（最大偏角 ±12°），显著提高清场命中率。',
+                '发射后 0.35 秒自动扫描敌阵，向敌人最密集的一列天降 3 道垂直「陨星雨」造成爆发清列伤害。',
+            ],
+            setup: (game) => {
+                const w = game.enemyWidth, h = game.enemyHeight, top = game.combatGridTopY;
+                for (let r = 0; r < 3; r++) {
+                    for (let c = 1; c <= 3; c++) {
+                        game.enemies.push(new Enemy((c + 0.5) * w + w / 2, top + r * h + h / 2, 56, 56, 420));
+                    }
+                }
+            },
+            loop: [
+                { type: 'log', text: '发射集束星雨超凡弹：首击裂变破片 + 磁吸索敌' },
+                { type: 'spawn_projectile', config: { damage: 14, scatter: 4, _refine: { forms: { cluster: { rank: 3 } } } }, vel: { x: 0, y: -15 } },
+                { type: 'wait', frames: 80 },
+                { type: 'log', text: '发射 0.35s 后向最密敌列降下 3 道垂直陨星雨！' },
+                { type: 'wait', frames: 150 },
+                { type: 'reset' },
+            ],
+        },
+        solar: {
+            title: '熔核 · 焦土炎狱与破盾热浪',
+            summary: '四象升华·火之超凡形态，让火焰从单体升温质变为全场炎狱。Ⅰ 阶每次命中把敌格烧成持续 2 回合的「焦土格」，停留或新踩入的敌人持续吃火伤；Ⅱ 阶击杀过热（温度 ≥50°C）目标立刻引爆「十字火环」波及上下左右邻格；Ⅲ 阶火伤直接剥离 1 层护盾，并掀起全场「热浪波」清场！',
+            tags: ['超凡形态', '火焰系', '焦土灼烧', '过热十字爆', '破盾热浪'],
+            coreTrait: '命中留 2 回合焦土格 + 击杀过热十字爆 + 火伤剥盾并掀全场热浪',
+            bestSynergy: '火焰 + 剧毒（过热令毒每回合结算 2 次）/ 散射（一发铺满焦土格）',
+            tierHeadlines: [
+                '灼刻 2 回合焦土格持续灼伤',
+                '击杀过热目标引爆十字火环',
+                '火伤剥离 1 层护盾 + 全场热浪',
+            ],
+            tierPlainDetails: [
+                '火焰弹命中后在敌人所在格灼刻持续 2 回合的「焦土格」，只要敌军停留或下移踩入都会持续受到焦土灼烧伤害。',
+                '击杀处于过热状态（温度 ≥50°C）的目标时，瞬间以目标为中心引爆「十字邻格火环」，炸伤并点燃上下左右四格敌军。',
+                '火焰伤害可直接剥离目标 1 层护盾，并向全场释放炽热「热浪波」横扫所有残血与高防目标。',
+            ],
+            setup: (game) => {
+                const w = game.enemyWidth, h = game.enemyHeight, top = game.combatGridTopY;
+                const center = new Enemy(2.5 * w + w / 2, top + 1 * h + h / 2, 58, 58, 120, 400, 'normal', ['shield']);
+                center.temp = 80;
+                center.shieldCharges = 2;
+                game.enemies.push(center);
+                [[2.5, 0], [1.5, 1], [3.5, 1], [2.5, 2]].forEach(([c, r]) => {
+                    game.enemies.push(new Enemy(c * w + w / 2, top + r * h + h / 2, 56, 56, 360));
+                });
+            },
+            loop: [
+                { type: 'log', text: '发射熔核超凡弹：铺焦土格 + 剥盾 + 过热引爆十字火环' },
+                { type: 'spawn_projectile', config: { damage: 28, pyro: 8, _refine: { forms: { solar: { rank: 3 } } } }, vel: { x: 0, y: -15 } },
+                { type: 'wait', frames: 70 },
+                { type: 'spawn_projectile', config: { damage: 110, pyro: 8, _refine: { forms: { solar: { rank: 3 } } } }, vel: { x: 0, y: -15 } },
+                { type: 'wait', frames: 150 },
+                { type: 'reset' },
+            ],
+        },
+        permafrost: {
+            title: '冰棺 · 永冻冰柱与极寒斩杀',
+            summary: '四象升华·冰之超凡形态，最强控场防线杀器。Ⅰ 阶命中冰冷/冻结目标自动向周围邻格溅射低温霜寒，加速全场冻结易伤；Ⅱ 阶击杀冻结目标会在原地立起持续 1 回合的实体「冰棱柱路障」，真正卡死同列后排敌人无法下移；Ⅲ 阶开启「极寒斩杀」，血量 <15% 的冻结非 Boss 瞬间碎冰秒杀（对 Boss 额外 5% 碎冰重伤）！',
+            tags: ['超凡形态', '冰霜系', '霜寒溅射', '冰柱路障', '极寒斩杀'],
+            coreTrait: '冻伤溅射扩散 + 击杀立冰棱柱实体卡路 + 低血冻结直接斩杀',
+            bestSynergy: '冰霜 + 闪电（冻结拉满闪电链 100% 链跳）/ 穿透（纵列冻杀立冰柱）',
+            tierHeadlines: [
+                '命中冻冷目标向邻格溅射霜寒',
+                '击杀冻结怪立 1 回合冰棱柱卡路',
+                '极寒斩杀 <15% 冻结怪（Boss 5% 碎冰）',
+            ],
+            tierPlainDetails: [
+                '命中已降温或冻结的目标时，自动向周围邻格溅射低温霜寒，群体叠加冰霜易伤并快速连锁冻结。',
+                '击杀处于冻结状态的敌人后，在死亡格竖起持续 1 回合的剔透「冰棱柱路障」，硬性阻挡同列后排敌军下移推进。',
+                '对血量低于 15% 的冻结非 Boss 直接触发「极寒斩杀」一击碎冰秒杀；对冻结 Boss 追加 5% 最大生命碎冰重伤。',
+            ],
+            setup: (game) => {
+                const w = game.enemyWidth, h = game.enemyHeight, top = game.combatGridTopY;
+                const front = new Enemy(2.5 * w + w / 2, top + 2 * h + h / 2, 58, 58, 80, 500);
+                front.temp = -100;
+                const back = new Enemy(2.5 * w + w / 2, top + 1 * h + h / 2, 58, 58, 450);
+                const sideL = new Enemy(1.5 * w + w / 2, top + 2 * h + h / 2, 56, 56, 400);
+                const sideR = new Enemy(3.5 * w + w / 2, top + 2 * h + h / 2, 56, 56, 400);
+                game.enemies.push(front, back, sideL, sideR);
+            },
+            loop: [
+                { type: 'log', text: '发射冰棺超凡弹：击杀冻结前排触发霜寒溅射 + 立冰柱路障' },
+                { type: 'spawn_projectile', config: { damage: 95, cryo: 8, _refine: { forms: { permafrost: { rank: 3 } } } }, vel: { x: 0, y: -15 } },
+                { type: 'wait', frames: 90 },
+                { type: 'log', text: '冰棱柱路障卡住后排推进，低血冻结触发极寒斩杀！' },
+                { type: 'wait', frames: 140 },
+                { type: 'reset' },
+            ],
+        },
+        tesla: {
+            title: '磁暴 · 引雷针与高压电网',
+            summary: '四象升华·雷之超凡形态，专克高血精英与护盾阵。Ⅰ 阶自动为场上血量最高的敌人插上持续 2 回合的「引雷针」，后续全队任何攻击命中他敌都会向引雷针导引连锁电弧（每发限 3 次）；Ⅱ 阶双引雷针之间自动结成「高压电网线」持续电击穿线敌人；Ⅲ 阶磁暴电弧直接剥离 1 层护盾！',
+            tags: ['超凡形态', '闪电系', '引雷针导弧', '高压电网', '电弧破盾'],
+            coreTrait: '高血挂引雷针全队导弧 + 双针结高压电网 + 电弧直接剥护盾',
+            bestSynergy: '闪电 + 冰霜（冻结目标感电链跳率飙至 100%）/ 弹射（高频触发导弧）',
+            tierHeadlines: [
+                '高血目标挂 2 回合引雷针导弧',
+                '双引雷针结成高压电网电击穿线敌',
+                '磁暴电弧命中直接剥离 1 层护盾',
+            ],
+            tierPlainDetails: [
+                '自动为场上血量最高的敌人挂上 2 回合「引雷针」标记；之后任何弹药击中其他敌人，都会向引雷针导引高能电弧（每发限 3 次）。',
+                '当战场同时存在 2 名以上携带引雷针的敌人时，两针之间结成「高压电网线」，电击穿越或位于连线上的所有敌军。',
+                '磁暴触发的电弧具备破盾特效，击中带护盾敌人可直接剥离 1 层护盾，瞬间瓦解厚盾精英与首领防线。',
+            ],
+            setup: (game) => {
+                const w = game.enemyWidth, h = game.enemyHeight, top = game.combatGridTopY;
+                const rodA = new Enemy(1.5 * w + w / 2, top + 1 * h + h / 2, 58, 58, 900, 900, 'elite', ['shield']);
+                rodA.shieldCharges = 2;
+                const mid = new Enemy(2.5 * w + w / 2, top + 1 * h + h / 2, 56, 56, 450);
+                const rodB = new Enemy(3.5 * w + w / 2, top + 1 * h + h / 2, 58, 58, 850, 850);
+                rodA.temp = -40;
+                rodB.temp = -40;
+                game.enemies.push(rodA, mid, rodB);
+            },
+            loop: [
+                { type: 'log', text: '发射磁暴超凡弹：挂引雷针 → 双针结高压电网 → 电弧破盾' },
+                { type: 'spawn_projectile', config: { damage: 18, lightning: 8, bounce: 4, _refine: { forms: { tesla: { rank: 3 } } } }, vel: { x: -2.2, y: -15 } },
+                { type: 'wait', frames: 90 },
+                { type: 'spawn_projectile', config: { damage: 18, lightning: 8, bounce: 4, _refine: { forms: { tesla: { rank: 3 } } } }, vel: { x: 2.2, y: -15 } },
+                { type: 'wait', frames: 150 },
+                { type: 'reset' },
+            ],
+        },
+        plague: {
+            title: '瘟疫 · 蚀骨传毒与毒囊爆裂',
+            summary: '四象升华·毒之超凡形态，越打越致命的病毒滚雪球体系。Ⅰ 阶击杀中毒敌人时把 100% 剩余毒层无损传染给上下左右十字邻格（叠层永不浪费）；Ⅱ 阶敌人行动时提前额外结算一次毒伤并直接蚀穿 1 层护盾/护甲；Ⅲ 阶引爆全场所有中毒敌人身上的「毒囊」，按软上限瞬间收割全屏！',
+            tags: ['超凡形态', '剧毒系', '100%传毒', '提前跳毒蚀盾', '全场爆囊'],
+            coreTrait: '死亡 100% 毒层十字传染 + 行动提前跳毒蚀盾 + 全场毒囊爆发引爆',
+            bestSynergy: '剧毒 + 火焰（过热令毒每回合结算 2 次）/ 疾风（安全聚怪拉满十字传毒）',
+            tierHeadlines: [
+                '击杀 100% 剩余毒层十字传染',
+                '敌军行动提前跳毒 + 蚀穿 1 层盾/甲',
+                '引爆全场毒囊结算爆发毒伤',
+            ],
+            tierPlainDetails: [
+                '击杀携带毒素的目标时，将其身上 100% 的剩余毒层完整传染给上下左右十字邻格的所有敌军，高额毒层滚雪球扩散。',
+                '敌军回合行动时额外提前触发一次毒伤结算，并且无视减伤直接蚀穿 1 层护盾或护甲，专治铁桶阵。',
+                '触发终阶「全场毒囊引爆」，一次性引燃战场上所有敌人的累积毒层，按软上限瞬间造成毁灭性范围毒爆。',
+            ],
+            setup: (game) => {
+                const w = game.enemyWidth, h = game.enemyHeight, top = game.combatGridTopY;
+                const center = new Enemy(2.5 * w + w / 2, top + 1 * h + h / 2, 58, 58, 70, 400);
+                center.venomStacks = 14;
+                game.enemies.push(center);
+                [[2.5, 0], [1.5, 1], [3.5, 1], [2.5, 2]].forEach(([c, r]) => {
+                    const n = new Enemy(c * w + w / 2, top + r * h + h / 2, 56, 56, 420);
+                    n.venomStacks = 4;
+                    game.enemies.push(n);
+                });
+            },
+            loop: [
+                { type: 'log', text: '发射瘟疫超凡弹：击杀高毒目标 100% 毒层十字传染 + 引爆毒囊' },
+                { type: 'spawn_projectile', config: { damage: 85, venom: 8, _refine: { forms: { plague: { rank: 3 } } } }, vel: { x: 0, y: -15 } },
+                { type: 'wait', frames: 100 },
+                { type: 'log', text: '中毒敌军行动前额外跳毒并蚀穿 1 层护盾！' },
+                { type: 'wait', frames: 130 },
+                { type: 'reset' },
+            ],
+        },
+        prism: {
+            title: '棱镜反应核 · 强制反应与全谱折射',
+            summary: '多元素混修流派专属超凡核（仅统计火/冰/雷/毒 ≥2 种元素，绝不消耗散射！）。Ⅰ 阶同帧强制引爆弹内多种元素的反应加成（热震 / 超导 / 燃爆 / 电蚀），杂色弹不再分散刮痧；Ⅱ 阶命中 Boss 时自动按首领当前破绽谱补齐 +1 层破绽属性；Ⅲ 阶向至多 2 名邻近敌军折射「全光谱光束」同步扩散元素！',
+            tags: ['超凡形态', '多元素混修', '强制反应', '自动补破绽', '全谱折射'],
+            coreTrait: '同帧强触元素反应 + 命中 Boss 自动补破绽 + 双折射全光谱扩散',
+            bestSynergy: '火+冰 / 冰+雷 / 火+毒 等任意 ≥2 元素混修 + 激光/穿透/七彩棱镜珠',
+            tierHeadlines: [
+                '同帧强制触发多元素组合反应',
+                '命中 Boss 自动补齐 +1 层破绽属性',
+                '向至多 2 名邻敌折射全光谱光束',
+            ],
+            tierPlainDetails: [
+                '子弹内只要混有 ≥2 种元素（火/冰/雷/毒），命中瞬间同帧强制触发热震、超导、燃爆或电蚀等组合反应加成，且绝不吃散射。',
+                '命中任意首领（Boss）时，自动读取 Boss 当前破绽谱并为其补齐 +1 层破绽属性，大幅提速破绽击破与充能。',
+                '命中后向至多 2 名邻近敌军折射「全光谱光束」，同步扩散弹内所有元素状态与反应伤害。',
+            ],
+            setup: (game) => {
+                const w = game.enemyWidth, h = game.enemyHeight, top = game.combatGridTopY;
+                game.enemies.push(
+                    new Enemy(2.5 * w + w / 2, top + 1 * h + h / 2, 60, 60, 750),
+                    new Enemy(1.5 * w + w / 2, top + 1 * h + h / 2, 56, 56, 480),
+                    new Enemy(3.5 * w + w / 2, top + 1 * h + h / 2, 56, 56, 480),
+                );
+            },
+            loop: [
+                { type: 'log', text: '发射棱镜反应核超凡弹：同帧强触多元素反应 + 全谱折射' },
+                { type: 'spawn_projectile', config: { damage: 16, pyro: 4, cryo: 4, lightning: 3, _refine: { forms: { prism: { rank: 3 } } } }, vel: { x: 0, y: -15 } },
+                { type: 'wait', frames: 90 },
+                { type: 'log', text: '对 Boss 自动补破绽，向邻近 2 名敌军折射全光谱光束！' },
+                { type: 'wait', frames: 140 },
+                { type: 'reset' },
+            ],
+        },
+    };
+
+    const refinedEntries = (REFINEMENT_RECIPE_LIST || []).map((def) => {
+        const key = def.formKey;
+        const guide = FORM_PLAIN_GUIDE[key] || {};
+        const t1 = def.tiers?.[1] || {};
+        const t2 = def.tiers?.[2] || {};
+        const t3 = def.tiers?.[3] || {};
+        const tiers = [t1, t2, t3].map((t, idx) => ({
+            rank: idx + 1,
+            roman: ROMAN_RANKS[idx + 1] || String(idx + 1),
+            minReq: t.minReq,
+            fullReq: t.fullReq,
+            cost: t.cost,
+            floor: t.floor ?? def.floor ?? 1,
+            reqText: `${def.sourceLabel} ≥${t.minReq} 层起（${t.fullReq} 层 100%）· 耗 ${t.cost} 层`,
+            headline: guide.tierHeadlines?.[idx] || `${def.name}${ROMAN_RANKS[idx + 1]}`,
+            detail: guide.tierPlainDetails?.[idx] || t.effect || def.gainSummary,
+            rawEffect: t.effect || '',
+        }));
+
+        const thresholdBanner = `${def.sourceLabel} ≥ ${t1.minReq} / ${t2.minReq} / ${t3.minReq} 层即可在熔炉/弹药库「超凡淬火」中觉醒 Ⅰ / Ⅱ / Ⅲ 阶（${t1.fullReq} / ${t2.fullReq} / ${t3.fullReq} 层达 100% 必成）`;
+        const costLine = `${def.costSummary} · 起点成功率 ${basePct}%，淬火微裂仅损 1 层且永久垫刀 +${pityPct}% 并返 ${refundFrag} 碎片（单局上限 ${maxRun} 次）`;
+        const contractNote = '不锁连射（保留全部连发数） · 换弹至多降 1 阶传承（Ⅲ→Ⅱ / Ⅱ→Ⅱ / Ⅰ→Ⅰ） · R3 首炼券免费 100% 觉醒 Ⅰ 阶';
+
+        const plainContent = `${guide.summary || def.desc} 【门槛】${def.requireSummary}；${def.costSummary}。`
+            + ` Ⅰ阶：${tiers[0].detail} Ⅱ阶：${tiers[1].detail} Ⅲ阶：${tiers[2].detail}`;
+
+        return {
+            id: `truth_transcendent_${key}`,
+            categoryId: 'transcendent',
+            subGroup: 'refined_form',
+            formKey: key,
+            title: guide.title || `${def.name} · ${def.shortName}`,
+            shortTitle: def.name,
+            icon: def.icon,
+            kitIconId: `refine:${key}`,
+            accentColor: def.color,
+            tags: guide.tags || ['超凡形态', `${def.sourceLabel}系`, '不锁连射'],
+            content: plainContent,
+            previewRecipe: buildTranscendentPreviewRecipe(key, 3),
+            buildPreviewRecipe: (rk) => buildTranscendentPreviewRecipe(key, rk),
+            transcendentCard: {
+                kind: 'refined_form',
+                formKey: key,
+                accentColor: def.color,
+                thresholdTitle: `🔥 淬火门槛（${def.sourceLabel}系）`,
+                thresholdBanner,
+                costLine,
+                tiers,
+                coreTrait: guide.coreTrait || def.gainSummary,
+                bestSynergy: guide.bestSynergy || `${def.sourceLabel} + 连射/多元素联动`,
+                contractNote,
+            },
+            setup: guide.setup,
+            loop: guide.loop || [
+                { type: 'log', text: `${def.name}：${def.gainSummary}` },
+                { type: 'wait', frames: 120 },
+                { type: 'reset' },
+            ],
+        };
+    });
+
+    // ── 子组 2：七大特殊 / 传奇弹珠全图鉴（动态同步 MARBLE_DEFAULT_PROFILE_BY_TYPE 与 RELIC_DB） ──
+    const SPECIAL_MARBLE_SPECS = [
+        {
+            key: 'laser',
+            title: '激光弹珠 · 瞬时折射光束',
+            shortTitle: '激光弹珠',
+            icon: '🔦',
+            accentColor: '#38bdf8',
+            tags: ['传奇弹珠', '瞬时贯通', '护盾反射', '持续照射'],
+            summary: '发射零飞行延迟的瞬时高能激光束，直接贯穿整条路径上的所有敌人！连射层数会自动合并为单道持续高频照射光束，且命中护盾或高弹性层数时会触发连锁光束折射（单发上限 14 次折射），绝不惧怕地形遮挡。',
+            obtain: `① 拾取传奇遗物 ${relicNameByMarble('laser', '「聚焦透镜」')} 解锁入分馏仪 40 球池；② 第 6 回合起研磨钉盘底部「窄奖励分栏」可随机直接爆出激光胚珠；③ 倍率熔炉把激光副弹合入高元素主弹可继承激光光束特性！`,
+            synergy: '激光 + 棱镜反应核 / 冰霜+闪电（瞬时全线触发多元素反应与护盾反射）+ 弹性（拉高光束折射概率至 80%）',
+            innateDesc: '自带 1–5 层「激光」强度（普通1 / 稀有2 / 史诗3 / 传说4 / 超凡奇迹5层），直接计入配方编译，默认传奇品阶起步即自带 4 层高能激光！',
+            coreTrait: '瞬时直线贯通 + 连射合并持续高频照射 + 护盾/高弹射触发连锁折射',
+            setup: (game) => {
+                const w = game.enemyWidth, h = game.enemyHeight, top = game.combatGridTopY;
+                for (let r = 0; r < 3; r++) {
+                    game.enemies.push(new Enemy(2.5 * w + w / 2, top + r * h + h / 2, 58, 58, 420));
+                    if (r === 1) {
+                        const s = new Enemy(1.5 * w + w / 2, top + r * h + h / 2, 56, 56, 360, 360, 'normal', ['shield']);
+                        s.shieldCharges = 2;
+                        game.enemies.push(s);
+                    }
+                }
+            },
+            loop: [
+                { type: 'log', text: '发射传奇激光弹：瞬时贯通整列并折射弹跳！' },
+                { type: 'spawn_projectile', config: { damage: 32, laser: 4, isLaser: true, bounce: 4 }, vel: { x: 0.2, y: -16 } },
+                { type: 'wait', frames: 140 },
+                { type: 'reset' },
+            ],
+        },
+        {
+            key: 'explosive',
+            title: '爆破弹珠 · 高压熔岩轰爆',
+            shortTitle: '爆破弹珠',
+            icon: '🧨',
+            accentColor: '#f97316',
+            tags: ['史诗弹珠', '范围轰炸', '清群利器', '自带增伤'],
+            summary: '球体内封存高压熔岩裂核，接触首名敌人瞬间引爆大范围冲击波，把原本单体撞击变成整排群体轰炸！自带爆破标记与额外增伤层数，清剿密集分身怪群与杂兵波次效率极高。',
+            obtain: `① 拾取遗物 ${relicNameByMarble('explosive', '「高爆火药」')} 解锁入分馏仪池；② 第 4 回合起钉盘底部「窄奖励分栏」高权重产出爆破胚珠；③ 倍率熔炉合入散射/熔核主弹实现全屏炮火覆盖。`,
+            synergy: '爆破 + 集束星雨（破片落地连环炸）/ 熔核（高温焦土叠加爆破清群）/ 穿透（穿一排炸一排）',
+            innateDesc: '自带 1–5 层品阶强度：首层点亮「爆破」核心特性，第 2–5 层全部转为实打实的「伤害增幅」层数（默认史诗 3 层 = 爆破 + 2 层增幅）！',
+            coreTrait: '命中即刻触发大范围高压轰爆，高品阶附带额外基础增幅层数',
+            setup: (game) => {
+                const w = game.enemyWidth, top = game.combatGridTopY;
+                const y = top + 1 * game.enemyHeight + game.enemyHeight / 2;
+                for (let c = 0; c < 5; c++) {
+                    game.enemies.push(new Enemy((c + 0.5) * w + w / 2, y, 54, 54, 180));
+                }
+            },
+            loop: [
+                { type: 'log', text: '发射爆破弹珠：命中瞬间引爆整排范围冲击波！' },
+                { type: 'spawn_projectile', config: { damage: 34, explosive: 3, pyro: 2 }, vel: { x: 0, y: -15 } },
+                { type: 'wait', frames: 130 },
+                { type: 'reset' },
+            ],
+        },
+        {
+            key: 'rainbow',
+            title: '七彩棱镜弹珠 · 虹彩分裂全谱',
+            shortTitle: '七彩棱镜',
+            icon: '🌈',
+            accentColor: '#fde68a',
+            tags: ['传奇弹珠', '研磨分裂', '多元素自带', '棱镜核最佳胚'],
+            summary: '研磨与构筑双料神器！在钉盘研磨撞击属性钉时会触发「虹彩分裂」，化作多枚彩虹碎片同时狂吃全盘属性；同时自身自带「火→冰→雷→弹→穿」全谱属性层数，是淬炼「🌈 棱镜反应核」最快成型的顶级胚珠！',
+            obtain: `① 拾取传奇遗物 ${relicNameByMarble('rainbow', '「七彩棱镜」')} 立即解锁入分馏仪 40 球池；② 奇迹金珠（2.5% 出货）亦可直接跃迁为 5 层超凡品阶；③ 在倍率熔炉作为副弹可一次性注入多种元素！`,
+            synergy: '七彩棱镜 + 棱镜反应核（一步凑齐 ≥2 种元素直达满额 100% 淬火）/ 连射槽（一次研磨多元素齐飞）',
+            innateDesc: '自带 1–5 层按「火 → 冰 → 雷 → 弹射 → 穿透」顺序依次叠加（默认传奇 4 层 = 1火+1冰+1雷+1弹射；5 层超凡全谱齐备）！',
+            coreTrait: '研磨期虹彩分裂狂扫钉盘 + 天然多元素自带，一键直通棱镜反应核',
+            setup: (game) => {
+                const w = game.enemyWidth, h = game.enemyHeight, top = game.combatGridTopY;
+                for (let c = 1; c <= 3; c++) {
+                    game.enemies.push(new Enemy((c + 0.5) * w + w / 2, top + 1 * h + h / 2, 56, 56, 480));
+                }
+            },
+            loop: [
+                { type: 'log', text: '发射七彩棱镜弹：天然融合火/冰/雷/弹，触发全谱元素反应！' },
+                { type: 'spawn_projectile', config: { damage: 16, pyro: 3, cryo: 3, lightning: 3, bounce: 3, rainbow: true }, vel: { x: 1.5, y: -15 } },
+                { type: 'wait', frames: 150 },
+                { type: 'reset' },
+            ],
+        },
+        {
+            key: 'matryoshka',
+            title: '套娃弹珠 · 嵌套连环出弹',
+            shortTitle: '套娃弹珠',
+            icon: '🪆',
+            accentColor: '#d946ef',
+            tags: ['传奇弹珠', '亡语分裂', '二段弹匣', '自带弹伤响'],
+            summary: '母弹在战场消耗完弹跳/穿透销毁的瞬间，会立刻原地分裂放出内嵌的「下一颗子子弹」（完整继承第二颗子弹的伤害与全部元素/散射特效）！等于把一发炮弹变成两段接力打击，极大拉长输出时间窗口。',
+            obtain: `① 拾取传奇遗物 ${relicNameByMarble('matryoshka', '「俄罗斯套娃」')} 解锁入分馏仪池；② 在工坊研磨或倍率熔炉中为母弹装配高爆发子载荷，打造「先清前排→再爆后排」双段连招！`,
+            synergy: '套娃 + 散射/熔核/超载（外层穿进敌阵后，内层在怪堆正中央原地炸开散射火球！）',
+            innateDesc: '除嵌套分裂特质外，自带 1–5 层「弹射 / 增幅 / 弹射 / 增幅 / 回响」组合（默认传奇 4 层 = 2弹射 + 2增幅；5 层超凡再加 1 回响）！',
+            coreTrait: '母弹销毁原地弹出完整二段子子弹，把前排推进变成腹地爆破',
+            setup: (game) => {
+                const w = game.enemyWidth, h = game.enemyHeight, top = game.combatGridTopY;
+                game.enemies.push(new Enemy(2.5 * w + w / 2, top + 0 * h + h / 2, 58, 58, 900));
+                for (let c = 1; c <= 3; c++) {
+                    game.enemies.push(new Enemy((c + 0.5) * w + w / 2, top + 2 * h + h / 2, 56, 56, 360));
+                }
+            },
+            loop: [
+                { type: 'log', text: '发射套娃弹：母弹耗尽后原地弹出火散射内嵌子子弹！' },
+                { type: 'spawn_projectile', config: { damage: 12, scatter: 2, bounce: 2, isMatryoshka: true, nestedPayload: { damage: 14, scatter: 4, pyro: 6 } }, vel: { x: 0, y: -15 } },
+                { type: 'wait', frames: 190 },
+                { type: 'reset' },
+            ],
+        },
+        {
+            key: 'resonance',
+            title: '共鸣弹珠 · 双倍蓄能连射引擎',
+            shortTitle: '共鸣弹珠',
+            icon: '🔔',
+            accentColor: '#fbbf24',
+            tags: ['史诗弹珠', '高速连射', '双倍蓄能珠', '自带响伤'],
+            summary: '钉盘研磨阶段的超级连射发动机！每次撞击钉子时都有高概率额外迸出 1–2 颗次级共鸣能量微粒回流蓄能，飞速冲破连射阈值、叠出恐怖的多连发炮弹；同时自带回响与增幅层数，让每发连射都厚重有力。',
+            obtain: `① 拾取遗物 ${relicNameByMarble('resonance', '「群星闪烁」')} 解锁入分馏仪池；② 在钉盘搭配密集钉板模块或连射槽，单颗共鸣珠就能刷出 ×3~×5 连发神弹！`,
+            synergy: '共鸣 + 疾风/飞剑超凡（超凡完全不锁连射！多连发疾风与飞剑瞬间铺满全屏风阵和万剑）',
+            innateDesc: '自带 1–5 层「回响 / 增幅」交替叠加（默认史诗 3 层 = 2回响 + 1增幅；5 层超凡达 3回响 + 2增幅）！',
+            coreTrait: '研磨碰钉额外迸发双倍蓄能微粒，全游最快叠出高连射弹药',
+            setup: (game) => {
+                const w = game.enemyWidth, h = game.enemyHeight, top = game.combatGridTopY;
+                for (let c = 1; c <= 3; c++) {
+                    game.enemies.push(new Enemy((c + 0.5) * w + w / 2, top + 1 * h + h / 2, 56, 56, 550));
+                }
+            },
+            loop: [
+                { type: 'log', text: '发射共鸣连射弹：高频连发 + 回响镜像双倍压制！' },
+                { type: 'spawn_projectile', config: { damage: 14, echo: 2, bounce: 4 }, vel: { x: -2, y: -15 } },
+                { type: 'wait', frames: 18 },
+                { type: 'spawn_projectile', config: { damage: 14, echo: 2, bounce: 4 }, vel: { x: 0, y: -15 } },
+                { type: 'wait', frames: 18 },
+                { type: 'spawn_projectile', config: { damage: 14, echo: 2, bounce: 4 }, vel: { x: 2, y: -15 } },
+                { type: 'wait', frames: 160 },
+                { type: 'reset' },
+            ],
+        },
+        {
+            key: 'overcharge',
+            title: '超载弹珠 · 弹穿蓄能终结爆',
+            shortTitle: '超载弹珠',
+            icon: '⚡',
+            accentColor: '#60a5fa',
+            tags: ['史诗弹珠', '飞行蓄能', '销毁核爆', '弹穿联动'],
+            summary: '越弹越穿越狂暴的蓄能核弹！发射前会将弹跳/穿透减半作为蓄能代价，但飞行中每次弹跳 +1 充能、每次穿透 +3 充能；子弹销毁瞬间引爆巨型电浆冲击波（伤害 = 充能 × 超载层数 × 基础伤 × 0.3，半径随充能暴涨）！',
+            obtain: `① 第 5 回合起钉盘底部「窄奖励分栏」专属产出超载胚珠；② 研磨收集超载属性钉或通过倍率熔炉合入高穿透/高弹射主弹，一发终结整屏怪群！`,
+            synergy: '超载 + 穿透（每次穿透 +3 充能，叠能最快！）+ 飞剑/疾风超凡（高机动高命中攒爆表充能）',
+            innateDesc: '自带 1–5 层「超载」层数直接计入爆炸倍率公式（默认史诗 3 层起步，5 层超凡直接放大核爆系数至 1.5× 基础伤/每点充能）！',
+            coreTrait: '飞行弹跳(+1)/穿透(+3)狂攒充能，销毁瞬间引爆超大半径电浆核爆',
+            setup: (game) => {
+                const w = game.enemyWidth, h = game.enemyHeight, top = game.combatGridTopY;
+                for (let r = 0; r < 3; r++) {
+                    for (let c = 1; c <= 3; c++) {
+                        game.enemies.push(new Enemy((c + 0.5) * w + w / 2, top + r * h + h / 2, 54, 54, 340));
+                    }
+                }
+            },
+            loop: [
+                { type: 'log', text: '发射超载弹：弹跳(+1)与穿透(+3)疯狂积攒充能...' },
+                { type: 'spawn_projectile', config: { damage: 14, overcharge: 4, bounce: 4, pierce: 3 }, vel: { x: 2.4, y: -15 } },
+                { type: 'wait', frames: 180 },
+                { type: 'reset' },
+            ],
+        },
+        {
+            key: 'echo',
+            title: '回响弹珠 · 虚影钉盘与镜像弹',
+            shortTitle: '回响弹珠',
+            icon: '🔁',
+            accentColor: '#cbd5e1',
+            tags: ['史诗弹珠', '双阶段特效', '虚影分身', '镜像弹幕'],
+            summary: '研磨与战斗双阶段发力的分身魔术珠！研磨期撞击属性钉有概率原地分裂出双球并生成持续 1 秒的「虚影钉子」多刷一轮属性；战斗期每次弹跳按「25% + 回响层数×5%」向反方向镜像吐出继承 50% 属性的回响子弹！',
+            obtain: `① 拾取遗物 ${relicNameByMarble('echo', '「回响潮涌」')} 解锁入分馏仪池；② 在钉盘收集回响属性钉或在倍率熔炉中与高弹性/疾风主弹合炼，轻松打出漫天镜像弹海！`,
+            synergy: '回响 + 疾风超凡（镜像弹也能弹跳铺场）/ 磁暴（高频镜像弹疯狂触发引雷针导弧）',
+            innateDesc: '自带 1–5 层「回响」层数（默认史诗 3 层起步 = 战斗单次弹跳 40% 镜像分裂率；5 层超凡高达 50% 镜像分裂率）！',
+            coreTrait: '研磨生虚影钉+分球刷属性，战斗每次弹跳按概率反方向镜像吐出子弹',
+            setup: (game) => {
+                const w = game.enemyWidth, h = game.enemyHeight, top = game.combatGridTopY;
+                game.enemies.push(
+                    new Enemy(2.5 * w + w / 2, top + 1 * h + h / 2, 58, 58, 800),
+                    new Enemy(1.5 * w + w / 2, top + 2 * h + h / 2, 56, 56, 520),
+                    new Enemy(3.5 * w + w / 2, top + 2 * h + h / 2, 56, 56, 520),
+                );
+            },
+            loop: [
+                { type: 'log', text: '发射回响弹：弹跳触发反向镜像分裂，弹幕指数扩张！' },
+                { type: 'spawn_projectile', config: { damage: 14, echo: 4, bounce: 6 }, vel: { x: 3.8, y: -15 } },
+                { type: 'wait', frames: 190 },
+                { type: 'reset' },
+            ],
+        },
+    ];
+
+    const specialMarbleEntries = SPECIAL_MARBLE_SPECS.map((spec) => {
+        const profile = MARBLE_DEFAULT_PROFILE_BY_TYPE[spec.key] || { rarity: 'epic', innateStacks: 3 };
+        const tierSpec = MARBLE_TIER_SPEC[profile.rarity] || MARBLE_TIER_SPEC.epic;
+        const defaultStacks = resolveMarbleInnateStacks(spec.key);
+        const collectedPreview = getMarbleInnateCollected(spec.key, defaultStacks);
+        const tiers = [
+            {
+                rank: 1,
+                roman: '1–5层',
+                reqText: `默认 ${tierSpec.label}（${defaultStacks} 层起步）`,
+                headline: '自带 1–5 层对应属性规则',
+                detail: `${spec.innateDesc}（全站通用品阶：普通1层 / 稀有2层 / 史诗3层 / 传说4层 / 超凡奇迹5层，直接写入初始编译层数，当前默认编译 ${collectedPreview.length || defaultStacks} 项）。`,
+            },
+            {
+                rank: 2,
+                roman: '获取',
+                reqText: '分馏仪 / 遗物 / 熔炉',
+                headline: '如何获得此特殊弹珠',
+                detail: spec.obtain,
+            },
+            {
+                rank: 3,
+                roman: '连招',
+                reqText: '构筑搭配',
+                headline: '核心连招与超凡协同',
+                detail: spec.synergy,
+            },
+        ];
+
+        const plainContent = `${spec.summary} 【自带 1–5 层规则】${spec.innateDesc} 【获取方式】${spec.obtain} 【核心搭配】${spec.synergy}`;
+
+        return {
+            id: `truth_transcendent_${spec.key}`,
+            categoryId: 'transcendent',
+            subGroup: 'special_marble',
+            marbleKey: spec.key,
+            title: spec.title,
+            shortTitle: spec.shortTitle,
+            icon: spec.icon,
+            kitIconId: `attr:${spec.key}`,
+            accentColor: spec.accentColor,
+            tags: spec.tags,
+            content: plainContent,
+            previewRecipe: buildTranscendentPreviewRecipe(spec.key, defaultStacks),
+            buildPreviewRecipe: (st) => buildTranscendentPreviewRecipe(spec.key, st),
+            transcendentCard: {
+                kind: 'special_marble',
+                marbleKey: spec.key,
+                accentColor: spec.accentColor,
+                defaultStacks,
+                defaultTierLabel: tierSpec.label,
+                thresholdTitle: `💎 特殊/传奇弹珠（默认 ${tierSpec.label} · 自带 ${defaultStacks} 层）`,
+                thresholdBanner: spec.innateDesc,
+                costLine: '5 档金属品阶自带层数：普通 1 层 · 稀有 2 层 · 史诗 3 层 · 传说 4 层 · 超凡/奇迹 5 层（零浪费全部计入成品配方）',
+                tiers,
+                coreTrait: spec.coreTrait,
+                bestSynergy: spec.synergy,
+                contractNote: '可在倍率熔炉作为副弹多珠投料继承特性，也可作为主弹叠层继续淬火觉醒 8 大超凡形态！',
+            },
+            setup: spec.setup,
+            loop: spec.loop,
+        };
+    });
+
+    return [...refinedEntries, ...specialMarbleEntries];
+}
+
+const TRUTH_BOOK_TRANSCENDENT_ENTRIES = buildTranscendentCodexEntries();
 
 // [技能图鉴] 由 SKILL_DB 动态生成主动技能图鉴条目（与 core 条目同构：纯说明 + 日志循环演示）
 const SKILL_SOURCE_LABEL = { base: '基础', runeword: '词条', relic: '遗物', shop: '商店' };
@@ -626,7 +1812,7 @@ const TRUTH_BOOK_BOSS_ENTRIES = [
         icon: '❄️',
         tags: ['霜缝', '减伤提示', '破绽: 冰霜/穿透'],
         trainingScenarioId: 'boss_glacies',
-        content: '格拉西斯会在战斗场内缝合霜缝，给周围敌人短暂减伤、回血与护盾。被缝目标现在会有冰蓝缝线、外框与“减伤”状态提示，玩家能直接看到霜缝收益来源。冰霜会切断霜缝并冻结下一次机制 tick，穿透会切断霜缝并在本次命中获得额外伤害。试炼场入口：boss_glacies。',
+        content: '格拉西斯会在战斗场内缝合霜缝，给周围敌人短暂减伤、回血与护盾。被缝目标现在会有冰蓝缝线、外框与“减伤”状态提示，玩家能直接看到霜缝收益来源。冰霜会切断霜缝并冻结下一次机制触发，穿透会切断霜缝并在本次命中获得额外伤害。试炼场入口：boss_glacies。',
         setup: (game) => setupTruthBookBossDemo(game, 'glacies', false),
         loop: [
             { type: 'log', text: '霜缝：目标获得减伤与护盾' },
@@ -784,12 +1970,12 @@ const TRUTH_BOOK_CORE_ENTRIES = [
         categoryId: 'core',
         title: '子弹替换',
         icon: '🔁',
-        tags: ['充能子弹', 'New Grind', 'Charged'],
+        tags: ['充能弹药', '新研磨', '旧弹保留'],
         content: '在弹珠商店花碎片抽弹珠，或在研磨台加工现有的一槽。研磨结束可以试射，再把想保留的新弹和旧弹装进三个槽。留下的配方会用于后续回合，直到你再次换装。',
         loop: [
-            { type: 'log', text: '上一轮弹药进入 Charged 队列' },
+            { type: 'log', text: '上一轮弹药进入旧弹保留队列' },
             { type: 'wait', frames: 90 },
-            { type: 'log', text: '确认选择后合并为 ammoQueue' },
+            { type: 'log', text: '确认选择后合并装入出战弹匣' },
             { type: 'wait', frames: 120 },
             { type: 'reset' }
         ]
@@ -815,7 +2001,7 @@ const TRUTH_BOOK_CORE_ENTRIES = [
         title: '智能符文掉落',
         icon: '🧭',
         tags: ['流派导向', '同属性加权', '首领主题权重'],
-        content: '符文掉落会读取最近 5 回合伤害构成，形成玩家当前套路向量。近期某属性伤害占比越高，同属性符文权重越高；首领还会注入独立主题权重。最终权重 = 基础掉落权重 + 同属性伤害占比 × 3.0 + 首领主题额外权重。runeBearer 与 adaptiveRune 敌人可以覆写掉落池：前者必掉通用智能符文，后者按最近承受属性定向掉落。',
+        content: '符文掉落会读取最近 5 回合伤害构成，形成玩家当前套路向量。近期某属性伤害占比越高，同属性符文权重越高；首领还会注入独立主题权重。最终权重 = 基础掉落权重 + 同属性伤害占比 × 3.0 + 首领主题额外权重。通用符文使者与自适应符文敌人可以覆写掉落池：前者必掉通用智能符文，后者按最近承受属性定向掉落。',
         loop: [
             { type: 'log', text: '读取最近 5 回合伤害构成' },
             { type: 'wait', frames: 90 },
@@ -864,7 +2050,8 @@ const TRUTH_BOOK_CORE_ENTRIES = [
         title: '八大超凡概率淬火',
         icon: '✨',
         tags: ['风法阵聚怪', '飞剑母子剑', '垫刀+15%', 'R3首炼券'],
-        content: '当任意弹药单项弹道/元素层数达到超凡门槛时，自动解锁超凡淬火页签（未首次觉醒前以「？？？ 形态」隐藏真名）：\n• 疾风超凡（弹射 3/6/9 起）：生成「风法阵」持续风压并按安全网格有序聚怪，绝不锁连射。\n• 飞剑超凡（穿透 3/6/9 起）：升级为「母子剑」体系，母剑穿透敌阵即派生追踪子剑并可凝结剑墙连斩。\n• 其余六大超凡：星雨（散射 3/6 起，集束流星雨）、熔核（火焰 4/8/12 起）、冰棺（冰霜 4/8/12 起，冰柱路障）、磁暴（闪电 4/8/12 起）、瘟疫（剧毒 4/8/12 起）、棱镜（多元素总和 6 起）。\n• 概率与保护：起步 10% 至满额 100%；微裂仅轻损 1 层、下次成功率永久 +15% 并返 3 碎片；第 3 回合赠 R3 首炼券可免费 100% 觉醒 Ⅰ 阶；换弹最多降 1 阶传承。',
+        content: `当任意弹药单项弹道/元素层数达到超凡门槛时，自动解锁超凡淬火页签（未首次觉醒前以「？？？ 形态」隐藏真名，可随时前往「✦ 超凡子弹」图鉴查看全 8 种超凡与 7 种特殊弹珠详情）：\n• 疾风超凡（${REFINEMENT_RECIPES.wind.requireSummary}）：${REFINEMENT_RECIPES.wind.gainSummary}，绝不锁连射。\n• 飞剑超凡（${REFINEMENT_RECIPES.sword.requireSummary}）：${REFINEMENT_RECIPES.sword.gainSummary}。\n• 其余六大超凡：集束星雨（${REFINEMENT_RECIPES.cluster.requireSummary}）、熔核（${REFINEMENT_RECIPES.solar.requireSummary}）、冰棺（${REFINEMENT_RECIPES.permafrost.requireSummary}）、磁暴（${REFINEMENT_RECIPES.tesla.requireSummary}）、瘟疫（${REFINEMENT_RECIPES.plague.requireSummary}）、棱镜反应核（${REFINEMENT_RECIPES.prism.requireSummary}）。\n• 概率与保护：起步 ${Math.round(REFINE_BASE_CHANCE * 100)}% 至满额 100%；微裂仅轻损 1 层、下次成功率永久 +${Math.round(REFINE_FAILURE_PITY_STEP * 100)}% 并返 ${REFINE_FAILURE_FRAGMENT_REFUND} 碎片；第 3 回合赠 R3 首炼券可免费 100% 觉醒 Ⅰ 阶；换弹最多降 1 阶传承。`,
+        action: { id: 'open_transcendent_codex', label: '✦ 查看全部超凡子弹图鉴' },
         loop: [
             { type: 'log', text: '疾风超凡：风法阵安全聚怪 · 飞剑超凡：母子剑穿刺连斩' },
             { type: 'wait', frames: 80 },
@@ -895,14 +2082,14 @@ const TRUTH_BOOK_CORE_ENTRIES = [
     {
         id: 'truth_core_workshop_dispatch',
         categoryId: 'core',
-        title: '工坊整备与弹药库',
+        title: '炼金工坊三仪殿与神秘炼金商',
         icon: '⚒️',
-        tags: ['三选一', '弹药入库', '破绽符文'],
-        content: '每个常规回合开始前进入炼金工坊整备三选一：\n• 研磨 3 枚新弹珠：经炼金分馏仪析出新弹珠并进入钉盘研磨，投珠前可编辑钉板模块或灌注符文。\n• 炼金倍率熔炉：从弹药库或现役弹匣挑选副弹拆解，通过 12 槽倍率熔炉强化主弹。\n• 破绽符文共鸣：直接获得 1 枚克制即将登场首领破绽的符文并回复 +1 SP。\n所有换下或未入选的子弹均自动存入弹药库，可随时无损换装。',
+        tags: ['三大炼金仪', '神秘炼金商', '弹药入库'],
+        content: '每个常规回合开始前进入炼金工坊大厅，从三座常驻炼金仪器中择一开工（商人到访回合自动开启第 4 席位）：\n• 分馏研磨（炼金分馏仪）：经分馏实验室析出 3 枚新弹珠进入钉盘研磨，投珠前可编辑钉板模块或灌注符文。\n• 熔炉合成（炼金倍率熔炉）：从弹药库或现役弹匣挑副弹拆解，经 12 槽动态倍率熔炉与 Fever 狂热炉强化主弹。\n• 符文打造（炼金锻铁砧）：工坊每轮赠送 1 次免费炉火起炉，经精准锤击塑形并可搏高风险超锻稀有符文。\n• 神秘炼金商（第 4 席位 · 限时到访）：兜帽提灯旅商每 2 回合或商期到访工坊，逛摊购珠/秘药后仍可返回三仪殿择一仪器开工，也可直接满载出战。\n所有换下或未入选的子弹均自动存入弹药库，可随时无损换装。',
         loop: [
-            { type: 'log', text: '工坊三选一：分馏研磨 / 倍率熔炉 / 破绽符文' },
+            { type: 'log', text: '工坊三仪殿：分馏研磨 / 熔炉合成 / 符文打造（赠1炉火）' },
             { type: 'wait', frames: 90 },
-            { type: 'log', text: '换下弹药自动入库，无损换装或充当熔炉副弹' },
+            { type: 'log', text: '神秘炼金商限时到访开启第 4 席位，逛摊后仍可择一开工' },
             { type: 'wait', frames: 120 },
             { type: 'reset' }
         ]
@@ -969,30 +2156,176 @@ function buildTruthBookEntries() {
     });
     const attributeEntries = (TRUTH_BOOK_DATA.attributes || []).map(entry => normalizeTruthBookEntry(entry, 'attribute'));
     const bossEntries = TRUTH_BOOK_BOSS_ENTRIES.map(entry => normalizeTruthBookEntry(entry, 'boss'));
+    const transcendentEntries = TRUTH_BOOK_TRANSCENDENT_ENTRIES.map(entry => normalizeTruthBookEntry(entry, 'transcendent'));
     const coreEntries = TRUTH_BOOK_CORE_ENTRIES.map(entry => normalizeTruthBookEntry(entry, 'core'));
     // [技能图鉴] 主动技能条目（由 SKILL_DB 动态生成）
     const skillEntries = buildSkillCodexEntries().map(entry => normalizeTruthBookEntry(entry, 'skill'));
-    return [...bossEntries, ...enemyEntries, ...attributeEntries, ...skillEntries, ...coreEntries];
+    return [...bossEntries, ...transcendentEntries, ...enemyEntries, ...attributeEntries, ...skillEntries, ...coreEntries];
 }
 
 TRUTH_BOOK_DATA.categories = TRUTH_BOOK_CATEGORIES;
 TRUTH_BOOK_DATA.bosses = TRUTH_BOOK_BOSS_ENTRIES.map(entry => normalizeTruthBookEntry(entry, 'boss'));
+TRUTH_BOOK_DATA.transcendent = TRUTH_BOOK_TRANSCENDENT_ENTRIES.map(entry => normalizeTruthBookEntry(entry, 'transcendent'));
 TRUTH_BOOK_DATA.core = TRUTH_BOOK_CORE_ENTRIES.map(entry => normalizeTruthBookEntry(entry, 'core'));
 TRUTH_BOOK_DATA.entries = buildTruthBookEntries();
+
+// ==================== 全站防穿透浮层拦截守卫（Ver 15.1） ====================
+
+const BLOCKING_PHASE_OVERLAY_IDS = [
+    'phase-pause',
+    'phase-truth-book',
+    'phase-shop',
+    'phase-selection',
+    'phase-relic',
+    'phase-gameover',
+    'phase-meta',
+];
+
+const BLOCKING_DYNAMIC_OVERLAY_IDS = [
+    'normal-workshop-dispatch-overlay',
+    'gacha-draw-overlay',
+    'plinko-fusion-overlay',
+    'rune-anvil-forge-overlay',
+    'bullet-showcase-overlay',
+    'ammo-vault-overlay',
+    'bullet-anatomy-overlay',
+    'bullet-visual-demo-overlay',
+    'mobile-skill-guide-overlay',
+    'run-shop-overlay',
+    'run-shop-offer-overlay',
+    'merchant-arrival-overlay',
+    'runeword-detail-overlay',
+    'chaos-slot-machine-overlay',
+    'rune-picker-overlay',
+    'skill-editor-overlay',
+];
+
+const BLOCKING_DIALOG_IDS = [
+    'marble-shop-dialog',
+    'emplacement-inspection',
+];
+
+function _hasClass(el, className) {
+    if (!el) return false;
+    if (el.classList && typeof el.classList.contains === 'function') {
+        if (el.classList.contains(className)) return true;
+    }
+    if (typeof el.className === 'string' && el.className) {
+        return el.className.split(/\s+/).includes(className);
+    }
+    return false;
+}
+
+function _isOverlayNodeVisible(el) {
+    if (!el) return false;
+    if (el.hidden === true) return false;
+    if (el.isConnected === false) return false;
+    if (el.getAttribute?.('aria-hidden') === 'true') return false;
+    if (el.style?.display === 'none' || el.style?.visibility === 'hidden') return false;
+    if (_hasClass(el, 'hidden') || _hasClass(el, 'hidden-phase')) return false;
+    if (typeof globalThis.getComputedStyle === 'function') {
+        try {
+            const cs = globalThis.getComputedStyle(el);
+            if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return false;
+        } catch {
+            // 非真实 Element 桩忽略 getComputedStyle
+        }
+    }
+    return true;
+}
+
+function _isDialogNodeOpen(dlg) {
+    if (!dlg) return false;
+    if (dlg.open === true) return true;
+    if (typeof dlg.hasAttribute === 'function' && dlg.hasAttribute('open')) return true;
+    if (typeof dlg.getAttribute === 'function' && dlg.getAttribute('open') !== null) return true;
+    return false;
+}
+
+/**
+ * 统一判定当前是否存在叠在战斗画布之上的阻塞型浮层 / 模态页 / 暂停态。
+ * 返回 true 时严禁触发敌人悬停/点击检视抽屉，彻底根治面板叠层误触。
+ */
+function hasBlockingOverlayOpen(game = null) {
+    const g = game || globalThis.window?.game || null;
+    if (g) {
+        if (g.isPaused || g.gameOver) return true;
+        if (g.phase && g.phase !== 'combat') return true;
+        if (
+            g._normalDispatchActive
+            || g._merchantArrivalActive
+            || g._marbleShopSession
+            || g._runShopSession?.active
+            || g._relicOverlaySession?.active
+            || g._overlayTruthBookOpen
+            || g._pauseTruthBookOpen
+            || g._pauseMenuLeaseToken
+            || g._moduleEditorActive
+        ) {
+            return true;
+        }
+        if (typeof g._isRuneLauncherOpen === 'function' && g._isRuneLauncherOpen()) {
+            return true;
+        }
+    }
+
+    if (typeof document === 'undefined') return false;
+    const getById = (id) => (typeof document.getElementById === 'function' ? document.getElementById(id) : null);
+
+    // 1. 全屏阶段页（#phase-*.active-phase）
+    for (const id of BLOCKING_PHASE_OVERLAY_IDS) {
+        const el = getById(id) || document.querySelector?.(`#${id}.active-phase`);
+        if (el && _hasClass(el, 'active-phase') && _isOverlayNodeVisible(el)) {
+            return true;
+        }
+    }
+
+    // 2. 移动端模态符文发射器（#phase-rune-launcher[aria-modal="true"]）
+    const runeLauncher = getById('phase-rune-launcher') || document.querySelector?.('#phase-rune-launcher[aria-modal="true"]');
+    if (runeLauncher
+        && runeLauncher.getAttribute?.('aria-modal') === 'true'
+        && _isOverlayNodeVisible(runeLauncher)) {
+        return true;
+    }
+
+    // 3. 动态全屏浮层 / 工坊 / 局内商店 / 神秘商到访演出 / 弹药解剖等
+    for (const id of BLOCKING_DYNAMIC_OVERLAY_IDS) {
+        const el = getById(id) || document.querySelector?.(`#${id}`);
+        if (el && _isOverlayNodeVisible(el)) {
+            return true;
+        }
+    }
+
+    // 4. 原生模态 <dialog open>
+    for (const id of BLOCKING_DIALOG_IDS) {
+        const dlg = getById(id) || document.querySelector?.(`#${id}[open]`);
+        if (dlg && _isDialogNodeOpen(dlg) && _isOverlayNodeVisible(dlg)) {
+            return true;
+        }
+    }
+    const openAmmoFusion = document.querySelector?.('dialog.ammo-fusion-sheet[open]');
+    if (openAmmoFusion && _isDialogNodeOpen(openAmmoFusion) && _isOverlayNodeVisible(openAmmoFusion)) {
+        return true;
+    }
+
+    return false;
+}
 
 // ==================== UI 管理器 ====================
 
 class UIManager {
     constructor() {
-        this.drawer = document.getElementById('info-drawer');
+        this.drawer = typeof document !== 'undefined' ? document.getElementById('info-drawer') : null;
         this.currentTab = 'status';
         this.hoveredEnemy = null;
         this.isOpen = false;
         this._drawerHp = null;
         this._drawerMaxHp = null;
-        this.spContainer = document.getElementById('sp-panel');
+        this.spContainer = typeof document !== 'undefined' ? document.getElementById('sp-panel') : null;
         this._skillBarTurnWatchFrame = 0;
         this._skillBarEnemyTurnSnapshot = null;
+        this._bindDrawerPointerShield();
+        this._ensureDrawerPortal();
         const afx = CONFIG.balance.affixes;
         
         this.affixDict = {
@@ -1151,6 +2484,7 @@ class UIManager {
     }
 
     switchTab(tabName) {
+        this._ensureDrawerPortal();
         this.currentTab = tabName;
         // 更新按钮样式
         document.querySelectorAll('.tab-btn').forEach((btn, idx) => {
@@ -1178,11 +2512,31 @@ class UIManager {
     }
 
     /**
-     * [Ver 13.6] 底部抽屉「配方图鉴」：用像素弹珠/属性插画网格替代纯文字说明，点击任意条目直达真理之书详看公式与演示
+     * [Ver 13.6 / 15.1] 底部抽屉「配方图鉴」：
+     *  - 顶部新增「✦ 超凡形态速览（8 种）」可视化网格（真实 drawCompositeAmmo 微缩超凡子弹图 + 名字），一键直达真理之书对应条目；
+     *  - 下方保留基础与特殊属性像素弹珠插画网格，点击任意条目直达真理之书详看公式与演示。
      */
     renderRecipeVisualCodex() {
         const tabEl = document.getElementById('tab-recipe');
         if (!tabEl) return;
+        ensureTruthTranscendentCodexStyles();
+        const transcendentForms = (REFINEMENT_RECIPE_LIST || []);
+        const transcendentItems = transcendentForms.map(def => {
+            const entryId = `truth_transcendent_${def.formKey}`;
+            const previewRecipe = buildTranscendentPreviewRecipe(def.formKey, 3);
+            const thumbUrl = renderCompositeAmmoThumbUrl(previewRecipe, `recipe_trans_${def.formKey}`, 40);
+            const visual = thumbUrl
+                ? `<img src="${thumbUrl}" alt="${def.name}" loading="lazy" />`
+                : renderGameIcon(`refine:${def.formKey}`, { size: 22 });
+            return `
+                <button type="button" class="recipe-transcendent-tile" data-recipe-transcendent-id="${entryId}" title="点击查看${def.name}超凡效果与阶位图鉴">
+                    <span class="recipe-transcendent-orb">${visual}</span>
+                    <span class="recipe-transcendent-name" style="color:${def.color};">${def.shortName}</span>
+                    <span class="recipe-transcendent-sub">${def.sourceLabel}系</span>
+                </button>
+            `;
+        }).join('');
+
         const attrs = (TRUTH_BOOK_DATA.attributes || []);
         const gridItems = attrs.map(entry => {
             const iconSrc = getAmmoIconSrcByKey(entry.id) || getAttributeIconSrcByKey(entry.id);
@@ -1199,12 +2553,34 @@ class UIManager {
             `;
         }).join('');
         tabEl.innerHTML = `
+            <div class="recipe-transcendent-section">
+                <div class="recipe-visual-head">
+                    <span class="recipe-visual-count">✦ 超凡形态速览（${transcendentForms.length} 种）</span>
+                    <button type="button" class="pf-mini-btn recipe-open-truth-btn" data-open-truth-transcendent>📖 超凡全图鉴</button>
+                </div>
+                <div class="recipe-transcendent-grid">${transcendentItems}</div>
+            </div>
             <div class="recipe-visual-head">
-                <span class="recipe-visual-count">✦ ${attrs.length}</span>
+                <span class="recipe-visual-count">✦ 属性速查 · ${attrs.length}</span>
                 <button type="button" class="pf-mini-btn recipe-open-truth-btn" data-open-truth-attr>📖 完整图鉴</button>
             </div>
             <div class="recipe-visual-grid">${gridItems}</div>
         `;
+        tabEl.querySelector('[data-open-truth-transcendent]')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (typeof window !== 'undefined' && typeof window.game?.ui_openTruthBook === 'function') {
+                window.game.ui_openTruthBook({ fromOverlay: true, categoryId: 'transcendent' });
+            }
+        });
+        tabEl.querySelectorAll('[data-recipe-transcendent-id]').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const id = btn.dataset.recipeTranscendentId;
+                if (typeof window !== 'undefined' && typeof window.game?.ui_openTruthBook === 'function') {
+                    window.game.ui_openTruthBook({ fromOverlay: true, categoryId: 'transcendent', entryId: id });
+                }
+            });
+        });
         tabEl.querySelector('[data-open-truth-attr]')?.addEventListener('click', (e) => {
             e.stopPropagation();
             if (typeof window !== 'undefined' && typeof window.game?.ui_openTruthBook === 'function') {
@@ -1460,76 +2836,144 @@ class UIManager {
         if (hasLeft) this.hoveredEnemy = null;
     }
 
+    _bindDrawerPointerShield() {
+        if (!this.drawer && typeof document !== 'undefined') {
+            this.drawer = document.getElementById('info-drawer');
+        }
+        if (!this.drawer || this.drawer.dataset?.drawerShieldBound === 'true') return;
+        if (typeof this.drawer.addEventListener !== 'function') return;
+        const stopDrawerBleed = (ev) => { ev.stopPropagation?.(); };
+        ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'touchend'].forEach((evt) => {
+            this.drawer.addEventListener(evt, stopDrawerBleed, { passive: true });
+        });
+        if (this.drawer.dataset) this.drawer.dataset.drawerShieldBound = 'true';
+    }
+
+    /**
+     * [Ver 15.1] 抽屉顶层 Portal：非 PC 模式下自动将 #info-drawer 移挂到 document.body 顶层，
+     * 彻底脱离带有 overflow:hidden 与窄幅 9:16 黑边的 #game-container 裁切；PC 模式保持归位 #pc-left-sidebar。
+     */
+    _ensureDrawerPortal() {
+        if (typeof document === 'undefined') return null;
+        if (!this.drawer) this.drawer = document.getElementById('info-drawer');
+        if (!this.drawer) return null;
+        this._bindDrawerPointerShield();
+        const isPC = Boolean(document.body?.classList?.contains?.('pc-mode'));
+        if (isPC) {
+            const mount = document.getElementById('pc-left-drawer-mount');
+            if (mount && this.drawer.parentElement !== mount && typeof mount.appendChild === 'function') {
+                mount.appendChild(this.drawer);
+            }
+            if (this.drawer.dataset) {
+                this.drawer.dataset.pcDrawerMigrated = 'true';
+                delete this.drawer.dataset.bodyPortal;
+            }
+        } else {
+            if (document.body && this.drawer.parentElement !== document.body && typeof document.body.appendChild === 'function') {
+                document.body.appendChild(this.drawer);
+            }
+            if (this.drawer.dataset) {
+                delete this.drawer.dataset.pcDrawerMigrated;
+                this.drawer.dataset.bodyPortal = 'true';
+            }
+        }
+        return this.drawer;
+    }
+
+    openDrawer(game = null) {
+        if (hasBlockingOverlayOpen(game || globalThis.window?.game)) {
+            return false;
+        }
+        const drawer = this._ensureDrawerPortal();
+        if (!drawer) return false;
+        this.isOpen = true;
+        if (!drawer.dataset?.pcDrawerMigrated) {
+            drawer.classList?.remove?.('translate-y-full');
+        }
+        return true;
+    }
+
     showEnemyInfo(enemy) {
+        // [Ver 15.1 双重拦截] 任何浮层/暂停/非战斗态绝对禁止弹出敌人信息抽屉
+        if (hasBlockingOverlayOpen(globalThis.window?.game)) {
+            return false;
+        }
         if (!enemy || !enemy.active) {
             this.closeDrawer();
-            return;
+            return false;
         }
         if (this.hoveredEnemy !== enemy) {
             this._drawerHp = null;
             this._drawerTemp = null;
         }
-        this.hoveredEnemy = enemy;
-        this.isOpen = true;
-        this.drawer.dataset.enemySelected = 'true';
-        // PC 模式下 drawer 已迁移到左侧边栏常驻展开，无需操作 translate
-        if (!this.drawer.dataset.pcDrawerMigrated) {
-            this.drawer.classList.remove('translate-y-full');
+        if (!this.openDrawer(globalThis.window?.game)) {
+            return false;
         }
+        this.hoveredEnemy = enemy;
+        if (this.drawer?.dataset) this.drawer.dataset.enemySelected = 'true';
         const typeName = enemy.type === 'boss' ? '💀 BOSS' : (enemy.type === 'elite' ? '⚠️ 精英魔像' : '普通魔像');
-        document.getElementById('info-enemy-type').innerText = typeName;
-        document.getElementById('info-enemy-type').className = enemy.type === 'boss' ? 'text-xl font-bold text-red-500' : (enemy.type === 'elite' ? 'text-lg font-bold text-yellow-400' : 'text-lg font-bold text-slate-200');
+        const typeEl = document.getElementById('info-enemy-type');
+        if (typeEl) {
+            typeEl.innerText = typeName;
+            typeEl.className = enemy.type === 'boss' ? 'text-xl font-bold text-red-500' : (enemy.type === 'elite' ? 'text-lg font-bold text-yellow-400' : 'text-lg font-bold text-slate-200');
+        }
         this.updateInspectedHealth();
         const statusList = document.getElementById('info-status-list');
-        statusList.innerHTML = '';
-        if (enemy.isFrozenCurrentTurn || enemy.temp <= -100) {
-            this.addStatusItem(statusList, '❄️ 深度冻结', '无法移动与行动。', 'text-cyan-300');
-        } else if (enemy.temp < 0) {
-            const freezeChance = Math.min(100, Math.abs(enemy.temp)) / 2;
-            this.addStatusItem(statusList, '📉 低温影响', `下回合有 ${freezeChance.toFixed(0)}% 概率被冻结。`, 'text-cyan-200');
-        }
-        if (enemy.temp > 0 && enemy.affixes.includes('berserk')) {
-            const berserkChance = (enemy.temp / 100) * 0.5 * 100;
-            this.addStatusItem(statusList, '😡 热能狂暴', `因过热，有 ${berserkChance.toFixed(0)}% 概率行动两次。`, 'text-red-400');
-        }
-        if (enemy.temp < 0) {
-            const conductBonus = Math.min(100, 15 + Math.abs(enemy.temp) * 0.85);
-            this.addStatusItem(statusList, '⚡ 导电体质', `低温使连锁闪电传导概率提升至 ${(conductBonus).toFixed(0)}%。`, 'text-purple-300');
-        } else {
-            this.addStatusItem(statusList, '⚡ 导电体质', `基础连锁闪电传导概率 15%。`, 'text-purple-300/50');
+        if (statusList) {
+            statusList.innerHTML = '';
+            if (enemy.isFrozenCurrentTurn || enemy.temp <= -100) {
+                this.addStatusItem(statusList, '❄️ 深度冻结', '无法移动与行动。', 'text-cyan-300');
+            } else if (enemy.temp < 0) {
+                const freezeChance = Math.min(100, Math.abs(enemy.temp)) / 2;
+                this.addStatusItem(statusList, '📉 低温影响', `下回合有 ${freezeChance.toFixed(0)}% 概率被冻结。`, 'text-cyan-200');
+            }
+            if (enemy.temp > 0 && enemy.affixes?.includes('berserk')) {
+                const berserkChance = (enemy.temp / 100) * 0.5 * 100;
+                this.addStatusItem(statusList, '😡 热能狂暴', `因过热，有 ${berserkChance.toFixed(0)}% 概率行动两次。`, 'text-red-400');
+            }
+            if (enemy.temp < 0) {
+                const conductBonus = Math.min(100, 15 + Math.abs(enemy.temp) * 0.85);
+                this.addStatusItem(statusList, '⚡ 导电体质', `低温使连锁闪电传导概率提升至 ${(conductBonus).toFixed(0)}%。`, 'text-purple-300');
+            } else {
+                this.addStatusItem(statusList, '⚡ 导电体质', `基础连锁闪电传导概率 15%。`, 'text-purple-300/50');
+            }
         }
         const affixContainer = document.getElementById('info-affix-list');
-        affixContainer.innerHTML = '';
-        if (enemy.affixes.length === 0) {
-            affixContainer.innerHTML = '<p class="text-slate-500 text-center italic mt-4">该敌人无特殊词条</p>';
-        } else {
-            enemy.affixes.forEach(affix => {
-                const info = this.affixDict[affix];
-                if (info) {
-                    const div = document.createElement('div');
-                    div.className = 'bg-slate-800 p-2 rounded border border-slate-700';
-                    const title = document.createElement('div');
-                    title.className = 'font-bold text-amber-100 mb-1 flex items-center gap-2';
-                    const iconSrc = getEnemyAffixIconSrc(affix);
-                    if (iconSrc) {
-                        const img = document.createElement('img');
-                        img.src = iconSrc;
-                        img.alt = '';
-                        img.className = 'w-5 h-5 object-contain shrink-0';
-                        title.appendChild(img);
+        if (affixContainer) {
+            affixContainer.innerHTML = '';
+            const affixes = Array.isArray(enemy.affixes) ? enemy.affixes : [];
+            if (affixes.length === 0) {
+                affixContainer.innerHTML = '<p class="text-slate-500 text-center italic mt-4">该敌人无特殊词条</p>';
+            } else {
+                affixes.forEach(affix => {
+                    const info = this.affixDict[affix];
+                    if (info) {
+                        const div = document.createElement('div');
+                        div.className = 'bg-slate-800 p-2 rounded border border-slate-700';
+                        const title = document.createElement('div');
+                        title.className = 'font-bold text-amber-100 mb-1 flex items-center gap-2';
+                        const iconSrc = getEnemyAffixIconSrc(affix);
+                        if (iconSrc) {
+                            const img = document.createElement('img');
+                            img.src = iconSrc;
+                            img.alt = '';
+                            img.className = 'w-5 h-5 object-contain shrink-0';
+                            title.appendChild(img);
+                        }
+                        const name = document.createElement('span');
+                        name.textContent = info.name;
+                        title.appendChild(name);
+                        const desc = document.createElement('div');
+                        desc.className = 'text-xs text-slate-400';
+                        desc.textContent = info.desc;
+                        div.appendChild(title);
+                        div.appendChild(desc);
+                        affixContainer.appendChild(div);
                     }
-                    const name = document.createElement('span');
-                    name.textContent = info.name;
-                    title.appendChild(name);
-                    const desc = document.createElement('div');
-                    desc.className = 'text-xs text-slate-400';
-                    desc.textContent = info.desc;
-                    div.appendChild(title);
-                    div.appendChild(desc);
-                    affixContainer.appendChild(div);
-                }
-            });
+                });
+            }
         }
+        return true;
     }
 
     addStatusItem(container, title, desc, colorClass) {
@@ -1543,10 +2987,14 @@ class UIManager {
     closeDrawer() {
         this.isOpen = false;
         this.hoveredEnemy = null;
-        delete this.drawer.dataset.enemySelected;
+        if (!this.drawer && typeof document !== 'undefined') {
+            this.drawer = document.getElementById('info-drawer');
+        }
+        if (!this.drawer) return;
+        if (this.drawer.dataset) delete this.drawer.dataset.enemySelected;
         // PC 模式下 drawer 常驻展开，不隐藏
-        if (!this.drawer.dataset.pcDrawerMigrated) {
-            this.drawer.classList.add('translate-y-full');
+        if (!this.drawer.dataset?.pcDrawerMigrated) {
+            this.drawer.classList?.add?.('translate-y-full');
         }
     }
 }
@@ -6221,28 +7669,266 @@ class TruthBook {
         this.gridOffset = 0;
         this.selectedCategoryId = TRUTH_BOOK_DATA.categories?.[0]?.id || 'boss';
         this.searchQuery = '';
+        this._selectedPreviewRank = 3;
+        this._orbPreviewCanvas = null;
+        this._orbPreviewCtx = null;
+        this._isDetailOpen = false;
+        this._savedListScrollTop = 0;
+        this._currentFilteredEntries = [];
+        ensureTruthTranscendentCodexStyles();
         this.initUI();
         window.addEventListener('resize', () => { if (this.active) this.resize(); });
     }
 
     initUI() {
+        ensureTruthTranscendentCodexStyles();
+        this.ensureDetailChrome();
         const truthRoot = document.getElementById('phase-truth-book');
         if (truthRoot) truthRoot.scrollTop = 0;
+        const entryList = document.getElementById('truth-entry-list');
+        if (entryList) entryList.scrollTop = 0;
         if (!this.currentEntry) {
             document.getElementById('truth-empty-state')?.classList.remove('hidden');
             document.getElementById('truth-content')?.classList.add('hidden');
+            document.getElementById('truth-transcendent-card')?.classList?.add?.('hidden');
+            this.setDetailOpen(false);
         }
         const searchInput = document.getElementById('truth-search');
         if (searchInput && !searchInput.dataset.truthBound) {
             searchInput.addEventListener('input', () => {
                 this.searchQuery = searchInput.value.trim().toLowerCase();
                 this.renderEntryList();
+                const listEl = document.getElementById('truth-entry-list');
+                if (listEl) listEl.scrollTop = 0;
             });
             searchInput.dataset.truthBound = '1';
         }
         if (searchInput) searchInput.value = this.searchQuery;
         this.renderCategoryTabs();
         this.renderEntryList();
+    }
+
+    ensureDetailChrome() {
+        if (typeof document === 'undefined' || typeof document.createElement !== 'function') return;
+        const content = document.getElementById('truth-content');
+        if (!content) return;
+
+        // 1. 移动端二级详情返回条（#truth-mobile-back-btn）+ 上一条/下一条快捷切条
+        let backBtn = document.getElementById('truth-mobile-back-btn');
+        let navBar = document.getElementById('truth-mobile-nav-bar');
+        if (!navBar && !backBtn) {
+            navBar = document.createElement('div');
+            navBar.id = 'truth-mobile-nav-bar';
+            navBar.className = 'truth-mobile-nav-bar';
+
+            backBtn = document.createElement('button');
+            backBtn.id = 'truth-mobile-back-btn';
+            backBtn.type = 'button';
+            backBtn.className = 'truth-mobile-back-btn';
+            backBtn.textContent = '← 返回列表';
+            backBtn.setAttribute?.('aria-label', '返回条目列表');
+
+            const pager = document.createElement('div');
+            pager.className = 'truth-detail-pager';
+
+            const prevBtn = document.createElement('button');
+            prevBtn.id = 'truth-prev-entry-btn';
+            prevBtn.type = 'button';
+            prevBtn.className = 'truth-pager-btn';
+            prevBtn.textContent = '‹ 上一条';
+            prevBtn.setAttribute?.('aria-label', '查看上一条');
+
+            const posSpan = document.createElement('span');
+            posSpan.id = 'truth-pager-pos';
+            posSpan.className = 'truth-pager-pos';
+
+            const nextBtn = document.createElement('button');
+            nextBtn.id = 'truth-next-entry-btn';
+            nextBtn.type = 'button';
+            nextBtn.className = 'truth-pager-btn';
+            nextBtn.textContent = '下一条 ›';
+            nextBtn.setAttribute?.('aria-label', '查看下一条');
+
+            pager.append(prevBtn, posSpan, nextBtn);
+            navBar.append(backBtn, pager);
+            if (typeof content.insertBefore === 'function') {
+                content.insertBefore(navBar, content.firstChild || null);
+            } else {
+                content.appendChild?.(navBar);
+            }
+        } else if (backBtn && !document.getElementById('truth-prev-entry-btn') && backBtn.parentElement) {
+            const pager = document.createElement('div');
+            pager.className = 'truth-detail-pager';
+            const prevBtn = document.createElement('button');
+            prevBtn.id = 'truth-prev-entry-btn';
+            prevBtn.type = 'button';
+            prevBtn.className = 'truth-pager-btn';
+            prevBtn.textContent = '‹ 上一条';
+            prevBtn.setAttribute?.('aria-label', '查看上一条');
+            const posSpan = document.createElement('span');
+            posSpan.id = 'truth-pager-pos';
+            posSpan.className = 'truth-pager-pos';
+            const nextBtn = document.createElement('button');
+            nextBtn.id = 'truth-next-entry-btn';
+            nextBtn.type = 'button';
+            nextBtn.className = 'truth-pager-btn';
+            nextBtn.textContent = '下一条 ›';
+            nextBtn.setAttribute?.('aria-label', '查看下一条');
+            pager.append(prevBtn, posSpan, nextBtn);
+            backBtn.parentElement.appendChild?.(pager);
+        }
+
+        const liveBackBtn = document.getElementById('truth-mobile-back-btn');
+        if (liveBackBtn && !liveBackBtn.dataset?.truthBackBound) {
+            liveBackBtn.addEventListener?.('click', (e) => {
+                e?.stopPropagation?.();
+                this.setDetailOpen(false, { restoreScroll: true });
+            });
+            if (liveBackBtn.dataset) liveBackBtn.dataset.truthBackBound = '1';
+        }
+        const livePrevBtn = document.getElementById('truth-prev-entry-btn');
+        if (livePrevBtn && !livePrevBtn.dataset?.truthPagerBound) {
+            livePrevBtn.addEventListener?.('click', (e) => {
+                e?.stopPropagation?.();
+                this.stepEntry(-1);
+            });
+            if (livePrevBtn.dataset) livePrevBtn.dataset.truthPagerBound = '1';
+        }
+        const liveNextBtn = document.getElementById('truth-next-entry-btn');
+        if (liveNextBtn && !liveNextBtn.dataset?.truthPagerBound) {
+            liveNextBtn.addEventListener?.('click', (e) => {
+                e?.stopPropagation?.();
+                this.stepEntry(1);
+            });
+            if (liveNextBtn.dataset) liveNextBtn.dataset.truthPagerBound = '1';
+        }
+
+        // 2. 拆分固定标题头 / 固定预览画布 / 唯一可滚详情正文容器（适配 index.html 原结构或已拆分结构）
+        const findDirectContentChild = (el) => {
+            let cur = el;
+            while (cur && cur.parentElement && cur.parentElement !== content) {
+                cur = cur.parentElement;
+            }
+            return cur && cur.parentElement === content ? cur : null;
+        };
+
+        const demoCanvas = document.getElementById('truth-demo-canvas');
+        const demoStage = findDirectContentChild(demoCanvas);
+        if (demoStage) demoStage.classList?.add?.('truth-demo-stage');
+
+        const nameEl = document.getElementById('truth-item-name');
+        const descEl = document.getElementById('truth-item-desc');
+        const actionEl = document.getElementById('truth-entry-action');
+        const headBox = findDirectContentChild(nameEl);
+        if (headBox) headBox.classList?.add?.('truth-detail-head');
+
+        if (descEl) {
+            const descContainer = descEl.parentElement;
+            const dedicatedScrollEl = document.getElementById('truth-detail-scroll') || document.getElementById('truth-detail-scroll-body');
+            const alreadyDedicated = Boolean(
+                dedicatedScrollEl
+                || (descContainer
+                    && descContainer !== headBox
+                    && (descContainer.id === 'truth-detail-scroll'
+                        || descContainer.id === 'truth-detail-scroll-body'
+                        || descContainer.classList?.contains?.('alch-scroll-list')
+                        || descContainer.classList?.contains?.('truth-detail-scroll-body')
+                        || descContainer.classList?.contains?.('truth-detail-scroll')))
+            );
+            if (alreadyDedicated) {
+                (dedicatedScrollEl || descContainer)?.classList?.add?.('truth-detail-scroll-body');
+            } else if (headBox && descContainer === headBox) {
+                const scrollBody = document.createElement('div');
+                scrollBody.id = 'truth-detail-scroll-body';
+                scrollBody.className = 'truth-detail-scroll-body alch-scroll-list';
+                if (typeof content.insertBefore === 'function') {
+                    content.insertBefore(scrollBody, demoStage || null);
+                } else {
+                    content.appendChild?.(scrollBody);
+                }
+                scrollBody.appendChild?.(descEl);
+                const transCard = document.getElementById('truth-transcendent-card');
+                if (transCard && transCard.parentElement === headBox) {
+                    scrollBody.appendChild?.(transCard);
+                }
+                if (actionEl && actionEl.parentElement === headBox) {
+                    scrollBody.appendChild?.(actionEl);
+                }
+            }
+        }
+    }
+
+    setDetailOpen(isOpen, { restoreScroll = false } = {}) {
+        const nextOpen = Boolean(isOpen);
+        const truthRoot = typeof document !== 'undefined' ? document.getElementById('phase-truth-book') : null;
+        const entryList = typeof document !== 'undefined' ? document.getElementById('truth-entry-list') : null;
+
+        if (nextOpen) {
+            if (!this._isDetailOpen && entryList) {
+                this._savedListScrollTop = entryList.scrollTop || 0;
+            }
+            this._isDetailOpen = true;
+            truthRoot?.classList?.add?.('is-detail-open');
+            const scrollBody = typeof document !== 'undefined'
+                ? (document.getElementById('truth-detail-scroll')
+                    || document.getElementById('truth-detail-scroll-body')
+                    || document.querySelector?.('#truth-content .truth-detail-scroll-body'))
+                : null;
+            if (scrollBody) scrollBody.scrollTop = 0;
+            if (typeof requestAnimationFrame === 'function') {
+                requestAnimationFrame(() => {
+                    this.resize();
+                    this.renderOrbPreviewCanvas((this.simFrame || 0) / 60);
+                });
+            }
+        } else {
+            this._isDetailOpen = false;
+            truthRoot?.classList?.remove?.('is-detail-open');
+            if (restoreScroll && entryList) {
+                const targetTop = this._savedListScrollTop || 0;
+                entryList.scrollTop = targetTop;
+                if (typeof requestAnimationFrame === 'function') {
+                    requestAnimationFrame(() => {
+                        entryList.scrollTop = targetTop;
+                    });
+                }
+            }
+        }
+    }
+
+    stepEntry(delta = 1) {
+        const list = (this._currentFilteredEntries && this._currentFilteredEntries.length > 0)
+            ? this._currentFilteredEntries
+            : this.getEntries().filter(e => e.categoryId === this.selectedCategoryId);
+        if (!list.length) return false;
+        const curIdx = this.currentEntry ? list.findIndex(e => e.id === this.currentEntry.id) : -1;
+        const nextIdx = curIdx >= 0
+            ? (curIdx + delta + list.length) % list.length
+            : 0;
+        const nextEntry = list[nextIdx];
+        if (!nextEntry) return false;
+        const btn = Array.from(document.querySelectorAll('.truth-list-btn'))
+            .find(candidate => candidate.dataset?.entryId === nextEntry.id) || null;
+        this.showEntry(nextEntry, btn, { openDetail: this._isDetailOpen });
+        return true;
+    }
+
+    updateDetailPagerState() {
+        if (typeof document === 'undefined') return;
+        const posEl = document.getElementById('truth-pager-pos');
+        const prevBtn = document.getElementById('truth-prev-entry-btn');
+        const nextBtn = document.getElementById('truth-next-entry-btn');
+        if (!posEl && !prevBtn && !nextBtn) return;
+        const list = (this._currentFilteredEntries && this._currentFilteredEntries.length > 0)
+            ? this._currentFilteredEntries
+            : this.getEntries().filter(e => e.categoryId === (this.currentEntry?.categoryId || this.selectedCategoryId));
+        const idx = this.currentEntry ? list.findIndex(e => e.id === this.currentEntry.id) : -1;
+        if (posEl) {
+            posEl.textContent = idx >= 0 ? `${idx + 1}/${list.length}` : (list.length ? `1/${list.length}` : '0/0');
+        }
+        const disabled = list.length <= 1;
+        if (prevBtn) prevBtn.disabled = disabled;
+        if (nextBtn) nextBtn.disabled = disabled;
     }
 
     getEntries() {
@@ -6270,16 +7956,24 @@ class TruthBook {
             this.selectedCategoryId = categories[0]?.id || 'boss';
         }
         categoryTabs.innerHTML = '';
+        let activeBtnEl = null;
         categories.forEach(category => {
             const count = entries.filter(entry => entry.categoryId === category.id).length;
             const btn = document.createElement('button');
             const active = category.id === this.selectedCategoryId;
+            const iconText = category.icon || '•';
+            const rawName = String(category.name || '');
+            const displayName = (iconText && rawName.startsWith(iconText))
+                ? rawName.slice(iconText.length).trim()
+                : rawName;
             btn.className = `truth-category-btn ${active ? 'active' : ''}`;
             btn.type = 'button';
+            if (btn.dataset) btn.dataset.categoryId = category.id;
+            btn.setAttribute?.('aria-pressed', String(active));
             btn.innerHTML = `
-                <span class="truth-category-icon">${category.icon || '•'}</span>
+                <span class="truth-category-icon">${iconText}</span>
                 <span class="truth-category-text">
-                    <span class="truth-category-name">${category.name}</span>
+                    <span class="truth-category-name">${displayName || rawName}</span>
                     <span class="truth-category-hint">${category.hint || ''}</span>
                 </span>
                 <span class="truth-category-count">${count}</span>
@@ -6288,9 +7982,19 @@ class TruthBook {
                 this.selectedCategoryId = category.id;
                 this.renderCategoryTabs();
                 this.renderEntryList();
+                const entryList = document.getElementById('truth-entry-list');
+                if (entryList) entryList.scrollTop = 0;
+                this._savedListScrollTop = 0;
+                this.setDetailOpen(false);
             };
+            if (active) activeBtnEl = btn;
             categoryTabs.appendChild(btn);
         });
+        // 横向分类条自动将当前激活胶囊居中对齐（不使用 scrollIntoView 避免触发外层滚动）
+        if (activeBtnEl && typeof categoryTabs.scrollWidth === 'number' && typeof activeBtnEl.offsetLeft === 'number') {
+            const targetScroll = Math.max(0, activeBtnEl.offsetLeft - Math.max(0, (categoryTabs.clientWidth - activeBtnEl.offsetWidth) / 2));
+            categoryTabs.scrollLeft = targetScroll;
+        }
     }
 
     renderEntryList() {
@@ -6310,6 +8014,7 @@ class TruthBook {
             ].join(' ').toLowerCase();
             return haystack.includes(query);
         });
+        this._currentFilteredEntries = entries;
         entryList.innerHTML = '';
         if (entryCount) {
             const category = this.getCategories().find(item => item.id === this.selectedCategoryId);
@@ -6320,22 +8025,36 @@ class TruthBook {
             empty.className = 'p-4 border border-slate-800 bg-slate-900/40 text-slate-500 text-xs leading-relaxed';
             empty.textContent = query ? '没有匹配的条目。' : '该分类暂无条目。';
             entryList.appendChild(empty);
+            this.updateDetailPagerState();
             return;
         }
         entries.forEach(entry => {
             entryList.appendChild(this.createListButton(entry));
         });
+        this.updateDetailPagerState();
     }
 
     createListButton(entry) {
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = 'truth-list-btn truth-visual-card flex flex-col items-center justify-center gap-1.5 p-2.5 bg-slate-800/50 border border-slate-700/60 hover:bg-amber-900/20 hover:border-amber-500/60 transition-all text-center group';
+        const subCls = entry.subGroup === 'refined_form'
+            ? ' is-transcendent-form'
+            : (entry.subGroup === 'special_marble' ? ' is-special-marble' : '');
+        btn.className = `truth-list-btn truth-visual-card${subCls} flex flex-col items-center justify-center gap-1.5 p-2.5 bg-slate-800/50 border border-slate-700/60 hover:bg-amber-900/20 hover:border-amber-500/60 transition-all text-center group`;
         btn.dataset.entryId = entry.id;
-        btn.setAttribute('aria-current', String(this.currentEntry?.id === entry.id));
+        btn.setAttribute?.('aria-current', String(this.currentEntry?.id === entry.id));
         const iconWrap = document.createElement('span');
         iconWrap.className = 'truth-list-icon truth-visual-art flex items-center justify-center group-hover:scale-105 transition-transform';
-        if (entry.iconSrc) {
+        const dynamicThumbUrl = entry.previewRecipe
+            ? renderCompositeAmmoThumbUrl(entry.previewRecipe, `truth_list_${entry.id}`, 42)
+            : '';
+        if (dynamicThumbUrl) {
+            const img = document.createElement('img');
+            img.src = dynamicThumbUrl;
+            img.alt = entry.title || entry.name || '';
+            img.loading = 'lazy';
+            iconWrap.appendChild(img);
+        } else if (entry.iconSrc) {
             const img = document.createElement('img');
             img.src = entry.iconSrc;
             img.alt = entry.title || entry.name || '';
@@ -6357,14 +8076,14 @@ class TruthBook {
         }
         const title = document.createElement('span');
         title.className = 'truth-visual-title text-xs font-bold text-slate-200 group-hover:text-amber-200 transition-colors truncate w-full';
-        title.textContent = entry.title || entry.name;
+        title.textContent = entry.shortTitle || entry.title || entry.name;
         const badgeText = (entry.tags && entry.tags[0]) ? entry.tags[0] : '';
         const badge = document.createElement('span');
         badge.className = 'truth-visual-badge text-[9px] text-amber-300/90 font-bold truncate max-w-full';
         badge.textContent = badgeText;
         btn.append(iconWrap, title);
         if (badgeText) btn.appendChild(badge);
-        btn.onclick = () => this.showEntry(entry, btn);
+        btn.onclick = () => this.showEntry(entry, btn, { openDetail: true });
         if (this.currentEntry && this.currentEntry.id === entry.id) {
             btn.classList.remove('border-slate-700/60', 'bg-slate-800/50');
             btn.classList.add('border-amber-400', 'bg-amber-950/40', 'is-selected');
@@ -6376,15 +8095,45 @@ class TruthBook {
         return this.getEntries().find(entry => entry.id === entryId) || null;
     }
 
-    selectEntryById(entryId) {
+    selectCategoryById(categoryId, { autoSelectFirst = true, openDetail = false } = {}) {
+        const categories = this.getCategories();
+        if (!categories.some(c => c.id === categoryId)) return false;
+        this.selectedCategoryId = categoryId;
+        this.searchQuery = '';
+        const searchInput = document.getElementById('truth-search');
+        if (searchInput) searchInput.value = '';
+        this.renderCategoryTabs();
+        this.renderEntryList();
+        const entryList = document.getElementById('truth-entry-list');
+        if (entryList) entryList.scrollTop = 0;
+        this._savedListScrollTop = 0;
+        if (autoSelectFirst) {
+            const first = this.getEntries().find(entry => entry.categoryId === categoryId);
+            if (first) {
+                const btn = Array.from(document.querySelectorAll('.truth-list-btn'))
+                    .find(candidate => candidate.dataset.entryId === first.id) || null;
+                this.showEntry(first, btn, { openDetail });
+                return true;
+            }
+        }
+        this.setDetailOpen(openDetail);
+        return true;
+    }
+
+    selectEntryById(entryId, { openDetail = true } = {}) {
         const entry = this.getEntryById(entryId);
         if (!entry) return false;
         this.selectedCategoryId = entry.categoryId;
+        if (this.searchQuery) {
+            this.searchQuery = '';
+            const searchInput = document.getElementById('truth-search');
+            if (searchInput) searchInput.value = '';
+        }
         this.renderCategoryTabs();
         this.renderEntryList();
         const btn = Array.from(document.querySelectorAll('.truth-list-btn'))
             .find(candidate => candidate.dataset.entryId === entry.id) || null;
-        this.showEntry(entry, btn);
+        this.showEntry(entry, btn, { openDetail });
         return true;
     }
 
@@ -6430,8 +8179,9 @@ class TruthBook {
         return true;
     }
 
-    showEntry(entry, btnElement) {
+    showEntry(entry, btnElement, options = {}) {
         this.currentEntry = entry;
+        this.ensureDetailChrome();
         const emptyState = document.getElementById('truth-empty-state');
         if (emptyState) emptyState.classList.add('hidden');
         const content = document.getElementById('truth-content');
@@ -6464,18 +8214,21 @@ class TruthBook {
         if (nameEl) nameEl.innerText = entry.title || entry.name;
         const descEl = document.getElementById('truth-item-desc');
         if (descEl) descEl.innerText = entry.content || entry.desc || '';
+        this.renderTranscendentDetailCard(entry, descEl);
         const actionButton = document.getElementById('truth-entry-action');
         if (actionButton) {
             const action = entry.action;
             const canOpenAlchemyTable = action?.id === 'open_alchemy_table'
                 && !this.mainGame?._pauseTruthBookOpen
                 && !this.mainGame?._overlayTruthBookOpen;
-            actionButton.hidden = !canOpenAlchemyTable;
-            actionButton.style.display = canOpenAlchemyTable ? 'inline-flex' : 'none';
-            actionButton.textContent = canOpenAlchemyTable ? action.label : '';
+            const canOpenTranscendentCodex = action?.id === 'open_transcendent_codex';
+            const showAction = canOpenAlchemyTable || canOpenTranscendentCodex;
+            actionButton.hidden = !showAction;
+            actionButton.style.display = showAction ? 'inline-flex' : 'none';
+            actionButton.textContent = showAction ? action.label : '';
             actionButton.onclick = canOpenAlchemyTable
                 ? () => this.openAlchemyTableFromTruthBook()
-                : null;
+                : (canOpenTranscendentCodex ? () => this.selectCategoryById('transcendent', { autoSelectFirst: true, openDetail: false }) : null);
         }
         const tagsCont = document.getElementById('truth-item-tags');
         if (tagsCont) {
@@ -6498,17 +8251,191 @@ class TruthBook {
             btnElement.classList.remove('border-slate-700/60', 'bg-slate-800/50');
             btnElement.classList.add('border-amber-400', 'bg-amber-950/40', 'is-selected');
         }
+        const scrollBody = document.getElementById('truth-detail-scroll') || document.getElementById('truth-detail-scroll-body');
+        if (scrollBody) scrollBody.scrollTop = 0;
+        this.updateDetailPagerState();
         this.startDemo(entry);
-        if (window.matchMedia?.('(max-width: 720px)').matches) {
-            requestAnimationFrame(() => {
-                const truthRoot = document.getElementById('phase-truth-book');
-                const detailPanel = document.getElementById('truth-detail-panel');
-                if (!truthRoot || !detailPanel) return;
-                const rootRect = truthRoot.getBoundingClientRect();
-                const detailRect = detailPanel.getBoundingClientRect();
-                truthRoot.scrollTop += detailRect.top - rootRect.top;
+        this.renderOrbPreviewCanvas(0.45);
+        this.setDetailOpen(options.openDetail !== false);
+    }
+
+    /**
+     * [Ver 15.1] 渲染超凡子弹 / 特殊传奇弹珠结构化详情卡（实时 drawCompositeAmmo 预览 Canvas + 门槛 + Ⅰ/Ⅱ/Ⅲ 阶表 + 搭配提示）
+     */
+    renderTranscendentDetailCard(entry, descEl) {
+        if (typeof document === 'undefined') return;
+        let cardEl = document.getElementById('truth-transcendent-card');
+        const spec = entry?.transcendentCard || null;
+        if (!spec) {
+            if (cardEl) cardEl.classList?.add?.('hidden');
+            this._orbPreviewCanvas = null;
+            this._orbPreviewCtx = null;
+            return;
+        }
+        if (!descEl || !descEl.parentElement) return;
+        if (!cardEl) {
+            cardEl = document.createElement('div');
+            cardEl.id = 'truth-transcendent-card';
+            if (typeof descEl.insertAdjacentElement === 'function') {
+                descEl.insertAdjacentElement('afterend', cardEl);
+            } else {
+                descEl.parentElement.appendChild?.(cardEl);
+            }
+        }
+        cardEl.classList?.remove?.('hidden');
+
+        const isRefined = spec.kind === 'refined_form';
+        this._selectedPreviewRank = isRefined ? 3 : (spec.defaultStacks || 3);
+
+        const pillsHtml = isRefined
+            ? [1, 2, 3].map(rk => `
+                <button type="button" class="ttc-rank-pill ${rk === this._selectedPreviewRank ? 'is-active' : ''}" data-ttc-rank="${rk}">
+                    ${ROMAN_RANKS[rk] || rk}阶
+                </button>
+            `).join('')
+            : [1, 2, 3, 4, 5].map(st => `
+                <button type="button" class="ttc-rank-pill ${st === this._selectedPreviewRank ? 'is-active' : ''}" data-ttc-rank="${st}" title="预览 ${st} 层品阶外观">
+                    ${st}层
+                </button>
+            `).join('');
+
+        const tiersHtml = (spec.tiers || []).map((t) => {
+            const activeRow = isRefined && t.rank === this._selectedPreviewRank;
+            return `
+                <div class="ttc-tier-row ${activeRow ? 'is-active' : ''}" data-ttc-tier-row="${t.rank}">
+                    <span class="ttc-tier-badge">${isRefined ? `${t.roman} 阶` : t.roman}</span>
+                    <div class="ttc-tier-body">
+                        <div class="ttc-tier-head">
+                            <span class="ttc-tier-title">${t.headline}</span>
+                            <span class="ttc-tier-req">${t.reqText}</span>
+                        </div>
+                        <div class="ttc-tier-desc">${t.detail}</div>
+                    </div>
+                </div>
+            `;
+        }).join('');
+
+        const orbCaption = isRefined ? '实时球体预览 · 点切阶位' : '1–5 层实时外观预览';
+        cardEl.innerHTML = `
+            <div class="ttc-top-row">
+                <div class="ttc-orb-stage">
+                    <canvas id="truth-orb-preview-canvas" width="96" height="96"></canvas>
+                    <div style="display:flex;flex-direction:column;align-items:center;gap:4px;">
+                        <span class="ttc-orb-caption">${orbCaption}</span>
+                        <div class="ttc-rank-pills">${pillsHtml}</div>
+                    </div>
+                </div>
+                <div class="ttc-summary-col">
+                    <div class="ttc-threshold-box" style="border-left-color:${spec.accentColor || '#d4a644'};">
+                        <span class="ttc-threshold-label">${spec.thresholdTitle}</span>
+                        <span class="ttc-threshold-text">${spec.thresholdBanner}</span>
+                        <span class="ttc-meta-sub">${spec.costLine}</span>
+                    </div>
+                </div>
+            </div>
+            <div class="ttc-tiers-list">${tiersHtml}</div>
+            <div class="ttc-footer-chips">
+                <div class="ttc-kv-chip">
+                    <span class="ttc-kv-k">✦ 核心特性</span>
+                    <span class="ttc-kv-v">${spec.coreTrait}</span>
+                </div>
+                <div class="ttc-kv-chip">
+                    <span class="ttc-kv-k">⚡ 最佳搭配属性</span>
+                    <span class="ttc-kv-v">${spec.bestSynergy}</span>
+                </div>
+                <div class="ttc-kv-chip is-wide">
+                    <span class="ttc-kv-k">🛡️ 构筑与传承规则</span>
+                    <span class="ttc-kv-v">${spec.contractNote}</span>
+                </div>
+            </div>
+        `;
+
+        this._orbPreviewCanvas = typeof cardEl.querySelector === 'function'
+            ? cardEl.querySelector('#truth-orb-preview-canvas')
+            : document.getElementById('truth-orb-preview-canvas');
+        this._orbPreviewCtx = (this._orbPreviewCanvas && typeof this._orbPreviewCanvas.getContext === 'function')
+            ? this._orbPreviewCanvas.getContext('2d')
+            : null;
+
+        if (typeof cardEl.querySelectorAll === 'function') {
+            cardEl.querySelectorAll('[data-ttc-rank]').forEach((btn) => {
+                btn.addEventListener?.('click', (e) => {
+                    e?.stopPropagation?.();
+                    const nextVal = Math.max(1, Number(btn.dataset?.ttcRank) || 1);
+                    this._selectedPreviewRank = nextVal;
+                    cardEl.querySelectorAll('[data-ttc-rank]').forEach((b) => {
+                        b.classList?.toggle?.('is-active', Number(b.dataset?.ttcRank) === nextVal);
+                    });
+                    if (isRefined) {
+                        cardEl.querySelectorAll('[data-ttc-tier-row]').forEach((row) => {
+                            row.classList?.toggle?.('is-active', Number(row.dataset?.ttcTierRow) === nextVal);
+                        });
+                    }
+                    this.renderOrbPreviewCanvas((this.simFrame || 0) / 60);
+                });
             });
         }
+    }
+
+    /**
+     * [Ver 15.1] 实时绘制真理之书详情区超凡/传奇子弹动态预览 Canvas（统一调用 drawCompositeAmmo 单引擎）
+     */
+    renderOrbPreviewCanvas(timeSec = 0) {
+        const entry = this.currentEntry;
+        const canvas = this._orbPreviewCanvas;
+        const ctx = this._orbPreviewCtx;
+        if (!entry?.transcendentCard || !canvas || !ctx) return;
+
+        const w = canvas.width || 96;
+        const h = canvas.height || 96;
+        const cx = w / 2;
+        const cy = h / 2;
+        const accent = entry.accentColor || '#fde047';
+        const recipe = typeof entry.buildPreviewRecipe === 'function'
+            ? entry.buildPreviewRecipe(this._selectedPreviewRank)
+            : entry.previewRecipe;
+        if (!recipe) return;
+
+        ctx.save();
+        ctx.clearRect(0, 0, w, h);
+
+        // 暗黑炼金聚光底槽
+        const bg = ctx.createRadialGradient(cx, cy, 4, cx, cy, w * 0.48);
+        bg.addColorStop(0, 'rgba(30, 41, 59, 0.72)');
+        bg.addColorStop(0.65, 'rgba(11, 15, 25, 0.92)');
+        bg.addColorStop(1, 'rgba(7, 10, 18, 1)');
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, w, h);
+
+        // 细炼金刻度环
+        ctx.strokeStyle = 'rgba(212, 166, 68, 0.28)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(cx, cy, w * 0.41, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // 统一单引擎绘制亮金琉璃+全特效子弹本体
+        const bobY = Math.sin(timeSec * 2.6) * 1.5;
+        drawCompositeAmmo(ctx, recipe, {
+            x: cx,
+            y: cy + bobY,
+            radius: Math.min(w, h) * 0.22,
+            angle: -Math.PI / 2 + Math.sin(timeSec * 1.15) * 0.28,
+            time: timeSec,
+            animated: true,
+        });
+
+        // 角落阶位/层数微标
+        const isRefined = entry.transcendentCard.kind === 'refined_form';
+        const badgeText = isRefined
+            ? `${ROMAN_RANKS[this._selectedPreviewRank] || 'Ⅲ'}阶`
+            : `${this._selectedPreviewRank}层`;
+        ctx.fillStyle = accent;
+        ctx.font = 'bold 10px monospace';
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'bottom';
+        ctx.fillText(badgeText, w - 4, h - 3);
+        ctx.restore();
     }
 
     resetDemo() { if (this.currentEntry) this.startDemo(this.currentEntry); }
@@ -6632,6 +8559,39 @@ class TruthBook {
             this.demoGame.lightningBolts.forEach(l => l.update(ts));
             this.demoGame.fireWaves.forEach(f => f.update(ts));
             this.demoGame.healWaves.forEach(h => h.update(ts, this.demoGame));
+            if (typeof this.demoGame.combat_refine_updateSwordWalls === 'function') {
+                try { this.demoGame.combat_refine_updateSwordWalls(ts); } catch (_) {}
+            }
+            if (typeof this.demoGame.combat_wind_updateButterflyCircles === 'function') {
+                try { this.demoGame.combat_wind_updateButterflyCircles(ts); } catch (_) {}
+            }
+            if (Array.isArray(this.demoGame.sonSwords)) {
+                this.demoGame.sonSwords.forEach(sw => {
+                    try { sw?.update?.(ts, this.demoGame, this.demoGame.enemies); } catch (_) {}
+                });
+                this.demoGame.sonSwords = this.demoGame.sonSwords.filter(sw => sw && sw.active !== false);
+            }
+            if (Array.isArray(this.demoGame.swordQis)) {
+                this.demoGame.swordQis.forEach(sq => {
+                    try { sq?.update?.(ts); } catch (_) {}
+                });
+                this.demoGame.swordQis = this.demoGame.swordQis.filter(sq => sq && sq.active !== false && (sq.life === undefined || sq.life > 0));
+            }
+            if (Array.isArray(this.demoGame.activeWindMatrices)) {
+                this.demoGame.activeWindMatrices.forEach(m => {
+                    if (m && m.active) {
+                        m.timer = (m.timer || 0) + ts;
+                        if (m.duration && m.timer >= m.duration) m.active = false;
+                    }
+                });
+                this.demoGame.activeWindMatrices = this.demoGame.activeWindMatrices.filter(m => m && m.active);
+            }
+            if (Array.isArray(this.demoGame.iceWaves)) {
+                this.demoGame.iceWaves.forEach(iw => {
+                    try { iw?.update?.(ts); } catch (_) {}
+                });
+                this.demoGame.iceWaves = this.demoGame.iceWaves.filter(iw => iw && (iw.life === undefined || iw.life > 0));
+            }
             
             // [特效残留修复] 过滤掉失效特效前，先释放被丢弃元素的 PixiJS 资源，
             // 否则演示画面持续运行会不断把死亡特效的 Sprite 孤立残留在共享效果容器上。
@@ -6659,6 +8619,7 @@ class TruthBook {
             this.demoGame.healWaves = filterAndRelease(this.demoGame.healWaves, h => h.life > 0,
                 h => { if (h._pixi) { healWave_pixiDestroy(h._pixi); h._pixi = null; } });
             this.draw();
+            this.renderOrbPreviewCanvas(this.simFrame / 60);
         } finally {
             window.game = _realGame;
         }
@@ -6681,7 +8642,12 @@ class TruthBook {
                 const py = inst.y || this.demoGame.height - 150;
                 const angle = -Math.PI/2 + (Math.random()-0.5) * 0.1;
                 const pvel = inst.vel ? new Vec2(inst.vel.x, inst.vel.y) : new Vec2(Math.cos(angle)*15, Math.sin(angle)*15);
-                const config = inst.config || {};
+                const rawConfig = inst.config || {};
+                const config = {
+                    ...rawConfig,
+                    ...(rawConfig._refine ? { _refine: JSON.parse(JSON.stringify(rawConfig._refine)) } : {}),
+                    ...(rawConfig.nestedPayload ? { nestedPayload: { ...rawConfig.nestedPayload } } : {}),
+                };
                 if (config.isLaser && config.laser > 0) {
                     this.demoGame.combat_laser_fire(px, py, pvel, config);
                 } else {
@@ -6742,14 +8708,38 @@ class TruthBook {
         ctx.translate(offsetX, offsetY);
         ctx.scale(scale, scale);
         ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 4; ctx.strokeRect(0, 0, gameW, gameH);
+        try { this.mainGame?.render_refineGroundEffects?.call(this.demoGame, ctx); } catch (_) {}
+        if (Array.isArray(this.demoGame.activeWindMatrices)) {
+            this.demoGame.activeWindMatrices.forEach(m => {
+                try {
+                    if (typeof this.mainGame?.render_singleWindMatrix === 'function') {
+                        const prevCtx = this.demoGame.ctx;
+                        this.demoGame.ctx = ctx;
+                        this.mainGame.render_singleWindMatrix.call(this.demoGame, m);
+                        this.demoGame.ctx = prevCtx;
+                    }
+                } catch (_) {}
+            });
+        }
+        try { this.demoGame.combat_wind_drawButterflyCircles?.(ctx); } catch (_) {}
         this.demoGame.enemies.forEach(e => e.draw(ctx));
         this.demoGame.projectiles.forEach(p => p.draw(ctx));
+        if (Array.isArray(this.demoGame.sonSwords)) {
+            this.demoGame.sonSwords.forEach(sw => { try { sw?.draw?.(ctx); } catch (_) {} });
+        }
+        if (Array.isArray(this.demoGame.swordQis)) {
+            this.demoGame.swordQis.forEach(sq => { try { sq?.draw?.(ctx); } catch (_) {} });
+        }
+        try { this.mainGame?.render_refineOverlayEffects?.call(this.demoGame, ctx); } catch (_) {}
         this.demoGame.particles.forEach(p => p.draw ? p.draw(ctx) : null);
         // [修复] 绘制分身孢子
         this.demoGame.spores.forEach(s => s.draw(ctx));
         this.demoGame.shockwaves.forEach(s => s.draw(ctx));
         this.demoGame.lightningBolts.forEach(l => l.draw(ctx));
         this.demoGame.fireWaves.forEach(f => f.draw(ctx));
+        if (Array.isArray(this.demoGame.iceWaves)) {
+            this.demoGame.iceWaves.forEach(iw => { try { iw?.draw?.(ctx); } catch (_) {} });
+        }
         this.demoGame.healWaves.forEach(h => h.draw(ctx));
         this.demoGame.affixSkillVFXList.forEach(fx => fx.draw(ctx));
         this.demoGame.floatingTexts.forEach(f => f.draw(ctx));
@@ -6812,6 +8802,16 @@ function createCombatContext(mainGame, canvas) {
         butterflyCircles: [],
         butterflyBlades: [],
         stormCores: [],
+        windTunnels: [],
+        scorchedCells: [],
+        icePillars: [],
+        swordWalls: [],
+        lightningRods: [],
+        iceWaves: [],
+        activeElementResonances: {},
+        _activeRunewordIds: new Set(),
+        suppressCombatEffects: false,
+        showDamageNumbers: true,
         phase: 'combat',
         isEnemyTurn: false,
         hasCombatWall: true,
@@ -6863,6 +8863,14 @@ function createCombatContext(mainGame, canvas) {
         sys_getCombatBounds() {
             return { left: 0, right: this.width, top: 0, bottom: this.height, width: this.width, height: this.height };
         },
+        sys_getCombatColumnCenterX(col) {
+            return col * this.enemyWidth + this.enemyWidth / 2;
+        },
+        combat_recordDamage() {},
+        combat_triggerBigDamageSlowMo() {},
+        combat_triggerHitStop() {},
+        combat_addSkillCharge() {},
+        triggerChromaticAberration() {},
         spawn_addScore() {},
         spawn_addSkillPoint() {},
         spawn_createHitFeedback() {},
@@ -6881,4 +8889,16 @@ function createCombatContext(mainGame, canvas) {
     return context;
 }
 
-export { UIManager, TrainingGround, TruthBook, TRUTH_BOOK_DATA, UI_TERMINOLOGY };
+export {
+    UIManager,
+    TrainingGround,
+    TruthBook,
+    TRUTH_BOOK_DATA,
+    TRUTH_BOOK_CATEGORIES,
+    TRUTH_BOOK_TRANSCENDENT_ENTRIES,
+    buildTruthBookEntries,
+    buildTranscendentCodexEntries,
+    buildTranscendentPreviewRecipe,
+    UI_TERMINOLOGY,
+    hasBlockingOverlayOpen,
+};

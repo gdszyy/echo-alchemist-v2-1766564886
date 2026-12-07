@@ -57,6 +57,29 @@ export function getCombatPlayfieldMetrics(width, height, opts = {}) {
     const defeatLineY = Math.max(48, cannonY - cannonBaseR - defeatMargin);
     const dockTop = Math.max(0, H - dockHeight);
     const reserveTopY = Math.max(0, H - bottomReserve);
+    const cannonRect = {
+        left: cannonX - cannonBaseR,
+        top: cannonY - cannonBaseR,
+        right: cannonX + cannonBaseR,
+        bottom: cannonY + cannonBaseR,
+        width: cannonBaseR * 2,
+        height: cannonBaseR * 2,
+    };
+    const feedRailHalfSpread = Math.max(20, Math.min(W * 0.24, cannonBaseR * 1.18));
+    const feedRailBand = {
+        top: cannonRect.bottom,
+        bottom: dockTop,
+        gapPx: Math.max(0, dockTop - cannonRect.bottom),
+        leftRailX: cannonX - feedRailHalfSpread,
+        rightRailX: cannonX + feedRailHalfSpread,
+    };
+    const breechWindow = {
+        cx: cannonX,
+        cy: cannonY,
+        orbRadius: Math.max(10, Math.round(cannonBaseR * 0.44)),
+        lcdTop: cannonY + Math.round(cannonBaseR * 0.50),
+        lcdBottom: cannonRect.bottom - 2,
+    };
 
     return {
         width: W,
@@ -72,14 +95,9 @@ export function getCombatPlayfieldMetrics(width, height, opts = {}) {
         defeatLineY,
         reserveTopY,
         barrelLength: EMITTER_PORT_OFFSET_Y,
-        cannonRect: {
-            left: cannonX - cannonBaseR,
-            top: cannonY - cannonBaseR,
-            right: cannonX + cannonBaseR,
-            bottom: cannonY + cannonBaseR,
-            width: cannonBaseR * 2,
-            height: cannonBaseR * 2,
-        },
+        cannonRect,
+        feedRailBand,
+        breechWindow,
         dockRect: {
             left: 0,
             top: dockTop,
@@ -187,6 +205,8 @@ export function computeGameSpatialBounds(game, extra = {}) {
         defeatLineCssY: stageRect.top + defeatLineY * scaleY,
         cannonRect: cannonRectCss,
         cannonRectLogical: metrics.cannonRect,
+        feedRailBand: metrics.feedRailBand,
+        breechWindow: metrics.breechWindow,
         dockRect: dockRectCss,
         dockRectLogical: metrics.dockRect,
         fragmentPouchRect: extra.fragmentPouchRect || null,
@@ -196,6 +216,7 @@ export function computeGameSpatialBounds(game, extra = {}) {
             clearanceCssPx: Math.round(clearanceCss * 100) / 100,
             clearanceLogicalPx: Math.round(clearanceLogical * 100) / 100,
             defeatLineAboveCannon: defeatLineY <= metrics.cannonRect.top - SAFE_AREA.CANNON_DEFEAT_MARGIN_PX + 0.5,
+            breechLcdInsideCannon: metrics.breechWindow.lcdBottom <= metrics.cannonRect.bottom,
         },
     };
 }

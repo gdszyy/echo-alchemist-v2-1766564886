@@ -242,7 +242,8 @@ export const workshop_regrind_hud = {
         const wrapper = document.getElementById('app-wrapper');
         if (!wrapper) return null;
         let bar = wrapper.querySelector('#workshop-flight-bar');
-        const reserve = status === 'ready' || status === 'launched';
+        // [Ver 15.1] 战斗阶段绝不在顶部塞回研磨控制条，仅收集研磨阶段启用飞行控制条
+        const reserve = this.phase !== 'combat' && (status === 'ready' || status === 'launched');
         wrapper.classList.toggle('workshop-flight-layout', reserve);
         wrapper.classList.toggle('workshop-flight-playing', status === 'launched');
         if (!reserve) {

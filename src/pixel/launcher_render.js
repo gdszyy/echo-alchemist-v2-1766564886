@@ -6,7 +6,7 @@
  * @module pixel/launcher_render
  */
 import { drawChamber, drawReloadTransfer } from './emplacement_metal.js';
-import { paintEmplacement, paintMountedSockets, paintRuneEntry } from './emplacement.js';
+import { paintEmplacement, paintMountedSockets, paintRuneEntry, drawBreechWindowAndLcd } from './emplacement.js';
 import { RAMPS, INK } from './palette.js';
 import { Raster } from './raster.js';
 import { shadeStone, maskFromShapes, rivet } from './materials.js';
@@ -110,7 +110,7 @@ export function pxDrawLauncher(ctx, x, y, isCharging, chargeProgress, reloadProg
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.imageSmoothingEnabled = false;
-    const head = paintEmplacement(ctx, game, bx, by);
+    const head = paintEmplacement(ctx, game, bx, by, now);
     ctx.drawImage(base, bx - (base.width >> 1), by - (base.height >> 1));
     // Six charging points are on the moving bearing. Runes sit on the outer cast rim.
     const lit = isCharging ? Math.round(Math.max(0, Math.min(1, chargeProgress)) * 6) : 0;
@@ -127,9 +127,13 @@ export function pxDrawLauncher(ctx, x, y, isCharging, chargeProgress, reloadProg
     const dx = Math.round(-Math.cos(ang) * recoil);
     const dy = Math.round(-Math.sin(ang) * recoil);
     ctx.drawImage(barrel, bx - (barrel.width >> 1) + dx, by - (barrel.height >> 1) + dy);
-    drawChamber(ctx, bx, by, mx, my, head.load.live ? null : head.load.current, recoil, isCharging, head.load.burstsLeft,head.cycle);
+    // [Ver 15.1] 炮管膛壳保留旋转金属机械轮廓；Slot 0 实效弹珠与 7 段 LCD 统一由中央琉璃炮膛视窗清晰放大渲染
+    drawChamber(ctx, bx, by, mx, my, null, recoil, isCharging, head.load.burstsLeft, head.cycle);
     paintMountedSockets(ctx, head);
-    drawReloadTransfer(ctx,head,bx,by,mx,my);
+    if (!head.mechSwap?.active) {
+        drawReloadTransfer(ctx, head, bx, by, mx, my);
+    }
+    drawBreechWindowAndLcd(ctx, game, head, bx, by, ang, recoil, now);
     paintRuneEntry(ctx, head);
     // @perf-impact: 最多四次真实发射，每次按炮口方向画有限方簇，退火后即清掉队列项。
     if (fireFx) {

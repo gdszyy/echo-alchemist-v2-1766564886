@@ -65,6 +65,7 @@ import { runeArtById } from './pixel/art_registry.js';
 import { ATTRIBUTE_STYLE } from './pixel/icons.js';
 import { RAMPS } from './pixel/palette.js';
 import {
+    drawUnifiedOrb,
     drawMetallicMarble,
     resolveMarbleTier,
     resolveMarbleInnateStacks,
@@ -3777,17 +3778,18 @@ class DropBall {
             let glowColor = '255, 255, 255'; 
             let maxStack = 0;
 
-            if (buffs.pyro > maxStack) { maxStack = buffs.pyro; glowColor = '251, 146, 60'; } // Orange
-            if (buffs.cryo > maxStack) { maxStack = buffs.cryo; glowColor = '103, 232, 249'; } // Cyan
-            if (buffs.lightning > maxStack) { maxStack = buffs.lightning; glowColor = '216, 180, 254'; } // Purple
-            if (buffs.laser > maxStack) { maxStack = buffs.laser; glowColor = '56, 189, 248'; } // Sky
+            if (buffs.pyro > maxStack) { maxStack = buffs.pyro; glowColor = '255, 106, 20'; } // Pyro Orange
+            if (buffs.cryo > maxStack) { maxStack = buffs.cryo; glowColor = '20, 224, 255'; } // Cryo Cyan
+            if (buffs.lightning > maxStack) { maxStack = buffs.lightning; glowColor = '255, 218, 26'; } // Lightning Yellow
+            if (buffs.venom > maxStack) { maxStack = buffs.venom; glowColor = '30, 232, 91'; } // Venom Green
+            if (buffs.laser > maxStack) { maxStack = buffs.laser; glowColor = '30, 178, 255'; } // Laser Sky
             
-            // [修改]：爆破弹珠的专属环境光 (危险的红色)
+            // [修改]：爆破弹珠的专属环境光 (危险的炽红橙)
             if (this.def.type === 'explosive') {
-                 glowColor = '239, 68, 68'; // Red-500
-                 maxStack = 5; // 强制最大光晕
+                 glowColor = '255, 72, 20';
+                 maxStack = 5;
             } else if (maxStack === 0 && this.def.type === 'rainbow') {
-                glowColor = '244, 114, 182'; 
+                glowColor = '207, 74, 255';
             }
 
             let baseAlpha = 0.042 + (maxStack * 0.03); 
@@ -3816,28 +3818,7 @@ class DropBall {
             }
 
             // ==========================================
-            //  LAYER 1: 🔦 Laser Back Aura (激光背光)
-            // ==========================================
-            if (buffs.laser > 0) {
-                // ... (保持原有的激光绘制逻辑不变) ...
-                const laserColor = CONFIG.colors.laser || '#0ea5e9';
-                const pulse = (Math.sin(this.lifeTime * 5) + 1) / 2; // [bugfix] 除数应为 2，使 pulse 范围为 [0,1]
-                const sizeMod = 1 + (buffs.laser * 0.15); 
-                ctx.save();
-                ctx.globalCompositeOperation = 'lighter'; 
-                ctx.shadowBlur = _sb((15 + pulse * 10) * sizeMod);
-                ctx.shadowColor = laserColor;
-                ctx.fillStyle = laserColor;
-                ctx.globalAlpha = 0.5 + (pulse * 0.2); 
-                ctx.beginPath(); ctx.arc(0, 0, r * (1.1 + pulse * 0.1) * sizeMod, 0, Math.PI*2); ctx.fill();
-                ctx.fillStyle = '#ffffff';
-                ctx.globalAlpha = 0.9;
-                ctx.beginPath(); ctx.arc(0, 0, 2, 0, Math.PI*2); ctx.fill();
-                ctx.restore();
-            }
-
-            // ==========================================
-            //  LAYER 2: Base Ball — [Ver 14.1] 统一接入 5 档金属立体弹珠渲染器（世界固定左上高光+右下暗影，仅内部滚转）
+            //  LAYER 1: [Ver 15.1] 统一单引擎弹珠渲染（5 档亮金锻造环 + 高饱和多元素琉璃融合核 + 全元素精炼微特效）
             // ==========================================
             const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
             const isExplosive = this.def?.type === 'explosive';
@@ -3846,7 +3827,7 @@ class DropBall {
                 const shake = 0.85;
                 ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
             }
-            drawMetallicMarble(ctx, {
+            drawUnifiedOrb(ctx, {
                 x: 0,
                 y: 0,
                 radius: r,
@@ -3859,123 +3840,17 @@ class DropBall {
                 buffs,
                 shadow: false, // 外部已绘制接触底影
                 showRarityRing: true,
+                vfx: true,
             });
             if (isExplosive) {
                 const strobe = (Math.sin(nowMs / 60) + 1) / 2;
                 ctx.strokeStyle = `rgba(254, 240, 138, ${(0.35 + strobe * 0.55).toFixed(2)})`;
                 ctx.lineWidth = 1.4;
                 ctx.beginPath();
-                ctx.arc(0, 0, r + 1.5, 0, Math.PI * 2);
+                ctx.arc(0, 0, r + 1.6, 0, Math.PI * 2);
                 ctx.stroke();
             }
             ctx.restore();
-
-            // ==========================================
-            //  LAYER 3: ❄️ Cryo (Overlay)
-            // ==========================================
-            if (buffs.cryo > 0) {
-                const alpha = 0.16 + Math.min(0.24, buffs.cryo * 0.05);
-                ctx.save();
-                ctx.strokeStyle = `rgba(165, 243, 252, ${(0.45 + alpha).toFixed(2)})`;
-                ctx.lineWidth = 1.1;
-                ctx.beginPath();
-                ctx.arc(0, 0, r * 1.08, 0, Math.PI * 2);
-                ctx.stroke();
-                ctx.restore();
-            }
-
-            // ==========================================
-            //  LAYER 4: ⚡ Lightning (Top Effect)
-            // ==========================================
-            if (buffs.lightning > 0) {
-                ctx.save();
-                ctx.lineCap = 'round';
-                ctx.lineJoin = 'round';
-                ctx.globalCompositeOperation = 'lighter'; 
-                const triggerChance = 0.2 + (buffs.lightning * 0.15);
-                if (Math.random() < triggerChance) {
-                    const arcCount = 1 + Math.floor(Math.random() * (buffs.lightning * 0.6));
-                    ctx.shadowBlur = _sb(10 + buffs.lightning * 3); 
-                    ctx.shadowColor = '#facc15'; 
-                    ctx.strokeStyle = '#fef9c3'; 
-                    for (let k = 0; k < arcCount; k++) {
-                        const startAngle = Math.random() * Math.PI * 2;
-                        const arcLen = 0.8 + Math.random() * 0.8; 
-                        ctx.beginPath();
-                        const segments = 4 + Math.floor(Math.random() * 3);
-                        for (let i = 0; i <= segments; i++) {
-                            const t = i / segments;
-                            const currentAngle = startAngle + t * arcLen;
-                            const jitter = (Math.random() - 0.5) * (r * 0.4); 
-                            const dist = r * 1.25 + jitter; 
-                            const px = Math.cos(currentAngle) * dist;
-                            const py = Math.sin(currentAngle) * dist;
-                            if (i === 0) ctx.moveTo(px, py);
-                            else ctx.lineTo(px, py);
-                        }
-                        ctx.lineWidth = 1.0 + Math.random() * 1.5;
-                        ctx.stroke();
-                    }
-                }
-                ctx.restore();
-            }
-            
-            // ==========================================
-            //  LAYER 5: 🌪️ Wind Blades (风刃环绕特效)
-            // ==========================================
-            // 检查是否有wind属性
-            const hasWind = this.session && this.session.collected && this.session.collected.some(item => {
-                const type = (typeof item === 'string') ? item : item.type;
-                return type === 'wind';
-            });
-            
-            if (hasWind) {
-                ctx.save();
-                ctx.shadowBlur = _sb(8);
-                ctx.shadowColor = '#34d399';
-                
-                // 计算wind属性的数量
-                let windCount = 0;
-                if (this.session && this.session.collected) {
-                    this.session.collected.forEach(item => {
-                        const type = (typeof item === 'string') ? item : item.type;
-                        if (type === 'wind') windCount++;
-                    });
-                }
-                
-                const bladeCount = Math.min(3 + windCount, 6);
-                const orbitRadius = r * 1.5;
-                
-                for (let i = 0; i < bladeCount; i++) {
-                    const angle = this.windBladeAngle + (i * Math.PI * 2 / bladeCount);
-                    const bladeX = Math.cos(angle) * orbitRadius;
-                    const bladeY = Math.sin(angle) * orbitRadius;
-                    
-                    ctx.save();
-                    ctx.translate(bladeX, bladeY);
-                    ctx.rotate(angle + Math.PI / 2);
-                    
-                    ctx.strokeStyle = '#d1fae5';
-                    ctx.fillStyle = 'rgba(209, 250, 229, 0.3)';
-                    ctx.lineWidth = 1.2;
-                    ctx.lineCap = 'round';
-                    
-                    const bladeLength = r * 0.6;
-                    const bladeCurve = r * 0.25;
-                    
-                    ctx.beginPath();
-                    ctx.moveTo(-bladeLength/2, 0);
-                    ctx.quadraticCurveTo(0, bladeCurve, bladeLength/2, 0);
-                    ctx.quadraticCurveTo(0, bladeCurve * 0.5, -bladeLength/2, 0);
-                    ctx.closePath();
-                    ctx.fill();
-                    ctx.stroke();
-                    
-            ctx.restore();
-        }
-            
-            ctx.restore();
-        }
 
             // ==========================================
             //  LAYER 6: ✦ Mirror Clone Badge (镜像分身标记)

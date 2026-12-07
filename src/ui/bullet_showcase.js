@@ -23,8 +23,8 @@ import { Enemy } from '../entities/enemy.js';
 import { LaserBeam, Particle, LightningBolt } from '../effects/particles.js';
 import { pxDrawProjectile } from '../pixel/launcher_render.js';
 import { drawPixelLaser, drawShotParticle } from '../pixel/shot_effects.js';
-import { drawCompositeAmmo, extractCompositeProfile } from '../render/composite_ammo_visuals.js';
-import { drawMetallicMarble, resolveMarbleTier, MARBLE_TIER_SPEC } from '../render/marble_craft_renderer.js';
+import { drawCompositeAmmo, extractCompositeProfile, getScatterStackOffsets } from '../render/composite_ammo_visuals.js';
+import { resolveMarbleTier, MARBLE_TIER_SPEC } from '../render/marble_craft_renderer.js';
 import { renderBulletCardHtml, openBulletAnatomyModal } from './bullet_card.js';
 import { getExtraMulticast } from '../utils/ammo_readability.js';
 import { Vec2 } from '../utils/math_utils.js';
@@ -906,16 +906,17 @@ export class ShowcaseCombatSandbox {
             ctx.roundRect(cx - bayW / 2, dockY - bayH + 3, bayW, bayH + 3, 3.5);
             ctx.fill();
 
-            // 槽口嵌饰 5 档金属微型弹珠徽记
+            // 槽口嵌饰统一单引擎微型弹珠徽记（含 5 档亮金锻造环与多元素琉璃核）
             if (slotRecipe) {
-                drawMetallicMarble(ctx, {
+                drawCompositeAmmo(ctx, slotRecipe, {
                     x: cx,
                     y: dockY - (isSelectedBay ? 2.5 : 0.5),
-                    radius: isSelectedBay ? 4.6 : 3.4,
-                    recipe: slotRecipe,
-                    tier: bayTier,
+                    radius: isSelectedBay ? 4.8 : 3.6,
+                    angle: -Math.PI / 2,
+                    time: ts / 1000,
                     rot: ts * 0.001 + idx,
-                    ts,
+                    tier: bayTier,
+                    animated: isSelectedBay,
                     shadow: false,
                     showRarityRing: isSelectedBay,
                 });
@@ -1087,40 +1088,38 @@ export class ShowcaseCombatSandbox {
         }
         ctx.restore();
 
-        if (activeComp.scatter > 0) {
-            const stackN = Math.min(3, 1 + activeComp.scatter);
-            for (let s = 0; s < stackN; s++) {
-                const ox = (s - (stackN - 1) / 2) * 5.8;
-                drawMetallicMarble(ctx, {
-                    x: ox,
-                    y: 2,
-                    radius: 5.8,
-                    recipe: activeRecipe,
-                    tier: activeTier,
+        if (activeComp.scatter > 0 && activeRecipe) {
+            const offsets = getScatterStackOffsets(activeComp.scatter, 8.2);
+            for (let s = 0; s < offsets.length; s++) {
+                const off = offsets[s];
+                drawCompositeAmmo(ctx, activeRecipe, {
+                    x: off.v,
+                    y: -off.u,
+                    radius: Math.max(4.4, 8.2 * off.scale),
+                    angle: this.turretAngle,
+                    time: ts / 1000,
                     rot: ts * 0.0014 + s,
-                    ts,
+                    tier: activeTier,
+                    animated: true,
                     shadow: false,
-                    showRarityRing: s === Math.floor(stackN / 2),
+                    showRarityRing: s === Math.floor(offsets.length / 2),
+                    inScatterFormation: true,
                 });
             }
         } else if (activeRecipe) {
-            drawMetallicMarble(ctx, {
+            // [Ver 15.1] 严格统一单引擎绘制：一次 drawCompositeAmmo 完成亮金锻造环 + 高饱和多元素琉璃核 + 全外环特效
+            drawCompositeAmmo(ctx, activeRecipe, {
                 x: 0,
                 y: 0,
-                radius: 9.2,
-                recipe: activeRecipe,
-                tier: activeTier,
+                radius: 9.4,
+                angle: this.turretAngle,
+                time: ts / 1000,
                 rot: ts * 0.0015,
-                ts,
+                tier: activeTier,
+                animated: true,
                 shadow: false,
                 showRarityRing: true,
             });
-            if (activeComp.pierce > 0 || activeComp.flyingSword > 0 || activeComp.wind > 0) {
-                ctx.save();
-                ctx.globalAlpha = 0.72;
-                drawCompositeAmmo(ctx, activeRecipe, { x: 0, y: 0, radius: 7.4, angle: this.turretAngle, time: ts / 1000, animated: false });
-                ctx.restore();
-            }
         }
         ctx.restore();
         ctx.restore();
@@ -1431,6 +1430,7 @@ export function openBulletShowcaseCeremony(game, recipes = [], {
                 return renderBulletCardHtml(recipe, {
                     index: idx,
                     compact: true,
+                    round: game?.round,
                     role: isActive ? 'chamber' : '',
                     selected: isActive,
                     showInfoBtn: true,

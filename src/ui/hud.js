@@ -23,7 +23,8 @@ import { getAmmoReadabilityProfile } from '../utils/ammo_readability.js';
 import { resolveArtSrc } from '../render/art_mode.js';
 import { canCycleCombatAmmo, cycleCombatAmmo } from '../combat/ammo_magazine.js';
 import { showAmmoErrorDialog } from './ammo_error_dialog.js';
-import { captureChamberBeforeCycle, beginChamberCycle } from '../pixel/emplacement_reload.js';
+import { captureChamberBeforeCycle, beginChamberCycle, MECH_SWAP_DURATION_MS } from '../pixel/emplacement_reload.js';
+import { computeCannonLcdShotCount } from '../pixel/emplacement.js';
 import { openCombatRunes } from '../pixel/hud_hotspots.js';
 import {
     renderBulletCardHtml,
@@ -39,7 +40,6 @@ import {
     COMPOSITE_COLORS,
 } from '../render/composite_ammo_visuals.js';
 import {
-    drawMetallicMarble,
     resolveMarbleTier,
 } from '../render/marble_craft_renderer.js';
 import { audio } from '../audio.js';
@@ -58,9 +58,236 @@ import {
 } from './kit/primitives.js';
 
 const COMBAT_DOCK_SLOT_COUNT = 3;
-const COMBAT_DOCK_LONG_PRESS_MS = 380;
+const COMBAT_DOCK_RESERVE_INDICES = Object.freeze([1, 2]);
+const COMBAT_DOCK_LONG_PRESS_MS = 360;
 const COMBAT_DOCK_MOVE_CANCEL_PX = 10;
 const COMBAT_DOCK_CANVAS_RES = 104;
+
+function _ensureMechDockFallbackStyle() {
+    if (typeof document === 'undefined' || !document.head) return;
+    if (document.getElementById('cmd-mech-dock-fallback-style')) return;
+    const style = document.createElement('style');
+    style.id = 'cmd-mech-dock-fallback-style';
+    style.textContent = `
+        :where(#combat-marble-dock.cmd-mech-dock) {
+            height: 90px;
+            max-height: 92px;
+        }
+        @media (min-height: 721px) and (min-width: 421px) {
+            :where(#combat-marble-dock.cmd-mech-dock) {
+                height: 100px;
+                max-height: 104px;
+            }
+        }
+        :where(.cmd-slots-grid.cmd-mech-carriage) {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) 36px minmax(0, 1fr);
+            gap: 3px;
+            align-items: stretch;
+        }
+        :where(.cmd-mech-hub) {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: space-between;
+            gap: 2px;
+            padding: 2px 1px;
+            background: #0d111a;
+            border: 1px solid #6e5529;
+            box-sizing: border-box;
+        }
+        :where(.cmd-breech-btn) {
+            width: 100%;
+            padding: 2px 1px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 1px;
+            background: #071110;
+            color: #fde047;
+            border: 1px solid #a6823c;
+            cursor: pointer;
+            font-size: 10px;
+            font-weight: 900;
+            line-height: 1;
+            box-sizing: border-box;
+        }
+        :where(.cmd-mech-gear) {
+            width: 24px;
+            height: 24px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transform: rotate(var(--mech-gear-deg, 0deg));
+            transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+            pointer-events: none;
+        }
+        :where(.cmd-slot-telemetry) {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 3px;
+            width: 100%;
+            min-height: 22px;
+            padding: 0 2px;
+            box-sizing: border-box;
+            pointer-events: none;
+        }
+        :where(.cmd-lcd-counter) {
+            display: inline-flex;
+            align-items: baseline;
+            justify-content: center;
+            gap: 1px;
+            padding: 1px 4px;
+            background: #051011;
+            border: 1px solid #7a5c22;
+            color: #5eead4;
+            font-family: ui-monospace, 'Consolas', monospace;
+            font-size: 11px;
+            font-weight: 900;
+            line-height: 1.05;
+            letter-spacing: 0.04em;
+        }
+        :where(.cmd-lcd-counter.is-multi) {
+            color: #fde047;
+            border-color: #d4a644;
+        }
+        :where(.cmd-lcd-counter.is-empty) {
+            color: #94a3b8;
+            border-color: #313a46;
+        }
+        :where(.cmd-lcd-unit) {
+            font-size: 8px;
+            opacity: 0.9;
+        }
+        :where(.cmd-attr-leds) {
+            display: inline-flex;
+            align-items: center;
+            gap: 2px;
+            pointer-events: none;
+        }
+        :where(.cmd-attr-led) {
+            width: 13px;
+            height: 13px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            background: #0b111d;
+            border: 1px solid var(--led-color, #475569);
+            box-sizing: border-box;
+        }
+        :where(.cmd-attr-led-icon) {
+            width: 10px;
+            height: 10px;
+            object-fit: contain;
+            display: block;
+            image-rendering: pixelated;
+        }
+        :where(.cmd-attr-led-dot) {
+            width: 6px;
+            height: 6px;
+            border-radius: 999px;
+            background: var(--led-color, #cbd5e1);
+            display: block;
+        }
+        :where(.cmd-rail-guide) {
+            position: absolute;
+            top: 1px;
+            left: 3px;
+            font-size: 9px;
+            line-height: 1;
+            color: #d4a644;
+            pointer-events: none;
+            z-index: 3;
+        }
+        @keyframes cmd-mech-slot-kick {
+            0% { transform: translateY(0) scale(1); }
+            35% { transform: translateY(-5px) scale(0.95); border-color: #fef08a; }
+            75% { transform: translateY(2px) scale(1.02); }
+            100% { transform: translateY(0) scale(1); }
+        }
+        :where(.cmd-reserve-slot.is-mech-swapping) {
+            animation: cmd-mech-slot-kick 260ms cubic-bezier(0.22, 1, 0.36, 1);
+        }
+    `;
+    document.head.appendChild(style);
+}
+
+function _buildMechGearSvg() {
+    return `<svg class="cmd-mech-gear-svg" viewBox="0 0 28 28" width="24" height="24" aria-hidden="true">`
+        + `<path d="M12.2 1.5h3.6l.6 3.1c.9.2 1.7.5 2.4 1l2.6-1.8 2.5 2.5-1.8 2.6c.5.7.8 1.5 1 2.4l3.1.6v3.6l-3.1.6c-.2.9-.5 1.7-1 2.4l1.8 2.6-2.5 2.5-2.6-1.8c-.7.5-1.5.8-2.4 1l-.6 3.1h-3.6l-.6-3.1c-.9-.2-1.7-.5-2.4-1l-2.6 1.8-2.5-2.5 1.8-2.6c-.5-.7-.8-1.5-1-2.4L1.5 15.8v-3.6l3.1-.6c.2-.9.5-1.7 1-2.4L3.8 6.6l2.5-2.5 2.6 1.8c.7-.5 1.5-.8 2.4-1z" fill="#a87418" stroke="#07060c" stroke-width="1.4" stroke-linejoin="miter"/>`
+        + `<circle cx="14" cy="14" r="6.4" fill="#3a250d" stroke="#efc75a" stroke-width="1.3"/>`
+        + `<circle cx="14" cy="14" r="2.6" fill="#0f1218" stroke="#fde9a6" stroke-width="1.1"/>`
+        + `</svg>`;
+}
+
+function _openAnatomyForSlot(game, slotIndex) {
+    if (typeof game?._openBulletAnatomyModal === 'function') {
+        return game._openBulletAnatomyModal(slotIndex);
+    }
+    return openBulletAnatomyModal(game, slotIndex);
+}
+
+function _ensureChamberHotspotLongPress(game) {
+    if (typeof document === 'undefined') return;
+    const hotspot = document.querySelector('#px-hud-hotspots [data-hotspot="chamberGlass"]');
+    if (!hotspot || hotspot.dataset.v151BreechLp === '1') return;
+    hotspot.dataset.v151BreechLp = '1';
+
+    let lpTimer = null;
+    let startX = 0;
+    let startY = 0;
+    let suppressClickUntil = 0;
+
+    const cancel = () => {
+        if (lpTimer !== null) {
+            clearTimeout(lpTimer);
+            lpTimer = null;
+        }
+    };
+
+    hotspot.addEventListener('pointerdown', (e) => {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        cancel();
+        startX = e.clientX || 0;
+        startY = e.clientY || 0;
+        lpTimer = setTimeout(() => {
+            lpTimer = null;
+            suppressClickUntil = Date.now() + 650;
+            if (audio && typeof audio.playUiClick === 'function') {
+                audio.playUiClick('confirm');
+            }
+            _openAnatomyForSlot(game, 0);
+        }, COMBAT_DOCK_LONG_PRESS_MS);
+    }, { passive: true });
+
+    hotspot.addEventListener('pointermove', (e) => {
+        if (lpTimer === null) return;
+        // 严格对齐 hud_hotspots.js 的 8px 拖拽瞄准阈值，拖拽立即取消长按绝不干扰瞄准！
+        if (Math.hypot((e.clientX || 0) - startX, (e.clientY || 0) - startY) >= 8) {
+            cancel();
+        }
+    }, { passive: true });
+
+    hotspot.addEventListener('pointerup', cancel, { passive: true });
+    hotspot.addEventListener('pointercancel', cancel, { passive: true });
+    hotspot.addEventListener('pointerleave', cancel, { passive: true });
+
+    hotspot.addEventListener('click', (e) => {
+        if (Date.now() < suppressClickUntil) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+        }
+    }, true);
+
+    hotspot.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        cancel();
+        _openAnatomyForSlot(game, 0);
+    });
+}
 
 function _resolveMarbleAuraColor(profile) {
     if (!profile) return '#94a3b8';
@@ -100,10 +327,9 @@ function _hexToRgbTriplet(hex) {
 }
 
 /**
- * [Ver 14.0] 实时绘制战斗底部放大版（46–54px CSS / 104px 高清缓冲）复合弹珠本体：
- * - 复用 drawCompositeAmmo / 散射编队
- * - 元素 & 超凡呼吸光晕
- * - 固定世界坐标系左上角玻璃高光与底部阴影（绝不随球自转）
+ * [Ver 15.1] 实时绘制战斗底部放大版（46–54px CSS / 104px 高清缓冲）统一单引擎弹珠本体：
+ * - 严格单引擎一次调用 `drawCompositeAmmo`（内部已统一 5 档亮金锻造环 + 高饱和多元素琉璃核 + 世界锁光 + 全元素/超凡外环特效）
+ * - 彻底消除旧版 `drawMetallicMarble` + `drawCompositeAmmo` 双调用叠画与重复手绘高光
  */
 function _drawCombatDockMarbleFrame(ctx, recipe, size, time, slotIndex) {
     if (!ctx || !recipe) return;
@@ -123,110 +349,58 @@ function _drawCombatDockMarbleFrame(ctx, recipe, size, time, slotIndex) {
     // 1. 内凹黑曜石弹井与元素/超凡呼吸光晕
     const pulse = 0.85 + 0.15 * Math.sin(time * (isPrimary ? 3.2 : 2.1) + slotIndex * 1.4);
     const wellGrad = ctx.createRadialGradient(cx, cy, W * 0.06, cx, cy, W * 0.48);
-    wellGrad.addColorStop(0, `rgba(${ar}, ${ag}, ${ab}, ${(isPrimary ? 0.34 : 0.22) * pulse})`);
-    wellGrad.addColorStop(0.58, `rgba(${ar}, ${ag}, ${ab}, ${(isPrimary ? 0.12 : 0.06) * pulse})`);
+    wellGrad.addColorStop(0, `rgba(${ar}, ${ag}, ${ab}, ${(isPrimary ? 0.36 : 0.24) * pulse})`);
+    wellGrad.addColorStop(0.58, `rgba(${ar}, ${ag}, ${ab}, ${(isPrimary ? 0.13 : 0.07) * pulse})`);
     wellGrad.addColorStop(1, 'rgba(6, 10, 18, 0)');
     ctx.fillStyle = wellGrad;
     ctx.beginPath();
     ctx.arc(cx, cy, W * 0.48, 0, Math.PI * 2);
     ctx.fill();
 
-    // 超凡形态专属旋转古铜金环
-    if (p.maxRefineRank > 0) {
-        const ringR = W * 0.41;
-        ctx.save();
-        ctx.translate(cx, cy);
-        ctx.rotate(time * 0.65 * (isPrimary ? 1 : 0.7));
-        ctx.strokeStyle = p.maxRefineRank >= 3 ? 'rgba(254, 240, 138, 0.85)' : 'rgba(251, 191, 36, 0.68)';
-        ctx.lineWidth = p.maxRefineRank >= 2 ? 2.0 : 1.5;
-        ctx.setLineDash([7, 5]);
-        ctx.beginPath();
-        ctx.arc(0, 0, ringR, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.restore();
-    }
-
     const hasWideOrbit = p.cryo > 0 || p.wind > 0 || p.flyingSword > 0 || p.isLaser || p.rainbow || p.maxRefineRank > 0;
-    const baseR = W * (hasWideOrbit ? 0.255 : 0.285);
+    const baseR = W * (hasWideOrbit ? 0.265 : 0.295);
     const hoverY = Math.sin(time * (isPrimary ? 2.8 : 2.0) + slotIndex * 1.6) * (isPrimary ? 1.5 : 0.9);
 
     // 2. 固定世界方向底部接触阴影
-    ctx.fillStyle = 'rgba(2, 6, 23, 0.56)';
+    ctx.fillStyle = 'rgba(2, 6, 23, 0.50)';
     ctx.beginPath();
-    ctx.ellipse(cx + 1.5, cy + baseR * 0.95, baseR * 0.78, baseR * 0.26, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx + 1.5, cy + baseR * 0.96, baseR * 0.78, baseR * 0.25, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // 3. 统一 5 档金属立体弹珠基底 + 真实复合特效弹珠本体（固定世界光照 + 5 档辨识金属环）
+    // 3. 统一单引擎绘制（严禁再叠画 drawMetallicMarble + drawCompositeAmmo！）
     const marbleTier = resolveMarbleTier(recipe);
-    const orbType = recipe._marbleType || recipe.type || (p.isLaser ? 'laser' : (p.pyro > 0 ? 'pyro' : (p.cryo > 0 ? 'cryo' : (p.lightning > 0 ? 'lightning' : (p.venom > 0 ? 'venom' : (p.wind > 0 ? 'wind' : (p.flyingSword > 0 ? 'flying_sword' : (p.pierce > 0 ? 'pierce' : (p.bounce > 0 ? 'bounce' : (p.scatter > 0 ? 'scatter' : 'damage'))))))))));
     if (p.scatter > 0) {
         const offsets = getScatterStackOffsets(p.scatter, baseR);
         for (const off of offsets) {
             const subR = Math.max(7, baseR * off.scale);
-            drawMetallicMarble(ctx, {
-                x: cx + off.v,
-                y: cy + hoverY - off.u,
-                radius: subR * 1.06,
-                type: orbType,
-                tier: marbleTier,
-                rot: time * 0.45 + slotIndex * 0.9,
-                time,
-                glow: isPrimary,
-                shadow: false,
-            });
             drawCompositeAmmo(ctx, recipe, {
                 x: cx + off.v,
                 y: cy + hoverY - off.u,
                 radius: subR,
                 angle: -Math.PI / 2,
                 time,
+                rot: time * 0.45 + slotIndex * 0.9,
+                tier: marbleTier,
                 animated: true,
+                shadow: false,
+                showRarityRing: isPrimary,
+                inScatterFormation: true,
             });
         }
     } else {
-        drawMetallicMarble(ctx, {
-            x: cx,
-            y: cy + hoverY,
-            radius: baseR * 1.12,
-            type: orbType,
-            tier: marbleTier,
-            rot: time * 0.55 + slotIndex * 1.1,
-            time,
-            glow: isPrimary,
-            shadow: false,
-        });
         drawCompositeAmmo(ctx, recipe, {
             x: cx,
             y: cy + hoverY,
-            radius: baseR,
+            radius: baseR * 1.04,
             angle: -Math.PI / 2,
             time,
+            rot: time * 0.55 + slotIndex * 1.1,
+            tier: marbleTier,
             animated: true,
+            shadow: false,
+            showRarityRing: true,
         });
     }
-
-    // 4. 固定世界坐标系左上角高光与右下微反光（不随球旋转）
-    const specX = cx - baseR * 0.34;
-    const specY = cy + hoverY - baseR * 0.36;
-    const specGrad = ctx.createRadialGradient(specX, specY, 0.5, specX, specY, baseR * 0.52);
-    specGrad.addColorStop(0, 'rgba(255, 255, 255, 0.78)');
-    specGrad.addColorStop(0.38, 'rgba(255, 255, 255, 0.22)');
-    specGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
-    ctx.fillStyle = specGrad;
-    ctx.beginPath();
-    ctx.arc(specX, specY, baseR * 0.52, 0, Math.PI * 2);
-    ctx.fill();
-
-    // 精致固定左上晶斑月牙
-    ctx.save();
-    ctx.translate(specX, specY);
-    ctx.rotate(-Math.PI / 4);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
-    ctx.beginPath();
-    ctx.ellipse(0, 0, baseR * 0.20, baseR * 0.095, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
 
     ctx.restore();
 }
@@ -290,7 +464,7 @@ function _bindCombatMarbleSlotGestures(game, slotEl, slotIndex) {
             if (audio && typeof audio.playUiClick === 'function') {
                 audio.playUiClick('confirm');
             }
-            openBulletAnatomyModal(game, slotIndex);
+            _openAnatomyForSlot(game, slotIndex);
         }, COMBAT_DOCK_LONG_PRESS_MS);
     });
 
@@ -326,7 +500,7 @@ function _bindCombatMarbleSlotGestures(game, slotEl, slotIndex) {
             return;
         }
         if (slotIndex === 0) {
-            openBulletAnatomyModal(game, 0);
+            _openAnatomyForSlot(game, 0);
         } else if (typeof game.combat_swapAmmoSlot === 'function') {
             game.combat_swapAmmoSlot(slotIndex);
         } else if (typeof game.ui_swapAmmoToChamber === 'function') {
@@ -338,7 +512,7 @@ function _bindCombatMarbleSlotGestures(game, slotEl, slotIndex) {
         e.preventDefault();
         e.stopPropagation();
         cancelPress();
-        openBulletAnatomyModal(game, slotIndex);
+        _openAnatomyForSlot(game, slotIndex);
     });
 
     slotEl.addEventListener('keydown', (e) => {
@@ -346,7 +520,7 @@ function _bindCombatMarbleSlotGestures(game, slotEl, slotIndex) {
             e.preventDefault();
             e.stopPropagation();
             if (slotIndex === 0) {
-                openBulletAnatomyModal(game, 0);
+                _openAnatomyForSlot(game, 0);
             } else if (typeof game.combat_swapAmmoSlot === 'function') {
                 game.combat_swapAmmoSlot(slotIndex);
             } else if (typeof game.ui_swapAmmoToChamber === 'function') {
@@ -355,7 +529,7 @@ function _bindCombatMarbleSlotGestures(game, slotEl, slotIndex) {
         } else if (e.key === 'i' || e.key === 'I' || e.key === 'ContextMenu') {
             e.preventDefault();
             e.stopPropagation();
-            openBulletAnatomyModal(game, slotIndex);
+            _openAnatomyForSlot(game, slotIndex);
         }
     });
 }
@@ -1988,12 +2162,11 @@ export const hud_system = {
 
     /**
      * @method hud_renderAmmoQueue
-     * @description [Ver 14.0] 战斗底部「3 槽放大实效弹珠直换面板」：
-     *   - 固定同屏并排 3 个放大弹珠槽（槽 0 主膛暗金装填框，槽 1/2 候补弹珠，空槽为暗色凹槽）
-     *   - 46–54px 高质感实时 Canvas 弹珠本体（drawCompositeAmmo + 固定左上角高光 + 元素/超凡光晕）
-     *   - 轻点槽 1/2 直接与主膛互换（combat_swapAmmoSlot + 黄铜音效 + 发射器预览同步）
-     *   - 长按 380ms（移动 >10px 取消，触发后拦截 click 防误换）或 PC 右键弹出完整标准 openBulletAnatomyModal
-     *   - 每颗弹珠正下方直排高对比具体属性标签 chips（伤/火/冰/雷/毒/穿/弹/散/×连/超凡，字号 ≥10px）
+     * @description [Ver 15.1] 战斗底部沉浸式黄铜机械「2 候补换弹机构」(#combat-marble-dock)：
+     *   - Slot 0 主膛弹实体嵌在上方炮台琉璃炮膛内，底部不再重复摆 3 格平卡
+     *   - 底部机械底盘由左「符文」黄铜拉杆 + 候补槽 1 (`ammoQueue[1]`) + 中央联动齿轮与主膛 LCD 联锁窗 + 候补槽 2 (`ammoQueue[2]`) 组成
+     *   - 每颗候补弹下方嵌入复古 7 段液晶连射计数器（`.cmd-lcd-counter` 显示 `01`/`03`/`05` + `连`）+ 至多 3 个纯 ICON 指示灯（零文字堆砌）
+     *   - 轻点候补槽（<360ms）触发 260ms 机械滑轨/齿轮切换动画（`.is-mech-swapping` + 齿轮旋动 120°）；长按 >=360ms 或右键开详情绝不误换
      */
     hud_renderAmmoQueue() {
         if (typeof document === 'undefined') return false;
@@ -2003,7 +2176,7 @@ export const hud_system = {
         if (this.phase !== 'combat') {
             this._hud_stopMarbleDockAnim();
             if (dock) {
-                dock.classList.remove('is-active');
+                dock.classList.remove('is-active', 'is-mech-swapping', 'is-swap-left', 'is-swap-right');
                 dock.setAttribute('aria-hidden', 'true');
             }
             this._cmdLastSig = '';
@@ -2011,12 +2184,15 @@ export const hud_system = {
         }
         if (!phaseCombat) return false;
 
+        _ensureMechDockFallbackStyle();
+        _ensureChamberHotspotLongPress(this);
+
         if (!dock) {
             dock = document.createElement('div');
             dock.id = 'combat-marble-dock';
-            dock.className = 'cmd-dock';
+            dock.className = 'cmd-dock cmd-mech-dock';
             dock.setAttribute('role', 'region');
-            dock.setAttribute('aria-label', '战斗弹珠直换槽');
+            dock.setAttribute('aria-label', '机械供弹弹匣');
             const stopBleed = (e) => { e.stopPropagation(); };
             ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'touchend'].forEach(evt => {
                 dock.addEventListener(evt, stopBleed, { passive: true });
@@ -2027,6 +2203,8 @@ export const hud_system = {
             } else {
                 phaseCombat.appendChild(dock);
             }
+        } else {
+            dock.classList.add('cmd-mech-dock');
         }
 
         dock.classList.add('is-active');
@@ -2043,17 +2221,153 @@ export const hud_system = {
         dock.classList.toggle('is-busy', isBusy);
 
         const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
-        const justSwapped = Boolean(this._lastAmmoSwapTime && (nowMs - this._lastAmmoSwapTime) < 320);
+        const swapElapsed = this._lastAmmoSwapTime ? (nowMs - this._lastAmmoSwapTime) : Infinity;
+        const justSwapped = Boolean(
+            (this._mechSwapAnim && this._mechSwapAnim.active)
+            || (Number.isFinite(swapElapsed) && swapElapsed >= 0 && swapElapsed < MECH_SWAP_DURATION_MS + 40)
+        );
+        const swapSlot = this._mechSwapAnim?.fromSlot || this._lastAmmoSwapSlot || 0;
+        const gearDeg = Number(this._mechGearDeg) || 0;
+        const prevGearDeg = justSwapped ? (gearDeg - (swapSlot === 1 ? 120 : -120)) : gearDeg;
         const sig = _buildCombatDockQueueSignature(queue);
 
-        if (this._cmdLastSig !== sig || !dock.querySelector('.cmd-slots-grid')) {
+        const clearSwapClasses = () => {
+            dock.classList.remove('is-mech-swapping', 'is-swap-left', 'is-swap-right');
+            dock.querySelectorAll?.('.is-mech-swapping, .is-just-swapped, .is-lcd-flash').forEach(el => {
+                el.classList.remove('is-mech-swapping', 'is-just-swapped', 'is-lcd-flash');
+            });
+        };
+
+        const buildReserveSlot = (idx, canvasBindings, extraCount) => {
+            const recipe = queue[idx] || null;
+            const railSide = idx === 1 ? 'left' : 'right';
+            const slotEl = document.createElement('div');
+            slotEl.dataset.cmdSlot = String(idx);
+            slotEl.dataset.reserveRail = railSide;
+
+            if (!recipe) {
+                slotEl.className = 'cmd-slot cmd-reserve-slot is-reserve is-empty';
+                slotEl.setAttribute('aria-disabled', 'true');
+                slotEl.setAttribute('aria-label', `候补弹槽 ${idx} 待装填`);
+                slotEl.innerHTML = `
+                    <span class="cmd-rail-guide is-${railSide}" aria-hidden="true">▲</span>
+                    <div class="cmd-orb-stage"><div class="cmd-empty-well" aria-hidden="true"></div></div>
+                    <div class="cmd-slot-telemetry">
+                        <div class="cmd-lcd-counter is-empty" data-shot-count="0" aria-label="空槽">
+                            <span class="cmd-lcd-digits">--</span>
+                        </div>
+                    </div>
+                `;
+                return slotEl;
+            }
+
+            const profile = getAmmoReadabilityProfile(recipe);
+            const comp = extractCompositeProfile(recipe);
+            const allChips = buildCompactBulletAttrChips(recipe, { maxChips: 4 });
+            // 极简纯 ICON 指示灯（最多 3 个，剔除已在 LCD 展示的连射与 +more 文字）
+            const iconLeds = allChips.filter(c => c && !c.isMore && c.key !== 'multicast').slice(0, 3);
+            const auraHex = _resolveMarbleAuraColor(comp);
+            const shotCount = computeCannonLcdShotCount(recipe);
+            const lcdDigits = shotCount < 10 ? `0${shotCount}` : String(shotCount);
+            const isSwappedSlot = justSwapped && idx === swapSlot;
+
+            slotEl.setAttribute('role', 'button');
+            slotEl.setAttribute('tabindex', '0');
+            slotEl.dataset.marbleTier = resolveMarbleTier(recipe);
+            slotEl.dataset.shotCount = String(shotCount);
+            slotEl.className = `cmd-slot cmd-reserve-slot is-reserve${comp.maxRefineRank > 0 ? ' is-refined' : ''}${isSwappedSlot ? ' is-mech-swapping is-just-swapped' : ''}`;
+            slotEl.style.setProperty?.('--cmd-aura', auraHex);
+            slotEl.setAttribute('aria-pressed', 'false');
+            slotEl.setAttribute(
+                'aria-label',
+                `候补弹槽 ${idx}，轻点机械换入主膛：${profile.shapeLabel || '弹珠'}，连射 ${shotCount} 发，长按或右键查看完整详情`
+            );
+            slotEl.title = `${profile.shapeLabel || '弹珠'} · 连射 ${shotCount} 发（轻点换弹 · 长按/右键查详情）`;
+
+            const holdBar = document.createElement('span');
+            holdBar.className = 'cmd-hold-bar';
+            holdBar.setAttribute('aria-hidden', 'true');
+
+            const railGuide = document.createElement('span');
+            railGuide.className = `cmd-rail-guide is-${railSide}`;
+            railGuide.setAttribute('aria-hidden', 'true');
+            railGuide.textContent = '▲';
+
+            const stage = document.createElement('div');
+            stage.className = 'cmd-orb-stage';
+            const canvas = document.createElement('canvas');
+            canvas.className = 'cmd-marble-canvas';
+            canvas.dataset.cmdCanvas = String(idx);
+            canvas.width = COMBAT_DOCK_CANVAS_RES;
+            canvas.height = COMBAT_DOCK_CANVAS_RES;
+            stage.appendChild(canvas);
+
+            const telemetry = document.createElement('div');
+            telemetry.className = 'cmd-slot-telemetry';
+
+            const lcd = document.createElement('div');
+            lcd.className = `cmd-lcd-counter${shotCount >= 2 ? ' is-multi' : ''}${isSwappedSlot ? ' is-lcd-flash' : ''}`;
+            lcd.dataset.shotCount = String(shotCount);
+            lcd.setAttribute('aria-label', `连射 ${shotCount} 发`);
+            const digitsEl = document.createElement('span');
+            digitsEl.className = 'cmd-lcd-digits';
+            digitsEl.textContent = lcdDigits;
+            const unitEl = document.createElement('span');
+            unitEl.className = 'cmd-lcd-unit';
+            unitEl.textContent = '连';
+            lcd.append(digitsEl, unitEl);
+            telemetry.appendChild(lcd);
+
+            if (iconLeds.length > 0) {
+                const leds = document.createElement('div');
+                leds.className = 'cmd-attr-leds';
+                leds.setAttribute('aria-hidden', 'true');
+                iconLeds.forEach(chip => {
+                    const led = document.createElement('span');
+                    led.className = `cmd-attr-led${chip.isRefine ? ' is-refine' : ''}`;
+                    led.dataset.attrKey = chip.key;
+                    led.title = chip.name;
+                    led.style.setProperty?.('--led-color', chip.dotColor || chip.color || '#cbd5e1');
+                    if (chip.iconSrc) {
+                        const ico = document.createElement('img');
+                        ico.src = chip.iconSrc;
+                        ico.alt = '';
+                        ico.className = 'cmd-attr-led-icon';
+                        ico.draggable = false;
+                        led.appendChild(ico);
+                    } else {
+                        const dot = document.createElement('i');
+                        dot.className = 'cmd-attr-led-dot';
+                        dot.setAttribute('aria-hidden', 'true');
+                        led.appendChild(dot);
+                    }
+                    leds.appendChild(led);
+                });
+                telemetry.appendChild(leds);
+            }
+
+            slotEl.append(holdBar, railGuide);
+            if (idx === 2 && extraCount > 0) {
+                const extraBadge = document.createElement('span');
+                extraBadge.className = 'cmd-slot-extra';
+                extraBadge.textContent = `+${extraCount}`;
+                extraBadge.title = `队列中共有 ${queue.length} 颗弹珠`;
+                slotEl.appendChild(extraBadge);
+            }
+            slotEl.append(stage, telemetry);
+            _bindCombatMarbleSlotGestures(this, slotEl, idx);
+            canvasBindings.push({ idx, recipe, canvas });
+            return slotEl;
+        };
+
+        if (this._cmdLastSig !== sig || !dock.querySelector?.('.cmd-mech-carriage')) {
             this._cmdLastSig = sig;
             dock.innerHTML = '';
 
-            // [Ver 14.1] 彻底废除上探 -22px 的 .cmd-topbar：紧凑符文入口收回底栏左侧内嵌，+N候内嵌至槽3右上
             const inner = document.createElement('div');
-            inner.className = 'cmd-dock-inner';
+            inner.className = 'cmd-dock-inner cmd-mech-chassis';
 
+            // 左侧：紧凑竖排黄铜机械「符文」拉杆按钮
             const runeRail = document.createElement('div');
             runeRail.setAttribute('role', 'button');
             runeRail.setAttribute('tabindex', '0');
@@ -2075,108 +2389,59 @@ export const hud_system = {
             });
             inner.appendChild(runeRail);
 
-            // 主体固定 3 槽并排网格
+            // 中央：双轨黄铜机械供弹座（仅放候补槽 1 + 中央啮合齿轮/主膛 LCD 联锁窗 + 候补槽 2）
             const grid = document.createElement('div');
-            grid.className = 'cmd-slots-grid';
+            grid.className = 'cmd-slots-grid cmd-mech-carriage';
             const canvasBindings = [];
             const extraCount = Math.max(0, queue.length - COMBAT_DOCK_SLOT_COUNT);
 
-            for (let idx = 0; idx < COMBAT_DOCK_SLOT_COUNT; idx++) {
-                const recipe = queue[idx] || null;
-                const isChamber = idx === 0;
-                const slotEl = document.createElement('div');
-                slotEl.dataset.cmdSlot = String(idx);
+            // 1) 左侧候补槽 1 (ammoQueue[1])
+            grid.appendChild(buildReserveSlot(COMBAT_DOCK_RESERVE_INDICES[0], canvasBindings, extraCount));
 
-                if (!recipe) {
-                    slotEl.className = `cmd-slot is-empty ${isChamber ? 'is-chamber' : 'is-reserve'}`;
-                    slotEl.setAttribute('aria-disabled', 'true');
-                    slotEl.setAttribute('aria-label', isChamber ? '主膛空槽' : `候补槽 ${idx} 待装填`);
-                    slotEl.innerHTML = `
-                        <span class="cmd-slot-badge">${isChamber ? '主膛' : `候${idx}`}</span>
-                        <div class="cmd-orb-stage"><div class="cmd-empty-well" aria-hidden="true"></div></div>
-                        <div class="cmd-attr-chips"><span class="cmd-empty-text">待装填</span></div>
-                    `;
-                    grid.appendChild(slotEl);
-                    continue;
-                }
+            // 2) 中央机械联动柱：顶部主膛详情联锁键 (.cmd-breech-btn + .cmd-breech-lcd) + 下方 8 齿黄铜旋转齿轮 (.cmd-mech-gear)
+            const hub = document.createElement('div');
+            hub.className = 'cmd-mech-hub';
 
-                const profile = getAmmoReadabilityProfile(recipe);
-                const comp = extractCompositeProfile(recipe);
-                const chips = buildCompactBulletAttrChips(recipe, { maxChips: 4 });
-                const auraHex = _resolveMarbleAuraColor(comp);
-                const isSwappedSlot = justSwapped && (idx === 0 || idx === this._lastAmmoSwapSlot);
-
-                slotEl.setAttribute('role', 'button');
-                slotEl.setAttribute('tabindex', '0');
-                slotEl.dataset.marbleTier = resolveMarbleTier(recipe);
-                slotEl.className = `cmd-slot ${isChamber ? 'is-chamber' : 'is-reserve'}${comp.maxRefineRank > 0 ? ' is-refined' : ''}${isSwappedSlot ? ' is-just-swapped' : ''}`;
-                slotEl.style.setProperty('--cmd-aura', auraHex);
-                slotEl.setAttribute('aria-pressed', isChamber ? 'true' : 'false');
-                slotEl.setAttribute(
-                    'aria-label',
-                    `${isChamber ? '主膛当前弹珠' : `候补槽 ${idx}，轻点直接换入主膛`}：${profile.shapeLabel || '弹珠'}，${chips.map(c => c.label).join(' ')}，长按或右键查看完整详情`
-                );
-                slotEl.title = `${profile.shapeLabel || '弹珠'}（${isChamber ? '长按/点击查详情' : '轻点直换 · 长按/右键查详情'}）`;
-
-                const holdBar = document.createElement('span');
-                holdBar.className = 'cmd-hold-bar';
-                holdBar.setAttribute('aria-hidden', 'true');
-
-                const badge = document.createElement('span');
-                badge.className = 'cmd-slot-badge';
-                badge.textContent = isChamber ? '主膛' : `候${idx}`;
-
-                const stage = document.createElement('div');
-                stage.className = 'cmd-orb-stage';
-                const canvas = document.createElement('canvas');
-                canvas.className = 'cmd-marble-canvas';
-                canvas.dataset.cmdCanvas = String(idx);
-                canvas.width = COMBAT_DOCK_CANVAS_RES;
-                canvas.height = COMBAT_DOCK_CANVAS_RES;
-                stage.appendChild(canvas);
-
-                const chipRow = document.createElement('div');
-                chipRow.className = 'cmd-attr-chips';
-                chips.forEach(chip => {
-                    const el = document.createElement('span');
-                    el.className = `cmd-attr-chip${chip.isRefine ? ' is-refine' : ''}${chip.isMore ? ' is-more' : ''}`;
-                    el.dataset.attrKey = chip.key;
-                    el.style.color = chip.color;
-                    el.style.setProperty('--chip-dot', chip.dotColor);
-                    el.title = chip.name;
-                    if (chip.iconSrc && !chip.isMore) {
-                        const ico = document.createElement('img');
-                        ico.src = chip.iconSrc;
-                        ico.alt = '';
-                        ico.className = 'cmd-attr-icon';
-                        ico.draggable = false;
-                        el.appendChild(ico);
-                    } else if (!chip.isMore) {
-                        const dot = document.createElement('i');
-                        dot.className = 'cmd-attr-dot';
-                        dot.setAttribute('aria-hidden', 'true');
-                        el.appendChild(dot);
-                    }
-                    const txt = document.createElement('span');
-                    txt.className = 'cmd-attr-label';
-                    txt.textContent = chip.label;
-                    el.appendChild(txt);
-                    chipRow.appendChild(el);
-                });
-
-                slotEl.append(holdBar, badge);
-                if (idx === COMBAT_DOCK_SLOT_COUNT - 1 && extraCount > 0) {
-                    const extraBadge = document.createElement('span');
-                    extraBadge.className = 'cmd-slot-extra';
-                    extraBadge.textContent = `+${extraCount}`;
-                    extraBadge.title = `队列中共有 ${queue.length} 颗弹珠`;
-                    slotEl.appendChild(extraBadge);
-                }
-                slotEl.append(stage, chipRow);
-                _bindCombatMarbleSlotGestures(this, slotEl, idx);
-                grid.appendChild(slotEl);
-                canvasBindings.push({ idx, recipe, canvas });
+            const chamberRecipe = queue[0] || null;
+            const chamberShots = computeCannonLcdShotCount(chamberRecipe);
+            const breechBtn = document.createElement('button');
+            breechBtn.type = 'button';
+            breechBtn.className = `cmd-breech-btn${justSwapped ? ' is-mech-swapping' : ''}${chamberRecipe ? '' : ' is-empty'}`;
+            breechBtn.dataset.cmdBreechInspect = '0';
+            breechBtn.dataset.shotCount = String(chamberShots);
+            breechBtn.setAttribute(
+                'aria-label',
+                chamberRecipe
+                    ? `主膛当前弹珠详情，连射 ${chamberShots} 发，点击或长按查看完整详情`
+                    : '主膛当前无弹珠'
+            );
+            breechBtn.title = chamberRecipe ? `主膛连射 ×${chamberShots}（点击/长按查看详情）` : '主膛空';
+            breechBtn.innerHTML = `<span class="cmd-breech-arrow" aria-hidden="true">▲</span>`
+                + `<span class="cmd-breech-lcd cmd-lcd-counter${chamberShots >= 2 ? ' is-multi' : ''}${chamberShots <= 0 ? ' is-empty' : ''}${justSwapped ? ' is-lcd-flash' : ''}" data-shot-count="${chamberShots}">`
+                + `<span class="cmd-lcd-digits">${chamberShots > 0 ? `×${chamberShots}` : '--'}</span>`
+                + `</span>`;
+            if (chamberRecipe) {
+                _bindCombatMarbleSlotGestures(this, breechBtn, 0);
+            } else {
+                breechBtn.disabled = true;
+                breechBtn.setAttribute('aria-disabled', 'true');
             }
+
+            const gearEl = document.createElement('div');
+            gearEl.className = `cmd-mech-gear${justSwapped ? ' is-mech-swapping' : ''}`;
+            gearEl.dataset.mechGear = 'true';
+            gearEl.setAttribute('aria-hidden', 'true');
+            gearEl.style.setProperty?.('--mech-gear-from', `${prevGearDeg}deg`);
+            gearEl.style.setProperty?.('--mech-gear-to', `${gearDeg}deg`);
+            gearEl.style.setProperty?.('--mech-gear-deg', `${gearDeg}deg`);
+            gearEl.style.transform = `rotate(${justSwapped ? prevGearDeg : gearDeg}deg)`;
+            gearEl.innerHTML = _buildMechGearSvg();
+
+            hub.append(breechBtn, gearEl);
+            grid.appendChild(hub);
+
+            // 3) 右侧候补槽 2 (ammoQueue[2])
+            grid.appendChild(buildReserveSlot(COMBAT_DOCK_RESERVE_INDICES[1], canvasBindings, extraCount));
 
             inner.appendChild(grid);
             dock.appendChild(inner);
@@ -2188,11 +2453,20 @@ export const hud_system = {
                 const ctx = item.canvas.getContext?.('2d');
                 if (ctx) _drawCombatDockMarbleFrame(ctx, item.recipe, COMBAT_DOCK_CANVAS_RES, initTime, item.idx);
             }
+
             if (justSwapped) {
+                dock.classList.add('is-mech-swapping', swapSlot === 1 ? 'is-swap-left' : 'is-swap-right');
+                void gearEl.offsetWidth;
+                if (typeof requestAnimationFrame === 'function') {
+                    requestAnimationFrame(() => {
+                        gearEl.style.transform = `rotate(${gearDeg}deg)`;
+                    });
+                } else {
+                    gearEl.style.transform = `rotate(${gearDeg}deg)`;
+                }
                 if (this._cmdSwapPulseTimer) clearTimeout(this._cmdSwapPulseTimer);
-                this._cmdSwapPulseTimer = setTimeout(() => {
-                    dock.querySelectorAll('.cmd-slot.is-just-swapped').forEach(el => el.classList.remove('is-just-swapped'));
-                }, 280);
+                this._cmdSwapPulseTimer = setTimeout(clearSwapClasses, MECH_SWAP_DURATION_MS + 20);
+                this._cmdSwapPulseTimer?.unref?.();
             }
         } else {
             if (Array.isArray(this._cmdCanvasBindings)) {
@@ -2201,18 +2475,28 @@ export const hud_system = {
                 }
             }
             if (justSwapped) {
-                dock.querySelectorAll('.cmd-slot').forEach(el => {
+                clearSwapClasses();
+                dock.classList.add('is-mech-swapping', swapSlot === 1 ? 'is-swap-left' : 'is-swap-right');
+                dock.querySelectorAll?.('.cmd-reserve-slot').forEach(el => {
                     const sIdx = Number(el.dataset.cmdSlot);
-                    el.classList.remove('is-just-swapped');
-                    if (sIdx === 0 || sIdx === this._lastAmmoSwapSlot) {
+                    if (sIdx === swapSlot) {
                         void el.offsetWidth;
-                        el.classList.add('is-just-swapped');
+                        el.classList.add('is-mech-swapping', 'is-just-swapped');
+                        el.querySelector?.('.cmd-lcd-counter')?.classList.add('is-lcd-flash');
                     }
                 });
+                const gearEl = dock.querySelector?.('.cmd-mech-gear');
+                if (gearEl) {
+                    gearEl.style.setProperty?.('--mech-gear-from', `${prevGearDeg}deg`);
+                    gearEl.style.setProperty?.('--mech-gear-to', `${gearDeg}deg`);
+                    gearEl.style.setProperty?.('--mech-gear-deg', `${gearDeg}deg`);
+                    gearEl.style.transform = `rotate(${gearDeg}deg)`;
+                    gearEl.classList.add('is-mech-swapping');
+                }
+                dock.querySelector?.('.cmd-breech-btn')?.classList.add('is-mech-swapping');
+                dock.querySelector?.('.cmd-breech-lcd')?.classList.add('is-lcd-flash');
                 if (this._cmdSwapPulseTimer) clearTimeout(this._cmdSwapPulseTimer);
-                this._cmdSwapPulseTimer = setTimeout(() => {
-                    dock.querySelectorAll('.cmd-slot.is-just-swapped').forEach(el => el.classList.remove('is-just-swapped'));
-                }, 280);
+                this._cmdSwapPulseTimer = setTimeout(clearSwapClasses, MECH_SWAP_DURATION_MS + 20);
             }
         }
 
@@ -2273,7 +2557,7 @@ export const hud_system = {
         if (this.ammoQueue.length > 0) {  // [Mixin 正常用法：读取 Game 实例状态]
             const currentRecipe = this.ammoQueue[0];  // [Mixin 正常用法：读取 Game 实例状态]
             const currentProfile = getAmmoReadabilityProfile(currentRecipe);
-            const starProfile = computeBulletStarProfile(currentRecipe);
+            const starProfile = computeBulletStarProfile(currentRecipe, { round: this.round });
             this.ui_renderAmmoIcon(currentContainer, currentRecipe, true);
 
             if (statsContainer) {

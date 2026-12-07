@@ -41,6 +41,16 @@ import { workshopQueuedMetrics } from './ui/workshop_regrind_hud.js';
 import { mountAmmoFusionEntry } from './ui/ammo_fusion.js';
 import { issueWorkshopSelection } from './workshop_regrind.js';
 import { ensureAmmoVault, openAmmoVaultModal } from './combat/ammo_vault.js';
+import { showAlchemistWorkshopHall, closeAlchemistWorkshopHall } from './ui/workshop_hall_ui.js';
+import {
+    isMerchantVisitingThisRound,
+    getMerchantVisitSummary,
+    renderMerchantPortraitDataUrl,
+    renderMerchantPortraitHtml,
+    playMerchantArrivalCeremony,
+    dismissMerchantArrivalCeremony,
+} from './ui/merchant_ceremony.js';
+import { MARBLE_SHOP_PRICE } from './marble_shop_data.js';
 import {
     DISCLOSURE_KEYS,
     shouldShowAmmoVault,
@@ -266,16 +276,20 @@ const ME_STYLES = `
     border-radius: 10px;
     background: rgba(15,23,42,0.82);
     box-shadow: 0 8px 24px rgba(2,6,23,0.32);
-    overflow-y: auto;
+    overflow: hidden;
 }
 .me-inventory-title,
 .me-slot-title {
     font-size: 10px; color: #93c5fd; font-weight: 900;
     text-transform: uppercase; letter-spacing: 0.5px;
+    flex: 0 0 auto;
 }
 .me-inventory-grid {
     display: flex; flex-direction: column; gap: 6px;
+    flex: 1 1 auto; min-height: 0;
     overflow-x: hidden; overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
     max-height: 160px;
     padding-top: 5px; padding-right: 2px;
 }
@@ -359,7 +373,7 @@ const ME_STYLES = `
 }
 .me-picker {
     width: 100%; max-width: 460px;
-    max-height: 86vh; display: flex; flex-direction: column;
+    max-height: min(92dvh, 620px); display: flex; flex-direction: column;
     background: linear-gradient(160deg, #131a2e, #0b1120);
     border: 1px solid rgba(103,232,249,0.25);
     border-radius: 16px;
@@ -367,8 +381,10 @@ const ME_STYLES = `
     overflow: hidden;
 }
 .me-picker-head {
+    flex: 0 0 auto;
     display: flex; align-items: center; justify-content: space-between;
     padding: 14px 16px; border-bottom: 1px solid rgba(148,163,184,0.15);
+    background: #0c0e17;
 }
 .me-picker-title { font-size: 15px; font-weight: 700; color: #67e8f9; }
 .me-picker-close {
@@ -377,7 +393,11 @@ const ME_STYLES = `
     background: rgba(30,41,59,0.6); color: #cbd5e1;
     font-size: 16px; cursor: pointer; line-height: 1;
 }
-.me-picker-body { padding: 12px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.me-picker-body {
+    flex: 1 1 auto; min-height: 0;
+    padding: 12px; overflow-y: auto; overflow-x: hidden;
+    overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+}
 .me-picker-grid {
     display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px;
 }
@@ -764,6 +784,10 @@ export const ui_system = {
         const value = this.meta_getResourceCount('rune_fragments') || 0;
         const el = document.getElementById('meta-currency-value') || document.getElementById('meta-currency-display');
         if (el) el.innerText = value.toLocaleString();
+        const runFragEl = document.getElementById('topbar-fragments-count');
+        if (runFragEl) runFragEl.textContent = String(Math.max(0, Math.floor(Number(this.runFragments) || 0)));
+        const roundTotalEl = document.getElementById('round-total-num');
+        if (roundTotalEl) roundTotalEl.textContent = `/${CONFIG?.gameplay?.targetRounds || 20}`;
     },
 
     ui_updateRuneCountDisplay() {
@@ -795,7 +819,7 @@ export const ui_system = {
         const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
         if (!force && this._combatStatusUpdatedAt && now - this._combatStatusUpdatedAt < 180) return;
         this._combatStatusUpdatedAt = now;
-        this._regrindEntry?.update();
+        this._legacyRegrindToolbarGuard?.update();
 
         const cycleButton = this._hudAmmoCycleButton;
         if (!this.pixelArtMode && cycleButton?.isConnected) {
@@ -957,7 +981,9 @@ export const ui_system = {
             && typeof this.ui_closeRelicSelection === 'function') {
             this.ui_closeRelicSelection({ resume: false, restoreFocus: false, outcome: 'cancelled' });
         }
-        if (this._marbleShopSession) this.ui_closeMarbleShop?.({ restoreFocus: false });
+        if (this._marbleShopSession) this.ui_closeMarbleShop?.({ restoreFocus: false, invokeOnClose: false });
+        closeAlchemistWorkshopHall(this);
+        dismissMerchantArrivalCeremony(this, 'transient_cleanup');
         resetPinboardInfusion(this);
         if (this._runShopSession?.active && typeof this.ui_hideRunShop === 'function') {
             this.ui_hideRunShop({ invokeOnClose: false, restoreFocus: false, reason: 'transient_cleanup' });
@@ -1460,15 +1486,18 @@ export const ui_system = {
 
     /**
      * @method ui_showNormalWorkshopDispatch
-     * @description [v9.1] 普通局 R2+ 回合工坊整备三选一（移动端优先），深度耦合：
-     *              1) 钉板研磨（含调整钉盘/符文赋能入口）
-     *              2) 原生子弹合成工坊（8 属性+连射继承+3槽胚珠补位）
-     *              3) 章节首领破绽克制符文（自动装入炼金盘）+ 1 SP
+     * @description [Ver 15.1] 普通局 R2+ 回合炼金工坊三仪殿（分馏研磨 / 熔炉合成 / 符文打造，
+     *              彻底移除旧版送破绽符文选项）+ 神秘炼金商限时到访第 4 席位与立绘到访演出。
      */
-    ui_showNormalWorkshopDispatch(terminalKey) {
+    ui_showNormalWorkshopDispatch(terminalKey, dispatchOptions = {}) {
         if (this._normalDispatchActive) return true;
         const container = document.body || document.getElementById('game-container');
         if (!container) return false;
+
+        // 打开工坊前先收起非 PC 敌人信息抽屉，避免残留抽屉叠加在工坊之下
+        if (this.ui && typeof this.ui.closeDrawer === 'function') {
+            this.ui.closeDrawer();
+        }
 
         const runToken = typeof this.sys_captureLifecycleToken === 'function'
             ? this.sys_captureLifecycleToken()
@@ -1480,131 +1509,42 @@ export const ui_system = {
             ? this.sys_getStandaloneAmmoFusionContext()
             : null;
         const canFuse = !!(fusionCtx && !fusionCtx.reason);
-        const counterRune = typeof this.sys_pickCounterRuneForBoss === 'function'
-            ? this.sys_pickCounterRuneForBoss(intel)
-            : null;
-        const attrDisplay = CONFIG?.ui?.attributeDisplay || {};
-        const runeElemName = counterRune ? (attrDisplay[counterRune.element]?.name || counterRune.element) : '属性';
-        const runeStatVal = Number(counterRune?.baseStatPerLevel) || 1;
-        const ownedModulesCount = Array.isArray(this.ownedModuleComponents) ? this.ownedModuleComponents.length : 0;
-        const ownedRunesCount = Array.isArray(this.runeInventory) ? this.runeInventory.length : 0;
-        const vaultCount = ensureAmmoVault(this).length;
         const showAmmoVault = shouldShowAmmoVault(this);
         const showPlinkoFusion = shouldShowPlinkoFusion(this, { canFuse });
-        const showPinboardEdit = shouldShowPinboardEdit(this);
 
-        this._normalDispatchActive = true;
+        const merchantVisit = getMerchantVisitSummary(this);
+        const merchantStation = merchantVisit.visiting ? {
+            icon: '🕯️',
+            title: '神秘炼金商',
+            deviceName: '旅商秘摊',
+            badge: merchantVisit.badge,
+            stockSummary: merchantVisit.stockSummary,
+            merchantPortraitHtml: renderMerchantPortraitHtml({ size: 88, variant: 'card' }),
+            portraitSrc: renderMerchantPortraitDataUrl(144),
+            chips: [
+                { text: `🔮 弹珠 💎${MARBLE_SHOP_PRICE}`, tone: 'is-arcane' },
+                merchantVisit.hasRunShopStock
+                    ? { text: '🕯️ 符文秘药', tone: 'is-gold' }
+                    : { text: `💎 ${merchantVisit.fragments}`, tone: 'is-gold' },
+            ],
+        } : null;
+
         let resolved = false;
-
-        let overlay = document.getElementById('normal-workshop-dispatch-overlay');
-        if (overlay) overlay.remove();
-        overlay = document.createElement('div');
-        overlay.id = 'normal-workshop-dispatch-overlay';
-        overlay.setAttribute('role', 'dialog');
-        overlay.setAttribute('aria-modal', 'true');
-        overlay.setAttribute('aria-label', '回合工坊整备');
-        overlay.style.cssText = `position:fixed;inset:0;z-index:${Z_INDEX.OVERLAY_DISPATCH};display:flex;align-items:center;justify-content:center;padding:14px;background:rgba(7,6,12,0.86);box-sizing:border-box;`;
-        const stopDispatchBleed = (ev) => { ev.stopPropagation(); };
-        ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'touchend'].forEach((evt) => {
-            overlay.addEventListener(evt, stopDispatchBleed, { passive: true });
-        });
-
-        const bossBannerText = intel.roundsUntilBoss <= 0
-            ? `⚠️ 本回合首领压阵：${intel.bossName} · 破绽：${intel.vulnLabel}`
-            : `⚔️ ${intel.roundsUntilBoss} 回合后首领：${intel.bossName} · 破绽：${intel.vulnLabel}`;
-
-        const grindOrbSrc = getAmmoIconSrcByKey('white');
-        const forgeOrbSrc = getAmmoIconSrcByKey('pyro');
-        const runeArtSrc = counterRune?.id ? getRuneIconSrc(counterRune.id) : null;
-        const bossArtSrc = intel.bossId ? getBossPreviewIconSrc(intel.bossId, { tiny: true, known: true }) : null;
-        const renderChip = (iconHtml, label, bg = '#101622', border = '#3c4657', color = '#f0e8d4') =>
-            `<span class="nwd-stat-chip" style="display:inline-flex;align-items:center;gap:4px;padding:2px 6px;background:${bg};border:1px solid ${border};color:${color};font-size:10.5px;font-weight:800;line-height:1.2;">${iconHtml}<span>${label}</span></span>`;
-        const miniImg = (src, fallback) => src
-            ? `<img src="${src}" alt="" style="width:14px;height:14px;object-fit:contain;image-rendering:pixelated;display:block;" />`
-            : `<span>${fallback}</span>`;
-
-        const grindChips = [
-            renderChip(miniImg(grindOrbSrc, '⚪'), '×3', '#122233', '#4a6b8a', '#d4ecff'),
-            ...(ownedModulesCount > 0 ? [renderChip('🧩', `×${ownedModulesCount}`, '#1b1d2b', '#52627a', '#cbd5e1')] : []),
-            ...(ownedRunesCount > 0 ? [renderChip('🔮', `×${ownedRunesCount}`, '#1f1530', '#7a5a9e', '#e9d5ff')] : []),
-        ].join('');
-
-        const forgeChips = [
-            renderChip(miniImg(forgeOrbSrc, '🔥'), '12槽', '#102a22', '#3d8c70', '#e6faf1'),
-            renderChip('⚖️', '×0~×3', '#291f0d', '#a6823c', '#f3dfaa'),
-            ...(vaultCount > 0 ? [renderChip('📦', `×${vaultCount}`, '#141923', '#4a576c', '#cbd5e1')] : []),
-        ].join('');
-
-        const regrindChips = [
-            renderChip(miniImg(grindOrbSrc, '⚪'), '×3', '#291f0d', '#a6823c', '#f3dfaa'),
-            renderChip('📦', '+储备', '#141923', '#4a576c', '#cbd5e1'),
-        ].join('');
-
-        const runeChips = [
-            renderChip(miniImg(runeArtSrc, counterRune?.icon || '🔮'), counterRune ? `${runeElemName}+${runeStatVal}` : '破绽×1', '#1f1530', '#7a5a9e', '#e9d5ff'),
-            renderChip('⚡', '+1 SP', '#291f0d', '#a6823c', '#f3dfaa'),
-            renderChip(miniImg(bossArtSrc, '☠️'), intel.bossName, '#2b1416', '#9e4b4b', '#fde8e8'),
-        ].join('');
-
-        const cards = [
-            {
-                id: 'grind',
-                icon: '⚗️',
-                artSrc: grindOrbSrc,
-                title: '研磨 3 枚新弹珠',
-                tag: '分馏 ×3',
-                accent: '#4a6b8a',
-                tagBg: '#122233',
-                tagColor: '#d4ecff',
-                chipsHtml: grindChips,
-            },
-            showPlinkoFusion ? {
-                id: 'fusion',
-                icon: '🔥',
-                artSrc: forgeOrbSrc,
-                title: '炼金倍率熔炉',
-                tag: '12槽动态倍率 · ×0~×3',
-                accent: '#3d8c70',
-                tagBg: '#102a22',
-                tagColor: '#e6faf1',
-                chipsHtml: forgeChips,
-            } : {
-                id: 'regrind_or_pack',
-                icon: '⚒️',
-                artSrc: grindOrbSrc,
-                title: '补发胚珠精炼',
-                tag: '储备 ×3',
-                accent: '#a6823c',
-                tagBg: '#291f0d',
-                tagColor: '#f3dfaa',
-                chipsHtml: regrindChips,
-            },
-            {
-                id: 'counter_rune',
-                icon: counterRune?.icon || '🔮',
-                artSrc: runeArtSrc,
-                title: counterRune ? `破绽符文 · ${counterRune.name}` : '破绽符文共鸣',
-                tag: `克制 ${intel.bossName}`,
-                accent: '#7a5a9e',
-                tagBg: '#1f1530',
-                tagColor: '#e9d5ff',
-                chipsHtml: runeChips,
-            },
-        ];
-
-        const cleanup = () => {
-            this._normalDispatchActive = false;
-            overlay.remove();
+        const reopenHall = () => {
+            if (!runToken || this.sys_isLifecycleTokenCurrent(runToken)) {
+                this.ui_showNormalWorkshopDispatch(terminalKey, { skipCeremony: true });
+            }
         };
 
         const choose = (choiceId) => {
             if (resolved) return;
             if (runToken && !this.sys_isLifecycleTokenCurrent(runToken)) {
-                cleanup();
+                closeAlchemistWorkshopHall(this);
                 return;
             }
             resolved = true;
-            cleanup();
+            closeAlchemistWorkshopHall(this);
+            dismissMerchantArrivalCeremony(this, 'choice_selected');
 
             if (choiceId === 'grind' || choiceId === 'regrind_or_pack') {
                 this._lastNormalDispatchRound = this.round || 2;
@@ -1627,15 +1567,11 @@ export const ui_system = {
                             this.sys_startRoundStartResolver();
                         },
                         onCancel: () => {
-                            // 玩家取消合成时退回本回合工坊整备三选一，不白白丢失选择
-                            if (!runToken || this.sys_isLifecycleTokenCurrent(runToken)) {
-                                this.ui_showNormalWorkshopDispatch(terminalKey);
-                            }
+                            reopenHall();
                         },
                     })
                     : false;
                 if (!opened) {
-                    // 极少数竞态兜底：直接进入钉板研磨
                     this._lastNormalDispatchRound = this.round || 2;
                     this.sys_queueRoundStartReward({
                         type: 'marble_pack',
@@ -1648,105 +1584,87 @@ export const ui_system = {
                 return;
             }
 
-            if (choiceId === 'counter_rune') {
-                this._lastNormalDispatchRound = this.round || 2;
-                const granted = typeof this.sys_grantCounterRuneForUpcomingBoss === 'function'
-                    ? this.sys_grantCounterRuneForUpcomingBoss(counterRune)
-                    : null;
-                this.skillPoints = Math.min(this.maxSkillPoints || 100, (this.skillPoints || 0) + 1);
-                if (typeof this.ui_updateSkillBar === 'function') this.ui_updateSkillBar();
-                if (typeof this.sys_saveRunState === 'function') this.sys_saveRunState();
-                const runeName = granted?.runeDef?.name || '破绽符文';
-                showToast(granted?.autoEquipped
-                    ? `🔮 【${runeName}】已装入炼金盘 (+1 SP)`
-                    : `🔮 【${runeName}】已存入符文背包 (+1 SP)`);
-                this.sys_startRoundStartResolver();
+            if (choiceId === 'rune_forge') {
+                const opened = typeof this.ui_openRuneAnvilForge === 'function'
+                    ? this.ui_openRuneAnvilForge({
+                        workshopMode: true,
+                        freeWorkshopFuel: true,
+                        onComplete: () => {
+                            this._lastNormalDispatchRound = this.round || 2;
+                            this.sys_startRoundStartResolver();
+                        },
+                        onCancel: () => {
+                            reopenHall();
+                        },
+                    })
+                    : false;
+                if (opened === false) {
+                    reopenHall();
+                }
+                return;
+            }
+
+            if (choiceId === 'merchant_shop') {
+                const openRunShopFromWorkshop = () => {
+                    if (typeof this.ui_showRunShop === 'function') {
+                        this.ui_showRunShop(() => {
+                            reopenHall();
+                        }, { reason: 'workshop_merchant' });
+                    } else {
+                        reopenHall();
+                    }
+                };
+                const openedMarble = typeof this.ui_openMarbleShop === 'function'
+                    ? this.ui_openMarbleShop({
+                        tab: 'marbles',
+                        merchantMode: true,
+                        onClose: () => {
+                            reopenHall();
+                        },
+                        onDepart: () => {
+                            this._lastNormalDispatchRound = this.round || 2;
+                            this.sys_startRoundStartResolver();
+                        },
+                        onOpenRunShop: typeof this.ui_showRunShop === 'function'
+                            ? openRunShopFromWorkshop
+                            : null,
+                    })
+                    : false;
+                if (!openedMarble) {
+                    openRunShopFromWorkshop();
+                }
             }
         };
 
-        const runFragCount = Math.max(0, Math.floor(Number(this.runFragments) || 0));
-        const anvilReady = runFragCount >= 12;
-        const vaultBarHtml = `
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;padding-top:6px;border-top:2px solid #282e3c;">
-                <button type="button" data-nwd-anvil style="flex:1 1 auto;min-height:34px;padding:0 10px;border-radius:0;border:2px solid ${anvilReady ? '#efc75a' : '#64748b'};background:#2a1d08;color:#fef3c7;font-size:11px;font-weight:800;cursor:pointer;box-shadow:inset 1px 1px 0 rgba(255,243,200,0.16), 0 2px 0 #07060c;display:inline-flex;align-items:center;justify-content:center;gap:5px;">⚒️ 符文锻铁台 <span data-nwd-anvil-frags style="color:${anvilReady ? '#fde9a6' : '#cbd5e1'};">💎 ${runFragCount}/12</span></button>
-                ${showAmmoVault ? `<button type="button" data-nwd-vault class="v12-disclosed-highlight" style="flex-shrink:0;min-height:34px;padding:0 10px;border-radius:0;border:2px solid #a6823c;background:#181d25;color:#f3dfaa;font-size:11px;font-weight:800;cursor:pointer;box-shadow:inset 1px 1px 0 #3a4659, 0 2px 0 #07060c;">📦 弹药库 (${vaultCount})</button>` : ''}
-            </div>`;
-
-        overlay.innerHTML = `
-            <div class="nwd-sheet" style="width:100%;max-width:420px;max-height:90vh;overflow-y:auto;background:#10131c;border:2px solid #6e5529;border-radius:0;padding:14px;box-shadow:inset 2px 2px 0 #293142, inset -2px -2px 0 #07060c, 0 6px 0 #07060c;display:flex;flex-direction:column;gap:10px;color:#f0e8d4;">
-                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:2px solid #282e3c;padding-bottom:8px;">
-                    <div>
-                        <div style="font-size:15px;font-weight:800;color:#f4d58d;letter-spacing:0.03em;">第 ${intel.chapter} 章 · R${intel.round}/${intel.targetRounds} 炼金工坊整备</div>
-                        <div style="font-size:11px;color:#e6c068;margin-top:3px;">${bossBannerText}</div>
-                    </div>
-                    <button type="button" data-nwd-codex class="pf-mini-btn" aria-label="查看工坊整备图鉴说明" title="图鉴说明" style="flex-shrink:0;min-height:28px;padding:0 8px;">📖 图鉴</button>
-                </div>
-                <div class="nwd-cards" style="display:flex;flex-direction:column;gap:9px;"></div>
-                ${vaultBarHtml}
-            </div>
-        `;
-
-        overlay.querySelector('[data-nwd-codex]')?.addEventListener('click', (e) => {
-            e.stopPropagation();
-            audio.playUiClick('tap');
-            this.ui_openTruthBook?.({ fromOverlay: true, entryId: 'truth_core_workshop_dispatch' });
+        const shown = showAlchemistWorkshopHall(this, {
+            intel,
+            canFuse,
+            showPlinkoFusion,
+            showAmmoVault,
+            merchantStation,
+            onChoice: choose,
+            onOpenCodex: () => {
+                this.ui_openTruthBook?.({ fromOverlay: true, entryId: 'truth_core_workshop_dispatch' });
+            },
+            onOpenTranscendentCodex: () => {
+                this.ui_openTruthBook?.({ fromOverlay: true, categoryId: 'transcendent', returnLabel: '返回工坊' });
+            },
         });
+        if (!shown) return false;
 
-        overlay.querySelector('[data-nwd-anvil]')?.addEventListener('click', (e) => {
-            e.stopPropagation();
-            audio.playUiClick('confirm');
-            this.ui_openRuneAnvilForge?.({
-                onComplete: () => {
-                    const el = overlay.querySelector('[data-nwd-anvil-frags]');
-                    const cur = Math.max(0, Math.floor(Number(this.runFragments) || 0));
-                    if (el) el.textContent = `💎 ${cur}/12`;
-                },
-                onCancel: () => {
-                    const el = overlay.querySelector('[data-nwd-anvil-frags]');
-                    const cur = Math.max(0, Math.floor(Number(this.runFragments) || 0));
-                    if (el) el.textContent = `💎 ${cur}/12`;
-                },
-            });
-        });
+        // 兼容标记：同步确认工坊大厅内的锻铁席位(data-nwd-anvil)、图鉴直达(data-nwd-codex)与超凡图鉴(data-nwd-transcendent-codex)
+        const anvilStationBtn = document.querySelector?.('#normal-workshop-dispatch-overlay [data-dispatch-choice="rune_forge"]');
+        anvilStationBtn?.setAttribute?.('data-nwd-anvil', 'true');
+        const codexBtn = document.querySelector?.('#normal-workshop-dispatch-overlay [data-nwd-codex]');
+        codexBtn?.setAttribute?.('data-nwd-codex', 'true');
+        const transcendentBtn = document.querySelector?.('#normal-workshop-dispatch-overlay [data-nwd-transcendent-codex]');
+        transcendentBtn?.setAttribute?.('data-nwd-transcendent-codex', 'true');
 
-        if (showAmmoVault) {
-            overlay.querySelector('[data-nwd-vault]')?.addEventListener('click', (e) => {
-                e.stopPropagation();
-                openAmmoVaultModal(this, {
-                    onOpenFusion: showPlinkoFusion ? () => choose('fusion') : null,
-                });
-            });
-            triggerFeatureTip(this, DISCLOSURE_KEYS.AMMO_VAULT);
-        }
-        if (showPlinkoFusion) {
-            triggerFeatureTip(this, DISCLOSURE_KEYS.PLINKO_FUSION);
+        // 本回合首次进入工坊且神秘炼金商到访时，叠加 L8 轻覆层到访演出（1.4s 自动落幕，轻点即跳过）
+        if (merchantVisit.visiting && !dispatchOptions.skipCeremony) {
+            playMerchantArrivalCeremony(this);
         }
 
-        const cardsWrap = overlay.querySelector('.nwd-cards');
-        cards.forEach((item) => {
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = 'nwd-choice-card';
-            btn.dataset.dispatchChoice = item.id;
-            btn.style.cssText = `width:100%;min-height:68px;padding:10px 12px;border-radius:0;border:2px solid ${item.accent};background:#151a24;color:#f0e8d4;text-align:left;cursor:pointer;display:flex;align-items:center;gap:10px;box-shadow:inset 1px 1px 0 rgba(240,232,212,0.08), inset -2px -2px 0 #07060c, 2px 2px 0 #07060c;transition:transform 0.08s ease;`;
-            const artHtml = item.artSrc
-                ? `<span class="nwd-art-box" style="flex:0 0 38px;width:38px;height:38px;display:flex;align-items:center;justify-content:center;background:#0b0e16;border:1.5px solid ${item.accent};"><img src="${item.artSrc}" alt="" style="width:30px;height:30px;object-fit:contain;image-rendering:pixelated;display:block;" /></span>`
-                : `<span class="nwd-art-box" style="flex:0 0 38px;width:38px;height:38px;display:flex;align-items:center;justify-content:center;background:#0b0e16;border:1.5px solid ${item.accent};font-size:20px;">${item.icon}</span>`;
-            btn.innerHTML = `
-                ${artHtml}
-                <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px;">
-                    <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;">
-                        <span style="font-size:13.5px;font-weight:800;color:#f4d58d;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${item.icon} ${item.title}</span>
-                        <span style="font-size:9.5px;padding:2px 6px;border-radius:0;border:1px solid ${item.accent};background:${item.tagBg};color:${item.tagColor};white-space:nowrap;font-weight:700;">${item.tag}</span>
-                    </div>
-                    <div class="nwd-chip-row" style="display:flex;flex-wrap:wrap;gap:5px;align-items:center;">${item.chipsHtml}</div>
-                </div>
-            `;
-            btn.addEventListener('click', () => choose(item.id));
-            cardsWrap.appendChild(btn);
-        });
-
-        container.appendChild(overlay);
         return true;
     },
 
@@ -2405,7 +2323,7 @@ export const ui_system = {
         if (this.phase === 'meta') {
             this.meta_updateContinueButton();
         }
-        this._regrindEntry?.update();
+        this._legacyRegrindToolbarGuard?.update();
         if (this.phase === 'selection') {
             if (this.replaceAmmoContext && this.replaceAmmoContext.active) {
                 this.ui_renderReplaceAmmoUI();
@@ -2475,7 +2393,7 @@ export const ui_system = {
         const isPC = window.innerWidth > 1024;
         const wasPC = document.body.classList.contains('pc-mode');
         document.body.classList.toggle('pc-mode', isPC);
-        this._regrindEntry?.update();
+        this._legacyRegrindToolbarGuard?.update();
         const leftSidebar = document.getElementById('pc-left-sidebar');
         const rightSidebar = document.getElementById('pc-right-sidebar');
         const sidebarPhaseActive = ['gathering', 'combat', 'selection', 'training'].includes(this.phase);
@@ -2555,7 +2473,26 @@ export const ui_system = {
     },
 
     _ui_migrateDrawerToLeftSidebar(toSidebar) {
-        this._ui_movePanelTo('info-drawer', 'pc-left-drawer-mount', toSidebar);
+        const drawer = document.getElementById('info-drawer');
+        if (!drawer) return;
+        if (toSidebar) {
+            const mount = document.getElementById('pc-left-drawer-mount');
+            if (mount && drawer.parentElement !== mount) {
+                mount.appendChild(drawer);
+            }
+            drawer.dataset.pcDrawerMigrated = 'true';
+            delete drawer.dataset.bodyPortal;
+        } else {
+            // [Ver 15.1] 非 PC 模式下始终 Portal 挂在 document.body 顶层，彻底解除 #game-container 左右黑边截断
+            if (document.body && drawer.parentElement !== document.body) {
+                document.body.appendChild(drawer);
+            }
+            delete drawer.dataset.pcDrawerMigrated;
+            drawer.dataset.bodyPortal = 'true';
+            if (!this.ui?.isOpen) {
+                drawer.classList.add('translate-y-full');
+            }
+        }
     },
 
     _ui_migrateHUDToLeftSidebar(toSidebar) {
@@ -2818,7 +2755,11 @@ export const ui_system = {
     ui_initEventListeners() {
         const confirmBtn = document.getElementById('confirm-selection-btn');
         if (confirmBtn) confirmBtn.onclick = () => this.ui_confirmSelection();
-        if (!this._regrindEntry) this._regrindEntry = createRegrindEntry(this, document, eventBus);
+        // [Ver 15.1] 战斗顶栏不再挂载外部弹珠商店/借磨条；保持 _regrindEntry 为 null 以让像素顶栏原生绘制单行速度与暂停钮
+        if (!this._legacyRegrindToolbarGuard) {
+            this._legacyRegrindToolbarGuard = createRegrindEntry(this, document, eventBus);
+        }
+        this._regrindEntry = null;
         // [Ver 14.1 L8] 确保 #toast 挂载于 document.body，z-index: 7500 永远浮于所有浮层之上
         if (typeof document !== 'undefined') {
             const toast = document.getElementById('toast');
@@ -2826,7 +2767,102 @@ export const ui_system = {
                 document.body.appendChild(toast);
             }
         }
+        this.ui_mountTranscendentCodexShortcuts?.();
         window.addEventListener('resize', () => this.ui_updatePCLayout());
+    },
+
+    /**
+     * [Ver 15.1] 全站挂载醒目「✦ 超凡图鉴」一键直达按钮（信息抽屉 / 炼金台，严格幂等且不破坏既有子元素序）
+     */
+    ui_mountTranscendentCodexShortcuts() {
+        if (typeof document === 'undefined' || typeof document.createElement !== 'function') return;
+
+        // 1. 信息抽屉（#info-drawer）：置于 .enemy-info-tabs 之后（不占用 :first-child 关闭按钮位置、不混入 .tab-btn 索引）
+        const drawer = document.getElementById('info-drawer');
+        if (drawer && !document.getElementById('info-drawer-transcendent-strip')) {
+            const tabsBar = typeof drawer.querySelector === 'function' ? drawer.querySelector('.enemy-info-tabs') : null;
+            if (tabsBar && typeof tabsBar.insertAdjacentElement === 'function') {
+                const strip = document.createElement('div');
+                strip.id = 'info-drawer-transcendent-strip';
+                strip.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 12px;background:#111520;border-bottom:1px solid #2b3342;flex-shrink:0;';
+                const label = document.createElement('span');
+                label.style.cssText = 'font-size:10.5px;font-weight:800;color:#cbd5e1;';
+                label.textContent = '8 大超凡形态 & 7 种传奇弹珠';
+                const drawerBtn = document.createElement('button');
+                drawerBtn.id = 'info-drawer-transcendent-codex-btn';
+                drawerBtn.type = 'button';
+                drawerBtn.dataset.openTranscendentCodex = 'drawer';
+                drawerBtn.className = 'pf-mini-btn';
+                drawerBtn.setAttribute('aria-label', '打开超凡子弹全图鉴');
+                drawerBtn.style.cssText = 'min-height:26px;padding:0 9px;background:#241a09;color:#fde9a6;border:1.5px solid #d4a644;font-size:11px;font-weight:900;cursor:pointer;';
+                drawerBtn.textContent = '✦ 超凡图鉴';
+                drawerBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    audio.playUiClick('tap');
+                    this.ui_openTruthBook?.({ fromOverlay: true, categoryId: 'transcendent', returnLabel: '返回战场' });
+                });
+                strip.appendChild(label);
+                strip.appendChild(drawerBtn);
+                tabsBar.insertAdjacentElement('afterend', strip);
+            }
+        }
+
+        // 2. 炼金台（#phase-rune-launcher）：顶栏挂入「✦ 超凡图鉴」快捷直达（走 L7 无损跨浮层叠开，不丢符文/药剂态）
+        const runeLauncher = document.getElementById('phase-rune-launcher');
+        if (runeLauncher && !document.getElementById('alchemy-transcendent-codex-btn')) {
+            const shardDisplay = document.getElementById('launcher-shard-display');
+            const headerRow = shardDisplay?.parentElement || (typeof runeLauncher.querySelector === 'function'
+                ? runeLauncher.querySelector('.rune-launcher-card > .flex.justify-between')
+                : null);
+            if (headerRow) {
+                const btn = document.createElement('button');
+                btn.id = 'alchemy-transcendent-codex-btn';
+                btn.type = 'button';
+                btn.dataset.openTranscendentCodex = 'alchemy';
+                btn.className = 'pf-mini-btn';
+                btn.setAttribute('aria-label', '在炼金台查看超凡子弹全图鉴');
+                btn.title = '查看 8 大超凡形态与 7 种特殊弹珠图鉴';
+                btn.style.cssText = 'min-height:30px;padding:0 9px;background:#241a09;color:#fde9a6;border:1.5px solid #d4a644;font-size:11px;font-weight:900;cursor:pointer;white-space:nowrap;flex-shrink:0;';
+                btn.textContent = '✦ 超凡图鉴';
+                btn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    audio.playUiClick('tap');
+                    this.ui_openTruthBook?.({ fromOverlay: true, categoryId: 'transcendent', returnLabel: '返回炼金台' });
+                });
+                if (shardDisplay && shardDisplay.parentElement === headerRow) {
+                    headerRow.insertBefore(btn, shardDisplay);
+                } else {
+                    headerRow.appendChild(btn);
+                }
+            }
+        }
+    },
+
+    _ui_navigateTruthBookTarget(options = {}) {
+        if (!this.truthBook) return false;
+        let navigated = false;
+        if (options.entryId && typeof this.truthBook.selectEntryById === 'function') {
+            navigated = !!this.truthBook.selectEntryById(options.entryId, { openDetail: true });
+        }
+        if (!navigated && options.categoryId) {
+            const openDetail = options.openDetail === true;
+            if (typeof this.truthBook.selectCategoryById === 'function') {
+                navigated = !!this.truthBook.selectCategoryById(options.categoryId, {
+                    autoSelectFirst: options.autoSelectFirst !== false,
+                    openDetail,
+                });
+            } else {
+                this.truthBook.selectedCategoryId = options.categoryId;
+                this.truthBook.renderCategoryTabs?.();
+                this.truthBook.renderEntryList?.();
+                this.truthBook.setDetailOpen?.(openDetail);
+                navigated = true;
+            }
+        }
+        if (!navigated && !options.entryId) {
+            this.truthBook.setDetailOpen?.(false);
+        }
+        return navigated;
     },
 
     ui_openTruthBook(options = {}) {
@@ -2839,7 +2875,14 @@ export const ui_system = {
                 fateMomentContext: this.fateMomentContext ? { ...this.fateMomentContext } : null,
             }
             : { phase: 'meta' };
-        if (this._pauseTruthBookOpen || this._overlayTruthBookOpen) return false;
+        if (this._pauseTruthBookOpen || this._overlayTruthBookOpen) {
+            if ((options.entryId || options.categoryId) && this.truthBook) {
+                this._ui_navigateTruthBookTarget(options);
+                if (typeof this.truthBook.resize === 'function') this.truthBook.resize();
+                return true;
+            }
+            return false;
+        }
         const fromPause = options.fromPause === true;
         const fromOverlay = options.fromOverlay === true;
         if (fromPause && !this._pauseMenuLeaseToken) return false;
@@ -2903,7 +2946,7 @@ export const ui_system = {
             panel.style.display = 'flex';
             panel.style.pointerEvents = 'auto';
             panel.style.zIndex = (fromOverlay || fromPause) ? String(Z_INDEX.TRUTH_BOOK_OVERLAY) : String(Z_INDEX.PHASE_TRUTH_BOOK);
-            panel.classList.remove('hidden-phase');
+            panel.classList.remove('hidden-phase', 'is-detail-open');
             panel.classList.add('active-phase');
             panel.classList.toggle('is-from-pause', fromPause);
             panel.classList.toggle('is-from-overlay', fromOverlay);
@@ -2930,9 +2973,7 @@ export const ui_system = {
         }
         if (this.truthBook) {
             if (typeof this.truthBook.initUI === 'function') this.truthBook.initUI();
-            if (options.entryId && typeof this.truthBook.selectEntryById === 'function') {
-                this.truthBook.selectEntryById(options.entryId);
-            }
+            this._ui_navigateTruthBookTarget(options);
             if (typeof this.truthBook.resize === 'function') this.truthBook.resize();
         }
         return true;
@@ -2948,6 +2989,8 @@ export const ui_system = {
             this.truthBook.active = false;
             this.truthBook.currentEntry = null;
             this.truthBook.demoGame = null;
+            this.truthBook._isDetailOpen = false;
+            this.truthBook._savedListScrollTop = 0;
         }
         const panel = document.getElementById('phase-truth-book');
         if (panel) {
@@ -2955,7 +2998,7 @@ export const ui_system = {
             panel.style.pointerEvents = 'none';
             panel.style.zIndex = String(Z_INDEX.PHASE_TRUTH_BOOK);
             panel.classList.add('hidden-phase');
-            panel.classList.remove('active-phase', 'is-from-pause', 'is-from-overlay');
+            panel.classList.remove('active-phase', 'is-from-pause', 'is-from-overlay', 'is-detail-open');
             // 归还原始父容器，保持 DOM 结构干净可逆
             if (this._truthBookHomeParent && panel.parentElement !== this._truthBookHomeParent) {
                 if (this._truthBookHomeNextSibling && this._truthBookHomeNextSibling.parentNode === this._truthBookHomeParent) {

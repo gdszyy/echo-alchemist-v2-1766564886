@@ -45,7 +45,7 @@ import { pxDrawBackground, pxDrawCombatWalls, pxDrawDefeatLine } from './pixel/w
 import { drawPixelText } from './pixel/pixel_font.js';
 import { ammoRamp, pxDrawLauncher } from './pixel/launcher_render.js';
 import { pxDrawBall, drawBallChargeAura } from './pixel/board_render.js';
-import { drawMetallicMarble, resolveMarbleTier, MARBLE_TIER_SPEC } from './render/marble_craft_renderer.js';
+import { drawUnifiedOrb, resolveMarbleTier, MARBLE_TIER_SPEC } from './render/marble_craft_renderer.js';
 
 export const render_system = {
 /**
@@ -2077,19 +2077,22 @@ export const render_system = {
                 ctx.restore();
             }
 
-            // 已精准滚入卡槽的 5 档金属立体弹珠本体
+            // 已精准滚入卡槽的统一单引擎弹珠本体（5 档亮金锻造环 + 高饱和多元素琉璃融合核 + 精炼微特效）
             if (docked?.ball) {
                 const dockedBall = docked.ball;
                 const drawR = Math.max(6.5, socketR * 0.68);
                 if (docked.session && (Number(docked.session.multicast) || 0) > 0) {
                     drawBallChargeAura(ctx, dockedBall, slot.x, slot.y, drawR, nowSec);
                 }
-                drawMetallicMarble(ctx, {
+                let dockedBuffs = null;
+                try { dockedBuffs = typeof dockedBall.getBuffState === 'function' ? dockedBall.getBuffState() : null; } catch (_) { dockedBuffs = null; }
+                drawUnifiedOrb(ctx, {
                     x: slot.x,
                     y: slot.y,
                     radius: drawR,
                     marble: dockedBall,
                     recipe: docked.recipe,
+                    buffs: dockedBuffs,
                     type: docked.marbleDef?.type || dockedBall.def?.type || 'white',
                     tier: dockedTier,
                     miracle: !!(docked.marbleDef?.miracle || dockedBall.def?.miracle),
@@ -2097,6 +2100,7 @@ export const render_system = {
                     ts: nowSec * 1000,
                     shadow: true,
                     showRarityRing: true,
+                    vfx: true,
                 });
             }
 

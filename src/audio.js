@@ -99,18 +99,32 @@ class SoundManager {
         this.bgmGain = this.ctx.createGain();
         this.bgmGain.gain.value = this.bgmVolume;
 
-        // 2. 炼金暖色调音色整形链（28Hz 高通去次声直流 + 6.5kHz 轻微柔化高频刺耳毛刺）
+        // 2. [Ver 15.1] 分轨独立音色总线（SFX 与 BGM 彻底隔离：SFX 走 fxBus 暖削毛刺+柔和胶水，BGM 保留完整高频空气层）
         this.dcBlocker = this.ctx.createBiquadFilter();
         this.dcBlocker.type = 'highpass';
         this.dcBlocker.frequency.setValueAtTime(28, this.ctx.currentTime);
         this.dcBlocker.Q.setValueAtTime(0.7, this.ctx.currentTime);
 
+        this.fxBus = this.ctx.createGain();
+        this.fxBus.gain.value = 1.0;
+
+        this.bgmToneBus = this.ctx.createGain();
+        this.bgmToneBus.gain.value = 1.0;
+
         this.warmthShelf = this.ctx.createBiquadFilter();
         this.warmthShelf.type = 'highshelf';
-        this.warmthShelf.frequency.setValueAtTime(6400, this.ctx.currentTime);
-        this.warmthShelf.gain.setValueAtTime(-2.5, this.ctx.currentTime);
+        this.warmthShelf.frequency.setValueAtTime(6800, this.ctx.currentTime);
+        this.warmthShelf.gain.setValueAtTime(-2.0, this.ctx.currentTime);
 
-        // 3. 柔和总线动态压缩限幅（防多弹齐发削波）
+        // SFX 独立胶水压缩（不污染 BGM 动态，防止密集钉盘连击刺耳）
+        this.sfxGlueComp = this.ctx.createDynamicsCompressor();
+        this.sfxGlueComp.threshold.setValueAtTime(-18, this.ctx.currentTime);
+        this.sfxGlueComp.knee.setValueAtTime(12, this.ctx.currentTime);
+        this.sfxGlueComp.ratio.setValueAtTime(2.8, this.ctx.currentTime);
+        this.sfxGlueComp.attack.setValueAtTime(0.01, this.ctx.currentTime);
+        this.sfxGlueComp.release.setValueAtTime(0.20, this.ctx.currentTime);
+
+        // 3. 柔和主总线动态压缩限幅（防多弹齐发削波）
         this.compressor = this.ctx.createDynamicsCompressor();
         this.compressor.threshold.setValueAtTime(-18, this.ctx.currentTime);
         this.compressor.knee.setValueAtTime(24, this.ctx.currentTime);
@@ -118,16 +132,22 @@ class SoundManager {
         this.compressor.attack.setValueAtTime(0.004, this.ctx.currentTime);
         this.compressor.release.setValueAtTime(0.18, this.ctx.currentTime);
 
-        // 主链路：sfxGain / bgmGain -> dcBlocker -> warmthShelf -> masterGain -> compressor -> destination
-        this.sfxGain.connect(this.dcBlocker);
-        this.bgmGain.connect(this.dcBlocker);
-        this.dcBlocker.connect(this.warmthShelf);
-        this.warmthShelf.connect(this.masterGain);
+        // 主链路：
+        // - SFX: sfxGain -> fxBus -> warmthShelf -> sfxGlueComp -> dcBlocker -> masterGain -> compressor -> destination
+        // - BGM: bgmGain -> bgmToneBus -> dcBlocker -> masterGain -> compressor -> destination（保留 >6kHz 空气层）
+        this.sfxGain.connect(this.fxBus);
+        this.fxBus.connect(this.warmthShelf);
+        this.warmthShelf.connect(this.sfxGlueComp);
+        this.sfxGlueComp.connect(this.dcBlocker);
+        this.bgmGain.connect(this.bgmToneBus);
+        this.bgmToneBus.connect(this.dcBlocker);
+        this.dcBlocker.connect(this.masterGain);
         this.masterGain.connect(this.compressor);
         this.compressor.connect(this.ctx.destination);
 
-        // 4. 阻尼立体声石室混响总线（钉盘弹珠 & 电影级慢动作/金光演出共用）
+        // 4. 阻尼立体声石室混响总线（仅 SFX 钉盘弹珠 & 演出共用，绝不与 BGM 发送混响共享）
         this.pegReverbNode = this._createReverbNode(0.82, 1.9);
+        this.pegReverbNode._sfxOnly = true;
         this.pegReverbNode.connect(this.sfxGain);
 
         this.pegDryGain = this.ctx.createGain();
@@ -250,6 +270,40 @@ class SoundManager {
         return convolver;
     }
 
+    /**
+     * [Ver 15.1] 大教堂真指数衰减立体声卷积混响 IR（供 BGM 分轨胶水总线独立调用，与 SFX pegReverbNode 物理隔离）
+     */
+    _createCathedralReverbNode(duration = 2.05, rt60 = 1.95) {
+        const dur = clamp(Number(duration) || 2.05, 1.6, 2.4);
+        const safeRt60 = clamp(Number(rt60) || 1.95, 1.4, 2.35);
+        const sampleRate = this.ctx.sampleRate || 44100;
+        const length = Math.max(512, Math.floor(sampleRate * dur));
+        const impulse = this.ctx.createBuffer(2, length, sampleRate);
+        const preDelaySamples = Math.floor(sampleRate * 0.016);
+        const decayRate = 6.907755 / safeRt60;
+        for (let ch = 0; ch < 2; ch++) {
+            const data = impulse.getChannelData(ch);
+            let lp = 0;
+            for (let i = 0; i < length; i++) {
+                if (i < preDelaySamples) {
+                    data[i] = 0;
+                    continue;
+                }
+                const tSec = (i - preDelaySamples) / sampleRate;
+                const progress = tSec / Math.max(0.01, dur - 0.016);
+                const env = Math.exp(-decayRate * tSec);
+                const alpha = clamp(0.62 * (1 - progress * 0.65), 0.14, 0.62);
+                const white = (Math.random() * 2 - 1);
+                lp = lp + alpha * (white - lp);
+                data[i] = lp * env;
+            }
+        }
+        const convolver = this.ctx.createConvolver();
+        convolver.buffer = impulse;
+        convolver._bgmDedicated = true;
+        return convolver;
+    }
+
     _connectToPegBus(node) {
         node.connect(this.pegDryGain);
         node.connect(this.pegWetGain);
@@ -299,6 +353,7 @@ class SoundManager {
             if (released) return;
             released = true;
             this._activeVoices = Math.max(0, this._activeVoices - 1);
+            try { sourceNode.disconnect(); } catch { /* ignore */ }
         };
         try {
             sourceNode.onended = release;
@@ -2074,6 +2129,13 @@ class SoundManager {
     }
 
     /**
+     * 规格别名：符文锻铁台敲击重音（与 playAnvilStrike 共享完整合成链路）
+     */
+    playRuneAnvilStrike(strikeIdx = 0, isCritical = false) {
+        return this.playAnvilStrike(strikeIdx, isCritical);
+    }
+
+    /**
      * [Ver 14.0] 符文锻铁台：赤铁入油淬火蒸汽 + 蜕变升级圣钟（按超锻阶位 T0..T4 渐盛）
      * @param {number|string} tier - 阶位 0..4 或稀有度字符串
      */
@@ -2254,6 +2316,125 @@ class SoundManager {
                 priority: 'high',
             });
         });
+    }
+
+    /**
+     * [Ver 15.1] 炼金倍率熔炉：Fever 狂热触发暗黑炼金金紫共鸣（低频熔炉点火 + 空气上升扫频 + 五声古铜钟琴琶音）
+     */
+    playPlinkoFeverStart() {
+        this._ensureContextActive();
+        if (this.muted) return;
+        if (!this._checkCooldown('plinkoFeverStart', 220)) return;
+        // 1) 熔炉炉膛共振低频起爆
+        this._playToneLayer({
+            type: 'sine',
+            freq: 110.0,
+            endFreq: 220.0,
+            volume: 0.13,
+            duration: 0.44,
+            attack: 0.018,
+            output: 'hall',
+            priority: 'high',
+        });
+        this._playToneLayer({
+            type: 'triangle',
+            freq: 146.83,
+            endFreq: 55.0,
+            volume: 0.085,
+            duration: 0.28,
+            attack: 0.008,
+            output: 'hall',
+            priority: 'high',
+        });
+        // 2) 金紫火浪升腾空气噪波
+        this._playNoiseLayer({
+            volume: 0.052,
+            duration: 0.36,
+            attack: 0.04,
+            filterType: 'bandpass',
+            freq: 680,
+            endFreq: 3200,
+            q: 2.1,
+            output: 'hall',
+            priority: 'high',
+        });
+        // 3) 递升五声炼金古铜钟琴和弦
+        [3, 5, 7, 10, 12].forEach((st, idx) => {
+            this._playBellNote(this.scaleFreq(st), {
+                volume: 0.092 - idx * 0.008,
+                duration: 0.56,
+                delay: 0.025 + idx * 0.045,
+                output: 'hall',
+                pan: (idx - 2) * 0.22,
+                shimmer: 0.65,
+                priority: 'high',
+            });
+        });
+    }
+
+    /**
+     * [Ver 15.1] 炼金倍率熔炉：Fever 加成游标左右巡游步进黄铜棘轮音
+     */
+    playPlinkoFeverTick(slotIndex = 0, bucketCount = 12) {
+        this._ensureContextActive();
+        if (this.muted) return;
+        if (!this._checkCooldown('plinkoFeverTick', 24)) return;
+        const count = Math.max(2, Math.floor(Number(bucketCount) || 12));
+        const idx = clamp(Math.floor(Number(slotIndex) || 0), 0, count - 1);
+        const norm = idx / (count - 1);
+        const pan = clamp((norm * 2 - 1) * 0.62, -0.68, 0.68);
+        const step = clamp(2 + Math.floor(norm * 6), 0, 11);
+        this._playToneLayer({
+            type: 'triangle',
+            freq: this.scaleFreq(step) * 0.92,
+            endFreq: this.scaleFreq(step),
+            volume: 0.042,
+            duration: 0.055,
+            attack: 0.004,
+            output: 'peg',
+            pan,
+        });
+        this._playNoiseLayer({
+            volume: 0.018,
+            duration: 0.016,
+            filterType: 'bandpass',
+            freq: 2200 + norm * 900,
+            q: 3.2,
+            output: 'peg',
+            pan,
+        });
+    }
+
+    /**
+     * [Ver 15.1] 炼金倍率熔炉：Fever 加成槽落地 +1 倍率升格钟鸣（满 ×4 额外叠加金紫高五度泛音）
+     */
+    playPlinkoFeverBonus(slotIndex = 0, nextMult = 2, bucketCount = 12) {
+        this._ensureContextActive();
+        if (this.muted) return;
+        if (!this._checkCooldown('plinkoFeverBonus', 28)) return;
+        const count = Math.max(2, Math.floor(Number(bucketCount) || 12));
+        const idx = clamp(Math.floor(Number(slotIndex) || 0), 0, count - 1);
+        const mult = clamp(Math.floor(Number(nextMult) || 2), 1, 4);
+        const pan = clamp(((idx / (count - 1)) * 2 - 1) * 0.62, -0.68, 0.68);
+        const step = clamp(4 + (mult - 1) * 2, 0, 12);
+        this._playBellNote(this.scaleFreq(step), {
+            volume: 0.058 + mult * 0.008,
+            duration: 0.19 + mult * 0.04,
+            output: 'hall',
+            pan,
+            shimmer: 0.42 + mult * 0.08,
+        });
+        if (mult >= 4) {
+            this._playBellNote(this.scaleFreq(12), {
+                volume: 0.068,
+                duration: 0.32,
+                delay: 0.032,
+                output: 'hall',
+                pan: pan * 0.7,
+                shimmer: 0.72,
+                priority: 'high',
+            });
+        }
     }
 
     playGachaPinTick(row = 0, col = 0) {

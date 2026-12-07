@@ -7,6 +7,7 @@ import { getWorkshopAvailability } from '../workshop_regrind.js';
 import { marbleArt } from '../pixel/art_registry.js';
 import { isPixelArtMode } from '../render/art_mode.js';
 import { buyPinboardShopItem, createPinboardShopPage } from './marble_shop_pinboards.js';
+import { renderMerchantPortraitDataUrl } from './merchant_ceremony.js';
 
 const REVEAL_INTERVAL_MS = 350;
 const REPEAT_PRESS_MS = 400;
@@ -126,10 +127,16 @@ function enterGrinding(game, session) {
     if (!availabilityAfterShop(game, session).canOpenPack) return;
     const fromPause = !!game._pauseMenuLeaseToken;
     if (fromPause && game.ui_closePause?.() !== true) return;
-    game.ui_closeMarbleShop({ restoreFocus: false });
+    game.ui_closeMarbleShop({ restoreFocus: false, invokeOnClose: false });
     if (game.workshop_openPendingPack?.()) return;
     if (fromPause) game.ui_openPause?.();
-    if (game.ui_openMarbleShop({ returnFocus: session.returnFocus })) {
+    if (game.ui_openMarbleShop({
+        returnFocus: session.returnFocus,
+        merchantMode: session.merchantMode,
+        onClose: session.onClose,
+        onDepart: session.onDepart,
+        onOpenRunShop: session.onOpenRunShop,
+    })) {
         putStatus(game._marbleShopSession, '当前无法进入研磨，待领包已保留。');
     }
 }
@@ -224,26 +231,75 @@ function renderShopTab(game, session) {
 const renderPinboards = createPinboardShopPage({ element, button, renderShopTab, putStatus, statusMessage });
 
 export const marble_shop_system = {
-    ui_openMarbleShop({ tab = 'marbles', returnFocus = document.activeElement } = {}) {
+    ui_openMarbleShop({
+        tab = 'marbles',
+        returnFocus = document.activeElement,
+        merchantMode = false,
+        onClose = null,
+        onDepart = null,
+        onOpenRunShop = null,
+    } = {}) {
         if (this._marbleShopSession || !this._runId || this.gameOver) return false;
-        const dialog = element('dialog', { id: 'marble-shop-dialog', 'aria-labelledby': 'marble-shop-title' });
+        const dialog = element('dialog', {
+            id: 'marble-shop-dialog',
+            'aria-labelledby': 'marble-shop-title',
+            ...(merchantMode ? { 'data-merchant-mode': 'true' } : {}),
+        });
         const header = element('header', { className: 'marble-shop-header' });
         const balance = element('p', { className: 'marble-shop-balance' });
-        const close = button('返回', () => this.ui_closeMarbleShop());
+        const close = button(merchantMode ? '返回工坊' : '返回', () => this.ui_closeMarbleShop());
         close.id = 'marble-shop-back';
-        const title = element('h2', { id: 'marble-shop-title', text: '弹珠商店' });
-        header.append(close, title, balance);
+        const title = element('h2', {
+            id: 'marble-shop-title',
+            text: merchantMode ? '🕯️ 神秘炼金商' : '弹珠商店',
+        });
+        if (merchantMode) {
+            const portrait = element('img', {
+                src: renderMerchantPortraitDataUrl(112),
+                alt: '神秘炼金商',
+                className: 'marble-shop-merchant-portrait',
+            });
+            header.append(close, portrait, title, balance);
+        } else {
+            header.append(close, title, balance);
+        }
         const nav = element('nav', { className: 'marble-shop-tabs', 'aria-label': '商店分类' });
         const main = element('div', { className: 'marble-shop-main' });
         const status = element('p', { className: 'marble-shop-status', role: 'status', 'aria-live': 'polite' });
         status.hidden = true;
-        dialog.append(header, nav, main, status);
+        const merchantBar = merchantMode && (typeof onOpenRunShop === 'function' || typeof onDepart === 'function')
+            ? element('div', { className: 'marble-shop-merchant-actions' })
+            : null;
+        if (merchantBar) {
+            if (typeof onOpenRunShop === 'function') {
+                const runShopBtn = button('🕯️ 符文秘药摊', () => {
+                    this.ui_closeMarbleShop({ restoreFocus: false, invokeOnClose: false });
+                    onOpenRunShop();
+                });
+                runShopBtn.id = 'marble-shop-open-run-shop';
+                merchantBar.append(runShopBtn);
+            }
+            if (typeof onDepart === 'function') {
+                const departBtn = button('⚔️ 满载出战', () => {
+                    this.ui_closeMarbleShop({ restoreFocus: false, invokeOnClose: false });
+                    onDepart();
+                }, { primary: true });
+                departBtn.id = 'marble-shop-depart';
+                merchantBar.append(departBtn);
+            }
+        }
+        if (merchantBar) dialog.append(header, merchantBar, nav, main, status);
+        else dialog.append(header, nav, main, status);
         const result = pendingPacks(this).findLast(isMarbleShopDraw) || null;
         const session = {
             dialog, balance, main, status, returnFocus, result, tabs: {}, scrollByTab: {},
             tab: tab === 'pinboards' ? 'pinboards' : 'marbles',
             revealed: result?.marbleTypes.length || 0,
             pinboardSelection: new Set(),
+            merchantMode: Boolean(merchantMode),
+            onClose: typeof onClose === 'function' ? onClose : null,
+            onDepart: typeof onDepart === 'function' ? onDepart : null,
+            onOpenRunShop: typeof onOpenRunShop === 'function' ? onOpenRunShop : null,
             pauseToken: this.sys_acquirePauseLease('marble-shop'),
         };
         this._marbleShopSession = session;
@@ -276,7 +332,7 @@ export const marble_shop_system = {
         return true;
     },
 
-    ui_closeMarbleShop({ restoreFocus = true } = {}) {
+    ui_closeMarbleShop({ restoreFocus = true, invokeOnClose = true } = {}) {
         const session = this._marbleShopSession;
         if (!session) return false;
         this._marbleShopSession = null;
@@ -284,6 +340,9 @@ export const marble_shop_system = {
         session.dialog.close();
         session.dialog.remove();
         this.sys_releasePauseLease(session.pauseToken);
+        if (invokeOnClose && typeof session.onClose === 'function') {
+            session.onClose();
+        }
         if (restoreFocus && session.returnFocus?.isConnected && session.returnFocus.getClientRects().length) {
             session.returnFocus.focus();
         }

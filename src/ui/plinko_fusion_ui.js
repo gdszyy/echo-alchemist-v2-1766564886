@@ -14,22 +14,29 @@
  *   5) 属性对比结算（settled）：上方保留大号进化成品持续发光，下方弹出左右对照板（左原主弹 · 右承接上方新形态 + 逐项增幅）。
  */
 import {
-    PLINKO_MUTATION_PITY_THRESHOLD,
-    applyPlinkoMutationPity,
+    PLINKO_FEVER_CURSOR_TICK_SEC,
+    PLINKO_FEVER_SLOT_CAP,
+    PLINKO_FEVER_THRESHOLD,
+    PLINKO_FEVER_TOTAL_BONUS_CAP,
+    applyPlinkoFeverToBoard,
     buildPlinkoBoardConfig,
     commitPlinkoFusion,
+    createPlinkoFeverState,
     createPlinkoPhysicsLayout,
+    decayPlinkoTemporaryFever,
     dissolveDonorToMarbles,
     dissolveDonorsToMarbles,
-    ensurePlinkoMutationPity,
+    ensurePlinkoFeverState,
     finalizePlinkoFusion,
+    finishPlinkoForgeSession,
     getPlinkoFusionContext,
     getPlinkoRefineLockReason,
     readPlinkoTalents,
+    recordPlinkoFeverDrop,
     spawnPlinkoPhysicsBall,
     stepPlinkoPhysicsBall,
     summarizeMarbles,
-    updatePlinkoMutationPity,
+    tickPlinkoFeverCursor,
 } from '../plinko_fusion.js';
 import * as BulletCard from './bullet_card.js';
 import {
@@ -66,6 +73,7 @@ const BUCKET_THEME = {
     1: { fill: '#063b2b', border: '#34d399', text: '#6ee7b7', glow: 'rgba(52,211,153,0.48)' },
     2: { fill: '#572d08', border: '#fbbf24', text: '#fde047', glow: 'rgba(251,191,36,0.58)' },
     3: { fill: '#43146b', border: '#e879f9', text: '#f5d0fe', glow: 'rgba(232,121,249,0.72)' },
+    4: { fill: '#5a1638', border: '#fde047', text: '#fef9c3', glow: 'rgba(253,224,71,0.92)' },
 };
 
 const MARBLE_VISUAL_MAP = {
@@ -298,7 +306,7 @@ const _marbleSpriteCache = new Map();
 const _marbleCoreSpriteCache = new Map();
 
 function getBucketTheme(mult) {
-    return BUCKET_THEME[Math.min(3, Math.max(0, mult))] || BUCKET_THEME[0];
+    return BUCKET_THEME[Math.min(4, Math.max(0, Math.floor(Number(mult) || 0)))] || BUCKET_THEME[0];
 }
 
 const _tokenCanvasUrlCache = new WeakMap();
@@ -328,8 +336,8 @@ const TIER_PROMOTE_MAP = Object.freeze({
     transcendent: 'transcendent',
 });
 
-function resolvePlinkoMarbleTier(attrKey, { isConcentrated = false, isPityGuaranteed = false } = {}) {
-    if (isPityGuaranteed) return 'transcendent';
+function resolvePlinkoMarbleTier(attrKey, { isConcentrated = false, isFeverBall = false } = {}) {
+    if (isFeverBall) return 'transcendent';
     const base = resolveMarbleTier(attrKey || 'damage');
     return isConcentrated ? (TIER_PROMOTE_MAP[base] || 'epic') : base;
 }
@@ -465,6 +473,571 @@ function playPlinkoTone(freq, duration = 0.06, type = 'triangle', gainVal = 0.05
     } catch { /* ignore */ }
 }
 
+// ── [Ver 15.1] 炼金倍率熔炉 · 暗黑炼金熔铸锻造间工坊背景装饰层（WeakMap 渐变缓存，零逐帧分配） ──
+export const FORGE_BACKDROP_MAX_EMBERS = 12; // 严格 <= 14 颗火星微粒上限
+const FORGE_BACKDROP_CACHE = new WeakMap();
+
+function resolveForgePerfQuality(game) {
+    const q = game?.perfQualityLevel
+        || (typeof globalThis !== 'undefined' && globalThis.window?.game?.perfQualityLevel)
+        || 'high';
+    return (q === 'low' || q === 'medium' || q === 'high') ? q : 'high';
+}
+
+function getForgeBackdropCache(ctx, W, H, bucketTopY) {
+    if (!ctx) return null;
+    const key = `${Math.round(W)}x${Math.round(H)}x${Math.round(bucketTopY)}`;
+    let entry = FORGE_BACKDROP_CACHE.get(ctx);
+    if (entry && entry.key === key) return entry;
+
+    const canLin = typeof ctx.createLinearGradient === 'function';
+    const canRad = typeof ctx.createRadialGradient === 'function';
+    const cx = W * 0.5;
+
+    let wallNormal = null;
+    let wallFever = null;
+    let hoodGrad = null;
+    let sideVignette = null;
+    if (canLin) {
+        wallNormal = ctx.createLinearGradient(0, 0, 0, H);
+        wallNormal.addColorStop(0, '#090609');
+        wallNormal.addColorStop(0.45, '#120a0d');
+        wallNormal.addColorStop(0.84, '#1a0c0c');
+        wallNormal.addColorStop(1, '#220e09');
+
+        wallFever = ctx.createLinearGradient(0, 0, 0, H);
+        wallFever.addColorStop(0, '#0c0714');
+        wallFever.addColorStop(0.48, '#170c22');
+        wallFever.addColorStop(0.84, '#24102c');
+        wallFever.addColorStop(1, '#311333');
+
+        hoodGrad = ctx.createLinearGradient(0, 0, 0, Math.max(24, H * 0.14));
+        hoodGrad.addColorStop(0, '#1a1109');
+        hoodGrad.addColorStop(0.55, '#3b2611');
+        hoodGrad.addColorStop(1, '#583b1a');
+
+        sideVignette = ctx.createLinearGradient(0, 0, W, 0);
+        sideVignette.addColorStop(0, 'rgba(4, 2, 5, 0.44)');
+        sideVignette.addColorStop(0.22, 'rgba(4, 2, 5, 0.04)');
+        sideVignette.addColorStop(0.78, 'rgba(4, 2, 5, 0.04)');
+        sideVignette.addColorStop(1, 'rgba(4, 2, 5, 0.44)');
+    }
+
+    let emberNormal = null;
+    let emberFever = null;
+    if (canRad) {
+        const hearthR = Math.max(W * 0.56, H * 0.36);
+        emberNormal = ctx.createRadialGradient(cx, H * 0.99, 8, cx, H * 0.96, hearthR);
+        emberNormal.addColorStop(0, 'rgba(234, 88, 12, 0.34)');
+        emberNormal.addColorStop(0.42, 'rgba(180, 52, 12, 0.17)');
+        emberNormal.addColorStop(0.76, 'rgba(92, 22, 10, 0.06)');
+        emberNormal.addColorStop(1, 'rgba(16, 8, 8, 0)');
+
+        emberFever = ctx.createRadialGradient(cx, H * 0.99, 10, cx, H * 0.94, hearthR * 1.15);
+        emberFever.addColorStop(0, 'rgba(253, 224, 71, 0.42)');
+        emberFever.addColorStop(0.35, 'rgba(217, 70, 239, 0.28)');
+        emberFever.addColorStop(0.70, 'rgba(126, 34, 206, 0.12)');
+        emberFever.addColorStop(1, 'rgba(14, 7, 24, 0)');
+    }
+
+    entry = {
+        key,
+        wallNormal,
+        wallFever,
+        hoodGrad,
+        sideVignette,
+        emberNormal,
+        emberFever,
+    };
+    FORGE_BACKDROP_CACHE.set(ctx, entry);
+    return entry;
+}
+
+function drawForgeHangingChainAndHook(ctx, anchorX, anchorY, chainLen, swayRad, isLowPerf) {
+    ctx.save();
+    ctx.translate(anchorX, anchorY);
+    ctx.rotate(swayRad);
+
+    // 顶部锚环
+    ctx.strokeStyle = '#3b4252';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.arc(0, 0, 3.0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // 重型锻铁链节
+    const linkStep = 6.2;
+    const count = Math.max(3, Math.min(8, Math.floor(chainLen / linkStep)));
+    for (let i = 0; i < count; i++) {
+        const ly = 3.5 + i * linkStep;
+        if (i % 2 === 0) {
+            ctx.strokeStyle = '#252a36';
+            ctx.lineWidth = 2.0;
+            ctx.beginPath();
+            if (typeof ctx.ellipse === 'function') {
+                ctx.ellipse(0, ly, 2.5, 3.7, 0, 0, Math.PI * 2);
+            } else {
+                ctx.arc(0, ly, 2.8, 0, Math.PI * 2);
+            }
+            ctx.stroke();
+            if (!isLowPerf) {
+                ctx.strokeStyle = 'rgba(186, 198, 218, 0.24)';
+                ctx.lineWidth = 0.8;
+                ctx.beginPath();
+                ctx.moveTo(-1.8, ly - 2.2);
+                ctx.lineTo(-1.8, ly + 1.4);
+                ctx.stroke();
+            }
+        } else {
+            ctx.strokeStyle = '#343b49';
+            ctx.lineWidth = 2.2;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(0, ly - 3.0);
+            ctx.lineTo(0, ly + 3.0);
+            ctx.stroke();
+        }
+    }
+
+    // 底部锻铁吊钩（J 形重钩）
+    const hookTopY = 3.5 + count * linkStep;
+    ctx.strokeStyle = '#2e3442';
+    ctx.lineWidth = 2.4;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(0, hookTopY - 1);
+    ctx.lineTo(0, hookTopY + 3.5);
+    ctx.arc(0.5, hookTopY + 7.2, 4.2, -Math.PI * 0.5, Math.PI * 0.88, false);
+    ctx.stroke();
+    if (!isLowPerf) {
+        ctx.strokeStyle = 'rgba(203, 213, 225, 0.22)';
+        ctx.lineWidth = 0.9;
+        ctx.beginPath();
+        ctx.arc(0.1, hookTopY + 7.0, 3.6, Math.PI * 0.15, Math.PI * 0.72, false);
+        ctx.stroke();
+    }
+    ctx.restore();
+}
+
+function drawForgeThermoGauge(ctx, cx, cy, r, feverActive, ts, phase, isLowPerf) {
+    ctx.save();
+    if (!isLowPerf) {
+        ctx.fillStyle = 'rgba(2, 3, 8, 0.58)';
+        ctx.beginPath();
+        ctx.arc(cx + 1.2, cy + 1.6, r + 1.8, 0, Math.PI * 2);
+        ctx.fill();
+    }
+    // 暗旧黄铜表壳
+    ctx.fillStyle = '#533815';
+    ctx.beginPath();
+    ctx.arc(cx, cy, r + 1.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = feverActive ? '#d9a441' : '#8a6227';
+    ctx.lineWidth = 1.0;
+    ctx.stroke();
+
+    // 烟熏黑曜石表盘
+    ctx.fillStyle = feverActive ? '#1c1026' : '#141016';
+    ctx.beginPath();
+    ctx.arc(cx, cy, r - 1.1, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 温度/气压刻度（高温段暗橙，Fever 段紫金）
+    const ticks = isLowPerf ? 5 : 7;
+    for (let i = 0; i < ticks; i++) {
+        const u = i / (ticks - 1);
+        const a = -Math.PI * 0.82 + u * Math.PI * 1.16;
+        const rIn = r - 3.6;
+        const rOut = r - 1.6;
+        ctx.strokeStyle = u >= 0.7
+            ? (feverActive ? 'rgba(232, 121, 249, 0.75)' : 'rgba(234, 88, 12, 0.65)')
+            : 'rgba(196, 164, 114, 0.42)';
+        ctx.lineWidth = 0.9;
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(a) * rIn, cy + Math.sin(a) * rIn);
+        ctx.lineTo(cx + Math.cos(a) * rOut, cy + Math.sin(a) * rOut);
+        ctx.stroke();
+    }
+
+    // 指针（常态稳居中温区，Fever 狂热态飙升至高压红金区微微震颤）
+    const baseRatio = feverActive ? 0.88 : 0.46;
+    const jitter = isLowPerf
+        ? 0
+        : Math.sin(ts * (feverActive ? 0.018 : 0.0045) + phase) * (feverActive ? 0.14 : 0.045);
+    const ang = -Math.PI * 0.80 + baseRatio * Math.PI * 1.10 + jitter;
+    ctx.strokeStyle = feverActive ? '#fde047' : '#d97706';
+    ctx.lineWidth = 1.3;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx + Math.cos(ang) * (r - 2.8), cy + Math.sin(ang) * (r - 2.8));
+    ctx.stroke();
+
+    ctx.fillStyle = '#b48334';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 1.7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+}
+
+function drawForgeWallShelvesSilhouettes(ctx, W, H, feverActive, ts, isLowPerf) {
+    ctx.save();
+    const shelfY = H * 0.46;
+    const leftEdge = Math.max(4, W * 0.02);
+    const shelfW = Math.max(28, Math.min(54, W * 0.145));
+    const rimTint = feverActive ? 'rgba(217, 70, 239, 0.24)' : 'rgba(217, 119, 6, 0.20)';
+
+    // ── 左侧暗影壁架：炼金坩埚 + 悬挂铁钳剪影 ──
+    ctx.fillStyle = '#181116';
+    ctx.fillRect(leftEdge, shelfY, shelfW, 4.5);
+    ctx.fillStyle = '#120d11';
+    ctx.beginPath();
+    ctx.moveTo(leftEdge + 4, shelfY + 4.5);
+    ctx.lineTo(leftEdge + 12, shelfY + 4.5);
+    ctx.lineTo(leftEdge + 4, shelfY + 13);
+    ctx.closePath();
+    ctx.fill();
+
+    // 炼金坩埚剪影（矮胖圆腹炉埚 + 双耳 + 炉口微弱反光）
+    const cruX = leftEdge + shelfW * 0.44;
+    const cruBaseY = shelfY;
+    ctx.fillStyle = '#1e161b';
+    ctx.beginPath();
+    ctx.moveTo(cruX - 9.5, cruBaseY - 14);
+    ctx.lineTo(cruX + 9.5, cruBaseY - 14);
+    ctx.quadraticCurveTo(cruX + 11.5, cruBaseY - 5, cruX + 6.5, cruBaseY);
+    ctx.lineTo(cruX - 6.5, cruBaseY);
+    ctx.quadraticCurveTo(cruX - 11.5, cruBaseY - 5, cruX - 9.5, cruBaseY - 14);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = rimTint;
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.moveTo(cruX - 8.5, cruBaseY - 13.5);
+    ctx.lineTo(cruX + 8.5, cruBaseY - 13.5);
+    ctx.stroke();
+
+    // 左侧壁挂锻造铁钳剪影
+    const tongX = leftEdge + shelfW * 0.36;
+    const tongTopY = shelfY + 18;
+    const tongH = Math.min(40, H * 0.13);
+    ctx.strokeStyle = '#241c22';
+    ctx.lineWidth = 2.0;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(tongX - 3.5, tongTopY);
+    ctx.lineTo(tongX + 2.8, tongTopY + tongH);
+    ctx.moveTo(tongX + 3.5, tongTopY);
+    ctx.lineTo(tongX - 2.8, tongTopY + tongH);
+    ctx.stroke();
+    // 钳口弧爪
+    ctx.beginPath();
+    ctx.arc(tongX, tongTopY - 3, 4.2, Math.PI * 0.15, Math.PI * 0.85, true);
+    ctx.stroke();
+
+    // ── 右侧暗影壁架：鼓风箱轮廓 + 挂钩铁铲剪影 ──
+    const rightX = W - leftEdge - shelfW;
+    ctx.fillStyle = '#181116';
+    ctx.fillRect(rightX, shelfY, shelfW, 4.5);
+    ctx.fillStyle = '#120d11';
+    ctx.beginPath();
+    ctx.moveTo(rightX + shelfW - 4, shelfY + 4.5);
+    ctx.lineTo(rightX + shelfW - 12, shelfY + 4.5);
+    ctx.lineTo(rightX + shelfW - 4, shelfY + 13);
+    ctx.closePath();
+    ctx.fill();
+
+    // 鼓风箱剪影（楔形皮革风囊 + 向内喷嘴 + 柔和呼吸起伏）
+    const belX = rightX + shelfW * 0.52;
+    const belY = shelfY - 1;
+    const pump = isLowPerf ? 0 : Math.sin(ts * (feverActive ? 0.009 : 0.003)) * 1.4;
+    ctx.fillStyle = '#1e151a';
+    ctx.beginPath();
+    ctx.moveTo(belX - 14, belY - 5);          // 风嘴尖端指向炉膛
+    ctx.lineTo(belX + 7, belY - 14 - pump);   // 上风板
+    ctx.quadraticCurveTo(belX + 13, belY - 7, belX + 8, belY);
+    ctx.lineTo(belX - 14, belY - 3.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = rimTint;
+    ctx.lineWidth = 1.0;
+    ctx.beginPath();
+    ctx.moveTo(belX - 13, belY - 5);
+    ctx.lineTo(belX + 7, belY - 13.5 - pump);
+    ctx.stroke();
+    // 鼓风箱手柄
+    ctx.strokeStyle = '#2a1f24';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(belX + 8, belY - 11 - pump);
+    ctx.lineTo(belX + 15, belY - 13 - pump);
+    ctx.moveTo(belX + 8, belY - 2);
+    ctx.lineTo(belX + 15, belY - 1);
+    ctx.stroke();
+
+    // 右侧悬挂长柄坩埚勺/铁钳剪影
+    const ladleX = rightX + shelfW * 0.62;
+    const ladleTopY = shelfY + 18;
+    ctx.strokeStyle = '#241c22';
+    ctx.lineWidth = 2.0;
+    ctx.beginPath();
+    ctx.moveTo(ladleX, ladleTopY);
+    ctx.lineTo(ladleX, ladleTopY + tongH - 6);
+    ctx.stroke();
+    ctx.fillStyle = '#22181e';
+    ctx.beginPath();
+    ctx.arc(ladleX, ladleTopY + tongH - 3, 4.6, 0, Math.PI, false);
+    ctx.fill();
+
+    ctx.restore();
+}
+
+/**
+ * [Ver 15.1] 绘制炼金倍率熔炉内部的暗黑炼金熔铸锻造间工坊背景装饰层：
+ * - 烟熏暗红石砌熔炉拱膛与铆钉青铜排烟罩；
+ * - 上方漏斗两侧悬挂重型锻铁链条、吊钩与黄铜温度气压表；
+ * - 左右暗影壁架剪影（炼金坩埚、鼓风箱轮廓、铁钳）；
+ * - 底部 12 槽正下方的炽热炭火炉床辉光（常态暗橙呼吸余烬，Fever 狂热态自动燃亮为金紫烈焰脉冲）；
+ * - 少量缓慢飘升的暗橙/金色火星微粒（上限 <= 14 颗，perfQualityLevel === 'low' 自动关闭）。
+ */
+export function drawForgeWorkshopBackdrop(ctx, opts = {}) {
+    if (!ctx) return;
+    const cfg = (opts && typeof opts === 'object') ? opts : {};
+    const W = Number.isFinite(cfg.width) && cfg.width > 0 ? cfg.width : 360;
+    const H = Number.isFinite(cfg.height) && cfg.height > 0 ? cfg.height : 340;
+    const ts = Number.isFinite(cfg.ts) ? cfg.ts : 0;
+    const feverActive = !!cfg.feverActive;
+    const feverBoost = Number.isFinite(cfg.feverIntensity) ? Math.max(0, Math.min(1, cfg.feverIntensity)) : (feverActive ? 1 : 0);
+    const tilt = Number.isFinite(cfg.tilt) ? Math.max(-1, Math.min(1, cfg.tilt)) : 0;
+    const perfQuality = cfg.perfQualityLevel || (cfg.isLowPerf ? 'low' : 'high');
+    const isLowPerf = cfg.isLowPerf === true || perfQuality === 'low';
+
+    const layout = cfg.layout || {};
+    const topY = Number.isFinite(layout.topY) ? layout.topY : H * 0.135;
+    const bucketTopY = Number.isFinite(layout.bucketTopY) ? layout.bucketTopY : H * 0.815;
+    const bucketH = Number.isFinite(layout.bucketH) ? layout.bucketH : Math.max(32, H * 0.155);
+    const startX = Number.isFinite(layout.startX) ? layout.startX : W * 0.04;
+    const totalW = Number.isFinite(layout.totalW) ? layout.totalW : W * 0.92;
+    const cx = W * 0.5;
+    const cache = getForgeBackdropCache(ctx, W, H, bucketTopY);
+
+    ctx.save();
+
+    // 1. 烟熏暗红石砌熔炉拱膛底墙（严格低于前景圆钉/弹珠/12槽明度）
+    ctx.fillStyle = feverActive
+        ? (cache?.wallFever || '#140b1f')
+        : (cache?.wallNormal || '#110a0d');
+    ctx.fillRect(0, 0, W, H);
+
+    const brickH = 18;
+    const brickW = 34;
+    if (isLowPerf) {
+        ctx.strokeStyle = 'rgba(4, 2, 6, 0.56)';
+        ctx.lineWidth = 1;
+        for (let y = brickH * 2; y < bucketTopY; y += brickH * 2) {
+            ctx.beginPath();
+            ctx.moveTo(0, y);
+            ctx.lineTo(W, y);
+            ctx.stroke();
+        }
+    } else {
+        const brickTones = feverActive
+            ? ['#170d22', '#130a1d', '#1c1028', '#150b1f']
+            : ['#160d10', '#120a0d', '#1a0f12', '#140b0e'];
+        const maxRows = Math.ceil(H / brickH);
+        for (let r = 0; r < maxRows; r++) {
+            const by = r * brickH;
+            const off = (r % 2) * (brickW * 0.5);
+            for (let bx = -off; bx < W; bx += brickW) {
+                const idx = Math.abs((r * 11 + Math.round(bx) * 5) % brickTones.length);
+                ctx.fillStyle = brickTones[idx];
+                ctx.fillRect(bx + 1, by + 1, brickW - 2, brickH - 2);
+                ctx.fillStyle = feverActive
+                    ? 'rgba(217, 70, 239, 0.025)'
+                    : 'rgba(234, 88, 12, 0.025)';
+                ctx.fillRect(bx + 1, by + 1, brickW - 2, 1);
+            }
+        }
+        ctx.strokeStyle = 'rgba(4, 2, 6, 0.72)';
+        ctx.lineWidth = 1;
+        for (let r = 1; r < maxRows; r++) {
+            const by = r * brickH;
+            ctx.beginPath();
+            ctx.moveTo(0, by);
+            ctx.lineTo(W, by);
+            ctx.stroke();
+        }
+    }
+
+    // 石砌熔炉拱膛拱圈（弧形暗砖券石环抱炉腔）
+    const archR = Math.max(W * 0.54, 155);
+    const archCy = topY + archR - 6;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(5, 3, 7, 0.75)';
+    ctx.lineWidth = 14;
+    ctx.beginPath();
+    ctx.arc(cx, archCy, archR, -Math.PI * 0.78, -Math.PI * 0.22);
+    ctx.stroke();
+    ctx.strokeStyle = feverActive ? '#2b163b' : '#261416';
+    ctx.lineWidth = 10;
+    ctx.stroke();
+    ctx.strokeStyle = feverActive ? 'rgba(232, 121, 249, 0.14)' : 'rgba(217, 119, 6, 0.13)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(cx, archCy, archR - 5, -Math.PI * 0.76, -Math.PI * 0.24);
+    ctx.stroke();
+    ctx.restore();
+
+    // 2. 顶部铆钉青铜排烟罩（Flared Riveted Bronze Exhaust Hood）
+    const hoodTopW = W * 0.38;
+    const hoodBotW = W * 0.74;
+    const hoodH = Math.max(18, Math.min(36, topY * 0.78));
+    ctx.save();
+    // 烟罩内暗烟道投影
+    ctx.fillStyle = 'rgba(3, 2, 5, 0.65)';
+    ctx.beginPath();
+    ctx.moveTo(cx - hoodTopW * 0.5, 0);
+    ctx.lineTo(cx + hoodTopW * 0.5, 0);
+    ctx.lineTo(cx + hoodBotW * 0.5 + 3, hoodH + 4);
+    ctx.lineTo(cx - hoodBotW * 0.5 - 3, hoodH + 4);
+    ctx.closePath();
+    ctx.fill();
+    // 铆钉青铜烟罩本体
+    ctx.fillStyle = cache?.hoodGrad || '#362310';
+    ctx.beginPath();
+    ctx.moveTo(cx - hoodTopW * 0.5, 0);
+    ctx.lineTo(cx + hoodTopW * 0.5, 0);
+    ctx.lineTo(cx + hoodBotW * 0.5, hoodH);
+    ctx.lineTo(cx - hoodBotW * 0.5, hoodH);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#180f07';
+    ctx.lineWidth = 1.3;
+    ctx.stroke();
+    // 青铜烟罩下沿折边与 7 颗古铜铆钉
+    ctx.fillStyle = '#4e3416';
+    ctx.fillRect(cx - hoodBotW * 0.5, hoodH - 4.5, hoodBotW, 4.5);
+    ctx.fillStyle = 'rgba(232, 196, 126, 0.26)';
+    ctx.fillRect(cx - hoodBotW * 0.5 + 2, hoodH - 4.5, hoodBotW - 4, 1.1);
+    const hoodRivets = isLowPerf ? 5 : 7;
+    ctx.fillStyle = '#a87b32';
+    for (let i = 0; i < hoodRivets; i++) {
+        const rx = (cx - hoodBotW * 0.44) + (i / (hoodRivets - 1)) * (hoodBotW * 0.88);
+        ctx.beginPath();
+        ctx.arc(rx, hoodH - 2.2, 1.35, 0, Math.PI * 2);
+        ctx.fill();
+    }
+    ctx.restore();
+
+    // 3. 上方漏斗两侧悬挂重型锻铁链条、吊钩与黄铜温度气压表
+    const chainOffset = Math.max(46, W * 0.25);
+    const chainLen = Math.max(30, Math.min(62, H * 0.17));
+    const swayBase = -tilt * 0.13;
+    const swayL = swayBase + (isLowPerf ? 0 : Math.sin(ts * 0.0021) * 0.032);
+    const swayR = swayBase + (isLowPerf ? 0 : Math.sin(ts * 0.0021 + 1.8) * 0.032);
+    drawForgeHangingChainAndHook(ctx, cx - chainOffset, hoodH - 1, chainLen, swayL, isLowPerf);
+    drawForgeHangingChainAndHook(ctx, cx + chainOffset, hoodH - 1, chainLen, swayR, isLowPerf);
+
+    const gaugeR = Math.max(9.5, Math.min(12.5, W * 0.035));
+    const gaugeY = Math.max(hoodH + gaugeR + 10, H * 0.19);
+    drawForgeThermoGauge(ctx, Math.max(gaugeR + 8, W * 0.105), gaugeY, gaugeR, feverActive, ts, 0.5, isLowPerf);
+    drawForgeThermoGauge(ctx, Math.min(W - gaugeR - 8, W * 0.895), gaugeY, gaugeR, feverActive, ts, 2.3, isLowPerf);
+
+    // 4. 左右暗影壁架剪影（炼金坩埚、鼓风箱轮廓、铁钳）
+    drawForgeWallShelvesSilhouettes(ctx, W, H, feverActive, ts, isLowPerf);
+
+    // 5. 底部 12 槽正下方的炽热炭火炉床辉光（常态暗橙呼吸余烬，Fever 狂热态燃亮为金紫烈焰脉冲）
+    const hearthPulse = isLowPerf
+        ? 0.85
+        : (feverActive
+            ? 0.78 + 0.22 * Math.sin(ts * 0.0115)
+            : 0.72 + 0.24 * Math.sin(ts * 0.0034));
+    ctx.save();
+    if (!isLowPerf) {
+        const emberGrad = feverActive ? cache?.emberFever : cache?.emberNormal;
+        if (emberGrad) {
+            ctx.globalAlpha = Math.min(1, hearthPulse * (feverActive ? (0.85 + feverBoost * 0.25) : 0.92));
+            ctx.fillStyle = emberGrad;
+            ctx.fillRect(0, Math.max(0, bucketTopY - 46), W, H - Math.max(0, bucketTopY - 46));
+            ctx.globalAlpha = 1;
+        }
+    } else {
+        // 低配静态炉床暗辉底带
+        ctx.fillStyle = feverActive ? 'rgba(168, 85, 247, 0.16)' : 'rgba(180, 62, 14, 0.14)';
+        ctx.fillRect(startX - 4, bucketTopY - 12, totalW + 8, H - (bucketTopY - 12));
+    }
+
+    // 底部 12 槽正下方炭火余烬床（炭块剪影 + 发光火缝 + Fever 金紫烈焰脉冲舌）
+    const bedTopY = Math.min(H - 6, bucketTopY + bucketH - 2);
+    ctx.fillStyle = feverActive ? '#1c0c29' : '#160908';
+    ctx.fillRect(startX - 6, bedTopY, totalW + 12, H - bedTopY);
+
+    const coalCount = isLowPerf ? 8 : 14;
+    for (let i = 0; i < coalCount; i++) {
+        const u = (i + 0.5) / coalCount;
+        const coalX = startX + u * totalW;
+        const coalBreath = isLowPerf ? 0.65 : (0.45 + 0.55 * (0.5 + 0.5 * Math.sin(ts * (feverActive ? 0.012 : 0.0042) + i * 1.3)));
+        const coalW = (totalW / coalCount) * 0.76;
+        // 炽热火缝辉光
+        ctx.fillStyle = feverActive
+            ? (i % 2 === 0
+                ? `rgba(253, 224, 71, ${(0.34 + coalBreath * 0.42).toFixed(3)})`
+                : `rgba(232, 121, 249, ${(0.30 + coalBreath * 0.42).toFixed(3)})`)
+            : `rgba(234, 88, 12, ${(0.24 + coalBreath * 0.34).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(coalX, H - 2.5, Math.max(3.5, coalW * 0.42), Math.PI, 0, false);
+        ctx.fill();
+
+        // Fever 狂热态：金紫烈焰脉冲舌沿炉床律动升腾（低配跳过）
+        if (feverActive && !isLowPerf && i % 2 === 0) {
+            const flameH = 14 + coalBreath * 18;
+            const sway = Math.sin(ts * 0.015 + i * 1.9) * 3.2;
+            ctx.fillStyle = i % 4 === 0
+                ? `rgba(253, 224, 71, ${(0.14 + coalBreath * 0.12).toFixed(3)})`
+                : `rgba(217, 70, 239, ${(0.15 + coalBreath * 0.13).toFixed(3)})`;
+            ctx.beginPath();
+            ctx.moveTo(coalX - 6, bucketTopY + 4);
+            ctx.quadraticCurveTo(coalX + sway, bucketTopY - flameH, coalX + 6, bucketTopY + 4);
+            ctx.closePath();
+            ctx.fill();
+        }
+    }
+    ctx.restore();
+
+    // 6. 少量缓慢飘升的暗橙/金色火星微粒（上限 <= 14 颗，low 画质自动关闭）
+    if (!isLowPerf) {
+        ctx.save();
+        const spanY = Math.max(60, H - topY);
+        for (let i = 0; i < FORGE_BACKDROP_MAX_EMBERS; i++) {
+            const period = 3600 + (i % 5) * 740;
+            const prog = ((ts + i * 517) % period) / period;
+            const baseU = ((i * 0.6180339) % 1);
+            const driftX = Math.sin(prog * Math.PI * 3.2 + i * 1.7) * 9 + tilt * prog * 18;
+            const ex = startX + 10 + baseU * Math.max(20, totalW - 20) + driftX;
+            const ey = H - 6 - prog * spanY;
+            const alpha = Math.sin(prog * Math.PI) * (feverActive ? 0.56 : 0.42);
+            if (alpha <= 0.02) continue;
+            const er = 0.95 + (i % 3) * 0.42;
+            ctx.fillStyle = feverActive
+                ? (i % 3 === 0 ? '#fde047' : (i % 3 === 1 ? '#e879f9' : '#fb923c'))
+                : (i % 2 === 0 ? '#ea580c' : '#f59e0b');
+            ctx.globalAlpha = alpha;
+            ctx.beginPath();
+            ctx.arc(ex, ey, er, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        ctx.restore();
+    }
+
+    // 两侧暗角压暗（确保前景钉子、弹珠与 12 倍率槽对比度一眼清晰）
+    if (cache?.sideVignette) {
+        ctx.fillStyle = cache.sideVignette;
+        ctx.fillRect(0, 0, W, H);
+    }
+
+    ctx.restore();
+}
+
 function firstValidPair(context, vault = [], round = 1) {
     const validMag = (context.slots || [])
         .map((slot, idx) => ({
@@ -523,7 +1096,7 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
     const seed = (game.round || 1) * 31 + (game._ammoFusionSeq || 0) * 17 + (game._runLifecycleEpoch || 0) * 7 + (Date.now() % 97);
     const board = buildPlinkoBoardConfig(talents, seed);
     const baseBuckets = [...board.buckets];
-    const initialPity = ensurePlinkoMutationPity(game);
+    const initialFever = ensurePlinkoFeverState(game, board.bucketCount);
 
     const refToId = (ref) => (ref ? `${ref.source}:${ref.index}` : '');
     const idToRef = (id) => {
@@ -551,9 +1124,13 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
         seed,
         board,
         baseBuckets,
-        pityCount: initialPity,
-        pityTriggerCount: 0,
-        pityPulseTimer: initialPity >= PLINKO_MUTATION_PITY_THRESHOLD ? 1.2 : 0,
+        fever: createPlinkoFeverState(initialFever),
+        feverTriggerCount: 0,
+        feverDropsCount: 0,
+        feverPeakBonus: initialFever.totalBonusApplied || 0,
+        feverCursorAccum: 0,
+        feverIgnitionTimer: initialFever.active ? 1.15 : 0,
+        feverTrailSlots: [],
         primary: pair.primary,
         donor: pair.donor,
         selectedDonorIds: new Set([refToId(pair.donor)]),
@@ -613,7 +1190,7 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
                     <div class="pf-title">
                         <span>🔥 炼金倍率熔炉</span>
                         <span class="pf-ev-badge" data-pf="ev"></span>
-                        <span class="pf-ev-badge" data-pf="pity-chip"></span>
+                        <span class="pf-ev-badge pf-fever-chip" data-pf="pity-chip"></span>
                     </div>
                     <div class="pf-subtitle" data-pf="sub">主 + 多副 ➜ 12槽 · ×0~×3</div>
                 </div>
@@ -622,6 +1199,23 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
                     <button type="button" class="pf-mini-btn pf-refine-toggle-btn" data-pf="refine-toggle" hidden style="display:none;">⚗️ 淬火</button>
                     <button type="button" class="pf-mini-btn" data-pf="cancel">返回</button>
                 </div>
+            </div>
+
+            <!-- [Ver 15.1] 双通道 Fever 狂热进度条（实心持久 + 半透明临时叠加，0..10 刻度 + 巡游游标指示器） -->
+            <div class="pf-fever-meter" data-pf="fever-meter" data-fever-active="0">
+                <span class="pf-fever-label" data-pf="fever-label">🔥 FEVER</span>
+                <div class="pf-fever-track" data-pf="fever-track" role="progressbar" aria-label="炼金狂热值" aria-valuemin="0" aria-valuemax="${PLINKO_FEVER_THRESHOLD}" aria-valuenow="0">
+                    <div class="pf-fever-fill-persistent" data-pf="fever-fill-persistent" style="width:0%"></div>
+                    <div class="pf-fever-fill-temp" data-pf="fever-fill-temp" style="left:0%;width:0%"></div>
+                    <div class="pf-fever-ticks" aria-hidden="true">
+                        <span></span><span></span><span></span><span></span><span></span>
+                        <span></span><span></span><span></span><span></span>
+                    </div>
+                    <div class="pf-fever-cursor-badge" data-pf="fever-cursor" data-slot="0" data-dir="1" data-bonus-total="0" data-slot-cap="${PLINKO_FEVER_SLOT_CAP}" hidden>
+                        <span data-pf="fever-cursor-text">▶ +1</span>
+                    </div>
+                </div>
+                <span class="pf-fever-readout" data-pf="fever-readout">0/${PLINKO_FEVER_THRESHOLD}</span>
             </div>
 
             <!-- 顶部双炼金炉膛：主弹（金框强化） ⟵+ 素材弹珠（紫框多选拆解） -->
@@ -665,6 +1259,14 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
     const els = {
         ev: root.querySelector('[data-pf="ev"]'),
         pityChip: root.querySelector('[data-pf="pity-chip"]'),
+        feverMeter: root.querySelector('[data-pf="fever-meter"]'),
+        feverLabel: root.querySelector('[data-pf="fever-label"]'),
+        feverTrack: root.querySelector('[data-pf="fever-track"]'),
+        feverFillPersistent: root.querySelector('[data-pf="fever-fill-persistent"]'),
+        feverFillTemp: root.querySelector('[data-pf="fever-fill-temp"]'),
+        feverCursor: root.querySelector('[data-pf="fever-cursor"]'),
+        feverCursorText: root.querySelector('[data-pf="fever-cursor-text"]'),
+        feverReadout: root.querySelector('[data-pf="fever-readout"]'),
         sub: root.querySelector('[data-pf="sub"]'),
         codex: root.querySelector('[data-pf="codex"]'),
         refineToggle: root.querySelector('[data-pf="refine-toggle"]'),
@@ -913,66 +1515,158 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
         return list;
     };
 
-    const renderPityChip = () => {
-        if (!els.pityChip) return;
-        const cnt = Math.max(0, Math.floor(Number(session.pityCount) || 0));
-        const active = cnt >= PLINKO_MUTATION_PITY_THRESHOLD;
-        if (active) {
-            els.pityChip.textContent = '✦变异必出';
-            els.pityChip.style.background = '#2b163d';
-            els.pityChip.style.borderColor = '#fde047';
-            els.pityChip.style.color = '#fef08a';
-            els.pityChip.style.boxShadow = '0 0 8px rgba(250, 204, 21, 0.55)';
-            els.pityChip.title = '✦ 炼金倍率变异保底已就绪：下次投珠必中变异 ×2 / ×3 槽';
-        } else {
-            els.pityChip.textContent = `✦ 保底 ${cnt}/${PLINKO_MUTATION_PITY_THRESHOLD}`;
-            els.pityChip.style.background = '#1a1710';
-            els.pityChip.style.borderColor = '#7a5c2e';
-            els.pityChip.style.color = '#e8cf8e';
-            els.pityChip.style.boxShadow = 'none';
-            els.pityChip.title = `连续 ${PLINKO_MUTATION_PITY_THRESHOLD} 次未命中 ×2/×3 变异槽时触发必出保底`;
+    const formatFeverNum = (n) => {
+        const v = Math.max(0, Number(n) || 0);
+        if (Math.abs(v - Math.round(v)) < 0.05) return String(Math.round(v));
+        return v.toFixed(1);
+    };
+
+    const renderFeverMeter = () => {
+        const f = session.fever || createPlinkoFeverState({ bucketCount: board.bucketCount });
+        const threshold = Math.max(1, Number(f.threshold) || PLINKO_FEVER_THRESHOLD);
+        const persistPct = Math.min(100, (f.persistentFever / threshold) * 100);
+        const tempPct = Math.min(100 - persistPct, (f.temporaryFever / threshold) * 100);
+        const active = !!f.active;
+
+        if (els.feverMeter) {
+            els.feverMeter.dataset.feverActive = active ? '1' : '0';
+            els.feverMeter.dataset.persistent = formatFeverNum(f.persistentFever);
+            els.feverMeter.dataset.temporary = formatFeverNum(f.temporaryFever);
+            els.feverMeter.dataset.total = formatFeverNum(f.totalFever);
+            els.feverMeter.classList.toggle('is-fever-active', active);
+            els.feverMeter.title = active
+                ? `🔥 Fever 狂热中：全槽保底 ≥×1，加成游标来回 +1（单槽封顶 ×${PLINKO_FEVER_SLOT_CAP}，累计 +${f.totalBonusApplied}/${PLINKO_FEVER_TOTAL_BONUS_CAP}）`
+                : `落空 +1 持久（熔炉结束不清空）+1 临时（投珠时 0.5/秒 衰减），合计满 ${threshold} 触发 Fever`;
+        }
+        if (els.feverTrack) {
+            els.feverTrack.setAttribute('aria-valuenow', String(Math.min(threshold, Math.round(f.totalFever * 10) / 10)));
+        }
+        if (els.feverFillPersistent) {
+            els.feverFillPersistent.style.width = `${(active ? 100 : persistPct).toFixed(1)}%`;
+        }
+        if (els.feverFillTemp) {
+            els.feverFillTemp.style.left = `${(active ? 100 : persistPct).toFixed(1)}%`;
+            els.feverFillTemp.style.width = `${(active ? 0 : tempPct).toFixed(1)}%`;
+        }
+        if (els.feverLabel) {
+            els.feverLabel.textContent = active ? '🔥 狂热中' : '🔥 FEVER';
+        }
+        if (els.feverReadout) {
+            if (active) {
+                els.feverReadout.textContent = `+${f.totalBonusApplied}/${PLINKO_FEVER_TOTAL_BONUS_CAP}`;
+            } else if (f.temporaryFever > 0.05) {
+                els.feverReadout.textContent = `${formatFeverNum(f.persistentFever)}+${formatFeverNum(f.temporaryFever)}/${threshold}`;
+            } else {
+                els.feverReadout.textContent = `${formatFeverNum(f.persistentFever)}/${threshold}`;
+            }
+        }
+        if (els.feverCursor) {
+            els.feverCursor.hidden = !active;
+            els.feverCursor.dataset.slot = String(f.cursorIndex);
+            els.feverCursor.dataset.dir = String(f.cursorDir);
+            els.feverCursor.dataset.bonusTotal = String(f.totalBonusApplied);
+            if (active) {
+                const denom = Math.max(1, (board.bucketCount || 12) - 1);
+                const norm = Math.max(0, Math.min(1, f.cursorIndex / denom));
+                const pct = 8 + norm * 84;
+                els.feverCursor.style.left = `${pct.toFixed(1)}%`;
+                if (els.feverCursorText) {
+                    const arrow = f.cursorDir >= 0 ? '▶' : '◀';
+                    const slotMult = board.buckets[f.cursorIndex] ?? 1;
+                    els.feverCursorText.textContent = `${arrow} #${f.cursorIndex + 1} ×${slotMult}`;
+                }
+            }
+        }
+        if (els.pityChip) {
+            if (active) {
+                els.pityChip.textContent = `🔥 FEVER +${f.totalBonusApplied}`;
+                els.pityChip.classList.add('is-fever');
+                els.pityChip.title = `🔥 Fever 狂热生效中：全槽 ≥×1，加成游标来回 +1（单槽封顶 ×${PLINKO_FEVER_SLOT_CAP}）`;
+            } else {
+                els.pityChip.textContent = `🔥 ${formatFeverNum(f.totalFever)}/${threshold}`;
+                els.pityChip.classList.remove('is-fever');
+                els.pityChip.title = `持久 ${formatFeverNum(f.persistentFever)} + 临时 ${formatFeverNum(f.temporaryFever)}（落空各 +1，满 ${threshold} 触发 Fever）`;
+            }
         }
     };
 
-    const syncBoardPityState = ({ triggerEffects = false, W = 0, H = 0 } = {}) => {
-        const pityState = applyPlinkoMutationPity(session.baseBuckets, session.pityCount);
-        board.buckets = pityState.buckets;
-        board.pityActive = pityState.active;
-        board.pityIndices = pityState.pityIndices;
-        board.pityCount = pityState.pityCount;
-        if (!pityState.active) {
-            for (const b of session.balls) {
-                if (b && !b.landed) {
-                    b.isPityGuaranteed = false;
-                    b.pityTargetBucket = null;
-                }
-            }
-        }
-        if (triggerEffects && pityState.active) {
-            session.pityPulseTimer = 1.65;
-            audio.playPlinkoPityActivate?.();
-            audio.playFusionCharge();
-            pulseHaptic([12, 16, 20]);
+    const syncBoardFeverState = ({ triggerEffects = false, W = 0, H = 0 } = {}) => {
+        const feverBoard = applyPlinkoFeverToBoard(session.baseBuckets, session.fever);
+        board.buckets = feverBoard.buckets;
+        board.feverActive = feverBoard.active;
+        board.feverLiftedIndices = feverBoard.liftedIndices;
+        board.feverBoostedIndices = feverBoard.boostedIndices;
+        board.feverSlotBonuses = feverBoard.slotBonuses;
+        board.feverCursorIndex = feverBoard.cursorIndex;
+        board.feverCursorDir = feverBoard.cursorDir;
+        board.feverTotalBonus = feverBoard.totalBonusApplied;
+        // 兼容字段
+        board.pityActive = feverBoard.active;
+        board.pityIndices = feverBoard.liftedIndices;
+
+        root.classList.toggle('is-fever', feverBoard.active);
+        els.cabinet?.classList.toggle('is-fever', feverBoard.active);
+
+        if (triggerEffects && feverBoard.active) {
+            session.feverIgnitionTimer = 1.75;
+            audio.playPlinkoFeverStart?.();
+            pulseHaptic([16, 16, 26, 16, 32]);
             if (W > 0 && H > 0) {
-                for (const idx of pityState.pityIndices) {
+                for (const idx of feverBoard.liftedIndices) {
                     const r = getBucketRect(idx, W, H);
                     session.bucketFlashes.set(idx, 1.0);
                     session.shockwaves.push({ x: r.cx, y: r.y + r.h * 0.4, r: 6, maxR: 34, color: '#fde047', life: 1.0 });
-                    spawnParticles(r.cx, r.y + 4, '#e879f9', 8, 2.4);
-                    spawnParticles(r.cx, r.y + 4, '#fde047', 6, 2.0);
+                    spawnParticles(r.cx, r.y + 4, '#e879f9', 7, 2.4);
+                    spawnParticles(r.cx, r.y + 4, '#fde047', 5, 2.0);
                 }
+                session.shockwaves.push({ x: W * 0.5, y: H * 0.56, r: 12, maxR: Math.max(W, H) * 0.52, color: '#e879f9', life: 1.0 });
+                session.shockwaves.push({ x: W * 0.5, y: H * 0.56, r: 6, maxR: Math.max(W, H) * 0.40, color: '#fde047', life: 1.0 });
                 session.floatTexts.push({
                     x: W * 0.5,
-                    y: H * 0.74,
-                    text: '✦ 变异保底激活',
+                    y: H * 0.66,
+                    text: '🔥 FEVER 狂热！全槽 ≥×1',
                     color: '#fef08a',
-                    life: 1.35,
-                    scale: 1.22,
+                    life: 1.55,
+                    scale: 1.24,
                 });
             }
         }
-        renderPityChip();
-        return pityState;
+        renderFeverMeter();
+        return feverBoard;
+    };
+
+    const advanceFeverCursorStep = (W = 0, H = 0, emitEffects = true) => {
+        if (!session.fever?.active) return null;
+        session.fever = tickPlinkoFeverCursor(session.fever, session.baseBuckets);
+        if (session.fever.totalBonusApplied > session.feverPeakBonus) {
+            session.feverPeakBonus = session.fever.totalBonusApplied;
+        }
+        syncBoardFeverState();
+        const ev = session.fever.lastTickEvent;
+        if (emitEffects && ev) {
+            session.feverTrailSlots.push({ slot: ev.slotIndex, life: 1.0 });
+            if (session.feverTrailSlots.length > 6) session.feverTrailSlots.shift();
+            audio.playPlinkoFeverTick?.(ev.slotIndex, board.bucketCount);
+            if (ev.applied) {
+                audio.playPlinkoFeverBonus?.(ev.slotIndex, ev.nextMult, board.bucketCount);
+                session.bucketFlashes.set(ev.slotIndex, 0.92);
+                if (W > 0 && H > 0) {
+                    const r = getBucketRect(ev.slotIndex, W, H);
+                    const isMax = ev.nextMult >= PLINKO_FEVER_SLOT_CAP;
+                    spawnParticles(r.cx, r.y + 4, isMax ? '#fde047' : '#e879f9', isMax ? 10 : 6, 2.3);
+                    session.shockwaves.push({ x: r.cx, y: r.y + 6, r: 4, maxR: isMax ? 30 : 22, color: isMax ? '#fde047' : '#e879f9', life: 0.85 });
+                    session.floatTexts.push({
+                        x: r.cx,
+                        y: r.y - 10,
+                        text: isMax ? '+1 MAX!' : '+1',
+                        color: '#fef08a',
+                        life: 0.92,
+                        scale: isMax ? 1.12 : 1.0,
+                    });
+                }
+            }
+        }
+        return ev;
     };
 
     const getPegPos = (row, col, W, H) => {
@@ -1053,6 +1747,7 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
         const primaryCardHtml = BulletCard.renderBulletCardHtml(displayPrimary, {
             index: session.primary.index,
             compact: true,
+            round: game?.round,
             role: 'primary',
             selected: isPicking && session.pickingSlot === 'primary',
             badgeText: session.state === 'settled' ? '锻成主弹' : `主弹·${pOriginTag}`,
@@ -1095,6 +1790,7 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
             donorCardHtml = BulletCard.renderBulletCardHtml(firstDonorRecipe, {
                 index: firstDonorRef.index,
                 compact: true,
+                round: game?.round,
                 role: 'donor',
                 selected: isPicking && session.pickingSlot === 'donor',
                 badgeText: `素材·${dOriginTag}`,
@@ -1339,12 +2035,12 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
         els.ev.textContent = mutCount > 0
             ? `EV×${board.expectedMultiplier.toFixed(2)} · +${mutCount}`
             : `EV×${board.expectedMultiplier.toFixed(2)}`;
-        renderPityChip();
+        renderFeverMeter();
         if (session.viewMode === 'refine' && els.sub) {
             els.sub.textContent = '⚗️ 超凡淬火 · 10%→100%';
         } else if (session.state === 'picking' && els.sub) {
-            els.sub.textContent = board.pityActive
-                ? '✦ 变异保底就绪 · 中轴 ×2/×3 必出'
+            els.sub.textContent = board.feverActive
+                ? `🔥 FEVER 就绪 · 全槽 ≥×1 · 加成游标来回 +1（封顶 ×${PLINKO_FEVER_SLOT_CAP}）`
                 : (mutCount > 0
                     ? `12槽 · ×0~×3 · ✨升格×${mutCount}`
                     : `12槽 · ×0~×3 · ✨×3率 ${tier3Pct}%`);
@@ -1400,6 +2096,7 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
             el.hidden = shouldHide;
             el.style.display = shouldHide ? 'none' : '';
         };
+        toggleHide(els.feverMeter, isRefine);
         toggleHide(els.altar, isRefine);
         toggleHide(els.tray, isRefine);
         toggleHide(els.stage, isRefine);
@@ -1473,18 +2170,18 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
             if (talents.magnetBias > 0) activeTalents.push(`倾+${Math.round(board.magnetMaxBias * 100)}%`);
             if (talents.essenceClone > 0) activeTalents.push(`增殖${talents.essenceClone}`);
             if (talents.critOverload > 0) activeTalents.push(`过载${talents.critOverload}`);
-            const pityPill = board.pityActive
-                ? `<span class="pf-talent-chip" style="color:#fef08a;border-color:#fde047;">✦变异必出</span>`
+            const feverPill = board.feverActive
+                ? `<span class="pf-talent-chip" style="color:#fef08a;border-color:#fde047;">🔥 FEVER全槽≥×1</span>`
                 : '';
-            els.tally.innerHTML = `<div class="pf-tally-gains">${orbChips || `<span>⚪×${marbles.length}</span>`}${pityPill}${activeTalents.length ? `<span class="pf-talent-chip">✨${activeTalents.join(' · ')}</span>` : ''}</div>`;
+            els.tally.innerHTML = `<div class="pf-tally-gains">${orbChips || `<span>⚪×${marbles.length}</span>`}${feverPill}${activeTalents.length ? `<span class="pf-talent-chip">✨${activeTalents.join(' · ')}</span>` : ''}</div>`;
             if (donorRefs.length === 0 || marbles.length === 0) {
                 els.action.textContent = '请先勾选素材弹珠';
                 els.action.disabled = true;
             } else {
-                const pitySuffix = board.pityActive ? ' · ✦必出变异' : '';
+                const feverSuffix = board.feverActive ? ' · 🔥FEVER' : '';
                 els.action.textContent = donorRefs.length > 1
-                    ? `🔥 投珠熔炼（${donorRefs.length}弹 · ×${marbles.length}珠${pitySuffix}）`
-                    : `🔥 投珠熔炼（×${marbles.length}${pitySuffix}）`;
+                    ? `🔥 投珠熔炼（${donorRefs.length}弹 · ×${marbles.length}珠${feverSuffix}）`
+                    : `🔥 投珠熔炼（×${marbles.length}${feverSuffix}）`;
                 els.action.disabled = false;
             }
             return;
@@ -1518,7 +2215,9 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
             return `<span class="pf-orb-count" style="color:${m.color};"><img src="${orbUrl}" alt="" class="pf-micro-orb"/>+${val}</span>`;
         }).join('');
         const extras = [];
-        if (sim.pityTriggerCount > 0) extras.push(`✦保底变异×${sim.pityTriggerCount}`);
+        if (sim.feverTriggerCount > 0 || sim.feverDropsCount > 0) {
+            extras.push(`🔥FEVER狂热${sim.feverPeakBonus > 0 ? `(游标+${sim.feverPeakBonus})` : ''}`);
+        }
         if (sim.refundedFragments > 0) extras.push(`熔渣+${sim.refundedFragments}碎片`);
         if (sim.salvaged?.length > 0) extras.push(`挽救${sim.salvaged.length}颗`);
         if (sim.critBonusDamage > 0) extras.push(`过载伤+${sim.critBonusDamage}`);
@@ -1581,7 +2280,7 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
     const formatMiniStarTag = (recipe) => {
         if (typeof BulletCard.computeBulletStarProfile === 'function' && typeof BulletCard.renderOverallStarsHtml === 'function') {
             try {
-                const prof = BulletCard.computeBulletStarProfile(recipe || {});
+                const prof = BulletCard.computeBulletStarProfile(recipe || {}, { round: game?.round });
                 return BulletCard.renderOverallStarsHtml(prof.overallStars, { tierKey: prof.tierKey, exactScore: prof.overallExact });
             } catch { /* fallback */ }
         }
@@ -1743,6 +2442,12 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
         const primaryRecipe = getRecipeByRef(session.primary);
         const donorRecipes = getSelectedDonorRecipes();
         session.beforeRecipe = primaryRecipe ? { ...primaryRecipe } : {};
+        const endFever = finishPlinkoForgeSession(session.fever);
+        session.fever = endFever;
+        game.plinkoFever = createPlinkoFeverState(endFever);
+        game.plinkoMutationPity = Math.floor(endFever.persistentFever);
+        syncBoardFeverState();
+
         session.simulation = finalizePlinkoFusion({
             primaryRecipe,
             donorRecipe: donorRecipes[0],
@@ -1752,8 +2457,10 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
             drops: session.completedDrops,
             bias: session.liveTilt,
             round: game.round || 1,
-            pityTriggerCount: session.pityTriggerCount,
-            finalPityCount: session.pityCount,
+            feverTriggerCount: session.feverTriggerCount,
+            feverDropsCount: session.feverDropsCount,
+            feverPeakBonus: session.feverPeakBonus,
+            feverFinalState: endFever,
         });
 
         const plan = computePlinkoEvolutionPlan(session.simulation);
@@ -1791,8 +2498,6 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
 
     const stepPhysicsBall = (ball, dt, layout, tilt, emitEffects = true) => stepPlinkoPhysicsBall(ball, dt, layout, tilt, {
         board,
-        pityActive: !!ball.isPityGuaranteed,
-        pityBuckets: board.buckets,
         onPegHit: emitEffects ? (peg, hitBall) => {
             session.pegFlashes.set(peg.key, 1.0);
             if (hitBall.hitCooldown <= 0) {
@@ -1816,13 +2521,23 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
         const bucket = Math.max(0, Math.min(board.bucketCount - 1, ball.bucket));
         const multiplier = board.buckets[bucket] ?? 0;
         const gain = (ball.marble.weight || 1) * multiplier;
-        const hitPityMutation = (!!ball.isPityGuaranteed || (board.pityActive && (board.pityIndices || []).includes(bucket))) && multiplier >= 2;
-        if (hitPityMutation) {
-            session.pityTriggerCount += 1;
+        const wasFever = !!session.fever?.active;
+        if (wasFever) {
+            session.feverDropsCount += 1;
         }
-        const prevPity = session.pityCount;
-        session.pityCount = updatePlinkoMutationPity(session.pityCount, multiplier);
-        game.plinkoMutationPity = session.pityCount;
+        // 实时 dropping 期间临时值已按 dt × (0.5/1s) 连续衰减，此处 decaySteps=0 避免重复扣减
+        const nextFever = recordPlinkoFeverDrop(session.fever, multiplier, {
+            decaySteps: 0,
+            bucketCount: board.bucketCount,
+        });
+        const justTriggeredFever = !!nextFever.justTriggered;
+        session.fever = nextFever;
+        if (justTriggeredFever) {
+            session.feverTriggerCount += 1;
+            session.feverCursorAccum = 0;
+        }
+        game.plinkoFever = createPlinkoFeverState(session.fever);
+        game.plinkoMutationPity = Math.floor(session.fever.persistentFever);
 
         const drop = {
             id: ball.marble.id,
@@ -1834,7 +2549,9 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
             bucket,
             multiplier,
             gain,
-            pityTriggered: hitPityMutation,
+            feverActiveBefore: wasFever,
+            feverTriggeredNow: justTriggeredFever,
+            pityTriggered: wasFever,
         };
         ball.drop = drop;
         session.completedDrops.push(drop);
@@ -1849,12 +2566,12 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
             session.liveGains[drop.key] = (session.liveGains[drop.key] || 0) + drop.gain;
             audio.playCatchSlotLatch?.(drop.bucket, pan);
             audio.playFusionSlotLand(drop.multiplier, pan);
-            if (hitPityMutation) {
-                audio.playGachaGoldenReveal?.(drop.multiplier >= 3 ? 'miracle' : 'rare');
+            if (wasFever && drop.multiplier >= 3) {
+                audio.playGachaGoldenReveal?.(drop.multiplier >= 4 ? 'miracle' : 'rare');
             }
-            spawnParticles(rect.cx, rect.y + 4, hitPityMutation ? '#fde047' : theme.border, drop.multiplier >= 2 ? 18 : 10, drop.multiplier >= 2 ? 3.8 : 2.2);
+            spawnParticles(rect.cx, rect.y + 4, wasFever ? '#fde047' : theme.border, drop.multiplier >= 2 ? 18 : 10, drop.multiplier >= 2 ? 3.8 : 2.2);
             if (drop.multiplier >= 2) {
-                session.shockwaves.push({ x: rect.cx, y: rect.y + 6, r: 8, maxR: hitPityMutation ? 58 : 46, color: hitPityMutation ? '#fde047' : theme.border, life: 1 });
+                session.shockwaves.push({ x: rect.cx, y: rect.y + 6, r: 8, maxR: wasFever ? 58 : 46, color: wasFever ? '#fde047' : theme.border, life: 1 });
                 pulseHaptic([12, 22, 16]);
             } else {
                 pulseHaptic(6);
@@ -1874,36 +2591,32 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
             session.floatTexts.push({
                 x: rect.cx,
                 y: rect.y - 6,
-                text: hitPityMutation ? `✦×${drop.multiplier}! +${drop.gain}` : (drop.multiplier >= 2 ? `×${drop.multiplier}! +${drop.gain}` : `+${drop.gain}`),
-                color: hitPityMutation ? '#fef08a' : theme.text,
-                life: hitPityMutation ? 1.25 : 1.0,
+                text: wasFever ? `🔥×${drop.multiplier}! +${drop.gain}` : (drop.multiplier >= 2 ? `×${drop.multiplier}! +${drop.gain}` : `+${drop.gain}`),
+                color: wasFever ? '#fef08a' : theme.text,
+                life: wasFever ? 1.2 : 1.0,
                 scale: drop.multiplier >= 2 ? 1.25 : 1.0,
             });
         } else {
             audio.playFusionSlotLand(0, pan);
-            spawnParticles(rect.cx, rect.y + 6, '#64748b', 5, 1.4);
+            spawnParticles(rect.cx, rect.y + 6, '#e879f9', 6, 1.7);
             session.floatTexts.push({
                 x: rect.cx,
                 y: rect.y - 4,
-                text: '×0',
-                color: '#64748b',
-                life: 0.72,
-                scale: 0.9,
+                text: '×0 · 🔥+1/+1',
+                color: '#f0abfc',
+                life: 0.88,
+                scale: 0.94,
             });
         }
 
-        // [Ver 14.0] 实时刷新保底盘面：连续 3 次未变异立即激活中轴金紫变异保底并赋予在途/下颗弹珠引导光环；命中 >= ×2 立即归零还原
-        const justActivatedPity = prevPity < PLINKO_MUTATION_PITY_THRESHOLD && session.pityCount >= PLINKO_MUTATION_PITY_THRESHOLD;
-        syncBoardPityState({ triggerEffects: justActivatedPity, W, H });
-        if (justActivatedPity) {
-            const layoutNow = getPlinkoLayout(W, H);
-            const hasPityInFlight = session.balls.some(b => !b.landed && b.isPityGuaranteed);
-            if (!hasPityInFlight) {
-                const eligibleBall = session.balls.find(
-                    b => !b.landed && b.y < layoutNow.bucketTopY - layoutNow.rowH * 1.4
-                );
-                if (eligibleBall) eligibleBall.isPityGuaranteed = true;
+        // [Ver 15.1] 实时刷新 Fever 盘面：触发瞬间全盘金紫脉冲 + 全槽抬升至 ≥×1 + 加成游标立即首跳 +1
+        syncBoardFeverState({ triggerEffects: justTriggeredFever, W, H });
+        if (justTriggeredFever) {
+            for (const b of session.balls) {
+                if (b && !b.landed) b.isFeverBall = true;
             }
+            els.sub.textContent = `🔥 FEVER 狂热！全槽 ≥×1 · 加成槽往返 +1（封顶 ×${PLINKO_FEVER_SLOT_CAP}）`;
+            advanceFeverCursorStep(W, H, true);
         }
 
         renderAltarSockets();
@@ -1924,13 +2637,20 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
             const marble = session.pendingMarbles[session.nextSpawnIndex++];
             session.balls.push(spawnPhysicsBall(marble, layout));
         }
-        // 2) 对所有未落槽弹珠按序同步跑完同一套 2D 刚体物理引擎与保底状态机（绝不用脚本假随机替代）
+        // 若开局即携带已就绪的 Fever 且尚未首跳，先执行开场首跳
+        if (session.fever.active && session.fever.cursorTicks === 0) {
+            advanceFeverCursorStep(W, H, false);
+        }
+        // 2) 对所有未落槽弹珠按序同步跑完同一套 2D 刚体物理引擎与 Fever 状态机
         for (const ball of session.balls) {
             if (ball.landed) continue;
-            syncBoardPityState();
-            if (board.pityActive) {
-                ball.isPityGuaranteed = true;
+            if (session.fever.active) {
+                // 瞬间结算时每颗弹珠同步推进 2 次游标巡游（对应 ~0.44s / 0.22s）
+                advanceFeverCursorStep(W, H, false);
+                advanceFeverCursorStep(W, H, false);
+                ball.isFeverBall = true;
             }
+            syncBoardFeverState();
             let guard = 0;
             while (!ball.landed && guard < 450) {
                 stepPhysicsBall(ball, 1 / 60, layout, session.liveTilt, false);
@@ -1943,11 +2663,21 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
             }
             const bucket = ball.bucket;
             const multiplier = board.buckets[bucket] ?? 0;
-            const hitPityMutation = (!!ball.isPityGuaranteed || (board.pityActive && (board.pityIndices || []).includes(bucket))) && multiplier >= 2;
-            if (hitPityMutation) session.pityTriggerCount += 1;
-            session.pityCount = updatePlinkoMutationPity(session.pityCount, multiplier);
-            game.plinkoMutationPity = session.pityCount;
-            syncBoardPityState();
+            const wasFever = !!session.fever.active;
+            if (wasFever) session.feverDropsCount += 1;
+
+            const nextFever = recordPlinkoFeverDrop(session.fever, multiplier, {
+                decaySteps: 0.24,
+                bucketCount: board.bucketCount,
+            });
+            const justTriggered = !!nextFever.justTriggered;
+            session.fever = nextFever;
+            if (justTriggered) {
+                session.feverTriggerCount += 1;
+                audio.playPlinkoFeverStart?.();
+                advanceFeverCursorStep(W, H, false);
+            }
+            syncBoardFeverState();
 
             const gain = (ball.marble.weight || 1) * multiplier;
             const drop = {
@@ -1960,14 +2690,16 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
                 bucket,
                 multiplier,
                 gain,
-                pityTriggered: hitPityMutation,
+                feverActiveBefore: wasFever,
+                feverTriggeredNow: justTriggered,
+                pityTriggered: wasFever,
             };
             session.completedDrops.push(drop);
             session.bucketFlashes.set(bucket, 1.0);
             if (gain > 0) {
                 session.liveGains[drop.key] = (session.liveGains[drop.key] || 0) + gain;
                 const rect = getBucketRect(bucket, W, H);
-                spawnParticles(rect.cx, rect.y + 4, hitPityMutation ? '#fde047' : getBucketTheme(multiplier).border, 8, 2.4);
+                spawnParticles(rect.cx, rect.y + 4, wasFever ? '#fde047' : getBucketTheme(multiplier).border, 8, 2.4);
             }
             session.landedCount += 1;
         }
@@ -1978,7 +2710,7 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
         if (!session.evoZeroGain) {
             audio.playCatchSlotLatch?.(0, 0);
             audio.playFusionSlotLand(session.simulation.maxHitMultiplier || 1, 0);
-            if (session.pityTriggerCount > 0) {
+            if (session.feverTriggerCount > 0 || session.feverDropsCount > 0) {
                 audio.playGachaGoldenReveal?.('rare');
             }
         }
@@ -2010,7 +2742,11 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
         session.completedDrops = [];
         session.simulation = null;
         session.beforeRecipe = { ...primaryRecipe };
-        session.pityTriggerCount = 0;
+        session.feverTriggerCount = 0;
+        session.feverDropsCount = 0;
+        session.feverPeakBonus = session.fever.totalBonusApplied || 0;
+        session.feverCursorAccum = 0;
+        session.feverTrailSlots = [];
         session.state = 'dissolving';
         session.dissolveTimer = 0;
         session.evoTimer = 0;
@@ -2027,12 +2763,14 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
         session.landedCount = 0;
         session.dropElapsed = 0;
         session.nextSpawnIndex = 0;
-        syncBoardPityState();
+        syncBoardFeverState();
         audio.playGachaGateOpen?.();
         audio.playAnvilIgnite?.(Math.min(5, donorRefs.length));
-        els.sub.textContent = donorRefs.length > 1
-            ? `⚡ 拆解 ${donorRefs.length} 颗素材（共 ${session.pendingMarbles.length} 珠）…`
-            : '⚡ 素材拆解中… 准备用微倾台面引导物理滚落！';
+        els.sub.textContent = session.fever.active
+            ? '🔥 FEVER 狂热已就绪！全槽 ≥×1，加成游标即将启动…'
+            : (donorRefs.length > 1
+                ? `⚡ 拆解 ${donorRefs.length} 颗素材（共 ${session.pendingMarbles.length} 珠）…`
+                : '⚡ 素材拆解中… 准备用微倾台面引导物理滚落！');
         renderAllDom();
     };
 
@@ -2205,9 +2943,55 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
         const rightBase = getBucketRect(board.bucketCount - 1, W, H);
         const tz = layout.tiltZone;
 
-        // 0.5 倾台侧向重力流场微光提示（纯几何导流徽记，零挡板冗余文字）
-        if (session.pityPulseTimer > 0) {
-            session.pityPulseTimer = Math.max(0, session.pityPulseTimer - dt);
+        // 0.2 [Ver 15.1] 暗黑炼金熔铸锻造间工坊背景装饰层（严格位于钉子/弹珠/12槽之下）
+        const forgePerfQuality = resolveForgePerfQuality(game);
+        drawForgeWorkshopBackdrop(ctx, {
+            width: W,
+            height: H,
+            layout,
+            ts,
+            feverActive: !!board.feverActive,
+            feverIntensity: board.feverActive ? 1 : Math.min(1, (session.feverIgnitionTimer || 0) / 1.4),
+            tilt,
+            perfQualityLevel: forgePerfQuality,
+            isLowPerf: forgePerfQuality === 'low',
+        });
+
+        // 0.5 [Ver 15.1] Fever 实时临时值衰减（0.5/1 秒）与加成游标巡游推进 + 全盘暗黑炼金金紫脉冲
+        if (session.feverIgnitionTimer > 0) {
+            session.feverIgnitionTimer = Math.max(0, session.feverIgnitionTimer - dt);
+        }
+        for (let ti = session.feverTrailSlots.length - 1; ti >= 0; ti--) {
+            session.feverTrailSlots[ti].life -= dt * 3.2;
+            if (session.feverTrailSlots[ti].life <= 0) session.feverTrailSlots.splice(ti, 1);
+        }
+        if (session.state === 'dropping') {
+            if (!session.fever.active && session.fever.temporaryFever > 0) {
+                session.fever = decayPlinkoTemporaryFever(session.fever, dt);
+                renderFeverMeter();
+            } else if (session.fever.active) {
+                session.feverCursorAccum += dt;
+                while (session.feverCursorAccum >= PLINKO_FEVER_CURSOR_TICK_SEC) {
+                    session.feverCursorAccum -= PLINKO_FEVER_CURSOR_TICK_SEC;
+                    advanceFeverCursorStep(W, H, true);
+                }
+            }
+        }
+        if (board.feverActive || session.feverIgnitionTimer > 0) {
+            const pulseWave = 0.5 + 0.5 * Math.sin(ts * 0.011);
+            const igniteAlpha = Math.min(1, session.feverIgnitionTimer / 1.4);
+            const ambAlpha = board.feverActive ? (0.09 + pulseWave * 0.07) : 0;
+            ctx.save();
+            const feverBg = ctx.createRadialGradient(W * 0.5, H * 0.62, 16, W * 0.5, H * 0.62, Math.max(W, H) * 0.72);
+            feverBg.addColorStop(0, `rgba(253, 224, 71, ${(ambAlpha * 0.9 + igniteAlpha * 0.24).toFixed(3)})`);
+            feverBg.addColorStop(0.5, `rgba(192, 38, 211, ${(ambAlpha + igniteAlpha * 0.22).toFixed(3)})`);
+            feverBg.addColorStop(1, 'rgba(15, 10, 26, 0)');
+            ctx.fillStyle = feverBg;
+            ctx.fillRect(0, 0, W, H);
+            ctx.strokeStyle = `rgba(253, 224, 71, ${(0.28 + pulseWave * 0.34 + igniteAlpha * 0.35).toFixed(3)})`;
+            ctx.lineWidth = 2.2;
+            ctx.strokeRect(1.5, 1.5, W - 3, H - 3);
+            ctx.restore();
         }
         if (Math.abs(tilt) > 0.04) {
             const zoneGlowScale = session.state === 'dropping'
@@ -2438,7 +3222,7 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
         ctx.fill();
         ctx.strokeStyle = session.state === 'dissolving'
             ? '#e879f9'
-            : (board.pityActive ? '#fde047' : (tiltWindowState === 'active' ? '#34d399' : '#e8cf8e'));
+            : (board.feverActive ? '#fde047' : (tiltWindowState === 'active' ? '#34d399' : '#e8cf8e'));
         ctx.lineWidth = 1.6;
         ctx.stroke();
 
@@ -2492,15 +3276,21 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
             }
             if (p >= 1) {
                 session.state = 'dropping';
-                els.sub.textContent = board.pityActive
-                    ? '✦ 变异保底生效中 · 必出高倍变异！'
-                    : '微倾台面引导滚落 · 冲向高倍槽';
+                if (session.fever.active) {
+                    syncBoardFeverState({ triggerEffects: true, W, H });
+                    if (session.fever.cursorTicks === 0) {
+                        advanceFeverCursorStep(W, H, true);
+                    }
+                    els.sub.textContent = `🔥 FEVER 狂热中 · 全槽 ≥×1 · 加成游标来回 +1`;
+                } else {
+                    els.sub.textContent = '微倾台面引导滚落 · 冲向高倍槽';
+                }
                 renderTrayBar();
                 renderTallyAndAction();
             }
         }
 
-        // 4. 演出阶段 2：按 ~240ms 间隔依次投放真实 2D 刚体属性弹珠（物理重力 + 碰撞 + 保底引导）
+        // 4. 演出阶段 2：按 ~240ms 间隔依次投放真实 2D 刚体属性弹珠（物理重力 + 碰撞）
         if (session.state === 'dropping' && session.pendingMarbles.length > 0) {
             session.dropElapsed += dt;
             const spawnInterval = 0.24;
@@ -2508,12 +3298,11 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
                 && session.dropElapsed >= session.nextSpawnIndex * spawnInterval) {
                 const marble = session.pendingMarbles[session.nextSpawnIndex++];
                 const ball = spawnPhysicsBall(marble, layout);
-                const hasPityBallInFlight = session.balls.some(b => !b.landed && b.isPityGuaranteed);
-                if (board.pityActive && !hasPityBallInFlight) {
-                    ball.isPityGuaranteed = true;
+                if (board.feverActive) {
+                    ball.isFeverBall = true;
                 }
                 session.balls.push(ball);
-                audio.playGachaShakerClink?.(ball.isPityGuaranteed ? 1.0 : 0.72);
+                audio.playGachaShakerClink?.(ball.isFeverBall ? 1.0 : 0.72);
             }
         }
 
@@ -2578,16 +3367,24 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
             ctx.fill();
         }
 
-        // 7. [Ver 14.0] 绘制底部 12 个凹嵌炼金倍率槽（含变异保底金紫脉冲特效） + 13 道立体厚锻铁古铜分隔墙
+        // 7. [Ver 15.1] 绘制底部 12 个凹嵌炼金倍率槽（含 Fever 全槽抬升 + 金紫脉冲 + 加成游标来回 +1） + 13 道立体厚锻铁古铜分隔墙
         const upgradedSet = new Set(board.upgradedIndices || []);
         const mutatedSet = new Set(board.mutatedIndices || []);
-        const pitySet = new Set(board.pityActive ? (board.pityIndices || []) : []);
-        const pityPulse = 0.5 + 0.5 * Math.sin(ts * 0.0085);
+        const feverActive = !!board.feverActive;
+        const feverLiftedSet = new Set(feverActive ? (board.feverLiftedIndices || []) : []);
+        const feverBonuses = Array.isArray(board.feverSlotBonuses) ? board.feverSlotBonuses : [];
+        const feverCursorIdx = feverActive ? board.feverCursorIndex : -1;
+        const feverCursorDir = board.feverCursorDir || 1;
+        const feverPulse = 0.5 + 0.5 * Math.sin(ts * 0.0095);
+        const trailMap = new Map();
+        for (const tr of session.feverTrailSlots) {
+            trailMap.set(tr.slot, Math.max(trailMap.get(tr.slot) || 0, tr.life));
+        }
 
-        // 底部锻铁托盘基座
+        // 底部锻铁托盘基座（微透底槽以便下方炽热炭火炉床辉光柔和映衬）
         ctx.save();
-        ctx.fillStyle = '#090b12';
-        ctx.fillRect(layout.startX - 3, layout.bucketTopY + 1, layout.totalW + 6, layout.bucketH + 6);
+        ctx.fillStyle = feverActive ? 'rgba(20, 12, 33, 0.80)' : 'rgba(9, 11, 18, 0.84)';
+        ctx.fillRect(layout.startX - 3, layout.bucketTopY + 1, layout.totalW + 6, layout.bucketH + 4);
         ctx.restore();
 
         for (let i = 0; i < board.bucketCount; i++) {
@@ -2598,25 +3395,36 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
             if (flash > 0) session.bucketFlashes.set(i, Math.max(0, flash - dt * 2.8));
 
             const popY = flash * 3;
-            const isPitySlot = pitySet.has(i);
-            const isMutated = mutatedSet.has(i) || isPitySlot;
+            const slotBonus = feverActive ? (feverBonuses[i] || 0) : 0;
+            const isFeverLifted = feverLiftedSet.has(i);
+            const isFeverCursorHere = feverActive && i === feverCursorIdx;
+            const trailLife = trailMap.get(i) || 0;
+            const isMutated = mutatedSet.has(i) || slotBonus > 0;
             const wingBiasBoost = mult > 0 && ((tilt < -0.2 && i <= 3) || (tilt > 0.2 && i >= board.bucketCount - 4))
                 ? Math.abs(tilt)
                 : 0;
 
             ctx.save();
-            if (flash > 0.05 || mult >= 2 || wingBiasBoost > 0 || isMutated) {
-                ctx.shadowColor = isPitySlot ? '#fde047' : (isMutated ? '#fde047' : theme.glow);
+            if (flash > 0.05 || mult >= 2 || wingBiasBoost > 0 || isMutated || isFeverCursorHere || isFeverLifted) {
+                ctx.shadowColor = isFeverCursorHere
+                    ? '#fde047'
+                    : (slotBonus > 0 || isFeverLifted ? '#e879f9' : (isMutated ? '#fde047' : theme.glow));
                 ctx.shadowBlur = flash > 0.05
                     ? 14 * flash
-                    : (isPitySlot ? 9 + pityPulse * 7 : (isMutated ? 8 : (mult >= 3 ? 8 + wingBiasBoost * 8 : 4 + wingBiasBoost * 7)));
+                    : (isFeverCursorHere
+                        ? 13 + feverPulse * 6
+                        : (slotBonus > 0 || isFeverLifted ? 8 + feverPulse * 4 : (isMutated ? 8 : (mult >= 3 ? 8 + wingBiasBoost * 8 : 4 + wingBiasBoost * 7))));
             }
-            // 凹嵌槽体内壁渐变（带顶部内凹阴影与保底金紫辉光）
+            // 凹嵌槽体内壁渐变（Fever 槽金紫辉光 / 普通暗曜石槽）
             const wellGrad = ctx.createLinearGradient(r.x, r.y + popY, r.x, r.y + popY + r.h);
-            if (isPitySlot) {
-                wellGrad.addColorStop(0, mult >= 3 ? '#581c87' : '#6b340a');
-                wellGrad.addColorStop(0.55, mult >= 3 ? '#3b0764' : '#451a03');
-                wellGrad.addColorStop(1, '#1e102b');
+            if (isFeverCursorHere) {
+                wellGrad.addColorStop(0, '#701a75');
+                wellGrad.addColorStop(0.5, '#581c87');
+                wellGrad.addColorStop(1, '#2e1065');
+            } else if (feverActive && (slotBonus > 0 || isFeverLifted)) {
+                wellGrad.addColorStop(0, mult >= 4 ? '#7c2d12' : (mult >= 3 ? '#581c87' : '#3b1557'));
+                wellGrad.addColorStop(0.55, theme.fill);
+                wellGrad.addColorStop(1, '#1a0e29');
             } else {
                 wellGrad.addColorStop(0, '#0a0e17');
                 wellGrad.addColorStop(0.28, theme.fill);
@@ -2625,38 +3433,76 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
             ctx.fillStyle = wellGrad;
             ctx.strokeStyle = flash > 0.1
                 ? '#ffffff'
-                : (isPitySlot
-                    ? (pityPulse > 0.5 ? '#fde047' : '#f0abfc')
-                    : (isMutated ? '#fde047' : (wingBiasBoost > 0.45 ? theme.text : theme.border)));
-            ctx.lineWidth = flash > 0.1 ? 2.2 : (isPitySlot ? 2.0 : (isMutated || wingBiasBoost > 0.45 || upgradedSet.has(i) ? 1.6 : 1.1));
+                : (isFeverCursorHere
+                    ? '#fef08a'
+                    : (slotBonus > 0
+                        ? (feverPulse > 0.5 ? '#fde047' : '#f0abfc')
+                        : (isFeverLifted
+                            ? '#d946ef'
+                            : (isMutated ? '#fde047' : (wingBiasBoost > 0.45 ? theme.text : theme.border)))));
+            ctx.lineWidth = flash > 0.1 ? 2.2 : (isFeverCursorHere ? 2.3 : (slotBonus > 0 || isFeverLifted || isMutated || wingBiasBoost > 0.45 || upgradedSet.has(i) ? 1.6 : 1.1));
             ctx.beginPath();
             ctx.roundRect(r.x + 1.2, r.y + popY + 1, r.w - 2.4, r.h - 2, 4);
             ctx.fill();
             ctx.stroke();
 
-            // 保底变异槽内部金光脉冲纹
-            if (isPitySlot) {
+            // Fever 游标拖尾残影 + 狂热内部金紫辉光
+            if (isFeverCursorHere || trailLife > 0.05 || slotBonus > 0) {
                 const auraGrad = ctx.createRadialGradient(r.cx, r.y + popY + r.h * 0.45, 2, r.cx, r.y + popY + r.h * 0.45, r.h * 0.65);
-                auraGrad.addColorStop(0, `rgba(253, 224, 71, ${(0.24 + pityPulse * 0.22).toFixed(2)})`);
-                auraGrad.addColorStop(0.6, `rgba(232, 121, 249, ${(0.12 + pityPulse * 0.14).toFixed(2)})`);
+                const strength = isFeverCursorHere ? (0.34 + feverPulse * 0.24) : (trailLife * 0.28 + (slotBonus > 0 ? 0.16 : 0));
+                auraGrad.addColorStop(0, `rgba(253, 224, 71, ${Math.min(0.62, strength).toFixed(2)})`);
+                auraGrad.addColorStop(0.6, `rgba(232, 121, 249, ${Math.min(0.45, strength * 0.7).toFixed(2)})`);
                 auraGrad.addColorStop(1, 'rgba(0,0,0,0)');
                 ctx.fillStyle = auraGrad;
                 ctx.fillRect(r.x + 1.5, r.y + popY + 1.5, r.w - 3, r.h - 3);
             }
             ctx.restore();
 
-            // 槽位仅保留简洁倍率标识 ×0 / ×1 / ×2 / ×3 与保底/变异星标 ✦
-            ctx.fillStyle = isPitySlot ? '#fef08a' : theme.text;
+            // 槽位倍率标识 ×0..×4 与 Fever 加成角标（不遮挡倍率主字）
+            ctx.fillStyle = isFeverCursorHere || mult >= 4 ? '#fef9c3' : (slotBonus > 0 ? '#fef08a' : theme.text);
             ctx.font = `900 ${r.w >= 30 ? 12 : 10.5}px "Microsoft YaHei", sans-serif`;
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.fillText(`×${mult}`, r.cx, r.y + popY + r.h * (isMutated || upgradedSet.has(i) ? 0.60 : 0.52));
+            ctx.fillText(`×${mult}`, r.cx, r.y + popY + r.h * (slotBonus > 0 || isMutated || upgradedSet.has(i) ? 0.62 : 0.52));
 
-            if (isMutated || upgradedSet.has(i)) {
-                ctx.fillStyle = isPitySlot ? '#fef08a' : '#fde047';
+            if (slotBonus > 0) {
+                ctx.fillStyle = mult >= PLINKO_FEVER_SLOT_CAP ? '#fde047' : '#f0abfc';
+                ctx.font = '900 8px sans-serif';
+                ctx.fillText(`+${slotBonus}`, r.cx, r.y + popY + 8);
+            } else if (isMutated || upgradedSet.has(i) || isFeverLifted) {
+                ctx.fillStyle = isFeverLifted ? '#f0abfc' : '#fde047';
                 ctx.font = 'bold 8.5px sans-serif';
                 ctx.fillText('✦', r.cx, r.y + popY + 8);
             }
+        }
+
+        // 7.5 [Ver 15.1] Fever 加成槽游标（Bonus Cursor）：贴合停靠槽顶沿的立体金紫倒三角指针（零遮挡倍率文字与圆钉）
+        if (feverActive && feverCursorIdx >= 0 && feverCursorIdx < board.bucketCount) {
+            const cr = getBucketRect(feverCursorIdx, W, H);
+            const bob = Math.sin(ts * 0.018) * 1.4;
+            const tipY = cr.y - 1.5 + bob;
+            ctx.save();
+            ctx.shadowColor = '#fde047';
+            ctx.shadowBlur = 10;
+            // 金紫光晕倒三角指针
+            ctx.beginPath();
+            ctx.moveTo(cr.cx, tipY);
+            ctx.lineTo(cr.cx - 6.5, tipY - 7.5);
+            ctx.lineTo(cr.cx + 6.5, tipY - 7.5);
+            ctx.closePath();
+            ctx.fillStyle = '#fde047';
+            ctx.fill();
+            ctx.strokeStyle = '#701a75';
+            ctx.lineWidth = 1.2;
+            ctx.stroke();
+            // 方向微翼（标明向左/向右巡游摆动）
+            const dirX = feverCursorDir >= 0 ? cr.cx + 9.5 : cr.cx - 9.5;
+            ctx.fillStyle = '#f0abfc';
+            ctx.font = '900 8px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(feverCursorDir >= 0 ? '▶' : '◀', dirX, tipY - 4.2);
+            ctx.restore();
         }
 
         // 13 道立体厚锻铁古铜分隔墙 + 车削古铜圆顶帽（带倒角高光与阴影）
@@ -2713,25 +3559,26 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
             const isConc = (ball.marble.weight || 1) > 1;
             const visualR = isConc ? layout.ballR * 1.16 : layout.ballR * 1.02;
 
+            const isFever = !!(ball.isFeverBall || board.feverActive);
             ball.trail.push({ x, y });
             if (ball.trail.length > 8) ball.trail.shift();
             for (let k = 0; k < ball.trail.length; k++) {
                 const pt = ball.trail[k];
                 ctx.beginPath();
                 ctx.arc(pt.x, pt.y, 2.6 + k * 0.4, 0, Math.PI * 2);
-                ctx.fillStyle = ball.isPityGuaranteed ? (k % 2 === 0 ? '#fde047' : '#e879f9') : meta.color;
-                ctx.globalAlpha = ((k + 1) / ball.trail.length) * (ball.isPityGuaranteed ? 0.52 : 0.36);
+                ctx.fillStyle = isFever ? (k % 2 === 0 ? '#fde047' : '#e879f9') : meta.color;
+                ctx.globalAlpha = ((k + 1) / ball.trail.length) * (isFever ? 0.52 : 0.36);
                 ctx.fill();
             }
             ctx.globalAlpha = 1;
 
-            // (a) 保底引导珠：金紫炼金庇护光环
-            if (ball.isPityGuaranteed) {
-                const pHalo = 0.55 + 0.35 * Math.sin(ts * 0.014);
+            // (a) Fever 狂热珠：金紫炼金炙热光环
+            if (isFever) {
+                const fHalo = 0.55 + 0.35 * Math.sin(ts * 0.014);
                 ctx.save();
                 ctx.beginPath();
                 ctx.arc(x, y, visualR + 3.8, 0, Math.PI * 2);
-                ctx.strokeStyle = `rgba(253, 224, 71, ${pHalo.toFixed(2)})`;
+                ctx.strokeStyle = `rgba(253, 224, 71, ${fHalo.toFixed(2)})`;
                 ctx.lineWidth = 1.8;
                 ctx.stroke();
                 ctx.restore();
@@ -2749,7 +3596,7 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
             // (b) 全站统一 5 档金属立体弹珠渲染器（世界固定左上高光 + 右下投影 + 仅内部核心随 ball.rot 自转）
             const ballTier = resolvePlinkoMarbleTier(ball.marble.key, {
                 isConcentrated: isConc,
-                isPityGuaranteed: !!ball.isPityGuaranteed,
+                isFeverBall: isFever,
             });
             drawMetallicMarble(ctx, {
                 x,
@@ -2760,7 +3607,7 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
                 rot: ball.rot || 0,
                 ts,
                 shadow: true,
-                expressRail: !!ball.isPityGuaranteed || isConc,
+                expressRail: isFever || isConc,
                 showRarityRing: true,
             });
         }
@@ -3301,7 +4148,7 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
 
     activeSessions.set(game, session);
     session.pause = game.sys_acquirePauseLease?.('plinko_fusion');
-    syncBoardPityState();
+    syncBoardFeverState();
     container.appendChild(root);
     renderAllDom();
     session.rafId = requestAnimationFrame(drawFrame);

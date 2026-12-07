@@ -63,11 +63,16 @@ function ok(msg) {
 // ── 4. 工坊三选一 / 倍率熔炉 / 超凡淬火 / 弹药详情全量 ICON 插画 + 数量 + 📖 跳转 ──
 {
     const uiSysSrc = readText('src/ui_system.js');
+    const hallSrc = readText('src/ui/workshop_hall_ui.js');
     const plinkoUiSrc = readText('src/ui/plinko_fusion_ui.js');
     const vaultSrc = readText('src/combat/ammo_vault.js');
     const cardSrc = readText('src/ui/bullet_card.js');
 
-    assert.ok(uiSysSrc.includes('data-nwd-codex') && uiSysSrc.includes('nwd-art-box') && uiSysSrc.includes('nwd-stat-chip'), '工坊三选一未切换为像素插画 + 数量徽标与图鉴跳转');
+    assert.ok(
+        (uiSysSrc.includes('data-nwd-codex') && hallSrc.includes('data-nwd-codex'))
+        && (hallSrc.includes('awh-stations') || uiSysSrc.includes('nwd-art-box')),
+        '工坊三仪殿未接入像素场景/图鉴直达'
+    );
     assert.ok(!uiSysSrc.includes('把副弹属性拆成彩色属性珠投入 12 槽倍率熔炉'), '工坊三选一仍残留大段说明文字');
 
     assert.ok(plinkoUiSrc.includes('data-pf="codex"') && plinkoUiSrc.includes("entryId: session.viewMode === 'refine' ? 'truth_core_refinement' : 'truth_core_plinko_forge'"), '倍率熔炉缺少 📖 图鉴跳转');

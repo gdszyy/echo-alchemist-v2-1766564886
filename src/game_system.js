@@ -58,6 +58,7 @@ import {
     resolveBossScheduleOnLoad,
 } from './utils/boss_schedule_utils.js';
 import { getAmmoFusionContext } from './ammo_fusion.js';
+import { hasBlockingOverlayOpen } from './systems.js';
 import { openAmmoFusion } from './ui/ammo_fusion.js';
 import { getBossPreviewIconSrc } from './bitmap_icons.js';
 import {
@@ -806,17 +807,8 @@ export const game_system = {
         // 这样第一行上边界 = topBarH + 8，恰好在顶部栏下方，且与后续行网格完全对齐
         const topBarEl = document.getElementById('unified-top-bar');
         let combatDisplayH = rect.height;
-        if (measureCombatEntry && !this._runViewport && this.pixelArtMode && !isPCMode
-            && typeof this.workshop_getRegrindAvailability === 'function'
-            && !document.body.classList.contains('regrind-mobile')) {
-            // The first row is locked from the home page, before the combat toolbar occupies its slot.
-            document.body.classList.add('regrind-mobile');
-            try {
-                combatDisplayH = this.canvas.getBoundingClientRect().height || combatDisplayH;
-            } finally {
-                document.body.classList.remove('regrind-mobile');
-            }
-        }
+        // [Ver 15.1] 顶部外置弹珠商店/研磨台栏已退役，移除 regrind-mobile 占高并确保画布享受完整视口
+        document.body?.classList?.remove('regrind-mobile', 'is-regrind-choice-open');
         const gridClearance = this.pixelArtMode
             ? Math.ceil((PIXEL_HUD_TOP_CSS + 8) * this.height / combatDisplayH)
             : (topBarEl ? topBarEl.getBoundingClientRect().height : 64) + 8;
@@ -3988,9 +3980,11 @@ export const game_system = {
      * @description 处理输入开始（鼠标按下/触摸开始）。
      */
     input_handleInputStart(pos, e) {
-        // [BUGFIX] 符文发射器打开时，屏蔽所有 canvas 输入事件，
-        // 防止点击发射器面板穿透到底层 canvas，误触发弹珠发射并推进到战斗阶段。
+        // [Ver 15.1] 严禁任何非 canvas 节点点击或阻塞浮层打开期间的事件穿透到底层战场/敌人
+        if (e?.target && this.canvas && e.target !== this.canvas) return;
+        // [BUGFIX] 符文发射器或任一全屏/弹窗浮层打开时，屏蔽所有 canvas 输入事件
         if (this._isRuneLauncherOpen()) return;
+        if (this.phase === 'combat' && hasBlockingOverlayOpen(this)) return;
 
         const offset = this.input_getTiltOffset();
         const logicPos = pos.sub(offset);
@@ -4060,6 +4054,10 @@ export const game_system = {
         if (this._dismissEnemyDrawerInput) return;
         // [BUGFIX] 符文发射器打开时，屏蔽 canvas 活动输入，防止鼠标移动导致倒斜或甄准逻辑干扰。
         if (this._isRuneLauncherOpen()) return;
+        // [Ver 15.1] 任一阻塞浮层打开且非主动拖拽中时，立即屏蔽全局 window 指针移动对底层战场的影响
+        if (!this.isDragging && !this.isTiltingGrip && !this.isWorkshopAiming && this.phase === 'combat' && hasBlockingOverlayOpen(this)) {
+            return;
+        }
         // [v2 重构] 编辑模式下冻结悬停倾斜，使虚框与指针对齐。
         if (this._moduleEditorActive) return;
 
@@ -4112,9 +4110,11 @@ export const game_system = {
             this.boardTilt.target.y = ((pos.y - centerY) / centerY) * hoverInfluence;
         }
 
-        // 战斗阶段悬浮检测
-        if (this.phase === 'combat' && !this.ui.isOpen) {
-            this.input_checkEnemyHover(logicPos);
+        // 战斗阶段悬浮检测（仅允许真实落在 canvas 且无任何阻塞浮层打开时检测敌人，彻底杜绝叠层误触）
+        if (this.phase === 'combat' && !this.ui?.isOpen) {
+            if ((!e?.target || e.target === this.canvas) && !hasBlockingOverlayOpen(this)) {
+                this.input_checkEnemyHover(logicPos, e);
+            }
         }
     },
 
@@ -5917,22 +5917,24 @@ export const game_system = {
         }
     },
 
-    input_checkEnemyHover(pos) {
+    input_checkEnemyHover(pos, e = null) {
         if (this.phase !== 'combat' || this.isEnemyTurn) return null;
+        if (hasBlockingOverlayOpen(this)) return null;
+        if (e && e.target && this.canvas && e.target !== this.canvas) return null;
         let hit = null;
         for (let i = this.enemies.length - 1; i >= 0; i--) {
-            const e = this.enemies[i];
-            if (!e.active) continue;
-            const halfW = e.width / 2;
-            const halfH = e.height / 2;
-            if (pos.x >= e.pos.x - halfW && pos.x <= e.pos.x + halfW &&
-                pos.y >= e.pos.y - halfH && pos.y <= e.pos.y + halfH) {
-                hit = e;
+            const eItem = this.enemies[i];
+            if (!eItem.active) continue;
+            const halfW = eItem.width / 2;
+            const halfH = eItem.height / 2;
+            if (pos.x >= eItem.pos.x - halfW && pos.x <= eItem.pos.x + halfW &&
+                pos.y >= eItem.pos.y - halfH && pos.y <= eItem.pos.y + halfH) {
+                hit = eItem;
                 break;
             }
         }
-         if (hit) {
-            this.ui.showEnemyInfo(hit);
+        if (hit && !hasBlockingOverlayOpen(this)) {
+            this.ui?.showEnemyInfo?.(hit);
         }
         return hit;
     },

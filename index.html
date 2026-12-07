@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <title>回声炼金师 (Echo Alchemist) - Ver 15.0</title>
+    <title>回声炼金师 (Echo Alchemist) - Ver 15.1</title>
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
     <link id="workshop-editor-styles" rel="stylesheet" href="src/styles/workshop_editor.css">
     <link rel="stylesheet" href="src/styles/pinboard_infusion.css">
@@ -57,85 +57,15 @@
             overflow: hidden;
         }
 
-        .regrind-toolbar[hidden], .regrind-toolbar [hidden] { display: none; }
-        .regrind-toolbar { color: #e1e9ee; font-size: 13px; }
-        .regrind-toolbar button {
-            border: 1px solid #74674c;
-            background: #15232b;
-            color: #f1e8ce;
-            min-height: 44px;
-            padding: 4px 9px;
-            touch-action: manipulation;
-        }
-        .regrind-toolbar button:focus-visible { outline: 2px solid #86ecea; outline-offset: -2px; }
-        .regrind-toolbar button:disabled { color: #bec6cc; border-color: #66717b; cursor: default; }
-        .regrind-toolbar-controls { display: flex; align-items: center; gap: 6px; }
-        .regrind-choices { display: grid; grid-template-columns: auto 1fr 1fr; gap: 6px; align-items: start; }
-        .regrind-choices p { line-height: 1.25; padding-top: 4px; }
-        .regrind-source-actions { display: flex; gap: 4px; flex-wrap: wrap; }
-        .regrind-source-actions button { padding-inline: 6px; }
-        .regrind-toolbar--desktop { margin-bottom: 8px; }
-        .regrind-toolbar--desktop .regrind-toolbar-controls { flex-wrap: wrap; }
-        .regrind-toolbar--desktop .regrind-coarse-control { display: none; }
-        @media (any-pointer: coarse) {
-            .regrind-toolbar--desktop .regrind-coarse-control:not([hidden]) { display: inline-block; min-width: 44px; }
-            body.pc-mode:has(.regrind-toolbar--desktop:not([hidden])) :is(#speed-btn, #settings-btn) { display: none; }
-        }
-        .regrind-toolbar--mobile {
-            position: relative;
-            z-index: 40;
-            box-sizing: border-box;
-            width: min(100%, 480px);
-            flex: 0 0 var(--regrind-toolbar-height);
-            min-height: 0;
-            padding: calc(2px + var(--combat-safe-top)) max(8px, var(--combat-safe-right)) 2px max(8px, var(--combat-safe-left));
-            background: #0e1920;
-        }
-        .regrind-toolbar--mobile .regrind-toolbar-controls { justify-content: flex-end; gap: 4px; }
-        .regrind-toolbar--mobile .regrind-toolbar-controls button { min-width: 44px; padding-inline: 3px; white-space: nowrap; }
-        .regrind-toolbar--mobile [data-regrind-command="marbles"] { width: 76px; }
-        .regrind-toolbar--mobile [data-regrind-command="toggle"] {
-            width: 72px;
-            padding-inline: 4px;
-            line-height: 1.15;
-        }
-        .regrind-toolbar--mobile [data-regrind-arrived]:not([hidden]) { display: block; }
-        .regrind-toolbar--mobile .regrind-arrived-divider { display: none; }
-        .regrind-toolbar--mobile .regrind-choices {
-            position: absolute;
-            inset: calc(var(--combat-safe-top) + 2px) max(8px, var(--combat-safe-right)) auto max(8px, var(--combat-safe-left));
-            max-height: calc(100dvh - var(--combat-safe-top) - var(--combat-safe-bottom) - 12px);
-            padding: 6px;
-            border: 1px solid #74674c;
-            background: #0e1920;
-            overflow-y: auto;
-            overscroll-behavior: contain;
-            grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr);
-        }
-        .regrind-toolbar--mobile .regrind-choices button { min-width: 44px; }
-        body.regrind-mobile {
-            --combat-safe-top: env(safe-area-inset-top, 0px);
-            --combat-safe-bottom: env(safe-area-inset-bottom, 0px);
-            --combat-safe-left: env(safe-area-inset-left, 0px);
-            --combat-safe-right: env(safe-area-inset-right, 0px);
-        }
-        body.regrind-mobile #app-wrapper {
-            --regrind-toolbar-height: calc(48px + var(--combat-safe-top));
-            flex-direction: column;
-            box-sizing: border-box;
-            padding-bottom: var(--combat-safe-bottom);
-        }
-        body.regrind-mobile #game-container {
-            width: min(calc(100vw - var(--combat-safe-left) - var(--combat-safe-right)), calc((100dvh - var(--regrind-toolbar-height) - var(--combat-safe-bottom)) * 9 / 16), 480px);
-        }
-        body.regrind-mobile :is(#speed-btn, #settings-btn) { display: none; }
-        body.regrind-mobile.is-regrind-choice-open :is(#unified-top-bar, #run-shop-status-dock) {
-            visibility: hidden;
-        }
-        body:has(#phase-pause.active-phase, #phase-selection.active-phase, #phase-relic.active-phase, #phase-shop.active-phase, #phase-meta.active-phase, #phase-gameover.active-phase, #phase-truth-book.active-phase, #phase-rune-launcher[aria-modal="true"][aria-hidden="false"], #marble-shop-dialog[open], #run-shop-overlay[style*="display: flex"], #run-shop-offer-overlay[style*="display: flex"], #emplacement-inspection[open], #normal-workshop-dispatch-overlay, #plinko-fusion-overlay, #gacha-draw-overlay, #bullet-showcase-overlay, #ammo-vault-overlay, #bullet-anatomy-overlay, #bullet-visual-demo-overlay, #mobile-skill-guide-overlay, #rune-anvil-forge-overlay, #runeword-detail-overlay) .regrind-toolbar {
+        /* [Ver 15.1] 顶部栏瘦身：彻底收起旧「弹珠商店 / 借磨研磨台」顶部工具条，不再占用画布上方空间 */
+        .regrind-toolbar,
+        .regrind-toolbar--desktop,
+        .regrind-toolbar--mobile,
+        .regrind-toolbar[hidden],
+        .regrind-toolbar [hidden] {
             display: none !important;
         }
-        body.regrind-mobile:has(#phase-pause.active-phase, #phase-selection.active-phase, #phase-relic.active-phase, #phase-shop.active-phase, #phase-meta.active-phase, #phase-gameover.active-phase, #phase-truth-book.active-phase, #phase-rune-launcher[aria-modal="true"][aria-hidden="false"], #marble-shop-dialog[open], #run-shop-overlay[style*="display: flex"], #run-shop-offer-overlay[style*="display: flex"], #emplacement-inspection[open], #normal-workshop-dispatch-overlay, #plinko-fusion-overlay, #gacha-draw-overlay, #bullet-showcase-overlay) #app-wrapper {
+        body.regrind-mobile #app-wrapper {
             --regrind-toolbar-height: 0px;
         }
 
@@ -172,8 +102,7 @@
             height: 100dvh;
             background: rgba(15, 23, 42, 0.98);
             border-right: 1px solid #334155;
-            overflow-y: auto;
-            overflow-x: hidden;
+            overflow: hidden;
             padding: 16px 12px;
             box-sizing: border-box;
         }
@@ -192,8 +121,7 @@
             height: 100dvh;
             background: rgba(2, 6, 23, 0.98);
             border-left: 1px solid #334155;
-            overflow-y: auto;
-            overflow-x: hidden;
+            overflow: hidden;
             box-sizing: border-box;
         }
         #pc-right-sidebar::-webkit-scrollbar { width: 4px; }
@@ -207,7 +135,7 @@
         /* PC 模式下符文发射器内的返回按钮隐藏（常驻无需关闭） */
         body.pc-mode #phase-rune-launcher .rune-launcher-close-btn { display: none !important; }
 
-        /* PC 右侧边栏内的符文发射器：去除全屏覆盖样式 */
+        /* PC 右侧边栏内的符文发射器：去除全屏覆盖样式，外框严格禁滚，由内部当前页签列表滚动 */
         #pc-right-sidebar #phase-rune-launcher {
             /* A mounted, visible side panel remains interactive across phase changes. */
             pointer-events: auto !important;
@@ -217,7 +145,7 @@
             height: 100% !important;
             background: transparent !important;
             z-index: auto !important;
-            overflow-y: auto;
+            overflow: hidden !important;
         }
         /* ===== Rune launcher unified surface ===== */
         #phase-rune-launcher {
@@ -231,21 +159,28 @@
             --launcher-accent: #38bdf8;
             --launcher-warm: #f59e0b;
             --launcher-good: #34d399;
+            overflow: hidden;
         }
         #phase-rune-launcher .rune-launcher-card {
             width: 100%;
             max-width: 480px;
             height: 100%;
+            min-height: 0;
             margin: 0 auto;
-            padding: 16px;
-            gap: 12px;
+            padding: 14px 16px;
+            gap: 10px;
+            display: flex;
+            flex-direction: column;
             background:
                 linear-gradient(180deg, rgba(15, 23, 42, 0.98), rgba(5, 8, 18, 0.98)),
                 radial-gradient(circle at 50% 0%, rgba(56, 189, 248, 0.12), transparent 44%);
             color: var(--launcher-text);
-            overflow-y: auto;
-            scrollbar-width: thin;
-            scrollbar-color: rgba(100, 116, 139, 0.65) transparent;
+            overflow: hidden;
+            box-sizing: border-box;
+        }
+        #phase-rune-launcher #rune-anvil-entry-bar {
+            flex: 0 0 auto;
+            margin-bottom: 0 !important;
         }
         #phase-rune-launcher .rune-launcher-card::-webkit-scrollbar { width: 5px; }
         #phase-rune-launcher .rune-launcher-card::-webkit-scrollbar-track { background: transparent; }
@@ -316,11 +251,38 @@
         }
         #rune-launcher-content:not(.hidden),
         #rune-management-panel:not(.hidden),
-        #rune-potion-panel:not(.hidden),
+        #rune-potion-panel:not(.hidden) {
+            display: flex !important;
+            flex-direction: column;
+            flex: 1 1 0;
+            min-height: 0;
+            overflow-y: auto;
+            overflow-x: hidden;
+            overscroll-behavior: contain;
+            -webkit-overflow-scrolling: touch;
+            gap: 10px;
+            padding-right: 2px;
+            scrollbar-width: thin;
+        }
         #rune-codex-panel:not(.hidden) {
             display: flex !important;
             flex-direction: column;
-            gap: 12px;
+            flex: 1 1 0;
+            min-height: 0;
+            overflow: hidden;
+            gap: 10px;
+        }
+        #rune-codex-panel > div:not(#rune-codex-list) {
+            flex: 0 0 auto;
+        }
+        #rune-codex-list {
+            flex: 1 1 0;
+            min-height: 0;
+            overflow-y: auto;
+            overflow-x: hidden;
+            overscroll-behavior: contain;
+            -webkit-overflow-scrolling: touch;
+            padding-right: 2px;
         }
         #rune-launcher-content > div,
         #rune-management-panel > div:not(#rune-action-result),
@@ -1254,6 +1216,19 @@
         }
         .shield-pill.is-visible {
             display: flex;
+        }
+        .fragments-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 3px;
+            background: rgba(30, 20, 44, 0.78);
+            border: 1px solid rgba(212, 166, 68, 0.55);
+            color: #fef3c7;
+            padding: 2px 7px;
+            border-radius: 999px;
+            font-size: 0.72rem;
+            font-weight: 800;
+            white-space: nowrap;
         }
         .combat-status-panel {
             position: static;
@@ -2277,15 +2252,24 @@
         }
 
         /* Compact choice rail: keep options small and reserve vertical space for detail text. */
+        #phase-selection {
+            overflow: hidden;
+        }
         #phase-selection > .selection-main {
             gap: 8px;
             padding: 10px 12px 8px;
+            overflow: hidden;
+            min-height: 0;
         }
         #phase-selection .marble-grid {
             grid-template-columns: repeat(auto-fit, minmax(54px, 1fr));
             gap: 7px;
             padding: 4px 0 0;
             max-width: 430px;
+            max-height: 46%;
+            overflow-y: auto;
+            overflow-x: hidden;
+            overscroll-behavior: contain;
             flex-shrink: 0;
         }
         #phase-selection .select-card {
@@ -3126,8 +3110,8 @@
             /* 确保层级最高，不被其他 UI 遮挡 */
             z-index: 999 !important; 
             
-            /* 之前的样式保持不变... */
-            overflow-y: auto; 
+            /* 外框严格禁止整页竖滚，仅内部遗物列表/详情面板可滚 */
+            overflow: hidden;
             padding-top: max(20px, env(safe-area-inset-top));
             padding-bottom: max(20px, env(safe-area-inset-bottom));
             background: rgba(2, 6, 23, 0.95); /* 确保背景有颜色，阻挡误触下方 */
@@ -3471,8 +3455,11 @@
         /* Relic choices use the same rail + detail pattern as marble choices. */
         #phase-relic .relic-shell {
             justify-content: flex-start;
-            padding: 18px 14px;
+            padding: 14px 14px;
             gap: 10px;
+            height: 100%;
+            min-height: 0;
+            overflow: hidden;
         }
         #phase-relic .relic-title-block {
             margin-bottom: 4px;
@@ -3740,6 +3727,7 @@
             max-height: min(82dvh, 620px);
             display: flex;
             flex-direction: column;
+            overflow: hidden;
         }
         #rune-picker-list {
             flex-wrap: nowrap !important;
@@ -3919,12 +3907,34 @@
             z-index: 1000;
         }
 
-        /* ==================== [新增] 暂停页面样式 ==================== */
+        /* ==================== [新增] 暂停页面样式（外框固定禁滚，仅 #pause-scroll-region 内滚） ==================== */
         #phase-pause {
             pointer-events: auto !important;
             z-index: var(--z-pause, 4100) !important;
+            overflow: hidden;
+            height: 100%;
+            max-height: 100dvh;
+            display: flex;
+            flex-direction: column;
+            background: #0c0e17;
+        }
+        #phase-pause .pause-dialog-shell {
+            flex: 1 1 0;
+            min-height: 0;
+            overflow: hidden;
+        }
+        #phase-pause .pause-dialog-header,
+        #phase-pause .pause-dialog-actions {
+            flex: 0 0 auto;
+            background: #0c0e17;
+            z-index: 5;
+        }
+        #phase-pause .pause-dialog-scroll {
+            flex: 1 1 0;
+            min-height: 0;
             overflow-y: auto;
-            background: rgba(2, 6, 23, 0.97);
+            overflow-x: hidden;
+            overscroll-behavior: contain;
         }
         #meta-start-hint:not([hidden]) { display: block; }
         .pause-navigation { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
@@ -4852,14 +4862,60 @@
             72%  { transform: translate(-50%, -4px) scale(1); opacity: 1; filter: brightness(1); }
             100% { transform: translate(-50%, -18px) scale(0.96); opacity: 0; filter: brightness(0.9); }
         }
-        /* ===== Game Over 结算页面样式 ===== */
+        /* ===== Game Over 结算页面样式（外框禁滚，头尾实底钉住，仅中间明细内滚） ===== */
         #phase-gameover {
-            overflow-y: auto;
-            -webkit-overflow-scrolling: touch;
-            scroll-behavior: smooth;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+            max-height: 100dvh;
         }
         #gameover-content {
+            flex: 1 1 0;
+            min-height: 0;
+            height: 100%;
+            overflow-y: auto;
+            overflow-x: hidden;
+            overscroll-behavior: contain;
+            -webkit-overflow-scrolling: touch;
+            display: flex;
+            flex-direction: column;
             animation: gameover-fadein 0.6s ease-out forwards;
+        }
+        #gameover-content > .gameover-header {
+            position: sticky;
+            top: 0;
+            z-index: 6;
+            flex: 0 0 auto;
+            background: #0c0e17;
+            border-bottom: 1px solid #2b3342;
+            padding: 12px 12px 10px !important;
+            margin-bottom: 10px !important;
+        }
+        #gameover-content > .gameover-header > div:first-child {
+            font-size: 2.25rem !important;
+            line-height: 1 !important;
+            margin-bottom: 4px !important;
+        }
+        #gameover-content > .gameover-header h1 {
+            font-size: 1.5rem !important;
+            line-height: 1.2 !important;
+        }
+        #gameover-content > .gameover-buttons {
+            position: sticky;
+            bottom: 0;
+            z-index: 6;
+            flex: 0 0 auto;
+            margin-top: auto;
+            background: #0c0e17;
+            border-top: 2px solid #3c4657;
+            padding: 10px 12px max(10px, env(safe-area-inset-bottom)) !important;
+            gap: 8px !important;
+        }
+        #gameover-content > .gameover-buttons button {
+            padding-top: 10px !important;
+            padding-bottom: 10px !important;
+            min-height: 42px;
         }
         @keyframes gameover-fadein {
             from { opacity: 0; transform: translateY(20px); }
@@ -4930,11 +4986,11 @@
     }
     </script>
     <!-- L0 统一暗黑炼金像素 UI 设计令牌与原子组件样式基座 -->
-    <link rel="stylesheet" href="src/ui/kit/tokens.css?v=20261207-v150">
-    <link rel="stylesheet" href="src/styles/pixel_theme.css?v=20261207-v150">
-    <link rel="stylesheet" href="src/styles/pixel_workshop.css?v=20261207-v150">
-    <link rel="stylesheet" href="src/styles/workshop_flow.css?v=20261207-v150">
-    <link rel="stylesheet" href="src/styles/plinko_fusion.css?v=20261207-v150">
+    <link rel="stylesheet" href="src/ui/kit/tokens.css?v=20261208-v151">
+    <link rel="stylesheet" href="src/styles/pixel_theme.css?v=20261208-v151">
+    <link rel="stylesheet" href="src/styles/pixel_workshop.css?v=20261208-v151">
+    <link rel="stylesheet" href="src/styles/workshop_flow.css?v=20261208-v151">
+    <link rel="stylesheet" href="src/styles/plinko_fusion.css?v=20261208-v151">
     <link rel="stylesheet" href="src/styles/marble_shop.css">
     <link rel="stylesheet" href="src/styles/pixel_rooms.css?v=20261204-arcade-workshop">
     <link rel="stylesheet" href="src/styles/pixel_training.css?v=20261204-arcade-workshop">
@@ -4952,63 +5008,19 @@
         <!-- 配方 HUD 挂载点（PC 模式下由 JS 将 #gathering-hud-mount 内容迁移至此） -->
         <div id="pc-left-recipe-mount" class="flex-1 overflow-y-auto"></div>
     </div>
-    <!-- 战斗阶段内容区域：info-drawer 挂载点 -->
+    <!-- 战斗阶段内容区域：info-drawer 挂载点（顶部杂乱弹珠商店/研磨台按钮已随 Ver 15.1 迁入工坊大厅） -->
     <div id="pc-left-combat" style="display:none; flex-direction:column; height:100%; overflow:hidden;">
-        <div class="regrind-toolbar regrind-toolbar--desktop" data-regrind="desktop" hidden>
-            <div class="regrind-toolbar-controls" data-regrind-collapsed>
-                <button type="button" data-regrind-command="marbles" disabled>弹珠商店</button>
-                <button type="button" data-regrind-command="toggle" aria-expanded="false" aria-controls="regrind-desktop-choices" aria-label="研磨台"><span>研磨台</span><span data-regrind-arrived hidden><span class="regrind-arrived-divider" aria-hidden="true"> · </span>预约已到</span></button>
-                <button type="button" class="regrind-coarse-control" data-regrind-command="speed" aria-label="切换游戏速度">1x</button>
-                <button type="button" class="regrind-coarse-control" data-regrind-command="pause" aria-label="打开暂停菜单">暂停</button>
-                <button type="button" class="regrind-coarse-control" data-regrind-command="merchant" aria-label="进商店，局内到访商人" hidden>商店</button>
-            </div>
-            <div class="regrind-choices" id="regrind-desktop-choices" data-regrind-expanded hidden>
-                <button type="button" data-regrind-command="back">返回</button>
-                <div>
-                    <button type="button" data-regrind-command="pack" hidden></button>
-                    <p data-regrind-pack-status></p>
-                </div>
-                <div>
-                    <div class="regrind-source-actions">
-                        <button type="button" data-regrind-command="source" hidden></button>
-                        <button type="button" data-regrind-command="cancel" hidden>取消预约</button>
-                    </div>
-                    <p data-regrind-source-status role="status"></p>
-                </div>
-            </div>
-        </div>
+        <div class="regrind-toolbar regrind-toolbar--desktop" data-regrind="desktop" data-regrind-retired="true" hidden aria-hidden="true"></div>
         <div id="pc-left-drawer-mount" style="flex:1; overflow:hidden;"></div>
     </div>
     <!-- 训练场专属左栏：仅由 TrainingGround 在 PC training 生命周期内挂载。 -->
-    <div id="pc-left-training" style="display:none; flex-direction:column; width:100%; min-height:0;">
-        <div class="text-xs font-bold text-cyan-400/70 tracking-widest uppercase mb-3 font-[Cinzel]">训练配置</div>
-        <div id="pc-left-training-controls-mount" style="flex:1; min-height:0;"></div>
+    <div id="pc-left-training" style="display:none; flex-direction:column; width:100%; height:100%; min-height:0; overflow:hidden;">
+        <div class="text-xs font-bold text-cyan-400/70 tracking-widest uppercase mb-3 font-[Cinzel] shrink-0">训练配置</div>
+        <div id="pc-left-training-controls-mount" style="flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain;"></div>
     </div>
 </aside>
 
-        <div class="regrind-toolbar regrind-toolbar--mobile" data-regrind="mobile" hidden>
-            <div class="regrind-toolbar-controls" data-regrind-collapsed>
-                <button type="button" data-regrind-command="marbles" disabled>弹珠商店</button>
-                <button type="button" data-regrind-command="toggle" aria-expanded="false" aria-controls="regrind-mobile-choices" aria-label="研磨台"><span>研磨台</span><span data-regrind-arrived hidden><span class="regrind-arrived-divider" aria-hidden="true"> · </span>预约已到</span></button>
-            <button type="button" data-regrind-command="speed" data-hotspot="speed" aria-label="切换游戏速度">1x</button>
-                <button type="button" data-regrind-command="pause" data-hotspot="pause" aria-label="打开暂停菜单">暂停</button>
-                <button type="button" data-regrind-command="merchant" data-hotspot="shop" aria-label="进商店，局内到访商人" hidden>商店</button>
-            </div>
-            <div class="regrind-choices" id="regrind-mobile-choices" data-regrind-expanded role="dialog" aria-modal="true" aria-label="研磨台" hidden>
-                <button type="button" data-regrind-command="back">返回</button>
-                <div>
-                    <button type="button" data-regrind-command="pack" hidden></button>
-                    <p data-regrind-pack-status></p>
-                </div>
-                <div>
-                    <div class="regrind-source-actions">
-                        <button type="button" data-regrind-command="source" hidden></button>
-                        <button type="button" data-regrind-command="cancel" hidden>取消预约</button>
-                    </div>
-                    <p data-regrind-source-status role="status"></p>
-                </div>
-            </div>
-        </div>
+        <div class="regrind-toolbar regrind-toolbar--mobile" data-regrind="mobile" data-regrind-retired="true" hidden aria-hidden="true"></div>
 <div id="game-container">
     <canvas id="gameCanvas"></canvas>
     <div id="crt-overlay"></div>
@@ -5086,12 +5098,15 @@
         <div class="top-bar-center" id="top-bar-center-slot">
         </div>
 
-        <!-- 右侧：回合数 + 加速 + 设置 -->
+        <!-- 右侧：守护结界 + 局内碎片 + 回合进度 + 加速 + 设置（单行紧凑规整） -->
         <div class="top-bar-right">
             <div id="shield-pill" class="shield-pill" title="守护者结界：防线前能量屏障，敌人撞击时消耗层数">
                 <span>🔰</span><span id="shield-count">0</span>
             </div>
-            <div class="round-pill">R <span id="round-num" class="stat-highlight">1</span></div>
+            <div id="topbar-fragments-pill" class="fragments-pill" title="局内符文碎片：用于神秘炼金商与符文锻铁台">
+                <span>💎</span><span id="topbar-fragments-count">0</span>
+            </div>
+            <div class="round-pill">R <span id="round-num" class="stat-highlight">1</span><span id="round-total-num" class="opacity-70">/20</span></div>
             <button id="speed-btn" type="button" aria-label="切换游戏速度" title="切换游戏速度">⏩</button>
             <!-- 设置按钮容器（相对定位，为下拉面板提供锁定点） -->
             <div style="position: relative;">
@@ -5122,7 +5137,7 @@
 
 
     <!-- Phase 0: Selection -->
-    <div id="phase-meta" class="ui-overlay active-phase" style="display: flex; z-index: 200; background: #020617; pointer-events: auto;">
+    <div id="phase-meta" class="ui-overlay active-phase alch-viewport-shell" style="display: flex; z-index: 200; background: #020617; pointer-events: auto; overflow: hidden;">
         
         <div class="absolute inset-0 overflow-hidden pointer-events-none">
             <div class="absolute top-[-20%] left-1/2 -translate-x-1/2 w-[800px] h-[800px] bg-indigo-900/20 rounded-full blur-[100px]"></div>
@@ -5137,7 +5152,7 @@
              </div>
         </div>
 
-        <div class="meta-content flex flex-col items-center justify-center w-full h-full pb-12 relative z-10">
+        <div class="meta-content flex flex-col items-center justify-center w-full h-full min-h-0 overflow-hidden pb-12 relative z-10">
             
             <div class="text-center mb-16 relative group cursor-default">
                 <h1 class="text-6xl md:text-7xl font-bold text-transparent bg-clip-text bg-gradient-to-b from-amber-100 via-amber-400 to-amber-700 font-[Cinzel] mb-4 drop-shadow-[0_0_35px_rgba(245,158,11,0.3)] tracking-tight">
@@ -5204,9 +5219,9 @@
         </div>
     </div>
 
-    <!-- [RUNE] 炼金台面板（历史 DOM id 保留 rune-launcher） -->
-    <div id="phase-rune-launcher" class="ui-overlay" style="display: none; background: rgba(2, 6, 23, 0.92); pointer-events: auto; z-index: 300;">
-        <div class="rune-launcher-card w-full h-full flex flex-col p-6 overflow-y-auto">
+    <!-- [RUNE] 炼金台面板（历史 DOM id 保留 rune-launcher；外框与顶栏/页签固定，仅活动页签内部列表滚动） -->
+    <div id="phase-rune-launcher" class="ui-overlay alch-viewport-shell" style="display: none; background: rgba(2, 6, 23, 0.92); pointer-events: auto; z-index: 300;">
+        <div class="rune-launcher-card w-full h-full min-h-0 flex flex-col p-4 overflow-hidden">
             <!-- 顶部导航 -->
             <div class="flex justify-between items-center mb-4">
                 <button onclick="game.ui_closeRuneLauncher()" class="rune-launcher-close-btn text-slate-400 hover:text-white transition-colors">
@@ -5489,9 +5504,9 @@
     </div>
 
     <!-- [META] 炼金工坊 (商店) UI -->
-    <div id="phase-shop" class="ui-overlay" style="display: none; background: #020617; pointer-events: auto; z-index: 300;">
-        <div class="shop-layout-shell w-full max-w-md h-full min-h-0 flex flex-col p-6">
-            <div class="shop-topbar flex justify-between items-center mb-6">
+    <div id="phase-shop" class="ui-overlay alch-viewport-shell" style="display: none; background: #020617; pointer-events: auto; z-index: 300;">
+        <div class="shop-layout-shell w-full max-w-md h-full min-h-0 overflow-hidden flex flex-col p-6">
+            <div class="shop-topbar alch-shell-header shrink-0 flex justify-between items-center mb-6">
                 <button type="button" onclick="game.phase_switchPhase('meta')" aria-label="返回主菜单" class="shop-back-button text-slate-400 hover:text-white transition-colors">
                     <span class="text-2xl">⬅️</span>
                 </button>
@@ -5519,9 +5534,9 @@
         </div>
     </div>
 
-    <div id="phase-selection" class="ui-overlay" style="display: none; z-index: 200;">
+    <div id="phase-selection" class="ui-overlay alch-viewport-shell" style="display: none; z-index: 200;">
     
-        <div class="selection-main flex-1 w-full min-h-0 flex flex-col items-center">
+        <div class="selection-main flex-1 w-full min-h-0 overflow-hidden flex flex-col items-center">
             <div id="marble-selection-grid" class="marble-grid"></div>
             <div class="h-2 shrink-0"></div>
             <!-- 弹珠预览面板 -->
@@ -5696,76 +5711,82 @@
         </div>
     </div>
 
-    <!-- Phase: Truth Book (Encyclopedia) -->
-    <div id="phase-truth-book" onkeydown="game.ui_handlePauseTruthBookKey(event)" class="ui-overlay hidden-phase" style="display: none; z-index: 300; background: rgba(2, 6, 23, 0.98); pointer-events: auto;" role="dialog" aria-modal="true" aria-labelledby="truth-book-title">
-        <div class="flex flex-col w-full h-full p-6">
-            <!-- Header -->
-            <div class="flex justify-between items-center mb-6 shrink-0">
-                <h2 id="truth-book-title" class="text-3xl font-[Cinzel] text-cyan-400 drop-shadow-[0_0_10px_rgba(34,211,238,0.5)]">真理之书 <span class="text-sm text-slate-400">玩法图鉴</span></h2>
-                <button id="truth-book-close" type="button" onclick="game.ui_closeTruthBook()" aria-label="关闭真理之书" class="truth-book-close w-10 h-10 flex items-center justify-center rounded-full bg-slate-800 text-slate-400 hover:bg-red-900/40 hover:text-red-400 transition-all">✕</button>
+    <!-- Phase: Truth Book (Encyclopedia) — Ver 15.1 固定视口壳：顶栏/分类条/搜索框绝不滚动，仅 #truth-entry-list 与 #truth-detail-scroll 内部滚动 -->
+    <div id="phase-truth-book" onkeydown="game.ui_handlePauseTruthBookKey(event)" class="ui-overlay hidden-phase alch-viewport-shell" style="display: none; z-index: 300; background: #0c0e17; pointer-events: auto;" role="dialog" aria-modal="true" aria-labelledby="truth-book-title">
+        <div class="truth-book-shell flex flex-col w-full h-full min-h-0 overflow-hidden p-3 md:p-5">
+            <!-- Header（实底固定，不透字） -->
+            <div class="truth-book-header alch-shell-header flex justify-between items-center mb-2.5 pb-2 border-b border-slate-800 shrink-0">
+                <h2 id="truth-book-title" class="text-xl md:text-2xl font-[Cinzel] text-cyan-400 drop-shadow-[0_0_10px_rgba(34,211,238,0.5)]">真理之书 <span class="text-xs text-slate-400">玩法图鉴</span></h2>
+                <button id="truth-book-close" type="button" onclick="game.ui_closeTruthBook()" aria-label="关闭真理之书" class="truth-book-close w-10 h-10 flex items-center justify-center rounded-full bg-slate-800 text-slate-300 hover:bg-red-900/40 hover:text-red-400 transition-all">✕</button>
             </div>
 
-            <div class="truth-book-body flex flex-1 min-h-0 gap-6">
-                <!-- Left: List -->
-                <div class="truth-sidebar w-1/3 flex flex-col gap-3 overflow-y-auto pr-2 custom-scrollbar">
-                    <div id="truth-category-tabs" class="truth-category-tabs"></div>
-                    <input id="truth-search" class="truth-search" type="search" placeholder="搜索条目 / 机制 / 破绽" autocomplete="off">
-                    <div id="truth-entry-count" class="text-[10px] font-bold text-slate-500 tracking-widest uppercase"></div>
-                    <div id="truth-entry-list" class="flex flex-col gap-2"></div>
+            <div class="truth-book-body flex flex-1 min-h-0 overflow-hidden gap-3 md:gap-5">
+                <!-- Left: List（分类横向胶囊 + 搜索固定，仅 #truth-entry-list 纯条目内部滚动） -->
+                <div class="truth-sidebar w-1/3 flex flex-col gap-2 min-h-0 overflow-hidden">
+                    <div id="truth-category-tabs" class="truth-category-tabs alch-shell-tabs shrink-0"></div>
+                    <input id="truth-search" class="truth-search shrink-0" type="search" placeholder="搜索条目 / 机制 / 破绽" autocomplete="off">
+                    <div id="truth-entry-count" class="shrink-0 text-[10px] font-bold text-slate-400 tracking-widest uppercase"></div>
+                    <div id="truth-entry-list" class="truth-entry-list alch-scroll-list flex-1 min-h-0 overflow-y-auto overscroll-contain pr-1 custom-scrollbar"></div>
                     <div id="truth-enemy-list" class="hidden"></div>
                     <div id="truth-attr-list" class="hidden"></div>
                 </div>
 
                 <!-- Right: Detail & Demo -->
-                <div id="truth-detail-panel" class="flex-1 flex flex-col bg-slate-950 border border-slate-800 rounded-2xl overflow-hidden relative shadow-2xl">
-    <div id="truth-empty-state" class="absolute inset-0 flex flex-col items-center justify-center text-slate-700">
-        <span class="text-6xl mb-4 opacity-50">🔮</span>
-        <p class="font-[Cinzel] tracking-widest text-sm">选择左侧条目查看详情</p>
-    </div>
-    
-    <div id="truth-content" class="hidden flex flex-col h-full relative">
-        <div class="p-5 border-b border-slate-800 bg-slate-900/90 backdrop-blur-sm z-20 shadow-md">
-            <div class="flex items-center gap-4 mb-2">
-                <div class="w-14 h-14 rounded-full bg-slate-800 flex items-center justify-center border border-slate-700 shadow-inner shrink-0">
-                    <span id="truth-item-icon" class="text-3xl filter drop-shadow-[0_0_8px_rgba(255,255,255,0.3)]"></span>
-                </div>
-                <div>
-                    <h3 id="truth-item-name" class="text-2xl font-bold text-white font-[Cinzel] tracking-wide"></h3>
-                    <div id="truth-item-tags" class="flex flex-wrap gap-2 mt-1"></div>
-                </div>
-            </div>
-            <p id="truth-item-desc" class="text-slate-400 text-xs leading-relaxed pl-1"></p>
-            <button id="truth-entry-action" type="button" hidden style="display:none;" class="mt-3 items-center justify-center self-start rounded-lg border border-cyan-500/40 bg-cyan-950/50 px-3 py-1.5 text-xs font-bold text-cyan-200 hover:bg-cyan-900/60"></button>
-        </div>
-
-        <div class="flex-1 relative bg-[#020617] overflow-hidden group">
-            <div class="absolute top-4 left-4 z-10 flex flex-col gap-1 pointer-events-none">
-                <div class="bg-cyan-950/80 backdrop-blur-md px-3 py-1 rounded border-l-2 border-cyan-400 text-[10px] text-cyan-300 tracking-widest uppercase shadow-[0_0_15px_rgba(6,182,212,0.1)]">
-                    演示模拟
-                </div>
-                <div class="text-[9px] text-cyan-700 font-mono" id="truth-sim-time">推演帧 0000</div>
-            </div>
-
-            <button type="button" onclick="game.truthBook.resetDemo()" aria-label="重置真理之书演示" class="truth-demo-reset absolute top-4 right-4 z-10 w-8 h-8 rounded bg-slate-800/50 hover:bg-cyan-600/20 border border-slate-700 hover:border-cyan-400/50 text-slate-400 hover:text-cyan-300 transition-all flex items-center justify-center" title="重置演示">
-                ⟳
-            </button>
-
-            <canvas id="truth-demo-canvas" class="w-full h-full block"></canvas>
-
-            <div class="absolute bottom-0 left-0 right-0 p-4 bg-gradient-to-t from-slate-950 via-slate-950/90 to-transparent pointer-events-none">
-                <div id="truth-demo-log" class="font-mono text-[10px] space-y-1 text-slate-400 h-20 overflow-hidden flex flex-col justify-end mask-image-t">
+                <div id="truth-detail-panel" class="flex-1 flex flex-col min-h-0 bg-slate-950 border border-slate-800 rounded-2xl overflow-hidden relative shadow-2xl">
+                    <div id="truth-empty-state" class="absolute inset-0 flex flex-col items-center justify-center text-slate-700">
+                        <span class="text-6xl mb-4 opacity-50">🔮</span>
+                        <p class="font-[Cinzel] tracking-widest text-sm">选择条目查看详情</p>
                     </div>
-            </div>
-        </div>
-    </div>
-</div>
+
+                    <div id="truth-content" class="hidden flex flex-col h-full min-h-0 overflow-hidden relative">
+                        <div class="truth-detail-header alch-shell-header p-3 md:p-4 border-b border-slate-800 z-20 shrink-0">
+                            <div class="truth-detail-nav-row flex items-center justify-between gap-2 mb-2">
+                                <button id="truth-mobile-back-btn" type="button" onclick="if (!this.dataset.truthBackBound) { document.getElementById('phase-truth-book')?.classList.remove('is-detail-open'); }" aria-label="返回条目列表" class="truth-mobile-back-btn alch-btn is-secondary is-sm">← 返回列表</button>
+                            </div>
+                            <div class="flex items-center gap-3">
+                                <div class="w-11 h-11 rounded-full bg-slate-800 flex items-center justify-center border border-slate-700 shadow-inner shrink-0">
+                                    <span id="truth-item-icon" class="text-2xl filter drop-shadow-[0_0_8px_rgba(255,255,255,0.3)]"></span>
+                                </div>
+                                <div class="min-w-0 flex-1">
+                                    <h3 id="truth-item-name" class="text-lg md:text-2xl font-bold text-white font-[Cinzel] tracking-wide truncate"></h3>
+                                    <div id="truth-item-tags" class="flex flex-wrap gap-1.5 mt-1"></div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div id="truth-detail-scroll" class="truth-detail-scroll alch-scroll-list p-3 md:p-4 border-b border-slate-800 bg-[#0b0f1b] custom-scrollbar">
+                            <p id="truth-item-desc" class="text-slate-300 text-xs leading-relaxed"></p>
+                            <button id="truth-entry-action" type="button" hidden style="display:none;" class="mt-3 items-center justify-center self-start rounded-lg border border-cyan-500/40 bg-cyan-950/50 px-3 py-1.5 text-xs font-bold text-cyan-200 hover:bg-cyan-900/60"></button>
+                        </div>
+
+                        <div class="truth-demo-stage flex-1 min-h-[150px] relative bg-[#020617] overflow-hidden group">
+                            <div class="absolute top-3 left-3 z-10 flex flex-col gap-1 pointer-events-none">
+                                <div class="bg-cyan-950/80 backdrop-blur-md px-2.5 py-1 rounded border-l-2 border-cyan-400 text-[10px] text-cyan-300 tracking-widest uppercase shadow-[0_0_15px_rgba(6,182,212,0.1)]">
+                                    演示模拟
+                                </div>
+                                <div class="text-[9px] text-cyan-700 font-mono" id="truth-sim-time">推演帧 0000</div>
+                            </div>
+
+                            <button type="button" onclick="game.truthBook.resetDemo()" aria-label="重置真理之书演示" class="truth-demo-reset absolute top-3 right-3 z-10 w-8 h-8 rounded bg-slate-800/50 hover:bg-cyan-600/20 border border-slate-700 hover:border-cyan-400/50 text-slate-400 hover:text-cyan-300 transition-all flex items-center justify-center" title="重置演示">
+                                ⟳
+                            </button>
+
+                            <canvas id="truth-demo-canvas" class="w-full h-full block"></canvas>
+
+                            <div class="absolute bottom-0 left-0 right-0 p-3 bg-gradient-to-t from-slate-950 via-slate-950/90 to-transparent pointer-events-none">
+                                <div id="truth-demo-log" class="font-mono text-[10px] space-y-1 text-slate-400 h-16 overflow-hidden flex flex-col justify-end mask-image-t">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
 
             </div>
         </div>
     </div>
 
-    <div id="phase-relic" class="ui-overlay hidden-phase" style="display: none; z-index: 200; background: rgba(2, 6, 23, 0.95);">
-        <div class="relic-shell flex flex-col items-center justify-center w-full h-full p-4">
+    <div id="phase-relic" class="ui-overlay hidden-phase alch-viewport-shell" style="display: none; z-index: 200; background: rgba(2, 6, 23, 0.95);">
+        <div class="relic-shell flex flex-col items-center justify-center w-full h-full min-h-0 overflow-hidden p-4">
             
             <div class="relic-title-block text-center mb-8">
                 <h2 class="text-4xl font-bold text-amber-400 font-[Cinzel] mb-2 drop-shadow-lg">古代遗物</h2>
@@ -5782,66 +5803,19 @@
             </button>
         </div>
     </div>
-    <!-- Phase: Game Over (每局结束结算页面) -->
-    <div id="phase-gameover" class="ui-overlay hidden-phase" style="display: none; z-index: 400; background: #020617; pointer-events: auto; overflow-y: auto;">
-        <div id="gameover-content" class="w-full max-w-md mx-auto flex flex-col">
+    <!-- Phase: Game Over (每局结束结算页面：外框严禁竖滚，头尾钉死，仅中间统计明细滚动) -->
+    <div id="phase-gameover" class="ui-overlay hidden-phase alch-viewport-shell" style="display: none; z-index: 400; background: #020617; pointer-events: auto; overflow: hidden;">
+        <div id="gameover-content" class="w-full max-w-md mx-auto h-full flex-1 min-h-0 flex flex-col overflow-y-auto overscroll-contain">
             <!-- 内容由 game_over.js 动态渲染 -->
         </div>
     </div>
 
-    <div id="info-drawer" class="absolute bottom-0 left-0 w-full bg-slate-900/95 backdrop-blur-md border-t border-slate-600 text-slate-200 transform transition-transform duration-300 translate-y-full z-[600] flex flex-col safe-area-pb" style="height:46%;max-height:46%;">
-    
-        <button onclick="game.ui.closeDrawer()" aria-label="关闭敌人详情" class="enemy-info-close absolute top-2 right-2 text-slate-400 hover:text-white p-2">✕</button>
-
-        <div class="enemy-info-tabs flex border-b border-slate-700 bg-slate-900/50">
-            <button class="flex-1 py-3 text-sm font-bold text-amber-400 border-b-2 border-amber-400 tab-btn transition-colors" onclick="game.ui.switchTab('status')">敌人状态</button>
-            <button class="flex-1 py-3 text-sm font-bold text-slate-400 hover:text-slate-200 tab-btn transition-colors" onclick="game.ui.switchTab('affix')">特殊词条</button>
-            <button class="flex-1 py-3 text-sm font-bold text-slate-400 hover:text-slate-200 tab-btn transition-colors" onclick="game.ui.switchTab('recipe')">配方图鉴</button>
-            <button class="flex-1 py-3 text-sm font-bold text-slate-400 hover:text-slate-200 tab-btn transition-colors" onclick="game.ui.switchTab('damage')">伤害统计</button>
-        </div>
-
-        <div class="flex-1 overflow-y-auto p-4 relative">
+    <!-- ==================== 暂停页面（外框严禁竖滚，头底固定，仅 #pause-scroll-region 内滚） ==================== -->
+    <div id="phase-pause" class="ui-overlay hidden-phase alch-viewport-shell" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="pause-title">
+        <div class="pause-dialog-shell flex flex-col w-full h-full min-h-0 overflow-hidden">
             
-            <div id="tab-status" class="tab-content h-full space-y-3">
-                <p data-enemy-prompt class="text-sm text-slate-400">点选战场上的敌人，查看生命和状态。</p>
-                <div class="flex items-center justify-between">
-                    <span class="text-lg font-bold" id="info-enemy-type"></span>
-                    <span class="text-xs bg-slate-700 px-2 py-1 rounded" id="info-hp"></span>
-                </div>
-                
-                <div class="w-full bg-slate-700 h-2 rounded-full overflow-hidden relative mt-1">
-                    <div id="info-temp-bar" class="h-full bg-orange-500 absolute transition-all" style="width: 0%; left: 50%;"></div>
-                    <div class="absolute top-0 bottom-0 w-0.5 bg-white/50 left-1/2"></div> </div>
-                <p id="info-temp-text" class="text-xs text-center text-slate-400 mt-1"></p>
-
-                <div id="info-status-list" class="space-y-2 text-xs text-slate-300 mt-2">
-                    </div>
-            </div>
-
-            <div id="tab-affix" class="tab-content hidden h-full space-y-2 overflow-y-auto">
-                <p data-enemy-prompt class="text-sm text-slate-400">点选战场上的敌人，查看词条。</p>
-                <div id="info-affix-list" class="space-y-2">
-                </div>
-            </div>
-
-            <div id="tab-recipe" class="tab-content hidden h-full overflow-y-auto text-xs space-y-2" data-recipe-visual-codex="true">
-                <!-- [Ver 13.6] 由 UIManager.renderRecipeVisualCodex 动态渲染像素弹珠插画网格，点击任意条目直达真理之书详情 -->
-            </div>
-            
-            <div id="tab-damage" class="tab-content hidden h-full overflow-y-auto">
-                <div id="damage-stats-container" class="flex gap-2 h-full">
-                    <!-- 子弹伤害统计将动态生成 -->
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- ==================== 暂停页面 ==================== -->
-    <div id="phase-pause" class="ui-overlay hidden-phase" style="display: none;" role="dialog" aria-modal="true" aria-labelledby="pause-title">
-        <div class="pause-dialog-shell flex flex-col w-full h-full">
-            
-            <!-- 页头 -->
-            <div class="pause-dialog-header flex items-center justify-between px-5 mb-4">
+            <!-- 页头（实底固定） -->
+            <div class="pause-dialog-header alch-shell-header shrink-0 flex items-center justify-between px-5 mb-4">
                 <div>
                     <h2 id="pause-title" class="text-2xl font-bold text-slate-100 font-[Cinzel] tracking-wide">游戏暂停</h2>
                     <p class="text-slate-500 text-xs mt-0.5">游戏已暂停</p>
@@ -5849,8 +5823,8 @@
                 <button type="button" onclick="game.ui_closePause()" aria-label="关闭暂停菜单并继续游戏" class="pause-close-button w-9 h-9 flex items-center justify-center rounded-full bg-slate-800 border border-slate-600 text-slate-400 hover:text-white hover:bg-slate-700 transition-all text-lg">&#x2715;</button>
             </div>
 
-            <!-- 可滚动内容区 -->
-            <div id="pause-scroll-region" class="pause-dialog-scroll flex-1 overflow-y-auto px-5" tabindex="0" aria-label="暂停菜单设置与本局信息">
+            <!-- 唯一内部可滚动内容区 -->
+            <div id="pause-scroll-region" class="pause-dialog-scroll alch-scroll-list flex-1 min-h-0 overflow-y-auto overscroll-contain px-5" tabindex="0" aria-label="暂停菜单设置与本局信息">
                 <div class="pause-navigation">
                     <button type="button" class="pause-setting-row" id="pause-truth-book-button" onclick="game.ui_openTruthBook({ fromPause: true })">玩法图鉴</button>
                     <button type="button" class="pause-setting-row" id="pause-visual-demo-button" onclick="window.openBulletVisualDemoGallery && window.openBulletVisualDemoGallery(window.game)">✨ 子弹特效画廊</button>
@@ -5936,8 +5910,8 @@
 
             </div>
 
-            <!-- 继续游戏按钮（固定底部） -->
-            <div class="pause-dialog-actions px-5 mt-3">
+            <!-- 继续游戏按钮（实底固定底部） -->
+            <div class="pause-dialog-actions alch-shell-footer shrink-0 px-5 mt-3">
                 <button id="pause-resume-button" type="button" onclick="game.ui_closePause()" class="pause-btn-resume">继续游戏</button>
             </div>
         </div>
@@ -5947,13 +5921,61 @@
 <!-- ===== PC 右侧边栏：符文发射器常驻 ===== -->
 <aside id="pc-right-sidebar">
     <!-- 训练场专属右栏：退出 training 后恢复符文发射器挂载。 -->
-    <div id="pc-right-training" style="display:none; flex-direction:column; width:100%; height:100%; min-height:0;">
-        <div id="pc-right-training-scenes-mount" style="flex:1; min-height:0;"></div>
+    <div id="pc-right-training" style="display:none; flex-direction:column; width:100%; height:100%; min-height:0; overflow:hidden;">
+        <div id="pc-right-training-scenes-mount" style="flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain;"></div>
     </div>
-    <div id="pc-right-rune-mount" class="w-full h-full"></div>
+    <div id="pc-right-rune-mount" class="w-full h-full min-h-0 overflow-hidden"></div>
 </aside>
 
 </div><!-- /#app-wrapper -->
+
+<!-- [Ver 15.1] 敌人信息抽屉 Portal 顶层挂载于 document.body，彻底解除 #game-container 裁切与左右黑边截断（PC 模式下由 JS 归位 #pc-left-drawer-mount） -->
+<div id="info-drawer" data-body-portal="true" class="fixed bottom-0 left-0 w-full bg-slate-900/95 backdrop-blur-md border-t border-slate-600 text-slate-200 transform transition-transform duration-300 translate-y-full z-[2100] flex flex-col overflow-hidden safe-area-pb" style="height:46%;max-height:46%;">
+
+    <button onclick="game.ui.closeDrawer()" aria-label="关闭敌人详情" class="enemy-info-close absolute top-2 right-2 text-slate-400 hover:text-white p-2 z-10">✕</button>
+
+    <div class="enemy-info-tabs flex shrink-0 border-b border-slate-700 bg-slate-900/50 pr-10">
+        <button class="flex-1 py-3 text-sm font-bold text-amber-400 border-b-2 border-amber-400 tab-btn transition-colors whitespace-nowrap" onclick="game.ui.switchTab('status')">敌人状态</button>
+        <button class="flex-1 py-3 text-sm font-bold text-slate-400 hover:text-slate-200 tab-btn transition-colors whitespace-nowrap" onclick="game.ui.switchTab('affix')">特殊词条</button>
+        <button class="flex-1 py-3 text-sm font-bold text-slate-400 hover:text-slate-200 tab-btn transition-colors whitespace-nowrap" onclick="game.ui.switchTab('recipe')">配方图鉴</button>
+        <button class="flex-1 py-3 text-sm font-bold text-slate-400 hover:text-slate-200 tab-btn transition-colors whitespace-nowrap" onclick="game.ui.switchTab('damage')">伤害统计</button>
+    </div>
+
+    <div class="info-drawer-body flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain p-4 relative">
+        
+        <div id="tab-status" class="tab-content h-full space-y-3">
+            <p data-enemy-prompt class="text-sm text-slate-400">点选战场上的敌人，查看生命和状态。</p>
+            <div class="flex items-center justify-between">
+                <span class="text-lg font-bold" id="info-enemy-type"></span>
+                <span class="text-xs bg-slate-700 px-2 py-1 rounded" id="info-hp"></span>
+            </div>
+            
+            <div class="w-full bg-slate-700 h-2 rounded-full overflow-hidden relative mt-1">
+                <div id="info-temp-bar" class="h-full bg-orange-500 absolute transition-all" style="width: 0%; left: 50%;"></div>
+                <div class="absolute top-0 bottom-0 w-0.5 bg-white/50 left-1/2"></div> </div>
+            <p id="info-temp-text" class="text-xs text-center text-slate-400 mt-1"></p>
+
+            <div id="info-status-list" class="space-y-2 text-xs text-slate-300 mt-2">
+                </div>
+        </div>
+
+        <div id="tab-affix" class="tab-content hidden h-full space-y-2 overflow-y-auto">
+            <p data-enemy-prompt class="text-sm text-slate-400">点选战场上的敌人，查看词条。</p>
+            <div id="info-affix-list" class="space-y-2">
+            </div>
+        </div>
+
+        <div id="tab-recipe" class="tab-content hidden h-full overflow-y-auto text-xs space-y-2" data-recipe-visual-codex="true">
+            <!-- [Ver 13.6] 由 UIManager.renderRecipeVisualCodex 动态渲染像素弹珠插画网格，点击任意条目直达真理之书详情 -->
+        </div>
+        
+        <div id="tab-damage" class="tab-content hidden h-full overflow-y-auto">
+            <div id="damage-stats-container" class="flex gap-2 h-full">
+                <!-- 子弹伤害统计将动态生成 -->
+            </div>
+        </div>
+    </div>
+</div>
 
 
 <script>

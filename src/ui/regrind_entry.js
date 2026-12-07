@@ -71,59 +71,20 @@ export function createRegrindEntry(game, document, events) {
     }
 
     function update() {
-        const entry = readRegrindEntry(game);
-        if (!entry?.reserved) cancelFailed = false;
-        if (!entry) {
-            expanded = false;
-            touchRepeat = null;
-        }
-        const pc = document.body.classList.contains('pc-mode');
-        const blockBattlefield = expanded && !pc;
-        if (battlefield && battlefield.inert !== blockBattlefield) battlefield.inert = blockBattlefield;
-        document.body.classList.toggle('regrind-mobile', !!entry && !pc);
-        document.body.classList.toggle('is-regrind-choice-open', expanded);
+        // [Ver 15.1] 战斗顶栏不再挂载「弹珠商店 / 借磨研磨台」额外工具条，入口已收归炼金工坊大厅第 4 席位。
+        // 保持旧 DOM 永远隐藏、绝不触发 body.regrind-mobile 占走画布上方空间。
+        expanded = false;
+        cancelFailed = false;
+        touchRepeat = null;
+        if (battlefield && battlefield.inert) battlefield.inert = false;
+        document.body?.classList?.remove('regrind-mobile', 'is-regrind-choice-open');
         for (const control of controls) {
-            control.root.hidden = !entry || (control.root.dataset.regrind === 'desktop') !== pc;
-            if (control.root.hidden) continue;
-            if (control.marbles) control.marbles.disabled = typeof game.ui_openMarbleShop !== 'function';
-            if (control.merchant) control.merchant.hidden = !game.sys_getRunShopScheduleState?.()?.isActive;
-            control.collapsed.hidden = expanded;
-            control.expanded.hidden = !expanded;
-            const arrived = entry.reserved === true && (entry.canOpen || entry.canOpenPack);
-            if (control.arrived.hidden === arrived) {
-                control.arrived.hidden = !arrived;
-                control.toggle.setAttribute('aria-label', arrived ? '研磨台 · 预约已到' : '研磨台');
-            }
-            const expansion = String(expanded);
-            if (control.toggle.getAttribute('aria-expanded') !== expansion) {
-                control.toggle.setAttribute('aria-expanded', expansion);
-            }
-            if (control.speed) {
-                const speed = game.baseTimeScale || 1;
-                setText(control.speed, speed === 0.42 ? '½x' : `${Math.round(speed)}x`);
-                control.speed.setAttribute('aria-label', `当前速度 ${control.speed.textContent}，点击切换`);
-            }
-            if (!expanded) continue;
-
-            const count = entry.pendingPacks;
-            control.pack.hidden = !(count > 0);
-            control.pack.disabled = !entry.canOpenPack;
-            if (count > 0) setText(control.pack, `研磨已抽弹珠（${count} 组）`);
-            setText(control.packStatus, count > 0
-                ? entry.canOpenPack ? '' : `${count} 组弹珠待研磨，下次首发前可用`
-                : '暂无待研磨弹珠');
-            const source = sourceChoice(entry, game.round);
-            control.source.hidden = !source.action;
-            control.source.dataset.action = source.action || '';
-            if (source.action) setText(control.source, source.label);
-            control.cancel.hidden = !entry.canCancel;
-            let status = source.status;
-            if (entry.reserved) {
-                const reservation = arrived ? '预约已到' : '已约下轮提醒';
-                status = entry.canCancel ? reservation : `${reservation} · 当前版本暂不能取消`;
-                if (cancelFailed) status = '未能取消，预约仍保留';
-            }
-            setText(control.sourceStatus, status);
+            control.root.hidden = true;
+            control.root.setAttribute?.('aria-hidden', 'true');
+            if (control.collapsed) control.collapsed.hidden = true;
+            if (control.expanded) control.expanded.hidden = true;
+            if (control.marbles) control.marbles.hidden = true;
+            if (control.toggle) control.toggle.hidden = true;
         }
     }
 

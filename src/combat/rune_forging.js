@@ -765,6 +765,8 @@ export function createRuneForgeSession(options = {}) {
         phase: 'prepare', // 'prepare' | 'stage1' | 'stage2' | 'masterwork' | 'claimed' | 'shattered'
         fuelCost: RUNE_FORGE_FRAGMENT_COST,
         fuelPaid: 0,
+        usedFreeWorkshopFuel: Boolean(options.usedFreeWorkshopFuel),
+        freeWorkshopFuelActive: false,
         maxCatalysts,
         catalysts: initialCatalysts,
         bias,
@@ -803,11 +805,13 @@ export function setSessionCatalysts(session, catalysts = []) {
 }
 
 /**
- * 点燃锻炉起炉（强制校验 12 局内碎片；禁止空炉零投入！）
+ * 点燃锻炉起炉（默认强制校验 12 局内碎片；禁止空炉零投入！）
+ * 当 options.freeWorkshopFuel === true 且本会话尚未消耗过本次工坊免费炉火补贴时，
+ * 允许 0 碎片起炉（不扣除 game.runFragments，并标记 session.usedFreeWorkshopFuel = true）。
  *
  * @param {object} session - createRuneForgeSession 返回值
  * @param {object|null} game - 游戏状态（含 runFragments；单测中也可通过 options.fuelPaid 传入）
- * @param {object} [options] - { fuelPaid?, rng?, consumeCatalysts? }
+ * @param {object} [options] - { fuelPaid?, freeWorkshopFuel?, rng?, consumeCatalysts? }
  */
 export function igniteRuneForge(session, game = null, options = {}) {
     if (!session || session.phase !== 'prepare') {
@@ -817,18 +821,26 @@ export function igniteRuneForge(session, game = null, options = {}) {
     const available = game != null
         ? Math.max(0, Math.floor(Number(game.runFragments) || 0))
         : Math.max(0, Math.floor(Number(options.fuelPaid) || 0));
+    const useFreeSubsidy = options?.freeWorkshopFuel === true && !session.usedFreeWorkshopFuel;
 
-    // 硬铁律：空炉 / 燃料不足严格拒绝起炉，零产出！
-    if (available < required) {
+    // 硬铁律：未启用工坊免费炉火补贴（或本次补贴已消耗）时，空炉 / 燃料不足严格拒绝起炉，零产出！
+    if (!useFreeSubsidy && available < required) {
         return { ok: false, reason: 'empty_furnace', required, available, output: null };
     }
 
-    // 扣除局内碎片（若传入 game）
-    if (game != null) {
-        game.runFragments = available - required;
-        if (typeof game._displayedRunFragments === 'number') {
-            game._displayedRunFragments = Math.min(game._displayedRunFragments, game.runFragments);
+    if (useFreeSubsidy) {
+        // 工坊单次免费炉火：不扣除 game.runFragments，同时锁定本会话补贴已消耗
+        session.usedFreeWorkshopFuel = true;
+        session.freeWorkshopFuelActive = true;
+    } else {
+        // 扣除局内碎片（若传入 game）
+        if (game != null) {
+            game.runFragments = available - required;
+            if (typeof game._displayedRunFragments === 'number') {
+                game._displayedRunFragments = Math.min(game._displayedRunFragments, game.runFragments);
+            }
         }
+        session.freeWorkshopFuelActive = false;
     }
 
     const bias = computeElementBiasWeights(session.catalysts);
@@ -860,6 +872,8 @@ export function igniteRuneForge(session, game = null, options = {}) {
         ok: true,
         phase: session.phase,
         fuelPaid: session.fuelPaid,
+        freeWorkshopFuel: useFreeSubsidy,
+        usedFreeWorkshopFuel: Boolean(session.usedFreeWorkshopFuel),
         startQuality: session.qualityScore,
         sweetSpot: { ...session.sweetSpot },
     };

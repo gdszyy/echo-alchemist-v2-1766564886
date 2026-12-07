@@ -380,6 +380,314 @@ export const REFINEMENT_RECIPE_LIST = Object.freeze([
     REFINEMENT_RECIPES.prism,
 ]);
 
+// ============================================================================
+// [Ver 15.1] 100 关精炼数值收敛成长曲线与八大超凡战斗收益规格表（单一事实源）
+// - 收益曲线：value = min(hardCap, base * (1 + 0.06 * effTier))
+//   其中 effTier = min(12, 12 * ln(1 + 3 * u) / ln(4)), u = clamp((depth - 1) / 99, 0, 1)
+// - 凹形对数收敛：第 1 关严格 1.00×；第 50 关 1.473×；第 100 关 1.720× 封顶（>100 关不线性爆炸）
+// - 精炼基准伤害软顶 baseDamageCap：第 1 关 12 → 第 50 关 45 → 第 100 关 62（严格对齐 V12 calcEffectiveBaseDamage）
+// - 严守四大 P0 约束：不锁连射、换弹传承、慢动作 bypass、R3 首炼券
+// ============================================================================
+
+export const REFINEMENT_SCALING_CURVE = Object.freeze({
+    minDepth: 1,
+    referenceMaxDepth: 100,
+    chapterDepthStep: 5,
+    maxTier: 12,
+    logCurvature: 3.0,
+    potencyPerTier: 0.06,
+    maxPotencyMult: 1.72,
+    baseDamageCapStart: 12,
+    baseDamageCapPerTier: 0.35,
+    maxBaseDamageCap: 62,
+    reqPerTier: 0.14,
+    costPerTier: 0.10,
+});
+
+export const REFINEMENT_EFFECT_SPECS = Object.freeze({
+    wind: Object.freeze({
+        formKey: 'wind',
+        name: '疾风',
+        primaryMetricLabel: '风阵爆发倍率',
+        ranks: Object.freeze({
+            1: Object.freeze({ primaryMult: 1.35, anchorPopMult: 1.00, slowPct: 0.00, anchorCap: 4 }),
+            2: Object.freeze({ primaryMult: 1.70, anchorPopMult: 1.15, slowPct: 0.30, anchorCap: 5 }),
+            3: Object.freeze({ primaryMult: 2.15, anchorPopMult: 1.30, slowPct: 0.36, anchorCap: 6 }),
+        }),
+        caps: Object.freeze({ primaryMult: 3.70, anchorPopMult: 2.25, slowPct: 0.42, anchorCap: 6 }),
+    }),
+    sword: Object.freeze({
+        formKey: 'sword',
+        name: '飞剑',
+        primaryMetricLabel: '剑痕/万剑齐射倍率',
+        ranks: Object.freeze({
+            1: Object.freeze({ primaryMult: 0.60, scarSlashMult: 0.60, swordWallMult: 0.00, burstMult: 0.00, sonSwordMult: 0.75 }),
+            2: Object.freeze({ primaryMult: 0.72, scarSlashMult: 0.72, swordWallMult: 0.45, burstMult: 0.00, sonSwordMult: 0.82 }),
+            3: Object.freeze({ primaryMult: 1.80, scarSlashMult: 0.85, swordWallMult: 0.58, burstMult: 1.80, sonSwordMult: 0.90 }),
+        }),
+        caps: Object.freeze({ primaryMult: 3.10, scarSlashMult: 1.48, swordWallMult: 1.00, burstMult: 3.10, sonSwordMult: 1.55 }),
+    }),
+    cluster: Object.freeze({
+        formKey: 'cluster',
+        name: '集束星雨',
+        primaryMetricLabel: '裂变/陨星雨倍率',
+        ranks: Object.freeze({
+            1: Object.freeze({ primaryMult: 0.55, shardDamageRatio: 0.55, homingMaxDeg: 0,  meteorStrikeMult: 0.00, scatterBonusCap: 0.45, shardCount: 2 }),
+            2: Object.freeze({ primaryMult: 0.62, shardDamageRatio: 0.62, homingMaxDeg: 12, meteorStrikeMult: 0.00, scatterBonusCap: 0.50, shardCount: 2 }),
+            3: Object.freeze({ primaryMult: 0.65, shardDamageRatio: 0.70, homingMaxDeg: 12, meteorStrikeMult: 0.65, scatterBonusCap: 0.55, shardCount: 2 }),
+        }),
+        caps: Object.freeze({ primaryMult: 1.20, shardDamageRatio: 1.20, homingMaxDeg: 12, meteorStrikeMult: 1.12, scatterBonusCap: 0.75, shardCount: 2 }),
+    }),
+    solar: Object.freeze({
+        formKey: 'solar',
+        name: '熔核',
+        primaryMetricLabel: '焦土/过热火环倍率',
+        ranks: Object.freeze({
+            1: Object.freeze({ primaryMult: 0.55, scorchDotMult: 0.55, crossBlastMult: 0.00, heatwaveMult: 0.00, shieldStrip: 0 }),
+            2: Object.freeze({ primaryMult: 1.10, scorchDotMult: 0.68, crossBlastMult: 1.10, heatwaveMult: 0.00, shieldStrip: 0 }),
+            3: Object.freeze({ primaryMult: 1.30, scorchDotMult: 0.82, crossBlastMult: 1.30, heatwaveMult: 0.45, shieldStrip: 1 }),
+        }),
+        caps: Object.freeze({ primaryMult: 2.25, scorchDotMult: 1.42, crossBlastMult: 2.25, heatwaveMult: 0.78, shieldStrip: 1 }),
+    }),
+    permafrost: Object.freeze({
+        formKey: 'permafrost',
+        name: '冰棺',
+        primaryMetricLabel: '霜寒溅射/极寒碎冰',
+        ranks: Object.freeze({
+            1: Object.freeze({ primaryMult: 0.35, chillSplashMult: 0.35, executeHpPct: 0.00, bossShatterMaxHpPct: 0.00, icePillarTurns: 0 }),
+            2: Object.freeze({ primaryMult: 0.45, chillSplashMult: 0.45, executeHpPct: 0.00, bossShatterMaxHpPct: 0.00, icePillarTurns: 1 }),
+            3: Object.freeze({ primaryMult: 0.55, chillSplashMult: 0.55, executeHpPct: 0.15, bossShatterMaxHpPct: 0.05, icePillarTurns: 1 }),
+        }),
+        caps: Object.freeze({ primaryMult: 0.95, chillSplashMult: 0.95, executeHpPct: 0.15, bossShatterMaxHpPct: 0.065, icePillarTurns: 1 }),
+    }),
+    tesla: Object.freeze({
+        formKey: 'tesla',
+        name: '磁暴',
+        primaryMetricLabel: '导弧/高压电网倍率',
+        ranks: Object.freeze({
+            1: Object.freeze({ primaryMult: 0.65, rodArcMult: 0.65, fenceTickMult: 0.00, maxRods: 1, maxArcsPerShot: 3, shieldStrip: 0 }),
+            2: Object.freeze({ primaryMult: 0.78, rodArcMult: 0.78, fenceTickMult: 0.60, maxRods: 2, maxArcsPerShot: 3, shieldStrip: 0 }),
+            3: Object.freeze({ primaryMult: 0.92, rodArcMult: 0.92, fenceTickMult: 0.75, maxRods: 3, maxArcsPerShot: 3, shieldStrip: 1 }),
+        }),
+        caps: Object.freeze({ primaryMult: 1.60, rodArcMult: 1.60, fenceTickMult: 1.30, maxRods: 3, maxArcsPerShot: 3, shieldStrip: 1 }),
+    }),
+    plague: Object.freeze({
+        formKey: 'plague',
+        name: '瘟疫',
+        primaryMetricLabel: '行动毒跳/毒囊引爆',
+        ranks: Object.freeze({
+            1: Object.freeze({ primaryMult: 0.50, contagionRatio: 1.00, actionTickMult: 0.00, cystBurstPerStack: 0.00, shieldStrip: 0 }),
+            2: Object.freeze({ primaryMult: 1.00, contagionRatio: 1.00, actionTickMult: 1.00, cystBurstPerStack: 0.00, shieldStrip: 1 }),
+            3: Object.freeze({ primaryMult: 1.45, contagionRatio: 1.00, actionTickMult: 1.18, cystBurstPerStack: 1.45, shieldStrip: 1 }),
+        }),
+        caps: Object.freeze({ primaryMult: 2.50, contagionRatio: 1.00, actionTickMult: 2.05, cystBurstPerStack: 2.50, shieldStrip: 1 }),
+    }),
+    prism: Object.freeze({
+        formKey: 'prism',
+        name: '棱镜反应核',
+        primaryMetricLabel: '强制反应/全谱折射',
+        ranks: Object.freeze({
+            1: Object.freeze({ primaryMult: 0.75, reactionMult: 0.75, reactionCapMult: 1.80, refractMult: 0.00, maxRefractTargets: 0, bossVulnBonus: 0 }),
+            2: Object.freeze({ primaryMult: 0.90, reactionMult: 0.90, reactionCapMult: 2.00, refractMult: 0.00, maxRefractTargets: 0, bossVulnBonus: 1 }),
+            3: Object.freeze({ primaryMult: 1.05, reactionMult: 1.05, reactionCapMult: 2.20, refractMult: 0.65, maxRefractTargets: 2, bossVulnBonus: 1 }),
+        }),
+        caps: Object.freeze({ primaryMult: 1.82, reactionMult: 1.82, reactionCapMult: 3.80, refractMult: 1.12, maxRefractTargets: 2, bossVulnBonus: 1 }),
+    }),
+});
+
+/**
+ * [Ver 15.1] 统一解析精炼关卡深度（支持直接传数值或 { depth, round, chapter, game }，默认 1）
+ */
+export function normalizeRefinementDepth(depthOrOpts = 1) {
+    if (typeof depthOrOpts === 'number') {
+        return Number.isFinite(depthOrOpts) && depthOrOpts > 1 ? Math.floor(depthOrOpts) : 1;
+    }
+    if (depthOrOpts && typeof depthOrOpts === 'object') {
+        if (depthOrOpts.depth !== undefined && depthOrOpts.depth !== null) {
+            const d = Number(depthOrOpts.depth);
+            if (Number.isFinite(d)) return d > 1 ? Math.floor(d) : 1;
+        }
+        if (depthOrOpts.round !== undefined && depthOrOpts.round !== null) {
+            const r = Number(depthOrOpts.round);
+            if (Number.isFinite(r)) return r > 1 ? Math.floor(r) : 1;
+        }
+        if (depthOrOpts.chapter !== undefined && depthOrOpts.chapter !== null) {
+            const ch = Number(depthOrOpts.chapter);
+            if (Number.isFinite(ch)) {
+                return 1 + Math.max(0, Math.floor(ch) - 1) * REFINEMENT_SCALING_CURVE.chapterDepthStep;
+            }
+        }
+        if (depthOrOpts.game && Number.isFinite(Number(depthOrOpts.game.round))) {
+            const gr = Number(depthOrOpts.game.round);
+            return gr > 1 ? Math.floor(gr) : 1;
+        }
+    }
+    return 1;
+}
+
+/**
+ * [Ver 15.1] 计算关卡深度对应的精炼收敛档位 effTier ∈ [0, 12]（严格凹形递增，100 关起收敛封顶）
+ */
+export function getRefinementEffectiveTier(depthOrOpts = 1) {
+    const cfg = REFINEMENT_SCALING_CURVE;
+    if (depthOrOpts && typeof depthOrOpts === 'object' && depthOrOpts.tier !== undefined && depthOrOpts.tier !== null) {
+        const rawTier = Number(depthOrOpts.tier);
+        return Number.isFinite(rawTier) ? round4(clamp(rawTier, 0, cfg.maxTier)) : 0;
+    }
+    const d = normalizeRefinementDepth(depthOrOpts);
+    if (d <= 1) return 0;
+    if (d >= cfg.referenceMaxDepth) return cfg.maxTier;
+    const u = clamp((d - 1) / (cfg.referenceMaxDepth - 1), 0, 1);
+    const k = cfg.logCurvature;
+    return round4(clamp(cfg.maxTier * (Math.log1p(k * u) / Math.log1p(k)), 0, cfg.maxTier));
+}
+
+/**
+ * [Ver 15.1] 获取指定关卡深度下的精炼全局收敛缩放参数（纯函数）
+ */
+export function getRefinementDepthScaling(depthOrOpts = 1) {
+    const cfg = REFINEMENT_SCALING_CURVE;
+    const depth = normalizeRefinementDepth(depthOrOpts);
+    const effectiveTier = getRefinementEffectiveTier(depthOrOpts);
+    const potencyMult = round4(Math.min(cfg.maxPotencyMult, 1 + cfg.potencyPerTier * effectiveTier));
+    const baseDamageCap = Math.min(
+        cfg.maxBaseDamageCap,
+        Math.round(cfg.baseDamageCapStart * (1 + cfg.baseDamageCapPerTier * effectiveTier))
+    );
+    const reqMult = round4(1 + cfg.reqPerTier * effectiveTier);
+    const costMult = round4(1 + cfg.costPerTier * effectiveTier);
+    return {
+        depth,
+        effectiveTier,
+        maxTier: cfg.maxTier,
+        potencyMult,
+        baseDamageCap,
+        reqMult,
+        costMult,
+    };
+}
+
+/**
+ * [Ver 15.1] 计算指定超凡形态与阶位在关卡深度 depth 下的动态淬火门槛与扣层（纯函数）
+ * - depth = 1 时 100% 等价于 Ver 13.1 静态表；depth > 1 随收敛档位温和上浮且严守 floor 保底。
+ */
+export function getRefinementScaledTier(formKey, rank = 1, depthOrOpts = 1) {
+    const key = normalizeRefineFormKey(formKey);
+    const def = REFINEMENT_RECIPES[key];
+    const r = clamp(Math.floor(Number(rank) || 1), 1, MAX_REFINE_RANK);
+    const baseTier = def?.tiers?.[r];
+    if (!baseTier) return null;
+
+    const scaling = getRefinementDepthScaling(depthOrOpts);
+    if (scaling.effectiveTier <= 0) {
+        return {
+            ...baseTier,
+            depth: 1,
+            effectiveTier: 0,
+            reqMult: 1,
+            costMult: 1,
+        };
+    }
+
+    const minReq = Math.max(baseTier.minReq, Math.round(baseTier.minReq * scaling.reqMult));
+    const fullReq = Math.max(minReq + 2, Math.round(baseTier.fullReq * scaling.reqMult));
+    const maxSafeCost = Math.max(1, minReq - baseTier.floor);
+    const cost = clamp(Math.round(baseTier.cost * scaling.costMult), baseTier.cost, maxSafeCost);
+    const step = round4((1.0 - REFINE_BASE_CHANCE) / Math.max(1, fullReq - minReq));
+    return {
+        ...baseTier,
+        minReq,
+        fullReq,
+        cost,
+        step,
+        depth: scaling.depth,
+        effectiveTier: scaling.effectiveTier,
+        reqMult: scaling.reqMult,
+        costMult: scaling.costMult,
+    };
+}
+
+/**
+ * [Ver 15.1] 计算单个超凡形态在指定阶位（Ⅰ/Ⅱ/Ⅲ）与关卡深度（1..100+）下的收敛战斗收益档案（纯函数）
+ * 严格避免线性爆炸：所有倍率与功能上限均受硬顶保护，并保留 P0 四大不变量。
+ */
+export function getRefinementEffectProfile(formKey, rank = 1, depthOrOpts = 1) {
+    const key = normalizeRefineFormKey(formKey);
+    const spec = REFINEMENT_EFFECT_SPECS[key];
+    if (!spec) return null;
+
+    const r = clamp(Math.floor(Number(rank) || 1), 1, MAX_REFINE_RANK);
+    const base = spec.ranks[r];
+    const caps = spec.caps;
+    const scaling = getRefinementDepthScaling(depthOrOpts);
+    const { depth, effectiveTier, potencyMult, baseDamageCap } = scaling;
+
+    const scaleMult = (val, cap) => (val > 0 ? round4(Math.min(cap, val * potencyMult)) : 0);
+    const metrics = {};
+
+    for (const [mKey, mVal] of Object.entries(base)) {
+        const cap = caps[mKey] ?? mVal;
+        if (mKey === 'slowPct') {
+            metrics[mKey] = mVal > 0 ? round4(Math.min(cap, mVal + 0.005 * effectiveTier)) : 0;
+        } else if (mKey === 'bossShatterMaxHpPct') {
+            metrics[mKey] = mVal > 0 ? round4(Math.min(cap, mVal + 0.00125 * effectiveTier)) : 0;
+        } else if (mKey === 'scatterBonusCap') {
+            metrics[mKey] = mVal > 0 ? round4(Math.min(cap, mVal + 0.016 * effectiveTier)) : 0;
+        } else if (
+            mKey === 'anchorCap'
+            || mKey === 'homingMaxDeg'
+            || mKey === 'shardCount'
+            || mKey === 'shieldStrip'
+            || mKey === 'executeHpPct'
+            || mKey === 'icePillarTurns'
+            || mKey === 'maxRods'
+            || mKey === 'maxArcsPerShot'
+            || mKey === 'contagionRatio'
+            || mKey === 'maxRefractTargets'
+            || mKey === 'bossVulnBonus'
+        ) {
+            metrics[mKey] = Math.min(cap, mVal);
+        } else {
+            metrics[mKey] = scaleMult(mVal, cap);
+        }
+    }
+
+    const primaryMult = metrics.primaryMult;
+    const maxPrimaryMultCap = caps.primaryMult;
+    const scaledProcDamageCap = Math.round(baseDamageCap * primaryMult * 10) / 10;
+    const maxProcDamageCeiling = Math.round(REFINEMENT_SCALING_CURVE.maxBaseDamageCap * maxPrimaryMultCap * 10) / 10;
+
+    return {
+        formKey: key,
+        name: spec.name,
+        primaryMetricLabel: spec.primaryMetricLabel,
+        rank: r,
+        roman: ROMAN_RANKS[r] || 'Ⅰ',
+        depth,
+        effectiveTier,
+        potencyMult,
+        baseDamageCap,
+        primaryMult,
+        maxPrimaryMultCap,
+        scaledProcDamageCap,
+        maxProcDamageCeiling,
+        metrics,
+        invariants: Object.freeze({
+            locksMulticast: false,
+            replaceInheritRule: 'Ⅲ→Ⅱ / Ⅱ→Ⅱ / Ⅰ→Ⅰ (pity ×0.5)',
+            slowMotionBypass: true,
+            r3FirstRefineTicketFreeRank1: true,
+        }),
+    };
+}
+
+/**
+ * [Ver 15.1] 批量导出全部 8 大超凡形态在指定阶位与关卡深度下的收敛收益表
+ */
+export function getAllRefinementEffectProfiles(rank = 1, depthOrOpts = 1) {
+    return REFINEMENT_RECIPE_LIST.map(def => getRefinementEffectProfile(def.formKey, rank, depthOrOpts));
+}
+
 export function normalizeRefineFormKey(formKey) {
     if (typeof formKey !== 'string') return '';
     const trimmed = formKey.trim();
@@ -653,6 +961,14 @@ function resolveTicketFlag(opts = {}, nextRank = 1) {
     return !!opts.game?.firstRefineTicket;
 }
 
+function resolveTierForOpts(def, nextRank, opts = {}) {
+    if (!def?.tiers?.[nextRank]) return null;
+    if (opts && (opts.depth !== undefined || opts.scaleByDepth === true)) {
+        return getRefinementScaledTier(def.formKey, nextRank, opts);
+    }
+    return def.tiers[nextRank];
+}
+
 // ============================================================================
 // 概率计算 / 状态评估 / 实时预览
 // ============================================================================
@@ -661,6 +977,7 @@ function resolveTicketFlag(opts = {}, nextRank = 1) {
  * 权威概率淬火公式：
  *   chance = clamp(0.10 + (layers - minReq) * step + pityBonus + ticketBonus, 0.10, 1.00)
  *   （当 layers >= fullReq 时保底 1.00；R3 首炼券在 Ⅰ 阶直接置 1.00 且 0 消耗；不满足门槛返回 0）
+ *   [Ver 15.1] 显式传 `opts.depth` 或 `opts.scaleByDepth: true` 时启用深度收敛门槛；省略时 100% 保持基线行为。
  */
 export function calcRefinementChance(recipe, formKey, opts = {}) {
     const key = normalizeRefineFormKey(formKey);
@@ -670,7 +987,7 @@ export function calcRefinementChance(recipe, formKey, opts = {}) {
     const currentRank = getRefineRank(recipe, key);
     if (currentRank >= MAX_REFINE_RANK) return 0;
     const nextRank = currentRank + 1;
-    const tier = def.tiers[nextRank];
+    const tier = resolveTierForOpts(def, nextRank, opts);
     if (!tier) return 0;
 
     const { layers, distinctElements } = inspectSourceLayers(recipe, def);
@@ -722,7 +1039,9 @@ export function evaluateRefinementStatus(recipe, formKey, opts = {}) {
     const pityBonus = getRefinePity(recipe, key);
     const maxed = currentRank >= MAX_REFINE_RANK;
     const nextRank = maxed ? MAX_REFINE_RANK : currentRank + 1;
-    const tier = def.tiers[nextRank];
+    const tier = resolveTierForOpts(def, nextRank, opts);
+    const effectDepth = normalizeRefinementDepth(opts);
+    const effectProfile = getRefinementEffectProfile(key, nextRank, effectDepth);
     const { layers, distinctElements } = inspectSourceLayers(recipe, def);
 
     if (!isRefinableBulletObject(recipe)) {
@@ -746,6 +1065,8 @@ export function evaluateRefinementStatus(recipe, formKey, opts = {}) {
             baseChance: 0,
             pityBonus,
             ticketApplied: false,
+            depth: effectDepth,
+            effectProfile,
             progressRatio: 0,
             progressText: '临时弹不可精炼',
             reason: '临时或无效弹药不可精炼',
@@ -778,6 +1099,8 @@ export function evaluateRefinementStatus(recipe, formKey, opts = {}) {
             baseChance: 0,
             pityBonus: 0,
             ticketApplied: false,
+            depth: effectDepth,
+            effectProfile,
             progressRatio: 1,
             progressText: `${def.shortName}Ⅲ 满阶`,
             reason: `${def.name}已达最高 Ⅲ 阶超凡形态`,
@@ -840,6 +1163,8 @@ export function evaluateRefinementStatus(recipe, formKey, opts = {}) {
         ticketApplied,
         refinedThisRound,
         runRefineCount,
+        depth: effectDepth,
+        effectProfile,
         progressRatio,
         progressText,
         reason,
@@ -913,6 +1238,8 @@ export function previewRefinement(recipe, formKey, opts = {}) {
         ticketApplied: status.ticketApplied,
         cost: status.cost,
         floor: tier.floor,
+        depth: status.depth,
+        effectProfile: status.effectProfile,
         before,
         after,
         product: after,

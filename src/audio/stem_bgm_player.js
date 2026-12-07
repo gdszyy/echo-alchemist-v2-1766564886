@@ -1,18 +1,18 @@
 /**
- * src/audio/stem_bgm_player.js — Ver 13.7 方案 C 暗黑炼金分轨 BGM 播放器 & 混合音乐总控
+ * src/audio/stem_bgm_player.js — Ver 13.7 / Ver 15.1 方案 C 暗黑炼金分轨 BGM 播放器 & 混合音乐总控
  *
  * 架构设计：
  * 1. StemBgmPlayer（Web Audio 预渲染循环分轨引擎）：
  *    - 接入 SoundManager.bgmGain，内置石室胶水链：28Hz Sub-HPF → 160Hz 暖胸腔 EQ → 动态威胁 LPF + 石室 IR 混响发送；
  *    - 支持 4 大场景循环分轨（sanctuary / combat / boss_calm / boss_rage）与单 Boss 专属主题覆盖；
- *    - 切换场景采用等功率余弦/正弦平滑淡入淡出（Equal-Power Crossfade），零咔哒爆音；
+ *    - [Ver 15.1] 切换场景与 stems↔synth 切换全部升级为真等功率正弦/余弦交叉淡化（Equal-Power Crossfade，≥1.2s），
+ *      中点恒功率 sin²(π/4)+cos²(π/4)=1.000，零音量凹陷、零咔哒爆音；
+ *    - [Ver 15.1] AudioContext suspended 安全空转与异步恢复自拉起，切换/淡出后通过 onended + 兜底回收彻底 disconnect 防泄漏；
  *    - 严格遵守「零 404」原则：仅预加载 manifest.json 中 url 非空的真实分轨。
  * 2. HybridMusicController（统一门面，100% 兼容 MusicEngine 接口）：
- *    - 包装底层 Ver 13.5 暗黑炼金合成引擎 MusicEngine + StemBgmPlayer；
- *    - 支持单轨级无缝降级：例如仅装入 sanctuary 分轨时，圣所自动切 AI 实录分轨（同时将合成乐床静音省 CPU），
- *      进入战斗瞬间自动平滑唤醒 Ver 13.5 合成引擎接管战斗配乐；
- *    - 过渡特效（riser / downlifter / impact）始终走 MusicEngine 独立 fxBus，即使正在播 AI 分轨也能叠加震撼转场！
- *    - 支持在暂停设置面板一键切换「混合（方案 C）」与「纯合成」做实时 A/B 试听对比。
+ *    - 包装底层暗黑炼金合成引擎 MusicEngine + StemBgmPlayer；
+ *    - 支持单轨级无缝降级与实时 A/B 试听对比（hybrid ↔ synth 等功率交叉淡化 1.4s）；
+ *    - 过渡特效（riser / downlifter / impact）始终走 MusicEngine 独立 fxBus，AI 分轨激活时仍可叠加转场。
  */
 
 import {
@@ -22,15 +22,67 @@ import {
     normalizeAudioPackManifest,
 } from './audio_pack_manifest.js';
 
+export const MIN_CROSSFADE_SEC = 1.2;
+
 const DEFAULT_CROSSFADE_BY_SCENE = {
     sanctuary: 1.5,
-    combat: 1.25,
-    boss_calm: 0.9,
-    boss_rage: 0.65,
+    combat: 1.35,
+    boss_calm: 1.25,
+    boss_rage: 1.2,
 };
+
+const EQUAL_POWER_CURVE_STEPS = 32;
 
 function clamp(v, lo, hi) {
     return Math.max(lo, Math.min(hi, v));
+}
+
+/**
+ * 构建等功率淡入/淡出曲线：
+ * - 淡入（toVal >= fromVal）：sin(u * π/2)
+ * - 淡出（toVal <  fromVal）：cos(u * π/2)
+ * 任意时刻 u ∈ [0, 1]，成对淡入/淡出满足 sin²(θ) + cos²(θ) = 1.000（0 dB 恒功率过渡）
+ */
+export function buildEqualPowerCurve(fromVal, toVal, steps = EQUAL_POWER_CURVE_STEPS) {
+    const n = Math.max(4, Math.floor(steps) || EQUAL_POWER_CURVE_STEPS);
+    const curve = new Float32Array(n);
+    const start = Math.max(0.0001, Number(fromVal) || 0.0001);
+    const end = Math.max(0.0001, Number(toVal) || 0.0001);
+    const rising = end >= start;
+    for (let i = 0; i < n; i++) {
+        const u = i / (n - 1);
+        const w = rising ? Math.sin(u * Math.PI * 0.5) : (1 - Math.cos(u * Math.PI * 0.5));
+        curve[i] = Math.max(0.0001, start + (end - start) * w);
+    }
+    curve[0] = start;
+    curve[n - 1] = end;
+    return curve;
+}
+
+function scheduleEqualPowerGain(param, fromVal, toVal, startTime, durationSec) {
+    const dur = Math.max(0.05, Number(durationSec) || MIN_CROSSFADE_SEC);
+    const curve = buildEqualPowerCurve(fromVal, toVal, EQUAL_POWER_CURVE_STEPS);
+    try {
+        if (typeof param.cancelScheduledValues === 'function') {
+            param.cancelScheduledValues(startTime);
+        }
+        if (typeof param.setValueCurveAtTime === 'function') {
+            param.setValueAtTime(curve[0], startTime);
+            param.setValueCurveAtTime(curve, startTime, dur);
+            return curve;
+        }
+        param.setValueAtTime(curve[0], startTime);
+        const segs = Math.min(16, curve.length - 1);
+        for (let i = 1; i <= segs; i++) {
+            const idx = Math.round((i / segs) * (curve.length - 1));
+            param.linearRampToValueAtTime(curve[idx], startTime + (i / segs) * dur);
+        }
+    } catch {
+        try {
+            param.setTargetAtTime(curve[curve.length - 1], startTime, dur * 0.35);
+        } catch { /* ignore */ }
+    }
+    return curve;
 }
 
 export class StemBgmPlayer {
@@ -73,12 +125,14 @@ export class StemBgmPlayer {
         this.duckGain.connect(this.stemMasterGain);
         this.stemMasterGain.connect(this.out);
 
-        // 轻度石室穹顶湿声胶水（11% 发送量，统一空间尾韵）
+        // 轻度石室穹顶湿声胶水（11% 发送量，仅作用于 BGM 分轨，不与 SFX 共享）
         this.reverbSend = this.ctx.createGain();
         this.reverbSend.gain.value = 0.11;
-        this.reverbNode = typeof soundManager._createReverbNode === 'function'
-            ? soundManager._createReverbNode(0.85, 1.85)
-            : null;
+        this.reverbNode = typeof soundManager._createCathedralReverbNode === 'function'
+            ? soundManager._createCathedralReverbNode(1.85, 1.75)
+            : (typeof soundManager._createReverbNode === 'function'
+                ? soundManager._createReverbNode(0.85, 1.85)
+                : null);
         if (this.reverbNode) {
             this.sceneFilter.connect(this.reverbSend);
             this.reverbSend.connect(this.reverbNode);
@@ -98,6 +152,11 @@ export class StemBgmPlayer {
         this._threat = 0;
         this._ducked = false;
         this._onStemReadyCallback = null;
+        this._lastCrossfadeSec = MIN_CROSSFADE_SEC;
+        this._lastFadeInCurve = null;
+        this._lastFadeOutCurve = null;
+        this._disconnectedVoiceCount = 0;
+        this._pendingResumeActivate = null;
     }
 
     /**
@@ -185,13 +244,16 @@ export class StemBgmPlayer {
 
     /**
      * 尝试激活指定场景分轨：
-     * - 若该场景已解码就绪：平滑交叉淡入淡出并返回 true；
-     * - 若该场景已配置但仍在解码：触发解码并返回 false（调用方先由合成引擎护航，解码完后自动回调升级）；
-     * - 若该场景未配置分轨：平滑淡出旧分轨并返回 false。
+     * - 采用真等功率正弦/余弦交叉淡化（≥1.2s），彻底消除中点 -3dB 断崖；
+     * - 若 AudioContext 处于 suspended，尝试 resume 并安全空转（不创建泄漏节点），解锁后自动续播。
      */
     activateScene(sceneKey, { bossId = null, crossfadeSec = null } = {}) {
         const key = DARK_ALCHEMY_STEM_SLOTS[sceneKey] ? sceneKey : 'sanctuary';
-        const fade = Math.max(0.08, Number(crossfadeSec) || DEFAULT_CROSSFADE_BY_SCENE[key] || 1.2);
+        const requested = Number(crossfadeSec);
+        const fade = Math.max(
+            MIN_CROSSFADE_SEC,
+            Number.isFinite(requested) && requested > 0 ? requested : (DEFAULT_CROSSFADE_BY_SCENE[key] || 1.35)
+        );
         this._desiredScene = key;
         this._desiredBossId = bossId || null;
 
@@ -201,12 +263,12 @@ export class StemBgmPlayer {
             return false;
         }
 
-        // 如果已在播放同一条分轨，只需保持并更新增益
+        // 如果已在播放同一条分轨，只需保持并平滑更新增益
         if (this.activeVoice && this.activeVoice.url === entry.url) {
             const now = this.ctx.currentTime;
             this.activeVoice.sceneKey = key;
             this.activeVoice.targetGain = entry.gain;
-            this.activeVoice.gainNode.gain.setTargetAtTime(entry.gain, now, Math.max(0.08, fade * 0.25));
+            this.activeVoice.gainNode.gain.setTargetAtTime(entry.gain, now, Math.max(0.25, fade * 0.35));
             return true;
         }
 
@@ -217,15 +279,32 @@ export class StemBgmPlayer {
             return false;
         }
 
-        if (this.ctx.state === 'suspended' && typeof this.ctx.resume === 'function') {
-            this.ctx.resume().catch(() => {});
+        if (this.ctx.state === 'suspended') {
+            this._pendingResumeActivate = { sceneKey: key, bossId, crossfadeSec: fade };
+            if (typeof this.ctx.resume === 'function') {
+                try {
+                    const p = this.ctx.resume();
+                    if (p && typeof p.then === 'function') {
+                        p.then(() => {
+                            const pending = this._pendingResumeActivate;
+                            this._pendingResumeActivate = null;
+                            if (pending && this.ctx.state === 'running' && typeof this._onStemReadyCallback === 'function') {
+                                this._onStemReadyCallback(entry.url, buffer);
+                            }
+                        }).catch(() => {});
+                    }
+                } catch { /* ignore */ }
+            }
+            if (this.ctx.state === 'suspended') {
+                return false;
+            }
         }
 
         const now = this.ctx.currentTime;
-        // 淡出旧分轨（等功率平滑退出）
+        // 淡出旧分轨（真等功率余弦曲线退出）
         this.fadeOutActive(fade);
 
-        // 启动新循环分轨
+        // 启动新循环分轨（真等功率正弦曲线淡入）
         try {
             const source = this.ctx.createBufferSource();
             const gainNode = this.ctx.createGain();
@@ -236,8 +315,8 @@ export class StemBgmPlayer {
                 source.loopEnd = Math.min(entry.loopEnd, buffer.duration || entry.loopEnd);
             }
 
-            gainNode.gain.setValueAtTime(0.0001, now);
-            gainNode.gain.linearRampToValueAtTime(entry.gain, now + fade);
+            this._lastCrossfadeSec = fade;
+            this._lastFadeInCurve = scheduleEqualPowerGain(gainNode.gain, 0.0001, entry.gain, now, fade);
 
             source.connect(gainNode);
             gainNode.connect(this.subHpf);
@@ -257,33 +336,51 @@ export class StemBgmPlayer {
         }
     }
 
-    fadeOutActive(fadeSec = 0.6) {
+    fadeOutActive(fadeSec = MIN_CROSSFADE_SEC, { allowShortStop = false } = {}) {
         if (!this.activeVoice) return;
         const voice = this.activeVoice;
         this.activeVoice = null;
         this.fadingVoices.add(voice);
 
         const now = this.ctx.currentTime;
-        const safeFade = Math.max(0.05, Number(fadeSec) || 0.6);
-        try {
-            if (typeof voice.gainNode.gain.cancelScheduledValues === 'function') {
-                voice.gainNode.gain.cancelScheduledValues(now);
+        const rawFade = Number(fadeSec);
+        const minFade = allowShortStop ? 0.05 : MIN_CROSSFADE_SEC;
+        const safeFade = Math.max(minFade, Number.isFinite(rawFade) && rawFade > 0 ? rawFade : MIN_CROSSFADE_SEC);
+
+        let cleaned = false;
+        let cleanupTimer = null;
+        const cleanup = () => {
+            if (cleaned) return;
+            cleaned = true;
+            if (cleanupTimer) {
+                clearTimeout(cleanupTimer);
+                cleanupTimer = null;
             }
-            const cur = Math.max(0.0001, voice.gainNode.gain.value || voice.targetGain || 0.5);
-            voice.gainNode.gain.setValueAtTime(cur, now);
-            voice.gainNode.gain.linearRampToValueAtTime(0.0001, now + safeFade);
+            try { voice.source.disconnect(); } catch { /* ignore */ }
+            try { voice.gainNode.disconnect(); } catch { /* ignore */ }
+            this._disconnectedVoiceCount++;
+            this.fadingVoices.delete(voice);
+        };
+
+        try {
+            const cur = Math.max(0.0001, Number(voice.gainNode.gain.value) || voice.targetGain || 0.5);
+            this._lastCrossfadeSec = safeFade;
+            this._lastFadeOutCurve = scheduleEqualPowerGain(voice.gainNode.gain, cur, 0.0001, now, safeFade);
+            voice.source.onended = cleanup;
             voice.source.stop(now + safeFade + 0.04);
-        } catch { /* ignore */ }
+        } catch {
+            cleanup();
+            return;
+        }
 
         const cleanupMs = Math.ceil((safeFade + 0.12) * 1000);
-        setTimeout(() => {
-            try { voice.source.disconnect(); voice.gainNode.disconnect(); } catch { /* ignore */ }
-            this.fadingVoices.delete(voice);
-        }, cleanupMs);
+        cleanupTimer = setTimeout(cleanup, cleanupMs);
+        if (cleanupTimer && typeof cleanupTimer.unref === 'function') cleanupTimer.unref();
     }
 
     stop(fadeSec = 0.35) {
-        this.fadeOutActive(fadeSec);
+        this._pendingResumeActivate = null;
+        this.fadeOutActive(fadeSec, { allowShortStop: true });
     }
 
     setVolume(v) {
@@ -333,6 +430,8 @@ export class StemBgmPlayer {
             loadedStems,
             bossThemesConfigured,
             bossThemesLoaded,
+            lastCrossfadeSec: this._lastCrossfadeSec,
+            disconnectedVoiceCount: this._disconnectedVoiceCount,
         };
     }
 }
@@ -360,11 +459,13 @@ export class HybridMusicController {
         this._bossRage = false;
         this._bossId = null;
         this._synthSuspendTimer = null;
+        this._lastCrossfadeSec = MIN_CROSSFADE_SEC;
+        this._lastCrossfadeCurveType = 'equal-power';
 
         // 当某个分轨在后台异步解码完成后，如果刚好处于对应场景且开启混合模式，自动平滑升级到分轨
         this.stems._onStemReadyCallback = () => {
             if (this.playing && this.mode === 'hybrid') {
-                this._reconcilePlayback(1.4);
+                this._reconcilePlayback(1.45);
             }
         };
     }
@@ -380,7 +481,7 @@ export class HybridMusicController {
     async loadManifest(manifest) {
         await this.stems.loadManifest(manifest);
         if (this.playing) {
-            this._reconcilePlayback(1.2);
+            this._reconcilePlayback(1.35);
         }
         return this.getStatus();
     }
@@ -393,14 +494,20 @@ export class HybridMusicController {
     }
 
     /**
-     * 协调 AI 分轨与 Ver 13.5 合成乐床的平滑切换：
-     * - 混合模式且对应分轨就绪 → AI 分轨淡入，合成乐床淡出并暂停步进器（fxBus 仍保持激活供 riser/impact 叠加）
-     * - 否则（纯合成模式或该分轨缺失） → AI 分轨淡出，合成乐床无缝淡入接管
+     * 协调 AI 分轨与合成乐床的真等功率交叉淡化（≥1.2s）：
+     * - 混合模式且对应分轨就绪 → AI 分轨正弦淡入，合成乐床余弦淡出并在淡出后暂停步进器（fxBus 仍保持激活）
+     * - 否则（纯合成模式或该分轨缺失） → AI 分轨余弦淡出，合成乐床等长正弦淡入无缝接管
      */
     _reconcilePlayback(crossfadeSec = null) {
         if (!this.playing) return;
         const stemKey = this.getCanonicalStemKey();
-        const fade = Math.max(0.15, Number(crossfadeSec) || DEFAULT_CROSSFADE_BY_SCENE[stemKey] || 1.2);
+        const requested = Number(crossfadeSec);
+        const fade = Math.max(
+            MIN_CROSSFADE_SEC,
+            Number.isFinite(requested) && requested > 0 ? requested : (DEFAULT_CROSSFADE_BY_SCENE[stemKey] || 1.35)
+        );
+        this._lastCrossfadeSec = fade;
+        this._lastCrossfadeCurveType = 'equal-power';
 
         if (this.mode === 'hybrid') {
             const stemPlaying = this.stems.activateScene(stemKey, {
@@ -419,23 +526,26 @@ export class HybridMusicController {
                         this.synth.stop();
                     }
                 }, Math.ceil((fade + 0.15) * 1000));
+                if (this._synthSuspendTimer && typeof this._synthSuspendTimer.unref === 'function') {
+                    this._synthSuspendTimer.unref();
+                }
                 return;
             }
         } else {
             this.stems.fadeOutActive(fade);
         }
 
-        // 兜底/纯合成路径：唤醒 Ver 13.5 暗黑炼金合成乐床
+        // 兜底/纯合成路径：唤醒暗黑炼金合成乐床，等长等功率淡入（严禁截断至 0.85s）
         this._clearSuspendTimer();
         if (!this.synth.isPlaying()) {
             this.synth.start();
         }
         if (typeof this.synth.setBedGain === 'function') {
-            this.synth.setBedGain(1.0, Math.min(0.85, fade));
+            this.synth.setBedGain(1.0, fade);
         }
     }
 
-    // ── 方案 C 模式切换 ──
+    // ── 方案 C 模式切换（等功率交叉淡化 1.4s，丝滑无断崖）──
 
     setAudioMode(mode, { persist = true } = {}) {
         const next = mode === 'synth' ? 'synth' : 'hybrid';
@@ -445,7 +555,7 @@ export class HybridMusicController {
             this.sm.setAudioPackMode(next, { persist: false });
         }
         if (this.playing) {
-            this._reconcilePlayback(0.75);
+            this._reconcilePlayback(1.4);
         }
         return this.mode;
     }
@@ -463,7 +573,7 @@ export class HybridMusicController {
     start() {
         if (this.playing) return;
         this.playing = true;
-        this._reconcilePlayback(0.8);
+        this._reconcilePlayback(1.25);
     }
 
     stop() {
@@ -489,7 +599,7 @@ export class HybridMusicController {
             this.synth.setBossProfile(bossId);
         }
         if (this.playing && this.sceneMode === 'boss') {
-            this._reconcilePlayback(0.9);
+            this._reconcilePlayback(1.25);
         }
     }
 
@@ -499,7 +609,7 @@ export class HybridMusicController {
         if (typeof this.synth.clearBossProfile === 'function') {
             this.synth.clearBossProfile();
         }
-        if (this.playing) this._reconcilePlayback(1.0);
+        if (this.playing) this._reconcilePlayback(1.35);
     }
 
     setRage(on) {
@@ -508,7 +618,7 @@ export class HybridMusicController {
             this.synth.setRage(this._bossRage);
         }
         if (this.playing && this.sceneMode === 'boss') {
-            this._reconcilePlayback(0.65);
+            this._reconcilePlayback(1.2);
         }
     }
 
@@ -535,7 +645,7 @@ export class HybridMusicController {
 
     setVolume(v) {
         this.synth.setVolume(v);
-        this.stems.setVolume(clamp(Number(v) * 1.9, 0, 1.5));
+        this.stems.setVolume(clamp(Number(v) * 1.25, 0, 1.5));
     }
 
     getVolume() {
@@ -563,6 +673,8 @@ export class HybridMusicController {
             bossId: this._bossId,
             bossRage: this._bossRage,
             activeSource,
+            crossfadeSec: this._lastCrossfadeSec,
+            crossfadeCurve: this._lastCrossfadeCurveType,
             stems: stemStatus,
             sfx: this.sm && typeof this.sm.getAudioPackStatus === 'function'
                 ? this.sm.getAudioPackStatus().sfx

@@ -661,33 +661,43 @@ html.art-pixel.px-kit-ready button.vbc-info-btn:active {
     align-items: center;
     justify-content: center;
     padding: 14px;
+    overflow: hidden;
     box-sizing: border-box;
 }
 .vbc-anatomy-sheet {
     width: min(368px, 94vw);
-    max-height: 82vh;
-    overflow-y: auto;
+    max-height: min(90dvh, 580px);
+    overflow: hidden;
     background: #12161f;
-    border: 1px solid #6b5632;
-    border-radius: 12px;
-    padding: 14px;
+    border: 1.5px solid #7a5c2e;
+    border-radius: 10px;
+    padding: 12px 12px 11px;
     color: #f0f3f5;
-    box-shadow: inset 0 1px 0 rgba(232, 207, 142, 0.14), 0 20px 50px rgba(7, 6, 12, 0.78);
+    box-shadow: inset 0 1px 0 rgba(232, 207, 142, 0.16), 0 20px 50px rgba(7, 6, 12, 0.80);
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 8px;
+    box-sizing: border-box;
 }
 .vbc-anatomy-head {
+    flex: 0 0 auto;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
     border-bottom: 1px solid #2b3342;
-    padding-bottom: 10px;
+    padding-bottom: 8px;
 }
-.vbc-anatomy-title-wrap { display: flex; align-items: center; gap: 10px; }
-.vbc-anatomy-title { font-size: 16px; font-weight: 800; color: #f0f3f5; }
-.vbc-anatomy-sub { font-size: 11px; color: #a9b2bc; margin-top: 2px; }
+.vbc-anatomy-stars-box {
+    flex: 0 0 auto;
+}
+.vbc-anatomy-foot {
+    flex: 0 0 auto;
+}
+.vbc-anatomy-title-wrap { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.vbc-anatomy-title-col { min-width: 0; }
+.vbc-anatomy-title { font-size: 15px; font-weight: 800; color: #f0f3f5; line-height: 1.25; }
+.vbc-anatomy-sub { font-size: 11px; color: #cbd3dc; margin-top: 2px; }
 .vbc-anatomy-close {
     width: 34px;
     height: 34px;
@@ -699,7 +709,18 @@ html.art-pixel.px-kit-ready button.vbc-info-btn:active {
     font-size: 15px;
     cursor: pointer;
 }
-.vbc-anatomy-list { display: flex; flex-direction: column; gap: 7px; }
+.vbc-anatomy-list {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    padding-right: 1px;
+}
 .vbc-anatomy-row {
     display: flex;
     align-items: center;
@@ -747,6 +768,7 @@ html.art-pixel.px-kit-ready button.vbc-info-btn:active {
     align-items: center;
     justify-content: center;
     padding: 0;
+    overflow: hidden;
     box-sizing: border-box;
     font-family: 'Microsoft YaHei', system-ui, sans-serif;
     color: #f0f3f5;
@@ -1256,6 +1278,7 @@ html.art-pixel.px-kit-ready #plinko-fusion-overlay button.pf-src-tab.is-active:n
     display: flex;
     align-items: center;
     justify-content: center;
+    overflow: hidden;
     font-family: 'Microsoft YaHei', system-ui, sans-serif;
     color: #f0f3f5;
 }
@@ -1341,6 +1364,9 @@ html.art-pixel.px-kit-ready #ammo-vault-overlay button:not(.px-hotspot):not(.tab
     flex: 1 1 0;
     min-height: 0;
     overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
     display: flex;
     flex-direction: column;
     gap: 6px;
@@ -1407,6 +1433,7 @@ html.art-pixel.px-kit-ready #ammo-vault-overlay button:not(.px-hotspot):not(.tab
     display: flex;
     align-items: center;
     justify-content: center;
+    overflow: hidden;
     font-family: 'Microsoft YaHei', system-ui, sans-serif;
     color: #f8fafc;
     transition: transform 0.40s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.38s ease;
@@ -1526,6 +1553,7 @@ html.art-pixel.px-kit-ready #bullet-showcase-overlay button:not(.px-hotspot):not
     display: flex;
     align-items: center;
     justify-content: center;
+    overflow: hidden;
     font-family: 'Microsoft YaHei', system-ui, sans-serif;
     color: #f8fafc;
 }
@@ -1660,6 +1688,11 @@ html.art-pixel.px-kit-ready #bullet-showcase-overlay button.bs-go-btn:not(.px-ho
     }
     .pf-title { font-size: 13.5px; }
     .pf-subtitle { font-size: 9.5px; }
+    .pf-fever-meter { height: 20px; padding: 2px 5px; gap: 5px; }
+    .pf-fever-label { font-size: 9px; }
+    .pf-fever-readout { font-size: 9px; min-width: 36px; }
+    .pf-fever-track { height: 12px; }
+    .pf-fever-cursor-badge { font-size: 8px; padding: 0 4px; }
     .pf-mini-btn { min-height: 26px; padding: 0 8px; font-size: 10.5px; }
     .pf-socket { padding: 4px 6px; gap: 2px; }
     .pf-socket-body { gap: 5px; }
@@ -2026,24 +2059,35 @@ html.art-pixel.px-kit-ready #mobile-combat-dock button:not(.px-hotspot):not(.tab
     align-items: center;
     justify-content: center;
     padding: 12px;
+    overflow: hidden;
     box-sizing: border-box;
     font-family: var(--font-pixel, 'Fusion Pixel 12px Proportional SC', 'Microsoft YaHei', monospace);
 }
 .msg-sheet {
     width: min(376px, 94vw);
-    max-height: 84dvh;
+    max-height: 86dvh;
     overflow-y: auto;
+    overflow-x: hidden;
     overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
     background: #10131c;
     border: 2px solid #544326;
     border-radius: 0 !important;
-    padding: 10px;
+    padding: 0 10px 10px;
     color: #f0f3f5;
     box-shadow: inset 2px 2px 0 #293142, inset -2px -2px 0 #07060c, 0 0 0 2px #07060c, 0 6px 0 #07060c;
     display: flex;
     flex-direction: column;
     gap: 8px;
     box-sizing: border-box;
+}
+.msg-sheet > .alch-modal-header {
+    position: sticky;
+    top: 0;
+    z-index: 6;
+    flex: 0 0 auto;
+    background: #10131c;
+    padding-top: 10px;
 }
 .msg-card {
     padding: 0;
@@ -2133,7 +2177,7 @@ html.art-pixel.px-kit-ready #mobile-combat-dock button:not(.px-hotspot):not(.tab
 .pf-evo-card {
     width: 100%;
     max-height: 100%;
-    overflow-y: auto;
+    overflow: hidden;
     border-radius: 12px;
     border: 1.5px solid rgba(251, 191, 36, 0.65);
     background: linear-gradient(170deg, rgba(20, 29, 49, 0.98), rgba(9, 14, 28, 0.99));
@@ -2143,6 +2187,11 @@ html.art-pixel.px-kit-ready #mobile-combat-dock button:not(.px-hotspot):not(.tab
     flex-direction: column;
     gap: 7px;
     box-sizing: border-box;
+}
+.pf-evo-head,
+.pf-evo-morph-row,
+.pf-evo-bonus {
+    flex: 0 0 auto;
 }
 .pf-evo-head {
     text-align: center;
@@ -2204,6 +2253,11 @@ html.art-pixel.px-kit-ready #mobile-combat-dock button:not(.px-hotspot):not(.tab
     text-shadow: 0 0 10px rgba(251, 191, 36, 0.6);
 }
 .pf-evo-grid {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 5px;
@@ -2278,6 +2332,7 @@ html.art-pixel.px-kit-ready #mobile-combat-dock button:not(.px-hotspot):not(.tab
     display: flex;
     align-items: center;
     justify-content: center;
+    overflow: hidden;
     font-family: 'Microsoft YaHei', system-ui, sans-serif;
     color: #f8fafc;
 }
@@ -2341,6 +2396,9 @@ html.art-pixel.px-kit-ready #bullet-visual-demo-overlay button:not(.px-hotspot):
     flex: 1 1 0;
     min-height: 0;
     overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 7px;
@@ -2483,6 +2541,9 @@ html.art-pixel.px-kit-ready #bullet-visual-demo-overlay button:not(.px-hotspot):
     flex: 1 1 0;
     min-height: 0;
     overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
     padding-right: 2px;
 }
 .refine-card {
@@ -2545,6 +2606,9 @@ html.art-pixel.px-kit-ready #bullet-visual-demo-overlay button:not(.px-hotspot):
     flex: 1 1 0;
     min-height: 0;
     overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
     padding-right: 2px;
 }
 .rf-topbar {
@@ -3435,11 +3499,90 @@ html.art-pixel #normal-workshop-dispatch-overlay .nwd-choice-card:focus-visible 
     z-index: var(--z-toast, 7500) !important;
 }
 
-/* 真理之书目录列表 → 2 列像素插画卡片网格 */
+/* 真理之书目录列表 → 2 列像素插画卡片网格（唯一允许竖滚的内部条目容器） */
 #phase-truth-book #truth-entry-list {
     display: grid !important;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 6px;
+    flex: 1 1 0 !important;
+    min-height: 0 !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    overscroll-behavior: contain !important;
+    align-content: start !important;
+}
+#phase-truth-book .truth-book-header,
+#phase-truth-book .truth-detail-header {
+    background: #0c0e17 !important;
+    position: relative !important;
+    top: auto !important;
+    z-index: 5 !important;
+    flex: 0 0 auto !important;
+}
+#phase-truth-book #truth-category-tabs {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    gap: 6px !important;
+    padding-bottom: 2px !important;
+    max-height: 42px !important;
+    flex: 0 0 auto !important;
+    scrollbar-width: none !important;
+}
+#phase-truth-book #truth-category-tabs::-webkit-scrollbar {
+    display: none;
+}
+#phase-truth-book .truth-category-btn {
+    background: #181d25 !important;
+    color: #f0e8d4 !important;
+    border: 2px solid #4a576c !important;
+    min-height: 34px !important;
+    max-height: 38px !important;
+    padding: 4px 10px !important;
+    display: inline-flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    gap: 5px !important;
+    white-space: nowrap !important;
+    flex: 0 0 auto !important;
+    opacity: 1 !important;
+}
+#phase-truth-book .truth-category-btn.active {
+    background: #d4a644 !important;
+    color: #07060c !important;
+    border-color: #f4c856 !important;
+    opacity: 1 !important;
+}
+#phase-truth-book .truth-category-btn.active .truth-category-count {
+    color: #07060c !important;
+}
+#phase-truth-book #truth-mobile-back-btn {
+    background: #181d25 !important;
+    color: #f0e8d4 !important;
+    border: 2px solid #4a576c !important;
+    opacity: 1 !important;
+}
+@media (max-width: 899px) {
+    #phase-truth-book:not(.is-detail-open) .truth-sidebar {
+        display: flex !important;
+        flex: 1 1 0 !important;
+        max-height: none !important;
+        overflow: hidden !important;
+    }
+    #phase-truth-book:not(.is-detail-open) #truth-detail-panel {
+        display: none !important;
+    }
+    #phase-truth-book.is-detail-open .truth-sidebar {
+        display: none !important;
+    }
+    #phase-truth-book.is-detail-open #truth-detail-panel {
+        display: flex !important;
+        flex: 1 1 0 !important;
+        min-height: 0 !important;
+        height: 100% !important;
+        overflow: hidden !important;
+    }
 }
 #phase-truth-book .truth-visual-card {
     border-radius: 0 !important;
@@ -3640,11 +3783,11 @@ html.art-pixel #phase-truth-book .truth-search {
     padding: 0 7px !important;
 }
 
-/* 弹药解剖弹窗：2 列像素属性 ICON 插画 + 数量格（点选直达真理之书） */
+/* 弹药解剖弹窗：Ver 15.1 纵向 3 维度双行容器（兼容保留 .vbc-anatomy-icon-grid 类） */
 .vbc-anatomy-icon-grid {
-    display: grid !important;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 6px;
+    display: flex !important;
+    flex-direction: column;
+    gap: 7px;
 }
 .vbc-anatomy-tile {
     display: flex;
@@ -4056,6 +4199,1008 @@ html.art-pixel #combat-marble-dock .cmd-slot.is-chamber:not(.is-empty) {
         animation: none !important;
     }
     .cmd-slot.is-pressing .cmd-hold-bar {
+        transition: none !important;
+    }
+    .pf-fever-meter.is-fever-active,
+    .pf-fever-fill-temp,
+    .pf-fever-cursor-badge,
+    #plinko-fusion-overlay.is-fever .pf-board-3d {
+        animation: none !important;
+        transition: none !important;
+    }
+}
+
+/* ==========================================================================
+ * [Ver 15.1] 炼金倍率熔炉 Fever 狂热双通道进度条与暗黑炼金金紫脉冲体系
+ * - 零横向溢出（width:100%; max-width:100%; box-sizing:border-box; overflow:hidden）
+ * - 零遮挡槽位（独立 20~22px 顶栏下方紧贴条，与 12 槽画布零交叠）
+ * - 全文本对比度满足 WCAG 2.1 AAA（≥ 10:1）
+ * ========================================================================== */
+.pf-fever-chip {
+    background: #1a1510;
+    border-color: #7a5c2e;
+    color: #f3dfaa;
+    transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.pf-fever-chip.is-fever {
+    background: #2b1240;
+    border-color: #fde047;
+    color: #fef08a;
+    box-shadow: 0 0 10px rgba(253, 224, 71, 0.48), inset 0 1px 0 rgba(254, 249, 195, 0.25);
+}
+
+.pf-fever-meter {
+    flex: 0 0 auto;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    height: 22px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 7px;
+    box-sizing: border-box;
+    overflow: hidden;
+    border-radius: 6px;
+    background: #121520;
+    border: 1px solid #353d4e;
+    box-shadow: inset 0 1px 3px rgba(2, 6, 16, 0.72);
+    transition: border-color 0.22s ease, box-shadow 0.22s ease, background-color 0.22s ease;
+}
+.pf-fever-meter.is-fever-active {
+    background: linear-gradient(90deg, #1d0e2c 0%, #2a123e 50%, #1d0e2c 100%);
+    border-color: #fde047;
+    box-shadow: 0 0 14px rgba(232, 121, 249, 0.42), inset 0 0 10px rgba(253, 224, 71, 0.22);
+    animation: pfFeverPulse 1.35s ease-in-out infinite;
+}
+
+.pf-fever-label {
+    flex: 0 0 auto;
+    font-size: 9.5px;
+    font-weight: 900;
+    letter-spacing: 0.04em;
+    color: #f3dfaa;
+    white-space: nowrap;
+}
+.pf-fever-meter.is-fever-active .pf-fever-label {
+    color: #fef08a;
+    text-shadow: 0 0 6px rgba(253, 224, 71, 0.65);
+}
+
+.pf-fever-track {
+    position: relative;
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 14px;
+    border-radius: 4px;
+    background: #080a10;
+    border: 1px solid #2a3140;
+    overflow: hidden;
+    box-sizing: border-box;
+    box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.85);
+}
+.pf-fever-meter.is-fever-active .pf-fever-track {
+    border-color: #d946ef;
+    background: #160924;
+}
+
+/* 持久 Fever（实心熔金层，每次熔炉结束不清空） */
+.pf-fever-fill-persistent {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 0;
+    background: linear-gradient(90deg, #9a3412 0%, #d97706 55%, #facc15 100%);
+    box-shadow: inset 0 1px 0 rgba(254, 249, 195, 0.42);
+    transition: width 0.16s ease-out;
+    pointer-events: none;
+    z-index: 1;
+}
+.pf-fever-meter.is-fever-active .pf-fever-fill-persistent {
+    background: linear-gradient(90deg, #9333ea 0%, #d946ef 42%, #f59e0b 78%, #fde047 100%);
+}
+
+/* 临时 Fever（半透明紫金叠加层，投珠时按 0.5/1 平滑衰减） */
+.pf-fever-fill-temp {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 0;
+    background: repeating-linear-gradient(
+        -45deg,
+        rgba(232, 121, 249, 0.62) 0px,
+        rgba(232, 121, 249, 0.62) 4px,
+        rgba(253, 224, 71, 0.48) 4px,
+        rgba(253, 224, 71, 0.48) 8px
+    );
+    border-left: 1px solid rgba(254, 240, 138, 0.68);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+    transition: left 0.12s linear, width 0.08s linear;
+    pointer-events: none;
+    z-index: 2;
+}
+
+/* 0..10 十等分刻蚀刻度线 */
+.pf-fever-ticks {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    grid-template-columns: repeat(10, 1fr);
+    pointer-events: none;
+    z-index: 3;
+}
+.pf-fever-ticks > span {
+    border-right: 1px solid rgba(7, 9, 15, 0.56);
+    height: 100%;
+    box-sizing: border-box;
+}
+.pf-fever-ticks > span:nth-child(5) {
+    border-right-color: rgba(232, 207, 142, 0.45);
+}
+
+/* Fever 期间加成游标同步指示器（data-pf="fever-cursor"） */
+.pf-fever-cursor-badge {
+    position: absolute;
+    top: 50%;
+    left: 8%;
+    transform: translate(-50%, -50%);
+    z-index: 4;
+    padding: 0 5px;
+    height: 12px;
+    line-height: 12px;
+    border-radius: 3px;
+    background: #1b0b2e;
+    border: 1px solid #fde047;
+    color: #fef08a;
+    font-size: 8.5px;
+    font-weight: 900;
+    white-space: nowrap;
+    pointer-events: none;
+    box-shadow: 0 0 8px rgba(253, 224, 71, 0.65);
+    transition: left 0.14s ease-out;
+}
+.pf-fever-cursor-badge[hidden] {
+    display: none !important;
+}
+
+.pf-fever-readout {
+    flex: 0 0 auto;
+    min-width: 40px;
+    text-align: right;
+    font-size: 9.5px;
+    font-weight: 900;
+    font-variant-numeric: tabular-nums;
+    color: #f0f3f5;
+    white-space: nowrap;
+}
+.pf-fever-meter.is-fever-active .pf-fever-readout {
+    color: #fef08a;
+}
+
+/* Fever 期间机台暗黑炼金金紫脉冲框 */
+#plinko-fusion-overlay.is-fever .pf-board-3d {
+    border-color: #fde047;
+    box-shadow: inset 0 0 24px rgba(232, 121, 249, 0.28), 0 0 18px rgba(253, 224, 71, 0.32), 0 10px 24px rgba(0, 0, 0, 0.65);
+    animation: pfFeverBoardRim 1.4s ease-in-out infinite;
+}
+
+@keyframes pfFeverPulse {
+    0%, 100% {
+        box-shadow: 0 0 10px rgba(232, 121, 249, 0.36), inset 0 0 8px rgba(253, 224, 71, 0.16);
+        border-color: #e879f9;
+    }
+    50% {
+        box-shadow: 0 0 16px rgba(253, 224, 71, 0.56), inset 0 0 12px rgba(232, 121, 249, 0.32);
+        border-color: #fde047;
+    }
+}
+
+@keyframes pfFeverBoardRim {
+    0%, 100% {
+        border-color: #d946ef;
+    }
+    50% {
+        border-color: #fde047;
+    }
+}
+
+/* 像素暗黑炼金模式硬边直角适配 */
+html.art-pixel .pf-fever-meter,
+html.art-pixel .pf-fever-track,
+html.art-pixel .pf-fever-cursor-badge {
+    border-radius: 0 !important;
+}
+
+/* ==========================================================================
+ * [Ver 15.1] 子弹详情弹窗去文本化双行维度卡 (.vbc-dim-*) 与暗黑炼金点击说明气泡 (#vbc-anatomy-bubble)
+ * - 零外框竖滚：.vbc-anatomy-sheet 固定头底 + 紧凑 3 维度双行组（第1行标题+星条，第2行纯ICON+数量）
+ * - 点击维度标题行 / 属性 ICON 胶囊 / 超凡徽章按需弹出锚定气泡，全文本满足 WCAG 2.1 AAA (≥7.0:1)
+ * ========================================================================== */
+.vbc-anatomy-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    box-sizing: border-box;
+}
+.vbc-dim-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 6px 8px 7px;
+    background: #0e131d;
+    border: 1px solid #2b3547;
+    border-radius: 7px;
+    box-shadow: inset 0 1px 0 rgba(240, 243, 245, 0.04);
+    box-sizing: border-box;
+}
+.vbc-dim-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    padding: 4px 6px;
+    background: #141a26;
+    color: #f0f3f5;
+    border: 1px solid #2d384b;
+    border-radius: 5px;
+    border-image: none !important;
+    cursor: pointer;
+    text-align: left;
+    box-sizing: border-box;
+    transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+.vbc-dim-head:hover,
+.vbc-dim-head:focus-visible,
+.vbc-dim-head.is-bubble-active {
+    background: #1e2534;
+    color: #fef3c7;
+    border-color: #d4a644;
+    outline: none;
+}
+.vbc-dim-name {
+    flex: 0 0 auto;
+    min-width: 30px;
+    font-size: 12px;
+    font-weight: 900;
+    letter-spacing: 0.04em;
+    color: inherit;
+    white-space: nowrap;
+}
+.vbc-dim-stars {
+    flex: 1 1 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-start;
+    min-width: 0;
+}
+.vbc-dim-stars .vbc-star-bar-svg {
+    width: 112px;
+    height: 18px;
+}
+.vbc-dim-info-dot {
+    flex: 0 0 auto;
+    font-size: 11px;
+    font-weight: 800;
+    line-height: 1;
+    color: #cbd5e1;
+    transition: color 0.14s ease;
+}
+.vbc-dim-head:hover .vbc-dim-info-dot,
+.vbc-dim-head.is-bubble-active .vbc-dim-info-dot {
+    color: #fde68a;
+}
+
+.vbc-dim-chips {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+    min-height: 28px;
+    padding: 0 2px;
+    box-sizing: border-box;
+}
+.vbc-icon-chip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    min-height: 28px;
+    padding: 3px 8px 3px 6px;
+    background: #141923;
+    color: #f0f3f5;
+    border: 1.5px solid #3c4657;
+    border-left: 3px solid var(--vbc-chip-border, #64748b);
+    border-radius: 5px;
+    border-image: none !important;
+    cursor: pointer;
+    box-sizing: border-box;
+    box-shadow: inset 0 1px 0 rgba(240, 232, 212, 0.06), 0 1px 3px rgba(4, 6, 12, 0.55);
+    transition: transform 0.1s ease, border-color 0.14s ease, background-color 0.14s ease;
+}
+.vbc-icon-chip:hover,
+.vbc-icon-chip:focus-visible,
+.vbc-icon-chip.is-bubble-active {
+    background: #1e2534;
+    color: #fef3c7;
+    border-color: #d4a644;
+    box-shadow: 0 0 0 1px rgba(212, 166, 68, 0.48), 0 3px 8px rgba(4, 6, 12, 0.65);
+    outline: none;
+}
+.vbc-icon-chip:active {
+    transform: scale(0.96);
+}
+.vbc-icon-chip-img {
+    width: 18px;
+    height: 18px;
+    flex: 0 0 18px;
+    object-fit: contain;
+    image-rendering: pixelated;
+    display: block;
+    pointer-events: none;
+}
+.vbc-icon-chip-emoji {
+    font-size: 14px;
+    line-height: 1;
+    flex: 0 0 auto;
+    pointer-events: none;
+}
+.vbc-icon-chip-val {
+    font-size: 12.5px;
+    font-weight: 900;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    color: var(--vbc-chip-color, #f0f3f5);
+    white-space: nowrap;
+    pointer-events: none;
+}
+.vbc-dim-empty {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 28px;
+    height: 22px;
+    padding: 0 7px;
+    background: #0b0f17;
+    border: 1px dashed #2b3444;
+    border-radius: 4px;
+    color: #94a3b8;
+    font-size: 11px;
+    font-weight: 800;
+    line-height: 1;
+    user-select: none;
+}
+
+.vbc-special-section {
+    padding: 6px 8px;
+    background: #12151e;
+    border: 1px solid #4c3d22;
+    border-radius: 7px;
+    box-sizing: border-box;
+}
+.vbc-special-chips {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+}
+.vbc-special-chip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-height: 28px;
+    padding: 3px 8px;
+    border-radius: 5px;
+    border-image: none !important;
+    cursor: pointer;
+    box-sizing: border-box;
+    transition: transform 0.1s ease, border-color 0.14s ease, background-color 0.14s ease;
+}
+.vbc-special-chip.vbc-refine-chip {
+    background: #1a150b !important;
+    color: #f3dfaa !important;
+    border: 1.5px solid #c49a45 !important;
+    font-size: 12px;
+    font-weight: 900;
+}
+.vbc-special-chip.vbc-refine-chip:hover,
+.vbc-special-chip.vbc-refine-chip:focus-visible,
+.vbc-special-chip.vbc-refine-chip.is-bubble-active {
+    background: #281f0e !important;
+    color: #fef08a !important;
+    border-color: #fde047 !important;
+    outline: none;
+}
+.vbc-special-chip.is-trait {
+    background: #141923;
+    color: #f0f3f5;
+    border: 1.5px solid #3c4657;
+    border-left: 3px solid var(--vbc-chip-border, #64748b);
+}
+.vbc-special-chip.is-trait:hover,
+.vbc-special-chip.is-trait:focus-visible,
+.vbc-special-chip.is-trait.is-bubble-active {
+    background: #1e2534;
+    color: #fef3c7;
+    border-color: #d4a644;
+    outline: none;
+}
+.vbc-special-chip-ico {
+    font-size: 13px;
+    line-height: 1;
+    pointer-events: none;
+}
+.vbc-special-chip-rank {
+    font-size: 11.5px;
+    font-weight: 900;
+    line-height: 1;
+    letter-spacing: 0.02em;
+    pointer-events: none;
+}
+
+/* 悬浮暗黑炼金说明气泡 (#vbc-anatomy-bubble) */
+#vbc-anatomy-bubble,
+.vbc-anatomy-bubble {
+    position: fixed;
+    z-index: calc(var(--z-bullet-anatomy, 5100) + 20);
+    width: min(296px, calc(100vw - 20px));
+    max-width: calc(100vw - 16px);
+    padding: 9px 11px;
+    background: #121723;
+    color: #f0f3f5;
+    border: 2px solid #d4a644;
+    border-radius: 8px;
+    box-shadow: 0 12px 30px rgba(4, 6, 12, 0.88), inset 0 1px 0 rgba(244, 213, 141, 0.28);
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    animation: vbcBubbleIn 0.14s ease-out;
+}
+#vbc-anatomy-bubble[hidden] {
+    display: none !important;
+}
+#vbc-anatomy-bubble::before,
+#vbc-anatomy-bubble::after {
+    content: '';
+    position: absolute;
+    left: var(--vbc-bubble-arrow-x, 50%);
+    transform: translateX(-50%);
+    width: 0;
+    height: 0;
+    border-style: solid;
+    pointer-events: none;
+}
+#vbc-anatomy-bubble[data-placement="bottom"]::before {
+    top: -9px;
+    border-width: 0 8px 9px 8px;
+    border-color: transparent transparent #d4a644 transparent;
+}
+#vbc-anatomy-bubble[data-placement="bottom"]::after {
+    top: -6px;
+    border-width: 0 6px 7px 6px;
+    border-color: transparent transparent #121723 transparent;
+}
+#vbc-anatomy-bubble[data-placement="top"]::before {
+    bottom: -9px;
+    border-width: 9px 8px 0 8px;
+    border-color: #d4a644 transparent transparent transparent;
+}
+#vbc-anatomy-bubble[data-placement="top"]::after {
+    bottom: -6px;
+    border-width: 7px 6px 0 6px;
+    border-color: #121723 transparent transparent transparent;
+}
+.vbc-bubble-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    min-width: 0;
+}
+.vbc-bubble-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    flex-wrap: wrap;
+}
+.vbc-bubble-icon-img {
+    width: 18px;
+    height: 18px;
+    flex: 0 0 18px;
+    object-fit: contain;
+    image-rendering: pixelated;
+    display: block;
+}
+.vbc-bubble-icon-glyph {
+    font-size: 14px;
+    line-height: 1;
+    color: #fde68a;
+}
+.vbc-bubble-title {
+    font-size: 13px;
+    font-weight: 900;
+    line-height: 1.2;
+}
+.vbc-bubble-badge {
+    padding: 1px 6px;
+    background: #261d0c;
+    color: #fde68a;
+    border: 1px solid #b58d3e;
+    border-radius: 4px;
+    font-size: 10.5px;
+    font-weight: 900;
+    line-height: 1.25;
+    white-space: nowrap;
+}
+.vbc-bubble-close {
+    flex: 0 0 auto;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    background: #1b2232;
+    color: #f0f3f5;
+    border: 1px solid #4c586d;
+    border-radius: 4px;
+    border-image: none !important;
+    font-size: 11px;
+    font-weight: 900;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+}
+.vbc-bubble-close:hover,
+.vbc-bubble-close:focus-visible {
+    background: #283247;
+    color: #fef3c7;
+    border-color: #d4a644;
+    outline: none;
+}
+.vbc-bubble-desc {
+    font-size: 12px;
+    line-height: 1.48;
+    color: #f0f3f5;
+    word-break: break-word;
+}
+.vbc-bubble-sub {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding-top: 5px;
+    border-top: 1px solid #263043;
+    font-size: 11px;
+    line-height: 1.42;
+    color: #cbd5e1;
+}
+.vbc-bubble-sub-line {
+    word-break: break-word;
+}
+.vbc-bubble-foot {
+    display: flex;
+    justify-content: flex-end;
+    padding-top: 2px;
+}
+.vbc-bubble-codex-btn {
+    padding: 4px 10px;
+    background: #291f0d;
+    color: #fde68a;
+    border: 1.5px solid #d4a644;
+    border-radius: 5px;
+    border-image: none !important;
+    font-size: 11px;
+    font-weight: 900;
+    line-height: 1.2;
+    cursor: pointer;
+    box-shadow: inset 0 1px 0 rgba(254, 240, 138, 0.24);
+}
+.vbc-bubble-codex-btn:hover,
+.vbc-bubble-codex-btn:focus-visible {
+    background: #3b2c12;
+    color: #fef9c3;
+    border-color: #fde047;
+    outline: none;
+}
+@keyframes vbcBubbleIn {
+    0% { opacity: 0; transform: translateY(3px) scale(0.97); }
+    100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* 像素暗黑炼金模式硬边直角适配（弹药解剖 + 气泡） */
+html.art-pixel .vbc-anatomy-sheet,
+html.art-pixel .vbc-dim-group,
+html.art-pixel .vbc-dim-head,
+html.art-pixel .vbc-icon-chip,
+html.art-pixel .vbc-dim-empty,
+html.art-pixel .vbc-special-section,
+html.art-pixel .vbc-special-chip,
+html.art-pixel #vbc-anatomy-bubble,
+html.art-pixel .vbc-bubble-badge,
+html.art-pixel .vbc-bubble-close,
+html.art-pixel .vbc-bubble-codex-btn {
+    border-radius: 0 !important;
+}
+html.art-pixel #vbc-anatomy-bubble {
+    box-shadow: inset 1px 1px 0 rgba(244, 213, 141, 0.26), 4px 4px 0 #07060c;
+}
+html.art-pixel .vbc-dim-group {
+    border-width: 1.5px;
+    box-shadow: inset 1px 1px 0 rgba(240, 232, 212, 0.05), 2px 2px 0 #07060c;
+}
+
+/* ==========================================================================
+ * [Ver 15.1] 沉浸式黄铜机械 2 候补槽换弹底栏 (.cmd-mech-dock) + 复古 7 段 LCD 数字管
+ * - 配合 @diegetic-cannon-mag：主膛弹实体入炮，底部仅保留 2 颗候补弹 + 中央黄铜啮合齿轮联动柱
+ * - 严格锁高 <= 92px (移动) / <= 104px (桌面)，数学保证 cannonRect.bottom <= dockRect.top - 8
+ * - 全量满足 WCAG 2.1 AAA 对比度 ≥7.0:1，禁用/空态 opacity >= 0.85
+ * ========================================================================== */
+#combat-marble-dock.cmd-mech-dock {
+    height: 92px;
+    max-height: 94px;
+    overflow: hidden;
+}
+@media (min-height: 721px) and (min-width: 421px) {
+    #combat-marble-dock.cmd-mech-dock {
+        height: 104px;
+        max-height: 106px;
+    }
+}
+.cmd-dock-inner.cmd-mech-chassis {
+    position: relative;
+    background: linear-gradient(180deg, #171c26 0%, #0b0e16 100%);
+    border: 2px solid #8a6930;
+    box-shadow:
+        inset 0 1px 0 rgba(244, 213, 141, 0.30),
+        inset 0 -2px 0 #07060c,
+        inset 2px 0 0 rgba(166, 130, 60, 0.22),
+        inset -2px 0 0 rgba(166, 130, 60, 0.22),
+        0 2px 8px rgba(0, 0, 0, 0.65);
+    gap: 3px;
+    padding: 2px 3px;
+}
+.cmd-slots-grid.cmd-mech-carriage {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 36px minmax(0, 1fr);
+    gap: 3px;
+    align-items: stretch;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+}
+@media (min-height: 721px) and (min-width: 421px) {
+    .cmd-slots-grid.cmd-mech-carriage {
+        grid-template-columns: minmax(0, 1fr) 42px minmax(0, 1fr);
+    }
+}
+
+/* 候补换弹槽（仅 2 槽，对应 ammoQueue[1] / ammoQueue[2]） */
+.cmd-slot.cmd-reserve-slot {
+    position: relative;
+    padding: 2px 3px 2px;
+    gap: 1px;
+    background: linear-gradient(180deg, #161c28 0%, #0d121b 100%);
+    border: 1.5px solid #6b5328;
+    border-image: none !important;
+    color: #f0f3f5;
+    box-shadow: inset 0 2px 6px rgba(4, 6, 12, 0.80), inset 0 1px 0 rgba(232, 207, 142, 0.16);
+    justify-content: space-between;
+}
+.cmd-slot.cmd-reserve-slot:hover:not(.is-empty),
+.cmd-slot.cmd-reserve-slot:focus-visible:not(.is-empty) {
+    border-color: #d4a644;
+    background: linear-gradient(180deg, #202736 0%, #121824 100%);
+    outline: none;
+}
+.cmd-slot.cmd-reserve-slot.is-refined:not(.is-empty) {
+    border-color: #f4c856;
+    box-shadow: inset 0 0 8px rgba(244, 200, 86, 0.22), inset 0 1px 0 rgba(254, 240, 138, 0.34);
+}
+.cmd-slot.cmd-reserve-slot.is-empty {
+    background: #0a0d13;
+    border: 1.5px dashed #3a4558;
+    opacity: 1;
+    cursor: default;
+}
+.cmd-slot.cmd-reserve-slot:disabled,
+.cmd-slot.cmd-reserve-slot[aria-disabled="true"] {
+    opacity: 0.9;
+    border-style: dashed;
+}
+#combat-marble-dock.is-busy .cmd-slot.cmd-reserve-slot:not(.is-empty) {
+    border-color: #465368;
+    opacity: 0.92;
+}
+
+/* 向上黄铜供弹导轨箭头 */
+.cmd-rail-guide {
+    position: absolute;
+    top: 2px;
+    z-index: 3;
+    font-size: 8.5px;
+    font-weight: 900;
+    line-height: 1;
+    color: #e8cf8e;
+    text-shadow: 0 1px 1px #07060c;
+    pointer-events: none;
+    transition: transform 0.18s ease, color 0.18s ease;
+}
+.cmd-rail-guide.is-left {
+    right: 3px;
+}
+.cmd-rail-guide.is-right {
+    left: 3px;
+}
+#combat-marble-dock.is-mech-swapping.is-swap-left .cmd-rail-guide.is-left,
+#combat-marble-dock.is-mech-swapping.is-swap-right .cmd-rail-guide.is-right,
+.cmd-slot.cmd-reserve-slot.is-mech-swapping .cmd-rail-guide {
+    color: #fef08a;
+    transform: translateY(-2px) scale(1.18);
+}
+
+/* 底部遥测行（7段 LCD + 纯 ICON 指示灯） */
+.cmd-slot-telemetry {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    width: 100%;
+    min-width: 0;
+    height: 20px;
+    max-height: 22px;
+    padding: 0 1px;
+    overflow: hidden;
+    box-sizing: border-box;
+    pointer-events: none;
+}
+
+/* 复古 7 段液晶数字管 (.cmd-lcd-counter) — WCAG AAA >= 7.7:1 */
+.cmd-lcd-counter {
+    display: inline-flex;
+    align-items: baseline;
+    justify-content: center;
+    gap: 1.5px;
+    padding: 1px 4px;
+    background: #061110;
+    color: #6ee7b7;
+    border: 1px solid #7a5c2e;
+    border-radius: 2px;
+    box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.94), 0 0 0 1px #090c12;
+    font-family: 'Consolas', 'Courier New', ui-monospace, monospace;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.05;
+    flex: 0 0 auto;
+    text-shadow: 0 0 5px rgba(110, 231, 183, 0.42);
+    box-sizing: border-box;
+}
+.cmd-lcd-counter.is-multi {
+    background: #0c0e06;
+    color: #fde047;
+    border-color: #d4a644;
+    text-shadow: 0 0 6px rgba(253, 224, 71, 0.56);
+}
+.cmd-lcd-counter.is-empty {
+    background: #061110;
+    color: #94a3b8;
+    border-color: #323e4f;
+    text-shadow: none;
+}
+.cmd-lcd-digits {
+    font-size: 11px;
+    font-weight: 900;
+    letter-spacing: 0.06em;
+    line-height: 1;
+}
+.cmd-lcd-unit {
+    font-size: 8px;
+    font-weight: 800;
+    line-height: 1;
+    color: inherit;
+}
+.cmd-lcd-counter.is-lcd-flash {
+    animation: cmdLcdFlash 240ms ease-out;
+}
+
+/* 纯 ICON 属性指示灯（最多 3 个，零文字堆砌） */
+.cmd-attr-leds {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 2px;
+    min-width: 0;
+    overflow: hidden;
+    flex: 0 1 auto;
+}
+.cmd-attr-led {
+    width: 14px;
+    height: 14px;
+    flex: 0 0 14px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: #0c121e;
+    border: 1px solid #303d52;
+    box-sizing: border-box;
+}
+.cmd-attr-led-icon {
+    width: 11px;
+    height: 11px;
+    object-fit: contain;
+    image-rendering: pixelated;
+    display: block;
+}
+.cmd-attr-led-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 999px !important;
+    background: var(--led-color, #cbd5e1);
+    box-shadow: 0 0 4px var(--led-color, #cbd5e1);
+    display: block;
+}
+
+/* 中央机械联动柱 (.cmd-mech-hub) + 主膛快查 LCD 钮 + 8 齿黄铜齿轮 */
+.cmd-mech-hub {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    gap: 2px;
+    padding: 2px 1.5px;
+    background: linear-gradient(180deg, #1b170e 0%, #0e1017 100%);
+    border: 1.5px solid #6b5328;
+    box-shadow: inset 0 1px 0 rgba(232, 207, 142, 0.18), inset 0 -1px 0 #07060c;
+    min-width: 0;
+    height: 100%;
+    box-sizing: border-box;
+}
+.cmd-breech-btn,
+html.art-pixel.px-kit-ready #combat-marble-dock button.cmd-breech-btn {
+    width: 100%;
+    min-height: 36px;
+    padding: 2px 1px !important;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1px;
+    background: #071110 !important;
+    color: #fde047 !important;
+    border: 1px solid #b58d3e !important;
+    border-image: none !important;
+    border-radius: 2px !important;
+    box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.90) !important;
+    cursor: pointer;
+    text-shadow: none !important;
+    box-sizing: border-box;
+    transition: border-color 0.14s ease, background-color 0.14s ease, transform 0.1s ease;
+}
+.cmd-breech-btn:hover,
+.cmd-breech-btn:focus-visible,
+html.art-pixel.px-kit-ready #combat-marble-dock button.cmd-breech-btn:hover {
+    background: #0e1d1a !important;
+    color: #fef08a !important;
+    border-color: #fde047 !important;
+    outline: none;
+}
+.cmd-breech-btn:active {
+    transform: scale(0.95);
+}
+.cmd-breech-btn:disabled,
+.cmd-breech-btn[aria-disabled="true"],
+html.art-pixel.px-kit-ready #combat-marble-dock button.cmd-breech-btn:disabled {
+    background: #10161c !important;
+    color: #cbd5e1 !important;
+    border: 1px dashed #4a5568 !important;
+    opacity: 0.9 !important;
+    cursor: not-allowed;
+}
+.cmd-breech-arrow {
+    font-size: 8px;
+    font-weight: 900;
+    line-height: 1;
+    color: #f4c856;
+    pointer-events: none;
+}
+.cmd-breech-lcd.cmd-lcd-counter {
+    padding: 0 2px;
+    background: #071110;
+    border: none;
+    box-shadow: none;
+}
+.cmd-breech-lcd .cmd-lcd-digits {
+    font-size: 10.5px;
+}
+.cmd-mech-gear {
+    width: 24px;
+    height: 24px;
+    flex: 0 0 24px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #d4a644;
+    transform: rotate(var(--mech-gear-deg, 0deg));
+    transition: transform 260ms cubic-bezier(0.22, 1.12, 0.36, 1), filter 0.18s ease;
+    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.88));
+    pointer-events: none;
+}
+.cmd-mech-gear svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+}
+
+/* 机械滑轨 / 齿轮换弹 260ms 动效 */
+.cmd-slot.cmd-reserve-slot.is-mech-swapping {
+    animation: cmdMechSlotLift 260ms cubic-bezier(0.22, 1.08, 0.36, 1);
+    border-color: #fde047 !important;
+}
+#combat-marble-dock.is-mech-swapping .cmd-mech-gear,
+.cmd-mech-gear.is-mech-swapping {
+    color: #fef08a;
+    filter: drop-shadow(0 0 5px rgba(253, 224, 71, 0.72));
+    animation: cmdMechGearKick 260ms ease-out;
+}
+@keyframes cmdMechSlotLift {
+    0%   { transform: translateY(0) scale(1); }
+    38%  { transform: translateY(-4px) scale(1.03); box-shadow: 0 0 10px rgba(253, 224, 71, 0.55), inset 0 1px 0 rgba(254, 249, 195, 0.45); }
+    74%  { transform: translateY(1px) scale(0.98); }
+    100% { transform: translateY(0) scale(1); }
+}
+@keyframes cmdMechGearKick {
+    0%   { filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.88)); }
+    45%  { filter: drop-shadow(0 0 7px rgba(253, 224, 71, 0.88)); }
+    100% { filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.88)); }
+}
+@keyframes cmdLcdFlash {
+    0%   { filter: brightness(1.9); border-color: #fef08a; }
+    50%  { filter: brightness(0.75); }
+    100% { filter: brightness(1); }
+}
+
+/* 像素模式下保护机械底栏全部按钮不被 pixel_theme 通用 border-image 覆写 */
+html.art-pixel.px-kit-ready #combat-marble-dock button.cmd-rune-rail,
+html.art-pixel.px-kit-ready #combat-marble-dock button.cmd-slot,
+html.art-pixel.px-kit-ready #combat-marble-dock button.cmd-reserve-slot {
+    border-image: none !important;
+    border-radius: 0 !important;
+    text-shadow: none !important;
+}
+html.art-pixel #combat-marble-dock.cmd-mech-dock .cmd-lcd-counter,
+html.art-pixel #combat-marble-dock.cmd-mech-dock .cmd-breech-btn,
+html.art-pixel #combat-marble-dock.cmd-mech-dock .cmd-mech-hub,
+html.art-pixel #combat-marble-dock.cmd-mech-dock .cmd-attr-led {
+    border-radius: 0 !important;
+}
+
+@media (max-width: 390px) {
+    .cmd-slots-grid.cmd-mech-carriage {
+        grid-template-columns: minmax(0, 1fr) 34px minmax(0, 1fr);
+        gap: 2px;
+    }
+    .cmd-mech-gear {
+        width: 21px;
+        height: 21px;
+        flex: 0 0 21px;
+    }
+    .cmd-lcd-digits {
+        font-size: 10px;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    #vbc-anatomy-bubble,
+    .cmd-slot.cmd-reserve-slot.is-mech-swapping,
+    #combat-marble-dock.is-mech-swapping .cmd-mech-gear,
+    .cmd-mech-gear.is-mech-swapping,
+    .cmd-lcd-counter.is-lcd-flash {
+        animation: none !important;
+    }
+    .cmd-mech-gear {
         transition: none !important;
     }
 }

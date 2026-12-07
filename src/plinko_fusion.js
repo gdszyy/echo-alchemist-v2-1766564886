@@ -29,95 +29,485 @@ const BINOM_11 = [1, 11, 55, 165, 330, 462, 462, 330, 165, 55, 11, 1];
 export const MAX_FUSION_TIER = 3;
 export const BASE_TILT_INFLUENCE = 0.13; // 物理倾台基础偏移权重（满倾 ±13%，叠加磁场天赋最高 ±21%）
 
-// [Ver 14.0] 炼金倍率变异保底机制常量（连续 3 次未命中 >= ×2 变异高倍槽后触发中轴金紫保底）
-export const PLINKO_MUTATION_PITY_THRESHOLD = 3;
-export const PLINKO_MUTATION_PITY_SLOTS = Object.freeze([4, 5, 6, 7]);
+// [Ver 15.1] 炼金熔炉 Fever 狂热系统（取代 Ver 14.0 连续 3 次未变异保底）
+// ──────────────────────────────────────────────────────────────────────────────
+// 数值与状态口径（逐条对齐玩家需求并保持无头单测与实时 UI 严格一致）：
+//  1) 双通道 Fever 能量：
+//     - persistentFever（持久值）：跨整局保留，每次熔炉结束不清空（存档/切场景保留，仅新局或 Fever 完整结束后归零）。
+//     - temporaryFever（临时值）：单次熔炉内随落空累积，熔炉开始推进后按「0.5 / 1」口径衰减（最低 0），
+//       单次未触发 Fever 的熔炉结束时临时值归 0（持久值保持不变）。
+//  2) 「0.5 / 1」衰减口径：
+//     - 分子 PLINKO_FEVER_TEMP_DECAY_PER_STEP = 0.5，分母权重 PLINKO_FEVER_TEMP_DECAY_STEP_WEIGHT = 1。
+//     - 无头步进模型：每推进 1 步（steps = 1）临时值减少 0.5（例如初始 4 走 3 步 -> 2.5）；
+//     - 实时 UI 演出：投珠开始（dropping 阶段）后按每秒 0.5（steps = dt / 1）连续平滑衰减，两者共享同一速率常数。
+//     - Fever 激活期间暂停临时值衰减。
+//  3) 落空与触发：
+//     - 命中 ×0 槽（落空）：persistentFever += 1 且 temporaryFever += 1。
+//     - 触发判定：totalFever = persistentFever + temporaryFever >= 10（PLINKO_FEVER_THRESHOLD）立即进入 Fever。
+//  4) Fever 狂热效果与上限保护：
+//     - 保底抬升：所有槽位倍率至少为 ×1（×0 槽全部抬至 ×1，原 ×1/×2/×3 槽不降）。
+//     - 加成游标（bonus cursor）：从左到右再返回（0 -> 11 -> 0 往返摆动），每次 tick 给当前停靠槽位 +1 倍率。
+//     - 上限保护：单槽封顶 ×4（PLINKO_FEVER_SLOT_CAP = 4），单次 Fever 累计总加成封顶 +24（PLINKO_FEVER_TOTAL_BONUS_CAP = 24）。
+//  5) Fever 结束归零口径：
+//     - 当次 Fever 至少结算 1 颗弹珠后，在本次熔炉结束时 persistentFever 与 temporaryFever 双清零至新基线 (0, 0)。
+//     - 若在单次熔炉最后一颗弹珠才刚触发 Fever（0 颗弹珠享受 Fever），则将 active=true 顺延至下一次熔炉以免白白浪费。
+// ──────────────────────────────────────────────────────────────────────────────
+export const PLINKO_FEVER_THRESHOLD = 10;
+export const PLINKO_FEVER_MISS_PERSISTENT_GAIN = 1;
+export const PLINKO_FEVER_MISS_TEMP_GAIN = 1;
+export const PLINKO_FEVER_TEMP_DECAY_PER_STEP = 0.5;
+export const PLINKO_FEVER_TEMP_DECAY_STEP_WEIGHT = 1;
+export const PLINKO_FEVER_MIN_BUCKET_MULT = 1;
+export const PLINKO_FEVER_SLOT_CAP = 4;
+export const PLINKO_FEVER_TOTAL_BONUS_CAP = 24;
+export const PLINKO_FEVER_CURSOR_TICK_SEC = 0.22;
+
+/** @deprecated [Ver 15.1] 已由 PLINKO_FEVER_THRESHOLD (10) 替代，保留兼容导出防止 dangling import */
+export const PLINKO_MUTATION_PITY_THRESHOLD = PLINKO_FEVER_THRESHOLD;
+/** @deprecated [Ver 15.1] Fever 现覆盖全盘 12 槽，保留兼容导出防止 dangling import */
+export const PLINKO_MUTATION_PITY_SLOTS = Object.freeze([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+
+function roundFeverVal(val) {
+    const n = Number(val);
+    if (!Number.isFinite(n) || n <= 0) return 0;
+    const rounded = Math.round(n * 10000) / 10000;
+    return rounded === 0 ? 0 : rounded;
+}
+
+function normalizeSlotBonuses(raw, bucketCount = PLINKO_BUCKETS) {
+    const len = Math.max(1, Math.floor(Number(bucketCount) || PLINKO_BUCKETS));
+    const out = new Array(len).fill(0);
+    if (Array.isArray(raw)) {
+        for (let i = 0; i < Math.min(len, raw.length); i++) {
+            const v = Math.floor(Number(raw[i]) || 0);
+            out[i] = v > 0 ? v : 0;
+        }
+    }
+    return out;
+}
 
 /**
- * 读取并初始化当前局的倍率变异保底计数（持久化在 game.plinkoMutationPity，新局自动归零）
+ * 纯函数：构建/规范化炼金熔炉 Fever 状态机对象（禁止依赖 DOM，永不产出 NaN 或负值）
  */
-export function ensurePlinkoMutationPity(game) {
-    if (!game || typeof game !== 'object') return 0;
+export function createPlinkoFeverState(init = {}) {
+    const src = (init && typeof init === 'object') ? init : {};
+    const bucketCount = Math.max(1, Math.floor(Number(src.bucketCount) || PLINKO_BUCKETS));
+    const threshold = Math.max(1, Number(src.threshold) || PLINKO_FEVER_THRESHOLD);
+    const persistentFever = roundFeverVal(src.persistentFever);
+    const temporaryFever = roundFeverVal(src.temporaryFever);
+    const totalFever = roundFeverVal(persistentFever + temporaryFever);
+    const active = src.active !== undefined ? Boolean(src.active) : (totalFever >= threshold);
+    const rawCursor = Math.floor(Number(src.cursorIndex));
+    const cursorIndex = Number.isFinite(rawCursor) ? Math.max(0, Math.min(bucketCount - 1, rawCursor)) : 0;
+    const cursorDir = Number(src.cursorDir) < 0 ? -1 : 1;
+    const cursorTicks = Math.max(0, Math.floor(Number(src.cursorTicks) || 0));
+    const slotBonuses = normalizeSlotBonuses(src.slotBonuses, bucketCount);
+    const sumBonus = slotBonuses.reduce((a, b) => a + b, 0);
+    const rawTotalBonus = Math.max(0, Math.floor(Number(src.totalBonusApplied) || 0));
+    const totalBonusApplied = Math.min(PLINKO_FEVER_TOTAL_BONUS_CAP, Math.max(sumBonus, rawTotalBonus));
+    const feverDropsResolved = Math.max(0, Math.floor(Number(src.feverDropsResolved) || 0));
+    const triggerCount = Math.max(0, Math.floor(Number(src.triggerCount) || 0));
+    const lastTickEvent = src.lastTickEvent && typeof src.lastTickEvent === 'object' ? { ...src.lastTickEvent } : null;
+
+    return {
+        persistentFever,
+        temporaryFever,
+        totalFever,
+        threshold,
+        active,
+        cursorIndex,
+        cursorDir,
+        cursorTicks,
+        slotBonuses,
+        totalBonusApplied,
+        feverDropsResolved,
+        triggerCount,
+        bucketCount,
+        justTriggered: Boolean(src.justTriggered),
+        lastTickEvent,
+    };
+}
+
+/**
+ * 读取并初始化当前局的炼金熔炉 Fever 持久状态（持久化在 game.plinkoFever，跨熔炉保留，新局自动归零）
+ */
+export function ensurePlinkoFeverState(game, bucketCount = PLINKO_BUCKETS) {
+    if (!game || typeof game !== 'object') {
+        return createPlinkoFeverState({ bucketCount });
+    }
     const epoch = Number.isInteger(game._runLifecycleEpoch) ? game._runLifecycleEpoch : null;
-    if (epoch !== null && game._plinkoMutationPityEpoch !== undefined && game._plinkoMutationPityEpoch !== epoch) {
+    if (epoch !== null && game._plinkoFeverEpoch !== undefined && game._plinkoFeverEpoch !== epoch) {
+        game.plinkoFever = createPlinkoFeverState({ bucketCount });
         game.plinkoMutationPity = 0;
     }
-    const raw = Number(game.plinkoMutationPity);
-    if (!Number.isFinite(raw) || raw < 0) {
-        game.plinkoMutationPity = 0;
+    if (!game.plinkoFever || typeof game.plinkoFever !== 'object') {
+        // 兼容旧存档/外部直接写入 game.plinkoMutationPity 的情况
+        const legacyPity = roundFeverVal(game.plinkoMutationPity);
+        game.plinkoFever = createPlinkoFeverState({
+            persistentFever: legacyPity,
+            temporaryFever: 0,
+            bucketCount,
+        });
     } else {
-        game.plinkoMutationPity = Math.floor(raw);
+        game.plinkoFever = createPlinkoFeverState({ ...game.plinkoFever, bucketCount });
     }
     if (epoch !== null) {
+        game._plinkoFeverEpoch = epoch;
         game._plinkoMutationPityEpoch = epoch;
     }
-    return game.plinkoMutationPity;
+    game.plinkoMutationPity = Math.floor(game.plinkoFever.persistentFever);
+    return game.plinkoFever;
 }
 
 /**
- * 纯函数：根据本次投珠落槽倍率更新变异保底计数
- * - 未命中变异高倍槽（hitMultiplier < 2）：计数 +1
- * - 命中变异高倍槽（hitMultiplier >= 2）：计数归零
+ * 纯函数：按 0.5 / 1 口径衰减临时 Fever 值（每步/每秒减少 0.5，最低 0；持久值永不衰减）
+ * - 支持传入原始数字：decayPlinkoTemporaryFever(4, 3) => 2.5
+ * - 支持传入 Fever 状态对象：返回更新后的新状态对象（Fever 激活中暂停衰减）
  */
-export function updatePlinkoMutationPity(pityCount = 0, hitMultiplier = 0) {
-    const cur = Math.max(0, Math.floor(Number(pityCount) || 0));
+export function decayPlinkoTemporaryFever(stateOrTemp, steps = 1) {
+    const safeSteps = Number.isFinite(Number(steps)) ? Math.max(0, Number(steps)) : 0;
+    const rate = PLINKO_FEVER_TEMP_DECAY_PER_STEP / PLINKO_FEVER_TEMP_DECAY_STEP_WEIGHT;
+    const delta = safeSteps * rate;
+
+    if (typeof stateOrTemp === 'number' || stateOrTemp === null || stateOrTemp === undefined) {
+        const cur = roundFeverVal(stateOrTemp);
+        return roundFeverVal(Math.max(0, cur - delta));
+    }
+    const s = createPlinkoFeverState(stateOrTemp);
+    if (s.active || delta <= 0) {
+        return { ...s, justTriggered: false };
+    }
+    const nextTemp = roundFeverVal(Math.max(0, s.temporaryFever - delta));
+    return createPlinkoFeverState({
+        ...s,
+        temporaryFever: nextTemp,
+        active: false,
+        justTriggered: false,
+    });
+}
+
+/**
+ * 纯函数：根据本次落槽倍率更新 Fever 状态
+ * - 若已处于 Fever 中：累计 feverDropsResolved += 1，不重复加能
+ * - 若未处于 Fever 中：
+ *     1) 先按可选 decaySteps 衰减临时值（0.5 / 1 口径）；
+ *     2) 若落空（hitMultiplier <= 0）：persistentFever += 1 且 temporaryFever += 1；
+ *     3) 若 persistentFever + temporaryFever >= 10：立即激活 Fever（游标就位于 0 号槽、向右摆动）。
+ */
+export function recordPlinkoFeverDrop(state, hitMultiplier = 0, options = {}) {
+    const bucketCount = Math.max(1, Math.floor(Number(options.bucketCount) || state?.bucketCount || PLINKO_BUCKETS));
+    const s = createPlinkoFeverState({ ...(state || {}), bucketCount });
     const mult = Number(hitMultiplier) || 0;
-    if (mult >= 2) return 0;
-    return cur + 1;
+    const decaySteps = Number.isFinite(Number(options.decaySteps)) ? Math.max(0, Number(options.decaySteps)) : 0;
+
+    if (s.active) {
+        return createPlinkoFeverState({
+            ...s,
+            active: true,
+            feverDropsResolved: s.feverDropsResolved + 1,
+            justTriggered: false,
+        });
+    }
+
+    const decayed = decaySteps > 0 ? decayPlinkoTemporaryFever(s, decaySteps) : s;
+    let persistentFever = decayed.persistentFever;
+    let temporaryFever = decayed.temporaryFever;
+
+    if (mult <= 0) {
+        persistentFever = roundFeverVal(persistentFever + PLINKO_FEVER_MISS_PERSISTENT_GAIN);
+        temporaryFever = roundFeverVal(temporaryFever + PLINKO_FEVER_MISS_TEMP_GAIN);
+    }
+
+    const totalFever = roundFeverVal(persistentFever + temporaryFever);
+    if (totalFever >= s.threshold) {
+        return createPlinkoFeverState({
+            ...decayed,
+            persistentFever,
+            temporaryFever,
+            active: true,
+            cursorIndex: 0,
+            cursorDir: 1,
+            cursorTicks: 0,
+            slotBonuses: new Array(bucketCount).fill(0),
+            totalBonusApplied: 0,
+            feverDropsResolved: 0,
+            triggerCount: s.triggerCount + 1,
+            bucketCount,
+            justTriggered: true,
+            lastTickEvent: null,
+        });
+    }
+
+    return createPlinkoFeverState({
+        ...decayed,
+        persistentFever,
+        temporaryFever,
+        active: false,
+        justTriggered: false,
+    });
 }
 
 /**
- * 纯函数：根据当前保底计数对 12 槽倍率盘面应用「✦ 炼金倍率变异保底」
- * - 当 pityCount >= PLINKO_MUTATION_PITY_THRESHOLD 时，将中轴邻近的低倍/×0 槽变异升级为金紫 ×2 / ×3 槽（封顶 ×3）
- * - 不修改原 slots 数组，返回 { active, pityCount, threshold, buckets, slots, pityIndices }
+ * 便捷纯函数：记录一次落空（命中 ×0 槽）
  */
-export function applyPlinkoMutationPity(slots, pityCount = 0) {
-    const base = Array.isArray(slots) ? [...slots] : [...BASE_BUCKET_MULTIPLIERS];
-    const count = Math.max(0, Math.floor(Number(pityCount) || 0));
-    const active = count >= PLINKO_MUTATION_PITY_THRESHOLD;
-    if (!active || base.length === 0) {
+export function recordPlinkoFeverMiss(state, options = {}) {
+    return recordPlinkoFeverDrop(state, 0, options);
+}
+
+/**
+ * 纯函数：Fever 保底抬升——所有槽位倍率至少 ×1（×0 -> ×1，原 ≥×1 不降）
+ */
+export function applyPlinkoFeverFloor(baseBuckets = BASE_BUCKET_MULTIPLIERS) {
+    const base = Array.isArray(baseBuckets) && baseBuckets.length > 0
+        ? baseBuckets
+        : BASE_BUCKET_MULTIPLIERS;
+    return base.map((m) => Math.max(PLINKO_FEVER_MIN_BUCKET_MULT, Math.floor(Number(m) || 0)));
+}
+
+/**
+ * 纯函数：根据 Fever 状态计算当前有效盘面倍率
+ * - 非 Fever：原样返回 baseBuckets（不修改入参）
+ * - Fever 中：先全槽抬升至 >= ×1，再逐槽叠加 slotBonuses（单槽硬封顶 ×4）
+ */
+export function applyPlinkoFeverToBoard(baseBuckets, feverState = null) {
+    const base = Array.isArray(baseBuckets) && baseBuckets.length > 0
+        ? baseBuckets.map((m) => Math.max(0, Math.floor(Number(m) || 0)))
+        : [...BASE_BUCKET_MULTIPLIERS];
+    const len = base.length;
+    const state = (feverState && typeof feverState === 'object')
+        ? createPlinkoFeverState({ ...feverState, bucketCount: len })
+        : createPlinkoFeverState({ persistentFever: roundFeverVal(feverState), temporaryFever: 0, bucketCount: len });
+
+    if (!state.active) {
         return {
             active: false,
-            pityCount: count,
-            threshold: PLINKO_MUTATION_PITY_THRESHOLD,
-            buckets: base,
-            slots: base,
+            buckets: [...base],
+            slots: [...base],
+            floorBuckets: [...base],
+            slotBonuses: new Array(len).fill(0),
+            liftedIndices: [],
+            boostedIndices: [],
             pityIndices: [],
+            cursorIndex: -1,
+            cursorDir: 1,
+            totalBonusApplied: 0,
+            slotCap: PLINKO_FEVER_SLOT_CAP,
+            totalBonusCap: PLINKO_FEVER_TOTAL_BONUS_CAP,
+            fever: state,
         };
     }
 
-    const next = [...base];
-    const len = next.length;
-    const midLeft = Math.floor((len - 1) / 2);       // 12 槽 -> 5
-    const midRight = Math.ceil((len - 1) / 2);       // 12 槽 -> 6
-    const outerLeft = Math.max(0, midLeft - 1);      // 12 槽 -> 4
-    const outerRight = Math.min(len - 1, midRight + 1); // 12 槽 -> 7
+    const floorBuckets = applyPlinkoFeverFloor(base);
+    const liftedIndices = [];
+    const boostedIndices = [];
+    const buckets = new Array(len);
+    const slotBonuses = normalizeSlotBonuses(state.slotBonuses, len);
 
-    const upgrades = [
-        [outerLeft, 2],
-        [midLeft, 3],
-        [midRight, 3],
-        [outerRight, 2],
-    ];
-    const pityIndices = [];
-    const seen = new Set();
-    for (const [idx, targetMult] of upgrades) {
-        if (seen.has(idx) || idx < 0 || idx >= len) continue;
-        seen.add(idx);
-        if ((Number(next[idx]) || 0) < 2) {
-            next[idx] = Math.min(MAX_PLINKO_MULTIPLIER, targetMult);
-            pityIndices.push(idx);
+    for (let i = 0; i < len; i++) {
+        if (base[i] < PLINKO_FEVER_MIN_BUCKET_MULT && floorBuckets[i] >= PLINKO_FEVER_MIN_BUCKET_MULT) {
+            liftedIndices.push(i);
+        }
+        const effective = Math.min(PLINKO_FEVER_SLOT_CAP, floorBuckets[i] + slotBonuses[i]);
+        buckets[i] = effective;
+        if (effective > floorBuckets[i]) {
+            boostedIndices.push(i);
         }
     }
-    pityIndices.sort((a, b) => a - b);
 
     return {
         active: true,
-        pityCount: count,
-        threshold: PLINKO_MUTATION_PITY_THRESHOLD,
-        buckets: next,
-        slots: next,
-        pityIndices,
+        buckets,
+        slots: buckets,
+        floorBuckets,
+        slotBonuses,
+        liftedIndices,
+        boostedIndices,
+        pityIndices: liftedIndices,
+        cursorIndex: state.cursorIndex,
+        cursorDir: state.cursorDir,
+        totalBonusApplied: state.totalBonusApplied,
+        slotCap: PLINKO_FEVER_SLOT_CAP,
+        totalBonusCap: PLINKO_FEVER_TOTAL_BONUS_CAP,
+        fever: state,
+    };
+}
+
+/**
+ * 纯函数：推进一次 Fever 加成游标（bonus cursor）巡游
+ * - 往返路径：0 -> 1 -> ... -> N-1 -> N-2 -> ... -> 0 -> 1 ...（触碰两端自动反向，绝不越界或连击端点）
+ * - 首跳（cursorTicks === 0）落在 0 号槽并施加 +1，后续每次 tick 前进 1 槽并施加 +1
+ * - 上限保护：单槽不超过 slotCap（默认 ×4），累计总加成不超过 totalBonusCap（默认 +24）
+ */
+export function tickPlinkoFeverCursor(state, baseBuckets = BASE_BUCKET_MULTIPLIERS, options = {}) {
+    const base = Array.isArray(baseBuckets) && baseBuckets.length > 0
+        ? baseBuckets
+        : BASE_BUCKET_MULTIPLIERS;
+    const len = base.length;
+    const s = createPlinkoFeverState({ ...(state || {}), bucketCount: len });
+    if (!s.active) {
+        return { ...s, lastTickEvent: null };
+    }
+
+    const slotCap = Math.max(PLINKO_FEVER_MIN_BUCKET_MULT, Math.floor(Number(options.slotCap) || PLINKO_FEVER_SLOT_CAP));
+    const totalBonusCap = Math.max(0, Math.floor(Number(options.totalBonusCap ?? PLINKO_FEVER_TOTAL_BONUS_CAP)));
+    const floorBuckets = applyPlinkoFeverFloor(base);
+    const slotBonuses = normalizeSlotBonuses(s.slotBonuses, len);
+
+    let nextIdx = s.cursorIndex;
+    let nextDir = s.cursorDir;
+    if (len <= 1) {
+        nextIdx = 0;
+        nextDir = 1;
+    } else if (s.cursorTicks === 0) {
+        // 第 1 次 tick 直接作用于起始槽位（默认最左 0 号槽），与 UI 高亮槽严格对齐
+        nextIdx = Math.max(0, Math.min(len - 1, s.cursorIndex));
+        nextDir = nextIdx >= len - 1 ? -1 : (nextIdx <= 0 ? 1 : s.cursorDir);
+    } else {
+        let candidate = s.cursorIndex + s.cursorDir;
+        if (candidate >= len) {
+            nextDir = -1;
+            candidate = len - 2;
+        } else if (candidate < 0) {
+            nextDir = 1;
+            candidate = 1;
+        }
+        nextIdx = Math.max(0, Math.min(len - 1, candidate));
+        if (nextIdx >= len - 1) nextDir = -1;
+        else if (nextIdx <= 0) nextDir = 1;
+    }
+
+    const prevMult = Math.min(slotCap, floorBuckets[nextIdx] + slotBonuses[nextIdx]);
+    let nextMult = prevMult;
+    let applied = false;
+    let cappedReason = null;
+    let totalBonusApplied = s.totalBonusApplied;
+
+    if (totalBonusApplied >= totalBonusCap) {
+        cappedReason = 'total_cap';
+    } else if (prevMult >= slotCap) {
+        cappedReason = 'slot_cap';
+    } else {
+        slotBonuses[nextIdx] += 1;
+        totalBonusApplied += 1;
+        nextMult = Math.min(slotCap, floorBuckets[nextIdx] + slotBonuses[nextIdx]);
+        applied = true;
+    }
+
+    const lastTickEvent = {
+        slotIndex: nextIdx,
+        dir: nextDir,
+        applied,
+        prevMult,
+        nextMult,
+        delta: applied ? 1 : 0,
+        cappedReason,
+        totalBonusApplied,
+        tickNumber: s.cursorTicks + 1,
+    };
+
+    return createPlinkoFeverState({
+        ...s,
+        active: true,
+        cursorIndex: nextIdx,
+        cursorDir: nextDir,
+        cursorTicks: s.cursorTicks + 1,
+        slotBonuses,
+        totalBonusApplied,
+        bucketCount: len,
+        justTriggered: false,
+        lastTickEvent,
+    });
+}
+
+/**
+ * 纯函数：显式结束 Fever，持久值与临时值全部归零至新基线 (0, 0)
+ */
+export function endPlinkoFever(state) {
+    const s = createPlinkoFeverState(state);
+    return createPlinkoFeverState({
+        persistentFever: 0,
+        temporaryFever: 0,
+        active: false,
+        cursorIndex: 0,
+        cursorDir: 1,
+        cursorTicks: 0,
+        slotBonuses: new Array(s.bucketCount).fill(0),
+        totalBonusApplied: 0,
+        feverDropsResolved: 0,
+        triggerCount: s.triggerCount,
+        bucketCount: s.bucketCount,
+        justTriggered: false,
+        lastTickEvent: null,
+    });
+}
+
+/**
+ * 纯函数：单次熔炉结算结束后的 Fever 状态收尾
+ * - 若本轮处于 Fever 且至少有 1 颗弹珠享受了 Fever：完整结束 Fever，持久/临时双清零；
+ * - 若本轮最后一颗弹珠才刚触发 Fever（0 颗享受）：保留 active=true 带入下次熔炉（清空巡游进度待下次开启）；
+ * - 若本轮未触发 Fever：持久值 persistentFever 完整保留（每次熔炉结束不清空），临时值 temporaryFever 归 0。
+ */
+export function finishPlinkoForgeSession(state) {
+    const s = createPlinkoFeverState(state);
+    if (s.active) {
+        if (s.feverDropsResolved > 0) {
+            return endPlinkoFever(s);
+        }
+        return createPlinkoFeverState({
+            ...s,
+            active: true,
+            cursorIndex: 0,
+            cursorDir: 1,
+            cursorTicks: 0,
+            slotBonuses: new Array(s.bucketCount).fill(0),
+            totalBonusApplied: 0,
+            feverDropsResolved: 0,
+            justTriggered: false,
+            lastTickEvent: null,
+        });
+    }
+    return createPlinkoFeverState({
+        ...s,
+        persistentFever: s.persistentFever,
+        temporaryFever: 0,
+        active: false,
+        justTriggered: false,
+        lastTickEvent: null,
+    });
+}
+
+/**
+ * @deprecated [Ver 15.1] 兼容别名：请改用 ensurePlinkoFeverState(game)
+ */
+export function ensurePlinkoMutationPity(game) {
+    const st = ensurePlinkoFeverState(game);
+    return Math.floor(st.persistentFever);
+}
+
+/**
+ * @deprecated [Ver 15.1] 兼容别名：请改用 recordPlinkoFeverDrop / recordPlinkoFeverMiss
+ */
+export function updatePlinkoMutationPity(pityCountOrState = 0, hitMultiplier = 0) {
+    if (pityCountOrState && typeof pityCountOrState === 'object') {
+        return recordPlinkoFeverDrop(pityCountOrState, hitMultiplier);
+    }
+    const cur = roundFeverVal(pityCountOrState);
+    const mult = Number(hitMultiplier) || 0;
+    if (mult <= 0) {
+        return roundFeverVal(cur + PLINKO_FEVER_MISS_PERSISTENT_GAIN);
+    }
+    return cur;
+}
+
+/**
+ * @deprecated [Ver 15.1] 兼容别名：请改用 applyPlinkoFeverToBoard(slots, feverState)
+ */
+export function applyPlinkoMutationPity(slots, feverStateOrCount = 0) {
+    const boardRes = applyPlinkoFeverToBoard(slots, feverStateOrCount);
+    return {
+        ...boardRes,
+        pityCount: boardRes.fever.totalFever,
+        threshold: PLINKO_FEVER_THRESHOLD,
     };
 }
 
@@ -500,6 +890,11 @@ export function finalizePlinkoFusion({
     bias = 0,
     pRight = 0.5,
     round = 1,
+    feverTriggerCount = 0,
+    feverDropsCount = 0,
+    feverPeakBonus = 0,
+    feverSlotBonuses = null,
+    feverFinalState = null,
     pityTriggerCount = 0,
     finalPityCount = null,
 } = {}) {
@@ -615,6 +1010,13 @@ export function finalizePlinkoFusion({
     product._workshopOrigin.id = 'fusion:' + JSON.stringify([mainId, donorId, product._ammoFusion.tier]);
     delete product._marbleIndex;
 
+    const effectiveFeverTriggers = Math.max(
+        0,
+        Math.floor(Number(feverTriggerCount || pityTriggerCount) || 0)
+    );
+    const normalizedFinalFever = feverFinalState
+        ? createPlinkoFeverState(feverFinalState)
+        : null;
     const result = {
         board,
         bias: Math.max(-1, Math.min(1, Number(bias) || 0)),
@@ -632,17 +1034,24 @@ export function finalizePlinkoFusion({
         salvaged,
         critBonusDamage,
         critBonusSp,
-        pityTriggerCount: Math.max(0, Math.floor(Number(pityTriggerCount) || 0)),
+        feverTriggerCount: effectiveFeverTriggers,
+        feverDropsCount: Math.max(0, Math.floor(Number(feverDropsCount) || 0)),
+        feverPeakBonus: Math.max(0, Math.floor(Number(feverPeakBonus) || 0)),
+        feverSlotBonuses: Array.isArray(feverSlotBonuses) ? [...feverSlotBonuses] : new Array(board?.bucketCount || PLINKO_BUCKETS).fill(0),
+        feverFinalState: normalizedFinalFever,
+        pityTriggerCount: effectiveFeverTriggers,
         product,
     };
-    if (finalPityCount !== null && Number.isFinite(Number(finalPityCount))) {
+    if (normalizedFinalFever) {
+        result.finalPityCount = Math.floor(normalizedFinalFever.persistentFever);
+    } else if (finalPityCount !== null && Number.isFinite(Number(finalPityCount))) {
         result.finalPityCount = Math.max(0, Math.floor(Number(finalPityCount)));
     }
     return result;
 }
 
 /**
- * 执行一次完整的倍率弹珠机模拟（支持单/多副弹 + 赔率变异保底状态机，返回逐颗路径、增益与产物配方）
+ * 执行一次完整的倍率弹珠机模拟（支持单/多副弹 + Ver 15.1 双通道 Fever 狂热状态机，返回逐颗路径、增益与产物配方）
  */
 export function simulatePlinkoFusion({
     primaryRecipe,
@@ -653,13 +1062,17 @@ export function simulatePlinkoFusion({
     seed = 0,
     rng = Math.random,
     round = 1,
+    feverState = null,
     pityCount = 0,
+    enableFever = true,
     enablePity = true,
+    decayStepsPerDrop = 1,
+    cursorTicksPerFeverDrop = 2,
     usePhysics = false,
     width = 350,
     height = 280,
 } = {}) {
-    const board = buildPlinkoBoardConfig(talents, seed);
+    const board = buildPlinkoBoardConfig(talents, seed, rng);
     const baseBuckets = [...board.buckets];
     const donorList = Array.isArray(donorRecipes) && donorRecipes.length > 0
         ? donorRecipes.filter(Boolean)
@@ -672,26 +1085,60 @@ export function simulatePlinkoFusion({
     const pRight = Math.max(0.35, Math.min(0.65, 0.5 + shift));
     const geom = usePhysics ? createPlinkoPhysicsLayout(width, height, board) : null;
 
-    let curPity = Math.max(0, Math.floor(Number(pityCount) || 0));
-    let pityTriggerCount = 0;
+    const feverEnabled = Boolean(enableFever && enablePity);
+    let fever = feverState
+        ? createPlinkoFeverState({ ...feverState, bucketCount: board.bucketCount })
+        : createPlinkoFeverState({
+            persistentFever: roundFeverVal(pityCount),
+            temporaryFever: 0,
+            bucketCount: board.bucketCount,
+        });
+    let feverTriggerCount = 0;
+    let feverDropsCount = 0;
+    let feverPeakBonus = fever.totalBonusApplied;
+    const ticksPerDrop = Math.max(1, Math.floor(Number(cursorTicksPerFeverDrop) || 1));
+
+    const feverPeakSlotBonuses = [...fever.slotBonuses];
+    const syncPeakSlotBonuses = (st) => {
+        for (let i = 0; i < feverPeakSlotBonuses.length; i++) {
+            if ((st.slotBonuses[i] || 0) > feverPeakSlotBonuses[i]) {
+                feverPeakSlotBonuses[i] = st.slotBonuses[i];
+            }
+        }
+    };
+
+    // 若开局即携带已就绪的 Fever（例如上次最后一珠触发带入），先执行首跳让 0 号槽亮起
+    if (feverEnabled && fever.active && fever.cursorTicks === 0 && marbles.length > 0) {
+        fever = tickPlinkoFeverCursor(fever, baseBuckets);
+        if (fever.totalBonusApplied > feverPeakBonus) feverPeakBonus = fever.totalBonusApplied;
+        syncPeakSlotBonuses(fever);
+    }
+
     const drops = [];
     for (const marble of marbles) {
-        const pityState = enablePity
-            ? applyPlinkoMutationPity(baseBuckets, curPity)
-            : { active: false, buckets: baseBuckets, pityIndices: [] };
-        const activeBuckets = pityState.buckets;
+        if (feverEnabled && fever.active) {
+            for (let t = 0; t < ticksPerDrop; t++) {
+                fever = tickPlinkoFeverCursor(fever, baseBuckets);
+            }
+            if (fever.totalBonusApplied > feverPeakBonus) feverPeakBonus = fever.totalBonusApplied;
+            syncPeakSlotBonuses(fever);
+        }
+        const feverBoard = feverEnabled
+            ? applyPlinkoFeverToBoard(baseBuckets, fever)
+            : { active: false, buckets: baseBuckets, cursorIndex: -1, liftedIndices: [] };
+        const activeBuckets = feverBoard.buckets;
+        const feverActiveBefore = feverBoard.active;
         let steps = [];
         let bucket = 0;
 
         if (usePhysics) {
-            const simBoard = { ...board, buckets: activeBuckets, pityActive: pityState.active, pityIndices: pityState.pityIndices };
+            const simBoard = { ...board, buckets: activeBuckets, feverActive: feverActiveBefore };
             const phys = simulatePlinkoBallPhysics({
                 board: simBoard,
                 layout: geom,
                 tilt: clampBias,
                 rng,
-                pityActive: pityState.active,
-                pityCount: curPity,
+                feverState: feverEnabled ? fever : null,
             });
             bucket = phys.bucket;
         } else {
@@ -700,25 +1147,31 @@ export function simulatePlinkoFusion({
                 steps.push(goRight);
                 bucket += goRight;
             }
-            if (pityState.active && (activeBuckets[bucket] ?? 0) < 2) {
-                const candidates = pityState.pityIndices.length > 0
-                    ? pityState.pityIndices
-                    : activeBuckets.map((m, i) => (m >= 2 ? i : -1)).filter(i => i >= 0);
-                if (candidates.length > 0) {
-                    bucket = candidates.reduce((best, idx) =>
-                        (Math.abs(idx - bucket) < Math.abs(best - bucket) ? idx : best), candidates[0]);
-                }
-            }
         }
 
         const multiplier = activeBuckets[bucket] ?? 0;
         const gain = (marble.weight || 1) * multiplier;
-        const pityTriggered = pityState.active && multiplier >= 2;
-        if (pityTriggered) pityTriggerCount += 1;
+        if (feverActiveBefore) feverDropsCount += 1;
 
-        const pityBefore = curPity;
-        if (enablePity) {
-            curPity = updatePlinkoMutationPity(curPity, multiplier);
+        const feverBeforeSnap = {
+            persistentFever: fever.persistentFever,
+            temporaryFever: fever.temporaryFever,
+            totalFever: fever.totalFever,
+            active: fever.active,
+        };
+        let feverTriggeredNow = false;
+        if (feverEnabled) {
+            fever = recordPlinkoFeverDrop(fever, multiplier, {
+                decaySteps: decayStepsPerDrop,
+                bucketCount: board.bucketCount,
+            });
+            if (fever.justTriggered) {
+                feverTriggeredNow = true;
+                feverTriggerCount += 1;
+                fever = tickPlinkoFeverCursor(fever, baseBuckets);
+                if (fever.totalBonusApplied > feverPeakBonus) feverPeakBonus = fever.totalBonusApplied;
+                syncPeakSlotBonuses(fever);
+            }
         }
 
         drops.push({
@@ -731,11 +1184,21 @@ export function simulatePlinkoFusion({
             bucket,
             multiplier,
             gain,
-            pityBefore,
-            pityAfter: curPity,
-            pityTriggered,
+            feverActiveBefore,
+            feverTriggeredNow,
+            feverBefore: feverBeforeSnap,
+            feverAfter: {
+                persistentFever: fever.persistentFever,
+                temporaryFever: fever.temporaryFever,
+                totalFever: fever.totalFever,
+                active: fever.active,
+            },
+            cursorIndex: feverBoard.cursorIndex,
+            pityTriggered: feverActiveBefore,
         });
     }
+
+    const finalFever = feverEnabled ? finishPlinkoForgeSession(fever) : fever;
 
     return finalizePlinkoFusion({
         primaryRecipe,
@@ -747,8 +1210,13 @@ export function simulatePlinkoFusion({
         bias: clampBias,
         pRight,
         round,
-        pityTriggerCount,
-        finalPityCount: curPity,
+        feverTriggerCount,
+        feverDropsCount,
+        feverPeakBonus,
+        feverSlotBonuses: feverPeakSlotBonuses,
+        feverFinalState: finalFever,
+        pityTriggerCount: feverTriggerCount,
+        finalPityCount: Math.floor(finalFever.persistentFever),
     });
 }
 
@@ -865,10 +1333,19 @@ export function commitPlinkoFusion(game, context, primaryRef, donorRef, simulati
         donorRefs.filter(d => d.source === 'mag').map(d => d.index)
     );
 
-    // 持久化保底计数
-    ensurePlinkoMutationPity(game);
-    if (Number.isFinite(Number(simulation.finalPityCount))) {
-        game.plinkoMutationPity = Math.max(0, Math.floor(Number(simulation.finalPityCount)));
+    // 持久化 Fever 状态（持久值跨熔炉保留，Fever 结束后清零，仅新局归零）
+    ensurePlinkoFeverState(game);
+    if (simulation.feverFinalState && typeof simulation.feverFinalState === 'object') {
+        game.plinkoFever = createPlinkoFeverState(simulation.feverFinalState);
+        game.plinkoMutationPity = Math.floor(game.plinkoFever.persistentFever);
+    } else if (Number.isFinite(Number(simulation.finalPityCount))) {
+        const nextPersistent = roundFeverVal(simulation.finalPityCount);
+        game.plinkoFever = createPlinkoFeverState({
+            ...game.plinkoFever,
+            persistentFever: nextPersistent,
+            temporaryFever: 0,
+        });
+        game.plinkoMutationPity = Math.floor(nextPersistent);
     }
 
     // 额外奖励：熔渣返碎片 & 暴击过载 SP
@@ -1257,47 +1734,12 @@ export function spawnPlinkoPhysicsBall(marble, layout, rng = Math.random) {
         tiltRemainingRatio: 1,
         pegHits: 0,
         railHits: 0,
-        isPityGuaranteed: false,
-        pityTargetBucket: null,
+        isFeverBall: false,
     };
 }
 
-function pickPityTargetBucket(ball, layout, buckets, preferredIndices = null) {
-    const bucketCount = layout.bucketCount || buckets.length;
-    const candidates = [];
-    if (Array.isArray(preferredIndices) && preferredIndices.length > 0) {
-        for (const idx of preferredIndices) {
-            if (idx >= 0 && idx < bucketCount && (Number(buckets[idx]) || 0) >= 2) {
-                candidates.push(idx);
-            }
-        }
-    }
-    if (candidates.length === 0) {
-        for (let i = 0; i < bucketCount; i++) {
-            if ((Number(buckets[i]) || 0) >= 2) candidates.push(i);
-        }
-    }
-    if (candidates.length === 0) return -1;
-
-    // 优先锁定靠近球体且倍率最高（中轴 ×3）的安全目标槽，避免贴边抖动
-    let bestIdx = candidates[0];
-    let bestScore = Infinity;
-    for (const idx of candidates) {
-        const cx = layout.startX + (idx + 0.5) * layout.colSpacing;
-        const mult = Number(buckets[idx]) || 0;
-        const dist = Math.abs(cx - ball.x);
-        const multBonus = mult >= 3 ? -layout.colSpacing * 0.35 : 0;
-        const score = dist + multBonus;
-        if (score < bestScore) {
-            bestScore = score;
-            bestIdx = idx;
-        }
-    }
-    return bestIdx;
-}
-
 /**
- * 单帧纯 2D 刚体物理步进（3 子步积分 + 三角斜导流挡板 + 护栏折返齿 + 66 圆钉 + 13 底部隔板 + 中段限时倾台窗口 + 变异保底温和引导）
+ * 单帧纯 2D 刚体物理步进（3 子步积分 + 三角斜导流挡板 + 护栏折返齿 + 66 圆钉 + 13 底部隔板 + 中段限时倾台窗口）
  * 供 UI 动画、「瞬间物理结算」与 tests/sim_plinko_physics.mjs 万次蒙特卡洛验算完全共用。
  */
 export function stepPlinkoPhysicsBall(ball, dt, layout, tilt = 0, options = {}) {
@@ -1312,14 +1754,6 @@ export function stepPlinkoPhysicsBall(ball, dt, layout, tilt = 0, options = {}) 
     const subDt = dt / SUBSTEPS;
     const clampedTilt = Math.max(-1, Math.min(1, Number(tilt) || 0));
     const tiltScale = cfg.tiltBaseAccel + (Number(board?.magnetMaxBias) || 0) * cfg.tiltMagnetBonusAccel;
-
-    const pityGuided = !!(ball.isPityGuaranteed || options.pityActive);
-    const pityBuckets = pityGuided
-        ? (Array.isArray(options.pityBuckets)
-            ? options.pityBuckets
-            : (Array.isArray(board?.buckets) ? board.buckets : BASE_BUCKET_MULTIPLIERS))
-        : null;
-    const pityPreferred = pityGuided && Array.isArray(board?.pityIndices) ? board.pityIndices : null;
 
     const pegR = layout.pegR;
     const ballR = layout.ballR;
@@ -1346,56 +1780,7 @@ export function stepPlinkoPhysicsBall(ball, dt, layout, tilt = 0, options = {}) 
         ball.tiltPhase = tiltInfo.phase;
         ball.tiltRemainingRatio = tiltInfo.remainingRatio;
 
-        let tiltGx = clampedTilt * tiltScale * tiltInfo.factor;
-        if (pityGuided && pityBuckets) {
-            // [Ver 14.0] 变异保底温和定向引导力：柔和牵引保底珠朝中轴变异 ×2/×3 槽滑落，绝不瞬移且确保必吃变异高倍
-            if (ball.pityTargetBucket == null || (pityBuckets[ball.pityTargetBucket] ?? 0) < 2) {
-                ball.pityTargetBucket = pickPityTargetBucket(ball, layout, pityBuckets, pityPreferred);
-            }
-            const tIdx = ball.pityTargetBucket;
-            if (tIdx >= 0) {
-                const rowProgress = Math.max(0, Math.min(1, (ball.y - layout.topY) / Math.max(1, layout.bucketTopY - layout.topY)));
-                const targetX = layout.startX + (tIdx + 0.5) * layout.colSpacing;
-                // 若中轴连续变异带（如 4..7）均 >= ×2，则在带内保留自然弹跳落入 ×2/×3，仅在偏离安全带时施加温和回拉
-                const bandMinX = pityPreferred && pityPreferred.length >= 2
-                    ? layout.startX + (pityPreferred[0] + 0.48) * layout.colSpacing
-                    : targetX;
-                const bandMaxX = pityPreferred && pityPreferred.length >= 2
-                    ? layout.startX + (pityPreferred[pityPreferred.length - 1] + 0.52) * layout.colSpacing
-                    : targetX;
-                const clampedBandX = Math.max(bandMinX, Math.min(bandMaxX, ball.x));
-                const dxBand = clampedBandX - ball.x;
-                const dxTarget = targetX - ball.x;
-                // 若玩家反向满倾试图拉离保底带，在下半程平滑衰减反向倾台力
-                if (rowProgress > 0.35 && Math.abs(dxBand) > 1 && tiltGx * dxBand < 0) {
-                    tiltGx *= Math.max(0.1, 1 - rowProgress);
-                }
-                const pullGain = Math.abs(dxBand) > 0.5 ? (16 + rowProgress * 28) : (2.2 + rowProgress * 3.0);
-                const dxDrive = Math.abs(dxBand) > 0.5 ? dxBand : dxTarget;
-                const dampGain = Math.abs(dxBand) > 0.5 ? (1.2 + rowProgress * 1.8) : 0.35;
-                const guideAx = Math.max(-520, Math.min(520, dxDrive * pullGain - ball.vx * dampGain));
-                ball.vx += guideAx * subDt;
-
-                // 临近底部隔板口时，若当前或预测落槽 < ×2，则施加平滑炼金磁吸滑过铜帽落入邻近 >= ×2 变异槽
-                if (ball.y >= layout.bucketTopY - layout.rowH * 2.1 && ball.y < layout.bucketTopY + 14) {
-                    const curSlot = Math.max(0, Math.min(layout.bucketCount - 1, Math.floor((ball.x - layout.startX) / layout.colSpacing)));
-                    const predSlot = Math.max(0, Math.min(layout.bucketCount - 1, Math.floor((ball.x + ball.vx * 0.085 - layout.startX) / layout.colSpacing)));
-                    if ((pityBuckets[curSlot] ?? 0) < 2 || (pityBuckets[predSlot] ?? 0) < 2) {
-                        const nearIdx = pickPityTargetBucket(ball, layout, pityBuckets, null);
-                        if (nearIdx >= 0) {
-                            const nearX = layout.startX + (nearIdx + 0.5) * layout.colSpacing;
-                            const dxNear = nearX - ball.x;
-                            const throatAx = Math.max(-1100, Math.min(1100, dxNear * 78 - ball.vx * 5.6));
-                            ball.vx += throatAx * subDt;
-                            if (ball.y >= layout.bucketTopY - ballR * 2.6 && (pityBuckets[curSlot] ?? 0) < 2) {
-                                // 柔和托举减速，让磁吸自然绕过隔板帽落入高倍槽
-                                ball.vy = Math.min(ball.vy, 55);
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        const tiltGx = clampedTilt * tiltScale * tiltInfo.factor;
         ball.vx += tiltGx * subDt;
         ball.vy += cfg.gravityY * subDt;
 
@@ -1589,21 +1974,25 @@ export function simulatePlinkoBallPhysics({
     rng = Math.random,
     dt = 1 / 60,
     maxFrames = 480,
+    feverState = null,
     pityActive = false,
     pityCount = 0,
 } = {}) {
     const baseBuckets = Array.isArray(board?.buckets) ? board.buckets : BASE_BUCKET_MULTIPLIERS;
-    const usePity = !!(pityActive || pityCount >= PLINKO_MUTATION_PITY_THRESHOLD);
-    const pityState = usePity
-        ? applyPlinkoMutationPity(baseBuckets, Math.max(pityCount, PLINKO_MUTATION_PITY_THRESHOLD))
+    const useFever = Boolean(feverState?.active || pityActive || pityCount >= PLINKO_FEVER_THRESHOLD);
+    const feverBoard = useFever
+        ? applyPlinkoFeverToBoard(
+            baseBuckets,
+            feverState || { persistentFever: Math.max(pityCount, PLINKO_FEVER_THRESHOLD), active: true }
+        )
         : null;
-    const effectiveBoard = usePity
-        ? { ...board, buckets: pityState.buckets, pityActive: true, pityIndices: pityState.pityIndices }
+    const effectiveBoard = useFever
+        ? { ...board, buckets: feverBoard.buckets, feverActive: true }
         : board;
 
     const geom = layout || createPlinkoPhysicsLayout(width, height, effectiveBoard);
     const ball = spawnPlinkoPhysicsBall({ id: 0, key: 'damage', weight: 1 }, geom, rng);
-    if (usePity) ball.isPityGuaranteed = true;
+    if (useFever) ball.isFeverBall = true;
 
     let frames = 0;
     let peakTiltFactor = 0;
@@ -1611,8 +2000,6 @@ export function simulatePlinkoBallPhysics({
         stepPlinkoPhysicsBall(ball, dt, geom, tilt, {
             board: effectiveBoard,
             rng,
-            pityActive: usePity,
-            pityBuckets: usePity ? pityState.buckets : null,
         });
         if (ball.tiltFactor > peakTiltFactor) peakTiltFactor = ball.tiltFactor;
         frames++;
@@ -1627,7 +2014,8 @@ export function simulatePlinkoBallPhysics({
     return {
         bucket: ball.bucket,
         multiplier,
-        pityTriggered: usePity,
+        feverActive: useFever,
+        pityTriggered: useFever,
         age: ball.age,
         frames,
         pegHits: ball.pegHits,

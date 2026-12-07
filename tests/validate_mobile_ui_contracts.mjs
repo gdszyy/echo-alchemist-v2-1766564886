@@ -99,27 +99,30 @@ check('shop back and category targets meet 44px contract', /#phase-shop \.shop-b
     && /#phase-shop #shop-category-tabs > button\s*\{[\s\S]*?min-height:\s*44px;/.test(shopMobileCss));
 check('shop purchase targets meet the mobile 44px contract', /#phase-shop \.shop-upgrade-card button\s*\{[\s\S]*?min-height:\s*44px;/.test(shopMobileCss));
 
-console.log('\n[Truth Book one-axis layout and copy]');
+console.log('\n[Truth Book fixed-viewport shell and two-level mobile layout]');
 check('Truth Book is a labelled modal dialog', containsAll(indexHtml, [
     'id="phase-truth-book"', 'aria-labelledby="truth-book-title"', 'aria-label="关闭真理之书"'
 ]));
-check('mobile Truth Book has a vertical root scroller', truthMobileCss.includes('overflow-y: auto;')
-    && truthMobileCss.includes('touch-action: pan-y;'));
-check('mobile categories wrap into bounded columns', truthMobileCss.includes('repeat(2, minmax(0, 1fr))'));
-check('mobile Truth Book removes nested horizontal scrollers', !truthMobileCss.includes('overflow-x: auto')
-    && !truthMobileCss.includes('repeat(5, minmax(118px, 1fr))'));
-check('mobile entry lists are vertical and width-bounded', /#truth-entry-list\s*\{[\s\S]*?flex-direction:\s*column !important;[\s\S]*?min-width:\s*0;/.test(truthMobileCss));
-check('mobile detail navigation scrolls only the Truth Book root', containsAll(systemsJs, [
-    "const truthRoot = document.getElementById('phase-truth-book');",
-    'truthRoot.scrollTop += detailRect.top - rootRect.top;'
+check('mobile Truth Book locks root viewport without outer vertical scrolling', truthMobileCss.includes('overflow: hidden !important;')
+    && truthMobileCss.includes('max-height: 100dvh !important;')
+    && !/#phase-truth-book\s*\{[^}]*overflow-y:\s*auto/s.test(truthMobileCss));
+check('mobile categories use single-row horizontal capsule strip', /#truth-category-tabs[\s\S]*?flex-wrap:\s*nowrap !important;[\s\S]*?overflow-x:\s*auto !important;[\s\S]*?overflow-y:\s*hidden !important;/s.test(truthMobileCss));
+check('mobile Truth Book enforces two-level master/detail toggle via .is-detail-open', truthMobileCss.includes('#phase-truth-book:not(.is-detail-open) #truth-detail-panel')
+    && truthMobileCss.includes('#phase-truth-book.is-detail-open .truth-sidebar')
+    && truthMobileCss.includes('#phase-truth-book.is-detail-open #truth-detail-panel'));
+check('mobile entry list owns internal vertical scrolling cleanly', /#truth-entry-list\s*\{[\s\S]*?flex:\s*1 1 0 !important;[\s\S]*?min-height:\s*0 !important;[\s\S]*?overflow-y:\s*auto !important;[\s\S]*?touch-action:\s*pan-y;/.test(truthMobileCss));
+check('mobile detail navigation uses .is-detail-open and #truth-mobile-back-btn instead of root scroll', containsAll(systemsJs, [
+    "truthRoot?.classList?.add?.('is-detail-open')",
+    'truth-mobile-back-btn',
+    'setDetailOpen(false, { restoreScroll: true })'
 ]) && !systemsJs.includes("document.getElementById('truth-detail-panel')?.scrollIntoView"));
-check('Truth Book reopen resets root scroll and stale detail state', containsAll(systemsJs, [
+check('Truth Book reopen resets scroll and stale detail state', containsAll(systemsJs, [
     "if (truthRoot) truthRoot.scrollTop = 0;",
     "document.getElementById('truth-empty-state')?.classList.remove('hidden');",
     "document.getElementById('truth-content')?.classList.add('hidden');"
 ]));
-check('Truth Book header stays reachable and search is 44px', /#phase-truth-book > \.flex\.flex-col\s*\{[\s\S]*?flex:\s*0 0 auto;/.test(truthMobileCss)
-    && /#phase-truth-book > \.flex\.flex-col > \.flex\.justify-between\s*\{[\s\S]*?position:\s*sticky;[\s\S]*?top:\s*0;/.test(truthMobileCss)
+check('Truth Book header is solid opaque fixed chrome and search is 44px', /#phase-truth-book > \.flex\.flex-col\s*\{[\s\S]*?overflow:\s*hidden !important;/.test(truthMobileCss)
+    && /#phase-truth-book > \.flex\.flex-col > \.flex\.justify-between[\s\S]*?position:\s*relative !important;[\s\S]*?background:\s*#0c0e17;/s.test(truthMobileCss)
     && /#phase-truth-book \.truth-search\s*\{[\s\S]*?min-height:\s*44px;/.test(bitmapCss));
 check('Truth Book copy matches runtime relic-only 2–4 contract', containsAll(systemsJs, [
     "title: '遗物线索保底'", "tags: ['动态 2–4 行'", '不再新增混沌或纯净精华'
@@ -253,7 +256,7 @@ check('scoped reduced-motion rules exist for core UI including shop', reducedMot
     && reducedMotionCss.includes('#phase-shop *')
     && reducedMotionCss.includes('#phase-truth-book *')
     && systemsJs.includes('@media (prefers-reduced-motion: reduce)'));
-check('no global important overflow clipping was introduced', !/(?:html|body|\*)\s*\{[^}]*overflow\s*:\s*hidden\s*!important/si.test(indexHtml + bitmapCss));
+check('no global important overflow clipping was introduced', !/(?:^|[\s,}])(?:html|body|\*)\s*\{[^}]*overflow\s*:\s*hidden\s*!important/smi.test(indexHtml + bitmapCss));
 check('component overrides stay bounded', !/^\s*\*\s*\{[^}]*!important/ms.test(bitmapCss));
 
 console.log(`\nMobile UI contracts: ${passed}/${passed + failed} passed`);

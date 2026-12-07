@@ -36,7 +36,7 @@ import { getUiBitmap, DEFENSE_ICON_MAP } from './bitmap_icons.js';
 import { normalizePotionNode, validatePotionSpellTree } from './potion_nesting.js';
 import { drawPotionOrb, drawPotionTower, drawWindCircle, drawWindBlade, drawStormCore } from './pixel/spell_entities.js';
 import { captureEnemyDeathBody } from './pixel/enemy_render.js';
-import { captureChamberBeforeCycle, beginChamberCycle } from './pixel/emplacement_reload.js';
+import { captureChamberBeforeCycle, beginChamberCycle, beginMechSwapAnim, MECH_SWAP_DURATION_MS } from './pixel/emplacement_reload.js';
 import { isPixelArtMode } from './render/art_mode.js';
 import * as EnemyGridTools from './entities/enemy.js';
 
@@ -7238,15 +7238,43 @@ export const combat_system = {
             recordAmmo(this, 'swap', `slot-${idx}-to-chamber`, 'player');
         } catch { /* ignore in minimal test harness */ }
 
+        const swapStartMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+        this._mechSwapAnim = {
+            active: true,
+            fromSlot: idx,
+            fromRecipe: outgoing,
+            toRecipe: incoming,
+            outgoingRecipe: outgoing,
+            incomingRecipe: incoming,
+            startMs: swapStartMs,
+            durationMs: MECH_SWAP_DURATION_MS,
+            gearDir: idx === 1 ? 1 : -1,
+        };
+        try {
+            beginMechSwapAnim(this, {
+                fromSlot: idx,
+                fromRecipe: outgoing,
+                toRecipe: incoming,
+                startMs: swapStartMs,
+                durationMs: MECH_SWAP_DURATION_MS,
+            });
+        } catch { /* ignore in minimal headless mocks */ }
+
         try {
             beginChamberCycle(this, previous);
         } catch { /* ignore in headless mocks */ }
 
-        this._lastAmmoSwapTime = typeof performance !== 'undefined' ? performance.now() : Date.now();
+        this._lastAmmoSwapTime = swapStartMs;
         this._lastAmmoSwapSlot = idx;
+        this._mechGearDeg = (Number(this._mechGearDeg) || 0) + (idx === 1 ? 120 : -120);
 
-        if (audio && typeof audio.playUiClick === 'function') {
-            audio.playUiClick('select');
+        if (audio) {
+            if (typeof audio.playCatchSlotLatch === 'function') {
+                audio.playCatchSlotLatch(idx, idx === 1 ? -0.32 : 0.32);
+            }
+            if (typeof audio.playUiClick === 'function') {
+                audio.playUiClick('select');
+            }
         }
 
         if (typeof this.ui_updateAmmoUI === 'function') this.ui_updateAmmoUI();
