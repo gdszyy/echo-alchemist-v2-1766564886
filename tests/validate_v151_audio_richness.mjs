@@ -23,6 +23,7 @@ const ROOT = path.resolve(__dirname, '..');
 
 function makeTrackedParam(initial = 0, name = 'param') {
     const events = [];
+    const activeCurves = [];
     return {
         _name: name,
         value: initial,
@@ -43,6 +44,13 @@ function makeTrackedParam(initial = 0, name = 'param') {
             return this;
         },
         setTargetAtTime(v, t = 0, tau = 0) {
+            for (const c of activeCurves) {
+                if (t >= c.start && t < c.end) {
+                    const err = new Error(`Failed to execute 'setTargetAtTime' on 'AudioParam': setTargetAtTime(${v}, ${t}, ${tau}) overlaps setValueCurveAtTime(..., ${c.start}, ${c.dur})`);
+                    err.name = 'NotSupportedError';
+                    throw err;
+                }
+            }
             this.value = v;
             events.push({ op: 'setTargetAtTime', value: v, time: t, timeConstant: tau });
             return this;
@@ -50,10 +58,14 @@ function makeTrackedParam(initial = 0, name = 'param') {
         setValueCurveAtTime(curve, t = 0, dur = 0) {
             const arr = Array.from(curve);
             this.value = arr[arr.length - 1];
+            activeCurves.push({ start: t, end: t + dur, dur });
             events.push({ op: 'setValueCurveAtTime', curve: arr, time: t, duration: dur });
             return this;
         },
         cancelScheduledValues(t = 0) {
+            for (let i = activeCurves.length - 1; i >= 0; i--) {
+                if (activeCurves[i].end > t) activeCurves.splice(i, 1);
+            }
             events.push({ op: 'cancelScheduledValues', time: t });
             return this;
         },
@@ -471,6 +483,12 @@ const { normalizeAudioPackManifest } = await import('../src/audio/audio_pack_man
 
     hybrid.start();
     assert.equal(hybrid.getStatus().activeSource, 'stem');
+    // 回归守卫：10ms 内对同一分轨重复 activateScene（同增益与改增益）不得触发 Chrome NotSupportedError
+    ctx.advanceTime(0.01);
+    assert.doesNotThrow(() => hybrid.stems.activateScene('sanctuary'), '同增益快速重入 activateScene 不应重叠 setValueCurveAtTime');
+    hybrid.stems.manifest.stems.sanctuary.gain = 0.65;
+    ctx.advanceTime(0.02);
+    assert.doesNotThrow(() => hybrid.stems.activateScene('sanctuary'), '改增益快速重入 activateScene 必须先 cancelScheduledValues 再 setTargetAtTime');
     const stemInCurves = hybrid.stems.activeVoice.gainNode.gain.events.filter((e) => e.op === 'setValueCurveAtTime');
     assert.ok(stemInCurves.length >= 1, '分轨淡入必须使用等功率 setValueCurveAtTime');
     assert.ok(stemInCurves[0].duration >= 1.2, `分轨淡入时长必须 >= 1.2s，实测 ${stemInCurves[0].duration}s`);

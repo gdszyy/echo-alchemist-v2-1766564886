@@ -345,6 +345,7 @@ function drawTopBar(game, g, W, topH, hot) {
     const drawShopControl = shop.isActive && !externalControls;
     const primary = shop.isActive ? (drawShopControl ? '进商店' : '商人到访') : `商人 ${shop.roundsUntilArrival} 回合后到`;
     const compact = shop.isActive ? (drawShopControl ? '商店' : '到访') : `${shop.roundsUntilArrival}轮后`;
+    const micro = shop.isActive ? '商' : `${shop.roundsUntilArrival}R`;
     const buttonPadding = drawShopControl ? 8 : 0;
     const measure = value => {
         if (combat) return combatTopBarLabel(g, value, 0, topH);
@@ -356,6 +357,7 @@ function drawTopBar(game, g, W, topH, hot) {
     };
     const primaryWidth = Math.ceil(measure(primary)) + buttonPadding;
     const compactWidth = Math.ceil(measure(compact)) + buttonPadding;
+    const microWidth = Math.ceil(measure(micro)) + buttonPadding;
     const showPrimary = primaryWidth <= space;
     if (drawShopControl) {
         const shopWidth = Math.max(showPrimary ? primaryWidth : compactWidth, touchTarget(game));
@@ -363,8 +365,12 @@ function drawTopBar(game, g, W, topH, hot) {
         text(showPrimary ? primary : compact, c.x + (c.w >> 1), UI.textMain, 'center');
         hot.push({ id: 'shop', x, y: 0, w: shopWidth, h: combat ? topH : Math.max(topH, touchTarget(game)),
             label: `进商店，商人到访至第 ${shop.activeUntilRound} 回合结束`, target: '#run-shop-status-open' });
-    } else {
-        text(showPrimary ? primary : compact, x, UI.textSub);
+    } else if (showPrimary) {
+        text(primary, x, UI.textSub);
+    } else if (compactWidth <= space) {
+        text(compact, x, UI.textSub);
+    } else if (microWidth <= space) {
+        text(micro, x, UI.textSub);
     }
 }
 

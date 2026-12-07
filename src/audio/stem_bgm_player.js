@@ -85,6 +85,26 @@ function scheduleEqualPowerGain(param, fromVal, toVal, startTime, durationSec) {
     return curve;
 }
 
+function safeSetTarget(param, targetVal, startTime, timeConstant) {
+    if (!param) return;
+    try {
+        if (typeof param.cancelAndHoldAtTime === 'function') {
+            param.cancelAndHoldAtTime(startTime);
+        } else if (typeof param.cancelScheduledValues === 'function') {
+            const curVal = Number.isFinite(param.value) ? param.value : targetVal;
+            param.cancelScheduledValues(startTime);
+            if (typeof param.setValueAtTime === 'function') {
+                param.setValueAtTime(curVal, startTime);
+            }
+        }
+        param.setTargetAtTime(targetVal, startTime, timeConstant);
+    } catch {
+        try {
+            param.value = targetVal;
+        } catch { /* ignore */ }
+    }
+}
+
 export class StemBgmPlayer {
     /**
      * @param {import('../audio.js').SoundManager} soundManager
@@ -267,8 +287,11 @@ export class StemBgmPlayer {
         if (this.activeVoice && this.activeVoice.url === entry.url) {
             const now = this.ctx.currentTime;
             this.activeVoice.sceneKey = key;
+            if (Math.abs((this.activeVoice.targetGain ?? -1) - entry.gain) < 0.001) {
+                return true;
+            }
             this.activeVoice.targetGain = entry.gain;
-            this.activeVoice.gainNode.gain.setTargetAtTime(entry.gain, now, Math.max(0.25, fade * 0.35));
+            safeSetTarget(this.activeVoice.gainNode.gain, entry.gain, now, Math.max(0.25, fade * 0.35));
             return true;
         }
 
@@ -385,7 +408,7 @@ export class StemBgmPlayer {
 
     setVolume(v) {
         const vol = clamp(Number(v) || 0, 0, 1.5);
-        this.stemMasterGain.gain.setTargetAtTime(vol, this.ctx.currentTime, 0.08);
+        safeSetTarget(this.stemMasterGain.gain, vol, this.ctx.currentTime, 0.08);
     }
 
     setThreat(p) {
@@ -396,15 +419,15 @@ export class StemBgmPlayer {
     setDucked(ducked) {
         this._ducked = !!ducked;
         const now = this.ctx.currentTime;
-        this.duckGain.gain.setTargetAtTime(this._ducked ? 0.58 : 1.0, now, 0.12);
+        safeSetTarget(this.duckGain.gain, this._ducked ? 0.58 : 1.0, now, 0.12);
         this._applyFilterState();
     }
 
     _applyFilterState() {
         const now = this.ctx.currentTime;
         const baseCutoff = this._ducked ? 2200 : (13600 + this._threat * 2400);
-        this.sceneFilter.frequency.setTargetAtTime(baseCutoff, now, 0.22);
-        this.warmthEq.gain.setTargetAtTime(1.6 + this._threat * 1.4, now, 0.25);
+        safeSetTarget(this.sceneFilter.frequency, baseCutoff, now, 0.22);
+        safeSetTarget(this.warmthEq.gain, 1.6 + this._threat * 1.4, now, 0.25);
     }
 
     isStemActive() {
