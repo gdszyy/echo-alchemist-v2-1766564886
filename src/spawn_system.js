@@ -8,6 +8,7 @@ import {
     rotateTowards, adjustColorBrightness, lerpColor, lerp, hexToRgba 
 } from './entities.js';
 import { getThemeSegment } from './utils/math_utils.js';
+import { v154_calcHpScale, v154_calcBossMult, v154_calcCompoundRoundEnemyHp } from './entities/enemy.js';
 import { showCombatHint } from './ui/formation_hint.js';
 import { mainProjectileRecipe, scatterCopies } from './combat/projectile_recipe.js';
 import { UIManager, TrainingGround, TruthBook, TRUTH_BOOK_DATA } from './systems.js';
@@ -1166,7 +1167,8 @@ export const spawn_system = {
         }
 
         // 3. 应用最终倍率
-        const baseHP = Math.floor(finalBaseHP * this.nextRoundHpMultiplier);
+        // [v15.4 · 03 §B.7.1] 叠加 H(d,τ)：τ0 与 d ≤ 5 恒 1（乘 1 为逐位恒等，R1–R5 与旧版一致）
+        const baseHP = Math.floor(finalBaseHP * this.nextRoundHpMultiplier * this.spawn_compoundHpScale(effectiveRound));
         
         // [日志] 记录血量计算过程
         // ----------------------------
@@ -1416,6 +1418,9 @@ export const spawn_system = {
         if (!wavePresetSpawned) {
             this.spawn_trySpawnArchetypes(yPos, baseHP, occupiedCols, w, options);
         }
+
+        // [v15.4 · 03 §A.3] 晶石寄生活体敌人（R8+）：独立供给，只占 1 列
+        this.spawn_trySpawnLiving(effectiveRound, yPos, occupiedCols, options);
 
         // =========================================
         // 3. 填充剩余空位 (Fill Loop)
@@ -3507,7 +3512,9 @@ export const spawn_system = {
         //   spawnY = combatGridTopY - enemyHeight/2 + bossH/2，BOSS_BODY_SCALE=1 时退化为原值 combatGridTopY + enemyHeight/2
         const spawnY = this.combatGridTopY - this.enemyHeight / 2 + bossH / 2;
 
-        const bossHP = Math.floor(this.spawn_calculateBossHP(isBigBoss) * (bossCfg.hpMult || 1));
+        const legacyBossHP = Math.floor(this.spawn_calculateBossHP(isBigBoss) * (bossCfg.hpMult || 1));
+        // [v15.4 · DECISION-1] BM(d,τ) 只加 Boss 血量；τ0 / d ≤ 5 恒旧值（乘 1 逐位一致）
+        const bossHP = this.spawn_applyCompoundBossHp(legacyBossHP);
 
         // ===== 问题 1 修复：Boss 入场动画初始化 =====
         // Boss 从屏幕顶部外坠入，_entranceStartY 为屏幕外上方
@@ -4305,6 +4312,156 @@ export const spawn_system = {
      *   - 2x2 同屏 ≤ 2，2x3/3x2 ≤ 1，3x3 ≤ 1，3x3 出现时跳过其他大型基底
      *   - 1x1 标准敌人在主填充循环中生成，不在此处理
      */
+    /**
+     * [v15.4 · 05 §A.3] 晶石寄生活体敌人的刷出（R8+）。
+     * 独立于导演/大型基底系统：只占 1 列 1 行，概率与同屏上限来自
+     * `CONFIG.balance.livingEnemies.spawn`（缺省回落 03 §A.3）。
+     * @returns {Enemy|null} 生成的活体敌人
+     */
+    spawn_trySpawnLiving(spawnRound, yPos, occupiedCols, options = {}) {
+        const le = (CONFIG.balance && CONFIG.balance.livingEnemies) || null;
+        if (!le || le.enabled === false) return null;
+        const d = Math.max(1, Math.floor(Number(spawnRound) || Number(this.round) || 1));
+        const spawnCfg = le.spawn || {};
+        const startRound = Math.max(1, Math.floor(Number(spawnCfg.startRound) || 8));
+        if (d < startRound) return null;
+
+        // 同屏晶石敌上限：min(max, base + ⌊(d − startRound) / per10⌋)
+        const liveCapCfg = spawnCfg.liveCap || {};
+        const per10 = Math.max(1, Math.floor(Number(liveCapCfg.per10) || 10));
+        const maxLive = Math.max(1, Math.floor(Number(liveCapCfg.max) || 4));
+        const liveCapBase = Math.max(1, Math.floor(Number(liveCapCfg.base) || 1));
+        const liveCap = Math.min(maxLive, liveCapBase + Math.floor((d - startRound) / per10));
+        const liveCount = (this.enemies || []).filter((e) => e && e.active && e._livingArchetype).length;
+        if (liveCount >= liveCap) return null;
+
+        const chanceCfg = spawnCfg.chance || {};
+        const baseChance = Number.isFinite(Number(chanceCfg.base)) ? Number(chanceCfg.base) : 0.06;
+        const perDepth = Number.isFinite(Number(chanceCfg.perDepth)) ? Number(chanceCfg.perDepth) : 0.012;
+        const maxChance = Number.isFinite(Number(chanceCfg.max)) ? Number(chanceCfg.max) : 0.30;
+        const chance = Math.min(maxChance, baseChance + perDepth * (d - startRound));
+        if (!(chance > 0) || Math.random() >= chance) return null;
+
+        // 原型候选：按 minRound 筛，越新权重越高
+        const table = le.archetypes || {};
+        const defaults = {
+            'α_flea': { startRound: 8, hpMult: 0.6, moveInterval: 1, move: 'phaseHop' },
+            'α_swoop': { startRound: 11, hpMult: 0.8, moveInterval: 1, move: 'swoop' },
+            'β_spire': { startRound: 16, hpMult: 2.5, moveInterval: 3, move: 'static' },
+        };
+        const pool = [];
+        let totalW = 0;
+        for (const key of Object.keys(defaults)) {
+            const raw = table[key] || {};
+            const first = Math.max(1, Math.floor(Number(raw.minRound) || defaults[key].startRound));
+            if (d < first) continue;
+            const weight = 1 + Math.min(4, (d - first) * 0.15);
+            pool.push({ key, id: raw.id || key, raw, first, weight });
+            totalW += weight;
+        }
+        if (!pool.length || totalW <= 0) return null;
+        let roll = Math.random() * totalW;
+        let chosen = pool[pool.length - 1];
+        for (const entry of pool) {
+            if (roll < entry.weight) { chosen = entry; break; }
+            roll -= entry.weight;
+        }
+        const def = defaults[chosen.key];
+        const archetypeCfg = { ...def, ...chosen.raw };
+        const crystalCfg = archetypeCfg.crystal || {};
+
+        // 空列（1×1 只占 1 列）
+        const totalCols = CONFIG.gameplay.enemyCols;
+        const freeCols = [];
+        for (let c = 0; c < totalCols; c++) if (!occupiedCols[c]) freeCols.push(c);
+        if (!freeCols.length) return null;
+        const col = freeCols[Math.floor(Math.random() * freeCols.length)];
+
+        const w = this.enemyWidth;
+        const h = this.enemyHeight;
+        const centerX = this.sys_getCombatColumnCenterX
+            ? this.sys_getCombatColumnCenterX(col)
+            : col * w + w / 2;
+        const centerY = yPos;
+        if (this.calc_isAreaOccupied(centerX, centerY, w * 0.85, h * 0.85)) return null;
+
+        const hpMultRaw = Number(archetypeCfg.hpMult);
+        const hpMult = Number.isFinite(hpMultRaw) && hpMultRaw > 0 ? hpMultRaw : 1;
+        const baseHp = calcCompoundRoundEnemyHp(d, this.spawn_compoundTier());
+        const hp = Math.max(1, Math.floor(baseHp * hpMult));
+
+        const e = new Enemy(centerX, centerY, w, h, hp, hp);
+        e._livingArchetype = chosen.id;   // 'α_flea' | 'α_swoop' | 'β_spire'
+        e._livingCooldown = Math.max(0, Math.floor(Number(archetypeCfg.firstVolleyDelay) || 0));
+        e._livingShotsFired = 0;
+        e._spireCharge = 0;
+        e._rxnEscalation = 0;
+        e._rxnIds = [];
+        e._cblDotMult = 1;
+        e.crystalFractureTurns = 0;
+        e.baseArchetype = null;
+        e.visualAssetKey = null;
+        e.affixes = [];                    // 活体敌人不获得 clone / devour / jump 词条
+        e.type = 'normal';
+        e.gridCols = 1;
+        e.gridRows = 1;
+        e._moveInterval = Math.max(1, Math.floor(Number(archetypeCfg.moveInterval) || 1));
+        e._moveCooldown = 0;
+        e._spawnColIndex = col;
+        if (options.offScreenEntrance) {
+            e.pos.y = centerY - 2 * this.enemyHeight;
+            e.dropTargetY = centerY;
+            e.hasActedThisTurn = true;
+            e._spawnedThisTurn = true;
+        }
+        if (typeof e.initSprite === 'function') e.initSprite();
+
+        occupiedCols[col] = true;
+        this.enemies.push(e);
+        if (!options.suppressLivingFx && typeof this.spawn_createShockwave === 'function') {
+            this.spawn_createShockwave(centerX, centerY, archetypeCfg.color || '#e879f9');
+        }
+        if (typeof this.spawn_createFloatingText === 'function' && !this.suppressCombatEffects) {
+            this.spawn_createFloatingText(centerX, centerY - h / 2 - 12, archetypeCfg.name || '晶石', archetypeCfg.color || '#e879f9', 12);
+        }
+        return e;
+    },
+
+    /** 当前构筑档 τ（0..3），由 game_system 维护，缺省 0（≡ V15.3 血量） */
+    spawn_compoundTier() {
+        const raw = Number(this.cblBuildTier);
+        return Number.isFinite(raw) ? Math.max(0, Math.min(3, Math.floor(raw))) : 0;
+    },
+
+    /** H(d,τ)：τ0 与 d ≤ 5 恒 1（回滚开关关闭时同样恒 1） */
+    spawn_compoundHpScale(round) {
+        const cfg = (CONFIG.balance && CONFIG.balance.v154Compound) || null;
+        if (!cfg || cfg.enabled === false) return 1;
+        const scale = v154_calcHpScale(round, this.spawn_compoundTier());
+        return Number.isFinite(scale) && scale > 0 ? scale : 1;
+    },
+
+    /**
+     * [v15.4 · DECISION-1] Boss 血量按 BM(d,τ) 曲线放大。
+     * 以旧版动态 Boss 血量为基准、按 `BM(d,τ)/BM(d,0)` 等比放大：
+     *  - τ0 → 比值恰为 1 → 逐位等于旧值（旧档不受影响）
+     *  - d ≤ 5 → 直接返回旧值（R1–R5 逐位一致，含 R5 首个 Boss 的早期保护）
+     */
+    spawn_applyCompoundBossHp(legacyHp) {
+        const legacy = Number(legacyHp);
+        const cfg = (CONFIG.balance && CONFIG.balance.v154Compound) || null;
+        if (!cfg || cfg.enabled === false) return legacyHp;
+        const d = getEnemyHealthRound(this.round);
+        const tau = this.spawn_compoundTier();
+        if (tau <= 0 || d <= 5) return legacyHp;
+        const baseMult = Number.isFinite(Number(cfg.boss && cfg.boss.mult)) ? Number(cfg.boss.mult) : 8.5;
+        const bm = v154_calcBossMult(d, tau);
+        const ratio = (Number.isFinite(bm) && bm > 0 && baseMult > 0) ? bm / baseMult : 1;
+        const ceil = Number.isFinite(Number(cfg.hpCeilAbs)) ? Number(cfg.hpCeilAbs) : 1e12;
+        const scaled = Math.floor(Math.min(ceil, Math.max(1, legacy * ratio)));
+        return Number.isFinite(scaled) && scaled >= 1 ? scaled : legacyHp;
+    },
+
     spawn_trySpawnArchetypes(yPos, baseHP, occupiedCols, w, options) {
         const r = this.round || 0;
         const totalCols = CONFIG.gameplay.enemyCols;
@@ -4753,3 +4910,17 @@ export const spawn_system = {
         }, cfg.waveDelay * 0.5); // 冲击波刚开始扩散时同步触发推力
     },
 };
+
+// ─────────────────────────────────────────────────────────────────────────────
+// [v15.4 · 05 §A.3] 对外导出的 CBL 血量/Boss 曲线（spawn 侧唯一入口）
+// 公式与 `src/combat/damage_calc.js` 的 `calcCompoundRoundEnemyHp` / `calcCompoundBossMult`
+// 一致；实数由 `CONFIG.balance.v154Compound` 提供，避免多处各写一份。
+// ─────────────────────────────────────────────────────────────────────────────
+export function calcCompoundRoundEnemyHp(depth, tau = 0) {
+    return v154_calcCompoundRoundEnemyHp(depth, tau);
+}
+
+export function calcCompoundBossMult(depth, tau = 0) {
+    return v154_calcBossMult(depth, tau);
+}
+

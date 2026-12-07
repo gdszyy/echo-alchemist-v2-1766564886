@@ -202,6 +202,14 @@ class MarbleDefinition {
     }
 }
 
+/**
+ * V15.4：可收集属性的钉型判定。机构钉（type='mech'）既不收集属性，
+ * 也不参与同化 / 融合 / 回响 / 分裂。
+ */
+export function isCollectiblePegType(type) {
+    return type !== 'normal' && type !== 'pink' && type !== 'mech';
+}
+
 class SpecialSlot {
     /**
      * 特殊槽位类（双钉子连线触发模式）
@@ -234,6 +242,9 @@ class SpecialSlot {
         this._spinAngle = options.initialSpin || 0;
         this._globalActivations = 0;
         this._sessionHits = new WeakMap();
+        // V15.4：'pinball' 时 draw() 不推进 update（冷却/自转由 phase_pinballTick 按 timeScale 推进）。
+        this.tickOwner = options.tickOwner || null;
+        this.moduleSlotIdx = Number.isInteger(options.moduleSlotIdx) ? options.moduleSlotIdx : null;
     }
 
     update(timeScale = 1) {
@@ -275,8 +286,9 @@ class SpecialSlot {
      */
     draw(ctx) {
         if (this.hit) return;
-
-        this.update(1);
+        // 大奖槽仅在点亮窗口内存在（未点亮不绘制，也不占用可读元素）。
+        if (this.type === 'jackpot' && !this._pinballArmed && !(Number(this._pinballWindow) > 0)) return;
+        if (this.tickOwner !== 'pinball') this.update(1);
         let color = '#fff'; let text = '';
         if (this.type === 'recall')        { color = CONFIG.colors.slotRecall;    text = '↺'; }
         else if (this.type === 'multicast')  { color = CONFIG.colors.slotMulticast; text = '+2'; }
@@ -287,6 +299,10 @@ class SpecialSlot {
         else if (this.type === 'wheel')      { color = CONFIG.colors.slotWheel;     text = '🎡'; }
         else if (this.type === 'launcher')   { color = CONFIG.colors.slotLauncher || '#22d3ee'; text = '↗'; }
         else if (this.type === 'energy_wheel') { color = CONFIG.colors.slotEnergyWheel || '#fde047'; text = '+3'; }
+        else if (this.type === 'kickout')     { color = '#a855f7';                  text = '◉'; }
+        else if (this.type === 'spinner')     { color = '#b8863b';                  text = '✳'; }
+        else if (this.type === 'jackpot')     { color = '#fff7d6';                  text = '★'; }
+        else if (this.type === 'ball_lock')   { color = '#b8863b';                  text = '⊂'; }
 
         const glow  = Math.sin(this.animTimer) * 5 + 12;          // 呼吸光晕 7~17
         const pulse = 0.65 + Math.sin(this.animTimer) * 0.2;      // 透明度脉冲 0.45~0.85
@@ -1020,6 +1036,12 @@ class Peg {
     getColor() {
         let color = CONFIG.colors.peg;
 
+        // V15.4 机构：黄铜体 + 暗铁描边（禁用元素色 / 洋红系）。
+        if (this.type === 'mech') {
+            if (this.mech?.kind === 'drop_target' && this.mech.down) return '#2a2233';
+            return '#b8863b';
+        }
+
         if (this.type === 'flying_sword') {
             if (this.level === 3) return CONFIG.colors.flying_sword_lv3;
             if (this.level === 2) return CONFIG.colors.flying_sword_lv2;
@@ -1369,6 +1391,37 @@ class Peg {
         const color = this.getColor();
         if (this.shape === 'barrier') {
             this.drawBarrierPeg(ctx, color, isLit);
+            return;
+        }
+        if (this.type === 'mech') {
+            // 机构：黄铜实心帽 / 梯形靶牌，激活时紫环；禁用元素四色。
+            const r = Math.max(2, currentRadius);
+            ctx.save();
+            ctx.translate(this.pos.x, this.pos.y);
+            ctx.globalAlpha = 0.96;
+            ctx.fillStyle = this.mech?.kind === 'drop_target' && this.mech.down ? '#2a2233' : '#b8863b';
+            ctx.strokeStyle = isLit ? '#a855f7' : '#2a2233';
+            ctx.lineWidth = 2;
+            if (this.mech?.kind === 'drop_target') {
+                const tw = r * 2.4;
+                const th = r * 1.35;
+                ctx.beginPath();
+                ctx.rect(-tw / 2, -th / 2, tw, th);
+                ctx.fill();
+                ctx.stroke();
+            } else {
+                ctx.beginPath();
+                ctx.arc(0, 0, r, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+            }
+            if (isLit) {
+                ctx.globalAlpha = 0.55;
+                ctx.beginPath();
+                ctx.arc(0, 0, r + 3, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+            ctx.restore();
             return;
         }
 
@@ -2380,6 +2433,18 @@ class DropBall {
             this._absorbColor = '#fbbf24';   // 最近吸收能量的主色
             this._chargeBurstRings = [];     // 突破连射门槛时在球体自身爆开的蓄能脉冲环
             this._catchState = null;         // 底部接球漏斗与 3 槽黄铜导轨滚动状态
+            // --- [V15.4 机构] 瞬态机构状态（不存档）---
+            this.angularVel = 0;             // H3：发射器/能量轮会做 += ，构造器必须初始化，否则 NaN
+            this._mechHold = null;           // kickout / ball_lock 扣留态
+            this._mechCd = new Map();        // 每球每钉冷却
+            this._mechUses = {};             // 每球机构注能次数
+            this._mechAirtime = 0;           // 机构滞空计分冻结帧数
+            this._mechMuted = 0;             // 看门狗静音机构帧数
+            this._noclipFrames = 0;          // 看门狗穿钉帧数
+            this.isMultiballExtra = false;   // 多球额外球
+            this.payoutMuted = false;        // 额外球对全部资源槽静默
+            this._extraCollected = 0;        // 本球属性收集计数（命中 attrCollectCap 后停收）
+            this._spinnerRevs = 0;
 	    }
         /** 弹珠吸收连胜能量时点亮球体受能辉光 */
         onEnergyAbsorbed(color = '#fbbf24') {
@@ -2706,6 +2771,17 @@ class DropBall {
                 return null;
             }
 
+            // K1 扣留步进（kickout / ball_lock）：停留期由机构系统独家推进，不跑常规物理。
+            if (this._mechHold) {
+                const holdGame = this.session && this.session.game;
+                if (holdGame && typeof holdGame.phase_pinballStepHold === 'function') {
+                    return holdGame.phase_pinballStepHold(this, timeScale);
+                }
+                return null;
+            }
+
+            // 看门狗穿钉窗：短暂跳过全部钉碰撞（只保边界与落底）。
+            const _skipPegCollision = this._noclipFrames > 0;
             this.lifeTime += timeScale;
             if (this._absorbFlash > 0) {
                 this._absorbFlash = Math.max(0, this._absorbFlash - 0.065 * timeScale);
@@ -2871,7 +2947,21 @@ class DropBall {
             }
 
             this.vel = this.vel.add(gravityStep);
-            this.pos = this.pos.add(this.vel.mult(timeScale));
+            // B8 子步进：位移拆成 ≤6.5 px 的扫掠段，高速也不穿钉（含既有 13/14.5 发射器）。
+            const _stepVec = this.vel.mult(timeScale);
+            const _stepLen = Math.hypot(_stepVec.x, _stepVec.y);
+            const _pinCfg = (typeof CONFIG !== 'undefined' && CONFIG.pinball) || {};
+            const _substepPx = Number(_pinCfg.substepPx) || 6.5;
+            const _substepMax = Math.max(1, Math.floor(Number(_pinCfg.substepMax) || 4));
+            const _subSteps = Math.max(1, Math.min(_substepMax, Math.ceil(_stepLen / _substepPx)));
+            this._lastSubSteps = _subSteps;
+            this._lastSubstepPx = _stepLen / _subSteps;
+            if (_subSteps > 1 && typeof game !== 'undefined' && game
+                && typeof game.phase_pinballSubstepSweep === 'function') {
+                game.phase_pinballSubstepSweep(this, pegs, width, height, _stepVec, _subSteps);
+            } else {
+                this.pos = this.pos.add(_stepVec);
+            }
             // 仅内部核心/纹样随物理水平滚动与自旋旋转（高光与阴影保持世界坐标固定）
             this.rollAngle = (this.rollAngle || 0)
                 + ((this.vel.x / Math.max(4, this.radius || 6)) * 0.78 + (this.spin || 0) * 0.55) * timeScale;
@@ -2880,6 +2970,18 @@ class DropBall {
                 ? Math.min(CONFIG.physics.friction + 0.005, 0.998)
                 : CONFIG.physics.friction;
             this.vel = this.vel.mult(Math.pow(effectiveFriction, timeScale));
+
+            // K2 速度/位置有限性守卫（不做速度截断：子步进已消隧穿）。
+            if (!Number.isFinite(this.vel.x) || !Number.isFinite(this.vel.y)) {
+                this.vel.x = 0;
+                this.vel.y = 2;
+            }
+            if (!Number.isFinite(this.pos.x) || !Number.isFinite(this.pos.y)) {
+                this.pos.x = Math.max(this.radius, Math.min(width - this.radius, Number(this.pos.x) || width / 2));
+                this.pos.y = Number(this.pos.y) || 0;
+                this.vel.x = 0;
+                this.vel.y = 2;
+            }
 
             //  更新滚动音效
             // 计算当前速度的大小 (Magnitude)
@@ -3012,6 +3114,13 @@ class DropBall {
                     const _distToLine = Math.hypot(this.pos.x - _closestX, this.pos.y - _closestY);
                     const _triggerThreshold = this.radius + slot.height; // slot.height = 12 为触发带宽
                     if (_onSegmentInterior && _distToLine < _triggerThreshold) {
+                        // K3 机构专属槽：自行把关激活条件；返回 undefined 则继续扫描其他槽。
+                        if (game && typeof game.phase_pinballOnSlot === 'function'
+                            && ['kickout', 'ball_lock', 'spinner', 'jackpot'].includes(slot.type)) {
+                            const _mechResult = game.phase_pinballOnSlot(this, slot);
+                            if (_mechResult !== undefined) return _mechResult;
+                            continue;
+                        }
                         if (typeof slot.tryActivate === 'function' && !slot.tryActivate(this.session, game, this)) continue;
                         if (typeof slot.tryActivate !== 'function') slot.hit = true;
                         this.portalCooldown = 40; 
@@ -3041,6 +3150,17 @@ class DropBall {
                             game.spawn_createSlotBurst(slot.x, slot.y, '#facc15', {intensity: 1.3});
                             return { type: 'slot', slotType: 'relic', pos: this.pos };
                         } else if (slot.type === 'skill_point') {
+                            // V15.4：SP 已满 → 溢出转超频（由 02 的 combat_skillOverclock_add 消费）。
+                            const _spMax = Number(game.maxSkillPoints)
+                                || (typeof CONFIG !== 'undefined' ? Number(CONFIG?.gameplay?.maxSkillPoints) : 0) || 3;
+                            if ((Number(game.skillPoints) || 0) >= _spMax
+                                && typeof game.combat_skillOverclock_add === 'function') {
+                                slot.hit = true;
+                                game.spawn_createSlotBurst?.(slot.x, slot.y, '#a855f7');
+                                game.spawn_createFloatingText?.(slot.x, slot.y - 16, 'SP 溢出·超频 +1', '#a855f7');
+                                game.combat_skillOverclock_add(1, { source: 'pinball_sp_overflow' });
+                                continue;
+                            }
                             // 1. 标记槽位被击中 (立即消失)
                             slot.hit = true;
 
@@ -3229,6 +3349,9 @@ class DropBall {
             //   2. 切向摩擦力（减小切向速度，产生角动量）
             //   3. 微观噪声（模拟钉子表面不规则）
             for (let peg of pegs) {
+                if (!peg) continue;
+                if (_skipPegCollision) continue;
+                if (peg.mech && peg.mech.down) continue;
                 if (peg.shape === 'barrier' && peg.segment) {
                     const sx = peg.segment.x2 - peg.segment.x1;
                     const sy = peg.segment.y2 - peg.segment.y1;
@@ -3260,7 +3383,13 @@ class DropBall {
                             const slide = this.vel.dot(tangent);
                             this.vel = this.vel.sub(tangent.mult(slide * 0.08));
                         }
-                        if (peg.frozenTurns <= 0 && this.canScorePeg(peg)) {
+                        if (peg.mech) {
+                            if (game && typeof game.phase_pinballOnMechContact === 'function') {
+                                game.phase_pinballOnMechContact(this, peg, n, impactVel, d);
+                            }
+                            continue;
+                        }
+                        if (peg.frozenTurns <= 0 && this.canScorePeg(peg) && !(this._mechAirtime > 0)) {
                             this.markScoredPeg(peg);
                             peg.hit(impactVel.mag());
                             this.hitCount++;
@@ -3301,6 +3430,14 @@ class DropBall {
                             const pegDeflect = (CONFIG.physics.tiltPegDeflectImpulse || 0.95) * (this.tiltBoostMultiplier || 1);
                             this.vel.x = Math.max(-9.5, Math.min(9.5, this.vel.x + tiltX * pegDeflect));
                         }
+                    }
+
+                    // K4 机构钉：完成弹性解算后叠加机构冲量，然后整段跳过计分/充能/属性/同化/回响。
+                    if (peg.mech) {
+                        if (game && typeof game.phase_pinballOnMechContact === 'function') {
+                            game.phase_pinballOnMechContact(this, peg, n, impactVel, d);
+                        }
+                        continue;
                     }
 
                     // ==================== [布局位置物理修正] ====================
@@ -3378,7 +3515,7 @@ class DropBall {
                         }
                     }
 
-                    if (peg.frozenTurns <= 0 && this.canScorePeg(peg)) {
+                    if (peg.frozenTurns <= 0 && this.canScorePeg(peg) && !(this._mechAirtime > 0)) {
                         // --- [关键修改：传递速度参数] ---
                         const impactSpeedVal = impactVel.mag(); 
                         this.markScoredPeg(peg);
@@ -3422,7 +3559,7 @@ class DropBall {
                         // 弹珠碰 Peg 时，按 (30% + echoLevel × 5% + 共鸣 triggerChanceBonus) 概率生成虚影 Peg。
                         // 虚影 Peg 复用 GhostPeg 实现，life ≈ 60 帧（约 1 秒）。
                         // 虚影的虚影固定 25% 概率再生（_isEchoChild=true，防止递归）。
-                        if (peg.type !== 'normal' && peg.type !== 'pink' && game.ghostPegs && game.runeGrid) {
+                        if (isCollectiblePegType(peg.type) && game.ghostPegs && game.runeGrid) {
                             // 累加 grid 中所有 echo 符文等级
                             let echoLevel = 0;
                             for (const item of game.runeGrid) {
@@ -3470,7 +3607,7 @@ class DropBall {
                             this.def && this.def.type === 'echo' &&
                             !this._echoSplitUsed &&
                             this.canTriggerSplitSlot &&
-                            peg.type !== 'normal' && peg.type !== 'pink'
+                            isCollectiblePegType(peg.type)
                         ) {
                             const echoCfg2 = (CONFIG.mechanics && CONFIG.mechanics.echo) || {};
                             const splitChance = echoCfg2.marbleSplitChance || 0.18;
@@ -3492,7 +3629,7 @@ class DropBall {
                         // --- [triangle] 漏斗共鸣 ---
                         // 弹珠碰撞任意钉子时，20% 概率额外再收集一次该钉子的属性
                         // 模拟弹珠在收窄通道中被多次反弹的物理效果
-                        if (boardLayout === 'triangle' && peg.type !== 'normal' && peg.type !== 'pink') {
+                        if (boardLayout === 'triangle' && isCollectiblePegType(peg.type)) {
                             if (this._physicsRandom() < 0.20) {
                                 const bonusItem = { type: peg.type, level: peg.level || 1 };
                                 this.session.collected.push(bonusItem);
@@ -3522,7 +3659,7 @@ class DropBall {
 
                                 // ==================== [菱形裂变回响] 生成虚影钉子 ====================
                                 // 中段属性钉子被碰撞时，30% 概率在对角方向裂变出虚影钉子
-                                if (peg.type !== 'normal' && peg.type !== 'pink' && this._physicsRandom() < 0.30) {
+                                if (isCollectiblePegType(peg.type) && this._physicsRandom() < 0.30) {
                                     if (game.ghostPegs && game.ghostPegs.length < 8) { // 最多 8 个虚影，防止堆积
                                         // 随机选择对角方向：左上/右上/左下/右下
                                         const diagDirs = [[-1,-1],[1,-1],[-1,1],[1,1]];
@@ -3546,7 +3683,7 @@ class DropBall {
                         // 触发时机：本次碰撞到属性钉子，且 channelCharged=true
                         // 效果：本次收集的属性等级 +1（蓄力后爆发，最高 Lv.3）
                         // 注意：蓄力状态在收集完成后消耗，不影响 normal/pink 钉子
-                        if (boardLayout === 'sparse' && this.channelCharged && peg.type !== 'normal' && peg.type !== 'pink') {
+                        if (boardLayout === 'sparse' && this.channelCharged && isCollectiblePegType(peg.type)) {
                             // 标记本次碰撞需要等级加成，在下方收集逻辑执行后提升
                             this._pendingChannelBoost = true;
                             this.channelCharged = false;
@@ -3555,7 +3692,7 @@ class DropBall {
                         // --- [wide_narrow] 边缘共振 ---
                         // 弹珠碰撞偶数行（宽行）的边缘钉子（列号 0/1 或倒数 0/1）时
                         // 65% 概率额外收集一次该钉子属性
-                        if (boardLayout === 'wide_narrow' && peg.type !== 'normal' && peg.type !== 'pink') {
+                        if (boardLayout === 'wide_narrow' && isCollectiblePegType(peg.type)) {
                             const isWideRow = (peg.row !== undefined && peg.row % 2 === 0);
                             if (isWideRow) {
                                 const rowPegs = pegs.filter(p => p.row === peg.row);
@@ -3571,7 +3708,11 @@ class DropBall {
                             }
                         }
 
-                        if (peg.type !== 'normal' && peg.type !== 'pink') { 
+                        const _attrCapLimit = this.isMultiballExtra
+                            ? (Number(CONFIG?.pinball?.multiball?.extraAttrCap) || 2)
+                            : (Number(CONFIG?.pinball?.attrCollectCapPerBall) || 14);
+                        if (isCollectiblePegType(peg.type) && (this._extraCollected || 0) < _attrCapLimit) { 
+                            this._extraCollected = (this._extraCollected || 0) + 1;
                             // @section:attribute_collection - 属性收集逻辑与实时合成判断
                             // --- [新增/修改] 实时合成逻辑 ---
                             let finalType = peg.type;

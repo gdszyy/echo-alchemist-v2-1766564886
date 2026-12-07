@@ -58,6 +58,12 @@ class Projectile {
         this.config = config;
         this.launchDamage = config.damage || 0;
         this.shotId = shotId;
+        // === [v15.4 · 05 §A.3/§A.5] 出膛快照（乘区在出膛瞬间冻结，一把子弹只有一个） ===
+        // cbl = { pin, cat, od, depth }；damageMeta 是唯一契约（取代 _skillOrigin / alreadyCompounded）
+        this.cbl = Projectile.buildCblSnapshot(config, isCopy, combatHost);
+        this.damageMeta = Projectile.buildDamageMeta(config, this.cbl, shotId);
+        // 灌注（弹射洞灌注 / infusion_<element>）：命中时由 combat_applyProjectileInfusion 读取
+        this.infusion = (config && config.infusion) || null;
         this.isLast = isLast;
         this.maxBounces = config.bounce || 0;
         this.maxPierces = config.pierce || 0;
@@ -416,6 +422,75 @@ class Projectile {
         this._clusterHomingSignedRad = (this._clusterHomingSignedRad || 0) + appliedStep;
     }
 
+    /**
+     * [v15.4 · 05 §A.3] 构造/继承出膛快照。
+     * 优先级：显式 `config.cbl`（复制弹继承）→ 宿主实时值快照。
+     * 快照字段语义（与 03_combat_1m_calc.mjs 一致）：
+     *   pin = U_pin（game.pinboardResonanceSnapshot）
+     *   cat = U_cat（game.skillCatalystMult，T0/T1 恒 1）
+     *   od  = U_od = 1 + 0.35 × min(12, game.crystalResonance)
+     *   depth = 本回合深度（gateStartDepth 之前全层恒 1）
+     */
+    static buildCblSnapshot(config, isCopy = false, combatHost = null) {
+        const positive = (value, fallback) => {
+            const n = Number(value);
+            return Number.isFinite(n) && n > 0 ? n : fallback;
+        };
+        const host = combatHost
+            ?? (typeof globalThis !== 'undefined' ? globalThis.game : null)
+            ?? null;
+        const depthRaw = host ? (host.round ?? host.currentRound ?? host.stageRound) : null;
+        const depth = Math.max(1, Math.floor(positive(depthRaw, 1)));
+        const explicit = (config && (config.cbl || config._cblSnapshot)) || null;
+        if (explicit && typeof explicit === 'object') {
+            return {
+                pin: Math.max(1, positive(explicit.pin, 1)),
+                cat: Math.max(1, positive(explicit.cat, 1)),
+                od: Math.max(1, positive(explicit.od, 1)),
+                depth: Math.max(1, Math.floor(positive(explicit.depth, depth))),
+            };
+        }
+        const resonance = Math.max(0, Number(host && host.crystalResonance) || 0);
+        return {
+            pin: Math.max(1, positive(host && host.pinboardResonanceSnapshot, 1)),
+            cat: Math.max(1, positive(host && host.skillCatalystMult, 1)),
+            od: Math.max(1, 1 + 0.35 * Math.min(12, resonance)),
+            depth,
+        };
+    }
+
+    /**
+     * [v15.4 · 05 §A.5] damageMeta 唯一契约。
+     * 默认 origin='bullet'；弹体生成方可覆写（enemyShot / shard / percentHp 等）。
+     */
+    static buildDamageMeta(config, cbl, shotId = null) {
+        const meta = {
+            origin: 'bullet',
+            compounded: false,
+            exemptX: false,
+            shotId: shotId ?? null,
+            sourceId: null,
+            spentOnIntercept: false,
+            cbl: cbl || null,
+        };
+        const raw = (config && (config.damageMeta || config._damageMeta)) || null;
+        if (raw && typeof raw === 'object') {
+            if (typeof raw.origin === 'string') meta.origin = raw.origin;
+            if (raw.compounded === true) meta.compounded = true;
+            if (raw.exemptX === true) meta.exemptX = true;
+            if (raw.shotId !== undefined && raw.shotId !== null) meta.shotId = raw.shotId;
+            if (typeof raw.sourceId === 'string') meta.sourceId = raw.sourceId;
+            if (raw.spentOnIntercept === true) meta.spentOnIntercept = true;
+            if (raw.cbl && typeof raw.cbl === 'object') meta.cbl = raw.cbl;
+        }
+        return meta;
+    }
+
+    /** 该弹体是否免除敌人碰撞（敌弹/晶弹） */
+    isEnemyShot() {
+        return !!(this.damageMeta && this.damageMeta.origin === 'enemyShot');
+    }
+
     static calculateVisualParams(config, isCopy) {
         const v = CONFIG.visuals;
         let r = v.baseRadius + Math.min(v.maxSizeBonus, (config.damage - 2) * v.damageGrowth);
@@ -546,7 +621,9 @@ class Projectile {
             const delta = end.sub(start), distance = delta.mag();
             const dir = distance > 0 ? delta.mult(1 / distance) : null;
             const contacts = [];
-            for (const enemy of activeEnemies) {
+            // [v15.4 · 03 §A.1] 敌弹（晶弹）不与敌人/钉子碰撞，只与玩家弹、激光、防线交互
+            const _skipEnemyContact = this.isEnemyShot();
+            for (const enemy of (_skipEnemyContact ? [] : activeEnemies)) {
                 if (!enemy.active || this.hitCooldowns.has(enemy)) continue;
                 const hit = dir ? traceEnemyContact(enemy, start, dir, distance, this.radius, true)
                     : circleEnemyContact(enemy, end, this.radius);

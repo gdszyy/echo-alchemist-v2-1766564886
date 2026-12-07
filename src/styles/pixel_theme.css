@@ -194,6 +194,45 @@ html.art-pixel.px-kit-ready button:not(.px-hotspot):not(.vbc-info-btn):not(.alch
     opacity: 1 !important;
 }
 
+/* ── [Ver 15.4] 暗黑炼金战斗坞新件：同级护盾（QA 铁律 2）──
+   格挡 / 共鸣环按钮挂在 #game-container（不在上述弹层白名单内），
+   若不显式清除，上一段 `border-image: var(--px-frame-button) 3 fill` 会盖掉暗黑底与 12 段环。
+   特异性 (2,7,1) > (1,8,1)，且 `:active` 也把 translateY 抵消掉。 */
+html.art-pixel.px-kit-ready #game-container #mcd-crystal-parry-btn:not(.px-hotspot):not(.tab-btn):not(.relic-card):not(.vbc-info-btn):not(.alch-btn) {
+    border-image: none !important;
+    border-style: solid !important;
+    border-width: 2px !important;
+    background: radial-gradient(circle at 50% 42%, #1b2230 0%, #0b0f18 78%) !important;
+    color: #f8fafc !important;
+    box-sizing: border-box !important;
+    opacity: 1 !important;
+    text-shadow: none !important;
+}
+html.art-pixel.px-kit-ready #game-container #mcd-crystal-parry-btn:active {
+    transform: none !important;
+}
+html.art-pixel.px-kit-ready #mobile-combat-dock .mcd-sp-box,
+html.art-pixel.px-kit-ready #mobile-combat-dock .mcd-sp-meter,
+html.art-pixel.px-kit-ready #mobile-combat-dock .mcd-oc-gems,
+html.art-pixel.px-kit-ready #mobile-combat-dock .mcd-burst-row,
+html.art-pixel.px-kit-ready #mobile-combat-dock .mcd-skill-stack,
+html.art-pixel.px-kit-ready #mobile-skill-guide-overlay .mcd-synergy-card,
+html.art-pixel.px-kit-ready #mobile-skill-guide-overlay .mcd-cbl-cell {
+    border-image: none !important;
+    box-sizing: border-box;
+}
+html.art-pixel.px-kit-ready #mobile-combat-dock .mcd-oc-gem {
+    border-image: none !important;
+    box-sizing: border-box;
+    background: #334155 !important;
+    border: 1px solid #475569 !important;
+    border-radius: 1px !important;
+}
+html.art-pixel.px-kit-ready #mobile-combat-dock .mcd-oc-gem.is-full {
+    background: #f8fafc !important;
+    border-color: #e2e8f0 !important;
+}
+
 /* [v13.0+] 现代弹层与 L2 原子按钮去像素重影 + 复合弹珠高清抗锯齿放行 */
 html.art-pixel :is(#gacha-draw-overlay, #bullet-showcase-overlay, #plinko-fusion-overlay, #ammo-vault-overlay, #bullet-visual-demo-overlay, #bullet-anatomy-overlay, #mobile-skill-guide-overlay, #rune-anvil-forge-overlay, #info-drawer, #mobile-combat-dock, #combat-marble-dock, #rune-codex-panel) button,
 html.art-pixel button.alch-btn {

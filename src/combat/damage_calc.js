@@ -234,8 +234,304 @@ export function calcRoundBaseEnemyHp(round = 1, balanceOverride = null) {
     return Math.max(1, Math.floor((baseHp + r * perRound) * expFactor));
 }
 
+// ═══════════════════════════════════════════════════════════════════════════
+// [v15.4] CBL（Compound Burst Layer）五层复利 · 纯函数
+//
+// 唯一事实源：CONFIG.balance.v154Compound（节点表、capMax、Upc、安全阀）。
+// 本文件不重复硬编码任何 cap / 血量 / Boss 倍数数值；公式与
+// docs/design/v154/03_combat_1m_calc.mjs 逐位一致（parity 由
+// tests/validate_v154_compound_burst.mjs 断言）。
+//
+// 约定：
+//  - `depth` 为回合深度 d（用于对数爬坡与节点插值），`tau` ∈ {0,1,2,3} 为构筑档。
+//  - 任何输入为 NaN / ±Infinity / 负数 / 字符串 / 对象时退化为恒等（层倍率 1、H=1、伤害安全值），
+//    绝不让非有限值流进 enemy.takeDamage。
+//  - `enabled=false` 时全部退化为 V15.3 行为：层倍率 ≡ 1、HP_c ≡ calcRoundBaseEnemyHp、
+//    Boss 倍数 ≡ CONFIG.balance.v154Compound.boss.mult。
+//  - 唯一层算子：硬钳 `M = min(max(1, U), cap(d), Upc(d))`（03 B-2/B-3，唯一 SSOT）。
+// ═══════════════════════════════════════════════════════════════════════════
+
+/** 参与复利的四层（vuln 走破绽专用函数） */
+const COMPOUND_MULT_LAYER_KEYS = Object.freeze(['pin', 'cat', 'rxn', 'od']);
+/** 层键兼容别名（仅解析用，UI 不得自定义第三个名字） */
+const COMPOUND_LAYER_ALIASES = Object.freeze({ pinboard: 'pin', skillCatalyst: 'cat' });
+
+function _compoundConfig(configOverride = null) {
+    const cfg = configOverride && typeof configOverride === 'object'
+        ? configOverride
+        : (CONFIG && CONFIG.balance && CONFIG.balance.v154Compound);
+    return cfg && typeof cfg === 'object' ? cfg : null;
+}
+
+function _compoundNum(value, fallback) {
+    const n = Number(value);
+    return Number.isFinite(n) ? n : fallback;
+}
+
+function _compoundLayerKey(key) {
+    const k = typeof key === 'string' ? key : '';
+    return COMPOUND_LAYER_ALIASES[k] || k;
+}
+
+function _compoundEnabled(cfg) {
+    return !!cfg && cfg.enabled !== false;
+}
+
+/** τ 量化到 0..3（非有限 → 0） */
+function _compoundTauIndex(tau) {
+    return Math.max(0, Math.min(3, Math.floor(_compoundNum(tau, 0))));
+}
+
+/**
+ * 节点对数线性插值：knots = [[x, v0, v1, ...], ...]（x 升序），取第 col 列。
+ * x 低于首节点 → 首值；高于末节点 → 末值。
+ */
+function _compoundInterpLogLinear(knots, x, col, fallback = 1) {
+    if (!Array.isArray(knots) || knots.length === 0) return fallback;
+    const xAt = (row) => _compoundNum(Array.isArray(row) ? row[0] : NaN, NaN);
+    const vAt = (row) => Math.max(1e-9, _compoundNum(Array.isArray(row) ? row[col] : NaN, fallback));
+    const first = knots[0];
+    const last = knots[knots.length - 1];
+    if (x <= xAt(first)) return vAt(first);
+    if (x >= xAt(last)) return vAt(last);
+    for (let i = 1; i < knots.length; i++) {
+        const x1 = xAt(knots[i]);
+        if (!(x1 > xAt(knots[i - 1]))) continue;
+        if (x <= x1) {
+            const x0 = xAt(knots[i - 1]);
+            const t = (x - x0) / (x1 - x0);
+            const a = vAt(knots[i - 1]);
+            const b = vAt(knots[i]);
+            return Math.exp(Math.log(a) * (1 - t) + Math.log(b) * t);
+        }
+    }
+    return vAt(last);
+}
+
+/**
+ * 深度爬坡 s(d)：d ≤ gateStartDepth ⇒ 0（全层 1.00）；之后对数爬坡 ^rampPow，末端软上限收敛。
+ * @returns {number} s ∈ [0, ~1]，有限且 ≥0
+ */
+export function calcCompoundDepthRamp(depth = 1, configOverride = null) {
+    const cfg = _compoundConfig(configOverride);
+    if (!_compoundEnabled(cfg)) return 0;
+    const d = _compoundNum(depth, 1);
+    const gate = _compoundNum(cfg.gateStartDepth, 0);
+    if (d <= gate) return 0;
+    const rho = Math.max(1e-6, _compoundNum(cfg.rampRho, 20));
+    const ref = Math.max(gate + 1e-6, _compoundNum(cfg.rampRefDepth, 100));
+    const raw = Math.log1p((d - gate) / rho) / Math.log1p((ref - gate) / rho);
+    const ramp = Math.pow(softCapHyperbolic(raw, 1.0, _compoundNum(cfg.endlessSoftCap, 1.25)), _compoundNum(cfg.rampPow, 1.5));
+    return Number.isFinite(ramp) && ramp > 0 ? ramp : 0;
+}
+
+/**
+ * 层爬坡上限 cap_k(d) = 1 + (capMax_k − 1)·s(d)。d ≤ 5 恒 1。
+ */
+export function calcCompoundLayerCap(key, depth = 1, configOverride = null) {
+    const cfg = _compoundConfig(configOverride);
+    const k = _compoundLayerKey(key);
+    const layer = cfg && cfg.layers && cfg.layers[k];
+    const capMax = _compoundNum(layer && layer.capMax, 1);
+    if (!(capMax > 1)) return 1;
+    const cap = 1 + (capMax - 1) * calcCompoundDepthRamp(depth, cfg);
+    return Number.isFinite(cap) && cap >= 1 ? cap : 1;
+}
+
+/**
+ * 生产方硬上限 Upc_k(d)（只降不升，全部来自 01/02/03 的实测供给曲线）：
+ *  - pin：01 §5.3 p95 曲线（节点间对数线性）
+ *  - cat：02 §4.4 深度参考阶梯
+ *  - rxn：1 + perStep × maxSteps
+ *  - od ：1 + perResonance × resonanceCap
+ *  - vuln：地板 × (1 + perMatchedAttr × 2)
+ */
+export function calcCompoundUpc(key, depth = 1, configOverride = null) {
+    const cfg = _compoundConfig(configOverride);
+    const k = _compoundLayerKey(key);
+    const layer = cfg && cfg.layers && cfg.layers[k];
+    if (!layer) return 1;
+    const d = Math.max(1, _compoundNum(depth, 1));
+    let out = 1;
+    if (k === 'pin') {
+        out = _compoundInterpLogLinear(layer.upcKnots, d, 1, 1);
+    } else if (k === 'cat') {
+        const steps = Array.isArray(layer.upcSteps) ? layer.upcSteps : [];
+        for (const step of steps) {
+            const maxDepth = Array.isArray(step) ? step[0] : null;
+            if (maxDepth === null || maxDepth === undefined || d <= _compoundNum(maxDepth, Infinity)) {
+                out = _compoundNum(Array.isArray(step) ? step[1] : NaN, 1);
+                break;
+            }
+        }
+    } else if (k === 'rxn') {
+        out = 1 + _compoundNum(layer.perStep, 0) * Math.max(0, _compoundNum(layer.maxSteps, 0));
+    } else if (k === 'od') {
+        out = 1 + _compoundNum(layer.perResonance, 0) * Math.max(0, _compoundNum(layer.resonanceCap, 0));
+    } else if (k === 'vuln') {
+        out = _compoundNum(layer.floor, 1) * (1 + _compoundNum(layer.perMatchedAttr, 0) * 2);
+    }
+    return Number.isFinite(out) && out >= 1 ? out : 1;
+}
+
+/**
+ * 有效上限 effCap_k(d) = min(cap_k(d), Upc_k(d))。
+ */
+export function calcCompoundEffectiveCap(key, depth = 1, configOverride = null) {
+    const cfg = _compoundConfig(configOverride);
+    const k = _compoundLayerKey(key);
+    if (!cfg || !cfg.layers || !cfg.layers[k]) return 1;
+    const eff = Math.min(calcCompoundLayerCap(k, depth, cfg), calcCompoundUpc(k, depth, cfg));
+    return Number.isFinite(eff) && eff >= 1 ? eff : 1;
+}
+
+/**
+ * 唯一层算子（硬钳）：M_k = min(max(1, U_k), effCap_k(d))。
+ * @param {string} key - 'pin' | 'cat' | 'rxn' | 'od'（别名兼容）
+ * @param {number} depth - 回合深度
+ * @param {number} upstreamMult - 上游字段 U_k（如 game.pinboardResonanceSnapshot）
+ * @returns {number} 有限且 ≥1 的层倍率
+ */
+export function calcCompoundLayerMult(key, depth = 1, upstreamMult = 1, configOverride = null) {
+    const cfg = _compoundConfig(configOverride);
+    const k = _compoundLayerKey(key);
+    if (!_compoundEnabled(cfg) || !COMPOUND_MULT_LAYER_KEYS.includes(k)) return 1;
+    const u = _compoundNum(upstreamMult, 1);
+    if (!(u > 1)) return 1;
+    const out = Math.min(u, calcCompoundEffectiveCap(k, _compoundNum(depth, 1), cfg));
+    return Number.isFinite(out) && out >= 1 ? out : 1;
+}
+
+/**
+ * 破绽层（替换既有 exposedDamageMult，不叠乘）：未暴露 = 1；
+ * 暴露 = max(floor, min(cap_vuln(d), floor·(1 + perMatchedAttr·m)))，m ∈ {0,1,2}。
+ */
+export function calcCompoundVulnMult(depth = 1, exposed = false, matchedAttrs = 0, configOverride = null) {
+    const cfg = _compoundConfig(configOverride);
+    const layer = cfg && cfg.layers && cfg.layers.vuln;
+    const floor = _compoundNum(layer && layer.floor, 1.35);
+    if (exposed !== true) return 1;
+    if (!_compoundEnabled(cfg)) return floor;
+    const m = Math.max(0, Math.min(2, _compoundNum(matchedAttrs, 0)));
+    const upc = floor * (1 + _compoundNum(layer.perMatchedAttr, 0) * m);
+    const out = Math.max(floor, Math.min(calcCompoundLayerCap('vuln', _compoundNum(depth, 1), cfg), upc));
+    return Number.isFinite(out) && out >= 1 ? out : floor;
+}
+
+/**
+ * 构筑档血量系数 H(d, τ)：τ0 恒 1（与 V15.3 逐位相同，永不比旧版更难）；τ1–τ3 节点对数线性。
+ */
+export function calcCompoundHpScale(depth = 1, tau = 3, configOverride = null) {
+    const cfg = _compoundConfig(configOverride);
+    if (!_compoundEnabled(cfg)) return 1;
+    const dd = _compoundNum(depth, 1);
+    if (dd <= _compoundNum(cfg.gateStartDepth, 0)) return 1;
+    const t = _compoundTauIndex(tau);
+    if (t === 0) return 1;
+    const out = _compoundInterpLogLinear(cfg.hpKnots, dd, t + 1, 1);
+    return Number.isFinite(out) && out > 0 ? out : 1;
+}
+
+/**
+ * 复合回合血量 HP_c(d, τ) = floor(calcRoundBaseEnemyHp(d) · H(d, τ))，安全阀 hpCeilAbs。
+ * calcRoundBaseEnemyHp 保持原样（V15.3 基线不动）。
+ */
+export function calcCompoundRoundEnemyHp(depth = 1, tau = 3, configOverride = null) {
+    const cfg = _compoundConfig(configOverride);
+    const dd = Math.max(1, Math.floor(_compoundNum(depth, 1)));
+    const base = calcRoundBaseEnemyHp(dd);
+    if (!cfg) return base;
+    const hp = Math.floor(base * calcCompoundHpScale(dd, tau, cfg));
+    const ceil = _compoundNum(cfg.hpCeilAbs, 1e12);
+    return Math.max(1, Math.min(ceil, Number.isFinite(hp) ? hp : base));
+}
+
+/**
+ * DECISION-1：Boss 血量倍数曲线 BM(d, τ)。τ0 与 d ≤ 5 恒 boss.mult（R1–R5 逐位不变）。
+ */
+export function calcCompoundBossMult(depth = 1, tau = 3, configOverride = null) {
+    const cfg = _compoundConfig(configOverride);
+    const boss = cfg && cfg.boss;
+    const legacy = _compoundNum(boss && boss.mult, 1);
+    if (!_compoundEnabled(cfg) || !boss) return legacy;
+    const dd = _compoundNum(depth, 1);
+    const t = _compoundTauIndex(tau);
+    if (t === 0) return legacy;
+    const out = _compoundInterpLogLinear(boss.multKnots, dd, t + 1, legacy);
+    return Number.isFinite(out) && out > 0 ? out : legacy;
+}
+
+/** 兼容 03 B.9 的命名别名 `calcBossHpMult(d,τ)` */
+export function calcBossHpMult(depth = 1, tau = 3, configOverride = null) {
+    return calcCompoundBossMult(depth, tau, configOverride);
+}
+
+/** Boss 血量 = BM(d,τ) × HP_c(d,τ) */
+export function calcCompoundBossHp(depth = 1, tau = 3, configOverride = null) {
+    const cfg = _compoundConfig(configOverride);
+    return calcCompoundBossMult(depth, tau, cfg) * calcCompoundRoundEnemyHp(depth, tau, cfg);
+}
+
+/**
+ * 单发安全阀 clampHit = round(min(hitCeilAbs, hitCeilMult · HP_c(d,τ), max(0, x)))。
+ * 非有限输入 → 0；不做单发 1M 承诺。
+ */
+export function clampCompoundHit(x, depth = 1, tau = 3, configOverride = null) {
+    const cfg = _compoundConfig(configOverride);
+    const v = _compoundNum(x, 0);
+    if (!cfg) return Math.round(Math.max(0, v));
+    const hp = calcCompoundRoundEnemyHp(depth, tau, cfg);
+    const cap = Math.min(_compoundNum(cfg.hitCeilAbs, 1e12), _compoundNum(cfg.hitCeilMult, 40) * hp);
+    return Math.round(Math.min(cap, Math.max(0, v)));
+}
+
+/**
+ * 层填充率（§B.2.5「层填充率几何均值」）：fill_k = (M_k − 1) / (cap_k − 1)，四层取几何均值。
+ * @param {object} multMap - { pin, cat, rxn, od } 实际层倍率
+ * @param {object|null} caps - 可选的 cap 覆盖（缺省按 depth 现算）
+ * @returns {number} fill ∈ [0, 1]
+ */
+export function calcCompoundFill(multMap, caps = null, depth = 1, configOverride = null) {
+    const cfg = _compoundConfig(configOverride);
+    let logSum = 0;
+    let count = 0;
+    for (const k of COMPOUND_MULT_LAYER_KEYS) {
+        const cap = Math.max(1, _compoundNum(caps && caps[k] != null ? caps[k] : calcCompoundLayerCap(k, depth, cfg), 1));
+        if (!(cap > 1)) continue;
+        const m = _compoundNum(multMap && multMap[k], 1);
+        const fill = Math.max(0, Math.min(1, (Math.min(Math.max(m, 1), cap) - 1) / (cap - 1)));
+        if (fill <= 0) return 0;          // 几何均值：任一维为 0 → 0
+        logSum += Math.log(fill);
+        count += 1;
+    }
+    if (count === 0) return 0;
+    const fill = Math.exp(logSum / count);
+    return Number.isFinite(fill) ? Math.max(0, Math.min(1, fill)) : 0;
+}
+
+/**
+ * 填充率 → 构筑档 τ（量化 + 每波最多变 tierStepPerWave 档；降档需连续 tierDowngradeWaves 波，由调用方记账）。
+ */
+export function calcCompoundTau(fill, prevTau = 0, configOverride = null) {
+    const cfg = _compoundConfig(configOverride);
+    const tiers = cfg && Array.isArray(cfg.buildTiers) ? cfg.buildTiers : null;
+    if (!tiers || tiers.length === 0) return 0;
+    const f = Math.max(0, Math.min(1, _compoundNum(fill, 0)));
+    let want = tiers.length - 1;
+    for (let i = 0; i < tiers.length; i++) {
+        const maxFill = _compoundNum(tiers[i] && tiers[i].maxFill, 1.01);
+        if (f < maxFill) { want = i; break; }
+    }
+    const prev = _compoundTauIndex(prevTau);
+    const step = Math.max(0, Math.floor(_compoundNum(cfg.tierStepPerWave, 1)));
+    return Math.max(prev - step, Math.min(prev + step, want));
+}
+
 /**
  * 评估当前伤害事件是否满足 Ver 12.0 慢动作触发门槛（供 combat_system / game_system / damage_calc 共用）
+ *
+ * [v15.4] 新增 `hpScale`：传入 calcCompoundHpScale(d, τ) 让慢动作门槛与复合血量同步上调，
+ * 默认 1 → 旧路径逐位不变（validate_v151_scoring_scale 6/6 保持）。
  */
 export function evaluateSlowMotionGate({
     damage = 0,
@@ -249,6 +545,8 @@ export function evaluateSlowMotionGate({
     refineFormationBypass = false,
     options = null,
     configOverride = null,
+    // [v15.4] 复合血量系数：门槛与 HP_c(d,τ) 同步上调；默认 1 → 旧路径逐位不变
+    hpScale = 1,
 } = {}) {
     const smCfg = configOverride
         || (_readV12Funnel().slowMotion)
@@ -257,7 +555,12 @@ export function evaluateSlowMotionGate({
     const minAbsoluteDamage = Math.max(1, Number(smCfg.minAbsoluteDamage ?? smCfg.minThreshold ?? 12));
     const minTargetMaxHp = Math.max(1, Number(smCfg.minTargetMaxHp ?? 10));
     const cooldownMs = Math.max(0, Number(smCfg.cooldownMs ?? 2200));
-    const roundBaseHp = calcRoundBaseEnemyHp(round);
+    const baseRoundHp = calcRoundBaseEnemyHp(round);
+    const hpScaleValue = Number(hpScale);
+    const effectiveHpScale = Number.isFinite(hpScaleValue) && hpScaleValue > 0 ? hpScaleValue : 1;
+    const roundBaseHp = effectiveHpScale === 1
+        ? baseRoundHp
+        : Math.max(1, Math.round(baseRoundHp * effectiveHpScale));
     const ratio = isBurstWindow
         ? Number(smCfg.burstRoundHpRatio ?? 1.45)
         : Number(smCfg.minRoundHpRatio ?? 0.65);

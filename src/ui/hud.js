@@ -56,12 +56,160 @@ import {
     renderAlchModalHeader,
     getSkillCompactDelta,
 } from './kit/primitives.js';
+import { openInfoBubble } from './kit/info_bubble.js';
+import {
+    RUNEWORD_SKILL_HOOKS,
+    getActiveRunewordLevels,
+    getSkillSynergyTier,
+    getSkillTags,
+    normalizeRunewordEffectId,
+    selectRunewordMutations,
+} from '../combat/skill_synergy.js';
+import {
+    triggerSkillSynergyTierTip,
+    triggerPinballMechUnlockTip,
+    triggerCrystalEnemyFirstTip,
+} from './progressive_disclosure.js';
 
 const COMBAT_DOCK_SLOT_COUNT = 3;
 const COMBAT_DOCK_RESERVE_INDICES = Object.freeze([1, 2]);
 const COMBAT_DOCK_LONG_PRESS_MS = 360;
 const COMBAT_DOCK_MOVE_CANCEL_PX = 10;
 const COMBAT_DOCK_CANVAS_RES = 104;
+
+// ── [Ver 15.4] 暗黑炼金战斗坞：超频 / 共鸣爆发 / 格挡共鸣环（05 §B.2 / §B.4 / §B.5） ──
+const MCD_OC_DIAMOND_SLOTS = 3;              // 超频菱形 ≤3 枚（T3 上限）
+const MCD_CRYSTAL_RING_SEGMENTS = 12;        // 共鸣环 12 段
+const MCD_CRYSTAL_RING_MAX = 12;             // 共鸣点数上限（每回合 ≤12）
+const MCD_BURST_DISPLAY_MIN = 1.15;          // 催化有效倍率 < 1.15 时爆发行不展示
+const MCD_PARRY_MIN_ROUND = 6;               // R1–R5 绝不出现（T0 逐位一致）
+const MCD_PARRY_FULL_ROUND = 8;              // R8+ 无条件常驻
+const MCD_PARRY_FALLBACK_GAP = 16;           // 与炮台左边距（parryButtonRect 未来时的同源降级）
+const MCD_PARRY_FALLBACK_SIZE = 64;
+const MCD_V154_MECH_MODULE_RE = /(pop_bumper|slingshot_(?:left|right)|spinner|kickout_infusion|drop_target_bank)/;
+const MCD_V154_LIVING_ARCHETYPES = Object.freeze([
+    'α_flea', 'α_swoop', 'β_spire', 'alpha_flea', 'alpha_swoop', 'beta_spire',
+]);
+const MCD_CBL_LAYER_ORDER = Object.freeze(['pin', 'cat', 'rxn', 'od', 'vuln']);
+const MCD_CBL_LAYER_LABELS = Object.freeze({ pin: '钉盘', cat: '催化', rxn: '反应', od: '共鸣', vuln: '易伤' });
+const MCD_RUNEWORD_LABELS = Object.freeze({
+    meltdown: '熔毁',
+    absolute_zero: '绝对零度',
+    frost_nova: '冰霜新星',
+    thunderstorm: '雷暴',
+    thunder_scatter: '雷散',
+    kinetic_surge: '动能激增',
+    toxic_bloom: '剧毒绽放',
+    overload_core: '过载核心',
+    elemental_fusion: '元素聚变',
+    focused_fire: '集火',
+});
+
+function _mcdFinite(value, fallback = 0) {
+    const n = Number(value);
+    return Number.isFinite(n) ? n : fallback;
+}
+
+function _mcdRoundOf(game) {
+    return Math.max(1, Math.floor(_mcdFinite(game?.round ?? game?.currentRound, 1)));
+}
+
+/** 超频货币（只读快照；不在 HUD 里隐式创建状态） */
+function _mcdOverclockOf(game) {
+    const oc = game && typeof game === 'object' ? game.skillOverclock : null;
+    return {
+        charges: Math.max(0, Math.min(99, Math.floor(_mcdFinite(oc?.charges, 0)))),
+        gainedThisRound: Math.max(0, Math.min(99, Math.floor(_mcdFinite(oc?.gainedThisRound, 0)))),
+    };
+}
+
+/** 共鸣爆发窗口（只读快照） */
+function _mcdBurstOf(game) {
+    const burst = game && typeof game === 'object' ? game.resonanceBurst : null;
+    return {
+        active: burst?.active === true,
+        shotsLeft: Math.max(0, Math.min(9, Math.floor(_mcdFinite(burst?.shotsLeft, 0)))),
+        bonus: Math.max(0, _mcdFinite(burst?.bonus, 0)),
+    };
+}
+
+/** 联动阶位 T0–T3（异常时降阶为 T0，绝不阻断渲染） */
+function _mcdSkillTierOf(game) {
+    try {
+        return Math.max(0, Math.min(3, Math.floor(_mcdFinite(getSkillSynergyTier(game), 0))));
+    } catch (_) {
+        return 0;
+    }
+}
+
+/** 已激活且带 P0 钩子的词条变异（10 条 P0，读 SSOT 钩子表） */
+function _mcdActiveMutations(game) {
+    try {
+        const levels = getActiveRunewordLevels(game);
+        const out = [];
+        levels.forEach((rwLv, id) => {
+            const effectId = normalizeRunewordEffectId(id);
+            const hook = RUNEWORD_SKILL_HOOKS[effectId];
+            if (!hook) return;
+            if (hook.tier && hook.tier !== 'P0') return;
+            out.push({
+                effectId,
+                rwLv: Math.max(1, Math.min(3, Math.floor(_mcdFinite(rwLv, 1)))),
+                match: Array.isArray(hook.match) ? hook.match.slice() : [],
+            });
+        });
+        return out.sort((a, b) => (b.rwLv - a.rwLv) || a.effectId.localeCompare(b.effectId));
+    } catch (_) {
+        return [];
+    }
+}
+
+/** 某技能本回合实际会吃到的首条词条变异（与 runSkillPipeline 同源选择器） */
+function _mcdSkillMutationOf(game, skill, tier) {
+    if (!skill) return null;
+    const maxByTier = CONFIG?.skillSynergy?.mutation?.maxByTier;
+    const limit = Math.max(0, Math.min(2, Math.floor(_mcdFinite(maxByTier?.[tier], 0))));
+    if (limit <= 0) return null;
+    try {
+        const tags = getSkillTags(skill);
+        const picked = selectRunewordMutations(game, tags, limit);
+        const first = Array.isArray(picked) ? picked[0] : null;
+        if (!first) return null;
+        return {
+            effectId: first.effectId,
+            rwLv: Math.max(1, Math.min(3, Math.floor(_mcdFinite(first.rwLv, 1)))),
+            label: MCD_RUNEWORD_LABELS[first.effectId] || first.effectId,
+        };
+    } catch (_) {
+        return null;
+    }
+}
+
+/** 钉盘上是否有 P0 机构（研磨/战斗同一 `moduleLayout`） */
+function _mcdHasPinballMechanism(game) {
+    const layout = Array.isArray(game?.moduleLayout) ? game.moduleLayout : [];
+    return layout.some((entry) => {
+        const id = typeof entry === 'string' ? entry : (entry?.id || entry?.moduleId || '');
+        return MCD_V154_MECH_MODULE_RE.test(String(id || ''));
+    });
+}
+
+/** 场上是否有活体晶石（3 个 P0 原型之一） */
+function _mcdHasLivingCrystalEnemy(game) {
+    const list = Array.isArray(game?.enemies) ? game.enemies : [];
+    return list.some((enemy) => {
+        if (!enemy || enemy.active === false) return false;
+        const archetype = String(enemy.archetype || enemy.type || enemy.id || '');
+        return MCD_V154_LIVING_ARCHETYPES.includes(archetype);
+    });
+}
+
+/** 共鸣环 12 段（每段 30°，不依赖 conic-gradient mask，缩放下不失真） */
+function _mcdCrystalRingHtml() {
+    return Array.from({ length: MCD_CRYSTAL_RING_SEGMENTS }, (_, i) =>
+        `<span class="mcd-parry-seg" style="transform:rotate(${i * (360 / MCD_CRYSTAL_RING_SEGMENTS)}deg);"></span>`
+    ).join('');
+}
 
 function _ensureMechDockFallbackStyle() {
     if (typeof document === 'undefined' || !document.head) return;
@@ -1874,6 +2022,11 @@ export const hud_system = {
             closeAttrs: { 'data-msg-close': 'true' },
         });
 
+        // [Ver 15.4] ✦ 联动与超频（阶位 / 词条变异 / 超频枚数 / 五层 CBL 分解）
+        const synergySectionHtml = typeof this._mcdBuildSynergySectionHtml === 'function'
+            ? this._mcdBuildSynergySectionHtml()
+            : '';
+
         const overlay = document.createElement('div');
         overlay.id = 'mobile-skill-guide-overlay';
         overlay.style.zIndex = String(Z_INDEX.OVERLAY_SKILL_GUIDE);
@@ -1883,6 +2036,7 @@ export const hud_system = {
         overlay.innerHTML = `
             <div class="msg-sheet">
                 ${headerHtml}
+                ${synergySectionHtml}
                 ${renderSection('槽1 · 战术', '', tactical, 0, slotStatus.slot1, '槽1 · 过载填装')}
                 ${renderSection('槽2 · 奥义', resonances.length > 1 ? '点卡切装' : '', resonances, 1, slotStatus.slot2, '槽2 · 流派奥义')}
                 ${renderSection('槽3 · 王牌', trumps.length > 1 ? '点卡切装' : '', trumps, 2, slotStatus.slot3, '槽3 · 战术王牌')}
@@ -1994,6 +2148,9 @@ export const hud_system = {
         if (typeof this.hud_renderAmmoQueue === 'function') {
             this.hud_renderAmmoQueue();
         }
+        // [Ver 15.4] 一次性里程碑提示 + 常驻格挡 / 共鸣环（非战斗阶段自身隐藏）
+        this.ui_v154DisclosureTick?.();
+        this.ui_renderCrystalParryButton?.();
         if (this.phase !== 'combat') return;
 
         // [v13.0] 仅在首次充能觉醒后按回合补给 +1 SP；未觉醒前严禁抢先发放空槽技能或免费 SP
@@ -2032,6 +2189,19 @@ export const hud_system = {
         const activeSkills = Array.isArray(this.activeSkills) ? this.activeSkills.filter(Boolean) : [];
         const usableTurn = this.phase === 'combat' && !this.isEnemyTurn;
 
+        // [Ver 15.4] 技能联动状态快照（只读；不在此创建任何战斗状态）
+        const skillTier = _mcdSkillTierOf(this);
+        const overclock = _mcdOverclockOf(this);
+        const burst = _mcdBurstOf(this);
+        let catalystEffective = 1;
+        try {
+            if (typeof this.combat_getEffectiveLayerMult === 'function') {
+                catalystEffective = Math.max(1, _mcdFinite(this.combat_getEffectiveLayerMult('cat'), 1));
+            }
+        } catch (_) {
+            catalystEffective = 1;
+        }
+
         let skillRowHtml = '';
         if (activeSkills.length === 0) {
             skillRowHtml = `
@@ -2052,7 +2222,7 @@ export const hud_system = {
             const gemsHtml = Array.from({ length: Math.min(spCap, 5) }, (_, idx) =>
                 `<span class="mcd-sp-gem ${idx < sp ? 'is-full' : ''}"></span>`
             ).join('');
-            const skillCols = `62px repeat(${activeSkills.length}, minmax(0, 1fr)) 34px`;
+            const skillCols = `84px repeat(${activeSkills.length}, minmax(0, 1fr)) 34px`;
             const skillBtnsHtml = activeSkills.map(sk => {
                 const cost = Math.max(0, Number(sk.cost) || 1);
                 const lv = typeof this.combat_getSkillLevel === 'function' ? this.combat_getSkillLevel(sk.id) : 1;
@@ -2063,28 +2233,50 @@ export const hud_system = {
                 const lvStyle = ready
                     ? 'background:#090d16;color:#fde047;border:1px solid #090d16;'
                     : 'background:#0f172a;color:#f8fafc;border:1px solid #94a3b8;';
+                // [Ver 15.4] 词条变异角标：12×12 行内图标（Law 1：列布局只挂 .mcd-skill-stack）
+                const mutation = _mcdSkillMutationOf(this, sk, skillTier);
+                const mutationHtml = mutation
+                    ? `<span class="mcd-skill-mutation" title="词条变异 · ${mutation.label} Lv.${mutation.rwLv}" aria-label="词条变异 ${mutation.label} Lv.${mutation.rwLv}">${renderGameIcon('ui:rune', { size: 12 })}</span>`
+                    : '';
                 return `
                     <button type="button"
                         class="mcd-skill-btn ${ready ? 'is-ready' : 'is-disabled'}"
                         data-mcd-skill-id="${sk.id}"
                         data-skill-level="${lv}"
+                        data-skill-mutation="${mutation ? mutation.effectId : ''}"
                         style="--skill-color:${sk.color || '#fbbf24'};${btnStyle}"
                         ${ready ? '' : 'disabled aria-disabled="true"'}
                         aria-label="${sk.name} Lv.${lv}，消耗 ${cost} SP">
-                        <span class="mcd-skill-top">
-                            <span>${sk.icon || '⚡'} ${sk.shortName || sk.name}</span>
-                            <span class="mcd-skill-lv" style="font-size:9px;font-weight:900;padding:1px 4px;border-radius:4px;${lvStyle}">Lv.${lv}</span>
+                        <span class="mcd-skill-stack">
+                            <span class="mcd-skill-top">
+                                <span class="mcd-skill-label">${sk.icon || '⚡'} ${sk.shortName || sk.name}</span>
+                                ${mutationHtml}
+                                <span class="mcd-skill-lv" style="font-size:9px;font-weight:900;padding:1px 4px;border-radius:4px;${lvStyle}">Lv.${lv}</span>
+                            </span>
+                            <span class="mcd-skill-cost" style="color:${ready ? '#090d16' : '#e2e8f0'};font-weight:900;">${ready ? `${cost} SP` : `⏳ ${cost} SP`}</span>
                         </span>
-                        <span class="mcd-skill-cost" style="color:${ready ? '#090d16' : '#e2e8f0'};font-weight:900;">${ready ? `${cost} SP` : `⏳ ${cost} SP`}</span>
                     </button>
                 `;
             }).join('');
+            const ocCap = Math.max(0, Math.min(MCD_OC_DIAMOND_SLOTS, Math.floor(_mcdFinite(CONFIG?.skillSynergy?.overclock?.capByTier?.[skillTier], 0))));
+            const ocFilled = Math.min(overclock.charges, MCD_OC_DIAMOND_SLOTS);
+            const ocHtml = Array.from({ length: MCD_OC_DIAMOND_SLOTS }, (_, idx) =>
+                `<span class="mcd-oc-gem${idx < ocFilled ? ' is-full' : ''}"></span>`
+            ).join('');
+            const ocHidden = skillTier < 1 || ocCap < 1;
+            const showBurst = catalystEffective >= MCD_BURST_DISPLAY_MIN;
+            // 可读文本 11px：窄列内用「✦×1.50 余2发」，完整语义走 title / aria-label / data-burst-text
+            const burstVisibleText = `✦×${catalystEffective.toFixed(2)} 余${burst.shotsLeft}发`;
+            const burstFullText = `共鸣爆发 ×${catalystEffective.toFixed(2)} · 余${burst.shotsLeft}发`;
             skillRowHtml = `
                 <div class="mcd-row mcd-skill-row" data-skill-awakening="unlocked" style="grid-template-columns:${skillCols};">
-                    <div class="mcd-sp-box">
-                        <div class="mcd-sp-label"><span>SP</span><span>${sp}/${spCap}</span></div>
-                        <div class="mcd-sp-gems">${gemsHtml}</div>
-                        <div class="mcd-sp-bar"><div class="mcd-sp-bar-fill" style="width:${chargePct}%;"></div></div>
+                    <div class="mcd-sp-box" data-v154-sp-box="true" data-skill-tier="T${skillTier}">
+                        <div class="mcd-sp-label" role="group" aria-label="技能点 ${sp}/${spCap}"><span class="mcd-sp-gems">${gemsHtml}</span><span class="mcd-sp-count">${sp}/${spCap}</span></div>
+                        <div class="mcd-sp-meter">
+                            <div class="mcd-oc-gems${ocHidden ? ' is-hidden' : ''}" data-oc-tier="T${skillTier}" title="超频 ${overclock.charges}/${ocCap}" aria-label="超频 ${overclock.charges}/${ocCap}">${ocHtml}</div>
+                            <div class="mcd-sp-bar"><div class="mcd-sp-bar-fill" style="width:${chargePct}%;"></div></div>
+                        </div>
+                        <div class="mcd-burst-row" data-burst-active="${showBurst ? '1' : '0'}" data-burst-text="${burstFullText}" title="${burstFullText}" aria-label="${burstFullText}" aria-hidden="${showBurst ? 'false' : 'true'}">${burstVisibleText}</div>
                     </div>
                     ${skillBtnsHtml}
                     <button type="button" class="mcd-skill-info-btn" data-mcd-guide="true" style="background:#111827;color:#f8fafc;border:1.5px solid #94a3b8;" aria-label="技能解锁与升级指南">?</button>
@@ -2136,6 +2328,222 @@ export const hud_system = {
                 if (sk) this.combat_activateSkill?.(sk);
             });
         });
+    },
+
+    /**
+     * @method _mcdBuildSynergySectionHtml
+     * @description [Ver 15.4] 技能抽屉里的「✦ 联动与超频」区块（05 §B.5）：
+     *   - 联动阶位 T0–T3 / 超频枚数 / 当前词条变异 / 共鸣爆发窗口
+     *   - 五层 CBL 分解直接读 `combat_getCompoundBreakdown()`（唯一 SSOT 查询口，只读不建状态）
+     * @returns {string} 可直接插入 .msg-sheet 的 HTML
+     */
+    _mcdBuildSynergySectionHtml() {
+        const tier = _mcdSkillTierOf(this);
+        const cfg = CONFIG?.skillSynergy || {};
+        const overclock = _mcdOverclockOf(this);
+        const burst = _mcdBurstOf(this);
+        const ocCap = Math.max(0, Math.min(MCD_OC_DIAMOND_SLOTS, Math.floor(_mcdFinite(cfg?.overclock?.capByTier?.[tier], 0))));
+        const mutationCap = Math.max(0, Math.floor(_mcdFinite(cfg?.mutation?.maxByTier?.[tier], 0)));
+        const burstBonus = _mcdFinite(cfg?.burst?.bonusByTier?.[tier], 0);
+        const mutations = tier > 0 ? _mcdActiveMutations(this) : [];
+        let breakdown = null;
+        try {
+            breakdown = typeof this.combat_getCompoundBreakdown === 'function'
+                ? this.combat_getCompoundBreakdown()
+                : null;
+        } catch (_) {
+            breakdown = null;
+        }
+
+        const filled = Math.min(overclock.charges, ocCap);
+        const ocText = ocCap > 0
+            ? `${'◆'.repeat(filled)}${'◇'.repeat(Math.max(0, ocCap - filled))} ${filled}/${ocCap}`
+            : '未解锁（T0）';
+        const tierHint = tier <= 0
+            ? 'T0 · R1–R5 不启用'
+            : `T${tier} · 变异 ${mutationCap} 条 · 爆发 +${burstBonus.toFixed(2)}`;
+        const mutationText = mutations.length > 0
+            ? mutations.slice(0, 4).map(m => `${MCD_RUNEWORD_LABELS[m.effectId] || m.effectId} Lv.${m.rwLv}`).join(' · ')
+            : (tier > 0 ? '暂无匹配词条' : '未解锁（T0）');
+        const burstText = burst.active
+            ? `进行中 · 余 ${burst.shotsLeft} 发`
+            : (tier >= 2 ? '可触发（连环引爆 / 反射蓄满）' : '未解锁（T2）');
+
+        const cblCells = breakdown
+            ? MCD_CBL_LAYER_ORDER.map(key => (
+                `<span class="mcd-cbl-cell"><b>${MCD_CBL_LAYER_LABELS[key]}</b>${_mcdFinite(breakdown.layers?.[key], 1).toFixed(2)}</span>`
+            )).join('')
+            : '';
+        const cblMeta = breakdown
+            ? `合计 Π ${_mcdFinite(breakdown.product, 1).toFixed(2)} · R${Math.max(1, Math.floor(_mcdFinite(breakdown.depth, 1)))} · τ${Math.max(0, Math.floor(_mcdFinite(breakdown.tau, 0)))} · 敌血 ${Math.round(_mcdFinite(breakdown.hp, 0)).toLocaleString('en-US')}`
+            : '进入战斗后显示五层实测值';
+
+        return `<div class="alch-skill-section mcd-synergy-section" data-v154-synergy="true">
+                <div class="alch-skill-section-head"><span>✦ 联动与超频</span><span class="alch-skill-section-hint">${tierHint}</span></div>
+                <div class="mcd-synergy-card">
+                    <div class="mcd-synergy-row"><span class="mcd-synergy-k">联动阶位</span><span class="mcd-synergy-v" data-v154-tier="T${tier}">T${tier}</span></div>
+                    <div class="mcd-synergy-row"><span class="mcd-synergy-k">超频</span><span class="mcd-synergy-v">${ocText}</span></div>
+                    <div class="mcd-synergy-row"><span class="mcd-synergy-k">词条变异</span><span class="mcd-synergy-v">${mutationText}</span></div>
+                    <div class="mcd-synergy-row"><span class="mcd-synergy-k">共鸣爆发</span><span class="mcd-synergy-v">${burstText}</span></div>
+                    <div class="mcd-synergy-divider"></div>
+                    <div class="mcd-synergy-row"><span class="mcd-synergy-k">五层 CBL</span><span class="mcd-synergy-v is-muted">${cblMeta}</span></div>
+                    <div class="mcd-cbl-grid">${cblCells || '<span class="mcd-cbl-cell is-empty">进入战斗后显示</span>'}</div>
+                </div>
+            </div>`;
+    },
+
+    /**
+     * @method _mcdCombatOverlayBlocking
+     * @description 当前是否被更高层弹层（暂停 / 技能抽屉 / 非战斗阶段页）遮住；格挡按钮据此隐藏。
+     */
+    _mcdCombatOverlayBlocking() {
+        if (typeof document === 'undefined') return true;
+        if (document.getElementById('mobile-skill-guide-overlay')) return true;
+        const pause = document.getElementById('pause-overlay') || document.getElementById('phase-pause');
+        if (pause && pause.getClientRects && pause.getClientRects().length > 0) return true;
+        const activePhase = document.querySelector ? document.querySelector('.ui-overlay.active-phase') : null;
+        if (activePhase && activePhase.id && activePhase.id !== 'phase-combat') return true;
+        return false;
+    },
+
+    /**
+     * @method _mcdOpenParryBubble
+     * @description 点击格挡按钮 → Alch 信息气泡（自动格挡 + 晶石共鸣解释）。
+     */
+    _mcdOpenParryBubble(anchorEl) {
+        const resonance = Math.max(0, Math.min(MCD_CRYSTAL_RING_MAX, Math.floor(_mcdFinite(this.crystalResonance, 0))));
+        const silt = Math.max(0, Math.min(3, Math.floor(_mcdFinite(this.crystalSilt, 0))));
+        const od = Math.max(1, 1 + 0.35 * resonance);
+        return openInfoBubble(anchorEl, {
+            title: '晶石格挡 · 共鸣环',
+            badge: `共鸣 ${resonance}/12`,
+            items: [
+                { label: '自动格挡', value: '晶石弹进入格挡区（防线前 120px）自动反弹，不耗弹药。' },
+                { label: '技能反射', value: '带「防御」词条的技能可主动架窗：每次反射 +3 共鸣、每回合 ≤2 次。' },
+                { label: '共鸣', value: `当前 ${resonance} 点 → 共鸣层 ×${od.toFixed(2)}（每点 +0.35，每回合 ≤12）。` },
+                { label: '晶淤', value: silt > 0 ? `${silt} 层：本回合子弹 ×${(1 - 0.12 * silt).toFixed(2)}，回合开始清空。` : '无。漏接晶石弹会积 1 层。' },
+                { label: '环', value: '外环 12 段 = 当前共鸣点数；满 12 段时共鸣层达上限。' },
+            ],
+            entryId: 'truth_core_skill_charge',
+            game: this,
+        });
+    },
+
+    /**
+     * @method ui_renderCrystalParryButton
+     * @description [Ver 15.4] 常驻 64×64 格挡 / 12 段共鸣环按钮（05 §B.2）：
+     *   - 几何 100% 取自 `getCombatPlayfieldMetrics(W,H).parryButtonRect`（零魔法坐标，禁写死 83/656）
+     *   - R1–R5 / 无晶石语境 `display:none`；R8+ 或存在共鸣/晶弹/晶淤时出现
+     *   - 12 段环、晶淤角标（1–3）只更新类名与文本，不重建 DOM（零跳变）
+     *   - 点按弹 Alch 信息气泡解释「自动格挡 + 晶石共鸣」
+     * @returns {boolean} 按钮当前是否可见
+     */
+    ui_renderCrystalParryButton() {
+        if (typeof document === 'undefined') return false;
+        const host = document.getElementById('game-container');
+        if (!host || typeof host.appendChild !== 'function') return false;
+
+        const W = Math.max(1, _mcdFinite(this.width, 390));
+        const H = Math.max(1, _mcdFinite(this.height, 844));
+        const metrics = getCombatPlayfieldMetrics(W, H);
+        const src = metrics?.parryButtonRect || null;
+        const box = {
+            x: _mcdFinite(src?.x ?? src?.left, metrics.cannonRect.left - MCD_PARRY_FALLBACK_GAP - MCD_PARRY_FALLBACK_SIZE),
+            y: _mcdFinite(src?.y ?? src?.top, metrics.cannonRect.top),
+            w: Math.max(1, _mcdFinite(src?.w ?? src?.width, MCD_PARRY_FALLBACK_SIZE)),
+            h: Math.max(1, _mcdFinite(src?.h ?? src?.height, MCD_PARRY_FALLBACK_SIZE)),
+        };
+
+        const round = _mcdRoundOf(this);
+        const resonance = Math.max(0, Math.min(MCD_CRYSTAL_RING_MAX, Math.floor(_mcdFinite(this.crystalResonance, 0))));
+        const silt = Math.max(0, Math.min(3, Math.floor(_mcdFinite(this.crystalSilt, 0))));
+        const shots = Array.isArray(this.enemyProjectiles)
+            ? this.enemyProjectiles.filter(s => s && s.state !== 'dead').length
+            : 0;
+        const crystalContext = resonance > 0 || shots > 0 || silt > 0;
+        const blocked = typeof this._mcdCombatOverlayBlocking === 'function'
+            ? this._mcdCombatOverlayBlocking()
+            : false;
+        const visible = this.phase === 'combat'
+            && !blocked
+            && round >= MCD_PARRY_MIN_ROUND
+            && (round >= MCD_PARRY_FULL_ROUND || crystalContext);
+
+        let btn = document.getElementById('mcd-crystal-parry-btn');
+        if (!btn) {
+            btn = document.createElement('button');
+            btn.id = 'mcd-crystal-parry-btn';
+            btn.type = 'button';
+            btn.className = 'mcd-parry-btn';
+            btn.setAttribute('data-v154-parry', 'true');
+            btn.innerHTML = `<span class="mcd-parry-ring" aria-hidden="true">${_mcdCrystalRingHtml()}</span>`
+                + '<span class="mcd-parry-core"><b>0</b><span>格挡</span></span>'
+                + '<span class="mcd-parry-silt is-hidden" aria-hidden="true"></span>';
+            btn.addEventListener('click', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                const owner = btn.__mcdGameOwner || null;
+                if (owner && typeof owner._mcdOpenParryBubble === 'function') owner._mcdOpenParryBubble(btn);
+            });
+            host.appendChild(btn);
+        }
+        btn.__mcdGameOwner = this;
+
+        const stageW = Math.max(1, _mcdFinite(host.clientWidth, W));
+        const stageH = Math.max(1, _mcdFinite(host.clientHeight, H));
+        const sx = stageW / W;
+        const sy = stageH / H;
+
+        btn.style.left = `${Math.round(box.x * sx)}px`;
+        btn.style.top = `${Math.round(box.y * sy)}px`;
+        btn.style.width = `${Math.round(box.w * sx)}px`;
+        btn.style.height = `${Math.round(box.h * sy)}px`;
+        btn.style.display = visible ? 'flex' : 'none';
+        btn.dataset.crystalResonance = String(resonance);
+        btn.dataset.crystalSilt = String(silt);
+        btn.dataset.round = String(round);
+        btn.classList.toggle('is-armed', resonance >= MCD_CRYSTAL_RING_MAX);
+        btn.classList.toggle('is-alert', silt > 0);
+        btn.setAttribute('aria-label', `晶石格挡，共鸣 ${resonance}/${MCD_CRYSTAL_RING_MAX}${silt > 0 ? `，晶淤 ${silt} 层` : ''}，点按查看机制`);
+
+        const segs = btn.querySelectorAll('.mcd-parry-seg');
+        segs.forEach((seg, i) => seg.classList.toggle('is-lit', i < resonance));
+        const core = btn.querySelector('.mcd-parry-core b');
+        if (core) core.textContent = String(resonance);
+        const badge = btn.querySelector('.mcd-parry-silt');
+        if (badge) {
+            badge.textContent = silt > 0 ? String(silt) : '';
+            badge.classList.toggle('is-hidden', silt <= 0);
+        }
+        return visible;
+    },
+
+    /**
+     * @method ui_v154DisclosureTick
+     * @description [Ver 15.4] 一次性里程碑提示（T1–T3 联动阶位 / 机构上盘 / 活体晶石）。
+     *   - 按「回合 + 阶位 + 晶弹/晶淤 + 机构 + 活体晶石」缓存 key，同一状态只评估一次
+     *   - 每条 key 由 progressive_disclosure 全局去重（localStorage），教程局静默
+     * @returns {boolean} 本次是否弹出了新提示
+     */
+    ui_v154DisclosureTick() {
+        if (typeof document === 'undefined') return false;
+        const round = _mcdRoundOf(this);
+        const tier = _mcdSkillTierOf(this);
+        const silt = Math.max(0, Math.floor(_mcdFinite(this.crystalSilt, 0)));
+        const shots = Array.isArray(this.enemyProjectiles)
+            ? this.enemyProjectiles.filter(s => s && s.state !== 'dead').length
+            : 0;
+        const mech = _mcdHasPinballMechanism(this);
+        const living = _mcdHasLivingCrystalEnemy(this);
+        const key = `${round}|${tier}|${shots > 0 ? 1 : 0}|${silt}|${mech ? 1 : 0}|${living ? 1 : 0}`;
+        if (this._mcdTipTickKey === key) return false;
+        this._mcdTipTickKey = key;
+
+        let fired = false;
+        if (tier >= 1) fired = triggerSkillSynergyTierTip(this, tier) || fired;
+        if (mech) fired = triggerPinballMechUnlockTip(this) || fired;
+        if (living || shots > 0) fired = triggerCrystalEnemyFirstTip(this) || fired;
+        return fired;
     },
 
     /**

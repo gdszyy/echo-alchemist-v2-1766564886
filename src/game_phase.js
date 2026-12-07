@@ -28,6 +28,7 @@ import {
     pixiCleanupAllEffects,
 } from './render/pixi_effect_adapter.js';
 import { calcCombatLauncherGeometry, calcCombatLauncherGeometryToTarget } from './utils/emitter_geometry.js';
+import { pinball_mechanisms } from './pinball_mechanisms.js';
 import { pxDrawAimPath } from './pixel/launcher_render.js';
 import { canAimCombatShot, compileKnownAmmo, hasUnexpectedEmptyOpening, ignoreRepeatedCombatEntry, recoverEmptyMagazine } from './combat/ammo_magazine.js';
 import { isUsableAmmo, recordAmmo } from './combat/ammo_diagnostics.js';
@@ -743,6 +744,7 @@ function buildFallbackMarbleQueue(game) {
 }
 
 export const game_phase = {
+    ...pinball_mechanisms,
 /**
      * @method advanceWave
      * @description [DEAD CODE] 此方法从未被调用，其职责已由 phase_finalizeRound 完全承担。
@@ -1030,7 +1032,15 @@ export const game_phase = {
         const effectiveSlots = buildEffectiveSpecialSlotPool(this);
         const effectiveSlotCount = Math.max(2, Math.min(5, this.slotCount || 2));
         if (effectiveSlots.length > 0 && effectiveSlotCount > 0) {
-            const validIdx = this.pegs.map((p, i) => i).filter(i => this.pegs[i].type !== 'pink' && this.pegs[i].shape !== 'barrier');
+            const validIdx = this.pegs.map((p, i) => i).filter(i => {
+                const peg = this.pegs[i];
+                if (!peg || peg.type === 'mech') return false;
+                if (peg.type === 'pink' || peg.shape === 'barrier') return false;
+                // 机构构件周围半径 + 20 px 内不撒槽（避开扣留/旋翼/落靶的物理区）。
+                return !this.pegs.some(m => m && m.type === 'mech' && m.pos
+                    && Math.hypot((m.pos.x || 0) - peg.pos.x, (m.pos.y || 0) - peg.pos.y)
+                        < (Number(m.radius) || 8) + 20);
+            });
             const used = new Set();
             for (const s of this.specialSlots) {
                 if (s.pegIndex !== undefined) used.add(s.pegIndex);
@@ -2049,6 +2059,7 @@ phase_gathering_getRandomPegType() {
             totalHits: 0,
             multicastAdded: [],
             isFinished: false,
+            infusions: [],
         };
         if (marbleDef?.type === 'colored' && marbleDef.type) {
             session.collected.push(marbleDef.type);
@@ -2101,6 +2112,7 @@ phase_gathering_getRandomPegType() {
         const queue = rawQueue.slice(0, cap);
         if (queue.length === 0) return false;
         this.roundAssimilationCount = 0;
+        if (typeof this.phase_pinballResetRuntime === 'function') this.phase_pinballResetRuntime();
         this.gatheringSessions = [];
         this.currentSession = null;
         this.activeMarbleIndex = 0;
@@ -4709,6 +4721,8 @@ phase_gathering_getRandomPegType() {
             const recipe = this.calc_compileCollectionToRecipe(marbleDef, session.collected, extraMulticast);
             recipe.finalHits = session.totalHits;
             recipe.multicast = extraMulticast;
+            const infusedRounds = Array.isArray(session.infusions) ? session.infusions.slice(0, 2) : [];
+            if (infusedRounds.length > 0) recipe.infusedRounds = infusedRounds.map(item => ({ ...item }));
             recipe._marbleIndex = marbleIndex;
             recipe._marbleType = marbleDef.type;
             recipe._marbleRarity = marbleDef.rarity || resolveMarbleTier(marbleDef);
@@ -4729,6 +4743,8 @@ phase_gathering_getRandomPegType() {
         });
 
         this.activeMarbleIndex = this.marbleQueue.length;
+        if (typeof this.phase_pinballReleaseLocks === 'function') this.phase_pinballReleaseLocks();
+        if (typeof this.phase_pinballCommitLedger === 'function') this.phase_pinballCommitLedger(sessions);
         this.ui_updateGatheringQueueUI();
         this.pegs.forEach(p => p.resetCooldown());
         this.workshop_finalizePresentation?.(sessions);
@@ -5012,6 +5028,7 @@ phase_gathering_getRandomPegType() {
             catcherLayout
             && !isWorkshopSkip
         );
+        if (typeof this.phase_pinballTick === 'function') this.phase_pinballTick(regrind ? 1 : this.timeScale);
         for (let i = this.dropBalls.length - 1; i >= 0; i--) {
             const ball = this.dropBalls[i];
             if (ball._catchState) {
@@ -5028,8 +5045,18 @@ phase_gathering_getRandomPegType() {
             }
 
             // **重要参数** result: 'finished' (落出屏幕), {type: 'collected', ...}, {type: 'reward_zone', ...}, {type: 'slot', ...}, {action: 'split', ...}
-            const result = ball.update(this.pegs, this.specialSlots, regrind?.width ?? this.width,
-                regrind?.height ?? this.height, regrind ? 1 : this.timeScale, tilt);
+            const _ballScale = regrind ? 1 : this.timeScale;
+            let result = null;
+            const _wd = typeof this.phase_pinballWatchdog === 'function'
+                ? this.phase_pinballWatchdog(ball, _ballScale)
+                : null;
+            if (_wd === 'finished') {
+                ball.active = false;
+                result = 'finished';
+            } else {
+                result = ball.update(this.pegs, this.specialSlots, regrind?.width ?? this.width,
+                    regrind?.height ?? this.height, _ballScale, tilt);
+            }
 
             const session = ball.session || this.currentSession;
             const marbleIndex = session && Number.isInteger(session.marbleIndex)
@@ -5074,14 +5101,17 @@ phase_gathering_getRandomPegType() {
                             showToast("+连射!");
                         }
                     } else if (result.slotType === 'split' && ball.canTriggerSplitSlot) {
-                        // 分裂槽位：分裂弹珠
                         ball.canTriggerSplitSlot = false;
-                        const newBall = new DropBall(ball.pos.x, ball.pos.y, ball.def, session);
-                        newBall.vel = new Vec2(-ball.vel.x, ball.vel.y);
-                        newBall.canTriggerSplitSlot = false;
-                        this.dropBalls.push(newBall);
-                        if (session) session.activeBalls++;
-                        showToast("分裂!");
+                        if ((typeof this.phase_canSpawnBalls === 'function' ? this.phase_canSpawnBalls(1) : 1) >= 1) {
+                            // 分裂槽位：分裂弹珠
+                            const newBall = new DropBall(ball.pos.x, ball.pos.y, ball.def, session);
+                            newBall.vel = new Vec2(-ball.vel.x, ball.vel.y);
+                            newBall.canTriggerSplitSlot = false;
+                            this.dropBalls.push(newBall);
+                            this.phase_pinballNoteExtraSpawn?.(1);
+                            if (session) session.activeBalls++;
+                            showToast("分裂!");
+                        }
                     } else if (result.slotType === 'relic') {
                         // 调用遗物选择
                         this.ui_showRelicSelection();
@@ -5090,7 +5120,9 @@ phase_gathering_getRandomPegType() {
                         ballRemoved = true;
                     }
                 } else if (result.action === 'split') {
-                    // 处理 DropBall 内部触发的分裂
+                    // 处理 DropBall 内部触发的分裂（生球闸门：活球 ≤6 / 额外球 ≤3）
+                    const _splitRoom = typeof this.phase_canSpawnBalls === 'function' ? this.phase_canSpawnBalls(1) : 1;
+                    if (_splitRoom >= 1) {
                     const newBall1 = new DropBall(result.pos.x - 10, result.pos.y, result.def, session);
                     const newBall2 = new DropBall(result.pos.x + 10, result.pos.y, result.def, session);
                     newBall1.vel = new Vec2(-Math.abs(result.vel.x) - 2, result.vel.y);
@@ -5099,10 +5131,12 @@ phase_gathering_getRandomPegType() {
                     // @section:gathering_update_ui - 收集阶段 HUD 实时更新
                     newBall2.canTriggerSplitSlot = false;
                     this.dropBalls.push(newBall1, newBall2);
+                    this.phase_pinballNoteExtraSpawn?.(1);
                     if (session) session.activeBalls += 1;
                     this.dropBalls.splice(i, 1);
                     ballRemoved = true;
                     showToast("分裂!");
+                    }
                 } else if (result.action === 'mirror_clone') {
                     // [镜像裂分] 处理镜像轴线钉子触发的弹珠复制
                     const originalBall = result.originalBall;
@@ -5111,32 +5145,43 @@ phase_gathering_getRandomPegType() {
                     cloneBall._mirrorAxisCooldown = 60;
                     cloneBall.canTriggerSplitSlot = false;
                     cloneBall.isMirrorClone = true;
-                    this.dropBalls.push(cloneBall);
-                    if (session) session.activeBalls++;
+                    if ((typeof this.phase_canSpawnBalls === 'function' ? this.phase_canSpawnBalls(1) : 1) >= 1) {
+                        this.dropBalls.push(cloneBall);
+                        this.phase_pinballNoteExtraSpawn?.(1);
+                        if (session) session.activeBalls++;
+                    }
                     this.ui_renderRecipeHUD();
 
                 } else if (result.action === 'rainbow_split') {
-                    // 处理彩虹弹珠分裂
+                    // 处理彩虹弹珠分裂（额度为 0 时属性照常给，本体恢复下落，绝不丢球）
                     const colors = ['bounce', 'pierce', 'scatter'];
                     if (marbleDef) {
                         colors.forEach(c => {
                             marbleDef.collected.push(c);
                         });
                     }
-                    colors.forEach((c, idx) => {
+                    const _shardRoom = typeof this.phase_canSpawnBalls === 'function' ? this.phase_canSpawnBalls(3) : 3;
+                    const _spawnCount = Math.min(colors.length, Math.max(0, _shardRoom));
+                    for (let idx = 0; idx < _spawnCount; idx++) {
+                        const c = colors[idx];
                         const shardDef = new MarbleDefinition(c);
                         const shard = new DropBall(result.pos.x + (idx - 1) * 20, result.pos.y, shardDef, session);
                         shard.vel = new Vec2((idx - 1) * 3, result.vel.y);
                         shard.isRainbowShard = true;
                         this.dropBalls.push(shard);
                         if (session) session.collected.push(c);
-                    });
-
-                    if (session) session.activeBalls += 2; // -1 (本体) + 3 (碎片) = +2
-                    this.dropBalls.splice(i, 1);
-                    ballRemoved = true;
-                    this.ui_renderRecipeHUD();
-                    showToast("彩虹分裂!");
+                    }
+                    this.phase_pinballNoteExtraSpawn?.(_spawnCount);
+                    if (_spawnCount > 0) {
+                        if (session) session.activeBalls += _spawnCount - 1; // -1 (本体) + N (碎片)
+                        this.dropBalls.splice(i, 1);
+                        ballRemoved = true;
+                        this.ui_renderRecipeHUD();
+                        showToast("彩虹分裂!");
+                    } else {
+                        ball.active = true;
+                        ball.vel.y = Math.max(2, Math.abs(ball.vel.y) * 0.5);
+                    }
                 }
             }
 

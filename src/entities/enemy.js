@@ -328,6 +328,240 @@ const _ENEMY_TEXTURE_CACHE_MAX = 160;
 const _TEXTURE_SEED_BUCKETS = 16;
 
 // ==================== Enemy 类 ====================
+// ═══════════════════════════════════════════════════════════════════════════════
+// [v15.4 · CBL 五层复利] 纯数学内核（05 §A.3 / 03 §B.2–B.7）
+//
+// 设计约束：
+//  1. 唯一事实源是 `CONFIG.balance.v154Compound`（config.js 提供）。本块只做
+//     「节点表插值 + 硬钳」，不含任何可调数字；数字改了只需改配置。
+//  2. `damage_calc.js` 的 `calcCompound*` 与这里是同一套公式；enemy.js 不 import
+//     damage_calc.js（后者 import entities.js → 会形成循环依赖），因此在此保留
+//     最小实现，并由 `v154_calcHpScale` / `v154_calcCompoundRoundEnemyHp` 导出给
+//     spawn_system.js 复用，保证「血量 / Boss 曲线 / 伤害」共用同一条数学。
+//  3. 纯函数、无副作用、对 NaN / ±Inf / 越界输入一律回落到安全值，便于单测。
+// ═══════════════════════════════════════════════════════════════════════════════
+const V154_LAYER_KEYS = ['pin', 'cat', 'rxn', 'od'];
+const V154_CAT_TIERS = [{ maxDepth: 9, upc: 1 }, { maxDepth: 19, upc: 2.5 }, { maxDepth: Infinity, upc: 3.6 }];
+const V154_PIN_P95 = [[5, 1], [6, 1.11], [15, 1.45], [30, 1.95], [60, 3.05], [100, 3.75], [150, 4.0]];
+/** 活体晶石原型缺省值（03 §A.3 表；`CONFIG.balance.livingEnemies.archetypes` 覆盖） */
+const V154_LIVING_DEFAULTS = {
+    'α_flea': {
+        startRound: 8, hpMult: 0.6, moveInterval: 1, volley: 1, spreadDeg: 0,
+        speed: 3.2, shotHp: 1, lineDamage: 1, charge: 1, shape: 'diamond',
+        color: '#e879f9', shotsPerWave: 1, chargeTurns: 0, splitOnIntercept: 0, label: '针晶',
+    },
+    'α_swoop': {
+        startRound: 11, hpMult: 0.8, moveInterval: 1, volley: 3, spreadDeg: 14,
+        speed: 2.2, shotHp: 1, lineDamage: 1, charge: 1, shape: 'triangle',
+        color: '#d946ef', shotsPerWave: 1, chargeTurns: 0, splitOnIntercept: 0, label: '晶翼',
+    },
+    'β_spire': {
+        startRound: 16, hpMult: 2.5, moveInterval: 3, volley: 1, spreadDeg: 0,
+        speed: 1.6, shotHp: 2, lineDamage: 2, charge: 2, shape: 'hexagon',
+        color: '#f0abfc', shotsPerWave: 0.5, chargeTurns: 2, splitOnIntercept: 3, label: '晶迫',
+    },
+};
+
+function v154ReadConfig() {
+    const cfg = CONFIG && CONFIG.balance && CONFIG.balance.v154Compound;
+    return cfg && typeof cfg === 'object' ? cfg : null;
+}
+
+/** v15.4 复利系统是否开启（回滚开关：`CONFIG.balance.v154Compound.enabled === false`） */
+export function v154_isCompoundEnabled() {
+    const cfg = v154ReadConfig();
+    return !!(cfg && cfg.enabled !== false);
+}
+
+/** 构筑档 τ：0..3，非有限 → 0 */
+export function v154_clampTier(tau) {
+    const n = Number(tau);
+    if (!Number.isFinite(n)) return 0;
+    return Math.max(0, Math.min(3, Math.floor(n)));
+}
+
+function v154Num(value, fallback) {
+    const n = Number(value);
+    return Number.isFinite(n) ? n : fallback;
+}
+
+/** 与 damage_calc.softCapHyperbolic 同式（C¹ 双曲渐近软上限） */
+function v154SoftCapHyperbolic(value, knee = 1.0, maxCap = 1.25) {
+    const v = Number(value);
+    if (!Number.isFinite(v) || v <= 0) return 0;
+    const k = Math.max(0, v154Num(knee, 1.0));
+    const cap = Math.max(k + 0.0001, v154Num(maxCap, k + 1));
+    if (v <= k) return v;
+    const excess = v - k;
+    const span = cap - k;
+    return k + span * (excess / (excess + span));
+}
+
+/** 深度爬坡 s(d)：d ≤ gateStartDepth → 0（R1–R5 全层恒 1.00） */
+export function v154_calcDepthRamp(depth) {
+    const cfg = v154ReadConfig();
+    if (!cfg) return 0;
+    const gate = Math.max(0, v154Num(cfg.gateStartDepth, 5));
+    const d = Math.max(1, v154Num(depth, 1));
+    if (d <= gate) return 0;
+    const rho = Math.max(0.0001, v154Num(cfg.rampRho, 20));
+    const ref = Math.max(gate + 0.0001, v154Num(cfg.rampRefDepth, 100));
+    const raw = Math.log1p((d - gate) / rho) / Math.log1p((ref - gate) / rho);
+    const capped = v154SoftCapHyperbolic(raw, 1.0, v154Num(cfg.endlessSoftCap, 1.25));
+    const ramp = Math.pow(capped, v154Num(cfg.rampPow, 1.5));
+    return Number.isFinite(ramp) && ramp >= 0 ? ramp : 0;
+}
+
+/** 层上限 cap_k(d) = 1 + (capMax_k − 1)·s(d) */
+export function v154_calcLayerCap(layer, depth) {
+    const cfg = v154ReadConfig();
+    const capMax = v154Num(cfg && cfg.layers && cfg.layers[layer] && cfg.layers[layer].capMax, 1);
+    if (!(capMax > 1)) return 1;
+    return 1 + (capMax - 1) * v154_calcDepthRamp(depth);
+}
+
+function v154LogInterp(knots, depth, col, fallback) {
+    if (!Array.isArray(knots) || knots.length === 0) return fallback;
+    const rows = knots.filter((row) => Array.isArray(row) && row.length > col && Number.isFinite(Number(row[0])));
+    if (!rows.length) return fallback;
+    const d = Math.max(1, v154Num(depth, 1));
+    if (d <= Number(rows[0][0])) return v154Num(rows[0][col], fallback);
+    for (let i = 1; i < rows.length; i++) {
+        const a = rows[i - 1];
+        const b = rows[i];
+        if (d <= Number(b[0])) {
+            const span = Number(b[0]) - Number(a[0]);
+            const x = span > 0 ? (d - Number(a[0])) / span : 1;
+            const av = Math.max(1e-9, v154Num(a[col], fallback));
+            const bv = Math.max(1e-9, v154Num(b[col], fallback));
+            return Math.exp(Math.log(av) * (1 - x) + Math.log(bv) * x);
+        }
+    }
+    return v154Num(rows[rows.length - 1][col], fallback);
+}
+
+/** 上游硬上限 Upc_k(d)：只降不升，全部指回 01/02/03 的生产方表 */
+export function v154_calcLayerUpc(layer, depth) {
+    const cfg = v154ReadConfig();
+    const d = Math.max(1, v154Num(depth, 1));
+    const layers = (cfg && cfg.layers) || {};
+    const layerCfg = layers[layer] || {};
+    if (layer === 'pin') {
+        // 01 §5.3 U_pin p95 曲线（config: layers.pin.upcKnots）
+        const knots = Array.isArray(layerCfg.upcKnots) ? layerCfg.upcKnots : V154_PIN_P95;
+        return Math.max(1, v154LogInterp(knots, d, 1, 1));
+    }
+    if (layer === 'cat') {
+        // 02 §4.4：R1–9 ≡1.0 / R10–19 ≤2.5 / R20+ ≤3.6（config: layers.cat.upcSteps）
+        const steps = Array.isArray(layerCfg.upcSteps) ? layerCfg.upcSteps : null;
+        if (steps && steps.length) {
+            for (const step of steps) {
+                if (!Array.isArray(step)) continue;
+                const maxDepth = step[0];
+                if (maxDepth === null || maxDepth === undefined || d <= Number(maxDepth)) {
+                    return Math.max(1, v154Num(step[1], 1));
+                }
+            }
+            return Math.max(1, v154Num(steps[steps.length - 1][1], 1));
+        }
+        for (const tier of V154_CAT_TIERS) if (d <= tier.maxDepth) return tier.upc;
+        return 3.6;
+    }
+    if (layer === 'rxn') {
+        const steps = Math.max(0, v154Num(layerCfg.maxSteps, 8));
+        return 1 + v154Num(layerCfg.perStep, 0.5) * steps;
+    }
+    if (layer === 'od') {
+        const resCap = Math.max(0, v154Num(layerCfg.resonanceCap, 12));
+        return 1 + v154Num(layerCfg.perResonance, 0.35) * resCap;
+    }
+    if (layer === 'vuln') {
+        return v154Num(layerCfg.floor, 1.35) * (1 + v154Num(layerCfg.perMatchedAttr, 0.25) * 2);
+    }
+    return 1;
+}
+
+/** 唯一层算子：M_k = min(max(1,U_k), cap_k(d), Upc_k(d))；非有限/≤1 → 1 */
+export function v154_calcLayerMult(layer, u, depth) {
+    const value = v154Num(u, 1);
+    if (!(value > 1)) return 1;
+    const effCap = Math.min(v154_calcLayerCap(layer, depth), v154_calcLayerUpc(layer, depth));
+    const mult = Math.min(value, effCap);
+    return Number.isFinite(mult) && mult >= 1 ? mult : 1;
+}
+
+/** 破绽层：未暴露 = 1；暴露 = max(floor, min(cap_vuln(d), floor·(1+per·m))) */
+export function v154_calcVulnMult(depth, exposed, matchedAttrs = 0) {
+    if (!exposed) return 1;
+    const cfg = v154ReadConfig();
+    const l = (cfg && cfg.layers && cfg.layers.vuln) || {};
+    const floor = Math.max(1, v154Num(l.floor, 1.35));
+    const per = v154Num(l.perMatchedAttr, 0.25);
+    const m = Math.max(0, Math.min(2, Math.floor(v154Num(matchedAttrs, 0))));
+    const cap = v154_calcLayerCap('vuln', depth);
+    const upc = floor * (1 + per * m);
+    const out = Math.max(floor, Math.min(cap, upc));
+    return Number.isFinite(out) && out >= 1 ? out : 1;
+}
+
+/** 与 damage_calc.calcRoundBaseEnemyHp 逐位一致的旧版基准血量（τ0 基准） */
+function v154LegacyRoundBaseHp(round) {
+    const b = (CONFIG && CONFIG.balance) || {};
+    const r = Math.max(1, Math.floor(v154Num(round, 1)));
+    const openingCap = b.openingEnemyHpCaps && b.openingEnemyHpCaps[r];
+    if (Number.isFinite(openingCap) && openingCap > 0) return Math.floor(openingCap);
+    const baseHp = v154Num(b.enemyBaseHp, 6);
+    const perRound = v154Num(b.enemyHpPerRound, 4);
+    const exp = v154Num(b.hpExponent, 1.055);
+    return Math.max(1, Math.floor((baseHp + r * perRound) * Math.pow(exp, Math.max(0, r - 5))));
+}
+
+/** H(d,τ)：τ0 或 d ≤ 5 恒 1（τ0 ≡ V15.3 逐位一致） */
+export function v154_calcHpScale(depth, tau = 0) {
+    const cfg = v154ReadConfig();
+    if (!cfg || cfg.enabled === false) return 1;
+    const d = Math.max(1, v154Num(depth, 1));
+    const t = v154_clampTier(tau);
+    if (t === 0) return 1;
+    if (d <= v154Num(cfg.gateStartDepth, 5)) return 1;
+    const value = v154LogInterp(cfg.hpKnots, d, t + 1, 1);
+    return Number.isFinite(value) && value > 0 ? value : 1;
+}
+
+/** BM(d,τ)：τ0 与 d ≤ 5 恒 `boss.mult`（= 8.5，与 V15.3 bossMult 一致） */
+export function v154_calcBossMult(depth, tau = 0) {
+    const cfg = v154ReadConfig();
+    const base = v154Num(cfg && cfg.boss && cfg.boss.mult, 8.5);
+    if (!cfg || cfg.enabled === false) return base;
+    const d = Math.max(1, v154Num(depth, 1));
+    const t = v154_clampTier(tau);
+    if (t === 0) return base;
+    if (d <= v154Num(cfg.gateStartDepth, 5)) return base;
+    const value = v154LogInterp(cfg.boss && cfg.boss.multKnots, d, t + 1, base);
+    return Number.isFinite(value) && value > 0 ? value : base;
+}
+
+/** HP_c(d,τ) = ⌊calcRoundBaseEnemyHp(d) · H(d,τ)⌋，硬上限 1e12 */
+export function v154_calcCompoundRoundEnemyHp(depth, tau = 0) {
+    const cfg = v154ReadConfig();
+    const d = Math.max(1, Math.floor(v154Num(depth, 1)));
+    const legacy = v154LegacyRoundBaseHp(d);
+    const ceil = v154Num(cfg && cfg.hpCeilAbs, 1e12);
+    const scaled = Math.floor(legacy * v154_calcHpScale(d, tau));
+    if (!Number.isFinite(scaled) || scaled < 1) return Math.max(1, Math.min(ceil, legacy));
+    return Math.max(1, Math.min(ceil, scaled));
+}
+
+/** clampHit = round(min(1e12, 40·HP_c(d,τ), max(0, finite(x)))) */
+export function v154_calcClampHit(value, depth, tau = 0) {
+    const cfg = v154ReadConfig();
+    const raw = v154Num(value, 0);
+    const ceil = v154Num(cfg && cfg.hitCeilAbs, 1e12);
+    const mult = v154Num(cfg && cfg.hitCeilMult, 40);
+    const capByHp = mult * v154_calcCompoundRoundEnemyHp(depth, tau);
+    return Math.round(Math.min(ceil, capByHp, Math.max(0, raw)));
+}
+
 class Enemy {
     constructor(x, y, width, height, hp, maxHp = hp, type = 'normal', affixes = [], combatHost = null) {
         this.combatHost = combatHost;
@@ -405,6 +639,20 @@ class Enemy {
         this.actionIcon = '';      // 即将触发的动作图标
         this.actionName = '';      // 动作名称
         this.telegraphIntent = null; // 本回合预告意图：图标、标签、颜色与强度
+
+        // === [v15.4 · 03 §A.3/§A.9] 晶石寄生活体敌人 / CBL 逐敌人状态（全部可存档） ===
+        this._livingArchetype = null;     // 'α_flea' | 'α_swoop' | 'β_spire' | null（普通敌人为 null）
+        this._livingId = null;            // 晶弹归属稳定 id（存档以 ownerId 复连）
+        this._livingCooldown = 0;         // 距离下一次晶弹齐射的回合数
+        this._livingShotsFired = 0;       // 已发射次数（诊断/验收用）
+        this._spireCharge = 0;            // β_spire 蓄力回合计数
+        this._rxnEscalation = 0;          // 本回合已触发的「不同反应 id」数（敌方回合开始清零）
+        this._rxnIds = [];                // 本回合反应 id 去重集合
+        this._cblDotMult = 1;             // DoT 乘子 = sqrt(施加时的 M_normal)，回合末 ×0.5
+        this._cblLedgerMult = 1;          // 最近一次复利命中的 M，供 derived 子伤害「只乘一次」
+        this._cblLastBreakdown = null;    // 最近一次复利分解（HUD / 验收）
+        this._cblSpillDone = false;       // 溢出连锁只传 1 跳
+        this.crystalFractureTurns = 0;    // 晶片命中挂的破绽脆弱（非 Boss 吃地板 1.35）
 
         // Boss 专属属性（普通敌人为 undefined）
         this.bossType = undefined;      // Boss 类型 ID（如 'ignis', 'glacies' 等）
@@ -598,6 +846,470 @@ class Enemy {
         if ((this.affixes || []).includes('runeBearer')) {
             this._tickRuneBearerForTurn(null);
         }
+    }
+
+    // ══════════════════════════════════════════════════════════════════════════
+    // [v15.4 · 03 §A.3–§A.5] 晶石寄生活体敌人
+    //   原型数值全部来自 `CONFIG.balance.livingEnemies.archetypes`，缺省回落到
+    //   03 §A.3 表；本类只实现「意图 → 预警 → 齐射 → 机动」的行为骨架。
+    // ══════════════════════════════════════════════════════════════════════════
+    _v154Game() {
+        return this.combatHost
+            ?? (typeof globalThis !== 'undefined' ? globalThis.game : null)
+            ?? null;
+    }
+
+    _v154LivingConfig() {
+        const key = this._livingArchetype;
+        if (!key) return null;
+        if (this._livingCfgCache && this._livingCfgCacheKey === key) return this._livingCfgCache;
+        const le = (CONFIG.balance && CONFIG.balance.livingEnemies) || null;
+        const table = (le && le.archetypes) || {};
+        const ascii = { 'α_flea': 'alpha_flea', 'α_swoop': 'alpha_swoop', 'β_spire': 'beta_spire' };
+        const raw = table[ascii[key]] || table[key] || null;
+        const defaults = V154_LIVING_DEFAULTS[key] || null;
+        if (!raw && !defaults) return null;
+        const base = defaults || {};
+        const crystal = (raw && raw.crystal) || {};
+        const spread = (raw && raw.spread) || {};
+        const cfg = {
+            ...base,
+            key,
+            startRound: v154Num(raw && raw.minRound, v154Num(base.startRound, 8)),
+            hpMult: v154Num(raw && raw.hpMult, v154Num(base.hpMult, 1)),
+            move: (raw && typeof raw.move === 'string') ? raw.move : (base.move || 'static'),
+            moveInterval: v154Num(raw && raw.moveInterval, v154Num(base.moveInterval, 1)),
+            shotsPerWave: v154Num(raw && raw.shotsPerWave, v154Num(base.shotsPerWave, 1)),
+            chargeTurns: v154Num(raw && raw.chargeTurns, v154Num(base.chargeTurns, 0)),
+            shape: (raw && raw.shape) || base.shape || 'diamond',
+            label: (raw && raw.name) || base.label || '晶弹',
+            color: (raw && raw.color) || base.color || '#e879f9',
+            volley: Math.max(1, Math.floor(v154Num(spread.count, v154Num(base.volley, 1)))),
+            spreadDeg: v154Num(spread.deg, v154Num(base.spreadDeg, 0)),
+            speed: v154Num(crystal.speed, v154Num(base.speed, 2.2)),
+            shotHp: v154Num(crystal.hp, v154Num(base.shotHp, 1)),
+            lineDamage: v154Num(crystal.wallDamage, v154Num(base.lineDamage, 1)),
+            charge: v154Num(crystal.charge, v154Num(base.charge, 1)),
+            splitOnIntercept: v154Num(raw && raw.splitOnIntercept, v154Num(base.splitOnIntercept, 0)),
+        };
+        this._livingCfgCache = cfg;
+        this._livingCfgCacheKey = key;
+        return cfg;
+    }
+
+    /** 是否为 v15.4 活体晶石敌人 */
+    isLivingCrystalEnemy() {
+        return !!this._livingArchetype;
+    }
+
+    /** 本回合是否应该预告 `crystal_volley` */
+    _v154LivingIntent() {
+        const cfg = this._v154LivingConfig();
+        if (!cfg) return null;
+        if (this.isFrozenCurrentTurn) return null;
+        if ((this._livingCooldown || 0) > 0) return null;
+        return {
+            key: 'crystal_volley',
+            icon: '◆',
+            name: '晶弹',
+            label: cfg.label || '晶弹',
+            color: cfg.color || '#e879f9',
+            tone: 200,
+            severity: 2,
+        };
+    }
+
+    /**
+     * 齐射晶弹：写入 `game.enemyProjectiles`（telegraph 态），由 combat_system 推进
+     * telegraph → flight → 结算。β_spire 先蓄力 `chargeTurns` 个敌方回合再发。
+     * @returns {number} 本次实际生成的晶弹数量
+     */
+    _v154FireCrystalVolley(game) {
+        const g = game || this._v154Game();
+        if (!g) return 0;
+        const cfg = this._v154LivingConfig();
+        if (!cfg) return 0;
+
+        const shotsCfg = (CONFIG.balance && CONFIG.balance.livingEnemies && CONFIG.balance.livingEnemies.shots) || {};
+        const maxInFlight = Math.max(0, Math.floor(v154Num(shotsCfg.maxInFlight, 6)));
+        if (!Array.isArray(g.enemyProjectiles)) g.enemyProjectiles = [];
+        const list = g.enemyProjectiles;
+        const inFlight = list.filter((s) => s && s.state !== 'settled' && s.state !== 'dead').length;
+        if (inFlight >= maxInFlight) {
+            this._livingCooldown = Math.max(1, this._livingCooldown || 1);
+            return 0;
+        }
+
+        // β_spire：蓄力 N 个敌方回合（N = chargeTurns）后再发；最后一个蓄力回合就开火，
+        // 所以实数节奏 = 1/2 波（与 §A.3「0.5 发/波」一致），预警仍持续 2 个回合。
+        const chargeTurns = Math.max(0, Math.floor(v154Num(cfg.chargeTurns, 0)));
+        if (chargeTurns > 0 && ((this._spireCharge || 0) + 1) < chargeTurns) {
+            this._spireCharge = (this._spireCharge || 0) + 1;
+            if (!g.suppressCombatEffects && typeof g.spawn_createFloatingText === 'function') {
+                g.spawn_createFloatingText(this.pos.x, this.pos.y - this.height / 2 - 16, `蓄力 ${this._spireCharge}/${chargeTurns}`, cfg.color || '#f0abfc', 12);
+            }
+            return 0;
+        }
+        this._spireCharge = 0;
+
+        const volley = Math.max(1, Math.floor(v154Num(cfg.volley, 1)));
+        const spread = (v154Num(cfg.spreadDeg, 0) * Math.PI) / 180;
+        const speed = Math.max(0.2, v154Num(cfg.speed, 2.2));
+        const radius = Math.max(4, v154Num(cfg.shotRadius, v154Num(shotsCfg.crystalRadiusPx, 9)));
+        const lifeFrames = Math.max(60, Math.floor(v154Num(shotsCfg.lifeFrames, 600)));
+        const telegraphFrames = Math.max(0, Math.floor(v154Num(
+            shotsCfg.telegraphFrames ?? (CONFIG.enemyRender && CONFIG.enemyRender.telegraphDuration),
+            48,
+        )));
+
+        const metrics = (typeof g.getCombatPlayfieldMetrics === 'function') ? g.getCombatPlayfieldMetrics() : null;
+        const cannonX = v154Num(metrics && metrics.cannonX, v154Num(g.width, 390) / 2);
+        const defeatLineY = v154Num(metrics && metrics.defeatLineY, v154Num(g.height, 844) * 0.8);
+        const startX = this.pos.x;
+        const startY = this.pos.y + (this.height || 40) * 0.4;
+        const baseAngle = Math.atan2(defeatLineY - startY, cannonX - startX);
+
+        if (!this._livingId) {
+            this._livingId = `living_${Math.floor(Math.random() * 1e9).toString(36)}_${Math.floor(startX)}`;
+        }
+
+        let created = 0;
+        for (let i = 0; i < volley; i++) {
+            if (inFlight + created >= maxInFlight) break;
+            const offset = volley <= 1 ? 0 : (i - (volley - 1) / 2) * spread;
+            const angle = baseAngle + offset;
+            list.push({
+                // 存档字段（§A.9：只存 telegraph 态）
+                archetype: this._livingArchetype,
+                ownerId: this._livingId,
+                lane: Number.isFinite(this._spawnColIndex) ? this._spawnColIndex : null,
+                hp: Math.max(1, Math.floor(v154Num(cfg.shotHp, 1))),
+                damage: Math.max(1, Math.floor(v154Num(cfg.lineDamage, 1))),
+                crystalCharge: Math.max(1, Math.floor(v154Num(cfg.charge, 1))),
+                // 运动态（combat_system 推进）
+                state: 'telegraph',
+                telegraphFrames,
+                x: startX,
+                y: startY,
+                vx: Math.cos(angle) * speed,
+                vy: Math.sin(angle) * speed,
+                speed,
+                radius,
+                lifeFrames,
+                age: 0,
+                slowmoUsed: false,
+                shape: cfg.shape || 'diamond',
+                color: cfg.color || '#e879f9',
+                splitOnIntercept: Math.max(0, Math.floor(v154Num(cfg.splitOnIntercept, 0))),
+                splitOnParry: Math.max(0, Math.floor(v154Num(cfg.splitOnParry, 0))),
+                filled: 0,
+            });
+            created++;
+        }
+
+        if (created > 0) {
+            this._livingShotsFired = (this._livingShotsFired || 0) + 1;
+            // 蓄力型：蓄力回合本身就充当节奏，不再叠加额外冷却 → 1/(chargeTurns) 波
+            const perWave = Math.max(0.05, v154Num(cfg.shotsPerWave, 1));
+            this._livingCooldown = chargeTurns > 0 ? 0 : Math.max(1, Math.round(1 / perWave));
+            if (!g.suppressCombatEffects && typeof g.spawn_createFloatingText === 'function') {
+                g.spawn_createFloatingText(this.pos.x, this.pos.y - this.height / 2 - 20, volley > 1 ? `晶弹 ×${volley}` : (cfg.label || '晶弹'), cfg.color || '#e879f9', 12);
+            }
+        }
+        return created;
+    }
+
+    /** α_flea：同行 ±1–2 列相位跃迁，只落在空格 */
+    _livingMove_phaseHop(game) {
+        const g = game || this._v154Game();
+        if (!g) return false;
+        const cellW = Math.max(1, v154Num(g.enemyWidth, this.width || 40));
+        const bounds = (typeof g.sys_getCombatBounds === 'function')
+            ? g.sys_getCombatBounds()
+            : { left: 0, right: v154Num(g.width, 390) };
+        const dirs = Math.random() < 0.5 ? [1, -1] : [-1, 1];
+        for (const dir of dirs) {
+            for (let step = 2; step >= 1; step--) {
+                const nx = this.pos.x + dir * step * cellW;
+                if (nx - this.width / 2 < bounds.left + 1) continue;
+                if (nx + this.width / 2 > bounds.right - 1) continue;
+                const occupied = typeof g.calc_isAreaOccupied === 'function'
+                    && g.calc_isAreaOccupied(nx, this.dropTargetY, this.width * 0.8, this.height * 0.8, this);
+                if (occupied) continue;
+                this.pos.x = nx;
+                this._jumpFxTimer = Math.max(this._jumpFxTimer || 0, 18);
+                this._jumpFxDuration = 28;
+                this._jumpFxRows = 0;
+                this._jumpFxStartY = this.pos.y;
+                this._jumpFxTargetY = this.pos.y;
+                if (!g.suppressCombatEffects) {
+                    if (typeof g.spawn_createParticle === 'function') {
+                        for (let k = 0; k < 3; k++) g.spawn_createParticle(nx, this.pos.y, this._v154LivingConfig()?.color || '#e879f9', 'mist');
+                    }
+                }
+                return true;
+            }
+        }
+        // 无处可跳：原地不动（不越过防线）
+        this.bumpOffsetY = -6;
+        return false;
+    }
+
+    /** α_swoop：俯冲「前进 2 行 → 后撤 1 行」（净 +1 行） */
+    _livingMove_swoop(game) {
+        const g = game || this._v154Game();
+        if (!g) return false;
+        const rowH = Math.max(1, v154Num(g.enemyHeight, this.height || 40));
+        const startY = this.dropTargetY;
+        const blockedAhead = typeof g.calc_isAreaOccupied === 'function'
+            && g.calc_isAreaOccupied(this.pos.x, startY + rowH * 2, this.width * 0.8, this.height * 0.8, this);
+        if (blockedAhead) return this.advance(rowH, g);
+        this._jumpFxTimer = Math.max(this._jumpFxTimer || 0, 16);
+        this._jumpFxDuration = 30;
+        this._jumpFxRows = 2;
+        this._jumpFxStartY = startY;
+        this._jumpFxTargetY = startY + rowH;
+        this.advance(rowH * 2, g);
+        this.advance(-rowH, g);
+        return true;
+    }
+
+    /** 活体敌人机动分发（在 `_doMove` 中优先于普通下移） */
+    _livingMove(game) {
+        const cfg = this._v154LivingConfig();
+        const move = (cfg && cfg.move) || 'static';
+        if (move === 'phaseHop') return this._livingMove_phaseHop(game);
+        if (move === 'swoop') return this._livingMove_swoop(game);
+        return false;
+    }
+
+    /** 是否需要活体机动（phaseHop / swoop，static 走普通下移） */
+    _v154HasLivingMove() {
+        const cfg = this._v154LivingConfig();
+        return !!(cfg && (cfg.move === 'phaseHop' || cfg.move === 'swoop'));
+    }
+
+    // ══════════════════════════════════════════════════════════════════════════
+    // [v15.4 · 05 §A.5] damageMeta 唯一契约 + CBL 单点复利
+    // ══════════════════════════════════════════════════════════════════════════
+    _v154Depth(game) {
+        const g = game || this._v154Game();
+        const raw = g && (g.round ?? g.currentRound ?? g.stageRound);
+        return Math.max(1, Math.floor(v154Num(raw, 1)));
+    }
+
+    _v154Tau(game) {
+        const g = game || this._v154Game();
+        return v154_clampTier(g && g.cblBuildTier);
+    }
+
+    _v154ResolveDamageMeta(source, explicitMeta) {
+        const meta = explicitMeta || (source && source.damageMeta) || null;
+        if (meta && typeof meta === 'object') return meta;
+        // 未迁移的旧调用：只有带了出膛快照的弹体也走 bullet 语义，其余一律豁免（逐位兼容 V15.3）
+        if (source && source.cbl && typeof source.cbl === 'object') {
+            return { origin: 'bullet', compounded: false, exemptX: false, shotId: source.shotId ?? null, sourceId: null, spentOnIntercept: !!source._spentOnIntercept, cbl: source.cbl };
+        }
+        return null;
+    }
+
+    _v154IsExposed() {
+        if ((this._bossVulnerabilityExposedTurns || 0) > 0) return true;
+        if ((this.crystalFractureTurns || 0) > 0) return true;
+        return false;
+    }
+
+    _v154MatchedAttrCount(source) {
+        const cfg = (source && source.config) || {};
+        const attrs = Array.isArray(this._bossVulnerabilityVisualAttrs) ? this._bossVulnerabilityVisualAttrs : [];
+        if (!attrs.length) return 0;
+        const attrKeys = ['pyro', 'cryo', 'lightning', 'venom', 'pierce', 'bounce', 'scatter', 'laser'];
+        let matched = 0;
+        for (const key of attrKeys) {
+            if (!(Number(cfg[key]) > 0)) continue;
+            if (!attrs.includes(key)) continue;
+            matched++;
+            if (matched >= 2) break;
+        }
+        return matched;
+    }
+
+    /** 反应 id 记录入口（combat_system / damage_calc 在触发反应时调用） */
+    recordCblReaction(id) {
+        if (!id) return this._rxnEscalation || 0;
+        const key = String(id);
+        if (!Array.isArray(this._rxnIds)) this._rxnIds = [];
+        if (!this._rxnIds.includes(key)) {
+            const cfg = v154ReadConfig();
+            const maxSteps = Math.max(0, Math.floor(v154Num(cfg && cfg.layers && cfg.layers.rxn && cfg.layers.rxn.maxSteps, 8)));
+            if (this._rxnIds.length < maxSteps) this._rxnIds.push(key);
+        }
+        this._rxnEscalation = this._rxnIds.length;
+        return this._rxnEscalation;
+    }
+
+    /** 由弹药元素推导本发弹体物理上可触发的反应 id（id 池 = 7 基础 + infusion_<el> 整体 1） */
+    _v154ReactionIdsFromSource(source) {
+        const cfg = (source && source.config) || {};
+        const has = (k) => Number(cfg[k]) > 0;
+        const elemental = ['pyro', 'cryo', 'lightning', 'venom'].filter(has);
+        const ids = [];
+        if (has('pyro') && has('cryo')) ids.push('thermal_shock');
+        if (has('cryo') && has('lightning')) ids.push('superconduct');
+        if (has('pyro') && has('venom')) ids.push('combustion');
+        if (has('lightning') && has('venom')) ids.push('electro_corrosion');
+        if (has('pyro') && has('lightning')) ids.push('overload_arc');
+        if (has('cryo') && has('venom')) ids.push('frost_blight');
+        if (elemental.length >= 3) ids.push('elemental_fusion');
+        const infusion = (source && source.infusion) || (cfg && cfg.infusion) || null;
+        if (infusion && (infusion.element || infusion.type)) ids.push('infusion');
+        return ids;
+    }
+
+    /** 敌方回合开始：`_rxn*` 清零 + DoT 乘子 ×0.5（§A.9） */
+    _cblResetForTurnStart() {
+        this._rxnEscalation = 0;
+        this._rxnIds = [];
+        const dot = v154Num(this._cblDotMult, 1);
+        this._cblDotMult = Math.max(0, dot * 0.5);
+        if (this.crystalFractureTurns > 0) this.crystalFractureTurns = Math.max(0, this.crystalFractureTurns - 1);
+        // 活体晶石：齐射间隔按回合递减
+        if (this._livingArchetype) this._livingCooldown = Math.max(0, Math.floor(v154Num(this._livingCooldown, 0)) - 1);
+    }
+
+    /**
+     * CBL 唯一复利点（在 takeDamage 处理任何防御/扣血之前调用）。
+     * 只在 `CONFIG.balance.v154Compound.enabled` 且存在 damageMeta 时生效；
+     * 没有任何元数据 → 原值返回（V15.3 逐位兼容）。
+     * @returns {{amount:number, multiplier:number, applied:boolean, breakdown:object|null}}
+     */
+    _v154ApplyCompound(amount, source, explicitMeta) {
+        const raw = v154Num(amount, 0);
+        const unchanged = { amount, multiplier: 1, applied: false, breakdown: null };
+        const cfg = v154ReadConfig();
+        if (!cfg || cfg.enabled === false) return unchanged;
+        const meta = this._v154ResolveDamageMeta(source, explicitMeta);
+        if (!meta) return unchanged;
+        const origin = typeof meta.origin === 'string' ? meta.origin : 'bullet';
+        if (origin === 'percentHp' || origin === 'enemyShot' || origin === 'enemy') return unchanged;
+        if (origin === 'bullet' && (meta.spentOnIntercept === true || (source && source._spentOnIntercept === true))) {
+            return { amount: 0, multiplier: 1, applied: false, breakdown: { origin, spentOnIntercept: true } };
+        }
+        if (!(raw > 0)) return unchanged;
+
+        const game = this._v154Game();
+        let depth = meta.cbl && Number.isFinite(Number(meta.cbl.depth)) ? Math.max(1, Math.floor(Number(meta.cbl.depth))) : this._v154Depth(game);
+        const tau = this._v154Tau(game);
+
+        // 晶淤（§A.6）：下回合子弹伤害 ×(1−0.12·层数)，在 CBL 之前乘入
+        let silt = 1;
+        if (origin === 'bullet' || origin === 'shard') {
+            const siltCfg = (cfg.silt || (CONFIG.balance && CONFIG.balance.livingEnemies && CONFIG.balance.livingEnemies.silt) || {});
+            const stacks = Math.max(0, Math.min(
+                Math.floor(v154Num(siltCfg.max, 3)),
+                Math.floor(v154Num(game && game.crystalSilt, 0)),
+            ));
+            silt = Math.max(0, 1 - v154Num(siltCfg.perStack, 0.12) * stacks);
+        }
+
+        let mult = 1;
+        let breakdown = null;
+        if (origin === 'dot') {
+            const dotMult = v154Num(this._cblDotMult, 1);
+            mult = dotMult > 0 ? dotMult : 1;
+        } else if (origin === 'derived') {
+            if (meta.compounded === true) {
+                mult = 1; // 上游已复利，不再乘
+            } else {
+                mult = Math.max(1, Math.min(1e6, v154Num(meta.ledgerMult, this._cblLedgerMult || 1)));
+            }
+        } else {
+            const cbl = (meta.cbl && typeof meta.cbl === 'object') ? meta.cbl : (source && source.cbl) || null;
+            if (!cbl) return unchanged;
+            if (Number.isFinite(Number(cbl.depth))) depth = Math.max(1, Math.floor(Number(cbl.depth)));
+            const pin = v154_calcLayerMult('pin', cbl.pin, depth);
+            const cat = origin === 'skill' ? 1 : v154_calcLayerMult('cat', cbl.cat, depth);
+            const od = v154_calcLayerMult('od', cbl.od, depth);
+            const rxnCfg = (cfg.layers && cfg.layers.rxn) || {};
+            const perStep = v154Num(rxnCfg.perStep, 0.5);
+            const rxSteps = Math.max(0, Math.min(
+                Math.floor(v154Num(rxnCfg.maxSteps, 8)),
+                Math.max(
+                    Math.floor(v154Num(this._rxnEscalation, 0)),
+                    Array.isArray(this._rxnIds) ? this._rxnIds.length : 0,
+                ),
+            ));
+            const rxn = v154_calcLayerMult('rxn', 1 + perStep * rxSteps, depth);
+            const vuln = v154_calcVulnMult(depth, this._v154IsExposed(), this._v154MatchedAttrCount(source));
+            mult = pin * cat * rxn * od * vuln;
+            breakdown = { origin, depth, pin, cat, rxn, od, vuln, silt };
+        }
+
+        mult = Number.isFinite(mult) && mult >= 1 ? mult : 1;
+        const scaled = raw * mult * silt;
+        const ceilAbs = v154Num(cfg.hitCeilAbs, 1e12);
+        const capByHp = v154Num(cfg.hitCeilMult, 40) * v154_calcCompoundRoundEnemyHp(depth, tau);
+        const ceiling = Math.min(ceilAbs, capByHp);
+        if (!Number.isFinite(scaled)) return unchanged;
+
+        // 乘子恰为 1 且未触顶：原值返回，保证 R1–R5 与 V15.3 逐位一致
+        const untouched = mult === 1 && silt === 1 && raw <= ceiling;
+        const finalAmount = untouched ? amount : Math.round(Math.min(ceiling, Math.max(0, scaled)));
+
+        if (mult > 1) {
+            this._cblLedgerMult = mult;
+            // DoT 账本：施加时 M_normal 的平方根，回合末 ×0.5
+            this._cblDotMult = Math.max(this._cblDotMult || 1, Math.sqrt(mult));
+        }
+        this._cblLastBreakdown = breakdown ? { ...breakdown, mult, finalAmount } : this._cblLastBreakdown;
+        return { amount: finalAmount, multiplier: mult, applied: !untouched, breakdown: this._cblLastBreakdown };
+    }
+
+    /** 击杀溢出连锁（§B.5）：30%·ok，2 格内最近存活敌人，只传 1 跳 */
+    _v154SpillOverkill(hpBefore, dealt, meta) {
+        const cfg = v154ReadConfig();
+        if (!cfg || cfg.enabled === false) return 0;
+        if (meta && meta.origin === 'derived' && meta.compounded === true) return 0;
+        const overkill = v154Num(dealt, 0) - Math.max(0, v154Num(hpBefore, 0));
+        if (!Number.isFinite(overkill) || overkill <= 0) return 0;
+        const o = cfg.overkill || {};
+        const ratio = v154Num(o.spillRatio, 0.3);
+        const maxFrac = v154Num(o.maxFracOfTargetMaxHp, 1);
+        const rangeCells = v154Num(o.rangeCells, 2);
+        if (!(ratio > 0)) return 0;
+
+        const game = this._v154Game();
+        const list = (game && Array.isArray(game.enemies)) ? game.enemies : [];
+        const cell = Math.max(1, v154Num(game && (game.enemyWidth || game.enemyHeight), this.width || 48));
+        const range = cell * rangeCells;
+        let best = null;
+        let bestDist = Infinity;
+        for (const other of list) {
+            if (!other || other === this || !other.active || !(other.hp > 0)) continue;
+            const dx = v154Num(other.pos && other.pos.x, 0) - this.pos.x;
+            const dy = v154Num(other.pos && other.pos.y, 0) - this.pos.y;
+            const dist = Math.hypot(dx, dy);
+            if (!Number.isFinite(dist) || dist > range || dist >= bestDist) continue;
+            best = other;
+            bestDist = dist;
+        }
+        if (!best) return 0;
+        const amount = Math.floor(Math.min(ratio * overkill, maxFrac * Math.max(1, best.maxHp)));
+        if (!(amount > 0)) return 0;
+        const derivedMeta = {
+            origin: 'derived', compounded: true, exemptX: false,
+            shotId: meta ? meta.shotId ?? null : null, sourceId: 'overkill-spill',
+            spentOnIntercept: false, cbl: null,
+        };
+        if (typeof best.takeDamage === 'function') {
+            const result = best.takeDamage(amount, null, false, { damageMeta: derivedMeta });
+            const dealtHp = v154Num(result && (result.hpDamage ?? result.actualDamage), 0);
+            if (game && !game.suppressCombatEffects && typeof game.spawn_createFloatingText === 'function' && dealtHp > 0) {
+                game.spawn_createFloatingText(best.pos.x, best.pos.y - best.height / 2 - 12, `溢出 ${Math.ceil(dealtHp)}`, '#c084fc', 12);
+            }
+            return dealtHp;
+        }
+        return 0;
     }
 
     /**
@@ -1730,6 +2442,12 @@ class Enemy {
     }
 
     _selectTurnIntent(game, afx) {
+        // [v15.4 · 03 §A.3] 活体晶石敌人：冷却结束时优先预告晶弹齐射
+        if (this._livingArchetype) {
+            const livingIntent = this._v154LivingIntent();
+            if (livingIntent) return livingIntent;
+        }
+
         if (!this._isChimeraBoss?.() && this.temp > 0 && this.affixes.includes('berserk')) {
             const chance = (this.temp / 100) * afx.berserkChanceMult;
             if (Math.random() < chance) {
@@ -3427,12 +4145,10 @@ class Enemy {
 
     // --- [核心修改] 第一步：启动预警 (Trigger Telegraph) ---
     startTurnAction(game) {
+        this._cblResetForTurnStart();
         if (game && typeof game.combat_refine_onEnemyTurnAction === 'function') {
             game.combat_refine_onEnemyTurnAction(this);
-            if (!this.active) {
-                this.hasActedThisTurn = true;
-                return;
-            }
+            if (!this.active) { this.hasActedThisTurn = true; return; }
         }
         if (this._consumeBossVulnerabilityExposedTurn(game)) return;
 
@@ -3563,6 +4279,12 @@ class Enemy {
 
         for (let i = 0; i < actionCount; i++) {
             const isSecondAction = (i === 1);
+
+            // --- 0. [v15.4 · 03 §A.3] 活体晶石敌人：晶弹齐射 ---
+            if (this._livingArchetype && this.telegraphIntent?.key === 'crystal_volley') {
+                this._v154FireCrystalVolley(game);
+                continue;
+            }
 
             // --- 1. 再生 ---
             if (this.affixes.includes('regen') && antiHealActive) {
@@ -3746,9 +4468,23 @@ class Enemy {
                 this._moveInterval = interval;
                 this._moveCooldown = interval - 1; // 下次移动需要等待的回合数
             }
+        } else if (this._livingArchetype) {
+            // [v15.4 · 03 §A.3] 活体晶石敌人的移动间隔（β_spire moveInterval 3 → 每 3 回合一行）
+            const livingInterval = Math.max(1, Math.floor(v154Num(this._moveInterval, 1)));
+            if (this._moveCooldown > 0) {
+                _shouldMove = false;
+                this._moveCooldown--;
+            } else {
+                this._moveCooldown = livingInterval - 1;
+            }
         }
         // haste 词条：普通敌人额外触发一次移动；Boss 只保留机制强化，不追加位移。
         const _doMove = () => {
+            // [v15.4 · 03 §A.3] 活体晶石机动优先（phaseHop 相位跃迁 / swoop 俯冲）
+            if (this._livingArchetype && this._v154HasLivingMove()) {
+                this._livingMove(game);
+                return;
+            }
             const moveAmount = game.enemyHeight;
             const targetY = this.dropTargetY + moveAmount;
             const isBlocked = game.calc_isAreaOccupied(this.pos.x, targetY, this.width * 0.8, this.height * 0.8, this);
@@ -8875,7 +9611,7 @@ class Enemy {
      * @param {object|null} source - 伤害来源 (通常是 projectile 或带有 pos 的对象)
      */
     // @section:damage_shield_check - 护盾吸收与穿透判断
-    takeDamage(amount, source = null, bypassShield = false, { enemyAttack = false } = {}) {
+    takeDamage(amount, source = null, bypassShield = false, { enemyAttack = false, damageMeta = null } = {}) {
         const wasAlive = this.active && this.hp > 0;
         let actualDamage = amount;
         this._blockedPierceThisHit = false;
@@ -8907,6 +9643,23 @@ class Enemy {
 
         const game = this.combatHost ?? globalThis.game;
         const gameRef = typeof game !== 'undefined' ? game : null;
+
+        // ══════════════════════════════════════════════════════════════════════
+        // [v15.4 · 05 §A.3] 唯一伤害管线：CBL 复利只在这里发生一次（防御层看到的是
+        // D_final，因此「蓄能甲 ≤0.2·maxHp」「%HP 豁免」等口径天然成立）。
+        // 无 damageMeta / 开关关闭 → 原值通过，V15.3 逐位不变。
+        // ══════════════════════════════════════════════════════════════════════
+        const _cblMeta = this._v154ResolveDamageMeta(source, damageMeta);
+        const _cblResult = this._v154ApplyCompound(actualDamage, source, _cblMeta);
+        if (_cblResult && _cblResult.amount !== actualDamage) {
+            amount = _cblResult.amount;
+            actualDamage = _cblResult.amount;
+        }
+        if (_cblMeta && _cblMeta.origin === 'bullet' && typeof this.recordCblReaction === 'function') {
+            // 本发弹药物理上可触发的反应 id（去重计入 U_rxn）；combat_system 实际触发时也会调用同一入口
+            for (const rxnId of this._v154ReactionIdsFromSource(source)) this.recordCblReaction(rxnId);
+        }
+
         if (!bypassShield && actualDamage > 0 && typeof this._viridisApplyCounterHit === 'function') {
             this._viridisApplyCounterHit(source, gameRef);
         }
@@ -9221,6 +9974,7 @@ class Enemy {
         }
 
         // 4. 执行扣血
+        const _v154HpBefore = this.hp;
         this.hp -= actualDamage;
         this.hitTimer = 10;
         this._hitFlashTimer = Math.max(0, CONFIG.enemyRender.hitFlashDuration || 0);
@@ -9427,6 +10181,9 @@ class Enemy {
                 gameRef?.sys_dispatchEnemyDeathLoot?.(this);
             }
         }
+
+        // [v15.4 · 03 §B.5] 击杀溢出连锁：30%·ok → 2 格内最近存活敌人，只传 1 跳
+        if (killed) this._v154SpillOverkill(_v154HpBefore, actualDamage, _cblMeta);
 
         return makeDamageResult(actualDamage, { killed });
     }

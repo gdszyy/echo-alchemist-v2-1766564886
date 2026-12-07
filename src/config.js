@@ -1159,6 +1159,101 @@ const CONFIG = {
                 chimera:  { role: 'chaos_feed', affixes: [], tags: ['chaosFeed'] },
                 ouroboros:{ role: 'orbit_echo', affixes: ['shield', 'haste', 'regen'], tags: ['orbitAttachment'] }
             }
+        },
+        // ==================== [v15.4] CBL 五层复利（单一事实源：03 §B.3 / 05 §A.2） ====================
+        // 五层 cap / Upc / H(d,τ) / BM(d,τ) / 单发安全阀只在这里；其它文件禁止硬编码这些值。
+        // 回滚开关：enabled=false → 层倍率恒 1、HP_c≡calcRoundBaseEnemyHp、Boss 倍数恒 boss.mult（V15.3 逐位行为）。
+        v154Compound: {
+            enabled: true,
+            gateStartDepth: 5,        // d ≤ 5 全层 1.00（R1–R5 与 V15.3 逐位一致）
+            rampRho: 20,
+            rampRefDepth: 100,
+            endlessSoftCap: 1.25,
+            rampPow: 1.5,
+            layers: {
+                // pin：上游 game.pinboardResonanceSnapshot（01 §5.3 p95 曲线，节点间对数线性）
+                pin: { capMax: 5.0, upcKnots: [[5, 1], [6, 1.11], [15, 1.45], [30, 1.95], [60, 3.05], [100, 3.75], [150, 4.0]] },
+                // cat：上游 game.skillCatalystMult（02 §4.4 深度参考值，阶梯：≤9 → 1.0，≤19 → 2.5，R20+ → 3.6）
+                cat: { capMax: 5.0, upcSteps: [[9, 1], [19, 2.5], [null, 3.6]] },
+                // rxn：上游 1 + 0.5 × enemy._rxnEscalation；Upc = 1 + perStep × maxSteps = 5.0
+                rxn: { capMax: 5.0, perStep: 0.5, maxSteps: 8 },
+                // od：上游 1 + 0.35 × game.crystalResonance；Upc = 1 + perResonance × resonanceCap = 5.2
+                od: { capMax: 5.0, perResonance: 0.35, resonanceCap: 12 },
+                vuln: { capMax: 2.5, floor: 1.35, perMatchedAttr: 0.25 },
+            },
+            // §B.2.5 构筑档阶梯：fill 上界 / 下界 / Boss 击杀回合目标（τ0 无目标 → H≡1，永不比旧版更难）
+            buildTiers: [
+                { maxFill: 0.25, minFill: 0.00, targetTurns: null },
+                { maxFill: 0.50, minFill: 0.25, targetTurns: 3.2 },
+                { maxFill: 0.75, minFill: 0.50, targetTurns: 2.6 },
+                { maxFill: 1.01, minFill: 0.75, targetTurns: 2.0 },
+            ],
+            tierStepPerWave: 1,
+            tierDowngradeWaves: 3,
+            legacyTurnFloor: 0.98,
+            // [d, H(τ0), H(τ1), H(τ2), H(τ3)]，节点间对数线性；τ0 列恒 1
+            hpKnots: [
+                [5, 1, 1, 1, 1], [6, 1, 1, 1, 1], [8, 1, 1, 1, 1], [10, 1, 1, 1, 1],
+                [12, 1, 1.239, 1.351, 1.371], [15, 1, 1.501, 2.2, 2.728], [20, 1, 1.862, 3.188, 4.12],
+                [25, 1, 2.286, 4.332, 6.251], [30, 1, 2.773, 6.107, 9.711], [40, 1, 2.882, 6.875, 12.608],
+                [50, 1, 2.155, 6.004, 12.124], [60, 1, 1.613, 5.085, 11.039], [80, 1, 1, 2.15, 4.959],
+                [100, 1, 1, 1, 2.177],
+            ],
+            // DECISION-1：Boss 血量倍数曲线（只加 Boss 血量，不动杂兵 / 守门 / 1M 口径）
+            boss: {
+                mult: 8.5,                                  // τ0 与 d ≤ 5 恒为此值 → R1–R5 逐位不变
+                targets: { 1: 3.0, 2: 2.5, 3: 2.0 },        // 各档 Boss 击杀回合目标（在表 B-3 代表填充率上反解）
+                // [d, BM(τ0), BM(τ1), BM(τ2), BM(τ3)]，节点间对数线性
+                multKnots: [
+                    [5, 8.5, 8.5, 8.5, 8.5], [6, 8.5, 5.52, 4.78, 9.234], [8, 8.5, 6.241, 5.6, 11.639],
+                    [10, 8.5, 8.688, 8.369, 19.35], [12, 8.5, 10.008, 9.326, 23.386], [15, 8.5, 14.329, 10.799, 25.083],
+                    [20, 8.5, 14.815, 10.562, 22.086], [25, 8.5, 15.943, 11.181, 19.335], [30, 8.5, 18.029, 11.741, 16.873],
+                    [40, 8.5, 18.742, 12.619, 14.489], [50, 8.5, 21.33, 13.297, 15.092], [60, 8.5, 23.676, 13.846, 15.646],
+                    [80, 8.5, 15.882, 14.327, 15.656], [100, 8.5, 6.592, 13.266, 15.449],
+                ],
+            },
+            // 击杀溢出连锁：只传 1 跳，标记 origin:'derived', compounded:true
+            overkill: { spillRatio: 0.30, maxFracOfTargetMaxHp: 1.0, rangeCells: 2, depth: 1 },
+            // R2-A 兜底「共振补给」：只补生产端，永不补伤害乘区、不调血量
+            aid: { triggerRatio: 0.55, needWaves: 2, maxGrantsPerAct: 2 },
+            intercept: { skillPerTurn: 2, skillRatio: 3, ammoRatio: 1.2, pinBank: 2, shardXCoeff: 0.15, shardPCoeff: 0.5 },
+            hitCeilMult: 40,
+            hitCeilAbs: 1e12,
+            hpCeilAbs: 1e12,
+        },
+        // ==================== [v15.4] 活体晶石敌（单一事实源：03 §A.3/§A.4/§A.8） ====================
+        // 回滚开关：enabled=false → 不生成晶石敌、不产 crystalResonance（U_od 恒 1）。
+        livingEnemies: {
+            enabled: true,
+            archetypes: {
+                alpha_flea: {
+                    id: 'α_flea', name: '棱隙跳蚤', minRound: 8, hpMult: 0.6,
+                    move: 'phaseHop', shotsPerWave: 1, shape: 'diamond',
+                    crystal: { speed: 3.2, hp: 1, wallDamage: 1, charge: 1 },
+                },
+                alpha_swoop: {
+                    id: 'α_swoop', name: '晶翼掠食者', minRound: 11, hpMult: 0.8,
+                    move: 'swoop', shotsPerWave: 1, spread: { count: 3, deg: 14 }, shape: 'triangle',
+                    crystal: { speed: 2.2, hp: 1, wallDamage: 1, charge: 1 },
+                },
+                beta_spire: {
+                    id: 'β_spire', name: '共鸣孢塔', minRound: 16, hpMult: 2.5,
+                    move: 'static', moveInterval: 3, shotsPerWave: 0.5, chargeTurns: 2, shape: 'hexagon',
+                    crystal: { speed: 1.6, hp: 2, wallDamage: 2, charge: 2 },
+                },
+            },
+            // p_living(d) = 0 (d<8)，否则 min(max, base + perDepth×(d−8))
+            spawn: { startRound: 8, chance: { base: 0.06, perDepth: 0.012, max: 0.30 }, liveCap: { base: 1, per10: 1, max: 4 }, bossAttendant: { archetype: 'alpha_flea', onBreakRecover: true } },
+            shots: {
+                maxInFlight: 6, maxShards: 8, lifeFrames: 600, releaseIdleFrames: 120,
+                perEnemyPerWave: 1.4,              // α 系 1 + β_spire 0.5 → R100 = 4 敌 × 1.4 = 5 发/波
+                crystalRadiusPx: 9,                // 圆对圆检测半径（视觉 ≥18 px）
+                dedupeFrames: 12,                  // 同一「玩家弹 × 晶弹」12 帧内只结算 1 次
+                parryZonePx: 120, parrySlowScale: 0.4, parrySlowBudgetMs: 2000,
+            },
+            resonance: { perTurnCap: 12, carry: 0.5, gateDepth: 5, pinBankCap: 2 },
+            intercept: { skillPerTurn: 2, skillRatioMax: 3 },
+            silt: { perStack: 0.12, max: 3, startRound: 13 },
         }
     },
     /** [v10.0] 倍率弹珠机合成天赋配置（由局外商店重放） */
@@ -1168,6 +1263,62 @@ const CONFIG = {
         magnetBiasLevel: 0,
         essenceCloneLevel: 0,
         critOverloadLevel: 0,
+    },
+    /** [v15.4] 钉盘机构力学 / 子步进 / 看门狗 / 账本（单一事实源：01 §6 / 05 §A.2） */
+    pinball: {
+        enabled: true,
+        mechEnabled: true,            // 回滚开关：false → 走 V15.3 钉盘行为
+        hardSpeedCap: 14.5,
+        mechMaxSpeed: 9.5,
+        substepPx: 6.5,               // 每个子步 ≤6.5 px < 圆钉 9.8 / 线段 10.1 → 14.5 全速不隧穿
+        substepMax: 4,
+        mechAirtimeFrames: 90,        // 机构事件后 90 帧内整段跳过计分块（B3 双保险）
+        attrCollectCapPerBall: 14,
+        bumper: { radius: 9, kick: 4.2, minOut: 3.5, retriggerFrames: 10, kicksPerBall: 24 },
+        sling: { kick: 3.6, activeFaceDot: 0.5, retriggerFrames: 12, kicksPerBall: 16 },
+        flipper: {
+            length: 30, thickness: 8, restDeg: 30, upDeg: -25, upFrames: 8, holdFrames: 6,
+            downFrames: 10, cooldown: 30, sensorH: 22, usesPerBall: 3, surfaceGain: 1.6,
+        },
+        spinner: { boost: 1.15, revGain: 0.35, decay: 0.96, maxRevsPerPass: 6, passCooldown: 20 },
+        dropTarget: { radius: 5, resetDelay: 90, raiseClearance: 2, raiseDeferMax: 60, completionsPerGathering: 2 },
+        jackpot: { windowFrames: 300 },
+        kickout: { dwell: 36, maxDwell: 60, ejectSpeed: 9.0, cooldown: 45, chargesPerSession: 2, escapeSpeed: 4 },
+        lock: { capacity: 2, maxHoldFrames: 300, soloHoldFrames: 45, releaseStagger: 8, releaseVx: 2.5, releaseVy: 1.5 },
+        multiball: { maxLiveBalls: 6, maxExtraSpawnsPerGathering: 3, extraAttrCap: 2 },
+        watchdog: {
+            windowFrames: 240, minProgressPx: 24, muteFrames: 120, escapeVy: 3.5, escapeVxMax: 1.2,
+            noclipFrames: 30, maxLifetimeFrames: 1800, budgetP95Ms: 12000, budgetP99Ms: 20000,
+        },
+        ledger: {
+            comboK: 80, chainWindow: 45, chainMax: 10, chainStep: 0.1,
+            spChargePerGatherCap: 1.4, spChargeBankCap: 2.0, crystalBankPerGatherCap: 2,
+            comboCapByRound: [[1, 1.0], [6, 1.5], [10, 2.0], [20, 2.6], [40, 3.2], [60, 4.0]],
+        },
+    },
+    /** [v15.4] 技能联动：阶位 / 超频 / 催化 / 共鸣爆发 / 晶石拦截（单一事实源：02 §11.1 / 05 §A.2） */
+    skillSynergy: {
+        enabled: true,                // 回滚开关：false → 与 v15.3 等价
+        tierRules: { t1: { requires: 'slot2_unlocked', minRound: 6 }, t2: { round: 10, bossKills: 1 }, t3: { round: 20, bossKills: 2 } },
+        overclock: {
+            capByTier: [0, 1, 2, 3], perRoundGainCap: 2, outputMult: 1.5, overflowCharge: 0.25,
+            bankCap: 2.0, bankPerCharge: 1.0, bankChargesPerRound: 1, jackpotFirstPerRound: true,
+        },
+        catalyst: {
+            stackValue: 0.2, stackCapByTier: [0, 0, 5, 10], uCapByTier: [1, 1, 2.5, 4.0],
+            overclockExtraStack: 1,
+            damageBudgetMult: 2.5,     // 唯一预算系数（02 §3.1/§6.3/§9 I8/§13⑤ 全仓一致）
+            displayMinEffective: 1.15,
+        },
+        burst: { shots: 2, bonusByTier: [0, 0, 0.5, 1.0], openCatalystHits: 2, openReflects: 2 },
+        mutation: { maxByTier: [0, 1, 1, 2], enabledHooks: 'P0' },
+        pulse: { enabled: false /* P1 */, countByTier: [0, 0, 1, 2], overclockExtra: 1 },
+        // DECISION-2：任意 defense tag 技能都可开反射窗（7 个技能 + lightning_shield 词条），不点名技能
+        crystal: {
+            interceptPerCost: 1, aegisParryBase: 2, parryTag: 'defense',
+            reflectsPerTurnMax: 2, reflectResonanceRatio: 3, reflectAmmoCost: 0,
+        },
+        p2: { grandResonance: false, echoCast: false, pinboardEchoMarks: false, furnaceSeals: false, keepOverclockToggle: false },
     },
     /** 游戏玩法配置 */
     gameplay: {
@@ -2382,6 +2533,7 @@ const SKILL_DB = [
     {
         id: 'skill_frost_prison',
         methodId: 'skill_frost_prison',
+        tags: ['cryo', 'freeze', 'defense'],
         source: 'runeword',
         unlockRuneword: 'runeword_absolute_zero', // 解锁词条：绝对零度
         name: '冰牢封印',
@@ -2399,6 +2551,7 @@ const SKILL_DB = [
     {
         id: 'skill_thunder_call',
         methodId: 'skill_thunder_call',
+        tags: ['lightning', 'strike', 'aoe'],
         source: 'runeword',
         unlockRuneword: 'runeword_thunderstorm', // 解锁词条：雷暴之语
         name: '雷神降临',
@@ -2417,6 +2570,7 @@ const SKILL_DB = [
     {
         id: 'skill_kinetic_burst',
         methodId: 'skill_kinetic_burst',
+        tags: ['ammo', 'bounce'],
         source: 'runeword',
         unlockRuneword: 'runeword_kinetic_surge', // 解锁词条：动能激增
         name: '动能爆发',
@@ -2434,6 +2588,7 @@ const SKILL_DB = [
     {
         id: 'skill_meltdown_nova',
         methodId: 'skill_meltdown_nova',
+        tags: ['pyro', 'aoe'],
         source: 'runeword',
         unlockRuneword: 'runeword_meltdown', // 解锁词条：熔毁
         name: '熔毁新星',
@@ -2450,6 +2605,7 @@ const SKILL_DB = [
     {
         id: 'skill_blade_rain',
         methodId: 'skill_blade_rain',
+        tags: ['summon', 'physical'],
         source: 'runeword',
         unlockRuneword: 'runeword_blade_storm', // 解锁词条：剑刃风暴
         name: '剑刃雨',
@@ -2466,6 +2622,7 @@ const SKILL_DB = [
     {
         id: 'skill_prismatic_shot',
         methodId: 'skill_prismatic_shot',
+        tags: ['ammo', 'prism'],
         source: 'runeword',
         unlockRuneword: 'runeword_elemental_fusion', // 解锁词条：元素聚变
         name: '棱光炮',
@@ -2487,6 +2644,7 @@ const SKILL_DB = [
     {
         id: 'skill_overload_chamber',
         methodId: 'skill_overload_chamber',
+        tags: ['ammo'],
         source: 'base',
         slotRole: 'tactical',
         name: '过载填装',
@@ -2500,6 +2658,7 @@ const SKILL_DB = [
     {
         id: 'skill_res_volley',
         methodId: 'skill_res_volley',
+        tags: ['ammo', 'physical'],
         source: 'resonance',
         slotRole: 'resonance',
         resonanceElements: ['pierce', 'scatter', 'damage'],
@@ -2514,6 +2673,7 @@ const SKILL_DB = [
     {
         id: 'skill_res_pyro',
         methodId: 'skill_res_pyro',
+        tags: ['pyro', 'aoe', 'detonate'],
         source: 'resonance',
         slotRole: 'resonance',
         resonanceElements: ['pyro'],
@@ -2528,6 +2688,7 @@ const SKILL_DB = [
     {
         id: 'skill_res_cryo',
         methodId: 'skill_res_cryo',
+        tags: ['cryo', 'freeze', 'defense'],
         source: 'resonance',
         slotRole: 'resonance',
         resonanceElements: ['cryo'],
@@ -2542,6 +2703,7 @@ const SKILL_DB = [
     {
         id: 'skill_res_lightning',
         methodId: 'skill_res_lightning',
+        tags: ['lightning', 'strike'],
         source: 'resonance',
         slotRole: 'resonance',
         resonanceElements: ['lightning'],
@@ -2556,6 +2718,7 @@ const SKILL_DB = [
     {
         id: 'skill_res_echo',
         methodId: 'skill_res_echo',
+        tags: ['ammo', 'bounce'],
         source: 'resonance',
         slotRole: 'resonance',
         resonanceElements: ['bounce', 'laser'],
@@ -2570,6 +2733,7 @@ const SKILL_DB = [
     {
         id: 'skill_res_venom',
         methodId: 'skill_res_venom',
+        tags: ['venom', 'aoe', 'detonate'],
         source: 'resonance',
         slotRole: 'resonance',
         resonanceElements: ['venom'],
@@ -2584,6 +2748,7 @@ const SKILL_DB = [
     {
         id: 'skill_alchemy_aegis',
         methodId: 'skill_alchemy_aegis',
+        tags: ['defense', 'push'],
         source: 'shop',
         shopPrice: 65,
         slotRole: 'trump',
@@ -2600,6 +2765,7 @@ const SKILL_DB = [
     {
         id: 'skill_arcane_missiles',
         methodId: 'skill_arcane_missiles',
+        tags: ['strike'],
         source: 'legacy',
         name: '奥术飞弹',
         icon: '✨',
@@ -2616,6 +2782,7 @@ const SKILL_DB = [
     {
         id: 'skill_kinetic_charge',
         methodId: 'skill_kinetic_charge',
+        tags: ['ammo'],
         source: 'legacy',
         name: '蓄能填装',
         icon: '🔋',
@@ -2635,6 +2802,7 @@ const SKILL_DB = [
     {
         id: 'skill_frost_nova_burst',
         methodId: 'skill_frost_nova_burst',
+        tags: ['cryo', 'aoe'],
         source: 'runeword',
         unlockRuneword: 'runeword_frost_nova', // 解锁词条：冰霜新星
         name: '冰霜新星',
@@ -2652,6 +2820,7 @@ const SKILL_DB = [
     {
         id: 'skill_irradiate_field',
         methodId: 'skill_irradiate_field',
+        tags: ['laser', 'aoe'],
         source: 'runeword',
         unlockRuneword: 'runeword_irradiation', // 解锁词条：照射
         name: '辐照领域',
@@ -2669,6 +2838,7 @@ const SKILL_DB = [
     {
         id: 'skill_flame_sword_dance',
         methodId: 'skill_flame_sword_dance',
+        tags: ['summon', 'pyro'],
         source: 'runeword',
         unlockRuneword: 'runeword_flame_sword', // 解锁词条：炎光剑影
         name: '炎光剑舞',
@@ -2686,6 +2856,7 @@ const SKILL_DB = [
     {
         id: 'skill_static_field',
         methodId: 'skill_static_field',
+        tags: ['lightning', 'defense'],
         source: 'runeword',
         unlockRuneword: 'runeword_lightning_shield', // 解锁词条：雷电护盾
         name: '静电力场',
@@ -2704,6 +2875,7 @@ const SKILL_DB = [
     {
         id: 'skill_precision_volley',
         methodId: 'skill_precision_volley',
+        tags: ['ammo', 'physical'],
         source: 'runeword',
         unlockRuneword: 'runeword_focused_fire', // 解锁词条：专注射击
         name: '精准齐射',
@@ -2724,6 +2896,7 @@ const SKILL_DB = [
     {
         id: 'skill_gravity_well',
         methodId: 'skill_gravity_well',
+        tags: ['defense', 'push'],
         source: 'relic',
         unlockRelic: 'relic_gravity_core', // 解锁遗物：引力核心
         name: '引力坍缩',
@@ -2741,6 +2914,7 @@ const SKILL_DB = [
     {
         id: 'skill_chrono_freeze',
         methodId: 'skill_chrono_freeze',
+        tags: ['freeze', 'defense'],
         source: 'relic',
         unlockRelic: 'relic_chrono_shard', // 解锁遗物：时滞结晶
         name: '时滞冻结',
@@ -2758,6 +2932,7 @@ const SKILL_DB = [
     {
         id: 'skill_phoenix_blessing',
         methodId: 'skill_phoenix_blessing',
+        tags: ['defense', 'pyro'],
         source: 'relic',
         unlockRelic: 'relic_phoenix_feather', // 解锁遗物：不死鸟之羽
         name: '不死鸟祝福',
@@ -2777,6 +2952,7 @@ const SKILL_DB = [
     {
         id: 'skill_meteor_strike',
         methodId: 'skill_meteor_strike',
+        tags: ['pyro', 'aoe'],
         source: 'shop',
         shopPrice: 90,
         name: '陨石轰击',
@@ -2794,6 +2970,7 @@ const SKILL_DB = [
     {
         id: 'skill_prism_overload',
         methodId: 'skill_prism_overload',
+        tags: ['ammo', 'prism'],
         source: 'shop',
         shopPrice: 80,
         name: '棱镜超载',
@@ -2811,6 +2988,7 @@ const SKILL_DB = [
     {
         id: 'skill_fortune_strike',
         methodId: 'skill_fortune_strike',
+        tags: ['aoe'],
         source: 'shop',
         shopPrice: 70,
         name: '财富打击',

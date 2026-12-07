@@ -82,7 +82,7 @@ export const STAGE_SHOP_PROFILES = Object.freeze({
         stallName: '余烬行商摊·浅层',
         loreQuote: '「α晶石提灯驱开了浅层寄生孢子，前代克隆体遗落的蓝图还带着余温。」',
         layoutIds: ['sparse', 'triangle', 'diamond'],
-        moduleIds: ['baffle', 'triangle_module', 'sparse_module', 'wide_narrow_module', 'dim_shard_module'],
+        moduleIds: ['baffle', 'pop_bumper_module'],
         runeRarities: ['common', 'rare'],
         skillIds: ['skill_alchemy_aegis', 'skill_fortune_strike'],
         slotTypes: ['recall', 'split'],
@@ -95,7 +95,7 @@ export const STAGE_SHOP_PROFILES = Object.freeze({
         stallName: '余烬行商摊·中层',
         loreQuote: '「提灯火光在实验竖井中摇曳，我只回收不被晶石同化的纯粹造物。」',
         layoutIds: ['triangle', 'diamond', 'sparse', 'wide_narrow'],
-        moduleIds: ['wheel_module', 'baffle', 'cryo_pyro_pair', 'triangle_module', 'sparse_module', 'dim_shard_module'],
+        moduleIds: ['pop_bumper_module', 'slingshot_left_module', 'slingshot_right_module', 'spinner_gate_module', 'kickout_infusion_module', 'wheel_module'],
         runeRarities: ['common', 'rare', 'epic'],
         skillIds: ['skill_alchemy_aegis', 'skill_fortune_strike', 'skill_prism_overload'],
         slotTypes: ['recall', 'split', 'wheel'],
@@ -108,7 +108,7 @@ export const STAGE_SHOP_PROFILES = Object.freeze({
         stallName: '余烬行商摊·深层',
         loreQuote: '「深层回声越来越密，挑好阵型与秘技，再往下便是母体守门之处。」',
         layoutIds: ['triangle', 'diamond', 'wide_narrow', 'mirror_sync', 'sparse'],
-        moduleIds: ['fixed_slot', 'wheel_module', 'diamond_module', 'mirror_module', 'cryo_pyro_pair'],
+        moduleIds: ['drop_target_bank_module', 'kickout_infusion_module', 'alchemy_flipper_left_module', 'alchemy_flipper_right_module', 'fixed_slot', 'pinwheel_capacitor_module'],
         runeRarities: ['rare', 'epic'],
         skillIds: ['skill_prism_overload', 'skill_meteor_strike', 'skill_fortune_strike', 'skill_alchemy_aegis'],
         slotTypes: ['recall', 'split', 'wheel'],
@@ -121,7 +121,7 @@ export const STAGE_SHOP_PROFILES = Object.freeze({
         stallName: '霜晶回廊·寒雾货棚',
         loreQuote: '「寒雾冻住了大部分回声，唯独提灯芯火仍能唤醒冻土下的旧日钉盘。」',
         layoutIds: ['diamond', 'wide_narrow', 'mirror_sync', 'triangle', 'sparse'],
-        moduleIds: ['cryo_pyro_pair', 'fixed_slot', 'diamond_module', 'mirror_module', 'wheel_module'],
+        moduleIds: ['triple_bumper_module', 'drop_target_bank_module', 'magnet_lock_module', 'turbine_loop_module', 'kickout_infusion_module'],
         runeRarities: ['rare', 'epic', 'legendary'],
         skillIds: ['skill_prism_overload', 'skill_meteor_strike', 'skill_alchemy_aegis'],
         slotTypes: ['recall', 'split', 'wheel'],
@@ -134,7 +134,7 @@ export const STAGE_SHOP_PROFILES = Object.freeze({
         stallName: '裂变温室·菌脉黑市',
         loreQuote: '「菌丝爬满了实验舱壁，幸好α晶石的余烬让这方货棚成了唯一的净土。」',
         layoutIds: ['mirror_sync', 'wide_narrow', 'diamond', 'triangle', 'sparse'],
-        moduleIds: ['fixed_slot', 'mirror_module', 'diamond_module', 'dim_crystal_module', 'wheel_module'],
+        moduleIds: ['triple_bumper_module', 'magnet_lock_module', 'drop_target_bank_module', 'launcher_gate_module', 'double_wheel_module'],
         runeRarities: ['rare', 'epic', 'legendary'],
         skillIds: ['skill_meteor_strike', 'skill_prism_overload', 'skill_fortune_strike'],
         slotTypes: ['recall', 'split', 'wheel'],
@@ -147,7 +147,7 @@ export const STAGE_SHOP_PROFILES = Object.freeze({
         stallName: '磁暴深井·高压商亭',
         loreQuote: '「高压电弧在井壁间游走，这些从旧代残骸里抢出的镜像阵图正合时宜。」',
         layoutIds: ['mirror_sync', 'wide_narrow', 'diamond', 'triangle', 'sparse'],
-        moduleIds: ['mirror_module', 'dim_crystal_module', 'fixed_slot', 'diamond_module', 'wheel_module'],
+        moduleIds: ['triple_bumper_module', 'magnet_lock_module', 'drop_target_bank_module', 'turbine_loop_module', 'twin_wheel_bridge_module'],
         runeRarities: ['epic', 'legendary'],
         skillIds: ['skill_meteor_strike', 'skill_prism_overload', 'skill_alchemy_aegis'],
         slotTypes: ['recall', 'split', 'wheel'],
@@ -160,7 +160,7 @@ export const STAGE_SHOP_PROFILES = Object.freeze({
         stallName: '永恒回声核·终局秘柜',
         loreQuote: '「提灯拾荒商的最后一站——所有前代克隆体留下的终局秘宝皆陈列于此。」',
         layoutIds: ['mirror_sync', 'wide_narrow', 'diamond', 'triangle', 'sparse'],
-        moduleIds: ['dim_crystal_module', 'mirror_module', 'fixed_slot', 'diamond_module', 'wheel_module'],
+        moduleIds: ['triple_bumper_module', 'magnet_lock_module', 'drop_target_bank_module', 'turbine_loop_module', 'twin_wheel_bridge_module'],
         runeRarities: ['epic', 'legendary'],
         skillIds: ['skill_meteor_strike', 'skill_prism_overload', 'skill_fortune_strike', 'skill_alchemy_aegis'],
         slotTypes: ['recall', 'split', 'wheel'],
@@ -186,9 +186,16 @@ const SLOT_TYPE_META = {
     multicast: { name: '解锁连射槽', icon: '♊', summary: '奖池加入连射特殊槽', desc: '解锁「连射」特殊槽进入局内奖池，提升弹药连射次数。' },
 };
 
-function takeRandom(pool) {
+function resolveRng(game) {
+    const fn = game?.runRng;
+    return typeof fn === 'function' ? fn : Math.random;
+}
+
+function takeRandom(pool, rng = Math.random) {
     if (!pool || pool.length === 0) return null;
-    const idx = Math.floor(Math.random() * pool.length);
+    const raw = Number(rng());
+    const roll = Number.isFinite(raw) ? Math.min(0.999999, Math.max(0, raw)) : 0;
+    const idx = Math.floor(roll * pool.length);
     return pool.splice(idx, 1)[0];
 }
 
@@ -266,7 +273,7 @@ function makePinboardModuleItem(mod) {
         moduleId: mod.id,
         name: `钉板件·${mod.name || mod.id}`,
         icon: mod.icon || '🧩',
-        summary: (mod.desc || '装入钉板改变落弹收益').slice(0, 18),
+        summary: (mod.summary || mod.desc || '装入钉板改变落弹收益').slice(0, 18),
         desc: mod.desc || '装入钉板后改变弹珠下落与碰撞收益。',
         price: mod.price || 20,
         rarity: mod.rarity || 'rare',
@@ -328,16 +335,16 @@ export function generateStageShopInventory(game = {}, count = 6) {
     const stageLayouts = BUYABLE_BOARD_LAYOUTS.filter(l => profile.layoutIds.includes(l.id) && !ownedLayouts.has(l.id));
     const fallbackLayouts = BUYABLE_BOARD_LAYOUTS.filter(l => !ownedLayouts.has(l.id));
     const layoutPool = (stageLayouts.length > 0 ? stageLayouts : fallbackLayouts).slice();
-    const chosenLayout = takeRandom(layoutPool);
+    const chosenLayout = takeRandom(layoutPool, resolveRng(game));
     if (chosenLayout && items.length < targetCount) {
         items.push(makeBoardLayoutItem(chosenLayout));
     }
 
     // 2. 阶段特色钉板组件（pinboard_module）
-    const buyableModules = Object.values(MODULE_DEFS || {}).filter(m => m && Number(m.price) > 0);
+    const buyableModules = Object.values(MODULE_DEFS || {}).filter(m => m && !m.retired && Number(m.price) > 0);
     const stageModules = buyableModules.filter(m => profile.moduleIds.includes(m.id));
     const modPool = (stageModules.length > 0 ? stageModules : buyableModules).slice();
-    const chosenMod = takeRandom(modPool);
+    const chosenMod = takeRandom(modPool, resolveRng(game));
     if (chosenMod && items.length < targetCount) {
         items.push(makePinboardModuleItem(chosenMod));
     }
@@ -383,7 +390,7 @@ export function generateStageShopInventory(game = {}, count = 6) {
             rarity: 'rare',
         });
     }
-    const chosenUtility = takeRandom(utilityItems);
+    const chosenUtility = takeRandom(utilityItems, resolveRng(game));
     if (chosenUtility && items.length < targetCount) {
         items.push(chosenUtility);
     }
@@ -393,7 +400,7 @@ export function generateStageShopInventory(game = {}, count = 6) {
     const allShopSkills = (SKILL_DB || []).filter(s => s && s.source === 'shop' && !purchasedSkillSet.has(s.id));
     const stageSkills = allShopSkills.filter(s => profile.skillIds.includes(s.id));
     const skillPool = (stageSkills.length > 0 ? stageSkills : allShopSkills).slice();
-    const chosenSkill = takeRandom(skillPool);
+    const chosenSkill = takeRandom(skillPool, resolveRng(game));
     if (chosenSkill && items.length < targetCount) {
         items.push(makeSkillUnlockItem(chosenSkill));
     }
@@ -403,7 +410,7 @@ export function generateStageShopInventory(game = {}, count = 6) {
     const stageRunes = allRunes.filter(r => profile.runeRarities.includes(r.rarity));
     const runePool = (stageRunes.length > 0 ? stageRunes : allRunes).slice();
     while (items.length < targetCount && runePool.length > 0) {
-        const r = takeRandom(runePool) || allRunes[Math.floor(Math.random() * allRunes.length)];
+        const r = takeRandom(runePool, resolveRng(game)) || allRunes[Math.floor(resolveRng(game)() * allRunes.length)];
         if (r) items.push(makeRuneItem(r));
         if (runePool.length === 0 && items.length < targetCount && allRunes.length > 0) {
             runePool.push(...allRunes);

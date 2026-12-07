@@ -580,7 +580,8 @@ const TRUTH_BOOK_CATEGORIES = [
     { id: 'enemy_v2', name: '敌人基底', icon: '▣', hint: '多格敌人与专属形体' },
     { id: 'attribute', name: '属性百科', icon: '✦', hint: '弹药属性、元素反应与演示' },
     { id: 'skill', name: '主动技能', icon: '✨', hint: '四类来源、SP 消耗与效果' },
-    { id: 'core', name: '核心机制', icon: '📘', hint: '充能、替换、保底与掉落' }
+    { id: 'core', name: '核心机制', icon: '📘', hint: '充能、替换、保底与掉落' },
+    { id: 'v154', name: '✦ 15.4 新机制', icon: '🧩', hint: '钉盘机构 · 技能联动 · 晶化敌人' }
 ];
 
 // ==================== [Ver 15.1] 超凡子弹与特殊传奇弹珠全图鉴 ====================
@@ -2855,6 +2856,35 @@ const TRUTH_BOOK_CORE_ENTRIES = [
     }
 ];
 
+// ==================== [Ver 15.4] 新机制词条（钉盘机构 / 技能联动 / 晶化敌人） ====================
+
+const TRUTH_BOOK_V154_ENTRIES = [
+    {
+        id: 'truth_v154_pinball_mechs',
+        categoryId: 'v154',
+        title: '钉盘弹球机构（P0 五件）',
+        icon: '⚙️',
+        tags: ['电磁蘑菇', '三角弹射板', '旋翼加速器', '炼金弹射洞', '落靶阵列'],
+        content: '钉盘机构只改弹道与产出，不新增击杀途径。\n① 电磁蘑菇：有效弹击把球沿法线 4.2 px/帧弹开，每球每钉冷却 10 帧、上限 24 次，只产连击。\n② 三角弹射板：仅正面触发，沿面法线 3.6 px/帧弹射，每板 16 次，产连击并导流。\n③ 旋翼加速器：过门球速 ×1.15 但不改向，每转 2π 记 1 圈，单次过门 ≤6 圈，产 SP 充能。\n④ 炼金弹射洞：扣球 36 帧（硬上限 60）灌注当前元素，弹出速度 9.0，每次研磨 2 次。\n⑤ 落靶阵列：3 靶全倒点亮大奖槽 300 帧，产晶共鸣银行，每次研磨最多 2 轮。\n机构接触走独立分支，不计分、不收集属性；构件间隙只允许熔接或 ≥15.8 px。'
+    },
+    {
+        id: 'truth_v154_skill_synergy',
+        categoryId: 'v154',
+        title: '技能联动 · 超频 · 催化剂',
+        icon: '🔗',
+        tags: ['联动阶位 T0–T3', '超频 ×1.5', '催化预算 2.5 发', '共鸣爆发'],
+        content: '联动阶位是派生值，峰值只升不降。\n① T0 为 R1–R5；T1 从 R6 起；T2 在 R10 或击败首领 1 次后；T3 在 R20 或击败首领 2 次后。\n② 超频上限按阶位为 0/1/2/3，每回合最多获得 2 枚，钉盘银行跨回合结转、上限 2.0。\n③ 超频释放：下一次技能原效果 ×1.5，催化从匹配形态扩展到全部在场形态，并额外 +1 催化层。\n④ 催化剂按形态引爆：熔核/冰棺/瘟疫/磁暴/棱镜/集束各有独立系数与目标上限。\n⑤ 催化预算：每次释放新增伤害在 CBL 之前 ≤ 2.5 × 炮膛期望伤害 × 超频倍率，超出按等比例缩放。\n⑥ 共鸣爆发（T2+）：超频释放命中 ≥2 个形态，或一回合反射 2 发晶弹时开启，接下来 2 次出膛 +0.5 / +1.0。\n⑦ 技能伤害不乘催化层，R1–R5 的 SP、充能与伤害与 Ver 15.3 逐位一致。'
+    },
+    {
+        id: 'truth_v154_crystal_enemies',
+        categoryId: 'v154',
+        title: '晶石寄生活体敌人与自动格挡',
+        icon: '💠',
+        tags: ['R8 首见', '形状编码敌弹', '12 段共鸣环', '自动格挡'],
+        content: '晶石敌只做带预警的远程压制，不新增致死途径。\n① 活体晶石敌 R8 首见，R1–R7 不生成；同屏上限 1/2/3/4 随深度增长。\n② 三种 P0 原型按形状编码：棱隙跳蚤=细菱形，晶翼掠食者=三角，共鸣孢塔=六边形；敌弹视觉 ≥18 px。\n③ 晶弹只在战斗阶段飞行，寿命 600 帧；预警线为 2 px 虚线，超过 4 条合并为 ×N 束。\n④ 三条拦截路径：技能（每回合 ≤2 次、0 弹药、ratio 3）、弹药击落（消耗 1 发）、自动格挡（消耗 1 层屏障）。\n⑤ 格挡区固定 120 px（375×667 为 92 px），晶弹入区触发 0.4 倍慢放，每回合累计 ≤2 秒。\n⑥ 未拦截不致死：无屏障时叠晶淤 +1（上限 3），下回合子弹伤害 ×(1−0.12×层数)。\n⑦ 共鸣单回合封顶 12 并在回合结束折半；反射出的晶片不可再次反射。'
+    }
+];
+
 function normalizeTruthBookEntry(entry, categoryId) {
     const title = entry.title || entry.name || entry.id;
     const content = entry.content || entry.desc || '';
@@ -2917,15 +2947,17 @@ function buildTruthBookEntries() {
     const bossEntries = TRUTH_BOOK_BOSS_ENTRIES.map(entry => normalizeTruthBookEntry(entry, 'boss'));
     const transcendentEntries = TRUTH_BOOK_TRANSCENDENT_ENTRIES.map(entry => normalizeTruthBookEntry(entry, 'transcendent'));
     const coreEntries = TRUTH_BOOK_CORE_ENTRIES.map(entry => normalizeTruthBookEntry(entry, 'core'));
+    const v154Entries = TRUTH_BOOK_V154_ENTRIES.map(entry => normalizeTruthBookEntry(entry, 'v154'));
     // [技能图鉴] 主动技能条目（由 SKILL_DB 动态生成）
     const skillEntries = buildSkillCodexEntries().map(entry => normalizeTruthBookEntry(entry, 'skill'));
-    return [...bossEntries, ...transcendentEntries, ...enemyEntries, ...attributeEntries, ...skillEntries, ...coreEntries];
+    return [...bossEntries, ...transcendentEntries, ...enemyEntries, ...attributeEntries, ...skillEntries, ...coreEntries, ...v154Entries];
 }
 
 TRUTH_BOOK_DATA.categories = TRUTH_BOOK_CATEGORIES;
 TRUTH_BOOK_DATA.bosses = TRUTH_BOOK_BOSS_ENTRIES.map(entry => normalizeTruthBookEntry(entry, 'boss'));
 TRUTH_BOOK_DATA.transcendent = TRUTH_BOOK_TRANSCENDENT_ENTRIES.map(entry => normalizeTruthBookEntry(entry, 'transcendent'));
 TRUTH_BOOK_DATA.core = TRUTH_BOOK_CORE_ENTRIES.map(entry => normalizeTruthBookEntry(entry, 'core'));
+TRUTH_BOOK_DATA.v154 = TRUTH_BOOK_V154_ENTRIES.map(entry => normalizeTruthBookEntry(entry, 'v154'));
 TRUTH_BOOK_DATA.entries = buildTruthBookEntries();
 
 // ==================== 全站防穿透浮层拦截守卫（Ver 15.1） ====================

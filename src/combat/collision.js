@@ -16,11 +16,175 @@ import { CONFIG } from '../config.js';
 import { Vec2 } from '../entities.js';
 import { getLaserBeamWidth, traceEnemyContact } from './collision_shapes.js';
 
+// ═══════════════════════════════════════════════════════════════════════════
+// [v15.4] 玩家弹 / 激光 × 活体晶石敌晶弹 · 纯碰撞函数（03 §A.4）
+//
+// 约定（全部来自 CONFIG.balance.livingEnemies，本文件不写死速度/寿命/上限）：
+//  - 只有 `state === 'flight'` 的晶弹可被拦截（telegraph / reflected / dead 不行）。
+//  - 玩家弹已在本次拦截中耗尽（`_spentOnIntercept`）或已失效时不再结算。
+//  - 圆对圆半径 = 玩家弹半径 + 晶弹半径（默认 CONFIG.balance.livingEnemies.shots.crystalRadiusPx）。
+//  - 同一「玩家弹 × 晶弹」在 shots.dedupeFrames` 帧内只结算 1 次 —— 这里提供纯判定，
+//    帧间隔去重由调用方（combat_updateEnemyProjectiles 的运行时）记账，函数本身不改任何状态。
+//  - 非有限坐标 / 缺字段 / 对象传入 → 一律返回 false，绝不抛异常。
+// ═══════════════════════════════════════════════════════════════════════════
+
+function _livingShotsCfg() {
+    const living = CONFIG && CONFIG.balance && CONFIG.balance.livingEnemies;
+    return (living && living.shots) || {};
+}
+
+/** 统一取点：{x,y} / {pos:{x,y}} / {center:{x,y}} / 直接 {x,y} */
+function _collidePointOf(value) {
+    if (!value || typeof value !== 'object') return null;
+    const direct = { x: Number(value.x), y: Number(value.y) };
+    if (Number.isFinite(direct.x) && Number.isFinite(direct.y)) return direct;
+    return _collidePointOf(value.pos) || _collidePointOf(value.center) || null;
+}
+
+/** 晶弹半径：shot.radius / shot.r / 配置默认值 */
+function _crystalShotRadius(shot, options = {}) {
+    const explicit = Number(options.crystalRadiusPx ?? shot?.radius ?? shot?.r);
+    if (Number.isFinite(explicit) && explicit > 0) return explicit;
+    const fromCfg = Number(_livingShotsCfg().crystalRadiusPx);
+    if (Number.isFinite(fromCfg) && fromCfg > 0) return fromCfg;
+    return Number(CONFIG?.physics?.bulletRadius) || 1;
+}
+
+/** 晶弹是否处于可被拦截状态（起飞中、hp>0、坐标有限） */
+function _isCrystalShotInterceptable(shot) {
+    if (!shot || typeof shot !== 'object') return false;
+    if (!_collidePointOf(shot)) return false;
+    const state = shot.state ?? shot.status;
+    if (typeof state === 'string' && state !== 'flight') return false;
+    const hp = Number(shot.hp);
+    if (Number.isFinite(hp) && hp <= 0) return false;
+    return true;
+}
+
+/** 形状识别：只有带晶弹字段的对象才按「晶弹」解释，避免把线段终点误判成晶弹 */
+function _looksLikeCrystalShot(value) {
+    if (!value || typeof value !== 'object') return false;
+    return value.hp !== undefined || value.archetype !== undefined
+        || value.state !== undefined || value.status !== undefined
+        || value.charge !== undefined || value.crystal !== undefined;
+}
+
+/**
+ * 玩家弹 × 晶弹（圆对圆）。
+ *
+ * @param {object} projectile - Projectile（需 pos、radius、active）
+ * @param {object} crystalShot - 晶弹（pos|{x,y}，hp，state:'flight'）
+ * @param {object} [options] - { crystalRadiusPx } 覆盖晶弹半径
+ * @returns {boolean} 是否相交（纯函数，无副作用）
+ */
+export function collideProjectileVsCrystalShot(projectile, crystalShot, options = {}) {
+    if (!projectile || typeof projectile !== 'object') return false;
+    if (projectile.active === false || projectile.dead === true) return false;
+    if (projectile._spentOnIntercept === true) return false;
+    if (!_isCrystalShotInterceptable(crystalShot)) return false;
+    const p = _collidePointOf(projectile);
+    const s = _collidePointOf(crystalShot);
+    if (!p || !s) return false;
+    const bulletR = Number(projectile.radius);
+    const baseBulletR = Number(CONFIG?.physics?.bulletRadius) || 0;
+    const rSum = (Number.isFinite(bulletR) && bulletR > 0 ? bulletR : baseBulletR) + _crystalShotRadius(crystalShot, options);
+    if (!Number.isFinite(rSum) || rSum <= 0) return false;
+    const dx = s.x - p.x;
+    const dy = s.y - p.y;
+    return dx * dx + dy * dy <= rSum * rSum;
+}
+
+function _beamEndpoints(a, b) {
+    // (beamObject, shot, opts) 形式
+    if (a && typeof a === 'object' && (a.start || a.from || Number.isFinite(Number(a.x1)))) {
+        const start = _collidePointOf(a.start || a.from) || { x: Number(a.x1), y: Number(a.y1) };
+        const end = _collidePointOf(a.end || a.to) || { x: Number(a.x2), y: Number(a.y2) };
+        if (!Number.isFinite(start.x) || !Number.isFinite(start.y) || !Number.isFinite(end.x) || !Number.isFinite(end.y)) return null;
+        return { start, end };
+    }
+    // 射线形式：{pos, dir, length|maxDist}
+    if (a && typeof a === 'object' && a.pos && a.dir) {
+        const origin = _collidePointOf(a.pos);
+        const dx = Number(a.dir.x);
+        const dy = Number(a.dir.y);
+        const len = Number(a.length ?? a.maxDist ?? a.remainLen);
+        if (!origin || !Number.isFinite(dx) || !Number.isFinite(dy) || !Number.isFinite(len) || len <= 0) return null;
+        return { start: origin, end: { x: origin.x + dx * len, y: origin.y + dy * len } };
+    }
+    // (start, end, shot, opts) 形式
+    const start = _collidePointOf(a);
+    const end = _collidePointOf(b);
+    if (!start || !end) return null;
+    return { start, end };
+}
+
+/** 点到线段最短距离的平方 */
+function _pointSegmentDistSq(p, start, end) {
+    const vx = end.x - start.x;
+    const vy = end.y - start.y;
+    const lenSq = vx * vx + vy * vy;
+    if (!(lenSq > 0)) {
+        const dx = p.x - start.x;
+        const dy = p.y - start.y;
+        return dx * dx + dy * dy;
+    }
+    let t = ((p.x - start.x) * vx + (p.y - start.y) * vy) / lenSq;
+    t = Math.max(0, Math.min(1, t));
+    const dx = p.x - (start.x + vx * t);
+    const dy = p.y - (start.y + vy * t);
+    return dx * dx + dy * dy;
+}
+
+/**
+ * 激光（线段）× 晶弹（圆）。每束每帧最多拦 1 发的「每束」计数由调用方维护。
+ *
+ * 两种调用形式（等价）：
+ *   collideBeamVsCrystalShot(beam, crystalShot, options)
+ *   collideBeamVsCrystalShot(start, end, crystalShot, options)
+ *
+ * @param {object|object} a - beam {start,end} | {from,to} | {x1,y1,x2,y2} | {pos,dir,length}，或起点
+ * @param {object|object} b - crystalShot（两参数形式）或终点（四参数形式）
+ * @param {object} [c] - options（两参数形式）或 crystalShot（四参数形式）
+ * @param {object} [d] - options（四参数形式）
+ * @returns {boolean} 是否相交（纯函数，无副作用）
+ */
+export function collideBeamVsCrystalShot(a, b, c = {}, d = {}) {
+    let shot = null;
+    let options = {};
+    let endpoints = null;
+    const bIsShot = _looksLikeCrystalShot(b);
+    if (bIsShot) {
+        shot = b;
+        options = (c && typeof c === 'object') ? c : {};
+        endpoints = _beamEndpoints(a, null);
+    } else {
+        shot = c;
+        options = (d && typeof d === 'object') ? d : {};
+        endpoints = _beamEndpoints(a, b);
+    }
+    if (!endpoints || !_isCrystalShotInterceptable(shot)) return false;
+    const s = _collidePointOf(shot);
+    if (!s) return false;
+    const radius = _crystalShotRadius(shot, options);
+    if (!Number.isFinite(radius) || radius < 0) return false;
+    return _pointSegmentDistSq(s, endpoints.start, endpoints.end) <= radius * radius;
+}
+
 /**
  * @namespace CollisionSystem
  * @description 碰撞检测 mixin，挂载到 Game 实例上使用。
  */
 export const CollisionSystem = {
+
+    /** [v15.4] mixin 入口：玩家弹 × 晶弹（转发纯函数） */
+    collideProjectileVsCrystalShot(projectile, crystalShot, options = {}) {
+        return collideProjectileVsCrystalShot(projectile, crystalShot, options);
+    },
+
+    /** [v15.4] mixin 入口：激光 × 晶弹（转发纯函数） */
+    collideBeamVsCrystalShot(a, b, c = {}, d = {}) {
+        return collideBeamVsCrystalShot(a, b, c, d);
+    },
 
     // ─────────────────────────────────────────────────────────────────────────
     // 1. 敌人移动碰撞检测

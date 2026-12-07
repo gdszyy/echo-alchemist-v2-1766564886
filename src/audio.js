@@ -73,6 +73,38 @@ function nowPerfMs() {
         : Date.now();
 }
 
+/**
+ * [V15.4 · QA 铁律 11] WebAudio 曲线调度互斥：任何 setTargetAtTime 之前必须先
+ * `cancelAndHoldAtTime` / `cancelScheduledValues`，避免 Chrome 在
+ * `setValueCurveAtTime` 活跃窗内抛 NotSupportedError。
+ * 与 audio/stem_bgm_player.js 内同名实现同构（该文件私有，故此处自持一份并导出）。
+ *
+ * @param {AudioParam|null} param
+ * @param {number} targetVal
+ * @param {number} startTime  绝对 AudioContext 时间
+ * @param {number} timeConstant 秒
+ * @returns {boolean} 是否成功调度
+ */
+export function safeSetTarget(param, targetVal, startTime, timeConstant = 0.06) {
+    if (!param || typeof param.setTargetAtTime !== 'function') return false;
+    const t = Number.isFinite(startTime) ? startTime : 0;
+    const tc = Math.max(0.005, Number(timeConstant) || 0.06);
+    try {
+        if (typeof param.cancelAndHoldAtTime === 'function') {
+            param.cancelAndHoldAtTime(t);
+        } else if (typeof param.cancelScheduledValues === 'function') {
+            const curVal = Number.isFinite(param.value) ? param.value : targetVal;
+            param.cancelScheduledValues(t);
+            if (typeof param.setValueAtTime === 'function') param.setValueAtTime(curVal, t);
+        }
+        param.setTargetAtTime(targetVal, t, tc);
+        return true;
+    } catch {
+        try { param.value = targetVal; } catch { /* ignore */ }
+        return false;
+    }
+}
+
 class SoundManager {
     constructor(options = {}) {
         const AudioCtx = (typeof window !== 'undefined')
@@ -2818,6 +2850,201 @@ class SoundManager {
                 });
             });
         }
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    //  [V15.4] 新增 SFX —— 机构撞击 / 晶弹预警 / 自动格挡 / 技能超频
+    //  QA 铁律 11：全部 AudioParam 目标值经 safeSetTarget 调度（先取消旧曲线/目标）
+    // ═══════════════════════════════════════════════════════════════════════
+
+    /**
+     * 安全滑音 + 包络振荡层（V15.4 新音效专用原语）。
+     * 频率/增益的所有「目标值」一律走 safeSetTarget，绝不裸调 setTargetAtTime。
+     */
+    _playSafeToneLayer({
+        type = 'sine',
+        freq = 220,
+        endFreq = null,
+        volume = 0.1,
+        duration = 0.18,
+        delay = 0,
+        output = 'master',
+        attack = 0.004,
+        glide = 0.06,
+        filterType = null,
+        filterFreq = null,
+        filterEndFreq = null,
+        filterQ = 1.1,
+        pan = 0,
+        priority = 'normal',
+    } = {}) {
+        if (!this._canSpawnVoice(priority)) return false;
+        const now = this.ctx.currentTime;
+        const startAt = now + Math.max(0, delay);
+        const safeDur = Math.max(0.018, Number(duration) || 0.18);
+        const endAt = startAt + safeDur;
+        const safeAtk = Math.min(safeDur * 0.4, Math.max(0.002, Number(attack) || 0.004));
+
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(Math.max(20, this._resolveRange(freq)), startAt);
+        if (endFreq !== null && endFreq !== undefined) {
+            safeSetTarget(osc.frequency, Math.max(20, this._resolveRange(endFreq)), startAt + 0.012, glide);
+        }
+
+        const targetVol = Math.max(0.001, this._resolveRange(volume));
+        gain.gain.setValueAtTime(0.0006, startAt);
+        gain.gain.linearRampToValueAtTime(targetVol, startAt + safeAtk);
+        safeSetTarget(gain.gain, 0.0006, endAt, Math.max(0.02, safeDur * 0.3));
+
+        let chainEnd = osc;
+        if (filterType && filterFreq) {
+            const filter = this.ctx.createBiquadFilter();
+            filter.type = filterType;
+            filter.Q.setValueAtTime(filterQ, startAt);
+            filter.frequency.setValueAtTime(Math.max(40, this._resolveRange(filterFreq)), startAt);
+            if (filterEndFreq) {
+                safeSetTarget(filter.frequency, Math.max(40, this._resolveRange(filterEndFreq)), startAt + 0.014, glide);
+            }
+            osc.connect(filter);
+            chainEnd = filter;
+        }
+
+        chainEnd.connect(gain);
+        this._connectOutput(gain, output, pan);
+        this._trackVoice(osc);
+        osc.start(startAt);
+        osc.stop(endAt + 0.03);
+        return true;
+    }
+
+    /**
+     * 弹珠台 P0 机构撞击（§B.4 黄铜/暗铁质感，禁止元素色语义）。
+     * kind: bumper | sling | spinner | drop_target | jackpot | kickout
+     */
+    playPinballMechHit(kind = 'bumper') {
+        this._ensureContextActive();
+        if (this.muted) return;
+        const k = String(kind || 'bumper');
+        const cooldowns = { bumper: 55, sling: 55, spinner: 70, drop_target: 70, jackpot: 240, kickout: 100 };
+        if (!this._checkCooldown(`pinballMech:${k}`, cooldowns[k] || 60)) return;
+
+        switch (k) {
+            case 'sling':
+                this._playNoiseLayer({ volume: 0.075, duration: 0.09, filterType: 'bandpass', freq: 2100, endFreq: 780, q: 1.6, output: 'peg', priority: 'normal' });
+                this._playSafeToneLayer({ type: 'triangle', freq: 320, endFreq: 150, volume: 0.088, duration: 0.09, attack: 0.002, output: 'peg' });
+                break;
+            case 'spinner': {
+                for (let i = 0; i < 3; i++) {
+                    this._playSafeToneLayer({
+                        type: 'square',
+                        freq: 620 + i * 130,
+                        endFreq: 900 + i * 150,
+                        volume: 0.042 - i * 0.008,
+                        duration: 0.055,
+                        delay: i * 0.032,
+                        attack: 0.002,
+                        filterType: 'bandpass',
+                        filterFreq: 1600,
+                        output: 'peg',
+                        pan: (i - 1) * 0.18,
+                    });
+                }
+                this._playNoiseLayer({ volume: 0.03, duration: 0.13, filterType: 'highpass', freq: 2600, output: 'peg' });
+                break;
+            }
+            case 'drop_target':
+                this._playNoiseLayer({ volume: 0.07, duration: 0.1, filterType: 'lowpass', freq: 900, endFreq: 240, q: 1.0, output: 'peg' });
+                this._playSafeToneLayer({ type: 'sine', freq: 148, endFreq: 62, volume: 0.12, duration: 0.15, attack: 0.002, output: 'peg' });
+                break;
+            case 'jackpot':
+                [5, 8, 10, 12].forEach((st, i) => {
+                    this._playBellNote(this.scaleFreq(st), {
+                        volume: 0.095 - i * 0.012,
+                        duration: 0.62,
+                        delay: i * 0.055,
+                        output: 'hall',
+                        shimmer: 0.6,
+                        priority: 'high',
+                    });
+                });
+                this._playSafeToneLayer({ type: 'sine', freq: 96, endFreq: 48, volume: 0.1, duration: 0.4, attack: 0.004, output: 'hall', priority: 'high' });
+                break;
+            case 'kickout':
+                this._playSafeToneLayer({
+                    type: 'sawtooth',
+                    freq: 110,
+                    endFreq: 420,
+                    volume: 0.075,
+                    duration: 0.22,
+                    attack: 0.012,
+                    filterType: 'lowpass',
+                    filterFreq: 500,
+                    filterEndFreq: 2200,
+                    output: 'peg',
+                });
+                this._playBellNote(this.scaleFreq(7), { volume: 0.07, duration: 0.34, delay: 0.2, output: 'hall', shimmer: 0.5, priority: 'high' });
+                break;
+            case 'bumper':
+            default:
+                this._playSafeToneLayer({ type: 'triangle', freq: 236, endFreq: 104, volume: 0.115, duration: 0.11, attack: 0.002, output: 'peg' });
+                this._playNoiseLayer({ volume: 0.05, duration: 0.06, filterType: 'bandpass', freq: 1400, endFreq: 620, q: 1.4, output: 'peg' });
+                this._playBellNote(this.scaleFreq(3), { volume: 0.05, duration: 0.24, delay: 0.01, output: 'peg', shimmer: 0.3 });
+                break;
+        }
+    }
+
+    /** 晶弹预警（§B.5：200Hz 低频警示，预告 1 个敌方回合）。 */
+    playCrystalTelegraph() {
+        this._ensureContextActive();
+        if (this.muted || !this._checkCooldown('crystalTelegraph', 260)) return;
+        // 200Hz 基频 + 极轻失谐拍频，两次脉冲
+        this._playSafeToneLayer({
+            type: 'sine', freq: 200, endFreq: 196, volume: 0.075, duration: 0.26,
+            attack: 0.02, glide: 0.18, output: 'hall', priority: 'high',
+        });
+        this._playSafeToneLayer({
+            type: 'sine', freq: 200, endFreq: 204, volume: 0.05, duration: 0.2,
+            attack: 0.02, delay: 0.24, glide: 0.14, output: 'hall',
+        });
+        this._playNoiseLayer({
+            volume: 0.028, duration: 0.3, filterType: 'bandpass', freq: 900, endFreq: 2600, q: 2.2,
+            attack: 0.12, output: 'hall',
+        });
+    }
+
+    /** 自动格挡成功（晶弹被反射：玻璃碎裂 + 黄铜钟鸣）。 */
+    playCrystalParry() {
+        this._ensureContextActive();
+        if (this.muted || !this._checkCooldown('crystalParry', 110)) return;
+        this._playNoiseLayer({ volume: 0.075, duration: 0.14, filterType: 'highpass', freq: 3200, endFreq: 1500, output: 'hall', priority: 'high' });
+        this._playSafeToneLayer({ type: 'triangle', freq: 880, endFreq: 300, volume: 0.075, duration: 0.16, attack: 0.002, glide: 0.05, output: 'hall', priority: 'high' });
+        this._playBellNote(this.scaleFreq(8), { volume: 0.1, duration: 0.52, delay: 0.012, output: 'hall', shimmer: 0.68, priority: 'high' });
+        this._playSafeToneLayer({ type: 'sine', freq: 120, endFreq: 58, volume: 0.09, duration: 0.22, attack: 0.003, output: 'hall' });
+    }
+
+    /** 技能超频（铂白菱形充能：T1–T3 档位按 charge 加高音）。 */
+    playSkillOverclock(charge = 1) {
+        this._ensureContextActive();
+        if (this.muted || !this._checkCooldown('skillOverclock', 180)) return;
+        const n = Math.max(1, Math.min(3, Math.floor(Number(charge) || 1)));
+        const notes = [7, 9, 12].slice(0, n);
+        notes.forEach((st, i) => {
+            this._playBellNote(this.scaleFreq(st), {
+                volume: 0.085 - i * 0.01,
+                duration: 0.46,
+                delay: i * 0.05,
+                output: 'hall',
+                pan: (i - (notes.length - 1) / 2) * 0.16,
+                shimmer: 0.72,
+                priority: 'high',
+            });
+        });
+        this._playSafeToneLayer({
+            type: 'sine', freq: 520, endFreq: 1180, volume: 0.055, duration: 0.28,
+            attack: 0.01, glide: 0.1, filterType: 'highpass', filterFreq: 420, output: 'hall', priority: 'high',
+        });
     }
 }
 

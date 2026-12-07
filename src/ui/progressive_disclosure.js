@@ -19,6 +19,12 @@ export const DISCLOSURE_KEYS = Object.freeze({
     RUNE_INFUSION: 'rune_infusion',
     PEG_ASSIMILATION: 'peg_assimilation',
     REFINEMENT_QUENCH: 'refinement_quench',
+    // [Ver 15.4] 技能联动 / 钉盘机构 / 活体晶石：一次性里程碑提示（T0 与 R1–R5 绝不触发）
+    SKILL_SYNERGY_T1: 'skill_synergy_t1',
+    SKILL_SYNERGY_T2: 'skill_synergy_t2',
+    SKILL_SYNERGY_T3: 'skill_synergy_t3',
+    PINBALL_MECH_UNLOCK: 'pinball_mech_unlock',
+    CRYSTAL_ENEMY_FIRST: 'crystal_enemy_first',
 });
 
 export const FEATURE_TIPS = Object.freeze({
@@ -69,6 +75,47 @@ export const FEATURE_TIPS = Object.freeze({
         title: '检测到未知超凡共鸣',
         body: '属性达超凡阈值，可在熔炉或弹药库淬火。',
         accent: '#c49a45',
+    }),
+    // ── [Ver 15.4] 五条里程碑一次性提示（05 §B.5 / 02 §4）────────────────────
+    [DISCLOSURE_KEYS.SKILL_SYNERGY_T1]: Object.freeze({
+        key: DISCLOSURE_KEYS.SKILL_SYNERGY_T1,
+        icon: '✦',
+        badge: '联动 T1',
+        title: '技能联动已开启',
+        body: '槽2 解锁：超频开始累积，词条变异写入技能。',
+        accent: '#a855f7',
+    }),
+    [DISCLOSURE_KEYS.SKILL_SYNERGY_T2]: Object.freeze({
+        key: DISCLOSURE_KEYS.SKILL_SYNERGY_T2,
+        icon: '✦',
+        badge: '联动 T2',
+        title: '共鸣爆发已就绪',
+        body: '连环引爆后开窗：出膛短窗吃催化加成，格挡可反打晶石弹。',
+        accent: '#c084fc',
+    }),
+    [DISCLOSURE_KEYS.SKILL_SYNERGY_T3]: Object.freeze({
+        key: DISCLOSURE_KEYS.SKILL_SYNERGY_T3,
+        icon: '✦',
+        badge: '联动 T3',
+        title: '双词条变异已解锁',
+        body: '同一技能可叠 2 条词条变异，超频上限升至 3 枚。',
+        accent: '#f0abfc',
+    }),
+    [DISCLOSURE_KEYS.PINBALL_MECH_UNLOCK]: Object.freeze({
+        key: DISCLOSURE_KEYS.PINBALL_MECH_UNLOCK,
+        icon: '⚙️',
+        badge: '机构上盘',
+        title: '钉盘机构已就位',
+        body: '撞机构攒连击与充能，磨满即换超频。',
+        accent: '#b8863b',
+    }),
+    [DISCLOSURE_KEYS.CRYSTAL_ENEMY_FIRST]: Object.freeze({
+        key: DISCLOSURE_KEYS.CRYSTAL_ENEMY_FIRST,
+        icon: '◆',
+        badge: '晶石来袭',
+        title: '敌方开始发射晶石弹',
+        body: '晶石弹会越过防线：格挡或击落可换共鸣，漏掉会积晶淤。',
+        accent: '#e879f9',
     }),
 });
 
@@ -495,4 +542,77 @@ export function triggerFeatureTip(game, key, options = {}) {
     _tipQueue.push(payload);
     pumpTipQueue();
     return true;
+}
+
+// ============================================================================
+// [Ver 15.4] 里程碑一次性提示（T1–T3 联动阶位 / 钉盘机构 / 活体晶石）
+// ----------------------------------------------------------------------------
+// 全部复用 `triggerFeatureTip`：同一 key 全局只弹一次（localStorage 持久化），
+// T0（R1–R5）与教程局一律静默，绝不提前塞满界面（G3）。
+// ============================================================================
+
+/** 联动阶位 → 提示 key（0 = T0 不弹） */
+export const V154_TIER_TIP_KEYS = Object.freeze({
+    1: DISCLOSURE_KEYS.SKILL_SYNERGY_T1,
+    2: DISCLOSURE_KEYS.SKILL_SYNERGY_T2,
+    3: DISCLOSURE_KEYS.SKILL_SYNERGY_T3,
+});
+
+export const V154_MILESTONE_TIP_KEYS = Object.freeze({
+    TIER: V154_TIER_TIP_KEYS,
+    PINBALL_MECH: DISCLOSURE_KEYS.PINBALL_MECH_UNLOCK,
+    CRYSTAL_ENEMY: DISCLOSURE_KEYS.CRYSTAL_ENEMY_FIRST,
+});
+
+/**
+ * 联动阶位提示：仅在首次进入 T1/T2/T3 时弹一次。
+ * 读取 `game.skillSynergyTierPeak`（单调峰值）而不是本次 tier，避免回退/读档重复触发。
+ * @param {object} game
+ * @param {number} tier 0–3
+ * @returns {boolean} 本次是否真的触发了新提示
+ */
+export function triggerSkillSynergyTierTip(game, tier) {
+    const t = Math.floor(Number(tier) || 0);
+    const key = V154_TIER_TIP_KEYS[t];
+    if (!key) return false;
+    if (!FEATURE_TIPS[key]) return false;
+    // 峰值守卫：只有「第一次到达该阶」才允许记录（旧局读档不会重复弹）
+    const peak = Math.floor(Number(game?.skillSynergyTierPeak) || 0);
+    if (peak > 0 && t < peak && hasSeenFeatureTip(game, key)) return false;
+    return triggerFeatureTip(game, key, { persist: true });
+}
+
+/**
+ * 钉盘机构首次上盘提示（只弹一次）。
+ * @param {object} game
+ * @param {{kind?:string, title?:string}} [detail]
+ */
+export function triggerPinballMechUnlockTip(game, detail = {}) {
+    const key = DISCLOSURE_KEYS.PINBALL_MECH_UNLOCK;
+    if (!FEATURE_TIPS[key]) return false;
+    const body = detail.kind
+        ? `${detail.kind} 已上盘：撞机构攒连击与充能，磨满即换超频。`
+        : undefined;
+    return triggerFeatureTip(game, key, body ? { body } : {});
+}
+
+/** 活体晶石首次出现提示（只弹一次）。 */
+export function triggerCrystalEnemyFirstTip(game) {
+    const key = DISCLOSURE_KEYS.CRYSTAL_ENEMY_FIRST;
+    if (!FEATURE_TIPS[key]) return false;
+    return triggerFeatureTip(game, key, {});
+}
+
+/**
+ * 统一入口（HUD 侧只调这一个）：按 key 触发任意一条 Ver 15.4 里程碑提示。
+ * @param {object} game
+ * @param {'skill_synergy_t1'|'skill_synergy_t2'|'skill_synergy_t3'|'pinball_mech_unlock'|'crystal_enemy_first'} key
+ */
+export function triggerV154MilestoneTip(game, key) {
+    if (key === DISCLOSURE_KEYS.SKILL_SYNERGY_T1) return triggerSkillSynergyTierTip(game, 1);
+    if (key === DISCLOSURE_KEYS.SKILL_SYNERGY_T2) return triggerSkillSynergyTierTip(game, 2);
+    if (key === DISCLOSURE_KEYS.SKILL_SYNERGY_T3) return triggerSkillSynergyTierTip(game, 3);
+    if (key === DISCLOSURE_KEYS.PINBALL_MECH_UNLOCK) return triggerPinballMechUnlockTip(game);
+    if (key === DISCLOSURE_KEYS.CRYSTAL_ENEMY_FIRST) return triggerCrystalEnemyFirstTip(game);
+    return false;
 }

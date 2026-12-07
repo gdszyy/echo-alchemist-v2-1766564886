@@ -30,7 +30,38 @@ import {
     calcLaserContinuousTickScale,
     calcEffectivePyroBurnDamage,
     calcBounceDamageMultiplier,
+    // [v15.4 · CBL] 五层纯函数（03 §B.3 唯一事实源）
+    calcCompoundDepthRamp,
+    calcCompoundLayerCap,
+    calcCompoundEffectiveCap,
+    calcCompoundUpc,
+    calcCompoundLayerMult,
+    calcCompoundVulnMult,
+    calcCompoundRoundEnemyHp,
+    calcCompoundHpScale,
+    calcCompoundBossMult,
+    calcCompoundFill,
+    calcCompoundTau,
+    clampCompoundHit,
+    estimateRecipeExpectedShotDamage,
 } from './combat/damage_calc.js';
+import {
+    // [v15.4 · 02] 技能联动中枢（唯一技能管线 / 唯一反射与共鸣入口）
+    runSkillPipeline,
+    isSkillOriginDamage,
+    consumeBurstOnMuzzle,
+    handleCrystalParry,
+    onSkillRoundStart,
+    onEnemyTurnStart,
+    onEnemyTurnEnd,
+    onSkillPointOverflow,
+    addOverclock,
+    computeSkillCatalystMult,
+    computeSkillCatalystBreakdown,
+    estimateChamberDamage,
+    getSkillSynergyTier,
+    getSkillSynergyConfig,
+} from './combat/skill_synergy.js';
 import { CollisionSystem } from './combat/collision.js';
 import { getLaserBeamWidth } from './combat/collision_shapes.js';
 import { getUiBitmap, DEFENSE_ICON_MAP } from './bitmap_icons.js';
@@ -1628,6 +1659,17 @@ export const combat_system = {
         if (typeof this.combat_refine_updateRuntime === 'function') {
             this.combat_refine_updateRuntime(timeScale, ctx);
         }
+        // [v15.4] 敌方晶弹推进（telegraph → flight → 结算/格挡）
+        if (typeof this.combat_updateEnemyProjectiles === 'function') {
+            this.combat_updateEnemyProjectiles(timeScale, ctx);
+        }
+        // [v15.4] 敌方回合边沿：开始清催化层/关爆发，结束关反射窗
+        const enemyTurn = this.isEnemyTurn === true;
+        if (enemyTurn !== (this._v154PrevEnemyTurn === true)) {
+            this._v154PrevEnemyTurn = enemyTurn;
+            if (enemyTurn) this.combat_skillSynergy_onEnemyTurnStart?.();
+            else this.combat_skillSynergy_onEnemyTurnEnd?.();
+        }
     },
 
     combat_applyPotionSpell(potionDef, prepared) {
@@ -2043,7 +2085,29 @@ export const combat_system = {
         try { showToast(`释放: ${skill.name}!`); } catch (_) {}
         this.combat_playSkillCastVFX(skill);
 
-        const p = skill.params;
+        // [v15.4 · 05 §A.5 / 02 §10] 唯一技能管线入口。
+        // T0（R1–R5）惰性：无变异 / ocMult≡1 / 无催化 ⇒ 与 V15.3 逐位一致（I10）。
+        const pipeline = runSkillPipeline(this, skill, {
+            dispatch: (ctx, castSkill) => {
+                // I1：技能来源伤害不得产生充能 / SP / 超频（onHit / onBreak 入口早退）
+                this._skillOriginDamageActive = true;
+                try { this.combat_skillDispatch(ctx, castSkill); }
+                finally { this._skillOriginDamageActive = false; }
+            },
+            skillLevel: this.combat_getSkillLevel(skill.id),
+        });
+        this._skillPipelineCtx = pipeline && pipeline.ok ? pipeline : null;
+        if (Number.isFinite(pipeline?.catalystMult)) {
+            // 出膛快照读 `game.skillCatalystMult`（cat 层上游值；已按 Upc_cat / 阶位硬钳）
+            this.skillCatalystMult = pipeline.catalystMult;
+        }
+        return pipeline;
+    },
+
+    /** 段③ 宿主分发：读 `ctx.params`（段② 词条变异已改写），伤害型输出乘 `ctx.ocMult` */
+    combat_skillDispatch(ctx, skill) {
+        const ocMult = Number(ctx?.ocMult) > 0 ? Number(ctx.ocMult) : 1;
+        const p = (ctx && ctx.params) || skill.params;
 
         // [核心修改] 使用 methodId 进行逻辑分发
         const method = skill.methodId;
@@ -2068,7 +2132,7 @@ export const combat_system = {
         }
         else if (method === 'chain_lightning_all') {
             // === [新增] 全屏闪电链逻辑 ===
-            const dmg = p.baseDmg + (this.round * p.roundMult);
+            const dmg = (p.baseDmg + (this.round * p.roundMult)) * ocMult;
 
             // [Task 3.2] 视觉：全屏微闪 - 改为 EventBus 事件，由 ui_system.js 监听
             eventBus.emit(EVENT_TYPES.UI_FLASH_EFFECT, { color: p.flashColor, duration: 200 });
@@ -2178,7 +2242,7 @@ export const combat_system = {
 
         else if (method === 'skill_thunder_call') {
             // 雷神降临：对所有敢人各落一道天雷 + 感电
-            const dmg = p.baseDmg + (this.round * p.roundMult);
+            const dmg = (p.baseDmg + (this.round * p.roundMult)) * ocMult;
             eventBus.emit(EVENT_TYPES.UI_FLASH_EFFECT, { color: p.flashColor, duration: 200 });
             this.ui_triggerScreenShake(200);
             for (let i = this.enemies.length - 1; i >= 0; i--) {
@@ -2249,7 +2313,7 @@ export const combat_system = {
 
         else if (method === 'skill_blade_rain') {
             // 剑刃雨：召唤多道飞剑斩击随机敢人
-            const swordDmg = Math.round(this.round * p.roundMult);
+            const swordDmg = Math.round(this.round * p.roundMult * ocMult);
             const activeEnemies = this.enemies.filter(e => e.active);
             if (activeEnemies.length === 0) {
                 this.skillPoints += skill.cost;
@@ -2301,7 +2365,7 @@ export const combat_system = {
 
         // ==================== [技能来源扩展] 新增技能（基础/词条/遗物/商店）统一分发 ====================
         else if (typeof this.combat_activateSkillExtended === 'function') {
-            this.combat_activateSkillExtended(skill, p, method);
+            this.combat_activateSkillExtended(skill, p, method, ctx);
         }
     },
 
@@ -2664,7 +2728,9 @@ export const combat_system = {
      * @param {object} p     - skill.params 快捷引用
      * @param {string} method - skill.methodId
      */
-    combat_activateSkillExtended(skill, p, method) {
+    combat_activateSkillExtended(skill, p, method, ctx = null) {
+        // [v15.4] 超频倍率：管线段① 自动消耗 1 枚超频（T1+），伤害型输出乘 ocMult
+        const ocMult = Number(ctx?.ocMult) > 0 ? Number(ctx.ocMult) : 1;
         const refund = (msg) => {
             this.skillPoints += skill.cost;
             this.ui.updateSkillPoints(this.skillPoints);
@@ -2673,7 +2739,7 @@ export const combat_system = {
         };
         const activeEnemies = () => this.enemies.filter(e => e.active);
         const dealTo = (e, dmg, color) => {
-            const r = e.takeDamage(dmg);
+            const r = e.takeDamage(dmg * ocMult);
             const hp = r.hpDamage ?? r.actualDamage ?? 0;
             this.combat_recordDamage(hp, 'skill', 'main', this._currentDamageShotId);
             if (hp > 0) this.spawn_createFloatingText(e.pos.x, e.pos.y, `-${Math.ceil(hp)}`, color || '#fff');
@@ -6281,6 +6347,11 @@ export const combat_system = {
         const wardBarrierBefore = enemy.wardBarrier || 0;
         const damageResult = enemy.takeDamage(dmg, projectile);
 
+        // [v15.4 · 03 §A.8] 弹射洞灌注：命中时解成元素状态 + `infusion_<element>` 反应 id
+        if (projectile && projectile.infusion && typeof this.combat_applyProjectileInfusion === 'function') {
+            try { this.combat_applyProjectileInfusion(enemy, projectile); } catch (_) { /* 灌注失败不影响主伤 */ }
+        }
+
         // [词条 Hook] 元素聚变（elemental_fusion）
         // 在实际造成伤害后，检查三元素状态，触发聚变爆炸
         if (typeof this.combat_runeword_elementalFusion_check === 'function') {
@@ -7325,6 +7396,15 @@ export const combat_system = {
 
         applyFiringModifiers(this, finalRecipe, this.ammoQueue, isRoundOpeningShot);
 
+        // [v15.4 · 05 §A.5] 出膛快照（唯一采样时刻）：
+        //   ① 先按当前 `skillCatalystMult` 冻结五层快照（爆发窗内前 2 发都吃得到加成）
+        //   ② 再消耗 1 次共鸣爆发窗口（窗口用尽后才更新 `skillCatalystMult`，第 3 发回落）
+        //   ③ 写入配方 `cbl`，由 `Projectile.buildCblSnapshot` 副本继承（连射/散射整组同值）
+        // 直接调用模块方法（部分测试宿主只挂了部分方法，不能依赖 `this.` 上的方法表）
+        const muzzleCbl = combat_system.combat_buildMuzzleCblSnapshot.call(this);
+        consumeBurstOnMuzzle(this);
+        finalRecipe.cbl = muzzleCbl;
+
         // --- [Task 3.2] 触发UI动画 - 改为 EventBus 事件，由 hud.js 监听 ---
         eventBus.emit(EVENT_TYPES.UI_AMMO_FIRED, {});
         this.ui_renderRecipeHUD();
@@ -8285,6 +8365,13 @@ export const combat_system = {
         this.runeChargeCurrentLevel = 1;
         this.combat_skillCharge_syncLegacyState();
         this.combat_skillCharge_initUI();
+        // [v15.4 · 05 §A.7] 玩家回合开始（每个战斗回合恰一次）：
+        // 写 pin 快照 → 排空 τ → 02 回合态（银行兑换 / gainedThisRound 清零）
+        if (preservePersistent && typeof this.combat_beginRound === 'function'
+            && this._combatBeginRoundMarker !== this.round) {
+            this._combatBeginRoundMarker = this.round;
+            this.combat_beginRound();
+        }
     },
 
     /**
@@ -8310,7 +8397,9 @@ export const combat_system = {
      * @param {number} hitY - 击中Y坐标
      * @param {boolean} isKill - 是否为击杀
      */
-    combat_skillCharge_onHit(hitX, hitY, isKill = false) {
+    combat_skillCharge_onHit(hitX, hitY, isKill = false, damageMetaOrSource = null) {
+        // [v15.4 · 05 §A.5 I1] 技能来源伤害零充能（含管线内的同步击杀事件）
+        if (this._skillOriginDamageActive === true || isSkillOriginDamage(damageMetaOrSource)) return 0;
         const gameplay = CONFIG.gameplay || {};
         const baseCharge = isKill
             ? (gameplay.skillChargeKillGain ?? 0.10)
@@ -8355,7 +8444,9 @@ export const combat_system = {
         this.combat_skillCharge_add(gain);
     },
 
-    combat_skillCharge_onBreak() {
+    combat_skillCharge_onBreak(damageMetaOrSource = null) {
+        // [v15.4 · 05 §A.5 I1] 技能来源伤害零充能
+        if (this._skillOriginDamageActive === true || isSkillOriginDamage(damageMetaOrSource)) return 0;
         const gain = CONFIG.gameplay?.skillChargeReactionGain ?? 0.35;
         this.combat_skillCharge_add(gain);
     },
@@ -8916,6 +9007,490 @@ export const combat_system = {
             this.spawn_createFloatingText(x, y - 26, '☠️ 溶解!', '#84cc16');
         }
     },
+
+    // ════════════════════════════════════════════════════════════════════════
+    // [v15.4 · 05 §A.5/§A.7] CBL 五层 / 晶石弹幕 / 技能联动 —— 唯一入口
+    // ════════════════════════════════════════════════════════════════════════
+
+    /** 当前战斗深度 d（= 回合）。 */
+    combat_getDepth() {
+        const d = Number(this.round ?? this.currentRound ?? this.stageRound);
+        return Math.max(1, Math.floor(Number.isFinite(d) && d > 0 ? d : 1));
+    },
+
+    /** 构筑档 τ（0–3）。跨回合持久化在 `cblBuildTier`。 */
+    combat_getTau() {
+        const t = Math.floor(Number(this.cblBuildTier) || 0);
+        return Math.max(0, Math.min(3, Number.isFinite(t) ? t : 0));
+    },
+
+    /** `crystalResonance`（od 层上游）：整数、0–12。 */
+    combat_getCrystalResonance() {
+        const cfg = CONFIG.balance?.livingEnemies?.resonance || {};
+        const cap = Math.max(0, Math.floor(Number(cfg.perTurnCap) || 12));
+        const raw = Math.floor(Number(this.crystalResonance) || 0);
+        return Math.max(0, Math.min(cap, Number.isFinite(raw) ? raw : 0));
+    },
+
+    /** 层键归一：UI/旧字段别名只在此解析（`pinboard`→`pin`、`skillCatalyst`→`cat`）。 */
+    combat_normalizeLayerKey(key) {
+        const alias = {
+            pinboard: 'pin', pinboardCombo: 'pin', combo: 'pin',
+            skillCatalyst: 'cat', catalyst: 'cat',
+            reaction: 'rxn', escalation: 'rxn',
+            overload: 'od', crystalOverload: 'od',
+            exposure: 'vuln', vulnerable: 'vuln',
+        };
+        const k = typeof key === 'string' ? key : '';
+        return alias[k] || k;
+    },
+
+    /**
+     * 某层上游值 `U_k`（采样时刻 = 调用时；出膛快照另见 `combat_buildMuzzleCblSnapshot`）。
+     *  `pin` → `pinboardResonanceSnapshot`（研磨提交的 `pinboardComboMult`）
+     *  `cat` → `skillCatalystMult`（02 生产端，已按阶位/Upc 钳）
+     *  `rxn` → `1 + 0.5·enemy._rxnEscalation`（命中时，逐敌人）
+     *  `od`  → `1 + 0.35·crystalResonance`
+     */
+    combat_getLayerUpstream(key, opts = {}) {
+        const k = this.combat_normalizeLayerKey(key);
+        if (k === 'pin') {
+            const v = Number(this.pinboardResonanceSnapshot);
+            return Number.isFinite(v) && v > 0 ? Math.min(4, v) : 1;
+        }
+        if (k === 'cat') {
+            const v = Number(this.skillCatalystMult);
+            return Number.isFinite(v) && v > 0 ? v : 1;
+        }
+        if (k === 'rxn') {
+            const enemy = opts.enemy || null;
+            const steps = Math.max(0, Math.floor(Number(enemy?._rxnEscalation)
+                ?? (Array.isArray(enemy?._rxnIds) ? enemy._rxnIds.length : 0)) || 0);
+            const perStep = Number(CONFIG.balance?.v154Compound?.layers?.rxn?.perStep) || 0.5;
+            return 1 + perStep * steps;
+        }
+        if (k === 'od') {
+            const per = Number(CONFIG.balance?.v154Compound?.layers?.od?.perResonance) || 0.35;
+            return 1 + per * this.combat_getCrystalResonance();
+        }
+        return 1;
+    },
+
+    /**
+     * 五层唯一查询：`M_k = min(max(1,U_k), cap_k(d), Upc_k(d))`（`vuln` 走独立地板分支）。
+     * @param {'pin'|'cat'|'rxn'|'vuln'|'od'} key
+     * @param {object} [opts] - { depth, enemy, exposed, matchedAttrs, upstream }
+     */
+    combat_getEffectiveLayerMult(key, opts = {}) {
+        const k = this.combat_normalizeLayerKey(key);
+        const depth = Number.isFinite(Number(opts.depth)) ? Math.max(1, Number(opts.depth)) : this.combat_getDepth();
+        if (k === 'vuln') {
+            return calcCompoundVulnMult(depth, opts.exposed === true, Number(opts.matchedAttrs) || 0);
+        }
+        const upstream = opts.upstream != null ? opts.upstream : this.combat_getLayerUpstream(k, opts);
+        return calcCompoundLayerMult(k, depth, upstream);
+    },
+
+    /** UI/调试：一次给出五层倍率与乘积（不改变任何状态）。 */
+    combat_getCompoundBreakdown(enemy = null, opts = {}) {
+        const depth = Number.isFinite(Number(opts.depth)) ? Math.max(1, Number(opts.depth)) : this.combat_getDepth();
+        const tau = this.combat_getTau();
+        const layers = {
+            pin: this.combat_getEffectiveLayerMult('pin', { depth }),
+            cat: this.combat_getEffectiveLayerMult('cat', { depth }),
+            rxn: this.combat_getEffectiveLayerMult('rxn', { depth, enemy }),
+            od: this.combat_getEffectiveLayerMult('od', { depth }),
+            vuln: this.combat_getEffectiveLayerMult('vuln', {
+                depth,
+                exposed: opts.exposed === true || enemy?._bossVulnerabilityExposedTurns > 0 || enemy?.crystalFractureTurns > 0,
+                matchedAttrs: Number(opts.matchedAttrs) || 0,
+            }),
+        };
+        const product = layers.pin * layers.cat * layers.rxn * layers.od * layers.vuln;
+        return {
+            depth,
+            tau,
+            layers,
+            product: Number.isFinite(product) && product > 0 ? product : 1,
+            hp: calcCompoundRoundEnemyHp(depth, tau),
+            hpScale: calcCompoundHpScale(depth, tau),
+            caps: {
+                pin: calcCompoundEffectiveCap('pin', depth),
+                cat: calcCompoundEffectiveCap('cat', depth),
+                rxn: calcCompoundEffectiveCap('rxn', depth),
+                od: calcCompoundEffectiveCap('od', depth),
+            },
+            upc: {
+                pin: calcCompoundUpc('pin', depth),
+                cat: calcCompoundUpc('cat', depth),
+            },
+            ramp: calcCompoundDepthRamp(depth),
+        };
+    },
+
+    /** 出膛快照（唯一采样时刻）：`{ pin, cat, od, depth }`，由 `Projectile` 继承到整组连射/散射。 */
+    combat_buildMuzzleCblSnapshot() {
+        // 自包含实现（不依赖 `this.combat_*` 方法）：部分测试宿主只挂了少数方法，
+        // 采样逻辑与 `combat_getLayerUpstream` / `combat_getDepth` 逐字一致。
+        const pinRaw = Number(this.pinboardResonanceSnapshot);
+        const pin = Number.isFinite(pinRaw) && pinRaw > 0 ? Math.min(4, pinRaw) : 1;
+        const catRaw = Number(this.skillCatalystMult);
+        const cat = Number.isFinite(catRaw) && catRaw > 0 ? catRaw : 1;
+        const resCfg = CONFIG.balance?.livingEnemies?.resonance || {};
+        const resCap = Math.max(0, Math.floor(Number(resCfg.perTurnCap) || 12));
+        const resPer = Number(CONFIG.balance?.v154Compound?.layers?.od?.perResonance) || 0.35;
+        const resRaw = Math.floor(Number(this.crystalResonance) || 0);
+        const od = 1 + resPer * Math.max(0, Math.min(resCap, Number.isFinite(resRaw) ? resRaw : 0));
+        const dRaw = Number(this.round ?? this.currentRound ?? this.stageRound);
+        const depth = Math.max(1, Math.floor(Number.isFinite(dRaw) && dRaw > 0 ? dRaw : 1));
+        return { pin, cat, od, depth };
+    },
+
+    /** 段③ 预算口径：`chamberDamage = estimateRecipeExpectedShotDamage(ammoQueue[0])`（CBL 之前）。 */
+    combat_getChamberDamage(recipe = null) {
+        try {
+            if (recipe) return Math.max(1, Math.min(1e7, estimateRecipeExpectedShotDamage(recipe)));
+            return estimateChamberDamage(this);
+        } catch (_) {
+            return 1;
+        }
+    },
+
+    /** 超频入账（唯一入口；≤capByTier、每回合 ≤2、银行 ≤2.0 由 02 侧硬钳）。 */
+    combat_skillOverclock_add(n = 1, source = 'combat') {
+        return addOverclock(this, n, source);
+    },
+
+    /** 敌方回合开始：清催化层 / 关爆发 / 反射窗仍在（回合结束才失效）。 */
+    combat_skillSynergy_onEnemyTurnStart() {
+        this._crystalResonanceGainThisTurn = 0;
+        this._crystalPinBankUsedThisTurn = false;
+        this._crystalParryThisTurn = 0;
+        return onEnemyTurnStart(this);
+    },
+
+    /** 敌方回合结束：`parryWindow` 失效 + 晶片清场。 */
+    combat_skillSynergy_onEnemyTurnEnd() {
+        const res = onEnemyTurnEnd(this);
+        if (Array.isArray(this.crystalShards)) this.crystalShards.length = 0;
+        return res;
+    },
+
+    /** 玩家回合开始（由 `combat_beginRound` 调用）：τ 推进 + 02 回合态重置。 */
+    combat_beginRound() {
+        const depth = this.combat_getDepth();
+        // ① pin 层快照：研磨提交的 `pinboardComboMult`（写一次，下次研磨前保留）
+        const combo = Number(this.pinboardComboMult);
+        this.pinboardResonanceSnapshot = Number.isFinite(combo) && combo > 1 ? Math.min(4, combo) : 1;
+        // ② 构筑档 τ：五层填充率几何均值 → 每波最多 1 档
+        const U = {
+            pin: this.combat_getLayerUpstream('pin'),
+            cat: this.combat_getLayerUpstream('cat'),
+            rxn: 1,
+            od: this.combat_getLayerUpstream('od'),
+        };
+        const fill = calcCompoundFill(U, null, depth);
+        this.cblBuildTier = calcCompoundTau(fill, this.cblBuildTier);
+        this.cblBuildFill = fill;
+        // ③ 晶能超载：出膛/清场计数归零（晶片伤害不受 od 影响，仅记录）
+        this._crystalResonanceGainThisTurn = 0;
+        this._crystalPinBankUsedThisTurn = false;
+        this._crystalParryThisTurn = 0;
+        this.crystalSilt = 0;
+        // ④ 02 技能联动：清 `gainedThisRound`、银行兑换（1.0 → 1 枚超频）
+        onSkillRoundStart(this);
+        return { depth, tau: this.cblBuildTier, fill, snapshot: this.pinboardResonanceSnapshot };
+    },
+
+    // ────────────────────────────────────────────────────────────────────────
+    // 晶石弹幕（telegraph → flight → 结算/反射）
+    // ────────────────────────────────────────────────────────────────────────
+
+    combat_getEnemyShotsCfg() {
+        return (CONFIG.balance?.livingEnemies?.shots) || {};
+    },
+
+    combat_getCrystalInterceptCfg() {
+        return (CONFIG.balance?.v154Compound?.intercept) || {};
+    },
+
+    combat_getCrystalFieldMetrics() {
+        const m = (typeof this.getCombatPlayfieldMetrics === 'function') ? this.getCombatPlayfieldMetrics() : null;
+        const cannonX = Number(m?.cannonX);
+        const defeatY = Number(m?.defeatLineY ?? this.defeatLineY);
+        return {
+            cannonX: Number.isFinite(cannonX) ? cannonX : (Number(this.width) || 390) / 2,
+            defeatLineY: Number.isFinite(defeatY) ? defeatY : (Number(this.height) || 844) * 0.8,
+            width: Number(this.width) || 390,
+            height: Number(this.height) || 844,
+        };
+    },
+
+    /**
+     * 每帧推进晶石弹。挂在 `combat_updatePotionRuntime` 上（战斗渲染循环每帧调用）。
+     * 终止性：寿命 600 帧硬上限 + 越过防线即结算（M9）。
+     */
+    combat_updateEnemyProjectiles(timeScale = 1, ctx = null) {
+        const livingCfg = CONFIG.balance?.livingEnemies || {};
+        if (livingCfg.enabled === false) {
+            if (Array.isArray(this.enemyProjectiles)) this.enemyProjectiles.length = 0;
+            return 0;
+        }
+        const list = Array.isArray(this.enemyProjectiles) ? this.enemyProjectiles : null;
+        if (!list || list.length === 0) return 0;
+        const cfg = this.combat_getEnemyShotsCfg();
+        const lifeFrames = Math.max(60, Math.floor(Number(cfg.lifeFrames) || 600));
+        const parryZone = Math.max(0, Number(cfg.parryZonePx) || 120);
+        const metrics = this.combat_getCrystalFieldMetrics();
+        const step = Math.max(0.001, Number(timeScale) || 1);
+        let advanced = 0;
+
+        for (const shot of list) {
+            if (!shot || shot.state === 'dead' || shot.state === 'settled' || shot.state === 'reflected') continue;
+            if (shot.state === 'telegraph') {
+                shot.telegraphFrames = Math.max(0, Math.floor(Number(shot.telegraphFrames) || 0) - step);
+                if (shot.telegraphFrames <= 0) {
+                    shot.state = 'flight';
+                    shot.age = 0;
+                    shot.filled = 1;
+                }
+                continue;
+            }
+            if (shot.state !== 'flight') continue;
+
+            shot.age = (Number(shot.age) || 0) + step;
+            shot.x = (Number(shot.x) || 0) + (Number(shot.vx) || 0) * step;
+            shot.y = (Number(shot.y) || 0) + (Number(shot.vy) || 0) * step;
+            advanced += 1;
+
+            // ① 玩家弹体拦截（真实碰撞函数；12 帧同弹去重由调用方记账）
+            if (this.combat_tryBulletInterceptCrystalShot(shot)) continue;
+            // ② 激光束拦截（每束每帧最多 1 发）
+            if (this.combat_tryBeamInterceptCrystalShot(shot)) continue;
+            // ③ 自动格挡区（距炮台 ≤120px）
+            if (shot.state === 'flight' && parryZone > 0) {
+                const dx = (Number(shot.x) || 0) - metrics.cannonX;
+                const dy = (Number(shot.y) || 0) - metrics.defeatLineY;
+                if ((dx * dx + dy * dy) <= parryZone * parryZone) {
+                    const parry = handleCrystalParry(this, shot);
+                    if (parry?.reflected) {
+                        this.combat_playCrystalParryFeedback(shot, parry);
+                        return advanced;
+                    }
+                }
+            }
+            // ④ 越过防线 / 寿命 / 出界 → 结算
+            const outOfBounds = shot.y < -40 || shot.y > metrics.height + 40
+                || shot.x < -40 || shot.x > metrics.width + 40;
+            if (shot.y >= metrics.defeatLineY) {
+                this.combat_resolveCrystalShotBreach(shot);
+            } else if (shot.age >= lifeFrames || outOfBounds) {
+                shot.state = 'dead';
+            }
+        }
+
+        // 清理 dead/reflected（reflected 的实体已由反射入口转成晶片）
+        this.enemyProjectiles = list.filter(s => s && s.state !== 'dead');
+        return advanced;
+    },
+
+    /** 玩家弹 × 晶弹：命中 → 击落 + 扣一发（唯一消耗点）。 */
+    combat_tryBulletInterceptCrystalShot(shot) {
+        const projectiles = Array.isArray(this.projectiles) ? this.projectiles : null;
+        if (!projectiles || projectiles.length === 0) return false;
+        const opts = { crystalRadiusPx: Number(this.combat_getEnemyShotsCfg().crystalRadiusPx) || 9 };
+        for (const projectile of projectiles) {
+            if (!projectile || projectile.active === false || projectile._spentOnIntercept === true) continue;
+            if (projectile.isEnemyShot?.() === true) continue;
+            if (!this.collideProjectileVsCrystalShot(projectile, shot, opts)) continue;
+            projectile._spentOnIntercept = true;
+            projectile.active = false;
+            this.combat_crystalShot_reflect(shot, { source: 'bullet', projectile });
+            return true;
+        }
+        return false;
+    },
+
+    /** 激光 × 晶弹：每束每帧最多处理 1 发。 */
+    combat_tryBeamInterceptCrystalShot(shot) {
+        const beams = Array.isArray(this.activeBeams) ? this.activeBeams
+            : (Array.isArray(this.laserBeams) ? this.laserBeams : null);
+        if (!beams || beams.length === 0) return false;
+        const opts = { crystalRadiusPx: Number(this.combat_getEnemyShotsCfg().crystalRadiusPx) || 9 };
+        for (const beam of beams) {
+            if (!beam || beam.active === false) continue;
+            if (!this.collideBeamVsCrystalShot(beam, shot, opts)) continue;
+            this.combat_crystalShot_reflect(shot, { source: 'beam' });
+            return true;
+        }
+        return false;
+    },
+
+    /** 越过防线：优先扣屏障，无屏障则沉积为晶尘淤泥（下回合子弹 ×(1−0.12·层)）。 */
+    combat_resolveCrystalShotBreach(shot) {
+        if (!shot || shot.state === 'dead') return null;
+        const dmg = Math.max(1, Math.floor(Number(shot.damage) || 1));
+        shot.state = 'dead';
+        const shield = Number(this.playerShield) || 0;
+        if (shield > 0) {
+            this.playerShield = Math.max(0, shield - dmg);
+            if (!this.suppressCombatEffects && typeof this.spawn_createFloatingText === 'function') {
+                this.spawn_createFloatingText(shot.x || this.width / 2, (this.defeatLineY || this.height * 0.8) - 12, `屏障 -${dmg} (${this.playerShield})`, '#93c5fd', 13);
+            }
+            this.combat_skillCharge_onBreak?.();
+            return { blocked: true, shield: this.playerShield };
+        }
+        const silt = CONFIG.balance?.livingEnemies?.silt || {};
+        const maxStacks = Math.max(0, Math.floor(Number(silt.max) || 3));
+        this.crystalSilt = Math.min(maxStacks, Math.max(0, Math.floor(Number(this.crystalSilt) || 0) + 1));
+        if (typeof this.ui_triggerScreenShake === 'function') this.ui_triggerScreenShake(120);
+        this.combat_addCrystalResonance(0, 'breach');
+        return { blocked: false, silt: this.crystalSilt };
+    },
+
+    /** 自动格挡的表现层（0.4× 慢放 + 火花）；逻辑与记账全部在 02 的 `handleCrystalParry`。 */
+    combat_playCrystalParryFeedback(shot, parry) {
+        const cfg = this.combat_getEnemyShotsCfg();
+        const scale = Math.max(0.1, Math.min(1, Number(cfg.parrySlowScale) || 0.4));
+        const budget = Math.max(0, Number(cfg.parrySlowBudgetMs) || 2000);
+        const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+        const last = Number(this._lastCrystalParryAt) || 0;
+        this.crystalParryFrames = Math.max(8, Math.floor(14 / scale));
+        if (!(last > 0) || now - last >= budget) {
+            this._lastCrystalParryAt = now;
+            if (typeof this.combat_triggerBigDamageSlowMo === 'function' && !this.suppressCombatEffects) {
+                try { this.combat_triggerBigDamageSlowMo(0, 'parry', '◆ 晶弹格挡', { force: true }); } catch (_) { /* 表现层失败不影响结算 */ }
+            } else {
+                this.slowMotionTimer = Math.max(this.slowMotionTimer || 0, 8);
+                this.timeScale = Math.min(this.timeScale || 1, scale);
+            }
+        }
+        if (!this.suppressCombatEffects && typeof this.spawn_createParticle === 'function') {
+            for (let i = 0; i < 6; i++) this.spawn_createParticle(shot.x, shot.y, shot.color || '#e879f9', 'spark');
+        }
+        if (typeof this.ui_triggerScreenShake === 'function') this.ui_triggerScreenShake(90);
+        return parry;
+    },
+
+    /**
+     * 唯一反射入口（05 §A.6）：skill `ratio:3` ≤2 次/回合 0 弹药、只记共鸣；
+     * bullet 击落 +1.2；格挡三路同入口。晶片本体伤害与 `ratio` 无关（03 §A.4）。
+     */
+    combat_crystalShot_reflect(shot, opts = {}) {
+        if (!shot || shot.state === 'dead' || shot._reflected === true) return { ok: false, reason: 'invalid' };
+        const source = opts.source === 'bullet' ? 'bullet' : (opts.source === 'skill' ? 'skill' : 'parry');
+        const vc = this.combat_getCrystalInterceptCfg();
+        const sc = CONFIG.skillSynergy?.crystal || {};
+        let ratio = 1;
+        if (source === 'skill') ratio = Number(vc.skillRatio ?? sc.reflectResonanceRatio) || 3;
+        else if (source === 'bullet') ratio = Number(vc.ammoRatio) || 1.2;
+
+        shot._reflected = true;
+        shot.state = 'reflected';
+        shot.filled = 0;
+
+        // 晶片（X 段 = 0.15·HP_c，P 段 = 0.5·平均命中）—— `ratio` 不参与
+        const shards = this.combat_spawnCrystalShards(shot, source);
+        const resonance = this.combat_addCrystalResonance(ratio, source);
+        this.crystalResonanceShots = Math.max(0, Math.floor(Number(this.crystalResonanceShots) || 0) + 1);
+        return { ok: true, source, ratio, shards, resonance };
+    },
+
+    /** 晶片生成：≤8 片在飞；X 段豁免（percentHp），P 段同 bullet。 */
+    combat_spawnCrystalShards(shot, source = 'parry') {
+        const cfg = this.combat_getEnemyShotsCfg();
+        const vc = this.combat_getCrystalInterceptCfg();
+        const maxShards = Math.max(0, Math.floor(Number(cfg.maxShards) || 8));
+        if (!Array.isArray(this.crystalShards)) this.crystalShards = [];
+        if (maxShards === 0) return 0;
+        const live = this.crystalShards.filter(s => s && s.active !== false).length;
+        const remaining = Math.max(0, maxShards - live);
+        if (remaining === 0) return 0;
+        const count = Math.min(remaining, source === 'bullet' ? 1 : Math.max(1, Math.floor(Number(shot.splitOnParry) || 0) || 1));
+        const depth = this.combat_getDepth();
+        const tau = this.combat_getTau();
+        const hp = calcCompoundRoundEnemyHp(depth, tau);
+        const xDamage = Math.max(1, Math.floor(Number(vc.shardXCoeff ?? 0.15) * hp));
+        const avgHit = Math.max(1, Math.floor(Number(vc.shardPCoeff ?? 0.5) * (Number(shot.damage) || 1) * (1 + 0.35 * this.combat_getCrystalResonance())));
+        for (let i = 0; i < count; i++) {
+            this.crystalShards.push({
+                x: Number(shot.x) || 0,
+                y: Number(shot.y) || 0,
+                vx: (Number(shot.vx) || 0) * 0.5,
+                vy: -(Math.abs(Number(shot.vy) || 2) * 0.5),
+                radius: Math.max(3, (Number(shot.radius) || 9) * 0.45),
+                xDamage,
+                pDamage: avgHit,
+                active: true,
+                source,
+                age: 0,
+                lifeFrames: 90,
+                _noReflect: true,
+            });
+        }
+        return count;
+    },
+
+    /**
+     * 唯一共鸣写入口（05 §BLOCKER 6）：
+     * 只有「当回合真实的晶石事件」才能写入；同时排空 `pinballCrystalBank`（≤2，每回合 1 次）。
+     */
+    combat_addCrystalResonance(amount = 0, source = 'crystal') {
+        const livingCfg = CONFIG.balance?.livingEnemies || {};
+        const cfg = livingCfg.resonance || {};
+        if (livingCfg.enabled === false) return { value: this.combat_getCrystalResonance(), gain: 0, reason: 'disabled' };
+        const depth = this.combat_getDepth();
+        const gate = Math.max(0, Number(cfg.gateDepth) || 5);
+        if (depth < gate) return { value: this.combat_getCrystalResonance(), gain: 0, reason: 'gate' };
+
+        const perTurnCap = Math.max(0, Number(cfg.perTurnCap) || 12);
+        const turnGained = Math.max(0, Number(this._crystalResonanceGainThisTurn) || 0);
+        let budget = Math.max(0, perTurnCap - turnGained);
+
+        let gain = Math.max(0, Number(amount) || 0);
+        // pin 银行兑换：每回合最多 1 次、≤ pinBankCap，且必须有当回合晶石事件
+        const bankCap = Math.max(0, Number(cfg.pinBankCap ?? this.combat_getCrystalInterceptCfg().pinBank) ?? 2);
+        const bank = Math.max(0, Math.floor(Number(this.pinballCrystalBank) || 0));
+        if (this._crystalPinBankUsedThisTurn !== true && bank > 0 && bankCap > 0) {
+            const drained = Math.min(bank, bankCap);
+            this.pinballCrystalBank = Math.max(0, bank - drained);
+            this.crystalResonancePinBank = drained;
+            this._crystalPinBankUsedThisTurn = true;
+            gain += drained;
+        }
+        gain = Math.min(gain, budget);
+        if (!(gain > 0)) return { value: this.combat_getCrystalResonance(), gain: 0, reason: 'no_gain' };
+
+        const before = this.combat_getCrystalResonance();
+        this.crystalResonance = Math.max(0, Math.min(perTurnCap, Math.round(before + gain)));
+        this._crystalResonanceGainThisTurn = turnGained + gain;
+        try { eventBus.emit('crystal:resonance', { value: this.crystalResonance, source, gain }); } catch (_) { /* noop */ }
+        return { value: this.crystalResonance, gain, before, source };
+    },
+
+    /**
+     * 弹射洞灌注（F2）：命中时把 `projectile.infusion` 解开成元素状态 + 反应 id。
+     * 只作用于 `bullet` 语义；同一发只解一次。
+     */
+    combat_applyProjectileInfusion(enemy, projectile, opts = {}) {
+        const infusion = projectile?.infusion || opts.infusion || null;
+        if (!enemy || !infusion || projectile?._infusionApplied === true) return null;
+        const element = String(infusion.element || infusion.type || '').toLowerCase();
+        if (!element) return null;
+        projectile._infusionApplied = true;
+        const level = Math.max(1, Math.min(3, Math.floor(Number(infusion.level) || 1)));
+        if (element === 'pyro' || element === 'fire') {
+            enemy.applyTemp?.(CONFIG.balance.pyroAmount * level || level * 5);
+        } else if (element === 'cryo' || element === 'ice') {
+            enemy.applyTemp?.(-(CONFIG.balance.cryoAmount * level || level * 3));
+        } else if (element === 'venom' || element === 'poison') {
+            enemy.applyVenom?.(level);
+        }
+        if (typeof enemy.recordCblReaction === 'function') {
+            enemy.recordCblReaction(`infusion_${element}`);
+        }
+        return { element, level };
+    },
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -8924,3 +9499,32 @@ export const combat_system = {
 // 可以直接调用 this.combat_recordDamage / this.combat_tryMoveEnemy 等方法。
 // ─────────────────────────────────────────────────────────────────────────────
 Object.assign(combat_system, DamageCalc, CollisionSystem);
+
+// ─────────────────────────────────────────────────────────────────────────────
+// [v15.4 · 05 C.4 N9] 数值安全阀：`roundDamage` 超 1e15 停累加并打 `cblOverflow`
+// ─────────────────────────────────────────────────────────────────────────────
+const _v154RecordDamageBase = DamageCalc.combat_recordDamage;
+const V154_ROUND_DAMAGE_CEIL = 1e15;
+combat_system.combat_recordDamage = function combat_recordDamage(amount, attrType = 'damage', sourceType = 'main', shotId = null) {
+    const amt = Number(amount);
+    if (!Number.isFinite(amt) || amt <= 0) return;
+    const current = Number(this.roundDamage);
+    const base = Number.isFinite(current) && current > 0 ? current : 0;
+    if (base >= V154_ROUND_DAMAGE_CEIL) {
+        if (this.cblOverflow !== true) {
+            this.cblOverflow = true;
+            this.cblOverflowRound = this.round;
+            try { eventBus.emit('cbl:overflow', { round: this.round, roundDamage: base }); } catch (_) { /* noop */ }
+        }
+        return;
+    }
+    if (base + amt > V154_ROUND_DAMAGE_CEIL) {
+        const clamped = Math.max(0, V154_ROUND_DAMAGE_CEIL - base);
+        this.cblOverflow = true;
+        this.cblOverflowRound = this.round;
+        try { eventBus.emit('cbl:overflow', { round: this.round, roundDamage: base + clamped }); } catch (_) { /* noop */ }
+        if (clamped > 0) _v154RecordDamageBase.call(this, clamped, attrType, sourceType, shotId);
+        return;
+    }
+    _v154RecordDamageBase.call(this, amt, attrType, sourceType, shotId);
+};

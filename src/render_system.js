@@ -41,6 +41,8 @@ import {
     getAttributeIconSrcByKey,
 } from './bitmap_icons.js';
 import { getAmmoReadabilityProfile } from './utils/ammo_readability.js';
+import { getCombatPlayfieldMetrics } from './utils/emitter_geometry.js';
+import { calcPinballComboChipRect, pinballBoardHasMechanisms, pinballComboChipLabel } from './pinball_mechanisms.js';
 import { pxDrawBackground, pxDrawCombatWalls, pxDrawDefeatLine } from './pixel/world_render.js';
 import { drawPixelText } from './pixel/pixel_font.js';
 import { ammoRamp, pxDrawLauncher } from './pixel/launcher_render.js';
@@ -198,6 +200,8 @@ export const render_system = {
      * @perf-impact: Combat defeat line uses one static bitmap strip plus fixed-count line/text draws; high/medium keep small gated glow and low uses flat strokes only.
      */
     render_combat_defeatLine(ctx) {
+        // [V15.4 §B.2] 自动格挡区渐变带：只在晶弹临近时 α>0，且压在实体层之下
+        this.render_drawCrystalParryZone?.(ctx);
         if (this.pixelArtMode) {
             pxDrawDefeatLine(this, ctx);
             return;
@@ -334,6 +338,13 @@ export const render_system = {
                 this.ctx.restore();
             });
             this.ctx.restore();
+        }
+
+        // [V15.4] 战斗顶层晶石 VFX（sys_loop 在 phase_combat_update 之后调用本方法：
+        // 活体晶石寄生体 → 玩家侧反射晶片 → 敌方晶弹，逐层压在最上方）
+        if (this.phase === 'combat' || this.phase === 'training') {
+            this.render_drawLivingCrystalEnemies?.(this.ctx);
+            this.render_drawEnemyCrystalProjectiles?.(this.ctx);
         }
     },
 
@@ -2176,8 +2187,805 @@ export const render_system = {
 
         ctx.restore();
         ctx.restore();
+
+        // [V15.4 §B.3] 研磨屏 P0 机构硬件 + 连击芯片（无机构时两者都不画）
+        const mechDrawn = this.render_drawPinballMechanisms?.(ctx, { exitProgress });
+        if (mechDrawn > 0) {
+            this.render_drawGatheringComboChip?.(ctx, { exitProgress });
+        }
+    },
+
+    // ══════════════════════════════════════════════════════════════════════
+    //  [V15.4] 研磨屏 P0 机构 · 连击芯片 · 晶弹 / 格挡区 / 活体晶石敌
+    //  几何一律来自 getCombatPlayfieldMetrics() / calcPinballComboChipRect() /
+    //  机构构件与槽位实体坐标，禁止字面量锚点（铁律 8）。
+    // ══════════════════════════════════════════════════════════════════════
+
+    /** 机构调色板（§B.4：黄铜 / 暗铁 / 激活紫 / 金白；禁用元素色与洋红系）。 */
+    render_getPinballMechPalette() {
+        return V154_MECH_PALETTE;
+    },
+
+    /**
+     * 研磨屏 5 件 P0 机构硬件层：电磁蘑菇帽、弹射板、回旋闸、弹射洞扣留环、落靶 3 板 + 大奖光带。
+     * @returns {number} 实际绘制的机构件数（0 = 盘上无机构，调用方据此不画连击芯片）
+     */
+    render_drawPinballMechanisms(ctx, options = {}) {
+        if (!ctx) return 0;
+        const pegs = Array.isArray(this.pegs) ? this.pegs : [];
+        const slots = Array.isArray(this.specialSlots) ? this.specialSlots : [];
+        const mechPegs = pegs.filter(peg => peg && peg.type === 'mech' && peg.mech);
+        const mechSlots = slots.filter(slot => slot
+            && (slot.type === 'spinner' || slot.type === 'kickout'
+                || slot.type === 'ball_lock' || slot.type === 'jackpot'));
+        if (mechPegs.length === 0 && mechSlots.length === 0) return 0;
+
+        const exit = _v154Clamp01(Number(options.exitProgress) || 0);
+        const alpha = Math.max(0, 1 - exit * 1.7);
+        if (alpha <= 0.02) return 0;
+        const P = V154_MECH_PALETTE;
+        const nowSec = _v154NowSec();
+        const quality = this.perfQualityLevel || 'high';
+        const TAU = Math.PI * 2;
+        let drawn = 0;
+
+        ctx.save();
+        ctx.globalAlpha = alpha;
+
+        // ── 1. 构件硬件（机构钉已在 entities.js 画本体；这里补帽/裙/靶牌/导板质感） ──
+        for (const peg of mechPegs) {
+            const kind = peg.mech.kind;
+            const flash = _v154Clamp01((Number(peg.litTimer) || 0) / 6);
+
+            if (peg.shape === 'barrier' && peg.segment) {
+                const seg = peg.segment;
+                const thick = Math.max(6, Number(peg.thickness) || 8.5);
+                ctx.beginPath();
+                ctx.moveTo(seg.x1, seg.y1);
+                ctx.lineTo(seg.x2, seg.y2);
+                ctx.lineCap = 'round';
+                ctx.strokeStyle = P.darkIron;
+                ctx.lineWidth = thick + 3.2;
+                ctx.stroke();
+                ctx.strokeStyle = P.brass;
+                ctx.lineWidth = Math.max(1.4, thick - 1.6);
+                ctx.stroke();
+                ctx.beginPath();
+                ctx.moveTo(seg.x1, seg.y1);
+                ctx.lineTo(seg.x2, seg.y2);
+                ctx.strokeStyle = 'rgba(253, 233, 166, 0.55)';
+                ctx.lineWidth = 1.1;
+                ctx.stroke();
+                // 主动面高光：仅在受击闪亮时点亮激活紫（§B.4 语义）
+                const normal = peg.mech.faceNormal;
+                if (flash > 0.02 && normal && Number.isFinite(normal.x)) {
+                    const nx = normal.x * (thick * 0.34);
+                    const ny = normal.y * (thick * 0.34);
+                    ctx.beginPath();
+                    ctx.moveTo(seg.x1 + nx, seg.y1 + ny);
+                    ctx.lineTo(seg.x2 + nx, seg.y2 + ny);
+                    ctx.strokeStyle = _v154Rgba(P.active, 0.25 + flash * 0.7);
+                    ctx.lineWidth = 2.2;
+                    ctx.stroke();
+                }
+                drawn += 1;
+                continue;
+            }
+
+            const cx = Number(peg.pos?.x) || 0;
+            const cy = Number(peg.pos?.y) || 0;
+
+            if (kind === 'bumper') {
+                const r = Math.max(9, Number(peg.radius) || 9);
+                ctx.beginPath();
+                ctx.arc(cx, cy, r + 5.4, 0, TAU);
+                ctx.fillStyle = P.darkIron;
+                ctx.fill();
+                ctx.strokeStyle = P.darkIronEdge;
+                ctx.lineWidth = 1.4;
+                ctx.stroke();
+                const cap = ctx.createRadialGradient(cx - r * 0.34, cy - r * 0.38, 1.2, cx, cy, r + 1.6);
+                cap.addColorStop(0, P.brassHighlight);
+                cap.addColorStop(0.52, P.brass);
+                cap.addColorStop(1, P.brassShadow);
+                ctx.beginPath();
+                ctx.arc(cx, cy, r, 0, TAU);
+                ctx.fillStyle = cap;
+                ctx.fill();
+                ctx.strokeStyle = P.darkIronEdge;
+                ctx.lineWidth = 1.1;
+                ctx.stroke();
+                if (quality !== 'low') {
+                    ctx.beginPath();
+                    ctx.arc(cx, cy, r + 3.4, 0, TAU);
+                    ctx.strokeStyle = _v154Rgba(P.brass, 0.55 + flash * 0.45);
+                    ctx.lineWidth = 1.3;
+                    ctx.stroke();
+                }
+                if (flash > 0.02) {
+                    ctx.beginPath();
+                    ctx.arc(cx, cy, r + 6 + flash * 4, 0, TAU);
+                    ctx.strokeStyle = _v154Rgba(P.active, flash * 0.85);
+                    ctx.lineWidth = 2.4;
+                    ctx.stroke();
+                }
+                drawn += 1;
+                continue;
+            }
+
+            if (kind === 'drop_target') {
+                const down = !!peg.mech.down;
+                const pw = 20;
+                const ph = 12;
+                ctx.save();
+                ctx.translate(cx, cy);
+                ctx.beginPath();
+                ctx.roundRect(-pw / 2, -ph / 2, pw, ph, 3);
+                ctx.fillStyle = down ? P.darkIron : P.brass;
+                ctx.fill();
+                ctx.strokeStyle = P.darkIronEdge;
+                ctx.lineWidth = 1.2;
+                ctx.stroke();
+                // 靶面三道刻线（倒下后转为暗铁凹槽）
+                ctx.strokeStyle = down ? 'rgba(184, 134, 59, 0.42)' : 'rgba(7, 6, 12, 0.62)';
+                ctx.lineWidth = 1;
+                for (let g = -4; g <= 4; g += 4) {
+                    ctx.beginPath();
+                    ctx.moveTo(-pw / 2 + 2.4, g);
+                    ctx.lineTo(pw / 2 - 2.4, g);
+                    ctx.stroke();
+                }
+                if (flash > 0.02) {
+                    ctx.strokeStyle = _v154Rgba(P.active, 0.3 + flash * 0.65);
+                    ctx.lineWidth = 1.8;
+                    ctx.beginPath();
+                    ctx.roundRect(-pw / 2 - 1.2, -ph / 2 - 1.2, pw + 2.4, ph + 2.4, 4);
+                    ctx.stroke();
+                }
+                ctx.restore();
+                drawn += 1;
+                continue;
+            }
+
+            // post / 未列出的种类：黄铜立柱（暗铁底座 + 黄铜柱帽）
+            const pr = Math.max(3.4, Number(peg.radius) || 4);
+            ctx.beginPath();
+            ctx.arc(cx, cy, pr + 2.6, 0, TAU);
+            ctx.fillStyle = P.darkIron;
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(cx, cy, pr + 0.6, 0, TAU);
+            ctx.fillStyle = P.brass;
+            ctx.fill();
+            ctx.strokeStyle = P.darkIronEdge;
+            ctx.lineWidth = 1;
+            ctx.stroke();
+            if (flash > 0.02) {
+                ctx.beginPath();
+                ctx.arc(cx, cy, pr + 4.2, 0, TAU);
+                ctx.strokeStyle = _v154Rgba(P.active, flash * 0.8);
+                ctx.lineWidth = 1.8;
+                ctx.stroke();
+            }
+            drawn += 1;
+        }
+
+        // ── 2. 槽位件（回旋闸转子 / 弹射洞扣留环 / 大奖光带） ──
+        const holdBalls = Array.isArray(this.dropBalls) ? this.dropBalls : [];
+        for (const slot of mechSlots) {
+            const x1 = Number(slot.x) || 0;
+            const y1 = Number(slot.y) || 0;
+            const x2 = Number.isFinite(Number(slot.x2)) ? Number(slot.x2) : x1 + 18;
+            const y2 = Number.isFinite(Number(slot.y2)) ? Number(slot.y2) : y1 + 8;
+            const cx = (x1 + x2) / 2;
+            const cy = (y1 + y2) / 2;
+            const halfW = Math.max(7, Math.abs(x2 - x1) / 2);
+
+            if (slot.type === 'spinner') {
+                const rt = this._pinballRuntime;
+                const entry = rt && Array.isArray(rt.spinners)
+                    ? rt.spinners.find(item => item && item.slot === slot) : null;
+                const omega = Number(entry?.omega) || 0;
+                ctx.save();
+                // 触发线（横跨两立轨的开口）：激活紫虚线
+                ctx.beginPath();
+                ctx.moveTo(x1, y1);
+                ctx.lineTo(x2, y2);
+                ctx.strokeStyle = _v154Rgba(P.active, 0.55 + 0.25 * _v154Pulse(nowSec, 3));
+                ctx.lineWidth = 1.8;
+                ctx.setLineDash([5, 4]);
+                ctx.lineDashOffset = -((nowSec * 26) % 18);
+                ctx.stroke();
+                ctx.setLineDash([]);
+                // 5 叶转子（黄铜桨叶 + 暗铁轴心）
+                const angle = nowSec * 1.5 + omega * 0.22;
+                const bladeHalf = halfW * 0.92;
+                for (let i = 0; i < 5; i++) {
+                    const a = angle + (i * Math.PI) / 5;
+                    const dx = Math.cos(a) * bladeHalf;
+                    const dy = Math.sin(a) * bladeHalf * 0.42;
+                    ctx.beginPath();
+                    ctx.moveTo(cx - dx, cy - dy);
+                    ctx.lineTo(cx + dx, cy + dy);
+                    ctx.strokeStyle = P.brass;
+                    ctx.lineWidth = 2.2;
+                    ctx.stroke();
+                }
+                ctx.beginPath();
+                ctx.arc(cx, cy, 3.1, 0, TAU);
+                ctx.fillStyle = P.darkIron;
+                ctx.fill();
+                ctx.strokeStyle = P.brassHighlight;
+                ctx.lineWidth = 1;
+                ctx.stroke();
+                // 两端轴座
+                for (const endX of [x1, x2]) {
+                    ctx.beginPath();
+                    ctx.arc(endX, (y1 + y2) / 2, 2.6, 0, TAU);
+                    ctx.fillStyle = P.darkIron;
+                    ctx.fill();
+                    ctx.strokeStyle = _v154Rgba(P.brass, 0.9);
+                    ctx.lineWidth = 1;
+                    ctx.stroke();
+                }
+                ctx.restore();
+                drawn += 1;
+                continue;
+            }
+
+            if (slot.type === 'kickout' || slot.type === 'ball_lock') {
+                const held = holdBalls.find(ball => ball && ball._mechHold && ball._mechHold.slot === slot) || null;
+                ctx.save();
+                // 弹射洞碗口（暗铁喉部 + 黄铜唇口）
+                ctx.beginPath();
+                ctx.arc(cx, cy, 12.5, 0, TAU);
+                ctx.fillStyle = P.darkIron;
+                ctx.fill();
+                ctx.strokeStyle = P.brass;
+                ctx.lineWidth = 2.2;
+                ctx.stroke();
+                if (held) {
+                    const hold = held._mechHold;
+                    const progress = _v154Clamp01((Number(hold.t) || 0) / Math.max(1, Number(hold.dwell) || 1));
+                    const ringR = Math.max(11, (Number(held.radius) || 6) + 9);
+                    // 符文环：12 段黄铜刻度随停留缓慢旋转
+                    const spin = nowSec * 1.25;
+                    for (let i = 0; i < 12; i++) {
+                        const a = spin + (i * Math.PI) / 6;
+                        const inner = ringR - 1.4;
+                        const outer = ringR + 2.2;
+                        ctx.beginPath();
+                        ctx.moveTo(cx + Math.cos(a) * inner, cy + Math.sin(a) * inner);
+                        ctx.lineTo(cx + Math.cos(a) * outer, cy + Math.sin(a) * outer);
+                        ctx.strokeStyle = i % 3 === 0 ? P.jackpot : P.brass;
+                        ctx.lineWidth = i % 3 === 0 ? 1.9 : 1.2;
+                        ctx.stroke();
+                    }
+                    // 扣留进度弧（激活紫 → 金白收口）
+                    ctx.beginPath();
+                    ctx.arc(cx, cy, ringR + 5.2, -Math.PI / 2, -Math.PI / 2 + TAU * progress);
+                    ctx.strokeStyle = progress >= 0.98 ? P.jackpot : P.active;
+                    ctx.lineWidth = 2.6;
+                    ctx.stroke();
+                } else {
+                    ctx.beginPath();
+                    ctx.arc(cx, cy, 8.4, 0, TAU);
+                    ctx.strokeStyle = _v154Rgba(P.brass, 0.42);
+                    ctx.lineWidth = 1.2;
+                    ctx.setLineDash([3, 4]);
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+                }
+                ctx.restore();
+                drawn += 1;
+                continue;
+            }
+
+            // jackpot：金白光带 + 2px 倒计时（窗口未开启时压暗为暗铁牌位）
+            const armed = !!slot._pinballArmed || (Number(slot._pinballWindow) || 0) > 0;
+            const rectX = Math.min(x1, x2);
+            const rectY = Math.min(y1, y2);
+            const rectW = Math.max(18, Math.abs(x2 - x1));
+            const rectH = Math.max(7, Math.abs(y2 - y1));
+            ctx.save();
+            ctx.beginPath();
+            ctx.roundRect(rectX, rectY, rectW, rectH, 3);
+            ctx.fillStyle = armed ? P.jackpot : P.darkIron;
+            ctx.globalAlpha = alpha * (armed ? 0.82 + 0.16 * _v154Pulse(nowSec, 2.4) : 0.85);
+            ctx.fill();
+            ctx.globalAlpha = alpha;
+            ctx.strokeStyle = armed ? P.brassHighlight : P.brass;
+            ctx.lineWidth = 1.3;
+            ctx.stroke();
+            if (armed && quality !== 'low') {
+                const glow = ctx.createLinearGradient(rectX, rectY, rectX, rectY + rectH);
+                glow.addColorStop(0, _v154Rgba(P.jackpot, 0.42));
+                glow.addColorStop(1, _v154Rgba(P.jackpot, 0));
+                ctx.fillStyle = glow;
+                ctx.fillRect(rectX + 1, rectY - 6, rectW - 2, 6);
+            }
+            const windowFrames = Number(slot._pinballWindow) || 0;
+            if (windowFrames > 0) {
+                const cap = Math.max(1, Number(CONFIG?.pinball?.jackpot?.windowFrames) || 300);
+                const ratio = _v154Clamp01(windowFrames / cap);
+                ctx.fillStyle = P.jackpot;
+                ctx.fillRect(rectX + 1, rectY + rectH - 2, Math.max(0, (rectW - 2) * ratio), 2);
+            }
+            ctx.restore();
+            drawn += 1;
+        }
+
+        ctx.restore();
+        return drawn;
+    },
+
+    /**
+     * 研磨屏连击芯片（263/38/104×14）+ spCharge 细条（右对齐 40×3）。
+     * 只有盘上存在机构时才绘制；R1–5 只显示「连击 N」，R6+ 读 `combat_getEffectiveLayerMult('pin')`。
+     */
+    render_drawGatheringComboChip(ctx, options = {}) {
+        if (!ctx) return false;
+        if (typeof pinballBoardHasMechanisms === 'function' && !pinballBoardHasMechanisms(this)) return false;
+        const exit = _v154Clamp01(Number(options.exitProgress) || 0);
+        const alpha = Math.max(0, 1 - exit * 1.7);
+        if (alpha <= 0.02) return false;
+
+        const W = Math.max(1, Number(this.width) || 390);
+        const chip = calcPinballComboChipRect(W);
+        if (!chip) return false;
+        // 进度条与芯片同列右对齐（390×844 → 327, 54, 40×3）
+        const bar = {
+            x: Math.round(chip.x + chip.w - 40),
+            y: Math.round(Number(chip.bar?.y) || (chip.y + chip.h + 2)),
+            w: 40,
+            h: Math.max(2, Math.round(Number(chip.bar?.h) || 3)),
+        };
+        const label = pinballComboChipLabel(this);
+        const led = this.pinballLedger || {};
+        const spCap = Math.max(0.001, Number(CONFIG?.pinball?.ledger?.spChargePerGatherCap) || 1.4);
+        const spRatio = _v154Clamp01((Number(led.spCharge) || 0) / spCap);
+        const P = V154_MECH_PALETTE;
+
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        // 胶囊底（暗铁）+ 黄铜描边
+        ctx.beginPath();
+        ctx.roundRect(chip.x, chip.y, chip.w, chip.h, chip.h / 2);
+        ctx.fillStyle = 'rgba(10, 14, 24, 0.92)';
+        ctx.fill();
+        ctx.strokeStyle = P.brass;
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        // 左侧三枚黄铜连击刻度（装饰，不承载文本）
+        for (let i = 0; i < 3; i++) {
+            const tx = chip.x + 6 + i * 3.4;
+            ctx.beginPath();
+            ctx.moveTo(tx, chip.y + 4.6);
+            ctx.lineTo(tx + 2.2, chip.y + chip.h / 2);
+            ctx.lineTo(tx, chip.y + chip.h - 4.6);
+            ctx.strokeStyle = i === 2 && label.showMult ? P.jackpot : P.brass;
+            ctx.lineWidth = 1.3;
+            ctx.stroke();
+        }
+        // 文案：12px 粗体（可读下限），R6+ 用金白强调倍率
+        ctx.font = 'bold 12px "Microsoft YaHei", "PingFang SC", sans-serif';
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = label.showMult ? P.jackpot : P.ink;
+        ctx.fillText(label.text, chip.x + chip.w - 6, chip.y + chip.h / 2 + 0.5);
+
+        // spCharge 细条
+        ctx.beginPath();
+        ctx.roundRect(bar.x, bar.y, bar.w, bar.h, bar.h / 2);
+        ctx.fillStyle = P.darkIron;
+        ctx.fill();
+        if (spRatio > 0) {
+            ctx.beginPath();
+            ctx.roundRect(bar.x, bar.y, Math.max(1.4, bar.w * spRatio), bar.h, bar.h / 2);
+            ctx.fillStyle = spRatio >= 1 ? P.jackpot : P.active;
+            ctx.fill();
+        }
+        ctx.strokeStyle = _v154Rgba(P.brass, 0.75);
+        ctx.lineWidth = 0.8;
+        ctx.beginPath();
+        ctx.roundRect(bar.x, bar.y, bar.w, bar.h, bar.h / 2);
+        ctx.stroke();
+        ctx.restore();
+        return true;
+    },
+
+    /**
+     * 自动格挡区渐变带（§B.2 0,526,390,646；pointer-events 不适用：纯画布）。
+     * α > 0 仅在敌弹临近（进入 `parryZonePx` 半径）时成立，其余时刻完全不可见。
+     */
+    render_drawCrystalParryZone(ctx) {
+        if (!ctx) return false;
+        const metrics = getCombatPlayfieldMetrics(this.width, this.height);
+        const zone = Math.max(0, Math.round(Number(metrics?.parryZonePx) || 0));
+        if (zone <= 0) return false;
+        const lineY = Number.isFinite(this.defeatLineY) ? this.defeatLineY : metrics.defeatLineY;
+        const cannonX = Number(metrics.cannonX) || (Number(this.width) || 390) / 2;
+        const shots = Array.isArray(this.enemyProjectiles) ? this.enemyProjectiles : [];
+
+        let nearest = Infinity;
+        for (const shot of shots) {
+            if (!shot || shot.state === 'dead' || shot.state === 'settled' || shot.state === 'reflected') continue;
+            const sy = Number(shot.y);
+            if (!Number.isFinite(sy) || sy > lineY + 8) continue;
+            const d = Math.hypot((Number(shot.x) || 0) - cannonX, lineY - sy);
+            if (d < nearest) nearest = d;
+        }
+        if (!(nearest <= zone)) return false; // 无弹临近 → α 恒 0
+
+        const closeness = _v154Clamp01((zone - nearest) / zone);
+        const nowSec = _v154NowSec();
+        const bandTop = lineY - zone;
+        const width = Number(this.width) || 390;
+        const alpha = 0.12 + closeness * 0.42;
+
+        ctx.save();
+        // 渐变带：底部（防线侧）最亮，向上淡出
+        const band = ctx.createLinearGradient(0, bandTop, 0, lineY);
+        band.addColorStop(0, 'rgba(240, 171, 252, 0)');
+        band.addColorStop(0.55, `rgba(232, 121, 249, ${(alpha * 0.5).toFixed(3)})`);
+        band.addColorStop(1, `rgba(217, 70, 239, ${alpha.toFixed(3)})`);
+        ctx.fillStyle = band;
+        ctx.fillRect(0, bandTop, width, zone);
+        // 上缘警戒虚线
+        ctx.beginPath();
+        ctx.moveTo(0, bandTop + 0.5);
+        ctx.lineTo(width, bandTop + 0.5);
+        ctx.strokeStyle = `rgba(240, 171, 252, ${(0.25 + closeness * 0.5).toFixed(3)})`;
+        ctx.lineWidth = 1.2;
+        ctx.setLineDash([9, 8]);
+        ctx.lineDashOffset = -((nowSec * 30) % 17);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        // 格挡可达范围（炮台为圆心的半弧，半径同 parryZonePx）
+        ctx.beginPath();
+        ctx.arc(cannonX, lineY, zone, Math.PI, Math.PI * 2);
+        ctx.strokeStyle = `rgba(217, 70, 239, ${(0.16 + closeness * 0.34).toFixed(3)})`;
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+        // 两端角标（几何取自 parryButtonRect，禁手写坐标）
+        const btn = metrics.parryButtonRect;
+        if (btn && Number.isFinite(btn.x) && Number.isFinite(btn.w)) {
+            const tickY = bandTop + 6;
+            ctx.strokeStyle = `rgba(255, 247, 214, ${(0.3 + closeness * 0.45).toFixed(3)})`;
+            ctx.lineWidth = 1.4;
+            for (const tx of [btn.x, btn.x + btn.w]) {
+                ctx.beginPath();
+                ctx.moveTo(tx, tickY);
+                ctx.lineTo(tx, tickY + 8);
+                ctx.stroke();
+            }
+        }
+        ctx.restore();
+        return true;
+    },
+
+    /**
+     * 敌方晶弹（telegraph 虚线弹道 → flight 形状编码晶体）+ 玩家侧反射晶片。
+     * 形状编码：α_flea 细菱形 / α_swoop 三角 / β_spire 六边形；视觉直径 ≥18px。
+     */
+    render_drawEnemyCrystalProjectiles(ctx) {
+        const shots = Array.isArray(this.enemyProjectiles) ? this.enemyProjectiles : [];
+        const shards = Array.isArray(this.crystalShards) ? this.crystalShards : [];
+        if (shots.length === 0 && shards.length === 0) return 0;
+        if (!ctx) return 0;
+
+        const metrics = getCombatPlayfieldMetrics(this.width, this.height);
+        const lineY = Number.isFinite(this.defeatLineY) ? this.defeatLineY : metrics.defeatLineY;
+        const height = Number(this.height) || 844;
+        const nowSec = _v154NowSec();
+        const TAU = Math.PI * 2;
+        let drawn = 0;
+
+        ctx.save();
+        for (const shot of shots) {
+            if (!shot || shot.state === 'dead' || shot.state === 'settled' || shot.state === 'reflected') continue;
+            const shape = _v154CrystalShotShape(shot);
+            const color = _v154CrystalShotColor(shape);
+            const sx = Number(shot.x);
+            const sy = Number(shot.y);
+            if (!Number.isFinite(sx) || !Number.isFinite(sy)) continue;
+            // 视觉半径下限 9 → 直径 ≥18px（逻辑检测半径 crystalRadiusPx 只用于碰撞）
+            const r = Math.max(9, Number(shot.radius) || 9);
+
+            if (shot.state === 'telegraph') {
+                const vx = Number(shot.vx) || 0;
+                const vy = Number(shot.vy) || 1;
+                const tEnd = Math.max(0, Math.min(height * 1.4, (lineY - sy) / (Math.abs(vy) < 0.001 ? 0.001 : vy)));
+                const ex = sx + vx * tEnd;
+                const frames = Math.max(0, Number(shot.telegraphFrames) || 0);
+                const urgency = _v154Clamp01(1 - frames / 48);
+                const laneAlpha = 0.3 + urgency * 0.5;
+                // 预警弹道（品红虚线，随时间收紧虚线间距）
+                ctx.beginPath();
+                ctx.moveTo(sx, sy);
+                ctx.lineTo(ex, lineY);
+                ctx.strokeStyle = _v154Rgba(color, laneAlpha);
+                ctx.lineWidth = 1.4 + urgency * 1.1;
+                ctx.setLineDash([7 - urgency * 3, 6]);
+                ctx.lineDashOffset = -((nowSec * 34) % 40);
+                ctx.stroke();
+                ctx.setLineDash([]);
+                // 落点预告（马灯式三角）
+                ctx.beginPath();
+                ctx.moveTo(ex, lineY - 5);
+                ctx.lineTo(ex - 5.5, lineY + 4);
+                ctx.lineTo(ex + 5.5, lineY + 4);
+                ctx.closePath();
+                ctx.strokeStyle = _v154Rgba(color, 0.45 + urgency * 0.45);
+                ctx.lineWidth = 1.5;
+                ctx.stroke();
+                // 蓄能晶体（未填充，呼吸）
+                const ghost = 0.3 + 0.35 * _v154Pulse(nowSec, 4.2);
+                _v154CrystalShotPath(ctx, sx, sy, r * 0.74, shape, nowSec * 0.9);
+                ctx.fillStyle = _v154Rgba(color, ghost * 0.55);
+                ctx.fill();
+                ctx.strokeStyle = _v154Rgba(color, 0.55 + ghost * 0.35);
+                ctx.lineWidth = 1.6;
+                ctx.setLineDash([4, 4]);
+                ctx.stroke();
+                ctx.setLineDash([]);
+                drawn += 1;
+                continue;
+            }
+
+            // flight：实心晶体 + 高光芯 + 充能进度环
+            _v154CrystalShotPath(ctx, sx, sy, r, shape, Math.atan2(Number(shot.vy) || 0, Number(shot.vx) || 0));
+            const body = ctx.createRadialGradient(sx - r * 0.3, sy - r * 0.35, 1, sx, sy, r * 1.15);
+            body.addColorStop(0, 'rgba(255, 255, 255, 0.92)');
+            body.addColorStop(0.42, _v154Rgba(color, 0.95));
+            body.addColorStop(1, _v154Rgba(color, 0.55));
+            ctx.fillStyle = body;
+            ctx.fill();
+            ctx.strokeStyle = _v154Rgba(color, 0.95);
+            ctx.lineWidth = 1.8;
+            ctx.stroke();
+            const charge = Math.max(0, Number(shot.crystalCharge) || 1);
+            const filled = _v154Clamp01(Number(shot.filled) || 0);
+            if (charge > 1 || filled < 1) {
+                ctx.beginPath();
+                ctx.arc(sx, sy, r + 3.4, -Math.PI / 2, -Math.PI / 2 + TAU * (filled > 0 ? filled : 0));
+                ctx.strokeStyle = _v154Rgba('#f0abfc', 0.7);
+                ctx.lineWidth = 1.6;
+                ctx.stroke();
+            }
+            drawn += 1;
+        }
+
+        // 反射晶片（玩家侧，朝敌方飞出；菱形 + 拖尾）
+        for (const shard of shards) {
+            if (!shard || shard.active === false) continue;
+            const px = Number(shard.x);
+            const py = Number(shard.y);
+            if (!Number.isFinite(px) || !Number.isFinite(py)) continue;
+            const sr = Math.max(5.5, (Number(shard.radius) || 4) * 1.7);
+            const vx = Number(shard.vx) || 0;
+            const vy = Number(shard.vy) || 0;
+            const speed = Math.hypot(vx, vy);
+            if (speed > 0.2) {
+                ctx.beginPath();
+                ctx.moveTo(px, py);
+                ctx.lineTo(px - vx * 4.6, py - vy * 4.6);
+                ctx.strokeStyle = 'rgba(240, 171, 252, 0.42)';
+                ctx.lineWidth = sr * 0.8;
+                ctx.lineCap = 'round';
+                ctx.stroke();
+            }
+            _v154CrystalShotPath(ctx, px, py, sr, 'diamond', nowSec * 6);
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+            ctx.fill();
+            ctx.strokeStyle = _v154Rgba('#f0abfc', 0.92);
+            ctx.lineWidth = 1.5;
+            ctx.stroke();
+            drawn += 1;
+        }
+
+        // 出界保护：不留在画布边缘
+        if (drawn === 0) {
+            ctx.restore();
+            return 0;
+        }
+        ctx.restore();
+        return drawn;
+    },
+
+    /**
+     * 活体晶石寄生体：围绕敌体的晶簇 + 内核晶面 + β_spire 蓄力弧。
+     * 只做叠加层，敌体本体仍由 enemy.draw() 负责（铁律 7：旧渲染不改写）。
+     */
+    render_drawLivingCrystalEnemies(ctx) {
+        const enemies = Array.isArray(this.enemies) ? this.enemies : [];
+        const living = enemies.filter(e => e && e.active !== false && e.hp !== 0
+            && (e._livingArchetype
+                || (typeof e.isLivingCrystalEnemy === 'function' && e.isLivingCrystalEnemy())));
+        if (living.length === 0 || !ctx) return 0;
+
+        const nowSec = _v154NowSec();
+        const TAU = Math.PI * 2;
+        let drawn = 0;
+        ctx.save();
+        for (const enemy of living) {
+            const ex = Number(enemy.pos?.x);
+            const ey = Number(enemy.pos?.y);
+            if (!Number.isFinite(ex) || !Number.isFinite(ey)) continue;
+            const bw = Math.max(24, Number(enemy.width) || 40);
+            const bh = Math.max(24, Number(enemy.height) || 40);
+            const arche = String(enemy._livingArchetype || '');
+            const shape = /swoop/i.test(arche) ? 'triangle' : (/spire/i.test(arche) ? 'hexagon' : 'diamond');
+            const color = _v154CrystalShotColor(shape);
+            const pulse = _v154Pulse(nowSec, 2.6, ex * 0.03);
+
+            // 1) 品红外溢光（叠加）
+            ctx.save();
+            ctx.globalCompositeOperation = 'lighter';
+            const halo = ctx.createRadialGradient(ex, ey, Math.min(bw, bh) * 0.12, ex, ey, Math.max(bw, bh) * 0.78);
+            halo.addColorStop(0, _v154Rgba(color, 0.2 + pulse * 0.12));
+            halo.addColorStop(0.62, _v154Rgba(color, 0.09));
+            halo.addColorStop(1, _v154Rgba(color, 0));
+            ctx.fillStyle = halo;
+            ctx.beginPath();
+            ctx.ellipse(ex, ey, bw * 0.78, bh * 0.74, 0, 0, TAU);
+            ctx.fill();
+            ctx.restore();
+
+            // 2) 寄生晶簇：沿体缘 4 处向外的短晶刺
+            for (let i = 0; i < 4; i++) {
+                const a = nowSec * 0.55 + (i * TAU) / 4 + 0.5;
+                const bx = ex + Math.cos(a) * bw * 0.42;
+                const by = ey + Math.sin(a) * bh * 0.42;
+                const len = 4.6 + pulse * 3.2;
+                ctx.beginPath();
+                ctx.moveTo(bx + Math.cos(a) * len, by + Math.sin(a) * len);
+                ctx.lineTo(bx + Math.cos(a + 2.5) * 3.2, by + Math.sin(a + 2.5) * 3.2);
+                ctx.lineTo(bx + Math.cos(a - 2.5) * 3.2, by + Math.sin(a - 2.5) * 3.2);
+                ctx.closePath();
+                ctx.fillStyle = _v154Rgba(color, 0.72);
+                ctx.fill();
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.34)';
+                ctx.lineWidth = 0.9;
+                ctx.stroke();
+            }
+
+            // 3) 内核晶面（原型形状：细菱形 / 三角 / 六边形）
+            _v154CrystalShotPath(ctx, ex, ey, Math.min(bw, bh) * 0.26, shape, nowSec * 0.8);
+            ctx.fillStyle = _v154Rgba(color, 0.34 + pulse * 0.16);
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.62)';
+            ctx.lineWidth = 1.3;
+            ctx.stroke();
+
+            // 4) β_spire 蓄力：外弧 + 晶体充能点
+            const charge = Math.max(0, Math.floor(Number(enemy._spireCharge) || 0));
+            if (charge > 0) {
+                const arcR = Math.max(bw, bh) * 0.62;
+                for (let i = 0; i < charge; i++) {
+                    const a0 = -Math.PI / 2 + i * 0.9;
+                    ctx.beginPath();
+                    ctx.arc(ex, ey, arcR, a0, a0 + 0.62);
+                    ctx.strokeStyle = _v154Rgba('#d946ef', 0.85);
+                    ctx.lineWidth = 2.6;
+                    ctx.stroke();
+                }
+                ctx.beginPath();
+                ctx.arc(ex, ey - arcR - 6, 2.6 + pulse * 1.2, 0, TAU);
+                ctx.fillStyle = '#f0abfc';
+                ctx.fill();
+            }
+            drawn += 1;
+        }
+        ctx.restore();
+        return drawn;
+    },
+
+    /** 晶石调色板（品红三档；形状编码优先，色相为辅证）。 */
+    render_getCrystalPalette() {
+        return V154_CRYSTAL_COLORS;
     },
 };
+
+// ────────────────────────────────────────────────────────────────────────────
+//  [V15.4] SSOT 调色板与几何小工具（机构零元素色 / 敌弹零元素色）
+// ────────────────────────────────────────────────────────────────────────────
+const V154_MECH_PALETTE = Object.freeze({
+    brass: '#b8863b',
+    brassHighlight: '#fde9a6',
+    brassShadow: '#7a4e14',
+    darkIron: '#2a2233',
+    darkIronEdge: '#07060c',
+    active: '#a855f7',
+    jackpot: '#fff7d6',
+    ink: '#f8fafc',
+});
+
+/** 敌弹品红系（形状编码优先，色相仅做辅证）。 */
+const V154_CRYSTAL_COLORS = Object.freeze({
+    diamond: '#f0abfc',
+    triangle: '#e879f9',
+    hexagon: '#d946ef',
+});
+
+function _v154NowSec() {
+    return (typeof performance !== 'undefined' && typeof performance.now === 'function'
+        ? performance.now()
+        : Date.now()) / 1000;
+}
+
+function _v154Clamp01(value) {
+    const n = Number(value);
+    if (!Number.isFinite(n)) return 0;
+    return n <= 0 ? 0 : (n >= 1 ? 1 : n);
+}
+
+function _v154Pulse(nowSec, speed = 2.4, phase = 0) {
+    return 0.5 + 0.5 * Math.sin(nowSec * speed + phase);
+}
+
+/** '#rrggbb' + α → 'rgba(...)'（避免调用方拼字符串出错）。 */
+function _v154Rgba(hex, alpha = 1) {
+    const a = _v154Clamp01(alpha);
+    const m = /^#([0-9a-f]{6})$/i.exec(String(hex || ''));
+    if (!m) return `rgba(240, 171, 252, ${a})`;
+    const int = parseInt(m[1], 16);
+    const r = (int >> 16) & 255;
+    const g = (int >> 8) & 255;
+    const b = int & 255;
+    return `rgba(${r}, ${g}, ${b}, ${a})`;
+}
+
+/** 原型 → 形状（slim diamond / triangle / hexagon）。 */
+function _v154CrystalShotShape(shot) {
+    const arche = String(shot?.archetype || '');
+    if (/swoop/i.test(arche)) return 'triangle';
+    if (/spire/i.test(arche)) return 'hexagon';
+    if (/flea/i.test(arche)) return 'diamond';
+    const shape = String(shot?.shape || '').toLowerCase();
+    if (shape === 'triangle' || shape === 'hexagon' || shape === 'diamond') return shape;
+    return 'diamond';
+}
+
+function _v154CrystalShotColor(shape) {
+    return V154_CRYSTAL_COLORS[shape] || V154_CRYSTAL_COLORS.diamond;
+}
+
+/** 形状路径（仅建路径，不填充）：细菱形 / 三角 / 六边形。 */
+function _v154CrystalShotPath(ctx, cx, cy, r, shape, rotation = 0) {
+    const radius = Math.max(2, Number(r) || 9);
+    ctx.beginPath();
+    if (shape === 'triangle') {
+        for (let i = 0; i < 3; i++) {
+            const a = rotation + Math.PI / 2 + (i * Math.PI * 2) / 3;
+            const px = cx + Math.cos(a) * radius;
+            const py = cy + Math.sin(a) * radius;
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        return;
+    }
+    if (shape === 'hexagon') {
+        for (let i = 0; i < 6; i++) {
+            const a = rotation + (i * Math.PI) / 3;
+            const px = cx + Math.cos(a) * radius;
+            const py = cy + Math.sin(a) * radius;
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        return;
+    }
+    // slim diamond：纵向 1.45× 拉伸的细菱形（横向仍 ≥ 2r，保证视觉 ≥18px）
+    const long = radius * 1.45;
+    const slim = radius;
+    ctx.moveTo(cx, cy - long);
+    ctx.lineTo(cx + slim, cy);
+    ctx.lineTo(cx, cy + long);
+    ctx.lineTo(cx - slim, cy);
+    ctx.closePath();
+}
 
 function _extractCatcherSlotChips(recipe, marbleDef) {
     const r = recipe || {};

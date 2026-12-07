@@ -2051,7 +2051,7 @@ html.art-pixel.px-kit-ready :is(#plinko-fusion-overlay, #gacha-draw-overlay, #bu
 
 .mcd-skill-row {
     display: grid;
-    grid-template-columns: 62px repeat(3, minmax(0, 1fr)) 32px;
+    grid-template-columns: 84px repeat(3, minmax(0, 1fr)) 32px;
     gap: 4px;
     align-items: stretch;
 }
@@ -2059,27 +2059,38 @@ html.art-pixel.px-kit-ready :is(#plinko-fusion-overlay, #gacha-draw-overlay, #bu
     display: flex;
     flex-direction: column;
     justify-content: center;
-    gap: 3px;
-    padding: 4px 6px;
+    gap: 1px;
+    padding: 2px 4px;
     border-radius: 9px;
     background: rgba(15, 23, 42, 0.92);
     border: 1px solid rgba(56, 189, 248, 0.42);
 }
 .mcd-sp-label {
     font-size: 10.5px;
+    line-height: 1.05;
     font-weight: 900;
     color: #38bdf8;
     display: flex;
-    justify-content: space-between;
+    align-items: center;
+    gap: 3px;
+    white-space: nowrap;
 }
 .mcd-sp-gems {
     display: flex;
-    gap: 3px;
+    gap: 2px;
     align-items: center;
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+}
+.mcd-sp-count {
+    margin-left: auto;
+    flex: 0 0 auto;
 }
 .mcd-sp-gem {
-    width: 9px;
-    height: 9px;
+    width: 8px;
+    height: 8px;
+    flex: 0 0 8px;
     border-radius: 2px;
     transform: rotate(45deg);
     background: rgba(51, 65, 85, 0.8);
@@ -2115,10 +2126,11 @@ html.art-pixel.px-kit-ready #mobile-combat-dock button:not(.px-hotspot):not(.tab
     background: #1e293b !important;
     color: #e2e8f0 !important;
     display: flex;
-    flex-direction: column;
+    /* Law 1：<button> 本体只做单轴居中，纵向堆叠一律交给 .mcd-skill-stack */
+    flex-direction: row;
     align-items: center;
     justify-content: center;
-    gap: 2px;
+    gap: 0;
     cursor: not-allowed;
     opacity: 1 !important;
     transition: transform 0.1s ease, border-color 0.12s ease;
@@ -2142,6 +2154,41 @@ html.art-pixel.px-kit-ready #mobile-combat-dock button:not(.px-hotspot):not(.tab
     font-weight: 800;
     line-height: 1.1;
 }
+.mcd-skill-stack {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    width: 100%;
+    min-width: 0;
+    flex: 0 0 auto;
+}
+.mcd-skill-label {
+    min-width: 0;
+    overflow: visible;
+    white-space: nowrap;
+    flex: 0 1 auto;
+}
+.mcd-skill-mutation {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 12px;
+    height: 12px;
+    flex: 0 0 12px;
+    overflow: hidden;
+    color: #f0abfc;
+    filter: drop-shadow(0 0 2px rgba(240, 171, 252, 0.55));
+}
+.mcd-skill-mutation img,
+.mcd-skill-mutation svg,
+.mcd-skill-mutation canvas {
+    width: 12px !important;
+    height: 12px !important;
+    max-width: 12px !important;
+    max-height: 12px !important;
+}
 .mcd-skill-cost {
     font-size: 9.5px;
     font-weight: 800;
@@ -2159,6 +2206,263 @@ html.art-pixel.px-kit-ready #mobile-combat-dock button:not(.px-hotspot):not(.tab
     font-size: 14px;
     font-weight: 800;
     cursor: pointer;
+}
+
+/* ── [Ver 15.4] 超频菱形 / 共鸣爆发行（05 §B.2 / §B.4：铂白 #f8fafc，空槽 #334155，禁用 #fbbf24） ── */
+.mcd-sp-meter {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    min-height: 12px;
+}
+.mcd-oc-gems {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    flex: 0 0 auto;
+    min-height: 12px;
+    padding: 1px 2px 0;
+    box-sizing: border-box;
+}
+.mcd-oc-gems.is-hidden,
+.mcd-oc-gems[data-oc-tier="T0"] {
+    /* Law 4：T0 / R1–R5 不留隐形占位，也不进入可读层 */
+    display: none !important;
+}
+.mcd-oc-gem {
+    width: 10px;
+    height: 10px;
+    flex: 0 0 10px;
+    transform: rotate(45deg);
+    box-sizing: border-box;
+    background: #334155;
+    border: 1px solid #475569;
+    border-radius: 1px;
+    box-shadow: inset 0 0 0 1px rgba(7, 6, 12, 0.9);
+}
+.mcd-oc-gem.is-full {
+    background: #f8fafc;
+    border-color: #e2e8f0;
+    box-shadow: 0 0 6px rgba(248, 250, 252, 0.55);
+}
+.mcd-sp-meter .mcd-sp-bar {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+.mcd-burst-row {
+    height: 11px;
+    line-height: 11px;
+    font-size: 11px;
+    font-weight: 900;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: clip;
+    color: #cbd5e1;
+    /* Law 4 例外（05 §B.2 明列）：爆发行用 visibility 切换，永远预留 11px，零跳变 */
+    visibility: hidden;
+}
+.mcd-burst-row[data-burst-active="1"] {
+    visibility: visible;
+    color: #f0abfc;
+}
+
+/* ── [Ver 15.4] 常驻格挡 / 12 段晶石共鸣环（05 §B.2：64×64 与坐标全部由 metrics 派生） ── */
+#mcd-crystal-parry-btn {
+    position: absolute;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 38; /* 高于画布(1)、低于战斗坞(42) */
+    margin: 0;
+    padding: 0;
+    border: 2px solid #475569;
+    border-image: none;
+    border-radius: 0;
+    background: radial-gradient(circle at 50% 42%, #1b2230 0%, #0b0f18 78%);
+    color: #f8fafc;
+    box-sizing: border-box;
+    overflow: visible;
+    pointer-events: auto;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+}
+#mcd-crystal-parry-btn.is-armed {
+    border-color: #f0abfc;
+    box-shadow: 0 0 10px rgba(240, 171, 252, 0.45);
+}
+#mcd-crystal-parry-btn.is-alert {
+    border-color: #f0abfc;
+}
+.mcd-parry-ring {
+    position: absolute;
+    inset: -6px;
+    pointer-events: none;
+}
+.mcd-parry-seg {
+    position: absolute;
+    inset: 0;
+}
+.mcd-parry-seg::before {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: -2px;
+    width: 3px;
+    height: 7px;
+    margin-left: -1.5px;
+    background: #334155;
+    border-radius: 1px;
+}
+.mcd-parry-seg.is-lit::before {
+    background: #f0abfc;
+    box-shadow: 0 0 4px rgba(240, 171, 252, 0.85);
+}
+.mcd-parry-core {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1px;
+    line-height: 1;
+    pointer-events: none;
+}
+.mcd-parry-core b {
+    font-size: 14px;
+    font-weight: 900;
+    color: #f0abfc;
+}
+.mcd-parry-core span {
+    font-size: 11px;
+    font-weight: 800;
+    color: #e2e8f0;
+    letter-spacing: 0.06em;
+}
+.mcd-parry-silt {
+    position: absolute;
+    left: -8px;
+    top: -8px;
+    width: 14px;
+    height: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    font-weight: 900;
+    line-height: 1;
+    color: #07060c;
+    background: #f0abfc;
+    border: 1px solid #faf5ff;
+    border-radius: 0;
+    box-sizing: border-box;
+}
+.mcd-parry-silt.is-hidden {
+    display: none !important;
+}
+
+/* ── [Ver 15.4] 技能抽屉「✦ 联动与超频」区块（文字 ≥12px） ── */
+.mcd-synergy-section {
+    flex: 0 0 auto;
+}
+.mcd-synergy-section .alch-skill-section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 900;
+    color: #f0f3f5;
+}
+.mcd-synergy-section .alch-skill-section-hint {
+    font-size: 12px;
+    font-weight: 700;
+    color: #cbd3dc;
+    text-align: right;
+}
+.mcd-synergy-card {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-top: 4px;
+    padding: 6px 8px;
+    background: #141923;
+    border: 1px solid #3c4657;
+    border-image: none !important;
+    box-sizing: border-box;
+}
+.mcd-synergy-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    min-width: 0;
+}
+.mcd-synergy-k {
+    flex: 0 0 auto;
+    font-size: 12px;
+    font-weight: 800;
+    color: #cbd3dc;
+}
+.mcd-synergy-v {
+    min-width: 0;
+    font-size: 12px;
+    font-weight: 800;
+    color: #f8fafc;
+    text-align: right;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.mcd-synergy-v.is-muted {
+    font-weight: 700;
+    color: #cbd3dc;
+}
+.mcd-synergy-divider {
+    height: 1px;
+    background: #2b3342;
+}
+.mcd-cbl-grid {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 3px;
+}
+.mcd-cbl-cell {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1px;
+    padding: 3px 2px;
+    font-size: 12px;
+    font-weight: 900;
+    color: #f8fafc;
+    background: #0f172a;
+    border: 1px solid #334155;
+    border-image: none !important;
+    box-sizing: border-box;
+}
+.mcd-cbl-cell b {
+    font-size: 12px;
+    font-weight: 700;
+    color: #cbd3dc;
+}
+.mcd-cbl-cell.is-empty {
+    grid-column: 1 / -1;
+    font-weight: 700;
+    color: #cbd3dc;
+}
+
+/* Law 3：`.active` 变更背景必须同时给前景色 + 清除九宫格，禁止黑字黑底 */
+.mcd-parry-btn.active {
+    background: radial-gradient(circle at 50% 42%, #1b2230 0%, #0b0f18 78%);
+    color: #f8fafc;
+    border-image: none !important;
+    border-color: #f0abfc;
+}
+.mcd-cbl-cell.active {
+    background: #0f172a;
+    color: #f8fafc;
+    border-image: none !important;
 }
 
 /* 技能升级与流派切换抽屉（SkillUpgradeSheet，L4: 3650，暗黑炼金 0px 硬直角） */

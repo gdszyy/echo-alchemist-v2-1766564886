@@ -80,6 +80,15 @@ export function getCombatPlayfieldMetrics(width, height, opts = {}) {
         lcdTop: cannonY + Math.round(cannonBaseR * 0.50),
         lcdBottom: cannonRect.bottom - 2,
     };
+    // [V15.4 §B.1] 自动格挡区高度 + 格挡按钮占位（唯一几何源；禁止在渲染/HUD 层手写坐标）
+    // 390×844 → 120 / {83, 656, 64×64}；375×667 → 92
+    const parryZonePx = Math.max(84, Math.min(120, Math.round(defeatLineY * 0.19)));
+    const parryButtonRect = {
+        x: cannonX - cannonBaseR - 16 - 64,
+        y: cannonY - cannonBaseR,
+        w: 64,
+        h: 64,
+    };
 
     return {
         width: W,
@@ -93,6 +102,8 @@ export function getCombatPlayfieldMetrics(width, height, opts = {}) {
         cannonX,
         cannonY,
         defeatLineY,
+        parryZonePx,
+        parryButtonRect,
         reserveTopY,
         barrelLength: EMITTER_PORT_OFFSET_Y,
         cannonRect,
@@ -203,6 +214,8 @@ export function computeGameSpatialBounds(game, extra = {}) {
         cannonBaseR: metrics.cannonBaseR,
         defeatLineY,
         defeatLineCssY: stageRect.top + defeatLineY * scaleY,
+        parryZonePx: metrics.parryZonePx,
+        parryButtonRectLogical: metrics.parryButtonRect,
         cannonRect: cannonRectCss,
         cannonRectLogical: metrics.cannonRect,
         feedRailBand: metrics.feedRailBand,

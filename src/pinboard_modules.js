@@ -56,9 +56,22 @@ export function createModuleInstance(moduleId, seed = {}) {
         rarity: seed.rarity || MODULE_DEFS[moduleId]?.rarity || 'common',
         pegStates: { ...(seed.pegStates || {}) },
         pluginStates: { ...(seed.pluginStates || {}) },
+        mechState: { v: 1, dropTargets: [0, 0, 0], bankCompletions: 0, ...(seed.mechState || {}) },
         pegStateOverflow: JSON.parse(JSON.stringify(seed.pegStateOverflow || [])),
         ...(seed.pegStateGeometryKey ? { pegStateGeometryKey: seed.pegStateGeometryKey } : {}),
     };
+}
+
+export function normalizeMechState(raw) {
+    const fallback = { v: 1, dropTargets: [0, 0, 0], bankCompletions: 0 };
+    if (!raw || typeof raw !== 'object') return fallback;
+    const dropTargets = Array.isArray(raw.dropTargets)
+        ? [0, 1, 2].map(i => (Number(raw.dropTargets[i]) > 0 ? 1 : 0))
+        : [0, 0, 0];
+    const bankCompletions = Number.isInteger(raw.bankCompletions) && raw.bankCompletions >= 0
+        ? raw.bankCompletions
+        : 0;
+    return { v: 1, dropTargets, bankCompletions };
 }
 
 export function createModuleRef(anchorIdx) {
@@ -87,6 +100,7 @@ export function normalizeModuleEntry(entry) {
         if (!entry.uid) entry.uid = createModuleUid(entry.id);
         if (!entry.pegStates) entry.pegStates = {};
         if (!entry.pluginStates) entry.pluginStates = {};
+        entry.mechState = normalizeMechState(entry.mechState);
         if (!entry.rarity) entry.rarity = MODULE_DEFS[entry.id]?.rarity || 'common';
         return entry;
     }
@@ -364,8 +378,42 @@ function makeBarrierAt(ox, oy, w, h, ax, ay, bx, by, type = 'pink', row = 0, col
     return peg;
 }
 
-function hasNearbyPeg(pegs, x, y, minDistance) {
-    return pegs.some(peg => peg && peg.shape !== 'barrier' && peg.pos && Math.hypot(peg.pos.x - x, peg.pos.y - y) < minDistance);
+/**
+ * 机构钉（V15.4）：type='mech' 不进 pegStates / 同化 / 融合 / 可收集判定。
+ * 与 'pink' 区分：不套用 1.958× 弹性；与 'normal' 区分：永不被选为融合/同化目标。
+ */
+function makeMechPeg(ox, oy, w, h, px, py, kind, radius = PEG_RADIUS, extra = null) {
+    const peg = new Peg(ox + w * px, oy + h * py, 'mech');
+    peg.shape = 'circle';
+    peg.radius = radius;
+    peg.mech = { kind, moduleUid: null, idx: 0, ...(extra || {}) };
+    peg.row = 0;
+    peg.col = 0;
+    peg.level = 1;
+    return peg;
+}
+
+/** 机构线段（弹射板主动面 / 导流立柱）：type='mech' + shape='barrier'。 */
+function makeMechBarrier(ox, oy, w, h, ax, ay, bx, by, kind, extra = null) {
+    const peg = makeBarrierAt(ox, oy, w, h, ax, ay, bx, by, 'mech', 0, 0);
+    const dx = peg.segment.x2 - peg.segment.x1;
+    const dy = peg.segment.y2 - peg.segment.y1;
+    const len = Math.max(0.0001, Math.hypot(dx, dy));
+    const n1 = { x: -dy / len, y: dx / len };
+    const n2 = { x: dy / len, y: -dx / len };
+    // 主动面法线必须指向盘内（模块中心）：左右镜像件都靠这一条判定，
+    // 否则弹射板只会在背面被撞时触发。
+    const cx = ox + w * 0.5 - peg.pos.x;
+    const cy = oy + h * 0.5 - peg.pos.y;
+    const faceNormal = (n1.x * cx + n1.y * cy) >= (n2.x * cx + n2.y * cy) ? n1 : n2;
+    peg.mech = { kind, moduleUid: null, idx: 0, faceNormal, ...(extra || {}) };
+    return peg;
+}
+
+function hasNearbyPeg(pegs, x, y, minDistance, radius = PEG_RADIUS) {
+    return pegs.some(peg => peg && peg.shape !== 'barrier' && peg.pos
+        && Math.hypot(peg.pos.x - x, peg.pos.y - y)
+            < minDistance + radius + (Number(peg.radius) || PEG_RADIUS) - 2 * PEG_RADIUS);
 }
 
 const SEAMED_STARTER_MODULES = new Set([
@@ -403,11 +451,11 @@ function addModuleSeamPegs(pegs, ox, oy, w, h, moduleId) {
 function enforceCirclePegSpacing(pegs, minDistance = MIN_PEG_SPACING) {
     const kept = [];
     for (const peg of pegs || []) {
-        if (!peg || peg.shape === 'barrier') {
+        if (!peg || peg.shape === 'barrier' || peg.type === 'mech') {
             kept.push(peg);
             continue;
         }
-        if (hasNearbyPeg(kept, peg.pos.x, peg.pos.y, minDistance)) continue;
+        if (hasNearbyPeg(kept, peg.pos.x, peg.pos.y, minDistance, Number(peg.radius) || PEG_RADIUS)) continue;
         kept.push(peg);
     }
     return kept;
@@ -1515,6 +1563,166 @@ MODULE_DEFS.swerve_cannon_module = {
     },
 };
 
+// ==================== [V15.4 P0] 弹球机化机构（5 件） ====================
+// 统一几何不变量：任意实心构件间隙 ∈ {0（熔接）} ∪ [15.8, ∞)。
+// 端点贴格边或与邻件重合，禁止 0 < gap < 15.8 的楔死点。
+
+MODULE_DEFS.pop_bumper_module = {
+    id: 'pop_bumper_module',
+    name: '电磁蘑菇',
+    icon: '◉',
+    desc: '撞击弹射·累积连击',
+    summary: '撞击弹射·累积连击',
+    rarity: 'rare',
+    price: 24,
+    mech: true,
+    tier: 'P0',
+    build(ox, oy, w, h) {
+        const amp = makeMechPeg(ox, oy, w, h, 0.50, 0.45, 'bumper', 9);
+        amp.layoutRole = 'mech_bumper';
+        const pegs = [
+            makePegAt(ox, oy, w, h, 0.18, 0.14, 'normal', 0, 0),
+            makePegAt(ox, oy, w, h, 0.82, 0.14, 'normal', 0, 1),
+            makePegAt(ox, oy, w, h, 0.18, 0.80, 'normal', 2, 0),
+            makePegAt(ox, oy, w, h, 0.82, 0.80, 'normal', 2, 1),
+        ];
+        pegs.forEach(p => { p.layoutRole = 'mech_pop_bumper'; });
+        return { pegs: [amp, ...pegs], specialSlots: [] };
+    },
+};
+
+function buildSlingshotModule(mirror = false) {
+    return {
+        id: mirror ? 'slingshot_right_module' : 'slingshot_left_module',
+        name: mirror ? '三角弹射板·右' : '三角弹射板·左',
+        icon: mirror ? '◀' : '▶',
+        desc: mirror ? '斜向导流·右舷弹射' : '斜向导流·左舷弹射',
+        summary: mirror ? '斜向导流·右舷弹射' : '斜向导流·左舷弹射',
+        rarity: 'rare',
+        price: 26,
+        mech: true,
+        tier: 'P0',
+        build(ox, oy, w, h) {
+            const sling = mirror
+                ? makeMechBarrier(ox, oy, w, h, 1.00, 0.35, 0.54, 0.80, 'sling', { side: 'right' })
+                : makeMechBarrier(ox, oy, w, h, 0.00, 0.35, 0.46, 0.80, 'sling', { side: 'left' });
+            sling.layoutRole = mirror ? 'mech_sling_right' : 'mech_sling_left';
+            const guard = makePegAt(ox, oy, w, h, mirror ? 0.20 : 0.80, 0.22, 'normal', 0, 0);
+            guard.layoutRole = mirror ? 'mech_sling_right' : 'mech_sling_left';
+            return { pegs: [sling, guard], specialSlots: [] };
+        },
+    };
+}
+MODULE_DEFS.slingshot_left_module = buildSlingshotModule(false);
+MODULE_DEFS.slingshot_right_module = buildSlingshotModule(true);
+
+MODULE_DEFS.spinner_gate_module = {
+    id: 'spinner_gate_module',
+    name: '旋翼加速器',
+    icon: '✳',
+    desc: '过门加速·旋翼充能',
+    summary: '过门加速·旋翼充能',
+    rarity: 'rare',
+    price: 30,
+    mech: true,
+    tier: 'P0',
+    build(ox, oy, w, h) {
+        const left = makeMechBarrier(ox, oy, w, h, 0.00, 0.14, 0.25, 0.46, 'post');
+        const right = makeMechBarrier(ox, oy, w, h, 1.00, 0.14, 0.75, 0.46, 'post');
+        left.layoutRole = 'mech_spinner_funnel';
+        right.layoutRole = 'mech_spinner_funnel';
+        const spinner = new SpecialSlot(ox + w * 0.25, oy + h * 0.46, ox + w * 0.75, oy + h * 0.46, 'spinner', {
+            persistent: true,
+            maxCharges: 99,
+            activationCooldown: 20,
+            spinVisual: true,
+            rotationSpeed: 0.6,
+            spinRadius: Math.min(w, h) * 0.16,
+            tickOwner: 'pinball',
+        });
+        return { pegs: [left, right], specialSlots: [spinner] };
+    },
+};
+
+MODULE_DEFS.kickout_infusion_module = {
+    id: 'kickout_infusion_module',
+    name: '炼金弹射洞',
+    icon: '◎',
+    desc: '扣留灌注·下发元素弹',
+    summary: '扣留灌注·下发元素弹',
+    rarity: 'epic',
+    price: 46,
+    mech: true,
+    tier: 'P0',
+    build(ox, oy, w, h) {
+        const left = makeMechPeg(ox, oy, w, h, 0.27, 0.62, 'post', 4);
+        const right = makeMechPeg(ox, oy, w, h, 0.73, 0.62, 'post', 4);
+        left.layoutRole = 'mech_kickout_rim';
+        right.layoutRole = 'mech_kickout_rim';
+        const pegs = [
+            left, right,
+            makePegAt(ox, oy, w, h, 0.25, 0.20, 'normal', 0, 0),
+            makePegAt(ox, oy, w, h, 0.75, 0.20, 'normal', 0, 1),
+            makePegAt(ox, oy, w, h, 0.50, 0.34, 'normal', 1, 0),
+        ];
+        pegs.forEach(p => { p.layoutRole = 'mech_kickout'; });
+        const hole = new SpecialSlot(ox + w * 0.32, oy + h * 0.62, ox + w * 0.68, oy + h * 0.62, 'kickout', {
+            persistent: true,
+            maxCharges: 2,
+            activationCooldown: 45,
+            launchSpeed: 9,
+            launchDirection: { x: 0, y: -1 },
+            spinVisual: false,
+            tickOwner: 'pinball',
+        });
+        return { pegs, specialSlots: [hole] };
+    },
+};
+
+MODULE_DEFS.drop_target_bank_module = {
+    id: 'drop_target_bank_module',
+    name: '落靶阵列·聚能大奖',
+    icon: '▤',
+    desc: '三靶聚能·开启大奖',
+    summary: '三靶聚能·开启大奖',
+    rarity: 'epic',
+    price: 52,
+    span: { cols: 2, rows: 1 },
+    mech: true,
+    tier: 'P0',
+    build(ox, oy, w, h) {
+        const targets = [0.25, 0.50, 0.75].map(px => {
+            const peg = makeMechPeg(ox, oy, w, h, px, 0.42, 'drop_target', 5);
+            peg.mech.down = false;
+            peg.layoutRole = 'mech_drop_target';
+            return peg;
+        });
+        const left = makeMechBarrier(ox, oy, w, h, 0.00, 0.58, 0.26, 0.78, 'post');
+        const right = makeMechBarrier(ox, oy, w, h, 1.00, 0.58, 0.74, 0.78, 'post');
+        left.layoutRole = 'mech_drop_guide';
+        right.layoutRole = 'mech_drop_guide';
+        const jackpot = new SpecialSlot(ox + w * 0.38, oy + h * 0.90, ox + w * 0.62, oy + h * 0.90, 'jackpot', {
+            persistent: false,
+            maxCharges: 1,
+            spinVisual: false,
+            tickOwner: 'pinball',
+        });
+        jackpot._pinballArmed = false;
+        jackpot._pinballWindow = 0;
+        return { pegs: [...targets, left, right], specialSlots: [jackpot] };
+    },
+};
+
+// 10 个静态填充件退役：只从商店/卡包下架，定义与构建完全保留（旧档可读可摆）。
+export const RETIRED_MODULE_IDS = Object.freeze([
+    'triangle_module', 'diamond_module', 'sparse_module', 'mirror_module',
+    'wide_narrow_module', 'dim_shard_module', 'dim_crystal_module',
+    'cascade_bank_module', 'crescent_bank_module', 'hourglass_gate_module',
+]);
+for (const retiredId of RETIRED_MODULE_IDS) {
+    if (MODULE_DEFS[retiredId]) MODULE_DEFS[retiredId].retired = true;
+}
+
 // @perf-impact: Default 2x5 starter returns to plain dense staggered modules; Peg shadow/halo cost remains gated by CONFIG.performance.
 const DEFAULT_MODULE_SEQUENCE = [
     'dense_stagger',
@@ -1589,6 +1797,8 @@ function applyModulePegStates(pegs, ctx, moduleInstance) {
         const peg = pegs[i];
         if (!peg) continue;
         peg.modulePegIdx = i;
+        // 机构钉不写入 pegStates：换形/同化/融合都不得把机构迁成可收集钉。
+        if (peg.type === 'mech') continue;
         const key = String(i);
         const saved = states ? states[key] : null;
         if (saved) {
@@ -1670,7 +1880,8 @@ export function initializeStarterPinboard(game, random = Math.random) {
     if (!game || game._runStateRestoreActive || game.pinboardStarterSeeded !== false) {
         return { seeded: false, legacy: game?.pinboardStarterSeeded === undefined, results: [] };
     }
-    const scanOrder = orderPegsZigzag(game.pegs).filter(peg => Number.isInteger(peg.moduleSlotIdx)
+    const scanOrder = orderPegsZigzag(game.pegs).filter(peg => peg && peg.type !== 'mech'
+        && Number.isInteger(peg.moduleSlotIdx)
         && Number.isInteger(peg.modulePegIdx));
     const candidates = [...scanOrder];
     if (candidates.length < 3) return { seeded: false, reason: 'not-enough-pegs', results: [] };
@@ -1732,6 +1943,19 @@ export function buildModuleEntities(moduleEntry, originX, originY, width, height
     addModuleSeamPegs(result.pegs, originX, originY, width, height, moduleId);
     result.pegs = enforceCirclePegSpacing(result.pegs);
     const instance = getModuleInstance(moduleEntry);
+    // 机构构件：绑定模块 uid，并按 mechState 恢复落靶进度（跨回合保留）。
+    const mechUid = instance?.uid || `${moduleId}_slot${Number.isInteger(slotIdx) ? slotIdx : 0}`;
+    let targetIdx = 0;
+    for (const peg of result.pegs || []) {
+        if (!peg || !peg.mech) continue;
+        peg.mech.moduleUid = mechUid;
+        if (peg.mech.kind === 'drop_target') {
+            peg.mech.idx = targetIdx;
+            const saved = instance?.mechState?.dropTargets;
+            peg.mech.down = !!(Array.isArray(saved) && saved[targetIdx]);
+            targetIdx += 1;
+        }
+    }
     if (instance) remapSavedPegStates(instance, result.pegs, { x: originX, y: originY, w: width, h: height });
     applyModulePegStates(result.pegs, ctx, getModuleInstance(moduleEntry));
     return result;
@@ -1782,6 +2006,7 @@ const MODULE_ENTRY_LABEL = { side: '侧面', top: '顶部', 'top-center': '顶�
 const MODULE_EXIT_LABEL = {
     bottom: '底部', 'bottom-center': '底部中央', 'loop-shot': '回环发射', multicast: '连射', recall: '回溯',
     'rotating-shot': '旋转发射', split: '分裂', 'up-right': '右上', wheel: '转盘',
+    kickout: '弹射洞', lock: '锁珠', spinner: '旋翼', jackpot: '大奖', flip: '拨片',
 };
 const MODULE_RARITY_LABEL = { common: '普通', rare: '稀有', epic: '史诗', legendary: '传说' };
 

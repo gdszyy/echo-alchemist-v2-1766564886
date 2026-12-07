@@ -47,6 +47,7 @@ import { pixiCleanupAllEffects, fireWave_pixiDestroy, greedyWheelEffect_pixiDest
 import { eventBus, EVENT_TYPES } from './event_bus.js';
 import { isUsableAmmo, recordAmmo, restoreAmmoHistory } from './combat/ammo_diagnostics.js';
 import { evaluateSlowMotionGate } from './combat/damage_calc.js';
+import { computeSkillCatalystMult } from './combat/skill_synergy.js';
 import { hasUnexpectedEmptyOpening, recoverEmptyMagazine } from './combat/ammo_magazine.js';
 import { calcCombatLauncherGeometryToTarget } from './utils/emitter_geometry.js';
 import { captureRunViewport, combatSideInset, restoreRunViewport } from './utils/run_viewport.js';
@@ -107,6 +108,23 @@ import {
 } from './ui/workshop_regrind_runtime.js';
 
 const RUN_SAVE_POINTS = new Set(['round_start', 'selection', 'gathering_idle', 'combat_idle']);
+
+// ─────────────────────────────────────────────────────────────────────────────
+// [v15.4 · 05 §A.7] 持久化取值安全阀（非法/缺失 → 默认值，旧存档逐位兼容）
+// ─────────────────────────────────────────────────────────────────────────────
+function _v154SaveNum(value, fallback, min = -Infinity, max = Infinity) {
+    const n = Number(value);
+    if (!Number.isFinite(n)) return fallback;
+    return Math.min(max, Math.max(min, n));
+}
+function _v154SaveInt(value, fallback, min = 0, max = 1e9) {
+    return Math.floor(_v154SaveNum(value, fallback, min, max));
+}
+const V154_ENEMY_SAVE_FIELDS = [
+    '_livingArchetype', '_livingId', '_livingCooldown', '_livingShotsFired',
+    '_spireCharge', '_rxnEscalation', '_rxnIds', '_cblDotMult', '_cblLedgerMult',
+    'crystalFractureTurns',
+];
 const PERMANENT_ROUND_BOOST = 'permanent';
 
 function _encodeRoundBoostMap(source) {
@@ -4289,7 +4307,18 @@ export const game_system = {
 
         const hasLiveProjectiles = (this.projectiles || []).some(projectile => projectile && projectile.active !== false);
         const hasPendingBursts = (this.burstQueue || []).length > 0 || (this.pendingShots || []).length > 0;
-        return hasLiveProjectiles || hasPendingBursts || !!this.pendingFireVelocity || this.isChargingShot;
+        if (hasLiveProjectiles || hasPendingBursts || !!this.pendingFireVelocity || this.isChargingShot) return true;
+
+        // [v15.4 · 05 §A.7] 晶石弹幕 / 格挡 / 技能管线 / 机构扣留 的存在性门禁
+        const shots = Array.isArray(this.enemyProjectiles) ? this.enemyProjectiles : [];
+        if (shots.some(shot => shot && (shot.state === 'flight' || shot.state === 'reflected'))) return true;
+        if (Array.isArray(this.crystalShards) && this.crystalShards.some(shard => shard && shard.active !== false)) return true;
+        if ((Number(this.crystalParryFrames) || 0) > 0 && (Number(this.slowMotionTimer) || 0) > 0) return true;
+        if (this._skillSynergyLock === true) return true;
+        if (this.resonanceBurst?.active === true) return true;
+        if ((this.dropBalls || []).some(ball => ball && ball._mechHold)) return true;
+        if ((this._pinballRuntime?.targets || []).some(target => target && target.pendingRaise === true)) return true;
+        return false;
     },
 
     sys_getRunSavePoint({ pauseMenu = false, resumeWorkshopCombat = false } = {}) {
@@ -4404,6 +4433,9 @@ export const game_system = {
             'currentModuleLayout',
             'pendingWorkshopPacks',
             'appliedWorkshopPurchaseIds',
+            // [v15.4 · 05 §A.7] 晶石弹幕与晶片（只存 telegraph；晶片永不为正）
+            'enemyProjectiles',
+            'crystalShards',
         ];
         if (requiredArrayFields.some(field => !Array.isArray(state[field]))
             || optionalArrayFields.some(field => state[field] != null && !Array.isArray(state[field]))
@@ -4958,6 +4990,19 @@ export const game_system = {
                     _bossVulnerabilityPendingThresholdGrowth: e._bossVulnerabilityPendingThresholdGrowth || false,
                     _bossVulnerabilityBreakTimer: e._bossVulnerabilityBreakTimer || 0,
                     _bossVulnerabilityRecoverTimer: e._bossVulnerabilityRecoverTimer || 0,
+                    // [v15.4 · 05 §A.7] 活体晶石 / rxn 记账（`_rxn*` 敌方回合清零）
+                    v154Living: {
+                        archetype: typeof e._livingArchetype === 'string' ? e._livingArchetype : null,
+                        id: typeof e._livingId === 'string' ? e._livingId : null,
+                        cooldown: _v154SaveInt(e._livingCooldown, 0, 0, 99),
+                        shotsFired: _v154SaveInt(e._livingShotsFired, 0, 0, 999),
+                        spireCharge: _v154SaveInt(e._spireCharge, 0, 0, 9),
+                        rxnEscalation: _v154SaveInt(e._rxnEscalation, 0, 0, 8),
+                        rxnIds: Array.isArray(e._rxnIds) ? e._rxnIds.filter(id => typeof id === 'string').slice(0, 8) : [],
+                        cblDotMult: _v154SaveNum(e._cblDotMult, 1, 0, 1e6),
+                        ledgerMult: _v154SaveNum(e._cblLedgerMult, 1, 1, 1e6),
+                        crystalFractureTurns: _v154SaveInt(e.crystalFractureTurns, 0, 0, 9),
+                    },
                 };
                 // 序列化 collisionData（将 Vec2 转为 {x,y}）
                 if (e.collisionData) {
@@ -5214,6 +5259,68 @@ export const game_system = {
                 skillChargeActualValue: Number.isFinite(this.skillChargeActualValue) ? this.skillChargeActualValue : 0,
                 skillChargeTempValue: Number.isFinite(this.skillChargeTempValue) ? this.skillChargeTempValue : 0,
                 skillChargeLevel: Number.isFinite(this.skillChargeLevel) ? this.skillChargeLevel : 0,
+                // [v15.4 · 05 §A.7] CBL 五层 / 技能联动 / 晶石（唯一持久化字段表）
+                pinboardComboMult: _v154SaveNum(this.pinboardComboMult, 1, 1, 4),
+                pinboardSpChargeBank: _v154SaveNum(this.pinboardSpChargeBank, 0, 0, 2),
+                pinballCrystalBank: _v154SaveInt(this.pinballCrystalBank, 0, 0, 2),
+                cblBuildTier: _v154SaveInt(this.cblBuildTier, 0, 0, 3),
+                pinboardResonanceSnapshot: _v154SaveNum(this.pinboardResonanceSnapshot, 1, 1, 4),
+                crystalResonance: _v154SaveInt(this.crystalResonance, 0, 0, 12),
+                crystalResonancePinBank: _v154SaveInt(this.crystalResonancePinBank, 0, 0, 2),
+                crystalSilt: _v154SaveInt(this.crystalSilt, 0, 0, 3),
+                crystalResonanceShots: _v154SaveInt(this.crystalResonanceShots, 0, 0, 9999),
+                skillOverclock: {
+                    charges: _v154SaveInt(this.skillOverclock?.charges, 0, 0, 3),
+                    gainedThisRound: _v154SaveInt(this.skillOverclock?.gainedThisRound, 0, 0, 2),
+                    lastGainRound: _v154SaveInt(this.skillOverclock?.lastGainRound, 0, 0, 9999),
+                    jackpotRound: _v154SaveInt(this.skillOverclock?.jackpotRound, 0, 0, 9999),
+                },
+                skillSynergyTierPeak: _v154SaveInt(this.skillSynergyTierPeak, 0, 0, 3),
+                catalystStacks: _v154SaveInt(this.catalystStacks, 0, 0, 10),
+                resonanceBurst: {
+                    active: this.resonanceBurst?.active === true,
+                    shotsLeft: _v154SaveInt(this.resonanceBurst?.shotsLeft, 0, 0, 8),
+                    bonus: _v154SaveNum(this.resonanceBurst?.bonus, 0, 0, 8),
+                    openedTurn: _v154SaveInt(this.resonanceBurst?.openedTurn, 0, 0, 9999),
+                },
+                skillTurnState: {
+                    turnId: _v154SaveInt(this.skillTurnState?.turnId, 0, 0, 99999),
+                    overclockedCasts: _v154SaveInt(this.skillTurnState?.overclockedCasts, 0, 0, 99),
+                    reflectsThisTurn: _v154SaveInt(this.skillTurnState?.reflectsThisTurn, 0, 0, 2),
+                    burstOpened: this.skillTurnState?.burstOpened === true,
+                },
+                parryWindow: (this.parryWindow && Number(this.parryWindow.remaining) > 0)
+                    ? {
+                        remaining: _v154SaveInt(this.parryWindow.remaining, 0, 0, 9),
+                        expiresAtEnemyTurnEnd: this.parryWindow.expiresAtEnemyTurnEnd !== false,
+                    }
+                    : null,
+                // §A.7：`enemyProjectiles` 只存 `telegraph` 态（flight/reflected 被门禁拦下）
+                enemyProjectiles: (Array.isArray(this.enemyProjectiles) ? this.enemyProjectiles : [])
+                    .filter(shot => shot && shot.state === 'telegraph')
+                    .map(shot => ({
+                        archetype: typeof shot.archetype === 'string' ? shot.archetype : null,
+                        ownerId: typeof shot.ownerId === 'string' ? shot.ownerId : null,
+                        lane: Number.isFinite(shot.lane) ? shot.lane : null,
+                        hp: _v154SaveInt(shot.hp, 1, 1, 99),
+                        damage: _v154SaveInt(shot.damage, 1, 1, 99),
+                        crystalCharge: _v154SaveInt(shot.crystalCharge, 1, 1, 9),
+                        state: 'telegraph',
+                        telegraphFrames: _v154SaveInt(shot.telegraphFrames, 0, 0, 600),
+                        x: _v154SaveNum(shot.x, 0),
+                        y: _v154SaveNum(shot.y, 0),
+                        vx: _v154SaveNum(shot.vx, 0),
+                        vy: _v154SaveNum(shot.vy, 0),
+                        speed: _v154SaveNum(shot.speed, 2, 0.2, 40),
+                        radius: _v154SaveNum(shot.radius, 9, 1, 60),
+                        lifeFrames: _v154SaveInt(shot.lifeFrames, 600, 60, 600),
+                        age: 0,
+                        shape: typeof shot.shape === 'string' ? shot.shape : 'diamond',
+                        color: typeof shot.color === 'string' ? shot.color : '#e879f9',
+                        splitOnIntercept: _v154SaveInt(shot.splitOnIntercept, 0, 0, 8),
+                        splitOnParry: _v154SaveInt(shot.splitOnParry, 0, 0, 8),
+                        filled: 0,
+                    })),
                 shopChargeUsedRound: this._shopChargeUsedRound === this.round ? this.round : null,
                 windAnchors: (this.windAnchors || []).map(anchor => ({
                     ...anchor,
@@ -5584,6 +5691,88 @@ export const game_system = {
             this.skillChargeLevel = Number.isFinite(state.skillChargeLevel) ? state.skillChargeLevel : 0;
             this.skillChargeTempValue = Number.isFinite(state.skillChargeTempValue) ? state.skillChargeTempValue : 0;
             this._shopChargeUsedRound = state.shopChargeUsedRound === this.round ? this.round : null;
+            // [v15.4 · 05 §A.7] CBL 五层 / 技能联动 / 晶石（旧档缺字段 → 默认值，行为逐位兼容）
+            this.pinboardComboMult = _v154SaveNum(state.pinboardComboMult, 1, 1, 4);
+            this.pinboardSpChargeBank = _v154SaveNum(state.pinboardSpChargeBank, 0, 0, 2);
+            this.pinballCrystalBank = _v154SaveInt(state.pinballCrystalBank, 0, 0, 2);
+            this.cblBuildTier = _v154SaveInt(state.cblBuildTier, 0, 0, 3);
+            this.pinboardResonanceSnapshot = _v154SaveNum(state.pinboardResonanceSnapshot, 1, 1, 4);
+            this.crystalResonance = _v154SaveInt(state.crystalResonance, 0, 0, 12);
+            this.crystalResonancePinBank = _v154SaveInt(state.crystalResonancePinBank, 0, 0, 2);
+            this.crystalSilt = _v154SaveInt(state.crystalSilt, 0, 0, 3);
+            this.crystalResonanceShots = _v154SaveInt(state.crystalResonanceShots, 0, 0, 9999);
+            {
+                const oc = (state.skillOverclock && typeof state.skillOverclock === 'object') ? state.skillOverclock : {};
+                this.skillOverclock = {
+                    charges: _v154SaveInt(oc.charges, 0, 0, 3),
+                    gainedThisRound: _v154SaveInt(oc.gainedThisRound, 0, 0, 2),
+                    lastGainRound: _v154SaveInt(oc.lastGainRound, 0, 0, 9999),
+                    jackpotRound: _v154SaveInt(oc.jackpotRound, 0, 0, 9999),
+                };
+                const st = (state.skillTurnState && typeof state.skillTurnState === 'object') ? state.skillTurnState : {};
+                this.skillTurnState = {
+                    turnId: _v154SaveInt(st.turnId, 0, 0, 99999),
+                    overclockedCasts: _v154SaveInt(st.overclockedCasts, 0, 0, 99),
+                    reflectsThisTurn: _v154SaveInt(st.reflectsThisTurn, 0, 0, 2),
+                    burstOpened: st.burstOpened === true,
+                };
+                const burst = (state.resonanceBurst && typeof state.resonanceBurst === 'object') ? state.resonanceBurst : {};
+                this.resonanceBurst = {
+                    active: burst.active === true,
+                    shotsLeft: _v154SaveInt(burst.shotsLeft, 0, 0, 8),
+                    bonus: _v154SaveNum(burst.bonus, 0, 0, 8),
+                    openedTurn: _v154SaveInt(burst.openedTurn, 0, 0, 9999),
+                };
+                if (this.resonanceBurst.active !== true) this.resonanceBurst.shotsLeft = 0;
+                const pw = state.parryWindow;
+                this.parryWindow = (pw && typeof pw === 'object' && Number(pw.remaining) > 0)
+                    ? {
+                        remaining: _v154SaveInt(pw.remaining, 0, 0, 9),
+                        expiresAtEnemyTurnEnd: pw.expiresAtEnemyTurnEnd !== false,
+                    }
+                    : null;
+            }
+            // 旧档按 `round` / `bossDefeatedLog` 重派生阶位峰值（§A.7 读档校验）
+            if (state.skillSynergyTierPeak == null) {
+                const derivedRound = (Number(state.round) || 1) >= 20 ? 3 : (Number(state.round) || 1) >= 10 ? 2 : (Number(state.round) || 1) >= 6 ? 1 : 0;
+                const derivedBoss = Math.min(3, Math.max(0, (state.bossDefeatedLog || []).length));
+                this.skillSynergyTierPeak = Math.max(derivedRound, derivedBoss);
+            } else {
+                this.skillSynergyTierPeak = _v154SaveInt(state.skillSynergyTierPeak, 0, 0, 3);
+            }
+            {
+                const stackCap = Number(CONFIG.skillSynergy?.catalyst?.stackCapByTier?.[this.skillSynergyTierPeak] ?? 10);
+                this.catalystStacks = _v154SaveInt(state.catalystStacks, 0, 0, Math.max(0, stackCap));
+            }
+            // `enemyProjectiles`：只接受 `telegraph` 态（flight/reflected 不可能落存档）
+            this.enemyProjectiles = Array.isArray(state.enemyProjectiles)
+                ? state.enemyProjectiles.filter(shot => shot && shot.state === 'telegraph').map(shot => ({
+                    archetype: typeof shot.archetype === 'string' ? shot.archetype : null,
+                    ownerId: typeof shot.ownerId === 'string' ? shot.ownerId : null,
+                    lane: Number.isFinite(shot.lane) ? shot.lane : null,
+                    hp: _v154SaveInt(shot.hp, 1, 1, 99),
+                    damage: _v154SaveInt(shot.damage, 1, 1, 99),
+                    crystalCharge: _v154SaveInt(shot.crystalCharge, 1, 1, 9),
+                    state: 'telegraph',
+                    telegraphFrames: _v154SaveInt(shot.telegraphFrames, 0, 0, 600),
+                    x: _v154SaveNum(shot.x, 0),
+                    y: _v154SaveNum(shot.y, 0),
+                    vx: _v154SaveNum(shot.vx, 0),
+                    vy: _v154SaveNum(shot.vy, 0),
+                    speed: _v154SaveNum(shot.speed, 2, 0.2, 40),
+                    radius: _v154SaveNum(shot.radius, 9, 1, 60),
+                    lifeFrames: _v154SaveInt(shot.lifeFrames, 600, 60, 600),
+                    age: 0,
+                    shape: typeof shot.shape === 'string' ? shot.shape : 'diamond',
+                    color: typeof shot.color === 'string' ? shot.color : '#e879f9',
+                    splitOnIntercept: _v154SaveInt(shot.splitOnIntercept, 0, 0, 8),
+                    splitOnParry: _v154SaveInt(shot.splitOnParry, 0, 0, 8),
+                    filled: 0,
+                }))
+                : [];
+            this.crystalShards = [];
+            // `cat` 层上游值 = 层数 × 阶位 / Upc 硬钳（读档后首次出膛即用正确值）
+            this.skillCatalystMult = computeSkillCatalystMult(this);
             if (resumePoint === 'combat_idle') {
                 this._shopChargeCheckpoint = { runId: state.runId ?? null, binding: workshopGetCheckpointBinding(state) };
             }
@@ -5691,6 +5880,20 @@ export const game_system = {
                 e._ouroborosDamageGateSeq = d.ouroborosDamageGateSeq || 0;
                 e.swordMarks = d.swordMarks || 0;
                 e.markTimer = d.markTimer || 0;
+                // [v15.4 · 05 §A.7] 活体晶石 / rxn 记账恢复（旧档无此字段 → 普通敌人）
+                const v154Living = (d.v154Living && typeof d.v154Living === 'object') ? d.v154Living : null;
+                if (v154Living) {
+                    e._livingArchetype = typeof v154Living.archetype === 'string' ? v154Living.archetype : null;
+                    e._livingId = typeof v154Living.id === 'string' ? v154Living.id : null;
+                    e._livingCooldown = _v154SaveInt(v154Living.cooldown, 0, 0, 99);
+                    e._livingShotsFired = _v154SaveInt(v154Living.shotsFired, 0, 0, 999);
+                    e._spireCharge = _v154SaveInt(v154Living.spireCharge, 0, 0, 9);
+                    e._rxnEscalation = _v154SaveInt(v154Living.rxnEscalation, 0, 0, 8);
+                    e._rxnIds = Array.isArray(v154Living.rxnIds) ? v154Living.rxnIds.filter(id => typeof id === 'string').slice(0, 8) : [];
+                    e._cblDotMult = _v154SaveNum(v154Living.cblDotMult, 1, 0, 1e6);
+                    e._cblLedgerMult = _v154SaveNum(v154Living.ledgerMult, 1, 1, 1e6);
+                    e.crystalFractureTurns = _v154SaveInt(v154Living.crystalFractureTurns, 0, 0, 9);
+                }
                 e.collisionShape = d.collisionShape || 'aabb';
                 // 恢复 collisionData（将 {x,y} 还原为 Vec2）
                 if (d.collisionData) {
