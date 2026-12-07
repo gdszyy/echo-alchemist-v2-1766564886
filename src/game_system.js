@@ -34,6 +34,12 @@ import { POTION_SPELL_CONTENT_RUNE_COUNT } from './potion_spell_content.js';
 import { pixiTick, pixiResize, pixiSetVisibility } from './render/pixi_bridge.js';
 import { computePixelLayout, readPixelTargetWidth, beginPixelFrame, snapToArtPixel } from './render/pixel_canvas.js';
 import { ensureAmmoVault, storeBulletsInVault } from './combat/ammo_vault.js';
+import {
+    getAllRefinedForms,
+    hasAnyRefinePity,
+    hasAnyRefinement,
+    inheritRefinementOnReplace,
+} from './combat/ammo_refinement.js';
 import { drawPixelHud, PIXEL_HUD_TOP_CSS } from './pixel/hud_combat.js';
 import { installDomKit } from './pixel/dom_kit.js';
 import { pixiCleanupAllEffects, fireWave_pixiDestroy, greedyWheelEffect_pixiDestroy, doomsdayClock_pixiDestroy } from './render/pixi_effect_adapter.js';
@@ -66,6 +72,7 @@ import {
     WORKSHOP_PURCHASE_JOURNAL_KEY,
     workshopApplyPurchaseJournal,
     workshopCheckpointBindingsMatch,
+    workshopCloneRecipes,
     workshopCreatePurchaseJournal,
     workshopGetCheckpointBinding,
     workshopNormalizePurchaseJournal,
@@ -1025,6 +1032,14 @@ export const game_system = {
         this.activeWindMatrices = [];
         this.windAnchors = [];
         this.stormCores = [];
+        // [Ver 13.1] 概率淬火精炼局内计数、R3 首炼券与战场持续实体重置
+        this.runRefineCount = 0;
+        this.firstRefineTicket = false;
+        this._firstRefineTicketGranted = false;
+        this.scorchedCells = [];
+        this.icePillars = [];
+        this.swordWalls = [];
+        this.lightningRods = [];
         this.burstQueue = [];
         this.pendingShots = [];
         this._carryOverAmmo = null;
@@ -1668,13 +1683,78 @@ export const game_system = {
 
         // 按选中索引构建最终 ammoQueue；未入选的换下子弹自动收入弹药库存（绝不丢失）
         const selectedSet = new Set(selectedIndices);
-        const benchedBullets = allRecipes.filter((r, i) => !selectedSet.has(i) && r);
+        const finalAmmo = selectedIndices
+            .filter(i => i >= 0 && i < allRecipes.length)
+            .map(i => (allRecipes[i]?._refine ? (workshopCloneRecipes([allRecipes[i]])[0] || allRecipes[i]) : allRecipes[i]));
+
+        // [Ver 13.1 P0-2] 换弹传承：新弹替换掉带 _refine 的旧弹槽时，自动传承精炼阶位（Ⅲ→Ⅱ / Ⅱ→Ⅱ / Ⅰ→Ⅰ，pity 减半）
+        const replacedOldWithRefine = [];
+        for (let oldIdx = 0; oldIdx < chargedRecipes.length; oldIdx++) {
+            const allIdx = newRecipes.length + oldIdx;
+            const oldRec = chargedRecipes[oldIdx];
+            if (!selectedSet.has(allIdx) && oldRec && (hasAnyRefinement(oldRec) || hasAnyRefinePity(oldRec))) {
+                replacedOldWithRefine.push({ oldIdx, allIdx, recipe: oldRec });
+            }
+        }
+        const selectedNewPositions = [];
+        selectedIndices.forEach((allIdx, pos) => {
+            if (allIdx >= 0 && allIdx < newRecipes.length) {
+                selectedNewPositions.push({ pos, allIdx });
+            }
+        });
+        const transferredOldIndices = new Set();
+        const inheritedLabels = [];
+        if (replacedOldWithRefine.length > 0 && selectedNewPositions.length > 0) {
+            const usedNewPos = new Set();
+            const pairList = [];
+            // 优先匹配同槽位替换
+            for (const oldEntry of replacedOldWithRefine) {
+                const sameSlot = selectedNewPositions.find(n => n.pos === oldEntry.oldIdx && !usedNewPos.has(n.pos));
+                if (sameSlot) {
+                    usedNewPos.add(sameSlot.pos);
+                    pairList.push({ oldEntry, newPos: sameSlot.pos });
+                }
+            }
+            for (const oldEntry of replacedOldWithRefine) {
+                if (pairList.some(p => p.oldEntry === oldEntry)) continue;
+                const nextSlot = selectedNewPositions.find(n => !usedNewPos.has(n.pos));
+                if (!nextSlot) break;
+                usedNewPos.add(nextSlot.pos);
+                pairList.push({ oldEntry, newPos: nextSlot.pos });
+            }
+            for (const { oldEntry, newPos } of pairList) {
+                const rawTarget = finalAmmo[newPos];
+                if (!rawTarget) continue;
+                const targetNew = workshopCloneRecipes([rawTarget])[0] || rawTarget;
+                finalAmmo[newPos] = targetNew;
+                inheritRefinementOnReplace(oldEntry.recipe, targetNew);
+                transferredOldIndices.add(oldEntry.allIdx);
+                const forms = getAllRefinedForms(targetNew);
+                for (const f of forms) {
+                    inheritedLabels.push(`${f.icon}${f.shortName}${f.roman}`);
+                }
+            }
+        }
+
+        const benchedBullets = [];
+        for (let i = 0; i < allRecipes.length; i++) {
+            if (selectedSet.has(i) || !allRecipes[i]) continue;
+            const [clonedBench] = workshopCloneRecipes([allRecipes[i]]);
+            if (!clonedBench) continue;
+            // 已完成阶位传承的旧弹剥离 _refine 后再入库，杜绝换弹复制超凡态套利
+            if (transferredOldIndices.has(i) && clonedBench._refine) {
+                delete clonedBench._refine;
+            }
+            benchedBullets.push(clonedBench);
+        }
         if (benchedBullets.length > 0) {
             storeBulletsInVault(this, benchedBullets, { silent: false });
         }
-        const finalAmmo = selectedIndices
-            .filter(i => i >= 0 && i < allRecipes.length)
-            .map(i => allRecipes[i]);
+        if (inheritedLabels.length > 0) {
+            try {
+                showToast(`✨ 精炼传承：新弹继承 ${inheritedLabels.join(' / ')}（最多降 1 阶）`);
+            } catch { /* headless env */ }
+        }
 
         if (CONFIG.debug) console.log('[ammo-replace][sys_confirmReplaceAmmo] 确认替换', {
             selectedIndices,
@@ -2738,8 +2818,10 @@ export const game_system = {
         const cooldownMs = Math.max(2200, Number(smCfg.cooldownMs ?? 2200));
         const hasPriorSlowMo = Number.isFinite(this._lastBigSlowMoAt) && this._lastBigSlowMoAt > 0;
 
-        // 1. 严格冷却门槛：两次慢动作间隔 >= 2.2s
-        if (!opts.bypassCooldown && hasPriorSlowMo && (now - this._lastBigSlowMoAt) < cooldownMs) {
+        const refineFormationBypass = opts.refineFormationBypass === true;
+
+        // 1. 严格冷却门槛：两次慢动作间隔 >= 2.2s（Ver 13.1 精炼成阵/Ⅲ阶高光独立放行，不占普通冷却）
+        if (!opts.bypassCooldown && !refineFormationBypass && hasPriorSlowMo && (now - this._lastBigSlowMoAt) < cooldownMs) {
             return false;
         }
 
@@ -2774,6 +2856,7 @@ export const game_system = {
             lastSlowMoAt: hasPriorSlowMo ? this._lastBigSlowMoAt : (now - cooldownMs),
             isBreakOrSpecial,
             isBurstWindow: false,
+            refineFormationBypass,
             configOverride: smCfg,
         });
         this.slowMotionThreshold = gate.minDamageThreshold;
@@ -2781,7 +2864,9 @@ export const game_system = {
             return false;
         }
 
-        this._lastBigSlowMoAt = now;
+        if (!refineFormationBypass) {
+            this._lastBigSlowMoAt = now;
+        }
         const frames = Math.max(6, Math.round(Number(smCfg.durationFrames) || 18)); // ~300ms 真实帧
         const targetScale = Math.max(0.1, Math.min(0.5, Number(smCfg.timeScale) || 0.22));
         this._slowMotionTargetScale = targetScale;
@@ -2893,6 +2978,24 @@ export const game_system = {
     },
 
     /**
+     * @method sys_checkGrantFirstRefineTicket
+     * @description [Ver 13.1] R3 战斗结算通过时发放免费首炼券（100% 免费精炼 1 枚超凡Ⅰ阶弹，每局仅 1 次）。
+     */
+    sys_checkGrantFirstRefineTicket(completedRound = null) {
+        if (this.gameOver || this._runStateRestoreActive || this._firstRefineTicketGranted) return false;
+        const passedR3 = Number.isFinite(completedRound)
+            ? completedRound >= 3
+            : (Number(this.round) || 1) >= 4;
+        if (!passedR3) return false;
+        this.firstRefineTicket = true;
+        this._firstRefineTicketGranted = true;
+        try {
+            showToast('✨ 获得首炼券！可免费 100% 精炼 1 枚超凡Ⅰ阶弹');
+        } catch { /* headless env */ }
+        return true;
+    },
+
+    /**
      * @method sys_startRoundStartResolver
      * @description 在回合开始前统一结算遗物/精华，再决定是否进入选择阶段。
      */
@@ -2901,6 +3004,10 @@ export const game_system = {
         // @section:resolver_preflight - 重入守卫与队列清理
         if (this._roundStartResolverActive) return false;
         if (this._roundStartResolverCurrentRewardId && this._relicOverlaySession?.active) return false;
+        // [Ver 13.1] R3 战斗结算通过进入 R4 时发放首炼券并立即落盘
+        if (this.sys_checkGrantFirstRefineTicket?.()) {
+            try { this.sys_saveRunState?.(); } catch { /* ignore */ }
+        }
         if (!Array.isArray(this.pendingRoundStartRewards)) this.pendingRoundStartRewards = [];
         if (!(this._resolvedRoundStartRewardIds instanceof Set)) this._resolvedRoundStartRewardIds = new Set();
 
@@ -3110,7 +3217,7 @@ export const game_system = {
                 };
                 this.fateMomentContext = { active: true, ...this.pendingSelectionMode, type: rewardType };
                 if (Array.isArray(this._lastFiredAmmoSnapshot) && this._lastFiredAmmoSnapshot.length > 0) {
-                    this._chargedAmmoQueue = this._lastFiredAmmoSnapshot.map(recipe => ({
+                    this._chargedAmmoQueue = workshopCloneRecipes(this._lastFiredAmmoSnapshot).map(recipe => ({
                         ...recipe,
                         finalHits: 0,
                         multicast: recipe.multicast || 0,
@@ -4937,9 +5044,15 @@ export const game_system = {
                 directorLastScriptId: this._directorLastScriptId || null,
                 replaceAmmoContext: this.replaceAmmoContext ? JSON.parse(JSON.stringify(this.replaceAmmoContext)) : null, // [ammo-replace]
                 ammoVault: ensureAmmoVault(this).map(r => JSON.parse(JSON.stringify(r))), // [v11.0-M2 弹药库存]
-                _chargedAmmoQueue: this._chargedAmmoQueue ? this._chargedAmmoQueue.map(r => ({ ...r })) : null, // [ammo-replace]
-                _lastFiredAmmoSnapshot: this._lastFiredAmmoSnapshot ? this._lastFiredAmmoSnapshot.map(r => ({ ...r })) : null, // [bullet-charge-fix]
-                _carryOverAmmo: this._carryOverAmmo ? this._carryOverAmmo.map(r => ({ ...r })) : null,
+                _chargedAmmoQueue: this._chargedAmmoQueue ? this._chargedAmmoQueue.map(r => JSON.parse(JSON.stringify(r))) : null, // [ammo-replace]
+                _lastFiredAmmoSnapshot: this._lastFiredAmmoSnapshot ? this._lastFiredAmmoSnapshot.map(r => JSON.parse(JSON.stringify(r))) : null, // [bullet-charge-fix]
+                _carryOverAmmo: this._carryOverAmmo ? this._carryOverAmmo.map(r => JSON.parse(JSON.stringify(r))) : null,
+                // [Ver 13.1] 概率淬火与 R3 首炼券状态持久化
+                runRefineCount: Number.isFinite(this.runRefineCount) ? Math.max(0, Math.floor(this.runRefineCount)) : 0,
+                firstRefineTicket: !!this.firstRefineTicket,
+                firstRefineTicketGranted: !!this._firstRefineTicketGranted,
+                scorchedCells: Array.isArray(this.scorchedCells) ? JSON.parse(JSON.stringify(this.scorchedCells)) : [],
+                icePillars: Array.isArray(this.icePillars) ? JSON.parse(JSON.stringify(this.icePillars)) : [],
                 // Boss 系统
                 bossHistory: (this.bossHistory || []).slice(),
                 _pendingBossSpawn: this._pendingBossSpawn ? { ...this._pendingBossSpawn } : null,
@@ -5151,6 +5264,16 @@ export const game_system = {
             this.shotIdCounter = Math.max(savedShotCounter, (this._roundFirstShotId ?? -1) + 1);
             this.ammoQueue = (state.ammoQueue || []).map(recipe => JSON.parse(JSON.stringify(recipe)));
             this.ammoVault = Array.isArray(state.ammoVault) ? state.ammoVault.map(recipe => JSON.parse(JSON.stringify(recipe))) : [];
+            // [Ver 13.1] 恢复概率淬火计数、R3 首炼券与战场持续网格实体
+            this.runRefineCount = Number.isFinite(state.runRefineCount) ? Math.max(0, Math.floor(state.runRefineCount)) : 0;
+            this.firstRefineTicket = !!state.firstRefineTicket;
+            this._firstRefineTicketGranted = typeof state.firstRefineTicketGranted === 'boolean'
+                ? state.firstRefineTicketGranted
+                : (this.firstRefineTicket || (Number(state.round) || 1) >= 4);
+            this.scorchedCells = Array.isArray(state.scorchedCells) ? JSON.parse(JSON.stringify(state.scorchedCells)) : [];
+            this.icePillars = Array.isArray(state.icePillars) ? JSON.parse(JSON.stringify(state.icePillars)) : [];
+            this.swordWalls = [];
+            this.lightningRods = [];
 
             // --- 恢复遗物 ---
             this.ownedRelics = (state.ownedRelics || []).slice();
@@ -5221,7 +5344,7 @@ export const game_system = {
             this._directorScriptUsage = state.directorScriptUsage ? JSON.parse(JSON.stringify(state.directorScriptUsage)) : {};
             this._directorLastScriptId = state.directorLastScriptId || null;
             this.replaceAmmoContext = state.replaceAmmoContext ? JSON.parse(JSON.stringify(state.replaceAmmoContext)) : null; // [ammo-replace]
-            this._chargedAmmoQueue = state._chargedAmmoQueue ? state._chargedAmmoQueue.map(r => ({ ...r })) : null; // [ammo-replace]
+            this._chargedAmmoQueue = state._chargedAmmoQueue ? state._chargedAmmoQueue.map(r => JSON.parse(JSON.stringify(r))) : null; // [ammo-replace]
             if (this.replaceAmmoContext && this.replaceAmmoContext.active) {
                 const newRecipes = this.replaceAmmoContext.newRecipes || [];
                 const chargedRecipes = this.replaceAmmoContext.chargedRecipes || [];
@@ -5247,8 +5370,8 @@ export const game_system = {
                 this.replaceAmmoContext.selectedIndices = selected;
                 delete this.replaceAmmoContext.selectedIndex;
             }
-            this._lastFiredAmmoSnapshot = state._lastFiredAmmoSnapshot ? state._lastFiredAmmoSnapshot.map(r => ({ ...r })) : null; // [bullet-charge-fix]
-            this._carryOverAmmo = state._carryOverAmmo ? state._carryOverAmmo.map(r => ({ ...r })) : null;
+            this._lastFiredAmmoSnapshot = state._lastFiredAmmoSnapshot ? state._lastFiredAmmoSnapshot.map(r => JSON.parse(JSON.stringify(r))) : null; // [bullet-charge-fix]
+            this._carryOverAmmo = state._carryOverAmmo ? state._carryOverAmmo.map(r => JSON.parse(JSON.stringify(r))) : null;
             this._appliedWorkshopPurchaseIds = new Set(state.appliedWorkshopPurchaseIds || []);
             restoreAmmoHistory(this, state.ammoHistory);
             if (typeof this.workshop_restorePersistedState === 'function') {

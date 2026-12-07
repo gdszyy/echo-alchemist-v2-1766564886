@@ -18,7 +18,7 @@
       "force": false
     },
     "source_count": 176,
-    "source_manifest_sha256": "3bef482ef226812c3525bbb5a589133ad9c243ddeb7ad9bc707c9b54829de9e2"
+    "source_manifest_sha256": "5353cda3bdf127bfcd4001b026b5619d3b873a50d3cc76656800adb8c0394200"
   },
   "indexed": [
     {
@@ -36,55 +36,55 @@
     },
     {
       "file": "src/combat/ammo_refinement.js",
-      "lines": 613,
-      "funcs": 10,
-      "source_sha256": "c691a8b59d46555f497d7a7d2ab7be2fdecb039fabfce4b5df94ecc75a65b4fb",
+      "lines": 1121,
+      "funcs": 33,
+      "source_sha256": "56aca68be97dd14fa846187e13f9fb79dbf8598a22aa6e11bdd84efea77cf6e9",
       "language": "javascript",
       "generated": false,
       "sections": 0,
       "module_sections": 0,
       "mega_funcs": 0,
       "index_path": ".cursor/rules/auto_index/src_combat_ammo_refinement_js--c650bbe3c9ff1c35_index.md",
-      "index_sha256": "9d2aea538a2f0734d872413ae0805abfe43c7bcb1bc3444026b004e70d893eb5"
+      "index_sha256": "a08a334c751dcef7ab24fd0b07e9135b698301da4029dede337a786e5f01d429"
     },
     {
       "file": "src/combat/ammo_vault.js",
-      "lines": 577,
-      "funcs": 17,
-      "source_sha256": "25b7124676b5d1963bc99d2c0c07474c5f1292bd10a3d47b1d43fb0c2489b5fa",
+      "lines": 699,
+      "funcs": 18,
+      "source_sha256": "f5dd64a3ecf4d9e671d3ab38234fa67275f09604db72e442f666ac374806cf03",
       "language": "javascript",
       "generated": false,
       "sections": 0,
       "module_sections": 0,
-      "mega_funcs": 0,
+      "mega_funcs": 1,
       "index_path": ".cursor/rules/auto_index/src_combat_ammo_vault_js--b92e01d29fc9fb2b_index.md",
-      "index_sha256": "4eb250694438e6b3fbb89dbdce7f43ec566cecba9df50196b1a3ec3218b3d350"
+      "index_sha256": "f1495bc20f3ec6a3d91b15969a0fdcaa130ebf4749cb0e66f54a3f3cb69c309c"
     },
     {
       "file": "src/combat/damage_calc.js",
-      "lines": 987,
-      "funcs": 27,
-      "source_sha256": "eae1966a745aaacf339b036ce14fb036845217645bf59454ca90867ef7bd2ba0",
+      "lines": 1055,
+      "funcs": 28,
+      "source_sha256": "3bcaddbdf31e70fee3f2829f764d5c7ac57693b7656bbd9768bda0a39713153e",
       "language": "javascript",
       "generated": false,
       "sections": 0,
       "module_sections": 0,
       "mega_funcs": 0,
       "index_path": ".cursor/rules/auto_index/src_combat_damage_calc_js--559766c7d78471bf_index.md",
-      "index_sha256": "baace28f56dd459666881116887effd6b55012ab8201326b02af29a53174f4da"
+      "index_sha256": "7988ce36c20c426fbceb89dff176b4bb935b13f93e88a3111d44a01c721fe33c"
     },
     {
       "file": "src/combat_system.js",
-      "lines": 7135,
-      "funcs": 154,
-      "source_sha256": "4ba15e959883e0012c3372115630ebcf4c48cf4bc23fb514fa28d4bea3e220e5",
+      "lines": 8718,
+      "funcs": 184,
+      "source_sha256": "93b01ff18acd59ca65e32fecb13a20667fd253d6795e8bef32d9dece68d318dd",
       "language": "javascript",
       "generated": false,
-      "sections": 21,
+      "sections": 19,
       "module_sections": 7,
-      "mega_funcs": 5,
+      "mega_funcs": 7,
       "index_path": ".cursor/rules/auto_index/src_combat_system_js--4604f902df926ee7_index.md",
-      "index_sha256": "ff9e7106c7e578d5663681dcfcfc5eed67b968382346a18f6597f648409ff01d"
+      "index_sha256": "a76f98be5aa5dadcef052e34bbe7a0eee56700ca576d1b84fee6e54d83e7e400"
     },
     {
       "file": "src/config.js",
@@ -101,16 +101,16 @@
     },
     {
       "file": "src/core.js",
-      "lines": 643,
+      "lines": 652,
       "funcs": 10,
-      "source_sha256": "cd8c29ad4949d7df9204ed083eb6c98b27ff484dc8a365c7843f1299aa3a9f88",
+      "source_sha256": "c5a6c54cdee557c1308576c1c0227bb782e5df63035e58fcbe6982e2a10ababa",
       "language": "javascript",
       "generated": false,
       "sections": 0,
       "module_sections": 0,
       "mega_funcs": 1,
       "index_path": ".cursor/rules/auto_index/src_core_js--8ab41fe13597e155_index.md",
-      "index_sha256": "01c35464a6a82d542a2171cc508715db31d67ea095b179d4c08d0aef98b85d27"
+      "index_sha256": "834028b0a6a97648b2a2c990181e712fa6f57d6145b8970c96161faf19c4b7ce"
     },
     {
       "file": "src/data/enemy_visual_assets.js",
@@ -153,29 +153,29 @@
     },
     {
       "file": "src/entities/enemy.js",
-      "lines": 12351,
-      "funcs": 263,
-      "source_sha256": "8658b16fa5fde816ffbefb9cdb6806ec8fe9ccb4bf337c269c131f11ed19ef4d",
+      "lines": 12866,
+      "funcs": 273,
+      "source_sha256": "d500b7e600a6560c40ef48bf4895f7730282d9231af9c6b630ec8c67f57f23d6",
       "language": "javascript",
       "generated": false,
       "sections": 29,
       "module_sections": 7,
       "mega_funcs": 12,
       "index_path": ".cursor/rules/auto_index/src_entities_enemy_js--63feccc7f292ed87_index.md",
-      "index_sha256": "6d8c3c74691f7532912f596bad366061249c2174a07ee5cb3af10e1272fb3508"
+      "index_sha256": "55b3bb96820680e6cde794a572801fc75822e216bf4916bb258a0ccc28cbd6d0"
     },
     {
       "file": "src/entities/projectile.js",
-      "lines": 1963,
-      "funcs": 36,
-      "source_sha256": "82da664ed150088a0e0ce52e97fe400cdf6a1f19cf427d5cd26bdce864b2a115",
+      "lines": 2206,
+      "funcs": 42,
+      "source_sha256": "6d129127ae565d8e3ad57f1c54316c99d218b1f4e970070c754cb762ff1defd9",
       "language": "javascript",
       "generated": false,
       "sections": 7,
       "module_sections": 0,
-      "mega_funcs": 1,
+      "mega_funcs": 2,
       "index_path": ".cursor/rules/auto_index/src_entities_projectile_js--e9559eb5c43dc353_index.md",
-      "index_sha256": "bc607f2ab10476eb2557ffa8482885caad2159a9f5b8d407d62228f9a3df9d9d"
+      "index_sha256": "255ebc46af1f0f2f30f57ade274a3eacc15677b4dc4e0b6872b3c47fbc80248c"
     },
     {
       "file": "src/game_phase.js",
@@ -192,16 +192,16 @@
     },
     {
       "file": "src/game_system.js",
-      "lines": 5843,
-      "funcs": 146,
-      "source_sha256": "5971a8982c0aedd8040f1aefec87003683b79e39281237e51564f67d57149300",
+      "lines": 5966,
+      "funcs": 147,
+      "source_sha256": "191e6478beb70a7d0b5287683826395e0393eedec64b85d9024c3484c4db722c",
       "language": "javascript",
       "generated": false,
       "sections": 33,
       "module_sections": 1,
       "mega_funcs": 7,
       "index_path": ".cursor/rules/auto_index/src_game_system_js--55b4f337d24c3043_index.md",
-      "index_sha256": "690c4af7d0ad1f44459a280f24ff278fc1dc47d7afdf111d4b57c7ab3cdc2280"
+      "index_sha256": "4b1eb492b7b92d138f32b611cb3a0797079c3654755f4451cf455c3a3f9fff02"
     },
     {
       "file": "src/music_engine.js",
@@ -296,16 +296,16 @@
     },
     {
       "file": "src/plinko_fusion.js",
-      "lines": 1186,
-      "funcs": 21,
-      "source_sha256": "a26e85593a92e26a5c571255a50d7823806d53c6cde026b4edb9094f94104270",
+      "lines": 1222,
+      "funcs": 22,
+      "source_sha256": "5cbf3cd0d79cfad0ea05e76f802f3bfbde0eb14cafcc3095111fd0a304aff40a",
       "language": "javascript",
       "generated": false,
       "sections": 0,
       "module_sections": 0,
       "mega_funcs": 1,
       "index_path": ".cursor/rules/auto_index/src_plinko_fusion_js--0f4bd35f9f72de8d_index.md",
-      "index_sha256": "133d8234e73d34d84ff6b130c8ea874b8b45ed5b3dd48604dfbb33b8160b3829"
+      "index_sha256": "42905b89444b59c36d3c5ae32c392f6e1ab47136a90f4fecdfa4ffbfc01fef80"
     },
     {
       "file": "src/plinko_physics.js",
@@ -322,16 +322,16 @@
     },
     {
       "file": "src/render/composite_ammo_visuals.js",
-      "lines": 983,
-      "funcs": 10,
-      "source_sha256": "835068961c011a4f22dcf423690ce2e8b5e4c32088195cb3bd377215884d843c",
+      "lines": 1360,
+      "funcs": 18,
+      "source_sha256": "2575be08e0a94999ef3ef8e68b20d6c843daa42cb27e55b8be312c78113e8699",
       "language": "javascript",
       "generated": false,
       "sections": 0,
       "module_sections": 0,
       "mega_funcs": 1,
       "index_path": ".cursor/rules/auto_index/src_render_composite_ammo_visuals_js--f36466914328a976_index.md",
-      "index_sha256": "6cfc4941a10fd0c5578cdf835fefbac5e8e3472f65b5753a2268be4a572954df"
+      "index_sha256": "2fb9d55bfe9da89d2b19c3617719693abd35e05bf421646f75a9cabd7c6e4060"
     },
     {
       "file": "src/render/pixi_bridge.js",
@@ -374,16 +374,16 @@
     },
     {
       "file": "src/render_system.js",
-      "lines": 1311,
-      "funcs": 21,
-      "source_sha256": "c7e189bec9e7101d8803e75946e22f9699c0ecd41a40ea4d1fc8077fc82ad7a5",
+      "lines": 1652,
+      "funcs": 23,
+      "source_sha256": "383fb8f570e3a0ae2809b2d5588688776a61ee121c721d25fa18cbe7ac857d00",
       "language": "javascript",
       "generated": false,
       "sections": 4,
       "module_sections": 4,
-      "mega_funcs": 1,
+      "mega_funcs": 2,
       "index_path": ".cursor/rules/auto_index/src_render_system_js--fb9407ecfc1f9307_index.md",
-      "index_sha256": "8d2d402a76552383eaa076d1ec274a1c42818a14d11358650f4d88bc5655672e"
+      "index_sha256": "03d347c53d1c3930b08cea758622cc66df18429ff2fc19235a9275f62f698e07"
     },
     {
       "file": "src/rune_config.js",
@@ -452,16 +452,16 @@
     },
     {
       "file": "src/ui/bullet_card.js",
-      "lines": 753,
+      "lines": 876,
       "funcs": 16,
-      "source_sha256": "4724bfe1cf8c5b05ba0e0ca70ad4e265be0595a0c5760bf87a075aa1a8978fba",
+      "source_sha256": "e4c7a88a5df3a1963fe16974de37b25e3ddefd26f38952b4f69b9f72f84930f3",
       "language": "javascript",
       "generated": false,
       "sections": 0,
       "module_sections": 0,
       "mega_funcs": 0,
       "index_path": ".cursor/rules/auto_index/src_ui_bullet_card_js--a60f2e0e7c4c689c_index.md",
-      "index_sha256": "a08d783da61542eb5132c92be8a5223ab6a9fba6b6f7804e6dea45968bed2d62"
+      "index_sha256": "818c56d6ca80addcbd95480ea8e4ae3b5a18f75463a101d29d7a5d8668fc2bef"
     },
     {
       "file": "src/ui/bullet_showcase.js",
@@ -504,16 +504,16 @@
     },
     {
       "file": "src/ui/hud.js",
-      "lines": 2082,
+      "lines": 2089,
       "funcs": 44,
-      "source_sha256": "8a127b4a58235c36f2ada08dd600ac7daf63b501403a9b3b98cf69c2dcf56bbc",
+      "source_sha256": "148b2dbc01c441280fcd832531418a4675fcab3ab3160f220f2a19aece4d7d51",
       "language": "javascript",
       "generated": false,
       "sections": 4,
       "module_sections": 0,
       "mega_funcs": 2,
       "index_path": ".cursor/rules/auto_index/src_ui_hud_js--a53f90a6982ccce7_index.md",
-      "index_sha256": "a5501720a36db56f7f4d0009b4df88338a86bbfbe096de5108144eaefb8062eb"
+      "index_sha256": "1ecfa90622eb541b2aa3a9b2e8dc2375e0f172a21e388326616562a4ff2348e9"
     },
     {
       "file": "src/ui/pinboard_reveal.js",
@@ -530,16 +530,16 @@
     },
     {
       "file": "src/ui/plinko_fusion_ui.js",
-      "lines": 2352,
+      "lines": 2410,
       "funcs": 60,
-      "source_sha256": "f01bc1b78d774cd417494c8b2dda26dfb41e4c4def64edd199a044f3d07ff4fa",
+      "source_sha256": "aae63283e661bbcb9b45df539310ee7860f2548a709a124f2015ca08ec1860d7",
       "language": "javascript",
       "generated": false,
       "sections": 0,
       "module_sections": 0,
       "mega_funcs": 2,
       "index_path": ".cursor/rules/auto_index/src_ui_plinko_fusion_ui_js--d227e005f018fb25_index.md",
-      "index_sha256": "163da29208896bc80166503c8279563ec6dc49a27afc4ba7fa98820cf154ed2a"
+      "index_sha256": "a91168f3f58c3d5b3f8877f6eccdf29dde9e70861d5e30a88ca76f846236aa01"
     },
     {
       "file": "src/ui/progressive_disclosure.js",
@@ -673,16 +673,16 @@
     },
     {
       "file": "src/workshop_flow.js",
-      "lines": 537,
-      "funcs": 23,
-      "source_sha256": "6c3165dec75c8b6a4dc85f6b28be915eb3793fc6824a9d8629872880b40b083a",
+      "lines": 565,
+      "funcs": 24,
+      "source_sha256": "d308b36f1ee9505a7b68ed878b24c409af93f5dbbd620c1a45f08cabb333bd33",
       "language": "javascript",
       "generated": false,
       "sections": 0,
       "module_sections": 0,
       "mega_funcs": 0,
       "index_path": ".cursor/rules/auto_index/src_workshop_flow_js--6a6542762aba401c_index.md",
-      "index_sha256": "7f42f45f14e84900e7d4f4beb9962228cee734526599fcc116c8a29acd2051c6"
+      "index_sha256": "771eeaa1a19ff3c53aa9fa4e124225a41c06d434ebdad537c2ba53d2707bcad6"
     },
     {
       "file": "src/workshop_regrind.js",
@@ -1021,12 +1021,12 @@
     },
     {
       "file": "src/pixel/dom_cards.js",
-      "lines": 153,
+      "lines": 163,
       "funcs": 5,
-      "source_sha256": "47cd81d01c18522c10c1cfd754f986f82554aa9bb3e38f2f7c7f08e58d43fba8",
+      "source_sha256": "21d78edf9be1438e8a4ab092941e20897e12897426f77784df0cbc8f9d84828b",
       "language": "javascript",
       "generated": false,
-      "reason": "未达阈值 (行数=153<=500, 函数数=5<=20)"
+      "reason": "未达阈值 (行数=163<=500, 函数数=5<=20)"
     },
     {
       "file": "src/pixel/dom_kit.js",
@@ -1606,12 +1606,12 @@
     },
     {
       "file": "src/utils/ammo_readability.js",
-      "lines": 205,
-      "funcs": 10,
-      "source_sha256": "6c32075016e0c4d598aada93261c0b6566193edd6aacf27dde0cb28d33da6150",
+      "lines": 260,
+      "funcs": 11,
+      "source_sha256": "68dfce5726c032b35cfe63592792390900ae6646d2fcd02ee672f9f32b481682",
       "language": "javascript",
       "generated": false,
-      "reason": "未达阈值 (行数=205<=500, 函数数=10<=20)"
+      "reason": "未达阈值 (行数=260<=500, 函数数=11<=20)"
     },
     {
       "file": "src/utils/boss_schedule_utils.js",
@@ -1833,18 +1833,23 @@
       "message": "文件超过 2000 行但没有任何 模块级 @section 标记，AI 无法先按职责定位函数。"
     },
     {
+      "file": "src/entities/projectile.js",
+      "lines": 2206,
+      "message": "文件超过 2000 行但没有任何 模块级 @section 标记，AI 无法先按职责定位函数。"
+    },
+    {
       "file": "src/render/pixi_effect_adapter.js",
       "lines": 3006,
       "message": "文件超过 2000 行但没有任何 模块级 @section 标记，AI 无法先按职责定位函数。"
     },
     {
       "file": "src/ui/hud.js",
-      "lines": 2082,
+      "lines": 2089,
       "message": "文件超过 2000 行但没有任何 模块级 @section 标记，AI 无法先按职责定位函数。"
     },
     {
       "file": "src/ui/plinko_fusion_ui.js",
-      "lines": 2352,
+      "lines": 2410,
       "message": "文件超过 2000 行但没有任何 模块级 @section 标记，AI 无法先按职责定位函数。"
     },
     {
@@ -1853,5 +1858,5 @@
       "message": "文件超过 2000 行但没有任何 模块级 @section 标记，AI 无法先按职责定位函数。"
     }
   ],
-  "root_index_sha256": "d3147b529382ce4fad7496ef355835c6f5afc1ed320bce37553851c26a46a66d"
+  "root_index_sha256": "f0ddad963eee97d0a8e7ebfd01c2783e94a37a903e1ca86b01eb4f1828649531"
 }

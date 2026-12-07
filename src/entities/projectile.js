@@ -123,6 +123,16 @@ class Projectile {
         this._fateCheckCooldown = 4;
         this._autoBoostScale = 1.0;
         this._isAutoAccelerated = false;
+        // [Ver 13.1] 疾风 / 飞剑 / 集束星雨精炼弹道计数与状态
+        this._windAnchorsDropped = 0;
+        this._windBounceCounter = 0;
+        this._windFirstHitDropped = false;
+        this._swordFirstHitTriggered = false;
+        this._swordWallSpawnedCount = 0;
+        this._isClusterChild = !!(config && config._isClusterChild);
+        this._clusterSplitDone = false;
+        this._clusterHomingUsedRad = 0;
+        this._clusterHomingSignedRad = 0;
         for(let i=0; i<3; i++) {
             this.crackSeed.push({
                 angle: random() * Math.PI * 2,
@@ -130,6 +140,217 @@ class Projectile {
                 jagged: (random() - 0.5) * 0.5
             });
         }
+        // [Ver 13.1] 集束星雨 Ⅲ 阶：主弹发射时调度延迟陨星砸击（combat_system 按 shotId 去重）
+        if (this._getRefineRank('cluster') >= 3 && !this.isCopy && !this._isClusterChild && !this._isEchoChild) {
+            const gRef = combatHost ?? (typeof globalThis !== 'undefined' ? globalThis.game : null);
+            if (gRef && typeof gRef.combat_refine_scheduleClusterMeteor === 'function') {
+                gRef.combat_refine_scheduleClusterMeteor(config, shotId);
+            }
+        }
+    }
+
+    /**
+     * [Ver 13.1] 读取配方中指定超凡形态的精炼阶位（0 / 1 / 2 / 3）。
+     */
+    _getRefineRank(formKey) {
+        const rank = Number(this.config?._refine?.forms?.[formKey]?.rank);
+        return Number.isFinite(rank) && rank > 0 ? Math.min(3, Math.floor(rank)) : 0;
+    }
+
+    /**
+     * [Ver 13.1] 疾风精炼落锚控制（Ⅰ 阶每 2 跳落 1 锚且落地即爆、最多 1；Ⅱ 阶首击+每 2 跳、最多 2；Ⅲ 阶首击+每跳、最多 3，anchorCap=6）
+     */
+    _tryDropRefinedWindAnchor(game, reason = 'bounce') {
+        const windRank = this._getRefineRank('wind');
+        if (windRank <= 0) return false;
+        if (this.isCopy || this._isClusterChild || this._isEchoChild) return false;
+        if (!game || typeof game.combat_wind_addAnchor !== 'function') return false;
+
+        const maxPerShot = windRank === 1 ? 1 : (windRank === 2 ? 2 : 3);
+        if (this._windAnchorsDropped >= maxPerShot) return false;
+
+        if (reason === 'first_hit') {
+            if (windRank < 2 || this._windFirstHitDropped) return false;
+            this._windFirstHitDropped = true;
+        } else {
+            this._windBounceCounter += 1;
+            const interval = windRank >= 3 ? 1 : 2;
+            if (this._windBounceCounter % interval !== 0) return false;
+        }
+
+        this._windAnchorsDropped += 1;
+        const opts = windRank === 1
+            ? { refineRank: 1, instantPop: true }
+            : (windRank === 2
+                ? { refineRank: 2 }
+                : { refineRank: 3, anchorCap: 6 });
+        game.combat_wind_addAnchor(this.pos.x, this.pos.y, this.config.damage, this.config, opts);
+        return true;
+    }
+
+    /**
+     * [Ver 13.1] 飞剑精炼命中钩子：Ⅰ 阶及以上首次命中/穿透召唤 1 把自动索敌子剑 + 触发剑痕结算
+     */
+    _triggerRefinedSwordOnHit(enemy, game, random) {
+        const swordRank = this._getRefineRank('sword');
+        if (swordRank < 1 || !game || this.isCopy || this._isClusterChild || this._isEchoChild) return;
+
+        if (!this._swordFirstHitTriggered) {
+            this._swordFirstHitTriggered = true;
+            const maxSonCap = 60;
+            if (typeof game.combat_flyingSword_addSon === 'function'
+                && (!Array.isArray(game.sonSwords) || game.sonSwords.length < maxSonCap)) {
+                const prevLen = Array.isArray(game.sonSwords) ? game.sonSwords.length : 0;
+                const spawnX = enemy.pos.x + (random() - 0.5) * 20;
+                const spawnY = enemy.pos.y + (random() - 0.5) * 20;
+                const dmgScale = swordRank >= 3 ? 0.85 : (swordRank === 2 ? 0.75 : 0.65);
+                const sonCfg = {
+                    ...this.config,
+                    damage: Math.max(1, Math.min(12, Math.round((this.config.damage || 1) * dmgScale))),
+                    multicast: 0,
+                    scatter: 0,
+                    _isRefinedSonSword: true,
+                };
+                game.combat_flyingSword_addSon(spawnX, spawnY, null, swordRank, sonCfg, 0);
+                if (Array.isArray(game.sonSwords) && game.sonSwords.length > prevLen) {
+                    const spawned = game.sonSwords[game.sonSwords.length - 1];
+                    if (spawned) {
+                        spawned.isAutoHunting = true;
+                        spawned.mother = null;
+                        spawned.startDelay = 0;
+                        if (typeof spawned.searchTimer === 'number') spawned.searchTimer = 0;
+                    }
+                }
+            }
+        }
+
+        if (typeof game.combat_refine_onSwordPierce === 'function') {
+            game.combat_refine_onSwordPierce(enemy, this, swordRank);
+        }
+    }
+
+    /**
+     * [Ver 13.1] 飞剑 Ⅱ 阶及以上穿透轨迹生成 1.2s 驻留剑墙
+     */
+    _triggerRefinedSwordWallOnPierce(enemy, game) {
+        const swordRank = this._getRefineRank('sword');
+        if (swordRank < 2 || !game || this.isCopy || this._isClusterChild || this._isEchoChild) return;
+        if (typeof game.combat_refine_spawnSwordWall !== 'function') return;
+        if (this._swordWallSpawnedCount >= 3) return;
+
+        const speed = this.vel ? this.vel.mag() : 0;
+        const dx = speed > 0.01 ? (this.vel.x / speed) : 0;
+        const dy = speed > 0.01 ? (this.vel.y / speed) : -1;
+        const halfLen = Math.max(48, (enemy?.width || 48) * 1.15);
+        const cx = enemy?.pos?.x ?? this.pos.x;
+        const cy = enemy?.pos?.y ?? this.pos.y;
+        const wallDmg = Math.max(1, Math.min(12, Math.round(this.config.damage || 1)));
+
+        this._swordWallSpawnedCount += 1;
+        game.combat_refine_spawnSwordWall(
+            cx - dx * halfLen,
+            cy - dy * halfLen,
+            cx + dx * halfLen,
+            cy + dy * halfLen,
+            wallDmg,
+            this.shotId
+        );
+    }
+
+    /**
+     * [Ver 13.1] 集束星雨 Ⅰ 阶：非子破片首次命中时向后排 ±26° 扇形额外迸裂 2 枚高能子破片（绝不递归分裂）
+     */
+    _triggerRefinedClusterSplit(enemy, game, spawnCallback) {
+        const clusterRank = this._getRefineRank('cluster');
+        if (clusterRank < 1 || this._isClusterChild || this._clusterSplitDone || this._isEchoChild) return;
+        this._clusterSplitDone = true;
+
+        const speed = Math.max(6, this.vel ? this.vel.mag() : 10);
+        const baseAngle = Math.atan2(this.vel.y, this.vel.x);
+        const spreadRad = 26 * Math.PI / 180;
+        const childDmg = Math.max(1, Math.round((this.config.damage || 1) * 0.55));
+        const maxProjectiles = 160;
+        const childBaseCfg = {
+            ...this.config,
+            damage: childDmg,
+            scatter: 0,
+            multicast: 0,
+            bounce: 0,
+            pierce: 0,
+            nestedPayload: null,
+            chainPayload: null,
+            isScatterChild: true,
+            _isClusterChild: true,
+            _echoShotChance: 0,
+        };
+
+        for (const sign of [-1, 1]) {
+            if (game && Array.isArray(game.projectiles) && game.projectiles.length >= maxProjectiles) break;
+            const ang = baseAngle + sign * spreadRad;
+            const childVel = new Vec2(Math.cos(ang) * speed, Math.sin(ang) * speed);
+            const childCfg = { ...childBaseCfg };
+            const child = new Projectile(this.pos.x, this.pos.y, childVel, childCfg, true, this.shotId, false, this.combatHost);
+            if (enemy) {
+                child.hitCooldowns.set(enemy, Math.max(8, CONFIG.gameplay.hitCooldowns || 8));
+            }
+            if (game && Array.isArray(game.projectiles)) {
+                game.projectiles.push(child);
+                if (this.shotId != null && game.shotDamageMap?.has?.(this.shotId)) {
+                    const st = game.shotDamageMap.get(this.shotId);
+                    if (st) st.projectileCount = (st.projectileCount || 0) + 1;
+                }
+            } else if (typeof spawnCallback === 'function') {
+                spawnCallback({ x: this.pos.x, y: this.pos.y, vel: childVel, config: childCfg });
+            }
+        }
+    }
+
+    /**
+     * [Ver 13.1] 集束星雨 Ⅱ 阶：散射/破片弹体每帧向最近存活敌军温和磁吸转向（累计偏角硬上限 ±12°，防转圈死循环）
+     */
+    _applyClusterMagneticHoming(activeEnemies, timeScale) {
+        const clusterRank = this._getRefineRank('cluster');
+        if (clusterRank < 2) return;
+        const isScatterOrFrag = this._isClusterChild || !!this.config.isScatterChild || this.isCopy || (this.config.scatter || 0) > 0;
+        if (!isScatterOrFrag) return;
+        if (!this.vel || this.vel.mag() <= 0.1 || !Array.isArray(activeEnemies) || activeEnemies.length === 0) return;
+
+        const maxTotalRad = 12 * Math.PI / 180;
+        const remainingBudget = maxTotalRad - (this._clusterHomingUsedRad || 0);
+        if (remainingBudget <= 1e-5) return;
+
+        let nearest = null;
+        let bestDistSq = Infinity;
+        for (const e of activeEnemies) {
+            if (!e || !e.active || this.hitCooldowns.has(e)) continue;
+            const dx = e.pos.x - this.pos.x;
+            const dy = e.pos.y - this.pos.y;
+            const dSq = dx * dx + dy * dy;
+            if (dSq > 1 && dSq < bestDistSq) {
+                bestDistSq = dSq;
+                nearest = e;
+            }
+        }
+        if (!nearest) return;
+
+        const curAngle = Math.atan2(this.vel.y, this.vel.x);
+        const targetAngle = Math.atan2(nearest.pos.y - this.pos.y, nearest.pos.x - this.pos.x);
+        const diff = Math.atan2(Math.sin(targetAngle - curAngle), Math.cos(targetAngle - curAngle));
+        if (Math.abs(diff) > Math.PI * 0.75) return; // 仅朝前方半域温和吸附，绝不掉头绕圈
+
+        const maxStep = (1.5 * Math.PI / 180) * Math.max(0.2, Math.min(2, timeScale || 1));
+        const clampedStep = Math.max(-maxStep, Math.min(maxStep, diff));
+        const appliedStep = Math.sign(clampedStep) * Math.min(Math.abs(clampedStep), remainingBudget);
+        if (Math.abs(appliedStep) <= 1e-6) return;
+
+        const cos = Math.cos(appliedStep);
+        const sin = Math.sin(appliedStep);
+        const vx = this.vel.x;
+        const vy = this.vel.y;
+        this.vel.x = vx * cos - vy * sin;
+        this.vel.y = vx * sin + vy * cos;
+        this._clusterHomingUsedRad = (this._clusterHomingUsedRad || 0) + Math.abs(appliedStep);
+        this._clusterHomingSignedRad = (this._clusterHomingSignedRad || 0) + appliedStep;
     }
 
     static calculateVisualParams(config, isCopy) {
@@ -146,7 +367,7 @@ class Projectile {
     update(width, height, enemies, spawnCallback, timeScale) {
         if (!this.active) return;
         // 更新风属性环绕风刃的旋转角度
-        if (this.config.wind) {
+        if (this.config.wind || this._getRefineRank('wind') > 0) {
             this.windBladeAngle += 0.15 * timeScale;
         }
         if (this.config.pierce > 0) {
@@ -201,6 +422,9 @@ class Projectile {
         // 获取活跃敌人列表 (优化遍历性能)
         const activeEnemies = enemies.filter(e => e.active);
         const gameRef = this.combatHost ?? globalThis.game;
+
+        // [Ver 13.1] 集束星雨 Ⅱ 阶温和磁吸转向（受累计 ±12° 偏角硬上限保护）
+        this._applyClusterMagneticHoming(activeEnemies, timeScale);
 
         // [v10.1] 弹道可达性判定：肯定无法再命中敌人 → 即时消除；长空弹循环 → 自动加速
         this._noHitFrames += timeScale;
@@ -304,6 +528,11 @@ class Projectile {
             const damageResult = this.onHit(e, enemies);
             const blockedPierce = !!(damageResult && damageResult.blockedPierce);
 
+            // [Ver 13.1] 疾风 Ⅱ/Ⅲ 阶首次命中落锚、飞剑精炼召唤子剑/剑痕、集束星雨 Ⅰ 阶二段裂变
+            const droppedWindOnThisHit = this._tryDropRefinedWindAnchor(game, 'first_hit');
+            this._triggerRefinedSwordOnHit(e, game, random);
+            this._triggerRefinedClusterSplit(e, game, spawnCallback);
+
             // [词条 Hook] 回响射击 (echo_shot)
             // 首次命中时，有概率触发回响射击，按原角度额外发射一颗子弹
             if (!this._echoShotFired && this.config._echoShotChance && random() < this.config._echoShotChance) {
@@ -359,6 +588,8 @@ class Projectile {
                         game.combat_flyingSword_addSon(spawnX, spawnY, this, pegLevel, this.config);
                     }
                 }
+                // [Ver 13.1] 飞剑 Ⅱ 阶及以上：穿透轨迹留下 1.2s 剑墙
+                this._triggerRefinedSwordWallOnPierce(e, game);
                 this.piercesLeft--;
                 // [新属性] 超载：穿透命中敌人 +3 充能
                 if (this.overcharge > 0) {
@@ -420,9 +651,17 @@ class Projectile {
                     }
                 }
 
-                // 风属性锤点逻辑
-                if (this.config.wind && this.isLast && typeof game !== 'undefined') {
-                    game.combat_wind_addAnchor(this.pos.x, this.pos.y, this.config.damage);
+                // 风属性锚点逻辑（Ver 13.1 精炼疾风 + 旧版原生 wind 兼容）
+                const refinedWindRank = this._getRefineRank('wind');
+                if (refinedWindRank > 0) {
+                    if (!droppedWindOnThisHit) {
+                        this._tryDropRefinedWindAnchor(game, 'bounce');
+                    } else if (refinedWindRank === 2) {
+                        // 首次命中已在同点落锚：计入一次反弹计数避免同点双锚，下一跳即可再落 1 锚
+                        this._windBounceCounter += 1;
+                    }
+                } else if (this.config.wind && this.isLast && typeof game !== 'undefined' && typeof game.combat_wind_addAnchor === 'function') {
+                    game.combat_wind_addAnchor(this.pos.x, this.pos.y, this.config.damage, this.config);
                 }
 
                 // [核心修复] 基于最近点的精确物理反弹
@@ -518,13 +757,18 @@ class Projectile {
         const leftBound = combatBounds.left + this.radius;
         const rightBound = combatBounds.right - this.radius;
 
-        // [新属性] 超载/回响 墙壁碰撞钩子 + [v10.1] 墙反弹后立即复核弹道可达性
+        // [新属性] 超载/回响 墙壁碰撞钩子 + [v10.1] 墙反弹后立即复核弹道可达性 + [Ver 13.1] 疾风墙弹落锚
         const _onWallBounce = () => {
             this._wallBouncesSinceHit = (this._wallBouncesSinceHit || 0) + 1;
             this._fateCheckCooldown = 0;
             if (this.overcharge > 0) this._chargeCount += 1;
             if (this.echo > 0 && !this._isEchoChild && typeof this._tryTriggerEchoBullet === 'function') {
                 this._tryTriggerEchoBullet();
+            }
+            if (this._getRefineRank('wind') > 0) {
+                this._tryDropRefinedWindAnchor(game, 'bounce');
+            } else if (this.config.wind && this.isLast && typeof game !== 'undefined' && typeof game.combat_wind_addAnchor === 'function') {
+                game.combat_wind_addAnchor(this.pos.x, this.pos.y, this.config.damage, this.config);
             }
         };
 
@@ -568,7 +812,6 @@ class Projectile {
         if (this.pos.x < leftBound) {
             this.pos.x = leftBound; this.vel.x = Math.abs(this.vel.x);
             _onWallBounce();
-            if (this.config.wind && this.isLast && typeof game !== 'undefined') game.combat_wind_addAnchor(this.pos.x, this.pos.y, this.config.damage, this.config);
             const angle = Math.abs(Math.atan2(this.vel.x, this.vel.y));
             if (angle < (10 * Math.PI / 180)) {
                 const speed = this.vel.mag();
@@ -588,7 +831,6 @@ class Projectile {
         if (this.pos.x > rightBound) {
             this.pos.x = rightBound; this.vel.x = -Math.abs(this.vel.x);
             _onWallBounce();
-            if (this.config.wind && this.isLast && typeof game !== 'undefined') game.combat_wind_addAnchor(this.pos.x, this.pos.y, this.config.damage, this.config);
             const angle = Math.abs(Math.atan2(this.vel.x, this.vel.y));
             if (angle < (10 * Math.PI / 180)) {
                 const speed = this.vel.mag();
@@ -614,7 +856,6 @@ class Projectile {
         if (this.pos.y < topBound) {
             this.pos.y = topBound; this.vel.y = Math.abs(this.vel.y);
             _onWallBounce();
-            if (this.config.wind && this.isLast && typeof game !== 'undefined') game.combat_wind_addAnchor(this.pos.x, this.pos.y, this.config.damage, this.config);
             if(this.config.bounce > 0) this.deformation = { x: 1.3, y: 0.7 };
             // [打击感] 反弹顶墙壁：低频大幅震动 (已降低 40%)
             if (typeof game !== 'undefined' && game.triggerScreenShake) {
@@ -630,7 +871,6 @@ class Projectile {
             if (hasBottomWall) {
                 this.pos.y = height - this.radius; this.vel.y = -Math.abs(this.vel.y);
                 _onWallBounce();
-                if (this.config.wind && this.isLast && typeof game !== 'undefined') game.combat_wind_addAnchor(this.pos.x, this.pos.y, this.config.damage, this.config);
 
                 // [力场护盾] 底部护盾反弹同样参与墙体联动：
                 // 单次接触最多消耗 1 层 bounce/pierce；无耐久时继续正常反弹，不吞子弹。
@@ -688,8 +928,11 @@ class Projectile {
         // ─────────────────────────────────────────────────────────────────────
         let damageOverride = null;
         
-        // 计算基础伤害（包含 isCopy 平衡）
-        let baseDmg = this.isCopy ? this.config.damage * 0.5 : this.config.damage;
+        // 计算基础伤害（包含 isCopy 平衡；集束星雨子破片已在裂变时按 0.55× 缩放，不再二次折半）
+        let baseDmg = (this.isCopy && !this._isClusterChild) ? this.config.damage * 0.5 : this.config.damage;
+        if (this._isClusterChild) {
+            damageOverride = baseDmg;
+        }
         
         // [词条 Hook] 动能衰变 (kinetic_decay)
         // 伤害值乘以 (1 + _kineticDecayCurrentBonus)，然后按乘法衰减

@@ -29,10 +29,38 @@ function finitePositiveInt(value, fallback) {
     return Number.isInteger(number) && number > 0 ? number : fallback;
 }
 
+function cloneRefineState(refine) {
+    if (!refine || typeof refine !== 'object') return undefined;
+    const forms = {};
+    if (refine.forms && typeof refine.forms === 'object') {
+        for (const [k, v] of Object.entries(refine.forms)) {
+            const rank = Math.max(0, Math.min(3, Math.floor(Number(v?.rank ?? v) || 0)));
+            if (rank > 0) forms[k] = { rank };
+        }
+    }
+    const pity = {};
+    if (refine.pity && typeof refine.pity === 'object') {
+        for (const [k, v] of Object.entries(refine.pity)) {
+            const p = Number(v);
+            if (Number.isFinite(p) && p > 0) pity[k] = Math.round(p * 10000) / 10000;
+        }
+    }
+    const lastRefinedRound = Number.isInteger(refine.lastRefinedRound) ? refine.lastRefinedRound : null;
+    if (Object.keys(forms).length === 0 && Object.keys(pity).length === 0 && lastRefinedRound === null) {
+        return undefined;
+    }
+    return { forms, pity, lastRefinedRound };
+}
+
 function cloneRecipe(recipe) {
-    return recipe && typeof recipe === 'object'
-        ? JSON.parse(JSON.stringify(recipe))
-        : null;
+    if (!recipe || typeof recipe !== 'object') return null;
+    const cloned = JSON.parse(JSON.stringify(recipe));
+    if (recipe._refine && typeof recipe._refine === 'object') {
+        const clonedRefine = cloneRefineState(recipe._refine);
+        if (clonedRefine) cloned._refine = clonedRefine;
+        else delete cloned._refine;
+    }
+    return cloned;
 }
 
 export function workshopCloneRecipes(recipes) {

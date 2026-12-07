@@ -7,13 +7,66 @@ const SIGNAL_KEYS = [
 
 export const MULTICAST_RULE_EXPLAINER = '普通单发不算连射（连射=0）；通过钉盘连射槽、充能满格或倍率熔炉获得的每 +1 层连射额外追加 1 发（总发数 = 1 + 连射层数）。';
 
+export const REFINE_RANK_ROMAN = Object.freeze(['', 'Ⅰ', 'Ⅱ', 'Ⅲ']);
+
+export const REFINE_FORM_ORDER = Object.freeze([
+    'wind', 'sword', 'cluster', 'solar', 'permafrost', 'tesla', 'plague', 'prism'
+]);
+
+/**
+ * [Ver 13.1] 8 大独立超凡精炼形态元数据（仅存于 recipe._refine.forms，绝不混入常规属性累加或锁连射）
+ */
+export const REFINE_FORM_META = Object.freeze({
+    wind:       Object.freeze({ key: 'wind',       name: '疾风',     short: '疾风', icon: '🌪️', color: '#5eead4', source: 'bounce',    desc: '弹射超凡：锚点落地即爆、蝴蝶网格聚怪减速与高阶风暴风道' }),
+    sword:      Object.freeze({ key: 'sword',      name: '飞剑',     short: '飞剑', icon: '⚔️', color: '#bae6fd', source: 'pierce',    desc: '穿透超凡：分化索敌子剑、穿透留剑墙与 3 剑痕万剑归宗' }),
+    cluster:    Object.freeze({ key: 'cluster',    name: '集束星雨', short: '星雨', icon: '☄️', color: '#fbbf24', source: 'scatter',   desc: '散射超凡：命中二段裂变子破片、磁吸弹幕与最密列陨星雨' }),
+    solar:      Object.freeze({ key: 'solar',      name: '熔核',     short: '熔核', icon: '🌋', color: '#fdba74', source: 'pyro',      desc: '火焰超凡：灼烧焦土格、过热击杀十字火环与破盾热浪' }),
+    permafrost: Object.freeze({ key: 'permafrost', name: '冰棺',     short: '冰棺', icon: '🧊', color: '#67e8f9', source: 'cryo',      desc: '冰霜超凡：低温邻格冻溅、冻结击杀生成冰棱路障与极寒斩杀' }),
+    tesla:      Object.freeze({ key: 'tesla',      name: '磁暴',     short: '磁暴', icon: '🌩️', color: '#fde047', source: 'lightning', desc: '闪电超凡：高血挂引雷针导弧、双针高压电网与电弧清盾' }),
+    plague:     Object.freeze({ key: 'plague',     name: '瘟疫',     short: '瘟疫', icon: '☣️', color: '#4ade80', source: 'venom',     desc: '剧毒超凡：击杀全额毒层邻格传染、行动提前毒跳与毒囊引爆' }),
+    prism:      Object.freeze({ key: 'prism',      name: '棱镜',     short: '棱镜', icon: '🌈', color: '#f0abfc', source: 'elements',  desc: '多元素混修超凡：同帧强制元素反应、补齐 Boss 破绽与全光谱折射' }),
+});
+
 function _num(value) {
     if (typeof value === 'boolean') return 0;
     return Number.isFinite(Number(value)) ? Number(value) : 0;
 }
 
 /**
- * 判断配方是否为强制单发（风弹 / 飞剑不受连射倍增）
+ * [Ver 13.1] 读取配方上所有已觉醒的超凡精炼形态徽章（按阶位降序、8 形态标准序排列）
+ * 严格只读 recipe._refine.forms，绝不修改原属性、绝不计入普通属性累加、绝不触发单发锁。
+ * @param {object} recipe
+ * @returns {Array<{key:string, name:string, short:string, icon:string, color:string, rank:number, rankRoman:string}>}
+ */
+export function getRefinedFormBadges(recipe) {
+    const forms = recipe && typeof recipe === 'object' ? recipe._refine?.forms : null;
+    if (!forms || typeof forms !== 'object') return [];
+    const badges = [];
+    for (const key of REFINE_FORM_ORDER) {
+        const entry = forms[key];
+        if (!entry) continue;
+        const rawRank = typeof entry === 'number' ? entry : entry.rank;
+        const rank = Math.max(0, Math.min(3, Math.floor(Number(rawRank) || 0)));
+        if (rank <= 0) continue;
+        const meta = REFINE_FORM_META[key];
+        if (!meta) continue;
+        const rankRoman = REFINE_RANK_ROMAN[rank] || String(rank);
+        badges.push({
+            key,
+            name: meta.name,
+            short: meta.short,
+            icon: meta.icon,
+            color: meta.color,
+            rank,
+            rankRoman,
+        });
+    }
+    return badges.sort((a, b) => (b.rank - a.rank) || (REFINE_FORM_ORDER.indexOf(a.key) - REFINE_FORM_ORDER.indexOf(b.key)));
+}
+
+/**
+ * 判断配方是否为强制单发（旧原生风弹 / 飞剑不受连射倍增）
+ * [Ver 13.1 P0-1 铁律] 严禁因 recipe._refine 锁死连射，确保精炼零伤害暴跌。
  */
 export function isSingleShotLockedRecipe(recipe) {
     return !!(recipe?.wind || recipe?._replaceWithSonSword || recipe?.type === 'flying_sword');
@@ -139,6 +192,7 @@ export function getAmmoAppearance(recipe, entries) {
 
 export function getAmmoReadabilityProfile(recipe) {
     const entries = getAmmoSignalEntries(recipe);
+    const refinedForms = getRefinedFormBadges(recipe);
     const damage = Math.max(0, _num(recipe && recipe.damage));
     const single = isSingleShotLockedRecipe(recipe);
     // Ver 12.0 权威语义：multicast 严格表示额外连射次数 = Math.max(0, totalShots - 1)
@@ -184,6 +238,7 @@ export function getAmmoReadabilityProfile(recipe) {
 
     return {
         entries,
+        refinedForms,
         damage,
         totalStacks,
         attributeCount,

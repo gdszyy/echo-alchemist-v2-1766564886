@@ -1,7 +1,7 @@
 # src/workshop_flow.js 函数索引
 
-> code-indexer 2.3.0 | 总行数: 537 | 函数数: 23 | 语言: javascript
-> Source SHA256: `6c3165dec75c8b6a4dc85f6b28be915eb3793fc6824a9d8629872880b40b083a`
+> code-indexer 2.3.0 | 总行数: 565 | 函数数: 24 | 语言: javascript
+> Source SHA256: `d308b36f1ee9505a7b68ed878b24c409af93f5dbbd620c1a45f08cabb333bd33`
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 ## 函数列表
@@ -12,6 +12,7 @@
 |------|--------|------|------|------|
 | `（未分组）` | cloneJson | function | `cloneJson(value)` |  |
 | `（未分组）` | finitePositiveInt | function | `finitePositiveInt(value, fallback)` |  |
+| `（未分组）` | cloneRefineState | function | `cloneRefineState(refine)` |  |
 | `（未分组）` | cloneRecipe | function | `cloneRecipe(recipe)` |  |
 | `（未分组）` | workshopCloneRecipes | function | `workshopCloneRecipes(recipes)` |  |
 | `（未分组）` | workshopNormalizeMarbleTypes | function | `workshopNormalizeMarbleTypes(types)` |  |

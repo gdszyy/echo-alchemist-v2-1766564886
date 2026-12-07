@@ -294,6 +294,11 @@ class Game {
         this.windAnchors = []; 
         this.activeWindMatrices = []; 
         this.windMatrixDuration = 40; 
+        // [Ver 13.1] 八大超凡精炼战场持续实体
+        this.scorchedCells = [];
+        this.icePillars = [];
+        this.swordWalls = [];
+        this.lightningRods = [];
         this.screenShake = 0; 
         this.isChargingShot = false;    
         this.chargeProgress = 0;        
@@ -404,6 +409,10 @@ class Game {
 
         // ==================== [v2 局内商店 + 符文碎片经济] ====================
         this.runFragments = 0;
+        // [Ver 13.1] 概率淬火与 R3 首炼券状态
+        this.runRefineCount = 0;
+        this.firstRefineTicket = false;
+        this._firstRefineTicketGranted = false;
         this.runShopInventory = [];
         this.runShopRefreshes = 0;
         this._runShopOpenedRound = -1;

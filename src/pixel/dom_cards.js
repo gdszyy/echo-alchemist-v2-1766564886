@@ -115,18 +115,25 @@ export function buildPixelAmmoCard({ recipe, selected, tier, mainAttrKey, onTogg
     head.appendChild(titleWrap);
     card.appendChild(head);
 
-    // 2. 维度 4 · 独立特殊形态角标行（有则亮，无则保持净空）
+    // 2. 维度 4 · 独立特殊形态与 Ver 13.1 八大超凡并列金框徽标行（有则亮，无则保持净空）
     if (sp.specials.length > 0) {
         const specRow = el('div', 'vbc-specials-row');
-        sp.specials.slice(0, 2).forEach((s) => {
-            const tag = el('span', 'vbc-special-tag', `${s.icon}${s.label}`);
+        const maxShow = 3;
+        sp.specials.slice(0, maxShow).forEach((s) => {
+            const cls = s.isRefine ? `vbc-special-tag vbc-refine-chip is-rank-${s.rank}` : 'vbc-special-tag';
+            const tag = el('span', cls, `${s.icon}${s.label}`);
             tag.style.color = s.color;
-            tag.style.background = s.bg;
-            tag.style.borderColor = s.border;
+            if (s.isRefine) {
+                tag.dataset.refineForm = s.key;
+                tag.dataset.refineRank = String(s.rank);
+            } else {
+                tag.style.background = s.bg;
+                tag.style.borderColor = s.border;
+            }
             specRow.appendChild(tag);
         });
-        if (sp.specials.length > 2) {
-            specRow.appendChild(el('span', 'vbc-special-tag vbc-special-more', `+${sp.specials.length - 2}`));
+        if (sp.specials.length > maxShow) {
+            specRow.appendChild(el('span', 'vbc-special-tag vbc-special-more', `+${sp.specials.length - maxShow}`));
         }
         card.appendChild(specRow);
     }
@@ -138,9 +145,12 @@ export function buildPixelAmmoCard({ recipe, selected, tier, mainAttrKey, onTogg
     });
     card.appendChild(matrix);
 
+    const refineHint = Array.isArray(sp.refinedForms) && sp.refinedForms.length > 0
+        ? ` · 超凡：${sp.refinedForms.map(rb => `${rb.icon}${rb.short}${rb.rankRoman}`).join(' ')}`
+        : '';
     const exactHint = extraMulticast > 0
-        ? `伤${p.damage} · 连射+${extraMulticast}(${totalShots}连发) · ${MULTICAST_RULE_EXPLAINER}`
-        : `伤${p.damage}`;
+        ? `伤${p.damage} · 连射+${extraMulticast}(${totalShots}连发)${refineHint} · ${MULTICAST_RULE_EXPLAINER}`
+        : `伤${p.damage}${refineHint}`;
     card.title = `${selected ? '已选择，点击取消（未入选自动存入弹药库存）' : '点击选择这枚子弹上阵'} | ${exactHint}`;
     card.onclick = onToggle;
     card.onkeydown = (e) => {

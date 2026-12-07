@@ -20,6 +20,7 @@ import {
     dissolveDonorToMarbles,
     finalizePlinkoFusion,
     getPlinkoFusionContext,
+    getPlinkoRefineLockReason,
     readPlinkoTalents,
     spawnPlinkoPhysicsBall,
     stepPlinkoPhysicsBall,
@@ -42,8 +43,10 @@ import {
     renderRefinementWorkspaceHtml,
 } from '../combat/ammo_vault.js';
 import {
+    ROMAN_RANKS,
     collectRefinementTargets,
     getEligibleRefinements,
+    isRefinedThisRound,
 } from '../combat/ammo_refinement.js';
 
 const { getAttrMeta, buildBulletCardModel } = BulletCard;
@@ -342,11 +345,21 @@ function playPlinkoTone(freq, duration = 0.06, type = 'triangle', gainVal = 0.05
     } catch { /* ignore */ }
 }
 
-function firstValidPair(context, vault = []) {
+function firstValidPair(context, vault = [], round = 1) {
     const validMag = (context.slots || [])
-        .map((slot, idx) => ({ source: 'mag', index: idx, ok: !slot.reason }))
+        .map((slot, idx) => ({
+            source: 'mag',
+            index: idx,
+            ok: !slot.reason && !isRefinedThisRound(slot.recipe, round),
+        }))
         .filter(x => x.ok);
-    const validVault = (vault || []).map((_, idx) => ({ source: 'vault', index: idx }));
+    const validVault = (vault || [])
+        .map((recipe, idx) => ({
+            source: 'vault',
+            index: idx,
+            ok: !!recipe && !isRefinedThisRound(recipe, round),
+        }))
+        .filter(x => x.ok);
     const all = [...validMag, ...validVault];
     if (all.length < 2) return null;
     // [v11.0-M2] 主弹默认取现役弹匣 1 号槽；副弹优先从弹药库存抽取（不破坏现役 3 槽！）
@@ -383,7 +396,7 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
     const context = getPlinkoFusionContext(game, options);
     if (!context || context.reason) return false;
     const vault = ensureAmmoVault(game);
-    const pair = firstValidPair(context, vault);
+    const pair = firstValidPair(context, vault, game.round || 1);
     if (!pair) return false;
 
     const talents = readPlinkoTalents(game);
@@ -420,7 +433,7 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
         keyTilt: 0,
         state: 'picking',     // 'picking' | 'dissolving' | 'dropping' | 'evolving' | 'settled'
         viewMode: 'fusion',   // 'fusion' | 'refine'
-        refineState: { targetIdx: -1, recipeId: '' },
+        refineState: { targetIdx: -1, recipeId: '', lastOutcome: null },
         dissolveTimer: 0,
         dissolveDuration: 0.48,
         evoTimer: 0,
@@ -850,9 +863,16 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
 
         if (session.state === 'picking') {
             const tabVault = session.pickerTab === 'vault';
+            const currentRound = game.round || 1;
             const listItems = tabVault
-                ? session.vault.map((recipe, idx) => ({ ref: { source: 'vault', index: idx }, recipe, disabled: false, label: `库${idx + 1}` }))
-                : context.slots.map((slot, idx) => ({ ref: { source: 'mag', index: idx }, recipe: slot.recipe, disabled: !!slot.reason, label: `槽${idx + 1}` }));
+                ? session.vault.map((recipe, idx) => {
+                    const lockReason = getPlinkoRefineLockReason(recipe, currentRound);
+                    return { ref: { source: 'vault', index: idx }, recipe, disabled: !!lockReason, lockReason, label: `库${idx + 1}` };
+                })
+                : context.slots.map((slot, idx) => {
+                    const lockReason = slot.reason || getPlinkoRefineLockReason(slot.recipe, currentRound);
+                    return { ref: { source: 'mag', index: idx }, recipe: slot.recipe, disabled: !!lockReason, lockReason, label: `槽${idx + 1}` };
+                });
 
             const slotBtns = listItems.length > 0
                 ? listItems.map((item) => {
@@ -860,8 +880,9 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
                     const isDonor = sameRef(item.ref, session.donor);
                     const m = buildBulletCardModel(item.recipe, item.ref.index);
                     const imgUrl = getRecipeSpriteDataUrl(item.recipe, 20);
-                    const tag = isMain ? '主' : (isDonor ? '副' : item.label);
-                    return `<button type="button" class="pf-mag-chip ${isMain ? 'is-main' : ''} ${isDonor ? 'is-donor' : ''}" data-pick-src="${item.ref.source}" data-pick-idx="${item.ref.index}" ${item.disabled ? 'disabled' : ''}>
+                    const tag = item.disabled ? '🔒已炼' : (isMain ? '主' : (isDonor ? '副' : item.label));
+                    const titleAttr = item.lockReason ? ` title="${item.lockReason}"` : '';
+                    return `<button type="button" class="pf-mag-chip ${isMain ? 'is-main' : ''} ${isDonor ? 'is-donor' : ''}" data-pick-src="${item.ref.source}" data-pick-idx="${item.ref.index}" ${item.disabled ? 'disabled aria-disabled="true"' : ''}${titleAttr}>
                         <img src="${imgUrl}" alt="" class="pf-mag-sprite" />
                         <span class="pf-mag-meta"><b>${tag}</b> ${m.statsBadge}</span>
                     </button>`;
@@ -897,7 +918,12 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
             els.tray.querySelectorAll('[data-pick-idx]').forEach(btn => {
                 btn.addEventListener('click', () => {
                     const ref = { source: btn.dataset.pickSrc, index: Number(btn.dataset.pickIdx) };
+                    const rec = getRecipeByRef(ref);
                     if (ref.source === 'mag' && context.slots[ref.index]?.reason) return;
+                    if (isRefinedThisRound(rec, game.round || 1)) {
+                        showToast('🔒 本回合刚精炼的子弹已锁定，下回合方可投入熔炉');
+                        return;
+                    }
                     if (session.pickingSlot === 'primary') {
                         if (sameRef(ref, session.donor)) session.donor = session.primary;
                         session.primary = ref;
@@ -937,7 +963,7 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
             ? `12槽 · 期望×${board.expectedMultiplier.toFixed(2)} · 升格+${mutCount}`
             : `12槽 · 期望×${board.expectedMultiplier.toFixed(2)}`;
         if (session.viewMode === 'refine' && els.sub) {
-            els.sub.textContent = '⚗️ 消耗溢出弹射/穿透/元素，精炼为超凡疾风、飞剑或棱镜核';
+            els.sub.textContent = '⚗️ 八大超凡概率淬火（10%→100% · 微裂仅损1层+15%垫刀&返3碎片）';
         } else if (session.state === 'picking' && els.sub) {
             els.sub.textContent = mutCount > 0
                 ? `🎲 12 槽零中段：本轮 ${mutCount} 处外翼升格（★标记，最高×3无×4）！`
@@ -959,7 +985,8 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
             els.refineToggle.innerHTML = '⏳ 精炼';
             els.refineToggle.style.cssText = 'background:#1e293b !important;color:#e2e8f0 !important;border:1.5px dashed #64748b !important;opacity:1 !important;cursor:not-allowed;';
         } else if (readyCount > 0) {
-            els.refineToggle.innerHTML = `⚗️ 精炼 <span style="padding:0 4px;border-radius:999px;background:#fbbf24;color:#090d16;font-size:9.5px;font-weight:900;">${readyCount}</span>`;
+            const ticketChip = game.firstRefineTicket ? '🎫' : '';
+            els.refineToggle.innerHTML = `⚗️ 精炼 <span style="padding:0 4px;border-radius:999px;background:#fbbf24;color:#090d16;font-size:9.5px;font-weight:900;">${ticketChip}${readyCount}</span>`;
             els.refineToggle.style.cssText = 'background:#064e3b !important;color:#f0fdf4 !important;border:1.5px solid #34d399 !important;opacity:1 !important;';
         } else {
             els.refineToggle.innerHTML = '⚗️ 精炼';
@@ -1003,14 +1030,35 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
         bindRefinementWorkspaceEvents(els.refineView, game, session.refineState, {
             context,
             standalone: !!context.standalone,
-            onRefined: () => {
-                playPlinkoTone(587, 0.14, 'triangle', 0.075);
-                setTimeout(() => playPlinkoTone(880, 0.20, 'sine', 0.08), 80);
-                pulseHaptic([12, 18, 22]);
+            onRefined: (res) => {
+                if (res?.succeeded) {
+                    playPlinkoTone(587, 0.14, 'triangle', 0.075);
+                    setTimeout(() => playPlinkoTone(880, 0.20, 'sine', 0.08), 80);
+                    pulseHaptic([12, 18, 22]);
+                    // 同回合成功精炼后同步在熔炉选弹槽打锁，若已选中该弹则自动切换下一对合法组合
+                    const roundNow = game.round || 1;
+                    if (res.source === 'mag' && context.slots?.[res.index]) {
+                        context.slots[res.index].reason = '本回合已精炼锁定';
+                    }
+                    const pLocked = isRefinedThisRound(getRecipeByRef(session.primary), roundNow);
+                    const dLocked = isRefinedThisRound(getRecipeByRef(session.donor), roundNow);
+                    if (pLocked || dLocked) {
+                        const nextPair = firstValidPair(context, ensureAmmoVault(game), roundNow);
+                        if (nextPair) {
+                            session.primary = nextPair.primary;
+                            session.donor = nextPair.donor;
+                        }
+                    }
+                } else {
+                    playPlinkoTone(240, 0.10, 'sawtooth', 0.05);
+                    setTimeout(() => playPlinkoTone(330, 0.12, 'triangle', 0.055), 75);
+                    pulseHaptic([16, 12]);
+                }
             },
             onRefresh: () => {
                 renderRefineWorkspace();
                 renderRefineToggleBtn();
+                renderMagnetRow();
             },
         });
     };
@@ -1222,9 +1270,10 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
         if (session.simulation.critBonusDamage > 0) bonuses.push(`过载暴击 伤+${session.simulation.critBonusDamage}`);
         if (session.simulation.critBonusSp > 0) bonuses.push(`过载充能 +1 SP`);
 
-        const eligibleAfter = getEligibleRefinements(after);
-        const refineHintHtml = eligibleAfter.length > 0
-            ? `<div style="text-align:center;font-size:10px;font-weight:900;color:#a7f3d0;background:rgba(16,185,129,0.2);border:1px solid rgba(52,211,153,0.55);border-radius:6px;padding:3px 6px;">⚗️ 已达「${eligibleAfter[0].icon} ${eligibleAfter[0].name}」门槛！装入后可在属性精炼中蜕变</div>`
+        const eligibleAfter = getEligibleRefinements(after, { game });
+        const topElig = eligibleAfter[0];
+        const refineHintHtml = topElig
+            ? `<div style="text-align:center;font-size:10px;font-weight:900;color:#a7f3d0;background:rgba(16,185,129,0.2);border:1px solid rgba(52,211,153,0.55);border-radius:6px;padding:3px 6px;">⚗️ 已达「${topElig.icon} ${topElig.name}${ROMAN_RANKS[topElig.nextRank] || 'Ⅰ'}」淬火门槛（${Math.round((topElig.chance || 0.1) * 100)}%）！装入后可在精炼台淬火</div>`
             : '';
 
         els.evoPanel.innerHTML = `
@@ -1469,6 +1518,11 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
         const primaryRecipe = getRecipeByRef(session.primary);
         const donorRecipe = getRecipeByRef(session.donor);
         if (!primaryRecipe || !donorRecipe) return;
+        const roundNow = game.round || 1;
+        if (isRefinedThisRound(primaryRecipe, roundNow) || isRefinedThisRound(donorRecipe, roundNow)) {
+            showToast('🔒 本回合刚精炼的子弹已锁定，下回合方可投入熔炉');
+            return;
+        }
 
         session.viewMode = 'fusion';
         if (els.evoPanel) {
@@ -1503,6 +1557,10 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
     const confirmAndExit = () => {
         if (session.state !== 'settled' || !session.simulation) return;
         const res = commitPlinkoFusion(game, context, session.primary, session.donor, session.simulation);
+        if (res === 'refined_locked') {
+            showToast('🔒 本回合刚精炼的子弹已锁定，无法进行熔炉合成');
+            return;
+        }
         if (res !== 'ok') {
             showToast('合成提交失败，请重试');
             return;

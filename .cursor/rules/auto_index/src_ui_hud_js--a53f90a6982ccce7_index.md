@@ -1,7 +1,7 @@
 # src/ui/hud.js 函数索引
 
-> code-indexer 2.3.0 | 总行数: 2082 | 函数数: 44 | 语言: javascript
-> Source SHA256: `8a127b4a58235c36f2ada08dd600ac7daf63b501403a9b3b98cf69c2dcf56bbc`
+> code-indexer 2.3.0 | 总行数: 2089 | 函数数: 44 | 语言: javascript
+> Source SHA256: `148b2dbc01c441280fcd832531418a4675fcab3ab3160f220f2a19aece4d7d51`
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 **巨型函数警告**: 本文件包含 2 个超过 200 行的函数。

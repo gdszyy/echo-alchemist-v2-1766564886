@@ -47,6 +47,8 @@ const { buildBulletCardModel } = await import('../src/ui/bullet_card.js');
 const { computePlinkoEvolutionPlan } = await import('../src/ui/plinko_fusion_ui.js');
 const {
     REFINEMENT_RECIPES,
+    calcRefinementChance,
+    getRefineRank,
     getEligibleRefinements,
     previewRefinement,
     applyRefinementToBullet,
@@ -371,57 +373,61 @@ console.log(`平均碰钉次数: zero=${zeroRes.avgPegHits.toFixed(1)}, left=${l
     assert.equal(largePlan.perOrbInterval, 0.095, '11+ 颗应使用 0.095s/颗');
 }
 
-// 6. 检验属性精炼系统（疾风 / 飞剑 / 棱镜超载 + mag/vault 双路径）
+// 6. 检验 Ver 13.1 属性精炼系统（8 大独立超凡概率淬火 + 不锁连射 + mag/vault 双路径）
 {
-    assert.ok(REFINEMENT_RECIPES.wind_refine && REFINEMENT_RECIPES.sword_refine && REFINEMENT_RECIPES.prism_refine);
+    assert.equal(Object.keys(REFINEMENT_RECIPES).length, 8, 'Ver 13.1 应定义 8 大独立超凡形态');
+    assert.ok(REFINEMENT_RECIPES.wind && REFINEMENT_RECIPES.sword && REFINEMENT_RECIPES.cluster && REFINEMENT_RECIPES.prism);
 
-    // 疾风精炼
-    assert.equal(previewRefinement({ damage: 3, bounce: 19 }, 'wind_refine'), null);
-    const windPrev = previewRefinement({ damage: 4, bounce: 20, multicast: 1 }, 'wind_refine');
+    // 疾风精炼（Ⅰ: 3→12 +10%/层，耗 2 保底 2，绝不覆写原生 recipe.wind）
+    assert.equal(previewRefinement({ damage: 3, bounce: 2 }, 'wind'), null);
+    assert.ok(Math.abs(calcRefinementChance({ damage: 4, bounce: 3 }, 'wind') - 0.10) < 1e-4);
+    assert.ok(Math.abs(calcRefinementChance({ damage: 4, bounce: 12 }, 'wind') - 1.00) < 1e-4);
+    const windPrev = previewRefinement({ damage: 4, bounce: 6, multicast: 1 }, 'wind');
     assert.ok(windPrev && windPrev.ok);
-    assert.equal(windPrev.after.bounce, 2, '疾风精炼消耗 18 弹射，保底保留 2 层');
-    assert.equal(windPrev.after.wind, 1);
+    assert.equal(windPrev.after.bounce, 4, '疾风 Ⅰ 消耗 2 弹射，保底保留 >=2 层');
+    assert.equal(getRefineRank(windPrev.after, 'wind'), 1);
+    assert.equal(windPrev.after.wind, undefined, 'P0-1: 精炼不得覆写原生 recipe.wind 锁连射');
     assert.equal(windPrev.after.damage, 4, '原伤害完整保留');
-    assert.equal(windPrev.after._refinedMulticastKeep, 1, '带连射子弹精炼应记录 _refinedMulticastKeep 并提示');
+    assert.equal(windPrev.after.multicast, 1, '带连射子弹精炼保持 multicast 零损失');
 
-    // 飞剑精炼
-    assert.equal(previewRefinement({ damage: 3, pierce: 11 }, 'sword_refine'), null);
-    const swordPrev = previewRefinement({ damage: 5, pierce: 14 }, 'sword_refine');
+    // 飞剑 & 集束星雨精炼（Ⅰ: 2→8 +15%/层，耗 1 保底 1）
+    assert.equal(previewRefinement({ damage: 3, pierce: 1 }, 'sword'), null);
+    const swordPrev = previewRefinement({ damage: 5, pierce: 4 }, 'sword');
     assert.ok(swordPrev && swordPrev.ok);
-    assert.equal(swordPrev.after.pierce, 4, '飞剑精炼消耗 10 穿透，保留 4 层 (>=2)');
-    assert.equal(swordPrev.after.flying_sword, 1);
-    assert.equal(swordPrev.after.type, 'flying_sword');
+    assert.equal(swordPrev.after.pierce, 3, '飞剑 Ⅰ 消耗 1 穿透，保留 3 层 (>=1)');
+    assert.equal(getRefineRank(swordPrev.after, 'sword'), 1);
+    assert.notEqual(swordPrev.after.type, 'flying_sword', 'P0-1: 飞剑精炼不得覆写原生 type=flying_sword');
 
-    // 棱镜超载精炼
-    assert.equal(previewRefinement({ damage: 2, pyro: 30 }, 'prism_refine'), null, '单一元素不满足棱镜精炼（需 >= 2 种元素）');
-    const prismPrev = previewRefinement({ damage: 3, pyro: 14, cryo: 12 }, 'prism_refine');
+    // 棱镜反应核精炼（Ⅰ: 4→12 +10%/层，仅限 >=2 元素，绝不吃散射）
+    assert.equal(previewRefinement({ damage: 2, pyro: 16 }, 'prism'), null, '单一元素不满足棱镜精炼（需 >= 2 种元素）');
+    assert.equal(previewRefinement({ damage: 2, scatter: 12 }, 'prism'), null, '纯散射严禁触发棱镜精炼');
+    const prismPrev = previewRefinement({ damage: 3, pyro: 6, cryo: 6 }, 'prism');
     assert.ok(prismPrev && prismPrev.ok);
-    assert.equal(prismPrev.consumed.pyro + prismPrev.consumed.cryo, 16, '棱镜精炼应精确按比例回收 16 层元素');
-    assert.ok(prismPrev.after.pyro >= 2 && prismPrev.after.cryo >= 2, '各在场元素精炼后至少留 2 层');
-    assert.equal(prismPrev.after.overcharge, 2);
-    assert.equal(prismPrev.after.echo, 1);
-    assert.equal(prismPrev.after._prismRefined, true);
+    assert.equal(prismPrev.consumed.pyro + prismPrev.consumed.cryo, 2, '棱镜 Ⅰ 应精确按比例回收 2 层元素');
+    assert.ok(prismPrev.after.pyro >= 1 && prismPrev.after.cryo >= 1, '各在场元素精炼后至少留 1 层');
+    assert.equal(getRefineRank(prismPrev.after, 'prism'), 1);
 
-    // mag & vault 双向 applyRefinementToBullet
+    // mag & vault 双向 applyRefinementToBullet（验证 100% 满额成功）
     const refineGame = {
         phase: 'combat',
         round: 8,
-        ammoQueue: [{ damage: 4, bounce: 22 }, { damage: 2, pyro: 1 }],
-        ammoVault: [{ damage: 5, pierce: 13 }],
-        workshopRun: { baseMagazine: [{ damage: 4, bounce: 22 }, { damage: 2, pyro: 1 }] },
+        runRefineCount: 0,
+        firstRefineTicket: false,
+        ammoQueue: [{ damage: 4, bounce: 12 }, { damage: 2, pyro: 1 }],
+        ammoVault: [{ damage: 5, pierce: 8 }],
+        workshopRun: { baseMagazine: [{ damage: 4, bounce: 12 }, { damage: 2, pyro: 1 }] },
     };
-    assert.equal(getEligibleRefinements(refineGame.ammoQueue[0]).some(r => r.id === 'wind_refine'), true);
-    const magRes = applyRefinementToBullet(refineGame, { source: 'mag', index: 0 }, 'wind_refine');
-    assert.equal(magRes.ok, true);
-    assert.equal(refineGame.ammoQueue[0].wind, 1);
-    assert.equal(refineGame.ammoQueue[0].bounce, 4);
-    assert.equal(refineGame.workshopRun.baseMagazine[0].wind, 1);
+    assert.equal(getEligibleRefinements(refineGame.ammoQueue[0]).some(r => r.formKey === 'wind'), true);
+    const magRes = applyRefinementToBullet(refineGame, { source: 'mag', index: 0 }, 'wind', { rng: () => 0.0 });
+    assert.equal(magRes.ok && magRes.succeeded, true);
+    assert.equal(getRefineRank(refineGame.ammoQueue[0], 'wind'), 1);
+    assert.equal(refineGame.ammoQueue[0].bounce, 10);
+    assert.equal(getRefineRank(refineGame.workshopRun.baseMagazine[0], 'wind'), 1);
 
-    const vaultRes = applyRefinementToBullet(refineGame, { source: 'vault', index: 0 }, 'sword_refine');
-    assert.equal(vaultRes.ok, true);
-    assert.equal(refineGame.ammoVault[0].flying_sword, 1);
-    assert.equal(refineGame.ammoVault[0].type, 'flying_sword');
-    assert.equal(refineGame.ammoVault[0].pierce, 3);
+    const vaultRes = applyRefinementToBullet(refineGame, { source: 'vault', index: 0 }, 'sword', { rng: () => 0.0 });
+    assert.equal(vaultRes.ok && vaultRes.succeeded, true);
+    assert.equal(getRefineRank(refineGame.ammoVault[0], 'sword'), 1);
+    assert.equal(refineGame.ammoVault[0].pierce, 7);
 }
 
 // 7. 50,000 次纯 2D 物理硬指标断言

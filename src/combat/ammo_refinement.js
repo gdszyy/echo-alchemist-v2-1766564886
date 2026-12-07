@@ -1,81 +1,290 @@
 /**
- * src/combat/ammo_refinement.js — [Ver 13.0] 属性精炼核心系统（溢出属性 → 疾风 / 飞剑 / 棱镜超载质变）
+ * src/combat/ammo_refinement.js — [Ver 13.1] 概率淬火与八大独立超凡精炼核心引擎
  *
- * 设计要点：
- *  1) 将极易膨胀的常规溢出层数主动回收，转化为现有战斗引擎原生支持的超凡质变形态：
- *     - wind_refine（🌪️ 疾风精炼）：需 bounce >= 20 → 消耗 18 层弹射（保留 >= 2 层以布设风锚）→ 赋予 wind: +1
- *     - sword_refine（⚔️ 飞剑精炼）：需 pierce >= 12 → 消耗 10 层穿透（保留 >= 2 层）→ 赋予 flying_sword: +1 且 type = 'flying_sword'
- *     - prism_refine（🌈 棱镜超载精炼）：需总元素 pyro+cryo+lightning+venom >= 24 且 >= 2 种元素
- *       → 按比例回收 16 层元素（各在场元素至少留 2 层）→ 赋予 overcharge: +2, echo: +1, _prismRefined: true
- *  2) 同时支持 mag（现役弹匣 / 替换页 / 工坊结算页）与 vault（持久化弹药库存）原地无损精炼。
+ * 统一 `_refine` 数据契约（单一事实源）：
+ *  - 绝不覆写原生 `recipe.wind` / `recipe.type = 'flying_sword'` / `recipe._replaceWithSonSword`，
+ *    彻底规避 `isSingleShotLockedRecipe()` 清零连射的 -83% 伤害暴跌。
+ *  - 所有精炼态统一存在 `recipe._refine`:
+ *      { forms: { [formKey]: { rank: 1|2|3 } }, pity: { [formKey]: number }, lastRefinedRound: number|null }
+ *  - 八大独立超凡形态 `formKey`：
+ *      1. wind       (🌪️ 疾风 · bounce)     Ⅰ 3→12(+10%/层) / Ⅱ 6→15 / Ⅲ 9→18，消耗 2/4/6，保底 2
+ *      2. sword      (⚔️ 飞剑 · pierce)     Ⅰ 2→8(+15%/层)  / Ⅱ 4→10 / Ⅲ 6→12，消耗 1/2/4，保底 1
+ *      3. cluster    (☄️ 集束星雨 · scatter) Ⅰ 2→8(+15%/层)  / Ⅱ 4→10 / Ⅲ 6→12，消耗 1/2/4，保底 1
+ *      4. solar      (🌋 熔核 · pyro)       Ⅰ 3→12(+10%/层) / Ⅱ 6→15 / Ⅲ 9→18，消耗 2/4/6，保底 1
+ *      5. permafrost (🧊 冰棺 · cryo)       Ⅰ 3→12(+10%/层) / Ⅱ 6→15 / Ⅲ 9→18，消耗 2/4/6，保底 1
+ *      6. tesla      (🌩️ 磁暴 · lightning)  Ⅰ 3→12(+10%/层) / Ⅱ 6→15 / Ⅲ 9→18，消耗 2/4/6，保底 1
+ *      7. plague     (☣️ 瘟疫 · venom)      Ⅰ 3→12(+10%/层) / Ⅱ 6→15 / Ⅲ 9→18，消耗 2/4/6，保底 1
+ *      8. prism      (🌈 棱镜反应核 · ≥2元素，绝不碰 scatter)
+ *                    Ⅰ 4→12(+10%/层) / Ⅱ 7→15 / Ⅲ 10→18，消耗 2/4/6，各在场元素保底 1
  */
 import { workshopCloneRecipes } from '../workshop_flow.js';
+
+export const ELEMENTAL_REFINE_KEYS = Object.freeze(['pyro', 'cryo', 'lightning', 'venom']);
+export const MAX_REFINE_PER_RUN = 6;
+export const MAX_REFINE_RANK = 3;
+export const REFINE_BASE_CHANCE = 0.10;
+export const REFINE_FAILURE_PITY_STEP = 0.15;
+export const REFINE_FAILURE_FRAGMENT_REFUND = 3;
+export const ROMAN_RANKS = Object.freeze(['', 'Ⅰ', 'Ⅱ', 'Ⅲ']);
+
+const FORM_KEY_ALIASES = Object.freeze({
+    wind_refine: 'wind',
+    sword_refine: 'sword',
+    cluster_refine: 'cluster',
+    solar_refine: 'solar',
+    permafrost_refine: 'permafrost',
+    tesla_refine: 'tesla',
+    plague_refine: 'plague',
+    prism_refine: 'prism',
+});
+
+function round4(n) {
+    return Math.round(n * 10000) / 10000;
+}
+
+function clamp(v, lo, hi) {
+    return Math.max(lo, Math.min(hi, v));
+}
+
+function freezeTiers(t1, t2, t3) {
+    return Object.freeze({
+        1: Object.freeze({ rank: 1, roman: 'Ⅰ', ...t1 }),
+        2: Object.freeze({ rank: 2, roman: 'Ⅱ', ...t2 }),
+        3: Object.freeze({ rank: 3, roman: 'Ⅲ', ...t3 }),
+    });
+}
+
+const _RECIPE_MAP = {
+    wind: Object.freeze({
+        id: 'wind',
+        formKey: 'wind',
+        name: '疾风',
+        fullName: '疾风精炼',
+        shortName: '疾风',
+        icon: '🌪️',
+        sourceAttr: 'bounce',
+        sourceLabel: '弹射',
+        color: '#5eead4',
+        bg: 'rgba(94, 234, 212, 0.18)',
+        border: 'rgba(94, 234, 212, 0.72)',
+        floor: 2,
+        step: 0.10,
+        requireSummary: '弹射 3/6/9 起炼（12/15/18 满额）',
+        costSummary: '成功耗 2/4/6 弹射（保底留 2）',
+        gainSummary: '风锚即爆 → 聚怪法阵 → 6锚风暴',
+        desc: '淬炼弹射余威铸就超凡疾风态：保留 ≥2 层弹射与全部连射，依次解锁落地旋风、网格安全聚怪与 6 锚风暴。',
+        tiers: freezeTiers(
+            { minReq: 3, fullReq: 12, step: 0.10, cost: 2, floor: 2, effect: '每2跳落1锚，落地即爆旋风（1.0×伤）' },
+            { minReq: 6, fullReq: 15, step: 0.10, cost: 4, floor: 2, effect: '首命中+1锚（≤2/发），4锚成阵网格安全聚怪+减速30%' },
+            { minReq: 9, fullReq: 18, step: 0.10, cost: 6, floor: 2, effect: '每跳落锚（≤3/发·上限6），高阶风道风暴收口' },
+        ),
+    }),
+    sword: Object.freeze({
+        id: 'sword',
+        formKey: 'sword',
+        name: '飞剑',
+        fullName: '飞剑精炼',
+        shortName: '飞剑',
+        icon: '⚔️',
+        sourceAttr: 'pierce',
+        sourceLabel: '穿透',
+        color: '#7dd3fc',
+        bg: 'rgba(125, 211, 252, 0.18)',
+        border: 'rgba(125, 211, 252, 0.72)',
+        floor: 1,
+        step: 0.15,
+        requireSummary: '穿透 2/4/6 起炼（8/10/12 满额）',
+        costSummary: '成功耗 1/2/4 穿透（保底留 1）',
+        gainSummary: '索敌子剑 → 1.2s 剑墙 → 万剑归宗',
+        desc: '淬炼穿透锐意凝出超凡飞剑剑意：绝不锁连射，依次解锁索敌子剑、驻场剑墙与 3 剑痕万剑归宗齐射。',
+        tiers: freezeTiers(
+            { minReq: 2, fullReq: 8,  step: 0.15, cost: 1, floor: 1, effect: '首次穿透唤出自动索敌子剑 + 剑痕斩击（0.6×伤）' },
+            { minReq: 4, fullReq: 10, step: 0.15, cost: 2, floor: 1, effect: '穿透轨线驻留 1.2s 青白剑气光墙持续切割' },
+            { minReq: 6, fullReq: 12, step: 0.15, cost: 4, floor: 1, effect: '叠加 3 层剑痕清零引爆「万剑归宗」齐射' },
+        ),
+    }),
+    cluster: Object.freeze({
+        id: 'cluster',
+        formKey: 'cluster',
+        name: '集束星雨',
+        fullName: '集束星雨精炼',
+        shortName: '星雨',
+        icon: '☄️',
+        sourceAttr: 'scatter',
+        sourceLabel: '散射',
+        color: '#fbbf24',
+        bg: 'rgba(251, 191, 36, 0.18)',
+        border: 'rgba(251, 191, 36, 0.72)',
+        floor: 1,
+        step: 0.15,
+        requireSummary: '散射 2/4/6 起炼（8/10/12 满额）',
+        costSummary: '成功耗 1/2/4 散射（保底留 1）',
+        gainSummary: '二段裂变 → 磁吸弹幕 → 陨星砸列',
+        desc: '淬炼散射齐射火力凝出集束星雨：首命中扇形二段裂变、飞行磁吸微转向、最高阶对最密列降下 3 道陨星雨。',
+        tiers: freezeTiers(
+            { minReq: 2, fullReq: 8,  step: 0.15, cost: 1, floor: 1, effect: '首命中向后排扇形迸裂 2 枚高能子破片（不递归）' },
+            { minReq: 4, fullReq: 10, step: 0.15, cost: 2, floor: 1, effect: '散射与破片弹体自动温和磁吸索敌（偏角 ≤ ±12°）' },
+            { minReq: 6, fullReq: 12, step: 0.15, cost: 4, floor: 1, effect: '发射 0.35s 后向最密敌列降下 3 道垂直陨星雨' },
+        ),
+    }),
+    solar: Object.freeze({
+        id: 'solar',
+        formKey: 'solar',
+        name: '熔核',
+        fullName: '熔核精炼',
+        shortName: '熔核',
+        icon: '🌋',
+        sourceAttr: 'pyro',
+        sourceLabel: '火焰',
+        color: '#fdba74',
+        bg: 'rgba(251, 146, 60, 0.18)',
+        border: 'rgba(251, 146, 60, 0.72)',
+        floor: 1,
+        step: 0.10,
+        requireSummary: '火焰 3/6/9 起炼（12/15/18 满额）',
+        costSummary: '成功耗 2/4/6 火焰（保底留 1）',
+        gainSummary: '焦土格 → 过热十字爆 → 破盾热浪',
+        desc: '四象升华·火：命中灼刻 2 回合焦土格，Ⅱ 阶击杀过热目标十字引爆，Ⅲ 阶火伤剥盾并掀起全场热浪。',
+        tiers: freezeTiers(
+            { minReq: 3, fullReq: 12, step: 0.10, cost: 2, floor: 1, effect: '命中在敌格留 2 回合焦土格，持续灼伤停留/踩入敌军' },
+            { minReq: 6, fullReq: 15, step: 0.10, cost: 4, floor: 1, effect: '击杀过热（温度 ≥50）目标引爆十字邻格火环' },
+            { minReq: 9, fullReq: 18, step: 0.10, cost: 6, floor: 1, effect: '火伤剥离 1 层护盾并释放全场热浪波' },
+        ),
+    }),
+    permafrost: Object.freeze({
+        id: 'permafrost',
+        formKey: 'permafrost',
+        name: '冰棺',
+        fullName: '冰棺精炼',
+        shortName: '冰棺',
+        icon: '🧊',
+        sourceAttr: 'cryo',
+        sourceLabel: '冰霜',
+        color: '#67e8f9',
+        bg: 'rgba(103, 232, 249, 0.18)',
+        border: 'rgba(103, 232, 249, 0.72)',
+        floor: 1,
+        step: 0.10,
+        requireSummary: '冰霜 3/6/9 起炼（12/15/18 满额）',
+        costSummary: '成功耗 2/4/6 冰霜（保底留 1）',
+        gainSummary: '霜寒溅射 → 冰柱路障 → 极寒斩杀',
+        desc: '四象升华·冰：命中冻结目标溅射邻格，Ⅱ 阶击杀冻结目标立起 1 回合冰棱柱阻挡后排下移，Ⅲ 阶极寒斩杀。',
+        tiers: freezeTiers(
+            { minReq: 3, fullReq: 12, step: 0.10, cost: 2, floor: 1, effect: '命中冰冷/冻结目标向邻格溅射低温霜寒' },
+            { minReq: 6, fullReq: 15, step: 0.10, cost: 4, floor: 1, effect: '击杀冻结目标生成 1 回合冰棱柱路障阻挡同列后排下移' },
+            { minReq: 9, fullReq: 18, step: 0.10, cost: 6, floor: 1, effect: '极寒斩杀血量 <15% 的冻结非 Boss（对 Boss 额外 5% 碎冰伤）' },
+        ),
+    }),
+    tesla: Object.freeze({
+        id: 'tesla',
+        formKey: 'tesla',
+        name: '磁暴',
+        fullName: '磁暴精炼',
+        shortName: '磁暴',
+        icon: '🌩️',
+        sourceAttr: 'lightning',
+        sourceLabel: '闪电',
+        color: '#facc15',
+        bg: 'rgba(250, 204, 21, 0.18)',
+        border: 'rgba(250, 204, 21, 0.72)',
+        floor: 1,
+        step: 0.10,
+        requireSummary: '闪电 3/6/9 起炼（12/15/18 满额）',
+        costSummary: '成功耗 2/4/6 闪电（保底留 1）',
+        gainSummary: '引雷针导弧 → 高压电网 → 电弧破盾',
+        desc: '四象升华·雷：为高血目标挂 2 回合引雷针导引全队电弧，Ⅱ 阶双针结成高压电网，Ⅲ 阶电弧直接剥盾。',
+        tiers: freezeTiers(
+            { minReq: 3, fullReq: 12, step: 0.10, cost: 2, floor: 1, effect: '为最高血目标挂 2 回合引雷针，他击导引电弧（每发限3次）' },
+            { minReq: 6, fullReq: 15, step: 0.10, cost: 4, floor: 1, effect: '双引雷针敌军之间结成高压电网线电击穿线敌军' },
+            { minReq: 9, fullReq: 18, step: 0.10, cost: 6, floor: 1, effect: '磁暴电弧击中直接剥离 1 层护盾' },
+        ),
+    }),
+    plague: Object.freeze({
+        id: 'plague',
+        formKey: 'plague',
+        name: '瘟疫',
+        fullName: '瘟疫精炼',
+        shortName: '瘟疫',
+        icon: '☣️',
+        sourceAttr: 'venom',
+        sourceLabel: '剧毒',
+        color: '#4ade80',
+        bg: 'rgba(74, 222, 128, 0.18)',
+        border: 'rgba(74, 222, 128, 0.72)',
+        floor: 1,
+        step: 0.10,
+        requireSummary: '剧毒 3/6/9 起炼（12/15/18 满额）',
+        costSummary: '成功耗 2/4/6 剧毒（保底留 1）',
+        gainSummary: '十字传染 → 行动跳毒蚀盾 → 全场引爆',
+        desc: '四象升华·毒：击杀中毒目标 100% 毒层传染十字邻格，Ⅱ 阶行动提前跳毒蚀盾，Ⅲ 阶引爆全场毒囊。',
+        tiers: freezeTiers(
+            { minReq: 3, fullReq: 12, step: 0.10, cost: 2, floor: 1, effect: '击杀中毒目标将 100% 剩余毒层传染给十字邻格敌军' },
+            { minReq: 6, fullReq: 15, step: 0.10, cost: 4, floor: 1, effect: '敌军回合行动时提前结算一次毒伤并蚀穿 1 层护盾/护甲' },
+            { minReq: 9, fullReq: 18, step: 0.10, cost: 6, floor: 1, effect: '引爆全场毒囊按软上限结算爆发毒伤' },
+        ),
+    }),
+    prism: Object.freeze({
+        id: 'prism',
+        formKey: 'prism',
+        name: '棱镜反应核',
+        fullName: '棱镜反应核精炼',
+        shortName: '棱镜',
+        icon: '🌈',
+        sourceAttr: 'elements',
+        sourceLabel: '多元素',
+        color: '#f0abfc',
+        bg: 'rgba(240, 171, 252, 0.18)',
+        border: 'rgba(240, 171, 252, 0.72)',
+        floor: 1,
+        step: 0.10,
+        minDistinctElements: 2,
+        requireSummary: '≥2种元素总层 4/7/10 起炼（12/15/18 满额 · 不含散射）',
+        costSummary: '按比例耗 2/4/6 元素（各在场元素留 ≥1）',
+        gainSummary: '强制反应 → Boss破绽补齐 → 全谱折射',
+        desc: '混修多元素专属反应核（绝不吃散射）：同帧强触元素反应，Ⅱ 阶自动补齐 Boss 破绽，Ⅲ 阶全光谱双折射扩散。',
+        tiers: freezeTiers(
+            { minReq: 4,  fullReq: 12, step: 0.10, cost: 2, floor: 1, effect: '同帧强制触发弹内 ≥2 种元素反应加成（热震/超导/燃爆/电蚀）' },
+            { minReq: 7,  fullReq: 15, step: 0.10, cost: 4, floor: 1, effect: '命中 Boss 自动按破绽谱补齐 +1 层破绽属性' },
+            { minReq: 10, fullReq: 18, step: 0.10, cost: 6, floor: 1, effect: '向至多 2 名邻近敌军折射全光谱光束扩散元素状态' },
+        ),
+    }),
+};
+
+// 保留非枚举旧别名（wind_refine / sword_refine / prism_refine 等）以兼容历史调用，且确保 Object.keys(REFINEMENT_RECIPES).length === 8
+for (const [alias, targetKey] of Object.entries(FORM_KEY_ALIASES)) {
+    Object.defineProperty(_RECIPE_MAP, alias, {
+        value: _RECIPE_MAP[targetKey],
+        enumerable: false,
+        configurable: false,
+        writable: false,
+    });
+}
+
+export const REFINEMENT_RECIPES = Object.freeze(_RECIPE_MAP);
+
+export const REFINEMENT_RECIPE_LIST = Object.freeze([
+    REFINEMENT_RECIPES.wind,
+    REFINEMENT_RECIPES.sword,
+    REFINEMENT_RECIPES.cluster,
+    REFINEMENT_RECIPES.solar,
+    REFINEMENT_RECIPES.permafrost,
+    REFINEMENT_RECIPES.tesla,
+    REFINEMENT_RECIPES.plague,
+    REFINEMENT_RECIPES.prism,
+]);
+
+export function normalizeRefineFormKey(formKey) {
+    if (typeof formKey !== 'string') return '';
+    const trimmed = formKey.trim();
+    if (FORM_KEY_ALIASES[trimmed]) return FORM_KEY_ALIASES[trimmed];
+    return Object.prototype.hasOwnProperty.call(REFINEMENT_RECIPES, trimmed) ? trimmed : '';
+}
 
 function ensureVaultArray(game) {
     if (!game) return [];
     if (!Array.isArray(game.ammoVault)) game.ammoVault = [];
     return game.ammoVault;
 }
-
-export const ELEMENTAL_REFINE_KEYS = Object.freeze(['pyro', 'cryo', 'lightning', 'venom']);
-
-export const REFINEMENT_RECIPES = Object.freeze({
-    wind_refine: Object.freeze({
-        id: 'wind_refine',
-        name: '疾风精炼',
-        shortName: '疾风',
-        icon: '🌪️',
-        color: '#5eead4',
-        bg: 'rgba(94, 234, 212, 0.16)',
-        border: 'rgba(94, 234, 212, 0.65)',
-        requireSummary: '弹射 ≥ 20',
-        costSummary: '消耗 18 弹射（保留 ≥ 2）',
-        gainSummary: '疾风 +1（布设风锚成阵）',
-        desc: '回收溢出弹射层数并蜕变为超凡疾风弹，保留 ≥2 层弹射以便实战反弹布设 4 风锚，触发蝴蝶法阵 / 风暴核心 / 疾风风道。',
-        minBounce: 20,
-        consumeBounce: 18,
-        minKeepBounce: 2,
-    }),
-    sword_refine: Object.freeze({
-        id: 'sword_refine',
-        name: '飞剑精炼',
-        shortName: '飞剑',
-        icon: '⚔️',
-        color: '#7dd3fc',
-        bg: 'rgba(125, 211, 252, 0.16)',
-        border: 'rgba(125, 211, 252, 0.68)',
-        requireSummary: '穿透 ≥ 12',
-        costSummary: '消耗 10 穿透（保留 ≥ 2）',
-        gainSummary: '飞剑 +1（自动分化索敌子剑）',
-        desc: '回收溢出穿透层数并铸为超凡飞剑剑匣，保留 ≥2 层穿透并在飞行穿透中持续分化自动索敌子剑群，破盾清杂质变。',
-        minPierce: 12,
-        consumePierce: 10,
-        minKeepPierce: 2,
-    }),
-    prism_refine: Object.freeze({
-        id: 'prism_refine',
-        name: '棱镜超载精炼',
-        shortName: '棱镜',
-        icon: '🌈',
-        color: '#f0abfc',
-        bg: 'rgba(240, 171, 252, 0.16)',
-        border: 'rgba(240, 171, 252, 0.68)',
-        requireSummary: '四元素总层 ≥ 24 且 ≥ 2 种元素',
-        costSummary: '按比例回收 16 元素（各在场元素留 ≥ 2）',
-        gainSummary: '超载 +2 · 回响 +1（棱镜核）',
-        desc: '将多元素溢出层数压缩提纯为七彩棱镜超载核，保留各元素底色并赋予高频超载引爆与回响追击。',
-        minTotalElements: 24,
-        minDistinctElements: 2,
-        consumeElements: 16,
-        minKeepPerElement: 2,
-    }),
-});
-
-export const REFINEMENT_RECIPE_LIST = Object.freeze([
-    REFINEMENT_RECIPES.wind_refine,
-    REFINEMENT_RECIPES.sword_refine,
-    REFINEMENT_RECIPES.prism_refine,
-]);
 
 function safeLayer(recipe, key) {
     const v = Number(recipe?.[key]);
@@ -88,53 +297,183 @@ function isRefinableBulletObject(recipe) {
     return true;
 }
 
+function ensureRefineStruct(recipe) {
+    if (!recipe || typeof recipe !== 'object') return { forms: {}, pity: {}, lastRefinedRound: null };
+    const existing = recipe._refine && typeof recipe._refine === 'object' ? recipe._refine : {};
+    const forms = {};
+    if (existing.forms && typeof existing.forms === 'object') {
+        for (const [rawKey, entry] of Object.entries(existing.forms)) {
+            const key = normalizeRefineFormKey(rawKey);
+            const rank = clamp(Math.floor(Number(entry?.rank ?? entry) || 0), 0, MAX_REFINE_RANK);
+            if (key && rank > 0) forms[key] = { rank };
+        }
+    }
+    const pity = {};
+    if (existing.pity && typeof existing.pity === 'object') {
+        for (const [rawKey, val] of Object.entries(existing.pity)) {
+            const key = normalizeRefineFormKey(rawKey);
+            const num = Number(val);
+            if (key && Number.isFinite(num) && num > 0) pity[key] = round4(num);
+        }
+    }
+    const lastRefinedRound = Number.isInteger(existing.lastRefinedRound) ? existing.lastRefinedRound : null;
+    recipe._refine = { forms, pity, lastRefinedRound };
+    return recipe._refine;
+}
+
+// ============================================================================
+// 统一只读查询接口 & 换弹传承
+// ============================================================================
+
+export function getRefineRank(recipe, formKey) {
+    const key = normalizeRefineFormKey(formKey);
+    if (!key || !recipe || typeof recipe !== 'object') return 0;
+    const raw = recipe._refine?.forms?.[key];
+    const rank = Math.floor(Number(raw?.rank ?? raw) || 0);
+    return clamp(rank, 0, MAX_REFINE_RANK);
+}
+
+export function getRefinePity(recipe, formKey) {
+    const key = normalizeRefineFormKey(formKey);
+    if (!key || !recipe || typeof recipe !== 'object') return 0;
+    const num = Number(recipe._refine?.pity?.[key]);
+    return Number.isFinite(num) && num > 0 ? round4(num) : 0;
+}
+
+export function getAllRefinedForms(recipe) {
+    if (!recipe || typeof recipe !== 'object' || !recipe._refine?.forms) return [];
+    const list = [];
+    for (const def of REFINEMENT_RECIPE_LIST) {
+        const rank = getRefineRank(recipe, def.formKey);
+        if (rank > 0) {
+            list.push({
+                formKey: def.formKey,
+                id: def.formKey,
+                rank,
+                roman: ROMAN_RANKS[rank] || 'Ⅰ',
+                name: def.name,
+                shortName: def.shortName,
+                icon: def.icon,
+                color: def.color,
+                def,
+            });
+        }
+    }
+    return list;
+}
+
+export function getMaxRefineRank(recipe) {
+    const forms = getAllRefinedForms(recipe);
+    let maxRank = 0;
+    for (const f of forms) {
+        if (f.rank > maxRank) maxRank = f.rank;
+    }
+    return maxRank;
+}
+
+export function hasAnyRefinement(recipe) {
+    return getMaxRefineRank(recipe) > 0;
+}
+
+export function hasAnyRefinePity(recipe) {
+    const pity = recipe?._refine?.pity;
+    if (!pity || typeof pity !== 'object') return false;
+    return Object.values(pity).some(v => Number.isFinite(Number(v)) && Number(v) > 0);
+}
+
+export function isRefinedThisRound(recipe, round) {
+    if (!recipe || typeof recipe !== 'object') return false;
+    const last = recipe._refine?.lastRefinedRound;
+    const cur = Number(round);
+    return Number.isInteger(last) && Number.isFinite(cur) && last === Math.floor(cur);
+}
+
 /**
- * 计算棱镜超载精炼的按比例元素回收方案（最大余数法）：
- *  - 总计精确回收 16 层元素；
- *  - 每个原始层数 >= 2 的在场元素精炼后至少保留 2 层（原始层数为 1 的保留 1 层，绝不扣成负数或凭空增加）。
+ * 换弹传承（P0-2 拆雷）：
+ *  - 最多掉 1 阶：Ⅲ→Ⅱ、Ⅱ→Ⅱ、Ⅰ→Ⅰ；
+ *  - 保留垫刀稳定度 pity 减半（×0.5）；
+ *  - 深写到 newRecipe._refine（绝不与 oldRecipe 共享对象引用）。
  */
-function computePrismElementDeduction(recipe) {
-    const def = REFINEMENT_RECIPES.prism_refine;
+export function inheritRefinementOnReplace(oldRecipe, newRecipe) {
+    if (!newRecipe || typeof newRecipe !== 'object') return newRecipe || null;
+    if (!oldRecipe || typeof oldRecipe !== 'object' || !oldRecipe._refine) return newRecipe;
+
+    const oldForms = getAllRefinedForms(oldRecipe);
+    const oldPity = oldRecipe._refine.pity && typeof oldRecipe._refine.pity === 'object'
+        ? oldRecipe._refine.pity
+        : {};
+    const hasPity = Object.values(oldPity).some(v => Number.isFinite(Number(v)) && Number(v) > 0);
+    if (oldForms.length === 0 && !hasPity) return newRecipe;
+
+    const targetRefine = ensureRefineStruct(newRecipe);
+    for (const item of oldForms) {
+        const inheritedRank = item.rank >= 3 ? 2 : item.rank;
+        const curRank = getRefineRank(newRecipe, item.formKey);
+        const finalRank = clamp(Math.max(curRank, inheritedRank), 1, MAX_REFINE_RANK);
+        targetRefine.forms[item.formKey] = { rank: finalRank };
+    }
+    for (const [rawKey, rawVal] of Object.entries(oldPity)) {
+        const key = normalizeRefineFormKey(rawKey);
+        const val = Number(rawVal);
+        if (!key || !Number.isFinite(val) || val <= 0) continue;
+        if (getRefineRank(newRecipe, key) >= MAX_REFINE_RANK) continue;
+        const halved = round4(val * 0.5);
+        if (halved > 0) {
+            const cur = getRefinePity(newRecipe, key);
+            targetRefine.pity[key] = round4(Math.max(cur, halved));
+        }
+    }
+    return newRecipe;
+}
+
+// ============================================================================
+// 层数统计 & 棱镜多元素按比例扣层（严格不含 scatter）
+// ============================================================================
+
+function inspectSourceLayers(recipe, def) {
+    if (def.formKey === 'prism') {
+        let total = 0;
+        let distinct = 0;
+        const present = [];
+        for (const key of ELEMENTAL_REFINE_KEYS) {
+            const val = safeLayer(recipe, key);
+            if (val > 0) {
+                total += val;
+                distinct += 1;
+                present.push({ key, val, keepFloor: 1, reducible: Math.max(0, val - 1) });
+            }
+        }
+        return { layers: total, distinctElements: distinct, present };
+    }
+    const val = safeLayer(recipe, def.sourceAttr);
+    return {
+        layers: val,
+        distinctElements: val > 0 ? 1 : 0,
+        present: val > 0 ? [{ key: def.sourceAttr, val, keepFloor: def.floor, reducible: Math.max(0, val - def.floor) }] : [],
+    };
+}
+
+function computePrismSuccessDeduction(recipe, targetSpend) {
     const present = [];
-    let totalElements = 0;
     for (const key of ELEMENTAL_REFINE_KEYS) {
         const val = safeLayer(recipe, key);
         if (val > 0) {
-            const keepFloor = Math.min(val, def.minKeepPerElement);
+            const keepFloor = Math.min(val, 1);
             const reducible = Math.max(0, val - keepFloor);
             present.push({ key, val, keepFloor, reducible });
-            totalElements += val;
         }
     }
     const totalReducible = present.reduce((sum, item) => sum + item.reducible, 0);
-    const eligible = present.length >= def.minDistinctElements
-        && totalElements >= def.minTotalElements
-        && totalReducible >= def.consumeElements;
+    const spend = Math.min(Math.max(0, Math.floor(targetSpend)), totalReducible);
+    if (spend <= 0 || present.length === 0) return {};
 
-    if (!eligible) {
-        return {
-            eligible: false,
-            totalElements,
-            distinctCount: present.length,
-            totalReducible,
-            consumed: {},
-        };
-    }
-
-    const targetSpend = def.consumeElements;
     const allocations = present.map((item, order) => {
-        const exact = totalReducible > 0 ? (item.reducible / totalReducible) * targetSpend : 0;
+        const exact = totalReducible > 0 ? (item.reducible / totalReducible) * spend : 0;
         const base = Math.min(item.reducible, Math.floor(exact));
-        return {
-            ...item,
-            order,
-            exact,
-            take: base,
-            frac: exact - base,
-        };
+        return { ...item, order, exact, take: base, frac: exact - base };
     });
 
-    let remaining = targetSpend - allocations.reduce((sum, a) => sum + a.take, 0);
+    let remaining = spend - allocations.reduce((sum, a) => sum + a.take, 0);
     if (remaining > 0) {
         const candidates = allocations
             .filter(a => a.take < a.reducible)
@@ -147,7 +486,7 @@ function computePrismElementDeduction(recipe) {
                 remaining -= 1;
             }
             idx += 1;
-            if (idx > candidates.length * targetSpend + 16) break;
+            if (idx > candidates.length * spend + 16) break;
         }
     }
 
@@ -155,183 +494,323 @@ function computePrismElementDeduction(recipe) {
     for (const a of allocations) {
         if (a.take > 0) consumed[a.key] = a.take;
     }
+    return consumed;
+}
+
+function computeFailureDeduction(recipe, def) {
+    if (def.formKey === 'prism') {
+        let best = null;
+        for (const key of ELEMENTAL_REFINE_KEYS) {
+            const val = safeLayer(recipe, key);
+            if (val > 1 && (!best || val > best.val)) {
+                best = { key, val };
+            }
+        }
+        if (!best) return { lostLayers: 0, consumed: {} };
+        return { lostLayers: 1, consumed: { [best.key]: 1 } };
+    }
+    const cur = safeLayer(recipe, def.sourceAttr);
+    const lost = Math.min(1, Math.max(0, cur - def.floor));
+    if (lost <= 0) return { lostLayers: 0, consumed: {} };
+    return { lostLayers: lost, consumed: { [def.sourceAttr]: lost } };
+}
+
+function resolveTicketFlag(opts = {}, nextRank = 1) {
+    if (nextRank !== 1) return false;
+    if (!opts || typeof opts !== 'object') return false;
+    if (opts.useTicket === false || opts.firstRefineTicket === false) return false;
+    if (opts.useTicket === true || opts.firstRefineTicket === true) return true;
+    return !!opts.game?.firstRefineTicket;
+}
+
+// ============================================================================
+// 概率计算 / 状态评估 / 实时预览
+// ============================================================================
+
+/**
+ * 权威概率淬火公式：
+ *   chance = clamp(0.10 + (layers - minReq) * step + pityBonus + ticketBonus, 0.10, 1.00)
+ *   （当 layers >= fullReq 时保底 1.00；R3 首炼券在 Ⅰ 阶直接置 1.00 且 0 消耗；不满足门槛返回 0）
+ */
+export function calcRefinementChance(recipe, formKey, opts = {}) {
+    const key = normalizeRefineFormKey(formKey);
+    const def = REFINEMENT_RECIPES[key];
+    if (!def || !isRefinableBulletObject(recipe)) return 0;
+
+    const currentRank = getRefineRank(recipe, key);
+    if (currentRank >= MAX_REFINE_RANK) return 0;
+    const nextRank = currentRank + 1;
+    const tier = def.tiers[nextRank];
+    if (!tier) return 0;
+
+    const { layers, distinctElements } = inspectSourceLayers(recipe, def);
+    if (def.formKey === 'prism' && distinctElements < (def.minDistinctElements || 2)) return 0;
+    if (layers < tier.minReq) return 0;
+
+    const ticketApplied = resolveTicketFlag(opts, nextRank);
+    if (ticketApplied) return 1.0;
+
+    const pityBonus = Number.isFinite(Number(opts?.pityOverride))
+        ? Math.max(0, Number(opts.pityOverride))
+        : getRefinePity(recipe, key);
+    const ticketBonus = ticketApplied ? 1.0 : 0;
+    const base = layers >= tier.fullReq
+        ? 1.0
+        : REFINE_BASE_CHANCE + (layers - tier.minReq) * tier.step;
+    return round4(clamp(base + pityBonus + ticketBonus, REFINE_BASE_CHANCE, 1.0));
+}
+
+/**
+ * 评估单枚子弹对指定超凡配方的完整状态（供 UI 进度条、概率面板与硬防套利拦截使用）
+ */
+export function evaluateRefinementStatus(recipe, formKey, opts = {}) {
+    const key = normalizeRefineFormKey(formKey);
+    const def = REFINEMENT_RECIPES[key];
+    if (!def) {
+        return {
+            eligible: false,
+            formKey: key,
+            recipeId: key,
+            reason: '未知精炼配方',
+            chance: 0,
+            baseChance: 0,
+            pityBonus: 0,
+            ticketApplied: false,
+            currentRank: 0,
+            nextRank: 1,
+            layers: 0,
+            minReq: 0,
+            fullReq: 0,
+            cost: 0,
+            floor: 0,
+            progressRatio: 0,
+            progressText: '',
+        };
+    }
+
+    const currentRank = getRefineRank(recipe, key);
+    const pityBonus = getRefinePity(recipe, key);
+    const maxed = currentRank >= MAX_REFINE_RANK;
+    const nextRank = maxed ? MAX_REFINE_RANK : currentRank + 1;
+    const tier = def.tiers[nextRank];
+    const { layers, distinctElements } = inspectSourceLayers(recipe, def);
+
+    if (!isRefinableBulletObject(recipe)) {
+        return {
+            eligible: false,
+            formKey: key,
+            recipeId: key,
+            def,
+            tier,
+            currentRank,
+            nextRank,
+            maxed,
+            layers,
+            distinctElements,
+            minReq: tier.minReq,
+            fullReq: tier.fullReq,
+            step: tier.step,
+            cost: tier.cost,
+            floor: tier.floor,
+            chance: 0,
+            baseChance: 0,
+            pityBonus,
+            ticketApplied: false,
+            progressRatio: 0,
+            progressText: '临时弹不可精炼',
+            reason: '临时或无效弹药不可精炼',
+        };
+    }
+
+    const game = opts?.game || null;
+    const runRefineCount = Number(game?.runRefineCount) || 0;
+    const round = game ? (Number(game.round) || 1) : null;
+    const refinedThisRound = round !== null && isRefinedThisRound(recipe, round);
+
+    if (maxed) {
+        return {
+            eligible: false,
+            formKey: key,
+            recipeId: key,
+            def,
+            tier,
+            currentRank,
+            nextRank: MAX_REFINE_RANK,
+            maxed: true,
+            layers,
+            distinctElements,
+            minReq: tier.minReq,
+            fullReq: tier.fullReq,
+            step: tier.step,
+            cost: 0,
+            floor: tier.floor,
+            chance: 0,
+            baseChance: 0,
+            pityBonus: 0,
+            ticketApplied: false,
+            progressRatio: 1,
+            progressText: `${def.shortName}Ⅲ 满阶`,
+            reason: `${def.name}已达最高 Ⅲ 阶超凡形态`,
+        };
+    }
+
+    const ticketApplied = resolveTicketFlag(opts, nextRank);
+    const prismDistinctOk = def.formKey !== 'prism' || distinctElements >= (def.minDistinctElements || 2);
+    const layerOk = layers >= tier.minReq;
+
+    let reason = '';
+    if (game && runRefineCount >= MAX_REFINE_PER_RUN) {
+        reason = `本局精炼已达上限（${MAX_REFINE_PER_RUN}/${MAX_REFINE_PER_RUN}）`;
+    } else if (refinedThisRound) {
+        reason = '该弹本回合已精炼，下回合可继续升阶';
+    } else if (!prismDistinctOk) {
+        reason = `需至少 ${def.minDistinctElements} 种元素（当前 ${distinctElements} 种，不含散射）`;
+    } else if (!layerOk) {
+        reason = `需${def.sourceLabel} ≥ ${tier.minReq}（当前 ${layers}）`;
+    }
+
+    const eligible = !reason;
+    const rawBase = (prismDistinctOk && layerOk)
+        ? (layers >= tier.fullReq ? 1.0 : round4(clamp(REFINE_BASE_CHANCE + (layers - tier.minReq) * tier.step, REFINE_BASE_CHANCE, 1.0)))
+        : 0;
+    const chance = eligible
+        ? (ticketApplied ? 1.0 : round4(clamp(rawBase + pityBonus, REFINE_BASE_CHANCE, 1.0)))
+        : 0;
+
+    const progressRatio = eligible
+        ? chance
+        : (def.formKey === 'prism'
+            ? Math.min(1, layers / tier.minReq, distinctElements / (def.minDistinctElements || 2))
+            : Math.min(1, layers / tier.minReq));
+
+    const progressText = def.formKey === 'prism'
+        ? `元素 ${layers}/${tier.minReq} · ${distinctElements}/2种`
+        : `${def.sourceLabel} ${layers}/${tier.minReq}`;
 
     return {
-        eligible: true,
-        totalElements,
-        distinctCount: present.length,
-        totalReducible,
-        consumed,
+        eligible,
+        formKey: key,
+        recipeId: key,
+        def,
+        tier,
+        currentRank,
+        nextRank,
+        maxed: false,
+        layers,
+        distinctElements,
+        minReq: tier.minReq,
+        fullReq: tier.fullReq,
+        step: tier.step,
+        cost: ticketApplied ? 0 : tier.cost,
+        baseCost: tier.cost,
+        floor: tier.floor,
+        chance,
+        baseChance: rawBase,
+        pityBonus,
+        ticketApplied,
+        refinedThisRound,
+        runRefineCount,
+        progressRatio,
+        progressText,
+        reason,
     };
 }
 
 /**
- * 评估单枚子弹对指定精炼配方的满足度（供 UI 进度条与拦截提示使用）
+ * 预览单枚子弹执行指定超凡精炼的成功/失败方案与精确前后对照（纯函数，不修改原配方）
  */
-export function evaluateRefinementStatus(recipe, recipeId) {
-    const def = REFINEMENT_RECIPES[recipeId];
-    if (!def) {
-        return { eligible: false, recipeId, reason: '未知精炼配方', progressRatio: 0, progressText: '' };
-    }
-    if (!isRefinableBulletObject(recipe)) {
-        return { eligible: false, recipeId, def, reason: '临时或无效弹药不可精炼', progressRatio: 0, progressText: '' };
-    }
-
-    if (recipeId === 'wind_refine') {
-        const bounce = safeLayer(recipe, 'bounce');
-        const eligible = bounce >= def.minBounce;
-        return {
-            eligible,
-            recipeId,
-            def,
-            progressRatio: Math.min(1, bounce / def.minBounce),
-            progressText: `弹射 ${bounce}/${def.minBounce}`,
-            reason: eligible ? '' : `需弹射 ≥ ${def.minBounce}（当前 ${bounce}）`,
-        };
-    }
-
-    if (recipeId === 'sword_refine') {
-        const pierce = safeLayer(recipe, 'pierce');
-        const eligible = pierce >= def.minPierce;
-        return {
-            eligible,
-            recipeId,
-            def,
-            progressRatio: Math.min(1, pierce / def.minPierce),
-            progressText: `穿透 ${pierce}/${def.minPierce}`,
-            reason: eligible ? '' : `需穿透 ≥ ${def.minPierce}（当前 ${pierce}）`,
-        };
-    }
-
-    if (recipeId === 'prism_refine') {
-        const plan = computePrismElementDeduction(recipe);
-        const layerRatio = Math.min(1, plan.totalElements / def.minTotalElements);
-        const typeRatio = Math.min(1, plan.distinctCount / def.minDistinctElements);
-        let reason = '';
-        if (!plan.eligible) {
-            if (plan.distinctCount < def.minDistinctElements) {
-                reason = `需至少 ${def.minDistinctElements} 种元素（当前 ${plan.distinctCount} 种）`;
-            } else {
-                reason = `需四元素总层 ≥ ${def.minTotalElements}（当前 ${plan.totalElements}）`;
-            }
-        }
-        return {
-            eligible: plan.eligible,
-            recipeId,
-            def,
-            progressRatio: Math.min(layerRatio, typeRatio),
-            progressText: `元素 ${plan.totalElements}/${def.minTotalElements} · ${plan.distinctCount}/${def.minDistinctElements}种`,
-            reason,
-        };
-    }
-
-    return { eligible: false, recipeId, def, reason: '未支持的精炼配方', progressRatio: 0, progressText: '' };
-}
-
-/**
- * 预览对单枚子弹执行指定属性精炼的前后配方与精确增减量（纯函数，不修改原配方）
- * @returns {object|null} 不满足条件时返回 null
- */
-export function previewRefinement(recipe, recipeId) {
-    const def = REFINEMENT_RECIPES[recipeId];
+export function previewRefinement(recipe, formKey, opts = {}) {
+    const key = normalizeRefineFormKey(formKey);
+    const def = REFINEMENT_RECIPES[key];
     if (!def || !isRefinableBulletObject(recipe)) return null;
 
-    const status = evaluateRefinementStatus(recipe, recipeId);
+    const status = evaluateRefinementStatus(recipe, key, opts);
     if (!status.eligible) return null;
 
     const [before] = workshopCloneRecipes([recipe]);
     const [after] = workshopCloneRecipes([recipe]);
+    const tier = status.tier;
     const consumed = {};
-    const granted = {};
     const deltas = {};
-    const warnings = [];
-    const prevMulticast = safeLayer(before, 'multicast');
 
-    if (recipeId === 'wind_refine') {
-        const curBounce = safeLayer(before, 'bounce');
-        const nextBounce = Math.max(def.minKeepBounce, curBounce - def.consumeBounce);
-        const spent = curBounce - nextBounce;
-        const nextWind = safeLayer(before, 'wind') + 1;
-        after.bounce = nextBounce;
-        after.wind = nextWind;
-        after.level = Math.max(safeLayer(before, 'level'), nextWind);
-        if (prevMulticast > 0) {
-            after._refinedMulticastKeep = prevMulticast;
-            warnings.push(`⚠️ 疾风为超凡单发形态：原连射 +${prevMulticast} 已封存于 _refinedMulticastKeep（原伤害 ${safeLayer(before, 'damage') || 1} 与 ${nextBounce} 层弹射完整保留）`);
+    if (status.cost > 0) {
+        if (def.formKey === 'prism') {
+            const prismConsumed = computePrismSuccessDeduction(before, status.cost);
+            for (const [elKey, take] of Object.entries(prismConsumed)) {
+                const cur = safeLayer(before, elKey);
+                after[elKey] = Math.max(1, cur - take);
+                consumed[elKey] = take;
+                deltas[elKey] = -take;
+            }
+        } else {
+            const cur = safeLayer(before, def.sourceAttr);
+            const spent = Math.min(status.cost, Math.max(0, cur - tier.floor));
+            if (spent > 0) {
+                after[def.sourceAttr] = cur - spent;
+                consumed[def.sourceAttr] = spent;
+                deltas[def.sourceAttr] = -spent;
+            }
         }
-        consumed.bounce = spent;
-        granted.wind = 1;
-        deltas.bounce = -spent;
-        deltas.wind = 1;
-    } else if (recipeId === 'sword_refine') {
-        const curPierce = safeLayer(before, 'pierce');
-        const nextPierce = Math.max(def.minKeepPierce, curPierce - def.consumePierce);
-        const spent = curPierce - nextPierce;
-        const nextSword = safeLayer(before, 'flying_sword') + 1;
-        after.pierce = nextPierce;
-        after.flying_sword = nextSword;
-        after.type = 'flying_sword';
-        after.level = Math.max(safeLayer(before, 'level'), nextSword);
-        if (prevMulticast > 0) {
-            after._refinedMulticastKeep = prevMulticast;
-            warnings.push(`⚠️ 飞剑为超凡单发形态：原连射 +${prevMulticast} 已封存于 _refinedMulticastKeep（原伤害 ${safeLayer(before, 'damage') || 1} 与 ${nextPierce} 层穿透完整保留）`);
-        }
-        consumed.pierce = spent;
-        granted.flying_sword = 1;
-        deltas.pierce = -spent;
-        deltas.flying_sword = 1;
-    } else if (recipeId === 'prism_refine') {
-        const plan = computePrismElementDeduction(before);
-        if (!plan.eligible) return null;
-        for (const [key, take] of Object.entries(plan.consumed)) {
-            const cur = safeLayer(before, key);
-            after[key] = Math.max(0, cur - take);
-            consumed[key] = take;
-            deltas[key] = -take;
-        }
-        after.overcharge = safeLayer(before, 'overcharge') + 2;
-        after.echo = safeLayer(before, 'echo') + 1;
-        after._prismRefined = true;
-        granted.overcharge = 2;
-        granted.echo = 1;
-        deltas.overcharge = 2;
-        deltas.echo = 1;
-    } else {
-        return null;
     }
 
-    const history = Array.isArray(after._refinements) ? after._refinements.slice() : [];
-    history.push(recipeId);
-    after._refinements = history;
+    const refine = ensureRefineStruct(after);
+    refine.forms[key] = { rank: status.nextRank };
+    delete refine.pity[key];
+    if (opts?.game && Number.isFinite(Number(opts.game.round))) {
+        refine.lastRefinedRound = Math.floor(Number(opts.game.round));
+    }
     delete after._marbleIndex;
+
+    const failPlan = computeFailureDeduction(before, def);
+    const nextPityOnFail = round4(status.pityBonus + REFINE_FAILURE_PITY_STEP);
 
     return {
         ok: true,
         eligible: true,
-        recipeId,
+        formKey: key,
+        recipeId: key,
         def,
+        tier,
+        status,
+        currentRank: status.currentRank,
+        nextRank: status.nextRank,
+        chance: status.chance,
+        baseChance: status.baseChance,
+        pityBonus: status.pityBonus,
+        ticketApplied: status.ticketApplied,
+        cost: status.cost,
+        floor: tier.floor,
         before,
         after,
         product: after,
         consumed,
-        granted,
+        granted: { [key]: status.nextRank },
         deltas,
-        warnings,
+        failLoss: failPlan.lostLayers,
+        failConsumed: failPlan.consumed,
+        failRefundFragments: REFINE_FAILURE_FRAGMENT_REFUND,
+        nextPityOnFail,
+        warnings: [],
     };
 }
 
 /**
- * 返回指定子弹当前满足条件的全部精炼配方列表（含实时预览数据）
+ * 返回指定子弹当前满足条件的全部超凡精炼配方列表（按成功率降序）
  */
-export function getEligibleRefinements(recipe) {
+export function getEligibleRefinements(recipe, opts = {}) {
     if (!isRefinableBulletObject(recipe)) return [];
     const list = [];
     for (const def of REFINEMENT_RECIPE_LIST) {
-        const preview = previewRefinement(recipe, def.id);
+        const preview = previewRefinement(recipe, def.formKey, opts);
         if (preview) {
             list.push({
                 ...def,
                 eligible: true,
+                chance: preview.chance,
+                currentRank: preview.currentRank,
+                nextRank: preview.nextRank,
+                ticketApplied: preview.ticketApplied,
+                pityBonus: preview.pityBonus,
                 consumed: preview.consumed,
                 granted: preview.granted,
                 deltas: preview.deltas,
@@ -339,6 +818,7 @@ export function getEligibleRefinements(recipe) {
             });
         }
     }
+    list.sort((a, b) => (b.chance - a.chance) || (b.nextRank - a.nextRank));
     return list;
 }
 
@@ -358,129 +838,71 @@ function getStandaloneMagazine(game) {
 export function collectRefinementTargets(game, context = null) {
     const targets = [];
     if (!game) return targets;
+    const evalOpts = { game };
+
+    const pushTarget = (ref, label, recipe) => {
+        if (!recipe) return;
+        const eligible = getEligibleRefinements(recipe, evalOpts);
+        targets.push({
+            ref,
+            label,
+            recipe,
+            eligible,
+            hasEligible: eligible.length > 0,
+            bestChance: eligible[0]?.chance || 0,
+            refinedForms: getAllRefinedForms(recipe),
+            refinedThisRound: isRefinedThisRound(recipe, game.round || 1),
+        });
+    };
 
     if (context && Array.isArray(context.slots) && context.slots.length > 0) {
         context.slots.forEach((slot, index) => {
-            if (!slot?.recipe) return;
-            const eligible = getEligibleRefinements(slot.recipe);
-            targets.push({
-                ref: { source: 'mag', index },
-                label: `出战 #${index + 1}`,
-                recipe: slot.recipe,
-                eligible,
-                hasEligible: eligible.length > 0,
-            });
+            pushTarget({ source: 'mag', index }, `出战 #${index + 1}`, slot?.recipe);
         });
     } else if (game.phase === 'selection' && game.replaceAmmoContext?.active && Array.isArray(game.replaceAmmoContext.selectedIndices)) {
         const ctx = game.replaceAmmoContext;
         const all = [...(ctx.newRecipes || []), ...(ctx.chargedRecipes || [])];
         ctx.selectedIndices.forEach((allIdx, slotIdx) => {
-            const recipe = all[allIdx];
-            if (!recipe) return;
-            const eligible = getEligibleRefinements(recipe);
-            targets.push({
-                ref: { source: 'mag', index: slotIdx },
-                label: `出战 #${slotIdx + 1}`,
-                recipe,
-                eligible,
-                hasEligible: eligible.length > 0,
-            });
+            pushTarget({ source: 'mag', index: slotIdx }, `出战 #${slotIdx + 1}`, all[allIdx]);
         });
     } else if (game.phase === 'gathering' && game.workshopState?.active && game.workshopState.status === 'settled' && Array.isArray(game.workshopState.recipes)) {
         game.workshopState.recipes.forEach((recipe, index) => {
-            if (!recipe) return;
-            const eligible = getEligibleRefinements(recipe);
-            targets.push({
-                ref: { source: 'mag', index },
-                label: `新弹 #${index + 1}`,
-                recipe,
-                eligible,
-                hasEligible: eligible.length > 0,
-            });
+            pushTarget({ source: 'mag', index }, `新弹 #${index + 1}`, recipe);
         });
     } else {
         const mag = getStandaloneMagazine(game);
         mag.forEach((recipe, index) => {
-            if (!recipe) return;
-            const eligible = getEligibleRefinements(recipe);
-            targets.push({
-                ref: { source: 'mag', index },
-                label: `出战 #${index + 1}`,
-                recipe,
-                eligible,
-                hasEligible: eligible.length > 0,
-            });
+            pushTarget({ source: 'mag', index }, `出战 #${index + 1}`, recipe);
         });
     }
 
     const vault = ensureVaultArray(game);
     vault.forEach((recipe, index) => {
-        if (!recipe) return;
-        const eligible = getEligibleRefinements(recipe);
-        targets.push({
-            ref: { source: 'vault', index },
-            label: `库存 #${index + 1}`,
-            recipe,
-            eligible,
-            hasEligible: eligible.length > 0,
-        });
+        pushTarget({ source: 'vault', index }, `库存 #${index + 1}`, recipe);
     });
 
     return targets;
 }
 
-/**
- * 对现役弹匣（mag）或弹药库存（vault）中的指定子弹执行属性精炼并持久化
- * @param {object} game
- * @param {number|{source:'mag'|'vault', index:number, context?:object, standalone?:boolean}} targetRef
- * @param {string} recipeId - 'wind_refine' | 'sword_refine' | 'prism_refine'
- */
-export function applyRefinementToBullet(game, targetRef, recipeId) {
-    if (!game) return { ok: false, reason: '缺少游戏上下文' };
-    const ref = (typeof targetRef === 'object' && targetRef !== null)
-        ? {
-            source: targetRef.source === 'vault' ? 'vault' : 'mag',
-            index: Number(targetRef.index),
-            context: targetRef.context || null,
-            standalone: !!targetRef.standalone,
-        }
-        : { source: 'mag', index: Number(targetRef), context: null, standalone: false };
+// ============================================================================
+// 概率淬火执行入口（支持 mag / vault / selection / workshop 四路径）
+// ============================================================================
 
-    if (!Number.isInteger(ref.index) || ref.index < 0) {
-        return { ok: false, reason: '目标子弹槽位无效' };
-    }
-
-    // 路径 A：弹药库存精炼
+function resolveTargetSlot(game, ref) {
     if (ref.source === 'vault') {
         const vault = ensureVaultArray(game);
-        if (ref.index >= vault.length) return { ok: false, reason: '库存槽位越界' };
-        const preview = previewRefinement(vault[ref.index], recipeId);
-        if (!preview) {
-            const st = evaluateRefinementStatus(vault[ref.index], recipeId);
-            return { ok: false, reason: st.reason || '不满足精炼条件' };
-        }
-        const [clonedProduct] = workshopCloneRecipes([preview.product]);
-        vault[ref.index] = clonedProduct;
-        if (typeof game.ui_updateAmmoUI === 'function') game.ui_updateAmmoUI();
-        if (typeof game.ui_renderRecipeHUD === 'function') game.ui_renderRecipeHUD();
-        try { game.sys_saveRunState?.(); } catch { /* ignore */ }
+        if (ref.index >= vault.length) return { error: '库存槽位越界' };
         return {
-            ok: true,
-            source: 'vault',
-            index: ref.index,
-            targetRef: { source: 'vault', index: ref.index },
-            recipeId,
-            def: preview.def,
-            before: preview.before,
-            after: clonedProduct,
-            product: clonedProduct,
-            consumed: preview.consumed,
-            granted: preview.granted,
-            deltas: preview.deltas,
+            recipe: vault[ref.index],
+            commit(nextRecipe) {
+                vault[ref.index] = nextRecipe;
+                if (typeof game.ui_updateAmmoUI === 'function') game.ui_updateAmmoUI();
+                if (typeof game.ui_renderRecipeHUD === 'function') game.ui_renderRecipeHUD();
+                try { game.sys_saveRunState?.(); } catch { /* ignore */ }
+            },
         };
     }
 
-    // 路径 B：现役弹匣 / 替换页 / 工坊结算页精炼
     const useSelectionCtx = !ref.standalone
         && game.phase === 'selection'
         && game.replaceAmmoContext?.active
@@ -497,117 +919,203 @@ export function applyRefinementToBullet(game, targetRef, recipeId) {
         const allIdx = ctx.selectedIndices[ref.index];
         const all = [...(ctx.newRecipes || []), ...(ctx.chargedRecipes || [])];
         if (!Number.isInteger(allIdx) || allIdx < 0 || allIdx >= all.length) {
-            return { ok: false, reason: '选弹槽位越界' };
+            return { error: '选弹槽位越界' };
         }
-        const currentRecipe = all[allIdx];
-        const preview = previewRefinement(currentRecipe, recipeId);
-        if (!preview) {
-            const st = evaluateRefinementStatus(currentRecipe, recipeId);
-            return { ok: false, reason: st.reason || '不满足精炼条件' };
-        }
-        const [clonedProduct] = workshopCloneRecipes([preview.product]);
-        if (allIdx < newLen) {
-            ctx.newRecipes[allIdx] = clonedProduct;
-        } else {
-            ctx.chargedRecipes[allIdx - newLen] = clonedProduct;
-        }
-        if (ref.context?.slots?.[ref.index]) {
-            ref.context.slots[ref.index].recipe = clonedProduct;
-        }
-        game.ammoQueue = workshopCloneRecipes(ctx.newRecipes || []);
-        game._chargedAmmoQueue = (ctx.chargedRecipes || []).length ? workshopCloneRecipes(ctx.chargedRecipes) : null;
-        if (typeof game.ui_renderReplaceAmmoUI === 'function') game.ui_renderReplaceAmmoUI();
-        if (typeof game.ui_updateAmmoUI === 'function') game.ui_updateAmmoUI();
-        try { game.sys_saveRunState?.(); } catch { /* ignore */ }
         return {
-            ok: true,
-            source: 'mag',
-            index: ref.index,
-            targetRef: { source: 'mag', index: ref.index },
-            recipeId,
-            def: preview.def,
-            before: preview.before,
-            after: clonedProduct,
-            product: clonedProduct,
-            consumed: preview.consumed,
-            granted: preview.granted,
-            deltas: preview.deltas,
+            recipe: all[allIdx],
+            commit(nextRecipe) {
+                if (allIdx < newLen) ctx.newRecipes[allIdx] = nextRecipe;
+                else ctx.chargedRecipes[allIdx - newLen] = nextRecipe;
+                if (ref.context?.slots?.[ref.index]) ref.context.slots[ref.index].recipe = nextRecipe;
+                game.ammoQueue = workshopCloneRecipes(ctx.newRecipes || []);
+                game._chargedAmmoQueue = (ctx.chargedRecipes || []).length ? workshopCloneRecipes(ctx.chargedRecipes) : null;
+                if (typeof game.ui_renderReplaceAmmoUI === 'function') game.ui_renderReplaceAmmoUI();
+                if (typeof game.ui_updateAmmoUI === 'function') game.ui_updateAmmoUI();
+                try { game.sys_saveRunState?.(); } catch { /* ignore */ }
+            },
         };
     }
 
     if (useWorkshopCtx) {
         const recipes = game.workshopState.recipes;
-        if (ref.index >= recipes.length) return { ok: false, reason: '工坊槽位越界' };
-        const preview = previewRefinement(recipes[ref.index], recipeId);
-        if (!preview) {
-            const st = evaluateRefinementStatus(recipes[ref.index], recipeId);
-            return { ok: false, reason: st.reason || '不满足精炼条件' };
-        }
-        const [clonedProduct] = workshopCloneRecipes([preview.product]);
-        recipes[ref.index] = clonedProduct;
-        if (ref.context?.slots?.[ref.index]) {
-            ref.context.slots[ref.index].recipe = clonedProduct;
-        }
-        game.ammoQueue = workshopCloneRecipes(recipes);
-        if (typeof game.workshop_renderHud === 'function') game.workshop_renderHud();
-        if (typeof game.ui_updateAmmoUI === 'function') game.ui_updateAmmoUI();
-        try { game.sys_saveRunState?.(); } catch { /* ignore */ }
+        if (ref.index >= recipes.length) return { error: '工坊槽位越界' };
         return {
-            ok: true,
-            source: 'mag',
-            index: ref.index,
-            targetRef: { source: 'mag', index: ref.index },
-            recipeId,
-            def: preview.def,
-            before: preview.before,
-            after: clonedProduct,
-            product: clonedProduct,
-            consumed: preview.consumed,
-            granted: preview.granted,
-            deltas: preview.deltas,
+            recipe: recipes[ref.index],
+            commit(nextRecipe) {
+                recipes[ref.index] = nextRecipe;
+                if (ref.context?.slots?.[ref.index]) ref.context.slots[ref.index].recipe = nextRecipe;
+                game.ammoQueue = workshopCloneRecipes(recipes);
+                if (typeof game.workshop_renderHud === 'function') game.workshop_renderHud();
+                if (typeof game.ui_updateAmmoUI === 'function') game.ui_updateAmmoUI();
+                try { game.sys_saveRunState?.(); } catch { /* ignore */ }
+            },
         };
     }
 
-    // 常规现役弹匣路径（combat / standalone / 无头测试）
     const mag = getStandaloneMagazine(game);
-    if (ref.index >= mag.length) return { ok: false, reason: '弹匣槽位越界' };
-    const preview = previewRefinement(mag[ref.index], recipeId);
+    if (ref.index >= mag.length) return { error: '弹匣槽位越界' };
+    return {
+        recipe: mag[ref.index],
+        commit(nextRecipe) {
+            const nextMag = workshopCloneRecipes(mag);
+            nextMag[ref.index] = nextRecipe;
+            if (ref.context?.slots?.[ref.index]) ref.context.slots[ref.index].recipe = nextRecipe;
+            const carry = Array.isArray(game.ammoQueue)
+                ? workshopCloneRecipes(game.ammoQueue.filter(r => r && r._workshopCarry))
+                : [];
+            if (game.workshopRun) {
+                game.workshopRun.baseMagazine = workshopCloneRecipes(nextMag);
+            }
+            game.ammoQueue = [...carry, ...workshopCloneRecipes(nextMag)];
+            game._chargedAmmoQueue = null;
+            if (typeof game.ui_updateAmmoUI === 'function') game.ui_updateAmmoUI();
+            if (typeof game.ui_renderRecipeHUD === 'function') game.ui_renderRecipeHUD();
+            try { game.sys_saveRunState?.(); } catch { /* ignore */ }
+        },
+    };
+}
+
+/**
+ * 对现役弹匣（mag）或弹药库存（vault）中的指定子弹执行概率淬火精炼并持久化
+ * @param {object} game
+ * @param {number|{source:'mag'|'vault', index:number, context?:object, standalone?:boolean}} targetRef
+ * @param {string} formKey - 8 大超凡 key（同时兼容 *_refine 旧别名）
+ * @param {{ rng?: Function, useTicket?: boolean }} [opts]
+ */
+export function applyRefinementToBullet(game, targetRef, formKey, opts = {}) {
+    if (!game) return { ok: false, reason: '缺少游戏上下文' };
+    const key = normalizeRefineFormKey(formKey);
+    const def = REFINEMENT_RECIPES[key];
+    if (!def) return { ok: false, reason: '未知精炼配方' };
+
+    const ref = (typeof targetRef === 'object' && targetRef !== null)
+        ? {
+            source: targetRef.source === 'vault' ? 'vault' : 'mag',
+            index: Number(targetRef.index),
+            context: targetRef.context || null,
+            standalone: !!targetRef.standalone,
+        }
+        : { source: 'mag', index: Number(targetRef), context: null, standalone: false };
+
+    if (!Number.isInteger(ref.index) || ref.index < 0) {
+        return { ok: false, reason: '目标子弹槽位无效' };
+    }
+
+    const slot = resolveTargetSlot(game, ref);
+    if (slot.error) return { ok: false, reason: slot.error };
+
+    const currentRecipe = slot.recipe;
+    const prevRank = getRefineRank(currentRecipe, key);
+    const nextRank = prevRank + 1;
+
+    // 真实局内必须持有 firstRefineTicket 才能消费首炼券（且仅限 Ⅰ 阶；明确传 useTicket: false 时可暂存不用）
+    const canUseRealTicket = !!game.firstRefineTicket && nextRank === 1 && opts?.useTicket !== false;
+    const evalOpts = { game, useTicket: canUseRealTicket };
+    const status = evaluateRefinementStatus(currentRecipe, key, evalOpts);
+    if (!status.eligible) {
+        return { ok: false, formKey: key, recipeId: key, reason: status.reason || '不满足精炼条件' };
+    }
+    if (status.nextRank - status.currentRank !== 1) {
+        return { ok: false, formKey: key, recipeId: key, reason: '单次仅可升阶 1 档' };
+    }
+
+    const preview = previewRefinement(currentRecipe, key, evalOpts);
     if (!preview) {
-        const st = evaluateRefinementStatus(mag[ref.index], recipeId);
-        return { ok: false, reason: st.reason || '不满足精炼条件' };
-    }
-    const [clonedProduct] = workshopCloneRecipes([preview.product]);
-    const nextMag = workshopCloneRecipes(mag);
-    nextMag[ref.index] = clonedProduct;
-
-    if (ref.context?.slots?.[ref.index]) {
-        ref.context.slots[ref.index].recipe = clonedProduct;
+        return { ok: false, formKey: key, recipeId: key, reason: status.reason || '不满足精炼条件' };
     }
 
-    const carry = Array.isArray(game.ammoQueue)
-        ? workshopCloneRecipes(game.ammoQueue.filter(r => r && r._workshopCarry))
-        : [];
-    if (game.workshopRun) {
-        game.workshopRun.baseMagazine = workshopCloneRecipes(nextMag);
+    const currentRound = Math.max(1, Math.floor(Number(game.round) || 1));
+    const rngFn = typeof opts?.rng === 'function' ? opts.rng : Math.random;
+    const rawRoll = Number(rngFn());
+    const roll = Number.isFinite(rawRoll) ? rawRoll : Math.random();
+    const succeeded = canUseRealTicket || preview.chance >= 1.0 || roll < preview.chance;
+
+    if (succeeded) {
+        const [clonedProduct] = workshopCloneRecipes([preview.product]);
+        const refine = ensureRefineStruct(clonedProduct);
+        refine.forms[key] = { rank: preview.nextRank };
+        delete refine.pity[key];
+        refine.lastRefinedRound = currentRound;
+
+        game.runRefineCount = (Number(game.runRefineCount) || 0) + 1;
+        if (canUseRealTicket) {
+            game.firstRefineTicket = false;
+        }
+        slot.commit(clonedProduct);
+
+        return {
+            ok: true,
+            succeeded: true,
+            source: ref.source,
+            index: ref.index,
+            targetRef: { source: ref.source, index: ref.index },
+            formKey: key,
+            recipeId: key,
+            def,
+            chance: preview.chance,
+            roll,
+            prevRank,
+            rank: preview.nextRank,
+            ticketUsed: canUseRealTicket,
+            before: preview.before,
+            after: clonedProduct,
+            recipe: clonedProduct,
+            product: clonedProduct,
+            consumed: preview.consumed,
+            granted: { [key]: preview.nextRank },
+            deltas: preview.deltas,
+            lostLayers: 0,
+            newPity: 0,
+            refundedFragments: 0,
+            runRefineCount: game.runRefineCount,
+        };
     }
-    game.ammoQueue = [...carry, ...workshopCloneRecipes(nextMag)];
-    game._chargedAmmoQueue = null;
-    if (typeof game.ui_updateAmmoUI === 'function') game.ui_updateAmmoUI();
-    if (typeof game.ui_renderRecipeHUD === 'function') game.ui_renderRecipeHUD();
-    try { game.sys_saveRunState?.(); } catch { /* ignore */ }
+
+    // 淬火微裂（失败）：轻损 <=1 层（守保底）、永久 +15% 垫刀稳定度、返 +3 局内碎片
+    const [clonedFailed] = workshopCloneRecipes([currentRecipe]);
+    const failPlan = computeFailureDeduction(clonedFailed, def);
+    const failDeltas = {};
+    for (const [attrKey, take] of Object.entries(failPlan.consumed)) {
+        const cur = safeLayer(clonedFailed, attrKey);
+        const minKeep = def.formKey === 'prism' ? 1 : def.floor;
+        clonedFailed[attrKey] = Math.max(minKeep, cur - take);
+        failDeltas[attrKey] = -take;
+    }
+
+    const failRefine = ensureRefineStruct(clonedFailed);
+    const prevPity = getRefinePity(currentRecipe, key);
+    const newPity = round4(prevPity + REFINE_FAILURE_PITY_STEP);
+    failRefine.pity[key] = newPity;
+    delete clonedFailed._marbleIndex;
+
+    const refundedFragments = REFINE_FAILURE_FRAGMENT_REFUND;
+    game.runFragments = (Number(game.runFragments) || 0) + refundedFragments;
+    slot.commit(clonedFailed);
 
     return {
         ok: true,
-        source: 'mag',
+        succeeded: false,
+        source: ref.source,
         index: ref.index,
-        targetRef: { source: 'mag', index: ref.index },
-        recipeId,
-        def: preview.def,
+        targetRef: { source: ref.source, index: ref.index },
+        formKey: key,
+        recipeId: key,
+        def,
+        chance: preview.chance,
+        roll,
+        prevRank,
+        rank: prevRank,
+        ticketUsed: false,
         before: preview.before,
-        after: clonedProduct,
-        product: clonedProduct,
-        consumed: preview.consumed,
-        granted: preview.granted,
-        deltas: preview.deltas,
+        after: clonedFailed,
+        recipe: clonedFailed,
+        product: clonedFailed,
+        consumed: failPlan.consumed,
+        granted: {},
+        deltas: failDeltas,
+        lostLayers: failPlan.lostLayers,
+        newPity,
+        refundedFragments,
+        runRefineCount: Number(game.runRefineCount) || 0,
     };
 }

@@ -1,17 +1,17 @@
 /**
  * enemy.js - 敌人实体类
- * 
+ *
  * 职责：
  * - Enemy 类定义（包含所有词缀逻辑、AI 行为、视觉渲染）
  * - 敌人的血量管理、词缀效果、温度系统
  * - 敌人的绘制（血条、词缀特效、冻结/过热视觉）
- * 
+ *
  * 依赖：
  * - CONFIG（来自 config.js）
  * - Vec2（来自 utils/math_utils.js）
  * - Particle（来自 effects/particles.js）
  * - audio（来自 entities.js 的音频注入代理）
- * 
+ *
  * 重构历史：
  * - Task 2.2: 从 entities.js 中提取
  */
@@ -332,13 +332,13 @@ class Enemy {
     constructor(x, y, width, height, hp, maxHp = hp, type = 'normal', affixes = [], combatHost = null) {
         this.combatHost = combatHost;
         const random = combatHost?.combatRandom || Math.random;
-        this.pos = new Vec2(x, y); 
-        this.width = width; 
+        this.pos = new Vec2(x, y);
+        this.width = width;
         this.height = height;
         this.collisionShape = 'aabb'; // 默认碰撞形状为 AABB
         this.collisionData = null; // 碰撞形状数据
         this.hp = hp;
-        this.maxHp = maxHp; 
+        this.maxHp = maxHp;
 
         // [新增] 护盾充能层数 (默认为0，生成时在core.js中赋值)
         this.shieldCharges = 0;
@@ -351,7 +351,7 @@ class Enemy {
         this.greenBarTimer = 0;        // [新增] 绿色回血计时器
 
         this.hpDropTimer = 0;
-        this.active = true; 
+        this.active = true;
         this.type = type;
         this.gridCols = type === 'boss' ? 3 : 1;
         this.gridRows = type === 'boss' ? 2 : 1;
@@ -366,13 +366,25 @@ class Enemy {
         // [架构] elite/boss 由 spawn_system.js 通过 e.type 直接赋值，不再从 affixes 隐式转换
         this.hitTimer = 0;
         this._hitFlashTimer = 0;
-        this.dropTargetY = y; 
-        this.justSpawned = true; 
-        this.temp = 0; 
-        this.bumpOffsetY = 0; 
+        this.dropTargetY = y;
+        this.justSpawned = true;
+        this.temp = 0;
+        this.bumpOffsetY = 0;
         this._blastOffsetX = 0;
         this._blastOffsetY = 0;
-        this.isFrozenCurrentTurn = false; 
+        // [Ver 13.1] 疾风网格安全聚怪 / 飞剑剑痕 / 磁暴引雷针状态字段
+        this._vortexPullX = 0;
+        this._vortexPullY = 0;
+        this._snapTargetX = null;
+        this._snapTargetY = null;
+        this._snapLerpTimer = 0;
+        this._snapVisualOffsetX = 0;
+        this._snapVisualOffsetY = 0;
+        this._windSlowTurns = 0;
+        this._windSlowOffGrid = false;
+        this._swordScars = 0;
+        this._lightningRodTurns = 0;
+        this.isFrozenCurrentTurn = false;
         this.frozenCount = 0; // [温度衰减] 该敌人累计被冰冻的次数，每次被冰冻后温度降低效果乘以 0.9^frozenCount
 
         // [新属性] 毒素层数（venom stacks）：每次行动结算 DoT
@@ -386,7 +398,7 @@ class Enemy {
         this._staticTilt = (this.visualSeed - 0.5) * CONFIG.enemyRender.staticTiltMax;
         if (this.type === 'boss') this._staticTilt = 0;
         else if (this.type === 'elite') this._staticTilt *= 0.6;
-        
+
         this.hasActedThisTurn = false;
         this.actionPhase = 'idle'; // 'idle', 'telegraphing', 'acting'
         this.telegraphTimer = 0;   // 预警倒计时
@@ -412,13 +424,13 @@ class Enemy {
 
         this.swordMarks = 0; // 剑痕标记层数
         this.markTimer = 0;  // 标记持续时间
-        this.swordMarks = 0; 
-        this.markTimer = 0;  
+        this.swordMarks = 0;
+        this.markTimer = 0;
         this.stuckSwords = []; // [新增] 存储插在身上的子剑对象
         this.swordCracks = [];
         this.fissures = [];
         const crackCount = 3; // 裂纹数量
-        
+
         if (this.markTimer > 0) {
             this.markTimer -= timeScale;
             if (this.markTimer <= 0) this.swordMarks = 0;
@@ -429,16 +441,16 @@ class Enemy {
             // 1. 随机起点 (在边界上)
             const angle = random() * Math.PI * 2;
             // 半径略小于宽的一半，保证在身体内部
-            const startDist = (width/2) * 0.8; 
+            const startDist = (width/2) * 0.8;
             const start = new Vec2(Math.cos(angle) * startDist, Math.sin(angle) * startDist);
             points.push(start);
-            
+
             // 2. 随机终点 (在对面)
             // 角度偏移 120~240度，保证裂纹是横穿的
             const endAngle = angle + Math.PI + (random() - 0.5);
             const endDist = (width/2) * 0.8;
             const end = new Vec2(Math.cos(endAngle) * endDist, Math.sin(endAngle) * endDist);
-            
+
             // 3. 生成 2-3 个中间断点 (Jitter Nodes)
             // 模拟岩石/冰层不规则的受力断裂
             const steps = 3;
@@ -447,10 +459,10 @@ class Enemy {
                 // 线性插值位置
                 const lerpX = start.x + (end.x - start.x) * t;
                 const lerpY = start.y + (end.y - start.y) * t;
-                
+
                 // 垂直于路径方向的随机扰动
                 const jitter = (random() - 0.5) * (width * 0.4);
-                
+
                 points.push(new Vec2(lerpX + jitter, lerpY + jitter));
             }
             points.push(end);
@@ -634,7 +646,7 @@ class Enemy {
                 : Date.now();
         }
     }
-    
+
     /**
      * Layer 1.5: 初始化底层纹理 (OffscreenCanvas 预计算)
      * 基于 visualSeed 决定纹理类型：
@@ -864,8 +876,8 @@ class Enemy {
         if (this.actionPhase === 'telegraphing') {
             this.telegraphTimer -= timeScale;
             // 预警阶段剧烈震动
-            this.bumpOffsetY = (Math.random() - 0.5) * 6; 
-            
+            this.bumpOffsetY = (Math.random() - 0.5) * 6;
+
             if (this.telegraphTimer <= 0) {
                 this.executeTurnAction(game);
                 this.actionPhase = 'idle';
@@ -924,7 +936,31 @@ class Enemy {
             this.pos.y += 3 * timeScale;
             if (this.pos.y > this.dropTargetY) this.pos.y = this.dropTargetY;
         }
-        
+        // [Ver 13.1] 疾风网格归位平滑插值（逻辑坐标已安全落格，视觉残余偏移平滑衰减归零）
+        if (this._snapLerpTimer > 0) {
+            const stepScale = Math.max(0, timeScale || 1);
+            this._snapLerpTimer = Math.max(0, this._snapLerpTimer - stepScale);
+            const decay = Math.pow(0.72, stepScale);
+            this._snapVisualOffsetX = (this._snapVisualOffsetX || 0) * decay;
+            this._snapVisualOffsetY = (this._snapVisualOffsetY || 0) * decay;
+            if (Number.isFinite(this._snapTargetX) && Math.abs(this.pos.x - this._snapTargetX) > 0.25) {
+                this.pos.x = lerp(this.pos.x, this._snapTargetX, Math.min(1, 0.35 * stepScale));
+            }
+            if (Number.isFinite(this._snapTargetY) && Math.abs(this.pos.y - this._snapTargetY) > 0.25 && this.dropTargetY === this._snapTargetY) {
+                this.pos.y = lerp(this.pos.y, this._snapTargetY, Math.min(1, 0.35 * stepScale));
+            }
+            if (this._snapLerpTimer <= 0) {
+                this._snapVisualOffsetX = 0;
+                this._snapVisualOffsetY = 0;
+                if (Number.isFinite(this._snapTargetX)) this.pos.x = this._snapTargetX;
+                if (Number.isFinite(this._snapTargetY) && this.dropTargetY === this._snapTargetY) {
+                    this.pos.y = this._snapTargetY;
+                }
+                this._snapTargetX = null;
+                this._snapTargetY = null;
+            }
+        }
+
         if (this.hitTimer > 0) this.hitTimer -= timeScale;
         if (this._hitFlashTimer > 0) this._hitFlashTimer -= timeScale;
         this._tickVisualFxTimers(timeScale);
@@ -939,7 +975,7 @@ class Enemy {
             this._laserHitIntensity = 0;
         }
         if (this.justSpawned) { this.justSpawned = false; }
-        
+
         // 弹跳恢复
         if (this.bumpOffsetY < 0) {
             this.bumpOffsetY += 1 * timeScale;
@@ -950,7 +986,7 @@ class Enemy {
         }
         // 1. 真实血条更新逻辑 (Damage Scrolling vs Healing Animation)
         // [优化]：将伤害滚动与回血动画分离，防止回血时被强制 Snap 导致动画丢失
-        
+
         if (this.displayHp > this.hp) {
             // Case A: 受到伤害 (Damage) -> 向下滚动
             // [修复同步] 旧逻辑对小额掉血用「每 N 帧扣 1」的整数步进，
@@ -970,7 +1006,7 @@ class Enemy {
             // [关键]：此处不做任何操作，也不重置 displayHp！
             // 具体的增长逻辑 (Lerp) 交给下方的 "绿色回血血条逻辑" 统一处理
             this.hpDropTimer = 0;
-            
+
         } else {
             // Case C: 稳定状态 (Stable)
             this.displayHp = this.hp;
@@ -992,7 +1028,7 @@ class Enemy {
         }
 
         // 3. 绿色回血血条逻辑 (Green Bar & Healing Animation)
-        
+
         // [新增]：如果受到伤害 (当前血量 < 预期绿条)，立即中断回血预览，防止绿条悬空
         if (this.hp < this.greenHp) {
             this.greenHp = this.hp;
@@ -1022,7 +1058,7 @@ class Enemy {
                 this.greenHp = this.hp;
             }
         }
-        this.updateTempParticles(timeScale);
+        this.updateTempParticles(timeScale, game);
 
         // [BurnEffect] 持续燃烧视觉特效生命周期管理
         if (this.temp >= 34 && !this._burnEffect) {
@@ -1111,7 +1147,7 @@ class Enemy {
     addSwordCrack(relPos, angle) {
         // 限制裂纹数量，防止过多导致性能问题
         if (this.swordCracks.length > 5) this.swordCracks.shift();
-        
+
         this.swordCracks.push({
             x: relPos.x,
             y: relPos.y,
@@ -1123,13 +1159,15 @@ class Enemy {
      * @method updateTempParticles
      * @description 处理随温度产生的持续粒子 (Mist巨型化版)
      */
-    updateTempParticles(timeScale) {
+    updateTempParticles(timeScale, gameArg = null) {
+        const g = gameArg || this.combatHost || (typeof globalThis !== 'undefined' ? globalThis.game : null);
+        if (!g || g.suppressCombatEffects) return;
         const absTemp = Math.abs(this.temp);
-        if (!this.active || this.pos.y > game.height) return;
+        if (!this.active || this.pos.y > (g.height || Infinity)) return;
 
         // === 🔥 高温特效 (Heat) ===
         if (this.temp >= 34) {
-            
+
             // 1.  燃烧前的黑烟 -> 改为 Mist (模拟热浪/蒸汽)
             // 概率随温度升高
             // [可视性] 黑烟会用 source-over 真实遮挡美术素材与身后的敌人，
@@ -1148,27 +1186,27 @@ class Enemy {
                 heatSmoke.size = this.width * 0.18; // 减小烟雾团尺寸（更小，减少遮挡）
                 heatSmoke.decay = 0.045 + Math.random() * 0.02; // 更快消散（原 mist ≈0.02）
                 // [限制] 热浪烟雾也受风属性压制
-                game.spawn_pushParticleWithLimit(heatSmoke);
+                g.spawn_pushParticleWithLimit?.(heatSmoke);
             }
 
             // 2.  燃烧时的黑烟 -> 改为 Ember (燃烧的余烬/火星)
             if (this.temp >= 100) {
-                const count = Math.ceil((this.temp - 90) / 20); 
+                const count = Math.ceil((this.temp - 90) / 20);
                 for(let i=0; i<count; i++) {
                     if(Math.random() < 0.4 * timeScale) {
                         // 位置：全身随机冒出
                         const px = this.pos.x + (Math.random() - 0.5) * this.width;
                         const py = this.pos.y + (Math.random() - 0.5) * this.height;
-                        
+
                         // 颜色：亮橙色/金色
                         // 类型：'ember' (一种飘忽不定的火星)
                         // 注意：确保 Particle 类能处理 'ember'，通常 'ember' 和 'spark' 类似但更轻
                         // 这里我们直接用 'spark' 的物理逻辑，但颜色调得更亮
-                        game.spawn_createParticle(px, py, '#fbbf24', 'spark'); 
-                        
+                        g.spawn_createParticle?.(px, py, '#fbbf24', 'spark');
+
                         // 偶尔加一个颜色深一点的 'ember' 颗粒
                          if (Math.random() < 0.3) {
-                            game.spawn_createParticle(px, py, '#f97316', 'ember');
+                            g.spawn_createParticle?.(px, py, '#f97316', 'ember');
                         }
                     }
                 }
@@ -1177,8 +1215,8 @@ class Enemy {
 
         // === ❄️ 低温特效 (Cold) - (保持之前的 Mist 优化逻辑) ===
         if (this.temp <= -34) {
-            const freezeIntensity = (absTemp - 34) / 66; 
-            const sizeFactor = this.width / 100; 
+            const freezeIntensity = (absTemp - 34) / 66;
+            const sizeFactor = this.width / 100;
             const baseChance = 0.1 * sizeFactor;
             const mistChance = (baseChance + freezeIntensity * 0.12);
 
@@ -1186,24 +1224,24 @@ class Enemy {
             while(chancePool > 0) {
                 if (Math.random() < chancePool) {
                     const spawnX = this.pos.x + (Math.random() - 0.5) * this.width * 0.9;
-                    const spawnY = this.pos.y + (Math.random() - 0.2) * this.height; 
-                    
+                    const spawnY = this.pos.y + (Math.random() - 0.2) * this.height;
+
                     // 这里的 mist 是白色的冷气
                     const mist = new Particle(spawnX, spawnY, null, 'mist');
                     mist.size = this.width * (0.1 + Math.random() * 0.06);
                     mist.vel = new Vec2((Math.random() - 0.5) * 0.3, 0.8 + Math.random() * 0.5); // 下沉
-                    mist.decay *= 1.5; 
+                    mist.decay *= 1.5;
                     // [限制] 冰雾受风属性压制
-                    game.spawn_pushParticleWithLimit(mist);
+                    g.spawn_pushParticleWithLimit?.(mist);
                 }
-                chancePool -= 1.0; 
+                chancePool -= 1.0;
             }
-            
+
             if (this.temp <= -80 && Math.random() < 0.08 * timeScale) {
                 const shard = new Particle(this.pos.x + (Math.random() - 0.5) * this.width, this.pos.y, '#a5f3fc', 'shard');
-                shard.size = 2.5; 
+                shard.size = 2.5;
                 // [限制] 冰渣受风属性压制
-                game.spawn_pushParticleWithLimit(shard);
+                g.spawn_pushParticleWithLimit?.(shard);
             }
         }
 
@@ -1229,13 +1267,151 @@ class Enemy {
                 leakParticle.vel.y = Math.sin(leakAngle) * leakSpeed - 0.3;
                 leakParticle.size = 1.0 + Math.random() * 1.5; // 极小尺寸
                 leakParticle.decay = 0.04 + Math.random() * 0.03; // 快速消散
-                game.spawn_pushParticleWithLimit(leakParticle);
+                g.spawn_pushParticleWithLimit?.(leakParticle);
             }
         }
         // === [B3 END] ===
     }
 
-    advance(amount) { this.dropTargetY += amount; }
+    _findBlockingIcePillars(game, amount) {
+        if (!game || !Array.isArray(game.icePillars) || game.icePillars.length === 0 || !(amount > 0)) {
+            return [];
+        }
+        const m = _getCombatGridMetrics(game);
+        const ex = this.pos.x;
+        const curY = Number.isFinite(this.dropTargetY) ? this.dropTargetY : this.pos.y;
+        const ew = Math.max(this.width || m.w, (this.gridCols || 1) * m.w);
+        const eh = Math.max(this.height || m.h, (this.gridRows || 1) * m.h);
+        const targetY = curY + amount;
+        const enemyLeft = ex - ew * 0.5;
+        const enemyRight = ex + ew * 0.5;
+        const enemyCurBottom = curY + eh * 0.5;
+        const enemyTargetBottom = targetY + eh * 0.5;
+        const gridTopEdge = m.topY - m.h * 0.5;
+        const curBottomRow = Math.max(0, Math.round((enemyCurBottom - gridTopEdge) / m.h) - 1);
+        const stepRows = Math.max(1, Math.round(amount / m.h));
+
+        let startCol = m.cols;
+        let endCol = -1;
+        for (let c = 0; c < m.cols; c++) {
+            const cx = _getGridColCenterX(game, c, m);
+            if (cx + m.w * 0.5 > enemyLeft + 2 && cx - m.w * 0.5 < enemyRight - 2) {
+                if (c < startCol) startCol = c;
+                if (c > endCol) endCol = c;
+            }
+        }
+        if (endCol < startCol) {
+            const fallbackCol = _getGridColFromX(game, ex, m);
+            startCol = fallbackCol;
+            endCol = fallbackCol;
+        }
+
+        const blocking = [];
+        for (const p of game.icePillars) {
+            if (!p || !(Number(p.turnsLeft) > 0) || p.active === false) continue;
+            const pw = (Number.isFinite(p.width) && p.width > 0) ? p.width : m.w;
+            const ph = (Number.isFinite(p.height) && p.height > 0) ? p.height : m.h;
+            const pCol = Number.isFinite(p.col)
+                ? Math.round(p.col)
+                : (Number.isFinite(p.x) ? _getGridColFromX(game, p.x, m) : -1);
+            const pRow = Number.isFinite(p.row)
+                ? Math.round(p.row)
+                : (Number.isFinite(p.y) ? _getGridRowFromY(p.y, m) : -1);
+            const px = Number.isFinite(p.x)
+                ? p.x
+                : (pCol >= 0 ? _getGridColCenterX(game, pCol, m) : NaN);
+            const py = Number.isFinite(p.y)
+                ? p.y
+                : (pRow >= 0 ? (m.topY + pRow * m.h) : NaN);
+
+            const sameColByIndex = pCol >= 0 && pCol >= startCol && pCol <= endCol;
+            const sameColByCoord = Number.isFinite(px) && Math.abs(px - ex) < (ew + pw) * 0.5 - 2;
+            if (!sameColByIndex && !sameColByCoord) continue;
+
+            const belowByRow = pRow >= 0 && pRow > curBottomRow && pRow <= curBottomRow + stepRows;
+            const belowByCoord = Number.isFinite(py)
+                && py > curY + 1
+                && (py - ph * 0.5) < (enemyTargetBottom - 2)
+                && (py + ph * 0.5) > (enemyCurBottom - 4);
+            if (belowByRow || belowByCoord) {
+                blocking.push(p);
+            }
+        }
+        return blocking;
+    }
+
+    advance(amount, game = null) {
+        if (!Number.isFinite(amount) || amount === 0) return false;
+        const g = game || this.combatHost || (typeof globalThis !== 'undefined' ? globalThis.game : null);
+
+        // [Ver 13.1] 冰棺路障检测（同列正下方存活 icePillar 阻挡普通/精英下移 1 次，Boss 免疫并直接碾碎）
+        if (amount > 0 && g && Array.isArray(g.icePillars) && g.icePillars.length > 0) {
+            const blockingPillars = this._findBlockingIcePillars(g, amount);
+            if (blockingPillars.length > 0) {
+                if (this.type === 'boss') {
+                    for (const p of blockingPillars) {
+                        p.turnsLeft = 0;
+                        p.active = false;
+                        if (!g.suppressCombatEffects) {
+                            const px = Number.isFinite(p.x) ? p.x : this.pos.x;
+                            const py = Number.isFinite(p.y) ? p.y : (this.pos.y + this.height * 0.5);
+                            if (typeof g.spawn_createParticle === 'function') {
+                                for (let i = 0; i < 6; i++) g.spawn_createParticle(px, py, '#67e8f9', 'shard');
+                            }
+                            if (typeof g.spawn_createFloatingText === 'function') {
+                                g.spawn_createFloatingText(px, py - 14, '💥碾碎冰柱', '#67e8f9', 13);
+                            }
+                        }
+                    }
+                } else {
+                    this.bumpOffsetY = Math.min(this.bumpOffsetY || 0, -8);
+                    if (!g.suppressCombatEffects) {
+                        const hitY = this.pos.y + this.height * 0.45;
+                        if (typeof g.spawn_createParticle === 'function') {
+                            for (let i = 0; i < 3; i++) g.spawn_createParticle(this.pos.x, hitY, '#a5f3fc', 'shard');
+                        }
+                        if (typeof g.spawn_createFloatingText === 'function') {
+                            g.spawn_createFloatingText(this.pos.x, this.pos.y - 20, '🧊冰柱阻挡', '#67e8f9', 12);
+                        }
+                    }
+                    return false;
+                }
+            }
+        }
+
+        // [Ver 13.1] 疾风减速 30%（受网格对齐保护，防止永久悬空）
+        let effectiveAmount = amount;
+        if (amount > 0 && (this._windSlowTurns || 0) > 0) {
+            this._windSlowTurns = Math.max(0, this._windSlowTurns - 1);
+            effectiveAmount = Math.max(1, Math.round(amount * 0.7));
+            this._windSlowOffGrid = true;
+        } else if (amount > 0 && this._windSlowOffGrid && g) {
+            const m = _getCombatGridMetrics(g);
+            const spanRows = Math.max(1, Math.round((this.height || m.h) / m.h));
+            const baseOffsetY = m.topY + (spanRows - 1) * m.h * 0.5;
+            const rawTarget = this.dropTargetY + amount;
+            const snappedRow = Math.floor((rawTarget - baseOffsetY + 1e-4) / m.h);
+            let snappedY = baseOffsetY + snappedRow * m.h;
+            if (snappedY <= this.dropTargetY + 0.5) {
+                snappedY = baseOffsetY + (snappedRow + 1) * m.h;
+            }
+            const occupied = typeof g.calc_isAreaOccupied === 'function'
+                && g.calc_isAreaOccupied(this.pos.x, snappedY, this.width * 0.8, this.height * 0.8, this);
+            if (!occupied) {
+                this.dropTargetY = snappedY;
+                this._windSlowOffGrid = false;
+                return true;
+            }
+            const rawOccupied = typeof g.calc_isAreaOccupied === 'function'
+                && g.calc_isAreaOccupied(this.pos.x, rawTarget, this.width * 0.8, this.height * 0.8, this);
+            if (rawOccupied) {
+                return false;
+            }
+        }
+
+        this.dropTargetY += effectiveAmount;
+        return true;
+    }
 
     _getDevourTargets(game, afx) {
         const bossDevourCfg = CONFIG.balance.bossConfigs && CONFIG.balance.bossConfigs.devourer;
@@ -3196,7 +3372,7 @@ class Enemy {
                 this._ensureDevourerBodyCollisionShape();
                 const isBerserk = (this.hp / this.maxHp) < (CONFIG.balance.bossEnrageHpRatio ?? 0.2);
                 const cooldownTime = isBerserk ? 2 : 4;
-                
+
                 if (this.devourState === 'IDLE') {
                     this.devourTimer++;
                     if (this.devourTimer > 3) {
@@ -3218,10 +3394,10 @@ class Enemy {
             } else if (this.bossType === 'ouroboros' && this.collisionShape === 'arc') {
                 const isBerserk = (this.hp / this.maxHp) < (CONFIG.balance.bossEnrageHpRatio ?? 0.2);
                 const rotationSpeed = isBerserk ? Math.PI * 0.5 : Math.PI * 0.25;
-                
+
                 this.gapAngle += rotationSpeed;
                 if (this.gapAngle > Math.PI * 2) this.gapAngle -= Math.PI * 2;
-                
+
                 this.collisionData.startAngle = 0;
                 this.collisionData.endAngle = Math.PI * 2;
             }
@@ -3251,6 +3427,13 @@ class Enemy {
 
     // --- [核心修改] 第一步：启动预警 (Trigger Telegraph) ---
     startTurnAction(game) {
+        if (game && typeof game.combat_refine_onEnemyTurnAction === 'function') {
+            game.combat_refine_onEnemyTurnAction(this);
+            if (!this.active) {
+                this.hasActedThisTurn = true;
+                return;
+            }
+        }
         if (this._consumeBossVulnerabilityExposedTurn(game)) return;
 
         this._tickBossPhysicsForTurn();
@@ -3258,43 +3441,43 @@ class Enemy {
         // 如果被冻结，直接跳过
         if (this.isFrozenCurrentTurn) {
             this.playFreezeBlockEffect(game);
-            
+
             // ============================================================
             // [新增] 冰属性脆化机制 (Cryo Brittleness)
             // 机制：被冰冻时，根据温度强度永久削减血量上限
             // 公式：削减百分比 = 温度绝对值 / 10 (例如 -100度 -> 削减 10%)
             // ============================================================
             const freezePercent = Math.abs(this.temp) / 10;
-            
+
             // 设置一个最小触发阈值 (例如 1% 即 -10度) 避免无意义的浮点数计算
             if (freezePercent >= 1.0) {
                 const ratio = 1 - (freezePercent / 100);
-                
+
                 // 1. 削减最大血量 (Max HP Wither)
                 const oldMax = this.maxHp;
                 this.maxHp = Math.max(1, Math.floor(this.maxHp * ratio));
-                
+
                 // 2. 当前血量按同比例削减 (Proportional Reduction)
                 // 这保证了敌人不会因为上限降低而导致当前血量看起来"变多"了
                 this.hp = Math.max(1, Math.floor(this.hp * ratio));
-                
+
                 // 3. 同步缩放视觉血条 (Visual Bars Sync)
                 // 确保动画平滑，不会出现血条突然跳满的情况
                 this.displayHp *= ratio;
                 this.delayedHp *= ratio; // 白条也同步
                 this.greenHp *= ratio;   // 绿条也同步
-                
+
                 // 4. 视觉反馈 (Floating Text)
                 const loss = oldMax - this.maxHp;
                 if (loss > 0) {
                     // 显示 "脆弱 -10%" 这种提示
                     game.spawn_createFloatingText(
-                        this.pos.x, 
-                        this.pos.y - 50, 
-                        `❄️脆弱 -${freezePercent.toFixed(1)}% HP`, 
+                        this.pos.x,
+                        this.pos.y - 50,
+                        `❄️脆弱 -${freezePercent.toFixed(1)}% HP`,
                         "#a5f3fc" // 亮青色
                     );
-                    
+
                     // 额外生成一点冰渣特效
                     for(let i=0; i<3; i++) {
                         const p = new Particle(this.pos.x, this.pos.y, '#a5f3fc', 'shard');
@@ -3335,7 +3518,7 @@ class Enemy {
             this.telegraphTimer = CONFIG.enemyRender.telegraphDuration || 48;
             // 播放一个“蓄力”音效
             // @section:enemy_telegraph_audio - 敌人特殊动作预警蓄力音（低频 200Hz，区别于玩家蓄力 800Hz）
-            audio.playTone(intent.tone || 200, 'sine', 0.1, 0.1); 
+            audio.playTone(intent.tone || 200, 'sine', 0.1, 0.1);
         }
     }
 
@@ -3348,7 +3531,7 @@ class Enemy {
         // @section:enemy_action_audio - 敌人行动音效分发：regen/split/freeze 按词缀类型路由
         const afx = CONFIG.balance.affixes;
         let actionCount = 1;
-        
+
         // [改动] 狂暴词条：触发时行动两次（仅非移动行动）；haste 不再影响行动次数
         if (this.actionName === '狂暴') {
             actionCount = 2;
@@ -3573,7 +3756,7 @@ class Enemy {
                 return;
             }
             if (!isBlocked) {
-                this.advance(moveAmount);
+                this.advance(moveAmount, game);
             } else {
                 if (this.affixes.includes('jump')) {
                     // Boss 格拉西斯特殊：狂暴后跳跃行数增加
@@ -3583,10 +3766,11 @@ class Enemy {
                     }
                     const jumpStartY = this.dropTargetY;
                     const jumpTargetY = jumpStartY + (moveAmount * effectiveJumpRows);
-                    const isJumpBlocked = game.calc_isAreaOccupied(this.pos.x, jumpTargetY, this.width * 0.8, this.height * 0.8, this);
+                    const isJumpBlocked = game.calc_isAreaOccupied(this.pos.x, jumpTargetY, this.width * 0.8, this.height * 0.8, this)
+                        || (this.type !== 'boss' && this._findBlockingIcePillars(game, moveAmount * effectiveJumpRows).length > 0);
                     if (!isJumpBlocked) {
                         this._startJumpFx(effectiveJumpRows, jumpStartY, jumpTargetY);
-                        this.advance(moveAmount * effectiveJumpRows);
+                        this.advance(moveAmount * effectiveJumpRows, game);
                         this.bumpOffsetY = -30;
                         game.spawn_createFloatingText(this.pos.x, this.pos.y, '跳跃', '#38bdf8');
                         game.spawn_createParticle(this.pos.x, this.pos.y, '#38bdf8', 'mist');
@@ -3656,6 +3840,13 @@ class Enemy {
     }
 
     performTurnActionAndMove(game) {
+        if (game && typeof game.combat_refine_onEnemyTurnAction === 'function') {
+            game.combat_refine_onEnemyTurnAction(this);
+            if (!this.active) {
+                this.hasActedThisTurn = true;
+                return;
+            }
+        }
         if (this._consumeBossVulnerabilityExposedTurn(game)) return;
 
         // @section:enemy_move_audio - 敌人移动时的状态音效（regen/split/devour 词缀）
@@ -3674,7 +3865,7 @@ class Enemy {
 
         for (let i = 0; i < actionCount; i++) {
             const isSecondAction = (i === 1);
-            
+
             // --- 1. 再生 (Regen) ---
             if(this.affixes.includes('regen')) {
                 const selfRegenMult = (this.type === 'boss' && this.bossType === 'viridis' && this.berserked && this._berserkedSelfRegenMult)
@@ -3717,7 +3908,7 @@ class Enemy {
                 }
                 const range = this.width * effectiveHealerRange;
                 let healedCount = 0;
-                
+
                 game.enemies.forEach(other => {
                     if (other !== this && other.active && other.hp < other.maxHp && this.pos.dist(other.pos) < range) {
                         const healAmt = Math.ceil(other.maxHp * afx.healerPercent);
@@ -3731,7 +3922,7 @@ class Enemy {
                         healedCount++;
                     }
                 });
-                
+
                 if (healedCount > 0) {
                     if (typeof this._viridisRecordHeal === 'function') this._viridisRecordHeal(game, healedCount);
                     audio.playEffect('regen');
@@ -3745,7 +3936,7 @@ class Enemy {
             // --- 3. 吞噬 (Devour) ---
             if (!this._isChimeraBoss?.() && this.affixes.includes('devour') && Math.random() < afx.devourChance) {
                 const range = this.width * afx.devourRange;
-                const neighbors = game.enemies.filter(e => 
+                const neighbors = game.enemies.filter(e =>
                     e !== this && e.active && e.type !== 'boss' && this.pos.dist(e.pos) < range
                 );
                 if (neighbors.length > 0) {
@@ -3761,7 +3952,7 @@ class Enemy {
                     const damageResult = victim.takeDamage(99999, null, false, { enemyAttack: true });
                     if (damageResult.killed) game.spawn_addScore(absorbMax);
                     game.spawn_createFloatingText(this.pos.x, this.pos.y - 40, "DEVOUR!", "#ef4444");
-                    game.spawn_createParticle(victim.pos.x, victim.pos.y, '#ef4444', 'mist'); 
+                    game.spawn_createParticle(victim.pos.x, victim.pos.y, '#ef4444', 'mist');
                     game.spawn_createShockwave(this.pos.x, this.pos.y, '#ef4444');
                     audio.playEffect('split');
                 }
@@ -3823,6 +4014,10 @@ class Enemy {
                 const canPush = (mover) => {
                     const nextY = mover.dropTargetY + moveAmount;
                     if (nextY + mover.height * 0.5 > game.height) return false;
+                    if (mover.type !== 'boss' && typeof mover._findBlockingIcePillars === 'function'
+                        && mover._findBlockingIcePillars(game, moveAmount).length > 0) {
+                        return false;
+                    }
                     const blockers = _findProjectedBlockers(mover, nextY, pushedSet);
                     for (const blocker of blockers) {
                         pushedSet.add(blocker);
@@ -3833,11 +4028,11 @@ class Enemy {
                 };
                 if (!canPush(this) || pushOrder.length === 0) return false;
                 for (const pushed of pushOrder) {
-                    pushed.advance(moveAmount);
+                    pushed.advance(moveAmount, game);
                     pushed.bumpOffsetY = -6;
                     game.spawn_createParticle(pushed.pos.x, pushed.pos.y, '#facc15', 'spark');
                 }
-                this.advance(moveAmount);
+                this.advance(moveAmount, game);
                 this.bumpOffsetY = -12;
                 game.spawn_createFloatingText(this.pos.x, this.pos.y - 45, `PUSH x${pushOrder.length}`, '#facc15');
                 game.spawn_createShockwave(this.pos.x, this.pos.y, '#facc15');
@@ -3847,7 +4042,7 @@ class Enemy {
                 return;
             }
             if (!isBlocked) {
-                this.advance(moveAmount);
+                this.advance(moveAmount, game);
             } else if (_trySiegePushChain()) {
                 // siege 推挤成功后不再执行 jump / blocked 分支。
             } else {
@@ -3858,10 +4053,11 @@ class Enemy {
                     }
                     const jumpStartY = this.dropTargetY;
                     const jumpTargetY = jumpStartY + (moveAmount * effectiveJumpRows);
-                    const isJumpBlocked = game.calc_isAreaOccupied(this.pos.x, jumpTargetY, this.width * 0.8, this.height * 0.8, this);
+                    const isJumpBlocked = game.calc_isAreaOccupied(this.pos.x, jumpTargetY, this.width * 0.8, this.height * 0.8, this)
+                        || (this.type !== 'boss' && this._findBlockingIcePillars(game, moveAmount * effectiveJumpRows).length > 0);
                     if (!isJumpBlocked) {
                         this._startJumpFx(effectiveJumpRows, jumpStartY, jumpTargetY);
-                        this.advance(moveAmount * effectiveJumpRows);
+                        this.advance(moveAmount * effectiveJumpRows, game);
                         this.bumpOffsetY = -30;
                         game.spawn_createFloatingText(this.pos.x, this.pos.y, '跳跃', '#38bdf8');
                         game.spawn_createParticle(this.pos.x, this.pos.y, '#38bdf8', 'mist');
@@ -4349,18 +4545,18 @@ class Enemy {
     }
 
     playFreezeBlockEffect(game) {
-        this.bumpOffsetY = 6; 
+        this.bumpOffsetY = 6;
         game.spawn_createFloatingText(this.pos.x, this.pos.y, "❄️冻结", "#06b6d4");
-        
-        const mistCount = 4 + Math.floor(this.width / 15); 
+
+        const mistCount = 4 + Math.floor(this.width / 15);
         for(let i=0; i<mistCount; i++) {
             const spawnX = this.pos.x + (Math.random() - 0.5) * this.width * 0.8;
-            const spawnY = this.pos.y + this.height * 0.4; 
+            const spawnY = this.pos.y + this.height * 0.4;
             const mist = new Particle(spawnX, spawnY, null, 'mist');
-            const dirX = (spawnX - this.pos.x) / (this.width/2); 
-            mist.vel = new Vec2(dirX * 1.5, 1.0); 
-            mist.size = this.width * 0.5; 
-            mist.life = 1.5; 
+            const dirX = (spawnX - this.pos.x) / (this.width/2);
+            mist.vel = new Vec2(dirX * 1.5, 1.0);
+            mist.size = this.width * 0.5;
+            mist.life = 1.5;
             // [限制] 冰冻雾气受风属性压制
             game.spawn_pushParticleWithLimit(mist);
         }
@@ -5466,21 +5662,33 @@ class Enemy {
     }
 
     playScanFeedback() {
-        this.scanFeedbackTimer = 1.0; 
+        this.scanFeedbackTimer = 1.0;
     }
 
     // [核心修改] 绘制方法：修复冰冻视觉过大和边缘粗糙问题
     // @section:draw_entry_and_perf_check - 绘制入口与性能等级检查
     draw(ctx) {
         if (!this.active) return;
+        // [Ver 13.1] 疾风法阵视觉拉扯与归位平滑偏移
+        const pullOffX = (this._vortexPullX || 0) + (this._snapVisualOffsetX || 0);
+        const pullOffY = (this._vortexPullY || 0) + (this._snapVisualOffsetY || 0);
         // [像素风] 程序化磨石精灵 + 固定四角读数（src/pixel/enemy_render.js）
         if (isPixelArtMode()) {
+            const hasPullOff = !!(pullOffX || pullOffY);
+            if (hasPullOff) {
+                ctx.save();
+                ctx.translate(pullOffX, pullOffY);
+            }
             pxDrawEnemy(ctx, this);
             drawEnemyHealingFeedback(ctx, this, globalThis.window?.game);
+            if (hasPullOff) ctx.restore();
             return;
         }
         ctx.save();
-        ctx.translate(this.pos.x + (this._blastOffsetX || 0), this.pos.y + this.bumpOffsetY + (this._blastOffsetY || 0));
+        ctx.translate(
+            this.pos.x + (this._blastOffsetX || 0) + pullOffX,
+            this.pos.y + this.bumpOffsetY + (this._blastOffsetY || 0) + pullOffY
+        );
 
         // === D1 & D2: 待机生动感（呼吸缩放 + 微浮动）===
         // 仅在 idle 状态且无受击/预警时生效，使用 visualSeed 作为相位偏移
@@ -5506,7 +5714,7 @@ class Enemy {
             const sy = CONFIG.enemyRender.hitImpactScaleY;
             ctx.scale(1 + this._hitImpact * sx, 1 - this._hitImpact * sy);
         }
-        
+
         // === D4: 激光照射抖动反馈 ===
         // 照射抖动：振幅随时间衰减
         if (this._laserHitIntensity > 0.001) {
@@ -5515,24 +5723,24 @@ class Enemy {
             const shakeY = (Math.random() - 0.5) * amplitude * this._laserHitIntensity * 2;
             ctx.translate(shakeX, shakeY);
         }
-        
+
         // 预警震动
         if (this.actionPhase === 'telegraphing') {
              const shake = CONFIG.enemyRender.telegraphShake || 2.5;
-             ctx.translate((Math.random()-0.5)*shake, (Math.random()-0.5)*shake); 
+             ctx.translate((Math.random()-0.5)*shake, (Math.random()-0.5)*shake);
         }
 
         // 震动
-        if (this.hitTimer > 0) { 
-            const shake = this.hitTimer * 0.5; 
-            ctx.translate((Math.random()-0.5)*shake, (Math.random()-0.5)*shake); 
+        if (this.hitTimer > 0) {
+            const shake = this.hitTimer * 0.5;
+            ctx.translate((Math.random()-0.5)*shake, (Math.random()-0.5)*shake);
         }
 
         // === E1: 静态倾斜（一次性预计算的 _staticTilt）===
         if (this._staticTilt !== 0) ctx.rotate(this._staticTilt);
-        
-        const w = this.width - 4; 
-        const h = this.height - 4; 
+
+        const w = this.width - 4;
+        const h = this.height - 4;
         // @section:draw_shadow_and_base - 软阴影与敌人基础形体绘制
         const r = 6;
         // @perf-impact: 跳越伪 3D 反馈每帧最多一次阴影椭圆与一次 transform，不创建粒子；受 _jumpFxTimer 生命周期限制。
@@ -5799,8 +6007,8 @@ class Enemy {
         // **过冷 Stage 2~4: 动态雾化蒙层 (Mist Overlay) - [大幅优化]**
         if (this.temp <= -34) {
             ctx.save();
-            ctx.globalCompositeOperation = 'screen'; 
-            
+            ctx.globalCompositeOperation = 'screen';
+
             // --- 修改点：大幅降低不透明度 ---
             let mistOpacity = 0;
             // 即使完全冻结，透明度最高也只有 0.25
@@ -5808,7 +6016,7 @@ class Enemy {
             if (this.isFrozenCurrentTurn || this.temp <= -100) mistOpacity = 0.25;
             else mistOpacity = Math.min(0.2, (Math.abs(this.temp) - 30) / 100);
 
-            const time = Date.now() / 2500; 
+            const time = Date.now() / 2500;
 
             // 绘制浮动雾团 (保持逻辑，但颜色更淡)
             const patchCount = 2; // 减少层数
@@ -5821,9 +6029,9 @@ class Enemy {
 
                 const grad = ctx.createRadialGradient(offsetX, offsetY, 0, offsetX, offsetY, size);
                 // 颜色变得极淡
-                grad.addColorStop(0, `rgba(207, 250, 254, ${mistOpacity * 0.2})`); 
+                grad.addColorStop(0, `rgba(207, 250, 254, ${mistOpacity * 0.2})`);
                 grad.addColorStop(1, `rgba(207, 250, 254, 0)`);
-                
+
                 ctx.fillStyle = grad;
                 ctx.beginPath(); ctx.arc(offsetX, offsetY, size, 0, Math.PI*2); ctx.fill();
             }
@@ -6803,7 +7011,7 @@ class Enemy {
         if (this.temp >= 67) {
             const crackAlpha = Math.min(1, (this.temp - 60) / 40);
             ctx.save();
-            ctx.globalCompositeOperation = 'lighter'; 
+            ctx.globalCompositeOperation = 'lighter';
             ctx.strokeStyle = `rgba(255, 255, 255, ${crackAlpha * 0.9})`;
             ctx.shadowColor = '#f97316'; ctx.shadowBlur = _sb(10); ctx.lineWidth = 1.5; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
             this.fissures.forEach(path => {
@@ -6854,14 +7062,14 @@ class Enemy {
         }
 
         // 检查是否有任何子剑将该敌人作为当前目标 或 在队列中
-        const isMarked = typeof game !== 'undefined' && game.sonSwords.some(s => 
+        const isMarked = typeof game !== 'undefined' && game.sonSwords.some(s =>
             s.active && (s.currentTarget === this || s.targetQueue.includes(this))
         );
         if (isMarked) {
             ctx.save();
             const time = Date.now() / 1000;
             const pulse = Math.sin(time * 10) * 0.2 + 1; // 呼吸脉冲
-            
+
             // 1. 顶部剑标
             ctx.save();
             ctx.translate(0, -this.height/2 - 30 - Math.sin(time * 5) * 5);
@@ -6870,7 +7078,7 @@ class Enemy {
             ctx.shadowColor = '#0ea5e9';
             ctx.font = 'bold 20px sans-serif';
             ctx.textAlign = 'center';
-            ctx.fillText('▼', 0, 0); 
+            ctx.fillText('▼', 0, 0);
             ctx.restore();
 
             // 2. 身体准星光圈
@@ -6880,7 +7088,7 @@ class Enemy {
             ctx.beginPath();
             ctx.arc(0, 0, (Math.max(this.width, this.height) / 2 + 10) * pulse, 0, Math.PI * 2);
             ctx.stroke();
-            
+
             // 3. 四角准星
             ctx.setLineDash([]); // 实线
             const size = Math.max(this.width, this.height) / 2 + 15;
@@ -6892,7 +7100,7 @@ class Enemy {
                 ctx.lineTo(sx * (size - len), sy * size);
                 ctx.stroke();
             });
-            
+
             ctx.restore();
         }
         // === Layer 4.9: 内壁微阴影（Inner Vignette）===
@@ -7156,24 +7364,24 @@ class Enemy {
                 // 使用子剑记录的偏移量
                 ctx.translate(sword.stuckOffset.x, sword.stuckOffset.y);
                 ctx.rotate(sword.angle + Math.PI/2);
-                
+
                 const color = sword.level >= 3 ? '#f43f5e' : (sword.level >= 2 ? '#6366f1' : '#0ea5e9');
-                
+
                 // 深度模拟：只绘制剑柄和护手部分，隐藏剑刃（看上去插进去了）
                 // 1. 护手 (Guard)
                 ctx.fillStyle = color;
                 ctx.fillRect(-6, 2, 12, 3);
-                
+
                 // 2. 剑柄 (Hilt)
                 ctx.fillStyle = '#334155';
                 ctx.fillRect(-2, 5, 4, 6);
-                
+
                 // 3. 剑首 (Pommel)
                 ctx.beginPath();
                 ctx.arc(0, 12, 3, 0, Math.PI * 2);
                 ctx.fillStyle = color;
                 ctx.fill();
-                
+
                 // 4. 剑刃根部 (露出一点点)
                 ctx.fillStyle = '#f8fafc';
                 ctx.fillRect(-3, 0, 6, 2);
@@ -7188,9 +7396,9 @@ class Enemy {
                     const angle = sword.angle + Math.PI/2;
                     const pommelX = sword.stuckOffset.x + Math.cos(angle) * 0 - Math.sin(angle) * pommelLocalY;
                     const pommelY = sword.stuckOffset.y + Math.sin(angle) * 0 + Math.cos(angle) * pommelLocalY;
-                    
+
                     ctx.translate(pommelX, pommelY);
-                    
+
                     // 绘制红色剑穗
                     ctx.beginPath();
                     ctx.moveTo(0, 0);
@@ -7200,7 +7408,7 @@ class Enemy {
                     ctx.strokeStyle = '#ef4444'; // 红色
                     ctx.lineWidth = 2;
                     ctx.stroke();
-                    
+
                     // 穗末端
                     ctx.fillStyle = '#ef4444';
                     ctx.beginPath();
@@ -7402,7 +7610,7 @@ class Enemy {
         if (this.temp <= -100 || this.isFrozenCurrentTurn) {
             ctx.save();
             ctx.translate(this.pos.x + (this._blastOffsetX || 0), this.pos.y + this.bumpOffsetY + (this._blastOffsetY || 0));
-            
+
             // 冰的颜色：边框亮白/青，内部半透明
             ctx.strokeStyle = 'rgba(207, 250, 254, 0.9)'; // 亮青白
             ctx.fillStyle = 'rgba(165, 243, 252, 0.25)';  // 内部淡淡的冻结感
@@ -8890,7 +9098,7 @@ class Enemy {
                         game.spawn_createFloatingText(this.pos.x, this.pos.y - 40, "击破", "#ef4444", 14, breakIcon);
                         game.spawn_createParticle(this.pos.x, this.pos.y, '#93c5fd', 'spark');
                         // 播放破碎音效 (如果支持)
-                        // audio.playEffect('shatter'); 
+                        // audio.playEffect('shatter');
                     }
                 }
             } else if (isBackAttack) {
@@ -8900,7 +9108,7 @@ class Enemy {
                 }
             }
         }
-        
+
         // 2. [Mikro联动] 分身减伤：Mikro 母体受击时，根据场上存活分身数量减少伤害
         if (this.type === 'boss' && this.bossType === 'mikro' && typeof game !== 'undefined') {
             const mikroCfg = CONFIG.balance.bossConfigs && CONFIG.balance.bossConfigs.mikro;
@@ -8931,7 +9139,7 @@ class Enemy {
         if (this.temp < 0) {
             // 冰冻增加伤害 (根据温度线性增加)
             actualDamage *= (1 + Math.abs(this.temp) * 0.005);
-            
+
             // 记录冰冻额外伤害视觉反馈
             if (typeof game !== 'undefined' && actualDamage > amount) {
                 game.spawn_createFloatingText(this.pos.x, this.pos.y - 30, `+${Math.ceil(actualDamage - amount)}`, '#06b6d4');
@@ -9022,7 +9230,7 @@ class Enemy {
             const impact = actualDamage / this.maxHp;
             this._hitImpact = Math.min(CONFIG.enemyRender.hitImpactMax,
                 (this._hitImpact || 0) + impact);
-        } 
+        }
         if (typeof game !== 'undefined') {
             game.combat_reportDamage(actualDamage);
 
@@ -9041,7 +9249,7 @@ class Enemy {
                     game.spawn_createFloatingText(this.pos.x, this.pos.y - 52, `反应炉+${bonus}`, '#fb923c', 12);
                 }
             }
-            
+
             // --- [B1] 词缀差异化受击粒子 ---
             // 根据主导词缀（affixes[0] 或优先级最高）选择不同粒子组合，增强打击感
             if (!this.combatHost?.suppressCombatEffects && this.affixes?.length > 0) {
@@ -12187,7 +12395,7 @@ class Enemy {
             const isBlocked = typeof game.calc_isAreaOccupied === 'function'
                 && game.calc_isAreaOccupied(drone.pos.x, targetY, drone.width * 0.8, drone.height * 0.8, drone);
             if (!isBlocked) {
-                drone.advance(moveAmount);
+                drone.advance(moveAmount, game);
                 return true;
             }
             if ((drone.affixes || []).includes('jump')) {
@@ -12196,9 +12404,10 @@ class Enemy {
                 const jumpTargetY = jumpStartY + moveAmount * jumpRows;
                 const jumpBlocked = typeof game.calc_isAreaOccupied === 'function'
                     && game.calc_isAreaOccupied(drone.pos.x, jumpTargetY, drone.width * 0.8, drone.height * 0.8, drone);
-                if (!jumpBlocked && jumpTargetY + drone.height / 2 <= game.height) {
+                if (!jumpBlocked && jumpTargetY + drone.height / 2 <= game.height
+                    && (drone.type === 'boss' || drone._findBlockingIcePillars(game, moveAmount * jumpRows).length === 0)) {
                     if (typeof drone._startJumpFx === 'function') drone._startJumpFx(jumpRows, jumpStartY, jumpTargetY);
-                    drone.advance(moveAmount * jumpRows);
+                    drone.advance(moveAmount * jumpRows, game);
                     drone.bumpOffsetY = -30;
                     if (typeof game.spawn_createFloatingText === 'function') {
                         game.spawn_createFloatingText(drone.pos.x, drone.pos.y, '跳跃', '#38bdf8');
@@ -12326,8 +12535,7 @@ class Enemy {
                 const moveAmount = game.enemyHeight;
                 const targetY = other.dropTargetY + moveAmount;
                 const isBlocked = game.calc_isAreaOccupied(other.pos.x, targetY, other.width * 0.8, other.height * 0.8, other);
-                if (!isBlocked) {
-                    other.advance(moveAmount);
+                if (!isBlocked && other.advance(moveAmount, game)) {
                     game.spawn_createFloatingText(other.pos.x, other.pos.y - 50, '⚡回响', '#f0abfc');
                     didEcho = true;
                 }
@@ -12346,6 +12554,313 @@ class Enemy {
         }
     }
 }
+
+// ==================== [Ver 13.1] 疾风网格安全聚怪工具（Grid-Safe Pull & Snap-to-Slot） ====================
+
+function _getCombatGridMetrics(game) {
+    const cols = Math.max(1, Math.floor(
+        (Number.isFinite(game?.enemyCols) && game.enemyCols > 0)
+            ? game.enemyCols
+            : (CONFIG.gameplay.enemyCols || 6)
+    ));
+    const bounds = (typeof game?.sys_getCombatBounds === 'function')
+        ? game.sys_getCombatBounds()
+        : {
+            left: Number.isFinite(game?.combatGridLeftX) ? game.combatGridLeftX : 0,
+            right: Number.isFinite(game?.combatGridRightX)
+                ? game.combatGridRightX
+                : (Number.isFinite(game?.width) ? game.width : cols * (game?.enemyWidth || 60)),
+        };
+    const left = Number.isFinite(bounds.left) ? bounds.left : 0;
+    const right = Number.isFinite(bounds.right) ? bounds.right : (left + cols * (game?.enemyWidth || 60));
+    const spanWidth = Math.max(1, right - left);
+    const w = (Number.isFinite(game?.enemyWidth) && game.enemyWidth > 0)
+        ? game.enemyWidth
+        : (spanWidth / cols);
+    const h = (Number.isFinite(game?.enemyHeight) && game.enemyHeight > 0)
+        ? game.enemyHeight
+        : w;
+    const topY = Number.isFinite(game?.combatGridTopY) ? game.combatGridTopY : 90;
+    const defeatLineY = Number.isFinite(game?.defeatLineY) ? game.defeatLineY : (topY + h * 8);
+    const maxRows = Math.max(1, Math.floor((defeatLineY - topY) / h) + 1);
+    return { cols, left, right, w, h, topY, defeatLineY, maxRows };
+}
+
+function _getGridColCenterX(game, col, metrics) {
+    if (typeof game?.sys_getCombatColumnCenterX === 'function') {
+        return game.sys_getCombatColumnCenterX(col);
+    }
+    return metrics.left + col * metrics.w + metrics.w * 0.5;
+}
+
+function _getGridColFromX(game, x, metrics) {
+    let bestCol = 0;
+    let bestDist = Infinity;
+    const targetX = Number.isFinite(x) ? x : _getGridColCenterX(game, 0, metrics);
+    for (let col = 0; col < metrics.cols; col++) {
+        const cx = _getGridColCenterX(game, col, metrics);
+        const dist = Math.abs(cx - targetX);
+        if (dist < bestDist) {
+            bestDist = dist;
+            bestCol = col;
+        }
+    }
+    return bestCol;
+}
+
+function _getGridRowFromY(y, metrics) {
+    const raw = Math.round(((Number.isFinite(y) ? y : metrics.topY) - metrics.topY) / metrics.h);
+    return Math.max(0, raw);
+}
+
+/**
+ * 判断敌军是否允许参与疾风网格安全位移：
+ * 仅 1×1 存活非 Boss 非大型敌军返回 true；Boss / 多格怪 / 大型怪严格免疫位移。
+ */
+export function isGridPullEligibleEnemy(enemy) {
+    if (!enemy || !enemy.active) return false;
+    if (enemy.type === 'boss') return false;
+    if (enemy.isLarge || enemy.isWideEnemy) return false;
+    if ((enemy.gridCols || 1) !== 1) return false;
+    if ((enemy.gridRows || 1) !== 1) return false;
+    if (Number.isFinite(enemy.footprintCells) && enemy.footprintCells > 1) return false;
+    if (Array.isArray(enemy.footprintMask) && enemy.footprintMask.length > 0) {
+        let cells = 0;
+        for (const r of enemy.footprintMask) {
+            if (!Array.isArray(r)) continue;
+            for (const v of r) if (v) cells++;
+        }
+        if (cells > 1) return false;
+    }
+    return true;
+}
+
+function _isSingleCellGridPullEligible(enemy, metrics) {
+    if (!isGridPullEligibleEnemy(enemy)) return false;
+    if (metrics && metrics.w > 0 && Number.isFinite(enemy.width) && enemy.width > metrics.w * 1.45) return false;
+    if (metrics && metrics.h > 0 && Number.isFinite(enemy.height) && enemy.height > metrics.h * 1.45) return false;
+    return true;
+}
+
+/**
+ * 为待聚怪的 1×1 敌军分配唯一合法空网格：
+ *  - 硬约束 1：所有未移动敌军（含 Boss / 多格怪）及存活冰柱占格严格锁定；
+ *  - 硬约束 2：新列 col ∈ [0 .. cols-1]，绝不越界；
+ *  - 硬约束 3：新行 row ∈ [0 .. originalRow]，只允许同行平移或上拉，绝不拉向防线下方；
+ *  - 硬约束 4：新格严格互斥，0 叠格；若附近无更近空位则原格保底。
+ * @returns {Map<Enemy, {col:number,row:number,x:number,y:number,origCol:number,origRow:number,origX:number,origY:number,moved:boolean}>}
+ */
+export function allocateVortexGridSlots(game, enemiesToPull, centerX, centerY) {
+    const result = new Map();
+    if (!game) return result;
+
+    const m = _getCombatGridMetrics(game);
+    const inputList = Array.isArray(enemiesToPull) ? enemiesToPull : [];
+    const eligibleSet = new Set();
+    const eligibleEntries = [];
+
+    for (const enemy of inputList) {
+        if (!enemy || eligibleSet.has(enemy)) continue;
+        if (!_isSingleCellGridPullEligible(enemy, m)) continue;
+        eligibleSet.add(enemy);
+        const origY = Number.isFinite(enemy.dropTargetY) ? enemy.dropTargetY : (enemy.pos?.y ?? m.topY);
+        const origCol = _getGridColFromX(game, enemy.pos?.x ?? m.left, m);
+        const origRow = _getGridRowFromY(origY, m);
+        const origX = _getGridColCenterX(game, origCol, m);
+        const origCellY = m.topY + origRow * m.h;
+        const cxRef = Number.isFinite(centerX) ? centerX : origX;
+        const cyRef = Number.isFinite(centerY) ? centerY : origCellY;
+        const distCenterSq = (origX - cxRef) * (origX - cxRef) + (origCellY - cyRef) * (origCellY - cyRef);
+        eligibleEntries.push({
+            enemy,
+            origCol,
+            origRow,
+            origX,
+            origCellY,
+            distCenterSq,
+        });
+    }
+
+    if (eligibleEntries.length === 0) return result;
+
+    // 1. 统计搜索行上界与所有不可移动实体（未移动敌军 + Boss + 多格大怪）
+    let maxRowNeeded = m.maxRows;
+    for (const entry of eligibleEntries) {
+        if (entry.origRow > maxRowNeeded) maxRowNeeded = entry.origRow;
+    }
+
+    const immovablePool = new Set();
+    if (Array.isArray(game.enemies)) {
+        for (const e of game.enemies) {
+            if (e && e.active && !eligibleSet.has(e)) immovablePool.add(e);
+        }
+    }
+    for (const e of inputList) {
+        if (e && e.active && !eligibleSet.has(e)) immovablePool.add(e);
+    }
+
+    const occupied = new Set();
+    for (const im of immovablePool) {
+        const ex = im.pos?.x ?? m.left;
+        const ey = Number.isFinite(im.dropTargetY) ? im.dropTargetY : (im.pos?.y ?? m.topY);
+        const ew = Math.max(im.width || m.w, (im.gridCols || 1) * m.w);
+        const eh = Math.max(im.height || m.h, (im.gridRows || 1) * m.h);
+        const imBottomRow = _getGridRowFromY(ey + eh * 0.5, m);
+        const scanMaxRow = Math.max(maxRowNeeded, imBottomRow + 1);
+        for (let r = 0; r <= scanMaxRow; r++) {
+            const cy = m.topY + r * m.h;
+            if (Math.abs(cy - ey) >= (eh + m.h) * 0.5 - 2) continue;
+            for (let c = 0; c < m.cols; c++) {
+                const cx = _getGridColCenterX(game, c, m);
+                if (Math.abs(cx - ex) < (ew + m.w) * 0.5 - 2) {
+                    occupied.add(`${c},${r}`);
+                }
+            }
+        }
+    }
+
+    // 存活冰柱格同样不可落入
+    if (Array.isArray(game.icePillars)) {
+        for (const p of game.icePillars) {
+            if (!p || !(Number(p.turnsLeft) > 0) || p.active === false) continue;
+            const pCol = Number.isFinite(p.col)
+                ? Math.round(p.col)
+                : (Number.isFinite(p.x) ? _getGridColFromX(game, p.x, m) : -1);
+            const pRow = Number.isFinite(p.row)
+                ? Math.round(p.row)
+                : (Number.isFinite(p.y) ? _getGridRowFromY(p.y, m) : -1);
+            if (pCol >= 0 && pCol < m.cols && pRow >= 0) {
+                occupied.add(`${pCol},${pRow}`);
+            }
+        }
+    }
+
+    // 2. 按离法阵中心从近到远排序，贪心分配唯一合法空位
+    eligibleEntries.sort((a, b) =>
+        (a.distCenterSq - b.distCenterSq)
+        || (a.origRow - b.origRow)
+        || (a.origCol - b.origCol)
+    );
+
+    const cxTarget = Number.isFinite(centerX) ? centerX : (m.left + (m.right - m.left) * 0.5);
+    const cyTarget = Number.isFinite(centerY) ? centerY : m.topY;
+
+    for (const entry of eligibleEntries) {
+        const { enemy, origCol, origRow, origX, origCellY } = entry;
+        let best = null;
+        for (let r = 0; r <= origRow; r++) {
+            const cy = m.topY + r * m.h;
+            const dyC = cy - cyTarget;
+            const dyO = cy - origCellY;
+            for (let c = 0; c < m.cols; c++) {
+                const key = `${c},${r}`;
+                if (occupied.has(key)) continue;
+                const cx = _getGridColCenterX(game, c, m);
+                const dxC = cx - cxTarget;
+                const dxO = cx - origX;
+                const distCenterSq = dxC * dxC + dyC * dyC;
+                const distOrigSq = dxO * dxO + dyO * dyO;
+                if (!best
+                    || distCenterSq < best.distCenterSq - 1e-6
+                    || (Math.abs(distCenterSq - best.distCenterSq) <= 1e-6 && distOrigSq < best.distOrigSq - 1e-6)
+                    || (Math.abs(distCenterSq - best.distCenterSq) <= 1e-6 && Math.abs(distOrigSq - best.distOrigSq) <= 1e-6 && (r < best.row || (r === best.row && c < best.col)))) {
+                    best = { col: c, row: r, x: cx, y: cy, distCenterSq, distOrigSq };
+                }
+            }
+        }
+
+        const chosen = best || {
+            col: origCol,
+            row: origRow,
+            x: origX,
+            y: origCellY,
+        };
+        occupied.add(`${chosen.col},${chosen.row}`);
+        result.set(enemy, {
+            col: chosen.col,
+            row: chosen.row,
+            x: chosen.x,
+            y: chosen.y,
+            origCol,
+            origRow,
+            origX,
+            origY: origCellY,
+            moved: chosen.col !== origCol || chosen.row !== origRow,
+        });
+    }
+
+    return result;
+}
+
+/**
+ * 疾风法阵持续期间的纯视觉向心拉扯（仅改 _vortexPullX/_vortexPullY，绝不越格破坏碰撞）。
+ */
+export function applyVortexPullVisual(enemy, cx, cy, pullRatio = 0.45) {
+    if (!enemy) return false;
+    if (!isGridPullEligibleEnemy(enemy)) {
+        enemy._vortexPullX = 0;
+        enemy._vortexPullY = 0;
+        return false;
+    }
+    const ratio = Math.max(0, Math.min(0.85, Number(pullRatio) || 0));
+    const ex = enemy.pos?.x ?? 0;
+    const ey = enemy.pos?.y ?? 0;
+    const maxPull = Math.max(enemy.width || 48, 48) * 1.5;
+    let dx = (Number.isFinite(cx) ? (cx - ex) : 0) * ratio;
+    // 视觉拉扯同样不向防线下方拉扯
+    let dy = Math.min(0, (Number.isFinite(cy) ? (cy - ey) : 0) * ratio);
+    const len = Math.hypot(dx, dy);
+    if (len > maxPull && len > 0) {
+        const s = maxPull / len;
+        dx *= s;
+        dy *= s;
+    }
+    enemy._vortexPullX = dx;
+    enemy._vortexPullY = dy;
+    return true;
+}
+
+/**
+ * 疾风法阵结束瞬间提交安全归位：
+ *  - 立刻清零 _vortexPullX/_vortexPullY；
+ *  - 同步将 enemy.pos.x / enemy.pos.y / enemy.dropTargetY 精准落到合法格中心；
+ *  - 设置平滑 lerp 视觉归位计时器，保证视觉连贯且下一帧逻辑 100% 稳落合法格。
+ */
+export function commitVortexGridSnap(enemy, slot) {
+    if (!enemy) return false;
+    if (!isGridPullEligibleEnemy(enemy) || !slot || !Number.isFinite(slot.x) || !Number.isFinite(slot.y)) {
+        enemy._vortexPullX = 0;
+        enemy._vortexPullY = 0;
+        return false;
+    }
+    const prevVisualX = (enemy.pos?.x ?? slot.x) + (enemy._vortexPullX || 0);
+    const prevVisualY = (enemy.pos?.y ?? slot.y) + (enemy._vortexPullY || 0);
+
+    enemy._vortexPullX = 0;
+    enemy._vortexPullY = 0;
+
+    if (!enemy.pos) {
+        enemy.pos = new Vec2(slot.x, slot.y);
+    } else {
+        enemy.pos.x = slot.x;
+        enemy.pos.y = slot.y;
+    }
+    enemy.dropTargetY = slot.y;
+    if (Number.isFinite(slot.col)) enemy._spawnColIndex = slot.col;
+
+    enemy._snapTargetX = slot.x;
+    enemy._snapTargetY = slot.y;
+    enemy._snapLerpTimer = 10;
+    enemy._snapVisualOffsetX = Math.max(-180, Math.min(180, prevVisualX - slot.x));
+    enemy._snapVisualOffsetY = Math.max(-180, Math.min(180, prevVisualY - slot.y));
+    return true;
+}
+
+// 挂载到 Enemy 静态属性，便于兼容访问
+Enemy.isGridPullEligibleEnemy = isGridPullEligibleEnemy;
+Enemy.allocateVortexGridSlots = allocateVortexGridSlots;
+Enemy.applyVortexPullVisual = applyVortexPullVisual;
+Enemy.commitVortexGridSnap = commitVortexGridSnap;
 
 // ==================== 导出 ====================
 export { Enemy };

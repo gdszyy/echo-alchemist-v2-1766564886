@@ -1,7 +1,7 @@
 # src/entities/enemy.js 函数索引
 
-> code-indexer 2.3.0 | 总行数: 12351 | 函数数: 263 | 语言: javascript
-> Source SHA256: `8658b16fa5fde816ffbefb9cdb6806ec8fe9ccb4bf337c269c131f11ed19ef4d`
+> code-indexer 2.3.0 | 总行数: 12866 | 函数数: 273 | 语言: javascript
+> Source SHA256: `d500b7e600a6560c40ef48bf4895f7730282d9231af9c6b630ec8c67f57f23d6`
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 **巨型函数警告**: 本文件包含 12 个超过 200 行的函数。
@@ -18,7 +18,7 @@
 | `damage_shield_check` | 护盾吸收与穿透判断 | `takeDamage` → `_drawFootprintCue` | 7 | `@section:damage_shield_check` |
 | `targeting_fallback_setup` | 计算绘制参数 | `_drawThreatTierBadge` → `perf` | 4 | `@section:targeting_fallback_setup` |
 | `boss_vuln_draw_helpers` | 低成本弱点绘制工具 | `strokePath` → `_drawBossRainbowBorder` | 17 | `@section:boss_vuln_draw_helpers` |
-| `boss_deco_phase_check` | Boss 阶段检查与装饰基础参数 | `_drawBossDecoration` → `_echoRelayRetrigger` | 40 | `@section:boss_deco_phase_check` |
+| `boss_deco_phase_check` | Boss 阶段检查与装饰基础参数 | `_drawBossDecoration` → `commitVortexGridSnap` | 49 | `@section:boss_deco_phase_check` |
 
 ## 函数列表
 
@@ -45,8 +45,9 @@
 | `（未分组）` | update | method | `update(timeScale, game)` | ⚠️ 巨型函数，暂无内部节点 |
 | `（未分组）` | releasePersistentEffects | method | `releasePersistentEffects()` |  |
 | `（未分组）` | addSwordCrack | method | `addSwordCrack(relPos, angle)` |  |
-| `（未分组）` | updateTempParticles | method | `updateTempParticles(timeScale)` |  |
-| `（未分组）` | advance | method | `advance(amount)` |  |
+| `（未分组）` | updateTempParticles | method | `updateTempParticles(timeScale, gameArg = null)` |  |
+| `（未分组）` | _findBlockingIcePillars | method | `_findBlockingIcePillars(game, amount)` |  |
+| `（未分组）` | advance | method | `advance(amount, game = null)` |  |
 | `（未分组）` | _getDevourTargets | method | `_getDevourTargets(game, afx)` |  |
 | `（未分组）` | _isMoveBlocked | method | `_isMoveBlocked(game, rows = 1)` |  |
 | `（未分组）` | _getFootprintCells | method | `_getFootprintCells(game)` |  |
@@ -289,6 +290,15 @@
 | `boss_deco_phase_check` | doMove | arrow | `doMove()` |  |
 | `boss_deco_phase_check` | _carrierSpawnDrone | method | `_carrierSpawnDrone(host, game, afx)` |  |
 | `boss_deco_phase_check` | _echoRelayRetrigger | method | `_echoRelayRetrigger(spire, game, afx)` |  |
+| `boss_deco_phase_check` | _getCombatGridMetrics | function | `_getCombatGridMetrics(game)` |  |
+| `boss_deco_phase_check` | _getGridColCenterX | function | `_getGridColCenterX(game, col, metrics)` |  |
+| `boss_deco_phase_check` | _getGridColFromX | function | `_getGridColFromX(game, x, metrics)` |  |
+| `boss_deco_phase_check` | _getGridRowFromY | function | `_getGridRowFromY(y, metrics)` |  |
+| `boss_deco_phase_check` | isGridPullEligibleEnemy | function | `isGridPullEligibleEnemy(enemy)` |  |
+| `boss_deco_phase_check` | _isSingleCellGridPullEligible | function | `_isSingleCellGridPullEligible(enemy, metrics)` |  |
+| `boss_deco_phase_check` | allocateVortexGridSlots | function | `allocateVortexGridSlots(game, enemiesToPull, centerX, centerY)` |  |
+| `boss_deco_phase_check` | applyVortexPullVisual | function | `applyVortexPullVisual(enemy, cx, cy, pullRatio = 0.45)` |  |
+| `boss_deco_phase_check` | commitVortexGridSnap | function | `commitVortexGridSnap(enemy, slot)` |  |
 
 ## 巨型函数内部节点 (@section 标记)
 

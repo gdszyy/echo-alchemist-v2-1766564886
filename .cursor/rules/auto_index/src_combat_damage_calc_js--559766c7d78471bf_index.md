@@ -1,7 +1,7 @@
 # src/combat/damage_calc.js 函数索引
 
-> code-indexer 2.3.0 | 总行数: 987 | 函数数: 27 | 语言: javascript
-> Source SHA256: `eae1966a745aaacf339b036ce14fb036845217645bf59454ca90867ef7bd2ba0`
+> code-indexer 2.3.0 | 总行数: 1055 | 函数数: 28 | 语言: javascript
+> Source SHA256: `3bcaddbdf31e70fee3f2829f764d5c7ac57693b7656bbd9768bda0a39713153e`
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 ## 函数列表
@@ -26,6 +26,7 @@
 | `（未分组）` | calcRoundBaseEnemyHp | function | `calcRoundBaseEnemyHp(round = 1, balanceOverride = null)` |  |
 | `（未分组）` | evaluateSlowMotionGate | function | `evaluateSlowMotionGate({ damage = 0, burstDamage = null, targetMaxHp = null, round = 1, now = (typeof performance !== 'undefined' ? performance)` |  |
 | `（未分组）` | estimateRecipeExpectedShotDamage | function | `estimateRecipeExpectedShotDamage(recipe = {}, context = {})` |  |
+| `（未分组）` | readRank | arrow | `readRank(key)` |  |
 | `（未分组）` | combat_calcV12HitDamage | method | `combat_calcV12HitDamage(rawDamage, recipe, options = {})` |  |
 | `（未分组）` | combat_evaluateSlowMotionGate | method | `combat_evaluateSlowMotionGate(params = {})` |  |
 | `（未分组）` | combat_calculatePlayerExpectedDamage | method | `combat_calculatePlayerExpectedDamage()` |  |

@@ -116,6 +116,7 @@ export const render_system = {
     render_combat_walls(ctx, wallLeftX, wallRightX, wallTopY) {
         if (this.pixelArtMode) {
             pxDrawCombatWalls(this, ctx, wallLeftX, wallRightX, wallTopY);
+            this.render_refineGroundEffects?.(ctx);
             return;
         }
         const wallH = Math.max(0, this.height - wallTopY);
@@ -154,6 +155,7 @@ export const render_system = {
             ctx.lineTo(wallRightX, wallTopY);
             ctx.stroke();
             ctx.restore();
+            this.render_refineGroundEffects?.(ctx);
             return;
         }
 
@@ -186,6 +188,7 @@ export const render_system = {
         ctx.moveTo(wallLeftX, wallTopY); ctx.lineTo(wallRightX, wallTopY);
         ctx.stroke();
         ctx.restore();
+        this.render_refineGroundEffects?.(ctx);
     },
 
     /**
@@ -273,7 +276,7 @@ export const render_system = {
                 for (let i = 1; i < this.windAnchors.length; i++) {
                     this.ctx.lineTo(this.windAnchors[i].x, this.windAnchors[i].y);
                 }
-                if (this.windAnchors.length === 4) this.ctx.closePath();
+                if (this.windAnchors.length >= 4) this.ctx.closePath();
                 this.ctx.stroke();
             }
             
@@ -319,9 +322,9 @@ export const render_system = {
                 this.ctx.fill();
                 this.ctx.restore();
                 
-                // 编号 (1-4)，让玩家知道进度
+                // 编号 (1-4 / Ⅲ阶 1-6)，让玩家知道成阵进度
                 this.ctx.save();
-                this.ctx.fillStyle = '#34d399';
+                this.ctx.fillStyle = (a.refineRank || 0) >= 3 ? '#fde047' : '#34d399';
                 this.ctx.font = 'bold 12px Arial';
                 this.ctx.shadowBlur = _sb(5);
                 this.ctx.shadowColor = 'rgba(0,0,0,0.5)';
@@ -329,6 +332,344 @@ export const render_system = {
                 this.ctx.restore();
             });
             this.ctx.restore();
+        }
+    },
+
+    /**
+     * [RENDER][Ver 13.1] 战场地面层超凡特效：scorchedCells（熔核焦土格框）
+     * @perf-impact: 固定每格 <= 6 条轻量路径，禁重度 shadowBlur，low 档跳过内部裂纹。
+     */
+    render_refineGroundEffects(ctx) {
+        if (!ctx) return;
+        const cells = Array.isArray(this.scorchedCells) ? this.scorchedCells : [];
+        if (cells.length === 0) return;
+
+        const quality = this.perfQualityLevel || 'high';
+        const now = Date.now();
+        const pulse = (Math.sin(now / 260) + 1) * 0.5;
+        const fallbackW = this.enemyWidth || 50;
+        const fallbackH = this.enemyHeight || 50;
+
+        ctx.save();
+        ctx.shadowBlur = 0;
+        for (const cell of cells) {
+            if (!cell || (cell.turnsLeft || 0) <= 0) continue;
+            const w = Math.max(16, (cell.width || fallbackW) - 4);
+            const h = Math.max(16, (cell.height || fallbackH) - 4);
+            const left = (cell.x || 0) - w * 0.5;
+            const top = (cell.y || 0) - h * 0.5;
+
+            // 灼热熔岩格底色
+            ctx.fillStyle = `rgba(234, 88, 12, ${(0.18 + pulse * 0.1).toFixed(3)})`;
+            ctx.beginPath();
+            if (typeof ctx.roundRect === 'function') ctx.roundRect(left, top, w, h, 4);
+            else ctx.rect(left, top, w, h);
+            ctx.fill();
+
+            // 熔岩外框
+            ctx.strokeStyle = `rgba(251, 146, 60, ${(0.72 + pulse * 0.24).toFixed(3)})`;
+            ctx.lineWidth = (cell.rank || 1) >= 2 ? 2.2 : 1.7;
+            ctx.stroke();
+
+            // 内部裂纹与四角焦纹（low 档跳过以保帧率）
+            if (quality !== 'low') {
+                ctx.strokeStyle = `rgba(253, 224, 71, ${(0.42 + pulse * 0.28).toFixed(3)})`;
+                ctx.lineWidth = 1.1;
+                ctx.beginPath();
+                ctx.moveTo(left + w * 0.22, top + h * 0.28);
+                ctx.lineTo(left + w * 0.48, top + h * 0.52);
+                ctx.lineTo(left + w * 0.78, top + h * 0.36);
+                ctx.moveTo(left + w * 0.48, top + h * 0.52);
+                ctx.lineTo(left + w * 0.62, top + h * 0.8);
+                ctx.stroke();
+            }
+
+            // 回合角标
+            ctx.fillStyle = '#fef08a';
+            ctx.font = 'bold 10px sans-serif';
+            ctx.textAlign = 'right';
+            ctx.textBaseline = 'bottom';
+            ctx.fillText(`🔥${cell.turnsLeft}`, left + w - 3, top + h - 2);
+        }
+        ctx.restore();
+    },
+
+    /**
+     * [RENDER][Ver 13.1] 战场前景层超凡特效：
+     *   1) icePillars（冰棺 Ⅱ 剔透冰棱柱路障）
+     *   2) swordWalls（飞剑 Ⅱ 青白剑气光墙）
+     *   3) lightningRods（磁暴 Ⅰ/Ⅱ 引雷针标与双针高压电网弧）
+     *   4) vortex（疾风 Ⅱ/Ⅲ 格位安全聚怪气旋拉扯线）
+     * @perf-impact: 严守画质性能预算，全程零重度 shadowBlur 泄漏，全部状态封闭在 save/restore 内。
+     */
+    render_refineOverlayEffects(ctx) {
+        if (!ctx) return;
+        const quality = this.perfQualityLevel || 'high';
+        const now = Date.now();
+        const pulse = (Math.sin(now / 220) + 1) * 0.5;
+        const fallbackW = this.enemyWidth || 50;
+        const fallbackH = this.enemyHeight || 50;
+
+        // ─── 1. 🧊 icePillars（剔透冰棱柱路障） ─────────────────────────────
+        const pillars = Array.isArray(this.icePillars)
+            ? this.icePillars.filter(p => p && p.active !== false && (p.turnsLeft || 0) > 0)
+            : [];
+        if (pillars.length > 0) {
+            ctx.save();
+            ctx.shadowBlur = 0;
+            for (const p of pillars) {
+                const w = Math.max(18, (p.width || fallbackW) * 0.84);
+                const h = Math.max(18, (p.height || fallbackH) * 0.84);
+                const cx = p.x || 0;
+                const cy = p.y || 0;
+                const hw = w * 0.5;
+                const hh = h * 0.5;
+
+                // 冰棱柱六边形外轮廓
+                ctx.beginPath();
+                ctx.moveTo(cx, cy - hh);
+                ctx.lineTo(cx + hw * 0.88, cy - hh * 0.45);
+                ctx.lineTo(cx + hw * 0.94, cy + hh * 0.55);
+                ctx.lineTo(cx, cy + hh);
+                ctx.lineTo(cx - hw * 0.94, cy + hh * 0.55);
+                ctx.lineTo(cx - hw * 0.88, cy - hh * 0.45);
+                ctx.closePath();
+
+                ctx.fillStyle = `rgba(103, 232, 249, ${(0.34 + pulse * 0.12).toFixed(3)})`;
+                ctx.fill();
+                ctx.strokeStyle = '#bae6fd';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+
+                // 晶体亮面与斜向高光
+                if (quality !== 'low') {
+                    ctx.beginPath();
+                    ctx.moveTo(cx, cy - hh);
+                    ctx.lineTo(cx + hw * 0.88, cy - hh * 0.45);
+                    ctx.lineTo(cx, cy + hh * 0.08);
+                    ctx.lineTo(cx - hw * 0.88, cy - hh * 0.45);
+                    ctx.closePath();
+                    ctx.fillStyle = 'rgba(224, 242, 254, 0.42)';
+                    ctx.fill();
+
+                    ctx.strokeStyle = 'rgba(255, 255, 255, 0.78)';
+                    ctx.lineWidth = 1.3;
+                    ctx.beginPath();
+                    ctx.moveTo(cx - hw * 0.42, cy - hh * 0.25);
+                    ctx.lineTo(cx + hw * 0.28, cy + hh * 0.42);
+                    ctx.stroke();
+                }
+
+                // 路障回合数徽标
+                ctx.fillStyle = '#e0f2fe';
+                ctx.font = 'bold 10px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(`🧊${p.turnsLeft}`, cx, cy + hh * 0.52);
+            }
+            ctx.restore();
+        }
+
+        // ─── 2. ⚔️ swordWalls（青白剑气光墙） ───────────────────────────────
+        const walls = Array.isArray(this.swordWalls)
+            ? this.swordWalls.filter(w => w && w.active !== false && ((w.remaining ?? w.life ?? 0) > 0))
+            : [];
+        if (walls.length > 0) {
+            ctx.save();
+            ctx.shadowBlur = 0;
+            ctx.lineCap = 'round';
+            for (const wall of walls) {
+                const rem = Number(wall.remaining ?? wall.life ?? 0);
+                const dur = Math.max(0.1, Number(wall.duration ?? wall.maxLife ?? 1.2));
+                const alpha = Math.max(0.18, Math.min(1, rem / dur));
+
+                // 外层青色剑气光带
+                ctx.strokeStyle = `rgba(56, 189, 248, ${(0.32 * alpha).toFixed(3)})`;
+                ctx.lineWidth = 10;
+                ctx.beginPath();
+                ctx.moveTo(wall.x1, wall.y1);
+                ctx.lineTo(wall.x2, wall.y2);
+                ctx.stroke();
+
+                // 中层亮青剑幕
+                ctx.strokeStyle = `rgba(125, 211, 252, ${(0.76 * alpha).toFixed(3)})`;
+                ctx.lineWidth = 4;
+                ctx.beginPath();
+                ctx.moveTo(wall.x1, wall.y1);
+                ctx.lineTo(wall.x2, wall.y2);
+                ctx.stroke();
+
+                // 纯白锋刃核心
+                ctx.strokeStyle = `rgba(240, 249, 255, ${(0.95 * alpha).toFixed(3)})`;
+                ctx.lineWidth = 1.6;
+                ctx.beginPath();
+                ctx.moveTo(wall.x1, wall.y1);
+                ctx.lineTo(wall.x2, wall.y2);
+                ctx.stroke();
+
+                // 流动剑气刻痕（low 档省略）
+                if (quality !== 'low') {
+                    const dx = wall.x2 - wall.x1;
+                    const dy = wall.y2 - wall.y1;
+                    const len = Math.max(1, Math.hypot(dx, dy));
+                    const nx = -dy / len;
+                    const ny = dx / len;
+                    const phase = (now / 180) % 1;
+                    ctx.strokeStyle = `rgba(224, 242, 254, ${(0.7 * alpha).toFixed(3)})`;
+                    ctx.lineWidth = 1.3;
+                    for (let k = 0; k < 3; k++) {
+                        const t = (k / 3 + phase) % 1;
+                        const px = wall.x1 + dx * t;
+                        const py = wall.y1 + dy * t;
+                        ctx.beginPath();
+                        ctx.moveTo(px + nx * 6, py + ny * 6);
+                        ctx.lineTo(px - nx * 6, py - ny * 6);
+                        ctx.stroke();
+                    }
+                }
+            }
+            ctx.restore();
+        }
+
+        // ─── 3. 🌩️ lightningRods（引雷针标与双针高压电网弧） ──────────────────
+        const rodEnemies = (this.enemies || []).filter(e => e && e.active && e.pos && (e._lightningRodTurns || 0) > 0);
+        const rodNodes = rodEnemies.length > 0
+            ? rodEnemies.map(e => ({
+                x: e.pos.x,
+                y: e.pos.y,
+                w: e.width || fallbackW,
+                h: e.height || fallbackH,
+                turnsLeft: e._lightningRodTurns || 1,
+                rank: e._lightningRodRank || 1,
+            }))
+            : (Array.isArray(this.lightningRods) ? this.lightningRods.filter(r => r && (r.turnsLeft || 0) > 0).map(r => ({
+                x: r.enemy?.pos?.x ?? r.x ?? 0,
+                y: r.enemy?.pos?.y ?? r.y ?? 0,
+                w: r.enemy?.width || fallbackW,
+                h: r.enemy?.height || fallbackH,
+                turnsLeft: r.turnsLeft || 1,
+                rank: r.rank || 1,
+            })) : []);
+
+        if (rodNodes.length > 0) {
+            ctx.save();
+            ctx.shadowBlur = 0;
+            // A. 双引雷针高压电网弧（至少 2 针且含 Ⅱ 阶以上）
+            if (rodNodes.length >= 2 && rodNodes.some(r => (r.rank || 1) >= 2)) {
+                const segs = quality === 'low' ? 4 : 7;
+                for (let i = 0; i < rodNodes.length; i++) {
+                    for (let j = i + 1; j < rodNodes.length; j++) {
+                        const a = rodNodes[i];
+                        const b = rodNodes[j];
+                        const dx = b.x - a.x;
+                        const dy = b.y - a.y;
+                        const len = Math.max(1, Math.hypot(dx, dy));
+                        const nx = -dy / len;
+                        const ny = dx / len;
+                        const pts = [{ x: a.x, y: a.y }];
+                        for (let s = 1; s < segs; s++) {
+                            const t = s / segs;
+                            const jitter = Math.sin(now * 0.032 + s * 2.7 + i * 1.9 + j) * 7.5;
+                            pts.push({ x: a.x + dx * t + nx * jitter, y: a.y + dy * t + ny * jitter });
+                        }
+                        pts.push({ x: b.x, y: b.y });
+
+                        ctx.strokeStyle = 'rgba(192, 132, 252, 0.72)';
+                        ctx.lineWidth = 3.5;
+                        ctx.beginPath();
+                        pts.forEach((pt, idx) => (idx === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
+                        ctx.stroke();
+
+                        ctx.strokeStyle = '#fef9c3';
+                        ctx.lineWidth = 1.3;
+                        ctx.beginPath();
+                        pts.forEach((pt, idx) => (idx === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
+                        ctx.stroke();
+                    }
+                }
+            }
+
+            // B. 单体引雷针头顶标与电环
+            for (const r of rodNodes) {
+                const topY = r.y - r.h * 0.5 - 6;
+                ctx.strokeStyle = `rgba(250, 204, 21, ${(0.55 + pulse * 0.35).toFixed(3)})`;
+                ctx.lineWidth = 1.6;
+                ctx.beginPath();
+                ctx.arc(r.x, r.y, Math.max(r.w, r.h) * 0.48 + pulse * 2.5, 0, Math.PI * 2);
+                ctx.stroke();
+
+                // 垂直避雷针尖与标识
+                ctx.strokeStyle = '#fde047';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(r.x, topY + 4);
+                ctx.lineTo(r.x, topY - 10);
+                ctx.moveTo(r.x - 4, topY - 6);
+                ctx.lineTo(r.x, topY - 11);
+                ctx.lineTo(r.x + 4, topY - 6);
+                ctx.stroke();
+
+                ctx.fillStyle = '#fef08a';
+                ctx.font = 'bold 10px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'bottom';
+                ctx.fillText(`⚡${r.turnsLeft}`, r.x + 12, topY + 2);
+            }
+            ctx.restore();
+        }
+
+        // ─── 4. 🌪️ vortex（疾风 Ⅱ/Ⅲ 气旋拉扯线） ────────────────────────────
+        const activeVortices = [];
+        for (const m of (this.activeWindMatrices || [])) {
+            if (m && m.active && m.vortex && !m.vortex.committed) activeVortices.push(m.vortex);
+        }
+        for (const bc of (this.butterflyCircles || [])) {
+            if (bc && bc.active && bc.vortex && !bc.vortex.committed) activeVortices.push(bc.vortex);
+        }
+        if (activeVortices.length > 0) {
+            ctx.save();
+            ctx.shadowBlur = 0;
+            const rot = (now / 260) % (Math.PI * 2);
+            for (const v of activeVortices) {
+                // 中心气旋收缩虚线环
+                ctx.strokeStyle = 'rgba(52, 211, 153, 0.58)';
+                ctx.lineWidth = 1.8;
+                ctx.setLineDash([8, 8]);
+                ctx.beginPath();
+                ctx.arc(v.cx, v.cy, Math.max(20, (v.radius || 110) * (0.42 - pulse * 0.08)), rot, rot + Math.PI * 1.75);
+                ctx.stroke();
+                ctx.setLineDash([]);
+
+                // 每个被吸附 1×1 敌军至风眼的弯曲拉扯气旋线
+                const entries = v.slots instanceof Map ? Array.from(v.slots.keys()) : (v.enemies || []);
+                for (const enemy of entries) {
+                    if (!enemy || !enemy.active || !enemy.pos) continue;
+                    const ex = enemy.pos.x + (Number(enemy._vortexPullX) || 0);
+                    const ey = enemy.pos.y + (Number(enemy._vortexPullY) || 0);
+                    const mx = (ex + v.cx) * 0.5;
+                    const my = (ey + v.cy) * 0.5;
+                    const dx = v.cx - ex;
+                    const dy = v.cy - ey;
+                    const bend = 0.24;
+                    const cpx = mx - dy * bend;
+                    const cpy = my + dx * bend;
+
+                    ctx.strokeStyle = 'rgba(110, 231, 183, 0.72)';
+                    ctx.lineWidth = 1.8;
+                    ctx.beginPath();
+                    ctx.moveTo(ex, ey);
+                    ctx.quadraticCurveTo(cpx, cpy, v.cx, v.cy);
+                    ctx.stroke();
+
+                    if (quality !== 'low') {
+                        ctx.fillStyle = '#d1fae5';
+                        ctx.beginPath();
+                        ctx.arc(cpx * 0.5 + v.cx * 0.5, cpy * 0.5 + v.cy * 0.5, 2.2, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                }
+            }
+            ctx.restore();
         }
     },
 

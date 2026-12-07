@@ -1,7 +1,7 @@
 # src/game_system.js 函数索引
 
-> code-indexer 2.3.0 | 总行数: 5843 | 函数数: 146 | 语言: javascript
-> Source SHA256: `5971a8982c0aedd8040f1aefec87003683b79e39281237e51564f67d57149300`
+> code-indexer 2.3.0 | 总行数: 5966 | 函数数: 147 | 语言: javascript
+> Source SHA256: `191e6478beb70a7d0b5287683826395e0393eedec64b85d9024c3484c4db722c`
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 **巨型函数警告**: 本文件包含 7 个超过 200 行的函数。
@@ -100,6 +100,7 @@
 | `（未分组）` | sys_grantCounterRuneForUpcomingBoss | method | `sys_grantCounterRuneForUpcomingBoss(preferredRune = null)` |  |
 | `（未分组）` | sys_getStandaloneAmmoFusionContext | method | `sys_getStandaloneAmmoFusionContext()` |  |
 | `（未分组）` | sys_openStandaloneAmmoFusion | method | `sys_openStandaloneAmmoFusion(options = {})` |  |
+| `（未分组）` | sys_checkGrantFirstRefineTicket | method | `sys_checkGrantFirstRefineTicket(completedRound = null)` |  |
 | `（未分组）` | sys_startRoundStartResolver | method | `sys_startRoundStartResolver()` | ⚠️ 巨型函数，见下方内部节点 |
 | `（未分组）` | isCurrent | arrow | `isCurrent()` |  |
 | `（未分组）` | finishReward | arrow | `finishReward()` |  |

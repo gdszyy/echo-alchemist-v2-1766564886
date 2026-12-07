@@ -15,6 +15,7 @@ import { CONFIG } from './config.js';
 import { getAmmoFusionContext } from './ammo_fusion.js';
 import { workshopCloneRecipes } from './workshop_flow.js';
 import { ensureAmmoVault, removeVaultBullet, storeBulletsInVault } from './combat/ammo_vault.js';
+import { isRefinedThisRound } from './combat/ammo_refinement.js';
 import { getExtraMulticast } from './utils/ammo_readability.js';
 import { calcPlinkoFusionDampenedGain } from './combat/damage_calc.js';
 
@@ -39,11 +40,19 @@ function createSeededRng(seed = 1) {
     };
 }
 
-export const DISSOLVE_ATTR_KEYS = [
+// [Ver 13.1] 严格隔离：严禁包含任何 _refine 超凡形态或 wind/flying_sword 等精炼产物，彻底防拆珠套利
+export const DISSOLVE_ATTR_KEYS = Object.freeze([
     'pyro', 'cryo', 'lightning', 'venom',
     'bounce', 'pierce', 'scatter', 'laser',
     'multicast',
-];
+]);
+
+export function getPlinkoRefineLockReason(recipe, round = 1) {
+    if (isRefinedThisRound(recipe, round)) {
+        return '本回合已精炼锁定';
+    }
+    return '';
+}
 
 const MAX_VISUAL_MARBLES = 18;
 
@@ -562,6 +571,14 @@ export function commitPlinkoFusion(game, context, primaryRef, donorRef, simulati
         ? donorRef
         : { source: 'mag', index: donorRef };
 
+    const vault = ensureAmmoVault(game);
+    const currentRound = Number(game.round) || 1;
+    const primaryRec = pRef.source === 'vault' ? vault[pRef.index] : context.slots?.[pRef.index]?.recipe;
+    const donorRec = dRef.source === 'vault' ? vault[dRef.index] : context.slots?.[dRef.index]?.recipe;
+    if (isRefinedThisRound(primaryRec, currentRound) || isRefinedThisRound(donorRec, currentRound)) {
+        return 'refined_locked';
+    }
+
     // 额外奖励：熔渣返碎片 & 暴击过载 SP
     if (simulation.refundedFragments > 0) {
         game.runFragments = (game.runFragments || 0) + simulation.refundedFragments;
@@ -571,8 +588,6 @@ export function commitPlinkoFusion(game, context, primaryRef, donorRef, simulati
         game.skillPoints = Math.min(cap, (game.skillPoints || 0) + simulation.critBonusSp);
         if (typeof game.ui_updateSkillBar === 'function') game.ui_updateSkillBar();
     }
-
-    const vault = ensureAmmoVault(game);
 
     // 路径 A：主弹或副弹来自弹药库存（库存副弹拆解后直接出库，不消耗现役 3 槽弹匣！）
     if (pRef.source === 'vault' || dRef.source === 'vault') {
@@ -701,15 +716,36 @@ export function commitPlinkoFusion(game, context, primaryRef, donorRef, simulati
 
 export function getPlinkoFusionContext(game, options = {}) {
     const base = getAmmoFusionContext(game, options);
+    if (!base) return base;
     const vault = ensureAmmoVault(game);
-    // 若弹匣有效槽位不足 2，但弹匣 + 库存合计 ≥ 2，依然允许开启倍率熔炉！
-    if (base && base.reason && vault.length > 0 && Array.isArray(base.slots)) {
-        const validMag = base.slots.filter(s => !s.reason).length;
-        if (validMag + vault.length >= 2) {
-            return { ...base, reason: null, vaultCount: vault.length };
+    const currentRound = Number(game?.round) || 1;
+    const slots = Array.isArray(base.slots)
+        ? base.slots.map(slot => {
+            if (!slot) return slot;
+            const refineLock = !slot.reason ? getPlinkoRefineLockReason(slot.recipe, currentRound) : '';
+            return refineLock ? { ...slot, reason: refineLock } : slot;
+        })
+        : [];
+    const validMag = slots.filter(s => s && !s.reason).length;
+    const unlockedVaultCount = vault.filter(r => r && !isRefinedThisRound(r, currentRound)).length;
+    const totalUnlocked = validMag + unlockedVaultCount;
+
+    let reason = base.reason;
+    if (!base.owner?.ammoFusionSealed) {
+        if (reason && unlockedVaultCount > 0 && totalUnlocked >= 2 && reason !== '请先选满待装弹匣') {
+            reason = null;
+        }
+        if (!reason && totalUnlocked < 2) {
+            reason = '需要两枚可合成的独立子弹（本回合刚精炼的子弹已锁定）';
         }
     }
-    return base ? { ...base, vaultCount: vault.length } : base;
+    return {
+        ...base,
+        slots,
+        reason,
+        vaultCount: vault.length,
+        unlockedVaultCount,
+    };
 }
 
 // ==================== [v12.0] 纯 2D 刚体物理 Plinko 引擎（UI 与万次蒙特卡洛单测共用） ====================

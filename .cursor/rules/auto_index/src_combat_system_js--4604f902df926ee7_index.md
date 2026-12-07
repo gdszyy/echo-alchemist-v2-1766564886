@@ -1,10 +1,10 @@
 # src/combat_system.js 函数索引
 
-> code-indexer 2.3.0 | 总行数: 7135 | 函数数: 154 | 语言: javascript
-> Source SHA256: `4ba15e959883e0012c3372115630ebcf4c48cf4bc23fb514fa28d4bea3e220e5`
+> code-indexer 2.3.0 | 总行数: 8718 | 函数数: 184 | 语言: javascript
+> Source SHA256: `93b01ff18acd59ca65e32fecb13a20667fd253d6795e8bef32d9dece68d318dd`
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
-**巨型函数警告**: 本文件包含 5 个超过 200 行的函数。
+**巨型函数警告**: 本文件包含 7 个超过 200 行的函数。
 
 ## 模块导航 (@section)
 
@@ -13,7 +13,7 @@
 | 模块 | 职责 | 函数范围 | 函数数 | 定位锚点 |
 |------|------|----------|--------|----------|
 | `skill_type_dispatch` | 技能类型分发：主动/被动/触发分支 | `combat_activateSkill` → `combat_wind_triggerMagicCircle` | 20 | `@section:skill_type_dispatch` |
-| `wind_circle_geometry` | 风圈几何计算与碰撞范围确定 | `combat_wind_executeCircleEffect` → `safeUiBitmap` | 23 | `@section:wind_circle_geometry` |
+| `wind_circle_geometry` | 风圈几何计算与碰撞范围确定 | `combat_wind_executeCircleEffect` → `safeUiBitmap` | 39 | `@section:wind_circle_geometry` |
 | `damage_pre_calc` | 伤害前置计算：基础值、暴击、穿透 | `combat_damageEnemy` → `combat_applyExplosionKnockback` | 4 | `@section:damage_pre_calc` |
 | `fire_ammo_selection` | 弹药选择与配方读取 | `combat_fireNextShot` → `pullNext` | 2 | `@section:fire_ammo_selection` |
 | `fire_post_effects` | 射击后效果：后坐力/音效/HUD更新 | `combat_calcContinuousLaserPlan` → `combat_calcContinuousLaserPlan` | 1 | `@section:fire_post_effects` |
@@ -26,6 +26,20 @@
 
 | 模块 | 函数名 | 类型 | 签名 | 备注 |
 |------|--------|------|------|------|
+| `（未分组）` | _getRefineFormRank | function | `_getRefineFormRank(config, formKey)` |  |
+| `（未分组）` | _getBulletActiveElements | function | `_getBulletActiveElements(config)` |  |
+| `（未分组）` | _getCombatGridMetrics | function | `_getCombatGridMetrics(game)` |  |
+| `（未分组）` | _posToGridCell | function | `_posToGridCell(game, x, y)` |  |
+| `（未分组）` | _isEnemyFrozenState | function | `_isEnemyFrozenState(enemy)` |  |
+| `（未分组）` | _isEnemyChilledOrFrozenState | function | `_isEnemyChilledOrFrozenState(enemy)` |  |
+| `（未分组）` | _pointToSegmentDist | function | `_pointToSegmentDist(px, py, x1, y1, x2, y2)` |  |
+| `（未分组）` | _findOrthogonalNeighbors | function | `_findOrthogonalNeighbors(game, sourceEnemy)` |  |
+| `（未分组）` | _findNearbyNeighbors | function | `_findNearbyNeighbors(game, sourceEnemy, maxDistCells = 1.65)` |  |
+| `（未分组）` | _stripEnemyShieldLayer | function | `_stripEnemyShieldLayer(enemy)` |  |
+| `（未分组）` | _isGridPullEligibleSafe | function | `_isGridPullEligibleSafe(enemy)` |  |
+| `（未分组）` | _allocateVortexGridSlotsSafe | function | `_allocateVortexGridSlotsSafe(game, enemiesToPull, centerX, centerY)` |  |
+| `（未分组）` | _applyVortexPullVisualSafe | function | `_applyVortexPullVisualSafe(enemy, cx, cy, pullRatio = 0.45)` |  |
+| `（未分组）` | _commitVortexGridSnapSafe | function | `_commitVortexGridSnapSafe(enemy, slot)` |  |
 | `（未分组）` | immutableDeathBitmap | function | `immutableDeathBitmap(source)` |  |
 | `（未分组）` | buildDeathSourceSnapshot | function | `buildDeathSourceSnapshot(enemy, supplied = null)` |  |
 | `（未分组）` | combat_createFloatingText | method | `combat_createFloatingText(x, y, text, color)` |  |
@@ -107,11 +121,12 @@
 | `skill_type_dispatch` | playImpact | arrow | `playImpact(targets, options = {})` |  |
 | `skill_type_dispatch` | combat_flyingSword_assignTarget | method | `combat_flyingSword_assignTarget(enemy)` |  |
 | `skill_type_dispatch` | combat_flyingSword_addSon | method | `combat_flyingSword_addSon(x, y, mother, level, config, delay = 0)` |  |
-| `skill_type_dispatch` | combat_wind_addAnchor | method | `combat_wind_addAnchor(x, y, bulletDamage = 2, bulletConfig = { wind: 1 })` |  |
-| `skill_type_dispatch` | combat_wind_triggerSmallWhirlwindDamage | method | `combat_wind_triggerSmallWhirlwindDamage(centerX, centerY, bulletDamage = 2, bulletConfig = { wind: true })` |  |
-| `skill_type_dispatch` | combat_wind_triggerMagicCircle | method | `combat_wind_triggerMagicCircle()` |  |
-| `wind_circle_geometry` | combat_wind_executeCircleEffect | method | `combat_wind_executeCircleEffect(x, y, w, h, size, shape, element, tunnelVector = null, bulletDamage = 2, bulletConfig = null, type = 'burst')` | ⚠️ 巨型函数，见下方内部节点 |
-| `wind_circle_geometry` | combat_wind_triggerButterflyCircle | method | `combat_wind_triggerButterflyCircle()` |  |
+| `skill_type_dispatch` | combat_wind_addAnchor | method | `combat_wind_addAnchor(x, y, bulletDamage = 2, bulletConfig = { wind: 1 }, opts = {})` |  |
+| `skill_type_dispatch` | combat_wind_triggerSmallWhirlwindDamage | method | `combat_wind_triggerSmallWhirlwindDamage(centerX, centerY, bulletDamage = 2, bulletConfig = { wind: true }, opts = {})` |  |
+| `skill_type_dispatch` | combat_wind_triggerMagicCircle | method | `combat_wind_triggerMagicCircle(opts = {})` | ⚠️ 巨型函数，暂无内部节点 |
+| `wind_circle_geometry` | combat_wind_executeCircleEffect | method | `combat_wind_executeCircleEffect(x, y, w, h, size, shape, element, tunnelVector = null, bulletDamage = 2, bulletConfig = null, type = 'burst', opts = {})` | ⚠️ 巨型函数，见下方内部节点 |
+| `wind_circle_geometry` | windDamageCfg | arrow | `windDamageCfg(dmg)` |  |
+| `wind_circle_geometry` | combat_wind_triggerButterflyCircle | method | `combat_wind_triggerButterflyCircle(opts = {})` |  |
 | `wind_circle_geometry` | combat_wind_updateButterflyCircles | method | `combat_wind_updateButterflyCircles(timeScale)` |  |
 | `wind_circle_geometry` | combat_wind_fireButterflyBlades | method | `combat_wind_fireButterflyBlades(bc)` |  |
 | `wind_circle_geometry` | combat_wind_updateButterflyBlades | method | `combat_wind_updateButterflyBlades(timeScale)` |  |
@@ -125,6 +140,21 @@
 | `wind_circle_geometry` | combat_wind_drawStormCores | method | `combat_wind_drawStormCores(ctx)` |  |
 | `wind_circle_geometry` | combat_wind_mergeStormCores | method | `combat_wind_mergeStormCores()` |  |
 | `wind_circle_geometry` | combat_wind_decayStormCoresEnergy | method | `combat_wind_decayStormCoresEnergy()` |  |
+| `wind_circle_geometry` | combat_refine_onSwordPierce | method | `combat_refine_onSwordPierce(enemy, projectile = null, rank = 0)` |  |
+| `wind_circle_geometry` | combat_refine_spawnSwordWall | method | `combat_refine_spawnSwordWall(x1, y1, x2, y2, dmg = 2, shotId = null)` |  |
+| `wind_circle_geometry` | combat_refine_updateSwordWalls | method | `combat_refine_updateSwordWalls(timeScale = 1)` |  |
+| `wind_circle_geometry` | combat_refine_scheduleClusterMeteor | method | `combat_refine_scheduleClusterMeteor(recipe = null, shotId = null)` |  |
+| `wind_circle_geometry` | combat_refine_executeClusterMeteor | method | `combat_refine_executeClusterMeteor(entry)` |  |
+| `wind_circle_geometry` | combat_refine_updateClusterMeteors | method | `combat_refine_updateClusterMeteors(timeScale = 1)` |  |
+| `wind_circle_geometry` | combat_refine_syncLightningRods | method | `combat_refine_syncLightningRods()` |  |
+| `wind_circle_geometry` | combat_refine_triggerLightningFence | method | `combat_refine_triggerLightningFence(shotId = null)` |  |
+| `wind_circle_geometry` | combat_refine_updateLightningFences | method | `combat_refine_updateLightningFences(timeScale = 1)` |  |
+| `wind_circle_geometry` | combat_refine_spreadPlagueContagion | method | `combat_refine_spreadPlagueContagion(enemy, sourceRank = 1)` |  |
+| `wind_circle_geometry` | combat_refine_onEnemyTurnAction | method | `combat_refine_onEnemyTurnAction(enemy)` |  |
+| `wind_circle_geometry` | combat_refine_checkScorchedCells | method | `combat_refine_checkScorchedCells()` |  |
+| `wind_circle_geometry` | combat_refine_decayFieldTurns | method | `combat_refine_decayFieldTurns()` |  |
+| `wind_circle_geometry` | combat_refine_updateRuntime | method | `combat_refine_updateRuntime(timeScale = 1, ctx = null)` |  |
+| `wind_circle_geometry` | combat_refine_onDamageResolved | method | `combat_refine_onDamageResolved(enemy, projectile, config = {}, ctx = {})` | ⚠️ 巨型函数，暂无内部节点 |
 | `wind_circle_geometry` | combat_getProjectileVulnerabilityAttrs | method | `combat_getProjectileVulnerabilityAttrs(config = {}, projectile = null)` |  |
 | `wind_circle_geometry` | add | arrow | `add(attr, value = 0)` |  |
 | `wind_circle_geometry` | combat_getBossVulnerabilityProfile | method | `combat_getBossVulnerabilityProfile(boss)` |  |
@@ -195,13 +225,19 @@
 
 > **缺少 @section 标记**：建议补充内部导航节点。
 
+### combat_wind_triggerMagicCircle
+
+> **缺少 @section 标记**：建议补充内部导航节点。
+
 ### combat_wind_executeCircleEffect
 
 | 节点标记 | 说明 |
 |----------|------|
 | `@section:wind_circle_hit_detection` | 风圈范围内敌人命中检测 |
-| `@section:wind_circle_damage_apply` | 风圈伤害应用与属性反应 |
-| `@section:wind_circle_visual_effects` | 风圈视觉特效与粒子生成 |
+
+### combat_refine_onDamageResolved
+
+> **缺少 @section 标记**：建议补充内部导航节点。
 
 ### combat_damageEnemy
 

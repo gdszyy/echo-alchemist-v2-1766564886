@@ -1,10 +1,10 @@
 # src/render_system.js 函数索引
 
-> code-indexer 2.3.0 | 总行数: 1311 | 函数数: 21 | 语言: javascript
-> Source SHA256: `c7e189bec9e7101d8803e75946e22f9699c0ecd41a40ea4d1fc8077fc82ad7a5`
+> code-indexer 2.3.0 | 总行数: 1652 | 函数数: 23 | 语言: javascript
+> Source SHA256: `383fb8f570e3a0ae2809b2d5588688776a61ee121c721d25fa18cbe7ac857d00`
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
-**巨型函数警告**: 本文件包含 1 个超过 200 行的函数。
+**巨型函数警告**: 本文件包含 2 个超过 200 行的函数。
 
 ## 模块导航 (@section)
 
@@ -28,6 +28,8 @@
 | `（未分组）` | render_combat_walls | method | `render_combat_walls(ctx, wallLeftX, wallRightX, wallTopY)` |  |
 | `（未分组）` | render_combat_defeatLine | method | `render_combat_defeatLine(ctx)` |  |
 | `（未分组）` | render_windAnchors | method | `render_windAnchors()` |  |
+| `（未分组）` | render_refineGroundEffects | method | `render_refineGroundEffects(ctx)` |  |
+| `（未分组）` | render_refineOverlayEffects | method | `render_refineOverlayEffects(ctx)` | ⚠️ 巨型函数，暂无内部节点 |
 | `（未分组）` | render_butterflyPathWave | method | `render_butterflyPathWave(ctx, anchors, center, progress)` |  |
 | `（未分组）` | render_singleWindMatrix | method | `render_singleWindMatrix(matrix)` |  |
 | `wind_matrix_cyclone` | render_floatingTexts | method | `render_floatingTexts(timeScale)` |  |
@@ -46,6 +48,10 @@
 | `wind_matrix_cyclone` | render_perfOverlay | method | `render_perfOverlay()` |  |
 
 ## 巨型函数内部节点 (@section 标记)
+
+### render_refineOverlayEffects
+
+> **缺少 @section 标记**：建议补充内部导航节点。
 
 ### render_combat_launcherEmitterBase
 

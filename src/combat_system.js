@@ -2,11 +2,11 @@ import { applyFiringModifiers, applyBeamModifiers } from './combat/emplacement_r
 import { recordAmmo } from './combat/ammo_diagnostics.js';
 import { prepareAmmoForShot } from './combat/ammo_magazine.js';
 import { continuousBeamTiming } from './combat/projectile_recipe.js';
-import { 
+import {
     META_SHOP_CONFIG, ATTRIBUTES_FOR_SHOP, setDeepValue, CONFIG, RELIC_DB, SKILL_DB, POTION_SPELL_DB
 } from './config.js';
-import { 
-    Vec2, MarbleDefinition, SpecialSlot, FortuneWheel, Peg, DropBall, Enemy, SwordQi, 
+import {
+    Vec2, MarbleDefinition, SpecialSlot, FortuneWheel, Peg, DropBall, Enemy, SwordQi,
     SlashAnim, SonSword, Projectile, CloneSpore, Particle, SlashEffect, PierceCutEffect, CollectionBeam,
     Shockwave, LaserBeam, FloatingText, EnergyOrb, LightningBolt, FireWave,
     IceWave, DeathExplosion, showToast, BladeStormRing, BladeStormVortex, SwordScar, RewardDropEffect,
@@ -37,8 +37,231 @@ import { normalizePotionNode, validatePotionSpellTree } from './potion_nesting.j
 import { drawPotionOrb, drawPotionTower, drawWindCircle, drawWindBlade, drawStormCore } from './pixel/spell_entities.js';
 import { captureEnemyDeathBody } from './pixel/enemy_render.js';
 import { isPixelArtMode } from './render/art_mode.js';
+import * as EnemyGridTools from './entities/enemy.js';
 
 const DEATH_BODY_CAPTURE_SCALE = 2;
+const REFINE_ELEMENT_KEYS = Object.freeze(['pyro', 'cryo', 'lightning', 'venom']);
+
+function _getRefineFormRank(config, formKey) {
+    const raw = config?._refine?.forms?.[formKey]?.rank;
+    const rank = Number(raw);
+    return Number.isFinite(rank) && rank > 0 ? Math.min(3, Math.floor(rank)) : 0;
+}
+
+function _getBulletActiveElements(config) {
+    if (!config || typeof config !== 'object') return [];
+    return REFINE_ELEMENT_KEYS.filter(key => (Number(config[key]) || 0) > 0);
+}
+
+function _getCombatGridMetrics(game) {
+    const bounds = typeof game?.sys_getCombatBounds === 'function'
+        ? game.sys_getCombatBounds()
+        : { left: Number.isFinite(game?.combatGridLeftX) ? game.combatGridLeftX : 0, right: Number.isFinite(game?.combatGridRightX) ? game.combatGridRightX : (game?.width || 360) };
+    const cols = Math.max(1, Math.floor(Number(CONFIG?.gameplay?.enemyCols) || 6));
+    const gridW = Math.max(1, (bounds.right - bounds.left) || game?.width || 360);
+    const cellW = Number(game?.enemyWidth) > 0 ? game.enemyWidth : (gridW / cols);
+    const cellH = Number(game?.enemyHeight) > 0 ? game.enemyHeight : cellW;
+    const topY = Number.isFinite(game?.combatGridTopY) ? game.combatGridTopY : (cellH * 1.5);
+    return { left: bounds.left, right: bounds.left + cols * cellW, cols, cellW, cellH, topY };
+}
+
+function _posToGridCell(game, x, y) {
+    const m = _getCombatGridMetrics(game);
+    const col = Math.max(0, Math.min(m.cols - 1, Math.floor(((Number(x) || 0) - m.left) / m.cellW)));
+    const row = Math.max(0, Math.round(((Number(y) || 0) - m.topY) / m.cellH));
+    const cx = typeof game?.sys_getCombatColumnCenterX === 'function'
+        ? game.sys_getCombatColumnCenterX(col)
+        : (m.left + (col + 0.5) * m.cellW);
+    const cy = m.topY + row * m.cellH;
+    return { col, row, x: cx, y: cy, width: m.cellW, height: m.cellH };
+}
+
+function _isEnemyFrozenState(enemy) {
+    if (!enemy) return false;
+    return enemy.isFrozen === true || enemy.isFrozenCurrentTurn === true || (Number(enemy.temp) || 0) <= -80;
+}
+
+function _isEnemyChilledOrFrozenState(enemy) {
+    if (!enemy) return false;
+    return _isEnemyFrozenState(enemy) || (Number(enemy.temp) || 0) <= -20;
+}
+
+function _pointToSegmentDist(px, py, x1, y1, x2, y2) {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const lenSq = dx * dx + dy * dy;
+    if (lenSq <= 0.0001) return Math.hypot(px - x1, py - y1);
+    const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / lenSq));
+    return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+}
+
+function _findOrthogonalNeighbors(game, sourceEnemy) {
+    if (!game || !sourceEnemy || !sourceEnemy.pos) return [];
+    const m = _getCombatGridMetrics(game);
+    const srcCell = _posToGridCell(game, sourceEnemy.pos.x, sourceEnemy.pos.y);
+    const result = [];
+    for (const other of (game.enemies || [])) {
+        if (!other || other === sourceEnemy || !other.active || !other.pos) continue;
+        const oCell = _posToGridCell(game, other.pos.x, other.pos.y);
+        const manhattan = Math.abs(oCell.col - srcCell.col) + Math.abs(oCell.row - srcCell.row);
+        if (manhattan === 1) {
+            result.push(other);
+            continue;
+        }
+        // 多格怪/轻微偏移容错：横向或纵向相邻 1 格内
+        const dx = Math.abs(other.pos.x - sourceEnemy.pos.x);
+        const dy = Math.abs(other.pos.y - sourceEnemy.pos.y);
+        const halfW = ((sourceEnemy.width || m.cellW) + (other.width || m.cellW)) * 0.5;
+        const halfH = ((sourceEnemy.height || m.cellH) + (other.height || m.cellH)) * 0.5;
+        const horizAdj = dx <= halfW + m.cellW * 0.35 && dy <= Math.max(m.cellH * 0.45, halfH * 0.45);
+        const vertAdj = dy <= halfH + m.cellH * 0.35 && dx <= Math.max(m.cellW * 0.45, halfW * 0.45);
+        if (horizAdj || vertAdj) result.push(other);
+    }
+    return result;
+}
+
+function _findNearbyNeighbors(game, sourceEnemy, maxDistCells = 1.65) {
+    if (!game || !sourceEnemy || !sourceEnemy.pos) return [];
+    const m = _getCombatGridMetrics(game);
+    const maxPx = Math.max(m.cellW, m.cellH) * maxDistCells;
+    return (game.enemies || [])
+        .filter(other => other && other !== sourceEnemy && other.active && other.pos)
+        .map(other => ({ other, dist: Math.hypot(other.pos.x - sourceEnemy.pos.x, other.pos.y - sourceEnemy.pos.y) }))
+        .filter(item => item.dist <= maxPx + ((item.other.width || m.cellW) * 0.35))
+        .sort((a, b) => a.dist - b.dist)
+        .map(item => item.other);
+}
+
+function _stripEnemyShieldLayer(enemy) {
+    if (!enemy) return false;
+    if ((enemy.shieldCharges || 0) > 0) {
+        enemy.shieldCharges = Math.max(0, enemy.shieldCharges - 1);
+        return true;
+    }
+    if ((enemy.wardBarrier || 0) > 0) {
+        enemy.wardBarrier = Math.max(0, enemy.wardBarrier - 1);
+        return true;
+    }
+    if ((enemy.radiantAegis || 0) > 0) {
+        const step = Math.max(1, Math.ceil((enemy.radiantAegisMax || enemy.radiantAegis) * 0.25));
+        enemy.radiantAegis = Math.max(0, enemy.radiantAegis - step);
+        return true;
+    }
+    if ((enemy.livingArmorHp || 0) > 0) {
+        const step = Math.max(1, Math.ceil((enemy.livingArmorMax || enemy.livingArmorHp) * 0.25));
+        enemy.livingArmorHp = Math.max(0, enemy.livingArmorHp - step);
+        return true;
+    }
+    return false;
+}
+
+function _isGridPullEligibleSafe(enemy) {
+    if (typeof EnemyGridTools?.isGridPullEligibleEnemy === 'function') {
+        return !!EnemyGridTools.isGridPullEligibleEnemy(enemy);
+    }
+    return !!(
+        enemy &&
+        enemy.active &&
+        enemy.type !== 'boss' &&
+        (enemy.gridCols || 1) === 1 &&
+        (enemy.gridRows || 1) === 1 &&
+        !enemy.isLarge
+    );
+}
+
+function _allocateVortexGridSlotsSafe(game, enemiesToPull, centerX, centerY) {
+    if (typeof EnemyGridTools?.allocateVortexGridSlots === 'function') {
+        const res = EnemyGridTools.allocateVortexGridSlots(game, enemiesToPull, centerX, centerY);
+        if (res instanceof Map) return res;
+        if (Array.isArray(res)) {
+            const m = new Map();
+            for (const item of res) {
+                if (item?.enemy) m.set(item.enemy, item);
+            }
+            return m;
+        }
+    }
+    // 安全容错回退：严格不叠格、不越界、不下拉、Boss/多格怪不位移
+    const m = _getCombatGridMetrics(game);
+    const eligible = (enemiesToPull || []).filter(e => _isGridPullEligibleSafe(e));
+    const pullSet = new Set(eligible);
+    const occupied = new Set();
+    for (const e of (game?.enemies || [])) {
+        if (!e || !e.active || !e.pos || pullSet.has(e)) continue;
+        const cCols = Math.max(1, Math.round(e.gridCols || ((e.width || m.cellW) / m.cellW) || 1));
+        const cRows = Math.max(1, Math.round(e.gridRows || ((e.height || m.cellH) / m.cellH) || 1));
+        const baseCell = _posToGridCell(game, e.pos.x, e.pos.y);
+        const startC = Math.max(0, baseCell.col - Math.floor((cCols - 1) / 2));
+        const startR = Math.max(0, baseCell.row - Math.floor((cRows - 1) / 2));
+        for (let r = startR; r < startR + cRows; r++) {
+            for (let c = startC; c < Math.min(m.cols, startC + cCols); c++) {
+                occupied.add(`${c},${r}`);
+            }
+        }
+    }
+    const targetCell = _posToGridCell(game, centerX, centerY);
+    const sorted = eligible
+        .map(e => ({ e, orig: _posToGridCell(game, e.pos.x, e.pos.y), dist: Math.hypot(e.pos.x - centerX, e.pos.y - centerY) }))
+        .sort((a, b) => a.dist - b.dist);
+    const slotMap = new Map();
+    for (const { e, orig } of sorted) {
+        let best = null;
+        let bestScore = Infinity;
+        const maxRow = orig.row;
+        const minRow = Math.max(0, Math.min(maxRow, targetCell.row - 2));
+        for (let r = minRow; r <= maxRow; r++) {
+            for (let c = 0; c < m.cols; c++) {
+                const key = `${c},${r}`;
+                if (occupied.has(key)) continue;
+                const cx = typeof game?.sys_getCombatColumnCenterX === 'function'
+                    ? game.sys_getCombatColumnCenterX(c)
+                    : (m.left + (c + 0.5) * m.cellW);
+                const cy = m.topY + r * m.cellH;
+                const d = Math.hypot(cx - centerX, cy - centerY);
+                if (d < bestScore) {
+                    bestScore = d;
+                    best = { col: c, row: r, x: cx, y: cy, origCol: orig.col, origRow: orig.row, origX: orig.x, origY: orig.y, moved: (c !== orig.col || r !== orig.row) };
+                }
+            }
+        }
+        if (!best) {
+            best = { col: orig.col, row: orig.row, x: orig.x, y: orig.y, origCol: orig.col, origRow: orig.row, origX: orig.x, origY: orig.y, moved: false };
+        }
+        occupied.add(`${best.col},${best.row}`);
+        slotMap.set(e, best);
+    }
+    return slotMap;
+}
+
+function _applyVortexPullVisualSafe(enemy, cx, cy, pullRatio = 0.45) {
+    if (!enemy || !enemy.active || !_isGridPullEligibleSafe(enemy)) return false;
+    if (typeof EnemyGridTools?.applyVortexPullVisual === 'function') {
+        return !!EnemyGridTools.applyVortexPullVisual(enemy, cx, cy, pullRatio);
+    }
+    const r = Math.max(0, Math.min(0.65, Number(pullRatio) || 0));
+    enemy._vortexPullX = (cx - (enemy.pos?.x || 0)) * r;
+    enemy._vortexPullY = (cy - (enemy.pos?.y || 0)) * r;
+    return true;
+}
+
+function _commitVortexGridSnapSafe(enemy, slot) {
+    if (!enemy) return false;
+    if (typeof EnemyGridTools?.commitVortexGridSnap === 'function') {
+        return !!EnemyGridTools.commitVortexGridSnap(enemy, slot);
+    }
+    enemy._vortexPullX = 0;
+    enemy._vortexPullY = 0;
+    if (!slot || !enemy.active || !_isGridPullEligibleSafe(enemy)) return false;
+    if (enemy.pos) {
+        enemy.pos.x = slot.x;
+        enemy.pos.y = slot.y;
+    }
+    enemy.dropTargetY = slot.y;
+    enemy._snapTargetX = slot.x;
+    enemy._snapTargetY = slot.y;
+    enemy._snapLerpTimer = 0;
+    return true;
+}
 
 function immutableDeathBitmap(source) {
     if (!source?.width || !source?.height) return null;
@@ -1343,6 +1566,9 @@ export const combat_system = {
             }
             this._potionTowers = this._potionTowers.filter(tower => tower.active);
         }
+        if (typeof this.combat_refine_updateRuntime === 'function') {
+            this.combat_refine_updateRuntime(timeScale, ctx);
+        }
     },
 
     combat_applyPotionSpell(potionDef, prepared) {
@@ -1753,13 +1979,13 @@ export const combat_system = {
             this.combat_skillCharge_tryAward();
             this.combat_skillCharge_updateUI();
         }
-        
+
         try { audio.playPowerup?.(5); } catch (_) {}
         try { showToast(`释放: ${skill.name}!`); } catch (_) {}
         this.combat_playSkillCastVFX(skill);
 
         const p = skill.params;
-        
+
         // [核心修改] 使用 methodId 进行逻辑分发
         const method = skill.methodId;
 
@@ -1769,8 +1995,8 @@ export const combat_system = {
             let pushedCount = 0;
             this.enemies.forEach(e => {
                 if (e.active) {
-                    e.dropTargetY = Math.max(80, e.dropTargetY - pushDistance); 
-                    e.pos.y = e.dropTargetY; 
+                    e.dropTargetY = Math.max(80, e.dropTargetY - pushDistance);
+                    e.pos.y = e.dropTargetY;
                     e.bumpOffsetY = p.visualShake;
                     pushedCount++;
                     this.spawn_createParticle(e.pos.x, e.pos.y + e.height/2, p.particleColor, 'mist');
@@ -1780,11 +2006,11 @@ export const combat_system = {
             if(pushedCount > 0) audio.playEffect('split');
             // [重构] 将直接 DOM 操作提取到 ui_system.js 的 ui_triggerScreenShake 方法
             this.ui_triggerScreenShake(200);
-        } 
+        }
         else if (method === 'chain_lightning_all') {
             // === [新增] 全屏闪电链逻辑 ===
             const dmg = p.baseDmg + (this.round * p.roundMult);
-            
+
             // [Task 3.2] 视觉：全屏微闪 - 改为 EventBus 事件，由 ui_system.js 监听
             eventBus.emit(EVENT_TYPES.UI_FLASH_EFFECT, { color: p.flashColor, duration: 200 });
             // [重构] 将直接 DOM 操作提取到 ui_system.js 的 ui_triggerScreenShake 方法
@@ -1800,22 +2026,22 @@ export const combat_system = {
                     if (this.lightningBolts.length < CONFIG.performance[this.perfQualityLevel || 'high'].lightningLimit) {
                         this.lightningBolts.push(new LightningBolt(startX, 0, e.pos.x, e.pos.y));
                     }
-                    
+
                     // 2. 造成主伤害
                     // @section:skill_cooldown_and_cost - 冷却时间检查与能量消耗
                     const damageResult = e.takeDamage(dmg);
                     const hpDamage = damageResult.hpDamage ?? damageResult.actualDamage ?? 0;
                     this.combat_recordDamage(hpDamage, 'lightning', 'main', this._currentDamageShotId);
                     if (hpDamage > 0) this.spawn_createFloatingText(e.pos.x, e.pos.y, `-${Math.ceil(hpDamage)}`, '#c084fc');
-                    
+
                     // 3. 施加感电效果 (温度)
-                    e.applyTemp(CONFIG.balance.lightningTempIncrease || 3); 
+                    e.applyTemp(CONFIG.balance.lightningTempIncrease || 3);
 
                     // 4. [关键] 触发连锁
                     // 我们调用已有的 triggerLightningChain，把当前敌人 e 作为源头
                     // 传递 [e] 作为历史记录，防止闪电瞬间弹回给自己
                     // 使用 p.chainLevel (如果配置了) 或者默认 15 级
-                    const skillChainLevel = p.chainLevel || 15; 
+                    const skillChainLevel = p.chainLevel || 15;
                     this.combat_lightning_triggerChain(e, dmg, [e], skillChainLevel);
 
                     if (damageResult.killed) this.spawn_addScore(e.maxHp, e);
@@ -1823,12 +2049,12 @@ export const combat_system = {
             }
             audio.playLightning();
 
-        } 
+        }
         else if (method === 'enhance_ammo') {
             // === [修改] 强化弹药逻辑（支持光属性和散射） ===
             if (this.ammoQueue.length > 0) {
                 const nextAmmo = this.ammoQueue[0];
-                
+
                 // 1. 遍历并应用 buffs (包含 scatter)
                 for (const [key, val] of Object.entries(p.buffs)) {
                     // 如果是 damage, scatter, bounce 等数局属性，直接累加
@@ -1840,7 +2066,7 @@ export const combat_system = {
                 // 2. 处理 [光属性] 开关
                 if (p.forceLaser) {
                     // 激活激光逻辑标志
-                    nextAmmo.isLaser = true; 
+                    nextAmmo.isLaser = true;
                     // 确保激光层数至少为 1 (如果 buffs 里没配 laser)
                     if (!nextAmmo.laser || nextAmmo.laser <= 0) {
                         nextAmmo.laser = 1;
@@ -1849,10 +2075,10 @@ export const combat_system = {
 
                 // 3. 处理 [爆破属性] 开关
                 if (p.forceExplosive) nextAmmo.explosive = true;
-                
+
                 // 4. 视觉反馈：技能点燃
                 this.spawn_createSkillIgnition(this.width/2, this.height - 80, p.explosionColor);
-                this.ui_updateAmmoUI(); 
+                this.ui_updateAmmoUI();
                 this.spawn_createFloatingText(this.width/2, this.height - 120, p.floatText, p.explosionColor);
             // @section:skill_effect_apply - 技能效果应用（伤害/增益/召唤）
             } else {
@@ -2848,7 +3074,7 @@ export const combat_system = {
         const combatHost = this.suppressCombatEffects ? this : null;
         const random = this.combatRandom || Math.random;
         const sword = new SonSword(x, y, mother, level, config, delay, combatHost);
-        
+
         // [修复] 子剑继承母剑的飞行方向，并加上小随机偏移
         if (mother && mother.vel) {
             // 获取母剑的单位方向向量
@@ -2863,7 +3089,7 @@ export const combat_system = {
             sword.vel = new Vec2(random()-0.5, random()-0.5).mult(5);
             sword.angle = Math.atan2(sword.vel.y, sword.vel.x);
         }
-        
+
         this.sonSwords.push(sword);
     },
 
@@ -2871,73 +3097,134 @@ export const combat_system = {
      * @method combat_wind_addAnchor
      * @description 添加风属性锚点
      */
-    combat_wind_addAnchor(x, y, bulletDamage = 2, bulletConfig = { wind: 1 }) {
-        if (this.windAnchors.length >= 4) {
+    combat_wind_addAnchor(x, y, bulletDamage = 2, bulletConfig = { wind: 1 }, opts = {}) {
+        if (!Array.isArray(this.windAnchors)) this.windAnchors = [];
+        const options = opts && typeof opts === 'object' ? opts : {};
+        const refineRank = Math.max(
+            0,
+            Math.floor(Number(options.refineRank ?? bulletConfig?._refine?.forms?.wind?.rank ?? 0) || 0)
+        );
+        const explicitCap = Number(options.anchorCap);
+        const anchorCap = Number.isFinite(explicitCap) && explicitCap >= 4
+            ? Math.floor(explicitCap)
+            : (refineRank >= 3 ? 6 : 4);
+
+        if (this.windAnchors.length >= anchorCap) {
             const old = this.windAnchors.shift();
             // 触发小旋风特效和伤害
-            this.spawn_smallWhirlwind(old.x, old.y);
-            this.combat_wind_triggerSmallWhirlwindDamage(old.x, old.y, bulletDamage, bulletConfig);
+            this.spawn_smallWhirlwind?.(old.x, old.y);
+            this.combat_wind_triggerSmallWhirlwindDamage(
+                old.x,
+                old.y,
+                old.bulletDamage ?? bulletDamage,
+                old.bulletConfig || bulletConfig,
+                { refineRank: old.refineRank ?? refineRank, shotId: options.shotId }
+            );
         }
-        // [修复] 将 bulletConfig 存入锚点，确保等级信息不丢失
-        this.windAnchors.push({ x, y, life: 1.0, bulletDamage: bulletDamage, bulletConfig: bulletConfig });
-        this.spawn_createParticle(x, y, '#34d399', 'spark');
-        if (this.windAnchors.length === 4) {
-            this.combat_wind_triggerMagicCircle();
+        // [修复] 将 bulletConfig 与 refineRank/anchorCap 存入锚点，确保等级与上限信息不丢失
+        this.windAnchors.push({
+            x,
+            y,
+            life: 1.0,
+            bulletDamage,
+            bulletConfig,
+            refineRank,
+            anchorCap,
+            shotId: options.shotId ?? this._currentDamageShotId ?? null,
+        });
+        this.spawn_createParticle?.(x, y, '#34d399', 'spark');
+
+        // [Ver 13.1] 疾风 Ⅰ 阶（落地即爆）：锚点落地立即触发小旋风爆发（1.0 × min(bulletDamage, 12)）
+        if (options.instantPop || refineRank === 1) {
+            this.spawn_smallWhirlwind?.(x, y);
+            this.combat_wind_triggerSmallWhirlwindDamage(x, y, bulletDamage, bulletConfig, {
+                refineRank: Math.max(1, refineRank),
+                instantPop: true,
+                shotId: options.shotId,
+            });
+        }
+
+        // [Ver 13.1] 修复旧 `=== 4` Bug：改为基于 anchorCap 的 `>= anchorCap`（Ⅲ 阶上限 6）
+        if (this.windAnchors.length >= anchorCap) {
+            this.combat_wind_triggerMagicCircle({ refineRank, anchorCap, shotId: options.shotId });
         }
     },
 
 /**
-     * [COMBAT] 触发锚点消失时的范围伤害
+     * [COMBAT] 触发锚点消失或落地即爆时的范围伤害
      */
-    combat_wind_triggerSmallWhirlwindDamage(centerX, centerY, bulletDamage = 2, bulletConfig = { wind: true }) {
+    combat_wind_triggerSmallWhirlwindDamage(centerX, centerY, bulletDamage = 2, bulletConfig = { wind: true }, opts = {}) {
         const cfg = CONFIG.wind_system.base;
-        const radius = 60; // 伤害半径
+        const options = opts && typeof opts === 'object' ? opts : {};
+        const refineRank = Math.max(
+            0,
+            Math.floor(Number(options.refineRank ?? bulletConfig?._refine?.forms?.wind?.rank ?? 0) || 0)
+        );
+        const radius = options.instantPop ? 72 : 60; // 伤害半径
+        const safeBase = Math.max(1, Number(bulletDamage) || 1);
+        const conservedBase = Math.min(safeBase, 12);
+        const dmg = options.instantPop
+            ? Math.max(1, Math.round(1.0 * conservedBase))
+            : Math.max(1, Math.floor((refineRank > 0 ? conservedBase : safeBase) * (cfg.anchorExplosionMult || 0.8)));
+        const shotId = options.shotId ?? this._currentDamageShotId ?? null;
+        let hitCount = 0;
 
         // 遍历敌人检测碰撞
-        this.enemies.forEach(e => {
-            if (!e.active) return;
+        (this.enemies || []).forEach(e => {
+            if (!e || !e.active || !e.pos) return;
 
             // 计算距离
-            const dist = e.pos.dist(new Vec2(centerX, centerY));
-            
+            const dist = Math.hypot(e.pos.x - centerX, e.pos.y - centerY);
+
             // 判定命中 (考虑敌人体积)
-            if (dist < radius + e.width / 2) {
-                // 1. 造成伤害 - 统一走 damageEnemy
-                // [优化] 伤害挂钩子弹伤害倍率 (使用配置参数)
-                const dmg = Math.max(1, Math.floor(bulletDamage * cfg.anchorExplosionMult));
-                this.combat_damageEnemy(e, { 
-                    config: { ...bulletConfig, damage: dmg }, 
-                    pos: e.pos, 
+            if (dist < radius + (e.width || 40) / 2) {
+                hitCount++;
+                // 1. 造成伤害 - 统一走 damageEnemy，严格归因至 wind
+                this.combat_damageEnemy(e, {
+                    config: {
+                        ...(bulletConfig || {}),
+                        damage: dmg,
+                        wind: Math.max(1, Number(bulletConfig?.wind) || 0),
+                        _damageTypeOverride: 'wind',
+                        _sourceTypeOverride: 'wind',
+                        _isRefineSecondary: true,
+                    },
+                    pos: e.pos,
                     isCopy: false,
-                    shotId: this._currentDamageShotId 
-                });
-                
-                // [修改] 取消风属性造成的位移效果
-                // const pushDir = new Vec2(e.pos.x - centerX, e.pos.y - centerY).norm();
-                // this.combat_tryMoveEnemy(e, pushDir.mult(10));   
-                
+                    shotId,
+                }, dmg);
+
                 // 3. 受击反馈
                 e.hitTimer = 10;
             }
         });
+        if (options.instantPop && hitCount > 0 && typeof this.spawn_createFloatingText === 'function') {
+            this.spawn_createFloatingText(centerX, centerY - 22, '🌪️旋风爆', '#5eead4', 12);
+        }
+        return { hitCount, damage: dmg };
     },
 
-    combat_wind_triggerMagicCircle() {
+    combat_wind_triggerMagicCircle(opts = {}) {
         // 1. 数量检查
-        if (this.windAnchors.length < 4) return;
+        if (!Array.isArray(this.windAnchors) || this.windAnchors.length < 4) return;
 
+        const options = opts && typeof opts === 'object' ? opts : {};
         // [修复] 直接从锚点中获取触发时的风属性等级，不再从全局子弹列表中查找
         const lastAnchor = this.windAnchors[this.windAnchors.length - 1];
         const currentRecipe = lastAnchor.bulletConfig || { wind: 1, level: 1 };
-        // [迁移] 优先使用 recipe.level (最高等级)，若无则回退到 wind 层数判定
-        const windLevel = currentRecipe.level || currentRecipe.wind || 1;
+        const refineRank = Math.max(
+            0,
+            Math.floor(Number(options.refineRank ?? lastAnchor.refineRank ?? _getRefineFormRank(currentRecipe, 'wind')) || 0)
+        );
+        // [Ver 13.1] 优先整合精炼阶位与原有等级
+        const windLevel = Math.max(refineRank, currentRecipe.level || currentRecipe.wind || 1);
 
-        // 2. [重构] 几何拓扑检查：如果是蝴蝶形/交叉形，触发独立的蝴蝶法阵
+        // 2. [重构] 几何拓扑检查：4 锚蝴蝶形/交叉形触发独立蝴蝶法阵；6 锚 Ⅲ 阶直入六芒飓风大阵
         // [等级限制] Lv2 解锁蝴蝶法阵
-        if (this.isBowtieShape(this.windAnchors)) {
+        if (this.windAnchors.length === 4 && typeof this.isBowtieShape === 'function' && this.isBowtieShape(this.windAnchors)) {
             if (windLevel >= 2) {
-                this.combat_wind_triggerButterflyCircle();
-                return; 
+                this.combat_wind_triggerButterflyCircle({ refineRank, shotId: options.shotId ?? lastAnchor.shotId });
+                return;
             }
             // 等级不足，继续向下判定，通常会进入暴风绞杀
         }
@@ -2948,19 +3235,22 @@ export const combat_system = {
         const ys = anchors.map(a => a.y);
         const minX = Math.min(...xs), maxX = Math.max(...xs);
         const minY = Math.min(...ys), maxY = Math.max(...ys);
-        const rect = { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
+        const rect = { x: minX, y: minY, w: Math.max(1, maxX - minX), h: Math.max(1, maxY - minY) };
         const area = rect.w * rect.h;
         const ratio = Math.max(rect.w / rect.h, rect.h / rect.w);
-        
+        const centerX = minX + rect.w / 2;
+        const centerY = minY + rect.h / 2;
+
         // [优化]：计算平均子弹伤害作为法阵基础伤害
-        const avgBulletDamage = anchors.reduce((sum, a) => sum + (a.bulletDamage || 2), 0) / anchors.length;
+        const rawAvgDamage = anchors.reduce((sum, a) => sum + (a.bulletDamage || 2), 0) / anchors.length;
+        const avgBulletDamage = refineRank > 0 ? Math.min(rawAvgDamage, 12) : rawAvgDamage;
         let type = 'burst';
         // [重构] 优先级：风道 > 风暴核心 > 爆破
         // [等级限制] Lv3 解锁风道
         if (ratio >= 3.0 && windLevel >= 3) {
             type = 'tunnel';
-        } else if (area < 6000) {
-            // 面积较小触发风暴核心 (范围稍微放宽)
+        } else if (area < 6000 && refineRank < 3) {
+            // 面积较小触发风暴核心 (Ⅲ 阶六锚保持完整大阵聚怪与收口)
             type = 'storm_core';
         }
 
@@ -2983,12 +3273,65 @@ export const combat_system = {
             }
         }
 
+        // [Ver 13.1] Ⅱ 阶及以上：格位安全聚怪（Grid-Safe Vortex Pull）
+        // 范围内敌军统一挂 _windSlowTurns = 1（30% 减速，Boss/多格怪仅吃减速不位移）；
+        // 仅 1×1 合法敌军预订唯一空网格并在法阵结束瞬间精准归位，0 叠格 / 0 越界 / 0 下拉！
+        let vortex = null;
+        if (refineRank >= 2) {
+            const m = _getCombatGridMetrics(this);
+            const vortexRadius = Math.max(125, Math.hypot(rect.w, rect.h) * 0.68, m.cellW * 2.5);
+            const inRange = (this.enemies || []).filter(e =>
+                e && e.active && e.pos && Math.hypot(e.pos.x - centerX, e.pos.y - centerY) <= vortexRadius + (e.width || m.cellW) * 0.5
+            );
+            const eligible = [];
+            for (const e of inRange) {
+                e._windSlowTurns = Math.max(Number(e._windSlowTurns) || 0, 1);
+                if (_isGridPullEligibleSafe(e)) {
+                    eligible.push(e);
+                }
+            }
+            const slots = _allocateVortexGridSlotsSafe(this, eligible, centerX, centerY);
+            for (const [enemy] of slots.entries()) {
+                _applyVortexPullVisualSafe(enemy, centerX, centerY, 0.22);
+            }
+            vortex = {
+                cx: centerX,
+                cy: centerY,
+                radius: vortexRadius,
+                enemies: eligible,
+                slots,
+                committed: false,
+                refineRank,
+            };
+        }
+
+        // [Ver 13.1] 首次成阵或 Ⅲ 阶终阵独立高光慢动作（refineFormationBypass: true，不占普通冷却）
+        const isFirstFormation = !this._refineFirstWindFormationTriggered;
+        if (refineRank >= 1 && (isFirstFormation || refineRank >= 3)) {
+            this._refineFirstWindFormationTriggered = true;
+            if (typeof this.combat_triggerBigDamageSlowMo === 'function') {
+                this.combat_triggerBigDamageSlowMo(
+                    Math.max(12, Math.round(avgBulletDamage * 2)),
+                    'wind',
+                    refineRank >= 3 ? '🌪️ 六锚飓风终阵！' : '🌪️ 疾风成阵！',
+                    {
+                        refineFormationBypass: true,
+                        bypassCooldown: true,
+                        singleHitDamage: Math.max(12, Math.round(avgBulletDamage * 2)),
+                    }
+                );
+            }
+        }
+
+        const matrixShotId = options.shotId ?? lastAnchor.shotId ?? this._currentDamageShotId ?? null;
+        const duration = Math.max(1, Number(this.windMatrixDuration) || 40);
+
         // 4. 创建独立的法阵实例对象
         const newMatrix = {
             id: Date.now() + Math.random(),
             active: true,
-            timer: this.windMatrixDuration,
-            maxTimer: this.windMatrixDuration,
+            timer: duration,
+            maxTimer: duration,
             type: type,
             rect: rect,
             anchors: anchors,
@@ -2996,45 +3339,109 @@ export const combat_system = {
             tunnelVector: tunnelVector, // 存储矢量信息
             bulletDamage: avgBulletDamage, // 存储伤害系数
             bulletConfig: bulletConfig, // [新增] 存储完整子弹配置
+            refineRank,
+            vortex,
+            shotId: matrixShotId,
             // 5. 伤害回调
             onComplete: () => {
+                // 法阵结束瞬间先将所有被吸附怪精准归位至预订的唯一合法空网格
+                if (newMatrix.vortex && !newMatrix.vortex.committed) {
+                    newMatrix.vortex.committed = true;
+                    for (const [enemy, slot] of newMatrix.vortex.slots.entries()) {
+                        _commitVortexGridSnapSafe(enemy, slot);
+                    }
+                }
                 const windCfg = CONFIG.mechanics.wind;
-                let sizeType = area < windCfg.stormAreaThreshold ? 'small' : 'large';
+                let sizeType = (area < windCfg.stormAreaThreshold && refineRank < 3) ? 'small' : 'large';
                 let shapeType = ratio < 1.5 ? 'square' : 'rect';
-                this.combat_wind_executeCircleEffect(minX, minY, rect.w, rect.h, sizeType, shapeType, element, tunnelVector, avgBulletDamage, bulletConfig, type);
+                this.combat_wind_executeCircleEffect(
+                    minX, minY, rect.w, rect.h, sizeType, shapeType, element, tunnelVector, avgBulletDamage, bulletConfig, type,
+                    { refineRank, anchorCount: anchors.length, shotId: matrixShotId }
+                );
+                // Ⅲ 阶收口独立慢动作高光 + 额外六锚收口飓风斩
+                if (refineRank >= 3) {
+                    if (typeof this.combat_triggerBigDamageSlowMo === 'function') {
+                        this.combat_triggerBigDamageSlowMo(
+                            Math.max(14, Math.round(avgBulletDamage * 2.5)),
+                            'wind',
+                            '🌪️ 飓风收口爆发！',
+                            {
+                                refineFormationBypass: true,
+                                bypassCooldown: true,
+                                singleHitDamage: Math.max(14, Math.round(avgBulletDamage * 2.5)),
+                            }
+                        );
+                    }
+                    const finaleRadius = Math.max(130, Math.hypot(rect.w, rect.h) * 0.72);
+                    const finaleDmg = Math.max(1, Math.round(0.85 * Math.min(Math.max(1, avgBulletDamage), 12)));
+                    (this.enemies || []).forEach(e => {
+                        if (!e || !e.active || !e.pos) return;
+                        if (Math.hypot(e.pos.x - centerX, e.pos.y - centerY) <= finaleRadius + (e.width || 40) * 0.5) {
+                            this.combat_damageEnemy(e, {
+                                config: {
+                                    ...bulletConfig,
+                                    damage: finaleDmg,
+                                    wind: Math.max(1, Number(bulletConfig.wind) || 0),
+                                    _damageTypeOverride: 'wind',
+                                    _sourceTypeOverride: 'wind',
+                                    _isRefineSecondary: true,
+                                },
+                                pos: e.pos,
+                                isCopy: false,
+                                shotId: matrixShotId,
+                            }, finaleDmg);
+                        }
+                    });
+                    if (typeof this.spawn_createFloatingText === 'function') {
+                        this.spawn_createFloatingText(centerX, centerY - 26, '🌪️六锚收口!', '#5eead4', 15);
+                    }
+                }
             }
         };
 
         // 6. 推入活跃列表
+        if (!Array.isArray(this.activeWindMatrices)) this.activeWindMatrices = [];
         this.activeWindMatrices.push(newMatrix);
-        
+
         // 7. [关键] 消耗掉当前的锚点，并触发它们的消失特效
         this.windAnchors.forEach(a => {
-            this.spawn_smallWhirlwind(a.x, a.y);
-            this.combat_wind_triggerSmallWhirlwindDamage(a.x, a.y);
+            this.spawn_smallWhirlwind?.(a.x, a.y);
+            this.combat_wind_triggerSmallWhirlwindDamage(a.x, a.y, a.bulletDamage ?? avgBulletDamage, a.bulletConfig || bulletConfig, {
+                refineRank: a.refineRank ?? refineRank,
+                shotId: matrixShotId,
+            });
         });
-        this.windAnchors = []; 
-        
+        this.windAnchors = [];
+
         // 播放锁定音效 (如果已实现)
         // if (this.soundManager) this.soundManager.playEffect('lock');
     },
 
     // @section:wind_circle_geometry - 风圈几何计算与碰撞范围确定
-    combat_wind_executeCircleEffect(x, y, w, h, size, shape, element, tunnelVector = null, bulletDamage = 2, bulletConfig = null, type = 'burst') {
+    combat_wind_executeCircleEffect(x, y, w, h, size, shape, element, tunnelVector = null, bulletDamage = 2, bulletConfig = null, type = 'burst', opts = {}) {
         const centerX = x + w/2;
         const centerY = y + h/2;
+        const options = opts && typeof opts === 'object' ? opts : {};
+        const refineRank = Math.max(0, Math.floor(Number(options.refineRank ?? _getRefineFormRank(bulletConfig, 'wind')) || 0));
+        const shotId = options.shotId ?? this._currentDamageShotId ?? null;
 
         // [修改 1] 如果没有传入bulletConfig，则使用默认配置
         if (!bulletConfig) {
             bulletConfig = { wind: 1, damage: bulletDamage };
         }
+        const safeBulletDamage = refineRank > 0 ? Math.min(Math.max(1, bulletDamage), 12) : bulletDamage;
+        const windDamageCfg = (dmg) => ({
+            ...bulletConfig,
+            damage: dmg,
+            wind: Math.max(1, Number(bulletConfig.wind) || 0),
+            _damageTypeOverride: 'wind',
+            _sourceTypeOverride: 'wind',
+            _isRefineSecondary: true,
+        });
 
         // 1. 强烈的屏幕震动
-        this.triggerScreenShake(size === 'large' ? 15 : 8);
-        
-        // 2. [优化]：移除爆炸感的冲击波
-        // this.spawn_createShockwave(centerX, centerY, '#34d399', Math.max(w, h));
-        
+        this.triggerScreenShake?.(size === 'large' ? 15 : 8);
+
         // [优化]：旋风范围比法阵稍大 (1.2倍)
         const expandedW = w * 1.2;
         const expandedH = h * 1.2;
@@ -3044,49 +3451,54 @@ export const combat_system = {
         if (size === 'small') {
             // [重构] 如果是极小面积法阵触发的'storm_core'类型，则生成风暴核心
             if (type === 'storm_core') {
-                this.spawn_stormCore(centerX, centerY, Math.max(w, h) * 1.5, bulletDamage, bulletConfig);
+                this.spawn_stormCore?.(centerX, centerY, Math.max(w, h) * 1.5, safeBulletDamage, bulletConfig);
                 return; // 结束执行，不走原本的爆炸逻辑
             }
 
             if (element === 'wind') {
-                // 原本的旋风逻辑已移除，此处保留为空或重定向
-
+                if (refineRank > 0) {
+                    const dmg = Math.max(1, Math.round(safeBulletDamage * 1.4));
+                    const burstRadius = Math.max(90, Math.hypot(w, h) * 0.75);
+                    (this.enemies || []).forEach(e => {
+                        if (e && e.active && e.pos && Math.hypot(e.pos.x - centerX, e.pos.y - centerY) <= burstRadius + (e.width || 40) * 0.5) {
+                            this.combat_damageEnemy(e, { config: windDamageCfg(dmg), pos: e.pos, isCopy: false, shotId }, dmg);
+                        }
+                    });
+                }
             } else if (element === 'wind_light') {
-                this.spawn_createFloatingText(centerX, centerY, "🕳️黑洞", "#0ea5e9");
-                this.enemies.forEach(e => {
+                this.spawn_createFloatingText?.(centerX, centerY, "🕳️黑洞", "#0ea5e9");
+                (this.enemies || []).forEach(e => {
                     if (e.active && e.pos.x > expandedX && e.pos.x < expandedX + expandedW && e.pos.y > expandedY && e.pos.y < expandedY + expandedH) {
                         const dmg = 9999;
-                        // [修改 1] 套用子弹完整属性配置
-                        const windConfig = { ...bulletConfig, damage: dmg };
-                        this.combat_damageEnemy(e, { 
-                            config: windConfig, 
-                            pos: e.pos, 
+                        this.combat_damageEnemy(e, {
+                            config: windDamageCfg(dmg),
+                            pos: e.pos,
                             isCopy: false,
-                            shotId: this._currentDamageShotId 
+                            shotId,
                         });
                     }
                 })
              }
         } else if (shape === 'square') {
             if (element === 'wind') {
-                this.spawn_createFloatingText(centerX, centerY, "🌪️暴风绞杀", "#34d399");
-                
+                this.spawn_createFloatingText?.(centerX, centerY, "🌪️暴风绞杀", "#34d399");
+
                 // [重构] 暴风绞杀：多段切割伤害逻辑
                 const scatter = bulletConfig.scatter || 0;
-                const multicast = bulletConfig.multicast || 0;
-                const tickCount = 1 + scatter;
+                const multicast = refineRank > 0 ? Math.min(2, bulletConfig.multicast || 0) : (bulletConfig.multicast || 0);
+                const tickCount = Math.min(6, 1 + scatter);
                 const stormDamageMult = CONFIG.wind_system.base.stormDamageMult || 5.0;
-                const totalDmg = stormDamageMult * bulletDamage * (1 + multicast);
+                const totalDmg = (refineRank > 0 ? Math.min(stormDamageMult, 3.2) : stormDamageMult) * safeBulletDamage * (1 + multicast * (refineRank > 0 ? 0.35 : 1));
                 const tickDmg = Math.max(1, Math.floor(totalDmg / tickCount));
                 const tickInterval = 240; // 每100ms切割一次
 
                 // 1. 制造“暴风眼”视觉：大量风刃向中心旋转坍塌
-                for(let i=0; i<100; i++) {
+                for(let i=0; i<60; i++) {
                     const angle = Math.random() * Math.PI * 2;
-                    const dist = 50 + Math.random() * 150; 
+                    const dist = 50 + Math.random() * 150;
                     const px = centerX + Math.cos(angle) * dist;
                     const py = centerY + Math.sin(angle) * dist;
-                    
+
                     // 混合属性粒子
                     let pMode = 'wind_slash';
                     // @section:wind_circle_hit_detection - 风圈范围内敌人命中检测
@@ -3097,21 +3509,19 @@ export const combat_system = {
                         else if (bulletConfig.pyro > 0 && rand < 0.25) { pMode = 'ember'; color = '#fdba74'; }
                     }
 
-                    const p = this.spawn_createParticle(px, py, color, pMode);
+                    const p = this.spawn_createParticle?.(px, py, color, pMode);
                     if (p) {
                         const tangent = new Vec2(-Math.sin(angle), Math.cos(angle));
                         const inward = new Vec2(-Math.cos(angle), -Math.sin(angle));
-                        p.vel = tangent.mult(12 + Math.random()*8).add(inward.mult(4 + Math.random()*4)); 
+                        p.vel = tangent.mult(12 + Math.random()*8).add(inward.mult(4 + Math.random()*4));
                         p.size = (pMode === 'wind_slash' ? 8 : 4) + Math.random() * 10;
                         p.life = 0.6 + Math.random() * 0.4;
-                        
-                        // 为旋风粒子添加湍流，增加混沌感
                         p.turbulence = 1 + Math.random() * 2;
                     }
 
                     // [新增] 弥散微风粒子
                     if (i % 2 === 0) {
-                        const pWind = this.spawn_createParticle(px, py, '#f0fdf4', 'spark');
+                        const pWind = this.spawn_createParticle?.(px, py, '#f0fdf4', 'spark');
                         if (pWind) {
                             const tangent = new Vec2(-Math.sin(angle), Math.cos(angle));
                             pWind.vel = tangent.mult(5 + Math.random()*5);
@@ -3128,121 +3538,110 @@ export const combat_system = {
                 this.activeStrangles.push({
                     centerX, centerY,
                     expandedX, expandedY, expandedW, expandedH,
-                    bulletConfig: { ...bulletConfig },
+                    bulletConfig: windDamageCfg(tickDmg),
                     tickDmg,
                     totalTicks: tickCount,
                     currentTick: 0,
                     tickInterval: Math.round(tickInterval / (1000 / 60)), // 转换为帧数
                     tickTimer: 0,
-                    baseShotId: this._currentDamageShotId || `strangle_${Date.now()}`
+                    baseShotId: shotId || `strangle_${Date.now()}`
                 });
             } else if (element === 'wind_explosive') {
-                this.spawn_createFloatingText(centerX, centerY, "💥内爆", "#fca5a5");
-                this.enemies.forEach(e => {
+                this.spawn_createFloatingText?.(centerX, centerY, "💥内爆", "#fca5a5");
+                (this.enemies || []).forEach(e => {
                     if (e.active && e.pos.x > x && e.pos.x < x+w && e.pos.y > y && e.pos.y < y+h) {
-                        // [优化] 伤害挂钩子弹伤害倍率 (使用配置参数)
                         const cfg = CONFIG.wind_system.base;
-                        const dmg = Math.max(1, Math.floor(bulletDamage * cfg.shockwaveMult));
-                        const windConfig = { ...bulletConfig, damage: dmg };
-                        this.combat_damageEnemy(e, { 
-                            config: windConfig, 
-                            pos: e.pos, 
+                        const dmg = Math.max(1, Math.floor(safeBulletDamage * cfg.shockwaveMult));
+                        this.combat_damageEnemy(e, {
+                            config: windDamageCfg(dmg),
+                            pos: e.pos,
                             isCopy: false,
-                            shotId: this._currentDamageShotId 
+                            shotId,
                         });
-                        // [修改] 取消风属性造成的位移效果
-                        // const dir = e.pos.sub(new Vec2(centerX, centerY)).norm();
-                        // this.combat_tryMoveEnemy(e, dir.mult(40));
                     }
                 });
             } else if (element === 'wind_light') {
-                this.spawn_createFloatingText(centerX, centerY, "🛡️屏障", "#0ea5e9");
-                this.enemies.forEach(e => {
+                this.spawn_createFloatingText?.(centerX, centerY, "🛡️屏障", "#0ea5e9");
+                (this.enemies || []).forEach(e => {
                     if (e.active && e.pos.x > x && e.pos.x < x+w && e.pos.y > y && e.pos.y < y+h) {
-                        // [优化] 伤害挂钩子弹伤害倍率 (使用配置参数)
                         const cfg = CONFIG.wind_system.base;
-                        const dmg = Math.max(1, Math.floor(bulletDamage * cfg.shockwaveMult * 2)); // 屏障伤害通常更高
-                        const windConfig = { ...bulletConfig, damage: dmg };
-                        this.combat_damageEnemy(e, { 
-                            config: windConfig, 
-                            pos: e.pos, 
+                        const dmg = Math.max(1, Math.floor(safeBulletDamage * cfg.shockwaveMult * 2));
+                        this.combat_damageEnemy(e, {
+                            config: windDamageCfg(dmg),
+                            pos: e.pos,
                             isCopy: false,
-                            shotId: this._currentDamageShotId 
+                            shotId,
                         });
                     }
-                // @section:wind_circle_damage_apply - 风圈伤害应用与属性反应
                 });
             }
         } else {
             const isHorizontal = w > h;
-            // [优化]：使用计算出的矢量方向，如果没有则回退到默认
             const dir = tunnelVector ? tunnelVector.dir : (isHorizontal ? new Vec2(1, 0) : new Vec2(0, 1));
-            
+
             if (element === 'wind') {
-                this.spawn_createFloatingText(centerX, centerY, "🌪️风道", "#34d399");
-                
+                this.spawn_createFloatingText?.(centerX, centerY, "🌪️风道", "#34d399");
+
                 // 1. 绘制底色流光
-                this.drawWindTunnelFlow({x, y, w, h}, isHorizontal);
+                this.drawWindTunnelFlow?.({x, y, w, h}, isHorizontal);
 
                 // 2. [重构] 风道：多段切割伤害逻辑
                 const cfg = CONFIG.wind_system.base;
                 const scatter = bulletConfig.scatter || 0;
-                const multicast = bulletConfig.multicast || 0;
-                const tickCount = 1 + scatter;
-                const totalDmg = bulletDamage * cfg.tunnelDamageMult * (1 + multicast);
+                const multicast = refineRank > 0 ? Math.min(2, bulletConfig.multicast || 0) : (bulletConfig.multicast || 0);
+                const tickCount = Math.min(6, 1 + scatter);
+                const totalDmg = safeBulletDamage * (refineRank > 0 ? Math.min(cfg.tunnelDamageMult || 3, 3.0) : cfg.tunnelDamageMult) * (1 + multicast * (refineRank > 0 ? 0.35 : 1));
                 const tickDmg = Math.max(1, Math.floor(totalDmg / tickCount));
                 const tickInterval = 210; // 每100ms切割一次
-                
+
                 // [重构] 将 setTimeout 改为基于 Tick 的同步伤害实体
                 if (!this.activeTunnels) this.activeTunnels = [];
                 this.activeTunnels.push({
                     x, y, w, h,
                     isHorizontal,
-                    bulletConfig: { ...bulletConfig },
+                    bulletConfig: windDamageCfg(tickDmg),
                     tickDmg,
                     totalTicks: tickCount,
                     currentTick: 0,
                     tickInterval: Math.round(tickInterval / (1000 / 60)), // 转换为帧数
                     tickTimer: 0,
-                    baseShotId: this._currentDamageShotId || `tunnel_${Date.now()}`
+                    baseShotId: shotId || `tunnel_${Date.now()}`
                 });
 
                 // 4. 生成贯穿全屏的【暴风粒子流】
-                const particleCount = 150; // 加大密度
+                const particleCount = 80;
                 for(let i=0; i<particleCount; i++) {
                     let px, py;
                     if (isHorizontal) {
-                        px = Math.random() * -100; // 从屏幕外生成
+                        px = Math.random() * -100;
                         py = y + Math.random() * h;
                     } else {
                         px = x + Math.random() * w;
                         py = Math.random() * -100;
                     }
 
-                    // [修改] 根据属性混合真实粒子类型
                     let pMode = 'wind_slash';
                     let color = '#d1fae5';
                     const rand = Math.random();
-                    
+
                     if (bulletConfig) {
                         if (bulletConfig.cryo > 0 && rand < 0.3) { pMode = 'shard'; color = '#cffafe'; }
                         else if (bulletConfig.pyro > 0 && rand < 0.3) { pMode = 'ember'; color = '#fdba74'; }
                         else if (bulletConfig.lightning > 0 && rand < 0.3) { pMode = 'spark'; color = '#d8b4fe'; }
                     }
 
-                    const p = this.spawn_createParticle(px, py, color, pMode);
+                    const p = this.spawn_createParticle?.(px, py, color, pMode);
                     if (p && p.vel) {
-                        const speed = 40 + Math.random() * 30; 
+                        const speed = 40 + Math.random() * 30;
                         p.vel = dir.mult(speed);
-                        p.drag = 1.0; 
-                        
+                        p.drag = 1.0;
+
                         if (pMode === 'wind_slash') {
                             if (Math.random() < 0.3) {
-                                p.size = 20 + Math.random() * 20; // 主风刃
+                                p.size = 20 + Math.random() * 20;
                                 p.color = '#ffffff';
                             } else {
-                                // @section:wind_circle_visual_effects - 风圈视觉特效与粒子生成
-                                p.size = 5 + Math.random() * 10; // 伴生气流
+                                p.size = 5 + Math.random() * 10;
                             }
                         } else {
                             p.size = 4 + Math.random() * 6;
@@ -3254,54 +3653,46 @@ export const combat_system = {
                         p.decay = 1.0 / (framesNeeded * 1.2);
                     }
 
-                    // [新增] 湍流微风粒子层：弥散、飘逸
                     if (Math.random() < 0.4) {
-                        const pWind = this.spawn_createParticle(px, py, '#f0fdf4', 'spark');
+                        const pWind = this.spawn_createParticle?.(px, py, '#f0fdf4', 'spark');
                         if (pWind) {
                             const wSpeed = 15 + Math.random() * 15;
                             pWind.vel = dir.mult(wSpeed).add(new Vec2((Math.random()-0.5)*5, (Math.random()-0.5)*5));
-                            pWind.turbulence = 2 + Math.random() * 3; // 湍流强度
+                            pWind.turbulence = 2 + Math.random() * 3;
                             pWind.size = 1 + Math.random() * 2;
                             pWind.life = 0.8 + Math.random() * 0.4;
                             pWind.decay = 0.02;
-                            pWind.drag = 0.98; // 稍微有一点阻力，显得飘逸
+                            pWind.drag = 0.98;
                         }
                     }
                 }
             } else if (element === 'wind_explosive') {
-                this.spawn_createFloatingText(centerX, centerY, "🌊冲击波", "#fca5a5");
-                this.enemies.forEach(e => {
+                this.spawn_createFloatingText?.(centerX, centerY, "🌊冲击波", "#fca5a5");
+                (this.enemies || []).forEach(e => {
                     const inPath = isHorizontal ? (e.pos.y > y && e.pos.y < y+h) : (e.pos.x > x && e.pos.x < x+w);
                     if (e.active && inPath) {
-                        const dmg = Math.max(1, Math.floor(bulletDamage * 10));
-                        // [修改 1] 套用子弹完整属性配置
-                        const windConfig = { ...bulletConfig, damage: dmg };
-                        this.combat_damageEnemy(e, { 
-                            config: windConfig, 
-                            pos: e.pos, 
+                        const dmg = Math.max(1, Math.floor(safeBulletDamage * 10));
+                        this.combat_damageEnemy(e, {
+                            config: windDamageCfg(dmg),
+                            pos: e.pos,
                             isCopy: false,
-                            shotId: this._currentDamageShotId 
+                            shotId,
                         });
-                        // [修改] 取消风属性造成的位移效果
-                        // const pushDir = isHorizontal ? new Vec2(60, 0) : new Vec2(0, 60);
-                        // this.combat_tryMoveEnemy(e, pushDir);
                     }
                 });
             } else if (element === 'wind_light') {
-                this.spawn_createFloatingText(centerX, centerY, "⚡离子风暴", "#0ea5e9");
-                this.enemies.forEach(e => {
+                this.spawn_createFloatingText?.(centerX, centerY, "⚡离子风暴", "#0ea5e9");
+                (this.enemies || []).forEach(e => {
                     const inPath = isHorizontal ? (e.pos.y > y && e.pos.y < y+h) : (e.pos.x > x && e.pos.x < x+w);
                     if (e.active && inPath) {
-                        const dmg = Math.max(1, Math.floor(bulletDamage * 12));
-                        // [修改 1] 套用子弹完整属性配置
-                        const windConfig = { ...bulletConfig, damage: dmg };
-                        this.combat_damageEnemy(e, { 
-                            config: windConfig, 
-                            pos: e.pos, 
+                        const dmg = Math.max(1, Math.floor(safeBulletDamage * 12));
+                        this.combat_damageEnemy(e, {
+                            config: windDamageCfg(dmg),
+                            pos: e.pos,
                             isCopy: false,
-                            shotId: this._currentDamageShotId 
+                            shotId,
                         });
-                        this.spawn_createParticle(e.pos.x, e.pos.y, '#c084fc', 'spark');
+                        this.spawn_createParticle?.(e.pos.x, e.pos.y, '#c084fc', 'spark');
                     }
                 });
             }
@@ -3315,32 +3706,69 @@ export const combat_system = {
      * @returns {boolean} 是否成功移动
      */
     // === 🦋 蝴蝶法阵系统 ===
-    combat_wind_triggerButterflyCircle() {
+    combat_wind_triggerButterflyCircle(opts = {}) {
         // 1. 获取锁点和配置
-        const anchors = [...this.windAnchors];
+        const anchors = [...(this.windAnchors || [])];
         if (anchors.length < 4) return;
-        
+        const options = opts && typeof opts === 'object' ? opts : {};
+
         // 2. 计算交叉线的交点（沙漏中心）
         const p = anchors;
         const intersection = this.getLineIntersectionPoint(p[0], p[2], p[1], p[3]);
         if (!intersection) return;
-        
-        // 3. 获取子弹配置
-        const currentRecipe = this.projectiles.find(proj => proj.config.wind)?.config || { wind: true };
-        const bulletConfig = { ...currentRecipe };
-        const avgBulletDamage = anchors.reduce((sum, a) => sum + (a.bulletDamage || 2), 0) / anchors.length;
-        
+
+        // 3. 获取子弹配置（优先读取锚点自带配置，兼容 _refine.forms.wind）
+        const lastAnchor = anchors[anchors.length - 1];
+        const currentRecipe = lastAnchor?.bulletConfig
+            || this.projectiles?.find(proj => proj.config?.wind || _getRefineFormRank(proj.config, 'wind') > 0)?.config
+            || { wind: true };
+        const refineRank = Math.max(0, Math.floor(Number(options.refineRank ?? lastAnchor?.refineRank ?? _getRefineFormRank(currentRecipe, 'wind')) || 0));
+        const bulletConfig = { ...currentRecipe, _damageTypeOverride: 'wind', _sourceTypeOverride: 'wind', _isRefineSecondary: true };
+        const rawAvgDamage = anchors.reduce((sum, a) => sum + (a.bulletDamage || 2), 0) / anchors.length;
+        const avgBulletDamage = refineRank > 0 ? Math.min(rawAvgDamage, 12) : rawAvgDamage;
+
+        // Ⅱ 阶蝴蝶法阵同样执行格位安全聚怪 + 减速，且结束归位
+        let vortex = null;
+        if (refineRank >= 2) {
+            const m = _getCombatGridMetrics(this);
+            const vortexRadius = Math.max(125, m.cellW * 2.5);
+            const inRange = (this.enemies || []).filter(e =>
+                e && e.active && e.pos && Math.hypot(e.pos.x - intersection.x, e.pos.y - intersection.y) <= vortexRadius + (e.width || m.cellW) * 0.5
+            );
+            const eligible = [];
+            for (const e of inRange) {
+                e._windSlowTurns = Math.max(Number(e._windSlowTurns) || 0, 1);
+                if (_isGridPullEligibleSafe(e)) eligible.push(e);
+            }
+            const slots = _allocateVortexGridSlotsSafe(this, eligible, intersection.x, intersection.y);
+            for (const [enemy] of slots.entries()) {
+                _applyVortexPullVisualSafe(enemy, intersection.x, intersection.y, 0.25);
+            }
+            vortex = { cx: intersection.x, cy: intersection.y, radius: vortexRadius, enemies: eligible, slots, committed: false, refineRank };
+        }
+
+        if (refineRank >= 1 && !this._refineFirstWindFormationTriggered) {
+            this._refineFirstWindFormationTriggered = true;
+            if (typeof this.combat_triggerBigDamageSlowMo === 'function') {
+                this.combat_triggerBigDamageSlowMo(
+                    Math.max(12, Math.round(avgBulletDamage * 2)),
+                    'wind',
+                    '🦋 蝴蝶风阵！',
+                    { refineFormationBypass: true, bypassCooldown: true, singleHitDamage: Math.max(12, Math.round(avgBulletDamage * 2)) }
+                );
+            }
+        }
+
         // 4. [v12.0] 计算额外连射次数（单发 = 0，总风刃 = 1 + multicast）
         const multicast = Math.max(0, Math.floor(Number(bulletConfig.multicast) || 0));
-        
+
         // 5. 计算伤害冷却（使用配置参数，根据multicast减少冷却）
         const cfg = CONFIG.wind_system.butterfly;
-        // 冷却帧数随multicast增加而减少
         const cooldown = Math.max(cfg.minCooldown, Math.floor(cfg.baseCooldown - (bulletConfig.scatter || 0)));
-        
+
         // 6. 计算风刃数量（1 + multicast）
         const bladeCount = 1 + multicast;
-        
+
         const butterflyCircle = {
             center: intersection,
             anchors: anchors,
@@ -3350,55 +3778,63 @@ export const combat_system = {
             timer: 0,
             cooldown: cooldown,
             bladeCount: bladeCount,
-            firedCount: 0, // [新增] 已发射次数计数
-            maxFires: bladeCount, // [新增] 最大发射次数 (1 + multicast)
+            firedCount: 0,
+            maxFires: bladeCount,
             active: true,
-            startAnim: 60 // 启动阵图动画时长（帧）
+            startAnim: 60,
+            refineRank,
+            vortex,
         };
-        
-        // 8. 添加到游戏对象数组
+
         if (!this.butterflyCircles) this.butterflyCircles = [];
         this.butterflyCircles.push(butterflyCircle);
-        
-        // 9. 清空锁点
         this.windAnchors = [];
-        
-        // 10. 视觉反馈
-        this.spawn_createFloatingText(intersection.x, intersection.y, "🦋蝴蝶法阵", "#34d399");
-        
-        // 11. 启动粒子爆发
+        this.spawn_createFloatingText?.(intersection.x, intersection.y, "🦋蝴蝶法阵", "#34d399");
+
         for (let i = 0; i < 30; i++) {
-            const p = this.spawn_createParticle(intersection.x, intersection.y, '#34d399', 'wind_slash');
-            if (p) {
+            const pPart = this.spawn_createParticle?.(intersection.x, intersection.y, '#34d399', 'wind_slash');
+            if (pPart) {
                 const angle = Math.random() * Math.PI * 2;
                 const speed = 5 + Math.random() * 10;
-                p.vel = new Vec2(Math.cos(angle) * speed, Math.sin(angle) * speed);
-                p.life = 0.5 + Math.random() * 0.5;
+                pPart.vel = new Vec2(Math.cos(angle) * speed, Math.sin(angle) * speed);
+                pPart.life = 0.5 + Math.random() * 0.5;
             }
         }
     },
 
     combat_wind_updateButterflyCircles(timeScale) {
         if (!this.butterflyCircles) return;
-        
+
         for (let i = this.butterflyCircles.length - 1; i >= 0; i--) {
             const bc = this.butterflyCircles[i];
-            
+
             bc.timer += timeScale;
             bc.duration -= timeScale;
             if (bc.startAnim > 0) bc.startAnim -= timeScale;
-            
+
+            if (bc.vortex && !bc.vortex.committed) {
+                for (const [enemy] of bc.vortex.slots.entries()) {
+                    _applyVortexPullVisualSafe(enemy, bc.vortex.cx, bc.vortex.cy, 0.35);
+                }
+            }
+
             if (bc.timer >= bc.cooldown) {
                 bc.timer = 0;
                 this.combat_wind_fireButterflyBlades(bc);
                 bc.firedCount++;
                 // 如果发射次数达到上限，标记为结束
                 if (bc.firedCount >= bc.maxFires) {
-                    bc.duration = 0; 
+                    bc.duration = 0;
                 }
             }
-            
+
             if (bc.duration <= 0) {
+                if (bc.vortex && !bc.vortex.committed) {
+                    bc.vortex.committed = true;
+                    for (const [enemy, slot] of bc.vortex.slots.entries()) {
+                        _commitVortexGridSnapSafe(enemy, slot);
+                    }
+                }
                 bc.active = false;
                 this.butterflyCircles.splice(i, 1);
             }
@@ -3413,7 +3849,7 @@ export const combat_system = {
             new Vec2(bc.anchors[2].x, bc.anchors[2].y).sub(center).norm(),
             new Vec2(bc.anchors[3].x, bc.anchors[3].y).sub(center).norm()
         ];
-        
+
         directions.forEach((dir, idx) => {
             for (let i = 0; i < Math.ceil(bc.bladeCount / 4); i++) {
                 // [优化] 发射起点：从中心向外延伸至屏幕边缘，作为起点向内发射
@@ -3429,23 +3865,23 @@ export const combat_system = {
 
                 const rotationPhase = (bc.timer / bc.cooldown) * Math.PI * 2;
                 const bladeAngle = rotationPhase + (i / (bc.bladeCount / 4)) * Math.PI * 2;
-                
+
                 const blade = {
                     pos: startPos,
                     // 向内发射：速度方向取反
-                    vel: dir.mult(-(cfg.bladeSpeedBase + Math.random() * cfg.bladeSpeedVar)), 
+                    vel: dir.mult(-(cfg.bladeSpeedBase + Math.random() * cfg.bladeSpeedVar)),
                     bulletConfig: bc.bulletConfig,
                     bulletDamage: bc.bulletDamage,
-                    size: cfg.bladeSizeBase + Math.random() * cfg.bladeSizeVar, 
+                    size: cfg.bladeSizeBase + Math.random() * cfg.bladeSizeVar,
                     life: 1.0,
                     angle: bladeAngle,
                     rotationAxis: dir,
                     active: true,
                     cooldown: bc.cooldown, // [新增] 传递法阵计算出的伤害冷却
                     // [优化] 初始冷却设为足够大，确保第一次命中立即触发
-                    damageTimer: 100 
+                    damageTimer: 100
                 };
-                
+
                 if (!this.butterflyBlades) this.butterflyBlades = [];
                 this.butterflyBlades.push(blade);
             }
@@ -3454,15 +3890,15 @@ export const combat_system = {
 
     combat_wind_updateButterflyBlades(timeScale) {
         if (!this.butterflyBlades) return;
-        
+
         for (let i = this.butterflyBlades.length - 1; i >= 0; i--) {
             const blade = this.butterflyBlades[i];
-            
+
             // 更新位置
             blade.pos = blade.pos.add(blade.vel.mult(timeScale));
             blade.angle += 0.2 * timeScale; // 3D旋转
             blade.damageTimer += timeScale;
-            
+
             // [优化] 检查是否飞出屏幕（使用配置参数）
             const cfg = CONFIG.wind_system.butterfly;
             if (blade.pos.x < -cfg.deleteOffset || blade.pos.x > this.width + cfg.deleteOffset ||
@@ -3470,7 +3906,7 @@ export const combat_system = {
                 this.butterflyBlades.splice(i, 1);
                 continue;
             }
-            
+
             // 伤害判定（使用法阵计算出的 cooldown）
             if (blade.damageTimer >= (blade.cooldown || cfg.baseCooldown)) {
                 let hasHit = false;
@@ -3482,13 +3918,13 @@ export const combat_system = {
                         // [优化] 伤害挂钩子弹伤害倍率
                         const dmg = Math.max(1, Math.floor(blade.bulletDamage * cfg.damageMult));
                         const windConfig = { ...blade.bulletConfig, damage: dmg };
-                        this.combat_damageEnemy(e, { 
-                            config: windConfig, 
-                            pos: blade.pos, 
+                        this.combat_damageEnemy(e, {
+                            config: windConfig,
+                            pos: blade.pos,
                             isCopy: false,
-                            shotId: this._currentDamageShotId 
+                            shotId: this._currentDamageShotId
                         });
-                        
+
                         // 受击特效
                         for(let k=0; k<3; k++) {
                             const p = this.spawn_createParticle(e.pos.x, e.pos.y, '#34d399', 'wind_slash');
@@ -3509,24 +3945,24 @@ export const combat_system = {
 
     combat_wind_drawButterflyCircles(ctx) {
         if (!this.butterflyCircles) return;
-        
+
         this.butterflyCircles.forEach(bc => {
             if (bc.startAnim > 0) {
                 if (this.pixelArtMode) return drawWindCircle(ctx, bc);
                 const progress = 1 - bc.startAnim / 60;
                 const alpha = Math.sin(progress * Math.PI) * 0.6;
-                
+
                 ctx.save();
                 ctx.translate(bc.center.x, bc.center.y);
                 ctx.globalAlpha = alpha;
-                
+
                 // 1. 绘制核心光阵
                 ctx.strokeStyle = '#34d399';
                 ctx.lineWidth = 3;
                 ctx.beginPath();
                 ctx.arc(0, 0, 40 + progress * 20, 0, Math.PI * 2);
                 ctx.stroke();
-                
+
                 // 2. 绘制蝴蝶翅膀动效 (四个扇形)
                 for (let i = 0; i < 4; i++) {
                     const angle = i * Math.PI / 2 + progress * Math.PI;
@@ -3538,14 +3974,14 @@ export const combat_system = {
                     ctx.fill();
                     ctx.stroke();
                 }
-                
+
                 // 3. 绘制交叉线
                 ctx.setLineDash([5, 5]);
                 ctx.beginPath();
                 ctx.moveTo(-100, -100); ctx.lineTo(100, 100);
                 ctx.moveTo(100, -100); ctx.lineTo(-100, 100);
                 ctx.stroke();
-                
+
                 ctx.restore();
             }
         });
@@ -3553,7 +3989,7 @@ export const combat_system = {
 
     combat_wind_drawButterflyBlades(ctx) {
         if (!this.butterflyBlades) return;
-        
+
         this.butterflyBlades.forEach(blade => {
             if (this.pixelArtMode) return drawWindBlade(ctx, blade);
             // 1. 绘制辅助风粒子流（龙卷风气流感）
@@ -3563,12 +3999,12 @@ export const combat_system = {
                 const pScale = Math.cos(pOffset);
                 const pY = pScale * blade.size * 1.2;
                 const pAlpha = (0.2 + Math.abs(pScale) * 0.4) * (1 - blade.pos.dist(new Vec2(this.width/2, this.height/2)) / 1000);
-                
+
                 ctx.save();
                 ctx.translate(blade.pos.x, blade.pos.y);
                 const moveAngle = Math.atan2(blade.vel.y, blade.vel.x);
                 ctx.rotate(moveAngle);
-                
+
                 ctx.globalAlpha = Math.max(0, pAlpha);
                 ctx.fillStyle = '#ffffff';
                 ctx.beginPath();
@@ -3581,42 +4017,42 @@ export const combat_system = {
             // 2. 绘制主风刃
             ctx.save();
             ctx.translate(blade.pos.x, blade.pos.y);
-            
+
             const scale = Math.abs(Math.cos(blade.angle));
             const alpha = 0.4 + scale * 0.6;
             ctx.globalAlpha = alpha;
-            
+
             let color = '#d1fae5';
             if (blade.bulletConfig) {
                 if (blade.bulletConfig.cryo > 0) color = '#cffafe';
                 else if (blade.bulletConfig.pyro > 0) color = '#fdba74';
                 else if (blade.bulletConfig.lightning > 0) color = '#d8b4fe';
             }
-            
+
             const angle = Math.atan2(blade.vel.y, blade.vel.x);
             ctx.rotate(angle);
-            
+
             // [优化] 风刃变粗：增加垂直方向的缩放基础值
-            ctx.scale(1.2, 0.3 + scale * 1.2); 
-            
+            ctx.scale(1.2, 0.3 + scale * 1.2);
+
             const grad = ctx.createLinearGradient(-blade.size, 0, blade.size, 0);
             grad.addColorStop(0, 'rgba(255, 255, 255, 0)');
             grad.addColorStop(0.3, color);
             grad.addColorStop(0.5, '#ffffff');
             grad.addColorStop(0.7, color);
             grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
-            
+
             ctx.fillStyle = grad;
             ctx.shadowBlur = _sb(15);
             ctx.shadowColor = color;
-            
+
             ctx.beginPath();
             // [优化] 形状更厚实
             ctx.moveTo(-blade.size * 1.8, 0);
             ctx.quadraticCurveTo(0, blade.size * 0.8, blade.size * 1.8, 0);
             ctx.quadraticCurveTo(0, -blade.size * 0.8, -blade.size * 1.8, 0);
             ctx.fill();
-            
+
             ctx.restore();
         });
     },
@@ -3626,17 +4062,17 @@ export const combat_system = {
      */
     combat_wind_updateStormCores(timeScale) {
         if (!this.stormCores) return;
-        
+
         for (let i = this.stormCores.length - 1; i >= 0; i--) {
             const core = this.stormCores[i];
             core.pulsePhase += 0.05 * timeScale;
-            
+
             let hasBulletInside = false;
             this.projectiles.forEach(proj => {
                 const dist = proj.pos.dist(core.pos);
                 if (dist < core.radius) hasBulletInside = true;
             });
-            
+
             if (hasBulletInside) {
                 const cfg = CONFIG.wind_system.storm_core;
                 core.chargeTimer += timeScale;
@@ -3646,7 +4082,7 @@ export const combat_system = {
                     this.spawn_createParticle(core.pos.x, core.pos.y, '#34d399', 'spark');
                 }
             }
-            
+
             if (core.energy >= core.energyRequired) {
                 this.combat_wind_releaseStormCoreCyclone(core);
                 this.stormCores.splice(i, 1);
@@ -3870,7 +4306,7 @@ export const combat_system = {
             if (this.pixelArtMode) return drawStormCore(ctx, core);
             ctx.save();
             ctx.translate(core.pos.x, core.pos.y);
-            
+
             // 1. 背景脉冲区域
             const pulse = Math.sin(core.pulsePhase) * 0.15 + 1.0;
             ctx.globalAlpha = 0.15 * core.alpha;
@@ -3883,7 +4319,7 @@ export const combat_system = {
             // [优化] 过程值反馈：当前能量 + 当前秒内的充能进度
             const smoothEnergy = core.energy + (core.chargeTimer / 60);
             const energyRatio = Math.min(1.0, smoothEnergy / core.energyRequired);
-            
+
             // 底环
             ctx.globalAlpha = 0.2 * core.alpha;
             ctx.strokeStyle = '#ffffff';
@@ -3916,7 +4352,7 @@ export const combat_system = {
             ctx.shadowBlur = _sb(5);
             ctx.shadowColor = '#000000';
             ctx.fillText(`${core.energy}/${core.energyRequired}`, 0, core.radius + 25);
-            
+
             ctx.restore();
         });
     },
@@ -3997,6 +4433,1095 @@ export const combat_system = {
                 if (core.alpha <= 0) this.stormCores.splice(i, 1);
             }
         }
+    },
+
+    // =========================================================================
+    // [Ver 13.1] 八大超凡精炼战斗结算核心（飞剑 / 集束星雨 / 四象升华 / 棱镜核）
+    // =========================================================================
+
+    /**
+     * [Ver 13.1] 飞剑 Ⅰ/Ⅱ/Ⅲ 穿透命中触发：
+     *   - 叠加 enemy._swordScars 并触发剑痕斩击 0.6 × min(dmg, 12)（归因 flying_sword）；
+     *   - Ⅲ 阶当 _swordScars >= 3 时清零剑痕并触发「⚔️ 万剑归宗」齐射爆发（refineFormationBypass: true）。
+     */
+    combat_refine_onSwordPierce(enemy, projectile = null, rank = 0) {
+        if (!enemy || !enemy.active) return null;
+        const config = projectile?.config || {};
+        const swordRank = Math.max(
+            1,
+            Math.min(3, Math.floor(Number(rank || _getRefineFormRank(config, 'sword') || 1)))
+        );
+        const shotId = projectile?.shotId ?? this._currentDamageShotId ?? null;
+        const showEffects = !this.suppressCombatEffects;
+        const rawDmg = Math.max(1, Number(config.damage) || 2);
+        const cappedBase = Math.min(rawDmg, 12);
+
+        // 1. 叠加剑痕 + 剑痕斩击（严格守恒：0.6 × min(dmg, 12)）
+        enemy._swordScars = (Number(enemy._swordScars) || 0) + 1;
+        const scarDmg = Math.max(1, Number((0.6 * cappedBase).toFixed(2)));
+        const scarRes = enemy.takeDamage(scarDmg);
+        const scarHp = scarRes?.hpDamage ?? scarRes?.actualDamage ?? 0;
+        if (scarHp > 0 && typeof this.combat_recordDamage === 'function') {
+            this.combat_recordDamage(scarHp, 'flying_sword', 'flying_sword', shotId);
+        }
+        if (showEffects) {
+            if (typeof this.spawn_pushParticleWithLimit === 'function') {
+                this.spawn_pushParticleWithLimit(new SwordScar(enemy.pos.x, enemy.pos.y, '#38bdf8'));
+            }
+            if (typeof this.spawn_createParticle === 'function') {
+                for (let i = 0; i < 3; i++) this.spawn_createParticle(enemy.pos.x, enemy.pos.y, '#7dd3fc', 'spark');
+            }
+            if (typeof this.spawn_createFloatingText === 'function') {
+                this.spawn_createFloatingText(enemy.pos.x, enemy.pos.y - 24, `⚔️剑痕×${enemy._swordScars}`, '#38bdf8', 12);
+            }
+        }
+        if (scarRes?.killed) {
+            this.combat_finalizeEnemyKill(enemy, scarHp, shotId);
+        }
+
+        // 2. Ⅲ 阶：3 层剑痕触发「⚔️ 万剑归宗」齐射爆发
+        let wanJianGuiZong = false;
+        let burstTotal = 0;
+        if (swordRank >= 3 && (enemy._swordScars || 0) >= 3) {
+            wanJianGuiZong = true;
+            enemy._swordScars = 0;
+            const highlightDmg = Math.max(12, Math.round(cappedBase * 2.4));
+            if (typeof this.combat_triggerBigDamageSlowMo === 'function') {
+                this.combat_triggerBigDamageSlowMo(highlightDmg, 'flying_sword', '⚔️ 万剑归宗！', {
+                    refineFormationBypass: true,
+                    bypassCooldown: true,
+                    target: enemy,
+                    singleHitDamage: highlightDmg,
+                });
+            }
+
+            // 汇聚主爆 + 至多 3 名邻近目标齐射
+            const primaryBurst = Math.max(1, Math.round(1.8 * cappedBase));
+            const splashBurst = Math.max(1, Math.round(1.0 * cappedBase));
+            const targets = [];
+            if (enemy.active) targets.push({ target: enemy, dmg: primaryBurst });
+            const nearby = _findNearbyNeighbors(this, enemy, 3.0).slice(0, 3);
+            for (const other of nearby) {
+                targets.push({ target: other, dmg: splashBurst });
+            }
+            for (const item of targets) {
+                if (!item.target || !item.target.active) continue;
+                const bRes = item.target.takeDamage(item.dmg);
+                const bHp = bRes?.hpDamage ?? bRes?.actualDamage ?? 0;
+                burstTotal += bHp;
+                if (bHp > 0 && typeof this.combat_recordDamage === 'function') {
+                    this.combat_recordDamage(bHp, 'flying_sword', 'flying_sword', shotId);
+                }
+                if (showEffects && typeof this.spawn_pushParticleWithLimit === 'function') {
+                    this.spawn_pushParticleWithLimit(new SlashAnim(item.target.pos.x, item.target.pos.y, Math.random() * Math.PI * 2, 0.75, '#38bdf8'));
+                }
+                if (bRes?.killed) {
+                    this.combat_finalizeEnemyKill(item.target, bHp, shotId);
+                }
+            }
+
+            // 同步召唤 3 柄汇聚子剑追击余敌（受全局 sonSwords 上限保护）
+            const sonCfg = {
+                ...config,
+                damage: Math.max(1, Math.round(0.75 * cappedBase)),
+                type: 'flying_sword',
+                _isRefineSonSword: true,
+                _damageTypeOverride: 'flying_sword',
+                _sourceTypeOverride: 'flying_sword',
+                _isRefineSecondary: true,
+            };
+            const cx = enemy.pos?.x ?? (this.width || 360) / 2;
+            const cy = enemy.pos?.y ?? 180;
+            for (let k = 0; k < 3; k++) {
+                if (!Array.isArray(this.sonSwords)) this.sonSwords = [];
+                if (this.sonSwords.length >= 78) break;
+                const ang = (k / 3) * Math.PI * 2;
+                this.combat_flyingSword_addSon?.(cx + Math.cos(ang) * 28, cy + Math.sin(ang) * 28, null, 3, sonCfg, 0);
+            }
+            if (showEffects && typeof this.spawn_createFloatingText === 'function') {
+                this.spawn_createFloatingText(cx, cy - 38, '⚔️ 万剑归宗!', '#7dd3fc', 15);
+            }
+        }
+
+        return {
+            triggered: true,
+            rank: swordRank,
+            scars: enemy._swordScars || 0,
+            scarDamage: scarHp,
+            wanJianGuiZong,
+            burstDamage: burstTotal,
+        };
+    },
+
+    /**
+     * [Ver 13.1] 飞剑 Ⅱ 阶：在穿透轨迹生成 1.2s 驻留剑墙，持续切割穿线敌军
+     */
+    combat_refine_spawnSwordWall(x1, y1, x2, y2, dmg = 2, shotId = null) {
+        if (!Number.isFinite(x1) || !Number.isFinite(y1) || !Number.isFinite(x2) || !Number.isFinite(y2)) return null;
+        if (!Array.isArray(this.swordWalls)) this.swordWalls = [];
+        let ax1 = x1, ay1 = y1, ax2 = x2, ay2 = y2;
+        if (Math.hypot(ax2 - ax1, ay2 - ay1) < 12) {
+            ax1 -= 34;
+            ax2 += 34;
+        }
+        if (this.swordWalls.length >= 12) this.swordWalls.shift();
+        const cappedBase = Math.min(Math.max(1, Number(dmg) || 2), 12);
+        const sliceDmg = Math.max(1, Number((0.45 * cappedBase).toFixed(2)));
+        const wall = {
+            id: `sw_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            x1: ax1,
+            y1: ay1,
+            x2: ax2,
+            y2: ay2,
+            dmg: sliceDmg,
+            rawDmg: Number(dmg) || 2,
+            shotId: shotId ?? this._currentDamageShotId ?? null,
+            duration: 1.2,
+            remaining: 1.2,
+            life: 1.2,
+            maxLife: 1.2,
+            tickInterval: 0.25,
+            tickTimer: 0.25, // 首帧即触发首次剑气切割
+            active: true,
+        };
+        this.swordWalls.push(wall);
+        return wall;
+    },
+
+    combat_refine_updateSwordWalls(timeScale = 1) {
+        if (!Array.isArray(this.swordWalls) || this.swordWalls.length === 0) return;
+        const dtSec = Math.max(0, (Number(timeScale) || 1) / 60);
+        const showEffects = !this.suppressCombatEffects;
+
+        for (let i = this.swordWalls.length - 1; i >= 0; i--) {
+            const wall = this.swordWalls[i];
+            if (!wall || !wall.active) {
+                this.swordWalls.splice(i, 1);
+                continue;
+            }
+            wall.remaining = Math.max(0, (Number(wall.remaining) || 0) - dtSec);
+            wall.life = wall.remaining;
+            wall.tickTimer = (Number(wall.tickTimer) || 0) + dtSec;
+
+            if (wall.tickTimer >= (wall.tickInterval || 0.25)) {
+                wall.tickTimer = 0;
+                for (const e of (this.enemies || [])) {
+                    if (!e || !e.active || !e.pos) continue;
+                    const dist = _pointToSegmentDist(e.pos.x, e.pos.y, wall.x1, wall.y1, wall.x2, wall.y2);
+                    const hitRadius = Math.max(16, Math.min(e.width || 40, e.height || 40) * 0.55) + 8;
+                    if (dist <= hitRadius) {
+                        const res = e.takeDamage(wall.dmg);
+                        const hpDmg = res?.hpDamage ?? res?.actualDamage ?? 0;
+                        if (hpDmg > 0 && typeof this.combat_recordDamage === 'function') {
+                            this.combat_recordDamage(hpDmg, 'flying_sword', 'flying_sword', wall.shotId);
+                        }
+                        if (showEffects && hpDmg > 0) {
+                            this.spawn_createParticle?.(e.pos.x, e.pos.y, '#7dd3fc', 'spark');
+                            if (this.showDamageNumbers && typeof this.spawn_createFloatingText === 'function') {
+                                this.spawn_createFloatingText(e.pos.x, e.pos.y - 16, `-${Math.ceil(hpDmg)}`, '#38bdf8', 11);
+                            }
+                        }
+                        if (res?.killed) {
+                            this.combat_finalizeEnemyKill(e, hpDmg, wall.shotId);
+                        }
+                    }
+                }
+            }
+
+            if (wall.remaining <= 0) {
+                wall.active = false;
+                this.swordWalls.splice(i, 1);
+            }
+        }
+    },
+
+    /**
+     * [Ver 13.1] 集束星雨 Ⅲ 阶：延迟 0.35s 选出敌军最密集的列，降下 3 道垂直「☄️ 陨星雨」
+     */
+    combat_refine_scheduleClusterMeteor(recipe = null, shotId = null) {
+        const clusterRank = _getRefineFormRank(recipe, 'cluster');
+        if (clusterRank < 3) return { scheduled: false, reason: 'rank_below_3' };
+
+        if (!(this._scheduledClusterMeteorShotIds instanceof Set)) {
+            this._scheduledClusterMeteorShotIds = new Set();
+        }
+        if (this._scheduledClusterMeteorShotIds.size > 64) {
+            this._scheduledClusterMeteorShotIds.clear();
+        }
+        if (shotId != null && this._scheduledClusterMeteorShotIds.has(shotId)) {
+            return { scheduled: false, reason: 'already_scheduled' };
+        }
+        if (shotId != null) this._scheduledClusterMeteorShotIds.add(shotId);
+
+        if (!Array.isArray(this._pendingClusterMeteors)) this._pendingClusterMeteors = [];
+        const entry = {
+            shotId: shotId ?? this._currentDamageShotId ?? null,
+            recipe: recipe ? { ...recipe } : {},
+            clusterRank,
+            delay: 0.35,
+            remaining: 0.35,
+            meteorCount: 3,
+            active: true,
+            executed: false,
+        };
+        this._pendingClusterMeteors.push(entry);
+        return { scheduled: true, entry };
+    },
+
+    combat_refine_executeClusterMeteor(entry) {
+        if (!entry || entry.executed) return null;
+        entry.executed = true;
+        entry.active = false;
+
+        const m = _getCombatGridMetrics(this);
+        const activeEnemies = (this.enemies || []).filter(e => e && e.active && e.hp > 0 && e.pos);
+        const colCounts = new Array(m.cols).fill(0);
+        const colMaxY = new Array(m.cols).fill(-Infinity);
+
+        for (const e of activeEnemies) {
+            const cCols = Math.max(1, Math.round(e.gridCols || ((e.width || m.cellW) / m.cellW) || 1));
+            const baseCell = _posToGridCell(this, e.pos.x, e.pos.y);
+            const startC = Math.max(0, baseCell.col - Math.floor((cCols - 1) / 2));
+            for (let c = startC; c < Math.min(m.cols, startC + cCols); c++) {
+                colCounts[c] += 1;
+                if (e.pos.y > colMaxY[c]) colMaxY[c] = e.pos.y;
+            }
+        }
+
+        let bestCol = Math.floor(m.cols / 2);
+        let bestCount = -1;
+        for (let c = 0; c < m.cols; c++) {
+            if (colCounts[c] > bestCount || (colCounts[c] === bestCount && colMaxY[c] > colMaxY[bestCol])) {
+                bestCount = colCounts[c];
+                bestCol = c;
+            }
+        }
+
+        const colCenterX = typeof this.sys_getCombatColumnCenterX === 'function'
+            ? this.sys_getCombatColumnCenterX(bestCol)
+            : (m.left + (bestCol + 0.5) * m.cellW);
+        const colHalfW = m.cellW * 0.62;
+        const colTargets = activeEnemies.filter(e => {
+            const eHalfW = (e.width || m.cellW) * 0.45;
+            return Math.abs(e.pos.x - colCenterX) <= (colHalfW + eHalfW);
+        });
+
+        const rawDmg = Math.max(1, Number(entry.recipe?.damage) || 2);
+        const softBase = calcEffectiveBaseDamage(Math.min(rawDmg, 12));
+        const scatterBonus = 1 + Math.min(0.45, Math.max(0, Number(entry.recipe?.scatter) || 0) * 0.05);
+        const meteorDmg = Math.max(1, Number((softBase * 0.65 * scatterBonus).toFixed(2)));
+        const meteorCount = Math.max(1, Math.floor(Number(entry.meteorCount) || 3));
+        const showEffects = !this.suppressCombatEffects;
+        let totalDamage = 0;
+        let hitEvents = 0;
+
+        for (let strike = 0; strike < meteorCount; strike++) {
+            const offsetX = (strike - (meteorCount - 1) / 2) * Math.min(14, m.cellW * 0.24);
+            const impactX = colCenterX + offsetX;
+            const impactY = colTargets.length > 0
+                ? colTargets[Math.min(strike, colTargets.length - 1)].pos.y
+                : (m.topY + m.cellH * 2);
+
+            if (showEffects) {
+                if (typeof this.spawn_pushParticleWithLimit === 'function') {
+                    this.spawn_pushParticleWithLimit(new LaserBeam([
+                        new Vec2(impactX, Math.max(8, m.topY - m.cellH)),
+                        new Vec2(impactX, impactY),
+                    ], 7, '#f59e0b', false));
+                }
+                this.spawn_createShockwave?.(impactX, impactY, '#f59e0b');
+                for (let k = 0; k < 4; k++) {
+                    this.spawn_createParticle?.(impactX, impactY, k % 2 === 0 ? '#fbbf24' : '#f97316', 'ember');
+                }
+            }
+
+            for (const e of colTargets) {
+                if (!e || !e.active) continue;
+                const res = e.takeDamage(meteorDmg);
+                const hpDmg = res?.hpDamage ?? res?.actualDamage ?? 0;
+                totalDamage += hpDmg;
+                hitEvents++;
+                if (hpDmg > 0 && typeof this.combat_recordDamage === 'function') {
+                    this.combat_recordDamage(hpDmg, 'scatter', 'scatter', entry.shotId);
+                }
+                if (res?.killed) {
+                    this.combat_finalizeEnemyKill(e, hpDmg, entry.shotId);
+                }
+            }
+        }
+
+        if (showEffects && typeof this.spawn_createFloatingText === 'function') {
+            const bannerY = colTargets.length > 0 ? colTargets[0].pos.y - 34 : (m.topY + m.cellH);
+            this.spawn_createFloatingText(colCenterX, bannerY, '☄️ 陨星雨!', '#fbbf24', 15);
+        }
+        return {
+            column: bestCol,
+            centerX: colCenterX,
+            meteorCount,
+            meteorDmg,
+            targetsHit: colTargets.length,
+            hitEvents,
+            totalDamage,
+        };
+    },
+
+    combat_refine_updateClusterMeteors(timeScale = 1) {
+        if (!Array.isArray(this._pendingClusterMeteors) || this._pendingClusterMeteors.length === 0) return;
+        const dtSec = Math.max(0, (Number(timeScale) || 1) / 60);
+        for (let i = this._pendingClusterMeteors.length - 1; i >= 0; i--) {
+            const entry = this._pendingClusterMeteors[i];
+            if (!entry || !entry.active || entry.executed) {
+                this._pendingClusterMeteors.splice(i, 1);
+                continue;
+            }
+            entry.remaining -= dtSec;
+            if (entry.remaining <= 0) {
+                this.combat_refine_executeClusterMeteor(entry);
+                this._pendingClusterMeteors.splice(i, 1);
+            }
+        }
+    },
+
+    /**
+     * [Ver 13.1] 同步战场引雷针列表与双针高压电网连线（磁暴 Ⅰ/Ⅱ）
+     */
+    combat_refine_syncLightningRods() {
+        const activeRods = (this.enemies || []).filter(e => e && e.active && (e._lightningRodTurns || 0) > 0);
+        this.lightningRods = activeRods.map(e => ({
+            enemy: e,
+            x: e.pos?.x || 0,
+            y: e.pos?.y || 0,
+            turnsLeft: e._lightningRodTurns || 0,
+            rank: e._lightningRodRank || 1,
+        }));
+        const pairs = [];
+        if (activeRods.length >= 2 && activeRods.some(e => (e._lightningRodRank || 0) >= 2)) {
+            for (let i = 0; i < activeRods.length; i++) {
+                for (let j = i + 1; j < activeRods.length; j++) {
+                    pairs.push({
+                        a: activeRods[i],
+                        b: activeRods[j],
+                        rank: Math.max(activeRods[i]._lightningRodRank || 1, activeRods[j]._lightningRodRank || 1),
+                    });
+                }
+            }
+        }
+        this._lightningFencePairs = pairs;
+        return this.lightningRods;
+    },
+
+    /**
+     * [Ver 13.1] 磁暴 Ⅱ 阶：结算所有双引雷针之间的高压电网线伤害（穿线敌军受击，Ⅲ 阶同步剥盾）
+     */
+    combat_refine_triggerLightningFence(shotId = null) {
+        this.combat_refine_syncLightningRods();
+        const pairs = this._lightningFencePairs || [];
+        if (pairs.length === 0) return { hits: 0, totalDamage: 0 };
+        const showEffects = !this.suppressCombatEffects;
+        let hits = 0;
+        let totalDamage = 0;
+        const struckSet = new Set();
+
+        for (const pair of pairs) {
+            const { a, b, rank } = pair;
+            if (!a?.active || !b?.active || !a.pos || !b.pos) continue;
+            const baseRef = Math.min(Math.max(2, Number(a._lightningRodBaseDmg) || Number(b._lightningRodBaseDmg) || 4), 12);
+            const fenceDmg = Math.max(1, Math.round(0.6 * baseRef));
+            for (const other of (this.enemies || [])) {
+                if (!other || !other.active || other === a || other === b || !other.pos || struckSet.has(other)) continue;
+                const dist = _pointToSegmentDist(other.pos.x, other.pos.y, a.pos.x, a.pos.y, b.pos.x, b.pos.y);
+                const hitRadius = Math.max(18, Math.min(other.width || 40, other.height || 40) * 0.55);
+                if (dist <= hitRadius) {
+                    struckSet.add(other);
+                    if (rank >= 3) _stripEnemyShieldLayer(other);
+                    const res = other.takeDamage(fenceDmg);
+                    const hpDmg = res?.hpDamage ?? res?.actualDamage ?? 0;
+                    hits++;
+                    totalDamage += hpDmg;
+                    if (hpDmg > 0 && typeof this.combat_recordDamage === 'function') {
+                        this.combat_recordDamage(hpDmg, 'lightning', 'main', shotId);
+                    }
+                    if (showEffects) {
+                        if (typeof this.spawn_createFloatingText === 'function' && hpDmg > 0) {
+                            this.spawn_createFloatingText(other.pos.x, other.pos.y - 22, `⚡电网 -${Math.ceil(hpDmg)}`, '#c084fc', 12);
+                        }
+                        this.spawn_createParticle?.(other.pos.x, other.pos.y, '#c084fc', 'spark');
+                    }
+                    if (res?.killed) {
+                        this.combat_finalizeEnemyKill(other, hpDmg, shotId);
+                    }
+                }
+            }
+        }
+        return { hits, totalDamage };
+    },
+
+    combat_refine_updateLightningFences(timeScale = 1) {
+        this.combat_refine_syncLightningRods();
+        if (!Array.isArray(this._lightningFencePairs) || this._lightningFencePairs.length === 0) {
+            this._lightningFenceTickTimer = 0;
+            return;
+        }
+        const dtSec = Math.max(0, (Number(timeScale) || 1) / 60);
+        this._lightningFenceTickTimer = (Number(this._lightningFenceTickTimer) || 0) + dtSec;
+        if (this._lightningFenceTickTimer >= 0.45) {
+            this._lightningFenceTickTimer = 0;
+            this.combat_refine_triggerLightningFence(this._currentDamageShotId ?? null);
+        }
+    },
+
+    /**
+     * [Ver 13.1] 瘟疫 Ⅰ 阶：击杀中毒目标将 100% 剩余毒层传染给上下左右相邻格敌军
+     */
+    combat_refine_spreadPlagueContagion(enemy, sourceRank = 1) {
+        if (!enemy || enemy._plagueSpreadTriggered) return 0;
+        const stacks = Math.max(0, Math.floor(Number(enemy.venomStacks) || 0));
+        if (stacks <= 0) return 0;
+        const neighbors = _findOrthogonalNeighbors(this, enemy);
+        if (neighbors.length === 0) return 0;
+        enemy._plagueSpreadTriggered = true;
+        const rank = Math.max(1, Number(sourceRank) || Number(enemy._plagueRank) || 1);
+        const applied = typeof this.combat_spreadVenomStacks === 'function'
+            ? this.combat_spreadVenomStacks(enemy, neighbors, stacks)
+            : 0;
+        for (const other of neighbors) {
+            if (!other || !other.active) continue;
+            other._plagueRank = Math.max(Number(other._plagueRank) || 0, rank);
+        }
+        if (!this.suppressCombatEffects && applied > 0 && typeof this.spawn_createFloatingText === 'function') {
+            this.spawn_createFloatingText(enemy.pos.x, enemy.pos.y - 26, `☣️瘟疫传染×${applied}`, '#4ade80', 12);
+        }
+        return applied;
+    },
+
+    /**
+     * [Ver 13.1] 敌军回合行动前钩子（由 Enemy.startTurnAction(game) 及无头测试直接调用）：
+     *   - 瘟疫 Ⅱ：敌军行动时提前结算 1 次毒伤并蚀穿 1 层护盾/护甲；
+     *   - 熔核 Ⅰ：敌军停留于焦土格（scorchedCells）时受到焦土火伤。
+     */
+    combat_refine_onEnemyTurnAction(enemy) {
+        if (!enemy || !enemy.active) return { alive: false };
+        const roundKey = this.round || 1;
+        const showEffects = !this.suppressCombatEffects;
+        let plagueTicked = false;
+        let shieldStripped = false;
+        let scorched = false;
+
+        // 1. 瘟疫 Ⅱ：提前结算一次毒伤 + 蚀穿 1 层盾/护甲（每回合每敌限 1 次幂等）
+        if ((enemy._plagueRank || 0) >= 2 && (enemy.venomStacks || 0) > 0 && enemy._plagueEarlyTickRound !== roundKey) {
+            enemy._plagueEarlyTickRound = roundKey;
+            plagueTicked = true;
+            shieldStripped = _stripEnemyShieldLayer(enemy);
+            const venomCfg = (CONFIG.mechanics && CONFIG.mechanics.venom) || {};
+            const rawStacks = Math.max(0, Number(enemy.venomStacks) || 0);
+            const lin = venomCfg.linearStacks ?? 30;
+            const sqrtScale = venomCfg.overflowSqrtScale ?? 6;
+            const effStacks = rawStacks <= lin ? rawStacks : lin + Math.sqrt(rawStacks - lin) * sqrtScale;
+            const earlyDmg = Math.max(1, Math.ceil(effStacks * (venomCfg.dotPerStack || 0.8)));
+            const res = enemy.takeDamage(earlyDmg, null, true);
+            const hpDmg = res?.hpDamage ?? res?.actualDamage ?? 0;
+            if (hpDmg > 0 && typeof this.combat_recordDamage === 'function') {
+                this.combat_recordDamage(hpDmg, 'venom', 'main', null);
+            }
+            if (showEffects) {
+                if (typeof this.spawn_createFloatingText === 'function') {
+                    const tag = shieldStripped ? `☣️蚀盾毒发 -${Math.ceil(hpDmg)}` : `☣️毒发 -${Math.ceil(hpDmg)}`;
+                    this.spawn_createFloatingText(enemy.pos.x, enemy.pos.y - 28, tag, '#4ade80', 12);
+                }
+                this.spawn_createParticle?.(enemy.pos.x, enemy.pos.y, '#84cc16', 'mist');
+            }
+            if (res?.killed || !enemy.active) {
+                this.combat_finalizeEnemyKill(enemy, hpDmg, null);
+                return { alive: false, killed: true, plagueTicked, shieldStripped };
+            }
+        }
+
+        // 2. 熔核 Ⅰ：停留于焦土格吃火伤
+        if (enemy.active && Array.isArray(this.scorchedCells) && this.scorchedCells.length > 0 && enemy.pos) {
+            const cell = _posToGridCell(this, enemy.pos.x, enemy.pos.y);
+            const match = this.scorchedCells.find(sc =>
+                sc && (sc.turnsLeft || 0) > 0 && (
+                    (sc.col === cell.col && sc.row === cell.row) ||
+                    (Math.abs(enemy.pos.x - sc.x) <= (sc.width || cell.width) * 0.52 && Math.abs(enemy.pos.y - sc.y) <= (sc.height || cell.height) * 0.52)
+                )
+            );
+            const cellKey = `${roundKey}:${cell.col},${cell.row}`;
+            if (match && enemy._scorchedTickKey !== cellKey) {
+                enemy._scorchedTickKey = cellKey;
+                scorched = true;
+                const burnDmg = Math.max(1, Number(match.dmg) || 2);
+                enemy.applyTemp?.(12);
+                const res = enemy.takeDamage(burnDmg);
+                const hpDmg = res?.hpDamage ?? res?.actualDamage ?? 0;
+                if (hpDmg > 0 && typeof this.combat_recordDamage === 'function') {
+                    this.combat_recordDamage(hpDmg, 'pyro', 'main', match.shotId || null);
+                }
+                if (showEffects && hpDmg > 0) {
+                    this.spawn_createFloatingText?.(enemy.pos.x, enemy.pos.y - 24, `🌋焦土 -${Math.ceil(hpDmg)}`, '#fb923c', 12);
+                    this.spawn_createParticle?.(enemy.pos.x, enemy.pos.y, '#f97316', 'ember');
+                }
+                if (res?.killed || !enemy.active) {
+                    this.combat_finalizeEnemyKill(enemy, hpDmg, match.shotId || null);
+                    return { alive: false, killed: true, plagueTicked, shieldStripped, scorched };
+                }
+            }
+        }
+
+        return { alive: !!enemy.active, killed: false, plagueTicked, shieldStripped, scorched };
+    },
+
+    /**
+     * [Ver 13.1] 敌军踏入焦土格即时检测（移动进入新格触发一次焦土火伤）
+     */
+    combat_refine_checkScorchedCells() {
+        if (!Array.isArray(this.scorchedCells) || this.scorchedCells.length === 0) return;
+        const roundKey = this.round || 1;
+        const showEffects = !this.suppressCombatEffects;
+        for (const e of (this.enemies || [])) {
+            if (!e || !e.active || !e.pos) continue;
+            const cell = _posToGridCell(this, e.pos.x, e.pos.y);
+            const cellKey = `${roundKey}:${cell.col},${cell.row}`;
+            if (e._scorchedTickKey === cellKey) continue;
+            const match = this.scorchedCells.find(sc =>
+                sc && (sc.turnsLeft || 0) > 0 && sc.col === cell.col && sc.row === cell.row
+            );
+            if (!match) continue;
+            // 仅在刚步入（或回合扫描期间）触发，避免命中当帧在创建焦土格的瞬间重复扣血
+            if (match.createdRound === roundKey && !this.isEnemyTurn && e._scorchedOriginEnemy === match) continue;
+            if (match.createdRound === roundKey && !this.isEnemyTurn) continue;
+            e._scorchedTickKey = cellKey;
+            const burnDmg = Math.max(1, Number(match.dmg) || 2);
+            e.applyTemp?.(12);
+            const res = e.takeDamage(burnDmg);
+            const hpDmg = res?.hpDamage ?? res?.actualDamage ?? 0;
+            if (hpDmg > 0 && typeof this.combat_recordDamage === 'function') {
+                this.combat_recordDamage(hpDmg, 'pyro', 'main', match.shotId || null);
+            }
+            if (showEffects && hpDmg > 0) {
+                this.spawn_createFloatingText?.(e.pos.x, e.pos.y - 24, `🌋焦土 -${Math.ceil(hpDmg)}`, '#fb923c', 12);
+                this.spawn_createParticle?.(e.pos.x, e.pos.y, '#f97316', 'ember');
+            }
+            if (res?.killed || !e.active) {
+                this.combat_finalizeEnemyKill(e, hpDmg, match.shotId || null);
+            }
+        }
+    },
+
+    /**
+     * [Ver 13.1] 敌方回合结束时衰减战场超凡状态（焦土格、冰棱柱路障、引雷针回合）
+     */
+    combat_refine_decayFieldTurns() {
+        if (Array.isArray(this.scorchedCells)) {
+            this.scorchedCells = this.scorchedCells
+                .map(c => ({ ...c, turnsLeft: Math.max(0, (Number(c.turnsLeft) || 0) - 1) }))
+                .filter(c => c.turnsLeft > 0);
+        }
+        if (Array.isArray(this.icePillars)) {
+            this.icePillars = this.icePillars
+                .filter(p => p && p.active !== false && (Number(p.turnsLeft) || 0) > 0)
+                .map(p => ({ ...p, turnsLeft: Math.max(0, (Number(p.turnsLeft) || 0) - 1) }))
+                .filter(p => p.turnsLeft > 0);
+        }
+        for (const e of (this.enemies || [])) {
+            if (!e) continue;
+            if ((e._lightningRodTurns || 0) > 0) {
+                e._lightningRodTurns = Math.max(0, e._lightningRodTurns - 1);
+            }
+        }
+        this.combat_refine_syncLightningRods();
+    },
+
+    /**
+     * [Ver 13.1] 每战斗帧驱动超凡战场运行时（风阵聚怪视觉、剑墙切割、星雨延迟陨星、电网脉冲、焦土步入、回合衰减与渲染）
+     */
+    combat_refine_updateRuntime(timeScale = 1, ctx = null) {
+        // 1. 活跃风阵 Ⅱ/Ⅲ 阶视觉聚怪更新
+        if (Array.isArray(this.activeWindMatrices) && this.activeWindMatrices.length > 0) {
+            for (const matrix of this.activeWindMatrices) {
+                if (!matrix || !matrix.active || !matrix.vortex || matrix.vortex.committed) continue;
+                const progress = Math.max(0, Math.min(1, 1 - (matrix.timer || 0) / Math.max(1, matrix.maxTimer || 40)));
+                const pullRatio = Math.sin(progress * Math.PI * 0.85) * 0.55;
+                for (const [enemy] of matrix.vortex.slots.entries()) {
+                    _applyVortexPullVisualSafe(enemy, matrix.vortex.cx, matrix.vortex.cy, pullRatio);
+                }
+            }
+        }
+
+        // 2. 飞剑 Ⅱ 剑墙持续切割
+        this.combat_refine_updateSwordWalls(timeScale);
+
+        // 3. 集束星雨 Ⅲ 延迟 0.35s 陨星雨
+        this.combat_refine_updateClusterMeteors(timeScale);
+
+        // 4. 磁暴 Ⅱ 高压电网定时脉冲
+        this.combat_refine_updateLightningFences(timeScale);
+
+        // 5. 敌方回合步入焦土格检测 & 回合切换时自动衰减战场持续物
+        if (this.isEnemyTurn) {
+            this.combat_refine_checkScorchedCells();
+        }
+        if (this._refinePrevIsEnemyTurn === true && !this.isEnemyTurn) {
+            this.combat_refine_decayFieldTurns();
+        }
+        this._refinePrevIsEnemyTurn = !!this.isEnemyTurn;
+
+        // 6. 渲染超凡战场叠加层（冰棱柱 / 剑墙 / 引雷针与高压电网 / 气旋拉扯线）
+        if (ctx && typeof this.render_refineOverlayEffects === 'function') {
+            this.render_refineOverlayEffects(ctx);
+        }
+    },
+
+    /**
+     * [Ver 13.1] 命中结算统一超凡钩子（熔核 / 冰棺 / 磁暴 / 瘟疫 / 多元素棱镜反应核）
+     */
+    combat_refine_onDamageResolved(enemy, projectile, config = {}, ctx = {}) {
+        if (!enemy || !config || config._isRefineSecondary) {
+            return { killed: !!ctx.killed };
+        }
+        const shotId = ctx.shotId ?? projectile?.shotId ?? null;
+        const showEffects = !this.suppressCombatEffects;
+        const rawDmg = Math.max(1, Number(config.damage) || 2);
+        const cappedBase = Math.min(rawDmg, 12);
+        let killed = !!ctx.killed || !enemy.active || (enemy.hp <= 0);
+
+        const solarRank = _getRefineFormRank(config, 'solar');
+        const permafrostRank = _getRefineFormRank(config, 'permafrost');
+        const teslaRank = _getRefineFormRank(config, 'tesla');
+        const plagueRank = Math.max(_getRefineFormRank(config, 'plague'), Number(ctx.preHitPlagueRank) || 0, Number(enemy._plagueRank) || 0);
+        const prismRank = _getRefineFormRank(config, 'prism');
+
+        // ─── A. 🌋 熔核 solar (Ⅰ/Ⅱ/Ⅲ) ─────────────────────────────────────
+        if (solarRank >= 1 && enemy.pos) {
+            // Ⅰ 阶：在敌人所在网格留 2 回合「焦土格」
+            if (!Array.isArray(this.scorchedCells)) this.scorchedCells = [];
+            const cell = _posToGridCell(this, enemy.pos.x, enemy.pos.y);
+            const scorchDmg = Math.max(1, Math.round(0.55 * cappedBase));
+            const existing = this.scorchedCells.find(sc => sc && sc.col === cell.col && sc.row === cell.row);
+            if (existing) {
+                existing.turnsLeft = Math.max(existing.turnsLeft || 0, 2);
+                existing.maxTurns = 2;
+                existing.dmg = Math.max(existing.dmg || 1, scorchDmg);
+                existing.rank = Math.max(existing.rank || 1, solarRank);
+                existing.shotId = shotId;
+            } else {
+                if (this.scorchedCells.length >= 18) this.scorchedCells.shift();
+                this.scorchedCells.push({
+                    col: cell.col,
+                    row: cell.row,
+                    x: cell.x,
+                    y: cell.y,
+                    width: cell.width,
+                    height: cell.height,
+                    turnsLeft: 2,
+                    maxTurns: 2,
+                    dmg: scorchDmg,
+                    rank: solarRank,
+                    createdRound: this.round || 1,
+                    shotId,
+                });
+            }
+
+            // Ⅲ 阶：火伤剥离 1 层护盾 + 触发全场热浪波（每发限 1 次）
+            if (solarRank >= 3) {
+                const stripped = _stripEnemyShieldLayer(enemy);
+                if (stripped && showEffects) {
+                    this.spawn_createFloatingText?.(enemy.pos.x, enemy.pos.y - 32, '🌋熔盾 -1', '#fb923c', 12);
+                }
+                if (!(this._solarHeatwaveShotIds instanceof Set)) this._solarHeatwaveShotIds = new Set();
+                if (this._solarHeatwaveShotIds.size > 64) this._solarHeatwaveShotIds.clear();
+                const canFireWave = shotId == null || !this._solarHeatwaveShotIds.has(shotId);
+                if (canFireWave) {
+                    if (shotId != null) this._solarHeatwaveShotIds.add(shotId);
+                    const waveDmg = Math.max(1, Math.round(0.45 * cappedBase));
+                    for (const other of (this.enemies || [])) {
+                        if (!other || !other.active) continue;
+                        other.applyTemp?.(18);
+                        const wRes = other.takeDamage(waveDmg);
+                        const wHp = wRes?.hpDamage ?? wRes?.actualDamage ?? 0;
+                        if (wHp > 0 && typeof this.combat_recordDamage === 'function') {
+                            this.combat_recordDamage(wHp, 'pyro', 'main', shotId);
+                        }
+                        if (wRes?.killed) {
+                            if (other === enemy) killed = true;
+                            else this.combat_finalizeEnemyKill(other, wHp, shotId);
+                        }
+                    }
+                    if (showEffects) {
+                        if (Array.isArray(this.fireWaves)) this.fireWaves.push(new FireWave(enemy.pos.x, enemy.pos.y));
+                        this.spawn_createFloatingText?.(enemy.pos.x, enemy.pos.y - 42, '🌋全场热浪!', '#f97316', 14);
+                    }
+                    if (this._refineRank3WaveRound !== (this.round || 1)) {
+                        this._refineRank3WaveRound = this.round || 1;
+                        this.combat_triggerBigDamageSlowMo?.(Math.max(12, waveDmg * 3), 'pyro', '🌋 熔核热浪！', {
+                            refineFormationBypass: true,
+                            bypassCooldown: true,
+                            singleHitDamage: Math.max(12, waveDmg * 3),
+                        });
+                    }
+                }
+            }
+        }
+
+        // ─── B. 🧊 冰棺 permafrost (Ⅰ/Ⅱ/Ⅲ) ─────────────────────────────────
+        const isChilledOrFrozenNow = _isEnemyChilledOrFrozenState(enemy) || !!ctx.preHitFrozen;
+        const isFrozenNow = _isEnemyFrozenState(enemy) || !!ctx.preHitFrozen;
+        if (permafrostRank >= 1 && enemy.pos) {
+            // Ⅰ 阶：命中冰冷/冻结目标向邻格溅射低温霜寒
+            if (isChilledOrFrozenNow) {
+                const chillNeighbors = _findNearbyNeighbors(this, enemy, 1.55).slice(0, 4);
+                const chillTemp = -Math.max(14, Math.round(14 + Math.min(6, Number(config.cryo) || 1) * 3));
+                const splashDmg = Math.max(1, Math.round(0.35 * cappedBase));
+                for (const other of chillNeighbors) {
+                    if (!other || !other.active) continue;
+                    other.applyTemp?.(chillTemp);
+                    const sRes = other.takeDamage(splashDmg);
+                    const sHp = sRes?.hpDamage ?? sRes?.actualDamage ?? 0;
+                    if (sHp > 0 && typeof this.combat_recordDamage === 'function') {
+                        this.combat_recordDamage(sHp, 'cryo', 'main', shotId);
+                    }
+                    if (showEffects) {
+                        this.spawn_createParticle?.(other.pos.x, other.pos.y, '#a5f3fc', 'shard');
+                    }
+                    if (sRes?.killed) {
+                        this.combat_finalizeEnemyKill(other, sHp, shotId);
+                    }
+                }
+            }
+
+            // Ⅲ 阶：极寒斩杀血量 < 15% 的冻结非 Boss 敌军（对 Boss 造成 5% 额外碎冰爆伤）
+            if (permafrostRank >= 3 && !killed && enemy.active && isFrozenNow) {
+                if (enemy.type !== 'boss') {
+                    if ((enemy.maxHp || 0) > 0 && (enemy.hp / enemy.maxHp) < 0.15) {
+                        const execDmg = Math.max(1, Math.ceil(enemy.hp + 1));
+                        const exRes = enemy.takeDamage(execDmg, null, true);
+                        const exHp = exRes?.hpDamage ?? exRes?.actualDamage ?? 0;
+                        if (exHp > 0 && typeof this.combat_recordDamage === 'function') {
+                            this.combat_recordDamage(exHp, 'cryo', 'main', shotId);
+                        }
+                        if (showEffects) {
+                            if (Array.isArray(this.iceWaves)) this.iceWaves.push(new IceWave(enemy.pos.x, enemy.pos.y));
+                            this.spawn_createFloatingText?.(enemy.pos.x, enemy.pos.y - 36, '🧊极寒斩杀!', '#a5f3fc', 15);
+                        }
+                        if (exRes?.killed || !enemy.active || enemy.hp <= 0) {
+                            killed = true;
+                        }
+                    }
+                } else {
+                    const canShatterBoss = shotId == null || enemy._permafrostBossShatterShotId !== shotId;
+                    if (canShatterBoss) {
+                        if (shotId != null) enemy._permafrostBossShatterShotId = shotId;
+                        const shatterDmg = Math.max(1, Math.round((enemy.maxHp || 20) * 0.05));
+                        const shRes = enemy.takeDamage(shatterDmg, null, true);
+                        const shHp = shRes?.hpDamage ?? shRes?.actualDamage ?? 0;
+                        if (shHp > 0 && typeof this.combat_recordDamage === 'function') {
+                            this.combat_recordDamage(shHp, 'cryo', 'main', shotId);
+                        }
+                        if (showEffects) {
+                            if (Array.isArray(this.iceWaves)) this.iceWaves.push(new IceWave(enemy.pos.x, enemy.pos.y));
+                            this.spawn_createFloatingText?.(enemy.pos.x, enemy.pos.y - 36, `🧊碎冰爆 -${Math.ceil(shHp)}`, '#67e8f9', 14);
+                        }
+                        if (shRes?.killed || !enemy.active || enemy.hp <= 0) {
+                            killed = true;
+                        }
+                    }
+                }
+            }
+        }
+
+        // ─── C. 🌩️ 磁暴 tesla (Ⅰ/Ⅱ/Ⅲ) ─────────────────────────────────────
+        // Part C1: 任意子弹打到其他敌军时，导引 1 道电弧劈向引雷针目标（每发限 3 次防死循环）
+        const activeOtherRods = (this.enemies || []).filter(e =>
+            e && e.active && e !== enemy && (e._lightningRodTurns || 0) > 0
+        );
+        if (activeOtherRods.length > 0) {
+            if (!(this._teslaRodArcCountByShot instanceof Map)) this._teslaRodArcCountByShot = new Map();
+            if (this._teslaRodArcCountByShot.size > 64) this._teslaRodArcCountByShot.clear();
+            const currentCount = shotId != null
+                ? (this._teslaRodArcCountByShot.get(shotId) || 0)
+                : (projectile?._teslaRodArcCount || 0);
+            if (currentCount < 3) {
+                if (shotId != null) this._teslaRodArcCountByShot.set(shotId, currentCount + 1);
+                else if (projectile) projectile._teslaRodArcCount = currentCount + 1;
+
+                activeOtherRods.sort((a, b) => (b.hp || 0) - (a.hp || 0));
+                const rodTarget = activeOtherRods[0];
+                const arcBase = Math.min(Math.max(1, Number(config.damage) || Number(rodTarget._lightningRodBaseDmg) || 2), 12);
+                const arcDmg = Math.max(1, Math.round(0.65 * arcBase));
+                if ((rodTarget._lightningRodRank || 0) >= 3 || teslaRank >= 3) {
+                    const stripped = _stripEnemyShieldLayer(rodTarget);
+                    if (stripped && showEffects) {
+                        this.spawn_createFloatingText?.(rodTarget.pos.x, rodTarget.pos.y - 34, '🌩️破盾 -1', '#c084fc', 12);
+                    }
+                }
+                const arcRes = rodTarget.takeDamage(arcDmg);
+                const arcHp = arcRes?.hpDamage ?? arcRes?.actualDamage ?? 0;
+                if (arcHp > 0 && typeof this.combat_recordDamage === 'function') {
+                    this.combat_recordDamage(arcHp, 'lightning', 'main', shotId);
+                }
+                if (showEffects) {
+                    const perfCfg = CONFIG.performance?.[this.perfQualityLevel || 'high'] || { lightningLimit: 12 };
+                    if (Array.isArray(this.lightningBolts) && this.lightningBolts.length < (perfCfg.lightningLimit || 12)) {
+                        this.lightningBolts.push(new LightningBolt(enemy.pos.x, enemy.pos.y, rodTarget.pos.x, rodTarget.pos.y));
+                    }
+                    if (arcHp > 0) {
+                        this.spawn_createFloatingText?.(rodTarget.pos.x, rodTarget.pos.y - 24, `🌩️引雷 -${Math.ceil(arcHp)}`, '#c084fc', 12);
+                    }
+                }
+                if (arcRes?.killed) {
+                    this.combat_finalizeEnemyKill(rodTarget, arcHp, shotId);
+                }
+            }
+        }
+
+        // Part C2: 磁暴子弹挂引雷针（Ⅰ：最高血 2 回合；Ⅱ：支持双引雷针形成高压电网；Ⅲ：剥离 1 层护盾）
+        if (teslaRank >= 1) {
+            if (teslaRank >= 3 && enemy.active) {
+                const stripped = _stripEnemyShieldLayer(enemy);
+                if (stripped && showEffects) {
+                    this.spawn_createFloatingText?.(enemy.pos.x, enemy.pos.y - 34, '🌩️磁暴破盾 -1', '#c084fc', 12);
+                }
+            }
+            const aliveEnemies = (this.enemies || []).filter(e => e && e.active && e.hp > 0);
+            if (aliveEnemies.length > 0) {
+                const maxRods = teslaRank >= 3 ? 3 : (teslaRank >= 2 ? 2 : 1);
+                const existingRods = aliveEnemies.filter(e => (e._lightningRodTurns || 0) > 0);
+                const highestAlive = aliveEnemies.reduce((best, cur) => ((cur.hp || 0) > (best.hp || 0) ? cur : best), aliveEnemies[0]);
+                const unmarked = aliveEnemies.filter(e => !(e._lightningRodTurns > 0));
+                let rodCandidate = null;
+                if (enemy.active && !(enemy._lightningRodTurns > 0) && (enemy === highestAlive || (existingRods.length >= 1 && existingRods.length < maxRods))) {
+                    rodCandidate = enemy;
+                } else if (existingRods.length === 0) {
+                    rodCandidate = highestAlive;
+                } else if (existingRods.length < maxRods && unmarked.length > 0) {
+                    rodCandidate = unmarked.reduce((best, cur) => ((cur.hp || 0) > (best.hp || 0) ? cur : best), unmarked[0]);
+                } else {
+                    rodCandidate = (enemy.active && (enemy._lightningRodTurns || 0) > 0) ? enemy : highestAlive;
+                }
+                if (rodCandidate && rodCandidate.active) {
+                    rodCandidate._lightningRodTurns = Math.max(Number(rodCandidate._lightningRodTurns) || 0, 2);
+                    rodCandidate._lightningRodRank = Math.max(Number(rodCandidate._lightningRodRank) || 0, teslaRank);
+                    rodCandidate._lightningRodBaseDmg = Math.max(Number(rodCandidate._lightningRodBaseDmg) || 0, cappedBase);
+                    if (showEffects) {
+                        this.spawn_createFloatingText?.(rodCandidate.pos.x, rodCandidate.pos.y - 30, '🌩️引雷针', '#fde047', 12);
+                    }
+                }
+            }
+            this.combat_refine_syncLightningRods();
+            if (teslaRank >= 2 && (this._lightningFencePairs?.length || 0) > 0) {
+                this.combat_refine_triggerLightningFence(shotId);
+            }
+        }
+
+        // ─── D. ☣️ 瘟疫 plague (Ⅲ 阶全场毒囊引爆；Ⅰ 阶见下方击杀结算；Ⅱ 阶见回合行动钩子) ──
+        if (_getRefineFormRank(config, 'plague') >= 3) {
+            if (!(this._plagueDetonateShotIds instanceof Set)) this._plagueDetonateShotIds = new Set();
+            if (this._plagueDetonateShotIds.size > 64) this._plagueDetonateShotIds.clear();
+            const canDetonate = shotId == null || !this._plagueDetonateShotIds.has(shotId);
+            if (canDetonate) {
+                if (shotId != null) this._plagueDetonateShotIds.add(shotId);
+                let detonatedAny = false;
+                for (const other of (this.enemies || [])) {
+                    if (!other || !other.active || (other.venomStacks || 0) <= 0) continue;
+                    detonatedAny = true;
+                    const effStacks = calcElementalSoftLayer('venom', other.venomStacks || 0);
+                    const burstDmg = Math.max(1, Math.round(effStacks * 1.45 * (1 + Math.min(0.5, cappedBase * 0.04))));
+                    const bRes = other.takeDamage(burstDmg, null, true);
+                    const bHp = bRes?.hpDamage ?? bRes?.actualDamage ?? 0;
+                    if (bHp > 0 && typeof this.combat_recordDamage === 'function') {
+                        this.combat_recordDamage(bHp, 'venom', 'main', shotId);
+                    }
+                    if (showEffects && bHp > 0) {
+                        this.spawn_createFloatingText?.(other.pos.x, other.pos.y - 30, `☣️毒爆 -${Math.ceil(bHp)}`, '#84cc16', 13);
+                        this.spawn_createParticle?.(other.pos.x, other.pos.y, '#4ade80', 'venom');
+                    }
+                    if (bRes?.killed) {
+                        if (other === enemy) killed = true;
+                        else this.combat_finalizeEnemyKill(other, bHp, shotId);
+                    }
+                }
+                if (detonatedAny && this._refineRank3PlagueRound !== (this.round || 1)) {
+                    this._refineRank3PlagueRound = this.round || 1;
+                    this.combat_triggerBigDamageSlowMo?.(Math.max(12, cappedBase * 2), 'venom', '☣️ 全场毒囊引爆！', {
+                        refineFormationBypass: true,
+                        bypassCooldown: true,
+                        singleHitDamage: Math.max(12, cappedBase * 2),
+                    });
+                }
+            }
+        }
+
+        // ─── E. 🌈 多元素棱镜反应核 prism（绝不耦合散射：严格要求弹内 ≥ 2 种实际元素） ──
+        const activeElements = _getBulletActiveElements(config);
+        if (prismRank >= 1 && activeElements.length >= 2 && !config._isPrismRefract) {
+            const hasPyro = activeElements.includes('pyro');
+            const hasCryo = activeElements.includes('cryo');
+            const hasLightning = activeElements.includes('lightning');
+            const hasVenom = activeElements.includes('venom');
+
+            // Ⅰ 阶：同帧强制触发对应元素反应加成
+            const reactions = [];
+            let reactionDmg = 0;
+            if (hasPyro && hasCryo) {
+                reactions.push({ id: 'thermal_shock', label: '🌈热震' });
+                reactionDmg += 0.75 * cappedBase;
+            }
+            if (hasCryo && hasLightning) {
+                reactions.push({ id: 'superconduct', label: '🌈超导' });
+                reactionDmg += 0.70 * cappedBase;
+                if (enemy.active) {
+                    enemy.applyTemp?.(-18);
+                    _stripEnemyShieldLayer(enemy);
+                }
+            }
+            if (hasPyro && hasVenom) {
+                reactions.push({ id: 'combustion', label: '🌈燃爆' });
+                reactionDmg += 0.80 * cappedBase;
+                if (enemy.active) {
+                    enemy.applyTemp?.(15);
+                    enemy.applyVenom?.(1);
+                }
+            }
+            if (hasLightning && hasVenom) {
+                reactions.push({ id: 'electro_corrosion', label: '🌈电蚀' });
+                reactionDmg += 0.70 * cappedBase + Math.max(1, Math.ceil(Math.min(10, enemy.venomStacks || 2) * 0.4));
+            }
+            if (reactions.length === 0) {
+                // 兼容 火+雷 / 冰+毒 混修双元素组合
+                if (hasPyro && hasLightning) {
+                    reactions.push({ id: 'overload_arc', label: '🌈过载弧' });
+                    reactionDmg += 0.70 * cappedBase;
+                } else if (hasCryo && hasVenom) {
+                    reactions.push({ id: 'frost_blight', label: '🌈冻蚀' });
+                    reactionDmg += 0.70 * cappedBase;
+                }
+            }
+
+            if (reactions.length > 0) {
+                const finalReactionDmg = Math.max(1, Math.round(Math.min(reactionDmg, cappedBase * 1.8)));
+                enemy._lastPrismReactions = reactions.map(r => r.id);
+                if (enemy.active) {
+                    const rRes = enemy.takeDamage(finalReactionDmg);
+                    const rHp = rRes?.hpDamage ?? rRes?.actualDamage ?? 0;
+                    if (rHp > 0 && typeof this.combat_recordDamage === 'function') {
+                        this.combat_recordDamage(rHp, 'prism', 'main', shotId);
+                    }
+                    if (showEffects) {
+                        this.spawn_createFloatingText?.(enemy.pos.x, enemy.pos.y - 34, `${reactions[0].label}!`, '#f0abfc', 13);
+                    }
+                    if (rRes?.killed || !enemy.active || enemy.hp <= 0) {
+                        killed = true;
+                    }
+                } else if (typeof this.combat_recordDamage === 'function') {
+                    // 目标刚被主击杀时仍计入反应统计以便清晰展示
+                    this.combat_recordDamage(finalReactionDmg, 'prism', 'main', shotId);
+                }
+            }
+
+            // Ⅲ 阶：向至多 2 名邻近敌军折射全光谱光束扩散元素状态（受折射上限 depth < 1 保护）
+            if (prismRank >= 3 && (projectile?._prismRefractDepth || 0) < 1 && enemy.pos) {
+                const refractTargets = _findNearbyNeighbors(this, enemy, 2.8).slice(0, 2);
+                const refractDmg = Math.max(1, Math.round(0.65 * cappedBase));
+                enemy._prismRefractCount = refractTargets.length;
+                for (const other of refractTargets) {
+                    if (!other || !other.active) continue;
+                    if (hasPyro) other.applyTemp?.(Math.max(10, (CONFIG.balance?.pyroAmount || 1) * Math.min(config.pyro, 6)));
+                    if (hasCryo) other.applyTemp?.(-Math.max(10, (CONFIG.balance?.cryoAmount || 1) * Math.min(config.cryo, 6)));
+                    if (hasLightning) {
+                        other.applyTemp?.(Math.max(6, Math.min(config.lightning, 6) * 2));
+                        other._lightningHitThisRound = true;
+                    }
+                    if (hasVenom && typeof other.applyVenom === 'function') {
+                        other.applyVenom(Math.max(1, Math.floor(calcElementalSoftLayer('venom', config.venom) * 0.6)));
+                    }
+                    const refRes = other.takeDamage(refractDmg);
+                    const refHp = refRes?.hpDamage ?? refRes?.actualDamage ?? 0;
+                    if (refHp > 0 && typeof this.combat_recordDamage === 'function') {
+                        this.combat_recordDamage(refHp, 'prism', 'main', shotId);
+                    }
+                    if (showEffects) {
+                        if (typeof this.spawn_pushParticleWithLimit === 'function') {
+                            this.spawn_pushParticleWithLimit(new LaserBeam([
+                                new Vec2(enemy.pos.x, enemy.pos.y),
+                                new Vec2(other.pos.x, other.pos.y),
+                            ], 4, '#f0abfc', false));
+                        }
+                        if (refHp > 0) {
+                            this.spawn_createFloatingText?.(other.pos.x, other.pos.y - 22, `🌈折射 -${Math.ceil(refHp)}`, '#f0abfc', 12);
+                        }
+                    }
+                    if (refRes?.killed) {
+                        this.combat_finalizeEnemyKill(other, refHp, shotId);
+                    }
+                }
+            }
+        }
+
+        // ─── F. 击杀派生超凡结算（熔核 Ⅱ 十字火环 / 冰棺 Ⅱ 冰棱柱路障 / 瘟疫 Ⅰ 邻格传染） ──
+        if (killed) {
+            // 熔核 Ⅱ：击杀过热（temp >= 50）目标引爆十字邻格（上下左右）火环
+            const effectiveTemp = Math.max(Number(ctx.preHitTemp) || 0, Number(enemy.temp) || 0);
+            if (solarRank >= 2 && effectiveTemp >= 50 && !enemy._solarCrossTriggered && enemy.pos) {
+                enemy._solarCrossTriggered = true;
+                const crossNeighbors = _findOrthogonalNeighbors(this, enemy);
+                const crossDmg = Math.max(1, Math.round(1.1 * cappedBase));
+                for (const other of crossNeighbors) {
+                    if (!other || !other.active) continue;
+                    other.applyTemp?.(20);
+                    const cRes = other.takeDamage(crossDmg);
+                    const cHp = cRes?.hpDamage ?? cRes?.actualDamage ?? 0;
+                    if (cHp > 0 && typeof this.combat_recordDamage === 'function') {
+                        this.combat_recordDamage(cHp, 'pyro', 'main', shotId);
+                    }
+                    if (showEffects) {
+                        this.spawn_createParticle?.(other.pos.x, other.pos.y, '#f97316', 'ember');
+                    }
+                    if (cRes?.killed) {
+                        this.combat_finalizeEnemyKill(other, cHp, shotId);
+                    }
+                }
+                if (showEffects) {
+                    if (Array.isArray(this.fireWaves)) this.fireWaves.push(new FireWave(enemy.pos.x, enemy.pos.y));
+                    this.spawn_createFloatingText?.(enemy.pos.x, enemy.pos.y - 30, '🌋十字火环!', '#f97316', 14);
+                }
+            }
+
+            // 冰棺 Ⅱ：击杀冻结目标在该网格生成 1 回合「冰棱柱路障」（阻挡同列后排下移 1 回合，Boss 碾碎）
+            if (permafrostRank >= 2 && isFrozenNow && !enemy._icePillarSpawned && enemy.pos) {
+                enemy._icePillarSpawned = true;
+                if (!Array.isArray(this.icePillars)) this.icePillars = [];
+                const cell = _posToGridCell(this, enemy.pos.x, enemy.pos.y);
+                const existingPillar = this.icePillars.find(p => p && p.active !== false && p.col === cell.col && p.row === cell.row);
+                if (existingPillar) {
+                    existingPillar.turnsLeft = Math.max(existingPillar.turnsLeft || 0, 1);
+                    existingPillar.maxTurns = 1;
+                    existingPillar.active = true;
+                } else {
+                    this.icePillars.push({
+                        col: cell.col,
+                        row: cell.row,
+                        x: cell.x,
+                        y: cell.y,
+                        width: cell.width,
+                        height: cell.height,
+                        turnsLeft: 1,
+                        maxTurns: 1,
+                        createdRound: this.round || 1,
+                        active: true,
+                    });
+                }
+                if (showEffects) {
+                    if (Array.isArray(this.iceWaves)) this.iceWaves.push(new IceWave(cell.x, cell.y));
+                    this.spawn_createFloatingText?.(cell.x, cell.y - 26, '🧊冰棱柱路障!', '#67e8f9', 13);
+                }
+            }
+
+            // 瘟疫 Ⅰ：击杀中毒目标将 100% 剩余毒层传染给上下左右相邻格敌军
+            if (plagueRank >= 1 && (enemy.venomStacks || 0) > 0 && !enemy._plagueSpreadTriggered) {
+                this.combat_refine_spreadPlagueContagion(enemy, plagueRank);
+            }
+        }
+
+        return { killed };
     },
 
     // [已迁移至 src/combat/collision.js] combat_tryMoveEnemy
@@ -4102,7 +5627,26 @@ export const combat_system = {
         }
 
         const hitAttrs = this.combat_getProjectileVulnerabilityAttrs(config, projectile);
-        const matchedAttr = profile.attrs.find(attr => hitAttrs.has(attr));
+        let matchedAttr = profile.attrs.find(attr => hitAttrs.has(attr));
+
+        // [Ver 13.1] 多元素棱镜 Ⅱ 阶：命中 Boss 时自动按当前 bossVulnerabilityProfile 补齐 +1 层破绽属性（绝不耦合散射）
+        const prismRank = _getRefineFormRank(config, 'prism');
+        const prismActiveElems = prismRank >= 2 ? _getBulletActiveElements(config) : [];
+        if (prismRank >= 2 && prismActiveElems.length >= 2 && !config._isRefineSecondary && enemy.type === 'boss') {
+            if (!matchedAttr) {
+                matchedAttr = profile.attrs[0];
+                result.prismAutoMatched = true;
+                result.prismBonusLayer = 0;
+            } else {
+                result.prismAutoMatched = true;
+                result.prismBonusLayer = 1;
+            }
+            enemy._prismLastVulnAttr = matchedAttr;
+            if (!this.suppressCombatEffects && typeof this.spawn_createFloatingText === 'function') {
+                this.spawn_createFloatingText(enemy.pos.x, enemy.pos.y - 44, '🌈棱镜破绽 +1', '#f0abfc', 12);
+            }
+        }
+
         if (!matchedAttr) {
             const offPatternGain = mech.offPatternGain || 0;
             if (offPatternGain > 0) {
@@ -4117,13 +5661,17 @@ export const combat_system = {
 
     combat_updateBossVulnerabilityProgress(enemy, bossVulnerability, actualDamage = 0) {
         if (!enemy || !bossVulnerability || !bossVulnerability.matchedAttr || !bossVulnerability.profile) return bossVulnerability;
-        if ((actualDamage || 0) <= 0) return bossVulnerability;
+        if ((actualDamage || 0) <= 0 && !bossVulnerability.prismAutoMatched) return bossVulnerability;
 
         const mech = CONFIG.balance.bossVulnerability || {};
         const profile = bossVulnerability.profile;
-        const gain = profile.mode === 'damage'
-            ? Math.max(0, actualDamage || 0)
+        const baseGain = profile.mode === 'damage'
+            ? Math.max(bossVulnerability.prismAutoMatched ? 1 : 0, actualDamage || 0)
             : (mech.counterHitGain || 1);
+        const prismExtra = bossVulnerability.prismBonusLayer
+            ? (profile.mode === 'damage' ? Math.max(1, Math.ceil((profile.breakThreshold || 10) * 0.2)) : bossVulnerability.prismBonusLayer)
+            : 0;
+        const gain = baseGain + prismExtra;
 
         bossVulnerability.progressGain = gain;
         bossVulnerability.damageGateAlreadyShifted = enemy.bossType === 'ouroboros'
@@ -4293,12 +5841,13 @@ export const combat_system = {
             }
         }
 
-        // --- [新增] 确定伤害来源类型 (用于统计图表颜色) ---
+        // --- [新增] 确定伤害来源类型 (用于统计图表颜色，Ver 13.1 接入八大超凡归因) ---
         let sourceType = 'main';
-        if (config.isScatterChild) sourceType = 'scatter';
-        else if (config.type === 'flying_sword') sourceType = 'flying_sword'; // 飞剑
-        else if (config.wind) sourceType = 'wind'; // 风
-        
+        if (config._sourceTypeOverride) sourceType = config._sourceTypeOverride;
+        else if (config.isScatterChild || config._isClusterChild || _getRefineFormRank(config, 'cluster') > 0) sourceType = 'scatter';
+        else if (config.type === 'flying_sword' || _getRefineFormRank(config, 'sword') > 0) sourceType = 'flying_sword'; // 飞剑
+        else if (config.wind || _getRefineFormRank(config, 'wind') > 0) sourceType = 'wind'; // 风
+
         // --- 1. 视觉特效生成逻辑 ---
         const hitX = projectile.pos.x;
         const hitY = projectile.pos.y;
@@ -4312,10 +5861,10 @@ export const combat_system = {
         // 根据子弹属性决定打击特效
         if (config.cryo > 0) {
             // === ❄️ 冰霜打击 (Frost Impact) ===
-            
+
             // 2. 冰刺爆发 (Ice Spikes)
             // 数量随层数增加
-            const shardCount = 1 + Math.floor(config.cryo /3); 
+            const shardCount = 1 + Math.floor(config.cryo /3);
             for(let i=0; i<shardCount; i++) {
                 // 颜色：随机在 青色 和 白色 之间跳动
                 const color = random() > 0.5 ? '#cffafe' : '#ffffff';
@@ -4634,11 +6183,18 @@ export const combat_system = {
         }
         const bossVulnerability = this.combat_applyBossVulnerability(enemy, config, projectile, dmg);
         dmg = bossVulnerability.damage;
+        // [Ver 13.1] 命中前捕获温度/冻结/瘟疫阶位，供击杀派生超凡准确判定
+        const preHitTemp = Number(enemy.temp) || 0;
+        const preHitFrozen = _isEnemyFrozenState(enemy);
+        const preHitPlagueRank = _getRefineFormRank(config, 'plague');
+        if (preHitPlagueRank > 0) {
+            enemy._plagueRank = Math.max(Number(enemy._plagueRank) || 0, preHitPlagueRank);
+        }
         // [修改] 调用 takeDamage 时传入 projectile 作为源，用于方向判定
         const shieldChargesBefore = enemy.shieldCharges || 0;
         const wardBarrierBefore = enemy.wardBarrier || 0;
         const damageResult = enemy.takeDamage(dmg, projectile);
-        
+
         // [词条 Hook] 元素聚变（elemental_fusion）
         // 在实际造成伤害后，检查三元素状态，触发聚变爆炸
         if (typeof this.combat_runeword_elementalFusion_check === 'function') {
@@ -4682,25 +6238,29 @@ export const combat_system = {
             if (this.spawn_createFloatingText) this.spawn_createFloatingText(hitX, hitY - 30, '接地', '#fbbf24', 12);
         }
 
-        if (isBounceHit) {
+        if (config._damageTypeOverride) {
+            damageType = config._damageTypeOverride;
+        } else if (isBounceHit) {
             damageType = 'bounce';
         } else if (isPierceHit) {
             damageType = 'pierce';
         } else {
-            if (config.pyro > 0) damageType = 'pyro';
-            else if (config.cryo > 0) damageType = 'cryo';
-            else if (config.lightning > 0) damageType = 'lightning';
-            else if (config.wind > 0) damageType = 'wind';
+            if (_getRefineFormRank(config, 'prism') > 0 && _getBulletActiveElements(config).length >= 2) damageType = 'prism';
+            else if (config.pyro > 0 || _getRefineFormRank(config, 'solar') > 0) damageType = 'pyro';
+            else if (config.cryo > 0 || _getRefineFormRank(config, 'permafrost') > 0) damageType = 'cryo';
+            else if (config.lightning > 0 || _getRefineFormRank(config, 'tesla') > 0) damageType = 'lightning';
+            else if (config.wind > 0 || _getRefineFormRank(config, 'wind') > 0) damageType = 'wind';
             else if (config.isLaser || (config.laser || 0) > 0) damageType = 'laser';
-            else if (config.venom > 0) damageType = 'venom';
-            else if (config.type === 'flying_sword') damageType = 'flying_sword';
+            else if (config.venom > 0 || _getRefineFormRank(config, 'plague') > 0) damageType = 'venom';
+            else if (config.type === 'flying_sword' || _getRefineFormRank(config, 'sword') > 0) damageType = 'flying_sword';
+            else if (config.isScatterChild || config._isClusterChild || _getRefineFormRank(config, 'cluster') > 0) damageType = 'scatter';
         }
 
         const colorMap = {
             'pyro': '#f97316', 'cryo': '#06b6d4', 'lightning': '#c084fc',
             'bounce': '#fbbf24', 'pierce': '#fca5a5', 'damage': '#ffffff',
             'wind': '#34d399', 'flying_sword': '#0ea5e9', 'scatter': '#facc15',
-            'laser': '#38bdf8', 'venom': '#4ade80'
+            'laser': '#38bdf8', 'venom': '#4ade80', 'prism': '#f0abfc', 'cluster': '#f59e0b'
         };
         const damageColor = colorMap[damageType] || '#ffffff';
         const hitFeedback = this.combat_getHitFeedbackLabel(enemy, config, projectile, damageResult, {
@@ -5024,16 +6584,16 @@ export const combat_system = {
             }
 
             if (explodeChance > 0 && this.ownedRelics && this.ownedRelics.includes('ember_fuse') && random() < explodeChance) {
-                
+
                 // A. 计算消耗量
                 const consumedHeat = enemy.temp * pyroCfg.heatConsumptionRate;
-                
+
                 // B. 执行消耗：先扣除
                 enemy.temp -= consumedHeat;
 
                 // C. 计算爆炸伤害（应用热毁倍率 × 共鸣倍率）
                 const explodeDmg = baseFireDmg * pyroCfg.damageMult * meltdownMult * pyroResMult;
-                
+
                 if (explodeDmg >= 1) {
                     // --- 1. 视觉特效 (冲击爆破) ---
                     this.spawn_createShockwave(enemy.pos.x, enemy.pos.y, '#f97316'); // 橙色冲击波
@@ -5053,7 +6613,7 @@ export const combat_system = {
                         });
                     }
                     if (expHpDamage > 0) this.spawn_createFloatingText(enemy.pos.x, enemy.pos.y - 50, `爆炸 ${Math.ceil(expHpDamage)}`, '#dc2626');
-                    
+
                     // --- 3. 范围伤害 (AOE) ---
                     const EXPLODE_RADIUS = pyroCfg.radius; // 爆炸半径
                     const explodeTargets = [];
@@ -5089,7 +6649,7 @@ export const combat_system = {
                 this.spawn_createFloatingText(enemy.pos.x, enemy.pos.y - 25, '炉心升温', '#fb923c');
             }
         }
-        
+
         // --- [CRT效果] 根据伤害大小触发色差效果 ---
         this.combat_triggerChromaticAberration(actualDmg);
 
@@ -5107,10 +6667,10 @@ export const combat_system = {
                 this.triggerScreenShakeAdvanced(pierceAmp, pierceDur);
             }
         }
-        
+
         // [新增] 保存当前shotId，供后续额外伤害使用
         // this._currentDamageShotId = shotId; // 移除：不再需要全局缓存 shotId
-        
+
         // [新增] 统一显示伤害数字 (使用实际造成的伤害)
         const damageTextOpts = { kind: 'damage', owner: enemy };
         if (this.showDamageNumbers) {
@@ -5144,7 +6704,7 @@ export const combat_system = {
                     const level = sword.level || 1;
                     let extraDmg = 0;
                     let resonanceColor = '#0ea5e9';
-                    
+
                     // 1. 计算共鸣伤害 and 属性
                     const fsCfg = CONFIG.mechanics.flying_sword;
                     if (level === 1) {
@@ -5188,7 +6748,7 @@ export const combat_system = {
                     if (sword.config.lightning > 0) slashColor = '#c084fc'; // 雷属性
                     else if (sword.config.pyro > 0) slashColor = '#f97316'; // 火属性
                     else if (sword.config.cryo > 0) slashColor = '#06b6d4'; // 冰属性
-                    
+
                     // [限制] SlashAnim 受全局粒子上限约束
                     if (showEffects) this.spawn_pushParticleWithLimit(new SlashAnim(sword.pos.x, sword.pos.y, angle, 0.35, slashColor));
                     this.spawn_createParticle(sword.pos.x, sword.pos.y, slashColor, 'spark');
@@ -5199,7 +6759,7 @@ export const combat_system = {
         }
 
         // 克隆词缀逻辑: 如果敌人被伤害且有 'clone' 词缀，有概率生成克隆
-        
+
         if (!killed && enemy.affixes.includes('clone') && random() < afx.cloneChanceHit) {
              // ... (复制你原来的 clone 生成代码) ...
              const cloneHp = Math.max(1, Math.floor(enemy.maxHp * 0.2));
@@ -5219,10 +6779,25 @@ export const combat_system = {
              }
         }
 
+        // [Ver 13.1] 结算四象升华（熔核/冰棺/磁暴/瘟疫）与多元素棱镜反应核
+        if (typeof this.combat_refine_onDamageResolved === 'function') {
+            const refineRes = this.combat_refine_onDamageResolved(enemy, projectile, config, {
+                shotId,
+                actualDmg,
+                killed,
+                preHitTemp,
+                preHitFrozen,
+                preHitPlagueRank,
+            });
+            if (refineRes && refineRes.killed) {
+                killed = true;
+            }
+        }
+
         if (killed) {
             this.combat_finalizeEnemyKill(enemy, actualDmg, shotId);
         }
-        
+
         // 爆炸逻辑 (保留并增强视觉)
         if (config.explosive) {
             // --- 1. 解析爆炸主题 (Visual Theme Resolver) ---
@@ -5247,7 +6822,7 @@ export const combat_system = {
                 // @section:damage_visual_and_audio - 伤害视觉反馈与音效播放
                 theme.waveColor = '#c084fc';      // 紫色冲击波 (电磁脉冲)
                 theme.particleColor = '#d8b4fe';  // 紫色电弧
-                theme.particleMode = 'spark';     
+                theme.particleMode = 'spark';
             } else if (config.isMatryoshka) {
                 theme.waveColor = '#d946ef';      // 粉色冲击波 (魔力)
                 theme.particleColor = '#f5d0fe';
@@ -5271,7 +6846,7 @@ export const combat_system = {
             this.enemies.forEach(other => {
                 // 排除自身 & 距离检测 (爆炸半径 100)
                 if (other !== enemy && other.active && projectile.pos.dist(other.pos) < explosionRadius) {
-                    
+
                     // 造成 AOE 伤害 (减半)
                     const aoeDmg = dmg * 0.5;
                     const aoeResult = other.takeDamage(aoeDmg);
@@ -5292,7 +6867,7 @@ export const combat_system = {
                             damageSource: 'explosive',
                         });
                     }
-                    
+
                     // --- 4. 关键：AOE 也要施加元素效果 ---
                     // 这样爆炸范围内的敌人也会被冰冻/点燃，符合直觉
                     if (config.cryo > 0) {
@@ -5319,6 +6894,10 @@ export const combat_system = {
         // 调用者持有本次伤害的致命结果。此处只处理死亡后的结算。
         if (enemy._combatKillFinalized) return;
         enemy._combatKillFinalized = true;
+        // [Ver 13.1] 瘟疫 Ⅰ 阶击杀兜底：即使经 DoT/瘟疫Ⅱ等路径致死，也确保 100% 剩余毒层传染邻格
+        if ((enemy._plagueRank || 0) >= 1 && (enemy.venomStacks || 0) > 0 && !enemy._plagueSpreadTriggered && typeof this.combat_refine_spreadPlagueContagion === 'function') {
+            this.combat_refine_spreadPlagueContagion(enemy, enemy._plagueRank);
+        }
         const smCfg = CONFIG?.balance?.v12Funnel?.slowMotion || CONFIG?.mechanics?.slow_motion || {};
         const minTargetMaxHp = Math.max(1, Number(smCfg.minTargetMaxHp ?? 10));
         const hadActiveSlowMo = (this.slowMotionTimer || 0) > 0;
@@ -5529,7 +7108,7 @@ export const combat_system = {
     combat_fireNextShot(vel, origin = null) {
         if (!prepareAmmoForShot(this)) return;
         this.combat_skillCharge_onShot?.();
-        
+
         // 标记首发子弹
         if (this._roundFirstShotId === null) {
             this._roundFirstShotId = this.shotIdCounter;
@@ -5563,7 +7142,7 @@ export const combat_system = {
         // --- [Task 3.2] 触发UI动画 - 改为 EventBus 事件，由 hud.js 监听 ---
         eventBus.emit(EVENT_TYPES.UI_AMMO_FIRED, {});
         this.ui_renderRecipeHUD();
-        
+
         // [修复] 为这次发射创建独立的shotId
         const shotId = this.shotIdCounter++;
         if (this.phase === 'combat' && CONFIG.gameplay.skillChargeFirstShotBonus > 0
@@ -5574,7 +7153,11 @@ export const combat_system = {
             this._shopChargeShots.ids.add(shotId);
         }
         this.shotDamageMap.set(shotId, { total: 0, byAttr: {}, projectileCount: 0, destroyedCount: 0 });
-        
+        // [Ver 13.1] 集束星雨 Ⅲ 阶：发射时按 shotId 去重调度 0.35s 延迟陨星雨
+        if (_getRefineFormRank(finalRecipe, 'cluster') >= 3 && typeof this.combat_refine_scheduleClusterMeteor === 'function') {
+            this.combat_refine_scheduleClusterMeteor(finalRecipe, shotId);
+        }
+
         // 基础射击
         // 如果没有多重射击，那么这第一发就是最后一发
         // [修改] 风属性子弹也强制单发，不受 multicast 影响
@@ -6331,7 +7914,7 @@ export const combat_system = {
      * @param {number} val - **重要参数** 当前命中次数。
      * @param {number} target - **重要参数** 目标命中次数。
      */
-    combat_updateHitProgress(val, target) { 
+    combat_updateHitProgress(val, target) {
         // [Task 3.2] 改为 EventBus 事件，由 hud.js 监听并更新命中进度条 DOM
         eventBus.emit(EVENT_TYPES.UI_HIT_PROGRESS, { val, target });
     },

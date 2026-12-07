@@ -1,7 +1,7 @@
 # src/ui/plinko_fusion_ui.js 函数索引
 
-> code-indexer 2.3.0 | 总行数: 2352 | 函数数: 60 | 语言: javascript
-> Source SHA256: `f01bc1b78d774cd417494c8b2dda26dfb41e4c4def64edd199a044f3d07ff4fa`
+> code-indexer 2.3.0 | 总行数: 2410 | 函数数: 60 | 语言: javascript
+> Source SHA256: `aae63283e661bbcb9b45df539310ee7860f2548a709a124f2015ca08ec1860d7`
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 **巨型函数警告**: 本文件包含 2 个超过 200 行的函数。
@@ -19,7 +19,7 @@
 | `（未分组）` | getElementalMarbleDataUrl | function | `getElementalMarbleDataUrl(attrKey, isConcentrated = false)` |  |
 | `（未分组）` | pulseHaptic | function | `pulseHaptic(pattern)` |  |
 | `（未分组）` | playPlinkoTone | function | `playPlinkoTone(freq, duration = 0.06, type = 'triangle', gainVal = 0.055)` |  |
-| `（未分组）` | firstValidPair | function | `firstValidPair(context, vault = [])` |  |
+| `（未分组）` | firstValidPair | function | `firstValidPair(context, vault = [], round = 1)` |  |
 | `（未分组）` | sameRef | function | `sameRef(a, b)` |  |
 | `（未分组）` | closePlinkoFusion | function | `closePlinkoFusion(game)` |  |
 | `（未分组）` | openPlinkoFusion | function | `openPlinkoFusion(game, invoker = null, options = {})` | ⚠️ 巨型函数，暂无内部节点 |

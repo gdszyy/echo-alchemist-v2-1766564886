@@ -246,6 +246,8 @@ export function evaluateSlowMotionGate({
     lastSlowMoAt = 0,
     isBreakOrSpecial = false,
     isBurstWindow = false,
+    refineFormationBypass = false,
+    options = null,
     configOverride = null,
 } = {}) {
     const smCfg = configOverride
@@ -260,6 +262,20 @@ export function evaluateSlowMotionGate({
         ? Number(smCfg.burstRoundHpRatio ?? 1.45)
         : Number(smCfg.minRoundHpRatio ?? 0.65);
     const minDamageThreshold = Math.max(minAbsoluteDamage, Math.round(roundBaseHp * ratio));
+
+    // [Ver 13.1] 精炼首成阵 / Ⅲ 阶爆发 / 满阶高光独立放行开关（跳过普通 12 伤/血量占比门槛与普通 2200ms 冷却）
+    if (refineFormationBypass === true || options?.refineFormationBypass === true) {
+        return {
+            allowed: true,
+            reason: 'refine_formation_bypass',
+            bypassCooldown: true,
+            consumeNormalCooldown: false,
+            minDamageThreshold,
+            minTargetMaxHp,
+            cooldownMs,
+            roundBaseHp,
+        };
+    }
 
     if (isBreakOrSpecial && smCfg.allowBossBreakBypass !== false) {
         return {
@@ -400,7 +416,59 @@ export function estimateRecipeExpectedShotDamage(recipe = {}, context = {}) {
         elementalBonus += directExpected * Math.min(0.32, effEcho * 0.065);
     }
 
-    return directExpected + elementalBonus;
+    // [Ver 13.1] 计入 recipe._refine?.forms 8 大超凡形态合理预期收益（封顶 min(damage, 12)，防对 DDA/平衡模拟器隐身）
+    let refineBonus = 0;
+    const refineForms = recipe._refine && typeof recipe._refine.forms === 'object' ? recipe._refine.forms : null;
+    if (refineForms) {
+        const cappedDmg = Math.min(12, Math.max(1, Number(recipe.damage) || 1));
+        const extraTargets = Math.max(0, targetsInWave - 1);
+        const readRank = (key) => {
+            const r = Number(refineForms[key]?.rank);
+            return Number.isFinite(r) && r > 0 ? Math.min(3, Math.floor(r)) : 0;
+        };
+
+        let rawRefineBonus = 0;
+        const windRank = readRank('wind');
+        if (windRank > 0) {
+            rawRefineBonus += cappedDmg * (0.95 * windRank) * Math.min(2.2, 1 + 0.30 * extraTargets);
+        }
+        const swordRank = readRank('sword');
+        if (swordRank > 0) {
+            rawRefineBonus += cappedDmg * (0.85 * swordRank + (swordRank >= 3 ? 0.5 : 0)) * Math.min(2.0, 1 + 0.25 * extraTargets);
+        }
+        const clusterRank = readRank('cluster');
+        if (clusterRank > 0) {
+            const clusterMult = clusterRank === 1 ? 1.05 : (clusterRank === 2 ? 1.65 : 2.85);
+            rawRefineBonus += cappedDmg * clusterMult;
+        }
+        const solarRank = readRank('solar');
+        if (solarRank > 0) {
+            rawRefineBonus += cappedDmg * (0.75 * solarRank) * Math.min(2.0, 1 + 0.25 * extraTargets);
+        }
+        const permafrostRank = readRank('permafrost');
+        if (permafrostRank > 0) {
+            rawRefineBonus += cappedDmg * (0.65 * permafrostRank) * Math.min(1.8, 1 + 0.20 * extraTargets);
+        }
+        const teslaRank = readRank('tesla');
+        if (teslaRank > 0) {
+            rawRefineBonus += cappedDmg * (0.80 * teslaRank) * Math.min(2.2, 1 + 0.30 * extraTargets);
+        }
+        const plagueRank = readRank('plague');
+        if (plagueRank > 0) {
+            rawRefineBonus += cappedDmg * (0.75 * plagueRank) * Math.min(2.2, 1 + 0.30 * extraTargets);
+        }
+        const prismRank = readRank('prism');
+        if (prismRank > 0) {
+            rawRefineBonus += cappedDmg * (0.90 * prismRank) * Math.min(2.2, 1 + 0.30 * extraTargets);
+        }
+
+        if (rawRefineBonus > 0) {
+            // 多精炼叠加时温和软收敛，避免多形态并列引起 DDA 血量失真
+            refineBonus = softCapLog(rawRefineBonus, cappedDmg * 4.5, cappedDmg * 5.0);
+        }
+    }
+
+    return directExpected + elementalBonus + refineBonus;
 }
 
 /**

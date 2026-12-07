@@ -16,6 +16,8 @@ import {
     getTotalShotCount,
     formatMulticastBadge,
     MULTICAST_RULE_EXPLAINER,
+    REFINE_FORM_META,
+    getRefinedFormBadges,
 } from '../utils/ammo_readability.js';
 import { readQueuedShot } from '../combat/emplacement_load.js';
 import { getAmmoTokenDataUrl } from '../pixel/ammo_token.js';
@@ -37,6 +39,13 @@ export const BULLET_ATTR_META = {
     explosive:    { name: '爆破', short: '爆', icon: '💥', color: '#fca5a5', bg: 'rgba(249,115,22,0.26)', border: 'rgba(251,113,133,0.78)' },
     overcharge:   { name: '超载', short: '载', icon: '⚡', color: '#7dd3fc', bg: 'rgba(56,189,248,0.24)', border: 'rgba(125,211,252,0.78)' },
     flying_sword: { name: '飞剑', short: '剑', icon: '⚔️', color: '#bae6fd', bg: 'rgba(56,189,248,0.24)', border: 'rgba(186,230,253,0.78)' },
+    sword:        { name: '飞剑', short: '飞剑', icon: '⚔️', color: '#bae6fd', bg: '#1a1305', border: '#fbbf24' },
+    cluster:      { name: '集束星雨', short: '星雨', icon: '☄️', color: '#fbbf24', bg: '#1a1305', border: '#fbbf24' },
+    solar:        { name: '熔核', short: '熔核', icon: '🌋', color: '#fdba74', bg: '#1a1305', border: '#fbbf24' },
+    permafrost:   { name: '冰棺', short: '冰棺', icon: '🧊', color: '#67e8f9', bg: '#1a1305', border: '#fbbf24' },
+    tesla:        { name: '磁暴', short: '磁暴', icon: '🌩️', color: '#fde047', bg: '#1a1305', border: '#fbbf24' },
+    plague:       { name: '瘟疫', short: '瘟疫', icon: '☣️', color: '#4ade80', bg: '#1a1305', border: '#fbbf24' },
+    prism:        { name: '棱镜', short: '棱镜', icon: '🌈', color: '#f0abfc', bg: '#1a1305', border: '#fbbf24' },
     rainbow:      { name: '棱镜', short: '棱', icon: '🌈', color: '#fde68a', bg: 'rgba(250,204,21,0.22)', border: 'rgba(244,114,182,0.75)' },
     matryoshka:   { name: '套娃', short: '娃', icon: '🪆', color: '#d8b4fe', bg: 'rgba(168,85,247,0.24)', border: 'rgba(192,132,252,0.75)' },
 };
@@ -206,8 +215,29 @@ export function computeBulletStarProfile(recipe = {}) {
         [2, 5, 9, 15]
     );
 
-    // 维度 4 · 特殊形态（独立高辨识角标，绝不混进普通星条）
+    // 维度 4 · 特殊形态（独立高辨识角标 + Ver 13.1 八大超凡并列金框徽章，绝不混进普通星条、绝不降级原星级）
     const specials = [];
+    const refinedForms = getRefinedFormBadges(r);
+    const refinedKeys = new Set();
+    for (const rb of refinedForms) {
+        refinedKeys.add(rb.key);
+        specials.push({
+            key: rb.key,
+            id: `refine_${rb.key}`,
+            label: `${rb.short}${rb.rankRoman}`,
+            fullName: `${rb.name}${rb.rankRoman}`,
+            short: rb.short,
+            icon: rb.icon,
+            color: rb.color,
+            bg: '#1a1305',
+            border: '#fbbf24',
+            value: rb.rank,
+            rank: rb.rank,
+            rankRoman: rb.rankRoman,
+            isRefine: true,
+        });
+    }
+
     const pushSpecial = (key, value = 1) => {
         const meta = getAttrMeta(key);
         specials.push({
@@ -219,13 +249,14 @@ export function computeBulletStarProfile(recipe = {}) {
             bg: meta.bg,
             border: meta.border,
             value,
+            isRefine: false,
         });
     };
 
-    if (r.type === 'flying_sword' || r._replaceWithSonSword || _nonNegInt(r.flying_sword) > 0) {
+    if (!refinedKeys.has('sword') && (r.type === 'flying_sword' || r._replaceWithSonSword || _nonNegInt(r.flying_sword) > 0)) {
         pushSpecial('flying_sword', Math.max(1, _nonNegInt(r.flying_sword)));
     }
-    if (r.wind === true || _nonNegInt(r.wind) > 0) {
+    if (!refinedKeys.has('wind') && (r.wind === true || _nonNegInt(r.wind) > 0)) {
         pushSpecial('wind', Math.max(1, _nonNegInt(r.wind)));
     }
     if (r.isLaser || _nonNegInt(r.laser) > 0) {
@@ -240,17 +271,20 @@ export function computeBulletStarProfile(recipe = {}) {
     if (_nonNegInt(r.echo) > 0) {
         pushSpecial('echo', _nonNegInt(r.echo));
     }
-    if (r._prismRefined || r.rainbow || r.type === 'rainbow' || r._marbleType === 'rainbow') {
+    if (!refinedKeys.has('prism') && (r._prismRefined || r.rainbow || r.type === 'rainbow' || r._marbleType === 'rainbow')) {
         pushSpecial('rainbow', 1);
     }
     if (r.isMatryoshka) {
         pushSpecial('matryoshka', 1);
     }
 
-    // 综合星级（1..5）
+    // 综合星级（1..5）：超凡精炼阶位正向加权，绝不因精炼消耗层数而导致星级降级
     const fusionTier = getFusionTier(r);
+    const nonRefineSpecialsCount = specials.filter(s => !s.isRefine).length;
+    const refineBonus = refinedForms.reduce((sum, rb) => sum + 1.45 + rb.rank * 0.85, 0);
     const weighted = firepower.stars + ballistics.stars + elements.stars
-        + Math.min(4.2, specials.length * 1.6)
+        + Math.min(4.2, nonRefineSpecialsCount * 1.6)
+        + Math.min(6.0, refineBonus)
         + (fusionTier > 0 ? Math.min(1.5, fusionTier * 0.5) : 0);
     let overallStars = 1;
     if (weighted > 10.6) overallStars = 5;
@@ -267,6 +301,7 @@ export function computeBulletStarProfile(recipe = {}) {
         ballistics,
         elements,
         specials,
+        refinedForms,
         dimensions: [firepower, ballistics, elements],
         isPlainBlank: firepower.stars <= 1 && ballistics.stars === 0 && elements.stars === 0 && specials.length === 0,
     };
@@ -376,10 +411,12 @@ export function renderBulletCardHtml(recipe, options = {}) {
         ? `<span class="vbc-token-frame tier-${sp.tierKey}"><img src="${tokenUrl}" alt="" class="vbc-token-img" draggable="false" /></span>`
         : `<span class="vbc-orb" style="color:${m.primaryMeta.color};border-color:${m.primaryMeta.border};background:${m.primaryMeta.bg};">${m.primaryMeta.icon}</span>`;
 
-    const maxSpecials = compact ? 2 : 3;
-    const specialBadges = sp.specials.slice(0, maxSpecials).map(s =>
-        `<span class="vbc-special-tag" style="color:${s.color};background:${s.bg};border-color:${s.border};">${s.icon}${s.label}</span>`
-    );
+    const maxSpecials = compact ? 3 : 4;
+    const specialBadges = sp.specials.slice(0, maxSpecials).map(s => (
+        s.isRefine
+            ? `<span class="vbc-special-tag vbc-refine-chip is-rank-${s.rank}" data-refine-form="${s.key}" data-refine-rank="${s.rank}" style="color:${s.color};">${s.icon}${s.label}</span>`
+            : `<span class="vbc-special-tag" style="color:${s.color};background:${s.bg};border-color:${s.border};">${s.icon}${s.label}</span>`
+    ));
     if (sp.specials.length > maxSpecials) {
         specialBadges.push(`<span class="vbc-special-tag vbc-special-more">+${sp.specials.length - maxSpecials}</span>`);
     }
@@ -474,6 +511,17 @@ export function openBulletAnatomyModal(game, ammoIndexOrRecipe = 0) {
         });
     }
     for (const spec of sp.specials) {
+        if (spec.isRefine) {
+            const metaDesc = REFINE_FORM_META[spec.key]?.desc || `超凡精炼形态：${spec.fullName || spec.label}`;
+            allRows.push({
+                icon: spec.icon,
+                name: `${spec.fullName || spec.label}（超凡精炼）`,
+                val: `${spec.rankRoman || spec.value} 阶`,
+                color: spec.color,
+                desc: metaDesc,
+            });
+            continue;
+        }
         if (allRows.some(r => r.name === spec.label)) continue;
         allRows.push({
             icon: spec.icon,
@@ -511,7 +559,11 @@ export function openBulletAnatomyModal(game, ammoIndexOrRecipe = 0) {
             </div>
             <div class="vbc-anatomy-stars-box">
                 ${sp.dimensions.map(d => renderStarRowHtml(d, { compact: false })).join('')}
-                ${sp.specials.length > 0 ? `<div class="vbc-specials-row">${sp.specials.map(s => `<span class="vbc-special-tag" style="color:${s.color};background:${s.bg};border-color:${s.border};">${s.icon}${s.label}</span>`).join('')}</div>` : ''}
+                ${sp.specials.length > 0 ? `<div class="vbc-specials-row">${sp.specials.map(s => (
+                    s.isRefine
+                        ? `<span class="vbc-special-tag vbc-refine-chip is-rank-${s.rank}" data-refine-form="${s.key}" data-refine-rank="${s.rank}" style="color:${s.color};">${s.icon}${s.label}</span>`
+                        : `<span class="vbc-special-tag" style="color:${s.color};background:${s.bg};border-color:${s.border};">${s.icon}${s.label}</span>`
+                )).join('')}</div>` : ''}
             </div>
             <div class="vbc-anatomy-list">
                 ${allRows.map(row => `
@@ -548,7 +600,8 @@ export function openBulletAnatomyModal(game, ammoIndexOrRecipe = 0) {
 }
 
 /**
- * [v13.0] 8 枚典型弹药视觉验收标准样例（白胚 → 纯冰 → 冰雷激光 → 火爆散射 → 弹穿双修 → 疾风精炼 → 飞剑精炼 → 满配终极弹）
+ * [Ver 13.1] 10 枚典型弹药视觉验收标准样例（白胚对照 + 全部 8 大独立超凡精炼形态 + 满阶多超凡终极弹）
+ * 严格使用 recipe._refine.forms 并列金框展示，绝不锁连射、绝不降级原弹外观与星级。
  */
 export const BULLET_VISUAL_DEMO_PRESETS = Object.freeze([
     {
@@ -558,58 +611,128 @@ export const BULLET_VISUAL_DEMO_PRESETS = Object.freeze([
         recipe: { damage: 1, multicast: 0 },
     },
     {
-        id: 'pure_cryo',
-        title: '② 极寒纯冰',
-        tag: '纯冰',
-        recipe: { damage: 2, cryo: 5, multicast: 0 },
-    },
-    {
-        id: 'cryo_lightning_laser',
-        title: '③ 冰雷激光',
-        tag: '激光',
-        recipe: { damage: 4, cryo: 5, lightning: 4, isLaser: true, laser: 2, multicast: 1 },
-    },
-    {
-        id: 'pyro_explosive_scatter',
-        title: '④ 火爆散射',
-        tag: '火爆',
-        recipe: { damage: 5, pyro: 6, scatter: 3, explosive: true, multicast: 0 },
-    },
-    {
-        id: 'bounce_pierce_venom',
-        title: '⑤ 弹穿双修',
-        tag: '弹穿',
-        recipe: { damage: 4, bounce: 7, pierce: 6, venom: 3, multicast: 0 },
-    },
-    {
         id: 'wind_refined',
-        title: '⑥ 疾风精炼',
-        tag: '疾风',
-        recipe: { damage: 5, bounce: 4, wind: 1, cryo: 3, echo: 1, multicast: 0 },
+        title: '② 疾风Ⅱ·聚怪',
+        tag: '疾风Ⅱ',
+        recipe: {
+            damage: 5,
+            bounce: 6,
+            cryo: 2,
+            multicast: 1,
+            _refine: { forms: { wind: { rank: 2 } } },
+        },
     },
     {
         id: 'flying_sword_refined',
-        title: '⑦ 飞剑精炼',
-        tag: '飞剑',
-        recipe: { damage: 6, pierce: 4, flying_sword: 1, type: 'flying_sword', lightning: 4, multicast: 0 },
+        title: '③ 飞剑Ⅱ·剑墙',
+        tag: '飞剑Ⅱ',
+        recipe: {
+            damage: 6,
+            pierce: 5,
+            lightning: 3,
+            multicast: 1,
+            _refine: { forms: { sword: { rank: 2 } } },
+        },
+    },
+    {
+        id: 'cluster_refined',
+        title: '④ 集束星雨Ⅱ',
+        tag: '星雨Ⅱ',
+        recipe: {
+            damage: 5,
+            scatter: 4,
+            bounce: 2,
+            multicast: 0,
+            _refine: { forms: { cluster: { rank: 2 } } },
+        },
+    },
+    {
+        id: 'solar_refined',
+        title: '⑤ 熔核Ⅱ·过热爆',
+        tag: '熔核Ⅱ',
+        recipe: {
+            damage: 6,
+            pyro: 7,
+            explosive: 1,
+            multicast: 0,
+            _refine: { forms: { solar: { rank: 2 } } },
+        },
+    },
+    {
+        id: 'permafrost_laser_refined',
+        title: '⑥ 冰棺Ⅱ·冰棱光',
+        tag: '冰棺Ⅱ',
+        recipe: {
+            damage: 5,
+            cryo: 7,
+            isLaser: true,
+            laser: 2,
+            multicast: 1,
+            _refine: { forms: { permafrost: { rank: 2 } } },
+        },
+    },
+    {
+        id: 'tesla_refined',
+        title: '⑦ 磁暴Ⅱ·高压网',
+        tag: '磁暴Ⅱ',
+        recipe: {
+            damage: 5,
+            lightning: 7,
+            overcharge: 1,
+            multicast: 0,
+            _refine: { forms: { tesla: { rank: 2 } } },
+        },
+    },
+    {
+        id: 'plague_refined',
+        title: '⑧ 瘟疫Ⅱ·毒蚀',
+        tag: '瘟疫Ⅱ',
+        recipe: {
+            damage: 5,
+            venom: 7,
+            bounce: 4,
+            pierce: 3,
+            multicast: 0,
+            _refine: { forms: { plague: { rank: 2 } } },
+        },
+    },
+    {
+        id: 'prism_refined',
+        title: '⑨ 棱镜Ⅱ·混修核',
+        tag: '棱镜Ⅱ',
+        recipe: {
+            damage: 6,
+            pyro: 4,
+            cryo: 4,
+            lightning: 3,
+            echo: 1,
+            multicast: 0,
+            _refine: { forms: { prism: { rank: 2 } } },
+        },
     },
     {
         id: 'maxed_ultimate',
-        title: '⑧ 满配终极弹',
-        tag: '终极',
+        title: '⑩ 满阶三超凡',
+        tag: '终极Ⅲ',
         recipe: {
             damage: 12,
             multicast: 2,
             bounce: 8,
             pierce: 6,
-            scatter: 2,
+            scatter: 3,
             pyro: 5,
             cryo: 5,
             lightning: 4,
             venom: 3,
             overcharge: 2,
             echo: 2,
-            _prismRefined: true,
+            _refine: {
+                forms: {
+                    wind: { rank: 3 },
+                    prism: { rank: 3 },
+                    cluster: { rank: 3 },
+                },
+            },
             _ammoFusion: { tier: 3 },
         },
     },

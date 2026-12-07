@@ -466,7 +466,7 @@ export const hud_system = {
             return;
         }
 
-        // [v13.0] 统一 10 色语义（粉弹射/紫穿透/橙散射/红伤/橙火/青冰/黄雷/绿毒）
+        // [Ver 13.1] 统一语义与 8 大超凡精炼伤害归因（粉弹射/紫穿透/橙散射/红伤/橙火/青冰/黄雷/绿毒 + 疾风/飞剑/星雨/熔核/冰棺/磁暴/瘟疫/棱镜）
         const dsColors = CONFIG?.ui?.damageStats || {};
         const typeConfig = {
             bounce:       { name: '⤴️ 弹射', color: dsColors.bounce || '#f472b6' },
@@ -478,6 +478,13 @@ export const hud_system = {
             lightning:    { name: '⚡ 闪电', color: dsColors.lightning || '#facc15' },
             wind:         { name: '🌪️ 疾风', color: dsColors.wind || '#5eead4' },
             flying_sword: { name: '⚔️ 飞剑', color: dsColors.flying_sword || '#38bdf8' },
+            sword:        { name: '⚔️ 飞剑', color: dsColors.sword || dsColors.flying_sword || '#38bdf8' },
+            cluster:      { name: '☄️ 星雨', color: dsColors.cluster || '#fbbf24' },
+            solar:        { name: '🌋 熔核', color: dsColors.solar || '#fb923c' },
+            permafrost:   { name: '🧊 冰棺', color: dsColors.permafrost || '#67e8f9' },
+            tesla:        { name: '🌩️ 磁暴', color: dsColors.tesla || '#fde047' },
+            plague:       { name: '☣️ 瘟疫', color: dsColors.plague || '#4ade80' },
+            prism:        { name: '🌈 棱镜', color: dsColors.prism || '#f0abfc' },
             explosive:    { name: '💥 爆破', color: dsColors.explosive || '#fca5a5' },
             laser:        { name: '🔦 光束', color: dsColors.laser || '#38bdf8' },
             resonance:    { name: '🔔 共鸣', color: dsColors.resonance || '#fbbf24' },

@@ -627,6 +627,82 @@ function check(gate, name, condition, detail = '') {
             && vaultJs.includes('ammo_refinement'),
         '水车抽奖、倍率台 3 段演出/入库修复或属性精炼链路存在缺口'
     );
+
+    // ── Ver 13.1 新增对抗门禁（概率淬火八大独立超凡 + 网格安全聚怪 + 四象/棱镜 + WCAG 2.1 AAA 扩展） ──
+    const enemyJsV131 = readText('src/entities/enemy.js');
+    const projJsV131 = readText('src/entities/projectile.js');
+    const renderSysV131 = readText('src/render_system.js');
+    const refModV131 = await import('../src/combat/ammo_refinement.js');
+    const readModV131 = await import('../src/utils/ammo_readability.js');
+
+    const v131ContrastViolations = [];
+    for (const b of plinkoBlocks) {
+        if (!/(\.rf-|\.vbc-refine)/i.test(b.selector)) continue;
+        if (/(:disabled|\[aria-disabled|is-disabled)/i.test(b.selector) && b.decls.opacity !== undefined && Number(b.decls.opacity) < 0.85) {
+            v131ContrastViolations.push(`low-opacity disabled: ${b.selector} (${b.decls.opacity})`);
+        }
+        const fg = parseCssColor(b.decls.color);
+        const bg = parseCssColor(b.decls['background-color'] || b.decls.background);
+        if (fg && bg) {
+            const r = wcagContrast(fg, bg);
+            if (r < 7.0) v131ContrastViolations.push(`${b.selector.replace(/\s+/g, ' ').slice(0, 60)} (${r.toFixed(2)}:1)`);
+        }
+    }
+    for (const key of ['wind', 'sword', 'cluster', 'solar', 'permafrost', 'tesla', 'plague', 'prism']) {
+        const recColor = refModV131.REFINEMENT_RECIPES?.[key]?.color;
+        const metaColor = readModV131.REFINE_FORM_META?.[key]?.color;
+        if (recColor) {
+            const rAct = wcagContrast(recColor, '#1e293b');
+            if (rAct < 7.0) v131ContrastViolations.push(`REFINEMENT_RECIPES.${key}(${recColor}) on #1e293b = ${rAct.toFixed(2)}:1`);
+        }
+        if (metaColor) {
+            const rChip = wcagContrast(metaColor, '#1a1305');
+            if (rChip < 7.0) v131ContrastViolations.push(`REFINE_FORM_META.${key}(${metaColor}) on #1a1305 = ${rChip.toFixed(2)}:1`);
+        }
+    }
+    check(
+        'G4',
+        'Ver 13.1 概率淬火 UI（.rf-* / .vbc-refine-chip 与 8 形态动态色值）全量满足 WCAG 2.1 AAA (≥7.0:1)',
+        plinkoCss.includes('.rf-prob-bar')
+            && plinkoCss.includes('.rf-pity-pill')
+            && plinkoCss.includes('.rf-ticket-badge')
+            && plinkoCss.includes('.vbc-refine-chip')
+            && v131ContrastViolations.length === 0,
+        v131ContrastViolations.join('; ')
+    );
+    check(
+        'G7',
+        'Ver 13.1 八大独立超凡概率淬火、P0-1~P0-4 防线（不锁连射/换弹传承/慢动作bypass/R3首炼券）全链路接通',
+        Object.keys(refModV131.REFINEMENT_RECIPES || {}).length === 8
+            && typeof refModV131.calcRefinementChance === 'function'
+            && typeof refModV131.inheritRefinementOnReplace === 'function'
+            && gameSysJs.includes('sys_checkGrantFirstRefineTicket')
+            && gameSysJs.includes('inheritRefinementOnReplace')
+            && damageCalcJs.includes('refineFormationBypass')
+            && ammoReadJs.includes('export const REFINE_FORM_META')
+            && ammoReadJs.includes('export function getRefinedFormBadges')
+            && vaultJs.includes('rf-prob-bar')
+            && vaultJs.includes('rf-ticket-badge'),
+        'Ver 13.1 八大超凡概率淬火核心链路或 P0-1~P0-4 护盾存在缺口'
+    );
+    check(
+        'G8',
+        'Ver 13.1 疾风网格安全聚怪（allocateVortexGridSlots/commitVortexGridSnap）+ 冰柱路障 + 剑墙/陨星/四象/棱镜与战场渲染接入',
+        enemyJsV131.includes('export function allocateVortexGridSlots')
+            && enemyJsV131.includes('export function commitVortexGridSnap')
+            && enemyJsV131.includes('_findBlockingIcePillars')
+            && projJsV131.includes('_triggerRefinedClusterSplit')
+            && projJsV131.includes('_applyClusterMagneticHoming')
+            && combatSysJs.includes('combat_refine_onSwordPierce')
+            && combatSysJs.includes('combat_refine_spawnSwordWall')
+            && combatSysJs.includes('combat_refine_scheduleClusterMeteor')
+            && combatSysJs.includes('combat_refine_onDamageResolved')
+            && renderSysV131.includes('render_refineGroundEffects')
+            && renderSysV131.includes('render_refineOverlayEffects')
+            && hudJsV13.includes('prism')
+            && hudJsV13.includes('cluster'),
+        'Ver 13.1 网格安全聚怪、四象/棱镜战斗结算或战场渲染未完整接入'
+    );
     check(
         'G8',
         'Ver 13.0 技能渐进解锁（0技→首满过载削弱→Lv3）+ 炼金默认常驻 + 伤害统计汉化与 3×3 符文图鉴',

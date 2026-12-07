@@ -1,7 +1,7 @@
 # src/plinko_fusion.js 函数索引
 
-> code-indexer 2.3.0 | 总行数: 1186 | 函数数: 21 | 语言: javascript
-> Source SHA256: `a26e85593a92e26a5c571255a50d7823806d53c6cde026b4edb9094f94104270`
+> code-indexer 2.3.0 | 总行数: 1222 | 函数数: 22 | 语言: javascript
+> Source SHA256: `5cbf3cd0d79cfad0ea05e76f802f3bfbde0eb14cafcc3095111fd0a304aff40a`
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 **巨型函数警告**: 本文件包含 1 个超过 200 行的函数。
@@ -14,6 +14,7 @@
 |------|--------|------|------|------|
 | `（未分组）` | createSeededRng | function | `createSeededRng(seed = 1)` |  |
 | `（未分组）` | s | arrow | `s(Math.floor(Math.abs(Number(seed) || 1)) * 2654435761)` |  |
+| `（未分组）` | getPlinkoRefineLockReason | function | `getPlinkoRefineLockReason(recipe, round = 1)` |  |
 | `（未分组）` | readPlinkoTalents | function | `readPlinkoTalents(game)` |  |
 | `（未分组）` | read | arrow | `read(cfgKey, upgId, maxLv)` |  |
 | `（未分组）` | calcPlinkoTier3Chance | function | `calcPlinkoTier3Chance(talents = {})` |  |

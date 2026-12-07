@@ -179,8 +179,38 @@
 }
 .vbc-special-more {
     color: #e2e8f0;
-    background: rgba(51, 65, 85, 0.72);
-    border-color: rgba(148, 163, 184, 0.55);
+    background: #334155;
+    border-color: #94a3b8;
+}
+/* [Ver 13.1] 8 大超凡精炼并列金框徽章（WCAG 2.1 AAA ≥ 10:1，不遮挡、不降级原星条） */
+.vbc-refine-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 1.5px;
+    padding: 1px 5px;
+    border-radius: 5px !important;
+    background: #1a1305 !important;
+    color: #fef08a;
+    border: 1.5px solid #fbbf24 !important;
+    box-shadow: 0 0 6px rgba(251, 191, 36, 0.36), inset 0 1px 0 rgba(254, 240, 138, 0.28);
+    font-size: 9px;
+    font-weight: 900;
+    line-height: 1.25;
+    letter-spacing: 0.015em;
+    white-space: nowrap;
+}
+.vbc-refine-chip.is-rank-1 {
+    border-color: #f59e0b !important;
+    box-shadow: 0 0 4px rgba(245, 158, 11, 0.30);
+}
+.vbc-refine-chip.is-rank-2 {
+    border-color: #fbbf24 !important;
+    box-shadow: 0 0 8px rgba(251, 191, 36, 0.48), inset 0 1px 0 rgba(254, 240, 138, 0.34);
+}
+.vbc-refine-chip.is-rank-3 {
+    background: #261a06 !important;
+    border-color: #fef08a !important;
+    box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.72), 0 0 11px rgba(253, 224, 71, 0.58);
 }
 .vbc-star-matrix {
     display: flex;
@@ -2165,11 +2195,193 @@ html.art-pixel.px-kit-ready #bullet-visual-demo-overlay button:not(.px-hotspot):
     gap: 3px;
     padding: 2px 6px;
     border-radius: 6px !important;
-    background: rgba(45, 212, 191, 0.22);
-    border: 1px solid rgba(94, 234, 212, 0.7);
-    color: #ccfbf1;
+    background: #064e3b;
+    border: 1px solid #34d399;
+    color: #f0fdf4;
     font-size: 10px;
     font-weight: 800;
+}
+
+/* [Ver 13.1] 概率淬火与 8 大独立超凡 UI 组件（全量严守 WCAG 2.1 AAA ≥ 7.0:1，零低透明度禁用态） */
+.rf-form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+}
+.rf-prob-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 7px 9px;
+    border-radius: 9px !important;
+    background: #0b1120;
+    border: 1.5px solid #334155;
+    color: #f8fafc;
+}
+.rf-prob-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 11px;
+    font-weight: 900;
+    color: #f8fafc;
+}
+.rf-prob-label {
+    color: #e2e8f0;
+    font-size: 10.5px;
+    font-weight: 800;
+    white-space: nowrap;
+}
+.rf-prob-pct {
+    font-size: 12px;
+    font-weight: 900;
+    letter-spacing: 0.02em;
+    color: #fde68a;
+    white-space: nowrap;
+}
+.rf-prob-pct.is-low { color: #fecaca; }
+.rf-prob-pct.is-mid { color: #fde68a; }
+.rf-prob-pct.is-high { color: #6ee7b7; }
+.rf-prob-pct.is-max { color: #fef08a; }
+
+.rf-prob-bar {
+    position: relative;
+    width: 100%;
+    height: 10px;
+    border-radius: 999px !important;
+    background: #020617;
+    border: 1.5px solid #475569;
+    overflow: hidden;
+    box-sizing: border-box;
+}
+.rf-prob-fill {
+    height: 100%;
+    min-width: 6%;
+    border-radius: 999px !important;
+    background: #fbbf24;
+    transition: width 0.22s ease, background-color 0.22s ease;
+}
+.rf-prob-bar.is-low .rf-prob-fill,
+.rf-prob-fill.is-low {
+    background: #f87171;
+}
+.rf-prob-bar.is-mid .rf-prob-fill,
+.rf-prob-fill.is-mid {
+    background: #fbbf24;
+}
+.rf-prob-bar.is-high .rf-prob-fill,
+.rf-prob-fill.is-high {
+    background: #34d399;
+}
+.rf-prob-bar.is-max {
+    border-color: #fbbf24;
+    box-shadow: 0 0 8px rgba(251, 191, 36, 0.42);
+}
+.rf-prob-bar.is-max .rf-prob-fill,
+.rf-prob-fill.is-max {
+    background: linear-gradient(90deg, #34d399 0%, #fef08a 100%);
+}
+
+/* 垫刀稳定度徽标（#f0fdf4 on #064e3b = 9.08:1 AAA；is-warm #fef3c7 on #451a03 = 14.5:1 AAA） */
+.rf-pity-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 2px 7px;
+    border-radius: 999px !important;
+    background: #064e3b !important;
+    color: #f0fdf4 !important;
+    border: 1.5px solid #34d399 !important;
+    font-size: 10px;
+    font-weight: 900;
+    line-height: 1.3;
+    white-space: nowrap;
+}
+.rf-pity-pill.is-warm {
+    background: #451a03 !important;
+    color: #fef3c7 !important;
+    border-color: #fbbf24 !important;
+}
+
+/* R3 首炼券金标（#090d16 on #fbbf24 = 11.64:1 AAA） */
+.rf-ticket-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 2px 7px;
+    border-radius: 999px !important;
+    background: #fbbf24 !important;
+    color: #090d16 !important;
+    border: 1.5px solid #fef08a !important;
+    box-shadow: 0 0 8px rgba(251, 191, 36, 0.45);
+    font-size: 10px;
+    font-weight: 900;
+    line-height: 1.3;
+    white-space: nowrap;
+}
+.rf-ticket-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 9px;
+    border-radius: 9px !important;
+    background: #261a06;
+    color: #fef3c7;
+    border: 1.5px solid #fbbf24;
+    font-size: 11px;
+    font-weight: 800;
+}
+
+/* 淬火执行按钮与结果反馈（WCAG 2.1 AAA 严禁 opacity < 0.85） */
+html.art-pixel.px-kit-ready #plinko-fusion-overlay button.rf-action-btn:not(.px-hotspot):not(.tab-btn):not(.relic-card),
+html.art-pixel.px-kit-ready #ammo-vault-overlay button.rf-action-btn:not(.px-hotspot):not(.tab-btn):not(.relic-card),
+.rf-action-btn {
+    min-height: 44px;
+    padding: 0 12px;
+    border-radius: 10px !important;
+    border: 2px solid #fef08a !important;
+    background: #fbbf24 !important;
+    color: #090d16 !important;
+    font-size: 13px;
+    font-weight: 900;
+    cursor: pointer;
+    opacity: 1 !important;
+}
+html.art-pixel.px-kit-ready #plinko-fusion-overlay button.rf-action-btn.is-ticket:not(.px-hotspot):not(.tab-btn):not(.relic-card),
+html.art-pixel.px-kit-ready #ammo-vault-overlay button.rf-action-btn.is-ticket:not(.px-hotspot):not(.tab-btn):not(.relic-card),
+.rf-action-btn.is-ticket {
+    background: #34d399 !important;
+    color: #090d16 !important;
+    border-color: #a7f3d0 !important;
+}
+html.art-pixel.px-kit-ready #plinko-fusion-overlay button.rf-action-btn:disabled:not(.px-hotspot):not(.tab-btn):not(.relic-card),
+html.art-pixel.px-kit-ready #ammo-vault-overlay button.rf-action-btn:disabled:not(.px-hotspot):not(.tab-btn):not(.relic-card),
+.rf-action-btn:disabled,
+.rf-action-btn[aria-disabled="true"] {
+    opacity: 1 !important;
+    background: #1e293b !important;
+    color: #e2e8f0 !important;
+    border: 2px dashed #64748b !important;
+    cursor: not-allowed !important;
+}
+.rf-feedback-banner {
+    padding: 7px 9px;
+    border-radius: 9px !important;
+    font-size: 11px;
+    font-weight: 800;
+    line-height: 1.4;
+}
+.rf-feedback-banner.is-success {
+    background: #064e3b;
+    color: #f0fdf4;
+    border: 1.5px solid #34d399;
+}
+.rf-feedback-banner.is-shatter {
+    background: #450a0a;
+    color: #fee2e2;
+    border: 1.5px solid #f87171;
 }
 
 /* ==========================================================================

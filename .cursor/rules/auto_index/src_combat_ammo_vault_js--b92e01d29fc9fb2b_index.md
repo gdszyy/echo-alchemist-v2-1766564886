@@ -1,8 +1,10 @@
 # src/combat/ammo_vault.js 函数索引
 
-> code-indexer 2.3.0 | 总行数: 577 | 函数数: 17 | 语言: javascript
-> Source SHA256: `25b7124676b5d1963bc99d2c0c07474c5f1292bd10a3d47b1d43fb0c2489b5fa`
+> code-indexer 2.3.0 | 总行数: 699 | 函数数: 18 | 语言: javascript
+> Source SHA256: `f5dd64a3ecf4d9e671d3ab38234fa67275f09604db72e442f666ac374806cf03`
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
+
+**巨型函数警告**: 本文件包含 1 个超过 200 行的函数。
 
 ## 函数列表
 
@@ -20,10 +22,17 @@
 | `（未分组）` | safeComputeStarProfile | function | `safeComputeStarProfile(recipe)` |  |
 | `（未分组）` | formatStarLine | function | `formatStarLine(recipe)` |  |
 | `（未分组）` | renderCompareBulletCard | function | `renderCompareBulletCard(recipe, badgeText, role = '')` |  |
-| `（未分组）` | formatRefineDeltaBadges | function | `formatRefineDeltaBadges(preview)` |  |
+| `（未分组）` | formatCostSummary | function | `formatCostSummary(preview)` |  |
+| `（未分组）` | renderOutcomeBannerHtml | function | `renderOutcomeBannerHtml(outcome)` |  |
 | `（未分组）` | renderRefinementWorkspaceHtml | function | `renderRefinementWorkspaceHtml(game, state = {}, options = {})` |  |
 | `（未分组）` | bindRefinementWorkspaceEvents | function | `bindRefinementWorkspaceEvents(container, game, state, { context = null, standalone = false, onRefresh = null, onRefined = null } = {})` |  |
-| `（未分组）` | openAmmoVaultModal | function | `openAmmoVaultModal(game, { onOpenFusion = null, onClose = null, initialTab = 'vault' } = {})` |  |
+| `（未分组）` | openAmmoVaultModal | function | `openAmmoVaultModal(game, { onOpenFusion = null, onClose = null, initialTab = 'vault' } = {})` | ⚠️ 巨型函数，暂无内部节点 |
 | `（未分组）` | stopLeak | arrow | `stopLeak(e)` |  |
 | `（未分组）` | closeModal | arrow | `closeModal()` |  |
 | `（未分组）` | render | arrow | `render()` |  |
+
+## 巨型函数内部节点 (@section 标记)
+
+### openAmmoVaultModal
+
+> **缺少 @section 标记**：建议补充内部导航节点。
