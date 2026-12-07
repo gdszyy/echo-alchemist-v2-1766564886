@@ -1676,12 +1676,12 @@ export function drawAnvilScene(ctx, W, H, sceneCtx) {
     ctx.stroke();
     ctx.font = '900 9px "Microsoft YaHei", sans-serif';
     ctx.textAlign = 'center';
-    ctx.textBaseline = 'bottom';
+    ctx.textBaseline = 'top';
     ctx.lineWidth = 2.5;
     ctx.strokeStyle = '#07060c';
-    ctx.strokeText('完美·连跃', bullseyeX, railY - 1);
+    ctx.strokeText('完美·连跃', bullseyeX, railY + railH + 3);
     ctx.fillStyle = '#fef08a';
-    ctx.fillText('完美·连跃', bullseyeX, railY - 1);
+    ctx.fillText('完美·连跃', bullseyeX, railY + railH + 3);
     ctx.restore();
 
     ctx.strokeStyle = '#64748b';
@@ -1992,27 +1992,25 @@ export function openRuneAnvilForge(game, options = {}) {
                 <div class="raf-bias-row">
                     <span style="color:#fde9a6;">✦ 10元素等权</span>
                     <div class="raf-bias-track"><div class="raf-bias-fill" style="width:100%;background:#606b79;"></div></div>
-                    <span>各10%</span>
+                    <span>均等</span>
                 </div>
             `;
         } else {
-            let sumPct = 0;
             biasRowsHtml = topBiased.map((item) => {
-                const pct = Math.round(item.prob * 100);
-                sumPct += pct;
+                const barWidth = Math.round(item.prob * 100);
+                const tierLabel = item.prob >= 0.45 ? '极高' : (item.prob >= 0.30 ? '高' : (item.prob >= 0.18 ? '中' : '微'));
                 const meta = getElementDisplayMeta(item.e);
                 const col = ELEMENT_COLORS[item.e] || '#efc75a';
                 return `
                     <div class="raf-bias-row">
-                        <span style="color:${col};white-space:nowrap;">${meta.icon}${pct}%</span>
-                        <div class="raf-bias-track"><div class="raf-bias-fill" style="width:${Math.min(100, pct)}%;background:${col};"></div></div>
+                        <span style="color:${col};white-space:nowrap;">${meta.icon}${tierLabel}</span>
+                        <div class="raf-bias-track"><div class="raf-bias-fill" style="width:${Math.min(100, barWidth)}%;background:${col};"></div></div>
                     </div>
                 `;
             }).join('');
-            const remPct = Math.max(0, 100 - sumPct);
             biasRowsHtml += `
                 <div class="raf-bias-row" style="font-size:10px;color:#cbd5e1;">
-                    <span>✦余 ${remPct}%</span>
+                    <span>✦余微弱</span>
                     ${bias.startProgressBonus > 0 ? `<span style="color:#a7f3d0;">· 起温+${bias.startProgressBonus}</span>` : ''}
                 </div>
             `;

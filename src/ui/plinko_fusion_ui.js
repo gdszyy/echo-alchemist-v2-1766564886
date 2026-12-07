@@ -1750,7 +1750,7 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
             round: game?.round,
             role: 'primary',
             selected: false,
-            badgeText: session.state === 'settled' ? '锻成主弹' : `👑 主弹核心 · ${pOriginTag}`,
+            badgeText: session.state === 'settled' ? '锻成主弹' : `👑 主弹·${pOriginTag}`,
             showInfoBtn: true,
             infoBtnAttrs: 'data-pf-info="primary"',
             extraClass: `pf-socket-main ${session.state === 'settled' ? 'is-forged' : ''}`,

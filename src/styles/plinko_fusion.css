@@ -5240,14 +5240,17 @@ html.art-pixel .vbc-dim-group {
 
 /* 中央完全透明透底热区 (.cmd-breech-hit)：无背景块、无文字遮挡、无重复齿轮，100% 透显 Canvas 炮台 */
 .cmd-breech-hit,
-html.art-pixel.px-kit-ready #combat-marble-dock button.cmd-breech-hit {
+html.art-pixel.px-kit-ready #combat-marble-dock button.cmd-breech-hit,
+#combat-marble-dock button.cmd-breech-hit {
     width: 100%;
     height: 100%;
     padding: 0 !important;
     margin: 0;
     background: transparent !important;
+    background-image: none !important;
     border: none !important;
     border-image: none !important;
+    box-shadow: none !important;
     border-radius: 0 !important;
     box-shadow: none !important;
     color: transparent !important;

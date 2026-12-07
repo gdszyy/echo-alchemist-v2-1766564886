@@ -475,7 +475,7 @@
 }
 
 /* 遗物跳过按钮：替换原生纯文字链接为金属底板按钮（按 HTML 内嵌的 button 选择器） */
-#phase-relic button {
+#phase-relic button:not(.relic-card):not(.relic-info-btn) {
     background: url('../../assets/ui/sprites/skip_btn_metal.png') center/contain no-repeat !important;
     border: none !important;
     color: #fde68a !important;
@@ -486,7 +486,7 @@
     padding: 0 24px !important;
     transition: filter 0.18s ease, transform 0.18s ease;
 }
-#phase-relic button:hover {
+#phase-relic button:not(.relic-card):not(.relic-info-btn):hover {
     filter: brightness(1.18) drop-shadow(0 0 4px rgba(250,204,21,0.55));
     transform: translateY(-1px);
 }

@@ -66,18 +66,28 @@ function _ensureShopRelicStyles() {
             width: 100% !important;
             max-width: 560px !important;
             flex: 1 1 auto;
-            align-content: center;
-            overflow: hidden !important;
+            align-content: start !important;
+            overflow-y: auto !important;
+            overflow-x: hidden !important;
+        }
+        #phase-relic:not(.relic-debug-picker) #relic-container[data-choice-count="4"] {
+            grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
         }
         #phase-relic:not(.relic-debug-picker) .relic-card {
+            display: flex !important;
+            flex-direction: column !important;
+            align-items: stretch !important;
+            justify-content: flex-start !important;
             background: #141923 !important;
             border: 2px solid var(--relic-rarity-border, #3c4657) !important;
             border-radius: 0px !important;
             padding: 8px 6px !important;
-            min-height: 0 !important;
+            height: auto !important;
+            min-height: 120px !important;
             width: 100% !important;
             text-align: left !important;
             box-shadow: 0 2px 0 #07060c !important;
+            overflow: hidden !important;
             cursor: pointer;
             transition: border-color 0.12s ease, background-color 0.12s ease;
         }
@@ -443,6 +453,7 @@ export const shop_system = {
         const container = document.getElementById('relic-container');
         if (container) {
             container.innerHTML = '';
+            container.dataset.choiceCount = String(choices.length);
 
             choices.forEach((relic, idx) => {
                 const cardSessionId = session.id;

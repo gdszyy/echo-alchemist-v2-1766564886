@@ -41,8 +41,16 @@ function stopPointerPropagation(el) {
 function positionBubble(bubbleEl, anchorEl) {
     const vw = (typeof window !== 'undefined' && window.innerWidth) ? window.innerWidth : 390;
     const vh = (typeof window !== 'undefined' && window.innerHeight) ? window.innerHeight : 844;
+    const gc = (typeof document !== 'undefined' && typeof document.getElementById === 'function')
+        ? document.getElementById('game-container')?.getBoundingClientRect?.()
+        : null;
+    const useGc = !!(gc && gc.width > 160 && gc.height > 200);
+    const minLeftBound = (useGc ? Math.max(0, gc.left) : 0) + VIEWPORT_MARGIN;
+    const maxRightBound = (useGc ? Math.min(vw, gc.right) : vw) - VIEWPORT_MARGIN;
+    const minTopBound = (useGc ? Math.max(0, gc.top) : 0) + VIEWPORT_MARGIN;
+    const maxBottomBound = (useGc ? Math.min(vh, gc.bottom) : vh) - VIEWPORT_MARGIN;
 
-    const maxW = Math.max(180, vw - VIEWPORT_MARGIN * 2);
+    const maxW = Math.max(180, maxRightBound - minLeftBound);
     bubbleEl.style.maxWidth = `${Math.min(320, maxW)}px`;
 
     const rect = bubbleEl.getBoundingClientRect();
@@ -50,8 +58,8 @@ function positionBubble(bubbleEl, anchorEl) {
     const h = rect.height || 120;
 
     if (!anchorEl || typeof anchorEl.getBoundingClientRect !== 'function') {
-        const left = Math.max(VIEWPORT_MARGIN, Math.round((vw - w) / 2));
-        const top = Math.max(VIEWPORT_MARGIN, Math.round((vh - h) / 2));
+        const left = Math.max(minLeftBound, Math.min(Math.round((minLeftBound + maxRightBound - w) / 2), maxRightBound - w));
+        const top = Math.max(minTopBound, Math.min(Math.round((minTopBound + maxBottomBound - h) / 2), maxBottomBound - h));
         bubbleEl.style.left = `${left}px`;
         bubbleEl.style.top = `${top}px`;
         return;
@@ -59,23 +67,23 @@ function positionBubble(bubbleEl, anchorEl) {
 
     const a = anchorEl.getBoundingClientRect();
 
-    // 水平定位：优先左对齐锚点；右侧溢出则右对齐锚点；最终钳制在 [10, vw - w - 10]
+    // 水平定位：优先左对齐锚点；右侧溢出则右对齐锚点；最终钳制在容器/视口内
     let left = a.left;
-    if (left + w > vw - VIEWPORT_MARGIN) {
+    if (left + w > maxRightBound) {
         left = a.right - w;
     }
-    left = Math.max(VIEWPORT_MARGIN, Math.min(left, vw - w - VIEWPORT_MARGIN));
+    left = Math.max(minLeftBound, Math.min(left, maxRightBound - w));
 
-    // 垂直定位：四象限避边，优先下方空间，不足时比较上下空间择优并钳制在 [10, vh - h - 10]
-    const spaceBelow = vh - a.bottom - ANCHOR_GAP - VIEWPORT_MARGIN;
-    const spaceAbove = a.top - ANCHOR_GAP - VIEWPORT_MARGIN;
+    // 垂直定位：四象限避边，优先下方空间，不足时比较上下空间择优并钳制在容器/视口内
+    const spaceBelow = maxBottomBound - a.bottom - ANCHOR_GAP;
+    const spaceAbove = a.top - ANCHOR_GAP - minTopBound;
     let top;
     if (spaceBelow >= h || spaceBelow >= spaceAbove) {
         top = a.bottom + ANCHOR_GAP;
     } else {
         top = a.top - ANCHOR_GAP - h;
     }
-    top = Math.max(VIEWPORT_MARGIN, Math.min(top, vh - h - VIEWPORT_MARGIN));
+    top = Math.max(minTopBound, Math.min(top, maxBottomBound - h));
 
     bubbleEl.style.left = `${Math.round(left)}px`;
     bubbleEl.style.top = `${Math.round(top)}px`;
