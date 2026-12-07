@@ -162,7 +162,12 @@ await verifyAsync('V13.2#4', '选弹/预演独立「详」按钮零冲突交互 
     const empSrc = readText('src/pixel/emplacement.js');
     assert.ok(empSrc.includes('drawCanvasStarBar') && empSrc.includes('computeBulletStarProfile'), '战斗底部面板必须渲染统一 3 维灰描边星条');
     assert.ok(empSrc.includes("id: 'nextBulletDetail'"), '战斗底部下一发面板必须支持点击查看详细属性');
-    assert.ok(empSrc.indexOf("id:'cycleAmmo'") < empSrc.indexOf("id: 'nextBulletDetail'"), 'nextBulletDetail 必须叠在 cycleAmmo 之上确保点击面板不被换弹吞掉');
+    assert.ok(empSrc.indexOf("id: 'cycleAmmo'") < empSrc.indexOf("id: 'nextBulletDetail'"), 'nextBulletDetail 必须叠在 cycleAmmo 之后且互不遮挡');
+
+    const cardSrc = readText('src/ui/bullet_card.js');
+    const cssSrc = readText('src/styles/plinko_fusion.css');
+    assert.ok(cardSrc.includes('(document.body || document.getElementById'), '弹药详情弹窗必须挂载到 document.body 置顶');
+    assert.ok(cssSrc.includes('z-index: 10080 !important;'), '弹药详情弹窗 z-index 必须高于画廊与实弹预演弹层');
 });
 
 const failed = results.filter(r => !r.ok);

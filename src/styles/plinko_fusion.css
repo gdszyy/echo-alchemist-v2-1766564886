@@ -503,7 +503,7 @@ html.art-pixel.px-kit-ready button.vbc-info-btn:active {
 #bullet-anatomy-overlay {
     position: fixed;
     inset: 0;
-    z-index: 10020;
+    z-index: 10080 !important;
     background: rgba(2, 6, 23, 0.80);
     backdrop-filter: blur(4px);
     display: flex;

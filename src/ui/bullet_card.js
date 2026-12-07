@@ -719,7 +719,8 @@ export function openBulletAnatomyModal(game, ammoIndexOrRecipe = 0, options = {}
         }
     });
 
-    (document.getElementById('game-container') || document.body).appendChild(overlay);
+    // [Ver 13.2b] 统一挂载到 document.body 并置顶（z-index 10080），彻底杜绝在特效画廊/实弹预演/倍率熔炉弹层内点「详」被遮挡
+    (document.body || document.getElementById('game-container')).appendChild(overlay);
     return true;
 }
 

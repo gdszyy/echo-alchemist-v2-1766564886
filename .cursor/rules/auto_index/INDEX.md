@@ -1,7 +1,7 @@
 # 自动函数索引汇总 (Auto Index)
 
 > code-indexer 2.3.0 | 扫描根: src
-> Source manifest SHA256: `bbb8f240b3625dc9b1cd84eb42b02b364333c2e6901aac9215943448b080dd87`
+> Source manifest SHA256: `4065005099ae93f34264c933ec4c0890fd57996fbee3c6b0c4eba516bad44c1a`
 > **本文件由脚本自动生成，严禁手动编辑。**
 
 ## 已索引文件 (53 个)
@@ -35,7 +35,7 @@
 | `src/music_engine.js` | 1069 | 54 | 0 | 0 | 0 | 手写代码 | [src_music_engine_js--069182c1e2f61f94_index.md](src_music_engine_js--069182c1e2f61f94_index.md) |
 | `src/combat/damage_calc.js` | 1055 | 28 | 0 | 0 | 0 | 手写代码 | [src_combat_damage_calc_js--559766c7d78471bf_index.md](src_combat_damage_calc_js--559766c7d78471bf_index.md) |
 | `src/audio.js` | 1048 | 32 | 10 | 0 | 10 | 手写代码 | [src_audio_js--4b11c89cf472feb7_index.md](src_audio_js--4b11c89cf472feb7_index.md) |
-| `src/ui/bullet_card.js` | 1000 | 19 | 0 | 0 | 0 | 手写代码 | [src_ui_bullet_card_js--a60f2e0e7c4c689c_index.md](src_ui_bullet_card_js--a60f2e0e7c4c689c_index.md) |
+| `src/ui/bullet_card.js` | 1001 | 19 | 0 | 0 | 0 | 手写代码 | [src_ui_bullet_card_js--a60f2e0e7c4c689c_index.md](src_ui_bullet_card_js--a60f2e0e7c4c689c_index.md) |
 | `src/render/pixi_bridge.js` | 939 | 18 | 0 | 1 | 0 | 手写代码 | [src_render_pixi_bridge_js--2118ea930c893a84_index.md](src_render_pixi_bridge_js--2118ea930c893a84_index.md) |
 | `src/rune_config.js` | 937 | 0 | 0 | 0 | 0 | 手写代码 | [src_rune_config_js--204be52aed36dd3f_index.md](src_rune_config_js--204be52aed36dd3f_index.md) |
 | `src/ui/workshop_hud.js` | 914 | 35 | 0 | 0 | 0 | 手写代码 | [src_ui_workshop_hud_js--e7e5bdc1ee7051dd_index.md](src_ui_workshop_hud_js--e7e5bdc1ee7051dd_index.md) |

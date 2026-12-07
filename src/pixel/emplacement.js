@@ -141,15 +141,15 @@ function shotGauge(g, x, y, w, h, shot, idle, { showDetailChip = true } = {}) {
     const innerX = px + 3;
     const innerW = Math.max(20, pw - 6);
 
-    // 顶部一行：清晰伤害/连发/特殊微标 + 右侧「详」可点提示
+    // 顶部一行：清晰伤害/连发/特殊微标 + 宽槽右侧「详」可点提示（窄槽 pw<52 保留完整伤害数字，绝不截成 3…）
     const spec = sp.specials[0];
     const headerStats = shot.beam
         ? `${shot.power}伤·光`
-        : (pw >= 62
+        : (pw >= 64
             ? `${shot.power}伤${shot.count > 1 ? `×${shot.count}` : ''}${spec ? `·${spec.short}` : ''}`
             : `${shot.power}伤${shot.count > 1 ? `×${shot.count}` : ''}`);
-    const chipW = (showDetailChip && pw >= 44) ? 14 : 0;
-    gaugeLine(g, headerStats, innerX, py + 2, Math.max(14, innerW - chipW - 1), spec ? (spec.color || UI.textMain) : UI.textMain, pw >= 58 ? 9 : 8);
+    const chipW = (showDetailChip && pw >= 52) ? 14 : 0;
+    gaugeLine(g, headerStats, innerX, py + 2, Math.max(18, innerW - chipW - (chipW > 0 ? 1 : 0)), spec ? (spec.color || UI.textMain) : UI.textMain, pw >= 58 ? 9 : 8);
 
     if (chipW > 0) {
         const cx = px + pw - chipW - 2;
@@ -163,20 +163,23 @@ function shotGauge(g, x, y, w, h, shot, idle, { showDetailChip = true } = {}) {
         label(g, '详', cx + Math.round(chipW * 0.5), cy + 4.5, '#f8fafc', { align: 'center', baseline: 'middle', size: 7 });
     }
 
-    // 下方 3 行：统一灰描边水平分色 5 星进度条（火 / 道 / 元）
+    // 下方 3 行：统一灰描边水平分色 5 星进度条（宽槽带火/道/元标签；窄槽对齐 3 行放大星条，视觉更清晰）
     const shortLabels = ['火', '道', '元'];
     const rowTop = py + 13;
     const availH = Math.max(15, ph - 15);
     const rowStep = Math.max(6, Math.floor(availH / 3));
     const barH = Math.max(5.5, Math.min(8.5, rowStep - 0.5));
-    const lblW = pw >= 52 ? 10 : 8;
+    const showRowLbl = pw >= 52;
+    const lblW = showRowLbl ? 10 : 0;
     const barX = innerX + lblW;
-    const barW = Math.max(16, innerW - lblW);
+    const barW = Math.max(20, innerW - lblW);
 
     for (let i = 0; i < 3; i++) {
         const dim = sp.dimensions[i];
         const ry = rowTop + i * rowStep;
-        gaugeLine(g, shortLabels[i], innerX, ry, lblW, dim && dim.exactStars > 0 ? '#cbd5e1' : '#64748b', pw >= 52 ? 7.5 : 7);
+        if (showRowLbl) {
+            gaugeLine(g, shortLabels[i], innerX, ry, lblW, dim && dim.exactStars > 0 ? '#cbd5e1' : '#64748b', 7.5);
+        }
         drawCanvasStarBar(g, barX, ry, barW, barH, dim);
     }
 }
@@ -240,8 +243,22 @@ export function paintEmplacement(g, game, bx, by) {
     const stateLabel = cycle ? '换弹' : load.live ? '飞行' : load.state;
     const fusionTier = shown?.raw ? getFusionTier(shown.raw) : 0;
     const shownExtra = Math.max(0, (shown?.count || 1) - 1);
-    const burst = shownExtra > 0 ? `×${shown.count}` : (fusionTier > 0 ? `熔${fusionTier}` : '');
-    gaugeLine(g, stateLabel + (burst ? `·${burst}` : ''), rightX, currentY - 11, curW, B[6], 9);
+    const burst = curW >= 54
+        ? (shownExtra > 0 ? `·×${shown.count}` : (fusionTier > 0 ? `·熔${fusionTier}` : ''))
+        : '';
+    gaugeLine(g, stateLabel + burst, rightX, currentY - 11, curW, B[6], 9);
+    if (curW < 52 && shown) {
+        // 窄右槽：在标题栏右侧放紧凑「详」微标（不挤压内部伤害数字）
+        const cx = rightX + curW - 12;
+        const cy = currentY - 11;
+        rect(g, cx, cy, 11, 9, '#1e293b');
+        g.save();
+        g.strokeStyle = '#94a3b8';
+        g.lineWidth = 0.75;
+        g.strokeRect(cx + 0.5, cy + 0.5, 10, 8);
+        g.restore();
+        label(g, '详', cx + 5.5, cy + 4.5, '#f8fafc', { align: 'center', baseline: 'middle', size: 7 });
+    }
 
     const canCycle=canCycleCombatAmmo(game);
     const reloadPillW = canCycle ? 22 : 0;
@@ -282,12 +299,21 @@ export function paintEmplacement(g, game, bx, by) {
     const glassTop = Math.max(0, Math.min(hitY, glassBottom - runeHeight));
     const rightEdge = runeRight + gapX;
 
-    // [Ver 13.2] 左侧分域（DOM 叠放序：先放 cycleAmmo 底座，再把 nextBulletDetail 叠在星条面板上，确保点面板必出详情、点供弹轨/黄铜换弹柄必换弹）
-    hot.push({id:'cycleAmmo',x:left,y:hitY,w:runeLeft-gapX-left,h:H-hitY,disabled:!canCycle,
-        label:`换弹，${canCycle?rotateName:'此刻无法轮换'}。候弹轨：${shotDescription(onRail)}。仓内 ${load.remaining} 枚`,
-        action:()=>game.ui_cycleCombatAmmo()});
+    // [Ver 13.2b] 左侧互不重叠热区：上方供弹轨+右侧黄铜「换弹」柄 -> cycleAmmo；左下角星条属性面板 -> nextBulletDetail
     const nextDetailIdx = load.live ? 0 : (game.ammoQueue?.length > 1 ? 1 : 0);
     const hasNextDetail = !!(load.live ? load.current : waiting);
+    const reloadHitX = hasNextDetail ? (nextX + nextGaugeW + 1) : left;
+    const reloadHitW = Math.max(18, runeLeft - gapX - reloadHitX);
+    hot.push({
+        id: 'cycleAmmo',
+        x: reloadHitX,
+        y: hasNextDetail ? nextY : hitY,
+        w: reloadHitW,
+        h: hasNextDetail ? Math.max(panelH, H - nextY) : (H - hitY),
+        disabled: !canCycle,
+        label: `换弹，${canCycle ? rotateName : '此刻无法轮换'}。候弹轨：${shotDescription(onRail)}。仓内 ${load.remaining} 枚`,
+        action: () => game.ui_cycleCombatAmmo(),
+    });
     if (hasNextDetail) {
         hot.push({
             id: 'nextBulletDetail',
