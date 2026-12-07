@@ -18,7 +18,7 @@
       "force": false
     },
     "source_count": 176,
-    "source_manifest_sha256": "4065005099ae93f34264c933ec4c0890fd57996fbee3c6b0c4eba516bad44c1a"
+    "source_manifest_sha256": "40d36b9aefe7918d3e7a4444f7128138ac0e00300b658337bc2170caf4997a2f"
   },
   "indexed": [
     {
@@ -1048,12 +1048,12 @@
     },
     {
       "file": "src/pixel/emplacement.js",
-      "lines": 358,
+      "lines": 406,
       "funcs": 12,
-      "source_sha256": "37eb4e60c9bd94c05de76d385c10d4cf23193de7b2e96e27c82173c94f7ca279",
+      "source_sha256": "c73d8fcac154afc5176173547213c6d22b6261efa330326db8b3112c0af08c0d",
       "language": "javascript",
       "generated": false,
-      "reason": "未达阈值 (行数=358<=500, 函数数=12<=20)"
+      "reason": "未达阈值 (行数=406<=500, 函数数=12<=20)"
     },
     {
       "file": "src/pixel/emplacement_metal.js",
@@ -1863,5 +1863,5 @@
       "message": "文件超过 2000 行但没有任何 模块级 @section 标记，AI 无法先按职责定位函数。"
     }
   ],
-  "root_index_sha256": "3b210248c3f4ce183413919b56b7981e7e956f7883d38075f9638170101b39f2"
+  "root_index_sha256": "cbe8ce1596a253042fbb52cc147b8b37db21004471899c732fcb3397b65bfb96"
 }

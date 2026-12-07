@@ -141,15 +141,46 @@ function shotGauge(g, x, y, w, h, shot, idle, { showDetailChip = true } = {}) {
     const innerX = px + 3;
     const innerW = Math.max(20, pw - 6);
 
-    // 顶部一行：清晰伤害/连发/特殊微标 + 宽槽右侧「详」可点提示（窄槽 pw<52 保留完整伤害数字，绝不截成 3…）
+    // 顶部一行：清晰伤害/连发/特殊微标 + 宽槽右侧「详」可点提示
+    // 窄槽（pw < 52）空间有限，优先无截断展示彩色「伤害×连发」（赤红伤害 + 蔚蓝×连发，杜绝 3… 省略号）
     const spec = sp.specials[0];
-    const headerStats = shot.beam
+    const chipW = (showDetailChip && pw >= 52) ? 14 : 0;
+    const statsMaxW = Math.max(20, innerW - chipW - (chipW > 0 ? 2 : 0));
+    const fullHeaderStats = shot.beam
         ? `${shot.power}伤·光`
         : (pw >= 64
             ? `${shot.power}伤${shot.count > 1 ? `×${shot.count}` : ''}${spec ? `·${spec.short}` : ''}`
             : `${shot.power}伤${shot.count > 1 ? `×${shot.count}` : ''}`);
-    const chipW = (showDetailChip && pw >= 52) ? 14 : 0;
-    gaugeLine(g, headerStats, innerX, py + 2, Math.max(18, innerW - chipW - (chipW > 0 ? 1 : 0)), spec ? (spec.color || UI.textMain) : UI.textMain, pw >= 58 ? 9 : 8);
+
+    g.save();
+    g.font = `bold ${pw >= 58 ? 9 : 8}px sans-serif`;
+    const fitsFull = g.measureText(fullHeaderStats).width <= statsMaxW;
+    g.restore();
+
+    if (fitsFull) {
+        gaugeLine(g, fullHeaderStats, innerX, py + 2, statsMaxW, spec ? (spec.color || UI.textMain) : UI.textMain, pw >= 58 ? 9 : 8);
+    } else {
+        // 窄右槽紧凑双色直出：赤红伤害数字 + 蔚蓝连发倍率（或青色光束标），零 CJK 挤压、零省略号
+        g.save();
+        g.textBaseline = 'top';
+        g.font = 'bold 8.5px sans-serif';
+        const pwrText = shot.count > 1 || shot.beam ? `${shot.power}` : `伤${shot.power}`;
+        const pwrColor = spec ? (spec.color || '#fca5a5') : '#fca5a5';
+        const suffixText = shot.beam ? '光' : (shot.count > 1 ? `×${shot.count}` : '');
+        const suffixColor = shot.beam ? '#67e8f9' : '#60a5fa';
+        const totalW = g.measureText(pwrText + suffixText).width;
+        const scaleX = totalW > statsMaxW ? Math.max(0.74, statsMaxW / totalW) : 1;
+        g.translate(innerX, py + 2);
+        if (scaleX < 1) g.scale(scaleX, scaleX);
+        g.fillStyle = pwrColor;
+        g.fillText(pwrText, 0, 0);
+        if (suffixText) {
+            const pwMeasured = g.measureText(pwrText).width;
+            g.fillStyle = suffixColor;
+            g.fillText(suffixText, pwMeasured + 0.5, 0);
+        }
+        g.restore();
+    }
 
     if (chipW > 0) {
         const cx = px + pw - chipW - 2;
@@ -163,14 +194,14 @@ function shotGauge(g, x, y, w, h, shot, idle, { showDetailChip = true } = {}) {
         label(g, '详', cx + Math.round(chipW * 0.5), cy + 4.5, '#f8fafc', { align: 'center', baseline: 'middle', size: 7 });
     }
 
-    // 下方 3 行：统一灰描边水平分色 5 星进度条（宽槽带火/道/元标签；窄槽对齐 3 行放大星条，视觉更清晰）
+    // 下方 3 行：统一灰描边水平分色 5 星进度条（宽槽带清晰缩小火/道/元标签，禁止 fitText 截成省略号；窄槽全宽排布 3 行星条）
     const shortLabels = ['火', '道', '元'];
     const rowTop = py + 13;
     const availH = Math.max(15, ph - 15);
     const rowStep = Math.max(6, Math.floor(availH / 3));
     const barH = Math.max(5.5, Math.min(8.5, rowStep - 0.5));
     const showRowLbl = pw >= 52;
-    const lblW = showRowLbl ? 10 : 0;
+    const lblW = showRowLbl ? 11 : 0;
     const barX = innerX + lblW;
     const barW = Math.max(20, innerW - lblW);
 
@@ -178,7 +209,14 @@ function shotGauge(g, x, y, w, h, shot, idle, { showDetailChip = true } = {}) {
         const dim = sp.dimensions[i];
         const ry = rowTop + i * rowStep;
         if (showRowLbl) {
-            gaugeLine(g, shortLabels[i], innerX, ry, lblW, dim && dim.exactStars > 0 ? '#cbd5e1' : '#64748b', 7.5);
+            g.save();
+            g.translate(innerX, ry + 0.5);
+            g.scale(0.82, 0.82);
+            g.font = 'bold 8.5px sans-serif';
+            g.textBaseline = 'top';
+            g.fillStyle = dim && dim.exactStars > 0 ? '#cbd5e1' : '#64748b';
+            g.fillText(shortLabels[i], 0, 0);
+            g.restore();
         }
         drawCanvasStarBar(g, barX, ry, barW, barH, dim);
     }
@@ -222,13 +260,13 @@ export function paintEmplacement(g, game, bx, by) {
     const keepWaiting=cycle?.fromCore && cycle.waiting?.raw===load.next?.raw;
     const onRail = load.live ? load.current : load.next;
     drawFeed(g,mouth,feedEnd,cycle ? (keepWaiting ? cycle.waiting : null) : onRail,scale,cycle?.progress || 0);
-    const nextX=left+3, rightX=railX+3;
+    const nextX=left+3, rightX=railX+1;
     const panelH = Math.max(33, Math.min(40, floor - (by + 6)));
     const nextY = Math.max(by + 6, floor - panelH - 1);
     const curPanelH = Math.max(33, Math.min(40, floor - (by - 14)));
     const currentY = Math.max(shoulderY + 12, Math.min(by - 12, floor - curPanelH - 2));
     const nextW = Math.max(46, gx - nextX - 6);
-    const curW = Math.max(36, end - rightX - 2);
+    const curW = Math.max(40, end - rightX + 1);
     // Allow for the raised loading lip and the short rail overhang at its uphill end.
     const lipHeight = Math.max(6, Math.round(9 * scale)) + 4;
     const railTop = fy - lipHeight - Math.ceil(Math.abs(feedEnd.y - fy) * 0.03);
@@ -246,10 +284,18 @@ export function paintEmplacement(g, game, bx, by) {
     const burst = curW >= 54
         ? (shownExtra > 0 ? `·×${shown.count}` : (fusionTier > 0 ? `·熔${fusionTier}` : ''))
         : '';
-    gaugeLine(g, stateLabel + burst, rightX, currentY - 11, curW, B[6], 9);
     if (curW < 52 && shown) {
-        // 窄右槽：在标题栏右侧放紧凑「详」微标（不挤压内部伤害数字）
-        const cx = rightX + curW - 12;
+        // 窄右槽：左侧等比缩字绘制「本发」+ 右侧独立「详」微标（保持呼吸间距，绝不贴字或截断）
+        g.save();
+        g.translate(rightX, currentY - 10.5);
+        g.scale(0.84, 0.84);
+        g.font = 'bold 9.5px sans-serif';
+        g.textBaseline = 'top';
+        g.fillStyle = B[6];
+        g.fillText(stateLabel, 0, 0);
+        g.restore();
+
+        const cx = rightX + curW - 11;
         const cy = currentY - 11;
         rect(g, cx, cy, 11, 9, '#1e293b');
         g.save();
@@ -258,6 +304,8 @@ export function paintEmplacement(g, game, bx, by) {
         g.strokeRect(cx + 0.5, cy + 0.5, 10, 8);
         g.restore();
         label(g, '详', cx + 5.5, cy + 4.5, '#f8fafc', { align: 'center', baseline: 'middle', size: 7 });
+    } else {
+        gaugeLine(g, stateLabel + burst, rightX, currentY - 11, curW, B[6], 9);
     }
 
     const canCycle=canCycleCombatAmmo(game);
