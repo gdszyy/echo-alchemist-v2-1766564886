@@ -29,6 +29,98 @@ const BINOM_11 = [1, 11, 55, 165, 330, 462, 462, 330, 165, 55, 11, 1];
 export const MAX_FUSION_TIER = 3;
 export const BASE_TILT_INFLUENCE = 0.13; // 物理倾台基础偏移权重（满倾 ±13%，叠加磁场天赋最高 ±21%）
 
+// [Ver 14.0] 炼金倍率变异保底机制常量（连续 3 次未命中 >= ×2 变异高倍槽后触发中轴金紫保底）
+export const PLINKO_MUTATION_PITY_THRESHOLD = 3;
+export const PLINKO_MUTATION_PITY_SLOTS = Object.freeze([4, 5, 6, 7]);
+
+/**
+ * 读取并初始化当前局的倍率变异保底计数（持久化在 game.plinkoMutationPity，新局自动归零）
+ */
+export function ensurePlinkoMutationPity(game) {
+    if (!game || typeof game !== 'object') return 0;
+    const epoch = Number.isInteger(game._runLifecycleEpoch) ? game._runLifecycleEpoch : null;
+    if (epoch !== null && game._plinkoMutationPityEpoch !== undefined && game._plinkoMutationPityEpoch !== epoch) {
+        game.plinkoMutationPity = 0;
+    }
+    const raw = Number(game.plinkoMutationPity);
+    if (!Number.isFinite(raw) || raw < 0) {
+        game.plinkoMutationPity = 0;
+    } else {
+        game.plinkoMutationPity = Math.floor(raw);
+    }
+    if (epoch !== null) {
+        game._plinkoMutationPityEpoch = epoch;
+    }
+    return game.plinkoMutationPity;
+}
+
+/**
+ * 纯函数：根据本次投珠落槽倍率更新变异保底计数
+ * - 未命中变异高倍槽（hitMultiplier < 2）：计数 +1
+ * - 命中变异高倍槽（hitMultiplier >= 2）：计数归零
+ */
+export function updatePlinkoMutationPity(pityCount = 0, hitMultiplier = 0) {
+    const cur = Math.max(0, Math.floor(Number(pityCount) || 0));
+    const mult = Number(hitMultiplier) || 0;
+    if (mult >= 2) return 0;
+    return cur + 1;
+}
+
+/**
+ * 纯函数：根据当前保底计数对 12 槽倍率盘面应用「✦ 炼金倍率变异保底」
+ * - 当 pityCount >= PLINKO_MUTATION_PITY_THRESHOLD 时，将中轴邻近的低倍/×0 槽变异升级为金紫 ×2 / ×3 槽（封顶 ×3）
+ * - 不修改原 slots 数组，返回 { active, pityCount, threshold, buckets, slots, pityIndices }
+ */
+export function applyPlinkoMutationPity(slots, pityCount = 0) {
+    const base = Array.isArray(slots) ? [...slots] : [...BASE_BUCKET_MULTIPLIERS];
+    const count = Math.max(0, Math.floor(Number(pityCount) || 0));
+    const active = count >= PLINKO_MUTATION_PITY_THRESHOLD;
+    if (!active || base.length === 0) {
+        return {
+            active: false,
+            pityCount: count,
+            threshold: PLINKO_MUTATION_PITY_THRESHOLD,
+            buckets: base,
+            slots: base,
+            pityIndices: [],
+        };
+    }
+
+    const next = [...base];
+    const len = next.length;
+    const midLeft = Math.floor((len - 1) / 2);       // 12 槽 -> 5
+    const midRight = Math.ceil((len - 1) / 2);       // 12 槽 -> 6
+    const outerLeft = Math.max(0, midLeft - 1);      // 12 槽 -> 4
+    const outerRight = Math.min(len - 1, midRight + 1); // 12 槽 -> 7
+
+    const upgrades = [
+        [outerLeft, 2],
+        [midLeft, 3],
+        [midRight, 3],
+        [outerRight, 2],
+    ];
+    const pityIndices = [];
+    const seen = new Set();
+    for (const [idx, targetMult] of upgrades) {
+        if (seen.has(idx) || idx < 0 || idx >= len) continue;
+        seen.add(idx);
+        if ((Number(next[idx]) || 0) < 2) {
+            next[idx] = Math.min(MAX_PLINKO_MULTIPLIER, targetMult);
+            pityIndices.push(idx);
+        }
+    }
+    pityIndices.sort((a, b) => a - b);
+
+    return {
+        active: true,
+        pityCount: count,
+        threshold: PLINKO_MUTATION_PITY_THRESHOLD,
+        buckets: next,
+        slots: next,
+        pityIndices,
+    };
+}
+
 function createSeededRng(seed = 1) {
     let s = (Math.floor(Math.abs(Number(seed) || 1)) * 2654435761) >>> 0;
     if (s === 0) s = 0x9e3779b9;
@@ -55,6 +147,7 @@ export function getPlinkoRefineLockReason(recipe, round = 1) {
 }
 
 const MAX_VISUAL_MARBLES = 18;
+const MAX_MULTI_VISUAL_MARBLES = 24;
 
 /**
  * 读取当前局外熔炉天赋等级与局内相关遗物加成（兼容无 saveData 的单测环境）
@@ -278,6 +371,74 @@ export function dissolveDonorToMarbles(donorRecipe, talents = {}) {
 }
 
 /**
+ * [Ver 14.0] 将多颗已选副弹（素材弹珠）批量拆解为统一落盘属性珠队列
+ * - 单颗副弹直接复用 dissolveDonorToMarbles，100% 保持原规则
+ * - 多颗副弹逐颗拆解并保留 donorIndex 溯源，超出视觉上限时同属性浓缩为 weight >= 2，严格保持总属性权重守恒
+ */
+export function dissolveDonorsToMarbles(donorRecipes, talents = {}) {
+    const list = Array.isArray(donorRecipes)
+        ? donorRecipes.filter(Boolean)
+        : (donorRecipes ? [donorRecipes] : []);
+    if (list.length === 0) return [];
+    if (list.length === 1) {
+        return dissolveDonorToMarbles(list[0], talents).map((m, idx) => ({ ...m, id: idx, donorIndex: 0 }));
+    }
+
+    const raw = [];
+    for (let dIdx = 0; dIdx < list.length; dIdx++) {
+        const subMarbles = dissolveDonorToMarbles(list[dIdx], talents);
+        for (const m of subMarbles) {
+            raw.push({
+                key: m.key,
+                weight: m.weight || 1,
+                cloned: !!m.cloned,
+                donorIndex: dIdx,
+            });
+        }
+    }
+
+    // 多珠高配浓缩保护：总珠数超过 24 时按属性合并浓缩（严格保证总权重与各属性权重和不变）
+    let marbles = raw;
+    if (marbles.length > MAX_MULTI_VISUAL_MARBLES) {
+        const grouped = new Map();
+        for (const m of marbles) {
+            grouped.set(m.key, (grouped.get(m.key) || 0) + (m.weight || 1));
+        }
+        const totalWeight = Array.from(grouped.values()).reduce((a, b) => a + b, 0);
+        const unitWeight = Math.max(2, Math.ceil(totalWeight / MAX_MULTI_VISUAL_MARBLES));
+        const compacted = [];
+        for (const [key, total] of grouped.entries()) {
+            let rem = total;
+            while (rem >= unitWeight) {
+                compacted.push({ key, weight: unitWeight, cloned: false, donorIndex: 0 });
+                rem -= unitWeight;
+            }
+            if (rem > 0) compacted.push({ key, weight: rem, cloned: false, donorIndex: 0 });
+        }
+        marbles = compacted;
+    }
+
+    // 交错排列不同属性，保持多彩下落节奏
+    const byKey = new Map();
+    for (const m of marbles) {
+        if (!byKey.has(m.key)) byKey.set(m.key, []);
+        byKey.get(m.key).push(m);
+    }
+    const interleaved = [];
+    let added = true;
+    while (added) {
+        added = false;
+        for (const q of byKey.values()) {
+            if (q.length > 0) {
+                interleaved.push(q.shift());
+                added = true;
+            }
+        }
+    }
+    return interleaved.map((m, idx) => ({ ...m, id: idx }));
+}
+
+/**
  * 汇总拆解弹珠统计，供顶部预览条显示
  */
 export function summarizeMarbles(marbles) {
@@ -332,12 +493,15 @@ export function stepPlinkoRow(tilt = 0, board = {}, rng = Math.random) {
 export function finalizePlinkoFusion({
     primaryRecipe,
     donorRecipe,
+    donorRecipes = null,
     board,
     marbles = [],
     drops = [],
     bias = 0,
     pRight = 0.5,
     round = 1,
+    pityTriggerCount = 0,
+    finalPityCount = null,
 } = {}) {
     const gains = {};
     const zeroDrops = [];
@@ -383,12 +547,31 @@ export function finalizePlinkoFusion({
         if (critLv >= 2) critBonusSp = 1;
     }
 
+    const donorList = Array.isArray(donorRecipes) && donorRecipes.length > 0
+        ? donorRecipes.filter(Boolean)
+        : (donorRecipe ? [donorRecipe] : []);
+    const donorCount = Math.max(1, donorList.length);
     const mainId = primaryRecipe?._workshopOrigin?.id || `mag:${round}:main`;
-    const donorId = donorRecipe?._workshopOrigin?.id || `mag:${round}:donor`;
+    const donorIds = donorList.length > 0
+        ? donorList.map((d, idx) => d?._workshopOrigin?.id || `mag:${round}:donor:${idx}`)
+        : [`mag:${round}:donor`];
+    const donorId = donorIds.length === 1 ? donorIds[0] : donorIds.join('+');
     const prevTier = Number(primaryRecipe?._ammoFusion?.tier || (primaryRecipe?._ammoFusion ? 1 : 0));
     const nextTier = Math.min(MAX_FUSION_TIER, prevTier + 1);
 
-    // [v12.0] 应用防爆软上限（T1 100% / T2 85% / T3 70%，高存量平滑递减，单属性单次封顶）
+    // [v12.0 / v14.0] 应用防爆软上限（单珠完全沿用默认配置；多珠融合按投入颗数成比例放宽单次单属性上限，同时保持既有存量平滑递减）
+    let multiSoftCapsOverride = null;
+    if (donorCount > 1) {
+        const basePf = CONFIG?.balance?.v12Funnel?.softCaps?.plinkoFusion || {};
+        const baseCap = Math.max(1, Math.floor(basePf.maxSingleAttrGainPerFusion ?? 8));
+        multiSoftCapsOverride = {
+            plinkoFusion: {
+                ...basePf,
+                maxSingleAttrGainPerFusion: Math.min(32, baseCap * donorCount),
+            },
+        };
+    }
+
     const rawGains = { ...gains };
     const effectiveGains = {};
     for (const [key, amount] of Object.entries(rawGains)) {
@@ -398,7 +581,9 @@ export function finalizePlinkoFusion({
             : (key === 'laser'
                 ? Math.max(Number(primaryRecipe?.laser) || 0, primaryRecipe?.isLaser ? 1 : 0)
                 : Math.max(0, Number(primaryRecipe?.[key]) || 0));
-        effectiveGains[key] = calcPlinkoFusionDampenedGain(key, existing, amount, nextTier);
+        effectiveGains[key] = multiSoftCapsOverride
+            ? calcPlinkoFusionDampenedGain(key, existing, amount, nextTier, multiSoftCapsOverride)
+            : calcPlinkoFusionDampenedGain(key, existing, amount, nextTier);
     }
 
     // 生成最终产物配方
@@ -418,6 +603,8 @@ export function finalizePlinkoFusion({
     product._ammoFusion = {
         mainId,
         donorId,
+        donorIds,
+        donorCount,
         tier: nextTier,
         round,
         plinko: true,
@@ -428,7 +615,7 @@ export function finalizePlinkoFusion({
     product._workshopOrigin.id = 'fusion:' + JSON.stringify([mainId, donorId, product._ammoFusion.tier]);
     delete product._marbleIndex;
 
-    return {
+    const result = {
         board,
         bias: Math.max(-1, Math.min(1, Number(bias) || 0)),
         pRight,
@@ -436,6 +623,8 @@ export function finalizePlinkoFusion({
         drops,
         gains: effectiveGains,
         rawGains,
+        donorCount,
+        donorIds,
         zeroCount: zeroDrops.length,
         hitCount: totalHitCount,
         maxHitMultiplier,
@@ -443,60 +632,123 @@ export function finalizePlinkoFusion({
         salvaged,
         critBonusDamage,
         critBonusSp,
+        pityTriggerCount: Math.max(0, Math.floor(Number(pityTriggerCount) || 0)),
         product,
     };
+    if (finalPityCount !== null && Number.isFinite(Number(finalPityCount))) {
+        result.finalPityCount = Math.max(0, Math.floor(Number(finalPityCount)));
+    }
+    return result;
 }
 
 /**
- * 执行一次完整的倍率弹珠机模拟（返回每颗弹珠逐行路径 + 最终增益 + 产物配方）
+ * 执行一次完整的倍率弹珠机模拟（支持单/多副弹 + 赔率变异保底状态机，返回逐颗路径、增益与产物配方）
  */
 export function simulatePlinkoFusion({
     primaryRecipe,
     donorRecipe,
+    donorRecipes = null,
     talents = {},
     bias = 0,
     seed = 0,
     rng = Math.random,
     round = 1,
+    pityCount = 0,
+    enablePity = true,
+    usePhysics = false,
+    width = 350,
+    height = 280,
 } = {}) {
     const board = buildPlinkoBoardConfig(talents, seed);
-    const marbles = dissolveDonorToMarbles(donorRecipe, board.talents);
+    const baseBuckets = [...board.buckets];
+    const donorList = Array.isArray(donorRecipes) && donorRecipes.length > 0
+        ? donorRecipes.filter(Boolean)
+        : (donorRecipe ? [donorRecipe] : []);
+    const marbles = donorList.length > 1
+        ? dissolveDonorsToMarbles(donorList, board.talents)
+        : dissolveDonorToMarbles(donorList[0], board.talents);
     const clampBias = Math.max(-1, Math.min(1, Number(bias) || 0));
     const shift = clampBias * board.magnetMaxBias;
     const pRight = Math.max(0.35, Math.min(0.65, 0.5 + shift));
+    const geom = usePhysics ? createPlinkoPhysicsLayout(width, height, board) : null;
 
+    let curPity = Math.max(0, Math.floor(Number(pityCount) || 0));
+    let pityTriggerCount = 0;
     const drops = [];
     for (const marble of marbles) {
-        const steps = [];
+        const pityState = enablePity
+            ? applyPlinkoMutationPity(baseBuckets, curPity)
+            : { active: false, buckets: baseBuckets, pityIndices: [] };
+        const activeBuckets = pityState.buckets;
+        let steps = [];
         let bucket = 0;
-        for (let r = 0; r < board.rows; r++) {
-            const goRight = rng() < pRight ? 1 : 0;
-            steps.push(goRight);
-            bucket += goRight;
+
+        if (usePhysics) {
+            const simBoard = { ...board, buckets: activeBuckets, pityActive: pityState.active, pityIndices: pityState.pityIndices };
+            const phys = simulatePlinkoBallPhysics({
+                board: simBoard,
+                layout: geom,
+                tilt: clampBias,
+                rng,
+                pityActive: pityState.active,
+                pityCount: curPity,
+            });
+            bucket = phys.bucket;
+        } else {
+            for (let r = 0; r < board.rows; r++) {
+                const goRight = rng() < pRight ? 1 : 0;
+                steps.push(goRight);
+                bucket += goRight;
+            }
+            if (pityState.active && (activeBuckets[bucket] ?? 0) < 2) {
+                const candidates = pityState.pityIndices.length > 0
+                    ? pityState.pityIndices
+                    : activeBuckets.map((m, i) => (m >= 2 ? i : -1)).filter(i => i >= 0);
+                if (candidates.length > 0) {
+                    bucket = candidates.reduce((best, idx) =>
+                        (Math.abs(idx - bucket) < Math.abs(best - bucket) ? idx : best), candidates[0]);
+                }
+            }
         }
-        const multiplier = board.buckets[bucket] ?? 0;
+
+        const multiplier = activeBuckets[bucket] ?? 0;
         const gain = (marble.weight || 1) * multiplier;
+        const pityTriggered = pityState.active && multiplier >= 2;
+        if (pityTriggered) pityTriggerCount += 1;
+
+        const pityBefore = curPity;
+        if (enablePity) {
+            curPity = updatePlinkoMutationPity(curPity, multiplier);
+        }
+
         drops.push({
             id: marble.id,
             key: marble.key,
             weight: marble.weight || 1,
             cloned: !!marble.cloned,
+            donorIndex: marble.donorIndex ?? 0,
             steps,
             bucket,
             multiplier,
             gain,
+            pityBefore,
+            pityAfter: curPity,
+            pityTriggered,
         });
     }
 
     return finalizePlinkoFusion({
         primaryRecipe,
-        donorRecipe,
+        donorRecipe: donorList[0],
+        donorRecipes: donorList,
         board,
         marbles,
         drops,
         bias: clampBias,
         pRight,
         round,
+        pityTriggerCount,
+        finalPityCount: curPity,
     });
 }
 
@@ -504,7 +756,7 @@ export function simulatePlinkoFusion({
  * [Ver 13.0 Bugfix] 扫描替换页 / 工坊上下文中所有未被选入 selectedIndices 且未被消耗为副弹的候选子弹，
  * 在覆盖 replaceAmmoContext / workshopState 之前自动收入弹药库存（并打标防止重复入库），杜绝未参合新弹蒸发！
  */
-function archiveUnselectedContextCandidates(game, context, pRef, dRef) {
+function archiveUnselectedContextCandidates(game, context, pRef, dRefOrRefs) {
     if (!game || !context || context.standalone || !context.owner) return 0;
     const owner = context.owner;
     if (owner._plinkoBenchedVaulted) return 0;
@@ -529,9 +781,13 @@ function archiveUnselectedContextCandidates(game, context, pRef, dRef) {
         });
     }
 
-    const donorRecipe = (dRef?.source === 'mag' && context.slots?.[dRef.index]?.recipe)
-        ? context.slots[dRef.index].recipe
-        : null;
+    const dRefs = Array.isArray(dRefOrRefs) ? dRefOrRefs : (dRefOrRefs ? [dRefOrRefs] : []);
+    const donorRecipesSet = new Set();
+    for (const dRef of dRefs) {
+        if (dRef?.source === 'mag' && context.slots?.[dRef.index]?.recipe) {
+            donorRecipesSet.add(context.slots[dRef.index].recipe);
+        }
+    }
     const primaryRecipe = (pRef?.source === 'mag' && context.slots?.[pRef.index]?.recipe)
         ? context.slots[pRef.index].recipe
         : null;
@@ -540,7 +796,7 @@ function archiveUnselectedContextCandidates(game, context, pRef, dRef) {
     for (let i = 0; i < allCandidates.length; i++) {
         if (selectedIdxSet.has(i)) continue;
         const rec = allCandidates[i];
-        if (!rec || rec === donorRecipe || rec === primaryRecipe) continue;
+        if (!rec || donorRecipesSet.has(rec) || rec === primaryRecipe) continue;
         benched.push(rec);
     }
 
@@ -555,9 +811,9 @@ function archiveUnselectedContextCandidates(game, context, pRef, dRef) {
 }
 
 /**
- * 将倍率熔炉合成结果提交回游戏状态（支持库存副弹消耗不占弹匣 + 出战弹匣提交双路径）
+ * 将倍率熔炉合成结果提交回游戏状态（支持多颗库存/出战副弹批量消耗 + 出战弹匣提交 + 保底计数持久化）
  * @param {number|{source:'mag'|'vault', index:number}} primaryRef
- * @param {number|{source:'mag'|'vault', index:number}} donorRef
+ * @param {number|{source:'mag'|'vault', index:number}|Array<number|{source:'mag'|'vault', index:number}>} donorRef
  */
 export function commitPlinkoFusion(game, context, primaryRef, donorRef, simulation) {
     if (!game || !context || !simulation?.product) return 'stale';
@@ -567,16 +823,52 @@ export function commitPlinkoFusion(game, context, primaryRef, donorRef, simulati
     const pRef = typeof primaryRef === 'object' && primaryRef !== null
         ? primaryRef
         : { source: 'mag', index: primaryRef };
-    const dRef = typeof donorRef === 'object' && donorRef !== null
-        ? donorRef
-        : { source: 'mag', index: donorRef };
+    const rawDonors = Array.isArray(donorRef) ? donorRef : [donorRef];
+    const seenDonorKeys = new Set();
+    const donorRefs = [];
+    for (const item of rawDonors) {
+        if (item === null || item === undefined) continue;
+        const d = typeof item === 'object' && item !== null
+            ? { source: item.source === 'vault' ? 'vault' : 'mag', index: Number(item.index) }
+            : { source: 'mag', index: Number(item) };
+        if (!Number.isInteger(d.index) || d.index < 0) continue;
+        if (d.source === pRef.source && d.index === pRef.index) continue;
+        const key = `${d.source}:${d.index}`;
+        if (seenDonorKeys.has(key)) continue;
+        seenDonorKeys.add(key);
+        donorRefs.push(d);
+    }
+    if (donorRefs.length === 0) return 'stale';
 
     const vault = ensureAmmoVault(game);
     const currentRound = Number(game.round) || 1;
     const primaryRec = pRef.source === 'vault' ? vault[pRef.index] : context.slots?.[pRef.index]?.recipe;
-    const donorRec = dRef.source === 'vault' ? vault[dRef.index] : context.slots?.[dRef.index]?.recipe;
-    if (isRefinedThisRound(primaryRec, currentRound) || isRefinedThisRound(donorRec, currentRound)) {
+    if (isRefinedThisRound(primaryRec, currentRound)) {
         return 'refined_locked';
+    }
+    for (const d of donorRefs) {
+        const donorRec = d.source === 'vault' ? vault[d.index] : context.slots?.[d.index]?.recipe;
+        if (isRefinedThisRound(donorRec, currentRound)) {
+            return 'refined_locked';
+        }
+    }
+
+    // 校验库存边界，防止局部修改后失败
+    if (pRef.source === 'vault' && (pRef.index < 0 || pRef.index >= vault.length)) return 'stale';
+    const vaultDonorIndices = donorRefs
+        .filter(d => d.source === 'vault')
+        .map(d => d.index);
+    for (const vIdx of vaultDonorIndices) {
+        if (vIdx < 0 || vIdx >= vault.length) return 'stale';
+    }
+    const magDonorIndexSet = new Set(
+        donorRefs.filter(d => d.source === 'mag').map(d => d.index)
+    );
+
+    // 持久化保底计数
+    ensurePlinkoMutationPity(game);
+    if (Number.isFinite(Number(simulation.finalPityCount))) {
+        game.plinkoMutationPity = Math.max(0, Math.floor(Number(simulation.finalPityCount)));
     }
 
     // 额外奖励：熔渣返碎片 & 暴击过载 SP
@@ -589,21 +881,23 @@ export function commitPlinkoFusion(game, context, primaryRef, donorRef, simulati
         if (typeof game.ui_updateSkillBar === 'function') game.ui_updateSkillBar();
     }
 
-    // 路径 A：主弹或副弹来自弹药库存（库存副弹拆解后直接出库，不消耗现役 3 槽弹匣！）
-    if (pRef.source === 'vault' || dRef.source === 'vault') {
+    const involvesVault = pRef.source === 'vault' || vaultDonorIndices.length > 0;
+
+    // 路径 A：主弹或任意副弹来自弹药库存（库存副弹按索引降序精准出库，不破坏主弹与其他槽位）
+    if (involvesVault) {
         const [productClone] = workshopCloneRecipes([simulation.product]);
         if (pRef.source === 'vault') {
-            if (pRef.index < 0 || pRef.index >= vault.length) return 'stale';
             vault[pRef.index] = productClone;
         }
-        if (dRef.source === 'vault') {
-            if (dRef.index < 0 || dRef.index >= vault.length) return 'stale';
-            removeVaultBullet(game, dRef.index);
+        // 降序删除库存副弹，彻底避免低位删除导致高位索引偏移
+        vaultDonorIndices.sort((a, b) => b - a);
+        for (const vIdx of vaultDonorIndices) {
+            removeVaultBullet(game, vIdx);
         }
 
         const nextSlots = context.slots.map((slot, idx) => {
             if (pRef.source === 'mag' && idx === pRef.index) return { recipe: productClone, oldIndex: -1 };
-            if (dRef.source === 'mag' && idx === dRef.index) return { recipe: createRefillEmbryo(game, idx), oldIndex: -1, isRefill: true };
+            if (magDonorIndexSet.has(idx)) return { recipe: createRefillEmbryo(game, idx), oldIndex: -1, isRefill: true };
             return slot;
         });
 
@@ -623,7 +917,7 @@ export function commitPlinkoFusion(game, context, primaryRef, donorRef, simulati
         }
 
         // 先将未入选的其余新/旧候选弹自动存入弹药库存（放在 removeVaultBullet 之后避免索引偏移）
-        simulation.archivedToVaultCount = archiveUnselectedContextCandidates(game, context, pRef, dRef);
+        simulation.archivedToVaultCount = archiveUnselectedContextCandidates(game, context, pRef, donorRefs);
 
         const comparing = game.phase === 'selection' || !!context.comparing;
         const stateKey = comparing ? 'replaceAmmoContext' : 'workshopState';
@@ -655,13 +949,11 @@ export function commitPlinkoFusion(game, context, primaryRef, donorRef, simulati
         return 'ok';
     }
 
-    // 路径 B：主弹与副弹均来自出战弹匣（原兼容路径）
+    // 路径 B：主弹与所有副弹均来自出战弹匣（兼容单/多出战副弹）
     const primaryIndex = pRef.index;
-    const donorIndex = dRef.index;
-    const refill = createRefillEmbryo(game, donorIndex);
     const nextSlots = context.slots.map((slot, idx) => {
         if (idx === primaryIndex) return { recipe: simulation.product, oldIndex: -1 };
-        if (idx === donorIndex) return { recipe: refill, oldIndex: -1, isRefill: true };
+        if (magDonorIndexSet.has(idx)) return { recipe: createRefillEmbryo(game, idx), oldIndex: -1, isRefill: true };
         return slot;
     });
 
@@ -681,7 +973,7 @@ export function commitPlinkoFusion(game, context, primaryRef, donorRef, simulati
     }
 
     // [Ver 13.0 Bugfix] 覆盖替换页/工坊上下文前，将未参合的其余新/旧候选子弹自动存入弹药库存
-    simulation.archivedToVaultCount = archiveUnselectedContextCandidates(game, context, pRef, dRef);
+    simulation.archivedToVaultCount = archiveUnselectedContextCandidates(game, context, pRef, donorRefs);
 
     // 研磨结算 / 对比页提交
     const comparing = game.phase === 'selection' || !!context.comparing;
@@ -944,12 +1236,16 @@ export function spawnPlinkoPhysicsBall(marble, layout, rng = Math.random) {
     const funnelY = layout.topY - 22;
     const funnelX = layout.W / 2;
     const jitterX = (rng() - 0.5) * 4.4;
+    const vx = (rng() - 0.5) * 26;
+    const vy = 38 + rng() * 18;
     return {
         marble,
         x: funnelX + jitterX,
         y: funnelY + 5,
-        vx: (rng() - 0.5) * 26,
-        vy: 38 + rng() * 18,
+        vx,
+        vy,
+        rot: 0,
+        angVel: vx * 0.14,
         age: 0,
         hitCooldown: 0,
         landed: false,
@@ -961,11 +1257,47 @@ export function spawnPlinkoPhysicsBall(marble, layout, rng = Math.random) {
         tiltRemainingRatio: 1,
         pegHits: 0,
         railHits: 0,
+        isPityGuaranteed: false,
+        pityTargetBucket: null,
     };
 }
 
+function pickPityTargetBucket(ball, layout, buckets, preferredIndices = null) {
+    const bucketCount = layout.bucketCount || buckets.length;
+    const candidates = [];
+    if (Array.isArray(preferredIndices) && preferredIndices.length > 0) {
+        for (const idx of preferredIndices) {
+            if (idx >= 0 && idx < bucketCount && (Number(buckets[idx]) || 0) >= 2) {
+                candidates.push(idx);
+            }
+        }
+    }
+    if (candidates.length === 0) {
+        for (let i = 0; i < bucketCount; i++) {
+            if ((Number(buckets[i]) || 0) >= 2) candidates.push(i);
+        }
+    }
+    if (candidates.length === 0) return -1;
+
+    // 优先锁定靠近球体且倍率最高（中轴 ×3）的安全目标槽，避免贴边抖动
+    let bestIdx = candidates[0];
+    let bestScore = Infinity;
+    for (const idx of candidates) {
+        const cx = layout.startX + (idx + 0.5) * layout.colSpacing;
+        const mult = Number(buckets[idx]) || 0;
+        const dist = Math.abs(cx - ball.x);
+        const multBonus = mult >= 3 ? -layout.colSpacing * 0.35 : 0;
+        const score = dist + multBonus;
+        if (score < bestScore) {
+            bestScore = score;
+            bestIdx = idx;
+        }
+    }
+    return bestIdx;
+}
+
 /**
- * 单帧纯 2D 刚体物理步进（3 子步积分 + 三角斜导流挡板 + 护栏折返齿 + 55 圆钉 + 12 底部隔板 + 中段限时倾台窗口）
+ * 单帧纯 2D 刚体物理步进（3 子步积分 + 三角斜导流挡板 + 护栏折返齿 + 66 圆钉 + 13 底部隔板 + 中段限时倾台窗口 + 变异保底温和引导）
  * 供 UI 动画、「瞬间物理结算」与 tests/sim_plinko_physics.mjs 万次蒙特卡洛验算完全共用。
  */
 export function stepPlinkoPhysicsBall(ball, dt, layout, tilt = 0, options = {}) {
@@ -980,6 +1312,14 @@ export function stepPlinkoPhysicsBall(ball, dt, layout, tilt = 0, options = {}) 
     const subDt = dt / SUBSTEPS;
     const clampedTilt = Math.max(-1, Math.min(1, Number(tilt) || 0));
     const tiltScale = cfg.tiltBaseAccel + (Number(board?.magnetMaxBias) || 0) * cfg.tiltMagnetBonusAccel;
+
+    const pityGuided = !!(ball.isPityGuaranteed || options.pityActive);
+    const pityBuckets = pityGuided
+        ? (Array.isArray(options.pityBuckets)
+            ? options.pityBuckets
+            : (Array.isArray(board?.buckets) ? board.buckets : BASE_BUCKET_MULTIPLIERS))
+        : null;
+    const pityPreferred = pityGuided && Array.isArray(board?.pityIndices) ? board.pityIndices : null;
 
     const pegR = layout.pegR;
     const ballR = layout.ballR;
@@ -997,7 +1337,7 @@ export function stepPlinkoPhysicsBall(ball, dt, layout, tilt = 0, options = {}) 
     if (ball.hitCooldown > 0) ball.hitCooldown = Math.max(0, ball.hitCooldown - dt);
 
     for (let s = 0; s < SUBSTEPS; s++) {
-        // 0. 中段倾台生效窗口：仅在 row ∈ [2.0, 7.5] 且未超时才施加侧向重力
+        // 0. 中段倾台生效窗口：仅在 row ∈ [2.0, 8.2] 且未超时才施加侧向重力
         const tiltInfo = computeBallTiltFactor(ball, layout);
         if (tiltInfo.spatialWeight > 0) {
             ball.tiltWindowElapsed = (ball.tiltWindowElapsed || 0) + subDt;
@@ -1006,7 +1346,56 @@ export function stepPlinkoPhysicsBall(ball, dt, layout, tilt = 0, options = {}) 
         ball.tiltPhase = tiltInfo.phase;
         ball.tiltRemainingRatio = tiltInfo.remainingRatio;
 
-        const tiltGx = clampedTilt * tiltScale * tiltInfo.factor;
+        let tiltGx = clampedTilt * tiltScale * tiltInfo.factor;
+        if (pityGuided && pityBuckets) {
+            // [Ver 14.0] 变异保底温和定向引导力：柔和牵引保底珠朝中轴变异 ×2/×3 槽滑落，绝不瞬移且确保必吃变异高倍
+            if (ball.pityTargetBucket == null || (pityBuckets[ball.pityTargetBucket] ?? 0) < 2) {
+                ball.pityTargetBucket = pickPityTargetBucket(ball, layout, pityBuckets, pityPreferred);
+            }
+            const tIdx = ball.pityTargetBucket;
+            if (tIdx >= 0) {
+                const rowProgress = Math.max(0, Math.min(1, (ball.y - layout.topY) / Math.max(1, layout.bucketTopY - layout.topY)));
+                const targetX = layout.startX + (tIdx + 0.5) * layout.colSpacing;
+                // 若中轴连续变异带（如 4..7）均 >= ×2，则在带内保留自然弹跳落入 ×2/×3，仅在偏离安全带时施加温和回拉
+                const bandMinX = pityPreferred && pityPreferred.length >= 2
+                    ? layout.startX + (pityPreferred[0] + 0.48) * layout.colSpacing
+                    : targetX;
+                const bandMaxX = pityPreferred && pityPreferred.length >= 2
+                    ? layout.startX + (pityPreferred[pityPreferred.length - 1] + 0.52) * layout.colSpacing
+                    : targetX;
+                const clampedBandX = Math.max(bandMinX, Math.min(bandMaxX, ball.x));
+                const dxBand = clampedBandX - ball.x;
+                const dxTarget = targetX - ball.x;
+                // 若玩家反向满倾试图拉离保底带，在下半程平滑衰减反向倾台力
+                if (rowProgress > 0.35 && Math.abs(dxBand) > 1 && tiltGx * dxBand < 0) {
+                    tiltGx *= Math.max(0.1, 1 - rowProgress);
+                }
+                const pullGain = Math.abs(dxBand) > 0.5 ? (16 + rowProgress * 28) : (2.2 + rowProgress * 3.0);
+                const dxDrive = Math.abs(dxBand) > 0.5 ? dxBand : dxTarget;
+                const dampGain = Math.abs(dxBand) > 0.5 ? (1.2 + rowProgress * 1.8) : 0.35;
+                const guideAx = Math.max(-520, Math.min(520, dxDrive * pullGain - ball.vx * dampGain));
+                ball.vx += guideAx * subDt;
+
+                // 临近底部隔板口时，若当前或预测落槽 < ×2，则施加平滑炼金磁吸滑过铜帽落入邻近 >= ×2 变异槽
+                if (ball.y >= layout.bucketTopY - layout.rowH * 2.1 && ball.y < layout.bucketTopY + 14) {
+                    const curSlot = Math.max(0, Math.min(layout.bucketCount - 1, Math.floor((ball.x - layout.startX) / layout.colSpacing)));
+                    const predSlot = Math.max(0, Math.min(layout.bucketCount - 1, Math.floor((ball.x + ball.vx * 0.085 - layout.startX) / layout.colSpacing)));
+                    if ((pityBuckets[curSlot] ?? 0) < 2 || (pityBuckets[predSlot] ?? 0) < 2) {
+                        const nearIdx = pickPityTargetBucket(ball, layout, pityBuckets, null);
+                        if (nearIdx >= 0) {
+                            const nearX = layout.startX + (nearIdx + 0.5) * layout.colSpacing;
+                            const dxNear = nearX - ball.x;
+                            const throatAx = Math.max(-1100, Math.min(1100, dxNear * 78 - ball.vx * 5.6));
+                            ball.vx += throatAx * subDt;
+                            if (ball.y >= layout.bucketTopY - ballR * 2.6 && (pityBuckets[curSlot] ?? 0) < 2) {
+                                // 柔和托举减速，让磁吸自然绕过隔板帽落入高倍槽
+                                ball.vy = Math.min(ball.vy, 55);
+                            }
+                        }
+                    }
+                }
+            }
+        }
         ball.vx += tiltGx * subDt;
         ball.vy += cfg.gravityY * subDt;
 
@@ -1034,6 +1423,9 @@ export function stepPlinkoPhysicsBall(ball, dt, layout, tilt = 0, options = {}) 
 
         ball.x += ball.vx * subDt;
         ball.y += ball.vy * subDt;
+        // 内部属性核心自转角积分（世界光影与阴影不随 rot 旋转）
+        ball.angVel = ((ball.angVel || 0) * Math.pow(0.992, subDt * 60)) + (ball.vx / Math.max(4, ballR)) * 0.015;
+        ball.rot = (ball.rot || 0) + ball.angVel * subDt;
 
         // 1. 两侧三角形斜导流挡板刚体碰撞（防止弹珠从三角形两侧空槽直接外淌进边角大奖槽）
         for (let ri = 0; ri < railsList.length; ri++) {
@@ -1051,6 +1443,9 @@ export function stepPlinkoPhysicsBall(ball, dt, layout, tilt = 0, options = {}) 
                         // 轻微向内导流回弹，迫使边缘弹珠回到主钉阵参与真实随机碰撞
                         ball.vx += rail.nx * cfg.railInwardKick;
                         ball.vy += rail.ny * (cfg.railInwardKick * 0.25);
+                        const rtx = -rail.ny;
+                        const rty = rail.nx;
+                        ball.angVel = (ball.vx * rtx + ball.vy * rty) / Math.max(4, ballR * 1.35);
                         ball.railHits = (ball.railHits || 0) + 1;
                         if (onRailHit) onRailHit(rail, ball);
                     }
@@ -1058,7 +1453,7 @@ export function stepPlinkoPhysicsBall(ball, dt, layout, tilt = 0, options = {}) 
             }
         }
 
-        // 1.5 护栏内壁黄铜折返凸齿碰撞（封死贴壁滑槽，确保不可顺着斜挡板直滑入 ×3/×4）
+        // 1.5 护栏内壁黄铜导流凸铆碰撞（封死贴壁滑槽，确保不可顺着斜挡板直滑入 ×3/×4）
         for (let bi = 0; bi < railBumpers.length; bi++) {
             const bmp = railBumpers[bi];
             const dx = ball.x - bmp.x;
@@ -1078,6 +1473,7 @@ export function stepPlinkoPhysicsBall(ball, dt, layout, tilt = 0, options = {}) 
                     ball.vy -= (1 + cfg.railBumperRestitution) * vn * ny;
                     const inwardSign = bmp.side === 'left' ? 1 : -1;
                     ball.vx += inwardSign * cfg.railBumperInwardKick;
+                    ball.angVel = (-ball.vx * ny + ball.vy * nx) / Math.max(4, ballR * 1.4);
                     ball.railHits = (ball.railHits || 0) + 1;
                     if (onRailHit) onRailHit(bmp, ball);
                 }
@@ -1093,7 +1489,7 @@ export function stepPlinkoPhysicsBall(ball, dt, layout, tilt = 0, options = {}) 
             ball.vx = -Math.abs(ball.vx) * 0.56 - 10;
         }
 
-        // 3. 55 颗圆钉真实刚体弹性碰撞
+        // 3. 66 颗圆钉真实刚体弹性碰撞
         if (ball.y < layout.bucketTopY + 4) {
             for (let i = 0; i < layout.pegs.length; i++) {
                 const peg = layout.pegs[i];
@@ -1127,6 +1523,7 @@ export function stepPlinkoPhysicsBall(ball, dt, layout, tilt = 0, options = {}) 
                         const roughness = (rng() - 0.5) * cfg.pegRoughness;
                         ball.vx = (ball.vx - vt * tx) + (vt * 0.93 + roughness) * tx;
                         ball.vy = (ball.vy - vt * ty) + (vt * 0.93 + roughness) * ty;
+                        ball.angVel = Math.max(-22, Math.min(22, vt / Math.max(4, ballR * 1.15)));
                     }
                     ball.pegHits = (ball.pegHits || 0) + 1;
                     if (onPegHit) onPegHit(peg, ball);
@@ -1134,7 +1531,7 @@ export function stepPlinkoPhysicsBall(ball, dt, layout, tilt = 0, options = {}) 
             }
         }
 
-        // 4. 12 道底部舱口隔板圆顶 + 竖板物理碰撞（落点由真实越过隔板决定）
+        // 4. 13 道底部舱口隔板圆顶 + 竖板物理碰撞（落点由真实越过隔板决定）
         if (ball.y >= layout.bucketTopY - minCapDist - 2) {
             for (let d = 0; d <= layout.bucketCount; d++) {
                 const divX = layout.startX + d * layout.colSpacing;
@@ -1192,13 +1589,31 @@ export function simulatePlinkoBallPhysics({
     rng = Math.random,
     dt = 1 / 60,
     maxFrames = 480,
+    pityActive = false,
+    pityCount = 0,
 } = {}) {
-    const geom = layout || createPlinkoPhysicsLayout(width, height, board);
+    const baseBuckets = Array.isArray(board?.buckets) ? board.buckets : BASE_BUCKET_MULTIPLIERS;
+    const usePity = !!(pityActive || pityCount >= PLINKO_MUTATION_PITY_THRESHOLD);
+    const pityState = usePity
+        ? applyPlinkoMutationPity(baseBuckets, Math.max(pityCount, PLINKO_MUTATION_PITY_THRESHOLD))
+        : null;
+    const effectiveBoard = usePity
+        ? { ...board, buckets: pityState.buckets, pityActive: true, pityIndices: pityState.pityIndices }
+        : board;
+
+    const geom = layout || createPlinkoPhysicsLayout(width, height, effectiveBoard);
     const ball = spawnPlinkoPhysicsBall({ id: 0, key: 'damage', weight: 1 }, geom, rng);
+    if (usePity) ball.isPityGuaranteed = true;
+
     let frames = 0;
     let peakTiltFactor = 0;
     while (!ball.landed && frames < maxFrames) {
-        stepPlinkoPhysicsBall(ball, dt, geom, tilt, { board, rng });
+        stepPlinkoPhysicsBall(ball, dt, geom, tilt, {
+            board: effectiveBoard,
+            rng,
+            pityActive: usePity,
+            pityBuckets: usePity ? pityState.buckets : null,
+        });
         if (ball.tiltFactor > peakTiltFactor) peakTiltFactor = ball.tiltFactor;
         frames++;
     }
@@ -1207,11 +1622,12 @@ export function simulatePlinkoBallPhysics({
         ball.bucket = Math.max(0, Math.min(geom.bucketCount - 1, rawIdx));
         ball.landed = true;
     }
-    const buckets = Array.isArray(board?.buckets) ? board.buckets : BASE_BUCKET_MULTIPLIERS;
+    const buckets = Array.isArray(effectiveBoard?.buckets) ? effectiveBoard.buckets : BASE_BUCKET_MULTIPLIERS;
     const multiplier = buckets[ball.bucket] ?? 0;
     return {
         bucket: ball.bucket,
         multiplier,
+        pityTriggered: usePity,
         age: ball.age,
         frames,
         pegHits: ball.pegHits,

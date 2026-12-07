@@ -711,15 +711,16 @@ function check(gate, name, condition, detail = '') {
     const showcaseJsV132 = readText('src/ui/bullet_showcase.js');
     check(
         'G6',
-        'Ver 13.2 灰描边连续水平星条（renderStarBarSvg / STAR_DIMENSION_RULES）、零不明黄星与独立「详」按钮零冲突交互',
+        'Ver 13.2/14.0 无灰边净光连续水平星条（renderStarBarSvg / STAR_DIMENSION_RULES）、零不明黄星与独立「详」按钮零冲突交互',
         bulletCardJsV132.includes('export const STAR_DIMENSION_RULES')
             && bulletCardJsV132.includes('export function renderStarBarSvg')
-            && bulletCardJsV132.includes('stroke="#7b8ba3"')
+            && !bulletCardJsV132.includes('stroke="#7b8ba3"')
+            && bulletCardJsV132.includes('vbc-star-fill-layer')
             && bulletCardJsV132.includes("multicast: '#60a5fa'")
             && plinkoCss.includes('.vbc-info-btn')
             && plinkoCss.includes('.vbc-star-bar-svg')
             && showcaseJsV132.includes('showInfoBtn: true'),
-        'Ver 13.2 灰描边水平星条、去黄星规范或详情按钮未完整接入'
+        'Ver 13.2/14.0 无灰边水平星条、去黄星规范或详情按钮未完整接入'
     );
     check(
         'G7',
@@ -838,6 +839,37 @@ function check(gate, name, condition, detail = '') {
             && indexHtmlV137.includes('id="pause-audio-mode-row"')
             && indexHtmlV137.includes('game.sys_toggleAudioMode'),
         'Ver 13.7 方案 C 混合音频引擎、Foley 层、提示词脚本或暂停设置项存在缺口'
+    );
+    // ── Ver 14.0 新增对抗门禁（固定世界光影/去文字改ICON/边缘直通密道/3槽放大弹珠直换/多珠融合保底/钉色统一+遗物找回+吸球蓄能+接球滚槽延伸炮台） ──
+    const boardRenderJsV14 = readText('src/pixel/board_render.js');
+    const shopJsV14 = readText('src/ui/shop.js');
+    check(
+        'G8',
+        'Ver 14.0 八大质感与机制重构（固定光影+去挡板字+边缘密道+无灰边3槽直换长按+多珠变异保底+红伤钉/雷霆遗物+吸球蓄能+接球轨延伸炮台）',
+        gachaJsV132.includes('drawWinChuteIcon')
+            && gachaJsV132.includes('drawPadlockIcon')
+            && gachaJsV132.includes('expressBypassCount')
+            && !gachaJsV132.includes("'出货↓'")
+            && !bulletCardJsV132.includes('stroke="#7b8ba3"')
+            && bulletCardJsV132.includes('buildCompactBulletAttrChips')
+            && hudJsV13.includes('hud_renderAmmoQueue')
+            && hudJsV13.includes('combat-marble-dock')
+            && combatSysJs.includes('combat_swapAmmoSlot')
+            && plinkoJs.includes('PLINKO_MUTATION_PITY_THRESHOLD')
+            && plinkoJs.includes('dissolveDonorsToMarbles')
+            && plinkoUi.includes('selectedDonorIds')
+            && plinkoUi.includes('data-pf="pity-chip"')
+            && boardRenderJsV14.includes("damage: 'blood'")
+            && boardRenderJsV14.includes("pierce: 'arcane'")
+            && configJs.includes("matDamage: '#ef4444'")
+            && configJs.includes("matPierce: '#a855f7'")
+            && configJs.includes("id: 'lightning_stone'")
+            && !configJs.includes("// { id: 'lightning_stone'")
+            && shopJsV14.includes('unlockedMarbleTypes')
+            && gamePhaseJs.includes('phase_spawnBallChargeOrb')
+            && gamePhaseJs.includes('_beginBallCatchRoll')
+            && renderSysV131.includes('render_drawGatheringCatcherRail'),
+        'Ver 14.0 八大重构中存在未完整接入项'
     );
     check(
         'G8',

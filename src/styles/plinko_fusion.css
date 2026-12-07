@@ -463,16 +463,23 @@ html.art-pixel.px-kit-ready button.vbc-info-btn:active {
     min-width: 0;
     justify-content: flex-end;
 }
-/* [Ver 13.2] 灰描边 · 连续水平分色进度条 5 星 SVG */
+/* [Ver 14.0] 无灰边 · 内凹暗影槽 + 饱满属性柔光 5 星 SVG */
 .vbc-star-bar-svg {
     display: block;
     width: 78px;
     height: 14px;
     flex: 0 0 auto;
+    overflow: visible;
 }
 .vbc-star-bar-svg.is-compact {
     width: 60px;
     height: 11px;
+}
+.vbc-star-recess-layer {
+    opacity: 0.94;
+}
+.vbc-star-fill-layer {
+    filter: drop-shadow(0 1px 1.2px rgba(2, 6, 23, 0.88)) drop-shadow(0 0 2.6px var(--vbc-star-glow, rgba(255, 255, 255, 0.22)));
 }
 .vbc-star-num {
     flex: 0 0 auto;
@@ -499,10 +506,10 @@ html.art-pixel.px-kit-ready button.vbc-info-btn:active {
     font-size: 10.5px;
 }
 .vbc-star.is-filled {
-    filter: drop-shadow(0 0 3px var(--star-col, #e2e8f0));
+    filter: drop-shadow(0 1px 1.2px rgba(2, 6, 23, 0.85)) drop-shadow(0 0 3px var(--star-col, #e2e8f0));
 }
 .vbc-star.is-empty {
-    color: rgba(100, 116, 139, 0.24);
+    color: rgba(15, 23, 42, 0.72);
 }
 .vbc-anatomy-stars-box {
     display: flex;
@@ -3671,4 +3678,340 @@ html.art-pixel #phase-truth-book .truth-search {
     color: #f3dfaa;
     font-size: 10px;
     font-weight: 800;
+}
+
+/* ==========================================================================
+ * [Ver 14.0] 战斗底部「3 槽放大实效弹珠直换面板」(#combat-marble-dock)
+ * - 同屏并排 3 槽（46–54px 实时复合 Canvas 弹珠 + 固定左上高光 + 正下方 ≥10px 具体属性 chips）
+ * - 轻点槽 1/2 直接替换主膛，长按 380ms（或 PC 右键）弹出完整 openBulletAnatomyModal
+ * - 严格让出右侧像素技能栏（73.5%..100%）与上方炮管/战场，适配 375×667 零溢出零裁剪
+ * ========================================================================== */
+#combat-marble-dock {
+    position: absolute;
+    left: 3px;
+    width: calc(73.5% - 6px);
+    bottom: 2px;
+    z-index: 42;
+    display: none;
+    pointer-events: auto;
+    box-sizing: border-box;
+    font-family: 'Microsoft YaHei', system-ui, sans-serif;
+}
+#combat-marble-dock.is-active {
+    display: block;
+}
+html.art-bitmap #combat-marble-dock {
+    left: 4px;
+    width: min(300px, calc(66% - 8px));
+    bottom: 3px;
+    z-index: 46;
+}
+.cmd-topbar {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: -22px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    pointer-events: none;
+    padding: 0 1px;
+    box-sizing: border-box;
+}
+.cmd-rune-tab {
+    pointer-events: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    height: 20px;
+    padding: 0 7px;
+    background: #1a150b;
+    color: #f3dfaa;
+    border: 1.5px solid #a6823c;
+    border-radius: 5px;
+    font-size: 10px;
+    font-weight: 900;
+    line-height: 1;
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: manipulation;
+    box-shadow: inset 0 1px 0 rgba(243, 223, 170, 0.22), 0 2px 6px rgba(2, 6, 23, 0.72);
+    transition: border-color 0.14s ease, transform 0.1s ease;
+}
+.cmd-rune-tab:hover,
+.cmd-rune-tab:focus-visible {
+    border-color: #e8cf8e;
+    background: #291f0d;
+    outline: none;
+}
+.cmd-rune-tab:active {
+    transform: scale(0.95);
+}
+.cmd-rune-ico {
+    font-size: 11px;
+    line-height: 1;
+}
+.cmd-extra-badge {
+    pointer-events: none;
+    display: inline-flex;
+    align-items: center;
+    height: 18px;
+    padding: 0 5px;
+    background: #141923;
+    color: #f3dfaa;
+    border: 1px solid #6b5632;
+    border-radius: 4px;
+    font-size: 10px;
+    font-weight: 800;
+    line-height: 1;
+}
+.cmd-slots-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 3px;
+    padding: 3px;
+    background: linear-gradient(180deg, rgba(13, 17, 26, 0.96) 0%, #090c14 100%);
+    border: 1.5px solid #594624;
+    border-radius: 8px;
+    box-shadow: inset 0 1px 0 rgba(232, 207, 142, 0.16), 0 -4px 14px rgba(2, 6, 23, 0.68);
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+}
+.cmd-slot {
+    position: relative;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 2px;
+    padding: 4px 2px 3px;
+    background: linear-gradient(180deg, #161c28 0%, #0e131d 100%);
+    border: 1.5px solid #354054;
+    border-radius: 7px;
+    color: #f0f3f5;
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+    touch-action: manipulation;
+    overflow: hidden;
+    box-sizing: border-box;
+    transition: transform 0.12s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+.cmd-slot:hover:not(.is-empty),
+.cmd-slot:focus-visible:not(.is-empty) {
+    border-color: #c49a45;
+    outline: none;
+}
+.cmd-slot.is-chamber:not(.is-empty) {
+    background: linear-gradient(180deg, #241c0f 0%, #13110e 100%);
+    border-color: #d4a644;
+    box-shadow: inset 0 1px 0 rgba(243, 223, 170, 0.30), 0 0 10px rgba(212, 166, 68, 0.24);
+}
+.cmd-slot.is-refined:not(.is-empty) {
+    border-color: #e8cf8e;
+}
+.cmd-slot.is-empty {
+    background: #090c14;
+    border: 1.5px dashed #2a3446;
+    cursor: default;
+    opacity: 1;
+    box-shadow: inset 0 2px 6px rgba(2, 6, 23, 0.72);
+}
+#combat-marble-dock.is-busy .cmd-slot.is-reserve:not(.is-empty) {
+    border-color: #2b3547;
+}
+.cmd-slot.is-pressing {
+    transform: scale(0.96);
+    border-color: #e8cf8e;
+}
+.cmd-slot.is-longpress-fired {
+    border-color: #fde047;
+    box-shadow: 0 0 12px rgba(250, 204, 21, 0.45);
+}
+@keyframes cmd-swap-pulse {
+    0% { transform: scale(0.93); border-color: #fef08a; box-shadow: 0 0 14px rgba(250, 204, 21, 0.55); }
+    100% { transform: scale(1); }
+}
+.cmd-slot.is-just-swapped {
+    animation: cmd-swap-pulse 0.26s ease-out;
+}
+.cmd-hold-bar {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 2.5px;
+    background: linear-gradient(90deg, #d4a644, #fef08a);
+    transform-origin: left center;
+    transform: scaleX(0);
+    opacity: 0;
+    pointer-events: none;
+    z-index: 4;
+}
+.cmd-slot.is-pressing .cmd-hold-bar {
+    opacity: 1;
+    transform: scaleX(1);
+    transition: transform 380ms linear;
+}
+.cmd-slot-badge {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    z-index: 3;
+    padding: 0 3px;
+    background: #141923;
+    color: #e2e8f0;
+    border: 1px solid #354054;
+    border-radius: 3px;
+    font-size: 10px;
+    font-weight: 900;
+    line-height: 1.2;
+    pointer-events: none;
+}
+.cmd-slot.is-chamber .cmd-slot-badge {
+    background: #291f0d;
+    color: #f3dfaa;
+    border-color: #c49a45;
+}
+.cmd-orb-stage {
+    width: clamp(46px, 12.6vw, 54px);
+    height: clamp(46px, 12.6vw, 54px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    position: relative;
+    pointer-events: none;
+}
+.cmd-marble-canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+    pointer-events: none;
+    image-rendering: auto !important;
+}
+.cmd-empty-well {
+    width: 36px;
+    height: 36px;
+    border-radius: 999px;
+    background: radial-gradient(circle at 50% 58%, #0e1422 0%, #05080f 100%);
+    border: 1.5px dashed #2b3648;
+    box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.85);
+}
+.cmd-attr-chips {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    align-content: flex-start;
+    gap: 2px;
+    width: 100%;
+    min-width: 0;
+    min-height: 28px;
+    box-sizing: border-box;
+    pointer-events: none;
+}
+.cmd-attr-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 0.5px 3px;
+    max-width: 100%;
+    background: #0d1320;
+    border: 1px solid #2b364a;
+    border-radius: 4px;
+    font-size: 10px;
+    font-weight: 800;
+    line-height: 1.15;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    box-sizing: border-box;
+}
+.cmd-attr-chip.is-refine {
+    background: #1a1305;
+    border-color: #c49a45;
+}
+.cmd-attr-chip.is-more {
+    background: #141c2c;
+    border-color: #46505d;
+    color: #e2e8f0;
+}
+.cmd-attr-dot {
+    width: 5px;
+    height: 5px;
+    border-radius: 999px;
+    background: var(--chip-dot, #94a3b8);
+    flex: 0 0 5px;
+    display: inline-block;
+}
+.cmd-attr-icon {
+    width: 10px;
+    height: 10px;
+    object-fit: contain;
+    flex: 0 0 10px;
+    display: block;
+    image-rendering: pixelated;
+}
+.cmd-attr-label {
+    font-size: 10px;
+    line-height: 1.15;
+    letter-spacing: 0;
+}
+.cmd-empty-text {
+    font-size: 10px;
+    font-weight: 800;
+    color: #94a3b8;
+    line-height: 1.3;
+    padding-top: 5px;
+}
+
+/* 像素模式下保护实时抗锯齿弹珠画布与暗金边框层次 */
+html.art-pixel canvas.cmd-marble-canvas {
+    image-rendering: auto !important;
+}
+html.art-pixel #combat-marble-dock .cmd-empty-well,
+html.art-pixel #combat-marble-dock .cmd-attr-dot {
+    border-radius: 999px !important;
+}
+html.art-pixel #combat-marble-dock .cmd-slot,
+html.art-pixel #combat-marble-dock .cmd-rune-tab {
+    text-shadow: none !important;
+}
+html.art-pixel #combat-marble-dock .cmd-slot.is-chamber:not(.is-empty) {
+    box-shadow: inset 0 1px 0 rgba(243, 223, 170, 0.28), 0 0 0 1px rgba(212, 166, 68, 0.50) !important;
+}
+
+@media (max-width: 390px) {
+    #combat-marble-dock {
+        left: 2px;
+        width: calc(73.5% - 4px);
+    }
+    .cmd-slots-grid {
+        gap: 2px;
+        padding: 2.5px;
+    }
+    .cmd-slot {
+        padding: 3.5px 1.5px 2.5px;
+    }
+    .cmd-orb-stage {
+        width: 46px;
+        height: 46px;
+    }
+    .cmd-attr-chip {
+        padding: 0.5px 2.5px;
+        font-size: 10px;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .cmd-slot.is-just-swapped {
+        animation: none !important;
+    }
+    .cmd-slot.is-pressing .cmd-hold-bar {
+        transition: none !important;
+    }
 }

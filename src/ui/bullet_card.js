@@ -1,14 +1,14 @@
 /**
- * src/ui/bullet_card.js — [v13.2] 四维可视化子弹卡（灰描边水平进度星条）、解剖弹窗与视觉验收演示板
+ * src/ui/bullet_card.js — [v14.0] 四维可视化子弹卡（无灰边净光水平进度星条）、解剖弹窗与视觉验收演示板
  *
  * 人类 0.3 秒扫视优先架构（全站统一零撞色色盘）：
  *   - 顶部/左侧：36–40px 实装复合弹珠成像（getAmmoTokenCanvas）+ 中性阶位综合分徽章（绝不再用不明黄星）
  *   - 维度 1 · 火力（firepower）：基础伤害（赤红 #ef4444 ×1.0）+ 额外连射（蔚蓝 #60a5fa ×3.5），1★..5★ = 2 / 5 / 9 / 14 / 20
  *   - 维度 2 · 弹道（ballistics）：弹射（弹力粉 #f472b6 ×1.0）+ 穿透（穿甲紫 #a855f7 ×2.0）+ 散射（琥珀橙 #f59e0b ×2.6），1★..5★ = 2.5 / 6 / 11 / 17 / 24
  *   - 维度 3 · 元素（elements）：火（橙 #fb923c）+ 冰（青 #67e8f9）+ 雷（黄 #facc15，全站唯一黄色）+ 毒（绿 #4ade80），1★..5★ = 2 / 5 / 9 / 14 / 20
- *   - 星条样式：5 颗等距星形统一中性灰描边（#7b8ba3），内部以连续水平进度条按属性权重占比左→右无缝填充（支持半星/小数进度）
+ *   - 星条样式（Ver 14.0）：5 颗无灰边精致五角星——未填充槽位为低对比内凹暗影小槽（rgba(15, 23, 42, 0.72)），填充星为纯粹饱满属性色+柔光高光渐变与柔和深色投影发光（支持半星/小数连续进度）
  *   - 维度 4 · 特殊形态（specials）：爆破/激光/超载/回响/八大超凡，独立高辨识角标（绝不混入星条）
- *   - 详情零冲突交互：支持独立右上角「详」按钮直接打开 openBulletAnatomyModal，不与选弹/切换冲突。
+ *   - 详情零冲突交互：支持独立右上角「详」按钮及战斗底部弹珠长按直接打开 openBulletAnatomyModal，不与选弹/切换冲突。
  */
 import { CONFIG } from '../config.js';
 import {
@@ -379,17 +379,20 @@ function _fiveStarPoints(cx, cy, outerR, innerR) {
 }
 
 const FIVE_STAR_POLYGONS = Object.freeze(
-    [10, 30, 50, 70, 90].map(cx => _fiveStarPoints(cx, 9, 7.8, 3.35))
+    [10, 30, 50, 70, 90].map(cx => _fiveStarPoints(cx, 9, 7.9, 3.55))
 );
 
 /**
- * [Ver 13.2] 渲染「灰描边 · 连续水平分色进度条」5 星 SVG：
- * - 5 颗星轮廓作为水平进度条遮罩（0%..100% 精确支持半星与任意小数填充）
- * - 内部按属性权重占比左→右无缝填充对应属性颜色（不含任何不明黄色）
- * - 顶层统一轻薄中性灰描边（#7b8ba3），绝不遮盖内部属性色
+ * [Ver 14.0] 渲染「无灰边 · 内凹暗影槽 + 饱满柔光属性进度」5 星 SVG：
+ * - 彻底移除旧版刺眼灰描边（零 polygon stroke）
+ * - 未填充槽位：内凹暗影深色小槽（rgba(15, 23, 42, 0.72) + 柔和内凹明暗渐变），低对比克制干净
+ * - 填充星（filled）：纯粹饱满的属性纯色/分段色 + 宝石光泽高光渐变 + 柔和深色投影发光（连续支持半星与小数进度）
  */
 export function renderStarBarSvg(dim, { compact = false } = {}) {
-    const clipId = `vbc-sc-${++_starSvgUid}`;
+    const uid = ++_starSvgUid;
+    const clipId = `vbc-sc-${uid}`;
+    const recessGradId = `vbc-sr-${uid}`;
+    const glossGradId = `vbc-sg-${uid}`;
     const fillW = Math.max(0, Math.min(100, Number(dim?.fillPercent ?? ((Number(dim?.stars) || 0) * 20))));
     const segs = Array.isArray(dim?.segments) ? dim.segments : [];
     let cursorX = 0;
@@ -404,23 +407,41 @@ export function renderStarBarSvg(dim, { compact = false } = {}) {
             cursorX += w;
         });
     }
+    const primaryGlow = (fillW > 0 && segs[0]?.color) ? segs[0].color : 'transparent';
     const clipPolys = FIVE_STAR_POLYGONS.map(pts => `<polygon points="${pts}"/>`).join('');
-    const outlinePolys = FIVE_STAR_POLYGONS.map(pts =>
-        `<polygon points="${pts}" fill="none" stroke="#7b8ba3" stroke-width="${compact ? '1.15' : '1.05'}" stroke-linejoin="round"/>`
-    ).join('');
+    const fillLayerHtml = (fillW > 0 && fillRects.length > 0)
+        ? `<g class="vbc-star-fill-layer">
+            <g clip-path="url(#${clipId})">
+                ${fillRects.join('')}
+                <rect x="0" y="0" width="${fillW.toFixed(2)}" height="18" fill="url(#${glossGradId})"/>
+            </g>
+        </g>`
+        : '';
 
-    return `<svg class="vbc-star-bar-svg ${compact ? 'is-compact' : ''}" viewBox="0 0 100 18" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
-        <defs><clipPath id="${clipId}">${clipPolys}</clipPath></defs>
-        <g clip-path="url(#${clipId})">
-            <rect x="0" y="0" width="100" height="18" fill="#0d1526"/>
-            ${fillRects.join('')}
+    return `<svg class="vbc-star-bar-svg ${compact ? 'is-compact' : ''} ${fillW > 0 ? 'has-fill' : 'is-unfilled'}" style="--vbc-star-glow:${primaryGlow};" viewBox="0 0 100 18" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+        <defs>
+            <clipPath id="${clipId}">${clipPolys}</clipPath>
+            <linearGradient id="${recessGradId}" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="rgba(2, 6, 23, 0.62)"/>
+                <stop offset="55%" stop-color="rgba(15, 23, 42, 0.14)"/>
+                <stop offset="100%" stop-color="rgba(51, 65, 85, 0.22)"/>
+            </linearGradient>
+            <linearGradient id="${glossGradId}" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="rgba(255, 255, 255, 0.34)"/>
+                <stop offset="46%" stop-color="rgba(255, 255, 255, 0.04)"/>
+                <stop offset="100%" stop-color="rgba(2, 6, 23, 0.26)"/>
+            </linearGradient>
+        </defs>
+        <g class="vbc-star-recess-layer" clip-path="url(#${clipId})">
+            <rect x="0" y="0" width="100" height="18" fill="rgba(15, 23, 42, 0.72)"/>
+            <rect x="0" y="0" width="100" height="18" fill="url(#${recessGradId})"/>
         </g>
-        ${outlinePolys}
+        ${fillLayerHtml}
     </svg>`;
 }
 
 /**
- * 渲染单行 5 星灰描边水平进度条 HTML
+ * 渲染单行 5 星无灰边水平进度条 HTML
  */
 export function renderStarRowHtml(dim, { compact = false, showNumeric = false, showRule = false } = {}) {
     const exactLabel = dim.exactStars > 0 ? `${dim.exactStars.toFixed(1)}★` : '0★';
@@ -429,6 +450,138 @@ export function renderStarRowHtml(dim, { compact = false, showNumeric = false, s
         <span class="vbc-star-pips" aria-label="${dim.label}${exactLabel}">${renderStarBarSvg(dim, { compact })}</span>
         ${showNumeric ? `<span class="vbc-star-num">${exactLabel}</span>` : ''}
     </div>${showRule && dim.ruleText ? `<div class="vbc-star-rule-hint">${dim.ruleText}</div>` : ''}`;
+}
+
+/**
+ * [Ver 14.0] 构建战斗底部放大弹珠正下方的「具体属性标签 chips」模型（如 伤8 / 火3 / 穿2 / 弹4 / ×2连 / 疾风Ⅰ）
+ * 所有前景文字均保证在深曜石底（#0d1320）上 ≥ 10:1 WCAG 2.1 AAA 对比度。
+ */
+const COMPACT_CHIP_COLORS = Object.freeze({
+    damage:       { text: '#fca5a5', dot: '#ef4444' },
+    multicast:    { text: '#93c5fd', dot: '#60a5fa' },
+    pyro:         { text: '#fdba74', dot: '#fb923c' },
+    cryo:         { text: '#a5f3fc', dot: '#67e8f9' },
+    lightning:    { text: '#fef08a', dot: '#facc15' },
+    venom:        { text: '#86efac', dot: '#4ade80' },
+    pierce:       { text: '#d8b4fe', dot: '#a855f7' },
+    bounce:       { text: '#f9a8d4', dot: '#f472b6' },
+    scatter:      { text: '#fcd34d', dot: '#f59e0b' },
+    laser:        { text: '#7dd3fc', dot: '#38bdf8' },
+    explosive:    { text: '#fca5a5', dot: '#f97316' },
+    overcharge:   { text: '#bae6fd', dot: '#38bdf8' },
+    echo:         { text: '#e2e8f0', dot: '#cbd5e1' },
+    wind:         { text: '#99f6e4', dot: '#2dd4bf' },
+    flying_sword: { text: '#bae6fd', dot: '#38bdf8' },
+    rainbow:      { text: '#fde68a', dot: '#f0abfc' },
+    matryoshka:   { text: '#e9d5ff', dot: '#c084fc' },
+});
+
+export function buildCompactBulletAttrChips(recipe = {}, { maxChips = 4 } = {}) {
+    if (!recipe || typeof recipe !== 'object') return [];
+    const cap = Math.max(2, Math.floor(Number(maxChips) || 4));
+    const dmg = Math.max(1, Math.round(Number(recipe.damage) || 1));
+    const extraMulticast = getExtraMulticast(recipe, { respectSingleLock: true });
+    const totalShots = getTotalShotCount(recipe);
+    const refinedForms = getRefinedFormBadges(recipe);
+    const refinedKeySet = new Set(refinedForms.map(rb => rb.key));
+
+    const chips = [];
+    // 1. 必显伤害
+    chips.push({
+        key: 'damage',
+        label: `伤${dmg}`,
+        name: '基础伤害',
+        value: dmg,
+        color: COMPACT_CHIP_COLORS.damage.text,
+        dotColor: COMPACT_CHIP_COLORS.damage.dot,
+        iconSrc: getAttributeIconSrcByKey('damage'),
+        isRefine: false,
+    });
+    // 2. 连射（严格遵循 Ver 12.0：单发不显 ×1 / 连）
+    if (extraMulticast > 0) {
+        chips.push({
+            key: 'multicast',
+            label: `×${totalShots}连`,
+            name: `连射+${extraMulticast}`,
+            value: totalShots,
+            color: COMPACT_CHIP_COLORS.multicast.text,
+            dotColor: COMPACT_CHIP_COLORS.multicast.dot,
+            iconSrc: getAttributeIconSrcByKey('multicast'),
+            isRefine: false,
+        });
+    }
+    // 3. 超凡形态（高辨识暗金标）
+    for (const rb of refinedForms) {
+        chips.push({
+            key: rb.key,
+            label: `${rb.short}${rb.rankRoman}`,
+            name: `${rb.name}${rb.rankRoman}`,
+            value: rb.rank,
+            color: rb.color || '#fde68a',
+            dotColor: '#fbbf24',
+            iconSrc: getAttributeIconSrcByKey(rb.key),
+            isRefine: true,
+        });
+    }
+    // 4. 具体数值属性（按层数降序，直出 属性短名+数值）
+    const numericCandidates = [
+        ['pyro', '火', _nonNegInt(recipe.pyro)],
+        ['cryo', '冰', _nonNegInt(recipe.cryo)],
+        ['lightning', '雷', _nonNegInt(recipe.lightning)],
+        ['venom', '毒', _nonNegInt(recipe.venom)],
+        ['pierce', '穿', _nonNegInt(recipe.pierce)],
+        ['scatter', '散', _nonNegInt(recipe.scatter)],
+        ['bounce', '弹', _nonNegInt(recipe.bounce)],
+        ['laser', '光', recipe.isLaser ? Math.max(1, _nonNegInt(recipe.laser)) : _nonNegInt(recipe.laser)],
+        ['explosive', '爆', recipe.explosive === true ? 1 : _nonNegInt(recipe.explosive)],
+        ['overcharge', '载', _nonNegInt(recipe.overcharge)],
+        ['echo', '响', _nonNegInt(recipe.echo)],
+    ].filter(([, , val]) => val > 0);
+
+    if (!refinedKeySet.has('wind') && (recipe.wind === true || _nonNegInt(recipe.wind) > 0)) {
+        numericCandidates.push(['wind', '风', Math.max(1, _nonNegInt(recipe.wind))]);
+    }
+    if (!refinedKeySet.has('sword') && (recipe.type === 'flying_sword' || recipe._replaceWithSonSword || _nonNegInt(recipe.flying_sword) > 0)) {
+        numericCandidates.push(['flying_sword', '剑', Math.max(1, _nonNegInt(recipe.flying_sword))]);
+    }
+    if (!refinedKeySet.has('prism') && (recipe._prismRefined || recipe.rainbow || recipe.type === 'rainbow')) {
+        numericCandidates.push(['rainbow', '棱', 1]);
+    }
+    if (recipe.isMatryoshka) {
+        numericCandidates.push(['matryoshka', '娃', 1]);
+    }
+
+    numericCandidates.sort((a, b) => b[2] - a[2]);
+    for (const [key, shortName, val] of numericCandidates) {
+        const pal = COMPACT_CHIP_COLORS[key] || { text: '#e2e8f0', dot: '#94a3b8' };
+        const showVal = !(key === 'rainbow' || key === 'matryoshka') && (val > 0);
+        chips.push({
+            key,
+            label: showVal ? `${shortName}${val}` : shortName,
+            name: getAttrMeta(key).name,
+            value: val,
+            color: pal.text,
+            dotColor: pal.dot,
+            iconSrc: getAttributeIconSrcByKey(key),
+            isRefine: false,
+        });
+    }
+
+    if (chips.length <= cap) return chips;
+    const kept = chips.slice(0, cap - 1);
+    const hidden = chips.slice(cap - 1);
+    kept.push({
+        key: 'more',
+        label: `+${hidden.length}`,
+        name: hidden.map(c => c.label).join(' · '),
+        value: hidden.length,
+        color: '#e2e8f0',
+        dotColor: '#94a3b8',
+        iconSrc: null,
+        isRefine: false,
+        isMore: true,
+    });
+    return kept;
 }
 
 /**
@@ -770,7 +923,9 @@ export function openBulletAnatomyModal(game, ammoIndexOrRecipe = 0, options = {}
     });
     overlay.querySelector('.vbc-anatomy-swap')?.addEventListener('click', () => {
         close();
-        if (typeof game?.ui_swapAmmoToChamber === 'function') {
+        if (typeof game?.combat_swapAmmoSlot === 'function') {
+            game.combat_swapAmmoSlot(ammoIndex);
+        } else if (typeof game?.ui_swapAmmoToChamber === 'function') {
             game.ui_swapAmmoToChamber(ammoIndex);
         }
     });

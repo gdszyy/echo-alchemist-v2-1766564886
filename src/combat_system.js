@@ -36,6 +36,7 @@ import { getUiBitmap, DEFENSE_ICON_MAP } from './bitmap_icons.js';
 import { normalizePotionNode, validatePotionSpellTree } from './potion_nesting.js';
 import { drawPotionOrb, drawPotionTower, drawWindCircle, drawWindBlade, drawStormCore } from './pixel/spell_entities.js';
 import { captureEnemyDeathBody } from './pixel/enemy_render.js';
+import { captureChamberBeforeCycle, beginChamberCycle } from './pixel/emplacement_reload.js';
 import { isPixelArtMode } from './render/art_mode.js';
 import * as EnemyGridTools from './entities/enemy.js';
 
@@ -7097,6 +7098,79 @@ export const combat_system = {
 
     // [已迁移至 src/combat/damage_calc.js] combat_lightning_triggerChain
     // 闪电链触发逻辑 —— 通过文件底部的 Object.assign(combat_system, DamageCalc) 注入
+
+    /**
+     * @method combat_swapAmmoSlot
+     * @description [Ver 14.0] 战斗底部 3 槽弹珠直换：将 ammoQueue[slotIndex] 与 ammoQueue[0] 安全互换，
+     *   仅在非发射中且安全状态下允许，播放黄铜点击音效并立即刷新底部 3 槽与发射器预览。
+     * @param {number} slotIndex - 候补弹珠槽索引（1 或 2，或任意合法 >0 索引）
+     * @returns {boolean} 是否互换成功
+     */
+    combat_swapAmmoSlot(slotIndex) {
+        const idx = Math.floor(Number(slotIndex));
+        if (!Array.isArray(this.ammoQueue) || !Number.isInteger(idx) || idx <= 0 || idx >= this.ammoQueue.length) {
+            return false;
+        }
+        if (this.phase !== 'combat' || this.gameOver || this.isPaused || this.isEnemyTurn || this.enemyWaveActive
+            || this._roundStartBannerActive || this._inWallClearLotteryActive || this.isDragging) {
+            return false;
+        }
+        const isFiring = Boolean(
+            this.isChargingShot
+            || this.pendingFireVelocity
+            || this._continuousLaserFiring
+            || (Array.isArray(this.projectiles) && this.projectiles.length > 0)
+            || (Array.isArray(this.burstQueue) && this.burstQueue.length > 0)
+            || (Array.isArray(this.pendingShots) && this.pendingShots.length > 0)
+        );
+        if (isFiring) {
+            try {
+                if (typeof showToast === 'function' && typeof document !== 'undefined' && document.getElementById('toast')) {
+                    showToast('子弹发射中，稍后再切换');
+                }
+            } catch { /* ignore in minimal DOM harness */ }
+            return false;
+        }
+
+        let previous = null;
+        try {
+            previous = captureChamberBeforeCycle(this);
+        } catch { /* ignore in headless mocks */ }
+
+        const incoming = this.ammoQueue[idx];
+        const outgoing = this.ammoQueue[0];
+        this.ammoQueue[0] = incoming;
+        this.ammoQueue[idx] = outgoing;
+
+        // 保持未发射尾部快照同步，避免存档/重读顺序错位
+        const snapshot = this._lastFiredAmmoSnapshot;
+        if (Array.isArray(snapshot) && snapshot.length >= this.ammoQueue.length) {
+            const baseOffset = snapshot.length - this.ammoQueue.length;
+            const snapB = baseOffset + idx;
+            if (baseOffset >= 0 && snapB < snapshot.length) {
+                [snapshot[baseOffset], snapshot[snapB]] = [snapshot[snapB], snapshot[baseOffset]];
+            }
+        }
+
+        try {
+            recordAmmo(this, 'swap', `slot-${idx}-to-chamber`, 'player');
+        } catch { /* ignore in minimal test harness */ }
+
+        try {
+            beginChamberCycle(this, previous);
+        } catch { /* ignore in headless mocks */ }
+
+        this._lastAmmoSwapTime = typeof performance !== 'undefined' ? performance.now() : Date.now();
+        this._lastAmmoSwapSlot = idx;
+
+        if (audio && typeof audio.playUiClick === 'function') {
+            audio.playUiClick('select');
+        }
+
+        if (typeof this.ui_updateAmmoUI === 'function') this.ui_updateAmmoUI();
+        if (typeof this.ui_renderRecipeHUD === 'function') this.ui_renderRecipeHUD();
+        return true;
+    },
 
     /**
      * @method fireNextShot

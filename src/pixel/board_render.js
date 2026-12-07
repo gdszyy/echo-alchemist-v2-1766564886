@@ -24,9 +24,9 @@ function cached(key, make) {
 }
 
 const PEG_RAMP = {
-    pink: 'rose', bounce: 'rose', damage: 'arcane', cryo: 'ice', pyro: 'fire', pierce: 'blood',
+    pink: 'rose', bounce: 'rose', damage: 'blood', cryo: 'cyan', pyro: 'fire', pierce: 'arcane',
     scatter: 'brass', wind: 'mint', flying_sword: 'cyan', resonance: 'brass', venom: 'venom', laser: 'cyan',
-    lightning: 'volt',
+    lightning: 'volt', echo: 'slate', explosive: 'fire', overcharge: 'ice', matryoshka: 'rose', rainbow: 'arcane',
 };
 
 function buildPeg(type, rad, level, state) {
@@ -120,12 +120,186 @@ export function marbleRamp(type) {
     return (ATTRIBUTE_STYLE[type] && ATTRIBUTE_STYLE[type].ramp) || 'slate';
 }
 
-/** 替代 DropBall.draw — [v11.1] 接入 M3 10属性复合分层渲染，回响弹珠在钉盘上明确展示扩散虚影+烟雾+火星 */
+/** 绘制弹珠自身的连胜/连射蓄能光环（外圈旋转符文环 + 环绕光点 + 突破脉冲环） */
+export function drawBallChargeAura(ctx, ball, bx, by, rad, nowSec = performance.now() / 1000) {
+    const session = ball?.session;
+    const multicastTier = Math.max(0, Math.floor(Number(session?.multicast) || 0));
+    const hits = Math.max(0, Number(session?.currentHits) || 0);
+    const threshold = Math.max(1, Number(session?.nextTriggerThreshold) || 6);
+    const chargeRatio = Math.max(0, Math.min(1, hits / threshold));
+    const absorbFlash = Math.max(0, Math.min(1.5, Number(ball?._absorbFlash) || 0));
+    const burstRings = Array.isArray(ball?._chargeBurstRings) ? ball._chargeBurstRings : [];
+
+    if (multicastTier <= 0 && chargeRatio <= 0 && absorbFlash <= 0.02 && burstRings.length === 0) return;
+
+    ctx.save();
+    ctx.translate(bx, by);
+
+    // 1. 突破连射门槛时爆开的璀璨蓄能脉冲环
+    for (let i = 0; i < burstRings.length; i++) {
+        const ring = burstRings[i];
+        if (!ring || ring.life <= 0) continue;
+        const life = Math.max(0, Math.min(1, ring.life));
+        const rOut = Math.max(rad * 1.1, ring.r || rad * 1.5);
+        const col = ring.color || (ring.tier >= 3 ? '#fde047' : (ring.tier >= 2 ? '#fbbf24' : '#60a5fa'));
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = life * 0.88;
+        ctx.strokeStyle = col;
+        ctx.lineWidth = Math.max(1.5, 3.2 * life);
+        ctx.beginPath();
+        ctx.arc(0, 0, rOut, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.globalAlpha = life * 0.65;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = Math.max(0.8, 1.4 * life);
+        ctx.beginPath();
+        ctx.arc(0, 0, Math.max(rad * 0.9, rOut * 0.82), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+    }
+
+    // 2. 能量吸收瞬间的受能辉光脉冲
+    if (absorbFlash > 0.03) {
+        const glowCol = ball?._absorbColor || '#fbbf24';
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = Math.min(0.85, absorbFlash * 0.52);
+        const ag = ctx.createRadialGradient(0, 0, rad * 0.4, 0, 0, rad * (1.75 + absorbFlash * 0.55));
+        ag.addColorStop(0, '#ffffff');
+        ag.addColorStop(0.45, glowCol);
+        ag.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        ctx.fillStyle = ag;
+        ctx.beginPath();
+        ctx.arc(0, 0, rad * (1.75 + absorbFlash * 0.55), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+    }
+
+    // 3. 蓄能进度弧（即使在 +1 之前也清晰呈现能量正在球上积蓄）
+    if (chargeRatio > 0.01 || multicastTier > 0) {
+        const trackR = rad * 1.38;
+        const tierGlow = multicastTier >= 3
+            ? '#fde047'
+            : (multicastTier === 2 ? '#fbbf24' : (multicastTier === 1 ? '#60a5fa' : '#38bdf8'));
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.55)';
+        ctx.lineWidth = Math.max(1.4, rad * 0.16);
+        ctx.beginPath();
+        ctx.arc(0, 0, trackR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        if (chargeRatio > 0.01) {
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.strokeStyle = tierGlow;
+            ctx.globalAlpha = 0.72 + Math.min(0.28, absorbFlash * 0.25);
+            ctx.lineWidth = Math.max(1.6, rad * 0.18);
+            ctx.beginPath();
+            ctx.arc(0, 0, trackR, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * chargeRatio);
+            ctx.stroke();
+        }
+        ctx.restore();
+    }
+
+    // 4. 随连射阶数（+1 / +2 / +3+）逐级增强的旋转符文光环与环绕蓄能光点
+    if (multicastTier >= 1) {
+        const clampedTier = Math.min(4, multicastTier);
+        const primaryCol = multicastTier >= 3 ? '#fde047' : (multicastTier === 2 ? '#fbbf24' : '#60a5fa');
+        const accentCol = multicastTier >= 3 ? '#fffbeb' : (multicastTier === 2 ? '#fef08a' : '#bae6fd');
+
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+
+        // 球体底层蓄能晕（随阶数变亮）
+        const haloR = rad * (1.65 + clampedTier * 0.24);
+        const haloG = ctx.createRadialGradient(0, 0, rad * 0.75, 0, 0, haloR);
+        haloG.addColorStop(0, multicastTier >= 3 ? 'rgba(253, 224, 71, 0.42)' : (multicastTier === 2 ? 'rgba(251, 191, 36, 0.34)' : 'rgba(96, 165, 250, 0.28)'));
+        haloG.addColorStop(1, 'rgba(96, 165, 250, 0)');
+        ctx.fillStyle = haloG;
+        ctx.beginPath();
+        ctx.arc(0, 0, haloR, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 外圈旋转符文光环（每层多一段弧 + 更高转速）
+        const runeR1 = rad * (1.52 + (clampedTier - 1) * 0.08);
+        const segCount = 2 + clampedTier;
+        const rot1 = nowSec * (1.8 + clampedTier * 0.65);
+        ctx.strokeStyle = primaryCol;
+        ctx.lineWidth = Math.max(1.2, 1.15 + clampedTier * 0.35);
+        ctx.globalAlpha = Math.min(0.96, 0.62 + clampedTier * 0.11);
+        for (let s = 0; s < segCount; s++) {
+            const a0 = rot1 + (s * Math.PI * 2) / segCount;
+            const span = (Math.PI * 2 / segCount) * 0.56;
+            ctx.beginPath();
+            ctx.arc(0, 0, runeR1, a0, a0 + span);
+            ctx.stroke();
+        }
+
+        // +2 及以上：反向旋转第二重外符文星环
+        if (multicastTier >= 2) {
+            const runeR2 = rad * (1.86 + (clampedTier - 2) * 0.14);
+            const rot2 = -nowSec * (1.35 + clampedTier * 0.45);
+            ctx.strokeStyle = accentCol;
+            ctx.lineWidth = Math.max(1.0, 0.9 + clampedTier * 0.22);
+            ctx.globalAlpha = Math.min(0.88, 0.46 + clampedTier * 0.12);
+            const outerSegs = 3 + clampedTier;
+            for (let s = 0; s < outerSegs; s++) {
+                const a0 = rot2 + (s * Math.PI * 2) / outerSegs;
+                ctx.beginPath();
+                ctx.arc(0, 0, runeR2, a0, a0 + 0.42);
+                ctx.stroke();
+            }
+        }
+
+        // 环绕蓄能光点（+1: 2颗, +2: 4颗, +3+: 6颗）
+        const moteCount = Math.min(6, clampedTier * 2);
+        const orbitR = rad * (1.56 + (clampedTier - 1) * 0.16);
+        const moteSpeed = 2.6 + clampedTier * 0.8;
+        for (let m = 0; m < moteCount; m++) {
+            const ma = nowSec * moteSpeed + (m * Math.PI * 2) / moteCount;
+            const mx = Math.cos(ma) * orbitR;
+            const my = Math.sin(ma) * orbitR;
+            const mr = Math.max(1.4, rad * (0.17 + clampedTier * 0.03));
+            ctx.globalAlpha = 0.95;
+            ctx.fillStyle = primaryCol;
+            ctx.beginPath();
+            ctx.arc(mx, my, mr * 1.45, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(mx, my, mr * 0.68, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        ctx.restore();
+
+        // 紧凑连射阶数微标（+1 / +2 / +3）贴在球右上角，一眼识别当前已充几连射
+        ctx.save();
+        const tagText = `+${multicastTier}`;
+        const tagX = rad * 1.05;
+        const tagY = -rad * 1.05;
+        ctx.font = `900 ${Math.max(8, Math.round(rad * 0.82))}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.lineWidth = 2.6;
+        ctx.strokeStyle = '#07060c';
+        ctx.strokeText(tagText, tagX, tagY);
+        ctx.fillStyle = accentCol;
+        ctx.fillText(tagText, tagX, tagY);
+        ctx.restore();
+    }
+
+    ctx.restore();
+}
+
+/** 替代 DropBall.draw — [v11.1] 接入 M3 10属性复合分层渲染，并锁定世界坐标系左上高光/底阴影（仅内部核心/纹样自转） */
 export function pxDrawBall(ctx, ball) {
     const p = toBuf(ctx, ball.pos.x, ball.pos.y);
     const rad = Math.max(3.6, Math.round((ball.radius || 6) * p.s));
     const bx = Math.round(p.x);
     const by = Math.round(p.y);
+    const nowSec = performance.now() / 1000;
     let buffs = null;
     try { buffs = typeof ball.getBuffState === 'function' ? ball.getBuffState() : null; } catch (_) { buffs = null; }
     const type = ball.def?.type || 'white';
@@ -143,19 +317,74 @@ export function pxDrawBall(ctx, ball) {
         isLaser: !!(buffs?.laser > 0 || type === 'laser'),
         laser: (buffs?.laser || 0) + (type === 'laser' ? 1 : 0),
     };
-    const angle = (ball.vel && (Math.abs(ball.vel.x) + Math.abs(ball.vel.y) > 0.15))
+    const isDirectional = liveRecipe.pierce > 0 || type === 'flying_sword';
+    const moveAngle = (ball.vel && (Math.abs(ball.vel.x) + Math.abs(ball.vel.y) > 0.15))
         ? Math.atan2(ball.vel.y, ball.vel.x)
         : Math.PI / 2;
+    const rollAngle = Number.isFinite(ball.rollAngle) ? ball.rollAngle : 0;
+
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.imageSmoothingEnabled = false;
+
+    // 0. 世界坐标系固定底部投影（绝不随球自转）
+    ctx.save();
+    ctx.fillStyle = 'rgba(4, 7, 16, 0.42)';
+    ctx.beginPath();
+    ctx.ellipse(bx + rad * 0.16, by + rad * 0.88, rad * 0.88, Math.max(2, rad * 0.34), 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // 1. 球体蓄能外环（底层脉冲与旋转符文光环）
+    drawBallChargeAura(ctx, ball, bx, by, rad, nowSec);
+
+    // 2. 复合弹珠本体：圆珠锁定 angle=0 保持世界光影方向不乱转；箭/剑形沿速度指向
     drawCompositeAmmo(ctx, liveRecipe, {
         x: bx,
         y: by,
         radius: rad,
-        angle,
-        time: performance.now() / 1000,
+        angle: isDirectional ? moveAngle : 0,
+        time: nowSec,
         animated: true,
     });
+
+    // 3. 球体内部滚转纹样（仅内部核心/星环随 rollAngle 旋转，外部高光与阴影锁死在世界坐标系）
+    if (!isDirectional && rad >= 4) {
+        ctx.save();
+        ctx.translate(bx, by);
+        ctx.beginPath();
+        ctx.arc(0, 0, Math.max(2, rad - 1), 0, Math.PI * 2);
+        ctx.clip();
+
+        // 内部旋转核心纹样（玻璃弹珠内螺旋/符文赤道带）
+        ctx.save();
+        ctx.rotate(rollAngle);
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.24)';
+        ctx.lineWidth = Math.max(1, rad * 0.13);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, rad * 0.68, rad * 0.28, 0.35, 0, Math.PI * 1.35);
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
+        ctx.beginPath();
+        ctx.arc(rad * 0.34, 0, Math.max(0.9, rad * 0.13), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // 固定世界坐标系右下角暗影月牙（不随球旋转）
+        ctx.strokeStyle = 'rgba(5, 8, 18, 0.48)';
+        ctx.lineWidth = Math.max(1.2, rad * 0.22);
+        ctx.beginPath();
+        ctx.arc(0, 0, rad * 0.88, Math.PI * 0.08, Math.PI * 0.72);
+        ctx.stroke();
+
+        // 固定世界坐标系左上角镜面高光点（不随球旋转）
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.86)';
+        ctx.beginPath();
+        ctx.ellipse(-rad * 0.34, -rad * 0.36, Math.max(1.1, rad * 0.23), Math.max(0.8, rad * 0.14), -0.65, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+    }
+
     ctx.restore();
 }

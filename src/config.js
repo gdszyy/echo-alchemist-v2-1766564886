@@ -379,19 +379,19 @@ const CONFIG = {
         pegActive: '#cbd5e1',
         pegPink: '#f472b6',
         matBase: '#3b82f6',
-        matBounce: '#22c55e',
-        matPierce: '#ef4444',
-        matScatter: '#facc15',
-        matDamage: '#a855f7',
-        matCryo: '#06b6d4',
-        matPyro: '#f97316',
-        matLightning: '#c084fc',
-        matWind: '#34d399',
+        matBounce: '#f472b6',
+        matPierce: '#a855f7',
+        matScatter: '#f59e0b',
+        matDamage: '#ef4444',
+        matCryo: '#67e8f9',
+        matPyro: '#fb923c',
+        matLightning: '#facc15',
+        matWind: '#5eead4',
         matWind_lv2: '#10b981', // 进阶深绿
         matWind_lv3: '#059669', // 终极墨绿
         matVenom: '#4ade80', // 剧毒绿
-        matOvercharge: '#f59e0b',
-        matEcho: '#60a5fa',
+        matOvercharge: '#7dd3fc',
+        matEcho: '#cbd5e1',
         marbleWhite: '#f8fafc',
         matMatryoshka: '#d946ef',
         marbleRedStripe: '#fca5a5',
@@ -2014,7 +2014,7 @@ const RELIC_DB = [
     //  独立元素遗物
     { id: 'cryo_stone', name: '永恒冻土', icon: '❄️', desc: describeMarbleAffinity('cryo'), rarity: 'rare', effect: 'unlock_marble', marbleType: 'cryo', boost: 15, maxStacks: 1 },
     { id: 'pyro_stone', name: '不灭火种', icon: '🔥', desc: describeMarbleAffinity('pyro'), rarity: 'rare', effect: 'unlock_marble', marbleType: 'pyro', boost: 15, maxStacks: 1 },
-    // { id: 'lightning_stone', name: '雷霆之怒', icon: '⚡', desc: '解锁 [闪电] 属性 (弹珠与钉子)。', rarity: 'rare', unlocks: 'lightning', boost: 15 },
+    { id: 'lightning_stone', name: '雷霆之怒', icon: '⚡', desc: describeMarbleAffinity('lightning'), rarity: 'rare', effect: 'unlock_marble', marbleType: 'lightning', boost: 15, maxStacks: 1 },
 
     //  物理套装遗物
     { id: 'tactical_kit_pierce', name: '穿透补给', icon: '↗', desc: describeMarbleAffinity('pierce'), rarity: 'legendary', effect: 'unlock_marble', marbleType: 'pierce', boost: 5, maxStacks: 1 },

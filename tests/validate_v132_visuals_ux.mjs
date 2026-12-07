@@ -71,7 +71,8 @@ await verifyAsync('V13.2#1', '子弹视觉严格忠实真实属性（绝不因�
 await verifyAsync('V13.2#2', '游艺厅出货槽开放落位动画 + 试射与实战彻底消灭 +1 回血错觉', async () => {
     const gachaSrc = readText('src/ui/gacha_ceremony.js');
     assert.ok(gachaSrc.includes('launchChuteToPedestalDrop'), '缺少出货口放开落入托盘物理飞落动画');
-    assert.ok(gachaSrc.includes('出货↓') && gachaSrc.includes('droppedOutOfChute'), '缺少开放式出货滑道渲染');
+    assert.ok(gachaSrc.includes('drawWinChuteIcon') && gachaSrc.includes('droppedOutOfChute'), '缺少开放式出货滑道图标渲染');
+    assert.equal(gachaSrc.includes("'出货↓'"), false, 'Ver 14.0 画布出货口应以纯图标呈现，不再叠出货文字');
     assert.equal(gachaSrc.includes("'+1 出货'"), false, '出货飘字不应再出现 +1');
 
     const combatSrc = readText('src/combat_system.js');
@@ -127,10 +128,10 @@ await verifyAsync('V13.2#3', '1★–5★ 精确阈值、穿透/散射高于弹�
     assert.equal(scoreToExactStars(2, STAR_DIMENSION_RULES.firepower.thresholds), 1.0);
     assert.equal(scoreToExactStars(20, STAR_DIMENSION_RULES.firepower.thresholds), 5.0);
 
-    // SVG 水平进度条含 clipPath、中性灰描边 (#7b8ba3)、蔚蓝连射色 (#60a5fa) 与零不明黄色
+    // SVG 水平进度条含 clipPath、Ver 14.0 无灰描边净光星体、蔚蓝连射色 (#60a5fa) 与零不明黄色
     const fpMix = computeBulletStarProfile({ damage: 5, multicast: 1 });
     const svg = renderStarBarSvg(fpMix.firepower);
-    assert.ok(svg.includes('<clipPath') && svg.includes('stroke="#7b8ba3"'), '星条必须采用 clipPath 连续水平进度 + 灰色描边');
+    assert.ok(svg.includes('<clipPath') && !svg.includes('stroke="#7b8ba3"') && svg.includes('vbc-star-fill-layer'), '星条必须采用 clipPath 连续水平进度且无灰描边');
     assert.ok(svg.includes('#ef4444') && svg.includes('#60a5fa'), '火力星条应同时含赤红伤害与蔚蓝连射色段');
     assert.equal(svg.includes('#fde047') || svg.includes('#facc15'), false, '火力星条严禁出现黄色');
 

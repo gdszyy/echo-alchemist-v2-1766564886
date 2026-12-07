@@ -30,9 +30,295 @@ import {
     openBulletAnatomyModal,
     computeBulletStarProfile,
     renderStarRowHtml,
+    buildCompactBulletAttrChips,
 } from './bullet_card.js';
+import {
+    drawCompositeAmmo,
+    extractCompositeProfile,
+    getScatterStackOffsets,
+    COMPOSITE_COLORS,
+} from '../render/composite_ammo_visuals.js';
+import { audio } from '../audio.js';
 import { getAmmoTokenDataUrl } from '../pixel/ammo_token.js';
 import { showToast } from '../entities.js';
+
+const COMBAT_DOCK_SLOT_COUNT = 3;
+const COMBAT_DOCK_LONG_PRESS_MS = 380;
+const COMBAT_DOCK_MOVE_CANCEL_PX = 10;
+const COMBAT_DOCK_CANVAS_RES = 104;
+
+function _resolveMarbleAuraColor(profile) {
+    if (!profile) return '#94a3b8';
+    if (profile.maxRefineRank > 0) return COMPOSITE_COLORS.refineGold || '#fbbf24';
+    if (profile.pyro > 0) return COMPOSITE_COLORS.pyro || '#fb923c';
+    if (profile.cryo > 0) return COMPOSITE_COLORS.cryo || '#67e8f9';
+    if (profile.lightning > 0) return COMPOSITE_COLORS.lightning || '#facc15';
+    if (profile.venom > 0) return COMPOSITE_COLORS.venom || '#4ade80';
+    if (profile.isLaser) return COMPOSITE_COLORS.laser || '#38bdf8';
+    if (profile.wind > 0) return COMPOSITE_COLORS.wind || '#2dd4bf';
+    if (profile.flyingSword > 0) return COMPOSITE_COLORS.flyingSwordAura || '#38bdf8';
+    if (profile.explosive > 0) return COMPOSITE_COLORS.explosive || '#f97316';
+    if (profile.pierce > 0) return COMPOSITE_COLORS.pierce || '#a855f7';
+    if (profile.scatter > 0) return COMPOSITE_COLORS.scatter || '#f59e0b';
+    if (profile.bounce > 0) return COMPOSITE_COLORS.bounce || '#f472b6';
+    if (profile.damageLevel > 0) return COMPOSITE_COLORS.damage || '#ef4444';
+    return '#94a3b8';
+}
+
+function _hexToRgbTriplet(hex) {
+    const clean = String(hex || '').replace('#', '').trim();
+    if (clean.length === 3) {
+        return [
+            parseInt(clean[0] + clean[0], 16) || 148,
+            parseInt(clean[1] + clean[1], 16) || 163,
+            parseInt(clean[2] + clean[2], 16) || 184,
+        ];
+    }
+    if (clean.length >= 6) {
+        return [
+            parseInt(clean.slice(0, 2), 16) || 148,
+            parseInt(clean.slice(2, 4), 16) || 163,
+            parseInt(clean.slice(4, 6), 16) || 184,
+        ];
+    }
+    return [148, 163, 184];
+}
+
+/**
+ * [Ver 14.0] 实时绘制战斗底部放大版（46–54px CSS / 104px 高清缓冲）复合弹珠本体：
+ * - 复用 drawCompositeAmmo / 散射编队
+ * - 元素 & 超凡呼吸光晕
+ * - 固定世界坐标系左上角玻璃高光与底部阴影（绝不随球自转）
+ */
+function _drawCombatDockMarbleFrame(ctx, recipe, size, time, slotIndex) {
+    if (!ctx || !recipe) return;
+    const W = size;
+    const H = size;
+    const cx = W * 0.5;
+    const cy = H * 0.5;
+    const p = extractCompositeProfile(recipe);
+    const isPrimary = slotIndex === 0;
+    const auraHex = _resolveMarbleAuraColor(p);
+    const [ar, ag, ab] = _hexToRgbTriplet(auraHex);
+
+    ctx.clearRect(0, 0, W, H);
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+
+    // 1. 内凹黑曜石弹井与元素/超凡呼吸光晕
+    const pulse = 0.85 + 0.15 * Math.sin(time * (isPrimary ? 3.2 : 2.1) + slotIndex * 1.4);
+    const wellGrad = ctx.createRadialGradient(cx, cy, W * 0.06, cx, cy, W * 0.48);
+    wellGrad.addColorStop(0, `rgba(${ar}, ${ag}, ${ab}, ${(isPrimary ? 0.34 : 0.22) * pulse})`);
+    wellGrad.addColorStop(0.58, `rgba(${ar}, ${ag}, ${ab}, ${(isPrimary ? 0.12 : 0.06) * pulse})`);
+    wellGrad.addColorStop(1, 'rgba(6, 10, 18, 0)');
+    ctx.fillStyle = wellGrad;
+    ctx.beginPath();
+    ctx.arc(cx, cy, W * 0.48, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 超凡形态专属旋转古铜金环
+    if (p.maxRefineRank > 0) {
+        const ringR = W * 0.41;
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(time * 0.65 * (isPrimary ? 1 : 0.7));
+        ctx.strokeStyle = p.maxRefineRank >= 3 ? 'rgba(254, 240, 138, 0.85)' : 'rgba(251, 191, 36, 0.68)';
+        ctx.lineWidth = p.maxRefineRank >= 2 ? 2.0 : 1.5;
+        ctx.setLineDash([7, 5]);
+        ctx.beginPath();
+        ctx.arc(0, 0, ringR, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+    }
+
+    const hasWideOrbit = p.cryo > 0 || p.wind > 0 || p.flyingSword > 0 || p.isLaser || p.rainbow || p.maxRefineRank > 0;
+    const baseR = W * (hasWideOrbit ? 0.255 : 0.285);
+    const hoverY = Math.sin(time * (isPrimary ? 2.8 : 2.0) + slotIndex * 1.6) * (isPrimary ? 1.5 : 0.9);
+
+    // 2. 固定世界方向底部接触阴影
+    ctx.fillStyle = 'rgba(2, 6, 23, 0.56)';
+    ctx.beginPath();
+    ctx.ellipse(cx + 1.5, cy + baseR * 0.95, baseR * 0.78, baseR * 0.26, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 3. 真实复合特效弹珠本体（复用 drawCompositeAmmo）
+    if (p.scatter > 0) {
+        const offsets = getScatterStackOffsets(p.scatter, baseR);
+        for (const off of offsets) {
+            drawCompositeAmmo(ctx, recipe, {
+                x: cx + off.v,
+                y: cy + hoverY - off.u,
+                radius: Math.max(7, baseR * off.scale),
+                angle: -Math.PI / 2,
+                time,
+                animated: true,
+            });
+        }
+    } else {
+        drawCompositeAmmo(ctx, recipe, {
+            x: cx,
+            y: cy + hoverY,
+            radius: baseR,
+            angle: -Math.PI / 2,
+            time,
+            animated: true,
+        });
+    }
+
+    // 4. 固定世界坐标系左上角高光与右下微反光（不随球旋转）
+    const specX = cx - baseR * 0.34;
+    const specY = cy + hoverY - baseR * 0.36;
+    const specGrad = ctx.createRadialGradient(specX, specY, 0.5, specX, specY, baseR * 0.52);
+    specGrad.addColorStop(0, 'rgba(255, 255, 255, 0.78)');
+    specGrad.addColorStop(0.38, 'rgba(255, 255, 255, 0.22)');
+    specGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = specGrad;
+    ctx.beginPath();
+    ctx.arc(specX, specY, baseR * 0.52, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 精致固定左上晶斑月牙
+    ctx.save();
+    ctx.translate(specX, specY);
+    ctx.rotate(-Math.PI / 4);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, baseR * 0.20, baseR * 0.095, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    ctx.restore();
+}
+
+function _buildCombatDockQueueSignature(queue) {
+    const parts = [String(queue.length)];
+    for (let i = 0; i < COMBAT_DOCK_SLOT_COUNT; i++) {
+        const r = queue[i];
+        if (!r) {
+            parts.push('empty');
+            continue;
+        }
+        const rf = r._refine?.forms ? Object.entries(r._refine.forms).map(([k, v]) => `${k}:${v?.rank || v || 0}`).sort().join(',') : '';
+        parts.push([
+            r.damage || 0, r.multicast || 0, r.pyro || 0, r.cryo || 0, r.lightning || 0, r.venom || 0,
+            r.pierce || 0, r.bounce || 0, r.scatter || 0, r.isLaser ? 1 : 0, r.laser || 0,
+            r.explosive ? 1 : 0, r.overcharge || 0, r.echo || 0, r.wind ? 1 : 0,
+            r.type || '', r._replaceWithSonSword ? 1 : 0, r.flying_sword || 0,
+            r.rainbow ? 1 : 0, r.isMatryoshka ? 1 : 0, r._ammoFusion?.tier || 0, rf,
+        ].join('.'));
+    }
+    return parts.join('|');
+}
+
+function _bindCombatMarbleSlotGestures(game, slotEl, slotIndex) {
+    let pressTimer = null;
+    let activePointerId = null;
+    let startX = 0;
+    let startY = 0;
+    let longPressTriggered = false;
+    let movedTooFar = false;
+    let suppressClickUntil = 0;
+
+    const cancelPress = () => {
+        if (pressTimer !== null) {
+            clearTimeout(pressTimer);
+            pressTimer = null;
+        }
+        activePointerId = null;
+        slotEl.classList.remove('is-pressing');
+    };
+
+    slotEl.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        cancelPress();
+        activePointerId = e.pointerId ?? 'primary';
+        startX = e.clientX || 0;
+        startY = e.clientY || 0;
+        longPressTriggered = false;
+        movedTooFar = false;
+        slotEl.classList.add('is-pressing');
+
+        pressTimer = setTimeout(() => {
+            pressTimer = null;
+            longPressTriggered = true;
+            suppressClickUntil = Date.now() + 650;
+            slotEl.classList.remove('is-pressing');
+            slotEl.classList.add('is-longpress-fired');
+            setTimeout(() => slotEl.classList.remove('is-longpress-fired'), 260);
+            if (audio && typeof audio.playUiClick === 'function') {
+                audio.playUiClick('confirm');
+            }
+            openBulletAnatomyModal(game, slotIndex);
+        }, COMBAT_DOCK_LONG_PRESS_MS);
+    });
+
+    slotEl.addEventListener('pointermove', (e) => {
+        if (pressTimer === null) return;
+        if (activePointerId !== null && e.pointerId !== undefined && e.pointerId !== activePointerId) return;
+        const dist = Math.hypot((e.clientX || 0) - startX, (e.clientY || 0) - startY);
+        if (dist > COMBAT_DOCK_MOVE_CANCEL_PX) {
+            movedTooFar = true;
+            cancelPress();
+        }
+    });
+
+    const endPress = (e) => {
+        e.stopPropagation();
+        cancelPress();
+    };
+    slotEl.addEventListener('pointerup', endPress);
+    slotEl.addEventListener('pointercancel', endPress);
+    slotEl.addEventListener('pointerleave', () => {
+        if (pressTimer !== null) cancelPress();
+    });
+
+    slotEl.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (longPressTriggered || Date.now() < suppressClickUntil) {
+            e.preventDefault();
+            longPressTriggered = false;
+            return;
+        }
+        if (movedTooFar) {
+            movedTooFar = false;
+            return;
+        }
+        if (slotIndex === 0) {
+            openBulletAnatomyModal(game, 0);
+        } else if (typeof game.combat_swapAmmoSlot === 'function') {
+            game.combat_swapAmmoSlot(slotIndex);
+        } else if (typeof game.ui_swapAmmoToChamber === 'function') {
+            game.ui_swapAmmoToChamber(slotIndex);
+        }
+    });
+
+    slotEl.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        cancelPress();
+        openBulletAnatomyModal(game, slotIndex);
+    });
+
+    slotEl.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            e.stopPropagation();
+            if (slotIndex === 0) {
+                openBulletAnatomyModal(game, 0);
+            } else if (typeof game.combat_swapAmmoSlot === 'function') {
+                game.combat_swapAmmoSlot(slotIndex);
+            } else if (typeof game.ui_swapAmmoToChamber === 'function') {
+                game.ui_swapAmmoToChamber(slotIndex);
+            }
+        } else if (e.key === 'i' || e.key === 'I' || e.key === 'ContextMenu') {
+            e.preventDefault();
+            e.stopPropagation();
+            openBulletAnatomyModal(game, slotIndex);
+        }
+    });
+}
 
 /**
  * 构建符文图标 DOM 元素（hud.js 内部辅助函数）
@@ -718,6 +1004,9 @@ export const hud_system = {
                 this._hud_renderSessionChargeStack();
             }
             if (gatheringHud) gatheringHud.innerHTML = '';
+            if (typeof this.hud_renderAmmoQueue === 'function') {
+                this.hud_renderAmmoQueue();
+            }
 
             // 2. 渲染战斗悬浮 HUD
             if (combatHud) {
@@ -847,7 +1136,10 @@ export const hud_system = {
         }
         else {
             // --- 收集阶段 ---
-            
+            if (typeof this.hud_renderAmmoQueue === 'function') {
+                this.hud_renderAmmoQueue();
+            }
+
             // 1. 隐藏战斗 HUD
             if (combatHud) {
                 combatHud.classList.add('hidden'); 
@@ -1217,9 +1509,12 @@ export const hud_system = {
      */
     /**
      * @method ui_swapAmmoToChamber
-     * @description [v10.0] 移动端一键点击任意候弹卡切入主膛（无需猜换弹按钮位置）。
+     * @description [v14.0] 战斗底部候弹槽一键直换入膛（优先委托至 combat_swapAmmoSlot 统一安全互换）。
      */
     ui_swapAmmoToChamber(targetIndex) {
+        if (typeof this.combat_swapAmmoSlot === 'function') {
+            return this.combat_swapAmmoSlot(targetIndex);
+        }
         if (this.phase !== 'combat' || this.isEnemyTurn || this.isPaused) return false;
         if (this.projectiles?.length > 0 || this.burstQueue?.length > 0) {
             showToast('子弹飞行中，稍后再换弹');
@@ -1228,12 +1523,15 @@ export const hud_system = {
         const idx = Math.floor(Number(targetIndex));
         if (!Array.isArray(this.ammoQueue) || idx <= 0 || idx >= this.ammoQueue.length) return false;
         const previous = captureChamberBeforeCycle(this);
-        const [picked] = this.ammoQueue.splice(idx, 1);
-        this.ammoQueue.unshift(picked);
+        const incoming = this.ammoQueue[idx];
+        this.ammoQueue[idx] = this.ammoQueue[0];
+        this.ammoQueue[0] = incoming;
         beginChamberCycle(this, previous);
+        if (audio && typeof audio.playUiClick === 'function') {
+            audio.playUiClick('select');
+        }
         this.ui_updateAmmoUI();
         this.ui_renderRecipeHUD?.();
-        showToast(`已切换【${getAmmoReadabilityProfile(picked).shapeLabel}】入膛`);
         return true;
     },
 
@@ -1402,6 +1700,9 @@ export const hud_system = {
     ui_renderMobileCombatDock() {
         const dock = document.getElementById('mobile-combat-dock');
         if (dock) dock.classList.remove('is-visible');
+        if (typeof this.hud_renderAmmoQueue === 'function') {
+            this.hud_renderAmmoQueue();
+        }
         if (this.phase !== 'combat') return;
 
         // [v13.0] 仅在首次充能觉醒后按回合补给 +1 SP；未觉醒前严禁抢先发放空槽技能或免费 SP
@@ -1547,6 +1848,276 @@ export const hud_system = {
     },
 
     /**
+     * @method _hud_stopMarbleDockAnim
+     * @description 停止战斗底部 3 槽实时弹珠动画循环，避免离战后空转消耗。
+     */
+    _hud_stopMarbleDockAnim() {
+        if (this._cmdRafId && typeof cancelAnimationFrame === 'function') {
+            cancelAnimationFrame(this._cmdRafId);
+        }
+        this._cmdRafId = null;
+    },
+
+    /**
+     * @method hud_renderAmmoQueue
+     * @description [Ver 14.0] 战斗底部「3 槽放大实效弹珠直换面板」：
+     *   - 固定同屏并排 3 个放大弹珠槽（槽 0 主膛暗金装填框，槽 1/2 候补弹珠，空槽为暗色凹槽）
+     *   - 46–54px 高质感实时 Canvas 弹珠本体（drawCompositeAmmo + 固定左上角高光 + 元素/超凡光晕）
+     *   - 轻点槽 1/2 直接与主膛互换（combat_swapAmmoSlot + 黄铜音效 + 发射器预览同步）
+     *   - 长按 380ms（移动 >10px 取消，触发后拦截 click 防误换）或 PC 右键弹出完整标准 openBulletAnatomyModal
+     *   - 每颗弹珠正下方直排高对比具体属性标签 chips（伤/火/冰/雷/毒/穿/弹/散/×连/超凡，字号 ≥10px）
+     */
+    hud_renderAmmoQueue() {
+        if (typeof document === 'undefined') return false;
+        const phaseCombat = document.getElementById('phase-combat');
+        let dock = document.getElementById('combat-marble-dock');
+
+        if (this.phase !== 'combat') {
+            this._hud_stopMarbleDockAnim();
+            if (dock) {
+                dock.classList.remove('is-active');
+                dock.setAttribute('aria-hidden', 'true');
+            }
+            this._cmdLastSig = '';
+            return false;
+        }
+        if (!phaseCombat) return false;
+
+        if (!dock) {
+            dock = document.createElement('div');
+            dock.id = 'combat-marble-dock';
+            dock.className = 'cmd-dock';
+            dock.setAttribute('role', 'region');
+            dock.setAttribute('aria-label', '战斗弹珠直换槽');
+            const stopBleed = (e) => { e.stopPropagation(); };
+            ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'touchend'].forEach(evt => {
+                dock.addEventListener(evt, stopBleed, { passive: true });
+            });
+            const legacyDock = document.getElementById('combat-bottom-dock');
+            if (legacyDock && legacyDock.parentNode === phaseCombat) {
+                phaseCombat.insertBefore(dock, legacyDock);
+            } else {
+                phaseCombat.appendChild(dock);
+            }
+        }
+
+        dock.classList.add('is-active');
+        dock.setAttribute('aria-hidden', 'false');
+
+        const queue = Array.isArray(this.ammoQueue) ? this.ammoQueue : [];
+        const isBusy = Boolean(
+            this.isEnemyTurn
+            || this.isChargingShot
+            || this._continuousLaserFiring
+            || (Array.isArray(this.projectiles) && this.projectiles.length > 0)
+            || (Array.isArray(this.burstQueue) && this.burstQueue.length > 0)
+        );
+        dock.classList.toggle('is-busy', isBusy);
+
+        const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+        const justSwapped = Boolean(this._lastAmmoSwapTime && (nowMs - this._lastAmmoSwapTime) < 320);
+        const sig = _buildCombatDockQueueSignature(queue);
+
+        if (this._cmdLastSig !== sig || !dock.querySelector('.cmd-slots-grid')) {
+            this._cmdLastSig = sig;
+            dock.innerHTML = '';
+
+            // 顶部紧凑功能唇：左侧古铜「符文」入口 + 右侧超 3 颗余弹提示（绝不挡炮管/敌人）
+            const topbar = document.createElement('div');
+            topbar.className = 'cmd-topbar';
+
+            const runeTab = document.createElement('div');
+            runeTab.setAttribute('role', 'button');
+            runeTab.setAttribute('tabindex', '0');
+            runeTab.className = 'cmd-rune-tab';
+            runeTab.dataset.cmdRune = 'true';
+            runeTab.setAttribute('aria-label', '打开炼金台配置符文');
+            runeTab.title = '配置符文';
+            runeTab.innerHTML = '<span class="cmd-rune-ico" aria-hidden="true">🔮</span><span>符文</span>';
+            runeTab.addEventListener('click', (e) => {
+                e.stopPropagation();
+                openCombatRunes(this, e);
+            });
+            runeTab.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    openCombatRunes(this, e);
+                }
+            });
+            topbar.appendChild(runeTab);
+
+            if (queue.length > COMBAT_DOCK_SLOT_COUNT) {
+                const extraBadge = document.createElement('span');
+                extraBadge.className = 'cmd-extra-badge';
+                extraBadge.textContent = `+${queue.length - COMBAT_DOCK_SLOT_COUNT}候`;
+                extraBadge.title = `队列中共有 ${queue.length} 颗弹珠`;
+                topbar.appendChild(extraBadge);
+            }
+            dock.appendChild(topbar);
+
+            // 主体固定 3 槽并排网格
+            const grid = document.createElement('div');
+            grid.className = 'cmd-slots-grid';
+            const canvasBindings = [];
+
+            for (let idx = 0; idx < COMBAT_DOCK_SLOT_COUNT; idx++) {
+                const recipe = queue[idx] || null;
+                const isChamber = idx === 0;
+                const slotEl = document.createElement('div');
+                slotEl.dataset.cmdSlot = String(idx);
+
+                if (!recipe) {
+                    slotEl.className = `cmd-slot is-empty ${isChamber ? 'is-chamber' : 'is-reserve'}`;
+                    slotEl.setAttribute('aria-disabled', 'true');
+                    slotEl.setAttribute('aria-label', isChamber ? '主膛空槽' : `候补槽 ${idx} 待装填`);
+                    slotEl.innerHTML = `
+                        <span class="cmd-slot-badge">${isChamber ? '主膛' : `候${idx}`}</span>
+                        <div class="cmd-orb-stage"><div class="cmd-empty-well" aria-hidden="true"></div></div>
+                        <div class="cmd-attr-chips"><span class="cmd-empty-text">待装填</span></div>
+                    `;
+                    grid.appendChild(slotEl);
+                    continue;
+                }
+
+                const profile = getAmmoReadabilityProfile(recipe);
+                const comp = extractCompositeProfile(recipe);
+                const chips = buildCompactBulletAttrChips(recipe, { maxChips: 4 });
+                const auraHex = _resolveMarbleAuraColor(comp);
+                const isSwappedSlot = justSwapped && (idx === 0 || idx === this._lastAmmoSwapSlot);
+
+                slotEl.setAttribute('role', 'button');
+                slotEl.setAttribute('tabindex', '0');
+                slotEl.className = `cmd-slot ${isChamber ? 'is-chamber' : 'is-reserve'}${comp.maxRefineRank > 0 ? ' is-refined' : ''}${isSwappedSlot ? ' is-just-swapped' : ''}`;
+                slotEl.style.setProperty('--cmd-aura', auraHex);
+                slotEl.setAttribute('aria-pressed', isChamber ? 'true' : 'false');
+                slotEl.setAttribute(
+                    'aria-label',
+                    `${isChamber ? '主膛当前弹珠' : `候补槽 ${idx}，轻点直接换入主膛`}：${profile.shapeLabel || '弹珠'}，${chips.map(c => c.label).join(' ')}，长按或右键查看完整详情`
+                );
+                slotEl.title = `${profile.shapeLabel || '弹珠'}（${isChamber ? '长按/点击查详情' : '轻点直换 · 长按/右键查详情'}）`;
+
+                const holdBar = document.createElement('span');
+                holdBar.className = 'cmd-hold-bar';
+                holdBar.setAttribute('aria-hidden', 'true');
+
+                const badge = document.createElement('span');
+                badge.className = 'cmd-slot-badge';
+                badge.textContent = isChamber ? '主膛' : `候${idx}`;
+
+                const stage = document.createElement('div');
+                stage.className = 'cmd-orb-stage';
+                const canvas = document.createElement('canvas');
+                canvas.className = 'cmd-marble-canvas';
+                canvas.dataset.cmdCanvas = String(idx);
+                canvas.width = COMBAT_DOCK_CANVAS_RES;
+                canvas.height = COMBAT_DOCK_CANVAS_RES;
+                stage.appendChild(canvas);
+
+                const chipRow = document.createElement('div');
+                chipRow.className = 'cmd-attr-chips';
+                chips.forEach(chip => {
+                    const el = document.createElement('span');
+                    el.className = `cmd-attr-chip${chip.isRefine ? ' is-refine' : ''}${chip.isMore ? ' is-more' : ''}`;
+                    el.dataset.attrKey = chip.key;
+                    el.style.color = chip.color;
+                    el.style.setProperty('--chip-dot', chip.dotColor);
+                    el.title = chip.name;
+                    if (chip.iconSrc && !chip.isMore) {
+                        const ico = document.createElement('img');
+                        ico.src = chip.iconSrc;
+                        ico.alt = '';
+                        ico.className = 'cmd-attr-icon';
+                        ico.draggable = false;
+                        el.appendChild(ico);
+                    } else if (!chip.isMore) {
+                        const dot = document.createElement('i');
+                        dot.className = 'cmd-attr-dot';
+                        dot.setAttribute('aria-hidden', 'true');
+                        el.appendChild(dot);
+                    }
+                    const txt = document.createElement('span');
+                    txt.className = 'cmd-attr-label';
+                    txt.textContent = chip.label;
+                    el.appendChild(txt);
+                    chipRow.appendChild(el);
+                });
+
+                slotEl.append(holdBar, badge, stage, chipRow);
+                _bindCombatMarbleSlotGestures(this, slotEl, idx);
+                grid.appendChild(slotEl);
+                canvasBindings.push({ idx, recipe, canvas });
+            }
+
+            dock.appendChild(grid);
+            this._cmdCanvasBindings = canvasBindings;
+
+            // 立即绘制首帧，确保首屏无空白闪烁
+            const initTime = (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000;
+            for (const item of canvasBindings) {
+                const ctx = item.canvas.getContext?.('2d');
+                if (ctx) _drawCombatDockMarbleFrame(ctx, item.recipe, COMBAT_DOCK_CANVAS_RES, initTime, item.idx);
+            }
+            if (justSwapped) {
+                if (this._cmdSwapPulseTimer) clearTimeout(this._cmdSwapPulseTimer);
+                this._cmdSwapPulseTimer = setTimeout(() => {
+                    dock.querySelectorAll('.cmd-slot.is-just-swapped').forEach(el => el.classList.remove('is-just-swapped'));
+                }, 280);
+            }
+        } else {
+            if (Array.isArray(this._cmdCanvasBindings)) {
+                for (const item of this._cmdCanvasBindings) {
+                    if (queue[item.idx]) item.recipe = queue[item.idx];
+                }
+            }
+            if (justSwapped) {
+                dock.querySelectorAll('.cmd-slot').forEach(el => {
+                    const sIdx = Number(el.dataset.cmdSlot);
+                    el.classList.remove('is-just-swapped');
+                    if (sIdx === 0 || sIdx === this._lastAmmoSwapSlot) {
+                        void el.offsetWidth;
+                        el.classList.add('is-just-swapped');
+                    }
+                });
+                if (this._cmdSwapPulseTimer) clearTimeout(this._cmdSwapPulseTimer);
+                this._cmdSwapPulseTimer = setTimeout(() => {
+                    dock.querySelectorAll('.cmd-slot.is-just-swapped').forEach(el => el.classList.remove('is-just-swapped'));
+                }, 280);
+            }
+        }
+
+        // 启动轻量 30fps 实时特效渲染循环（尊重 prefers-reduced-motion）
+        const reducedMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+        const bindings = Array.isArray(this._cmdCanvasBindings) ? this._cmdCanvasBindings : [];
+        if (bindings.length === 0 || reducedMotion || typeof requestAnimationFrame !== 'function') {
+            this._hud_stopMarbleDockAnim();
+            return true;
+        }
+        if (!this._cmdRafId) {
+            let lastDraw = 0;
+            const tick = (ts) => {
+                if (this.phase !== 'combat' || !dock.isConnected || !dock.classList.contains('is-active')) {
+                    this._cmdRafId = null;
+                    return;
+                }
+                if (!lastDraw || (ts - lastDraw) >= 32) {
+                    lastDraw = ts;
+                    const tSec = ts / 1000;
+                    const liveBindings = Array.isArray(this._cmdCanvasBindings) ? this._cmdCanvasBindings : [];
+                    for (const item of liveBindings) {
+                        if (!item.canvas?.isConnected) continue;
+                        const ctx = item.canvas.getContext?.('2d');
+                        if (ctx) _drawCombatDockMarbleFrame(ctx, item.recipe, COMBAT_DOCK_CANVAS_RES, tSec, item.idx);
+                    }
+                }
+                this._cmdRafId = requestAnimationFrame(tick);
+            };
+            this._cmdRafId = requestAnimationFrame(tick);
+        }
+        return true;
+    },
+
+    /**
      * @method ui_updateChapterIntel
      * @description [v10.2] 首领与回合情报已直接内嵌原生像素顶栏（drawTopBar），此处保持隐藏避免压住首行敌人。
      */
@@ -1634,7 +2205,7 @@ export const hud_system = {
      * 辅助方法：在UI中绘制一个纯CSS的子弹图标
      */
     ui_renderAmmoIcon(container, recipe, isCurrent) {
-        const size = isCurrent ? 34 : 24;
+        const size = isCurrent ? 48 : 38;
         const div = document.createElement('div');
         const profile = getAmmoReadabilityProfile(recipe);
         container.title = profile.summary;
@@ -1783,6 +2354,9 @@ export const hud_system = {
         eventBus.on(EVENT_TYPES.UI_AMMO_DIAGNOSTIC, showAmmoErrorDialog);
         // ── 弹药发射动画 ────────────────────────────────────────────
         eventBus.on(EVENT_TYPES.UI_AMMO_FIRED, () => {
+            if (typeof this.hud_renderAmmoQueue === 'function') {
+                this.hud_renderAmmoQueue();
+            }
             const currentSlot = document.getElementById('current-ammo-render');
             if (currentSlot) {
                 currentSlot.classList.add('shoot-anim');

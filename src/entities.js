@@ -60,7 +60,7 @@ import { sb as _sb } from './utils/perf.js';
 import { isPixelArtMode } from './render/art_mode.js';
 import { drawFortuneDial, drawGhostPeg } from './pixel/fortune_wheel.js';
 import { drawSonSword, drawSwordQi, drawSwordCut, drawCloneSpore } from './pixel/spell_entities.js';
-import { pxDrawPeg, pxDrawBall } from './pixel/board_render.js';
+import { pxDrawPeg, pxDrawBall, drawBallChargeAura } from './pixel/board_render.js';
 
 // ==================== 音频依赖注入 (重构 v2) ====================
 // 移除 Proxy 方案和 window.audio 依赖
@@ -1177,51 +1177,114 @@ class Peg {
         // 将速度传递给音效管理器
         audio.playHit(this.type, impactSpeed); 
     }
-    // @perf-impact: Barrier pegs reuse Peg shadow gates and draw rounded strokes; no particles or new gradients.
+    // @perf-impact: Barrier pegs reuse Peg shadow gates and draw thick forged-iron/brass bevelled plates; no text or extra particles.
     drawBarrierPeg(ctx, color, isLit) {
         if (!this.segment) return;
         const _perfBudgetPeg = typeof game !== 'undefined' && game.perfQualityLevel
             ? CONFIG.performance[game.perfQualityLevel]
             : CONFIG.performance.high;
-        const width = (this.thickness || this.radius * 2) * this.scale;
+        const x1 = this.segment.x1;
+        const y1 = this.segment.y1;
+        const x2 = this.segment.x2;
+        const y2 = this.segment.y2;
+        const dx = x2 - x1;
+        const dy = y2 - y1;
+        const segLen = Math.max(1, Math.hypot(dx, dy));
+        const angle = Math.atan2(dy, dx);
+        const rawW = (this.thickness || this.radius * 2) * this.scale;
+        const plateH = Math.max(9.5, rawW * 1.15);
+        const halfH = plateH / 2;
+
         ctx.save();
+        ctx.translate(x1, y1);
+        ctx.rotate(angle);
+
+        // 1. 底部立体投影（固定偏右下）
         if (_perfBudgetPeg.pegSoftShadow) {
-            ctx.globalAlpha = 0.18;
-            ctx.strokeStyle = 'rgba(0, 0, 0, 0.72)';
-            ctx.lineWidth = width * 1.05;
-            ctx.lineCap = 'round';
+            ctx.save();
+            ctx.fillStyle = 'rgba(4, 6, 14, 0.45)';
             ctx.beginPath();
-            ctx.moveTo(this.segment.x1, this.segment.y1 + 4);
-            ctx.lineTo(this.segment.x2, this.segment.y2 + 4);
-            ctx.stroke();
-            ctx.globalAlpha = 1;
+            ctx.roundRect(-halfH + 2, -halfH + 3.5, segLen + plateH, plateH, halfH);
+            ctx.fill();
+            ctx.restore();
         }
-        ctx.lineCap = 'round';
-        ctx.lineWidth = width;
-        ctx.strokeStyle = isLit ? '#ffffff' : color;
-        ctx.shadowBlur = _sb(isLit ? 14 : 4);
-        ctx.shadowColor = isLit ? '#ffffff' : color;
+
+        // 2. 深黑锻铁厚边框外壳
+        ctx.fillStyle = '#090c14';
         ctx.beginPath();
-        ctx.moveTo(this.segment.x1, this.segment.y1);
-        ctx.lineTo(this.segment.x2, this.segment.y2);
+        ctx.roundRect(-halfH - 1.2, -halfH - 1.2, segLen + plateH + 2.4, plateH + 2.4, halfH + 1.2);
+        ctx.fill();
+
+        // 3. 厚实古铜/锻铁斜切金属本体
+        const bodyGrad = ctx.createLinearGradient(0, -halfH, 0, halfH);
+        if (isLit) {
+            bodyGrad.addColorStop(0, '#fff7cc');
+            bodyGrad.addColorStop(0.35, '#efc75a');
+            bodyGrad.addColorStop(0.75, '#a87418');
+            bodyGrad.addColorStop(1, '#4f3212');
+        } else {
+            bodyGrad.addColorStop(0, '#c29242');
+            bodyGrad.addColorStop(0.28, '#8a5d22');
+            bodyGrad.addColorStop(0.68, '#3a333d');
+            bodyGrad.addColorStop(1, '#181a24');
+        }
+        ctx.fillStyle = bodyGrad;
+        if (isLit) {
+            ctx.shadowBlur = _sb(12);
+            ctx.shadowColor = color || '#fde68a';
+        }
+        ctx.beginPath();
+        ctx.roundRect(-halfH, -halfH, segLen + plateH, plateH, halfH);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+
+        // 4. 金属倒角高光棱边（上沿）与暗槽边（下沿）
+        ctx.strokeStyle = isLit ? 'rgba(255, 251, 235, 0.92)' : 'rgba(253, 233, 166, 0.56)';
+        ctx.lineWidth = Math.max(1.2, plateH * 0.14);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-halfH * 0.35, -halfH + 1.5);
+        ctx.lineTo(segLen + halfH * 0.35, -halfH + 1.5);
         ctx.stroke();
 
-        ctx.shadowBlur = 0;
-        ctx.lineWidth = Math.max(1.5, width * 0.26);
-        ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+        ctx.strokeStyle = 'rgba(7, 6, 12, 0.68)';
+        ctx.lineWidth = Math.max(1.1, plateH * 0.14);
         ctx.beginPath();
-        ctx.moveTo(this.segment.x1, this.segment.y1 - width * 0.12);
-        ctx.lineTo(this.segment.x2, this.segment.y2 - width * 0.12);
+        ctx.moveTo(-halfH * 0.35, halfH - 1.3);
+        ctx.lineTo(segLen + halfH * 0.35, halfH - 1.3);
         ctx.stroke();
+
+        // 5. 内嵌古铜锻纹脊线
+        ctx.strokeStyle = isLit ? 'rgba(255, 255, 255, 0.6)' : 'rgba(210, 156, 42, 0.38)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(4, 0);
+        ctx.lineTo(Math.max(4, segLen - 4), 0);
+        ctx.stroke();
+
+        // 6. 两端锻铁黄铜铆钉封头
+        const rivetR = Math.max(2.2, halfH * 0.46);
+        for (const rx of [0, segLen]) {
+            ctx.fillStyle = '#1b171f';
+            ctx.beginPath();
+            ctx.arc(rx, 0, rivetR + 0.9, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = isLit ? '#fef3c7' : '#d29c2a';
+            ctx.beginPath();
+            ctx.arc(rx, 0, rivetR, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
+            ctx.beginPath();
+            ctx.arc(rx - rivetR * 0.32, -rivetR * 0.32, Math.max(0.7, rivetR * 0.32), 0, Math.PI * 2);
+            ctx.fill();
+        }
 
         if (this.cooldownTimer > 0) {
-            ctx.globalAlpha = 0.45;
-            ctx.strokeStyle = 'rgba(15, 23, 42, 0.82)';
-            ctx.lineWidth = width;
+            ctx.globalAlpha = 0.38;
+            ctx.fillStyle = 'rgba(10, 14, 24, 0.82)';
             ctx.beginPath();
-            ctx.moveTo(this.segment.x1, this.segment.y1);
-            ctx.lineTo(this.segment.x2, this.segment.y2);
-            ctx.stroke();
+            ctx.roundRect(-halfH, -halfH, segLen + plateH, plateH, halfH);
+            ctx.fill();
         }
         ctx.restore();
     }
@@ -2271,7 +2334,42 @@ class DropBall {
             this._mirrorAxisCooldown = 0;    // [mirror_sync] 镜像裂分冷却，防止同一钉子连续触发
             this.lastScoringPegKey = null;   // Per-ball guard: the same peg must be left before it can score again.
             this.assimilationsThisDrop = 0;  // [Ver 12.0] 单颗弹珠单次下落已触发的同化次数（防止满盘乱同化）
+            this.rollAngle = Math.random() * Math.PI * 2; // 内部核心/纹样滚动角（外部高光与阴影锁死世界坐标系）
+            this._absorbFlash = 0;           // 能量球汇入球体时的受能闪光强度
+            this._absorbColor = '#fbbf24';   // 最近吸收能量的主色
+            this._chargeBurstRings = [];     // 突破连射门槛时在球体自身爆开的蓄能脉冲环
+            this._catchState = null;         // 底部接球漏斗与 3 槽黄铜导轨滚动状态
 	    }
+        /** 弹珠吸收连胜能量时点亮球体受能辉光 */
+        onEnergyAbsorbed(color = '#fbbf24') {
+            this._absorbFlash = Math.min(1.4, Math.max(this._absorbFlash || 0, 0.95));
+            if (color) this._absorbColor = color;
+        }
+        /** 突破连射门槛（+1 / +2 / +3）时在球体周围爆开璀璨蓄能脉冲环 */
+        triggerChargeBreakthrough(tier = 1, color = null) {
+            const lv = Math.max(1, Math.floor(Number(tier) || 1));
+            const ringCol = color || (lv >= 3 ? '#fde047' : (lv === 2 ? '#fbbf24' : '#60a5fa'));
+            this._absorbFlash = 1.35;
+            this._absorbColor = ringCol;
+            if (!Array.isArray(this._chargeBurstRings)) this._chargeBurstRings = [];
+            this._chargeBurstRings.push({
+                r: (this.radius || 6) * 1.15,
+                maxR: (this.radius || 6) * (4.1 + Math.min(2.2, lv * 0.55)),
+                life: 1.0,
+                tier: lv,
+                color: ringCol,
+            });
+            if (this._chargeBurstRings.length > 6) this._chargeBurstRings.shift();
+        }
+        /** 发射能量微粒/流光弧线：优先直接弯曲吸附汇入当前弹珠本体 */
+        _emitChargeOrb(targetGame, x, y, velocity, type = 'normal', options = {}) {
+            if (!targetGame) return;
+            if (typeof targetGame.phase_spawnBallChargeOrb === 'function') {
+                targetGame.phase_spawnBallChargeOrb(this, x, y, velocity, type, options);
+            } else if (typeof targetGame.spawn_createHitFeedback === 'function') {
+                targetGame.spawn_createHitFeedback(x, y, velocity, type, options);
+            }
+        }
         /**
          * [核心方法] 获取当前所有属性的层数
          * 结合了“弹珠自带属性”和“收集到的属性”
@@ -2568,6 +2666,17 @@ class DropBall {
             }
 
             this.lifeTime += timeScale;
+            if (this._absorbFlash > 0) {
+                this._absorbFlash = Math.max(0, this._absorbFlash - 0.065 * timeScale);
+            }
+            if (Array.isArray(this._chargeBurstRings) && this._chargeBurstRings.length > 0) {
+                for (let ri = this._chargeBurstRings.length - 1; ri >= 0; ri--) {
+                    const ring = this._chargeBurstRings[ri];
+                    ring.r += (ring.maxR - ring.r) * Math.min(1, 0.16 * timeScale);
+                    ring.life -= 0.042 * timeScale;
+                    if (ring.life <= 0) this._chargeBurstRings.splice(ri, 1);
+                }
+            }
             const buffs = this.getBuffState(); // 获取实时属性
             
             // 更新风属性环绕风刃的旋转角度
@@ -2647,7 +2756,7 @@ class DropBall {
                 // --- ⚡ Lightning (闪电): 偶尔残留电弧 ---
                 // (既然做了就顺便加上)
                 if (buffs.lightning > 0 && Math.random() < 0.02 * buffs.lightning) {
-                     game.spawn_createParticle(this.pos.x, this.pos.y, '#d8b4fe', 'spark');
+                     game.spawn_createParticle(this.pos.x, this.pos.y, '#facc15', 'spark');
                 }
             }
             if (this.portalCooldown > 0) this.portalCooldown -= timeScale;
@@ -2722,6 +2831,9 @@ class DropBall {
 
             this.vel = this.vel.add(gravityStep);
             this.pos = this.pos.add(this.vel.mult(timeScale));
+            // 仅内部核心/纹样随物理水平滚动与自旋旋转（高光与阴影保持世界坐标固定）
+            this.rollAngle = (this.rollAngle || 0)
+                + ((this.vel.x / Math.max(4, this.radius || 6)) * 0.78 + (this.spin || 0) * 0.55) * timeScale;
             // 当弹珠处于倍化状态（sizeBonus > 0）时，使用更低的摩擦力，防止卡墙
             const effectiveFriction = (this.radius > CONFIG.physics.marbleRadius)
                 ? Math.min(CONFIG.physics.friction + 0.005, 0.998)
@@ -2871,7 +2983,8 @@ class DropBall {
                             if (this.session.multicastAdded.indexOf(slot) === -1) {
                                 this.session.multicastAdded.push(slot);
                                 this.session.multicast += 2; audio.playPowerup(); game.spawn_createSlotBurst(slot.x, slot.y, CONFIG.colors.slotMulticast); showToast("连续发射+2！");
-                                    game.combat_updateMulticastDisplay(2);
+                                this.triggerChargeBreakthrough(this.session.multicast, '#fbbf24');
+                                game.combat_updateMulticastDisplay(2);
                             }
                         } else if (slot.type === 'split') {
                             if (this.canTriggerSplitSlot) {
@@ -3044,6 +3157,9 @@ class DropBall {
                             for (const target of targets) {
                                 target.multicast = (target.multicast || 0) + 1;
                             }
+                            if (this.session) {
+                                this.triggerChargeBreakthrough(this.session.multicast || 1, CONFIG.colors.slotEnergyWheel || '#fde047');
+                            }
                             this.vel.x *= 0.65;
                             this.vel.y = Math.min(this.vel.y + 1.8, 8);
                             this.angularVel += 0.35;
@@ -3105,7 +3221,7 @@ class DropBall {
                             this.markScoredPeg(peg);
                             peg.hit(impactVel.mag());
                             this.hitCount++;
-                            game.spawn_createHitFeedback(this.pos.x, this.pos.y, impactVel, 'pink', { secondary: true, session: this.session });
+                            this._emitChargeOrb(game, this.pos.x, this.pos.y, impactVel, 'pink', { secondary: true, session: this.session });
                         }
                     }
                     continue;
@@ -3227,19 +3343,19 @@ class DropBall {
                         game.workshop_noteContact?.(this.session?.marbleIndex, peg.type,
                             peg.type === 'damage' ? 'heavy' : null);
                         this.hitCount++; 
-                        // 如果是普通钉子 (normal)，触发两次能量球反馈
-                        game.spawn_createHitFeedback(this.pos.x, this.pos.y, impactVel, peg.type, { session: this.session });
+                        // 如果是普通钉子 (normal)，触发两次能量微粒汇入弹珠蓄能
+                        this._emitChargeOrb(game, this.pos.x, this.pos.y, impactVel, peg.type, { session: this.session });
 
                         if (peg.type === 'normal' && this._physicsRandom() < CONFIG.balance.normalPegSecondEnergChancey) {
-                            game.spawn_createHitFeedback(this.pos.x, this.pos.y, impactVel.mult(0.65), 'normal', { secondary: true, session: this.session });
+                            this._emitChargeOrb(game, this.pos.x, this.pos.y, impactVel.mult(0.65), 'normal', { secondary: true, session: this.session });
                         }
 
                         if (this.def.type === 'resonance') {
                             if (this._physicsRandom() < CONFIG.balance.normalPegSecondEnergChancey){
-                                game.spawn_createHitFeedback(this.pos.x, this.pos.y, impactVel.mult(0.21+0.42 * this._physicsRandom()), 'resonance', { secondary: true, session: this.session });
+                                this._emitChargeOrb(game, this.pos.x, this.pos.y, impactVel.mult(0.21+0.42 * this._physicsRandom()), 'resonance', { secondary: true, session: this.session });
                             }
                             if (this._physicsRandom() < CONFIG.balance.normalPegSecondEnergChancey){
-                                game.spawn_createHitFeedback(this.pos.x, this.pos.y, impactVel.mult(-0.21-0.72 * this._physicsRandom()), 'resonance', { secondary: true, session: this.session });
+                                this._emitChargeOrb(game, this.pos.x, this.pos.y, impactVel.mult(-0.21-0.72 * this._physicsRandom()), 'resonance', { secondary: true, session: this.session });
                             }
                             
                         }
@@ -3251,6 +3367,7 @@ class DropBall {
                             this.session.nextTriggerThreshold = this.session.nextTriggerThreshold + CONFIG.gameplay.nextTriggerThresholdIncrease;
                             // 同步更新 Game 类的持久变量，确保下一颗球能继承这个数值
                             game.persistentThreshold = this.session.nextTriggerThreshold;
+                            this.triggerChargeBreakthrough(this.session.multicast);
                               showToast(`充能！下一次: ${this.session.nextTriggerThreshold}`); audio.playPowerup();
                         }
 
@@ -3355,6 +3472,7 @@ class DropBall {
                                     this.session.multicast++;
                                     this.session.nextTriggerThreshold += CONFIG.gameplay.nextTriggerThresholdIncrease;
                                     game.persistentThreshold = this.session.nextTriggerThreshold;
+                                    this.triggerChargeBreakthrough(this.session.multicast, '#fbbf24');
                                     game.spawn_createFloatingText(peg.pos.x, peg.pos.y - 24, '中段爆发!', '#a78bfa');
                                     audio.playPowerup();
                                 }
@@ -3590,6 +3708,17 @@ class DropBall {
             ctx.save();
             ctx.translate(x, y);
 
+            // 世界坐标系固定底部投影（绝不随弹珠滚动旋转）
+            ctx.save();
+            ctx.fillStyle = 'rgba(4, 7, 16, 0.42)';
+            ctx.beginPath();
+            ctx.ellipse(r * 0.16, r * 0.88, r * 0.88, Math.max(2, r * 0.34), 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+
+            // 弹珠本体连胜/连射蓄能光环与突破脉冲环
+            drawBallChargeAura(ctx, this, 0, 0, r, performance.now() / 1000);
+
             // @section:ambient_spotlight - LAYER 0：环境光晕与混沌闪烁计算
             // ==========================================
             //  🔥 混沌闪烁计算 (通用火焰与爆破)
@@ -3820,17 +3949,17 @@ class DropBall {
                  } 
                  else {
                     const map = {
-                        'bounce': ['#dcfce7', '#15803d'],
-                        'pierce': ['#fee2e2', '#b91c1c'],
-                        'scatter': ['#fef9c3', '#a16207'],
-                        'damage': ['#f3e8ff', '#7e22ce'],
-                        'laser':  ['#e0f2fe', '#0369a1'],
-                        'wind':   ['#d1fae5', '#047857'],
-                        'lightning': ['#f3e8ff', '#7e22ce'],
-                        'cryo': ['#e0f2fe', '#0369a1'],
+                        'bounce': ['#fbcfe8', '#db2777'],
+                        'pierce': ['#f3e8ff', '#7e22ce'],
+                        'scatter': ['#fef3c7', '#d97706'],
+                        'damage': ['#fee2e2', '#b91c1c'],
+                        'laser':  ['#e0f2fe', '#0284c7'],
+                        'wind':   ['#ccfbf1', '#0f766e'],
+                        'lightning': ['#fef9c3', '#ca8a04'],
+                        'cryo': ['#cffafe', '#0891b2'],
                         'pyro': ['#ffedd5', '#ea580c'],
                         'resonance': ['#fef3c7', '#d97706'],
-                        'echo': ['#dbeafe', '#2563eb'],
+                        'echo': ['#f1f5f9', '#475569'],
                         'venom': ['#dcfce7', '#16a34a'],
                     };
                      if (this.def.type && map[this.def.type]) {
@@ -3840,8 +3969,27 @@ class DropBall {
                      this._drawBaseBall(ctx, r, baseLight, baseDark);
                  }
             }
+
+            // 仅内部核心/纹样随物理滚动旋转（外部左上高光与底部阴影固定世界坐标系）
+            if (this.def.type !== 'explosive') {
+                ctx.save();
+                ctx.beginPath();
+                ctx.arc(0, 0, Math.max(2, r - 0.8), 0, Math.PI * 2);
+                ctx.clip();
+                ctx.rotate(this.rollAngle || 0);
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
+                ctx.lineWidth = Math.max(1.1, r * 0.14);
+                ctx.beginPath();
+                ctx.ellipse(0, 0, r * 0.68, r * 0.28, 0.35, 0, Math.PI * 1.4);
+                ctx.stroke();
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.34)';
+                ctx.beginPath();
+                ctx.arc(r * 0.34, 0, Math.max(1, r * 0.15), 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
             
-            // 绘制顶部高光 (除了爆破弹，因为爆破弹已经有核心高光了)
+            // 绘制固定世界坐标系左上角高光 (除了爆破弹，因为爆破弹已经有核心高光了)
             if (this.def.type !== 'explosive') {
                 this._drawHighlight(ctx, r);
             }
@@ -3881,8 +4029,8 @@ class DropBall {
                     // @section:mirror_clone_badge - LAYER 6：镜像分身标记
                     const arcCount = 1 + Math.floor(Math.random() * (buffs.lightning * 0.6));
                     ctx.shadowBlur = _sb(10 + buffs.lightning * 3); 
-                    ctx.shadowColor = '#a855f7'; 
-                    ctx.strokeStyle = '#e9d5ff'; 
+                    ctx.shadowColor = '#facc15'; 
+                    ctx.strokeStyle = '#fef9c3'; 
                     for (let k = 0; k < arcCount; k++) {
                         const startAngle = Math.random() * Math.PI * 2;
                         const arcLen = 0.8 + Math.random() * 0.8; 
@@ -3902,7 +4050,7 @@ class DropBall {
                         ctx.stroke();
                     }
                     if (Math.random() < 0.3) {
-                        ctx.fillStyle = 'rgba(216, 180, 254, 0.4)'; 
+                        ctx.fillStyle = 'rgba(250, 204, 21, 0.36)'; 
                         ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI*2); ctx.fill();
                     }
                 }

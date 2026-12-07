@@ -27,6 +27,7 @@ import { drawCompositeAmmo, extractCompositeProfile } from '../render/composite_
 import { renderBulletCardHtml, openBulletAnatomyModal } from './bullet_card.js';
 import { getExtraMulticast } from '../utils/ammo_readability.js';
 import { Vec2 } from '../utils/math_utils.js';
+import { audio } from '../audio.js';
 
 const TARGET_LAYOUT = Object.freeze([
     { rx: 0.24, ry: 0.22 },
@@ -62,6 +63,28 @@ function isLaserRecipe(recipe) {
     return !!(recipe.isLaser || (Number(recipe.laser) || 0) > 0);
 }
 
+function easeOutBackProgress(t) {
+    const u = Math.max(0, Math.min(1, Number(t) || 0));
+    const c1 = 1.35;
+    const c3 = c1 + 1;
+    return 1 + c3 * Math.pow(u - 1, 3) + c1 * Math.pow(u - 1, 2);
+}
+
+function resolveShowcaseConduitColor(recipe) {
+    const r = recipe || {};
+    const disp = CONFIG?.ui?.attributeDisplay || {};
+    if (r.isLaser || (Number(r.laser) || 0) > 0) return disp.laser?.color || '#38bdf8';
+    if ((Number(r.lightning) || 0) > 0) return disp.lightning?.color || '#facc15';
+    if ((Number(r.pyro) || 0) > 0) return disp.pyro?.color || '#fb923c';
+    if ((Number(r.cryo) || 0) > 0) return disp.cryo?.color || '#67e8f9';
+    if ((Number(r.venom) || 0) > 0) return disp.venom?.color || '#4ade80';
+    if ((Number(r.pierce) || 0) > 0) return disp.pierce?.color || '#a855f7';
+    if ((Number(r.bounce) || 0) > 0) return disp.bounce?.color || '#f472b6';
+    if ((Number(r.scatter) || 0) > 0) return disp.scatter?.color || '#f59e0b';
+    if ((Number(r.damage) || 0) > 1) return disp.damage?.color || '#ef4444';
+    return '#fbbf24';
+}
+
 /**
  * 轻量独立战斗沙盒：直接复用真实战斗引擎（Projectile / Enemy / combat_system / CollisionSystem / DamageCalc）
  * 保证零污染真实 game 状态，亦可在 Node 无头单测中直接步进验证。
@@ -70,10 +93,18 @@ export class ShowcaseCombatSandbox {
     constructor(game = null, { width = 375, height = 667 } = {}) {
         this.width = Math.max(260, Math.round(width || 375));
         this.stageHeight = Math.max(300, Math.round(height || 667));
-        this.arenaBottomY = Math.round(this.stageHeight * 0.665);
+        this.moduleDockTopY = Math.round(this.stageHeight * 0.70);
+        this.arenaBottomY = Math.round(this.moduleDockTopY - 8);
         this.height = this.arenaBottomY;
         this.combatGridTopY = 56;
         this.enemyHeight = 38;
+        // 炮台从底部 3 槽弹珠模块上方机械伸出状态（默认 1.0 保证无头沙盒测试立即可射）
+        this.activeSlotIndex = 0;
+        this.totalSlots = 3;
+        this.moduleAnchorX = this.width * 0.5;
+        this.turretCurrentX = this.width * 0.5;
+        this.turretExtendProgress = 1.0;
+        this.moduleSlotCenters = null;
 
         // 沙盒隔离标志：真实视觉效果开启，但严禁污染主战斗 PixiJS、全局 eventBus、全局 audio 与慢动作
         this.isShowcaseSandbox = true;
@@ -186,8 +217,47 @@ export class ShowcaseCombatSandbox {
         });
     }
 
-    get turretX() { return this.width * 0.5; }
-    get turretY() { return Math.round(this.stageHeight * 0.595); }
+    get turretX() {
+        const raw = Number.isFinite(this.turretCurrentX) ? this.turretCurrentX : (this.width * 0.5);
+        return Math.max(46, Math.min(this.width - 46, raw));
+    }
+    get turretY() {
+        const dockY = Number.isFinite(this.moduleDockTopY) ? this.moduleDockTopY : Math.round(this.stageHeight * 0.70);
+        const rise = Math.max(48, Math.min(74, this.stageHeight * 0.108));
+        const ext = easeOutBackProgress(this.turretExtendProgress);
+        return Math.round(dockY - rise * Math.max(0.08, ext));
+    }
+
+    setModuleDockTopY(dockY) {
+        if (!Number.isFinite(dockY)) return;
+        const clamped = Math.max(Math.round(this.stageHeight * 0.52), Math.min(this.stageHeight - 96, Math.round(dockY)));
+        this.moduleDockTopY = clamped;
+        this.arenaBottomY = Math.max(220, clamped - 6);
+        this.height = this.arenaBottomY;
+    }
+
+    setModuleSlotCenters(centers) {
+        if (Array.isArray(centers) && centers.length > 0) {
+            this.moduleSlotCenters = centers.map(x => Math.max(32, Math.min(this.width - 32, Number(x) || this.width * 0.5)));
+        }
+    }
+
+    setActiveModuleAnchor(slotIndex = 0, totalSlots = 3, explicitX = null) {
+        this.activeSlotIndex = Math.max(0, Math.floor(Number(slotIndex) || 0));
+        this.totalSlots = Math.max(1, Math.floor(Number(totalSlots) || 3));
+        if (Number.isFinite(explicitX)) {
+            this.moduleAnchorX = Math.max(46, Math.min(this.width - 46, explicitX));
+        } else {
+            const count = Math.min(3, this.totalSlots);
+            const ratio = count === 1 ? 0.5 : (0.18 + (Math.min(count - 1, this.activeSlotIndex) / (count - 1)) * 0.64);
+            this.moduleAnchorX = Math.max(46, Math.min(this.width - 46, this.width * ratio));
+        }
+    }
+
+    triggerTurretExtend(slotIndex = 0, totalSlots = 3, explicitX = null) {
+        this.setActiveModuleAnchor(slotIndex, totalSlots, explicitX);
+        this.turretExtendProgress = 0.04;
+    }
 
     get isIdle() {
         return this.projectiles.length === 0
@@ -213,8 +283,13 @@ export class ShowcaseCombatSandbox {
         if (W === this.width && H === this.stageHeight) return;
         this.width = W;
         this.stageHeight = H;
-        this.arenaBottomY = Math.round(H * 0.665);
+        if (!Number.isFinite(this.moduleDockTopY) || Math.abs(this.moduleDockTopY - Math.round(H * 0.70)) > H * 0.28) {
+            this.moduleDockTopY = Math.round(H * 0.70);
+        }
+        this.arenaBottomY = Math.max(220, Math.round(this.moduleDockTopY - 6));
         this.height = this.arenaBottomY;
+        this.moduleAnchorX = Math.max(46, Math.min(W - 46, this.moduleAnchorX));
+        this.turretCurrentX = Math.max(46, Math.min(W - 46, this.turretCurrentX));
         this.enemies.forEach((enemy, idx) => {
             const slot = TARGET_LAYOUT[idx];
             if (!enemy || !slot) return;
@@ -588,6 +663,12 @@ export class ShowcaseCombatSandbox {
     step(timeScale = 1, rawDt = 1 / 60) {
         const ts = Number.isFinite(timeScale) ? Math.max(0, timeScale) : 1;
         this.frames += ts;
+        if (this.turretExtendProgress < 1) {
+            this.turretExtendProgress = Math.min(1, this.turretExtendProgress + rawDt * 2.85);
+        }
+        if (Number.isFinite(this.moduleAnchorX)) {
+            this.turretCurrentX += (this.moduleAnchorX - this.turretCurrentX) * Math.min(1, rawDt * 15);
+        }
         if (this.turretRecoil > 0) this.turretRecoil = Math.max(0, this.turretRecoil - rawDt * 6.5);
         if (this.muzzleFlash > 0) this.muzzleFlash = Math.max(0, this.muzzleFlash - rawDt * 10);
         if (this.shakeTimer > 0) this.shakeTimer = Math.max(0, this.shakeTimer - rawDt);
@@ -720,44 +801,238 @@ export class ShowcaseCombatSandbox {
         ctx.setLineDash([]);
         ctx.restore();
 
-        // 黄铜炼金炮台 + 膛口火光 + 真实复合形态备弹
+        // [Ver 14.0 Item 8] 试车台正下方 3 槽黄铜弹珠底座 + 从当前选中弹珠模块机械伸出的炼金炮台与能量导流管
         const launchX = this.turretX;
         const launchY = this.turretY;
+        const dockY = Number.isFinite(this.moduleDockTopY) ? this.moduleDockTopY : Math.round(H * 0.70);
+        const extRaw = Math.max(0, Math.min(1, Number(this.turretExtendProgress) || 0));
+        const extEase = easeOutBackProgress(extRaw);
+        const conduitColor = resolveShowcaseConduitColor(activeRecipe);
         const activeComp = extractCompositeProfile(activeRecipe || {});
+        const defaultSlots = (() => {
+            const cnt = Math.max(1, Math.min(3, this.totalSlots || 3));
+            if (cnt === 1) return [W * 0.5];
+            return Array.from({ length: cnt }, (_, idx) => W * (0.18 + (idx / (cnt - 1)) * 0.64));
+        })();
+        const bayCenters = (Array.isArray(this.moduleSlotCenters) && this.moduleSlotCenters.length > 0)
+            ? this.moduleSlotCenters
+            : defaultSlots;
+
+        // 1. 底部 3 槽锻铁黄铜弹珠模块承接甲板（直接坐落于 3 颗弹珠模块卡上方）
         ctx.save();
-        ctx.translate(launchX, launchY);
-        const padG = ctx.createRadialGradient(0, 0, 4, 0, 0, 26);
-        padG.addColorStop(0, '#334155');
-        padG.addColorStop(0.7, '#1e293b');
-        padG.addColorStop(1, '#090f1d');
-        ctx.fillStyle = padG;
-        ctx.strokeStyle = '#d97706';
-        ctx.lineWidth = 2.2;
+        const deckLeft = 10;
+        const deckW = W - 20;
+        const deckTop = dockY - 8;
+        const deckH = 16;
+        const deckGrad = ctx.createLinearGradient(0, deckTop, 0, deckTop + deckH);
+        deckGrad.addColorStop(0, '#473620');
+        deckGrad.addColorStop(0.28, '#1e2433');
+        deckGrad.addColorStop(0.75, '#0c111e');
+        deckGrad.addColorStop(1, '#050811');
+        ctx.fillStyle = deckGrad;
+        ctx.strokeStyle = '#07060c';
+        ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.arc(0, 0, 25, 0, Math.PI * 2);
+        ctx.roundRect(deckLeft, deckTop, deckW, deckH, 6);
         ctx.fill();
         ctx.stroke();
 
+        // 甲板顶缘古铜高光梁
+        const rimG = ctx.createLinearGradient(0, deckTop, 0, deckTop + 4);
+        rimG.addColorStop(0, '#fde9a6');
+        rimG.addColorStop(0.55, '#c28a26');
+        rimG.addColorStop(1, '#5e3c10');
+        ctx.fillStyle = rimG;
+        ctx.fillRect(deckLeft + 4, deckTop + 1, deckW - 8, 3.6);
+
+        // 3 个弹珠模块卡口黄铜接口座
+        bayCenters.forEach((cx, idx) => {
+            const isSelectedBay = idx === this.activeSlotIndex;
+            const bayW = isSelectedBay ? 48 : 34;
+            const bayH = isSelectedBay ? 13 : 9;
+            ctx.save();
+            ctx.fillStyle = '#07060c';
+            ctx.beginPath();
+            ctx.roundRect(cx - bayW / 2 - 1.5, dockY - bayH + 2, bayW + 3, bayH + 5, 4);
+            ctx.fill();
+
+            const collarG = ctx.createLinearGradient(cx - bayW / 2, dockY - bayH, cx + bayW / 2, dockY + 4);
+            if (isSelectedBay) {
+                collarG.addColorStop(0, '#8a5d22');
+                collarG.addColorStop(0.5, '#fde9a6');
+                collarG.addColorStop(1, '#8a5d22');
+            } else {
+                collarG.addColorStop(0, '#2a242e');
+                collarG.addColorStop(0.5, '#6b532d');
+                collarG.addColorStop(1, '#1e1b26');
+            }
+            ctx.fillStyle = collarG;
+            ctx.beginPath();
+            ctx.roundRect(cx - bayW / 2, dockY - bayH + 3, bayW, bayH + 3, 3.5);
+            ctx.fill();
+
+            // 选中槽位卡口能量辉光缝
+            if (isSelectedBay) {
+                ctx.globalCompositeOperation = 'lighter';
+                ctx.fillStyle = conduitColor;
+                ctx.globalAlpha = 0.72 + 0.22 * Math.sin(ts * 0.008);
+                ctx.fillRect(cx - 16, dockY - 3, 32, 3.5);
+            }
+            ctx.restore();
+        });
+
+        // 2. 机械伸缩黄铜支柱 + 玻璃能量导流管（从当前选中弹珠模块正上方延伸生长出炮台）
+        const stemSpan = Math.max(8, dockY - launchY);
         ctx.save();
-        ctx.rotate(this.turretAngle);
-        const kick = -this.turretRecoil * 6.5;
-        ctx.fillStyle = '#475569';
-        ctx.strokeStyle = '#fbbf24';
+        // 左右双液压锻铁黄铜伸缩臂
+        const strutSpread = 13 + (1 - Math.min(1, extRaw)) * 4;
+        for (const side of [-1, 1]) {
+            const sx = launchX + side * strutSpread;
+            ctx.fillStyle = '#07060c';
+            ctx.fillRect(sx - 4.2, launchY + 10, 8.4, Math.max(4, stemSpan - 8));
+            const stG = ctx.createLinearGradient(sx - 3, 0, sx + 3, 0);
+            stG.addColorStop(0, '#4f3212');
+            stG.addColorStop(0.45, '#efc75a');
+            stG.addColorStop(1, '#312111');
+            ctx.fillStyle = stG;
+            ctx.fillRect(sx - 3, launchY + 11, 6, Math.max(2, stemSpan - 10));
+            // 中段机械卡箍节环
+            const jointY = launchY + stemSpan * 0.56;
+            ctx.fillStyle = '#1e293b';
+            ctx.strokeStyle = '#d97706';
+            ctx.lineWidth = 1.1;
+            ctx.fillRect(sx - 4.5, jointY - 3, 9, 6);
+            ctx.strokeRect(sx - 4.5, jointY - 3, 9, 6);
+        }
+
+        // 中央炼金能量导流玻璃管（可见能量珠自弹珠模块向上泵入炮膛）
+        ctx.fillStyle = '#090f1d';
+        ctx.strokeStyle = '#926018';
         ctx.lineWidth = 1.6;
         ctx.beginPath();
-        ctx.roundRect(kick - 4, -8, 30, 16, 4);
+        ctx.roundRect(launchX - 6.5, launchY + 6, 13, Math.max(6, stemSpan - 4), 4);
         ctx.fill();
         ctx.stroke();
+
+        // 导流管内流动元素光柱与上涌光珠
+        ctx.save();
+        ctx.beginPath();
+        ctx.roundRect(launchX - 4.8, launchY + 7, 9.6, Math.max(4, stemSpan - 6), 3);
+        ctx.clip();
+        ctx.globalCompositeOperation = 'lighter';
+        const flowG = ctx.createLinearGradient(launchX, dockY, launchX, launchY);
+        flowG.addColorStop(0, conduitColor);
+        flowG.addColorStop(0.6, conduitColor);
+        flowG.addColorStop(1, '#ffffff');
+        ctx.globalAlpha = 0.42 + 0.16 * Math.sin(ts * 0.009);
+        ctx.fillStyle = flowG;
+        ctx.fillRect(launchX - 5, launchY, 10, stemSpan + 4);
+
+        const beadCount = 4;
+        for (let b = 0; b < beadCount; b++) {
+            const phase = ((ts * 0.0022 + b / beadCount) % 1);
+            const by = dockY - phase * stemSpan;
+            ctx.globalAlpha = 0.92;
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(launchX, by, 2.3, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.globalAlpha = 0.5;
+            ctx.fillStyle = conduitColor;
+            ctx.beginPath();
+            ctx.arc(launchX, by, 4.5, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        ctx.restore();
+
+        // 底部双黄铜咬合锁爪（将炮台底座稳固卡扣在弹珠模块上）
+        const clampOffset = 14 + Math.min(1, extRaw) * 4;
+        ctx.fillStyle = '#d29c2a';
+        ctx.strokeStyle = '#07060c';
+        ctx.lineWidth = 1.4;
+        for (const side of [-1, 1]) {
+            ctx.beginPath();
+            ctx.moveTo(launchX + side * clampOffset, dockY + 2);
+            ctx.lineTo(launchX + side * (clampOffset + 9), dockY + 2);
+            ctx.lineTo(launchX + side * (clampOffset + 4), dockY - 12);
+            ctx.lineTo(launchX + side * (clampOffset - 2), dockY - 12);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+        }
+        ctx.restore();
+
+        // 3. 机械伸出的黄铜炼金炮台本体 + 伸缩炮管 + 膛口火光 + 真实复合形态备弹
+        ctx.save();
+        ctx.translate(launchX, launchY);
+        const housingScale = 0.62 + 0.38 * Math.max(0, Math.min(1.08, extEase));
+        ctx.scale(housingScale, housingScale);
+
+        // 炮座外光环（反映当前装填弹珠的主属性能量）
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const auraG = ctx.createRadialGradient(0, 0, 12, 0, 0, 34);
+        auraG.addColorStop(0, 'rgba(255,255,255,0)');
+        auraG.addColorStop(0.65, conduitColor);
+        auraG.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.globalAlpha = 0.28 + 0.1 * Math.sin(ts * 0.007);
+        ctx.fillStyle = auraG;
+        ctx.beginPath();
+        ctx.arc(0, 0, 34, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        const padG = ctx.createRadialGradient(-5, -5, 3, 0, 0, 26);
+        padG.addColorStop(0, '#475569');
+        padG.addColorStop(0.62, '#1e293b');
+        padG.addColorStop(1, '#090f1d');
+        ctx.fillStyle = padG;
+        ctx.strokeStyle = '#efc75a';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.arc(0, 0, 24, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // 炮座黄铜铆钉圈
+        for (let rv = 0; rv < 6; rv++) {
+            const ra = (rv * Math.PI) / 3;
+            ctx.fillStyle = '#fde9a6';
+            ctx.beginPath();
+            ctx.arc(Math.cos(ra) * 19.5, Math.sin(ra) * 19.5, 1.5, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        ctx.save();
+        ctx.rotate(this.turretAngle);
+        const barrelLen = 12 + 19 * Math.max(0.1, Math.min(1.06, extEase));
+        const kick = -this.turretRecoil * 6.5;
+        const barrelG = ctx.createLinearGradient(0, -8, 0, 8);
+        barrelG.addColorStop(0, '#64748b');
+        barrelG.addColorStop(0.45, '#334155');
+        barrelG.addColorStop(1, '#0f172a');
+        ctx.fillStyle = barrelG;
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 1.7;
+        ctx.beginPath();
+        ctx.roundRect(kick - 4, -8, barrelLen, 16, 4);
+        ctx.fill();
+        ctx.stroke();
+
+        // 黄铜炮口箍环
         ctx.fillStyle = '#f59e0b';
-        ctx.fillRect(kick + 20, -9.5, 6, 19);
+        ctx.fillRect(kick + barrelLen - 10, -9.5, 6.5, 19);
+        ctx.fillStyle = '#fef3c7';
+        ctx.fillRect(kick + barrelLen - 9, -8.5, 1.8, 17);
         if (this.muzzleFlash > 0.05) {
-            const fg = ctx.createRadialGradient(kick + 30, 0, 1, kick + 30, 0, 18 * this.muzzleFlash);
+            const fx = kick + barrelLen + 2;
+            const fg = ctx.createRadialGradient(fx, 0, 1, fx, 0, 18 * this.muzzleFlash);
             fg.addColorStop(0, '#ffffff');
             fg.addColorStop(0.45, 'rgba(253, 224, 71, 0.85)');
             fg.addColorStop(1, 'rgba(251, 146, 60, 0)');
             ctx.fillStyle = fg;
             ctx.beginPath();
-            ctx.arc(kick + 30, 0, 18 * this.muzzleFlash, 0, Math.PI * 2);
+            ctx.arc(fx, 0, 18 * this.muzzleFlash, 0, Math.PI * 2);
             ctx.fill();
         }
         ctx.restore();
@@ -769,8 +1044,9 @@ export class ShowcaseCombatSandbox {
                 drawCompositeAmmo(ctx, activeRecipe, { x: ox, y: 2, radius: 5.5, angle: this.turretAngle, time: ts / 1000, animated: false });
             }
         } else if (activeRecipe) {
-            drawCompositeAmmo(ctx, activeRecipe, { x: 0, y: 0, radius: 7.5, angle: this.turretAngle, time: ts / 1000, animated: false });
+            drawCompositeAmmo(ctx, activeRecipe, { x: 0, y: 0, radius: 8.2, angle: this.turretAngle, time: ts / 1000, animated: false });
         }
+        ctx.restore();
         ctx.restore();
 
         // 3 枚真实 Enemy 晶石靶标（同步真实 hp / temp / venomStacks / hitTimer）
@@ -998,8 +1274,30 @@ export function openBulletShowcaseCeremony(game, recipes = [], {
     const sandbox = createShowcaseCombatSandbox(game, { width: 375, height: 667 });
     let rafId = null;
     let lastTs = 0;
-    let fireCooldown = 0.22;
+    let fireCooldown = 0.36;
     let toastTimer = null;
+
+    const syncModuleGeometry = () => {
+        if (!canvas || !cardsEl) return;
+        const canvasRect = canvas.getBoundingClientRect?.();
+        if (!canvasRect || canvasRect.width <= 0 || canvasRect.height <= 0) return;
+        const cardsRect = cardsEl.getBoundingClientRect?.();
+        if (cardsRect && cardsRect.top > 120) {
+            sandbox.setModuleDockTopY(cardsRect.top - canvasRect.top - 4);
+        }
+        const slotCenters = [];
+        let activeCenterX = null;
+        cardsEl.querySelectorAll('[data-bs-card-idx]').forEach((cardNode) => {
+            const rect = cardNode.getBoundingClientRect?.();
+            if (!rect || rect.width <= 0) return;
+            const cx = (rect.left + rect.width * 0.5) - canvasRect.left;
+            const cIdx = Number(cardNode.dataset.bsCardIdx) || 0;
+            slotCenters.push(cx);
+            if (cIdx === activeIdx) activeCenterX = cx;
+        });
+        if (slotCenters.length > 0) sandbox.setModuleSlotCenters(slotCenters);
+        sandbox.setActiveModuleAnchor(activeIdx, recipes.length, activeCenterX);
+    };
 
     const showSwipeFeedback = (dir) => {
         if (!swipeToastEl) return;
@@ -1028,8 +1326,11 @@ export function openBulletShowcaseCeremony(game, recipes = [], {
         activeIdx = normalized;
         sandbox.clearActiveVolley();
         sandbox.resetTargets(recipes[activeIdx] || recipes[0]);
-        fireCooldown = 0.06;
         renderHud();
+        syncModuleGeometry();
+        sandbox.triggerTurretExtend(activeIdx, recipes.length, sandbox.moduleAnchorX);
+        audio.playTone?.(420 + activeIdx * 75, 'triangle', 0.08, 0.14);
+        fireCooldown = 0.28;
         if (changed || swipeDir) showSwipeFeedback(swipeDir);
     };
 
@@ -1169,9 +1470,10 @@ export function openBulletShowcaseCeremony(game, recipes = [], {
             canvas.height = Math.round(H * dpr);
         }
         sandbox.resize(W, H);
+        syncModuleGeometry();
 
         const activeRecipe = recipes[activeIdx] || recipes[0];
-        if (sandbox.isIdle) {
+        if (sandbox.isIdle && sandbox.turretExtendProgress >= 0.88) {
             fireCooldown -= rawDt;
             if (fireCooldown <= 0) {
                 sandbox.fireRecipe(activeRecipe);
@@ -1190,9 +1492,24 @@ export function openBulletShowcaseCeremony(game, recipes = [], {
         rafId = requestAnimationFrame(draw);
     };
 
+    // 丝滑衔接进入：若由钉板退场切换而来，短暂柔滑淡入并从 1 号弹珠模块伸出炮台
+    const fromExit = !!(game && game._showcaseFromPegboardExit);
+    if (game && '_showcaseFromPegboardExit' in game) {
+        game._showcaseFromPegboardExit = false;
+    }
+    if (fromExit) {
+        root.style.opacity = '0';
+        root.style.transition = 'opacity 180ms ease-out';
+    }
     document.body.appendChild(root);
     sandbox.resetTargets(recipes[0]);
     renderHud();
+    syncModuleGeometry();
+    sandbox.turretCurrentX = sandbox.moduleAnchorX;
+    sandbox.triggerTurretExtend(0, recipes.length, sandbox.moduleAnchorX);
+    if (fromExit) {
+        requestAnimationFrame(() => { root.style.opacity = '1'; });
+    }
     rafId = requestAnimationFrame(draw);
     return true;
 }

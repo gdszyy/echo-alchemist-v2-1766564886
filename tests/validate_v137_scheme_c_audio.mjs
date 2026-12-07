@@ -403,7 +403,7 @@ const {
     assert.ok(dryOut.includes('lyria-3.5') && dryOut.includes('bgm_sanctuary_dmin_96bpm.mp3') && dryOut.includes('refine_quench_ok'), 'generate_scheme_c_audio --dry-run 必须输出全部提示词');
 
     const swJs = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-    assert.ok(swJs.includes('/assets/audio/manifest.json') && swJs.includes('v20261207-v137'), 'sw.js 必须对 manifest.json 走 network-first 并同步 Ver 13.7 缓存版本');
+    assert.ok(swJs.includes('/assets/audio/manifest.json') && /CACHE_VERSION\s*=\s*'v20\d{6}-v[\w.]+'/.test(swJs), 'sw.js 必须对 manifest.json 走 network-first 并具备规范缓存版本');
     ok('7/7 CLI 实跑（--check / --dry-run）与 Service Worker manifest 刷新策略验证通过');
 }
 

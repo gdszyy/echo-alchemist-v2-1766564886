@@ -16,7 +16,7 @@
 import { META_SHOP_CONFIG, CONFIG, RELIC_DB, BOARD_STRUCTURE_RELICS, SKILL_DB, getRelicGiftFragments } from '../config.js';
 import { RUNE_DB } from '../rune_config.js';
 import { metaUpgradeLevel } from '../meta_upgrades.js';
-import { showToast } from '../entities.js';
+import { showToast, MarbleDefinition } from '../entities.js';
 import { eventBus } from '../event_bus.js';
 import { getRelicIconSrc } from '../bitmap_icons.js'; // [Phase 5A Task 5.A7] 位图遗物图标
 import { createModuleInstance, getActiveModuleSlots } from '../pinboard_modules.js';
@@ -115,6 +115,47 @@ function _restoreFocusAfterOverlayClose(game, target) {
     return document.activeElement === focusTarget;
 }
 
+function _isRelicUnavailableInShop(game, relic, options = {}) {
+    const reason = relicUnavailableReason(game, relic, options);
+    // 所有 14 枚弹珠解锁遗物（含爆破/激光）只要未达叠加上限且未签混沌契约，均可进入遗物三选一抽池
+    if (reason === 'no_reward_lane' && relic?.effect === 'unlock_marble') return null;
+    return reason;
+}
+
+function _drawRelicChoicesForOverlay(game, options = {}, random = Math.random) {
+    if (options.source === 'run_start' && !game._isTutorialRun) {
+        return drawRelicChoices(game, options, random);
+    }
+    const pool = RELIC_DB.filter(r => !_isRelicUnavailableInShop(game, r, options));
+    if (pool.length === 0) return drawRelicChoices(game, options, random);
+    const unlockedSet = new Set([
+        ...(Array.isArray(game.unlockedMarbleTypes) ? game.unlockedMarbleTypes : []),
+        ...(Array.isArray(game.unlockedMarbles) ? game.unlockedMarbles : []),
+    ]);
+    const weightOf = (r) => {
+        let w = CONFIG.balance?.relicRarityWright?.[r.rarity] || 10;
+        if (r.effect === 'unlock_marble') {
+            w *= unlockedSet.has(r.marbleType) ? 0.65 : 1.25;
+        }
+        return Math.max(0.1, w);
+    };
+    const result = [];
+    const take = (candidates) => {
+        if (!candidates.length) return;
+        const total = candidates.reduce((sum, r) => sum + weightOf(r), 0);
+        let roll = random() * total;
+        const pick = candidates.find(r => (roll -= weightOf(r)) <= 0) || candidates[candidates.length - 1];
+        result.push(pick);
+        const idx = pool.indexOf(pick);
+        if (idx >= 0) pool.splice(idx, 1);
+    };
+    const matched = pool.filter(r => !['unlock_marble', 'grant_runes'].includes(r.effect));
+    take(matched.length ? matched : pool);
+    const targetCount = CONFIG.gameplay?.relicChoiceNum || 3;
+    while (result.length < targetCount && pool.length) take(pool);
+    return result;
+}
+
 function _grantRelicResourcePack(game) {
     const amount = getRelicGiftFragments();
     if (typeof game.spawn_dropRuneFragments === 'function') {
@@ -184,7 +225,7 @@ export const shop_system = {
             ? restoredOffer.choiceIds.map(id => RELIC_DB.find(r => r.id === id)).filter(Boolean) : [];
         const choices = showAllRelics
             ? RELIC_DB.slice().sort((a, b) => (a.name || a.id).localeCompare(b.name || b.id, 'zh-Hans-CN'))
-            : cached.length ? cached : drawRelicChoices(this, options);
+            : cached.length ? cached : _drawRelicChoicesForOverlay(this, options);
         session.choiceIds = choices.map(relic => relic.id);
         if (!showAllRelics && !isReroll && !restoredOffer?.selectionCounted) {
             this.relicSelectionCount = (this.relicSelectionCount || 0) + 1;
@@ -433,7 +474,7 @@ export const shop_system = {
             if (Array.isArray(relicSession.choiceIds) && relicSession.choiceIds.length > 0
                 && !relicSession.choiceIds.includes(relic.id)) return false;
             if (RELIC_DB.some(r => r.id === relic.id)
-                && relicUnavailableReason(this, relic, this._lastRelicSelectionOptions || {})) {
+                && _isRelicUnavailableInShop(this, relic, this._lastRelicSelectionOptions || {})) {
                 showToast('当前构筑已不满足这件遗物的条件，请重开选择。');
                 return false;
             }
@@ -562,20 +603,54 @@ export const shop_system = {
             const mt = relic.marbleType;
             const boost = relic.boost || 10;
             const rewardOnlyTypes = new Set(CONFIG.gameplay?.bottomRewardOnlyTypes || []);
-            // 1. 所有弹珠默认可出现；遗物只提高该弹珠后续出现权重。
+            // 1. 真正解锁并登记到 unlockedMarbleTypes / unlockedMarbles，同时提升出现权重
+            if (!Array.isArray(this.unlockedMarbleTypes)) this.unlockedMarbleTypes = [];
+            if (mt && !this.unlockedMarbleTypes.includes(mt)) this.unlockedMarbleTypes.push(mt);
+            if (!Array.isArray(this.unlockedMarbles)) this.unlockedMarbles = [];
+            if (mt && !this.unlockedMarbles.includes(mt)) this.unlockedMarbles.push(mt);
             if (!this.unlockedWeights) this.unlockedWeights = {};
             const current = this.unlockedWeights[mt] || 0;
             this.unlockedWeights[mt] = Math.max(current, CONFIG.probabilities?.[mt] || 0) + Math.floor(boost * 1.5);
+
+            // 2. 立即赠予 1 颗该属性弹珠加入本局可用弹珠池，并登记 guaranteedNextRound 保证下一回合/立即兑现
+            if (mt) {
+                if (!Array.isArray(this.guaranteedNextRound)) this.guaranteedNextRound = [];
+                this.guaranteedNextRound.push(mt);
+                const giftedMarble = new MarbleDefinition(mt);
+                if (!Array.isArray(this.marblesPool)) this.marblesPool = [];
+                this.marblesPool.push(giftedMarble);
+                if (Array.isArray(this.marblePool)) this.marblePool.push(giftedMarble);
+
+                // 若当前正好停留在未投珠的研磨工坊准备态，立即将队列中的 1 颗白胚珠替换为找回的弹珠
+                if (this.workshopState?.active
+                    && ['ready', 'choice'].includes(this.workshopState.status)
+                    && Array.isArray(this.marbleQueue)
+                    && this.marbleQueue.length > 0
+                    && !this.marbleQueue.some(m => m?.type === mt)) {
+                    const whiteIdx = this.marbleQueue.findIndex(m => m?.type === 'white');
+                    if (whiteIdx >= 0) {
+                        this.marbleQueue[whiteIdx] = new MarbleDefinition(mt);
+                        if (Array.isArray(this.workshopState.marbleTypes) && whiteIdx < this.workshopState.marbleTypes.length) {
+                            this.workshopState.marbleTypes[whiteIdx] = mt;
+                        }
+                        if (Array.isArray(this.workshopState.pack?.marbleTypes) && whiteIdx < this.workshopState.pack.marbleTypes.length) {
+                            this.workshopState.pack.marbleTypes[whiteIdx] = mt;
+                        }
+                        if (typeof this.workshop_renderHud === 'function') this.workshop_renderHud();
+                    }
+                }
+            }
+
             const display = CONFIG.ui?.attributeDisplay?.[mt]?.name || mt;
             if (rewardOnlyTypes.has(mt)) {
-                if (window.showToast) showToast(`${display}奖励区权重提升！只能通过底部奖励区获得。`);
+                if (window.showToast) showToast(`已解锁【${display}】弹珠并赠予 1 颗入池，底部奖励区权重提升！`);
             } else {
                 const fragments = _grantRelicResourcePack(this);
                 if (!this.assimilationBoostRounds) this.assimilationBoostRounds = {};
                 if (!this.doubleAssimilationBoostRounds) this.doubleAssimilationBoostRounds = {};
                 this.assimilationBoostRounds[mt] = Infinity;
                 this.doubleAssimilationBoostRounds[mt] = Infinity;
-                if (window.showToast) showToast(`${display}出现概率提高，获得 ${fragments} 局内碎片。`);
+                if (window.showToast) showToast(`已解锁【${display}】弹珠并赠予 1 颗入池，获得 ${fragments} 局内碎片！`);
             }
         } else if (relic.effect === 'assimilation_surge') {
             // [兼容旧存档] 保留旧效果处理

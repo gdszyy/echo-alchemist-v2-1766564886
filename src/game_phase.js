@@ -621,28 +621,48 @@ export function buildBottomRewardZones(game, maxPegY, canvasWidth, canvasHeight)
 function drawBottomRewardZones(ctx, zones) {
     if (!ctx || !Array.isArray(zones) || zones.length === 0) return;
     ctx.save();
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.font = '700 10px sans-serif';
     for (const zone of zones) {
         if (!zone) continue;
         if (zone.workshopDevice) continue;
         const color = zone.color || '#fbbf24';
-        ctx.globalAlpha = 0.16;
-        ctx.fillStyle = color;
-        ctx.fillRect(zone.x, zone.y, zone.w, zone.h);
-        ctx.globalAlpha = 0.88;
-        ctx.strokeStyle = color;
-        ctx.lineWidth = 1.5;
-        ctx.strokeRect(zone.x + 0.5, zone.y + 0.5, zone.w - 1, zone.h - 1);
+        const attrMeta = CONFIG?.ui?.attributeDisplay?.[zone.type] || {};
+        const icon = attrMeta.icon || '✦';
+
+        // 深色黑曜石凹槽底 + 元素发光内井（告别细线框与杂乱挡板文字）
+        ctx.fillStyle = 'rgba(8, 12, 22, 0.78)';
+        ctx.beginPath();
+        ctx.roundRect(zone.x, zone.y, zone.w, zone.h, 5);
+        ctx.fill();
+
+        const wellGrad = ctx.createLinearGradient(zone.x, zone.y, zone.x, zone.y + zone.h);
+        wellGrad.addColorStop(0, hexToRgba(color, 0.34));
+        wellGrad.addColorStop(0.55, hexToRgba(color, 0.14));
+        wellGrad.addColorStop(1, 'rgba(7, 10, 20, 0.45)');
+        ctx.fillStyle = wellGrad;
+        ctx.beginPath();
+        ctx.roundRect(zone.x + 2, zone.y + 2, Math.max(2, zone.w - 4), Math.max(2, zone.h - 4), 4);
+        ctx.fill();
+
+        // 厚实古铜底托门槛
+        const sillGrad = ctx.createLinearGradient(zone.x, zone.y + zone.h - 6, zone.x, zone.y + zone.h);
+        sillGrad.addColorStop(0, '#efc75a');
+        sillGrad.addColorStop(0.55, '#8a5d22');
+        sillGrad.addColorStop(1, '#26180a');
+        ctx.fillStyle = sillGrad;
+        ctx.fillRect(zone.x + 1, zone.y + zone.h - 5.5, Math.max(2, zone.w - 2), 5.5);
+
+        // 顶部柔和元素导引光条
         if (Number.isFinite(zone.entryX1) && Number.isFinite(zone.entryX2) && zone.entryX2 > zone.entryX1) {
-            ctx.globalAlpha = 0.32;
-            ctx.fillStyle = color;
-            ctx.fillRect(zone.entryX1, zone.y, zone.entryX2 - zone.entryX1, zone.h);
+            ctx.fillStyle = hexToRgba(color, 0.55);
+            ctx.fillRect(zone.entryX1, zone.y + 1, zone.entryX2 - zone.entryX1, 3);
         }
-        ctx.globalAlpha = 1;
+
+        // 居中紧凑元素徽章（无挡板文字）
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.font = '700 13px sans-serif';
         ctx.fillStyle = '#f8fafc';
-        ctx.fillText(`+${zone.label}`, zone.x + zone.w / 2, zone.y + zone.h / 2);
+        ctx.fillText(icon, zone.x + zone.w / 2, zone.y + zone.h * 0.46);
     }
     ctx.restore();
 }
@@ -808,9 +828,37 @@ export const game_phase = {
             this.marblesPool = this.marbleQueue.slice();
             this.selectedMarbles = this.marbleQueue.map((_, idx) => idx);
         }
+        // [Ver 14.0] 兑现遗物解锁赠予的保底属性弹珠（guaranteedNextRound），替换本轮白胚珠让玩家切实收到
+        if (!isRegrind && !this._runStateRestoreActive && !this._isTutorialRun
+            && Array.isArray(this.guaranteedNextRound) && this.guaranteedNextRound.length > 0
+            && Array.isArray(this.marbleQueue) && this.marbleQueue.length > 0) {
+            const remainingGuaranteed = [];
+            for (const rawKey of this.guaranteedNextRound) {
+                const key = typeof rawKey === 'string' ? rawKey : rawKey?.type;
+                if (!key || !CONFIG.ui?.attributeDisplay?.[key]) continue;
+                const whiteIdx = this.marbleQueue.findIndex(m => m?.type === 'white');
+                if (whiteIdx >= 0 && !this.marbleQueue.some(m => m?.type === key)) {
+                    this.marbleQueue[whiteIdx] = new MarbleDefinition(key);
+                    if (Array.isArray(this.workshopState?.marbleTypes) && whiteIdx < this.workshopState.marbleTypes.length) {
+                        this.workshopState.marbleTypes[whiteIdx] = key;
+                    }
+                    if (Array.isArray(this.workshopState?.pack?.marbleTypes) && whiteIdx < this.workshopState.pack.marbleTypes.length) {
+                        this.workshopState.pack.marbleTypes[whiteIdx] = key;
+                    }
+                } else {
+                    remainingGuaranteed.push(rawKey);
+                }
+            }
+            this.guaranteedNextRound = remainingGuaranteed;
+            this.marblesPool = this.marbleQueue.slice();
+        }
         if (typeof this.workshop_ensureActiveForGathering === 'function') {
             this.workshop_ensureActiveForGathering('legacy_save');
         }
+
+        this._gatheringCatcherSlots = [null, null, null];
+        this._gatheringExitTransition = null;
+        this._showcaseFromPegboardExit = false;
 
         this.phase_switchPhase('gathering');
         if (typeof this.sys_scheduleLifecycleFrame === 'function') {
@@ -1943,6 +1991,9 @@ phase_gathering_getRandomPegType() {
         this.gatheringSessions = [];
         this.currentSession = null;
         this.activeMarbleIndex = 0;
+        this._gatheringCatcherSlots = [null, null, null];
+        this._gatheringExitTransition = null;
+        this._showcaseFromPegboardExit = false;
         this.combat_updateHitProgress(0, this.persistentThreshold);
         this.combat_updateMulticastDisplay(0);
 
@@ -4067,6 +4118,360 @@ phase_gathering_getRandomPegType() {
         this.ctx.restore();
     },
 
+    /**
+     * [Ver 14.0 Item 7] 撞钉散溢的能量微粒直接弯曲吸附并汇入当前下落弹珠本体（不再飞向底部空气条）
+     */
+    phase_spawnBallChargeOrb(ball, x, y, velocity, type = 'normal', options = {}) {
+        const chargeSession = options.session || ball?.session || this.currentSession;
+        const physics = chargeSession?.physics;
+        const random = physics ? chargeSession.random : Math.random;
+        const attrDisplay = CONFIG?.ui?.attributeDisplay || {};
+        const colorMap = {
+            cryo: CONFIG.colors.matCryo,
+            pyro: CONFIG.colors.matPyro,
+            lightning: CONFIG.colors.matLightning,
+            bounce: CONFIG.colors.matBounce,
+            damage: CONFIG.colors.matDamage,
+            pierce: CONFIG.colors.matPierce,
+            scatter: CONFIG.colors.matScatter,
+            venom: CONFIG.colors.matVenom,
+            wind: CONFIG.colors.matWind,
+            laser: CONFIG.colors.laser,
+            resonance: CONFIG.colors.resonance,
+            pink: CONFIG.colors.pegPink,
+            echo: CONFIG.colors.matEcho,
+            overcharge: CONFIG.colors.matOvercharge,
+        };
+        const color = colorMap[type] || attrDisplay[type]?.color || '#fbbf24';
+        const initVel = velocity && typeof velocity.mag === 'function'
+            ? new Vec2(velocity.x, velocity.y)
+            : new Vec2((random() - 0.5) * 4.5, -4.2);
+        const secondaryScale = options.secondary ? 0.78 : 1;
+        const isHighSignal = type !== 'normal' && type !== 'pink';
+        const targetX = ball?.pos?.x ?? x;
+        const targetY = ball?.pos?.y ?? y;
+
+        const orbOptions = {
+            baseSize: (isHighSignal ? 1.85 : 1.55) * secondaryScale,
+            maxTrailLen: options.secondary ? 5 : 7,
+            trailAlpha: options.secondary ? 0.28 : 0.42,
+            haloAlpha: options.secondary ? 0.24 : 0.36,
+            coreAlpha: 0.96,
+            compositeOperation: 'lighter',
+            burstXMult: options.secondary ? 1.35 : 1.75,
+            burstYMult: options.secondary ? 0.45 : 0.62,
+            minSpeed: options.secondary ? 1.8 : 2.3,
+            hoverTime: options.secondary ? 4 : 6,
+            friction: 0.88,
+            floatForce: 0.14,
+            suctionAcc: 0.36,
+            arriveRadius: Math.max(18, (ball?.radius || 6) + 12),
+            physicsRandom: random,
+        };
+
+        const orb = new EnergyOrb(x, y, targetX, targetY, color, initVel, () => {
+            const absorbBall = this._resolveOrbTargetBall(orb) || ball;
+            const ax = absorbBall?.pos?.x ?? orb.pos.x;
+            const ay = absorbBall?.pos?.y ?? orb.pos.y;
+
+            if (chargeSession) {
+                chargeSession.currentHits++;
+                chargeSession.totalHits++;
+
+                const progress = Math.min(1, chargeSession.currentHits / Math.max(1, chargeSession.nextTriggerThreshold));
+                if (chargeSession.currentHits < chargeSession.nextTriggerThreshold) {
+                    if (Math.random() < 0.55) audio.playTone?.(520 * (1.0 + progress * 0.52), 'triangle', 0.045, 0.18);
+                }
+
+                this.combat_updateHitProgress?.(chargeSession.currentHits, chargeSession.nextTriggerThreshold);
+
+                if (absorbBall && typeof absorbBall.onEnergyAbsorbed === 'function') {
+                    absorbBall.onEnergyAbsorbed(color);
+                }
+
+                // 在弹珠本体表面绽放吸收火花
+                for (let k = 0; k < 3; k++) {
+                    const p = new Particle(ax, ay, color, 'spark');
+                    p.vel = new Vec2((Math.random() - 0.5) * 3.2, (Math.random() - 0.5) * 3.2);
+                    this.spawn_pushParticleWithLimit?.(p);
+                }
+
+                if (chargeSession.currentHits >= chargeSession.nextTriggerThreshold) {
+                    chargeSession.currentHits = 0;
+                    chargeSession.multicast = (chargeSession.multicast || 0) + 1;
+                    chargeSession.nextTriggerThreshold += CONFIG.gameplay.nextTriggerThresholdIncrease;
+                    this.persistentThreshold = Math.max(this.persistentThreshold || 0, chargeSession.nextTriggerThreshold);
+                    this.combat_updateMulticastDisplay?.(1);
+                    audio.playPowerup?.(chargeSession.multicast);
+
+                    const tier = chargeSession.multicast;
+                    const tierColor = tier >= 3 ? '#fde047' : (tier === 2 ? '#fbbf24' : '#60a5fa');
+                    if (absorbBall && typeof absorbBall.triggerChargeBreakthrough === 'function') {
+                        absorbBall.triggerChargeBreakthrough(tier, tierColor);
+                    }
+                    this.spawn_createShockwave?.(ax, ay, tierColor);
+                    for (let k = 0; k < 12; k++) {
+                        const ang = (Math.PI * 2 * k) / 12 + Math.random() * 0.3;
+                        const spd = 2.0 + Math.random() * 2.8;
+                        const sp = new Particle(ax, ay, tierColor, 'spark');
+                        sp.vel = new Vec2(Math.cos(ang) * spd, Math.sin(ang) * spd);
+                        this.spawn_pushParticleWithLimit?.(sp);
+                    }
+                    this.spawn_createFloatingText?.(ax, ay - 20, `✦ +${tier}连射`, tierColor);
+                }
+
+                // 若弹珠已滚入底部卡槽，实时同步该槽位的最新属性显示
+                if (Array.isArray(this._gatheringCatcherSlots)) {
+                    for (const slotState of this._gatheringCatcherSlots) {
+                        if (slotState && slotState.session === chargeSession) {
+                            this._refreshCatcherSlotRecipe(slotState);
+                        }
+                    }
+                }
+            }
+            this.phase_gathering_attemptComplete();
+        }, orbOptions);
+
+        orb._targetBall = ball || null;
+        orb._targetSession = chargeSession || null;
+        orb._absorbMode = 'ball';
+        orb._curveSign = random() < 0.5 ? -1 : 1;
+        if (!Array.isArray(this.energyOrbs)) this.energyOrbs = [];
+        this.energyOrbs.push(orb);
+        return orb;
+    },
+
+    /** 解析能量微粒当前追踪的弹珠本体（优先原弹珠，含滚动入槽及已落槽弹珠） */
+    _resolveOrbTargetBall(orb) {
+        if (!orb) return null;
+        if (orb._targetBall && (orb._targetBall.active || orb._targetBall._catchState)) {
+            return orb._targetBall;
+        }
+        if (orb._targetSession && Array.isArray(this.dropBalls)) {
+            const sameSessionBall = this.dropBalls.find(b => b && b.session === orb._targetSession && (b.active || b._catchState));
+            if (sameSessionBall) return sameSessionBall;
+        }
+        if (orb._targetSession && Array.isArray(this._gatheringCatcherSlots)) {
+            const docked = this._gatheringCatcherSlots.find(s => s && s.session === orb._targetSession && s.ball);
+            if (docked?.ball) return docked.ball;
+        }
+        if (Array.isArray(this.dropBalls) && this.dropBalls.length > 0) {
+            let best = null;
+            let bestDist = Infinity;
+            for (const b of this.dropBalls) {
+                if (!b || (!b.active && !b._catchState)) continue;
+                const d = Math.hypot(b.pos.x - orb.pos.x, b.pos.y - orb.pos.y);
+                if (d < bestDist) { bestDist = d; best = b; }
+            }
+            if (best) return best;
+        }
+        return null;
+    },
+
+    /** 绘制撞钉能量弯曲吸附汇入弹珠本体的璀璨流光弧线 */
+    _drawBallAbsorbOrbStream(ctx, orb, targetBall) {
+        if (!ctx || !orb || !orb.active) return;
+        const tx = targetBall?.pos?.x ?? orb.target?.x ?? orb.pos.x;
+        const ty = targetBall?.pos?.y ?? orb.target?.y ?? orb.pos.y;
+        const trail = Array.isArray(orb.trail) ? orb.trail : [];
+        const startPt = trail.length > 0 ? trail[0] : orb.pos;
+        const mx = (startPt.x + orb.pos.x) * 0.5;
+        const my = (startPt.y + orb.pos.y) * 0.5;
+        const dx = tx - orb.pos.x;
+        const dy = ty - orb.pos.y;
+        const dist = Math.hypot(dx, dy);
+
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.lineCap = 'round';
+
+        // 1. 发光拖尾弧
+        if (trail.length >= 2) {
+            ctx.strokeStyle = orb.color || '#fbbf24';
+            ctx.globalAlpha = 0.62;
+            ctx.lineWidth = Math.max(1.8, (orb.baseSize || 1.6) * 1.45);
+            ctx.beginPath();
+            ctx.moveTo(trail[0].x, trail[0].y);
+            for (let k = 1; k < trail.length; k++) {
+                ctx.lineTo(trail[k].x, trail[k].y);
+            }
+            ctx.lineTo(orb.pos.x, orb.pos.y);
+            ctx.stroke();
+        }
+
+        // 2. 吸附阶段：向弹珠弯曲拉出的纤细流光导引丝
+        if (orb.timer > (orb.hoverTime || 6) * 0.6 && dist > 6 && dist < 240) {
+            const perpX = (-dy / Math.max(1, dist)) * Math.min(26, dist * 0.24) * (orb._curveSign || 1);
+            const perpY = (dx / Math.max(1, dist)) * Math.min(26, dist * 0.24) * (orb._curveSign || 1);
+            const ctrlX = (orb.pos.x + tx) * 0.5 + perpX;
+            const ctrlY = (orb.pos.y + ty) * 0.5 + perpY;
+
+            ctx.strokeStyle = orb.color || '#fbbf24';
+            ctx.globalAlpha = Math.max(0.14, Math.min(0.45, 1 - dist / 260));
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            ctx.moveTo(orb.pos.x, orb.pos.y);
+            ctx.quadraticCurveTo(ctrlX, ctrlY, tx, ty);
+            ctx.stroke();
+        }
+
+        // 3. 能量晶核亮芯
+        ctx.globalAlpha = 0.96;
+        ctx.fillStyle = orb.color || '#fbbf24';
+        ctx.beginPath();
+        ctx.arc(orb.pos.x, orb.pos.y, (orb.baseSize || 1.6) * 1.55, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(orb.pos.x, orb.pos.y, Math.max(0.9, (orb.baseSize || 1.6) * 0.72), 0, Math.PI * 2);
+        ctx.fill();
+
+        // 避免未用告警
+        void mx; void my;
+        ctx.restore();
+    },
+
+    /** 刷新底部接球槽位展示的实时编译属性快照 */
+    _refreshCatcherSlotRecipe(slotState) {
+        if (!slotState) return;
+        const session = slotState.session;
+        const marbleDef = slotState.marbleDef || slotState.ball?.def;
+        if (!marbleDef || !session) return;
+        const extraMulticast = Math.max(0, Math.floor(Number(session.multicast) || 0));
+        if (typeof this.calc_compileCollectionToRecipe === 'function') {
+            const preview = this.calc_compileCollectionToRecipe(marbleDef, session.collected || [], extraMulticast);
+            preview.multicast = extraMulticast;
+            slotState.recipe = preview;
+        }
+    },
+
+    /** [Ver 14.0 Item 8] 启动弹珠落入底部黄铜接球漏斗并物理滚入 1/2/3 号槽位的动画状态 */
+    _beginBallCatchRoll(ball, catcher) {
+        if (!ball || !catcher || ball._catchState) return;
+        if (!Array.isArray(this._gatheringCatcherSlots) || this._gatheringCatcherSlots.length < 3) {
+            this._gatheringCatcherSlots = [null, null, null];
+        }
+        const session = ball.session || this.currentSession;
+        const rawIdx = session && Number.isInteger(session.marbleIndex) ? session.marbleIndex : 0;
+        let slotIndex = Math.max(0, Math.min(2, rawIdx % 3));
+        // 若目标槽已被其他 session 占用，则顺延寻找空闲槽
+        if (this._gatheringCatcherSlots[slotIndex] && this._gatheringCatcherSlots[slotIndex].session !== session) {
+            const freeIdx = this._gatheringCatcherSlots.findIndex(s => !s);
+            if (freeIdx >= 0) slotIndex = freeIdx;
+        }
+        const targetSlot = catcher.slots[slotIndex] || catcher.slots[0];
+        const entryX = Math.max(catcher.railLeft + 14, Math.min(catcher.railRight - 14, ball.pos.x));
+        ball._catchState = {
+            phase: 'funnel',
+            slotIndex,
+            startX: ball.pos.x,
+            startY: ball.pos.y,
+            entryX,
+            railY: catcher.railY,
+            slotX: targetSlot.x,
+            slotY: targetSlot.y,
+            elapsedMs: 0,
+            funnelDurationMs: 110,
+            rollDurationMs: 310,
+            prevX: ball.pos.x,
+            clinkedRail: false,
+        };
+        ball.stopSound?.();
+    },
+
+    /** 步进底部接球滚动状态机：漏斗落轨 (~110ms) → 沿黄铜导轨物理滚入卡槽 (~310ms) → 精准落槽并弹出属性标签 */
+    _stepBallCatchRoll(ball, timeScale = 1) {
+        const st = ball?._catchState;
+        if (!st) return null;
+        const dtMs = Math.max(4, (Number(timeScale) || 1) * (1000 / 60));
+        st.elapsedMs += dtMs;
+        const prevX = ball.pos.x;
+
+        if (ball._absorbFlash > 0) {
+            ball._absorbFlash = Math.max(0, ball._absorbFlash - 0.065 * timeScale);
+        }
+        if (Array.isArray(ball._chargeBurstRings) && ball._chargeBurstRings.length > 0) {
+            for (let ri = ball._chargeBurstRings.length - 1; ri >= 0; ri--) {
+                const ring = ball._chargeBurstRings[ri];
+                ring.r += (ring.maxR - ring.r) * Math.min(1, 0.16 * timeScale);
+                ring.life -= 0.042 * timeScale;
+                if (ring.life <= 0) ball._chargeBurstRings.splice(ri, 1);
+            }
+        }
+
+        if (st.elapsedMs < st.funnelDurationMs) {
+            const u = Math.max(0, Math.min(1, st.elapsedMs / st.funnelDurationMs));
+            const easeY = 1 - Math.pow(1 - u, 2);
+            ball.pos.x = st.startX + (st.entryX - st.startX) * u;
+            ball.pos.y = st.startY + (st.railY - st.startY) * easeY;
+            ball.vel.x = (ball.pos.x - prevX);
+            ball.vel.y = 2.5 * (1 - u);
+            ball.rollAngle = (ball.rollAngle || 0) + (ball.vel.x / Math.max(4, ball.radius || 6)) * 0.95;
+            return null;
+        }
+
+        if (!st.clinkedRail) {
+            st.clinkedRail = true;
+            st.phase = 'rolling';
+            audio.playTone?.(560, 'triangle', 0.04, 0.14);
+        }
+
+        const rollElapsed = st.elapsedMs - st.funnelDurationMs;
+        if (rollElapsed < st.rollDurationMs) {
+            const u = Math.max(0, Math.min(1, rollElapsed / st.rollDurationMs));
+            // 平滑快滚加减速曲线（三次缓入缓出 + 轻微落槽震动）
+            const ease = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
+            ball.pos.x = st.entryX + (st.slotX - st.entryX) * ease;
+            ball.pos.y = st.railY - Math.sin(u * Math.PI) * 1.4;
+            const dx = ball.pos.x - prevX;
+            ball.vel.x = dx;
+            ball.vel.y = 0;
+            ball.rollAngle = (ball.rollAngle || 0) + (dx / Math.max(4, ball.radius || 6)) * 1.15;
+            return null;
+        }
+
+        // 精准滚入卡槽并锁定
+        st.phase = 'docked';
+        ball.pos.x = st.slotX;
+        ball.pos.y = st.slotY;
+        ball.vel.x = 0;
+        ball.vel.y = 0;
+        ball.active = false;
+        ball.stopSound?.();
+
+        const session = ball.session || this.currentSession;
+        const marbleIndex = session && Number.isInteger(session.marbleIndex) ? session.marbleIndex : st.slotIndex;
+        const marbleDef = (this.marbleQueue && this.marbleQueue[marbleIndex]) || ball.def;
+        if (!Array.isArray(this._gatheringCatcherSlots) || this._gatheringCatcherSlots.length < 3) {
+            this._gatheringCatcherSlots = [null, null, null];
+        }
+        const slotState = {
+            slotIndex: st.slotIndex,
+            marbleIndex,
+            ball,
+            session,
+            marbleDef,
+            recipe: null,
+            revealProgress: 0.04,
+            lockFlash: 1.0,
+        };
+        this._refreshCatcherSlotRecipe(slotState);
+        this._gatheringCatcherSlots[st.slotIndex] = slotState;
+
+        // 清脆黄铜落槽音（随 1/2/3 号槽微升音高）
+        audio.playCollect?.();
+        audio.playTone?.(720 + st.slotIndex * 115, 'triangle', 0.09, 0.2);
+
+        const activeCardIdx = marbleIndex + 1;
+        const activeCard = document.querySelector?.(`#gathering-hud-mount .recipe-card:nth-child(${activeCardIdx})`);
+        if (activeCard) {
+            activeCard.classList.remove('locked-anim');
+            void activeCard.offsetWidth;
+            activeCard.classList.add('locked-anim');
+        }
+        return 'docked';
+    },
+
 /**
      * @method attemptCompleteGatheringTurn
      * @description 尝试完成收集回合。修复了最后一个能量球导致无法结算的BUG。
@@ -4117,6 +4522,14 @@ phase_gathering_getRandomPegType() {
 
             marbleDef.multicast = extraMulticast;
             marbleDef.finalHits = session.totalHits;
+
+            if (Array.isArray(this._gatheringCatcherSlots)) {
+                const slotEntry = this._gatheringCatcherSlots.find(s => s && (s.session === session || s.marbleIndex === marbleIndex));
+                if (slotEntry) {
+                    slotEntry.recipe = recipe;
+                    slotEntry.lockFlash = Math.max(slotEntry.lockFlash || 0, 0.65);
+                }
+            }
         });
 
         this.activeMarbleIndex = this.marbleQueue.length;
@@ -4127,6 +4540,25 @@ phase_gathering_getRandomPegType() {
         this.gatheringSessions = [];
 
         if (this.ammoQueue.length === 0) return;
+        // [Ver 14.0 Item 8] 若所有弹珠已滚入底部 1/2/3 号黄铜槽并展示属性，先播放 ~420ms 钉板退场无缝切换试车台
+        const hasVisualCatcherSlots = !!(
+            this.ctx
+            && !this.workshopState?.regrind
+            && !this._isTutorialRun
+            && !this._workshopRegrindFastForward
+            && Array.isArray(this._gatheringCatcherSlots)
+            && this._gatheringCatcherSlots.some(Boolean)
+        );
+        if (hasVisualCatcherSlots) {
+            this._gatheringExitTransition = {
+                active: true,
+                holdMs: 340,
+                exitMs: 420,
+                elapsedMs: 0,
+                settledCalled: false,
+            };
+            return;
+        }
         // Settlement is a review step. Do not schedule an automatic phase
         // change: the player must confirm "装填并出战" after reading the actual
         // recipes produced by every marble.
@@ -4153,6 +4585,49 @@ phase_gathering_getRandomPegType() {
         this.ctx.globalCompositeOperation = 'source-over';
         this.ctx.shadowBlur = 0;
         this.ctx.shadowColor = 'transparent';
+
+        // [Ver 14.0 Item 8] 步进底部 1/2/3 号槽位属性弹出与锁槽脉冲 + 钉板退场衔接过渡 (~420ms)
+        const effTs = (Number(timeScale) || 1);
+        const dtMs = Math.max(4, effTs * (1000 / 60));
+        if (Array.isArray(this._gatheringCatcherSlots)) {
+            for (const slotState of this._gatheringCatcherSlots) {
+                if (!slotState) continue;
+                if (slotState.revealProgress < 1) {
+                    slotState.revealProgress = Math.min(1, (slotState.revealProgress || 0) + dtMs / 240);
+                }
+                if (slotState.lockFlash > 0) {
+                    slotState.lockFlash = Math.max(0, slotState.lockFlash - dtMs / 360);
+                }
+                const db = slotState.ball;
+                if (db) {
+                    if (db._absorbFlash > 0) db._absorbFlash = Math.max(0, db._absorbFlash - 0.065 * effTs);
+                    if (Array.isArray(db._chargeBurstRings) && db._chargeBurstRings.length > 0) {
+                        for (let ri = db._chargeBurstRings.length - 1; ri >= 0; ri--) {
+                            const ring = db._chargeBurstRings[ri];
+                            ring.r += (ring.maxR - ring.r) * Math.min(1, 0.16 * effTs);
+                            ring.life -= 0.042 * effTs;
+                            if (ring.life <= 0) db._chargeBurstRings.splice(ri, 1);
+                        }
+                    }
+                }
+            }
+        }
+        let boardExitProgress = 0;
+        const exitTrans = this._gatheringExitTransition;
+        if (exitTrans?.active) {
+            exitTrans.elapsedMs += dtMs;
+            if (exitTrans.elapsedMs > exitTrans.holdMs) {
+                boardExitProgress = Math.min(1, (exitTrans.elapsedMs - exitTrans.holdMs) / Math.max(1, exitTrans.exitMs));
+            }
+            if (exitTrans.elapsedMs >= exitTrans.holdMs + exitTrans.exitMs && !exitTrans.settledCalled) {
+                exitTrans.settledCalled = true;
+                exitTrans.active = false;
+                this._showcaseFromPegboardExit = true;
+                if (typeof this.workshop_markSettled === 'function') {
+                    this.workshop_markSettled();
+                }
+            }
+        }
 
         // [修复] 移除 DOM 依赖的检查。如果遗物界面打开，phase 应该已经被切换到 'relic'
         // 并且主循环 (sys_loop) 会根据 phase 决定是否调用此函数。
@@ -4181,6 +4656,14 @@ phase_gathering_getRandomPegType() {
 
         this.ctx.fillStyle = grad;
         this.ctx.fillRect(0, 0, this.width, this.height);
+
+        // 钉板本体退场向上收折动画层（与底部 3 槽黄铜轨分离，保证平滑衔接试车台）
+        if (boardExitProgress > 0) {
+            const easeFold = boardExitProgress * boardExitProgress * (3 - 2 * boardExitProgress);
+            this.ctx.globalAlpha = Math.max(0, 1 - easeFold * 1.15);
+            this.ctx.translate(0, -easeFold * this.height * 0.52);
+            this.ctx.scale(1, Math.max(0.25, 1 - easeFold * 0.36));
+        }
 
         // [DEBUG] 确认渲染流程执行到此处
 
@@ -4305,8 +4788,16 @@ phase_gathering_getRandomPegType() {
             }
         }
 
-        // [修复] 结束收集阶段渲染，恢复 Canvas 状态
+        // [修复] 结束收集阶段钉板渲染，恢复 Canvas 状态
         this.ctx.restore();
+
+        // [Ver 14.0 Item 8] 绘制底部厚实黄铜锻铁接球漏斗、3 槽装填导轨与已入槽弹珠/属性标签
+        const catcherLayout = typeof this.render_getGatheringCatcherLayout === 'function'
+            ? this.render_getGatheringCatcherLayout()
+            : null;
+        if (catcherLayout && typeof this.render_drawGatheringCatcherRail === 'function') {
+            this.render_drawGatheringCatcherRail(this.ctx, { exitProgress: boardExitProgress });
+        }
 
         // --- 更新和绘制光柱 ---
         for (let i = this.collectionBeams.length - 1; i >= 0; i--) {
@@ -4318,12 +4809,36 @@ phase_gathering_getRandomPegType() {
                 this.collectionBeams.splice(i, 1);
             }
         }
-        // 更新和绘制下落的弹珠
+        // 更新和绘制下落的弹珠（含底部接球漏斗与 3 槽黄铜导轨平滑滚入阶段）
         for (let i = this.dropBalls.length - 1; i >= 0; i--) {
             const ball = this.dropBalls[i];
+            if (ball._catchState) {
+                const catchResult = this._stepBallCatchRoll(ball, regrind ? 1 : this.timeScale);
+                ball.draw(this.ctx, tilt);
+                if (catchResult === 'docked') {
+                    const session = ball.session || this.currentSession;
+                    this.dropBalls.splice(i, 1);
+                    if (session) session.activeBalls--;
+                    this.phase_gathering_attemptComplete();
+                }
+                continue;
+            }
+
             // **重要参数** result: 'finished' (落出屏幕), {type: 'collected', ...}, {type: 'slot', ...}, {action: 'split', ...}
             const result = ball.update(this.pegs, this.specialSlots, regrind?.width ?? this.width,
                 regrind?.height ?? this.height, regrind ? 1 : this.timeScale, tilt);
+
+            // 落出钉盘底边时不再瞬间消失：平滑转入底部黄铜接球漏斗并物理滚入 1/2/3 号槽位
+            if (!result
+                && catcherLayout
+                && !regrind
+                && !this._workshopRegrindFastForward
+                && !ball._workshopCapture
+                && ball.active
+                && ball.pos.y >= catcherLayout.catchTriggerY
+                && ball.vel.y > -0.5) {
+                this._beginBallCatchRoll(ball, catcherLayout);
+            }
                 
             //  绘制时也可以传入 tilt 做球体高光偏移 (可选)
             ball.draw(this.ctx, tilt);
@@ -4412,13 +4927,13 @@ phase_gathering_getRandomPegType() {
                     if (marbleDef) {
                         marbleDef.collected.push(result.material);
                     }
-                    this.spawn_createHitFeedback(ball.pos.x, ball.pos.y, ball.vel, result.material, { session }); // 这里也许要传入属性类型作为颜色依据
+                    this.phase_spawnBallChargeOrb(ball, ball.pos.x, ball.pos.y, ball.vel, result.material, { session });
                     audio.playCollect();
                     this.ui_renderRecipeHUD();
                     
                 } else if (result.type === 'reward_zone') {
                     this.workshop_captureReward?.(ball, result.material);
-                    this.spawn_createHitFeedback(ball.pos.x, ball.pos.y, ball.vel, result.material, { session });
+                    this.phase_spawnBallChargeOrb(ball, ball.pos.x, ball.pos.y, ball.vel, result.material, { session });
                     audio.playCollect();
                     this.ui_renderRecipeHUD();
                     
@@ -4434,6 +4949,7 @@ phase_gathering_getRandomPegType() {
                         if (session && !session.multicastAdded.includes(i)) {
                             session.multicast++;
                             session.multicastAdded.push(i);
+                            ball.triggerChargeBreakthrough?.(session.multicast, '#fbbf24');
                             this.combat_updateMulticastDisplay(1);
                             showToast("+连射!");
                         }
@@ -4514,11 +5030,45 @@ phase_gathering_getRandomPegType() {
             }
         } 
         
-        // --- 更新和绘制能量球 ---
+        // --- 更新和绘制能量球（[Ver 14.0 Item 7] 弯曲追踪并汇入当前下落弹珠本体） ---
         for (let i = this.energyOrbs.length - 1; i >= 0; i--) {
             const orb = this.energyOrbs[i];
+            let liveBall = null;
+            if (orb._absorbMode === 'ball') {
+                liveBall = this._resolveOrbTargetBall(orb);
+                if (liveBall?.pos) {
+                    orb.target.x = liveBall.pos.x;
+                    orb.target.y = liveBall.pos.y;
+                    if (orb.timer > (orb.hoverTime || 6)) {
+                        const dx = liveBall.pos.x - orb.pos.x;
+                        const dy = liveBall.pos.y - orb.pos.y;
+                        const dist = Math.hypot(dx, dy);
+                        if (dist > 1) {
+                            // 优雅弧线向心牵引 + 超时直吸，保证每颗散溢微粒稳准汇入弹珠
+                            const swirlStrength = Math.max(0, Math.min(0.45, (dist - 18) / 140)) * (orb._curveSign || 1);
+                            orb.vel.x += (-dy / dist) * swirlStrength * timeScale;
+                            orb.vel.y += (dx / dist) * swirlStrength * timeScale;
+                            if (orb.timer > 32) {
+                                const pull = Math.min(0.55, 0.22 + (orb.timer - 32) * 0.025);
+                                orb.pos.x += dx * pull;
+                                orb.pos.y += dy * pull;
+                            }
+                        }
+                    }
+                } else if (orb.timer > 24) {
+                    // 无存活弹珠兜底：快速完成回调避免阻塞回合结算
+                    orb.active = false;
+                    if (typeof orb.onArrive === 'function') orb.onArrive();
+                }
+            }
             orb.update(timeScale);
-            orb.draw(this.ctx);
+            if (orb.active) {
+                if (orb._absorbMode === 'ball') {
+                    this._drawBallAbsorbOrbStream(this.ctx, orb, liveBall);
+                } else {
+                    orb.draw(this.ctx);
+                }
+            }
             if (!orb.active) {
                 if (orb._pixi) { energyOrb_pixiDestroy(orb._pixi); orb._pixi = null; }
                 this.energyOrbs.splice(i, 1);
