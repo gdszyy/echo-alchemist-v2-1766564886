@@ -852,13 +852,13 @@ function ensureTruthTranscendentCodexStyles() {
                 max-height: 210px !important;
                 border-top: 1px solid #263146;
             }
-            #truth-content[data-detail-view="demo"] > .truth-demo-stage {
+            #truth-content.is-demo-focus > .truth-demo-stage {
                 flex: 1 1 0 !important;
                 min-height: 300px !important;
                 max-height: none !important;
             }
         }
-        #truth-content[data-detail-view="demo"] > .truth-demo-stage {
+        #truth-content.is-demo-focus > .truth-demo-stage {
             flex: 1 1 0 !important;
             min-height: 300px !important;
             max-height: none !important;
