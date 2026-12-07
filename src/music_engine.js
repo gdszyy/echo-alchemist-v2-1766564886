@@ -100,9 +100,12 @@ class MusicEngine {
         this.ctx = soundManager.ctx;
         this.out = soundManager.bgmGain;
 
-        // ── 音乐子主控 ──
+        // ── 音乐子主控与合成乐床独立淡入淡出总线（供方案 C AI 分轨无缝交叉淡入淡出）──
         this.musicGain = this.ctx.createGain();
         this.musicGain.gain.value = 0.46;
+        this.bedGain = this.ctx.createGain();
+        this.bedGain.gain.value = 1.0;
+        this.bedGain.connect(this.musicGain);
 
         // ── 乐器总线 ──
         this._bassGain = 0.58;
@@ -116,16 +119,16 @@ class MusicEngine {
         // ── 轻度呼吸动态总线（pumpBus）—— 仅在战斗战鼓敲下时产生克制的声场呼吸，而非夜店泵感 ──
         this.pumpBus = this.ctx.createGain(); this.pumpBus.gain.value = 1.0;
         this._pumpDepth = 0.72; // 温润克制（旧版 0.36 为夜店深泵）
-        this.pumpBus.connect(this.musicGain);
+        this.pumpBus.connect(this.bedGain);
 
         // ── 干净低音 Sub 总线（弓弦大提琴基频）──
         this.subBus = this.ctx.createGain(); this.subBus.gain.value = 0.56;
         this.subBus.connect(this.pumpBus);
 
-        this.drumBus.connect(this.musicGain);
-        this.hatBus.connect(this.musicGain);
+        this.drumBus.connect(this.bedGain);
+        this.hatBus.connect(this.bedGain);
 
-        // ── 过渡特效总线（riser / downlifter / impact / 迫近警报）──
+        // ── 过渡特效总线（riser / downlifter / impact / 迫近警报，独立直连 musicGain，AI 分轨激活时仍可叠加转场）──
         this.fxBus = this.ctx.createGain(); this.fxBus.gain.value = 0.85;
         this.fxBus.connect(this.musicGain);
 
@@ -160,7 +163,7 @@ class MusicEngine {
         dA.connect(dB);
         dB.connect(dfb); dfb.connect(dA);
         dA.connect(panL); dB.connect(panR);
-        panL.connect(this.musicGain); panR.connect(this.musicGain);
+        panL.connect(this.bedGain); panR.connect(this.bedGain);
 
         this.leadHPF = this.ctx.createBiquadFilter();
         this.leadHPF.type = 'highpass'; this.leadHPF.frequency.value = 140; this.leadHPF.Q.value = 0.7;
@@ -173,10 +176,10 @@ class MusicEngine {
         this.reverb = soundManager._createReverbNode(1.6, 2.3);
         const wet = this.ctx.createGain(); wet.gain.value = 0.34;
         this._wet = wet;
-        this.reverb.connect(this.musicGain);
+        this.reverb.connect(this.bedGain);
 
-        this.chamberBus.connect(this.musicGain); // 干声清晰
-        this.chamberBus.connect(wet);            // 湿声入穹顶
+        this.chamberBus.connect(this.bedGain); // 干声清晰
+        this.chamberBus.connect(wet);          // 湿声入穹顶
         this.leadHPF.connect(this.pumpBus);
         this.leadHPF.connect(wet);
         this.droneBus.connect(this.pumpBus);
@@ -1380,6 +1383,26 @@ class MusicEngine {
     setVolume(v) {
         const vol = Math.max(0, Math.min(1, v));
         this.musicGain.gain.setTargetAtTime(vol, this.ctx.currentTime, 0.1);
+    }
+
+    /**
+     * [Ver 13.7] 方案 C 混合音乐平滑控制合成乐床增益（不影响 fxBus 过渡特效）
+     */
+    setBedGain(target = 1.0, fadeSec = 0.5) {
+        if (!this.bedGain) return;
+        const now = this.ctx.currentTime;
+        const safeTarget = Math.max(0.0001, Math.min(1.0, Number(target) || 0.0001));
+        const safeFade = Math.max(0.04, Number(fadeSec) || 0.5);
+        try {
+            if (typeof this.bedGain.gain.cancelScheduledValues === 'function') {
+                this.bedGain.gain.cancelScheduledValues(now);
+            }
+            const cur = Math.max(0.0001, this.bedGain.gain.value || safeTarget);
+            this.bedGain.gain.setValueAtTime(cur, now);
+            this.bedGain.gain.linearRampToValueAtTime(safeTarget, now + safeFade);
+        } catch {
+            this.bedGain.gain.setTargetAtTime(safeTarget, now, safeFade * 0.35);
+        }
     }
 
     getVolume() { return this.musicGain.gain.value; }

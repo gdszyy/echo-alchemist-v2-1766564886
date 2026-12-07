@@ -1,0 +1,228 @@
+{
+  "schemaVersion": 1,
+  "packName": "dark-alchemy-scheme-c",
+  "version": "13.7.0",
+  "generatedAt": "2026-12-07T00:00:00Z",
+  "musicalSpec": {
+    "key": "D Harmonic Minor / D Phrygian Dominant",
+    "rootNote": "D2",
+    "rootHz": 73.42,
+    "loudnessTargetLufs": {
+      "bgm": -14,
+      "sfx": -10
+    },
+    "bpms": {
+      "sanctuary": 96,
+      "combat": 118,
+      "boss_calm": 132,
+      "boss_rage": 144
+    }
+  },
+  "stems": {
+    "sanctuary": {
+      "url": null,
+      "bpm": 96,
+      "loopStart": 0,
+      "loopEnd": null,
+      "gain": 0.72,
+      "expectedFile": "assets/audio/stems/bgm_sanctuary_dmin_96bpm.ogg",
+      "fallback": "synth:sanctuary",
+      "label": "圣所/工坊/炼金分馏仪（管风琴+羽管键琴+玻璃琴，0 底鼓）"
+    },
+    "combat": {
+      "url": null,
+      "bpm": 118,
+      "loopStart": 0,
+      "loopEnd": null,
+      "gain": 0.78,
+      "expectedFile": "assets/audio/stems/bgm_combat_dmin_118bpm.ogg",
+      "fallback": "synth:combat",
+      "label": "常规战斗/试炼场（弓弦大提琴+仪式战鼓+羽管键琴）"
+    },
+    "boss_calm": {
+      "url": null,
+      "bpm": 132,
+      "loopStart": 0,
+      "loopEnd": null,
+      "gain": 0.82,
+      "expectedFile": "assets/audio/stems/bgm_boss_calm_dmin_132bpm.ogg",
+      "fallback": "synth:boss",
+      "label": "Boss 一阶段决战（暗黑管弦+修道院圣咏+大教堂丧钟）"
+    },
+    "boss_rage": {
+      "url": null,
+      "bpm": 144,
+      "loopStart": 0,
+      "loopEnd": null,
+      "gain": 0.86,
+      "expectedFile": "assets/audio/stems/bgm_boss_rage_dmin_144bpm.ogg",
+      "fallback": "synth:boss_rage",
+      "label": "Boss 狂暴阶段（疾速哥特快板+铁砧战鼓+强圣咏）"
+    }
+  },
+  "bossThemes": {},
+  "sfx": {
+    "gacha_shaker_clink": {
+      "urls": [],
+      "bus": "peg",
+      "gain": 0.24,
+      "rateRange": [0.94, 1.08],
+      "mixMode": "layer",
+      "expectedPattern": "assets/audio/sfx/gacha_shaker_clink_*.ogg",
+      "label": "混汞摇球釜玻璃珠与黄铜碰撞"
+    },
+    "gacha_gate_open": {
+      "urls": [],
+      "bus": "peg",
+      "gain": 0.34,
+      "rateRange": [0.96, 1.04],
+      "mixMode": "replace",
+      "expectedPattern": "assets/audio/sfx/gacha_gate_open_*.ogg",
+      "label": "分馏仪黄铜总闸开启"
+    },
+    "gacha_wheel_open": {
+      "urls": [],
+      "bus": "peg",
+      "gain": 0.28,
+      "rateRange": [0.96, 1.06],
+      "mixMode": "layer",
+      "expectedPattern": "assets/audio/sfx/gacha_wheel_open_*.ogg",
+      "label": "十二曜黄铜分馏轮绿金通行棘轮"
+    },
+    "gacha_wheel_locked": {
+      "urls": [],
+      "bus": "peg",
+      "gain": 0.34,
+      "rateRange": [0.94, 1.04],
+      "mixMode": "replace",
+      "expectedPattern": "assets/audio/sfx/gacha_wheel_locked_*.ogg",
+      "label": "暗铁死格重锁落栓"
+    },
+    "gacha_rare_slowmo": {
+      "urls": [],
+      "bus": "hall",
+      "gain": 0.42,
+      "rateRange": [0.98, 1.02],
+      "mixMode": "layer",
+      "expectedPattern": "assets/audio/sfx/gacha_rare_slowmo_*.ogg",
+      "label": "高稀有度金光时间膨胀与大教堂圣钟"
+    },
+    "gacha_golden_reveal": {
+      "urls": [],
+      "bus": "hall",
+      "gain": 0.46,
+      "rateRange": [0.99, 1.01],
+      "mixMode": "layer",
+      "expectedPattern": "assets/audio/sfx/gacha_golden_reveal_*.ogg",
+      "label": "高稀有/奇迹珠凯旋出货钟鸣"
+    },
+    "forge_peg_hit": {
+      "urls": [],
+      "bus": "peg",
+      "gain": 0.24,
+      "rateRange": [0.92, 1.12],
+      "mixMode": "layer",
+      "expectedPattern": "assets/audio/sfx/forge_peg_hit_*.ogg",
+      "label": "炼金倍率熔炉秘银钉盘撞击"
+    },
+    "forge_orb_showcase": {
+      "urls": [],
+      "bus": "hall",
+      "gain": 0.36,
+      "rateRange": [0.96, 1.06],
+      "mixMode": "layer",
+      "expectedPattern": "assets/audio/sfx/forge_orb_showcase_*.ogg",
+      "label": "3D 元素珠慢动作特写悬停折射"
+    },
+    "forge_evolve_burst": {
+      "urls": [],
+      "bus": "hall",
+      "gain": 0.48,
+      "rateRange": [0.98, 1.02],
+      "mixMode": "layer",
+      "expectedPattern": "assets/audio/sfx/forge_evolve_burst_*.ogg",
+      "label": "齐心融核进化淬火光爆"
+    },
+    "refine_quench_ok": {
+      "urls": [],
+      "bus": "hall",
+      "gain": 0.46,
+      "rateRange": [0.98, 1.03],
+      "mixMode": "replace",
+      "expectedPattern": "assets/audio/sfx/refine_quench_ok_*.ogg",
+      "label": "超凡淬火成功（赤铁入油蒸汽+古铜圣钟）"
+    },
+    "refine_crack": {
+      "urls": [],
+      "bus": "peg",
+      "gain": 0.40,
+      "rateRange": [0.95, 1.06],
+      "mixMode": "replace",
+      "expectedPattern": "assets/audio/sfx/refine_crack_*.ogg",
+      "label": "超凡淬火微裂（黑曜石与玻璃脆裂）"
+    },
+    "combat_shoot": {
+      "urls": [],
+      "bus": "master",
+      "gain": 0.30,
+      "rateRange": [0.94, 1.08],
+      "mixMode": "layer",
+      "expectedPattern": "assets/audio/sfx/combat_shoot_*.ogg",
+      "label": "黄铜炼金机匣弹珠击发"
+    },
+    "combat_hit_pyro": {
+      "urls": [],
+      "bus": "hall",
+      "gain": 0.34,
+      "rateRange": [0.92, 1.06],
+      "mixMode": "layer",
+      "expectedPattern": "assets/audio/sfx/combat_hit_pyro_*.ogg",
+      "label": "烈焰炼金油点燃轰鸣"
+    },
+    "combat_hit_cryo": {
+      "urls": [],
+      "bus": "hall",
+      "gain": 0.34,
+      "rateRange": [0.96, 1.10],
+      "mixMode": "layer",
+      "expectedPattern": "assets/audio/sfx/combat_hit_cryo_*.ogg",
+      "label": "寒冰水晶结霜脆裂"
+    },
+    "combat_hit_lightning": {
+      "urls": [],
+      "bus": "hall",
+      "gain": 0.36,
+      "rateRange": [0.94, 1.10],
+      "mixMode": "layer",
+      "expectedPattern": "assets/audio/sfx/combat_hit_lightning_*.ogg",
+      "label": "特斯拉炼金线圈电弧击穿"
+    },
+    "combat_hit_venom": {
+      "urls": [],
+      "bus": "master",
+      "gain": 0.32,
+      "rateRange": [0.92, 1.06],
+      "mixMode": "layer",
+      "expectedPattern": "assets/audio/sfx/combat_hit_venom_*.ogg",
+      "label": "剧毒酸液烧杯沸腾腐蚀"
+    },
+    "combat_explosion": {
+      "urls": [],
+      "bus": "hall",
+      "gain": 0.44,
+      "rateRange": [0.90, 1.06],
+      "mixMode": "layer",
+      "expectedPattern": "assets/audio/sfx/combat_explosion_*.ogg",
+      "label": "炼金爆破药瓶深沉轰鸣"
+    },
+    "ui_brass_click": {
+      "urls": [],
+      "bus": "peg",
+      "gain": 0.24,
+      "rateRange": [0.96, 1.06],
+      "mixMode": "replace",
+      "expectedPattern": "assets/audio/sfx/ui_brass_click_*.ogg",
+      "label": "黄铜旋钮与黑曜石板触觉点击"
+    }
+  }
+}

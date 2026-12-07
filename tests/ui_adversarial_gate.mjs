@@ -811,6 +811,34 @@ function check(gate, name, condition, detail = '') {
             && rlJsV13.includes('rcx-detail-drawer'),
         'Ver 13.6 视觉图鉴、ICON+数量卡片改造或 📖 跨浮层图鉴直达存在缺口'
     );
+    // ── Ver 13.7 新增对抗门禁（方案 C 暗黑炼金混合音频引擎 + 分轨/拟音无损回退 + 提示词与导入工具） ──
+    const stemBgmJs = readText('src/audio/stem_bgm_player.js');
+    const audioManifestJs = readText('src/audio/audio_pack_manifest.js');
+    const audioJsV137 = readText('src/audio.js');
+    const audioManifestJson = readText('assets/audio/manifest.json');
+    const schemeCGuide = readText('docs/architecture/music_processing/dark_alchemy_scheme_c_guide.md');
+    const syncAudioScript = readText('scripts/sync_audio_manifest.mjs');
+    const genAudioScript = readText('scripts/generate_scheme_c_audio.mjs');
+    const indexHtmlV137 = readText('index.html');
+    check(
+        'G8',
+        'Ver 13.7 方案 C 暗黑炼金混合音频引擎（StemBgmPlayer + 18 组 Foley 无损回退 + 提示词/导入脚本 + 暂停页模式切换）',
+        stemBgmJs.includes('export class StemBgmPlayer')
+            && stemBgmJs.includes('export class HybridMusicController')
+            && audioManifestJs.includes('export const DARK_ALCHEMY_STEM_SLOTS')
+            && audioManifestJs.includes('export const DARK_ALCHEMY_SFX_SLOTS')
+            && audioJsV137.includes('_playFoleySlot(')
+            && audioJsV137.includes('getAudioPackStatus(')
+            && coreJsV13.includes('new HybridMusicController(')
+            && musicJsV135.includes('setBedGain(')
+            && audioManifestJson.includes('"packName": "dark-alchemy-scheme-c"')
+            && schemeCGuide.includes('lyria-3.5')
+            && syncAudioScript.includes('export function buildManifestFromDisk')
+            && genAudioScript.includes('SCHEME_C_BGM_PROMPTS')
+            && indexHtmlV137.includes('id="pause-audio-mode-row"')
+            && indexHtmlV137.includes('game.sys_toggleAudioMode'),
+        'Ver 13.7 方案 C 混合音频引擎、Foley 层、提示词脚本或暂停设置项存在缺口'
+    );
     check(
         'G8',
         'Ver 13.0 技能渐进解锁（0技→首满过载削弱→Lv3）+ 炼金默认常驻 + 伤害统计汉化与 3×3 符文图鉴',

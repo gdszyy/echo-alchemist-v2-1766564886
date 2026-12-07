@@ -34,21 +34,10 @@ import { eventBus } from './event_bus.js';
 // 导入 SoundManager 类和音频代理
 import { SoundManager, audio, _setAudioInstance } from './audio.js';
 
-// 导入暗黑炼金哥特室内乐实时音乐引擎（纯合成，复用 SoundManager 的 ctx）
+// 导入暗黑炼金哥特室内乐实时音乐引擎 + [Ver 13.7] 方案 C 分轨混合总控
 import { MusicEngine } from './music_engine.js';
-
-// clip_pack 属于可选运行时增强。缺失时必须保留 legacy 音乐并允许核心游戏启动。
-import { localAudioEnabled } from './render/local_audio.js';
-async function loadClipPacks() {
-    if (!localAudioEnabled()) return false;
-    try {
-        const loader = await import('./music_clip_packs.js');
-        return typeof loader.loadClipPacks === 'function' ? await loader.loadClipPacks() : false;
-    } catch (error) {
-        console.warn('[Core] clip_pack loader unavailable; using legacy music:', error);
-        return false;
-    }
-}
+import { HybridMusicController, StemBgmPlayer } from './audio/stem_bgm_player.js';
+import { fetchAudioPackManifest } from './audio/audio_pack_manifest.js';
 
 // 导入拆分后的子系统
 import { game_system } from './game_system.js';
@@ -116,9 +105,32 @@ function _wireMusicAdaptivity(music) {
         _wasActive = active;
     });
 
-    eventBus.on('boss:spawned',      () => { _inBoss = true;  music.setSceneMode('boss'); music.impact(); music.riser(0.85); music.setIntensity(0.95); music.glideBpm(BPM_BOSS); });
-    eventBus.on('boss:phase_change', () => { music.riser(0.6); music.setIntensity(1.0); music.glideBpm(BPM_BOSS_RAGE); });
-    eventBus.on('boss:defeated',     () => { _inBoss = false; music.clearBossProfile(); music.downlifter(0.8); music.setSceneMode('combat'); music.setIntensity(0.58); music.glideBpm(BPM_BATTLE); _wasActive = true; });
+    eventBus.on('boss:spawned', (data) => {
+        _inBoss = true;
+        if (data?.bossId && typeof music.setBossProfile === 'function') {
+            music.setBossProfile(data.bossId);
+        }
+        music.setSceneMode('boss');
+        music.impact();
+        music.riser(0.85);
+        music.setIntensity(0.95);
+        music.glideBpm(BPM_BOSS);
+    });
+    eventBus.on('boss:phase_change', () => {
+        if (typeof music.setRage === 'function') music.setRage(true);
+        music.riser(0.6);
+        music.setIntensity(1.0);
+        music.glideBpm(BPM_BOSS_RAGE);
+    });
+    eventBus.on('boss:defeated', () => {
+        _inBoss = false;
+        music.clearBossProfile();
+        music.downlifter(0.8);
+        music.setSceneMode('combat');
+        music.setIntensity(0.58);
+        music.glideBpm(BPM_BATTLE);
+        _wasActive = true;
+    });
 }
 
 /**
@@ -129,7 +141,7 @@ function initAudio() {
     if (_audioInitialized) return;
     _audioInitialized = true;
     
-    const instance = new SoundManager();
+    const instance = new SoundManager({ autoLoadManifest: false });
     
     // 注入到 audio.js 的代理层（所有 import { audio } from './audio.js' 的模块自动生效）
     _setAudioInstance(instance);
@@ -140,22 +152,41 @@ function initAudio() {
     // 通过事件总线广播音频就绪
     eventBus.emit('audio:ready', { audio: instance });
 
-    // ── 暗黑炼金 Psytrance 实时音乐引擎（纯合成 BGM）──
-    // 复用同一个 AudioContext / masterGain（受 toggleMute 控制），零采样、零依赖。
-    // 如不想自动播放 BGM，删掉 _musicEngine.start() 一行即可。
+    // ── [Ver 13.7] 方案 C 暗黑炼金混合音频总控（AI 分轨 Stems + Ver 13.5 哥特室内乐合成无损回退）──
     try {
-        _musicEngine = new MusicEngine(instance);
+        const synthEngine = new MusicEngine(instance);
+        _musicEngine = new HybridMusicController(instance, synthEngine);
         _wireMusicAdaptivity(_musicEngine);
         _musicEngine.start();
-        if (typeof window !== 'undefined') window.__music = _musicEngine; // 调试句柄：__music.setIntensity(1) / __music.stop()
+        if (typeof window !== 'undefined') {
+            window.__music = _musicEngine; // 兼容全部调试指令：__music.setIntensity(1) / __music.setAudioMode('synth') / __music.getStatus()
+            window.__audioPack = {
+                getStatus: () => _musicEngine.getStatus(),
+                setMode: (mode) => _musicEngine.setAudioMode(mode),
+                toggleMode: () => _musicEngine.toggleAudioMode(),
+                reload: () => fetchAudioPackManifest(undefined, { force: true }).then((m) => {
+                    instance.applyProductionAudioPack(m);
+                    return _musicEngine.loadManifest(m);
+                }),
+            };
+        }
     } catch (e) {
-        console.warn('[Core] MusicEngine 启动失败：', e);
+        console.warn('[Core] HybridMusicController 启动失败：', e);
     }
 
-    // 启动时异步拉取 clip_pack（fire-and-forget 单例）；boss 出现前完成即可，未完成则该 boss 回退 legacy。
-    loadClipPacks();
+    // 一次性静默拉取方案 C 音频清单，共享给 SoundManager（18 类炼金 Foley）与 HybridMusicController（4 场景 BGM 分轨）
+    fetchAudioPackManifest().then((manifest) => {
+        instance.applyProductionAudioPack(manifest);
+        if (_musicEngine && typeof _musicEngine.loadManifest === 'function') {
+            _musicEngine.loadManifest(manifest);
+        }
+        eventBus.emit('audio:pack_loaded', {
+            manifest,
+            status: _musicEngine?.getStatus?.() || instance.getAudioPackStatus(),
+        });
+    }).catch(() => {});
 
-    console.log('[Core] SoundManager initialized on user interaction');
+    console.log('[Core] SoundManager + Scheme C Hybrid Audio initialized on user interaction');
     return instance;
 }
 
@@ -650,4 +681,4 @@ class Game {
 /** 获取当前音乐引擎实例（首次用户交互后才存在，否则为 null） */
 function getMusic() { return _musicEngine; }
 
-export { SoundManager, Game, audio, eventBus, initAudio, MusicEngine, getMusic };
+export { SoundManager, Game, audio, eventBus, initAudio, MusicEngine, HybridMusicController, StemBgmPlayer, getMusic };

@@ -14,7 +14,7 @@
  * 或在 DevTools → Application → Service Workers 里 Unregister。
  */
 
-const CACHE_VERSION = 'v20261207-v136';
+const CACHE_VERSION = 'v20261207-v137';
 const ASSET_CACHE = `echo-alchemist-assets-${CACHE_VERSION}`;
 const CORE_CACHE = `echo-alchemist-core-${CACHE_VERSION}`;
 
@@ -92,6 +92,12 @@ self.addEventListener('fetch', (event) => {
 
     // 跨域请求（Tailwind CDN、Google Fonts 等）直接放行，不拦截
     if (url.origin !== self.location.origin) return;
+
+    // 方案 C 音频清单需随时感知新放入的分轨/拟音，走 network-first
+    if (url.pathname.endsWith('/assets/audio/manifest.json')) {
+        event.respondWith(networkFirst(request));
+        return;
+    }
 
     if (isAssetRequest(url)) {
         event.respondWith(cacheFirst(request));

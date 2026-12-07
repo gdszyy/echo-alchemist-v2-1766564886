@@ -3097,6 +3097,30 @@ export const ui_system = {
         const bgmSlider = document.getElementById('pause-bgm-volume');
         if (sfxSlider) sfxSlider.value = Math.round((audio.sfxVolume ?? 1) * 100);
         if (bgmSlider) bgmSlider.value = Math.round((audio.bgmVolume ?? 1) * 100);
+
+        // [Ver 13.7] 同步方案 C 混合音源 / 纯合成模式状态
+        const audioModeRow = document.getElementById('pause-audio-mode-row');
+        const audioModeBadge = document.getElementById('pause-audio-mode-badge');
+        if (audioModeRow || audioModeBadge) {
+            const packStatus = typeof window !== 'undefined' && window.__audioPack?.getStatus
+                ? window.__audioPack.getStatus()
+                : null;
+            const mode = packStatus?.mode
+                || (typeof audio.getAudioPackMode === 'function' ? audio.getAudioPackMode() : null)
+                || (typeof localStorage !== 'undefined' ? localStorage.getItem('ea_audio_pack_mode') : null)
+                || 'hybrid';
+            const isHybrid = mode !== 'synth';
+            const stemsLoaded = packStatus?.stems?.loadedCount || 0;
+            const stemsTotal = packStatus?.stems?.totalSlots || 4;
+            const label = !isHybrid
+                ? '纯合成'
+                : (stemsLoaded > 0 ? `混合·分轨(${stemsLoaded}/${stemsTotal})` : '混合·合成护航');
+            if (audioModeBadge) {
+                audioModeBadge.textContent = label;
+                audioModeBadge.classList.toggle('active', isHybrid);
+            }
+            if (audioModeRow) audioModeRow.classList.toggle('active', isHybrid);
+        }
     },
     ui_renderPauseRelics() {
         const list = document.getElementById('pause-relic-list');

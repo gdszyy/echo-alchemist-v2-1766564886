@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <title>回声炼金师 (Echo Alchemist) - Ver 13.6</title>
+    <title>回声炼金师 (Echo Alchemist) - Ver 13.7</title>
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
     <link id="workshop-editor-styles" rel="stylesheet" href="src/styles/workshop_editor.css">
     <link rel="stylesheet" href="src/styles/pinboard_infusion.css">
@@ -4929,10 +4929,10 @@
         document.write('<link rel="stylesheet" id="pixel-palette-css" href="src/styles/pixel_palette.css?v=20261204-arcade-workshop">');
     }
     </script>
-    <link rel="stylesheet" href="src/styles/pixel_theme.css?v=20261207-v136">
-    <link rel="stylesheet" href="src/styles/pixel_workshop.css?v=20261207-v136">
-    <link rel="stylesheet" href="src/styles/workshop_flow.css?v=20261207-v136">
-    <link rel="stylesheet" href="src/styles/plinko_fusion.css?v=20261207-v136">
+    <link rel="stylesheet" href="src/styles/pixel_theme.css?v=20261207-v137">
+    <link rel="stylesheet" href="src/styles/pixel_workshop.css?v=20261207-v137">
+    <link rel="stylesheet" href="src/styles/workshop_flow.css?v=20261207-v137">
+    <link rel="stylesheet" href="src/styles/plinko_fusion.css?v=20261207-v137">
     <link rel="stylesheet" href="src/styles/marble_shop.css">
     <link rel="stylesheet" href="src/styles/pixel_rooms.css?v=20261204-arcade-workshop">
     <link rel="stylesheet" href="src/styles/pixel_training.css?v=20261204-arcade-workshop">
@@ -5898,6 +5898,12 @@
                         <input type="range" id="pause-bgm-volume" class="pause-volume-slider" min="0" max="100" value="100" aria-label="音乐音量" oninput="game.sys_setBgmVolume(this.value / 100)">
                     </div>
 
+                    <button type="button" class="pause-setting-row active" id="pause-audio-mode-row" onclick="game.sys_toggleAudioMode(); game.ui_syncPauseSettings();">
+                        <span class="ps-icon">🎻</span>
+                        <span class="ps-label">音源模式（方案C分轨/合成）</span>
+                        <span class="ps-badge active" id="pause-audio-mode-badge">混合·合成护航</span>
+                    </button>
+
                     <div class="pause-perf-row">
                         <span class="ps-icon">⚡</span>
                         <span class="ps-label">渲染品质</span>
@@ -5992,7 +5998,7 @@ async function clearStaleAssetCaches() {
 // [美术模式] 必须先于 core.js 求值：像素模式的图片路径兜底要在任何模块创建 Image 之前就位
 import './src/render/art_boot.js';
 import { getArtMode, setArtModeAndReload } from './src/render/art_mode.js';
-import { Game, audio, eventBus } from './src/core.js';
+import { Game, audio, eventBus, getMusic } from './src/core.js';
 
 // ==================== 创建全局游戏实例 ====================
 // 注意：必须在 window 对象上声明，以便 HTML 中的 onclick 属性可以访问
@@ -6073,6 +6079,32 @@ game.sys_setBgmVolume = (volume) => {
     if (audio.setBgmVolume) audio.setBgmVolume(volume);
     localStorage.setItem('ea_bgm_volume', volume);
 };
+
+// --- [Ver 13.7] 方案 C 混合音源 / 纯合成模式实时切换 ---
+game.sys_toggleAudioMode = () => {
+    audio.resume();
+    const music = typeof getMusic === 'function' ? getMusic() : null;
+    let nextMode = 'hybrid';
+    if (music && typeof music.toggleAudioMode === 'function') {
+        nextMode = music.toggleAudioMode();
+    } else if (typeof audio.setAudioPackMode === 'function') {
+        const cur = typeof audio.getAudioPackMode === 'function' ? audio.getAudioPackMode() : 'hybrid';
+        nextMode = audio.setAudioPackMode(cur === 'hybrid' ? 'synth' : 'hybrid');
+    } else {
+        const cur = localStorage.getItem('ea_audio_pack_mode') || 'hybrid';
+        nextMode = cur === 'hybrid' ? 'synth' : 'hybrid';
+        localStorage.setItem('ea_audio_pack_mode', nextMode);
+    }
+    if (typeof game.ui_syncPauseSettings === 'function') game.ui_syncPauseSettings();
+    if (window.showToast) {
+        showToast(nextMode === 'hybrid' ? '音源模式：方案C 混合分轨（缺失轨合成护航）' : '音源模式：纯实时暗黑炼金合成');
+    }
+    return nextMode;
+};
+
+eventBus.on('audio:pack_loaded', () => {
+    if (typeof game.ui_syncPauseSettings === 'function') game.ui_syncPauseSettings();
+});
 
 // 恢复保存的音量设置（在音频系统就绪后执行）
 eventBus.on('audio:ready', () => {

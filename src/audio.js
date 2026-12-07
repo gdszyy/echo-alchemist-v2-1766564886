@@ -1,7 +1,15 @@
 import { localAudioEnabled } from './render/local_audio.js';
+import {
+    DARK_ALCHEMY_SFX_SLOTS,
+    DEFAULT_AUDIO_MANIFEST_URL,
+    fetchAudioPackManifest,
+    getAudioPackMode,
+    normalizeAudioPackManifest,
+    setAudioPackModeStorage,
+} from './audio/audio_pack_manifest.js';
 
 /**
- * src/audio.js — [Ver 13.4 · v6] 炼金共鸣音频引擎（Alchemical Resonator）
+ * src/audio.js — [Ver 13.7 · v6.5] 炼金共鸣混合音频引擎（Alchemical Resonator + 方案 C Foley 采样层）
  *
  * 架构重构要点：
  *  1) 全站唯一 AudioContext（彻底收编倍率熔炉与抽弹珠的零散 AudioContext，统一受静音/音量/切后台挂起控制）；
@@ -50,14 +58,15 @@ function nowPerfMs() {
 }
 
 class SoundManager {
-    constructor() {
+    constructor(options = {}) {
         const AudioCtx = (typeof window !== 'undefined')
             ? (window.AudioContext || window.webkitAudioContext)
             : null;
-        if (!AudioCtx) {
+        if (!options.ctx && !AudioCtx) {
             throw new Error('Web Audio API is unavailable in this environment');
         }
-        this.ctx = new AudioCtx();
+        this.ctx = options.ctx || new AudioCtx();
+        this._fetchImpl = options.fetchImpl || (typeof fetch === 'function' ? fetch.bind(globalThis) : null);
         this.muted = false;
         this.sfxVolume = 1.0;
         this.bgmVolume = 1.0;
@@ -174,6 +183,21 @@ class SoundManager {
         };
         this.sampleRoundRobin = {};
         this._preloadLocalSamples();
+
+        // 7. [Ver 13.7] 方案 C 生产级暗黑炼金 Foley 拟音包（从 assets/audio/manifest.json 静默加载，零 404，缺失自动无损回退合成）
+        this.audioPackMode = options.audioPackMode === 'synth' || options.audioPackMode === 'hybrid'
+            ? options.audioPackMode
+            : getAudioPackMode();
+        this.audioPackManifest = normalizeAudioPackManifest(null, false);
+        this.packBuffers = new Map();
+        this.packLoadPromises = new Map();
+        this.packFailedUrls = new Set();
+        this.packRoundRobin = {};
+        if (options.manifest) {
+            this.applyProductionAudioPack(options.manifest);
+        } else if (options.autoLoadManifest !== false) {
+            this.loadProductionAudioPack(options.manifestUrl || DEFAULT_AUDIO_MANIFEST_URL);
+        }
     }
 
     // ─────────────────────────────────────────────
@@ -276,6 +300,163 @@ class SoundManager {
 
     _preloadLocalSamples() {
         Object.keys(this.sampleManifest).forEach(key => this._loadSample(key));
+    }
+
+    // ─────────────────────────────────────────────
+    //  [Ver 13.7] 方案 C 生产级暗黑炼金 Foley 采样包（零 404 无损回退）
+    // ─────────────────────────────────────────────
+
+    setAudioPackMode(mode, { persist = true } = {}) {
+        const next = mode === 'synth' ? 'synth' : 'hybrid';
+        this.audioPackMode = next;
+        if (persist) setAudioPackModeStorage(next);
+        return this.audioPackMode;
+    }
+
+    getAudioPackMode() {
+        return this.audioPackMode;
+    }
+
+    loadProductionAudioPack(manifestUrl = DEFAULT_AUDIO_MANIFEST_URL) {
+        return fetchAudioPackManifest(manifestUrl)
+            .then((manifest) => this.applyProductionAudioPack(manifest))
+            .catch(() => this.audioPackManifest);
+    }
+
+    applyProductionAudioPack(manifest) {
+        this.audioPackManifest = normalizeAudioPackManifest(manifest, !!manifest?.loaded);
+        const urls = new Set();
+        for (const entry of Object.values(this.audioPackManifest.sfx || {})) {
+            if (!entry || !Array.isArray(entry.urls)) continue;
+            for (const u of entry.urls) {
+                if (u) urls.add(u);
+            }
+        }
+        const tasks = [];
+        for (const u of urls) {
+            tasks.push(this._loadPackAudioUrl(u));
+        }
+        return Promise.all(tasks).then(() => this.audioPackManifest);
+    }
+
+    _loadPackAudioUrl(url) {
+        if (!url) return Promise.resolve(null);
+        if (this.packBuffers.has(url)) return Promise.resolve(this.packBuffers.get(url));
+        if (this.packLoadPromises.has(url)) return this.packLoadPromises.get(url);
+        if (this.packFailedUrls.has(url)) return Promise.resolve(null);
+        if (!this._fetchImpl || typeof this.ctx.decodeAudioData !== 'function') {
+            return Promise.resolve(null);
+        }
+        const promise = Promise.resolve()
+            .then(() => this._fetchImpl(url))
+            .then((res) => {
+                if (!res || !res.ok) throw new Error(`HTTP ${res ? res.status : 'ERR'}`);
+                return res.arrayBuffer();
+            })
+            .then((ab) => this.ctx.decodeAudioData(ab))
+            .then((buffer) => {
+                this.packBuffers.set(url, buffer);
+                return buffer;
+            })
+            .catch(() => {
+                this.packFailedUrls.add(url);
+                return null;
+            })
+            .finally(() => {
+                this.packLoadPromises.delete(url);
+            });
+        this.packLoadPromises.set(url, promise);
+        return promise;
+    }
+
+    /**
+     * 尝试触发方案 C 生产级暗黑炼金 Foley 槽位：
+     * - 'replaced'：已成功播放采样且槽位配置为替换模式（调用方可直接返回，不再叠合成层）
+     * - 'layered'：已成功播放采样且槽位配置为叠层模式（调用方继续叠轻柔谐波胶水）
+     * - false：当前处于纯合成模式，或该槽位尚未装入/解码采样（调用方无缝走 Ver 13.5 合成引擎）
+     */
+    _playFoleySlot(slotId, options = {}) {
+        if (this.muted || this.audioPackMode !== 'hybrid') return false;
+        const slot = this.audioPackManifest?.sfx?.[slotId];
+        if (!slot || !Array.isArray(slot.urls) || slot.urls.length === 0) return false;
+
+        const readyUrls = slot.urls.filter((u) => this.packBuffers.has(u));
+        if (readyUrls.length === 0) {
+            // 若清单中有 URL 但仍在解码，温和触发一次预载并先走合成回退
+            slot.urls.forEach((u) => {
+                if (!this.packFailedUrls.has(u) && !this.packLoadPromises.has(u)) {
+                    this._loadPackAudioUrl(u);
+                }
+            });
+            return false;
+        }
+
+        const cooldown = Number(options.cooldown) || 0;
+        if (cooldown > 0 && !this._checkCooldown(`foley:${slotId}`, cooldown)) return slot.mixMode === 'replace' ? 'replaced' : 'layered';
+        if (!this._canSpawnVoice(options.priority || 'normal')) return false;
+
+        const cursor = this.packRoundRobin[slotId] || 0;
+        const url = readyUrls[cursor % readyUrls.length];
+        this.packRoundRobin[slotId] = (cursor + 1) % readyUrls.length;
+        const buffer = this.packBuffers.get(url);
+        if (!buffer) return false;
+
+        try {
+            const now = this.ctx.currentTime;
+            const startAt = now + Math.max(0, Number(options.delay) || 0);
+            const source = this.ctx.createBufferSource();
+            const gain = this.ctx.createGain();
+            source.buffer = buffer;
+
+            const rateRange = options.rate || slot.rateRange || [0.96, 1.04];
+            const rateMul = Number.isFinite(Number(options.rateMul)) ? Number(options.rateMul) : 1.0;
+            const resolvedRate = clamp(this._resolveRange(rateRange) * rateMul, 0.5, 2.0);
+            source.playbackRate.setValueAtTime(resolvedRate, startAt);
+
+            const baseVol = options.volume !== undefined ? this._resolveRange(options.volume) : slot.gain;
+            const volMul = Number.isFinite(Number(options.volumeMul)) ? Number(options.volumeMul) : 1.0;
+            gain.gain.setValueAtTime(clamp(baseVol * volMul, 0.01, 1.2), startAt);
+            if (options.fadeOut) {
+                gain.gain.exponentialRampToValueAtTime(0.001, startAt + options.fadeOut);
+            }
+
+            source.connect(gain);
+            this._connectOutput(gain, options.output || slot.bus || 'master', options.pan || 0);
+            this._trackVoice(source);
+            source.start(startAt);
+            if (options.duration) source.stop(startAt + options.duration);
+            return slot.mixMode === 'replace' ? 'replaced' : 'layered';
+        } catch {
+            return false;
+        }
+    }
+
+    getAudioPackStatus() {
+        const sfxKeys = Object.keys(DARK_ALCHEMY_SFX_SLOTS);
+        let configuredSlots = 0;
+        let loadedSlots = 0;
+        let loadedFiles = 0;
+        for (const k of sfxKeys) {
+            const entry = this.audioPackManifest?.sfx?.[k];
+            const urls = entry?.urls || [];
+            if (urls.length > 0) configuredSlots++;
+            const ready = urls.filter((u) => this.packBuffers.has(u));
+            if (ready.length > 0) {
+                loadedSlots++;
+                loadedFiles += ready.length;
+            }
+        }
+        return {
+            mode: this.audioPackMode,
+            manifestLoaded: !!this.audioPackManifest?.loaded,
+            packName: this.audioPackManifest?.packName || 'dark-alchemy-scheme-c',
+            sfx: {
+                totalSlots: sfxKeys.length,
+                configuredSlots,
+                loadedSlots,
+                loadedFiles,
+            },
+        };
     }
 
     _loadSample(key) {
@@ -740,6 +921,7 @@ class SoundManager {
      */
     playShoot() {
         if (!this._checkCooldown('shoot', 38)) return;
+        if (this._playFoleySlot('combat_shoot', { cooldown: 36 }) === 'replaced') return;
         this._playSample('shootCore', { volume: [0.22, 0.30], rate: [0.96, 1.10], cooldown: 40, fadeOut: 0.20 });
         this._playSample('shootTransient', { volume: [0.10, 0.16], rate: [1.05, 1.24], delay: 0.004, fadeOut: 0.08 });
         // 低频炮膛后座 thump
@@ -779,6 +961,14 @@ class SoundManager {
     playEnemyHit(hitType = 'normal') {
         if (!this._checkCooldown(`enemyHit_${hitType}`, 46)) return;
         const pan = this._rand(-0.28, 0.28);
+
+        const foleyMap = {
+            pyro: 'combat_hit_pyro',
+            cryo: 'combat_hit_cryo',
+            lightning: 'combat_hit_lightning',
+            venom: 'combat_hit_venom',
+        };
+        if (foleyMap[hitType] && this._playFoleySlot(foleyMap[hitType], { pan, cooldown: 44 }) === 'replaced') return;
 
         const sampleRate = hitType === 'pyro' ? [0.85, 0.95] : (hitType === 'cryo' ? [1.10, 1.24] : [0.95, 1.08]);
         this._playSample(hitType === 'lightning' ? 'lightningCore' : 'enemyCore', {
@@ -831,6 +1021,7 @@ class SoundManager {
     playLightning() {
         if (!this._checkCooldown('lightning', 75)) return;
         const pan = this._rand(-0.35, 0.35);
+        if (this._playFoleySlot('combat_hit_lightning', { pan, cooldown: 72 }) === 'replaced') return;
         this._playSample('lightningCore', { volume: [0.20, 0.28], rate: [1.06, 1.22], cooldown: 80, fadeOut: 0.18, pan });
         this._playNoiseLayer({
             volume: 0.12,
@@ -870,6 +1061,7 @@ class SoundManager {
      */
     playExplosion() {
         if (!this._checkCooldown('explosion', 90)) return;
+        if (this._playFoleySlot('combat_explosion', { cooldown: 88, priority: 'high' }) === 'replaced') return;
         this._playSample('explosionCore', { volume: [0.24, 0.34], rate: [0.88, 1.05], cooldown: 110, fadeOut: 0.62 });
         this._playToneLayer({
             type: 'sine',
@@ -932,6 +1124,7 @@ class SoundManager {
             case 'burn_tick': {
                 if (!this._checkCooldown(`fx:${type}`, 65)) return;
                 const isTick = type === 'burn_tick';
+                if (!isTick && this._playFoleySlot('combat_hit_pyro', { cooldown: 60 }) === 'replaced') return;
                 this._playToneLayer({
                     type: 'sawtooth',
                     freq: isTick ? [150, 185] : [195, 245],
@@ -956,6 +1149,7 @@ class SoundManager {
             case 'cryo':
             case 'freeze': {
                 if (!this._checkCooldown(`fx:${type}`, 65)) return;
+                if (this._playFoleySlot('combat_hit_cryo', { cooldown: 60 }) === 'replaced') return;
                 const f1 = this.scaleFreq(8);
                 const f2 = this.scaleFreq(11);
                 this._playBellNote(f1, { volume: 0.085, duration: 0.34, output: 'hall', shimmer: 0.55 });
@@ -974,6 +1168,7 @@ class SoundManager {
             case 'venom_death': {
                 if (!this._checkCooldown(`fx:${type}`, 75)) return;
                 const isDeath = type === 'venom_death';
+                if (this._playFoleySlot('combat_hit_venom', { volumeMul: isDeath ? 1.2 : 0.9, cooldown: 70 }) === 'replaced') return;
                 this._playToneLayer({
                     type: 'triangle',
                     freq: isDeath ? 240 : 320,
@@ -1091,11 +1286,13 @@ class SoundManager {
     playFusionPeg(row = 0, col = 0, pan = 0) {
         if (!this._checkCooldown('fusionPeg', 24)) return;
         const step = clamp(Math.floor(row * 0.75) + (col % 3), 0, 11);
+        const clampedPan = clamp(pan, -0.7, 0.7);
+        if (this._playFoleySlot('forge_peg_hit', { pan: clampedPan, rateMul: 0.88 + step * 0.032, cooldown: 22 }) === 'replaced') return;
         this._playBellNote(this.scaleFreq(step), {
             volume: 0.055,
             duration: 0.16,
             output: 'peg',
-            pan: clamp(pan, -0.7, 0.7),
+            pan: clampedPan,
             shimmer: 0.25,
         });
     }
@@ -1133,6 +1330,7 @@ class SoundManager {
         if (this.muted) return;
         const baseStep = clamp(3 + stepIdx, 0, 11);
         const f = this.scaleFreq(baseStep);
+        if (this._playFoleySlot('forge_orb_showcase', { rateMul: 0.94 + stepIdx * 0.035, priority: 'high' }) === 'replaced') return;
 
         // 1) 镜头推进感：柔和空气滑音 + 慢动作次低频托底
         this._playToneLayer({
@@ -1217,6 +1415,7 @@ class SoundManager {
     playFusionBurst(totalGain = 1) {
         if (this.muted) return;
         const boost = clamp(1 + Math.min(8, Number(totalGain) || 1) * 0.04, 1, 1.32);
+        if (this._playFoleySlot('forge_evolve_burst', { volumeMul: boost, priority: 'high' }) === 'replaced') return;
         // 融核重击 Sub Drop
         this._playToneLayer({
             type: 'sine',
@@ -1251,6 +1450,7 @@ class SoundManager {
         if (!this._checkCooldown('gachaClink', 65)) return;
         const step = Math.floor(Math.random() * 6) + 2;
         const pan = this._rand(-0.35, 0.35);
+        if (this._playFoleySlot('gacha_shaker_clink', { pan, volumeMul: 0.75 + clamp(intensity, 0, 1) * 0.45, cooldown: 60 }) === 'replaced') return;
         this._playBellNote(this.scaleFreq(step), {
             volume: 0.036 + clamp(intensity, 0, 1) * 0.028,
             duration: 0.095,
@@ -1265,6 +1465,7 @@ class SoundManager {
 
     playGachaGateOpen() {
         if (this.muted) return;
+        if (this._playFoleySlot('gacha_gate_open', { priority: 'high' }) === 'replaced') return;
         this._playToneLayer({ type: 'triangle', freq: 220, endFreq: 369.99, volume: 0.085, duration: 0.14, output: 'peg' });
         this._playNoiseLayer({ volume: 0.045, duration: 0.07, filterType: 'bandpass', freq: 1400, q: 1.8, output: 'peg' });
     }
@@ -1272,6 +1473,7 @@ class SoundManager {
     playGachaWheelSlot(kind = 'open') {
         if (!this._checkCooldown(`gachaWheel:${kind}`, 42)) return;
         if (kind === 'locked') {
+            if (this._playFoleySlot('gacha_wheel_locked', { cooldown: 40 }) === 'replaced') return;
             // 暗铁死格重锁落栓
             this._playToneLayer({
                 type: 'sawtooth', freq: 165, endFreq: 86, volume: 0.085, duration: 0.14,
@@ -1287,6 +1489,7 @@ class SoundManager {
             return;
         }
         // open 绿金通行格
+        if (this._playFoleySlot('gacha_wheel_open', { cooldown: 40 }) === 'replaced') return;
         this._playBellNote(this.scaleFreq(5), { volume: 0.06, duration: 0.15, output: 'peg', shimmer: 0.3 });
     }
 
@@ -1307,6 +1510,7 @@ class SoundManager {
         const isMiracle = tier === 'miracle';
         const isUltra = tier === 'ultra';
         const intensity = isMiracle ? 1.25 : (isUltra ? 1.08 : 0.92);
+        if (this._playFoleySlot('gacha_rare_slowmo', { volumeMul: intensity, priority: 'high', cooldown: 250 }) === 'replaced') return;
 
         // 1) 时间膨胀次低频下潜（标志性慢动作听感）
         this._playToneLayer({
@@ -1354,6 +1558,7 @@ class SoundManager {
     playGachaGoldenReveal(tier = 'rare') {
         if (this.muted) return;
         const isMiracle = tier === 'miracle';
+        if (this._playFoleySlot('gacha_golden_reveal', { volumeMul: isMiracle ? 1.18 : 1.0, priority: 'high' }) === 'replaced') return;
         const scaleSteps = isMiracle ? [5, 7, 8, 10, 11, 12] : [5, 7, 10, 12];
         this._playToneLayer({
             type: 'sine',
@@ -1407,6 +1612,7 @@ class SoundManager {
     playRefineOutcome(succeeded = true, newlyDiscovered = false) {
         if (this.muted) return;
         if (succeeded) {
+            if (this._playFoleySlot('refine_quench_ok', { volumeMul: newlyDiscovered ? 1.15 : 1.0, priority: 'high' }) === 'replaced') return;
             // 淬火蒸汽嘶声 + 觉醒和弦
             this._playNoiseLayer({ volume: 0.08, duration: 0.26, filterType: 'bandpass', freq: 2400, endFreq: 860, q: 1.6, output: 'hall' });
             const chord = newlyDiscovered ? [5, 7, 8, 10, 12] : [5, 7, 10];
@@ -1417,6 +1623,7 @@ class SoundManager {
             });
             return;
         }
+        if (this._playFoleySlot('refine_crack', { priority: 'high' }) === 'replaced') return;
         // 微裂：克制陶瓷碎裂 + 柔和碎片回馈音
         this._playToneLayer({ type: 'triangle', freq: 240, endFreq: 115, volume: 0.085, duration: 0.18, filterType: 'lowpass', filterFreq: 900, output: 'peg' });
         this._playNoiseLayer({ volume: 0.07, duration: 0.14, filterType: 'highpass', freq: 2200, endFreq: 1100, output: 'peg' });
@@ -1425,6 +1632,8 @@ class SoundManager {
 
     playUiClick(variant = 'tap') {
         if (!this._checkCooldown(`ui:${variant}`, 35)) return;
+        const rateMul = variant === 'confirm' ? 1.08 : (variant === 'cancel' ? 0.86 : 1.0);
+        if (this._playFoleySlot('ui_brass_click', { rateMul, cooldown: 32 }) === 'replaced') return;
         if (variant === 'confirm') {
             this._playBellNote(this.scaleFreq(5), { volume: 0.065, duration: 0.14, output: 'peg', shimmer: 0.3 });
             this._playBellNote(this.scaleFreq(8), { volume: 0.05, duration: 0.16, delay: 0.03, output: 'peg', shimmer: 0.3 });
