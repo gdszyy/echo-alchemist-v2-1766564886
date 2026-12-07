@@ -1,7 +1,7 @@
 # src/plinko_fusion.js 函数索引
 
-> code-indexer 2.3.0 | 总行数: 1094 | 函数数: 19 | 语言: javascript
-> Source SHA256: `3fd4f98b9daf437f67f8646ad27bc459a534ff36f23f852211cb900774a84203`
+> code-indexer 2.3.0 | 总行数: 1186 | 函数数: 21 | 语言: javascript
+> Source SHA256: `a26e85593a92e26a5c571255a50d7823806d53c6cde026b4edb9094f94104270`
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 **巨型函数警告**: 本文件包含 1 个超过 200 行的函数。
@@ -16,6 +16,7 @@
 | `（未分组）` | s | arrow | `s(Math.floor(Math.abs(Number(seed) || 1)) * 2654435761)` |  |
 | `（未分组）` | readPlinkoTalents | function | `readPlinkoTalents(game)` |  |
 | `（未分组）` | read | arrow | `read(cfgKey, upgId, maxLv)` |  |
+| `（未分组）` | calcPlinkoTier3Chance | function | `calcPlinkoTier3Chance(talents = {})` |  |
 | `（未分组）` | buildPlinkoBoardConfig | function | `buildPlinkoBoardConfig(talents = {}, seed = 0, rng = null)` |  |
 | `（未分组）` | dissolveDonorToMarbles | function | `dissolveDonorToMarbles(donorRecipe, talents = {})` |  |
 | `（未分组）` | summarizeMarbles | function | `summarizeMarbles(marbles)` |  |
@@ -23,6 +24,7 @@
 | `（未分组）` | stepPlinkoRow | function | `stepPlinkoRow(tilt = 0, board = {}, rng = Math.random)` |  |
 | `（未分组）` | finalizePlinkoFusion | function | `finalizePlinkoFusion({ primaryRecipe, donorRecipe, board, marbles = [], drops = [], bias = 0, pRight = 0.5, round = 1, } = {})` |  |
 | `（未分组）` | simulatePlinkoFusion | function | `simulatePlinkoFusion({ primaryRecipe, donorRecipe, talents = {}, bias = 0, seed = 0, rng = Math.random, round = 1, } = {})` |  |
+| `（未分组）` | archiveUnselectedContextCandidates | function | `archiveUnselectedContextCandidates(game, context, pRef, dRef)` |  |
 | `（未分组）` | commitPlinkoFusion | function | `commitPlinkoFusion(game, context, primaryRef, donorRef, simulation)` |  |
 | `（未分组）` | getPlinkoFusionContext | function | `getPlinkoFusionContext(game, options = {})` |  |
 | `（未分组）` | buildSlantedRail | function | `buildSlantedRail(side, x1, y1, x2, y2)` |  |

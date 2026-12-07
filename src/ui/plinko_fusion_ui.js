@@ -1,13 +1,17 @@
 /**
- * src/ui/plinko_fusion_ui.js — [v11.1] 纯 2D 刚体物理炼金倍率熔炉 + 合成进化对比演出
+ * src/ui/plinko_fusion_ui.js — [Ver 13.0] 纯 2D 刚体物理 12 槽炼金倍率熔炉 + 三段式合成进化演出 + 属性精炼入口
  *
  * 演出流程：
- *   1) 选弹仪式（picking）：顶部【主弹炉膛(金)】⟵+【副弹炉膛(紫)】，优先从弹药库存挑副弹。
+ *   1) 选弹仪式（picking）：顶部【主弹炉膛(金)】⟵+【副弹炉膛(紫)】，顶栏内置「⚗️ 属性精炼」快捷视图。
  *   2) 拆解演出（dissolving, ~0.48s）：副弹飞入顶部漏斗裂变为彩色属性弹珠。
- *   3) 纯 2D 刚体物理滚落（dropping）：真实重力 + 柔和倾台侧向重力 + 55 颗圆钉弹性碰撞 + 12 道底部舱口隔板
- *      碰撞与弹跳，落入哪一槽完全由真实概率物理轨迹决定（瞬间结算同样跑完同一物理引擎）。
- *   4) 进化融合演出（evolving, ~1.35s）：落槽属性球环绕汇聚并撞入原主弹，主弹由原 M3 形态视觉升级为新 M3 形态。
- *   5) 属性对比结算（settled）：展示「原形态 → 新形态」外观对比与完整「原属性 → 新属性 (+增益)」面板。
+ *   3) 纯 2D 刚体物理滚落（dropping）：真实重力 + 中段限时倾台 + 66 颗圆钉弹性碰撞 + 13 道底部隔板，
+ *      12 槽偶对称零中段（[2,1,1, 0,0,0,0,0,0, 1,1,2]，严禁 ×4，外翼概率刷新 ×3）。
+ *   4) 三段式进化融合演出（evolving）：
+ *      - 零收益零动画：总增益 <= 0 直接跳过 evolving 进入干净的熔渣结算；
+ *      - 动态节奏逐颗入场 + 精准播报（<=4 颗 0.26s/颗，5..10 颗 0.15s/颗，11+ 颗 0.095s/颗），
+ *        每颗从舞台边缘飞入环绕原主弹并弹出「增伤！」「火！」「冰！」「弹射！」「穿透！」等播报与递升音阶；
+ *      - 齐聚环绕后蓄力停顿 0.28s → 齐齐向心撞入主弹引爆进化光爆 → 大号新形态平滑上移至顶部展示区持续呼吸发光！
+ *   5) 属性对比结算（settled）：上方保留大号进化成品持续发光，下方弹出左右对照板（左原主弹 · 右承接上方新形态 + 逐项增幅）。
  */
 import {
     buildPlinkoBoardConfig,
@@ -21,7 +25,7 @@ import {
     stepPlinkoPhysicsBall,
     summarizeMarbles,
 } from '../plinko_fusion.js';
-import { getAttrMeta, buildBulletCardModel } from './bullet_card.js';
+import * as BulletCard from './bullet_card.js';
 import {
     getAmmoAppearance,
     getExtraMulticast,
@@ -32,37 +36,189 @@ import { drawCompositeAmmo } from '../render/composite_ammo_visuals.js';
 import { getAttributeIcon, getIcon } from '../pixel/icons.js';
 import { RAMPS } from '../pixel/palette.js';
 import { showToast } from '../entities.js';
-import { ensureAmmoVault } from '../combat/ammo_vault.js';
+import {
+    bindRefinementWorkspaceEvents,
+    ensureAmmoVault,
+    renderRefinementWorkspaceHtml,
+} from '../combat/ammo_vault.js';
+import {
+    collectRefinementTargets,
+    getEligibleRefinements,
+} from '../combat/ammo_refinement.js';
+
+const { getAttrMeta, buildBulletCardModel } = BulletCard;
 
 const activeSessions = new WeakMap();
 
 const BUCKET_THEME = {
-    0: { fill: '#141c2b', border: '#475569', text: '#64748b', glow: 'rgba(100,116,139,0.22)' },
+    0: { fill: '#141c2b', border: '#475569', text: '#94a3b8', glow: 'rgba(100,116,139,0.22)' },
     1: { fill: '#063b2b', border: '#34d399', text: '#6ee7b7', glow: 'rgba(52,211,153,0.48)' },
     2: { fill: '#572d08', border: '#fbbf24', text: '#fde047', glow: 'rgba(251,191,36,0.58)' },
-    3: { fill: '#43146b', border: '#e879f9', text: '#f5d0fe', glow: 'rgba(232,121,249,0.68)' },
-    4: { fill: '#5b1236', border: '#fb7185', text: '#ffe4e6', glow: 'rgba(251,113,133,0.78)' },
+    3: { fill: '#43146b', border: '#e879f9', text: '#f5d0fe', glow: 'rgba(232,121,249,0.72)' },
 };
 
 const MARBLE_VISUAL_MAP = {
-    pyro:       { ramp: 'fire',   icon: 'flame',   rim: '#fb923c', core: '#fef08a' },
-    cryo:       { ramp: 'ice',    icon: 'snow',    rim: '#67e8f9', core: '#ecfeff' },
-    lightning:  { ramp: 'volt',   icon: 'bolt',    rim: '#facc15', core: '#fef9c3' },
-    venom:      { ramp: 'venom',  icon: 'drop',    rim: '#4ade80', core: '#dcfce7' },
-    bounce:     { ramp: 'rose',   icon: 'bounce',  rim: '#f472b6', core: '#fce7f3' },
-    pierce:     { ramp: 'arcane', icon: 'arrow',   rim: '#a855f7', core: '#f3e8ff' },
-    scatter:    { ramp: 'brass',  icon: 'trident', rim: '#d97706', core: '#fef3c7' },
-    laser:      { ramp: 'cyan',   icon: 'beam',    rim: '#38bdf8', core: '#e0f2fe' },
-    echo:       { ramp: 'slate',  icon: 'rings',   rim: '#cbd5e1', core: '#ffffff' },
-    multicast:  { ramp: 'brass',  icon: 'star',    rim: '#fde047', core: '#ffffff' },
-    damage:     { ramp: 'blood',  icon: 'gem',     rim: '#ef4444', core: '#fee2e2' },
+    pyro:         { ramp: 'fire',   icon: 'flame',   rim: '#fb923c', core: '#fef08a' },
+    cryo:         { ramp: 'ice',    icon: 'snow',    rim: '#67e8f9', core: '#ecfeff' },
+    lightning:    { ramp: 'volt',   icon: 'bolt',    rim: '#facc15', core: '#fef9c3' },
+    venom:        { ramp: 'venom',  icon: 'drop',    rim: '#4ade80', core: '#dcfce7' },
+    bounce:       { ramp: 'rose',   icon: 'bounce',  rim: '#f472b6', core: '#fce7f3' },
+    pierce:       { ramp: 'arcane', icon: 'arrow',   rim: '#a855f7', core: '#f3e8ff' },
+    scatter:      { ramp: 'brass',  icon: 'trident', rim: '#f59e0b', core: '#fef3c7' },
+    laser:        { ramp: 'cyan',   icon: 'beam',    rim: '#38bdf8', core: '#e0f2fe' },
+    echo:         { ramp: 'slate',  icon: 'rings',   rim: '#cbd5e1', core: '#ffffff' },
+    multicast:    { ramp: 'brass',  icon: 'star',    rim: '#fde047', core: '#ffffff' },
+    damage:       { ramp: 'blood',  icon: 'gem',     rim: '#ef4444', core: '#fee2e2' },
+    wind:         { ramp: 'cyan',   icon: 'rings',   rim: '#5eead4', core: '#ccfbf1' },
+    flying_sword: { ramp: 'ice',    icon: 'arrow',   rim: '#7dd3fc', core: '#e0f2fe' },
+    overcharge:   { ramp: 'volt',   icon: 'bolt',    rim: '#f0abfc', core: '#fae8ff' },
 };
+
+export const EVO_ORB_CALLOUTS = Object.freeze({
+    damage: '增伤！',
+    pyro: '火！',
+    cryo: '冰！',
+    lightning: '雷！',
+    venom: '毒！',
+    bounce: '弹射！',
+    pierce: '穿透！',
+    scatter: '散射！',
+    laser: '激光！',
+    echo: '回响！',
+    multicast: '连射！',
+    wind: '疾风！',
+    flying_sword: '飞剑！',
+    overcharge: '超载！',
+});
+
+const EVO_PENTATONIC_SEMITONES = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
+
+/**
+ * [Ver 13.0] 纯函数计算三段式合成演化演出节拍计划（供运行时动画与无头自动化测试共用）：
+ *  - 若增益总和 <= 0：skipEvolution = true（零收益零动画，直接跳过 evolving 进入熔渣结算）；
+ *  - 动态节拍：<=4 颗 0.26s/颗；5..10 颗 0.15s/颗；11+ 颗 0.095s/颗；
+ *  - 全员齐聚环绕后蓄力停顿 0.28s → 齐齐向心撞入主弹 → 光爆蜕变 → 大号新形态平滑上移保留展示。
+ */
+export function computePlinkoEvolutionPlan(simulation) {
+    const gains = simulation?.gains || {};
+    const entries = Object.entries(gains)
+        .map(([key, val]) => [key, Math.max(0, Math.floor(Number(val) || 0))])
+        .filter(([, val]) => val > 0);
+    const totalGain = entries.reduce((sum, [, val]) => sum + val, 0);
+
+    if (totalGain <= 0) {
+        return {
+            skipEvolution: true,
+            totalGain: 0,
+            orbCount: 0,
+            perOrbInterval: 0,
+            flyInSec: 0,
+            gatherEndSec: 0,
+            holdPauseSec: 0,
+            chargeEndSec: 0,
+            implosionSec: 0,
+            impactSec: 0,
+            burstRevealSec: 0,
+            glideUpSec: 0,
+            totalDuration: 0,
+            orbs: [],
+        };
+    }
+
+    // 生成交错排列的收获属性珠列表（总层数 > 16 时按属性分组压缩，保证视觉清晰又不错漏）
+    const MAX_EVO_ORBS = 16;
+    const bucketsByKey = new Map();
+    if (totalGain <= MAX_EVO_ORBS) {
+        for (const [key, val] of entries) {
+            const list = [];
+            for (let i = 0; i < val; i++) list.push({ key, amount: 1 });
+            bucketsByKey.set(key, list);
+        }
+    } else {
+        const scale = MAX_EVO_ORBS / totalGain;
+        for (const [key, val] of entries) {
+            const orbNum = Math.max(1, Math.min(val, Math.round(val * scale)));
+            const baseAmt = Math.floor(val / orbNum);
+            let rem = val - baseAmt * orbNum;
+            const list = [];
+            for (let i = 0; i < orbNum; i++) {
+                const amt = baseAmt + (rem > 0 ? 1 : 0);
+                if (rem > 0) rem -= 1;
+                list.push({ key, amount: amt });
+            }
+            bucketsByKey.set(key, list);
+        }
+    }
+
+    const interleaved = [];
+    let pushed = true;
+    while (pushed) {
+        pushed = false;
+        for (const list of bucketsByKey.values()) {
+            if (list.length > 0) {
+                interleaved.push(list.shift());
+                pushed = true;
+            }
+        }
+    }
+
+    const orbCount = interleaved.length;
+    const perOrbInterval = orbCount <= 4 ? 0.26 : (orbCount <= 10 ? 0.15 : 0.095);
+    const flyInSec = Math.min(0.24, Math.max(0.13, perOrbInterval * 0.90));
+    const gatherEndSec = (orbCount - 1) * perOrbInterval + flyInSec;
+    const holdPauseSec = 0.28;
+    const chargeEndSec = gatherEndSec + holdPauseSec;
+    const implosionSec = 0.32;
+    const impactSec = chargeEndSec + implosionSec;
+    const burstRevealSec = 0.26;
+    const glideUpSec = 0.38;
+    const totalDuration = impactSec + burstRevealSec + glideUpSec;
+
+    const orbs = interleaved.map((item, idx) => {
+        const baseWord = EVO_ORB_CALLOUTS[item.key] || `${getAttrMeta(item.key).name}！`;
+        const callout = item.amount > 1
+            ? `「${baseWord.replace(/！$/, '')}+${item.amount}！」`
+            : `「${baseWord}」`;
+        const orbitAngle = (Math.PI * 2 * idx) / orbCount - Math.PI / 2;
+        // 均匀从四周边缘切入（交错偏角让入场轨迹更有张力）
+        const edgeAngle = orbitAngle + (idx % 2 === 0 ? -0.32 : 0.32);
+        const enterAt = idx * perOrbInterval;
+        return {
+            idx,
+            key: item.key,
+            amount: item.amount,
+            callout,
+            orbitAngle,
+            edgeAngle,
+            enterAt,
+            dockAt: enterAt + flyInSec,
+            announced: false,
+        };
+    });
+
+    return {
+        skipEvolution: false,
+        totalGain,
+        orbCount,
+        perOrbInterval,
+        flyInSec,
+        gatherEndSec,
+        holdPauseSec,
+        chargeEndSec,
+        implosionSec,
+        impactSec,
+        burstRevealSec,
+        glideUpSec,
+        totalDuration,
+        orbs,
+    };
+}
 
 const _orbDataUrlCache = new Map();
 const _marbleSpriteCache = new Map();
 
 function getBucketTheme(mult) {
-    return BUCKET_THEME[Math.min(4, Math.max(0, mult))] || BUCKET_THEME[0];
+    return BUCKET_THEME[Math.min(3, Math.max(0, mult))] || BUCKET_THEME[0];
 }
 
 const _tokenCanvasUrlCache = new WeakMap();
@@ -263,11 +419,17 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
         isManualDragging: false,
         keyTilt: 0,
         state: 'picking',     // 'picking' | 'dissolving' | 'dropping' | 'evolving' | 'settled'
+        viewMode: 'fusion',   // 'fusion' | 'refine'
+        refineState: { targetIdx: -1, recipeId: '' },
         dissolveTimer: 0,
         dissolveDuration: 0.48,
         evoTimer: 0,
         evoDuration: 1.35,
+        evoPlan: null,
+        evoChargePlayed: false,
         evoBurstPlayed: false,
+        evoShowcaseActive: false,
+        evoZeroGain: false,
         evoOrbs: [],
         beforeRecipe: null,
         pendingMarbles: [],
@@ -304,7 +466,8 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
                     <div class="pf-subtitle" data-pf="sub">先选定主弹与副弹，再将副弹拆成属性珠投入倍率机</div>
                 </div>
                 <div class="pf-top-actions">
-                    <button type="button" class="pf-mini-btn" data-pf="cancel">返回</button>
+                    <button type="button" class="pf-mini-btn pf-refine-toggle-btn" data-pf="refine-toggle" style="background:#111827 !important;color:#f8fafc !important;border:1.5px solid #94a3b8 !important;">⚗️ 精炼</button>
+                    <button type="button" class="pf-mini-btn" data-pf="cancel" style="background:#111827 !important;color:#f8fafc !important;border:1.5px solid #94a3b8 !important;">返回</button>
                 </div>
             </div>
 
@@ -314,7 +477,7 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
             <!-- 弹匣快速指派条（picking 阶段选主/副弹；演出阶段显示拆解出的彩色元素弹珠队列） -->
             <div class="pf-tray-bar" data-pf="tray"></div>
 
-            <!-- 中部独立深曜石 10 行物理倍率弹珠机 3D 倾台舞台 + 合成进化对比板 -->
+            <!-- 中部独立深曜石 11 行 12 槽物理倍率弹珠机 3D 倾台舞台 + 合成进化对比板 -->
             <div class="pf-stage-wrap pf-board-stage" data-pf="stage">
                 <div class="pf-board-3d" data-pf="cabinet">
                     <canvas id="plinko-fusion-canvas"></canvas>
@@ -322,6 +485,9 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
                 </div>
                 <div class="pf-evo-panel" data-pf="evo-panel" hidden></div>
             </div>
+
+            <!-- 内联「⚗️ 属性精炼」快捷工作台（picking 阶段可从顶栏一键切换） -->
+            <div class="pf-refine-view" data-pf="refine-view" hidden style="flex:1 1 0;min-height:0;display:flex;flex-direction:column;gap:6px;overflow:hidden;"></div>
 
             <!-- 3D 倾台操控栏：触控/滑条水平仪 + 陀螺仪体感开关 -->
             <div class="pf-tilt-dock" data-pf="tilt-dock">
@@ -337,8 +503,8 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
             </div>
             <div class="pf-tally-box" data-pf="tally"></div>
 
-            <div class="pf-footer-actions">
-                <button type="button" class="pf-btn-primary" data-pf="action" style="background:#f59e0b;color:#0f172a;border:2px solid #fde68a;">🔥 开始拆解并投入熔炉</button>
+            <div class="pf-footer-actions" data-pf="footer">
+                <button type="button" class="pf-btn-primary" data-pf="action" style="background:#fbbf24 !important;color:#090d16 !important;border:2px solid #fef08a !important;">🔥 开始拆解并投入熔炉</button>
             </div>
         </div>
     `;
@@ -346,6 +512,7 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
     const els = {
         ev: root.querySelector('[data-pf="ev"]'),
         sub: root.querySelector('[data-pf="sub"]'),
+        refineToggle: root.querySelector('[data-pf="refine-toggle"]'),
         cancel: root.querySelector('[data-pf="cancel"]'),
         altar: root.querySelector('[data-pf="altar"]'),
         tray: root.querySelector('[data-pf="tray"]'),
@@ -353,6 +520,7 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
         cabinet: root.querySelector('[data-pf="cabinet"]'),
         sheen: root.querySelector('[data-pf="sheen"]'),
         evoPanel: root.querySelector('[data-pf="evo-panel"]'),
+        refineView: root.querySelector('[data-pf="refine-view"]'),
         canvas: root.querySelector('#plinko-fusion-canvas'),
         tiltDock: root.querySelector('[data-pf="tilt-dock"]'),
         tiltTrack: root.querySelector('[data-pf="tilt-track"]'),
@@ -361,6 +529,7 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
         tiltReadout: root.querySelector('[data-pf="tilt-readout"]'),
         gyroBtn: root.querySelector('[data-pf="gyro-btn"]'),
         tally: root.querySelector('[data-pf="tally"]'),
+        footer: root.querySelector('[data-pf="footer"]'),
         action: root.querySelector('[data-pf="action"]'),
     };
     session.els = els;
@@ -763,12 +932,87 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
 
     const renderMagnetRow = () => {
         const mutCount = (board.mutatedIndices || []).length;
-        els.ev.textContent = mutCount > 0 ? `期望 ×${board.expectedMultiplier.toFixed(2)} · 变异+${mutCount}` : `期望 ×${board.expectedMultiplier.toFixed(2)}`;
-        if (session.state === 'picking' && els.sub) {
+        const tier3Pct = Math.round((Number(board.tier3Chance) || 0.1) * 100);
+        els.ev.textContent = mutCount > 0
+            ? `12槽 · 期望×${board.expectedMultiplier.toFixed(2)} · 升格+${mutCount}`
+            : `12槽 · 期望×${board.expectedMultiplier.toFixed(2)}`;
+        if (session.viewMode === 'refine' && els.sub) {
+            els.sub.textContent = '⚗️ 消耗溢出弹射/穿透/元素，精炼为超凡疾风、飞剑或棱镜核';
+        } else if (session.state === 'picking' && els.sub) {
             els.sub.textContent = mutCount > 0
-                ? `🎲 11 槽动态盘面：本轮 ${mutCount} 处倍率槽升级（★标记）！倾台瞄准高倍槽`
-                : '11 槽动态倍率台：优先从库存挑副弹拆珠，滚落时可 3D 倾台导向';
+                ? `🎲 12 槽零中段：本轮 ${mutCount} 处外翼升格（★标记，最高×3无×4）！`
+                : `12 槽零中段（中 6 格 ×0 · 外翼 ${tier3Pct}% 刷 ×3，无 ×4）：倾台瞄准两侧高倍槽`;
         }
+    };
+
+    const renderRefineToggleBtn = () => {
+        if (!els.refineToggle) return;
+        const locked = session.state !== 'picking';
+        const targets = collectRefinementTargets(game, context);
+        const readyCount = targets.filter(t => t.hasEligible).length;
+
+        els.refineToggle.disabled = locked;
+        if (session.viewMode === 'refine') {
+            els.refineToggle.innerHTML = '← 返回熔炉';
+            els.refineToggle.style.cssText = 'background:#fbbf24 !important;color:#090d16 !important;border:1.5px solid #fef08a !important;opacity:1 !important;';
+        } else if (locked) {
+            els.refineToggle.innerHTML = '⏳ 精炼';
+            els.refineToggle.style.cssText = 'background:#1e293b !important;color:#e2e8f0 !important;border:1.5px dashed #64748b !important;opacity:1 !important;cursor:not-allowed;';
+        } else if (readyCount > 0) {
+            els.refineToggle.innerHTML = `⚗️ 精炼 <span style="padding:0 4px;border-radius:999px;background:#fbbf24;color:#090d16;font-size:9.5px;font-weight:900;">${readyCount}</span>`;
+            els.refineToggle.style.cssText = 'background:#064e3b !important;color:#f0fdf4 !important;border:1.5px solid #34d399 !important;opacity:1 !important;';
+        } else {
+            els.refineToggle.innerHTML = '⚗️ 精炼';
+            els.refineToggle.style.cssText = 'background:#111827 !important;color:#f8fafc !important;border:1.5px solid #94a3b8 !important;opacity:1 !important;';
+        }
+
+        if (els.cancel) {
+            const cancelLocked = session.state === 'dissolving' || session.state === 'dropping' || session.state === 'evolving';
+            els.cancel.disabled = cancelLocked;
+            els.cancel.style.cssText = cancelLocked
+                ? 'background:#1e293b !important;color:#e2e8f0 !important;border:1.5px dashed #64748b !important;opacity:1 !important;cursor:not-allowed;'
+                : 'background:#111827 !important;color:#f8fafc !important;border:1.5px solid #94a3b8 !important;opacity:1 !important;';
+        }
+    };
+
+    const syncViewModeDom = () => {
+        const isRefine = session.viewMode === 'refine';
+        const hideTilt = isRefine || (session.state === 'settled' && session.evoShowcaseActive);
+        const toggleHide = (el, shouldHide) => {
+            if (!el) return;
+            el.hidden = shouldHide;
+            el.style.display = shouldHide ? 'none' : '';
+        };
+        toggleHide(els.altar, isRefine);
+        toggleHide(els.tray, isRefine);
+        toggleHide(els.stage, isRefine);
+        toggleHide(els.tiltDock, hideTilt);
+        toggleHide(els.tally, isRefine);
+        toggleHide(els.footer, isRefine);
+        if (els.refineView) {
+            els.refineView.hidden = !isRefine;
+            els.refineView.style.display = isRefine ? 'flex' : 'none';
+        }
+        renderRefineToggleBtn();
+    };
+
+    const renderRefineWorkspace = () => {
+        if (!els.refineView) return;
+        session.vault = ensureAmmoVault(game);
+        els.refineView.innerHTML = renderRefinementWorkspaceHtml(game, session.refineState, { context });
+        bindRefinementWorkspaceEvents(els.refineView, game, session.refineState, {
+            context,
+            standalone: !!context.standalone,
+            onRefined: () => {
+                playPlinkoTone(587, 0.14, 'triangle', 0.075);
+                setTimeout(() => playPlinkoTone(880, 0.20, 'sine', 0.08), 80);
+                pulseHaptic([12, 18, 22]);
+            },
+            onRefresh: () => {
+                renderRefineWorkspace();
+                renderRefineToggleBtn();
+            },
+        });
     };
 
     const renderTallyAndAction = () => {
@@ -795,15 +1039,15 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
             }).join('');
             els.tally.innerHTML = `
                 <span>${session.state === 'dissolving' ? '⚡ 副弹拆解中…' : `操控倾台！已落槽 ${session.landedCount}/${total}`}</span>
-                <div class="pf-tally-gains">${gainChips || '<span style="color:#94a3b8;">微调倾台，靠物理弹跳导向高倍槽！</span>'}</div>
+                <div class="pf-tally-gains">${gainChips || '<span style="color:#cbd5e1;">微调倾台，靠物理弹跳导向外翼高倍槽！</span>'}</div>
             `;
             els.action.textContent = '⚡ 瞬间物理结算';
             els.action.disabled = false;
             return;
         }
         if (session.state === 'evolving') {
-            els.tally.innerHTML = `<span style="color:#fde68a;font-weight:800;">✨ 属性珠正在合入主弹并重构弹丸形态…</span>`;
-            els.action.textContent = '⏩ 直接查看属性面板';
+            els.tally.innerHTML = `<span style="color:#fde68a;font-weight:800;">✨ 收获属性珠正在逐颗汇入主弹，触发形态进化…</span>`;
+            els.action.textContent = '⏩ 直接查看进化对比';
             els.action.disabled = false;
             return;
         }
@@ -821,20 +1065,25 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
         if (sim.critBonusSp > 0) extras.push(`+1 SP`);
         els.tally.innerHTML = `
             <div class="pf-tally-gains">
-                <strong style="color:#6ee7b7;">注入收益：</strong>
-                ${gainChips || '<span style="color:#94a3b8;">全落熔渣（主弹完好保留）</span>'}
+                <strong style="color:${session.evoZeroGain ? '#cbd5e1' : '#6ee7b7'};">${session.evoZeroGain ? '熔渣结算：' : '注入收益：'}</strong>
+                ${gainChips || '<span style="color:#cbd5e1;">全部落入 ×0 熔渣区（主弹完好保留）</span>'}
                 ${extras.length ? `<span style="color:#fcd34d;font-size:10.5px;">· ${extras.join(' ')}</span>` : ''}
             </div>
         `;
-        els.action.textContent = '✅ 装入弹匣并出战';
+        els.action.textContent = session.evoZeroGain ? '✅ 确认并返回弹匣' : '✅ 装入弹匣并出战';
         els.action.disabled = false;
     };
 
     const renderAllDom = () => {
+        session.vault = ensureAmmoVault(game);
         renderAltarSockets();
         renderTrayBar();
         renderMagnetRow();
         renderTallyAndAction();
+        syncViewModeDom();
+        if (session.viewMode === 'refine') {
+            renderRefineWorkspace();
+        }
     };
 
     const spawnParticles = (x, y, color, count = 10, power = 2.6) => {
@@ -864,9 +1113,23 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
         { key: 'echo', label: '回响', color: '#818cf8' },
         { key: 'laser', label: '激光', color: '#38bdf8' },
         { key: 'multicast', label: '连射', color: '#fde047' },
+        { key: 'wind', label: '疾风', color: '#5eead4' },
+        { key: 'flying_sword', label: '飞剑', color: '#7dd3fc' },
+        { key: 'overcharge', label: '超载', color: '#f0abfc' },
     ];
 
-    const renderEvolutionComparisonPanel = () => {
+    const formatMiniStarTag = (recipe) => {
+        if (typeof BulletCard.computeBulletStarProfile === 'function') {
+            try {
+                const prof = BulletCard.computeBulletStarProfile(recipe || {});
+                const stars = Math.max(1, Math.min(5, Math.round(Number(prof?.overallStars) || 1)));
+                return `<span style="color:#fde047;font-size:9.5px;letter-spacing:-0.5px;">${'★'.repeat(stars)}<span style="color:#475569;">${'☆'.repeat(5 - stars)}</span></span>`;
+            } catch { /* fallback */ }
+        }
+        return '';
+    };
+
+    const renderEvolutionComparisonPanel = ({ zeroGain = false } = {}) => {
         if (!els.evoPanel || !session.simulation) return;
         const before = session.beforeRecipe || getRecipeByRef(session.primary) || {};
         const after = session.simulation.product || before;
@@ -874,6 +1137,37 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
         const afterImg = getRecipeSpriteDataUrl(after, 48);
         const beforeModel = buildBulletCardModel(before, session.primary.index);
         const afterModel = buildBulletCardModel(after, session.primary.index);
+
+        // (a) 零收益零动画：干脆清爽的熔渣结算卡（占满舞台，不虚张声势播进化动画）
+        if (zeroGain) {
+            els.evoPanel.dataset.evoMode = 'zero-gain';
+            els.evoPanel.style.cssText = 'position:absolute;inset:0;z-index:25;display:flex;align-items:center;justify-content:center;padding:8px;background:rgba(4,9,20,0.92);backdrop-filter:blur(4px);box-sizing:border-box;';
+            const fragNote = session.simulation.refundedFragments > 0
+                ? `<div class="pf-evo-bonus" style="background:rgba(16,185,129,0.18);color:#6ee7b7;border:1px solid rgba(52,211,153,0.45);">♻️ 熔渣回收已触发：获得 +${session.simulation.refundedFragments} 碎片</div>`
+                : '';
+            els.evoPanel.innerHTML = `
+                <div class="pf-evo-card" style="border-color:rgba(148,163,184,0.48);box-shadow:0 12px 28px rgba(0,0,0,0.65);">
+                    <div class="pf-evo-head" style="color:#cbd5e1;">⚙️ 未命中有效倍率 · 熔渣结算</div>
+                    <div class="pf-evo-morph-row" style="justify-content:center;gap:12px;">
+                        <div class="pf-evo-unit">
+                            <div class="pf-evo-orb-box is-old" style="border-color:#94a3b8;"><img src="${beforeImg}" alt="" /></div>
+                            <div class="pf-evo-unit-label" style="color:#e2e8f0;">主弹完好保留 · ${beforeModel.shapeLabel}</div>
+                            <div style="font-size:10px;color:#94a3b8;font-weight:700;">${beforeModel.statsBadge} ${formatMiniStarTag(before)}</div>
+                        </div>
+                    </div>
+                    <div style="text-align:center;font-size:11px;color:#cbd5e1;line-height:1.5;padding:4px 8px;">
+                        本轮全部属性珠均落入 <strong style="color:#94a3b8;">×0 熔渣槽</strong>，主弹属性无变更。
+                    </div>
+                    ${fragNote}
+                </div>
+            `;
+            els.evoPanel.hidden = false;
+            return;
+        }
+
+        // (c) 进化大弹保留上移至画布顶部展示区（0..36%），下方（36%..100%）弹出左右同步对照板
+        els.evoPanel.dataset.evoMode = 'elevated-compare';
+        els.evoPanel.style.cssText = 'position:absolute;top:36%;left:0;right:0;bottom:0;z-index:25;display:flex;align-items:stretch;justify-content:center;padding:4px 6px 6px;background:linear-gradient(180deg, rgba(4,9,20,0.12) 0%, rgba(4,9,20,0.95) 14%, rgba(4,9,20,0.99) 100%);backdrop-filter:none;box-sizing:border-box;';
 
         const diffRows = [];
         for (const item of EVO_COMPARE_KEYS) {
@@ -923,42 +1217,66 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
 
         const bonuses = [];
         const afterMc = getExtraMulticast(after, { respectSingleLock: false });
-        if (afterMc > 0) bonuses.push(`连射+${afterMc}（共 ${1 + afterMc} 连发 · 单发不算连射）`);
+        if (afterMc > 0) bonuses.push(`连射+${afterMc}（共 ${1 + afterMc} 连发）`);
         if (session.simulation.refundedFragments > 0) bonuses.push(`熔渣回收 +${session.simulation.refundedFragments} 碎片`);
         if (session.simulation.critBonusDamage > 0) bonuses.push(`过载暴击 伤+${session.simulation.critBonusDamage}`);
         if (session.simulation.critBonusSp > 0) bonuses.push(`过载充能 +1 SP`);
 
+        const eligibleAfter = getEligibleRefinements(after);
+        const refineHintHtml = eligibleAfter.length > 0
+            ? `<div style="text-align:center;font-size:10px;font-weight:900;color:#a7f3d0;background:rgba(16,185,129,0.2);border:1px solid rgba(52,211,153,0.55);border-radius:6px;padding:3px 6px;">⚗️ 已达「${eligibleAfter[0].icon} ${eligibleAfter[0].name}」门槛！装入后可在属性精炼中蜕变</div>`
+            : '';
+
         els.evoPanel.innerHTML = `
-            <div class="pf-evo-card">
-                <div class="pf-evo-head">✨ 炼金进化完成 · 属性对比</div>
-                <div class="pf-evo-morph-row">
-                    <div class="pf-evo-unit">
-                        <div class="pf-evo-orb-box is-old"><img src="${beforeImg}" alt="" /></div>
-                        <div class="pf-evo-unit-label">原形态 · ${beforeModel.shapeLabel}</div>
+            <div class="pf-evo-card" style="padding:7px 8px;gap:5px;">
+                <div class="pf-evo-morph-row" style="padding:4px 6px;gap:8px;justify-content:space-between;">
+                    <div class="pf-evo-unit" style="flex:1;align-items:center;">
+                        <div style="display:flex;align-items:center;gap:6px;">
+                            <div class="pf-evo-orb-box is-old" style="width:34px;height:34px;"><img src="${beforeImg}" alt="" style="width:24px;height:24px;" /></div>
+                            <div style="text-align:left;min-width:0;">
+                                <div class="pf-evo-unit-label" style="color:#cbd5e1;">原主弹 · ${beforeModel.shapeLabel}</div>
+                                <div style="font-size:9.5px;color:#94a3b8;font-weight:700;">${beforeModel.statsBadge} ${formatMiniStarTag(before)}</div>
+                            </div>
+                        </div>
                     </div>
-                    <div class="pf-evo-morph-arrow">━━▶</div>
-                    <div class="pf-evo-unit">
-                        <div class="pf-evo-orb-box is-new"><img src="${afterImg}" alt="" /></div>
-                        <div class="pf-evo-unit-label is-new">新形态 · ${afterModel.shapeLabel}${afterModel.tier > 0 ? ` ★${afterModel.tier}` : ''}</div>
+                    <div class="pf-evo-morph-arrow" style="font-size:12px;">━━▶</div>
+                    <div class="pf-evo-unit" style="flex:1;align-items:center;">
+                        <div style="display:flex;align-items:center;gap:6px;">
+                            <div class="pf-evo-orb-box is-new" style="width:38px;height:38px;"><img src="${afterImg}" alt="" style="width:30px;height:30px;" /></div>
+                            <div style="text-align:left;min-width:0;">
+                                <div class="pf-evo-unit-label is-new">▲ 新形态 · ${afterModel.shapeLabel}${afterModel.tier > 0 ? ` ★${afterModel.tier}` : ''}</div>
+                                <div style="font-size:9.5px;color:#fde68a;font-weight:800;">${afterModel.statsBadge} ${formatMiniStarTag(after)}</div>
+                            </div>
+                        </div>
                     </div>
                 </div>
                 <div class="pf-evo-grid">${rowsHtml}</div>
                 ${bonuses.length ? `<div class="pf-evo-bonus">${bonuses.join(' · ')}</div>` : ''}
+                ${refineHintHtml}
             </div>
         `;
         els.evoPanel.hidden = false;
     };
 
-    const completeEvolutionToSettled = (W, H) => {
+    const completeEvolutionToSettled = (W, H, { zeroGain = false } = {}) => {
         session.state = 'settled';
-        session.evoBurstPlayed = true;
-        session.shockwaves.push({ x: W * 0.5, y: H * 0.42, r: 12, maxR: 110, color: '#fbbf24', life: 1 });
-        els.sub.textContent = session.simulation?.maxHitMultiplier >= 2
-            ? `🎉 命中 ×${session.simulation.maxHitMultiplier} 高倍率！主弹已完成形态进化`
-            : '✨ 熔炼完成！请检视主弹的原属性与新属性对比';
-        renderEvolutionComparisonPanel();
+        session.evoZeroGain = !!zeroGain;
+        session.evoShowcaseActive = !zeroGain;
+        session.evoBurstPlayed = !zeroGain;
+        if (!zeroGain) {
+            const showcaseY = Math.max(44, H * 0.19);
+            session.shockwaves.push({ x: W * 0.5, y: showcaseY, r: 10, maxR: 84, color: '#fbbf24', life: 1 });
+            els.sub.textContent = session.simulation?.maxHitMultiplier >= 2
+                ? `🎉 命中 ×${session.simulation.maxHitMultiplier} 高倍率！上方新形态已锻成，请对照下方属性变化`
+                : '✨ 形态进化完成！上方展示新形态成品，下方对照原属性与增幅';
+        } else {
+            els.sub.textContent = session.simulation?.refundedFragments > 0
+                ? `♻️ 本次落入 ×0 熔渣区，已回收 +${session.simulation.refundedFragments} 碎片（主弹完整保留）`
+                : '⚙️ 本次未命中有效倍率，主弹完整保留';
+        }
+        renderEvolutionComparisonPanel({ zeroGain });
         renderAllDom();
-        pulseMainSocket();
+        if (!zeroGain) pulseMainSocket();
     };
 
     const beginEvolutionCeremony = (W, H, instant = false) => {
@@ -975,34 +1293,30 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
             round: game.round || 1,
         });
 
-        // 构建环绕飞入主弹的属性融合球队列（按实际落槽增益生成，纯熔渣时生成金色回响火星）
-        const orbs = [];
-        const entries = Object.entries(session.simulation.gains || {});
-        if (entries.length > 0) {
-            let idx = 0;
-            for (const [key, val] of entries) {
-                const count = Math.min(4, Math.max(1, val));
-                for (let k = 0; k < count; k++) {
-                    orbs.push({ key, idx: idx++, startAngle: 0 });
-                }
-            }
-        } else {
-            for (let k = 0; k < 4; k++) orbs.push({ key: 'damage', idx: k, startAngle: 0 });
-        }
-        orbs.forEach((o, i) => {
-            o.startAngle = (Math.PI * 2 * i) / orbs.length - Math.PI / 2;
-        });
-        session.evoOrbs = orbs;
+        const plan = computePlinkoEvolutionPlan(session.simulation);
+        session.evoPlan = plan;
+        session.evoOrbs = plan.orbs;
+        session.evoDuration = plan.totalDuration;
         session.evoTimer = 0;
+        session.evoChargePlayed = false;
         session.evoBurstPlayed = false;
+        session.evoZeroGain = plan.skipEvolution;
+        session.evoShowcaseActive = false;
+
+        // (a) 零收益零动画：总增益 <= 0 直接跳过 evolving 演出，干脆进入熔渣结算！
+        if (plan.skipEvolution) {
+            playPlinkoTone(205, 0.12, 'triangle', 0.045);
+            completeEvolutionToSettled(W, H, { zeroGain: true });
+            return;
+        }
 
         if (instant) {
-            completeEvolutionToSettled(W, H);
+            completeEvolutionToSettled(W, H, { zeroGain: false });
             return;
         }
         session.state = 'evolving';
-        els.sub.textContent = '✨ 落槽属性球正在汇入主弹，触发形态升级…';
-        playPlinkoTone(440, 0.16, 'sine', 0.06);
+        els.sub.textContent = `✨ 收获 ${plan.totalGain} 层属性！逐颗环绕蓄力并触发主弹进化…`;
+        playPlinkoTone(392, 0.12, 'sine', 0.055);
         renderAllDom();
     };
 
@@ -1143,9 +1457,11 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
         }
         session.balls = [];
         session.infusionBeams = [];
-        // 进入合成进化演出（而不是直接干巴巴跳出文字）
+        // 进入合成进化演出（零收益时自动跳过 evolving，进入干脆的熔渣结算）
         beginEvolutionCeremony(W, H, false);
-        playPlinkoTone(session.simulation.maxHitMultiplier >= 2 ? 780 : 520, 0.14, 'triangle', 0.07);
+        if (!session.evoZeroGain) {
+            playPlinkoTone(session.simulation.maxHitMultiplier >= 2 ? 780 : 520, 0.14, 'triangle', 0.07);
+        }
     };
 
     const startCeremony = () => {
@@ -1154,7 +1470,11 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
         const donorRecipe = getRecipeByRef(session.donor);
         if (!primaryRecipe || !donorRecipe) return;
 
-        if (els.evoPanel) els.evoPanel.hidden = true;
+        session.viewMode = 'fusion';
+        if (els.evoPanel) {
+            els.evoPanel.hidden = true;
+            els.evoPanel.style.cssText = '';
+        }
         session.pendingMarbles = dissolveDonorToMarbles(donorRecipe, board.talents);
         session.completedDrops = [];
         session.simulation = null;
@@ -1162,7 +1482,11 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
         session.state = 'dissolving';
         session.dissolveTimer = 0;
         session.evoTimer = 0;
+        session.evoPlan = null;
+        session.evoChargePlayed = false;
         session.evoBurstPlayed = false;
+        session.evoShowcaseActive = false;
+        session.evoZeroGain = false;
         session.evoOrbs = [];
         session.balls = [];
         session.infusionBeams = [];
@@ -1192,6 +1516,11 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
         else game.workshop_renderHud?.();
     };
 
+    els.refineToggle?.addEventListener('click', () => {
+        if (session.state !== 'picking') return;
+        session.viewMode = session.viewMode === 'refine' ? 'fusion' : 'refine';
+        renderAllDom();
+    });
     els.cancel.addEventListener('click', () => {
         if (session.state === 'dissolving' || session.state === 'dropping' || session.state === 'evolving') return;
         closePlinkoFusion(game);
@@ -1202,7 +1531,7 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
         else if (session.state === 'dissolving' || session.state === 'dropping') finishInstant();
         else if (session.state === 'evolving') {
             const { W, H } = syncCanvasSize();
-            completeEvolutionToSettled(W, H);
+            completeEvolutionToSettled(W, H, { zeroGain: !!session.evoZeroGain });
         }
         else if (session.state === 'settled') confirmAndExit();
     });
@@ -1211,6 +1540,11 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
         if (!activeSessions.has(game)) return;
         const dt = session.lastTs ? Math.min(0.05, (ts - session.lastTs) / 1000) : 0.016;
         session.lastTs = ts;
+
+        if (session.viewMode === 'refine') {
+            session.rafId = requestAnimationFrame(drawFrame);
+            return;
+        }
 
         const { W, H, dpr } = syncCanvasSize();
 
@@ -1644,112 +1978,291 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
             ctx.drawImage(orbCanvas, Math.round(x - drawSz / 2), Math.round(y - drawSz / 2), drawSz, drawSz);
         }
 
-        // 8.5 演出阶段 3：属性球汇入主弹 -> 形态蜕变升级演出（evolving）
-        if (session.state === 'evolving') {
+        // 8.5 [Ver 13.0] 三段式进化融合演出（动态节拍逐颗边缘入场+播报 → 0.28s 齐聚蓄力 → 向心撞击光爆 → 大弹上移保留展示）
+        if (session.state === 'evolving' && session.evoPlan && !session.evoPlan.skipEvolution) {
+            const plan = session.evoPlan;
             session.evoTimer += dt;
-            const p = Math.min(1, session.evoTimer / session.evoDuration);
+            const t = session.evoTimer;
             const cx = W * 0.5;
-            const cy = H * 0.46;
+            const cy = H * 0.48;
+            const showcaseY = Math.max(44, H * 0.19);
+            const orbitR = Math.min(64, Math.max(46, Math.min(W, H) * 0.23));
+            const edgeR = Math.hypot(W, H) * 0.56;
 
             // 暗金炼金阵背景蒙层
             ctx.save();
-            ctx.fillStyle = `rgba(3, 7, 18, ${Math.min(0.84, p * 2.8)})`;
+            ctx.fillStyle = `rgba(3, 7, 18, ${Math.min(0.88, (t / 0.22) * 0.88)})`;
             ctx.fillRect(0, 0, W, H);
-
-            // 旋转炼金阵双环
-            ctx.translate(cx, cy);
-            ctx.rotate(ts * 0.0014);
-            ctx.strokeStyle = p >= 0.56 ? 'rgba(251, 191, 36, 0.72)' : 'rgba(56, 189, 248, 0.5)';
-            ctx.lineWidth = 1.6;
-            ctx.beginPath();
-            ctx.arc(0, 0, 62, 0, Math.PI * 2);
-            ctx.stroke();
-            ctx.setLineDash([6, 6]);
-            ctx.beginPath();
-            ctx.arc(0, 0, 44, 0, Math.PI * 2);
-            ctx.stroke();
-            ctx.setLineDash([]);
             ctx.restore();
 
-            // 阶段 A (0..0.56)：原主弹居中，落槽属性球螺旋加速撞入主弹
-            if (p < 0.56) {
-                const mergeP = p / 0.56;
-                const ease = mergeP * mergeP;
-                const shake = mergeP > 0.7 ? (Math.random() - 0.5) * 5 * mergeP : 0;
+            if (t < plan.impactSec) {
+                // 阶段 1 & 2 & 3a：旋转炼金双环 + 原主弹居中
+                const inHold = t >= plan.gatherEndSec && t < plan.chargeEndSec;
+                const inImplode = t >= plan.chargeEndSec;
+                const implodeP = inImplode
+                    ? Math.max(0, Math.min(1, (t - plan.chargeEndSec) / Math.max(0.01, plan.implosionSec)))
+                    : 0;
+
+                ctx.save();
+                ctx.translate(cx, cy);
+                ctx.rotate(ts * (inHold || inImplode ? 0.0036 : 0.0014));
+                ctx.strokeStyle = inImplode
+                    ? 'rgba(253, 224, 71, 0.85)'
+                    : (inHold ? 'rgba(251, 191, 36, 0.72)' : 'rgba(56, 189, 248, 0.48)');
+                ctx.lineWidth = inHold || inImplode ? 2.0 : 1.5;
+                ctx.beginPath();
+                ctx.arc(0, 0, orbitR + 6, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.setLineDash([6, 6]);
+                ctx.beginPath();
+                ctx.arc(0, 0, Math.max(28, orbitR - 16), 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.setLineDash([]);
+                ctx.restore();
+
+                const shakeAmp = inImplode ? 5 * implodeP : (inHold ? 1.8 : 0);
+                const shakeX = shakeAmp > 0 ? (Math.random() - 0.5) * shakeAmp : 0;
+                const shakeY = shakeAmp > 0 ? (Math.random() - 0.5) * shakeAmp : 0;
                 drawCompositeAmmo(ctx, session.beforeRecipe || {}, {
-                    x: cx + shake,
-                    y: cy + shake,
-                    radius: 19 + mergeP * 3,
+                    x: cx + shakeX,
+                    y: cy + shakeY,
+                    radius: 20 + implodeP * 4 + (inHold ? 1.5 : 0),
                     time: ts * 0.004,
                     angle: -Math.PI / 2,
                     animated: true,
                 });
 
-                for (const orb of session.evoOrbs) {
-                    const ang = orb.startAngle + mergeP * Math.PI * 2.6;
-                    const dist = (1 - ease) * 86;
-                    const ox = cx + Math.cos(ang) * dist;
-                    const oy = cy + Math.sin(ang) * dist;
+                // 齐聚蓄力停顿（0.28s）起点音效提示
+                if (inHold && !session.evoChargePlayed) {
+                    session.evoChargePlayed = true;
+                    playPlinkoTone(523.25, 0.22, 'sine', 0.06);
+                    session.shockwaves.push({ x: cx, y: cy, r: orbitR + 12, maxR: orbitR - 8, color: '#fde047', life: 0.9 });
+                }
+
+                // 逐颗渲染已登场的属性珠（边缘飞入 → 环绕停驻 → 0.28s 齐聚蓄力 → 齐齐向心撞入）
+                for (const orb of plan.orbs) {
+                    if (t < orb.enterAt) continue;
                     const am = getAttrMeta(orb.key);
+                    let ox = cx;
+                    let oy = cy;
+                    let tailX = cx;
+                    let tailY = cy;
+
+                    if (t < orb.dockAt) {
+                        // 阶段 1：从舞台边缘飞入环绕轨
+                        const flyP = Math.max(0, Math.min(1, (t - orb.enterAt) / Math.max(0.01, plan.flyInSec)));
+                        const easeOut = 1 - Math.pow(1 - flyP, 3);
+                        const sx = cx + Math.cos(orb.edgeAngle) * edgeR;
+                        const sy = cy + Math.sin(orb.edgeAngle) * edgeR;
+                        const tx = cx + Math.cos(orb.orbitAngle) * orbitR;
+                        const ty = cy + Math.sin(orb.orbitAngle) * orbitR;
+                        ox = sx + (tx - sx) * easeOut;
+                        oy = sy + (ty - sy) * easeOut;
+                        const prevEase = 1 - Math.pow(1 - Math.max(0, flyP - 0.16), 3);
+                        tailX = sx + (tx - sx) * prevEase;
+                        tailY = sy + (ty - sy) * prevEase;
+                    } else if (!inImplode) {
+                        // 环绕原主弹停驻旋转（+ 0.28s 齐聚蓄力）
+                        const orbitElapsed = t - orb.dockAt;
+                        const spinSpeed = inHold ? 2.5 : 1.35;
+                        const ang = orb.orbitAngle + orbitElapsed * spinSpeed;
+                        const pulseR = inHold ? orbitR - Math.sin((t - plan.gatherEndSec) / plan.holdPauseSec * Math.PI) * 5 : orbitR;
+                        ox = cx + Math.cos(ang) * pulseR;
+                        oy = cy + Math.sin(ang) * pulseR;
+                        tailX = cx + Math.cos(ang - 0.26) * pulseR;
+                        tailY = cy + Math.sin(ang - 0.26) * pulseR;
+                    } else {
+                        // 阶段 3a：全部属性珠齐齐螺旋向心撞入主弹
+                        const orbitElapsed = plan.chargeEndSec - orb.dockAt;
+                        const baseAng = orb.orbitAngle + orbitElapsed * 1.65;
+                        const ang = baseAng + implodeP * Math.PI * 1.45;
+                        const dist = orbitR * (1 - Math.pow(implodeP, 2.2));
+                        ox = cx + Math.cos(ang) * dist;
+                        oy = cy + Math.sin(ang) * dist;
+                        tailX = cx + Math.cos(ang - 0.35) * (dist + 18);
+                        tailY = cy + Math.sin(ang - 0.35) * (dist + 18);
+                    }
+
+                    // 每入场 1 颗立刻在珠旁弹出精准属性播报（「增伤！」「火！」「冰！」「弹射！」「穿透！」）+ 递升音阶
+                    if (!orb.announced) {
+                        orb.announced = true;
+                        const dockX = Math.max(38, Math.min(W - 38, cx + Math.cos(orb.orbitAngle) * (orbitR + 14)));
+                        const dockY = Math.max(24, Math.min(H - 22, cy + Math.sin(orb.orbitAngle) * (orbitR + 12)));
+                        session.floatTexts.push({
+                            x: dockX,
+                            y: dockY,
+                            text: orb.callout,
+                            color: am.color || '#fef08a',
+                            life: 1.05,
+                            scale: 1.12,
+                        });
+                        spawnParticles(cx + Math.cos(orb.orbitAngle) * orbitR, cy + Math.sin(orb.orbitAngle) * orbitR, am.color || '#fde047', 6, 2.1);
+                        const semi = EVO_PENTATONIC_SEMITONES[orb.idx % EVO_PENTATONIC_SEMITONES.length];
+                        const octaveBoost = Math.floor(orb.idx / EVO_PENTATONIC_SEMITONES.length) * 0.25;
+                        const freq = 392 * Math.pow(2, semi / 12) * (1 + octaveBoost);
+                        playPlinkoTone(freq, 0.095, 'triangle', 0.052);
+                        pulseHaptic(5);
+                    }
+
+                    // 蓄力期连向主弹的能量细丝
+                    if (inHold) {
+                        ctx.save();
+                        ctx.strokeStyle = am.color;
+                        ctx.globalAlpha = 0.42;
+                        ctx.lineWidth = 1.4;
+                        ctx.beginPath();
+                        ctx.moveTo(ox, oy);
+                        ctx.lineTo(cx, cy);
+                        ctx.stroke();
+                        ctx.restore();
+                    }
+
+                    // 拖尾与属性珠本体
                     ctx.save();
                     ctx.strokeStyle = am.color;
-                    ctx.globalAlpha = 0.55;
-                    ctx.lineWidth = 2;
+                    ctx.globalAlpha = 0.62;
+                    ctx.lineWidth = 2.2;
                     ctx.beginPath();
                     ctx.moveTo(ox, oy);
-                    ctx.lineTo(cx + Math.cos(ang - 0.35) * (dist + 16), cy + Math.sin(ang - 0.35) * (dist + 16));
+                    ctx.lineTo(tailX, tailY);
                     ctx.stroke();
                     ctx.restore();
-                    const orbCanvas = getElementalMarbleCanvas(orb.key, false);
-                    ctx.drawImage(orbCanvas, Math.round(ox - 10), Math.round(oy - 10), 20, 20);
+
+                    const orbCanvas = getElementalMarbleCanvas(orb.key, orb.amount > 1);
+                    const sz = orb.amount > 1 ? 22 : 19;
+                    ctx.drawImage(orbCanvas, Math.round(ox - sz / 2), Math.round(oy - sz / 2), sz, sz);
                 }
+
+                // 阶段提示文字
+                ctx.save();
+                ctx.fillStyle = inHold ? '#fde047' : '#bae6fd';
+                ctx.font = '900 11.5px "Microsoft YaHei", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText(
+                    inImplode ? '✦ 齐心融核 · 形态蜕变 ✦'
+                    : (inHold ? '✦ 全员齐聚 · 蓄力共振 ✦' : `✦ 属性汇聚中 (${plan.orbs.filter(o => o.announced).length}/${plan.orbCount}) ✦`),
+                    cx,
+                    Math.min(H - 16, cy + orbitR + 28)
+                );
+                ctx.restore();
             } else {
-                // 撞击瞬间：爆发金光冲击波 + 主弹蜕变为新形态！
+                // 阶段 3b：向心撞击爆发光爆 → 进化后的大号新形态不删除，平滑上移至顶部展示区！
                 if (!session.evoBurstPlayed) {
                     session.evoBurstPlayed = true;
-                    session.shockwaves.push({ x: cx, y: cy, r: 8, maxR: 118, color: '#fde047', life: 1 });
-                    session.shockwaves.push({ x: cx, y: cy, r: 4, maxR: 78, color: '#38bdf8', life: 1 });
-                    spawnParticles(cx, cy, '#fde047', 26, 4.4);
+                    session.shockwaves.push({ x: cx, y: cy, r: 8, maxR: 120, color: '#fde047', life: 1 });
+                    session.shockwaves.push({ x: cx, y: cy, r: 4, maxR: 80, color: '#38bdf8', life: 1 });
+                    spawnParticles(cx, cy, '#fde047', 28, 4.4);
                     spawnParticles(cx, cy, '#f472b6', 14, 3.2);
-                    playPlinkoTone(587, 0.16, 'triangle', 0.08);
-                    setTimeout(() => playPlinkoTone(880, 0.24, 'sine', 0.085), 90);
+                    playPlinkoTone(587.33, 0.16, 'triangle', 0.08);
+                    setTimeout(() => playPlinkoTone(880, 0.22, 'sine', 0.085), 85);
+                    setTimeout(() => playPlinkoTone(1174.66, 0.24, 'sine', 0.07), 165);
                     pulseHaptic([16, 20, 26]);
                     renderAltarSockets();
                     pulseMainSocket();
                 }
-                const revealP = (p - 0.56) / 0.44;
-                const popScale = 1 + Math.sin(Math.min(1, revealP * 1.4) * Math.PI) * 0.34;
-                // 闪光晕圈
-                const flashA = Math.max(0, 1 - revealP * 2.2);
+
+                const postT = t - plan.impactSec;
+                const revealP = Math.max(0, Math.min(1, postT / Math.max(0.01, plan.burstRevealSec)));
+                const glideP = postT <= plan.burstRevealSec
+                    ? 0
+                    : Math.max(0, Math.min(1, (postT - plan.burstRevealSec) / Math.max(0.01, plan.glideUpSec)));
+                const glideEase = 1 - Math.pow(1 - glideP, 3);
+                const curY = cy + (showcaseY - cy) * glideEase;
+                const popScale = 1 + Math.sin(Math.min(1, revealP * 1.25) * Math.PI) * 0.30 * (1 - glideEase);
+
+                const flashA = Math.max(0, 1 - revealP * 1.6);
                 if (flashA > 0) {
-                    const g = ctx.createRadialGradient(cx, cy, 4, cx, cy, 92);
-                    g.addColorStop(0, `rgba(254, 249, 195, ${flashA * 0.92})`);
+                    const g = ctx.createRadialGradient(cx, curY, 4, cx, curY, 96);
+                    g.addColorStop(0, `rgba(254, 249, 195, ${flashA * 0.94})`);
                     g.addColorStop(0.5, `rgba(251, 191, 36, ${flashA * 0.45})`);
                     g.addColorStop(1, 'rgba(251, 191, 36, 0)');
                     ctx.fillStyle = g;
                     ctx.beginPath();
-                    ctx.arc(cx, cy, 92, 0, Math.PI * 2);
+                    ctx.arc(cx, curY, 96, 0, Math.PI * 2);
                     ctx.fill();
                 }
+
                 drawCompositeAmmo(ctx, session.simulation?.product || session.beforeRecipe || {}, {
                     x: cx,
-                    y: cy,
-                    radius: 23 * popScale,
+                    y: curY,
+                    radius: 25 * popScale,
                     time: ts * 0.006,
                     angle: -Math.PI / 2,
                     animated: true,
                 });
                 ctx.save();
                 ctx.fillStyle = '#fef08a';
-                ctx.font = '900 13px "Microsoft YaHei", sans-serif';
+                ctx.font = '900 12.5px "Microsoft YaHei", sans-serif';
                 ctx.textAlign = 'center';
-                ctx.fillText('✦ 形态进化升级 ✦', cx, cy + 54);
+                ctx.fillText('✦ 形态进化升级 ✦', cx, curY + 42);
                 ctx.restore();
             }
 
-            if (p >= 1) {
-                completeEvolutionToSettled(W, H);
+            if (t >= plan.totalDuration) {
+                completeEvolutionToSettled(W, H, { zeroGain: false });
             }
+        }
+
+        // 8.6 [Ver 13.0] 结算后持续在舞台上方展示区保留进化后的大号新形态弹珠（不删除、持续呼吸发光、承接下方对照板）
+        if (session.state === 'settled' && session.evoShowcaseActive && session.simulation?.product) {
+            const cx = W * 0.5;
+            const showcaseY = Math.max(44, H * 0.19);
+            const breath = Math.sin(ts * 0.0045);
+
+            ctx.save();
+            ctx.fillStyle = 'rgba(3, 7, 18, 0.92)';
+            ctx.fillRect(0, 0, W, H);
+
+            // 顶部展示台放射金晕
+            const glow = ctx.createRadialGradient(cx, showcaseY, 6, cx, showcaseY, 82);
+            glow.addColorStop(0, `rgba(251, 191, 36, ${(0.34 + breath * 0.08).toFixed(3)})`);
+            glow.addColorStop(0.55, 'rgba(56, 189, 248, 0.14)');
+            glow.addColorStop(1, 'rgba(2, 6, 23, 0)');
+            ctx.fillStyle = glow;
+            ctx.beginPath();
+            ctx.arc(cx, showcaseY, 82, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 旋转炼金光环
+            ctx.save();
+            ctx.translate(cx, showcaseY);
+            ctx.rotate(ts * 0.0012);
+            ctx.strokeStyle = 'rgba(253, 224, 71, 0.55)';
+            ctx.lineWidth = 1.4;
+            ctx.setLineDash([5, 5]);
+            ctx.beginPath();
+            ctx.arc(0, 0, 34 + breath * 1.5, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.restore();
+
+            // 向下连接右侧新形态对照板的淡金流光线
+            const beamGrad = ctx.createLinearGradient(cx, showcaseY + 26, W * 0.72, H * 0.38);
+            beamGrad.addColorStop(0, 'rgba(253, 224, 71, 0.55)');
+            beamGrad.addColorStop(1, 'rgba(253, 224, 71, 0.05)');
+            ctx.strokeStyle = beamGrad;
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.moveTo(cx, showcaseY + 24);
+            ctx.quadraticCurveTo(W * 0.62, showcaseY + 34, W * 0.72, H * 0.37);
+            ctx.stroke();
+
+            // 保留的进化大号新形态弹珠本体
+            drawCompositeAmmo(ctx, session.simulation.product, {
+                x: cx,
+                y: showcaseY,
+                radius: 25 + breath * 1.6,
+                time: ts * 0.0055,
+                angle: -Math.PI / 2,
+                animated: true,
+            });
+
+            const prodModel = buildBulletCardModel(session.simulation.product, session.primary.index);
+            ctx.fillStyle = '#fef08a';
+            ctx.font = '900 11.5px "Microsoft YaHei", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(`✦ 新形态 · ${prodModel.shapeLabel}${prodModel.tier > 0 ? ` ★${prodModel.tier}` : ''} ✦`, cx, showcaseY + 38);
+            ctx.restore();
         }
 
         // 9. 能量流光弧线：从倍率槽飞向主弹炉膛，抵达时触发主弹脉冲

@@ -1,7 +1,7 @@
 # src/ui/hud.js 函数索引
 
-> code-indexer 2.3.0 | 总行数: 1860 | 函数数: 41 | 语言: javascript
-> Source SHA256: `aa57aada75d9a45763c9b1bd2207d228a826e7e071face73e910f76e375212b5`
+> code-indexer 2.3.0 | 总行数: 2082 | 函数数: 44 | 语言: javascript
+> Source SHA256: `8a127b4a58235c36f2ada08dd600ac7daf63b501403a9b3b98cf69c2dcf56bbc`
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 **巨型函数警告**: 本文件包含 2 个超过 200 行的函数。
@@ -32,6 +32,7 @@
 | `（未分组）` | ui_scheduleDamageStatsRefresh | method | `ui_scheduleDamageStatsRefresh()` |  |
 | `（未分组）` | run | arrow | `run()` |  |
 | `（未分组）` | ui_updateDamageStats | method | `ui_updateDamageStats()` | ⚠️ 巨型函数，暂无内部节点 |
+| `（未分组）` | getAttrConf | arrow | `getAttrConf(dtype)` |  |
 | `（未分组）` | ui_switchDamageRound | method | `ui_switchDamageRound(direction)` |  |
 | `（未分组）` | ui_toggleDamagePanel | method | `ui_toggleDamagePanel()` |  |
 | `（未分组）` | ui_renderRecipeHUD | method | `ui_renderRecipeHUD()` |  |
@@ -44,7 +45,9 @@
 | `（未分组）` | ui_updateGatheringQueueUI | method | `ui_updateGatheringQueueUI()` |  |
 | `（未分组）` | ui_swapAmmoToChamber | method | `ui_swapAmmoToChamber(targetIndex)` |  |
 | `（未分组）` | ui_openMobileSkillGuide | method | `ui_openMobileSkillGuide()` |  |
-| `（未分组）` | renderSection | arrow | `renderSection(title, items, slotIdx)` |  |
+| `（未分组）` | renderUpgradeControl | arrow | `renderUpgradeControl(sk)` |  |
+| `（未分组）` | renderLockedCard | arrow | `renderLockedCard(slotInfo, hintTitle)` |  |
+| `（未分组）` | renderSection | arrow | `renderSection(title, items, slotIdx, slotInfo, lockedTitle)` |  |
 | `（未分组）` | close | arrow | `close(e)` |  |
 | `（未分组）` | stopLeak | arrow | `stopLeak(e)` |  |
 | `（未分组）` | ui_renderMobileCombatDock | method | `ui_renderMobileCombatDock()` |  |

@@ -133,7 +133,7 @@ export const combat_system = {
     // @perf-impact: 药剂法术释放反馈 - 复用既有粒子、飞剑、闪电与冲击波入口，受 CONFIG.performance 现有预算限制。
     combat_activatePotionSpell() {
         if (this.phase !== 'combat' || this.isEnemyTurn) return;
-        const unlocked = !!(this.potionAlchemyUnlocked || (this.ownedRelics || []).includes('relic_sage_apothecary'));
+        const unlocked = this.potionAlchemyUnlocked !== false;
         if (!unlocked) return;
 
         const prepared = this.preparedPotionSpell;
@@ -375,6 +375,30 @@ export const combat_system = {
             return true;
         };
 
+        const emitChromaticTension = (ringScale = 0.86) => {
+            this.spawn_createAssimilationWave?.(point.x, point.y, color, {
+                maxRadius: Math.max(44, radius * ringScale),
+                intensity: Math.min(1.15, intensity * 0.85),
+                growthSpeed: 3.6,
+                fadeSpeed: 0.055,
+            });
+            if (!budget.isLow) {
+                this.combat_emitPotionRadialParticles(point, '#fef9c3', 'spark', Math.max(3, Math.ceil(budget.accentCount * 0.85)), {
+                    spawnRadius: 10,
+                    speed: 2.8,
+                    sizeMult: 0.78,
+                    gravity: 0.01,
+                    drag: 0.92,
+                });
+                this.combat_emitPotionRadialParticles(point, color, 'line', budget.isMid ? 4 : 6, {
+                    spawnRadius: Math.max(14, radius * 0.2),
+                    speed: 1.9,
+                    life: 0.34,
+                    scale: { x: 16, y: 0.5 },
+                });
+            }
+        };
+
         if (profile.shatterStyle === 'seal') {
             this.spawn_createAssimilationPulse?.(point.x, point.y, color, {
                 isMutation: true,
@@ -395,11 +419,12 @@ export const combat_system = {
                     scale: { x: budget.isMid ? 16 : 22, y: 0.55 },
                 });
             }
+            emitChromaticTension(0.75);
             return;
         }
 
         if (profile.shatterStyle === 'mist_bloom') {
-            explosion({ intensity: intensity * 0.72 });
+            explosion({ intensity: intensity * 0.78 });
             const mistMode = profile.burstMode === 'venom' ? 'venom' : 'mist';
             this.combat_emitPotionRadialParticles(point, color, mistMode, budget.radialCount + (budget.isLow ? 0 : 3), {
                 spawnRadius: Math.max(14, radius * 0.18),
@@ -408,13 +433,14 @@ export const combat_system = {
                 gravity: profile.burstMode === 'venom' ? -0.05 : 0.0,
                 drag: 0.96,
             });
+            emitChromaticTension(0.92);
             return;
         }
 
         if (profile.shatterStyle === 'mark') {
             this.spawn_createAssimilationWave?.(point.x, point.y, color, {
                 maxRadius: Math.max(46, radius * 0.72),
-                intensity: 0.78,
+                intensity: 0.82,
                 growthSpeed: 3.4,
                 fadeSpeed: 0.052,
             });
@@ -425,13 +451,14 @@ export const combat_system = {
                 gravity: 0.02,
             });
             this.combat_emitPotionShortBolts(point, budget.boltCount, radius * 0.72);
+            emitChromaticTension(0.7);
             return;
         }
 
         if (profile.shatterStyle === 'shard_sigil') {
             this.spawn_createAssimilationWave?.(point.x, point.y, color, {
                 maxRadius: Math.max(48, radius),
-                intensity: 0.72,
+                intensity: 0.78,
                 growthSpeed: 3.2,
                 fadeSpeed: 0.05,
             });
@@ -450,6 +477,7 @@ export const combat_system = {
                     scale: { x: 18, y: 0.5 },
                 });
             }
+            emitChromaticTension(0.84);
             return;
         }
 
@@ -460,14 +488,14 @@ export const combat_system = {
                     maxRadius: Math.max(72, radius),
                     damageRadius: radius,
                     coverageRing: true,
-                    intensity: intensity * 0.85,
+                    intensity: intensity * 0.88,
                 });
             } else {
-                explosion({ intensity: intensity * 0.82 });
+                explosion({ intensity: intensity * 0.85 });
             }
             this.spawn_createAssimilationWave?.(point.x, point.y, color, {
                 maxRadius: Math.max(54, radius * 0.72),
-                intensity: 0.88,
+                intensity: 0.9,
                 growthSpeed: 4.2,
                 fadeSpeed: 0.06,
             });
@@ -483,11 +511,12 @@ export const combat_system = {
                 speed: 2.6,
                 gravity: 0.0,
             });
+            emitChromaticTension(0.95);
             return;
         }
 
         if (profile.shatterStyle === 'overload_blast') {
-            explosion({ intensity: intensity * 1.18, isOvercharge: true });
+            explosion({ intensity: intensity * 1.22, isOvercharge: true });
             this.combat_emitPotionRadialParticles(point, color, 'ember', budget.radialCount, {
                 spawnRadius: 12,
                 speed: 2.4,
@@ -495,12 +524,14 @@ export const combat_system = {
                 sizeMult: 1.1,
             });
             this.combat_emitPotionShortBolts(point, budget.boltCount + (budget.isLow ? 0 : 1), radius * 0.62);
+            emitChromaticTension(1.0);
             return;
         }
 
         if (!explosion()) {
             this.spawn_createShockwave?.(point.x, point.y, color);
         }
+        emitChromaticTension(0.9);
         if (!budget.isLow) {
             this.combat_emitPotionRadialParticles(point, color, profile.burstMode, budget.accentCount, {
                 spawnRadius: 12,
@@ -1534,6 +1565,78 @@ export const combat_system = {
         return (skill && (skill.color || skill.params?.particleColor || skill.params?.explosionColor)) || '#c4b5fd';
     },
 
+    // @perf-impact: [v13.0] 过载填装炮膛金环蓄能波 + 螺旋充能粒子 + 镀色弹光效（严格遵守画质档位预算）
+    combat_playOverloadChamberVFX(attrColor = '#fbbf24', level = 1) {
+        const quality = this.perfQualityLevel || 'high';
+        const isLow = quality === 'low';
+        const isMid = quality === 'medium';
+        const cx = this.width / 2;
+        const cy = Math.max(90, this.height - 92);
+        const lv = Math.max(1, Math.min(3, Number(level) || 1));
+
+        // 1. 炮膛金环蓄能波 + 外圈属性镀色环
+        this.spawn_createSkillIgnition?.(cx, cy, '#fbbf24', {
+            skillTier: 'premium',
+            intensity: 0.92 + lv * 0.14,
+            radius: 34 + lv * 6,
+            withShockwave: true,
+        });
+        this.spawn_createAssimilationWave?.(cx, cy, '#fbbf24', {
+            maxRadius: 46 + lv * 10,
+            intensity: 0.95,
+            growthSpeed: 3.4,
+            fadeSpeed: 0.055,
+        });
+        if (!isLow) {
+            this.spawn_createAssimilationWave?.(cx, cy, attrColor || '#fbbf24', {
+                maxRadius: 34 + lv * 8,
+                intensity: 0.85,
+                growthSpeed: 2.6,
+                fadeSpeed: 0.05,
+            });
+        }
+
+        // 2. 螺旋向心充能粒子（金环 + 镀色双螺旋）
+        const spiralCount = isLow ? 6 : (isMid ? 12 : 18);
+        const orbitR = 32 + lv * 5;
+        for (let i = 0; i < spiralCount; i++) {
+            const angle = (i / spiralCount) * Math.PI * 2;
+            const px = cx + Math.cos(angle) * orbitR;
+            const py = cy + Math.sin(angle) * orbitR;
+            const col = i % 2 === 0 ? '#fbbf24' : (attrColor || '#fde047');
+            const p = this.spawn_createParticle?.(px, py, col, 'spark');
+            if (p && p.vel) {
+                // 向心收缩 + 切向旋转，呈现炮膛螺旋蓄能感
+                const tangent = angle + Math.PI * 0.55;
+                p.vel.x = Math.cos(tangent) * 1.45 - Math.cos(angle) * 2.1;
+                p.vel.y = Math.sin(tangent) * 1.45 - Math.sin(angle) * 2.1;
+                p.size = (p.size || 3) * (1.0 + lv * 0.12);
+                p.life = 0.55;
+                p.drag = 0.94;
+            }
+        }
+
+        // 3. 镀色弹放射光丝（打击张力高光）
+        const glintCount = isLow ? 3 : (isMid ? 6 : 8);
+        for (let i = 0; i < glintCount; i++) {
+            const angle = (i / glintCount) * Math.PI * 2 + 0.25;
+            const p = this.spawn_createParticle?.(
+                cx + Math.cos(angle) * 10,
+                cy + Math.sin(angle) * 10,
+                i % 2 === 0 ? '#fef9c3' : (attrColor || '#fbbf24'),
+                'line'
+            );
+            if (p && p.vel) {
+                p.vel.x = Math.cos(angle) * (2.6 + lv * 0.4);
+                p.vel.y = Math.sin(angle) * (2.6 + lv * 0.4);
+                p.life = 0.36;
+                p.scale = { x: 14 + lv * 3, y: 0.55 };
+            }
+        }
+
+        eventBus.emit(EVENT_TYPES.UI_FLASH_EFFECT, { color: 'rgba(251, 191, 36, 0.14)', duration: 160 });
+    },
+
     // @perf-impact: 玩家主动技能释放反馈 - 复用 skill ignition 的粒子/冲击波三档预算，不新增常驻对象或 CONFIG.performance 字段
     combat_playSkillCastVFX(skill, opts = {}) {
         if (!skill || typeof this.spawn_createSkillIgnition !== 'function') return;
@@ -1546,22 +1649,43 @@ export const combat_system = {
 
         this.spawn_createSkillIgnition(x, y, color, {
             skillTier: tier,
-            intensity: opts.intensity ?? (isPremium ? 1.25 : 0.75),
-            radius: opts.radius ?? (isPremium ? 44 : 28),
-            withShockwave: opts.withShockwave ?? isPremium,
+            intensity: opts.intensity ?? (isPremium ? 1.32 : 0.85),
+            radius: opts.radius ?? (isPremium ? 48 : 32),
+            withShockwave: opts.withShockwave ?? true,
         });
+
+        // [v13.0] 释放蓄能震荡环 + 色散火花
+        this.spawn_createAssimilationWave?.(x, y, color, {
+            maxRadius: isPremium ? 62 : 42,
+            intensity: isPremium ? 0.92 : 0.72,
+            growthSpeed: isPremium ? 3.8 : 3.0,
+            fadeSpeed: 0.055,
+        });
+
+        if (quality !== 'low') {
+            const sparkCount = isPremium ? (quality === 'medium' ? 8 : 12) : 6;
+            for (let i = 0; i < sparkCount; i++) {
+                const a = (i / sparkCount) * Math.PI * 2;
+                const p = this.spawn_createParticle?.(x, y, i % 3 === 0 ? '#f8fafc' : color, 'spark');
+                if (p && p.vel) {
+                    p.vel.x = Math.cos(a) * (isPremium ? 3.1 : 2.2);
+                    p.vel.y = Math.sin(a) * (isPremium ? 3.1 : 2.2);
+                    p.life = 0.42;
+                }
+            }
+        }
 
         if (isPremium && quality !== 'low') {
             this.spawn_createSkillIgnition(x, Math.max(72, this.height * 0.22), color, {
                 skillTier: tier,
-                intensity: 0.58,
-                radius: 26,
+                intensity: 0.65,
+                radius: 30,
                 withShockwave: false,
             });
         }
     },
 
-    // @perf-impact: 玩家主动技能命中特效 - 目标数按画质截断，粒子/铭刻波由既有预算限流
+    // @perf-impact: 玩家主动技能命中特效 - 目标数按画质截断，增强受击震荡环、色散火花与打击张力
     combat_playSkillImpactVFX(skill, targets, opts = {}) {
         if (!skill || typeof this.spawn_createSkillIgnition !== 'function') return;
         const list = (Array.isArray(targets) ? targets : [targets]).filter(e => e && e.active && e.pos);
@@ -1582,17 +1706,33 @@ export const combat_system = {
             const y = e.pos.y + (Number.isFinite(opts.offsetY) ? opts.offsetY : 0);
             this.spawn_createSkillIgnition(x, y, color, {
                 skillTier: tier,
-                intensity: isPremium ? 0.55 : 0.32,
-                radius: isPremium ? 22 : 16,
+                intensity: isPremium ? 0.68 : 0.42,
+                radius: isPremium ? 26 : 18,
                 withShockwave: false,
             });
-            if (isPremium && quality !== 'low' && i % 2 === 0 && typeof this.spawn_createAssimilationWave === 'function') {
+            // 受击震荡环
+            if (typeof this.spawn_createAssimilationWave === 'function' && (quality !== 'low' || i === 0)) {
                 this.spawn_createAssimilationWave(x, y, color, {
-                    maxRadius: 34,
-                    intensity: 0.45,
-                    growthSpeed: 2.4,
+                    maxRadius: isPremium ? 42 : 30,
+                    intensity: isPremium ? 0.62 : 0.45,
+                    growthSpeed: 3.1,
                     fadeSpeed: 0.06,
                 });
+            }
+            // 色散冲击火花（主色 + 高光白芯）
+            if (quality !== 'low') {
+                const bursts = isPremium ? (quality === 'medium' ? 4 : 6) : 3;
+                for (let b = 0; b < bursts; b++) {
+                    const ang = (b / bursts) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
+                    const p = this.spawn_createParticle?.(x, y, b % 2 === 0 ? color : '#f8fafc', b % 2 === 0 ? 'spark' : 'line');
+                    if (p && p.vel) {
+                        const spd = 2.0 + Math.random() * 1.8;
+                        p.vel.x = Math.cos(ang) * spd;
+                        p.vel.y = Math.sin(ang) * spd;
+                        p.life = 0.34;
+                        if (p.mode === 'line') p.scale = { x: 14, y: 0.5 };
+                    }
+                }
             }
         }
     },
@@ -1614,8 +1754,8 @@ export const combat_system = {
             this.combat_skillCharge_updateUI();
         }
         
-        audio.playPowerup(5); 
-        showToast(`释放: ${skill.name}!`);
+        try { audio.playPowerup?.(5); } catch (_) {}
+        try { showToast(`释放: ${skill.name}!`); } catch (_) {}
         this.combat_playSkillCastVFX(skill);
 
         const p = skill.params;
@@ -1900,42 +2040,241 @@ export const combat_system = {
      * @param {boolean} [opts.allowEditorPopup=true] 是否允许在装备已满又有新解锁时自动弹出编辑器
      * @returns {boolean} 装配后的 activeSkills 是否发生变化
      */
-    combat_recomputeActiveSkills(opts = {}) {
-        const allowEditorPopup = opts.allowEditorPopup !== false;
+    /**
+     * [v13.0] 查询技能当前等级（默认 Lv.1，封顶 CONFIG.skillProgression.maxLevel = 3）
+     */
+    combat_getSkillLevel(skillId) {
+        const maxLv = CONFIG?.skillProgression?.maxLevel || 3;
+        const raw = Number(this.skillLevels?.[skillId]);
+        if (!Number.isFinite(raw) || raw < 1) return 1;
+        return Math.max(1, Math.min(maxLv, Math.floor(raw)));
+    },
+
+    /**
+     * [v13.0] 获取技能当前等级倍率（Lv.1=1.0, Lv.2=1.30, Lv.3=1.65）
+     */
+    combat_getSkillLevelMultiplier(skillId) {
+        const lv = this.combat_getSkillLevel(skillId);
+        const map = CONFIG?.skillProgression?.levelMultipliers || { 1: 1.0, 2: 1.3, 3: 1.65 };
+        return Number(map[lv]) || 1.0;
+    },
+
+    /**
+     * [v13.0] 获取技能升级元数据（用于技能抽屉按钮与校验）
+     */
+    combat_getSkillUpgradeInfo(skillId) {
+        const prog = CONFIG?.skillProgression || {};
+        const maxLevel = prog.maxLevel || 3;
+        const level = this.combat_getSkillLevel(skillId);
+        const nextLevel = level < maxLevel ? level + 1 : null;
+        const cost = nextLevel ? (prog.upgradeCosts?.[nextLevel] ?? (nextLevel === 2 ? 18 : 36)) : 0;
+        const mults = prog.levelMultipliers || { 1: 1.0, 2: 1.3, 3: 1.65 };
+        const pool = Array.isArray(this.unlockedSkills) ? this.unlockedSkills : [];
+        const active = Array.isArray(this.activeSkills) ? this.activeSkills : [];
+        const isUnlocked = pool.some(s => s && s.id === skillId) || active.some(s => s && s.id === skillId);
+        const fragments = Math.max(0, Number(this.runFragments) || 0);
+        let reason = '';
+        if (!isUnlocked) reason = 'not_unlocked';
+        else if (!nextLevel) reason = 'max_level';
+        else if (fragments < cost) reason = 'insufficient_fragments';
+        return {
+            skillId,
+            level,
+            maxLevel,
+            nextLevel,
+            cost,
+            fragments,
+            isUnlocked,
+            canUpgrade: reason === '',
+            reason,
+            multiplier: Number(mults[level]) || 1.0,
+            nextMultiplier: nextLevel ? (Number(mults[nextLevel]) || 1.0) : null,
+        };
+    },
+
+    /**
+     * [v13.0] 消耗局内碎片（runFragments）将已解锁技能从 Lv.1 升至 Lv.3
+     */
+    combat_upgradeSkill(skillId) {
+        const info = this.combat_getSkillUpgradeInfo(skillId);
+        const skill = (SKILL_DB || []).find(s => s && s.id === skillId) || null;
+        if (!skill || !info.isUnlocked) {
+            try { showToast('请先解锁该技能后再升级'); } catch (_) {}
+            return { ok: false, reason: 'not_unlocked', skillId };
+        }
+        if (!info.nextLevel) {
+            try { showToast(`【${skill.name}】已达最高等级 Lv.${info.maxLevel}`); } catch (_) {}
+            return { ok: false, reason: 'max_level', skillId, level: info.level };
+        }
+        if (info.fragments < info.cost) {
+            try { showToast(`局内碎片不足（需要 ${info.cost}，当前 ${info.fragments}）`); } catch (_) {}
+            return { ok: false, reason: 'insufficient_fragments', skillId, cost: info.cost, fragments: info.fragments };
+        }
+        this.runFragments = Math.max(0, info.fragments - info.cost);
+        if (!this.skillLevels || typeof this.skillLevels !== 'object') this.skillLevels = {};
+        this.skillLevels[skillId] = info.nextLevel;
+
+        if (this.phase === 'combat') {
+            this.combat_playOverloadChamberVFX?.(skill.color || '#fbbf24', info.nextLevel);
+        }
+        try { audio.playPowerup?.(4); } catch (e2) {}
+        try { showToast(`⚡ 【${skill.name}】升至 Lv.${info.nextLevel}！`); } catch (_) {}
+
+        this.ui?.updateSkillBar?.(this.skillPoints || 0, this.activeSkills || []);
+        this.ui_renderMobileCombatDock?.();
+        if (typeof this.ui_updateRunFragmentDisplay === 'function') this.ui_updateRunFragmentDisplay();
+        if (typeof this.sys_saveRunState === 'function') this.sys_saveRunState();
+        return {
+            ok: true,
+            skillId,
+            level: info.nextLevel,
+            cost: info.cost,
+            remainingFragments: this.runFragments,
+        };
+    },
+
+    /**
+     * [v13.0] 汇总 3 个技能槽的渐进解锁里程碑状态（供 combat_recomputeActiveSkills 与技能指南抽屉共用）
+     */
+    combat_getSkillSlotStatus() {
+        const prog = CONFIG?.skillProgression || {};
+        const s2Cfg = prog.slots?.slot2 || {};
+        const unlockRound = Number(s2Cfg.unlockRound ?? 4);
+        const unlockElementLayers = Number(s2Cfg.unlockElementLayers ?? 6);
+        const unlockOnBoss = s2Cfg.unlockOnBoss !== false;
+
+        const counts = { pyro: 0, cryo: 0, lightning: 0, venom: 0, bounce: 0, pierce: 0, scatter: 0, laser: 0 };
+        const mag = Array.isArray(this.ammoQueue) && this.ammoQueue.length > 0
+            ? this.ammoQueue
+            : (Array.isArray(this.workshopRun?.baseMagazine) ? this.workshopRun.baseMagazine : []);
+        for (const r of mag) {
+            if (!r) continue;
+            for (const k of Object.keys(counts)) {
+                const v = Number(r[k]) || 0;
+                if (v > 0) counts[k] += v;
+            }
+            if (r.isLaser) counts.laser += 1;
+        }
+        for (const slot of (this.runeGrid || [])) {
+            if (!slot) continue;
+            const def = (typeof RUNE_DB !== 'undefined' ? RUNE_DB : []).find(d => d && d.id === (slot.id || slot));
+            if (def && counts[def.element] !== undefined) {
+                counts[def.element] += (Number(slot.level) || 1) * (Number(def.baseStatPerLevel) || 1);
+            }
+        }
+        let dominantKey = 'damage';
+        let dominantLayers = 0;
+        for (const [k, v] of Object.entries(counts)) {
+            if (v > dominantLayers) {
+                dominantLayers = v;
+                dominantKey = k;
+            }
+        }
+        const roundNow = Number(this.round) || 1;
+        const isBossActive = Array.isArray(this.enemies) && this.enemies.some(e => e && e.active && (e.isBoss || e.type === 'boss'));
+        const hasBossHistory = (Array.isArray(this.bossDefeatedLog) && this.bossDefeatedLog.length > 0) || (Number(this._bossSpawnCount) || 0) > 0;
+        const bossCondition = unlockOnBoss && (isBossActive || hasBossHistory);
+
+        const awakened = !!this.firstSkillChargeUnlocked;
+        const slot2Unlocked = awakened && (roundNow >= unlockRound || dominantLayers >= unlockElementLayers || bossCondition);
+
         const rwIds = this._activeRunewordIds instanceof Set ? this._activeRunewordIds : new Set();
         const owned = Array.isArray(this.ownedRelics) ? this.ownedRelics : [];
         const purchased = Array.isArray(this.purchasedSkillIds) ? this.purchasedSkillIds : [];
+        const extraTrumpPool = [];
+        for (const sk of (SKILL_DB || [])) {
+            if (!sk || !sk.id || sk.source === 'legacy' || sk.slotRole === 'tactical' || sk.slotRole === 'resonance') continue;
+            let unlocked = false;
+            if (sk.unlockRuneword && rwIds.has(sk.unlockRuneword)) unlocked = true;
+            else if (sk.unlockRelic && owned.includes(sk.unlockRelic)) unlocked = true;
+            if (!unlocked && purchased.includes(sk.id)) unlocked = true;
+            if (unlocked) extraTrumpPool.push(sk);
+        }
 
-        // —— 1. [v10.0] 3 槽弹道/流派联动技能重做 ——
-        // 槽 1（固定战术技 1 SP）：过载填装
-        // 槽 2（流派奥义 2 SP）：按弹匣 + 符文盘最高层数属性自动共鸣（支持玩家在技能图鉴手动切换）
-        // 槽 3（战术王牌 2 SP）：默认炼金屏障，若获得遗物/商店大招自动优先装备并支持切换
+        const chargePct = Math.round(Math.max(0, Math.min(1, Number(this.skillChargeActualValue) || 0)) * 100);
+        return {
+            awakened,
+            dominantKey,
+            dominantLayers,
+            round: roundNow,
+            extraTrumpPool,
+            slot1: {
+                unlocked: awakened,
+                ruleText: prog.slots?.slot1?.label || '首次技能充能满条（100%）觉醒解锁',
+                progressText: awakened ? '已觉醒' : `蓄能进度 ${chargePct}%`,
+            },
+            slot2: {
+                unlocked: slot2Unlocked,
+                unlockRound,
+                unlockElementLayers,
+                ruleText: s2Cfg.label || `第 ${unlockRound} 回合 / 主属性累计 ≥${unlockElementLayers} 层 / 首领战解锁`,
+                progressText: slot2Unlocked
+                    ? '已解锁'
+                    : (awakened
+                        ? `当前 R${roundNow}/${unlockRound} · 主属性 ${dominantLayers}/${unlockElementLayers} 层`
+                        : '需先完成首技充能觉醒'),
+            },
+            slot3: {
+                unlocked: awakened && extraTrumpPool.length > 0,
+                ruleText: prog.slots?.slot3?.label || '激活符文词条 / 拾取技能遗物 / 局内商店购买解锁',
+                progressText: (awakened && extraTrumpPool.length > 0)
+                    ? `已解锁 ${extraTrumpPool.length} 项王牌技`
+                    : '未获得词条/遗物/商店王牌技能',
+            },
+        };
+    },
+
+    combat_recomputeActiveSkills(opts = {}) {
+        const allowEditorPopup = opts.allowEditorPopup !== false;
         const findSkill = (id) => (SKILL_DB || []).find(s => s && s.id === id) || null;
+        const cap = (CONFIG.gameplay && CONFIG.gameplay.maxEquippedSkills) || 3;
+
+        // —— 0. 迁移旧 skill_point 槽：SP 仅由技能充能条发放 ——
+        if (!Array.isArray(this.unlockedSlots)) this.unlockedSlots = [];
+        if (this.unlockedSlots.includes('skill_point')) {
+            this.unlockedSlots = this.unlockedSlots.filter(t => t !== 'skill_point');
+            this.slotCount = Math.max(1, Math.min(this.slotCount || 1, this.unlockedSlots.length || 1));
+        }
+
+        // —— 1. [v13.0] 初始零技能门控：首次技能充能满条觉醒前，activeSkills 为空数组 ——
+        if (!this.firstSkillChargeUnlocked) {
+            const prev = Array.isArray(this.activeSkills) ? this.activeSkills : [];
+            const changed = prev.length !== 0;
+            this.unlockedSkills = [];
+            this.equippedSkillIds = [];
+            this.activeSkills = [];
+            this._seenSkillIds = new Set();
+
+            if (this.ui && typeof this.ui.updateSkillBar === 'function') {
+                this.ui.updateSkillBar(this.skillPoints || 0, this.activeSkills);
+            }
+            if (typeof this.ui_renderMobileCombatDock === 'function') {
+                this.ui_renderMobileCombatDock();
+            }
+            if (typeof document !== 'undefined') {
+                const skillBar = document.getElementById('skill-bar');
+                if (skillBar) {
+                    const potionUnlocked = this.potionAlchemyUnlocked !== false && !!this.preparedPotionSpell;
+                    skillBar.style.display = (this.phase === 'combat' && potionUnlocked) ? 'flex' : 'none';
+                }
+                const spPanel = document.getElementById('sp-panel');
+                if (spPanel) {
+                    spPanel.style.opacity = '0';
+                    spPanel.style.pointerEvents = 'none';
+                }
+                const editBtn = document.getElementById('skill-editor-open-btn');
+                if (editBtn) editBtn.style.display = 'none';
+            }
+            return changed;
+        }
+
+        // —— 2. [v13.0] 渐进 3 槽装配 ——
+        // 槽 1（首满充能觉醒 · 1 SP）：过载填装
+        // 槽 2（流派奥义 · 2 SP）：仅在达成回合/主属性/首领里程碑后解锁
+        // 槽 3（战术王牌）：仅通过符文词条/遗物/商店解锁（不再白送炼金屏障）
+        const status = this.combat_getSkillSlotStatus();
         const detectDominantResonanceId = () => {
-            const counts = { pyro: 0, cryo: 0, lightning: 0, venom: 0, bounce: 0, pierce: 0, scatter: 0, laser: 0 };
-            const mag = Array.isArray(this.ammoQueue) && this.ammoQueue.length > 0
-                ? this.ammoQueue
-                : (Array.isArray(this.workshopRun?.baseMagazine) ? this.workshopRun.baseMagazine : []);
-            for (const r of mag) {
-                if (!r) continue;
-                for (const k of Object.keys(counts)) {
-                    const v = Number(r[k]) || 0;
-                    if (v > 0) counts[k] += v;
-                }
-                if (r.isLaser) counts.laser += 1;
-            }
-            for (const slot of (this.runeGrid || [])) {
-                if (!slot) continue;
-                const def = (typeof RUNE_DB !== 'undefined' ? RUNE_DB : []).find(d => d && d.id === (slot.id || slot));
-                if (def && counts[def.element] !== undefined) {
-                    counts[def.element] += (Number(slot.level) || 1) * (Number(def.baseStatPerLevel) || 1);
-                }
-            }
-            let bestKey = 'damage';
-            let bestVal = 0;
-            for (const [k, v] of Object.entries(counts)) {
-                if (v > bestVal) { bestVal = v; bestKey = k; }
-            }
+            const bestKey = status.dominantKey;
             if (bestKey === 'pyro') return 'skill_res_pyro';
             if (bestKey === 'cryo') return 'skill_res_cryo';
             if (bestKey === 'lightning') return 'skill_res_lightning';
@@ -1944,37 +2283,30 @@ export const combat_system = {
             return 'skill_res_volley';
         };
 
-        const resonancePool = (SKILL_DB || []).filter(s => s && s.slotRole === 'resonance');
-        const extraTrumpPool = [];
-        for (const sk of (SKILL_DB || [])) {
-            if (!sk || !sk.id || sk.source === 'legacy' || sk.slotRole === 'tactical' || sk.slotRole === 'resonance') continue;
-            if (sk.slotRole === 'trump') continue;
-            let unlocked = false;
-            if (sk.unlockRuneword && rwIds.has(sk.unlockRuneword)) unlocked = true;
-            else if (sk.unlockRelic && owned.includes(sk.unlockRelic)) unlocked = true;
-            if (!unlocked && purchased.includes(sk.id)) unlocked = true;
-            if (unlocked) extraTrumpPool.push(sk);
-        }
+        const resonancePool = status.slot2.unlocked
+            ? (SKILL_DB || []).filter(s => s && s.slotRole === 'resonance')
+            : [];
+        const extraTrumpPool = status.extraTrumpPool;
 
         const slot1 = findSkill('skill_overload_chamber');
         const autoResId = detectDominantResonanceId();
-        const slot2 = (this._v10SelectedResonanceId && findSkill(this._v10SelectedResonanceId))
-            || findSkill(autoResId)
-            || findSkill('skill_res_volley');
-        const defaultTrump = findSkill('skill_alchemy_aegis');
-        const trumpCandidates = [...extraTrumpPool, ...(defaultTrump ? [defaultTrump] : [])];
-        const slot3 = (this._v10SelectedTrumpId && trumpCandidates.find(s => s.id === this._v10SelectedTrumpId))
-            || extraTrumpPool[0]
-            || defaultTrump;
+        const slot2 = status.slot2.unlocked
+            ? ((this._v10SelectedResonanceId && findSkill(this._v10SelectedResonanceId))
+                || findSkill(autoResId)
+                || findSkill('skill_res_volley'))
+            : null;
+        const slot3 = extraTrumpPool.length > 0
+            ? ((this._v10SelectedTrumpId && extraTrumpPool.find(s => s.id === this._v10SelectedTrumpId))
+                || extraTrumpPool[0])
+            : null;
 
         const pool = [
             ...(slot1 ? [slot1] : []),
             ...resonancePool,
-            ...trumpCandidates,
+            ...extraTrumpPool,
         ];
         this.unlockedSkills = pool;
         const hasPool = pool.length > 0;
-        const cap = (CONFIG.gameplay && CONFIG.gameplay.maxEquippedSkills) || 3;
 
         const result = [slot1, slot2, slot3].filter(Boolean).slice(0, cap);
         this.equippedSkillIds = result.map(s => s.id);
@@ -1984,13 +2316,6 @@ export const combat_system = {
         const prev = Array.isArray(this.activeSkills) ? this.activeSkills : [];
         const changed = prev.length !== result.length || result.some((s, i) => (prev[i] && prev[i].id) !== s.id);
         this.activeSkills = result;
-
-        // —— 4. 迁移旧 skill_point 槽：SP 仅由技能充能条发放 ——
-        if (!Array.isArray(this.unlockedSlots)) this.unlockedSlots = [];
-        if (this.unlockedSlots.includes('skill_point')) {
-            this.unlockedSlots = this.unlockedSlots.filter(t => t !== 'skill_point');
-            this.slotCount = Math.max(1, Math.min(this.slotCount || 1, this.unlockedSlots.length || 1));
-        }
 
         // —— 5. 刷新技能栏 / SP 面板 / 编辑器入口（DOM 不可用时安全跳过） ——
         if (this.ui && typeof this.ui.updateSkillBar === 'function') {
@@ -2076,27 +2401,58 @@ export const combat_system = {
             }
         };
 
-        // ---------- [v10.0] 3 槽弹道/流派联动新技能 ----------
+        const skillLv = this.combat_getSkillLevel(skill?.id);
+        const lvMult = this.combat_getSkillLevelMultiplier(skill?.id);
+
+        // ---------- [v13.0] 渐进 3 槽弹道/流派联动新技能 ----------
         if (method === 'skill_overload_chamber') {
             if (!Array.isArray(this.ammoQueue) || this.ammoQueue.length === 0) { refund('炮膛无弹药可强化'); return; }
             const a = this.ammoQueue[0];
-            const baseDmg = Math.max(1, Number(a.damage) || 1);
-            a.damage = Math.max(baseDmg + (p.minFlatDamage || 2), Math.ceil(baseDmg * (p.damageMult || 1.5)));
-            a.multicast = (Number(a.multicast) || 0) + (p.multicastBonus || 1);
-            // 为炮膛主属性额外注入 +2 层（若无属性则补穿刺 +2）
-            const attrKeys = ['pyro', 'cryo', 'lightning', 'venom', 'bounce', 'pierce', 'scatter', 'laser'];
-            let topAttr = 'pierce', topVal = 0;
-            for (const k of attrKeys) {
+            const dmgBonus = (p.damageFlat ?? 1) + (skillLv - 1) * (p.damagePerLv ?? 1);
+            const bounceBonus = skillLv >= 3 ? (p.bounceBonusLv3 ?? 3) : (p.bounceBonus ?? 2);
+            const attrBonus = p.attrBonus ?? 1;
+
+            // 克制重调：取消免费连射 +1 与 ×1.5 乘算，改为 +1/+2/+3 伤害、+1 层颜色/元素属性、+2/+3 弹射
+            a.damage = Math.max(1, Number(a.damage) || 1) + dmgBonus;
+            a.bounce = (Number(a.bounce) || 0) + bounceBonus;
+
+            const colorAttrKeys = ['pyro', 'cryo', 'lightning', 'venom', 'pierce', 'scatter', 'laser'];
+            let topAttr = null;
+            let topVal = 0;
+            for (const k of colorAttrKeys) {
                 const v = Number(a[k]) || 0;
                 if (v > topVal) { topVal = v; topAttr = k; }
             }
-            a[topAttr] = (Number(a[topAttr]) || 0) + (p.attrBonus || 2);
+            if (!topAttr) {
+                const elemKeys = ['pyro', 'cryo', 'lightning', 'venom'];
+                let gridBest = null;
+                let gridBestVal = 0;
+                for (const slot of (this.runeGrid || [])) {
+                    if (!slot) continue;
+                    const def = (typeof RUNE_DB !== 'undefined' ? RUNE_DB : []).find(d => d && d.id === (slot.id || slot));
+                    if (def && elemKeys.includes(def.element)) {
+                        const val = Number(slot.level) || 1;
+                        if (val > gridBestVal) { gridBestVal = val; gridBest = def.element; }
+                    }
+                }
+                topAttr = gridBest || elemKeys[((this.round || 1) + (this.shotIdCounter || 0)) % elemKeys.length];
+            }
+            a[topAttr] = (Number(a[topAttr]) || 0) + attrBonus;
             if (topAttr === 'laser') a.isLaser = true;
-            this.spawn_createSkillIgnition?.(this.width / 2, this.height - 96, p.particleColor);
+
+            const attrColor = CONFIG?.ui?.damageStats?.[topAttr] || p.particleColor || '#fbbf24';
+            this.combat_playOverloadChamberVFX?.(attrColor, skillLv);
             this.ui_updateAmmoUI?.();
             this.ui_renderMobileCombatDock?.();
-            this.spawn_createFloatingText(this.width / 2, this.height - 135, '⚡ 过载填装！', p.particleColor, 15);
-            try { audio.playPowerup(3); } catch (e2) {}
+            const attrName = CONFIG?.ui?.attributeDisplay?.[topAttr]?.name || topAttr;
+            this.spawn_createFloatingText?.(
+                this.width / 2,
+                this.height - 135,
+                `⚡ 过载Lv.${skillLv} 伤+${dmgBonus} ${attrName}+${attrBonus} 弹+${bounceBonus}`,
+                attrColor,
+                14
+            );
+            try { audio.playPowerup(2 + skillLv); } catch (e2) {}
             return;
         }
 
@@ -2107,20 +2463,20 @@ export const combat_system = {
                 || (Array.isArray(this.workshopRun?.baseMagazine) && this.workshopRun.baseMagazine[0])
                 || { damage: 3, pierce: 2 };
             const phantom = { ...tpl };
-            phantom.damage = Math.max(2, Math.ceil((Number(tpl.damage) || 2) * (p.damageScale || 0.75)));
+            phantom.damage = Math.max(2, Math.ceil((Number(tpl.damage) || 2) * (p.damageScale || 0.75) * lvMult));
             phantom.multicast = Math.min(2, Number(tpl.multicast) || 0);
-            // 直接向最靠近防线的敌人发射免费幻影弹 + 全场易伤
             const front = [...list].sort((a, b) => b.pos.y - a.pos.y)[0];
-            list.forEach(e => { e._frostPrisonAmp = Math.max(e._frostPrisonAmp || 0, p.ampBonus || 0.20); });
+            const ampBonus = (p.ampBonus || 0.20) + (skillLv - 1) * 0.08;
+            list.forEach(e => { e._frostPrisonAmp = Math.max(e._frostPrisonAmp || 0, ampBonus); });
             const dmg = Math.max(4, Math.ceil(phantom.damage * (1 + (phantom.multicast || 0)) * 1.4));
-            const targets = [...list].sort((a, b) => b.pos.y - a.pos.y).slice(0, 4);
+            const targets = [...list].sort((a, b) => b.pos.y - a.pos.y).slice(0, 4 + (skillLv - 1));
             targets.forEach(e => {
                 this.spawn_createParticle(e.pos.x, e.pos.y, p.particleColor, 'spark');
                 dealTo(e, dmg, p.particleColor);
             });
-            playImpact(targets, { color: p.particleColor, limit: 4 });
-            this.ui_triggerScreenShake?.(120);
-            this.spawn_createFloatingText(front ? front.pos.x : this.width / 2, this.height * 0.45, '🏹 幻影齐射！', p.particleColor, 15);
+            playImpact(targets, { color: p.particleColor, limit: targets.length });
+            this.ui_triggerScreenShake?.(130);
+            this.spawn_createFloatingText(front ? front.pos.x : this.width / 2, this.height * 0.45, `🏹 幻影齐射 Lv.${skillLv}！`, p.particleColor, 15);
             try { audio.playPowerup(3); } catch (e2) {}
             return;
         }
@@ -2129,17 +2485,18 @@ export const combat_system = {
             const list = activeEnemies();
             if (list.length === 0) { refund('场上没有敌人'); return; }
             const chamber = this.ammoQueue?.[0] || {};
-            const dmg = Math.max(6, Math.ceil((Number(chamber.damage) || 2) * (p.dmgMult || 2) + (Number(chamber.pyro) || 1) * (p.pyroScale || 4)));
-            eventBus.emit(EVENT_TYPES.UI_FLASH_EFFECT, { color: 'rgba(251,146,60,0.2)', duration: 240 });
-            this.ui_triggerScreenShake?.(160);
+            const dmg = Math.max(6, Math.ceil(((Number(chamber.damage) || 2) * (p.dmgMult || 2) + (Number(chamber.pyro) || 1) * (p.pyroScale || 4)) * lvMult));
+            eventBus.emit(EVENT_TYPES.UI_FLASH_EFFECT, { color: 'rgba(251,146,60,0.22)', duration: 250 });
+            this.ui_triggerScreenShake?.(170);
             list.forEach(e => {
-                if (e.shieldCharges > 0) e.shieldCharges = Math.max(0, e.shieldCharges - (p.shieldStrip || 2));
-                e.applyTemp?.(p.tempUp || 45);
+                if (e.shieldCharges > 0) e.shieldCharges = Math.max(0, e.shieldCharges - ((p.shieldStrip || 2) + (skillLv >= 3 ? 1 : 0)));
+                e.applyTemp?.(Math.round((p.tempUp || 45) * lvMult));
                 this.spawn_createParticle(e.pos.x, e.pos.y, p.particleColor, 'spark');
                 dealTo(e, dmg, p.particleColor);
             });
             playImpact(list, { color: p.particleColor });
-            this.spawn_createFloatingText(this.width / 2, this.height * 0.44, '🔥 焦土引爆！', p.particleColor, 15);
+            this.spawn_createShockwave?.(this.width / 2, this.height * 0.44, p.particleColor);
+            this.spawn_createFloatingText(this.width / 2, this.height * 0.44, `🔥 焦土引爆 Lv.${skillLv}！`, p.particleColor, 15);
             try { audio.playEffect('pyro'); } catch (e2) {}
             return;
         }
@@ -2147,16 +2504,18 @@ export const combat_system = {
         else if (method === 'skill_res_cryo') {
             const list = activeEnemies();
             if (list.length === 0) { refund('场上没有敌人'); return; }
-            eventBus.emit(EVENT_TYPES.UI_FLASH_EFFECT, { color: 'rgba(103,232,249,0.2)', duration: 260 });
-            this.ui_triggerScreenShake?.(120);
+            const ampBonus = (p.ampBonus || 0.35) + (skillLv - 1) * 0.10;
+            eventBus.emit(EVENT_TYPES.UI_FLASH_EFFECT, { color: 'rgba(103,232,249,0.22)', duration: 260 });
+            this.ui_triggerScreenShake?.(130);
             list.forEach(e => {
-                e.applyTemp?.(-(p.tempDown || 80));
-                e._frostPrisonAmp = Math.max(e._frostPrisonAmp || 0, p.ampBonus || 0.35);
+                e.applyTemp?.(-Math.round((p.tempDown || 80) * lvMult));
+                e._frostPrisonAmp = Math.max(e._frostPrisonAmp || 0, ampBonus);
                 e._bossVulnerabilityExposedTurns = Math.max(e._bossVulnerabilityExposedTurns || 0, 1);
                 this.spawn_createParticle(e.pos.x, e.pos.y, p.particleColor, 'mist');
             });
             playImpact(list, { color: p.particleColor });
-            this.spawn_createFloatingText(this.width / 2, this.height * 0.44, '❄️ 绝对零度！易伤+35%', p.particleColor, 15);
+            this.spawn_createShockwave?.(this.width / 2, this.height * 0.44, p.particleColor);
+            this.spawn_createFloatingText(this.width / 2, this.height * 0.44, `❄️ 绝对零度 Lv.${skillLv}！易伤+${Math.round(ampBonus * 100)}%`, p.particleColor, 15);
             try { audio.playEffect('cryo'); } catch (e2) {}
             return;
         }
@@ -2165,20 +2524,24 @@ export const combat_system = {
             const list = activeEnemies();
             if (list.length === 0) { refund('场上没有敌人'); return; }
             const chamber = this.ammoQueue?.[0] || {};
-            const dmg = Math.max(5, Math.ceil((Number(chamber.damage) || 2) * (p.dmgMult || 1.6) + (Number(chamber.lightning) || 1) * (p.lightningScale || 3)));
-            eventBus.emit(EVENT_TYPES.UI_FLASH_EFFECT, { color: 'rgba(196,181,253,0.2)', duration: 220 });
-            this.ui_triggerScreenShake?.(150);
+            const dmg = Math.max(5, Math.ceil(((Number(chamber.damage) || 2) * (p.dmgMult || 1.6) + (Number(chamber.lightning) || 1) * (p.lightningScale || 3)) * lvMult));
+            const strikes = (p.strikes || 5) + (skillLv - 1);
+            eventBus.emit(EVENT_TYPES.UI_FLASH_EFFECT, { color: 'rgba(250,204,21,0.20)', duration: 220 });
+            this.ui_triggerScreenShake?.(160);
             const sorted = [...list].sort((a, b) => b.hp - a.hp);
             const hits = [];
-            for (let i = 0; i < (p.strikes || 5); i++) {
+            for (let i = 0; i < strikes; i++) {
                 const target = sorted[i % sorted.length];
                 if (!target || !target.active) continue;
                 hits.push(target);
+                if (this.lightningBolts.length < CONFIG.performance[this.perfQualityLevel || 'high'].lightningLimit) {
+                    this.lightningBolts.push(new LightningBolt(target.pos.x + (Math.random() - 0.5) * 32, 0, target.pos.x, target.pos.y));
+                }
                 this.spawn_createParticle(target.pos.x, target.pos.y, p.particleColor, 'spark');
                 dealTo(target, dmg, p.particleColor);
             }
             playImpact(hits, { color: p.particleColor });
-            this.spawn_createFloatingText(this.width / 2, this.height * 0.44, '🌩️ 超导链雷！', p.particleColor, 15);
+            this.spawn_createFloatingText(this.width / 2, this.height * 0.44, `🌩️ 超导链雷 Lv.${skillLv}！`, p.particleColor, 15);
             try { audio.playEffect('lightning'); } catch (e2) {}
             return;
         }
@@ -2186,13 +2549,15 @@ export const combat_system = {
         else if (method === 'skill_res_echo') {
             if (!Array.isArray(this.ammoQueue) || this.ammoQueue.length === 0) { refund('炮膛无弹药可增幅'); return; }
             const a = this.ammoQueue[0];
-            a.bounce = (Number(a.bounce) || 0) + (p.bounceBonus || 10);
-            a.pierce = (Number(a.pierce) || 0) + (p.pierceBonus || 2);
-            a.damage = Math.max((Number(a.damage) || 1) + 2, Math.ceil((Number(a.damage) || 1) * (p.damageMult || 1.4)));
-            this.spawn_createSkillIgnition?.(this.width / 2, this.height - 96, p.particleColor);
+            const bounceAdd = (p.bounceBonus || 10) + (skillLv - 1) * 3;
+            const pierceAdd = (p.pierceBonus || 2) + (skillLv >= 3 ? 1 : 0);
+            a.bounce = (Number(a.bounce) || 0) + bounceAdd;
+            a.pierce = (Number(a.pierce) || 0) + pierceAdd;
+            a.damage = Math.max((Number(a.damage) || 1) + 2, Math.ceil((Number(a.damage) || 1) * ((p.damageMult || 1.4) + (skillLv - 1) * 0.15)));
+            this.combat_playOverloadChamberVFX?.(p.particleColor || '#34d399', skillLv);
             this.ui_updateAmmoUI?.();
             this.ui_renderMobileCombatDock?.();
-            this.spawn_createFloatingText(this.width / 2, this.height - 135, '💎 回声增幅！弹射+10', p.particleColor, 15);
+            this.spawn_createFloatingText(this.width / 2, this.height - 135, `💎 回声增幅 Lv.${skillLv}！弹射+${bounceAdd}`, p.particleColor, 15);
             try { audio.playPowerup(3); } catch (e2) {}
             return;
         }
@@ -2200,25 +2565,27 @@ export const combat_system = {
         else if (method === 'skill_res_venom') {
             const list = activeEnemies();
             if (list.length === 0) { refund('场上没有敌人'); return; }
-            eventBus.emit(EVENT_TYPES.UI_FLASH_EFFECT, { color: 'rgba(134,239,172,0.18)', duration: 220 });
+            eventBus.emit(EVENT_TYPES.UI_FLASH_EFFECT, { color: 'rgba(134,239,172,0.20)', duration: 220 });
             list.forEach(e => {
                 const prev = Number(e.poisonStacks || e.venomStacks || 0);
-                const next = Math.max(p.basePoison || 4, Math.ceil((prev + 2) * (p.poisonMult || 1.5)));
+                const next = Math.max(Math.round((p.basePoison || 4) * lvMult), Math.ceil((prev + 2) * ((p.poisonMult || 1.5) + (skillLv - 1) * 0.2)));
                 e.poisonStacks = next;
                 e.venomStacks = next;
                 this.spawn_createParticle(e.pos.x, e.pos.y, p.particleColor, 'mist');
-                dealTo(e, Math.max(4, next * 2), p.particleColor);
+                dealTo(e, Math.max(4, Math.ceil(next * 2 * lvMult)), p.particleColor);
             });
             playImpact(list, { color: p.particleColor });
-            this.spawn_createFloatingText(this.width / 2, this.height * 0.44, '☠️ 瘟疫爆裂！', p.particleColor, 15);
+            this.spawn_createShockwave?.(this.width / 2, this.height * 0.44, p.particleColor);
+            this.spawn_createFloatingText(this.width / 2, this.height * 0.44, `☠️ 瘟疫爆裂 Lv.${skillLv}！`, p.particleColor, 15);
             try { audio.playPowerup(2); } catch (e2) {}
             return;
         }
 
         else if (method === 'skill_alchemy_aegis') {
-            this.playerShield = (this.playerShield || 0) + (p.shieldGain || 2);
+            const shieldGain = (p.shieldGain || 2) + (skillLv - 1);
+            this.playerShield = (this.playerShield || 0) + shieldGain;
             if (typeof this.ui_updateShieldPill === 'function') this.ui_updateShieldPill();
-            const list = activeEnemies().sort((a, b) => b.pos.y - a.pos.y).slice(0, p.pushCount || 3);
+            const list = activeEnemies().sort((a, b) => b.pos.y - a.pos.y).slice(0, (p.pushCount || 3) + (skillLv >= 3 ? 2 : 0));
             const pushDist = Math.max(28, (this.enemyHeight || 42) * 0.9);
             const minTopY = (this.combatGridTopY || 80);
             list.forEach(e => {
@@ -2226,8 +2593,9 @@ export const combat_system = {
                 e.pos.y = Math.max(minTopY, e.pos.y - pushDist);
                 this.spawn_createParticle(e.pos.x, e.pos.y, p.particleColor, 'spark');
             });
-            eventBus.emit(EVENT_TYPES.UI_FLASH_EFFECT, { color: 'rgba(56,189,248,0.18)', duration: 220 });
-            this.spawn_createFloatingText(this.width / 2, this.height - 135, `🛡️ 屏障 +${p.shieldGain || 2} · 击退前排！`, p.particleColor, 15);
+            playImpact(list, { color: p.particleColor });
+            eventBus.emit(EVENT_TYPES.UI_FLASH_EFFECT, { color: 'rgba(56,189,248,0.20)', duration: 220 });
+            this.spawn_createFloatingText(this.width / 2, this.height - 135, `🛡️ 屏障 +${shieldGain} · 击退前排！`, p.particleColor, 15);
             try { audio.playPowerup(3); } catch (e2) {}
             return;
         }
@@ -6258,10 +6626,29 @@ export const combat_system = {
         this.combat_skillCharge_syncLegacyState();
 
         if (awarded > 0) {
+            let awakenedNow = false;
+            // [v13.0] 首次充能满条觉醒：仅解锁单技「过载填装」并播放觉醒光效与提示
+            if (!this.firstSkillChargeUnlocked) {
+                this.firstSkillChargeUnlocked = true;
+                this._lastSpGrantRound = this.round || 1;
+                awakenedNow = true;
+                if (typeof this.combat_recomputeActiveSkills === 'function') {
+                    this.combat_recomputeActiveSkills({ allowEditorPopup: false });
+                }
+                this.combat_playOverloadChamberVFX?.('#fbbf24', 1);
+                eventBus.emit(EVENT_TYPES.UI_FLASH_EFFECT, { color: 'rgba(251, 191, 36, 0.22)', duration: 280 });
+                this.spawn_createFloatingText?.(this.width / 2, Math.max(120, this.height - 148), '⚡ 觉醒：过载填装！', '#fbbf24', 15);
+                try { showToast('⚡ 首次充能满条！觉醒主动技【过载填装】'); } catch (_) {}
+                try { audio.playPowerup?.(5); } catch (e2) {}
+                this.ui?.updateSkillPoints?.(this.skillPoints || 0);
+                this.ui?.updateSkillBar?.(this.skillPoints || 0, this.activeSkills || []);
+            }
+
             eventBus.emit(EVENT_TYPES.UI_SKILL_CHARGE_LEVEL_UP, {
                 awarded,
                 skillPoints: this.skillPoints || 0,
-                maxSkillPoints
+                maxSkillPoints,
+                awakened: awakenedNow,
             });
             // @section:rune_charge_levelup_audio - 充能满条发放技能点音效（520Hz sine，轻柔上升感）
             try { if (audio?.playTone) audio.playTone(520, 'sine', 0.1, 0.25); } catch(e) {}

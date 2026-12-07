@@ -1,7 +1,7 @@
 # src/combat_system.js 函数索引
 
-> code-indexer 2.3.0 | 总行数: 6748 | 函数数: 146 | 语言: javascript
-> Source SHA256: `709cf5bd3acbfc9f1a390d19b7f051ee508ca5a573eb386a235d6ec96e048330`
+> code-indexer 2.3.0 | 总行数: 7135 | 函数数: 154 | 语言: javascript
+> Source SHA256: `4ba15e959883e0012c3372115630ebcf4c48cf4bc23fb514fa28d4bea3e220e5`
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 **巨型函数警告**: 本文件包含 5 个超过 200 行的函数。
@@ -12,7 +12,7 @@
 
 | 模块 | 职责 | 函数范围 | 函数数 | 定位锚点 |
 |------|------|----------|--------|----------|
-| `skill_type_dispatch` | 技能类型分发：主动/被动/触发分支 | `combat_activateSkill` → `combat_wind_triggerMagicCircle` | 14 | `@section:skill_type_dispatch` |
+| `skill_type_dispatch` | 技能类型分发：主动/被动/触发分支 | `combat_activateSkill` → `combat_wind_triggerMagicCircle` | 20 | `@section:skill_type_dispatch` |
 | `wind_circle_geometry` | 风圈几何计算与碰撞范围确定 | `combat_wind_executeCircleEffect` → `safeUiBitmap` | 23 | `@section:wind_circle_geometry` |
 | `damage_pre_calc` | 伤害前置计算：基础值、暴击、穿透 | `combat_damageEnemy` → `combat_applyExplosionKnockback` | 4 | `@section:damage_pre_calc` |
 | `fire_ammo_selection` | 弹药选择与配方读取 | `combat_fireNextShot` → `pullNext` | 2 | `@section:fire_ammo_selection` |
@@ -41,6 +41,7 @@
 | `（未分组）` | combat_emitPotionShortBolts | method | `combat_emitPotionShortBolts(point, count, radius = 46)` |  |
 | `（未分组）` | combat_playPotionShatterVFX | method | `combat_playPotionShatterVFX(profile, targets, ctx)` |  |
 | `（未分组）` | explosion | arrow | `explosion(extra = {})` |  |
+| `（未分组）` | emitChromaticTension | arrow | `emitChromaticTension(ringScale = 0.86)` |  |
 | `（未分组）` | combat_playPotionBottleVFX | method | `combat_playPotionBottleVFX(potionDef, targets = [], opts = {})` |  |
 | `（未分组）` | combat_buildSpellFormVfxContext | method | `combat_buildSpellFormVfxContext(profile, spellDef, targets = [], opts = {})` |  |
 | `（未分组）` | combat_emitSpellFormCastCue | method | `combat_emitSpellFormCastCue(profile, ctx)` |  |
@@ -86,11 +87,18 @@
 | `（未分组）` | combat_playMulticastTransferEffect | method | `combat_playMulticastTransferEffect(multicastValue)` |  |
 | `（未分组）` | combat_getSkillVisualTier | method | `combat_getSkillVisualTier(skill)` |  |
 | `（未分组）` | combat_getSkillVisualColor | method | `combat_getSkillVisualColor(skill)` |  |
+| `（未分组）` | combat_playOverloadChamberVFX | method | `combat_playOverloadChamberVFX(attrColor = '#fbbf24', level = 1)` |  |
 | `（未分组）` | combat_playSkillCastVFX | method | `combat_playSkillCastVFX(skill, opts = {})` |  |
 | `（未分组）` | combat_playSkillImpactVFX | method | `combat_playSkillImpactVFX(skill, targets, opts = {})` |  |
 | `skill_type_dispatch` | combat_activateSkill | method | `combat_activateSkill(skill)` | ⚠️ 巨型函数，见下方内部节点 |
+| `skill_type_dispatch` | combat_getSkillLevel | method | `combat_getSkillLevel(skillId)` |  |
+| `skill_type_dispatch` | combat_getSkillLevelMultiplier | method | `combat_getSkillLevelMultiplier(skillId)` |  |
+| `skill_type_dispatch` | combat_getSkillUpgradeInfo | method | `combat_getSkillUpgradeInfo(skillId)` |  |
+| `skill_type_dispatch` | combat_upgradeSkill | method | `combat_upgradeSkill(skillId)` |  |
+| `skill_type_dispatch` | combat_getSkillSlotStatus | method | `combat_getSkillSlotStatus()` |  |
 | `skill_type_dispatch` | combat_recomputeActiveSkills | method | `combat_recomputeActiveSkills(opts = {})` |  |
 | `skill_type_dispatch` | findSkill | arrow | `findSkill(id)` |  |
+| `skill_type_dispatch` | cap | arrow | `cap(CONFIG.gameplay && CONFIG.gameplay.maxEquippedSkills)` |  |
 | `skill_type_dispatch` | detectDominantResonanceId | arrow | `detectDominantResonanceId()` |  |
 | `skill_type_dispatch` | combat_activateSkillExtended | method | `combat_activateSkillExtended(skill, p, method)` | ⚠️ 巨型函数，暂无内部节点 |
 | `skill_type_dispatch` | refund | arrow | `refund(msg)` |  |

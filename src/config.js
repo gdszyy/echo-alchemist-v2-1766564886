@@ -325,21 +325,21 @@ const CONFIG = {
     /** 颜色配置 (保持不变) */
     ui: {
         damageStats: {
-            bounce: '#22c55e',
-            pierce: '#fca5a5',
-            scatter: '#facc15',
-            damage: '#e2e8f0',
-            cryo: '#06b6d4',
-            pyro: '#f97316',
-            lightning: '#c084fc',
-            wind: '#34d399',
-            flying_sword: '#0ea5e9',
-            explosive: '#f87171',
-            laser: '#0ea5e9',
-            resonance: '#f59e0b',
+            bounce: '#f472b6',
+            pierce: '#a855f7',
+            scatter: '#f59e0b',
+            damage: '#ef4444',
+            cryo: '#67e8f9',
+            pyro: '#fb923c',
+            lightning: '#facc15',
+            wind: '#5eead4',
+            flying_sword: '#38bdf8',
+            explosive: '#fca5a5',
+            laser: '#38bdf8',
+            resonance: '#fbbf24',
             venom: '#4ade80',
             overcharge: '#f59e0b',
-            echo: '#60a5fa',
+            echo: '#cbd5e1',
             skill: '#c4b5fd',
             default: '#cbd5e1'
         },
@@ -1325,6 +1325,43 @@ const CONFIG = {
             emergencyReliefCooldown: 3      // 紧急救援触发后的冷却回合数
         }
     },
+    /**
+     * [v13.0] 技能渐进解锁里程碑与 Lv.1 → Lv.3 升级曲线（单一事实源）
+     */
+    skillProgression: {
+        maxLevel: 3,
+        upgradeCosts: {
+            2: 18, // Lv.1 → Lv.2 消耗局内碎片
+            3: 36, // Lv.2 → Lv.3 消耗局内碎片
+        },
+        levelMultipliers: {
+            1: 1.0,
+            2: 1.30,
+            3: 1.65,
+        },
+        slots: {
+            slot1: {
+                role: 'tactical',
+                skillId: 'skill_overload_chamber',
+                unlockRule: 'first_charge',
+                label: '首次技能充能满条（100%）觉醒解锁',
+            },
+            slot2: {
+                role: 'resonance',
+                unlockRule: 'round_or_element_or_boss',
+                unlockRound: 4,
+                unlockElementLayers: 6,
+                unlockOnBoss: true,
+                label: '第 4 回合 / 主属性累计 ≥6 层 / 首领战解锁',
+            },
+            slot3: {
+                role: 'trump',
+                unlockRule: 'external_source_only',
+                allowDefaultAegis: false,
+                label: '激活符文词条 / 拾取技能遗物 / 局内商店购买解锁',
+            },
+        },
+    },
     //  [v12.0] 初始概率权重配置（与 40 球漏斗稀缺哲学对齐：白珠大头、弹性/增伤少量、元素与高阶稀缺）
     probabilities: { 
         white: 100,
@@ -2093,12 +2130,14 @@ const RELIC_DB = [
         id: 'relic_sage_apothecary',
         name: '贤者药匣',
         icon: '🧪',
-        desc: '解锁炼金台的药剂炼成。消耗符文调制一次性药剂法术；药剂不消耗 SP、无冷却，只消耗装药量。',
+        desc: '炼金强化：调制出的药剂法术初始装药与上限 +1，炼成失败或中断时返还局内碎片比例提升至 75%。',
         rarity: 'legendary',
-        effect: 'unlock_potion_alchemy',
+        effect: 'enhance_potion_alchemy',
+        potionBonusCharges: 1,
+        failRefundRatio: 0.75,
         maxStacks: 1,
-        tags: ['药剂炼成', '符文转化'],
-        recommendTip: '把多余符文炼成不耗 SP 的备用法术，适合把失配符文转化为临场解法。'
+        tags: ['炼金强化', '药剂炼成'],
+        recommendTip: '药剂/合技炼成现已默认常驻开放；贤者药匣提供 +1 初始装药与 75% 失败碎片返还，大幅提升试错与容错。'
     },
 
     // 走私者系列：立即给予符文（按稀有度分为4个版本）
@@ -2443,7 +2482,7 @@ const SKILL_DB = [
         }
     },
 
-    // ==================== [v10.0 技能系统重做] 3 槽弹道/流派联动主动技 ====================
+    // ==================== [v13.0 技能系统重做] 渐进 3 槽弹道/流派联动主动技 ====================
     {
         id: 'skill_overload_chamber',
         methodId: 'skill_overload_chamber',
@@ -2454,8 +2493,8 @@ const SKILL_DB = [
         icon: '⚡',
         cost: 1,
         color: '#fbbf24',
-        desc: '强化炮膛内下一发子弹：基础伤害 ×1.5（至少 +2）、连射 +1，并为其主属性额外注入 +2 层。',
-        params: { damageMult: 1.5, minFlatDamage: 2, multicastBonus: 1, attrBonus: 2, particleColor: '#fbbf24' }
+        desc: '强化炮膛内下一发子弹：基础伤害 +1（Lv2 +2 / Lv3 +3）、注入 1 层颜色/元素属性、弹射 +2（Lv3 +3）。',
+        params: { damageFlat: 1, damagePerLv: 1, attrBonus: 1, bounceBonus: 2, bounceBonusLv3: 3, particleColor: '#fbbf24' }
     },
     {
         id: 'skill_res_volley',
@@ -2544,14 +2583,15 @@ const SKILL_DB = [
     {
         id: 'skill_alchemy_aegis',
         methodId: 'skill_alchemy_aegis',
-        source: 'base',
+        source: 'shop',
+        shopPrice: 65,
         slotRole: 'trump',
         name: '炼金屏障',
         shortName: '屏障',
         icon: '🛡️',
         cost: 2,
         color: '#38bdf8',
-        desc: '战术王牌：立刻获得 +2 层防线屏障，并将最靠近防线的 3 名敌人击退 1 格且击碎 2 层护盾。',
+        desc: '战术王牌（局内商店解锁）：立刻获得 +2 层防线屏障，并将最靠近防线的 3 名敌人击退 1 格且击碎 2 层护盾。',
         params: { shieldGain: 2, pushCount: 3, shieldStrip: 2, particleColor: '#38bdf8' }
     },
 

@@ -1,7 +1,7 @@
 # src/core.js 函数索引
 
-> code-indexer 2.3.0 | 总行数: 641 | 函数数: 10 | 语言: javascript
-> Source SHA256: `8b599fe459d5a19fdb5c5a9a34ca071c782c94e042084bc37b76cbc25c1c0dc2`
+> code-indexer 2.3.0 | 总行数: 643 | 函数数: 10 | 语言: javascript
+> Source SHA256: `cd8c29ad4949d7df9204ed083eb6c98b27ff484dc8a365c7843f1299aa3a9f88`
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 **巨型函数警告**: 本文件包含 1 个超过 200 行的函数。

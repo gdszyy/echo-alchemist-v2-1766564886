@@ -176,21 +176,32 @@ html.art-pixel .round-start-threat {
     animation: none !important; /* 旧横幅动画在关键帧里切位图，像素模式不用 */
 }
 
-/* 按钮：唯一可点外观——黄铜框 */
-html.art-pixel.px-kit-ready button:not(.px-hotspot):not(.tab-btn):not(.relic-card) {
+/* 按钮：唯一可点外观——黄铜框（严格隔离 Ver 13.0 WCAG 2.1 AAA 现代弹层与控件） */
+html.art-pixel.px-kit-ready button:not(.px-hotspot):not(.tab-btn):not(.relic-card):not(:is(#gacha-draw-overlay, #bullet-showcase-overlay, #plinko-fusion-overlay, #ammo-vault-overlay, #bullet-visual-demo-overlay, #bullet-anatomy-overlay, #mobile-skill-guide-overlay, #info-drawer, #mobile-combat-dock, #rune-codex-panel) button) {
     border-style: solid !important;
     border-width: calc(3 * var(--px)) !important;
     border-image: var(--px-frame-button) 3 fill / calc(3 * var(--px)) stretch !important;
     background: none !important;
     color: #f0f3f5;
 }
-html.art-pixel.px-kit-ready button:not(.px-hotspot):not(.tab-btn):not(.relic-card):active {
+html.art-pixel.px-kit-ready button:not(.px-hotspot):not(.tab-btn):not(.relic-card):not(:is(#gacha-draw-overlay, #bullet-showcase-overlay, #plinko-fusion-overlay, #ammo-vault-overlay, #bullet-visual-demo-overlay, #bullet-anatomy-overlay, #mobile-skill-guide-overlay, #info-drawer, #mobile-combat-dock, #rune-codex-panel) button):active {
     border-image-source: var(--px-frame-button-pressed) !important;
     transform: translateY(var(--px)) !important;
 }
-html.art-pixel.px-kit-ready button:not(.px-hotspot):is(:disabled, [aria-disabled="true"]) {
+html.art-pixel.px-kit-ready button:not(.px-hotspot):not(:is(#gacha-draw-overlay, #bullet-showcase-overlay, #plinko-fusion-overlay, #ammo-vault-overlay, #bullet-visual-demo-overlay, #bullet-anatomy-overlay, #mobile-skill-guide-overlay, #info-drawer, #mobile-combat-dock, #rune-codex-panel) button):is(:disabled, [aria-disabled="true"]) {
     border-image-source: var(--px-frame-button-disabled) !important;
-    color: #606b79 !important;
+    color: #cbd5e1 !important;
+    opacity: 1 !important;
+}
+
+/* [v13.0] 现代弹层按钮去像素重影 + 复合弹珠高清抗锯齿放行 */
+html.art-pixel :is(#gacha-draw-overlay, #bullet-showcase-overlay, #plinko-fusion-overlay, #ammo-vault-overlay, #bullet-visual-demo-overlay, #bullet-anatomy-overlay, #mobile-skill-guide-overlay, #info-drawer, #mobile-combat-dock, #rune-codex-panel) button {
+    text-shadow: none !important;
+}
+html.art-pixel img.vbc-token-img,
+html.art-pixel img.px-ammo-card__marble,
+html.art-pixel canvas.bvd-canvas {
+    image-rendering: auto !important;
 }
 
 /* Workshop's gold primary action uses dark lettering on a light frame. This
@@ -329,7 +340,7 @@ html.art-pixel .px-marble-ball {
 }
 html.art-pixel .px-marble-ball::after { display: none !important; }
 
-/* 子弹卡（替换弹药 v11.1 紧凑零截断重构）：src/pixel/dom_cards.js */
+/* 子弹卡（替换弹药 v13.0 四维星级可视化零截断重构）：src/pixel/dom_cards.js */
 html.art-pixel .px-ammo-card {
     position: relative;
     display: flex;
@@ -337,31 +348,31 @@ html.art-pixel .px-ammo-card {
     gap: 4px;
     align-self: stretch;
     padding: 6px 5px;
-    color: #f0f3f5;
+    color: #f8fafc;
     cursor: pointer;
     user-select: none;
     min-width: 0;
     box-sizing: border-box;
-    background: linear-gradient(175deg, rgba(20, 31, 46, 0.96), rgba(11, 18, 30, 0.98)) !important;
+    background: linear-gradient(175deg, rgba(19, 30, 48, 0.97), rgba(10, 16, 28, 0.99)) !important;
     border: 1.5px solid #475569 !important;
     border-image: none !important;
-    border-radius: 8px !important;
+    border-radius: 9px !important;
     transition: border-color 0.14s ease, box-shadow 0.14s ease, transform 0.12s ease;
 }
 html.art-pixel .px-ammo-card[data-tier="B"] { border-color: #38bdf8 !important; }
 html.art-pixel .px-ammo-card[data-tier="A"] { border-color: #c084fc !important; }
-html.art-pixel .px-ammo-card[data-tier="S"] { border-color: #f59e0b !important; }
+html.art-pixel .px-ammo-card[data-tier="S"] { border-color: #fbbf24 !important; }
 html.art-pixel .px-ammo-card.is-selected {
     border-color: #fbbf24 !important;
     outline: none !important;
-    background: linear-gradient(175deg, rgba(66, 42, 14, 0.92), rgba(24, 18, 12, 0.98)) !important;
-    box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.65), 0 4px 14px rgba(245, 158, 11, 0.25) !important;
+    background: linear-gradient(175deg, rgba(62, 40, 12, 0.95), rgba(20, 16, 12, 0.99)) !important;
+    box-shadow: 0 0 0 1.5px rgba(251, 191, 36, 0.78), 0 4px 14px rgba(245, 158, 11, 0.28) !important;
 }
 html.art-pixel .px-ammo-card__head { display: flex; align-items: center; gap: 5px; min-width: 0; }
-html.art-pixel .px-ammo-card__marble { width: 28px; height: 28px; flex: none; image-rendering: auto; object-fit: contain; }
-html.art-pixel .px-ammo-card__title { min-width: 0; flex: 1; line-height: 1.15; }
-html.art-pixel .px-ammo-card__name { font-size: 11px; font-weight: 800; color: #f8fafc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-html.art-pixel .px-ammo-card__meta { display: flex; align-items: center; gap: 3px; margin-top: 2px; min-width: 0; }
+html.art-pixel .px-ammo-card__marble { width: 34px; height: 34px; flex: none; image-rendering: auto !important; object-fit: contain; display: block; }
+html.art-pixel .px-ammo-card__title { min-width: 0; flex: 1; line-height: 1.15; display: flex; flex-direction: column; gap: 2px; }
+html.art-pixel .px-ammo-card__name { font-size: 10.5px; font-weight: 800; color: #f8fafc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html.art-pixel .px-ammo-card__meta { display: flex; align-items: center; gap: 3px; min-width: 0; }
 html.art-pixel .px-ammo-card__tier { font-size: 9.5px; font-weight: 700; color: #94a3b8; white-space: nowrap; }
 html.art-pixel .px-ammo-card__tier.tier-B { color: #7dd3fc; }
 html.art-pixel .px-ammo-card__tier.tier-A { color: #d8b4fe; }
@@ -370,47 +381,13 @@ html.art-pixel .px-ammo-card__check {
     margin-left: auto;
     font-size: 9px;
     font-weight: 900;
-    color: #090d16;
-    background: #fbbf24;
+    color: #090d16 !important;
+    background: #fbbf24 !important;
     padding: 0 4px;
-    border-radius: 4px;
+    border-radius: 4px !important;
     line-height: 1.35;
     white-space: nowrap;
 }
-html.art-pixel .px-ammo-card__dmg {
-    display: flex; align-items: center; flex-wrap: wrap; gap: 4px;
-    padding: 2px 5px;
-    border: 1px solid rgba(239, 68, 68, 0.32);
-    border-radius: 5px;
-    background: rgba(15, 23, 42, 0.72);
-    font-size: 10.5px;
-    line-height: 1.25;
-}
-html.art-pixel .px-ammo-card__dmg-val { color: #fca5a5; font-weight: 800; }
-html.art-pixel .px-ammo-card__mc { margin-left: auto; color: #fde047; font-weight: 800; }
-html.art-pixel .px-ammo-card__sc { color: #fbbf24; font-weight: 800; }
-html.art-pixel .px-ammo-card__attrs {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 3px;
-    margin: 0;
-    padding: 0;
-}
-html.art-pixel .px-ammo-card__attr {
-    display: inline-flex;
-    align-items: center;
-    gap: 2px;
-    font-size: 9.5px;
-    font-weight: 700;
-    line-height: 1.25;
-    padding: 1px 4px;
-    border-radius: 4px;
-    border: 1px solid rgba(148, 163, 184, 0.35);
-    background: rgba(9, 15, 28, 0.78);
-    white-space: nowrap;
-}
-html.art-pixel .px-ammo-card__attr-ico { width: 10px; height: 10px; flex: none; image-rendering: pixelated; }
-html.art-pixel .px-ammo-card__empty { font-size: 10px; color: #64748b; }
 html.art-pixel .px-ammo-card__icon { width: 12px; height: 12px; flex: none; }
 
 /* ---- 炼金台（#phase-rune-launcher）：旧位图框 → 像素组件 ---- */
@@ -760,14 +737,18 @@ dialog.ammo-fusion-sheet footer button[data-fusion="trial"] {
 html.art-pixel.px-kit-ready dialog.ammo-fusion-sheet footer button[data-fusion="confirm"]:not(.px-hotspot):not(.tab-btn):not(.relic-card),
 dialog.ammo-fusion-sheet footer button[data-fusion="confirm"] {
     border-image: none !important;
-    background: #f59e0b !important;
+    background: #fbbf24 !important;
     background-image: none !important;
-    color: #0f172a !important;
-    border: 2px solid #fde68a !important;
+    color: #090d16 !important;
+    border: 2px solid #fef08a !important;
     text-shadow: none !important;
 }
 dialog.ammo-fusion-sheet footer button:disabled {
-    opacity: 0.45 !important;
+    opacity: 1 !important;
+    background: #1e293b !important;
+    color: #e2e8f0 !important;
+    border: 2px dashed #64748b !important;
+    cursor: not-allowed !important;
 }
 
 .nwd-choice-card:active {

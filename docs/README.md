@@ -1,7 +1,7 @@
 # Echo Alchemist V2 文档总索引（L2 Formal Index）
 
 - Status: `Governance Standard`
-- Baseline: `Ver 11.1`（更新于 `2026-12-07`）
+- Baseline: `Ver 13.0`（更新于 `2026-12-07`）
 
 > 本文档是 `docs/` 目录的权威导航（L2 层）。历史文档均归档于 [`docs/archive/`](archive/README.md) 及 [`docs/work_items/archive/`](work_items/README.md)，不得与当前规范混用。
 
@@ -28,9 +28,11 @@
 
 ## 当前有效设计、架构与合同清单
 
-### 1. Ver 12.0 主线架构、数值平衡与 QA 门禁
+### 1. Ver 12.0–13.0 主线架构、技能炼金、数值平衡与 QA 门禁
 | 文档 | 核心内容 | 状态 |
 | :--- | :--- | :--- |
+| [`docs/design/v13_skill_and_alchemy_spec.md`](design/v13_skill_and_alchemy_spec.md) | **Ver 13.0 技能渐进解锁体系、默认炼金体系与战报图鉴规格**（零技起手→首满充能觉醒、过载克制重调、Lv.1–Lv.3 碎片升级、默认常驻炼金与贤者药匣重做、10 色伤害统计与 3×3 符文图鉴） | `Done / Current` |
+| [`docs/design/v13_attribute_refinement_brainstorm.md`](design/v13_attribute_refinement_brainstorm.md) | **属性精炼深度头脑风暴与终案裁决（DeepSeek Swarm 共创）**（400 局供给分位标定 3/6/10、4 颗 P0 排雷、定向铸造主推终案 A 与 13.1–13.4 路线图） | `Done / Current` |
 | [`docs/design/v12_balance_and_funnel_spec.md`](design/v12_balance_and_funnel_spec.md) | **Ver 12.0 数值平衡与概率漏斗规格**（40 球物理配比、稀缺同化、软上限防爆、慢动作下限、20 回合模拟） | `Done / Current` |
 | [`docs/design/v11_architecture_and_systems.md`](design/v11_architecture_and_systems.md) | Ver 10–11.1 架构与视觉基线（物理 Plinko/摇奖机、弹药库存、10 属性复合视觉、实弹预演、轨迹守卫） | `Done / Current` |
 | [`docs/qa/mobile_ui_adversarial_gate.md`](qa/mobile_ui_adversarial_gate.md) | `375×667` / `390×844` 移动端 UI 8 道强制对抗门禁与 26 项自动化校验 | `Governance Standard` |

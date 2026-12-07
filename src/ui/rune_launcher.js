@@ -20,7 +20,7 @@ import { arrangeRunes } from './rune_arrangement.js';
 import { audio } from '../audio.js';
 import { showToast } from '../entities.js';
 import { showCombatHint } from './formation_hint.js';
-import { SKILL_DB, CONFIG, POTION_SPELL_DB } from '../config.js'; // [技能系统迭代] 用于符文解锁技能派生 + 技能装配上限
+import { SKILL_DB, CONFIG, POTION_SPELL_DB, RELIC_DB } from '../config.js'; // [技能系统迭代] 用于符文解锁技能派生 + 技能装配上限 + 贤者药匣炼金强化
 import { getRuneIconSrc } from '../bitmap_icons.js'; // [Phase 5A Task 5.A6] 位图符文图标
 import { pxIconHtml } from '../pixel/icon_html.js';
 import { POTION_FORM_OPTIONS, getPotionFormOption, validatePotionNesting, validatePotionSpellTree } from '../potion_nesting.js';
@@ -1586,10 +1586,27 @@ export const rune_launcher_system = {
         }, 3000);
     },
 
-    // ==================== 药剂炼成（贤者药匣） ====================
+    // ==================== 药剂/合技炼成（Ver 13.0 默认常驻；贤者药匣为炼金强化遗物） ====================
 
     _ui_isPotionAlchemyUnlocked() {
-        return !!(this.potionAlchemyUnlocked || (this.ownedRelics || []).includes('relic_sage_apothecary'));
+        return this.potionAlchemyUnlocked !== false;
+    },
+
+    _ui_hasSageApothecaryEnhancement() {
+        return Array.isArray(this.ownedRelics) && this.ownedRelics.includes('relic_sage_apothecary');
+    },
+
+    _ui_getPotionAlchemyBonusCharges() {
+        if (!this._ui_hasSageApothecaryEnhancement()) return 0;
+        const relic = (RELIC_DB || []).find(r => r && r.id === 'relic_sage_apothecary');
+        return Math.max(1, Number(relic?.potionBonusCharges) || 1);
+    },
+
+    _ui_getPotionAlchemyFailRefundRatio() {
+        const baseRatio = CONFIG.gameplay.potionAlchemyFailRefundRatio || 0.35;
+        if (!this._ui_hasSageApothecaryEnhancement()) return baseRatio;
+        const relic = (RELIC_DB || []).find(r => r && r.id === 'relic_sage_apothecary');
+        return Math.max(baseRatio, Number(relic?.failRefundRatio) || 0.75);
     },
 
     _ui_getPotionRuneEntry(idx) {
@@ -1666,7 +1683,7 @@ export const rune_launcher_system = {
         const levelSum = refundRunes.reduce((sum, r) => sum + (r.level || 1), 0);
         const refund = Math.floor(
             refundRunes.reduce((sum, r) => sum + this._ui_estimatePotionRuneValue(r), 0)
-            * (CONFIG.gameplay.potionAlchemyFailRefundRatio || 0.35)
+            * this._ui_getPotionAlchemyFailRefundRatio()
         );
         if (!root) {
             return {
@@ -1710,13 +1727,15 @@ export const rune_launcher_system = {
         const quality = Math.max(1, Math.min(3, Math.floor((levelSum || runeCount) / runeCount)));
         const purityBonus = elements.length > 0 && elements.every(e => e === elements[0]) ? 1 : 0;
         const qualityBonus = quality >= 3 ? 1 : 0;
-        const charges = Math.max(1, Math.min(potion.maxCharges || 3, (potion.baseCharges || 1) + purityBonus + qualityBonus));
+        const relicBonusCharges = this._ui_getPotionAlchemyBonusCharges();
+        const maxCharges = (potion.maxCharges || 3) + relicBonusCharges;
+        const charges = Math.max(1, Math.min(maxCharges, (potion.baseCharges || 1) + purityBonus + qualityBonus + relicBonusCharges));
         return {
             success: true,
             potion,
             quality,
             charges,
-            maxCharges: potion.maxCharges || charges,
+            maxCharges,
             sourceRunes: refundRunes,
             form: getPotionFormOption(root.formId || 'bottle', root.slotType || null),
             spellTree: { root },
@@ -1783,7 +1802,7 @@ export const rune_launcher_system = {
         const refundRunes = ledgerRunes.length > 0 ? ledgerRunes : runes;
         const refund = Math.floor(
             refundRunes.reduce((sum, r) => sum + this._ui_estimatePotionRuneValue(r), 0)
-            * (CONFIG.gameplay.potionAlchemyFailRefundRatio || 0.35)
+            * this._ui_getPotionAlchemyFailRefundRatio()
         );
         const elements = refundRunes.map(r => r.element);
         const levelSum = refundRunes.reduce((sum, r) => sum + (r.level || 1), 0);
@@ -2099,7 +2118,7 @@ export const rune_launcher_system = {
         if (result && typeof result.refund === 'number') return Math.max(0, result.refund);
         return Math.floor(
             (runes || []).reduce((sum, r) => sum + this._ui_estimatePotionRuneValue(r), 0)
-            * (CONFIG.gameplay.potionAlchemyFailRefundRatio || 0.35)
+            * this._ui_getPotionAlchemyFailRefundRatio()
         );
     },
 
@@ -2174,13 +2193,17 @@ export const rune_launcher_system = {
         if (!el) return;
         const prepared = this.preparedPotionSpell;
         const def = prepared ? (POTION_SPELL_DB || []).find(p => p.id === prepared.potionId) : null;
+        const relicEnhanceBadge = this._ui_hasSageApothecaryEnhancement()
+            ? '<div class="text-[10.5px] font-bold text-emerald-300 mt-1">🧪 贤者药匣生效：药剂初始装药 +1 · 失败返还 75%</div>'
+            : '<div class="text-[10.5px] text-slate-300 mt-1">药剂/合技炼成常驻开放：投入 3 枚符文调制零 SP 消耗的战备法术。</div>';
         if (!def) {
             el.innerHTML = `
                 <div class="flex items-center gap-3">
                     <span class="potion-bottle-slot is-empty" aria-hidden="true"></span>
                     <div>
-                        <div class="text-sm font-bold text-slate-300">空药剂槽</div>
-                        <div class="text-xs text-slate-500">炼成后会显示在战斗技能栏。</div>
+                        <div class="text-sm font-bold text-slate-100">空药剂槽</div>
+                        <div class="text-xs text-slate-300">炼成后会显示在战斗技能栏（不消耗 SP）。</div>
+                        ${relicEnhanceBadge}
                     </div>
                 </div>
             `;
@@ -2197,8 +2220,9 @@ export const rune_launcher_system = {
                 </span>
                 <div class="min-w-0 flex-1">
                     <div class="text-sm font-bold" style="color:${def.color}">${def.name}</div>
-                    <div class="text-xs text-slate-400">${def.desc}</div>
+                    <div class="text-xs text-slate-200">${def.desc}</div>
                     <div class="text-[10px] text-amber-300 mt-1">封装新药剂会弃置当前剩余装药，不返还。</div>
+                    ${this._ui_hasSageApothecaryEnhancement() ? '<div class="text-[10px] font-bold text-emerald-300 mt-0.5">🧪 贤者药匣生效：装药 +1 · 失败返还 75%</div>' : ''}
                 </div>
                 <div class="text-xs font-bold text-amber-200">${charges}/${maxCharges}</div>
             </div>
@@ -2414,8 +2438,8 @@ export const rune_launcher_system = {
                 </div>
             `;
             confirmBtn.disabled = true;
-            confirmBtn.className = 'w-full py-2 px-3 rounded-xl text-sm font-bold bg-slate-800/60 text-slate-600 border border-slate-700/40 cursor-not-allowed transition-all duration-200';
-            confirmBtn.textContent = '继续投料';
+            confirmBtn.className = 'w-full py-2 px-3 rounded-xl text-sm font-bold bg-slate-800 text-slate-200 border-2 border-dashed border-slate-500 cursor-not-allowed transition-all duration-200';
+            confirmBtn.textContent = '⏳ 继续投料';
             return;
         }
         if (result.rejectedBy === 'potion_nesting' && result.status !== 'collapse') {
@@ -2434,8 +2458,8 @@ export const rune_launcher_system = {
                 </div>
             `;
             confirmBtn.disabled = true;
-            confirmBtn.className = 'w-full py-2 px-3 rounded-xl text-sm font-bold bg-slate-800/60 text-slate-600 border border-slate-700/40 cursor-not-allowed transition-all duration-200';
-            confirmBtn.textContent = '调整法阵';
+            confirmBtn.className = 'w-full py-2 px-3 rounded-xl text-sm font-bold bg-slate-800 text-slate-200 border-2 border-dashed border-slate-500 cursor-not-allowed transition-all duration-200';
+            confirmBtn.textContent = '⏳ 调整法阵';
             return;
         }
         confirmBtn.disabled = false;
@@ -2749,8 +2773,111 @@ export const rune_launcher_system = {
 
 
     /**
-     * ui_renderRuneCodex - 渲染词条图鉴面板
-     * 已发现的词条显示完整信息，未发现的显示隐藏卡片
+     * [v13.0] 为词条生成清晰的 3×3 迷你几何法阵图 HTML（一眼看出横/竖/斜/穿心摆位 + 红绿材料缺口色点）
+     */
+    _ui_renderCodexMiniMatrix(rw, availableRuneCounts, opts = {}) {
+        const isUndiscovered = !!opts.isUndiscovered;
+        const isActive = !!opts.isActive;
+        const pattern = Array.isArray(rw?.pattern) ? rw.pattern : [];
+        const formula = rw?.spellFormula || {};
+        const isLoose = formula.shape === 'loose_line' || pattern.length !== 3;
+        const centerSlot = Number.isInteger(formula.centerSlot) ? formula.centerSlot : 1;
+
+        // 优先高亮当前 3×3 网格上实际激活的穿心轴线，否则默认用水平穿心轴 [3,4,5]（松散三连用顶行 [0,1,2]）
+        const CORE_AXES = [
+            { cells: [3, 4, 5], label: '横轴穿心', line: [10, 50, 90, 50] },
+            { cells: [1, 4, 7], label: '竖轴穿心', line: [50, 10, 50, 90] },
+            { cells: [0, 4, 8], label: '主斜穿心', line: [14, 14, 86, 86] },
+            { cells: [2, 4, 6], label: '反斜穿心', line: [86, 14, 14, 86] },
+        ];
+        let chosenAxis = isLoose
+            ? { cells: [0, 1, 2], label: '横/竖/斜三连', line: [10, 17, 90, 17] }
+            : CORE_AXES[0];
+
+        if (!isLoose && isActive && Array.isArray(this.runeGrid)) {
+            const idGrid = this.runeGrid.map(entry => getRuneId(entry));
+            const centerRune = pattern[centerSlot];
+            const outer = pattern.filter((_, idx) => idx !== centerSlot).sort().join('|');
+            for (const axis of CORE_AXES) {
+                if (idGrid[4] !== centerRune) break;
+                const ends = [idGrid[axis.cells[0]], idGrid[axis.cells[2]]].filter(Boolean).sort().join('|');
+                if (ends === outer) {
+                    chosenAxis = axis;
+                    break;
+                }
+            }
+        }
+
+        // 将 pattern 映射到对应的 3 个目标格，并按可用库存逐格分配红/绿材料缺口色点
+        const cellRuneMap = new Map();
+        const remainingCounts = new Map(availableRuneCounts || []);
+        const orderedSlots = isLoose
+            ? pattern.slice(0, 3)
+            : [pattern[0], pattern[centerSlot], pattern[2]];
+
+        chosenAxis.cells.forEach((cellIdx, posIdx) => {
+            const rid = orderedSlots[posIdx];
+            if (!rid) return;
+            const rd = RUNE_DB.find(r => r.id === rid) || null;
+            const avail = remainingCounts.get(rid) || 0;
+            const hasOne = avail > 0;
+            if (hasOne) remainingCounts.set(rid, avail - 1);
+            cellRuneMap.set(cellIdx, {
+                runeId: rid,
+                runeDef: rd,
+                hasMaterial: hasOne,
+                isCore: !isLoose && cellIdx === 4,
+            });
+        });
+
+        const strokeColor = isActive ? '#34d399' : (isUndiscovered ? '#64748b' : '#fbbf24');
+        const guideSvgLines = isLoose
+            ? ''
+            : `<line x1="50" y1="10" x2="50" y2="90" stroke="rgba(148,163,184,0.22)" stroke-width="2" stroke-dasharray="3 3" />
+               <line x1="14" y1="14" x2="86" y2="86" stroke="rgba(148,163,184,0.20)" stroke-width="2" stroke-dasharray="3 3" />
+               <line x1="86" y1="14" x2="14" y2="86" stroke="rgba(148,163,184,0.20)" stroke-width="2" stroke-dasharray="3 3" />`;
+        const [x1, y1, x2, y2] = chosenAxis.line;
+
+        const cellsHtml = Array.from({ length: 9 }, (_, idx) => {
+            const info = cellRuneMap.get(idx);
+            const isCenter = idx === 4;
+            if (!info) {
+                return `<span class="codex-mini-cell ${isCenter ? 'is-center-empty' : ''}" data-grid-idx="${idx}" style="position:relative;display:flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:5px;background:rgba(15,23,42,0.85);border:1px solid rgba(71,85,105,0.55);font-size:9px;color:#475569;">${isCenter && !isLoose ? '✦' : '·'}</span>`;
+            }
+            const dotColor = info.hasMaterial ? '#4ade80' : '#f87171';
+            const cellBg = info.isCore
+                ? (isActive ? 'rgba(6,78,59,0.95)' : 'rgba(120,53,15,0.85)')
+                : 'rgba(30,41,59,0.96)';
+            const cellBorder = info.isCore
+                ? (isActive ? '1.5px solid #34d399' : '1.5px solid #fbbf24')
+                : (info.hasMaterial ? '1.5px solid #4ade80' : '1.5px solid #f87171');
+            const glyph = isUndiscovered ? (info.runeDef?.icon || '?') : (info.runeDef?.icon || '🔮');
+            const titleText = isUndiscovered
+                ? '探索提示位'
+                : `${info.runeDef?.name || '符文'}${info.isCore ? '（中心核心）' : '（轴线端点）'} · ${info.hasMaterial ? '已拥有' : '缺少材料'}`;
+            const statusDot = isUndiscovered
+                ? ''
+                : `<span class="codex-mat-dot" data-has-material="${info.hasMaterial ? 'true' : 'false'}" style="position:absolute;right:-2px;bottom:-2px;width:7px;height:7px;border-radius:999px;background:${dotColor};border:1px solid #090d16;"></span>`;
+            return `<span class="codex-mini-cell is-target ${info.isCore ? 'is-core' : ''}" data-grid-idx="${idx}" title="${_ui_escapeHtml(titleText)}" style="position:relative;z-index:2;display:flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:5px;background:${cellBg};border:${cellBorder};font-size:11px;line-height:1;">${glyph}${statusDot}</span>`;
+        }).join('');
+
+        const formationTag = isLoose ? '横/竖/斜三连' : '穿心（横/竖/斜）';
+        return `
+            <div class="codex-mini-matrix-wrap shrink-0" data-codex-matrix="3x3" data-formation="${isLoose ? 'loose_line' : 'core_axis'}" style="display:flex;flex-direction:column;align-items:center;gap:3px;width:72px;">
+                <div class="codex-mini-grid" style="position:relative;display:grid;grid-template-columns:repeat(3,20px);grid-template-rows:repeat(3,20px);gap:3px;padding:3px;border-radius:8px;background:#020617;border:1px solid rgba(148,163,184,0.45);">
+                    <svg viewBox="0 0 100 100" aria-hidden="true" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1;">
+                        ${guideSvgLines}
+                        <line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${strokeColor}" stroke-width="5" stroke-linecap="round" opacity="0.85" />
+                    </svg>
+                    ${cellsHtml}
+                </div>
+                <span style="font-size:9px;font-weight:800;color:${isActive ? '#6ee7b7' : '#cbd5e1'};white-space:nowrap;">${formationTag}</span>
+            </div>
+        `;
+    },
+
+    /**
+     * ui_renderRuneCodex - 渲染词条图鉴面板（Ver 13.0 重构：3×3 迷你几何法阵 + 红绿材料缺口色点 + 四态分区排序）
      */
     ui_renderRuneCodex() {
         const list = document.getElementById('rune-codex-list');
@@ -2758,7 +2885,7 @@ export const rune_launcher_system = {
         const totalCountEl = document.getElementById('rune-codex-total-count');
         if (!list) return;
 
-        const discovered = (this.saveData && this.saveData.discoveredRunewords) ? this.saveData.discoveredRunewords : [];  // [Mixin 正常用法：读取 Game 实例状态]
+        const discovered = (this.saveData && this.saveData.discoveredRunewords) ? this.saveData.discoveredRunewords : [];
         const total = RUNEWORD_DB.length;
         const discoveredCount = RUNEWORD_DB.filter(rw => discovered.includes(rw.id)).length;
         const activeLevels = new Map();
@@ -2778,22 +2905,31 @@ export const rune_launcher_system = {
             const required = new Map();
             (rw.pattern || []).forEach(runeId => required.set(runeId, (required.get(runeId) || 0) + 1));
             const missing = [];
+            const breakdown = [];
             required.forEach((count, runeId) => {
-                const shortage = Math.max(0, count - (availableRuneCounts.get(runeId) || 0));
-                if (shortage <= 0) return;
+                const owned = availableRuneCounts.get(runeId) || 0;
+                const shortage = Math.max(0, count - owned);
                 const runeDef = RUNE_DB.find(rune => rune.id === runeId);
-                missing.push(`${runeDef?.name || '未知符文'} x${shortage}`);
+                breakdown.push({
+                    runeId,
+                    name: runeDef?.name || '未知符文',
+                    icon: runeDef?.icon || '🔮',
+                    owned: Math.min(owned, count),
+                    required: count,
+                    shortage,
+                });
+                if (shortage > 0) {
+                    missing.push(`${runeDef?.name || '未知符文'} x${shortage}`);
+                }
             });
-            return { enough: missing.length === 0, missing };
+            return { enough: missing.length === 0, missing, breakdown };
         };
 
         if (discoveredCountEl) discoveredCountEl.textContent = discoveredCount;
         if (totalCountEl) totalCountEl.textContent = total;
 
-        // 渲染按符文筛选条
         this._ui_renderCodexFilterBar();
 
-        // 应用筛选
         const filterRune = this._codexRuneFilter || null;
         const filteredDB = filterRune
             ? RUNEWORD_DB.filter(rw => rw.pattern && rw.pattern.includes(filterRune))
@@ -2803,109 +2939,151 @@ export const rune_launcher_system = {
 
         if (filteredDB.length === 0) {
             const empty = document.createElement('div');
-            empty.className = 'text-center text-slate-500 text-xs py-6';
+            empty.className = 'text-center text-slate-300 text-xs py-6';
             empty.textContent = '此符文暂无相关词条';
             list.appendChild(empty);
             return;
         }
 
+        // [v13.0] 四态分区排序：已激活 → 可激活 → 材料不足 → 未发现
+        const buckets = {
+            active: [],
+            activatable: [],
+            insufficient: [],
+            undiscovered: [],
+        };
         filteredDB.forEach(rw => {
             const isDiscovered = discovered.includes(rw.id);
-            const card = document.createElement('div');
-
             if (!isDiscovered) {
-                // 未发现：显示隐藏卡片
-                card.className = 'rune-list-card rune-list-card--locked';
-                card.dataset.codexState = 'undiscovered';
-                card.setAttribute('aria-label', '未发现词条，按组合提示尝试配置符文');
-                // 显示 pattern 中符文的元素类型作为提示
-                const patternHint = rw.pattern.map(runeId => {
-                    const rd = RUNE_DB.find(r => r.id === runeId);
-                    return rd ? rd.icon : '?';
-                }).join(' ');
-                card.innerHTML = `
-                    <div class="flex items-center gap-3">
-                        <div class="w-10 h-10 flex items-center justify-center bg-slate-800/80 rounded-lg border border-slate-600/30 text-xl">
-                            <span class="text-slate-500">🔒</span>
-                        </div>
-                        <div class="flex-1">
-                            <div class="text-sm font-bold text-slate-500 tracking-wider">??? 未发现</div>
-                            <div class="text-[10px] text-slate-600 mt-1">符文组合提示: ${patternHint}</div>
-                        </div>
-                        <span class="text-[10px] text-slate-600 bg-slate-800/60 px-2 py-1 rounded-lg">尚未解锁</span>
-                    </div>
-                `;
-            } else {
-                const defaultLevel = activeLevels.get(rw.id) ?? 1;
-                const isActive = activeLevels.has(rw.id);
-                const materialStatus = getMaterialStatus(rw);
-                const codexState = isActive ? 'active' : (materialStatus.enough ? 'activatable' : 'insufficient');
-                const actionLabel = isActive ? '已激活' : (materialStatus.enough ? '可激活' : '材料不足');
-                const actionClass = isActive
-                    ? 'text-emerald-200 bg-emerald-900/40 border-emerald-500/50'
-                    : materialStatus.enough
-                        ? 'text-amber-200 bg-amber-900/40 border-amber-500/50'
-                        : 'text-slate-400 bg-slate-900/60 border-slate-700/60';
-                const nextStep = isActive
-                    ? '当前 3×3 法阵已经生效。'
-                    : materialStatus.enough
-                        ? '材料已齐；返回配置页，按穿心法阵排列即可激活。'
-                        : `仍缺 ${materialStatus.missing.join('、')}；继续收集后再配置。`;
-                card.className = 'rune-list-card rune-codex-card '
-                    + (isActive ? 'rune-list-card--active' : 'rune-list-card--discovered');
-                card.dataset.runewordId = rw.id;
-                card.dataset.codexState = codexState;
-                card.setAttribute('aria-label', `${rw.name}，已发现，${actionLabel}`);
-
-                const patternIcons = rw.pattern.map(runeId => {
-                    const rd = RUNE_DB.find(r => r.id === runeId);
-                    return rd ? `<span title="${rd.name}" style="font-size:18px;">${_ui_buildRuneIconHTML(rd, 1)}</span>` : '?';
-                }).join('<span class="text-slate-600 mx-0.5">→</span>');
-
-                const dynamicDesc = this._ui_calcRunewordDynamicDesc(rw, defaultLevel);
-
-                // 构建等级 Tab 按钮区域
-                const tabBtns = _ui_getRunewordPreviewLevels(defaultLevel).map(lv => {
-                    const selected = lv === defaultLevel;
-                    return `<button
-                        class="codex-lv-tab px-2 py-0.5 rounded text-[10px] font-bold transition-all duration-150 ${
-                            selected
-                                ? 'bg-amber-600/70 text-amber-100 border border-amber-400/60'
-                                : 'bg-slate-800/60 text-slate-500 border border-slate-700/40 hover:bg-slate-700/60 hover:text-slate-300'
-                        }"
-                        data-runeword-id="${rw.id}"
-                        data-level="${lv}"
-                        aria-pressed="${selected}"
-                        onclick="game.ui_switchRunewordCodexLevel('${rw.id}', ${lv})"
-                    >Lv.${lv}</button>`;
-                }).join('');
-
-                card.innerHTML = `
-                    <div class="flex items-start gap-3 mb-3">
-                        <div class="w-10 h-10 flex items-center justify-center bg-purple-950/60 rounded-lg border border-purple-500/40 text-xl shrink-0">
-                            ✨
-                        </div>
-                        <div class="flex-1 min-w-0">
-                            <div class="flex items-center gap-2 flex-wrap">
-                                <span class="text-sm font-bold text-purple-100">${rw.name}</span>
-                                <span class="text-[10px] text-slate-400 bg-slate-800/60 px-1.5 py-0.5 rounded">${rw.effect_desc.match(/【(.+?)】/)?.[1] || ''}</span>
-                                <span class="text-[10px] text-purple-200 bg-purple-950/60 border border-purple-500/30 px-1.5 py-0.5 rounded">已发现</span>
-                                <span class="text-[10px] border px-1.5 py-0.5 rounded ${actionClass}">${actionLabel}</span>
-                            </div>
-                            <div class="text-[10px] text-slate-400 mt-1">符文组合: ${patternIcons}</div>
-                            <div class="text-[10px] text-slate-300 mt-1" data-codex-next-step="${codexState}">${nextStep}</div>
-                        </div>
-                    </div>
-                    <div class="text-[10px] text-slate-300 leading-relaxed mb-3">${_ui_getRunewordBaseDescription(rw)}</div>
-                    <div id="codex-desc-${rw.id}" class="text-[10px] text-emerald-400 font-bold mb-3 min-h-[16px]">${dynamicDesc}</div>
-                    <div class="rune-codex-levels flex items-center gap-2">
-                        <span class="text-[10px] text-slate-500 mr-1">等级:</span>
-                        ${tabBtns}
-                    </div>
-                `;
+                buckets.undiscovered.push({ rw, codexState: 'undiscovered', isDiscovered: false });
+                return;
             }
+            const isActive = activeLevels.has(rw.id);
+            const materialStatus = getMaterialStatus(rw);
+            const codexState = isActive ? 'active' : (materialStatus.enough ? 'activatable' : 'insufficient');
+            buckets[codexState].push({ rw, codexState, isDiscovered: true, isActive, materialStatus });
+        });
 
-            list.appendChild(card);
+        const groupMeta = [
+            { key: 'active',       title: '✅ 已激活（生效中）',      color: '#6ee7b7', border: 'rgba(52,211,153,0.45)',  bg: 'rgba(6,78,59,0.45)' },
+            { key: 'activatable',  title: '⚡ 可立即激活（材料已齐）',  color: '#fde68a', border: 'rgba(251,191,36,0.45)',  bg: 'rgba(120,53,15,0.42)' },
+            { key: 'insufficient', title: '🧪 材料不足（尚缺符文）',    color: '#fca5a5', border: 'rgba(248,113,113,0.42)', bg: 'rgba(69,10,10,0.42)' },
+            { key: 'undiscovered', title: '🔒 未发现（探索提示）',      color: '#cbd5e1', border: 'rgba(148,163,184,0.38)', bg: 'rgba(30,41,59,0.55)' },
+        ];
+
+        groupMeta.forEach(group => {
+            const entries = buckets[group.key];
+            if (!entries || entries.length === 0) return;
+
+            const groupHeader = document.createElement('div');
+            groupHeader.className = 'rune-codex-group-header flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold';
+            groupHeader.dataset.codexGroup = group.key;
+            groupHeader.style.background = group.bg;
+            groupHeader.style.border = `1px solid ${group.border}`;
+            groupHeader.style.color = group.color;
+            groupHeader.innerHTML = `<span>${group.title}</span><span style="background:rgba(15,23,42,0.85);color:#f8fafc;padding:1px 7px;border-radius:999px;font-size:10px;">${entries.length}</span>`;
+            list.appendChild(groupHeader);
+
+            entries.forEach(entry => {
+                const { rw, codexState, isDiscovered } = entry;
+                const card = document.createElement('div');
+
+                if (!isDiscovered) {
+                    card.className = 'rune-list-card rune-list-card--locked';
+                    card.dataset.codexState = 'undiscovered';
+                    card.setAttribute('aria-label', '未发现词条，按 3×3 法阵与组合提示尝试配置符文');
+                    const miniMatrix = this._ui_renderCodexMiniMatrix(rw, availableRuneCounts, { isUndiscovered: true, isActive: false });
+                    const patternHint = rw.pattern.map(runeId => {
+                        const rd = RUNE_DB.find(r => r.id === runeId);
+                        return rd ? rd.icon : '?';
+                    }).join(' · ');
+                    card.innerHTML = `
+                        <div class="flex items-center gap-3 w-full">
+                            ${miniMatrix}
+                            <div class="flex-1 min-w-0">
+                                <div class="text-sm font-extrabold text-slate-200 tracking-wider">🔒 ??? 未发现</div>
+                                <div class="text-[11px] text-slate-300 mt-1">符文线索：${patternHint}</div>
+                                <div class="text-[10px] text-slate-400 mt-0.5">按左侧 3×3 穿心轴摆放同系符文即可首次解锁</div>
+                            </div>
+                        </div>
+                    `;
+                } else {
+                    const { isActive, materialStatus } = entry;
+                    const defaultLevel = activeLevels.get(rw.id) ?? 1;
+                    const actionLabel = isActive ? '已激活' : (materialStatus.enough ? '可激活' : '材料不足');
+                    const actionStyle = isActive
+                        ? 'color:#ecfdf5;background:#065f46;border-color:#34d399;'
+                        : materialStatus.enough
+                            ? 'color:#090d16;background:#fbbf24;border-color:#fde68a;'
+                            : 'color:#fee2e2;background:#7f1d1d;border-color:#f87171;';
+                    const nextStep = isActive
+                        ? '当前 3×3 法阵已经生效。'
+                        : materialStatus.enough
+                            ? '材料已齐；按左侧 3×3 穿心法阵摆放即可立即激活。'
+                            : `仍缺 ${materialStatus.missing.join('、')}；收集补齐后按图示摆放。`;
+
+                    card.className = 'rune-list-card rune-codex-card '
+                        + (isActive ? 'rune-list-card--active' : 'rune-list-card--discovered');
+                    card.dataset.runewordId = rw.id;
+                    card.dataset.codexState = codexState;
+                    card.setAttribute('aria-label', `${rw.name}，已发现，${actionLabel}`);
+
+                    const miniMatrix = this._ui_renderCodexMiniMatrix(rw, availableRuneCounts, { isUndiscovered: false, isActive });
+
+                    const materialChipsHtml = materialStatus.breakdown.map(item => {
+                        const ok = item.shortage === 0;
+                        const dot = ok ? '#4ade80' : '#f87171';
+                        const chipBg = ok ? 'rgba(6,78,59,0.55)' : 'rgba(69,10,10,0.65)';
+                        const chipBorder = ok ? 'rgba(74,222,128,0.55)' : 'rgba(248,113,113,0.6)';
+                        const chipText = ok ? '#ecfdf5' : '#fee2e2';
+                        return `<span class="codex-mat-chip" data-material-ok="${ok ? 'true' : 'false'}" style="display:inline-flex;align-items:center;gap:4px;padding:2px 6px;border-radius:6px;background:${chipBg};border:1px solid ${chipBorder};color:${chipText};font-size:10px;font-weight:800;">
+                            <span style="display:inline-block;width:6px;height:6px;border-radius:999px;background:${dot};"></span>
+                            <span>${item.icon} ${item.name} ${item.owned}/${item.required}</span>
+                        </span>`;
+                    }).join('');
+
+                    const dynamicDesc = this._ui_calcRunewordDynamicDesc(rw, defaultLevel);
+
+                    const tabBtns = _ui_getRunewordPreviewLevels(defaultLevel).map(lv => {
+                        const selected = lv === defaultLevel;
+                        const tabStyle = selected
+                            ? 'background:#fbbf24;color:#090d16;border:1.5px solid #fef08a;'
+                            : 'background:#1e293b;color:#e2e8f0;border:1px solid #64748b;';
+                        return `<button
+                            type="button"
+                            class="codex-lv-tab px-2 py-0.5 rounded text-[10.5px] font-extrabold transition-all duration-150"
+                            style="${tabStyle}"
+                            data-runeword-id="${rw.id}"
+                            data-level="${lv}"
+                            aria-pressed="${selected}"
+                            onclick="game.ui_switchRunewordCodexLevel('${rw.id}', ${lv})"
+                        >Lv.${lv}</button>`;
+                    }).join('');
+
+                    card.innerHTML = `
+                        <div class="flex items-start gap-3 mb-2.5">
+                            ${miniMatrix}
+                            <div class="flex-1 min-w-0">
+                                <div class="flex items-center gap-1.5 flex-wrap">
+                                    <span class="text-sm font-extrabold text-slate-50">${rw.name}</span>
+                                    <span class="text-[10px] font-bold text-slate-200 bg-slate-800 border border-slate-600/70 px-1.5 py-0.5 rounded">${rw.effect_desc.match(/【(.+?)】/)?.[1] || ''}</span>
+                                    <span class="text-[10px] font-extrabold border px-1.5 py-0.5 rounded" style="${actionStyle}">${actionLabel}</span>
+                                </div>
+                                <div class="flex flex-wrap gap-1 mt-1.5">${materialChipsHtml}</div>
+                                <div class="text-[10.5px] text-slate-200 mt-1.5 leading-snug" data-codex-next-step="${codexState}">${nextStep}</div>
+                            </div>
+                        </div>
+                        <div class="text-[11px] text-slate-200 leading-relaxed mb-2">${_ui_getRunewordBaseDescription(rw)}</div>
+                        <div id="codex-desc-${rw.id}" class="text-[11px] text-emerald-300 font-extrabold mb-2.5 min-h-[16px]">${dynamicDesc}</div>
+                        <div class="rune-codex-levels flex items-center gap-2">
+                            <span class="text-[10.5px] text-slate-300 font-bold mr-1">等级预览：</span>
+                            ${tabBtns}
+                        </div>
+                    `;
+                }
+
+                list.appendChild(card);
+            });
         });
     },
 
@@ -2930,12 +3108,13 @@ export const rune_launcher_system = {
         const makeChip = (label, runeId, iconHTML) => {
             const isActive = current === runeId;
             const btn = document.createElement('button');
-            btn.className = [
-                'flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-bold transition-all duration-150 border',
-                isActive
-                    ? 'bg-amber-600/70 text-amber-100 border-amber-400/60'
-                    : 'bg-slate-800/60 text-slate-400 border-slate-700/40 hover:bg-slate-700/60 hover:text-slate-200',
-            ].join(' ');
+            btn.type = 'button';
+            btn.className = 'flex items-center gap-1 px-2 py-1 rounded-lg text-[10.5px] font-extrabold transition-all duration-150 border';
+            if (btn.style) {
+                btn.style.background = isActive ? '#fbbf24' : '#111827';
+                btn.style.color = isActive ? '#090d16' : '#f8fafc';
+                btn.style.borderColor = isActive ? '#fef08a' : '#94a3b8';
+            }
             btn.innerHTML = (iconHTML ? iconHTML + ' ' : '') + `<span>${label}</span>`;
             btn.onclick = () => {
                 this._codexRuneFilter = runeId;
@@ -2968,19 +3147,25 @@ export const rune_launcher_system = {
             descEl.textContent = this._ui_calcRunewordDynamicDesc(rw, level);
         }
 
-        // 更新 Tab 按钮样式
+        // 更新 Tab 按钮样式（WCAG AAA 高对比）
         const allTabs = document.querySelectorAll(`.codex-lv-tab[data-runeword-id="${runewordId}"]`);
         allTabs.forEach(btn => {
             const selected = Number(btn.dataset.level) === level;
             btn.setAttribute('aria-pressed', String(selected));
             if (selected) {
-                btn.className = btn.className
-                    .replace(/bg-slate-800\/60|text-slate-500|border-slate-700\/40|hover:bg-slate-700\/60|hover:text-slate-300/g, '')
-                    .trim();
-                btn.classList.add('bg-amber-600/70', 'text-amber-100', 'border-amber-400/60');
+                if (btn.style) {
+                    btn.style.background = '#fbbf24';
+                    btn.style.color = '#090d16';
+                    btn.style.borderColor = '#fef08a';
+                }
+                btn.classList?.add('is-selected');
             } else {
-                btn.classList.remove('bg-amber-600/70', 'text-amber-100', 'border-amber-400/60');
-                btn.classList.add('bg-slate-800/60', 'text-slate-500', 'border-slate-700/40');
+                if (btn.style) {
+                    btn.style.background = '#1e293b';
+                    btn.style.color = '#e2e8f0';
+                    btn.style.borderColor = '#64748b';
+                }
+                btn.classList?.remove('is-selected');
             }
         });
     },
@@ -3534,11 +3719,13 @@ export const rune_launcher_system = {
             if (!isEquipped && atCap) card.classList.add('is-locked');
             card.style.setProperty('--skill-color', sk.color || '#94a3b8');
             const cost = Math.max(0, Number(sk.cost) || 0);
+            const lv = typeof this.combat_getSkillLevel === 'function' ? this.combat_getSkillLevel(sk.id) : 1;
             card.innerHTML = `
                 <span class="skill-editor-card-icon">${pxIconHtml({ kind: 'skill', id: sk.id }, sk.icon || '✦')}</span>
                 <span class="skill-editor-card-main">
                     <span class="skill-editor-card-title">
                         <b>${sk.name}</b>
+                        <span class="skill-editor-card-lv" style="font-size:10px;padding:1px 5px;border-radius:4px;background:#1e293b;color:#fde68a;border:1px solid #fbbf24;">Lv.${lv}</span>
                         <span class="skill-editor-card-cost">${cost} SP</span>
                     </span>
                     <span class="skill-editor-card-desc">${sk.desc || ''}</span>

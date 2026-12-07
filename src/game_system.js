@@ -990,7 +990,7 @@ export const game_system = {
         this._ammoFailureRound = null;
         this._ammoHistory = [];
         this.ownedRelics = [];
-        this.potionAlchemyUnlocked = false;
+        this.potionAlchemyUnlocked = true; // [v13.0] 符文炼药/合技炼成默认常驻开放
         this.preparedPotionSpell = null;
         this.knownPotionSpellIds = [];
         this.potionRecipeHistory = [];
@@ -1009,6 +1009,9 @@ export const game_system = {
         this.equippedSkillIds = []; // [技能装配] 重置装备列表
         this._seenSkillIds = new Set(); // [技能装配] 重置池快照
         this.purchasedSkillIds = []; // [技能来源扩展] 重置商店购买的技能
+        this.firstSkillChargeUnlocked = false; // [v13.0] 初始零技能，首次技能充能满条后觉醒解锁首技
+        this.skillLevels = {}; // [v13.0] 重置技能等级
+        this._lastSpGrantRound = 0;
         this._activeRunewordIds = new Set(); // [技能来源扩展] 重置激活词条集合
         this.marbleSizeBonus = 0;
 
@@ -2938,15 +2941,15 @@ export const game_system = {
                 const shown = this.ui_showNormalWorkshopDispatch(terminalKey);
                 if (shown) return true;
             }
-            // [v10.0] 每回合开局稳定补给 +1 SP 并重算 3 槽技能栏，确保第 1 回合起即可施放「过载填装」
+            // [v13.0] 仅在首次充能觉醒后，每回合开局稳定补给 +1 SP；R1 觉醒前保持零技能/0 SP 起手
             const roundNow = this.round || 1;
-            if (this._lastSpGrantRound !== roundNow) {
+            if (this.firstSkillChargeUnlocked && this._lastSpGrantRound !== roundNow) {
                 this._lastSpGrantRound = roundNow;
                 const spCap = CONFIG?.gameplay?.maxSkillPoints || 3;
                 this.skillPoints = Math.min(spCap, (this.skillPoints || 0) + 1);
-                if (typeof this.combat_recomputeActiveSkills === 'function') {
-                    this.combat_recomputeActiveSkills({ allowEditorPopup: false });
-                }
+            }
+            if (typeof this.combat_recomputeActiveSkills === 'function') {
+                this.combat_recomputeActiveSkills({ allowEditorPopup: false });
             }
             if (typeof this.ui_updateChapterIntel === 'function') this.ui_updateChapterIntel();
             const bannerStarted = this.sys_showRoundStartBanner({
@@ -4902,8 +4905,8 @@ export const game_system = {
                 doomsdayTimerTriggerCount: this._doomsdayTimerTriggerCount || 0,
                 // [v2 即时感重塑] 混沌契约伤害倍率（持久化避免存档读档后丢失）
                 chaosPactDamageMult: this.chaosPactDamageMult || 1,
-                // 药剂炼成（贤者药匣）
-                potionAlchemyUnlocked: !!this.potionAlchemyUnlocked,
+                // 药剂炼成（Ver 13.0 默认常驻，贤者药匣改为强化遗物）
+                potionAlchemyUnlocked: this.potionAlchemyUnlocked !== false,
                 preparedPotionSpell: this.preparedPotionSpell ? JSON.parse(JSON.stringify(this.preparedPotionSpell)) : null,
                 knownPotionSpellIds: (this.knownPotionSpellIds || []).slice(),
                 potionRecipeHistory: (this.potionRecipeHistory || []).map(item => ({ ...item })).slice(-10),
@@ -5004,6 +5007,8 @@ export const game_system = {
                 _runShopItemSequence: this._runShopItemSequence || 0,
                 // 技能
                 skillPoints: this.skillPoints || 0,
+                firstSkillChargeUnlocked: !!this.firstSkillChargeUnlocked,
+                skillLevels: (this.skillLevels && typeof this.skillLevels === 'object') ? { ...this.skillLevels } : {},
                 activeSkills: (this.activeSkills || []).map(sk => sk.id || sk),
                 skillChargeActualValue: Number.isFinite(this.skillChargeActualValue) ? this.skillChargeActualValue : 0,
                 skillChargeTempValue: Number.isFinite(this.skillChargeTempValue) ? this.skillChargeTempValue : 0,
@@ -5157,6 +5162,17 @@ export const game_system = {
             this.equippedSkillIds = (state.equippedSkillIds || []).slice(); // [技能装配] 恢复装备的技能
             this._seenSkillIds = new Set(state.seenSkillIds || []); // [技能装配] 恢复池快照
             this._activeRunewordIds = new Set(state.activeRunewordIds || []); // [技能装配] 恢复激活词条，保证首次重算技能池正确
+            // [v13.0] 恢复渐进解锁与技能等级；旧存档若已有 round>=2 或 skillPoints>0 平滑视为已觉醒
+            if (typeof state.firstSkillChargeUnlocked === 'boolean') {
+                this.firstSkillChargeUnlocked = state.firstSkillChargeUnlocked;
+            } else {
+                this.firstSkillChargeUnlocked = (Number(state.round) || 1) >= 2
+                    || (Number(state.skillPoints) || 0) > 0
+                    || (Number(state.skillChargeLevel) || 0) > 0;
+            }
+            this.skillLevels = (state.skillLevels && typeof state.skillLevels === 'object' && !Array.isArray(state.skillLevels))
+                ? { ...state.skillLevels }
+                : {};
             // [技能装配] 读档后重算技能池/装配（不弹编辑器），保持 activeSkills 与 UI 一致
             if (typeof this.combat_recomputeActiveSkills === 'function') {
                 this.combat_recomputeActiveSkills({ allowEditorPopup: false });
@@ -5166,7 +5182,7 @@ export const game_system = {
             this.playerShield = state.playerShield || 0;
             this._doomsdayTimerTriggerCount = state.doomsdayTimerTriggerCount || 0;
             this.chaosPactDamageMult = state.chaosPactDamageMult || 1;
-            this.potionAlchemyUnlocked = !!state.potionAlchemyUnlocked || (this.ownedRelics || []).includes('relic_sage_apothecary');
+            this.potionAlchemyUnlocked = true; // [v13.0] 符文炼药默认常驻开放（旧存档亦平滑开启）
             this.preparedPotionSpell = state.preparedPotionSpell ? JSON.parse(JSON.stringify(state.preparedPotionSpell)) : null;
             this.knownPotionSpellIds = (state.knownPotionSpellIds || []).slice();
             this.potionRecipeHistory = (state.potionRecipeHistory || []).slice();
@@ -5361,6 +5377,10 @@ export const game_system = {
                 this.combat_skillCharge_syncLegacyState();
             }
             if (typeof this.combat_skillCharge_initUI === 'function') this.combat_skillCharge_initUI();
+            // [v13.0] 在符文盘/弹匣/SP 全部恢复后再重算一次技能池，确保槽 2 共鸣与觉醒态精准一致
+            if (typeof this.combat_recomputeActiveSkills === 'function') {
+                this.combat_recomputeActiveSkills({ allowEditorPopup: false });
+            }
             this.ui.updateSkillPoints(this.skillPoints);
             this.ui?.updateSkillBar?.(this.skillPoints || 0, this.activeSkills || []);
             this.windAnchors = state.windAnchors.map(anchor => ({

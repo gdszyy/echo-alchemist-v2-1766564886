@@ -151,12 +151,13 @@ function check(gate, name, condition, detail = '') {
 
     check(
         'G7',
-        '倍率熔炉引擎支持 11 槽动态随机突变盘面与实时逐行倾台结算（finalizePlinkoFusion）',
+        '倍率熔炉引擎支持 12 槽中段 6 零无 ×4 盘面与实时逐行倾台结算（finalizePlinkoFusion）',
         plinkoJs.includes('export const PLINKO_BUCKETS = PLINKO_ROWS + 1')
-            && plinkoJs.includes('export const PLINKO_ROWS = 10')
+            && plinkoJs.includes('export const PLINKO_ROWS = 11')
+            && plinkoJs.includes('[2, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 2]')
             && plinkoJs.includes('mutatedIndices')
             && plinkoJs.includes('export function finalizePlinkoFusion'),
-        'plinko_fusion.js 缺少 10 行 11 槽动态随机盘面或实时倾台结算'
+        'plinko_fusion.js 缺少 11 行 12 槽零中段动态盘面或实时倾台结算'
     );
     const vaultJs = readText('src/combat/ammo_vault.js');
     check(
@@ -247,14 +248,15 @@ function check(gate, name, condition, detail = '') {
 
     check(
         'G7',
-        'Ver 11.1 倍率熔炉与摇奖机均采用纯 2D 刚体物理碰撞（非脚本动画）且含合成进化对比面板',
+        'Ver 13.0 倍率熔炉与游艺厅三段水车摇奖机均采用纯 2D 刚体物理碰撞且含合成进化对比面板',
         plinkoUi.includes('stepPhysicsBall')
             && plinkoUi.includes('renderEvolutionComparisonPanel')
             && !plinkoUi.includes('stepPlinkoRow(')
             && gachaJs.includes('stepGachaPhysics')
-            && gachaJs.includes('CHAMBER_BALL_COUNT = 40')
+            && gachaJs.includes('ARCADE_WATERWHEEL_SLOTS = 12')
+            && gachaJs.includes('export function simulateArcadeGachaRun')
             && workshopHudJs.includes('physicallyDrawn'),
-        'Plinko 或 Gacha 仍非纯 2D 刚体物理，或缺少合成进化对比面板'
+        'Plinko 或 Gacha 仍非纯 2D 刚体物理，或缺少三段水车/合成进化对比面板'
     );
     check(
         'G1',
@@ -397,6 +399,247 @@ function check(gate, name, condition, detail = '') {
             && combatSysJs.includes('calcEffectivePyroBurnDamage')
             && plinkoJs.includes('calcPlinkoFusionDampenedGain'),
         'V12 防爆软上限未全链路接通至 combat_system 或 plinko_fusion'
+    );
+
+    // ── Ver 13.0 新增对抗门禁（WCAG 2.1 AAA 对比度公式 + 四维星级卡 + 复合视觉 + 预演滑切 + 水车抽奖 + 12槽熔炉精炼 + 技能渐进与常驻炼金） ──
+    const parseCssColor = (raw) => {
+        if (!raw || typeof raw !== 'string') return null;
+        const s = raw.trim().toLowerCase();
+        const hexM = s.match(/#([0-9a-f]{3,8})\b/);
+        if (hexM) {
+            const h = hexM[1];
+            if (h.length === 3 || h.length === 4) {
+                return {
+                    r: parseInt(h[0] + h[0], 16),
+                    g: parseInt(h[1] + h[1], 16),
+                    b: parseInt(h[2] + h[2], 16),
+                    a: h.length === 4 ? parseInt(h[3] + h[3], 16) / 255 : 1,
+                };
+            }
+            if (h.length === 6 || h.length === 8) {
+                return {
+                    r: parseInt(h.slice(0, 2), 16),
+                    g: parseInt(h.slice(2, 4), 16),
+                    b: parseInt(h.slice(4, 6), 16),
+                    a: h.length === 8 ? parseInt(h.slice(6, 8), 16) / 255 : 1,
+                };
+            }
+        }
+        const rgbM = s.match(/rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)/);
+        if (rgbM) {
+            return {
+                r: Math.max(0, Math.min(255, Number(rgbM[1]))),
+                g: Math.max(0, Math.min(255, Number(rgbM[2]))),
+                b: Math.max(0, Math.min(255, Number(rgbM[3]))),
+                a: rgbM[4] !== undefined ? Math.max(0, Math.min(1, Number(rgbM[4]))) : 1,
+            };
+        }
+        return null;
+    };
+    const compositeOver = (fg, bg = { r: 9, g: 13, b: 22, a: 1 }) => {
+        const a = fg.a ?? 1;
+        return {
+            r: fg.r * a + bg.r * (1 - a),
+            g: fg.g * a + bg.g * (1 - a),
+            b: fg.b * a + bg.b * (1 - a),
+            a: 1,
+        };
+    };
+    const relativeLuminance = (rgb) => {
+        const lin = (v) => {
+            const c = v / 255;
+            return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+        };
+        return 0.2126 * lin(rgb.r) + 0.7152 * lin(rgb.g) + 0.0722 * lin(rgb.b);
+    };
+    const wcagContrast = (fgIn, bgIn, backdrop = { r: 9, g: 13, b: 22, a: 1 }) => {
+        const fg = typeof fgIn === 'string' ? parseCssColor(fgIn) : fgIn;
+        const bg = typeof bgIn === 'string' ? parseCssColor(bgIn) : bgIn;
+        if (!fg || !bg) return 0;
+        const rBg = compositeOver(bg, backdrop);
+        const rFg = compositeOver(fg, rBg);
+        const l1 = relativeLuminance(rFg);
+        const l2 = relativeLuminance(rBg);
+        return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+    };
+    const parseCssBlocks = (cssText) => {
+        const cleaned = cssText.replace(/\/\*[\s\S]*?\*\//g, '');
+        const out = [];
+        let i = 0;
+        while (i < cleaned.length) {
+            const open = cleaned.indexOf('{', i);
+            if (open === -1) break;
+            const header = cleaned.slice(i, open).trim();
+            let depth = 1;
+            let j = open + 1;
+            while (j < cleaned.length && depth > 0) {
+                if (cleaned[j] === '{') depth++;
+                else if (cleaned[j] === '}') depth--;
+                j++;
+            }
+            const body = cleaned.slice(open + 1, j - 1);
+            if (header.startsWith('@media') || header.startsWith('@supports')) {
+                out.push(...parseCssBlocks(body));
+            } else if (!header.startsWith('@keyframes')) {
+                const decls = {};
+                for (const part of body.split(';')) {
+                    const idx = part.indexOf(':');
+                    if (idx === -1) continue;
+                    const prop = part.slice(0, idx).trim().toLowerCase();
+                    const val = part.slice(idx + 1).replace(/!important/gi, '').trim();
+                    if (prop) decls[prop] = val;
+                }
+                out.push({ selector: header, decls });
+            }
+            i = j;
+        }
+        return out;
+    };
+
+    const pixelBlocks = parseCssBlocks(pixelThemeCss);
+    const plinkoBlocks = parseCssBlocks(plinkoCss);
+    const protectedOverlays = [
+        '#gacha-draw-overlay',
+        '#bullet-showcase-overlay',
+        '#plinko-fusion-overlay',
+        '#ammo-vault-overlay',
+        '#bullet-visual-demo-overlay',
+        '#info-drawer',
+        '#mobile-combat-dock',
+        '#rune-codex-panel',
+    ];
+    const missingScopes = protectedOverlays.filter(sc =>
+        !pixelBlocks.some(b => b.selector.includes('px-kit-ready') && b.selector.includes(sc))
+    );
+    check(
+        'G4',
+        'Ver 13.0 pixel_theme.css 严格隔离 8 大现代弹层/底栏按钮（杜绝 background:none 与暗灰禁用字误伤）',
+        missingScopes.length === 0,
+        `缺少隔离作用域: ${missingScopes.join(', ')}`
+    );
+
+    const lowOpacityDisabled = [];
+    for (const b of [...pixelBlocks, ...plinkoBlocks]) {
+        if (!/(:disabled|\[aria-disabled|is-disabled)/i.test(b.selector)) continue;
+        if (!/(button|btn|cta|action|pf-btn|gacha|bs-|vbc-|mcd-skill)/i.test(b.selector)) continue;
+        if (b.decls.opacity !== undefined) {
+            const op = Number(b.decls.opacity);
+            if (Number.isFinite(op) && op < 0.85) lowOpacityDisabled.push(`${b.selector} opacity=${op}`);
+        }
+    }
+    check(
+        'G4',
+        'Ver 13.0 全站禁用按钮禁止使用 opacity < 0.85（改用实底高对比 + 虚线边框）',
+        lowOpacityDisabled.length === 0,
+        lowOpacityDisabled.join('; ')
+    );
+
+    const contrastViolations = [];
+    let auditedBtnRules = 0;
+    for (const b of plinkoBlocks) {
+        if (!/(button|\bbtn\b|-btn\b|-cta\b|-pill\b)/i.test(b.selector)) continue;
+        const fg = parseCssColor(b.decls.color);
+        const bg = parseCssColor(b.decls['background-color'] || b.decls.background);
+        if (!fg || !bg) continue;
+        auditedBtnRules++;
+        const ratio = wcagContrast(fg, bg);
+        const fontSizePx = Number((b.decls['font-size'] || '').match(/([\d.]+)px/)?.[1] || 12);
+        const fontWeight = Number(b.decls['font-weight'] || 400);
+        const isLargeBold = fontSizePx >= 18.67 && fontWeight >= 700;
+        const minReq = isLargeBold ? 4.5 : 7.0;
+        if (ratio < minReq) {
+            contrastViolations.push(`${b.selector.replace(/\s+/g, ' ').slice(0, 64)} (${ratio.toFixed(2)}:1 < ${minReq}:1)`);
+        }
+    }
+    const uiFilesToScan = [
+        'src/combat/ammo_vault.js',
+        'src/ui/plinko_fusion_ui.js',
+        'src/ui/gacha_ceremony.js',
+        'src/ui/bullet_showcase.js',
+        'src/ui/bullet_card.js',
+        'src/ui/hud.js',
+        'src/ui/rune_launcher.js',
+    ];
+    for (const rel of uiFilesToScan) {
+        const src = readText(rel);
+        for (const tag of (src.match(/<button\b[\s\S]*?>/g) || [])) {
+            const stM = tag.match(/style="([^"]+)"/);
+            if (!stM) continue;
+            const st = stM[1];
+            const opM = st.match(/opacity\s*:\s*([\d.]+)/i);
+            if (opM && Number(opM[1]) < 0.85) contrastViolations.push(`${rel} inline opacity=${opM[1]}`);
+            const bgM = st.match(/background(?:-color)?\s*:\s*(#[0-9a-fA-F]{3,6})\b/i);
+            const colM = st.match(/(?:^|;)\s*color\s*:\s*(#[0-9a-fA-F]{3,6})\b/i);
+            if (bgM && colM) {
+                const ratio = wcagContrast(colM[1], bgM[1]);
+                if (ratio < 7.0) contrastViolations.push(`${rel} ${colM[1]} on ${bgM[1]} (${ratio.toFixed(2)}:1 < 7.0:1)`);
+            }
+        }
+    }
+    check(
+        'G4',
+        `Ver 13.0 WCAG 2.1 AAA 相对亮度对比度公式全量门禁（主/次/禁用及内联按钮均 ≥ 7.0:1，已审计 ${auditedBtnRules} 条 CSS 规则）`,
+        auditedBtnRules >= 18 && contrastViolations.length === 0,
+        contrastViolations.join('; ')
+    );
+
+    const hudJsV13 = readText('src/ui/hud.js');
+    const rlJsV13 = readText('src/ui/rune_launcher.js');
+    const coreJsV13 = readText('src/core.js');
+    const refJsV13 = readText('src/combat/ammo_refinement.js');
+
+    check(
+        'G6',
+        'Ver 13.0 四维星级可视化子弹卡（computeBulletStarProfile + 演示画廊 + 7大复合弹珠特效）全站同步',
+        bulletCardJs.includes('export function computeBulletStarProfile')
+            && bulletCardJs.includes('export function openBulletVisualDemoGallery')
+            && domCardsJs.includes('computeBulletStarProfile')
+            && compJs.includes('explosive')
+            && compJs.includes('overcharge')
+            && compJs.includes('wind')
+            && /flying_?sword/i.test(compJs),
+        'bullet_card / dom_cards / composite_ammo_visuals 的 Ver 13.0 四维星级或 7 大特效未完整接入'
+    );
+    check(
+        'G7',
+        'Ver 13.0 研磨预演页移除旧顶部 Tab，接入水平滑动切弹 + 底部 3 张星级弹卡 + ≥52px 主 CTA',
+        !showcaseJs.includes('bs-tab-row')
+            && showcaseJs.includes('SWIPE_THRESHOLD_PX')
+            && showcaseJs.includes('renderBulletCardHtml')
+            && showcaseJs.includes('bs-go-btn')
+            && /min-height:\s*52px/.test(plinkoCss),
+        'bullet_showcase.js 交互重构或 ≥52px 大号主 CTA 未完整接入'
+    );
+    check(
+        'G7',
+        'Ver 13.0 游艺厅 3 段水车抽奖机 + 倍率台零收益跳动画/三段演进/未合入库 + 属性精炼全链路接通',
+        gachaJs.includes('ARCADE_WATERWHEEL_SLOTS = 12')
+            && gachaJs.includes('ARCADE_SEALED_SLOTS = 6')
+            && gachaJs.includes('emberCompensation')
+            && regrindHudJs.includes('⑧')
+            && plinkoJs.includes('archiveUnselectedContextCandidates')
+            && plinkoUi.includes('export function computePlinkoEvolutionPlan')
+            && plinkoUi.includes('if (plan.skipEvolution)')
+            && plinkoUi.includes('completeEvolutionToSettled')
+            && refJsV13.includes('wind_refine')
+            && refJsV13.includes('sword_refine')
+            && refJsV13.includes('prism_refine')
+            && vaultJs.includes('ammo_refinement'),
+        '水车抽奖、倍率台 3 段演出/入库修复或属性精炼链路存在缺口'
+    );
+    check(
+        'G8',
+        'Ver 13.0 技能渐进解锁（0技→首满过载削弱→Lv3）+ 炼金默认常驻 + 伤害统计汉化与 3×3 符文图鉴',
+        coreJsV13.includes('this.firstSkillChargeUnlocked = false;')
+            && coreJsV13.includes('this.potionAlchemyUnlocked = true;')
+            && configJs.includes('skillProgression:')
+            && configJs.includes("effect: 'enhance_potion_alchemy'")
+            && combatSysJs.includes('combat_upgradeSkill(')
+            && !hudJsV13.includes('Shot #')
+            && hudJsV13.includes('本回合属性占比总览')
+            && hudJsV13.includes('蓄能觉醒条')
+            && rlJsV13.includes('data-codex-matrix="3x3"'),
+        '技能渐进解锁、常驻炼金、伤害统计汉化或 3×3 符文图鉴未完整接入'
     );
 }
 

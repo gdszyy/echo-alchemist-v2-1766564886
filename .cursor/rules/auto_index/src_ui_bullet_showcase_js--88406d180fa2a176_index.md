@@ -1,10 +1,10 @@
 # src/ui/bullet_showcase.js 函数索引
 
-> code-indexer 2.3.0 | 总行数: 1108 | 函数数: 40 | 语言: javascript
-> Source SHA256: `f1e15c6edb26593ddc6ca9dc072b2a0f80de134a32290f3c39d4cf51424106da`
+> code-indexer 2.3.0 | 总行数: 1184 | 函数数: 46 | 语言: javascript
+> Source SHA256: `3eea3b5f12148c44d8dbfcf017439715407d2557bfe76926fb440e681839e4f7`
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
-**巨型函数警告**: 本文件包含 1 个超过 200 行的函数。
+**巨型函数警告**: 本文件包含 2 个超过 200 行的函数。
 
 ## 函数列表
 
@@ -47,14 +47,24 @@
 | `（未分组）` | step | method | `step(timeScale = 1, rawDt = 1 / 60)` |  |
 | `（未分组）` | render | method | `render(ctx, ts, activeRecipe)` | ⚠️ 巨型函数，暂无内部节点 |
 | `（未分组）` | createShowcaseCombatSandbox | function | `createShowcaseCombatSandbox(game, options = {})` |  |
-| `（未分组）` | openBulletShowcaseCeremony | function | `openBulletShowcaseCeremony(game, recipes = [], { primaryActionLabel = '⚔️ 装填并出战', onPrimaryAction = null, onDismiss = null, } = {})` |  |
+| `（未分组）` | openBulletShowcaseCeremony | function | `openBulletShowcaseCeremony(game, recipes = [], { primaryActionLabel = '⚔️ 进入下一步', onPrimaryAction = null, onDismiss = null, } = {})` | ⚠️ 巨型函数，暂无内部节点 |
 | `（未分组）` | stopLeak | arrow | `stopLeak(e)` |  |
+| `（未分组）` | showSwipeFeedback | arrow | `showSwipeFeedback(dir)` |  |
+| `（未分组）` | switchActiveBullet | arrow | `switchActiveBullet(nextIdx, swipeDir = '')` |  |
+| `（未分组）` | normalized | arrow | `normalized((nextIdx % len) + len)` |  |
 | `（未分组）` | renderHud | arrow | `renderHud()` |  |
+| `（未分组）` | isSwipeExemptTarget | arrow | `isSwipeExemptTarget(target)` |  |
+| `（未分组）` | handleSwipeStart | arrow | `handleSwipeStart(x, y, target, isPointer)` |  |
+| `（未分组）` | handleSwipeEnd | arrow | `handleSwipeEnd(x, y, isPointer)` |  |
 | `（未分组）` | closeAll | arrow | `closeAll(runPrimary)` |  |
 | `（未分组）` | draw | arrow | `draw(ts)` |  |
 
 ## 巨型函数内部节点 (@section 标记)
 
 ### render
+
+> **缺少 @section 标记**：建议补充内部导航节点。
+
+### openBulletShowcaseCeremony
 
 > **缺少 @section 标记**：建议补充内部导航节点。

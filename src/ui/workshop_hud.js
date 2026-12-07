@@ -13,7 +13,9 @@ import { workshop_regrind_hud } from './workshop_regrind_hud.js';
 import { workshop_presentation_system } from './workshop_presentation.js';
 import { workshop_trial_system } from './workshop_trial.js';
 import { closeAmmoFusion } from './ammo_fusion.js';
-import { rollRelicGatedMarbles, openGachaDrawCeremony } from './gacha_ceremony.js';
+import { storeBulletsInVault } from '../combat/ammo_vault.js';
+import { showToast } from '../utils/math_utils.js';
+import { rollRelicGatedMarbles, openGachaDrawCeremony, getArcadeGachaCandidateCount } from './gacha_ceremony.js';
 import { openBulletShowcaseCeremony } from './bullet_showcase.js';
 import {
     DISCLOSURE_KEYS,
@@ -75,6 +77,62 @@ function workshopLaunchLabel(state, width) {
     return '盘面中线';
 }
 
+function runWithVariableMarbleCap(marbleCount, fn) {
+    const gameplay = CONFIG?.gameplay;
+    const baseCap = Math.max(1, Number(gameplay?.selectionReq) || 3);
+    if (!gameplay || !Number.isInteger(marbleCount) || marbleCount <= baseCap) {
+        return fn();
+    }
+    const prevReq = gameplay.selectionReq;
+    gameplay.selectionReq = marbleCount;
+    try {
+        return fn();
+    } finally {
+        gameplay.selectionReq = prevReq;
+    }
+}
+
+function scoreRecipeForAutoEquip(recipe) {
+    if (!recipe || typeof recipe !== 'object') return -1;
+    const dmg = Math.max(1, Number(recipe.damage) || 1);
+    const mc = Math.max(0, Number(recipe.multicast) || 0);
+    const elemSum = (Number(recipe.pyro) || 0)
+        + (Number(recipe.cryo) || 0)
+        + (Number(recipe.lightning) || 0)
+        + (Number(recipe.venom) || 0);
+    const trajSum = (Number(recipe.bounce) || 0)
+        + (Number(recipe.pierce) || 0)
+        + (Number(recipe.scatter) || 0);
+    const specialBonus = (recipe.isLaser || Number(recipe.laser) > 0 ? 12 : 0)
+        + (recipe.explosive ? 10 : 0)
+        + (Number(recipe.flying_sword) > 0 || recipe.type === 'flying_sword' ? 14 : 0)
+        + (Number(recipe.wind) > 0 ? 12 : 0)
+        + (Number(recipe.overcharge) > 0 ? 8 : 0)
+        + (Number(recipe.echo) > 0 ? 6 : 0)
+        + (recipe.isMatryoshka ? 8 : 0)
+        + (Number(recipe.rainbow) > 0 ? 8 : 0);
+    return dmg * (1 + mc * 0.65) * 3 + elemSum * 2.5 + trajSum * 2.0 + specialBonus;
+}
+
+function partitionExcessRecipesForMagazine(recipes, cap = 3) {
+    const list = Array.isArray(recipes) ? recipes : [];
+    const maxSlots = Math.max(1, Math.floor(Number(cap) || 3));
+    if (list.length <= maxSlots) {
+        return { equipped: list.slice(), overflow: [] };
+    }
+    const ranked = list
+        .map((recipe, index) => ({ index, score: scoreRecipeForAutoEquip(recipe) }))
+        .sort((a, b) => (b.score - a.score) || (a.index - b.index));
+    const keepSet = new Set(ranked.slice(0, maxSlots).map(item => item.index));
+    const equipped = [];
+    const overflow = [];
+    list.forEach((recipe, index) => {
+        if (keepSet.has(index)) equipped.push(recipe);
+        else overflow.push(recipe);
+    });
+    return { equipped, overflow };
+}
+
 export const workshop_system = {
     ...workshop_regrind_system,
     ...workshop_regrind_hud,
@@ -108,6 +166,15 @@ export const workshop_system = {
                 .filter(pack => pack && pack.id)
             : [];
         const restoredActive = workshopNormalizePersistedState(active, normalizerOptions);
+        if (restoredActive && !restoredActive.regrind && Array.isArray(active?.marbleTypes)) {
+            const validRawTypes = active.marbleTypes
+                .filter(type => typeof type === 'string' && type.trim())
+                .map(type => type.trim())
+                .slice(0, 12);
+            if (validRawTypes.length > 0 && validRawTypes.length !== restoredActive.marbleTypes.length) {
+                restoredActive.marbleTypes = validRawTypes;
+            }
+        }
         const activeId = restoredActive?.packageId || null;
         this.pendingWorkshopPacks = restoredPending.filter(pack => pack.id !== activeId);
         this.workshopState = restoredActive;
@@ -204,10 +271,14 @@ export const workshop_system = {
             // once into this round's ammo instead of entering a state that the
             // pact would immediately reject.
             const definitions = pack.marbleTypes.map(type => new MarbleDefinition(type));
-            this.ammoQueue = definitions.map(marble => {
+            const compiled = definitions.map(marble => {
                 const collected = Array.isArray(marble.collected) ? marble.collected : [];
                 return this.calc_compileCollectionToRecipe(marble, collected, 0);
             });
+            const magCap = Math.max(1, Number(CONFIG.gameplay?.selectionReq) || 3);
+            const { equipped, overflow } = partitionExcessRecipesForMagazine(compiled, magCap);
+            if (overflow.length > 0) storeBulletsInVault(this, overflow, { silent: false });
+            this.ammoQueue = equipped;
             this.workshopState = null;
             this._marblePackGrindActive = false;
             this._marblePackGrindKey = null;
@@ -267,13 +338,14 @@ export const workshop_system = {
         this.workshop_syncEditorAvailability();
         if (typeof this.sys_saveRunState === 'function') this.sys_saveRunState();
         if (gachaDrawn && gachaDrawn.length > 0) {
-            const targetCount = gachaDrawn.length;
+            const targetCount = Math.max(1, getArcadeGachaCandidateCount(this) || gachaDrawn.length);
             openGachaDrawCeremony(this, targetCount, {
                 onComplete: (physicallyDrawn) => {
-                    // [v11.1] 将物理摇奖机真实滚落出舱的 3 枚弹珠同步写回工坊队列与钉盘手牌
+                    // [v13.0] 将游艺厅三段式物理筛选机真实出货的 1–8+ 枚弹珠同步写回工坊队列与钉盘手牌
                     if (Array.isArray(physicallyDrawn) && physicallyDrawn.length > 0 && this.workshopState?.active) {
-                        const types = physicallyDrawn.map(d => d.type);
+                        const types = physicallyDrawn.map(d => d.type || 'white');
                         this.workshopState.marbleTypes = types.slice();
+                        this.workshopState.arcadeGachaCount = types.length;
                         if (this.workshopState.pack) this.workshopState.pack.marbleTypes = types.slice();
                         this.marbleQueue = types.map(type => new MarbleDefinition(type));
                         this.marblesPool = this.marbleQueue.slice();
@@ -420,6 +492,13 @@ export const workshop_system = {
         }
     },
 
+    workshop_resumeRegrindThrow(options = {}) {
+        const variableCount = !this.workshopState?.regrind ? (this.marbleQueue?.length || 0) : 0;
+        return runWithVariableMarbleCap(variableCount, () =>
+            workshop_regrind_system.workshop_resumeRegrindThrow.call(this, options)
+        );
+    },
+
     workshop_requestLaunch() {
         if (!workshopIsAwaitingThrow(this.workshopState)
             || this._workshopLaunchInFlight
@@ -438,7 +517,9 @@ export const workshop_system = {
         let started = false;
         try {
             started = typeof this.phase_gathering_launchMarbleBatch === 'function'
-                ? this.phase_gathering_launchMarbleBatch({ x: launchX, y: 24 })
+                ? runWithVariableMarbleCap(this.marbleQueue?.length || 0, () =>
+                    this.phase_gathering_launchMarbleBatch({ x: launchX, y: 24 })
+                )
                 : false;
             if (!started) return false;
             this.workshopState.status = 'launched';
@@ -521,12 +602,30 @@ export const workshop_system = {
         // Resolving the draft may already have retried this exact emplace action.
         if (this.workshopState !== state) return true;
 
+        const magCap = Math.max(1, Number(CONFIG.gameplay?.selectionReq) || 3);
+
         if (this._workshopBattleReturn && chargedRecipes.length === 0) {
-            return this.workshop_returnAfterPack(newRecipes);
+            const { equipped, overflow } = partitionExcessRecipesForMagazine(newRecipes, magCap);
+            if (overflow.length > 0) {
+                storeBulletsInVault(this, overflow, { silent: true });
+                if (typeof document !== 'undefined' && document.getElementById?.('toast')) {
+                    showToast(`📦 欧皇多珠！最优 ${equipped.length} 枚已装入弹匣，其余 ${overflow.length} 枚自动存入弹药库存`);
+                }
+            }
+            return this.workshop_returnAfterPack(equipped);
         }
 
         this._workshopActionInFlight = true;
-        this.ammoQueue = newRecipes;
+        const partitioned = replaceAmmo
+            ? { equipped: newRecipes, overflow: [] }
+            : partitionExcessRecipesForMagazine(newRecipes, magCap);
+        if (partitioned.overflow.length > 0) {
+            storeBulletsInVault(this, partitioned.overflow, { silent: true });
+            if (typeof document !== 'undefined' && document.getElementById?.('toast')) {
+                showToast(`📦 欧皇多珠！最优 ${partitioned.equipped.length} 枚已装入弹匣，其余 ${partitioned.overflow.length} 枚自动存入弹药库存`);
+            }
+        }
+        this.ammoQueue = partitioned.equipped;
         this.workshopState = null;
         this._marblePackGrindActive = false;
         this._marblePackGrindKey = null;
@@ -539,7 +638,7 @@ export const workshop_system = {
                 return true;
             }
             this._chargedAmmoQueue = null;
-            this.workshop_finishPackOverlay(newRecipes);
+            this.workshop_finishPackOverlay(partitioned.equipped);
             if (typeof this.phase_startCombatPhase !== 'function') return false;
             this.phase_startCombatPhase();
             return true;
@@ -766,9 +865,13 @@ export const workshop_system = {
                 <button type="button" class="workshop-action" data-workshop-action="defer">存好并继续</button>`;
         } else if (status === 'settled') {
             const hasOld = state.chargedRecipes.length > 0;
+            const totalNew = state.recipes.length;
+            const overflowCount = Math.max(0, totalNew - (CONFIG.gameplay?.selectionReq || 3));
             hint = hasOld
-                ? escapeHtml('旧弹已经备好。确认后进入新旧配方对比，再决定装填。')
-                : escapeHtml('确认后把这三枚成品装入下一场战斗。');
+                ? escapeHtml('旧弹已经备好。确认后进入新旧配方对比，未入选弹药自动存入库存。')
+                : escapeHtml(overflowCount > 0
+                    ? `确认后自动装入最优 ${totalNew - overflowCount} 枚出战，其余 ${overflowCount} 枚自动存入弹药库存。`
+                    : `确认后把这 ${totalNew} 枚成品装入下一场战斗。`);
             actions = `<button type="button" class="workshop-action workshop-action-primary" data-workshop-action="emplace">${hasOld ? '对比并装填' : '装填并出战'}</button>`;
         }
 
@@ -797,7 +900,7 @@ export const workshop_system = {
                         ? `<div class="workshop-results-head"><b>结算成品</b><span>按投放顺序</span></div>
                            <div class="workshop-results" aria-label="本包研磨结果">${resultCards}</div>`
                         : `<div class="workshop-material-bar"><b>本包原料</b><span>按投放顺序，共 ${state.marbleTypes.length} 枚</span></div>
-                           <div class="workshop-marbles" aria-label="本包三种原料">${marbleCards}</div>`}
+                           <div class="workshop-marbles" aria-label="本包 ${state.marbleTypes.length} 枚原料">${marbleCards}</div>`}
                     ${explainer}
                 </div>
                 <div class="workshop-foot">

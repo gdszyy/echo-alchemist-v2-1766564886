@@ -1,29 +1,30 @@
 /**
- * src/plinko_fusion.js — [v10.0] 倍率式弹珠机子弹合成核心引擎（独立概率与物理路径）
+ * src/plinko_fusion.js — [Ver 13.0] 倍率式弹珠机子弹合成核心引擎（12 槽偶对称零中段 + 纯 2D 刚体物理）
  *
  * 设计要点：
- *  1) 副弹拆珠：所有属性按 1 层 = 1 颗对应属性弹珠拆解（超 18 颗自动同属性 2 合 1 为双倍浓缩珠）。
- *  2) 标准 8 行正三角形 Plinko 盘（9 槽 0..8），绝不继承采集钉盘任何模块或符文状态。
- *  3) 严格二项分布 P(k) = C(8,k)/256：
- *       基础盘面：[3, 2, 1, 0, 0, 0, 1, 2, 3]
- *       0 倍概率 = 182/256 = 71.09%
- *       1 倍概率 =  56/256 = 21.88%
- *       2 倍概率 =  16/256 =  6.25%
- *       3 倍概率 =   2/256 =  0.78%
- *       基础单珠期望 E[M] = 0.367
- *  4) 5 大熔炉天赋动态改造盘面倍率、熔渣回收、偏折磁场、精华克隆与暴击过载。
+ *  1) 副弹拆珠（Ver 13.0 伤害语义与连射严格统一）：
+ *     - 携带任意其他属性的副弹：基础 1 点伤害属于子弹本体，不拆伤害珠，仅 Math.max(0, damage - 1) 拆为伤害珠；
+ *     - 纯白板副弹（无其他属性）：取消保底 2 颗膨胀，damage === 1 拆 1 颗、damage === 2 拆 2 颗（上限 6 颗）。
+ *  2) 11 行正三角形 Plinko 盘（12 槽 0..11 偶对称），绝不继承采集钉盘任何模块或符文状态：
+ *       基础盘面：[2, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 2]
+ *       中段 6 格（索引 3..8）恒定为 ×0，严禁出现 ×4，封顶 ×3；
+ *       最外两翼 ×2 槽（索引 0、11）基础 10% 升级为 ×3，由「槽位拓宽」天赋（最高 52%）及遗物提升刷出 ×3 概率。
+ *  3) 5 大熔炉天赋动态改造盘面倍率、熔渣回收、偏折磁场、精华克隆与暴击过载。
  */
 import { CONFIG } from './config.js';
 import { getAmmoFusionContext } from './ammo_fusion.js';
 import { workshopCloneRecipes } from './workshop_flow.js';
-import { ensureAmmoVault, removeVaultBullet } from './combat/ammo_vault.js';
+import { ensureAmmoVault, removeVaultBullet, storeBulletsInVault } from './combat/ammo_vault.js';
 import { getExtraMulticast } from './utils/ammo_readability.js';
 import { calcPlinkoFusionDampenedGain } from './combat/damage_calc.js';
 
-export const PLINKO_ROWS = 10;
-export const PLINKO_BUCKETS = PLINKO_ROWS + 1; // 11 槽: 0..10
-export const BASE_BUCKET_MULTIPLIERS = [3, 2, 1, 0, 0, 0, 0, 0, 1, 2, 3];
-const BINOM_10 = [1, 10, 45, 120, 210, 252, 210, 120, 45, 10, 1];
+export const PLINKO_ROWS = 11;
+export const PLINKO_BUCKETS = PLINKO_ROWS + 1; // 12 槽: 0..11（偶对称）
+export const BASE_BUCKET_MULTIPLIERS = [2, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 2];
+export const MAX_PLINKO_MULTIPLIER = 3;
+export const PLINKO_ZERO_BUCKET_START = 3;
+export const PLINKO_ZERO_BUCKET_END = 8; // 含首尾，共 6 格恒定为 0
+const BINOM_11 = [1, 11, 55, 165, 330, 462, 462, 330, 165, 55, 11, 1];
 export const MAX_FUSION_TIER = 3;
 export const BASE_TILT_INFLUENCE = 0.13; // 物理倾台基础偏移权重（满倾 ±13%，叠加磁场天赋最高 ±21%）
 
@@ -47,7 +48,7 @@ export const DISSOLVE_ATTR_KEYS = [
 const MAX_VISUAL_MARBLES = 18;
 
 /**
- * 读取当前局外熔炉天赋等级（兼容无 saveData 的单测环境）
+ * 读取当前局外熔炉天赋等级与局内相关遗物加成（兼容无 saveData 的单测环境）
  */
 export function readPlinkoTalents(game) {
     const cfg = CONFIG?.plinkoFusion || {};
@@ -58,96 +59,105 @@ export function readPlinkoTalents(game) {
         const val = Number.isFinite(fromCfg) && fromCfg > 0 ? fromCfg : (Number.isFinite(fromSave) ? fromSave : 0);
         return Math.max(0, Math.min(maxLv, Math.floor(val)));
     };
+    let relicTier3Bonus = 0;
+    const ownedRelics = Array.isArray(game?.ownedRelics) ? game.ownedRelics : [];
+    for (const r of ownedRelics) {
+        const id = typeof r === 'string' ? r : String(r?.id || '');
+        const explicit = Number(r?.plinkoTier3Chance || r?.params?.plinkoTier3Chance || 0);
+        if (explicit > 0) {
+            relicTier3Bonus += explicit;
+        } else if (id && (/plinko|fusion_luck|alchemy_furnace|golden_dice|lucky_coin/i.test(id))) {
+            relicTier3Bonus += 0.08;
+        }
+    }
     return {
         slotWiden: read('slotWidenLevel', 'plinko_slot_widen', 3),
         slagSalvage: read('slagSalvageLevel', 'plinko_slag_salvage', 3),
         magnetBias: read('magnetBiasLevel', 'plinko_magnet_bias', 2),
         essenceClone: read('essenceCloneLevel', 'plinko_essence_clone', 2),
         critOverload: read('critOverloadLevel', 'plinko_crit_overload', 2),
+        relicTier3Bonus: Math.min(0.16, Math.max(0, relicTier3Bonus)),
     };
 }
 
 /**
- * 根据熔炉天赋 + 独立随机突变构建 10 行 11 槽动态倍率盘面
- * 每轮每个槽位都有独立升级概率（中段 0 有概率升为 ×1/×2，外翼可升至 ×3/×4），告别固定死板排布
+ * 计算外翼 ×2 槽刷新升级为 ×3 的概率（基础 10%，由槽位拓宽天赋 Lv1..3 提升至 24%/38%/52%，叠加遗物上限 60%）
+ */
+export function calcPlinkoTier3Chance(talents = {}) {
+    const slotWiden = Math.max(0, Math.min(3, Math.floor(Number(talents.slotWiden) || 0)));
+    const relicBonus = Math.max(0, Math.min(0.16, Number(talents.relicTier3Bonus) || 0));
+    return Math.min(0.60, 0.10 + slotWiden * 0.14 + relicBonus);
+}
+
+/**
+ * [Ver 13.0] 构建 11 行 12 槽偶对称倍率盘面：
+ *  - 基础盘面固定为 [2, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 2]
+ *  - 中段 6 格（索引 3..8）恒定为 ×0，严禁被突变为非零
+ *  - 严禁任何格出现 ×4，全局硬封顶 Math.min(3, ...)
+ *  - 最外两翼 ×2 槽（索引 0 和 11）按基础 10% + 槽位拓宽天赋（满级 52%）+ 遗物加成刷新升级为 ×3
  * @param {object} talents - readPlinkoTalents 返回值
  * @param {number} seed - 确定性/每轮随机种子
  * @param {Function} [rng] - 可选外部随机源
  */
 export function buildPlinkoBoardConfig(talents = {}, seed = 0, rng = null) {
     const t = {
-        slotWiden: Number(talents.slotWiden) || 0,
-        slagSalvage: Number(talents.slagSalvage) || 0,
-        magnetBias: Number(talents.magnetBias) || 0,
-        essenceClone: Number(talents.essenceClone) || 0,
-        critOverload: Number(talents.critOverload) || 0,
+        slotWiden: Math.max(0, Math.min(3, Math.floor(Number(talents.slotWiden) || 0))),
+        slagSalvage: Math.max(0, Math.min(3, Math.floor(Number(talents.slagSalvage) || 0))),
+        magnetBias: Math.max(0, Math.min(2, Math.floor(Number(talents.magnetBias) || 0))),
+        essenceClone: Math.max(0, Math.min(2, Math.floor(Number(talents.essenceClone) || 0))),
+        critOverload: Math.max(0, Math.min(2, Math.floor(Number(talents.critOverload) || 0))),
+        relicTier3Bonus: Math.max(0, Math.min(0.16, Number(talents.relicTier3Bonus) || 0)),
     };
     const rand = typeof rng === 'function' ? rng : createSeededRng(seed + 17);
     const buckets = [...BASE_BUCKET_MULTIPLIERS];
     const upgradedIndices = new Set();
     const mutatedIndices = new Set();
+    const tier3Chance = calcPlinkoTier3Chance(t);
 
-    // 1) 每轮动态随机突变：中段 0 槽有概率突变为 ×1（极罕见 ×2），高倍翼有概率进一步升格至 ×3 / ×4
-    for (let i = 0; i < buckets.length; i++) {
-        const base = buckets[i];
-        const roll = rand();
-        if (base === 0) {
-            const pTo2 = 0.02 + t.slotWiden * 0.01;
-            const pTo1 = 0.16 + t.slotWiden * 0.06;
-            if (roll < pTo2) {
-                buckets[i] = 2;
-                mutatedIndices.add(i);
-            } else if (roll < pTo2 + pTo1) {
-                buckets[i] = 1;
-                mutatedIndices.add(i);
-            }
-        } else if (base === 1) {
-            if (roll < 0.14 + t.slotWiden * 0.05) {
-                buckets[i] = 2;
-                mutatedIndices.add(i);
-            }
-        } else if (base === 2) {
-            if (roll < 0.10 + t.slotWiden * 0.04) {
-                buckets[i] = 3;
-                mutatedIndices.add(i);
-            }
-        } else if (base === 3) {
-            if (roll < 0.06 + (t.slotWiden >= 2 ? 0.14 : 0)) {
-                buckets[i] = 4;
-                mutatedIndices.add(i);
+    // 1) 最外两翼 ×2 格（索引 0 和 11）：按 tier3Chance 刷新升级为 ×3（封顶 ×3，绝无 ×4）
+    for (const wingIdx of [0, PLINKO_BUCKETS - 1]) {
+        if (rand() < tier3Chance) {
+            buckets[wingIdx] = Math.min(MAX_PLINKO_MULTIPLIER, 3);
+            mutatedIndices.add(wingIdx);
+            if (t.slotWiden > 0 || t.relicTier3Bonus > 0) {
+                upgradedIndices.add(wingIdx);
             }
         }
     }
 
-    // 2) 天赋 1（槽位拓宽）保底固定强化
-    const side = Math.abs(Math.floor(seed)) % 2;
-    if (t.slotWiden >= 1) {
-        const idx = side === 0 ? 3 : 7;
-        if (buckets[idx] < 1) buckets[idx] = 1;
-        upgradedIndices.add(idx);
-    }
-    if (t.slotWiden >= 2) {
-        buckets[0] = Math.max(buckets[0], 4);
-        buckets[10] = Math.max(buckets[10], 4);
-        upgradedIndices.add(0);
-        upgradedIndices.add(10);
-    }
-    if (t.slotWiden >= 3) {
-        const idx = side === 0 ? 9 : 1;
-        buckets[idx] = Math.max(buckets[idx], 3);
-        upgradedIndices.add(idx);
+    // 2) 天赋「槽位拓宽」对次外翼 ×1 格（索引 1 和 10）提供概率升格至 ×2（绝不破中段 6 零，绝不超过 ×2）
+    if (t.slotWiden > 0) {
+        const wing1To2Chance = Math.min(0.32, t.slotWiden * 0.08);
+        for (const innerWingIdx of [1, PLINKO_BUCKETS - 2]) {
+            if (rand() < wing1To2Chance) {
+                buckets[innerWingIdx] = Math.min(2, buckets[innerWingIdx] + 1);
+                mutatedIndices.add(innerWingIdx);
+                upgradedIndices.add(innerWingIdx);
+            }
+        }
     }
 
-    // 计算当前 10 行盘面精确二项理论数学期望（居中无倾台）
+    // 3) 全局硬不变量守卫：中段 6 格恒定为 0，全盘面硬封顶 ×3（严禁 ×4）
+    for (let i = 0; i < buckets.length; i++) {
+        if (i >= PLINKO_ZERO_BUCKET_START && i <= PLINKO_ZERO_BUCKET_END) {
+            buckets[i] = 0;
+        } else {
+            buckets[i] = Math.max(0, Math.min(MAX_PLINKO_MULTIPLIER, buckets[i]));
+        }
+    }
+
+    // 计算当前 11 行盘面精确二项理论数学期望（居中无倾台）
     let expectedMultiplier = 0;
     for (let i = 0; i < buckets.length; i++) {
-        expectedMultiplier += (BINOM_10[i] / 1024) * buckets[i];
+        expectedMultiplier += (BINOM_11[i] / 2048) * buckets[i];
     }
 
     return {
         rows: PLINKO_ROWS,
         bucketCount: PLINKO_BUCKETS,
         buckets,
+        maxMultiplier: MAX_PLINKO_MULTIPLIER,
+        tier3Chance,
         upgradedIndices: Array.from(upgradedIndices),
         mutatedIndices: Array.from(mutatedIndices),
         expectedMultiplier,
@@ -158,7 +168,9 @@ export function buildPlinkoBoardConfig(talents = {}, seed = 0, rng = null) {
 
 /**
  * 将副子弹的属性打散为对应属性弹珠队列
- * 规则：1 层属性 = 1 颗属性珠；若无属性或存在额外基础伤害，补充增幅珠（至少 2 颗）
+ * [Ver 13.0] 伤害拆解语义与连射严格统一：
+ *  - 若副弹携带任何其他属性（非纯白板）：基础 damage=1 属于子弹本体不拆珠，仅 Math.max(0, recipeDmg - 1) 拆为伤害珠；
+ *  - 若副弹是纯白板（无任何其他属性）：取消「保底 2 颗」膨胀，damage===1 只拆 1 颗、damage===2 拆 2 颗（上限 6 颗）。
  */
 export function dissolveDonorToMarbles(donorRecipe, talents = {}) {
     if (!donorRecipe) return [];
@@ -181,18 +193,21 @@ export function dissolveDonorToMarbles(donorRecipe, talents = {}) {
 
     const baseDmg = Math.max(1, Number(CONFIG?.gameplay?.baseDamage) || 1);
     const recipeDmg = Math.max(1, Math.floor(Number(donorRecipe.damage) || baseDmg));
-    const extraDmg = Math.max(0, recipeDmg - baseDmg);
-    if (extraDmg > 0) {
-        const dmgMarbles = Math.min(6, extraDmg);
-        for (let i = 0; i < dmgMarbles; i++) {
-            raw.push({ key: 'damage', weight: 1, cloned: false });
-        }
-    }
+    const hasOtherAttrs = raw.length > 0;
 
-    // 保底：纯白基础弹至少拆出 2 颗增幅珠，确保任何副弹都有可投之珠
-    if (raw.length < 2) {
-        const need = 2 - raw.length;
-        for (let i = 0; i < need; i++) {
+    if (hasOtherAttrs) {
+        // 非纯白板：基础 1 点伤害不拆伤害珠，仅超出的额外伤害拆珠
+        const extraDmg = Math.max(0, recipeDmg - baseDmg);
+        if (extraDmg > 0) {
+            const dmgMarbles = Math.min(6, extraDmg);
+            for (let i = 0; i < dmgMarbles; i++) {
+                raw.push({ key: 'damage', weight: 1, cloned: false });
+            }
+        }
+    } else {
+        // 纯白板副弹：按实际基础伤害拆珠（damage===1 只拆 1 颗，damage===2 拆 2 颗，封顶 6 颗）
+        const dmgMarbles = Math.min(6, Math.max(1, recipeDmg));
+        for (let i = 0; i < dmgMarbles; i++) {
             raw.push({ key: 'damage', weight: 1, cloned: false });
         }
     }
@@ -477,6 +492,60 @@ export function simulatePlinkoFusion({
 }
 
 /**
+ * [Ver 13.0 Bugfix] 扫描替换页 / 工坊上下文中所有未被选入 selectedIndices 且未被消耗为副弹的候选子弹，
+ * 在覆盖 replaceAmmoContext / workshopState 之前自动收入弹药库存（并打标防止重复入库），杜绝未参合新弹蒸发！
+ */
+function archiveUnselectedContextCandidates(game, context, pRef, dRef) {
+    if (!game || !context || context.standalone || !context.owner) return 0;
+    const owner = context.owner;
+    if (owner._plinkoBenchedVaulted) return 0;
+
+    const hasCompareLists = Array.isArray(owner.newRecipes) || Array.isArray(owner.chargedRecipes);
+    const allCandidates = hasCompareLists
+        ? [...(owner.newRecipes || []), ...(owner.chargedRecipes || [])]
+        : (Array.isArray(owner.recipes) ? [...owner.recipes] : []);
+    if (allCandidates.length === 0) return 0;
+
+    const selectedIdxSet = new Set();
+    if (Array.isArray(owner.selectedIndices)) {
+        for (const idx of owner.selectedIndices) {
+            if (Number.isInteger(idx) && idx >= 0 && idx < allCandidates.length) {
+                selectedIdxSet.add(idx);
+            }
+        }
+    } else {
+        const slotRecipes = new Set((context.slots || []).map(s => s?.recipe).filter(Boolean));
+        allCandidates.forEach((recipe, idx) => {
+            if (slotRecipes.has(recipe)) selectedIdxSet.add(idx);
+        });
+    }
+
+    const donorRecipe = (dRef?.source === 'mag' && context.slots?.[dRef.index]?.recipe)
+        ? context.slots[dRef.index].recipe
+        : null;
+    const primaryRecipe = (pRef?.source === 'mag' && context.slots?.[pRef.index]?.recipe)
+        ? context.slots[pRef.index].recipe
+        : null;
+
+    const benched = [];
+    for (let i = 0; i < allCandidates.length; i++) {
+        if (selectedIdxSet.has(i)) continue;
+        const rec = allCandidates[i];
+        if (!rec || rec === donorRecipe || rec === primaryRecipe) continue;
+        benched.push(rec);
+    }
+
+    owner._plinkoBenchedVaulted = true;
+    if (benched.length === 0) return 0;
+
+    const added = storeBulletsInVault(game, benched, {
+        silent: false,
+        toastPrefix: '未参合子弹',
+    });
+    return added;
+}
+
+/**
  * 将倍率熔炉合成结果提交回游戏状态（支持库存副弹消耗不占弹匣 + 出战弹匣提交双路径）
  * @param {number|{source:'mag'|'vault', index:number}} primaryRef
  * @param {number|{source:'mag'|'vault', index:number}} donorRef
@@ -537,7 +606,11 @@ export function commitPlinkoFusion(game, context, primaryRef, donorRef, simulati
             try { game.sys_saveRunState?.(); } catch { /* ignore */ }
             return 'ok';
         }
-        const comparing = game.phase === 'selection';
+
+        // 先将未入选的其余新/旧候选弹自动存入弹药库存（放在 removeVaultBullet 之后避免索引偏移）
+        simulation.archivedToVaultCount = archiveUnselectedContextCandidates(game, context, pRef, dRef);
+
+        const comparing = game.phase === 'selection' || !!context.comparing;
         const stateKey = comparing ? 'replaceAmmoContext' : 'workshopState';
         const fresh = [], old = [], selected = [];
         const freshCount = nextSlots.filter(s => s.oldIndex < 0).length;
@@ -546,10 +619,18 @@ export function commitPlinkoFusion(game, context, primaryRef, donorRef, simulati
             selected.push(slot.oldIndex < 0 ? fresh.push(recipe) - 1 : freshCount + old.push(recipe) - 1);
         }
         game[stateKey] = comparing
-            ? { ...context.owner, ammoFusionSealed: true, newRecipes: fresh, chargedRecipes: old, selectedIndices: selected }
+            ? {
+                ...context.owner,
+                ammoFusionSealed: true,
+                _plinkoBenchedVaulted: true,
+                newRecipes: fresh,
+                chargedRecipes: old,
+                selectedIndices: selected,
+            }
             : {
                 ...context.owner,
                 ammoFusionSealed: true,
+                _plinkoBenchedVaulted: true,
                 recipes: fresh,
                 presentation: { ...(context.owner.presentation || {}), reveal: fresh.length },
             };
@@ -584,8 +665,11 @@ export function commitPlinkoFusion(game, context, primaryRef, donorRef, simulati
         return 'ok';
     }
 
+    // [Ver 13.0 Bugfix] 覆盖替换页/工坊上下文前，将未参合的其余新/旧候选子弹自动存入弹药库存
+    simulation.archivedToVaultCount = archiveUnselectedContextCandidates(game, context, pRef, dRef);
+
     // 研磨结算 / 对比页提交
-    const comparing = game.phase === 'selection';
+    const comparing = game.phase === 'selection' || !!context.comparing;
     const stateKey = comparing ? 'replaceAmmoContext' : 'workshopState';
     const fresh = [], old = [], selected = [];
     const freshCount = nextSlots.filter(s => s.oldIndex < 0).length;
@@ -594,10 +678,18 @@ export function commitPlinkoFusion(game, context, primaryRef, donorRef, simulati
         selected.push(slot.oldIndex < 0 ? fresh.push(recipe) - 1 : freshCount + old.push(recipe) - 1);
     }
     game[stateKey] = comparing
-        ? { ...context.owner, ammoFusionSealed: true, newRecipes: fresh, chargedRecipes: old, selectedIndices: selected }
+        ? {
+            ...context.owner,
+            ammoFusionSealed: true,
+            _plinkoBenchedVaulted: true,
+            newRecipes: fresh,
+            chargedRecipes: old,
+            selectedIndices: selected,
+        }
         : {
             ...context.owner,
             ammoFusionSealed: true,
+            _plinkoBenchedVaulted: true,
             recipes: fresh,
             presentation: { ...(context.owner.presentation || {}), reveal: fresh.length },
         };
@@ -635,20 +727,20 @@ export const PLINKO_PHYSICS_CONFIG = Object.freeze({
     railThickness: 2.2,
     railRestitution: 0.40,
     railInwardKick: 4,
-    // 护栏内壁黄铜导流凸铆（中上段 r=0..6 阻断贴壁直线外淌通道，下段保留自然落槽口且零卡球）
+    // 护栏内壁黄铜导流凸铆（中上段 r=0..7 阻断贴壁直线外淌通道，下段保留自然落槽口且零卡球）
     railBumperRadiusRatio: 0.10,
-    railBumperMaxRow: 6,
+    railBumperMaxRow: 7,
     railBumperRestitution: 0.40,
     railBumperInwardKick: 6,
-    // 中段倾台生效窗口：仅在第 2.0 行 ~ 第 7.5 行高度区间且限时窗口内施加侧向倾台重力
+    // 中段倾台生效窗口：仅在第 2.0 行 ~ 第 8.2 行高度区间且限时窗口内施加侧向倾台重力
     tiltZoneStartRow: 2.0,
-    tiltZoneEndRow: 7.5,
+    tiltZoneEndRow: 8.2,
     tiltRampRows: 0.40,
     tiltMaxWindowSec: 0.65,
     tiltFadeOutSec: 0.14,
     // 柔和物理倾台侧向加速度（顶部出漏斗与底部隔板区衰减至 0）
-    tiltBaseAccel: 44,
-    tiltMagnetBonusAccel: 185,
+    tiltBaseAccel: 42,
+    tiltMagnetBonusAccel: 175,
     dividerCapR: 2.0,
     dividerRestitution: 0.34,
     maxBallAgeSec: 7.0,

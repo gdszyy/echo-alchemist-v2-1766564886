@@ -89,6 +89,13 @@ export function relicUnavailableReason(game, relic, options = {}) {
     if (relic.effect === 'module_row_unlock' && (game.unlockedModuleSlots || CONFIG.gameplay.moduleDefaultSlots) >= relic.targetSlots) return 'slots_open';
     if (relic.effect === 'unlock_skill' && c.skills.some(s => (s.id || s) === relic.skillId)) return 'skill_known';
     if (relic.effect === 'unlock_skill' && (game.equippedSkillIds || []).filter(Boolean).length >= (CONFIG.gameplay.maxEquippedSkills || 4)) return 'skill_loadout_full';
+    if (relic.effect === 'enhance_potion_alchemy') {
+        const hasAlchemyContext = hasRelicPotionRecipe(game.runeInventory)
+            || !!game.preparedPotionSpell
+            || (game.knownPotionSpellIds || []).length > 0
+            || (game.runeInventory || []).length >= 3;
+        if (!hasAlchemyContext) return 'no_potion_materials';
+    }
     if (relic.effect === 'unlock_potion_alchemy' && (game.potionAlchemyUnlocked || !hasRelicPotionRecipe(game.runeInventory))) return 'no_potion_materials';
     if (relic.effect === 'unlock_marble') {
         if (c.owned.has('chaos_pact')) return 'no_grinding';
@@ -169,6 +176,7 @@ export function relicImpactText(game, relic, options = {}) {
         ? '已有底部奖励区可用：提高以后生成此类奖励的权重；不保证这次投珠命中。'
         : `立刻给 ${getRelicGiftFragments()} 局内碎片；提高后续原料概率，不把当前弹匣改成该元素。`;
     case 'unlock_skill': return `加入技能池，需 ${SKILL_DB.find(s => s.id === relic.skillId)?.cost || 0} SP，当前 ${game.skillPoints || 0}；主动施放才生效，不自动造成伤害。`;
+    case 'enhance_potion_alchemy': return `炼金台已默认常驻开放；拾取后调制药剂初始装药与上限 +${relic.potionBonusCharges || 1}，炼成失败返还碎片提升至 ${Math.round((relic.failRefundRatio || 0.75) * 100)}%。当前持有 ${(game.runeInventory || []).length} 枚符文。`;
     case 'unlock_potion_alchemy': return `当前有 ${(game.runeInventory || []).length} 枚符文，至少能组成一种合法药剂法术；在炼金台投入 3 枚，消耗材料后还需选择形态封装。`;
     case 'thunder_coil': return `${slots('multicast') ? `第 ${slots('multicast')} 槽已有连射` : '首发会由开幕齐射管获得连射'}：发射时换成保底闪电链；失去原连射，不要求原弹有闪电。`;
     case 'ember_fuse': return `第 ${slots('pyro')} 槽有火焰；先让目标过热，燃烧时才有机会炸邻敌。`;

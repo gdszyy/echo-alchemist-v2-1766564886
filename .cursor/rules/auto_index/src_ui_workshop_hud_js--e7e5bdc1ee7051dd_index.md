@@ -1,7 +1,7 @@
 # src/ui/workshop_hud.js 函数索引
 
-> code-indexer 2.3.0 | 总行数: 811 | 函数数: 31 | 语言: javascript
-> Source SHA256: `b0df61ca9a957b71a6d33acde0b452f1d1fd43ba98d5f45cc2bba768c758b413`
+> code-indexer 2.3.0 | 总行数: 914 | 函数数: 35 | 语言: javascript
+> Source SHA256: `fd0938e84de9d7fdf5b848dd313096b8858fdf227de2d9dde9254c9eef2006a8`
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 ## 函数列表
@@ -16,6 +16,9 @@
 | `（未分组）` | workshopEffectiveOldAmmo | function | `workshopEffectiveOldAmmo(game, state)` |  |
 | `（未分组）` | workshopPackageOwnership | function | `workshopPackageOwnership(state)` |  |
 | `（未分组）` | workshopLaunchLabel | function | `workshopLaunchLabel(state, width)` |  |
+| `（未分组）` | runWithVariableMarbleCap | function | `runWithVariableMarbleCap(marbleCount, fn)` |  |
+| `（未分组）` | scoreRecipeForAutoEquip | function | `scoreRecipeForAutoEquip(recipe)` |  |
+| `（未分组）` | partitionExcessRecipesForMagazine | function | `partitionExcessRecipesForMagazine(recipes, cap = 3)` |  |
 | `（未分组）` | workshop_resetRunState | method | `workshop_resetRunState()` |  |
 | `（未分组）` | workshop_restorePersistedState | method | `workshop_restorePersistedState(pending, active, options = {})` |  |
 | `（未分组）` | workshop_enqueuePack | method | `workshop_enqueuePack(pack = {}, options = {})` |  |
@@ -30,6 +33,7 @@
 | `（未分组）` | workshop_selectLaunchX | method | `workshop_selectLaunchX(x, guide = null)` |  |
 | `（未分组）` | workshop_finishAimSelection | method | `workshop_finishAimSelection()` |  |
 | `（未分组）` | workshop_skipInitialRevealAndLaunch | method | `workshop_skipInitialRevealAndLaunch()` |  |
+| `（未分组）` | workshop_resumeRegrindThrow | method | `workshop_resumeRegrindThrow(options = {})` |  |
 | `（未分组）` | workshop_requestLaunch | method | `workshop_requestLaunch()` |  |
 | `（未分组）` | workshop_markSettled | method | `workshop_markSettled()` |  |
 | `（未分组）` | workshop_confirmEmplace | method | `workshop_confirmEmplace()` |  |

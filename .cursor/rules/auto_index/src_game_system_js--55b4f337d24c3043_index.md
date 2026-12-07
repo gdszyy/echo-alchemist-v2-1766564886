@@ -1,7 +1,7 @@
 # src/game_system.js 函数索引
 
-> code-indexer 2.3.0 | 总行数: 5823 | 函数数: 146 | 语言: javascript
-> Source SHA256: `f1da2d54ad5feadc16be00371f23f98a1dfa07f2bce8f25393cf7824a58d1b26`
+> code-indexer 2.3.0 | 总行数: 5843 | 函数数: 146 | 语言: javascript
+> Source SHA256: `5971a8982c0aedd8040f1aefec87003683b79e39281237e51564f67d57149300`
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 **巨型函数警告**: 本文件包含 7 个超过 200 行的函数。

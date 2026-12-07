@@ -253,6 +253,8 @@ class Game {
         this.equippedSkillIds = []; // [技能装配] 玩家选择装备的技能 id（≤ maxEquippedSkills）
         this._seenSkillIds = new Set(); // [技能装配] 上次池快照，用于识别「本次新解锁」以自动装备
         this.purchasedSkillIds = []; // [技能来源扩展] 局内商店购买解锁的技能 id 列表
+        this.firstSkillChargeUnlocked = false; // [v13.0] 初始零技能，首次技能充能满条后觉醒解锁首技
+        this.skillLevels = {}; // [v13.0] 技能局内等级映射 { [skillId]: 1..3 }
         this._activeRunewordIds = new Set(); // [技能来源扩展] 当前激活词条 id 集合（由 ui_updateRuneGrid 写入）
         this.pegs = [];
         this.enemies = []; 
@@ -275,7 +277,7 @@ class Game {
         this.sonSwordQueue = []; 
         this.swordQis = []; 
         this.ownedRelics = [];
-        this.potionAlchemyUnlocked = false;
+        this.potionAlchemyUnlocked = true; // [v13.0] 符文炼药/合技炼成默认常驻开放
         this.preparedPotionSpell = null;
         this.knownPotionSpellIds = [];
         this.potionRecipeHistory = [];

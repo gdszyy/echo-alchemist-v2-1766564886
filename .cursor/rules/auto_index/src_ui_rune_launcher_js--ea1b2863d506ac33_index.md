@@ -1,10 +1,10 @@
 # src/ui/rune_launcher.js 函数索引
 
-> code-indexer 2.3.0 | 总行数: 3560 | 函数数: 97 | 语言: javascript
-> Source SHA256: `240bc740c3145e7241aed6f15bd2dbadced52f45c1aead3f9a2506291a92a952`
+> code-indexer 2.3.0 | 总行数: 3747 | 函数数: 101 | 语言: javascript
+> Source SHA256: `a4c38ad8ecd6897392d9f52154d674d3109c8126e5c6f575b788fff127951e95`
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
-**巨型函数警告**: 本文件包含 1 个超过 200 行的函数。
+**巨型函数警告**: 本文件包含 2 个超过 200 行的函数。
 
 ## 模块导航 (@section)
 
@@ -14,7 +14,7 @@
 |------|------|----------|--------|----------|
 | `rune_grid_remove_audio` | 符文格移除音效（400Hz，轻柔确认） | `ui_openRunePicker` → `ui_doRuneMerge` | 19 | `@section:rune_grid_remove_audio` |
 | `rune_merge_audio` | 符文合成成功音效（880Hz 较响，强调成功感） | `ui_doRuneReforge` → `ui_doRuneReforge` | 1 | `@section:rune_merge_audio` |
-| `rune_reforge_audio` | 符文重铸完成音效（660Hz triangle，柔和质感） | `_ui_playMergeShardFlyEffect` → `ui_renderSkillEditor` | 59 | `@section:rune_reforge_audio` |
+| `rune_reforge_audio` | 符文重铸完成音效（660Hz triangle，柔和质感） | `_ui_playMergeShardFlyEffect` → `ui_renderSkillEditor` | 63 | `@section:rune_reforge_audio` |
 
 ## 函数列表
 
@@ -63,6 +63,9 @@
 | `rune_reforge_audio` | _ui_playMergeShardFlyEffect | method | `_ui_playMergeShardFlyEffect(startX, startY, amount)` |  |
 | `rune_reforge_audio` | _ui_showRuneActionResult | method | `_ui_showRuneActionResult(message, type)` |  |
 | `rune_reforge_audio` | _ui_isPotionAlchemyUnlocked | method | `_ui_isPotionAlchemyUnlocked()` |  |
+| `rune_reforge_audio` | _ui_hasSageApothecaryEnhancement | method | `_ui_hasSageApothecaryEnhancement()` |  |
+| `rune_reforge_audio` | _ui_getPotionAlchemyBonusCharges | method | `_ui_getPotionAlchemyBonusCharges()` |  |
+| `rune_reforge_audio` | _ui_getPotionAlchemyFailRefundRatio | method | `_ui_getPotionAlchemyFailRefundRatio()` |  |
 | `rune_reforge_audio` | _ui_getPotionRuneEntry | method | `_ui_getPotionRuneEntry(idx)` |  |
 | `rune_reforge_audio` | _ui_getSelectedPotionRunes | method | `_ui_getSelectedPotionRunes()` |  |
 | `rune_reforge_audio` | _ui_estimatePotionRuneValue | method | `_ui_estimatePotionRuneValue(runeInfo)` |  |
@@ -103,7 +106,8 @@
 | `rune_reforge_audio` | setActive | arrow | `setActive(btn, on)` |  |
 | `rune_reforge_audio` | ui_showRunewordDetail | method | `ui_showRunewordDetail(runewordId, level)` |  |
 | `rune_reforge_audio` | dynamicDesc | arrow | `dynamicDesc(typeof this._ui_calcRunewordDynamicDesc === 'function')` |  |
-| `rune_reforge_audio` | ui_renderRuneCodex | method | `ui_renderRuneCodex()` |  |
+| `rune_reforge_audio` | _ui_renderCodexMiniMatrix | method | `_ui_renderCodexMiniMatrix(rw, availableRuneCounts, opts = {})` |  |
+| `rune_reforge_audio` | ui_renderRuneCodex | method | `ui_renderRuneCodex()` | ⚠️ 巨型函数，暂无内部节点 |
 | `rune_reforge_audio` | discovered | arrow | `discovered(this.saveData && this.saveData.discoveredRunewords)` |  |
 | `rune_reforge_audio` | getMaterialStatus | arrow | `getMaterialStatus(rw)` |  |
 | `rune_reforge_audio` | _ui_renderCodexFilterBar | method | `_ui_renderCodexFilterBar()` |  |
@@ -128,3 +132,7 @@
 |----------|------|
 | `@section:rune_picker_place_audio` | 符文从选择器放入格子的确认音效（600Hz） |
 | `@section:rune_hover_audio` | 符文词条悬停预览音效（880Hz 极轻，仅提示） |
+
+### ui_renderRuneCodex
+
+> **缺少 @section 标记**：建议补充内部导航节点。

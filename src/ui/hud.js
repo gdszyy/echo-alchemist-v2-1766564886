@@ -368,18 +368,18 @@ export const hud_system = {
         const container = document.getElementById('damage-stats-container');
         if (!container) return;
         container.innerHTML = '';
-        // 修改容器样式：使用 flex-col 垂直排列不同的子弹数据
-        container.className = 'flex flex-col gap-4 h-full w-full p-2 overflow-y-auto custom-scrollbar'; 
+        // [v13.0] 垂直卡片布局 + 隐形细轨道滚动条（替代原生灰条）
+        container.className = 'flex flex-col gap-3 h-full w-full p-2 overflow-y-auto custom-scrollbar v13-thin-scrollbar';
+        container.style.scrollbarWidth = 'thin';
+        container.style.scrollbarColor = 'rgba(148, 163, 184, 0.35) transparent';
 
         // --- 1. 获取数据源 ---
         let shotsData = [];
-        let roundNumber = this.round;  // [Mixin 正常用法：读取 Game 实例状态]
+        let roundNumber = this.round;
 
         if (this.currentViewingRound === 0) {
-            // 查看当前回合（实时数据）
-            shotsData = this.shotDamageHistory;  // [Mixin 正常用法：读取 Game 实例状态]
+            shotsData = this.shotDamageHistory;
         } else {
-            // 查看历史回合
             const historyIndex = this.roundDamageHistory.length - this.currentViewingRound;
             if (historyIndex >= 0 && historyIndex < this.roundDamageHistory.length) {
                 shotsData = this.roundDamageHistory[historyIndex].shots;
@@ -387,20 +387,22 @@ export const hud_system = {
             }
         }
 
-        // --- 2. 渲染顶部导航（v11.1 紧凑单行，杜绝 375px 下「秒伤 0」竖排折行） ---
+        // --- 2. 渲染顶部导航（紧凑单行 + 高对比导航按钮，杜绝 375px 下「秒伤 0」竖排折行） ---
         const header = document.createElement('div');
-        header.className = 'damage-stats-nav w-full flex justify-between items-center bg-slate-800/95 px-2 py-1.5 rounded shrink-0 sticky top-0 z-10 border border-slate-700 shadow-md gap-1.5';
+        header.className = 'damage-stats-nav w-full flex justify-between items-center bg-slate-900/95 px-2.5 py-1.5 rounded-lg shrink-0 sticky top-0 z-10 border border-slate-600/70 shadow-md gap-1.5';
 
-        // [重构] 使用 createElement + addEventListener 替代 innerHTML 内联事件，移除 window.game 依赖
         const prevBtn = document.createElement('button');
         prevBtn.type = 'button';
-        prevBtn.className = 'damage-nav-btn text-slate-300 hover:text-white shrink-0';
+        prevBtn.className = 'damage-nav-btn shrink-0 px-2 py-0.5 rounded bg-slate-800 text-slate-100 border border-slate-500/70 font-bold';
+        prevBtn.style.backgroundColor = '#111827';
+        prevBtn.style.color = '#f8fafc';
+        prevBtn.style.border = '1.5px solid #94a3b8';
         prevBtn.textContent = '◀';
         prevBtn.setAttribute('aria-label', '上一回合伤害');
         prevBtn.addEventListener('click', () => this.ui_switchDamageRound(1));
 
         const roundLabel = document.createElement('div');
-        roundLabel.className = 'damage-nav-center flex-1 min-w-0 text-xs font-bold text-amber-400 flex items-center justify-center gap-1.5 whitespace-nowrap overflow-hidden';
+        roundLabel.className = 'damage-nav-center flex-1 min-w-0 text-xs font-bold text-amber-300 flex items-center justify-center gap-1.5 whitespace-nowrap overflow-hidden';
         const isLive = this.currentViewingRound === 0;
         if (isLive) {
             const dot = document.createElement('span');
@@ -412,7 +414,7 @@ export const hud_system = {
             liveText.textContent = `R${roundNumber} 实时`;
             roundLabel.appendChild(liveText);
             const dpsBadge = document.createElement('span');
-            dpsBadge.className = 'damage-dps-pill text-[11px] font-semibold text-amber-200 bg-slate-900/80 px-1.5 py-0.5 rounded whitespace-nowrap shrink-0';
+            dpsBadge.className = 'damage-dps-pill text-[11px] font-bold text-amber-200 bg-slate-950/90 border border-amber-400/40 px-1.5 py-0.5 rounded whitespace-nowrap shrink-0';
             dpsBadge.textContent = `秒伤 ${Math.floor(this._dps || 0).toLocaleString()}`;
             roundLabel.appendChild(dpsBadge);
         } else {
@@ -424,7 +426,10 @@ export const hud_system = {
 
         const nextBtn = document.createElement('button');
         nextBtn.type = 'button';
-        nextBtn.className = 'damage-nav-btn text-slate-300 hover:text-white shrink-0';
+        nextBtn.className = 'damage-nav-btn shrink-0 px-2 py-0.5 rounded bg-slate-800 text-slate-100 border border-slate-500/70 font-bold';
+        nextBtn.style.backgroundColor = '#111827';
+        nextBtn.style.color = '#f8fafc';
+        nextBtn.style.border = '1.5px solid #94a3b8';
         nextBtn.textContent = '▶';
         nextBtn.setAttribute('aria-label', '下一回合伤害');
         nextBtn.addEventListener('click', () => this.ui_switchDamageRound(-1));
@@ -435,7 +440,6 @@ export const hud_system = {
         container.appendChild(header);
 
         let renderShots = Array.isArray(shotsData) ? shotsData : [];
-        // [v9.1 修复] 当前回合正在飞行结算中的子弹实时展示，避免玩家点开面板看到空白
         if (this.currentViewingRound === 0 && renderShots.length === 0 && this.shotDamageMap && this.shotDamageMap.size > 0) {
             renderShots = Array.from(this.shotDamageMap.values())
                 .filter(s => s && s.total > 0)
@@ -446,140 +450,176 @@ export const hud_system = {
             const runTotal = Math.ceil(this.runDamageTotal || 0);
             if (runTotal > 0) {
                 const kills = Math.max(0, Math.floor(this.runKillCount || 0));
-                container.innerHTML += `
-                    <div class="bg-slate-900/70 p-3 rounded-lg border border-amber-500/30 text-center mt-4">
-                        <div class="text-xs font-bold text-amber-300">本局累计输出：${runTotal.toLocaleString()}</div>
-                        <div class="text-[11px] text-slate-300 mt-1">已击败敌人 ${kills} 名 · 当前回合尚未完成新发射</div>
-                    </div>`;
+                const summaryEmpty = document.createElement('div');
+                summaryEmpty.className = 'bg-slate-900/90 p-3 rounded-xl border border-amber-500/40 text-center mt-2';
+                summaryEmpty.innerHTML = `
+                    <div class="text-xs font-extrabold text-amber-300">本局累计总伤：${runTotal.toLocaleString()}</div>
+                    <div class="text-[11px] text-slate-200 mt-1">已击败敌人 ${kills} 名 · 当前回合尚未完成新发射</div>
+                `;
+                container.appendChild(summaryEmpty);
             } else {
-                container.innerHTML += `<div class="text-slate-500 text-center text-xs mt-10 italic">暂无伤害数据</div>`;
+                const empty = document.createElement('div');
+                empty.className = 'text-slate-300 text-center text-xs mt-8';
+                empty.textContent = '暂无伤害数据';
+                container.appendChild(empty);
             }
             return;
         }
 
-        // --- 3. 遍历每一发子弹 (Shot) 分别渲染 ---
+        // [v13.0] 统一 10 色语义（粉弹射/紫穿透/橙散射/红伤/橙火/青冰/黄雷/绿毒）
+        const dsColors = CONFIG?.ui?.damageStats || {};
+        const typeConfig = {
+            bounce:       { name: '⤴️ 弹射', color: dsColors.bounce || '#f472b6' },
+            pierce:       { name: '↗️ 穿透', color: dsColors.pierce || '#a855f7' },
+            scatter:      { name: '✴️ 散射', color: dsColors.scatter || '#f59e0b' },
+            damage:       { name: '💎 基础', color: dsColors.damage || '#ef4444' },
+            cryo:         { name: '❄️ 冰霜', color: dsColors.cryo || '#67e8f9' },
+            pyro:         { name: '🔥 火焰', color: dsColors.pyro || '#fb923c' },
+            lightning:    { name: '⚡ 闪电', color: dsColors.lightning || '#facc15' },
+            wind:         { name: '🌪️ 疾风', color: dsColors.wind || '#5eead4' },
+            flying_sword: { name: '⚔️ 飞剑', color: dsColors.flying_sword || '#38bdf8' },
+            explosive:    { name: '💥 爆破', color: dsColors.explosive || '#fca5a5' },
+            laser:        { name: '🔦 光束', color: dsColors.laser || '#38bdf8' },
+            resonance:    { name: '🔔 共鸣', color: dsColors.resonance || '#fbbf24' },
+            venom:        { name: '☠️ 剧毒', color: dsColors.venom || '#4ade80' },
+            overcharge:   { name: '⚡ 超载', color: dsColors.overcharge || '#f59e0b' },
+            echo:         { name: '🔊 回响', color: dsColors.echo || '#cbd5e1' },
+            skill:        { name: '✨ 技能', color: dsColors.skill || '#c4b5fd' },
+        };
+        const getAttrConf = (dtype) => typeConfig[dtype] || { name: dtype, color: dsColors.default || '#cbd5e1' };
+
+        // --- 2.5 [v13.0] 本回合属性占比总览条 ---
+        const roundAttrTotals = {};
+        let roundGrandTotal = 0;
+        renderShots.forEach(shot => {
+            if (!shot || !(shot.total > 0) || !shot.byAttr) return;
+            for (const [dtype, sources] of Object.entries(shot.byAttr)) {
+                const tVal = typeof sources === 'number'
+                    ? sources
+                    : Object.values(sources || {}).reduce((a, b) => a + (Number(b) || 0), 0);
+                if (tVal > 0) {
+                    roundAttrTotals[dtype] = (roundAttrTotals[dtype] || 0) + tVal;
+                    roundGrandTotal += tVal;
+                }
+            }
+        });
+
+        if (roundGrandTotal > 0) {
+            const sortedOverview = Object.entries(roundAttrTotals).sort((a, b) => b[1] - a[1]);
+            const overviewCard = document.createElement('div');
+            overviewCard.className = 'damage-round-overview bg-slate-900/95 p-2.5 rounded-xl border border-amber-400/40 shadow-sm shrink-0';
+            overviewCard.dataset.damageOverview = 'true';
+
+            const ovHead = document.createElement('div');
+            ovHead.className = 'flex items-center justify-between text-[11px] font-extrabold mb-2';
+            ovHead.innerHTML = `
+                <span class="text-slate-100">📊 本回合属性占比总览</span>
+                <span class="text-amber-300">总伤 ${Math.ceil(roundGrandTotal).toLocaleString()}</span>
+            `;
+            overviewCard.appendChild(ovHead);
+
+            const stackBar = document.createElement('div');
+            stackBar.className = 'w-full h-2.5 bg-slate-950 rounded-full overflow-hidden flex border border-slate-700/70 mb-2';
+            sortedOverview.forEach(([dtype, val]) => {
+                const conf = getAttrConf(dtype);
+                const pct = (val / roundGrandTotal) * 100;
+                const seg = document.createElement('div');
+                seg.style.width = `${Math.max(1.5, pct)}%`;
+                seg.style.backgroundColor = conf.color;
+                seg.title = `${conf.name}：${Math.ceil(val).toLocaleString()} (${Math.round(pct)}%)`;
+                stackBar.appendChild(seg);
+            });
+            overviewCard.appendChild(stackBar);
+
+            const chipWrap = document.createElement('div');
+            chipWrap.className = 'flex flex-wrap gap-1.5';
+            sortedOverview.slice(0, 6).forEach(([dtype, val]) => {
+                const conf = getAttrConf(dtype);
+                const pct = Math.max(1, Math.round((val / roundGrandTotal) * 100));
+                const chip = document.createElement('span');
+                chip.className = 'inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-950/90 border border-slate-700/80 text-[10px] font-bold text-slate-100';
+                chip.innerHTML = `<span style="display:inline-block;width:7px;height:7px;border-radius:999px;background:${conf.color};"></span><span>${conf.name}</span><span style="color:${conf.color};">${pct}%</span>`;
+                chipWrap.appendChild(chip);
+            });
+            overviewCard.appendChild(chipWrap);
+            container.appendChild(overviewCard);
+        }
+
+        // --- 3. 遍历每一发子弹分别渲染（全中文化：第 N 发 / 总伤） ---
         renderShots.forEach((shot, index) => {
             const shotTotal = shot.total;
             if (shotTotal <= 0) return;
 
-            // 子弹容器
             const shotContainer = document.createElement('div');
-            shotContainer.className = 'bg-slate-900/60 p-3 rounded-lg border border-slate-700/50 relative';
-            
-            // 子弹标题
+            shotContainer.className = 'damage-shot-card bg-slate-900/90 p-3 rounded-xl border border-slate-700/80 relative shadow-sm';
+            shotContainer.dataset.shotIndex = String(index + 1);
+
             const shotTitle = document.createElement('div');
-            shotTitle.className = 'text-[10px] text-slate-400 font-bold mb-3 flex justify-between items-center border-b border-slate-700/50 pb-1';
+            shotTitle.className = 'text-[11px] font-extrabold mb-2.5 flex justify-between items-center border-b border-slate-700/70 pb-1.5';
             shotTitle.innerHTML = `
-                <span class="bg-slate-800 px-2 py-0.5 rounded text-slate-300">Shot #${index + 1}</span> 
-                <span class="text-amber-100">Total: ${Math.ceil(shotTotal).toLocaleString()}</span>
+                <span class="bg-slate-800 border border-slate-600/70 px-2 py-0.5 rounded text-slate-100">第 ${index + 1} 发</span>
+                <span class="text-amber-300">总伤 ${Math.ceil(shotTotal).toLocaleString()}</span>
             `;
             shotContainer.appendChild(shotTitle);
 
-            // --- 预计算：找出本发子弹中伤害最高的类型，用于归一化进度条宽度 ---
             let maxTypeTotal = 0;
             const typeTotals = {};
-            
-            for (const [dtype, sources] of Object.entries(shot.byAttr)) {
-                let tTotal = 0;
-                // 兼容旧数据格式 (number) 和新格式 (object)
-                if (typeof sources === 'number') {
-                    tTotal = sources;
-                } else {
-                    tTotal = Object.values(sources).reduce((a, b) => a + b, 0);
-                }
+            for (const [dtype, sources] of Object.entries(shot.byAttr || {})) {
+                const tTotal = typeof sources === 'number'
+                    ? sources
+                    : Object.values(sources || {}).reduce((a, b) => a + (Number(b) || 0), 0);
                 typeTotals[dtype] = tTotal;
                 if (tTotal > maxTypeTotal) maxTypeTotal = tTotal;
             }
 
-            // 按伤害量排序
-            const sortedTypes = Object.keys(shot.byAttr).sort((a, b) => typeTotals[b] - typeTotals[a]);
+            const sortedTypes = Object.keys(shot.byAttr || {}).sort((a, b) => typeTotals[b] - typeTotals[a]);
 
             sortedTypes.forEach(dtype => {
                 const sources = shot.byAttr[dtype];
                 const typeTotal = typeTotals[dtype];
-                
-                // [修复3]：横轴坐标缩放
-                // 进度条容器的宽度 = (当前类型总伤 / 本发子弹最大类型总伤) * 100%
-                // 这样伤害低的类型条就会很短
+                if (typeTotal <= 0) return;
+
                 const rowWidthPercent = maxTypeTotal > 0 ? (typeTotal / maxTypeTotal) * 100 : 0;
+                const sharePct = shotTotal > 0 ? Math.max(1, Math.round((typeTotal / shotTotal) * 100)) : 0;
 
                 const row = document.createElement('div');
-                row.className = 'flex flex-col gap-1 mb-2';
+                row.className = 'flex flex-col gap-1 mb-2 last:mb-0';
 
-                // 类型标签与数值
                 const label = document.createElement('div');
-                label.className = 'flex justify-between text-[10px] px-1';
-                
-                // [修复1]：颜色定义优化
-                // 将 bounce 改为绿色，避免与 scatter (黄色) 混淆
-                const typeConfig = {
-                    'bounce':   { name: '⤴️ 弹射', color: CONFIG.ui.damageStats.bounce }, // Green
-                    'pierce':   { name: '➡️ 穿透', color: CONFIG.ui.damageStats.pierce }, // Red-ish
-                    'scatter':  { name: '🔱 散射', color: CONFIG.ui.damageStats.scatter }, // Yellow
-                    'damage':   { name: '⚔️ 基础', color: CONFIG.ui.damageStats.damage }, // White/Slate
-                    'cryo':     { name: '❄️ 冰霜', color: CONFIG.ui.damageStats.cryo },
-                    'pyro':     { name: '🔥 火焰', color: CONFIG.ui.damageStats.pyro },
-                    'lightning':{ name: '⚡ 闪电', color: CONFIG.ui.damageStats.lightning },
-                    'wind':     { name: '🌪️ 风暴', color: CONFIG.ui.damageStats.wind },
-                    'flying_sword': { name: '🗡️ 飞剑', color: CONFIG.ui.damageStats.flying_sword },
-                    'explosive': { name: '💥 爆炸', color: CONFIG.ui.damageStats.explosive },
-                    'laser': { name: '☄️ 光束', color: CONFIG.ui.damageStats.laser },
-                    'resonance': { name: '🔂 共鸣', color: CONFIG.ui.damageStats.resonance },
-                    'venom': { name: '☠️ 剧毒', color: CONFIG.ui.damageStats.venom },
-                    'overcharge': { name: '⚡ 超载', color: CONFIG.ui.damageStats.overcharge },
-                    'echo': { name: '🔊 回响', color: CONFIG.ui.damageStats.echo },
-                    'skill': { name: '✨ 技能', color: CONFIG.ui.damageStats.skill }
-                };
-                
-                const conf = typeConfig[dtype] || { name: dtype, color: CONFIG.ui.damageStats.default };
+                label.className = 'flex justify-between items-center text-[11px] px-0.5';
 
+                const conf = getAttrConf(dtype);
                 label.innerHTML = `
-                    <span style="color:${conf.color}" class="font-bold shadow-black drop-shadow-sm">${conf.name}</span>
-                    <span class="text-slate-400 text-[9px]">${Math.ceil(typeTotal).toLocaleString()}</span>
+                    <span style="color:${conf.color}" class="font-extrabold">${conf.name}</span>
+                    <span class="text-slate-100 text-[10.5px] font-bold">${Math.ceil(typeTotal).toLocaleString()} <span class="text-slate-400 font-semibold">(${sharePct}%)</span></span>
                 `;
                 row.appendChild(label);
 
-                // 进度条轨道 (全长背景)
                 const track = document.createElement('div');
-                track.className = 'w-full h-2.5 bg-slate-800/50 rounded-r-md rounded-bl-md overflow-hidden relative';
-                
-                // 实际长度容器 (根据伤害比例缩放)
+                track.className = 'w-full h-2.5 bg-slate-950/90 border border-slate-800 rounded-md overflow-hidden relative';
+
                 const barWrapper = document.createElement('div');
-                barWrapper.style.width = `${Math.max(1, rowWidthPercent)}%`; // 至少显示 1%
-                barWrapper.className = 'h-full flex transition-all duration-500 relative';
-                
-                // 数据源细分 (Stacking Segments)
+                barWrapper.style.width = `${Math.max(2, rowWidthPercent)}%`;
+                barWrapper.className = 'h-full flex transition-all duration-300 relative';
+
                 let sourceEntries = [];
                 if (typeof sources === 'number') {
                     sourceEntries = [['main', sources]];
                 } else {
-                    // 排序：主子弹(main)在左侧，其他在右侧
                     sourceEntries = Object.entries(sources).sort((a, b) => (a[0] === 'main' ? -1 : 1));
                 }
 
                 sourceEntries.forEach(([stype, amount]) => {
-                    // 每一段的宽度相对于该类型的总长度
                     const segmentPercent = (amount / typeTotal) * 100;
                     const segment = document.createElement('div');
                     segment.style.width = `${segmentPercent}%`;
-                    
-                    // 颜色逻辑：
-                    // 如果是散射产生的伤害，使用特定纹理或颜色，但在“弹射”条里，最好保持弹射的主色调，
-                    // 只用透明度或高亮来区分来源，避免把“弹射”看成“散射”。
+                    segment.style.backgroundColor = conf.color;
                     if (stype === 'scatter') {
-                        segment.style.backgroundColor = conf.color; // 保持类型颜色
-                        segment.style.backgroundImage = 'linear-gradient(45deg, rgba(255,255,255,0.2) 25%, transparent 25%, transparent 50%, rgba(255,255,255,0.2) 50%, rgba(255,255,255,0.2) 75%, transparent 75%, transparent)';
-                        segment.style.backgroundSize = '4px 4px'; // 加斜纹表示散射来源
-                    } else {
-                        segment.style.backgroundColor = conf.color;
+                        segment.style.backgroundImage = 'linear-gradient(45deg, rgba(255,255,255,0.28) 25%, transparent 25%, transparent 50%, rgba(255,255,255,0.28) 50%, rgba(255,255,255,0.28) 75%, transparent 75%, transparent)';
+                        segment.style.backgroundSize = '5px 5px';
                     }
-                    
-                    // 透明度区分：非主子弹稍微淡一点
-                    segment.style.opacity = (stype === 'main') ? '1' : '0.8';
-                    
-                    // Tooltip
-                    segment.title = `${stype === 'main' ? '主子弹' : (stype === 'scatter' ? '散射' : stype)}: ${Math.ceil(amount)}`;
-                    
+                    segment.style.opacity = (stype === 'main') ? '1' : '0.85';
+                    segment.title = `${stype === 'main' ? '主子弹' : (stype === 'scatter' ? '散射来源' : stype)}：${Math.ceil(amount)}`;
                     barWrapper.appendChild(segment);
                 });
 
@@ -587,16 +627,16 @@ export const hud_system = {
                 row.appendChild(track);
                 shotContainer.appendChild(row);
             });
-            
+
             container.appendChild(shotContainer);
         });
 
         // 底部图例
         const legend = document.createElement('div');
-        legend.className = 'mt-2 pt-2 border-t border-slate-700 flex flex-wrap gap-3 justify-center text-[9px] text-slate-500';
+        legend.className = 'mt-1 pt-2 border-t border-slate-700/80 flex flex-wrap gap-3 justify-center text-[10px] text-slate-300 font-semibold';
         legend.innerHTML = `
-            <div class="flex items-center gap-1"><div class="w-2 h-2 rounded-sm bg-slate-400"></div> 主子弹</div>
-            <div class="flex items-center gap-1"><div class="w-2 h-2 rounded-sm bg-slate-400 opacity-80" style="background-image: linear-gradient(45deg, rgba(255,255,255,0.4) 25%, transparent 25%, transparent 50%, rgba(255,255,255,0.4) 50%, rgba(255,255,255,0.4) 75%, transparent 75%, transparent); background-size: 4px 4px;"></div> 散射来源</div>
+            <div class="flex items-center gap-1.5"><div class="w-2.5 h-2.5 rounded-sm bg-slate-200"></div> 主子弹</div>
+            <div class="flex items-center gap-1.5"><div class="w-2.5 h-2.5 rounded-sm bg-slate-200" style="background-image: linear-gradient(45deg, rgba(15,23,42,0.55) 25%, transparent 25%, transparent 50%, rgba(15,23,42,0.55) 50%, rgba(15,23,42,0.55) 75%, transparent 75%, transparent); background-size: 5px 5px;"></div> 散射来源</div>
         `;
         container.appendChild(legend);
     },
@@ -1186,7 +1226,7 @@ export const hud_system = {
 
     /**
      * @method ui_openMobileSkillGuide
-     * @description [v10.0] 移动端技能说明与流派奥义/王牌切换抽屉。
+     * @description [v13.0] 移动端技能解锁里程碑、Lv.1→Lv.3 碎片升级与流派奥义切换抽屉。
      */
     ui_openMobileSkillGuide() {
         if (typeof document === 'undefined') return false;
@@ -1199,23 +1239,74 @@ export const hud_system = {
         const tactical = pool.filter(s => s?.slotRole === 'tactical');
         const resonances = pool.filter(s => s?.slotRole === 'resonance');
         const trumps = pool.filter(s => s && s.slotRole !== 'tactical' && s.slotRole !== 'resonance' && s.source !== 'legacy');
+        const slotStatus = typeof this.combat_getSkillSlotStatus === 'function'
+            ? this.combat_getSkillSlotStatus()
+            : {
+                awakened: !!this.firstSkillChargeUnlocked,
+                slot1: { unlocked: !!this.firstSkillChargeUnlocked, ruleText: '首次充能满条觉醒解锁', progressText: '' },
+                slot2: { unlocked: resonances.length > 0, ruleText: '第 4 回合 / 主属性 ≥6 层 / 首领战解锁', progressText: '' },
+                slot3: { unlocked: trumps.length > 0, ruleText: '符文词条 / 技能遗物 / 局内商店解锁', progressText: '' },
+            };
+        const fragments = Math.max(0, Math.floor(Number(this.runFragments) || 0));
 
-        const renderSection = (title, items, slotIdx) => `
+        const renderUpgradeControl = (sk) => {
+            const up = typeof this.combat_getSkillUpgradeInfo === 'function'
+                ? this.combat_getSkillUpgradeInfo(sk.id)
+                : { level: 1, maxLevel: 3, nextLevel: 2, cost: 18, canUpgrade: false };
+            if (!up.nextLevel) {
+                return `<span style="display:inline-flex;align-items:center;min-height:28px;padding:0 9px;border-radius:7px;background:#0f172a;border:1.5px solid #fbbf24;color:#fde68a;font-size:11px;font-weight:800;">✨ Lv.${up.level} 满级</span>`;
+            }
+            if (up.canUpgrade) {
+                return `<button type="button" data-msg-upgrade="${sk.id}" style="min-height:30px;padding:0 10px;border-radius:7px;border:1.5px solid #fef08a;background:#fbbf24;color:#090d16;font-size:11px;font-weight:900;cursor:pointer;">⬆ 升至 Lv.${up.nextLevel} (${up.cost}碎片)</button>`;
+            }
+            return `<button type="button" data-msg-upgrade="${sk.id}" disabled aria-disabled="true" style="min-height:30px;padding:0 10px;border-radius:7px;border:2px dashed #64748b;background:#1e293b;color:#e2e8f0;font-size:11px;font-weight:800;cursor:not-allowed;">⏳ 升 Lv.${up.nextLevel} (${up.cost}碎片)</button>`;
+        };
+
+        const renderLockedCard = (slotInfo, hintTitle) => `
+            <div class="msg-card is-locked" style="background:#0f172a;border:1.5px dashed #64748b;border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:4px;">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                    <span style="font-size:12.5px;font-weight:800;color:#f8fafc;">🔒 ${hintTitle}</span>
+                    <span style="font-size:10.5px;font-weight:800;color:#fbbf24;background:#1e293b;border:1px solid #64748b;border-radius:6px;padding:2px 6px;">${slotInfo.progressText || '待解锁'}</span>
+                </div>
+                <div style="font-size:11px;color:#e2e8f0;line-height:1.45;">解锁条件：${slotInfo.ruleText}</div>
+            </div>
+        `;
+
+        const renderSection = (title, items, slotIdx, slotInfo, lockedTitle) => `
             <div style="display:flex;flex-direction:column;gap:6px;">
-                <div style="font-size:12px;font-weight:800;color:#7dd3fc;">${title}</div>
-                ${items.map(sk => {
-                    const eq = activeIds.has(sk.id);
-                    return `<div class="msg-card ${eq ? 'is-equipped' : ''}">
-                        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-                            <div style="font-size:13px;font-weight:800;color:${sk.color || '#f8fafc'};">${sk.icon || '⚡'} ${sk.name} <span style="font-size:11px;color:#7dd3fc;">(${sk.cost} SP)</span></div>
-                            ${slotIdx > 0
-                                ? `<button type="button" data-msg-pick="${slotIdx}:${sk.id}" style="min-height:30px;padding:0 10px;border-radius:7px;border:1px solid ${eq ? '#fbbf24' : 'rgba(148,163,184,0.45)'};background:${eq ? '#f59e0b' : '#1e293b'};color:${eq ? '#0f172a' : '#f8fafc'};font-size:11px;font-weight:800;cursor:pointer;">${eq ? '已装备' : '切换装备'}</button>`
-                                : `<span style="font-size:10.5px;color:#fde68a;font-weight:700;">常驻槽 1</span>`
-                            }
-                        </div>
-                        <div style="font-size:11px;color:#cbd5e1;line-height:1.4;">${sk.desc || ''}</div>
-                    </div>`;
-                }).join('')}
+                <div style="font-size:12px;font-weight:900;color:#7dd3fc;">${title}</div>
+                ${items.length === 0
+                    ? renderLockedCard(slotInfo, lockedTitle)
+                    : items.map(sk => {
+                        const eq = activeIds.has(sk.id);
+                        const lv = typeof this.combat_getSkillLevel === 'function' ? this.combat_getSkillLevel(sk.id) : 1;
+                        let liveDesc = sk.desc || '';
+                        if (sk.id === 'skill_overload_chamber') {
+                            const p = sk.params || {};
+                            const dmgAdd = (p.damageFlat ?? 1) + (lv - 1) * (p.damagePerLv ?? 1);
+                            const bounceAdd = lv >= 3 ? (p.bounceBonusLv3 ?? 3) : (p.bounceBonus ?? 2);
+                            const attrAdd = p.attrBonus ?? 1;
+                            liveDesc = `当前 Lv.${lv}：炮膛下一发基础伤害 +${dmgAdd}、注入 ${attrAdd} 层颜色/元素属性、弹射 +${bounceAdd}。`;
+                        }
+                        return `<div class="msg-card ${eq ? 'is-equipped' : ''}" data-msg-skill-id="${sk.id}" data-skill-level="${lv}">
+                            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+                                <div style="font-size:13px;font-weight:900;color:${sk.color || '#f8fafc'};">
+                                    ${sk.icon || '⚡'} ${sk.name}
+                                    <span style="display:inline-block;margin-left:4px;padding:1px 5px;border-radius:5px;background:#1e293b;border:1px solid #fbbf24;color:#fde68a;font-size:10px;font-weight:900;">Lv.${lv}</span>
+                                    <span style="font-size:11px;color:#7dd3fc;margin-left:3px;">(${sk.cost} SP)</span>
+                                </div>
+                                <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+                                    ${renderUpgradeControl(sk)}
+                                    ${slotIdx > 0
+                                        ? `<button type="button" data-msg-pick="${slotIdx}:${sk.id}" style="min-height:30px;padding:0 10px;border-radius:7px;border:1.5px solid ${eq ? '#fde68a' : '#94a3b8'};background:${eq ? '#fbbf24' : '#111827'};color:${eq ? '#090d16' : '#f8fafc'};font-size:11px;font-weight:900;cursor:pointer;">${eq ? '✓ 已装备' : '切换装备'}</button>`
+                                        : `<span style="font-size:10.5px;color:#fde68a;font-weight:800;">槽 1 常驻</span>`
+                                    }
+                                </div>
+                            </div>
+                            <div style="font-size:11px;color:#e2e8f0;line-height:1.45;margin-top:4px;">${liveDesc}</div>
+                        </div>`;
+                    }).join('')
+                }
             </div>
         `;
 
@@ -1223,19 +1314,19 @@ export const hud_system = {
         overlay.id = 'mobile-skill-guide-overlay';
         overlay.setAttribute('role', 'dialog');
         overlay.setAttribute('aria-modal', 'true');
-        overlay.setAttribute('aria-label', '炼金技能与充能说明');
+        overlay.setAttribute('aria-label', '炼金技能解锁与升级指南');
         overlay.innerHTML = `
             <div class="msg-sheet">
-                <div style="display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid rgba(148,163,184,0.22);padding-bottom:8px;">
+                <div style="display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid rgba(148,163,184,0.28);padding-bottom:8px;gap:8px;">
                     <div>
-                        <div style="font-size:15px;font-weight:900;color:#bae6fd;">⚡ 炼金主动技能（3 槽联动）</div>
-                        <div style="font-size:10.5px;color:#94a3b8;margin-top:2px;">每回合 +1 SP · 发射 +25% · 击杀 +20% · 破绽 +35%（永不衰减）</div>
+                        <div style="font-size:15px;font-weight:900;color:#f8fafc;">⚡ 炼金技能树与升级</div>
+                        <div style="font-size:10.5px;color:#cbd5e1;margin-top:2px;">首满充能觉醒单技 · 消耗局内碎片可升至 Lv.3 · 当前碎片 <b style="color:#fbbf24;">${fragments}</b></div>
                     </div>
-                    <button type="button" class="vbc-anatomy-close" data-msg-close aria-label="关闭">✕</button>
+                    <button type="button" class="vbc-anatomy-close" data-msg-close style="background:#111827;color:#f8fafc;border:1.5px solid #94a3b8;" aria-label="关闭">✕</button>
                 </div>
-                ${renderSection('槽 1 · 战术强化（固定 1 SP）', tactical, 0)}
-                ${renderSection('槽 2 · 流派奥义（随最高属性自动共鸣，可自由切换）', resonances, 1)}
-                ${renderSection('槽 3 · 战术王牌（默认炼金屏障 / 遗物商店大招）', trumps, 2)}
+                ${renderSection('槽 1 · 战术填装（1 SP · 首满充能觉醒）', tactical, 0, slotStatus.slot1, '过载填装（待觉醒）')}
+                ${renderSection('槽 2 · 流派奥义（2 SP · 达里程碑解锁）', resonances, 1, slotStatus.slot2, '流派奥义（未达里程碑）')}
+                ${renderSection('槽 3 · 战术王牌（词条 / 遗物 / 商店解锁）', trumps, 2, slotStatus.slot3, '战术王牌（待获取）')}
             </div>
         `;
 
@@ -1272,6 +1363,16 @@ export const hud_system = {
                 showToast('技能槽已更新');
             });
         });
+        overlay.querySelectorAll('[data-msg-upgrade]').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const skillId = btn.dataset.msgUpgrade;
+                const res = this.combat_upgradeSkill?.(skillId);
+                if (res && res.ok) {
+                    this.ui_openMobileSkillGuide();
+                }
+            });
+        });
 
         container.appendChild(overlay);
         return true;
@@ -1279,25 +1380,146 @@ export const hud_system = {
 
     /**
      * @method ui_renderMobileCombatDock
-     * @description [v10.0] 渲染移动端战斗底部 3 槽可视弹匣条（一键换弹/解剖）+ 3 槽大号主动技能栏。
+     * @description [v13.0] 同步移动端战斗底栏 DOM：
+     *   - 严格守卫 G1（像素炮台模式下绝不叠盖黄铜炮台）
+     *   - 弹匣 3 槽复用新版四维星级 renderBulletCardHtml
+     *   - 初始零技能时展示「⚡ 蓄能觉醒条（首次充满解锁主动技）」而非 3 个空位
+     *   - 已解锁技能带 Lv 角标与 WCAG 2.1 AAA 对比度配色
      */
     ui_renderMobileCombatDock() {
-        // [v10.2] 恢复沉浸式像素炮台 UI（不再用不透明 DOM 底栏遮盖黄铜炮台），仅保留每回合 +1 SP 与 3 槽技能自动就绪兜底
         const dock = document.getElementById('mobile-combat-dock');
         if (dock) dock.classList.remove('is-visible');
         if (this.phase !== 'combat') return;
 
+        // [v13.0] 仅在首次充能觉醒后按回合补给 +1 SP；未觉醒前严禁抢先发放空槽技能或免费 SP
         const roundNow = this.round || 1;
-        if (this._lastSpGrantRound !== roundNow) {
+        if (this.firstSkillChargeUnlocked && this._lastSpGrantRound !== roundNow) {
             this._lastSpGrantRound = roundNow;
             const spCap = CONFIG?.gameplay?.maxSkillPoints || 3;
             this.skillPoints = Math.min(spCap, (this.skillPoints || 0) + 1);
         }
-        if (!Array.isArray(this.activeSkills) || this.activeSkills.length === 0) {
+        if (this.firstSkillChargeUnlocked && (!Array.isArray(this.activeSkills) || this.activeSkills.length === 0)) {
             if (typeof this.combat_recomputeActiveSkills === 'function') {
                 this.combat_recomputeActiveSkills({ allowEditorPopup: false });
             }
         }
+
+        if (!dock) return;
+
+        const queue = Array.isArray(this.ammoQueue) ? this.ammoQueue : [];
+        const magHtml = [0, 1, 2].map(idx => {
+            const recipe = queue[idx] || null;
+            return renderBulletCardHtml(recipe, {
+                index: idx,
+                role: idx === 0 ? 'chamber' : 'reserve',
+                badgeText: idx === 0 ? '主膛' : `候弹${idx}`,
+                compact: true,
+                selected: idx === 0 && !!recipe,
+                dataAttrs: `data-mcd-ammo-idx="${idx}"`,
+            });
+        }).join('');
+
+        const sp = Math.max(0, Math.floor(Number(this.skillPoints) || 0));
+        const spCap = Math.max(sp, CONFIG?.gameplay?.maxSkillPoints || 3, 1);
+        const chargePct = Math.round(Math.max(0, Math.min(1, Number(this.skillChargeActualValue) || 0)) * 100);
+        const activeSkills = Array.isArray(this.activeSkills) ? this.activeSkills.filter(Boolean) : [];
+        const usableTurn = this.phase === 'combat' && !this.isEnemyTurn;
+
+        let skillRowHtml = '';
+        if (activeSkills.length === 0) {
+            skillRowHtml = `
+                <div class="mcd-row mcd-awakening-row" data-skill-awakening="pending" style="display:flex;align-items:stretch;gap:5px;">
+                    <div class="mcd-awakening-bar" style="flex:1;background:#0f172a;border:1.5px solid #fbbf24;border-radius:9px;padding:6px 10px;display:flex;flex-direction:column;justify-content:center;gap:4px;">
+                        <div style="display:flex;align-items:center;justify-content:space-between;font-size:11px;font-weight:900;color:#fef3c7;">
+                            <span>⚡ 蓄能觉醒条（首次充满解锁主动技）</span>
+                            <span style="color:#fbbf24;">${chargePct}%</span>
+                        </div>
+                        <div class="mcd-sp-bar" style="height:6px;background:#1e293b;border-radius:999px;overflow:hidden;">
+                            <div class="mcd-sp-bar-fill" style="width:${chargePct}%;height:100%;background:linear-gradient(90deg,#f59e0b,#fde047);"></div>
+                        </div>
+                    </div>
+                    <button type="button" class="mcd-skill-info-btn" data-mcd-guide="true" style="min-width:36px;background:#111827;color:#f8fafc;border:1.5px solid #94a3b8;" aria-label="技能解锁与升级指南">?</button>
+                </div>
+            `;
+        } else {
+            const gemsHtml = Array.from({ length: Math.min(spCap, 5) }, (_, idx) =>
+                `<span class="mcd-sp-gem ${idx < sp ? 'is-full' : ''}"></span>`
+            ).join('');
+            const skillCols = `62px repeat(${activeSkills.length}, minmax(0, 1fr)) 34px`;
+            const skillBtnsHtml = activeSkills.map(sk => {
+                const cost = Math.max(0, Number(sk.cost) || 1);
+                const lv = typeof this.combat_getSkillLevel === 'function' ? this.combat_getSkillLevel(sk.id) : 1;
+                const ready = usableTurn && sp >= cost;
+                const btnStyle = ready
+                    ? 'background:#fbbf24;color:#090d16;border:1.5px solid #fef08a;cursor:pointer;'
+                    : 'background:#1e293b;color:#e2e8f0;border:2px dashed #64748b;cursor:not-allowed;';
+                const lvStyle = ready
+                    ? 'background:#090d16;color:#fde047;border:1px solid #090d16;'
+                    : 'background:#0f172a;color:#f8fafc;border:1px solid #94a3b8;';
+                return `
+                    <button type="button"
+                        class="mcd-skill-btn ${ready ? 'is-ready' : 'is-disabled'}"
+                        data-mcd-skill-id="${sk.id}"
+                        data-skill-level="${lv}"
+                        style="--skill-color:${sk.color || '#fbbf24'};${btnStyle}"
+                        ${ready ? '' : 'disabled aria-disabled="true"'}
+                        aria-label="${sk.name} Lv.${lv}，消耗 ${cost} SP">
+                        <span class="mcd-skill-top">
+                            <span>${sk.icon || '⚡'} ${sk.shortName || sk.name}</span>
+                            <span class="mcd-skill-lv" style="font-size:9px;font-weight:900;padding:1px 4px;border-radius:4px;${lvStyle}">Lv.${lv}</span>
+                        </span>
+                        <span class="mcd-skill-cost" style="color:${ready ? '#090d16' : '#e2e8f0'};font-weight:900;">${ready ? `${cost} SP` : `⏳ ${cost} SP`}</span>
+                    </button>
+                `;
+            }).join('');
+            skillRowHtml = `
+                <div class="mcd-row mcd-skill-row" data-skill-awakening="unlocked" style="grid-template-columns:${skillCols};">
+                    <div class="mcd-sp-box">
+                        <div class="mcd-sp-label"><span>SP</span><span>${sp}/${spCap}</span></div>
+                        <div class="mcd-sp-gems">${gemsHtml}</div>
+                        <div class="mcd-sp-bar"><div class="mcd-sp-bar-fill" style="width:${chargePct}%;"></div></div>
+                    </div>
+                    ${skillBtnsHtml}
+                    <button type="button" class="mcd-skill-info-btn" data-mcd-guide="true" style="background:#111827;color:#f8fafc;border:1.5px solid #94a3b8;" aria-label="技能解锁与升级指南">?</button>
+                </div>
+            `;
+        }
+
+        dock.innerHTML = `
+            <div class="mcd-row mcd-mag-strip">
+                ${magHtml}
+                <button type="button" class="mcd-rune-pill" data-mcd-rune="true" style="background:#111827;color:#f8fafc;border:1.5px solid #94a3b8;" aria-label="打开符文炼金台">
+                    <span>🔮</span>
+                    <span>符文</span>
+                </button>
+            </div>
+            ${skillRowHtml}
+        `;
+
+        dock.querySelectorAll('[data-mcd-ammo-idx]').forEach(el => {
+            el.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const idx = Number(el.dataset.mcdAmmoIdx);
+                if (!Number.isInteger(idx) || !queue[idx]) return;
+                if (idx === 0) openBulletAnatomyModal(this, 0);
+                else this.ui_swapAmmoToChamber(idx);
+            });
+        });
+        dock.querySelector('[data-mcd-rune]')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            openCombatRunes(this);
+        });
+        dock.querySelector('[data-mcd-guide]')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this.ui_openMobileSkillGuide();
+        });
+        dock.querySelectorAll('[data-mcd-skill-id]').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const sk = activeSkills.find(s => s && s.id === btn.dataset.mcdSkillId);
+                if (sk) this.combat_activateSkill?.(sk);
+            });
+        });
     },
 
     /**

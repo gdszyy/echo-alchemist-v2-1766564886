@@ -15,8 +15,12 @@ import {
 } from './progressive_disclosure.js';
 
 const LABELS = { heavy: '增幅钉', volley: '连射槽' };
-const MARBLE_NUMBERS = ['①', '②', '③'];
+const MARBLE_NUMBERS = ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨', '⑩', '⑪', '⑫'];
 const CONTACT_LIMIT = 160;
+
+function marbleBadge(index) {
+    return MARBLE_NUMBERS[index] || `#${index + 1}`;
+}
 
 function safe(value) {
     return String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;')
@@ -55,7 +59,7 @@ function titleForType(type) {
 }
 
 function contactText(contact) {
-    const card = MARBLE_NUMBERS[contact.index] || String(contact.index + 1);
+    const card = marbleBadge(contact.index);
     if (contact.guide === 'device') return `${card} 捕获${workshopMarbleDisplay(contact.type).attributeName} · 已写入成品`;
     return contact.guide === 'volley' ? `${card} 穿过连射槽`
         : `${card} 碰到${contact.guide === 'heavy' ? '增幅钉' : titleForType(contact.type)}`;
@@ -70,7 +74,7 @@ function getReadyContent(game, state) {
         const display = workshopMarbleDisplay(type);
         const tier = MARBLE_SHOP_RARITY_BY_ID[state.marbleRarities?.[index]];
         return `<span class="workshop-marble" style="--marble-color:${safe(display.color)}">
-            <b>${MARBLE_NUMBERS[index]}</b><i aria-hidden="true">${safe(display.icon)}</i><strong>${tier ? safe(tier.label) + ' · ' : ''}${safe(display.name)}</strong>
+            <b>${marbleBadge(index)}</b><i aria-hidden="true">${safe(display.icon)}</i><strong>${tier ? safe(tier.label) + ' · ' : ''}${safe(display.name)}</strong>
         </span>`;
     }).join('');
     const n = state.marbleTypes.length;
@@ -122,7 +126,7 @@ function getSettlementContent(game, state) {
         }
         const cards = state.recipes.map((recipe, index) =>
             `<article class="workshop-result workshop-result-bead">
-                <strong>${MARBLE_NUMBERS[index]} ${safe(workshopMarbleDisplay(recipe._marbleType).name)}</strong>
+                <strong>${marbleBadge(index)} ${safe(workshopMarbleDisplay(recipe._marbleType).name)}</strong>
                 <small>${safe(getAmmoReadabilityProfile(recipe).entries.slice(0, 2)
                     .map(attr => `${attr.name}+${attr.value}`).join('、') || '无附加属性')}</small>
                 <span class="workshop-shot-metric">${shotMetric(game, state.recipes, index)}</span>
@@ -130,7 +134,11 @@ function getSettlementContent(game, state) {
         const action = state.chargedRecipes.length > 0 ? '对比并装填' : '装填并出战';
         const keepLegacy = game._workshopBattleReturn && !state.chargedRecipes.length
             ? button('keep-legacy', '沿用已装旧弹') : '';
-        return `<div class="workshop-results" aria-label="研磨结果">${cards}</div>
+        const overflowCount = Math.max(0, state.recipes.length - 3);
+        const overflowHint = overflowCount > 0
+            ? `<small>📦 本轮多珠出货（${state.recipes.length} 枚）：${state.chargedRecipes.length > 0 ? '对比后未入选弹药自动存入弹药库存' : `自动装入最优 3 枚出战，其余 ${overflowCount} 枚存入弹药库存`}</small>`
+            : '';
+        return `<div class="workshop-results" aria-label="研磨结果">${cards}</div>${overflowHint}
             <div class="workshop-actions">${button('emplace', action, { primary: true })}${button('trial', '进入试射')}${fusionEntry(game)}${keepLegacy}</div>`;
     }
     const original = game._workshopBattleReturn?.ammo || [];
@@ -165,8 +173,8 @@ function getProgressiveSettlement(game, state) {
     const attrs = gain ? `本次获得 ${actual.join(' · ') || '无新增属性'}`
         : `配方含 ${getAmmoReadabilityProfile(recipe).entries.map(attr => `${attr.name}+${attr.value}`).join(' · ') || '直接伤害'}`;
     return `<div class="workshop-settlement-step" aria-label="逐枚查看成品">
-        <div class="workshop-settlement-progress">${state.recipes.map((_, index) => `<span${index === reveal ? ' aria-current="step"' : ''}>${MARBLE_NUMBERS[index]}</span>`).join('')}</div>
-        <article class="workshop-result"><strong>${MARBLE_NUMBERS[reveal]} ${safe(workshopMarbleDisplay(recipe._marbleType || state.marbleTypes[reveal]).name)}</strong>
+        <div class="workshop-settlement-progress">${state.recipes.map((_, index) => `<span${index === reveal ? ' aria-current="step"' : ''}>${marbleBadge(index)}</span>`).join('')}</div>
+        <article class="workshop-result"><strong>${marbleBadge(reveal)} ${safe(workshopMarbleDisplay(recipe._marbleType || state.marbleTypes[reveal]).name)}</strong>
             <p>${safe(attrs)}</p><p class="workshop-shot-metric">${shotMetric(game, state.recipes, reveal)}</p>
             <small>有效碰钉 ${recipe.finalHits || 0} 次</small></article>
         <div class="workshop-actions">${button('next-result', reveal < state.recipes.length - 1 ? '看下一枚' : '查看全部成品', { primary: true })}
@@ -197,11 +205,14 @@ function positionWorkshopFlightBar(wrapper) {
 }
 
 function getWorkshopInletLabels(ctx, launchX, width, count) {
-    const spread = Math.min(30, Math.max(16, width / 18));
+    const baseSpread = Math.min(30, Math.max(16, width / 18));
+    const spread = count > 3
+        ? Math.min(baseSpread, Math.max(14, (width - 60) / Math.max(1, count - 1)))
+        : baseSpread;
     const groups = new Map();
     for (let index = 0; index < count; index++) {
         const inlet = Math.max(20, Math.min(width - 20, launchX + (index - (count - 1) / 2) * spread));
-        groups.set(inlet, (groups.get(inlet) || '') + MARBLE_NUMBERS[index]);
+        groups.set(inlet, (groups.get(inlet) || '') + marbleBadge(index));
     }
     const labels = [...groups].map(([inlet, text]) => {
         const atLeft = inlet === 20;
@@ -296,7 +307,8 @@ export const workshop_regrind_hud = {
         }
         const title = regrind ? (regrind.slot == null ? '选择要借磨的旧槽'
             : `重新研磨第 ${regrind.slot + 1} 槽`)
-            : state.source === 'run_shop_purchase' ? '已购三珠 · 本局最多换三槽'
+            : state.source === 'run_shop_purchase'
+                ? (state.marbleTypes.length === 3 ? '已购三珠 · 本局最多换三槽' : `已购 ${state.marbleTypes.length} 珠 · 本局最多换三槽`)
                 : state.sourceLabel || workshopSourceLabel(state.source);
         let content;
         if (status === 'choice') {
@@ -433,14 +445,14 @@ export const workshop_regrind_hud = {
         if (!track?.length) return;
         this._workshopReviewStep = Math.min(track.at(-1).step, (this._workshopReviewStep || 0) + 1);
         const chosen = this._workshopReviewBead;
-        const colors = ['#ffe8a1', '#8feaf0', '#e3bcfd'];
+        const colors = ['#ffe8a1', '#8feaf0', '#e3bcfd', '#6ee7b7', '#fca5a5', '#fdba74', '#93c5fd', '#f9a8d4'];
         ctx.save();
         ctx.globalAlpha = 0.86;
         for (const { step, points } of track) {
             if (step > this._workshopReviewStep) break;
             for (const { x, y, index } of points) {
                 if (chosen != null && index !== chosen) continue;
-                ctx.fillStyle = colors[index] || colors[0];
+                ctx.fillStyle = colors[index % colors.length] || colors[0];
                 ctx.fillRect(x - 1, y - 1, 3, 3);
             }
         }

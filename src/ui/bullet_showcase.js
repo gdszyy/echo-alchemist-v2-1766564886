@@ -24,20 +24,20 @@ import { LaserBeam, Particle, LightningBolt } from '../effects/particles.js';
 import { pxDrawProjectile } from '../pixel/launcher_render.js';
 import { drawPixelLaser, drawShotParticle } from '../pixel/shot_effects.js';
 import { drawCompositeAmmo, extractCompositeProfile } from '../render/composite_ammo_visuals.js';
-import { getAmmoTokenCanvas } from '../pixel/ammo_token.js';
-import { buildBulletCardModel, getAttrMeta } from './bullet_card.js';
-import { getExtraMulticast, getTotalShotCount } from '../utils/ammo_readability.js';
+import { renderBulletCardHtml, openBulletAnatomyModal } from './bullet_card.js';
+import { getExtraMulticast } from '../utils/ammo_readability.js';
 import { Vec2 } from '../utils/math_utils.js';
 
 const TARGET_LAYOUT = Object.freeze([
-    { rx: 0.25, ry: 0.30 },
-    { rx: 0.50, ry: 0.22 },
-    { rx: 0.75, ry: 0.30 },
+    { rx: 0.24, ry: 0.22 },
+    { rx: 0.50, ry: 0.165 },
+    { rx: 0.76, ry: 0.22 },
 ]);
 const TARGET_SIZE = 42;
 const MUZZLE_LENGTH = 28;
 const LAUNCH_SPEED = 12;
 const BURST_INTERVAL_FRAMES = 14;
+const SWIPE_THRESHOLD_PX = 38;
 const SCALABLE_SCATTER_ATTRS = ['damage', 'cryo', 'pyro', 'lightning', 'laser', 'wind', 'pierce', 'bounce', 'venom', 'overcharge', 'echo'];
 
 const noop = () => {};
@@ -70,9 +70,9 @@ export class ShowcaseCombatSandbox {
     constructor(game = null, { width = 375, height = 667 } = {}) {
         this.width = Math.max(260, Math.round(width || 375));
         this.stageHeight = Math.max(300, Math.round(height || 667));
-        this.arenaBottomY = Math.round(this.stageHeight * 0.78);
+        this.arenaBottomY = Math.round(this.stageHeight * 0.665);
         this.height = this.arenaBottomY;
-        this.combatGridTopY = 66;
+        this.combatGridTopY = 56;
         this.enemyHeight = 38;
 
         // 沙盒隔离标志：真实视觉效果开启，但严禁污染主战斗 PixiJS、全局 eventBus、全局 audio 与慢动作
@@ -187,7 +187,7 @@ export class ShowcaseCombatSandbox {
     }
 
     get turretX() { return this.width * 0.5; }
-    get turretY() { return Math.round(this.stageHeight * 0.715); }
+    get turretY() { return Math.round(this.stageHeight * 0.595); }
 
     get isIdle() {
         return this.projectiles.length === 0
@@ -213,7 +213,7 @@ export class ShowcaseCombatSandbox {
         if (W === this.width && H === this.stageHeight) return;
         this.width = W;
         this.stageHeight = H;
-        this.arenaBottomY = Math.round(H * 0.78);
+        this.arenaBottomY = Math.round(H * 0.665);
         this.height = this.arenaBottomY;
         this.enemies.forEach((enemy, idx) => {
             const slot = TARGET_LAYOUT[idx];
@@ -945,7 +945,7 @@ export function createShowcaseCombatSandbox(game, options = {}) {
 }
 
 export function openBulletShowcaseCeremony(game, recipes = [], {
-    primaryActionLabel = '⚔️ 装填并出战',
+    primaryActionLabel = '⚔️ 进入下一步',
     onPrimaryAction = null,
     onDismiss = null,
 } = {}) {
@@ -969,25 +969,26 @@ export function openBulletShowcaseCeremony(game, recipes = [], {
     });
 
     root.innerHTML = `
-        <div class="bs-shell">
+        <div class="bs-shell" data-bs-stage>
             <canvas id="bullet-showcase-canvas"></canvas>
+            <div class="bs-swipe-toast" data-bs-swipe-toast aria-live="polite"></div>
             <div class="bs-top-banner">
                 <div class="bs-top-badge">✦ 炼成实弹预演</div>
-                <div class="bs-tabs" data-bs-tabs></div>
-                <button type="button" class="pf-mini-btn" data-bs-close>工坊详情</button>
+                <div class="bs-swipe-hint" data-bs-swipe-hint>${recipes.length > 1 ? `← 滑动切弹 · 1/${recipes.length} →` : '实弹试射中'}</div>
+                <button type="button" class="pf-mini-btn bs-detail-btn" data-bs-close>工坊详情</button>
             </div>
-            <div class="bs-bottom-hud">
-                <div class="bs-info-card" data-bs-card></div>
-                <div class="bs-cta-col">
-                    <button type="button" class="pf-btn-primary bs-go-btn" data-bs-go style="background:#f59e0b;color:#0f172a;border:2px solid #fde68a;">${primaryActionLabel}</button>
-                </div>
+            <div class="bs-bottom-dock">
+                <div class="bs-cards-row ${recipes.length > 3 ? 'is-scrollable' : ''}" data-bs-cards></div>
+                <button type="button" class="pf-btn-primary bs-go-btn" data-bs-go>${primaryActionLabel}</button>
             </div>
         </div>
     `;
 
+    const shellEl = root.querySelector('[data-bs-stage]');
     const canvas = root.querySelector('#bullet-showcase-canvas');
-    const tabsEl = root.querySelector('[data-bs-tabs]');
-    const cardEl = root.querySelector('[data-bs-card]');
+    const swipeHintEl = root.querySelector('[data-bs-swipe-hint]');
+    const swipeToastEl = root.querySelector('[data-bs-swipe-toast]');
+    const cardsEl = root.querySelector('[data-bs-cards]');
     const closeBtn = root.querySelector('[data-bs-close]');
     const goBtn = root.querySelector('[data-bs-go]');
 
@@ -995,64 +996,139 @@ export function openBulletShowcaseCeremony(game, recipes = [], {
     let rafId = null;
     let lastTs = 0;
     let fireCooldown = 0.22;
+    let toastTimer = null;
+
+    const showSwipeFeedback = (dir) => {
+        if (!swipeToastEl) return;
+        const label = dir === 'left'
+            ? `弹 ${activeIdx + 1} / ${recipes.length} →`
+            : dir === 'right'
+                ? `← 弹 ${activeIdx + 1} / ${recipes.length}`
+                : `试射 · 弹 ${activeIdx + 1}`;
+        swipeToastEl.textContent = label;
+        swipeToastEl.classList.remove('is-show', 'is-dir-left', 'is-dir-right');
+        void swipeToastEl.offsetWidth;
+        swipeToastEl.classList.add('is-show');
+        if (dir === 'left') swipeToastEl.classList.add('is-dir-left');
+        if (dir === 'right') swipeToastEl.classList.add('is-dir-right');
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+            swipeToastEl.classList.remove('is-show');
+        }, 520);
+    };
+
+    const switchActiveBullet = (nextIdx, swipeDir = '') => {
+        const len = recipes.length;
+        if (len <= 0) return;
+        const normalized = ((nextIdx % len) + len) % len;
+        const changed = normalized !== activeIdx;
+        activeIdx = normalized;
+        sandbox.clearActiveVolley();
+        sandbox.resetTargets(recipes[activeIdx] || recipes[0]);
+        fireCooldown = 0.06;
+        renderHud();
+        if (changed || swipeDir) showSwipeFeedback(swipeDir);
+    };
 
     const renderHud = () => {
-        const recipe = recipes[activeIdx] || recipes[0];
-        const m = buildBulletCardModel(recipe, activeIdx);
-        const token = getAmmoTokenCanvas(recipe, 28);
-        const url = typeof token?.toDataURL === 'function' ? token.toDataURL() : '';
-        const extraShots = getExtraMulticast(recipe);
-        const totalShots = getTotalShotCount(recipe);
-        const laserShot = isLaserRecipe(recipe);
-
-        // Ver 12.0 连射语义严格对齐：multicast === 0 不显示连射标签；multicast >= 1 清晰展示总发数
-        const dmgVal = Math.max(1, Math.round(Number(recipe?.damage) || m.dmg || 1));
-        const statsText = extraShots > 0
-            ? (laserShot ? `伤${dmgVal} · 持续×${totalShots}` : `伤${dmgVal} · ×${totalShots}连发`)
-            : `伤${dmgVal}`;
-
-        const visibleTraits = (m.traits || []).filter(t => t.key !== 'multicast');
-        const pillsList = visibleTraits.slice(0, 4).map(t => {
-            const am = getAttrMeta(t.key);
-            return `<span class="bs-pill" style="color:${am.color};border-color:${am.border};background:${am.bg};">${am.name}${t.value}</span>`;
-        });
-        if (extraShots > 0 && pillsList.length < 4) {
-            const mm = getAttrMeta('multicast');
-            pillsList.push(`<span class="bs-pill" style="color:${mm.color};border-color:${mm.border};background:${mm.bg};">连射+${extraShots}</span>`);
+        if (swipeHintEl) {
+            swipeHintEl.textContent = recipes.length > 1
+                ? `← 滑动切弹 · ${activeIdx + 1}/${recipes.length} →`
+                : '实弹试射中';
         }
+        if (cardsEl) {
+            const colCount = Math.max(1, Math.min(3, recipes.length));
+            if (recipes.length <= 3) {
+                cardsEl.style.gridTemplateColumns = `repeat(${colCount}, minmax(0, 1fr))`;
+            } else {
+                cardsEl.style.gridTemplateColumns = '';
+            }
+            cardsEl.innerHTML = recipes.map((recipe, idx) => {
+                const isActive = idx === activeIdx;
+                return renderBulletCardHtml(recipe, {
+                    index: idx,
+                    compact: true,
+                    role: isActive ? 'chamber' : '',
+                    selected: isActive,
+                    badgeText: isActive ? '试射中' : `弹${idx + 1}`,
+                    tokenSize: 36,
+                    dataAttrs: `data-bs-card-idx="${idx}"`,
+                });
+            }).join('');
 
-        if (tabsEl) {
-            tabsEl.innerHTML = recipes.length > 1
-                ? recipes.map((_, idx) => `<button type="button" class="bs-tab ${idx === activeIdx ? 'is-active' : ''}" data-bs-idx="${idx}">弹${idx + 1}</button>`).join('')
-                : '';
-            tabsEl.querySelectorAll('[data-bs-idx]').forEach(btn => {
+            cardsEl.querySelectorAll('[data-bs-card-idx]').forEach(btn => {
                 btn.addEventListener('click', (e) => {
                     e.stopPropagation();
-                    activeIdx = Number(btn.dataset.bsIdx) || 0;
-                    sandbox.clearActiveVolley();
-                    sandbox.resetTargets(recipes[activeIdx] || recipes[0]);
-                    fireCooldown = 0.08;
-                    renderHud();
+                    const idx = Number(btn.dataset.bsCardIdx) || 0;
+                    if (idx === activeIdx) {
+                        // 再次点击当前高亮卡可查看精确层数解剖，同时重新触发一轮试射
+                        sandbox.clearActiveVolley();
+                        fireCooldown = 0.06;
+                        openBulletAnatomyModal(game, recipes[idx]);
+                    } else {
+                        switchActiveBullet(idx);
+                    }
                 });
             });
-        }
 
-        if (cardEl) {
-            cardEl.innerHTML = `
-                <div class="bs-card-head">
-                    <img src="${url}" alt="" class="bs-card-orb" />
-                    <div class="bs-card-titles">
-                        <div class="bs-card-name">${m.shapeLabel}${m.tier > 0 ? ` <span class="vbc-tier">★${m.tier}</span>` : ''}</div>
-                        <div class="bs-card-stat">${statsText}</div>
-                    </div>
-                </div>
-                <div class="bs-card-pills">${pillsList.join('') || '<span class="bs-pill" style="color:#cbd5e1;border-color:rgba(148,163,184,0.45);">基础炼金弹</span>'}</div>
-            `;
+            const activeCard = cardsEl.querySelector(`[data-bs-card-idx="${activeIdx}"]`);
+            if (recipes.length > 3 && activeCard && typeof activeCard.scrollIntoView === 'function') {
+                activeCard.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+            }
         }
     };
 
+    // 全舞台水平触控/指针滑动切弹（水平拖动 >= 38px 切换上一枚/下一枚）
+    let swipeStart = null;
+    let lastPointerSwipeAt = 0;
+
+    const isSwipeExemptTarget = (target) => !!(target && target.closest && target.closest('[data-bs-close], [data-bs-go]'));
+
+    const handleSwipeStart = (x, y, target, isPointer) => {
+        if (recipes.length <= 1 || isSwipeExemptTarget(target)) return;
+        swipeStart = { x, y, isPointer, time: Date.now() };
+    };
+
+    const handleSwipeEnd = (x, y, isPointer) => {
+        if (!swipeStart) return;
+        if (!isPointer && Date.now() - lastPointerSwipeAt < 250) {
+            swipeStart = null;
+            return;
+        }
+        const dx = x - swipeStart.x;
+        const dy = y - swipeStart.y;
+        swipeStart = null;
+        if (Math.abs(dx) >= SWIPE_THRESHOLD_PX && Math.abs(dx) > Math.abs(dy) * 1.15) {
+            if (isPointer) lastPointerSwipeAt = Date.now();
+            if (dx < 0) switchActiveBullet(activeIdx + 1, 'left');
+            else switchActiveBullet(activeIdx - 1, 'right');
+        }
+    };
+
+    if (shellEl) {
+        shellEl.addEventListener('pointerdown', (e) => {
+            handleSwipeStart(e.clientX, e.clientY, e.target, true);
+        }, { passive: true });
+        shellEl.addEventListener('pointerup', (e) => {
+            handleSwipeEnd(e.clientX, e.clientY, true);
+        }, { passive: true });
+        shellEl.addEventListener('pointercancel', () => { swipeStart = null; }, { passive: true });
+
+        shellEl.addEventListener('touchstart', (e) => {
+            if (swipeStart?.isPointer) return;
+            const touch = e.changedTouches?.[0];
+            if (touch) handleSwipeStart(touch.clientX, touch.clientY, e.target, false);
+        }, { passive: true });
+        shellEl.addEventListener('touchend', (e) => {
+            if (swipeStart?.isPointer) return;
+            const touch = e.changedTouches?.[0];
+            if (touch) handleSwipeEnd(touch.clientX, touch.clientY, false);
+        }, { passive: true });
+    }
+
     const closeAll = (runPrimary) => {
         if (rafId) cancelAnimationFrame(rafId);
+        if (toastTimer) clearTimeout(toastTimer);
         sandbox.dispose();
         root.style.opacity = '0';
         root.style.transition = 'opacity 70ms ease';

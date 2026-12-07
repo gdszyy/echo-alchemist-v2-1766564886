@@ -1,7 +1,7 @@
 # src/ui/workshop_regrind_hud.js 函数索引
 
-> code-indexer 2.3.0 | 总行数: 493 | 函数数: 23 | 语言: javascript
-> Source SHA256: `8649d6368f4c72992148ad0ea1e8d414c951dc34b448840154ee88726eda3900`
+> code-indexer 2.3.0 | 总行数: 505 | 函数数: 24 | 语言: javascript
+> Source SHA256: `b5290427e5b022b9538b114c9960e664ec4fe3161971516ee935255bf1c51cc8`
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 ## 函数列表
@@ -10,6 +10,7 @@
 
 | 模块 | 函数名 | 类型 | 签名 | 备注 |
 |------|--------|------|------|------|
+| `（未分组）` | marbleBadge | function | `marbleBadge(index)` |  |
 | `（未分组）` | safe | function | `safe(value)` |  |
 | `（未分组）` | button | function | `button(action, label, { primary = false, highlight = false, value, pressed, disabled = false } = {})` |  |
 | `（未分组）` | formatShot | function | `formatShot(game, ammo, index)` |  |

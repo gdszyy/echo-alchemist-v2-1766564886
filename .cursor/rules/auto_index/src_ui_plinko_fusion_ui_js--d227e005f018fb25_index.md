@@ -1,7 +1,7 @@
 # src/ui/plinko_fusion_ui.js 函数索引
 
-> code-indexer 2.3.0 | 总行数: 1839 | 函数数: 54 | 语言: javascript
-> Source SHA256: `b769d969a2bad197d6f8e0abcc25d5eb7975c9e5408a338e230d5b4b2f7ca4b5`
+> code-indexer 2.3.0 | 总行数: 2352 | 函数数: 60 | 语言: javascript
+> Source SHA256: `f01bc1b78d774cd417494c8b2dda26dfb41e4c4def64edd199a044f3d07ff4fa`
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 **巨型函数警告**: 本文件包含 2 个超过 200 行的函数。
@@ -12,6 +12,7 @@
 
 | 模块 | 函数名 | 类型 | 签名 | 备注 |
 |------|--------|------|------|------|
+| `（未分组）` | computePlinkoEvolutionPlan | function | `computePlinkoEvolutionPlan(simulation)` |  |
 | `（未分组）` | getBucketTheme | function | `getBucketTheme(mult)` |  |
 | `（未分组）` | getRecipeSpriteDataUrl | function | `getRecipeSpriteDataUrl(recipe, size = 24)` |  |
 | `（未分组）` | getElementalMarbleCanvas | function | `getElementalMarbleCanvas(attrKey, isConcentrated = false)` |  |
@@ -47,13 +48,18 @@
 | `（未分组）` | renderTrayBar | arrow | `renderTrayBar()` |  |
 | `（未分组）` | renderMagnetRow | arrow | `renderMagnetRow()` |  |
 | `（未分组）` | mutCount | arrow | `mutCount(board.mutatedIndices || [])` |  |
+| `（未分组）` | renderRefineToggleBtn | arrow | `renderRefineToggleBtn()` |  |
+| `（未分组）` | syncViewModeDom | arrow | `syncViewModeDom()` |  |
+| `（未分组）` | toggleHide | arrow | `toggleHide(el, shouldHide)` |  |
+| `（未分组）` | renderRefineWorkspace | arrow | `renderRefineWorkspace()` |  |
 | `（未分组）` | renderTallyAndAction | arrow | `renderTallyAndAction()` |  |
 | `（未分组）` | renderAllDom | arrow | `renderAllDom()` |  |
 | `（未分组）` | spawnParticles | arrow | `spawnParticles(x, y, color, count = 10, power = 2.6)` |  |
 | `（未分组）` | ang | arrow | `ang(Math.PI * 2 * i)` |  |
 | `（未分组）` | spd | arrow | `spd(0.5 + Math.random() * 0.9)` |  |
-| `（未分组）` | renderEvolutionComparisonPanel | arrow | `renderEvolutionComparisonPanel()` |  |
-| `（未分组）` | completeEvolutionToSettled | arrow | `completeEvolutionToSettled(W, H)` |  |
+| `（未分组）` | formatMiniStarTag | arrow | `formatMiniStarTag(recipe)` |  |
+| `（未分组）` | renderEvolutionComparisonPanel | arrow | `renderEvolutionComparisonPanel({ zeroGain = false } = {})` |  |
+| `（未分组）` | completeEvolutionToSettled | arrow | `completeEvolutionToSettled(W, H, { zeroGain = false } = {})` |  |
 | `（未分组）` | beginEvolutionCeremony | arrow | `beginEvolutionCeremony(W, H, instant = false)` |  |
 | `（未分组）` | getPlinkoLayout | arrow | `getPlinkoLayout(W, H)` |  |
 | `（未分组）` | spawnPhysicsBall | arrow | `spawnPhysicsBall(marble, layout)` |  |

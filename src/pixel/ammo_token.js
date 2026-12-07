@@ -6,7 +6,7 @@ import { drawCompositeAmmo, extractCompositeProfile, getScatterStackOffsets } fr
 
 const cache = new Map();
 const compositeIconCache = new Map();
-const htmlTokens = new WeakMap();
+const compositeDataUrlCache = new Map();
 const directional = new Set(['flying_sword', 'pierce', 'scatter', 'laser']);
 
 function inside(kind, x, y, u, v) {
@@ -78,19 +78,27 @@ export function ammoSprite(appearance, diameter, angle = -Math.PI / 2) {
 }
 
 /**
- * [v11.0-M3] 复合分层弹药图标画布（统一供熔炉炉膛、弹药库存、解剖卡与炮台外卡调用）
+ * [v13.0] 复合分层弹药图标画布（输出 36–48px 清晰复合成像，供卡片/熔炉/库存/预演/图鉴复用）
  * 返回真实 HTMLCanvasElement（100% 支持 toDataURL()，满足 G5 门禁）。
  */
-export function getAmmoTokenCanvas(recipe, diameter = 23) {
+function buildCompositeTokenKey(size, p) {
+    return [
+        size, p.damageLevel, p.pierce, p.bounce, p.lightning,
+        p.pyro, p.cryo, p.venom, p.echo, p.scatter, p.isLaser ? 1 : 0,
+        p.explosive, p.overcharge, p.wind, p.flyingSword, p.rainbow ? 1 : 0,
+        p.multicast > 0 ? 1 : 0,
+    ].join('|');
+}
+
+export function getAmmoTokenCanvas(recipe, diameter = 38) {
     if (typeof document === 'undefined') {
         return ammoSprite(getAmmoAppearance(recipe), diameter);
     }
     const p = extractCompositeProfile(recipe);
-    const size = Math.max(18, Math.round(diameter + 8));
-    const key = [
-        size, p.damageLevel, p.pierce, p.bounce, p.lightning,
-        p.pyro, p.cryo, p.venom, p.echo, p.scatter, p.isLaser ? 1 : 0,
-    ].join('|');
+    const reqDia = Math.max(18, Math.min(72, Math.round(Number(diameter) || 38)));
+    const pad = Math.min(14, Math.max(8, Math.round(reqDia * 0.25)));
+    const size = reqDia + pad;
+    const key = buildCompositeTokenKey(size, p);
     const cached = compositeIconCache.get(key);
     if (cached) return cached;
 
@@ -98,33 +106,63 @@ export function getAmmoTokenCanvas(recipe, diameter = 23) {
     canvas.width = size;
     canvas.height = size;
     const ctx = canvas.getContext('2d');
-    const cx = size / 2;
-    const cy = size / 2;
-    const baseR = Math.max(4.5, diameter * 0.36);
+    if (ctx) {
+        ctx.imageSmoothingEnabled = true;
+        const cx = size / 2;
+        const cy = size / 2;
+        // 留足 1.85× 半径余量，让六角雪晶星冠、双螺旋疾风、飞剑剑影与爆破环完整不裁切
+        const hasWideOrbit = p.cryo > 0 || p.wind > 0 || p.flyingSword > 0 || p.isLaser || p.rainbow;
+        const baseR = Math.max(4.5, size * (hasWideOrbit ? 0.255 : 0.285));
 
-    if (p.scatter > 0) {
-        // 散射层数以多枚弹体堆叠编队展示（不改变单弹色彩）
-        const offsets = getScatterStackOffsets(p.scatter, baseR);
-        for (const off of offsets) {
+        if (p.scatter > 0) {
+            // 散射层数以多枚弹体堆叠编队展示（不改变单弹色彩）
+            const offsets = getScatterStackOffsets(p.scatter, baseR);
+            for (const off of offsets) {
+                drawCompositeAmmo(ctx, recipe, {
+                    x: cx + off.v,
+                    y: cy - off.u,
+                    radius: Math.max(3.2, baseR * off.scale),
+                    angle: -Math.PI / 2,
+                    animated: false,
+                });
+            }
+        } else {
             drawCompositeAmmo(ctx, recipe, {
-                x: cx + off.v,
-                y: cy - off.u,
-                radius: Math.max(3.2, baseR * off.scale),
+                x: cx,
+                y: cy,
+                radius: baseR,
                 angle: -Math.PI / 2,
                 animated: false,
             });
         }
-    } else {
-        drawCompositeAmmo(ctx, recipe, {
-            x: cx,
-            y: cy,
-            radius: baseR,
-            angle: -Math.PI / 2,
-            animated: false,
-        });
     }
 
-    if (compositeIconCache.size >= 256) compositeIconCache.delete(compositeIconCache.keys().next().value);
+    if (compositeIconCache.size >= 320) compositeIconCache.delete(compositeIconCache.keys().next().value);
     compositeIconCache.set(key, canvas);
     return canvas;
+}
+
+/**
+ * 带缓存的复合成像 DataURL（DOM 卡片高频复用，避免每帧重复 PNG 编码）
+ */
+export function getAmmoTokenDataUrl(recipe, diameter = 40) {
+    if (typeof document === 'undefined') return '';
+    const p = extractCompositeProfile(recipe);
+    const reqDia = Math.max(18, Math.min(72, Math.round(Number(diameter) || 40)));
+    const pad = Math.min(14, Math.max(8, Math.round(reqDia * 0.25)));
+    const size = reqDia + pad;
+    const key = buildCompositeTokenKey(size, p);
+    const hit = compositeDataUrlCache.get(key);
+    if (hit) return hit;
+    try {
+        const cvs = getAmmoTokenCanvas(recipe, reqDia);
+        const url = cvs && typeof cvs.toDataURL === 'function' ? cvs.toDataURL() : '';
+        if (url) {
+            if (compositeDataUrlCache.size >= 320) compositeDataUrlCache.delete(compositeDataUrlCache.keys().next().value);
+            compositeDataUrlCache.set(key, url);
+        }
+        return url;
+    } catch {
+        return '';
+    }
 }
