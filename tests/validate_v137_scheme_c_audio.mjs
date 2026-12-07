@@ -179,10 +179,7 @@ const {
     const synth = new MusicEngine(sm);
     const music = new HybridMusicController(sm, synth, { fetchImpl, initialMode: 'hybrid' });
 
-    const emptyManifest = normalizeAudioPackManifest(
-        JSON.parse(fs.readFileSync(path.join(ROOT, 'assets/audio/manifest.json'), 'utf8')),
-        true
-    );
+    const emptyManifest = normalizeAudioPackManifest({ schemaVersion: 1, stems: {}, bossThemes: {}, sfx: {} }, true);
     await sm.applyProductionAudioPack(emptyManifest);
     await music.loadManifest(emptyManifest);
 

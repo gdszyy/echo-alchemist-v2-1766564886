@@ -1,0 +1,3348 @@
+{
+  "schemaVersion": 1,
+  "tool": "scripts/midi_mine.py",
+  "summary": {
+    "total_files": 1,
+    "unique_files_count": 1,
+    "duplicate_files_count": 0,
+    "truncated_count": 0,
+    "all_integrity_ok": true,
+    "truncated_files": [],
+    "root_note": "D",
+    "root_pitch_class": 2,
+    "bpm_min": 144.0,
+    "bpm_median": 144.0,
+    "bpm_max": 144.0,
+    "time_signature": "4/4",
+    "duration_sec_max": 166.0461,
+    "total_bars_max": 99.63,
+    "total_notes_unique": 5941,
+    "detected_scale": {
+      "name": "harmonic_minor",
+      "fit_ratio": 0.8313,
+      "active_degrees": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11
+      ],
+      "active_degree_labels": [
+        "1",
+        "b2",
+        "2",
+        "b3",
+        "3",
+        "4",
+        "b5",
+        "5",
+        "b6",
+        "6",
+        "b7",
+        "7"
+      ]
+    },
+    "top_degrees": [
+      {
+        "semitone": 0,
+        "degree": "1",
+        "count": 943,
+        "ratio": 0.2024
+      },
+      {
+        "semitone": 7,
+        "degree": "5",
+        "count": 803,
+        "ratio": 0.1724
+      },
+      {
+        "semitone": 5,
+        "degree": "4",
+        "count": 539,
+        "ratio": 0.1157
+      },
+      {
+        "semitone": 3,
+        "degree": "b3",
+        "count": 502,
+        "ratio": 0.1078
+      },
+      {
+        "semitone": 2,
+        "degree": "2",
+        "count": 440,
+        "ratio": 0.0945
+      },
+      {
+        "semitone": 11,
+        "degree": "7",
+        "count": 333,
+        "ratio": 0.0715
+      }
+    ],
+    "aggregate_grid": {
+      "counts": [
+        390,
+        363,
+        368,
+        357,
+        390,
+        390,
+        371,
+        411,
+        407,
+        399,
+        332,
+        355,
+        352,
+        356,
+        339,
+        361
+      ],
+      "density": [
+        3.9145,
+        3.6435,
+        3.6937,
+        3.5833,
+        3.9145,
+        3.9145,
+        3.7238,
+        4.1253,
+        4.0851,
+        4.0048,
+        3.3323,
+        3.5632,
+        3.5331,
+        3.5732,
+        3.4026,
+        3.6234
+      ],
+      "ascii": "█▇▇▇|██▇█|██▇▇|▇▇▇▇"
+    }
+  },
+  "duplicates": [],
+  "files": [
+    {
+      "file": "C:\\Users\\Administrator\\.gemini\\antigravity\\brain\\862449b6-9422-488b-ab73-0495f2c58c62\\scratch\\suno_boss_rage_midi\\EA_04_BossRage_144bpm.mid",
+      "basename": "EA_04_BossRage_144bpm.mid",
+      "sha1": "bd539d6766a8b7e69d5967f116c3bf22f289b17b",
+      "is_duplicate": false,
+      "duplicate_of": null,
+      "integrity": {
+        "ok": true,
+        "truncated": false,
+        "issues": [],
+        "file_bytes": 48626,
+        "format": 1,
+        "declared_tracks": 4,
+        "parsed_tracks": 4,
+        "ppq": 480,
+        "sha1": "bd539d6766a8b7e69d5967f116c3bf22f289b17b"
+      },
+      "tempo": {
+        "bpm_initial": 144.0,
+        "bpm_min": 144.0,
+        "bpm_median": 144.0,
+        "bpm_max": 144.0,
+        "tempo_map": [
+          {
+            "tick": 0,
+            "time_sec": 0.0,
+            "us_per_quarter": 416667,
+            "bpm": 144.0
+          }
+        ]
+      },
+      "time_signature": "4/4",
+      "time_signatures": [
+        {
+          "tick": 0,
+          "time_sec": 0.0,
+          "numerator": 4,
+          "denominator": 4,
+          "label": "4/4"
+        }
+      ],
+      "duration_sec": 166.0461,
+      "total_ticks": 191285,
+      "total_bars": 99.63,
+      "total_bars_ceil": 100,
+      "root": {
+        "note": "D",
+        "pitch_class": 2,
+        "detected_note": "D",
+        "source": "override"
+      },
+      "overall": {
+        "note_count": 5941,
+        "density_nps": 35.7792,
+        "notes_per_bar": 59.6321,
+        "is_percussion": false,
+        "primary_pitch": {
+          "midi": 45,
+          "note": "A2",
+          "pitch_class": "A",
+          "count": 375
+        },
+        "pitch_class_histogram": {
+          "C": 113,
+          "C#": 333,
+          "D": 943,
+          "D#": 110,
+          "E": 440,
+          "F": 502,
+          "F#": 288,
+          "G": 539,
+          "G#": 171,
+          "A": 803,
+          "A#": 312,
+          "B": 104
+        },
+        "deg": {
+          "0": {
+            "semitone": 0,
+            "degree": "1",
+            "count": 943,
+            "ratio": 0.2024
+          },
+          "1": {
+            "semitone": 1,
+            "degree": "b2",
+            "count": 110,
+            "ratio": 0.0236
+          },
+          "2": {
+            "semitone": 2,
+            "degree": "2",
+            "count": 440,
+            "ratio": 0.0945
+          },
+          "3": {
+            "semitone": 3,
+            "degree": "b3",
+            "count": 502,
+            "ratio": 0.1078
+          },
+          "4": {
+            "semitone": 4,
+            "degree": "3",
+            "count": 288,
+            "ratio": 0.0618
+          },
+          "5": {
+            "semitone": 5,
+            "degree": "4",
+            "count": 539,
+            "ratio": 0.1157
+          },
+          "6": {
+            "semitone": 6,
+            "degree": "b5",
+            "count": 171,
+            "ratio": 0.0367
+          },
+          "7": {
+            "semitone": 7,
+            "degree": "5",
+            "count": 803,
+            "ratio": 0.1724
+          },
+          "8": {
+            "semitone": 8,
+            "degree": "b6",
+            "count": 312,
+            "ratio": 0.067
+          },
+          "9": {
+            "semitone": 9,
+            "degree": "6",
+            "count": 104,
+            "ratio": 0.0223
+          },
+          "10": {
+            "semitone": 10,
+            "degree": "b7",
+            "count": 113,
+            "ratio": 0.0243
+          },
+          "11": {
+            "semitone": 11,
+            "degree": "7",
+            "count": 333,
+            "ratio": 0.0715
+          }
+        },
+        "top_degrees": [
+          {
+            "semitone": 0,
+            "degree": "1",
+            "count": 943,
+            "ratio": 0.2024
+          },
+          {
+            "semitone": 7,
+            "degree": "5",
+            "count": 803,
+            "ratio": 0.1724
+          },
+          {
+            "semitone": 5,
+            "degree": "4",
+            "count": 539,
+            "ratio": 0.1157
+          },
+          {
+            "semitone": 3,
+            "degree": "b3",
+            "count": 502,
+            "ratio": 0.1078
+          },
+          {
+            "semitone": 2,
+            "degree": "2",
+            "count": 440,
+            "ratio": 0.0945
+          },
+          {
+            "semitone": 11,
+            "degree": "7",
+            "count": 333,
+            "ratio": 0.0715
+          }
+        ],
+        "detected_scale": {
+          "name": "harmonic_minor",
+          "fit_ratio": 0.8313,
+          "active_degrees": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11
+          ],
+          "active_degree_labels": [
+            "1",
+            "b2",
+            "2",
+            "b3",
+            "3",
+            "4",
+            "b5",
+            "5",
+            "b6",
+            "6",
+            "b7",
+            "7"
+          ]
+        },
+        "reg": {
+          "min_midi": 28,
+          "max_midi": 96,
+          "median_midi": 45,
+          "min_note": "E1",
+          "max_note": "C7",
+          "median_note": "A2",
+          "span_semitones": 68,
+          "octaves": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "label": "E1-C7 (med A2)"
+        },
+        "vmin": 47,
+        "vmed": 86.0,
+        "vmax": 122,
+        "velocity": {
+          "min": 47,
+          "median": 86.0,
+          "max": 122,
+          "mean": 88.33
+        },
+        "meddur": 0.0799,
+        "duration_stats": {
+          "min_sec": 0.046,
+          "median_sec": 0.0799,
+          "max_sec": 2.4844,
+          "median_beats": 0.1917,
+          "median_steps_16th": 0.7668
+        },
+        "grid": {
+          "steps_per_bar": 16,
+          "counts": [
+            390,
+            363,
+            368,
+            357,
+            390,
+            390,
+            371,
+            411,
+            407,
+            399,
+            332,
+            355,
+            352,
+            356,
+            339,
+            361
+          ],
+          "density": [
+            3.9146,
+            3.6436,
+            3.6938,
+            3.5833,
+            3.9146,
+            3.9146,
+            3.7239,
+            4.1254,
+            4.0852,
+            4.0049,
+            3.3324,
+            3.5633,
+            3.5332,
+            3.5733,
+            3.4027,
+            3.6235
+          ],
+          "share": [
+            0.0656,
+            0.0611,
+            0.0619,
+            0.0601,
+            0.0656,
+            0.0656,
+            0.0624,
+            0.0692,
+            0.0685,
+            0.0672,
+            0.0559,
+            0.0598,
+            0.0592,
+            0.0599,
+            0.0571,
+            0.0608
+          ],
+          "ascii": "█▇▇▇|██▇█|██▇▇|▇▇▇▇",
+          "active_steps": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            14,
+            15
+          ],
+          "active_bars": 100,
+          "unique_bar_ratio": 1.0,
+          "repeat_bar_ratio": 0.0
+        },
+        "halves": {
+          "split_time_sec": 83.0231,
+          "split_bar": 49.81,
+          "first_half": {
+            "note_count": 2917,
+            "density_nps": 35.1348,
+            "notes_per_bar": 58.5581,
+            "mean_velocity": 86.21,
+            "median_velocity": 85,
+            "energy_score": 23.85,
+            "grid_counts": [
+              198,
+              219,
+              162,
+              169,
+              207,
+              228,
+              171,
+              189,
+              202,
+              209,
+              143,
+              154,
+              164,
+              197,
+              143,
+              162
+            ],
+            "grid_density": [
+              3.9748,
+              4.3964,
+              3.2521,
+              3.3926,
+              4.1555,
+              4.577,
+              3.4328,
+              3.7941,
+              4.0551,
+              4.1956,
+              2.8707,
+              3.0915,
+              3.2923,
+              3.9547,
+              2.8707,
+              3.2521
+            ],
+            "grid_ascii": "▇█▆▆|▇█▆▇|▇▇▅▆|▆▇▅▆",
+            "top_degrees": [
+              {
+                "semitone": 0,
+                "degree": "1",
+                "count": 722,
+                "ratio": 0.2475
+              },
+              {
+                "semitone": 7,
+                "degree": "5",
+                "count": 371,
+                "ratio": 0.1272
+              },
+              {
+                "semitone": 4,
+                "degree": "3",
+                "count": 358,
+                "ratio": 0.1227
+              },
+              {
+                "semitone": 5,
+                "degree": "4",
+                "count": 302,
+                "ratio": 0.1035
+              },
+              {
+                "semitone": 10,
+                "degree": "b7",
+                "count": 251,
+                "ratio": 0.086
+              }
+            ]
+          },
+          "second_half": {
+            "note_count": 3024,
+            "density_nps": 36.4236,
+            "notes_per_bar": 60.7061,
+            "mean_velocity": 90.37,
+            "median_velocity": 89.0,
+            "energy_score": 25.9175,
+            "grid_counts": [
+              192,
+              144,
+              206,
+              188,
+              183,
+              162,
+              200,
+              222,
+              205,
+              190,
+              189,
+              201,
+              188,
+              159,
+              196,
+              199
+            ],
+            "grid_density": [
+              3.8544,
+              2.8908,
+              4.1354,
+              3.7741,
+              3.6737,
+              3.2521,
+              4.015,
+              4.4566,
+              4.1153,
+              3.8142,
+              3.7941,
+              4.035,
+              3.7741,
+              3.1919,
+              3.9347,
+              3.9949
+            ],
+            "grid_ascii": "▇▆▇▇|▇▆▇█|▇▇▇▇|▇▆▇▇",
+            "top_degrees": [
+              {
+                "semitone": 0,
+                "degree": "1",
+                "count": 616,
+                "ratio": 0.2037
+              },
+              {
+                "semitone": 7,
+                "degree": "5",
+                "count": 432,
+                "ratio": 0.1429
+              },
+              {
+                "semitone": 4,
+                "degree": "3",
+                "count": 366,
+                "ratio": 0.121
+              },
+              {
+                "semitone": 10,
+                "degree": "b7",
+                "count": 314,
+                "ratio": 0.1038
+              },
+              {
+                "semitone": 3,
+                "degree": "b3",
+                "count": 270,
+                "ratio": 0.0893
+              }
+            ]
+          },
+          "calm": {
+            "note_count": 2917,
+            "density_nps": 35.1348,
+            "notes_per_bar": 58.5581,
+            "mean_velocity": 86.21,
+            "median_velocity": 85,
+            "energy_score": 23.85,
+            "grid_counts": [
+              198,
+              219,
+              162,
+              169,
+              207,
+              228,
+              171,
+              189,
+              202,
+              209,
+              143,
+              154,
+              164,
+              197,
+              143,
+              162
+            ],
+            "grid_density": [
+              3.9748,
+              4.3964,
+              3.2521,
+              3.3926,
+              4.1555,
+              4.577,
+              3.4328,
+              3.7941,
+              4.0551,
+              4.1956,
+              2.8707,
+              3.0915,
+              3.2923,
+              3.9547,
+              2.8707,
+              3.2521
+            ],
+            "grid_ascii": "▇█▆▆|▇█▆▇|▇▇▅▆|▆▇▅▆",
+            "top_degrees": [
+              {
+                "semitone": 0,
+                "degree": "1",
+                "count": 722,
+                "ratio": 0.2475
+              },
+              {
+                "semitone": 7,
+                "degree": "5",
+                "count": 371,
+                "ratio": 0.1272
+              },
+              {
+                "semitone": 4,
+                "degree": "3",
+                "count": 358,
+                "ratio": 0.1227
+              },
+              {
+                "semitone": 5,
+                "degree": "4",
+                "count": 302,
+                "ratio": 0.1035
+              },
+              {
+                "semitone": 10,
+                "degree": "b7",
+                "count": 251,
+                "ratio": 0.086
+              }
+            ]
+          },
+          "rage": {
+            "note_count": 3024,
+            "density_nps": 36.4236,
+            "notes_per_bar": 60.7061,
+            "mean_velocity": 90.37,
+            "median_velocity": 89.0,
+            "energy_score": 25.9175,
+            "grid_counts": [
+              192,
+              144,
+              206,
+              188,
+              183,
+              162,
+              200,
+              222,
+              205,
+              190,
+              189,
+              201,
+              188,
+              159,
+              196,
+              199
+            ],
+            "grid_density": [
+              3.8544,
+              2.8908,
+              4.1354,
+              3.7741,
+              3.6737,
+              3.2521,
+              4.015,
+              4.4566,
+              4.1153,
+              3.8142,
+              3.7941,
+              4.035,
+              3.7741,
+              3.1919,
+              3.9347,
+              3.9949
+            ],
+            "grid_ascii": "▇▆▇▇|▇▆▇█|▇▇▇▇|▇▆▇▇",
+            "top_degrees": [
+              {
+                "semitone": 0,
+                "degree": "1",
+                "count": 616,
+                "ratio": 0.2037
+              },
+              {
+                "semitone": 7,
+                "degree": "5",
+                "count": 432,
+                "ratio": 0.1429
+              },
+              {
+                "semitone": 4,
+                "degree": "3",
+                "count": 366,
+                "ratio": 0.121
+              },
+              {
+                "semitone": 10,
+                "degree": "b7",
+                "count": 314,
+                "ratio": 0.1038
+              },
+              {
+                "semitone": 3,
+                "degree": "b3",
+                "count": 270,
+                "ratio": 0.0893
+              }
+            ]
+          },
+          "comparison": {
+            "density_ratio": 1.0367,
+            "energy_ratio": 1.0867,
+            "velocity_delta": 4.16,
+            "note_delta": 107,
+            "arc_type": "steady"
+          }
+        },
+        "cc": {
+          "total_events": 0,
+          "top_controllers": []
+        },
+        "clip_bricks": [
+          {
+            "occurrences": 1,
+            "events": [
+              {
+                "s": 4,
+                "p": 0
+              },
+              {
+                "s": 4,
+                "p": 2
+              },
+              {
+                "s": 4,
+                "p": 4
+              },
+              {
+                "s": 4,
+                "p": 7
+              },
+              {
+                "s": 4,
+                "p": 10
+              },
+              {
+                "s": 5,
+                "p": 0
+              },
+              {
+                "s": 5,
+                "p": 3
+              },
+              {
+                "s": 5,
+                "p": 7
+              },
+              {
+                "s": 5,
+                "p": 10
+              },
+              {
+                "s": 6,
+                "p": 0
+              },
+              {
+                "s": 6,
+                "p": 5
+              },
+              {
+                "s": 6,
+                "p": 6
+              },
+              {
+                "s": 6,
+                "p": 7
+              },
+              {
+                "s": 7,
+                "p": 8
+              },
+              {
+                "s": 7,
+                "p": 10
+              },
+              {
+                "s": 8,
+                "p": 0
+              }
+            ]
+          },
+          {
+            "occurrences": 1,
+            "events": [
+              {
+                "s": 0,
+                "p": 5
+              },
+              {
+                "s": 0,
+                "p": 8
+              },
+              {
+                "s": 2,
+                "p": 11
+              },
+              {
+                "s": 3,
+                "p": 0
+              },
+              {
+                "s": 3,
+                "p": 11
+              },
+              {
+                "s": 4,
+                "p": 0
+              },
+              {
+                "s": 4,
+                "p": 3
+              },
+              {
+                "s": 4,
+                "p": 7
+              },
+              {
+                "s": 5,
+                "p": 0
+              },
+              {
+                "s": 5,
+                "p": 3
+              },
+              {
+                "s": 5,
+                "p": 7
+              },
+              {
+                "s": 7,
+                "p": 0
+              },
+              {
+                "s": 7,
+                "p": 7
+              },
+              {
+                "s": 8,
+                "p": 7
+              },
+              {
+                "s": 8,
+                "p": 9
+              },
+              {
+                "s": 9,
+                "p": 3
+              }
+            ]
+          },
+          {
+            "occurrences": 1,
+            "events": [
+              {
+                "s": 0,
+                "p": 5
+              },
+              {
+                "s": 0,
+                "p": 11
+              },
+              {
+                "s": 1,
+                "p": 2
+              },
+              {
+                "s": 1,
+                "p": 11
+              },
+              {
+                "s": 2,
+                "p": 0
+              },
+              {
+                "s": 2,
+                "p": 2
+              },
+              {
+                "s": 2,
+                "p": 8
+              },
+              {
+                "s": 2,
+                "p": 10
+              },
+              {
+                "s": 3,
+                "p": 0
+              },
+              {
+                "s": 3,
+                "p": 2
+              },
+              {
+                "s": 3,
+                "p": 8
+              },
+              {
+                "s": 3,
+                "p": 10
+              },
+              {
+                "s": 3,
+                "p": 11
+              },
+              {
+                "s": 4,
+                "p": 0
+              },
+              {
+                "s": 4,
+                "p": 3
+              },
+              {
+                "s": 4,
+                "p": 4
+              }
+            ]
+          },
+          {
+            "occurrences": 1,
+            "events": [
+              {
+                "s": 0,
+                "p": 2
+              },
+              {
+                "s": 0,
+                "p": 5
+              },
+              {
+                "s": 1,
+                "p": 2
+              },
+              {
+                "s": 1,
+                "p": 11
+              },
+              {
+                "s": 2,
+                "p": 0
+              },
+              {
+                "s": 2,
+                "p": 2
+              },
+              {
+                "s": 2,
+                "p": 4
+              },
+              {
+                "s": 2,
+                "p": 9
+              },
+              {
+                "s": 2,
+                "p": 11
+              },
+              {
+                "s": 3,
+                "p": 0
+              },
+              {
+                "s": 3,
+                "p": 8
+              },
+              {
+                "s": 3,
+                "p": 9
+              },
+              {
+                "s": 4,
+                "p": 0
+              },
+              {
+                "s": 4,
+                "p": 1
+              },
+              {
+                "s": 4,
+                "p": 4
+              },
+              {
+                "s": 4,
+                "p": 7
+              }
+            ]
+          }
+        ],
+        "pitched_reg": {
+          "min_midi": 28,
+          "max_midi": 96,
+          "median_midi": 52,
+          "min_note": "E1",
+          "max_note": "C7",
+          "median_note": "E3",
+          "span_semitones": 68,
+          "octaves": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ],
+          "label": "E1-C7 (med E3)"
+        }
+      },
+      "tracks": [
+        {
+          "index": 0,
+          "name": "EA_04_BossRage_ApotheosisClimax_Dmin_144bpm",
+          "role": "conductor",
+          "channels": [],
+          "programs": [],
+          "saw_eot": true,
+          "truncated": false,
+          "note_count": 0
+        },
+        {
+          "index": 1,
+          "name": "Bass",
+          "role": "bass",
+          "channels": [
+            0
+          ],
+          "programs": [
+            {
+              "tick": 0,
+              "channel": 0,
+              "program": 43
+            }
+          ],
+          "saw_eot": true,
+          "truncated": false,
+          "note_count": 1276,
+          "density_nps": 7.6846,
+          "notes_per_bar": 12.8077,
+          "is_percussion": false,
+          "primary_pitch": {
+            "midi": 38,
+            "note": "D2",
+            "pitch_class": "D",
+            "count": 266
+          },
+          "pitch_class_histogram": {
+            "C": 25,
+            "C#": 110,
+            "D": 266,
+            "D#": 23,
+            "E": 59,
+            "F": 198,
+            "F#": 156,
+            "G": 229,
+            "G#": 41,
+            "A": 95,
+            "A#": 51,
+            "B": 23
+          },
+          "deg": {
+            "0": {
+              "semitone": 0,
+              "degree": "1",
+              "count": 266,
+              "ratio": 0.2085
+            },
+            "1": {
+              "semitone": 1,
+              "degree": "b2",
+              "count": 23,
+              "ratio": 0.018
+            },
+            "2": {
+              "semitone": 2,
+              "degree": "2",
+              "count": 59,
+              "ratio": 0.0462
+            },
+            "3": {
+              "semitone": 3,
+              "degree": "b3",
+              "count": 198,
+              "ratio": 0.1552
+            },
+            "4": {
+              "semitone": 4,
+              "degree": "3",
+              "count": 156,
+              "ratio": 0.1223
+            },
+            "5": {
+              "semitone": 5,
+              "degree": "4",
+              "count": 229,
+              "ratio": 0.1795
+            },
+            "6": {
+              "semitone": 6,
+              "degree": "b5",
+              "count": 41,
+              "ratio": 0.0321
+            },
+            "7": {
+              "semitone": 7,
+              "degree": "5",
+              "count": 95,
+              "ratio": 0.0745
+            },
+            "8": {
+              "semitone": 8,
+              "degree": "b6",
+              "count": 51,
+              "ratio": 0.04
+            },
+            "9": {
+              "semitone": 9,
+              "degree": "6",
+              "count": 23,
+              "ratio": 0.018
+            },
+            "10": {
+              "semitone": 10,
+              "degree": "b7",
+              "count": 25,
+              "ratio": 0.0196
+            },
+            "11": {
+              "semitone": 11,
+              "degree": "7",
+              "count": 110,
+              "ratio": 0.0862
+            }
+          },
+          "top_degrees": [
+            {
+              "semitone": 0,
+              "degree": "1",
+              "count": 266,
+              "ratio": 0.2085
+            },
+            {
+              "semitone": 5,
+              "degree": "4",
+              "count": 229,
+              "ratio": 0.1795
+            },
+            {
+              "semitone": 3,
+              "degree": "b3",
+              "count": 198,
+              "ratio": 0.1552
+            },
+            {
+              "semitone": 4,
+              "degree": "3",
+              "count": 156,
+              "ratio": 0.1223
+            },
+            {
+              "semitone": 11,
+              "degree": "7",
+              "count": 110,
+              "ratio": 0.0862
+            },
+            {
+              "semitone": 7,
+              "degree": "5",
+              "count": 95,
+              "ratio": 0.0745
+            }
+          ],
+          "detected_scale": {
+            "name": "harmonic_minor",
+            "fit_ratio": 0.79,
+            "active_degrees": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11
+            ],
+            "active_degree_labels": [
+              "1",
+              "b2",
+              "2",
+              "b3",
+              "3",
+              "4",
+              "b5",
+              "5",
+              "b6",
+              "6",
+              "b7",
+              "7"
+            ]
+          },
+          "reg": {
+            "min_midi": 28,
+            "max_midi": 48,
+            "median_midi": 33,
+            "min_note": "E1",
+            "max_note": "C3",
+            "median_note": "A1",
+            "span_semitones": 20,
+            "octaves": [
+              1,
+              2,
+              3
+            ],
+            "label": "E1-C3 (med A1)"
+          },
+          "vmin": 47,
+          "vmed": 89.0,
+          "vmax": 120,
+          "velocity": {
+            "min": 47,
+            "median": 89.0,
+            "max": 120,
+            "mean": 89.01
+          },
+          "meddur": 0.0694,
+          "duration_stats": {
+            "min_sec": 0.046,
+            "median_sec": 0.0694,
+            "max_sec": 2.4844,
+            "median_beats": 0.1667,
+            "median_steps_16th": 0.6668
+          },
+          "grid": {
+            "steps_per_bar": 16,
+            "counts": [
+              80,
+              83,
+              79,
+              70,
+              63,
+              81,
+              84,
+              86,
+              84,
+              103,
+              77,
+              79,
+              71,
+              83,
+              76,
+              77
+            ],
+            "density": [
+              0.803,
+              0.8331,
+              0.793,
+              0.7026,
+              0.6324,
+              0.813,
+              0.8431,
+              0.8632,
+              0.8431,
+              1.0339,
+              0.7729,
+              0.793,
+              0.7127,
+              0.8331,
+              0.7628,
+              0.7729
+            ],
+            "share": [
+              0.0627,
+              0.065,
+              0.0619,
+              0.0549,
+              0.0494,
+              0.0635,
+              0.0658,
+              0.0674,
+              0.0658,
+              0.0807,
+              0.0603,
+              0.0619,
+              0.0556,
+              0.065,
+              0.0596,
+              0.0603
+            ],
+            "ascii": "▆▇▆▆|▅▇▇▇|▇█▆▆|▆▇▆▆",
+            "active_steps": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15
+            ],
+            "active_bars": 98,
+            "unique_bar_ratio": 1.0,
+            "repeat_bar_ratio": 0.0
+          },
+          "halves": {
+            "split_time_sec": 83.0231,
+            "split_bar": 49.81,
+            "first_half": {
+              "note_count": 625,
+              "density_nps": 7.528,
+              "notes_per_bar": 12.5467,
+              "mean_velocity": 84.33,
+              "median_velocity": 83,
+              "energy_score": 4.999,
+              "grid_counts": [
+                31,
+                47,
+                39,
+                32,
+                26,
+                48,
+                51,
+                44,
+                31,
+                48,
+                39,
+                36,
+                28,
+                50,
+                40,
+                35
+              ],
+              "grid_density": [
+                0.6223,
+                0.9435,
+                0.7829,
+                0.6424,
+                0.5219,
+                0.9636,
+                1.0238,
+                0.8833,
+                0.6223,
+                0.9636,
+                0.7829,
+                0.7227,
+                0.5621,
+                1.0037,
+                0.803,
+                0.7026
+              ],
+              "grid_ascii": "▅▇▆▅|▅██▇|▅█▆▆|▅█▆▆",
+              "top_degrees": [
+                {
+                  "semitone": 0,
+                  "degree": "1",
+                  "count": 161,
+                  "ratio": 0.2576
+                },
+                {
+                  "semitone": 5,
+                  "degree": "4",
+                  "count": 132,
+                  "ratio": 0.2112
+                },
+                {
+                  "semitone": 4,
+                  "degree": "3",
+                  "count": 93,
+                  "ratio": 0.1488
+                },
+                {
+                  "semitone": 3,
+                  "degree": "b3",
+                  "count": 59,
+                  "ratio": 0.0944
+                },
+                {
+                  "semitone": 11,
+                  "degree": "7",
+                  "count": 57,
+                  "ratio": 0.0912
+                }
+              ]
+            },
+            "second_half": {
+              "note_count": 651,
+              "density_nps": 7.8412,
+              "notes_per_bar": 13.0687,
+              "mean_velocity": 93.49,
+              "median_velocity": 94,
+              "energy_score": 5.7723,
+              "grid_counts": [
+                49,
+                36,
+                40,
+                38,
+                37,
+                33,
+                33,
+                42,
+                53,
+                55,
+                38,
+                43,
+                43,
+                33,
+                36,
+                42
+              ],
+              "grid_density": [
+                0.9837,
+                0.7227,
+                0.803,
+                0.7628,
+                0.7428,
+                0.6625,
+                0.6625,
+                0.8431,
+                1.064,
+                1.1041,
+                0.7628,
+                0.8632,
+                0.8632,
+                0.6625,
+                0.7227,
+                0.8431
+              ],
+              "grid_ascii": "▇▆▆▆|▆▅▅▆|██▆▆|▆▅▆▆",
+              "top_degrees": [
+                {
+                  "semitone": 3,
+                  "degree": "b3",
+                  "count": 139,
+                  "ratio": 0.2135
+                },
+                {
+                  "semitone": 0,
+                  "degree": "1",
+                  "count": 105,
+                  "ratio": 0.1613
+                },
+                {
+                  "semitone": 5,
+                  "degree": "4",
+                  "count": 97,
+                  "ratio": 0.149
+                },
+                {
+                  "semitone": 4,
+                  "degree": "3",
+                  "count": 63,
+                  "ratio": 0.0968
+                },
+                {
+                  "semitone": 11,
+                  "degree": "7",
+                  "count": 53,
+                  "ratio": 0.0814
+                }
+              ]
+            },
+            "calm": {
+              "note_count": 625,
+              "density_nps": 7.528,
+              "notes_per_bar": 12.5467,
+              "mean_velocity": 84.33,
+              "median_velocity": 83,
+              "energy_score": 4.999,
+              "grid_counts": [
+                31,
+                47,
+                39,
+                32,
+                26,
+                48,
+                51,
+                44,
+                31,
+                48,
+                39,
+                36,
+                28,
+                50,
+                40,
+                35
+              ],
+              "grid_density": [
+                0.6223,
+                0.9435,
+                0.7829,
+                0.6424,
+                0.5219,
+                0.9636,
+                1.0238,
+                0.8833,
+                0.6223,
+                0.9636,
+                0.7829,
+                0.7227,
+                0.5621,
+                1.0037,
+                0.803,
+                0.7026
+              ],
+              "grid_ascii": "▅▇▆▅|▅██▇|▅█▆▆|▅█▆▆",
+              "top_degrees": [
+                {
+                  "semitone": 0,
+                  "degree": "1",
+                  "count": 161,
+                  "ratio": 0.2576
+                },
+                {
+                  "semitone": 5,
+                  "degree": "4",
+                  "count": 132,
+                  "ratio": 0.2112
+                },
+                {
+                  "semitone": 4,
+                  "degree": "3",
+                  "count": 93,
+                  "ratio": 0.1488
+                },
+                {
+                  "semitone": 3,
+                  "degree": "b3",
+                  "count": 59,
+                  "ratio": 0.0944
+                },
+                {
+                  "semitone": 11,
+                  "degree": "7",
+                  "count": 57,
+                  "ratio": 0.0912
+                }
+              ]
+            },
+            "rage": {
+              "note_count": 651,
+              "density_nps": 7.8412,
+              "notes_per_bar": 13.0687,
+              "mean_velocity": 93.49,
+              "median_velocity": 94,
+              "energy_score": 5.7723,
+              "grid_counts": [
+                49,
+                36,
+                40,
+                38,
+                37,
+                33,
+                33,
+                42,
+                53,
+                55,
+                38,
+                43,
+                43,
+                33,
+                36,
+                42
+              ],
+              "grid_density": [
+                0.9837,
+                0.7227,
+                0.803,
+                0.7628,
+                0.7428,
+                0.6625,
+                0.6625,
+                0.8431,
+                1.064,
+                1.1041,
+                0.7628,
+                0.8632,
+                0.8632,
+                0.6625,
+                0.7227,
+                0.8431
+              ],
+              "grid_ascii": "▇▆▆▆|▆▅▅▆|██▆▆|▆▅▆▆",
+              "top_degrees": [
+                {
+                  "semitone": 3,
+                  "degree": "b3",
+                  "count": 139,
+                  "ratio": 0.2135
+                },
+                {
+                  "semitone": 0,
+                  "degree": "1",
+                  "count": 105,
+                  "ratio": 0.1613
+                },
+                {
+                  "semitone": 5,
+                  "degree": "4",
+                  "count": 97,
+                  "ratio": 0.149
+                },
+                {
+                  "semitone": 4,
+                  "degree": "3",
+                  "count": 63,
+                  "ratio": 0.0968
+                },
+                {
+                  "semitone": 11,
+                  "degree": "7",
+                  "count": 53,
+                  "ratio": 0.0814
+                }
+              ]
+            },
+            "comparison": {
+              "density_ratio": 1.0416,
+              "energy_ratio": 1.1547,
+              "velocity_delta": 9.16,
+              "note_delta": 26,
+              "arc_type": "steady"
+            }
+          },
+          "cc": {
+            "total_events": 0,
+            "top_controllers": []
+          },
+          "clip_bricks": [
+            {
+              "occurrences": 1,
+              "events": [
+                {
+                  "s": 4,
+                  "p": 0
+                },
+                {
+                  "s": 5,
+                  "p": 0
+                },
+                {
+                  "s": 6,
+                  "p": 0
+                },
+                {
+                  "s": 6,
+                  "p": 5
+                },
+                {
+                  "s": 8,
+                  "p": 3
+                },
+                {
+                  "s": 9,
+                  "p": 0
+                },
+                {
+                  "s": 9,
+                  "p": 3
+                },
+                {
+                  "s": 10,
+                  "p": 11
+                },
+                {
+                  "s": 11,
+                  "p": 0
+                },
+                {
+                  "s": 12,
+                  "p": 0
+                },
+                {
+                  "s": 13,
+                  "p": 7
+                },
+                {
+                  "s": 14,
+                  "p": 0
+                }
+              ]
+            },
+            {
+              "occurrences": 1,
+              "events": [
+                {
+                  "s": 3,
+                  "p": 0
+                },
+                {
+                  "s": 5,
+                  "p": 0
+                },
+                {
+                  "s": 12,
+                  "p": 0
+                }
+              ]
+            },
+            {
+              "occurrences": 1,
+              "events": [
+                {
+                  "s": 2,
+                  "p": 2
+                },
+                {
+                  "s": 3,
+                  "p": 8
+                },
+                {
+                  "s": 5,
+                  "p": 6
+                },
+                {
+                  "s": 6,
+                  "p": 0
+                }
+              ]
+            },
+            {
+              "occurrences": 1,
+              "events": [
+                {
+                  "s": 2,
+                  "p": 2
+                },
+                {
+                  "s": 4,
+                  "p": 1
+                },
+                {
+                  "s": 5,
+                  "p": 0
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "index": 2,
+          "name": "Harmony",
+          "role": "harmony",
+          "channels": [
+            1
+          ],
+          "programs": [
+            {
+              "tick": 0,
+              "channel": 1,
+              "program": 6
+            }
+          ],
+          "saw_eot": true,
+          "truncated": false,
+          "note_count": 3382,
+          "density_nps": 20.3678,
+          "notes_per_bar": 33.9464,
+          "is_percussion": false,
+          "primary_pitch": {
+            "midi": 45,
+            "note": "A2",
+            "pitch_class": "A",
+            "count": 324
+          },
+          "pitch_class_histogram": {
+            "C": 88,
+            "C#": 223,
+            "D": 677,
+            "D#": 87,
+            "E": 381,
+            "F": 304,
+            "F#": 132,
+            "G": 310,
+            "G#": 130,
+            "A": 708,
+            "A#": 261,
+            "B": 81
+          },
+          "deg": {
+            "0": {
+              "semitone": 0,
+              "degree": "1",
+              "count": 677,
+              "ratio": 0.2002
+            },
+            "1": {
+              "semitone": 1,
+              "degree": "b2",
+              "count": 87,
+              "ratio": 0.0257
+            },
+            "2": {
+              "semitone": 2,
+              "degree": "2",
+              "count": 381,
+              "ratio": 0.1127
+            },
+            "3": {
+              "semitone": 3,
+              "degree": "b3",
+              "count": 304,
+              "ratio": 0.0899
+            },
+            "4": {
+              "semitone": 4,
+              "degree": "3",
+              "count": 132,
+              "ratio": 0.039
+            },
+            "5": {
+              "semitone": 5,
+              "degree": "4",
+              "count": 310,
+              "ratio": 0.0917
+            },
+            "6": {
+              "semitone": 6,
+              "degree": "b5",
+              "count": 130,
+              "ratio": 0.0384
+            },
+            "7": {
+              "semitone": 7,
+              "degree": "5",
+              "count": 708,
+              "ratio": 0.2093
+            },
+            "8": {
+              "semitone": 8,
+              "degree": "b6",
+              "count": 261,
+              "ratio": 0.0772
+            },
+            "9": {
+              "semitone": 9,
+              "degree": "6",
+              "count": 81,
+              "ratio": 0.024
+            },
+            "10": {
+              "semitone": 10,
+              "degree": "b7",
+              "count": 88,
+              "ratio": 0.026
+            },
+            "11": {
+              "semitone": 11,
+              "degree": "7",
+              "count": 223,
+              "ratio": 0.0659
+            }
+          },
+          "top_degrees": [
+            {
+              "semitone": 7,
+              "degree": "5",
+              "count": 708,
+              "ratio": 0.2093
+            },
+            {
+              "semitone": 0,
+              "degree": "1",
+              "count": 677,
+              "ratio": 0.2002
+            },
+            {
+              "semitone": 2,
+              "degree": "2",
+              "count": 381,
+              "ratio": 0.1127
+            },
+            {
+              "semitone": 5,
+              "degree": "4",
+              "count": 310,
+              "ratio": 0.0917
+            },
+            {
+              "semitone": 3,
+              "degree": "b3",
+              "count": 304,
+              "ratio": 0.0899
+            },
+            {
+              "semitone": 8,
+              "degree": "b6",
+              "count": 261,
+              "ratio": 0.0772
+            }
+          ],
+          "detected_scale": {
+            "name": "harmonic_minor",
+            "fit_ratio": 0.8468,
+            "active_degrees": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11
+            ],
+            "active_degree_labels": [
+              "1",
+              "b2",
+              "2",
+              "b3",
+              "3",
+              "4",
+              "b5",
+              "5",
+              "b6",
+              "6",
+              "b7",
+              "7"
+            ]
+          },
+          "reg": {
+            "min_midi": 43,
+            "max_midi": 96,
+            "median_midi": 62,
+            "min_note": "G2",
+            "max_note": "C7",
+            "median_note": "D4",
+            "span_semitones": 53,
+            "octaves": [
+              2,
+              3,
+              4,
+              5,
+              6,
+              7
+            ],
+            "label": "G2-C7 (med D4)"
+          },
+          "vmin": 52,
+          "vmed": 80.5,
+          "vmax": 120,
+          "velocity": {
+            "min": 52,
+            "median": 80.5,
+            "max": 120,
+            "mean": 84.27
+          },
+          "meddur": 0.0929,
+          "duration_stats": {
+            "min_sec": 0.046,
+            "median_sec": 0.0929,
+            "max_sec": 2.0668,
+            "median_beats": 0.2229,
+            "median_steps_16th": 0.8916
+          },
+          "grid": {
+            "steps_per_bar": 16,
+            "counts": [
+              209,
+              215,
+              213,
+              222,
+              201,
+              228,
+              214,
+              239,
+              216,
+              229,
+              189,
+              214,
+              181,
+              209,
+              191,
+              212
+            ],
+            "density": [
+              2.0978,
+              2.158,
+              2.138,
+              2.2283,
+              2.0175,
+              2.2885,
+              2.148,
+              2.3989,
+              2.1681,
+              2.2986,
+              1.8971,
+              2.148,
+              1.8168,
+              2.0978,
+              1.9171,
+              2.1279
+            ],
+            "share": [
+              0.0618,
+              0.0636,
+              0.063,
+              0.0656,
+              0.0594,
+              0.0674,
+              0.0633,
+              0.0707,
+              0.0639,
+              0.0677,
+              0.0559,
+              0.0633,
+              0.0535,
+              0.0618,
+              0.0565,
+              0.0627
+            ],
+            "ascii": "▇▇▇█|▇█▇█|▇█▇▇|▆▇▇▇",
+            "active_steps": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15
+            ],
+            "active_bars": 100,
+            "unique_bar_ratio": 1.0,
+            "repeat_bar_ratio": 0.0
+          },
+          "halves": {
+            "split_time_sec": 83.0231,
+            "split_bar": 49.81,
+            "first_half": {
+              "note_count": 1706,
+              "density_nps": 20.5485,
+              "notes_per_bar": 34.2475,
+              "mean_velocity": 83.77,
+              "median_velocity": 81.0,
+              "energy_score": 13.5537,
+              "grid_counts": [
+                109,
+                130,
+                110,
+                114,
+                99,
+                134,
+                109,
+                108,
+                107,
+                122,
+                93,
+                96,
+                80,
+                109,
+                94,
+                92
+              ],
+              "grid_density": [
+                2.1881,
+                2.6097,
+                2.2082,
+                2.2885,
+                1.9874,
+                2.69,
+                2.1881,
+                2.1681,
+                2.148,
+                2.4491,
+                1.867,
+                1.9272,
+                1.606,
+                2.1881,
+                1.887,
+                1.8469
+              ],
+              "grid_ascii": "▇█▇▇|▆█▇▇|▇▇▆▆|▅▇▆▆",
+              "top_degrees": [
+                {
+                  "semitone": 0,
+                  "degree": "1",
+                  "count": 382,
+                  "ratio": 0.2239
+                },
+                {
+                  "semitone": 7,
+                  "degree": "5",
+                  "count": 328,
+                  "ratio": 0.1923
+                },
+                {
+                  "semitone": 3,
+                  "degree": "b3",
+                  "count": 173,
+                  "ratio": 0.1014
+                },
+                {
+                  "semitone": 5,
+                  "degree": "4",
+                  "count": 170,
+                  "ratio": 0.0996
+                },
+                {
+                  "semitone": 2,
+                  "degree": "2",
+                  "count": 166,
+                  "ratio": 0.0973
+                }
+              ]
+            },
+            "second_half": {
+              "note_count": 1676,
+              "density_nps": 20.1872,
+              "notes_per_bar": 33.6453,
+              "mean_velocity": 84.79,
+              "median_velocity": 80.0,
+              "energy_score": 13.4776,
+              "grid_counts": [
+                100,
+                85,
+                103,
+                108,
+                102,
+                94,
+                105,
+                131,
+                109,
+                107,
+                96,
+                118,
+                101,
+                100,
+                97,
+                120
+              ],
+              "grid_density": [
+                2.0075,
+                1.7064,
+                2.0677,
+                2.1681,
+                2.0476,
+                1.887,
+                2.1078,
+                2.6298,
+                2.1881,
+                2.148,
+                1.9272,
+                2.3688,
+                2.0276,
+                2.0075,
+                1.9473,
+                2.409
+              ],
+              "grid_ascii": "▆▆▇▇|▆▆▇█|▇▇▆▇|▆▆▆▇",
+              "top_degrees": [
+                {
+                  "semitone": 7,
+                  "degree": "5",
+                  "count": 380,
+                  "ratio": 0.2267
+                },
+                {
+                  "semitone": 0,
+                  "degree": "1",
+                  "count": 295,
+                  "ratio": 0.176
+                },
+                {
+                  "semitone": 2,
+                  "degree": "2",
+                  "count": 215,
+                  "ratio": 0.1283
+                },
+                {
+                  "semitone": 8,
+                  "degree": "b6",
+                  "count": 146,
+                  "ratio": 0.0871
+                },
+                {
+                  "semitone": 5,
+                  "degree": "4",
+                  "count": 140,
+                  "ratio": 0.0835
+                }
+              ]
+            },
+            "calm": {
+              "note_count": 1706,
+              "density_nps": 20.5485,
+              "notes_per_bar": 34.2475,
+              "mean_velocity": 83.77,
+              "median_velocity": 81.0,
+              "energy_score": 13.5537,
+              "grid_counts": [
+                109,
+                130,
+                110,
+                114,
+                99,
+                134,
+                109,
+                108,
+                107,
+                122,
+                93,
+                96,
+                80,
+                109,
+                94,
+                92
+              ],
+              "grid_density": [
+                2.1881,
+                2.6097,
+                2.2082,
+                2.2885,
+                1.9874,
+                2.69,
+                2.1881,
+                2.1681,
+                2.148,
+                2.4491,
+                1.867,
+                1.9272,
+                1.606,
+                2.1881,
+                1.887,
+                1.8469
+              ],
+              "grid_ascii": "▇█▇▇|▆█▇▇|▇▇▆▆|▅▇▆▆",
+              "top_degrees": [
+                {
+                  "semitone": 0,
+                  "degree": "1",
+                  "count": 382,
+                  "ratio": 0.2239
+                },
+                {
+                  "semitone": 7,
+                  "degree": "5",
+                  "count": 328,
+                  "ratio": 0.1923
+                },
+                {
+                  "semitone": 3,
+                  "degree": "b3",
+                  "count": 173,
+                  "ratio": 0.1014
+                },
+                {
+                  "semitone": 5,
+                  "degree": "4",
+                  "count": 170,
+                  "ratio": 0.0996
+                },
+                {
+                  "semitone": 2,
+                  "degree": "2",
+                  "count": 166,
+                  "ratio": 0.0973
+                }
+              ]
+            },
+            "rage": {
+              "note_count": 1676,
+              "density_nps": 20.1872,
+              "notes_per_bar": 33.6453,
+              "mean_velocity": 84.79,
+              "median_velocity": 80.0,
+              "energy_score": 13.4776,
+              "grid_counts": [
+                100,
+                85,
+                103,
+                108,
+                102,
+                94,
+                105,
+                131,
+                109,
+                107,
+                96,
+                118,
+                101,
+                100,
+                97,
+                120
+              ],
+              "grid_density": [
+                2.0075,
+                1.7064,
+                2.0677,
+                2.1681,
+                2.0476,
+                1.887,
+                2.1078,
+                2.6298,
+                2.1881,
+                2.148,
+                1.9272,
+                2.3688,
+                2.0276,
+                2.0075,
+                1.9473,
+                2.409
+              ],
+              "grid_ascii": "▆▆▇▇|▆▆▇█|▇▇▆▇|▆▆▆▇",
+              "top_degrees": [
+                {
+                  "semitone": 7,
+                  "degree": "5",
+                  "count": 380,
+                  "ratio": 0.2267
+                },
+                {
+                  "semitone": 0,
+                  "degree": "1",
+                  "count": 295,
+                  "ratio": 0.176
+                },
+                {
+                  "semitone": 2,
+                  "degree": "2",
+                  "count": 215,
+                  "ratio": 0.1283
+                },
+                {
+                  "semitone": 8,
+                  "degree": "b6",
+                  "count": 146,
+                  "ratio": 0.0871
+                },
+                {
+                  "semitone": 5,
+                  "degree": "4",
+                  "count": 140,
+                  "ratio": 0.0835
+                }
+              ]
+            },
+            "comparison": {
+              "density_ratio": 0.9824,
+              "energy_ratio": 0.9944,
+              "velocity_delta": 1.02,
+              "note_delta": -30,
+              "arc_type": "steady"
+            }
+          },
+          "cc": {
+            "total_events": 0,
+            "top_controllers": []
+          },
+          "clip_bricks": [
+            {
+              "occurrences": 1,
+              "events": [
+                {
+                  "s": 4,
+                  "p": 0
+                },
+                {
+                  "s": 4,
+                  "p": 2
+                },
+                {
+                  "s": 4,
+                  "p": 7
+                },
+                {
+                  "s": 5,
+                  "p": 3
+                },
+                {
+                  "s": 5,
+                  "p": 7
+                },
+                {
+                  "s": 6,
+                  "p": 0
+                },
+                {
+                  "s": 6,
+                  "p": 6
+                },
+                {
+                  "s": 6,
+                  "p": 7
+                },
+                {
+                  "s": 7,
+                  "p": 8
+                },
+                {
+                  "s": 7,
+                  "p": 10
+                },
+                {
+                  "s": 8,
+                  "p": 0
+                },
+                {
+                  "s": 9,
+                  "p": 3
+                },
+                {
+                  "s": 10,
+                  "p": 2
+                },
+                {
+                  "s": 10,
+                  "p": 11
+                },
+                {
+                  "s": 11,
+                  "p": 3
+                },
+                {
+                  "s": 11,
+                  "p": 11
+                }
+              ]
+            },
+            {
+              "occurrences": 1,
+              "events": [
+                {
+                  "s": 0,
+                  "p": 5
+                },
+                {
+                  "s": 0,
+                  "p": 8
+                },
+                {
+                  "s": 2,
+                  "p": 11
+                },
+                {
+                  "s": 3,
+                  "p": 11
+                },
+                {
+                  "s": 4,
+                  "p": 0
+                },
+                {
+                  "s": 4,
+                  "p": 3
+                },
+                {
+                  "s": 4,
+                  "p": 7
+                },
+                {
+                  "s": 5,
+                  "p": 0
+                },
+                {
+                  "s": 5,
+                  "p": 3
+                },
+                {
+                  "s": 5,
+                  "p": 7
+                },
+                {
+                  "s": 7,
+                  "p": 0
+                },
+                {
+                  "s": 7,
+                  "p": 7
+                },
+                {
+                  "s": 8,
+                  "p": 7
+                },
+                {
+                  "s": 8,
+                  "p": 9
+                },
+                {
+                  "s": 9,
+                  "p": 3
+                },
+                {
+                  "s": 9,
+                  "p": 6
+                }
+              ]
+            },
+            {
+              "occurrences": 1,
+              "events": [
+                {
+                  "s": 0,
+                  "p": 5
+                },
+                {
+                  "s": 0,
+                  "p": 11
+                },
+                {
+                  "s": 1,
+                  "p": 2
+                },
+                {
+                  "s": 1,
+                  "p": 11
+                },
+                {
+                  "s": 2,
+                  "p": 0
+                },
+                {
+                  "s": 2,
+                  "p": 8
+                },
+                {
+                  "s": 2,
+                  "p": 10
+                },
+                {
+                  "s": 3,
+                  "p": 0
+                },
+                {
+                  "s": 3,
+                  "p": 2
+                },
+                {
+                  "s": 3,
+                  "p": 10
+                },
+                {
+                  "s": 3,
+                  "p": 11
+                },
+                {
+                  "s": 4,
+                  "p": 0
+                },
+                {
+                  "s": 4,
+                  "p": 3
+                },
+                {
+                  "s": 4,
+                  "p": 6
+                },
+                {
+                  "s": 4,
+                  "p": 8
+                },
+                {
+                  "s": 5,
+                  "p": 7
+                }
+              ]
+            },
+            {
+              "occurrences": 1,
+              "events": [
+                {
+                  "s": 0,
+                  "p": 5
+                },
+                {
+                  "s": 0,
+                  "p": 8
+                },
+                {
+                  "s": 0,
+                  "p": 11
+                },
+                {
+                  "s": 1,
+                  "p": 5
+                },
+                {
+                  "s": 2,
+                  "p": 0
+                },
+                {
+                  "s": 2,
+                  "p": 5
+                },
+                {
+                  "s": 3,
+                  "p": 2
+                },
+                {
+                  "s": 3,
+                  "p": 9
+                },
+                {
+                  "s": 4,
+                  "p": 3
+                },
+                {
+                  "s": 4,
+                  "p": 7
+                },
+                {
+                  "s": 5,
+                  "p": 3
+                },
+                {
+                  "s": 5,
+                  "p": 10
+                },
+                {
+                  "s": 6,
+                  "p": 5
+                },
+                {
+                  "s": 6,
+                  "p": 7
+                },
+                {
+                  "s": 7,
+                  "p": 0
+                },
+                {
+                  "s": 7,
+                  "p": 3
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "index": 3,
+          "name": "Percussion",
+          "role": "percussion",
+          "channels": [
+            9
+          ],
+          "programs": [],
+          "saw_eot": true,
+          "truncated": false,
+          "note_count": 1283,
+          "density_nps": 7.7268,
+          "notes_per_bar": 12.878,
+          "is_percussion": true,
+          "primary_pitch": {
+            "midi": 36,
+            "note": "C2",
+            "pitch_class": "C",
+            "count": 452
+          },
+          "pitch_class_histogram": {
+            "C": 452,
+            "C#": 0,
+            "D": 395,
+            "D#": 0,
+            "E": 0,
+            "F": 0,
+            "F#": 436,
+            "G": 0,
+            "G#": 0,
+            "A": 0,
+            "A#": 0,
+            "B": 0
+          },
+          "deg": {
+            "0": {
+              "semitone": 0,
+              "degree": "1",
+              "count": 0,
+              "ratio": 0.0
+            },
+            "1": {
+              "semitone": 1,
+              "degree": "b2",
+              "count": 0,
+              "ratio": 0.0
+            },
+            "2": {
+              "semitone": 2,
+              "degree": "2",
+              "count": 0,
+              "ratio": 0.0
+            },
+            "3": {
+              "semitone": 3,
+              "degree": "b3",
+              "count": 0,
+              "ratio": 0.0
+            },
+            "4": {
+              "semitone": 4,
+              "degree": "3",
+              "count": 0,
+              "ratio": 0.0
+            },
+            "5": {
+              "semitone": 5,
+              "degree": "4",
+              "count": 0,
+              "ratio": 0.0
+            },
+            "6": {
+              "semitone": 6,
+              "degree": "b5",
+              "count": 0,
+              "ratio": 0.0
+            },
+            "7": {
+              "semitone": 7,
+              "degree": "5",
+              "count": 0,
+              "ratio": 0.0
+            },
+            "8": {
+              "semitone": 8,
+              "degree": "b6",
+              "count": 0,
+              "ratio": 0.0
+            },
+            "9": {
+              "semitone": 9,
+              "degree": "6",
+              "count": 0,
+              "ratio": 0.0
+            },
+            "10": {
+              "semitone": 10,
+              "degree": "b7",
+              "count": 0,
+              "ratio": 0.0
+            },
+            "11": {
+              "semitone": 11,
+              "degree": "7",
+              "count": 0,
+              "ratio": 0.0
+            }
+          },
+          "top_degrees": [],
+          "detected_scale": {
+            "name": "percussion",
+            "fit_ratio": 1.0,
+            "active_degrees": [],
+            "active_degree_labels": []
+          },
+          "reg": {
+            "min_midi": 36,
+            "max_midi": 42,
+            "median_midi": 38,
+            "min_note": "C2",
+            "max_note": "F#2",
+            "median_note": "D2",
+            "span_semitones": 6,
+            "octaves": [
+              2
+            ],
+            "label": "C2-F#2 (med D2)"
+          },
+          "vmin": 76,
+          "vmed": 97.0,
+          "vmax": 122,
+          "velocity": {
+            "min": 76,
+            "median": 97.0,
+            "max": 122,
+            "mean": 98.33
+          },
+          "meddur": 0.0799,
+          "duration_stats": {
+            "min_sec": 0.0799,
+            "median_sec": 0.0799,
+            "max_sec": 0.0807,
+            "median_beats": 0.1917,
+            "median_steps_16th": 0.7668
+          },
+          "grid": {
+            "steps_per_bar": 16,
+            "counts": [
+              101,
+              65,
+              76,
+              65,
+              126,
+              81,
+              73,
+              86,
+              107,
+              67,
+              66,
+              62,
+              100,
+              64,
+              72,
+              72
+            ],
+            "density": [
+              1.0138,
+              0.6524,
+              0.7628,
+              0.6524,
+              1.2647,
+              0.813,
+              0.7327,
+              0.8632,
+              1.074,
+              0.6725,
+              0.6625,
+              0.6223,
+              1.0037,
+              0.6424,
+              0.7227,
+              0.7227
+            ],
+            "share": [
+              0.0787,
+              0.0507,
+              0.0592,
+              0.0507,
+              0.0982,
+              0.0631,
+              0.0569,
+              0.067,
+              0.0834,
+              0.0522,
+              0.0514,
+              0.0483,
+              0.0779,
+              0.0499,
+              0.0561,
+              0.0561
+            ],
+            "ascii": "▇▅▅▅|█▅▅▆|▇▅▅▄|▇▅▅▅",
+            "active_steps": [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11,
+              12,
+              13,
+              14,
+              15
+            ],
+            "active_bars": 99,
+            "unique_bar_ratio": 0.9596,
+            "repeat_bar_ratio": 0.0404
+          },
+          "halves": {
+            "split_time_sec": 83.0231,
+            "split_bar": 49.81,
+            "first_half": {
+              "note_count": 586,
+              "density_nps": 7.0583,
+              "notes_per_bar": 11.7638,
+              "mean_velocity": 95.32,
+              "median_velocity": 93.0,
+              "energy_score": 5.2974,
+              "grid_counts": [
+                58,
+                42,
+                13,
+                23,
+                82,
+                46,
+                11,
+                37,
+                64,
+                39,
+                11,
+                22,
+                56,
+                38,
+                9,
+                35
+              ],
+              "grid_density": [
+                1.1643,
+                0.8431,
+                0.261,
+                0.4617,
+                1.6461,
+                0.9234,
+                0.2208,
+                0.7428,
+                1.2848,
+                0.7829,
+                0.2208,
+                0.4416,
+                1.1242,
+                0.7628,
+                0.1807,
+                0.7026
+              ],
+              "grid_ascii": "▆▅▂▃|█▅▂▄|▆▄▂▃|▆▄▂▄",
+              "top_degrees": []
+            },
+            "second_half": {
+              "note_count": 697,
+              "density_nps": 8.3953,
+              "notes_per_bar": 13.9921,
+              "mean_velocity": 100.86,
+              "median_velocity": 102,
+              "energy_score": 6.6675,
+              "grid_counts": [
+                43,
+                23,
+                63,
+                42,
+                44,
+                35,
+                62,
+                49,
+                43,
+                28,
+                55,
+                40,
+                44,
+                26,
+                63,
+                37
+              ],
+              "grid_density": [
+                0.8632,
+                0.4617,
+                1.2647,
+                0.8431,
+                0.8833,
+                0.7026,
+                1.2446,
+                0.9837,
+                0.8632,
+                0.5621,
+                1.1041,
+                0.803,
+                0.8833,
+                0.5219,
+                1.2647,
+                0.7428
+              ],
+              "grid_ascii": "▆▄█▆|▆▅█▆|▆▄▇▅|▆▄█▅",
+              "top_degrees": []
+            },
+            "calm": {
+              "note_count": 586,
+              "density_nps": 7.0583,
+              "notes_per_bar": 11.7638,
+              "mean_velocity": 95.32,
+              "median_velocity": 93.0,
+              "energy_score": 5.2974,
+              "grid_counts": [
+                58,
+                42,
+                13,
+                23,
+                82,
+                46,
+                11,
+                37,
+                64,
+                39,
+                11,
+                22,
+                56,
+                38,
+                9,
+                35
+              ],
+              "grid_density": [
+                1.1643,
+                0.8431,
+                0.261,
+                0.4617,
+                1.6461,
+                0.9234,
+                0.2208,
+                0.7428,
+                1.2848,
+                0.7829,
+                0.2208,
+                0.4416,
+                1.1242,
+                0.7628,
+                0.1807,
+                0.7026
+              ],
+              "grid_ascii": "▆▅▂▃|█▅▂▄|▆▄▂▃|▆▄▂▄",
+              "top_degrees": []
+            },
+            "rage": {
+              "note_count": 697,
+              "density_nps": 8.3953,
+              "notes_per_bar": 13.9921,
+              "mean_velocity": 100.86,
+              "median_velocity": 102,
+              "energy_score": 6.6675,
+              "grid_counts": [
+                43,
+                23,
+                63,
+                42,
+                44,
+                35,
+                62,
+                49,
+                43,
+                28,
+                55,
+                40,
+                44,
+                26,
+                63,
+                37
+              ],
+              "grid_density": [
+                0.8632,
+                0.4617,
+                1.2647,
+                0.8431,
+                0.8833,
+                0.7026,
+                1.2446,
+                0.9837,
+                0.8632,
+                0.5621,
+                1.1041,
+                0.803,
+                0.8833,
+                0.5219,
+                1.2647,
+                0.7428
+              ],
+              "grid_ascii": "▆▄█▆|▆▅█▆|▆▄▇▅|▆▄█▅",
+              "top_degrees": []
+            },
+            "comparison": {
+              "density_ratio": 1.1894,
+              "energy_ratio": 1.2586,
+              "velocity_delta": 5.54,
+              "note_delta": 111,
+              "arc_type": "build"
+            }
+          },
+          "cc": {
+            "total_events": 0,
+            "top_controllers": []
+          },
+          "clip_bricks": [
+            {
+              "occurrences": 5,
+              "events": [
+                {
+                  "s": 0,
+                  "p": 36
+                },
+                {
+                  "s": 0,
+                  "p": 38
+                },
+                {
+                  "s": 0,
+                  "p": 42
+                },
+                {
+                  "s": 4,
+                  "p": 36
+                },
+                {
+                  "s": 4,
+                  "p": 38
+                },
+                {
+                  "s": 4,
+                  "p": 42
+                },
+                {
+                  "s": 8,
+                  "p": 36
+                },
+                {
+                  "s": 8,
+                  "p": 38
+                },
+                {
+                  "s": 8,
+                  "p": 42
+                },
+                {
+                  "s": 12,
+                  "p": 36
+                },
+                {
+                  "s": 12,
+                  "p": 38
+                },
+                {
+                  "s": 12,
+                  "p": 42
+                }
+              ]
+            },
+            {
+              "occurrences": 1,
+              "events": [
+                {
+                  "s": 4,
+                  "p": 36
+                },
+                {
+                  "s": 4,
+                  "p": 38
+                },
+                {
+                  "s": 4,
+                  "p": 42
+                },
+                {
+                  "s": 5,
+                  "p": 36
+                },
+                {
+                  "s": 7,
+                  "p": 36
+                }
+              ]
+            },
+            {
+              "occurrences": 1,
+              "events": [
+                {
+                  "s": 4,
+                  "p": 38
+                },
+                {
+                  "s": 12,
+                  "p": 38
+                }
+              ]
+            },
+            {
+              "occurrences": 1,
+              "events": [
+                {
+                  "s": 2,
+                  "p": 36
+                },
+                {
+                  "s": 2,
+                  "p": 38
+                },
+                {
+                  "s": 4,
+                  "p": 38
+                },
+                {
+                  "s": 4,
+                  "p": 42
+                },
+                {
+                  "s": 6,
+                  "p": 36
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "arranger_hints": {
+        "root_note": "D",
+        "root_pc": 2,
+        "root_source": "override",
+        "bpm": 144.0,
+        "time_signature": "4/4",
+        "scale_semitones": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11
+        ],
+        "bass_active_steps": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15
+        ],
+        "percussion_active_steps": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15
+        ],
+        "harmony_active_steps": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15
+        ]
+      }
+    }
+  ]
+}
