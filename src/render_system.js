@@ -44,7 +44,8 @@ import { getAmmoReadabilityProfile } from './utils/ammo_readability.js';
 import { pxDrawBackground, pxDrawCombatWalls, pxDrawDefeatLine } from './pixel/world_render.js';
 import { drawPixelText } from './pixel/pixel_font.js';
 import { ammoRamp, pxDrawLauncher } from './pixel/launcher_render.js';
-import { pxDrawBall } from './pixel/board_render.js';
+import { pxDrawBall, drawBallChargeAura } from './pixel/board_render.js';
+import { drawMetallicMarble, resolveMarbleTier, MARBLE_TIER_SPEC } from './render/marble_craft_renderer.js';
 
 export const render_system = {
 /**
@@ -1652,11 +1653,19 @@ export const render_system = {
     },
 
     /**
-     * [Ver 14.0] 计算研磨阶段底部「黄铜锻铁接球漏斗 + 3 槽装填导轨（Slot #1/#2/#3）」几何布局
+     * [Ver 14.1 Item 4] 计算研磨阶段底部「黄铜锻铁接球漏斗 + 动态 N 槽装填导轨（支持 3..8+ 颗弹珠）」几何布局
+     * - 3–5 颗：单排宽敞古铜凹槽（等距分布 + 自适应 socketR）；
+     * - 6 颗及以上：双排错位古铜弹匣导轨（顶部漏斗导向，上/下排顺畅分流）。
      */
     render_getGatheringCatcherLayout() {
         const W = Math.max(260, Number(this.width) || 375);
         const H = Math.max(400, Number(this.height) || 667);
+        const totalSlots = Math.max(
+            3,
+            Array.isArray(this.marbleQueue) ? this.marbleQueue.length : 0,
+            Array.isArray(this.gatheringSessions) ? this.gatheringSessions.length : 0,
+            Array.isArray(this._gatheringCatcherSlots) ? this._gatheringCatcherSlots.length : 0
+        );
         const boardBottomY = Number.isFinite(this.boardBottomY) && this.boardBottomY > 0
             ? this.boardBottomY
             : Math.round(H * 0.58);
@@ -1668,42 +1677,140 @@ export const render_system = {
                 if (zb > maxRewardBottom) maxRewardBottom = zb;
             }
         }
-        const railY = Math.round(Math.min(H - 114, Math.max(maxRewardBottom + 34, H * 0.745)));
-        const funnelTopY = railY - 26;
-        const catchTriggerY = railY - 12;
-        const railLeft = Math.max(18, Math.round(W * 0.075));
+
+        const isDualRow = totalSlots >= 6;
+        const railLeft = Math.max(14, Math.round(W * (totalSlots <= 3 ? 0.075 : 0.048)));
         const railRight = W - railLeft;
-        const railW = Math.max(180, railRight - railLeft);
-        const ratios = [0.175, 0.50, 0.825];
-        const slots = ratios.map((ratio, index) => ({
-            index,
-            x: Math.round(railLeft + railW * ratio),
-            y: railY,
-        }));
+        const railW = Math.max(200, railRight - railLeft);
+        const slots = [];
+
+        if (!isDualRow) {
+            const socketR = totalSlots <= 3 ? 16 : (totalSlots === 4 ? 14.5 : 13);
+            const railY = Math.round(Math.min(H - 114, Math.max(maxRewardBottom + 30, H * 0.745)));
+            const funnelTopY = railY - 26;
+            const catchTriggerY = railY - 12;
+            const padRatio = totalSlots === 3 ? 0.175 : (totalSlots === 4 ? 0.12 : 0.095);
+            for (let i = 0; i < totalSlots; i++) {
+                const ratio = totalSlots === 1
+                    ? 0.5
+                    : padRatio + (i / (totalSlots - 1)) * (1 - 2 * padRatio);
+                slots.push({
+                    index: i,
+                    row: 0,
+                    col: i,
+                    x: Math.round(railLeft + railW * ratio),
+                    y: railY,
+                    railY,
+                });
+            }
+            return {
+                W,
+                H,
+                totalSlots,
+                rows: 1,
+                railLeft,
+                railRight,
+                railW,
+                railY,
+                railTopY: railY,
+                railBottomY: railY,
+                rowYs: [railY],
+                funnelTopY,
+                catchTriggerY,
+                socketR,
+                slots,
+            };
+        }
+
+        // 双排错位古铜弹匣导轨（6 / 7 / 8+ 颗弹珠）
+        const topCount = Math.ceil(totalSlots / 2);
+        const botCount = totalSlots - topCount;
+        const socketR = totalSlots <= 6 ? 12.5 : (totalSlots <= 8 ? 11.5 : 10);
+        const rowGap = Math.round(socketR * 2 + 28);
+        const railTopY = Math.round(Math.min(H - 102 - rowGap, Math.max(maxRewardBottom + 20, H * 0.68)));
+        const railBottomY = railTopY + rowGap;
+        const funnelTopY = railTopY - 24;
+        const catchTriggerY = railTopY - 10;
+
+        const buildRowX = (count, staggerShift = 0) => {
+            const padRatio = count <= 3 ? 0.175 : (count === 4 ? 0.125 : 0.095);
+            const xs = [];
+            for (let c = 0; c < count; c++) {
+                const baseRatio = count === 1
+                    ? 0.5
+                    : padRatio + (c / (count - 1)) * (1 - 2 * padRatio);
+                const r = Math.max(0.08, Math.min(0.92, baseRatio + staggerShift));
+                xs.push(Math.round(railLeft + railW * r));
+            }
+            return xs;
+        };
+
+        const stagger = topCount === botCount ? 0.028 : 0;
+        const topXs = buildRowX(topCount, -stagger);
+        const botXs = buildRowX(botCount, stagger);
+
+        for (let c = 0; c < topCount; c++) {
+            slots.push({
+                index: slots.length,
+                row: 0,
+                col: c,
+                x: topXs[c],
+                y: railTopY,
+                railY: railTopY,
+            });
+        }
+        for (let c = 0; c < botCount; c++) {
+            slots.push({
+                index: slots.length,
+                row: 1,
+                col: c,
+                x: botXs[c],
+                y: railBottomY,
+                railY: railBottomY,
+            });
+        }
+
         return {
             W,
             H,
+            totalSlots,
+            rows: 2,
             railLeft,
             railRight,
             railW,
-            railY,
+            railY: railTopY,
+            railTopY,
+            railBottomY,
+            rowYs: [railTopY, railBottomY],
             funnelTopY,
             catchTriggerY,
-            socketR: 16,
+            socketR,
             slots,
         };
     },
 
     /**
-     * [Ver 14.0] 绘制研磨钉盘底部厚实黄铜锻铁接球漏斗、3 槽装填导轨、入槽弹珠与弹出属性标签
+     * [Ver 14.1 Item 4] 绘制研磨钉盘底部厚实黄铜锻铁接球漏斗、动态 N 槽装填导轨（单排 3-5 / 双排 6+）、5 档金属入槽弹珠与属性标签
      */
     render_drawGatheringCatcherRail(ctx, options = {}) {
         if (!ctx) return;
         const layout = this.render_getGatheringCatcherLayout();
         const exitProgress = Math.max(0, Math.min(1, Number(options.exitProgress) || 0));
         const nowSec = (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000;
-        const { W, railLeft, railRight, railY, funnelTopY, socketR, slots } = layout;
-        const railShiftY = exitProgress * 22;
+        const {
+            W,
+            totalSlots,
+            rows,
+            railLeft,
+            railRight,
+            railTopY,
+            railBottomY,
+            rowYs,
+            funnelTopY,
+            socketR,
+            slots,
+        } = layout;
+        const railShiftY = exitProgress * 14;
         const funnelAlpha = Math.max(0, 1 - exitProgress * 1.45);
         const dockedSlots = Array.isArray(this._gatheringCatcherSlots) ? this._gatheringCatcherSlots : [];
         const incomingSlotSet = new Set();
@@ -1717,7 +1824,7 @@ export const render_system = {
 
         ctx.save();
 
-        // 1. 两侧厚实古铜锻铁接球斜漏斗颊板（退场时随钉板淡出收折）
+        // 1. 两侧厚实古铜锻铁接球斜漏斗颊板（将任意 X 落点导向顶部主轨，退场时随钉板淡出）
         if (funnelAlpha > 0.02) {
             ctx.save();
             ctx.globalAlpha = funnelAlpha;
@@ -1725,7 +1832,7 @@ export const render_system = {
                 const outerX = isRight ? W + 2 : -2;
                 const innerX = isRight ? railRight - 4 : railLeft + 4;
                 const topY = funnelTopY;
-                const botY = railY - 7;
+                const botY = railTopY - 7;
                 const thick = 11;
 
                 // 阴影
@@ -1781,36 +1888,40 @@ export const render_system = {
             ctx.restore();
         }
 
-        // 2. 底部 3 槽黄铜装填主导轨（退场时稳健下移衔接试车台）
+        // 2. 底部动态 N 槽黄铜装填导轨主体（退场时稳健微移衔接试车台）
         ctx.save();
         ctx.translate(0, railShiftY);
 
         const trackX = railLeft - 10;
         const trackW = (railRight - railLeft) + 20;
-        const trackTop = railY - 12;
-        const trackH = 24;
 
-        // 导轨底阴影
-        ctx.fillStyle = 'rgba(3, 6, 15, 0.62)';
-        ctx.beginPath();
-        ctx.roundRect(trackX + 2, trackTop + 4, trackW, trackH, 9);
-        ctx.fill();
+        // 若为双排古铜弹匣（6+ 颗），先绘制双排间锻铁背板与竖向黄铜落球滑槽桥
+        if (rows >= 2) {
+            const bridgeTop = railTopY + 6;
+            const bridgeH = Math.max(12, railBottomY - railTopY - 12);
+            ctx.fillStyle = 'rgba(7, 10, 18, 0.84)';
+            ctx.strokeStyle = '#5e421b';
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.roundRect(trackX + 6, bridgeTop, trackW - 12, bridgeH, 5);
+            ctx.fill();
+            ctx.stroke();
 
-        // 锻铁深槽底座
-        const baseGrad = ctx.createLinearGradient(0, trackTop, 0, trackTop + trackH);
-        baseGrad.addColorStop(0, '#362d38');
-        baseGrad.addColorStop(0.28, '#141926');
-        baseGrad.addColorStop(0.72, '#0a0e18');
-        baseGrad.addColorStop(1, '#261c16');
-        ctx.fillStyle = baseGrad;
-        ctx.strokeStyle = '#07060c';
-        ctx.lineWidth = 2.2;
-        ctx.beginPath();
-        ctx.roundRect(trackX, trackTop, trackW, trackH, 8);
-        ctx.fill();
-        ctx.stroke();
+            for (const slot of slots) {
+                if (slot.row !== 1) continue;
+                ctx.fillStyle = '#070a13';
+                ctx.fillRect(slot.x - 6, railTopY + 8, 12, Math.max(6, railBottomY - railTopY - 16));
+                ctx.strokeStyle = 'rgba(210, 156, 42, 0.55)';
+                ctx.lineWidth = 1.2;
+                ctx.beginPath();
+                ctx.moveTo(slot.x - 6, railTopY + 8);
+                ctx.lineTo(slot.x - 6, railBottomY - 8);
+                ctx.moveTo(slot.x + 6, railTopY + 8);
+                ctx.lineTo(slot.x + 6, railBottomY - 8);
+                ctx.stroke();
+            }
+        }
 
-        // 上下两条立体古铜导轨梁
         const drawBrassRailBar = (yBar, hBar) => {
             const bg = ctx.createLinearGradient(0, yBar, 0, yBar + hBar);
             bg.addColorStop(0, '#fde9a6');
@@ -1822,32 +1933,60 @@ export const render_system = {
             ctx.fillStyle = 'rgba(255, 251, 235, 0.55)';
             ctx.fillRect(trackX + 5, yBar, trackW - 10, 1.1);
         };
-        drawBrassRailBar(trackTop + 1.5, 4.2);
-        drawBrassRailBar(trackTop + trackH - 5.7, 4.2);
 
-        // 轨道两端锻铁端帽铆钉
-        for (const endX of [trackX + 7, trackX + trackW - 7]) {
-            ctx.fillStyle = '#090c14';
+        const trackH = rows >= 2 ? 20 : 24;
+        for (const rY of rowYs) {
+            const trackTop = rY - trackH * 0.5;
+            // 导轨底阴影
+            ctx.fillStyle = 'rgba(3, 6, 15, 0.62)';
             ctx.beginPath();
-            ctx.arc(endX, railY, 4.2, 0, Math.PI * 2);
+            ctx.roundRect(trackX + 2, trackTop + 4, trackW, trackH, 8);
             ctx.fill();
-            ctx.fillStyle = '#d29c2a';
+
+            // 锻铁深槽底座
+            const baseGrad = ctx.createLinearGradient(0, trackTop, 0, trackTop + trackH);
+            baseGrad.addColorStop(0, '#362d38');
+            baseGrad.addColorStop(0.28, '#141926');
+            baseGrad.addColorStop(0.72, '#0a0e18');
+            baseGrad.addColorStop(1, '#261c16');
+            ctx.fillStyle = baseGrad;
+            ctx.strokeStyle = '#07060c';
+            ctx.lineWidth = 2.0;
             ctx.beginPath();
-            ctx.arc(endX, railY, 2.8, 0, Math.PI * 2);
+            ctx.roundRect(trackX, trackTop, trackW, trackH, 8);
             ctx.fill();
-            ctx.fillStyle = '#fffbeb';
-            ctx.beginPath();
-            ctx.arc(endX - 0.8, railY - 0.8, 0.9, 0, Math.PI * 2);
-            ctx.fill();
+            ctx.stroke();
+
+            // 上下两条立体古铜导轨梁
+            drawBrassRailBar(trackTop + 1.5, rows >= 2 ? 3.5 : 4.2);
+            drawBrassRailBar(trackTop + trackH - (rows >= 2 ? 5.0 : 5.7), rows >= 2 ? 3.5 : 4.2);
+
+            // 轨道两端锻铁端帽铆钉
+            for (const endX of [trackX + 7, trackX + trackW - 7]) {
+                ctx.fillStyle = '#090c14';
+                ctx.beginPath();
+                ctx.arc(endX, rY, 3.8, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = '#d29c2a';
+                ctx.beginPath();
+                ctx.arc(endX, rY, 2.5, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = '#fffbeb';
+                ctx.beginPath();
+                ctx.arc(endX - 0.7, rY - 0.7, 0.85, 0, Math.PI * 2);
+                ctx.fill();
+            }
         }
 
-        // 3. 三个黄铜装填卡槽（Slot #1 / #2 / #3）+ 入槽弹珠 + 弹出具体属性标签
+        // 3. 动态 N 个黄铜装填卡槽（Slot #1 .. #N）+ 5 档金属入槽弹珠 + 弹出紧凑属性标签
         for (let i = 0; i < slots.length; i++) {
             const slot = slots[i];
             const docked = dockedSlots[i] || null;
             const isIncoming = incomingSlotSet.has(i);
             const reveal = docked ? Math.max(0, Math.min(1, Number(docked.revealProgress) || 0)) : 0;
             const lockFlash = docked ? Math.max(0, Number(docked.lockFlash) || 0) : 0;
+            const dockedTier = docked ? resolveMarbleTier(docked.marbleDef || docked.recipe || docked.ball) : 'common';
+            const tierSpec = MARBLE_TIER_SPEC[dockedTier] || MARBLE_TIER_SPEC.common;
 
             // 退场衔接阶段：从 1 号槽向上升起金光能量导流预兆，顺畅引出试车台炮台
             if (exitProgress > 0.05 && i === 0 && docked) {
@@ -1869,24 +2008,25 @@ export const render_system = {
                 ctx.save();
                 ctx.globalCompositeOperation = 'lighter';
                 ctx.strokeStyle = `rgba(251, 191, 36, ${(0.35 + pulse * 0.45).toFixed(2)})`;
-                ctx.lineWidth = 2.2;
+                ctx.lineWidth = 2.0;
                 ctx.beginPath();
-                ctx.arc(slot.x, slot.y, socketR + 5 + pulse * 3, 0, Math.PI * 2);
+                ctx.arc(slot.x, slot.y, socketR + 4.5 + pulse * 2.5, 0, Math.PI * 2);
                 ctx.stroke();
                 ctx.restore();
             }
 
-            // 厚实黄铜锻铁卡槽外环
+            // 厚实黄铜锻铁卡槽外环（入槽后随弹珠 5 档金属品阶提亮外缘）
             ctx.fillStyle = '#07060c';
             ctx.beginPath();
-            ctx.arc(slot.x, slot.y, socketR + 4.5, 0, Math.PI * 2);
+            ctx.arc(slot.x, slot.y, socketR + 4.0, 0, Math.PI * 2);
             ctx.fill();
 
             const ringGrad = ctx.createLinearGradient(slot.x - socketR, slot.y - socketR, slot.x + socketR, slot.y + socketR);
             if (docked) {
-                ringGrad.addColorStop(0, '#fff4c2');
-                ringGrad.addColorStop(0.45, '#efc75a');
-                ringGrad.addColorStop(1, '#8c5a16');
+                const stops = tierSpec.ringStops;
+                ringGrad.addColorStop(0, stops[0] || '#fff4c2');
+                ringGrad.addColorStop(0.45, stops[1] || '#efc75a');
+                ringGrad.addColorStop(1, stops[stops.length - 1] || '#8c5a16');
             } else {
                 ringGrad.addColorStop(0, '#b58435');
                 ringGrad.addColorStop(0.5, '#5e421b');
@@ -1894,7 +2034,7 @@ export const render_system = {
             }
             ctx.fillStyle = ringGrad;
             ctx.beginPath();
-            ctx.arc(slot.x, slot.y, socketR + 2.8, 0, Math.PI * 2);
+            ctx.arc(slot.x, slot.y, socketR + 2.4, 0, Math.PI * 2);
             ctx.fill();
 
             // 槽位内凹暗井
@@ -1906,20 +2046,22 @@ export const render_system = {
             ctx.arc(slot.x, slot.y, socketR - 1.2, 0, Math.PI * 2);
             ctx.fill();
 
-            // 槽位编号铭刻徽记（#1 / #2 / #3）
+            // 槽位编号铭刻徽记（#1 .. #N）
             ctx.save();
+            const tagW = totalSlots >= 6 ? 15 : 18;
+            const tagH = totalSlots >= 6 ? 10 : 12;
             ctx.fillStyle = '#090d16';
-            ctx.strokeStyle = docked ? '#efc75a' : '#7a4e14';
+            ctx.strokeStyle = docked ? tierSpec.badgeColor : '#7a4e14';
             ctx.lineWidth = 1.2;
             ctx.beginPath();
-            ctx.roundRect(slot.x - 9, slot.y - socketR - 9, 18, 12, 3);
+            ctx.roundRect(slot.x - tagW * 0.5, slot.y - socketR - tagH + 2, tagW, tagH, 3);
             ctx.fill();
             ctx.stroke();
             ctx.fillStyle = docked ? '#fef3c7' : '#cbd5e1';
-            ctx.font = '900 9px sans-serif';
+            ctx.font = `900 ${totalSlots >= 6 ? 8 : 9}px sans-serif`;
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.fillText(`${i + 1}`, slot.x, slot.y - socketR - 3);
+            ctx.fillText(`${i + 1}`, slot.x, slot.y - socketR - tagH * 0.5 + 2);
             ctx.restore();
 
             // 落槽锁止金光脉冲
@@ -1927,67 +2069,69 @@ export const render_system = {
                 ctx.save();
                 ctx.globalCompositeOperation = 'lighter';
                 ctx.globalAlpha = lockFlash * 0.85;
-                ctx.strokeStyle = '#fde047';
-                ctx.lineWidth = 2.6 * lockFlash;
+                ctx.strokeStyle = tierSpec.badgeColor || '#fde047';
+                ctx.lineWidth = 2.4 * lockFlash;
                 ctx.beginPath();
-                ctx.arc(slot.x, slot.y, socketR + 3 + (1 - lockFlash) * 18, 0, Math.PI * 2);
+                ctx.arc(slot.x, slot.y, socketR + 3 + (1 - lockFlash) * 16, 0, Math.PI * 2);
                 ctx.stroke();
                 ctx.restore();
             }
 
-            // 已精准滚入卡槽的弹珠本体
+            // 已精准滚入卡槽的 5 档金属立体弹珠本体
             if (docked?.ball) {
                 const dockedBall = docked.ball;
-                const savedX = dockedBall.pos.x;
-                const savedY = dockedBall.pos.y;
-                const savedR = dockedBall.radius;
-                const savedActive = dockedBall.active;
-                dockedBall.pos.x = slot.x;
-                dockedBall.pos.y = slot.y;
-                dockedBall.radius = Math.max(savedR || 6, 9.5);
-                dockedBall.active = true;
-                try {
-                    if (this.pixelArtMode) {
-                        pxDrawBall(ctx, dockedBall);
-                    } else {
-                        dockedBall.draw(ctx);
-                    }
-                } finally {
-                    dockedBall.pos.x = savedX;
-                    dockedBall.pos.y = savedY;
-                    dockedBall.radius = savedR;
-                    dockedBall.active = savedActive;
+                const drawR = Math.max(6.5, socketR * 0.68);
+                if (docked.session && (Number(docked.session.multicast) || 0) > 0) {
+                    drawBallChargeAura(ctx, dockedBall, slot.x, slot.y, drawR, nowSec);
                 }
+                drawMetallicMarble(ctx, {
+                    x: slot.x,
+                    y: slot.y,
+                    radius: drawR,
+                    marble: dockedBall,
+                    recipe: docked.recipe,
+                    type: docked.marbleDef?.type || dockedBall.def?.type || 'white',
+                    tier: dockedTier,
+                    miracle: !!(docked.marbleDef?.miracle || dockedBall.def?.miracle),
+                    rot: Number.isFinite(dockedBall.rollAngle) ? dockedBall.rollAngle : 0,
+                    ts: nowSec * 1000,
+                    shadow: true,
+                    showRarityRing: true,
+                });
             }
 
-            // 精准落槽后才弹出并高亮展示该颗弹珠的具体属性标签
+            // 精准落槽后弹出紧凑属性标签（自适应 3–8+ 槽宽度，零重叠零裁切）
             if (docked && reveal > 0.02) {
-                const chips = _extractCatcherSlotChips(docked.recipe, docked.marbleDef);
+                const rawChips = _extractCatcherSlotChips(docked.recipe, docked.marbleDef);
+                const maxChips = rows >= 2 ? 2 : (totalSlots >= 5 ? 2 : (totalSlots === 4 ? 3 : 4));
+                const chips = rawChips.slice(0, maxChips);
                 if (chips.length > 0) {
                     const ease = reveal < 1
                         ? 1 + 1.35 * Math.pow(reveal - 1, 3) + 0.65 * Math.pow(reveal - 1, 2)
                         : 1;
-                    const plateTop = slot.y + socketR + 8;
-                    const chipW = 46;
-                    const chipH = 16;
-                    const gapX = 4;
-                    const gapY = 3;
-                    const cols = chips.length === 1 ? 1 : 2;
-                    const rows = Math.ceil(chips.length / cols);
-                    const panelW = cols * chipW + (cols - 1) * gapX + 8;
-                    const panelH = rows * chipH + (rows - 1) * gapY + 8;
+                    const compactMode = totalSlots >= 4;
+                    const plateTop = slot.y + socketR + (rows >= 2 ? 3 : 7);
+                    const chipW = rows >= 2 ? 36 : (totalSlots === 5 ? 36 : (totalSlots === 4 ? 40 : 46));
+                    const chipH = compactMode ? 14 : 16;
+                    const gapX = compactMode ? 2.5 : 4;
+                    const gapY = compactMode ? 2 : 3;
+                    const cols = (rows >= 2 || totalSlots >= 5) ? Math.min(2, chips.length) : (chips.length === 1 ? 1 : 2);
+                    const chipRows = Math.ceil(chips.length / cols);
+                    const panelW = cols * chipW + (cols - 1) * gapX + (compactMode ? 6 : 8);
+                    const panelH = chipRows * chipH + (chipRows - 1) * gapY + (compactMode ? 5 : 8);
+                    const clampedPanelX = Math.max(panelW * 0.5 + 4, Math.min(W - panelW * 0.5 - 4, slot.x));
 
                     ctx.save();
-                    ctx.translate(slot.x, plateTop + panelH * 0.5);
+                    ctx.translate(clampedPanelX, plateTop + panelH * 0.5);
                     ctx.scale(Math.max(0.2, ease), Math.max(0.2, ease));
                     ctx.globalAlpha = Math.min(1, reveal * 1.4);
 
                     // 黑曜石古铜属性背板
                     ctx.fillStyle = 'rgba(8, 12, 22, 0.94)';
-                    ctx.strokeStyle = lockFlash > 0.1 ? '#fde047' : '#b4832b';
-                    ctx.lineWidth = lockFlash > 0.1 ? 1.8 : 1.25;
+                    ctx.strokeStyle = lockFlash > 0.1 ? '#fde047' : (tierSpec.badgeColor || '#b4832b');
+                    ctx.lineWidth = lockFlash > 0.1 ? 1.6 : 1.15;
                     ctx.beginPath();
-                    ctx.roundRect(-panelW * 0.5, -panelH * 0.5, panelW, panelH, 6);
+                    ctx.roundRect(-panelW * 0.5, -panelH * 0.5, panelW, panelH, 5);
                     ctx.fill();
                     ctx.stroke();
 
@@ -1998,28 +2142,28 @@ export const render_system = {
                         const rowItems = Math.min(cols, chips.length - row * cols);
                         const rowW = rowItems * chipW + (rowItems - 1) * gapX;
                         const cx = -rowW * 0.5 + col * (chipW + gapX);
-                        const cy = -panelH * 0.5 + 4 + row * (chipH + gapY);
+                        const cy = -panelH * 0.5 + (compactMode ? 2.5 : 4) + row * (chipH + gapY);
 
                         ctx.fillStyle = 'rgba(15, 23, 42, 0.96)';
                         ctx.strokeStyle = chip.color;
-                        ctx.lineWidth = 1.1;
+                        ctx.lineWidth = 1.0;
                         ctx.beginPath();
-                        ctx.roundRect(cx, cy, chipW, chipH, 4);
+                        ctx.roundRect(cx, cy, chipW, chipH, 3.5);
                         ctx.fill();
                         ctx.stroke();
 
                         // 左侧属性色点
                         ctx.fillStyle = chip.color;
                         ctx.beginPath();
-                        ctx.arc(cx + 6.5, cy + chipH * 0.5, 2.6, 0, Math.PI * 2);
+                        ctx.arc(cx + (compactMode ? 5 : 6.5), cy + chipH * 0.5, compactMode ? 2.1 : 2.6, 0, Math.PI * 2);
                         ctx.fill();
 
                         // 清晰高对比属性名+数值
                         ctx.fillStyle = '#f8fafc';
-                        ctx.font = '800 9.5px "Microsoft YaHei", sans-serif';
+                        ctx.font = `800 ${compactMode ? 8.5 : 9.5}px "Microsoft YaHei", sans-serif`;
                         ctx.textAlign = 'left';
                         ctx.textBaseline = 'middle';
-                        ctx.fillText(chip.label, cx + 11.5, cy + chipH * 0.5 + 0.5);
+                        ctx.fillText(chip.label, cx + (compactMode ? 9 : 11.5), cy + chipH * 0.5 + 0.5);
                     }
                     ctx.restore();
                 }
@@ -2063,7 +2207,8 @@ function _extractCatcherSlotChips(recipe, marbleDef) {
         }
     }
     if (r.isLaser || Number(r.laser) > 0) {
-        out.push({ label: '激光', color: attrCfg.laser?.color || '#38bdf8' });
+        const laserLv = Math.max(1, Math.floor(Number(r.laser) || 1));
+        out.push({ label: laserLv > 1 ? `光${laserLv}` : '激光', color: attrCfg.laser?.color || '#38bdf8' });
     }
     if (r.explosive) {
         out.push({ label: '爆破', color: attrCfg.explosive?.color || '#fca5a5' });

@@ -55,6 +55,11 @@ import {
 import { applyPinboardStageBonuses } from './pinboard_stage_bonuses.js';
 import { getLaserBeamWidth, traceEnemyContact } from './combat/collision_shapes.js';
 import { DISCLOSURE_KEYS, triggerFeatureTip } from './ui/progressive_disclosure.js';
+import {
+    getMarbleInnateCollected,
+    resolveMarbleTier,
+    resolveMarbleInnateStacks,
+} from './render/marble_craft_renderer.js';
 
 function getCombatAimEnemyHit(game, start, dir, maxDist, radius, pierced, includeStart) {
     let closest = null;
@@ -744,6 +749,9 @@ export const game_phase = {
         if (newPhase === 'gameover' && !this.gameOver) return false;
         if (oldPhase !== newPhase) {
             this._phaseLifecycleEpoch = (Number.isInteger(this._phaseLifecycleEpoch) ? this._phaseLifecycleEpoch : 0) + 1;
+            if (oldPhase === 'combat' && typeof this.flushPendingShardDrops === 'function') {
+                this.flushPendingShardDrops();
+            }
             if (typeof this.input_cancelActiveInteraction === 'function') {
                 this.input_cancelActiveInteraction(null, { reason: `phase:${oldPhase}->${newPhase}` });
             }
@@ -856,7 +864,8 @@ export const game_phase = {
             this.workshop_ensureActiveForGathering('legacy_save');
         }
 
-        this._gatheringCatcherSlots = [null, null, null];
+        const initialSlotCount = Math.max(3, Array.isArray(this.marbleQueue) ? this.marbleQueue.length : 0);
+        this._gatheringCatcherSlots = new Array(initialSlotCount).fill(null);
         this._gatheringExitTransition = null;
         this._showcaseFromPegboardExit = false;
 
@@ -1907,12 +1916,28 @@ phase_gathering_getRandomPegType() {
     },
 
     phase_gathering_createSession(marbleDef, marbleIndex) {
-        const inheritedCollected = Array.isArray(marbleDef.collected)
+        let inheritedCollected = Array.isArray(marbleDef?.collected)
             ? marbleDef.collected.map(item => (typeof item === 'string' ? item : { ...item }))
             : [];
-        const runeSlotCollected = typeof marbleDef.getRuneSlotCollected === 'function'
+        // [Ver 14.1 Item 2] 兜底补齐未走 MarbleDefinition 构造器的纯对象弹珠自带 1–5 层属性（纯净白胚 white 不加元素）
+        if (
+            marbleDef
+            && !marbleDef.innateApplied
+            && inheritedCollected.length === 0
+            && marbleDef.type
+            && marbleDef.type !== 'white'
+            && marbleDef.type !== 'normal'
+        ) {
+            const innateStacks = resolveMarbleInnateStacks(marbleDef);
+            inheritedCollected = getMarbleInnateCollected(marbleDef.type, innateStacks);
+            marbleDef.rarity = marbleDef.rarity || resolveMarbleTier(marbleDef);
+            marbleDef.innateStacks = innateStacks;
+            marbleDef.collected = inheritedCollected.map(item => (typeof item === 'string' ? item : { ...item }));
+            marbleDef.innateApplied = true;
+        }
+        const runeSlotCollected = typeof marbleDef?.getRuneSlotCollected === 'function'
             ? marbleDef.getRuneSlotCollected()
-            : (Array.isArray(marbleDef.runeSlots)
+            : (Array.isArray(marbleDef?.runeSlots)
                 ? marbleDef.runeSlots
                     .filter(slot => slot && slot.element)
                     .map(slot => ({
@@ -1929,7 +1954,7 @@ phase_gathering_getRandomPegType() {
             random: this._workshopRegrindRandom || Math.random,
             physics: this.workshopState?.physics || null,
             collected: [...inheritedCollected, ...runeSlotCollected],
-            multicast: Math.max(0, Math.floor(marbleDef.multicast || 0)),
+            multicast: Math.max(0, Math.floor(marbleDef?.multicast || 0)),
             activeBalls: 1,
             currentHits: 0,
             nextTriggerThreshold: this.persistentThreshold,
@@ -1937,9 +1962,7 @@ phase_gathering_getRandomPegType() {
             multicastAdded: [],
             isFinished: false,
         };
-        if (marbleDef.type === 'laser') {
-            session.collected.push('laser');
-        } else if (marbleDef.type === 'colored' && marbleDef.type) {
+        if (marbleDef?.type === 'colored' && marbleDef.type) {
             session.collected.push(marbleDef.type);
         }
         return session;
@@ -1985,24 +2008,29 @@ phase_gathering_getRandomPegType() {
     },
 
     phase_gathering_launchMarbleBatch(pos) {
-        const queue = Array.isArray(this.marbleQueue) ? this.marbleQueue.slice(0, CONFIG.gameplay.selectionReq || 3) : [];
+        const rawQueue = Array.isArray(this.marbleQueue) ? this.marbleQueue : [];
+        const cap = Math.max(CONFIG.gameplay.selectionReq || 3, rawQueue.length);
+        const queue = rawQueue.slice(0, cap);
         if (queue.length === 0) return false;
         this.roundAssimilationCount = 0;
         this.gatheringSessions = [];
         this.currentSession = null;
         this.activeMarbleIndex = 0;
-        this._gatheringCatcherSlots = [null, null, null];
+        this._gatheringCatcherSlots = new Array(Math.max(3, queue.length)).fill(null);
         this._gatheringExitTransition = null;
         this._showcaseFromPegboardExit = false;
         this.combat_updateHitProgress(0, this.persistentThreshold);
         this.combat_updateMulticastDisplay(0);
 
-        const spread = Math.min(30, Math.max(16, this.width / 18));
+        const maxSpreadW = Math.max(48, (this.width || 375) - 56);
+        const spread = queue.length <= 1
+            ? 0
+            : Math.min(30, Math.max(12, Math.min((this.width || 375) / 18, maxSpreadW / Math.max(1, queue.length - 1))));
         const centerOffset = (queue.length - 1) / 2;
         queue.forEach((marbleDef, marbleIndex) => {
             const session = this.phase_gathering_createSession(marbleDef, marbleIndex);
             const offsetX = (marbleIndex - centerOffset) * spread;
-            const spawnX = Math.max(20, Math.min(this.width - 20, pos.x + offsetX));
+            const spawnX = Math.max(20, Math.min((this.width || 375) - 20, pos.x + offsetX));
             const newBall = new DropBall(spawnX, 30 - marbleIndex * 6, marbleDef, session);
             newBall.vel.x += offsetX * 0.018;
             newBall.layoutParams = getLayoutParams(this.currentLayout || 'default');
@@ -2029,21 +2057,37 @@ phase_gathering_getRandomPegType() {
             return;
         }
 
-        if (this.phase === 'combat') {
+        if (this.phase === 'combat' || this.phase === 'training') {
              const hitEnemy = this.input_checkEnemyHover(pos);
              if (hitEnemy) return; 
-             if (this.ui.isOpen) {
+             if (this.ui?.isOpen) {
                  this._dismissEnemyDrawerInput = true;
                  this.ui.closeDrawer();
                  return;
              }
-             if (canAimCombatShot(this)) {
+             const canAim = this.phase === 'training'
+                 ? (!this.gameOver && !this.isPaused && !this.isEnemyTurn
+                     && !this.isDragging && !this.isChargingShot && !this.pendingFireVelocity
+                     && !this.projectiles?.length && !this.burstQueue?.length && !this.pendingShots?.length
+                     && !this._continuousLaserFiring)
+                 : canAimCombatShot(this);
+             if (canAim) {
                 this.isDragging = true;
                 // [emitter-anchor] 发射锚点固定为炮台旋转圆心，统一由 emitter_geometry 计算。
                 this.dragStart = calcCombatLauncherGeometry(this.width, this.height).muzzle;
                 this.dragCurrent = pos;
-                this.ui.closeDrawer();
-            } else if (!this._roundStartBannerActive && !this._inWallClearLotteryActive) {
+                this.ui?.closeDrawer?.();
+                // 试炼场画布手瞄兜底：若当前弹匣为空，自动用试炼场 bulletConfig 预装填一枚测试弹
+                if (this.phase === 'training' && (!Array.isArray(this.ammoQueue) || this.ammoQueue.length === 0)) {
+                    const cfg = this.trainingGround?.bulletConfig;
+                    if (cfg) {
+                        this.ammoQueue = [{
+                            ...cfg,
+                            isLaser: !!(cfg.isLaser || (Number(cfg.laser) || 0) > 0),
+                        }];
+                    }
+                }
+            } else if (this.phase === 'combat' && !this._roundStartBannerActive && !this._inWallClearLotteryActive) {
                 // [v9] 消除静默拦截：起手被阻断时给出简洁原因（直接调用模块导入的 showToast）
                 const reason = this.isEnemyTurn ? '敌军行动中，请稍候'
                     : (this.projectiles?.length || this.burstQueue?.length || this._continuousLaserFiring) ? '弹药飞行中'
@@ -4331,6 +4375,24 @@ phase_gathering_getRandomPegType() {
         ctx.restore();
     },
 
+    /** 确保底部接球槽数组长度至少覆盖当前动态 N 槽（支持 3..8+ 颗弹珠） */
+    _ensureGatheringCatcherSlots(minCount = 3) {
+        const target = Math.max(
+            3,
+            Math.floor(Number(minCount) || 3),
+            Array.isArray(this.marbleQueue) ? this.marbleQueue.length : 0,
+            Array.isArray(this.gatheringSessions) ? this.gatheringSessions.length : 0
+        );
+        if (!Array.isArray(this._gatheringCatcherSlots)) {
+            this._gatheringCatcherSlots = new Array(target).fill(null);
+        } else if (this._gatheringCatcherSlots.length < target) {
+            while (this._gatheringCatcherSlots.length < target) {
+                this._gatheringCatcherSlots.push(null);
+            }
+        }
+        return this._gatheringCatcherSlots;
+    },
+
     /** 刷新底部接球槽位展示的实时编译属性快照 */
     _refreshCatcherSlotRecipe(slotState) {
         if (!slotState) return;
@@ -4341,45 +4403,54 @@ phase_gathering_getRandomPegType() {
         if (typeof this.calc_compileCollectionToRecipe === 'function') {
             const preview = this.calc_compileCollectionToRecipe(marbleDef, session.collected || [], extraMulticast);
             preview.multicast = extraMulticast;
+            preview._marbleType = marbleDef.type;
+            preview._marbleRarity = marbleDef.rarity || resolveMarbleTier(marbleDef);
+            preview._innateStacks = resolveMarbleInnateStacks(marbleDef);
+            if (marbleDef.miracle) preview._isMiracle = true;
             slotState.recipe = preview;
         }
     },
 
-    /** [Ver 14.0 Item 8] 启动弹珠落入底部黄铜接球漏斗并物理滚入 1/2/3 号槽位的动画状态 */
+    /** [Ver 14.1 Item 4] 启动弹珠落入底部动态 N 槽黄铜接球漏斗并 100% 物理滚入对应槽位的动画状态 */
     _beginBallCatchRoll(ball, catcher) {
         if (!ball || !catcher || ball._catchState) return;
-        if (!Array.isArray(this._gatheringCatcherSlots) || this._gatheringCatcherSlots.length < 3) {
-            this._gatheringCatcherSlots = [null, null, null];
-        }
+        const totalSlots = Math.max(3, Array.isArray(catcher.slots) ? catcher.slots.length : 3);
+        const slotsArr = this._ensureGatheringCatcherSlots(totalSlots);
         const session = ball.session || this.currentSession;
         const rawIdx = session && Number.isInteger(session.marbleIndex) ? session.marbleIndex : 0;
-        let slotIndex = Math.max(0, Math.min(2, rawIdx % 3));
-        // 若目标槽已被其他 session 占用，则顺延寻找空闲槽
-        if (this._gatheringCatcherSlots[slotIndex] && this._gatheringCatcherSlots[slotIndex].session !== session) {
-            const freeIdx = this._gatheringCatcherSlots.findIndex(s => !s);
+        let slotIndex = Math.max(0, Math.min(totalSlots - 1, rawIdx));
+        // 若目标槽已被其他不同 session 占用，则顺延寻找空闲槽；若为同一 session 的分身/彩虹碎片则汇入同槽
+        if (slotsArr[slotIndex] && slotsArr[slotIndex].session !== session) {
+            const freeIdx = slotsArr.findIndex((s, idx) => idx < totalSlots && !s);
             if (freeIdx >= 0) slotIndex = freeIdx;
         }
         const targetSlot = catcher.slots[slotIndex] || catcher.slots[0];
-        const entryX = Math.max(catcher.railLeft + 14, Math.min(catcher.railRight - 14, ball.pos.x));
+        const railTopY = catcher.railTopY ?? catcher.railY;
+        const entryX = Math.max(catcher.railLeft + 10, Math.min(catcher.railRight - 10, ball.pos.x));
+        // 若高速下落弹珠当帧已越过漏斗底甚至屏外，夹取回漏斗入口高度以完整演出物理落轨→滚槽动画
+        const clampedStartY = Math.min(ball.pos.y, railTopY - 4);
+        ball.pos.y = clampedStartY;
+        ball.active = true;
         ball._catchState = {
             phase: 'funnel',
             slotIndex,
+            targetRow: targetSlot.row || 0,
             startX: ball.pos.x,
-            startY: ball.pos.y,
+            startY: clampedStartY,
             entryX,
-            railY: catcher.railY,
+            railY: railTopY,
             slotX: targetSlot.x,
             slotY: targetSlot.y,
             elapsedMs: 0,
-            funnelDurationMs: 110,
-            rollDurationMs: 310,
+            funnelDurationMs: 105,
+            rollDurationMs: (targetSlot.row || 0) > 0 ? 340 : 295,
             prevX: ball.pos.x,
             clinkedRail: false,
         };
         ball.stopSound?.();
     },
 
-    /** 步进底部接球滚动状态机：漏斗落轨 (~110ms) → 沿黄铜导轨物理滚入卡槽 (~310ms) → 精准落槽并弹出属性标签 */
+    /** 步进底部动态 N 槽接球滚动状态机：漏斗落轨 (~105ms) → 沿古铜导轨（含双排弹匣滑道）物理滚入卡槽 → 精准落槽并弹出属性标签 */
     _stepBallCatchRoll(ball, timeScale = 1) {
         const st = ball?._catchState;
         if (!st) return null;
@@ -4413,20 +4484,40 @@ phase_gathering_getRandomPegType() {
         if (!st.clinkedRail) {
             st.clinkedRail = true;
             st.phase = 'rolling';
-            audio.playTone?.(560, 'triangle', 0.04, 0.14);
+            if (typeof audio.playCatchRailRoll === 'function') {
+                audio.playCatchRailRoll();
+            } else {
+                audio.playTone?.(560, 'triangle', 0.04, 0.14);
+            }
         }
 
         const rollElapsed = st.elapsedMs - st.funnelDurationMs;
         if (rollElapsed < st.rollDurationMs) {
             const u = Math.max(0, Math.min(1, rollElapsed / st.rollDurationMs));
-            // 平滑快滚加减速曲线（三次缓入缓出 + 轻微落槽震动）
-            const ease = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
-            ball.pos.x = st.entryX + (st.slotX - st.entryX) * ease;
-            ball.pos.y = st.railY - Math.sin(u * Math.PI) * 1.4;
+            const isSecondRow = (st.slotY - st.railY) > 4;
+            if (isSecondRow) {
+                // 双排错位弹匣：前 58% 沿上层古铜主轨滚至对应竖向滑道口，后 42% 顺弹匣滑槽落入下排卡槽
+                if (u < 0.58) {
+                    const u1 = u / 0.58;
+                    const easeX = u1 < 0.5 ? 4 * u1 * u1 * u1 : 1 - Math.pow(-2 * u1 + 2, 3) / 2;
+                    ball.pos.x = st.entryX + (st.slotX - st.entryX) * easeX;
+                    ball.pos.y = st.railY - Math.sin(u1 * Math.PI) * 1.2;
+                } else {
+                    const u2 = (u - 0.58) / 0.42;
+                    const easeDrop = u2 * u2 * (3 - 2 * u2);
+                    ball.pos.x = st.slotX;
+                    ball.pos.y = st.railY + (st.slotY - st.railY) * easeDrop;
+                }
+            } else {
+                // 单排宽敞古铜导轨：三次缓入缓出平滑滚动入槽
+                const ease = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
+                ball.pos.x = st.entryX + (st.slotX - st.entryX) * ease;
+                ball.pos.y = st.railY - Math.sin(u * Math.PI) * 1.4;
+            }
             const dx = ball.pos.x - prevX;
             ball.vel.x = dx;
             ball.vel.y = 0;
-            ball.rollAngle = (ball.rollAngle || 0) + (dx / Math.max(4, ball.radius || 6)) * 1.15;
+            ball.rollAngle = (ball.rollAngle || 0) + ((dx !== 0 ? dx : 1.2) / Math.max(4, ball.radius || 6)) * 1.15;
             return null;
         }
 
@@ -4442,25 +4533,34 @@ phase_gathering_getRandomPegType() {
         const session = ball.session || this.currentSession;
         const marbleIndex = session && Number.isInteger(session.marbleIndex) ? session.marbleIndex : st.slotIndex;
         const marbleDef = (this.marbleQueue && this.marbleQueue[marbleIndex]) || ball.def;
-        if (!Array.isArray(this._gatheringCatcherSlots) || this._gatheringCatcherSlots.length < 3) {
-            this._gatheringCatcherSlots = [null, null, null];
+        const slotsArr = this._ensureGatheringCatcherSlots(st.slotIndex + 1);
+        const existingSlot = slotsArr[st.slotIndex];
+        if (existingSlot && existingSlot.session === session) {
+            existingSlot.lockFlash = 1.0;
+            existingSlot.revealProgress = Math.max(existingSlot.revealProgress || 0.2, 0.2);
+            this._refreshCatcherSlotRecipe(existingSlot);
+        } else {
+            const slotState = {
+                slotIndex: st.slotIndex,
+                marbleIndex,
+                ball,
+                session,
+                marbleDef,
+                recipe: null,
+                revealProgress: 0.04,
+                lockFlash: 1.0,
+            };
+            this._refreshCatcherSlotRecipe(slotState);
+            slotsArr[st.slotIndex] = slotState;
         }
-        const slotState = {
-            slotIndex: st.slotIndex,
-            marbleIndex,
-            ball,
-            session,
-            marbleDef,
-            recipe: null,
-            revealProgress: 0.04,
-            lockFlash: 1.0,
-        };
-        this._refreshCatcherSlotRecipe(slotState);
-        this._gatheringCatcherSlots[st.slotIndex] = slotState;
 
-        // 清脆黄铜落槽音（随 1/2/3 号槽微升音高）
-        audio.playCollect?.();
-        audio.playTone?.(720 + st.slotIndex * 115, 'triangle', 0.09, 0.2);
+        // 清脆黄铜落槽音（随槽位编号微升音高）
+        if (typeof audio.playCatchSlotLatch === 'function') {
+            audio.playCatchSlotLatch(st.slotIndex);
+        } else {
+            audio.playCollect?.();
+            audio.playTone?.(720 + st.slotIndex * 85, 'triangle', 0.09, 0.2);
+        }
 
         const activeCardIdx = marbleIndex + 1;
         const activeCard = document.querySelector?.(`#gathering-hud-mount .recipe-card:nth-child(${activeCardIdx})`);
@@ -4518,6 +4618,10 @@ phase_gathering_getRandomPegType() {
             recipe.finalHits = session.totalHits;
             recipe.multicast = extraMulticast;
             recipe._marbleIndex = marbleIndex;
+            recipe._marbleType = marbleDef.type;
+            recipe._marbleRarity = marbleDef.rarity || resolveMarbleTier(marbleDef);
+            recipe._innateStacks = resolveMarbleInnateStacks(marbleDef);
+            if (marbleDef.miracle) recipe._isMiracle = true;
             this.ammoQueue.push(recipe);
 
             marbleDef.multicast = extraMulticast;
@@ -4809,7 +4913,12 @@ phase_gathering_getRandomPegType() {
                 this.collectionBeams.splice(i, 1);
             }
         }
-        // 更新和绘制下落的弹珠（含底部接球漏斗与 3 槽黄铜导轨平滑滚入阶段）
+        // 更新和绘制下落的弹珠（[Ver 14.1 Item 4] 动态 N 槽接球装置 + 100% 必触发物理接球滚槽动画）
+        const shouldUseCatcher = !!(
+            catcherLayout
+            && !regrind
+            && !this._workshopRegrindFastForward
+        );
         for (let i = this.dropBalls.length - 1; i >= 0; i--) {
             const ball = this.dropBalls[i];
             if (ball._catchState) {
@@ -4818,109 +4927,26 @@ phase_gathering_getRandomPegType() {
                 if (catchResult === 'docked') {
                     const session = ball.session || this.currentSession;
                     this.dropBalls.splice(i, 1);
-                    if (session) session.activeBalls--;
+                    if (session) session.activeBalls = Math.max(0, (session.activeBalls || 1) - 1);
                     this.phase_gathering_attemptComplete();
                 }
                 continue;
             }
 
-            // **重要参数** result: 'finished' (落出屏幕), {type: 'collected', ...}, {type: 'slot', ...}, {action: 'split', ...}
+            // **重要参数** result: 'finished' (落出屏幕), {type: 'collected', ...}, {type: 'reward_zone', ...}, {type: 'slot', ...}, {action: 'split', ...}
             const result = ball.update(this.pegs, this.specialSlots, regrind?.width ?? this.width,
                 regrind?.height ?? this.height, regrind ? 1 : this.timeScale, tilt);
 
-            // 落出钉盘底边时不再瞬间消失：平滑转入底部黄铜接球漏斗并物理滚入 1/2/3 号槽位
-            if (!result
-                && catcherLayout
-                && !regrind
-                && !this._workshopRegrindFastForward
-                && !ball._workshopCapture
-                && ball.active
-                && ball.pos.y >= catcherLayout.catchTriggerY
-                && ball.vel.y > -0.5) {
-                this._beginBallCatchRoll(ball, catcherLayout);
-            }
-                
-            //  绘制时也可以传入 tilt 做球体高光偏移 (可选)
-            ball.draw(this.ctx, tilt);
-            
-            // --- [新增] 绘制球体牵徕线（仅在研磨阶段绘制）---
-            if (ball.active && Math.abs(tilt.x) > 0.05) {
-                const tiltStrength = Math.abs(tilt.x); // 0 ~ 1
-                const lineAlpha = tiltStrength * 0.6;  // 透明度随倾斜增强
-                const lineWidth = 1 + tiltStrength * 2; // 线宽随倾斜增强
-                const dashLen = 6;
-                const gapLen = 8;
-                
-                this.ctx.save();
-                this.ctx.globalAlpha = lineAlpha;
-                this.ctx.lineWidth = lineWidth;
-                this.ctx.setLineDash([dashLen, gapLen]);
-                this.ctx.lineDashOffset = -(Date.now() / 80) % (dashLen + gapLen); // 动态流动效果
-                
-                let edgeX, gradStart, gradEnd;
-                if (tilt.x < 0) {
-                    // 向左倾斜：牵徕线连到左边缘
-                    edgeX = 0;
-                    gradStart = this.ctx.createLinearGradient(ball.pos.x, ball.pos.y, edgeX, ball.pos.y);
-                } else {
-                    // @section:gathering_update_complete - 收集完成判断与结算触发
-                    // 向右倾斜：牵徕线连到右边缘
-                    edgeX = this.width;
-                    gradStart = this.ctx.createLinearGradient(ball.pos.x, ball.pos.y, edgeX, ball.pos.y);
-                }
-                
-                // 渐变颜色：球体中心为蓝紫色，边缘渐变透明
-                gradStart.addColorStop(0, `rgba(139, 92, 246, ${lineAlpha})`);
-                gradStart.addColorStop(0.5, `rgba(99, 102, 241, ${lineAlpha * 0.6})`);
-                gradStart.addColorStop(1, 'rgba(99, 102, 241, 0)');
-                
-                this.ctx.strokeStyle = gradStart;
-                this.ctx.shadowBlur = _sb(4 + tiltStrength * 6);
-                this.ctx.shadowColor = 'rgba(139, 92, 246, 0.5)';
-                
-                this.ctx.beginPath();
-                this.ctx.moveTo(ball.pos.x, ball.pos.y);
-                this.ctx.lineTo(edgeX, ball.pos.y);
-                this.ctx.stroke();
-                
-                this.ctx.restore();
-            }
-            
-            if (result) {
-                const session = ball.session || this.currentSession;
-                const marbleIndex = session && Number.isInteger(session.marbleIndex)
-                    ? session.marbleIndex
-                    : this.activeMarbleIndex;
-                const marbleDef = (this.marbleQueue && this.marbleQueue[marbleIndex]) || ball.def;
-                // 处理弹珠落出屏幕
-                if (result === 'finished') {
-                    // 1. 生成光柱 (在球掉落的X轴位置，屏幕底部升起)
-                    this.collectionBeams.push(new CollectionBeam(ball.pos.x, this.height));
-                    
-                    // 2. 触发 UI 卡片高亮
-                    // 获取当前正在进行的配方卡片 DOM 元素
-                    // 注意：nth-child 是从 1 开始的，activeMarbleIndex 是从 0 开始
-                    const activeCardIdx = marbleIndex + 1;
-                    const activeCard = document.querySelector(`#gathering-hud-mount .recipe-card:nth-child(${activeCardIdx})`);
-                    
-                    if (activeCard) {
-                        // 先移除可能存在的类（以防万一），强制重绘，再添加
-                        activeCard.classList.remove('locked-anim');
-                        void activeCard.offsetWidth; // 触发 Reflow
-                        activeCard.classList.add('locked-anim');
-                    }
+            const session = ball.session || this.currentSession;
+            const marbleIndex = session && Number.isInteger(session.marbleIndex)
+                ? session.marbleIndex
+                : this.activeMarbleIndex;
+            const marbleDef = (this.marbleQueue && this.marbleQueue[marbleIndex]) || ball.def;
+            let ballRemoved = false;
 
-                    // 3. 播放一个确认音效 (比如 reload 或 magic)
-                    audio.playCollect(); // 或者 audio.playTone(800, 'sine', 0.2)
-                    // 弹珠落出屏幕
-                    this.dropBalls.splice(i, 1);
-                    if (session) session.activeBalls--;
-                    
-                    // --- ：不再直接结算，而是尝试结算 ---
-                    // 处理“能量球先落地，弹珠后死”的情况
-                    this.phase_gathering_attemptComplete();
-
-                } else if (result.type === 'collected') {
+            // 1. 先完整结算当帧收获 / 底部奖励区 / 特殊槽位 / 分裂效果（绝不丢单！）
+            if (result && result !== 'finished') {
+                if (result.type === 'collected') {
                     // 弹珠收集到材料
                     if (session) session.collected.push(result.material);
                     // 这样 UI (renderRecipeCard) 才能读取到变化
@@ -4930,13 +4956,13 @@ phase_gathering_getRandomPegType() {
                     this.phase_spawnBallChargeOrb(ball, ball.pos.x, ball.pos.y, ball.vel, result.material, { session });
                     audio.playCollect();
                     this.ui_renderRecipeHUD();
-                    
+
                 } else if (result.type === 'reward_zone') {
                     this.workshop_captureReward?.(ball, result.material);
                     this.phase_spawnBallChargeOrb(ball, ball.pos.x, ball.pos.y, ball.vel, result.material, { session });
                     audio.playCollect();
                     this.ui_renderRecipeHUD();
-                    
+
                 } else if (result.type === 'slot') {
                     // 弹珠击中特殊槽位
                     if (result.slotType === 'recall') {
@@ -4964,11 +4990,10 @@ phase_gathering_getRandomPegType() {
                         showToast("分裂!");
                     } else if (result.slotType === 'relic') {
                         // 调用遗物选择
-                        this.ui_showRelicSelection(); 
-                        
-                        // 将弹珠移除
+                        this.ui_showRelicSelection();
                         this.dropBalls.splice(i, 1);
-                        if (session) session.activeBalls--;
+                        if (session) session.activeBalls = Math.max(0, (session.activeBalls || 1) - 1);
+                        ballRemoved = true;
                     }
                 } else if (result.action === 'split') {
                     // 处理 DropBall 内部触发的分裂
@@ -4980,22 +5005,18 @@ phase_gathering_getRandomPegType() {
                     // @section:gathering_update_ui - 收集阶段 HUD 实时更新
                     newBall2.canTriggerSplitSlot = false;
                     this.dropBalls.push(newBall1, newBall2);
-                    if (session) session.activeBalls += 1; 
+                    if (session) session.activeBalls += 1;
                     this.dropBalls.splice(i, 1);
+                    ballRemoved = true;
                     showToast("分裂!");
                 } else if (result.action === 'mirror_clone') {
                     // [镜像裂分] 处理镜像轴线钉子触发的弹珠复制
-                    // 复制弹珠：仅复制当前速度，不复制属性
-                    // 分身弹珠的后续收集属性归入原弹珠（共享同一 session 实现）
                     const originalBall = result.originalBall;
-                    // 创建分身弹珠：使用原弹珠的 def（属性定义）和 session（共享收集属性）
                     const cloneBall = new DropBall(result.mirrorX, result.pos.y, originalBall.def, session);
-                    // 仅复制当前速度（水平分量取反，垂直分量相同）
                     cloneBall.vel = new Vec2(result.vel.x, result.vel.y);
-                    // 分身弹珠不能再次触发镜像裂分，防止连锁增幅
-                    cloneBall._mirrorAxisCooldown = 60; // 分身弹珠有更长冷却
+                    cloneBall._mirrorAxisCooldown = 60;
                     cloneBall.canTriggerSplitSlot = false;
-                    cloneBall.isMirrorClone = true; // 标记为镜像分身
+                    cloneBall.isMirrorClone = true;
                     this.dropBalls.push(cloneBall);
                     if (session) session.activeBalls++;
                     this.ui_renderRecipeHUD();
@@ -5014,19 +5035,89 @@ phase_gathering_getRandomPegType() {
                         shard.vel = new Vec2((idx - 1) * 3, result.vel.y);
                         shard.isRainbowShard = true;
                         this.dropBalls.push(shard);
-
-                        // --- [新增修复]：分裂时直接将对应的材料加入收集列表 ---
                         if (session) session.collected.push(c);
                     });
-                    
+
                     if (session) session.activeBalls += 2; // -1 (本体) + 3 (碎片) = +2
                     this.dropBalls.splice(i, 1);
-                    
-                    // --- [新增修复]：刷新 UI 以显示新收集到的材料 ---
+                    ballRemoved = true;
                     this.ui_renderRecipeHUD();
-                    
                     showToast("彩虹分裂!");
                 }
+            }
+
+            // 2. 100% 强制物理接球截获：只要非借磨回放/非快进跳过且尚未入槽，
+            //    无论当帧 result 是 null、collected、reward_zone 还是 'finished'，
+            //    只要触达接球线或落底就强制进入 _beginBallCatchRoll 物理滚槽动画（严禁直掉消失！）
+            if (!ballRemoved && shouldUseCatcher && !ball._workshopCapture && !ball._catchState) {
+                const reachedCatcher = (result === 'finished')
+                    || (ball.pos.y >= catcherLayout.catchTriggerY);
+                if (reachedCatcher) {
+                    ball.active = true;
+                    this._beginBallCatchRoll(ball, catcherLayout);
+                }
+            }
+
+            // 3. 仅在未启用物理接球器（借磨回放/快进跳过/无布局）时才直接 finish 移除
+            if (!ballRemoved && result === 'finished' && !ball._catchState) {
+                this.collectionBeams.push(new CollectionBeam(ball.pos.x, this.height));
+                const activeCardIdx = marbleIndex + 1;
+                const activeCard = document.querySelector?.(`#gathering-hud-mount .recipe-card:nth-child(${activeCardIdx})`);
+                if (activeCard) {
+                    activeCard.classList.remove('locked-anim');
+                    void activeCard.offsetWidth;
+                    activeCard.classList.add('locked-anim');
+                }
+                audio.playCollect();
+                this.dropBalls.splice(i, 1);
+                if (session) session.activeBalls = Math.max(0, (session.activeBalls || 1) - 1);
+                ballRemoved = true;
+                this.phase_gathering_attemptComplete();
+            }
+
+            if (ballRemoved) continue;
+
+            // 4. 绘制弹珠（入槽阶段 ball.active 保持 true）
+            ball.draw(this.ctx, tilt);
+
+            // --- [新增] 绘制球体牵徕线（仅在研磨自由下落阶段绘制）---
+            if (ball.active && !ball._catchState && Math.abs(tilt.x) > 0.05) {
+                const tiltStrength = Math.abs(tilt.x); // 0 ~ 1
+                const lineAlpha = tiltStrength * 0.6;  // 透明度随倾斜增强
+                const lineWidth = 1 + tiltStrength * 2; // 线宽随倾斜增强
+                const dashLen = 6;
+                const gapLen = 8;
+
+                this.ctx.save();
+                this.ctx.globalAlpha = lineAlpha;
+                this.ctx.lineWidth = lineWidth;
+                this.ctx.setLineDash([dashLen, gapLen]);
+                this.ctx.lineDashOffset = -(Date.now() / 80) % (dashLen + gapLen); // 动态流动效果
+
+                let edgeX, gradStart;
+                if (tilt.x < 0) {
+                    edgeX = 0;
+                    gradStart = this.ctx.createLinearGradient(ball.pos.x, ball.pos.y, edgeX, ball.pos.y);
+                } else {
+                    // @section:gathering_update_complete - 收集完成判断与结算触发
+                    edgeX = this.width;
+                    gradStart = this.ctx.createLinearGradient(ball.pos.x, ball.pos.y, edgeX, ball.pos.y);
+                }
+
+                gradStart.addColorStop(0, `rgba(139, 92, 246, ${lineAlpha})`);
+                gradStart.addColorStop(0.5, `rgba(99, 102, 241, ${lineAlpha * 0.6})`);
+                gradStart.addColorStop(1, 'rgba(99, 102, 241, 0)');
+
+                this.ctx.strokeStyle = gradStart;
+                this.ctx.shadowBlur = _sb(4 + tiltStrength * 6);
+                this.ctx.shadowColor = 'rgba(139, 92, 246, 0.5)';
+
+                this.ctx.beginPath();
+                this.ctx.moveTo(ball.pos.x, ball.pos.y);
+                this.ctx.lineTo(edgeX, ball.pos.y);
+                this.ctx.stroke();
+
+                this.ctx.restore();
             }
         } 
         

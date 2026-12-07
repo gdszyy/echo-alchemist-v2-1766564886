@@ -178,12 +178,12 @@ const _RECIPE_MAP = {
         step: 0.10,
         requireSummary: '弹射 3/6/9 起炼（12/15/18 满额）',
         costSummary: '成功耗 2/4/6 弹射（保底留 2）',
-        gainSummary: '风锚即爆 → 聚怪法阵 → 6锚风暴',
-        desc: '淬炼弹射余威铸就超凡疾风态：保留 ≥2 层弹射与全部连射，依次解锁落地旋风、网格安全聚怪与 6 锚风暴。',
+        gainSummary: '4锚风阵(蝶/道/核/飓) → 聚怪减速 → 6锚终阵',
+        desc: '淬炼弹射余威铸就超凡疾风态：保留 ≥2 层弹射与全部连射，每跳落风锚按真实几何构型自动织出蝴蝶双三角/风道/风暴核/大飓风，高阶叠加网格安全聚怪与 6 锚风暴。',
         tiers: freezeTiers(
-            { minReq: 3, fullReq: 12, step: 0.10, cost: 2, floor: 2, effect: '每2跳落1锚，落地即爆旋风（1.0×伤）' },
-            { minReq: 6, fullReq: 15, step: 0.10, cost: 4, floor: 2, effect: '首命中+1锚（≤2/发），4锚成阵网格安全聚怪+减速30%' },
-            { minReq: 9, fullReq: 18, step: 0.10, cost: 6, floor: 2, effect: '每跳落锚（≤3/发·上限6），高阶风道风暴收口' },
+            { minReq: 3, fullReq: 12, step: 0.10, cost: 2, floor: 2, effect: '每跳落风锚（≤4/发），4锚按几何构型织出蝴蝶双三角/风道/风暴核/大飓风' },
+            { minReq: 6, fullReq: 15, step: 0.10, cost: 4, floor: 2, effect: '每跳落风锚（≤5/发），4锚风阵叠加网格安全聚怪 + 减速30%' },
+            { minReq: 9, fullReq: 18, step: 0.10, cost: 6, floor: 2, effect: '每跳落风锚（≤6/发·上限6），织就六锚超级飓风终阵与收口爆发' },
         ),
     }),
     sword: Object.freeze({
@@ -202,12 +202,12 @@ const _RECIPE_MAP = {
         step: 0.15,
         requireSummary: '穿透 2/4/6 起炼（8/10/12 满额）',
         costSummary: '成功耗 1/2/4 穿透（保底留 1）',
-        gainSummary: '索敌子剑 → 1.2s 剑墙 → 万剑归宗',
-        desc: '淬炼穿透锐意凝出超凡飞剑剑意：绝不锁连射，依次解锁索敌子剑、驻场剑墙与 3 剑痕万剑归宗齐射。',
+        gainSummary: '每穿生子剑+剑气斩 → 1.2s 剑墙 → 万剑归宗',
+        desc: '淬炼穿透锐意凝出超凡飞剑剑意：绝不锁连射，母剑每穿敌召唤联结子剑、挥范围剑气斩并令群剑集火标记目标，高阶叠加驻场剑墙与 3 剑痕万剑归宗齐射。',
         tiers: freezeTiers(
-            { minReq: 2, fullReq: 8,  step: 0.15, cost: 1, floor: 1, effect: '首次穿透唤出自动索敌子剑 + 剑痕斩击（0.6×伤）' },
-            { minReq: 4, fullReq: 10, step: 0.15, cost: 2, floor: 1, effect: '穿透轨线驻留 1.2s 青白剑气光墙持续切割' },
-            { minReq: 6, fullReq: 12, step: 0.15, cost: 4, floor: 1, effect: '叠加 3 层剑痕清零引爆「万剑归宗」齐射' },
+            { minReq: 2, fullReq: 8,  step: 0.15, cost: 1, floor: 1, effect: '每穿透生联结子剑 + 范围剑气斩 + 群剑集火索敌，叠剑痕斩（0.6×伤）' },
+            { minReq: 4, fullReq: 10, step: 0.15, cost: 2, floor: 1, effect: '穿透轨线额外驻留 1.2s 青白剑气光墙持续切割，母剑终结重置子剑' },
+            { minReq: 6, fullReq: 12, step: 0.15, cost: 4, floor: 1, effect: '叠加 3 层剑痕清零引爆「万剑归宗」齐射，子剑无限追猎余敌' },
         ),
     }),
     cluster: Object.freeze({
@@ -440,6 +440,26 @@ export function getRefineRank(recipe, formKey) {
     return clamp(rank, 0, MAX_REFINE_RANK);
 }
 
+/**
+ * 统一读取配方有效疾风等级（整合原生 `recipe.wind` 与超凡 `_refine.forms.wind`，绝不污染原生字段锁死连射）。
+ */
+export function getEffectiveWindRank(recipe) {
+    if (!recipe || typeof recipe !== 'object') return 0;
+    const refined = getRefineRank(recipe, 'wind');
+    const nativeWind = recipe.wind === true ? 1 : safeLayer(recipe, 'wind');
+    return Math.max(refined, nativeWind);
+}
+
+/**
+ * 统一读取配方有效飞剑等级（整合原生 `recipe.flying_sword` / `type='flying_sword'` 与超凡 `_refine.forms.sword`）。
+ */
+export function getEffectiveSwordRank(recipe) {
+    if (!recipe || typeof recipe !== 'object') return 0;
+    const refined = getRefineRank(recipe, 'sword');
+    const nativeSword = Math.max(safeLayer(recipe, 'flying_sword'), recipe.type === 'flying_sword' ? 1 : 0);
+    return Math.max(refined, nativeSword);
+}
+
 export function getRefinePity(recipe, formKey) {
     const key = normalizeRefineFormKey(formKey);
     if (!key || !recipe || typeof recipe !== 'object') return 0;
@@ -518,6 +538,9 @@ export function inheritRefinementOnReplace(oldRecipe, newRecipe) {
         const curRank = getRefineRank(newRecipe, item.formKey);
         const finalRank = clamp(Math.max(curRank, inheritedRank), 1, MAX_REFINE_RANK);
         targetRefine.forms[item.formKey] = { rank: finalRank };
+        if (item.formKey === 'sword') {
+            newRecipe.level = Math.max(Number(newRecipe.level) || 1, finalRank);
+        }
     }
     for (const [rawKey, rawVal] of Object.entries(oldPity)) {
         const key = normalizeRefineFormKey(rawKey);
@@ -863,6 +886,9 @@ export function previewRefinement(recipe, formKey, opts = {}) {
     const refine = ensureRefineStruct(after);
     refine.forms[key] = { rank: status.nextRank };
     delete refine.pity[key];
+    if (key === 'sword') {
+        after.level = Math.max(Number(after.level) || 1, status.nextRank);
+    }
     if (opts?.game && Number.isFinite(Number(opts.game.round))) {
         refine.lastRefinedRound = Math.floor(Number(opts.game.round));
     }
@@ -1143,6 +1169,9 @@ export function applyRefinementToBullet(game, targetRef, formKey, opts = {}) {
         refine.forms[key] = { rank: preview.nextRank };
         delete refine.pity[key];
         refine.lastRefinedRound = currentRound;
+        if (key === 'sword') {
+            clonedProduct.level = Math.max(Number(clonedProduct.level) || 1, preview.nextRank);
+        }
 
         game.runRefineCount = (Number(game.runRefineCount) || 0) + 1;
         if (canUseRealTicket) {

@@ -12,6 +12,7 @@ import { showCombatHint } from './ui/formation_hint.js';
 import { mainProjectileRecipe, scatterCopies } from './combat/projectile_recipe.js';
 import { UIManager, TrainingGround, TruthBook, TRUTH_BOOK_DATA } from './systems.js';
 import { audio } from './audio.js';
+import * as HudCombat from './pixel/hud_combat.js';
 import { eventBus, EVENT_TYPES } from './event_bus.js';
 import { getAmmoIconSrcByKey } from './bitmap_icons.js';
 import { isPixelArtMode } from './render/art_mode.js';
@@ -164,6 +165,637 @@ export const DIRECTOR_TEMPLATE_BLITZ = {
         countMax: 2,
     },
 };
+
+const SHARD_DROP_LIMIT_BY_QUALITY = Object.freeze({
+    high: 24,
+    medium: 14,
+    low: 8,
+});
+
+const SHARD_TIER_VISUALS = Object.freeze({
+    normal: {
+        w: 8, h: 10,
+        body: '#a768dc',
+        facetLight: '#f1d4ff',
+        facetDark: '#5b2c86',
+        outline: '#07060c',
+        trail: '#cf9cf2',
+        trailAlt: '#a768dc',
+    },
+    elite: {
+        w: 10, h: 12,
+        body: '#cf9cf2',
+        facetLight: '#efc75a',
+        facetDark: '#6b369e',
+        outline: '#07060c',
+        trail: '#efc75a',
+        trailAlt: '#cf9cf2',
+    },
+    boss: {
+        w: 12, h: 14,
+        body: '#efc75a',
+        facetLight: '#fff3c8',
+        facetDark: '#9a6814',
+        outline: '#07060c',
+        trail: '#efc75a',
+        trailAlt: '#cf9cf2',
+    },
+    resource_pack: {
+        w: 12, h: 14,
+        body: '#efc75a',
+        facetLight: '#fff3c8',
+        facetDark: '#9a6814',
+        outline: '#07060c',
+        trail: '#efc75a',
+        trailAlt: '#cf9cf2',
+    },
+    clear_bonus: {
+        w: 12, h: 14,
+        body: '#efc75a',
+        facetLight: '#fff3c8',
+        facetDark: '#9a6814',
+        outline: '#07060c',
+        trail: '#efc75a',
+        trailAlt: '#cf9cf2',
+    },
+});
+
+/**
+ * [Ver 14.0] 按敌人档位拆分击杀碎晶数量（普通 1 晶 / 精英 3 晶 / Boss 6 晶 / 补给包最多 6 晶）
+ * 严格守恒：返回值数组之和恒等于 Math.floor(count)
+ */
+export function splitShardCluster(count, tier = 'normal') {
+    const total = Math.max(0, Math.floor(Number(count) || 0));
+    if (total <= 0) return [];
+    let desired = 1;
+    if (tier === 'boss') desired = 6;
+    else if (tier === 'elite') desired = 3;
+    else if (tier === 'resource_pack' || tier === 'clear_bonus') {
+        desired = Math.min(6, Math.max(1, Math.ceil(total / 4)));
+    }
+    const pieceCount = Math.max(1, Math.min(desired, total));
+    const base = Math.floor(total / pieceCount);
+    let rem = total - base * pieceCount;
+    const chunks = [];
+    for (let i = 0; i < pieceCount; i++) {
+        chunks.push(base + (rem > 0 ? 1 : 0));
+        if (rem > 0) rem -= 1;
+    }
+    return chunks;
+}
+
+/**
+ * [Ver 14.0] 解析顶栏局内碎片囊在战斗画布坐标系下的中心锚点
+ * 优先调用 getRunFragmentPouchRect?.()，缺失时优雅降级至顶栏右上坐标
+ */
+export function resolveFragmentPouchAnchor(game) {
+    const canvasW = Math.max(240, Number(game?.width) || 375);
+    const canvasH = Math.max(320, Number(game?.height) || 667);
+
+    const rectToCanvasCenter = (rect) => {
+        if (!rect || typeof rect !== 'object') return null;
+        const rx = Number.isFinite(rect.x) ? rect.x : Number(rect.left);
+        const ry = Number.isFinite(rect.y) ? rect.y : Number(rect.top);
+        const rw = Number.isFinite(rect.w) ? rect.w : Number(rect.width);
+        const rh = Number.isFinite(rect.h) ? rect.h : Number(rect.height);
+        if (!Number.isFinite(rx) || !Number.isFinite(ry)) return null;
+        const w = Number.isFinite(rw) ? rw : 0;
+        const h = Number.isFinite(rh) ? rh : 0;
+        if (rect.space === 'viewport' && game?.canvas && typeof game.canvas.getBoundingClientRect === 'function') {
+            const cRect = game.canvas.getBoundingClientRect();
+            if (cRect.width > 0 && cRect.height > 0) {
+                const scaleX = canvasW / cRect.width;
+                const scaleY = canvasH / cRect.height;
+                return {
+                    x: Math.max(16, Math.min(canvasW - 16, (rx + w * 0.5 - cRect.left) * scaleX)),
+                    y: Math.max(10, Math.min(canvasH - 16, (ry + h * 0.5 - cRect.top) * scaleY)),
+                };
+            }
+        }
+        return {
+            x: Math.max(16, Math.min(canvasW - 16, rx + w * 0.5)),
+            y: Math.max(10, Math.min(canvasH - 16, ry + h * 0.5)),
+        };
+    };
+
+    try {
+        const fromGame = typeof game?.getRunFragmentPouchRect === 'function'
+            ? game.getRunFragmentPouchRect()
+            : null;
+        const p1 = rectToCanvasCenter(fromGame);
+        if (p1) return p1;
+
+        const fromHud = typeof HudCombat?.getRunFragmentPouchRect === 'function'
+            ? HudCombat.getRunFragmentPouchRect(game)
+            : null;
+        const p2 = rectToCanvasCenter(fromHud);
+        if (p2) return p2;
+
+        const fromGlobal = typeof globalThis?.getRunFragmentPouchRect === 'function'
+            ? globalThis.getRunFragmentPouchRect(game)
+            : null;
+        const p3 = rectToCanvasCenter(fromGlobal);
+        if (p3) return p3;
+
+        if (typeof document !== 'undefined' && game?.canvas && typeof game.canvas.getBoundingClientRect === 'function') {
+            const domPouch = document.querySelector('#unified-top-bar [data-fragment-pouch], #hud-run-fragments, [data-run-fragment-pouch]');
+            if (domPouch && typeof domPouch.getBoundingClientRect === 'function') {
+                const r = domPouch.getBoundingClientRect();
+                if (r.width > 0 && r.height > 0) {
+                    const pDom = rectToCanvasCenter({ left: r.left, top: r.top, width: r.width, height: r.height, space: 'viewport' });
+                    if (pDom) return pDom;
+                }
+            }
+        }
+    } catch { /* fallback below */ }
+
+    // 优雅降级：375×667 顶栏右上碎片囊安全坐标 (≈244, 18)
+    return {
+        x: Math.max(120, Math.min(canvasW - 58, Math.round(canvasW * 0.65))),
+        y: 18,
+    };
+}
+
+function triggerFragmentPouchPulse(game, delta) {
+    try {
+        if (typeof HudCombat?.pulseRunFragmentPouch === 'function') {
+            HudCombat.pulseRunFragmentPouch(delta, game);
+        }
+    } catch { /* ignore */ }
+    try {
+        if (typeof game?.pulseRunFragmentPouch === 'function') {
+            game.pulseRunFragmentPouch(delta);
+        }
+    } catch { /* ignore */ }
+    try {
+        if (typeof globalThis?.pulseRunFragmentPouch === 'function') {
+            globalThis.pulseRunFragmentPouch(delta);
+        }
+    } catch { /* ignore */ }
+}
+
+/**
+ * [Ver 14.0] 碎片入囊后的 350ms 累加飞字 + 弹簧闪光环（挂入 floatingTexts 自动随主画布渲染）
+ */
+class RuneShardPouchBurst {
+    constructor(game, x, y, delta, tier = 'normal') {
+        this.game = game;
+        this.x = x;
+        this.y = y;
+        this.totalDelta = Math.max(1, Math.floor(Number(delta) || 1));
+        this.tier = tier;
+        this.age = 0;
+        this.mergeWindow = 0.35;
+        this.maxAge = 0.88;
+        this.pulseAge = 0;
+        this.life = 1;
+        this.text = '';
+        this.sparks = this._makeSparks();
+    }
+
+    _makeSparks() {
+        const list = [];
+        for (let i = 0; i < 4; i++) {
+            const ang = (Math.PI * 0.5) * i + Math.PI * 0.25 + (Math.random() - 0.5) * 0.35;
+            list.push({
+                vx: Math.cos(ang) * (28 + Math.random() * 24),
+                vy: Math.sin(ang) * (24 + Math.random() * 20),
+                color: i % 2 === 0 ? '#fff3c8' : '#cf9cf2',
+            });
+        }
+        return list;
+    }
+
+    addDelta(delta, x, y, tier) {
+        this.totalDelta += Math.max(1, Math.floor(Number(delta) || 1));
+        if (Number.isFinite(x)) this.x = x;
+        if (Number.isFinite(y)) this.y = y;
+        if (tier === 'boss' || tier === 'resource_pack') this.tier = tier;
+        this.age = 0;
+        this.pulseAge = 0;
+        this.life = 1;
+        this.sparks = this._makeSparks();
+    }
+
+    update(timeScale = 1) {
+        const dt = Math.min(0.05, Math.max(0.004, (Number(timeScale) || 1) / 60));
+        this.age += dt;
+        this.pulseAge += dt;
+        if (this.age >= this.maxAge) {
+            this.life = 0;
+            if (this.game && this.game._activeShardPouchBurst === this) {
+                this.game._activeShardPouchBurst = null;
+            }
+        }
+    }
+
+    draw(ctx) {
+        if (!ctx || this.life <= 0) return;
+        const quality = this.game?.perfQualityLevel || 'high';
+        ctx.save();
+        ctx.shadowBlur = 0;
+
+        // 1) 碎片囊边沿 160ms 弹簧金紫闪环 + 4 颗 2px 像素星花
+        if (this.pulseAge < 0.22) {
+            const p = this.pulseAge / 0.22;
+            const ringR = 8 + p * 14;
+            ctx.globalAlpha = Math.max(0, 1 - p);
+            ctx.strokeStyle = this.tier === 'boss' ? '#fff3c8' : '#efc75a';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, ringR, 0, Math.PI * 2);
+            ctx.stroke();
+
+            if (quality !== 'low') {
+                for (let i = 0; i < this.sparks.length; i++) {
+                    const sp = this.sparks[i];
+                    const sx = Math.round(this.x + sp.vx * this.pulseAge);
+                    const sy = Math.round(this.y + sp.vy * this.pulseAge);
+                    ctx.fillStyle = sp.color;
+                    ctx.fillRect(sx - 1, sy - 1, 2, 2);
+                }
+            }
+        }
+
+        // 2) 囊袋正下方 (y = 38px → 54px) 醒目累加「+N」飞字（350ms 内不叠字持续累加）
+        const fade = this.age > this.maxAge - 0.24
+            ? Math.max(0, (this.maxAge - this.age) / 0.24)
+            : 1;
+        const popScale = this.pulseAge < 0.08
+            ? 1 + (this.pulseAge / 0.08) * 0.28
+            : (this.pulseAge < 0.16 ? 1.28 - ((this.pulseAge - 0.08) / 0.08) * 0.28 : 1);
+        const floatY = Math.max(38, this.y + 20) + Math.min(16, this.age * 18);
+        const label = `+${this.totalDelta}`;
+
+        ctx.globalAlpha = fade;
+        ctx.translate(this.x, floatY);
+        ctx.scale(popScale, popScale);
+        ctx.font = 'bold 13px "Microsoft YaHei", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#07060c';
+        ctx.strokeText(label, 0, 0);
+        ctx.fillStyle = this.tier === 'boss' || this.tier === 'resource_pack' ? '#fff3c8' : '#fde9a6';
+        ctx.fillText(label, 0, 0);
+        ctx.restore();
+    }
+}
+
+/**
+ * [Ver 14.0] 击杀掉落实体符文碎晶（四阶段物理弹跳 → 微光停顿 + 偏轴 +N → 三次贝塞尔弧飞入顶栏碎片囊 → 脉冲入账音）
+ * 直接兼容 render_floatingTexts(timeScale) 自动挂载在战斗主画布渲染，无需修改 render_system.js。
+ */
+export class RuneShardDrop {
+    constructor(game, x, y, payloadValue = 1, tier = 'normal', clusterIdx = 0, clusterTotal = 1) {
+        this.game = game;
+        this.tier = tier || 'normal';
+        this.payloadValue = Math.max(1, Math.floor(Number(payloadValue) || 1));
+        this.clusterIdx = clusterIdx;
+        this.clusterTotal = Math.max(1, clusterTotal);
+        this.visual = SHARD_TIER_VISUALS[this.tier] || SHARD_TIER_VISUALS.normal;
+
+        this.x = Number(x) || ((game?.width || 375) * 0.5);
+        this.y = Number(y) || 160;
+        this.pos = { x: this.x, y: this.y };
+
+        // 阶段一初速：Boss 扇形均匀散布，普通/精英自然弹射
+        const spreadT = this.clusterTotal > 1
+            ? (this.clusterIdx / (this.clusterTotal - 1)) * 2 - 1
+            : (Math.random() * 2 - 1);
+        this.vx = this.clusterTotal > 1
+            ? spreadT * 68 + (Math.random() - 0.5) * 20
+            : (Math.random() * 2 - 1) * 78;
+        this.vy = -95 - Math.random() * 60;
+        this.gravity = 620;
+
+        const defeatLineY = Number(game?.defeatLineY) || ((Number(game?.height) || 667) - 135);
+        this.groundY = Math.max(60, Math.min(defeatLineY - 24, this.y + (-6 + Math.random() * 16)));
+        this.bounced = false;
+        this.squashTimer = 0;
+        this.scaleX = 1;
+        this.scaleY = 1;
+        this.mergeScale = 1;
+
+        this.stage = 'bounce'; // 'bounce' | 'hover' | 'fly' | 'arrived'
+        this.stageTime = 0;
+        this.bounceDur = 0.28;
+        this.hoverDur = 0.18;
+        this.flyDur = 0.40;
+        this.hoverBaseY = this.y;
+
+        // 贝塞尔控制点
+        this.p0 = { x: this.x, y: this.y };
+        this.p1 = { x: this.x, y: this.y };
+        this.p2 = { x: this.x, y: this.y };
+        this.p3 = { x: this.x, y: 18 };
+        this.arcSign = (this.clusterIdx % 2 === 0 ? 1 : -1) * (this.x > ((game?.width || 375) * 0.5) ? -1 : 1);
+        if (!this.arcSign) this.arcSign = 1;
+        this.arcOutOffset = 38 + Math.random() * 30;
+        this.trail = [];
+
+        this.active = true;
+        this.life = 1;
+        this.text = ''; // 兼容 floatingTexts 文本过滤守卫
+        this._arrived = false;
+    }
+
+    absorbPayload(extraPayload) {
+        const inc = Math.max(1, Math.floor(Number(extraPayload) || 1));
+        this.payloadValue += inc;
+        this.mergeScale = Math.min(1.35, this.mergeScale + 0.08);
+        if (this.stage === 'hover') {
+            this.stageTime = Math.min(this.stageTime, 0.06);
+        }
+    }
+
+    _enterHover() {
+        this.stage = 'hover';
+        this.stageTime = 0;
+        this.vx = 0;
+        this.vy = 0;
+        this.hoverBaseY = this.y;
+    }
+
+    _enterFly() {
+        this.stage = 'fly';
+        this.stageTime = 0;
+        this.p0 = { x: this.x, y: this.y };
+        this.p3 = resolveFragmentPouchAnchor(this.game);
+        this.p1 = {
+            x: this.p0.x + this.arcSign * this.arcOutOffset,
+            y: this.p0.y + 42,
+        };
+        this.p2 = {
+            x: this.p0.x + (this.p3.x - this.p0.x) * 0.62 + this.arcSign * 28,
+            y: this.p0.y + (this.p3.y - this.p0.y) * 0.62 - 28,
+        };
+        this.trail = [{ x: this.x, y: this.y }];
+    }
+
+    _completeArrival({ silent = false } = {}) {
+        if (this._arrived) return;
+        this._arrived = true;
+        this.stage = 'arrived';
+        this.active = false;
+        this.life = 0;
+
+        const game = this.game;
+        if (!game) return;
+
+        // 1) 从活跃碎晶数组移除
+        if (Array.isArray(game.runeShardDrops)) {
+            const idx = game.runeShardDrops.indexOf(this);
+            if (idx >= 0) game.runeShardDrops.splice(idx, 1);
+        }
+
+        // 2) 表现读数精确递增 payloadValue（防止 pulseRunFragmentPouch 重复叠加）
+        const ledger = Math.max(0, Math.floor(Number(game.runFragments) || 0));
+        const prevDisplay = typeof game._displayedRunFragments === 'number'
+            ? game._displayedRunFragments
+            : Math.max(0, ledger - this.payloadValue);
+        const targetDisplay = Math.min(ledger, prevDisplay + this.payloadValue);
+        game._displayedRunFragments = targetDisplay;
+
+        if (silent) return;
+
+        // 3) 递增晶石入囊音效 + 碎片囊脉冲 + 350ms 合并 +N 飞字
+        const nowMs = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+        if (!game._lastShardPickupAt || nowMs - game._lastShardPickupAt > 900) {
+            game._runeShardPickupCombo = 0;
+        } else {
+            game._runeShardPickupCombo = (game._runeShardPickupCombo || 0) + 1;
+        }
+        game._lastShardPickupAt = nowMs;
+
+        try {
+            if (typeof audio?.playRuneShardPickup === 'function') {
+                audio.playRuneShardPickup(game._runeShardPickupCombo, this.tier);
+            }
+        } catch { /* ignore */ }
+
+        const anchor = resolveFragmentPouchAnchor(game);
+
+        if (Array.isArray(game.floatingTexts)) {
+            const curBurst = game._activeShardPouchBurst;
+            if (curBurst && curBurst.life > 0 && curBurst.age <= curBurst.mergeWindow) {
+                curBurst.addDelta(this.payloadValue, anchor.x, anchor.y, this.tier);
+            } else {
+                const burst = new RuneShardPouchBurst(game, anchor.x, anchor.y, this.payloadValue, this.tier);
+                game._activeShardPouchBurst = burst;
+                game.floatingTexts.push(burst);
+            }
+        }
+
+        if (typeof game.ui_updateRunFragments === 'function') {
+            game.ui_updateRunFragments({ pulse: true, delta: this.payloadValue });
+        } else {
+            triggerFragmentPouchPulse(game, this.payloadValue);
+        }
+        // 确保表现读数精确落于本次载荷增量（不因外部 pulse 钩子重复累加而超前）
+        game._displayedRunFragments = targetDisplay;
+    }
+
+    update(timeScale = 1) {
+        if (!this.active || this._arrived) return;
+        const dt = Math.min(0.05, Math.max(0.004, (Number(timeScale) || 1) / 60));
+        this.stageTime += dt;
+
+        if (this.stage === 'bounce') {
+            this.vy += this.gravity * dt;
+            this.x += this.vx * dt;
+            this.y += this.vy * dt;
+            const canvasW = Number(this.game?.width) || 375;
+            this.x = Math.max(12, Math.min(canvasW - 12, this.x));
+
+            if (this.y >= this.groundY) {
+                this.y = this.groundY;
+                if (!this.bounced) {
+                    this.bounced = true;
+                    this.vy = -Math.abs(this.vy) * 0.42;
+                    this.vx *= 0.62;
+                    this.squashTimer = 0.08;
+                    this.scaleX = 1.20;
+                    this.scaleY = 0.80;
+                    try { audio?.playShardBounce?.(this.tier); } catch { /* ignore */ }
+                    const quality = this.game?.perfQualityLevel || 'high';
+                    if (quality !== 'low' && Array.isArray(this.game?.particles) && typeof this.game?.spawn_createParticle === 'function') {
+                        for (let i = 0; i < 2; i++) {
+                            this.game.spawn_createParticle(
+                                this.x + (i === 0 ? -4 : 4),
+                                this.y,
+                                this.visual.facetLight,
+                                'spark'
+                            );
+                        }
+                    }
+                } else {
+                    this.vy = 0;
+                    this.vx *= 0.7;
+                }
+            }
+            if (this.squashTimer > 0) {
+                this.squashTimer = Math.max(0, this.squashTimer - dt);
+                const k = this.squashTimer / 0.08;
+                this.scaleX = 1 + 0.20 * k;
+                this.scaleY = 1 - 0.20 * k;
+            } else {
+                this.scaleX = 1;
+                this.scaleY = 1;
+            }
+            if (this.stageTime >= this.bounceDur) {
+                this._enterHover();
+            }
+        } else if (this.stage === 'hover') {
+            const p = Math.min(1, this.stageTime / this.hoverDur);
+            this.y = this.hoverBaseY - Math.sin(p * Math.PI) * 2.5;
+            this.scaleX = 1 + Math.sin(p * Math.PI) * 0.08;
+            this.scaleY = 1 + Math.sin(p * Math.PI) * 0.08;
+            if (this.stageTime >= this.hoverDur) {
+                this._enterFly();
+            }
+        } else if (this.stage === 'fly') {
+            const t = Math.min(1, this.stageTime / this.flyDur);
+            // 动态刷新目标锚点（适配窗口缩放）
+            this.p3 = resolveFragmentPouchAnchor(this.game);
+            const u = Math.pow(t, 2.35);
+            const inv = 1 - u;
+            const inv2 = inv * inv;
+            const inv3 = inv2 * inv;
+            const u2 = u * u;
+            const u3 = u2 * u;
+
+            this.x = inv3 * this.p0.x + 3 * inv2 * u * this.p1.x + 3 * inv * u2 * this.p2.x + u3 * this.p3.x;
+            this.y = inv3 * this.p0.y + 3 * inv2 * u * this.p1.y + 3 * inv * u2 * this.p2.y + u3 * this.p3.y;
+
+            const quality = this.game?.perfQualityLevel || 'high';
+            const maxTrail = quality === 'high' ? 5 : (quality === 'medium' ? 3 : 0);
+            if (maxTrail > 0) {
+                this.trail.push({ x: this.x, y: this.y });
+                while (this.trail.length > maxTrail) this.trail.shift();
+            }
+
+            if (t >= 1) {
+                this._completeArrival({ silent: false });
+            }
+        }
+        this.pos.x = this.x;
+        this.pos.y = this.y;
+    }
+
+    draw(ctx) {
+        if (!ctx || !this.active || this.life <= 0) return;
+        const v = this.visual;
+        const quality = this.game?.perfQualityLevel || 'high';
+
+        ctx.save();
+        ctx.shadowBlur = 0;
+
+        // 1) 阶段三彗尾（无 shadowBlur，纯折线渐细描边）
+        if (this.stage === 'fly' && this.trail.length > 1) {
+            for (let i = 1; i < this.trail.length; i++) {
+                const a = this.trail[i - 1];
+                const b = this.trail[i];
+                const frac = i / this.trail.length;
+                ctx.strokeStyle = i % 2 === 0 ? v.trail : v.trailAlt;
+                ctx.globalAlpha = frac * 0.78;
+                ctx.lineWidth = Math.max(1.2, frac * (this.tier === 'boss' ? 4.2 : 3.0));
+                ctx.lineCap = 'round';
+                ctx.beginPath();
+                ctx.moveTo(a.x, a.y);
+                ctx.lineTo(b.x, b.y);
+                ctx.stroke();
+            }
+            ctx.globalAlpha = 1;
+        }
+
+        // 2) 多面棱晶本体（严格 L0 暗黑炼金 1px 硬描边，零 shadowBlur）
+        const sx = this.scaleX * this.mergeScale;
+        const sy = this.scaleY * this.mergeScale;
+        const hw = (v.w * 0.5) * sx;
+        const hh = (v.h * 0.5) * sy;
+
+        ctx.save();
+        ctx.translate(this.x, this.y);
+        // 棱晶主体菱形
+        ctx.beginPath();
+        ctx.moveTo(0, -hh);
+        ctx.lineTo(hw, -hh * 0.12);
+        ctx.lineTo(hw * 0.65, hh * 0.58);
+        ctx.lineTo(0, hh);
+        ctx.lineTo(-hw * 0.65, hh * 0.58);
+        ctx.lineTo(-hw, -hh * 0.12);
+        ctx.closePath();
+        ctx.fillStyle = v.body;
+        ctx.fill();
+
+        // 右下暗面切面
+        ctx.beginPath();
+        ctx.moveTo(0, -hh * 0.08);
+        ctx.lineTo(hw, -hh * 0.12);
+        ctx.lineTo(hw * 0.65, hh * 0.58);
+        ctx.lineTo(0, hh);
+        ctx.closePath();
+        ctx.fillStyle = v.facetDark;
+        ctx.fill();
+
+        // 左上受光亮面（固定世界左上 135° 光照）
+        ctx.beginPath();
+        ctx.moveTo(0, -hh);
+        ctx.lineTo(-hw * 0.88, -hh * 0.14);
+        ctx.lineTo(0, -hh * 0.08);
+        ctx.lineTo(hw * 0.25, -hh * 0.48);
+        ctx.closePath();
+        ctx.fillStyle = v.facetLight;
+        ctx.fill();
+
+        // 1px 黑曜石硬描边
+        ctx.beginPath();
+        ctx.moveTo(0, -hh);
+        ctx.lineTo(hw, -hh * 0.12);
+        ctx.lineTo(hw * 0.65, hh * 0.58);
+        ctx.lineTo(0, hh);
+        ctx.lineTo(-hw * 0.65, hh * 0.58);
+        ctx.lineTo(-hw, -hh * 0.12);
+        ctx.closePath();
+        ctx.strokeStyle = v.outline;
+        ctx.lineWidth = 1.25;
+        ctx.stroke();
+
+        // 阶段二微光星芒（✦，低画质自动省略）
+        if (this.stage === 'hover' && quality !== 'low') {
+            const p = Math.min(1, this.stageTime / this.hoverDur);
+            const starR = (4 + Math.sin(p * Math.PI) * 5) * this.mergeScale;
+            ctx.strokeStyle = p < 0.5 ? '#fff3c8' : '#cf9cf2';
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            ctx.moveTo(-starR, 0);
+            ctx.lineTo(starR, 0);
+            ctx.moveTo(0, -starR);
+            ctx.lineTo(0, starR);
+            ctx.stroke();
+        }
+        ctx.restore();
+
+        // 3) 阶段二偏轴「+N」短标（横向偏移 +16px，彻底避开伤害数字中轴）
+        if (this.stage === 'hover') {
+            const p = Math.min(1, this.stageTime / this.hoverDur);
+            const tagY = this.y - 8 - p * 5;
+            const tagX = this.x + 16;
+            const label = `+${this.payloadValue}`;
+            ctx.font = 'bold 11px "Microsoft YaHei", sans-serif';
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'middle';
+            ctx.lineWidth = 2.4;
+            ctx.strokeStyle = '#07060c';
+            ctx.strokeText(label, tagX, tagY);
+            ctx.fillStyle = '#fde9a6';
+            ctx.fillText(label, tagX, tagY);
+        }
+
+        ctx.restore();
+    }
+}
 
 export const spawn_system = {
 /**
@@ -1211,42 +1843,166 @@ export const spawn_system = {
 
     /**
      * @method spawn_dropRuneFragments
-     * @description [v2] 在指定位置掉落符文碎片，并播放掉落动画（粒子 + 冲击波 + 飘字）。
-     *   - 累加到 this.runFragments / this.runRuneFragmentsGained
-     *   - boss/elite 使用更显眼的特效（更多粒子 / 更大冲击波）
+     * @description [Ver 14.0] 击杀显性符文碎晶掉落飞囊反馈（双账本原子防丢单 + 四阶段实体碎晶演出）：
+     *   - 权威账本 this.runFragments / this.runRuneFragmentsGained 即时入账（永不丢单）
+     *   - 实体碎晶 RuneShardDrop（普通 1 晶 / 精英 3 晶 / Boss 6 晶）经 弹跳 → 微光停顿+偏轴+N → 三次贝塞尔弧飞入顶栏碎片囊 → 囊袋脉冲 + 递升晶石音
+     *   - 自动挂载至 this.floatingTexts 随战斗主画布渲染，并受三档性能上限自动价值合并
      */
-    spawn_dropRuneFragments(x, y, count, tier) {
-        if (!count || count <= 0) return;
-        if (typeof this.runFragments !== 'number') this.runFragments = 0;
-        if (typeof this.runRuneFragmentsGained !== 'number') this.runRuneFragmentsGained = 0;
-        this.runFragments += count;
-        this.runRuneFragmentsGained += count;
+    spawn_dropRuneFragments(x, y, count, tier = 'normal') {
+        const amount = Math.floor(Number(count) || 0);
+        if (amount <= 0) return;
 
+        // 1) 权威账本立即入账（防切阶段/存档丢单）
+        const prevLedger = Math.max(0, Math.floor(Number(this.runFragments) || 0));
+        if (typeof this._displayedRunFragments !== 'number') {
+            this._displayedRunFragments = prevLedger;
+        }
+        this.runFragments = prevLedger + amount;
+        this.runRuneFragmentsGained = Math.max(0, Math.floor(Number(this.runRuneFragmentsGained) || 0)) + amount;
+
+        // 2) 分簇生成实体 RuneShardDrop 并受三档性能上限防雪崩合并
+        if (!Array.isArray(this.runeShardDrops)) this.runeShardDrops = [];
+        const quality = this.perfQualityLevel || 'high';
+        const limit = SHARD_DROP_LIMIT_BY_QUALITY[quality] || SHARD_DROP_LIMIT_BY_QUALITY.high;
+        const chunks = splitShardCluster(amount, tier);
+        const dropX = Number.isFinite(Number(x)) ? Number(x) : ((this.width || 375) * 0.5);
+        const dropY = Number.isFinite(Number(y)) ? Number(y) : 160;
+
+        for (let i = 0; i < chunks.length; i++) {
+            const payload = chunks[i];
+            if (this.runeShardDrops.length >= limit) {
+                // 超出性能上限：将载荷合并至场内最新 1 枚同档位未飞抵晶块（0 丢单）
+                let target = null;
+                for (let j = this.runeShardDrops.length - 1; j >= 0; j--) {
+                    const cand = this.runeShardDrops[j];
+                    if (cand && cand.active && cand.stage !== 'arrived' && cand.tier === tier) {
+                        target = cand;
+                        break;
+                    }
+                }
+                if (!target) {
+                    for (let j = this.runeShardDrops.length - 1; j >= 0; j--) {
+                        const cand = this.runeShardDrops[j];
+                        if (cand && cand.active && cand.stage !== 'arrived') {
+                            target = cand;
+                            break;
+                        }
+                    }
+                }
+                if (target) {
+                    target.absorbPayload(payload);
+                    continue;
+                }
+            }
+            const shard = new RuneShardDrop(this, dropX, dropY, payload, tier, i, chunks.length);
+            this.runeShardDrops.push(shard);
+            if (Array.isArray(this.floatingTexts)) {
+                this.floatingTexts.push(shard);
+            }
+        }
+
+        // 3) 击杀爆发点缀微粒与精英/Boss 冲击波（不再刷看不清的居中旧飘字）
         const isBoss = tier === 'boss';
         const isElite = tier === 'elite';
         const isResourcePack = tier === 'resource_pack';
-        const sparkColor = (isBoss || isResourcePack) ? '#facc15' : (isElite ? '#c084fc' : '#a855f7');
-        const sparkleCount = isResourcePack ? 18 : (isBoss ? 14 : (isElite ? 9 : 5));
+        const sparkColor = (isBoss || isResourcePack) ? '#efc75a' : (isElite ? '#cf9cf2' : '#a768dc');
+        const sparkleCount = quality === 'low'
+            ? 0
+            : (isResourcePack ? 10 : (isBoss ? 10 : (isElite ? 6 : 3)));
 
-        if (typeof this.spawn_createParticle === 'function') {
+        if (sparkleCount > 0 && Array.isArray(this.particles) && typeof this.spawn_createParticle === 'function') {
             for (let i = 0; i < sparkleCount; i++) {
                 const angle = Math.random() * Math.PI * 2;
-                const dist = 4 + Math.random() * 18;
+                const dist = 4 + Math.random() * 14;
                 this.spawn_createParticle(
-                    x + Math.cos(angle) * dist,
-                    y + Math.sin(angle) * dist,
+                    dropX + Math.cos(angle) * dist,
+                    dropY + Math.sin(angle) * dist,
                     sparkColor,
                     'spark'
                 );
             }
         }
-        if (typeof this.spawn_createShockwave === 'function' && (isBoss || isElite || isResourcePack)) {
-            this.spawn_createShockwave(x, y, sparkColor);
+        if (Array.isArray(this.shockwaves) && typeof this.spawn_createShockwave === 'function' && (isBoss || isElite || isResourcePack)) {
+            this.spawn_createShockwave(dropX, dropY, sparkColor);
         }
-        if (typeof this.spawn_createFloatingText === 'function') {
-            const fontSize = isResourcePack ? 20 : (isBoss ? 18 : (isElite ? 15 : 13));
-            this.spawn_createFloatingText(x, y - 22, `+${count} 🔮`, sparkColor, fontSize);
+    },
+
+    /**
+     * [Ver 14.0] 立即结算所有在途碎晶并强制追平双账本（切换阶段 / 打开铁砧 / 商店 / 结算前调用，确保 0 误差）
+     */
+    flushPendingShardDrops() {
+        if (Array.isArray(this.runeShardDrops) && this.runeShardDrops.length > 0) {
+            const pending = this.runeShardDrops.slice();
+            for (const shard of pending) {
+                if (shard && typeof shard._completeArrival === 'function') {
+                    shard._completeArrival({ silent: true });
+                }
+            }
+            this.runeShardDrops.length = 0;
         }
+        const ledger = Math.max(0, Math.floor(Number(this.runFragments) || 0));
+        this._displayedRunFragments = ledger;
+        this.ui_updateRunFragments({ pulse: false, delta: 0 });
+        return ledger;
+    },
+
+    /**
+     * [Ver 14.0] 驱动活跃 RuneShardDrop 状态更新（主画布已由 floatingTexts 自动驱动，亦支持无头单测显式步进）
+     */
+    spawn_updateRuneShardDrops(timeScale = 1) {
+        if (!Array.isArray(this.runeShardDrops)) return;
+        for (let i = this.runeShardDrops.length - 1; i >= 0; i--) {
+            const shard = this.runeShardDrops[i];
+            if (!shard || !shard.active) {
+                this.runeShardDrops.splice(i, 1);
+                continue;
+            }
+            shard.update(timeScale);
+        }
+    },
+
+    /**
+     * [Ver 14.0] 绘制活跃 RuneShardDrop 实体（供显式绘制调用）
+     */
+    spawn_drawRuneShardDrops(ctx) {
+        if (!ctx || !Array.isArray(this.runeShardDrops)) return;
+        for (let i = 0; i < this.runeShardDrops.length; i++) {
+            const shard = this.runeShardDrops[i];
+            if (shard && shard.active) shard.draw(ctx);
+        }
+    },
+
+    /**
+     * [Ver 14.0] 正式补齐全局缺失的 ui_updateRunFragments() 钩子：
+     * 统一同步像素顶栏、DOM 顶栏、炼金台与符文锻铁台的局内碎片读数与脉冲反馈。
+     */
+    ui_updateRunFragments({ pulse = false, delta = 0 } = {}) {
+        const ledger = Math.max(0, Math.floor(Number(this.runFragments) || 0));
+        const hasInFlight = Array.isArray(this.runeShardDrops) && this.runeShardDrops.some(s => s && s.active);
+        if (!hasInFlight) {
+            this._displayedRunFragments = ledger;
+        }
+        const displayVal = typeof this._displayedRunFragments === 'number'
+            ? Math.min(ledger, Math.max(0, Math.floor(this._displayedRunFragments)))
+            : ledger;
+
+        if (pulse && delta > 0) {
+            triggerFragmentPouchPulse(this, delta);
+        }
+
+        if (typeof document !== 'undefined') {
+            const domCount = document.getElementById('hud-run-fragments-count')
+                || document.querySelector('#unified-top-bar [data-fragment-count]');
+            if (domCount) domCount.textContent = String(displayVal);
+
+            const anvilBal = document.getElementById('rune-anvil-frag-balance');
+            if (anvilBal) anvilBal.textContent = String(ledger);
+
+            if (typeof this._ui_updateLauncherShardCount === 'function') {
+                this._ui_updateLauncherShardCount();
+            }
+        }
+        return displayVal;
     },
 
 /**

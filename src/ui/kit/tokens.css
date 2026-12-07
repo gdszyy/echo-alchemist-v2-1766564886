@@ -1,0 +1,601 @@
+/* ============================================================================
+ * src/ui/kit/tokens.css — L0 暗黑炼金像素 UI 统一设计令牌与原子原语样式基座
+ *
+ * 单一事实源（SSOT）：docs/ui_architecture/00_unified_ui_design_standard.md
+ *                    & docs/ui_architecture/03_ui_icon_component_catalog.md
+ * - 全站暗黑炼金表面、语义色盘、L0–L9 Z-Index 阶梯、安全区常量
+ * - WCAG 2.1 AAA 对比度（≥7.0:1）与禁用态 opacity: 1 !important 铁律
+ * - 硬像素 0px 直角（仅球体 / 宝石光点豁免）
+ * ============================================================================ */
+
+:root {
+    /* ── 1. L0 虚空与墨黑 ── */
+    --ea-ink: #07060c;
+    --ea-void: #0c0b14;
+    --alch-ink: #07060c;
+    --alch-void: #0c0b14;
+
+    /* ── 2. L1 黑曜石与内凹井 ── */
+    --ea-obsidian-0: #0f1218;
+    --ea-obsidian-shell: #10131c;
+    --ea-well: #0a0d12;
+    --ea-well-orb: #0d1320;
+    --ea-well-bronze: #291f0d;
+    --ea-well-jade: #102a22;
+    --ea-well-blood: #2b1416;
+    --alch-surface-bg: #0f1218;
+    --alch-surface-inset: #0a0d12;
+
+    /* ── 3. L2 锻铁与磨石 ── */
+    --ea-iron-1: #141923;
+    --ea-iron-2: #181d25;
+    --ea-iron-3: #1c222e;
+    --ea-iron-disabled: #161b24;
+    --ea-iron-bevel-hi: #293142;
+    --ea-line-quiet: #2b3342;
+    --ea-line-iron: #3c4657;
+    --ea-line-hover: #4a576c;
+    --alch-surface-panel: #181d25;
+    --alch-surface-raised: #232a34;
+    --alch-border-line: #313a46;
+    --alch-border-hi: #46505d;
+
+    /* ── 4. L3 古铜与鎏金（唯一交互与超凡金属） ── */
+    --ea-brass-shadow: #544326;
+    --ea-brass-dim: #6e5529;
+    --ea-brass-mid: #a6823c;
+    --ea-brass-cta: #d4a644;
+    --ea-brass-hi: #f4c856;
+    --ea-brass-gleam: #fde9a6;
+    --alch-brass-dark: #7a4e14;
+    --alch-brass: #d29c2a;
+    --alch-brass-hi: #efc75a;
+    --alch-brass-peak: #fde9a6;
+
+    /* ── 5. 语义状态与稀有度边框唯一色盘 ── */
+    --ea-jade-cta: #4ec796;
+    --ea-jade-rim: #3d8c70;
+    --ea-blood-rim: #9e4b4b;
+    --alch-good: #86d14e;
+    --alch-warn: #f99b2a;
+    --alch-danger: #e8685c;
+    --alch-danger-bg: #3b1018;
+    --alch-info: #8fcbff;
+    --alch-focus: #86ecea;
+    --alch-sp: #3ec6cc;
+
+    --alch-rarity-common: #828d9a;
+    --alch-rarity-rare: #509fec;
+    --alch-rarity-epic: #a768dc;
+    --alch-rarity-legendary: #efc75a;
+    --alch-rarity-cursed: #e8685c;
+
+    /* ── 6. 10 大核心属性与特殊形态同源语义色盘 ── */
+    --ea-attr-damage: #ef4444;
+    --ea-attr-multicast: #60a5fa;
+    --ea-attr-pyro: #fb923c;
+    --ea-attr-cryo: #67e8f9;
+    --ea-attr-lightning: #facc15;
+    --ea-attr-venom: #4ade80;
+    --ea-attr-pierce: #a855f7;
+    --ea-attr-bounce: #f472b6;
+    --ea-attr-scatter: #f59e0b;
+    --ea-attr-laser: #38bdf8;
+    --ea-attr-explosive: #f97316;
+    --ea-attr-overcharge: #38bdf8;
+    --ea-attr-echo: #cbd5e1;
+    --ea-attr-wind: #2dd4bf;
+    --ea-attr-flying-sword: #bae6fd;
+
+    /* ── 7. 文本对比阶梯（黑曜石底 WCAG 2.1 AAA ≥ 7.0:1） ── */
+    --ea-text-main: #f0f3f5;
+    --ea-text-parchment: #f0e8d4;
+    --ea-text-sub: #cbd3dc;
+    --ea-text-muted: #a9b2bc;
+    --ea-text-gold: #f3dfaa;
+    --ea-text-disabled: #d4dae0;
+    --alch-text-main: #f0f3f5;
+    --alch-text-sub: #c5cdd6;
+    --alch-text-muted: #a9b2bc;
+    --alch-text-gold: #efc75a;
+    --alch-text-on-brass: #07060c;
+
+    /* ── 8. 间距、字阶与像素硬直角铁律 ── */
+    --space-1: 4px;
+    --space-2: 8px;
+    --space-3: 12px;
+    --space-4: 16px;
+    --space-5: 20px;
+    --space-6: 24px;
+    --font-pixel: 'Fusion Pixel 12px Proportional SC', 'Microsoft YaHei', monospace;
+    --text-xs: 10px;
+    --text-sm: 11px;
+    --text-base: 12px;
+    --text-md: 14px;
+    --text-lg: 16px;
+    --text-xl: 20px;
+    --radius-ui: 0px;
+    --radius-orb: 50%;
+    --border-pixel: 2px;
+    --touch-min: 44px;
+    --ea-shadow-sm: 0 2px 0 #07060c;
+    --ea-shadow-md: 2px 3px 0 #07060c;
+    --ea-shadow-lg: 0 0 0 2px #07060c, 0 6px 0 #07060c;
+
+    /* ── 9. 全站权威 L0–L9 Z-Index 阶梯（零碰撞单一事实源） ── */
+    --z-canvas: 1;
+    --z-hotspots: 30;
+    --z-dock: 42;
+    --z-workshop-hud: 58;
+    --z-tilt-dock: 68;
+    --z-run-shop-dock: 72;
+    --z-topbar: 150;
+    --z-hud: 150;
+    --z-phase: 1010;
+    --z-phase-meta: 1010;
+    --z-phase-shop: 1020;
+    --z-phase-gameover: 1030;
+    --z-phase-selection: 1040;
+    --z-phase-relic: 1050;
+    --z-phase-rune: 1060;
+    --z-phase-truthbook: 1090;
+    --z-drawer: 2100;
+    --z-run-shop: 2210;
+    --z-marble-shop: 2220;
+    --z-chaos-slot: 2230;
+    --z-overlay-dispatch: 3100;
+    --z-overlay-gacha: 3200;
+    --z-overlay-gacha-flyer: 3210;
+    --z-overlay-plinko: 3300;
+    --z-overlay-anvil: 3350;
+    --z-anvil-forge: 3350;
+    --z-overlay-vault: 3400;
+    --z-overlay-showcase: 3500;
+    --z-overlay-demo: 3600;
+    --z-overlay-skill-sheet: 3650;
+    --z-pause: 4100;
+    --z-confirm: 4200;
+    --z-bullet-anatomy: 5100;
+    --z-anatomy: 5100;
+    --z-truthbook-overlay: 6100;
+    --z-codex-top: 6100;
+    --z-boss-banner: 7100;
+    --z-round-banner: 7200;
+    --z-tutorial: 7300;
+    --z-toast: 7500;
+    --z-crt: 9000;
+
+    /* ── 10. 安全区与战斗底栏锁死高度常量 ── */
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --mobile-bottom-dock-h: 96px;
+    --desktop-bottom-dock-h: 108px;
+    --dock-bottom-reserve: 96px;
+    --combat-dock-gap: 8px;
+    --hud-top-h: 36px;
+}
+
+@media (min-height: 721px) and (min-width: 421px) {
+    :root {
+        --dock-bottom-reserve: 108px;
+    }
+}
+
+/* ============================================================================
+ * L1 Icon & Gem Pips 原子样式（零 "L1"/"Lv.1" 硬贴字）
+ * ============================================================================ */
+.alch-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    line-height: 1;
+    vertical-align: middle;
+    pointer-events: none;
+    image-rendering: pixelated;
+}
+.alch-icon svg,
+.alch-icon img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    image-rendering: pixelated;
+}
+
+.alch-rune-pips,
+.alch-tier-pips {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    line-height: 1;
+    flex: 0 0 auto;
+    pointer-events: none;
+}
+.alch-pip {
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    background: #141923;
+    border: 1px solid #46505d;
+    box-shadow: inset 1px 1px 0 #07060c;
+    transform: rotate(45deg);
+    box-sizing: border-box;
+    border-radius: 0 !important;
+}
+.alch-pip.is-lit {
+    background: var(--pip-color, #efc75a);
+    border-color: #07060c;
+    box-shadow: inset 1px 1px 0 #fff9db, 0 0 0 1px rgba(7, 6, 12, 0.9);
+}
+.alch-pip.is-crown {
+    transform: translateY(-1px) rotate(45deg);
+    background: #fff3c8;
+    border-color: #07060c;
+    box-shadow: inset 1px 1px 0 #ffffff, 0 0 0 1px var(--pip-color, #efc75a);
+}
+.alch-sp-pips {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    line-height: 1;
+}
+.alch-sp-pip {
+    display: inline-block;
+    width: 5px;
+    height: 5px;
+    background: #3ec6cc;
+    border: 1px solid #07060c;
+    box-shadow: inset 1px 1px 0 #d2fffb;
+    transform: rotate(45deg);
+    box-sizing: border-box;
+}
+
+/* 符文零文字稀有度边框瓦片 */
+.alch-rune-tile {
+    position: relative;
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    padding: 3px 3px 4px;
+    background: var(--ea-well);
+    border: 2px solid var(--alch-rarity-common);
+    box-shadow: inset 1px 1px 0 rgba(240, 243, 245, 0.14), inset -2px -2px 0 var(--ea-ink), 2px 2px 0 var(--ea-ink);
+    box-sizing: border-box;
+    border-radius: 0 !important;
+}
+.alch-rune-tile.rarity-rare { border-color: var(--alch-rarity-rare); background: #0c1728; }
+.alch-rune-tile.rarity-epic { border-color: var(--alch-rarity-epic); background: #170e26; }
+.alch-rune-tile.rarity-legendary { border-color: var(--alch-rarity-legendary); background: #241a09; }
+.alch-rune-tile.lv-2 { box-shadow: inset 0 0 0 1px rgba(216, 240, 255, 0.35), 2px 2px 0 var(--ea-ink); }
+.alch-rune-tile.lv-3 { box-shadow: inset 0 0 0 1px rgba(254, 240, 138, 0.68), 2px 2px 0 var(--ea-ink); }
+
+/* ============================================================================
+ * L2 Atomic Primitives：AlchButton / AlchChip / AlchModalHeader / AlchSkillCard
+ * 全量 WCAG 2.1 AAA (≥7.0:1)，禁用态 opacity: 1 !important，0px 硬直角
+ * ============================================================================ */
+.alch-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    min-height: 36px;
+    padding: 0 10px;
+    border-radius: 0 !important;
+    border-image: none !important;
+    font-family: var(--font-pixel);
+    font-size: 11px;
+    font-weight: 900;
+    line-height: 1.1;
+    white-space: nowrap;
+    cursor: pointer;
+    user-select: none;
+    touch-action: manipulation;
+    box-sizing: border-box;
+    text-shadow: none !important;
+    opacity: 1 !important;
+    transition: transform 0.08s ease, border-color 0.12s ease;
+}
+.alch-btn:active:not(:disabled) {
+    transform: translateY(2px);
+}
+.alch-btn.is-sm { min-height: 32px; padding: 0 8px; font-size: 11px; }
+.alch-btn.is-md { min-height: 44px; padding: 0 12px; font-size: 12px; }
+.alch-btn.is-lg { min-height: 48px; padding: 0 14px; font-size: 13px; }
+.alch-btn.is-full { width: 100%; }
+
+.alch-btn.is-primary {
+    background: #d4a644 !important;
+    color: #07060c !important;
+    border: 2px solid #f4c856 !important;
+    box-shadow: inset 1px 1px 0 #fde9a6, inset -2px -2px 0 #6e4816, 0 2px 0 #07060c !important;
+}
+.alch-btn.is-secondary {
+    background: #181d25 !important;
+    color: #f0e8d4 !important;
+    border: 2px solid #4a576c !important;
+    box-shadow: inset 1px 1px 0 #293142, inset -2px -2px 0 #07060c, 0 2px 0 #07060c !important;
+}
+.alch-btn.is-danger {
+    background: #2b1416 !important;
+    color: #fecaca !important;
+    border: 2px solid #e8685c !important;
+    box-shadow: inset 1px 1px 0 #561f24, inset -2px -2px 0 #07060c, 0 2px 0 #07060c !important;
+}
+.alch-btn.is-jade {
+    background: #102a22 !important;
+    color: #e6faf1 !important;
+    border: 2px solid #4ec796 !important;
+    box-shadow: inset 1px 1px 0 #205242, inset -2px -2px 0 #07060c, 0 2px 0 #07060c !important;
+}
+.alch-btn:disabled,
+.alch-btn[aria-disabled="true"],
+.alch-btn.is-disabled {
+    background: #161b24 !important;
+    color: #d4dae0 !important;
+    border: 2px dashed #4a576c !important;
+    box-shadow: none !important;
+    cursor: not-allowed !important;
+    opacity: 1 !important;
+}
+
+.alch-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 7px;
+    background: #0a0d12;
+    color: #f0e8d4;
+    border: 1.5px solid #3c4657;
+    border-radius: 0 !important;
+    font-size: 11px;
+    font-weight: 800;
+    line-height: 1.2;
+    white-space: nowrap;
+    flex-shrink: 0;
+    font-variant-numeric: tabular-nums;
+    box-sizing: border-box;
+}
+.alch-chip.is-gold {
+    background: #291f0d;
+    border-color: #a6823c;
+    color: #fde9a6;
+}
+.alch-chip.is-danger {
+    background: #2b1416;
+    border-color: #9e4b4b;
+    color: #fecaca;
+}
+.alch-chip.is-jade {
+    background: #102a22;
+    border-color: #3d8c70;
+    color: #e6faf1;
+}
+
+.alch-modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 44px;
+    padding-bottom: 8px;
+    border-bottom: 2px solid #3c4657;
+    box-sizing: border-box;
+}
+.alch-modal-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    flex: 1 1 auto;
+}
+.alch-modal-title {
+    font-size: 15px;
+    font-weight: 900;
+    color: #f3dfaa;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.alch-modal-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 0 0 auto;
+}
+.alch-modal-icon-btn {
+    min-width: 36px;
+    min-height: 36px;
+    padding: 0 8px;
+}
+
+/* ── P7: AlchSkillCard（64px 精简卡 · 折叠长说明） ── */
+.alch-skill-section {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+.alch-skill-section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 11px;
+    font-weight: 900;
+    color: #f3dfaa;
+    letter-spacing: 0.03em;
+}
+.alch-skill-section-hint {
+    font-size: 10px;
+    font-weight: 700;
+    color: #a9b2bc;
+}
+.alch-skill-locked-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 36px;
+    padding: 6px 10px;
+    background: #10131c;
+    border: 1.5px dashed #4a576c;
+    color: #d4dae0;
+    font-size: 11px;
+    font-weight: 800;
+    border-radius: 0 !important;
+    box-sizing: border-box;
+}
+.alch-skill-card {
+    position: relative;
+    background: #141923;
+    border: 2px solid #3c4657;
+    box-shadow: inset 1px 1px 0 #293142, inset -2px -2px 0 #07060c, 2px 2px 0 #07060c;
+    border-radius: 0 !important;
+    box-sizing: border-box;
+    transition: border-color 0.12s ease, background 0.12s ease;
+}
+.alch-skill-card.is-equipped {
+    background: #241b0c;
+    border-color: #d4a644;
+    box-shadow: inset 3px 0 0 #f4c856, inset 1px 1px 0 rgba(253, 233, 166, 0.22), 2px 2px 0 #07060c;
+}
+.alch-skill-card.is-selectable .alch-skill-card-main {
+    cursor: pointer;
+}
+.alch-skill-card-main {
+    display: grid;
+    grid-template-columns: 42px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px;
+    min-height: 60px;
+    padding: 6px 8px;
+    box-sizing: border-box;
+}
+.alch-skill-icon-col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    width: 42px;
+    padding: 3px 0;
+    background: #0a0d12;
+    border: 1.5px solid #2b3342;
+    box-sizing: border-box;
+}
+.alch-skill-info-col {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 4px;
+    min-width: 0;
+}
+.alch-skill-name-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+.alch-skill-name {
+    font-size: 13px;
+    font-weight: 900;
+    color: #f0f3f5;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.alch-skill-eq-mark {
+    display: inline-flex;
+    align-items: center;
+    padding: 0 4px;
+    background: #291f0d;
+    border: 1px solid #d4a644;
+    color: #fde9a6;
+    font-size: 10px;
+    font-weight: 900;
+    line-height: 1.3;
+    flex: 0 0 auto;
+}
+.alch-skill-delta {
+    font-size: 11px;
+    font-weight: 800;
+    color: #cbd3dc;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-variant-numeric: tabular-nums;
+}
+.alch-skill-action-col {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex: 0 0 auto;
+}
+.alch-skill-upgrade-btn {
+    min-width: 68px;
+    min-height: 36px;
+    padding: 0 8px;
+    font-variant-numeric: tabular-nums;
+}
+.alch-skill-max-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 64px;
+    min-height: 30px;
+    padding: 0 8px;
+    background: #291f0d;
+    border: 1.5px solid #d4a644;
+    color: #fde9a6;
+    font-size: 11px;
+    font-weight: 900;
+    white-space: nowrap;
+}
+.alch-skill-details {
+    border-top: 1px solid #2b3342;
+    background: #0f1218;
+}
+.alch-skill-details > summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 3px 8px;
+    font-size: 10px;
+    font-weight: 800;
+    color: #a9b2bc;
+    cursor: pointer;
+    list-style: none;
+    user-select: none;
+}
+.alch-skill-details > summary::-webkit-details-marker {
+    display: none;
+}
+.alch-skill-details[open] > summary {
+    color: #f3dfaa;
+    border-bottom: 1px solid #232a34;
+}
+.alch-skill-details-body {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 8px;
+    font-size: 11px;
+    line-height: 1.45;
+    color: #cbd3dc;
+}
+.alch-skill-details-desc {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+/* ── 全局 Toast L8 强制置顶（挂 document.body 时任何浮层之上 100% 可见） ── */
+body > #toast,
+#game-container > #toast,
+#toast.toast-visible {
+    position: fixed !important;
+    z-index: var(--z-toast, 7500) !important;
+}

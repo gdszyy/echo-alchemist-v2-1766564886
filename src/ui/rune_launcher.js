@@ -25,10 +25,12 @@ import { getRuneIconSrc } from '../bitmap_icons.js'; // [Phase 5A Task 5.A6] 位
 import { pxIconHtml } from '../pixel/icon_html.js';
 import { POTION_FORM_OPTIONS, getPotionFormOption, validatePotionNesting, validatePotionSpellTree } from '../potion_nesting.js';
 import { POTION_SPELL_CONTENT_RUNE_COUNT, resolvePotionSpellContent } from '../potion_spell_content.js';
+import { openRuneAnvilForge, renderRuneGemPipsHtml, RUNE_RARITY_FRAME_TOKENS } from './rune_anvil_ui.js';
+import { RUNE_FORGE_FRAGMENT_COST } from '../combat/rune_forging.js';
 
 /**
- * 构建符文图标 HTML（统一的符文展示辅助函数）
- * 生成带黑底、稀有度边框、等级角标的 .rune-icon-frame 元素 HTML字符串。
+ * 构建符文图标 HTML（统一的符文展示辅助函数 — Ver 14.0 彻底去除 "L1"/"Lv.1" 贴字）
+ * 生成带黑曜石底、4 档稀有度金属边框、底部 1–3 颗微光宝石点的 .rune-icon-frame 元素 HTML 字符串。
  * @param {object} runeDef - RUNE_DB 中的符文定义对象（包含 icon, rarity 字段）
  * @param {number} runeLevel - 符文等级（1/2/3）
  * @param {string} [extraClass=''] - 额外的 CSS class（如尺寸类）
@@ -37,18 +39,31 @@ import { POTION_SPELL_CONTENT_RUNE_COUNT, resolvePotionSpellContent } from '../p
 function _ui_buildRuneIconHTML(runeDef, runeLevel, extraClass = '') {
     const rarity = (runeDef && runeDef.rarity) ? runeDef.rarity : 'common';
     const icon   = (runeDef && runeDef.icon)   ? runeDef.icon   : '🔮';
-    const lv     = runeLevel || 1;
-    const lvClass = `lv-${Math.min(lv, 3)}`;
+    const lv     = Math.max(1, Math.min(3, Math.floor(Number(runeLevel) || 1)));
+    const lvClass = `lv-${lv}`;
     const rarityClass = `rarity-${rarity}`;
-    const lvLabel = `Lv.${lv}`;
+    const tok = RUNE_RARITY_FRAME_TOKENS[rarity] || RUNE_RARITY_FRAME_TOKENS.common;
+    const runeName = (runeDef && runeDef.name) ? runeDef.name : '符文';
+    const borderWidth = rarity === 'legendary' ? 2 : (rarity === 'epic' ? 2 : 1.5);
+    const frameStyle = [
+        'position:relative',
+        'display:inline-flex',
+        'align-items:center',
+        'justify-content:center',
+        `background:${tok.bg}`,
+        `border:${borderWidth}px solid ${tok.border}`,
+        `box-shadow:inset 0 0 0 1px ${tok.borderInner}`,
+        'padding-bottom:6px',
+    ].join(';');
 
     // [Phase 5A Task 5.A6] 位图符文图标：优先使用 48×48 位图，fallback 到 emoji
     const bitmapSrc = runeDef ? getRuneIconSrc(runeDef.id) : null;
     const iconContent = bitmapSrc
-        ? `<img src="${bitmapSrc}" alt="${icon}" style="width:80%;height:80%;object-fit:contain;display:block;margin:auto;" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='inline';"><span style="display:none;">${icon}</span>`
+        ? `<img src="${bitmapSrc}" alt="${_ui_escapeHtml(runeName)}" style="width:78%;height:78%;object-fit:contain;display:block;margin:auto;" loading="lazy" onerror="this.style.display='none';this.nextElementSibling.style.display='inline';"><span style="display:none;">${icon}</span>`
         : icon;
+    const gemPips = renderRuneGemPipsHtml(lv, rarity);
 
-    return `<span class="rune-icon-frame ${rarityClass} ${lvClass}${extraClass ? ' ' + extraClass : ''}">${iconContent}<span class="rune-lv-badge">${lvLabel}</span></span>`;
+    return `<span class="rune-icon-frame ${rarityClass} ${lvClass}${extraClass ? ' ' + extraClass : ''}" style="${frameStyle}" aria-label="${_ui_escapeHtml(runeName)} · ${tok.name} · ${lv}级">${iconContent}${gemPips}</span>`;
 }
 
 function _ui_escapeHtml(value) {
@@ -316,16 +331,86 @@ export const rune_launcher_system = {
 
 
     /**
-     * 更新符文发射器面板顶部的符文碎片计数显示
+     * [Ver 14.0] 一键唤起暗黑炼金「符文锻铁台」（L4 z-index: 3350 无损覆层）
+     */
+    ui_openRuneAnvilForge(options = {}) {
+        return openRuneAnvilForge(this, {
+            ...options,
+            onComplete: (output) => {
+                this._ui_updateLauncherShardCount();
+                this.ui_updateRuneGrid({ announceUnlocks: false });
+                if (typeof options.onComplete === 'function') options.onComplete(output);
+            },
+            onCancel: () => {
+                this._ui_updateLauncherShardCount();
+                if (typeof options.onCancel === 'function') options.onCancel();
+            },
+        });
+    },
+
+    /**
+     * [Ver 14.0] 在炼金台顶部页签下方显著挂载「⚒️ 符文锻铁台」古铜入口条
+     * @private
+     */
+    _ui_ensureRuneAnvilEntryBtn() {
+        if (typeof document === 'undefined') return;
+        const panel = document.getElementById('phase-rune-launcher');
+        const card = panel?.querySelector?.('.rune-launcher-card');
+        const tabLauncher = document.getElementById('rune-tab-launcher');
+        const tabRow = tabLauncher?.parentElement;
+        if (!card || !tabRow || !tabRow.parentElement) return;
+
+        let bar = document.getElementById('rune-anvil-entry-bar');
+        if (!bar) {
+            bar = document.createElement('div');
+            bar.id = 'rune-anvil-entry-bar';
+            bar.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;';
+            bar.innerHTML = `
+                <button type="button" id="rune-anvil-entry-btn" style="width:100%;min-height:44px;padding:6px 12px;background:#2a1d08;color:#fef3c7;border:2px solid #efc75a;font-size:13px;font-weight:900;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:8px;opacity:1;">
+                    <span>⚒️ 符文锻铁台</span>
+                    <span id="rune-anvil-entry-meta" style="font-size:11px;font-weight:800;color:#fde9a6;">💎 0 / ${RUNE_FORGE_FRAGMENT_COST}</span>
+                </button>
+            `;
+            tabRow.parentElement.insertBefore(bar, tabRow.nextSibling);
+            const btn = bar.querySelector('#rune-anvil-entry-btn');
+            if (btn) {
+                btn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    audio.playUiClick('confirm');
+                    this.ui_openRuneAnvilForge();
+                });
+            }
+        }
+        const runFrags = Math.max(0, Math.floor(Number(this.runFragments) || 0));
+        const metaEl = document.getElementById('rune-anvil-entry-meta');
+        const btnEl = document.getElementById('rune-anvil-entry-btn');
+        if (metaEl) {
+            const ready = runFrags >= RUNE_FORGE_FRAGMENT_COST;
+            metaEl.textContent = ready
+                ? `💎 ${runFrags} · 起炉 ${RUNE_FORGE_FRAGMENT_COST} ▸`
+                : `💎 ${runFrags}/${RUNE_FORGE_FRAGMENT_COST} (局内碎片)`;
+        }
+        if (btnEl) {
+            btnEl.style.borderColor = runFrags >= RUNE_FORGE_FRAGMENT_COST ? '#efc75a' : '#64748b';
+        }
+    },
+
+    /**
+     * 更新符文发射器面板顶部的符文碎片计数显示（局内优先主显局内碎片，局外主显局外符文碎片）
      * @private
      */
     _ui_updateLauncherShardCount() {
+        this._ui_ensureRuneAnvilEntryBtn();
         const el = document.getElementById('launcher-shard-count');
         if (el) {
-            const fragments = (typeof this.meta_getResourceCount === 'function')
+            const inRunPhases = new Set(['gathering', 'combat', 'workshop', 'selection', 'training', 'relic']);
+            const isInRun = inRunPhases.has(this.phase);
+            const metaFragments = (typeof this.meta_getResourceCount === 'function')
                 ? this.meta_getResourceCount('rune_fragments')
                 : (this.saveData && this.saveData.runeFragments ? this.saveData.runeFragments : 0);
-            el.textContent = fragments.toLocaleString();
+            const runFragments = Math.max(0, Math.floor(Number(this.runFragments) || 0));
+            const shown = isInRun ? runFragments : metaFragments;
+            el.textContent = shown.toLocaleString();
             const display = document.getElementById('launcher-shard-display');
             if (display) {
                 let scopeLabel = document.getElementById('launcher-shard-scope-label');
@@ -335,9 +420,15 @@ export const rune_launcher_system = {
                     scopeLabel.className = 'text-[9px] text-purple-200/70 ml-1 whitespace-nowrap';
                     display.appendChild(scopeLabel);
                 }
-                scopeLabel.textContent = '局外符文碎片';
-                display.setAttribute('aria-label', `局外符文碎片，跨局保留，当前 ${fragments}`);
-                display.title = '局外符文碎片：跨局保留，可用于永久成长';
+                if (isInRun) {
+                    scopeLabel.textContent = '局内碎片（仅本局）';
+                    display.setAttribute('aria-label', `局内碎片（仅本局），当前 ${runFragments}，可用于符文锻铁台与商摊`);
+                    display.title = `局内碎片（仅本局）：${runFragments} · 局外符文碎片：${metaFragments}`;
+                } else {
+                    scopeLabel.textContent = '局外符文碎片';
+                    display.setAttribute('aria-label', `局外符文碎片，跨局保留，当前 ${metaFragments}`);
+                    display.title = '局外符文碎片：跨局保留，可用于永久成长';
+                }
             }
         }
     },
@@ -1058,13 +1149,15 @@ export const rune_launcher_system = {
                     ? 'rune-list-card--pending'
                     : '',
             ].join(' ');
+            const statInfo = _ui_getStatInfo(runeDef.baseStat || runeDef.element);
+            const layers = (runeDef.baseStatPerLevel || 1) * runeLevel;
             card.innerHTML = `
                 <div class="rune-list-card__icon" style="font-size:22px;">
                     ${_ui_buildRuneIconHTML(runeDef, runeLevel)}
                 </div>
                 <div class="rune-list-card__body">
                     <div class="rune-list-card__title">${runeDef.name}</div>
-                    <div class="rune-list-card__meta">${runeDef.element}</div>
+                    <div class="rune-list-card__meta">${statInfo.icon} ${statInfo.name} +${layers}</div>
                 </div>
                 ${isPending ? '<span class="text-amber-300 text-sm shrink-0">→</span>' : ''}
             `;
@@ -1120,13 +1213,15 @@ export const rune_launcher_system = {
                     ? 'rune-list-card--selected'
                     : '',
             ].join(' ');
+            const statInfo = _ui_getStatInfo(runeDef.baseStat || runeDef.element);
+            const layers = (runeDef.baseStatPerLevel || 1) * runeLevel;
             card.innerHTML = `
                 <div class="rune-list-card__icon" style="font-size:22px;">
                     ${_ui_buildRuneIconHTML(runeDef, runeLevel)}
                 </div>
                 <div class="rune-list-card__body">
                     <div class="rune-list-card__title">${runeDef.name}</div>
-                    <div class="rune-list-card__meta">${runeDef.element}</div>
+                    <div class="rune-list-card__meta">${statInfo.icon} ${statInfo.name} +${layers}</div>
                 </div>
                 ${isSelected ? '<span class="text-purple-300 text-sm shrink-0">✓</span>' : ''}
             `;
@@ -1970,9 +2065,8 @@ export const rune_launcher_system = {
             if (rune) {
                 slot.innerHTML = `
                     <div class="potion-draft-rune__icon">${_ui_buildRuneIconHTML(rune.def, rune.level)}</div>
-                    <div class="potion-draft-rune__level">Lv.${rune.level || 1}</div>
                 `;
-                slot.title = `${rune.def?.name || rune.id || '符文'} Lv.${rune.level || 1}（已消耗）`;
+                slot.title = `${rune.def?.name || rune.id || '符文'}（${rune.level || 1}级，已消耗）`;
             } else {
                 slot.innerHTML = '<span class="potion-draft-rune__empty-dot"></span>';
                 slot.title = '空投料槽';
@@ -2279,11 +2373,12 @@ export const rune_launcher_system = {
             card.className = [
                 'rune-list-card w-full cursor-pointer select-none text-left',
             ].join(' ');
+            const pStat = _ui_getStatInfo(info.def?.baseStat || info.element);
             card.innerHTML = `
                 <div class="rune-list-card__icon" style="font-size:22px;">${_ui_buildRuneIconHTML(info.def, info.level)}</div>
                 <div class="rune-list-card__body">
                     <div class="rune-list-card__title">${info.def.name}</div>
-                    <div class="rune-list-card__meta">${info.element} · Lv.${info.level}</div>
+                    <div class="rune-list-card__meta">${pStat.icon} ${pStat.name}</div>
                 </div>
                 <span class="text-emerald-300 text-[10px] shrink-0">投入</span>
             `;

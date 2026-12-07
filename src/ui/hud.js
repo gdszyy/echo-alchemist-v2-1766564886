@@ -38,9 +38,24 @@ import {
     getScatterStackOffsets,
     COMPOSITE_COLORS,
 } from '../render/composite_ammo_visuals.js';
+import {
+    drawMetallicMarble,
+    resolveMarbleTier,
+} from '../render/marble_craft_renderer.js';
 import { audio } from '../audio.js';
 import { getAmmoTokenDataUrl } from '../pixel/ammo_token.js';
 import { showToast } from '../entities.js';
+import { getCombatPlayfieldMetrics, computeGameSpatialBounds } from '../utils/emitter_geometry.js';
+import { getRunFragmentPouchRect, pulseRunFragmentPouch } from '../pixel/hud_combat.js';
+import { SEMANTIC_ATTR_COLORS, Z_INDEX } from './kit/tokens.js';
+import { renderGameIcon, renderRuneTierPipsHtml } from './kit/icon_registry.js';
+import {
+    renderAlchButton,
+    renderAlchChip,
+    renderAlchSkillCard,
+    renderAlchModalHeader,
+    getSkillCompactDelta,
+} from './kit/primitives.js';
 
 const COMBAT_DOCK_SLOT_COUNT = 3;
 const COMBAT_DOCK_LONG_PRESS_MS = 380;
@@ -142,20 +157,45 @@ function _drawCombatDockMarbleFrame(ctx, recipe, size, time, slotIndex) {
     ctx.ellipse(cx + 1.5, cy + baseR * 0.95, baseR * 0.78, baseR * 0.26, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // 3. 真实复合特效弹珠本体（复用 drawCompositeAmmo）
+    // 3. 统一 5 档金属立体弹珠基底 + 真实复合特效弹珠本体（固定世界光照 + 5 档辨识金属环）
+    const marbleTier = resolveMarbleTier(recipe);
+    const orbType = recipe._marbleType || recipe.type || (p.isLaser ? 'laser' : (p.pyro > 0 ? 'pyro' : (p.cryo > 0 ? 'cryo' : (p.lightning > 0 ? 'lightning' : (p.venom > 0 ? 'venom' : (p.wind > 0 ? 'wind' : (p.flyingSword > 0 ? 'flying_sword' : (p.pierce > 0 ? 'pierce' : (p.bounce > 0 ? 'bounce' : (p.scatter > 0 ? 'scatter' : 'damage'))))))))));
     if (p.scatter > 0) {
         const offsets = getScatterStackOffsets(p.scatter, baseR);
         for (const off of offsets) {
+            const subR = Math.max(7, baseR * off.scale);
+            drawMetallicMarble(ctx, {
+                x: cx + off.v,
+                y: cy + hoverY - off.u,
+                radius: subR * 1.06,
+                type: orbType,
+                tier: marbleTier,
+                rot: time * 0.45 + slotIndex * 0.9,
+                time,
+                glow: isPrimary,
+                shadow: false,
+            });
             drawCompositeAmmo(ctx, recipe, {
                 x: cx + off.v,
                 y: cy + hoverY - off.u,
-                radius: Math.max(7, baseR * off.scale),
+                radius: subR,
                 angle: -Math.PI / 2,
                 time,
                 animated: true,
             });
         }
     } else {
+        drawMetallicMarble(ctx, {
+            x: cx,
+            y: cy + hoverY,
+            radius: baseR * 1.12,
+            type: orbType,
+            tier: marbleTier,
+            rot: time * 0.55 + slotIndex * 1.1,
+            time,
+            glow: isPrimary,
+            shadow: false,
+        });
         drawCompositeAmmo(ctx, recipe, {
             x: cx,
             y: cy + hoverY,
@@ -329,15 +369,12 @@ function _bindCombatMarbleSlotGestures(game, slotEl, slotIndex) {
  */
 function _buildRuneIconEl(runeDef, runeLevel) {
     const rarity = (runeDef && runeDef.rarity) ? runeDef.rarity : 'common';
-    const icon   = (runeDef && runeDef.icon)   ? runeDef.icon   : '🔮';
-    const lv     = Math.min(runeLevel || 1, 3);
+    const runeId = (runeDef && runeDef.id) ? runeDef.id : 'rune_pyro_1';
+    const lv     = Math.max(1, Math.min(3, Math.floor(Number(runeLevel) || 1)));
     const frame  = document.createElement('span');
-    frame.className = `rune-icon-frame rarity-${rarity} lv-${lv}`;
-    frame.textContent = icon;
-    const badge = document.createElement('span');
-    badge.className = 'rune-lv-badge';
-    badge.textContent = `Lv.${runeLevel || 1}`;
-    frame.appendChild(badge);
+    frame.className = `rune-icon-frame alch-rune-tile rarity-${rarity} lv-${lv}`;
+    frame.setAttribute('aria-label', `${runeDef?.name || '符文'} ${lv}阶`);
+    frame.innerHTML = renderGameIcon(`rune:${runeId}`, { size: 18 }) + renderRuneTierPipsHtml(lv, rarity);
     return frame;
 }
 
@@ -1451,6 +1488,15 @@ export const hud_system = {
 /**
      */
     ui_updateUICache() {
+        // [Ver 14.1] 同步唯一安全区几何派生结果，确保炮台与防线在任何视口下恒高于底部 #combat-marble-dock (>=8px 净空)
+        if (Number.isFinite(this.width) && Number.isFinite(this.height) && this.height > 0) {
+            const metrics = getCombatPlayfieldMetrics(this.width, this.height);
+            this.playfieldBottomReservePx = metrics.bottomReserve;
+            this.cannonY = metrics.cannonY;
+            if (!Number.isFinite(this.defeatLineY) || this.defeatLineY > metrics.defeatLineY) {
+                this.defeatLineY = metrics.defeatLineY;
+            }
+        }
         const gaugeEl = document.getElementById('hero-gauge-container');
         if (gaugeEl) {
             const panelStack = document.getElementById('session-charge-stack');
@@ -1474,6 +1520,44 @@ export const hud_system = {
             // 兜底坐标
             this.uiCache = { x: this.width / 2, y: this.height - 100, el: null };
         }
+    },
+
+    /**
+     * 只读空间几何探针（供防遮挡自动化门禁与调试断言调用）
+     */
+    debug_getSpatialBounds() {
+        return computeGameSpatialBounds(this, {
+            fragmentPouchRect: getRunFragmentPouchRect(this),
+        });
+    },
+
+    /**
+     * 获取顶栏局内碎片囊坐标锚点（供击杀碎晶飞入）
+     */
+    getRunFragmentPouchRect() {
+        return getRunFragmentPouchRect(this);
+    },
+
+    /**
+     * 触发顶栏局内碎片囊脉冲动画与 +N 累加飞字
+     */
+    pulseRunFragmentPouch(delta = 0) {
+        return pulseRunFragmentPouch(delta, this);
+    },
+
+    /**
+     * 局内碎片数量同步钩子（补齐全仓历史调用，兼顾表现读数追平与囊袋脉冲）
+     */
+    ui_updateRunFragments(opts = {}) {
+        const total = Math.max(0, Math.floor(Number(this.runFragments) || 0));
+        if (opts && opts.pulse) {
+            pulseRunFragmentPouch(opts.delta || 0, this);
+        } else {
+            this._displayedRunFragments = total;
+        }
+        const skillSheetFrag = document.querySelector('#mobile-skill-guide-overlay [data-msg-frag-val] b');
+        if (skillSheetFrag) skillSheetFrag.textContent = String(total);
+        return total;
     },
 
 
@@ -1537,14 +1621,21 @@ export const hud_system = {
 
     /**
      * @method ui_openMobileSkillGuide
-     * @description [v13.0] 移动端技能解锁里程碑、Lv.1→Lv.3 碎片升级与流派奥义切换抽屉。
+     * @description [Ver 14.1] 极简组件化技能升级抽屉（SkillUpgradeSheet，L4 z:3650）：
+     *   - 单卡采用 64px AlchSkillCard（像素 ICON + SP 晶点 + 技能名 + 3 格宝石点 + 单行量化跃升 + 单消耗钮）
+     *   - 长篇机制说明默认折叠入 <details> 并附 📖 真理之书直达，单卡文字砍掉 ≥75%
+     *   - 挂载 document.body + G3 六事件止泡 + PauseLease + Esc 焦点还原
      */
     ui_openMobileSkillGuide() {
         if (typeof document === 'undefined') return false;
         const existing = document.getElementById('mobile-skill-guide-overlay');
-        if (existing) existing.remove();
+        if (existing) {
+            if (typeof existing.__alchCleanup === 'function') existing.__alchCleanup();
+            existing.remove();
+        }
 
-        const container = document.getElementById('game-container') || document.body;
+        const openerEl = document.activeElement;
+        const container = document.body || document.getElementById('game-container');
         const activeIds = new Set((this.activeSkills || []).map(s => s?.id));
         const pool = Array.isArray(this.unlockedSkills) ? this.unlockedSkills : (this.activeSkills || []);
         const tactical = pool.filter(s => s?.slotRole === 'tactical');
@@ -1554,94 +1645,107 @@ export const hud_system = {
             ? this.combat_getSkillSlotStatus()
             : {
                 awakened: !!this.firstSkillChargeUnlocked,
-                slot1: { unlocked: !!this.firstSkillChargeUnlocked, ruleText: '首次充能满条觉醒解锁', progressText: '' },
-                slot2: { unlocked: resonances.length > 0, ruleText: '第 4 回合 / 主属性 ≥6 层 / 首领战解锁', progressText: '' },
-                slot3: { unlocked: trumps.length > 0, ruleText: '符文词条 / 技能遗物 / 局内商店解锁', progressText: '' },
+                slot1: { unlocked: !!this.firstSkillChargeUnlocked, ruleText: '首满充能觉醒', progressText: '' },
+                slot2: { unlocked: resonances.length > 0, ruleText: 'R4 / 属性≥6 / 首领战', progressText: '' },
+                slot3: { unlocked: trumps.length > 0, ruleText: '词条 / 遗物 / 商店', progressText: '' },
             };
         const fragments = Math.max(0, Math.floor(Number(this.runFragments) || 0));
 
-        const renderUpgradeControl = (sk) => {
-            const up = typeof this.combat_getSkillUpgradeInfo === 'function'
-                ? this.combat_getSkillUpgradeInfo(sk.id)
-                : { level: 1, maxLevel: 3, nextLevel: 2, cost: 18, canUpgrade: false };
-            if (!up.nextLevel) {
-                return `<span style="display:inline-flex;align-items:center;min-height:28px;padding:0 9px;border-radius:7px;background:#0f172a;border:1.5px solid #fbbf24;color:#fde68a;font-size:11px;font-weight:800;">✨ Lv.${up.level} 满级</span>`;
-            }
-            if (up.canUpgrade) {
-                return `<button type="button" data-msg-upgrade="${sk.id}" style="min-height:30px;padding:0 10px;border-radius:7px;border:1.5px solid #fef08a;background:#fbbf24;color:#090d16;font-size:11px;font-weight:900;cursor:pointer;">⬆ 升至 Lv.${up.nextLevel} (${up.cost}碎片)</button>`;
-            }
-            return `<button type="button" data-msg-upgrade="${sk.id}" disabled aria-disabled="true" style="min-height:30px;padding:0 10px;border-radius:7px;border:2px dashed #64748b;background:#1e293b;color:#e2e8f0;font-size:11px;font-weight:800;cursor:not-allowed;">⏳ 升 Lv.${up.nextLevel} (${up.cost}碎片)</button>`;
+        const renderLockedBar = (slotInfo, shortLabel) => {
+            const prog = slotInfo?.progressText || slotInfo?.ruleText || '待解锁';
+            return `<div class="alch-skill-locked-bar">`
+                + `<span style="display:inline-flex;align-items:center;gap:5px;">${renderGameIcon('ui:lock', { size: 13 })}<span>${shortLabel}</span></span>`
+                + renderAlchChip({ value: prog, tone: 'default' })
+                + `</div>`;
         };
 
-        const renderLockedCard = (slotInfo, hintTitle) => `
-            <div class="msg-card is-locked" style="background:#0f172a;border:1.5px dashed #64748b;border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:4px;">
-                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-                    <span style="font-size:12.5px;font-weight:800;color:#f8fafc;">🔒 ${hintTitle}</span>
-                    <span style="font-size:10.5px;font-weight:800;color:#fbbf24;background:#1e293b;border:1px solid #64748b;border-radius:6px;padding:2px 6px;">${slotInfo.progressText || '待解锁'}</span>
-                </div>
-                <div style="font-size:11px;color:#e2e8f0;line-height:1.45;">解锁条件：${slotInfo.ruleText}</div>
-            </div>
-        `;
+        const renderSection = (title, hint, items, slotIdx, slotInfo, lockedLabel) => {
+            const cardsHtml = items.length === 0
+                ? renderLockedBar(slotInfo, lockedLabel)
+                : items.map(sk => {
+                    const eq = activeIds.has(sk.id);
+                    const lv = typeof this.combat_getSkillLevel === 'function' ? this.combat_getSkillLevel(sk.id) : 1;
+                    const up = typeof this.combat_getSkillUpgradeInfo === 'function'
+                        ? this.combat_getSkillUpgradeInfo(sk.id)
+                        : { level: lv, maxLevel: 3, nextLevel: lv < 3 ? lv + 1 : null, cost: 18, canUpgrade: false };
+                    return renderAlchSkillCard({
+                        skillId: sk.id,
+                        name: sk.name,
+                        spCost: sk.cost,
+                        level: lv,
+                        maxLevel: up.maxLevel || 3,
+                        nextLevel: up.nextLevel,
+                        upgradeCost: up.cost,
+                        canUpgrade: up.canUpgrade,
+                        isEquipped: eq,
+                        selectable: slotIdx > 0,
+                        pickValue: slotIdx > 0 ? `${slotIdx}:${sk.id}` : '',
+                        deltaText: getSkillCompactDelta(sk, lv, up.maxLevel || 3),
+                        detailDesc: sk.desc || '',
+                        codexEntryId: 'truth_core_skill_charge',
+                        params: sk.params,
+                    });
+                }).join('');
 
-        const renderSection = (title, items, slotIdx, slotInfo, lockedTitle) => `
-            <div style="display:flex;flex-direction:column;gap:6px;">
-                <div style="font-size:12px;font-weight:900;color:#7dd3fc;">${title}</div>
-                ${items.length === 0
-                    ? renderLockedCard(slotInfo, lockedTitle)
-                    : items.map(sk => {
-                        const eq = activeIds.has(sk.id);
-                        const lv = typeof this.combat_getSkillLevel === 'function' ? this.combat_getSkillLevel(sk.id) : 1;
-                        let liveDesc = sk.desc || '';
-                        if (sk.id === 'skill_overload_chamber') {
-                            const p = sk.params || {};
-                            const dmgAdd = (p.damageFlat ?? 1) + (lv - 1) * (p.damagePerLv ?? 1);
-                            const bounceAdd = lv >= 3 ? (p.bounceBonusLv3 ?? 3) : (p.bounceBonus ?? 2);
-                            const attrAdd = p.attrBonus ?? 1;
-                            liveDesc = `当前 Lv.${lv}：炮膛下一发基础伤害 +${dmgAdd}、注入 ${attrAdd} 层颜色/元素属性、弹射 +${bounceAdd}。`;
-                        }
-                        return `<div class="msg-card ${eq ? 'is-equipped' : ''}" data-msg-skill-id="${sk.id}" data-skill-level="${lv}">
-                            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
-                                <div style="font-size:13px;font-weight:900;color:${sk.color || '#f8fafc'};">
-                                    ${sk.icon || '⚡'} ${sk.name}
-                                    <span style="display:inline-block;margin-left:4px;padding:1px 5px;border-radius:5px;background:#1e293b;border:1px solid #fbbf24;color:#fde68a;font-size:10px;font-weight:900;">Lv.${lv}</span>
-                                    <span style="font-size:11px;color:#7dd3fc;margin-left:3px;">(${sk.cost} SP)</span>
-                                </div>
-                                <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
-                                    ${renderUpgradeControl(sk)}
-                                    ${slotIdx > 0
-                                        ? `<button type="button" data-msg-pick="${slotIdx}:${sk.id}" style="min-height:30px;padding:0 10px;border-radius:7px;border:1.5px solid ${eq ? '#fde68a' : '#94a3b8'};background:${eq ? '#fbbf24' : '#111827'};color:${eq ? '#090d16' : '#f8fafc'};font-size:11px;font-weight:900;cursor:pointer;">${eq ? '✓ 已装备' : '切换装备'}</button>`
-                                        : `<span style="font-size:10.5px;color:#fde68a;font-weight:800;">槽 1 常驻</span>`
-                                    }
-                                </div>
-                            </div>
-                            <div style="font-size:11px;color:#e2e8f0;line-height:1.45;margin-top:4px;">${liveDesc}</div>
-                        </div>`;
-                    }).join('')
-                }
-            </div>
-        `;
+            return `<div class="alch-skill-section">`
+                + `<div class="alch-skill-section-head"><span>${title}</span>${hint ? `<span class="alch-skill-section-hint">${hint}</span>` : ''}</div>`
+                + cardsHtml
+                + `</div>`;
+        };
+
+        const headerHtml = renderAlchModalHeader({
+            title: '技能',
+            iconId: 'ui:skill',
+            chips: [
+                renderAlchChip({
+                    iconId: 'currency:run_fragment',
+                    value: fragments,
+                    tone: 'gold',
+                    title: '当前局内碎片',
+                    attrs: { 'data-msg-frag-val': 'true' },
+                }),
+            ],
+            showCodex: true,
+            codexEntryId: 'truth_core_skill_charge',
+            codexAttrs: { 'data-msg-codex': 'truth_core_skill_charge' },
+            closeAttrs: { 'data-msg-close': 'true' },
+        });
 
         const overlay = document.createElement('div');
         overlay.id = 'mobile-skill-guide-overlay';
+        overlay.style.zIndex = String(Z_INDEX.OVERLAY_SKILL_GUIDE);
         overlay.setAttribute('role', 'dialog');
         overlay.setAttribute('aria-modal', 'true');
-        overlay.setAttribute('aria-label', '炼金技能解锁与升级指南');
+        overlay.setAttribute('aria-label', '技能配置与升级');
         overlay.innerHTML = `
             <div class="msg-sheet">
-                <div style="display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid rgba(148,163,184,0.28);padding-bottom:8px;gap:8px;">
-                    <div>
-                        <div style="font-size:15px;font-weight:900;color:#f8fafc;">⚡ 炼金技能树与升级</div>
-                        <div style="font-size:10.5px;color:#cbd5e1;margin-top:2px;">首满充能觉醒单技 · 消耗局内碎片可升至 Lv.3 · 当前碎片 <b style="color:#fbbf24;">${fragments}</b></div>
-                    </div>
-                    <button type="button" class="vbc-anatomy-close" data-msg-close style="background:#111827;color:#f8fafc;border:1.5px solid #94a3b8;" aria-label="关闭">✕</button>
-                </div>
-                ${renderSection('槽 1 · 战术填装（1 SP · 首满充能觉醒）', tactical, 0, slotStatus.slot1, '过载填装（待觉醒）')}
-                ${renderSection('槽 2 · 流派奥义（2 SP · 达里程碑解锁）', resonances, 1, slotStatus.slot2, '流派奥义（未达里程碑）')}
-                ${renderSection('槽 3 · 战术王牌（词条 / 遗物 / 商店解锁）', trumps, 2, slotStatus.slot3, '战术王牌（待获取）')}
+                ${headerHtml}
+                ${renderSection('槽1 · 战术', '', tactical, 0, slotStatus.slot1, '槽1 · 过载填装')}
+                ${renderSection('槽2 · 奥义', resonances.length > 1 ? '点卡切装' : '', resonances, 1, slotStatus.slot2, '槽2 · 流派奥义')}
+                ${renderSection('槽3 · 王牌', trumps.length > 1 ? '点卡切装' : '', trumps, 2, slotStatus.slot3, '槽3 · 战术王牌')}
             </div>
         `;
 
+        const leaseToken = typeof this.sys_acquirePauseLease === 'function'
+            ? this.sys_acquirePauseLease('skill_guide_sheet')
+            : null;
+
         let closing = false;
+        const onKeyDown = (ev) => {
+            if (ev.key === 'Escape' && !this._overlayTruthBookOpen) {
+                ev.preventDefault();
+                ev.stopPropagation();
+                close(ev);
+            }
+        };
+        const cleanup = () => {
+            if (typeof window !== 'undefined') window.removeEventListener('keydown', onKeyDown, true);
+            if (leaseToken && typeof this.sys_releasePauseLease === 'function') {
+                this.sys_releasePauseLease(leaseToken);
+            }
+        };
+        overlay.__alchCleanup = cleanup;
+
         const close = (e) => {
             if (closing) return;
             closing = true;
@@ -1649,10 +1753,18 @@ export const hud_system = {
                 e.preventDefault();
                 e.stopPropagation();
             }
+            cleanup();
             overlay.style.opacity = '0';
             overlay.style.transition = 'opacity 60ms ease';
-            setTimeout(() => overlay.remove(), 80);
+            setTimeout(() => {
+                overlay.remove();
+                if (openerEl && openerEl.isConnected && typeof openerEl.focus === 'function') {
+                    try { openerEl.focus({ preventScroll: true }); } catch (_) {}
+                }
+            }, 80);
         };
+        if (typeof window !== 'undefined') window.addEventListener('keydown', onKeyDown, true);
+
         const stopLeak = (e) => { e.stopPropagation(); };
         overlay.addEventListener('pointerdown', stopLeak);
         overlay.addEventListener('pointerup', stopLeak);
@@ -1665,13 +1777,28 @@ export const hud_system = {
             if (e.target === overlay) close(e);
         });
         overlay.querySelector('[data-msg-close]')?.addEventListener('click', close);
-        overlay.querySelectorAll('[data-msg-pick]').forEach(btn => {
+        overlay.querySelectorAll('[data-msg-codex]').forEach(btn => {
             btn.addEventListener('click', (e) => {
                 e.stopPropagation();
-                const [slotStr, skillId] = String(btn.dataset.msgPick || '').split(':');
+                const entryId = btn.dataset.msgCodex || 'truth_core_skill_charge';
+                this.ui_openTruthBook?.({ fromOverlay: true, entryId, returnLabel: '返回技能' });
+            });
+        });
+        overlay.querySelectorAll('[data-msg-pick]').forEach(el => {
+            const pick = (e) => {
+                if (e.target?.closest?.('button, summary, details')) return;
+                e.stopPropagation();
+                const [slotStr, skillId] = String(el.dataset.msgPick || '').split(':');
                 this.combat_selectV10SkillSlot?.(Number(slotStr), skillId);
-                close(e);
-                showToast('技能槽已更新');
+                this.ui_openMobileSkillGuide();
+                showToast('技能槽已切换');
+            };
+            el.addEventListener('click', pick);
+            el.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    pick(e);
+                }
             });
         });
         overlay.querySelectorAll('[data-msg-upgrade]').forEach(btn => {
@@ -1686,6 +1813,7 @@ export const hud_system = {
         });
 
         container.appendChild(overlay);
+        overlay.querySelector('[data-msg-close]')?.focus?.({ preventScroll: true });
         return true;
     },
 
@@ -1922,44 +2050,36 @@ export const hud_system = {
             this._cmdLastSig = sig;
             dock.innerHTML = '';
 
-            // 顶部紧凑功能唇：左侧古铜「符文」入口 + 右侧超 3 颗余弹提示（绝不挡炮管/敌人）
-            const topbar = document.createElement('div');
-            topbar.className = 'cmd-topbar';
+            // [Ver 14.1] 彻底废除上探 -22px 的 .cmd-topbar：紧凑符文入口收回底栏左侧内嵌，+N候内嵌至槽3右上
+            const inner = document.createElement('div');
+            inner.className = 'cmd-dock-inner';
 
-            const runeTab = document.createElement('div');
-            runeTab.setAttribute('role', 'button');
-            runeTab.setAttribute('tabindex', '0');
-            runeTab.className = 'cmd-rune-tab';
-            runeTab.dataset.cmdRune = 'true';
-            runeTab.setAttribute('aria-label', '打开炼金台配置符文');
-            runeTab.title = '配置符文';
-            runeTab.innerHTML = '<span class="cmd-rune-ico" aria-hidden="true">🔮</span><span>符文</span>';
-            runeTab.addEventListener('click', (e) => {
+            const runeRail = document.createElement('div');
+            runeRail.setAttribute('role', 'button');
+            runeRail.setAttribute('tabindex', '0');
+            runeRail.className = 'cmd-rune-rail';
+            runeRail.dataset.cmdRune = 'true';
+            runeRail.setAttribute('aria-label', '打开炼金台配置符文');
+            runeRail.title = '配置符文';
+            runeRail.innerHTML = `${renderGameIcon('ui:rune', { size: 14 })}<span class="cmd-rune-rail-txt"><span>符</span><span>文</span></span>`;
+            runeRail.addEventListener('click', (e) => {
                 e.stopPropagation();
                 openCombatRunes(this, e);
             });
-            runeTab.addEventListener('keydown', (e) => {
+            runeRail.addEventListener('keydown', (e) => {
                 if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
                     e.stopPropagation();
                     openCombatRunes(this, e);
                 }
             });
-            topbar.appendChild(runeTab);
-
-            if (queue.length > COMBAT_DOCK_SLOT_COUNT) {
-                const extraBadge = document.createElement('span');
-                extraBadge.className = 'cmd-extra-badge';
-                extraBadge.textContent = `+${queue.length - COMBAT_DOCK_SLOT_COUNT}候`;
-                extraBadge.title = `队列中共有 ${queue.length} 颗弹珠`;
-                topbar.appendChild(extraBadge);
-            }
-            dock.appendChild(topbar);
+            inner.appendChild(runeRail);
 
             // 主体固定 3 槽并排网格
             const grid = document.createElement('div');
             grid.className = 'cmd-slots-grid';
             const canvasBindings = [];
+            const extraCount = Math.max(0, queue.length - COMBAT_DOCK_SLOT_COUNT);
 
             for (let idx = 0; idx < COMBAT_DOCK_SLOT_COUNT; idx++) {
                 const recipe = queue[idx] || null;
@@ -1988,6 +2108,7 @@ export const hud_system = {
 
                 slotEl.setAttribute('role', 'button');
                 slotEl.setAttribute('tabindex', '0');
+                slotEl.dataset.marbleTier = resolveMarbleTier(recipe);
                 slotEl.className = `cmd-slot ${isChamber ? 'is-chamber' : 'is-reserve'}${comp.maxRefineRank > 0 ? ' is-refined' : ''}${isSwappedSlot ? ' is-just-swapped' : ''}`;
                 slotEl.style.setProperty('--cmd-aura', auraHex);
                 slotEl.setAttribute('aria-pressed', isChamber ? 'true' : 'false');
@@ -2043,13 +2164,22 @@ export const hud_system = {
                     chipRow.appendChild(el);
                 });
 
-                slotEl.append(holdBar, badge, stage, chipRow);
+                slotEl.append(holdBar, badge);
+                if (idx === COMBAT_DOCK_SLOT_COUNT - 1 && extraCount > 0) {
+                    const extraBadge = document.createElement('span');
+                    extraBadge.className = 'cmd-slot-extra';
+                    extraBadge.textContent = `+${extraCount}`;
+                    extraBadge.title = `队列中共有 ${queue.length} 颗弹珠`;
+                    slotEl.appendChild(extraBadge);
+                }
+                slotEl.append(stage, chipRow);
                 _bindCombatMarbleSlotGestures(this, slotEl, idx);
                 grid.appendChild(slotEl);
                 canvasBindings.push({ idx, recipe, canvas });
             }
 
-            dock.appendChild(grid);
+            inner.appendChild(grid);
+            dock.appendChild(inner);
             this._cmdCanvasBindings = canvasBindings;
 
             // 立即绘制首帧，确保首屏无空白闪烁
@@ -2223,33 +2353,33 @@ export const hud_system = {
             div.style.backgroundPosition = 'center';
             div.style.position = 'relative';
         } else {
-            // Fallback：原有纯色圆形（无位图时保持可用）
+            // Fallback：同源语义色盘（消费 L0 SEMANTIC_ATTR_COLORS，消灭历史错色回退）
             div.style.width = `${size}px`;
             div.style.height = `${size}px`;
             div.style.borderRadius = '50%';
-            let bg = '#e2e8f0';
+            let bg = SEMANTIC_ATTR_COLORS.white.main;
             let shadow = 'none';
             if (recipe.isLaser) {
                 bg = '#ffffff';
                 const glowSize = 10 + (recipe.laser || 0) * 2;
-                shadow = `0 0 ${glowSize}px ${CONFIG.colors.laser}, inset 0 0 5px ${CONFIG.colors.laser}`;
-            } else if (recipe.explosive) { bg = '#fca5a5'; shadow = '0 0 10px #ef4444'; }
-            else if (recipe.pyro)       { bg = '#fdba74'; shadow = '0 0 8px #f97316'; }
-            else if (recipe.cryo)       { bg = '#cffafe'; shadow = '0 0 8px #06b6d4'; }
-            else if (recipe.lightning)  { bg = '#e9d5ff'; shadow = '0 0 8px #c084fc'; }
-            else if (recipe.pierce)     { bg = '#fecaca'; }
-            else if (recipe.bounce)     { bg = '#bbf7d0'; }
-            else if (recipe.venom || recipeType === 'venom') { bg = '#bbf7d0'; shadow = '0 0 8px #4ade80'; }
-            else if (recipe.overcharge || recipeType === 'overcharge') { bg = '#fde68a'; shadow = '0 0 8px #f59e0b'; }
-            else if (recipe.echo || recipeType === 'echo') { bg = '#bfdbfe'; shadow = '0 0 8px #60a5fa'; }
+                shadow = `0 0 ${glowSize}px ${SEMANTIC_ATTR_COLORS.laser.main}, inset 0 0 5px ${SEMANTIC_ATTR_COLORS.laser.main}`;
+            } else if (recipe.explosive) { bg = SEMANTIC_ATTR_COLORS.explosive.main; shadow = `0 0 10px ${SEMANTIC_ATTR_COLORS.explosive.main}`; }
+            else if (recipe.pyro)       { bg = SEMANTIC_ATTR_COLORS.pyro.main; shadow = `0 0 8px ${SEMANTIC_ATTR_COLORS.pyro.main}`; }
+            else if (recipe.cryo)       { bg = SEMANTIC_ATTR_COLORS.cryo.main; shadow = `0 0 8px ${SEMANTIC_ATTR_COLORS.cryo.main}`; }
+            else if (recipe.lightning)  { bg = SEMANTIC_ATTR_COLORS.lightning.main; shadow = `0 0 8px ${SEMANTIC_ATTR_COLORS.lightning.main}`; }
+            else if (recipe.pierce)     { bg = SEMANTIC_ATTR_COLORS.pierce.main; }
+            else if (recipe.bounce)     { bg = SEMANTIC_ATTR_COLORS.bounce.main; }
+            else if (recipe.venom || recipeType === 'venom') { bg = SEMANTIC_ATTR_COLORS.venom.main; shadow = `0 0 8px ${SEMANTIC_ATTR_COLORS.venom.main}`; }
+            else if (recipe.overcharge || recipeType === 'overcharge') { bg = SEMANTIC_ATTR_COLORS.overcharge.main; shadow = `0 0 8px ${SEMANTIC_ATTR_COLORS.overcharge.main}`; }
+            else if (recipe.echo || recipeType === 'echo') { bg = SEMANTIC_ATTR_COLORS.echo.main; shadow = `0 0 8px ${SEMANTIC_ATTR_COLORS.echo.main}`; }
             div.style.background = bg;
             div.style.boxShadow = shadow;
             div.style.position = 'relative';
             if (recipe.isLaser)  div.style.border = '2px solid #fff';
-            if (recipe.scatter)  div.style.border = '2px solid #facc15';
-            if (recipe.venom || recipeType === 'venom') div.style.border = '2px solid #4ade80';
-            if (recipe.overcharge || recipeType === 'overcharge') div.style.border = '2px solid #f59e0b';
-            if (recipe.echo || recipeType === 'echo') div.style.border = '2px solid #60a5fa';
+            if (recipe.scatter)  div.style.border = `2px solid ${SEMANTIC_ATTR_COLORS.scatter.main}`;
+            if (recipe.venom || recipeType === 'venom') div.style.border = `2px solid ${SEMANTIC_ATTR_COLORS.venom.main}`;
+            if (recipe.overcharge || recipeType === 'overcharge') div.style.border = `2px solid ${SEMANTIC_ATTR_COLORS.overcharge.main}`;
+            if (recipe.echo || recipeType === 'echo') div.style.border = `2px solid ${SEMANTIC_ATTR_COLORS.echo.main}`;
         }
 
         // multicast 角标（位图/fallback 均保留）

@@ -10,6 +10,7 @@ import { RAMPS } from './palette.js';
 import { Raster } from './raster.js';
 import { ATTRIBUTE_STYLE } from './icons.js';
 import { drawCompositeAmmo } from '../render/composite_ammo_visuals.js';
+import { drawMetallicMarble, resolveMarbleTier } from '../render/marble_craft_renderer.js';
 import { currentPegContactQuality, drawPegContact } from './peg_contact.js';
 
 const _cache = new Map();
@@ -293,97 +294,110 @@ export function drawBallChargeAura(ctx, ball, bx, by, rad, nowSec = performance.
     ctx.restore();
 }
 
-/** 替代 DropBall.draw — [v11.1] 接入 M3 10属性复合分层渲染，并锁定世界坐标系左上高光/底阴影（仅内部核心/纹样自转） */
+/** 替代 DropBall.draw — [Ver 14.1] 全面接入 5 档金属立体弹珠渲染器，严格锁定世界坐标系左上高光/右下阴影（仅内部核心与徽记自转） */
 export function pxDrawBall(ctx, ball) {
     const p = toBuf(ctx, ball.pos.x, ball.pos.y);
-    const rad = Math.max(3.6, Math.round((ball.radius || 6) * p.s));
+    const rad = Math.max(4.2, Math.round((ball.radius || 6) * p.s));
     const bx = Math.round(p.x);
     const by = Math.round(p.y);
-    const nowSec = performance.now() / 1000;
+    const nowSec = (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000;
     let buffs = null;
     try { buffs = typeof ball.getBuffState === 'function' ? ball.getBuffState() : null; } catch (_) { buffs = null; }
-    const type = ball.def?.type || 'white';
-    const liveRecipe = {
-        _marbleType: type,
-        damage: 1 + (buffs?.damage || 0) + (type === 'damage' ? 2 : 0),
-        pierce: (buffs?.pierce || 0) + (type === 'pierce' ? 1 : 0),
-        bounce: (buffs?.bounce || 0) + (type === 'bounce' ? 1 : 0),
-        lightning: (buffs?.lightning || 0) + (type === 'lightning' ? 1 : 0),
-        pyro: (buffs?.pyro || 0) + (type === 'pyro' ? 1 : 0),
-        cryo: (buffs?.cryo || 0) + (type === 'cryo' ? 1 : 0),
-        venom: (buffs?.venom || 0) + (type === 'venom' ? 1 : 0),
-        echo: (buffs?.echo || 0) + (type === 'echo' ? 2 : 0),
-        scatter: (buffs?.scatter || 0) + (type === 'scatter' ? 1 : 0),
-        isLaser: !!(buffs?.laser > 0 || type === 'laser'),
-        laser: (buffs?.laser || 0) + (type === 'laser' ? 1 : 0),
-    };
-    const isDirectional = liveRecipe.pierce > 0 || type === 'flying_sword';
-    const moveAngle = (ball.vel && (Math.abs(ball.vel.x) + Math.abs(ball.vel.y) > 0.15))
-        ? Math.atan2(ball.vel.y, ball.vel.x)
-        : Math.PI / 2;
+    const def = ball.def || {};
+    const type = def.type || 'white';
+    const tier = resolveMarbleTier(ball);
     const rollAngle = Number.isFinite(ball.rollAngle) ? ball.rollAngle : 0;
 
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.imageSmoothingEnabled = false;
 
-    // 0. 世界坐标系固定底部投影（绝不随球自转）
-    ctx.save();
-    ctx.fillStyle = 'rgba(4, 7, 16, 0.42)';
-    ctx.beginPath();
-    ctx.ellipse(bx + rad * 0.16, by + rad * 0.88, rad * 0.88, Math.max(2, rad * 0.34), 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-
     // 1. 球体蓄能外环（底层脉冲与旋转符文光环）
     drawBallChargeAura(ctx, ball, bx, by, rad, nowSec);
 
-    // 2. 复合弹珠本体：圆珠锁定 angle=0 保持世界光影方向不乱转；箭/剑形沿速度指向
-    drawCompositeAmmo(ctx, liveRecipe, {
+    // 1.5 复合特效叠层（回响虚影/穿透疾风飞剑等高阶属性保留 drawCompositeAmmo 复合光效轮廓）
+    const liveRecipe = {
+        _marbleType: type,
+        damage: 1 + (buffs?.damage || 0),
+        pierce: buffs?.pierce || 0,
+        bounce: buffs?.bounce || 0,
+        lightning: buffs?.lightning || 0,
+        pyro: buffs?.pyro || 0,
+        cryo: buffs?.cryo || 0,
+        venom: buffs?.venom || 0,
+        echo: buffs?.echo || 0,
+        scatter: buffs?.scatter || 0,
+        wind: buffs?.wind || 0,
+        isLaser: !!(buffs?.laser > 0 || type === 'laser'),
+        laser: buffs?.laser || 0,
+    };
+    const hasCompositeTrail = (liveRecipe.echo > 0 || liveRecipe.wind > 0 || type === 'flying_sword') && ball.vel;
+    if (hasCompositeTrail) {
+        const vx = Number(ball.vel?.x) || 0;
+        const vy = Number(ball.vel?.y) || 0;
+        const spd = Math.hypot(vx, vy);
+        const moveAngle = spd > 0.15 ? Math.atan2(vy, vx) : Math.PI / 2;
+        const trailX = spd > 0.2 ? bx - (vx / spd) * rad * 0.65 : bx;
+        const trailY = spd > 0.2 ? by - (vy / spd) * rad * 0.65 : by;
+        ctx.save();
+        ctx.globalAlpha = 0.34;
+        drawCompositeAmmo(ctx, liveRecipe, {
+            x: trailX,
+            y: trailY,
+            radius: Math.max(3, rad * 0.92),
+            angle: moveAngle,
+            time: nowSec,
+            animated: true,
+        });
+        ctx.restore();
+    }
+
+    // 2. 统一 5 档金属立体弹珠渲染（世界固定左上高光 + 右下暗影 + 仅内部核心随 rollAngle 自转）
+    drawMetallicMarble(ctx, {
         x: bx,
         y: by,
         radius: rad,
-        angle: isDirectional ? moveAngle : 0,
-        time: nowSec,
-        animated: true,
+        marble: ball,
+        type,
+        tier,
+        miracle: !!def.miracle,
+        rot: rollAngle,
+        ts: nowSec * 1000,
+        buffs,
+        shadow: true,
+        showRarityRing: true,
     });
 
-    // 3. 球体内部滚转纹样（仅内部核心/星环随 rollAngle 旋转，外部高光与阴影锁死在世界坐标系）
-    if (!isDirectional && rad >= 4) {
-        ctx.save();
-        ctx.translate(bx, by);
-        ctx.beginPath();
-        ctx.arc(0, 0, Math.max(2, rad - 1), 0, Math.PI * 2);
-        ctx.clip();
-
-        // 内部旋转核心纹样（玻璃弹珠内螺旋/符文赤道带）
-        ctx.save();
-        ctx.rotate(rollAngle);
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.24)';
-        ctx.lineWidth = Math.max(1, rad * 0.13);
-        ctx.beginPath();
-        ctx.ellipse(0, 0, rad * 0.68, rad * 0.28, 0.35, 0, Math.PI * 1.35);
-        ctx.stroke();
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
-        ctx.beginPath();
-        ctx.arc(rad * 0.34, 0, Math.max(0.9, rad * 0.13), 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-
-        // 固定世界坐标系右下角暗影月牙（不随球旋转）
-        ctx.strokeStyle = 'rgba(5, 8, 18, 0.48)';
-        ctx.lineWidth = Math.max(1.2, rad * 0.22);
-        ctx.beginPath();
-        ctx.arc(0, 0, rad * 0.88, Math.PI * 0.08, Math.PI * 0.72);
-        ctx.stroke();
-
-        // 固定世界坐标系左上角镜面高光点（不随球旋转）
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.86)';
-        ctx.beginPath();
-        ctx.ellipse(-rad * 0.34, -rad * 0.36, Math.max(1.1, rad * 0.23), Math.max(0.8, rad * 0.14), -0.65, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.restore();
+    // 3. 研磨实时收集到的高亮元素环绕光点（最多 2 个最强收集属性，清晰反馈盘面收获而不遮挡 5 档金属环）
+    if (buffs && rad >= 4.5) {
+        const collectedAttrs = [
+            ['pyro', buffs.pyro || 0, '#fb923c'],
+            ['cryo', buffs.cryo || 0, '#67e8f9'],
+            ['lightning', buffs.lightning || 0, '#facc15'],
+            ['venom', buffs.venom || 0, '#4ade80'],
+            ['pierce', buffs.pierce || 0, '#a855f7'],
+            ['bounce', buffs.bounce || 0, '#f472b6'],
+            ['scatter', buffs.scatter || 0, '#f59e0b'],
+            ['laser', buffs.laser || 0, '#38bdf8'],
+        ].filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 2);
+        if (collectedAttrs.length > 0) {
+            ctx.save();
+            const orbitR = rad * 1.24;
+            collectedAttrs.forEach(([, , col], idx) => {
+                const ang = nowSec * (2.4 + idx * 0.7) + idx * Math.PI;
+                const ox = bx + Math.cos(ang) * orbitR;
+                const oy = by + Math.sin(ang) * orbitR;
+                ctx.fillStyle = '#07060c';
+                ctx.beginPath();
+                ctx.arc(ox, oy, Math.max(1.4, rad * 0.22), 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = col;
+                ctx.beginPath();
+                ctx.arc(ox, oy, Math.max(1.0, rad * 0.16), 0, Math.PI * 2);
+                ctx.fill();
+            });
+            ctx.restore();
+        }
     }
 
     ctx.restore();

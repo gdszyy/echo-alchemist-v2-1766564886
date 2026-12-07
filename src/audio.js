@@ -45,6 +45,22 @@ export const ALCHEMY_SCALE_HZ = Object.freeze([
     1479.98, // 12: F#6
 ]);
 
+/**
+ * [Ver 14.0] 暗黑炼金铁砧专属 D 小调音阶（与 D 小调哥特战斗 BGM 天然和声共鸣）
+ */
+export const ANVIL_D_MINOR_SCALE_HZ = Object.freeze([
+    293.66, // 0: D4  (阶段一第1锤)
+    329.63, // 1: E4  (阶段一第2锤)
+    349.23, // 2: F4  (阶段一第3锤 / 合格塑形基音)
+    392.00, // 3: G4  (超锻 +1 T1)
+    440.00, // 4: A4  (超锻 +2 T2)
+    466.16, // 5: Bb4 (超锻 +3 T3 · 极度张力导音)
+    523.25, // 6: C5  (极淬泛音)
+    587.33, // 7: D5  (超锻 +4 T4 · 神匠封顶八度解决)
+    698.46, // 8: F5  (神匠和弦上三音)
+    880.00, // 9: A5  (神匠和弦高五音)
+]);
+
 const MAX_ACTIVE_VOICES = 28;
 
 function clamp(v, lo, hi) {
@@ -259,11 +275,19 @@ class SoundManager {
         }
     }
 
+    _ensureContextActive() {
+        if (!this.ctx || this.muted) return;
+        if (this.ctx.state === 'suspended' && typeof this.ctx.resume === 'function') {
+            try {
+                const p = this.ctx.resume();
+                if (p && typeof p.catch === 'function') p.catch(() => {});
+            } catch { /* ignore */ }
+        }
+    }
+
     _canSpawnVoice(priority = 'normal') {
         if (this.muted || !this.ctx) return false;
-        if (this.ctx.state === 'suspended') {
-            this.ctx.resume().catch(() => {});
-        }
+        this._ensureContextActive();
         const limit = priority === 'high' ? MAX_ACTIVE_VOICES + 8 : MAX_ACTIVE_VOICES;
         return this._activeVoices < limit;
     }
@@ -377,6 +401,7 @@ class SoundManager {
      */
     _playFoleySlot(slotId, options = {}) {
         if (this.muted || this.audioPackMode !== 'hybrid') return false;
+        this._ensureContextActive();
         const slot = this.audioPackManifest?.sfx?.[slotId];
         if (!slot || !Array.isArray(slot.urls) || slot.urls.length === 0) return false;
 
@@ -728,6 +753,7 @@ class SoundManager {
 
     createRollingSound() {
         if (this.muted) return null;
+        this._ensureContextActive();
         const source = this.ctx.createBufferSource();
         source.buffer = this.noiseBuffer;
         source.loop = true;
@@ -1447,50 +1473,787 @@ class SoundManager {
     // ─────────────────────────────────────────────
 
     playGachaShakerClink(intensity = 0.7) {
-        if (!this._checkCooldown('gachaClink', 65)) return;
+        this._ensureContextActive();
+        if (!this._checkCooldown('gachaClink', 58)) return;
+        const norm = clamp(Number(intensity) || 0.7, 0.15, 1.25);
         const step = Math.floor(Math.random() * 6) + 2;
-        const pan = this._rand(-0.35, 0.35);
-        if (this._playFoleySlot('gacha_shaker_clink', { pan, volumeMul: 0.75 + clamp(intensity, 0, 1) * 0.45, cooldown: 60 }) === 'replaced') return;
-        this._playBellNote(this.scaleFreq(step), {
-            volume: 0.036 + clamp(intensity, 0, 1) * 0.028,
-            duration: 0.095,
+        const pan = this._rand(-0.38, 0.38);
+        if (this._playFoleySlot('gacha_shaker_clink', { pan, volumeMul: 0.75 + clamp(norm, 0, 1) * 0.45, cooldown: 55 }) === 'replaced') return;
+        const baseFreq = this.scaleFreq(step);
+        // 1) 玻璃珠互撞清脆高频双音（主晶音 + 轻微非谐波玻璃泛音）
+        this._playBellNote(baseFreq * 1.5, {
+            volume: 0.036 + clamp(norm, 0, 1) * 0.032,
+            duration: 0.105,
             output: 'peg',
             pan,
-            shimmer: 0.22,
+            shimmer: 0.34,
         });
+        this._playToneLayer({
+            type: 'sine',
+            freq: baseFreq * 3.12,
+            endFreq: baseFreq * 2.98,
+            volume: 0.018 + clamp(norm, 0, 1) * 0.014,
+            duration: 0.048,
+            attack: 0.002,
+            output: 'peg',
+            pan,
+        });
+        // 2) 黄铜混汞摇球釜内壁空腔低中频共鸣（赋予厚重金属容器实体感）
+        this._playToneLayer({
+            type: 'triangle',
+            freq: [215, 275],
+            endFreq: [165, 205],
+            volume: 0.026 + clamp(norm, 0, 1) * 0.022,
+            duration: 0.085,
+            attack: 0.002,
+            filterType: 'bandpass',
+            filterFreq: 480,
+            filterQ: 3.2,
+            output: 'peg',
+            pan: pan * 0.6,
+        });
+        // 3) 短促珠壁硬触瞬态
         this._playNoiseLayer({
-            volume: 0.022, duration: 0.025, filterType: 'bandpass', freq: [2000, 3200], q: 2.5, output: 'peg', pan,
+            volume: 0.024 + clamp(norm, 0, 1) * 0.014,
+            duration: 0.024,
+            filterType: 'bandpass',
+            freq: [2400, 3600],
+            q: 2.8,
+            output: 'peg',
+            pan,
         });
     }
 
     playGachaGateOpen() {
+        this._ensureContextActive();
         if (this.muted) return;
         if (this._playFoleySlot('gacha_gate_open', { priority: 'high' }) === 'replaced') return;
-        this._playToneLayer({ type: 'triangle', freq: 220, endFreq: 369.99, volume: 0.085, duration: 0.14, output: 'peg' });
-        this._playNoiseLayer({ volume: 0.045, duration: 0.07, filterType: 'bandpass', freq: 1400, q: 1.8, output: 'peg' });
+        // 1) 厚重黄铜总闸底层锻铁滑闩重响
+        this._playToneLayer({
+            type: 'sine',
+            freq: 142,
+            endFreq: 68,
+            volume: 0.125,
+            duration: 0.18,
+            attack: 0.003,
+            output: 'hall',
+            priority: 'high',
+        });
+        // 2) 金属导轨滑行摩擦瞬态（低中频到高频划开）
+        this._playNoiseLayer({
+            volume: 0.068,
+            duration: 0.14,
+            attack: 0.008,
+            filterType: 'bandpass',
+            freq: 620,
+            endFreq: 1980,
+            q: 2.4,
+            output: 'peg',
+            priority: 'high',
+        });
+        // 3) 黄铜闸栓到位清脆回响（双音锁舌扣合）
+        this._playToneLayer({
+            type: 'triangle',
+            freq: 293.66,
+            endFreq: 440.0,
+            volume: 0.085,
+            duration: 0.15,
+            delay: 0.025,
+            filterType: 'lowpass',
+            filterFreq: 2600,
+            output: 'hall',
+            priority: 'high',
+        });
+        this._playBellNote(this.scaleFreq(5), {
+            volume: 0.065,
+            duration: 0.24,
+            delay: 0.065,
+            output: 'hall',
+            shimmer: 0.36,
+            priority: 'high',
+        });
     }
 
     playGachaWheelSlot(kind = 'open') {
-        if (!this._checkCooldown(`gachaWheel:${kind}`, 42)) return;
+        this._ensureContextActive();
+        if (!this._checkCooldown(`gachaWheel:${kind}`, 40)) return;
         if (kind === 'locked') {
-            if (this._playFoleySlot('gacha_wheel_locked', { cooldown: 40 }) === 'replaced') return;
-            // 暗铁死格重锁落栓
+            if (this._playFoleySlot('gacha_wheel_locked', { cooldown: 38 }) === 'replaced') return;
+            // 暗铁死栓重锁落栓：深沉铁砧闷撞 + 机械弹簧回震
             this._playToneLayer({
-                type: 'sawtooth', freq: 165, endFreq: 86, volume: 0.085, duration: 0.14,
-                filterType: 'lowpass', filterFreq: 560, output: 'peg',
+                type: 'sine',
+                freq: 128,
+                endFreq: 54,
+                volume: 0.115,
+                duration: 0.15,
+                attack: 0.002,
+                output: 'peg',
             });
-            this._playNoiseLayer({ volume: 0.05, duration: 0.05, filterType: 'lowpass', freq: 720, output: 'peg' });
+            this._playToneLayer({
+                type: 'sawtooth',
+                freq: 185,
+                endFreq: 88,
+                volume: 0.075,
+                duration: 0.13,
+                filterType: 'lowpass',
+                filterFreq: 540,
+                filterEndFreq: 210,
+                output: 'peg',
+            });
+            this._playNoiseLayer({
+                volume: 0.062,
+                duration: 0.055,
+                filterType: 'bandpass',
+                freq: 680,
+                endFreq: 280,
+                q: 2.0,
+                output: 'peg',
+            });
             return;
         }
         if (kind === 'deflect') {
-            // 绝境顶滑通行：明亮回弹双音
-            this._playBellNote(this.scaleFreq(7), { volume: 0.085, duration: 0.22, output: 'hall', shimmer: 0.42 });
-            this._playBellNote(this.scaleFreq(10), { volume: 0.07, duration: 0.24, delay: 0.04, output: 'hall', shimmer: 0.45 });
+            // 绝境顶滑通行：黄铜拨片反弹 + 明亮高亢上扬双音
+            this._playNoiseLayer({
+                volume: 0.042,
+                duration: 0.032,
+                filterType: 'bandpass',
+                freq: 2900,
+                q: 3.0,
+                output: 'peg',
+            });
+            this._playBellNote(this.scaleFreq(7), { volume: 0.09, duration: 0.24, output: 'hall', shimmer: 0.46 });
+            this._playBellNote(this.scaleFreq(10), { volume: 0.078, duration: 0.28, delay: 0.038, output: 'hall', shimmer: 0.52 });
+            this._playToneLayer({
+                type: 'sine',
+                freq: this.scaleFreq(12),
+                volume: 0.032,
+                duration: 0.18,
+                delay: 0.068,
+                output: 'hall',
+            });
             return;
         }
-        // open 绿金通行格
-        if (this._playFoleySlot('gacha_wheel_open', { cooldown: 40 }) === 'replaced') return;
-        this._playBellNote(this.scaleFreq(5), { volume: 0.06, duration: 0.15, output: 'peg', shimmer: 0.3 });
+        // open 绿金通行格：精密黄铜棘轮咔哒 + 清朗通行短钟
+        if (this._playFoleySlot('gacha_wheel_open', { cooldown: 38 }) === 'replaced') return;
+        this._playNoiseLayer({
+            volume: 0.036,
+            duration: 0.022,
+            filterType: 'bandpass',
+            freq: 2200,
+            q: 3.2,
+            output: 'peg',
+        });
+        this._playToneLayer({
+            type: 'triangle',
+            freq: 620,
+            endFreq: 420,
+            volume: 0.048,
+            duration: 0.045,
+            attack: 0.002,
+            output: 'peg',
+        });
+        this._playBellNote(this.scaleFreq(5), { volume: 0.068, duration: 0.18, delay: 0.012, output: 'hall', shimmer: 0.34 });
+    }
+
+    /**
+     * [Ver 14.0] 黄金边缘直通密道高速共鸣滑音（随步进 step 攀升金轨泛音）
+     */
+    playGachaExpressRail(step = 0) {
+        this._ensureContextActive();
+        if (this.muted) return;
+        if (!this._checkCooldown('gachaExpressRail', 36)) return;
+        const s = clamp(Math.floor(Number(step) || 0), 0, 10);
+        const fBase = this.scaleFreq(Math.min(12, 4 + s));
+        const fEnd = this.scaleFreq(Math.min(12, 6 + s));
+        const pan = clamp(((s % 5) - 2) * 0.22, -0.55, 0.55);
+        // 1) 黄金导轨高速滑行共鸣扫频
+        this._playToneLayer({
+            type: 'triangle',
+            freq: fBase,
+            endFreq: fEnd,
+            volume: 0.088,
+            duration: 0.24,
+            attack: 0.006,
+            filterType: 'bandpass',
+            filterFreq: Math.min(4800, fBase * 2.4),
+            filterEndFreq: Math.min(6200, fEnd * 3.2),
+            filterQ: 2.2,
+            output: 'hall',
+            pan,
+            priority: 'high',
+        });
+        // 2) 鎏金微振钟琴泛音（高贵通透的“密道直通”辨识）
+        this._playBellNote(fEnd, {
+            volume: 0.072,
+            duration: 0.34,
+            delay: 0.022,
+            output: 'hall',
+            pan: -pan * 0.5,
+            shimmer: 0.58,
+            priority: 'high',
+        });
+        // 3) 高速金属轨风切瞬态
+        this._playNoiseLayer({
+            volume: 0.042,
+            duration: 0.15,
+            attack: 0.012,
+            filterType: 'bandpass',
+            freq: 1800 + s * 180,
+            endFreq: 3400 + s * 160,
+            q: 2.6,
+            output: 'hall',
+            pan,
+        });
+    }
+
+    // ─────────────────────────────────────────────
+    //  [Ver 14.0] 研磨底部接球导轨 & 击杀碎晶飞囊 & 暗黑炼金铁砧全套 Foley 音景
+    // ─────────────────────────────────────────────
+
+    /**
+     * 研磨阶段底部黄铜接球导轨滚球微音（阻尼金属导槽摩擦 + 暖低频滚振）
+     */
+    playCatchRailRoll(speed = 1, pan = 0) {
+        this._ensureContextActive();
+        if (this.muted) return;
+        if (!this._checkCooldown('catchRailRoll', 72)) return;
+        const norm = clamp(Number(speed) || 1, 0.3, 2.0);
+        const clampedPan = clamp(Number(pan) || 0, -0.65, 0.65);
+        this._playNoiseLayer({
+            volume: 0.032 + norm * 0.016,
+            duration: 0.13,
+            attack: 0.015,
+            filterType: 'bandpass',
+            freq: 420 + norm * 240,
+            endFreq: 760 + norm * 260,
+            q: 2.8,
+            output: 'peg',
+            pan: clampedPan,
+        });
+        this._playToneLayer({
+            type: 'sine',
+            freq: 148 + norm * 32,
+            endFreq: 196 + norm * 36,
+            volume: 0.038,
+            duration: 0.11,
+            attack: 0.012,
+            filterType: 'lowpass',
+            filterFreq: 520,
+            output: 'peg',
+            pan: clampedPan,
+        });
+    }
+
+    /**
+     * 研磨/熔炉弹珠落入黄铜卡槽清脆咔哒（机械锁舌扣合 + 递增槽位共鸣钟）
+     */
+    playCatchSlotLatch(slotIdx = 0, pan = 0) {
+        this._ensureContextActive();
+        if (this.muted) return;
+        if (!this._checkCooldown('catchSlotLatch', 32)) return;
+        const idx = clamp(Math.floor(Number(slotIdx) || 0), 0, 11);
+        const clampedPan = clamp(Number(pan) || (((idx % 6) - 2.5) * 0.16), -0.65, 0.65);
+        // 1) 黄铜卡槽机械扣合低中频瞬态
+        this._playToneLayer({
+            type: 'sine',
+            freq: 185,
+            endFreq: 78,
+            volume: 0.088,
+            duration: 0.075,
+            attack: 0.002,
+            output: 'peg',
+            pan: clampedPan,
+        });
+        // 2) 精钢弹簧咔哒高瞬态
+        this._playNoiseLayer({
+            volume: 0.048,
+            duration: 0.026,
+            filterType: 'bandpass',
+            freq: 2500 + idx * 110,
+            q: 3.0,
+            output: 'peg',
+            pan: clampedPan,
+        });
+        // 3) 递增五声槽位落定钟音
+        const f = this.scaleFreq(3 + (idx % 8));
+        this._playBellNote(f, {
+            volume: 0.074,
+            duration: 0.24,
+            delay: 0.008,
+            output: 'hall',
+            pan: clampedPan,
+            shimmer: 0.36,
+        });
+    }
+
+    /**
+     * 击杀掉落符文碎晶首次弹跳落地微音
+     */
+    playShardBounce(tier = 'normal') {
+        this._ensureContextActive();
+        if (this.muted) return;
+        if (!this._checkCooldown('shardBounce', 45)) return;
+        const isBig = tier === 'boss' || tier === 'resource_pack';
+        const isElite = tier === 'elite';
+        const step = isBig ? 10 : (isElite ? 9 : 8);
+        const pan = this._rand(-0.24, 0.24);
+        this._playBellNote(this.scaleFreq(step), {
+            volume: isBig ? 0.05 : 0.036,
+            duration: 0.075,
+            output: 'peg',
+            pan,
+            shimmer: 0.42,
+        });
+        this._playNoiseLayer({
+            volume: 0.022,
+            duration: 0.022,
+            filterType: 'bandpass',
+            freq: [2800, 4200],
+            q: 2.6,
+            output: 'peg',
+            pan,
+        });
+    }
+
+    /**
+     * 击杀碎晶飞入顶栏碎片囊的递增清脆晶石碰撞音
+     */
+    playRuneShardPickup(idx = 0, tier = 'normal') {
+        this._ensureContextActive();
+        if (this.muted) return;
+        if (!this._checkCooldown('runeShardPickup', 36)) return;
+        const comboIdx = Math.max(0, Math.floor(Number(idx) || 0));
+        const isBoss = tier === 'boss' || tier === 'resource_pack' || tier === 'clear_bonus';
+        const isElite = tier === 'elite';
+        const step = 6 + (comboIdx % 6);
+        const f = this.scaleFreq(step);
+        const pan = 0.28; // 微偏右上顶栏碎片囊方位
+
+        this._playSample('collectCore', {
+            volume: isBoss ? [0.15, 0.21] : [0.10, 0.15],
+            rate: clamp(0.98 + (comboIdx % 6) * 0.06, 0.9, 1.45),
+            cooldown: 36,
+            fadeOut: 0.22,
+            pan,
+        });
+
+        // 双晶石碰撞主泛音
+        this._playBellNote(f, {
+            volume: isBoss ? 0.095 : (isElite ? 0.082 : 0.072),
+            duration: isBoss ? 0.34 : 0.24,
+            output: 'hall',
+            pan,
+            shimmer: 0.52,
+        });
+        this._playBellNote(f * 1.5, {
+            volume: isBoss ? 0.056 : 0.04,
+            duration: 0.20,
+            delay: 0.022,
+            output: 'hall',
+            pan,
+            shimmer: 0.48,
+        });
+        // Boss / 精英叠加温暖八度金辉
+        if (isBoss || isElite) {
+            this._playBellNote(f * 2.0, {
+                volume: isBoss ? 0.048 : 0.032,
+                duration: 0.32,
+                delay: 0.044,
+                output: 'hall',
+                pan,
+                shimmer: 0.6,
+            });
+        }
+        // 囊袋轻触瞬态
+        this._playNoiseLayer({
+            volume: 0.024,
+            duration: 0.025,
+            filterType: 'bandpass',
+            freq: 3400,
+            q: 2.5,
+            output: 'peg',
+            pan,
+        });
+    }
+
+    /**
+     * 规格别名：与 playRuneShardPickup 共用完整晶石入囊合成链路
+     */
+    playShardCollect(combo = 0, tier = 'normal') {
+        return this.playRuneShardPickup(combo, tier);
+    }
+
+    /**
+     * 符文锻铁台：投入碎片与催化珠点燃熔炉（鼓风机火浪 + 催化珠逐颗入槽脆响）
+     */
+    playAnvilIgnite(catalystCount = 0) {
+        this._ensureContextActive();
+        if (this.muted) return;
+        const count = clamp(Math.floor(Number(catalystCount) || 0), 0, 5);
+        // 鼓风机低沉炉火涌升
+        this._playToneLayer({
+            type: 'sawtooth',
+            freq: 110,
+            endFreq: 185,
+            volume: 0.085,
+            duration: 0.32,
+            attack: 0.04,
+            filterType: 'lowpass',
+            filterFreq: 380,
+            filterEndFreq: 1150,
+            output: 'hall',
+            priority: 'high',
+        });
+        this._playNoiseLayer({
+            volume: 0.095,
+            duration: 0.34,
+            attack: 0.035,
+            filterType: 'bandpass',
+            freq: 320,
+            endFreq: 1120,
+            q: 1.6,
+            output: 'hall',
+            priority: 'high',
+        });
+        // 催化珠落入熔槽错开 45ms 清脆玻璃共鸣
+        for (let i = 0; i < count; i++) {
+            const f = ANVIL_D_MINOR_SCALE_HZ[Math.min(ANVIL_D_MINOR_SCALE_HZ.length - 1, 2 + i)];
+            this._playBellNote(f * 2.0, {
+                volume: 0.062,
+                duration: 0.22,
+                delay: 0.04 + i * 0.045,
+                output: 'hall',
+                pan: (i - (count - 1) / 2) * 0.22,
+                shimmer: 0.45,
+            });
+        }
+    }
+
+    /**
+     * 符文锻铁台：摆锤触及导槽两端折返时的微弱黄铜节拍器“嗒”声
+     */
+    playAnvilPendulumTick(edge = 0) {
+        this._ensureContextActive();
+        if (this.muted) return;
+        if (!this._checkCooldown('anvilPendulumTick', 90)) return;
+        const pan = edge < 0 ? -0.18 : (edge > 0 ? 0.18 : 0);
+        this._playToneLayer({
+            type: 'triangle',
+            freq: edge < 0 ? 740 : 820,
+            endFreq: 480,
+            volume: 0.024,
+            duration: 0.025,
+            attack: 0.002,
+            filterType: 'bandpass',
+            filterFreq: 1600,
+            output: 'peg',
+            pan,
+        });
+    }
+
+    /**
+     * 符文锻铁台：阶段一砸偏（炉温 -1 但未碎裂）的闷钝冷铁“咚”声
+     */
+    playAnvilStage1Cool() {
+        this._ensureContextActive();
+        if (this.muted) return;
+        this._playToneLayer({
+            type: 'triangle',
+            freq: 190,
+            endFreq: 92,
+            volume: 0.105,
+            duration: 0.22,
+            attack: 0.003,
+            filterType: 'lowpass',
+            filterFreq: 520,
+            filterEndFreq: 180,
+            output: 'peg',
+            priority: 'high',
+        });
+        this._playNoiseLayer({
+            volume: 0.058,
+            duration: 0.16,
+            filterType: 'bandpass',
+            freq: 1600,
+            endFreq: 680,
+            q: 1.8,
+            output: 'peg',
+            priority: 'high',
+        });
+    }
+
+    /**
+     * [Ver 14.0] 符文锻铁台：沿 D 小调 ANVIL_D_MINOR_SCALE_HZ 攀升的三层物理打铁重击
+     * @param {number} strikeIdx - 锤次索引（0..7+）
+     * @param {boolean} isCritical - 是否命中中央极淬核心
+     */
+    playAnvilStrike(strikeIdx = 0, isCritical = false) {
+        this._ensureContextActive();
+        if (this.muted) return;
+        if (!this._checkCooldown('anvilStrike', 30)) return;
+        const idx = clamp(Math.floor(Number(strikeIdx) || 0), 0, ANVIL_D_MINOR_SCALE_HZ.length - 1);
+        const f = ANVIL_D_MINOR_SCALE_HZ[idx];
+        const critBoost = isCritical ? 1.18 : 1.0;
+
+        // 1) 次低频重锤砸击黑曜石铁砧的扎实冲击
+        this._playToneLayer({
+            type: 'sine',
+            freq: isCritical ? 156 : 140,
+            endFreq: 46,
+            volume: 0.165 * critBoost,
+            duration: 0.15,
+            attack: 0.002,
+            output: 'hall',
+            priority: 'high',
+        });
+        // 2) 锻钢铁砧非谐波金属共鸣（基频 + ×2.76 真实铁砧金属模态 + ×4.12 锤面高瞬态）
+        this._playToneLayer({
+            type: 'triangle',
+            freq: f,
+            volume: 0.135 * critBoost,
+            duration: isCritical ? 0.62 : 0.48,
+            attack: 0.002,
+            filterType: 'lowpass',
+            filterFreq: Math.min(7600, f * 6.0),
+            filterEndFreq: Math.min(2800, f * 2.1),
+            output: 'hall',
+            priority: 'high',
+        });
+        this._playToneLayer({
+            type: 'sine',
+            freq: f * 2.76,
+            detune: [-6, 6],
+            volume: 0.072 * critBoost,
+            duration: isCritical ? 0.56 : 0.40,
+            attack: 0.002,
+            output: 'hall',
+            priority: 'high',
+        });
+        this._playToneLayer({
+            type: 'sine',
+            freq: f * 4.12,
+            volume: 0.036 * critBoost,
+            duration: 0.22,
+            attack: 0.001,
+            output: 'hall',
+            priority: 'high',
+        });
+        // 极淬核心命中：追加纯五度 (×1.5) 与高八度圣钟光辉
+        if (isCritical) {
+            this._playBellNote(f * 1.5, {
+                volume: 0.088,
+                duration: 0.58,
+                delay: 0.012,
+                output: 'hall',
+                pan: -0.16,
+                shimmer: 0.58,
+                priority: 'high',
+            });
+            this._playBellNote(f * 2.0, {
+                volume: 0.068,
+                duration: 0.64,
+                delay: 0.032,
+                output: 'hall',
+                pan: 0.16,
+                shimmer: 0.65,
+                priority: 'high',
+            });
+        }
+        // 3) 火星四溅高频金属爆裂瞬态
+        this._playNoiseLayer({
+            volume: isCritical ? 0.095 : 0.068,
+            duration: isCritical ? 0.12 : 0.085,
+            attack: 0.002,
+            filterType: 'bandpass',
+            freq: isCritical ? 3600 : 2800,
+            endFreq: 1350,
+            q: 2.0,
+            output: 'hall',
+            priority: 'high',
+        });
+    }
+
+    /**
+     * [Ver 14.0] 符文锻铁台：赤铁入油淬火蒸汽 + 蜕变升级圣钟（按超锻阶位 T0..T4 渐盛）
+     * @param {number|string} tier - 阶位 0..4 或稀有度字符串
+     */
+    playAnvilQuenchUpgrade(tier = 1) {
+        this._ensureContextActive();
+        if (this.muted) return;
+        const rarityToTier = { common: 0, rare: 1, epic: 2, legendary: 4 };
+        const t = typeof tier === 'string'
+            ? (rarityToTier[tier] ?? 1)
+            : clamp(Math.floor(Number(tier) || 0), 0, 4);
+
+        // 优先走方案 C refine_quench_ok Foley 叠层
+        const foleyRes = this._playFoleySlot('refine_quench_ok', {
+            volumeMul: 0.95 + t * 0.07,
+            priority: 'high',
+        });
+        if (foleyRes === 'replaced') return;
+
+        // 1) 赤铁入油炽烈蒸汽嘶声（带通高频下滑）
+        this._playNoiseLayer({
+            volume: 0.095 + t * 0.012,
+            duration: 0.34 + t * 0.04,
+            attack: 0.006,
+            filterType: 'bandpass',
+            freq: 2900,
+            endFreq: 720,
+            q: 1.5,
+            output: 'hall',
+            priority: 'high',
+        });
+        // 2) 沉稳低频淬火落底
+        this._playToneLayer({
+            type: 'sine',
+            freq: 146.83,
+            endFreq: 73.42,
+            volume: 0.13 + t * 0.015,
+            duration: 0.42,
+            attack: 0.004,
+            output: 'hall',
+            priority: 'high',
+        });
+        // 3) 沿 D 小调神圣蜕变钟琴和弦（T4 神匠封顶 D5-F5-A5 辉煌解决）
+        const chordMap = [
+            [0, 2, 4],           // T0: D4 - F4 - A4
+            [2, 4, 7],           // T1: F4 - A4 - D5
+            [3, 4, 7, 8],        // T2: G4 - A4 - D5 - F5
+            [4, 6, 7, 8],        // T3: A4 - C5 - D5 - F5
+            [0, 4, 7, 8, 9],     // T4: D4 - A4 - D5 - F5 - A5 (神匠绝品)
+        ];
+        const notes = chordMap[t] || chordMap[1];
+        notes.forEach((nIdx, i) => {
+            const hz = ANVIL_D_MINOR_SCALE_HZ[nIdx];
+            this._playBellNote(hz, {
+                volume: (0.095 + t * 0.008) - i * 0.008,
+                duration: 0.68 + t * 0.08 + i * 0.05,
+                delay: 0.045 + i * 0.052,
+                output: 'hall',
+                pan: (i - (notes.length - 1) / 2) * 0.22,
+                shimmer: 0.52 + t * 0.04,
+                priority: 'high',
+            });
+        });
+    }
+
+    /**
+     * 规格别名：收锤落袋淬火确认音
+     */
+    playAnvilQuenchClaim(rarityOrTier = 'common') {
+        return this.playAnvilQuenchUpgrade(rarityOrTier);
+    }
+
+    /**
+     * [Ver 14.0] 符文锻铁台：超锻失手 / 炉温归零 — 符文胚炸裂成冷灰的沉痛崩裂 + D 小调减五度哀叹
+     */
+    playAnvilShatter() {
+        this._ensureContextActive();
+        if (this.muted) return;
+        const foleyRes = this._playFoleySlot('refine_crack', { volumeMul: 1.15, priority: 'high' });
+        if (foleyRes !== 'replaced') {
+            this._playSample('shatterCore', { volume: [0.22, 0.30], rate: [0.82, 0.96], fadeOut: 0.30 });
+        }
+        // 1) 黑曜石与红铁坯崩裂低频重砸
+        this._playToneLayer({
+            type: 'sine',
+            freq: 122,
+            endFreq: 34,
+            volume: 0.19,
+            duration: 0.38,
+            attack: 0.002,
+            output: 'hall',
+            priority: 'high',
+        });
+        // 2) 符文玻璃渣四散崩碎噪声（双段爆裂）
+        this._playNoiseLayer({
+            volume: 0.145,
+            duration: 0.24,
+            attack: 0.002,
+            filterType: 'highpass',
+            freq: 2400,
+            endFreq: 900,
+            output: 'hall',
+            priority: 'high',
+        });
+        this._playNoiseLayer({
+            volume: 0.085,
+            duration: 0.22,
+            delay: 0.065,
+            filterType: 'bandpass',
+            freq: 1800,
+            endFreq: 520,
+            q: 1.8,
+            output: 'hall',
+            priority: 'high',
+        });
+        // 3) D 小调下行减五度哀叹（Bb4 466.16 → E4 329.63 → D4 293.66 低通渐暗）
+        const lamentHz = [466.16, 329.63, 293.66];
+        lamentHz.forEach((hz, idx) => {
+            this._playToneLayer({
+                type: 'triangle',
+                freq: hz,
+                endFreq: hz * 0.985,
+                volume: 0.088 - idx * 0.012,
+                duration: 0.34 + idx * 0.08,
+                delay: 0.05 + idx * 0.11,
+                attack: 0.008,
+                filterType: 'lowpass',
+                filterFreq: 1400 - idx * 320,
+                filterEndFreq: 320,
+                output: 'hall',
+                pan: (idx - 1) * 0.18,
+                priority: 'high',
+            });
+        });
+    }
+
+    /**
+     * [Ver 14.0] 炼金倍率熔炉：多选素材弹珠清脆拨动反馈
+     */
+    playPlinkoDonorToggle(selected = true, count = 1) {
+        this._ensureContextActive();
+        if (this.muted) return;
+        if (!this._checkCooldown('plinkoDonorToggle', 28)) return;
+        const idx = clamp(Math.floor(Number(count) || 1), 0, 8);
+        if (selected) {
+            const f = this.scaleFreq(3 + (idx % 7));
+            this._playBellNote(f, { volume: 0.062, duration: 0.14, output: 'peg', shimmer: 0.35 });
+            this._playNoiseLayer({ volume: 0.024, duration: 0.018, filterType: 'bandpass', freq: 2600, q: 2.8, output: 'peg' });
+        } else {
+            this._playToneLayer({ type: 'triangle', freq: 340, endFreq: 230, volume: 0.048, duration: 0.07, output: 'peg' });
+        }
+    }
+
+    /**
+     * [Ver 14.0] 炼金倍率熔炉：连续 3 次未变异触发保底激活共鸣
+     */
+    playPlinkoPityActivate() {
+        this._ensureContextActive();
+        if (this.muted) return;
+        if (!this._checkCooldown('plinkoPityActivate', 180)) return;
+        this._playToneLayer({
+            type: 'sine',
+            freq: 146.83,
+            endFreq: 293.66,
+            volume: 0.115,
+            duration: 0.38,
+            attack: 0.02,
+            output: 'hall',
+            priority: 'high',
+        });
+        [5, 7, 10].forEach((st, idx) => {
+            this._playBellNote(this.scaleFreq(st), {
+                volume: 0.088 - idx * 0.01,
+                duration: 0.48,
+                delay: idx * 0.048,
+                output: 'hall',
+                pan: (idx - 1) * 0.24,
+                shimmer: 0.56,
+                priority: 'high',
+            });
+        });
     }
 
     playGachaPinTick(row = 0, col = 0) {
@@ -1677,7 +2440,15 @@ const audio = new Proxy({}, {
     get(_target, prop) {
         if (_audioInstance) {
             const val = _audioInstance[prop];
-            if (typeof val === 'function') return val.bind(_audioInstance);
+            if (typeof val === 'function') {
+                if (typeof prop === 'string' && prop.startsWith('play')) {
+                    return (...args) => {
+                        _audioInstance._ensureContextActive?.();
+                        return val.apply(_audioInstance, args);
+                    };
+                }
+                return val.bind(_audioInstance);
+            }
             return val;
         }
         if (prop === 'ctx') return null;

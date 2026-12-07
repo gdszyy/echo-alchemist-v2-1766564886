@@ -412,11 +412,11 @@ const CONFIG = {
     },
     evolutionRules: {
         'pierce': {
-            'pierce': { result: 'flying_sword', type: 'mutation' }, // 穿透球撞穿透钉 -> 突变
+            'pierce': { result: 'flying_sword', type: 'mutation', naturalChanceMult: 1.0 }, // 穿透球撞穿透钉 -> 突变飞剑（钉盘自然演变 + 超凡精炼双轨可达）
             'flying_sword': { result: 'flying_sword', type: 'upgrade' } // 穿透球撞飞剑钉 -> 升级
         },
         'bounce': {
-            'bounce': { result: 'wind', type: 'mutation' }, // 反弹球撞反弹钉 -> 突变风属性
+            'bounce': { result: 'wind', type: 'mutation', naturalChanceMult: 1.0 }, // 反弹球撞反弹钉 -> 突变风属性（钉盘自然演变 + 超凡精炼双轨可达）
             'wind': { result: 'wind', type: 'upgrade' }     // 反弹球撞风钉 -> 升级
         }
     },
@@ -516,6 +516,8 @@ const CONFIG = {
         // 风属性系统
         wind: {
             stormAreaThreshold: 15000, // 判定为大型风暴的面积阈值
+            stormCoreAreaThreshold: 6500, // 紧凑团簇判定为坍缩风暴核的面积阈值
+            tunnelAspectRatio: 2.5,    // 狭长矩形判定为高速定向风道的长宽比阈值
         },
         // 火属性 (过热爆炸)
         pyro: {
@@ -1283,9 +1285,8 @@ const CONFIG = {
             venom: 0.09,
             overcharge: 0.08
         },
-        // [新增] 特殊变体概率乘子
-        // [重要] 设为 0 彻底关闭无词条时的默认变异；变异概率完全由符文词条控制
-        specialMutationMult: 0, // 变异概率乘子 (基于同化概率)
+        // [新增] 特殊变体概率乘子（双轨可达：钉盘提供克制的低概率自然突变基线，符文词条与超凡精炼可稳定定向达成）
+        specialMutationMult: 0.18, // 自然变异概率乘子 (基于同化概率，约 1.4%~2.0% 自然惊喜突变)
         specialUpgradeMult: 0.42,   // 升级概率乘子 (基于同化概率)
         // [激光折射系统] 折射机制参数
         laserRefractionBaseChance: 0.30,  // 折射基础触发概率 (30%)

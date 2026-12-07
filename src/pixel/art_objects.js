@@ -188,8 +188,8 @@ const MARBLE_MARK = {
 
 const MARBLE_RAMP = {
     pyro: 'fire', explosive: 'fire', laser: 'cyan', flying_sword: 'cyan', scatter: 'brass', resonance: 'brass',
-    bounce: 'rose', matryoshka: 'rose', damage: 'arcane', cryo: 'ice', echo: 'ice', lightning: 'volt',
-    overcharge: 'volt', venom: 'venom', wind: 'mint', pierce: 'blood', white: 'slate', normal: 'slate', default: 'slate',
+    bounce: 'rose', matryoshka: 'rose', damage: 'blood', cryo: 'cyan', echo: 'slate', lightning: 'volt',
+    overcharge: 'ice', venom: 'venom', wind: 'mint', pierce: 'arcane', white: 'slate', normal: 'slate', default: 'slate',
 };
 
 export function marbleRampOf(type) {
@@ -277,15 +277,55 @@ export function drawAffixBadge(glyph, rampName) {
 
 // ─── 符文石 ───────────────────────────────────────────────
 
-/** 符文石 24×24：切角石碑 + 发光刻字；level≥2 加黄铜包边与两颗铆钉 */
-export function drawRune(glyph, rampName, level = 1, seed = 1) {
+/** 符文石 24×24：切角石碑 + 发光刻字；按 rarity 区分 4 档金属边框，按 level(1..3) 在底部镶嵌 1/2/3 颗微光宝石点数（零文字） */
+export function drawRune(glyph, rampName, level = 1, seed = 1, rarity = 'common') {
     const r = new Raster(24, 24);
     const m = mask(24, 24, [{ poly: chamferRect(3, 1, 17, 21, 4) }]);
     chipEdges(m, seed, 0.05);
     shadeStone(r, m, { ramp: 'stone', base: 3, bevel: 1, seed, grit: 0.01 });
+
+    // 维度 A：4 档稀有度金属边框（common 黑曜暗石 / rare 冷钢斜棱 / epic 紫晶角扣 / legendary 鎏金古铜铆钉冠纹）
+    const rarityKey = String(rarity || 'common').toLowerCase();
+    const borderRamp = rarityKey === 'legendary' ? 'brass'
+        : (rarityKey === 'epic' ? 'arcane'
+            : (rarityKey === 'rare' ? 'ice' : null));
+    if (borderRamp) {
+        const B = R_(borderRamp);
+        const hi = B[Math.min(B.length - 1, B.length - 2)];
+        const mid = B[Math.min(B.length - 1, Math.max(2, B.length - 3))];
+        const lo = B[Math.max(1, Math.floor(B.length * 0.35))];
+        for (let y = 0; y < 24; y++) {
+            for (let x = 0; x < 24; x++) {
+                if (!m.solid(x, y)) continue;
+                const edge = !m.solid(x - 1, y) || !m.solid(x + 1, y) || !m.solid(x, y - 1) || !m.solid(x, y + 1);
+                if (!edge) continue;
+                const col = (x + y < 20) ? hi : ((x + y > 28) ? lo : mid);
+                r.set(x, y, col);
+            }
+        }
+        if (rarityKey === 'epic') {
+            // 史诗四角紫晶角扣
+            for (const [cx, cy] of [[6, 3], [16, 3], [6, 19], [16, 19]]) {
+                r.paint(cx, cy, at('arcane', top('arcane')));
+                r.paint(cx + 1, cy, at('arcane', top('arcane') - 1));
+            }
+        } else if (rarityKey === 'legendary') {
+            // 传说古铜顶冠纹 + 四角黄铜铆钉
+            for (let x = 7; x < 17; x++) {
+                r.paint(x, 2, at('brass', top('brass')));
+                r.paint(x, 21, at('brass', 3));
+            }
+            rivet(r, 5, 4);
+            rivet(r, 17, 4);
+            rivet(r, 5, 19);
+            rivet(r, 17, 19);
+        }
+    }
+
     // 刻槽：字形放大 2 倍；先在右下刻 1px 暗槽，再按字形自身的明暗印上（不是一片最亮色）
+    const lv = Math.max(1, Math.min(3, Math.floor(Number(level) || 1)));
     const g = new Raster(24, 24);
-    stampGlyph(g, glyph, 5, 5, rampName, { scale: 2 });
+    stampGlyph(g, glyph, 5, 4, rampName, { scale: 2, bright: lv >= 3 });
     for (let y = 0; y < 24; y++) for (let x = 0; x < 24; x++) {
         if (g.solid(x, y) && !g.solid(x + 1, y + 1)) r.paint(x + 1, y + 1, at('stone', 0));
     }
@@ -293,12 +333,27 @@ export function drawRune(glyph, rampName, level = 1, seed = 1) {
         const v = g.px[y * 24 + x];
         if (v >>> 24 && r.solid(x, y)) r.px[y * 24 + x] = v;
     }
-    if (level >= 2) {
-        for (let x = 6; x < 18; x++) { r.paint(x, 2, at('brass', 4)); r.paint(x, 21, at('brass', 2)); }
-        rivet(r, 5, 19);
-        rivet(r, 17, 19);
+
+    // 维度 B：底部 1/2/3 颗微光宝石点数（严禁绘制任何 L1/Lv.1 文字）
+    const pipRamp = borderRamp || rampName;
+    const pipCore = at(pipRamp, top(pipRamp));
+    const pipEdge = at(pipRamp, Math.max(1, top(pipRamp) - 2));
+    const stampGemPip = (px, py) => {
+        r.paint(px - 1, py, pipEdge);
+        r.paint(px + 1, py, pipEdge);
+        r.paint(px, py - 1, pipEdge);
+        r.paint(px, py + 1, pipEdge);
+        r.paint(px, py, pipCore);
+    };
+    if (lv >= 3) {
+        stampGemPip(7, 20);
+        stampGemPip(12, 19);
+        stampGemPip(17, 20);
+    } else if (lv === 2) {
+        stampGemPip(9, 20);
+        stampGemPip(15, 20);
     } else {
-        r.paint(11, 19, at(rampName, top(rampName)));
+        stampGemPip(12, 20);
     }
     return ink(r);
 }

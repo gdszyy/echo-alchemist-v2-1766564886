@@ -16,6 +16,13 @@
 import { CONFIG, RELIC_DB } from '../config.js';
 import { audio } from '../audio.js';
 import { drawCompositeAmmo } from '../render/composite_ammo_visuals.js';
+import {
+    drawMetallicMarble,
+    resolveMarbleTier,
+    resolveMarbleInnateStacks,
+    getMetallicMarbleCanvas,
+    MARBLE_TIER_SPEC,
+} from '../render/marble_craft_renderer.js';
 import { getAmmoTokenCanvas } from '../pixel/ammo_token.js';
 import { getAttrMeta } from './bullet_card.js';
 import { showToast } from '../utils/math_utils.js';
@@ -397,7 +404,8 @@ export function renderChamberCompositionChipsHtml(plan) {
         if (!count || count <= 0) return;
         let url = '';
         try {
-            const c = getAmmoTokenCanvas(makePreviewRecipe(type), 16);
+            const c = getMetallicMarbleCanvas({ type, miracle: !!opts.miracle }, 16)
+                || getAmmoTokenCanvas(makePreviewRecipe(type), 16);
             if (typeof c?.toDataURL === 'function') url = c.toDataURL();
         } catch { /* headless fallback */ }
         const label = opts.label || MARBLE_NAMES[type] || type;
@@ -424,16 +432,31 @@ export function renderChamberCompositionChipsHtml(plan) {
     return items.join('');
 }
 
+function enrichGachaMarbleMeta(entry) {
+    const type = entry?.type || 'white';
+    const miracle = !!entry?.miracle;
+    const rarity = miracle ? 'transcendent' : resolveMarbleTier({ type, rarity: entry?.rarity });
+    const innateStacks = resolveMarbleInnateStacks({ type, rarity, miracle }, entry?.innateStacks);
+    return {
+        ...entry,
+        type,
+        miracle,
+        rarity,
+        innateStacks,
+        name: entry?.name || MARBLE_NAMES[type] || type,
+    };
+}
+
 function buildFunnelBag(plan, rng = Math.random) {
     const bag = [];
     for (const [type, qty] of Object.entries(plan.counts || {})) {
         for (let i = 0; i < qty; i++) {
-            bag.push({ type, miracle: false, name: MARBLE_NAMES[type] || type });
+            bag.push(enrichGachaMarbleMeta({ type, miracle: false, name: MARBLE_NAMES[type] || type }));
         }
     }
     for (let i = 0; i < (plan.miracleCount || 0); i++) {
         const pick = plan.lockedList?.[Math.floor(rng() * plan.lockedList.length)] || 'pyro';
-        bag.push({ type: pick, miracle: true, name: MARBLE_NAMES[pick] || pick });
+        bag.push(enrichGachaMarbleMeta({ type: pick, miracle: true, name: MARBLE_NAMES[pick] || pick }));
     }
     return bag;
 }
@@ -500,12 +523,21 @@ export function getArcadeGachaCandidateCount(game) {
     return Math.max(base, Math.min(maxCap, base + upgradeLevel * 5 + relicBonus + flatBonus));
 }
 
-function makePreviewRecipe(type) {
-    const base = { damage: 1, _marbleType: type, _isMarblePreview: true };
-    if (type === 'damage') base.damage = 3;
-    else if (type === 'laser') { base.laser = 1; base.isLaser = true; }
-    else if (type === 'explosive') { base.explosive = true; }
-    else if (type !== 'white') base[type] = 2;
+function makePreviewRecipe(type, meta = null) {
+    const rarity = meta?.miracle ? 'transcendent' : resolveMarbleTier(meta || type);
+    const innateStacks = resolveMarbleInnateStacks(meta || { type, rarity });
+    const base = {
+        damage: 1,
+        _marbleType: type,
+        _marbleRarity: rarity,
+        _innateStacks: innateStacks,
+        _isMarblePreview: true,
+    };
+    if (meta?.miracle) base._isMiracle = true;
+    if (type === 'damage') base.damage = 1 + innateStacks;
+    else if (type === 'laser') { base.laser = innateStacks; base.isLaser = true; }
+    else if (type === 'explosive') { base.explosive = true; base.damage = Math.max(1, innateStacks); }
+    else if (type !== 'white' && type !== 'normal') base[type] = innateStacks;
     return base;
 }
 
@@ -688,298 +720,33 @@ function collideBallWithCirclePin(b, px, py, pinR, rest, rng) {
     return true;
 }
 
-// ── [Ver 14.0] 炼金分馏仪立体锻铁/古铜材质、去文字矢量 ICON 与世界固定光影弹珠渲染器 ──
-const MARBLE_VISUAL_PALETTE = Object.freeze({
-    white:      { lit: '#f8fafc', mid: '#94a3b8', deep: '#334155', rim: '#e2e8f0', core: '#ffffff', accent: '#cbd5e1' },
-    damage:     { lit: '#fca5a5', mid: '#dc2626', deep: '#5c0b0b', rim: '#f87171', core: '#fef2f2', accent: '#ef4444' },
-    bounce:     { lit: '#fbcfe8', mid: '#ec4899', deep: '#701a4a', rim: '#f9a8d4', core: '#fff1f2', accent: '#f472b6' },
-    pierce:     { lit: '#e9d5ff', mid: '#9333ea', deep: '#3b0764', rim: '#c084fc', core: '#faf5ff', accent: '#a855f7' },
-    pyro:       { lit: '#fed7aa', mid: '#ea580c', deep: '#6c1a09', rim: '#fb923c', core: '#fef08a', accent: '#fb923c' },
-    cryo:       { lit: '#cffafe', mid: '#06b6d4', deep: '#0c4a6e', rim: '#67e8f9', core: '#ecfeff', accent: '#67e8f9' },
-    lightning:  { lit: '#fef9c3', mid: '#eab308', deep: '#713f12', rim: '#fde047', core: '#ffffff', accent: '#facc15' },
-    venom:      { lit: '#bbf7d0', mid: '#16a34a', deep: '#052e16', rim: '#4ade80', core: '#dcfce7', accent: '#4ade80' },
-    scatter:    { lit: '#fde68a', mid: '#d97706', deep: '#612c06', rim: '#fbbf24', core: '#fffbeb', accent: '#f59e0b' },
-    laser:      { lit: '#e0f2fe', mid: '#0284c7', deep: '#0c2d52', rim: '#7dd3fc', core: '#ffffff', accent: '#38bdf8' },
-    explosive:  { lit: '#fdba74', mid: '#7c2d12', deep: '#1c0b06', rim: '#fb923c', core: '#fef08a', accent: '#f97316' },
-    echo:       { lit: '#f1f5f9', mid: '#64748b', deep: '#1e293b', rim: '#cbd5e1', core: '#ffffff', accent: '#94a3b8' },
-    resonance:  { lit: '#ddd6fe', mid: '#6366f1', deep: '#1e1b4b', rim: '#a5b4fc', core: '#eef2ff', accent: '#818cf8' },
-    rainbow:    { lit: '#fef3c7', mid: '#c084fc', deep: '#312e81', rim: '#fde68a', core: '#ffffff', accent: '#f472b6' },
-    matryoshka: { lit: '#fed7aa', mid: '#b45309', deep: '#451a03', rim: '#fbbf24', core: '#fef3c7', accent: '#f59e0b' },
-    miracle:    { lit: '#fffbeb', mid: '#f59e0b', deep: '#78350f', rim: '#fde047', core: '#ffffff', accent: '#fde047' },
-});
-
 /**
- * [Ver 14.0] 分馏仪画布弹珠渲染：
- * - 仅内部属性纹理、核心与纹样随 ball.rot 物理滚动旋转；
- * - 外部左上角主高光、菲涅耳边缘光、右下暗部球面阴影与接触投影 100% 锁定世界坐标系绝对静止！
+ * [Ver 14.1] 分馏仪画布弹珠渲染：
+ * 统一委托全站唯一共享 5 档金属立体弹珠渲染器 `drawMetallicMarble(ctx, opts)`：
+ * - 仅内部属性纹理、核心与超凡棱镜刻面随 ball.rot 物理滚动旋转；
+ * - 外部 5 档金属外环、左上角主高光、菲涅耳边缘光、右下暗部阴影与接触投影 100% 锁定世界坐标系绝对静止！
  */
 export function drawMarble(ctx, ball, opts = {}) {
-    const x = opts.x ?? ball.x ?? 0;
-    const y = opts.y ?? ball.y ?? 0;
-    const r = Math.max(2.5, opts.radius ?? ball.r ?? 7);
-    const rot = Number.isFinite(opts.rot) ? opts.rot : (Number.isFinite(ball.rot) ? ball.rot : 0);
+    if (!ctx || !ball) return;
     const isMiracle = !!ball.miracle;
-    const type = isMiracle ? 'miracle' : (ball.type || 'white');
-    const pal = MARBLE_VISUAL_PALETTE[type] || MARBLE_VISUAL_PALETTE.white;
-    const dimmed = !!opts.dimmed;
-    const ts = opts.ts || 0;
-    const tier = getGachaMarbleRarityTier(ball);
-    const isHighRare = tier !== 'common';
-
-    ctx.save();
-    ctx.translate(x, y);
-    if (dimmed) ctx.globalAlpha *= 0.56;
-
-    // 1. 世界坐标系固定接触阴影（永远落在右下方，不随弹珠旋转）
-    if (opts.shadow !== false) {
-        const shGrad = ctx.createRadialGradient(r * 0.22, r * 0.28, r * 0.1, r * 0.22, r * 0.28, r * 1.12);
-        shGrad.addColorStop(0, 'rgba(2, 5, 14, 0.62)');
-        shGrad.addColorStop(0.68, 'rgba(2, 5, 14, 0.26)');
-        shGrad.addColorStop(1, 'rgba(2, 5, 14, 0)');
-        ctx.fillStyle = shGrad;
-        ctx.beginPath();
-        ctx.arc(r * 0.22, r * 0.28, r * 1.12, 0, Math.PI * 2);
-        ctx.fill();
-    }
-
-    // 2. 世界坐标系外层稀有/黄金直通光晕（不随弹珠旋转）
-    if (!dimmed && (ball.expressRail || (isHighRare && opts.showRarityRing !== false))) {
-        const pulse = 0.62 + 0.38 * Math.sin(ts * (isMiracle ? 0.013 : 0.009) + (ball.id || 0));
-        ctx.save();
-        ctx.strokeStyle = ball.expressRail
-            ? `rgba(253, 224, 71, ${(0.72 + 0.28 * pulse).toFixed(2)})`
-            : (isMiracle
-                ? `rgba(253, 224, 71, ${pulse.toFixed(2)})`
-                : `rgba(251, 191, 36, ${(pulse * 0.80).toFixed(2)})`);
-        ctx.lineWidth = (isMiracle || ball.expressRail) ? 2.1 : 1.5;
-        ctx.beginPath();
-        ctx.arc(0, 0, r + ((isMiracle || ball.expressRail) ? 2.4 : 1.8), 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
-    }
-
-    // 3. 世界坐标系球体主色体积渐变（左上受光、右下暗部，严格锁定世界光向！）
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(0, 0, r, 0, Math.PI * 2);
-    ctx.clip();
-
-    const baseGrad = ctx.createRadialGradient(-r * 0.32, -r * 0.34, r * 0.06, 0, 0, r * 1.05);
-    baseGrad.addColorStop(0, pal.lit);
-    baseGrad.addColorStop(0.42, pal.mid);
-    baseGrad.addColorStop(0.84, pal.deep);
-    baseGrad.addColorStop(1, '#06080f');
-    ctx.fillStyle = baseGrad;
-    ctx.fillRect(-r, -r, r * 2, r * 2);
-
-    // 4. 仅内部属性纹理 / 核芯 / 晶体纹样随 ball.rot 物理滚动旋转！
-    ctx.save();
-    ctx.rotate(rot);
-    if (type === 'white') {
-        // 纯净胚珠：石英流纹带 + 微珠内含物，清晰呈现滚动旋转感
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.42)';
-        ctx.lineWidth = Math.max(1.0, r * 0.22);
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.arc(r * 0.12, 0, r * 0.56, -Math.PI * 0.42, Math.PI * 0.42);
-        ctx.stroke();
-        ctx.strokeStyle = 'rgba(51, 65, 85, 0.35)';
-        ctx.lineWidth = Math.max(0.8, r * 0.14);
-        ctx.beginPath();
-        ctx.arc(-r * 0.14, 0, r * 0.52, Math.PI * 0.62, Math.PI * 1.38);
-        ctx.stroke();
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
-        ctx.beginPath();
-        ctx.arc(r * 0.26, -r * 0.18, Math.max(0.8, r * 0.15), 0, Math.PI * 2);
-        ctx.fill();
-    } else if (type === 'damage') {
-        // 赤裂增伤：旋转内部赤红能量裂纹 + 炽核
-        ctx.strokeStyle = '#fecaca';
-        ctx.lineWidth = Math.max(0.9, r * 0.16);
-        ctx.lineCap = 'round';
-        for (let i = 0; i < 3; i++) {
-            const a = (i * Math.PI * 2) / 3 + 0.2;
-            ctx.beginPath();
-            ctx.moveTo(0, 0);
-            ctx.lineTo(Math.cos(a + 0.32) * r * 0.44, Math.sin(a + 0.32) * r * 0.44);
-            ctx.lineTo(Math.cos(a) * r * 0.80, Math.sin(a) * r * 0.80);
-            ctx.stroke();
-        }
-        ctx.fillStyle = '#fef2f2';
-        ctx.beginPath();
-        ctx.arc(r * 0.12, 0, r * 0.22, 0, Math.PI * 2);
-        ctx.fill();
-    } else if (type === 'bounce') {
-        // 粉弹回弹：双对称弹性弧带随球自转
-        ctx.strokeStyle = 'rgba(255, 241, 242, 0.82)';
-        ctx.lineWidth = Math.max(1.0, r * 0.18);
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.arc(0, 0, r * 0.58, -0.75, 0.75);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.arc(0, 0, r * 0.58, Math.PI - 0.75, Math.PI + 0.75);
-        ctx.stroke();
-    } else if (type === 'pierce') {
-        // 紫锋穿透：内部尖锐紫晶矛菱核随球自转
-        ctx.fillStyle = '#f3e8ff';
-        ctx.beginPath();
-        ctx.moveTo(r * 0.72, 0);
-        ctx.lineTo(-r * 0.18, -r * 0.42);
-        ctx.lineTo(-r * 0.48, 0);
-        ctx.lineTo(-r * 0.18, r * 0.42);
-        ctx.closePath();
-        ctx.fill();
-    } else if (type === 'pyro') {
-        // 炽焰火种：双旋熔岩焰舌随球翻滚
-        ctx.strokeStyle = '#fde047';
-        ctx.lineWidth = Math.max(1.1, r * 0.22);
-        ctx.lineCap = 'round';
-        for (let k = 0; k < 2; k++) {
-            const a0 = k * Math.PI;
-            ctx.beginPath();
-            ctx.arc(Math.cos(a0) * r * 0.16, Math.sin(a0) * r * 0.16, r * 0.46, a0, a0 + Math.PI * 0.72);
-            ctx.stroke();
-        }
-        ctx.fillStyle = '#fef9c3';
-        ctx.beginPath();
-        ctx.arc(0, 0, r * 0.22, 0, Math.PI * 2);
-        ctx.fill();
-    } else if (type === 'cryo') {
-        // 霜晶冰核：6 向雪晶棱线与晶面折射随球转动
-        ctx.strokeStyle = 'rgba(236, 254, 255, 0.88)';
-        ctx.lineWidth = Math.max(0.85, r * 0.13);
-        ctx.lineCap = 'round';
-        for (let i = 0; i < 6; i++) {
-            const a = (i * Math.PI) / 3;
-            ctx.beginPath();
-            ctx.moveTo(0, 0);
-            ctx.lineTo(Math.cos(a) * r * 0.76, Math.sin(a) * r * 0.76);
-            ctx.stroke();
-        }
-    } else if (type === 'lightning') {
-        // 金弧雷霆：内部锯齿电浆丝随球翻滚
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = Math.max(1.0, r * 0.18);
-        ctx.lineJoin = 'round';
-        ctx.beginPath();
-        ctx.moveTo(-r * 0.68, -r * 0.18);
-        ctx.lineTo(-r * 0.12, -r * 0.34);
-        ctx.lineTo(r * 0.08, r * 0.28);
-        ctx.lineTo(r * 0.66, -r * 0.08);
-        ctx.stroke();
-    } else if (type === 'venom') {
-        // 翠蚀剧毒：悬浮毒泡群随球滚动
-        ctx.fillStyle = 'rgba(220, 252, 231, 0.84)';
-        const pts = [[0.34, -0.22, 0.22], [-0.30, 0.24, 0.18], [0.06, 0.38, 0.14]];
-        for (const [bx, by, br] of pts) {
-            ctx.beginPath();
-            ctx.arc(bx * r, by * r, Math.max(0.8, br * r), 0, Math.PI * 2);
-            ctx.fill();
-        }
-    } else if (type === 'scatter') {
-        // 簇叠散射：三枚琥珀子核呈三角编队自转
-        ctx.fillStyle = '#fef3c7';
-        for (let i = 0; i < 3; i++) {
-            const a = (i * Math.PI * 2) / 3;
-            ctx.beginPath();
-            ctx.arc(Math.cos(a) * r * 0.38, Math.sin(a) * r * 0.38, Math.max(1.0, r * 0.22), 0, Math.PI * 2);
-            ctx.fill();
-        }
-    } else if (type === 'laser') {
-        // 虹核激光：高能光学透镜条带自转
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.86)';
-        ctx.fillRect(-r * 0.78, -r * 0.16, r * 1.56, r * 0.32);
-        ctx.fillStyle = '#bae6fd';
-        ctx.beginPath();
-        ctx.arc(0, 0, r * 0.30, 0, Math.PI * 2);
-        ctx.fill();
-    } else if (type === 'explosive') {
-        // 高爆火药：黑曜石熔岩星裂纹自转
-        ctx.strokeStyle = '#fde047';
-        ctx.lineWidth = Math.max(0.95, r * 0.16);
-        for (let i = 0; i < 4; i++) {
-            const a = (i * Math.PI) / 2 + 0.35;
-            ctx.beginPath();
-            ctx.moveTo(0, 0);
-            ctx.lineTo(Math.cos(a) * r * 0.78, Math.sin(a) * r * 0.78);
-            ctx.stroke();
-        }
-    } else if (type === 'miracle') {
-        // 奇迹金珠：旋转四角星芒圣核
-        ctx.fillStyle = '#fffbeb';
-        ctx.beginPath();
-        for (let i = 0; i < 8; i++) {
-            const a = (i * Math.PI) / 4;
-            const rad = i % 2 === 0 ? r * 0.78 : r * 0.24;
-            if (i === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
-            else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
-        }
-        ctx.closePath();
-        ctx.fill();
-    } else {
-        // 虹彩 / 回响 / 共鸣 / 魔偶：双环流光带自转
-        ctx.strokeStyle = pal.core;
-        ctx.lineWidth = Math.max(1.0, r * 0.17);
-        ctx.beginPath();
-        ctx.arc(r * 0.14, 0, r * 0.50, 0, Math.PI * 1.45);
-        ctx.stroke();
-        ctx.fillStyle = pal.accent;
-        ctx.beginPath();
-        ctx.arc(-r * 0.24, r * 0.18, r * 0.18, 0, Math.PI * 2);
-        ctx.fill();
-    }
-    ctx.restore(); // 内部纹理旋转结束！以下所有外部光影全部严格锁定世界坐标系
-
-    // 5. 世界坐标系锁定：右下暗部球面明暗交界阴影（压暗旋入暗面的内部纹理）
-    const shadeGrad = ctx.createRadialGradient(-r * 0.38, -r * 0.40, r * 0.35, r * 0.24, r * 0.26, r * 1.15);
-    shadeGrad.addColorStop(0, 'rgba(0, 0, 0, 0)');
-    shadeGrad.addColorStop(0.58, 'rgba(4, 7, 16, 0.08)');
-    shadeGrad.addColorStop(0.86, 'rgba(3, 6, 14, 0.44)');
-    shadeGrad.addColorStop(1, 'rgba(2, 4, 10, 0.68)');
-    ctx.fillStyle = shadeGrad;
-    ctx.fillRect(-r, -r, r * 2, r * 2);
-
-    // 6. 世界坐标系锁定：菲涅耳边缘光（底部环境反射弧 + 全周微冷反光）
-    ctx.strokeStyle = pal.rim;
-    ctx.globalAlpha *= 0.42;
-    ctx.lineWidth = Math.max(0.9, r * 0.15);
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.arc(0, 0, r * 0.86, Math.PI * 0.10, Math.PI * 0.56);
-    ctx.stroke();
-    ctx.restore(); // 结束球体裁剪
-
-    // 7. 世界坐标系锁定：左上角玻璃主高光弧 + 主高光点 + 次高光点（绝对不旋转！）
-    ctx.save();
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.68)';
-    ctx.lineWidth = Math.max(0.95, r * 0.14);
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.arc(0, 0, r * 0.72, -Math.PI * 0.87, -Math.PI * 0.46);
-    ctx.stroke();
-
-    // 左上主高光椭点
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
-    ctx.beginPath();
-    ctx.ellipse(-r * 0.34, -r * 0.36, Math.max(1.0, r * 0.22), Math.max(0.75, r * 0.14), -Math.PI * 0.25, 0, Math.PI * 2);
-    ctx.fill();
-
-    // 次级微反光点
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.52)';
-    ctx.beginPath();
-    ctx.arc(-r * 0.12, -r * 0.54, Math.max(0.55, r * 0.08), 0, Math.PI * 2);
-    ctx.fill();
-
-    // 8. 世界坐标系锁定：深墨锻铁外廓边线
-    ctx.strokeStyle = isMiracle ? '#fef08a' : 'rgba(6, 10, 18, 0.88)';
-    ctx.lineWidth = Math.max(1.0, r * 0.14);
-    ctx.beginPath();
-    ctx.arc(0, 0, r, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.restore();
-
-    ctx.restore();
+    const tier = isMiracle
+        ? 'transcendent'
+        : resolveMarbleTier(ball);
+    drawMetallicMarble(ctx, {
+        x: opts.x ?? ball.x ?? 0,
+        y: opts.y ?? ball.y ?? 0,
+        radius: Math.max(2.5, opts.radius ?? ball.r ?? 7),
+        rot: Number.isFinite(opts.rot) ? opts.rot : (Number.isFinite(ball.rot) ? ball.rot : 0),
+        marble: ball,
+        type: ball.type || 'white',
+        tier,
+        miracle: isMiracle,
+        expressRail: !!ball.expressRail,
+        dimmed: !!opts.dimmed,
+        shadow: opts.shadow !== false,
+        showRarityRing: opts.showRarityRing !== false,
+        ts: opts.ts || 0,
+    });
 }
 
 // ── 立体锻铁/古铜工艺构件 & 矢量 ICON 绘制原语 ──
@@ -1313,11 +1080,17 @@ export function createArcadeGachaEngine(game, options = {}) {
     for (let i = 0; i < candidateCount; i++) {
         if (i < drumBalls.length) {
             const db = drumBalls[i];
-            rawCandidates.push({ type: db.type, miracle: db.miracle, name: db.name });
+            rawCandidates.push({
+                type: db.type,
+                miracle: db.miracle,
+                rarity: db.rarity,
+                innateStacks: db.innateStacks,
+                name: db.name,
+            });
             candidateDrumIndices.push(i);
         } else {
             const extra = rollRelicGatedMarbles(game, 1, rng)[0];
-            rawCandidates.push(extra);
+            rawCandidates.push(enrichGachaMarbleMeta(extra));
             candidateDrumIndices.push(-1);
         }
     }
@@ -1671,12 +1444,14 @@ export function createArcadeGachaEngine(game, options = {}) {
         // 极小概率出现 0 颗出货时，触发「🔥 炼金余烬补偿」赠送 1 枚纯净白胚珠防流程软锁
         if (engine.pinboardWins.length === 0) {
             engine.emberCompensation = true;
-            const emberMarble = {
+            const emberMarble = enrichGachaMarbleMeta({
                 type: 'white',
                 miracle: false,
+                rarity: 'common',
+                innateStacks: 1,
                 name: MARBLE_NAMES.white,
                 emberCompensation: true,
-            };
+            });
             engine.drawnResults.push(emberMarble);
             if (emitEffects) {
                 audio.playGachaEmberPity();
@@ -1782,6 +1557,7 @@ export function createArcadeGachaEngine(game, options = {}) {
             }
 
             // 釜内 40 球弹性碰撞
+            let drumCollisionImpulse = 0;
             for (let i = 0; i < activeDrumBalls.length; i++) {
                 const a = activeDrumBalls[i];
                 for (let j = i + 1; j < activeDrumBalls.length; j++) {
@@ -1806,9 +1582,14 @@ export function createArcadeGachaEngine(game, options = {}) {
                             a.vy -= imp * ny;
                             b.vx += imp * nx;
                             b.vy += imp * ny;
+                            if (imp > drumCollisionImpulse) drumCollisionImpulse = imp;
                         }
                     }
                 }
+            }
+            if (emitEffects && drumCollisionImpulse > 85 && (engine.elapsed - (engine._lastDrumHitSfx || 0)) > 0.16) {
+                engine._lastDrumHitSfx = engine.elapsed;
+                audio.playGachaShakerClink?.(Math.min(1, drumCollisionImpulse / 240));
             }
         }
 
@@ -2134,8 +1915,12 @@ export function createArcadeGachaEngine(game, options = {}) {
                             engine.phase = 'pinboard';
                         }
                         if (emitEffects) {
-                            audio.playGachaGateOpen();
-                            audio.playGachaPinTick(4, 6);
+                            audio.playGachaGateOpen?.();
+                            if (typeof audio.playGachaExpressRail === 'function') {
+                                audio.playGachaExpressRail(0);
+                            } else {
+                                audio.playGachaPinTick?.(4, 6);
+                            }
                             engine.shockwaves.push({ x: b.x, y: b.y, r: 5, maxR: 46, color: '#fde047', life: 0.9 });
                             emitSparks(b.x, b.y, '#fde047', 14, 1.15);
                         }
@@ -2204,7 +1989,11 @@ export function createArcadeGachaEngine(game, options = {}) {
                         });
                     }
                     if (b.expressTickIdx < EXPRESS_RAIL_CLAMP_YS.length && b.y >= EXPRESS_RAIL_CLAMP_YS[b.expressTickIdx]) {
-                        audio.playGachaPinTick(b.expressTickIdx, 6);
+                        if (typeof audio.playGachaExpressRail === 'function') {
+                            audio.playGachaExpressRail(b.expressTickIdx + 1);
+                        } else {
+                            audio.playGachaPinTick?.(b.expressTickIdx, 6);
+                        }
                         emitSparks(b.x, EXPRESS_RAIL_CLAMP_YS[b.expressTickIdx], '#fde047', 5, 0.8);
                         b.expressTickIdx += 1;
                     }
@@ -2223,7 +2012,15 @@ export function createArcadeGachaEngine(game, options = {}) {
                     b.droppedOutOfChute = !!emitEffects;
                     engine.expressExitPulse = 1.0;
 
-                    const item = { type: b.type, miracle: b.miracle, name: b.name, pinSlotIdx: 6, expressRail: true };
+                    const item = enrichGachaMarbleMeta({
+                        type: b.type,
+                        miracle: b.miracle,
+                        rarity: b.rarity,
+                        innateStacks: b.innateStacks,
+                        name: b.name,
+                        pinSlotIdx: 6,
+                        expressRail: true,
+                    });
                     const winIdx = engine.pinboardWins.length;
                     engine.pinboardWins.push(b);
                     engine.drawnResults.push(item);
@@ -2410,7 +2207,14 @@ export function createArcadeGachaEngine(game, options = {}) {
                             b.exitWorldX = slotCenterX;
                             b.exitWorldY = SLOT_FLOOR_Y + 4;
                             b.droppedOutOfChute = !!emitEffects;
-                            const item = { type: b.type, miracle: b.miracle, name: b.name, pinSlotIdx: slotIdx };
+                            const item = enrichGachaMarbleMeta({
+                                type: b.type,
+                                miracle: b.miracle,
+                                rarity: b.rarity,
+                                innateStacks: b.innateStacks,
+                                name: b.name,
+                                pinSlotIdx: slotIdx,
+                            });
                             const winIdx = engine.pinboardWins.length;
                             engine.pinboardWins.push(b);
                             engine.drawnResults.push(item);
@@ -2545,9 +2349,9 @@ export function simulateArcadeGachaRun(game = {}, options = {}) {
         waterwheelDeflectedCount: engine.waterwheelDeflectedCount,
         sealedLockedCount,
         expressBypassCount: engine.expressBypassCount,
-        expressBypassMarbles: engine.expressBypassBalls.map(b => ({ type: b.type, miracle: b.miracle, name: b.name, expressRail: true })),
-        pinboardWins: engine.pinboardWins.map(b => ({ type: b.type, miracle: b.miracle, name: b.name, slotIdx: b.pinSlotIdx, expressRail: !!b.expressRail })),
-        pinboardMisses: engine.pinboardMisses.map(b => ({ type: b.type, miracle: b.miracle, name: b.name, slotIdx: b.pinSlotIdx })),
+        expressBypassMarbles: engine.expressBypassBalls.map(b => enrichGachaMarbleMeta({ type: b.type, miracle: b.miracle, rarity: b.rarity, innateStacks: b.innateStacks, name: b.name, expressRail: true })),
+        pinboardWins: engine.pinboardWins.map(b => enrichGachaMarbleMeta({ type: b.type, miracle: b.miracle, rarity: b.rarity, innateStacks: b.innateStacks, name: b.name, slotIdx: b.pinSlotIdx, expressRail: !!b.expressRail })),
+        pinboardMisses: engine.pinboardMisses.map(b => enrichGachaMarbleMeta({ type: b.type, miracle: b.miracle, rarity: b.rarity, innateStacks: b.innateStacks, name: b.name, slotIdx: b.pinSlotIdx })),
         emberCompensation: engine.emberCompensation,
         finalMarbles: engine.drawnResults.map(m => ({ ...m })),
         miracleInCandidates: engine.hasMiracleInCandidates,
@@ -2565,12 +2369,34 @@ export function simulateArcadeGachaRun(game = {}, options = {}) {
  * @param {Array|number} fallbackOrCount - 兼容旧参数（若无 DOM 且传入数组则直返数组；浏览器实机按扩容等级启动 10/15/20 候选池）
  * @param {object} opts - { onComplete(physicallyDrawnMarbles) }
  */
+function syncDrawnMarbleMetadataToGame(game, drawnList) {
+    if (!game || !Array.isArray(drawnList) || drawnList.length === 0) return;
+    if (Array.isArray(game.marbleQueue)) {
+        for (let i = 0; i < drawnList.length && i < game.marbleQueue.length; i++) {
+            const item = drawnList[i];
+            const m = game.marbleQueue[i];
+            if (!item || !m) continue;
+            if (typeof m.applyRarityTier === 'function') {
+                m.applyRarityTier(item.rarity, item.innateStacks, { miracle: !!item.miracle });
+            } else {
+                m.rarity = item.rarity;
+                m.innateStacks = item.innateStacks;
+                if (item.miracle) m.miracle = true;
+            }
+        }
+    }
+    if (game.workshopState && typeof game.workshopState === 'object') {
+        game.workshopState.marbleRarities = drawnList.map(d => d?.rarity || 'common');
+    }
+}
+
 export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = null } = {}) {
     if (typeof document === 'undefined' || typeof document.createElement !== 'function') {
-        const fallback = Array.isArray(fallbackOrCount)
+        const fallback = (Array.isArray(fallbackOrCount)
             ? fallbackOrCount
-            : simulateArcadeGachaRun(game).finalMarbles;
+            : simulateArcadeGachaRun(game).finalMarbles).map(m => enrichGachaMarbleMeta(m));
         onComplete?.(fallback);
+        syncDrawnMarbleMetadataToGame(game, fallback);
         return false;
     }
     document.getElementById('gacha-draw-overlay')?.remove();
@@ -2706,27 +2532,42 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
 
         const compact = list.length >= 5;
         rowEl.innerHTML = list.map((item, idx) => {
-            const recipe = makePreviewRecipe(item.type);
-            const tokenCanvas = getAmmoTokenCanvas(recipe, compact ? 24 : 28);
+            const enriched = enrichGachaMarbleMeta(item);
+            const recipe = makePreviewRecipe(enriched.type, enriched);
+            const orbSize = compact ? 24 : 28;
+            const tokenCanvas = getMetallicMarbleCanvas(enriched, orbSize) || getAmmoTokenCanvas(recipe, orbSize);
             const url = typeof tokenCanvas?.toDataURL === 'function' ? tokenCanvas.toDataURL() : '';
-            const meta = getAttrMeta(item.type);
-            const isEmber = !!item.emberCompensation;
+            const meta = getAttrMeta(enriched.type);
+            const isEmber = !!enriched.emberCompensation;
             const isIncoming = pendingLandingSlots.has(idx);
-            const tier = getGachaMarbleRarityTier(item);
-            const isHighRare = tier !== 'common';
+            const tier = getGachaMarbleRarityTier(enriched);
+            const craftTier = enriched.rarity || resolveMarbleTier(enriched);
+            const tierSpec = MARBLE_TIER_SPEC[craftTier] || MARBLE_TIER_SPEC.common;
+            const isHighRare = tier !== 'common' || craftTier !== 'common';
             const badgeText = isEmber
                 ? '🔥 余烬保底'
-                : (item.expressRail
-                    ? (tier === 'miracle' ? '⚡✦ 奇迹' : '⚡ 密道')
-                    : (tier === 'miracle' ? '✦ 奇迹' : (tier === 'ultra' ? '✦ 超凡' : (tier === 'rare' ? '✦ 稀有' : `#${idx + 1}`))));
-            const nameText = isHighRare ? `✦ ${item.name}` : item.name;
-            const nameColor = tier === 'miracle' ? '#fde047' : (isHighRare ? '#fef08a' : (isEmber ? '#fdba74' : (meta.color || '#f8fafc')));
+                : (enriched.expressRail
+                    ? (craftTier === 'transcendent' ? '⚡✦ 超凡' : '⚡ 密道')
+                    : (craftTier !== 'common' ? `✦ ${tierSpec.label}` : `#${idx + 1}`));
+            const stackSuffix = (enriched.type && enriched.type !== 'white' && enriched.type !== 'normal')
+                ? ` · ${enriched.innateStacks}层`
+                : '';
+            const nameText = `${isHighRare ? '✦ ' : ''}${enriched.name}${stackSuffix}`;
+            const nameColor = craftTier === 'transcendent'
+                ? '#fde047'
+                : (craftTier === 'legendary'
+                    ? '#fbbf24'
+                    : (craftTier === 'epic'
+                        ? '#e9d5ff'
+                        : (isEmber ? '#fdba74' : (meta.color || '#f8fafc'))));
             const extraCls = `${tier === 'miracle' ? ' is-miracle' : (isHighRare ? ' is-rare-gold' : '')}${isIncoming ? ' is-incoming' : ' is-landed'}`;
-            const borderOverride = isEmber ? 'border-color:#fb923c;background:rgba(124,45,18,0.45);' : '';
+            const borderOverride = isEmber
+                ? 'border-color:#fb923c;background:rgba(124,45,18,0.45);'
+                : `border-color:${tierSpec.badgeColor};`;
 
             return `
-                <div class="gacha-pedestal is-revealed${extraCls}" data-gacha-slot="${idx}" style="flex:1 0 ${compact ? '62px' : '78px'};min-width:${compact ? '60px' : '74px'};padding:${compact ? '5px 3px' : '6px 4px'};${borderOverride}">
-                    <div class="gacha-slot-badge" style="color:${isEmber ? '#fdba74' : '#cbd5e1'};">${badgeText}</div>
+                <div class="gacha-pedestal is-revealed${extraCls}" data-gacha-slot="${idx}" data-marble-tier="${craftTier}" style="flex:1 0 ${compact ? '62px' : '78px'};min-width:${compact ? '60px' : '74px'};padding:${compact ? '5px 3px' : '6px 4px'};${borderOverride}">
+                    <div class="gacha-slot-badge" style="color:${isEmber ? '#fdba74' : tierSpec.badgeColor};">${badgeText}</div>
                     <div class="gacha-slot-orb" style="width:${compact ? '28px' : '32px'};height:${compact ? '28px' : '32px'};opacity:${isIncoming ? '0.16' : '1'};transform:${isIncoming ? 'scale(0.62)' : 'scale(1)'};transition:opacity 140ms ease,transform 220ms cubic-bezier(0.22,1.4,0.36,1);">${url ? `<img src="${url}" alt="" class="gacha-orb-img" style="width:${compact ? '24px' : '28px'};height:${compact ? '24px' : '28px'};"/>` : '●'}</div>
                     <div class="gacha-slot-name" style="color:${nameColor};opacity:${isIncoming ? '0.55' : '1'};">${nameText}</div>
                 </div>
@@ -2760,8 +2601,9 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
         const endX = targetRect.left + targetRect.width * 0.5;
         const endY = targetRect.top + targetRect.height * 0.5;
 
-        const recipe = makePreviewRecipe(item.type);
-        const tokenCanvas = getAmmoTokenCanvas(recipe, 28);
+        const enrichedItem = enrichGachaMarbleMeta(item);
+        const recipe = makePreviewRecipe(enrichedItem.type, enrichedItem);
+        const tokenCanvas = getMetallicMarbleCanvas(enrichedItem, 28) || getAmmoTokenCanvas(recipe, 28);
         const url = typeof tokenCanvas?.toDataURL === 'function' ? tokenCanvas.toDataURL() : '';
         const isHighRare = isHighRarityGachaBall(item);
         const flyer = document.createElement('div');
@@ -2826,7 +2668,8 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
                         setTimeout(() => { if (orbEl) orbEl.style.transform = 'scale(1)'; }, 140);
                     }
                     if (nameEl) nameEl.style.opacity = '1';
-                    audio.playGachaWinChime(winIdx, isHighRare, true);
+                    audio.playGachaWinChime?.(winIdx, isHighRare, true);
+                    audio.playCatchSlotLatch?.(winIdx);
                 } else {
                     renderRevealTray();
                 }
@@ -2896,7 +2739,9 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
         root.classList.add('is-panning-down');
         setTimeout(() => {
             root.remove();
-            onComplete?.(engine.drawnResults.map(m => ({ ...m })));
+            const finalResults = engine.drawnResults.map(m => enrichGachaMarbleMeta({ ...m }));
+            onComplete?.(finalResults);
+            syncDrawnMarbleMetadataToGame(game, finalResults);
         }, 400);
     };
 

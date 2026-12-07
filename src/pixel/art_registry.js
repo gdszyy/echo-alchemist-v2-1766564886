@@ -21,6 +21,9 @@ import { SKILL_GLYPH, skillRampOf, emojiIconSpec } from './art_registry_data.js'
 import { buildEnemyRaster } from './enemy_sprites.js';
 import { drawModulePortrait } from './module_portraits.js';
 import { PIXEL_FONTS } from './pixel_font.js';
+import { RUNE_DB } from '../rune_config.js';
+
+const RUNE_BY_ID = new Map((RUNE_DB || []).map(r => [r.id, r]));
 
 const _entries = new Map(); // key → { art: HTMLCanvasElement, url: string }
 const _byUrl = new Map(); // data URL → art canvas
@@ -64,7 +67,7 @@ function upscale(art, k) {
 function entry(key, make, scale = 2) {
     let e = _entries.get(key);
     if (e) return e;
-    if (typeof document === 'undefined') return null;
+    if (typeof document === 'undefined' || typeof document.createElement !== 'function') return null;
     const src = make();
     if (!src) return null;
     const art = sourceToCanvas(src);
@@ -111,10 +114,26 @@ export function moduleArt(moduleId, rarity) {
     return entry(`module:${moduleId}:${rarity || ''}`, () => drawModulePortrait(moduleId, RARITY_RAMP[rarity]), 2);
 }
 
-/** 符文石（按元素与等级），与 RUNE_ICON_MAP 的路径图标同一画法 */
-export function runeArt(element, level = 1) {
+/** 符文石（按符文 ID 与真实强化等级），从 RUNE_DB 取真实稀有度，绝不把 _1/_2 变体后缀错当强化等级 */
+export function runeArtById(runeId, level = 1) {
+    const def = RUNE_BY_ID.get(runeId);
+    const element = def?.element || 'white';
+    const rarity = def?.rarity || 'common';
+    const lv = Math.max(1, Math.min(3, Math.floor(Number(level) || 1)));
     const s = ATTRIBUTE_STYLE[element] || ATTRIBUTE_STYLE.white;
-    return entry(`rune:${element}:${level}`, () => A.drawRune(s.icon, s.ramp, Number(level) || 1, String(element).length + (Number(level) || 1)), 2);
+    const seed = String(runeId || element).split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
+    return entry(`rune_id:${runeId || element}:lv${lv}:${rarity}`, () => A.drawRune(s.icon, s.ramp, lv, seed, rarity), 2);
+}
+
+/** 符文石（按元素或符文 ID、真实强化等级与稀有度） */
+export function runeArt(elementOrId, level = 1, rarity = null) {
+    if (RUNE_BY_ID.has(elementOrId)) {
+        return runeArtById(elementOrId, level);
+    }
+    const lv = Math.max(1, Math.min(3, Math.floor(Number(level) || 1)));
+    const rarityKey = rarity || 'common';
+    const s = ATTRIBUTE_STYLE[elementOrId] || ATTRIBUTE_STYLE.white;
+    return entry(`rune:${elementOrId}:${lv}:${rarityKey}`, () => A.drawRune(s.icon, s.ramp, lv, String(elementOrId).length + lv, rarityKey), 2);
 }
 
 /** 通用物件（遗物物件库里的形） */
@@ -188,8 +207,14 @@ const PATH_RULES = [
     [/^icons\/ammo\/ammo_(\w+)\.png$/, (m) => marbleArt(m[1] === 'normal' ? 'white' : m[1])],
     [/^icons\/relic\/(\w+)\.png$/, (m) => relicArt(m[1])],
     [/^icons\/rune\/rune_([a-z_]+)_(\d)\.png$/, (m) => {
-        const s = ATTRIBUTE_STYLE[m[1]] || ATTRIBUTE_STYLE.white;
-        return entry(`rune:${m[1]}:${m[2]}`, () => A.drawRune(s.icon, s.ramp, Number(m[2]), m[1].length + Number(m[2])), 2);
+        // [Ver 14.1] 路径末尾 _1 / _2 为符文变体编号（对应 RUNE_DB 稀有度），绝非强化等级！
+        const runeId = `rune_${m[1]}_${m[2]}`;
+        const def = RUNE_BY_ID.get(runeId);
+        const element = def?.element || m[1];
+        const rarity = def?.rarity || 'common';
+        const variant = Number(m[2]) || 1;
+        const s = ATTRIBUTE_STYLE[element] || ATTRIBUTE_STYLE.white;
+        return entry(`rune_path:${runeId}:${rarity}`, () => A.drawRune(s.icon, s.ramp, 1, element.length + variant * 7, rarity), 2);
     }],
     [/^(?:icons\/enemies|ui\/icons\/enemy_archetypes)\/([a-z_0-9]+)\.png$/, (m) => entry(`enemy:${m[1]}`, () => enemyPortrait(m[1]), 2)],
     [/^ui\/icons\/boss_preview\/boss_unknown_seal(_tiny)?\.png$/, (m) => entry(`boss:?${m[1] || ''}`, () => A.drawUnknownSeal(), m[1] ? 1 : 3)],

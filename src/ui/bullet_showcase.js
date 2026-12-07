@@ -24,6 +24,7 @@ import { LaserBeam, Particle, LightningBolt } from '../effects/particles.js';
 import { pxDrawProjectile } from '../pixel/launcher_render.js';
 import { drawPixelLaser, drawShotParticle } from '../pixel/shot_effects.js';
 import { drawCompositeAmmo, extractCompositeProfile } from '../render/composite_ammo_visuals.js';
+import { drawMetallicMarble, resolveMarbleTier, MARBLE_TIER_SPEC } from '../render/marble_craft_renderer.js';
 import { renderBulletCardHtml, openBulletAnatomyModal } from './bullet_card.js';
 import { getExtraMulticast } from '../utils/ammo_readability.js';
 import { Vec2 } from '../utils/math_utils.js';
@@ -98,13 +99,15 @@ export class ShowcaseCombatSandbox {
         this.height = this.arenaBottomY;
         this.combatGridTopY = 56;
         this.enemyHeight = 38;
-        // 炮台从底部 3 槽弹珠模块上方机械伸出状态（默认 1.0 保证无头沙盒测试立即可射）
+        // 炮台从底部动态 N 槽弹珠模块上方机械伸出状态（默认 1.0 保证无头沙盒测试立即可射）
         this.activeSlotIndex = 0;
         this.totalSlots = 3;
         this.moduleAnchorX = this.width * 0.5;
         this.turretCurrentX = this.width * 0.5;
         this.turretExtendProgress = 1.0;
         this.moduleSlotCenters = null;
+        this.moduleSlotEntries = null;
+        this.slotRecipes = [];
 
         // 沙盒隔离标志：真实视觉效果开启，但严禁污染主战斗 PixiJS、全局 eventBus、全局 audio 与慢动作
         this.isShowcaseSandbox = true;
@@ -236,20 +239,42 @@ export class ShowcaseCombatSandbox {
         this.height = this.arenaBottomY;
     }
 
+    setSlotRecipes(recipes) {
+        this.slotRecipes = Array.isArray(recipes) ? recipes.slice() : [];
+        if (this.slotRecipes.length > 0) {
+            this.totalSlots = this.slotRecipes.length;
+        }
+    }
+
     setModuleSlotCenters(centers) {
         if (Array.isArray(centers) && centers.length > 0) {
-            this.moduleSlotCenters = centers.map(x => Math.max(32, Math.min(this.width - 32, Number(x) || this.width * 0.5)));
+            if (typeof centers[0] === 'object' && centers[0] !== null) {
+                this.moduleSlotEntries = centers
+                    .filter(item => item && Number.isFinite(item.cx))
+                    .map(item => ({
+                        idx: Math.max(0, Math.floor(Number(item.idx) || 0)),
+                        cx: Number(item.cx),
+                    }));
+                this.moduleSlotCenters = this.moduleSlotEntries.map(e => Math.max(24, Math.min(this.width - 24, e.cx)));
+            } else {
+                this.moduleSlotEntries = centers.map((x, idx) => ({
+                    idx,
+                    cx: Math.max(24, Math.min(this.width - 24, Number(x) || this.width * 0.5)),
+                }));
+                this.moduleSlotCenters = this.moduleSlotEntries.map(e => e.cx);
+            }
         }
     }
 
     setActiveModuleAnchor(slotIndex = 0, totalSlots = 3, explicitX = null) {
-        this.activeSlotIndex = Math.max(0, Math.floor(Number(slotIndex) || 0));
         this.totalSlots = Math.max(1, Math.floor(Number(totalSlots) || 3));
+        this.activeSlotIndex = Math.max(0, Math.min(this.totalSlots - 1, Math.floor(Number(slotIndex) || 0)));
         if (Number.isFinite(explicitX)) {
             this.moduleAnchorX = Math.max(46, Math.min(this.width - 46, explicitX));
         } else {
-            const count = Math.min(3, this.totalSlots);
-            const ratio = count === 1 ? 0.5 : (0.18 + (Math.min(count - 1, this.activeSlotIndex) / (count - 1)) * 0.64);
+            const count = this.totalSlots;
+            const pad = count <= 3 ? 0.18 : (count <= 5 ? 0.12 : 0.09);
+            const ratio = count === 1 ? 0.5 : (pad + (this.activeSlotIndex / (count - 1)) * (1 - 2 * pad));
             this.moduleAnchorX = Math.max(46, Math.min(this.width - 46, this.width * ratio));
         }
     }
@@ -801,7 +826,7 @@ export class ShowcaseCombatSandbox {
         ctx.setLineDash([]);
         ctx.restore();
 
-        // [Ver 14.0 Item 8] 试车台正下方 3 槽黄铜弹珠底座 + 从当前选中弹珠模块机械伸出的炼金炮台与能量导流管
+        // [Ver 14.1] 试车台正下方动态 N 槽黄铜弹珠底座（无缝兼容 3–8+ 颗多弹）+ 从当前选中弹珠模块机械伸出的炼金炮台
         const launchX = this.turretX;
         const launchY = this.turretY;
         const dockY = Number.isFinite(this.moduleDockTopY) ? this.moduleDockTopY : Math.round(H * 0.70);
@@ -809,16 +834,22 @@ export class ShowcaseCombatSandbox {
         const extEase = easeOutBackProgress(extRaw);
         const conduitColor = resolveShowcaseConduitColor(activeRecipe);
         const activeComp = extractCompositeProfile(activeRecipe || {});
+        const activeTier = resolveMarbleTier(activeRecipe || {});
         const defaultSlots = (() => {
-            const cnt = Math.max(1, Math.min(3, this.totalSlots || 3));
-            if (cnt === 1) return [W * 0.5];
-            return Array.from({ length: cnt }, (_, idx) => W * (0.18 + (idx / (cnt - 1)) * 0.64));
+            const cnt = Math.max(1, this.totalSlots || 3);
+            const pad = cnt <= 3 ? 0.18 : (cnt <= 5 ? 0.12 : 0.09);
+            if (cnt === 1) return [{ idx: 0, cx: W * 0.5 }];
+            return Array.from({ length: cnt }, (_, idx) => ({
+                idx,
+                cx: W * (pad + (idx / (cnt - 1)) * (1 - 2 * pad)),
+            }));
         })();
-        const bayCenters = (Array.isArray(this.moduleSlotCenters) && this.moduleSlotCenters.length > 0)
-            ? this.moduleSlotCenters
+        const rawBayEntries = (Array.isArray(this.moduleSlotEntries) && this.moduleSlotEntries.length > 0)
+            ? this.moduleSlotEntries
             : defaultSlots;
+        const visibleBayEntries = rawBayEntries.filter(entry => entry.cx >= 16 && entry.cx <= W - 16);
 
-        // 1. 底部 3 槽锻铁黄铜弹珠模块承接甲板（直接坐落于 3 颗弹珠模块卡上方）
+        // 1. 底部动态 N 槽锻铁黄铜弹珠模块承接甲板
         ctx.save();
         const deckLeft = 10;
         const deckW = W - 20;
@@ -845,10 +876,14 @@ export class ShowcaseCombatSandbox {
         ctx.fillStyle = rimG;
         ctx.fillRect(deckLeft + 4, deckTop + 1, deckW - 8, 3.6);
 
-        // 3 个弹珠模块卡口黄铜接口座
-        bayCenters.forEach((cx, idx) => {
+        // 动态 N 个弹珠模块卡口黄铜接口座（含 5 档金属微型弹珠卡槽徽记，精准对齐滚动后的多弹卡槽）
+        const bayDense = visibleBayEntries.length > 4;
+        visibleBayEntries.forEach(({ idx, cx }) => {
             const isSelectedBay = idx === this.activeSlotIndex;
-            const bayW = isSelectedBay ? 48 : 34;
+            const slotRecipe = this.slotRecipes[idx] || (isSelectedBay ? activeRecipe : null);
+            const bayTier = resolveMarbleTier(slotRecipe || {});
+            const bayTierSpec = MARBLE_TIER_SPEC[bayTier] || MARBLE_TIER_SPEC.common;
+            const bayW = isSelectedBay ? (bayDense ? 38 : 48) : (bayDense ? 26 : 34);
             const bayH = isSelectedBay ? 13 : 9;
             ctx.save();
             ctx.fillStyle = '#07060c';
@@ -859,7 +894,7 @@ export class ShowcaseCombatSandbox {
             const collarG = ctx.createLinearGradient(cx - bayW / 2, dockY - bayH, cx + bayW / 2, dockY + 4);
             if (isSelectedBay) {
                 collarG.addColorStop(0, '#8a5d22');
-                collarG.addColorStop(0.5, '#fde9a6');
+                collarG.addColorStop(0.5, bayTierSpec.ringRim || '#fde9a6');
                 collarG.addColorStop(1, '#8a5d22');
             } else {
                 collarG.addColorStop(0, '#2a242e');
@@ -871,12 +906,27 @@ export class ShowcaseCombatSandbox {
             ctx.roundRect(cx - bayW / 2, dockY - bayH + 3, bayW, bayH + 3, 3.5);
             ctx.fill();
 
+            // 槽口嵌饰 5 档金属微型弹珠徽记
+            if (slotRecipe) {
+                drawMetallicMarble(ctx, {
+                    x: cx,
+                    y: dockY - (isSelectedBay ? 2.5 : 0.5),
+                    radius: isSelectedBay ? 4.6 : 3.4,
+                    recipe: slotRecipe,
+                    tier: bayTier,
+                    rot: ts * 0.001 + idx,
+                    ts,
+                    shadow: false,
+                    showRarityRing: isSelectedBay,
+                });
+            }
+
             // 选中槽位卡口能量辉光缝
             if (isSelectedBay) {
                 ctx.globalCompositeOperation = 'lighter';
                 ctx.fillStyle = conduitColor;
                 ctx.globalAlpha = 0.72 + 0.22 * Math.sin(ts * 0.008);
-                ctx.fillRect(cx - 16, dockY - 3, 32, 3.5);
+                ctx.fillRect(cx - Math.min(16, bayW * 0.34), dockY - 3, Math.min(32, bayW * 0.68), 3.5);
             }
             ctx.restore();
         });
@@ -1040,11 +1090,37 @@ export class ShowcaseCombatSandbox {
         if (activeComp.scatter > 0) {
             const stackN = Math.min(3, 1 + activeComp.scatter);
             for (let s = 0; s < stackN; s++) {
-                const ox = (s - (stackN - 1) / 2) * 5.5;
-                drawCompositeAmmo(ctx, activeRecipe, { x: ox, y: 2, radius: 5.5, angle: this.turretAngle, time: ts / 1000, animated: false });
+                const ox = (s - (stackN - 1) / 2) * 5.8;
+                drawMetallicMarble(ctx, {
+                    x: ox,
+                    y: 2,
+                    radius: 5.8,
+                    recipe: activeRecipe,
+                    tier: activeTier,
+                    rot: ts * 0.0014 + s,
+                    ts,
+                    shadow: false,
+                    showRarityRing: s === Math.floor(stackN / 2),
+                });
             }
         } else if (activeRecipe) {
-            drawCompositeAmmo(ctx, activeRecipe, { x: 0, y: 0, radius: 8.2, angle: this.turretAngle, time: ts / 1000, animated: false });
+            drawMetallicMarble(ctx, {
+                x: 0,
+                y: 0,
+                radius: 9.2,
+                recipe: activeRecipe,
+                tier: activeTier,
+                rot: ts * 0.0015,
+                ts,
+                shadow: false,
+                showRarityRing: true,
+            });
+            if (activeComp.pierce > 0 || activeComp.flyingSword > 0 || activeComp.wind > 0) {
+                ctx.save();
+                ctx.globalAlpha = 0.72;
+                drawCompositeAmmo(ctx, activeRecipe, { x: 0, y: 0, radius: 7.4, angle: this.turretAngle, time: ts / 1000, animated: false });
+                ctx.restore();
+            }
         }
         ctx.restore();
         ctx.restore();
@@ -1272,6 +1348,7 @@ export function openBulletShowcaseCeremony(game, recipes = [], {
     const goBtn = root.querySelector('[data-bs-go]');
 
     const sandbox = createShowcaseCombatSandbox(game, { width: 375, height: 667 });
+    sandbox.setSlotRecipes(recipes);
     let rafId = null;
     let lastTs = 0;
     let fireCooldown = 0.36;
@@ -1285,19 +1362,20 @@ export function openBulletShowcaseCeremony(game, recipes = [], {
         if (cardsRect && cardsRect.top > 120) {
             sandbox.setModuleDockTopY(cardsRect.top - canvasRect.top - 4);
         }
-        const slotCenters = [];
+        const slotEntries = [];
         let activeCenterX = null;
         cardsEl.querySelectorAll('[data-bs-card-idx]').forEach((cardNode) => {
             const rect = cardNode.getBoundingClientRect?.();
             if (!rect || rect.width <= 0) return;
             const cx = (rect.left + rect.width * 0.5) - canvasRect.left;
             const cIdx = Number(cardNode.dataset.bsCardIdx) || 0;
-            slotCenters.push(cx);
+            slotEntries.push({ idx: cIdx, cx });
             if (cIdx === activeIdx) activeCenterX = cx;
         });
-        if (slotCenters.length > 0) sandbox.setModuleSlotCenters(slotCenters);
+        if (slotEntries.length > 0) sandbox.setModuleSlotCenters(slotEntries);
         sandbox.setActiveModuleAnchor(activeIdx, recipes.length, activeCenterX);
     };
+    cardsEl?.addEventListener('scroll', syncModuleGeometry, { passive: true });
 
     const showSwipeFeedback = (dir) => {
         if (!swipeToastEl) return;
@@ -1349,6 +1427,7 @@ export function openBulletShowcaseCeremony(game, recipes = [], {
             }
             cardsEl.innerHTML = recipes.map((recipe, idx) => {
                 const isActive = idx === activeIdx;
+                const tier = resolveMarbleTier(recipe);
                 return renderBulletCardHtml(recipe, {
                     index: idx,
                     compact: true,
@@ -1358,7 +1437,7 @@ export function openBulletShowcaseCeremony(game, recipes = [], {
                     infoBtnAttrs: `data-bs-info-idx="${idx}"`,
                     badgeText: isActive ? '试射中' : `弹${idx + 1}`,
                     tokenSize: 36,
-                    dataAttrs: `data-bs-card-idx="${idx}"`,
+                    dataAttrs: `data-bs-card-idx="${idx}" data-marble-tier="${tier}"`,
                 });
             }).join('');
 
@@ -1397,7 +1476,7 @@ export function openBulletShowcaseCeremony(game, recipes = [], {
     let swipeStart = null;
     let lastPointerSwipeAt = 0;
 
-    const isSwipeExemptTarget = (target) => !!(target && target.closest && target.closest('[data-bs-close], [data-bs-go], [data-vbc-info-btn]'));
+    const isSwipeExemptTarget = (target) => !!(target && target.closest && target.closest('[data-bs-close], [data-bs-go], [data-vbc-info-btn], .bs-cards-row.is-scrollable'));
 
     const handleSwipeStart = (x, y, target, isPointer) => {
         if (recipes.length <= 1 || isSwipeExemptTarget(target)) return;

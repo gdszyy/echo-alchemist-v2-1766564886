@@ -39,6 +39,7 @@ import {
 } from '../utils/ammo_readability.js';
 import { ammoSprite, getAmmoTokenCanvas } from '../pixel/ammo_token.js';
 import { drawCompositeAmmo } from '../render/composite_ammo_visuals.js';
+import { drawMetallicMarble, getMetallicMarbleCanvas, resolveMarbleTier } from '../render/marble_craft_renderer.js';
 import { getAttributeIcon, getIcon } from '../pixel/icons.js';
 import { RAMPS } from '../pixel/palette.js';
 import { showToast } from '../entities.js';
@@ -319,16 +320,38 @@ function getRecipeSpriteDataUrl(recipe, size = 24) {
     }
 }
 
+const TIER_PROMOTE_MAP = Object.freeze({
+    common: 'rare',
+    rare: 'epic',
+    epic: 'legendary',
+    legendary: 'transcendent',
+    transcendent: 'transcendent',
+});
+
+function resolvePlinkoMarbleTier(attrKey, { isConcentrated = false, isPityGuaranteed = false } = {}) {
+    if (isPityGuaranteed) return 'transcendent';
+    const base = resolveMarbleTier(attrKey || 'damage');
+    return isConcentrated ? (TIER_PROMOTE_MAP[base] || 'epic') : base;
+}
+
 /**
- * 构建单个属性弹珠的离屏像素风格球体 Canvas（球体色阶 + 高光 + 内嵌原生像素纹章，绝不画汉字）
+ * 构建单个属性弹珠的离屏 5 档金属立体球体 Canvas（严格对齐全站统一 5 档金属质感与世界固定左上高光，绝不画汉字）
  */
 function getElementalMarbleCanvas(attrKey, isConcentrated = false) {
-    const cacheKey = `${attrKey}|${isConcentrated ? 2 : 1}`;
+    const cacheKey = `metal5|${attrKey}|${isConcentrated ? 2 : 1}`;
     if (_marbleSpriteCache.has(cacheKey)) return _marbleSpriteCache.get(cacheKey);
+
+    const tier = resolvePlinkoMarbleTier(attrKey, { isConcentrated });
+    const dia = isConcentrated ? 26 : 22;
+    const shared = getMetallicMarbleCanvas({ type: attrKey, rarity: tier, expressRail: isConcentrated }, dia);
+    if (shared) {
+        _marbleSpriteCache.set(cacheKey, shared);
+        return shared;
+    }
 
     const spec = MARBLE_VISUAL_MAP[attrKey] || MARBLE_VISUAL_MAP.damage;
     const ramp = RAMPS[spec.ramp] || RAMPS.slate;
-    const size = isConcentrated ? 26 : 22;
+    const size = dia;
     const cx = size / 2;
     const cy = size / 2;
     const r = isConcentrated ? 10 : 8.5;
@@ -337,49 +360,19 @@ function getElementalMarbleCanvas(attrKey, isConcentrated = false) {
     c.width = size;
     c.height = size;
     const g = c.getContext('2d');
-    g.imageSmoothingEnabled = false;
-
-    // 浓缩双倍珠：外圈金环光晕
-    if (isConcentrated) {
-        g.beginPath();
-        g.arc(cx, cy, r + 2.2, 0, Math.PI * 2);
-        g.strokeStyle = '#fde047';
-        g.lineWidth = 1.6;
-        g.stroke();
+    if (g) {
+        drawMetallicMarble(g, {
+            x: cx,
+            y: cy,
+            radius: r,
+            type: attrKey,
+            tier,
+            rot: 0.35,
+            ts: 0,
+            shadow: true,
+            showRarityRing: true,
+        });
     }
-
-    // 立体属性玻璃球渐变
-    const grad = g.createRadialGradient(cx - r * 0.32, cy - r * 0.35, 1, cx, cy, r);
-    grad.addColorStop(0, spec.core);
-    grad.addColorStop(0.38, ramp[ramp.length - 1] || spec.rim);
-    grad.addColorStop(0.78, ramp[Math.max(1, Math.floor(ramp.length * 0.45))] || spec.rim);
-    grad.addColorStop(1, ramp[0] || '#0f172a');
-    g.beginPath();
-    g.arc(cx, cy, r, 0, Math.PI * 2);
-    g.fillStyle = grad;
-    g.fill();
-    g.strokeStyle = isConcentrated ? '#fef08a' : spec.rim;
-    g.lineWidth = 1.25;
-    g.stroke();
-
-    // 居中叠加原生 7×7 像素属性纹章（无汉字）
-    try {
-        const iconCanvas = (attrKey === 'multicast' || attrKey === 'damage')
-            ? getIcon(spec.icon, spec.ramp, { outline: true })
-            : getAttributeIcon(attrKey, { outline: true });
-        if (iconCanvas) {
-            const iw = iconCanvas.width;
-            const ih = iconCanvas.height;
-            g.drawImage(iconCanvas, Math.round(cx - iw / 2), Math.round(cy - ih / 2));
-        }
-    } catch { /* ignore */ }
-
-    // 左上角玻璃高光点
-    g.fillStyle = 'rgba(255,255,255,0.75)';
-    g.beginPath();
-    g.arc(cx - r * 0.35, cy - r * 0.38, 1.8, 0, Math.PI * 2);
-    g.fill();
-
     _marbleSpriteCache.set(cacheKey, c);
     return c;
 }
@@ -957,6 +950,7 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
         }
         if (triggerEffects && pityState.active) {
             session.pityPulseTimer = 1.65;
+            audio.playPlinkoPityActivate?.();
             audio.playFusionCharge();
             pulseHaptic([12, 16, 20]);
             if (W > 0 && H > 0) {
@@ -1184,6 +1178,7 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
                     session.selectedDonorIds.add(refToId(oldPrimary));
                 }
                 session.donor = getSelectedDonorRefs()[0] || null;
+                audio.playGachaWheelSlot('open');
                 renderAllDom();
             });
         }
@@ -1255,6 +1250,7 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
             els.tray.querySelectorAll('[data-pf-tab]').forEach(btn => {
                 btn.addEventListener('click', () => {
                     session.pickerTab = btn.dataset.pfTab === 'vault' ? 'vault' : 'mag';
+                    audio.playUiClick('tap');
                     renderTrayBar();
                 });
             });
@@ -1267,14 +1263,14 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
                 }
                 session.pickingSlot = 'donor';
                 session.donor = getSelectedDonorRefs()[0] || null;
-                audio.playUiClick('select');
+                audio.playPlinkoDonorToggle?.(true, session.selectedDonorIds.size);
                 renderAllDom();
             });
             els.tray.querySelector('[data-pf-donor-clear]')?.addEventListener('click', () => {
                 session.selectedDonorIds.clear();
                 session.donor = null;
                 session.pickingSlot = 'donor';
-                audio.playUiClick('tap');
+                audio.playPlinkoDonorToggle?.(false, 0);
                 renderAllDom();
             });
             els.tray.querySelectorAll('[data-pick-idx]').forEach(btn => {
@@ -1287,6 +1283,7 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
                         showToast('🔒 本回合刚精炼的子弹已锁定，下回合方可投入熔炉');
                         return;
                     }
+                    let addedNow = true;
                     if (session.pickingSlot === 'primary') {
                         const prevPrimary = session.primary;
                         session.primary = ref;
@@ -1303,12 +1300,14 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
                         }
                         if (session.selectedDonorIds.has(id)) {
                             session.selectedDonorIds.delete(id);
+                            addedNow = false;
                         } else {
                             session.selectedDonorIds.add(id);
+                            addedNow = true;
                         }
                     }
                     session.donor = getSelectedDonorRefs()[0] || null;
-                    audio.playUiClick('select');
+                    audio.playPlinkoDonorToggle?.(addedNow, session.selectedDonorIds.size);
                     renderAllDom();
                 });
             });
@@ -1848,7 +1847,11 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
 
         if (drop.gain > 0) {
             session.liveGains[drop.key] = (session.liveGains[drop.key] || 0) + drop.gain;
+            audio.playCatchSlotLatch?.(drop.bucket, pan);
             audio.playFusionSlotLand(drop.multiplier, pan);
+            if (hitPityMutation) {
+                audio.playGachaGoldenReveal?.(drop.multiplier >= 3 ? 'miracle' : 'rare');
+            }
             spawnParticles(rect.cx, rect.y + 4, hitPityMutation ? '#fde047' : theme.border, drop.multiplier >= 2 ? 18 : 10, drop.multiplier >= 2 ? 3.8 : 2.2);
             if (drop.multiplier >= 2) {
                 session.shockwaves.push({ x: rect.cx, y: rect.y + 6, r: 8, maxR: hitPityMutation ? 58 : 46, color: hitPityMutation ? '#fde047' : theme.border, life: 1 });
@@ -1973,7 +1976,11 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
         // 进入合成进化演出（零收益时自动跳过 evolving，进入干脆的熔渣结算）
         beginEvolutionCeremony(W, H, false);
         if (!session.evoZeroGain) {
-            playPlinkoTone(session.simulation.maxHitMultiplier >= 2 ? 780 : 520, 0.14, 'triangle', 0.07);
+            audio.playCatchSlotLatch?.(0, 0);
+            audio.playFusionSlotLand(session.simulation.maxHitMultiplier || 1, 0);
+            if (session.pityTriggerCount > 0) {
+                audio.playGachaGoldenReveal?.('rare');
+            }
         }
     };
 
@@ -2021,7 +2028,8 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
         session.dropElapsed = 0;
         session.nextSpawnIndex = 0;
         syncBoardPityState();
-        playPlinkoTone(280, 0.22, 'sine', 0.06);
+        audio.playGachaGateOpen?.();
+        audio.playAnvilIgnite?.(Math.min(5, donorRefs.length));
         els.sub.textContent = donorRefs.length > 1
             ? `⚡ 拆解 ${donorRefs.length} 颗素材（共 ${session.pendingMarbles.length} 珠）…`
             : '⚡ 素材拆解中… 准备用微倾台面引导物理滚落！';
@@ -2479,7 +2487,8 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
             } else if (session.shockwaves.length === 0) {
                 session.shockwaves.push({ x: funnelX, y: funnelY - 2, r: 6, maxR: 58, color: '#e879f9', life: 1 });
                 spawnParticles(funnelX, funnelY - 2, '#f0abfc', 16, 3.2);
-                playPlinkoTone(620, 0.14, 'triangle', 0.08);
+                audio.playGachaShakerClink?.(1.0);
+                audio.playCatchSlotLatch?.(5, 0);
             }
             if (p >= 1) {
                 session.state = 'dropping';
@@ -2504,7 +2513,7 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
                     ball.isPityGuaranteed = true;
                 }
                 session.balls.push(ball);
-                playPlinkoTone(330 + (marble.id % 6) * 24, 0.04, 'sine', 0.028);
+                audio.playGachaShakerClink?.(ball.isPityGuaranteed ? 1.0 : 0.72);
             }
         }
 
@@ -2716,18 +2725,12 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
             }
             ctx.globalAlpha = 1;
 
-            // (a) 锁定世界方向的底部接触投影（绝不随球自转）
-            ctx.beginPath();
-            ctx.ellipse(x + shadowDx * 0.72 + 1.0, y + shadowDy + visualR * 0.56, visualR * 1.18, visualR * 0.64, 0, 0, Math.PI * 2);
-            ctx.fillStyle = 'rgba(2, 6, 18, 0.56)';
-            ctx.fill();
-
-            // 保底引导珠：金紫炼金庇护光环
+            // (a) 保底引导珠：金紫炼金庇护光环
             if (ball.isPityGuaranteed) {
                 const pHalo = 0.55 + 0.35 * Math.sin(ts * 0.014);
                 ctx.save();
                 ctx.beginPath();
-                ctx.arc(x, y, visualR + 3.6, 0, Math.PI * 2);
+                ctx.arc(x, y, visualR + 3.8, 0, Math.PI * 2);
                 ctx.strokeStyle = `rgba(253, 224, 71, ${pHalo.toFixed(2)})`;
                 ctx.lineWidth = 1.8;
                 ctx.stroke();
@@ -2737,51 +2740,29 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
             // 处于中段倾台微调窗且玩家正在倾台时，为弹珠叠加清脆绿金微调光环
             if ((ball.tiltFactor || 0) > 0.1 && Math.abs(tilt) > 0.06) {
                 ctx.beginPath();
-                ctx.arc(x, y, layout.ballR + 3.2, 0, Math.PI * 2);
+                ctx.arc(x, y, layout.ballR + 3.4, 0, Math.PI * 2);
                 ctx.strokeStyle = `rgba(52, 211, 153, ${(ball.tiltFactor * 0.72).toFixed(2)})`;
                 ctx.lineWidth = 1.4;
                 ctx.stroke();
             }
 
-            // (b) 内部旋转属性核与像素纹章（仅内部随 ball.rot 自转）
-            const coreCanvas = getElementalMarbleCoreCanvas(ball.marble.key, isConc);
-            const drawSz = Math.round(visualR * 2.45);
-            ctx.save();
-            ctx.translate(x, y);
-            ctx.rotate(ball.rot || 0);
-            ctx.drawImage(coreCanvas, Math.round(-drawSz / 2), Math.round(-drawSz / 2), drawSz, drawSz);
-            ctx.restore();
-
-            // (c) 锁定世界坐标系的外玻璃立体明暗、菲涅耳边缘与左上主高光（绝不随球自转！）
-            ctx.save();
-            // 底部与右下半球世界固定暗部包裹
-            const shadeGrad = ctx.createRadialGradient(
-                x - visualR * 0.38, y - visualR * 0.40, visualR * 0.15,
-                x + visualR * 0.12, y + visualR * 0.16, visualR * 1.15
-            );
-            shadeGrad.addColorStop(0, 'rgba(255, 255, 255, 0.24)');
-            shadeGrad.addColorStop(0.55, 'rgba(255, 255, 255, 0)');
-            shadeGrad.addColorStop(1, 'rgba(2, 6, 18, 0.44)');
-            ctx.beginPath();
-            ctx.arc(x, y, visualR, 0, Math.PI * 2);
-            ctx.fillStyle = shadeGrad;
-            ctx.fill();
-
-            // 外玻璃边缘光环（浓缩珠金边 / 保底珠金紫边 / 普通属性边）
-            ctx.strokeStyle = ball.isPityGuaranteed ? '#fde047' : (isConc ? '#fef08a' : spec.rim);
-            ctx.lineWidth = isConc || ball.isPityGuaranteed ? 1.55 : 1.15;
-            ctx.stroke();
-
-            // 固定左上角主镜面高光 + 次级反光点（绝对静止于世界光照方向）
-            ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
-            ctx.beginPath();
-            ctx.ellipse(x - visualR * 0.34, y - visualR * 0.36, visualR * 0.26, visualR * 0.16, -Math.PI / 5, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
-            ctx.beginPath();
-            ctx.arc(x - visualR * 0.12, y - visualR * 0.56, Math.max(0.7, visualR * 0.10), 0, Math.PI * 2);
-            ctx.fill();
-            ctx.restore();
+            // (b) 全站统一 5 档金属立体弹珠渲染器（世界固定左上高光 + 右下投影 + 仅内部核心随 ball.rot 自转）
+            const ballTier = resolvePlinkoMarbleTier(ball.marble.key, {
+                isConcentrated: isConc,
+                isPityGuaranteed: !!ball.isPityGuaranteed,
+            });
+            drawMetallicMarble(ctx, {
+                x,
+                y,
+                radius: visualR,
+                type: ball.marble.key,
+                tier: ballTier,
+                rot: ball.rot || 0,
+                ts,
+                shadow: true,
+                expressRail: !!ball.isPityGuaranteed || isConc,
+                showRarityRing: true,
+            });
         }
 
         // 8.5 [Ver 13.4] 3D 透视镜头慢动作逐颗元素特写演出：

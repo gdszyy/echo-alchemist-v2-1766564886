@@ -101,6 +101,8 @@ class Projectile {
             + (config.scatter || 0) + (config.cryo || 0) + (config.pyro || 0)
             + (config.lightning || 0) + (config.laser || 0)
             + (config.flying_sword || 0) + (config.wind || 0)
+            + (Number(config?._refine?.forms?.wind?.rank) || 0)
+            + (Number(config?._refine?.forms?.sword?.rank) || 0)
             + (config.venom || 0) + (config.overcharge || 0) + (config.echo || 0);
         let _trailMax = 4 + Math.min(14, Math.floor(_tierStat * 0.3));
         if (config.isLaser) _trailMax += 4;
@@ -158,70 +160,131 @@ class Projectile {
     }
 
     /**
-     * [Ver 13.1] 疾风精炼落锚控制（Ⅰ 阶每 2 跳落 1 锚且落地即爆、最多 1；Ⅱ 阶首击+每 2 跳、最多 2；Ⅲ 阶首击+每跳、最多 3，anchorCap=6）
+     * [Ver 14.1] 统一读取子弹有效风等级（整合原生 `config.wind` 与精炼 `_refine.forms.wind`）。
+     */
+    _getEffectiveWindRank() {
+        const refined = this._getRefineRank('wind');
+        const nativeWind = this.config?.wind === true ? 1 : (Number(this.config?.wind) || 0);
+        return Math.max(refined, nativeWind > 0 ? Math.floor(nativeWind) : 0);
+    }
+
+    /**
+     * [Ver 14.1] 统一读取子弹有效飞剑等级（整合原生 `config.flying_sword`/`type='flying_sword'` 与精炼 `_refine.forms.sword`）。
+     */
+    _getEffectiveSwordRank() {
+        const refined = this._getRefineRank('sword');
+        const nativeSword = Math.max(
+            Number(this.config?.flying_sword) || 0,
+            this.config?.type === 'flying_sword' ? 1 : 0
+        );
+        return Math.max(refined, nativeSword > 0 ? Math.floor(nativeSword) : 0);
+    }
+
+    /**
+     * [Ver 14.1] 判断该子弹是否承载飞剑母剑核心机制（原生飞剑或非复制主弹的精炼飞剑）。
+     */
+    _isFlyingSwordCarrier() {
+        if (this.config?.flying_sword || this.config?.type === 'flying_sword') return true;
+        return this._getRefineRank('sword') >= 1 && !this.isCopy && !this._isClusterChild && !this._isEchoChild;
+    }
+
+    /**
+     * [Ver 14.1] 疾风 / 风弹核心落锚控制（完整找回每跳落锚 → 4 锚蝴蝶双三角 / 风道 / 风暴核 / 大飓风）：
+     *   - Ⅰ 阶：每跳必落锚（碰敌或碰墙），单发上限 4 锚（anchorCap=4），绝不在 1 阶 instantPop 抹掉风锚；
+     *   - Ⅱ 阶：每跳必落锚，单发上限 5 锚（anchorCap=4），成阵叠加网格安全聚怪 + 30% 减速；
+     *   - Ⅲ 阶：每跳必落锚，单发上限 6 锚（anchorCap=6），直达 6 锚超级飓风终阵；
+     *   - 移除旧版 `this.isLast` 苛刻限制，允许非分裂主弹稳定落锚织阵。
      */
     _tryDropRefinedWindAnchor(game, reason = 'bounce') {
-        const windRank = this._getRefineRank('wind');
-        if (windRank <= 0) return false;
+        const refinedWindRank = this._getRefineRank('wind');
+        const effectiveRank = this._getEffectiveWindRank();
+        if (effectiveRank <= 0) return false;
         if (this.isCopy || this._isClusterChild || this._isEchoChild) return false;
         if (!game || typeof game.combat_wind_addAnchor !== 'function') return false;
 
-        const maxPerShot = windRank === 1 ? 1 : (windRank === 2 ? 2 : 3);
+        // 单发落锚上限：Lv1=4 / Lv2=5 / Lv3=6，保证 1 阶疾风单发弹射 4 次也能稳定凑满 4 锚织出完整风法阵
+        const maxPerShot = effectiveRank >= 3 ? 6 : (effectiveRank === 2 ? 5 : 4);
         if (this._windAnchorsDropped >= maxPerShot) return false;
 
-        if (reason === 'first_hit') {
-            if (windRank < 2 || this._windFirstHitDropped) return false;
-            this._windFirstHitDropped = true;
-        } else {
-            this._windBounceCounter += 1;
-            const interval = windRank >= 3 ? 1 : 2;
-            if (this._windBounceCounter % interval !== 0) return false;
-        }
+        // 统一在每次有效碰敌反弹、碰墙反弹或末击时落锚，避免同帧首击与反弹在同一点重复落双锚
+        if (reason === 'first_hit') return false;
 
+        this._windBounceCounter += 1;
         this._windAnchorsDropped += 1;
-        const opts = windRank === 1
-            ? { refineRank: 1, instantPop: true }
-            : (windRank === 2
-                ? { refineRank: 2 }
-                : { refineRank: 3, anchorCap: 6 });
+        const opts = refinedWindRank > 0
+            ? (refinedWindRank >= 3
+                ? { refineRank: 3, anchorCap: 6, shotId: this.shotId }
+                : { refineRank: refinedWindRank, anchorCap: 4, shotId: this.shotId })
+            : { refineRank: 0, anchorCap: 4, shotId: this.shotId };
         game.combat_wind_addAnchor(this.pos.x, this.pos.y, this.config.damage, this.config, opts);
         return true;
     }
 
     /**
-     * [Ver 13.1] 飞剑精炼命中钩子：Ⅰ 阶及以上首次命中/穿透召唤 1 把自动索敌子剑 + 触发剑痕结算
+     * [Ver 14.1] 飞剑母剑召唤子剑辅助（受全局 60 把安全上限保护）：
+     *   - 穿透路径调用时联结母剑 (`mother = this`)，随母剑牵引并在每次命中响应 `combat_flyingSword_assignTarget` 群剑集火；
+     *   - 独立/非穿透兜底调用时召唤自动索敌子剑，兼容 V13.1 既有单测契约。
      */
-    _triggerRefinedSwordOnHit(enemy, game, random) {
+    _spawnMotherLinkedSonSword(enemy, game, random, { autoHunt = false, attachMother = true } = {}) {
+        if (!game || typeof game.combat_flyingSword_addSon !== 'function') return null;
+        const maxSonCap = 60;
+        if (Array.isArray(game.sonSwords) && game.sonSwords.length >= maxSonCap) return null;
+
+        const swordRank = this._getRefineRank('sword');
+        const effectiveLevel = Math.max(1, this.config.level || 1, swordRank, Number(this.config.flying_sword) || 0);
+        const spawnX = (enemy?.pos?.x ?? this.pos.x) + (random() - 0.5) * 20;
+        const spawnY = (enemy?.pos?.y ?? this.pos.y) + (random() - 0.5) * 20;
+
+        let sonCfg = this.config;
+        if (swordRank > 0 && !this.config.flying_sword && this.config.type !== 'flying_sword') {
+            const dmgScale = swordRank >= 3 ? 0.85 : (swordRank === 2 ? 0.75 : 0.65);
+            sonCfg = {
+                ...this.config,
+                damage: Math.max(1, Math.min(12, Math.round((this.config.damage || 1) * dmgScale))),
+                level: effectiveLevel,
+                multicast: Math.min(3, Math.max(0, Math.floor(Number(this.config.multicast) || 0))),
+                scatter: 0,
+                _isRefinedSonSword: true,
+                _damageTypeOverride: 'flying_sword',
+                _sourceTypeOverride: 'flying_sword',
+            };
+        }
+
+        const prevLen = Array.isArray(game.sonSwords) ? game.sonSwords.length : 0;
+        const motherRef = attachMother ? this : null;
+        const returned = game.combat_flyingSword_addSon(spawnX, spawnY, motherRef, effectiveLevel, sonCfg, 0);
+        const spawned = returned || (Array.isArray(game.sonSwords) && game.sonSwords.length > prevLen
+            ? game.sonSwords[game.sonSwords.length - 1]
+            : null);
+        if (spawned) {
+            if (autoHunt) {
+                spawned.isAutoHunting = true;
+                if (typeof spawned.searchTimer === 'number') spawned.searchTimer = 0;
+            }
+            if (!attachMother) {
+                spawned.mother = null;
+                if (typeof spawned.startDelay === 'number') spawned.startDelay = 0;
+            }
+        }
+        return spawned;
+    }
+
+    /**
+     * [Ver 13.1 + Ver 14.1] 飞剑精炼命中钩子：
+     *   - 每次命中叠加剑痕并结算剑痕斩击 / Ⅲ 阶 3 剑痕「万剑归宗」齐射 (`combat_refine_onSwordPierce`)；
+     *   - 穿透路径由 `_handleCollision` 每穿必唤联结母剑的子剑 + 范围剑气斩；若本次非穿透（或直接单测调用）且尚未生剑，则兜底唤 1 把自动索敌子剑。
+     */
+    _triggerRefinedSwordOnHit(enemy, game, random, opts = {}) {
         const swordRank = this._getRefineRank('sword');
         if (swordRank < 1 || !game || this.isCopy || this._isClusterChild || this._isEchoChild) return;
 
-        if (!this._swordFirstHitTriggered) {
+        const willSpawnOnPierce = !!(opts && opts.willSpawnOnPierce);
+        if (!willSpawnOnPierce && !this._swordFirstHitTriggered) {
             this._swordFirstHitTriggered = true;
-            const maxSonCap = 60;
-            if (typeof game.combat_flyingSword_addSon === 'function'
-                && (!Array.isArray(game.sonSwords) || game.sonSwords.length < maxSonCap)) {
-                const prevLen = Array.isArray(game.sonSwords) ? game.sonSwords.length : 0;
-                const spawnX = enemy.pos.x + (random() - 0.5) * 20;
-                const spawnY = enemy.pos.y + (random() - 0.5) * 20;
-                const dmgScale = swordRank >= 3 ? 0.85 : (swordRank === 2 ? 0.75 : 0.65);
-                const sonCfg = {
-                    ...this.config,
-                    damage: Math.max(1, Math.min(12, Math.round((this.config.damage || 1) * dmgScale))),
-                    multicast: 0,
-                    scatter: 0,
-                    _isRefinedSonSword: true,
-                };
-                game.combat_flyingSword_addSon(spawnX, spawnY, null, swordRank, sonCfg, 0);
-                if (Array.isArray(game.sonSwords) && game.sonSwords.length > prevLen) {
-                    const spawned = game.sonSwords[game.sonSwords.length - 1];
-                    if (spawned) {
-                        spawned.isAutoHunting = true;
-                        spawned.mother = null;
-                        spawned.startDelay = 0;
-                        if (typeof spawned.searchTimer === 'number') spawned.searchTimer = 0;
-                    }
-                }
-            }
+            this._spawnMotherLinkedSonSword(enemy, game, random, {
+                autoHunt: true,
+                attachMother: false,
+            });
         }
 
         if (typeof game.combat_refine_onSwordPierce === 'function') {
@@ -528,9 +591,10 @@ class Projectile {
             const damageResult = this.onHit(e, enemies);
             const blockedPierce = !!(damageResult && damageResult.blockedPierce);
 
-            // [Ver 13.1] 疾风 Ⅱ/Ⅲ 阶首次命中落锚、飞剑精炼召唤子剑/剑痕、集束星雨 Ⅰ 阶二段裂变
-            const droppedWindOnThisHit = this._tryDropRefinedWindAnchor(game, 'first_hit');
-            this._triggerRefinedSwordOnHit(e, game, random);
+            // [Ver 13.1 + Ver 14.1] 飞剑精炼剑痕/万剑归宗结算、集束星雨 Ⅰ 阶二段裂变
+            const isFlyingSword = this._isFlyingSwordCarrier();
+            const willPierceNow = !blockedPierce && this.piercesLeft > 0;
+            this._triggerRefinedSwordOnHit(e, game, random, { willSpawnOnPierce: isFlyingSword && willPierceNow });
             this._triggerRefinedClusterSplit(e, game, spawnCallback);
 
             // [词条 Hook] 回响射击 (echo_shot)
@@ -570,8 +634,10 @@ class Projectile {
                 }
             }
 
-            if (this.config.flying_sword) {
-                if (typeof game !== 'undefined') game.combat_flyingSword_assignTarget(e);
+            if (isFlyingSword) {
+                if (typeof game !== 'undefined' && typeof game.combat_flyingSword_assignTarget === 'function') {
+                    game.combat_flyingSword_assignTarget(e);
+                }
             }
             if (blockedPierce && this.piercesLeft > 0) {
                 this.piercesLeft--;
@@ -579,13 +645,25 @@ class Projectile {
                     game.spawn_createFloatingText(this.pos.x, this.pos.y - 18, '穿透无效', '#67e8f9', 12);
                 }
             } else if (this.piercesLeft > 0) {
-                if (this.config.flying_sword) {
-                    const pegLevel = this.config.level || 1;
-                    if (this.hasAreaDamage) this.performSlashAttack(e, game.enemies);
-                    if (typeof game !== 'undefined') {
-                        const spawnX = e.pos.x + (random()-0.5)*20;
-                        const spawnY = e.pos.y + (random()-0.5)*20;
-                        game.combat_flyingSword_addSon(spawnX, spawnY, this, pegLevel, this.config);
+                if (isFlyingSword) {
+                    this._swordFirstHitTriggered = true;
+                    const slashEnemies = (game && Array.isArray(game.enemies) && game.enemies.length > 0)
+                        ? game.enemies
+                        : (Array.isArray(enemies) ? enemies : []);
+                    if (this.hasAreaDamage) this.performSlashAttack(e, slashEnemies);
+                    if (this.config.flying_sword) {
+                        const pegLevel = this.config.level || 1;
+                        if (typeof game !== 'undefined' && typeof game.combat_flyingSword_addSon === 'function'
+                            && (!Array.isArray(game.sonSwords) || game.sonSwords.length < 60)) {
+                            const spawnX = e.pos.x + (random()-0.5)*20;
+                            const spawnY = e.pos.y + (random()-0.5)*20;
+                            game.combat_flyingSword_addSon(spawnX, spawnY, this, pegLevel, this.config);
+                        }
+                    } else {
+                        this._spawnMotherLinkedSonSword(e, game, random, {
+                            autoHunt: true,
+                            attachMother: true,
+                        });
                     }
                 }
                 // [Ver 13.1] 飞剑 Ⅱ 阶及以上：穿透轨迹留下 1.2s 剑墙
@@ -651,17 +729,9 @@ class Projectile {
                     }
                 }
 
-                // 风属性锚点逻辑（Ver 13.1 精炼疾风 + 旧版原生 wind 兼容）
-                const refinedWindRank = this._getRefineRank('wind');
-                if (refinedWindRank > 0) {
-                    if (!droppedWindOnThisHit) {
-                        this._tryDropRefinedWindAnchor(game, 'bounce');
-                    } else if (refinedWindRank === 2) {
-                        // 首次命中已在同点落锚：计入一次反弹计数避免同点双锚，下一跳即可再落 1 锚
-                        this._windBounceCounter += 1;
-                    }
-                } else if (this.config.wind && this.isLast && typeof game !== 'undefined' && typeof game.combat_wind_addAnchor === 'function') {
-                    game.combat_wind_addAnchor(this.pos.x, this.pos.y, this.config.damage, this.config);
+                // 风属性锚点逻辑（Ver 14.1 统一恢复每跳落锚：精炼疾风 + 原生风弹共享完整 4 锚/6 锚织阵）
+                if (this._getEffectiveWindRank() > 0) {
+                    this._tryDropRefinedWindAnchor(game, 'bounce');
                 }
 
                 // [核心修复] 基于最近点的精确物理反弹
@@ -721,6 +791,10 @@ class Projectile {
                 this.deformation = { x: 1.3, y: 0.7 };
                 return 'bounced';
             } else {
+                // 反弹耗尽的末次撞敌若仍有风锚额度，补落最后一锚以收口法阵
+                if (this._getEffectiveWindRank() > 0) {
+                    this._tryDropRefinedWindAnchor(game, 'final_hit');
+                }
                 this.destroy(spawnCallback);
                 return 'destroyed';
             }
@@ -757,7 +831,8 @@ class Projectile {
         const leftBound = combatBounds.left + this.radius;
         const rightBound = combatBounds.right - this.radius;
 
-        // [新属性] 超载/回响 墙壁碰撞钩子 + [v10.1] 墙反弹后立即复核弹道可达性 + [Ver 13.1] 疾风墙弹落锚
+        // [新属性] 超载/回响 墙壁碰撞钩子 + [v10.1] 墙反弹后立即复核弹道可达性 + [Ver 14.1] 疾风/风弹墙弹落锚（单子步墙角去重）
+        let wallWindDropped = false;
         const _onWallBounce = () => {
             this._wallBouncesSinceHit = (this._wallBouncesSinceHit || 0) + 1;
             this._fateCheckCooldown = 0;
@@ -765,10 +840,10 @@ class Projectile {
             if (this.echo > 0 && !this._isEchoChild && typeof this._tryTriggerEchoBullet === 'function') {
                 this._tryTriggerEchoBullet();
             }
-            if (this._getRefineRank('wind') > 0) {
-                this._tryDropRefinedWindAnchor(game, 'bounce');
-            } else if (this.config.wind && this.isLast && typeof game !== 'undefined' && typeof game.combat_wind_addAnchor === 'function') {
-                game.combat_wind_addAnchor(this.pos.x, this.pos.y, this.config.damage, this.config);
+            if (!wallWindDropped && this._getEffectiveWindRank() > 0) {
+                if (this._tryDropRefinedWindAnchor(game, 'wall_bounce')) {
+                    wallWindDropped = true;
+                }
             }
         };
 
@@ -979,12 +1054,13 @@ class Projectile {
         }
 
         // [平衡] 三级子飞剑的剑痕仅对非主目标触发 20% 的伤害与属性效果
-        const swordLevel = (this.config.level || 1);
+        const swordLevel = Math.max(1, this.config.level || 1, this._getRefineRank('sword'));
         const isLevel3 = swordLevel >= 3;
         const markRatio = 0.20;
+        const isRefinedOnlySword = this._getRefineRank('sword') > 0 && !this.config.flying_sword && this.config.type !== 'flying_sword';
 
-        enemies.forEach(other => {
-            if (!other.active) return;
+        (enemies || []).forEach(other => {
+            if (!other || !other.active) return;
             const E = other.pos;
             const AB = p2.sub(p1);
             const AE = E.sub(p1);
@@ -1003,14 +1079,18 @@ class Projectile {
                     damage: Math.max(1, Math.ceil(this.config.damage * fsCfg.dashDamageMult * ratio)),
                     pyro: Math.floor((this.config.pyro || 0) * ratio),
                     cryo: Math.floor((this.config.cryo || 0) * ratio),
-                    lightning: Math.floor((this.config.lightning || 0) * ratio)
+                    lightning: Math.floor((this.config.lightning || 0) * ratio),
+                    ...(isRefinedOnlySword ? { _damageTypeOverride: 'flying_sword', _sourceTypeOverride: 'flying_sword' } : {})
                 };
-                game.combat_damageEnemy(other, {
-                    config: slashConfig,
-                    pos: closest,
-                    isCopy: true
-                });
-                if (isMark) {
+                if (game && typeof game.combat_damageEnemy === 'function') {
+                    game.combat_damageEnemy(other, {
+                        config: slashConfig,
+                        pos: closest,
+                        isCopy: true,
+                        shotId: this.shotId
+                    });
+                }
+                if (isMark && typeof other.addSwordMark === 'function') {
                     other.addSwordMark(1);
                 }
             }
@@ -1206,6 +1286,10 @@ class Projectile {
         if (this.config.type === 'flying_sword') {
             if (this.lastHitEnemy && this.lastHitEnemy.active) this.stickToEnemy(this.lastHitEnemy);
             else this.handleFlyingSwordFinish(null, game);
+        } else if (this._isFlyingSwordCarrier() && game) {
+            // [Ver 14.1] 精炼飞剑母剑结束：留剑驻敌（触发剑痕共鸣）或释放/回收牵引子剑群继续追猎
+            if (this.lastHitEnemy && this.lastHitEnemy.active) this._finishRefinedSwordStick(this.lastHitEnemy, game);
+            else this._finishRefinedSwordRelease(game);
         }
     }
 
@@ -1246,6 +1330,77 @@ class Projectile {
                 }
             });
         }
+    }
+
+    /**
+     * [Ver 14.1] 精炼飞剑母剑命中终结：留剑插敌激活剑痕共鸣 + 触发范围剑气斩 + 释放联结子剑继续俯冲猎杀
+     */
+    _finishRefinedSwordStick(enemy, game) {
+        if (!game || !enemy || !enemy.active) return;
+        const random = this.combatHost?.combatRandom || Math.random;
+        const swordLevel = Math.max(1, this.config.level || 1, this._getRefineRank('sword'));
+        const hitAngle = Math.atan2(this.vel.y, this.vel.x);
+        const randomAngle = hitAngle + (random() - 0.5) * (Math.PI / 6);
+        const stuckBlade = this._spawnMotherLinkedSonSword(enemy, game, random, {
+            autoHunt: false,
+            attachMother: false,
+        });
+        if (stuckBlade && typeof stuckBlade.stickToEnemy === 'function') {
+            stuckBlade.isMotherBlade = true;
+            stuckBlade.angle = randomAngle;
+            stuckBlade.stickToEnemy(enemy, game);
+        }
+        if (this.hasAreaDamage) {
+            this.performSlashAttack(enemy, game.enemies || []);
+        }
+        (game.sonSwords || []).forEach(s => {
+            if (s && s.mother === this && s !== stuckBlade && s.active) {
+                if (swordLevel >= 2 && typeof s.maxAttacks === 'number') {
+                    s.attacksLeft = s.maxAttacks;
+                    if (swordLevel === 2) game.spawn_createFloatingText?.(s.pos.x, s.pos.y, '重置', '#6366f1');
+                }
+                s.isAutoHunting = true;
+                s.mother = null;
+                s.state = 'flying';
+                if (typeof s.searchTimer === 'number') s.searchTimer = 0;
+            }
+        });
+    }
+
+    /**
+     * [Ver 14.1] 精炼飞剑母剑离场终结：Ⅰ 阶释放余击追猎 / Ⅱ 阶贯穿回收 / Ⅲ 阶无限追猎
+     */
+    _finishRefinedSwordRelease(game) {
+        if (!game || !Array.isArray(game.sonSwords)) return;
+        const swordLevel = Math.max(1, this.config.level || 1, this._getRefineRank('sword'));
+        const recallTarget = (this.lastHitEnemy && this.lastHitEnemy.active)
+            ? this.lastHitEnemy.pos
+            : { x: (game.width || 360) / 2, y: (game.height || 640) - 80 };
+        const hasLiveEnemy = Array.isArray(game.enemies) && game.enemies.some(e => e && e.active);
+        game.sonSwords.forEach(s => {
+            if (!s || s.mother !== this || !s.active) return;
+            const lv = Math.max(swordLevel, s.level || 1);
+            if (lv >= 3) {
+                s.state = 'flying';
+                s.isAutoHunting = true;
+                s.mother = null;
+                if (typeof s.searchTimer === 'number') s.searchTimer = 0;
+                game.spawn_createFloatingText?.(s.pos.x, s.pos.y, '追猎', '#f43f5e');
+            } else if (lv === 2 && typeof s.triggerRecall === 'function') {
+                s.mother = null;
+                s.triggerRecall(recallTarget);
+            } else if (hasLiveEnemy && (s.attacksLeft ?? 1) > 0) {
+                s.state = 'flying';
+                s.isAutoHunting = true;
+                s.mother = null;
+                if (typeof s.searchTimer === 'number') s.searchTimer = 0;
+            } else if (typeof s.triggerRecall === 'function') {
+                s.mother = null;
+                s.triggerRecall(recallTarget);
+            } else {
+                s.active = false;
+            }
+        });
     }
 
     handleFlyingSwordFinish(host, game, isBottomExit = false) {
@@ -1480,13 +1635,13 @@ class Projectile {
         // [Phase 2.11] 回响幽灵弹蓝色残影：优先于继承的元素色，使其与原始弹体明显区分
         if (cfg._isEchoChild) return '#60a5fa';
         if (cfg.isLaser) return '#7dd3fc';
-        if (cfg.type === 'flying_sword') return '#0ea5e9';
+        if (cfg.type === 'flying_sword' || (cfg.flying_sword || 0) > 0 || (cfg._refine?.forms?.sword?.rank || 0) > 0) return '#0ea5e9';
         if (cfg.type === 'rainbow') return '#e9d5ff';
         if (cfg.explosive) return '#ef4444';
         if ((cfg.pyro || 0) > 0) return '#f97316';
         if ((cfg.cryo || 0) > 0) return '#22d3ee';
         if ((cfg.lightning || 0) > 0) return '#c084fc';
-        if ((cfg.wind || 0) > 0) return '#34d399';
+        if ((cfg.wind || 0) > 0 || (cfg._refine?.forms?.wind?.rank || 0) > 0) return '#34d399';
         if ((cfg.scatter || 0) > 0 || cfg.isScatterChild) return '#facc15';
         if ((cfg.bounce || 0) > 0) return '#86efac';
         if ((cfg.pierce || 0) > 0) return '#fca5a5';
@@ -1573,7 +1728,8 @@ class Projectile {
         if ((config.pyro || 0) > 0) colors.push('#f97316');
         if ((config.cryo || 0) > 0) colors.push('#22d3ee');
         if ((config.lightning || 0) > 0) colors.push('#a855f7');
-        if ((config.wind || 0) > 0) colors.push('#34d399');
+        if ((config.wind || 0) > 0 || (config._refine?.forms?.wind?.rank || 0) > 0) colors.push('#34d399');
+        if ((config.flying_sword || 0) > 0 || (config._refine?.forms?.sword?.rank || 0) > 0) colors.push('#38bdf8');
         if ((config.pierce || 0) > 0) colors.push('#fb7185');
         if ((config.bounce || 0) > 0) colors.push('#22c55e');
         if ((config.scatter || 0) > 0 || config.isScatterChild) colors.push('#facc15');
@@ -2155,14 +2311,15 @@ class Projectile {
             ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; 
             ctx.beginPath(); ctx.arc(0, 0, radius*0.8, 0, Math.PI*2); ctx.stroke();
         }
-        // @section:draw_wind_blades - 风属性环绕风刃特效：弯月形风刃按轨道旋转
+        // @section:draw_wind_blades - 风属性环绕风刃特效：弯月形风刃按轨道旋转（兼容原生 wind 与精炼疾风）
         // 风属性环绕风刃特效
-        if (config.wind && config.wind > 0) {
+        const effectiveWindVisual = Math.max(Number(config.wind) || 0, Number(config._refine?.forms?.wind?.rank) || 0);
+        if (effectiveWindVisual > 0) {
             ctx.save();
             ctx.shadowBlur = isLowQuality ? 0 : _sb(isHighQuality ? 10 : 5);
             ctx.shadowColor = '#34d399';
             const maxBlades = isLowQuality ? 3 : (isHighQuality ? 6 : 4);
-            const bladeCount = Math.min(3 + config.wind, maxBlades); // 根据风属性等级决定风刃数量
+            const bladeCount = Math.min(3 + effectiveWindVisual, maxBlades); // 根据风属性等级决定风刃数量
             const orbitRadius = radius * 1.8; // 环绕轨道半径
             
             for (let i = 0; i < bladeCount; i++) {

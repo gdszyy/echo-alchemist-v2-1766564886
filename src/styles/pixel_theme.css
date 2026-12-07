@@ -176,26 +176,27 @@ html.art-pixel .round-start-threat {
     animation: none !important; /* 旧横幅动画在关键帧里切位图，像素模式不用 */
 }
 
-/* 按钮：唯一可点外观——黄铜框（严格隔离 Ver 13.0 WCAG 2.1 AAA 现代弹层与控件） */
-html.art-pixel.px-kit-ready button:not(.px-hotspot):not(.tab-btn):not(.relic-card):not(.vbc-info-btn):not(:is(#gacha-draw-overlay, #bullet-showcase-overlay, #plinko-fusion-overlay, #ammo-vault-overlay, #bullet-visual-demo-overlay, #bullet-anatomy-overlay, #mobile-skill-guide-overlay, #info-drawer, #mobile-combat-dock, #rune-codex-panel) button) {
+/* 按钮：唯一可点外观——黄铜框（严格隔离 Ver 13.0+ WCAG 2.1 AAA 现代弹层与组件库按钮） */
+html.art-pixel.px-kit-ready button:not(.px-hotspot):not(.tab-btn):not(.relic-card):not(.vbc-info-btn):not(.alch-btn):not(:is(#gacha-draw-overlay, #bullet-showcase-overlay, #plinko-fusion-overlay, #ammo-vault-overlay, #bullet-visual-demo-overlay, #bullet-anatomy-overlay, #mobile-skill-guide-overlay, #rune-anvil-forge-overlay, #info-drawer, #mobile-combat-dock, #rune-codex-panel) button) {
     border-style: solid !important;
     border-width: calc(3 * var(--px)) !important;
     border-image: var(--px-frame-button) 3 fill / calc(3 * var(--px)) stretch !important;
     background: none !important;
     color: #f0f3f5;
 }
-html.art-pixel.px-kit-ready button:not(.px-hotspot):not(.tab-btn):not(.relic-card):not(.vbc-info-btn):not(:is(#gacha-draw-overlay, #bullet-showcase-overlay, #plinko-fusion-overlay, #ammo-vault-overlay, #bullet-visual-demo-overlay, #bullet-anatomy-overlay, #mobile-skill-guide-overlay, #info-drawer, #mobile-combat-dock, #rune-codex-panel) button):active {
+html.art-pixel.px-kit-ready button:not(.px-hotspot):not(.tab-btn):not(.relic-card):not(.vbc-info-btn):not(.alch-btn):not(:is(#gacha-draw-overlay, #bullet-showcase-overlay, #plinko-fusion-overlay, #ammo-vault-overlay, #bullet-visual-demo-overlay, #bullet-anatomy-overlay, #mobile-skill-guide-overlay, #rune-anvil-forge-overlay, #info-drawer, #mobile-combat-dock, #rune-codex-panel) button):active {
     border-image-source: var(--px-frame-button-pressed) !important;
     transform: translateY(var(--px)) !important;
 }
-html.art-pixel.px-kit-ready button:not(.px-hotspot):not(.vbc-info-btn):not(:is(#gacha-draw-overlay, #bullet-showcase-overlay, #plinko-fusion-overlay, #ammo-vault-overlay, #bullet-visual-demo-overlay, #bullet-anatomy-overlay, #mobile-skill-guide-overlay, #info-drawer, #mobile-combat-dock, #rune-codex-panel) button):is(:disabled, [aria-disabled="true"]) {
+html.art-pixel.px-kit-ready button:not(.px-hotspot):not(.vbc-info-btn):not(.alch-btn):not(:is(#gacha-draw-overlay, #bullet-showcase-overlay, #plinko-fusion-overlay, #ammo-vault-overlay, #bullet-visual-demo-overlay, #bullet-anatomy-overlay, #mobile-skill-guide-overlay, #rune-anvil-forge-overlay, #info-drawer, #mobile-combat-dock, #rune-codex-panel) button):is(:disabled, [aria-disabled="true"]) {
     border-image-source: var(--px-frame-button-disabled) !important;
     color: #cbd5e1 !important;
     opacity: 1 !important;
 }
 
-/* [v13.0] 现代弹层按钮去像素重影 + 复合弹珠高清抗锯齿放行 */
-html.art-pixel :is(#gacha-draw-overlay, #bullet-showcase-overlay, #plinko-fusion-overlay, #ammo-vault-overlay, #bullet-visual-demo-overlay, #bullet-anatomy-overlay, #mobile-skill-guide-overlay, #info-drawer, #mobile-combat-dock, #rune-codex-panel) button {
+/* [v13.0+] 现代弹层与 L2 原子按钮去像素重影 + 复合弹珠高清抗锯齿放行 */
+html.art-pixel :is(#gacha-draw-overlay, #bullet-showcase-overlay, #plinko-fusion-overlay, #ammo-vault-overlay, #bullet-visual-demo-overlay, #bullet-anatomy-overlay, #mobile-skill-guide-overlay, #rune-anvil-forge-overlay, #info-drawer, #mobile-combat-dock, #rune-codex-panel) button,
+html.art-pixel button.alch-btn {
     text-shadow: none !important;
 }
 html.art-pixel img.vbc-token-img,
@@ -592,7 +593,7 @@ html.art-pixel #shop-category-tabs button:not(.bg-amber-500) {
     color: #cbd5e1 !important;
 }
 
-/* 4. 真理之书（图鉴）窄容器改为顶部横向分类栏，消灭 1 字 1 行竖排断字 */
+/* 4. 真理之书（图鉴）窄容器顶部横向分类栏；宽屏跨浮层叠加态解放左右双栏 */
 #phase-truth-book .truth-book-body {
     flex-direction: column !important;
     gap: 12px !important;
@@ -602,6 +603,19 @@ html.art-pixel #shop-category-tabs button:not(.bg-amber-500) {
     max-height: 36% !important;
     padding-right: 4px !important;
     flex-shrink: 0 !important;
+}
+@media (min-width: 900px) {
+    #phase-truth-book.is-from-overlay .truth-book-body,
+    #phase-truth-book.is-from-pause .truth-book-body {
+        flex-direction: row !important;
+        gap: 14px !important;
+    }
+    #phase-truth-book.is-from-overlay .truth-sidebar,
+    #phase-truth-book.is-from-pause .truth-sidebar {
+        width: 340px !important;
+        max-height: none !important;
+        height: 100% !important;
+    }
 }
 #phase-truth-book #truth-category-tabs {
     display: flex !important;
@@ -616,7 +630,7 @@ html.art-pixel #shop-category-tabs button:not(.bg-amber-500) {
     writing-mode: horizontal-tb !important;
 }
 
-/* 5. [v11.1] 窄屏下展开 #info-drawer 贴底高 z-index 抽屉 + 伤害统计导航单行防折行 */
+/* 5. [v11.1 / v14.1] 窄屏下展开 #info-drawer 贴底并收归 L3 (z:2100)，不再反压暂停页与机关浮层 */
 body:not(.pc-mode) #info-drawer:not(.translate-y-full) {
     position: fixed !important;
     left: 50% !important;
@@ -628,7 +642,7 @@ body:not(.pc-mode) #info-drawer:not(.translate-y-full) {
     border-top: 2px solid #b58d46 !important;
     border-bottom: none !important;
     box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.86) !important;
-    z-index: 9600 !important;
+    z-index: var(--z-drawer, 2100) !important;
 }
 html.art-pixel.px-kit-ready #info-drawer button.damage-nav-btn:not(.px-hotspot):not(.tab-btn):not(.relic-card) {
     border-image: none !important;

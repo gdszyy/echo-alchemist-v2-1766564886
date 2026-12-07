@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <title>回声炼金师 (Echo Alchemist) - Ver 14.0</title>
+    <title>回声炼金师 (Echo Alchemist) - Ver 15.0</title>
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
     <link id="workshop-editor-styles" rel="stylesheet" href="src/styles/workshop_editor.css">
     <link rel="stylesheet" href="src/styles/pinboard_infusion.css">
@@ -132,7 +132,7 @@
         body.regrind-mobile.is-regrind-choice-open :is(#unified-top-bar, #run-shop-status-dock) {
             visibility: hidden;
         }
-        body:has(#phase-pause.active-phase, #phase-selection.active-phase, #phase-relic.active-phase, #phase-shop.active-phase, #phase-meta.active-phase, #phase-gameover.active-phase, #phase-truth-book.active-phase, #phase-rune-launcher[aria-modal="true"][aria-hidden="false"], #marble-shop-dialog[open], #run-shop-overlay[style*="display: flex"], #run-shop-offer-overlay[style*="display: flex"], #emplacement-inspection[open], #normal-workshop-dispatch-overlay, #plinko-fusion-overlay, #gacha-draw-overlay, #bullet-showcase-overlay) .regrind-toolbar {
+        body:has(#phase-pause.active-phase, #phase-selection.active-phase, #phase-relic.active-phase, #phase-shop.active-phase, #phase-meta.active-phase, #phase-gameover.active-phase, #phase-truth-book.active-phase, #phase-rune-launcher[aria-modal="true"][aria-hidden="false"], #marble-shop-dialog[open], #run-shop-overlay[style*="display: flex"], #run-shop-offer-overlay[style*="display: flex"], #emplacement-inspection[open], #normal-workshop-dispatch-overlay, #plinko-fusion-overlay, #gacha-draw-overlay, #bullet-showcase-overlay, #ammo-vault-overlay, #bullet-anatomy-overlay, #bullet-visual-demo-overlay, #mobile-skill-guide-overlay, #rune-anvil-forge-overlay, #runeword-detail-overlay) .regrind-toolbar {
             display: none !important;
         }
         body.regrind-mobile:has(#phase-pause.active-phase, #phase-selection.active-phase, #phase-relic.active-phase, #phase-shop.active-phase, #phase-meta.active-phase, #phase-gameover.active-phase, #phase-truth-book.active-phase, #phase-rune-launcher[aria-modal="true"][aria-hidden="false"], #marble-shop-dialog[open], #run-shop-overlay[style*="display: flex"], #run-shop-offer-overlay[style*="display: flex"], #emplacement-inspection[open], #normal-workshop-dispatch-overlay, #plinko-fusion-overlay, #gacha-draw-overlay, #bullet-showcase-overlay) #app-wrapper {
@@ -1196,7 +1196,7 @@
             gap: 6px;
             padding-left: 8px;
             padding-right: 8px;
-            z-index: 500;
+            z-index: var(--z-topbar, 150);
             pointer-events: auto;
             box-shadow: 0 2px 12px rgba(0,0,0,0.4);
         }
@@ -3922,15 +3922,15 @@
         /* ==================== [新增] 暂停页面样式 ==================== */
         #phase-pause {
             pointer-events: auto !important;
-            z-index: 1000 !important;
+            z-index: var(--z-pause, 4100) !important;
             overflow-y: auto;
             background: rgba(2, 6, 23, 0.97);
         }
         #meta-start-hint:not([hidden]) { display: block; }
         .pause-navigation { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
-        #phase-pause .pause-navigation button { flex: 1 1 115px; width: auto; justify-content: center; }
+        #phase-pause .pause-navigation button { flex: 1 1 92px; width: auto; justify-content: center; }
         .pause-navigation-status { margin: 0 0 10px; font-size: 13px; }
-        #phase-truth-book.is-from-pause { z-index: 1001 !important; }
+        #phase-truth-book.is-from-pause { z-index: var(--z-truthbook-overlay, 6100) !important; }
         #phase-truth-book.is-from-pause .truth-book-close {
             width: auto !important;
             padding-inline: 10px;
@@ -4160,7 +4160,7 @@
             width: 100vw;
             height: 100vh;
             pointer-events: none;
-            z-index: 9998;  /* 在 crt-overlay 之下，在所有游戏 UI 之上 */
+            z-index: var(--z-boss-banner, 7100);  /* L8: 在 crt-overlay 之下，在所有游戏交互浮层之上 */
             background: radial-gradient(
                 ellipse at center,
                 rgba(127, 29, 29, 0.0) 0%,
@@ -4191,7 +4191,7 @@
             align-items: center;
             justify-content: center;
             pointer-events: none !important; /* 强制穿透，防止遮挡钉板下球 */
-            z-index: 9500; /* 在 boss-entrance-overlay 之下，在游戏 UI 之上 */
+            z-index: var(--z-round-banner, 7200); /* L8: 回合开始提示横幅 */
             background: rgba(0, 0, 0, 0.45);
         }
         .round-start-banner-card {
@@ -4363,7 +4363,7 @@
             width: 100vw;
             height: 100vh;
             pointer-events: none; /* 关键：确保鼠标点击能穿透，不影响游戏操作 */
-            z-index: 9999;        /* 确保覆盖在所有 UI 之上 */
+            z-index: var(--z-crt, 9000);        /* L9: 非交互屏幕后处理覆膜 */
             
             /* 1. 扫描线 - 使用线性渐变模拟 */
             background: linear-gradient(
@@ -4929,10 +4929,12 @@
         document.write('<link rel="stylesheet" id="pixel-palette-css" href="src/styles/pixel_palette.css?v=20261204-arcade-workshop">');
     }
     </script>
-    <link rel="stylesheet" href="src/styles/pixel_theme.css?v=20261207-v140">
-    <link rel="stylesheet" href="src/styles/pixel_workshop.css?v=20261207-v140">
-    <link rel="stylesheet" href="src/styles/workshop_flow.css?v=20261207-v140">
-    <link rel="stylesheet" href="src/styles/plinko_fusion.css?v=20261207-v140">
+    <!-- L0 统一暗黑炼金像素 UI 设计令牌与原子组件样式基座 -->
+    <link rel="stylesheet" href="src/ui/kit/tokens.css?v=20261207-v150">
+    <link rel="stylesheet" href="src/styles/pixel_theme.css?v=20261207-v150">
+    <link rel="stylesheet" href="src/styles/pixel_workshop.css?v=20261207-v150">
+    <link rel="stylesheet" href="src/styles/workshop_flow.css?v=20261207-v150">
+    <link rel="stylesheet" href="src/styles/plinko_fusion.css?v=20261207-v150">
     <link rel="stylesheet" href="src/styles/marble_shop.css">
     <link rel="stylesheet" href="src/styles/pixel_rooms.css?v=20261204-arcade-workshop">
     <link rel="stylesheet" href="src/styles/pixel_training.css?v=20261204-arcade-workshop">
@@ -5741,7 +5743,7 @@
                 <div class="bg-cyan-950/80 backdrop-blur-md px-3 py-1 rounded border-l-2 border-cyan-400 text-[10px] text-cyan-300 tracking-widest uppercase shadow-[0_0_15px_rgba(6,182,212,0.1)]">
                     演示模拟
                 </div>
-                <div class="text-[9px] text-cyan-700 font-mono" id="truth-sim-time">T: 000</div>
+                <div class="text-[9px] text-cyan-700 font-mono" id="truth-sim-time">推演帧 0000</div>
             </div>
 
             <button type="button" onclick="game.truthBook.resetDemo()" aria-label="重置真理之书演示" class="truth-demo-reset absolute top-4 right-4 z-10 w-8 h-8 rounded bg-slate-800/50 hover:bg-cyan-600/20 border border-slate-700 hover:border-cyan-400/50 text-slate-400 hover:text-cyan-300 transition-all flex items-center justify-center" title="重置演示">
@@ -5899,8 +5901,8 @@
                     </div>
 
                     <button type="button" class="pause-setting-row active" id="pause-audio-mode-row" onclick="game.sys_toggleAudioMode(); game.ui_syncPauseSettings();">
-                        <span class="ps-icon">🎻</span>
-                        <span class="ps-label">音源模式（方案C分轨/合成）</span>
+                        <span class="ps-icon">🎵</span>
+                        <span class="ps-label" style="white-space:nowrap;">音源模式</span>
                         <span class="ps-badge active" id="pause-audio-mode-badge">混合·合成护航</span>
                     </button>
 
@@ -6097,7 +6099,7 @@ game.sys_toggleAudioMode = () => {
     }
     if (typeof game.ui_syncPauseSettings === 'function') game.ui_syncPauseSettings();
     if (window.showToast) {
-        showToast(nextMode === 'hybrid' ? '音源模式：方案C 混合分轨（缺失轨合成护航）' : '音源模式：纯实时暗黑炼金合成');
+        showToast(nextMode === 'hybrid' ? '音源模式：混合分轨（缺失轨合成护航）' : '音源模式：纯实时暗黑炼金合成');
     }
     return nextMode;
 };

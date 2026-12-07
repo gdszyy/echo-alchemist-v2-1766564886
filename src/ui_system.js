@@ -27,6 +27,7 @@ import {
 } from './pinboard_modules.js';
 import { fuseRuneIntoBoard, getRuneId } from './rune_system.js';
 import { showToast } from './utils/math_utils.js';
+import { Z_INDEX } from './ui/kit/tokens.js';
 import { mountPinboardInfusionControls, resetPinboardInfusion, selectPinboardInfusionCenter } from './ui/pinboard_infusion.js';
 import {
     createWorkshopEditorDraft,
@@ -1502,7 +1503,11 @@ export const ui_system = {
         overlay.setAttribute('role', 'dialog');
         overlay.setAttribute('aria-modal', 'true');
         overlay.setAttribute('aria-label', '回合工坊整备');
-        overlay.style.cssText = 'position:fixed;inset:0;z-index:9998;display:flex;align-items:center;justify-content:center;padding:14px;background:rgba(2,6,23,0.82);backdrop-filter:blur(4px);box-sizing:border-box;';
+        overlay.style.cssText = `position:fixed;inset:0;z-index:${Z_INDEX.OVERLAY_DISPATCH};display:flex;align-items:center;justify-content:center;padding:14px;background:rgba(7,6,12,0.86);box-sizing:border-box;`;
+        const stopDispatchBleed = (ev) => { ev.stopPropagation(); };
+        ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'touchend'].forEach((evt) => {
+            overlay.addEventListener(evt, stopDispatchBleed, { passive: true });
+        });
 
         const bossBannerText = intel.roundsUntilBoss <= 0
             ? `⚠️ 本回合首领压阵：${intel.bossName} · 破绽：${intel.vulnLabel}`
@@ -1659,12 +1664,13 @@ export const ui_system = {
             }
         };
 
-        const vaultBarHtml = showAmmoVault
-            ? `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding-top:6px;border-top:2px solid #282e3c;">
-                    <span style="font-size:11px;color:#cbd5e1;font-weight:800;">📦 库存 ×${vaultCount}</span>
-                    <button type="button" data-nwd-vault class="v12-disclosed-highlight" style="flex-shrink:0;min-height:32px;padding:0 10px;border-radius:0;border:2px solid #a6823c;background:#181d25;color:#f3dfaa;font-size:11px;font-weight:800;cursor:pointer;box-shadow:inset 1px 1px 0 #3a4659, 0 2px 0 #07060c;">📦 弹药库 (${vaultCount})</button>
-                </div>`
-            : '';
+        const runFragCount = Math.max(0, Math.floor(Number(this.runFragments) || 0));
+        const anvilReady = runFragCount >= 12;
+        const vaultBarHtml = `
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;padding-top:6px;border-top:2px solid #282e3c;">
+                <button type="button" data-nwd-anvil style="flex:1 1 auto;min-height:34px;padding:0 10px;border-radius:0;border:2px solid ${anvilReady ? '#efc75a' : '#64748b'};background:#2a1d08;color:#fef3c7;font-size:11px;font-weight:800;cursor:pointer;box-shadow:inset 1px 1px 0 rgba(255,243,200,0.16), 0 2px 0 #07060c;display:inline-flex;align-items:center;justify-content:center;gap:5px;">⚒️ 符文锻铁台 <span data-nwd-anvil-frags style="color:${anvilReady ? '#fde9a6' : '#cbd5e1'};">💎 ${runFragCount}/12</span></button>
+                ${showAmmoVault ? `<button type="button" data-nwd-vault class="v12-disclosed-highlight" style="flex-shrink:0;min-height:34px;padding:0 10px;border-radius:0;border:2px solid #a6823c;background:#181d25;color:#f3dfaa;font-size:11px;font-weight:800;cursor:pointer;box-shadow:inset 1px 1px 0 #3a4659, 0 2px 0 #07060c;">📦 弹药库 (${vaultCount})</button>` : ''}
+            </div>`;
 
         overlay.innerHTML = `
             <div class="nwd-sheet" style="width:100%;max-width:420px;max-height:90vh;overflow-y:auto;background:#10131c;border:2px solid #6e5529;border-radius:0;padding:14px;box-shadow:inset 2px 2px 0 #293142, inset -2px -2px 0 #07060c, 0 6px 0 #07060c;display:flex;flex-direction:column;gap:10px;color:#f0e8d4;">
@@ -1684,6 +1690,23 @@ export const ui_system = {
             e.stopPropagation();
             audio.playUiClick('tap');
             this.ui_openTruthBook?.({ fromOverlay: true, entryId: 'truth_core_workshop_dispatch' });
+        });
+
+        overlay.querySelector('[data-nwd-anvil]')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            audio.playUiClick('confirm');
+            this.ui_openRuneAnvilForge?.({
+                onComplete: () => {
+                    const el = overlay.querySelector('[data-nwd-anvil-frags]');
+                    const cur = Math.max(0, Math.floor(Number(this.runFragments) || 0));
+                    if (el) el.textContent = `💎 ${cur}/12`;
+                },
+                onCancel: () => {
+                    const el = overlay.querySelector('[data-nwd-anvil-frags]');
+                    const cur = Math.max(0, Math.floor(Number(this.runFragments) || 0));
+                    if (el) el.textContent = `💎 ${cur}/12`;
+                },
+            });
         });
 
         if (showAmmoVault) {
@@ -2796,6 +2819,13 @@ export const ui_system = {
         const confirmBtn = document.getElementById('confirm-selection-btn');
         if (confirmBtn) confirmBtn.onclick = () => this.ui_confirmSelection();
         if (!this._regrindEntry) this._regrindEntry = createRegrindEntry(this, document, eventBus);
+        // [Ver 14.1 L8] 确保 #toast 挂载于 document.body，z-index: 7500 永远浮于所有浮层之上
+        if (typeof document !== 'undefined') {
+            const toast = document.getElementById('toast');
+            if (toast && document.body && toast.parentElement !== document.body) {
+                document.body.appendChild(toast);
+            }
+        }
         window.addEventListener('resize', () => this.ui_updatePCLayout());
     },
 
@@ -2815,9 +2845,23 @@ export const ui_system = {
         if (fromPause && !this._pauseMenuLeaseToken) return false;
         this.truthBookReturnState = options.returnState || defaultReturnState;
 
+        if (fromOverlay || fromPause) {
+            this._truthBookOpenerEl = typeof document !== 'undefined' ? document.activeElement : null;
+        }
+
         if (fromOverlay) {
-            // [Ver 13.6] 浮层内直达图鉴模式：不切 phase、不破坏底层分馏仪/熔炉/工坊/抽屉现场，关闭后原样无缝返回
+            // [Ver 13.6 / 14.1] 浮层内直达图鉴模式：不切 phase、不破坏底层现场；自动申请暂停租约冻结战斗/后台帧循环
             this._overlayTruthBookOpen = true;
+            if (!this._overlayTruthBookLeaseToken && typeof this.sys_acquirePauseLease === 'function') {
+                this._overlayTruthBookLeaseToken = this.sys_acquirePauseLease('truth_book_overlay');
+            }
+            this._truthBookFreezesBackground = true;
+            if (typeof document !== 'undefined' && document.body) {
+                document.body.dataset.truthBookOverlayOpen = 'true';
+            }
+            if (typeof window !== 'undefined' && typeof CustomEvent === 'function') {
+                window.dispatchEvent(new CustomEvent('ea:truthbook-overlay', { detail: { open: true } }));
+            }
         } else if (fromPause) {
             // Keep the gameplay phase and its active lease throughout the book visit.
             this._pauseTruthBookOpen = true;
@@ -2841,19 +2885,48 @@ export const ui_system = {
 
         const panel = document.getElementById('phase-truth-book');
         if (panel) {
+            // [Ver 14.1 L7] 跨浮层/暂停打开时自动移挂 document.body 并升至 L7 (6100 > BulletAnatomy:5100)
+            if ((fromOverlay || fromPause) && typeof document !== 'undefined' && document.body && panel.parentElement !== document.body) {
+                this._truthBookHomeParent = panel.parentElement;
+                this._truthBookHomeNextSibling = panel.nextSibling;
+                document.body.appendChild(panel);
+            }
+            if (!panel.__eaTruthG3Bound) {
+                panel.__eaTruthG3Bound = true;
+                const stopTruthBleed = (ev) => {
+                    if (this._overlayTruthBookOpen || this._pauseTruthBookOpen) ev.stopPropagation();
+                };
+                ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'touchend'].forEach((evt) => {
+                    panel.addEventListener(evt, stopTruthBleed, { passive: true });
+                });
+            }
             panel.style.display = 'flex';
             panel.style.pointerEvents = 'auto';
+            panel.style.zIndex = (fromOverlay || fromPause) ? String(Z_INDEX.TRUTH_BOOK_OVERLAY) : String(Z_INDEX.PHASE_TRUTH_BOOK);
             panel.classList.remove('hidden-phase');
             panel.classList.add('active-phase');
             panel.classList.toggle('is-from-pause', fromPause);
             panel.classList.toggle('is-from-overlay', fromOverlay);
         }
+        if ((fromOverlay || fromPause) && typeof window !== 'undefined') {
+            if (this._truthBookEscHandler) {
+                window.removeEventListener('keydown', this._truthBookEscHandler, true);
+            }
+            this._truthBookEscHandler = (ev) => {
+                if (ev.key === 'Escape' && (this._overlayTruthBookOpen || this._pauseTruthBookOpen)) {
+                    ev.preventDefault();
+                    ev.stopPropagation();
+                    this.ui_closeTruthBook();
+                }
+            };
+            window.addEventListener('keydown', this._truthBookEscHandler, true);
+        }
         const close = document.getElementById('truth-book-close');
         if (close) {
-            const label = fromPause ? '返回暂停' : (fromOverlay ? '返回' : '关闭真理之书');
+            const label = fromPause ? '返回暂停' : (fromOverlay ? (options.returnLabel || '返回') : '关闭真理之书');
             close.textContent = (fromPause || fromOverlay) ? label : '✕';
             close.setAttribute('aria-label', label);
-            if (fromPause || fromOverlay) close.focus({ preventScroll: true });
+            if (fromPause || fromOverlay) close.focus?.({ preventScroll: true });
         }
         if (this.truthBook) {
             if (typeof this.truthBook.initUI === 'function') this.truthBook.initUI();
@@ -2867,6 +2940,10 @@ export const ui_system = {
 
     ui_closeTruthBook() {
         if (!this._pauseTruthBookOpen && !this._overlayTruthBookOpen && this.phase !== 'truth_book') return false;
+        if (this._truthBookEscHandler && typeof window !== 'undefined') {
+            window.removeEventListener('keydown', this._truthBookEscHandler, true);
+            this._truthBookEscHandler = null;
+        }
         if (this.truthBook) {
             this.truthBook.active = false;
             this.truthBook.currentEntry = null;
@@ -2876,12 +2953,40 @@ export const ui_system = {
         if (panel) {
             panel.style.display = 'none';
             panel.style.pointerEvents = 'none';
+            panel.style.zIndex = String(Z_INDEX.PHASE_TRUTH_BOOK);
             panel.classList.add('hidden-phase');
             panel.classList.remove('active-phase', 'is-from-pause', 'is-from-overlay');
+            // 归还原始父容器，保持 DOM 结构干净可逆
+            if (this._truthBookHomeParent && panel.parentElement !== this._truthBookHomeParent) {
+                if (this._truthBookHomeNextSibling && this._truthBookHomeNextSibling.parentNode === this._truthBookHomeParent) {
+                    this._truthBookHomeParent.insertBefore(panel, this._truthBookHomeNextSibling);
+                } else {
+                    this._truthBookHomeParent.appendChild(panel);
+                }
+            }
+            this._truthBookHomeParent = null;
+            this._truthBookHomeNextSibling = null;
         }
         if (this._overlayTruthBookOpen) {
             this._overlayTruthBookOpen = false;
             this.truthBookReturnState = null;
+            this._truthBookFreezesBackground = false;
+            if (typeof document !== 'undefined' && document.body) {
+                delete document.body.dataset.truthBookOverlayOpen;
+            }
+            if (typeof window !== 'undefined' && typeof CustomEvent === 'function') {
+                window.dispatchEvent(new CustomEvent('ea:truthbook-overlay', { detail: { open: false } }));
+            }
+            const lease = this._overlayTruthBookLeaseToken;
+            this._overlayTruthBookLeaseToken = null;
+            if (lease && typeof this.sys_releasePauseLease === 'function') {
+                this.sys_releasePauseLease(lease);
+            }
+            const opener = this._truthBookOpenerEl;
+            this._truthBookOpenerEl = null;
+            if (opener && opener.isConnected && typeof opener.focus === 'function') {
+                try { opener.focus({ preventScroll: true }); } catch (_) {}
+            }
             return true;
         }
         if (this._pauseTruthBookOpen) {
@@ -2892,7 +2997,13 @@ export const ui_system = {
                 pause.style.display = 'flex';
                 pause.style.pointerEvents = 'auto';
             }
-            document.getElementById('pause-truth-book-button')?.focus({ preventScroll: true });
+            const opener = this._truthBookOpenerEl;
+            this._truthBookOpenerEl = null;
+            if (opener && opener.isConnected && typeof opener.focus === 'function') {
+                try { opener.focus({ preventScroll: true }); } catch (_) {}
+            } else {
+                document.getElementById('pause-truth-book-button')?.focus?.({ preventScroll: true });
+            }
             return true;
         }
         const returnState = this.truthBookReturnState || { phase: 'meta' };
@@ -2953,7 +3064,7 @@ export const ui_system = {
         pause.classList.remove('hidden-phase');
         pause.classList.add('active-phase');
         pause.style.display = 'flex';
-        pause.style.zIndex = '900';
+        pause.style.zIndex = String(Z_INDEX.PAUSE);
         pause.style.pointerEvents = 'auto';
         this.ui_setPauseSaveStatus('');
         document.getElementById('pause-truth-book-button')?.focus({ preventScroll: true });

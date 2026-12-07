@@ -16,6 +16,8 @@ import { getIcon, getAttributeIcon, ATTRIBUTE_STYLE, attributeColor } from './ic
 import { getPixelTextCanvas, measurePixelText } from './pixel_font.js';
 import { stonePanel, insetWell, brassButton, bar, img, label, rect } from './hud_kit.js';
 import { syncHotspots } from './hud_hotspots.js';
+import { getCombatPlayfieldMetrics } from '../utils/emitter_geometry.js';
+import { resolveIconSpec, getRegistryIconCanvas } from '../ui/kit/icon_registry.js';
 import { PIXEL_FONT_FAMILY } from '../render/pixel_canvas.js';
 import { showToast } from '../utils/math_utils.js';
 
@@ -24,6 +26,77 @@ export const PIXEL_HUD_TOP_CSS = 24;
 const PIXEL_GATHERING_HUD_TOP = 30;
 
 const S = RAMPS.slate;
+
+// ─── 顶栏局内碎片囊坐标锚点与脉冲状态（供击杀碎晶飞入） ─────────
+let _lastFragmentPouch = null;
+const _fragPouchPulse = {
+    startedAt: 0,
+    durationMs: 420,
+    delta: 0,
+    lastDeltaAt: 0,
+};
+
+/**
+ * 获取顶栏局内碎片囊在逻辑画布空间（及 CSS 视口空间）的精确坐标锚点。
+ * 击杀掉落碎晶（RuneShardDrop）可直接调用本接口飞入顶栏碎片囊。
+ * @param {object} [game]
+ * @returns {{ x:number, y:number, left:number, top:number, right:number, bottom:number, width:number, height:number, cx:number, cy:number, cssRect?:object }}
+ */
+export function getRunFragmentPouchRect(game = null) {
+    const g = game || _lastFragmentPouch?.game || (typeof window !== 'undefined' ? window.game : null);
+    if (_lastFragmentPouch && (!g || _lastFragmentPouch.game === g)) {
+        return {
+            ..._lastFragmentPouch.logicRect,
+            cssRect: _lastFragmentPouch.cssRect ? { ..._lastFragmentPouch.cssRect } : null,
+        };
+    }
+    const W = Math.max(1, Number(g?.width) || 375);
+    const width = 34;
+    const height = PIXEL_HUD_TOP_CSS;
+    const left = Math.round(W * 0.64);
+    const top = 0;
+    const cx = left + width * 0.5;
+    const cy = top + height * 0.5;
+    return {
+        x: left,
+        y: top,
+        left,
+        top,
+        right: left + width,
+        bottom: top + height,
+        width,
+        height,
+        cx,
+        cy,
+        cssRect: null,
+    };
+}
+
+/**
+ * 触发顶栏局内碎片囊的飞入脉冲高光与 +N 累加短标（350ms 合并窗口）。
+ * @param {number} [delta=0]
+ * @param {object} [game=null]
+ */
+export function pulseRunFragmentPouch(delta = 0, game = null) {
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const add = Math.max(0, Math.floor(Number(delta) || 0));
+    if (now - _fragPouchPulse.lastDeltaAt <= 350 && add > 0) {
+        _fragPouchPulse.delta += add;
+    } else if (add > 0) {
+        _fragPouchPulse.delta = add;
+    } else if (now - _fragPouchPulse.startedAt > _fragPouchPulse.durationMs) {
+        _fragPouchPulse.delta = 0;
+    }
+    _fragPouchPulse.startedAt = now;
+    _fragPouchPulse.lastDeltaAt = now;
+    if (game && Number.isFinite(game._displayedRunFragments) && add > 0) {
+        game._displayedRunFragments = Math.min(
+            Math.max(0, Math.floor(game.runFragments || 0)),
+            game._displayedRunFragments + add
+        );
+    }
+    return { ..._fragPouchPulse };
+}
 
 // Hit geometry is in art pixels; coarse pointers need a physical CSS-sized target.
 const coarsePointer = globalThis.matchMedia?.('(pointer: coarse)');
@@ -177,15 +250,81 @@ function drawTopBar(game, g, W, topH, hot) {
     icon(getIcon('shield', shield > 0 ? 'ice' : 'slate', { dim: shield <= 0 }), rx);
     hot.push({ id: 'barrier', x: rx, y: 0, w: sTw + 11, h: topH, label: `屏障 ${shield} 层：敌人触碰防线时消耗`, info: true });
     rx -= 5;
-    // 局内碎片
-    const frags = Math.max(0, Math.floor(game.runFragments || 0));
+    // 局内碎片（带精确坐标锚点记录 + 飞入脉冲高光 & +N 累加短标）
+    const rawFrags = Math.max(0, Math.floor(game.runFragments || 0));
+    const frags = Number.isFinite(game._displayedRunFragments)
+        ? Math.max(0, Math.floor(game._displayedRunFragments))
+        : rawFrags;
     const fTxt = String(frags);
     const fTw = measurePixelText(fTxt, digits).w + 2;
+    const fragRight = rx;
     rx -= fTw;
-    amount(fTxt, rx, RAMPS.fire[5]);
+    const fragNumX = rx;
     rx -= 11;
-    icon(getIcon('shard', 'fire'), rx);
-    hot.push({ id: 'frags', x: rx, y: 0, w: fTw + 11, h: topH, label: `局内碎片 ${frags}（仅本局，在商人处使用）`, info: true });
+    const fragLeft = rx;
+    const fragW = Math.max(18, fragRight - fragLeft);
+
+    const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const pulseAge = nowMs - _fragPouchPulse.startedAt;
+    const pulsing = _fragPouchPulse.startedAt > 0 && pulseAge >= 0 && pulseAge < _fragPouchPulse.durationMs;
+    if (pulsing) {
+        const t = 1 - pulseAge / _fragPouchPulse.durationMs;
+        g.save();
+        rect(g, fragLeft - 2, 1, fragW + 3, Math.max(8, topH - 2), t > 0.45 ? '#3a2210' : '#24180d');
+        g.strokeStyle = t > 0.5 ? '#fde9a6' : '#efc75a';
+        g.lineWidth = 1;
+        g.strokeRect(fragLeft - 1.5, 1.5, fragW + 2, Math.max(7, topH - 3));
+        g.restore();
+    }
+    amount(fTxt, fragNumX, pulsing ? RAMPS.brass[6] : RAMPS.fire[5]);
+    icon(getIcon('shard', pulsing ? 'brass' : 'fire'), fragLeft);
+
+    if (pulsing && _fragPouchPulse.delta > 0) {
+        const alpha = Math.min(1, (1 - pulseAge / _fragPouchPulse.durationMs) * 1.45);
+        const floatY = topH + 2 + Math.round((pulseAge / _fragPouchPulse.durationMs) * 5);
+        g.save();
+        g.globalAlpha = Math.max(0.25, alpha);
+        num(g, `+${_fragPouchPulse.delta}`, fragLeft + (fragW >> 1), floatY, RAMPS.brass[6], {
+            font: '3x5',
+            align: 'center',
+        });
+        g.restore();
+    }
+
+    // 记录实时逻辑坐标与 CSS 视口坐标，供 getRunFragmentPouchRect() 消费
+    const sx = game.pixelLayout?.sx || (W / Math.max(1, game.width || W));
+    const sy = game.pixelLayout?.sy || (game.canvas.height / Math.max(1, game.height || game.canvas.height));
+    const logicLeft = fragLeft / sx;
+    const logicTop = 0;
+    const logicW = fragW / sx;
+    const logicH = topH / sy;
+    let cssRect = null;
+    const canvasRect = game.canvas?.getBoundingClientRect?.();
+    if (canvasRect && canvasRect.width > 0 && canvasRect.height > 0) {
+        const cLeft = canvasRect.left + (fragLeft / W) * canvasRect.width;
+        const cTop = canvasRect.top;
+        const cW = (fragW / W) * canvasRect.width;
+        const cH = (topH / game.canvas.height) * canvasRect.height;
+        cssRect = {
+            x: cLeft, y: cTop, left: cLeft, top: cTop,
+            right: cLeft + cW, bottom: cTop + cH, width: cW, height: cH,
+            cx: cLeft + cW * 0.5, cy: cTop + cH * 0.5,
+        };
+    }
+    _lastFragmentPouch = {
+        game,
+        updatedAt: nowMs,
+        artRect: { x: fragLeft, y: 0, w: fragW, h: topH },
+        logicRect: {
+            x: logicLeft, y: logicTop, left: logicLeft, top: logicTop,
+            right: logicLeft + logicW, bottom: logicTop + logicH,
+            width: logicW, height: logicH,
+            cx: logicLeft + logicW * 0.5, cy: logicTop + logicH * 0.5,
+        },
+        cssRect,
+    };
+
+    hot.push({ id: 'frags', x: fragLeft, y: 0, w: fragW, h: topH, label: `局内碎片 ${rawFrags}（本局用于锻造符文、技能升级与商摊）`, info: true });
     // [v10.2] 伤害分析原生像素按钮内嵌至顶栏右侧（取代压战场的浮空 DOM 按钮）
     if (combat) {
         rx -= 4;
@@ -316,8 +455,11 @@ function drawSkillPanel(game, g, x, y, w, h, hot) {
         const cost = Math.max(0, Number(skill.cost) || 1);
         const ok = usableTurn && sp >= cost;
         const c = brassButton(g, bx, by, bs, bs, ok ? 'active' : 'disabled');
-        const ramp = skillRamp(skill.color);
-        const ic = getIcon(skillIconName(skill), ok ? ramp : 'slate', { dim: !ok });
+        const spec = resolveIconSpec(`skill:${skill.id}`);
+        const ic = getRegistryIconCanvas(`skill:${skill.id}`, {
+            ramp: ok ? (spec.ramp || skillRamp(skill.color)) : 'slate',
+            state: ok ? 'normal' : 'dim',
+        });
         img(g, ic, c.x + ((c.w - ic.width) >> 1), c.y + Math.max(1, ((c.h - ic.height - 4) >> 1)));
         // 底部清晰 SP 消耗点
         const dotCount = Math.min(cost, 4);
@@ -443,9 +585,10 @@ export function drawPixelHud(game, ctx) {
     }
     if (phase === 'gathering') drawGatheringPanels(game, ctx, W, H, hot);
     if (phase === 'combat') {
-        const dockTop = Math.round(((game.defeatLineY || (game.height - 120)) + 6) * sy);
+        const metrics = getCombatPlayfieldMetrics(game.width, game.height);
+        const dockTop = Math.round((game.height - metrics.dockHeight) * sy);
         const rightX = skillDockStart(W);
-        const panelH = H - dockTop - 2;
+        const panelH = Math.max(36, H - dockTop - 2);
         hot.push(...getEmplacementHotspots(game));
         drawSkillPanel(game, ctx, rightX, dockTop, W - rightX - 2, panelH, hot);
     }

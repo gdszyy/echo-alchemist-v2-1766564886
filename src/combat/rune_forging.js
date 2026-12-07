@@ -1,0 +1,1161 @@
+/**
+ * src/combat/rune_forging.js — [Ver 14.0] 暗黑炼金「锻铁精准锤击」符文打造纯逻辑状态机与概率数学引擎
+ *
+ * 严格遵循 docs/ui_architecture/04_rune_forging_anvil_spec.md：
+ *  1. 100% 脱离 DOM / Canvas / Audio，支持无头单测与蒙特卡洛验算；
+ *  2. 固定起炉燃料 RUNE_FORGE_FRAGMENT_COST = 12，严禁空炉零投入产出；
+ *  3. 元素定向偏置超线性公式：W(e) = 1.0 + 12.0 * Math.pow(count, 1.25)，覆盖全部 19 种弹珠属性映射；
+ *  4. 精准锤击堆箱子收缩曲线：
+ *     - 阶段一（合格线 Q >= 100）：48% → 38% → 30%（极淬 +50 / 精准 +36，2 格炉温容错）→ 成型 T0 Lv.1 符文并解锁「收锤落袋」；
+ *     - 阶段二（超锻赌阶跃 T1→T4，零容错失手全毁归零）：22% (1.05×) → 15% (1.18×) → 10% (1.32×) → 6.5% (1.48×)；
+ *  5. 「稀有度 × 等级」双重池跃迁矩阵 + 严格单调不降级截断 + RUNEWORD_DB 共现邻域有机小偏移 + 17 符文稀疏矩阵代偿解析（0 空池）。
+ */
+
+import { RUNE_DB, RUNEWORD_DB, STAT_DISPLAY, RARITY_DISPLAY } from '../rune_config.js';
+
+export const RUNE_FORGE_FRAGMENT_COST = 12;
+export const FORGE_BASE_COST = RUNE_FORGE_FRAGMENT_COST;
+export const RUNE_FORGE_QUALIFY_SCORE = 100;
+export const RUNE_FORGE_MAX_CATALYSTS = 3;
+export const RUNE_FORGE_COYOTE_TOLERANCE = 0.008;
+export const RUNE_FORGE_LOCK_MS = 240;
+
+export const RUNE_ELEMENTS = Object.freeze([
+    'pyro',
+    'cryo',
+    'lightning',
+    'bounce',
+    'pierce',
+    'scatter',
+    'venom',
+    'overcharge',
+    'echo',
+    'laser',
+]);
+
+export const RARITY_ORDER = Object.freeze(['common', 'rare', 'epic', 'legendary']);
+
+export const RARITY_RANK = Object.freeze({
+    common: 0,
+    rare: 1,
+    epic: 2,
+    legendary: 3,
+});
+
+/**
+ * 复合价值标尺 V(rarity, level)（spec §4.4）
+ */
+export const RUNE_VALUE_TABLE = Object.freeze({
+    common:    Object.freeze([0, 10, 22, 40]),
+    rare:      Object.freeze([0, 20, 42, 72]),
+    epic:      Object.freeze([0, 38, 76, 128]),
+    legendary: Object.freeze([0, 70, 135, 220]),
+});
+
+/**
+ * 阶段一：合格塑形 3 锤宽容曲线（Q >= 100 即成型 T0 Lv.1 有效符文）
+ */
+export const STAGE1_STRIKE_CURVE = Object.freeze([
+    Object.freeze({ strike: 1, width: 0.48, coreRatio: 0.25, speed: 0.72, perfectPoints: 50, goodPoints: 36 }),
+    Object.freeze({ strike: 2, width: 0.38, coreRatio: 0.25, speed: 0.82, perfectPoints: 50, goodPoints: 36 }),
+    Object.freeze({ strike: 3, width: 0.30, coreRatio: 0.25, speed: 0.92, perfectPoints: 50, goodPoints: 36 }),
+]);
+
+/**
+ * 阶段二：超锻赌阶跃 T1 → T4 收缩曲线（零容错，砸偏即全毁归零）
+ */
+export const STAGE2_OVERFORGE_CURVE = Object.freeze([
+    Object.freeze({ tier: 1, tierKey: 'T1', label: '超锻 +1', width: 0.22,  coreRatio: 0.25, speed: 1.05, driftRate: 0.18 }),
+    Object.freeze({ tier: 2, tierKey: 'T2', label: '超锻 +2', width: 0.15,  coreRatio: 0.25, speed: 1.18, driftRate: 0.15 }),
+    Object.freeze({ tier: 3, tierKey: 'T3', label: '超锻 +3', width: 0.10,  coreRatio: 0.25, speed: 1.32, driftRate: 0.12 }),
+    Object.freeze({ tier: 4, tierKey: 'T4', label: '神匠绝品', width: 0.065, coreRatio: 0.25, speed: 1.48, driftRate: 0.10 }),
+]);
+
+/**
+ * T0 → T4 「稀有度 × 等级」双重池基准概率矩阵（逐行权重和严格 = 100）
+ */
+export const TIER_POOL_MATRIX = Object.freeze({
+    T0: Object.freeze([
+        { rarity: 'common',    level: 1, weight: 70 },
+        { rarity: 'rare',      level: 1, weight: 25 },
+        { rarity: 'epic',      level: 1, weight: 5  },
+    ]),
+    T1: Object.freeze([
+        { rarity: 'common',    level: 2, weight: 22 },
+        { rarity: 'rare',      level: 1, weight: 36 },
+        { rarity: 'rare',      level: 2, weight: 18 },
+        { rarity: 'epic',      level: 1, weight: 22 },
+        { rarity: 'legendary', level: 1, weight: 2  },
+    ]),
+    T2: Object.freeze([
+        { rarity: 'common',    level: 2, weight: 8  },
+        { rarity: 'rare',      level: 2, weight: 32 },
+        { rarity: 'epic',      level: 1, weight: 22 },
+        { rarity: 'epic',      level: 2, weight: 22 },
+        { rarity: 'legendary', level: 1, weight: 13 },
+        { rarity: 'legendary', level: 2, weight: 3  },
+    ]),
+    T3: Object.freeze([
+        { rarity: 'rare',      level: 2, weight: 8  },
+        { rarity: 'rare',      level: 3, weight: 16 },
+        { rarity: 'epic',      level: 2, weight: 34 },
+        { rarity: 'epic',      level: 3, weight: 18 },
+        { rarity: 'legendary', level: 1, weight: 12 },
+        { rarity: 'legendary', level: 2, weight: 9  },
+        { rarity: 'legendary', level: 3, weight: 3  },
+    ]),
+    T4: Object.freeze([
+        { rarity: 'rare',      level: 3, weight: 5  },
+        { rarity: 'epic',      level: 2, weight: 7  },
+        { rarity: 'epic',      level: 3, weight: 36 },
+        { rarity: 'legendary', level: 2, weight: 32 },
+        { rarity: 'legendary', level: 3, weight: 20 },
+    ]),
+});
+
+/**
+ * 19 属性 → 10 符文元素催化映射表（spec §3.2）
+ */
+export const CATALYST_ATTR_MAP = Object.freeze({
+    pyro:         { elements: { pyro: 1.0 }, stage1Bonus: 5, kind: 'element' },
+    cryo:         { elements: { cryo: 1.0 }, stage1Bonus: 5, kind: 'element' },
+    lightning:    { elements: { lightning: 1.0 }, stage1Bonus: 5, kind: 'element' },
+    bounce:       { elements: { bounce: 1.0 }, stage1Bonus: 5, kind: 'element' },
+    pierce:       { elements: { pierce: 1.0 }, stage1Bonus: 5, kind: 'element' },
+    scatter:      { elements: { scatter: 1.0 }, stage1Bonus: 5, kind: 'element' },
+    venom:        { elements: { venom: 1.0 }, stage1Bonus: 5, kind: 'element' },
+    overcharge:   { elements: { overcharge: 1.0 }, stage1Bonus: 5, kind: 'element' },
+    echo:         { elements: { echo: 1.0 }, stage1Bonus: 5, kind: 'element' },
+    laser:        { elements: { laser: 1.0 }, stage1Bonus: 5, kind: 'element' },
+    explosive:    { elements: { pyro: 0.5, overcharge: 0.5 }, stage1Bonus: 5, kind: 'element' },
+    wind:         { elements: { bounce: 1.0 }, stage1Bonus: 5, kind: 'element' },
+    flying_sword: { elements: { pierce: 1.0 }, stage1Bonus: 5, kind: 'element' },
+    rainbow:      { elements: {}, rainbowBonus: 0.12, stage1Bonus: 5, kind: 'rainbow' },
+    white:        { elements: {}, stage1Bonus: 10, kind: 'neutral' },
+    damage:       { elements: {}, stage1Bonus: 10, kind: 'neutral' },
+    multicast:    { elements: {}, stage1Bonus: 10, kind: 'neutral' },
+    resonance:    { elements: {}, stage1Bonus: 10, kind: 'neutral' },
+    matryoshka:   { elements: {}, stage1Bonus: 10, kind: 'neutral' },
+});
+
+/**
+ * 基于 RUNEWORD_DB 真实词条共现 + spec §4.5 兜底构建的协同偏移邻域图
+ */
+function _buildRunewordCooccurrenceNeighbors() {
+    const runeById = new Map(RUNE_DB.map((r) => [r.id, r]));
+    const graph = {};
+    for (const e of RUNE_ELEMENTS) graph[e] = {};
+
+    for (const rw of RUNEWORD_DB) {
+        const pattern = Array.isArray(rw?.pattern) ? rw.pattern : [];
+        const elems = Array.from(new Set(
+            pattern.map((id) => runeById.get(id)?.element).filter((e) => e && graph[e])
+        ));
+        if (elems.length < 2) continue;
+        for (let i = 0; i < elems.length; i++) {
+            for (let j = i + 1; j < elems.length; j++) {
+                const a = elems[i];
+                const b = elems[j];
+                graph[a][b] = (graph[a][b] || 0) + 1;
+                graph[b][a] = (graph[b][a] || 0) + 1;
+            }
+        }
+    }
+
+    // spec §4.5 兜底协同邻域（确保剧毒/超载/回响/激光均有有机偏移路径）
+    const fallbacks = {
+        overcharge: { bounce: 2, pyro: 1 },
+        echo:       { bounce: 2, scatter: 1 },
+        laser:      { pyro: 2, pierce: 1 },
+        venom:      { pyro: 1, pierce: 1, cryo: 1 },
+    };
+    for (const [elem, extras] of Object.entries(fallbacks)) {
+        for (const [nb, w] of Object.entries(extras)) {
+            if (!graph[elem][nb] || graph[elem][nb] < w) {
+                graph[elem][nb] = w;
+            }
+        }
+    }
+
+    const frozen = {};
+    for (const e of RUNE_ELEMENTS) {
+        frozen[e] = Object.freeze({ ...graph[e] });
+    }
+    return Object.freeze(frozen);
+}
+
+export const RUNEWORD_COOCCURRENCE_NEIGHBORS = _buildRunewordCooccurrenceNeighbors();
+
+const RUNE_BY_ID = new Map(RUNE_DB.map((r) => [r.id, r]));
+const RUNES_BY_ELEMENT = new Map(
+    RUNE_ELEMENTS.map((e) => [
+        e,
+        RUNE_DB.filter((r) => r.element === e).sort((a, b) => RARITY_RANK[a.rarity] - RARITY_RANK[b.rarity]),
+    ])
+);
+
+function clamp(v, lo, hi) {
+    return Math.max(lo, Math.min(hi, v));
+}
+
+function safeRng(rng) {
+    return typeof rng === 'function' ? rng : Math.random;
+}
+
+function weightedPick(entries, rng) {
+    const rand = safeRng(rng);
+    let total = 0;
+    for (let i = 0; i < entries.length; i++) {
+        const w = Number(entries[i]?.weight) || 0;
+        if (w > 0) total += w;
+    }
+    if (total <= 0) return entries[0] || null;
+    let r = rand() * total;
+    for (let i = 0; i < entries.length; i++) {
+        const w = Number(entries[i]?.weight) || 0;
+        if (w <= 0) continue;
+        r -= w;
+        if (r <= 0) return entries[i];
+    }
+    return entries[entries.length - 1] || null;
+}
+
+function weightedPickMap(weightMap, rng) {
+    const list = Object.entries(weightMap || {})
+        .filter(([, w]) => Number(w) > 0)
+        .map(([key, weight]) => ({ key, weight: Number(weight) }));
+    const picked = weightedPick(list, rng);
+    return picked ? picked.key : RUNE_ELEMENTS[0];
+}
+
+function makeRuneOutput(runeDef, level) {
+    const lv = clamp(Math.floor(Number(level) || 1), 1, 3);
+    const def = typeof runeDef === 'string' ? RUNE_BY_ID.get(runeDef) : runeDef;
+    if (!def) {
+        const fallback = RUNE_DB[0];
+        return {
+            id: fallback.id,
+            name: fallback.name,
+            rarity: fallback.rarity,
+            element: fallback.element,
+            icon: fallback.icon,
+            baseStat: fallback.baseStat,
+            baseStatPerLevel: fallback.baseStatPerLevel,
+            level: lv,
+        };
+    }
+    return {
+        id: def.id,
+        name: def.name,
+        rarity: def.rarity,
+        element: def.element,
+        icon: def.icon,
+        baseStat: def.baseStat,
+        baseStatPerLevel: def.baseStatPerLevel,
+        level: lv,
+    };
+}
+
+/**
+ * 获取 (rarity, level) 的复合价值标尺 V(r, lv)
+ */
+export function getRuneCompositeValue(rarity, level = 1) {
+    const row = RUNE_VALUE_TABLE[rarity] || RUNE_VALUE_TABLE.common;
+    const lv = clamp(Math.floor(Number(level) || 1), 1, 3);
+    return row[lv] || 10;
+}
+
+export function getRuneEntryValue(runeEntry) {
+    if (!runeEntry) return 0;
+    const id = typeof runeEntry === 'string' ? runeEntry : runeEntry.id;
+    const def = RUNE_BY_ID.get(id);
+    const rarity = (typeof runeEntry === 'object' && runeEntry.rarity) || def?.rarity || 'common';
+    const level = (typeof runeEntry === 'object' && runeEntry.level) ? runeEntry.level : 1;
+    return getRuneCompositeValue(rarity, level);
+}
+
+/**
+ * 摆锤运动方程（spec §4.1）：
+ * 归一化相位 phi ∈ [0, 2)，微阻尼端点平滑，返回位置 x ∈ [0, 1]
+ */
+export function computePendulumPosition(phase) {
+    const raw = Number(phase) || 0;
+    const phi = ((raw % 2) + 2) % 2;
+    const pLin = phi <= 1 ? phi : 2 - phi;
+    const smooth = (1 - Math.cos(Math.PI * pLin)) * 0.5;
+    return clamp(0.88 * pLin + 0.12 * smooth, 0, 1);
+}
+
+/**
+ * 从闲置备弹配方中拆解 1..maxSlots 颗催化弹珠（严格遵循 Ver 13.1 隔离规则：禁止拆解 _refine 超凡形态）
+ */
+export function extractCatalystsFromRecipe(recipe, maxSlots = RUNE_FORGE_MAX_CATALYSTS) {
+    if (!recipe || typeof recipe !== 'object') return [];
+    // 防套利铁律：超凡精炼形态禁止拆解为催化珠
+    if (recipe._refine || recipe.refinedForm) return [];
+    const cap = clamp(Math.floor(Number(maxSlots) || RUNE_FORGE_MAX_CATALYSTS), 1, 5);
+    const candidates = [];
+    for (const key of RUNE_ELEMENTS) {
+        const val = key === 'laser'
+            ? (Number(recipe.laser) || (recipe.isLaser ? 1 : 0))
+            : (Number(recipe[key]) || 0);
+        if (val > 0) candidates.push({ key, val, priority: 2 });
+    }
+    if (Number(recipe.explosive) > 0) candidates.push({ key: 'explosive', val: Number(recipe.explosive), priority: 1 });
+    if (Number(recipe.rainbow) > 0 || recipe.isRainbow) candidates.push({ key: 'rainbow', val: Math.max(1, Number(recipe.rainbow) || 1), priority: 1 });
+    if (Number(recipe.multicast) > 0) candidates.push({ key: 'multicast', val: Number(recipe.multicast), priority: 0 });
+    if (Number(recipe.damage) > 0 && candidates.length === 0) {
+        candidates.push({ key: 'damage', val: Number(recipe.damage), priority: 0 });
+    }
+    if (candidates.length === 0) return ['white'];
+
+    candidates.sort((a, b) => (b.priority - a.priority) || (b.val - a.val));
+    const result = [];
+    // 按最高层数折算 1..cap 颗催化珠（优先取主要元素，层数高时最多拆出 cap 颗）
+    for (const c of candidates) {
+        if (result.length >= cap) break;
+        const shares = Math.min(cap - result.length, Math.max(1, Math.min(2, Math.ceil(c.val / 2))));
+        for (let k = 0; k < shares && result.length < cap; k++) {
+            result.push(c.key);
+        }
+    }
+    return result.slice(0, cap);
+}
+
+/**
+ * 元素定向偏置权重计算（严格实现 spec §3.3）：
+ *   W(e) = 1.0 + 12.0 * Math.pow(c_e, 1.25)
+ *   P(e) = W(e) / sum(W)
+ *
+ * @param {Array<string|object>|Object} catalystMarbles
+ */
+export function computeElementBiasWeights(catalystMarbles = []) {
+    const counts = {};
+    for (const e of RUNE_ELEMENTS) counts[e] = 0;
+
+    let rainbowBonus = 0;
+    let elemProgressBonus = 0;
+    let neutralProgressBonus = 0;
+    let catalystCount = 0;
+    const rawCatalysts = [];
+
+    const applyAttr = (attrKey, qty = 1) => {
+        const key = String(attrKey || '').trim().toLowerCase();
+        const amount = Math.max(0, Number(qty) || 0);
+        if (!key || amount <= 0) return;
+        const spec = CATALYST_ATTR_MAP[key] || { elements: {}, stage1Bonus: 10, kind: 'neutral' };
+        catalystCount += amount;
+        for (let i = 0; i < Math.round(amount); i++) rawCatalysts.push(key);
+        if (spec.elements) {
+            for (const [el, ratio] of Object.entries(spec.elements)) {
+                if (Object.prototype.hasOwnProperty.call(counts, el)) {
+                    counts[el] += ratio * amount;
+                }
+            }
+        }
+        if (spec.rainbowBonus) {
+            rainbowBonus += spec.rainbowBonus * amount;
+        }
+        if (spec.kind === 'neutral') {
+            neutralProgressBonus += (spec.stage1Bonus || 10) * amount;
+        } else {
+            elemProgressBonus += (spec.stage1Bonus || 5) * amount;
+        }
+    };
+
+    if (Array.isArray(catalystMarbles)) {
+        for (const item of catalystMarbles) {
+            if (!item) continue;
+            if (typeof item === 'string') {
+                applyAttr(item, 1);
+            } else if (typeof item === 'object') {
+                const key = item.element || item.type || item.key || item.attr;
+                const qty = item.count != null ? item.count : 1;
+                applyAttr(key, qty);
+            }
+        }
+    } else if (catalystMarbles && typeof catalystMarbles === 'object') {
+        for (const [key, qty] of Object.entries(catalystMarbles)) {
+            applyAttr(key, qty);
+        }
+    }
+
+    const weights = {};
+    let totalWeight = 0;
+    const activeElements = [];
+    for (const e of RUNE_ELEMENTS) {
+        const c = counts[e] || 0;
+        if (c > 0) activeElements.push(e);
+        const w = 1.0 + 12.0 * Math.pow(c, 1.25);
+        weights[e] = w;
+        totalWeight += w;
+    }
+
+    const probabilities = {};
+    for (const e of RUNE_ELEMENTS) {
+        probabilities[e] = totalWeight > 0 ? weights[e] / totalWeight : (1 / RUNE_ELEMENTS.length);
+    }
+
+    // 阶段一起始纯度加温：元素催化每颗 +5（上限 +15），中性助熔剂每颗 +10（总上限 30，绝不跳过精准锤击）
+    const startProgressBonus = Math.min(30, Math.min(15, elemProgressBonus) + Math.min(20, neutralProgressBonus));
+
+    return {
+        weights,
+        probabilities,
+        totalWeight,
+        counts,
+        activeElements,
+        catalystCount,
+        rawCatalysts,
+        rainbowBonus: Math.min(0.36, rainbowBonus),
+        startProgressBonus,
+    };
+}
+
+function normalizeBiasInput(biasWeights) {
+    if (biasWeights && typeof biasWeights === 'object' && biasWeights.weights && biasWeights.counts) {
+        return biasWeights;
+    }
+    const weights = {};
+    const counts = {};
+    const activeElements = [];
+    let totalWeight = 0;
+    for (const e of RUNE_ELEMENTS) {
+        const w = Number(biasWeights?.[e]);
+        const validW = Number.isFinite(w) && w > 0 ? w : 1.0;
+        weights[e] = validW;
+        totalWeight += validW;
+        if (validW > 1.0001) {
+            const estCount = Math.pow(Math.max(0, (validW - 1.0) / 12.0), 1 / 1.25);
+            counts[e] = estCount;
+            activeElements.push(e);
+        } else {
+            counts[e] = 0;
+        }
+    }
+    const probabilities = {};
+    for (const e of RUNE_ELEMENTS) {
+        probabilities[e] = weights[e] / totalWeight;
+    }
+    return {
+        weights,
+        probabilities,
+        totalWeight,
+        counts,
+        activeElements,
+        catalystCount: activeElements.length,
+        rainbowBonus: Number(biasWeights?.rainbowBonus) || 0,
+        startProgressBonus: 0,
+    };
+}
+
+function normalizeTierKey(poolTier) {
+    if (typeof poolTier === 'number') {
+        const idx = clamp(Math.floor(poolTier), 0, 4);
+        return { tierIdx: idx, tierKey: `T${idx}` };
+    }
+    const m = String(poolTier || 'T0').toUpperCase().match(/^T?([0-4])$/);
+    const idx = m ? Number(m[1]) : 0;
+    return { tierIdx: idx, tierKey: `T${idx}` };
+}
+
+function findNeighborRuneAtRarity(element, targetRarity, rng, { allowLowerFallback = false } = {}) {
+    const nbMap = RUNEWORD_COOCCURRENCE_NEIGHBORS[element] || {};
+    const exactNeighbors = [];
+    const fallbackNeighbors = [];
+    const targetRank = RARITY_RANK[targetRarity] ?? 0;
+
+    for (const [nbElem, w] of Object.entries(nbMap)) {
+        const nbRunes = RUNES_BY_ELEMENT.get(nbElem) || [];
+        for (const r of nbRunes) {
+            if (r.rarity === targetRarity) {
+                exactNeighbors.push({ rune: r, weight: w });
+            } else if (allowLowerFallback && RARITY_RANK[r.rarity] <= targetRank) {
+                fallbackNeighbors.push({ rune: r, weight: w });
+            }
+        }
+    }
+
+    if (exactNeighbors.length > 0) {
+        return weightedPick(exactNeighbors, rng)?.rune || exactNeighbors[0].rune;
+    }
+    if (fallbackNeighbors.length > 0) {
+        return weightedPick(fallbackNeighbors, rng)?.rune || fallbackNeighbors[0].rune;
+    }
+
+    // 全局同稀有度兜底（0 空池铁律）
+    const globalExact = RUNE_DB.filter((r) => r.rarity === targetRarity);
+    if (globalExact.length > 0) {
+        const rand = safeRng(rng);
+        return globalExact[Math.floor(rand() * globalExact.length) % globalExact.length];
+    }
+    const globalLower = RUNE_DB.filter((r) => RARITY_RANK[r.rarity] <= targetRank);
+    if (globalLower.length > 0) {
+        const rand = safeRng(rng);
+        return globalLower[Math.floor(rand() * globalLower.length) % globalLower.length];
+    }
+    return RUNE_DB[0];
+}
+
+/**
+ * [spec §4.5 Step 3] 17 符文稀疏矩阵同元素等阶代偿解析（保证 0 空池）
+ */
+export function resolveSparseMatrixRune(element, targetRarity, targetLevel, opts = {}) {
+    const rng = safeRng(opts.rng);
+    const tierIdx = Number.isFinite(opts.tierIdx) ? opts.tierIdx : 0;
+    const catCount = Number(opts.catalystCountForElement) || 0;
+    const elemRunes = RUNES_BY_ELEMENT.get(element) || [];
+    const targetRank = RARITY_RANK[targetRarity] ?? 0;
+    const safeLv = clamp(Math.floor(Number(targetLevel) || 1), 1, 3);
+
+    if (elemRunes.length === 0) {
+        return makeRuneOutput(findNeighborRuneAtRarity(element, targetRarity, rng, { allowLowerFallback: true }), safeLv);
+    }
+
+    // 1. 精确命中
+    const exact = elemRunes.find((r) => r.rarity === targetRarity);
+    if (exact) {
+        return makeRuneOutput(exact, safeLv);
+    }
+
+    const minRune = elemRunes[0];
+    const maxRune = elemRunes[elemRunes.length - 1];
+    const minRank = RARITY_RANK[minRune.rarity];
+    const maxRank = RARITY_RANK[maxRune.rarity];
+
+    // 2. 低于该元素最低稀有度（如 pierce 起步 epic、scatter 仅 legendary，但在 T0/T1 抽到 common/rare）
+    if (targetRank < minRank) {
+        if (tierIdx >= 2) {
+            return makeRuneOutput(minRune, safeLv);
+        }
+        // T0/T1：若玩家主动投入了该元素催化珠，35% 给惊喜提前出最低稀有度 Lv.1，65% 走词条协同邻域防刷爆传说
+        if (catCount > 0 && rng() < 0.35) {
+            return makeRuneOutput(minRune, 1);
+        }
+        const neighbor = findNeighborRuneAtRarity(element, targetRarity, rng, { allowLowerFallback: true });
+        return makeRuneOutput(neighbor, safeLv);
+    }
+
+    // 3. 高于该元素最高稀有度（如 pyro/cryo/venom 最高 epic，bounce/echo 最高 rare，但抽到 legendary）
+    if (targetRank > maxRank) {
+        const keepChance = catCount >= 2 ? 0.70 : 0.50;
+        if (rng() < keepChance) {
+            return makeRuneOutput(maxRune, Math.min(3, safeLv + 1));
+        }
+        const neighbor = findNeighborRuneAtRarity(element, targetRarity, rng, { allowLowerFallback: false });
+        return makeRuneOutput(neighbor, safeLv);
+    }
+
+    // 4. 中间稀有度缺档（例如 pyro 缺 rare，拥有 common 与 epic）
+    let lowerRune = minRune;
+    let higherRune = maxRune;
+    for (const r of elemRunes) {
+        const rk = RARITY_RANK[r.rarity];
+        if (rk < targetRank) lowerRune = r;
+        if (rk > targetRank && RARITY_RANK[higherRune.rarity] > rk) higherRune = r;
+    }
+    if (rng() < 0.70) {
+        return makeRuneOutput(lowerRune, Math.min(3, safeLv + 1));
+    }
+    return makeRuneOutput(higherRune, safeLv);
+}
+
+/**
+ * 强单调不降级 + 蜕变防原地踏步终检（保证阶段二每次成功超锻 100% 升级、0 降级、0 原地踏步）
+ */
+function enforceMonotonicUpgrade(candidate, prevRune, targetRarity, targetLevel, preferredElement, rng) {
+    if (!prevRune) return candidate;
+    const prevDef = RUNE_BY_ID.get(prevRune.id);
+    const prevRarity = prevRune.rarity || prevDef?.rarity || 'common';
+    const prevLevel = clamp(Math.floor(Number(prevRune.level) || 1), 1, 3);
+    const prevRank = RARITY_RANK[prevRarity] ?? 0;
+    const prevVal = getRuneCompositeValue(prevRarity, prevLevel);
+
+    // 封顶态（传说 Lv.3）：保持传说 Lv.3，尽量换不同传说符文以示蜕变
+    if (prevVal >= 220) {
+        if (candidate.rarity === 'legendary' && candidate.level === 3 && candidate.id !== prevRune.id) {
+            return candidate;
+        }
+        const otherLegs = RUNE_DB.filter((r) => r.rarity === 'legendary' && r.id !== prevRune.id);
+        if (otherLegs.length > 0) {
+            const pick = otherLegs[Math.floor(safeRng(rng)() * otherLegs.length) % otherLegs.length];
+            return makeRuneOutput(pick, 3);
+        }
+        return makeRuneOutput(prevDef || RUNE_DB[0], 3);
+    }
+
+    const candRank = RARITY_RANK[candidate.rarity] ?? 0;
+    const candVal = getRuneCompositeValue(candidate.rarity, candidate.level);
+    const isDifferent = candidate.id !== prevRune.id || candidate.level !== prevLevel;
+    if (candRank >= prevRank && candVal > prevVal && isDifferent) {
+        return candidate;
+    }
+
+    // 尝试直接在同符文上提一级（若稀有度不降且价值严格更高）
+    if (candRank >= prevRank && candidate.level < 3) {
+        const nextLv = candidate.level + 1;
+        if (getRuneCompositeValue(candidate.rarity, nextLv) > prevVal) {
+            return makeRuneOutput(candidate.id, nextLv);
+        }
+    }
+
+    // 从全库筛选所有满足 rank >= prevRank && V > prevVal 的合法 (runeDef, level) 候选，优先目标元素与词条邻域
+    const targetVal = Math.max(prevVal + 1, getRuneCompositeValue(targetRarity, targetLevel));
+    const nbSet = new Set(Object.keys(RUNEWORD_COOCCURRENCE_NEIGHBORS[preferredElement] || {}));
+    const prevElement = prevRune.element || prevDef?.element;
+
+    const legal = [];
+    for (const def of RUNE_DB) {
+        const rk = RARITY_RANK[def.rarity] ?? 0;
+        if (rk < prevRank) continue;
+        for (let lv = 1; lv <= 3; lv++) {
+            const val = getRuneCompositeValue(def.rarity, lv);
+            if (val <= prevVal) continue;
+            if (def.id === prevRune.id && lv === prevLevel) continue;
+            let affinity = 0;
+            if (def.element === preferredElement) affinity = 3;
+            else if (def.element === prevElement) affinity = 2;
+            else if (nbSet.has(def.element)) affinity = 1;
+            const dist = Math.abs(val - targetVal);
+            legal.push({ def, lv, affinity, dist, val });
+        }
+    }
+
+    if (legal.length === 0) {
+        // 极端兜底：任意更高价值传说符文
+        const leg = RUNE_DB.find((r) => r.rarity === 'legendary') || RUNE_DB[0];
+        return makeRuneOutput(leg, 3);
+    }
+
+    legal.sort((a, b) => (b.affinity - a.affinity) || (a.dist - b.dist) || (a.val - b.val));
+    const topBand = legal.filter((item) => item.affinity === legal[0].affinity && item.dist <= legal[0].dist + 18);
+    const chosen = topBand[Math.floor(safeRng(rng)() * topBand.length) % topBand.length] || legal[0];
+    return makeRuneOutput(chosen.def, chosen.lv);
+}
+
+/**
+ * 核心抽取接口：按池阶位 (T0..T4) + 元素定向偏置 + 上一锤符文（单调不降级 + 有机小偏移 + 稀疏矩阵代偿）抽取新符文
+ *
+ * @param {'T0'|'T1'|'T2'|'T3'|'T4'|number} poolTier
+ * @param {object} biasWeights - computeElementBiasWeights 返回值或元素权重表
+ * @param {object|null} prevRune - 上一锤成型符文（T0 为 null）
+ * @param {Function} [rng=Math.random]
+ * @param {object} [options] - { isCritical?: boolean }
+ */
+export function rollForgedRune(poolTier, biasWeights, prevRune = null, rng = Math.random, options = {}) {
+    const rand = safeRng(rng);
+    const { tierIdx, tierKey } = normalizeTierKey(poolTier);
+    const bias = normalizeBiasInput(biasWeights);
+    const basePool = TIER_POOL_MATRIX[tierKey] || TIER_POOL_MATRIX.T0;
+
+    // Step 1: 严格单调不降级过滤双重池 + 极淬/七彩增益
+    let prevRank = -1;
+    let prevVal = -1;
+    let prevElement = null;
+    if (prevRune) {
+        const prevDef = RUNE_BY_ID.get(prevRune.id);
+        const pr = prevRune.rarity || prevDef?.rarity || 'common';
+        const plv = clamp(Math.floor(Number(prevRune.level) || 1), 1, 3);
+        prevRank = RARITY_RANK[pr] ?? 0;
+        prevVal = getRuneCompositeValue(pr, plv);
+        prevElement = prevRune.element || prevDef?.element || null;
+    }
+
+    let validCells = basePool.filter((cell) => {
+        if (!prevRune) return true;
+        if (prevVal >= 220) return cell.rarity === 'legendary' && cell.level === 3;
+        return (RARITY_RANK[cell.rarity] ?? 0) >= prevRank
+            && getRuneCompositeValue(cell.rarity, cell.level) > prevVal;
+    });
+    if (validCells.length === 0) {
+        validCells = prevVal >= 220
+            ? [{ rarity: 'legendary', level: 3, weight: 100 }]
+            : basePool.slice();
+    }
+
+    const weightedCells = validCells.map((c) => ({
+        rarity: c.rarity,
+        level: c.level,
+        weight: c.weight,
+        val: getRuneCompositeValue(c.rarity, c.level),
+    }));
+
+    // 极淬核心：最高两档格子权重 ×1.35
+    if (options.isCritical && weightedCells.length > 0) {
+        const sortedByVal = weightedCells.slice().sort((a, b) => b.val - a.val);
+        const topSet = new Set(sortedByVal.slice(0, 2));
+        for (const cell of weightedCells) {
+            if (topSet.has(cell)) cell.weight *= 1.35;
+        }
+    }
+
+    // 七彩催化珠：T1+ 池中高于池内最低稀有度的格子额外 ×(1 + rainbowBonus)
+    if (bias.rainbowBonus > 0 && tierIdx >= 1 && weightedCells.length > 1) {
+        let minRk = Infinity;
+        for (const c of weightedCells) minRk = Math.min(minRk, RARITY_RANK[c.rarity] ?? 0);
+        for (const c of weightedCells) {
+            if ((RARITY_RANK[c.rarity] ?? 0) > minRk) {
+                c.weight *= (1 + bias.rainbowBonus);
+            }
+        }
+    }
+
+    const pickedCell = weightedPick(weightedCells, rand) || weightedCells[0];
+    const targetRarity = pickedCell.rarity;
+    const targetLevel = pickedCell.level;
+
+    // Step 2: 催化锚定 + RUNEWORD_DB 词条共现邻域有机小偏移
+    let chosenElement;
+    if (prevElement && tierIdx >= 1) {
+        const stageCfg = STAGE2_OVERFORGE_CURVE[clamp(tierIdx - 1, 0, STAGE2_OVERFORGE_CURVE.length - 1)];
+        const driftRate = stageCfg?.driftRate ?? 0.12;
+        const neighbors = RUNEWORD_COOCCURRENCE_NEIGHBORS[prevElement];
+        if (neighbors && Object.keys(neighbors).length > 0 && rand() < driftRate) {
+            chosenElement = weightedPickMap(neighbors, rand);
+        } else {
+            const anchored = { ...bias.weights };
+            if (bias.activeElements.includes(prevElement)) {
+                anchored[prevElement] = (anchored[prevElement] || 1.0) * 1.25;
+            }
+            chosenElement = weightedPickMap(anchored, rand);
+        }
+    } else {
+        chosenElement = weightedPickMap(bias.weights, rand);
+    }
+
+    // Step 3: 17 符文稀疏矩阵代偿解析
+    const resolved = resolveSparseMatrixRune(chosenElement, targetRarity, targetLevel, {
+        tierIdx,
+        catalystCountForElement: bias.counts[chosenElement] || 0,
+        prevRune,
+        rng: rand,
+    });
+
+    // Step 4: 最终强单调不降级 + 防原地踏步校验
+    return enforceMonotonicUpgrade(resolved, prevRune, targetRarity, targetLevel, chosenElement, rand);
+}
+
+/**
+ * 计算下一锤的精准区中心（满足安全边界 [0.16 + w/2, 0.84 - w/2] 且与上一锤偏移 >= 0.14）
+ */
+export function pickNextSweetSpotCenter(width, prevCenter = null, rng = Math.random) {
+    const rand = safeRng(rng);
+    const halfW = clamp(Number(width) || 0.22, 0.04, 0.8) * 0.5;
+    const lo = Math.min(0.48, 0.16 + halfW);
+    const hi = Math.max(0.52, 0.84 - halfW);
+    if (prevCenter == null || !Number.isFinite(prevCenter)) {
+        return 0.5;
+    }
+    for (let attempt = 0; attempt < 20; attempt++) {
+        const c = lo + rand() * (hi - lo);
+        if (Math.abs(c - prevCenter) >= 0.14) return c;
+    }
+    // 确定性远端兜底
+    return prevCenter < 0.5 ? hi : lo;
+}
+
+/**
+ * 创建全新的符文铁砧锻造会话状态（纯数据对象）
+ */
+export function createRuneForgeSession(options = {}) {
+    const maxCatalysts = clamp(Math.floor(Number(options.maxCatalysts) || RUNE_FORGE_MAX_CATALYSTS), 1, 5);
+    const initialCatalysts = Array.isArray(options.catalysts) ? options.catalysts.slice(0, maxCatalysts) : [];
+    const bias = computeElementBiasWeights(initialCatalysts);
+    return {
+        phase: 'prepare', // 'prepare' | 'stage1' | 'stage2' | 'masterwork' | 'claimed' | 'shattered'
+        fuelCost: RUNE_FORGE_FRAGMENT_COST,
+        fuelPaid: 0,
+        maxCatalysts,
+        catalysts: initialCatalysts,
+        bias,
+        qualityScore: 0,
+        qualifyTarget: RUNE_FORGE_QUALIFY_SCORE,
+        furnaceHeat: 2,
+        maxFurnaceHeat: 2,
+        stage1Strikes: 0,
+        totalStrikes: 0,
+        overforgeTier: 0, // 0 = T0, 1..4 = T1..T4
+        currentRune: null,
+        canClaim: false,
+        sweetSpot: {
+            width: STAGE1_STRIKE_CURVE[0].width,
+            coreRatio: STAGE1_STRIKE_CURVE[0].coreRatio,
+            speed: STAGE1_STRIKE_CURVE[0].speed,
+            center: 0.5,
+        },
+        pendulumPhase: 0,
+        pendulumDir: 1,
+        history: [],
+        lastOutcome: null,
+        shatteredLoss: null,
+        claimedOutput: null,
+    };
+}
+
+/**
+ * 更新准备态催化弹珠并重算实时偏置
+ */
+export function setSessionCatalysts(session, catalysts = []) {
+    if (!session || session.phase !== 'prepare') return session?.bias || computeElementBiasWeights([]);
+    session.catalysts = Array.isArray(catalysts) ? catalysts.slice(0, session.maxCatalysts || RUNE_FORGE_MAX_CATALYSTS) : [];
+    session.bias = computeElementBiasWeights(session.catalysts);
+    return session.bias;
+}
+
+/**
+ * 点燃锻炉起炉（强制校验 12 局内碎片；禁止空炉零投入！）
+ *
+ * @param {object} session - createRuneForgeSession 返回值
+ * @param {object|null} game - 游戏状态（含 runFragments；单测中也可通过 options.fuelPaid 传入）
+ * @param {object} [options] - { fuelPaid?, rng?, consumeCatalysts? }
+ */
+export function igniteRuneForge(session, game = null, options = {}) {
+    if (!session || session.phase !== 'prepare') {
+        return { ok: false, reason: 'invalid_phase', output: null };
+    }
+    const required = session.fuelCost || RUNE_FORGE_FRAGMENT_COST;
+    const available = game != null
+        ? Math.max(0, Math.floor(Number(game.runFragments) || 0))
+        : Math.max(0, Math.floor(Number(options.fuelPaid) || 0));
+
+    // 硬铁律：空炉 / 燃料不足严格拒绝起炉，零产出！
+    if (available < required) {
+        return { ok: false, reason: 'empty_furnace', required, available, output: null };
+    }
+
+    // 扣除局内碎片（若传入 game）
+    if (game != null) {
+        game.runFragments = available - required;
+        if (typeof game._displayedRunFragments === 'number') {
+            game._displayedRunFragments = Math.min(game._displayedRunFragments, game.runFragments);
+        }
+    }
+
+    const bias = computeElementBiasWeights(session.catalysts);
+    session.bias = bias;
+    session.fuelPaid = required;
+    session.phase = 'stage1';
+    session.qualityScore = bias.startProgressBonus;
+    session.furnaceHeat = session.maxFurnaceHeat;
+    session.stage1Strikes = 0;
+    session.totalStrikes = 0;
+    session.overforgeTier = 0;
+    session.currentRune = null;
+    session.canClaim = false;
+    session.shatteredLoss = null;
+    session.claimedOutput = null;
+    session.history = [];
+    session.pendulumPhase = 0.08;
+    session.pendulumDir = 1;
+
+    const s1 = STAGE1_STRIKE_CURVE[0];
+    session.sweetSpot = {
+        width: s1.width,
+        coreRatio: s1.coreRatio,
+        speed: s1.speed,
+        center: 0.5,
+    };
+
+    return {
+        ok: true,
+        phase: session.phase,
+        fuelPaid: session.fuelPaid,
+        startQuality: session.qualityScore,
+        sweetSpot: { ...session.sweetSpot },
+    };
+}
+
+/**
+ * 判定指针落点 cursorPos ∈ [0, 1] 是否命中当前精准区 / 极淬核心（含 ±0.008 Coyote 宽容）
+ */
+export function evaluateAnvilHit(cursorPos, sweetSpot) {
+    const pos = clamp(Number(cursorPos), 0, 1);
+    const center = clamp(Number(sweetSpot?.center ?? 0.5), 0, 1);
+    const width = clamp(Number(sweetSpot?.width ?? 0.3), 0.01, 1);
+    const coreRatio = clamp(Number(sweetSpot?.coreRatio ?? 0.25), 0.05, 1);
+    const halfGood = width * 0.5 + RUNE_FORGE_COYOTE_TOLERANCE;
+    const halfCore = (width * coreRatio) * 0.5 + RUNE_FORGE_COYOTE_TOLERANCE * 0.5;
+    const dist = Math.abs(pos - center);
+    if (dist <= halfCore) return { hit: true, isCritical: true, dist };
+    if (dist <= halfGood) return { hit: true, isCritical: false, dist };
+    return { hit: false, isCritical: false, dist };
+}
+
+/**
+ * 执行一次挥锤锻打（纯状态机跃迁）
+ *
+ * @param {object} session
+ * @param {number} cursorPos - 落锤瞬间摆锤归一化位置 ∈ [0, 1]
+ * @param {object} [options] - { rng? }
+ */
+export function strikeRuneAnvil(session, cursorPos, options = {}) {
+    const rand = safeRng(options.rng);
+    if (!session || (session.phase !== 'stage1' && session.phase !== 'stage2')) {
+        return { ok: false, reason: 'not_forging', output: null };
+    }
+    if (session.fuelPaid < (session.fuelCost || RUNE_FORGE_FRAGMENT_COST)) {
+        return { ok: false, reason: 'empty_furnace', output: null };
+    }
+
+    const evalRes = evaluateAnvilHit(cursorPos, session.sweetSpot);
+    session.totalStrikes += 1;
+
+    // 反转摆锤方向防止瞬移
+    session.pendulumDir = -session.pendulumDir;
+
+    if (session.phase === 'stage1') {
+        const sIdx = clamp(session.stage1Strikes, 0, STAGE1_STRIKE_CURVE.length - 1);
+        const cfg = STAGE1_STRIKE_CURVE[sIdx];
+
+        if (!evalRes.hit) {
+            session.furnaceHeat -= 1;
+            const rec = { phase: 'stage1', strike: session.totalStrikes, hit: false, isCritical: false, heatLeft: session.furnaceHeat };
+            session.history.push(rec);
+            if (session.furnaceHeat <= 0) {
+                session.phase = 'shattered';
+                session.currentRune = null;
+                session.canClaim = false;
+                session.shatteredLoss = { fragments: session.fuelPaid, catalysts: session.catalysts.slice() };
+                session.lastOutcome = {
+                    ok: true,
+                    outcome: 'shattered',
+                    reason: 'heat_exhausted',
+                    hit: false,
+                    isCritical: false,
+                    output: null,
+                    loss: session.shatteredLoss,
+                };
+                return session.lastOutcome;
+            }
+            // 阶段一容错：失误 1 次不爆胚、不收窄区间
+            session.lastOutcome = {
+                ok: true,
+                outcome: 'cooled',
+                hit: false,
+                isCritical: false,
+                heatLeft: session.furnaceHeat,
+                qualityScore: session.qualityScore,
+                canClaim: false,
+                output: null,
+            };
+            return session.lastOutcome;
+        }
+
+        const gained = evalRes.isCritical ? cfg.perfectPoints : cfg.goodPoints;
+        session.qualityScore = Math.min(200, session.qualityScore + gained);
+        session.stage1Strikes += 1;
+        session.history.push({ phase: 'stage1', strike: session.totalStrikes, hit: true, isCritical: evalRes.isCritical, gained });
+
+        if (session.qualityScore >= session.qualifyTarget) {
+            // 阶段一达标！成型 T0 Lv.1 有效符文，解锁收锤落袋，平滑切入阶段二超锻博弈
+            const forgedT0 = rollForgedRune('T0', session.bias, null, rand, { isCritical: evalRes.isCritical });
+            session.currentRune = forgedT0;
+            session.canClaim = true;
+            session.overforgeTier = 0;
+            session.phase = 'stage2';
+            const t1 = STAGE2_OVERFORGE_CURVE[0];
+            session.sweetSpot = {
+                width: t1.width,
+                coreRatio: t1.coreRatio,
+                speed: t1.speed,
+                center: pickNextSweetSpotCenter(t1.width, session.sweetSpot.center, rand),
+            };
+            session.lastOutcome = {
+                ok: true,
+                outcome: 'qualified',
+                hit: true,
+                isCritical: evalRes.isCritical,
+                gained,
+                qualityScore: session.qualityScore,
+                tier: 0,
+                rune: { ...forgedT0 },
+                canClaim: true,
+                nextSweetSpot: { ...session.sweetSpot },
+            };
+            return session.lastOutcome;
+        }
+
+        // 继续阶段一下一锤（48% → 38% → 30%）
+        const nextCfg = STAGE1_STRIKE_CURVE[clamp(session.stage1Strikes, 0, STAGE1_STRIKE_CURVE.length - 1)];
+        session.sweetSpot = {
+            width: nextCfg.width,
+            coreRatio: nextCfg.coreRatio,
+            speed: nextCfg.speed,
+            center: pickNextSweetSpotCenter(nextCfg.width, session.sweetSpot.center, rand),
+        };
+        session.lastOutcome = {
+            ok: true,
+            outcome: 'shaping_hit',
+            hit: true,
+            isCritical: evalRes.isCritical,
+            gained,
+            qualityScore: session.qualityScore,
+            canClaim: false,
+            nextSweetSpot: { ...session.sweetSpot },
+        };
+        return session.lastOutcome;
+    }
+
+    // ==================== 阶段二：超锻赌阶跃（零容错，失手全毁归零！） ====================
+    if (!evalRes.hit) {
+        const lostRune = session.currentRune ? { ...session.currentRune } : null;
+        session.phase = 'shattered';
+        session.currentRune = null;
+        session.canClaim = false;
+        session.shatteredLoss = {
+            fragments: session.fuelPaid,
+            catalysts: session.catalysts.slice(),
+            lostRune,
+        };
+        session.history.push({ phase: 'stage2', strike: session.totalStrikes, hit: false, isCritical: false, lostTier: session.overforgeTier });
+        session.lastOutcome = {
+            ok: true,
+            outcome: 'shattered',
+            reason: 'overforge_miss',
+            hit: false,
+            isCritical: false,
+            output: null,
+            loss: session.shatteredLoss,
+        };
+        return session.lastOutcome;
+    }
+
+    // 阶段二命中！符文实时蜕变为更高稀有度/等级双重池新符文
+    const nextTier = clamp(session.overforgeTier + 1, 1, 4);
+    const tierKey = `T${nextTier}`;
+    const prevRune = session.currentRune;
+    const upgradedRune = rollForgedRune(tierKey, session.bias, prevRune, rand, { isCritical: evalRes.isCritical });
+    session.overforgeTier = nextTier;
+    session.currentRune = upgradedRune;
+    session.canClaim = true;
+    session.history.push({
+        phase: 'stage2',
+        strike: session.totalStrikes,
+        hit: true,
+        isCritical: evalRes.isCritical,
+        tier: nextTier,
+        runeId: upgradedRune.id,
+        level: upgradedRune.level,
+    });
+
+    if (nextTier >= 4) {
+        session.phase = 'masterwork';
+        session.lastOutcome = {
+            ok: true,
+            outcome: 'masterwork',
+            hit: true,
+            isCritical: evalRes.isCritical,
+            tier: 4,
+            prevRune: prevRune ? { ...prevRune } : null,
+            rune: { ...upgradedRune },
+            canClaim: true,
+            autoSeal: true,
+        };
+        return session.lastOutcome;
+    }
+
+    const nextCfg = STAGE2_OVERFORGE_CURVE[nextTier]; // nextTier is 1..3 -> index 1..3 (T2..T4)
+    session.sweetSpot = {
+        width: nextCfg.width,
+        coreRatio: nextCfg.coreRatio,
+        speed: nextCfg.speed,
+        center: pickNextSweetSpotCenter(nextCfg.width, session.sweetSpot.center, rand),
+    };
+    session.lastOutcome = {
+        ok: true,
+        outcome: 'overforged',
+        hit: true,
+        isCritical: evalRes.isCritical,
+        tier: nextTier,
+        prevRune: prevRune ? { ...prevRune } : null,
+        rune: { ...upgradedRune },
+        canClaim: true,
+        nextSweetSpot: { ...session.sweetSpot },
+    };
+    return session.lastOutcome;
+}
+
+/**
+ * 收锤落袋（仅在阶段一达标解锁 canClaim 后有效；将当前成型符文装入 game.runeInventory）
+ */
+export function claimForgedRune(session, game = null) {
+    if (!session) return { ok: false, reason: 'no_session', output: null };
+    if (session.fuelPaid < (session.fuelCost || RUNE_FORGE_FRAGMENT_COST)) {
+        return { ok: false, reason: 'empty_furnace', output: null };
+    }
+    if (!session.canClaim || !session.currentRune || (session.phase !== 'stage2' && session.phase !== 'masterwork')) {
+        return { ok: false, reason: 'not_qualified', output: null };
+    }
+
+    const output = { ...session.currentRune };
+    if (game) {
+        if (!Array.isArray(game.runeInventory)) game.runeInventory = [];
+        game.runeInventory.push({ id: output.id, level: output.level });
+    }
+    session.phase = 'claimed';
+    session.canClaim = false;
+    session.claimedOutput = output;
+    session.lastOutcome = { ok: true, outcome: 'claimed', output };
+    return session.lastOutcome;
+}
+
+/**
+ * 中途强行弃炉（阶段一未达标前离炉严格零产出，已扣碎片不退）
+ */
+export function abandonRuneForge(session) {
+    if (!session) return { ok: false, output: null };
+    if (session.phase === 'stage1' || session.phase === 'stage2') {
+        session.phase = 'shattered';
+        session.currentRune = null;
+        session.canClaim = false;
+        session.shatteredLoss = { fragments: session.fuelPaid, catalysts: session.catalysts.slice() };
+    }
+    return { ok: true, outcome: 'abandoned', output: null };
+}
+
+/**
+ * 生成下一阶奖池预览摘要芯片（零废字 UI 展示用）
+ */
+export function getNextTierPreviewChips(session) {
+    if (!session) return [];
+    const nextTierIdx = session.phase === 'stage1' || session.phase === 'prepare'
+        ? 0
+        : Math.min(4, (session.overforgeTier || 0) + 1);
+    const tierKey = `T${nextTierIdx}`;
+    const pool = TIER_POOL_MATRIX[tierKey] || TIER_POOL_MATRIX.T0;
+
+    let filtered = pool;
+    if (session.currentRune && nextTierIdx >= 1) {
+        const curRk = RARITY_RANK[session.currentRune.rarity] ?? 0;
+        const curVal = getRuneCompositeValue(session.currentRune.rarity, session.currentRune.level);
+        const strict = pool.filter((c) => (RARITY_RANK[c.rarity] ?? 0) >= curRk && getRuneCompositeValue(c.rarity, c.level) > curVal);
+        if (strict.length > 0) filtered = strict;
+    }
+
+    const total = filtered.reduce((s, c) => s + c.weight, 0) || 1;
+    const byRarity = { common: 0, rare: 0, epic: 0, legendary: 0 };
+    let maxLvByRarity = { common: 1, rare: 1, epic: 1, legendary: 1 };
+    for (const c of filtered) {
+        byRarity[c.rarity] += c.weight;
+        if (c.level > maxLvByRarity[c.rarity]) maxLvByRarity[c.rarity] = c.level;
+    }
+    const chips = [];
+    for (const rk of ['legendary', 'epic', 'rare', 'common']) {
+        if (byRarity[rk] <= 0) continue;
+        const pct = Math.round((byRarity[rk] / total) * 100);
+        if (pct <= 0) continue;
+        const meta = RARITY_DISPLAY[rk] || { name: rk, color: '#e2e8f0' };
+        chips.push({
+            rarity: rk,
+            name: meta.name,
+            maxLevel: maxLvByRarity[rk],
+            pct,
+            label: `${meta.name}${maxLvByRarity[rk] > 1 ? `·${maxLvByRarity[rk]}阶` : ''} ${pct}%`,
+        });
+    }
+    return chips;
+}
+
+export function getElementDisplayMeta(element) {
+    return STAT_DISPLAY[element] || { name: element, icon: '✦' };
+}

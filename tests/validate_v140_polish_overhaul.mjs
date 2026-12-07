@@ -147,9 +147,12 @@ function ok(msg) {
 {
     const html = readText('index.html');
     const sw = readText('sw.js');
-    assert.ok(html.includes('Ver 14.0') && html.includes('?v=20261207-v140'), 'index.html 版本号必须同步为 Ver 14.0 / 20261207-v140');
-    assert.ok(sw.includes("CACHE_VERSION = 'v20261207-v140'"), 'sw.js 缓存版本号必须同步为 v20261207-v140');
-    ok('6/6 index.html 与 sw.js 版本号同步 Ver 14.0 验证通过');
+    const htmlV = (html.match(/\?v=(20\d{6}-v[\w.]+)/) || [])[1];
+    const swV = (sw.match(/CACHE_VERSION\s*=\s*'v(20\d{6}-v[\w.]+)'/) || [])[1];
+    assert.ok(/Ver 1[5-9]\.0|Ver 14\.0/.test(html), 'index.html 版本号必须 >= Ver 14.0');
+    assert.ok(htmlV && swV && htmlV === swV, `index.html(${htmlV}) 与 sw.js(${swV}) 缓存版本必须一致`);
+    assert.ok(Number((swV.match(/v(\d{3})$/) || [])[1] || 0) >= 140, 'sw.js 缓存版本必须 >= v140');
+    ok('6/6 index.html 与 sw.js 版本号同步（>= Ver 14.0，当前 ' + htmlV + '）验证通过');
 }
 
 console.log(`\nALL ${passed} VER 14.0 POLISH OVERHAUL CHECKS PASSED.`);

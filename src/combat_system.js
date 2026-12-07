@@ -96,6 +96,63 @@ function _pointToSegmentDist(px, py, x1, y1, x2, y2) {
     return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
 }
 
+function _windSegmentsIntersect(a, b, c, d) {
+    if (!a || !b || !c || !d) return false;
+    const cross = (p1, p2, p3) => (p2.x - p1.x) * (p3.y - p1.y) - (p2.y - p1.y) * (p3.x - p1.x);
+    if (Math.max(a.x, b.x) < Math.min(c.x, d.x) || Math.max(c.x, d.x) < Math.min(a.x, b.x) ||
+        Math.max(a.y, b.y) < Math.min(c.y, d.y) || Math.max(c.y, d.y) < Math.min(a.y, b.y)) {
+        return false;
+    }
+    return cross(a, b, c) * cross(a, b, d) < 0 && cross(c, d, a) * cross(c, d, b) < 0;
+}
+
+function _windIsBowtie(anchors) {
+    if (!Array.isArray(anchors) || anchors.length !== 4) return false;
+    const p = anchors;
+    return _windSegmentsIntersect(p[0], p[1], p[2], p[3]) ||
+           _windSegmentsIntersect(p[1], p[2], p[3], p[0]);
+}
+
+function _windLineIntersection(a, b, c, d) {
+    if (!a || !b || !c || !d) return null;
+    const denom = (a.x - b.x) * (c.y - d.y) - (a.y - b.y) * (c.x - d.x);
+    if (Math.abs(denom) < 0.001) return null;
+    const t = ((a.x - c.x) * (c.y - d.y) - (a.y - c.y) * (c.x - d.x)) / denom;
+    return new Vec2(a.x + t * (b.x - a.x), a.y + t * (b.y - a.y));
+}
+
+function _windResolveBowtieCenter(anchors, host = null) {
+    if (!Array.isArray(anchors) || anchors.length < 4) return null;
+    const p = anchors;
+    const checkInt = (a, b, c, d) =>
+        typeof host?.checkLineIntersection === 'function'
+            ? host.checkLineIntersection(a, b, c, d)
+            : _windSegmentsIntersect(a, b, c, d);
+    const getPt = (a, b, c, d) =>
+        typeof host?.getLineIntersectionPoint === 'function'
+            ? host.getLineIntersectionPoint(a, b, c, d)
+            : _windLineIntersection(a, b, c, d);
+
+    let intersection = null;
+    if (checkInt(p[0], p[1], p[2], p[3])) {
+        intersection = getPt(p[0], p[1], p[2], p[3]);
+    } else if (checkInt(p[1], p[2], p[3], p[0])) {
+        intersection = getPt(p[1], p[2], p[3], p[0]);
+    }
+    if (!intersection) {
+        intersection = getPt(p[0], p[2], p[1], p[3])
+            || getPt(p[0], p[1], p[2], p[3])
+            || getPt(p[1], p[2], p[3], p[0]);
+    }
+    if (!intersection) {
+        intersection = new Vec2(
+            (p[0].x + p[1].x + p[2].x + p[3].x) / 4,
+            (p[0].y + p[1].y + p[2].y + p[3].y) / 4
+        );
+    }
+    return intersection;
+}
+
 function _findOrthogonalNeighbors(game, sourceEnemy) {
     if (!game || !sourceEnemy || !sourceEnemy.pos) return [];
     const m = _getCombatGridMetrics(game);
@@ -3051,9 +3108,10 @@ export const combat_system = {
      * @param {any} enemy - TODO: Describe this parameter.
      */
     combat_flyingSword_assignTarget(enemy) {
+        if (!enemy || !Array.isArray(this.sonSwords)) return;
         // 遍历所有存活的子剑 (不包括充当标记的母剑)
         this.sonSwords.forEach(sword => {
-            if (sword.active && !sword.isMotherBlade) {
+            if (sword && sword.active && !sword.isMotherBlade && typeof sword.addTarget === 'function') {
                 sword.addTarget(enemy);
             }
         });
@@ -3070,8 +3128,9 @@ export const combat_system = {
      * @param {any} delay - TODO: Describe this parameter.
      */
     combat_flyingSword_addSon(x, y, mother, level, config, delay = 0) {
-        if (this.sonSwords.length >= 80) return;
-        if (isNaN(x) || isNaN(y)) return;
+        if (!Array.isArray(this.sonSwords)) this.sonSwords = [];
+        if (this.sonSwords.length >= 80) return null;
+        if (isNaN(x) || isNaN(y)) return null;
         const combatHost = this.suppressCombatEffects ? this : null;
         const random = this.combatRandom || Math.random;
         const sword = new SonSword(x, y, mother, level, config, delay, combatHost);
@@ -3092,6 +3151,7 @@ export const combat_system = {
         }
 
         this.sonSwords.push(sword);
+        return sword;
     },
 
 /**
@@ -3135,8 +3195,8 @@ export const combat_system = {
         });
         this.spawn_createParticle?.(x, y, '#34d399', 'spark');
 
-        // [Ver 13.1] 疾风 Ⅰ 阶（落地即爆）：锚点落地立即触发小旋风爆发（1.0 × min(bulletDamage, 12)）
-        if (options.instantPop || refineRank === 1) {
+        // [Ver 13.1 + Ver 14.1] 仅当显式传入 instantPop 时立即爆小旋风（常规落锚保留风锚稳定凑满 4/6 锚织法阵）
+        if (options.instantPop) {
             this.spawn_smallWhirlwind?.(x, y);
             this.combat_wind_triggerSmallWhirlwindDamage(x, y, bulletDamage, bulletConfig, {
                 refineRank: Math.max(1, refineRank),
@@ -3220,14 +3280,14 @@ export const combat_system = {
         // [Ver 13.1] 优先整合精炼阶位与原有等级
         const windLevel = Math.max(refineRank, currentRecipe.level || currentRecipe.wind || 1);
 
-        // 2. [重构] 几何拓扑检查：4 锚蝴蝶形/交叉形触发独立蝴蝶法阵；6 锚 Ⅲ 阶直入六芒飓风大阵
-        // [等级限制] Lv2 解锁蝴蝶法阵
-        if (this.windAnchors.length === 4 && typeof this.isBowtieShape === 'function' && this.isBowtieShape(this.windAnchors)) {
-            if (windLevel >= 2) {
-                this.combat_wind_triggerButterflyCircle({ refineRank, shotId: options.shotId ?? lastAnchor.shotId });
-                return;
-            }
-            // 等级不足，继续向下判定，通常会进入暴风绞杀
+        // 2. [Ver 14.1] 几何拓扑检查：4 锚蝴蝶双三角构型自 1 阶起即可触发独立蝴蝶法阵；6 锚 Ⅲ 阶直入六芒飓风终阵
+        const isBowtie = this.windAnchors.length === 4 && (
+            (typeof this.isBowtieShape === 'function' && this.isBowtieShape(this.windAnchors))
+            || _windIsBowtie(this.windAnchors)
+        );
+        if (isBowtie) {
+            this.combat_wind_triggerButterflyCircle({ refineRank, shotId: options.shotId ?? lastAnchor.shotId });
+            return;
         }
         // --- 判定通过，开始锁定流程 ---
         // 3. 计算形状属性
@@ -3245,13 +3305,15 @@ export const combat_system = {
         // [优化]：计算平均子弹伤害作为法阵基础伤害
         const rawAvgDamage = anchors.reduce((sum, a) => sum + (a.bulletDamage || 2), 0) / anchors.length;
         const avgBulletDamage = refineRank > 0 ? Math.min(rawAvgDamage, 12) : rawAvgDamage;
-        let type = 'burst';
-        // [重构] 优先级：风道 > 风暴核心 > 爆破
-        // [等级限制] Lv3 解锁风道
-        if (ratio >= 3.0 && windLevel >= 3) {
+        const windMechCfg = CONFIG.mechanics.wind || {};
+        const tunnelAspectRatio = Number(windMechCfg.tunnelAspectRatio) || 2.5;
+        const stormCoreAreaThreshold = Number(windMechCfg.stormCoreAreaThreshold) || 6500;
+        let type = 'cyclone'; // 宽幅四边形 / 六锚大飓风法阵（同步点亮旋风切割法阵视觉）
+        // [Ver 14.1] 全阶解锁四大风法阵：蝴蝶双三角(上方已判) > 狭长定向风道 > 紧凑坍缩风暴核 > 宽幅大飓风
+        if (ratio >= tunnelAspectRatio && (refineRank < 3 || anchors.length <= 4)) {
             type = 'tunnel';
-        } else if (area < 6000 && refineRank < 3) {
-            // 面积较小触发风暴核心 (Ⅲ 阶六锚保持完整大阵聚怪与收口)
+        } else if (area < stormCoreAreaThreshold && refineRank < 3) {
+            // 紧凑团簇触发坍缩风暴核 (Ⅲ 阶六锚保持完整大阵聚怪与收口)
             type = 'storm_core';
         }
 
@@ -3443,44 +3505,63 @@ export const combat_system = {
         // 1. 强烈的屏幕震动
         this.triggerScreenShake?.(size === 'large' ? 15 : 8);
 
-        // [优化]：旋风范围比法阵稍大 (1.2倍)
-        const expandedW = w * 1.2;
-        const expandedH = h * 1.2;
+        // [优化]：旋风范围比法阵稍大 (1.2倍，保底 120px 避免中幅四边形漏怪)
+        const expandedW = Math.max(120, w * 1.2);
+        const expandedH = Math.max(120, h * 1.2);
         const expandedX = centerX - expandedW / 2;
         const expandedY = centerY - expandedH / 2;
 
-        if (size === 'small') {
-            // [重构] 如果是极小面积法阵触发的'storm_core'类型，则生成风暴核心
-            if (type === 'storm_core') {
-                this.spawn_stormCore?.(centerX, centerY, Math.max(w, h) * 1.5, safeBulletDamage, bulletConfig);
-                return; // 结束执行，不走原本的爆炸逻辑
+        // [Ver 14.1] 优先按四大几何构型 type 分发：风暴核 / 高速定向风道 / 黑洞 / 大飓风（不再因面积 < 15000 吞掉风道与大飓风）
+        if (type === 'storm_core') {
+            const coreRadius = Math.max(36, Math.max(w, h) * 1.5);
+            if (typeof this.spawn_stormCore === 'function') {
+                this.spawn_stormCore(centerX, centerY, coreRadius, safeBulletDamage, bulletConfig);
+            } else {
+                const scCfg = CONFIG.wind_system.storm_core || {};
+                if (!Array.isArray(this.stormCores)) this.stormCores = [];
+                this.stormCores.push({
+                    pos: new Vec2(centerX, centerY),
+                    radius: Math.min(scCfg.radiusMax || 80, coreRadius),
+                    bulletDamage: safeBulletDamage,
+                    bulletConfig,
+                    energy: 0,
+                    energyRequired: Math.max(1, Math.floor(coreRadius / 10)),
+                    chargeTimer: 0,
+                    active: true,
+                    alpha: 0.8,
+                    pulsePhase: 0,
+                });
+                this.spawn_createFloatingText?.(centerX, centerY, '🌀风暴核心', '#34d399');
+                this.spawn_createShockwave?.(centerX, centerY, '#34d399');
             }
+            // 紧凑坍缩瞬发脉冲，保证 1 阶紧凑落锚即刻有聚爆伤害反馈
+            const collapseDmg = Math.max(1, Math.round(safeBulletDamage * 1.2));
+            const collapseRadius = Math.max(85, Math.hypot(w, h) * 0.85);
+            (this.enemies || []).forEach(e => {
+                if (e && e.active && e.pos && Math.hypot(e.pos.x - centerX, e.pos.y - centerY) <= collapseRadius + (e.width || 40) * 0.5) {
+                    this.combat_damageEnemy(e, { config: windDamageCfg(collapseDmg), pos: e.pos, isCopy: false, shotId }, collapseDmg);
+                }
+            });
+            return;
+        }
 
-            if (element === 'wind') {
-                if (refineRank > 0) {
-                    const dmg = Math.max(1, Math.round(safeBulletDamage * 1.4));
-                    const burstRadius = Math.max(90, Math.hypot(w, h) * 0.75);
-                    (this.enemies || []).forEach(e => {
-                        if (e && e.active && e.pos && Math.hypot(e.pos.x - centerX, e.pos.y - centerY) <= burstRadius + (e.width || 40) * 0.5) {
-                            this.combat_damageEnemy(e, { config: windDamageCfg(dmg), pos: e.pos, isCopy: false, shotId }, dmg);
-                        }
+        if (size === 'small' && element === 'wind_light' && type !== 'tunnel') {
+            this.spawn_createFloatingText?.(centerX, centerY, "🕳️黑洞", "#0ea5e9");
+            (this.enemies || []).forEach(e => {
+                if (e.active && e.pos.x > expandedX && e.pos.x < expandedX + expandedW && e.pos.y > expandedY && e.pos.y < expandedY + expandedH) {
+                    const dmg = 9999;
+                    this.combat_damageEnemy(e, {
+                        config: windDamageCfg(dmg),
+                        pos: e.pos,
+                        isCopy: false,
+                        shotId,
                     });
                 }
-            } else if (element === 'wind_light') {
-                this.spawn_createFloatingText?.(centerX, centerY, "🕳️黑洞", "#0ea5e9");
-                (this.enemies || []).forEach(e => {
-                    if (e.active && e.pos.x > expandedX && e.pos.x < expandedX + expandedW && e.pos.y > expandedY && e.pos.y < expandedY + expandedH) {
-                        const dmg = 9999;
-                        this.combat_damageEnemy(e, {
-                            config: windDamageCfg(dmg),
-                            pos: e.pos,
-                            isCopy: false,
-                            shotId,
-                        });
-                    }
-                })
-             }
-        } else if (shape === 'square') {
+            });
+            return;
+        }
+
+        if (type !== 'tunnel' && (shape === 'square' || type === 'cyclone' || type === 'storm' || type === 'burst')) {
             if (element === 'wind') {
                 this.spawn_createFloatingText?.(centerX, centerY, "🌪️暴风绞杀", "#34d399");
 
@@ -3713,9 +3794,9 @@ export const combat_system = {
         if (anchors.length < 4) return;
         const options = opts && typeof opts === 'object' ? opts : {};
 
-        // 2. 计算交叉线的交点（沙漏中心）
+        // 2. 计算交叉线的真实交点（修复旧版对对称蝴蝶结取平行外边返回 null 吞阵的缺陷）
         const p = anchors;
-        const intersection = this.getLineIntersectionPoint(p[0], p[2], p[1], p[3]);
+        const intersection = _windResolveBowtieCenter(p, this);
         if (!intersection) return;
 
         // 3. 获取子弹配置（优先读取锚点自带配置，兼容 _refine.forms.wind）
@@ -3767,8 +3848,8 @@ export const combat_system = {
         const cfg = CONFIG.wind_system.butterfly;
         const cooldown = Math.max(cfg.minCooldown, Math.floor(cfg.baseCooldown - (bulletConfig.scatter || 0)));
 
-        // 6. 计算风刃数量（1 + multicast）
-        const bladeCount = 1 + multicast;
+        // 6. 计算风刃轮次（至少 2 轮横扫风刃，连射继续叠加）
+        const bladeCount = Math.max(2, 1 + multicast);
 
         const butterflyCircle = {
             center: intersection,
@@ -5931,7 +6012,7 @@ export const combat_system = {
                     p.size *= 0.45 + pierceDamageScale * 0.25;
                 }
             }
-        } else if (config.wind > 0) {
+        } else if ((config.wind || 0) > 0 || _getRefineFormRank(config, 'wind') > 0) {
             // 风：生成青绿色气流粒子
             for(let i=0; i<6; i++) {
                 const p = this.spawn_createParticle(hitX, hitY, '#34d399', 'spark');
@@ -5949,7 +6030,7 @@ export const combat_system = {
         else if (config.pyro > 0) hitType = 'pyro';
         else if (config.lightning > 0) hitType = 'lightning';
         else if (config.pierce > 0) hitType = 'pierce';
-        else if (config.wind > 0) hitType = 'wind';
+        else if ((config.wind || 0) > 0 || _getRefineFormRank(config, 'wind') > 0) hitType = 'wind';
         // --- 2. 伤害与状态逻辑 (保持原有逻辑) ---
         // --- [属性共鸣] 冰霜共鸣：读取共鸣参数，增强降温效果、基础属性加成和伤害倍率 ---
         const cryoResonance = this.activeElementResonances && this.activeElementResonances['cryo'];
@@ -6100,9 +6181,10 @@ export const combat_system = {
                 }
             }
         }
-        // --- [元素视觉特效] 风元素命中 → WindMarkEffect ---
-        if (showEffects && (config.wind || 0) > 0) {
-            const windLevel = config.wind;
+        // --- [元素视觉特效] 风元素命中 → WindMarkEffect（兼容原生 wind 与精炼疾风） ---
+        const effectiveWindLevel = Math.max(Number(config.wind) || 0, _getRefineFormRank(config, 'wind'));
+        if (showEffects && effectiveWindLevel > 0) {
+            const windLevel = effectiveWindLevel;
             if (enemy._windMarkEffect) {
                 enemy._windMarkEffect.refresh(windLevel);
             } else {

@@ -885,6 +885,80 @@ function check(gate, name, condition, detail = '') {
             && rlJsV13.includes('data-codex-matrix="3x3"'),
         '技能渐进解锁、常驻炼金、伤害统计汉化或 3×3 符文图鉴未完整接入'
     );
+    // ── Ver 15.0 新增对抗门禁（统一组件库 / 零遮挡安全区 / 5档金属弹珠 / 动态N槽接球 / 锻铁符文 / 风剑回归） ──
+    const tokensCssV15 = readText('src/ui/kit/tokens.css');
+    const tokensJsV15 = readText('src/ui/kit/tokens.js');
+    const iconRegV15 = readText('src/ui/kit/icon_registry.js');
+    const primitivesV15 = readText('src/ui/kit/primitives.js');
+    const marbleRendV15 = readText('src/render/marble_craft_renderer.js');
+    const runeForgeV15 = readText('src/combat/rune_forging.js');
+    const runeAnvilUiV15 = readText('src/ui/rune_anvil_ui.js');
+    const emitterGeoV15 = readText('src/utils/emitter_geometry.js');
+    const projectileV15 = readText('src/entities/projectile.js');
+    const audioJsV15 = readText('src/audio.js');
+
+    check(
+        'G9',
+        'Ver 15.0 统一前端组件库四层落地（tokens.css/tokens.js/icon_registry.js/primitives.js）',
+        tokensCssV15.includes('--alch-') && tokensJsV15.includes('export const Z_INDEX')
+            && iconRegV15.includes('export function renderGameIcon')
+            && primitivesV15.includes('export function renderAlchSkillCard')
+            && indexHtmlV137.includes('src/ui/kit/tokens.css')
+    );
+    check(
+        'G9',
+        'Ver 15.0 战斗炮台零遮挡安全区（getCombatPlayfieldMetrics 派生炮台 Y，恒 ≥8px 净空于底栏）',
+        emitterGeoV15.includes('getCombatPlayfieldMetrics')
+            && hudJsV13.includes('getCombatPlayfieldMetrics')
+            && hudJsV13.includes('this.cannonY = metrics.cannonY')
+            && !/const cannonY = H - 80/.test(hudJsV13)
+    );
+    check(
+        'G9',
+        'Ver 15.0 唯一 5 档金属立体弹珠渲染器（世界坐标锁定光影 + 普通/稀有/史诗/传说/超凡）',
+        marbleRendV15.includes('export function drawMetallicMarble')
+            && marbleRendV15.includes('transcendent')
+            && marbleRendV15.includes('export function resolveMarbleInnateStacks')
+            && gachaJsV132.includes('marble_craft_renderer')
+            && plinkoUi.includes('marble_craft_renderer')
+            && hudJsV13.includes('marble_craft_renderer')
+    );
+    check(
+        'G9',
+        'Ver 15.0 动态 N 槽接球装置（3–8 槽弹性 + 100% 强制物理滚槽，严禁直掉消失）',
+        renderSysV131.includes('render_getGatheringCatcherLayout')
+            && renderSysV131.includes('isDualRow')
+            && gamePhaseJs.includes('_beginBallCatchRoll')
+            && /_beginBallCatchRoll[\s\S]{0,900}catchTriggerY/.test(gamePhaseJs)
+    );
+    check(
+        'G9',
+        'Ver 15.0 精准锻铁符文台（碎片燃料 + 0..3 元素定向 + 收缩甜区 + 超锻双池跃迁/失手全毁）',
+        runeForgeV15.includes('RUNE_FORGE_FRAGMENT_COST')
+            && runeForgeV15.includes('STAGE1_STRIKE_CURVE')
+            && runeForgeV15.includes('STAGE2_OVERFORGE_CURVE')
+            && runeForgeV15.includes('TIER_POOL_MATRIX')
+            && runeAnvilUiV15.includes('openRuneAnvilForge')
+            && rlJsV13.includes('rune-anvil-entry-btn')
+            && uiSystem.includes('data-nwd-anvil')
+    );
+    check(
+        'G9',
+        'Ver 15.0 风/飞剑经典机制回归（4 锚点风阵 + 母→子剑群 + 万剑归宗锁敌俯冲/斩击）',
+        projectileV15.includes('_windAnchorsDropped')
+            && projectileV15.includes('performSlashAttack')
+            && projectileV15.includes('_spawnMotherLinkedSonSword')
+            && projectileV15.includes('performSlashAttack'),
+    );
+    check(
+        'G9',
+        'Ver 15.0 暗黑炼金全链音效（抽弹/直通/接球/碎晶/锻铁）与 AudioContext 自动恢复',
+        audioJsV15.includes('playGachaShakerClink')
+            && audioJsV15.includes('playGachaExpressRail')
+            && audioJsV15.includes('playCatchSlotLatch')
+            && audioJsV15.includes('playRuneShardPickup')
+            && audioJsV15.includes('playAnvilStrike')
+    );
 }
 
 // ── G8: index.html 与 sw.js 缓存版本号同步 ──

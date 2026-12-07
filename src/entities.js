@@ -61,6 +61,16 @@ import { isPixelArtMode } from './render/art_mode.js';
 import { drawFortuneDial, drawGhostPeg } from './pixel/fortune_wheel.js';
 import { drawSonSword, drawSwordQi, drawSwordCut, drawCloneSpore } from './pixel/spell_entities.js';
 import { pxDrawPeg, pxDrawBall, drawBallChargeAura } from './pixel/board_render.js';
+import { runeArtById } from './pixel/art_registry.js';
+import { ATTRIBUTE_STYLE } from './pixel/icons.js';
+import { RAMPS } from './pixel/palette.js';
+import {
+    drawMetallicMarble,
+    resolveMarbleTier,
+    resolveMarbleInnateStacks,
+    getMarbleInnateCollected,
+    normalizeMarbleTier,
+} from './render/marble_craft_renderer.js';
 
 // ==================== 音频依赖注入 (重构 v2) ====================
 // 移除 Proxy 方案和 window.audio 依赖
@@ -100,19 +110,49 @@ const audio = new Proxy({}, {
 
 // --- 游戏实体 ---
 class MarbleDefinition {
-    constructor(type) {
-        this.type = type;
+    constructor(type, options = {}) {
+        this.type = type || 'white';
+        this.miracle = !!(options && typeof options === 'object' && options.miracle);
+        const explicitRarity = typeof options === 'string'
+            ? normalizeMarbleTier(options)
+            : normalizeMarbleTier(options?.rarity || options?.tier);
+        this.rarity = this.miracle
+            ? 'transcendent'
+            : (explicitRarity || resolveMarbleTier({ type: this.type, innateStacks: options?.innateStacks }));
+        this.innateStacks = resolveMarbleInnateStacks(
+            { type: this.type, rarity: this.rarity, miracle: this.miracle },
+            options && typeof options === 'object' ? options.innateStacks : undefined
+        );
         this.collected = []; 
         this.runeSlots = [];
         this.maxRuneSlots = 3;
         this.compiled = false; 
         this.recipe = null; 
         this.session = null; 
+        this.innateApplied = false;
 
-        // [新增] 火焰和冰霜弹珠生成时自带一层属性
-        if (type === 'pyro' || type === 'cryo') {
-            this.collected.push(type);
-        }
+        // [Ver 14.1 Item 2] 全弹珠（含传奇/超凡弹珠）依品阶默认赋予 1–5 层对应属性（纯净白胚 white 保持基础 damage 不乱加元素）
+        this._seedInnateCollected();
+    }
+
+    _seedInnateCollected() {
+        this.collected = getMarbleInnateCollected(this.type, this.innateStacks);
+        this.innateApplied = true;
+        return this.collected;
+    }
+
+    applyRarityTier(rarity, innateStacks = null, extra = {}) {
+        if (extra && extra.miracle !== undefined) this.miracle = !!extra.miracle;
+        const nextRarity = this.miracle
+            ? 'transcendent'
+            : (normalizeMarbleTier(rarity) || this.rarity || resolveMarbleTier(this.type));
+        this.rarity = nextRarity;
+        this.innateStacks = resolveMarbleInnateStacks(
+            { type: this.type, rarity: this.rarity, miracle: this.miracle },
+            innateStacks
+        );
+        this._seedInnateCollected();
+        return this;
     }
 
     normalizeRuneSlots() {
@@ -2380,40 +2420,40 @@ class DropBall {
          */
         getBuffState() {
             const stats = {
+                damage: 0,
+                bounce: 0,
+                pierce: 0,
+                scatter: 0,
                 cryo: 0,
                 pyro: 0,
                 lightning: 0,
-                laser: 0,
+                venom: 0,
+                echo: 0,
+                overcharge: 0,
+                wind: 0,
+                laser: this.def?.type === 'laser' ? 1 : 0,
+                explosive: this.def?.type === 'explosive' ? 1 : 0,
                 intensity: 0
             };
 
-            // 1. 统计收集到的属性
-            if (this.session && this.session.collected) {
-                this.session.collected.forEach(item => {
-                    // [修复]：同时支持字符串 'cryo' 和 对象 {type:'cryo', level:1}
-                    const type = (typeof item === 'string') ? item : item.type;
-                    
-                    if (stats.hasOwnProperty(type)) {
-                        stats[type]++;
-                    }
-                });
-            }
-            
-            // 2. 统计弹珠自带属性 (如果 def.collected 也有数据)
-            if (this.def && this.def.collected) {
-                 this.def.collected.forEach(item => {
-                    const type = (typeof item === 'string') ? item : item.type;
-                    if (stats.hasOwnProperty(type)) stats[type]++;
-                 });
-            }
+            const sourceList = (this.session && Array.isArray(this.session.collected))
+                ? this.session.collected
+                : (this.def && Array.isArray(this.def.collected) ? this.def.collected : []);
 
-            // 限制最大层数
+            sourceList.forEach(item => {
+                const type = (typeof item === 'string') ? item : item?.type;
+                const lv = (typeof item === 'string') ? 1 : Math.max(1, Number(item?.level) || 1);
+                if (type && Object.prototype.hasOwnProperty.call(stats, type)) {
+                    stats[type] += (type === 'bounce' || type === 'pierce' || type === 'scatter') ? 1 : lv;
+                }
+            });
+
             stats.cryo = Math.min(12, stats.cryo);
             stats.pyro = Math.min(12, stats.pyro);
             stats.lightning = Math.min(12, stats.lightning);
             stats.laser = Math.min(12, stats.laser);
-            
-            stats.intensity = stats.cryo + stats.pyro + stats.lightning + stats.laser;
+
+            stats.intensity = stats.cryo + stats.pyro + stats.lightning + stats.laser + stats.venom;
 
             return stats;
         }
@@ -3796,237 +3836,64 @@ class DropBall {
                 ctx.restore();
             }
 
-            // @section:laser_back_aura - LAYER 1：激光背光特效
             // ==========================================
-            //  LAYER 2: Base Ball (球体本体)
+            //  LAYER 2: Base Ball — [Ver 14.1] 统一接入 5 档金属立体弹珠渲染器（世界固定左上高光+右下暗影，仅内部滚转）
             // ==========================================
-            
-            // @section:base_ball_body - LAYER 2：球体本体绘制（爆破/普通分支）
-            // [新增/修改]：爆破弹珠专属绘制逻辑 (RedStripe)
-            // 它不再和 Pyro 共用逻辑，而是拥有独立的"不稳定核心"外观
-            if (this.def.type === 'explosive') {
-                // 1. 物理抖动 (Visual Jitter)
-                const shake = 1.2;
-                ctx.save();
-                ctx.translate((Math.random()-0.5)*shake, (Math.random()-0.5)*shake);
-
-                // 2. 警报脉冲 (Strobe)
-                const time = Date.now();
-                const pulse = (Math.sin(time / 60) + 1) / 2; // 极快
-                
-                // 颜色循环：暗红 -> 鲜红 -> 纯白 (临界状态)
-                let coreColor = '#b91c1c'; // base red
-                let shellColor = '#7f1d1d'; // dark shell
-                let glowIntensity = 10;
-                
-                if (pulse > 0.8) {
-                    coreColor = '#ffffff'; // Flash White
-                    shellColor = '#ef4444'; // Bright Red Shell
-                    glowIntensity = 30;
-                } else {
-                    coreColor = '#ef4444';
-                    glowIntensity = 15;
-                }
-
-                // 3. 绘制外壳 (Dark Containment)
-                const shellGrad = ctx.createRadialGradient(-r*0.4, -r*0.4, 0, 0, 0, r);
-                shellGrad.addColorStop(0, shellColor);
-                shellGrad.addColorStop(1, '#450a0a'); // Almost black red
-                ctx.fillStyle = shellGrad;
-                ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI*2); ctx.fill();
-
-                // 4. 绘制不稳定核心 (Unstable Core)
-                ctx.shadowBlur = _sb(glowIntensity);
-                ctx.shadowColor = '#ef4444';
-                ctx.fillStyle = coreColor;
-                
-                // 核心是一个在呼吸的小圆
-                const coreSize = r * (0.4 + pulse * 0.2);
-                ctx.beginPath(); ctx.arc(0, 0, coreSize, 0, Math.PI*2); ctx.fill();
-
-                // 5. 绘制表面的能量裂纹 (Cracks)
-                ctx.strokeStyle = `rgba(255, 255, 255, ${0.4 + pulse * 0.6})`;
-                ctx.lineWidth = 1.5;
-                ctx.beginPath();
-                // 画一个简单的十字裂纹或者 X 形
-                ctx.moveTo(-r*0.6, 0); ctx.lineTo(r*0.6, 0);
-                ctx.moveTo(0, -r*0.6); ctx.lineTo(0, r*0.6);
-                ctx.stroke();
-
-                ctx.restore(); // 结束抖动
-
-            } 
-            // @section:attribute_overlay - LAYER 3-4：属性叠加特效（火/冰/雷）
-            // [原有逻辑]：Pyro 火焰属性 (保持流体感)
-            else if (buffs.pyro > 0) {
-                 const bodyGrad = ctx.createRadialGradient(-r*0.3, -r*0.3, 0, 0, 0, r);
-                 bodyGrad.addColorStop(0, '#f97316'); 
-                 bodyGrad.addColorStop(1, '#9a3412'); 
-                 ctx.fillStyle = bodyGrad;
-                 ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI*2); ctx.fill();
-
-                 // 内部流动的能量 (Internal Plasma)
-                 ctx.save();
-                 ctx.globalCompositeOperation = 'lighter'; 
-                 ctx.beginPath(); ctx.arc(0,0,r,0,Math.PI*2); ctx.clip();
-                 const time = this.lifeTime;
-                 for(let i=0; i<2; i++) {
-                    ctx.save();
-                    const dir = i===0 ? 1 : -1;
-                    const speed = i===0 ? 1.0 : 0.6;
-                    ctx.rotate(time * speed * dir);
-                    const plasmaGrad = ctx.createRadialGradient(r*0.4, 0, 0, r*0.4, 0, r*0.8);
-                    if (i===0) {
-                        plasmaGrad.addColorStop(0, 'rgba(253, 224, 71, 0.5)'); 
-                        plasmaGrad.addColorStop(1, 'rgba(253, 224, 71, 0)');
-                    } else {
-                        plasmaGrad.addColorStop(0, 'rgba(251, 146, 60, 0.4)'); 
-                        plasmaGrad.addColorStop(1, 'rgba(251, 146, 60, 0)');
-                    }
-                    ctx.fillStyle = plasmaGrad;
-                    ctx.beginPath();
-                    ctx.ellipse(r*0.2, 0, r*0.9, r*0.6, 0, 0, Math.PI*2);
-                    ctx.fill();
-                    ctx.restore();
-                 }
-                 ctx.restore();
-                 
-                 // 热浪边缘
-                 const pulse = (Math.sin(this.lifeTime * 3) + 1) / 2;
-                 const heatSize = 1.05 + (buffs.pyro * 0.05) + (pulse * 0.05);
-                 const heatGrad = ctx.createRadialGradient(0, 0, r, 0, 0, r * heatSize);
-                 heatGrad.addColorStop(0, 'rgba(249, 115, 22, 0.5)');
-                 heatGrad.addColorStop(1, 'rgba(249, 115, 22, 0)');
-                 ctx.fillStyle = heatGrad;
-                 ctx.beginPath(); ctx.arc(0, 0, r * heatSize, 0, Math.PI*2); ctx.fill();
-
-            }else if (this.def.type === 'resonance') {
-                const pulse = (Math.sin(this.lifeTime * 0.2) + 1) / 2; // 呼吸节奏
-                
-                // 1. 绘制外部波纹 (Ripple)
-                ctx.strokeStyle = CONFIG.colors.resonanceRipple;
-                ctx.lineWidth = 1.5;
-                ctx.globalAlpha = 0.6 - pulse * 0.3;
-                ctx.beginPath();
-                // 波纹从小变大
-                ctx.arc(0, 0, r * (1.0 + pulse * 0.4), 0, Math.PI * 2);
-                ctx.stroke();
-                
-                // 2. 绘制核心 (Core)
-                const grad = ctx.createRadialGradient(-r*0.3, -r*0.3, 0, 0, 0, r);
-                grad.addColorStop(0, '#fcd34d'); // 亮黄
-                grad.addColorStop(1, '#b45309'); // 深琥珀
-                ctx.fillStyle = grad;
-                ctx.globalAlpha = 1.0;
-                ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
-
-                // 3. 内部符号 (类似 wifi 信号或音叉)
-                ctx.strokeStyle = '#fff';
-                ctx.lineWidth = 2;
-                ctx.beginPath();
-                ctx.arc(0, 0, r*0.5, -Math.PI/4, Math.PI/4); // 右括号
-                ctx.stroke();
-                ctx.beginPath();
-                ctx.arc(0, 0, r*0.5, Math.PI*0.75, Math.PI*1.25); // 左括号
-                ctx.stroke();
-            } else {
-                 // ... (其他普通/彩虹/套娃弹珠逻辑保持不变) ...
-                 let baseLight = '#f8fafc';
-                 // @section:wind_blades - LAYER 5：风刃环绕特效
-                 let baseDark = '#334155';
-                 
-                 if (this.def.type === 'rainbow') {
-                     const grad = ctx.createLinearGradient(-r, -r, r, r);
-                     grad.addColorStop(0, '#fca5a5'); grad.addColorStop(0.5, '#facc15'); grad.addColorStop(1, '#60a5fa');
-                     ctx.fillStyle = grad; 
-                     ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
-                 } 
-                 else if (this.def.type === 'matryoshka') {
-                     baseLight = '#f5d0fe'; baseDark = '#86198f';
-                     this._drawBaseBall(ctx, r, baseLight, baseDark);
-                     ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 1;
-                     ctx.beginPath(); ctx.arc(0, 0, r-2, 0, Math.PI*2); ctx.stroke();
-                 } 
-                 else {
-                    const map = {
-                        'bounce': ['#fbcfe8', '#db2777'],
-                        'pierce': ['#f3e8ff', '#7e22ce'],
-                        'scatter': ['#fef3c7', '#d97706'],
-                        'damage': ['#fee2e2', '#b91c1c'],
-                        'laser':  ['#e0f2fe', '#0284c7'],
-                        'wind':   ['#ccfbf1', '#0f766e'],
-                        'lightning': ['#fef9c3', '#ca8a04'],
-                        'cryo': ['#cffafe', '#0891b2'],
-                        'pyro': ['#ffedd5', '#ea580c'],
-                        'resonance': ['#fef3c7', '#d97706'],
-                        'echo': ['#f1f5f9', '#475569'],
-                        'venom': ['#dcfce7', '#16a34a'],
-                    };
-                     if (this.def.type && map[this.def.type]) {
-                         baseLight = map[this.def.type][0];
-                         baseDark = map[this.def.type][1];
-                     }
-                     this._drawBaseBall(ctx, r, baseLight, baseDark);
-                 }
+            const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+            const isExplosive = this.def?.type === 'explosive';
+            ctx.save();
+            if (isExplosive) {
+                const shake = 0.85;
+                ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
             }
-
-            // 仅内部核心/纹样随物理滚动旋转（外部左上高光与底部阴影固定世界坐标系）
-            if (this.def.type !== 'explosive') {
-                ctx.save();
+            drawMetallicMarble(ctx, {
+                x: 0,
+                y: 0,
+                radius: r,
+                marble: this,
+                type: this.def?.type || 'white',
+                tier: resolveMarbleTier(this),
+                miracle: !!this.def?.miracle,
+                rot: this.rollAngle || 0,
+                ts: nowMs,
+                buffs,
+                shadow: false, // 外部已绘制接触底影
+                showRarityRing: true,
+            });
+            if (isExplosive) {
+                const strobe = (Math.sin(nowMs / 60) + 1) / 2;
+                ctx.strokeStyle = `rgba(254, 240, 138, ${(0.35 + strobe * 0.55).toFixed(2)})`;
+                ctx.lineWidth = 1.4;
                 ctx.beginPath();
-                ctx.arc(0, 0, Math.max(2, r - 0.8), 0, Math.PI * 2);
-                ctx.clip();
-                ctx.rotate(this.rollAngle || 0);
-                ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
-                ctx.lineWidth = Math.max(1.1, r * 0.14);
-                ctx.beginPath();
-                ctx.ellipse(0, 0, r * 0.68, r * 0.28, 0.35, 0, Math.PI * 1.4);
+                ctx.arc(0, 0, r + 1.5, 0, Math.PI * 2);
                 ctx.stroke();
-                ctx.fillStyle = 'rgba(255, 255, 255, 0.34)';
-                ctx.beginPath();
-                ctx.arc(r * 0.34, 0, Math.max(1, r * 0.15), 0, Math.PI * 2);
-                ctx.fill();
-                ctx.restore();
             }
-            
-            // 绘制固定世界坐标系左上角高光 (除了爆破弹，因为爆破弹已经有核心高光了)
-            if (this.def.type !== 'explosive') {
-                this._drawHighlight(ctx, r);
-            }
+            ctx.restore();
 
             // ==========================================
             //  LAYER 3: ❄️ Cryo (Overlay)
             // ==========================================
             if (buffs.cryo > 0) {
-                // ... (保持原有的冰霜绘制逻辑) ...
-                const alpha = 0.2 + (buffs.cryo * 0.12);
-                const iceGrad = ctx.createRadialGradient(-r*0.4, -r*0.4, r*0.1, 0, 0, r);
-                iceGrad.addColorStop(0, `rgba(255, 255, 255, ${alpha})`);
-                iceGrad.addColorStop(1, `rgba(165, 243, 252, ${alpha * 1.2})`);
-                ctx.fillStyle = iceGrad;
-                ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
-                ctx.globalCompositeOperation = 'overlay';
-                ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(0.6, alpha)})`;
-                for(let i=0; i<3; i++) {
-                     const angle = (this.visualSeed + i * 2.5 + this.lifeTime * 0.02) % (Math.PI*2);
-                     const dist = r * 0.6;
-                     ctx.beginPath(); ctx.arc(Math.cos(angle)*dist, Math.sin(angle)*dist, r*0.25, 0, Math.PI*2); ctx.fill();
-                }
-                ctx.globalCompositeOperation = 'source-over';
+                const alpha = 0.16 + Math.min(0.24, buffs.cryo * 0.05);
+                ctx.save();
+                ctx.strokeStyle = `rgba(165, 243, 252, ${(0.45 + alpha).toFixed(2)})`;
+                ctx.lineWidth = 1.1;
+                ctx.beginPath();
+                ctx.arc(0, 0, r * 1.08, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.restore();
             }
 
             // ==========================================
             //  LAYER 4: ⚡ Lightning (Top Effect)
             // ==========================================
             if (buffs.lightning > 0) {
-                 // ... (保持原有的闪电绘制逻辑) ...
                 ctx.save();
                 ctx.lineCap = 'round';
                 ctx.lineJoin = 'round';
                 ctx.globalCompositeOperation = 'lighter'; 
                 const triggerChance = 0.2 + (buffs.lightning * 0.15);
                 if (Math.random() < triggerChance) {
-                    // @section:mirror_clone_badge - LAYER 6：镜像分身标记
                     const arcCount = 1 + Math.floor(Math.random() * (buffs.lightning * 0.6));
                     ctx.shadowBlur = _sb(10 + buffs.lightning * 3); 
                     ctx.shadowColor = '#facc15'; 
@@ -4049,41 +3916,9 @@ class DropBall {
                         ctx.lineWidth = 1.0 + Math.random() * 1.5;
                         ctx.stroke();
                     }
-                    if (Math.random() < 0.3) {
-                        ctx.fillStyle = 'rgba(250, 204, 21, 0.36)'; 
-                        ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI*2); ctx.fill();
-                    }
                 }
                 ctx.restore();
             }
-
-            // @perf-impact: Marble glass rim - low-cost strokes/fills only, no gradients or glow.
-            ctx.save();
-            ctx.globalCompositeOperation = 'source-over';
-            ctx.lineCap = 'round';
-            ctx.lineWidth = Math.max(1.1, r * 0.16);
-            ctx.strokeStyle = 'rgba(15, 23, 42, 0.78)';
-            ctx.beginPath();
-            ctx.arc(0, 0, r + 0.55, 0, Math.PI * 2);
-            ctx.stroke();
-
-            ctx.lineWidth = Math.max(0.8, r * 0.1);
-            ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
-            ctx.beginPath();
-            ctx.arc(0, 0, r - 0.55, Math.PI * 1.08, Math.PI * 1.72);
-            ctx.stroke();
-
-            ctx.strokeStyle = 'rgba(15, 23, 42, 0.5)';
-            ctx.lineWidth = Math.max(0.9, r * 0.12);
-            ctx.beginPath();
-            ctx.arc(0, 0, r - 0.2, Math.PI * 0.12, Math.PI * 0.88);
-            ctx.stroke();
-
-            ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
-            ctx.beginPath();
-            ctx.ellipse(-r * 0.28, -r * 0.4, r * 0.34, r * 0.13, -0.45, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.restore();
             
             // ==========================================
             //  LAYER 5: 🌪️ Wind Blades (风刃环绕特效)
@@ -5579,26 +5414,25 @@ class RuneLoot {
         this._floatOffset = isSpawning ? 0 : Math.sin(this._animTimer) * 4;
         const drawY = this.y + this._floatOffset;
 
-        // 从 RUNE_DB 获取符文定义（图标和稀有度）
+        // 从 RUNE_DB 获取符文定义（元素与稀有度，绝不再使用 Emoji 或 L1 贴字）
         const runeDef = RUNE_DB ? RUNE_DB.find(r => r.id === this.runeId) : null;
-        const icon    = (runeDef && runeDef.icon) ? runeDef.icon : '❆';
         const rarity  = (runeDef && runeDef.rarity) ? runeDef.rarity : 'common';
-        const level   = this.level || 1;
+        const element = (runeDef && runeDef.element) ? runeDef.element : 'white';
+        const level   = Math.max(1, Math.min(3, Math.floor(Number(this.level) || 1)));
 
-        // 稀有度对应发光颜色
-        const RARITY_GLOW = {
-            common:    { r: 160, g: 160, b: 160 },
-            rare:      { r: 74,  g: 144, b: 217 },
-            epic:      { r: 155, g: 89,  b: 182 },
-            legendary: { r: 243, g: 156, b: 18  },
+        // 稀有度金属边框与发光色盘（4 档：黑曜暗铁 / 淬蓝冷钢 / 鎏紫奥术 / 皇室古铜赤金）
+        const RARITY_METAL = {
+            common:    { r: 160, g: 168, b: 180, hi: '#cbd5e1', mid: '#64748b', lo: '#1e293b', gem: '#cbd5e1', gemHi: '#f8fafc' },
+            rare:      { r: 96,  g: 165, b: 250, hi: '#e0f2fe', mid: '#3b82f6', lo: '#1e3a8a', gem: '#60a5fa', gemHi: '#eff6ff' },
+            epic:      { r: 192, g: 132, b: 252, hi: '#fae8ff', mid: '#9333ea', lo: '#3b0764', gem: '#c084fc', gemHi: '#fef08a' },
+            legendary: { r: 251, g: 191, b: 36,  hi: '#fffbeb', mid: '#d97706', lo: '#78350f', gem: '#fbbf24', gemHi: '#fffbeb' },
         };
-        const glow = RARITY_GLOW[rarity] || RARITY_GLOW.common;
+        const metal = RARITY_METAL[rarity] || RARITY_METAL.common;
+        const glow = metal;
 
         ctx.save();
 
-        // ============================================================
-        // [spawn 入场爆发光效]（入场开始时的外圈光晕）
-        // ============================================================
+        // [spawn 入场爆发光效]
         if (burstAlpha > 0) {
             ctx.globalCompositeOperation = 'lighter';
             const burstR = this._glowRadius * 2.5 * (1 - burstAlpha * 0.5 + 0.5);
@@ -5613,27 +5447,26 @@ class RuneLoot {
             ctx.globalCompositeOperation = 'source-over';
         }
 
-        // ============================================================
         // 应用入场缩放和旋转变换
-        // ============================================================
         ctx.translate(this.x, drawY);
         ctx.rotate(spawnRotation);
         ctx.scale(spawnScale, spawnScale);
         ctx.translate(-this.x, -drawY);
 
-        // 外圈发光效果（稀有度颜色 + 呼吸脉冲）
+        // 外圈稀有度光晕（随强化等级提升光强）
+        const lvBoost = level >= 3 ? 1.45 : (level === 2 ? 1.2 : 1.0);
         const glowPulse = 0.5 + 0.5 * Math.sin(this._animTimer * 1.5);
-        const glowR = this._glowRadius + glowPulse * 6;
+        const glowR = (this._glowRadius + glowPulse * 6) * Math.min(1.25, 0.92 + level * 0.1);
         const gradient = ctx.createRadialGradient(this.x, drawY, 0, this.x, drawY, glowR);
-        gradient.addColorStop(0, `rgba(${glow.r}, ${glow.g}, ${glow.b}, ${0.55 + glowPulse * 0.3})`);
-        gradient.addColorStop(0.5, `rgba(${glow.r}, ${glow.g}, ${glow.b}, ${0.25 + glowPulse * 0.15})`);
+        gradient.addColorStop(0, `rgba(${glow.r}, ${glow.g}, ${glow.b}, ${Math.min(0.9, (0.48 + glowPulse * 0.25) * lvBoost)})`);
+        gradient.addColorStop(0.5, `rgba(${glow.r}, ${glow.g}, ${glow.b}, ${Math.min(0.55, (0.22 + glowPulse * 0.14) * lvBoost)})`);
         gradient.addColorStop(1, `rgba(${glow.r}, ${glow.g}, ${glow.b}, 0)`);
         ctx.beginPath();
         ctx.arc(this.x, drawY, glowR, 0, Math.PI * 2);
         ctx.fillStyle = gradient;
         ctx.fill();
 
-        // 稀有度旋转光环（入场完成后展示）
+        // 稀有度旋转星尘环（入场完成后展示）
         if (!isSpawning) {
             const ringAngle = this._animTimer * 0.8;
             const ringCount = rarity === 'legendary' ? 6 : (rarity === 'epic' ? 4 : (rarity === 'rare' ? 3 : 0));
@@ -5642,11 +5475,11 @@ class RuneLoot {
                 ctx.translate(this.x, drawY);
                 for (let i = 0; i < ringCount; i++) {
                     const a = ringAngle + (i / ringCount) * Math.PI * 2;
-                    const rx = Math.cos(a) * (this._glowRadius - 2);
-                    const ry = Math.sin(a) * (this._glowRadius - 2) * 0.5; // 源圆压扁
-                    const dotAlpha = 0.3 + 0.4 * Math.sin(this._animTimer * 2 + i);
+                    const rx = Math.cos(a) * (this._glowRadius - 1);
+                    const ry = Math.sin(a) * (this._glowRadius - 1) * 0.52;
+                    const dotAlpha = 0.38 + 0.48 * Math.sin(this._animTimer * 2 + i);
                     ctx.beginPath();
-                    ctx.arc(rx, ry, 2, 0, Math.PI * 2);
+                    ctx.arc(rx, ry, rarity === 'legendary' ? 2.1 : 1.7, 0, Math.PI * 2);
                     ctx.fillStyle = `rgba(${glow.r},${glow.g},${glow.b},${dotAlpha})`;
                     ctx.fill();
                 }
@@ -5654,59 +5487,114 @@ class RuneLoot {
             }
         }
 
-        // 内圈黑底（黑底隔离 emoji）
-        ctx.beginPath();
-        ctx.arc(this.x, drawY, 14, 0, Math.PI * 2);
-        ctx.fillStyle = '#000';
+        // 立体切角稀有度金属符文徽章框（取代旧纯黑抗锯齿圆）
+        const halfW = 13.5;
+        const halfH = 14.5;
+        const cut = 4;
+        const traceOctagon = (w, h, c) => {
+            ctx.beginPath();
+            ctx.moveTo(this.x - w + c, drawY - h);
+            ctx.lineTo(this.x + w - c, drawY - h);
+            ctx.lineTo(this.x + w, drawY - h + c);
+            ctx.lineTo(this.x + w, drawY + h - c);
+            ctx.lineTo(this.x + w - c, drawY + h);
+            ctx.lineTo(this.x - w + c, drawY + h);
+            ctx.lineTo(this.x - w, drawY + h - c);
+            ctx.lineTo(this.x - w, drawY - h + c);
+            ctx.closePath();
+        };
+
+        // 1) 外墨描边 + 立体金属斜角框
+        traceOctagon(halfW + 1.4, halfH + 1.4, cut + 0.5);
+        ctx.fillStyle = '#07060c';
         ctx.fill();
-        // 稀有度边框
-        ctx.strokeStyle = `rgba(${glow.r}, ${glow.g}, ${glow.b}, ${0.75 + glowPulse * 0.25})`;
-        ctx.lineWidth = 2;
-        ctx.stroke();
 
-        // Lv2/Lv3 内圈双线效果
-        if (level >= 2) {
-            ctx.beginPath();
-            ctx.arc(this.x, drawY, 11, 0, Math.PI * 2);
-            ctx.strokeStyle = `rgba(255,255,255,${level >= 3 ? 0.25 : 0.12})`;
-            ctx.lineWidth = 1;
-            ctx.stroke();
-        }
-        // Lv3 外圈光晕
-        if (level >= 3) {
-            ctx.beginPath();
-            ctx.arc(this.x, drawY, 17, 0, Math.PI * 2);
-            ctx.strokeStyle = `rgba(255,255,255,0.08)`;
-            ctx.lineWidth = 1;
-            ctx.stroke();
+        const bezelGrad = ctx.createLinearGradient(this.x - halfW, drawY - halfH, this.x + halfW, drawY + halfH);
+        bezelGrad.addColorStop(0, metal.hi);
+        bezelGrad.addColorStop(0.45, metal.mid);
+        bezelGrad.addColorStop(1, metal.lo);
+        traceOctagon(halfW, halfH, cut);
+        ctx.fillStyle = bezelGrad;
+        ctx.fill();
+
+        // 2) 黑曜石内凹石室底腔
+        const innerGrad = ctx.createRadialGradient(this.x - 3, drawY - 4, 1, this.x, drawY, 14);
+        innerGrad.addColorStop(0, '#1e2433');
+        innerGrad.addColorStop(1, '#090c14');
+        traceOctagon(halfW - 2.4, halfH - 2.4, Math.max(2, cut - 1));
+        ctx.fillStyle = innerGrad;
+        ctx.fill();
+
+        // 3) 传说/史诗四角精工铆钉装饰
+        if (rarity === 'legendary' || rarity === 'epic') {
+            ctx.fillStyle = rarity === 'legendary' ? '#fde68a' : '#f5d0fe';
+            for (const [ox, oy] of [[-9.5, -10.5], [9.5, -10.5], [-9.5, 10.5], [9.5, 10.5]]) {
+                ctx.beginPath();
+                ctx.arc(this.x + ox, drawY + oy, 1.35, 0, Math.PI * 2);
+                ctx.fill();
+            }
         }
 
-        // 绘制符文图标 —— 优先位图，未加载则 fallback 到 emoji
-        // [icon-fix] 之前所有掉落符文都只画 emoji，即使 assets/icons/rune/ 已经有完整位图
+        // 4) 绘制程序化像素符文石图标（无 Emoji 回退！缺失画布时画高对比元素矢量菱晶纹）
+        const procRune = runeArtById(this.runeId, level);
         const runeBitmapPath = runeDef ? getRuneIconSrc(runeDef.id) : null;
-        const runeBitmap = runeBitmapPath ? getUiBitmap(runeBitmapPath) : null;
+        const runeBitmap = procRune?.art || ((runeBitmapPath && typeof Image !== 'undefined') ? getUiBitmap(runeBitmapPath) : null);
         if (runeBitmap) {
-            const sz = 22; // 圆形内圈半径 14，留 4px 安全边
-            ctx.drawImage(runeBitmap, this.x - sz / 2, drawY - sz / 2, sz, sz);
+            ctx.save();
+            ctx.imageSmoothingEnabled = false;
+            const sz = 21;
+            ctx.drawImage(runeBitmap, this.x - sz / 2, drawY - sz / 2 - 1, sz, sz);
+            ctx.restore();
         } else {
-            ctx.font = '14px serif';
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillStyle = '#ffffff';
-            ctx.fillText(icon, this.x, drawY);
+            const st = ATTRIBUTE_STYLE[element] || ATTRIBUTE_STYLE.white;
+            const elemRamp = RAMPS[st.ramp] || RAMPS.slate;
+            const elemHi = elemRamp[elemRamp.length - 1] || '#f8fafc';
+            const elemMid = elemRamp[Math.max(1, elemRamp.length - 3)] || '#94a3b8';
+            ctx.save();
+            ctx.fillStyle = elemMid;
+            ctx.strokeStyle = elemHi;
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            ctx.moveTo(this.x, drawY - 7.5);
+            ctx.lineTo(this.x + 6, drawY - 1);
+            ctx.lineTo(this.x, drawY + 5.5);
+            ctx.lineTo(this.x - 6, drawY - 1);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = elemHi;
+            ctx.beginPath();
+            ctx.arc(this.x, drawY - 1, 2.2, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
         }
 
-        // 等级角标（右下角小文字）
-        if (level >= 1) {
-            const LV_COLORS = ['', '#94a3b8', '#60a5fa', '#fbbf24'];
-            const lvColor = LV_COLORS[Math.min(level, 3)] || '#94a3b8';
-            ctx.font = 'bold 7px sans-serif';
-            ctx.textAlign = 'right';
-            ctx.textBaseline = 'bottom';
-            ctx.fillStyle = '#000';
-            ctx.fillText(`L${level}`, this.x + 14.5, drawY + 14.5);
-            ctx.fillStyle = lvColor;
-            ctx.fillText(`L${level}`, this.x + 14, drawY + 14);
+        // 5) 底部 1 / 2 / 3 颗微光宝石点数（彻底取代丑陋的 "L1" 贴字！）
+        const pipOffsets = level >= 3
+            ? [[-5.6, 12.2], [0, 10.8], [5.6, 12.2]]
+            : (level === 2 ? [[-3.6, 11.8], [3.6, 11.8]] : [[0, 11.8]]);
+        for (const [px, py] of pipOffsets) {
+            const gx = this.x + px;
+            const gy = drawY + py;
+            // 宝石镶座暗底
+            ctx.fillStyle = '#07060c';
+            ctx.beginPath();
+            ctx.arc(gx, gy, 2.75, 0, Math.PI * 2);
+            ctx.fill();
+            // 宝石主体菱光
+            ctx.fillStyle = metal.gem;
+            ctx.beginPath();
+            ctx.moveTo(gx, gy - 2.1);
+            ctx.lineTo(gx + 2.1, gy);
+            ctx.lineTo(gx, gy + 2.1);
+            ctx.lineTo(gx - 2.1, gy);
+            ctx.closePath();
+            ctx.fill();
+            // 宝石中心白金高光点
+            ctx.fillStyle = metal.gemHi;
+            ctx.beginPath();
+            ctx.arc(gx - 0.45, gy - 0.45, 0.85, 0, Math.PI * 2);
+            ctx.fill();
         }
 
         ctx.restore();

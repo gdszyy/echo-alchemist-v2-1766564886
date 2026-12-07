@@ -33,6 +33,7 @@ import {
     fireWave_pixiDestroy, healWave_pixiDestroy,
 } from './render/pixi_effect_adapter.js';
 import { isPixelArtMode } from './render/art_mode.js';
+import { renderGameIcon } from './ui/kit/icon_registry.js';
 import { beginPixelFrame, computePixelLayout, installPixelContextPatches } from './render/pixel_canvas.js';
 
 // ==================== 真理之书数据 ====================
@@ -813,7 +814,7 @@ const TRUTH_BOOK_CORE_ENTRIES = [
         categoryId: 'core',
         title: '智能符文掉落',
         icon: '🧭',
-        tags: ['Build Vector', '同属性加权', '首领主题权重'],
+        tags: ['流派导向', '同属性加权', '首领主题权重'],
         content: '符文掉落会读取最近 5 回合伤害构成，形成玩家当前套路向量。近期某属性伤害占比越高，同属性符文权重越高；首领还会注入独立主题权重。最终权重 = 基础掉落权重 + 同属性伤害占比 × 3.0 + 首领主题额外权重。runeBearer 与 adaptiveRune 敌人可以覆写掉落池：前者必掉通用智能符文，后者按最近承受属性定向掉落。',
         loop: [
             { type: 'log', text: '读取最近 5 回合伤害构成' },
@@ -828,12 +829,12 @@ const TRUTH_BOOK_CORE_ENTRIES = [
         categoryId: 'core',
         title: '炼金分馏仪（三段筛选）',
         icon: '⚗️',
-        tags: ['40球摇10', '出齐放行', '6通6滞', '余烬保底'],
-        content: '每次析出新弹珠依次经过三段纯物理漏斗：\n① 混汞摇球釜：40 颗按回合概率配比的真实弹珠在圆形琉璃釜内旋转翻滚，逐颗抽出 10 颗（天赋/遗物可扩容至 15/20 颗）排入候审轨，集齐全部数量后才统一开启总闸放行。\n② 十二曜黄铜分馏轮：12 扇形格交替排布 6 通行格与 6 暗铁滞留格；每处滞留格仅封锁 1 颗即锁死，后续弹珠会物理反弹顶滑入相邻通行格。\n③ 秘银裁定钉盘：5 行对称钉盘底设 4 开放出货口与 4 封闭落空槽（~50% 通过率）；若极小概率 0 颗出货，自动触发「🔥 炼金余烬补偿」赠送 1 枚纯净胚珠；出货超过 3 枚时溢出弹药自动存入弹药库。',
+        tags: ['40球摇10', '6通6滞', '黄金直通密道', '余烬保底'],
+        content: '每次析出新弹珠依次经过三段纯物理漏斗：\n① 混汞摇球釜：40 颗按回合概率配比的真实弹珠在圆形琉璃釜内旋转翻滚，逐颗抽出 10 颗（天赋/遗物可扩容至 15/20 颗）排入候审轨，集齐全部数量后才统一开启总闸放行。\n② 十二曜黄铜分馏轮：12 扇形格交替排布 6 通行格与 6 暗铁滞留格；每处滞留格仅封锁 1 颗即锁死，后续弹珠会物理反弹顶滑入相邻通行格。\n③ 黄金边缘直通密道 & 秘银裁定钉盘：分馏轮两侧边缘设有低概率「黄金直通密道」，弹珠切入即可绕过滞留与钉盘高速直达出货口；常规弹珠进入 5 行对称钉盘（4 开放出货口 + 4 封闭落空槽，约 50% 通过率）。若 0 颗出货自动触发「🔥 炼金余烬补偿」赠 1 枚纯净胚珠；出货超过 3 枚自动存入弹药库。',
         loop: [
             { type: 'log', text: '① 混汞摇球釜：40 球抽满 10 颗齐备开闸' },
             { type: 'wait', frames: 80 },
-            { type: 'log', text: '② 十二曜分馏轮：6 通 6 滞，死格满 1 顶滑通行' },
+            { type: 'log', text: '② 十二曜分馏轮：6 通 6 滞，边缘切入黄金直通密道直达出货' },
             { type: 'wait', frames: 80 },
             { type: 'log', text: '③ 秘银裁定钉盘：~50% 析出，0 货触发余烬保底' },
             { type: 'wait', frames: 120 },
@@ -843,16 +844,16 @@ const TRUTH_BOOK_CORE_ENTRIES = [
     {
         id: 'truth_core_plinko_forge',
         categoryId: 'core',
-        title: '炼金倍率熔炉（12槽合成）',
+        title: '炼金倍率熔炉（多珠12槽）',
         icon: '🔥',
-        tags: ['12槽倍率', '×0~×3', '中段倾台', '自动入库'],
-        content: '选定 1 枚主弹与 1 枚副弹（优先从弹药库存挑副弹，不占现役 3 槽），副弹属性会拆解为彩色元素/弹道属性珠投入 11 行 12 槽物理钉盘：\n• 槽位倍率：中间 6 格为 ×0，两侧边缘为 ×1 / ×2，且边缘槽按熔炉天赋概率刷新为 ×3（上限 ×3）。\n• 倾台操控：弹珠穿过第 2~8 行中段窗口时，可通过底部滑条或手机陀螺仪施加真实侧向倾台偏转，导向两侧高倍槽。\n• 合成保护：未参与合成的新弹自动留存至弹药库，不会消失。',
+        tags: ['多珠投料', '12槽×0~×3', '3次变异保底', '中段倾台'],
+        content: '选定 1 枚主弹与 1~N 枚副弹（支持多珠一次投料，优先从弹药库选副弹），所有副弹属性将拆解合并为属性珠流投入 11 行 12 槽物理钉盘：\n• 槽位倍率与熔渣回收：中间 6 格常规为 ×0（落入 ×0 槽按权重回收熔渣碎片），两侧边缘为 ×1 / ×2，并随熔炉天赋概率刷新为 ×3。\n• 赔率变异保底：连续 3 次投料未触发 ≥×2 变异时，自动激活「✦ 金紫变异保底」，中轴保底槽集体升级为 ≥×2，锁定必出高倍强化。\n• 中段倾台操控：弹珠穿过第 2~8 行中段窗口时，可通过底部滑条、方向键或手机陀螺仪施加真实侧向倾台偏转，导向高倍或保底槽。未入选弹药自动入库不消失。',
         loop: [
-            { type: 'log', text: '副弹拆解为属性珠投入 12 槽倍率熔炉' },
+            { type: 'log', text: '主弹 + 多副弹拆解为合并属性珠流投入 12 槽熔炉' },
             { type: 'wait', frames: 80 },
-            { type: 'log', text: '中段窗口左右倾台，引导属性珠落入边缘高倍槽' },
+            { type: 'log', text: '中段窗口左右倾台 · 连续 3 次未变异激活中轴保底槽' },
             { type: 'wait', frames: 80 },
-            { type: 'log', text: '属性逐颗 3D 慢动作合入主弹完成进化' },
+            { type: 'log', text: '属性逐颗 3D 慢动作合入主弹完成进化，×0 槽回收碎片' },
             { type: 'wait', frames: 120 },
             { type: 'reset' }
         ]
@@ -862,14 +863,31 @@ const TRUTH_BOOK_CORE_ENTRIES = [
         categoryId: 'core',
         title: '八大超凡概率淬火',
         icon: '✨',
-        tags: ['10%→100%', '微裂垫刀+15%', 'R3首炼券', '按需解锁'],
-        content: '当任意弹药单项弹道/元素层数达到超凡门槛时，自动解锁超凡淬火页签（未首次觉醒前以「？？？ 形态」隐藏真名）：\n• 八大独立超凡：疾风（弹射3/6/9起）、飞剑（穿透3/6/9起）、星雨（散射3/6起）、熔核（火焰4/8/12起）、冰棺（冰霜4/8/12起）、磁暴（闪电4/8/12起）、瘟疫（剧毒4/8/12起）、棱镜（多元素总和6起）。\n• 概率与保护：起步 10% 至满额 100%；淬火微裂仅轻损 1 层属性、下次该形态成功率永久 +15%（垫刀）并返还 3 碎片；第 3 回合赠 R3 首炼券可免费 100% 觉醒 Ⅰ 阶；淬火绝不锁连射，换弹最多降 1 阶传承。',
+        tags: ['风法阵聚怪', '飞剑母子剑', '垫刀+15%', 'R3首炼券'],
+        content: '当任意弹药单项弹道/元素层数达到超凡门槛时，自动解锁超凡淬火页签（未首次觉醒前以「？？？ 形态」隐藏真名）：\n• 疾风超凡（弹射 3/6/9 起）：生成「风法阵」持续风压并按安全网格有序聚怪，绝不锁连射。\n• 飞剑超凡（穿透 3/6/9 起）：升级为「母子剑」体系，母剑穿透敌阵即派生追踪子剑并可凝结剑墙连斩。\n• 其余六大超凡：星雨（散射 3/6 起，集束流星雨）、熔核（火焰 4/8/12 起）、冰棺（冰霜 4/8/12 起，冰柱路障）、磁暴（闪电 4/8/12 起）、瘟疫（剧毒 4/8/12 起）、棱镜（多元素总和 6 起）。\n• 概率与保护：起步 10% 至满额 100%；微裂仅轻损 1 层、下次成功率永久 +15% 并返 3 碎片；第 3 回合赠 R3 首炼券可免费 100% 觉醒 Ⅰ 阶；换弹最多降 1 阶传承。',
         loop: [
-            { type: 'log', text: '单属性达门槛自动感应未知超凡形态' },
+            { type: 'log', text: '疾风超凡：风法阵安全聚怪 · 飞剑超凡：母子剑穿刺连斩' },
             { type: 'wait', frames: 80 },
-            { type: 'log', text: '微裂仅损 1 层 · 垫刀 +15% · 返 3 碎片' },
+            { type: 'log', text: '微裂仅损 1 层 · 垫刀 +15% · 返 3 碎片，绝不锁连射' },
             { type: 'wait', frames: 80 },
-            { type: 'log', text: 'R3 首炼券免费 100% 觉醒 Ⅰ 阶超凡' },
+            { type: 'log', text: 'R3 首炼券免费 100% 觉醒 Ⅰ 阶超凡形态' },
+            { type: 'wait', frames: 120 },
+            { type: 'reset' }
+        ]
+    },
+    {
+        id: 'truth_core_rune_anvil',
+        categoryId: 'core',
+        title: '符文锻铁台（精准锤击）',
+        icon: '⚒️',
+        tags: ['12碎片起炉', '元素催化偏置', '精准锤击', '超锻全损博弈'],
+        content: '击杀敌人会爆出实体暗紫/炽金碎晶飞入顶栏碎片囊，可在炼金台开启「符文锻铁台」亲手锻打高阶符文：\n• 起炉燃料与禁空炉：起炉固定消耗 12 局内碎片，空炉或未达合格线严格零产出；可选投入 0~3 颗元素催化弹珠，投入越多对应元素产出权重越高（单珠即近 6 成，3 珠超 84% 强聚焦）。\n• 阶段一（塑形合格线）：前 3 锤宽容精准区（48% → 38% → 30%，含 2 格炉温容错），累积达合格分即刻成型 Lv.1 有效符文并解锁「✅ 收锤落袋」。\n• 阶段二（超锻赌阶跃）：可随时收锤落袋，也可继续挥锤冲击高阶——精准区逐锤收缩（22% → 15% → 10% → 6.5%），命中则符文实时蜕变为更高稀有度与 Lv.2 / Lv.3 微光宝石点数；一旦砸偏立刻锻毁，碎片、催化珠与半成品全部归零！',
+        loop: [
+            { type: 'log', text: '12 局内碎片起炉 + 可选 0~3 颗元素催化珠强偏置元素' },
+            { type: 'wait', frames: 80 },
+            { type: 'log', text: '阶段一宽容 3 锤达合格线成型 Lv.1 符文，解锁收锤落袋' },
+            { type: 'wait', frames: 80 },
+            { type: 'log', text: '阶段二收缩精准区搏史诗/传说与 Lv.3，失手即全毁归零' },
             { type: 'wait', frames: 120 },
             { type: 'reset' }
         ]
@@ -909,10 +927,32 @@ function normalizeTruthBookEntry(entry, categoryId) {
     if (!iconSrc && resolvedCategoryId === 'boss') {
         iconSrc = getBossPreviewIconSrc(entry.trainingScenarioId);
     }
+    const CORE_ICON_MAP = {
+        truth_core_alchemy_table: 'ui:rune',
+        truth_core_skill_charge: 'ui:skill',
+        truth_core_ammo_replace: 'ui:salvage',
+        truth_core_drop_pity: 'ui:codex',
+        truth_core_smart_rune_drop: 'currency:meta_shard',
+        truth_core_fractionator: 'ui:fractionator',
+        truth_core_plinko_forge: 'ui:plinko_forge',
+        truth_core_refinement: 'refine:prism',
+        truth_core_rune_anvil: 'ui:anvil',
+        truth_core_workshop_dispatch: 'ui:hammer',
+    };
+    let kitIconId = entry.kitIconId || null;
+    if (!kitIconId && resolvedCategoryId === 'core') {
+        kitIconId = CORE_ICON_MAP[entry.id] || 'ui:codex';
+    } else if (!kitIconId && resolvedCategoryId === 'skill') {
+        const rawSkillId = String(entry.skillId || entry.id || '').replace(/^skill_codex_/, '');
+        kitIconId = `skill:${rawSkillId}`;
+    } else if (!kitIconId && resolvedCategoryId === 'attribute') {
+        kitIconId = `attr:${entry.id}`;
+    }
     return {
         ...entry,
         categoryId: resolvedCategoryId,
         iconSrc,
+        kitIconId,
         title,
         content,
         name: entry.name || title,
@@ -6301,9 +6341,17 @@ class TruthBook {
             img.alt = entry.title || entry.name || '';
             img.loading = 'lazy';
             img.onerror = function() {
-                this.replaceWith(document.createTextNode(entry.icon || '◇'));
+                if (entry.kitIconId) {
+                    const fallback = document.createElement('span');
+                    fallback.innerHTML = renderGameIcon(entry.kitIconId, { size: 24 });
+                    this.replaceWith(fallback);
+                } else {
+                    this.replaceWith(document.createTextNode(entry.icon || '◇'));
+                }
             };
             iconWrap.appendChild(img);
+        } else if (entry.kitIconId) {
+            iconWrap.innerHTML = renderGameIcon(entry.kitIconId, { size: 24 });
         } else {
             iconWrap.textContent = entry.icon || '◇';
         }
@@ -6340,7 +6388,7 @@ class TruthBook {
         return true;
     }
 
-    openEntryFromAlchemyTable(entryId = 'truth_core_alchemy_table') {
+    openEntryFromAlchemyTable(entryId = 'truth_core_alchemy_table', options = {}) {
         const game = this.mainGame;
         if (!game || typeof game.ui_openTruthBook !== 'function') return false;
         const returnState = {
@@ -6348,6 +6396,24 @@ class TruthBook {
             selectionMode: game.selectionMode || null,
             fateMomentContext: game.fateMomentContext ? { ...game.fateMomentContext } : null,
         };
+        // [Ver 14.1] 真实浏览器中炼金台已挂载且未显式禁用覆盖态时，走无损跨浮层叠开（L7 6100），
+        // 绝不破坏性关闭炼金台或丢失当前页签/药剂草稿；无 DOM 节点或显式指定时保持兼容回退。
+        const launcherEl = typeof document !== 'undefined' ? document.getElementById('phase-rune-launcher') : null;
+        const launcherLiveOpen = Boolean(
+            launcherEl
+            && launcherEl.style
+            && launcherEl.style.display !== 'none'
+            && launcherEl.getAttribute?.('aria-hidden') !== 'true'
+        );
+        if (options.fromOverlay !== false && launcherLiveOpen) {
+            const opened = game.ui_openTruthBook({
+                fromOverlay: true,
+                entryId,
+                returnLabel: '返回炼金台',
+                returnState,
+            });
+            return opened !== false ? true : false;
+        }
         if (typeof game.ui_closeRuneLauncher === 'function') {
             const didClose = game.ui_closeRuneLauncher({ restoreFocus: false });
             if (didClose === false) return false;
@@ -6358,7 +6424,7 @@ class TruthBook {
 
     openAlchemyTableFromTruthBook() {
         const game = this.mainGame;
-        if (!game || game._pauseTruthBookOpen || typeof game.ui_openRuneLauncher !== 'function') return false;
+        if (!game || game._pauseTruthBookOpen || game._overlayTruthBookOpen || typeof game.ui_openRuneLauncher !== 'function') return false;
         if (typeof game.ui_closeTruthBook === 'function') game.ui_closeTruthBook();
         game.ui_openRuneLauncher();
         return true;
@@ -6379,9 +6445,17 @@ class TruthBook {
                 img.alt = entry.title || entry.name || '';
                 img.loading = 'lazy';
                 img.onerror = function() {
-                    this.replaceWith(document.createTextNode(entry.icon || '◇'));
+                    if (entry.kitIconId) {
+                        const fallback = document.createElement('span');
+                        fallback.innerHTML = renderGameIcon(entry.kitIconId, { size: 28 });
+                        this.replaceWith(fallback);
+                    } else {
+                        this.replaceWith(document.createTextNode(entry.icon || '◇'));
+                    }
                 };
                 iconEl.appendChild(img);
+            } else if (entry.kitIconId) {
+                iconEl.innerHTML = renderGameIcon(entry.kitIconId, { size: 28 });
             } else {
                 iconEl.textContent = entry.icon || '◇';
             }
@@ -6393,7 +6467,9 @@ class TruthBook {
         const actionButton = document.getElementById('truth-entry-action');
         if (actionButton) {
             const action = entry.action;
-            const canOpenAlchemyTable = action?.id === 'open_alchemy_table' && !this.mainGame?._pauseTruthBookOpen;
+            const canOpenAlchemyTable = action?.id === 'open_alchemy_table'
+                && !this.mainGame?._pauseTruthBookOpen
+                && !this.mainGame?._overlayTruthBookOpen;
             actionButton.hidden = !canOpenAlchemyTable;
             actionButton.style.display = canOpenAlchemyTable ? 'inline-flex' : 'none';
             actionButton.textContent = canOpenAlchemyTable ? action.label : '';
@@ -6408,7 +6484,7 @@ class TruthBook {
             const tags = [category?.name, ...(entry.tags || [])].filter(Boolean);
             tags.forEach(tag => {
                 const s = document.createElement('span');
-                s.className = 'text-[9px] font-bold px-2 py-0.5 rounded bg-slate-800 text-cyan-400 border border-slate-700 shadow-sm tracking-wide';
+                s.className = 'alch-chip is-gold text-[10px] font-bold px-2 py-0.5 tracking-wide';
                 s.innerText = String(tag);
                 tagsCont.appendChild(s);
             });
@@ -6438,8 +6514,15 @@ class TruthBook {
     resetDemo() { if (this.currentEntry) this.startDemo(this.currentEntry); }
 
     startDemo(entry) {
-        if (this.demoGame) pixiCleanupAllEffects(this.demoGame);
+        if (!entry) return;
+        if (this.demoGame) {
+            try { pixiCleanupAllEffects(this.demoGame); } catch (_) {}
+        }
         this.resize();
+        if (!this.canvas || !this.ctx) {
+            this.active = false;
+            return;
+        }
         this.demoGame = createCombatContext(this.mainGame, this.canvas);
         if (this.pixelLayout) {
             // The authored encounters use a six-column, 60-unit grid on every screen.
@@ -6449,11 +6532,13 @@ class TruthBook {
             this.demoGame.width = this.viewWidth || this.canvas.width;
             this.demoGame.height = this.viewHeight || this.canvas.height;
         }
-        if (entry.setup) {
+        if (typeof entry.setup === 'function') {
             const owner = window.game;
             try {
                 window.game = this.demoGame;
                 entry.setup(this.demoGame);
+            } catch (err) {
+                console.warn('[TruthBook] 词条演示初始化容错降级:', entry.id, err);
             } finally {
                 window.game = owner;
             }
@@ -6462,9 +6547,10 @@ class TruthBook {
         this.waitTimer = 0;
         this.simFrame = 0;
         this.scanLineY = 0;
-        document.getElementById('truth-demo-log').innerHTML = '';
+        const logEl = document.getElementById('truth-demo-log');
+        if (logEl) logEl.innerHTML = '';
         this.active = true;
-        this.addLog("SIMULATION_INIT... OK", "text-green-400");
+        this.addLog('沙盘推演就绪', 'text-amber-300');
     }
 
     resize() {
@@ -6503,15 +6589,15 @@ class TruthBook {
             this.simFrame++;
             const timeDisplay = document.getElementById('truth-sim-time');
             if (timeDisplay && this.simFrame % 5 === 0) {
-                timeDisplay.innerText = `T: ${this.simFrame.toString().padStart(4, '0')}`;
+                timeDisplay.innerText = `推演帧 ${this.simFrame.toString().padStart(4, '0')}`;
             }
             if (this.waitTimer > 0) {
                 this.waitTimer--;
             } else {
-                const loop = this.currentEntry.loop;
+                const loop = this.currentEntry?.loop;
                 if (loop && loop.length > 0) {
-                    const inst = loop[this.instructionIdx];
-                    this.executeInstruction(inst);
+                    const inst = loop[this.instructionIdx % loop.length];
+                    try { this.executeInstruction(inst); } catch (err) { console.warn('[TruthBook] 演示指令容错:', err); }
                     this.instructionIdx = (this.instructionIdx + 1) % loop.length;
                 }
             }
@@ -6604,7 +6690,7 @@ class TruthBook {
                 break;
             case 'reset':
                 this.waitTimer = inst.delay || 60;
-                this.addLog("--- RESET ---", "text-slate-600");
+                this.addLog('重新推演', 'text-amber-200');
                 this.startDemo(this.currentEntry);
                 break;
         }
@@ -6625,14 +6711,15 @@ class TruthBook {
         const ctx = this.ctx;
         const w = this.viewWidth;
         const h = this.viewHeight;
-        const gameW = this.demoGame.width;
-        const gameH = this.demoGame.height;
+        if (!ctx || !this.demoGame || !w || !h) return;
+        const gameW = Math.max(1, this.demoGame.width || w);
+        const gameH = Math.max(1, this.demoGame.height || h);
         if (this.pixelLayout) beginPixelFrame(ctx, this.pixelLayout);
         ctx.clearRect(0, 0, w, h);
         if (this.pixelLayout) {
             ctx.fillStyle = '#101722';
             ctx.fillRect(0, 0, w, h);
-            const cell = 24 * this.pixelLayout.cssPerArtPx;
+            const cell = Math.max(4, 24 * this.pixelLayout.cssPerArtPx);
             ctx.fillStyle = '#263442';
             for (let x = 0; x < w; x += cell) {
                 for (let y = 0; y < h; y += cell) ctx.fillRect(x, y, this.pixelLayout.cssPerArtPx, this.pixelLayout.cssPerArtPx);
@@ -6649,7 +6736,7 @@ class TruthBook {
         }
         ctx.save();
         const padding = 20;
-        const scale = Math.min((w - padding) / gameW, (h - padding) / gameH);
+        const scale = Math.max(0.05, Math.min((w - padding) / gameW, (h - padding) / gameH));
         const offsetX = (w - gameW * scale) / 2;
         const offsetY = (h - gameH * scale) / 2;
         ctx.translate(offsetX, offsetY);
