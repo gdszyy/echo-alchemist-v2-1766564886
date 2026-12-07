@@ -3057,14 +3057,16 @@ class DropBall {
                             // 当前点数即为下一个空槽的索引 (例如有0点，下一个是第0个)
                             const targetIndex = game.skillPoints; 
                             
-                            let targetX = game.width / 2; // 默认兜底位置
-                            let targetY = 80;
+                            let targetX = game.width * 0.78;
+                            let targetY = Math.max(80, game.height - 46);
 
-                            // 如果能找到对应的 DOM 元素，计算其中心坐标
+                            // 如果能找到可见的旧 DOM 元素，计算其中心坐标（像素模式下 .sp-slot 隐藏时 rect 宽高为 0）
                             if (uiSlots && uiSlots[targetIndex]) {
                                 const rect = uiSlots[targetIndex].getBoundingClientRect();
-                                targetX = rect.left + rect.width / 2;
-                                targetY = rect.top + rect.height / 2;
+                                if (rect && rect.width > 0 && rect.height > 0) {
+                                    targetX = rect.left + rect.width / 2;
+                                    targetY = rect.top + rect.height / 2;
+                                }
                             }
 
                             // B. 创建飞行能量球

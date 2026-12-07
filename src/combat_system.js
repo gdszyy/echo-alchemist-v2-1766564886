@@ -2513,12 +2513,12 @@ export const combat_system = {
         const findSkill = (id) => (SKILL_DB || []).find(s => s && s.id === id) || null;
         const cap = (CONFIG.gameplay && CONFIG.gameplay.maxEquippedSkills) || 3;
 
-        // —— 0. 迁移旧 skill_point 槽：SP 仅由技能充能条发放 ——
+        // —— 0. 确保默认常驻连射槽与技能槽存在于特殊槽池中 ——
         if (!Array.isArray(this.unlockedSlots)) this.unlockedSlots = [];
-        if (this.unlockedSlots.includes('skill_point')) {
-            this.unlockedSlots = this.unlockedSlots.filter(t => t !== 'skill_point');
-            this.slotCount = Math.max(1, Math.min(this.slotCount || 1, this.unlockedSlots.length || 1));
+        for (const baseSlot of ['multicast', 'skill_point']) {
+            if (!this.unlockedSlots.includes(baseSlot)) this.unlockedSlots.push(baseSlot);
         }
+        this.slotCount = Math.max(2, Number(this.slotCount) || 2);
 
         // —— 1. [v13.0] 初始零技能门控：首次技能充能满条觉醒前，activeSkills 为空数组 ——
         if (!this.firstSkillChargeUnlocked) {

@@ -441,7 +441,7 @@ export const workshop_regrind_system = {
     workshop_buildRegrindBoard() {
         installWorkshopVolleyGate(this);
         if (this.workshopState?.regrind) {
-            this.specialSlots = this.specialSlots.filter(slot => !['relic', 'skill_point', 'wheel'].includes(slot.type));
+            this.specialSlots = this.specialSlots.filter(slot => !['relic', 'wheel'].includes(slot.type));
             this.triangleSideWheels = [];
             this.bottomRewardZones = [];
         }

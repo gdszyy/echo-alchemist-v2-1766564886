@@ -130,7 +130,7 @@ export function pxDrawLauncher(ctx, x, y, isCharging, chargeProgress, reloadProg
     // [Ver 15.1] 炮管膛壳保留旋转金属机械轮廓；Slot 0 实效弹珠与 7 段 LCD 统一由中央琉璃炮膛视窗清晰放大渲染
     drawChamber(ctx, bx, by, mx, my, null, recoil, isCharging, head.load.burstsLeft, head.cycle);
     paintMountedSockets(ctx, head);
-    if (!head.mechSwap?.active) {
+    if (game?._legacyCanvasEmplacement === true && !head.mechSwap?.active) {
         drawReloadTransfer(ctx, head, bx, by, mx, my);
     }
     drawBreechWindowAndLcd(ctx, game, head, bx, by, ang, recoil, now);

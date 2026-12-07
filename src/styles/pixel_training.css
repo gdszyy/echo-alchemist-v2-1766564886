@@ -20,12 +20,12 @@ html.art-pixel.px-kit-ready #train-control-panel :is(input, select) {
     background-color: #10151f !important;
     color: #d4dae0;
 }
-html.art-pixel.px-kit-ready :is(.truth-category-btn, .truth-list-btn, .train-tab-btn, .train-scat-btn, .train-scenario-btn, .train-skill-card) {
+html.art-pixel.px-kit-ready :is(.train-tab-btn, .train-scat-btn, .train-scenario-btn, .train-skill-card) {
     border-image: var(--px-frame-panel) 3 fill / calc(2 * var(--px)) stretch !important;
     background-color: #202634 !important;
     box-shadow: none !important;
 }
-html.art-pixel.px-kit-ready :is(.truth-category-btn, .truth-list-btn, .train-tab-btn, .train-scat-btn, .train-scenario-btn, .train-skill-card):is(.active, [aria-current="true"]) {
+html.art-pixel.px-kit-ready :is(.train-tab-btn, .train-scat-btn, .train-scenario-btn, .train-skill-card):is(.active, [aria-current="true"]) {
     border-image: var(--px-frame-panel-trim) 4 fill / calc(3 * var(--px)) stretch !important;
     background-color: #353025 !important;
     color: #fde9a6 !important;

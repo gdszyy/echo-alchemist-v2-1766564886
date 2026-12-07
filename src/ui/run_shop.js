@@ -620,15 +620,16 @@ export const run_shop = {
             this.unlockedModuleSlots = Math.min(totalSlots, (this.unlockedModuleSlots || cfg.moduleDefaultSlots || 3) + 1);
             if (window.showToast) window.showToast(`钉板槽位 +1（当前 ${this.unlockedModuleSlots}/${totalSlots}）`);
         } else if (it.kind === 'slot_unlock') {
-            if (!Array.isArray(this.unlockedSlots)) this.unlockedSlots = [];
+            if (!Array.isArray(this.unlockedSlots)) this.unlockedSlots = ['multicast', 'skill_point'];
             if (!this.unlockedSlots.includes(it.slotType)) {
                 this.unlockedSlots.push(it.slotType);
             }
-            if ((this.slotCount || 0) === 0) this.slotCount = 1;
-            if (window.showToast) window.showToast(`已解锁特殊槽: ${it.name}`);
+            this._lastUnlockedSlotType = it.slotType;
+            this.slotCount = Math.min(5, Math.max(this.slotCount || 2, Math.min(4, this.unlockedSlots.length)));
+            if (window.showToast) window.showToast(`已解锁特殊槽: ${it.name}（下轮必现）`);
         } else if (it.kind === 'slot_count') {
-            this.slotCount = Math.min(3, (this.slotCount || 0) + 1);
-            if (window.showToast) window.showToast(`特殊槽数量 +1（当前 ${this.slotCount}/3）`);
+            this.slotCount = Math.min(5, (this.slotCount || 2) + 1);
+            if (window.showToast) window.showToast(`特殊槽数量 +1（当前 ${this.slotCount}/5）`);
         } else if (it.kind === 'pinboard_module') {
             this.ownedModuleComponents = addModuleComponentToInventory(this.ownedModuleComponents, it.moduleId);
             showToast(`获得${it.name}！可在研磨台「编辑钉板」装配`);

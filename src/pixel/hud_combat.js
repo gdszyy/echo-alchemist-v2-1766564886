@@ -342,9 +342,10 @@ function drawTopBar(game, g, W, topH, hot) {
     const shop = game.sys_getRunShopScheduleState?.();
     if (!shop || shop.hidden) return;
     const space = rx - x - 4;
-    const drawShopControl = shop.isActive && !externalControls;
-    const primary = shop.isActive ? (drawShopControl ? '进商店' : '商人到访') : `商人 ${shop.roundsUntilArrival} 回合后到`;
-    const compact = shop.isActive ? (drawShopControl ? '商店' : '到访') : `${shop.roundsUntilArrival}轮后`;
+    // [Ver 15.2] 神秘商人改为仅在工坊大厅第 4 席位出现，顶栏绝不再画可点击「进商店」按钮，只保留紧凑倒计时/到访提示
+    const drawShopControl = false;
+    const primary = shop.isActive ? '商人到访' : `商人 ${shop.roundsUntilArrival} 回合后到`;
+    const compact = shop.isActive ? '到访' : `${shop.roundsUntilArrival}轮后`;
     const micro = shop.isActive ? '商' : `${shop.roundsUntilArrival}R`;
     const buttonPadding = drawShopControl ? 8 : 0;
     const measure = value => {

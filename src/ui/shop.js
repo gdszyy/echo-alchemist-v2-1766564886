@@ -514,14 +514,15 @@ export const shop_system = {
         } else if (relic.effect === 'permanent_size_up') {
             this.marbleSizeBonus = (this.marbleSizeBonus || 0) + (CONFIG.physics.maxMarbleSizeBonus || 1.6);
         } else if (relic.effect === 'unlock_slot') {
-            if (!this.unlockedSlots) this.unlockedSlots = [];
+            if (!this.unlockedSlots) this.unlockedSlots = ['multicast', 'skill_point'];
             if (!this.unlockedSlots.includes(relic.slotType)) {
                 this.unlockedSlots.push(relic.slotType);
             }
-            if (this.slotCount === 0) this.slotCount = 1;
+            this._lastUnlockedSlotType = relic.slotType;
+            this.slotCount = Math.min(5, Math.max(this.slotCount || 2, Math.min(4, this.unlockedSlots.length)));
         }
         else if (relic.effect === 'slot_count_up') {
-            this.slotCount = (this.slotCount || 0) + 1;
+            this.slotCount = Math.min(5, (this.slotCount || 2) + 1);
         } else if (relic.effect === 'module_row_unlock') {
             const cfg = CONFIG.gameplay || {};
             const cols = cfg.moduleCols || 5;

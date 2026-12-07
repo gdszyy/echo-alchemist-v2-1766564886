@@ -389,7 +389,41 @@ export function isHighTierSlotUnlocked(game, slotType) {
 
 export function filterAllowedSpecialSlots(game, slotTypes = []) {
     if (!Array.isArray(slotTypes)) return [];
-    return slotTypes.filter(type => type && type !== 'skill_point' && isHighTierSlotUnlocked(game, type));
+    const owned = new Set(Array.isArray(game?.unlockedSlots) ? game.unlockedSlots : []);
+    return slotTypes.filter(type => {
+        if (!type) return false;
+        if (type === 'multicast' || type === 'skill_point') return true;
+        if (owned.has(type)) return true;
+        return isHighTierSlotUnlocked(game, type);
+    });
+}
+
+function buildEffectiveSpecialSlotPool(game) {
+    const ownedPool = Array.from(new Set([
+        'multicast',
+        'skill_point',
+        ...(Array.isArray(game?.unlockedSlots) ? game.unlockedSlots : []),
+    ])).filter(Boolean);
+    const round = Math.max(1, Math.floor(Number(game?.round) || 1));
+    // 常规特殊槽（分裂/轮盘/巨化）在 R2+ 有自然概率随机客串；回溯(recall)及额外槽位上限仍由商店/遗物解锁
+    if (round >= 2 && !game?._suppressSurpriseConventionalSlots) {
+        const candidates = ['split', 'wheel', 'giant'].filter(t => !ownedPool.includes(t));
+        if (candidates.length > 0 && Math.random() < 0.25) {
+            const pick = candidates[Math.floor(Math.random() * candidates.length)];
+            if (pick) ownedPool.push(pick);
+        }
+    }
+    const seq = ownedPool.slice();
+    for (let i = seq.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [seq[i], seq[j]] = [seq[j], seq[i]];
+    }
+    if (game?._lastUnlockedSlotType && seq.includes(game._lastUnlockedSlotType)) {
+        const prioritized = game._lastUnlockedSlotType;
+        game._lastUnlockedSlotType = null;
+        return [prioritized, ...seq.filter(t => t !== prioritized)];
+    }
+    return seq;
 }
 
 export function getAllowedBottomRewardTypes(game) {
@@ -989,12 +1023,11 @@ export const game_phase = {
         if (!this.workshopState?.regrind && typeof this.combat_recomputeActiveSkills === 'function') {
             this.combat_recomputeActiveSkills({ allowEditorPopup: false });
         }
-        // [unlock_slot 遗物 + slot_count_up] 在模块外额外创建特殊槽
-        // [Ver 12.0] 按回合门槛过滤高阶特殊槽（R1–R2 仅保留最基础的连射槽）
-        let effectiveSlots = filterAllowedSpecialSlots(this, this.unlockedSlots || []);
-        const effectiveSlotCount = Math.min(this.slotCount || 0, effectiveSlots.length > 0 ? this.slotCount : 0);
+        // [unlock_slot 遗物 + slot_count_up] 在模块外额外创建随机特殊槽
+        // 默认开启连射(multicast)+技能(skill_point)，已购特殊槽无回合锁死，全盘 18%~86% 高度均匀随机打散
+        const effectiveSlots = buildEffectiveSpecialSlotPool(this);
+        const effectiveSlotCount = Math.max(2, Math.min(5, this.slotCount || 2));
         if (effectiveSlots.length > 0 && effectiveSlotCount > 0) {
-            // [v11.1] 在钉盘中下区（32%~84% 高度）随机抽取相邻水平钉对，避免连射槽永远死刷在左下角
             const validIdx = this.pegs.map((p, i) => i).filter(i => this.pegs[i].type !== 'pink' && this.pegs[i].shape !== 'barrier');
             const used = new Set();
             for (const s of this.specialSlots) {
@@ -1004,7 +1037,7 @@ export const game_phase = {
             const ys = validIdx.map(i => this.pegs[i].pos.y);
             const minY = ys.length ? Math.min(...ys) : 0;
             const maxY = ys.length ? Math.max(...ys) : 1;
-            const bandLo = minY + (maxY - minY) * 0.32;
+            const bandLo = minY + (maxY - minY) * 0.18;
             const bandHi = minY + (maxY - minY) * 0.86;
             const candidatePairs = [];
             for (let a = 0; a < validIdx.length; a++) {
@@ -1018,30 +1051,75 @@ export const game_phase = {
                     const idxB = validIdx[b];
                     if (idxB === idxA || used.has(idxB)) continue;
                     const pB = this.pegs[idxB];
-                    if (pB.pos.x <= pA.pos.x || Math.abs(pB.pos.y - pA.pos.y) > 22) continue;
+                    if (pB.pos.x <= pA.pos.x || Math.abs(pB.pos.y - pA.pos.y) > 26) continue;
                     const d = Math.hypot(pB.pos.x - pA.pos.x, pB.pos.y - pA.pos.y);
-                    if (d < bestDist && d < 85 && d > 18) { bestDist = d; bestIdxB = idxB; }
+                    if (d < bestDist && d < 95 && d > 16) { bestDist = d; bestIdxB = idxB; }
                 }
                 if (bestIdxB !== -1) candidatePairs.push([idxA, bestIdxB]);
             }
-            // Fisher-Yates 洗牌随机位置
+            if (candidatePairs.length < effectiveSlotCount * 3) {
+                for (let a = 0; a < validIdx.length; a++) {
+                    const idxA = validIdx[a];
+                    if (used.has(idxA)) continue;
+                    const pA = this.pegs[idxA];
+                    if (pA.pos.y < bandLo || pA.pos.y > bandHi) continue;
+                    for (let b = 0; b < validIdx.length; b++) {
+                        const idxB = validIdx[b];
+                        if (idxB === idxA || used.has(idxB)) continue;
+                        const pB = this.pegs[idxB];
+                        if (pB.pos.x <= pA.pos.x || Math.abs(pB.pos.y - pA.pos.y) > 48) continue;
+                        const d = Math.hypot(pB.pos.x - pA.pos.x, pB.pos.y - pA.pos.y);
+                        if (d < 95 && d > 14) {
+                            candidatePairs.push([idxA, idxB]);
+                            break;
+                        }
+                    }
+                }
+            }
             for (let k = candidatePairs.length - 1; k > 0; k--) {
                 const j = Math.floor(Math.random() * (k + 1));
                 [candidatePairs[k], candidatePairs[j]] = [candidatePairs[j], candidatePairs[k]];
             }
+            const placedCenters = this.specialSlots.map(s => ({ x: s.x, y: s.y }));
             let created = 0;
-            for (const [idxA, idxB] of candidatePairs) {
-                if (created >= effectiveSlotCount) break;
-                if (used.has(idxA) || used.has(idxB)) continue;
-                const pegA = this.pegs[idxA];
-                const pegB = this.pegs[idxB];
-                const type = effectiveSlots[created % effectiveSlots.length];
-                const slot = new SpecialSlot(pegA.pos.x, pegA.pos.y, pegB.pos.x, pegB.pos.y, type);
-                slot.pegIndex = idxA;
-                slot.pegIndex2 = idxB;
-                this.specialSlots.push(slot);
-                used.add(idxA); used.add(idxB);
-                created++;
+            const tryPlacePairs = (minSpacing) => {
+                for (const [idxA, idxB] of candidatePairs) {
+                    if (created >= effectiveSlotCount) break;
+                    if (used.has(idxA) || used.has(idxB)) continue;
+                    const pegA = this.pegs[idxA];
+                    const pegB = this.pegs[idxB];
+                    const cx = (pegA.pos.x + pegB.pos.x) * 0.5;
+                    const cy = (pegA.pos.y + pegB.pos.y) * 0.5;
+                    if (placedCenters.some(c => Math.hypot(c.x - cx, c.y - cy) < minSpacing)) continue;
+                    const type = effectiveSlots[created % effectiveSlots.length];
+                    const slot = new SpecialSlot(pegA.pos.x, pegA.pos.y, pegB.pos.x, pegB.pos.y, type);
+                    slot.pegIndex = idxA;
+                    slot.pegIndex2 = idxB;
+                    this.specialSlots.push(slot);
+                    placedCenters.push({ x: cx, y: cy });
+                    used.add(idxA); used.add(idxB);
+                    created++;
+                }
+            };
+            tryPlacePairs(50);
+            if (created < effectiveSlotCount) tryPlacePairs(28);
+            if (created < effectiveSlotCount) {
+                const remaining = validIdx.filter(i => !used.has(i) && this.pegs[i].pos.y >= bandLo && this.pegs[i].pos.y <= bandHi);
+                for (let k = remaining.length - 1; k > 0; k--) {
+                    const j = Math.floor(Math.random() * (k + 1));
+                    [remaining[k], remaining[j]] = [remaining[j], remaining[k]];
+                }
+                for (const idxA of remaining) {
+                    if (created >= effectiveSlotCount) break;
+                    const pegA = this.pegs[idxA];
+                    const type = effectiveSlots[created % effectiveSlots.length];
+                    const slot = new SpecialSlot(pegA.pos.x - 18, pegA.pos.y, pegA.pos.x + 18, pegA.pos.y, type);
+                    slot.pegIndex = idxA;
+                    slot.pegIndex2 = idxA;
+                    this.specialSlots.push(slot);
+                    used.add(idxA);
+                    created++;
+                }
             }
         }
 
@@ -1540,9 +1618,8 @@ export const game_phase = {
         if (typeof this.combat_recomputeActiveSkills === 'function') {
             this.combat_recomputeActiveSkills({ allowEditorPopup: false });
         }
-        // [技能充能迭代] skill_point 槽已退役；旧存档或旧逻辑带入时在入口过滤
-        let effectiveSlots = [...(this.unlockedSlots || [])].filter(t => t !== 'skill_point');
-        const effectiveSlotCount = Math.min(this.slotCount || 0, effectiveSlots.length > 0 ? (this.slotCount || 0) : 0);
+        let effectiveSlots = buildEffectiveSpecialSlotPool(this);
+        const effectiveSlotCount = Math.max(2, Math.min(5, this.slotCount || 2));
         if (CONFIG.debug) console.log(`[DEBUG] Starting special slot creation: effectiveSlots=${JSON.stringify(effectiveSlots)}, slotCount=${effectiveSlotCount}`);
         if (effectiveSlots.length > 0 && effectiveSlotCount > 0) {
             const slotTypes = effectiveSlots;

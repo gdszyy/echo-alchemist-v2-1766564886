@@ -1267,6 +1267,8 @@ export const ui_system = {
     },
 
     ui_renderPureEssencePanel(marbleDef, selectionIndex) {
+        const phaseSelection = document.getElementById('phase-selection');
+        if (phaseSelection) phaseSelection.classList.remove('is-replace-ammo');
         const panel = document.getElementById('marble-preview-panel');
         if (!panel) return;
         let host = document.getElementById('selection-augment-panel');
@@ -1687,6 +1689,7 @@ export const ui_system = {
         if (skipGrindBtn) skipGrindBtn.style.display = 'none';
         const _skipChaosBtnInReplace = document.getElementById('skip-chaos-btn');
         if (_skipChaosBtnInReplace) _skipChaosBtnInReplace.style.display = 'none';
+        document.getElementById('phase-selection')?.classList.add('is-replace-ammo');
         if (previewPanel) previewPanel.className = 'marble-preview-hidden';
 
         const newRecipes = ctx.newRecipes || [];

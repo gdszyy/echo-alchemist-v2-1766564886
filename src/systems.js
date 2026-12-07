@@ -51,6 +51,12 @@ import {
     resolveMarbleInnateStacks,
     getMarbleInnateCollected,
 } from './render/marble_craft_renderer.js';
+import {
+    ensureTruthFormatterStyles,
+    formatTruthBookRulesHtml,
+    highlightDamageNumbersHtml,
+    resolveEntryDefaultTone,
+} from './ui/truth_book_formatter.js';
 
 // ==================== 真理之书数据 ====================
 
@@ -1147,19 +1153,73 @@ function buildTranscendentCodexEntries() {
                 const coords = [
                     [1.5, 0], [2.5, 0], [3.5, 0],
                     [1.5, 1], [2.5, 1], [3.5, 1],
-                    [1.5, 2], [3.5, 2],
                 ];
                 coords.forEach(([c, r]) => {
                     game.enemies.push(new Enemy(c * w + w / 2, top + r * h + h / 2, 56, 56, 650));
                 });
             },
             loop: [
-                { type: 'log', text: '发射疾风超凡弹：每次弹跳落风锚并按几何构型织阵' },
-                { type: 'spawn_projectile', config: { damage: 14, bounce: 8, wind: 2, _refine: { forms: { wind: { rank: 2 } } } }, vel: { x: 4.5, y: -15 } },
-                { type: 'wait', frames: 120 },
-                { type: 'log', text: '4 锚成阵：蝴蝶双刃/风道切风 + 网格安全聚怪' },
-                { type: 'wait', frames: 140 },
-                { type: 'reset' },
+                { type: 'log', text: 'Ⅰ阶：每次弹跳落青翠风锚，4 锚织出蝴蝶双刃/风道切风' },
+                { type: 'wait', frames: 20 },
+                { type: 'spawn_projectile', config: { damage: 14, bounce: 6, wind: 2, _refine: { forms: { wind: { rank: 1 } } } }, vel: { x: 4.5, y: -12 } },
+                { type: 'wait', frames: 170 },
+                { type: 'next_step' },
+            ],
+            demoSteps: [
+                {
+                    label: '① 4锚织阵',
+                    caption: 'Ⅰ阶：每跳落风锚，凑齐 4 锚自动按几何构型切风刃',
+                    rank: 1,
+                    setup: (game) => {
+                        const w = game.enemyWidth, h = game.enemyHeight, top = game.combatGridTopY;
+                        [[1.5, 0], [2.5, 0], [3.5, 0], [1.5, 1], [3.5, 1]].forEach(([c, r]) => {
+                            game.enemies.push(new Enemy(c * w + w / 2, top + r * h + h / 2, 56, 56, 650));
+                        });
+                    },
+                    loop: [
+                        { type: 'log', text: 'Ⅰ阶：弹跳落 4 锚自动织就几何风阵' },
+                        { type: 'wait', frames: 18 },
+                        { type: 'spawn_projectile', config: { damage: 14, bounce: 6, wind: 2, _refine: { forms: { wind: { rank: 1 } } } }, vel: { x: 4.5, y: -12 } },
+                        { type: 'wait', frames: 175 },
+                        { type: 'next_step' },
+                    ],
+                },
+                {
+                    label: '② 安全聚怪',
+                    caption: 'Ⅱ阶：风阵激活触发「网格安全聚怪」拉拢小怪 + 30% 减速',
+                    rank: 2,
+                    setup: (game) => {
+                        const w = game.enemyWidth, h = game.enemyHeight, top = game.combatGridTopY;
+                        [[0.5, 0], [4.5, 0], [1.5, 1], [3.5, 1], [2.5, 2]].forEach(([c, r]) => {
+                            game.enemies.push(new Enemy(c * w + w / 2, top + r * h + h / 2, 56, 56, 680));
+                        });
+                    },
+                    loop: [
+                        { type: 'log', text: 'Ⅱ阶：成阵安全聚怪并施加 30% 减速' },
+                        { type: 'wait', frames: 18 },
+                        { type: 'spawn_projectile', config: { damage: 14, bounce: 7, wind: 2, _refine: { forms: { wind: { rank: 2 } } } }, vel: { x: -3.8, y: -12 } },
+                        { type: 'wait', frames: 180 },
+                        { type: 'next_step' },
+                    ],
+                },
+                {
+                    label: '③ 6锚终阵',
+                    caption: 'Ⅲ阶：单发上限升至 6 锚，织就全屏超级飓风与收口爆发',
+                    rank: 3,
+                    setup: (game) => {
+                        const w = game.enemyWidth, h = game.enemyHeight, top = game.combatGridTopY;
+                        [[1.0, 0], [2.5, 0], [4.0, 0], [1.5, 1], [3.5, 1], [2.5, 2]].forEach(([c, r]) => {
+                            game.enemies.push(new Enemy(c * w + w / 2, top + r * h + h / 2, 56, 56, 750));
+                        });
+                    },
+                    loop: [
+                        { type: 'log', text: 'Ⅲ阶：6 锚超级飓风终阵全屏扫荡！' },
+                        { type: 'wait', frames: 18 },
+                        { type: 'spawn_projectile', config: { damage: 16, bounce: 8, wind: 3, _refine: { forms: { wind: { rank: 3 } } } }, vel: { x: 3.4, y: -12 } },
+                        { type: 'wait', frames: 190 },
+                        { type: 'next_step' },
+                    ],
+                },
             ],
         },
         sword: {
@@ -1180,21 +1240,82 @@ function buildTranscendentCodexEntries() {
             ],
             setup: (game) => {
                 const w = game.enemyWidth, h = game.enemyHeight, top = game.combatGridTopY;
-                for (let r = 0; r < 4; r++) {
+                for (let r = 0; r < 3; r++) {
                     game.enemies.push(new Enemy(2.5 * w + w / 2, top + r * h + h / 2, 56, 56, 550));
                 }
-                game.enemies.push(
-                    new Enemy(1.5 * w + w / 2, top + 1 * h + h / 2, 56, 56, 450),
-                    new Enemy(3.5 * w + w / 2, top + 2 * h + h / 2, 56, 56, 450),
-                );
             },
             loop: [
-                { type: 'log', text: '发射飞剑超凡弹：母剑贯穿召子剑群并留下剑气光墙' },
-                { type: 'spawn_projectile', config: { damage: 16, pierce: 6, _refine: { forms: { sword: { rank: 3 } } } }, vel: { x: 0.4, y: -16 } },
-                { type: 'wait', frames: 90 },
-                { type: 'log', text: '子剑群锁敌俯冲斩击，3 剑痕触发万剑归宗！' },
-                { type: 'wait', frames: 150 },
-                { type: 'reset' },
+                { type: 'log', text: 'Ⅰ阶：母剑贯穿召子剑悬停 + 锁敌俯冲斩击' },
+                { type: 'wait', frames: 18 },
+                { type: 'spawn_projectile', config: { damage: 16, pierce: 5, _refine: { forms: { sword: { rank: 1 } } } }, vel: { x: 0.2, y: -12 } },
+                { type: 'wait', frames: 165 },
+                { type: 'next_step' },
+            ],
+            demoSteps: [
+                {
+                    label: '① 母子剑群',
+                    caption: 'Ⅰ阶：母剑每穿透 1 敌召出联结子剑，挥剑气并锁敌俯冲',
+                    rank: 1,
+                    setup: (game) => {
+                        const w = game.enemyWidth, h = game.enemyHeight, top = game.combatGridTopY;
+                        for (let r = 0; r < 3; r++) {
+                            game.enemies.push(new Enemy(2.5 * w + w / 2, top + r * h + h / 2, 56, 56, 550));
+                        }
+                        game.enemies.push(new Enemy(1.5 * w + w / 2, top + 1 * h + h / 2, 56, 56, 450));
+                    },
+                    loop: [
+                        { type: 'log', text: 'Ⅰ阶：母剑穿透召唤子剑，挥出范围剑气斩' },
+                        { type: 'wait', frames: 18 },
+                        { type: 'spawn_projectile', config: { damage: 16, pierce: 5, _refine: { forms: { sword: { rank: 1 } } } }, vel: { x: 0.2, y: -12 } },
+                        { type: 'wait', frames: 170 },
+                        { type: 'next_step' },
+                    ],
+                },
+                {
+                    label: '② 剑气光墙',
+                    caption: 'Ⅱ阶：穿透轨线驻留 1.2 秒青白剑气光墙持续切割',
+                    rank: 2,
+                    setup: (game) => {
+                        const w = game.enemyWidth, h = game.enemyHeight, top = game.combatGridTopY;
+                        for (let r = 0; r < 3; r++) {
+                            game.enemies.push(new Enemy(2.5 * w + w / 2, top + r * h + h / 2, 56, 56, 650));
+                        }
+                        game.enemies.push(
+                            new Enemy(1.5 * w + w / 2, top + 1 * h + h / 2, 56, 56, 480),
+                            new Enemy(3.5 * w + w / 2, top + 1 * h + h / 2, 56, 56, 480),
+                        );
+                    },
+                    loop: [
+                        { type: 'log', text: 'Ⅱ阶：母剑轨线留驻 1.2s 青白剑气光墙' },
+                        { type: 'wait', frames: 18 },
+                        { type: 'spawn_projectile', config: { damage: 16, pierce: 6, _refine: { forms: { sword: { rank: 2 } } } }, vel: { x: 0.3, y: -12 } },
+                        { type: 'wait', frames: 175 },
+                        { type: 'next_step' },
+                    ],
+                },
+                {
+                    label: '③ 万剑归宗',
+                    caption: 'Ⅲ阶：叠满 3 层剑痕清零引爆「万剑归宗」齐射追猎',
+                    rank: 3,
+                    setup: (game) => {
+                        const w = game.enemyWidth, h = game.enemyHeight, top = game.combatGridTopY;
+                        const boss = new Enemy(2.5 * w + w / 2, top + 1 * h + h / 2, 62, 62, 1200);
+                        boss.swordMarks = 2;
+                        game.enemies.push(
+                            boss,
+                            new Enemy(2.5 * w + w / 2, top + 2 * h + h / 2, 56, 56, 520),
+                            new Enemy(1.5 * w + w / 2, top + 0 * h + h / 2, 56, 56, 460),
+                            new Enemy(3.5 * w + w / 2, top + 0 * h + h / 2, 56, 56, 460),
+                        );
+                    },
+                    loop: [
+                        { type: 'log', text: 'Ⅲ阶：剑痕满 3 层引爆万剑归宗全屏齐射！' },
+                        { type: 'wait', frames: 18 },
+                        { type: 'spawn_projectile', config: { damage: 18, pierce: 7, _refine: { forms: { sword: { rank: 3 } } } }, vel: { x: 0, y: -12 } },
+                        { type: 'wait', frames: 195 },
+                        { type: 'next_step' },
+                    ],
+                },
             ],
         },
         cluster: {
@@ -1217,17 +1338,74 @@ function buildTranscendentCodexEntries() {
                 const w = game.enemyWidth, h = game.enemyHeight, top = game.combatGridTopY;
                 for (let r = 0; r < 3; r++) {
                     for (let c = 1; c <= 3; c++) {
-                        game.enemies.push(new Enemy((c + 0.5) * w + w / 2, top + r * h + h / 2, 56, 56, 420));
+                        game.enemies.push(new Enemy((c + 0.5) * w + w / 2, top + r * h + h / 2, 54, 54, 420));
                     }
                 }
             },
             loop: [
-                { type: 'log', text: '发射集束星雨超凡弹：首击裂变破片 + 磁吸索敌' },
-                { type: 'spawn_projectile', config: { damage: 14, scatter: 4, _refine: { forms: { cluster: { rank: 3 } } } }, vel: { x: 0, y: -15 } },
-                { type: 'wait', frames: 80 },
-                { type: 'log', text: '发射 0.35s 后向最密敌列降下 3 道垂直陨星雨！' },
-                { type: 'wait', frames: 150 },
-                { type: 'reset' },
+                { type: 'log', text: 'Ⅰ阶：首击向后排扇形裂变 2 枚高能子破片' },
+                { type: 'wait', frames: 18 },
+                { type: 'spawn_projectile', config: { damage: 14, scatter: 3, _refine: { forms: { cluster: { rank: 1 } } } }, vel: { x: 0, y: -12 } },
+                { type: 'wait', frames: 165 },
+                { type: 'next_step' },
+            ],
+            demoSteps: [
+                {
+                    label: '① 扇形裂变',
+                    caption: 'Ⅰ阶：命中前排瞬间向后排扇形迸裂 2 枚高能子破片',
+                    rank: 1,
+                    setup: (game) => {
+                        const w = game.enemyWidth, h = game.enemyHeight, top = game.combatGridTopY;
+                        game.enemies.push(new Enemy(2.5 * w + w / 2, top + 2 * h + h / 2, 56, 56, 360));
+                        [[1.5, 0], [2.5, 0], [3.5, 0]].forEach(([c, r]) => {
+                            game.enemies.push(new Enemy(c * w + w / 2, top + r * h + h / 2, 54, 54, 420));
+                        });
+                    },
+                    loop: [
+                        { type: 'log', text: 'Ⅰ阶：首击后向后排扇形裂变 2 破片' },
+                        { type: 'wait', frames: 18 },
+                        { type: 'spawn_projectile', config: { damage: 14, scatter: 3, _refine: { forms: { cluster: { rank: 1 } } } }, vel: { x: 0, y: -12 } },
+                        { type: 'wait', frames: 165 },
+                        { type: 'next_step' },
+                    ],
+                },
+                {
+                    label: '② 磁吸索敌',
+                    caption: 'Ⅱ阶：飞行中触发 ±12° 温和磁吸修正，边缘斜射稳稳咬住目标',
+                    rank: 2,
+                    setup: (game) => {
+                        const w = game.enemyWidth, h = game.enemyHeight, top = game.combatGridTopY;
+                        [[1.2, 1], [3.8, 1], [2.5, 0]].forEach(([c, r]) => {
+                            game.enemies.push(new Enemy(c * w + w / 2, top + r * h + h / 2, 56, 56, 460));
+                        });
+                    },
+                    loop: [
+                        { type: 'log', text: 'Ⅱ阶：偏角飞行自动磁吸修正咬向敌军' },
+                        { type: 'wait', frames: 18 },
+                        { type: 'spawn_projectile', config: { damage: 15, scatter: 4, _refine: { forms: { cluster: { rank: 2 } } } }, vel: { x: 3.4, y: -11.5 } },
+                        { type: 'wait', frames: 170 },
+                        { type: 'next_step' },
+                    ],
+                },
+                {
+                    label: '③ 陨星雨',
+                    caption: 'Ⅲ阶：发射 0.35s 后锁定最密集敌列降下 3 道垂直陨星雨',
+                    rank: 3,
+                    setup: (game) => {
+                        const w = game.enemyWidth, h = game.enemyHeight, top = game.combatGridTopY;
+                        for (let r = 0; r < 3; r++) {
+                            game.enemies.push(new Enemy(3.5 * w + w / 2, top + r * h + h / 2, 54, 54, 480));
+                        }
+                        game.enemies.push(new Enemy(1.5 * w + w / 2, top + 1 * h + h / 2, 54, 54, 400));
+                    },
+                    loop: [
+                        { type: 'log', text: 'Ⅲ阶：锁定最密敌列降下 3 道垂直陨星雨！' },
+                        { type: 'wait', frames: 18 },
+                        { type: 'spawn_projectile', config: { damage: 16, scatter: 5, _refine: { forms: { cluster: { rank: 3 } } } }, vel: { x: 0, y: -12 } },
+                        { type: 'wait', frames: 185 },
+                        { type: 'next_step' },
+                    ],
+                },
             ],
         },
         solar: {
@@ -1248,21 +1426,78 @@ function buildTranscendentCodexEntries() {
             ],
             setup: (game) => {
                 const w = game.enemyWidth, h = game.enemyHeight, top = game.combatGridTopY;
-                const center = new Enemy(2.5 * w + w / 2, top + 1 * h + h / 2, 58, 58, 120, 400, 'normal', ['shield']);
-                center.temp = 80;
-                center.shieldCharges = 2;
-                game.enemies.push(center);
-                [[2.5, 0], [1.5, 1], [3.5, 1], [2.5, 2]].forEach(([c, r]) => {
-                    game.enemies.push(new Enemy(c * w + w / 2, top + r * h + h / 2, 56, 56, 360));
-                });
+                game.enemies.push(
+                    new Enemy(2.5 * w + w / 2, top + 1 * h + h / 2, 58, 58, 520),
+                    new Enemy(1.5 * w + w / 2, top + 1 * h + h / 2, 56, 56, 400),
+                );
             },
             loop: [
-                { type: 'log', text: '发射熔核超凡弹：铺焦土格 + 剥盾 + 过热引爆十字火环' },
-                { type: 'spawn_projectile', config: { damage: 28, pyro: 8, _refine: { forms: { solar: { rank: 3 } } } }, vel: { x: 0, y: -15 } },
-                { type: 'wait', frames: 70 },
-                { type: 'spawn_projectile', config: { damage: 110, pyro: 8, _refine: { forms: { solar: { rank: 3 } } } }, vel: { x: 0, y: -15 } },
-                { type: 'wait', frames: 150 },
-                { type: 'reset' },
+                { type: 'log', text: 'Ⅰ阶：命中在敌格灼刻 2 回合焦土格' },
+                { type: 'wait', frames: 18 },
+                { type: 'spawn_projectile', config: { damage: 28, pyro: 8, _refine: { forms: { solar: { rank: 1 } } } }, vel: { x: 0, y: -12 } },
+                { type: 'wait', frames: 155 },
+                { type: 'next_step' },
+            ],
+            demoSteps: [
+                {
+                    label: '① 焦土灼烧',
+                    caption: 'Ⅰ阶：命中瞬间在敌格灼刻持续 2 回合的烈焰焦土格',
+                    rank: 1,
+                    setup: (game) => {
+                        const w = game.enemyWidth, h = game.enemyHeight, top = game.combatGridTopY;
+                        game.enemies.push(new Enemy(2.5 * w + w / 2, top + 1 * h + h / 2, 58, 58, 600));
+                    },
+                    loop: [
+                        { type: 'log', text: 'Ⅰ阶：在命中格灼刻 2 回合焦土格持续灼伤' },
+                        { type: 'wait', frames: 18 },
+                        { type: 'spawn_projectile', config: { damage: 28, pyro: 8, _refine: { forms: { solar: { rank: 1 } } } }, vel: { x: 0, y: -12 } },
+                        { type: 'wait', frames: 140 },
+                        { type: 'next_step' },
+                    ],
+                },
+                {
+                    label: '② 过热十字爆',
+                    caption: 'Ⅱ阶：击杀 ≥50°C 过热敌军，立刻向十字四邻格引爆火环',
+                    rank: 2,
+                    setup: (game) => {
+                        const w = game.enemyWidth, h = game.enemyHeight, top = game.combatGridTopY;
+                        const center = new Enemy(2.5 * w + w / 2, top + 1 * h + h / 2, 58, 58, 90, 400);
+                        center.temp = 85;
+                        game.enemies.push(center);
+                        [[2.5, 0], [1.5, 1], [3.5, 1], [2.5, 2]].forEach(([c, r]) => {
+                            game.enemies.push(new Enemy(c * w + w / 2, top + r * h + h / 2, 54, 54, 380));
+                        });
+                    },
+                    loop: [
+                        { type: 'log', text: 'Ⅱ阶：击杀过热核心，引爆十字邻格火环！' },
+                        { type: 'wait', frames: 18 },
+                        { type: 'spawn_projectile', config: { damage: 110, pyro: 10, _refine: { forms: { solar: { rank: 2 } } } }, vel: { x: 0, y: -12 } },
+                        { type: 'wait', frames: 165 },
+                        { type: 'next_step' },
+                    ],
+                },
+                {
+                    label: '③ 破盾热浪',
+                    caption: 'Ⅲ阶：火伤直接剥离 1 层护盾并掀起全场热浪波横扫',
+                    rank: 3,
+                    setup: (game) => {
+                        const w = game.enemyWidth, h = game.enemyHeight, top = game.combatGridTopY;
+                        const guarded = new Enemy(2.5 * w + w / 2, top + 1 * h + h / 2, 58, 58, 500, 500, 'normal', ['shield']);
+                        guarded.shieldCharges = 2;
+                        game.enemies.push(
+                            guarded,
+                            new Enemy(1.5 * w + w / 2, top + 0 * h + h / 2, 54, 54, 240),
+                            new Enemy(3.5 * w + w / 2, top + 0 * h + h / 2, 54, 54, 240),
+                        );
+                    },
+                    loop: [
+                        { type: 'log', text: 'Ⅲ阶：火伤剥离护盾 + 掀起全场热浪波！' },
+                        { type: 'wait', frames: 18 },
+                        { type: 'spawn_projectile', config: { damage: 45, pyro: 10, _refine: { forms: { solar: { rank: 3 } } } }, vel: { x: 0, y: -12 } },
+                        { type: 'wait', frames: 170 },
+                        { type: 'next_step' },
+                    ],
+                },
             ],
         },
         permafrost: {
@@ -1283,20 +1518,81 @@ function buildTranscendentCodexEntries() {
             ],
             setup: (game) => {
                 const w = game.enemyWidth, h = game.enemyHeight, top = game.combatGridTopY;
-                const front = new Enemy(2.5 * w + w / 2, top + 2 * h + h / 2, 58, 58, 80, 500);
-                front.temp = -100;
-                const back = new Enemy(2.5 * w + w / 2, top + 1 * h + h / 2, 58, 58, 450);
-                const sideL = new Enemy(1.5 * w + w / 2, top + 2 * h + h / 2, 56, 56, 400);
-                const sideR = new Enemy(3.5 * w + w / 2, top + 2 * h + h / 2, 56, 56, 400);
-                game.enemies.push(front, back, sideL, sideR);
+                const center = new Enemy(2.5 * w + w / 2, top + 1 * h + h / 2, 58, 58, 420);
+                center.temp = -100;
+                game.enemies.push(
+                    center,
+                    new Enemy(1.5 * w + w / 2, top + 1 * h + h / 2, 54, 54, 400),
+                    new Enemy(3.5 * w + w / 2, top + 1 * h + h / 2, 54, 54, 400),
+                );
             },
             loop: [
-                { type: 'log', text: '发射冰棺超凡弹：击杀冻结前排触发霜寒溅射 + 立冰柱路障' },
-                { type: 'spawn_projectile', config: { damage: 95, cryo: 8, _refine: { forms: { permafrost: { rank: 3 } } } }, vel: { x: 0, y: -15 } },
-                { type: 'wait', frames: 90 },
-                { type: 'log', text: '冰棱柱路障卡住后排推进，低血冻结触发极寒斩杀！' },
-                { type: 'wait', frames: 140 },
-                { type: 'reset' },
+                { type: 'log', text: 'Ⅰ阶：命中冰冷目标向邻格溅射低温霜寒' },
+                { type: 'wait', frames: 18 },
+                { type: 'spawn_projectile', config: { damage: 24, cryo: 8, _refine: { forms: { permafrost: { rank: 1 } } } }, vel: { x: 0, y: -12 } },
+                { type: 'wait', frames: 155 },
+                { type: 'next_step' },
+            ],
+            demoSteps: [
+                {
+                    label: '① 霜寒溅射',
+                    caption: 'Ⅰ阶：命中冻结目标自动向左右邻格溅射低温霜寒',
+                    rank: 1,
+                    setup: (game) => {
+                        const w = game.enemyWidth, h = game.enemyHeight, top = game.combatGridTopY;
+                        const center = new Enemy(2.5 * w + w / 2, top + 1 * h + h / 2, 58, 58, 420);
+                        center.temp = -100;
+                        game.enemies.push(
+                            center,
+                            new Enemy(1.5 * w + w / 2, top + 1 * h + h / 2, 54, 54, 400),
+                            new Enemy(3.5 * w + w / 2, top + 1 * h + h / 2, 54, 54, 400),
+                        );
+                    },
+                    loop: [
+                        { type: 'log', text: 'Ⅰ阶：命中冻结核心，霜寒向邻格连锁溅射' },
+                        { type: 'wait', frames: 18 },
+                        { type: 'spawn_projectile', config: { damage: 24, cryo: 8, _refine: { forms: { permafrost: { rank: 1 } } } }, vel: { x: 0, y: -12 } },
+                        { type: 'wait', frames: 155 },
+                        { type: 'next_step' },
+                    ],
+                },
+                {
+                    label: '② 冰柱卡路',
+                    caption: 'Ⅱ阶：击杀冻结前排立起 1 回合实体「冰棱柱」卡死同列后排',
+                    rank: 2,
+                    setup: (game) => {
+                        const w = game.enemyWidth, h = game.enemyHeight, top = game.combatGridTopY;
+                        const front = new Enemy(2.5 * w + w / 2, top + 2 * h + h / 2, 58, 58, 70, 500);
+                        front.temp = -100;
+                        const back = new Enemy(2.5 * w + w / 2, top + 1 * h + h / 2, 58, 58, 450);
+                        game.enemies.push(front, back);
+                    },
+                    loop: [
+                        { type: 'log', text: 'Ⅱ阶：击杀冻结前排，原地立起冰棱柱卡住后排' },
+                        { type: 'wait', frames: 18 },
+                        { type: 'spawn_projectile', config: { damage: 95, cryo: 8, _refine: { forms: { permafrost: { rank: 2 } } } }, vel: { x: 0, y: -12 } },
+                        { type: 'wait', frames: 165 },
+                        { type: 'next_step' },
+                    ],
+                },
+                {
+                    label: '③ 极寒斩杀',
+                    caption: 'Ⅲ阶：血量 <15% 的冻结非 Boss 瞬间触发「极寒斩杀」碎冰秒杀',
+                    rank: 3,
+                    setup: (game) => {
+                        const w = game.enemyWidth, h = game.enemyHeight, top = game.combatGridTopY;
+                        const lowFrozen = new Enemy(2.5 * w + w / 2, top + 1 * h + h / 2, 60, 60, 120, 1000);
+                        lowFrozen.temp = -100;
+                        game.enemies.push(lowFrozen);
+                    },
+                    loop: [
+                        { type: 'log', text: 'Ⅲ阶：冻结残血触发极寒斩杀一击碎冰秒杀！' },
+                        { type: 'wait', frames: 18 },
+                        { type: 'spawn_projectile', config: { damage: 20, cryo: 8, _refine: { forms: { permafrost: { rank: 3 } } } }, vel: { x: 0, y: -12 } },
+                        { type: 'wait', frames: 160 },
+                        { type: 'next_step' },
+                    ],
+                },
             ],
         },
         tesla: {
@@ -1317,21 +1613,79 @@ function buildTranscendentCodexEntries() {
             ],
             setup: (game) => {
                 const w = game.enemyWidth, h = game.enemyHeight, top = game.combatGridTopY;
-                const rodA = new Enemy(1.5 * w + w / 2, top + 1 * h + h / 2, 58, 58, 900, 900, 'elite', ['shield']);
-                rodA.shieldCharges = 2;
-                const mid = new Enemy(2.5 * w + w / 2, top + 1 * h + h / 2, 56, 56, 450);
-                const rodB = new Enemy(3.5 * w + w / 2, top + 1 * h + h / 2, 58, 58, 850, 850);
-                rodA.temp = -40;
-                rodB.temp = -40;
-                game.enemies.push(rodA, mid, rodB);
+                const rod = new Enemy(3.5 * w + w / 2, top + 1 * h + h / 2, 58, 58, 900, 900);
+                const left = new Enemy(1.5 * w + w / 2, top + 2 * h + h / 2, 54, 54, 420);
+                game.enemies.push(rod, left);
             },
             loop: [
-                { type: 'log', text: '发射磁暴超凡弹：挂引雷针 → 双针结高压电网 → 电弧破盾' },
-                { type: 'spawn_projectile', config: { damage: 18, lightning: 8, bounce: 4, _refine: { forms: { tesla: { rank: 3 } } } }, vel: { x: -2.2, y: -15 } },
-                { type: 'wait', frames: 90 },
-                { type: 'spawn_projectile', config: { damage: 18, lightning: 8, bounce: 4, _refine: { forms: { tesla: { rank: 3 } } } }, vel: { x: 2.2, y: -15 } },
-                { type: 'wait', frames: 150 },
-                { type: 'reset' },
+                { type: 'log', text: 'Ⅰ阶：高血怪挂引雷针，攻击他敌自动导引电弧' },
+                { type: 'wait', frames: 18 },
+                { type: 'spawn_projectile', config: { damage: 18, lightning: 8, bounce: 3, _refine: { forms: { tesla: { rank: 1 } } } }, vel: { x: -2.2, y: -12 } },
+                { type: 'wait', frames: 165 },
+                { type: 'next_step' },
+            ],
+            demoSteps: [
+                {
+                    label: '① 引雷导弧',
+                    caption: 'Ⅰ阶：为最高血敌插上引雷针，攻击左侧小怪自动向其导弧',
+                    rank: 1,
+                    setup: (game) => {
+                        const w = game.enemyWidth, h = game.enemyHeight, top = game.combatGridTopY;
+                        const rod = new Enemy(3.5 * w + w / 2, top + 1 * h + h / 2, 58, 58, 900, 900);
+                        const left = new Enemy(1.5 * w + w / 2, top + 2 * h + h / 2, 54, 54, 420);
+                        game.enemies.push(rod, left);
+                    },
+                    loop: [
+                        { type: 'log', text: 'Ⅰ阶：高血敌挂引雷针 → 击中他敌自动导弧' },
+                        { type: 'wait', frames: 18 },
+                        { type: 'spawn_projectile', config: { damage: 18, lightning: 8, bounce: 3, _refine: { forms: { tesla: { rank: 1 } } } }, vel: { x: -2.0, y: -12 } },
+                        { type: 'wait', frames: 165 },
+                        { type: 'next_step' },
+                    ],
+                },
+                {
+                    label: '② 高压电网',
+                    caption: 'Ⅱ阶：两枚引雷针之间结成「高压电网线」持续电击穿线敌人',
+                    rank: 2,
+                    setup: (game) => {
+                        const w = game.enemyWidth, h = game.enemyHeight, top = game.combatGridTopY;
+                        const rodA = new Enemy(1.5 * w + w / 2, top + 1 * h + h / 2, 58, 58, 900, 900);
+                        const mid = new Enemy(2.5 * w + w / 2, top + 1 * h + h / 2, 54, 54, 450);
+                        const rodB = new Enemy(3.5 * w + w / 2, top + 1 * h + h / 2, 58, 58, 860, 860);
+                        rodA.temp = -40;
+                        rodB.temp = -40;
+                        game.enemies.push(rodA, mid, rodB);
+                    },
+                    loop: [
+                        { type: 'log', text: 'Ⅱ阶：双引雷针连线结成高压电网线！' },
+                        { type: 'wait', frames: 18 },
+                        { type: 'spawn_projectile', config: { damage: 18, lightning: 8, bounce: 4, _refine: { forms: { tesla: { rank: 2 } } } }, vel: { x: -2.0, y: -12 } },
+                        { type: 'wait', frames: 45 },
+                        { type: 'spawn_projectile', config: { damage: 18, lightning: 8, bounce: 4, _refine: { forms: { tesla: { rank: 2 } } } }, vel: { x: 2.0, y: -12 } },
+                        { type: 'wait', frames: 145 },
+                        { type: 'next_step' },
+                    ],
+                },
+                {
+                    label: '③ 电弧破盾',
+                    caption: 'Ⅲ阶：磁暴触发的电弧直接剥离护盾敌军 1 层护盾',
+                    rank: 3,
+                    setup: (game) => {
+                        const w = game.enemyWidth, h = game.enemyHeight, top = game.combatGridTopY;
+                        const shieldRod = new Enemy(3.0 * w + w / 2, top + 1 * h + h / 2, 58, 58, 900, 900, 'elite', ['shield']);
+                        shieldRod.shieldCharges = 2;
+                        shieldRod.temp = -50;
+                        const trigger = new Enemy(1.5 * w + w / 2, top + 2 * h + h / 2, 54, 54, 420);
+                        game.enemies.push(shieldRod, trigger);
+                    },
+                    loop: [
+                        { type: 'log', text: 'Ⅲ阶：磁暴电弧命中直接剥离 1 层护盾！' },
+                        { type: 'wait', frames: 18 },
+                        { type: 'spawn_projectile', config: { damage: 22, lightning: 9, bounce: 4, _refine: { forms: { tesla: { rank: 3 } } } }, vel: { x: -2.0, y: -12 } },
+                        { type: 'wait', frames: 165 },
+                        { type: 'next_step' },
+                    ],
+                },
             ],
         },
         plague: {
@@ -1356,18 +1710,83 @@ function buildTranscendentCodexEntries() {
                 center.venomStacks = 14;
                 game.enemies.push(center);
                 [[2.5, 0], [1.5, 1], [3.5, 1], [2.5, 2]].forEach(([c, r]) => {
-                    const n = new Enemy(c * w + w / 2, top + r * h + h / 2, 56, 56, 420);
+                    const n = new Enemy(c * w + w / 2, top + r * h + h / 2, 54, 54, 420);
                     n.venomStacks = 4;
                     game.enemies.push(n);
                 });
             },
             loop: [
-                { type: 'log', text: '发射瘟疫超凡弹：击杀高毒目标 100% 毒层十字传染 + 引爆毒囊' },
-                { type: 'spawn_projectile', config: { damage: 85, venom: 8, _refine: { forms: { plague: { rank: 3 } } } }, vel: { x: 0, y: -15 } },
-                { type: 'wait', frames: 100 },
-                { type: 'log', text: '中毒敌军行动前额外跳毒并蚀穿 1 层护盾！' },
-                { type: 'wait', frames: 130 },
-                { type: 'reset' },
+                { type: 'log', text: 'Ⅰ阶：击杀高毒核心，100% 剩余毒层十字传染' },
+                { type: 'wait', frames: 18 },
+                { type: 'spawn_projectile', config: { damage: 85, venom: 8, _refine: { forms: { plague: { rank: 1 } } } }, vel: { x: 0, y: -12 } },
+                { type: 'wait', frames: 165 },
+                { type: 'next_step' },
+            ],
+            demoSteps: [
+                {
+                    label: '① 十字传毒',
+                    caption: 'Ⅰ阶：击杀高毒敌人，100% 剩余毒层无损传染至十字邻格',
+                    rank: 1,
+                    setup: (game) => {
+                        const w = game.enemyWidth, h = game.enemyHeight, top = game.combatGridTopY;
+                        const center = new Enemy(2.5 * w + w / 2, top + 1 * h + h / 2, 58, 58, 70, 400);
+                        center.venomStacks = 14;
+                        game.enemies.push(center);
+                        [[2.5, 0], [1.5, 1], [3.5, 1], [2.5, 2]].forEach(([c, r]) => {
+                            const n = new Enemy(c * w + w / 2, top + r * h + h / 2, 54, 54, 420);
+                            n.venomStacks = 3;
+                            game.enemies.push(n);
+                        });
+                    },
+                    loop: [
+                        { type: 'log', text: 'Ⅰ阶：击杀中心毒源，100% 毒层向四邻扩散' },
+                        { type: 'wait', frames: 18 },
+                        { type: 'spawn_projectile', config: { damage: 85, venom: 8, _refine: { forms: { plague: { rank: 1 } } } }, vel: { x: 0, y: -12 } },
+                        { type: 'wait', frames: 160 },
+                        { type: 'next_step' },
+                    ],
+                },
+                {
+                    label: '② 提前蚀盾',
+                    caption: 'Ⅱ阶：敌军回合行动时额外提前跳毒并蚀穿 1 层护盾',
+                    rank: 2,
+                    setup: (game) => {
+                        const w = game.enemyWidth, h = game.enemyHeight, top = game.combatGridTopY;
+                        const shielded = new Enemy(2.5 * w + w / 2, top + 1 * h + h / 2, 58, 58, 500, 500, 'normal', ['shield']);
+                        shielded.shieldCharges = 2;
+                        shielded.venomStacks = 10;
+                        game.enemies.push(shielded);
+                    },
+                    loop: [
+                        { type: 'log', text: 'Ⅱ阶：命中挂瘟疫，敌军行动前提前跳毒蚀盾' },
+                        { type: 'wait', frames: 18 },
+                        { type: 'spawn_projectile', config: { damage: 24, venom: 8, _refine: { forms: { plague: { rank: 2 } } } }, vel: { x: 0, y: -12 } },
+                        { type: 'wait', frames: 55 },
+                        { type: 'enemy_turn', targetIdx: 0 },
+                        { type: 'wait', frames: 115 },
+                        { type: 'next_step' },
+                    ],
+                },
+                {
+                    label: '③ 全场爆囊',
+                    caption: 'Ⅲ阶：引爆全场所有中毒目标毒囊，按软上限瞬间收割',
+                    rank: 3,
+                    setup: (game) => {
+                        const w = game.enemyWidth, h = game.enemyHeight, top = game.combatGridTopY;
+                        [[1.5, 0], [2.5, 0], [3.5, 0], [1.5, 1], [2.5, 1], [3.5, 1]].forEach(([c, r]) => {
+                            const n = new Enemy(c * w + w / 2, top + r * h + h / 2, 54, 54, 420);
+                            n.venomStacks = 12;
+                            game.enemies.push(n);
+                        });
+                    },
+                    loop: [
+                        { type: 'log', text: 'Ⅲ阶：引爆全场毒囊，全屏毒素同时炸裂！' },
+                        { type: 'wait', frames: 18 },
+                        { type: 'spawn_projectile', config: { damage: 30, venom: 10, _refine: { forms: { plague: { rank: 3 } } } }, vel: { x: 0, y: -12 } },
+                        { type: 'wait', frames: 165 },
+                        { type: 'next_step' },
+                    ],
+                },
             ],
         },
         prism: {
@@ -1390,17 +1809,72 @@ function buildTranscendentCodexEntries() {
                 const w = game.enemyWidth, h = game.enemyHeight, top = game.combatGridTopY;
                 game.enemies.push(
                     new Enemy(2.5 * w + w / 2, top + 1 * h + h / 2, 60, 60, 750),
-                    new Enemy(1.5 * w + w / 2, top + 1 * h + h / 2, 56, 56, 480),
-                    new Enemy(3.5 * w + w / 2, top + 1 * h + h / 2, 56, 56, 480),
                 );
             },
             loop: [
-                { type: 'log', text: '发射棱镜反应核超凡弹：同帧强触多元素反应 + 全谱折射' },
-                { type: 'spawn_projectile', config: { damage: 16, pyro: 4, cryo: 4, lightning: 3, _refine: { forms: { prism: { rank: 3 } } } }, vel: { x: 0, y: -15 } },
-                { type: 'wait', frames: 90 },
-                { type: 'log', text: '对 Boss 自动补破绽，向邻近 2 名敌军折射全光谱光束！' },
-                { type: 'wait', frames: 140 },
-                { type: 'reset' },
+                { type: 'log', text: 'Ⅰ阶：混装多元素同帧强制触发热震/超导反应' },
+                { type: 'wait', frames: 18 },
+                { type: 'spawn_projectile', config: { damage: 16, pyro: 4, cryo: 4, lightning: 3, _refine: { forms: { prism: { rank: 1 } } } }, vel: { x: 0, y: -12 } },
+                { type: 'wait', frames: 155 },
+                { type: 'next_step' },
+            ],
+            demoSteps: [
+                {
+                    label: '① 强制反应',
+                    caption: 'Ⅰ阶：弹内 ≥2 种元素同帧强制引爆热震 / 超导 / 燃爆反应',
+                    rank: 1,
+                    setup: (game) => {
+                        const w = game.enemyWidth, h = game.enemyHeight, top = game.combatGridTopY;
+                        game.enemies.push(new Enemy(2.5 * w + w / 2, top + 1 * h + h / 2, 62, 62, 850));
+                    },
+                    loop: [
+                        { type: 'log', text: 'Ⅰ阶：火+冰+雷同帧强制引爆组合反应！' },
+                        { type: 'wait', frames: 18 },
+                        { type: 'spawn_projectile', config: { damage: 18, pyro: 5, cryo: 5, lightning: 4, _refine: { forms: { prism: { rank: 1 } } } }, vel: { x: 0, y: -12 } },
+                        { type: 'wait', frames: 155 },
+                        { type: 'next_step' },
+                    ],
+                },
+                {
+                    label: '② Boss补破绽',
+                    caption: 'Ⅱ阶：命中首领自动读取其破绽谱并补齐 +1 层破绽属性',
+                    rank: 2,
+                    setup: (game) => {
+                        const w = game.enemyWidth, h = game.enemyHeight, top = game.combatGridTopY;
+                        const boss = new Enemy(2.5 * w + w / 2, top + 1 * h + h / 2, 68, 68, 1600, 1600, 'boss');
+                        boss.bossType = 'ignis';
+                        boss.weaknessTypes = ['pierce', 'pyro'];
+                        boss.weaknessProgress = { pierce: 0, pyro: 0 };
+                        game.enemies.push(boss);
+                    },
+                    loop: [
+                        { type: 'log', text: 'Ⅱ阶：命中首领自动补齐 +1 层破绽属性！' },
+                        { type: 'wait', frames: 18 },
+                        { type: 'spawn_projectile', config: { damage: 20, pyro: 4, cryo: 4, _refine: { forms: { prism: { rank: 2 } } } }, vel: { x: 0, y: -12 } },
+                        { type: 'wait', frames: 160 },
+                        { type: 'next_step' },
+                    ],
+                },
+                {
+                    label: '③ 全谱折射',
+                    caption: 'Ⅲ阶：命中后向至多 2 名邻近敌军折射「全光谱光束」扩散元素',
+                    rank: 3,
+                    setup: (game) => {
+                        const w = game.enemyWidth, h = game.enemyHeight, top = game.combatGridTopY;
+                        game.enemies.push(
+                            new Enemy(2.5 * w + w / 2, top + 1 * h + h / 2, 58, 58, 750),
+                            new Enemy(1.2 * w + w / 2, top + 1 * h + h / 2, 54, 54, 480),
+                            new Enemy(3.8 * w + w / 2, top + 1 * h + h / 2, 54, 54, 480),
+                        );
+                    },
+                    loop: [
+                        { type: 'log', text: 'Ⅲ阶：向邻近 2 敌折射全光谱光束同步扩散！' },
+                        { type: 'wait', frames: 18 },
+                        { type: 'spawn_projectile', config: { damage: 18, pyro: 4, cryo: 4, lightning: 4, _refine: { forms: { prism: { rank: 3 } } } }, vel: { x: 0, y: -12 } },
+                        { type: 'wait', frames: 165 },
+                        { type: 'next_step' },
+                    ],
+                },
             ],
         },
     };
@@ -1463,6 +1937,7 @@ function buildTranscendentCodexEntries() {
                 { type: 'wait', frames: 120 },
                 { type: 'reset' },
             ],
+            demoSteps: guide.demoSteps || null,
         };
     });
 
@@ -1483,19 +1958,55 @@ function buildTranscendentCodexEntries() {
             setup: (game) => {
                 const w = game.enemyWidth, h = game.enemyHeight, top = game.combatGridTopY;
                 for (let r = 0; r < 3; r++) {
-                    game.enemies.push(new Enemy(2.5 * w + w / 2, top + r * h + h / 2, 58, 58, 420));
-                    if (r === 1) {
-                        const s = new Enemy(1.5 * w + w / 2, top + r * h + h / 2, 56, 56, 360, 360, 'normal', ['shield']);
-                        s.shieldCharges = 2;
-                        game.enemies.push(s);
-                    }
+                    game.enemies.push(new Enemy(2.5 * w + w / 2, top + r * h + h / 2, 56, 56, 420));
                 }
             },
             loop: [
-                { type: 'log', text: '发射传奇激光弹：瞬时贯通整列并折射弹跳！' },
-                { type: 'spawn_projectile', config: { damage: 32, laser: 4, isLaser: true, bounce: 4 }, vel: { x: 0.2, y: -16 } },
-                { type: 'wait', frames: 140 },
-                { type: 'reset' },
+                { type: 'log', text: '发射传奇激光弹：零延迟瞬时贯通整列敌人！' },
+                { type: 'wait', frames: 18 },
+                { type: 'spawn_projectile', config: { damage: 32, laser: 4, isLaser: true, bounce: 2 }, vel: { x: 0.1, y: -12 } },
+                { type: 'wait', frames: 150 },
+                { type: 'next_step' },
+            ],
+            demoSteps: [
+                {
+                    label: '① 瞬时贯通',
+                    caption: '效果 1/2：零飞行延迟瞬时直线激光，直接贯通整列敌人',
+                    setup: (game) => {
+                        const w = game.enemyWidth, h = game.enemyHeight, top = game.combatGridTopY;
+                        for (let r = 0; r < 3; r++) {
+                            game.enemies.push(new Enemy(2.5 * w + w / 2, top + r * h + h / 2, 56, 56, 460));
+                        }
+                    },
+                    loop: [
+                        { type: 'log', text: '效果 1/2：零延迟直线贯通整列！' },
+                        { type: 'wait', frames: 18 },
+                        { type: 'spawn_projectile', config: { damage: 32, laser: 4, isLaser: true }, vel: { x: 0, y: -12 } },
+                        { type: 'wait', frames: 145 },
+                        { type: 'next_step' },
+                    ],
+                },
+                {
+                    label: '② 护盾折射',
+                    caption: '效果 2/2：命中护盾/高弹射目标触发光束折射二次扫荡',
+                    setup: (game) => {
+                        const w = game.enemyWidth, h = game.enemyHeight, top = game.combatGridTopY;
+                        const s = new Enemy(2.5 * w + w / 2, top + 1 * h + h / 2, 58, 58, 520, 520, 'normal', ['shield']);
+                        s.shieldCharges = 2;
+                        game.enemies.push(
+                            s,
+                            new Enemy(1.5 * w + w / 2, top + 0 * h + h / 2, 54, 54, 380),
+                            new Enemy(3.5 * w + w / 2, top + 0 * h + h / 2, 54, 54, 380),
+                        );
+                    },
+                    loop: [
+                        { type: 'log', text: '效果 2/2：激光命中护盾触发连锁折射！' },
+                        { type: 'wait', frames: 18 },
+                        { type: 'spawn_projectile', config: { damage: 30, laser: 4, isLaser: true, bounce: 5 }, vel: { x: 0.25, y: -12 } },
+                        { type: 'wait', frames: 155 },
+                        { type: 'next_step' },
+                    ],
+                },
             ],
         },
         {
@@ -1519,9 +2030,49 @@ function buildTranscendentCodexEntries() {
             },
             loop: [
                 { type: 'log', text: '发射爆破弹珠：命中瞬间引爆整排范围冲击波！' },
-                { type: 'spawn_projectile', config: { damage: 34, explosive: 3, pyro: 2 }, vel: { x: 0, y: -15 } },
-                { type: 'wait', frames: 130 },
-                { type: 'reset' },
+                { type: 'wait', frames: 18 },
+                { type: 'spawn_projectile', config: { damage: 34, explosive: 3, pyro: 2 }, vel: { x: 0, y: -12 } },
+                { type: 'wait', frames: 150 },
+                { type: 'next_step' },
+            ],
+            demoSteps: [
+                {
+                    label: '① 范围轰爆',
+                    caption: '效果 1/2：命中首名敌人瞬间引爆大范围熔岩冲击波',
+                    setup: (game) => {
+                        const w = game.enemyWidth, top = game.combatGridTopY;
+                        const y = top + 1 * game.enemyHeight + game.enemyHeight / 2;
+                        for (let c = 0; c < 5; c++) {
+                            game.enemies.push(new Enemy((c + 0.5) * w + w / 2, y, 54, 54, 220));
+                        }
+                    },
+                    loop: [
+                        { type: 'log', text: '效果 1/2：单发轰爆波及整排密集敌群！' },
+                        { type: 'wait', frames: 18 },
+                        { type: 'spawn_projectile', config: { damage: 36, explosive: 3, pyro: 2 }, vel: { x: 0, y: -12 } },
+                        { type: 'wait', frames: 145 },
+                        { type: 'next_step' },
+                    ],
+                },
+                {
+                    label: '② 增幅清群',
+                    caption: '效果 2/2：第 2–5 层品阶全转为伤害增幅，高伤连炸清屏',
+                    setup: (game) => {
+                        const w = game.enemyWidth, h = game.enemyHeight, top = game.combatGridTopY;
+                        for (let r = 0; r < 2; r++) {
+                            for (let c = 1; c <= 3; c++) {
+                                game.enemies.push(new Enemy((c + 0.5) * w + w / 2, top + r * h + h / 2, 54, 54, 260));
+                            }
+                        }
+                    },
+                    loop: [
+                        { type: 'log', text: '效果 2/2：高阶爆破+增幅层数引爆双排怪群！' },
+                        { type: 'wait', frames: 18 },
+                        { type: 'spawn_projectile', config: { damage: 48, explosive: 5, pyro: 4 }, vel: { x: 0.4, y: -12 } },
+                        { type: 'wait', frames: 155 },
+                        { type: 'next_step' },
+                    ],
+                },
             ],
         },
         {
@@ -1543,10 +2094,47 @@ function buildTranscendentCodexEntries() {
                 }
             },
             loop: [
-                { type: 'log', text: '发射七彩棱镜弹：天然融合火/冰/雷/弹，触发全谱元素反应！' },
-                { type: 'spawn_projectile', config: { damage: 16, pyro: 3, cryo: 3, lightning: 3, bounce: 3, rainbow: true }, vel: { x: 1.5, y: -15 } },
-                { type: 'wait', frames: 150 },
-                { type: 'reset' },
+                { type: 'log', text: '发射七彩棱镜弹：天然融合火/冰/雷/弹，触发全谱反应' },
+                { type: 'wait', frames: 18 },
+                { type: 'spawn_projectile', config: { damage: 16, pyro: 3, cryo: 3, lightning: 3, bounce: 3, rainbow: true }, vel: { x: 1.5, y: -12 } },
+                { type: 'wait', frames: 155 },
+                { type: 'next_step' },
+            ],
+            demoSteps: [
+                {
+                    label: '① 全谱多元素',
+                    caption: '效果 1/2：自带火+冰+雷+弹全谱属性，单发同时挂多重元素状态',
+                    setup: (game) => {
+                        const w = game.enemyWidth, h = game.enemyHeight, top = game.combatGridTopY;
+                        for (let c = 1; c <= 3; c++) {
+                            game.enemies.push(new Enemy((c + 0.5) * w + w / 2, top + 1 * h + h / 2, 56, 56, 520));
+                        }
+                    },
+                    loop: [
+                        { type: 'log', text: '效果 1/2：一弹齐带火/冰/雷/弹全谱层数！' },
+                        { type: 'wait', frames: 18 },
+                        { type: 'spawn_projectile', config: { damage: 18, pyro: 3, cryo: 3, lightning: 3, bounce: 3, rainbow: true }, vel: { x: 1.2, y: -12 } },
+                        { type: 'wait', frames: 155 },
+                        { type: 'next_step' },
+                    ],
+                },
+                {
+                    label: '② 连续元素反应',
+                    caption: '效果 2/2：弹跳期间连续在多个敌人身上引爆冰火雷交叉反应',
+                    setup: (game) => {
+                        const w = game.enemyWidth, h = game.enemyHeight, top = game.combatGridTopY;
+                        [[1.5, 0], [3.5, 0], [2.5, 1], [1.5, 2], [3.5, 2]].forEach(([c, r]) => {
+                            game.enemies.push(new Enemy(c * w + w / 2, top + r * h + h / 2, 54, 54, 480));
+                        });
+                    },
+                    loop: [
+                        { type: 'log', text: '效果 2/2：高弹射穿梭敌阵连续引爆反应！' },
+                        { type: 'wait', frames: 18 },
+                        { type: 'spawn_projectile', config: { damage: 18, pyro: 4, cryo: 4, lightning: 4, bounce: 6, pierce: 2, rainbow: true }, vel: { x: -2.2, y: -12 } },
+                        { type: 'wait', frames: 175 },
+                        { type: 'next_step' },
+                    ],
+                },
             ],
         },
         {
@@ -1570,9 +2158,46 @@ function buildTranscendentCodexEntries() {
             },
             loop: [
                 { type: 'log', text: '发射套娃弹：母弹耗尽后原地弹出火散射内嵌子子弹！' },
-                { type: 'spawn_projectile', config: { damage: 12, scatter: 2, bounce: 2, isMatryoshka: true, nestedPayload: { damage: 14, scatter: 4, pyro: 6 } }, vel: { x: 0, y: -15 } },
-                { type: 'wait', frames: 190 },
-                { type: 'reset' },
+                { type: 'wait', frames: 18 },
+                { type: 'spawn_projectile', config: { damage: 12, bounce: 1, isMatryoshka: true, nestedPayload: { damage: 16, scatter: 4, pyro: 6 } }, vel: { x: 0, y: -12 } },
+                { type: 'wait', frames: 185 },
+                { type: 'next_step' },
+            ],
+            demoSteps: [
+                {
+                    label: '① 母弹压制',
+                    caption: '效果 1/2：外层母弹自带弹射与增幅，先切入敌阵打满前排碰撞',
+                    setup: (game) => {
+                        const w = game.enemyWidth, h = game.enemyHeight, top = game.combatGridTopY;
+                        for (let c = 1; c <= 3; c++) {
+                            game.enemies.push(new Enemy((c + 0.5) * w + w / 2, top + 2 * h + h / 2, 56, 56, 460));
+                        }
+                    },
+                    loop: [
+                        { type: 'log', text: '效果 1/2：母弹先行弹射撞击前排消耗弹跳次数' },
+                        { type: 'wait', frames: 18 },
+                        { type: 'spawn_projectile', config: { damage: 14, bounce: 3, isMatryoshka: true, nestedPayload: { damage: 16, scatter: 3, pyro: 5 } }, vel: { x: 1.5, y: -12 } },
+                        { type: 'wait', frames: 165 },
+                        { type: 'next_step' },
+                    ],
+                },
+                {
+                    label: '② 原地弹子弹',
+                    caption: '效果 2/2：母弹销毁瞬间在怪堆中央原地弹出完整二段火散射子弹',
+                    setup: (game) => {
+                        const w = game.enemyWidth, h = game.enemyHeight, top = game.combatGridTopY;
+                        [[1.5, 0], [2.5, 0], [3.5, 0], [2.5, 2]].forEach(([c, r]) => {
+                            game.enemies.push(new Enemy(c * w + w / 2, top + r * h + h / 2, 56, 56, 380));
+                        });
+                    },
+                    loop: [
+                        { type: 'log', text: '效果 2/2：母弹耗尽，原地释放内嵌二段火散射子弹！' },
+                        { type: 'wait', frames: 18 },
+                        { type: 'spawn_projectile', config: { damage: 12, bounce: 0, isMatryoshka: true, nestedPayload: { damage: 18, scatter: 5, pyro: 7 } }, vel: { x: 0, y: -12 } },
+                        { type: 'wait', frames: 180 },
+                        { type: 'next_step' },
+                    ],
+                },
             ],
         },
         {
@@ -1594,14 +2219,57 @@ function buildTranscendentCodexEntries() {
                 }
             },
             loop: [
-                { type: 'log', text: '发射共鸣连射弹：高频连发 + 回响镜像双倍压制！' },
-                { type: 'spawn_projectile', config: { damage: 14, echo: 2, bounce: 4 }, vel: { x: -2, y: -15 } },
+                { type: 'log', text: '发射共鸣连射弹：高频 3 连发倾斜火力！' },
                 { type: 'wait', frames: 18 },
-                { type: 'spawn_projectile', config: { damage: 14, echo: 2, bounce: 4 }, vel: { x: 0, y: -15 } },
-                { type: 'wait', frames: 18 },
-                { type: 'spawn_projectile', config: { damage: 14, echo: 2, bounce: 4 }, vel: { x: 2, y: -15 } },
-                { type: 'wait', frames: 160 },
-                { type: 'reset' },
+                { type: 'spawn_projectile', config: { damage: 14, echo: 2, bounce: 3 }, vel: { x: -1.6, y: -12 } },
+                { type: 'wait', frames: 16 },
+                { type: 'spawn_projectile', config: { damage: 14, echo: 2, bounce: 3 }, vel: { x: 0, y: -12 } },
+                { type: 'wait', frames: 16 },
+                { type: 'spawn_projectile', config: { damage: 14, echo: 2, bounce: 3 }, vel: { x: 1.6, y: -12 } },
+                { type: 'wait', frames: 145 },
+                { type: 'next_step' },
+            ],
+            demoSteps: [
+                {
+                    label: '① 高频连射',
+                    caption: '效果 1/2：快速蓄出 ×3~×5 高连发弹匣，连续倾泻火力',
+                    setup: (game) => {
+                        const w = game.enemyWidth, h = game.enemyHeight, top = game.combatGridTopY;
+                        for (let c = 1; c <= 3; c++) {
+                            game.enemies.push(new Enemy((c + 0.5) * w + w / 2, top + 1 * h + h / 2, 56, 56, 620));
+                        }
+                    },
+                    loop: [
+                        { type: 'log', text: '效果 1/2：连续 3 发齐射倾泻高额火力！' },
+                        { type: 'wait', frames: 18 },
+                        { type: 'spawn_projectile', config: { damage: 15, bounce: 2 }, vel: { x: -1.4, y: -12 } },
+                        { type: 'wait', frames: 15 },
+                        { type: 'spawn_projectile', config: { damage: 15, bounce: 2 }, vel: { x: 0, y: -12 } },
+                        { type: 'wait', frames: 15 },
+                        { type: 'spawn_projectile', config: { damage: 15, bounce: 2 }, vel: { x: 1.4, y: -12 } },
+                        { type: 'wait', frames: 145 },
+                        { type: 'next_step' },
+                    ],
+                },
+                {
+                    label: '② 回响双压制',
+                    caption: '效果 2/2：自带回响+增幅层数，每发连射弹跳均可分裂镜像弹',
+                    setup: (game) => {
+                        const w = game.enemyWidth, h = game.enemyHeight, top = game.combatGridTopY;
+                        [[1.5, 1], [3.5, 1], [2.5, 0]].forEach(([c, r]) => {
+                            game.enemies.push(new Enemy(c * w + w / 2, top + r * h + h / 2, 56, 56, 680));
+                        });
+                    },
+                    loop: [
+                        { type: 'log', text: '效果 2/2：共鸣多连发 + 回响分裂叠加满屏弹幕！' },
+                        { type: 'wait', frames: 18 },
+                        { type: 'spawn_projectile', config: { damage: 16, echo: 4, bounce: 4 }, vel: { x: -1.2, y: -12 } },
+                        { type: 'wait', frames: 20 },
+                        { type: 'spawn_projectile', config: { damage: 16, echo: 4, bounce: 4 }, vel: { x: 1.2, y: -12 } },
+                        { type: 'wait', frames: 160 },
+                        { type: 'next_step' },
+                    ],
+                },
             ],
         },
         {
@@ -1625,10 +2293,49 @@ function buildTranscendentCodexEntries() {
                 }
             },
             loop: [
-                { type: 'log', text: '发射超载弹：弹跳(+1)与穿透(+3)疯狂积攒充能...' },
-                { type: 'spawn_projectile', config: { damage: 14, overcharge: 4, bounce: 4, pierce: 3 }, vel: { x: 2.4, y: -15 } },
-                { type: 'wait', frames: 180 },
-                { type: 'reset' },
+                { type: 'log', text: '发射超载弹：弹跳(+1)与穿透(+3)狂攒充能...' },
+                { type: 'wait', frames: 18 },
+                { type: 'spawn_projectile', config: { damage: 14, overcharge: 4, bounce: 3, pierce: 2 }, vel: { x: 2.0, y: -12 } },
+                { type: 'wait', frames: 175 },
+                { type: 'next_step' },
+            ],
+            demoSteps: [
+                {
+                    label: '① 弹穿攒能',
+                    caption: '效果 1/2：飞行中每次弹跳 +1 充能、每次穿透 +3 充能不断蓄压',
+                    setup: (game) => {
+                        const w = game.enemyWidth, h = game.enemyHeight, top = game.combatGridTopY;
+                        for (let r = 0; r < 3; r++) {
+                            game.enemies.push(new Enemy(2.5 * w + w / 2, top + r * h + h / 2, 56, 56, 480));
+                        }
+                    },
+                    loop: [
+                        { type: 'log', text: '效果 1/2：连续穿透纵列 (+3/次) 飞速拉高超载充能！' },
+                        { type: 'wait', frames: 18 },
+                        { type: 'spawn_projectile', config: { damage: 14, overcharge: 4, pierce: 4, bounce: 1 }, vel: { x: 0.2, y: -12 } },
+                        { type: 'wait', frames: 165 },
+                        { type: 'next_step' },
+                    ],
+                },
+                {
+                    label: '② 销毁核爆',
+                    caption: '效果 2/2：弹跳/穿透耗尽销毁瞬间，引爆超大半径电浆核爆',
+                    setup: (game) => {
+                        const w = game.enemyWidth, h = game.enemyHeight, top = game.combatGridTopY;
+                        for (let r = 0; r < 3; r++) {
+                            for (let c = 1; c <= 3; c++) {
+                                game.enemies.push(new Enemy((c + 0.5) * w + w / 2, top + r * h + h / 2, 54, 54, 240));
+                            }
+                        }
+                    },
+                    loop: [
+                        { type: 'log', text: '效果 2/2：蓄能后销毁引爆全屏电浆冲击波！' },
+                        { type: 'wait', frames: 18 },
+                        { type: 'spawn_projectile', config: { damage: 18, overcharge: 5, bounce: 2, pierce: 2 }, vel: { x: 1.6, y: -12 } },
+                        { type: 'wait', frames: 180 },
+                        { type: 'next_step' },
+                    ],
+                },
             ],
         },
         {
@@ -1652,10 +2359,49 @@ function buildTranscendentCodexEntries() {
                 );
             },
             loop: [
-                { type: 'log', text: '发射回响弹：弹跳触发反向镜像分裂，弹幕指数扩张！' },
-                { type: 'spawn_projectile', config: { damage: 14, echo: 4, bounce: 6 }, vel: { x: 3.8, y: -15 } },
-                { type: 'wait', frames: 190 },
-                { type: 'reset' },
+                { type: 'log', text: '发射回响弹：弹跳触发反向镜像分裂，弹幕指数扩张' },
+                { type: 'wait', frames: 18 },
+                { type: 'spawn_projectile', config: { damage: 14, echo: 5, bounce: 5 }, vel: { x: 2.8, y: -12 } },
+                { type: 'wait', frames: 175 },
+                { type: 'next_step' },
+            ],
+            demoSteps: [
+                {
+                    label: '① 反向镜像弹',
+                    caption: '效果 1/2：每次弹跳按 25%+回响×5% 向反方向吐出 50% 属性镜像弹',
+                    setup: (game) => {
+                        const w = game.enemyWidth, h = game.enemyHeight, top = game.combatGridTopY;
+                        game.enemies.push(
+                            new Enemy(2.5 * w + w / 2, top + 1 * h + h / 2, 58, 58, 800),
+                            new Enemy(1.5 * w + w / 2, top + 2 * h + h / 2, 54, 54, 520),
+                            new Enemy(3.5 * w + w / 2, top + 2 * h + h / 2, 54, 54, 520),
+                        );
+                    },
+                    loop: [
+                        { type: 'log', text: '效果 1/2：弹跳瞬间向反方向镜像吐出分裂弹！' },
+                        { type: 'wait', frames: 18 },
+                        { type: 'spawn_projectile', config: { damage: 14, echo: 5, bounce: 5 }, vel: { x: 2.6, y: -12 } },
+                        { type: 'wait', frames: 175 },
+                        { type: 'next_step' },
+                    ],
+                },
+                {
+                    label: '② 镜像弹海',
+                    caption: '效果 2/2：高弹性配合 5 层回响在密集敌阵中迅速扩张成漫天弹海',
+                    setup: (game) => {
+                        const w = game.enemyWidth, h = game.enemyHeight, top = game.combatGridTopY;
+                        [[1.5, 0], [3.5, 0], [2.5, 1], [1.5, 2], [3.5, 2]].forEach(([c, r]) => {
+                            game.enemies.push(new Enemy(c * w + w / 2, top + r * h + h / 2, 54, 54, 650));
+                        });
+                    },
+                    loop: [
+                        { type: 'log', text: '效果 2/2：多发高弹射回响在怪群内折射扩张弹海！' },
+                        { type: 'wait', frames: 18 },
+                        { type: 'spawn_projectile', config: { damage: 14, echo: 5, bounce: 7 }, vel: { x: -2.4, y: -12 } },
+                        { type: 'wait', frames: 185 },
+                        { type: 'next_step' },
+                    ],
+                },
             ],
         },
     ];
@@ -1721,6 +2467,7 @@ function buildTranscendentCodexEntries() {
             },
             setup: spec.setup,
             loop: spec.loop,
+            demoSteps: spec.demoSteps || null,
         };
     });
 
@@ -7682,6 +8429,7 @@ class TruthBook {
 
     initUI() {
         ensureTruthTranscendentCodexStyles();
+        ensureTruthFormatterStyles();
         this.ensureDetailChrome();
         const truthRoot = document.getElementById('phase-truth-book');
         if (truthRoot) truthRoot.scrollTop = 0;
@@ -8040,9 +8788,13 @@ class TruthBook {
         const subCls = entry.subGroup === 'refined_form'
             ? ' is-transcendent-form'
             : (entry.subGroup === 'special_marble' ? ' is-special-marble' : '');
-        btn.className = `truth-list-btn truth-visual-card${subCls} flex flex-col items-center justify-center gap-1.5 p-2.5 bg-slate-800/50 border border-slate-700/60 hover:bg-amber-900/20 hover:border-amber-500/60 transition-all text-center group`;
+        btn.className = `truth-list-btn truth-visual-card${subCls} transition-all text-center group`;
         btn.dataset.entryId = entry.id;
         btn.setAttribute?.('aria-current', String(this.currentEntry?.id === entry.id));
+
+        const stack = document.createElement('span');
+        stack.className = 'truth-card-stack';
+
         const iconWrap = document.createElement('span');
         iconWrap.className = 'truth-list-icon truth-visual-art flex items-center justify-center group-hover:scale-105 transition-transform';
         const dynamicThumbUrl = entry.previewRecipe
@@ -8075,14 +8827,15 @@ class TruthBook {
             iconWrap.textContent = entry.icon || '◇';
         }
         const title = document.createElement('span');
-        title.className = 'truth-visual-title text-xs font-bold text-slate-200 group-hover:text-amber-200 transition-colors truncate w-full';
+        title.className = 'truth-visual-title text-xs font-bold text-slate-200 group-hover:text-amber-200 transition-colors';
         title.textContent = entry.shortTitle || entry.title || entry.name;
         const badgeText = (entry.tags && entry.tags[0]) ? entry.tags[0] : '';
         const badge = document.createElement('span');
-        badge.className = 'truth-visual-badge text-[9px] text-amber-300/90 font-bold truncate max-w-full';
+        badge.className = 'truth-visual-badge text-[10px] text-amber-300/90 font-bold';
         badge.textContent = badgeText;
-        btn.append(iconWrap, title);
-        if (badgeText) btn.appendChild(badge);
+        stack.append(iconWrap, title);
+        if (badgeText) stack.appendChild(badge);
+        btn.appendChild(stack);
         btn.onclick = () => this.showEntry(entry, btn, { openDetail: true });
         if (this.currentEntry && this.currentEntry.id === entry.id) {
             btn.classList.remove('border-slate-700/60', 'bg-slate-800/50');
@@ -8213,7 +8966,15 @@ class TruthBook {
         const nameEl = document.getElementById('truth-item-name');
         if (nameEl) nameEl.innerText = entry.title || entry.name;
         const descEl = document.getElementById('truth-item-desc');
-        if (descEl) descEl.innerText = entry.content || entry.desc || '';
+        if (descEl) {
+            const formatted = formatTruthBookRulesHtml(entry);
+            if ('innerHTML' in descEl) {
+                descEl.innerHTML = formatted;
+            } else {
+                descEl.innerText = entry.content || entry.desc || '';
+            }
+        }
+        this.demoStepIdx = 0;
         this.renderTranscendentDetailCard(entry, descEl);
         const actionButton = document.getElementById('truth-entry-action');
         if (actionButton) {
@@ -8299,17 +9060,18 @@ class TruthBook {
                 </button>
             `).join('');
 
-        const tiersHtml = (spec.tiers || []).map((t) => {
+        const tone = resolveEntryDefaultTone(entry);
+        const tiersHtml = (spec.tiers || []).map((t, idx) => {
             const activeRow = isRefined && t.rank === this._selectedPreviewRank;
             return `
                 <div class="ttc-tier-row ${activeRow ? 'is-active' : ''}" data-ttc-tier-row="${t.rank}">
-                    <span class="ttc-tier-badge">${isRefined ? `${t.roman} 阶` : t.roman}</span>
+                    <span class="ttc-tier-badge">${idx + 1}. ${isRefined ? `${t.roman}阶` : t.roman}</span>
                     <div class="ttc-tier-body">
                         <div class="ttc-tier-head">
-                            <span class="ttc-tier-title">${t.headline}</span>
-                            <span class="ttc-tier-req">${t.reqText}</span>
+                            <span class="ttc-tier-title">${highlightDamageNumbersHtml(t.headline, tone)}</span>
+                            <span class="ttc-tier-req">${highlightDamageNumbersHtml(t.reqText, tone)}</span>
                         </div>
-                        <div class="ttc-tier-desc">${t.detail}</div>
+                        <div class="ttc-tier-desc">${highlightDamageNumbersHtml(t.detail, tone)}</div>
                     </div>
                 </div>
             `;
@@ -8328,8 +9090,8 @@ class TruthBook {
                 <div class="ttc-summary-col">
                     <div class="ttc-threshold-box" style="border-left-color:${spec.accentColor || '#d4a644'};">
                         <span class="ttc-threshold-label">${spec.thresholdTitle}</span>
-                        <span class="ttc-threshold-text">${spec.thresholdBanner}</span>
-                        <span class="ttc-meta-sub">${spec.costLine}</span>
+                        <span class="ttc-threshold-text">${highlightDamageNumbersHtml(spec.thresholdBanner, tone)}</span>
+                        <span class="ttc-meta-sub">${highlightDamageNumbersHtml(spec.costLine, tone)}</span>
                     </div>
                 </div>
             </div>
@@ -8337,15 +9099,15 @@ class TruthBook {
             <div class="ttc-footer-chips">
                 <div class="ttc-kv-chip">
                     <span class="ttc-kv-k">✦ 核心特性</span>
-                    <span class="ttc-kv-v">${spec.coreTrait}</span>
+                    <span class="ttc-kv-v">${highlightDamageNumbersHtml(spec.coreTrait, tone)}</span>
                 </div>
                 <div class="ttc-kv-chip">
                     <span class="ttc-kv-k">⚡ 最佳搭配属性</span>
-                    <span class="ttc-kv-v">${spec.bestSynergy}</span>
+                    <span class="ttc-kv-v">${highlightDamageNumbersHtml(spec.bestSynergy, tone)}</span>
                 </div>
                 <div class="ttc-kv-chip is-wide">
                     <span class="ttc-kv-k">🛡️ 构筑与传承规则</span>
-                    <span class="ttc-kv-v">${spec.contractNote}</span>
+                    <span class="ttc-kv-v">${highlightDamageNumbersHtml(spec.contractNote, tone)}</span>
                 </div>
             </div>
         `;
@@ -8438,9 +9200,9 @@ class TruthBook {
         ctx.restore();
     }
 
-    resetDemo() { if (this.currentEntry) this.startDemo(this.currentEntry); }
+    resetDemo() { if (this.currentEntry) this.startDemo(this.currentEntry, 0); }
 
-    startDemo(entry) {
+    startDemo(entry, stepIdx = 0) {
         if (!entry) return;
         if (this.demoGame) {
             try { pixiCleanupAllEffects(this.demoGame); } catch (_) {}
@@ -8450,20 +9212,31 @@ class TruthBook {
             this.active = false;
             return;
         }
+        const activeStep = Array.isArray(entry.demoSteps) && entry.demoSteps.length > 0
+            ? entry.demoSteps[((Number(stepIdx) || 0) % entry.demoSteps.length + entry.demoSteps.length) % entry.demoSteps.length]
+            : null;
+        this.demoStepIdx = activeStep ? entry.demoSteps.indexOf(activeStep) : 0;
+        this._demoCannonAngle = -Math.PI / 2;
+        this._demoMuzzleFlash = 0;
+
         this.demoGame = createCombatContext(this.mainGame, this.canvas);
         if (this.pixelLayout) {
-            // The authored encounters use a six-column, 60-unit grid on every screen.
             this.demoGame.width = 360;
-            this.demoGame.height = 390;
+            this.demoGame.height = 430;
+            this.demoGame.combatGridTopY = 38;
+            this.demoGame.enemyHeight = 52;
         } else if (this.canvas && this.canvas.width > 0) {
             this.demoGame.width = this.viewWidth || this.canvas.width;
-            this.demoGame.height = this.viewHeight || this.canvas.height;
+            this.demoGame.height = Math.max(410, this.viewHeight || this.canvas.height);
+            this.demoGame.combatGridTopY = 38;
+            this.demoGame.enemyHeight = 52;
         }
-        if (typeof entry.setup === 'function') {
+        const setupFn = typeof activeStep?.setup === 'function' ? activeStep.setup : entry.setup;
+        if (typeof setupFn === 'function') {
             const owner = window.game;
             try {
                 window.game = this.demoGame;
-                entry.setup(this.demoGame);
+                setupFn(this.demoGame);
             } catch (err) {
                 console.warn('[TruthBook] 词条演示初始化容错降级:', entry.id, err);
             } finally {
@@ -8476,8 +9249,56 @@ class TruthBook {
         this.scanLineY = 0;
         const logEl = document.getElementById('truth-demo-log');
         if (logEl) logEl.innerHTML = '';
+        this.renderDemoStepBar(entry);
+        const captionEl = document.getElementById('truth-demo-caption');
+        if (captionEl) {
+            captionEl.textContent = activeStep?.caption || entry.shortTitle || entry.title || '沙盘推演演示';
+        }
+        if (activeStep?.rank && entry.transcendentCard?.kind === 'refined_form') {
+            this._selectedPreviewRank = activeStep.rank;
+            const cardEl = document.getElementById('truth-transcendent-card');
+            if (cardEl && typeof cardEl.querySelectorAll === 'function') {
+                cardEl.querySelectorAll('[data-ttc-rank]').forEach((b) => {
+                    b.classList?.toggle?.('is-active', Number(b.dataset?.ttcRank) === activeStep.rank);
+                });
+                cardEl.querySelectorAll('[data-ttc-tier-row]').forEach((row) => {
+                    row.classList?.toggle?.('is-active', Number(row.dataset?.ttcTierRow) === activeStep.rank);
+                });
+            }
+        }
         this.active = true;
-        this.addLog('沙盘推演就绪', 'text-amber-300');
+        this.addLog(activeStep?.label ? `演练：${activeStep.label}` : '沙盘推演就绪', 'text-amber-300');
+    }
+
+    selectDemoStep(idx) {
+        if (!this.currentEntry) return;
+        this.startDemo(this.currentEntry, idx);
+    }
+
+    renderDemoStepBar(entry) {
+        if (typeof document === 'undefined') return;
+        const bar = document.getElementById('truth-demo-step-bar');
+        if (!bar) return;
+        const steps = Array.isArray(entry?.demoSteps) ? entry.demoSteps : [];
+        if (steps.length <= 1) {
+            bar.classList?.add?.('hidden');
+            bar.innerHTML = '';
+            return;
+        }
+        bar.classList?.remove?.('hidden');
+        bar.innerHTML = '';
+        steps.forEach((step, idx) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = `truth-demo-step-btn${idx === this.demoStepIdx ? ' is-active' : ''}`;
+            btn.dataset.demoStepIdx = String(idx);
+            btn.textContent = step.label || `效果 ${idx + 1}`;
+            btn.onclick = (e) => {
+                e?.stopPropagation?.();
+                this.selectDemoStep(idx);
+            };
+            bar.appendChild(btn);
+        });
     }
 
     resize() {
@@ -8518,10 +9339,16 @@ class TruthBook {
             if (timeDisplay && this.simFrame % 5 === 0) {
                 timeDisplay.innerText = `推演帧 ${this.simFrame.toString().padStart(4, '0')}`;
             }
+            if (this._demoMuzzleFlash > 0) this._demoMuzzleFlash--;
             if (this.waitTimer > 0) {
                 this.waitTimer--;
             } else {
-                const loop = this.currentEntry?.loop;
+                const activeStep = Array.isArray(this.currentEntry?.demoSteps)
+                    ? this.currentEntry.demoSteps[this.demoStepIdx || 0]
+                    : null;
+                const loop = (Array.isArray(activeStep?.loop) && activeStep.loop.length > 0)
+                    ? activeStep.loop
+                    : this.currentEntry?.loop;
                 if (loop && loop.length > 0) {
                     const inst = loop[this.instructionIdx % loop.length];
                     try { this.executeInstruction(inst); } catch (err) { console.warn('[TruthBook] 演示指令容错:', err); }
@@ -8639,9 +9466,20 @@ class TruthBook {
                 break;
             case 'spawn_projectile':
                 const px = inst.x || this.demoGame.width / 2;
-                const py = inst.y || this.demoGame.height - 150;
-                const angle = -Math.PI/2 + (Math.random()-0.5) * 0.1;
-                const pvel = inst.vel ? new Vec2(inst.vel.x, inst.vel.y) : new Vec2(Math.cos(angle)*15, Math.sin(angle)*15);
+                const py = inst.y ?? (this.demoGame.height - 42);
+                const angle = -Math.PI / 2 + (Math.random() - 0.5) * 0.08;
+                let pvel;
+                if (inst.vel) {
+                    const vx = Number(inst.vel.x) || 0;
+                    const vy = Number(inst.vel.y) || -8.5;
+                    const spd = Math.hypot(vx, vy) || 8.5;
+                    const scale = (!inst.rawSpeed && spd > 10.5) ? (8.5 / spd) : 1;
+                    pvel = new Vec2(vx * scale, vy * scale);
+                } else {
+                    pvel = new Vec2(Math.cos(angle) * 8.5, Math.sin(angle) * 8.5);
+                }
+                this._demoCannonAngle = Math.atan2(pvel.y, pvel.x);
+                this._demoMuzzleFlash = 14;
                 const rawConfig = inst.config || {};
                 const config = {
                     ...rawConfig,
@@ -8654,23 +9492,28 @@ class TruthBook {
                     this.demoGame.spawn_spawnBullet(px, py, pvel, config);
                 }
                 break;
-            case 'reset':
-                this.waitTimer = inst.delay || 60;
-                this.addLog('重新推演', 'text-amber-200');
-                this.startDemo(this.currentEntry);
+            case 'next_step':
+            case 'reset': {
+                this.waitTimer = inst.delay || 45;
+                const steps = Array.isArray(this.currentEntry?.demoSteps) ? this.currentEntry.demoSteps : null;
+                if (steps && steps.length > 1) {
+                    const nextIdx = (this.demoStepIdx + 1) % steps.length;
+                    this.addLog(`切换至 ${steps[nextIdx]?.label || `效果 ${nextIdx + 1}`}`, 'text-amber-200');
+                    this.startDemo(this.currentEntry, nextIdx);
+                } else {
+                    this.addLog('重新推演', 'text-amber-200');
+                    this.startDemo(this.currentEntry, 0);
+                }
                 break;
+            }
         }
     }
 
     addLog(text, colorClass = 'text-cyan-400') {
         const logCont = document.getElementById('truth-demo-log');
         if (!logCont) return;
-        const div = document.createElement('div');
-        div.className = `flex items-center gap-2 ${colorClass}`;
-        div.innerHTML = `<span class="text-slate-600 text-[8px]">[${this.simFrame}]</span> <span>${text}</span>`;
-        logCont.appendChild(div);
-        if (logCont.childNodes.length > 6) logCont.removeChild(logCont.firstChild);
-        logCont.scrollTop = logCont.scrollHeight;
+        logCont.className = `font-mono text-[9.5px] truncate max-w-[44%] shrink-0 text-right ${colorClass}`;
+        logCont.textContent = String(text ?? '');
     }
 
     draw() {
@@ -8743,6 +9586,53 @@ class TruthBook {
         this.demoGame.healWaves.forEach(h => h.draw(ctx));
         this.demoGame.affixSkillVFXList.forEach(fx => fx.draw(ctx));
         this.demoGame.floatingTexts.forEach(f => f.draw(ctx));
+        // 绘制底部黄铜炼金发射炮座与瞄准虚线，让玩家看清从发射到命中的完整弹道
+        {
+            const cannonX = gameW * 0.5;
+            const cannonY = gameH - 26;
+            const cannonAng = Number.isFinite(this._demoCannonAngle) ? this._demoCannonAngle : -Math.PI / 2;
+            ctx.save();
+            ctx.translate(cannonX, cannonY);
+            if (!this.demoGame.projectiles || this.demoGame.projectiles.length === 0) {
+                ctx.save();
+                ctx.strokeStyle = 'rgba(103, 232, 249, 0.24)';
+                ctx.lineWidth = 1.5;
+                ctx.setLineDash([4, 6]);
+                ctx.beginPath();
+                ctx.moveTo(0, -14);
+                ctx.lineTo(Math.cos(cannonAng) * 145, Math.sin(cannonAng) * 145);
+                ctx.stroke();
+                ctx.restore();
+            }
+            ctx.rotate(cannonAng + Math.PI / 2);
+            // 炮管
+            ctx.fillStyle = '#07060c';
+            ctx.fillRect(-7, -24, 14, 22);
+            ctx.fillStyle = '#a6823c';
+            ctx.fillRect(-5, -22, 10, 18);
+            ctx.fillStyle = '#f4c856';
+            ctx.fillRect(-3, -21, 3, 15);
+            // 炮座基盘
+            ctx.beginPath();
+            ctx.arc(0, 0, 13, 0, Math.PI * 2);
+            ctx.fillStyle = '#181d25';
+            ctx.fill();
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = '#d4a644';
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(0, 0, 5, 0, Math.PI * 2);
+            ctx.fillStyle = this._demoMuzzleFlash > 0 ? '#fef08a' : '#38bdf8';
+            ctx.fill();
+            if (this._demoMuzzleFlash > 0) {
+                ctx.globalAlpha = Math.min(1, this._demoMuzzleFlash / 14);
+                ctx.fillStyle = '#fde047';
+                ctx.beginPath();
+                ctx.arc(0, -25, 8, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            ctx.restore();
+        }
         if (!this.pixelLayout) {
             this.scanLineY = (this.scanLineY + 2) % gameH;
             ctx.fillStyle = 'rgba(6, 182, 212, 0.1)';

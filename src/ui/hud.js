@@ -2418,7 +2418,7 @@ export const hud_system = {
             breechBtn.title = chamberRecipe ? `主膛连射 ×${chamberShots}（点击/长按查看详情）` : '主膛空';
             breechBtn.innerHTML = `<span class="cmd-breech-arrow" aria-hidden="true">▲</span>`
                 + `<span class="cmd-breech-lcd cmd-lcd-counter${chamberShots >= 2 ? ' is-multi' : ''}${chamberShots <= 0 ? ' is-empty' : ''}${justSwapped ? ' is-lcd-flash' : ''}" data-shot-count="${chamberShots}">`
-                + `<span class="cmd-lcd-digits">${chamberShots > 0 ? `×${chamberShots}` : '--'}</span>`
+                + `<span class="cmd-lcd-digits">${chamberRecipe ? '主膛' : '--'}</span>`
                 + `</span>`;
             if (chamberRecipe) {
                 _bindCombatMarbleSlotGestures(this, breechBtn, 0);

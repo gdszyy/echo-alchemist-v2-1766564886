@@ -277,8 +277,8 @@ class Game {
         this.currentPlayerPower = 0;
         this.pinkPegCount = 0;      
         this.hasCombatWall = false; 
-        this.unlockedSlots = ['multicast']; // 初始特殊槽：仅连击槽；SP 由技能充能条发放
-        this.slotCount = 1; // 初始1个槽位
+        this.unlockedSlots = ['multicast', 'skill_point']; // 初始特殊槽默认开启连射槽 + 技能槽
+        this.slotCount = 2; // 初始 2 个随机槽位
         this.activeSkills = []; // 当前装备到技能栏的技能（equippedSkillIds 的有序映射）
         this.unlockedSkills = []; // [技能装配] 已解锁技能池（四类来源并集，可超过装备上限）
         this.equippedSkillIds = []; // [技能装配] 玩家选择装备的技能 id（≤ maxEquippedSkills）

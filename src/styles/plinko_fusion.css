@@ -3533,10 +3533,12 @@ html.art-pixel #normal-workshop-dispatch-overlay .nwd-choice-card:focus-visible 
 #phase-truth-book #truth-category-tabs::-webkit-scrollbar {
     display: none;
 }
-#phase-truth-book .truth-category-btn {
-    background: #181d25 !important;
-    color: #f0e8d4 !important;
+#phase-truth-book .truth-category-btn,
+html.art-pixel.px-kit-ready #phase-truth-book .truth-category-btn:not(.px-hotspot):not(.tab-btn):not(.relic-card) {
+    background: #141923 !important;
+    color: #e2e8f0 !important;
     border: 2px solid #4a576c !important;
+    border-image: none !important;
     min-height: 34px !important;
     max-height: 38px !important;
     padding: 4px 10px !important;
@@ -3547,15 +3549,32 @@ html.art-pixel #normal-workshop-dispatch-overlay .nwd-choice-card:focus-visible 
     white-space: nowrap !important;
     flex: 0 0 auto !important;
     opacity: 1 !important;
+    text-shadow: none !important;
 }
-#phase-truth-book .truth-category-btn.active {
-    background: #d4a644 !important;
-    color: #07060c !important;
-    border-color: #f4c856 !important;
+#phase-truth-book .truth-category-btn.active,
+html.art-pixel.px-kit-ready #phase-truth-book .truth-category-btn.active:not(.px-hotspot):not(.tab-btn):not(.relic-card) {
+    background: #33240a !important;
+    color: #fef3c7 !important;
+    border: 2px solid #f4c856 !important;
+    border-image: none !important;
     opacity: 1 !important;
+    text-shadow: none !important;
 }
 #phase-truth-book .truth-category-btn.active .truth-category-count {
+    background: #f4c856 !important;
     color: #07060c !important;
+}
+#phase-truth-book #truth-entry-count {
+    display: inline-flex;
+    align-items: center;
+    align-self: flex-start;
+    padding: 3px 9px;
+    background: rgba(12, 15, 25, 0.92);
+    border: 1px solid #3c4657;
+    color: #e2e8f0 !important;
+    font-size: 11px !important;
+    line-height: 1.3;
+    flex: 0 0 auto;
 }
 #phase-truth-book #truth-mobile-back-btn {
     background: #181d25 !important;
@@ -3584,33 +3603,91 @@ html.art-pixel #normal-workshop-dispatch-overlay .nwd-choice-card:focus-visible 
         overflow: hidden !important;
     }
 }
-#phase-truth-book .truth-visual-card {
+#phase-truth-book .truth-visual-card,
+#phase-truth-book .truth-list-btn,
+html.art-pixel.px-kit-ready #phase-truth-book .truth-list-btn:not(.px-hotspot):not(.tab-btn):not(.relic-card) {
+    display: block !important;
+    width: 100%;
+    height: auto !important;
     border-radius: 0 !important;
-    min-height: 82px;
-    padding: 8px 6px !important;
+    min-height: 104px !important;
+    padding: 10px 8px !important;
     margin-bottom: 0 !important;
     background: #141923 !important;
     color: #f0e8d4 !important;
     border: 2px solid #3c4657 !important;
-    box-shadow: inset 1px 1px 0 rgba(240, 232, 212, 0.08), inset -2px -2px 0 #07060c, 2px 2px 0 #07060c;
+    border-image: none !important;
+    overflow: visible !important;
+    box-sizing: border-box !important;
+    text-shadow: none !important;
+    box-shadow: inset 1px 1px 0 rgba(240, 232, 212, 0.08), inset -2px -2px 0 #07060c, 2px 2px 0 #07060c !important;
 }
-#phase-truth-book .truth-visual-card.is-selected {
-    background: #241b0c !important;
-    border-color: #d4a644 !important;
-    box-shadow: inset 2px 2px 0 #f4c856, inset -2px -2px 0 #543612, 2px 2px 0 #07060c;
+#phase-truth-book .truth-visual-card.is-selected,
+#phase-truth-book .truth-list-btn[aria-current="true"],
+html.art-pixel.px-kit-ready #phase-truth-book .truth-list-btn.is-selected:not(.px-hotspot):not(.tab-btn):not(.relic-card),
+html.art-pixel.px-kit-ready #phase-truth-book .truth-list-btn[aria-current="true"]:not(.px-hotspot):not(.tab-btn):not(.relic-card) {
+    background: #261c0b !important;
+    color: #fef3c7 !important;
+    border: 2px solid #f4c856 !important;
+    border-image: none !important;
+    box-shadow: inset 2px 2px 0 #f4c856, inset -2px -2px 0 #543612, 2px 2px 0 #07060c !important;
+}
+#phase-truth-book .truth-card-stack {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    width: 100%;
+    min-width: 0;
 }
 #phase-truth-book .truth-visual-art {
-    width: 38px;
-    height: 38px;
+    flex: 0 0 auto;
+    width: 42px;
+    height: 42px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     background: #0b0e16;
     border: 1.5px solid #4a576c;
     font-size: 22px;
 }
 #phase-truth-book .truth-visual-art img {
-    width: 32px;
-    height: 32px;
+    width: 34px;
+    height: 34px;
     object-fit: contain;
     image-rendering: pixelated;
+}
+#phase-truth-book .truth-visual-title {
+    flex: 0 0 auto;
+    display: block;
+    width: 100%;
+    font-size: 12.5px !important;
+    font-weight: 800;
+    line-height: 1.45 !important;
+    min-height: 18px;
+    color: #f8fafc !important;
+    text-align: center;
+    white-space: normal;
+    word-break: keep-all;
+    overflow: visible !important;
+    text-shadow: none !important;
+}
+#phase-truth-book .truth-visual-badge {
+    flex: 0 0 auto;
+    display: inline-block;
+    max-width: 100%;
+    font-size: 10px !important;
+    font-weight: 700;
+    line-height: 1.35 !important;
+    min-height: 16px;
+    padding: 1px 6px;
+    background: rgba(245, 158, 11, 0.16);
+    border: 1px solid rgba(212, 166, 68, 0.45);
+    color: #fde68a !important;
+    white-space: nowrap;
+    overflow: visible !important;
+    text-shadow: none !important;
 }
 html.art-pixel #phase-truth-book {
     font-family: 'Fusion Pixel', 'Fusion Pixel 12px', 'Microsoft YaHei', monospace !important;
@@ -3682,8 +3759,8 @@ html.art-pixel #phase-truth-book .truth-search {
     display: block;
 }
 .recipe-visual-glyph { font-size: 18px; line-height: 1; }
-.recipe-visual-name { font-size: 11px; font-weight: 900; color: #f0e8d4; }
-.recipe-visual-tag { font-size: 9.5px; font-weight: 800; color: #e6c068; }
+.recipe-visual-name { flex: 0 0 auto; font-size: 11px; font-weight: 900; line-height: 1.35; color: #f0e8d4; overflow: visible; }
+.recipe-visual-tag { flex: 0 0 auto; font-size: 9.5px; font-weight: 800; line-height: 1.35; color: #e6c068; overflow: visible; }
 
 /* 词条图鉴可折叠详情抽屉（列表保持纯法阵插图 + 符文 ICON×数量） */
 .rcx-detail-drawer {

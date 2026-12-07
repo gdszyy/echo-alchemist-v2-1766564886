@@ -701,9 +701,9 @@ html.art-pixel #shop-category-tabs button:not(.bg-amber-500) {
     z-index: 5 !important;
 }
 #phase-truth-book #truth-detail-scroll {
-    flex: 0 1 auto;
-    max-height: 46%;
+    flex: 1 1 0;
     min-height: 0;
+    max-height: none;
     overflow-y: auto;
     overflow-x: hidden;
     overscroll-behavior: contain;
@@ -714,14 +714,14 @@ html.art-pixel #shop-category-tabs button:not(.bg-amber-500) {
     max-height: none;
 }
 #phase-truth-book .truth-demo-stage {
-    flex: 1 1 0;
-    min-height: 150px;
+    flex: 0 0 212px;
+    min-height: 196px;
     overflow: hidden;
     position: relative;
 }
 #phase-truth-book #truth-content:has(#truth-transcendent-card:not(.hidden)) .truth-demo-stage {
-    flex: 0 0 165px;
-    min-height: 145px;
+    flex: 0 0 212px;
+    min-height: 196px;
 }
 
 @media (max-width: 899px) {
@@ -793,9 +793,10 @@ html.art-pixel #shop-category-tabs button:not(.bg-amber-500) {
     #phase-truth-book .truth-detail-nav-row:not(:has(button:not(#truth-mobile-back-btn))) {
         display: none !important;
     }
+    #phase-truth-book .truth-demo-stage,
     #phase-truth-book #truth-content:has(#truth-transcendent-card:not(.hidden)) .truth-demo-stage {
-        flex: 0 0 210px;
-        min-height: 180px;
+        flex: 0 0 245px;
+        min-height: 220px;
     }
 }
 

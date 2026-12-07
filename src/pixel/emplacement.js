@@ -678,8 +678,9 @@ export function paintEmplacement(g, game, bx, by, now = null) {
     const holes = load.sockets.holes || [];
     const hot = [];
 
-    const leftRailFootX = Math.round(bx - bearing * 1.12);
-    const rightRailFootX = Math.round(bx + bearing * 1.12);
+    const railSpan = Math.max(bearing * 1.65, Math.round(W * 0.165));
+    const leftRailFootX = Math.round(bx - railSpan);
+    const rightRailFootX = Math.round(bx + railSpan);
     const queue = Array.isArray(game?.ammoQueue) ? game.ammoQueue : [];
 
     // 先绘制底层双股黄铜供弹导轨 + 啮合齿轮（位于承台下方并自然衔接至 #combat-marble-dock）
@@ -716,10 +717,10 @@ export function paintEmplacement(g, game, bx, by, now = null) {
     rivet(g, bx - padHalfW + 3, pedestalBot - 7);
     rivet(g, bx + padHalfW - 6, pedestalBot - 7);
 
-    // 供弹转接动画锚点紧贴炮座左侧（不跨越底部交互坞）
+    // 供弹转接动画锚点仅在显式开启旧画布底盘回退时绘制，避免与现代双轨琉璃炮膛双球叠画
     const mouth = { x: bx - bearing - Math.round(6 * scale), y: by + Math.round(2 * scale) };
     const feedEnd = { x: bx - 2, y: by + Math.round(bearing * 0.48) };
-    if (cycle && cycle.progress < 0.92) {
+    if (game?._legacyCanvasEmplacement === true && cycle && cycle.progress < 0.92) {
         const keepWaiting = cycle.fromCore && cycle.waiting?.raw === load.next?.raw;
         drawFeed(g, mouth, feedEnd, keepWaiting ? cycle.waiting : null, scale, cycle.progress || 0);
     }

@@ -249,19 +249,12 @@ function ensureWorkshopHallStyles() {
         html.art-pixel.px-kit-ready #normal-workshop-dispatch-overlay button.awh-mini-btn:not(.px-hotspot):not(.tab-btn):not(.relic-card):active {
             transform: translateY(1px) !important;
         }
-        #normal-workshop-dispatch-overlay button.awh-card,
-        html.art-pixel.px-kit-ready #normal-workshop-dispatch-overlay button.awh-card:not(.px-hotspot):not(.tab-btn):not(.relic-card) {
+        #normal-workshop-dispatch-overlay button.awh-card {
             position: relative;
             width: 100%;
             height: 100%;
             min-height: 0;
             padding: 7px 8px;
-            border-style: solid !important;
-            border-width: 2px !important;
-            border-image: none !important;
-            background: linear-gradient(165deg, #131827 0%, #0d111c 100%) !important;
-            border-color: var(--awh-accent, #6e5529) !important;
-            color: #f0e8d4 !important;
             text-align: left;
             cursor: pointer;
             display: flex;
@@ -269,10 +262,19 @@ function ensureWorkshopHallStyles() {
             align-items: stretch;
             gap: 9px;
             overflow: hidden;
-            text-shadow: none !important;
-            opacity: 1 !important;
             box-shadow: inset 1px 1px 0 rgba(254, 243, 199, 0.10), inset -2px -2px 0 #07060c, 0 3px 0 #07060c;
             transition: transform 0.08s ease, border-color 0.12s ease;
+        }
+        #normal-workshop-dispatch-overlay button.awh-card,
+        html.art-pixel.px-kit-ready #normal-workshop-dispatch-overlay button.awh-card:not(.px-hotspot):not(.tab-btn):not(.relic-card) {
+            border-style: solid !important;
+            border-width: 2px !important;
+            border-image: none !important;
+            background: linear-gradient(165deg, #131827 0%, #0d111c 100%) !important;
+            border-color: var(--awh-accent, #6e5529) !important;
+            color: #f0e8d4 !important;
+            text-shadow: none !important;
+            opacity: 1 !important;
         }
         #normal-workshop-dispatch-overlay button.awh-card:hover:not(:disabled),
         html.art-pixel.px-kit-ready #normal-workshop-dispatch-overlay button.awh-card:not(.px-hotspot):not(.tab-btn):not(.relic-card):hover:not(:disabled) {
@@ -294,10 +296,14 @@ function ensureWorkshopHallStyles() {
         }
         /* 4 席位 2×2 网格或桌面 3 列均采用「上场景画框 + 下精炼信息」纵构图 */
         #normal-workshop-dispatch-overlay .awh-stations.is-grid-4 button.awh-card,
-        body.pc-mode #normal-workshop-dispatch-overlay .awh-stations button.awh-card {
-            flex-direction: column;
-            gap: 5px;
-            padding: 6px;
+        html.art-pixel.px-kit-ready #normal-workshop-dispatch-overlay .awh-stations.is-grid-4 button.awh-card,
+        body.pc-mode #normal-workshop-dispatch-overlay .awh-stations button.awh-card,
+        html.art-pixel.px-kit-ready body.pc-mode #normal-workshop-dispatch-overlay .awh-stations button.awh-card {
+            display: flex !important;
+            flex-direction: column !important;
+            align-items: stretch !important;
+            gap: 5px !important;
+            padding: 6px !important;
         }
         #normal-workshop-dispatch-overlay .awh-stage-frame {
             flex: 0 0 112px;
@@ -314,9 +320,10 @@ function ensureWorkshopHallStyles() {
         }
         #normal-workshop-dispatch-overlay .awh-stations.is-grid-4 .awh-stage-frame,
         body.pc-mode #normal-workshop-dispatch-overlay .awh-stations .awh-stage-frame {
-            flex: 1 1 0;
-            width: 100%;
-            min-height: 68px;
+            flex: 1 1 0 !important;
+            width: 100% !important;
+            height: auto !important;
+            min-height: 78px !important;
         }
         #normal-workshop-dispatch-overlay .awh-stage-frame canvas {
             width: 100%;
@@ -353,10 +360,12 @@ function ensureWorkshopHallStyles() {
         }
         #normal-workshop-dispatch-overlay .awh-stations.is-grid-4 .awh-card-info,
         body.pc-mode #normal-workshop-dispatch-overlay .awh-stations .awh-card-info {
-            flex: 0 0 auto;
-            gap: 3px;
+            flex: 0 0 auto !important;
+            width: 100% !important;
+            gap: 3px !important;
         }
         #normal-workshop-dispatch-overlay .awh-card-head {
+            flex-shrink: 0;
             display: flex;
             align-items: center;
             justify-content: space-between;
@@ -364,13 +373,14 @@ function ensureWorkshopHallStyles() {
             min-width: 0;
         }
         #normal-workshop-dispatch-overlay .awh-card-title {
+            flex-shrink: 0;
             font-size: 13.5px;
             font-weight: 900;
             color: #fef3c7;
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
-            line-height: 1.2;
+            line-height: 1.35;
         }
         #normal-workshop-dispatch-overlay .awh-stations.is-grid-4 .awh-card-title {
             font-size: 12px;
@@ -384,13 +394,14 @@ function ensureWorkshopHallStyles() {
             background: var(--awh-tag-bg, #161c2c);
             color: var(--awh-tag-fg, #fef3c7);
             white-space: nowrap;
-            line-height: 1.2;
+            line-height: 1.3;
         }
         #normal-workshop-dispatch-overlay .awh-card-sub {
+            flex-shrink: 0;
             font-size: 11px;
             font-weight: 700;
             color: #e2e8f0;
-            line-height: 1.3;
+            line-height: 1.35;
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
@@ -399,6 +410,7 @@ function ensureWorkshopHallStyles() {
             font-size: 10px;
         }
         #normal-workshop-dispatch-overlay .awh-chip-row {
+            flex-shrink: 0;
             display: flex;
             flex-wrap: wrap;
             align-items: center;

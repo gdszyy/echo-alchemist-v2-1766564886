@@ -3,10 +3,10 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <title>回声炼金师 (Echo Alchemist) - Ver 15.1</title>
+    <title>回声炼金师 (Echo Alchemist) - Ver 15.2</title>
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
-    <link id="workshop-editor-styles" rel="stylesheet" href="src/styles/workshop_editor.css">
-    <link rel="stylesheet" href="src/styles/pinboard_infusion.css">
+    <link id="workshop-editor-styles" rel="stylesheet" href="src/styles/workshop_editor.css?v=20261208-v152">
+    <link rel="stylesheet" href="src/styles/pinboard_infusion.css?v=20261208-v152">
     <script>
     // [美术模式] 首帧前给 <html> 加 art-pixel / art-bitmap 类（规则与 src/render/art_mode.js 一致：
     // URL ?art=pixel|bitmap > localStorage ea_art_mode > 默认 pixel）。详见 docs/design/pixel_art_mode.md。
@@ -2145,6 +2145,7 @@
             transition: opacity 0.25s, transform 0.25s;
         }
         .marble-preview-hidden {
+            display: none !important;
             opacity: 0;
             transform: translateY(6px);
             pointer-events: none !important;
@@ -2262,6 +2263,7 @@
             min-height: 0;
         }
         #phase-selection .marble-grid {
+            width: 100%;
             grid-template-columns: repeat(auto-fit, minmax(54px, 1fr));
             gap: 7px;
             padding: 4px 0 0;
@@ -2270,7 +2272,18 @@
             overflow-y: auto;
             overflow-x: hidden;
             overscroll-behavior: contain;
+            align-content: start;
             flex-shrink: 0;
+        }
+        #phase-selection.is-replace-ammo .marble-grid,
+        #phase-selection .selection-main:has(#marble-preview-panel.marble-preview-hidden) .marble-grid,
+        #phase-selection .selection-main:has(#marble-preview-panel[style*="display: none"]) .marble-grid {
+            flex: 1 1 0 !important;
+            max-height: none !important;
+            min-height: 0 !important;
+            width: 100%;
+            align-content: start;
+            padding-bottom: 12px;
         }
         #phase-selection .select-card {
             height: 74px;
@@ -4976,24 +4989,24 @@
         }
     </style>
     <!-- Phase 5A: 位图化 UI 样式覆盖层 -->
-    <link rel="stylesheet" href="src/styles/bitmap_ui.css?v=20261204-arcade-workshop">
+    <link rel="stylesheet" href="src/styles/bitmap_ui.css?v=20261208-v152">
     <!-- 像素风：位图 url() → 程序化像素图变量（生成文件，仅像素模式由解析器同步插入，保证首帧不拉原图）
          + Tailwind 颜色 → 像素调色板（生成文件）+ 像素主题层（均按 html.art-pixel 作用域，位图模式下不生效） -->
     <script>
     if (document.documentElement.classList.contains('art-pixel')) {
-        document.write('<link rel="stylesheet" id="pixel-assets-css" href="src/styles/pixel_assets.css?v=20261204-arcade-workshop">');
-        document.write('<link rel="stylesheet" id="pixel-palette-css" href="src/styles/pixel_palette.css?v=20261204-arcade-workshop">');
+        document.write('<link rel="stylesheet" id="pixel-assets-css" href="src/styles/pixel_assets.css?v=20261208-v152">');
+        document.write('<link rel="stylesheet" id="pixel-palette-css" href="src/styles/pixel_palette.css?v=20261208-v152">');
     }
     </script>
     <!-- L0 统一暗黑炼金像素 UI 设计令牌与原子组件样式基座 -->
-    <link rel="stylesheet" href="src/ui/kit/tokens.css?v=20261208-v151">
-    <link rel="stylesheet" href="src/styles/pixel_theme.css?v=20261208-v151">
-    <link rel="stylesheet" href="src/styles/pixel_workshop.css?v=20261208-v151">
-    <link rel="stylesheet" href="src/styles/workshop_flow.css?v=20261208-v151">
-    <link rel="stylesheet" href="src/styles/plinko_fusion.css?v=20261208-v151">
-    <link rel="stylesheet" href="src/styles/marble_shop.css">
-    <link rel="stylesheet" href="src/styles/pixel_rooms.css?v=20261204-arcade-workshop">
-    <link rel="stylesheet" href="src/styles/pixel_training.css?v=20261204-arcade-workshop">
+    <link rel="stylesheet" href="src/ui/kit/tokens.css?v=20261208-v152">
+    <link rel="stylesheet" href="src/styles/pixel_theme.css?v=20261208-v152">
+    <link rel="stylesheet" href="src/styles/pixel_workshop.css?v=20261208-v152">
+    <link rel="stylesheet" href="src/styles/workshop_flow.css?v=20261208-v152">
+    <link rel="stylesheet" href="src/styles/plinko_fusion.css?v=20261208-v152">
+    <link rel="stylesheet" href="src/styles/marble_shop.css?v=20261208-v152">
+    <link rel="stylesheet" href="src/styles/pixel_rooms.css?v=20261208-v152">
+    <link rel="stylesheet" href="src/styles/pixel_training.css?v=20261208-v152">
 </head>
 <body>
 <div id="app-wrapper">
@@ -5748,33 +5761,38 @@
                                     <span id="truth-item-icon" class="text-2xl filter drop-shadow-[0_0_8px_rgba(255,255,255,0.3)]"></span>
                                 </div>
                                 <div class="min-w-0 flex-1">
-                                    <h3 id="truth-item-name" class="text-lg md:text-2xl font-bold text-white font-[Cinzel] tracking-wide truncate"></h3>
+                                    <h3 id="truth-item-name" class="text-base md:text-2xl font-bold text-white font-[Cinzel] tracking-wide leading-snug break-words"></h3>
                                     <div id="truth-item-tags" class="flex flex-wrap gap-1.5 mt-1"></div>
                                 </div>
                             </div>
                         </div>
 
                         <div id="truth-detail-scroll" class="truth-detail-scroll alch-scroll-list p-3 md:p-4 border-b border-slate-800 bg-[#0b0f1b] custom-scrollbar">
-                            <p id="truth-item-desc" class="text-slate-300 text-xs leading-relaxed"></p>
+                            <div id="truth-item-desc" class="text-slate-300 text-xs leading-relaxed"></div>
                             <button id="truth-entry-action" type="button" hidden style="display:none;" class="mt-3 items-center justify-center self-start rounded-lg border border-cyan-500/40 bg-cyan-950/50 px-3 py-1.5 text-xs font-bold text-cyan-200 hover:bg-cyan-900/60"></button>
                         </div>
 
-                        <div class="truth-demo-stage flex-1 min-h-[150px] relative bg-[#020617] overflow-hidden group">
-                            <div class="absolute top-3 left-3 z-10 flex flex-col gap-1 pointer-events-none">
-                                <div class="bg-cyan-950/80 backdrop-blur-md px-2.5 py-1 rounded border-l-2 border-cyan-400 text-[10px] text-cyan-300 tracking-widest uppercase shadow-[0_0_15px_rgba(6,182,212,0.1)]">
-                                    演示模拟
+                        <div class="truth-demo-stage flex-1 min-h-[196px] relative bg-[#020617] overflow-hidden group">
+                            <div class="truth-demo-topbar absolute top-1.5 left-2 right-2 z-10 flex items-start justify-between gap-2 pointer-events-none">
+                                <div class="flex flex-col gap-0.5 shrink-0">
+                                    <div class="bg-cyan-950/85 px-2 py-0.5 border-l-2 border-cyan-400 text-[10px] text-cyan-200 tracking-wider">
+                                        演示模拟
+                                    </div>
+                                    <div class="text-[9px] text-cyan-500 font-mono pl-1" id="truth-sim-time">推演帧 0000</div>
                                 </div>
-                                <div class="text-[9px] text-cyan-700 font-mono" id="truth-sim-time">推演帧 0000</div>
-                            </div>
 
-                            <button type="button" onclick="game.truthBook.resetDemo()" aria-label="重置真理之书演示" class="truth-demo-reset absolute top-3 right-3 z-10 w-8 h-8 rounded bg-slate-800/50 hover:bg-cyan-600/20 border border-slate-700 hover:border-cyan-400/50 text-slate-400 hover:text-cyan-300 transition-all flex items-center justify-center" title="重置演示">
-                                ⟳
-                            </button>
+                                <div id="truth-demo-step-bar" class="truth-demo-step-bar hidden pointer-events-auto" aria-label="演示效果切换"></div>
+
+                                <button type="button" onclick="game.truthBook.resetDemo()" aria-label="重置真理之书演示" class="truth-demo-reset pointer-events-auto shrink-0 w-8 h-8 bg-slate-800/80 hover:bg-cyan-600/20 border border-slate-700 hover:border-cyan-400/50 text-slate-300 hover:text-cyan-200 transition-all flex items-center justify-center" title="重置演示">
+                                    ⟳
+                                </button>
+                            </div>
 
                             <canvas id="truth-demo-canvas" class="w-full h-full block"></canvas>
 
-                            <div class="absolute bottom-0 left-0 right-0 p-3 bg-gradient-to-t from-slate-950 via-slate-950/90 to-transparent pointer-events-none">
-                                <div id="truth-demo-log" class="font-mono text-[10px] space-y-1 text-slate-400 h-16 overflow-hidden flex flex-col justify-end mask-image-t">
+                            <div class="truth-demo-bottom-bar absolute bottom-0 left-0 right-0 px-2.5 py-1 bg-slate-950/85 border-t border-slate-800/80 pointer-events-none flex items-center justify-between gap-2">
+                                <div id="truth-demo-caption" class="text-[10.5px] font-bold text-amber-200 truncate flex-1 min-w-0"></div>
+                                <div id="truth-demo-log" class="font-mono text-[9.5px] text-slate-400 truncate max-w-[44%] shrink-0 text-right">
                                 </div>
                             </div>
                         </div>
