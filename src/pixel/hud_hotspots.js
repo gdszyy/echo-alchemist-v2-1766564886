@@ -33,7 +33,7 @@ function makeButton(item) {
     let downX = 0, downY = 0, dragged = false, activePointer = false;
     const isCannonArea = () => {
         const id = b.__item?.id || '';
-        return id === 'chamber' || id === 'chamberGlass' || id === 'cycleAmmo';
+        return id === 'chamber' || id === 'chamberGlass' || id === 'cycleAmmo' || id === 'nextBulletDetail';
     };
     const forwardToCanvas = (type, clientX, clientY, buttons = 1) => {
         const canvas = document.getElementById('gameCanvas');

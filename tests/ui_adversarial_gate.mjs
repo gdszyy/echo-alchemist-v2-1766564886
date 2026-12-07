@@ -206,9 +206,11 @@ function check(gate, name, condition, detail = '') {
     );
     check(
         'G6',
-        '炮台右侧窄槽改用像素属性纹章 + 紧凑层数（避免中文截断为省略号）',
-        emplacement.includes('if (w < 54 && entry)') && emplacement.includes('getAttributeIcon(entry.key)'),
-        'emplacement.js 窄槽仍可能截断中文属性名'
+        '炮台底部属性面板升级为统一灰描边 3 维水平星条 + 点击可查详细属性（杜绝旧版中文截断为省略号）',
+        emplacement.includes('drawCanvasStarBar')
+            && emplacement.includes('computeBulletStarProfile')
+            && emplacement.includes("id: 'nextBulletDetail'"),
+        'emplacement.js 底部面板未接入统一灰描边水平星条或详情点击热区'
     );
     const compJs = readText('src/render/composite_ammo_visuals.js');
     const metalJs = readText('src/pixel/emplacement_metal.js');
@@ -702,6 +704,32 @@ function check(gate, name, condition, detail = '') {
             && hudJsV13.includes('prism')
             && hudJsV13.includes('cluster'),
         'Ver 13.1 网格安全聚怪、四象/棱镜战斗结算或战场渲染未完整接入'
+    );
+    // ── Ver 13.2 新增对抗门禁（视觉属性严格保真 / 开放出货落位 / 消灭试射 +1 / 灰描边水平星条 & 零冲突详按钮） ──
+    const bulletCardJsV132 = readText('src/ui/bullet_card.js');
+    const gachaJsV132 = readText('src/ui/gacha_ceremony.js');
+    const showcaseJsV132 = readText('src/ui/bullet_showcase.js');
+    check(
+        'G6',
+        'Ver 13.2 灰描边连续水平星条（renderStarBarSvg / STAR_DIMENSION_RULES）、零不明黄星与独立「详」按钮零冲突交互',
+        bulletCardJsV132.includes('export const STAR_DIMENSION_RULES')
+            && bulletCardJsV132.includes('export function renderStarBarSvg')
+            && bulletCardJsV132.includes('stroke="#7b8ba3"')
+            && bulletCardJsV132.includes("multicast: '#60a5fa'")
+            && plinkoCss.includes('.vbc-info-btn')
+            && plinkoCss.includes('.vbc-star-bar-svg')
+            && showcaseJsV132.includes('showInfoBtn: true'),
+        'Ver 13.2 灰描边水平星条、去黄星规范或详情按钮未完整接入'
+    );
+    check(
+        'G7',
+        'Ver 13.2 子弹属性严格保真（去假尖弹壳与残留 _marbleType）+ 开放式出货槽飞落入盘 + 彻底消灭试射/命中 +1 错觉',
+        compJs.includes('_isRawMarblePreview')
+            && !metalJs.includes('ATTRIBUTE_STYLE[kind]?.ramp')
+            && gachaJsV132.includes('launchChuteToPedestalDrop')
+            && !combatSysJs.includes("'+1', '#22c55e'")
+            && !enemyJsV131.includes('`+${Math.ceil(actualDamage - amount)}`'),
+        'Ver 13.2 子弹形态保真、出货槽开放落位或 +1 清除存在缺口'
     );
     check(
         'G8',

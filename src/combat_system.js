@@ -6257,10 +6257,10 @@ export const combat_system = {
         }
 
         const colorMap = {
-            'pyro': '#f97316', 'cryo': '#06b6d4', 'lightning': '#c084fc',
-            'bounce': '#fbbf24', 'pierce': '#fca5a5', 'damage': '#ffffff',
-            'wind': '#34d399', 'flying_sword': '#0ea5e9', 'scatter': '#facc15',
-            'laser': '#38bdf8', 'venom': '#4ade80', 'prism': '#f0abfc', 'cluster': '#f59e0b'
+            'pyro': '#fb923c', 'cryo': '#67e8f9', 'lightning': '#facc15',
+            'bounce': '#f472b6', 'pierce': '#a855f7', 'damage': '#ef4444',
+            'wind': '#5eead4', 'flying_sword': '#bae6fd', 'scatter': '#f59e0b',
+            'laser': '#38bdf8', 'venom': '#4ade80', 'prism': '#f0abfc', 'cluster': '#fbbf24'
         };
         const damageColor = colorMap[damageType] || '#ffffff';
         const hitFeedback = this.combat_getHitFeedbackLabel(enemy, config, projectile, damageResult, {
@@ -6279,7 +6279,7 @@ export const combat_system = {
         // @perf-impact: PixiJS 优先单 Graphics 批绘 / Canvas 2D 回退；各自上限 3-4 并发实例、0.6-0.8s 自动消散；
         //               三阶增强（双螺旋/星闪/回声定位）经共鸣参数门控，未达三阶不触发额外绘制。
         if (showEffects && enemy && enemy.active && !enemy.dead) {
-            // — 弹跳动能弧线（Phase 2.7）：弹射命中追加绿色弧线 + 绿色 +1 计数 —
+            // — 弹跳动能弧线（Phase 2.7）：弹射命中追加粉红/翠绿弧线（严禁飘绿色 +1 造成给靶子/敌人回血的错觉） —
             if (isBounceHit) {
                 const _bRes = this.activeElementResonances && this.activeElementResonances['bounce'];
                 const _bTier3 = !!(_bRes && _bRes.params && _bRes.params.noBounceDecay);
@@ -6288,7 +6288,6 @@ export const combat_system = {
                     : Math.atan2(hitY - enemy.pos.y, hitX - enemy.pos.x);
                 if (!enemy._bounceArcEffect) enemy._bounceArcEffect = new BounceArcEffect(enemy);
                 enemy._bounceArcEffect.addArc(hitX, hitY, _bDir, _bTier3);
-                if (this.spawn_createFloatingText) this.spawn_createFloatingText(hitX, hitY - 18, '+1', '#22c55e', 11);
             }
             // — 散射星爆（Phase 2.9）：散射子弹（含子母散射）命中追加金色星爆，共鸣增强 —
             if ((config.scatter || 0) > 0 || config.isScatterChild) {
@@ -6729,7 +6728,7 @@ export const combat_system = {
 	                        const swordHpDamage = swordResult.hpDamage ?? swordResult.actualDamage ?? 0;
 	                        this.combat_recordDamage(swordHpDamage, 'flying_sword', 'flying_sword', shotId);
 	                        if (swordHpDamage > 0) {
-	                            this.spawn_createFloatingText(sword.pos.x, sword.pos.y, `+${Math.ceil(swordHpDamage)}`, resonanceColor);
+	                            this.spawn_createFloatingText(sword.pos.x, sword.pos.y, `-${Math.ceil(swordHpDamage)}`, resonanceColor);
 	                        }
 
                             // [新增] 电属性飞剑联动：触发连锁闪电

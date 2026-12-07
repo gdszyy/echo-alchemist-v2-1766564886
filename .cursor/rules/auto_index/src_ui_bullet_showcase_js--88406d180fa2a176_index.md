@@ -1,7 +1,7 @@
 # src/ui/bullet_showcase.js 函数索引
 
-> code-indexer 2.3.0 | 总行数: 1184 | 函数数: 46 | 语言: javascript
-> Source SHA256: `3eea3b5f12148c44d8dbfcf017439715407d2557bfe76926fb440e681839e4f7`
+> code-indexer 2.3.0 | 总行数: 1198 | 函数数: 46 | 语言: javascript
+> Source SHA256: `9b7081a5ec40c89bc77a6fc2bf950fcccb7a4f03d6a5d7092e86f81dc474a2d4`
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 **巨型函数警告**: 本文件包含 2 个超过 200 行的函数。

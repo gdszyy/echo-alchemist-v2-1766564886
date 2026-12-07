@@ -1,7 +1,7 @@
 # src/render/composite_ammo_visuals.js 函数索引
 
-> code-indexer 2.3.0 | 总行数: 1360 | 函数数: 18 | 语言: javascript
-> Source SHA256: `2575be08e0a94999ef3ef8e68b20d6c843daa42cb27e55b8be312c78113e8699`
+> code-indexer 2.3.0 | 总行数: 1535 | 函数数: 19 | 语言: javascript
+> Source SHA256: `1c496d7d8eae14459c2b29a8c0ebb472b5eed855480d4651943dd9f666a1bfec`
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 **巨型函数警告**: 本文件包含 1 个超过 200 行的函数。
@@ -13,6 +13,7 @@
 | 模块 | 函数名 | 类型 | 签名 | 备注 |
 |------|--------|------|------|------|
 | `（未分组）` | _refineRank | function | `_refineRank(recipe, key)` |  |
+| `（未分组）` | _isRawMarblePreview | function | `_isRawMarblePreview(r)` |  |
 | `（未分组）` | extractCompositeProfile | function | `extractCompositeProfile(recipe = {})` |  |
 | `（未分组）` | traceBodyPath | function | `traceBodyPath(ctx, r, shapeMode)` |  |
 | `（未分组）` | drawCryoIceCore | function | `drawCryoIceCore(ctx, r, cryoLevel, shapeMode)` |  |

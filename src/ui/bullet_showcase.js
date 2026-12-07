@@ -397,9 +397,12 @@ export class ShowcaseCombatSandbox {
     }
 
     spawn_createFloatingText(x, y, text, color = '#fef08a', fontSize = 14) {
-        const normalized = normalizeDamageFloatDisplay(text, color);
-        const finalText = String(normalized?.text ?? text ?? '').trim();
-        if (!finalText) return;
+        const rawStr = String(text ?? '').trim();
+        // [Ver 13.2] 试射靶场严禁出现任何裸 "+N"（如 "+1"）避免误导为子弹给靶子回血
+        if (!rawStr || /^\+\s*\d+(?:\.\d+)?$/.test(rawStr)) return;
+        const normalized = normalizeDamageFloatDisplay(rawStr, color);
+        const finalText = String(normalized?.text ?? rawStr).trim();
+        if (!finalText || /^\+\s*\d+(?:\.\d+)?$/.test(finalText)) return;
         if (this.floatNums.length >= 28) this.floatNums.shift();
         this.floatNums.push({
             x: x + (Math.random() - 0.5) * 14,
@@ -1050,21 +1053,32 @@ export function openBulletShowcaseCeremony(game, recipes = [], {
                     compact: true,
                     role: isActive ? 'chamber' : '',
                     selected: isActive,
+                    showInfoBtn: true,
+                    infoBtnAttrs: `data-bs-info-idx="${idx}"`,
                     badgeText: isActive ? '试射中' : `弹${idx + 1}`,
                     tokenSize: 36,
                     dataAttrs: `data-bs-card-idx="${idx}"`,
                 });
             }).join('');
 
+            cardsEl.querySelectorAll('[data-bs-info-idx]').forEach(infoBtn => {
+                infoBtn.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    const idx = Number(infoBtn.dataset.bsInfoIdx) || 0;
+                    if (recipes[idx]) openBulletAnatomyModal(game, recipes[idx]);
+                });
+            });
+
             cardsEl.querySelectorAll('[data-bs-card-idx]').forEach(btn => {
                 btn.addEventListener('click', (e) => {
+                    if (e.target && e.target.closest && e.target.closest('[data-vbc-info-btn]')) return;
                     e.stopPropagation();
                     const idx = Number(btn.dataset.bsCardIdx) || 0;
                     if (idx === activeIdx) {
-                        // 再次点击当前高亮卡可查看精确层数解剖，同时重新触发一轮试射
+                        // 再次点击当前高亮卡可重新触发一轮试射，点右上「详」即可查看精确属性
                         sandbox.clearActiveVolley();
                         fireCooldown = 0.06;
-                        openBulletAnatomyModal(game, recipes[idx]);
                     } else {
                         switchActiveBullet(idx);
                     }
@@ -1082,7 +1096,7 @@ export function openBulletShowcaseCeremony(game, recipes = [], {
     let swipeStart = null;
     let lastPointerSwipeAt = 0;
 
-    const isSwipeExemptTarget = (target) => !!(target && target.closest && target.closest('[data-bs-close], [data-bs-go]'));
+    const isSwipeExemptTarget = (target) => !!(target && target.closest && target.closest('[data-bs-close], [data-bs-go], [data-vbc-info-btn]'));
 
     const handleSwipeStart = (x, y, target, isPointer) => {
         if (recipes.length <= 1 || isSwipeExemptTarget(target)) return;

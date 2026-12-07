@@ -5,6 +5,7 @@ import { CONFIG, META_SHOP_CONFIG, RELIC_DB, BOSS_DB, ENEMY_CURVE_CONFIG } from 
 import { applyMetaUpgradeLevels, metaUpgradeLevel } from './meta_upgrades.js';
 import { getAmmoIconSrcByKey, getBossPreviewIconSrc, getRelicIconSrc, getLootCapsuleSrc } from './bitmap_icons.js';
 import { buildPixelAmmoCard } from './pixel/dom_cards.js';
+import { openBulletAnatomyModal } from './ui/bullet_card.js';
 import { pxIconHtml } from './pixel/icon_html.js';
 import { createRegrindEntry } from './ui/regrind_entry.js';
 import { getAmmoReadabilityProfile } from './utils/ammo_readability.js';
@@ -1729,8 +1730,8 @@ export const ui_system = {
                 ? issueWorkshopSelection(selected, chargedRecipes, retainedOldSlots, this._workshopBattleReturn?.ammo || [])
                 : selected;
             subtitleEl.innerText = ctx.workshopPackComparison
-                ? `已选 ${selectedAmmo.length}/${maxSelect} 槽 · 未入选子弹自动存入弹药库存`
-                : `选择出战的 ${maxSelect} 枚子弹（其余自动存入库存）`;
+                ? `已选 ${selectedAmmo.length}/${maxSelect} 槽 · 点卡片选弹，点右上「详」查属性`
+                : `选择出战的 ${maxSelect} 枚子弹 · 点右上「详」查精确属性`;
         }
         if (countEl) countEl.innerText = String(selectedIndices.length);
         if (requiredEl) requiredEl.innerText = String(maxSelect);
@@ -1892,8 +1893,18 @@ export const ui_system = {
                 else if (dominant) mainAttrKey = dominant.key;
                 else mainAttrKey = recipe.pyro > 0 ? 'pyro' : recipe.cryo > 0 ? 'cryo' : recipe.lightning > 0 ? 'lightning' : 'damage';
                 if (this.pixelArtMode) {
-                    // 像素模式：重做的子弹卡（形态 + 稀有度 + 基础伤害 + 连射 + 全部属性），见 src/pixel/dom_cards.js
-                    return buildPixelAmmoCard({ recipe, selected: isSelected, tier, mainAttrKey, onToggle: () => this.ui_toggleReplaceAmmoCard(globalIdx) });
+                    // 像素模式：四维灰描边水平星条卡 + 右上角独立「详」按钮（与选弹零冲突）
+                    return buildPixelAmmoCard({
+                        recipe,
+                        selected: isSelected,
+                        tier,
+                        mainAttrKey,
+                        onToggle: () => this.ui_toggleReplaceAmmoCard(globalIdx),
+                        onInspect: () => openBulletAnatomyModal(this, recipe, {
+                            isSelected,
+                            onToggleSelect: () => this.ui_toggleReplaceAmmoCard(globalIdx),
+                        }),
+                    });
                 }
                 const mainAttrInfo = attrIcons[mainAttrKey] || { icon: '🔮', color: '#94a3b8' };
                 const _iconBorderColor = (mainAttrInfo.color && mainAttrInfo.color.indexOf('gradient') === -1) ? mainAttrInfo.color : '#facc15';
@@ -1914,6 +1925,22 @@ export const ui_system = {
                 tierBadge.style.cssText = 'position:absolute;top:4px;left:6px;font-size:10px;font-weight:900;padding:1px 4px;border-radius:4px;z-index:12;color:' + (dominant ? dominant.theme[1] : ts.labelColor) + ';background:rgba(15,23,42,0.8);border:1px solid ' + (dominant ? dominant.theme[1] : ts.labelColor) + ';';
                 tierBadge.innerText = tier === 3 ? '✦ S' : tier === 2 ? 'A' : tier === 1 ? 'B' : 'C';
                 card.appendChild(tierBadge);
+
+                const fallbackInfoBtn = document.createElement('button');
+                fallbackInfoBtn.type = 'button';
+                fallbackInfoBtn.className = 'vbc-info-btn';
+                fallbackInfoBtn.dataset.vbcInfoBtn = 'true';
+                fallbackInfoBtn.textContent = '详';
+                fallbackInfoBtn.setAttribute('aria-label', '查看子弹详细属性');
+                fallbackInfoBtn.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    openBulletAnatomyModal(this, recipe, {
+                        isSelected,
+                        onToggleSelect: () => this.ui_toggleReplaceAmmoCard(globalIdx),
+                    });
+                });
+                card.appendChild(fallbackInfoBtn);
 
                 // [tsk-bullet-ui] 显示数值属性 + 特殊属性（爆破/套娃/激光/连射/七彩/共鸣）
                 const attrKeys = ['damage','bounce','pierce','scatter','cryo','pyro','lightning','laser','flying_sword','wind','resonance','venom','overcharge','echo'];

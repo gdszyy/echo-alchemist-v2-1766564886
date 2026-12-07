@@ -134,20 +134,99 @@
     flex-wrap: nowrap;
     min-width: 0;
 }
+.vbc-card.has-info-btn,
+.px-ammo-card.has-info-btn {
+    position: relative;
+}
+.vbc-card.has-info-btn .vbc-top-row,
+.px-ammo-card.has-info-btn .px-ammo-card__head {
+    padding-right: 22px;
+}
+/* [Ver 13.2] 卡片右上角独立「详」按钮（WCAG 2.1 AAA ≥ 15:1，点击查详情绝不误触选弹） */
+.vbc-info-btn,
+html.art-pixel.px-kit-ready button.vbc-info-btn {
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    z-index: 16;
+    min-width: 22px;
+    height: 20px;
+    padding: 0 5px !important;
+    border-radius: 5px !important;
+    border: 1.5px solid #94a3b8 !important;
+    border-image: none !important;
+    background: #0f172a !important;
+    color: #f8fafc !important;
+    font-size: 9.5px !important;
+    font-weight: 900 !important;
+    line-height: 1 !important;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    box-shadow: 0 1px 4px rgba(2, 6, 23, 0.72);
+    text-shadow: none !important;
+    transition: transform 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+}
+.vbc-info-btn:hover,
+.vbc-info-btn:focus-visible,
+html.art-pixel.px-kit-ready button.vbc-info-btn:hover {
+    background: #1e293b !important;
+    border-color: #f8fafc !important;
+    color: #ffffff !important;
+}
+.vbc-info-btn:active,
+html.art-pixel.px-kit-ready button.vbc-info-btn:active {
+    transform: scale(0.94) !important;
+}
+
 .vbc-overall-stars {
     display: inline-flex;
     align-items: center;
-    gap: 0.5px;
+    gap: 2px;
     line-height: 1;
     flex: 0 0 auto;
+}
+/* [Ver 13.2] 中性阶位综合分徽章（零不明黄星，全站黄色唯一专属闪电属性） */
+.vbc-tier-pill {
+    padding: 1.5px 4.5px;
+    border-radius: 4px !important;
+    background: #0f172a;
+    border: 1px solid #64748b;
+    color: #e2e8f0;
+    font-size: 9px;
+    font-weight: 900;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+}
+.vbc-tier-pill.tier-B {
+    border-color: #7dd3fc;
+    color: #e0f2fe;
+}
+.vbc-tier-pill.tier-A {
+    border-color: #c084fc;
+    color: #f3e8ff;
+}
+.vbc-tier-pill.tier-S {
+    border-color: #f8fafc;
+    background: #1e293b;
+    color: #ffffff;
+    box-shadow: 0 0 6px rgba(226, 232, 240, 0.35);
+}
+.vbc-tier-letter {
+    font-weight: 900;
+}
+.vbc-tier-score {
+    color: #cbd5e1;
+    font-weight: 800;
+    font-size: 8.5px;
 }
 .vbc-ov-star {
     font-size: 9.5px;
     line-height: 1;
 }
 .vbc-ov-star.is-lit {
-    color: #fbbf24;
-    text-shadow: 0 0 5px rgba(251, 191, 36, 0.55);
+    color: #e2e8f0;
 }
 .vbc-ov-star.is-dim {
     color: rgba(100, 116, 139, 0.34);
@@ -242,8 +321,36 @@
 .vbc-star-pips {
     display: inline-flex;
     align-items: center;
-    gap: 1.5px;
+    flex: 1 1 auto;
+    min-width: 0;
+    justify-content: flex-end;
+}
+/* [Ver 13.2] 灰描边 · 连续水平分色进度条 5 星 SVG */
+.vbc-star-bar-svg {
+    display: block;
+    width: 78px;
+    height: 14px;
     flex: 0 0 auto;
+}
+.vbc-star-bar-svg.is-compact {
+    width: 60px;
+    height: 11px;
+}
+.vbc-star-num {
+    flex: 0 0 auto;
+    min-width: 28px;
+    text-align: right;
+    font-size: 10.5px;
+    font-weight: 900;
+    color: #e2e8f0;
+}
+.vbc-star-rule-hint {
+    font-size: 9.5px;
+    color: #94a3b8;
+    line-height: 1.3;
+    padding-left: 2px;
+    margin-top: -2px;
+    margin-bottom: 3px;
 }
 .vbc-star {
     font-size: 11px;
@@ -254,7 +361,7 @@
     font-size: 10.5px;
 }
 .vbc-star.is-filled {
-    filter: drop-shadow(0 0 3px var(--star-col, #fbbf24));
+    filter: drop-shadow(0 0 3px var(--star-col, #e2e8f0));
 }
 .vbc-star.is-empty {
     color: rgba(100, 116, 139, 0.24);
@@ -262,17 +369,24 @@
 .vbc-anatomy-stars-box {
     display: flex;
     flex-direction: column;
-    gap: 5px;
+    gap: 4px;
     padding: 8px 10px;
     border-radius: 9px;
-    background: rgba(15, 23, 42, 0.85);
-    border: 1px solid rgba(148, 163, 184, 0.24);
+    background: rgba(15, 23, 42, 0.90);
+    border: 1px solid rgba(148, 163, 184, 0.28);
 }
-.vbc-anatomy-stars-box .vbc-star {
-    font-size: 14px;
+.vbc-anatomy-stars-box .vbc-star-bar-svg {
+    width: 112px;
+    height: 20px;
 }
 .vbc-anatomy-stars-box .vbc-star-lbl {
     font-size: 11.5px;
+    min-width: 28px;
+}
+.gacha-pedestal.is-incoming {
+    border-style: dashed !important;
+    border-color: rgba(52, 211, 153, 0.72) !important;
+    background: rgba(6, 78, 59, 0.25) !important;
 }
 
 .vbc-head {

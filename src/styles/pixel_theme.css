@@ -177,18 +177,18 @@ html.art-pixel .round-start-threat {
 }
 
 /* 按钮：唯一可点外观——黄铜框（严格隔离 Ver 13.0 WCAG 2.1 AAA 现代弹层与控件） */
-html.art-pixel.px-kit-ready button:not(.px-hotspot):not(.tab-btn):not(.relic-card):not(:is(#gacha-draw-overlay, #bullet-showcase-overlay, #plinko-fusion-overlay, #ammo-vault-overlay, #bullet-visual-demo-overlay, #bullet-anatomy-overlay, #mobile-skill-guide-overlay, #info-drawer, #mobile-combat-dock, #rune-codex-panel) button) {
+html.art-pixel.px-kit-ready button:not(.px-hotspot):not(.tab-btn):not(.relic-card):not(.vbc-info-btn):not(:is(#gacha-draw-overlay, #bullet-showcase-overlay, #plinko-fusion-overlay, #ammo-vault-overlay, #bullet-visual-demo-overlay, #bullet-anatomy-overlay, #mobile-skill-guide-overlay, #info-drawer, #mobile-combat-dock, #rune-codex-panel) button) {
     border-style: solid !important;
     border-width: calc(3 * var(--px)) !important;
     border-image: var(--px-frame-button) 3 fill / calc(3 * var(--px)) stretch !important;
     background: none !important;
     color: #f0f3f5;
 }
-html.art-pixel.px-kit-ready button:not(.px-hotspot):not(.tab-btn):not(.relic-card):not(:is(#gacha-draw-overlay, #bullet-showcase-overlay, #plinko-fusion-overlay, #ammo-vault-overlay, #bullet-visual-demo-overlay, #bullet-anatomy-overlay, #mobile-skill-guide-overlay, #info-drawer, #mobile-combat-dock, #rune-codex-panel) button):active {
+html.art-pixel.px-kit-ready button:not(.px-hotspot):not(.tab-btn):not(.relic-card):not(.vbc-info-btn):not(:is(#gacha-draw-overlay, #bullet-showcase-overlay, #plinko-fusion-overlay, #ammo-vault-overlay, #bullet-visual-demo-overlay, #bullet-anatomy-overlay, #mobile-skill-guide-overlay, #info-drawer, #mobile-combat-dock, #rune-codex-panel) button):active {
     border-image-source: var(--px-frame-button-pressed) !important;
     transform: translateY(var(--px)) !important;
 }
-html.art-pixel.px-kit-ready button:not(.px-hotspot):not(:is(#gacha-draw-overlay, #bullet-showcase-overlay, #plinko-fusion-overlay, #ammo-vault-overlay, #bullet-visual-demo-overlay, #bullet-anatomy-overlay, #mobile-skill-guide-overlay, #info-drawer, #mobile-combat-dock, #rune-codex-panel) button):is(:disabled, [aria-disabled="true"]) {
+html.art-pixel.px-kit-ready button:not(.px-hotspot):not(.vbc-info-btn):not(:is(#gacha-draw-overlay, #bullet-showcase-overlay, #plinko-fusion-overlay, #ammo-vault-overlay, #bullet-visual-demo-overlay, #bullet-anatomy-overlay, #mobile-skill-guide-overlay, #info-drawer, #mobile-combat-dock, #rune-codex-panel) button):is(:disabled, [aria-disabled="true"]) {
     border-image-source: var(--px-frame-button-disabled) !important;
     color: #cbd5e1 !important;
     opacity: 1 !important;

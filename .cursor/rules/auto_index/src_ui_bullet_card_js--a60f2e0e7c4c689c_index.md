@@ -1,7 +1,7 @@
 # src/ui/bullet_card.js 函数索引
 
-> code-indexer 2.3.0 | 总行数: 876 | 函数数: 16 | 语言: javascript
-> Source SHA256: `e4c7a88a5df3a1963fe16974de37b25e3ddefd26f38952b4f69b9f72f84930f3`
+> code-indexer 2.3.0 | 总行数: 1000 | 函数数: 19 | 语言: javascript
+> Source SHA256: `0fc25a91433672fec21772e310ed8d593cf4a092cd27f544e20861b91889e3fe`
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 ## 函数列表
@@ -13,15 +13,18 @@
 | `（未分组）` | getAttrMeta | function | `getAttrMeta(key)` |  |
 | `（未分组）` | getFusionTier | function | `getFusionTier(recipe)` |  |
 | `（未分组）` | _nonNegInt | function | `_nonNegInt(val)` |  |
-| `（未分组）` | scoreToStars | function | `scoreToStars(raw, thresholds)` |  |
-| `（未分组）` | buildStarDimension | function | `buildStarDimension(key, label, entries, thresholds)` |  |
+| `（未分组）` | scoreToExactStars | function | `scoreToExactStars(raw, thresholds)` |  |
+| `（未分组）` | buildStarDimension | function | `buildStarDimension(key, label, entries, rule, synergyMult = 1)` |  |
 | `（未分组）` | computeBulletStarProfile | function | `computeBulletStarProfile(recipe = {})` |  |
+| `（未分组）` | elemKinds | arrow | `elemKinds(pyro > 0 ? 1 : 0)` |  |
 | `（未分组）` | pushSpecial | arrow | `pushSpecial(key, value = 1)` |  |
-| `（未分组）` | renderStarRowHtml | function | `renderStarRowHtml(dim, { compact = false } = {})` |  |
-| `（未分组）` | renderOverallStarsHtml | function | `renderOverallStarsHtml(overallStars = 1)` |  |
+| `（未分组）` | _fiveStarPoints | function | `_fiveStarPoints(cx, cy, outerR, innerR)` |  |
+| `（未分组）` | renderStarBarSvg | function | `renderStarBarSvg(dim, { compact = false } = {})` |  |
+| `（未分组）` | renderStarRowHtml | function | `renderStarRowHtml(dim, { compact = false, showNumeric = false, showRule = false } = {})` |  |
+| `（未分组）` | renderOverallStarsHtml | function | `renderOverallStarsHtml(overallStars = 1, { tierKey = null, exactScore = null } = {})` |  |
 | `（未分组）` | buildBulletCardModel | function | `buildBulletCardModel(recipe, index = 0)` |  |
 | `（未分组）` | renderBulletCardHtml | function | `renderBulletCardHtml(recipe, options = {})` |  |
-| `（未分组）` | openBulletAnatomyModal | function | `openBulletAnatomyModal(game, ammoIndexOrRecipe = 0)` |  |
+| `（未分组）` | openBulletAnatomyModal | function | `openBulletAnatomyModal(game, ammoIndexOrRecipe = 0, options = {})` |  |
 | `（未分组）` | close | arrow | `close()` |  |
 | `（未分组）` | openBulletVisualDemoGallery | function | `openBulletVisualDemoGallery(game = null)` |  |
 | `（未分组）` | close | arrow | `close()` |  |

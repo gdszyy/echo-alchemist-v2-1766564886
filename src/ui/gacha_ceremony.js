@@ -398,7 +398,7 @@ export function getArcadeGachaCandidateCount(game) {
 }
 
 function makePreviewRecipe(type) {
-    const base = { damage: 1, _marbleType: type };
+    const base = { damage: 1, _marbleType: type, _isMarblePreview: true };
     if (type === 'damage') base.damage = 3;
     else if (type === 'laser') { base.laser = 1; base.isLaser = true; }
     else if (type === 'explosive') { base.explosive = true; }
@@ -1148,7 +1148,10 @@ function createArcadeGachaEngine(game, options = {}) {
 
                         if (slotKind === 'win') {
                             b.state = 'won';
-                            const item = { type: b.type, miracle: b.miracle, name: b.name };
+                            b.exitWorldX = slotCenterX;
+                            b.exitWorldY = SLOT_FLOOR_Y + 4;
+                            b.droppedOutOfChute = !!emitEffects;
+                            const item = { type: b.type, miracle: b.miracle, name: b.name, pinSlotIdx: slotIdx };
                             const winIdx = engine.pinboardWins.length;
                             engine.pinboardWins.push(b);
                             engine.drawnResults.push(item);
@@ -1157,11 +1160,15 @@ function createArcadeGachaEngine(game, options = {}) {
                                 const meta = getAttrMeta(b.type);
                                 playGachaTone(b.miracle ? 920 : 540 + winIdx * 85, b.miracle ? 0.28 : 0.13, 'triangle', b.miracle ? 0.085 : 0.055);
                                 if (b.miracle) {
-                                    engine.shockwaves.push({ x: b.x, y: b.y, r: 8, maxR: 110, color: '#fde047', life: 1 });
+                                    engine.shockwaves.push({ x: slotCenterX, y: SLOT_FLOOR_Y, r: 8, maxR: 110, color: '#fde047', life: 1 });
                                 }
-                                emitSparks(b.x, b.y, b.miracle ? '#fde047' : (meta.color || '#34d399'), b.miracle ? 24 : 12, b.miracle ? 1.3 : 1.0);
-                                emitFloatingTag(b.x, b.y - 16, b.miracle ? '✦ 奇迹出货!' : '+1 出货', b.miracle ? '#fde047' : '#6ee7b7');
-                                engine.onWinBall?.(item, winIdx);
+                                emitSparks(slotCenterX, SLOT_FLOOR_Y, b.miracle ? '#fde047' : (meta.color || '#34d399'), b.miracle ? 24 : 12, b.miracle ? 1.3 : 1.0);
+                                emitFloatingTag(slotCenterX, SLOT_FLOOR_Y - 18, b.miracle ? '✦ 奇迹出货!' : '✦ 出货!', b.miracle ? '#fde047' : '#6ee7b7');
+                                engine.onWinBall?.(item, winIdx, {
+                                    worldX: slotCenterX,
+                                    worldY: SLOT_FLOOR_Y + 4,
+                                    slotIdx,
+                                });
                             }
                         } else {
                             b.state = 'missed';
@@ -1353,10 +1360,22 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
     const pill3 = root.querySelector('[data-stage-pill="3"]');
 
     let cameraY = 0;
+    let lastDrawTransform = { scale: 1, offsetX: 0, cameraY: 0 };
+    const pendingLandingSlots = new Set();
+    const activeDropFlyers = new Set();
     let rafId = null;
     let lastTs = 0;
     let lastClink = 0;
     let done = false;
+
+    const clearDropFlyers = () => {
+        for (const f of activeDropFlyers) {
+            try { f.el?.remove(); } catch { /* ignore */ }
+            if (f.raf) cancelAnimationFrame(f.raf);
+        }
+        activeDropFlyers.clear();
+        pendingLandingSlots.clear();
+    };
 
     const updateStageBar = () => {
         const remainingForWheel = Math.max(0, candidateCount - engine.waterwheelTrapped.length);
@@ -1401,20 +1420,119 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
             const url = typeof tokenCanvas?.toDataURL === 'function' ? tokenCanvas.toDataURL() : '';
             const meta = getAttrMeta(item.type);
             const isEmber = !!item.emberCompensation;
+            const isIncoming = pendingLandingSlots.has(idx);
             const badgeText = isEmber ? '🔥 余烬保底' : (item.miracle ? '✦ 奇迹' : `#${idx + 1}`);
             const nameText = item.miracle ? `✦ ${item.name}` : item.name;
             const nameColor = item.miracle ? '#fde047' : (isEmber ? '#fdba74' : (meta.color || '#f8fafc'));
-            const extraCls = item.miracle ? ' is-miracle' : '';
+            const extraCls = `${item.miracle ? ' is-miracle' : ''}${isIncoming ? ' is-incoming' : ' is-landed'}`;
             const borderOverride = isEmber ? 'border-color:#fb923c;background:rgba(124,45,18,0.45);' : '';
 
             return `
                 <div class="gacha-pedestal is-revealed${extraCls}" data-gacha-slot="${idx}" style="flex:1 0 ${compact ? '62px' : '78px'};min-width:${compact ? '60px' : '74px'};padding:${compact ? '5px 3px' : '6px 4px'};${borderOverride}">
                     <div class="gacha-slot-badge" style="color:${isEmber ? '#fdba74' : '#cbd5e1'};">${badgeText}</div>
-                    <div class="gacha-slot-orb" style="width:${compact ? '28px' : '32px'};height:${compact ? '28px' : '32px'};">${url ? `<img src="${url}" alt="" class="gacha-orb-img" style="width:${compact ? '24px' : '28px'};height:${compact ? '24px' : '28px'};"/>` : '●'}</div>
-                    <div class="gacha-slot-name" style="color:${nameColor};">${nameText}</div>
+                    <div class="gacha-slot-orb" style="width:${compact ? '28px' : '32px'};height:${compact ? '28px' : '32px'};opacity:${isIncoming ? '0.16' : '1'};transform:${isIncoming ? 'scale(0.62)' : 'scale(1)'};transition:opacity 140ms ease,transform 220ms cubic-bezier(0.22,1.4,0.36,1);">${url ? `<img src="${url}" alt="" class="gacha-orb-img" style="width:${compact ? '24px' : '28px'};height:${compact ? '24px' : '28px'};"/>` : '●'}</div>
+                    <div class="gacha-slot-name" style="color:${nameColor};opacity:${isIncoming ? '0.55' : '1'};">${nameText}</div>
                 </div>
             `;
         }).join('');
+    };
+
+    /**
+     * [Ver 13.2] 物理出货口真正放开并掉入下方实际对应托盘槽位：
+     * 从第 3 层绿金「出货」漏口底部真实屏幕坐标释放弹珠，沿重力抛物弧精准落进目标槽位并点亮落槽反馈。
+     */
+    const launchChuteToPedestalDrop = (item, winIdx, chuteInfo) => {
+        if (!chuteInfo || !canvas || !rowEl || done) return;
+        const canvasRect = canvas.getBoundingClientRect();
+        if (!canvasRect.width || !canvasRect.height) return;
+
+        pendingLandingSlots.add(winIdx);
+        renderRevealTray();
+
+        const targetSlot = rowEl.querySelector(`[data-gacha-slot="${winIdx}"]`);
+        const targetOrb = targetSlot?.querySelector('.gacha-slot-orb') || targetSlot;
+        if (!targetOrb) {
+            pendingLandingSlots.delete(winIdx);
+            renderRevealTray();
+            return;
+        }
+        const targetRect = targetOrb.getBoundingClientRect();
+        const startX = canvasRect.left + lastDrawTransform.offsetX + chuteInfo.worldX * lastDrawTransform.scale;
+        const rawStartY = canvasRect.top + (chuteInfo.worldY - lastDrawTransform.cameraY) * lastDrawTransform.scale;
+        const startY = Math.max(canvasRect.top + 16, Math.min(canvasRect.bottom - 2, rawStartY));
+        const endX = targetRect.left + targetRect.width * 0.5;
+        const endY = targetRect.top + targetRect.height * 0.5;
+
+        const recipe = makePreviewRecipe(item.type);
+        const tokenCanvas = getAmmoTokenCanvas(recipe, 28);
+        const url = typeof tokenCanvas?.toDataURL === 'function' ? tokenCanvas.toDataURL() : '';
+        const flyer = document.createElement('div');
+        flyer.className = 'gacha-drop-flyer';
+        flyer.setAttribute('aria-hidden', 'true');
+        flyer.style.cssText = [
+            'position:fixed',
+            'z-index:10050',
+            'width:28px',
+            'height:28px',
+            'margin-left:-14px',
+            'margin-top:-14px',
+            'pointer-events:none',
+            'will-change:transform,opacity',
+            `filter:drop-shadow(0 0 8px ${item.miracle ? '#fde047' : '#34d399'})`,
+        ].join(';');
+        flyer.innerHTML = url
+            ? `<img src="${url}" alt="" style="width:28px;height:28px;display:block;"/>`
+            : '●';
+        root.appendChild(flyer);
+
+        const flyerState = { el: flyer, raf: 0 };
+        activeDropFlyers.add(flyerState);
+
+        const durMs = 420;
+        const t0 = performance.now();
+        // 先竖直从出货口向下放开落出，再顺弧线拐进实际对应的托盘槽位
+        const ctrlX = startX + (endX - startX) * 0.18;
+        const ctrlY = Math.max(startY + 34, (startY + endY) * 0.56);
+
+        const stepFlyer = (now) => {
+            if (done || !activeDropFlyers.has(flyerState)) {
+                flyer.remove();
+                return;
+            }
+            const rawT = Math.min(1, (now - t0) / durMs);
+            // 重力加速入槽曲线
+            const u = rawT * rawT * (2.2 - 1.2 * rawT);
+            const mt = 1 - u;
+            const px = mt * mt * startX + 2 * mt * u * ctrlX + u * u * endX;
+            const py = mt * mt * startY + 2 * mt * u * ctrlY + u * u * endY;
+            const sc = 0.86 + Math.sin(rawT * Math.PI) * 0.24;
+            flyer.style.transform = `translate3d(${px.toFixed(1)}px, ${py.toFixed(1)}px, 0) scale(${sc.toFixed(2)})`;
+
+            if (rawT < 1) {
+                flyerState.raf = requestAnimationFrame(stepFlyer);
+            } else {
+                activeDropFlyers.delete(flyerState);
+                flyer.remove();
+                pendingLandingSlots.delete(winIdx);
+                const slotEl = rowEl.querySelector(`[data-gacha-slot="${winIdx}"]`);
+                if (slotEl) {
+                    slotEl.classList.remove('is-incoming');
+                    slotEl.classList.add('is-landed');
+                    const orbEl = slotEl.querySelector('.gacha-slot-orb');
+                    const nameEl = slotEl.querySelector('.gacha-slot-name');
+                    if (orbEl) {
+                        orbEl.style.opacity = '1';
+                        orbEl.style.transform = 'scale(1.16)';
+                        setTimeout(() => { if (orbEl) orbEl.style.transform = 'scale(1)'; }, 140);
+                    }
+                    if (nameEl) nameEl.style.opacity = '1';
+                    playGachaTone(item.miracle ? 1040 : 680 + winIdx * 45, 0.07, 'sine', 0.045);
+                } else {
+                    renderRevealTray();
+                }
+            }
+        };
+        flyerState.raf = requestAnimationFrame(stepFlyer);
     };
 
     const markReady = () => {
@@ -1445,15 +1563,20 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
         else if (engine.emberCompensation) showToast('🔥 炼金余烬补偿生效：赠送 1 枚纯净白胚珠！');
     };
 
-    engine.onWinBall = () => {
+    engine.onWinBall = (item, winIdx, chuteInfo) => {
         updateStageBar();
-        renderRevealTray();
+        if (chuteInfo) {
+            launchChuteToPedestalDrop(item, winIdx, chuteInfo);
+        } else {
+            renderRevealTray();
+        }
     };
     engine.onReady = markReady;
 
     // 跳过按钮：同步完整步进同一套物理水车+钉盘引擎，绝不作假！
     const finishInstantPhysics = () => {
         if (engine.phase === 'ready') return;
+        clearDropFlyers();
         let guard = 0;
         while (engine.phase !== 'ready' && guard < 3600) {
             engine.stepGachaPhysics(1 / 60, false);
@@ -1466,6 +1589,7 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
     const triggerDownwardPanAndExit = () => {
         if (done) return;
         done = true;
+        clearDropFlyers();
         if (rafId) cancelAnimationFrame(rafId);
         root.classList.add('is-panning-down');
         setTimeout(() => {
@@ -1520,6 +1644,7 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
         const targetCam = computeTargetCameraY(viewH);
         cameraY += (targetCam - cameraY) * Math.min(1, 0.10);
         cameraY = Math.max(0, Math.min(maxCam, cameraY));
+        lastDrawTransform = { scale, offsetX, cameraY };
 
         ctx.save();
         ctx.translate(offsetX, -cameraY * scale);
@@ -1765,27 +1890,64 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
             ctx.stroke();
         }
 
-        // 底部 8 格交错收口槽（4 绿金「出」 + 4 暗灰「空」）
+        // 底部 8 格交错收口槽（4 绿金开放式「出货」漏口 + 4 暗灰封闭「落空」死槽）
         for (let i = 0; i < ARCADE_PINBOARD_SLOTS; i++) {
             const x = BOARD_LEFT + i * SLOT_W;
             const isWin = PINBOARD_SLOTS[i] === 'win';
             const pulse = engine.slotPulse[i] || 0;
 
-            ctx.fillStyle = isWin
-                ? `rgba(16, 185, 129, ${(0.28 + pulse * 0.48).toFixed(2)})`
-                : `rgba(51, 65, 85, ${(0.45 + pulse * 0.25).toFixed(2)})`;
-            ctx.fillRect(x + 2, SLOT_DIV_TOP_Y, SLOT_W - 4, SLOT_FLOOR_Y - SLOT_DIV_TOP_Y);
+            if (isWin) {
+                // 绿金开放式出货滑道：底部真正打开直通下方托盘，不再封死！
+                const chuteG = ctx.createLinearGradient(0, SLOT_DIV_TOP_Y, 0, SLOT_FLOOR_Y + 14);
+                chuteG.addColorStop(0, `rgba(16, 185, 129, ${(0.34 + pulse * 0.44).toFixed(2)})`);
+                chuteG.addColorStop(1, `rgba(5, 150, 105, ${(0.12 + pulse * 0.34).toFixed(2)})`);
+                ctx.fillStyle = chuteG;
+                ctx.fillRect(x + 2, SLOT_DIV_TOP_Y, SLOT_W - 4, SLOT_FLOOR_Y - SLOT_DIV_TOP_Y + 12);
 
-            ctx.strokeStyle = isWin ? '#34d399' : '#64748b';
-            ctx.lineWidth = isWin ? 1.8 : 1.1;
-            ctx.strokeRect(x + 2, SLOT_DIV_TOP_Y, SLOT_W - 4, SLOT_FLOOR_Y - SLOT_DIV_TOP_Y);
+                // 仅画左右两侧导轨，底部保持真正放开！
+                ctx.strokeStyle = '#34d399';
+                ctx.lineWidth = 1.8;
+                ctx.beginPath();
+                ctx.moveTo(x + 2, SLOT_FLOOR_Y + 12);
+                ctx.lineTo(x + 2, SLOT_DIV_TOP_Y);
+                ctx.moveTo(x + SLOT_W - 2, SLOT_DIV_TOP_Y);
+                ctx.lineTo(x + SLOT_W - 2, SLOT_FLOOR_Y + 12);
+                ctx.stroke();
 
-            // 底部文字标签
-            ctx.fillStyle = isWin ? '#ecfdf5' : '#94a3b8';
-            ctx.font = '900 11px "Microsoft YaHei", sans-serif';
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillText(isWin ? '出货' : '落空', x + SLOT_W * 0.5, SLOT_FLOOR_Y + 8);
+                // 开放漏口向下导引微箭头
+                const arrowShift = ((ts * 0.025) % 6);
+                ctx.strokeStyle = 'rgba(110, 231, 183, 0.85)';
+                ctx.lineWidth = 1.6;
+                ctx.lineCap = 'round';
+                ctx.beginPath();
+                ctx.moveTo(x + SLOT_W * 0.5 - 5, SLOT_FLOOR_Y - 8 + arrowShift);
+                ctx.lineTo(x + SLOT_W * 0.5, SLOT_FLOOR_Y - 3 + arrowShift);
+                ctx.lineTo(x + SLOT_W * 0.5 + 5, SLOT_FLOOR_Y - 8 + arrowShift);
+                ctx.stroke();
+
+                ctx.fillStyle = '#ecfdf5';
+                ctx.font = '900 10.5px "Microsoft YaHei", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('出货↓', x + SLOT_W * 0.5, SLOT_DIV_TOP_Y + 14);
+            } else {
+                // 暗灰封闭落空槽（底部实板封堵）
+                ctx.fillStyle = `rgba(51, 65, 85, ${(0.48 + pulse * 0.25).toFixed(2)})`;
+                ctx.fillRect(x + 2, SLOT_DIV_TOP_Y, SLOT_W - 4, SLOT_FLOOR_Y - SLOT_DIV_TOP_Y);
+
+                ctx.strokeStyle = '#64748b';
+                ctx.lineWidth = 1.2;
+                ctx.strokeRect(x + 2, SLOT_DIV_TOP_Y, SLOT_W - 4, SLOT_FLOOR_Y - SLOT_DIV_TOP_Y);
+
+                ctx.fillStyle = '#475569';
+                ctx.fillRect(x + 2, SLOT_FLOOR_Y - 3, SLOT_W - 4, 4);
+
+                ctx.fillStyle = '#94a3b8';
+                ctx.font = '900 10.5px "Microsoft YaHei", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('落空', x + SLOT_W * 0.5, SLOT_FLOOR_Y + 8);
+            }
         }
 
         // 7 道隔板立柱与圆顶帽
@@ -1798,8 +1960,9 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
         }
         ctx.restore();
 
-        // ── 绘制全部 N 颗物理弹珠（奇迹金珠带璀璨金环脉冲，一眼可见！）──
+        // ── 绘制全部 N 颗物理弹珠（奇迹金珠带璀璨金环脉冲，已从出货漏口落入托盘的弹珠不再滞留槽内）──
         for (const b of engine.balls) {
+            if (b.state === 'won' && b.droppedOutOfChute) continue;
             const bx = b.state === 'shaker' ? b.x + engine.shakerOffsetX : b.x;
             const by = b.state === 'shaker' ? b.y + engine.shakerOffsetY : b.y;
             const dimmed = b.state === 'wheel_trapped' || b.state === 'missed';

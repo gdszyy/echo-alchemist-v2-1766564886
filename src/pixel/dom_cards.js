@@ -16,7 +16,11 @@ import {
 } from '../utils/ammo_readability.js';
 import { marbleArt } from './art_registry.js';
 import { getAmmoTokenCanvas } from './ammo_token.js';
-import { computeBulletStarProfile } from '../ui/bullet_card.js';
+import {
+    computeBulletStarProfile,
+    renderStarBarSvg,
+    renderOverallStarsHtml,
+} from '../ui/bullet_card.js';
 
 export const TIER_LABEL = Object.freeze(['普通', '稀有', '史诗', '传说']);
 const TIER_KEY = ['C', 'B', 'A', 'S'];
@@ -49,44 +53,56 @@ function resolveCompositeSpriteUrl(recipe, fallbackMarbleType) {
 }
 
 function buildStarRowDom(dim) {
-    const row = el('div', `vbc-star-row is-compact${dim.stars === 0 ? ' is-zero' : ''}`);
+    const row = el('div', `vbc-star-row is-compact${dim.exactStars <= 0 ? ' is-zero' : ''}`);
     row.dataset.dim = dim.key;
+    row.dataset.exactStars = String(dim.exactStars ?? dim.stars ?? 0);
+    row.dataset.fillPct = String(dim.fillPercent ?? 0);
     row.appendChild(el('span', 'vbc-star-lbl', dim.label));
     const pips = el('span', 'vbc-star-pips');
-    pips.setAttribute('aria-label', `${dim.label}${dim.stars}星`);
-    for (let i = 0; i < 5; i++) {
-        const col = dim.starColors[i];
-        const star = el('span', `vbc-star ${col ? 'is-filled' : 'is-empty'}`, '★');
-        if (col) {
-            star.style.color = col;
-            star.style.setProperty('--star-col', col);
-        }
-        pips.appendChild(star);
-    }
+    const exactLabel = (dim.exactStars || 0) > 0 ? `${Number(dim.exactStars).toFixed(1)}★` : '0★';
+    pips.setAttribute('aria-label', `${dim.label}${exactLabel}`);
+    pips.innerHTML = renderStarBarSvg(dim, { compact: true });
     row.appendChild(pips);
     return row;
 }
 
 /**
- * [v13.0] 四维星级可视化子弹替换卡片：
- * - 38px 复合弹珠实装图 + 综合星级 + 独立特殊形态角标 + 3 维分色星条
- * - 严格保持 375×667 双行 6 卡零裁切，一眼扫视辨强弱
+ * [v13.2] 四维可视化子弹替换卡片：
+ * - 38px 复合弹珠实装图 + 中性阶位徽章 + 右上角独立「详」按钮（与选弹点击零冲突）
+ * - 独立特殊形态与八大超凡金框徽标行 + 3 维灰描边连续水平星条
  */
-export function buildPixelAmmoCard({ recipe, selected, tier, mainAttrKey, onToggle }) {
+export function buildPixelAmmoCard({ recipe, selected, tier, mainAttrKey, onToggle, onInspect = null }) {
     const p = getAmmoReadabilityProfile(recipe || {});
     const sp = computeBulletStarProfile(recipe || {});
     const extraMulticast = getExtraMulticast(recipe, { respectSingleLock: true });
     const totalShots = getTotalShotCount(recipe);
     const resolvedTierKey = TIER_KEY[tier] || sp.tierKey || 'C';
 
-    const card = el('div', `replace-ammo-card px-ammo-card px-ammo-star-card tier-${resolvedTierKey}${selected ? ' is-selected' : ''}`);
+    const card = el('div', `replace-ammo-card px-ammo-card px-ammo-star-card tier-${resolvedTierKey}${selected ? ' is-selected' : ''}${typeof onInspect === 'function' ? ' has-info-btn' : ''}`);
     card.dataset.tier = resolvedTierKey;
     card.dataset.overallStars = String(sp.overallStars);
     card.tabIndex = 0;
     card.setAttribute('role', 'button');
     card.setAttribute('aria-pressed', selected ? 'true' : 'false');
 
-    // 1. 顶部：38px 复合弹珠实装成像 + 综合星级 + 形态短名 + 选中角标
+    // 右上角独立「详」按钮：点击仅弹出精确属性解剖，绝不误触选中/取消
+    if (typeof onInspect === 'function') {
+        const infoBtn = document.createElement('button');
+        infoBtn.type = 'button';
+        infoBtn.className = 'vbc-info-btn';
+        infoBtn.dataset.vbcInfoBtn = 'true';
+        infoBtn.textContent = '详';
+        infoBtn.setAttribute('aria-label', `查看${p.shapeLabel || '子弹'}详细属性`);
+        infoBtn.title = '查看精确属性与星级明细（不影响选择状态）';
+        infoBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            onInspect(recipe);
+        });
+        card.appendChild(infoBtn);
+    }
+
+    // 1. 顶部：38px 复合弹珠实装成像 + 中性阶位徽章 + 形态短名 + 选中角标
     const marbleType = recipe?._marbleType || recipe?.type || mainAttrKey || 'white';
     const head = el('div', 'px-ammo-card__head');
     const frame = el('span', `vbc-token-frame tier-${sp.tierKey}`);
@@ -96,12 +112,9 @@ export function buildPixelAmmoCard({ recipe, selected, tier, mainAttrKey, onTogg
 
     const titleWrap = el('div', 'px-ammo-card__title');
     const starTopRow = el('div', 'px-ammo-card__meta');
-    const ovStars = el('span', 'vbc-overall-stars');
-    ovStars.setAttribute('aria-label', `综合${sp.overallStars}星`);
-    for (let i = 0; i < 5; i++) {
-        ovStars.appendChild(el('span', `vbc-ov-star ${i < sp.overallStars ? 'is-lit' : 'is-dim'}`, '★'));
-    }
-    starTopRow.appendChild(ovStars);
+    const tierHolder = document.createElement('span');
+    tierHolder.innerHTML = renderOverallStarsHtml(sp.overallStars, { tierKey: sp.tierKey, exactScore: sp.overallExact });
+    if (tierHolder.firstElementChild) starTopRow.appendChild(tierHolder.firstElementChild);
     if (selected) {
         starTopRow.appendChild(el('span', 'px-ammo-card__check', '✓已选'));
     }

@@ -18,7 +18,7 @@
       "force": false
     },
     "source_count": 176,
-    "source_manifest_sha256": "764da486ec826845066e086830a20d71d81392b3017d025f4326deb85037bfea"
+    "source_manifest_sha256": "bbb8f240b3625dc9b1cd84eb42b02b364333c2e6901aac9215943448b080dd87"
   },
   "indexed": [
     {
@@ -75,29 +75,29 @@
     },
     {
       "file": "src/combat_system.js",
-      "lines": 8718,
+      "lines": 8717,
       "funcs": 184,
-      "source_sha256": "9337656ace50e4c1a2892f218c1bc4c0e4a21ef22bab8aeba375e68786148b8a",
+      "source_sha256": "138fd625fb010ab51b5653f596e3747cc4b1dc6cc00801414b4448a8945a049f",
       "language": "javascript",
       "generated": false,
       "sections": 19,
       "module_sections": 7,
       "mega_funcs": 7,
       "index_path": ".cursor/rules/auto_index/src_combat_system_js--4604f902df926ee7_index.md",
-      "index_sha256": "a835856509c7bd6a58df832ac6a81f270ddbaad10d4c094cf3f5b76c5dcac8ed"
+      "index_sha256": "99dbefdeecf1954ffb38c6c6f1a072de8902b3deb921714d8bc8903434367d78"
     },
     {
       "file": "src/config.js",
       "lines": 3184,
       "funcs": 3,
-      "source_sha256": "0830df1d338b487d9ebf6ba1337afe087d5e94f0b4a65f24a8f94ba4cc99ac8e",
+      "source_sha256": "854382a999705f5931fe02964fcc878f28084903f8baedb5323709e29024aebb",
       "language": "javascript",
       "generated": false,
       "sections": 0,
       "module_sections": 0,
       "mega_funcs": 0,
       "index_path": ".cursor/rules/auto_index/src_config_js--23821ae067a9c7df_index.md",
-      "index_sha256": "12e1ea63cf9b14739ae634502af6f574ad0ed2318d4a148a1e8898d8afbeb573"
+      "index_sha256": "4163eddb8995a6a59bbcb8ce510c14344f604a2bb363971d98dcdbfb74537874"
     },
     {
       "file": "src/core.js",
@@ -155,14 +155,14 @@
       "file": "src/entities/enemy.js",
       "lines": 12866,
       "funcs": 273,
-      "source_sha256": "fb99539b8f4f6f87bf16ae65d0351b8b4654eafffc00e1697a6cf7ca1d3cde3c",
+      "source_sha256": "7df08e577d9fd7e95ff6a4f3fbefabfe99c75f7a3d49cc027487a514ba8db588",
       "language": "javascript",
       "generated": false,
       "sections": 29,
       "module_sections": 7,
       "mega_funcs": 12,
       "index_path": ".cursor/rules/auto_index/src_entities_enemy_js--63feccc7f292ed87_index.md",
-      "index_sha256": "6dd29b71f56f955ce596aeaa355eae4788a290e5fa5e59b514c1909cd600f2cc"
+      "index_sha256": "f6ac2085da0c83bfe7bc173b643907bd800a6842066695d3a1de8f0a40d4e63a"
     },
     {
       "file": "src/entities/projectile.js",
@@ -322,16 +322,16 @@
     },
     {
       "file": "src/render/composite_ammo_visuals.js",
-      "lines": 1360,
-      "funcs": 18,
-      "source_sha256": "2575be08e0a94999ef3ef8e68b20d6c843daa42cb27e55b8be312c78113e8699",
+      "lines": 1535,
+      "funcs": 19,
+      "source_sha256": "1c496d7d8eae14459c2b29a8c0ebb472b5eed855480d4651943dd9f666a1bfec",
       "language": "javascript",
       "generated": false,
       "sections": 0,
       "module_sections": 0,
       "mega_funcs": 1,
       "index_path": ".cursor/rules/auto_index/src_render_composite_ammo_visuals_js--f36466914328a976_index.md",
-      "index_sha256": "2fb9d55bfe9da89d2b19c3617719693abd35e05bf421646f75a9cabd7c6e4060"
+      "index_sha256": "138cdbc7355b1aa23fda058cfa493c54d5055fe03dcfb065b57357e0f8b596f3"
     },
     {
       "file": "src/render/pixi_bridge.js",
@@ -452,42 +452,42 @@
     },
     {
       "file": "src/ui/bullet_card.js",
-      "lines": 876,
-      "funcs": 16,
-      "source_sha256": "e4c7a88a5df3a1963fe16974de37b25e3ddefd26f38952b4f69b9f72f84930f3",
+      "lines": 1000,
+      "funcs": 19,
+      "source_sha256": "0fc25a91433672fec21772e310ed8d593cf4a092cd27f544e20861b91889e3fe",
       "language": "javascript",
       "generated": false,
       "sections": 0,
       "module_sections": 0,
       "mega_funcs": 0,
       "index_path": ".cursor/rules/auto_index/src_ui_bullet_card_js--a60f2e0e7c4c689c_index.md",
-      "index_sha256": "818c56d6ca80addcbd95480ea8e4ae3b5a18f75463a101d29d7a5d8668fc2bef"
+      "index_sha256": "ca37f5188099d295aaaf2e64e79cadef482a066ebb0695ede60ee7362ff34f4f"
     },
     {
       "file": "src/ui/bullet_showcase.js",
-      "lines": 1184,
+      "lines": 1198,
       "funcs": 46,
-      "source_sha256": "3eea3b5f12148c44d8dbfcf017439715407d2557bfe76926fb440e681839e4f7",
+      "source_sha256": "9b7081a5ec40c89bc77a6fc2bf950fcccb7a4f03d6a5d7092e86f81dc474a2d4",
       "language": "javascript",
       "generated": false,
       "sections": 0,
       "module_sections": 0,
       "mega_funcs": 2,
       "index_path": ".cursor/rules/auto_index/src_ui_bullet_showcase_js--88406d180fa2a176_index.md",
-      "index_sha256": "05d92687bf10f51af5d58ebc883655e7a848b9ba76aec82b385a175deb49da3a"
+      "index_sha256": "a5845dbf5571721baa1deea4f7da881384f498236256b43ea005b02df622034b"
     },
     {
       "file": "src/ui/gacha_ceremony.js",
-      "lines": 1914,
-      "funcs": 38,
-      "source_sha256": "72ac98f1018a4bd3e10d251c6691265c7f3a2b9e32da04ef1161dc8dfc42c2ac",
+      "lines": 2077,
+      "funcs": 42,
+      "source_sha256": "d88ee77fd194a930c8cfd0bbc2d15829604bed0a37b5570786c80ebe1093eedf",
       "language": "javascript",
       "generated": false,
       "sections": 0,
       "module_sections": 0,
       "mega_funcs": 4,
       "index_path": ".cursor/rules/auto_index/src_ui_gacha_ceremony_js--b77d6306aecbd9e1_index.md",
-      "index_sha256": "f579b7666abd2bb8812f73eabc11b8e8f488cd237cefdac0b64992e103e2d07a"
+      "index_sha256": "401fc84b87931d031dd2afed261356760337ac18ecd9ac4985f894e1edfcd21f"
     },
     {
       "file": "src/ui/game_over.js",
@@ -504,16 +504,16 @@
     },
     {
       "file": "src/ui/hud.js",
-      "lines": 2089,
+      "lines": 2124,
       "funcs": 44,
-      "source_sha256": "148b2dbc01c441280fcd832531418a4675fcab3ab3160f220f2a19aece4d7d51",
+      "source_sha256": "28b68af89901448cc9ad1f452ce0011055cb23fda387f8eb8a0073d3f41a2065",
       "language": "javascript",
       "generated": false,
       "sections": 4,
       "module_sections": 0,
       "mega_funcs": 2,
       "index_path": ".cursor/rules/auto_index/src_ui_hud_js--a53f90a6982ccce7_index.md",
-      "index_sha256": "1ecfa90622eb541b2aa3a9b2e8dc2375e0f172a21e388326616562a4ff2348e9"
+      "index_sha256": "f9f368386b1add558d1c53179a8747121763812b8b992cb3376ad2463fe449c5"
     },
     {
       "file": "src/ui/pinboard_reveal.js",
@@ -532,14 +532,14 @@
       "file": "src/ui/plinko_fusion_ui.js",
       "lines": 2410,
       "funcs": 60,
-      "source_sha256": "a3dd61168aeee795604dcf6ca56bd52f5b58ee1738ce18cffd65acf9cf9e0dde",
+      "source_sha256": "1c953ac4f8c091b82327fc84257ec8effa3bd30795713d46c762ed18feacfe49",
       "language": "javascript",
       "generated": false,
       "sections": 0,
       "module_sections": 0,
       "mega_funcs": 2,
       "index_path": ".cursor/rules/auto_index/src_ui_plinko_fusion_ui_js--d227e005f018fb25_index.md",
-      "index_sha256": "9590f23d242e74947525fbfcfb3304822f4e21dd2948beb2f082e9a5a7c767eb"
+      "index_sha256": "a09ad63bcba6a6512c1920b6ea09179bec67f4ee4b6700fb62fc28fb1ebd4fba"
     },
     {
       "file": "src/ui/progressive_disclosure.js",
@@ -647,16 +647,16 @@
     },
     {
       "file": "src/ui_system.js",
-      "lines": 4118,
+      "lines": 4145,
       "funcs": 126,
-      "source_sha256": "6c097a1397de9601c06daba7fd025e610e63d6bab5cd11ead6d2c0f6fc3119f7",
+      "source_sha256": "6532fdbd7686444350b4262ff1c1cfa8c6f59f60a8d9b9cfbb4696566791de94",
       "language": "javascript",
       "generated": false,
       "sections": 5,
       "module_sections": 0,
       "mega_funcs": 4,
       "index_path": ".cursor/rules/auto_index/src_ui_system_js--7d8e6c30cdc79c17_index.md",
-      "index_sha256": "7b818169c51408556c554d9c20bda559f97d74ddc2c652f0fa7e80a593268b4d"
+      "index_sha256": "bceabb66a4661624eb587fc92684f47473f91291afc3ab7cd7921732fb3fe616"
     },
     {
       "file": "src/utils/math_utils.js",
@@ -949,12 +949,12 @@
     },
     {
       "file": "src/pixel/ammo_token.js",
-      "lines": 168,
+      "lines": 171,
       "funcs": 5,
-      "source_sha256": "bf762034734da9757608de256154eb2437586ae9fe89d0bca6dbda30856cb922",
+      "source_sha256": "736cc9d46772619cb0ac105decf17a163065c64330988bafe328a64ddee28113",
       "language": "javascript",
       "generated": false,
-      "reason": "未达阈值 (行数=168<=500, 函数数=5<=20)"
+      "reason": "未达阈值 (行数=171<=500, 函数数=5<=20)"
     },
     {
       "file": "src/pixel/archetype_carvings.js",
@@ -1021,12 +1021,12 @@
     },
     {
       "file": "src/pixel/dom_cards.js",
-      "lines": 163,
+      "lines": 176,
       "funcs": 5,
-      "source_sha256": "21d78edf9be1438e8a4ab092941e20897e12897426f77784df0cbc8f9d84828b",
+      "source_sha256": "9748753657b9e34aba2c8a5057ea538a9cd52c78712173229e6d7ba22d08aed0",
       "language": "javascript",
       "generated": false,
-      "reason": "未达阈值 (行数=163<=500, 函数数=5<=20)"
+      "reason": "未达阈值 (行数=176<=500, 函数数=5<=20)"
     },
     {
       "file": "src/pixel/dom_kit.js",
@@ -1048,21 +1048,21 @@
     },
     {
       "file": "src/pixel/emplacement.js",
-      "lines": 194,
-      "funcs": 10,
-      "source_sha256": "3a43ae4c58860fc4bc34c940581510c4028d5f441f86e59197bae734f196fd30",
+      "lines": 332,
+      "funcs": 12,
+      "source_sha256": "56ab3affd178cc92ff2cb99dab749ed7784b2176c4989476a0dee2ffb6ad84cb",
       "language": "javascript",
       "generated": false,
-      "reason": "未达阈值 (行数=194<=500, 函数数=10<=20)"
+      "reason": "未达阈值 (行数=332<=500, 函数数=12<=20)"
     },
     {
       "file": "src/pixel/emplacement_metal.js",
-      "lines": 185,
+      "lines": 190,
       "funcs": 12,
-      "source_sha256": "3d7aeea91d4ee36cdea4d6cb37c097b16954b80d4ec595512bf19b51c9b3d423",
+      "source_sha256": "a2103739530e8cd34f9c7c3403b992603a24a0fdb20ad6729b20e7c554ebbbec",
       "language": "javascript",
       "generated": false,
-      "reason": "未达阈值 (行数=185<=500, 函数数=12<=20)"
+      "reason": "未达阈值 (行数=190<=500, 函数数=12<=20)"
     },
     {
       "file": "src/pixel/emplacement_reload.js",
@@ -1230,7 +1230,7 @@
       "file": "src/pixel/hud_hotspots.js",
       "lines": 204,
       "funcs": 14,
-      "source_sha256": "381262d6e65ed02f48ecdb547657d8958eaf0ac02591931137875d254da3fe47",
+      "source_sha256": "657b81ed90368b688ba92f10aeeef02897b90c2732746a7dbfbb2bae7ab4e2b1",
       "language": "javascript",
       "generated": false,
       "reason": "未达阈值 (行数=204<=500, 函数数=14<=20)"
@@ -1257,7 +1257,7 @@
       "file": "src/pixel/icons.js",
       "lines": 198,
       "funcs": 5,
-      "source_sha256": "3d93490ea92bc940f1326fa3732a293a3e4505c9e9052f78fa4a927b278b5b23",
+      "source_sha256": "31132e04fc715a955300b99d1f1bba90c80d274673cf09d808fd8b07d18d44f9",
       "language": "javascript",
       "generated": false,
       "reason": "未达阈值 (行数=198<=500, 函数数=5<=20)"
@@ -1509,7 +1509,7 @@
       "file": "src/ui/emplacement_inspection.js",
       "lines": 88,
       "funcs": 3,
-      "source_sha256": "c0fd19795026b6cef64ee41175d04a4a1f37f9c0d87c2f2dd28ac859d38fedd5",
+      "source_sha256": "e247055cc46600cad016306b4940595184d23cc31f0081d61262f6af3b6c126d",
       "language": "javascript",
       "generated": false,
       "reason": "未达阈值 (行数=88<=500, 函数数=3<=20)"
@@ -1843,8 +1843,13 @@
       "message": "文件超过 2000 行但没有任何 模块级 @section 标记，AI 无法先按职责定位函数。"
     },
     {
+      "file": "src/ui/gacha_ceremony.js",
+      "lines": 2077,
+      "message": "文件超过 2000 行但没有任何 模块级 @section 标记，AI 无法先按职责定位函数。"
+    },
+    {
       "file": "src/ui/hud.js",
-      "lines": 2089,
+      "lines": 2124,
       "message": "文件超过 2000 行但没有任何 模块级 @section 标记，AI 无法先按职责定位函数。"
     },
     {
@@ -1854,9 +1859,9 @@
     },
     {
       "file": "src/ui_system.js",
-      "lines": 4118,
+      "lines": 4145,
       "message": "文件超过 2000 行但没有任何 模块级 @section 标记，AI 无法先按职责定位函数。"
     }
   ],
-  "root_index_sha256": "8a4730ca49dcce37e265dac899625a2e6b0cb9f0fa25e4b15baa2a6b4ae9445c"
+  "root_index_sha256": "3b1dd2a9aa90307dba7a8c0b976ccf5e4beb9daf706e906684205713f2c5f3da"
 }

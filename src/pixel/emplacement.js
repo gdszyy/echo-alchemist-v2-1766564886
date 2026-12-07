@@ -8,7 +8,7 @@ import { drawFeed } from './emplacement_metal.js';
 import { readChamberCycle } from './emplacement_reload.js';
 import { mountingRim, drawMountingRim } from './emplacement_rim.js';
 import { openLoadInspection } from '../ui/emplacement_inspection.js';
-import { openBulletAnatomyModal, getFusionTier } from '../ui/bullet_card.js';
+import { openBulletAnatomyModal, getFusionTier, computeBulletStarProfile } from '../ui/bullet_card.js';
 
 const B = RAMPS.brass, S = RAMPS.slate;
 const frameByGame = new WeakMap();
@@ -50,25 +50,134 @@ function gaugeLine(g, value, x, y, width, color, size) {
     g.restore();
 }
 
-function shotGauge(g, x, y, w, shot, idle) {
-    if (!shot) { label(g, idle, x, y + 2, UI.textSub, { maxWidth: w }); return; }
-    const entry = shot.entries.find(e => e.key === shot.appearance.kind) || shot.entries[0];
-    const tint = RAMPS[ATTRIBUTE_STYLE[shot.appearance.kind]?.ramp || 'slate'].at(-2);
-    // 窄槽（如炮口右侧 curW≈34~48px）避免将「伤 · 1击」误转为「×1」（单发绝不显示 ×1），用原生像素纹章零乱码展示
-    const compactStats = w < 52
-        ? (shot.beam
-            ? `${shot.power}伤·光`
-            : (shot.hitsLeft > 1 ? `${shot.power}伤/${shot.hitsLeft}击` : `${shot.power}伤`))
-        : shot.compact.stats;
-    gaugeLine(g, compactStats, x, y, w, UI.textMain, w >= 50 ? 11 : 10);
-    if (w < 54 && entry) {
-        img(g, getAttributeIcon(entry.key), x, y + 12);
-        const stackVal = Math.max(1, Math.floor(Number(entry.value) || 0));
-        gaugeLine(g, `×${stackVal}`, x + 10, y + 13, Math.max(12, w - 10), tint, 9);
-    } else {
-        const glyph = w >= 57 && entry ? 10 : 0;
-        if (glyph) img(g, getAttributeIcon(entry.key), x, y + 13);
-        gaugeLine(g, shot.compact.trait, x + glyph, y + 13, Math.max(12, w - glyph), tint, 9);
+/**
+ * [Ver 13.2] 在战斗底部画布上绘制单条「灰描边 · 连续水平分色 5 星进度条」（与 UI 卡片 100% 同源）
+ */
+function traceMiniStarPath(g, cx, cy, outerR, innerR) {
+    for (let i = 0; i < 10; i++) {
+        const r = i % 2 === 0 ? outerR : innerR;
+        const a = -Math.PI / 2 + (i * Math.PI) / 5;
+        const px = cx + Math.cos(a) * r;
+        const py = cy + Math.sin(a) * r;
+        if (i === 0) g.moveTo(px, py);
+        else g.lineTo(px, py);
+    }
+    g.closePath();
+}
+
+function drawCanvasStarBar(g, x, y, barW, barH, dim) {
+    const slotW = barW / 5;
+    const outerR = Math.max(2.6, Math.min(slotW * 0.46, barH * 0.48));
+    const innerR = outerR * 0.44;
+    const cy = y + barH * 0.5;
+    const fillW = Math.max(0, Math.min(barW, (barW * (Number(dim?.fillPercent) || 0)) / 100));
+    const segs = Array.isArray(dim?.segments) ? dim.segments : [];
+
+    g.save();
+    g.imageSmoothingEnabled = true;
+    // 1. 构建 5 颗星组合裁切路径
+    g.save();
+    g.beginPath();
+    for (let i = 0; i < 5; i++) {
+        traceMiniStarPath(g, x + slotW * (i + 0.5), cy, outerR, innerR);
+    }
+    g.clip();
+    // 暗底槽
+    g.fillStyle = '#0a1020';
+    g.fillRect(x, y, barW, barH);
+    // 按属性权重占比左→右连续填充
+    if (fillW > 0.2 && segs.length > 0) {
+        let cur = 0;
+        segs.forEach((seg, idx) => {
+            const isLast = idx === segs.length - 1;
+            const sw = isLast ? Math.max(0, fillW - cur) : Math.max(0, fillW * seg.ratio);
+            if (sw > 0.15) {
+                g.fillStyle = seg.color || '#e2e8f0';
+                g.fillRect(x + cur, y, sw + (isLast ? 0 : 0.4), barH);
+            }
+            cur += sw;
+        });
+    }
+    g.restore();
+
+    // 2. 顶层统一中性冷灰细描边（绝不压盖内部鲜明属性色）
+    g.strokeStyle = '#8091a8';
+    g.lineWidth = 0.85;
+    g.lineJoin = 'round';
+    g.beginPath();
+    for (let i = 0; i < 5; i++) {
+        traceMiniStarPath(g, x + slotW * (i + 0.5), cy, outerR, innerR);
+    }
+    g.stroke();
+    g.restore();
+}
+
+/**
+ * [Ver 13.2] 战斗底部统一四维星条属性面板（替代旧版杂乱「增幅5层+ / ●×6」缩写）：
+ * - 清晰内嵌暗石底板 + 灰边 + 顶部伤害/连射/特殊形态短标 + 3 行灰描边水平 5 星进度条（火/道/元）
+ * - 点击面板即可直接弹出完整属性解剖弹窗（openBulletAnatomyModal）
+ */
+function shotGauge(g, x, y, w, h, shot, idle, { showDetailChip = true } = {}) {
+    const px = Math.round(x);
+    const py = Math.round(y);
+    const pw = Math.max(28, Math.round(w));
+    const ph = Math.max(26, Math.round(h));
+
+    // 精致内嵌暗石面板底座 + 微高光边框
+    rect(g, px, py, pw, ph, '#0a101d');
+    g.save();
+    g.strokeStyle = shot ? '#475569' : '#263142';
+    g.lineWidth = 1;
+    g.strokeRect(px + 0.5, py + 0.5, pw - 1, ph - 1);
+    g.restore();
+
+    if (!shot) {
+        label(g, idle, px + Math.round(pw * 0.5), py + Math.round(ph * 0.5), UI.textSub, { align: 'center', baseline: 'middle', maxWidth: pw - 4, size: 9 });
+        return;
+    }
+
+    const rawRecipe = shot.projectile || shot.fired || shot.raw || {};
+    const sp = computeBulletStarProfile(rawRecipe);
+    const innerX = px + 3;
+    const innerW = Math.max(20, pw - 6);
+
+    // 顶部一行：清晰伤害/连发/特殊微标 + 右侧「详」可点提示
+    const spec = sp.specials[0];
+    const headerStats = shot.beam
+        ? `${shot.power}伤·光`
+        : (pw >= 62
+            ? `${shot.power}伤${shot.count > 1 ? `×${shot.count}` : ''}${spec ? `·${spec.short}` : ''}`
+            : `${shot.power}伤${shot.count > 1 ? `×${shot.count}` : ''}`);
+    const chipW = (showDetailChip && pw >= 44) ? 14 : 0;
+    gaugeLine(g, headerStats, innerX, py + 2, Math.max(14, innerW - chipW - 1), spec ? (spec.color || UI.textMain) : UI.textMain, pw >= 58 ? 9 : 8);
+
+    if (chipW > 0) {
+        const cx = px + pw - chipW - 2;
+        const cy = py + 2;
+        rect(g, cx, cy, chipW, 9, '#1e293b');
+        g.save();
+        g.strokeStyle = '#94a3b8';
+        g.lineWidth = 0.8;
+        g.strokeRect(cx + 0.5, cy + 0.5, chipW - 1, 8);
+        g.restore();
+        label(g, '详', cx + Math.round(chipW * 0.5), cy + 4.5, '#f8fafc', { align: 'center', baseline: 'middle', size: 7 });
+    }
+
+    // 下方 3 行：统一灰描边水平分色 5 星进度条（火 / 道 / 元）
+    const shortLabels = ['火', '道', '元'];
+    const rowTop = py + 13;
+    const availH = Math.max(15, ph - 15);
+    const rowStep = Math.max(6, Math.floor(availH / 3));
+    const barH = Math.max(5.5, Math.min(8.5, rowStep - 0.5));
+    const lblW = pw >= 52 ? 10 : 8;
+    const barX = innerX + lblW;
+    const barW = Math.max(16, innerW - lblW);
+
+    for (let i = 0; i < 3; i++) {
+        const dim = sp.dimensions[i];
+        const ry = rowTop + i * rowStep;
+        gaugeLine(g, shortLabels[i], innerX, ry, lblW, dim && dim.exactStars > 0 ? '#cbd5e1' : '#64748b', pw >= 52 ? 7.5 : 7);
+        drawCanvasStarBar(g, barX, ry, barW, barH, dim);
     }
 }
 
@@ -110,30 +219,44 @@ export function paintEmplacement(g, game, bx, by) {
     const keepWaiting=cycle?.fromCore && cycle.waiting?.raw===load.next?.raw;
     const onRail = load.live ? load.current : load.next;
     drawFeed(g,mouth,feedEnd,cycle ? (keepWaiting ? cycle.waiting : null) : onRail,scale,cycle?.progress || 0);
-    const nextX=left+4, rightX=railX+4;
-    const nextY=Math.min(floor-25,by+13), currentY=Math.min(by-10,floor-27);
-    const nextW=Math.max(35,gx-nextX-7), curW=Math.max(26,end-rightX-2);
+    const nextX=left+3, rightX=railX+3;
+    const panelH = Math.max(33, Math.min(40, floor - (by + 6)));
+    const nextY = Math.max(by + 6, floor - panelH - 1);
+    const curPanelH = Math.max(33, Math.min(40, floor - (by - 14)));
+    const currentY = Math.max(shoulderY + 12, Math.min(by - 12, floor - curPanelH - 2));
+    const nextW = Math.max(46, gx - nextX - 6);
+    const curW = Math.max(36, end - rightX - 2);
     // Allow for the raised loading lip and the short rail overhang at its uphill end.
     const lipHeight = Math.max(6, Math.round(9 * scale)) + 4;
     const railTop = fy - lipHeight - Math.ceil(Math.abs(feedEnd.y - fy) * 0.03);
-    const captionY = railTop - 17;
-    rect(g, nextX - 2, captionY - 1, Math.min(nextW,73), 15, S[1]);
+    const captionY = railTop - 16;
+    rect(g, nextX - 1, captionY - 1, Math.min(nextW + 4, 82), 14, S[1]);
     const nextExtra = Math.max(0, (onRail?.count || 1) - 1);
     const nextLabel = nextExtra > 0 ? `下一发 · ×${onRail.count}` : '下一发';
-    gaugeLine(g,nextLabel,nextX,captionY,nextW,UI.textMain,10);
+    gaugeLine(g, nextLabel, nextX + 1, captionY + 1, nextW, UI.textMain, 9.5);
     const waiting=cycle && cycle.progress<.8 ? (cycle.fromCore ? cycle.waiting : cycle.progress<.36 ? cycle.incoming : null) : load.next;
     const chambered=cycle && cycle.progress<.86 ? (cycle.progress<.24 ? cycle.outgoing : null) : load.current;
     const shown = load.live || chambered;
     const stateLabel = cycle ? '换弹' : load.live ? '飞行' : load.state;
     const fusionTier = shown?.raw ? getFusionTier(shown.raw) : 0;
     const shownExtra = Math.max(0, (shown?.count || 1) - 1);
-    const burst = shownExtra > 0 ? (curW >= 54 ? `·×${shown.count}连` : `×${shown.count}`) : (fusionTier > 0 ? `★${fusionTier}` : '');
-    gaugeLine(g, stateLabel + burst, rightX, currentY - 14, curW, B[6], 10);
-    shotGauge(g,nextX,nextY,nextW,load.live ? load.current : waiting,cycle?'送弹':load.current?'无候弹':'空');
-    shotGauge(g,rightX,currentY,curW,shown,cycle?'开膛':'空膛');
+    const burst = shownExtra > 0 ? `×${shown.count}` : (fusionTier > 0 ? `熔${fusionTier}` : '');
+    gaugeLine(g, stateLabel + (burst ? `·${burst}` : ''), rightX, currentY - 11, curW, B[6], 9);
+
     const canCycle=canCycleCombatAmmo(game);
-    const handleX = gx - 25;
-    label(g,canCycle?'换弹':(!load.next&&load.current&&!load.live?'末发':''),handleX,nextY+12,canCycle?B[6]:UI.textSub,{size:9});
+    const reloadPillW = canCycle ? 22 : 0;
+    const nextGaugeW = Math.max(36, nextW - reloadPillW - (canCycle ? 3 : 0));
+    shotGauge(g, nextX, nextY, nextGaugeW, panelH, load.live ? load.current : waiting, cycle?'送弹':load.current?'无候弹':'空', { showDetailChip: true });
+    shotGauge(g, rightX, currentY, curW, curPanelH, shown, cycle?'开膛':'空膛', { showDetailChip: true });
+
+    if (canCycle) {
+        const btnX = nextX + nextGaugeW + 2;
+        brassButton(g, btnX, nextY, reloadPillW, panelH, 'normal');
+        label(g, '换', btnX + Math.round(reloadPillW * 0.5), nextY + Math.round(panelH * 0.34), B[6], { align: 'center', baseline: 'middle', size: 8.5 });
+        label(g, '弹', btnX + Math.round(reloadPillW * 0.5), nextY + Math.round(panelH * 0.68), B[6], { align: 'center', baseline: 'middle', size: 8.5 });
+    } else if (!load.next && load.current && !load.live) {
+        label(g, '末发', nextX + nextW - 14, captionY + 2, UI.textSub, { size: 8.5 });
+    }
     const hitY=Math.max(top,fy-6);
     const holes=load.sockets.holes || [];
     const text=holes.filter(h=>h.count).map(h=>
@@ -158,11 +281,26 @@ export function paintEmplacement(g, game, bx, by) {
     const glassBottom = runeTop - gapY;
     const glassTop = Math.max(0, Math.min(hitY, glassBottom - runeHeight));
     const rightEdge = runeRight + gapX;
+
+    // [Ver 13.2] 左侧分域（DOM 叠放序：先放 cycleAmmo 底座，再把 nextBulletDetail 叠在星条面板上，确保点面板必出详情、点供弹轨/黄铜换弹柄必换弹）
     hot.push({id:'cycleAmmo',x:left,y:hitY,w:runeLeft-gapX-left,h:H-hitY,disabled:!canCycle,
         label:`换弹，${canCycle?rotateName:'此刻无法轮换'}。候弹轨：${shotDescription(onRail)}。仓内 ${load.remaining} 枚`,
         action:()=>game.ui_cycleCombatAmmo()});
+    const nextDetailIdx = load.live ? 0 : (game.ammoQueue?.length > 1 ? 1 : 0);
+    const hasNextDetail = !!(load.live ? load.current : waiting);
+    if (hasNextDetail) {
+        hot.push({
+            id: 'nextBulletDetail',
+            x: nextX,
+            y: nextY,
+            w: nextGaugeW,
+            h: panelH,
+            label: `查看下一发详细属性，${shotDescription(load.live ? load.current : waiting)}`,
+            action: () => openBulletAnatomyModal(game, nextDetailIdx) || openLoadInspection(game),
+        });
+    }
     hot.push({id:'chamber',x:rightEdge,y:glassTop,w:Math.max(0,end-rightEdge),h:H-glassTop,
-        label:`${stateLabel}，${shotDescription(shown)}。查看炮膛`,action:()=>openBulletAnatomyModal(game, 0) || openLoadInspection(game)});
+        label:`${stateLabel}，${shotDescription(shown)}。查看本发详细属性`,action:()=>openBulletAnatomyModal(game, 0) || openLoadInspection(game)});
     let runePlate = null;
     if (game.phase === 'combat') {
         const width = Math.min(runeWidth, Math.round(52 * artPerCssX));
@@ -173,7 +311,7 @@ export function paintEmplacement(g, game, bx, by) {
     hot.push({id:'runes',x:runeLeft,y:runeTop,w:runeWidth,h:runeHeight,
         label:'炼金台，配置符文。'+(text || '尚未镶嵌符文'), action: event => openCombatRunes(game, event)});
     hot.push({id:'chamberGlass',x:runeLeft,y:glassTop,w:runeWidth,h:glassBottom-glassTop,
-        label:'查看炮膛，'+shotDescription(load.current),action:()=>openLoadInspection(game)});
+        label:'查看本发详细属性，'+shotDescription(load.current),action:()=>openBulletAnatomyModal(game, 0) || openLoadInspection(game)});
     frameByGame.set(game,hot.filter(({ w, h }) => w > 0 && h > 0));
     return {load,rim,holes,cycle,mouth,feedEnd,scale,runePlate};
 }

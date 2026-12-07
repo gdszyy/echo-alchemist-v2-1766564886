@@ -1,5 +1,5 @@
 import { readEmplacement, shotDescription } from '../combat/emplacement_load.js';
-import { ammoSprite } from '../pixel/ammo_token.js';
+import { getAmmoTokenCanvas } from '../pixel/ammo_token.js';
 
 function append(parent, tag, text, className) {
     const node = document.createElement(tag);
@@ -19,7 +19,7 @@ function addShotCard(dialog, title, shot, current) {
     }
     append(header, 'span', shot.name, 'load-type');
     const line = append(card, 'div', '', 'load-output');
-    const token = ammoSprite(shot.appearance,25);
+    const token = getAmmoTokenCanvas(shot.projectile || shot.fired || shot.raw || {}, 28);
     const icon = append(line,'canvas','','load-token');
     icon.width = token.width;
     icon.height = token.height;

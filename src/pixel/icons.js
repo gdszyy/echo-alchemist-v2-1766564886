@@ -79,27 +79,27 @@ export const ICON_ROWS = Object.freeze({
     right: ['...c...', '...cc..', 'cccccc.', 'ddddccc', 'cccccc.', '...cc..', '...c...'],
 });
 
-/** 属性键 → { 名称, 色阶, 图标 }（docs/design/pixel_art_mode.md §3.3，唯一来源） */
+/** 属性键 → { 名称, 色阶, 图标 }（[Ver 13.2] 与全站复合渲染/星级条唯一色盘对齐） */
 export const ATTRIBUTE_STYLE = Object.freeze({
     pyro: { name: '火焰', ramp: 'fire', icon: 'flame' },
-    cryo: { name: '冰霜', ramp: 'ice', icon: 'snow' },
+    cryo: { name: '冰霜', ramp: 'cyan', icon: 'snow' },
     lightning: { name: '闪电', ramp: 'volt', icon: 'bolt' },
     venom: { name: '剧毒', ramp: 'venom', icon: 'drop' },
     wind: { name: '风', ramp: 'mint', icon: 'tornado' },
     laser: { name: '激光', ramp: 'cyan', icon: 'beam' },
-    pierce: { name: '穿透', ramp: 'blood', icon: 'arrow' },
+    pierce: { name: '穿透', ramp: 'arcane', icon: 'arrow' },
     bounce: { name: '弹性', ramp: 'rose', icon: 'bounce' },
     scatter: { name: '散射', ramp: 'brass', icon: 'trident' },
-    damage: { name: '增幅', ramp: 'arcane', icon: 'sword' },
+    damage: { name: '增幅', ramp: 'blood', icon: 'sword' },
     explosive: { name: '爆破', ramp: 'fire', icon: 'burst' },
     resonance: { name: '共鸣', ramp: 'brass', icon: 'bell' },
-    echo: { name: '回响', ramp: 'ice', icon: 'rings' },
-    overcharge: { name: '超载', ramp: 'volt', icon: 'battery' },
+    echo: { name: '回响', ramp: 'slate', icon: 'rings' },
+    overcharge: { name: '超载', ramp: 'ice', icon: 'battery' },
     flying_sword: { name: '飞剑', ramp: 'cyan', icon: 'flysword' },
     matryoshka: { name: '套娃', ramp: 'rose', icon: 'nested' },
     white: { name: '纯净', ramp: 'slate', icon: 'hollow' },
     rainbow: { name: '七彩', ramp: 'arcane', icon: 'star' },
-    multicast: { name: '连射', ramp: 'slate', icon: 'speed' },
+    multicast: { name: '连射', ramp: 'ice', icon: 'speed' },
 });
 
 /**

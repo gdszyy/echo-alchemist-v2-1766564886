@@ -1,7 +1,7 @@
 # src/ui_system.js 函数索引
 
-> code-indexer 2.3.0 | 总行数: 4118 | 函数数: 126 | 语言: javascript
-> Source SHA256: `6c097a1397de9601c06daba7fd025e610e63d6bab5cd11ead6d2c0f6fc3119f7`
+> code-indexer 2.3.0 | 总行数: 4145 | 函数数: 126 | 语言: javascript
+> Source SHA256: `6532fdbd7686444350b4262ff1c1cfa8c6f59f60a8d9b9cfbb4696566791de94`
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 **巨型函数警告**: 本文件包含 4 个超过 200 行的函数。

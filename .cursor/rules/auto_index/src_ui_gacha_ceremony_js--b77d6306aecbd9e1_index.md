@@ -1,7 +1,7 @@
 # src/ui/gacha_ceremony.js 函数索引
 
-> code-indexer 2.3.0 | 总行数: 1914 | 函数数: 38 | 语言: javascript
-> Source SHA256: `72ac98f1018a4bd3e10d251c6691265c7f3a2b9e32da04ef1161dc8dfc42c2ac`
+> code-indexer 2.3.0 | 总行数: 2077 | 函数数: 42 | 语言: javascript
+> Source SHA256: `d88ee77fd194a930c8cfd0bbc2d15829604bed0a37b5570786c80ebe1093eedf`
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 **巨型函数警告**: 本文件包含 4 个超过 200 行的函数。
@@ -39,9 +39,12 @@
 | `（未分组）` | simulateArcadeGachaRun | function | `simulateArcadeGachaRun(game = {}, options = {})` |  |
 | `（未分组）` | openGachaDrawCeremony | function | `openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = null } = {})` | ⚠️ 巨型函数，暂无内部节点 |
 | `（未分组）` | stopLeak | arrow | `stopLeak(e)` |  |
+| `（未分组）` | clearDropFlyers | arrow | `clearDropFlyers()` |  |
 | `（未分组）` | updateStageBar | arrow | `updateStageBar()` |  |
 | `（未分组）` | applyPillState | arrow | `applyPillState(el, isActive, isDone)` |  |
 | `（未分组）` | renderRevealTray | arrow | `renderRevealTray()` |  |
+| `（未分组）` | launchChuteToPedestalDrop | arrow | `launchChuteToPedestalDrop(item, winIdx, chuteInfo)` |  |
+| `（未分组）` | stepFlyer | arrow | `stepFlyer(now)` |  |
 | `（未分组）` | markReady | arrow | `markReady()` |  |
 | `（未分组）` | finishInstantPhysics | arrow | `finishInstantPhysics()` |  |
 | `（未分组）` | triggerDownwardPanAndExit | arrow | `triggerDownwardPanAndExit()` |  |
@@ -49,6 +52,7 @@
 | `（未分组）` | drawArcadeMachine | arrow | `drawArcadeMachine(ctx, W, H, ts)` | ⚠️ 巨型函数，暂无内部节点 |
 | `（未分组）` | offsetX | arrow | `offsetX(W - TRACK_W * scale)` |  |
 | `（未分组）` | drawZoneBanner | arrow | `drawZoneBanner(y, label, accent)` |  |
+| `（未分组）` | arrowShift | arrow | `arrowShift((ts * 0.025) % 6)` |  |
 | `（未分组）` | draw | arrow | `draw(ts)` |  |
 
 ## 巨型函数内部节点 (@section 标记)

@@ -25,7 +25,13 @@ import { canCycleCombatAmmo, cycleCombatAmmo } from '../combat/ammo_magazine.js'
 import { showAmmoErrorDialog } from './ammo_error_dialog.js';
 import { captureChamberBeforeCycle, beginChamberCycle } from '../pixel/emplacement_reload.js';
 import { openCombatRunes } from '../pixel/hud_hotspots.js';
-import { renderBulletCardHtml, openBulletAnatomyModal } from './bullet_card.js';
+import {
+    renderBulletCardHtml,
+    openBulletAnatomyModal,
+    computeBulletStarProfile,
+    renderStarRowHtml,
+} from './bullet_card.js';
+import { getAmmoTokenDataUrl } from '../pixel/ammo_token.js';
 import { showToast } from '../entities.js';
 
 /**
@@ -1422,6 +1428,8 @@ export const hud_system = {
                 badgeText: idx === 0 ? '主膛' : `候弹${idx}`,
                 compact: true,
                 selected: idx === 0 && !!recipe,
+                showInfoBtn: !!recipe,
+                infoBtnAttrs: `data-mcd-info-idx="${idx}"`,
                 dataAttrs: `data-mcd-ammo-idx="${idx}"`,
             });
         }).join('');
@@ -1503,8 +1511,17 @@ export const hud_system = {
             ${skillRowHtml}
         `;
 
+        dock.querySelectorAll('[data-mcd-info-idx]').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                const idx = Number(btn.dataset.mcdInfoIdx);
+                if (Number.isInteger(idx) && queue[idx]) openBulletAnatomyModal(this, idx);
+            });
+        });
         dock.querySelectorAll('[data-mcd-ammo-idx]').forEach(el => {
             el.addEventListener('click', (e) => {
+                if (e.target && e.target.closest && e.target.closest('[data-vbc-info-btn]')) return;
                 e.stopPropagation();
                 const idx = Number(el.dataset.mcdAmmoIdx);
                 if (!Number.isInteger(idx) || !queue[idx]) return;
@@ -1551,40 +1568,64 @@ export const hud_system = {
         currentContainer.innerHTML = '';
         nextContainer.innerHTML = '';
 
-        // 1. 渲染当前弹药 (Queue[0])
+        // 1. 渲染当前弹药 (Queue[0]) — [Ver 13.2] 统一复合弹体成像 + 灰描边水平星条面板 + 点击查看详细属性
         if (this.ammoQueue.length > 0) {  // [Mixin 正常用法：读取 Game 实例状态]
             const currentRecipe = this.ammoQueue[0];  // [Mixin 正常用法：读取 Game 实例状态]
             const currentProfile = getAmmoReadabilityProfile(currentRecipe);
+            const starProfile = computeBulletStarProfile(currentRecipe);
             this.ui_renderAmmoIcon(currentContainer, currentRecipe, true);
-            
-            // 更新底部属性文本
-            let html = `<span style="color:${currentProfile.primary.color}" class="font-bold">${currentProfile.attributeSummary}</span>`;
-            if (currentProfile.scatter > 0) html += `<span class="text-amber-200">散${currentProfile.scatterPelletCount}</span>`;
-            if (currentProfile.multicast > 0) html += `<span class="text-cyan-200">x${currentProfile.multicastCount}</span>`;
-            if (currentRecipe.damage > 2) html += `<span class="text-purple-300">⚔️${currentRecipe.damage}</span>`;
-            else html += `<span class="text-slate-400">⚔️${currentRecipe.damage}</span>`;
 
-            Object.keys(CONFIG.ui.attributeDisplay).forEach((_type) => {
-                if (currentRecipe[_type]) html += `<span class="text-green-300">${CONFIG.ui.attributeDisplay[_type].icon}${currentRecipe[_type]}</span>`;
-            })
-            if(html === '') html = '<span class="text-slate-500">基础弹药</span>';
-            statsContainer.innerHTML = html;
-            
+            if (statsContainer) {
+                const specsHtml = starProfile.specials.slice(0, 3).map(s => (
+                    s.isRefine
+                        ? `<span class="vbc-special-tag vbc-refine-chip is-rank-${s.rank}" style="color:${s.color};">${s.icon}${s.label}</span>`
+                        : `<span class="vbc-special-tag" style="color:${s.color};background:${s.bg};border-color:${s.border};">${s.icon}${s.label}</span>`
+                )).join('');
+                statsContainer.innerHTML = `
+                    <div class="combat-star-hud-card" role="button" tabindex="0" title="点击查看当前子弹详细属性" style="display:flex;flex-direction:column;gap:2px;cursor:pointer;min-width:112px;padding:3px 6px;border-radius:7px;background:rgba(10,16,29,0.92);border:1px solid rgba(148,163,184,0.35);">
+                        <div style="display:flex;align-items:center;justify-content:space-between;gap:4px;">
+                            <span style="font-size:10px;font-weight:900;color:#f8fafc;">${currentProfile.shapeLabel || '基础弹'} · 伤${currentRecipe.damage || 1}${currentProfile.multicast > 0 ? ` ×${currentProfile.multicastCount}` : ''}</span>
+                            <span style="font-size:9px;font-weight:900;color:#f8fafc;background:#1e293b;border:1px solid #94a3b8;border-radius:4px;padding:0 4px;">详</span>
+                        </div>
+                        ${specsHtml ? `<div class="vbc-specials-row">${specsHtml}</div>` : ''}
+                        <div class="vbc-star-matrix">${starProfile.dimensions.map(d => renderStarRowHtml(d, { compact: true })).join('')}</div>
+                    </div>
+                `;
+                statsContainer.onclick = (e) => {
+                    e.stopPropagation();
+                    openBulletAnatomyModal(this, 0);
+                };
+            }
+
             // 移除发射动画类（如果是重新渲染）
             currentContainer.classList.remove('shoot-anim');
+            currentContainer.style.cursor = 'pointer';
+            currentContainer.onclick = (e) => {
+                e.stopPropagation();
+                openBulletAnatomyModal(this, 0);
+            };
         } else {
             currentContainer.innerHTML = '<span class="text-slate-600 text-xs">空</span>';
-            statsContainer.innerHTML = '<span class="text-slate-600">-- 弹药耗尽 --</span>';
+            if (statsContainer) {
+                statsContainer.innerHTML = '<span class="text-slate-600">-- 弹药耗尽 --</span>';
+                statsContainer.onclick = null;
+            }
         }
 
         // 2. 渲染下一发弹药 (Queue[1])
         if (this.ammoQueue.length > 1) {  // [Mixin 正常用法：读取 Game 实例状态]
             const nextRecipe = this.ammoQueue[1];  // [Mixin 正常用法：读取 Game 实例状态]
             this.ui_renderAmmoIcon(nextContainer, nextRecipe, false);
-            nextContainer.title = getAmmoReadabilityProfile(nextRecipe).summary;
+            nextContainer.title = `${getAmmoReadabilityProfile(nextRecipe).summary}（点击查看详情）`;
+            nextContainer.style.cursor = 'pointer';
+            nextContainer.onclick = (e) => {
+                e.stopPropagation();
+                openBulletAnatomyModal(this, 1);
+            };
         } else {
             nextContainer.innerHTML = '<span class="text-slate-700 text-xs">--</span>';
             nextContainer.removeAttribute('title');
+            nextContainer.onclick = null;
         }
     },
 
@@ -1593,16 +1634,16 @@ export const hud_system = {
      * 辅助方法：在UI中绘制一个纯CSS的子弹图标
      */
     ui_renderAmmoIcon(container, recipe, isCurrent) {
-        const size = isCurrent ? 24 : 16;
+        const size = isCurrent ? 34 : 24;
         const div = document.createElement('div');
         const profile = getAmmoReadabilityProfile(recipe);
         container.title = profile.summary;
 
-        // [Phase 5A Task 5.A5] 位图法球图标
-        const iconSrc = getAmmoIconSrc(recipe);
+        // [Ver 13.2] 统一使用复合分层弹体成像（与战斗飞行/卡片 100% 一致，绝不错配旧位图）
+        const compositeUrl = getAmmoTokenDataUrl(recipe, size);
+        const iconSrc = compositeUrl || getAmmoIconSrc(recipe);
         const recipeType = recipe.type || recipe._marbleType;
         if (iconSrc) {
-            // 位图模式：使用 32×32 炼金法球位图
             div.style.width = `${size}px`;
             div.style.height = `${size}px`;
             div.style.backgroundImage = `url('${iconSrc}')`;
@@ -1610,12 +1651,6 @@ export const hud_system = {
             div.style.backgroundRepeat = 'no-repeat';
             div.style.backgroundPosition = 'center';
             div.style.position = 'relative';
-            div.style.filter = `${div.style.filter || ''} drop-shadow(0 0 ${Math.round(2 + profile.signalRatio * 5)}px ${profile.primary.color})`.trim();
-            // 激光特效：保留发光 filter
-            if (recipe.isLaser) {
-                const glowSize = 10 + (recipe.laser || 0) * 2;
-                div.style.filter = `drop-shadow(0 0 ${Math.round(glowSize/3)}px ${CONFIG.colors.laser})`;
-            }
         } else {
             // Fallback：原有纯色圆形（无位图时保持可用）
             div.style.width = `${size}px`;

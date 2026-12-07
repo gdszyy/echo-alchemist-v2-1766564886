@@ -1,7 +1,7 @@
 # src/combat_system.js 函数索引
 
-> code-indexer 2.3.0 | 总行数: 8718 | 函数数: 184 | 语言: javascript
-> Source SHA256: `9337656ace50e4c1a2892f218c1bc4c0e4a21ef22bab8aeba375e68786148b8a`
+> code-indexer 2.3.0 | 总行数: 8717 | 函数数: 184 | 语言: javascript
+> Source SHA256: `138fd625fb010ab51b5653f596e3747cc4b1dc6cc00801414b4448a8945a049f`
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 **巨型函数警告**: 本文件包含 7 个超过 200 行的函数。

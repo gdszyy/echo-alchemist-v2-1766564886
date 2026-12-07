@@ -9140,9 +9140,9 @@ class Enemy {
             // 冰冻增加伤害 (根据温度线性增加)
             actualDamage *= (1 + Math.abs(this.temp) * 0.005);
 
-            // 记录冰冻额外伤害视觉反馈
+            // 记录冰冻额外伤害视觉反馈（统一负号 -N，绝不使用 +N 误导为敌人回血）
             if (typeof game !== 'undefined' && actualDamage > amount) {
-                game.spawn_createFloatingText(this.pos.x, this.pos.y - 30, `+${Math.ceil(actualDamage - amount)}`, '#06b6d4');
+                game.spawn_createFloatingText(this.pos.x, this.pos.y - 30, `-${Math.ceil(actualDamage - amount)}`, '#67e8f9');
             }
         }
 

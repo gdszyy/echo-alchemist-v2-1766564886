@@ -70,7 +70,7 @@ const MARBLE_VISUAL_MAP = {
     scatter:      { ramp: 'brass',  icon: 'trident', rim: '#f59e0b', core: '#fef3c7' },
     laser:        { ramp: 'cyan',   icon: 'beam',    rim: '#38bdf8', core: '#e0f2fe' },
     echo:         { ramp: 'slate',  icon: 'rings',   rim: '#cbd5e1', core: '#ffffff' },
-    multicast:    { ramp: 'brass',  icon: 'star',    rim: '#fde047', core: '#ffffff' },
+    multicast:    { ramp: 'ice',    icon: 'star',    rim: '#60a5fa', core: '#dbeafe' },
     damage:       { ramp: 'blood',  icon: 'gem',     rim: '#ef4444', core: '#fee2e2' },
     wind:         { ramp: 'cyan',   icon: 'rings',   rim: '#5eead4', core: '#ccfbf1' },
     flying_sword: { ramp: 'ice',    icon: 'arrow',   rim: '#7dd3fc', core: '#e0f2fe' },

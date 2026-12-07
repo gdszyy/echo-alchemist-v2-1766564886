@@ -82,11 +82,14 @@ export function ammoSprite(appearance, diameter, angle = -Math.PI / 2) {
  * 返回真实 HTMLCanvasElement（100% 支持 toDataURL()，满足 G5 门禁）。
  */
 function buildCompositeTokenKey(size, p) {
+    const rf = p.refinedForms || {};
     return [
         size, p.damageLevel, p.pierce, p.bounce, p.lightning,
         p.pyro, p.cryo, p.venom, p.echo, p.scatter, p.isLaser ? 1 : 0,
         p.explosive, p.overcharge, p.wind, p.flyingSword, p.rainbow ? 1 : 0,
         p.multicast > 0 ? 1 : 0,
+        rf.wind || 0, rf.sword || 0, rf.cluster || 0, rf.solar || 0,
+        rf.permafrost || 0, rf.tesla || 0, rf.plague || 0, rf.prism || 0,
     ].join('|');
 }
 

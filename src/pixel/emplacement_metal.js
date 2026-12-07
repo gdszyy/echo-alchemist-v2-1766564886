@@ -26,27 +26,28 @@ const B=RAMPS.brass, S=RAMPS.slate;
 function jacket(g, axis, shot, a, b, r) {
     const {face,band,point}=axis;
     const at=n=>a+(b-a)*n;
-    const { kind, tier } = shot.appearance;
-    const ramp=RAMPS[ATTRIBUTE_STYLE[kind]?.ramp || 'slate'];
-    face([[a,-r*.8],[at(.13),-r],[at(.68),-r],[b,0],[at(.68),r],[at(.13),r],[a,r*.8]], INK);
-    face([[at(.04),-r*.72],[at(.18),-r*.85],[at(.65),-r*.85],[at(.92),0],[at(.64),r*.78],[at(.05),r*.7]],ramp[3]);
-    face([[at(.10),-r*.62],[at(.6),-r*.7],[at(.85),0],[at(.56),-r*.15],[at(.12),-r*.15]],ramp.at(-2));
-    band(a,at(.115),-r*.9,r*.9,B[4]);
-    band(at(.025),at(.07),-r*.9,r*.9,B[6]);
-    for (let i=0; i<tier; i++) {
-        const pos = .14 + i*.09;
-        band(at(pos),at(pos+.036),-r*.78,-r*.22,ramp.at(-1));
-    }
-    // [v11.0-M3] 炮膛与供弹轨内绘制复合形态弹体；若含散射属性则以多枚弹体堆叠编队呈现散射层数（不覆盖本体色）
-    const [cx, cy] = point(at(.50), 0);
-    const [tipX, tipY] = point(at(.85), 0);
+    // [Ver 13.2] 彻底移除会误导为「紫/粉穿透尖弹」的假锥形弹壳！
+    // 改为沉稳冷灰+黄铜装填托座（cradle），中央直接放大呈现真实复合形态弹体（球/矛尖/多弹簇/飞剑 100% 忠实于真实属性）。
+    band(a, b, -r * 0.84, r * 0.84, INK);
+    band(at(.04), at(.96), -r * 0.68, r * 0.68, S[0]);
+    band(at(.08), at(.92), -r * 0.50, r * 0.50, S[1]);
+    // 尾部黄铜推弹底帽 + 前端细铜卡环（中性金属，绝不染错属性色）
+    band(a, at(.14), -r * 0.88, r * 0.88, B[3]);
+    band(at(.03), at(.09), -r * 0.88, r * 0.88, B[6]);
+    band(at(.88), at(.96), -r * 0.72, r * 0.72, B[4]);
+
+    const [cx, cy] = point(at(.52), 0);
+    const [tipX, tipY] = point(at(.90), 0);
     const boreAngle = Math.atan2(tipY - cy, tipX - cx);
-    const rawRecipe = shot.raw || shot.payloads?.[0] || {};
+    const rawRecipe = shot.projectile || shot.fired || shot.raw || shot.payloads?.[0] || {};
     const comp = extractCompositeProfile(rawRecipe);
-    const orbR = Math.max(3.6, Math.min(8.5, r * 0.78));
+    const orbR = Math.max(4.4, Math.min(9.6, r * 0.96));
+    const nowSec = typeof performance !== 'undefined' ? performance.now() / 1000 : 0.42;
+
+    g.save();
+    g.imageSmoothingEnabled = true;
     if (comp.scatter > 0) {
-        // 暖古铜散射托箍
-        band(at(.26), at(.72), -r * .86, r * .86, 'rgba(217, 119, 6, 0.28)');
+        // 散射属性：多弹簇叠编队呈现，不画假外壳
         const offsets = getScatterStackOffsets(comp.scatter, orbR);
         const ux = Math.cos(boreAngle), uy = Math.sin(boreAngle);
         const vx = -uy, vy = ux;
@@ -54,9 +55,10 @@ function jacket(g, axis, shot, a, b, r) {
             drawCompositeAmmo(g, rawRecipe, {
                 x: cx + ux * off.u + vx * off.v,
                 y: cy + uy * off.u + vy * off.v,
-                radius: Math.max(2.6, orbR * off.scale),
+                radius: Math.max(3.0, orbR * off.scale),
                 angle: boreAngle,
-                animated: false,
+                time: nowSec,
+                animated: true,
             });
         }
     } else {
@@ -65,11 +67,14 @@ function jacket(g, axis, shot, a, b, r) {
             y: cy,
             radius: orbR,
             angle: boreAngle,
-            animated: false,
+            time: nowSec,
+            animated: true,
         });
     }
-    if (shot.payloads.length) {
-        const [ix,iy]=point(at(.65),0);
+    g.restore();
+
+    if (shot.payloads && shot.payloads.length) {
+        const [ix,iy]=point(at(.82),0);
         g.fillStyle=B[6];g.fillRect(ix,iy,2,2);
     }
 }
