@@ -331,6 +331,7 @@ const [
     { game_system },
     { ui_system },
     { marble_shop_system },
+    { run_shop },
     { createRegrindEntry },
     { eventBus },
 ] = await Promise.all([
@@ -339,6 +340,7 @@ const [
     import('../src/game_system.js'),
     import('../src/ui_system.js'),
     import('../src/ui/marble_shop.js'),
+    import('../src/ui/run_shop.js'),
     import('../src/ui/regrind_entry.js'),
     import('../src/event_bus.js'),
 ]);
@@ -394,7 +396,7 @@ const ok = (msg) => { passed++; console.log(`[PASS] ${msg}`); };
     assert.ok(overlay && overlay.parentElement === bodyEl, '演出覆层必须挂在 document.body');
     assert.equal(gameA._merchantArrivalActive, true, '播放中必须标记 _merchantArrivalActive');
     assert.equal(hasBlockingOverlayOpen({ phase: 'combat', isPaused: false }), true, '到访演出播放期间 hasBlockingOverlayOpen 必须为 true');
-    assert.ok(overlay.innerHTML.includes('神秘炼金商造访工坊'), '演出必须包含暗黑炼金氛围字幕');
+    assert.ok(overlay.innerHTML.includes('余烬行商摊') || overlay.innerHTML.includes('神秘炼金商造访工坊'), '演出必须包含暗黑炼金阶段商摊字幕');
 
     let stopped = false;
     overlay.dispatchEvent({ type: 'click', stopPropagation() { stopped = true; }, preventDefault() {} });
@@ -463,6 +465,7 @@ const ok = (msg) => { passed++; console.log(`[PASS] ${msg}`); };
         sys_startRoundStartResolver() { resolverCalls++; },
         ui_openRuneAnvilForge(opts) { anvilArgs = opts; return true; },
         ...marble_shop_system,
+        ...run_shop,
         ui_showNormalWorkshopDispatch: ui_system.ui_showNormalWorkshopDispatch,
     };
 
@@ -478,18 +481,16 @@ const ok = (msg) => { passed++; console.log(`[PASS] ${msg}`); };
     // 清除同时触发的 L8 到访演出
     dismissMerchantArrivalCeremony(shopGame);
 
-    // 点击第 4 席位：打开神秘炼金商弹珠商店（带立绘与返回工坊）
+    // 点击第 4 席位：打开阶段纯卖商店（不再弹旧弹珠商店，且无抽卡外链）
     hall.querySelector('[data-dispatch-choice="merchant_shop"]').click();
-    const dlg = document.getElementById('marble-shop-dialog');
-    assert.ok(dlg && dlg.open, '点击第 4 席位必须打开 #marble-shop-dialog');
-    assert.equal(dlg.getAttribute('data-merchant-mode'), 'true', '从工坊进入必须启用 merchantMode');
-    const backBtn = document.getElementById('marble-shop-back');
-    assert.equal(backBtn?.textContent, '返回工坊', '关闭按钮应标示返回工坊');
-    assert.ok(document.getElementById('marble-shop-depart'), '必须提供满载出战按钮');
+    const runShopOverlay = document.getElementById('run-shop-overlay');
+    assert.ok(runShopOverlay && runShopOverlay.style.display !== 'none', '点击第 4 席位必须打开 #run-shop-overlay');
+    assert.equal(document.getElementById('run-shop-arcade-link'), null, '阶段纯卖商店严禁出现弹珠/钉盘抽卡外链');
+    assert.ok(runShopOverlay.innerHTML.includes('id="run-shop-close-btn"'), '阶段纯卖商店必须提供返回按钮 #run-shop-close-btn');
 
-    // 点「返回工坊」：关掉商店并丝滑重开 4 席位工坊大厅（且不重播演出）
-    backBtn.click();
-    assert.equal(document.getElementById('marble-shop-dialog'), null, '商店应干净关闭');
+    // 关闭商店：关掉商店并丝滑重开 4 席位工坊大厅（且不重播演出）
+    shopGame.ui_hideRunShop();
+    assert.equal(runShopOverlay.style.display, 'none', '阶段纯卖商店应干净关闭');
     const hallReopened = document.getElementById('normal-workshop-dispatch-overlay');
     assert.ok(hallReopened, '关掉商店后必须退回工坊大厅，玩家不亏本轮行动');
     assert.equal(document.getElementById('merchant-arrival-overlay'), null, '返回工坊不得重复播放到访演出');

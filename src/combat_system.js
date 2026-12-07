@@ -20,6 +20,7 @@ import { RUNE_DB } from './rune_config.js';
 import { UIManager, TrainingGround, TruthBook } from './systems.js';
 import { audio } from './audio.js';
 import { eventBus, EVENT_TYPES } from './event_bus.js';
+import { playBossBreakCeremony, playBossEnrageCeremony } from './ui/ceremony_director.js';
 import { sb as _sb } from './utils/perf.js';
 import {
     DamageCalc,
@@ -5818,6 +5819,8 @@ export const combat_system = {
             }
             this.combat_skillCharge_onBreak?.();
             bossVulnerability.breakTriggered = true;
+            try { audio.playBossBreak?.(); } catch { /* ignore */ }
+            playBossBreakCeremony(this, enemy);
             if (enemy.bossType === 'ouroboros' && typeof enemy._interruptOuroborosAttachment === 'function') {
                 if (!bossVulnerability.damageGateAlreadyShifted) {
                     enemy._interruptOuroborosAttachment(this, bossVulnerability.matchedAttr);
@@ -7368,6 +7371,13 @@ export const combat_system = {
             fireVel = { x: vel.x * 0.5, y: vel.y * 0.5 };
         }
 
+        if (!this.suppressCombatEffects && !this.isShowcaseSandbox) {
+            const recoilAngle = Math.atan2(Number(fireVel?.y) || -1, Number(fireVel?.x) || 0);
+            this._cannonRecoil = Math.min(15, (this._cannonRecoil || 0) + 11);
+            this._cannonBrakeFlashAt = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+            this._cannonRecoilDir = { x: Math.cos(recoilAngle), y: Math.sin(recoilAngle) };
+        }
+
         this.burstQueue.push({
             delay: 0,
             x: fireOrigin ? fireOrigin.x : undefined,
@@ -7384,7 +7394,14 @@ export const combat_system = {
         if (shouldQueuePhysicalMulticast) {
             for (let i = 1; i <= extraShots; i++) {
                 const isLastInBurst = (i === extraShots);
-                this.burstQueue.push({
+                if (!this.suppressCombatEffects && !this.isShowcaseSandbox) {
+            const recoilAngle = Math.atan2(Number(fireVel?.y) || -1, Number(fireVel?.x) || 0);
+            this._cannonRecoil = Math.min(15, (this._cannonRecoil || 0) + 11);
+            this._cannonBrakeFlashAt = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+            this._cannonRecoilDir = { x: Math.cos(recoilAngle), y: Math.sin(recoilAngle) };
+        }
+
+        this.burstQueue.push({
                     delay: i * 20,
                     x: fireOrigin ? fireOrigin.x : undefined,
                     y: fireOrigin ? fireOrigin.y : undefined,
@@ -7563,6 +7580,12 @@ export const combat_system = {
 
         // --- 1. 参数计算 ---
         this.isVisualEffectActive = true;
+        if (!this.suppressCombatEffects && !this.isShowcaseSandbox) {
+            const recoilAngle = Math.atan2(velVec.y, velVec.x);
+            this._cannonRecoil = Math.min(15, (this._cannonRecoil || 0) + (isTickFire ? 7 : 11));
+            this._cannonBrakeFlashAt = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+            this._cannonRecoilDir = { x: Math.cos(recoilAngle), y: Math.sin(recoilAngle) };
+        }
         const toFiniteNumber = (value, fallback = 0) => {
             const numeric = Number(value);
             return Number.isFinite(numeric) ? numeric : fallback;
@@ -8545,6 +8568,8 @@ export const combat_system = {
         }
         this.spawn_createFloatingText(boss.pos.x, boss.pos.y - 40, '❗狂暴', '#ff0000');
         showToast(`☠️ ${boss.bossName || '首领'} 进入狂暴阶段！`);
+        try { audio.playBossEnrage?.(); } catch { /* ignore */ }
+        playBossEnrageCeremony(this, boss);
 
         if (!bossCfg) return;
 

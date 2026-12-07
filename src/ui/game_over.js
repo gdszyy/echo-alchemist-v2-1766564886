@@ -19,6 +19,7 @@ import { getRuneId } from '../rune_system.js';
 import { normalizeBossKey } from '../utils/boss_schedule_utils.js';
 import { pxIconHtml } from '../pixel/icon_html.js';
 import { getAmmoReadabilityProfile } from '../utils/ammo_readability.js';
+import { playRunFinaleCeremony } from './ceremony_director.js';
 
 // ==================== Boss 元数据（用于节点图标注） ====================
 const BOSS_META = {
@@ -41,7 +42,7 @@ export const game_over_mixin = {
      * @description 触发游戏结束阶段切换，由 game_phase.js 中 gameOver 设为 true 后调用。
      * 使用 run 生命周期调度器延迟切换，确保渲染循环安全退出，且旧局回调不能复活终局。
      */
-    _gameover_triggerPhase(lastRound = this.round, breachedBy = null) {
+    _gameover_triggerPhase(lastRound = this.round, breachedBy = null, opts = {}) {
         const pityRuneId = breachedBy?.type === 'boss' ? this._triggerPityDrop(breachedBy) : null;
         // 在局内碎片清零前收集完整快照；结算完成后把真实写入值附加到同一对象，
         // 再传给延迟渲染，避免 gameover_show 从已清零状态重算收益。
@@ -109,7 +110,13 @@ export const game_over_mixin = {
             this.phase_switchPhase('gameover');
             this.gameover_show(snapshot);
         };
-        if (typeof this.sys_scheduleLifecycleTimeout === 'function') {
+        if (typeof document !== 'undefined' && document.body && typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+            playRunFinaleCeremony(this, {
+                victory: !!opts.victory,
+                round: lastRound,
+                onCommit: enterGameOver,
+            });
+        } else if (typeof this.sys_scheduleLifecycleTimeout === 'function') {
             this.sys_scheduleLifecycleTimeout(enterGameOver, 50);
         } else {
             enterGameOver();
@@ -204,14 +211,92 @@ export const game_over_mixin = {
         const container = document.getElementById('gameover-content');
         if (!container) return;
 
+        container.classList?.add('alch-viewport-shell');
+        const activeTab = this._gameoverActiveTab || 'overview';
+        const {
+            totalDamage = 0,
+            killCount = 0,
+            elementRuneSettlement,
+            standardVictory = false,
+            relics = [],
+            runesGained = [],
+            terminalAmmo = [],
+        } = snapshot;
+        const fragmentCount = elementRuneSettlement?.fragmentsCredited;
+        const fragmentSummary = Number.isFinite(fragmentCount) && fragmentCount >= 0
+            ? `+${fragmentCount.toLocaleString()}`
+            : (elementRuneSettlement === null ? '待结算' : '0');
+
         container.innerHTML = `
             ${this._gameover_renderHeader(snapshot)}
-            ${this._gameover_renderRoundTimeline(snapshot)}
-            ${this._gameover_renderStats(snapshot)}
-            ${this._gameover_renderLoadout(snapshot)}
-            ${this._gameover_renderHarvest(snapshot)}
-            ${this._gameover_renderButtons(snapshot)}
+            <div class="alch-shell-header px-3 py-2 border-b border-[#3c4657]" style="background:#10131c;">
+                <div class="grid grid-cols-3 gap-2 mb-2 text-center">
+                    <div class="px-2 py-1.5 border border-[#3c4657]" style="background:#141923;">
+                        <div class="text-[11px]" style="color:#cbd3dc;">总伤害</div>
+                        <div class="text-sm font-bold tabular-nums" style="color:#f0f3f5;">${Math.floor(totalDamage).toLocaleString()}</div>
+                    </div>
+                    <div class="px-2 py-1.5 border border-[#3c4657]" style="background:#141923;">
+                        <div class="text-[11px]" style="color:#cbd3dc;">击杀数</div>
+                        <div class="text-sm font-bold tabular-nums" style="color:#f3dfaa;">${killCount.toLocaleString()}</div>
+                    </div>
+                    <div class="px-2 py-1.5 border border-[#3c4657]" style="background:#141923;">
+                        <div class="text-[11px]" style="color:#cbd3dc;">带出碎片</div>
+                        <div class="text-sm font-bold tabular-nums" style="color:#4ec796;">${fragmentSummary}</div>
+                    </div>
+                </div>
+                <div class="alch-shell-tabs gap-1.5" role="tablist" aria-label="结算详情分页">
+                    <button type="button" role="tab" data-go-tab="overview" aria-selected="${activeTab === 'overview'}"
+                            class="px-3 py-1.5 text-xs font-bold border transition-colors"
+                            style="${activeTab === 'overview' ? 'background:#d4a644;color:#07060c;border-color:#fde9a6;' : 'background:#141923;color:#cbd3dc;border-color:#3c4657;'}">
+                        总览与历程
+                    </button>
+                    <button type="button" role="tab" data-go-tab="loadout" aria-selected="${activeTab === 'loadout'}"
+                            class="px-3 py-1.5 text-xs font-bold border transition-colors"
+                            style="${activeTab === 'loadout' ? 'background:#d4a644;color:#07060c;border-color:#fde9a6;' : 'background:#141923;color:#cbd3dc;border-color:#3c4657;'}">
+                        遗物与符文 (${relics.length + runesGained.length})
+                    </button>
+                    <button type="button" role="tab" data-go-tab="ammo" aria-selected="${activeTab === 'ammo'}"
+                            class="px-3 py-1.5 text-xs font-bold border transition-colors"
+                            style="${activeTab === 'ammo' ? 'background:#d4a644;color:#07060c;border-color:#fde9a6;' : 'background:#141923;color:#cbd3dc;border-color:#3c4657;'}">
+                        末轮弹药 (${terminalAmmo.length})
+                    </button>
+                </div>
+            </div>
+            <div class="alch-scroll-list px-3 py-3 space-y-4" style="background:#0c0b14;">
+                <div data-go-panel="overview" ${activeTab === 'overview' ? '' : 'hidden'}>
+                    ${this._gameover_renderRoundTimeline(snapshot)}
+                    ${this._gameover_renderHarvest(snapshot, { includeRunes: false })}
+                </div>
+                <div data-go-panel="loadout" ${activeTab === 'loadout' ? '' : 'hidden'}>
+                    ${this._gameover_renderStats(snapshot)}
+                    ${this._gameover_renderHarvest(snapshot, { runesOnly: true })}
+                </div>
+                <div data-go-panel="ammo" ${activeTab === 'ammo' ? '' : 'hidden'}>
+                    ${this._gameover_renderLoadout(snapshot)}
+                </div>
+            </div>
+            ${this._gameover_renderButtons({ elementRuneSettlement, standardVictory })}
         `;
+
+        container.querySelectorAll?.('[data-go-tab]')?.forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const nextTab = btn.getAttribute('data-go-tab') || 'overview';
+                this._gameoverActiveTab = nextTab;
+                container.querySelectorAll('[data-go-tab]').forEach((b) => {
+                    const isAct = b.getAttribute('data-go-tab') === nextTab;
+                    b.setAttribute('aria-selected', String(isAct));
+                    b.style.background = isAct ? '#d4a644' : '#141923';
+                    b.style.color = isAct ? '#07060c' : '#cbd3dc';
+                    b.style.borderColor = isAct ? '#fde9a6' : '#3c4657';
+                });
+                container.querySelectorAll('[data-go-panel]').forEach((p) => {
+                    const isAct = p.getAttribute('data-go-panel') === nextTab;
+                    if (isAct) p.removeAttribute('hidden');
+                    else p.setAttribute('hidden', '');
+                });
+            });
+        });
+
         // [v9] 统一 Escape 快捷键关闭结算页返回首页
         if (this._gameoverEscHandler) {
             document.removeEventListener('keydown', this._gameoverEscHandler);
@@ -233,40 +318,28 @@ export const game_over_mixin = {
     _gameover_renderHeader(snapshot) {
         if (snapshot.standardVictory) {
             return `
-            <div class="gameover-header text-center mb-6 pt-8">
-                <div class="text-6xl mb-3 animate-pulse-slow">🏆</div>
-                <h1 class="text-4xl font-bold text-amber-400 font-[Cinzel] tracking-widest drop-shadow-[0_0_20px_rgba(251,191,36,0.6)] mb-1">
-                    炼金大成！标准局通关
-                </h1>
-                <p class="text-slate-400 text-sm tracking-[0.3em] uppercase">Standard Run Cleared</p>
-                <p class="mx-4 mt-2 rounded px-3 py-2 text-sm" style="background:#111827;color:#f1f5f9">你已征服全部 4 个章节（20 回合）并斩杀终局首领！可带回战利品或继续挑战无尽炼金。</p>
+            <div class="gameover-header alch-shell-header text-center px-3 pt-3 pb-2 border-b border-[#544326]" style="background:#0c0e17;">
+                <h1 class="text-lg font-bold tracking-wider" style="color:#f4c856;">🏆 炼金大成 · 标准局通关</h1>
+                <p class="mt-1 px-2 py-1 text-xs border border-[#3c4657]" style="background:#141923;color:#f0f3f5;">你已征服全部 4 个章节（20 回合）并斩杀终局首领！</p>
             </div>
             `;
         }
-        // 新手试炼局真实击杀 R5 首领后的胜利标题
         if (snapshot.tutorialVictory) {
             return `
-            <div class="gameover-header text-center mb-6 pt-8">
-                <div class="text-6xl mb-3 animate-pulse-slow">⚡</div>
-                <h1 class="text-4xl font-bold text-amber-400 font-[Cinzel] tracking-widest drop-shadow-[0_0_20px_rgba(251,191,36,0.6)] mb-1">
-                    试炼通关！
-                </h1>
-                <p class="text-slate-400 text-sm tracking-[0.4em] uppercase">Chapter 1 Cleared</p>
-                <p class="mx-4 mt-2 rounded px-3 py-2 text-sm" style="background:#111827;color:#f1f5f9">你已击败首领，完成第一章炼金试炼。</p>
+            <div class="gameover-header alch-shell-header text-center px-3 pt-3 pb-2 border-b border-[#544326]" style="background:#0c0e17;">
+                <h1 class="text-lg font-bold tracking-wider" style="color:#f4c856;">⚡ 试炼通关 · 第一章达成</h1>
+                <p class="mt-1 px-2 py-1 text-xs border border-[#3c4657]" style="background:#141923;color:#f0f3f5;">你已击败首领，完成第一章炼金试炼。</p>
             </div>
             `;
         }
         const { breach, totalRounds } = snapshot;
         const lane = breach?.column ? `从左数第 ${breach.column} 列的` : '';
-        const cause = breach ? `第 ${totalRounds} 回合，${lane}${breach.name}越过了防线。` : '本局结束';
+        const cause = breach ? `第 ${totalRounds} 回合，${lane}${breach.name}越过了防线。` : `止步第 ${totalRounds} 回合`;
         return `
-        <div class="gameover-header text-center mb-6 pt-8">
-            <div class="text-6xl mb-3 animate-pulse-slow">💀</div>
-            <h1 class="text-4xl font-bold text-red-400 font-[Cinzel] tracking-widest drop-shadow-[0_0_20px_rgba(248,113,113,0.5)] mb-1">
-                防线失守
-            </h1>
-            <p class="mx-4 rounded px-3 py-2 text-sm" style="background:#111827;color:#f1f5f9">${cause}</p>
-            ${snapshot.pityRuneName ? `<p class="text-slate-300 text-sm">首领越线补偿 · ${snapshot.pityRuneName}已收入本局背包。</p>` : ''}
+        <div class="gameover-header alch-shell-header text-center px-3 pt-3 pb-2 border-b border-[#9e4b4b]" style="background:#0c0e17;">
+            <h1 class="text-lg font-bold tracking-wider" style="color:#fba494;">💀 防线失守</h1>
+            <p class="mt-1 px-2 py-1 text-xs border border-[#3c4657]" style="background:#141923;color:#f0f3f5;">${cause}</p>
+            ${snapshot.pityRuneName ? `<p class="mt-1 text-xs" style="color:#cbd3dc;">首领越线补偿 · ${snapshot.pityRuneName}已收入本局背包。</p>` : ''}
         </div>
         `;
     },
@@ -307,38 +380,35 @@ export const game_over_mixin = {
                 const isFirst = rowIdx === 0 && nodeIdx === 0;
 
                 if (node.boss) {
-                    const meta = BOSS_META[node.boss.bossId] || { name: node.boss.bossName || 'Boss', icon: '👹', color: '#ef4444', isBig: false };
-                    const sizeClass = meta.isBig ? 'w-12 h-12 text-xl' : 'w-9 h-9 text-base';
-                    const ringClass = meta.isBig
-                        ? 'ring-2 ring-offset-1 ring-offset-slate-900'
-                        : 'ring-1 ring-offset-1 ring-offset-slate-900';
+                    const meta = BOSS_META[node.boss.bossId] || { name: node.boss.bossName || '首领', icon: '👹', color: '#ef4444', isBig: false };
+                    const sizeClass = meta.isBig ? 'w-11 h-11 text-lg' : 'w-9 h-9 text-base';
                     return `
                     <div class="gameover-node flex flex-col items-center gap-1 relative">
-                        <div class="gameover-node-boss ${sizeClass} rounded-full flex items-center justify-center ${ringClass} shadow-lg transition-transform hover:scale-110 cursor-default"
+                        <div class="gameover-node-boss ${sizeClass} flex items-center justify-center cursor-default"
                              style="background: ${meta.color}22; border: 2px solid ${meta.color}; box-shadow: 0 0 10px ${meta.color}44;"
-                             title="Round ${node.round}: ${meta.name}">
+                             title="第 ${node.round} 回合：${meta.name}">
                             <span>${meta.icon}</span>
-                            ${isLast ? `<span class="absolute -top-1 -right-1 w-3 h-3 rounded-full ${endColor}" aria-label="第 ${node.round} 回合 · ${endLabel}" title="${endLabel}"></span>` : ''}
+                            ${isLast ? `<span class="absolute -top-1 -right-1 w-3 h-3 ${endColor}" aria-label="第 ${node.round} 回合 · ${endLabel}" title="${endLabel}"></span>` : ''}
                         </div>
-                        <span class="text-[9px] font-bold" style="color: ${meta.color};">${meta.name}</span>
-                        <span class="text-[8px] text-slate-600">R${node.round}</span>
+                        <span class="text-[11px] font-bold" style="color: ${meta.color};">${meta.name}</span>
+                        <span class="text-[11px]" style="color: #cbd3dc;">第${node.round}回合</span>
                     </div>
                     `;
                 } else {
                     const dotClass = isLast
-                        ? `w-3 h-3 ${endColor} ring-2 ring-offset-1 ring-offset-slate-900`
+                        ? `w-3 h-3 ${endColor}`
                         : isFirst
-                            ? 'w-3 h-3 bg-indigo-500 ring-2 ring-indigo-400 ring-offset-1 ring-offset-slate-900'
-                            : 'w-2.5 h-2.5 bg-slate-600 hover:bg-slate-400';
+                            ? 'w-3 h-3 bg-amber-400'
+                            : 'w-2.5 h-2.5 bg-slate-400';
                     return `
                     <div class="gameover-node flex flex-col items-center gap-1 relative">
-                        <div class="gameover-node-dot ${dotClass} rounded-full transition-colors cursor-default" title="Round ${node.round}"></div>
-                        <span class="text-[8px] text-slate-700">R${node.round}</span>
+                        <div class="gameover-node-dot ${dotClass} cursor-default" title="第 ${node.round} 回合"></div>
+                        <span class="text-[11px]" style="color: #cbd3dc;">${node.round}</span>
                     </div>
                     `;
                 }
             }).join(`
-                <div class="gameover-connector flex-1 h-px bg-gradient-to-r from-slate-700 to-slate-600 self-center mb-4 min-w-[8px] max-w-[24px]"></div>
+                <div class="gameover-connector flex-1 h-px self-center mb-4 min-w-[8px] max-w-[20px]" style="background:#3c4657;"></div>
             `);
 
             return `
@@ -349,36 +419,36 @@ export const game_over_mixin = {
         }).join('<div class="h-2"></div>');
 
         return `
-        <section class="gameover-section mb-6 px-4">
-            <div class="gameover-section-title flex items-center gap-2 mb-3">
-                <div class="w-1 h-4 bg-indigo-500 rounded-full"></div>
-                <span class="text-xs font-bold text-slate-400 tracking-widest uppercase">回合历程</span>
-                <span class="ml-auto text-xs text-slate-600">共 ${totalRounds} 回合</span>
+        <section class="gameover-section mb-4">
+            <div class="gameover-section-title flex items-center gap-2 mb-2">
+                <div class="w-1 h-4" style="background:#d4a644;"></div>
+                <span class="text-xs font-bold tracking-widest" style="color:#f3dfaa;">回合历程</span>
+                <span class="ml-auto text-xs" style="color:#cbd3dc;">共 ${totalRounds} 回合</span>
             </div>
-            <div class="gameover-timeline bg-slate-900/60 border border-slate-800 rounded-xl p-4 overflow-x-auto">
+            <div class="gameover-timeline border border-[#3c4657] p-3 overflow-x-auto" style="background:#141923;">
                 <div class="flex flex-col gap-3 min-w-max mx-auto">
                     ${rowsHtml}
                 </div>
-                <div class="flex items-center gap-4 mt-3 pt-3 border-t border-slate-800 flex-wrap">
+                <div class="flex items-center gap-3 mt-3 pt-2 border-t border-[#2b3342] flex-wrap">
                     <div class="flex items-center gap-1.5">
-                        <div class="w-2.5 h-2.5 rounded-full bg-indigo-500"></div>
-                        <span class="text-[10px] text-slate-500">起始</span>
+                        <div class="w-2.5 h-2.5 bg-amber-400"></div>
+                        <span class="text-[11px]" style="color:#cbd3dc;">起始</span>
                     </div>
                     <div class="flex items-center gap-1.5">
-                        <div class="w-2.5 h-2.5 rounded-full bg-slate-600"></div>
-                        <span class="text-[10px] text-slate-500">普通回合</span>
+                        <div class="w-2.5 h-2.5 bg-slate-400"></div>
+                        <span class="text-[11px]" style="color:#cbd3dc;">普通回合</span>
                     </div>
                     <div class="flex items-center gap-1.5">
-                        <div class="w-3 h-3 rounded-full bg-orange-500/30 border border-orange-500 flex items-center justify-center text-[8px]">👹</div>
-                        <span class="text-[10px] text-slate-500">小首领</span>
+                        <div class="w-3.5 h-3.5 border border-orange-500 flex items-center justify-center text-[11px]" style="background:rgba(249,115,22,0.2);">👹</div>
+                        <span class="text-[11px]" style="color:#cbd3dc;">小首领</span>
                     </div>
                     <div class="flex items-center gap-1.5">
-                        <div class="w-4 h-4 rounded-full bg-red-500/30 border-2 border-red-500 flex items-center justify-center text-[8px]">👹</div>
-                        <span class="text-[10px] text-slate-500">大首领</span>
+                        <div class="w-4 h-4 border-2 border-red-500 flex items-center justify-center text-[11px]" style="background:rgba(239,68,68,0.2);">👹</div>
+                        <span class="text-[11px]" style="color:#cbd3dc;">大首领</span>
                     </div>
                     <div class="flex items-center gap-1.5">
-                        <div class="w-3 h-3 rounded-full ${endColor}"></div>
-                        <span class="text-[10px] text-slate-500">${endLabel}</span>
+                        <div class="w-3 h-3 ${endColor}"></div>
+                        <span class="text-[11px]" style="color:#cbd3dc;">${endLabel}</span>
                     </div>
                 </div>
             </div>
@@ -397,44 +467,40 @@ export const game_over_mixin = {
         const relicsHtml = relics.length > 0
             ? relics.map(r => {
                 const rarityColor = {
-                    common: '#94a3b8',
-                    rare: '#60a5fa',
-                    legendary: '#f59e0b',
-                    cursed: '#a855f7',
-                }[r.rarity] || '#94a3b8';
+                    common: '#cbd3dc',
+                    rare: '#8fcbff',
+                    legendary: '#f4c856',
+                    cursed: '#fba494',
+                }[r.rarity] || '#cbd3dc';
                 return `
-                <div class="flex items-center gap-2 bg-slate-800/60 rounded-lg px-2.5 py-1.5 border border-slate-700/50 hover:border-slate-600 transition-colors cursor-default"
+                <div class="flex items-center gap-2 px-2.5 py-1.5 border border-[#3c4657] cursor-default"
+                     style="background:#181d25;"
                      title="${r.name}">
                     <span class="text-lg">${pxIconHtml({ kind: 'relic', id: r.id, emoji: r.icon }, r.icon)}</span>
                     <span class="text-xs font-medium" style="color: ${rarityColor};">${r.name}</span>
                 </div>
                 `;
             }).join('')
-            : `<span class="text-xs text-slate-600 italic">本局未获得遗物</span>`;
+            : `<span class="text-xs" style="color:#cbd3dc;">本局未获得遗物</span>`;
 
         return `
-        <section class="gameover-section mb-6 px-4">
-            <div class="gameover-section-title flex items-center gap-2 mb-3">
-                <div class="w-1 h-4 bg-purple-500 rounded-full"></div>
-                <span class="text-xs font-bold text-slate-400 tracking-widest uppercase">本局统计</span>
+        <section class="gameover-section mb-4">
+            <div class="gameover-section-title flex items-center gap-2 mb-2">
+                <div class="w-1 h-4" style="background:#d4a644;"></div>
+                <span class="text-xs font-bold tracking-widest" style="color:#f3dfaa;">本局统计与遗物</span>
             </div>
-            <div class="grid grid-cols-2 gap-3 mb-3">
-                <!-- 总伤害 -->
-                <div class="gameover-stat-card bg-slate-900/60 border border-slate-800 rounded-xl p-4 flex flex-col items-center justify-center gap-1 hover:border-red-500/30 transition-colors">
-                    <span class="text-2xl">⚔️</span>
-                    <span class="text-xl font-bold text-red-400 tabular-nums">${Math.floor(totalDamage).toLocaleString()}</span>
-                    <span class="text-[10px] text-slate-500 tracking-wider uppercase">${snapshot.damagePartial ? '已记录伤害（旧档）' : '总伤害'}</span>
+            <div class="grid grid-cols-2 gap-2 mb-3">
+                <div class="gameover-stat-card border border-[#3c4657] p-3 flex flex-col items-center justify-center gap-1" style="background:#141923;">
+                    <span class="text-xs" style="color:#cbd3dc;">${snapshot.damagePartial ? '已记录伤害（旧档）' : '总伤害'}</span>
+                    <span class="text-lg font-bold tabular-nums" style="color:#fba494;">${Math.floor(totalDamage).toLocaleString()}</span>
                 </div>
-                <!-- 击杀数 -->
-                <div class="gameover-stat-card bg-slate-900/60 border border-slate-800 rounded-xl p-4 flex flex-col items-center justify-center gap-1 hover:border-amber-500/30 transition-colors">
-                    <span class="text-2xl">💀</span>
-                    <span class="text-xl font-bold text-amber-400 tabular-nums">${killCount.toLocaleString()}</span>
-                    <span class="text-[10px] text-slate-500 tracking-wider uppercase">击杀数</span>
+                <div class="gameover-stat-card border border-[#3c4657] p-3 flex flex-col items-center justify-center gap-1" style="background:#141923;">
+                    <span class="text-xs" style="color:#cbd3dc;">击杀数</span>
+                    <span class="text-lg font-bold tabular-nums" style="color:#f4c856;">${killCount.toLocaleString()}</span>
                 </div>
             </div>
-            <!-- 遗物 -->
-            <div class="bg-slate-900/60 border border-slate-800 rounded-xl p-3">
-                <div class="text-[10px] text-slate-500 tracking-wider uppercase mb-2">选用遗物 (${relics.length})</div>
+            <div class="border border-[#3c4657] p-3" style="background:#141923;">
+                <div class="text-xs font-bold mb-2" style="color:#f0f3f5;">选用遗物 (${relics.length})</div>
                 <div class="flex flex-wrap gap-2">
                     ${relicsHtml}
                 </div>
@@ -448,7 +514,7 @@ export const game_over_mixin = {
      * @description 渲染本局收获模块（符文碎片 + 符文）。
      * @param {Object} snapshot
      */
-    _gameover_renderHarvest(snapshot) {
+    _gameover_renderHarvest(snapshot, options = {}) {
         const {
             runeFragmentsGained = 0,
             runFragmentsRemaining = 0,
@@ -457,6 +523,7 @@ export const game_over_mixin = {
             elementRuneSettlement,
             runesGained = [],
         } = snapshot;
+        const { includeRunes = true, runesOnly = false } = options;
         const carryOutPercent = Math.round(Math.max(0, carryOutRatio) * 100);
         const pending = elementRuneSettlement === null;
         const credits = Array.isArray(elementRuneSettlement?.credited) ? elementRuneSettlement.credited : null;
@@ -476,139 +543,139 @@ export const game_over_mixin = {
         const runesHtml = runesGained.length > 0
             ? runesGained.map(r => {
                 const rarityColor = {
-                    common: '#94a3b8',
-                    rare: '#60a5fa',
-                    epic: '#a855f7',
-                    legendary: '#f59e0b',
-                }[r.rarity] || '#94a3b8';
+                    common: '#cbd3dc',
+                    rare: '#8fcbff',
+                    epic: '#cf9cf2',
+                    legendary: '#f4c856',
+                }[r.rarity] || '#cbd3dc';
                 const rarityBg = {
-                    common: 'rgba(148,163,184,0.08)',
-                    rare: 'rgba(96,165,250,0.08)',
-                    epic: 'rgba(168,85,247,0.08)',
-                    legendary: 'rgba(245,158,11,0.08)',
-                }[r.rarity] || 'rgba(148,163,184,0.08)';
+                    common: '#141923',
+                    rare: '#0c1728',
+                    epic: '#170e26',
+                    legendary: '#241a09',
+                }[r.rarity] || '#141923';
+                const levelGems = '◆'.repeat(Math.max(1, Math.min(5, Number(r.level) || 1)));
                 return `
-                <div class="flex items-center gap-2 rounded-lg px-2.5 py-1.5 border transition-colors cursor-default"
-                     style="background: ${rarityBg}; border-color: ${rarityColor}33;"
-                     title="${r.name} Lv.${r.level}">
+                <div class="flex items-center gap-2 px-2.5 py-1.5 border cursor-default"
+                     style="background: ${rarityBg}; border-color: ${rarityColor}66;"
+                     title="${r.name} ${levelGems}">
                     <span class="text-base">${pxIconHtml({ kind: 'rune', element: r.element, level: Math.min(2, r.level || 1) }, r.icon)}</span>
                     <div class="flex flex-col">
                         <span class="text-xs font-medium leading-tight" style="color: ${rarityColor};">${r.name}</span>
-                        <span class="text-[9px] text-slate-400">${r.location || '背包'} · Lv.${r.level}</span>
+                        <span class="text-[11px]" style="color:#cbd3dc;">${r.location || '背包'} · <span style="color:#f4c856;">${levelGems}</span></span>
                     </div>
                 </div>
                 `;
             }).join('')
-            : `<span class="text-xs text-slate-600 italic">结束时没有持有符文</span>`;
+            : `<span class="text-xs" style="color:#cbd3dc;">结束时没有持有符文</span>`;
 
-        return `
-        <section class="gameover-section mb-6 px-4">
-            <div class="gameover-section-title flex items-center gap-2 mb-3">
-                <div class="w-1 h-4 bg-cyan-500 rounded-full"></div>
-                <span class="text-xs font-bold text-slate-400 tracking-widest uppercase">本局收获</span>
-            </div>
-            <!-- 局内获得、终局剩余、可带出与真实入账必须分开展示。 -->
-            <div class="grid grid-cols-2 gap-2 mb-3" aria-label="碎片结算：局内碎片转为局外符文碎片">
-                <div class="bg-slate-900/60 border border-amber-700/40 rounded-xl p-3">
-                    <div class="flex items-center gap-2"><span aria-hidden="true">🧩</span><span class="text-lg font-bold text-amber-300 tabular-nums">${runeFragmentsGained.toLocaleString()}</span></div>
-                    <div class="text-[10px] text-slate-400 mt-1">本局获得 · 局内碎片（仅本局）</div>
-                </div>
-                <div class="bg-slate-900/60 border border-amber-700/40 rounded-xl p-3">
-                    <div class="flex items-center gap-2"><span aria-hidden="true">🧩</span><span class="text-lg font-bold text-amber-200 tabular-nums">${runFragmentsRemaining.toLocaleString()}</span></div>
-                    <div class="text-[10px] text-slate-400 mt-1">结算前剩余 · 局内碎片（仅本局）</div>
-                </div>
-                <div class="bg-slate-900/60 border border-purple-700/40 rounded-xl p-3">
-                    <div class="flex items-center gap-2"><span aria-hidden="true">🔮</span><span class="text-lg font-bold text-purple-300 tabular-nums">${carryOutEligible.toLocaleString()}</span></div>
-                    <div class="text-[10px] text-slate-400 mt-1">${carryOutPercent}% 可带出 · 局外符文碎片（跨局保留）</div>
-                </div>
-                <div class="bg-slate-900/60 border border-emerald-700/40 rounded-xl p-3">
-                    <div class="flex items-center gap-2"><span aria-hidden="true">🔮</span><span class="text-lg font-bold text-emerald-300 tabular-nums">${fragmentText}</span></div>
-                    <div class="text-[10px] text-slate-400 mt-1">${Number.isFinite(fragmentCount) && fragmentCount >= 0
-                        ? '已结算 · 局外符文碎片（跨局保留）'
-                        : '局外符文碎片'}</div>
-                    ${Number.isFinite(elementRuneSettlement?.fragmentBalanceAfter)
-                        ? `<div class="text-[9px] text-slate-400 mt-1">结算后持有 ${elementRuneSettlement.fragmentBalanceAfter.toLocaleString()}</div>`
-                        : ''}
-                </div>
-            </div>
-            <div class="bg-slate-900/60 border border-slate-800 rounded-xl p-3 mb-3">
-                <h2 class="text-xs font-bold text-slate-200 mb-2">${credits === null ? '局外元素材料' : '实际到账 · 局外元素材料'}</h2>
-                <div class="text-xs text-slate-300">${elementText}</div>
-            </div>
-            <!-- 符文列表 -->
-            <div class="bg-slate-900/60 border border-slate-800 rounded-xl p-3">
-                <div class="text-[10px] text-slate-500 tracking-wider uppercase mb-2">结束时持有的符文 (${runesGained.length})</div>
+        const runesSection = includeRunes || runesOnly ? `
+            <div class="border border-[#3c4657] p-3" style="background:#141923;">
+                <div class="text-xs font-bold mb-2" style="color:#f0f3f5;">结束时持有的符文 (${runesGained.length})</div>
                 <div class="flex flex-wrap gap-2">
                     ${runesHtml}
                 </div>
             </div>
+        ` : '';
+
+        if (runesOnly) {
+            return `<section class="gameover-section mb-4">${runesSection}</section>`;
+        }
+
+        return `
+        <section class="gameover-section mb-4">
+            <div class="gameover-section-title flex items-center gap-2 mb-2">
+                <div class="w-1 h-4" style="background:#4ec796;"></div>
+                <span class="text-xs font-bold tracking-widest" style="color:#f3dfaa;">本局收获</span>
+            </div>
+            <div class="grid grid-cols-2 gap-2 mb-3" aria-label="碎片结算：局内碎片转为局外符文碎片">
+                <div class="border border-[#544326] p-3" style="background:#141923;">
+                    <div class="flex items-center gap-2"><span aria-hidden="true">🧩</span><span class="text-base font-bold tabular-nums" style="color:#f3dfaa;">${runeFragmentsGained.toLocaleString()}</span></div>
+                    <div class="text-[11px] mt-1" style="color:#cbd3dc;">本局获得 · 局内碎片（仅本局）</div>
+                </div>
+                <div class="border border-[#544326] p-3" style="background:#141923;">
+                    <div class="flex items-center gap-2"><span aria-hidden="true">🧩</span><span class="text-base font-bold tabular-nums" style="color:#f0e8d4;">${runFragmentsRemaining.toLocaleString()}</span></div>
+                    <div class="text-[11px] mt-1" style="color:#cbd3dc;">结算前剩余 · 局内碎片（仅本局）</div>
+                </div>
+                <div class="border border-[#3c4657] p-3" style="background:#141923;">
+                    <div class="flex items-center gap-2"><span aria-hidden="true">🔮</span><span class="text-base font-bold tabular-nums" style="color:#cf9cf2;">${carryOutEligible.toLocaleString()}</span></div>
+                    <div class="text-[11px] mt-1" style="color:#cbd3dc;">${carryOutPercent}% 可带出 · 局外符文碎片（跨局保留）</div>
+                </div>
+                <div class="border border-[#3d8c70] p-3" style="background:#102a22;">
+                    <div class="flex items-center gap-2"><span aria-hidden="true">🔮</span><span class="text-base font-bold tabular-nums" style="color:#4ec796;">${fragmentText}</span></div>
+                    <div class="text-[11px] mt-1" style="color:#f0f3f5;">${Number.isFinite(fragmentCount) && fragmentCount >= 0
+                        ? '已结算 · 局外符文碎片（跨局保留）'
+                        : '局外符文碎片'}</div>
+                    ${Number.isFinite(elementRuneSettlement?.fragmentBalanceAfter)
+                        ? `<div class="text-[11px] mt-1" style="color:#cbd3dc;">结算后持有 ${elementRuneSettlement.fragmentBalanceAfter.toLocaleString()}</div>`
+                        : ''}
+                </div>
+            </div>
+            <div class="border border-[#3c4657] p-3 mb-3" style="background:#141923;">
+                <h2 class="text-xs font-bold mb-1.5" style="color:#f0f3f5;">${credits === null ? '局外元素材料' : '实际到账 · 局外元素材料'}</h2>
+                <div class="text-xs" style="color:#cbd3dc;">${elementText}</div>
+            </div>
+            ${runesSection}
         </section>
         `;
     },
 
     _gameover_renderLoadout({ terminalAmmo = [] }) {
         const ammo = terminalAmmo.length
-            ? `<ul class="space-y-1">${terminalAmmo.map(slot => `
-                <li>${slot.shapeLabel} · 基础伤害 ${slot.damage} · ${slot.multicastCount === 1 ? '单发' : `${slot.multicastCount} 连发`}
-                    ${slot.entries.length ? ` · ${slot.entries.map(entry => `${entry.name} ${entry.value}`).join('、')}` : ''}
+            ? `<ul class="space-y-2">${terminalAmmo.map((slot, idx) => `
+                <li class="p-2.5 border border-[#3c4657]" style="background:#141923;color:#f0f3f5;">
+                    <div class="text-xs font-bold" style="color:#f3dfaa;">第 ${idx + 1} 槽 · ${slot.shapeLabel}</div>
+                    <div class="text-xs mt-1" style="color:#cbd3dc;">基础伤害 ${slot.damage} · ${slot.multicastCount === 1 ? '单发' : `${slot.multicastCount} 连发`}${slot.entries.length ? ` · ${slot.entries.map(entry => `${entry.name} ${entry.value}`).join('、')}` : ''}</div>
                 </li>`).join('')}</ul>`
-            : '没有可用的弹药记录';
+            : `<div class="p-3 border border-[#3c4657] text-xs" style="background:#141923;color:#cbd3dc;">没有可用的弹药记录</div>`;
         return `
-        <section class="gameover-section mb-6 px-4 text-sm text-slate-300">
-            <h2 class="mb-2 font-bold">最后一轮配备的弹药</h2>
+        <section class="gameover-section mb-4 text-sm">
+            <h2 class="text-xs font-bold mb-2" style="color:#f3dfaa;">最后一轮配备的弹药</h2>
             ${ammo}
         </section>`;
     },
 
     /**
      * @method _gameover_renderButtons
-     * @description 渲染底部操作按钮区域。
+     * @description 渲染底部固定操作按钮区域。
      */
     _gameover_renderButtons({ elementRuneSettlement, standardVictory } = {}) {
         if (elementRuneSettlement === null) {
             return `
-            <section class="gameover-buttons px-4 pb-10 flex flex-col gap-3">
-                <p role="status" class="text-sm text-slate-200">奖励保存失败。请恢复浏览器存储空间，然后重试结算。</p>
+            <section class="gameover-buttons alch-shell-footer px-3 py-3 border-t border-[#544326] flex flex-col gap-2" style="background:#0c0e17;">
+                <p role="status" class="text-xs" style="color:#f0f3f5;">奖励保存失败。请恢复浏览器存储空间，然后重试结算。</p>
                 <button onclick="game.gameover_retrySettlement()"
-                        class="w-full py-4 rounded-xl border border-amber-500/50 text-amber-200">
+                        class="w-full py-3 font-bold text-sm border"
+                        style="background:#d4a644;border-color:#fde9a6;color:#07060c;">
                     重试结算
                 </button>
             </section>`;
         }
         const endlessBtn = standardVictory ? `
             <button onclick="game.gameover_continueEndless()"
-                    class="w-full py-4 rounded-xl font-bold text-sm tracking-widest uppercase transition-all duration-200
-                           bg-emerald-700/40 border border-emerald-400/70 text-emerald-100
-                           hover:bg-emerald-600/50 hover:scale-[1.02] active:scale-[0.98] shadow-lg">
-                <span class="text-lg mr-2">♾️</span>继续无尽炼金（第 21 回合起）
+                    class="w-full py-2.5 font-bold text-xs tracking-wider border"
+                    style="background:#102a22;border-color:#4ec796;color:#f0f3f5;">
+                ♾️ 继续无尽炼金（第 21 回合起）
             </button>` : '';
         return `
-        <section class="gameover-buttons px-4 pb-10 flex flex-col gap-3">
-            <p class="text-xs text-slate-400">新一局保留局外资源与永久升级，重新选择遗物、制作弹药和收集局内符文。</p>
+        <section class="gameover-buttons alch-shell-footer px-3 py-2.5 border-t border-[#544326] flex flex-col gap-2" style="background:#0c0e17;">
             ${endlessBtn}
-            <!-- 前往商店 -->
+            <div class="grid grid-cols-2 gap-2">
+                <button onclick="game.gameover_playAgain()"
+                        class="py-3 font-bold text-sm tracking-wider border"
+                        style="background:#d4a644;border-color:#fde9a6;color:#07060c;">
+                    🔄 再来一局
+                </button>
+                <button onclick="game.gameover_goHome()"
+                        class="py-3 font-bold text-sm tracking-wider border"
+                        style="background:#141923;border-color:#3c4657;color:#f0f3f5;">
+                    🏛️ 回主圣所
+                </button>
+            </div>
             <button onclick="game.gameover_goToShop()"
-                    class="w-full py-4 rounded-xl font-bold text-sm tracking-widest uppercase transition-all duration-200
-                           bg-amber-900/20 border border-amber-500/40 text-amber-300
-                           hover:bg-amber-900/40 hover:border-amber-400 hover:text-amber-100 hover:scale-[1.02]
-                           active:scale-[0.98] shadow-lg">
-                <span class="text-lg mr-2">⚒️</span>前往商店
-            </button>
-            <!-- 再来一局 -->
-            <button onclick="game.gameover_playAgain()"
-                    class="w-full py-4 rounded-xl font-bold text-sm tracking-widest uppercase transition-all duration-200
-                           bg-indigo-900/30 border border-indigo-500/50 text-indigo-300
-                           hover:bg-indigo-900/50 hover:border-indigo-400 hover:text-indigo-100 hover:scale-[1.02]
-                           active:scale-[0.98] shadow-lg">
-                <span class="text-lg mr-2">🔄</span>再来一局
-            </button>
-            <!-- 返回首页 -->
-            <button onclick="game.gameover_goHome()"
-                    class="w-full py-3 rounded-xl font-medium text-sm tracking-wider transition-all duration-200
-                           bg-transparent border border-slate-700 text-slate-500
-                           hover:border-slate-500 hover:text-slate-300 hover:bg-slate-800/30
-                           active:scale-[0.98]">
-                <span class="text-base mr-2">🏠</span>返回首页
+                    class="w-full py-2 font-medium text-xs tracking-wider border"
+                    style="background:#181d25;border-color:#544326;color:#f3dfaa;">
+                ⚒️ 前往商店整备
             </button>
         </section>
         `;

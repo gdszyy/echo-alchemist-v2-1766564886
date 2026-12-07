@@ -17,6 +17,7 @@ import { updateEnemyPoisonDetails, updateEnemyTemperatureDetails } from './ui/en
 import { spawn_system } from './spawn_system.js';
 import { combat_system } from './combat_system.js';
 import { game_phase } from './game_phase.js';
+import { render_system } from './render_system.js';
 import { calc_utils } from './calc_utils.js';
 import { CONFIG, ENEMY_CURVE_CONFIG, SKILL_DB, RELIC_DB, POTION_SPELL_DB } from './config.js';
 import { getBossScheduleRound, normalizeBossKey } from './utils/boss_schedule_utils.js';
@@ -33,6 +34,7 @@ import {
     fireWave_pixiDestroy, healWave_pixiDestroy,
 } from './render/pixi_effect_adapter.js';
 import { isPixelArtMode } from './render/art_mode.js';
+import { openInfoBubble } from './ui/kit/info_bubble.js';
 import { renderGameIcon } from './ui/kit/icon_registry.js';
 import { beginPixelFrame, computePixelLayout, installPixelContextPatches } from './render/pixel_canvas.js';
 import {
@@ -1247,8 +1249,8 @@ function buildTranscendentCodexEntries() {
             loop: [
                 { type: 'log', text: 'Ⅰ阶：母剑贯穿召子剑悬停 + 锁敌俯冲斩击' },
                 { type: 'wait', frames: 18 },
-                { type: 'spawn_projectile', config: { damage: 16, pierce: 5, _refine: { forms: { sword: { rank: 1 } } } }, vel: { x: 0.2, y: -12 } },
-                { type: 'wait', frames: 165 },
+                { type: 'spawn_projectile', config: { damage: 16, pierce: 5, flying_sword: 2, _refine: { forms: { sword: { rank: 1 } } } }, vel: { x: 0.2, y: -13.5 } },
+                { type: 'wait', frames: 95 },
                 { type: 'next_step' },
             ],
             demoSteps: [
@@ -1265,9 +1267,9 @@ function buildTranscendentCodexEntries() {
                     },
                     loop: [
                         { type: 'log', text: 'Ⅰ阶：母剑穿透召唤子剑，挥出范围剑气斩' },
-                        { type: 'wait', frames: 18 },
-                        { type: 'spawn_projectile', config: { damage: 16, pierce: 5, _refine: { forms: { sword: { rank: 1 } } } }, vel: { x: 0.2, y: -12 } },
-                        { type: 'wait', frames: 170 },
+                        { type: 'wait', frames: 12 },
+                        { type: 'spawn_projectile', config: { damage: 16, pierce: 5, flying_sword: 2, _refine: { forms: { sword: { rank: 1 } } } }, vel: { x: 0.2, y: -13.5 } },
+                        { type: 'wait', frames: 95 },
                         { type: 'next_step' },
                     ],
                 },
@@ -1287,9 +1289,9 @@ function buildTranscendentCodexEntries() {
                     },
                     loop: [
                         { type: 'log', text: 'Ⅱ阶：母剑轨线留驻 1.2s 青白剑气光墙' },
-                        { type: 'wait', frames: 18 },
-                        { type: 'spawn_projectile', config: { damage: 16, pierce: 6, _refine: { forms: { sword: { rank: 2 } } } }, vel: { x: 0.3, y: -12 } },
-                        { type: 'wait', frames: 175 },
+                        { type: 'wait', frames: 12 },
+                        { type: 'spawn_projectile', config: { damage: 16, pierce: 6, flying_sword: 2, _refine: { forms: { sword: { rank: 2 } } } }, vel: { x: 0.3, y: -13.5 } },
+                        { type: 'wait', frames: 95 },
                         { type: 'next_step' },
                     ],
                 },
@@ -1310,9 +1312,9 @@ function buildTranscendentCodexEntries() {
                     },
                     loop: [
                         { type: 'log', text: 'Ⅲ阶：剑痕满 3 层引爆万剑归宗全屏齐射！' },
-                        { type: 'wait', frames: 18 },
-                        { type: 'spawn_projectile', config: { damage: 18, pierce: 7, _refine: { forms: { sword: { rank: 3 } } } }, vel: { x: 0, y: -12 } },
-                        { type: 'wait', frames: 195 },
+                        { type: 'wait', frames: 12 },
+                        { type: 'spawn_projectile', config: { damage: 18, pierce: 7, flying_sword: 3, _refine: { forms: { sword: { rank: 3 } } } }, vel: { x: 0, y: -13.5 } },
+                        { type: 'wait', frames: 105 },
                         { type: 'next_step' },
                     ],
                 },
@@ -2945,6 +2947,8 @@ const BLOCKING_DYNAMIC_OVERLAY_IDS = [
     'chaos-slot-machine-overlay',
     'rune-picker-overlay',
     'skill-editor-overlay',
+    'alch-info-bubble',
+    'alch-confirm-modal',
 ];
 
 const BLOCKING_DIALOG_IDS = [
@@ -3052,6 +3056,16 @@ function hasBlockingOverlayOpen(game = null) {
     }
     const openAmmoFusion = document.querySelector?.('dialog.ammo-fusion-sheet[open]');
     if (openAmmoFusion && _isDialogNodeOpen(openAmmoFusion) && _isOverlayNodeVisible(openAmmoFusion)) {
+        return true;
+    }
+
+    // 5. L1 信息气泡与 L8 独立演出覆层
+    const bubbleEl = document.querySelector?.('[data-alch-info-bubble="true"]');
+    if (bubbleEl && _isOverlayNodeVisible(bubbleEl)) {
+        return true;
+    }
+    const ceremonyEl = document.querySelector?.('[data-ceremony-overlay="true"]');
+    if (ceremonyEl && _isOverlayNodeVisible(ceremonyEl)) {
         return true;
     }
 
@@ -3570,7 +3584,7 @@ class UIManager {
             this._drawerHp = hp;
             this._drawerMaxHp = enemy.maxHp;
             const status = hasLeft ? (hp === 0 || enemy.isDead ? ' · 已击破' : ' · 已离场') : '';
-            document.getElementById('info-hp').textContent = `HP: ${hp}/${enemy.maxHp}${status}`;
+            document.getElementById('info-hp').textContent = `生命 ${hp}/${enemy.maxHp}${status}`;
         }
         updateEnemyHealingDetails(enemy, globalThis.window?.game);
         updateEnemyPoisonDetails(enemy, globalThis.window?.game);
@@ -3658,7 +3672,7 @@ class UIManager {
         }
         this.hoveredEnemy = enemy;
         if (this.drawer?.dataset) this.drawer.dataset.enemySelected = 'true';
-        const typeName = enemy.type === 'boss' ? '💀 BOSS' : (enemy.type === 'elite' ? '⚠️ 精英魔像' : '普通魔像');
+        const typeName = enemy.type === 'boss' ? '💀 首领' : (enemy.type === 'elite' ? '⚠️ 精英魔像' : '普通魔像');
         const typeEl = document.getElementById('info-enemy-type');
         if (typeEl) {
             typeEl.innerText = typeName;
@@ -3681,8 +3695,6 @@ class UIManager {
             if (enemy.temp < 0) {
                 const conductBonus = Math.min(100, 15 + Math.abs(enemy.temp) * 0.85);
                 this.addStatusItem(statusList, '⚡ 导电体质', `低温使连锁闪电传导概率提升至 ${(conductBonus).toFixed(0)}%。`, 'text-purple-300');
-            } else {
-                this.addStatusItem(statusList, '⚡ 导电体质', `基础连锁闪电传导概率 15%。`, 'text-purple-300/50');
             }
         }
         const affixContainer = document.getElementById('info-affix-list');
@@ -3690,34 +3702,56 @@ class UIManager {
             affixContainer.innerHTML = '';
             const affixes = Array.isArray(enemy.affixes) ? enemy.affixes : [];
             if (affixes.length === 0) {
-                affixContainer.innerHTML = '<p class="text-slate-500 text-center italic mt-4">该敌人无特殊词条</p>';
+                affixContainer.innerHTML = '<p class="text-slate-300 text-center italic mt-4">该敌人无特殊词条</p>';
             } else {
+                const chipGrid = document.createElement('div');
+                chipGrid.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;';
                 affixes.forEach(affix => {
                     const info = this.affixDict[affix];
                     if (info) {
-                        const div = document.createElement('div');
-                        div.className = 'bg-slate-800 p-2 rounded border border-slate-700';
-                        const title = document.createElement('div');
-                        title.className = 'font-bold text-amber-100 mb-1 flex items-center gap-2';
+                        const chip = document.createElement('button');
+                        chip.type = 'button';
+                        chip.className = 'info-affix-chip';
+                        chip.style.cssText = 'display:inline-flex;align-items:center;gap:6px;padding:6px 10px;background:#141923;border:1px solid #3c4657;color:#f0f3f5;font-size:12px;font-weight:700;border-radius:0;cursor:pointer;';
                         const iconSrc = getEnemyAffixIconSrc(affix);
                         if (iconSrc) {
                             const img = document.createElement('img');
                             img.src = iconSrc;
                             img.alt = '';
-                            img.className = 'w-5 h-5 object-contain shrink-0';
-                            title.appendChild(img);
+                            img.style.cssText = 'width:18px;height:18px;object-fit:contain;flex-shrink:0;';
+                            chip.appendChild(img);
                         }
                         const name = document.createElement('span');
                         name.textContent = info.name;
-                        title.appendChild(name);
-                        const desc = document.createElement('div');
-                        desc.className = 'text-xs text-slate-400';
-                        desc.textContent = info.desc;
-                        div.appendChild(title);
-                        div.appendChild(desc);
-                        affixContainer.appendChild(div);
+                        const infoBadge = document.createElement('span');
+                        infoBadge.textContent = 'ⓘ';
+                        infoBadge.style.cssText = 'color:#f3dfaa;font-size:11px;';
+                        chip.appendChild(name);
+                        chip.appendChild(infoBadge);
+                        chip.addEventListener('click', (ev) => {
+                            ev.stopPropagation();
+                            openInfoBubble(chip, {
+                                title: info.name,
+                                badge: '敌人词缀',
+                                items: [info.desc || '暂无词缀说明'],
+                                categoryId: 'enemy_affix',
+                                showCodex: true,
+                                game: globalThis.window?.game,
+                            });
+                        });
+                        chipGrid.appendChild(chip);
                     }
                 });
+                const codexBtn = document.createElement('button');
+                codexBtn.type = 'button';
+                codexBtn.textContent = '📖 图鉴';
+                codexBtn.style.cssText = 'display:inline-flex;align-items:center;gap:4px;padding:6px 10px;background:#181d25;border:1px solid #d4a644;color:#f3dfaa;font-size:12px;font-weight:700;border-radius:0;cursor:pointer;';
+                codexBtn.addEventListener('click', (ev) => {
+                    ev.stopPropagation();
+                    globalThis.window?.game?.ui_openTruthBook?.({ fromOverlay: true, categoryId: 'enemy_affix' });
+                });
+                chipGrid.appendChild(codexBtn);
+                affixContainer.appendChild(chipGrid);
             }
         }
         return true;
@@ -8412,6 +8446,9 @@ class TruthBook {
         this.instructionIdx = 0;
         this.waitTimer = 0;
         this.simFrame = 0;
+        this.demoSpeed = 1.5;
+        this._demoSpeedAccum = 0;
+        this.detailViewMode = 'info';
         this.scanLineY = 0;
         this.gridOffset = 0;
         this.selectedCategoryId = TRUTH_BOOK_DATA.categories?.[0]?.id || 'boss';
@@ -9200,6 +9237,32 @@ class TruthBook {
         ctx.restore();
     }
 
+    setDetailViewMode(mode = 'info') {
+        const nextMode = mode === 'demo' ? 'demo' : 'info';
+        this.detailViewMode = nextMode;
+        const content = document.getElementById('truth-content');
+        if (content) {
+            content.classList?.toggle?.('is-demo-focus', nextMode === 'demo');
+            content.classList?.toggle?.('is-info-focus', nextMode !== 'demo');
+        }
+        const infoTab = document.getElementById('truth-view-tab-info');
+        const demoTab = document.getElementById('truth-view-tab-demo');
+        if (infoTab) infoTab.classList?.toggle?.('is-active', nextMode !== 'demo');
+        if (demoTab) demoTab.classList?.toggle?.('is-active', nextMode === 'demo');
+        if (nextMode === 'demo') {
+            this.resize();
+        }
+    }
+
+    cycleDemoSpeed() {
+        const order = [1.0, 1.5, 2.0];
+        const idx = order.indexOf(Number(this.demoSpeed) || 1.5);
+        this.demoSpeed = order[(idx + 1) % order.length];
+        const btn = document.getElementById('truth-demo-speed-btn');
+        if (btn) btn.textContent = `${this.demoSpeed}×`;
+        return this.demoSpeed;
+    }
+
     resetDemo() { if (this.currentEntry) this.startDemo(this.currentEntry, 0); }
 
     startDemo(entry, stepIdx = 0) {
@@ -9223,12 +9286,12 @@ class TruthBook {
         if (this.pixelLayout) {
             this.demoGame.width = 360;
             this.demoGame.height = 430;
-            this.demoGame.combatGridTopY = 38;
+            this.demoGame.combatGridTopY = 54;
             this.demoGame.enemyHeight = 52;
         } else if (this.canvas && this.canvas.width > 0) {
             this.demoGame.width = this.viewWidth || this.canvas.width;
             this.demoGame.height = Math.max(410, this.viewHeight || this.canvas.height);
-            this.demoGame.combatGridTopY = 38;
+            this.demoGame.combatGridTopY = 54;
             this.demoGame.enemyHeight = 52;
         }
         const setupFn = typeof activeStep?.setup === 'function' ? activeStep.setup : entry.setup;
@@ -9246,6 +9309,9 @@ class TruthBook {
         this.instructionIdx = 0;
         this.waitTimer = 0;
         this.simFrame = 0;
+        this.demoSpeed = 1.5;
+        this._demoSpeedAccum = 0;
+        this.detailViewMode = 'info';
         this.scanLineY = 0;
         const logEl = document.getElementById('truth-demo-log');
         if (logEl) logEl.innerHTML = '';
@@ -9334,117 +9400,126 @@ class TruthBook {
         const _realGame = window.game;
         window.game = this.demoGame;
         try {
-            this.simFrame++;
-            const timeDisplay = document.getElementById('truth-sim-time');
-            if (timeDisplay && this.simFrame % 5 === 0) {
-                timeDisplay.innerText = `推演帧 ${this.simFrame.toString().padStart(4, '0')}`;
-            }
-            if (this._demoMuzzleFlash > 0) this._demoMuzzleFlash--;
-            if (this.waitTimer > 0) {
-                this.waitTimer--;
-            } else {
-                const activeStep = Array.isArray(this.currentEntry?.demoSteps)
-                    ? this.currentEntry.demoSteps[this.demoStepIdx || 0]
-                    : null;
-                const loop = (Array.isArray(activeStep?.loop) && activeStep.loop.length > 0)
-                    ? activeStep.loop
-                    : this.currentEntry?.loop;
-                if (loop && loop.length > 0) {
-                    const inst = loop[this.instructionIdx % loop.length];
-                    try { this.executeInstruction(inst); } catch (err) { console.warn('[TruthBook] 演示指令容错:', err); }
-                    this.instructionIdx = (this.instructionIdx + 1) % loop.length;
-                }
-            }
-            const ts = 1.0;
-            this.demoGame.enemies.forEach(e => {
-                e.update(ts, this.demoGame);
-            });
-            this.demoGame.projectiles.forEach(p => {
-                const margin = 20;
-                if (p.pos.x < margin || p.pos.x > this.demoGame.width - margin) {
-                    p.vel.x *= -1;
-                    p.pos.x = p.pos.x < margin ? margin : this.demoGame.width - margin;
-                    if (p.config.bounce) p.config.bounce--;
-                }
-                if (p.pos.y < margin) {
-                    p.vel.y *= -1;
-                    p.pos.y = margin;
-                    if (p.config.bounce) p.config.bounce--;
-                }
-                p.update(this.demoGame.width, this.demoGame.height, this.demoGame.enemies, shot => this.demoGame.spawn_spawnBullet(shot.x, shot.y, shot.vel, shot.config, p.shotId), ts);
-            });
-            this.demoGame.particles.forEach(p => p.update(ts));
-            // [修复] 更新分身孢子，确保分身逻辑正常触发
-            this.demoGame.spores.forEach(s => s.update(ts, this.demoGame));
-            this.demoGame.floatingTexts.forEach(f => {
-                f.update(ts);
-                if (f instanceof FloatingText && f.life <= 0) f.active = false;
-                else if (f.life !== undefined) { f.pos.y -= 0.5; f.life--; }
-            });
-            this.demoGame.affixSkillVFXList.forEach(fx => fx.update(ts));
-            this.demoGame.shockwaves.forEach(s => s.update(ts));
-            this.demoGame.lightningBolts.forEach(l => l.update(ts));
-            this.demoGame.fireWaves.forEach(f => f.update(ts));
-            this.demoGame.healWaves.forEach(h => h.update(ts, this.demoGame));
-            if (typeof this.demoGame.combat_refine_updateSwordWalls === 'function') {
-                try { this.demoGame.combat_refine_updateSwordWalls(ts); } catch (_) {}
-            }
-            if (typeof this.demoGame.combat_wind_updateButterflyCircles === 'function') {
-                try { this.demoGame.combat_wind_updateButterflyCircles(ts); } catch (_) {}
-            }
-            if (Array.isArray(this.demoGame.sonSwords)) {
-                this.demoGame.sonSwords.forEach(sw => {
-                    try { sw?.update?.(ts, this.demoGame, this.demoGame.enemies); } catch (_) {}
-                });
-                this.demoGame.sonSwords = this.demoGame.sonSwords.filter(sw => sw && sw.active !== false);
-            }
-            if (Array.isArray(this.demoGame.swordQis)) {
-                this.demoGame.swordQis.forEach(sq => {
-                    try { sq?.update?.(ts); } catch (_) {}
-                });
-                this.demoGame.swordQis = this.demoGame.swordQis.filter(sq => sq && sq.active !== false && (sq.life === undefined || sq.life > 0));
-            }
-            if (Array.isArray(this.demoGame.activeWindMatrices)) {
-                this.demoGame.activeWindMatrices.forEach(m => {
-                    if (m && m.active) {
-                        m.timer = (m.timer || 0) + ts;
-                        if (m.duration && m.timer >= m.duration) m.active = false;
+            const spd = Math.max(0.5, Number(this.demoSpeed) || 1.5);
+            this._demoSpeedAccum = (this._demoSpeedAccum || 0) + spd;
+            const steps = Math.min(3, Math.floor(this._demoSpeedAccum));
+            this._demoSpeedAccum -= steps;
+            if (steps <= 0) return;
+
+            for (let stepIdx = 0; stepIdx < steps; stepIdx++) {
+                this.simFrame++;
+                if (this._demoMuzzleFlash > 0) this._demoMuzzleFlash--;
+                if (this.waitTimer > 0) {
+                    this.waitTimer--;
+                } else {
+                    const activeStep = Array.isArray(this.currentEntry?.demoSteps)
+                        ? this.currentEntry.demoSteps[this.demoStepIdx || 0]
+                        : null;
+                    const loop = (Array.isArray(activeStep?.loop) && activeStep.loop.length > 0)
+                        ? activeStep.loop
+                        : this.currentEntry?.loop;
+                    if (loop && loop.length > 0) {
+                        const inst = loop[this.instructionIdx % loop.length];
+                        try { this.executeInstruction(inst); } catch (err) { console.warn('[TruthBook] 演示指令容错:', err); }
+                        this.instructionIdx = (this.instructionIdx + 1) % loop.length;
                     }
+                }
+                const ts = 1.0;
+                this.demoGame.enemies.forEach(e => {
+                    e.update(ts, this.demoGame);
                 });
-                this.demoGame.activeWindMatrices = this.demoGame.activeWindMatrices.filter(m => m && m.active);
-            }
-            if (Array.isArray(this.demoGame.iceWaves)) {
-                this.demoGame.iceWaves.forEach(iw => {
-                    try { iw?.update?.(ts); } catch (_) {}
+                this.demoGame.projectiles.forEach(p => {
+                    const margin = 16;
+                    if (p.pos.x < margin || p.pos.x > this.demoGame.width - margin) {
+                        p.vel.x *= -1;
+                        p.pos.x = p.pos.x < margin ? margin : this.demoGame.width - margin;
+                        if (p.config.bounce) p.config.bounce--;
+                    }
+                    if (p.pos.y < margin) {
+                        p.vel.y *= -1;
+                        p.pos.y = margin;
+                        if (p.config.bounce) p.config.bounce--;
+                    }
+                    p.update(this.demoGame.width, this.demoGame.height, this.demoGame.enemies, shot => this.demoGame.spawn_spawnBullet(shot.x, shot.y, shot.vel, shot.config, p.shotId), ts);
                 });
-                this.demoGame.iceWaves = this.demoGame.iceWaves.filter(iw => iw && (iw.life === undefined || iw.life > 0));
+                this.demoGame.particles.forEach(p => p.update(ts));
+                this.demoGame.spores.forEach(s => s.update(ts, this.demoGame));
+                this.demoGame.floatingTexts.forEach(f => {
+                    f.update(ts);
+                    if (f instanceof FloatingText && f.life <= 0) f.active = false;
+                    else if (f.life !== undefined) { f.pos.y -= 0.5; f.life--; }
+                });
+                this.demoGame.affixSkillVFXList.forEach(fx => fx.update(ts));
+                this.demoGame.shockwaves.forEach(s => s.update(ts));
+                this.demoGame.lightningBolts.forEach(l => l.update(ts));
+                this.demoGame.fireWaves.forEach(f => f.update(ts));
+                this.demoGame.healWaves.forEach(h => h.update(ts, this.demoGame));
+                try { this.demoGame.combat_refine_updateRuntime?.(ts, null); } catch (_) {}
+                try { this.demoGame.combat_wind_updateButterflyCircles?.(ts); } catch (_) {}
+                try { this.demoGame.combat_wind_updateButterflyBlades?.(ts); } catch (_) {}
+                try { this.demoGame.combat_wind_updateStormCores?.(ts); } catch (_) {}
+                try { this.demoGame.combat_wind_updateActiveCyclones?.(ts); } catch (_) {}
+                try { this.demoGame.combat_wind_updateActiveStrangles?.(ts); } catch (_) {}
+                try { this.demoGame.combat_wind_updateActiveTunnels?.(ts); } catch (_) {}
+                if (Array.isArray(this.demoGame.sonSwordQueue) && this.demoGame.sonSwordQueue.length > 0 && typeof this.demoGame.combat_updateSonSwords === 'function') {
+                    try { this.demoGame.combat_updateSonSwords(ts); } catch (_) {}
+                }
+                if (Array.isArray(this.demoGame.sonSwords)) {
+                    this.demoGame.sonSwords.forEach(sw => {
+                        try { sw?.update?.(ts, this.demoGame, this.demoGame.enemies); } catch (_) {}
+                    });
+                    this.demoGame.sonSwords = this.demoGame.sonSwords.filter(sw => sw && sw.active !== false);
+                }
+                if (Array.isArray(this.demoGame.swordQis)) {
+                    this.demoGame.swordQis.forEach(sq => {
+                        try { sq?.update?.(ts); } catch (_) {}
+                    });
+                    this.demoGame.swordQis = this.demoGame.swordQis.filter(sq => sq && sq.active !== false && (sq.life === undefined || sq.life > 0));
+                }
+                if (Array.isArray(this.demoGame.activeWindMatrices)) {
+                    this.demoGame.activeWindMatrices.forEach(m => {
+                        if (m && m.active) {
+                            m.timer = (m.timer || 0) + ts;
+                            if (m.duration && m.timer >= m.duration) m.active = false;
+                        }
+                    });
+                    this.demoGame.activeWindMatrices = this.demoGame.activeWindMatrices.filter(m => m && m.active);
+                }
+                if (Array.isArray(this.demoGame.iceWaves)) {
+                    this.demoGame.iceWaves.forEach(iw => {
+                        try { iw?.update?.(ts); } catch (_) {}
+                    });
+                    this.demoGame.iceWaves = this.demoGame.iceWaves.filter(iw => iw && (iw.life === undefined || iw.life > 0));
+                }
+
+                const filterAndRelease = (arr, keep, release) => {
+                    if (!Array.isArray(arr)) return arr;
+                    for (const it of arr) { if (it && !keep(it)) release(it); }
+                    return arr.filter(keep);
+                };
+                this.demoGame.projectiles = filterAndRelease(this.demoGame.projectiles, p => p.active,
+                    p => { if (typeof p.releasePixiResources === 'function') p.releasePixiResources(); });
+                this.demoGame.particles = filterAndRelease(this.demoGame.particles, p => p.life > 0,
+                    p => { if (p._pixi || p._pixiSprite) pixiCleanupAllEffects({ particles: [p] }); });
+                this.demoGame.spores = this.demoGame.spores.filter(s => s.active);
+                this.demoGame.floatingTexts = filterAndRelease(this.demoGame.floatingTexts, f => f.life > 0,
+                    f => { if (f._pixi) { floatingText_pixiDestroy(f._pixi); f._pixi = null; } });
+                this.demoGame.affixSkillVFXList = filterAndRelease(this.demoGame.affixSkillVFXList, fx => !fx.dead,
+                    fx => { if (fx._pixi) { affixSkillVFX_pixiDestroy(fx._pixi); fx._pixi = null; } });
+                this.demoGame.shockwaves = filterAndRelease(this.demoGame.shockwaves, s => s.alpha > 0,
+                    s => { if (s._pixi) { shockwave_pixiDestroy(s._pixi); s._pixi = null; } });
+                this.demoGame.lightningBolts = filterAndRelease(this.demoGame.lightningBolts, l => l.life > 0,
+                    l => { if (l._pixi) { lightningBolt_pixiDestroy(l._pixi); l._pixi = null; } });
+                this.demoGame.fireWaves = filterAndRelease(this.demoGame.fireWaves, f => f.life > 0,
+                    f => { if (f._pixi) { fireWave_pixiDestroy(f._pixi); f._pixi = null; } });
+                this.demoGame.healWaves = filterAndRelease(this.demoGame.healWaves, h => h.life > 0,
+                    h => { if (h._pixi) { healWave_pixiDestroy(h._pixi); h._pixi = null; } });
             }
-            
-            // [特效残留修复] 过滤掉失效特效前，先释放被丢弃元素的 PixiJS 资源，
-            // 否则演示画面持续运行会不断把死亡特效的 Sprite 孤立残留在共享效果容器上。
-            // filterAndRelease：保留 keep() 为真的元素，对被丢弃的元素调用 release()。
-            const filterAndRelease = (arr, keep, release) => {
-                if (!Array.isArray(arr)) return arr;
-                for (const it of arr) { if (it && !keep(it)) release(it); }
-                return arr.filter(keep);
-            };
-            this.demoGame.projectiles = filterAndRelease(this.demoGame.projectiles, p => p.active,
-                p => { if (typeof p.releasePixiResources === 'function') p.releasePixiResources(); });
-            this.demoGame.particles = filterAndRelease(this.demoGame.particles, p => p.life > 0,
-                p => { if (p._pixi || p._pixiSprite) pixiCleanupAllEffects({ particles: [p] }); });
-            this.demoGame.spores = this.demoGame.spores.filter(s => s.active);
-            this.demoGame.floatingTexts = filterAndRelease(this.demoGame.floatingTexts, f => f.life > 0,
-                f => { if (f._pixi) { floatingText_pixiDestroy(f._pixi); f._pixi = null; } });
-            this.demoGame.affixSkillVFXList = filterAndRelease(this.demoGame.affixSkillVFXList, fx => !fx.dead,
-                fx => { if (fx._pixi) { affixSkillVFX_pixiDestroy(fx._pixi); fx._pixi = null; } });
-            this.demoGame.shockwaves = filterAndRelease(this.demoGame.shockwaves, s => s.alpha > 0,
-                s => { if (s._pixi) { shockwave_pixiDestroy(s._pixi); s._pixi = null; } });
-            this.demoGame.lightningBolts = filterAndRelease(this.demoGame.lightningBolts, l => l.life > 0,
-                l => { if (l._pixi) { lightningBolt_pixiDestroy(l._pixi); l._pixi = null; } });
-            this.demoGame.fireWaves = filterAndRelease(this.demoGame.fireWaves, f => f.life > 0,
-                f => { if (f._pixi) { fireWave_pixiDestroy(f._pixi); f._pixi = null; } });
-            this.demoGame.healWaves = filterAndRelease(this.demoGame.healWaves, h => h.life > 0,
-                h => { if (h._pixi) { healWave_pixiDestroy(h._pixi); h._pixi = null; } });
+
+            const timeDisplay = document.getElementById('truth-sim-time');
+            if (timeDisplay && this.simFrame % 4 === 0) {
+                timeDisplay.innerText = this.simFrame.toString().padStart(4, '0');
+            }
             this.draw();
             this.renderOrbPreviewCanvas(this.simFrame / 60);
         } finally {
@@ -9471,12 +9546,13 @@ class TruthBook {
                 let pvel;
                 if (inst.vel) {
                     const vx = Number(inst.vel.x) || 0;
-                    const vy = Number(inst.vel.y) || -8.5;
-                    const spd = Math.hypot(vx, vy) || 8.5;
-                    const scale = (!inst.rawSpeed && spd > 10.5) ? (8.5 / spd) : 1;
+                    const vy = Number(inst.vel.y) || -13.5;
+                    const spd = Math.hypot(vx, vy) || 13.5;
+                    const targetSpd = (!inst.rawSpeed && spd < 12) ? 13.5 : spd;
+                    const scale = targetSpd / spd;
                     pvel = new Vec2(vx * scale, vy * scale);
                 } else {
-                    pvel = new Vec2(Math.cos(angle) * 8.5, Math.sin(angle) * 8.5);
+                    pvel = new Vec2(Math.cos(angle) * 13.5, Math.sin(angle) * 13.5);
                 }
                 this._demoCannonAngle = Math.atan2(pvel.y, pvel.x);
                 this._demoMuzzleFlash = 14;
@@ -9488,6 +9564,19 @@ class TruthBook {
                 };
                 if (config.isLaser && config.laser > 0) {
                     this.demoGame.combat_laser_fire(px, py, pvel, config);
+                } else if ((config.scatter || 0) > 0 && !inst.inScatterFan && config.type !== 'flying_sword') {
+                    const pelletCount = Math.min(5, Math.max(3, 2 + Math.floor((config.scatter || 0) / 2)));
+                    const baseAng = Math.atan2(pvel.y, pvel.x);
+                    const spd = Math.hypot(pvel.x, pvel.y) || 13.5;
+                    const spread = 0.28;
+                    for (let i = 0; i < pelletCount; i++) {
+                        const t = pelletCount === 1 ? 0 : (i / (pelletCount - 1) - 0.5);
+                        const a = baseAng + t * spread;
+                        const fanCfg = i === Math.floor(pelletCount / 2)
+                            ? config
+                            : { ...config, _refine: config._refine ? JSON.parse(JSON.stringify(config._refine)) : undefined };
+                        this.demoGame.spawn_spawnBullet(px, py, new Vec2(Math.cos(a) * spd, Math.sin(a) * spd), fanCfg);
+                    }
                 } else {
                     this.demoGame.spawn_spawnBullet(px, py, pvel, config);
                 }
@@ -9544,36 +9633,38 @@ class TruthBook {
             ctx.stroke();
         }
         ctx.save();
-        const padding = 20;
+        const padding = 6;
         const scale = Math.max(0.05, Math.min((w - padding) / gameW, (h - padding) / gameH));
         const offsetX = (w - gameW * scale) / 2;
         const offsetY = (h - gameH * scale) / 2;
         ctx.translate(offsetX, offsetY);
         ctx.scale(scale, scale);
         ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 4; ctx.strokeRect(0, 0, gameW, gameH);
-        try { this.mainGame?.render_refineGroundEffects?.call(this.demoGame, ctx); } catch (_) {}
-        if (Array.isArray(this.demoGame.activeWindMatrices)) {
-            this.demoGame.activeWindMatrices.forEach(m => {
-                try {
-                    if (typeof this.mainGame?.render_singleWindMatrix === 'function') {
-                        const prevCtx = this.demoGame.ctx;
-                        this.demoGame.ctx = ctx;
-                        this.mainGame.render_singleWindMatrix.call(this.demoGame, m);
-                        this.demoGame.ctx = prevCtx;
-                    }
-                } catch (_) {}
-            });
+        const prevDemoCtx = this.demoGame.ctx;
+        this.demoGame.ctx = ctx;
+        try {
+            try { render_system.render_refineGroundEffects?.call(this.demoGame, ctx); } catch (_) {}
+            try { render_system.render_windAnchors?.call(this.demoGame); } catch (_) {}
+            if (Array.isArray(this.demoGame.activeWindMatrices)) {
+                this.demoGame.activeWindMatrices.forEach(m => {
+                    try { render_system.render_singleWindMatrix?.call(this.demoGame, m); } catch (_) {}
+                });
+            }
+            try { this.demoGame.combat_wind_drawButterflyCircles?.(ctx); } catch (_) {}
+            try { this.demoGame.combat_wind_drawButterflyBlades?.(ctx); } catch (_) {}
+            try { this.demoGame.combat_wind_drawStormCores?.(ctx); } catch (_) {}
+            this.demoGame.enemies.forEach(e => e.draw(ctx));
+            this.demoGame.projectiles.forEach(p => p.draw(ctx));
+            if (Array.isArray(this.demoGame.sonSwords)) {
+                this.demoGame.sonSwords.forEach(sw => { try { sw?.draw?.(ctx); } catch (_) {} });
+            }
+            if (Array.isArray(this.demoGame.swordQis)) {
+                this.demoGame.swordQis.forEach(sq => { try { sq?.draw?.(ctx); } catch (_) {} });
+            }
+            try { render_system.render_refineOverlayEffects?.call(this.demoGame, ctx); } catch (_) {}
+        } finally {
+            this.demoGame.ctx = prevDemoCtx;
         }
-        try { this.demoGame.combat_wind_drawButterflyCircles?.(ctx); } catch (_) {}
-        this.demoGame.enemies.forEach(e => e.draw(ctx));
-        this.demoGame.projectiles.forEach(p => p.draw(ctx));
-        if (Array.isArray(this.demoGame.sonSwords)) {
-            this.demoGame.sonSwords.forEach(sw => { try { sw?.draw?.(ctx); } catch (_) {} });
-        }
-        if (Array.isArray(this.demoGame.swordQis)) {
-            this.demoGame.swordQis.forEach(sq => { try { sq?.draw?.(ctx); } catch (_) {} });
-        }
-        try { this.mainGame?.render_refineOverlayEffects?.call(this.demoGame, ctx); } catch (_) {}
         this.demoGame.particles.forEach(p => p.draw ? p.draw(ctx) : null);
         // [修复] 绘制分身孢子
         this.demoGame.spores.forEach(s => s.draw(ctx));
@@ -9689,6 +9780,8 @@ function createCombatContext(mainGame, canvas) {
         windAnchors: [],
         activeWindMatrices: [],
         windMatrixDuration: 40,
+        windBladeAngle: 0,
+        _refinePrevIsEnemyTurn: false,
         butterflyCircles: [],
         butterflyBlades: [],
         stormCores: [],
@@ -9697,6 +9790,12 @@ function createCombatContext(mainGame, canvas) {
         icePillars: [],
         swordWalls: [],
         lightningRods: [],
+        clusterMeteors: [],
+        lightningFences: [],
+        activeCyclones: [],
+        activeStrangles: [],
+        activeTunnels: [],
+        laserBeams: [],
         iceWaves: [],
         activeElementResonances: {},
         _activeRunewordIds: new Set(),
@@ -9771,7 +9870,7 @@ function createCombatContext(mainGame, canvas) {
         ui_updateRoundDamage() {}
     };
     // Bind simulation methods to the miniature. Main Game's bound methods always mutate the live run.
-    for (const subsystem of [spawn_system, combat_system, calc_utils]) {
+    for (const subsystem of [spawn_system, combat_system, calc_utils, render_system]) {
         for (const [key, fn] of Object.entries(subsystem)) {
             if (typeof fn === 'function' && !(key in context)) context[key] = fn.bind(context);
         }

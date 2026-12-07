@@ -106,7 +106,32 @@ export function pxDrawLauncher(ctx, x, y, isCharging, chargeProgress, reloadProg
     const muzzle = projectToBuffer(matrix, x + Math.cos(ang) * EMITTER_PORT_OFFSET_Y, y + Math.sin(ang) * EMITTER_PORT_OFFSET_Y);
     const mx = Math.round(muzzle.x) - bx, my = Math.round(muzzle.y) - by;
     const barrel = cached(`barrel|${mx}|${my}`, () => buildBarrel(mx, my));
-    const recoil = reloadProgress > 0 ? Math.round(Math.sin(reloadProgress * Math.PI) * 2) : 0;
+    const curNow = Number.isFinite(now) ? now : (typeof performance !== 'undefined' ? performance.now() : Date.now());
+    let cannonRecoil = 0;
+    if (game && typeof game === 'object') {
+        const prevNow = Number.isFinite(game._cannonRecoilLastNow) ? game._cannonRecoilLastNow : curNow;
+        const dt = Math.min(0.05, Math.max(0.001, (curNow - prevNow) / 1000));
+        game._cannonRecoilLastNow = curNow;
+        let rPos = Number(game._cannonRecoil) || 0;
+        let rVel = Number(game._cannonRecoilVel) || 0;
+        if (Math.abs(rPos) > 0.01 || Math.abs(rVel) > 0.01) {
+            const accel = -220 * rPos - 24 * rVel;
+            rVel += accel * dt;
+            rPos += rVel * dt;
+            if (Math.abs(rPos) < 0.05 && Math.abs(rVel) < 0.25) {
+                rPos = 0;
+                rVel = 0;
+            }
+            game._cannonRecoil = rPos;
+            game._cannonRecoilVel = rVel;
+            cannonRecoil = Math.max(0, rPos);
+        } else {
+            game._cannonRecoil = 0;
+            game._cannonRecoilVel = 0;
+        }
+    }
+    const reloadShake = reloadProgress > 0 ? Math.sin(reloadProgress * Math.PI) * 2 : 0;
+    const recoil = Math.round(cannonRecoil + reloadShake);
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.imageSmoothingEnabled = false;
@@ -126,7 +151,48 @@ export function pxDrawLauncher(ctx, x, y, isCharging, chargeProgress, reloadProg
     }
     const dx = Math.round(-Math.cos(ang) * recoil);
     const dy = Math.round(-Math.sin(ang) * recoil);
+    // 两侧液压制退活塞（随 cannonRecoil + reloadShake 反向后坐并复位）
+    const bLen = Math.hypot(mx, my) || 1;
+    const bux = mx / bLen;
+    const buy = my / bLen;
+    const bnx = -buy;
+    const bny = bux;
+    const pistonSlide = Math.round(recoil * 0.78);
+    const pistonOffset = Math.max(4, Math.round(5 * p.s));
+    const pistonLen = Math.max(6, Math.round(bLen * 0.44));
+    for (const side of [-1, 1]) {
+        const sx0 = Math.round(bx + bnx * side * pistonOffset - bux * pistonSlide * 0.35);
+        const sy0 = Math.round(by + bny * side * pistonOffset - buy * pistonSlide * 0.35);
+        const sx1 = Math.round(sx0 + bux * (pistonLen - pistonSlide * 0.45));
+        const sy1 = Math.round(sy0 + buy * (pistonLen - pistonSlide * 0.45));
+        ctx.fillStyle = INK;
+        ctx.fillRect(sx0 - 1, sy0 - 1, 3, 3);
+        ctx.fillRect(sx1 - 1, sy1 - 1, 3, 3);
+        ctx.strokeStyle = RAMPS.brass[recoil > 2 ? 5 : 3];
+        ctx.lineWidth = Math.max(1.5, 2 * p.s);
+        ctx.beginPath();
+        ctx.moveTo(sx0, sy0);
+        ctx.lineTo(sx1, sy1);
+        ctx.stroke();
+    }
     ctx.drawImage(barrel, bx - (barrel.width >> 1) + dx, by - (barrel.height >> 1) + dy);
+    // 炮口制退器侧向 ±90° 对称喷气泄压火舌（开火后 ~110ms 内触发，low 档跳过）
+    const brakeAge = Number.isFinite(game?._cannonBrakeFlashAt) ? (curNow - game._cannonBrakeFlashAt) : -1;
+    if (game?.perfQualityLevel !== 'low' && brakeAge >= 0 && brakeAge <= 110) {
+        const t = 1 - brakeAge / 110;
+        const brakeX = bx + Math.round(mx * 0.86) + dx;
+        const brakeY = by + Math.round(my * 0.86) + dy;
+        const ventLen = Math.max(3, Math.round((7 + 5 * t) * p.s));
+        for (const side of [-1, 1]) {
+            for (let k = 1; k <= ventLen; k++) {
+                const vx = Math.round(brakeX + bnx * side * k);
+                const vy = Math.round(brakeY + bny * side * k);
+                const w = k < ventLen * 0.45 ? 3 : (k < ventLen * 0.8 ? 2 : 1);
+                ctx.fillStyle = k < ventLen * 0.35 ? RAMPS.brass[6] : (k < ventLen * 0.7 ? RAMPS.fire[4] : RAMPS.fire[2]);
+                ctx.fillRect(vx - (w >> 1), vy - (w >> 1), w, w);
+            }
+        }
+    }
     // [Ver 15.1] 炮管膛壳保留旋转金属机械轮廓；Slot 0 实效弹珠与 7 段 LCD 统一由中央琉璃炮膛视窗清晰放大渲染
     drawChamber(ctx, bx, by, mx, my, null, recoil, isCharging, head.load.burstsLeft, head.cycle);
     paintMountedSockets(ctx, head);

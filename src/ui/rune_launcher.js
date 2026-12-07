@@ -25,6 +25,40 @@ import { getRuneIconSrc } from '../bitmap_icons.js'; // [Phase 5A Task 5.A6] 位
 import { pxIconHtml } from '../pixel/icon_html.js';
 import { POTION_FORM_OPTIONS, getPotionFormOption, validatePotionNesting, validatePotionSpellTree } from '../potion_nesting.js';
 import { POTION_SPELL_CONTENT_RUNE_COUNT, resolvePotionSpellContent } from '../potion_spell_content.js';
+import { openInfoBubble, closeInfoBubble } from './kit/info_bubble.js';
+
+function _ui_gemPips(level) {
+    const lv = Math.max(1, Math.floor(Number(level) || 1));
+    return lv <= 3 ? '◆'.repeat(lv) : `◆×${lv}`;
+}
+
+function _ui_renderPotionStatusRow(previewEl, { sigilClass, statusText, toneColor = '#f0f3f5', badgeLabel = '', detailItems = [], stableNodesHtml = '', game = null }) {
+    if (!previewEl) return;
+    previewEl.innerHTML = `
+        <div class="potion-state-row" style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <div style="display:flex;align-items:center;gap:8px;min-width:0;flex:1;">
+                <span class="potion-preview-sigil ${sigilClass || ''}" aria-hidden="true"></span>
+                <span style="font-size:12px;font-weight:700;color:${toneColor};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${_ui_escapeHtml(statusText)}</span>
+            </div>
+            <button type="button" data-potion-preview-info="true" aria-label="查看炼成详情" style="flex:0 0 auto;min-width:24px;min-height:24px;padding:0 5px;background:#1c222e;border:1px solid #4a576c;border-radius:0px;color:#f3dfaa;font-size:12px;font-weight:700;cursor:pointer;">ⓘ</button>
+        </div>
+        ${stableNodesHtml ? `<div class="potion-node-chain" aria-hidden="true">${stableNodesHtml}</div>` : ''}
+    `;
+    const infoBtn = previewEl.querySelector('[data-potion-preview-info="true"]');
+    if (infoBtn) {
+        infoBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            openInfoBubble(infoBtn, {
+                title: statusText,
+                badge: badgeLabel || undefined,
+                items: detailItems,
+                categoryId: 'potion',
+                showCodex: true,
+                game,
+            });
+        });
+    }
+}
 import { openRuneAnvilForge, renderRuneGemPipsHtml, RUNE_RARITY_FRAME_TOKENS } from './rune_anvil_ui.js';
 import { RUNE_FORGE_FRAGMENT_COST } from '../combat/rune_forging.js';
 
@@ -1304,11 +1338,11 @@ export const rune_launcher_system = {
                 dynamicDesc = `范围 ${radius}px，伤害 ${ratio}%，间隔 ${interval}s`;
             }
             const statsText = rw.stats
-                ? Object.entries(rw.stats).map(([k, v]) => `${k}+${v}`).join(', ')
+                ? Object.entries(rw.stats).map(([k, v]) => `${_ui_getStatInfo(k).name} +${v}`).join('、')
                 : '';
             card.innerHTML = `
                 <div class="rune-list-card__body">
-                    <div class="rune-list-card__title">${rw.name} <span class="text-xs text-amber-400 font-normal">Lv.${level}</span></div>
+                    <div class="rune-list-card__title">${rw.name} <span class="text-xs text-amber-400 font-normal">${_ui_gemPips(level)}</span></div>
                     <div class="rune-list-card__meta">${rw.effect_desc || ''}</div>
                     ${dynamicDesc ? `<div class="text-[10px] text-emerald-400 mt-1">${dynamicDesc}</div>` : ''}
                     ${statsText ? `<div class="text-[10px] text-amber-300 mt-1">${statsText}</div>` : ''}
@@ -1455,14 +1489,16 @@ export const rune_launcher_system = {
                     'hover:bg-amber-500/80 cursor-pointer transition-all duration-200',
                     'shadow-[0_0_8px_rgba(251,191,36,0.3)]',
                 ].join(' ');
-                mergeBtn.textContent = `⚗️ 合成 → ${selectedRunes[0].id.replace('rune_', '').replace(/_\d+$/, '')} Lv.${selectedRunes[0].level + 1}`;
+                const mergedRuneDef = RUNE_DB.find(r => r.id === selectedRunes[0].id);
+                const mergedRuneName = mergedRuneDef ? mergedRuneDef.name : selectedRunes[0].id.replace('rune_', '').replace(/_\d+$/, '');
+                mergeBtn.textContent = `⚗️ 合成 → ${mergedRuneName} ${_ui_gemPips(selectedRunes[0].level + 1)}`;
             } else {
                 mergeBtn.disabled = true;
                 mergeBtn.className = [
-                    'w-full py-2 px-3 rounded-xl text-sm font-bold',
-                    'bg-slate-800/60 text-slate-600 border border-slate-700/40',
+                    'w-full py-2 px-3 text-sm font-bold',
                     'cursor-not-allowed transition-all duration-200',
                 ].join(' ');
+                mergeBtn.style.cssText = 'background:#161b24;color:#d4dae0;border:1px dashed #3c4657;border-radius:0px;opacity:1;';
                 mergeBtn.textContent = '⚗️ 合成（需选中 3 个同 ID 同等级）';
             }
         }
@@ -1473,6 +1509,7 @@ export const rune_launcher_system = {
             const canReforge = selectedCount === 3;
             if (canReforge) {
                 reforgeBtn.disabled = false;
+                reforgeBtn.style.cssText = '';
                 reforgeBtn.className = [
                     'w-full py-2 px-3 rounded-xl text-sm font-bold',
                     'bg-purple-600/80 text-purple-100 border border-purple-400/60',
@@ -1483,10 +1520,10 @@ export const rune_launcher_system = {
             } else {
                 reforgeBtn.disabled = true;
                 reforgeBtn.className = [
-                    'w-full py-2 px-3 rounded-xl text-sm font-bold',
-                    'bg-slate-800/60 text-slate-600 border border-slate-700/40',
+                    'w-full py-2 px-3 text-sm font-bold',
                     'cursor-not-allowed transition-all duration-200',
                 ].join(' ');
+                reforgeBtn.style.cssText = 'background:#161b24;color:#d4dae0;border:1px dashed #3c4657;border-radius:0px;opacity:1;';
                 reforgeBtn.textContent = '🔮 重铸（消耗 3 个符文，获得全新符文）';
             }
         }
@@ -2198,9 +2235,13 @@ export const rune_launcher_system = {
         const ledgerRunes = this._ui_getPotionAlchemyLedgerRunes();
         if (ledgerRunes.length <= 0) return true;
         const shouldConfirm = options.confirm !== false;
+        const msg = this._ui_getPotionInterruptMessage(context);
+        if (shouldConfirm && typeof this.ui_showConfirmModal === 'function') {
+            return this.ui_showConfirmModal(msg, () => this._ui_abortPotionAlchemyDraft(context));
+        }
         const ok = !shouldConfirm || typeof window === 'undefined' || typeof window.confirm !== 'function'
             ? true
-            : window.confirm(this._ui_getPotionInterruptMessage(context));
+            : window.confirm(msg);
         if (!ok) {
             this._ui_showPotionActionResult('炼成仍保留在炉内；已投入符文仍不能撤回。', 'error');
             return false;
@@ -2287,40 +2328,69 @@ export const rune_launcher_system = {
         if (!el) return;
         const prepared = this.preparedPotionSpell;
         const def = prepared ? (POTION_SPELL_DB || []).find(p => p.id === prepared.potionId) : null;
-        const relicEnhanceBadge = this._ui_hasSageApothecaryEnhancement()
-            ? '<div class="text-[10.5px] font-bold text-emerald-300 mt-1">🧪 贤者药匣生效：药剂初始装药 +1 · 失败返还 75%</div>'
-            : '<div class="text-[10.5px] text-slate-300 mt-1">药剂/合技炼成常驻开放：投入 3 枚符文调制零 SP 消耗的战备法术。</div>';
+        const hasEnhancement = this._ui_hasSageApothecaryEnhancement();
+        const statusSummary = !def
+            ? '空药剂槽 · 投入 3 枚符文调制零灵能战备法术'
+            : `${def.name}（${Math.max(0, prepared.charges || 0)}/${Math.max(1, prepared.maxCharges || def.maxCharges || 1)}）`;
+        const detailItems = !def
+            ? [
+                { label: '槽位说明', value: '炼成后会显示在战斗技能栏（不消耗灵能）。', tone: 'main' },
+                { label: '炼成规则', value: hasEnhancement ? '贤者药匣生效：药剂初始装药 +1 · 失败返还 75%' : '药剂/合技炼成常驻开放：投入 3 枚符文调制零灵能消耗的战备法术。' },
+            ]
+            : [
+                { label: '药剂效果', value: def.desc || '', tone: 'main' },
+                { label: '覆盖提示', value: '封装新药剂会弃置当前剩余装药，不返还。', tone: 'warn' },
+                ...(hasEnhancement ? [{ label: '贤者药匣', value: '装药 +1 · 失败返还 75%', tone: 'gold' }] : []),
+            ];
+
         if (!def) {
             el.innerHTML = `
-                <div class="flex items-center gap-3">
-                    <span class="potion-bottle-slot is-empty" aria-hidden="true"></span>
-                    <div>
-                        <div class="text-sm font-bold text-slate-100">空药剂槽</div>
-                        <div class="text-xs text-slate-300">炼成后会显示在战斗技能栏（不消耗 SP）。</div>
-                        ${relicEnhanceBadge}
+                <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        <span class="potion-bottle-slot is-empty" aria-hidden="true"></span>
+                        <div class="min-w-0">
+                            <div class="text-sm font-bold" style="color:#f0f3f5;">空药剂槽</div>
+                            <div class="text-[11px] truncate" style="color:#cbd3dc;">${_ui_escapeHtml(statusSummary)}</div>
+                        </div>
                     </div>
+                    <button type="button" data-potion-current-info="true" aria-label="查看药剂槽说明" style="flex:0 0 auto;min-width:24px;min-height:24px;padding:0 5px;background:#1c222e;border:1px solid #4a576c;border-radius:0px;color:#f3dfaa;font-size:12px;font-weight:700;cursor:pointer;">ⓘ</button>
                 </div>
             `;
-            return;
-        }
-        const maxCharges = Math.max(1, prepared.maxCharges || def.maxCharges || 1);
-        const charges = Math.max(0, prepared.charges || 0);
-        const fillPct = Math.max(0, Math.min(100, Math.round((charges / maxCharges) * 100)));
-        el.innerHTML = `
-            <div class="flex items-center gap-3">
-                <span class="potion-bottle-slot is-filled" style="--potion-liquid:${def.color || '#2dd4bf'}; --potion-fill:${fillPct}%;" aria-hidden="true">
-                    <span class="potion-bottle-slot__liquid"></span>
-                    <span class="potion-bottle-slot__icon">${def.icon || '🧪'}</span>
-                </span>
-                <div class="min-w-0 flex-1">
-                    <div class="text-sm font-bold" style="color:${def.color}">${def.name}</div>
-                    <div class="text-xs text-slate-200">${def.desc}</div>
-                    <div class="text-[10px] text-amber-300 mt-1">封装新药剂会弃置当前剩余装药，不返还。</div>
-                    ${this._ui_hasSageApothecaryEnhancement() ? '<div class="text-[10px] font-bold text-emerald-300 mt-0.5">🧪 贤者药匣生效：装药 +1 · 失败返还 75%</div>' : ''}
+        } else {
+            const maxCharges = Math.max(1, prepared.maxCharges || def.maxCharges || 1);
+            const charges = Math.max(0, prepared.charges || 0);
+            const fillPct = Math.max(0, Math.min(100, Math.round((charges / maxCharges) * 100)));
+            el.innerHTML = `
+                <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2.5 min-w-0 flex-1">
+                        <span class="potion-bottle-slot is-filled" style="--potion-liquid:${def.color || '#2dd4bf'}; --potion-fill:${fillPct}%;" aria-hidden="true">
+                            <span class="potion-bottle-slot__liquid"></span>
+                            <span class="potion-bottle-slot__icon">${def.icon || '🧪'}</span>
+                        </span>
+                        <div class="min-w-0 flex-1">
+                            <div class="text-sm font-bold truncate" style="color:${def.color || '#f0f3f5'}">${def.name}</div>
+                            <div class="text-[11px] truncate" style="color:#cbd3dc;">装药 ${charges}/${maxCharges}${hasEnhancement ? ' · 贤者药匣加成' : ''}</div>
+                            ${def.desc ? `<div class="text-[11px] leading-snug mt-0.5" style="color:#94a3b8;">${_ui_escapeHtml(def.desc)}</div>` : ''}
+                        </div>
+                    </div>
+                    <button type="button" data-potion-current-info="true" aria-label="查看当前药剂详情" style="flex:0 0 auto;min-width:24px;min-height:24px;padding:0 5px;background:#1c222e;border:1px solid #4a576c;border-radius:0px;color:#f3dfaa;font-size:12px;font-weight:700;cursor:pointer;">ⓘ</button>
                 </div>
-                <div class="text-xs font-bold text-amber-200">${charges}/${maxCharges}</div>
-            </div>
-        `;
+            `;
+        }
+        const curInfoBtn = el.querySelector('[data-potion-current-info="true"]');
+        if (curInfoBtn) {
+            curInfoBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                openInfoBubble(curInfoBtn, {
+                    title: def ? def.name : '药剂炼成槽',
+                    badge: def ? `装药 ${Math.max(0, prepared.charges || 0)}/${Math.max(1, prepared.maxCharges || def.maxCharges || 1)}` : '零灵能战备',
+                    items: detailItems,
+                    categoryId: 'potion',
+                    showCodex: true,
+                    game: this,
+                });
+            });
+        }
     },
 
     _ui_renderAlchemyNotes() {
@@ -2500,20 +2570,23 @@ export const rune_launcher_system = {
             draft.state = 'form_ready';
             draft.collapseLocked = false;
             this._ui_renderPotionDraftRunes();
-            preview.innerHTML = `
-                <div class="potion-state-row">
-                    <span class="potion-preview-sigil is-stable" aria-hidden="true"></span>
-                    <div class="min-w-0 flex-1">
-                        <div class="text-sm font-bold text-emerald-300">结构稳定，可以封装或继续投入</div>
-                        <div class="text-xs text-slate-400">已形成未知稳定节点；继续投料会尝试接入新的隐藏节点。</div>
-                        <div class="text-xs text-slate-500 mt-1">已入炉 ${(draft.consumedRunes || []).length} 枚符文，成本已支付。</div>
-                        ${this.preparedPotionSpell ? '<div class="text-xs text-amber-300 mt-1">封装会覆盖旧药剂；剩余装药不返还。</div>' : ''}
-                        ${restoredCopy}
-                        <div class="potion-node-chain" aria-hidden="true">${stableNodesHtml}</div>
-                    </div>
-                </div>
-            `;
+            const restoredPlain = restoredCopy ? restoredCopy.replace(/<[^>]+>/g, '').trim() : '';
+            _ui_renderPotionStatusRow(preview, {
+                sigilClass: 'is-stable',
+                statusText: '结构稳定，可以封装或继续投入',
+                toneColor: '#6ee7b7',
+                badgeLabel: `已入炉 ${(draft.consumedRunes || []).length} 枚`,
+                detailItems: [
+                    { label: '节点状态', value: '已形成未知稳定节点；继续投料会尝试接入新的隐藏节点。', tone: 'main' },
+                    { label: '炉内消耗', value: `已入炉 ${(draft.consumedRunes || []).length} 枚符文，成本已支付。` },
+                    ...(this.preparedPotionSpell ? [{ label: '覆盖提示', value: '封装会覆盖旧药剂；剩余装药不返还。', tone: 'warn' }] : []),
+                    ...(restoredPlain ? [{ label: '恢复记录', value: restoredPlain }] : []),
+                ],
+                stableNodesHtml,
+                game: this,
+            });
             confirmBtn.disabled = false;
+            confirmBtn.style.cssText = '';
             confirmBtn.className = 'w-full py-2 px-3 rounded-xl text-sm font-bold bg-emerald-700/70 text-emerald-100 border border-emerald-400/60 hover:bg-emerald-600/80 cursor-pointer transition-all duration-200 shadow-[0_0_8px_rgba(16,185,129,0.25)]';
             confirmBtn.textContent = this.preparedPotionSpell ? '手动接触并覆盖旧药剂' : '手动接触封装';
             setContinueVisible(true);
@@ -2522,18 +2595,21 @@ export const rune_launcher_system = {
         if (draftRunes.length < POTION_SPELL_CONTENT_RUNE_COUNT) {
             draft.state = draftRunes.length > 0 ? 'feeding' : 'empty';
             this._ui_renderPotionDraftRunes();
-            preview.innerHTML = `
-                <div class="potion-state-row">
-                    <span class="potion-preview-sigil is-feeding" aria-hidden="true"></span>
-                    <div class="min-w-0 flex-1">
-                        <div class="text-sm font-bold text-slate-300 mb-1">炉内尚未成法</div>
-                        <div class="text-xs text-slate-500">已投入 ${draftRunes.length} 个符文。继续投料；投入符文不会返还。</div>
-                        ${restoredCopy}
-                    </div>
-                </div>
-            `;
+            const restoredPlain = restoredCopy ? restoredCopy.replace(/<[^>]+>/g, '').trim() : '';
+            _ui_renderPotionStatusRow(preview, {
+                sigilClass: 'is-feeding',
+                statusText: `炉内尚未成法（已投 ${draftRunes.length} 枚）`,
+                toneColor: '#cbd3dc',
+                badgeLabel: '投料中',
+                detailItems: [
+                    { label: '投料说明', value: `已投入 ${draftRunes.length} 个符文。继续投料；投入符文不会返还。`, tone: 'main' },
+                    ...(restoredPlain ? [{ label: '恢复记录', value: restoredPlain }] : []),
+                ],
+                game: this,
+            });
             confirmBtn.disabled = true;
-            confirmBtn.className = 'w-full py-2 px-3 rounded-xl text-sm font-bold bg-slate-800 text-slate-200 border-2 border-dashed border-slate-500 cursor-not-allowed transition-all duration-200';
+            confirmBtn.className = 'w-full py-2 px-3 text-sm font-bold cursor-not-allowed transition-all duration-200';
+            confirmBtn.style.cssText = 'background:#161b24;color:#d4dae0;border:1px dashed #3c4657;border-radius:0px;opacity:1;';
             confirmBtn.textContent = '⏳ 继续投料';
             return;
         }
@@ -2541,78 +2617,88 @@ export const rune_launcher_system = {
             this._ui_getPotionAlchemyDraft().state = 'form_rejected';
             this._ui_getPotionAlchemyDraft().collapseLocked = false;
             this._ui_renderPotionDraftRunes();
-            preview.innerHTML = `
-                <div class="potion-state-row">
-                    <span class="potion-preview-sigil is-rejected" aria-hidden="true"></span>
-                    <div class="min-w-0 flex-1">
-                        <div class="text-sm font-bold text-rose-300 mb-1">法阵排斥，无法封装</div>
-                        <div class="text-xs text-slate-400">${_ui_escapeHtml(result.reason || '当前形态不能承载这组隐藏法术。')}</div>
-                        <div class="text-xs text-slate-500 mt-1">切换法阵形态后会重新校验；若中断，已投入符文不返还。</div>
-                        ${restoredCopy}
-                    </div>
-                </div>
-            `;
+            const restoredPlain = restoredCopy ? restoredCopy.replace(/<[^>]+>/g, '').trim() : '';
+            _ui_renderPotionStatusRow(preview, {
+                sigilClass: 'is-rejected',
+                statusText: '法阵排斥，无法封装',
+                toneColor: '#fda4af',
+                badgeLabel: '需调形态',
+                detailItems: [
+                    { label: '排斥原因', value: result.reason || '当前形态不能承载这组隐藏法术。', tone: 'warn' },
+                    { label: '处理方式', value: '切换法阵形态后会重新校验；若中断，已投入符文不返还。' },
+                    ...(restoredPlain ? [{ label: '恢复记录', value: restoredPlain }] : []),
+                ],
+                game: this,
+            });
             confirmBtn.disabled = true;
-            confirmBtn.className = 'w-full py-2 px-3 rounded-xl text-sm font-bold bg-slate-800 text-slate-200 border-2 border-dashed border-slate-500 cursor-not-allowed transition-all duration-200';
+            confirmBtn.className = 'w-full py-2 px-3 text-sm font-bold cursor-not-allowed transition-all duration-200';
+            confirmBtn.style.cssText = 'background:#161b24;color:#d4dae0;border:1px dashed #3c4657;border-radius:0px;opacity:1;';
             confirmBtn.textContent = '⏳ 调整法阵';
             return;
         }
         confirmBtn.disabled = false;
+        confirmBtn.style.cssText = '';
         confirmBtn.className = 'w-full py-2 px-3 rounded-xl text-sm font-bold bg-emerald-700/70 text-emerald-100 border border-emerald-400/60 hover:bg-emerald-600/80 cursor-pointer transition-all duration-200 shadow-[0_0_8px_rgba(16,185,129,0.25)]';
         if (result.success) {
             this._ui_getPotionAlchemyDraft().state = 'form_ready';
             this._ui_renderPotionDraftRunes();
-            preview.innerHTML = `
-                <div class="potion-state-row">
-                    <span class="potion-preview-sigil is-stable" aria-hidden="true"></span>
-                    <div class="min-w-0 flex-1">
-                        <div class="text-sm font-bold text-emerald-300">结构稳定，可以封装</div>
-                        <div class="text-xs text-slate-400">最终药剂会在手动接触后揭示。</div>
-                        <div class="text-xs text-slate-500 mt-1">已投入 ${draftRunes.length} 个符文，成本已支付。</div>
-                        ${this.preparedPotionSpell ? '<div class="text-xs text-amber-300 mt-1">封装会覆盖旧药剂；剩余装药不返还。</div>' : ''}
-                        ${restoredCopy}
-                        <div class="potion-node-chain" aria-hidden="true">
-                            ${stableNodesHtml}
-                        </div>
-                    </div>
-                </div>
-            `;
+            const restoredPlain = restoredCopy ? restoredCopy.replace(/<[^>]+>/g, '').trim() : '';
+            _ui_renderPotionStatusRow(preview, {
+                sigilClass: 'is-stable',
+                statusText: '结构稳定，可以封装',
+                toneColor: '#6ee7b7',
+                badgeLabel: `已投 ${draftRunes.length} 枚`,
+                detailItems: [
+                    { label: '揭示说明', value: '最终药剂会在手动接触后揭示。', tone: 'main' },
+                    { label: '炉内消耗', value: `已投入 ${draftRunes.length} 个符文，成本已支付。` },
+                    ...(this.preparedPotionSpell ? [{ label: '覆盖提示', value: '封装会覆盖旧药剂；剩余装药不返还。', tone: 'warn' }] : []),
+                    ...(restoredPlain ? [{ label: '恢复记录', value: restoredPlain }] : []),
+                ],
+                stableNodesHtml,
+                game: this,
+            });
             confirmBtn.textContent = this.preparedPotionSpell ? '手动接触并覆盖旧药剂' : '手动接触封装';
             setContinueVisible(true);
         } else {
             if (result.status === 'pending') {
                 this._ui_getPotionAlchemyDraft().state = 'feeding';
                 this._ui_renderPotionDraftRunes();
-                preview.innerHTML = `
-                    <div class="potion-state-row">
-                        <span class="potion-preview-sigil is-feeding" aria-hidden="true"></span>
-                        <div class="min-w-0 flex-1">
-                            <div class="text-sm font-bold text-amber-300 mb-1">结构未稳，可继续投料</div>
-                            <div class="text-xs text-slate-400">炉内已有 ${draftRunes.length} 个符文，但尚未形成可封装结构。</div>
-                            <div class="text-xs text-slate-500 mt-1">继续投入符文可能稳定，也可能坍塌。</div>
-                            ${restoredCopy}
-                        </div>
-                    </div>
-                `;
+                const restoredPlain = restoredCopy ? restoredCopy.replace(/<[^>]+>/g, '').trim() : '';
+                _ui_renderPotionStatusRow(preview, {
+                    sigilClass: 'is-feeding',
+                    statusText: `结构未稳（炉内 ${draftRunes.length} 枚）`,
+                    toneColor: '#fcd34d',
+                    badgeLabel: '可继续投料',
+                    detailItems: [
+                        { label: '当前进度', value: `炉内已有 ${draftRunes.length} 个符文，但尚未形成可封装结构。`, tone: 'main' },
+                        { label: '风险提示', value: '继续投入符文可能稳定，也可能坍塌。', tone: 'warn' },
+                        ...(restoredPlain ? [{ label: '恢复记录', value: restoredPlain }] : []),
+                    ],
+                    game: this,
+                });
                 confirmBtn.disabled = true;
-                confirmBtn.className = 'w-full py-2 px-3 rounded-xl text-sm font-bold bg-slate-800/60 text-slate-600 border border-slate-700/40 cursor-not-allowed transition-all duration-200';
+                confirmBtn.className = 'w-full py-2 px-3 text-sm font-bold cursor-not-allowed transition-all duration-200';
+                confirmBtn.style.cssText = 'background:#161b24;color:#d4dae0;border:1px dashed #3c4657;border-radius:0px;opacity:1;';
                 confirmBtn.textContent = '继续投料';
                 return;
             }
             this._ui_getPotionAlchemyDraft().state = 'failed';
             this._ui_getPotionAlchemyDraft().collapseLocked = true;
             this._ui_renderPotionDraftRunes();
-            preview.innerHTML = `
-                <div class="potion-state-row">
-                    <span class="potion-preview-sigil is-collapse" aria-hidden="true"></span>
-                    <div class="min-w-0 flex-1">
-                        <div class="text-sm font-bold text-rose-300 mb-1">结构坍塌，炼成失败</div>
-                        <div class="text-xs text-slate-400">已投入符文不会返还，可领取失败返还。</div>
-                        ${restoredCopy}
-                    </div>
-                </div>
-            `;
+            const restoredPlain = restoredCopy ? restoredCopy.replace(/<[^>]+>/g, '').trim() : '';
+            _ui_renderPotionStatusRow(preview, {
+                sigilClass: 'is-collapse',
+                statusText: '结构坍塌，炼成失败',
+                toneColor: '#fda4af',
+                badgeLabel: '失败返还',
+                detailItems: [
+                    { label: '坍塌说明', value: '已投入符文不会返还，可领取失败返还。', tone: 'warn' },
+                    ...(restoredPlain ? [{ label: '恢复记录', value: restoredPlain }] : []),
+                ],
+                game: this,
+            });
             confirmBtn.disabled = false;
+            confirmBtn.style.cssText = '';
             confirmBtn.className = 'w-full py-2 px-3 rounded-xl text-sm font-bold bg-rose-800/70 text-rose-100 border border-rose-400/50 hover:bg-rose-700/80 cursor-pointer transition-all duration-200';
             confirmBtn.textContent = '领取失败返还';
         }
@@ -2627,7 +2713,7 @@ export const rune_launcher_system = {
         return true;
     },
 
-    ui_confirmPotionAlchemy() {
+    ui_confirmPotionAlchemy(options = {}) {
         if (!this._ui_isPotionAlchemyUnlocked()) return;
         const draftRunes = this._ui_getPotionDraftRunes();
         const draft = this._ui_getPotionAlchemyDraft();
@@ -2643,10 +2729,14 @@ export const rune_launcher_system = {
             ? this._ui_resolvePotionRecipe(draftRunes)
             : this._ui_buildPotionResultFromSpellTree({ root: draft.root });
 
-        if (result.success && this.preparedPotionSpell && (this.preparedPotionSpell.charges || 0) > 0) {
+        if (!options._skipOverwriteConfirm && result.success && this.preparedPotionSpell && (this.preparedPotionSpell.charges || 0) > 0) {
             const currentCharges = `${this.preparedPotionSpell.charges || 0}/${this.preparedPotionSpell.maxCharges || this.preparedPotionSpell.charges || 0}`;
+            const overwriteMsg = `封装新药剂会废弃当前药剂（剩余装药 ${currentCharges}），旧药剂和装药不返还。确认继续？`;
+            if (typeof this.ui_showConfirmModal === 'function') {
+                return this.ui_showConfirmModal(overwriteMsg, () => this.ui_confirmPotionAlchemy({ ...options, _skipOverwriteConfirm: true }));
+            }
             const ok = typeof window !== 'undefined' && typeof window.confirm === 'function'
-                ? window.confirm(`封装新药剂会废弃当前药剂（剩余装药 ${currentCharges}），旧药剂和装药不返还。确认继续？`)
+                ? window.confirm(overwriteMsg)
                 : true;
             if (!ok) return;
         }
@@ -3197,6 +3287,15 @@ export const rune_launcher_system = {
         const bar = document.getElementById('rune-codex-filter-bar');
         if (!bar) return;
         bar.innerHTML = '';
+        if (bar.style) {
+            bar.style.display = 'flex';
+            bar.style.flexWrap = 'nowrap';
+            bar.style.overflowX = 'auto';
+            bar.style.overflowY = 'hidden';
+            bar.style.gap = '6px';
+            bar.style.paddingBottom = '4px';
+            bar.style.alignItems = 'center';
+        }
 
         // 收集所有出现在词条 pattern 中的符文 id（去重，按 RUNE_DB 顺序）
         const usedIds = new Set();
@@ -3211,6 +3310,8 @@ export const rune_launcher_system = {
             btn.type = 'button';
             btn.className = 'flex items-center gap-1 px-2 py-1 rounded-lg text-[10.5px] font-extrabold transition-all duration-150 border';
             if (btn.style) {
+                btn.style.flex = '0 0 auto';
+                btn.style.whiteSpace = 'nowrap';
                 btn.style.background = isActive ? '#fbbf24' : '#111827';
                 btn.style.color = isActive ? '#090d16' : '#f8fafc';
                 btn.style.borderColor = isActive ? '#fef08a' : '#94a3b8';
@@ -3825,8 +3926,8 @@ export const rune_launcher_system = {
                 <span class="skill-editor-card-main">
                     <span class="skill-editor-card-title">
                         <b>${sk.name}</b>
-                        <span class="skill-editor-card-lv" style="font-size:10px;padding:1px 5px;border-radius:4px;background:#1e293b;color:#fde68a;border:1px solid #fbbf24;">Lv.${lv}</span>
-                        <span class="skill-editor-card-cost">${cost} SP</span>
+                        <span class="skill-editor-card-lv" style="font-size:10px;padding:1px 5px;border-radius:0px;background:#1e293b;color:#fde68a;border:1px solid #fbbf24;">${_ui_gemPips(lv)}</span>
+                        <span class="skill-editor-card-cost">${cost} 灵能</span>
                     </span>
                     <span class="skill-editor-card-desc">${sk.desc || ''}</span>
                 </span>

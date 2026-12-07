@@ -613,7 +613,7 @@ const CONFIG = {
 
         // ==================== [v12.0] 概率漏斗、钉盘稀缺、同化与防爆软上限单一事实源 ====================
         v12Funnel: {
-            version: '12.0',
+            version: '15.3',
             // 1. 摇奖 40 球物理球舱配比（供 gacha_ceremony.js 消费）
             gachaChamber: {
                 totalBalls: 40,

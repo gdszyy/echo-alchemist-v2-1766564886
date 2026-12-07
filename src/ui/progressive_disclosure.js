@@ -8,6 +8,7 @@
  */
 import { CONFIG } from '../config.js';
 import { isRefinementFeatureUnlocked } from '../combat/ammo_refinement.js';
+import { Z_INDEX } from './kit/tokens.js';
 
 export const DISCLOSURE_STORAGE_KEY = 'echo_alchemist_v12_disclosed_features';
 
@@ -26,7 +27,7 @@ export const FEATURE_TIPS = Object.freeze({
         icon: '📦',
         badge: '新入口',
         title: '弹药库已开启',
-        body: '换下或未入选的子弹会自动存进弹药库，可随时无损换装，也能在倍率熔炉中当作副弹合成。',
+        body: '换下子弹自动入库，可无损换装或作副弹。',
         accent: '#f59e0b',
     }),
     [DISCLOSURE_KEYS.PLINKO_FUSION]: Object.freeze({
@@ -34,7 +35,7 @@ export const FEATURE_TIPS = Object.freeze({
         icon: '🎰',
         badge: '合成解锁',
         title: '炼金倍率熔炉已就绪',
-        body: '副弹属性将拆为彩色属性珠落入 11 槽倍率台强化主弹；优先使用弹药库存作副弹，不占现役 3 槽。',
+        body: '副弹拆珠落入倍率台强化主弹，不占现役槽。',
         accent: '#10b981',
     }),
     [DISCLOSURE_KEYS.PINBOARD_EDIT]: Object.freeze({
@@ -42,7 +43,7 @@ export const FEATURE_TIPS = Object.freeze({
         icon: '🧩',
         badge: '构筑解锁',
         title: '编辑钉板已开启',
-        body: '你已获得钉盘组件或符文！投珠前可点「编辑钉板」装配模块或定向赋能白钉，长期塑造专属钉盘。',
+        body: '点「编辑钉板」装配组件或赋能白钉。',
         accent: '#38bdf8',
     }),
     [DISCLOSURE_KEYS.RUNE_INFUSION]: Object.freeze({
@@ -50,7 +51,7 @@ export const FEATURE_TIPS = Object.freeze({
         icon: '🔮',
         badge: '符文灌注',
         title: '符文赋能已就绪',
-        body: '在钉盘编辑器中使用「符文赋能」，可消耗符文把指定范围内的白钉永久同化为对应属性钉。',
+        body: '消耗符文可将白钉永久同化为属性钉。',
         accent: '#a855f7',
     }),
     [DISCLOSURE_KEYS.PEG_ASSIMILATION]: Object.freeze({
@@ -58,7 +59,7 @@ export const FEATURE_TIPS = Object.freeze({
         icon: '✨',
         badge: '钉盘同化',
         title: '属性珠同化了白钉！',
-        body: '属性珠撞击普通白钉时有珍贵小概率永久同化白钉，亦可凭符文定点同化，让钉盘越打越强。',
+        body: '属性珠撞击白钉有概率永久同化，越打越强。',
         accent: '#d29c2a',
     }),
     [DISCLOSURE_KEYS.REFINEMENT_QUENCH]: Object.freeze({
@@ -66,7 +67,7 @@ export const FEATURE_TIPS = Object.freeze({
         icon: '⚗️',
         badge: '超凡共鸣',
         title: '检测到未知超凡共鸣',
-        body: '你的弹药某项属性已触及超凡阈值！可在倍率熔炉或弹药库中开启「淬火」，感应未知形态。',
+        body: '属性达超凡阈值，可在熔炉或弹药库淬火。',
         accent: '#c49a45',
     }),
 });
@@ -285,7 +286,7 @@ function ensureDisclosureStyles() {
             left: 50%;
             transform: translateX(-50%);
             width: min(350px, calc(100vw - 20px));
-            z-index: 10050;
+            z-index: ${Z_INDEX.DISCLOSURE ?? 7350};
             pointer-events: none;
             display: flex;
             justify-content: center;
@@ -296,7 +297,7 @@ function ensureDisclosureStyles() {
             width: 100%;
             background: linear-gradient(160deg, rgba(15, 23, 42, 0.96), rgba(9, 13, 26, 0.97));
             border: 1.5px solid var(--v12-tip-accent, #fbbf24);
-            border-radius: 12px;
+            border-radius: 0;
             padding: 10px 12px;
             box-shadow: 0 12px 32px rgba(0, 0, 0, 0.58), 0 0 18px rgba(251, 191, 36, 0.16);
             color: #f8fafc;
@@ -342,7 +343,7 @@ function ensureDisclosureStyles() {
             font-size: 10px;
             font-weight: 700;
             padding: 1px 6px;
-            border-radius: 999px;
+            border-radius: 0;
             background: rgba(255, 255, 255, 0.1);
             color: var(--v12-tip-accent, #fde68a);
             border: 1px solid rgba(255, 255, 255, 0.16);
@@ -365,7 +366,7 @@ function ensureDisclosureStyles() {
             border: 1px solid rgba(255, 255, 255, 0.22);
             background: rgba(30, 41, 59, 0.9);
             color: #e2e8f0;
-            border-radius: 7px;
+            border-radius: 0;
             padding: 3px 10px;
             font-size: 11px;
             font-weight: 700;

@@ -239,6 +239,13 @@ export const marble_shop_system = {
         onDepart = null,
         onOpenRunShop = null,
     } = {}) {
+        if (merchantMode && typeof this.ui_showRunShop === 'function') {
+            return this.ui_showRunShop(onClose, {
+                reason: 'merchant_redirect',
+                onDepart,
+                returnFocus,
+            });
+        }
         if (this._marbleShopSession || !this._runId || this.gameOver) return false;
         const dialog = element('dialog', {
             id: 'marble-shop-dialog',

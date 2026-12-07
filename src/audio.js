@@ -2589,6 +2589,236 @@ class SoundManager {
             this._playToneLayer({ type: 'triangle', freq: 440, endFreq: 310, volume: 0.042, duration: 0.045, output: 'peg' });
         }
     }
+
+    // ─────────────────────────────────────────────
+    //  [Ver 15.3] 独立演出音效 & 仪式 BGM 闪避代理
+    // ─────────────────────────────────────────────
+
+    acquireCeremonyDuck(token = 'default', opts = {}) {
+        if (this._musicController && typeof this._musicController.acquireCeremonyDuck === 'function') {
+            return this._musicController.acquireCeremonyDuck(token, opts);
+        }
+        if (!this._fallbackDucks) this._fallbackDucks = new Map();
+        const key = String(token || 'default');
+        const prev = this._fallbackDucks.get(key);
+        if (prev?.timer) clearTimeout(prev.timer);
+        const targetGain = clamp(Number(opts.targetGain) || 0.35, 0.05, 1.0);
+        const timer = setTimeout(() => this.releaseCeremonyDuck(key), Math.max(200, Number(opts.watchdogMs) || 2400));
+        if (timer && typeof timer.unref === 'function') timer.unref();
+        this._fallbackDucks.set(key, { targetGain, timer });
+        this._applyFallbackCeremonyDuck(opts.attackSec ?? 0.08);
+        return this._fallbackDucks.size;
+    }
+
+    releaseCeremonyDuck(token = 'default', opts = {}) {
+        if (this._musicController && typeof this._musicController.releaseCeremonyDuck === 'function') {
+            return this._musicController.releaseCeremonyDuck(token, opts);
+        }
+        if (!this._fallbackDucks) return false;
+        const key = String(token || 'default');
+        const entry = this._fallbackDucks.get(key);
+        if (!entry) return false;
+        if (entry.timer) clearTimeout(entry.timer);
+        this._fallbackDucks.delete(key);
+        this._applyFallbackCeremonyDuck(opts.releaseSec ?? 0.26);
+        return true;
+    }
+
+    resetCeremonyDuck() {
+        if (this._musicController && typeof this._musicController.resetCeremonyDuck === 'function') {
+            this._musicController.resetCeremonyDuck();
+        }
+        if (this._fallbackDucks) {
+            for (const entry of this._fallbackDucks.values()) {
+                if (entry?.timer) clearTimeout(entry.timer);
+            }
+            this._fallbackDucks.clear();
+            this._applyFallbackCeremonyDuck(0.18);
+        }
+    }
+
+    _applyFallbackCeremonyDuck(tc = 0.12) {
+        const gainParam = this.bgmToneBus?.gain;
+        if (!gainParam) return;
+        let target = 1.0;
+        if (this._fallbackDucks && this._fallbackDucks.size > 0) {
+            for (const entry of this._fallbackDucks.values()) {
+                if (entry.targetGain < target) target = entry.targetGain;
+            }
+        }
+        try {
+            const now = this.ctx.currentTime;
+            if (typeof gainParam.cancelAndHoldAtTime === 'function') {
+                gainParam.cancelAndHoldAtTime(now);
+            } else if (typeof gainParam.cancelScheduledValues === 'function') {
+                gainParam.cancelScheduledValues(now);
+                gainParam.setValueAtTime(Number.isFinite(gainParam.value) ? gainParam.value : target, now);
+            }
+            gainParam.setTargetAtTime(target, now, Math.max(0.02, Number(tc) || 0.12));
+        } catch {
+            try { gainParam.value = target; } catch { /* ignore */ }
+        }
+    }
+
+    playRoundBanner(isBossRound = false) {
+        this._ensureContextActive();
+        if (this.muted || !this._checkCooldown('roundBanner', 180)) return;
+        if (isBossRound) {
+            this._playToneLayer({ type: 'sawtooth', freq: 92, endFreq: 55, volume: 0.12, duration: 0.42, attack: 0.01, filterType: 'lowpass', filterFreq: 680, output: 'hall', priority: 'high' });
+            this._playBellNote(this.scaleFreq(3), { volume: 0.1, duration: 0.48, delay: 0.04, output: 'hall', shimmer: 0.4, priority: 'high' });
+            this._playBellNote(this.scaleFreq(6), { volume: 0.09, duration: 0.54, delay: 0.11, output: 'hall', shimmer: 0.45, priority: 'high' });
+        } else {
+            this._playBellNote(this.scaleFreq(5), { volume: 0.085, duration: 0.34, output: 'hall', shimmer: 0.35, priority: 'high' });
+            this._playBellNote(this.scaleFreq(7), { volume: 0.065, duration: 0.36, delay: 0.05, output: 'hall', shimmer: 0.38, priority: 'high' });
+        }
+    }
+
+    playBossEntrance(bossId = '', isBigBoss = false) {
+        this._ensureContextActive();
+        if (this.muted || !this._checkCooldown(`bossEntrance:${bossId}`, 300)) return;
+        this._playToneLayer({
+            type: 'sine',
+            freq: isBigBoss ? 120 : 145,
+            endFreq: isBigBoss ? 36 : 44,
+            volume: isBigBoss ? 0.22 : 0.17,
+            duration: isBigBoss ? 0.72 : 0.54,
+            attack: 0.008,
+            output: 'hall',
+            priority: 'high',
+        });
+        this._playNoiseLayer({
+            volume: isBigBoss ? 0.11 : 0.08,
+            duration: 0.46,
+            attack: 0.04,
+            filterType: 'bandpass',
+            freq: 260,
+            endFreq: 1400,
+            q: 1.4,
+            output: 'hall',
+            priority: 'high',
+        });
+        const notes = isBigBoss ? [1, 3, 5, 8] : [2, 5, 7];
+        notes.forEach((st, idx) => {
+            this._playBellNote(this.scaleFreq(st) * 0.5, {
+                volume: 0.105 - idx * 0.012,
+                duration: 0.78,
+                delay: 0.06 + idx * 0.09,
+                output: 'hall',
+                pan: (idx - 1) * 0.2,
+                shimmer: 0.55,
+                priority: 'high',
+            });
+        });
+    }
+
+    playBossBreak() {
+        this._ensureContextActive();
+        if (this.muted || !this._checkCooldown('bossBreak', 140)) return;
+        this._playNoiseLayer({ volume: 0.11, duration: 0.16, filterType: 'highpass', freq: 1800, endFreq: 720, output: 'hall', priority: 'high' });
+        this._playToneLayer({ type: 'sine', freq: 170, endFreq: 48, volume: 0.17, duration: 0.36, attack: 0.003, output: 'hall', priority: 'high' });
+        [5, 7, 10].forEach((st, idx) => {
+            this._playBellNote(this.scaleFreq(st), {
+                volume: 0.11 - idx * 0.015,
+                duration: 0.46,
+                delay: idx * 0.035,
+                output: 'hall',
+                shimmer: 0.62,
+                priority: 'high',
+            });
+        });
+    }
+
+    playBossEnrage() {
+        this._ensureContextActive();
+        if (this.muted || !this._checkCooldown('bossEnrage', 240)) return;
+        this._playToneLayer({
+            type: 'sawtooth',
+            freq: 110,
+            endFreq: 240,
+            volume: 0.14,
+            duration: 0.48,
+            attack: 0.03,
+            filterType: 'lowpass',
+            filterFreq: 420,
+            filterEndFreq: 2200,
+            output: 'hall',
+            priority: 'high',
+        });
+        this._playNoiseLayer({ volume: 0.09, duration: 0.34, filterType: 'bandpass', freq: 900, endFreq: 2600, q: 1.8, output: 'hall', priority: 'high' });
+        this._playBellNote(this.scaleFreq(4), { volume: 0.1, duration: 0.55, delay: 0.08, output: 'hall', shimmer: 0.5, priority: 'high' });
+    }
+
+    playBossDefeat(isBigBoss = false) {
+        this._ensureContextActive();
+        if (this.muted || !this._checkCooldown('bossDefeat', 260)) return;
+        this._playToneLayer({ type: 'sine', freq: 160, endFreq: 38, volume: isBigBoss ? 0.22 : 0.17, duration: 0.65, attack: 0.004, output: 'hall', priority: 'high' });
+        const chord = isBigBoss ? [3, 5, 7, 8, 10, 12] : [3, 5, 8, 10];
+        chord.forEach((st, idx) => {
+            this._playBellNote(this.scaleFreq(st), {
+                volume: 0.105 - idx * 0.008,
+                duration: 0.72 + idx * 0.06,
+                delay: 0.04 + idx * 0.055,
+                output: 'hall',
+                pan: (idx - chord.length / 2) * 0.16,
+                shimmer: 0.58,
+                priority: 'high',
+            });
+        });
+    }
+
+    playMerchantArrival() {
+        this._ensureContextActive();
+        if (this.muted || !this._checkCooldown('merchantArrival', 240)) return;
+        [5, 7, 9, 10].forEach((st, idx) => {
+            this._playBellNote(this.scaleFreq(st), {
+                volume: 0.075,
+                duration: 0.42,
+                delay: idx * 0.06,
+                output: 'hall',
+                pan: (idx - 1.5) * 0.18,
+                shimmer: 0.42,
+                priority: 'high',
+            });
+        });
+    }
+
+    playShopPurchase(kind = 'default') {
+        this._ensureContextActive();
+        if (this.muted || !this._checkCooldown(`shopPurchase:${kind}`, 80)) return;
+        const baseStep = kind === 'relic' ? 6 : (kind === 'marble' ? 5 : 4);
+        this._playBellNote(this.scaleFreq(baseStep), { volume: 0.085, duration: 0.24, output: 'peg', shimmer: 0.35, priority: 'high' });
+        this._playBellNote(this.scaleFreq(baseStep + 3), { volume: 0.075, duration: 0.32, delay: 0.05, output: 'hall', shimmer: 0.45, priority: 'high' });
+    }
+
+    playRunFinale(outcome = 'defeat') {
+        this._ensureContextActive();
+        if (this.muted || !this._checkCooldown(`runFinale:${outcome}`, 300)) return;
+        if (outcome === 'victory') {
+            [3, 5, 7, 10, 12].forEach((st, idx) => {
+                this._playBellNote(this.scaleFreq(st), {
+                    volume: 0.11 - idx * 0.008,
+                    duration: 0.9,
+                    delay: idx * 0.08,
+                    output: 'hall',
+                    pan: (idx - 2) * 0.2,
+                    shimmer: 0.65,
+                    priority: 'high',
+                });
+            });
+        } else {
+            this._playToneLayer({ type: 'sine', freq: 115, endFreq: 42, volume: 0.16, duration: 0.65, attack: 0.01, output: 'hall', priority: 'high' });
+            [4, 2, 0].forEach((st, idx) => {
+                this._playBellNote(this.scaleFreq(st) * 0.5, {
+                    volume: 0.085,
+                    duration: 0.72,
+                    delay: idx * 0.12,
+                    output: 'hall',
+                    shimmer: 0.3,
+                    priority: 'high',
+                });
+            });
+        }
+    }
 }
 
 let _audioInstance = null;

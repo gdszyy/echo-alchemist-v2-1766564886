@@ -375,8 +375,8 @@ export function drawTwinBrassFeedRails(g, geom, mechSwap, nowSec = 0) {
 export function drawBreechWindowAndLcd(g, game, head, bx, by, ang, recoil, nowMs) {
     const { bearing, scale, mechSwap, dockTopPx, leftRailFootX, rightRailFootX, pedestalBot } = head;
     const nowSec = (Number.isFinite(nowMs) ? nowMs : (typeof performance !== 'undefined' ? performance.now() : Date.now())) / 1000;
-    const dx = Math.round(-Math.cos(ang) * recoil * 0.35);
-    const dy = Math.round(-Math.sin(ang) * recoil * 0.35);
+    const dx = Math.round(-Math.cos(ang) * recoil * 0.42);
+    const dy = Math.round(-Math.sin(ang) * recoil * 0.42);
     const cx = bx + dx;
     const cy = by + dy;
 
@@ -553,12 +553,34 @@ export function drawBreechWindowAndLcd(g, game, head, bx, by, ang, recoil, nowMs
         g.restore();
     }
 
+    // 5.5 两侧液压制退杆（随真实后坐位移联动回退与复位）
+    const rodSpan = bezelR + Math.max(2.4, 3.2 * scale);
+    const rodLen = Math.max(5, Math.round(bearing * 0.34));
+    const rodRetract = Math.min(rodLen * 0.55, recoil * 0.5);
+    for (const side of [-1, 1]) {
+        const anchorX = bx + side * rodSpan;
+        const anchorY = by + Math.round(bearing * 0.18);
+        const headX = Math.round(anchorX + dx * 0.65);
+        const headY = Math.round(anchorY - rodLen + rodRetract + dy * 0.45);
+        rect(g, anchorX - 2, anchorY - 2, 4, 4, INK);
+        rect(g, anchorX - 1, anchorY - 1, 2, 2, B[3]);
+        g.strokeStyle = INK;
+        g.lineWidth = Math.max(2.4, 3 * scale);
+        g.beginPath();
+        g.moveTo(anchorX, anchorY);
+        g.lineTo(headX, headY);
+        g.stroke();
+        g.strokeStyle = recoil > 2 ? B[6] : B[4];
+        g.lineWidth = Math.max(1.2, 1.6 * scale);
+        g.stroke();
+    }
+
     // 6. 炮膛正下方嵌入式 7 段复古液晶连射屏（严格收纳于炮台安全区内，绝不下探遮挡底栏）
     const lcdW = Math.max(22, Math.round(bearing * 1.14));
     const lcdH = Math.max(9, Math.min(13, Math.round(bearing * 0.38)));
-    const lcdX = Math.round(bx - lcdW * 0.5);
+    const lcdX = Math.round(bx + dx * 0.35 - lcdW * 0.5);
     const maxLcdY = Math.max(by + bezelR - 2, Math.min(pedestalBot - lcdH, dockTopPx - lcdH - 2));
-    const lcdY = Math.min(maxLcdY, Math.round(by + bezelR + 1));
+    const lcdY = Math.min(maxLcdY, Math.round(by + bezelR + 1 + dy * 0.35));
     const lcdText = shotCount > 0 ? `×${shotCount}` : '--';
     drawSevenSegLcd(g, lcdX, lcdY, lcdW, lcdH, lcdText, {
         isMulti: shotCount >= 2,

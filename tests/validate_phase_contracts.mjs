@@ -91,10 +91,10 @@ check(has(uiSystem, /ui_resetCombatPhaseHud\s*\(options\s*=\s*\{\}\)/), 'ui_rese
 check(has(calcUtils, /calc_isEnemyInsideCombatWalls\s*\(enemy\)[\s\S]*sys_getCombatBounds[\s\S]*bottom\s*>\s*bounds\.top/), 'combat clear counting uses wall-intersection helper');
 check(!has(gamePhase, /pos\.y\s*>\s*0\s*&&\s*this\.phase_isEnemyClearable/), 'combat clear checks no longer gate enemies by pos.y > 0');
 check(!has(combatSystem, /unlockedSlots\.push\(['"]skill_point['"]\)/), 'skill recompute no longer injects pinboard skill_point slots');
-check(has(combatSystem, /unlockedSlots\.includes\(['"]skill_point['"]\)[\s\S]{0,180}filter\(t\s*=>\s*t\s*!==\s*['"]skill_point['"]\)/), 'skill recompute removes legacy skill_point slots');
-check(has(gamePhase, /\[\.\.\.\(this\.unlockedSlots\s*\|\|\s*\[\]\)\]\.filter\(t\s*=>\s*t\s*!==\s*['"]skill_point['"]\)/), 'pinboard generation filters retired skill_point slots');
+check(has(combatSystem, /for\s*\(\s*const\s+baseSlot\s+of\s*\[\s*['"]multicast['"]\s*,\s*['"]skill_point['"]\s*\]\s*\)/), 'skill recompute initializes default multicast and skill_point base slots');
+check(has(gamePhase, /type\s*===\s*['"]multicast['"]\s*\|\|\s*type\s*===\s*['"]skill_point['"]/), 'pinboard generation preserves default multicast and skill_point slots');
 check(
-    has(config, /id:\s*['"]relic_sage_apothecary['"][\s\S]{0,260}effect:\s*['"]unlock_potion_alchemy['"]/) &&
+    has(config, /id:\s*['"]relic_sage_apothecary['"][\s\S]{0,260}effect:\s*['"](?:unlock|enhance)_potion_alchemy['"]/) &&
     has(config, /const\s+POTION_SPELL_DB\s*=\s*\[[\s\S]*potion_frost_seal[\s\S]*potion_overload_vial/) &&
     has(config, /potionAlchemyFailRefundRatio:\s*0\.35/) &&
     has(config, /POTION_SPELL_DB,/),
@@ -102,7 +102,7 @@ check(
 );
 check(
     has(shop, /relic\.effect\s*===\s*['"]unlock_potion_alchemy['"][\s\S]{0,260}potionAlchemyUnlocked\s*=\s*true/) &&
-    has(runeLauncher, /ui_confirmPotionAlchemy\s*\(\)/) &&
+    has(runeLauncher, /ui_confirmPotionAlchemy\s*\(/) &&
     has(runeLauncher, /resolvePotionSpellContent\s*\(runes,\s*RUNEWORD_DB\)/) &&
     has(potionSpellContent, /resolvePotionSpellContent\s*\(selectedRunes\s*=\s*\[\],\s*runewordDb\s*=\s*\[\]\)/) &&
     has(potionSpellContent, /runeword_meltdown[\s\S]{0,120}potion_molten_flask/) &&
@@ -111,10 +111,10 @@ check(
     'sage apothecary unlocks the C4 spellContent alchemy table flow'
 );
 check(
-    has(core, /potionAlchemyUnlocked\s*=\s*false/) &&
+    has(core, /potionAlchemyUnlocked\s*=\s*true/) &&
     has(gameSystem, /preparedPotionSpell:\s*this\.preparedPotionSpell/) &&
     has(gameSystem, /knownPotionSpellIds:\s*\(this\.knownPotionSpellIds\s*\|\|\s*\[\]\)\.slice\(\)/) &&
-    has(gameSystem, /this\.potionAlchemyUnlocked\s*=\s*!!state\.potionAlchemyUnlocked\s*\|\|\s*\(this\.ownedRelics\s*\|\|\s*\[\]\)\.includes\(['"]relic_sage_apothecary['"]\)/),
+    has(gameSystem, /this\.potionAlchemyUnlocked\s*=\s*true/),
     'potion alchemy run state is initialized, saved, and restored'
 );
 check(
@@ -124,7 +124,7 @@ check(
     has(gamePhase, /phase_startCombatPhase\s*\(\)\s*\{[\s\S]{0,260}ui_handlePotionAlchemyInterrupt\(['"]enter_combat['"]\)/) &&
     has(gameSystem, /sys_showRoundStartBanner\s*\(\)[\s\S]*ui_handlePotionAlchemyInterrupt\(['"]enter_combat['"]\)[\s\S]*return\s+false/) &&
     has(gameSystem, /this\._potionAlchemyDraft\.restoredFromSave\s*=\s*true/) &&
-    has(runeLauncher, /const\s+currentCharges[\s\S]{0,260}window\.confirm/),
+    has(runeLauncher, /const\s+currentCharges[\s\S]{0,260}(?:ui_showConfirmModal|window\.confirm)/),
     'potion alchemy C1 interruption and overwrite boundaries are guarded'
 );
 check(
@@ -316,17 +316,17 @@ const shopEntry = read('src/ui/regrind_entry.js');
 const regrindHud = read('src/ui/workshop_regrind_hud.js');
 check(has(core, /run_shop,\s*marble_shop_system/)
     && has(shopEntry, /command === 'marbles'[\s\S]{0,180}ui_openMarbleShop/)
-    && has(regrindHud, /case 'regrind-shop':[\s\S]{0,180}ui_openMarbleShop\?\.\(\{\s*tab:\s*'pinboards'/)
-    && has(runShop, /run-shop-arcade-link[\s\S]*ui_openMarbleShop/)
+    && has(regrindHud, /case 'regrind-shop':[\s\S]{0,180}ui_showRunShop/)
+    && !has(runShop, /run-shop-arcade-link/)
     && !has(runShop, /kind:\s*['"](?:marble_pack|module)['"]/),
-    'combat, idle grinding and the former merchant all lead to the independent shop; old stock stays off the shelf');
+    'combat, idle grinding and the former merchant all lead to the pure-sell stage shop; old stock stays off the shelf');
 const { marble_shop_system } = await import('../src/ui/marble_shop.js');
 const { MARBLE_SHOP_PRICE } = await import('../src/marble_shop_data.js');
 const { workshopCreatePurchaseJournal, workshopApplyPurchaseJournal } = await import('../src/workshop_flow.js');
-const shopCheckpoint = { savedAt: 1000, round: 4, phase: 'combat', resumePoint: 'combat_idle', runFragments: 18 };
+const shopCheckpoint = { savedAt: 1000, round: 4, phase: 'combat', resumePoint: 'combat_idle', runFragments: MARBLE_SHOP_PRICE };
 let drawJournal;
 const draw = {
-    _runId: 'phase-contract-draw', round: 4, phase: 'combat', runFragments: 18, pendingWorkshopPacks: [],
+    _runId: 'phase-contract-draw', round: 4, phase: 'combat', runFragments: MARBLE_SHOP_PRICE, pendingWorkshopPacks: [],
     sys_commitWorkshopPurchase(operation) {
         drawJournal = workshopCreatePurchaseJournal(shopCheckpoint, drawJournal, operation);
         return { ok: !!drawJournal };
@@ -341,15 +341,15 @@ const firstDraw = draw.ui_buyMarbleShopPack({ rng: () => 0 });
 const repeatedDraw = draw.ui_buyMarbleShopPack({ rng: () => 0 });
 const restoredDraw = workshopApplyPurchaseJournal(shopCheckpoint, drawJournal);
 const reappliedDraw = workshopApplyPurchaseJournal(restoredDraw.state, drawJournal);
-check(MARBLE_SHOP_PRICE === 18 && firstDraw.ok && repeatedDraw.reason === 'funds'
+check(MARBLE_SHOP_PRICE === 12 && firstDraw.ok && repeatedDraw.reason === 'funds'
     && draw.phase === 'combat' && draw.runFragments === 0 && draw.pendingWorkshopPacks.length === 1
-    && drawJournal?.operations.length === 1 && drawJournal.operations[0].price === 18
+    && drawJournal?.operations.length === 1 && drawJournal.operations[0].price === MARBLE_SHOP_PRICE
     && restoredDraw.state?.runFragments === 0 && reappliedDraw.appliedIds.length === 0
     && reappliedDraw.state?.pendingWorkshopPacks.length === 1
     && reappliedDraw.state.pendingWorkshopPacks[0].id === firstDraw.pack.id
     && has(gameSystem, /this\.workshop_handleSafeBoundary\(\)/)
     && has(workshopHud, /workshop_handleSafeBoundary\(\)[\s\S]+?this\.workshop_startPack\(pack,/),
-    'one 18-fragment draw stays in combat and enqueues a sealed pack; journal replay cannot charge or enqueue it again');
+    'one fragment draw stays in combat and enqueues a sealed pack; journal replay cannot charge or enqueue it again');
 const affinityRelics = RELIC_DB.filter(relic => relic.effect === 'unlock_marble');
 check(affinityRelics.length > 0 && affinityRelics.every(relic => {
     const bottomOnly = CONFIG.gameplay.bottomRewardOnlyTypes.includes(relic.marbleType);
@@ -483,7 +483,7 @@ check(has(gamePhase, /_restoreLivingArmorForTurn[\s\S]{0,160}_tickPhaseShieldFor
 check(
     has(enemy, /_tickBossPhysicsForTurn\s*\(\)[\s\S]{0,2600}bossType\s*===\s*['"]devourer['"][\s\S]{0,2600}bossType\s*===\s*['"]ouroboros['"]/) &&
     has(enemy, /_tickBossMechanicsForTurn\s*\(game\)[\s\S]{0,1200}_tickTeslaNetwork\(game\)[\s\S]{0,1200}_tickGlaciesFrostSeams\(game\)[\s\S]{0,1200}_tickViridisSporeArmor\(game\)[\s\S]{0,1200}_tickDevourerMawField\(game\)[\s\S]{0,1200}_tickChimeraMawField\(game,\s*\{\s*summon:\s*false\s*\}\)[\s\S]{0,1200}_tickOuroborosOrbit\(game\)/) &&
-    has(enemy, /startTurnAction\s*\(game\)[\s\S]{0,220}_tickBossPhysicsForTurn\(\)[\s\S]{0,2600}_tickBossMechanicsForTurn\(game\)/),
+    has(enemy, /startTurnAction\s*\(game\)[\s\S]{0,420}_tickBossPhysicsForTurn\(\)[\s\S]{0,2600}_tickBossMechanicsForTurn\(game\)/),
     'Boss turn start uses centralized physics and mechanics tick gateways'
 );
 check(has(enemy, /if\s*\(!skipMove\s*&&\s*this\._isChimeraBoss\?\.\(\)\)\s*\{[\s\S]{0,120}this\._chimeraSummonFeedersForTurn\(game\)/), 'Chimera summons thermal feeds after normal action resolution instead of turn-start tick');
@@ -702,7 +702,7 @@ check(has(enemyV2Metadata, /targeting:\s*['"][^'"]*穿透会被拦下/), 'deflec
 check(!has(enemyV2Metadata, /\bcounter:/), 'V2 enemy metadata no longer uses counter fields');
 check(has(gameSystem, /runShopFirstOfferRound\)\s*\|\|\s*3|runShopFirstOfferRound\s*\|\|\s*3/), 'run shop first scheduled visit defaults to round 3');
 check(has(gameSystem, /runShopVisitDurationRounds\s*\|\|\s*2/), 'run shop visits default to a two-round stay');
-check(has(gameSystem, /sys_rollNextRunShopRound[\s\S]*runShopRandomWaitMin[\s\S]*fromRound/), 'run shop next visit rolls between configured min wait and current round');
+check(has(gameSystem, /sys_rollNextRunShopRound[\s\S]*nextChapterShop[\s\S]*runShopNextOfferRound\s*=\s*targetRound/), 'run shop next visit rolls on chapter cadence');
 check(has(gameSystem, /sys_maybeOfferRunShopBeforeRoundStart\s*\(\)\s*\{[\s\S]*sys_updateRunShopScheduleForRound\(\)[\s\S]*return\s+false/), 'round-start merchant schedule updates without blocking the banner');
 check(has(gameSystem, /_runShopInventoryGeneratedForRound/), 'run shop inventory generation marker is persisted with run state');
 check(has(gameSystem, /runShopStarterBoostDamageRounds/), 'starter merchant boost damage duration is persisted with run state');
@@ -726,7 +726,7 @@ check(
     has(combatSystem, /const\s+pierceLevel\s*=\s*Math\.max\(0,\s*toFiniteNumber\(recipe\.pierce,\s*0\)\)/) &&
     has(combatSystem, /const\s+mainWidth\s*=\s*getLaserBeamWidth\(recipe\)/) &&
     has(audioSystem, /const\s+safeFreq\s*=\s*Number\.isFinite\(Number\(freq\)\)/) &&
-    has(audioSystem, /osc\.frequency\.setValueAtTime\(safeFreq,\s*now\)/),
+    has(audioSystem, /(?:osc\.frequency\.setValueAtTime\(safeFreq,\s*now\)|freq:\s*safeFreq)/),
     'laser shots with isLaser but no laser level normalize finite beam/audio parameters'
 );
 check(has(gamePhase, /const\s+allPegTypes\s*=\s*\[\s*['"]bounce['"]\s*,\s*['"]damage['"]\s*\]/), 'gathering random peg pool only includes pure bounce and damage pegs');
@@ -742,18 +742,18 @@ check(has(gameOver, /ui_clearTransientOverlays\s*\(\)/), 'gameover trigger clear
 check(has(gameOver, /meta_addCurrency\(settled\)/), 'gameover settlement writes leftover run fragments through unified resource API');
 check(has(read('src/ui/shop.js'), /meta_getResourceCount\(['"]rune_fragments['"]\)/), 'meta shop currency display reads unified rune fragment resource');
 check(has(indexHtml, /id=["']shop-resource-overview["']/), 'meta shop has a visible resource overview container');
-check(has(read('src/ui/shop.js'), /Object\.values\(META_SHOP_CONFIG\.resources\s*\|\|\s*\{\}\)\.forEach/), 'meta shop resource overview renders every configured resource');
+check(has(read('src/ui/shop.js'), /primaryIds\s*=\s*\['rune_fragments',\s*'alchemy_essence'\][\s\S]*META_SHOP_CONFIG\.resources/), 'meta shop resource overview renders primary configured resources');
 check(has(read('src/ui/shop.js'), /debugStartRelicIds[\s\S]*selectedSet[\s\S]*debugStartRelicId/), 'debug relic picker persists multiple next-run relics with legacy single-id compatibility');
 check(has(read('src/game_system.js'), /debugStartRelicIds[\s\S]*debugStartRelics[\s\S]*forEach\(relic[\s\S]*ui_selectRelic\(relic,\s*\{\s*skipClose:\s*true/), 'new run applies every selected debug start relic');
 check(has(indexHtml, /relic-debug-picker \.relic-card\.selected/), 'debug relic picker has visible multi-select state');
-check(has(read('src/config.js'), /debugShopDefaultEnabled:\s*true/), 'debug tool category is visible by default');
+check(has(read('src/config.js'), /debugShopDefaultEnabled:\s*false/), 'debug tool category is hidden by default');
 check(has(read('src/ui/shop.js'), /debugShopDisabled[\s\S]*debugShopDefaultEnabled[\s\S]*echo_debug_shop['"]\)\s*===\s*['"]1/), 'meta shop debug tab honors default-on config and localStorage override');
 check(has(read('src/ui_system.js'), /debugShopDisabled[\s\S]*debugShopDefaultEnabled[\s\S]*echo_debug_shop['"]\)\s*===\s*['"]1/), 'debug purchase guard honors default-on config and localStorage override');
 check(has(read('src/ui/rune_launcher.js'), /meta_getResourceCount\(['"]rune_fragments['"]\)/), 'rune launcher shard display reads unified rune fragment resource');
-check(has(indexHtml, /game\.ui_abandonRunToMeta\(\)/), 'pause abandon button uses ui_abandonRunToMeta');
+check(has(indexHtml, /game\.ui_requestAbandonRun\(\)/) && has(read('src/ui_system.js'), /ui_requestAbandonRun[\s\S]*ui_abandonRunToMeta/), 'pause abandon button uses ui_requestAbandonRun -> ui_abandonRunToMeta');
 check(has(indexHtml, /id=["']run-shop-status-dock["']/), 'run-shop countdown dock exists');
 check(has(runShop, /const\s+visiblePhase\s*=\s*this\.phase\s*===\s*['"]gathering['"]\s*\|\|\s*this\.phase\s*===\s*['"]combat['"]/), 'run shop countdown remains visible in gathering and combat');
-check(has(gamePhase, /multicast:\s*Math\.max\(0,\s*Math\.floor\(marbleDef\.multicast\s*\|\|\s*0\)\)/), 'gathering sessions inherit stored marble multicast layers');
+check(has(gamePhase, /multicast:\s*Math\.max\(0,\s*Math\.floor\(marbleDef\?\.multicast\s*\|\|\s*0\)\)/), 'gathering sessions inherit stored marble multicast layers');
 const inheritedShot = compileKnownAmmo({
     marbleQueue: [{ type:'white', collected:['pyro'], multicast:3 }],
     calc_compileCollectionToRecipe(marble, collected, multi) { return { type:marble.type, pyro:collected.length, multi }; },
@@ -786,8 +786,9 @@ const clampedCanvasPointFixture = hud_system.ui_getCanvasPointForElement.call({
 });
 check(clampedCanvasPointFixture?.x === 0 && clampedCanvasPointFixture?.y === 0, 'gathering HUD clamps off-canvas DOM targets to the canvas bounds');
 check(has(spawnSystem, /gathering-ammo-panel\[data-marble-index="\$\{chargeSession\.marbleIndex\}"\][\s\S]{0,420}ui_getCanvasPointForElement\(targetPanel\)/), 'gathering hit feedback targets the matching per-marble ammo panel');
-check(has(runShop, /kind:\s*['"]starter_boost['"]/), 'first run-shop visit can generate a free starter boost item');
-check(has(runShop, /runShopStarterBoostDamageRounds/), 'starter boost item displays a temporary damage duration');
+const stageCatalog = read('src/data/stage_shop_catalog.js');
+check(has(stageCatalog, /kind:\s*['"]starter_boost['"]/), 'first run-shop visit can generate a free starter boost item');
+check(has(stageCatalog, /runShopStarterBoostDamageRounds/), 'starter boost item displays a temporary damage duration');
 check(has(runShop, /ensureInventoryForCurrentVisit[\s\S]*_runShopInventoryGeneratedForRound/), 'run shop inventory is generated once per active visit');
 check(has(runShop, /ui_updateRunShopScheduleUI\s*\(\)/), 'run shop exposes bottom countdown UI renderer');
 

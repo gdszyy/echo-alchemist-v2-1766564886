@@ -217,12 +217,19 @@ function traceBodyPath(ctx, r, shapeMode) {
         ctx.lineTo(r * 0.56, r * 0.34);       // 下刃锋
         ctx.closePath();
     } else if (shapeMode === 'arrow') {
-        ctx.moveTo(r * 1.24, 0);
-        ctx.lineTo(-r * 0.25, -r * 0.88);
-        ctx.lineTo(-r * 0.96, -r * 0.56);
-        ctx.lineTo(-r * 0.62, 0);
-        ctx.lineTo(-r * 0.96, r * 0.56);
-        ctx.lineTo(-r * 0.25, r * 0.88);
+        // 细长锐利「破甲晶石长矛/矢刃」轮廓：前锋 +1.92r，双侧后掠晶翼 (-0.85r, ±0.78r)，尾羽燕尾 -1.48r
+        ctx.moveTo(r * 1.92, 0);
+        ctx.lineTo(r * 0.68, -r * 0.24);
+        ctx.lineTo(r * 0.04, -r * 0.19);
+        ctx.lineTo(-r * 0.85, -r * 0.78);
+        ctx.lineTo(-r * 0.72, -r * 0.23);
+        ctx.lineTo(-r * 1.48, -r * 0.34);
+        ctx.lineTo(-r * 1.12, 0);
+        ctx.lineTo(-r * 1.48, r * 0.34);
+        ctx.lineTo(-r * 0.72, r * 0.23);
+        ctx.lineTo(-r * 0.85, r * 0.78);
+        ctx.lineTo(r * 0.04, r * 0.19);
+        ctx.lineTo(r * 0.68, r * 0.24);
         ctx.closePath();
     } else {
         ctx.arc(0, 0, r, 0, Math.PI * 2);
@@ -1132,34 +1139,45 @@ export function drawCompositeAmmo(ctx, recipe, opts = {}) {
             ctx.lineTo(-r * 0.36, r * 0.66);
             ctx.stroke();
         } else {
-            // 穿透紫晶锻造矛尖（严格仅 pierce > 0）
-            const spearGrad = ctx.createLinearGradient(-r, 0, r * 1.26, 0);
-            spearGrad.addColorStop(0, p.bounce > 0 ? COMPOSITE_COLORS.bounce : '#7e22ce');
-            spearGrad.addColorStop(0.55, COMPOSITE_COLORS.pierce);
-            spearGrad.addColorStop(1, '#f5d0fe');
+            // 破甲晶石长矛/矢刃（严格仅 pierce > 0）
+            const spearGrad = ctx.createLinearGradient(-r * 1.48, 0, r * 1.92, 0);
+            spearGrad.addColorStop(0, p.bounce > 0 ? COMPOSITE_COLORS.bounce : '#581c87');
+            spearGrad.addColorStop(0.45, COMPOSITE_COLORS.pierce);
+            spearGrad.addColorStop(0.82, '#e879f9');
+            spearGrad.addColorStop(1, '#fdf4ff');
             ctx.fillStyle = spearGrad;
             ctx.fill();
             ctx.strokeStyle = COMPOSITE_COLORS.pierceLight;
             ctx.shadowColor = COMPOSITE_COLORS.pierce;
-            ctx.shadowBlur = Math.max(2.2, r * 0.36);
+            ctx.shadowBlur = Math.max(2.6, r * 0.42);
             ctx.lineWidth = Math.max(1.05, r * 0.13);
             ctx.stroke();
             ctx.shadowBlur = 0;
-            ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
-            ctx.lineWidth = Math.max(0.85, r * 0.10);
+            // 高对比中脊亮线
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+            ctx.lineWidth = Math.max(0.95, r * 0.11);
             ctx.beginPath();
-            ctx.moveTo(0, 0);
-            ctx.lineTo(r * 1.14, 0);
+            ctx.moveTo(-r * 1.10, 0);
+            ctx.lineTo(r * 1.88, 0);
+            ctx.stroke();
+            // 前端破风激波折线
+            ctx.strokeStyle = 'rgba(245, 208, 254, 0.88)';
+            ctx.lineWidth = Math.max(0.85, r * 0.095);
+            ctx.beginPath();
+            ctx.moveTo(r * 1.24, -r * 0.48);
+            ctx.lineTo(r * 2.02, 0);
+            ctx.lineTo(r * 1.24, r * 0.48);
             ctx.stroke();
         }
         ctx.restore();
     }
 
-    // 核心本体：统一单引擎调用（vfx: false 避免与本层完整复合外环特效重复叠画）
-    const coreR = shapeMode === 'sword' ? r * 0.68 : (isArrow ? r * 0.82 : r);
+    // 核心本体：统一单引擎调用（isArrow 缩小为镶嵌在矛身中后部的迷你宝石核心，彻底消除圆球感）
+    const coreR = shapeMode === 'sword' ? r * 0.68 : (isArrow ? r * 0.44 : r);
+    const arrowCoreShift = isArrow ? -r * 0.12 : 0;
     drawUnifiedOrb(ctx, {
-        x: 0,
-        y: 0,
+        x: arrowCoreShift * Math.cos(angle),
+        y: arrowCoreShift * Math.sin(angle),
         radius: coreR,
         recipe,
         type: primaryType,
@@ -1175,6 +1193,7 @@ export function drawCompositeAmmo(ctx, recipe, opts = {}) {
     // ── Layer 3: 高可读性内核叠加材质（轻透不遮暗琉璃核：冰裂 / 熔岩 / 毒泡 / 闪电芯 / 赤红裂纹 / 超载星芒 / 套娃内嵌核 / 激光准星） ──
     ctx.save();
     ctx.rotate(angle);
+    if (isArrow) ctx.translate(arrowCoreShift, 0);
     if (p.cryo > 0) drawCryoIceCore(ctx, coreR * 0.90, p.cryo, 'orb');
     if (p.explosive > 0) drawExplosiveLavaCore(ctx, coreR * 0.90, p.explosive, 'orb', t);
     if (p.venom > 0) {

@@ -54,8 +54,11 @@ export const Z_INDEX = Object.freeze({
     TRUTH_BOOK_OVERLAY: 6100,
     // L8: 全局提示与过场横幅 (7000–7999)
     BOSS_BANNER: 7100,
+    CEREMONY_COMBAT_FX: 7150,
     ROUND_BANNER: 7200,
+    CEREMONY_STAGE: 7250,
     TUTORIAL: 7300,
+    DISCLOSURE: 7350,
     TOAST: 7500,
     // L9: 非交互屏幕后处理覆膜 (9000)
     CRT: 9000,

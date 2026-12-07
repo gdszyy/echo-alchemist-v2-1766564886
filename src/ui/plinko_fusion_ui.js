@@ -1203,7 +1203,7 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
 
             <!-- [Ver 15.1] 双通道 Fever 狂热进度条（实心持久 + 半透明临时叠加，0..10 刻度 + 巡游游标指示器） -->
             <div class="pf-fever-meter" data-pf="fever-meter" data-fever-active="0">
-                <span class="pf-fever-label" data-pf="fever-label">🔥 FEVER</span>
+                <span class="pf-fever-label" data-pf="fever-label">🔥 狂热</span>
                 <div class="pf-fever-track" data-pf="fever-track" role="progressbar" aria-label="炼金狂热值" aria-valuemin="0" aria-valuemax="${PLINKO_FEVER_THRESHOLD}" aria-valuenow="0">
                     <div class="pf-fever-fill-persistent" data-pf="fever-fill-persistent" style="width:0%"></div>
                     <div class="pf-fever-fill-temp" data-pf="fever-fill-temp" style="left:0%;width:0%"></div>
@@ -1549,7 +1549,7 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
             els.feverFillTemp.style.width = `${(active ? 0 : tempPct).toFixed(1)}%`;
         }
         if (els.feverLabel) {
-            els.feverLabel.textContent = active ? '🔥 狂热中' : '🔥 FEVER';
+            els.feverLabel.textContent = active ? '🔥 狂热中' : '🔥 狂热';
         }
         if (els.feverReadout) {
             if (active) {
@@ -1624,7 +1624,7 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
                 session.floatTexts.push({
                     x: W * 0.5,
                     y: H * 0.66,
-                    text: '🔥 FEVER 狂热！全槽 ≥×1',
+                    text: '🔥 狂热！全槽 ≥×1',
                     color: '#fef08a',
                     life: 1.55,
                     scale: 1.24,
@@ -1749,12 +1749,11 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
             compact: true,
             round: game?.round,
             role: 'primary',
-            selected: isPicking && session.pickingSlot === 'primary',
-            badgeText: session.state === 'settled' ? '锻成主弹' : `主弹·${pOriginTag}`,
+            selected: false,
+            badgeText: session.state === 'settled' ? '锻成主弹' : `👑 主弹核心 · ${pOriginTag}`,
             showInfoBtn: true,
             infoBtnAttrs: 'data-pf-info="primary"',
-            extraClass: `pf-socket-main ${isPicking && session.pickingSlot === 'primary' ? 'is-focused' : ''} ${session.state === 'settled' ? 'is-forged' : ''}`,
-            dataAttrs: `data-pf-focus="primary"`,
+            extraClass: `pf-socket-main ${session.state === 'settled' ? 'is-forged' : ''}`,
             tokenSize: 34,
         });
 
@@ -1785,50 +1784,32 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
                         </div>
                     </div>
                 </div>`;
-        } else if (donorRefs.length === 1 && firstDonorRecipe) {
-            const dOriginTag = firstDonorRef.source === 'vault' ? `库存#${firstDonorRef.index + 1}` : `出战#${firstDonorRef.index + 1}`;
-            donorCardHtml = BulletCard.renderBulletCardHtml(firstDonorRecipe, {
-                index: firstDonorRef.index,
-                compact: true,
-                round: game?.round,
-                role: 'donor',
-                selected: isPicking && session.pickingSlot === 'donor',
-                badgeText: `素材·${dOriginTag}`,
-                statusBadgeHtml: `<span class="vbc-ctx-pill is-locked">拆${marbles.length}珠</span>`,
-                showInfoBtn: true,
-                infoBtnAttrs: 'data-pf-info="donor"',
-                extraClass: `pf-socket-donor ${isPicking && session.pickingSlot === 'donor' ? 'is-focused' : ''}`,
-                dataAttrs: `data-pf-focus="donor"`,
-                tokenSize: 34,
-            });
-        } else if (donorRefs.length > 1) {
-            // [Ver 14.0] 多弹珠素材合并汇总卡（Ver 13.6 像素 ICON + 数量精简风格，零长文案）
-            const tokenIconsHtml = donorRecipes.slice(0, 4).map((rec, i) => {
-                const url = getRecipeSpriteDataUrl(rec, 22);
-                return `<span class="vbc-token-frame" style="width:24px;height:24px;${i > 0 ? 'margin-left:-8px;' : ''}"><img src="${url}" alt="" class="vbc-token-img" /></span>`;
-            }).join('') + (donorRecipes.length > 4 ? `<span class="vbc-ctx-pill is-locked" style="margin-left:2px;">+${donorRecipes.length - 4}</span>` : '');
-            const mergedAttrIcons = donorSummary.groups.slice(0, 6).map(g => {
+        } else {
+            const donorChipsHtml = donorRefs.map((ref, idx) => {
+                const rec = donorRecipes[idx];
+                const id = refToId(ref);
+                const dImg = getRecipeSpriteDataUrl(rec, 18);
+                const dTag = ref.source === 'vault' ? `库${ref.index + 1}` : `槽${ref.index + 1}`;
+                return `<span class="pf-donor-chip">
+                    <img src="${dImg}" alt="" class="pf-mag-sprite" style="width:14px;height:14px;" />
+                    <span>${dTag}</span>
+                    ${isPicking ? `<button type="button" class="pf-donor-chip-x" data-pf-remove-donor="${id}" title="移出副弹 ${dTag}" aria-label="移出副弹 ${dTag}">✕</button>` : ''}
+                </span>`;
+            }).join('');
+            const mergedAttrIcons = donorSummary.groups.slice(0, 5).map(g => {
                 const url = getElementalMarbleDataUrl(g.key, false);
                 const am = getAttrMeta(g.key);
                 return `<span class="pf-orb-count" style="color:${am.color};font-size:10px;"><img src="${url}" alt="" class="pf-micro-orb"/>×${g.weight}</span>`;
             }).join('');
-            donorCardHtml = `<div class="vbc-card is-compact is-donor pf-socket-donor ${isPicking && session.pickingSlot === 'donor' ? 'is-focused' : ''}" data-pf-focus="donor" role="button" tabindex="0">
+            donorCardHtml = `<div class="vbc-card is-compact is-donor ${donorRefs.length === 0 ? 'vbc-empty' : ''} pf-socket-donor">
                     <div class="vbc-corner-bar">
-                        <div class="vbc-corner-left"><span class="vbc-role-tag">素材 ×${donorRefs.length}</span></div>
-                        <div class="vbc-corner-right"><span class="vbc-ctx-pill is-locked">拆${marbles.length}珠</span></div>
+                        <div class="vbc-corner-left"><span class="vbc-role-tag">⚗️ 副弹熔解区</span></div>
+                        <div class="vbc-corner-right"><span class="vbc-ctx-pill is-locked">已选 ${donorRefs.length} · 拆${marbles.length}珠</span></div>
                     </div>
-                    <div class="vbc-top-row" style="gap:4px;">
-                        <div style="display:inline-flex;align-items:center;flex:0 0 auto;">${tokenIconsHtml}</div>
-                        <div class="vbc-head-right">
-                            <div class="vbc-name-line"><span class="vbc-name">已选 ${donorRefs.length} 颗</span></div>
-                        </div>
-                    </div>
-                    <div style="display:flex;flex-wrap:wrap;gap:4px;align-items:center;padding-top:2px;border-top:1px solid rgba(148,163,184,0.16);">${mergedAttrIcons}</div>
-                </div>`;
-        } else {
-            donorCardHtml = `<div class="vbc-card is-compact is-donor vbc-empty pf-socket-donor ${isPicking && session.pickingSlot === 'donor' ? 'is-focused' : ''}" data-pf-focus="donor" role="button" tabindex="0">
-                    <span class="vbc-empty-dot">＋</span>
-                    <span class="vbc-empty-label">素材 · 已选 0 颗</span>
+                    ${donorRefs.length > 0
+                        ? `<div class="pf-donor-chip-list">${donorChipsHtml}</div>
+                           ${mergedAttrIcons ? `<div style="display:flex;flex-wrap:wrap;gap:4px;align-items:center;padding-top:2px;border-top:1px solid rgba(148,163,184,0.16);">${mergedAttrIcons}</div>` : ''}`
+                        : `<div class="pf-donor-empty-hint">已选 0 颗 · 点下方 [+副弹] 加入</div>`}
                 </div>`;
         }
 
@@ -1855,12 +1836,17 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
         });
 
         if (isPicking) {
-            els.altar.querySelectorAll('[data-pf-focus]').forEach(btn => {
+            els.altar.querySelectorAll('[data-pf-remove-donor]').forEach(btn => {
                 btn.addEventListener('click', (e) => {
-                    if (e.target && e.target.closest && e.target.closest('[data-vbc-info-btn]')) return;
-                    session.pickingSlot = btn.dataset.pfFocus;
-                    renderAltarSockets();
-                    renderTrayBar();
+                    e.preventDefault();
+                    e.stopPropagation();
+                    const id = btn.dataset.pfRemoveDonor;
+                    if (id && session.selectedDonorIds.has(id)) {
+                        session.selectedDonorIds.delete(id);
+                        session.donor = getSelectedDonorRefs()[0] || null;
+                        audio.playPlinkoDonorToggle?.(false, session.selectedDonorIds.size);
+                        renderAllDom();
+                    }
                 });
             });
             els.altar.querySelector('[data-pf="swap"]')?.addEventListener('click', () => {
@@ -1908,12 +1894,20 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
                     const isDonor = session.selectedDonorIds.has(id);
                     const m = buildBulletCardModel(item.recipe, item.ref.index);
                     const imgUrl = getRecipeSpriteDataUrl(item.recipe, 20);
-                    const tag = item.disabled ? '🔒已炼' : (isMain ? '主' : (isDonor ? `✓${item.label}` : item.label));
                     const titleAttr = item.lockReason ? ` title="${item.lockReason}"` : '';
-                    return `<button type="button" class="pf-mag-chip ${isMain ? 'is-main' : ''} ${isDonor ? 'is-donor' : ''}" style="flex:0 0 auto;" data-pick-src="${item.ref.source}" data-pick-idx="${item.ref.index}" aria-pressed="${isDonor ? 'true' : 'false'}" ${item.disabled ? 'disabled aria-disabled="true"' : ''}${titleAttr}>
-                        <img src="${imgUrl}" alt="" class="pf-mag-sprite" />
-                        <span class="pf-mag-meta"><b>${tag}</b> ${m.statsBadge}</span>
-                    </button>`;
+                    const actionsHtml = item.disabled
+                        ? `<span class="pf-pick-lock"${titleAttr}>🔒已炼</span>`
+                        : isMain
+                            ? `<span class="pf-pick-main-badge">👑 当前主弹</span>`
+                            : `<button type="button" class="pf-pick-btn is-set-main" data-pf-set-main-src="${item.ref.source}" data-pf-set-main-idx="${item.ref.index}">设为主弹</button>`
+                              + `<button type="button" class="pf-pick-btn ${isDonor ? 'is-remove-donor' : 'is-add-donor'}" data-pf-toggle-donor-src="${item.ref.source}" data-pf-toggle-donor-idx="${item.ref.index}" aria-pressed="${isDonor ? 'true' : 'false'}">${isDonor ? '✓移出' : '+副弹'}</button>`;
+                    return `<div class="pf-pick-card ${isMain ? 'is-main' : ''} ${isDonor ? 'is-donor' : ''} ${item.disabled ? 'is-disabled' : ''}"${titleAttr}>
+                        <div class="pf-pick-card-head">
+                            <img src="${imgUrl}" alt="" class="pf-mag-sprite" />
+                            <span class="pf-mag-meta"><b>${item.label}</b> ${m.statsBadge}</span>
+                        </div>
+                        <div class="pf-pick-card-actions">${actionsHtml}</div>
+                    </div>`;
                 }).join('')
                 : '<span style="font-size:10.5px;color:#94a3b8;padding:0 6px;">库存暂无弹药，可点「出战」勾选</span>';
 
@@ -1969,9 +1963,9 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
                 audio.playPlinkoDonorToggle?.(false, 0);
                 renderAllDom();
             });
-            els.tray.querySelectorAll('[data-pick-idx]').forEach(btn => {
+            els.tray.querySelectorAll('[data-pf-set-main-idx]').forEach(btn => {
                 btn.addEventListener('click', () => {
-                    const ref = { source: btn.dataset.pickSrc, index: Number(btn.dataset.pickIdx) };
+                    const ref = { source: btn.dataset.pfSetMainSrc, index: Number(btn.dataset.pfSetMainIdx) };
                     const id = refToId(ref);
                     const rec = getRecipeByRef(ref);
                     if (ref.source === 'mag' && context.slots[ref.index]?.reason) return;
@@ -1979,28 +1973,32 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
                         showToast('🔒 本回合刚精炼的子弹已锁定，下回合方可投入熔炉');
                         return;
                     }
+                    session.primary = ref;
+                    // 自动清理原主弹/副弹冲突：新主弹若原在副弹列表中则自动移出
+                    session.selectedDonorIds.delete(id);
+                    session.donor = getSelectedDonorRefs()[0] || null;
+                    audio.playGachaWheelSlot('open');
+                    renderAllDom();
+                });
+            });
+            els.tray.querySelectorAll('[data-pf-toggle-donor-idx]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const ref = { source: btn.dataset.pfToggleDonorSrc, index: Number(btn.dataset.pfToggleDonorIdx) };
+                    const id = refToId(ref);
+                    const rec = getRecipeByRef(ref);
+                    if (ref.source === 'mag' && context.slots[ref.index]?.reason) return;
+                    if (isRefinedThisRound(rec, game.round || 1)) {
+                        showToast('🔒 本回合刚精炼的子弹已锁定，下回合方可投入熔炉');
+                        return;
+                    }
+                    if (sameRef(ref, session.primary)) return;
                     let addedNow = true;
-                    if (session.pickingSlot === 'primary') {
-                        const prevPrimary = session.primary;
-                        session.primary = ref;
-                        if (session.selectedDonorIds.has(id)) {
-                            session.selectedDonorIds.delete(id);
-                            if (session.selectedDonorIds.size === 0 && isDonorRefEligible(prevPrimary)) {
-                                session.selectedDonorIds.add(refToId(prevPrimary));
-                            }
-                        }
+                    if (session.selectedDonorIds.has(id)) {
+                        session.selectedDonorIds.delete(id);
+                        addedNow = false;
                     } else {
-                        if (sameRef(ref, session.primary)) {
-                            showToast('主弹为目标核心，请点左侧炉膛切换主弹');
-                            return;
-                        }
-                        if (session.selectedDonorIds.has(id)) {
-                            session.selectedDonorIds.delete(id);
-                            addedNow = false;
-                        } else {
-                            session.selectedDonorIds.add(id);
-                            addedNow = true;
-                        }
+                        session.selectedDonorIds.add(id);
+                        addedNow = true;
                     }
                     session.donor = getSelectedDonorRefs()[0] || null;
                     audio.playPlinkoDonorToggle?.(addedNow, session.selectedDonorIds.size);
@@ -2178,7 +2176,7 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
                 els.action.textContent = '请先勾选素材弹珠';
                 els.action.disabled = true;
             } else {
-                const feverSuffix = board.feverActive ? ' · 🔥FEVER' : '';
+                const feverSuffix = board.feverActive ? ' · 🔥狂热' : '';
                 els.action.textContent = donorRefs.length > 1
                     ? `🔥 投珠熔炼（${donorRefs.length}弹 · ×${marbles.length}珠${feverSuffix}）`
                     : `🔥 投珠熔炼（×${marbles.length}${feverSuffix}）`;
@@ -2767,7 +2765,7 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
         audio.playGachaGateOpen?.();
         audio.playAnvilIgnite?.(Math.min(5, donorRefs.length));
         els.sub.textContent = session.fever.active
-            ? '🔥 FEVER 狂热已就绪！全槽 ≥×1，加成游标即将启动…'
+            ? '🔥 狂热已就绪！全槽 ≥×1，加成游标即将启动…'
             : (donorRefs.length > 1
                 ? `⚡ 拆解 ${donorRefs.length} 颗素材（共 ${session.pendingMarbles.length} 珠）…`
                 : '⚡ 素材拆解中… 准备用微倾台面引导物理滚落！');

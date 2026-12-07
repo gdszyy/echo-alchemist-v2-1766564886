@@ -28,6 +28,8 @@ import {
 import { fuseRuneIntoBoard, getRuneId } from './rune_system.js';
 import { showToast } from './utils/math_utils.js';
 import { Z_INDEX } from './ui/kit/tokens.js';
+import { ceremonyDirector } from './ui/ceremony_director.js';
+import { openInfoBubble, closeInfoBubble } from './ui/kit/info_bubble.js';
 import { mountPinboardInfusionControls, resetPinboardInfusion, selectPinboardInfusionCenter } from './ui/pinboard_infusion.js';
 import {
     createWorkshopEditorDraft,
@@ -100,8 +102,8 @@ function _getNextBossThreatInfo(game) {
         ? (known ? '本回合' : '未知')
         : `${known ? shortName : '未知'} ${turnsUntil}`;
     const title = known
-        ? `下一威胁：${getBossDisplayName(bossId, CONFIG.balance?.bossConfigs, BOSS_DB)} 将在 Round ${nextRound} 出现（${turnsUntil} 回合后）`
-        : `下一威胁：未知首领将在 Round ${nextRound} 出现（${turnsUntil} 回合后，未遭遇前仅显示剪影）`;
+        ? `下一威胁：${getBossDisplayName(bossId, CONFIG.balance?.bossConfigs, BOSS_DB)} 将在第 ${nextRound} 回合出现（${turnsUntil} 回合后）`
+        : `下一威胁：未知首领将在第 ${nextRound} 回合出现（${turnsUntil} 回合后，未遭遇前仅显示剪影）`;
 
     return {
         state: turnsUntil <= 1 ? 'soon' : 'countdown',
@@ -846,27 +848,27 @@ export const ui_system = {
         const currentAmmo = ammoCount > 0 ? this.ammoQueue[0] : null;
         const ammoProfile = currentAmmo ? getAmmoReadabilityProfile(currentAmmo) : null;
         const ammoLabel = currentAmmo
-            ? ammoProfile.attributeSummary + (ammoProfile.scatter > 0 ? ` / S${ammoProfile.scatterPelletCount}` : '') + (ammoProfile.multicast > 0 ? ` / x${ammoProfile.multicastCount}` : '')
-            : 'no ammo';
+            ? ammoProfile.attributeSummary + (ammoProfile.scatter > 0 ? ` / 散${ammoProfile.scatterPelletCount}` : '') + (ammoProfile.multicast > 0 ? ` / ×${ammoProfile.multicastCount}` : '')
+            : '空膛';
         const nextBossThreat = _getNextBossThreatInfo(this);
         const nextBossSignature = nextBossThreat
             ? `${nextBossThreat.state}:${nextBossThreat.known ? 'known' : 'unknown'}:${nextBossThreat.bossId}:${nextBossThreat.label}:${nextBossThreat.iconSrc}`
             : 'none';
 
         let threatClass = '';
-        let threatLabel = 'Combat';
+        let threatLabel = '交战';
         let note = activeEnemies.length > 0
-            ? `Enemies ${activeEnemies.length} / Next ${ammoLabel}`
-            : `Clear / Next ${ammoLabel}`;
+            ? `敌军 ${activeEnemies.length} / 待发 ${ammoLabel}`
+            : `清场 / 待发 ${ammoLabel}`;
 
         if (activeEnemies.length === 0) {
-            threatLabel = 'Clear';
+            threatLabel = '清场';
         } else if (bossCount > 0) {
             threatClass = 'is-danger';
             threatLabel = '首领';
         } else if (eliteCount >= 2) {
             threatClass = 'is-watch';
-            threatLabel = 'Elite';
+            threatLabel = '精英';
         }
 
         const signature = [
@@ -984,6 +986,8 @@ export const ui_system = {
         if (this._marbleShopSession) this.ui_closeMarbleShop?.({ restoreFocus: false, invokeOnClose: false });
         closeAlchemistWorkshopHall(this);
         dismissMerchantArrivalCeremony(this, 'transient_cleanup');
+        ceremonyDirector.dismissAll(this, 'transient_cleanup');
+        closeInfoBubble();
         resetPinboardInfusion(this);
         if (this._runShopSession?.active && typeof this.ui_hideRunShop === 'function') {
             this.ui_hideRunShop({ invokeOnClose: false, restoreFocus: false, reason: 'transient_cleanup' });
@@ -998,7 +1002,7 @@ export const ui_system = {
         const bossOverlay = document.getElementById('boss-entrance-overlay');
         if (bossOverlay) {
             bossOverlay.style.display = 'none';
-            bossOverlay.classList.remove('active');
+            bossOverlay.classList.remove('boss-entrance-active', 'active');
             bossOverlay.innerHTML = '';
         }
 
@@ -1517,17 +1521,15 @@ export const ui_system = {
         const merchantVisit = getMerchantVisitSummary(this);
         const merchantStation = merchantVisit.visiting ? {
             icon: '🕯️',
-            title: '神秘炼金商',
-            deviceName: '旅商秘摊',
+            title: merchantVisit.stallName || '神秘炼金商',
+            deviceName: '阶段秘摊',
             badge: merchantVisit.badge,
             stockSummary: merchantVisit.stockSummary,
             merchantPortraitHtml: renderMerchantPortraitHtml({ size: 88, variant: 'card' }),
             portraitSrc: renderMerchantPortraitDataUrl(144),
             chips: [
-                { text: `🔮 弹珠 💎${MARBLE_SHOP_PRICE}`, tone: 'is-arcane' },
-                merchantVisit.hasRunShopStock
-                    ? { text: '🕯️ 符文秘药', tone: 'is-gold' }
-                    : { text: `💎 ${merchantVisit.fragments}`, tone: 'is-gold' },
+                { text: '📐 阵型直购', tone: 'is-arcane' },
+                { text: `💎 ${merchantVisit.fragments}`, tone: 'is-gold' },
             ],
         } : null;
 
@@ -1607,33 +1609,19 @@ export const ui_system = {
             }
 
             if (choiceId === 'merchant_shop') {
-                const openRunShopFromWorkshop = () => {
-                    if (typeof this.ui_showRunShop === 'function') {
-                        this.ui_showRunShop(() => {
-                            reopenHall();
-                        }, { reason: 'workshop_merchant' });
-                    } else {
-                        reopenHall();
-                    }
+                const departFromMerchant = () => {
+                    this._lastNormalDispatchRound = this.round || 2;
+                    this.sys_startRoundStartResolver();
                 };
-                const openedMarble = typeof this.ui_openMarbleShop === 'function'
-                    ? this.ui_openMarbleShop({
-                        tab: 'marbles',
-                        merchantMode: true,
-                        onClose: () => {
-                            reopenHall();
-                        },
-                        onDepart: () => {
-                            this._lastNormalDispatchRound = this.round || 2;
-                            this.sys_startRoundStartResolver();
-                        },
-                        onOpenRunShop: typeof this.ui_showRunShop === 'function'
-                            ? openRunShopFromWorkshop
-                            : null,
-                    })
-                    : false;
-                if (!openedMarble) {
-                    openRunShopFromWorkshop();
+                if (typeof this.ui_showRunShop === 'function') {
+                    this.ui_showRunShop(() => {
+                        reopenHall();
+                    }, {
+                        reason: 'workshop_merchant',
+                        onDepart: departFromMerchant,
+                    });
+                } else {
+                    reopenHall();
                 }
             }
         };
@@ -1792,7 +1780,7 @@ export const ui_system = {
                 parentEl.style.position = 'relative';
                 parentEl.style.overflow = 'hidden';
             }
-            gridEl.style.cssText = 'position:absolute;inset:0;display:flex;flex-direction:column;padding:0;max-width:none;margin:0;gap:0;overflow:hidden;';
+            gridEl.style.cssText = 'position:absolute;inset:0;display:flex;flex-direction:column;padding:0;max-width:none;max-height:none;margin:0;gap:0;overflow:hidden;';
             gridEl.innerHTML = '';
 
             // [v11.1] 允许纵向平滑滚动 + 紧凑内边距，彻底消除 375×667 下子弹卡片被截断
@@ -2038,7 +2026,7 @@ export const ui_system = {
             skipBtn = document.createElement('button');
             skipBtn.id = 'replace-ammo-skip-btn';
             skipBtn.className = 'mt-2 flex items-center gap-1.5 px-4 py-2 bg-slate-800/80 border border-slate-600/60 rounded-lg text-xs text-slate-300 hover:bg-slate-700/80 hover:border-slate-400/80 hover:text-white transition-all duration-200';
-            skipBtn.innerHTML = '<span>⏩</span><span>跳过，使用新研磨子弹</span>';
+            skipBtn.innerHTML = '<span>⏩</span><span>跳过替换（保留现役主弹 · 新弹入库）</span>';
             if (confirmBtn && confirmBtn.parentNode) confirmBtn.parentNode.insertBefore(skipBtn, confirmBtn.nextSibling);
         }
         // [bullet-replace-fix] 纯净精华跳过研磨场景下没有「新研磨子弹」可回退，
@@ -2597,15 +2585,104 @@ export const ui_system = {
         this.ui_updateMetaCurrency();
     },
 
+    ui_showConfirmModal({
+        title = '炼金确认',
+        message = '',
+        confirmText = '确认',
+        cancelText = '取消',
+        danger = false,
+        onConfirm = null,
+    } = {}) {
+        if (typeof document === 'undefined' || !document.body) {
+            if (typeof onConfirm === 'function') onConfirm();
+            return true;
+        }
+        const existing = document.getElementById('alch-confirm-modal');
+        if (existing) existing.remove();
+
+        const overlay = document.createElement('div');
+        overlay.id = 'alch-confirm-modal';
+        overlay.setAttribute('role', 'dialog');
+        overlay.setAttribute('aria-modal', 'true');
+        overlay.setAttribute('aria-label', title);
+        overlay.style.cssText = [
+            'position:fixed', 'inset:0', `z-index:${Z_INDEX.CONFIRM || 4200}`,
+            'background:rgba(7,6,12,0.82)',
+            'display:flex', 'align-items:center', 'justify-content:center',
+            'padding:18px', 'box-sizing:border-box',
+        ].join(';');
+
+        const accent = danger ? '#9e4b4b' : '#d4a644';
+        const btnBg = danger ? '#7f1d1d' : '#d4a644';
+        const btnColor = danger ? '#f0f3f5' : '#07060c';
+        overlay.innerHTML = `
+            <div style="width:min(360px,100%);background:#141923;border:2px solid ${accent};box-shadow:inset 1px 1px 0 #293142,inset -2px -2px 0 #07060c,0 8px 0 #07060c;padding:16px;color:#f0f3f5;border-radius:0;">
+                <div style="font-size:15px;font-weight:700;color:#f3dfaa;margin-bottom:8px;">${title}</div>
+                <div style="font-size:12px;line-height:1.55;color:#cbd3dc;margin-bottom:14px;">${message}</div>
+                <div style="display:flex;gap:10px;justify-content:flex-end;">
+                    <button type="button" id="alch-confirm-cancel" style="min-height:40px;padding:6px 14px;background:#181d25;border:2px solid #3c4657;color:#f0f3f5;font-size:12px;font-weight:700;cursor:pointer;border-radius:0;">${cancelText}</button>
+                    <button type="button" id="alch-confirm-ok" style="min-height:40px;padding:6px 16px;background:${btnBg};border:2px solid ${accent};color:${btnColor};font-size:12px;font-weight:700;cursor:pointer;border-radius:0;">${confirmText}</button>
+                </div>
+            </div>
+        `;
+
+        const stop = (e) => { e.stopPropagation(); };
+        ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'touchend', 'click'].forEach(evt => {
+            overlay.addEventListener(evt, stop);
+        });
+
+        const cleanup = () => {
+            document.removeEventListener('keydown', onKeyDown);
+            overlay.remove();
+        };
+        const onKeyDown = (e) => {
+            if (e.key === 'Escape') {
+                e.preventDefault();
+                cleanup();
+            }
+        };
+        document.addEventListener('keydown', onKeyDown);
+
+        overlay.querySelector('#alch-confirm-cancel')?.addEventListener('click', cleanup);
+        overlay.querySelector('#alch-confirm-ok')?.addEventListener('click', () => {
+            cleanup();
+            if (typeof onConfirm === 'function') onConfirm();
+        });
+        document.body.appendChild(overlay);
+        overlay.querySelector('#alch-confirm-cancel')?.focus?.();
+        return true;
+    },
+
+    ui_requestAbandonRun() {
+        return this.ui_showConfirmModal({
+            title: '放弃本局炼成',
+            message: '确定放弃本局并返回主圣所？未结算的局内进度将不会保留。',
+            confirmText: '确认放弃',
+            cancelText: '继续坚守',
+            danger: true,
+            onConfirm: () => this.ui_abandonRunToMeta(),
+        });
+    },
+
     meta_startRun() {
+        const executeStart = () => {
+            this.sys_clearRunState();
+            this.sys_resetGame();
+            this.sys_initGameStart();
+        };
         const summary = this.sys_getRunStateSummary({ discardInvalid: false });
-        if (summary.valid && !window.confirm(
-            `另开新局会覆盖第 ${summary.round} 回合的进度。确定另开新局吗？`
-        )) return false;
-        // [局内存档] 新开一局时清除旧存档
-        this.sys_clearRunState();
-        this.sys_resetGame();
-        this.sys_initGameStart();
+        if (summary.valid) {
+            this.ui_showConfirmModal({
+                title: '覆盖旧局存档',
+                message: `另开新局会覆盖第 ${summary.round} 回合的进度。确定另开新局吗？`,
+                confirmText: '确认新开',
+                cancelText: '返回',
+                danger: true,
+                onConfirm: executeStart,
+            });
+            return true;
+        }
+        executeStart();
         // sys_initGameStart 内部已经调用了 ui_showRelicSelection
     },
 
@@ -3287,27 +3364,59 @@ export const ui_system = {
             list.innerHTML = '<div class="pause-empty-relics">尚未获得任何遗物</div>';
             return;
         }
-        // 统计每件遗物的拥有数量
         const counts = {};
         owned.forEach(id => { counts[id] = (counts[id] || 0) + 1; });
-        const html = Object.entries(counts).map(([id, count]) => {
+        list.innerHTML = '';
+        const grid = document.createElement('div');
+        grid.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:6px;';
+        Object.entries(counts).forEach(([id, count]) => {
             const def = RELIC_DB.find(r => r.id === id) || { name: id, icon: '❓', desc: '' };
-            const stack = count > 1 ? ` <span style="color:#fbbf24;font-weight:bold;">×${count}</span>` : '';
             const relicBitmapSrc = getRelicIconSrc(id);
             const iconFallback = def.icon || '🔮';
-            const iconHtml = relicBitmapSrc
-                ? `<img src="${relicBitmapSrc}" alt="" style="width:32px;height:32px;object-fit:contain;display:block;" loading="lazy" onerror="this.style.display='none';this.insertAdjacentText('afterend','${iconFallback}');">`
-                : iconFallback;
-            return `
-                <div style="display:flex;align-items:flex-start;gap:8px;padding:8px;margin-bottom:6px;background:rgba(30,41,59,0.6);border:1px solid rgba(100,116,139,0.3);border-radius:8px;">
-                    <span class="pause-relic-icon" style="display:flex;align-items:center;justify-content:center;width:36px;height:36px;font-size:20px;line-height:1;flex-shrink:0;">${iconHtml}</span>
-                    <div style="flex:1;min-width:0;">
-                        <div style="font-size:12px;font-weight:bold;color:#e2e8f0;">${def.name}${stack}</div>
-                        <div style="font-size:10px;color:#94a3b8;margin-top:2px;line-height:1.4;">${def.desc || ''}</div>
-                    </div>
-                </div>`;
-        }).join('');
-        list.innerHTML = html;
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'pause-relic-tile';
+            btn.setAttribute('aria-label', `${def.name}${count > 1 ? ` ×${count}` : ''}`);
+            btn.style.cssText = 'position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:6px 4px;background:#141923;border:2px solid #3c4657;box-shadow:inset 1px 1px 0 #293142,inset -2px -2px 0 #07060c;border-radius:0;color:#f0f3f5;cursor:pointer;min-height:60px;';
+            const iconWrap = document.createElement('span');
+            iconWrap.style.cssText = 'width:28px;height:28px;display:flex;align-items:center;justify-content:center;font-size:18px;line-height:1;';
+            if (relicBitmapSrc) {
+                const img = document.createElement('img');
+                img.src = relicBitmapSrc;
+                img.alt = '';
+                img.style.cssText = 'width:28px;height:28px;object-fit:contain;display:block;';
+                img.loading = 'lazy';
+                img.onerror = () => {
+                    img.style.display = 'none';
+                    iconWrap.textContent = iconFallback;
+                };
+                iconWrap.appendChild(img);
+            } else {
+                iconWrap.textContent = iconFallback;
+            }
+            const nameSpan = document.createElement('span');
+            nameSpan.textContent = def.name;
+            nameSpan.style.cssText = 'font-size:10px;line-height:1.15;color:#cbd3dc;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
+            btn.appendChild(iconWrap);
+            btn.appendChild(nameSpan);
+            if (count > 1) {
+                const badge = document.createElement('span');
+                badge.textContent = `×${count}`;
+                badge.style.cssText = 'position:absolute;top:2px;right:3px;font-size:10px;font-weight:700;color:#f3dfaa;';
+                btn.appendChild(badge);
+            }
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                openInfoBubble(btn, {
+                    title: def.name,
+                    badge: count > 1 ? `持有 ×${count}` : '遗物',
+                    items: [def.desc || '暂无说明'],
+                    game: this,
+                });
+            });
+            grid.appendChild(btn);
+        });
+        list.appendChild(grid);
     },
 
     // ======================================================================

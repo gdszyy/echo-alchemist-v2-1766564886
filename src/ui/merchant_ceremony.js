@@ -15,7 +15,7 @@
  */
 
 import { audio } from '../audio.js';
-import { MARBLE_SHOP_PRICE } from '../marble_shop_data.js';
+import { getStageShopProfile } from '../data/stage_shop_catalog.js';
 import { Z_INDEX } from './kit/tokens.js';
 
 const PORTRAIT_CACHE = new Map();
@@ -374,7 +374,7 @@ export function isMerchantVisitingThisRound(game) {
 }
 
 /**
- * 获取本回合神秘炼金商的摊位摘要（供工坊三仪殿第 4 席位展示）
+ * 获取本回合提灯拾荒商的摊位摘要（供工坊三仪殿第 4 席位展示）
  */
 export function getMerchantVisitSummary(game) {
     const visiting = isMerchantVisitingThisRound(game);
@@ -384,18 +384,16 @@ export function getMerchantVisitSummary(game) {
         ? game.sys_getRunShopScheduleState()
         : null;
     const hasRunShopStock = Boolean(schedule?.isActive || (Array.isArray(game?.runShopInventory) && game.runShopInventory.length > 0));
-    const canBuyMarblePack = fragments >= MARBLE_SHOP_PRICE;
-    const stockSummary = hasRunShopStock
-        ? `奇珍弹珠 💎${MARBLE_SHOP_PRICE} · 秘药符文摊`
-        : `奇珍弹珠 💎${MARBLE_SHOP_PRICE} · 钉盘拓容`;
+    const profile = getStageShopProfile(round, game?.chapter);
     return {
         visiting,
         round,
         fragments,
         hasRunShopStock,
-        canBuyMarblePack,
+        stallName: profile.stallName,
+        loreQuote: profile.loreQuote,
         badge: schedule?.isActive ? '秘摊营业' : '限时到访',
-        stockSummary,
+        stockSummary: '阵型直购 · 阶段奇珍 · 符文秘宝',
     };
 }
 
@@ -555,6 +553,9 @@ export function playMerchantArrivalCeremony(game, options = {}) {
     }
 
     const reducedMotion = Boolean(globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
+    const isLowPerf = game?.perfQualityLevel === 'low';
+    const skipBeamSweep = reducedMotion || isLowPerf;
+    const profile = getStageShopProfile(round, game?.chapter);
     const durationMs = Math.max(
         180,
         Number.isFinite(options.durationMs)
@@ -566,20 +567,24 @@ export function playMerchantArrivalCeremony(game, options = {}) {
     overlay.id = CEREMONY_OVERLAY_ID;
     overlay.setAttribute('role', 'status');
     overlay.setAttribute('aria-live', 'polite');
-    overlay.setAttribute('aria-label', '神秘炼金商造访工坊');
+    overlay.setAttribute('aria-label', `${profile.stallName} 提灯拾荒商造访`);
     overlay.dataset.merchantRound = String(round);
     overlay.innerHTML = `
-        <div class="mac-beam" aria-hidden="true"></div>
+        ${skipBeamSweep ? '' : '<div class="mac-beam" aria-hidden="true"></div>'}
         <div class="mac-card">
-            <div class="mac-kicker">✦ 炼金工坊 · 访客驾临 ✦</div>
+            <div class="mac-kicker">✦ 提灯拾荒商 · 摊位开启 ✦</div>
             ${renderMerchantPortraitHtml({ size: 112, variant: 'ceremony' })}
-            <div class="mac-title">🕯️ 神秘炼金商造访工坊 · 携带奇珍弹珠与秘药</div>
-            <div class="mac-sub">工坊第 4 席位已开启 · 逛摊后仍可择一炼金仪开工</div>
+            <div class="mac-title">🕯️ ${escapeAttr(profile.stallName)}</div>
+            <div class="mac-sub">${escapeAttr(profile.loreQuote)}</div>
             <div class="mac-skip-hint">轻触任意处跳过</div>
         </div>
     `;
 
-    playLanternChimeSfx();
+    if (typeof audio?.playMerchantArrival === 'function') {
+        try { audio.playMerchantArrival(); } catch { /* ignore */ }
+    } else {
+        playLanternChimeSfx();
+    }
 
     return new Promise((resolve) => {
         let finished = false;

@@ -1,55 +1,48 @@
 /**
- * run_shop.js - [v2] 局内商店
+ * run_shop.js - [Ver 15.3] 阶段纯卖商店与钉盘直购
  *
  * 玩家用局内累计的符文碎片 (game.runFragments) 购买：
- *   - 单个符文（按稀有度定价）
- *   - 模块槽位扩张（一次性 +1）
+ *   - 直购钉盘阵型 (board_layout)
+ *   - 阶段特色钉板组件 (pinboard_module)
+ *   - 特殊槽解锁/扩容 (slot_unlock / slot_count / slot_expand)
+ *   - 阶段主动技能解锁 (skill_unlock)
+ *   - 阶段符文 (rune) 与 R3 首访应急补给 (starter_boost)
  *
- * 出现时机：
- *   - 第 3 回合固定首访；后续按 3..当前回合数随机等待后到访
- *   - 每次到访停留 2 回合，由底部倒计时入口打开
- *   - 放弃遗物时直接进入，并获得一笔局内碎片补偿
- *
- * 与 meta `src/ui/shop.js` 不同：
- *   - meta shop 是局间永久商店，使用 saveData.runeFragments
- *   - 本商店是局内，使用 game.runFragments，购买的内容只在本局有效
- *   - 局结束时未消费的 runFragments 按比例转换为 saveData.runeFragments
+ * 绝对零 marble_pack / 抽卡券，彻底移除旧抽卡入口链接。
  */
 
-import { CONFIG, SKILL_DB } from '../config.js';
-import { RUNE_DB } from '../rune_config.js';
+import { CONFIG } from '../config.js';
+import { audio } from '../audio.js';
 import { pxIconHtml, runShopItemIconSpec } from '../pixel/icon_html.js';
 import { workshop_system } from './workshop_hud.js';
 import { applyRunShopResourcePurchase } from '../workshop_flow.js';
-import { MODULE_DEFS, addModuleComponentToInventory } from '../pinboard_modules.js';
+import { addModuleComponentToInventory } from '../pinboard_modules.js';
 import { showToast } from '../entities.js';
+import { openInfoBubble } from './kit/info_bubble.js';
+import { Z_INDEX, RARITY_TOKENS } from './kit/tokens.js';
+import { getStageShopProfile, generateStageShopInventory } from '../data/stage_shop_catalog.js';
+import { renderMerchantPortraitDataUrl } from './merchant_ceremony.js';
 
-// 局内碎片的图标：像素模式与战斗顶栏同一个（火色碎晶，见 emoji_icons 的 data-px-icon），位图模式保持原 emoji
 const RUN_FRAGMENT_ICON = '<span data-px-icon="shard:fire">🔮</span>';
+const RUN_SHOP_STYLE_ID = 'alch-run-shop-styles';
 
-const RUNE_PRICE_BY_RARITY = {
-    common: 15,
-    rare: 28,
-    epic: 48,
-    legendary: 75,
-};
+const KIND_LABELS = Object.freeze({
+    board_layout: '阵型',
+    pinboard_module: '钉板件',
+    slot_unlock: '特殊槽',
+    slot_count: '特殊槽',
+    slot_expand: '特殊槽',
+    skill_unlock: '技能',
+    rune: '符文',
+    starter_boost: '补给',
+});
 
-const SLOT_EXPAND_PRICE = 45;
-
-// [v9] 重锚局内商品价格并修正错别字（鉴池 → 奖池）
-const SLOT_UNLOCK_PRICE = 35;
-const SLOT_COUNT_PRICE = 30;
-const STARTER_BOOST_ID = 'starter_aid_bundle';
-const SLOT_TYPE_META = {
-    recall:    { name: '解锁回溯槽',  icon: '⏳', desc: '加入「回溯」特殊槽到奖池。' },
-    multicast: { name: '解锁连射槽',  icon: '♊', desc: '加入「连射」特殊槽到奖池。' },
-    split:     { name: '解锁分裂槽',  icon: '☢️', desc: '加入「分裂」特殊槽到奖池。' },
-};
-
-function takeRandom(pool) {
-    if (!pool || pool.length === 0) return null;
-    const idx = Math.floor(Math.random() * pool.length);
-    return pool.splice(idx, 1)[0];
+function escapeHtml(value) {
+    return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
 }
 
 function countAffordable(items, fragments) {
@@ -60,101 +53,6 @@ function isStarterBoostVisit(game) {
     const cfg = CONFIG.gameplay || {};
     const firstRound = cfg.runShopFirstOfferRound || 3;
     return !!game && !game.runShopStarterBoostClaimed && (game.runShopLastArrivalRound || 0) === firstRound;
-}
-
-function createStarterBoostItem() {
-    const cfg = CONFIG.gameplay || {};
-    const shield = cfg.runShopStarterBoostShield || 2;
-    const damage = cfg.runShopStarterBoostFlatDamage || 1;
-    const damageRounds = cfg.runShopStarterBoostDamageRounds || 2;
-    const fragments = cfg.runShopStarterBoostFragments || 12;
-    return {
-        kind: 'starter_boost',
-        boostId: STARTER_BOOST_ID,
-        name: '商人应急包',
-        icon: '✦',
-        desc: `免费：获得 ${shield} 层护盾、基础伤害 +${damage}（${damageRounds} 回合），并补给 ${fragments} 局内碎片。`,
-        price: 0,
-        rarity: 'rare',
-    };
-}
-
-/**
- * 生成商品列表
- */
-function generateInventory(game, count) {
-    const cfg = CONFIG.gameplay || {};
-    const items = [];
-    const purchasedSkillSet = new Set(game.purchasedSkillIds || []);
-    const skillPool = (SKILL_DB || []).filter(s => s && s.source === 'shop' && !purchasedSkillSet.has(s.id));
-    const skillItem = takeRandom(skillPool);
-    if (skillItem && items.length < count) {
-        items.push({
-            kind: 'skill_unlock',
-            skillId: skillItem.id,
-            name: skillItem.name,
-            icon: skillItem.icon,
-            desc: `${skillItem.desc}（释放需消耗 ${skillItem.cost} SP）`,
-            price: skillItem.shopPrice || 80,
-            rarity: 'epic',
-        });
-    }
-
-    // 2. 结构扩展：槽位扩张 / 特殊槽解锁 / 特殊槽数量，三者最多出现一个。
-    const totalSlots = (cfg.moduleCols || 4) * (cfg.moduleRows || 3);
-    const utilityItems = [];
-    if ((game.unlockedModuleSlots || cfg.moduleDefaultSlots || 3) < totalSlots) {
-        utilityItems.push({ kind: 'slot_expand', name: '模块槽位 +1', icon: '⊞', desc: `当前 ${game.unlockedModuleSlots || cfg.moduleDefaultSlots || 3}/${totalSlots}`, price: SLOT_EXPAND_PRICE });
-    }
-    const unlockedSlotSet = new Set(game.unlockedSlots || []);
-    for (const slotType of Object.keys(SLOT_TYPE_META)) {
-        if (!unlockedSlotSet.has(slotType)) {
-            const meta = SLOT_TYPE_META[slotType];
-            utilityItems.push({ kind: 'slot_unlock', slotType, name: meta.name, icon: meta.icon, desc: meta.desc, price: SLOT_UNLOCK_PRICE });
-        }
-    }
-    if ((game.slotCount || 0) < 3) {
-        utilityItems.push({ kind: 'slot_count', name: '特殊槽数量 +1', icon: '🔨', desc: `当前 ${game.slotCount || 0}/3`, price: SLOT_COUNT_PRICE });
-    }
-    const utility = takeRandom(utilityItems);
-    if (utility && items.length < count) items.push(utility);
-
-    // 2.5 [v9 里程碑2] 章节工坊融合：每次必上架 1 个可负担的钉板模块（20/35/55 三档）
-    const buyableModules = Object.values(MODULE_DEFS || {}).filter(m => m && Number(m.price) > 0);
-    if (buyableModules.length > 0 && items.length < count) {
-        const mod = buyableModules[Math.floor(Math.random() * buyableModules.length)];
-        items.push({
-            kind: 'pinboard_module',
-            moduleId: mod.id,
-            name: `钉板模块·${mod.name || mod.id}`,
-            icon: mod.icon || '🧩',
-            desc: mod.desc || '装入钉板后改变弹珠下落与碰撞收益。',
-            price: mod.price,
-            rarity: mod.rarity || 'rare',
-        });
-    }
-
-    // 3. 符文商品：保底至少一个，其余按缺口补齐到目标数量。
-    const allRunes = (RUNE_DB || []).filter(r => r && r.id);
-    while (items.length < count && allRunes.length > 0) {
-        const r = allRunes[Math.floor(Math.random() * allRunes.length)];
-        const price = RUNE_PRICE_BY_RARITY[r.rarity] || 25;
-        const elemName = (CONFIG.ui.attributeDisplay[r.element] || {}).name || r.element;
-        const statBonus = Number(r.baseStatPerLevel) || 1;
-        const fallbackDesc = `提供「${elemName}」属性加成 +${statBonus}，放入炼金盘生效`;
-        items.push({ kind: 'rune', runeId: r.id, element: r.element, name: r.name || r.id, icon: r.icon || '🔮', desc: r.desc || fallbackDesc, price, rarity: r.rarity });
-    }
-
-    return items;
-}
-
-function generateInventoryForCurrentVisit(game, count) {
-    const items = generateInventory(game, Math.max(1, count));
-    if (isStarterBoostVisit(game) && !items.some(it => it && it.kind === 'starter_boost')) {
-        items.unshift(createStarterBoostItem());
-        return items.slice(0, Math.max(1, count));
-    }
-    return items;
 }
 
 function getRunShopVisitKey(game) {
@@ -175,7 +73,7 @@ function ensureInventoryForCurrentVisit(game, count) {
     const visitKey = getRunShopVisitKey(game);
     const alreadyGenerated = game._runShopInventoryGeneratedForRound === visitKey;
     if (!Array.isArray(game.runShopInventory) || (game.runShopInventory.length === 0 && !alreadyGenerated)) {
-        game.runShopInventory = generateInventoryForCurrentVisit(game, count);
+        game.runShopInventory = generateStageShopInventory(game, count);
         game._runShopInventoryGeneratedForRound = visitKey;
     }
     if (!Number.isInteger(game._runShopItemSequence)) game._runShopItemSequence = 0;
@@ -241,15 +139,342 @@ function trapDialogFocus(event, container, onEscape) {
     }
 }
 
+function ensureRunShopStyles() {
+    if (typeof document === 'undefined' || typeof document.createElement !== 'function') return;
+    if (document.getElementById(RUN_SHOP_STYLE_ID)) return;
+    const style = document.createElement('style');
+    style.id = RUN_SHOP_STYLE_ID;
+    style.textContent = `
+        #run-shop-overlay {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100dvh;
+            max-height: 100dvh;
+            z-index: ${Z_INDEX.RUN_SHOP || 2210};
+            background: rgba(7, 6, 12, 0.90);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 12px;
+            box-sizing: border-box;
+            overflow: hidden;
+            font-family: var(--font-pixel, 'Fusion Pixel 12px Proportional SC', 'Microsoft YaHei', monospace);
+            color: #f0f3f5;
+        }
+        .rs-shell {
+            width: min(740px, 100%);
+            height: min(680px, calc(100dvh - 24px));
+            max-height: calc(100dvh - 24px);
+            background: #10131c;
+            border: 2px solid #a6823c;
+            box-shadow: inset 1px 1px 0 #293142, inset -2px -2px 0 #07060c, 0 8px 0 #07060c;
+            border-radius: 0 !important;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            box-sizing: border-box;
+        }
+        .rs-header {
+            flex: 0 0 auto;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 10px 12px;
+            background: #0c0b14;
+            border-bottom: 2px solid #544326;
+        }
+        .rs-portrait {
+            width: 64px;
+            height: 64px;
+            flex: 0 0 64px;
+            border: 2px solid #a6823c;
+            background: #07060c;
+            box-sizing: border-box;
+            display: block;
+            object-fit: contain;
+        }
+        .rs-head-meta {
+            flex: 1 1 0;
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+        .rs-head-top {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+        .rs-title {
+            font-size: 15px;
+            font-weight: 900;
+            color: #f3dfaa;
+            letter-spacing: 0.03em;
+        }
+        .rs-round-badge {
+            padding: 1px 6px;
+            font-size: 10px;
+            font-weight: 800;
+            color: #fde9a6;
+            background: #291f0d;
+            border: 1px solid #a6823c;
+            border-radius: 0 !important;
+        }
+        .rs-lore {
+            font-size: 11px;
+            color: #cbd3dc;
+            line-height: 1.35;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .rs-head-right {
+            flex: 0 0 auto;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .rs-shard-box {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 6px 10px;
+            background: #291f0d;
+            border: 2px solid #d4a644;
+            color: #fde9a6;
+            font-size: 12px;
+            font-weight: 900;
+            border-radius: 0 !important;
+        }
+        .rs-close-x {
+            min-width: 36px;
+            min-height: 36px;
+            background: #181d25;
+            color: #f0f3f5;
+            border: 2px solid #4a576c;
+            border-radius: 0 !important;
+            font-size: 14px;
+            font-weight: 900;
+            cursor: pointer;
+        }
+        .rs-body {
+            padding: 12px;
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 10px;
+            align-content: start;
+        }
+        @media (max-width: 520px) {
+            .rs-body {
+                grid-template-columns: 1fr;
+            }
+        }
+        .rs-card-wrap {
+            position: relative;
+            display: flex;
+            align-items: stretch;
+        }
+        .run-shop-item {
+            flex: 1 1 auto;
+            width: 100%;
+            min-height: 92px;
+            padding: 10px;
+            text-align: left;
+            color: #f0f3f5;
+            background: #141923;
+            border: 2px solid #3c4657;
+            border-radius: 0 !important;
+            box-shadow: inset 1px 1px 0 #293142, inset -2px -2px 0 #07060c, 0 2px 0 #07060c;
+            cursor: pointer;
+            opacity: 1 !important;
+            display: block;
+            box-sizing: border-box;
+        }
+        .run-shop-item:hover:not(:disabled) {
+            background: #1c222e;
+            border-color: #d4a644;
+        }
+        .run-shop-item.is-unaffordable,
+        .run-shop-item:disabled {
+            background: #161b24 !important;
+            color: #d4dae0 !important;
+            border: 2px dashed #4a576c !important;
+            box-shadow: none !important;
+            cursor: not-allowed !important;
+            opacity: 1 !important;
+        }
+        .rs-card-stack {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            width: 100%;
+            min-width: 0;
+        }
+        .rs-card-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 6px;
+            padding-right: 26px;
+        }
+        .rs-card-left {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            min-width: 0;
+        }
+        .rs-card-icon {
+            font-size: 18px;
+            line-height: 1;
+            flex-shrink: 0;
+        }
+        .rs-kind-tag {
+            padding: 1px 5px;
+            font-size: 10px;
+            font-weight: 800;
+            background: #0a0d12;
+            border: 1px solid #4a576c;
+            color: #cbd3dc;
+            white-space: nowrap;
+        }
+        .rs-price-tag {
+            padding: 2px 6px;
+            font-size: 11px;
+            font-weight: 900;
+            background: #291f0d;
+            border: 1px solid #d4a644;
+            color: #fde9a6;
+            white-space: nowrap;
+        }
+        .rs-price-tag.is-free {
+            background: #102a22;
+            border-color: #4ec796;
+            color: #e6faf1;
+        }
+        .rs-card-name {
+            font-size: 13px;
+            font-weight: 900;
+            color: #f0e8d4;
+            line-height: 1.25;
+        }
+        .rs-card-summary {
+            font-size: 11px;
+            color: #cbd3dc;
+            line-height: 1.35;
+        }
+        .rs-deficit-badge {
+            display: inline-block;
+            align-self: flex-start;
+            padding: 1px 6px;
+            font-size: 10px;
+            font-weight: 900;
+            background: #2b1416;
+            border: 1px solid #9e4b4b;
+            color: #fca5a5;
+        }
+        .rs-info-btn {
+            position: absolute;
+            top: 8px;
+            right: 8px;
+            width: 24px;
+            height: 24px;
+            padding: 0;
+            background: #181d25;
+            color: #f3dfaa;
+            border: 1px solid #6e5529;
+            border-radius: 0 !important;
+            font-size: 12px;
+            font-weight: 900;
+            cursor: pointer;
+            z-index: 2;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .rs-info-btn:hover {
+            border-color: #d4a644;
+            background: #291f0d;
+        }
+        .rs-footer {
+            flex: 0 0 auto;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 8px;
+            padding: 10px 12px;
+            background: #0c0b14;
+            border-top: 2px solid #544326;
+        }
+        .rs-footer-right {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-left: auto;
+        }
+        .rs-btn {
+            min-height: 44px;
+            padding: 0 14px;
+            border-radius: 0 !important;
+            font-family: inherit;
+            font-size: 12px;
+            font-weight: 900;
+            cursor: pointer;
+            opacity: 1 !important;
+        }
+        .rs-btn-secondary {
+            background: #181d25;
+            color: #f0e8d4;
+            border: 2px solid #4a576c;
+        }
+        .rs-btn-primary {
+            background: #d4a644;
+            color: #07060c;
+            border: 2px solid #f4c856;
+        }
+        .rs-btn-jade {
+            background: #102a22;
+            color: #e6faf1;
+            border: 2px solid #4ec796;
+        }
+        .rs-btn:disabled {
+            background: #161b24 !important;
+            color: #d4dae0 !important;
+            border: 2px dashed #4a576c !important;
+            cursor: not-allowed !important;
+            opacity: 1 !important;
+        }
+    `;
+    document.head?.appendChild(style);
+}
+
+function openItemInfoBubble(item, anchorEl, game = null) {
+    const items = [];
+    if (item.desc || item.summary) items.push(item.desc || item.summary);
+    if (item.price > 0) items.push({ label: '售价', value: `${item.price} 局内碎片`, tone: 'gold' });
+    else items.push({ label: '售价', value: '免费补给', tone: 'gold' });
+    openInfoBubble(anchorEl, {
+        title: item.name,
+        badge: KIND_LABELS[item.kind] || '商品',
+        items,
+        game: game || globalThis.window?.game,
+    });
+    return true;
+}
+
 export const run_shop = {
     ...workshop_system,
     /**
      * 打开局内商店
      * @param {Function} onClose - 关闭后的回调
+     * @param {object} [options]
      */
     ui_showRunShop(onClose, options = {}) {
         const cfg = CONFIG.gameplay || {};
-        ensureInventoryForCurrentVisit(this, cfg.runShopItemsPerOffer || 5);
+        ensureRunShopStyles();
+        ensureInventoryForCurrentVisit(this, cfg.runShopItemsPerOffer || 6);
         this._runShopOpenedRound = this.round || 0;
         const requestedReason = options.reason || this._runShopReason || 'manual';
 
@@ -257,17 +482,12 @@ export const run_shop = {
         if (!overlay) {
             overlay = document.createElement('div');
             overlay.id = 'run-shop-overlay';
-            overlay.style.cssText = `
-                position: fixed; inset: 0; z-index: 245;
-                background: rgba(8, 12, 24, 0.92);
-                display: flex; align-items: center; justify-content: center;
-                padding: 16px; box-sizing: border-box;
-                font-family: 'Cinzel', 'Microsoft YaHei', sans-serif;
-                color: #e2e8f0;
-            `;
             document.body.appendChild(overlay);
         }
         if (this._runShopSession?.active) {
+            if (typeof options.onDepart === 'function') {
+                this._runShopSession.onDepart = options.onDepart;
+            }
             this.ui_renderRunShop();
             getDialogFocusable(overlay)[0]?.focus();
             return false;
@@ -282,6 +502,7 @@ export const run_shop = {
             id: sessionId,
             active: true,
             onClose: typeof onClose === 'function' ? onClose : null,
+            onDepart: typeof options.onDepart === 'function' ? options.onDepart : null,
             reason: this._runShopReason,
             previousFocus: options.returnFocus || document.activeElement || null,
             pauseToken: null,
@@ -307,27 +528,31 @@ export const run_shop = {
 
     ui_offerRunShop(onClose, reason = 'interval') {
         const cfg = CONFIG.gameplay || {};
-        ensureInventoryForCurrentVisit(this, cfg.runShopItemsPerOffer || 5);
+        ensureInventoryForCurrentVisit(this, cfg.runShopItemsPerOffer || 6);
         this._runShopOpenedRound = this.round || 0;
         this._runShopReason = reason;
 
         const fragments = this.runFragments || 0;
         const affordableCount = countAffordable(this.runShopInventory, fragments);
+        const profile = getStageShopProfile(this.round || 1, this.chapter);
+
         let overlay = document.getElementById('run-shop-offer-overlay');
         if (!overlay) {
             overlay = document.createElement('div');
             overlay.id = 'run-shop-offer-overlay';
             overlay.style.cssText = `
-                position: fixed; inset: 0; z-index: 244;
-                background: rgba(2, 6, 23, 0.72);
+                position: fixed; inset: 0; z-index: ${Z_INDEX.RUN_SHOP_OFFER || 2200};
+                background: rgba(7, 6, 12, 0.82);
                 display: flex; align-items: center; justify-content: center;
-                padding: 18px; box-sizing: border-box;
-                font-family: 'Cinzel', 'Microsoft YaHei', sans-serif;
-                color: #e2e8f0;
+                padding: 16px; box-sizing: border-box;
+                font-family: var(--font-pixel, 'Fusion Pixel 12px Proportional SC', 'Microsoft YaHei', monospace);
+                color: #f0f3f5;
             `;
             document.body.appendChild(overlay);
         }
-        const reasonText = reason === 'boss' ? '首领余波后，商人带来了稀有货架。' : '商人到访，可在下一轮研磨前调整构筑。';
+        const reasonText = reason === 'boss'
+            ? '首领余波未散，提灯拾荒商带来了稀有蓝图与秘宝。'
+            : `${profile.loreQuote}`;
         const openDisabled = affordableCount <= 0;
         const openDisabledReason = openDisabled ? '当前没有买得起的商品' : '';
         overlay.setAttribute('role', 'dialog');
@@ -335,16 +560,16 @@ export const run_shop = {
         overlay.setAttribute('aria-labelledby', 'run-shop-offer-title');
         overlay.tabIndex = -1;
         overlay.innerHTML = `
-            <div style="width:min(420px, 100%);background:rgba(15,23,42,0.97);border:1px solid rgba(168,85,247,0.45);border-radius:12px;padding:18px;box-shadow:0 18px 45px rgba(0,0,0,0.35);">
-                <div id="run-shop-offer-title" style="font-size:18px;font-weight:bold;color:#c084fc;margin-bottom:6px;">局内商人</div>
-                <div style="font-size:12px;color:#94a3b8;line-height:1.6;margin-bottom:12px;">${reasonText}</div>
-                <div style="display:flex;justify-content:space-between;gap:10px;font-size:12px;margin-bottom:14px;">
-                    <span>持有 <b style="color:#fbbf24;">${fragments} ${RUN_FRAGMENT_ICON}</b></span>
-                    <span>可购买 <b style="color:${affordableCount > 0 ? '#86efac' : '#f87171'};">${affordableCount}</b> 件</span>
+            <div style="width:min(420px, 100%);background:#10131c;border:2px solid #a6823c;border-radius:0;padding:16px;box-shadow:inset 1px 1px 0 #293142, inset -2px -2px 0 #07060c, 0 6px 0 #07060c;">
+                <div id="run-shop-offer-title" style="font-size:16px;font-weight:900;color:#f3dfaa;margin-bottom:6px;">${escapeHtml(profile.stallName)}</div>
+                <div style="font-size:12px;color:#cbd3dc;line-height:1.5;margin-bottom:12px;">${escapeHtml(reasonText)}</div>
+                <div style="display:flex;justify-content:space-between;gap:10px;font-size:12px;margin-bottom:14px;padding:8px;background:#0a0d12;border:1px solid #3c4657;">
+                    <span>持有 <b style="color:#fde9a6;">${fragments} ${RUN_FRAGMENT_ICON}</b></span>
+                    <span>可购买 <b style="color:${affordableCount > 0 ? '#4ec796' : '#fca5a5'};">${affordableCount}</b> 件</span>
                 </div>
-                <div style="display:flex;gap:10px;justify-content:flex-end;">
-                    <button id="run-shop-offer-skip" style="padding:8px 12px;background:rgba(30,41,59,0.9);color:#cbd5e1;border:1px solid rgba(148,163,184,0.35);border-radius:6px;cursor:pointer;">继续</button>
-                    <button id="run-shop-offer-open" ${openDisabled ? 'disabled' : ''} aria-disabled="${openDisabled ? 'true' : 'false'}" title="${openDisabledReason || '进入商店'}" aria-label="${openDisabledReason || '进入商店'}" style="padding:8px 14px;background:${openDisabled ? 'rgba(51,65,85,0.8)' : 'rgba(168,85,247,0.68)'};color:${openDisabled ? '#64748b' : '#fff'};border:1px solid rgba(216,180,254,0.65);border-radius:6px;cursor:${openDisabled ? 'not-allowed' : 'pointer'};font-weight:bold;">${openDisabledReason || '进入商店'}</button>
+                <div style="display:flex;gap:8px;justify-content:flex-end;">
+                    <button id="run-shop-offer-skip" type="button" style="min-height:44px;padding:0 14px;background:#181d25;color:#f0e8d4;border:2px solid #4a576c;border-radius:0;cursor:pointer;font-weight:800;">继续</button>
+                    <button id="run-shop-offer-open" type="button" ${openDisabled ? 'disabled' : ''} aria-disabled="${openDisabled ? 'true' : 'false'}" title="${escapeHtml(openDisabledReason || '进入商摊')}" aria-label="${escapeHtml(openDisabledReason || '进入商摊')}" style="min-height:44px;padding:0 14px;background:${openDisabled ? '#161b24' : '#d4a644'};color:${openDisabled ? '#d4dae0' : '#07060c'};border:2px ${openDisabled ? 'dashed #4a576c' : 'solid #f4c856'};border-radius:0;cursor:${openDisabled ? 'not-allowed' : 'pointer'};font-weight:900;opacity:1;">${escapeHtml(openDisabledReason || '进入商摊')}</button>
                 </div>
             </div>
         `;
@@ -380,7 +605,7 @@ export const run_shop = {
 
     ui_hasAffordableRunShopItem() {
         const cfg = CONFIG.gameplay || {};
-        ensureInventoryForCurrentVisit(this, cfg.runShopItemsPerOffer || 5);
+        ensureInventoryForCurrentVisit(this, cfg.runShopItemsPerOffer || 6);
         return countAffordable(this.runShopInventory, this.runFragments || 0) > 0;
     },
 
@@ -418,68 +643,89 @@ export const run_shop = {
     ui_renderRunShop() {
         const overlay = document.getElementById('run-shop-overlay');
         if (!overlay) return;
-        const sessionId = this._runShopSession?.active ? this._runShopSession.id : null;
+        const session = this._runShopSession;
+        const sessionId = session?.active ? session.id : null;
         if (!sessionId) return;
+
         const activeElement = document.activeElement;
         const restoreFocusAfterRender = !!(activeElement
             && typeof overlay.contains === 'function'
             && overlay.contains(activeElement));
         const focusedItemId = restoreFocusAfterRender ? activeElement.dataset?.itemId || null : null;
         const focusedControlId = restoreFocusAfterRender ? activeElement.id || null : null;
+
         const cfg = CONFIG.gameplay || {};
+        const round = Math.max(1, Math.floor(Number(this.round) || 1));
+        const profile = getStageShopProfile(round, this.chapter);
         const inventory = Array.isArray(this.runShopInventory) ? this.runShopInventory : [];
         const fragments = this.runFragments || 0;
-        const refreshCost = cfg.runShopRefreshCost || 10;
+        const refreshCost = cfg.runShopRefreshCost || 5;
+        const portraitUrl = renderMerchantPortraitDataUrl(84);
 
         const itemsHtml = inventory.map((it, i) => {
             const canAfford = fragments >= it.price;
-            const opacity = canAfford ? '1' : '0.5';
-            const cursor = canAfford ? 'pointer' : 'not-allowed';
-            const rarityColor = it.rarity === 'legendary' ? '#facc15' :
-                it.rarity === 'epic' ? '#a855f7' :
-                    it.rarity === 'rare' ? '#3b82f6' : '#94a3b8';
-            const metaHtml = it.meta ? `<div style="font-size:9px;color:${rarityColor};line-height:1.35;text-transform:uppercase;">${it.meta}</div>` : '';
-            // 读屏用文字（emoji 会被念成「水晶球」）；画面上的价格带局内碎片图标
-            const priceLabel = (it.price || 0) <= 0 ? '免费' : `${it.price} 局内碎片`;
-            const priceHtml = it.price ? `${it.price} ${RUN_FRAGMENT_ICON}` : priceLabel;
-            const disabledReason = canAfford ? '' : `还差 ${Math.max(0, it.price - fragments)} 碎片`;
-            return `<button type="button" data-item-id="${it.itemId}" data-item-idx="${i}" class="run-shop-item" ${canAfford ? '' : 'disabled'} aria-disabled="${canAfford ? 'false' : 'true'}" title="${canAfford ? `购买 ${it.name}` : disabledReason}" aria-label="${it.name}，${priceLabel}${disabledReason ? `，${disabledReason}` : ''}" style="width:100%;text-align:left;color:inherit;cursor:${cursor};opacity:${opacity};background:rgba(30, 41, 59, 0.7);border:1px solid ${rarityColor};border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:6px;transition:all 0.15s;">
-                <div style="display:flex;align-items:center;justify-content:space-between;">
-                    <div style="font-size:22px;">${pxIconHtml(runShopItemIconSpec(it), it.icon)}</div>
-                    <div style="font-size:12px;font-weight:bold;color:${rarityColor};">${priceHtml}</div>
-                </div>
-                <div style="font-size:13px;font-weight:bold;">${it.name}</div>
-                ${metaHtml}
-                <div style="font-size:10px;color:#94a3b8;line-height:1.4;">${it.desc}</div>
-                ${disabledReason ? `<div style="font-size:10px;color:#fca5a5;">${disabledReason}</div>` : ''}
-            </button>`;
+            const rarityTok = RARITY_TOKENS[it.rarity] || RARITY_TOKENS.common;
+            const kindLabel = KIND_LABELS[it.kind] || '奇珍';
+            const summaryText = (it.summary || it.desc || '').slice(0, 18);
+            const isFree = (it.price || 0) <= 0;
+            const priceLabel = isFree ? '免费' : `${it.price} 局内碎片`;
+            const priceHtml = isFree ? '免费' : `${it.price} ${RUN_FRAGMENT_ICON}`;
+            const deficit = Math.max(0, it.price - fragments);
+            const deficitLabel = canAfford ? '' : `差 ${deficit}`;
+            const borderStyle = canAfford ? `border-color:${rarityTok.border};` : '';
+
+            return `<div class="rs-card-wrap">
+                <button type="button" data-item-id="${escapeHtml(it.itemId)}" data-item-idx="${i}" class="run-shop-item${canAfford ? '' : ' is-unaffordable'}" ${canAfford ? '' : 'disabled'} aria-disabled="${canAfford ? 'false' : 'true'}" title="${escapeHtml(canAfford ? `购买 ${it.name}` : `还差 ${deficit} 碎片`)}" aria-label="${escapeHtml(`${it.name}，${priceLabel}${deficitLabel ? `，${deficitLabel}` : ''}`)}" style="${borderStyle}">
+                    <span class="rs-card-stack">
+                        <span class="rs-card-top">
+                            <span class="rs-card-left">
+                                <span class="rs-card-icon">${pxIconHtml(runShopItemIconSpec(it), it.icon)}</span>
+                                <span class="rs-kind-tag">${escapeHtml(kindLabel)}</span>
+                            </span>
+                            <span class="rs-price-tag${isFree ? ' is-free' : ''}">${priceHtml}</span>
+                        </span>
+                        <span class="rs-card-name">${escapeHtml(it.name)}</span>
+                        <span class="rs-card-summary">${escapeHtml(summaryText)}</span>
+                        ${deficitLabel ? `<span class="rs-deficit-badge">${escapeHtml(deficitLabel)}</span>` : ''}
+                    </span>
+                </button>
+                <button type="button" class="rs-info-btn" data-info-idx="${i}" aria-label="${escapeHtml(`查看 ${it.name} 详情`)}" title="查看详情">ⓘ</button>
+            </div>`;
         }).join('');
 
         const canRefresh = fragments >= refreshCost;
-        const refreshReason = canRefresh ? '' : `还差 ${refreshCost - fragments} 碎片`;
-        const ownedModulesCount = Array.isArray(this.ownedModuleComponents) ? this.ownedModuleComponents.length : 0;
-        const canEditBoardNow = this.phase === 'gathering' && typeof this.ui_showModuleEditor === 'function';
-        const moduleBtnText = canEditBoardNow
-            ? `🧩 立刻装配钉板模块（持有 ${ownedModulesCount} 件）`
-            : `🧩 已持有 ${ownedModulesCount} 件钉板模块（下回合研磨台「调整钉盘」可装配）`;
+        const refreshText = canRefresh
+            ? `刷新 (${refreshCost} ${RUN_FRAGMENT_ICON})`
+            : `刷新 (${refreshCost} ${RUN_FRAGMENT_ICON}) · 差 ${refreshCost - fragments}`;
+
+        const hasDepart = typeof session.onDepart === 'function';
 
         overlay.innerHTML = `
-            <div style="background: rgba(15, 23, 42, 0.96); border: 1px solid rgba(168, 85, 247, 0.4); border-radius: 12px; padding: 14px; max-width: 760px; width: 100%; max-height: 92vh; overflow: auto; display: flex; flex-direction: column; gap: 11px;">
-                <div style="display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid rgba(168, 85, 247, 0.3);padding-bottom:8px;">
-                    <div id="run-shop-dialog-title" style="font-size:17px;font-weight:bold;color:#c084fc;">章节工坊商店</div>
-                    <div style="font-size:13px;">持有: <span style="color:#fbbf24;font-weight:bold;">${fragments} ${RUN_FRAGMENT_ICON}</span></div>
+            <div class="rs-shell">
+                <header class="rs-header">
+                    <img class="rs-portrait" src="${portraitUrl}" alt="提灯拾荒商" width="64" height="64" />
+                    <div class="rs-head-meta">
+                        <div class="rs-head-top">
+                            <div id="run-shop-dialog-title" class="rs-title">${escapeHtml(profile.stallName)}</div>
+                            <span class="rs-round-badge">第 ${round} 回合</span>
+                        </div>
+                        <div class="rs-lore">${escapeHtml(profile.loreQuote)}</div>
+                    </div>
+                    <div class="rs-head-right">
+                        <div class="rs-shard-box">持有 ${fragments} ${RUN_FRAGMENT_ICON}</div>
+                        <button id="run-shop-close-x" type="button" class="rs-close-x" aria-label="关闭商摊">✕</button>
+                    </div>
+                </header>
+                <div class="alch-scroll-list rs-body">
+                    ${itemsHtml || '<div style="color:#a9b2bc;font-size:12px;">货架已售罄，可刷新或离开商摊。</div>'}
                 </div>
-                <div style="display:flex;flex-wrap:wrap;gap:8px;">
-                    <button id="run-shop-arcade-link" type="button" style="flex:1 1 150px;min-height:44px;padding:8px 10px;border-radius:8px;border:1px solid rgba(56,189,248,0.45);background:rgba(30,41,59,0.85);color:#e2e8f0;font-size:12px;font-weight:700;cursor:pointer;">🎱 弹珠与钉盘商店</button>
-                    <button id="run-shop-module-link" type="button" style="flex:1 1 150px;min-height:44px;padding:8px 10px;border-radius:8px;border:1px solid rgba(251,191,36,0.45);background:rgba(30,41,59,0.85);color:#fde68a;font-size:11.5px;font-weight:700;cursor:pointer;">${moduleBtnText}</button>
-                </div>
-                <div style="display:grid;grid-template-columns:repeat(auto-fill, minmax(140px, 1fr));gap:8px;">
-                    ${itemsHtml || '<div style="color:#64748b;font-size:12px;">商店为空</div>'}
-                </div>
-                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid rgba(168, 85, 247, 0.3);padding-top:10px;">
-                    <button id="run-shop-refresh-btn" ${canRefresh ? '' : 'disabled'} aria-disabled="${canRefresh ? 'false' : 'true'}" title="${canRefresh ? '刷新商品' : refreshReason}" style="min-height:42px;padding:6px 12px;background:rgba(56, 189, 248, 0.4);color:#fff;border:1px solid rgba(56, 189,248,0.7);border-radius:6px;cursor:${canRefresh ? 'pointer' : 'not-allowed'};font-size:12px;">刷新 (${refreshCost} ${RUN_FRAGMENT_ICON})${refreshReason ? ` · ${refreshReason}` : ''}</button>
-                    <button id="run-shop-close-btn" style="min-height:42px;padding:8px 18px;background:rgba(34, 197, 94, 0.55);color:#fff;border:1px solid rgba(34, 197, 94, 0.8);border-radius:6px;cursor:pointer;font-weight:bold;">离开商店</button>
-                </div>
+                <footer class="rs-footer">
+                    <button id="run-shop-refresh-btn" type="button" class="rs-btn rs-btn-secondary" ${canRefresh ? '' : 'disabled'} aria-disabled="${canRefresh ? 'false' : 'true'}">${refreshText}</button>
+                    <div class="rs-footer-right">
+                        ${hasDepart ? '<button id="run-shop-depart-btn" type="button" class="rs-btn rs-btn-primary">⚔️ 满载出战</button>' : ''}
+                        <button id="run-shop-close-btn" type="button" class="rs-btn ${hasDepart ? 'rs-btn-secondary' : 'rs-btn-jade'}">离开商摊</button>
+                    </div>
+                </footer>
             </div>
         `;
 
@@ -488,22 +734,16 @@ export const run_shop = {
                 this.ui_buyRunShopItem(el.dataset.itemId, sessionId);
             });
         });
-        const arcadeLink = overlay.querySelector('#run-shop-arcade-link');
-        arcadeLink?.addEventListener('click', () => {
-            if (this._runShopSession?.id === sessionId) this.ui_openMarbleShop?.({ returnFocus: arcadeLink });
+
+        overlay.querySelectorAll('.rs-info-btn').forEach(btn => {
+            btn.addEventListener('click', (ev) => {
+                ev.stopPropagation();
+                const idx = Number(btn.dataset.infoIdx);
+                const item = inventory[idx];
+                if (item) openItemInfoBubble(item, btn);
+            });
         });
-        const moduleLink = overlay.querySelector('#run-shop-module-link');
-        moduleLink?.addEventListener('click', () => {
-            if (this._runShopSession?.id !== sessionId) return;
-            if (canEditBoardNow) {
-                this.ui_hideRunShop({ sessionId });
-                this.ui_showModuleEditor?.();
-            } else {
-                showToast(ownedModulesCount > 0
-                    ? `已持有 ${ownedModulesCount} 件钉板模块，下回合选择「研磨 3 枚新弹珠」即可在钉板右上角装配！`
-                    : '购买钉板模块后，下回合选择「研磨 3 枚新弹珠」即可装配到钉板上！');
-            }
-        });
+
         const refreshBtn = overlay.querySelector('#run-shop-refresh-btn');
         if (refreshBtn && canRefresh) {
             refreshBtn.addEventListener('click', () => {
@@ -513,24 +753,35 @@ export const run_shop = {
                     return;
                 }
                 this.runFragments -= refreshCost;
-                this.runShopInventory = generateInventory(this, cfg.runShopItemsPerOffer || 5);
+                this.runShopInventory = generateStageShopInventory(this, cfg.runShopItemsPerOffer || 6);
                 this._runShopInventoryGeneratedForRound = getRunShopVisitKey(this);
-                ensureInventoryForCurrentVisit(this, cfg.runShopItemsPerOffer || 5);
+                ensureInventoryForCurrentVisit(this, cfg.runShopItemsPerOffer || 6);
                 this.runShopRefreshes = (this.runShopRefreshes || 0) + 1;
                 if (typeof this.sys_saveRunState === 'function') this.sys_saveRunState();
                 this.ui_renderRunShop();
             });
         }
-        const closeBtn = overlay.querySelector('#run-shop-close-btn');
-        if (closeBtn) {
-            closeBtn.addEventListener('click', () => {
-                if (typeof this.sys_isRunShopActive !== 'function' || !this.sys_isRunShopActive()) {
-                    this.runShopInventory = []; // 非到访期的旧入口离开后清空，下次重新生成
-                    this._runShopInventoryGeneratedForRound = 0;
-                }
-                this.ui_hideRunShop({ sessionId });
+
+        const departBtn = overlay.querySelector('#run-shop-depart-btn');
+        if (departBtn && hasDepart) {
+            departBtn.addEventListener('click', () => {
+                const onDepart = session.onDepart;
+                this.ui_hideRunShop({ sessionId, restoreFocus: false, invokeOnClose: false });
+                if (typeof onDepart === 'function') onDepart();
             });
         }
+
+        const handleClose = () => {
+            if (typeof this.sys_isRunShopActive !== 'function' || !this.sys_isRunShopActive()) {
+                this.runShopInventory = [];
+                this._runShopInventoryGeneratedForRound = 0;
+            }
+            this.ui_hideRunShop({ sessionId });
+        };
+
+        overlay.querySelector('#run-shop-close-btn')?.addEventListener('click', handleClose);
+        overlay.querySelector('#run-shop-close-x')?.addEventListener('click', handleClose);
+
         if (restoreFocusAfterRender) {
             let nextFocus = null;
             if (focusedItemId) {
@@ -585,6 +836,7 @@ export const run_shop = {
             return false;
         }
         applyRunShopResourcePurchase(this, operation);
+        audio.playShopPurchase?.(item.kind);
         if (!starter) {
             if (typeof this.ui_updateRuneGrid === 'function') this.ui_updateRuneGrid();
             if (typeof this._ui_updateRuneInventoryDisplay === 'function') this._ui_updateRuneInventoryDisplay();
@@ -615,7 +867,18 @@ export const run_shop = {
         this._runShopPurchaseInFlight = it.itemId || `index:${idx}`;
         it._sold = true;
         const cfg = CONFIG.gameplay || {};
-        if (it.kind === 'slot_expand') {
+
+        if (it.kind === 'board_layout') {
+            this.boardLayout = it.layoutId;
+            if (!Array.isArray(this.ownedBoardLayouts)) this.ownedBoardLayouts = [];
+            if (!this.ownedBoardLayouts.includes(it.layoutId)) {
+                this.ownedBoardLayouts.push(it.layoutId);
+            }
+            if (this.phase === 'gathering') {
+                this.phase_gathering_initPachinko?.(false);
+            }
+            showToast(`已切换阵型：${it.name}`);
+        } else if (it.kind === 'slot_expand') {
             const totalSlots = (cfg.moduleCols || 4) * (cfg.moduleRows || 3);
             this.unlockedModuleSlots = Math.min(totalSlots, (this.unlockedModuleSlots || cfg.moduleDefaultSlots || 3) + 1);
             if (window.showToast) window.showToast(`钉板槽位 +1（当前 ${this.unlockedModuleSlots}/${totalSlots}）`);
@@ -634,14 +897,14 @@ export const run_shop = {
             this.ownedModuleComponents = addModuleComponentToInventory(this.ownedModuleComponents, it.moduleId);
             showToast(`获得${it.name}！可在研磨台「编辑钉板」装配`);
         } else if (it.kind === 'skill_unlock') {
-            // [技能来源扩展] 购买主动技能：写入 purchasedSkillIds 并重算技能并集
             if (!Array.isArray(this.purchasedSkillIds)) this.purchasedSkillIds = [];
             if (!this.purchasedSkillIds.includes(it.skillId)) this.purchasedSkillIds.push(it.skillId);
             if (typeof this.combat_recomputeActiveSkills === 'function') this.combat_recomputeActiveSkills();
             if (window.showToast) window.showToast(`习得技能: ${it.name}`);
         }
+
         this.runFragments -= it.price;
-        // 售出后从商店列表移除
+        audio.playShopPurchase?.(it.kind);
         inventory.splice(idx, 1);
         if (typeof this.sys_saveRunState === 'function') this.sys_saveRunState();
         this._runShopPurchaseInFlight = null;
@@ -678,14 +941,14 @@ export const run_shop = {
 
         if (state.isActive) {
             const remaining = state.remainingRounds || 1;
-            if (titleEl) titleEl.textContent = '商人已到访';
+            if (titleEl) titleEl.textContent = '拾荒商已到访';
             if (detailEl) detailEl.textContent = remaining <= 1 ? '本回合结束后离开' : `至第 ${state.activeUntilRound} 回合结束`;
             if (btn) {
                 btn.style.display = 'inline-flex';
                 btn.disabled = false;
             }
         } else {
-            if (titleEl) titleEl.textContent = `商人 ${state.roundsUntilArrival} 回合后到`;
+            if (titleEl) titleEl.textContent = `拾荒商 ${state.roundsUntilArrival} 回合后到`;
             if (detailEl) detailEl.textContent = `第 ${state.nextRound} 回合到访`;
             if (btn) {
                 btn.style.display = 'none';

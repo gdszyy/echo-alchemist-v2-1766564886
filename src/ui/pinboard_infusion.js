@@ -57,35 +57,57 @@ function drawPreviewOverlay(game) {
         width: `${rect.width}px`, height: `${rect.height}px` });
     const context = canvas.getContext('2d');
     context.scale(canvas.width / Math.max(1, game.width), canvas.height / Math.max(1, game.height));
-    context.fillStyle = 'rgba(103, 232, 249, 0.12)';
-    context.strokeStyle = '#67e8f9';
+    context.save();
+    // 暗金黄铜炼金印阵外环
+    context.fillStyle = 'rgba(212, 166, 68, 0.12)';
+    context.strokeStyle = '#d4a644';
     context.lineWidth = 2;
     context.beginPath();
     context.arc(preview.center.x, preview.center.y, preview.radius, 0, Math.PI * 2);
     context.fill();
     context.stroke();
-    context.lineWidth = 1.5;
+
+    // 内圈虚线符环
+    context.setLineDash([5, 4]);
+    context.strokeStyle = 'rgba(254, 240, 138, 0.72)';
+    context.lineWidth = 1.4;
+    context.beginPath();
+    context.arc(preview.center.x, preview.center.y, Math.max(8, preview.radius * 0.72), 0, Math.PI * 2);
+    context.stroke();
+    context.setLineDash([]);
+
+    // 目标白钉脉冲圈
     for (const target of preview.targets) {
+        context.strokeStyle = 'rgba(212, 166, 68, 0.55)';
+        context.lineWidth = 1.2;
         context.beginPath();
-        context.arc(target.x, target.y, 7, 0, Math.PI * 2);
+        context.arc(target.x, target.y, 10, 0, Math.PI * 2);
+        context.stroke();
+
+        context.strokeStyle = '#fef08a';
+        context.lineWidth = 1.6;
+        context.beginPath();
+        context.arc(target.x, target.y, 6.5, 0, Math.PI * 2);
         context.stroke();
     }
+    context.restore();
 }
 
 const controlsHtml = `
     <div class="we-infusion-buttons" data-infusion-tools>
-        <button type="button" class="we-secondary" data-infusion-action="open" data-we-focus="infusion-open">符文赋能</button>
+        <button type="button" class="we-secondary" data-infusion-action="open" data-we-focus="infusion-open">✦ 符文铭刻（同化钉盘）</button>
         <button type="button" class="we-secondary" data-infusion-action="clean" data-we-focus="infusion-clean"></button>
     </div>
+    <div class="we-infusion-guide" data-infusion-guide hidden>① 择符文 → ② 点选钉盘定印阵 → ③ 落印同化白钉</div>
     <div class="we-infusion-buttons" data-infusion-picker hidden>
         <select class="we-secondary" data-infusion-rune data-we-focus="infusion-rune" aria-label="消耗的符文"></select>
         <button type="button" class="we-secondary" data-infusion-action="center" data-we-focus="infusion-center"
-            aria-describedby="we-infusion-status">圆心定位</button>
+            aria-describedby="we-infusion-status">🎯 校准印阵中心</button>
     </div>
     <div class="we-preview-copy" id="we-infusion-status" role="status"></div>
     <div class="we-infusion-buttons" data-infusion-confirm hidden>
-        <button type="button" class="we-secondary" data-infusion-action="cancel" data-we-focus="infusion-cancel">取消赋能</button>
-        <button type="button" class="we-primary" data-infusion-action="confirm" data-we-focus="infusion-confirm">确认 · 1 枚符文</button>
+        <button type="button" class="we-secondary" data-infusion-action="cancel" data-we-focus="infusion-cancel">取消铭刻</button>
+        <button type="button" class="we-primary" data-infusion-action="confirm" data-we-focus="infusion-confirm">⚒️ 落印同化 · 耗 1 符文</button>
     </div>
 `;
 
@@ -102,6 +124,8 @@ function updateControls(game, controls) {
 
     controls.parentElement.toggleAttribute('data-infusion-active', active);
     controls.querySelector('[data-infusion-tools]').hidden = active;
+    const guideEl = controls.querySelector('[data-infusion-guide]');
+    if (guideEl) guideEl.hidden = !active;
     controls.querySelector('[data-infusion-picker]').hidden = !active;
     controls.querySelector('[data-infusion-confirm]').hidden = !active;
     open.disabled = Boolean(busy) || !controls.querySelector('[data-infusion-rune]').options.length;
@@ -113,7 +137,7 @@ function updateControls(game, controls) {
 
     const summary = preview?.ok
         ? `保底 ${preview.guaranteedCount} 颗 · 其余白钉 ${Math.round(preview.extraProbability * 100)}% 额外 · 半径 ${preview.radius} · 圈内白钉 ${preview.eligibleCount}`
-        : '点击钉盘选圆心，或用「圆心定位」和方向键。';
+        : '点选钉盘定印阵中心，或用「🎯 校准印阵中心」和方向键微调。';
     const cleanNote = !active && stock > 0 && !cleanable ? '在场钉盘没有可清洗属性。' : '';
     status.textContent = infusion.message || (active ? summary : cleanNote);
     status.hidden = !status.textContent;

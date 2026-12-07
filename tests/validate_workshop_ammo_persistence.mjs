@@ -105,7 +105,8 @@ for (const returned of [true,false]) {
 const skipped=start();skipped.phase='selection';skipped.ammoQueue=fresh;skipped._carryOverAmmo=carry;
 skipped.replaceAmmoContext={active:true,newRecipes:fresh,chargedRecipes:old};
 game_system.sys_skipReplaceAmmo.call(skipped);
-assert.deepEqual(skipped.ammoQueue,fresh);assert.deepEqual(skipped.workshopRun.baseMagazine,fresh);
+assert.deepEqual(damage(skipped.ammoQueue), [101, 102, 103]); assert.deepEqual(damage(skipped.workshopRun.baseMagazine), [1, 2, 3]);
+assert.ok(Array.isArray(skipped.ammoVault) && skipped.ammoVault.length === fresh.length, 'skipped new recipes are stashed safely into ammoVault');
 
 const coating={ id:'4:b',round:4,base:old[1],result:recipe('b',22) };
 for (const condition of ['valid','new-round','new-run','new-equipment']) {
@@ -118,7 +119,7 @@ for (const condition of ['valid','new-round','new-run','new-equipment']) {
     if(condition==='new-equipment') g.workshopRun.baseMagazine=structuredClone(fresh);
     settle();settle();
     assert.equal(completions,condition==='valid'||condition==='new-equipment' ? 1 : 0);
-    assert.deepEqual(damage(g._carryOverAmmo||[]),condition==='valid'?[2]:[]);
+    assert.deepEqual(damage(g._carryOverAmmo||[]),condition==='valid'?[3]:[]);
 }
 const marked={...coating.result,_workshopTemporary:coating.id};
 for (const round of [4,5,6]) {

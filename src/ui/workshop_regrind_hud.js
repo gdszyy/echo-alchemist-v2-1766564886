@@ -356,7 +356,7 @@ export const workshop_regrind_hud = {
             case 'regrind-edit': this.workshop_openEditor(); return;
             case 'regrind-shop':
                 if (this.pinboardReveal?.active) this.pinboardReveal.skip?.();
-                this.ui_openMarbleShop?.({ tab: 'pinboards', returnFocus: buttonEl });
+                this.ui_showRunShop?.(null, { reason: 'regrind_hud', returnFocus: buttonEl });
                 return;
             case 'regrind-defer': this.workshop_deferAndContinue(); return;
             case 'regrind-emplace': this.workshop_confirmEmplace(); return;

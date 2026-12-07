@@ -91,7 +91,7 @@ try {
     purchaseAfter.click(2);
     skip.click(2);
     assert.equal(reveal._marbleShopSession.revealed, 1);
-    assert.equal(reveal.runFragments, 52);
+    assert.equal(reveal.runFragments, 70 - 12);
     const [timerId, nextReveal] = queue.entries().next().value;
     queue.delete(timerId);
     nextReveal();
@@ -113,7 +113,7 @@ try {
         const receipt = status.textContent;
         assert.match(receipt, saved ? /已购买 1 个清洗工具/ : /购买未保存/);
         assert.equal(game.pinboardCleaners, saved ? 1 : 0);
-        assert.equal(game.runFragments, saved ? 40 : 52);
+        assert.equal(game.runFragments, saved ? 50 : 58);
         for (let i = 0; i < 2; i++) {
             const [id, callback] = queue.entries().next().value;
             queue.delete(id);

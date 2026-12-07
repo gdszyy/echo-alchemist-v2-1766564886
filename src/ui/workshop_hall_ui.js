@@ -58,7 +58,7 @@ function readFeverSummary(game) {
             threshold,
             active,
             ratio: Math.min(1, total / Math.max(1, threshold)),
-            label: active ? `🔥 FEVER 满溢` : `🔥 ${displayVal}/${threshold}`,
+            label: active ? `🔥 狂热满溢` : `🔥 ${displayVal}/${threshold}`,
         };
     } catch {
         return {
@@ -1121,8 +1121,8 @@ export function buildWorkshopHallStations(game, options = {}) {
         icon: '🔥',
         title: '熔炉合成',
         deviceName: '炼金倍率熔炉',
-        badge: fever.active ? 'FEVER' : '12槽倍率',
-        subtitle: '12槽倍率 · ×0~×4 + Fever',
+        badge: fever.active ? '狂热中' : '12槽倍率',
+        subtitle: '12槽倍率 · ×0~×4 + 狂热',
         accent: fever.active ? '#c084fc' : '#3d9978',
         tagBg: fever.active ? '#221236' : '#0b2a20',
         tagFg: fever.active ? '#f3e8ff' : '#d1fae5',

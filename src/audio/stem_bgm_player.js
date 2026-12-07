@@ -111,52 +111,62 @@ export class StemBgmPlayer {
      * @param {{ fetchImpl?: typeof fetch }} [options]
      */
     constructor(soundManager, options = {}) {
-        this.sm = soundManager;
-        this.ctx = soundManager.ctx;
-        this.out = soundManager.bgmGain;
+        this.sm = soundManager || null;
+        this.ctx = soundManager?.ctx || null;
+        this.out = soundManager?.bgmGain || null;
         this._fetch = options.fetchImpl || (typeof fetch === 'function' ? fetch.bind(globalThis) : null);
 
         // ── 石室声学胶水总线（让 AI 分轨与合成转场/拟音共处同一哥特穹顶声场）──
-        this.stemMasterGain = this.ctx.createGain();
-        this.stemMasterGain.gain.value = 0.88;
+        if (this.ctx && typeof this.ctx.createGain === 'function' && this.out) {
+            this.stemMasterGain = this.ctx.createGain();
+            this.stemMasterGain.gain.value = 0.88;
 
-        this.subHpf = this.ctx.createBiquadFilter();
-        this.subHpf.type = 'highpass';
-        this.subHpf.frequency.value = 28;
-        this.subHpf.Q.value = 0.7;
+            this.subHpf = this.ctx.createBiquadFilter();
+            this.subHpf.type = 'highpass';
+            this.subHpf.frequency.value = 28;
+            this.subHpf.Q.value = 0.7;
 
-        this.warmthEq = this.ctx.createBiquadFilter();
-        this.warmthEq.type = 'peaking';
-        this.warmthEq.frequency.value = 160;
-        this.warmthEq.Q.value = 0.8;
-        this.warmthEq.gain.value = 1.6;
+            this.warmthEq = this.ctx.createBiquadFilter();
+            this.warmthEq.type = 'peaking';
+            this.warmthEq.frequency.value = 160;
+            this.warmthEq.Q.value = 0.8;
+            this.warmthEq.gain.value = 1.6;
 
-        this.sceneFilter = this.ctx.createBiquadFilter();
-        this.sceneFilter.type = 'lowpass';
-        this.sceneFilter.frequency.value = 14800;
-        this.sceneFilter.Q.value = 0.65;
+            this.sceneFilter = this.ctx.createBiquadFilter();
+            this.sceneFilter.type = 'lowpass';
+            this.sceneFilter.frequency.value = 14800;
+            this.sceneFilter.Q.value = 0.65;
 
-        this.duckGain = this.ctx.createGain();
-        this.duckGain.gain.value = 1.0;
+            this.duckGain = this.ctx.createGain();
+            this.duckGain.gain.value = 1.0;
 
-        this.subHpf.connect(this.warmthEq);
-        this.warmthEq.connect(this.sceneFilter);
-        this.sceneFilter.connect(this.duckGain);
-        this.duckGain.connect(this.stemMasterGain);
-        this.stemMasterGain.connect(this.out);
+            this.subHpf.connect(this.warmthEq);
+            this.warmthEq.connect(this.sceneFilter);
+            this.sceneFilter.connect(this.duckGain);
+            this.duckGain.connect(this.stemMasterGain);
+            this.stemMasterGain.connect(this.out);
 
-        // 轻度石室穹顶湿声胶水（11% 发送量，仅作用于 BGM 分轨，不与 SFX 共享）
-        this.reverbSend = this.ctx.createGain();
-        this.reverbSend.gain.value = 0.11;
-        this.reverbNode = typeof soundManager._createCathedralReverbNode === 'function'
-            ? soundManager._createCathedralReverbNode(1.85, 1.75)
-            : (typeof soundManager._createReverbNode === 'function'
-                ? soundManager._createReverbNode(0.85, 1.85)
-                : null);
-        if (this.reverbNode) {
-            this.sceneFilter.connect(this.reverbSend);
-            this.reverbSend.connect(this.reverbNode);
-            this.reverbNode.connect(this.stemMasterGain);
+            // 轻度石室穹顶湿声胶水（11% 发送量，仅作用于 BGM 分轨，不与 SFX 共享）
+            this.reverbSend = this.ctx.createGain();
+            this.reverbSend.gain.value = 0.11;
+            this.reverbNode = typeof soundManager?._createCathedralReverbNode === 'function'
+                ? soundManager._createCathedralReverbNode(1.85, 1.75)
+                : (typeof soundManager?._createReverbNode === 'function'
+                    ? soundManager._createReverbNode(0.85, 1.85)
+                    : null);
+            if (this.reverbNode) {
+                this.sceneFilter.connect(this.reverbSend);
+                this.reverbSend.connect(this.reverbNode);
+                this.reverbNode.connect(this.stemMasterGain);
+            }
+        } else {
+            this.stemMasterGain = null;
+            this.subHpf = null;
+            this.warmthEq = null;
+            this.sceneFilter = null;
+            this.duckGain = null;
+            this.reverbSend = null;
+            this.reverbNode = null;
         }
 
         // ── 分轨缓存与播放状态 ──
@@ -418,12 +428,14 @@ export class StemBgmPlayer {
 
     setDucked(ducked) {
         this._ducked = !!ducked;
+        if (!this.ctx || !this.duckGain) return;
         const now = this.ctx.currentTime;
         safeSetTarget(this.duckGain.gain, this._ducked ? 0.58 : 1.0, now, 0.12);
         this._applyFilterState();
     }
 
     _applyFilterState() {
+        if (!this.ctx || !this.sceneFilter || !this.warmthEq) return;
         const now = this.ctx.currentTime;
         const baseCutoff = this._ducked ? 2200 : (13600 + this._threat * 2400);
         safeSetTarget(this.sceneFilter.frequency, baseCutoff, now, 0.22);
@@ -484,6 +496,11 @@ export class HybridMusicController {
         this._synthSuspendTimer = null;
         this._lastCrossfadeSec = MIN_CROSSFADE_SEC;
         this._lastCrossfadeCurveType = 'equal-power';
+        this._ceremonyDucks = new Map();
+        this._synthUserVolume = typeof this.synth?.getVolume === 'function' ? this.synth.getVolume() : 0.45;
+        if (this.sm) {
+            this.sm._musicController = this;
+        }
 
         // 当某个分轨在后台异步解码完成后，如果刚好处于对应场景且开启混合模式，自动平滑升级到分轨
         this.stems._onStemReadyCallback = () => {
@@ -667,7 +684,12 @@ export class HybridMusicController {
     impact() { this.synth.impact(); }
 
     setVolume(v) {
-        this.synth.setVolume(v);
+        this._synthUserVolume = clamp(Number(v) || 0, 0, 1);
+        if (this._ceremonyDucks.size > 0) {
+            this._applyCeremonyDuck(0.08);
+        } else {
+            this.synth.setVolume(this._synthUserVolume);
+        }
         this.stems.setVolume(clamp(Number(v) * 1.25, 0, 1.5));
     }
 
@@ -677,6 +699,83 @@ export class HybridMusicController {
 
     setDucked(ducked) {
         this.stems.setDucked(ducked);
+    }
+
+    /**
+     * 引用计数式演出 BGM 闪避（带 2400ms 看门狗），同时驱动 stems 与 synth 增益，
+     * 全部通过 safeSetTarget 调度（防 Chrome NotSupportedError）。
+     */
+    acquireCeremonyDuck(token = 'default', opts = {}) {
+        const key = String(token || 'default');
+        const prev = this._ceremonyDucks.get(key);
+        if (prev?.watchdogTimer) {
+            clearTimeout(prev.watchdogTimer);
+        }
+        const targetGain = clamp(Number(opts.targetGain) || 0.35, 0.05, 1.0);
+        const cutoffHz = clamp(Number(opts.cutoffHz) || 1800, 400, 14800);
+        const watchdogMs = Math.max(200, Number(opts.watchdogMs) || 2400);
+        const watchdogTimer = setTimeout(() => {
+            this.releaseCeremonyDuck(key, { releaseSec: 0.25 });
+        }, watchdogMs);
+        if (watchdogTimer && typeof watchdogTimer.unref === 'function') {
+            watchdogTimer.unref();
+        }
+        this._ceremonyDucks.set(key, { targetGain, cutoffHz, watchdogTimer });
+        this._applyCeremonyDuck(opts.attackSec ?? 0.08);
+        return this._ceremonyDucks.size;
+    }
+
+    releaseCeremonyDuck(token = 'default', opts = {}) {
+        const key = String(token || 'default');
+        const entry = this._ceremonyDucks.get(key);
+        if (!entry) return false;
+        if (entry.watchdogTimer) {
+            clearTimeout(entry.watchdogTimer);
+        }
+        this._ceremonyDucks.delete(key);
+        this._applyCeremonyDuck(opts.releaseSec ?? 0.26);
+        return true;
+    }
+
+    resetCeremonyDuck() {
+        for (const entry of this._ceremonyDucks.values()) {
+            if (entry?.watchdogTimer) clearTimeout(entry.watchdogTimer);
+        }
+        this._ceremonyDucks.clear();
+        this._applyCeremonyDuck(0.18);
+    }
+
+    _applyCeremonyDuck(timeConstant = 0.12) {
+        const ctx = this.sm?.ctx || this.stems?.ctx || this.synth?.ctx;
+        const now = ctx?.currentTime || 0;
+        const tc = Math.max(0.02, Number(timeConstant) || 0.12);
+
+        let effectiveGain = 1.0;
+        let effectiveCutoff = null;
+        for (const entry of this._ceremonyDucks.values()) {
+            if (entry.targetGain < effectiveGain) effectiveGain = entry.targetGain;
+            if (effectiveCutoff == null || entry.cutoffHz < effectiveCutoff) {
+                effectiveCutoff = entry.cutoffHz;
+            }
+        }
+        const active = this._ceremonyDucks.size > 0;
+
+        // 1. 驱动 AI 分轨增益与低通
+        if (this.stems) {
+            const stemTarget = active ? effectiveGain : (this.stems._ducked ? 0.58 : 1.0);
+            safeSetTarget(this.stems.duckGain?.gain, stemTarget, now, tc);
+            if (active && effectiveCutoff != null) {
+                safeSetTarget(this.stems.sceneFilter?.frequency, effectiveCutoff, now, tc);
+            } else if (typeof this.stems._applyFilterState === 'function') {
+                this.stems._applyFilterState();
+            }
+        }
+
+        // 2. 驱动合成引擎增益（通过 safeSetTarget 防 Chrome NotSupportedError）
+        if (this.synth?.musicGain?.gain) {
+            const baseVol = clamp(Number(this._synthUserVolume) || 0.45, 0, 1);
+            safeSetTarget(this.synth.musicGain.gain, active ? baseVol * effectiveGain : baseVol, now, tc);
+        }
     }
 
     isPlaying() {

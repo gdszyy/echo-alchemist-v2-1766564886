@@ -33,6 +33,7 @@ import { RUNE_DB } from './rune_config.js';
 import { POTION_SPELL_CONTENT_RUNE_COUNT } from './potion_spell_content.js';
 import { pixiTick, pixiResize, pixiSetVisibility } from './render/pixi_bridge.js';
 import { computePixelLayout, readPixelTargetWidth, beginPixelFrame, snapToArtPixel } from './render/pixel_canvas.js';
+import { ceremonyDirector } from './ui/ceremony_director.js';
 import { ensureAmmoVault, storeBulletsInVault } from './combat/ammo_vault.js';
 import {
     getAllRefinedForms,
@@ -909,6 +910,7 @@ export const game_system = {
         this._shopChargeShots = null;
 
         // @section:reset_lifecycle_pause - 生命周期与暂停清理
+        ceremonyDirector.dismissAll(this, 'reset');
         this.sys_invalidateRunLifecycle('reset');
         if (typeof this.ui_clearTransientOverlays === 'function') {
             this.ui_clearTransientOverlays({
@@ -1589,13 +1591,28 @@ export const game_system = {
             const usedIdx = new Set();
             defaultSelected = [];
             lastSigs.forEach(sig => {
-                for (let i = 0; i < allRecipes.length; i++) {
+                if (defaultSelected.length >= maxSelect) return;
+                // 优先匹配现役充能子弹（newRecipes.length .. allRecipes.length - 1），绝不让新研磨子弹静默挤掉旧主弹
+                let matchedIdx = -1;
+                for (let i = newRecipes.length; i < allRecipes.length; i++) {
                     if (usedIdx.has(i)) continue;
                     if (_signatureOf(allRecipes[i]) === sig) {
-                        defaultSelected.push(i);
-                        usedIdx.add(i);
+                        matchedIdx = i;
                         break;
                     }
+                }
+                if (matchedIdx < 0) {
+                    for (let i = 0; i < newRecipes.length; i++) {
+                        if (usedIdx.has(i)) continue;
+                        if (_signatureOf(allRecipes[i]) === sig) {
+                            matchedIdx = i;
+                            break;
+                        }
+                    }
+                }
+                if (matchedIdx >= 0) {
+                    defaultSelected.push(matchedIdx);
+                    usedIdx.add(matchedIdx);
                 }
             });
             // 数量不足时用充能子弹补齐
@@ -1607,8 +1624,11 @@ export const game_system = {
                 if (!usedIdx.has(i)) { defaultSelected.push(i); usedIdx.add(i); }
             }
         } else {
-            // 首次进入：默认选中右侧（充能子弹），索引 newRecipes.length 起
+            // 首次进入：默认优先选中右侧（充能子弹），索引 newRecipes.length 起，不足 maxSelect 时用新研磨子弹补位
             defaultSelected = chargedRecipes.map((_, i) => newRecipes.length + i).slice(0, maxSelect);
+            for (let i = 0; i < newRecipes.length && defaultSelected.length < maxSelect; i++) {
+                defaultSelected.push(i);
+            }
         }
 
         this.replaceAmmoContext = {
@@ -1828,14 +1848,50 @@ export const game_system = {
             }
             return false;
         }
-        // 跳过：直接使用新研磨的子弹
-        const returningToBattle = !!this._workshopBattleReturn;
-        if (returningToBattle && !this.workshop_returnAfterPack(newRecipes)) return false;
-        if (!returningToBattle) {
-            this.ammoQueue = newRecipes.slice();
-            this.workshop_finishPackOverlay?.(this.ammoQueue);
+        const chargedRecipes = ctx.chargedRecipes || [];
+        const allRecipes = [...newRecipes, ...chargedRecipes];
+        const bulletCap = (CONFIG.gameplay.selectionReq || 3);
+        const maxSelect = Math.min(bulletCap, allRecipes.length);
+        const keptIndices = [];
+        const keptSet = new Set();
+        if (chargedRecipes.length > 0) {
+            for (let j = 0; j < chargedRecipes.length && keptIndices.length < maxSelect; j++) {
+                const idx = newRecipes.length + j;
+                keptIndices.push(idx);
+                keptSet.add(idx);
+            }
+            for (let i = 0; i < newRecipes.length && keptIndices.length < maxSelect; i++) {
+                keptIndices.push(i);
+                keptSet.add(i);
+            }
+        } else {
+            for (let i = 0; i < newRecipes.length && keptIndices.length < maxSelect; i++) {
+                keptIndices.push(i);
+                keptSet.add(i);
+            }
         }
-        // [tsk-bullet-ui] 跳过时也记录签名（取新研磨子弹）以便下次继承
+        const keptAmmo = keptIndices.map(i => (
+            allRecipes[i]?._refine ? (workshopCloneRecipes([allRecipes[i]])[0] || allRecipes[i]) : allRecipes[i]
+        ));
+        const retained = keptIndices.map(i => (i >= newRecipes.length ? i - newRecipes.length : -1));
+        const returningToBattle = !!this._workshopBattleReturn;
+        if (returningToBattle && !this.workshop_returnAfterPack(keptAmmo, chargedRecipes, retained)) return false;
+
+        const benchedBullets = [];
+        for (let i = 0; i < allRecipes.length; i++) {
+            if (keptSet.has(i) || !allRecipes[i]) continue;
+            const [clonedBench] = workshopCloneRecipes([allRecipes[i]]);
+            if (clonedBench) benchedBullets.push(clonedBench);
+        }
+        if (benchedBullets.length > 0) {
+            storeBulletsInVault(this, benchedBullets, { silent: false });
+        }
+
+        if (!returningToBattle) {
+            this.ammoQueue = keptAmmo.slice();
+            this.workshop_finishPackOverlay?.(keptAmmo, chargedRecipes, retained);
+        }
+        // [tsk-bullet-ui] 跳过时也记录签名（取保留后的主弹）以便下次继承
         const _sigOf = (r) => {
             if (!r) return '';
             const main = r._marbleType || r.type || 'normal';
@@ -1845,7 +1901,7 @@ export const game_system = {
                 .map(k => r[k] || 0).join('-');
             return `${main}|${flags}|${mc}|${stats}`;
         };
-        this._lastReplaceAmmoSignatures = newRecipes.map(_sigOf);
+        this._lastReplaceAmmoSignatures = keptAmmo.map(_sigOf);
         this.replaceAmmoContext = null;
         this._chargedAmmoQueue = null;
         // 恢复滚动容器样式（子弹替换阶段修改过）
@@ -3274,7 +3330,6 @@ export const game_system = {
         }
         const enterCombat = options.enterCombat !== false;
         const protectCombat = options.protectCombat !== false && enterCombat;
-        const durationMs = Math.max(1200, Number(options.durationMs) || 2200);
         const round = this.round || 1;
         const flowId = String(options.flowId || `round-banner:${this._runLifecycleEpoch || 0}:${round}:${enterCombat ? 'combat' : 'display'}`);
         if (this._roundStartBannerFlowKey === flowId) return false;
@@ -3286,6 +3341,13 @@ export const game_system = {
         const threatMetaEl = document.getElementById('round-start-threat-meta');
         const threatIconEl = document.getElementById('round-start-threat-icon');
         const bossThreat = _getRoundStartBossThreat(this);
+        const isBossRound = (bossThreat?.stateClass === 'is-now')
+            || !!this._pendingBossSpawn
+            || (Array.isArray(this.enemies) && this.enemies.some(e => e && e.active && e.type === 'boss'));
+        const defaultDurationMs = isBossRound ? 900 : 750;
+        const durationMs = options.durationMs != null
+            ? Math.max(300, Number(options.durationMs) || defaultDurationMs)
+            : defaultDurationMs;
 
         if (enterCombat && typeof this.ui_handlePotionAlchemyInterrupt === 'function'
             && !this.ui_handlePotionAlchemyInterrupt('enter_combat')) {
@@ -3382,7 +3444,19 @@ export const game_system = {
             }
         }
 
+        try {
+            audio.playRoundBanner?.(isBossRound);
+        } catch { /* ignore */ }
+
+        const startedAt = Date.now();
+        let bannerSettled = false;
+        let earlySkipHandler = null;
+
         const cleanupBanner = () => {
+            if (earlySkipHandler && typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
+                document.removeEventListener('pointerdown', earlySkipHandler, true);
+                earlySkipHandler = null;
+            }
             if (banner) {
                 banner.classList.remove('round-banner-show', 'round-banner-glow');
                 banner.classList.remove('round-banner-has-threat');
@@ -3394,6 +3468,7 @@ export const game_system = {
             if (protectCombat) this._roundStartBannerActive = false;
         };
         const cancelBanner = () => {
+            bannerSettled = true;
             cleanupBanner();
             if (this._roundStartBannerFlowKey === flowId) this._roundStartBannerFlowKey = null;
             if (this._roundStartTerminalKey === flowId) this._roundStartTerminalKey = null;
@@ -3415,6 +3490,8 @@ export const game_system = {
             : null;
         const expectedPhase = enterCombat ? 'combat' : this.phase;
         const runFinishBanner = () => {
+            if (bannerSettled) return null;
+            bannerSettled = true;
             if (typeof this.sys_runOrDeferLifecycleContinuation === 'function') {
                 const result = this.sys_runOrDeferLifecycleContinuation(
                     `round-banner:${flowId}`,
@@ -3430,6 +3507,15 @@ export const game_system = {
             }
             return finishBanner();
         };
+
+        if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+            earlySkipHandler = () => {
+                if (bannerSettled) return;
+                if (Date.now() - startedAt < 120) return;
+                runFinishBanner();
+            };
+            document.addEventListener('pointerdown', earlySkipHandler, true);
+        }
         if (typeof this.sys_scheduleLifecycleTimeout === 'function') {
             this.sys_scheduleLifecycleTimeout(runFinishBanner, durationMs, {
                 token: lifecycleToken,

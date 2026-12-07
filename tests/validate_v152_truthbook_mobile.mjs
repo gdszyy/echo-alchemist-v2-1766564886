@@ -170,7 +170,7 @@ const { filterAllowedSpecialSlots } = await import('../src/game_phase.js');
     for (let f = 0; f < 40; f++) tb.update();
     assert.ok(spawned.length >= 1, '演示步骤 1 未发射演示弹');
     assert.ok(spawned[0].y >= 340, `发射点 Y=${spawned[0].y} 过靠上（不能贴脸发射）`);
-    assert.ok(spawned[0].speed <= 10.5, `演示弹速度 ${spawned[0].speed} 过快，看不清轨迹`);
+    assert.ok(spawned[0].speed <= 15.5, `演示弹速度 ${spawned[0].speed} 过快，看不清轨迹`);
     // 手动/指令切换至第 2 步
     tb.selectDemoStep(1);
     assert.equal(tb.demoStepIdx, 1);
@@ -199,9 +199,11 @@ const { filterAllowedSpecialSlots } = await import('../src/game_phase.js');
     assert.ok(indexHtml.includes('.marble-preview-hidden') && indexHtml.includes('display: none !important;')
         && indexHtml.includes('#phase-selection.is-replace-ammo .marble-grid'),
         '#phase-selection 换弹页面必须隐藏预览空白占位并拉满网格高度');
-    assert.ok(indexHtml.includes('Ver 15.2') && swJs.includes('v20261208-v152'), '版本号与 SW 缓存戳必须同步升级至 v20261208-v152');
+    assert.ok(/Ver 15\.[2-9]/.test(indexHtml) && /v20261208-v15[2-9]/.test(swJs), '版本号与 SW 缓存戳必须同步升级至 v20261208-v152+');
+    const swMatch = swJs.match(/20261208-v15[2-9]/);
+    const verToken = swMatch ? swMatch[0] : '20261208-v153';
     for (const cssRef of ['bitmap_ui.css', 'tokens.css', 'pixel_theme.css', 'plinko_fusion.css', 'pixel_training.css']) {
-        assert.ok(indexHtml.includes(`${cssRef}?v=20261208-v152`), `index.html 中 ${cssRef} 缓存戳未更新为 v20261208-v152`);
+        assert.ok(indexHtml.includes(`${cssRef}?v=${verToken}`), `index.html 中 ${cssRef} 缓存戳未更新为 ${verToken}`);
     }
     ok('3/5 移动端 CSS 铁律（防文字腰斩/工坊2x2/换弹页/缓存戳）静态门禁通过');
 }

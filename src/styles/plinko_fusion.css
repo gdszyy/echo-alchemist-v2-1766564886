@@ -1018,6 +1018,118 @@ html.art-pixel.px-kit-ready #plinko-fusion-overlay button.pf-mag-chip:not(.px-ho
     background: #201a2a !important;
     color: #e9d5ff !important;
 }
+.pf-donor-chip-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px;
+    align-items: center;
+}
+.pf-donor-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 1px 4px;
+    border: 1px solid #8f6bb0;
+    background: #1d1629;
+    color: #e9d5ff;
+    font-size: 9.5px;
+    font-weight: 800;
+    line-height: 1.1;
+}
+.pf-donor-chip-x,
+html.art-pixel.px-kit-ready #plinko-fusion-overlay button.pf-donor-chip-x {
+    padding: 0 2px !important;
+    margin-left: 1px;
+    background: transparent !important;
+    border: none !important;
+    color: #fca5a5 !important;
+    font-size: 10px;
+    font-weight: 900;
+    line-height: 1;
+    cursor: pointer;
+}
+.pf-donor-empty-hint {
+    font-size: 10px;
+    color: #94a3b8;
+    padding: 4px 0;
+}
+.pf-pick-card {
+    flex: 0 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 3px 6px;
+    border: 1px solid #313a46;
+    background: #151a23;
+    color: #d4dae0;
+    border-radius: 5px;
+}
+.pf-pick-card.is-main {
+    border-color: #d4a644;
+    background: #221d14;
+    color: #fef08a;
+}
+.pf-pick-card.is-donor {
+    border-color: #8f6bb0;
+    background: #201a2a;
+    color: #e9d5ff;
+}
+.pf-pick-card.is-disabled {
+    opacity: 0.72;
+}
+.pf-pick-card-head {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 10px;
+}
+.pf-pick-card-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+.pf-pick-main-badge {
+    font-size: 9.5px;
+    font-weight: 900;
+    color: #fde047;
+    white-space: nowrap;
+}
+.pf-pick-lock {
+    font-size: 9.5px;
+    color: #94a3b8;
+    white-space: nowrap;
+}
+.pf-pick-btn,
+html.art-pixel.px-kit-ready #plinko-fusion-overlay button.pf-pick-btn {
+    padding: 1px 5px !important;
+    font-size: 9.5px !important;
+    font-weight: 800;
+    line-height: 1.2;
+    border-radius: 3px !important;
+    cursor: pointer;
+    white-space: nowrap;
+    border: 1px solid #475569 !important;
+    background: #1e293b !important;
+    color: #e2e8f0 !important;
+}
+.pf-pick-btn.is-set-main,
+html.art-pixel.px-kit-ready #plinko-fusion-overlay button.pf-pick-btn.is-set-main {
+    border-color: #b58d3e !important;
+    background: #271f10 !important;
+    color: #fde047 !important;
+}
+.pf-pick-btn.is-add-donor,
+html.art-pixel.px-kit-ready #plinko-fusion-overlay button.pf-pick-btn.is-add-donor {
+    border-color: #8f6bb0 !important;
+    background: #241936 !important;
+    color: #e9d5ff !important;
+}
+.pf-pick-btn.is-remove-donor,
+html.art-pixel.px-kit-ready #plinko-fusion-overlay button.pf-pick-btn.is-remove-donor {
+    border-color: #c084fc !important;
+    background: #3b1d5e !important;
+    color: #faf5ff !important;
+}
 .pf-mag-sprite { width: 18px; height: 18px; image-rendering: pixelated; flex: 0 0 auto; }
 .pf-mag-meta { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pf-orb-strip {
@@ -3610,8 +3722,8 @@ html.art-pixel.px-kit-ready #phase-truth-book .truth-list-btn:not(.px-hotspot):n
     width: 100%;
     height: auto !important;
     border-radius: 0 !important;
-    min-height: 104px !important;
-    padding: 10px 8px !important;
+    min-height: 112px !important;
+    padding: 10px 8px 12px !important;
     margin-bottom: 0 !important;
     background: #141923 !important;
     color: #f0e8d4 !important;
@@ -4922,6 +5034,10 @@ html.art-pixel .vbc-dim-group {
     height: 92px;
     max-height: 94px;
     overflow: hidden;
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    pointer-events: none;
 }
 @media (min-height: 721px) and (min-width: 421px) {
     #combat-marble-dock.cmd-mech-dock {
@@ -4931,29 +5047,30 @@ html.art-pixel .vbc-dim-group {
 }
 .cmd-dock-inner.cmd-mech-chassis {
     position: relative;
-    background: linear-gradient(180deg, #171c26 0%, #0b0e16 100%);
-    border: 2px solid #8a6930;
-    box-shadow:
-        inset 0 1px 0 rgba(244, 213, 141, 0.30),
-        inset 0 -2px 0 #07060c,
-        inset 2px 0 0 rgba(166, 130, 60, 0.22),
-        inset -2px 0 0 rgba(166, 130, 60, 0.22),
-        0 2px 8px rgba(0, 0, 0, 0.65);
-    gap: 3px;
-    padding: 2px 3px;
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    pointer-events: none;
+    gap: 4px;
+    padding: 0;
+}
+.cmd-dock-inner.cmd-mech-chassis .cmd-rune-rail,
+.cmd-dock-inner.cmd-mech-chassis .cmd-reserve-slot {
+    pointer-events: auto;
 }
 .cmd-slots-grid.cmd-mech-carriage {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 36px minmax(0, 1fr);
-    gap: 3px;
+    grid-template-columns: minmax(0, 1fr) minmax(46px, 58px) minmax(0, 1fr);
+    gap: 4px;
     align-items: stretch;
     width: 100%;
     height: 100%;
     min-width: 0;
+    pointer-events: none;
 }
 @media (min-height: 721px) and (min-width: 421px) {
     .cmd-slots-grid.cmd-mech-carriage {
-        grid-template-columns: minmax(0, 1fr) 42px minmax(0, 1fr);
+        grid-template-columns: minmax(0, 1fr) minmax(52px, 64px) minmax(0, 1fr);
     }
 }
 
@@ -5121,118 +5238,49 @@ html.art-pixel .vbc-dim-group {
     display: block;
 }
 
-/* 中央机械联动柱 (.cmd-mech-hub) + 主膛快查 LCD 钮 + 8 齿黄铜齿轮 */
-.cmd-mech-hub {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: space-between;
-    gap: 2px;
-    padding: 2px 1.5px;
-    background: linear-gradient(180deg, #1b170e 0%, #0e1017 100%);
-    border: 1.5px solid #6b5328;
-    box-shadow: inset 0 1px 0 rgba(232, 207, 142, 0.18), inset 0 -1px 0 #07060c;
-    min-width: 0;
-    height: 100%;
-    box-sizing: border-box;
-}
-.cmd-breech-btn,
-html.art-pixel.px-kit-ready #combat-marble-dock button.cmd-breech-btn {
+/* 中央完全透明透底热区 (.cmd-breech-hit)：无背景块、无文字遮挡、无重复齿轮，100% 透显 Canvas 炮台 */
+.cmd-breech-hit,
+html.art-pixel.px-kit-ready #combat-marble-dock button.cmd-breech-hit {
     width: 100%;
-    min-height: 36px;
-    padding: 2px 1px !important;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 1px;
-    background: #071110 !important;
-    color: #fde047 !important;
-    border: 1px solid #b58d3e !important;
+    height: 100%;
+    padding: 0 !important;
+    margin: 0;
+    background: transparent !important;
+    border: none !important;
     border-image: none !important;
-    border-radius: 2px !important;
-    box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.90) !important;
-    cursor: pointer;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    color: transparent !important;
     text-shadow: none !important;
+    cursor: pointer;
+    pointer-events: auto;
     box-sizing: border-box;
-    transition: border-color 0.14s ease, background-color 0.14s ease, transform 0.1s ease;
 }
-.cmd-breech-btn:hover,
-.cmd-breech-btn:focus-visible,
-html.art-pixel.px-kit-ready #combat-marble-dock button.cmd-breech-btn:hover {
-    background: #0e1d1a !important;
-    color: #fef08a !important;
-    border-color: #fde047 !important;
-    outline: none;
+.cmd-breech-hit:focus-visible,
+html.art-pixel.px-kit-ready #combat-marble-dock button.cmd-breech-hit:focus-visible {
+    outline: 1px dashed rgba(253, 224, 71, 0.65);
+    outline-offset: -2px;
 }
-.cmd-breech-btn:active {
-    transform: scale(0.95);
-}
-.cmd-breech-btn:disabled,
-.cmd-breech-btn[aria-disabled="true"],
-html.art-pixel.px-kit-ready #combat-marble-dock button.cmd-breech-btn:disabled {
-    background: #10161c !important;
-    color: #cbd5e1 !important;
-    border: 1px dashed #4a5568 !important;
-    opacity: 0.9 !important;
-    cursor: not-allowed;
-}
-.cmd-breech-arrow {
-    font-size: 8px;
-    font-weight: 900;
-    line-height: 1;
-    color: #f4c856;
+.cmd-breech-hit:disabled,
+.cmd-breech-hit[aria-disabled="true"],
+html.art-pixel.px-kit-ready #combat-marble-dock button.cmd-breech-hit:disabled {
+    background: transparent !important;
+    border: none !important;
+    opacity: 1 !important;
     pointer-events: none;
-}
-.cmd-breech-lcd.cmd-lcd-counter {
-    padding: 0 2px;
-    background: #071110;
-    border: none;
-    box-shadow: none;
-}
-.cmd-breech-lcd .cmd-lcd-digits {
-    font-size: 10.5px;
-}
-.cmd-mech-gear {
-    width: 24px;
-    height: 24px;
-    flex: 0 0 24px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: #d4a644;
-    transform: rotate(var(--mech-gear-deg, 0deg));
-    transition: transform 260ms cubic-bezier(0.22, 1.12, 0.36, 1), filter 0.18s ease;
-    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.88));
-    pointer-events: none;
-}
-.cmd-mech-gear svg {
-    width: 100%;
-    height: 100%;
-    display: block;
+    cursor: default;
 }
 
-/* 机械滑轨 / 齿轮换弹 260ms 动效 */
+/* 机械滑轨换弹 260ms 动效 */
 .cmd-slot.cmd-reserve-slot.is-mech-swapping {
     animation: cmdMechSlotLift 260ms cubic-bezier(0.22, 1.08, 0.36, 1);
     border-color: #fde047 !important;
-}
-#combat-marble-dock.is-mech-swapping .cmd-mech-gear,
-.cmd-mech-gear.is-mech-swapping {
-    color: #fef08a;
-    filter: drop-shadow(0 0 5px rgba(253, 224, 71, 0.72));
-    animation: cmdMechGearKick 260ms ease-out;
 }
 @keyframes cmdMechSlotLift {
     0%   { transform: translateY(0) scale(1); }
     38%  { transform: translateY(-4px) scale(1.03); box-shadow: 0 0 10px rgba(253, 224, 71, 0.55), inset 0 1px 0 rgba(254, 249, 195, 0.45); }
     74%  { transform: translateY(1px) scale(0.98); }
     100% { transform: translateY(0) scale(1); }
-}
-@keyframes cmdMechGearKick {
-    0%   { filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.88)); }
-    45%  { filter: drop-shadow(0 0 7px rgba(253, 224, 71, 0.88)); }
-    100% { filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.88)); }
 }
 @keyframes cmdLcdFlash {
     0%   { filter: brightness(1.9); border-color: #fef08a; }
@@ -5249,21 +5297,101 @@ html.art-pixel.px-kit-ready #combat-marble-dock button.cmd-reserve-slot {
     text-shadow: none !important;
 }
 html.art-pixel #combat-marble-dock.cmd-mech-dock .cmd-lcd-counter,
-html.art-pixel #combat-marble-dock.cmd-mech-dock .cmd-breech-btn,
-html.art-pixel #combat-marble-dock.cmd-mech-dock .cmd-mech-hub,
+html.art-pixel #combat-marble-dock.cmd-mech-dock .cmd-breech-hit,
 html.art-pixel #combat-marble-dock.cmd-mech-dock .cmd-attr-led {
     border-radius: 0 !important;
 }
 
+/* [Ver 15.3] 真理之书演示步骤条单行横向锁定 + 双视图无遮挡布局 */
+#truth-demo-step-bar {
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    gap: 4px !important;
+    scrollbar-width: none;
+    display: flex;
+}
+#truth-demo-step-bar.hidden {
+    display: none !important;
+}
+#truth-demo-step-bar::-webkit-scrollbar {
+    display: none;
+}
+#truth-demo-step-bar button,
+#truth-demo-step-bar .truth-demo-step-btn {
+    white-space: nowrap !important;
+    font-size: 10px !important;
+    padding: 3px 6px !important;
+    flex: 0 0 auto !important;
+}
+.truth-detail-view-tabs {
+    display: flex;
+    gap: 6px;
+}
+.truth-view-tab {
+    flex: 1 1 0;
+    min-height: 30px;
+    padding: 4px 8px;
+    background: #141923;
+    border: 1.5px solid #3c4657;
+    color: #cbd3dc;
+    font-size: 11px;
+    font-weight: 800;
+    border-radius: 0 !important;
+    border-image: none !important;
+    cursor: pointer;
+}
+.truth-view-tab.is-active {
+    background: #291f0d !important;
+    border-color: #d4a644 !important;
+    color: #f3dfaa !important;
+}
+.truth-demo-speed-btn {
+    min-width: 36px;
+    height: 28px;
+    padding: 0 6px;
+    background: #141923;
+    border: 1.5px solid #a6823c;
+    color: #f3dfaa;
+    font-size: 10.5px;
+    font-weight: 800;
+    border-radius: 0 !important;
+    border-image: none !important;
+    cursor: pointer;
+}
+.truth-demo-canvas-wrap {
+    flex: 1 1 0;
+    min-height: 260px;
+    position: relative;
+    overflow: hidden;
+}
+@media (max-width: 900px) {
+    #truth-content.is-info-focus .truth-demo-stage {
+        display: none !important;
+    }
+    #truth-content.is-info-focus #truth-detail-scroll {
+        display: block !important;
+        flex: 1 1 0 !important;
+        min-height: 0 !important;
+    }
+    #truth-content.is-demo-focus #truth-detail-scroll {
+        display: none !important;
+    }
+    #truth-content.is-demo-focus .truth-demo-stage {
+        display: flex !important;
+        flex: 1 1 0 !important;
+        min-height: 0 !important;
+    }
+}
+@media (min-width: 901px) {
+    .truth-detail-view-tabs {
+        display: none;
+    }
+}
+
 @media (max-width: 390px) {
     .cmd-slots-grid.cmd-mech-carriage {
-        grid-template-columns: minmax(0, 1fr) 34px minmax(0, 1fr);
-        gap: 2px;
-    }
-    .cmd-mech-gear {
-        width: 21px;
-        height: 21px;
-        flex: 0 0 21px;
+        grid-template-columns: minmax(0, 1fr) 42px minmax(0, 1fr);
+        gap: 3px;
     }
     .cmd-lcd-digits {
         font-size: 10px;
@@ -5272,12 +5400,7 @@ html.art-pixel #combat-marble-dock.cmd-mech-dock .cmd-attr-led {
 @media (prefers-reduced-motion: reduce) {
     #vbc-anatomy-bubble,
     .cmd-slot.cmd-reserve-slot.is-mech-swapping,
-    #combat-marble-dock.is-mech-swapping .cmd-mech-gear,
-    .cmd-mech-gear.is-mech-swapping,
     .cmd-lcd-counter.is-lcd-flash {
         animation: none !important;
-    }
-    .cmd-mech-gear {
-        transition: none !important;
     }
 }

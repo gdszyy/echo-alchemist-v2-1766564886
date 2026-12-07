@@ -26,6 +26,7 @@ import {
 import { getAmmoTokenCanvas } from '../pixel/ammo_token.js';
 import { getAttrMeta } from './bullet_card.js';
 import { showToast } from '../utils/math_utils.js';
+import { Z_INDEX } from './kit/tokens.js';
 
 export const MIRACLE_UNLOCK_CHANCE = 0.025; // 未解锁稀有弹珠 2.5% 物理出货率（40 颗球舱含 1 颗奇迹珠）
 const CHAMBER_BALL_COUNT = 40;
@@ -3764,7 +3765,7 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
         flyer.setAttribute('aria-hidden', 'true');
         flyer.style.cssText = [
             'position:fixed',
-            'z-index:10050',
+            `z-index:${Z_INDEX.OVERLAY_GACHA_FLYER}`,
             'width:28px',
             'height:28px',
             'margin-left:-14px',
@@ -5072,7 +5073,7 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
 
             ctx.fillStyle = '#f0e8d4';
             ctx.font = '800 9.5px "Fusion Pixel", "Microsoft YaHei", monospace';
-            const subLine = spot.subText ? `${spot.subText} · SLOW-MO` : '金光慢动作特写';
+            const subLine = spot.subText ? `${spot.subText} · 炼金缓时` : '金光慢动作特写';
             ctx.fillText(subLine, bx + badgeW * 0.5, by + 24.5);
             ctx.restore();
         }

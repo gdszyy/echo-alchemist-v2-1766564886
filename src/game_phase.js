@@ -10,6 +10,7 @@ import {
 import { UIManager, TrainingGround, TruthBook } from './systems.js';
 import { audio } from './audio.js';
 import { eventBus, EVENT_TYPES } from './event_bus.js';
+import { ceremonyDirector, playBossEntranceCeremony } from './ui/ceremony_director.js';
 import { RUNE_DB } from './rune_config.js';
 import { sb as _sb } from './utils/perf.js';
 import { pixiReleaseParticleSprite, pixiCssColor } from './render/pixi_bridge.js';
@@ -781,6 +782,7 @@ export const game_phase = {
         // game_over.js owns a short presentation delay. If a new run starts
         // during that delay, reject the stale transition at the coordinator.
         if (newPhase === 'gameover' && !this.gameOver) return false;
+        ceremonyDirector.dismissAll(this, 'phase_switch');
         if (oldPhase !== newPhase) {
             this._phaseLifecycleEpoch = (Number.isInteger(this._phaseLifecycleEpoch) ? this._phaseLifecycleEpoch : 0) + 1;
             if (oldPhase === 'combat' && typeof this.flushPendingShardDrops === 'function') {
@@ -1972,6 +1974,15 @@ phase_gathering_getRandomPegType() {
                     round: this.round
                 });
                 showToast(`☠️ ${pendingBoss.bossName} 出现！`);
+                playBossEntranceCeremony(this, pendingBoss, {
+                    onSkipDrop: () => {
+                        pendingBoss.entranceTimer = 0;
+                        if (Number.isFinite(pendingBoss.dropTargetY)) {
+                            pendingBoss.pos.y = pendingBoss.dropTargetY;
+                        }
+                        this.spawn_createShockwave?.(pendingBoss.pos.x, pendingBoss.pos.y, '#ef4444');
+                    },
+                });
             };
             if (typeof this.sys_scheduleLifecycleTimeout === 'function') {
                 this.sys_scheduleLifecycleTimeout(announceBoss, 100, { phaseBound: true });
@@ -2850,6 +2861,10 @@ phase_gathering_getRandomPegType() {
         return;
     },
 
+    _phase_triggerGameOverWithCeremony(lastRound, breachedBy = null, victory = false) {
+        this._gameover_triggerPhase(lastRound, breachedBy, { victory: !!victory });
+    },
+
     phase_continueFinalizeRoundAfterRelicHooks() {
         // [DropV2] 紧急救援冷却计数器逐回合递减
         if (this.emergencyCooldown > 0) this.emergencyCooldown--;
@@ -2861,7 +2876,7 @@ phase_gathering_getRandomPegType() {
             this.gameOver = true;
             this._isTutorialRunCleared = true;
             if (typeof this.sys_invalidateRunLifecycle === 'function') this.sys_invalidateRunLifecycle('gameover');
-            this._gameover_triggerPhase(this.round - 1);
+            this._phase_triggerGameOverWithCeremony(this.round - 1, null, true);
             return;
         }
         // [v9 里程碑2] 2) 标准局 20 回合真通关（击败第 4 位终局大首领，且尚未切入无尽模式）
@@ -2869,7 +2884,7 @@ phase_gathering_getRandomPegType() {
             this.gameOver = true;
             this._isStandardVictory = true;
             if (typeof this.sys_invalidateRunLifecycle === 'function') this.sys_invalidateRunLifecycle('gameover');
-            this._gameover_triggerPhase(this.round - 1);
+            this._phase_triggerGameOverWithCeremony(this.round - 1, null, true);
             return;
         }
 
@@ -2879,7 +2894,7 @@ phase_gathering_getRandomPegType() {
             this.gameOver = true;
             // [游戏结束] 切换到结算阶段
             if (typeof this.sys_invalidateRunLifecycle === 'function') this.sys_invalidateRunLifecycle('gameover');
-            this._gameover_triggerPhase(this.round - 1, breachingEnemy);
+            this._phase_triggerGameOverWithCeremony(this.round - 1, breachingEnemy, false);
             return;
         }
 
@@ -3502,7 +3517,7 @@ phase_gathering_getRandomPegType() {
                 this.gameOver = true;
                 // [游戏结束] 切换到结算阶段
                 if (typeof this.sys_invalidateRunLifecycle === 'function') this.sys_invalidateRunLifecycle('gameover');
-                this._gameover_triggerPhase(this.round, breachingEnemy);
+                this._phase_triggerGameOverWithCeremony(this.round, breachingEnemy, false);
                 return;
             }
 

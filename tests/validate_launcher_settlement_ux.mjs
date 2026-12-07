@@ -718,11 +718,11 @@ settlementGame.gameover_show = function captureGameoverSnapshot(snapshot) {
 settlementGame._gameover_triggerPhase();
 flushTimers();
 const settlementSnapshot = settlementGame.deliveredGameoverSnapshot;
-check(settlementGame.runFragments === 0 && settlementGame.saveData.resources.rune_fragments === 43, 'existing 30% settlement still writes floor(11 * 0.3) = 3');
+check(settlementGame.runFragments === 0 && settlementGame.saveData.resources.rune_fragments === 51, 'existing 100% settlement writes floor(11 * 1.0) = 11');
 check(settlementSnapshot?.runeFragmentsGained === 20, 'settlement snapshot keeps total fragments gained this run');
 check(settlementSnapshot?.runFragmentsRemaining === 11, 'settlement snapshot keeps the terminal in-run remainder');
-check(settlementSnapshot?.carryOutEligible === 3, 'settlement snapshot exposes the configured carry-out amount');
-check(settlementSnapshot?.settledRuneFragments === 3, 'settlement snapshot exposes the actual meta-resource write');
+check(settlementSnapshot?.carryOutEligible === 11, 'settlement snapshot exposes the configured carry-out amount');
+check(settlementSnapshot?.settledRuneFragments === 11, 'settlement snapshot exposes the actual meta-resource write');
 
 Object.assign(settlementGame, {
     round: 8, combatGridLeftX: 10, enemyWidth: 40,
@@ -793,10 +793,10 @@ ratioLockGame.gameover_show = function captureRatioLockSnapshot(snapshot) {
 ratioLockGame._gameover_triggerPhase();
 flushTimers();
 const ratioLockSnapshot = ratioLockGame.deliveredGameoverSnapshot;
-check(CONFIG.gameplay.runShopEndOfRunFragmentSettle === 0.3, 'end-of-run carry-out ratio remains exactly 30%');
-check(settlementWrites.length === 1 && settlementWrites[0] === 30, 'settlement writes floor(100 * 0.3) exactly once through meta_addCurrency');
-check(ratioLockSnapshot?.carryOutEligible === 30 && ratioLockSnapshot?.settledRuneFragments === 30, 'settlement snapshot records both eligible and actual 30-fragment write');
-check(ratioLockSnapshot?.metaRuneFragmentsAfter === 70 && ratioLockGame.saveData.resources.rune_fragments === 70, 'settlement snapshot and saved meta balance agree after the unified write');
+check(CONFIG.gameplay.runShopEndOfRunFragmentSettle === 1.0, 'end-of-run carry-out ratio remains exactly 100%');
+check(settlementWrites.length === 1 && settlementWrites[0] === 100, 'settlement writes floor(100 * 1.0) exactly once through meta_addCurrency');
+check(ratioLockSnapshot?.carryOutEligible === 100 && ratioLockSnapshot?.settledRuneFragments === 100, 'settlement snapshot records both eligible and actual 100-fragment write');
+check(ratioLockSnapshot?.metaRuneFragmentsAfter === 140 && ratioLockGame.saveData.resources.rune_fragments === 140, 'settlement snapshot and saved meta balance agree after the unified write');
 
 // A gameover callback captured by the old run must remain stale even if a fake
 // clock forces the cancelled native callback to execute after a new run starts.
@@ -830,12 +830,12 @@ check(!/\bsetTimeout\s*\(/.test(gameoverSource), 'gameover transition contains n
 const harvestHtml = game_over_mixin._gameover_renderHarvest.call(settlementGame, settlementSnapshot || {
     runeFragmentsGained: 20,
     runFragmentsRemaining: 0,
-    carryOutRatio: 0.3,
+    carryOutRatio: 1.0,
     carryOutEligible: 0,
     settledRuneFragments: 0,
     runesGained: [],
 });
-check(['本局获得', '结算前剩余', '30% 可带出', '局外符文碎片'].every(label => harvestHtml.includes(label)), 'game-over harvest distinguishes all four settlement values');
+check(['本局获得', '结算前剩余', '100% 可带出', '局外符文碎片'].every(label => harvestHtml.includes(label)), 'game-over harvest distinguishes all four settlement values');
 check(harvestHtml.includes('局内碎片') && harvestHtml.includes('局外符文碎片'), 'game-over harvest names in-run and meta fragments separately');
 check(gameoverSource.includes('Math.floor(leftover * ratio)'), 'settlement formula remains the existing floor(leftover * ratio) contract');
 

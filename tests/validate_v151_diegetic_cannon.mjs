@@ -448,11 +448,9 @@ const ok = (msg) => { passed++; console.log(`[PASS] ${msg}`); };
     // 检查 +N 铜牌、中央齿轮与主膛 LCD 联锁按钮
     assert.equal(reserveSlots[1].querySelector('.cmd-slot-extra')?.textContent, '+1', '队列 4 颗时槽 2 右上必须显示 +1 铜牌');
     const breechBtn = dock.querySelector('.cmd-breech-btn');
-    const gearEl = dock.querySelector('.cmd-mech-gear');
-    assert.ok(breechBtn, '中央机械柱必须包含主膛详情快查按钮 .cmd-breech-btn');
-    assert.ok(gearEl, '中央机械柱必须包含旋转齿轮 .cmd-mech-gear');
-    assert.equal(breechBtn.dataset.shotCount, '3', '主膛 Slot 0 (multicast=2) 联锁 LCD 应同步显示 3 发');
-    ok('4/6 底部机械换弹座 DOM 契约（2 候补槽零 Slot 0 重复 + 复古 LCD + ≤3 纯 ICON 灯 + +N 铜牌 + 中央齿轮/主膛窗）验证通过');
+    assert.ok(breechBtn, '中央透明热区必须包含主膛详情快查按钮 .cmd-breech-btn');
+    assert.equal(breechBtn.dataset.shotCount, '3', '主膛 Slot 0 (multicast=2) 联锁数据应同步显示 3 发');
+    ok('4/6 底部机械换弹座 DOM 契约（2 候补槽零 Slot 0 重复 + 复古 LCD + ≤3 纯 ICON 灯 + +N 铜牌 + 透明主膛热区）验证通过');
 
     // 5. combat_swapAmmoSlot 触发 260ms 机械切换动画 + 完整插值收口 + DOM 联动
     assert.equal(MECH_SWAP_DURATION_MS, 260);

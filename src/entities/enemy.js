@@ -8719,7 +8719,7 @@ class Enemy {
                 // 底部小字
                 ctx.font = `bold ${Math.floor(this.width * 0.12)}px monospace`;
                 ctx.fillStyle = `rgba(239, 68, 68, ${textAlpha})`;
-                ctx.fillText(this.isBigBoss ? '\u2620 BOSS' : '\u2620 MINI-BOSS', 0, this.height * 0.22);
+                ctx.fillText(this.isBigBoss ? '\u2620 终极首领' : '\u2620 精英首领', 0, this.height * 0.22);
 
                 ctx.restore();
             }

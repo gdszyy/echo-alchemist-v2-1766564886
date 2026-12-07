@@ -879,9 +879,9 @@ body:not(.pc-mode) #info-drawer > .info-drawer-body {
 html.art-pixel.px-kit-ready #info-drawer button.damage-nav-btn:not(.px-hotspot):not(.tab-btn):not(.relic-card) {
     border-image: none !important;
     background-image: none !important;
-    background: rgba(15, 23, 42, 0.9) !important;
-    border: 1px solid rgba(181, 141, 70, 0.55) !important;
-    border-radius: 6px !important;
+    background: #141923 !important;
+    border: 1.5px solid #a6823c !important;
+    border-radius: 0 !important;
     min-width: 30px !important;
     min-height: 30px !important;
     width: 30px !important;
@@ -891,7 +891,42 @@ html.art-pixel.px-kit-ready #info-drawer button.damage-nav-btn:not(.px-hotspot):
     align-items: center !important;
     justify-content: center !important;
     font-size: 12px !important;
-    color: #fde68a !important;
+    color: #fde9a6 !important;
+}
+/* [Ver 15.3] #info-drawer 雕纹铁板 M5 + 黄铜框 + 双向温度计 */
+#info-drawer,
+html.art-pixel #info-drawer {
+    border-radius: 0 !important;
+    background: #141923 !important;
+    border-top: 2px solid #d4a644 !important;
+    border-left: 2px solid #6e5529 !important;
+    border-right: 2px solid #6e5529 !important;
+    border-bottom: 2px solid #3c4657 !important;
+    box-shadow: inset 0 1px 0 #293142, 0 -10px 28px rgba(7, 6, 12, 0.92) !important;
+}
+#info-drawer :is(.rounded, .rounded-lg, .rounded-xl, .rounded-full) {
+    border-radius: 0 !important;
+}
+#info-drawer .alch-thermo-bar,
+#info-drawer .enemy-temp-track,
+#info-drawer .info-temp-meter {
+    position: relative;
+    height: 8px;
+    background: linear-gradient(90deg, rgba(56, 189, 248, 0.25) 0%, #10131c 50%, rgba(239, 68, 68, 0.25) 100%);
+    border: 1px solid #a6823c;
+    border-radius: 0 !important;
+}
+#info-drawer .alch-thermo-bar::after,
+#info-drawer .enemy-temp-track::after,
+#info-drawer .info-temp-meter::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: -1px;
+    bottom: -1px;
+    width: 2px;
+    background: #d4a644;
+    transform: translateX(-50%);
 }
 #info-drawer .damage-stats-nav {
     flex-wrap: nowrap !important;

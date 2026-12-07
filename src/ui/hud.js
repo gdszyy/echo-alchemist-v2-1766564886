@@ -72,6 +72,10 @@ function _ensureMechDockFallbackStyle() {
         :where(#combat-marble-dock.cmd-mech-dock) {
             height: 90px;
             max-height: 92px;
+            background: transparent;
+            border: none;
+            box-shadow: none;
+            pointer-events: none;
         }
         @media (min-height: 721px) and (min-width: 421px) {
             :where(#combat-marble-dock.cmd-mech-dock) {
@@ -79,49 +83,42 @@ function _ensureMechDockFallbackStyle() {
                 max-height: 104px;
             }
         }
+        :where(.cmd-dock-inner.cmd-mech-chassis) {
+            background: transparent;
+            border: none;
+            box-shadow: none;
+            pointer-events: none;
+            padding: 0;
+            gap: 4px;
+        }
+        :where(.cmd-dock-inner.cmd-mech-chassis .cmd-rune-rail),
+        :where(.cmd-dock-inner.cmd-mech-chassis .cmd-reserve-slot) {
+            pointer-events: auto;
+        }
         :where(.cmd-slots-grid.cmd-mech-carriage) {
             display: grid;
-            grid-template-columns: minmax(0, 1fr) 36px minmax(0, 1fr);
-            gap: 3px;
+            grid-template-columns: minmax(0, 1fr) minmax(46px, 58px) minmax(0, 1fr);
+            gap: 4px;
             align-items: stretch;
-        }
-        :where(.cmd-mech-hub) {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: space-between;
-            gap: 2px;
-            padding: 2px 1px;
-            background: #0d111a;
-            border: 1px solid #6e5529;
-            box-sizing: border-box;
-        }
-        :where(.cmd-breech-btn) {
-            width: 100%;
-            padding: 2px 1px;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            gap: 1px;
-            background: #071110;
-            color: #fde047;
-            border: 1px solid #a6823c;
-            cursor: pointer;
-            font-size: 10px;
-            font-weight: 900;
-            line-height: 1;
-            box-sizing: border-box;
-        }
-        :where(.cmd-mech-gear) {
-            width: 24px;
-            height: 24px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            transform: rotate(var(--mech-gear-deg, 0deg));
-            transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
             pointer-events: none;
+        }
+        :where(.cmd-breech-hit) {
+            width: 100%;
+            height: 100%;
+            padding: 0;
+            margin: 0;
+            background: transparent;
+            border: none;
+            box-shadow: none;
+            color: transparent;
+            cursor: pointer;
+            pointer-events: auto;
+            box-sizing: border-box;
+        }
+        :where(.cmd-breech-hit:disabled),
+        :where(.cmd-breech-hit[aria-disabled="true"]) {
+            pointer-events: none;
+            cursor: default;
         }
         :where(.cmd-slot-telemetry) {
             display: flex;
@@ -212,14 +209,6 @@ function _ensureMechDockFallbackStyle() {
         }
     `;
     document.head.appendChild(style);
-}
-
-function _buildMechGearSvg() {
-    return `<svg class="cmd-mech-gear-svg" viewBox="0 0 28 28" width="24" height="24" aria-hidden="true">`
-        + `<path d="M12.2 1.5h3.6l.6 3.1c.9.2 1.7.5 2.4 1l2.6-1.8 2.5 2.5-1.8 2.6c.5.7.8 1.5 1 2.4l3.1.6v3.6l-3.1.6c-.2.9-.5 1.7-1 2.4l1.8 2.6-2.5 2.5-2.6-1.8c-.7.5-1.5.8-2.4 1l-.6 3.1h-3.6l-.6-3.1c-.9-.2-1.7-.5-2.4-1l-2.6 1.8-2.5-2.5 1.8-2.6c-.5-.7-.8-1.5-1-2.4L1.5 15.8v-3.6l3.1-.6c.2-.9.5-1.7 1-2.4L3.8 6.6l2.5-2.5 2.6 1.8c.7-.5 1.5-.8 2.4-1z" fill="#a87418" stroke="#07060c" stroke-width="1.4" stroke-linejoin="miter"/>`
-        + `<circle cx="14" cy="14" r="6.4" fill="#3a250d" stroke="#efc75a" stroke-width="1.3"/>`
-        + `<circle cx="14" cy="14" r="2.6" fill="#0f1218" stroke="#fde9a6" stroke-width="1.1"/>`
-        + `</svg>`;
 }
 
 function _openAnatomyForSlot(game, slotIndex) {
@@ -2227,8 +2216,6 @@ export const hud_system = {
             || (Number.isFinite(swapElapsed) && swapElapsed >= 0 && swapElapsed < MECH_SWAP_DURATION_MS + 40)
         );
         const swapSlot = this._mechSwapAnim?.fromSlot || this._lastAmmoSwapSlot || 0;
-        const gearDeg = Number(this._mechGearDeg) || 0;
-        const prevGearDeg = justSwapped ? (gearDeg - (swapSlot === 1 ? 120 : -120)) : gearDeg;
         const sig = _buildCombatDockQueueSignature(queue);
 
         const clearSwapClasses = () => {
@@ -2398,47 +2385,28 @@ export const hud_system = {
             // 1) 左侧候补槽 1 (ammoQueue[1])
             grid.appendChild(buildReserveSlot(COMBAT_DOCK_RESERVE_INDICES[0], canvasBindings, extraCount));
 
-            // 2) 中央机械联动柱：顶部主膛详情联锁键 (.cmd-breech-btn + .cmd-breech-lcd) + 下方 8 齿黄铜旋转齿轮 (.cmd-mech-gear)
-            const hub = document.createElement('div');
-            hub.className = 'cmd-mech-hub';
-
+            // 2) 中央完全透明透底热区 (.cmd-breech-hit)：无背景块、无文字遮挡、无重复齿轮，让 Canvas 机械炮台 100% 显露
             const chamberRecipe = queue[0] || null;
             const chamberShots = computeCannonLcdShotCount(chamberRecipe);
-            const breechBtn = document.createElement('button');
-            breechBtn.type = 'button';
-            breechBtn.className = `cmd-breech-btn${justSwapped ? ' is-mech-swapping' : ''}${chamberRecipe ? '' : ' is-empty'}`;
-            breechBtn.dataset.cmdBreechInspect = '0';
-            breechBtn.dataset.shotCount = String(chamberShots);
-            breechBtn.setAttribute(
+            const breechHit = document.createElement('button');
+            breechHit.type = 'button';
+            breechHit.className = `cmd-breech-btn cmd-breech-hit${justSwapped ? ' is-mech-swapping' : ''}${chamberRecipe ? '' : ' is-empty'}`;
+            breechHit.dataset.cmdBreechInspect = '0';
+            breechHit.dataset.shotCount = String(chamberShots);
+            breechHit.setAttribute(
                 'aria-label',
                 chamberRecipe
                     ? `主膛当前弹珠详情，连射 ${chamberShots} 发，点击或长按查看完整详情`
                     : '主膛当前无弹珠'
             );
-            breechBtn.title = chamberRecipe ? `主膛连射 ×${chamberShots}（点击/长按查看详情）` : '主膛空';
-            breechBtn.innerHTML = `<span class="cmd-breech-arrow" aria-hidden="true">▲</span>`
-                + `<span class="cmd-breech-lcd cmd-lcd-counter${chamberShots >= 2 ? ' is-multi' : ''}${chamberShots <= 0 ? ' is-empty' : ''}${justSwapped ? ' is-lcd-flash' : ''}" data-shot-count="${chamberShots}">`
-                + `<span class="cmd-lcd-digits">${chamberRecipe ? '主膛' : '--'}</span>`
-                + `</span>`;
+            breechHit.title = chamberRecipe ? `主膛连射 ×${chamberShots}（点击/长按查看详情）` : '主膛空';
             if (chamberRecipe) {
-                _bindCombatMarbleSlotGestures(this, breechBtn, 0);
+                _bindCombatMarbleSlotGestures(this, breechHit, 0);
             } else {
-                breechBtn.disabled = true;
-                breechBtn.setAttribute('aria-disabled', 'true');
+                breechHit.disabled = true;
+                breechHit.setAttribute('aria-disabled', 'true');
             }
-
-            const gearEl = document.createElement('div');
-            gearEl.className = `cmd-mech-gear${justSwapped ? ' is-mech-swapping' : ''}`;
-            gearEl.dataset.mechGear = 'true';
-            gearEl.setAttribute('aria-hidden', 'true');
-            gearEl.style.setProperty?.('--mech-gear-from', `${prevGearDeg}deg`);
-            gearEl.style.setProperty?.('--mech-gear-to', `${gearDeg}deg`);
-            gearEl.style.setProperty?.('--mech-gear-deg', `${gearDeg}deg`);
-            gearEl.style.transform = `rotate(${justSwapped ? prevGearDeg : gearDeg}deg)`;
-            gearEl.innerHTML = _buildMechGearSvg();
-
-            hub.append(breechBtn, gearEl);
-            grid.appendChild(hub);
+            grid.appendChild(breechHit);
 
             // 3) 右侧候补槽 2 (ammoQueue[2])
             grid.appendChild(buildReserveSlot(COMBAT_DOCK_RESERVE_INDICES[1], canvasBindings, extraCount));
@@ -2456,14 +2424,6 @@ export const hud_system = {
 
             if (justSwapped) {
                 dock.classList.add('is-mech-swapping', swapSlot === 1 ? 'is-swap-left' : 'is-swap-right');
-                void gearEl.offsetWidth;
-                if (typeof requestAnimationFrame === 'function') {
-                    requestAnimationFrame(() => {
-                        gearEl.style.transform = `rotate(${gearDeg}deg)`;
-                    });
-                } else {
-                    gearEl.style.transform = `rotate(${gearDeg}deg)`;
-                }
                 if (this._cmdSwapPulseTimer) clearTimeout(this._cmdSwapPulseTimer);
                 this._cmdSwapPulseTimer = setTimeout(clearSwapClasses, MECH_SWAP_DURATION_MS + 20);
                 this._cmdSwapPulseTimer?.unref?.();
@@ -2485,16 +2445,7 @@ export const hud_system = {
                         el.querySelector?.('.cmd-lcd-counter')?.classList.add('is-lcd-flash');
                     }
                 });
-                const gearEl = dock.querySelector?.('.cmd-mech-gear');
-                if (gearEl) {
-                    gearEl.style.setProperty?.('--mech-gear-from', `${prevGearDeg}deg`);
-                    gearEl.style.setProperty?.('--mech-gear-to', `${gearDeg}deg`);
-                    gearEl.style.setProperty?.('--mech-gear-deg', `${gearDeg}deg`);
-                    gearEl.style.transform = `rotate(${gearDeg}deg)`;
-                    gearEl.classList.add('is-mech-swapping');
-                }
-                dock.querySelector?.('.cmd-breech-btn')?.classList.add('is-mech-swapping');
-                dock.querySelector?.('.cmd-breech-lcd')?.classList.add('is-lcd-flash');
+                dock.querySelector?.('.cmd-breech-hit')?.classList.add('is-mech-swapping');
                 if (this._cmdSwapPulseTimer) clearTimeout(this._cmdSwapPulseTimer);
                 this._cmdSwapPulseTimer = setTimeout(clearSwapClasses, MECH_SWAP_DURATION_MS + 20);
             }

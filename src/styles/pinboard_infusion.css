@@ -1,7 +1,57 @@
+.we-infusion,
+.we-infusion *,
+.we-infusion *::before,
+.we-infusion *::after {
+    border-radius: 0 !important;
+}
+
 .we-infusion-buttons {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
+}
+
+.we-infusion-guide {
+    margin: 6px 0;
+    padding: 4px 8px;
+    background: #141824;
+    border: 1px solid #d4a644;
+    color: #fde9a6;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+}
+
+.we-infusion-guide[hidden] {
+    display: none;
+}
+
+.we-infusion .we-secondary {
+    background: #161c2a;
+    border: 1.5px solid #94a3b8;
+    color: #f8fafc;
+    font-weight: 800;
+}
+
+.we-infusion [data-infusion-action="open"] {
+    border-color: #d4a644;
+    color: #fef3c7;
+    background: #231b0e;
+}
+
+.we-infusion .we-primary {
+    background: #7c5210;
+    border: 2px solid #fef08a;
+    color: #fffbeb;
+    font-weight: 900;
+}
+
+.we-infusion .we-primary:disabled,
+.we-infusion .we-secondary:disabled {
+    opacity: 1;
+    background: #141823;
+    border: 1.5px dashed #475569;
+    color: #cbd5e1;
 }
 
 /* Keep the existing lesson and wait event intact while the editor owns input.

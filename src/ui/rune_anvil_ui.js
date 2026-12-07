@@ -27,6 +27,8 @@ import {
     abandonRuneForge,
     getNextTierPreviewChips,
     getElementDisplayMeta,
+    evaluateCatalystMarblePower,
+    feedForgeCatalystMarble,
 } from '../combat/rune_forging.js';
 import { RUNE_DB, RUNEWORD_DB, RARITY_DISPLAY, STAT_DISPLAY } from '../rune_config.js';
 import { getNewRunewordsOnPlacement } from '../rune_system.js';
@@ -1472,9 +1474,11 @@ export function drawAnvilScene(ctx, W, H, sceneCtx) {
             ctx.fillText(`${rune.name} · ${statMeta.icon}${statMeta.name}+${totalLayers}`, cx, 8);
 
             if (phase === 'stage2') {
-                ctx.fillStyle = '#fca5a5';
+                const cat = forgeSession.nextStrikeCatalyst;
+                const catHint = cat ? ` · ⚡已注${cat.grade}级催化` : '';
+                ctx.fillStyle = '#fde9a6';
                 ctx.font = '800 10.5px "Microsoft YaHei", sans-serif';
-                ctx.fillText(`下锤 T${forgeSession.overforgeTier + 1} · ⚠ 失手全毁归零`, cx, 25);
+                ctx.fillText(`下锤冲击 · 命中升阶或重塑 · 脱靶碎裂${catHint}`, cx, 25);
             } else {
                 const matchRws = getPotentialNewRunewords(game, rune);
                 if (matchRws.length > 0) {
@@ -1600,22 +1604,23 @@ export function drawAnvilScene(ctx, W, H, sceneCtx) {
     ctx.fillRect(0, chamberH, W, 2);
 
     const sp = forgeSession.sweetSpot || STAGE1_STRIKE_CURVE[0];
-    const wPct = ((sp.width || 0.48) * 100).toFixed(sp.width < 0.1 ? 1 : 0);
+    const previewChips = getNextTierPreviewChips(forgeSession);
+    const resonanceText = previewChips[0]?.label || '微弱共鸣';
     ctx.fillStyle = phase === 'stage2' ? '#fecaca' : '#fde9a6';
     ctx.font = '800 10.5px "Microsoft YaHei", sans-serif';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
     const headerLeft = phase === 'prepare'
-        ? (isFreeReady ? '工坊免费炉火 · 第1锤 48%' : '精准槽预览 (第1锤 48%)')
+        ? (isFreeReady ? '工坊免费炉火 · 原胚起锻' : '精准槽预览 · 原胚起锻')
         : (phase === 'stage1'
-            ? `阶段一塑形 · 第 ${forgeSession.stage1Strikes + 1} 锤`
+            ? `原胚塑形 · 第 ${forgeSession.stage1Strikes + 1} 锤`
             : (phase === 'stage2'
-                ? `超锻 +${forgeSession.overforgeTier + 1} · ⚠ 砸偏即全毁`
+                ? `超锻淬炼 · ⚠ 脱靶即碎裂`
                 : (phase === 'shattered' ? '锻炉已碎裂' : '淬火封炉完成')));
     ctx.fillText(headerLeft, railPadX, chamberH + 4);
     ctx.textAlign = 'right';
-    ctx.fillStyle = '#e2e8f0';
-    ctx.fillText(`精准 ${wPct}% · ${(sp.speed || 0.72).toFixed(2)}×`, W - railPadX, chamberH + 4);
+    ctx.fillStyle = '#fde9a6';
+    ctx.fillText(`${resonanceText} · ${(sp.speed || 0.72).toFixed(2)}×`, W - railPadX, chamberH + 4);
 
     ctx.fillStyle = phase === 'stage2' ? '#2c1015' : '#141926';
     ctx.fillRect(railPadX, railY, railW, railH);
@@ -1651,6 +1656,33 @@ export function drawAnvilScene(ctx, W, H, sceneCtx) {
     const coreRight = railPadX + Math.min(1, swCenter + coreW * 0.5) * railW;
     ctx.fillStyle = '#fef08a';
     ctx.fillRect(coreLeft, railY + 1, Math.max(2, coreRight - coreLeft), railH - 2);
+
+    // 正中心「完美·连跃」亮金靶心刻度
+    const bullseyeX = railPadX + swCenter * railW;
+    const bullseyeCy = railY + railH * 0.5;
+    ctx.save();
+    ctx.fillStyle = '#fffbeb';
+    ctx.fillRect(Math.round(bullseyeX - 1), railY - 2, 2, railH + 4);
+    ctx.beginPath();
+    ctx.moveTo(bullseyeX, bullseyeCy - 6);
+    ctx.lineTo(bullseyeX + 6, bullseyeCy);
+    ctx.lineTo(bullseyeX, bullseyeCy + 6);
+    ctx.lineTo(bullseyeX - 6, bullseyeCy);
+    ctx.closePath();
+    ctx.fillStyle = '#facc15';
+    ctx.fill();
+    ctx.strokeStyle = '#07060c';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.font = '900 9px "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = '#07060c';
+    ctx.strokeText('完美·连跃', bullseyeX, railY - 1);
+    ctx.fillStyle = '#fef08a';
+    ctx.fillText('完美·连跃', bullseyeX, railY - 1);
+    ctx.restore();
 
     ctx.strokeStyle = '#64748b';
     ctx.lineWidth = 2;
@@ -2028,13 +2060,13 @@ export function openRuneAnvilForge(game, options = {}) {
             });
         }
 
-        // 2) T0..T4 阶位进度轨
+        // 2) T0..T4 阶位进度轨（无百分比，定性阶位）
         const tierNodes = [
-            { t: 0, label: 'T0 合格' },
-            { t: 1, label: 'T1 22%' },
-            { t: 2, label: 'T2 15%' },
-            { t: 3, label: 'T3 10%' },
-            { t: 4, label: 'T4 6.5%' },
+            { t: 0, label: '原胚' },
+            { t: 1, label: '一阶' },
+            { t: 2, label: '二阶' },
+            { t: 3, label: '三阶' },
+            { t: 4, label: '神匠' },
         ];
         els.tiers.innerHTML = tierNodes.map((n) => {
             let cls = 'raf-tier-node';
@@ -2110,13 +2142,65 @@ export function openRuneAnvilForge(game, options = {}) {
             });
         } else if (forgeSession.phase === 'stage1' || forgeSession.phase === 'stage2') {
             const chips = getNextTierPreviewChips(forgeSession);
+            const { beads, vaultItems } = readAvailableCatalystPool(game);
+            const nextCat = forgeSession.nextStrikeCatalyst;
+            const armedBadge = nextCat
+                ? `<span class="raf-pool-chip" style="border-color:#efc75a;background:#33220a;color:#fef08a;">⚡下锤[${nextCat.grade}级${nextCat.primaryElement ? (getElementDisplayMeta(nextCat.primaryElement).icon || '✦') : '✦'}]</span>`
+                : '';
+
+            const feedVaultBtns = vaultItems.slice(0, 4).map((vi) => {
+                const power = evaluateCatalystMarblePower(vi.recipe);
+                const icons = vi.catalysts.map((k) => getElementDisplayMeta(k).icon || '✦').join('');
+                return `<button type="button" class="raf-mat-btn" data-raf-feed-vault="${vi.vaultIdx}" title="投入备弹催化下一锤（击锤后消耗）" style="border-color:#efc75a;"><span>[${power.grade}]</span><span>${icons}</span></button>`;
+            }).join('');
+
+            const feedBeadBtns = beads.slice(0, 5).map(({ key, count }) => {
+                const meta = getElementDisplayMeta(key);
+                const col = ELEMENT_COLORS[key] || '#e2e8f0';
+                const power = evaluateCatalystMarblePower({ element: key, count: 1 });
+                return `<button type="button" class="raf-mat-btn" data-raf-feed-bead="${key}" title="投入${meta.name}催化珠（下一锤生效）" style="border-color:${col};"><span>[${power.grade}]</span><span>${meta.icon || '✦'}</span><span>×${count}</span></button>`;
+            }).join('');
+
+            const chipsHtml = chips.map((c) => {
+                const tok = RUNE_RARITY_FRAME_TOKENS[c.rarity] || RUNE_RARITY_FRAME_TOKENS.common;
+                return `<span class="raf-pool-chip" style="border-color:${tok.border};color:${tok.text};">${c.label}</span>`;
+            }).join('');
+
             els.strip.innerHTML = `
-                <span style="font-size:10.5px;font-weight:900;color:#fde9a6;white-space:nowrap;">下锤奖池:</span>
-                ${chips.map((c) => {
-                    const tok = RUNE_RARITY_FRAME_TOKENS[c.rarity] || RUNE_RARITY_FRAME_TOKENS.common;
-                    return `<span class="raf-pool-chip" style="border-color:${tok.border};color:${tok.text};">${c.label}</span>`;
-                }).join('')}
+                ${armedBadge}
+                ${chipsHtml}
+                ${(feedVaultBtns || feedBeadBtns) ? `<span style="font-size:10px;font-weight:900;color:#cbd5e1;white-space:nowrap;">投珠:</span>${feedVaultBtns}${feedBeadBtns}` : ''}
             `;
+
+            els.strip.querySelectorAll('[data-raf-feed-vault]').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    const vIdx = Number(btn.dataset.rafFeedVault);
+                    const vault = ensureAmmoVault(game);
+                    const rec = vault[vIdx];
+                    if (!rec || rec._refine || rec.refinedForm) return;
+                    const res = feedForgeCatalystMarble(forgeSession, rec);
+                    if (!res.ok) return;
+                    vault.splice(vIdx, 1);
+                    audio.playUiClick('select');
+                    showToast(`已投入 [${res.catalyst.grade}级] 弹珠，下一锤命中生效`);
+                    renderDom();
+                });
+            });
+
+            els.strip.querySelectorAll('[data-raf-feed-bead]').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    const key = btn.dataset.rafFeedBead;
+                    const cur = Math.max(0, Math.floor(Number(game.elementalCatalysts?.[key]) || 0));
+                    if (cur <= 0) return;
+                    const res = feedForgeCatalystMarble(forgeSession, { element: key, count: 1 });
+                    if (!res.ok) return;
+                    game.elementalCatalysts[key] = cur - 1;
+                    audio.playUiClick('select');
+                    const meta = getElementDisplayMeta(key);
+                    showToast(`已投入 [${res.catalyst.grade}级 ${meta.name}] 催化，下一锤命中生效`);
+                    renderDom();
+                });
+            });
         } else if (forgeSession.phase === 'shattered') {
             const loss = forgeSession.shatteredLoss || { fragments: RUNE_FORGE_FRAGMENT_COST, catalysts: [] };
             const lostCats = (loss.catalysts || []).map((k) => getElementDisplayMeta(k).icon || '✦').join('');
@@ -2156,10 +2240,9 @@ export function openRuneAnvilForge(game, options = {}) {
             els.claim.style.display = 'flex';
             els.strike.disabled = false;
             els.strike.classList.add('is-danger');
-            const nextT = forgeSession.overforgeTier + 1;
-            const nextCfg = STAGE2_OVERFORGE_CURVE[nextT - 1];
-            const pctStr = nextCfg ? `${(nextCfg.width * 100).toFixed(nextT === 4 ? 1 : 0)}%` : '';
-            els.strike.innerHTML = `<span>⚒️ 超锻 +${nextT} (${pctStr})</span><span class="raf-btn-sub">命中蜕变 · 砸偏全毁!</span>`;
+            const tierLabels = ['原胚', '一阶', '二阶', '三阶', '神匠'];
+            const nextTierLabel = tierLabels[Math.min(4, (forgeSession.overforgeTier || 0) + 1)] || '神匠';
+            els.strike.innerHTML = `<span>⚒️ 超锻冲击 · 冲${nextTierLabel}</span><span class="raf-btn-sub">命中升阶或同阶重塑 · 脱靶碎裂</span>`;
             els.claim.disabled = !forgeSession.canClaim;
             const r = forgeSession.currentRune;
             const dots = '◆'.repeat(Math.max(1, Math.min(3, r?.level || 1)));
@@ -2284,7 +2367,7 @@ export function openRuneAnvilForge(game, options = {}) {
             uiState.flashColor = '#ef4444';
             audio.playAnvilShatter();
             spawnShatterAsh(cx, cy);
-            pushFloat(cx, cy - 30, '💥 锻毁！化为冷灰', '#fca5a5');
+            pushFloat(cx, cy - 30, '💥 爆胚碎裂！化为冷灰', '#fca5a5');
             game.sys_saveRunState?.();
         } else if (res.outcome === 'cooled') {
             uiState.flashAlpha = 0.35;
@@ -2292,31 +2375,33 @@ export function openRuneAnvilForge(game, options = {}) {
             audio.playAnvilStage1Cool();
             spawnAnvilSparks(cx, cy, '#94a3b8', 8, 95);
             pushFloat(cx, cy - 26, `炉温 -1（余 ${res.heatLeft}）`, '#cbd5e1');
-        } else if (res.outcome === 'shaping_hit') {
-            const strikeIdx = Math.max(0, forgeSession.stage1Strikes - 1);
-            audio.playAnvilStrike(strikeIdx, res.isCritical);
-            uiState.flashAlpha = res.isCritical ? 0.55 : 0.34;
-            uiState.flashColor = res.isCritical ? '#fde9a6' : '#fb923c';
-            spawnAnvilSparks(cx, cy, res.isCritical ? '#fff3c8' : '#fb923c', res.isCritical ? 22 : 14, 200);
-            uiState.shockwaves.push({ x: cx, y: cy, r: 10, maxR: res.isCritical ? 78 : 54, color: res.isCritical ? '#fde9a6' : '#fb923c', life: 1 });
-            pushFloat(cx, cy - 30, res.isCritical ? `✨ 极淬 +${res.gained}` : `⚒️ 精准 +${res.gained}`, res.isCritical ? '#fff3c8' : '#fde9a6');
-        } else if (res.outcome === 'qualified') {
-            audio.playAnvilStrike(2, res.isCritical);
+        } else if (res.outcome === 'transmuted') {
+            audio.playAnvilStrike(1, res.isCritical);
             audio.playAnvilQuenchUpgrade(0);
-            uiState.flashAlpha = 0.68;
-            uiState.flashColor = '#efc75a';
-            spawnAnvilSparks(cx, cy, '#efc75a', 26, 220);
-            uiState.shockwaves.push({ x: cx, y: cy, r: 12, maxR: 92, color: '#efc75a', life: 1 });
-            pushFloat(cx, cy - 36, `✨ 塑形达成 · ${res.rune.name}`, '#fef3c7');
-        } else if (res.outcome === 'overforged') {
-            audio.playAnvilStrike(2 + res.tier, res.isCritical);
+            const tok = RUNE_RARITY_FRAME_TOKENS[res.rune.rarity] || RUNE_RARITY_FRAME_TOKENS.common;
+            uiState.flashAlpha = 0.56;
+            uiState.flashColor = '#67e8f9';
+            spawnAnvilSparks(cx, cy, '#67e8f9', 20, 195);
+            uiState.shockwaves.push({ x: cx, y: cy, r: 10, maxR: 84, color: '#67e8f9', life: 1 });
+            pushFloat(cx, cy - 34, `🔄 同阶重塑（未碎·化形新符）· ${res.rune.name}`, tok.text);
+        } else if (res.outcome === 'double_upgraded') {
+            audio.playAnvilStrike(2 + res.tier, true);
             audio.playAnvilQuenchUpgrade(res.tier);
+            const tok = RUNE_RARITY_FRAME_TOKENS[res.rune.rarity] || RUNE_RARITY_FRAME_TOKENS.epic;
+            uiState.flashAlpha = 0.86;
+            uiState.flashColor = '#fef08a';
+            spawnAnvilSparks(cx, cy, '#fef08a', 34, 260);
+            uiState.shockwaves.push({ x: cx, y: cy, r: 14, maxR: 120, color: '#fef08a', life: 1 });
+            pushFloat(cx, cy - 38, `🌟 完美连升两阶！${res.rune.name}`, '#fef08a');
+        } else if (res.outcome === 'upgraded' || res.outcome === 'overforged' || res.outcome === 'qualified') {
+            audio.playAnvilStrike(2 + (res.tier || 0), res.isCritical);
+            audio.playAnvilQuenchUpgrade(res.tier || 0);
             const tok = RUNE_RARITY_FRAME_TOKENS[res.rune.rarity] || RUNE_RARITY_FRAME_TOKENS.rare;
             uiState.flashAlpha = 0.72;
             uiState.flashColor = tok.border;
-            spawnAnvilSparks(cx, cy, tok.border, 24 + res.tier * 4, 240);
-            uiState.shockwaves.push({ x: cx, y: cy, r: 12, maxR: 95 + res.tier * 10, color: tok.border, life: 1 });
-            pushFloat(cx, cy - 36, `${res.isCritical ? '✦ 极淬蜕变！' : '⚒️ 蜕变跃升！'} ${res.rune.name}`, tok.text);
+            spawnAnvilSparks(cx, cy, tok.border, 24 + (res.tier || 0) * 4, 240);
+            uiState.shockwaves.push({ x: cx, y: cy, r: 12, maxR: 95 + (res.tier || 0) * 10, color: tok.border, life: 1 });
+            pushFloat(cx, cy - 36, `✨ 升阶成功！${res.rune.name}`, tok.text);
         } else if (res.outcome === 'masterwork') {
             audio.playAnvilStrike(7, true);
             audio.playAnvilQuenchUpgrade(4);
@@ -2324,7 +2409,8 @@ export function openRuneAnvilForge(game, options = {}) {
             uiState.flashColor = '#fff3c8';
             spawnAnvilSparks(cx, cy, '#efc75a', 40, 270);
             uiState.shockwaves.push({ x: cx, y: cy, r: 14, maxR: 135, color: '#efc75a', life: 1 });
-            pushFloat(cx, cy - 36, `👑 神匠绝品 · ${res.rune.name}`, '#fff3c8');
+            const titleText = res.doubleJump ? `🌟 完美连升两阶 · 神匠绝品 · ${res.rune.name}` : `👑 神匠绝品 · ${res.rune.name}`;
+            pushFloat(cx, cy - 36, titleText, '#fff3c8');
             // T4 自动荣耀封炉落袋（留 380ms 沉浸展示后若未手动点则自动落袋）
             setTimeout(() => {
                 if (activeAnvilSessions.get(game) === uiState && forgeSession.phase === 'masterwork') {

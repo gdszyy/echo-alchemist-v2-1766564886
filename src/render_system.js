@@ -852,7 +852,7 @@ export const render_system = {
             ctx.fillStyle = `rgba(255,255,255, ${progress})`;
             ctx.font = "bold 20px Cinzel";
             ctx.textAlign = "center";
-            ctx.fillText("SHREDDER", 0, 0);
+            ctx.fillText("绞杀", 0, 0);
 
         } else {
             // 爆破：取消矩形闪烁，仅保留文字提示
@@ -861,7 +861,7 @@ export const render_system = {
             ctx.fillStyle = `rgba(255,255,255, ${progress})`;
             ctx.font = "bold 20px Cinzel";
             ctx.textAlign = "center";
-            ctx.fillText("BURST", rect.x + rect.w/2, rect.y + rect.h/2);
+            ctx.fillText("爆裂", rect.x + rect.w/2, rect.y + rect.h/2);
         }
 
         ctx.restore();
@@ -985,7 +985,7 @@ export const render_system = {
             ctx.textBaseline = 'middle';
             ctx.fillStyle = 'rgba(103, 232, 249, 0.82)';
             ctx.font = `bold ${5.2 * bodyScale}px Cinzel`;
-            ctx.fillText('DMG', 0, -6.4 * bodyScale);
+            ctx.fillText('伤害', 0, -6.4 * bodyScale);
             ctx.fillStyle = '#f8fafc';
             do {
                 ctx.font = `bold ${valueSize}px Cinzel`;

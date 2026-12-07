@@ -23,6 +23,7 @@
  */
 
 import { eventBus, EVENT_TYPES } from './event_bus.js';
+import { Z_INDEX } from './ui/kit/tokens.js';
 
 // ==================== 教程步骤定义 ====================
 /**
@@ -116,7 +117,7 @@ const TUTORIAL_STEPS = [
         highlightSelector: null,
         title: '瞄准并开火',
         content: `
-            <p>炮膛中是本发，斜轨上是下一发。<strong>按住战场拖动，松手开火。</strong></p>
+            <p>1 主膛 + 2 候补机械供弹轨 + 7 段液晶连射数，<strong>按住战场拖动，松手开火。</strong></p>
         `,
         position: 'bottom-fixed',
         noOverlay: true,
@@ -337,9 +338,9 @@ export const tutorial_system = {
         const highlight = document.createElement('div');
         highlight.id = 'tutorial-highlight';
         highlight.style.cssText = `
-            position: fixed; z-index: 9001;
+            position: fixed; z-index: ${Z_INDEX.TUTORIAL - 1};
             border: 2px solid rgba(245, 158, 11, 0.9);
-            border-radius: 12px;
+            border-radius: 0;
             box-shadow: 0 0 0 4000px rgba(2, 6, 23, 0.75), 0 0 20px rgba(245, 158, 11, 0.5);
             pointer-events: none;
             transition: all 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
@@ -352,11 +353,11 @@ export const tutorial_system = {
         const card = document.createElement('div');
         card.id = 'tutorial-card';
         card.style.cssText = `
-            position: fixed; z-index: 9002;
+            position: fixed; z-index: ${Z_INDEX.TUTORIAL};
             width: min(340px, 90vw);
             background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
             border: 1px solid rgba(245, 158, 11, 0.4);
-            border-radius: 16px;
+            border-radius: 0;
             padding: 20px;
             box-shadow: 0 0 40px rgba(245, 158, 11, 0.15), 0 20px 60px rgba(0,0,0,0.5);
             font-family: 'Noto Serif TC', serif;
@@ -364,13 +365,16 @@ export const tutorial_system = {
             pointer-events: auto;
             transition: all 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
         `;
+        ['pointerdown', 'mousedown', 'touchstart', 'click'].forEach(evt => {
+            card.addEventListener(evt, e => e.stopPropagation());
+        });
         card.innerHTML = `
             <div id="tutorial-card-inner">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
                     <div id="tutorial-step-indicator" style="
                         font-size: 10px; font-family: 'Cinzel', serif;
                         color: rgba(245,158,11,0.7); letter-spacing: 0.15em; text-transform: uppercase;
-                    ">Step 1 / ${TUTORIAL_STEPS.length}</div>
+                    ">步骤 1 / ${TUTORIAL_STEPS.length}</div>
                     <button id="tutorial-skip-btn" onclick="game.tutorial_skipAll()" style="
                         font-size: 11px; color: rgba(148,163,184,0.7);
                         background: none; border: none; cursor: pointer; padding: 2px 6px;
