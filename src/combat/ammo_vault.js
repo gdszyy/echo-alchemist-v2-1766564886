@@ -11,6 +11,7 @@
  *     禁用态实底高对比（严禁 opacity < 0.85）。
  */
 import { workshopCloneRecipes } from '../workshop_flow.js';
+import { audio } from '../audio.js';
 import { getAmmoTokenCanvas } from '../pixel/ammo_token.js';
 import * as BulletCard from '../ui/bullet_card.js';
 import { showToast } from '../utils/math_utils.js';
@@ -543,6 +544,7 @@ export function bindRefinementWorkspaceEvents(container, game, state, { context 
             const idx = Number(btn.dataset.refineTarget);
             state.targetIdx = idx;
             state.lastOutcome = null;
+            audio.playUiClick('select');
             const targets = collectRefinementTargets(game, context);
             const t = targets[idx];
             if (t?.eligible?.length > 0 && !t.eligible.some(r => r.formKey === normalizeRefineFormKey(state.recipeId))) {
@@ -556,6 +558,7 @@ export function bindRefinementWorkspaceEvents(container, game, state, { context 
             e.stopPropagation();
             state.recipeId = normalizeRefineFormKey(btn.dataset.refineRecipe);
             state.lastOutcome = null;
+            audio.playUiClick('select');
             if (typeof onRefresh === 'function') onRefresh();
         });
     });
@@ -574,6 +577,9 @@ export function bindRefinementWorkspaceEvents(container, game, state, { context 
             return;
         }
         state.lastOutcome = res;
+        if (standalone) {
+            audio.playRefineOutcome(res.succeeded, !!res.newlyDiscovered);
+        }
         if (res.succeeded) {
             const roman = ROMAN_RANKS[res.rank] || 'Ⅰ';
             const verb = res.newlyDiscovered ? '✨ 首次觉醒新形态！' : '✨ 淬火升阶成功！';

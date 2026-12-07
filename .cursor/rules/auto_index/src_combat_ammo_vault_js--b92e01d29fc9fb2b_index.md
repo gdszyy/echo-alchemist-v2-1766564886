@@ -1,7 +1,7 @@
 # src/combat/ammo_vault.js 函数索引
 
-> code-indexer 2.3.0 | 总行数: 813 | 函数数: 19 | 语言: javascript
-> Source SHA256: `9b860b1e00507df452cc949998866e3a856a6998cbf7fb7f298756a2a1b0a4aa`
+> code-indexer 2.3.0 | 总行数: 819 | 函数数: 19 | 语言: javascript
+> Source SHA256: `7a82d7700c4cab07212bf5753d05a9d68f2466409568586f67503d695fe3a565`
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 **巨型函数警告**: 本文件包含 2 个超过 200 行的函数。

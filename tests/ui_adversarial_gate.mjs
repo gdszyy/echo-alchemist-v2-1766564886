@@ -747,6 +747,33 @@ function check(gate, name, condition, detail = '') {
             && plinkoCss.includes('.vbc-rail'),
         'Ver 13.3 超凡按需解锁、？？？ 遮罩、全站统一四维弹卡或黑曜石古铜设计令牌存在缺口'
     );
+    // ── Ver 13.4 新增对抗门禁（合成 3D 慢动作逐颗特写 / 抽弹珠三阶段高稀有度慢动作金光 / 炼金音效引擎 v6 统一收编） ──
+    const audioJsV134 = readText('src/audio.js');
+    const stripComments = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+    check(
+        'G7',
+        'Ver 13.4 合成 3D 镜头前逐颗慢动作特写 + 抽弹珠三阶段高稀有度慢动作金光 + 全站统一炼金音效引擎 v6（零散 AudioContext 归零）',
+        plinkoUi.includes('project3D')
+            && plinkoUi.includes('evoBgTime')
+            && plinkoUi.includes('playFusionOrbShowcase')
+            && !/\b(?:AudioContext|webkitAudioContext)\b/.test(stripComments(plinkoUi))
+            && gachaJsV132.includes('export function getGachaMarbleRarityTier')
+            && gachaJsV132.includes('rareSpotlight')
+            && gachaJsV132.includes('playGachaRareSlowMo')
+            && gachaJsV132.includes('playGachaGoldenReveal')
+            && !/\b(?:AudioContext|webkitAudioContext)\b/.test(stripComments(gachaJsV132))
+            && plinkoCss.includes('.gacha-pedestal.is-rare-gold')
+            && audioJsV134.includes('export const ALCHEMY_SCALE_HZ')
+            && audioJsV134.includes('playFusionOrbShowcase(')
+            && audioJsV134.includes('playGachaRareSlowMo(')
+            && audioJsV134.includes("case 'pyro':")
+            && audioJsV134.includes("case 'cryo':")
+            && audioJsV134.includes("case 'lightning':")
+            && audioJsV134.includes("case 'venom':")
+            && audioJsV134.includes("case 'explosion':")
+            && audioJsV134.includes("case 'collect':"),
+        'Ver 13.4 3D 合成慢动作、抽弹珠三阶段金光慢动作或炼金音效引擎 v6 统一收编存在缺口'
+    );
     check(
         'G8',
         'Ver 13.0 技能渐进解锁（0技→首满过载削弱→Lv3）+ 炼金默认常驻 + 伤害统计汉化与 3×3 符文图鉴',

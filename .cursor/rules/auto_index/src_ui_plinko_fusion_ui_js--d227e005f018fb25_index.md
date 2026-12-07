@@ -1,7 +1,7 @@
 # src/ui/plinko_fusion_ui.js 函数索引
 
-> code-indexer 2.3.0 | 总行数: 2454 | 函数数: 60 | 语言: javascript
-> Source SHA256: `07c5ccc2a74fa0cbe0b94e6a82e813234ad157ed45cc86fc5fb92681e69b9eec`
+> code-indexer 2.3.0 | 总行数: 2678 | 函数数: 61 | 语言: javascript
+> Source SHA256: `2c6186ac4a00d59f0f08e7c62c0ae18bac18dde08fcb4ecad22951d2039097fe`
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 **巨型函数警告**: 本文件包含 2 个超过 200 行的函数。
@@ -72,6 +72,7 @@
 | `（未分组）` | confirmAndExit | arrow | `confirmAndExit()` |  |
 | `（未分组）` | drawFrame | arrow | `drawFrame(ts)` | ⚠️ 巨型函数，暂无内部节点 |
 | `（未分组）` | drawGuardrail | arrow | `drawGuardrail(rail)` |  |
+| `（未分组）` | project3D | arrow | `project3D(wx, wy, wz)` |  |
 
 ## 巨型函数内部节点 (@section 标记)
 

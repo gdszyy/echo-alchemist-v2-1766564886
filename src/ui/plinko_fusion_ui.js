@@ -37,6 +37,7 @@ import { drawCompositeAmmo } from '../render/composite_ammo_visuals.js';
 import { getAttributeIcon, getIcon } from '../pixel/icons.js';
 import { RAMPS } from '../pixel/palette.js';
 import { showToast } from '../entities.js';
+import { audio } from '../audio.js';
 import {
     bindRefinementWorkspaceEvents,
     ensureAmmoVault,
@@ -126,6 +127,10 @@ export function computePlinkoEvolutionPlan(simulation) {
             glideUpSec: 0,
             totalDuration: 0,
             orbs: [],
+            showcaseEnabled: false,
+            showcaseItems: [],
+            showcaseSlowMoScale: 1,
+            showcaseTotalDuration: 0,
         };
     }
 
@@ -178,6 +183,55 @@ export function computePlinkoEvolutionPlan(simulation) {
     const glideUpSec = 0.38;
     const totalDuration = impactSec + burstRevealSec + glideUpSec;
 
+    // [Ver 13.4] 3D 镜头慢动作逐颗元素特写展示计划（按 distinct 属性聚合，确保每种元素都在镜头前停顿微晃清晰亮相）
+    const SHOWCASE_PRIORITY = {
+        prism: 0, overcharge: 1, laser: 2, explosive: 3, echo: 4,
+        wind: 5, flying_sword: 6, scatter: 7, pierce: 8,
+        pyro: 9, cryo: 10, lightning: 11, venom: 12,
+        bounce: 13, multicast: 14, damage: 15,
+    };
+    const distinctEntries = entries
+        .slice()
+        .sort((a, b) => (SHOWCASE_PRIORITY[a[0]] ?? 20) - (SHOWCASE_PRIORITY[b[0]] ?? 20))
+        .slice(0, 8);
+    const showcaseCount = distinctEntries.length;
+    const perOrbSlotSec = showcaseCount <= 3 ? 0.94 : (showcaseCount <= 5 ? 0.80 : 0.68);
+    const emergeFrac = 0.26;
+    const hoverFrac = 0.48;
+    const retreatFrac = 0.26;
+    const showcaseSlowMoScale = 0.24;
+
+    const showcaseItems = distinctEntries.map(([key, amount], idx) => {
+        const meta = getAttrMeta(key);
+        const startSec = idx * perOrbSlotSec;
+        const emergeEndSec = startSec + perOrbSlotSec * emergeFrac;
+        const hoverEndSec = emergeEndSec + perOrbSlotSec * hoverFrac;
+        const endSec = startSec + perOrbSlotSec;
+        const orbitAngle = (Math.PI * 2 * idx) / Math.max(1, showcaseCount) - Math.PI / 2;
+        return {
+            idx,
+            key,
+            amount,
+            name: meta.name || key,
+            icon: meta.icon || '✦',
+            color: meta.color || '#e8cf8e',
+            callout: `${meta.name || key} +${amount}`,
+            startSec,
+            emergeEndSec,
+            hoverEndSec,
+            endSec,
+            orbitAngle,
+            announced: false,
+            hoverPlayed: false,
+        };
+    });
+    const showcaseEndSec = showcaseCount * perOrbSlotSec;
+    const showcaseChargeEndSec = showcaseEndSec + 0.36;
+    const showcaseImpactSec = showcaseChargeEndSec + 0.36;
+    const showcaseBurstRevealSec = 0.30;
+    const showcaseGlideUpSec = 0.42;
+    const showcaseTotalDuration = showcaseImpactSec + showcaseBurstRevealSec + showcaseGlideUpSec;
+
     const orbs = interleaved.map((item, idx) => {
         const baseWord = EVO_ORB_CALLOUTS[item.key] || `${getAttrMeta(item.key).name}！`;
         const callout = item.amount > 1
@@ -215,6 +269,21 @@ export function computePlinkoEvolutionPlan(simulation) {
         glideUpSec,
         totalDuration,
         orbs,
+        // Ver 13.4 3D 镜头慢动作逐颗展示字段
+        showcaseEnabled: true,
+        showcaseCount,
+        perOrbSlotSec,
+        emergeFrac,
+        hoverFrac,
+        retreatFrac,
+        showcaseSlowMoScale,
+        showcaseItems,
+        showcaseEndSec,
+        showcaseChargeEndSec,
+        showcaseImpactSec,
+        showcaseBurstRevealSec,
+        showcaseGlideUpSec,
+        showcaseTotalDuration,
     };
 }
 
@@ -325,24 +394,10 @@ function pulseHaptic(pattern) {
     } catch { /* ignore */ }
 }
 
-let _audioCtx = null;
+// [Ver 13.4] 彻底移除零散本地 AudioContext，统一经 src/audio.js 炼金音频引擎发声
 function playPlinkoTone(freq, duration = 0.06, type = 'triangle', gainVal = 0.055) {
     try {
-        const Ctx = window.AudioContext || window.webkitAudioContext;
-        if (!Ctx) return;
-        if (!_audioCtx) _audioCtx = new Ctx();
-        if (_audioCtx.state === 'suspended') _audioCtx.resume().catch(() => {});
-        const now = _audioCtx.currentTime;
-        const osc = _audioCtx.createOscillator();
-        const gain = _audioCtx.createGain();
-        osc.type = type;
-        osc.frequency.setValueAtTime(freq, now);
-        gain.gain.setValueAtTime(gainVal, now);
-        gain.gain.exponentialRampToValueAtTime(0.0008, now + duration);
-        osc.connect(gain);
-        gain.connect(_audioCtx.destination);
-        osc.start(now);
-        osc.stop(now + duration + 0.01);
+        audio.playTone(freq, type, gainVal * 2.2, duration);
     } catch { /* ignore */ }
 }
 
@@ -1076,8 +1131,7 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
             standalone: !!context.standalone,
             onRefined: (res) => {
                 if (res?.succeeded) {
-                    playPlinkoTone(587, 0.14, 'triangle', 0.075);
-                    setTimeout(() => playPlinkoTone(880, 0.20, 'sine', 0.08), 80);
+                    audio.playRefineOutcome(true, !!res.newlyDiscovered);
                     pulseHaptic([12, 18, 22]);
                     // 同回合成功精炼后同步在熔炉选弹槽打锁，若已选中该弹则自动切换下一对合法组合
                     const roundNow = game.round || 1;
@@ -1094,8 +1148,7 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
                         }
                     }
                 } else {
-                    playPlinkoTone(240, 0.10, 'sawtooth', 0.05);
-                    setTimeout(() => playPlinkoTone(330, 0.12, 'triangle', 0.055), 75);
+                    audio.playRefineOutcome(false, false);
                     pulseHaptic([16, 12]);
                 }
             },
@@ -1397,7 +1450,7 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
 
         // (a) 零收益零动画：总增益 <= 0 直接跳过 evolving 演出，干脆进入熔渣结算！
         if (plan.skipEvolution) {
-            playPlinkoTone(205, 0.12, 'triangle', 0.045);
+            audio.playFusionSlotLand(0, 0);
             completeEvolutionToSettled(W, H, { zeroGain: true });
             return;
         }
@@ -1407,8 +1460,9 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
             return;
         }
         session.state = 'evolving';
-        els.sub.textContent = `✨ 收获 ${plan.totalGain} 层属性！逐颗环绕蓄力并触发主弹进化…`;
-        playPlinkoTone(392, 0.12, 'sine', 0.055);
+        session.evoBgTime = 0;
+        els.sub.textContent = `收获 ${plan.totalGain} 层属性 · 逐颗 3D 慢动作特写注入主弹`;
+        audio.playUiClick('confirm');
         renderAllDom();
     };
 
@@ -1423,7 +1477,8 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
             session.pegFlashes.set(peg.key, 1.0);
             if (hitBall.hitCooldown <= 0) {
                 hitBall.hitCooldown = 0.045;
-                playPlinkoTone(410 + peg.r * 34 + (Math.random() - 0.5) * 18, 0.03, 'triangle', 0.022);
+                const pan = layout.W ? ((hitBall.x / layout.W) * 2 - 1) * 0.65 : 0;
+                audio.playFusionPeg(peg.r || 0, peg.c || 0, pan);
             }
         } : null,
         onRailHit: emitEffects ? (railOrBumper, hitBall) => {
@@ -1432,7 +1487,7 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
             if (railOrBumper.side) session.railFlashes.set(railOrBumper.side, 0.9);
             if (hitBall.hitCooldown <= 0) {
                 hitBall.hitCooldown = 0.05;
-                playPlinkoTone(295 + (Math.random() - 0.5) * 14, 0.036, 'sine', 0.024);
+                audio.playHit('normal', 4, railOrBumper.side === 'left' ? -0.55 : 0.55);
             }
         } : null,
     });
@@ -1458,11 +1513,11 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
         const rect = getBucketRect(drop.bucket, W, H);
         const meta = getAttrMeta(drop.key);
         const theme = getBucketTheme(drop.multiplier);
+        const pan = W > 0 ? ((rect.cx / W) * 2 - 1) * 0.65 : 0;
 
         if (drop.gain > 0) {
             session.liveGains[drop.key] = (session.liveGains[drop.key] || 0) + drop.gain;
-            const baseFreq = drop.multiplier >= 3 ? 880 : (drop.multiplier >= 2 ? 660 : 520);
-            playPlinkoTone(baseFreq, drop.multiplier >= 2 ? 0.16 : 0.09, drop.multiplier >= 2 ? 'sine' : 'triangle', 0.075);
+            audio.playFusionSlotLand(drop.multiplier, pan);
             spawnParticles(rect.cx, rect.y + 4, theme.border, drop.multiplier >= 2 ? 18 : 10, drop.multiplier >= 2 ? 3.8 : 2.2);
             if (drop.multiplier >= 2) {
                 session.shockwaves.push({ x: rect.cx, y: rect.y + 6, r: 8, maxR: 46, color: theme.border, life: 1 });
@@ -1491,7 +1546,7 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
                 scale: drop.multiplier >= 2 ? 1.25 : 1.0,
             });
         } else {
-            playPlinkoTone(165, 0.05, 'sawtooth', 0.022);
+            audio.playFusionSlotLand(0, pan);
             spawnParticles(rect.cx, rect.y + 6, '#64748b', 5, 1.4);
             session.floatTexts.push({
                 x: rect.cx,
@@ -2080,207 +2135,376 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
             ctx.drawImage(orbCanvas, Math.round(x - drawSz / 2), Math.round(y - drawSz / 2), drawSz, drawSz);
         }
 
-        // 8.5 [Ver 13.0] 三段式进化融合演出（动态节拍逐颗边缘入场+播报 → 0.28s 齐聚蓄力 → 向心撞击光爆 → 大弹上移保留展示）
+        // 8.5 [Ver 13.4] 3D 透视镜头慢动作逐颗元素特写演出：
+        // 每种收获属性依次从主弹深处飘出 → 推近至镜头前（慢动作 + 轻轻立体晃动展示）→ 退入 3D 倾斜环绕轨 → 全员共振融核爆发
         if (session.state === 'evolving' && session.evoPlan && !session.evoPlan.skipEvolution) {
             const plan = session.evoPlan;
+            const items = Array.isArray(plan.showcaseItems) && plan.showcaseItems.length > 0
+                ? plan.showcaseItems
+                : plan.orbs;
+            const showcaseEnd = plan.showcaseEndSec ?? plan.gatherEndSec;
+            const chargeEnd = plan.showcaseChargeEndSec ?? plan.chargeEndSec;
+            const impactAt = plan.showcaseImpactSec ?? plan.impactSec;
+            const burstDur = plan.showcaseBurstRevealSec ?? plan.burstRevealSec;
+            const glideDur = plan.showcaseGlideUpSec ?? plan.glideUpSec;
+            const totalDur = plan.showcaseTotalDuration ?? plan.totalDuration;
+            const slowScale = plan.showcaseSlowMoScale || 0.24;
+
             session.evoTimer += dt;
             const t = session.evoTimer;
-            const cx = W * 0.5;
-            const cy = H * 0.48;
-            const showcaseY = Math.max(44, H * 0.19);
-            const orbitR = Math.min(64, Math.max(46, Math.min(W, H) * 0.23));
-            const edgeR = Math.hypot(W, H) * 0.56;
 
-            // 暗金炼金阵背景蒙层
+            // 查找当前正在镜头前特写展示的元素珠
+            let activeHero = null;
+            let activeHeroHover = false;
+            let activeHeroHoverP = 0;
+            for (const item of items) {
+                if (t >= item.startSec && t < item.endSec) {
+                    activeHero = item;
+                    if (t >= item.emergeEndSec && t < item.hoverEndSec) {
+                        activeHeroHover = true;
+                        activeHeroHoverP = (t - item.emergeEndSec) / Math.max(0.01, item.hoverEndSec - item.emergeEndSec);
+                    }
+                    break;
+                }
+            }
+
+            // 慢动作时间膨胀：当元素珠停在屏幕前方特写微晃时，背景环阵与星尘降至 0.24× 梦幻慢速
+            const bgTimeScale = activeHeroHover ? slowScale : 1.0;
+            session.evoBgTime = (session.evoBgTime || 0) + dt * bgTimeScale;
+            const bgT = session.evoBgTime;
+
+            const cx = W * 0.5;
+            const cy = H * 0.50;
+            const showcaseY = Math.max(44, H * 0.19);
+            const orbitRx = Math.min(72, Math.max(52, W * 0.24));
+            const orbitRy = orbitRx * 0.44;
+            const FOCAL = 270;
+
+            // 轻微 3D 镜头呼吸偏移（随当前特写元素柔和跟拍）
+            const camShiftX = activeHeroHover ? Math.sin(activeHeroHoverP * Math.PI * 2.1) * 5.5 : Math.sin(bgT * 1.1) * 2;
+            const camShiftY = activeHeroHover ? Math.cos(activeHeroHoverP * Math.PI * 1.6) * 3.0 : Math.cos(bgT * 0.9) * 1.5;
+
+            const project3D = (wx, wy, wz) => {
+                const denom = Math.max(52, FOCAL + wz);
+                const persp = FOCAL / denom;
+                return {
+                    sx: cx + (wx - camShiftX) * persp,
+                    sy: cy + (wy - camShiftY) * persp,
+                    scale: persp,
+                    z: wz,
+                };
+            };
+
+            // 深曜石暗金炼金背景蒙层（慢动作特写期加重暗角，把注意力精准聚焦到镜头前元素）
             ctx.save();
-            ctx.fillStyle = `rgba(3, 7, 18, ${Math.min(0.88, (t / 0.22) * 0.88)})`;
+            const bgDim = Math.min(0.92, (t / 0.20) * (activeHeroHover ? 0.92 : 0.86));
+            ctx.fillStyle = `rgba(6, 9, 16, ${bgDim.toFixed(3)})`;
             ctx.fillRect(0, 0, W, H);
+
+            // 慢动作特写时柔和放射光晕与暗角景深
+            if (activeHeroHover && activeHero) {
+                const heroGlow = ctx.createRadialGradient(cx, cy - 10, 12, cx, cy - 10, Math.max(W, H) * 0.56);
+                heroGlow.addColorStop(0, `${activeHero.color}38`);
+                heroGlow.addColorStop(0.45, 'rgba(196, 154, 69, 0.08)');
+                heroGlow.addColorStop(1, 'rgba(4, 6, 12, 0.45)');
+                ctx.fillStyle = heroGlow;
+                ctx.fillRect(0, 0, W, H);
+            }
             ctx.restore();
 
-            if (t < plan.impactSec) {
-                // 阶段 1 & 2 & 3a：旋转炼金双环 + 原主弹居中
-                const inHold = t >= plan.gatherEndSec && t < plan.chargeEndSec;
-                const inImplode = t >= plan.chargeEndSec;
+            if (t < impactAt) {
+                const inHold = t >= showcaseEnd && t < chargeEnd;
+                const inImplode = t >= chargeEnd;
                 const implodeP = inImplode
-                    ? Math.max(0, Math.min(1, (t - plan.chargeEndSec) / Math.max(0.01, plan.implosionSec)))
+                    ? Math.max(0, Math.min(1, (t - chargeEnd) / Math.max(0.01, impactAt - chargeEnd)))
                     : 0;
 
+                // 3D 倾斜炼金双环（随 bgT 受慢动作调制）
                 ctx.save();
-                ctx.translate(cx, cy);
-                ctx.rotate(ts * (inHold || inImplode ? 0.0036 : 0.0014));
+                ctx.translate(cx - camShiftX * 0.45, cy - camShiftY * 0.45);
+                ctx.scale(1, 0.46);
+                ctx.rotate(bgT * (inImplode ? 2.6 : (inHold ? 1.7 : 0.75)));
                 ctx.strokeStyle = inImplode
-                    ? 'rgba(253, 224, 71, 0.85)'
-                    : (inHold ? 'rgba(251, 191, 36, 0.72)' : 'rgba(56, 189, 248, 0.48)');
-                ctx.lineWidth = inHold || inImplode ? 2.0 : 1.5;
+                    ? 'rgba(232, 207, 142, 0.85)'
+                    : (inHold ? 'rgba(196, 154, 69, 0.72)' : 'rgba(148, 163, 184, 0.36)');
+                ctx.lineWidth = inHold || inImplode ? 2.4 : 1.6;
                 ctx.beginPath();
-                ctx.arc(0, 0, orbitR + 6, 0, Math.PI * 2);
+                ctx.arc(0, 0, orbitRx + 8, 0, Math.PI * 2);
                 ctx.stroke();
-                ctx.setLineDash([6, 6]);
+                ctx.setLineDash([7, 6]);
                 ctx.beginPath();
-                ctx.arc(0, 0, Math.max(28, orbitR - 16), 0, Math.PI * 2);
+                ctx.arc(0, 0, Math.max(26, orbitRx - 18), 0, Math.PI * 2);
                 ctx.stroke();
                 ctx.setLineDash([]);
                 ctx.restore();
 
-                const shakeAmp = inImplode ? 5 * implodeP : (inHold ? 1.8 : 0);
-                const shakeX = shakeAmp > 0 ? (Math.random() - 0.5) * shakeAmp : 0;
-                const shakeY = shakeAmp > 0 ? (Math.random() - 0.5) * shakeAmp : 0;
-                drawCompositeAmmo(ctx, session.beforeRecipe || {}, {
-                    x: cx + shakeX,
-                    y: cy + shakeY,
-                    radius: 20 + implodeP * 4 + (inHold ? 1.5 : 0),
-                    time: ts * 0.004,
-                    angle: -Math.PI / 2,
-                    animated: true,
-                });
-
-                // 齐聚蓄力停顿（0.28s）起点音效提示
                 if (inHold && !session.evoChargePlayed) {
                     session.evoChargePlayed = true;
-                    playPlinkoTone(523.25, 0.22, 'sine', 0.06);
-                    session.shockwaves.push({ x: cx, y: cy, r: orbitR + 12, maxR: orbitR - 8, color: '#fde047', life: 0.9 });
+                    audio.playFusionCharge();
+                    session.shockwaves.push({ x: cx, y: cy, r: orbitRx + 10, maxR: orbitRx - 10, color: '#e8cf8e', life: 0.9 });
                 }
 
-                // 逐颗渲染已登场的属性珠（边缘飞入 → 环绕停驻 → 0.28s 齐聚蓄力 → 齐齐向心撞入）
-                for (const orb of plan.orbs) {
-                    if (t < orb.enterAt) continue;
-                    const am = getAttrMeta(orb.key);
-                    let ox = cx;
-                    let oy = cy;
-                    let tailX = cx;
-                    let tailY = cy;
+                // 计算所有已登场元素珠的 3D 空间坐标，按 Z 深度画家算法排序（后环在主弹后，前环与镜头特写在主弹前！）
+                const renderQueue = [];
+                for (const item of items) {
+                    if (t < item.startSec) continue;
 
-                    if (t < orb.dockAt) {
-                        // 阶段 1：从舞台边缘飞入环绕轨
-                        const flyP = Math.max(0, Math.min(1, (t - orb.enterAt) / Math.max(0.01, plan.flyInSec)));
-                        const easeOut = 1 - Math.pow(1 - flyP, 3);
-                        const sx = cx + Math.cos(orb.edgeAngle) * edgeR;
-                        const sy = cy + Math.sin(orb.edgeAngle) * edgeR;
-                        const tx = cx + Math.cos(orb.orbitAngle) * orbitR;
-                        const ty = cy + Math.sin(orb.orbitAngle) * orbitR;
-                        ox = sx + (tx - sx) * easeOut;
-                        oy = sy + (ty - sy) * easeOut;
-                        const prevEase = 1 - Math.pow(1 - Math.max(0, flyP - 0.16), 3);
-                        tailX = sx + (tx - sx) * prevEase;
-                        tailY = sy + (ty - sy) * prevEase;
+                    let wx = 0, wy = 0, wz = 0;
+                    let isHero = false;
+                    let isHover = false;
+                    let wobbleRot = 0;
+                    let trailPts = null;
+
+                    if (t < item.emergeEndSec) {
+                        // Beat A：从主弹核心螺旋飘向镜头前方（z: +45 → -158）
+                        isHero = true;
+                        const p = Math.max(0, Math.min(1, (t - item.startSec) / Math.max(0.01, item.emergeEndSec - item.startSec)));
+                        const ease = 1 - Math.pow(1 - p, 3);
+                        const arcAng = item.orbitAngle * 0.4 + (1 - ease) * 1.4;
+                        wx = Math.cos(arcAng) * 32 * (1 - ease);
+                        wy = 16 * (1 - ease) - 10 * ease - Math.sin(p * Math.PI) * 18;
+                        wz = 45 + (-158 - 45) * ease;
+                        if (!item.announced) {
+                            item.announced = true;
+                            spawnParticles(cx, cy, item.color, 8, 2.2);
+                        }
+                        const pPrev = Math.max(0, p - 0.18);
+                        const ePrev = 1 - Math.pow(1 - pPrev, 3);
+                        const aPrev = item.orbitAngle * 0.4 + (1 - ePrev) * 1.4;
+                        trailPts = {
+                            wx: Math.cos(aPrev) * 32 * (1 - ePrev),
+                            wy: 16 * (1 - ePrev) - 10 * ePrev - Math.sin(pPrev * Math.PI) * 18,
+                            wz: 45 + (-158 - 45) * ePrev,
+                        };
+                    } else if (t < item.hoverEndSec) {
+                        // Beat B：慢动作镜头前特写悬停 + 立体微微晃动展示
+                        isHero = true;
+                        isHover = true;
+                        const hp = Math.max(0, Math.min(1, (t - item.emergeEndSec) / Math.max(0.01, item.hoverEndSec - item.emergeEndSec)));
+                        wx = Math.sin(hp * Math.PI * 2.3) * 8.5;
+                        wy = -10 + Math.cos(hp * Math.PI * 1.8) * 4.8;
+                        wz = -158 - Math.sin(hp * Math.PI) * 14;
+                        wobbleRot = Math.sin(hp * Math.PI * 2.3) * 0.16;
+                        if (!item.hoverPlayed) {
+                            item.hoverPlayed = true;
+                            audio.playFusionOrbShowcase(item.key, item.idx, item.amount);
+                            pulseHaptic(8);
+                            session.shockwaves.push({ x: cx, y: cy - 16, r: 16, maxR: 78, color: item.color, life: 0.85 });
+                            spawnParticles(cx, cy - 14, item.color, 12, 2.6);
+                        }
+                    } else if (t < item.endSec) {
+                        // Beat C：从镜头前优雅回撤落入 3D 倾斜环绕轨
+                        const rp = Math.max(0, Math.min(1, (t - item.hoverEndSec) / Math.max(0.01, item.endSec - item.hoverEndSec)));
+                        const ease = rp * rp * (3 - 2 * rp);
+                        const orbAng = item.orbitAngle + bgT * 1.15;
+                        const tx = Math.cos(orbAng) * orbitRx;
+                        const ty = Math.sin(orbAng) * orbitRy;
+                        const tz = Math.sin(orbAng) * 58;
+                        wx = tx * ease;
+                        wy = -10 * (1 - ease) + ty * ease - Math.sin(rp * Math.PI) * 14;
+                        wz = -158 + (tz - (-158)) * ease;
+                        trailPts = { wx: wx * 0.72, wy: wy * 0.72, wz: wz - 22 };
                     } else if (!inImplode) {
-                        // 环绕原主弹停驻旋转（+ 0.28s 齐聚蓄力）
-                        const orbitElapsed = t - orb.dockAt;
-                        const spinSpeed = inHold ? 2.5 : 1.35;
-                        const ang = orb.orbitAngle + orbitElapsed * spinSpeed;
-                        const pulseR = inHold ? orbitR - Math.sin((t - plan.gatherEndSec) / plan.holdPauseSec * Math.PI) * 5 : orbitR;
-                        ox = cx + Math.cos(ang) * pulseR;
-                        oy = cy + Math.sin(ang) * pulseR;
-                        tailX = cx + Math.cos(ang - 0.26) * pulseR;
-                        tailY = cy + Math.sin(ang - 0.26) * pulseR;
+                        // 已入轨：沿 3D 椭圆公转（慢动作特写期间同样放慢）
+                        const orbAng = item.orbitAngle + bgT * (inHold ? 2.1 : 1.15);
+                        const shrink = inHold ? 1 - Math.sin(((t - showcaseEnd) / Math.max(0.01, chargeEnd - showcaseEnd)) * Math.PI) * 0.12 : 1;
+                        wx = Math.cos(orbAng) * orbitRx * shrink;
+                        wy = Math.sin(orbAng) * orbitRy * shrink;
+                        wz = Math.sin(orbAng) * 58 * shrink;
                     } else {
-                        // 阶段 3a：全部属性珠齐齐螺旋向心撞入主弹
-                        const orbitElapsed = plan.chargeEndSec - orb.dockAt;
-                        const baseAng = orb.orbitAngle + orbitElapsed * 1.65;
-                        const ang = baseAng + implodeP * Math.PI * 1.45;
-                        const dist = orbitR * (1 - Math.pow(implodeP, 2.2));
-                        ox = cx + Math.cos(ang) * dist;
-                        oy = cy + Math.sin(ang) * dist;
-                        tailX = cx + Math.cos(ang - 0.35) * (dist + 18);
-                        tailY = cy + Math.sin(ang - 0.35) * (dist + 18);
+                        // Beat D：齐心螺旋向心撞入主弹
+                        const orbAng = item.orbitAngle + bgT * 1.6 + implodeP * Math.PI * 1.55;
+                        const dist = 1 - Math.pow(implodeP, 2.1);
+                        wx = Math.cos(orbAng) * orbitRx * dist;
+                        wy = Math.sin(orbAng) * orbitRy * dist;
+                        wz = Math.sin(orbAng) * 58 * dist;
+                        trailPts = {
+                            wx: Math.cos(orbAng - 0.35) * orbitRx * (dist + 0.25),
+                            wy: Math.sin(orbAng - 0.35) * orbitRy * (dist + 0.25),
+                            wz: Math.sin(orbAng - 0.35) * 58 * (dist + 0.25),
+                        };
                     }
 
-                    // 每入场 1 颗立刻在珠旁弹出精准属性播报（「增伤！」「火！」「冰！」「弹射！」「穿透！」）+ 递升音阶
-                    if (!orb.announced) {
-                        orb.announced = true;
-                        const dockX = Math.max(38, Math.min(W - 38, cx + Math.cos(orb.orbitAngle) * (orbitR + 14)));
-                        const dockY = Math.max(24, Math.min(H - 22, cy + Math.sin(orb.orbitAngle) * (orbitR + 12)));
-                        session.floatTexts.push({
-                            x: dockX,
-                            y: dockY,
-                            text: orb.callout,
-                            color: am.color || '#fef08a',
-                            life: 1.05,
-                            scale: 1.12,
+                    const proj = project3D(wx, wy, wz);
+                    renderQueue.push({ kind: 'orb', z: wz, item, proj, isHero, isHover, wobbleRot, trailPts });
+                }
+
+                // 中心主弹入深度队列（z = 0）
+                const shakeAmp = inImplode ? 5.5 * implodeP : (inHold ? 1.8 : 0);
+                const coreProj = project3D(
+                    shakeAmp > 0 ? (Math.random() - 0.5) * shakeAmp : 0,
+                    shakeAmp > 0 ? (Math.random() - 0.5) * shakeAmp : 0,
+                    0
+                );
+                renderQueue.push({ kind: 'core', z: 0, proj: coreProj });
+
+                // 画家算法：由远及近绘制（z 大的先画，z 小/负的镜头前元素最后画）
+                renderQueue.sort((a, b) => b.z - a.z);
+
+                for (const node of renderQueue) {
+                    if (node.kind === 'core') {
+                        ctx.save();
+                        if (activeHeroHover) ctx.globalAlpha = 0.52;
+                        drawCompositeAmmo(ctx, session.beforeRecipe || {}, {
+                            x: node.proj.sx,
+                            y: node.proj.sy,
+                            radius: (20 + implodeP * 4 + (inHold ? 1.6 : 0)) * node.proj.scale,
+                            time: bgT * 2.2,
+                            angle: -Math.PI / 2,
+                            animated: true,
                         });
-                        spawnParticles(cx + Math.cos(orb.orbitAngle) * orbitR, cy + Math.sin(orb.orbitAngle) * orbitR, am.color || '#fde047', 6, 2.1);
-                        const semi = EVO_PENTATONIC_SEMITONES[orb.idx % EVO_PENTATONIC_SEMITONES.length];
-                        const octaveBoost = Math.floor(orb.idx / EVO_PENTATONIC_SEMITONES.length) * 0.25;
-                        const freq = 392 * Math.pow(2, semi / 12) * (1 + octaveBoost);
-                        playPlinkoTone(freq, 0.095, 'triangle', 0.052);
-                        pulseHaptic(5);
+                        ctx.restore();
+                        continue;
                     }
 
-                    // 蓄力期连向主弹的能量细丝
+                    const { item, proj, isHero, isHover, wobbleRot, trailPts } = node;
                     if (inHold) {
                         ctx.save();
-                        ctx.strokeStyle = am.color;
-                        ctx.globalAlpha = 0.42;
-                        ctx.lineWidth = 1.4;
+                        ctx.strokeStyle = item.color;
+                        ctx.globalAlpha = 0.45;
+                        ctx.lineWidth = 1.5;
                         ctx.beginPath();
-                        ctx.moveTo(ox, oy);
-                        ctx.lineTo(cx, cy);
+                        ctx.moveTo(proj.sx, proj.sy);
+                        ctx.lineTo(coreProj.sx, coreProj.sy);
                         ctx.stroke();
                         ctx.restore();
                     }
 
-                    // 拖尾与属性珠本体
+                    if (trailPts) {
+                        const tp = project3D(trailPts.wx, trailPts.wy, trailPts.wz);
+                        ctx.save();
+                        ctx.strokeStyle = item.color;
+                        ctx.globalAlpha = 0.58;
+                        ctx.lineWidth = Math.max(1.8, 2.8 * proj.scale);
+                        ctx.lineCap = 'round';
+                        ctx.beginPath();
+                        ctx.moveTo(proj.sx, proj.sy);
+                        ctx.lineTo(tp.sx, tp.sy);
+                        ctx.stroke();
+                        ctx.restore();
+                    }
+
+                    const orbCanvas = getElementalMarbleCanvas(item.key, item.amount > 1);
+                    const baseSz = isHero ? 26 : 19;
+                    const drawSz = Math.max(13, Math.min(72, baseSz * proj.scale));
+
                     ctx.save();
-                    ctx.strokeStyle = am.color;
-                    ctx.globalAlpha = 0.62;
-                    ctx.lineWidth = 2.2;
-                    ctx.beginPath();
-                    ctx.moveTo(ox, oy);
-                    ctx.lineTo(tailX, tailY);
-                    ctx.stroke();
+                    // 远景弱化营造真实 3D 景深
+                    if (!isHero && proj.z > 10) ctx.globalAlpha = activeHeroHover ? 0.34 : 0.70;
+                    else if (!isHero && activeHeroHover) ctx.globalAlpha = 0.46;
+
+                    ctx.translate(proj.sx, proj.sy);
+                    if (wobbleRot) ctx.rotate(wobbleRot);
+
+                    // 镜头前特写光环与倾斜星轨
+                    if (isHero) {
+                        const auraR = drawSz * 0.92;
+                        const auraG = ctx.createRadialGradient(0, 0, drawSz * 0.16, 0, 0, auraR);
+                        auraG.addColorStop(0, `${item.color}88`);
+                        auraG.addColorStop(0.6, `${item.color}28`);
+                        auraG.addColorStop(1, 'rgba(0,0,0,0)');
+                        ctx.fillStyle = auraG;
+                        ctx.beginPath();
+                        ctx.arc(0, 0, auraR, 0, Math.PI * 2);
+                        ctx.fill();
+
+                        ctx.save();
+                        ctx.scale(1, 0.42);
+                        ctx.rotate(t * 2.2);
+                        ctx.strokeStyle = isHover ? '#f3dfaa' : item.color;
+                        ctx.globalAlpha = 0.72;
+                        ctx.lineWidth = 1.6;
+                        ctx.beginPath();
+                        ctx.arc(0, 0, drawSz * 0.68, 0, Math.PI * 2);
+                        ctx.stroke();
+                        ctx.restore();
+                    }
+
+                    ctx.drawImage(orbCanvas, Math.round(-drawSz / 2), Math.round(-drawSz / 2), Math.round(drawSz), Math.round(drawSz));
+
+                    // 数量微标（层数 > 1）
+                    if (item.amount > 1 && !isHero) {
+                        ctx.fillStyle = '#0b0d12';
+                        ctx.beginPath();
+                        ctx.arc(drawSz * 0.34, drawSz * 0.34, 6.5, 0, Math.PI * 2);
+                        ctx.fill();
+                        ctx.fillStyle = '#f3dfaa';
+                        ctx.font = '900 8.5px sans-serif';
+                        ctx.textAlign = 'center';
+                        ctx.textBaseline = 'middle';
+                        ctx.fillText(`+${item.amount}`, drawSz * 0.34, drawSz * 0.35);
+                    }
                     ctx.restore();
 
-                    const orbCanvas = getElementalMarbleCanvas(orb.key, orb.amount > 1);
-                    const sz = orb.amount > 1 ? 22 : 19;
-                    ctx.drawImage(orbCanvas, Math.round(ox - sz / 2), Math.round(oy - sz / 2), sz, sz);
+                    // 慢动作特写期：在镜头前元素正下方清晰展示元素名牌（黑曜石底板 + 古铜边 + 属性高对比字）
+                    if (isHover) {
+                        const plaqueY = Math.min(H - 36, proj.sy + drawSz * 0.68 + 14);
+                        const labelText = `${item.icon} ${item.callout}`;
+                        ctx.save();
+                        ctx.font = '900 13.5px "Microsoft YaHei", sans-serif';
+                        const tw = Math.max(94, ctx.measureText(labelText).width + 26);
+                        const th = 26;
+                        ctx.fillStyle = 'rgba(15, 18, 24, 0.94)';
+                        ctx.strokeStyle = item.color;
+                        ctx.lineWidth = 1.5;
+                        ctx.beginPath();
+                        ctx.roundRect(proj.sx - tw / 2, plaqueY - th / 2, tw, th, 7);
+                        ctx.fill();
+                        ctx.stroke();
+                        ctx.fillStyle = '#f8fafc';
+                        ctx.textAlign = 'center';
+                        ctx.textBaseline = 'middle';
+                        ctx.fillText(labelText, proj.sx, plaqueY + 0.5);
+                        ctx.restore();
+                    }
                 }
 
-                // 阶段提示文字
+                // 底部紧凑进度提示
                 ctx.save();
-                ctx.fillStyle = inHold ? '#fde047' : '#bae6fd';
-                ctx.font = '900 11.5px "Microsoft YaHei", sans-serif';
+                ctx.fillStyle = inHold || inImplode ? '#e8cf8e' : '#cbd3dc';
+                ctx.font = '800 11px "Microsoft YaHei", sans-serif';
                 ctx.textAlign = 'center';
+                const shownCount = items.filter(o => t >= o.startSec).length;
                 ctx.fillText(
                     inImplode ? '✦ 齐心融核 · 形态蜕变 ✦'
-                    : (inHold ? '✦ 全员齐聚 · 蓄力共振 ✦' : `✦ 属性汇聚中 (${plan.orbs.filter(o => o.announced).length}/${plan.orbCount}) ✦`),
+                    : (inHold ? '✦ 元素共鸣 · 蓄力注入 ✦'
+                    : (activeHeroHover ? `✦ 慢动作特写 (${shownCount}/${items.length}) ✦` : `✦ 元素凝聚 (${shownCount}/${items.length}) ✦`)),
                     cx,
-                    Math.min(H - 16, cy + orbitR + 28)
+                    H - 12
                 );
                 ctx.restore();
             } else {
-                // 阶段 3b：向心撞击爆发光爆 → 进化后的大号新形态不删除，平滑上移至顶部展示区！
+                // 阶段 3b：向心撞击爆发光爆 → 进化后的大号新形态平滑上移至顶部展示区！
                 if (!session.evoBurstPlayed) {
                     session.evoBurstPlayed = true;
-                    session.shockwaves.push({ x: cx, y: cy, r: 8, maxR: 120, color: '#fde047', life: 1 });
-                    session.shockwaves.push({ x: cx, y: cy, r: 4, maxR: 80, color: '#38bdf8', life: 1 });
-                    spawnParticles(cx, cy, '#fde047', 28, 4.4);
+                    session.shockwaves.push({ x: cx, y: cy, r: 8, maxR: 124, color: '#e8cf8e', life: 1 });
+                    session.shockwaves.push({ x: cx, y: cy, r: 4, maxR: 84, color: '#67e8f9', life: 1 });
+                    spawnParticles(cx, cy, '#e8cf8e', 28, 4.4);
                     spawnParticles(cx, cy, '#f472b6', 14, 3.2);
-                    playPlinkoTone(587.33, 0.16, 'triangle', 0.08);
-                    setTimeout(() => playPlinkoTone(880, 0.22, 'sine', 0.085), 85);
-                    setTimeout(() => playPlinkoTone(1174.66, 0.24, 'sine', 0.07), 165);
+                    audio.playFusionBurst(plan.totalGain);
                     pulseHaptic([16, 20, 26]);
                     renderAltarSockets();
                     pulseMainSocket();
                 }
 
-                const postT = t - plan.impactSec;
-                const revealP = Math.max(0, Math.min(1, postT / Math.max(0.01, plan.burstRevealSec)));
-                const glideP = postT <= plan.burstRevealSec
+                const postT = t - impactAt;
+                const revealP = Math.max(0, Math.min(1, postT / Math.max(0.01, burstDur)));
+                const glideP = postT <= burstDur
                     ? 0
-                    : Math.max(0, Math.min(1, (postT - plan.burstRevealSec) / Math.max(0.01, plan.glideUpSec)));
+                    : Math.max(0, Math.min(1, (postT - burstDur) / Math.max(0.01, glideDur)));
                 const glideEase = 1 - Math.pow(1 - glideP, 3);
                 const curY = cy + (showcaseY - cy) * glideEase;
                 const popScale = 1 + Math.sin(Math.min(1, revealP * 1.25) * Math.PI) * 0.30 * (1 - glideEase);
 
-                const flashA = Math.max(0, 1 - revealP * 1.6);
+                const flashA = Math.max(0, 1 - revealP * 1.55);
                 if (flashA > 0) {
-                    const g = ctx.createRadialGradient(cx, curY, 4, cx, curY, 96);
+                    const g = ctx.createRadialGradient(cx, curY, 4, cx, curY, 100);
                     g.addColorStop(0, `rgba(254, 249, 195, ${flashA * 0.94})`);
-                    g.addColorStop(0.5, `rgba(251, 191, 36, ${flashA * 0.45})`);
-                    g.addColorStop(1, 'rgba(251, 191, 36, 0)');
+                    g.addColorStop(0.5, `rgba(212, 166, 68, ${flashA * 0.45})`);
+                    g.addColorStop(1, 'rgba(212, 166, 68, 0)');
                     ctx.fillStyle = g;
                     ctx.beginPath();
-                    ctx.arc(cx, curY, 96, 0, Math.PI * 2);
+                    ctx.arc(cx, curY, 100, 0, Math.PI * 2);
                     ctx.fill();
                 }
 
@@ -2293,14 +2517,14 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
                     animated: true,
                 });
                 ctx.save();
-                ctx.fillStyle = '#fef08a';
+                ctx.fillStyle = '#f3dfaa';
                 ctx.font = '900 12.5px "Microsoft YaHei", sans-serif';
                 ctx.textAlign = 'center';
                 ctx.fillText('✦ 形态进化升级 ✦', cx, curY + 42);
                 ctx.restore();
             }
 
-            if (t >= plan.totalDuration) {
+            if (t >= totalDur) {
                 completeEvolutionToSettled(W, H, { zeroGain: false });
             }
         }

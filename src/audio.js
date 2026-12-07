@@ -1,61 +1,127 @@
 import { localAudioEnabled } from './render/local_audio.js';
+
 /**
- * audio.js - 音频引擎 (重构版 v5 - 纯合成 + Reverb)
- * 
- * 变更记录：
- * - v5: 回归全 Web Audio API 合成音效，移除 WAV/SFX_MAP/_playSfx 逻辑
- *       保留 v4 引入的 Reverb 卷积混响效果器（钉盘弹珠专用）
- *       所有音效方法恢复为纯合成实现
- * - v4: 钉盘弹珠音效改回合成 + 新增 Reverb 卷积混响
- * - v3: WAV 文件驱动，优先使用预加载 AudioBuffer
- * - v2: 延迟初始化，由 core.js 控制实例化时机
+ * src/audio.js — [Ver 13.4 · v6] 炼金共鸣音频引擎（Alchemical Resonator）
+ *
+ * 架构重构要点：
+ *  1) 全站唯一 AudioContext（彻底收编倍率熔炉与抽弹珠的零散 AudioContext，统一受静音/音量/切后台挂起控制）；
+ *  2) 信号总线：
+ *     Dry SFX (StereoPan) ──┐
+ *                           ├─► High-Pass (28Hz 去直流) ─► Warm High-Shelf (-2.5dB@6.5kHz) ─► masterGain ─► DynamicsCompressor ─► out
+ *     Wet Send (Room/Hall) ─┴─► 阻尼低通立体声卷积混响（高频随时间自然衰减，告别白噪金属嘶嘶声）
+ *  3) 统一 D 大调五声炼金音阶（ALCHEMY_SCALE_HZ）：钉盘碰撞、连击递增、熔炉滚落与 3D 展示天然和谐共鸣；
+ *  4) 补全所有此前落入 400Hz 默认哔声的元素/战斗触发（pyro / cryo / lightning / venom / explosion / collect / wind / sword / prism）；
+ *  5) 专属演出音景组：
+ *     - 3D 合成逐颗特写慢动作（playFusionOrbShowcase / playFusionCharge / playFusionBurst / playFusionPeg / playFusionSlotLand）；
+ *     - 游艺厅三段抽奖高稀有度慢动作金光（playGachaRareSlowMo / playGachaGoldenReveal / playGachaShakerClink / playGachaWheelSlot / ...）；
+ *     - 淬火成败与黑曜石/黄铜触觉 UI 拟音（playRefineOutcome / playUiClick）；
+ *  6) 并发声部软上限（MAX_ACTIVE_VOICES = 28）+ 按事件冷却防抖，高并发弹幕永不爆音削波。
  */
 
-class SoundManager {
-    /**
-     * 声音管理器类，使用 Web Audio API 合成所有音效
-     * 钉盘弹珠相关音效额外接入 Reverb 卷积混响效果器
-     */
-    constructor() {
-        this.ctx = new (window.AudioContext || window.webkitAudioContext)();
-        this.muted = false;
+/**
+ * D 大调 / B 小调五声炼金音阶（D4 → F#6，13 级和谐音高）
+ */
+export const ALCHEMY_SCALE_HZ = Object.freeze([
+    293.66, // 0: D4
+    329.63, // 1: E4
+    369.99, // 2: F#4
+    440.00, // 3: A4
+    493.88, // 4: B4
+    587.33, // 5: D5
+    659.25, // 6: E5
+    739.99, // 7: F#5
+    880.00, // 8: A5
+    987.77, // 9: B5
+    1174.66, // 10: D6
+    1318.51, // 11: E6
+    1479.98, // 12: F#6
+]);
 
-        // 音量状态（0-1 范围）
+const MAX_ACTIVE_VOICES = 28;
+
+function clamp(v, lo, hi) {
+    return Math.max(lo, Math.min(hi, v));
+}
+
+function nowPerfMs() {
+    return typeof performance !== 'undefined' && typeof performance.now === 'function'
+        ? performance.now()
+        : Date.now();
+}
+
+class SoundManager {
+    constructor() {
+        const AudioCtx = (typeof window !== 'undefined')
+            ? (window.AudioContext || window.webkitAudioContext)
+            : null;
+        if (!AudioCtx) {
+            throw new Error('Web Audio API is unavailable in this environment');
+        }
+        this.ctx = new AudioCtx();
+        this.muted = false;
         this.sfxVolume = 1.0;
         this.bgmVolume = 1.0;
+        this._activeVoices = 0;
+        this._pegStreak = 0;
+        this._lastPegStreakAt = 0;
 
-        // 1. 创建主音量节点
+        // 1. 主音量与分轨总线
         this.masterGain = this.ctx.createGain();
-        this.masterGain.gain.value = 0.3;
+        this.masterGain.gain.value = 0.36;
 
-        // 2. 创建音效和音乐独立增益节点
         this.sfxGain = this.ctx.createGain();
         this.sfxGain.gain.value = this.sfxVolume;
         this.bgmGain = this.ctx.createGain();
         this.bgmGain.gain.value = this.bgmVolume;
 
-        // 3. 创建动态压缩器（防止爆音）
-        this.compressor = this.ctx.createDynamicsCompressor();
-        this.compressor.threshold.setValueAtTime(-24, this.ctx.currentTime);
-        this.compressor.knee.setValueAtTime(30, this.ctx.currentTime);
-        this.compressor.ratio.setValueAtTime(12, this.ctx.currentTime);
-        this.compressor.attack.setValueAtTime(0.003, this.ctx.currentTime);
-        this.compressor.release.setValueAtTime(0.25, this.ctx.currentTime);
+        // 2. 炼金暖色调音色整形链（28Hz 高通去次声直流 + 6.5kHz 轻微柔化高频刺耳毛刺）
+        this.dcBlocker = this.ctx.createBiquadFilter();
+        this.dcBlocker.type = 'highpass';
+        this.dcBlocker.frequency.setValueAtTime(28, this.ctx.currentTime);
+        this.dcBlocker.Q.setValueAtTime(0.7, this.ctx.currentTime);
 
-        // 4. 连接链路：sfxGain/bgmGain -> Master -> Compressor -> 扬声器
-        this.sfxGain.connect(this.masterGain);
-        this.bgmGain.connect(this.masterGain);
+        this.warmthShelf = this.ctx.createBiquadFilter();
+        this.warmthShelf.type = 'highshelf';
+        this.warmthShelf.frequency.setValueAtTime(6400, this.ctx.currentTime);
+        this.warmthShelf.gain.setValueAtTime(-2.5, this.ctx.currentTime);
+
+        // 3. 柔和总线动态压缩限幅（防多弹齐发削波）
+        this.compressor = this.ctx.createDynamicsCompressor();
+        this.compressor.threshold.setValueAtTime(-18, this.ctx.currentTime);
+        this.compressor.knee.setValueAtTime(24, this.ctx.currentTime);
+        this.compressor.ratio.setValueAtTime(6, this.ctx.currentTime);
+        this.compressor.attack.setValueAtTime(0.004, this.ctx.currentTime);
+        this.compressor.release.setValueAtTime(0.18, this.ctx.currentTime);
+
+        // 主链路：sfxGain / bgmGain -> dcBlocker -> warmthShelf -> masterGain -> compressor -> destination
+        this.sfxGain.connect(this.dcBlocker);
+        this.bgmGain.connect(this.dcBlocker);
+        this.dcBlocker.connect(this.warmthShelf);
+        this.warmthShelf.connect(this.masterGain);
         this.masterGain.connect(this.compressor);
         this.compressor.connect(this.ctx.destination);
 
-        // 白噪声缓冲（rolling sound / shatter / lightning 用）
-        this.noiseBuffer = this.createNoiseBuffer();
+        // 4. 阻尼立体声石室混响总线（钉盘弹珠 & 电影级慢动作/金光演出共用）
+        this.pegReverbNode = this._createReverbNode(0.82, 1.9);
+        this.pegReverbNode.connect(this.sfxGain);
 
-        // 防抖记录表
+        this.pegDryGain = this.ctx.createGain();
+        this.pegDryGain.gain.value = 0.72;
+        this.pegDryGain.connect(this.sfxGain);
+
+        this.pegWetGain = this.ctx.createGain();
+        this.pegWetGain.gain.value = 0.34;
+        this.pegWetGain.connect(this.pegReverbNode);
+
+        this.hallWetGain = this.ctx.createGain();
+        this.hallWetGain.gain.value = 0.52;
+        this.hallWetGain.connect(this.pegReverbNode);
+
+        // 5. 白噪声缓冲（打击瞬态 / 火焰 / 闪电 / 滚动拟音复用）
+        this.noiseBuffer = this.createNoiseBuffer();
         this.lastPlayTime = {};
 
-        // Local preview samples. These files are intentionally kept in
-        // assets/audio-local and ignored by git so the remote repo stays clean.
+        // 6. 本地预览采样清单（保留兼容，生产环境无本地文件时全程序化合成）
         this.sampleBuffers = {};
         this.sampleLoadPromises = {};
         this.sampleFailed = new Set();
@@ -108,39 +174,35 @@ class SoundManager {
         };
         this.sampleRoundRobin = {};
         this._preloadLocalSamples();
-
-        // ── Reverb 效果器（钉盘弹珠专用）──
-        // 信号链：钉盘音效节点 → pegDryGain(0.6) → sfxGain
-        //                      ↘ pegWetGain(0.45) → pegReverbNode → sfxGain
-        this.pegReverbNode = this._createReverbNode(0.8, 2.5); // decay=0.8, duration=2.5s
-        this.pegReverbNode.connect(this.sfxGain);
-        this.pegDryGain = this.ctx.createGain();
-        this.pegDryGain.gain.value = 0.6;  // 干声 60%
-        this.pegDryGain.connect(this.sfxGain);
-        this.pegWetGain = this.ctx.createGain();
-        this.pegWetGain.gain.value = 0.45; // 湿声 45%
-        this.pegWetGain.connect(this.pegReverbNode);
     }
 
     // ─────────────────────────────────────────────
-    //  Reverb 效果器（钉盘弹珠专用）
+    //  基础 DSP / 混响 / 声像 / 音阶工具
     // ─────────────────────────────────────────────
 
     /**
-     * 创建卷积混响节点（合成 IR 脉冲响应）
-     * @param {number} decay    - 混响衰减系数（越大尾音越长）
-     * @param {number} duration - IR 时长（秒）
-     * @returns {ConvolverNode}
+     * 阻尼石室立体声卷积混响 IR（时间越往后低通越深，呈现温暖黄铜/石室空间感而非刺耳嘶嘶声）
      */
-    _createReverbNode(decay = 0.8, duration = 2.0) {
+    _createReverbNode(decay = 0.82, duration = 1.9) {
         const sampleRate = this.ctx.sampleRate;
-        const length = Math.floor(sampleRate * duration);
+        const length = Math.max(256, Math.floor(sampleRate * duration));
         const impulse = this.ctx.createBuffer(2, length, sampleRate);
+        const preDelaySamples = Math.floor(sampleRate * 0.012);
         for (let ch = 0; ch < 2; ch++) {
             const data = impulse.getChannelData(ch);
+            let lp = 0;
             for (let i = 0; i < length; i++) {
-                // 指数衰减白噪声 IR
-                data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / length, decay * 10);
+                if (i < preDelaySamples) {
+                    data[i] = 0;
+                    continue;
+                }
+                const progress = (i - preDelaySamples) / Math.max(1, length - preDelaySamples);
+                const env = Math.pow(1 - progress, decay * 6.5);
+                // 动态一阶低通系数：早期反射清亮，尾音迅速转暖
+                const alpha = clamp(0.42 * (1 - progress * 0.85), 0.04, 0.42);
+                const white = (Math.random() * 2 - 1);
+                lp = lp + alpha * (white - lp);
+                data[i] = lp * env;
             }
         }
         const convolver = this.ctx.createConvolver();
@@ -148,14 +210,68 @@ class SoundManager {
         return convolver;
     }
 
-    /**
-     * 将音效增益节点同时接入干声和湿声（Reverb）总线
-     * 用于钉盘弹珠相关音效
-     * @param {AudioNode} node - 待连接的音效增益节点
-     */
     _connectToPegBus(node) {
         node.connect(this.pegDryGain);
         node.connect(this.pegWetGain);
+    }
+
+    _connectOutput(node, output = 'master', pan = 0) {
+        let outNode = node;
+        if (pan && Math.abs(pan) > 0.01 && typeof this.ctx.createStereoPanner === 'function') {
+            try {
+                const panner = this.ctx.createStereoPanner();
+                panner.pan.setValueAtTime(clamp(pan, -0.85, 0.85), this.ctx.currentTime);
+                node.connect(panner);
+                outNode = panner;
+            } catch { /* fallback mono */ }
+        }
+        if (output === 'peg') {
+            this._connectToPegBus(outNode);
+        } else if (output === 'hall') {
+            outNode.connect(this.sfxGain);
+            outNode.connect(this.hallWetGain);
+        } else {
+            outNode.connect(this.sfxGain);
+        }
+    }
+
+    _canSpawnVoice(priority = 'normal') {
+        if (this.muted || !this.ctx) return false;
+        if (this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+        }
+        const limit = priority === 'high' ? MAX_ACTIVE_VOICES + 8 : MAX_ACTIVE_VOICES;
+        return this._activeVoices < limit;
+    }
+
+    _trackVoice(sourceNode) {
+        this._activeVoices += 1;
+        let released = false;
+        const release = () => {
+            if (released) return;
+            released = true;
+            this._activeVoices = Math.max(0, this._activeVoices - 1);
+        };
+        try {
+            sourceNode.onended = release;
+        } catch { /* ignore */ }
+        return release;
+    }
+
+    _checkCooldown(key, ms) {
+        if (!ms || ms <= 0) return true;
+        const now = nowPerfMs();
+        if (this.lastPlayTime[key] && now - this.lastPlayTime[key] < ms) return false;
+        this.lastPlayTime[key] = now;
+        return true;
+    }
+
+    scaleFreq(step = 0, octaveShift = 0) {
+        const len = ALCHEMY_SCALE_HZ.length;
+        const safeStep = Math.floor(Number(step) || 0);
+        const idx = ((safeStep % len) + len) % len;
+        const extraOct = Math.floor(safeStep / len) + octaveShift;
+        return ALCHEMY_SCALE_HZ[idx] * Math.pow(2, clamp(extraOct, -2, 2));
     }
 
     _preloadLocalSamples() {
@@ -180,11 +296,8 @@ class SoundManager {
                 this.sampleBuffers[key] = buffer;
                 return buffer;
             })
-            .catch(error => {
+            .catch(() => {
                 this.sampleFailed.add(key);
-                if (typeof console !== 'undefined') {
-                    console.warn(`[Audio] Local sample unavailable: ${key}`, error);
-                }
                 return null;
             })
             .finally(() => {
@@ -206,7 +319,6 @@ class SoundManager {
     _pickSampleKey(keyOrGroup) {
         const group = this.sampleGroups[keyOrGroup];
         if (!group || group.length === 0) return keyOrGroup;
-
         const cursor = this.sampleRoundRobin[keyOrGroup] || 0;
         const jitter = Math.floor(Math.random() * group.length);
         const index = (cursor + jitter) % group.length;
@@ -214,39 +326,26 @@ class SoundManager {
         return group[index];
     }
 
-    _connectOutput(node, output = 'master') {
-        if (output === 'peg') {
-            this._connectToPegBus(node);
-        } else {
-            node.connect(this.sfxGain);
-        }
-    }
-
     _playSample(key, options = {}) {
         if (this.muted) return true;
-
         const sampleKey = this._pickSampleKey(key);
         const buffer = this.sampleBuffers[sampleKey];
         if (!buffer) {
             this._loadSample(sampleKey);
             return false;
         }
-
         const {
-            volume = 0.35,
+            volume = 0.32,
             rate = 1,
             delay = 0,
             output = 'master',
             cooldown = 0,
             duration = null,
             fadeOut = null,
+            pan = 0,
         } = options;
-        const perfNow = performance.now();
-        const playKey = `sample:${key}`;
-        if (cooldown > 0 && this.lastPlayTime[playKey] && perfNow - this.lastPlayTime[playKey] < cooldown) {
-            return true;
-        }
-        this.lastPlayTime[playKey] = perfNow;
+        if (cooldown > 0 && !this._checkCooldown(`sample:${key}`, cooldown)) return true;
+        if (!this._canSpawnVoice('normal')) return true;
 
         try {
             const now = this.ctx.currentTime;
@@ -260,18 +359,19 @@ class SoundManager {
                 gain.gain.exponentialRampToValueAtTime(0.001, startAt + fadeOut);
             }
             source.connect(gain);
-            this._connectOutput(gain, output);
+            this._connectOutput(gain, output, pan);
+            this._trackVoice(source);
             source.start(startAt);
             if (duration) source.stop(startAt + duration);
             return true;
-        } catch (error) {
-            if (typeof console !== 'undefined') {
-                console.warn(`[Audio] Local sample playback failed: ${key}`, error);
-            }
+        } catch {
             return false;
         }
     }
 
+    /**
+     * 核心滤波器包络振荡器原语（支持低通/带通滤波扫频 + 立体声声像 + 防爆音平滑启停）
+     */
     _playToneLayer({
         type = 'sine',
         freq = 220,
@@ -280,73 +380,159 @@ class SoundManager {
         duration = 0.2,
         delay = 0,
         output = 'master',
-        attack = 0.004,
+        attack = 0.005,
         curve = 'exp',
+        filterType = null,
+        filterFreq = null,
+        filterEndFreq = null,
+        filterQ = 1.2,
+        detune = 0,
+        pan = 0,
+        priority = 'normal',
     } = {}) {
-        if (this.muted) return;
+        if (!this._canSpawnVoice(priority)) return;
         const now = this.ctx.currentTime;
         const startAt = now + Math.max(0, delay);
-        const endAt = startAt + duration;
+        const safeDur = Math.max(0.018, Number(duration) || 0.2);
+        const safeAtk = Math.min(safeDur * 0.45, Math.max(0.002, Number(attack) || 0.005));
+        const endAt = startAt + safeDur;
+
         const osc = this.ctx.createOscillator();
         const gain = this.ctx.createGain();
         osc.type = type;
-        const startFreq = Math.max(1, this._resolveRange(freq));
+        const startFreq = Math.max(20, this._resolveRange(freq));
         osc.frequency.setValueAtTime(startFreq, startAt);
+        if (detune) osc.detune.setValueAtTime(this._resolveRange(detune), startAt);
         if (endFreq !== null) {
-            const targetFreq = Math.max(1, this._resolveRange(endFreq));
+            const targetFreq = Math.max(20, this._resolveRange(endFreq));
             if (curve === 'linear') {
                 osc.frequency.linearRampToValueAtTime(targetFreq, endAt);
             } else {
                 osc.frequency.exponentialRampToValueAtTime(targetFreq, endAt);
             }
         }
+
         const targetVol = Math.max(0.001, this._resolveRange(volume));
-        gain.gain.setValueAtTime(0.001, startAt);
-        gain.gain.linearRampToValueAtTime(targetVol, startAt + attack);
-        gain.gain.exponentialRampToValueAtTime(0.001, endAt);
-        osc.connect(gain);
-        this._connectOutput(gain, output);
+        gain.gain.setValueAtTime(0.0005, startAt);
+        gain.gain.linearRampToValueAtTime(targetVol, startAt + safeAtk);
+        gain.gain.exponentialRampToValueAtTime(0.0006, endAt);
+
+        let chainEnd = osc;
+        if (filterType && filterFreq) {
+            const filter = this.ctx.createBiquadFilter();
+            filter.type = filterType;
+            filter.Q.setValueAtTime(filterQ, startAt);
+            filter.frequency.setValueAtTime(Math.max(40, this._resolveRange(filterFreq)), startAt);
+            if (filterEndFreq) {
+                filter.frequency.exponentialRampToValueAtTime(Math.max(40, this._resolveRange(filterEndFreq)), endAt);
+            }
+            osc.connect(filter);
+            chainEnd = filter;
+        }
+
+        chainEnd.connect(gain);
+        this._connectOutput(gain, output, pan);
+        this._trackVoice(osc);
         osc.start(startAt);
-        osc.stop(endAt + 0.03);
+        osc.stop(endAt + 0.025);
     }
 
+    /**
+     * 核心滤波噪声层原语（支持 Q 值共鸣与平滑起振，用于火焰/风声/击打瞬态/电弧）
+     */
     _playNoiseLayer({
-        volume = 0.1,
-        duration = 0.2,
+        volume = 0.08,
+        duration = 0.18,
         delay = 0,
         output = 'master',
         filterType = 'lowpass',
         freq = 1400,
         endFreq = null,
+        q = 1.0,
+        attack = 0.004,
+        pan = 0,
+        priority = 'normal',
     } = {}) {
-        if (this.muted) return;
+        if (!this._canSpawnVoice(priority)) return;
         const now = this.ctx.currentTime;
         const startAt = now + Math.max(0, delay);
-        const endAt = startAt + duration;
+        const safeDur = Math.max(0.018, Number(duration) || 0.18);
+        const safeAtk = Math.min(safeDur * 0.4, Math.max(0.002, Number(attack) || 0.004));
+        const endAt = startAt + safeDur;
+
         const source = this.ctx.createBufferSource();
         const filter = this.ctx.createBiquadFilter();
         const gain = this.ctx.createGain();
         source.buffer = this.noiseBuffer;
+        // 随机偏移起始点，防止高频连发噪声产生机械相位梳状滤波
+        const offset = Math.random() * Math.max(0.05, (this.noiseBuffer.duration || 2) - safeDur - 0.05);
+
         filter.type = filterType;
-        filter.frequency.setValueAtTime(Math.max(1, this._resolveRange(freq)), startAt);
+        filter.Q.setValueAtTime(q, startAt);
+        filter.frequency.setValueAtTime(Math.max(40, this._resolveRange(freq)), startAt);
         if (endFreq !== null) {
-            filter.frequency.exponentialRampToValueAtTime(Math.max(1, this._resolveRange(endFreq)), endAt);
+            filter.frequency.exponentialRampToValueAtTime(Math.max(40, this._resolveRange(endFreq)), endAt);
         }
-        gain.gain.setValueAtTime(Math.max(0.001, this._resolveRange(volume)), startAt);
-        gain.gain.exponentialRampToValueAtTime(0.001, endAt);
+
+        const targetVol = Math.max(0.001, this._resolveRange(volume));
+        gain.gain.setValueAtTime(0.0005, startAt);
+        gain.gain.linearRampToValueAtTime(targetVol, startAt + safeAtk);
+        gain.gain.exponentialRampToValueAtTime(0.0006, endAt);
+
         source.connect(filter);
         filter.connect(gain);
-        this._connectOutput(gain, output);
-        source.start(startAt);
-        source.stop(endAt + 0.02);
+        this._connectOutput(gain, output, pan);
+        this._trackVoice(source);
+        source.start(startAt, offset, safeDur + 0.02);
     }
 
-    // ─────────────────────────────────────────────
-    //  基础工具
-    // ─────────────────────────────────────────────
+    /**
+     * 炼金玻璃/黄铜钟琴复合音（基频 + 二次/三次柔和泛音 + 短促木槌瞬态，绝不单调干瘪）
+     */
+    _playBellNote(freq, {
+        volume = 0.11,
+        duration = 0.42,
+        delay = 0,
+        output = 'peg',
+        pan = 0,
+        shimmer = 0.35,
+        priority = 'normal',
+    } = {}) {
+        const f = Math.max(60, Number(freq) || 440);
+        // 基频温润正弦/三角主体
+        this._playToneLayer({
+            type: 'triangle',
+            freq: f,
+            volume,
+            duration,
+            delay,
+            output,
+            attack: 0.004,
+            filterType: 'lowpass',
+            filterFreq: Math.min(7200, f * 4.5),
+            filterEndFreq: Math.min(2600, f * 1.6),
+            pan,
+            priority,
+        });
+        // 柔和倍频泛音（钟琴空气感）
+        if (shimmer > 0) {
+            this._playToneLayer({
+                type: 'sine',
+                freq: f * 2.0,
+                detune: [-4, 4],
+                volume: volume * shimmer,
+                duration: duration * 0.62,
+                delay: delay + 0.002,
+                output,
+                attack: 0.003,
+                pan,
+                priority,
+            });
+        }
+    }
 
     createNoiseBuffer() {
-        const bufferSize = this.ctx.sampleRate * 2; // 2秒缓冲
+        const bufferSize = this.ctx.sampleRate * 2;
         const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
         const data = buffer.getChannelData(0);
         for (let i = 0; i < bufferSize; i++) {
@@ -361,688 +547,952 @@ class SoundManager {
 
     createRollingSound() {
         if (this.muted) return null;
-
         const source = this.ctx.createBufferSource();
         source.buffer = this.noiseBuffer;
         source.loop = true;
 
         const filter = this.ctx.createBiquadFilter();
-        filter.type = 'lowpass';
-        filter.Q.value = 1.0;
+        filter.type = 'bandpass';
+        filter.Q.value = 1.4;
 
         const gainNode = this.ctx.createGain();
         gainNode.gain.value = 0;
 
-        // 滚动音接入钉盘 Reverb 总线（干+湿）
         source.connect(filter);
         filter.connect(gainNode);
-        gainNode.connect(this.pegDryGain);
-        gainNode.connect(this.pegWetGain);
+        this._connectToPegBus(gainNode);
         source.start();
 
         return {
             node: source,
-            gainNode: gainNode,
-            filter: filter,
+            gainNode,
+            filter,
             ctx: this.ctx,
-            // 核心：根据速度更新声音
-            update: function(speed) {
-                const clampSpeed = Math.min(Math.max(speed, 0), 25);
-                const normalizedSpeed = clampSpeed / 25;
+            update(speed) {
+                const clampSpeed = clamp(Number(speed) || 0, 0, 25);
+                const norm = clampSpeed / 25;
                 const now = this.ctx.currentTime;
-                // 平方曲线让高速时声音增加得更明显，低速保持安静
-                const targetVol = Math.pow(normalizedSpeed, 1.5) * 2.5;
-                this.gainNode.gain.setTargetAtTime(targetVol, now, 0.1);
-                // 频率随速度变化，高速时更脆
-                const targetFreq = 100 + (normalizedSpeed * 800);
-                this.filter.frequency.setTargetAtTime(targetFreq, now, 0.1);
+                const targetVol = Math.pow(norm, 1.5) * 0.55;
+                this.gainNode.gain.setTargetAtTime(targetVol, now, 0.08);
+                const targetFreq = 160 + norm * 720;
+                this.filter.frequency.setTargetAtTime(targetFreq, now, 0.08);
             },
-            stop: function() {
+            stop() {
                 const now = this.ctx.currentTime;
-                this.gainNode.gain.setTargetAtTime(0, now, 0.2);
+                this.gainNode.gain.setTargetAtTime(0, now, 0.14);
                 setTimeout(() => {
-                    try { source.stop(); source.disconnect(); } catch(e){}
-                }, 300);
-            }
+                    try { source.stop(); source.disconnect(); } catch { /* ignore */ }
+                }, 220);
+            },
         };
     }
 
     // ─────────────────────────────────────────────
-    //  控制方法
+    //  基础控制方法（完全兼容原接口）
     // ─────────────────────────────────────────────
 
-    /**
-     * 切换静音状态
-     * @returns {boolean} 当前静音状态
-     */
     toggleMute() {
         this.muted = !this.muted;
         if (this.muted) {
-            this.masterGain.gain.setValueAtTime(0, this.ctx.currentTime);
+            this.masterGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.015);
         } else {
-            this.masterGain.gain.setValueAtTime(0.3, this.ctx.currentTime);
-            if (this.ctx.state === 'suspended') this.ctx.resume();
+            this.masterGain.gain.setTargetAtTime(0.36, this.ctx.currentTime, 0.015);
+            if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
         }
         return this.muted;
     }
 
-    /**
-     * 恢复音频上下文（解决浏览器自动暂停策略）
-     */
-    resume() { if (this.ctx.state === 'suspended') this.ctx.resume(); }
-
-    /**
-     * 挂起音频上下文（页面切到后台时调用，停止音频处理以省电降温）
-     */
-    suspend() { if (this.ctx && this.ctx.state === 'running') this.ctx.suspend(); }
-
-    /**
-     * 设置音效音量（0-1 范围）
-     * @param {number} volume - 音量值
-     */
-    setSfxVolume(volume) {
-        this.sfxVolume = Math.max(0, Math.min(1, volume));
-        this.sfxGain.gain.setValueAtTime(this.sfxVolume, this.ctx.currentTime);
-    }
-
-    /**
-     * 设置音乐音量（0-1 范围）
-     * @param {number} volume - 音量值
-     */
-    setBgmVolume(volume) {
-        this.bgmVolume = Math.max(0, Math.min(1, volume));
-        this.bgmGain.gain.setValueAtTime(this.bgmVolume, this.ctx.currentTime);
-    }
-
-    // ─────────────────────────────────────────────
-    //  通用基础音调
-    // ─────────────────────────────────────────────
-
-    /**
-     * 播放基础音调
-     * @param {number} freq - 频率
-     * @param {string} type - 波形类型
-     * @param {number} vol  - 音量
-     * @param {number} dur  - 持续时间
-     */
-    playTone(freq, type = 'sine', vol = 0.3, dur = 0.2) {
-        if (this.muted) return;
-        const safeFreq = Number.isFinite(Number(freq)) ? Math.max(1, Number(freq)) : 220;
-        const safeVol = Number.isFinite(Number(vol)) ? Math.max(0, Number(vol)) : 0.3;
-        const safeDur = Number.isFinite(Number(dur)) ? Math.max(0.01, Number(dur)) : 0.2;
-        // [Perf] 30ms 内同 freq+type 只播一次，避免战斗高峰每帧创建数十个 AudioNode
-        const _key = `tone:${type}:${safeFreq | 0}`;
-        const _nowMs = performance.now();
-        if (this.lastPlayTime[_key] && _nowMs - this.lastPlayTime[_key] < 30) return;
-        this.lastPlayTime[_key] = _nowMs;
-        const now = this.ctx.currentTime;
-        const osc = this.ctx.createOscillator();
-        const gain = this.ctx.createGain();
-        osc.type = type;
-        osc.frequency.setValueAtTime(safeFreq, now);
-        gain.gain.setValueAtTime(safeVol, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + safeDur);
-        osc.connect(gain);
-        gain.connect(this.sfxGain);
-        osc.start(now);
-        osc.stop(now + safeDur);
-    }
-
-    // ─────────────────────────────────────────────
-    //  游戏音效方法（全部 Web Audio API 合成）
-    // ─────────────────────────────────────────────
-
-    /**
-     * 播放打击音效
-     * normal / bounce 接入 Reverb 总线，cryo / pyro 直连 masterGain
-     * @param {string} type  - 打击类型：'normal' | 'bounce' | 'cryo' | 'pyro' | 'magic'
-     * @param {number} speed - 速度（影响音调）
-     */
-    playHit(type = 'normal', speed = 5) {
-        if (this.muted) return;
-        // [Perf] 30ms 内同 type 只播一次，平滑撞击高峰的 AudioNode 创建
-        const _key = `hit:${type}`;
-        const _nowMs = performance.now();
-        if (this.lastPlayTime[_key] && _nowMs - this.lastPlayTime[_key] < 30) return;
-        this.lastPlayTime[_key] = _nowMs;
-        const now = this.ctx.currentTime;
-        const osc = this.ctx.createOscillator();
-        const gain = this.ctx.createGain();
-
-        switch(type) {
-            // @section:hit_normal - 钉盘碰撞：triangle，速度驱动频率，接入 Reverb
-            case 'normal':
-                osc.frequency.setValueAtTime(300 + speed * 20, now);
-                osc.type = 'triangle';
-                gain.gain.setValueAtTime(0.12, now);
-                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
-                osc.connect(gain);
-                this._connectToPegBus(gain);
-                osc.start(now);
-                osc.stop(now + 0.15);
-                return;
-            // @section:hit_bounce - 弹壁反弹：triangle，更高频，接入 Reverb
-            case 'bounce':
-                osc.frequency.setValueAtTime(400 + speed * 30, now);
-                osc.type = 'triangle';
-                gain.gain.setValueAtTime(0.15, now);
-                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
-                osc.connect(gain);
-                this._connectToPegBus(gain);
-                osc.start(now);
-                osc.stop(now + 0.15);
-                return;
-            case 'cryo':
-                osc.frequency.setValueAtTime(800, now);
-                osc.frequency.linearRampToValueAtTime(1200, now + 0.05);
-                osc.type = 'sine';
-                gain.gain.setValueAtTime(0.12, now);
-                break;
-            case 'pyro':
-                osc.frequency.setValueAtTime(200, now);
-                osc.type = 'sawtooth';
-                gain.gain.setValueAtTime(0.15, now);
-                break;
-            // @section:hit_magic - 魔法钉子：sine 上扬，直连 masterGain
-            case 'magic':
-                osc.frequency.setValueAtTime(800, now);
-                osc.frequency.linearRampToValueAtTime(1200, now + 0.1);
-                osc.type = 'sine';
-                gain.gain.setValueAtTime(0.1, now);
-                break;
-            default:
-                osc.frequency.setValueAtTime(300 + speed * 20, now);
-                osc.type = 'triangle';
-                gain.gain.setValueAtTime(0.12, now);
+    resume() {
+        if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
         }
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
-        osc.connect(gain);
-        gain.connect(this.sfxGain);
-        osc.start(now);
-        osc.stop(now + 0.15);
+    }
+
+    suspend() {
+        if (this.ctx && this.ctx.state === 'running') {
+            this.ctx.suspend().catch(() => {});
+        }
+    }
+
+    setSfxVolume(volume) {
+        this.sfxVolume = clamp(Number(volume) || 0, 0, 1);
+        this.sfxGain.gain.setTargetAtTime(this.sfxVolume, this.ctx.currentTime, 0.02);
+    }
+
+    setBgmVolume(volume) {
+        this.bgmVolume = clamp(Number(volume) || 0, 0, 1);
+        this.bgmGain.gain.setTargetAtTime(this.bgmVolume, this.ctx.currentTime, 0.02);
+    }
+
+    // ─────────────────────────────────────────────
+    //  通用音调 & 钉盘 / 战斗核心音效（v6 重构）
+    // ─────────────────────────────────────────────
+
+    playTone(freq, type = 'sine', vol = 0.22, dur = 0.2) {
+        const safeFreq = Number.isFinite(Number(freq)) ? Math.max(24, Number(freq)) : 293.66;
+        const safeVol = Number.isFinite(Number(vol)) ? clamp(Number(vol), 0.001, 0.45) : 0.16;
+        const safeDur = Number.isFinite(Number(dur)) ? clamp(Number(dur), 0.02, 1.5) : 0.2;
+        if (!this._checkCooldown(`tone:${type}:${safeFreq | 0}`, 32)) return;
+
+        this._playToneLayer({
+            type,
+            freq: safeFreq,
+            volume: safeVol * 0.78,
+            duration: safeDur,
+            filterType: type === 'sawtooth' || type === 'square' ? 'lowpass' : null,
+            filterFreq: type === 'sawtooth' || type === 'square' ? Math.min(3400, safeFreq * 3.5) : null,
+            output: 'master',
+        });
     }
 
     /**
-     * 播放射击音效
+     * 钉盘撞击 / 弹壁反弹 / 属性钉共鸣（全部吸附到 D 大调炼金五声音阶 + 暖石室混响）
+     */
+    playHit(type = 'normal', speed = 5, pan = 0) {
+        if (!this._checkCooldown(`hit:${type}`, 28)) return;
+        const perfNow = nowPerfMs();
+        if (perfNow - this._lastPegStreakAt > 550) this._pegStreak = 0;
+        else this._pegStreak = Math.min(11, this._pegStreak + 1);
+        this._lastPegStreakAt = perfNow;
+
+        const spd = clamp(Number(speed) || 5, 1, 16);
+        const dynVol = clamp(0.075 + (spd / 16) * 0.065, 0.06, 0.15);
+        const jitterPan = pan || this._rand(-0.22, 0.22);
+
+        switch (type) {
+            case 'normal': {
+                const f = this.scaleFreq(Math.min(10, Math.floor(spd * 0.42) + (this._pegStreak % 6)));
+                this._playBellNote(f, { volume: dynVol, duration: 0.22, output: 'peg', pan: jitterPan, shimmer: 0.28 });
+                this._playNoiseLayer({
+                    volume: dynVol * 0.24,
+                    duration: 0.022,
+                    filterType: 'bandpass',
+                    freq: [1600, 2400],
+                    q: 2.2,
+                    output: 'peg',
+                    pan: jitterPan,
+                });
+                return;
+            }
+            case 'bounce': {
+                const f = this.scaleFreq(Math.min(12, 3 + Math.floor(spd * 0.4) + (this._pegStreak % 5)));
+                this._playToneLayer({
+                    type: 'triangle',
+                    freq: f * 0.88,
+                    endFreq: f * 1.12,
+                    volume: dynVol * 1.05,
+                    duration: 0.18,
+                    output: 'peg',
+                    filterType: 'lowpass',
+                    filterFreq: 3200,
+                    pan: jitterPan,
+                });
+                this._playBellNote(f * 1.5, { volume: dynVol * 0.35, duration: 0.24, delay: 0.01, output: 'peg', pan: jitterPan, shimmer: 0.2 });
+                return;
+            }
+            case 'cryo': {
+                const base = this.scaleFreq(7 + (this._pegStreak % 4));
+                this._playBellNote(base, { volume: 0.095, duration: 0.32, output: 'peg', pan: jitterPan, shimmer: 0.55 });
+                this._playBellNote(base * 1.5, { volume: 0.05, duration: 0.26, delay: 0.022, output: 'peg', pan: jitterPan, shimmer: 0.4 });
+                return;
+            }
+            case 'pyro': {
+                this._playToneLayer({
+                    type: 'sawtooth',
+                    freq: [185, 225],
+                    endFreq: 95,
+                    volume: 0.095,
+                    duration: 0.16,
+                    filterType: 'lowpass',
+                    filterFreq: 1400,
+                    filterEndFreq: 280,
+                    output: 'peg',
+                    pan: jitterPan,
+                });
+                this._playNoiseLayer({
+                    volume: 0.055,
+                    duration: 0.12,
+                    filterType: 'bandpass',
+                    freq: [950, 1500],
+                    endFreq: 420,
+                    q: 1.5,
+                    output: 'peg',
+                    pan: jitterPan,
+                });
+                return;
+            }
+            case 'magic':
+            case 'lightning': {
+                const f = this.scaleFreq(8 + (this._pegStreak % 4));
+                this._playBellNote(f, { volume: 0.09, duration: 0.28, output: 'hall', pan: jitterPan, shimmer: 0.5 });
+                this._playBellNote(f * 1.25, { volume: 0.06, duration: 0.24, delay: 0.03, output: 'hall', pan: jitterPan, shimmer: 0.35 });
+                return;
+            }
+            default: {
+                const f = this.scaleFreq(2 + (this._pegStreak % 6));
+                this._playBellNote(f, { volume: dynVol, duration: 0.2, output: 'peg', pan: jitterPan });
+            }
+        }
+    }
+
+    /**
+     * 炮台发射：黄铜机匣击锤 + 低频气室推力 + 清脆出膛瞬态
      */
     playShoot() {
-        if (this.muted) return;
+        if (!this._checkCooldown('shoot', 38)) return;
+        this._playSample('shootCore', { volume: [0.22, 0.30], rate: [0.96, 1.10], cooldown: 40, fadeOut: 0.20 });
+        this._playSample('shootTransient', { volume: [0.10, 0.16], rate: [1.05, 1.24], delay: 0.004, fadeOut: 0.08 });
+        // 低频炮膛后座 thump
         this._playToneLayer({
             type: 'sine',
-            freq: [105, 135],
-            endFreq: 55,
-            volume: 0.055,
-            duration: 0.12,
-        });
-        this._playSample('shootCore', {
-            volume: [0.26, 0.34],
-            rate: [0.96, 1.12],
-            cooldown: 40,
-            fadeOut: 0.22,
-        });
-        this._playSample('shootTransient', {
-            volume: [0.12, 0.18],
-            rate: [1.05, 1.28],
-            delay: 0.005,
-            fadeOut: 0.08,
-        });
-        this._playNoiseLayer({
-            volume: 0.035,
-            duration: 0.09,
-            filterType: 'highpass',
-            freq: [1800, 2600],
-        });
-    }
-
-    /**
-     * 播放敌人受击音效
-     * @param {string} hitType - 打击类型
-     */
-    playEnemyHit(hitType = 'normal') {
-        if (this.muted) return;
-
-        // 防抖：同类型音效间隔至少 50ms
-        const now = performance.now();
-        const key = `enemyHit_${hitType}`;
-        if (this.lastPlayTime[key] && now - this.lastPlayTime[key] < 50) return;
-        this.lastPlayTime[key] = now;
-
-        const sampleRate = hitType === 'pyro' ? [0.84, 0.94] : (hitType === 'cryo' ? [1.08, 1.22] : [0.94, 1.08]);
-        this._playToneLayer({
-            type: 'sine',
-            freq: hitType === 'pyro' ? [70, 95] : [85, 125],
-            endFreq: hitType === 'cryo' ? [90, 120] : [38, 58],
-            volume: hitType === 'lightning' ? 0.035 : 0.055,
-            duration: 0.14,
-        });
-        this._playSample(hitType === 'lightning' ? 'lightningCore' : 'enemyCore', {
-            volume: hitType === 'lightning' ? [0.16, 0.22] : [0.22, 0.3],
-            rate: sampleRate,
-            cooldown: 45,
-            fadeOut: 0.2,
-        });
-        this._playNoiseLayer({
-            volume: hitType === 'cryo' ? 0.045 : 0.03,
-            duration: hitType === 'lightning' ? 0.08 : 0.12,
-            filterType: 'highpass',
-            freq: hitType === 'lightning' ? [2600, 4200] : [1300, 2300],
-        });
-    }
-
-    /**
-     * 播放闪电音效
-     */
-    playLightning() {
-        if (this.muted) return;
-
-        // 防抖
-        const perfNow = performance.now();
-        if (this.lastPlayTime['lightning'] && perfNow - this.lastPlayTime['lightning'] < 80) return;
-        this.lastPlayTime['lightning'] = perfNow;
-
-        this._playSample('lightningCore', {
-            volume: [0.22, 0.3],
-            rate: [1.08, 1.24],
-            cooldown: 80,
-            fadeOut: 0.18,
-        });
-        this._playNoiseLayer({
+            freq: [135, 165],
+            endFreq: 52,
             volume: 0.12,
-            duration: 0.16,
-            filterType: 'highpass',
-            freq: [2600, 4200],
-            endFreq: 900,
-        });
-        this._playToneLayer({
-            type: 'square',
-            freq: [2800, 3400],
-            endFreq: [180, 260],
-            volume: 0.035,
-            duration: 0.13,
-            attack: 0.001,
-        });
-    }
-
-    /**
-     * 播放爆炸音效
-     */
-    playExplosion() {
-        if (this.muted) return;
-        this._playToneLayer({
-            type: 'sine',
-            freq: [68, 88],
-            endFreq: [28, 38],
-            volume: 0.16,
-            duration: 0.42,
+            duration: 0.12,
             attack: 0.002,
         });
-        this._playSample('explosionCore', {
-            volume: [0.26, 0.36],
-            rate: [0.88, 1.06],
-            cooldown: 120,
-            fadeOut: 0.65,
+        // 黄铜机匣短促机械击锤
+        this._playToneLayer({
+            type: 'triangle',
+            freq: [520, 640],
+            endFreq: 190,
+            volume: 0.065,
+            duration: 0.055,
+            attack: 0.002,
+            filterType: 'bandpass',
+            filterFreq: 1100,
+        });
+        // 出膛气浪
+        this._playNoiseLayer({
+            volume: 0.045,
+            duration: 0.075,
+            filterType: 'bandpass',
+            freq: [2100, 2900],
+            endFreq: 950,
+            q: 1.2,
+        });
+    }
+
+    /**
+     * 敌人受击：沉实石质打击主体 + 分属性微观听觉辨识（火滋/冰脆/雷裂/毒蚀）
+     */
+    playEnemyHit(hitType = 'normal') {
+        if (!this._checkCooldown(`enemyHit_${hitType}`, 46)) return;
+        const pan = this._rand(-0.28, 0.28);
+
+        const sampleRate = hitType === 'pyro' ? [0.85, 0.95] : (hitType === 'cryo' ? [1.10, 1.24] : [0.95, 1.08]);
+        this._playSample(hitType === 'lightning' ? 'lightningCore' : 'enemyCore', {
+            volume: hitType === 'lightning' ? [0.15, 0.21] : [0.20, 0.28],
+            rate: sampleRate,
+            cooldown: 45,
+            fadeOut: 0.18,
+            pan,
+        });
+
+        // 扎实低频命中感
+        this._playToneLayer({
+            type: 'sine',
+            freq: hitType === 'pyro' ? [92, 118] : [110, 145],
+            endFreq: hitType === 'cryo' ? [78, 96] : [42, 58],
+            volume: hitType === 'lightning' ? 0.065 : 0.105,
+            duration: 0.11,
+            attack: 0.002,
+            pan,
+        });
+
+        // 分属性微观音色辨识
+        if (hitType === 'cryo') {
+            this._playBellNote(this.scaleFreq(9 + Math.floor(Math.random() * 3)), {
+                volume: 0.06, duration: 0.18, output: 'peg', pan, shimmer: 0.5,
+            });
+        } else if (hitType === 'pyro') {
+            this._playNoiseLayer({
+                volume: 0.055, duration: 0.11, filterType: 'bandpass', freq: [1100, 1700], endFreq: 380, q: 1.3, pan,
+            });
+        } else if (hitType === 'lightning') {
+            this._playNoiseLayer({
+                volume: 0.06, duration: 0.07, filterType: 'highpass', freq: [3000, 4400], endFreq: 1200, pan,
+            });
+        } else if (hitType === 'venom') {
+            this._playToneLayer({
+                type: 'triangle', freq: [310, 420], endFreq: [150, 210], volume: 0.055, duration: 0.11,
+                filterType: 'bandpass', filterFreq: 750, filterQ: 3.5, pan,
+            });
+        } else {
+            this._playNoiseLayer({
+                volume: 0.04, duration: 0.055, filterType: 'bandpass', freq: [1200, 1900], q: 1.4, pan,
+            });
+        }
+    }
+
+    /**
+     * 雷霆电弧：清脆高通电火花 + 紧实电击瞬态 + 低频爆裂收尾
+     */
+    playLightning() {
+        if (!this._checkCooldown('lightning', 75)) return;
+        const pan = this._rand(-0.35, 0.35);
+        this._playSample('lightningCore', { volume: [0.20, 0.28], rate: [1.06, 1.22], cooldown: 80, fadeOut: 0.18, pan });
+        this._playNoiseLayer({
+            volume: 0.12,
+            duration: 0.15,
+            filterType: 'bandpass',
+            freq: [3200, 4800],
+            endFreq: 950,
+            q: 1.8,
+            output: 'hall',
+            pan,
+        });
+        this._playToneLayer({
+            type: 'sawtooth',
+            freq: [1760, 2340],
+            endFreq: [220, 320],
+            volume: 0.048,
+            duration: 0.12,
+            attack: 0.002,
+            filterType: 'bandpass',
+            filterFreq: 2400,
+            filterEndFreq: 680,
+            pan,
+        });
+        this._playToneLayer({
+            type: 'sine',
+            freq: 125,
+            endFreq: 48,
+            volume: 0.085,
+            duration: 0.11,
+            attack: 0.002,
+            pan,
+        });
+    }
+
+    /**
+     * 炼金爆破：深沉次低频冲击 + 温暖中频轰鸣 + 滤波碎裂余波
+     */
+    playExplosion() {
+        if (!this._checkCooldown('explosion', 90)) return;
+        this._playSample('explosionCore', { volume: [0.24, 0.34], rate: [0.88, 1.05], cooldown: 110, fadeOut: 0.62 });
+        this._playToneLayer({
+            type: 'sine',
+            freq: [92, 112],
+            endFreq: [28, 36],
+            volume: 0.20,
+            duration: 0.42,
+            attack: 0.002,
+            priority: 'high',
         });
         this._playNoiseLayer({
             volume: 0.18,
             duration: 0.34,
             filterType: 'lowpass',
-            freq: [1800, 2600],
-            endFreq: [120, 180],
+            freq: [1600, 2200],
+            endFreq: [110, 170],
+            output: 'hall',
+            priority: 'high',
+        });
+        this._playNoiseLayer({
+            volume: 0.08,
+            duration: 0.08,
+            filterType: 'bandpass',
+            freq: 2400,
+            q: 1.5,
         });
     }
 
     /**
-     * 播放能量提升音效
-     * @param {number} pitch - 音调等级
+     * 能量跃升 / 技能触发：沿 D 大调五声音阶递升双音琶音
      */
     playPowerup(pitch = 1) {
-        if (this.muted) return;
-        const pitchRate = Math.min(1.7, 0.9 + pitch * 0.06);
-        this._playSample('powerupCore', {
-            volume: [0.18, 0.26],
-            rate: [pitchRate * 0.96, pitchRate * 1.06],
-            cooldown: 45,
-            fadeOut: 0.35,
-        });
-        this._playToneLayer({
-            type: 'sine',
-            freq: 360 + pitch * 42,
-            endFreq: 760 + pitch * 72,
-            volume: 0.065,
-            duration: 0.32,
-            curve: 'linear',
-        });
-        this._playToneLayer({
-            type: 'triangle',
-            freq: 840 + pitch * 80,
-            endFreq: 1260 + pitch * 120,
-            volume: 0.035,
-            duration: 0.18,
-            delay: 0.045,
-            curve: 'linear',
-        });
+        if (!this._checkCooldown('powerup', 48)) return;
+        const lvl = clamp(Math.floor(Number(pitch) || 1), 0, 10);
+        const pitchRate = Math.min(1.65, 0.92 + lvl * 0.06);
+        this._playSample('powerupCore', { volume: [0.16, 0.24], rate: [pitchRate * 0.96, pitchRate * 1.05], cooldown: 45, fadeOut: 0.32 });
+
+        const f1 = this.scaleFreq(Math.min(9, 2 + lvl));
+        const f2 = this.scaleFreq(Math.min(12, 4 + lvl));
+        this._playBellNote(f1, { volume: 0.09, duration: 0.28, output: 'hall', shimmer: 0.38 });
+        this._playBellNote(f2, { volume: 0.075, duration: 0.34, delay: 0.055, output: 'hall', shimmer: 0.45 });
     }
 
     /**
-     * 播放特殊效果音
-     * @param {string} type - 效果类型
+     * 完整元素 & 战斗特效分发器（补齐 pyro / cryo / lightning / venom / explosion / collect / wind / sword / prism）
      */
     playEffect(type) {
         if (this.muted) return;
-        if (type === 'split') {
-            this._playSample('splitCore', {
-                volume: [0.2, 0.3],
-                rate: [0.92, 1.16],
-                cooldown: 50,
-                fadeOut: 0.22,
-            });
-            this._playToneLayer({
-                type: 'triangle',
-                freq: [560, 720],
-                endFreq: [980, 1240],
-                volume: 0.045,
-                duration: 0.18,
-                curve: 'linear',
-            });
-            this._playNoiseLayer({
-                volume: 0.035,
-                duration: 0.1,
-                filterType: 'highpass',
-                freq: [1800, 3200],
-            });
-            return;
-        }
-        if (type === 'shatter') {
-            this._playToneLayer({
-                type: 'sine',
-                freq: [120, 160],
-                endFreq: [48, 68],
-                volume: 0.065,
-                duration: 0.16,
-            });
-            this._playSample('shatterCore', {
-                volume: [0.24, 0.34],
-                rate: [0.88, 1.12],
-                cooldown: 70,
-                fadeOut: 0.22,
-            });
-            this._playNoiseLayer({
-                volume: 0.12,
-                duration: 0.2,
-                filterType: 'highpass',
-                freq: [2200, 3800],
-                endFreq: [900, 1300],
-            });
-            return;
-        }
-        const now = this.ctx.currentTime;
-
-        switch(type) {
-            // @section:effect_bump - bump：弹球碰撞钉子，sine 200→80Hz + Reverb
-            case 'bump': {
-                const osc = this.ctx.createOscillator();
-                const gain = this.ctx.createGain();
-                osc.type = 'sine';
-                osc.frequency.setValueAtTime(200, now);
-                osc.frequency.exponentialRampToValueAtTime(80, now + 0.1);
-                gain.gain.setValueAtTime(0.1, now);
-                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
-                osc.connect(gain);
-                this._connectToPegBus(gain); // 干+湿 Reverb
-                osc.start(now);
-                osc.stop(now + 0.1);
-                break;
-            }
-            // @section:effect_freeze - freeze：冰冻效果触发，sine 2000→500Hz 下滑
-            case 'freeze': {
-                const osc = this.ctx.createOscillator();
-                const gain = this.ctx.createGain();
-                osc.type = 'sine';
-                osc.frequency.setValueAtTime(2000, now);
-                osc.frequency.exponentialRampToValueAtTime(500, now + 0.3);
-                gain.gain.setValueAtTime(0.08, now);
-                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
-                osc.connect(gain);
-                gain.connect(this.sfxGain);
-                osc.start(now);
-                osc.stop(now + 0.3);
-                break;
-            }
-            // @section:effect_burn_tick - burn_tick：燃烧 DoT 每跳，sawtooth 150Hz 短促
+        switch (type) {
+            case 'lightning':
+                this.playLightning();
+                return;
+            case 'explosion':
+                this.playExplosion();
+                return;
+            case 'collect':
+                this.playCollect();
+                return;
+            case 'pyro':
             case 'burn_tick': {
-                const osc = this.ctx.createOscillator();
-                const gain = this.ctx.createGain();
-                osc.type = 'sawtooth';
-                osc.frequency.setValueAtTime(150, now);
-                gain.gain.setValueAtTime(0.05, now);
-                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
-                osc.connect(gain);
-                gain.connect(this.sfxGain);
-                osc.start(now);
-                osc.stop(now + 0.1);
-                break;
+                if (!this._checkCooldown(`fx:${type}`, 65)) return;
+                const isTick = type === 'burn_tick';
+                this._playToneLayer({
+                    type: 'sawtooth',
+                    freq: isTick ? [150, 185] : [195, 245],
+                    endFreq: isTick ? 82 : 76,
+                    volume: isTick ? 0.048 : 0.095,
+                    duration: isTick ? 0.11 : 0.22,
+                    filterType: 'lowpass',
+                    filterFreq: isTick ? 720 : 1450,
+                    filterEndFreq: 210,
+                    output: isTick ? 'master' : 'hall',
+                });
+                this._playNoiseLayer({
+                    volume: isTick ? 0.035 : 0.085,
+                    duration: isTick ? 0.09 : 0.22,
+                    filterType: 'bandpass',
+                    freq: isTick ? 950 : [1100, 1600],
+                    endFreq: 320,
+                    q: 1.4,
+                });
+                return;
             }
-            // @section:effect_split - split：分裂/弹道分叉触发，triangle 600→900Hz 上扬
-            case 'split': {
-                const osc = this.ctx.createOscillator();
-                const gain = this.ctx.createGain();
-                osc.type = 'triangle';
-                osc.frequency.setValueAtTime(600, now);
-                osc.frequency.linearRampToValueAtTime(900, now + 0.1);
-                gain.gain.setValueAtTime(0.1, now);
-                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
-                osc.connect(gain);
-                gain.connect(this.sfxGain);
-                osc.start(now);
-                osc.stop(now + 0.15);
-                break;
+            case 'cryo':
+            case 'freeze': {
+                if (!this._checkCooldown(`fx:${type}`, 65)) return;
+                const f1 = this.scaleFreq(8);
+                const f2 = this.scaleFreq(11);
+                this._playBellNote(f1, { volume: 0.085, duration: 0.34, output: 'hall', shimmer: 0.55 });
+                this._playBellNote(f2, { volume: 0.06, duration: 0.30, delay: 0.038, output: 'hall', shimmer: 0.5 });
+                this._playNoiseLayer({
+                    volume: 0.05,
+                    duration: 0.20,
+                    filterType: 'highpass',
+                    freq: 3600,
+                    endFreq: 1900,
+                    output: 'hall',
+                });
+                return;
             }
-            // @section:effect_regen - regen：敌人回血，sine 500→700Hz 上扬
-            case 'regen': {
-                const osc = this.ctx.createOscillator();
-                const gain = this.ctx.createGain();
-                osc.type = 'sine';
-                osc.frequency.setValueAtTime(500, now);
-                osc.frequency.linearRampToValueAtTime(700, now + 0.2);
-                gain.gain.setValueAtTime(0.08, now);
-                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
-                osc.connect(gain);
-                gain.connect(this.sfxGain);
-                osc.start(now);
-                osc.stop(now + 0.25);
-                break;
-            }
-            // @section:effect_shatter - shatter：破碎效果（冰冻击碎等），白噪声爆发
-            case 'shatter': {
-                const noise = this.ctx.createBufferSource();
-                noise.buffer = this.noiseBuffer;
-                const noiseGain = this.ctx.createGain();
-                noiseGain.gain.setValueAtTime(0.15, now);
-                noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
-                noise.connect(noiseGain);
-                noiseGain.connect(this.sfxGain);
-                noise.start(now);
-                noise.stop(now + 0.25);
-                break;
-            }
-            // @section:effect_venom_death - venom_death：剧毒火焰溶解死亡，低频咕噜下滑 + 高通腐蚀噪声嘶嘶
+            case 'venom':
             case 'venom_death': {
-                // 低频咕噜（溶解感）：三角波下滑
-                const osc = this.ctx.createOscillator();
-                const gain = this.ctx.createGain();
-                osc.type = 'triangle';
-                osc.frequency.setValueAtTime(220, now);
-                osc.frequency.exponentialRampToValueAtTime(60, now + 0.35);
-                gain.gain.setValueAtTime(0.07, now);
-                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
-                osc.connect(gain);
-                gain.connect(this.sfxGain);
-                osc.start(now);
-                osc.stop(now + 0.4);
-                // 腐蚀嘶嘶声（高通白噪声）
-                const noise = this.ctx.createBufferSource();
-                noise.buffer = this.noiseBuffer;
-                const nFilter = this.ctx.createBiquadFilter();
-                nFilter.type = 'highpass';
-                nFilter.frequency.setValueAtTime(1400, now);
-                const noiseGain = this.ctx.createGain();
-                noiseGain.gain.setValueAtTime(0.06, now);
-                noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
-                noise.connect(nFilter);
-                nFilter.connect(noiseGain);
-                noiseGain.connect(this.sfxGain);
-                noise.start(now);
-                noise.stop(now + 0.32);
-                break;
+                if (!this._checkCooldown(`fx:${type}`, 75)) return;
+                const isDeath = type === 'venom_death';
+                this._playToneLayer({
+                    type: 'triangle',
+                    freq: isDeath ? 240 : 320,
+                    endFreq: isDeath ? 68 : 140,
+                    volume: isDeath ? 0.09 : 0.07,
+                    duration: isDeath ? 0.34 : 0.18,
+                    filterType: 'bandpass',
+                    filterFreq: 860,
+                    filterEndFreq: 260,
+                    filterQ: 4.2,
+                });
+                this._playToneLayer({
+                    type: 'sine',
+                    freq: [420, 560],
+                    endFreq: [640, 820],
+                    volume: 0.045,
+                    duration: 0.11,
+                    delay: 0.04,
+                    curve: 'linear',
+                });
+                this._playNoiseLayer({
+                    volume: isDeath ? 0.065 : 0.04,
+                    duration: isDeath ? 0.26 : 0.14,
+                    filterType: 'bandpass',
+                    freq: 1700,
+                    endFreq: 900,
+                    q: 2.0,
+                });
+                return;
+            }
+            case 'split': {
+                if (!this._checkCooldown('fx:split', 48)) return;
+                this._playSample('splitCore', { volume: [0.18, 0.26], rate: [0.94, 1.16], cooldown: 50, fadeOut: 0.20 });
+                this._playBellNote(this.scaleFreq(5), { volume: 0.065, duration: 0.15, output: 'peg', pan: -0.25, shimmer: 0.3 });
+                this._playBellNote(this.scaleFreq(8), { volume: 0.06, duration: 0.16, delay: 0.025, output: 'peg', pan: 0.25, shimmer: 0.35 });
+                return;
+            }
+            case 'shatter': {
+                if (!this._checkCooldown('fx:shatter', 65)) return;
+                this._playSample('shatterCore', { volume: [0.22, 0.30], rate: [0.90, 1.12], cooldown: 70, fadeOut: 0.22 });
+                this._playToneLayer({ type: 'sine', freq: [130, 160], endFreq: 48, volume: 0.095, duration: 0.16 });
+                this._playNoiseLayer({ volume: 0.12, duration: 0.18, filterType: 'highpass', freq: 2600, endFreq: 1100, output: 'hall' });
+                this._playBellNote(this.scaleFreq(10), { volume: 0.06, duration: 0.24, delay: 0.015, output: 'hall', shimmer: 0.55 });
+                return;
+            }
+            case 'bump': {
+                if (!this._checkCooldown('fx:bump', 30)) return;
+                this._playToneLayer({ type: 'sine', freq: 185, endFreq: 74, volume: 0.09, duration: 0.095, output: 'peg' });
+                return;
+            }
+            case 'regen': {
+                if (!this._checkCooldown('fx:regen', 90)) return;
+                this._playBellNote(this.scaleFreq(4), { volume: 0.065, duration: 0.22, output: 'hall', shimmer: 0.25 });
+                this._playBellNote(this.scaleFreq(6), { volume: 0.055, duration: 0.24, delay: 0.05, output: 'hall', shimmer: 0.25 });
+                return;
+            }
+            case 'wind': {
+                if (!this._checkCooldown('fx:wind', 80)) return;
+                this._playNoiseLayer({
+                    volume: 0.095, duration: 0.30, attack: 0.04, filterType: 'bandpass', freq: 520, endFreq: 1900, q: 2.8, output: 'hall',
+                });
+                this._playBellNote(this.scaleFreq(7), { volume: 0.045, duration: 0.30, delay: 0.04, output: 'hall', shimmer: 0.4 });
+                return;
+            }
+            case 'sword': {
+                this.playSlash();
+                this._playBellNote(this.scaleFreq(10), { volume: 0.065, duration: 0.34, delay: 0.02, output: 'hall', shimmer: 0.6 });
+                return;
+            }
+            case 'prism': {
+                if (!this._checkCooldown('fx:prism', 90)) return;
+                [5, 7, 9, 12].forEach((step, idx) => {
+                    this._playBellNote(this.scaleFreq(step), {
+                        volume: 0.065 - idx * 0.008, duration: 0.38, delay: idx * 0.028, output: 'hall', pan: (idx - 1.5) * 0.22, shimmer: 0.5,
+                    });
+                });
+                return;
             }
             default:
-                this.playTone(400, 'sine', 0.08, 0.1);
+                this._playBellNote(this.scaleFreq(5), { volume: 0.065, duration: 0.16, output: 'peg' });
+        }
+    }
+
+    playMagic() {
+        if (!this._checkCooldown('magic', 60)) return;
+        this._playSample('powerupCore', { volume: [0.12, 0.18], rate: [1.18, 1.34], cooldown: 60, fadeOut: 0.30 });
+        this._playBellNote(this.scaleFreq(6), { volume: 0.08, duration: 0.28, output: 'hall', pan: -0.18, shimmer: 0.45 });
+        this._playBellNote(this.scaleFreq(9), { volume: 0.065, duration: 0.32, delay: 0.045, output: 'hall', pan: 0.18, shimmer: 0.5 });
+    }
+
+    playSlash() {
+        if (!this._checkCooldown('slash', 58)) return;
+        this._playSample('slashCore', { volume: [0.20, 0.28], rate: [0.94, 1.12], cooldown: 60, fadeOut: 0.30 });
+        this._playSample('slashTransient', { volume: [0.10, 0.16], rate: [1.0, 1.24], delay: 0.01, fadeOut: 0.10 });
+        this._playNoiseLayer({
+            volume: 0.10, duration: 0.16, attack: 0.008, filterType: 'bandpass', freq: 2600, endFreq: 520, q: 2.2, output: 'hall',
+        });
+        this._playToneLayer({
+            type: 'triangle', freq: [880, 1080], endFreq: [210, 280], volume: 0.06, duration: 0.14, attack: 0.002,
+            filterType: 'lowpass', filterFreq: 2800,
+        });
+    }
+
+    playCollect() {
+        if (!this._checkCooldown('collect', 45)) return;
+        this._playSample('collectCore', { volume: [0.16, 0.22], rate: [1.0, 1.16], cooldown: 50, fadeOut: 0.26 });
+        this._playBellNote(this.scaleFreq(6), { volume: 0.075, duration: 0.22, output: 'hall', shimmer: 0.4 });
+        this._playBellNote(this.scaleFreq(10), { volume: 0.065, duration: 0.28, delay: 0.042, output: 'hall', shimmer: 0.45 });
+    }
+
+    // ─────────────────────────────────────────────
+    //  [Ver 13.4] 炼金倍率熔炉 & 3D 逐颗元素慢动作合成音景
+    // ─────────────────────────────────────────────
+
+    playFusionPeg(row = 0, col = 0, pan = 0) {
+        if (!this._checkCooldown('fusionPeg', 24)) return;
+        const step = clamp(Math.floor(row * 0.75) + (col % 3), 0, 11);
+        this._playBellNote(this.scaleFreq(step), {
+            volume: 0.055,
+            duration: 0.16,
+            output: 'peg',
+            pan: clamp(pan, -0.7, 0.7),
+            shimmer: 0.25,
+        });
+    }
+
+    playFusionSlotLand(mult = 0, pan = 0) {
+        if (!this._checkCooldown(`fusionSlot:${mult}`, 35)) return;
+        const p = clamp(pan, -0.7, 0.7);
+        if (mult <= 0) {
+            // ×0 熔渣：克制低沉空石闷响
+            this._playToneLayer({ type: 'sine', freq: 145, endFreq: 72, volume: 0.065, duration: 0.12, output: 'peg', pan: p });
+            return;
+        }
+        if (mult === 1) {
+            this._playBellNote(this.scaleFreq(5), { volume: 0.085, duration: 0.26, output: 'hall', pan: p, shimmer: 0.35 });
+            return;
+        }
+        if (mult === 2) {
+            this._playBellNote(this.scaleFreq(7), { volume: 0.095, duration: 0.34, output: 'hall', pan: p, shimmer: 0.45 });
+            this._playBellNote(this.scaleFreq(10), { volume: 0.075, duration: 0.32, delay: 0.045, output: 'hall', pan: p, shimmer: 0.45 });
+            return;
+        }
+        // ×3 罕见外翼暴击槽：璀璨三音和弦
+        [5, 7, 10, 12].forEach((st, idx) => {
+            this._playBellNote(this.scaleFreq(st), {
+                volume: 0.09 - idx * 0.01, duration: 0.44, delay: idx * 0.04, output: 'hall', pan: p, shimmer: 0.55, priority: 'high',
+            });
+        });
+    }
+
+    /**
+     * 3D 元素珠飘向镜头前特写悬停慢动作音效：
+     * 低通慢动作潜艇式温润低频垫底 + 上扬折射扫频 + 元素特征微音 + 递升五声钟琴主音
+     */
+    playFusionOrbShowcase(attrKey = 'damage', stepIdx = 0, amount = 1) {
+        if (this.muted) return;
+        const baseStep = clamp(3 + stepIdx, 0, 11);
+        const f = this.scaleFreq(baseStep);
+
+        // 1) 镜头推进感：柔和空气滑音 + 慢动作次低频托底
+        this._playToneLayer({
+            type: 'sine',
+            freq: 130,
+            endFreq: 58,
+            volume: 0.105,
+            duration: 0.38,
+            attack: 0.035,
+            output: 'hall',
+            priority: 'high',
+        });
+        this._playNoiseLayer({
+            volume: 0.048,
+            duration: 0.26,
+            attack: 0.05,
+            filterType: 'bandpass',
+            freq: 420,
+            endFreq: 1650,
+            q: 2.2,
+            output: 'hall',
+            priority: 'high',
+        });
+
+        // 2) 特写定格主钟琴和声（随颗数沿五声音阶优雅抬升）
+        this._playBellNote(f, {
+            volume: 0.115,
+            duration: 0.58,
+            delay: 0.08,
+            output: 'hall',
+            pan: -0.14,
+            shimmer: 0.48,
+            priority: 'high',
+        });
+        this._playBellNote(this.scaleFreq(Math.min(12, baseStep + 2)), {
+            volume: amount > 1 ? 0.08 : 0.055,
+            duration: 0.52,
+            delay: 0.15,
+            output: 'hall',
+            pan: 0.14,
+            shimmer: 0.52,
+            priority: 'high',
+        });
+
+        // 3) 对应元素的专属质感点缀
+        if (attrKey === 'pyro' || attrKey === 'explosive') {
+            this._playNoiseLayer({ volume: 0.05, duration: 0.20, delay: 0.09, filterType: 'bandpass', freq: 1200, endFreq: 420, q: 1.5, output: 'hall' });
+        } else if (attrKey === 'cryo' || attrKey === 'laser') {
+            this._playBellNote(f * 2.0, { volume: 0.05, duration: 0.42, delay: 0.11, output: 'hall', shimmer: 0.65 });
+        } else if (attrKey === 'lightning' || attrKey === 'overcharge') {
+            this._playNoiseLayer({ volume: 0.055, duration: 0.10, delay: 0.09, filterType: 'highpass', freq: 3400, endFreq: 1400, output: 'hall' });
+        } else if (attrKey === 'venom') {
+            this._playToneLayer({ type: 'triangle', freq: 340, endFreq: 520, volume: 0.045, duration: 0.16, delay: 0.09, filterType: 'bandpass', filterFreq: 900, filterQ: 3.8, output: 'hall' });
         }
     }
 
     /**
-     * 播放魔法音效
+     * 全员齐聚环绕蓄力共振音效
      */
-    playMagic() {
+    playFusionCharge() {
         if (this.muted) return;
-        this._playSample('powerupCore', {
-            volume: [0.12, 0.2],
-            rate: [1.18, 1.36],
-            cooldown: 60,
-            fadeOut: 0.32,
-        });
-        this._playToneLayer({
-            type: 'sine',
-            freq: [720, 860],
-            endFreq: [1120, 1360],
-            volume: 0.06,
-            duration: 0.16,
-            curve: 'linear',
-        });
         this._playToneLayer({
             type: 'triangle',
-            freq: [1100, 1400],
-            endFreq: [520, 680],
-            volume: 0.035,
-            duration: 0.28,
-            delay: 0.08,
+            freq: 220,
+            endFreq: 440,
+            volume: 0.09,
+            duration: 0.36,
+            attack: 0.05,
+            curve: 'exp',
+            filterType: 'lowpass',
+            filterFreq: 800,
+            filterEndFreq: 2600,
+            output: 'hall',
+            priority: 'high',
+        });
+        this._playBellNote(this.scaleFreq(5), { volume: 0.07, duration: 0.42, output: 'hall', shimmer: 0.45, priority: 'high' });
+    }
+
+    /**
+     * 齐心融核进化光爆：沉实低音冲击 + 华丽 D-Major-9 古铜钟琴和弦
+     */
+    playFusionBurst(totalGain = 1) {
+        if (this.muted) return;
+        const boost = clamp(1 + Math.min(8, Number(totalGain) || 1) * 0.04, 1, 1.32);
+        // 融核重击 Sub Drop
+        this._playToneLayer({
+            type: 'sine',
+            freq: 148,
+            endFreq: 42,
+            volume: 0.18 * boost,
+            duration: 0.48,
+            attack: 0.003,
+            output: 'hall',
+            priority: 'high',
+        });
+        // D5 - F#5 - A5 - D6 - E6 辉煌大九和弦琶音
+        const chord = [5, 7, 8, 10, 11];
+        chord.forEach((step, idx) => {
+            this._playBellNote(this.scaleFreq(step), {
+                volume: (0.105 - idx * 0.01) * boost,
+                duration: 0.78 + idx * 0.06,
+                delay: 0.02 + idx * 0.055,
+                output: 'hall',
+                pan: (idx - 2) * 0.22,
+                shimmer: 0.58,
+                priority: 'high',
+            });
+        });
+    }
+
+    // ─────────────────────────────────────────────
+    //  [Ver 13.4] 游艺厅三段物理抽奖机 & 高稀有度慢动作金光音景
+    // ─────────────────────────────────────────────
+
+    playGachaShakerClink(intensity = 0.7) {
+        if (!this._checkCooldown('gachaClink', 65)) return;
+        const step = Math.floor(Math.random() * 6) + 2;
+        const pan = this._rand(-0.35, 0.35);
+        this._playBellNote(this.scaleFreq(step), {
+            volume: 0.036 + clamp(intensity, 0, 1) * 0.028,
+            duration: 0.095,
+            output: 'peg',
+            pan,
+            shimmer: 0.22,
+        });
+        this._playNoiseLayer({
+            volume: 0.022, duration: 0.025, filterType: 'bandpass', freq: [2000, 3200], q: 2.5, output: 'peg', pan,
+        });
+    }
+
+    playGachaGateOpen() {
+        if (this.muted) return;
+        this._playToneLayer({ type: 'triangle', freq: 220, endFreq: 369.99, volume: 0.085, duration: 0.14, output: 'peg' });
+        this._playNoiseLayer({ volume: 0.045, duration: 0.07, filterType: 'bandpass', freq: 1400, q: 1.8, output: 'peg' });
+    }
+
+    playGachaWheelSlot(kind = 'open') {
+        if (!this._checkCooldown(`gachaWheel:${kind}`, 42)) return;
+        if (kind === 'locked') {
+            // 暗铁死格重锁落栓
+            this._playToneLayer({
+                type: 'sawtooth', freq: 165, endFreq: 86, volume: 0.085, duration: 0.14,
+                filterType: 'lowpass', filterFreq: 560, output: 'peg',
+            });
+            this._playNoiseLayer({ volume: 0.05, duration: 0.05, filterType: 'lowpass', freq: 720, output: 'peg' });
+            return;
+        }
+        if (kind === 'deflect') {
+            // 绝境顶滑通行：明亮回弹双音
+            this._playBellNote(this.scaleFreq(7), { volume: 0.085, duration: 0.22, output: 'hall', shimmer: 0.42 });
+            this._playBellNote(this.scaleFreq(10), { volume: 0.07, duration: 0.24, delay: 0.04, output: 'hall', shimmer: 0.45 });
+            return;
+        }
+        // open 绿金通行格
+        this._playBellNote(this.scaleFreq(5), { volume: 0.06, duration: 0.15, output: 'peg', shimmer: 0.3 });
+    }
+
+    playGachaPinTick(row = 0, col = 0) {
+        if (!this._checkCooldown('gachaPin', 28)) return;
+        const step = clamp(2 + row + (col % 3), 0, 11);
+        const pan = clamp(((col - 3) / 3.5) * 0.55, -0.6, 0.6);
+        this._playBellNote(this.scaleFreq(step), { volume: 0.036, duration: 0.11, output: 'peg', pan, shimmer: 0.25 });
+    }
+
+    /**
+     * 高稀有度弹珠专属慢动作金光音效（第 1 层摇出 / 第 2 层通行或绝境顶滑 / 第 3 层冲出）
+     * @param {'rare'|'ultra'|'miracle'} tier
+     * @param {1|2|3} stage
+     */
+    playGachaRareSlowMo(tier = 'rare', stage = 1) {
+        if (!this._checkCooldown(`gachaSlowMo:${stage}`, 260)) return;
+        const isMiracle = tier === 'miracle';
+        const isUltra = tier === 'ultra';
+        const intensity = isMiracle ? 1.25 : (isUltra ? 1.08 : 0.92);
+
+        // 1) 时间膨胀次低频下潜（标志性慢动作听感）
+        this._playToneLayer({
+            type: 'sine',
+            freq: isMiracle ? 165 : 138,
+            endFreq: 44,
+            volume: 0.14 * intensity,
+            duration: 0.56,
+            attack: 0.015,
+            output: 'hall',
+            priority: 'high',
+        });
+        // 2) 金光涌出空气滤波扫频
+        this._playNoiseLayer({
+            volume: 0.055 * intensity,
+            duration: 0.42,
+            attack: 0.06,
+            filterType: 'bandpass',
+            freq: 620,
+            endFreq: 2600,
+            q: 2.0,
+            output: 'hall',
+            priority: 'high',
+        });
+        // 3) 圣光黄金钟琴和声（随阶段与稀有度逐级升华）
+        const notes = isMiracle
+            ? [5, 7, 8, 10, 12]
+            : (isUltra ? [5, 7, 10, 11] : [5, 7, 10]);
+        notes.forEach((st, idx) => {
+            this._playBellNote(this.scaleFreq(st), {
+                volume: (0.088 - idx * 0.008) * intensity,
+                duration: 0.64 + idx * 0.06,
+                delay: 0.025 + idx * 0.048,
+                output: 'hall',
+                pan: (idx - (notes.length - 1) / 2) * 0.24,
+                shimmer: isMiracle ? 0.68 : 0.52,
+                priority: 'high',
+            });
         });
     }
 
     /**
-     * 播放斩击音效
+     * 第 3 层高稀有度/奇迹珠冲破出货槽：辉煌金光凯旋和弦
      */
-    playSlash() {
+    playGachaGoldenReveal(tier = 'rare') {
         if (this.muted) return;
-
-        // 防抖
-        const perfNow = performance.now();
-        if (this.lastPlayTime['slash'] && perfNow - this.lastPlayTime['slash'] < 60) return;
-        this.lastPlayTime['slash'] = perfNow;
-
+        const isMiracle = tier === 'miracle';
+        const scaleSteps = isMiracle ? [5, 7, 8, 10, 11, 12] : [5, 7, 10, 12];
         this._playToneLayer({
             type: 'sine',
-            freq: [120, 160],
-            endFreq: [48, 70],
-            volume: 0.05,
-            duration: 0.22,
+            freq: 146.83,
+            endFreq: 73.42,
+            volume: isMiracle ? 0.18 : 0.13,
+            duration: 0.52,
+            attack: 0.004,
+            output: 'hall',
+            priority: 'high',
         });
-        this._playSample('slashCore', {
-            volume: [0.22, 0.32],
-            rate: [0.92, 1.12],
-            cooldown: 60,
-            fadeOut: 0.34,
-        });
-        this._playSample('slashTransient', {
-            volume: [0.12, 0.2],
-            rate: [1.0, 1.28],
-            delay: 0.012,
-            fadeOut: 0.12,
-        });
-        this._playToneLayer({
-            type: 'sawtooth',
-            freq: [780, 980],
-            endFreq: [180, 260],
-            volume: 0.055,
-            duration: 0.18,
-            attack: 0.001,
+        scaleSteps.forEach((st, idx) => {
+            this._playBellNote(this.scaleFreq(st), {
+                volume: (isMiracle ? 0.11 : 0.09) - idx * 0.008,
+                duration: 0.82,
+                delay: idx * 0.052,
+                output: 'hall',
+                pan: (idx - (scaleSteps.length - 1) / 2) * 0.22,
+                shimmer: 0.62,
+                priority: 'high',
+            });
         });
     }
 
-    /**
-     * 播放收集音效
-     */
-    playCollect() {
+    playGachaWinChime(winIdx = 0, isMiracle = false, isLanding = false) {
+        if (isMiracle && !isLanding) {
+            this.playGachaGoldenReveal('miracle');
+            return;
+        }
+        const step = clamp(4 + (Number(winIdx) || 0) + (isLanding ? 2 : 0), 0, 12);
+        this._playBellNote(this.scaleFreq(step), {
+            volume: isLanding ? 0.075 : 0.09,
+            duration: isLanding ? 0.22 : 0.34,
+            output: 'hall',
+            shimmer: isMiracle ? 0.6 : 0.4,
+        });
+    }
+
+    playGachaEmberPity() {
         if (this.muted) return;
-        this._playSample('collectCore', {
-            volume: [0.16, 0.24],
-            rate: [1.0, 1.18],
-            cooldown: 50,
-            fadeOut: 0.28,
+        this._playNoiseLayer({ volume: 0.07, duration: 0.26, filterType: 'bandpass', freq: 920, endFreq: 380, q: 1.5, output: 'hall' });
+        [3, 5, 7].forEach((st, idx) => {
+            this._playBellNote(this.scaleFreq(st), { volume: 0.085, duration: 0.42, delay: idx * 0.075, output: 'hall', shimmer: 0.35 });
         });
-        this._playToneLayer({
-            type: 'sine',
-            freq: [620, 760],
-            endFreq: [980, 1180],
-            volume: 0.04,
-            duration: 0.22,
-            curve: 'linear',
-        });
-        this._playToneLayer({
-            type: 'triangle',
-            freq: [1240, 1480],
-            endFreq: [1620, 1900],
-            volume: 0.022,
-            duration: 0.16,
-            delay: 0.035,
-            curve: 'linear',
-        });
+    }
+
+    // ─────────────────────────────────────────────
+    //  [Ver 13.4] 淬火结果与黑曜石/黄铜触觉 UI 拟音
+    // ─────────────────────────────────────────────
+
+    playRefineOutcome(succeeded = true, newlyDiscovered = false) {
+        if (this.muted) return;
+        if (succeeded) {
+            // 淬火蒸汽嘶声 + 觉醒和弦
+            this._playNoiseLayer({ volume: 0.08, duration: 0.26, filterType: 'bandpass', freq: 2400, endFreq: 860, q: 1.6, output: 'hall' });
+            const chord = newlyDiscovered ? [5, 7, 8, 10, 12] : [5, 7, 10];
+            chord.forEach((st, idx) => {
+                this._playBellNote(this.scaleFreq(st), {
+                    volume: 0.095 - idx * 0.008, duration: 0.66, delay: 0.04 + idx * 0.055, output: 'hall', shimmer: 0.56, priority: 'high',
+                });
+            });
+            return;
+        }
+        // 微裂：克制陶瓷碎裂 + 柔和碎片回馈音
+        this._playToneLayer({ type: 'triangle', freq: 240, endFreq: 115, volume: 0.085, duration: 0.18, filterType: 'lowpass', filterFreq: 900, output: 'peg' });
+        this._playNoiseLayer({ volume: 0.07, duration: 0.14, filterType: 'highpass', freq: 2200, endFreq: 1100, output: 'peg' });
+        this._playBellNote(this.scaleFreq(3), { volume: 0.06, duration: 0.28, delay: 0.11, output: 'hall', shimmer: 0.25 });
+    }
+
+    playUiClick(variant = 'tap') {
+        if (!this._checkCooldown(`ui:${variant}`, 35)) return;
+        if (variant === 'confirm') {
+            this._playBellNote(this.scaleFreq(5), { volume: 0.065, duration: 0.14, output: 'peg', shimmer: 0.3 });
+            this._playBellNote(this.scaleFreq(8), { volume: 0.05, duration: 0.16, delay: 0.03, output: 'peg', shimmer: 0.3 });
+        } else if (variant === 'cancel') {
+            this._playToneLayer({ type: 'triangle', freq: 320, endFreq: 220, volume: 0.05, duration: 0.075, output: 'peg' });
+        } else if (variant === 'select') {
+            this._playBellNote(this.scaleFreq(6), { volume: 0.052, duration: 0.11, output: 'peg', shimmer: 0.22 });
+        } else {
+            this._playToneLayer({ type: 'triangle', freq: 440, endFreq: 310, volume: 0.042, duration: 0.045, output: 'peg' });
+        }
     }
 }
 
-// ==================== 变更：不再在模块顶层创建实例 ====================
-// 旧代码: const audio = new SoundManager();
-// 新代码: SoundManager 实例由 core.js 在首次用户交互后创建
-
-// ==================== 兼容性导出 ====================
-// 子系统仍然通过 `import { audio } from './audio.js'` 引用
-// 提供一个安全的代理对象，在 SoundManager 未初始化时静默失败
 let _audioInstance = null;
 
-/**
- * 设置音频实例（由 core.js 在首次用户交互后调用）
- * @param {SoundManager} instance
- */
 function _setAudioInstance(instance) {
     _audioInstance = instance;
 }
 
 /**
- * 安全的音频代理对象
- * 在 SoundManager 未初始化时，所有方法调用静默失败
+ * 安全懒加载初始化统一音频实例（浏览器交互中首次调用自动就绪，无头 Node 静默返回 null）
  */
+export function ensureAudioReady() {
+    if (_audioInstance) {
+        _audioInstance.resume?.();
+        return _audioInstance;
+    }
+    if (typeof window === 'undefined' || (!window.AudioContext && !window.webkitAudioContext)) {
+        return null;
+    }
+    try {
+        _audioInstance = new SoundManager();
+        _audioInstance.resume?.();
+        return _audioInstance;
+    } catch {
+        return null;
+    }
+}
+
 const audio = new Proxy({}, {
-    get: (target, prop) => {
+    get(_target, prop) {
         if (_audioInstance) {
             const val = _audioInstance[prop];
-            if (typeof val === 'function') {
-                return val.bind(_audioInstance);
-            }
+            if (typeof val === 'function') return val.bind(_audioInstance);
             return val;
         }
-        // 未初始化时返回安全默认值
         if (prop === 'ctx') return null;
         if (prop === 'muted') return false;
         if (prop === 'sfxVolume') return 1.0;
         if (prop === 'bgmVolume') return 1.0;
+        // 若尚未初始化且在浏览器环境中调用 play* 方法，自动懒创建统一 SoundManager（避免零散 AudioContext）
+        if (typeof prop === 'string' && prop.startsWith('play')) {
+            return (...args) => {
+                const inst = ensureAudioReady();
+                if (inst && typeof inst[prop] === 'function') {
+                    return inst[prop](...args);
+                }
+                return undefined;
+            };
+        }
         return () => {};
     },
-    set: (target, prop, value) => {
+    set(_target, prop, value) {
         if (_audioInstance) {
             _audioInstance[prop] = value;
         }
         return true;
-    }
+    },
 });
 
 export { SoundManager, audio, _setAudioInstance };

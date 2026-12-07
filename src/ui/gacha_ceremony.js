@@ -16,6 +16,7 @@
  *  长轨纵向画布（虚拟高度 920px）+ 活跃弹珠质心平滑跟拍镜头 + WCAG 2.1 AAA 按钮规范。
  */
 import { CONFIG, RELIC_DB } from '../config.js';
+import { audio } from '../audio.js';
 import { drawCompositeAmmo } from '../render/composite_ammo_visuals.js';
 import { getAmmoTokenCanvas } from '../pixel/ammo_token.js';
 import { getAttrMeta } from './bullet_card.js';
@@ -67,6 +68,34 @@ const ALL_ELEMENTAL_POOL = [
     'pyro', 'cryo', 'lightning', 'venom', 'pierce', 'bounce',
     'scatter', 'laser', 'echo', 'explosive', 'damage',
 ];
+
+const RARITY_TIER_RANK = Object.freeze({
+    common: 0,
+    rare: 1,
+    ultra: 2,
+    miracle: 3,
+});
+
+/**
+ * [Ver 13.4] 判定抽奖弹珠稀有度层级（驱动三阶段高稀有度慢动作与金光演出）
+ * @param {object|string} ball
+ * @returns {'miracle' | 'ultra' | 'rare' | 'common'}
+ */
+export function getGachaMarbleRarityTier(ball) {
+    if (!ball) return 'common';
+    if (typeof ball === 'object' && ball.miracle) return 'miracle';
+    const type = typeof ball === 'string' ? ball : ball.type;
+    if (ULTRA_RARE_POOL.includes(type)) return 'ultra';
+    if (RARE_ELEMENTAL_POOL.includes(type)) return 'rare';
+    return 'common';
+}
+
+/**
+ * [Ver 13.4] 是否为触发慢动作与金光特效的高稀有度弹珠（稀有元素 / 超凡高阶 / 奇迹金珠）
+ */
+export function isHighRarityGachaBall(ball) {
+    return getGachaMarbleRarityTier(ball) !== 'common';
+}
 
 const DEFAULT_GACHA_CHAMBER = Object.freeze({
     totalBalls: CHAMBER_BALL_COUNT,
@@ -406,27 +435,7 @@ function makePreviewRecipe(type) {
     return base;
 }
 
-let _gachaAudioCtx = null;
-function playGachaTone(freq, dur = 0.055, type = 'triangle', vol = 0.045) {
-    try {
-        if (typeof window === 'undefined') return;
-        const Ctx = window.AudioContext || window.webkitAudioContext;
-        if (!Ctx) return;
-        if (!_gachaAudioCtx) _gachaAudioCtx = new Ctx();
-        if (_gachaAudioCtx.state === 'suspended') _gachaAudioCtx.resume().catch(() => {});
-        const now = _gachaAudioCtx.currentTime;
-        const osc = _gachaAudioCtx.createOscillator();
-        const gain = _gachaAudioCtx.createGain();
-        osc.type = type;
-        osc.frequency.setValueAtTime(freq, now);
-        gain.gain.setValueAtTime(vol, now);
-        gain.gain.exponentialRampToValueAtTime(0.0008, now + dur);
-        osc.connect(gain);
-        gain.connect(_gachaAudioCtx.destination);
-        osc.start(now);
-        osc.stop(now + dur + 0.01);
-    } catch { /* ignore */ }
-}
+// [Ver 13.4] 已彻底移除零散本地 AudioContext，所有抽奖音效统一经 src/audio.js 炼金音频引擎发声
 
 /**
  * [Ver 12.0 兼容保留] 构建 40 颗真实概率漏斗物理球舱实体池
@@ -513,7 +522,7 @@ function quadBezierPoint(p0, p1, p2, t) {
  * [Ver 13.0 核心] 创建游艺厅三段式纵向物理筛选机引擎实例
  * 实机 Canvas 渲染、跳过瞬算、10,000 次蒙特卡洛验算 100% 复用此引擎。
  */
-function createArcadeGachaEngine(game, options = {}) {
+export function createArcadeGachaEngine(game, options = {}) {
     const rng = typeof options.rng === 'function' ? options.rng : Math.random;
     const chamberPlan = options.chamberPlan || computeChamberDistribution(game);
     const candidateCount = Math.max(
@@ -616,6 +625,24 @@ function createArcadeGachaEngine(game, options = {}) {
         sparks: [],
         shockwaves: [],
         floatingTags: [],
+        // [Ver 13.4] 三阶段高稀有度慢动作 & 金光聚光灯状态（仅实时渲染 emitEffects=true 触发，绝不干扰无头蒙特卡洛）
+        rareSpotlight: {
+            active: false,
+            realTimer: 0,
+            duration: 0,
+            timeScale: 1.0,
+            ballId: -1,
+            x: CX,
+            y: 120,
+            tier: 'rare',
+            stage: 1,
+            bannerText: '',
+            subText: '',
+            triggerCount: 0,
+        },
+        _stage1RareSpotDone: false,
+        _stage2RareSpotCount: 0,
+        _stage3RareSpotCount: 0,
         onWinBall: null,
         onReady: null,
     };
@@ -637,6 +664,77 @@ function createArcadeGachaEngine(game, options = {}) {
 
     const emitFloatingTag = (x, y, text, color) => {
         engine.floatingTags.push({ x, y, text, color, life: 1 });
+    };
+
+    /**
+     * [Ver 13.4] 触发高稀有度弹珠专属慢动作与金光聚光灯（三阶段通用）
+     */
+    const triggerRareSpotlight = (ball, stage, bannerText, opts = {}) => {
+        const tier = getGachaMarbleRarityTier(ball);
+        if (tier === 'common') return false;
+        const isMiracle = tier === 'miracle';
+        const isUltra = tier === 'ultra';
+
+        // 同级已有更高稀有度聚光灯播放中时，低一档不打断（但第 3 层出货 / 奇迹珠总是优先夺镜）
+        if (engine.rareSpotlight.active && stage < 3 && !isMiracle) {
+            if (RARITY_TIER_RANK[tier] <= RARITY_TIER_RANK[engine.rareSpotlight.tier]) {
+                return false;
+            }
+        }
+
+        const defaultScale = stage === 3
+            ? (isMiracle ? 0.20 : (isUltra ? 0.23 : 0.26))
+            : (stage === 2
+                ? (isMiracle ? 0.24 : (isUltra ? 0.26 : 0.30))
+                : (isMiracle ? 0.24 : (isUltra ? 0.26 : 0.28)));
+        const defaultDur = stage === 3
+            ? (isMiracle ? 0.78 : (isUltra ? 0.68 : 0.60))
+            : (stage === 2
+                ? (isMiracle ? 0.64 : 0.54)
+                : (isMiracle ? 0.72 : 0.62));
+
+        const sx = opts.x ?? ball.x ?? CX;
+        const sy = opts.y ?? ball.y ?? 120;
+        engine.rareSpotlight.active = true;
+        engine.rareSpotlight.realTimer = 0;
+        engine.rareSpotlight.duration = opts.duration ?? defaultDur;
+        engine.rareSpotlight.timeScale = opts.timeScale ?? defaultScale;
+        engine.rareSpotlight.ballId = ball.id ?? -1;
+        engine.rareSpotlight.x = sx;
+        engine.rareSpotlight.y = sy;
+        engine.rareSpotlight.tier = tier;
+        engine.rareSpotlight.stage = stage;
+        engine.rareSpotlight.bannerText = bannerText || (isMiracle ? '✦ 奇迹金珠现世!' : '✦ 稀有金光!');
+        engine.rareSpotlight.subText = opts.subText ?? (ball.name || '');
+        engine.rareSpotlight.triggerCount += 1;
+
+        // 璀璨金光冲击波 + 金色火花
+        engine.shockwaves.push({
+            x: sx,
+            y: sy,
+            r: 8,
+            maxR: isMiracle ? 128 : (stage === 3 ? 112 : 86),
+            color: '#fde047',
+            life: 1,
+        });
+        if (stage === 3 || isMiracle) {
+            engine.shockwaves.push({
+                x: sx,
+                y: sy,
+                r: 4,
+                maxR: isMiracle ? 82 : 68,
+                color: '#f59e0b',
+                life: 0.92,
+            });
+        }
+        emitSparks(sx, sy, '#fde047', isMiracle ? 24 : (stage === 3 ? 18 : 14), isMiracle ? 1.35 : 1.15);
+
+        if (stage === 3) {
+            audio.playGachaGoldenReveal(tier);
+        } else {
+            audio.playGachaRareSlowMo(tier, stage);
+        }
+        return true;
     };
 
     const bucketCenterPos = (bucketIdx, radialOffset = 0, angOffset = 0) => {
@@ -664,7 +762,20 @@ function createArcadeGachaEngine(game, options = {}) {
             b.wheelTravelRad = 0;
             const occupantsInSame = engine.balls.filter(o => o.state === 'wheel_ride' && o.bucketIdx === bucketIdx && o.id !== b.id).length;
             b.bucketLocalOffset = Math.min(18, occupantsInSame * 9 - 4);
-            if (emitEffects) playGachaTone(520, 0.055, 'triangle', 0.032);
+            if (emitEffects) {
+                audio.playGachaWheelSlot('open');
+                const tier = getGachaMarbleRarityTier(b);
+                if (tier !== 'common' && !b._rareSpotStage2 && (tier === 'miracle' || engine._stage2RareSpotCount < 2)) {
+                    b._rareSpotStage2 = true;
+                    engine._stage2RareSpotCount += 1;
+                    triggerRareSpotlight(
+                        b,
+                        2,
+                        tier === 'miracle' ? '✦ 奇迹通行!' : (tier === 'ultra' ? '✦ 超凡通行!' : '✦ 稀有通行!'),
+                        { subText: b.name }
+                    );
+                }
+            }
             return;
         }
 
@@ -678,7 +789,7 @@ function createArcadeGachaEngine(game, options = {}) {
             b.bucketLocalOffset = 0;
             engine.waterwheelTrapped.push(b);
             if (emitEffects) {
-                playGachaTone(165, 0.11, 'sawtooth', 0.04);
+                audio.playGachaWheelSlot('locked');
                 emitSparks(b.x, b.y, '#ef4444', 12, 1.0);
                 emitFloatingTag(b.x - 6, b.y - 12, '🔒 死格封堵', '#fca5a5');
             }
@@ -698,9 +809,21 @@ function createArcadeGachaEngine(game, options = {}) {
         b.deflectStartX = b.x;
         b.deflectStartY = b.y;
         if (emitEffects) {
-            playGachaTone(720, 0.08, 'sine', 0.05);
-            emitSparks(b.x, b.y, '#34d399', 14, 1.15);
-            emitFloatingTag(b.x - 4, b.y - 14, '↗ 顶滑通行!', '#6ee7b7');
+            audio.playGachaWheelSlot('deflect');
+            const tier = getGachaMarbleRarityTier(b);
+            if (tier !== 'common' && !b._rareSpotStage2 && (tier === 'miracle' || engine._stage2RareSpotCount < 2)) {
+                b._rareSpotStage2 = true;
+                engine._stage2RareSpotCount += 1;
+                triggerRareSpotlight(
+                    b,
+                    2,
+                    tier === 'miracle' ? '✦ 奇迹绝境顶滑!' : '✦ 稀有绝境顶滑!',
+                    { subText: b.name }
+                );
+            } else {
+                emitSparks(b.x, b.y, '#34d399', 14, 1.15);
+                emitFloatingTag(b.x - 4, b.y - 14, '↗ 顶滑通行!', '#6ee7b7');
+            }
         }
     };
 
@@ -720,8 +843,7 @@ function createArcadeGachaEngine(game, options = {}) {
             };
             engine.drawnResults.push(emberMarble);
             if (emitEffects) {
-                playGachaTone(440, 0.14, 'triangle', 0.065);
-                playGachaTone(659, 0.22, 'sine', 0.06);
+                audio.playGachaEmberPity();
                 engine.shockwaves.push({ x: CX, y: SLOT_FLOOR_Y - 26, r: 10, maxR: 120, color: '#fb923c', life: 1 });
                 emitSparks(CX, SLOT_FLOOR_Y - 26, '#fb923c', 26, 1.4);
                 emitFloatingTag(CX, SLOT_FLOOR_Y - 52, '🔥 炼金余烬补偿 +1 白胚', '#fdba74');
@@ -761,13 +883,29 @@ function createArcadeGachaEngine(game, options = {}) {
             } else {
                 engine.shakerOffsetX *= 0.82;
                 engine.shakerOffsetY *= 0.82;
+                // [Ver 13.4] 第 1 层停稳瞬间：若候选池出现高稀有度/奇迹珠，立刻触发慢动作与金光特写！
+                if (emitEffects && !engine._stage1RareSpotDone) {
+                    engine._stage1RareSpotDone = true;
+                    const bestRare = engine.balls
+                        .filter(b => isHighRarityGachaBall(b))
+                        .sort((a, b) => RARITY_TIER_RANK[getGachaMarbleRarityTier(b)] - RARITY_TIER_RANK[getGachaMarbleRarityTier(a)])[0];
+                    if (bestRare) {
+                        const tier = getGachaMarbleRarityTier(bestRare);
+                        triggerRareSpotlight(
+                            bestRare,
+                            1,
+                            tier === 'miracle' ? '✦ 奇迹金珠现世!' : (tier === 'ultra' ? '✦ 摇出超凡金珠!' : '✦ 摇出稀有弹珠!'),
+                            { subText: bestRare.name }
+                        );
+                    }
+                }
             }
             if (engine.elapsed >= 1.15) {
                 engine.phase = 'waterwheel';
                 engine.shakerOffsetX = 0;
                 engine.shakerOffsetY = 0;
                 engine.feedCooldown = 0.06;
-                if (emitEffects) playGachaTone(420, 0.09, 'sine', 0.055);
+                if (emitEffects) audio.playGachaGateOpen();
             }
         } else {
             engine.shakerOffsetX = 0;
@@ -837,7 +975,7 @@ function createArcadeGachaEngine(game, options = {}) {
                         engine.releasedFromShaker += 1;
                         // 擒纵间隔带真实微小物理涨落
                         engine.feedCooldown = engine.feedIntervalBase * (0.78 + rng() * 0.44);
-                        if (emitEffects) playGachaTone(310 + engine.releasedFromShaker * 14, 0.04, 'triangle', 0.025);
+                        if (emitEffects) audio.playGachaPinTick(0, engine.releasedFromShaker % 6);
                         continue;
                     }
 
@@ -972,7 +1110,7 @@ function createArcadeGachaEngine(game, options = {}) {
                             engine.phase = 'pinboard';
                         }
                     }
-                    if (emitEffects) playGachaTone(620, 0.05, 'sine', 0.032);
+                    if (emitEffects) audio.playGachaPinTick(1, 3);
                 }
             } else if (b.state === 'wheel_to_pinboard') {
                 b.chuteT += clampedDt / b.chuteDur;
@@ -1072,7 +1210,7 @@ function createArcadeGachaEngine(game, options = {}) {
                             }
                             peg.hitFlash = 1.0;
                             if (emitEffects && s === 0) {
-                                playGachaTone(420 + peg.row * 45 + (peg.col % 4) * 20, 0.025, 'triangle', 0.016);
+                                audio.playGachaPinTick(peg.row, peg.col);
                             }
                         }
                     }
@@ -1158,12 +1296,21 @@ function createArcadeGachaEngine(game, options = {}) {
                             if (b.miracle) engine.hasMiracleDelivered = true;
                             if (emitEffects) {
                                 const meta = getAttrMeta(b.type);
-                                playGachaTone(b.miracle ? 920 : 540 + winIdx * 85, b.miracle ? 0.28 : 0.13, 'triangle', b.miracle ? 0.085 : 0.055);
-                                if (b.miracle) {
-                                    engine.shockwaves.push({ x: slotCenterX, y: SLOT_FLOOR_Y, r: 8, maxR: 110, color: '#fde047', life: 1 });
+                                const tier = getGachaMarbleRarityTier(b);
+                                const isHighRare = tier !== 'common';
+                                if (isHighRare && (tier === 'miracle' || engine._stage3RareSpotCount < 3)) {
+                                    engine._stage3RareSpotCount += 1;
+                                    triggerRareSpotlight(
+                                        b,
+                                        3,
+                                        tier === 'miracle' ? '✦ 奇迹金光出货!' : (tier === 'ultra' ? '✦ 超凡金光出货!' : '✦ 稀有金光出货!'),
+                                        { x: slotCenterX, y: SLOT_FLOOR_Y - 12, subText: b.name }
+                                    );
+                                } else {
+                                    audio.playGachaWinChime(winIdx, false, false);
+                                    emitSparks(slotCenterX, SLOT_FLOOR_Y, meta.color || '#34d399', 12, 1.0);
+                                    emitFloatingTag(slotCenterX, SLOT_FLOOR_Y - 18, '✦ 出货!', '#6ee7b7');
                                 }
-                                emitSparks(slotCenterX, SLOT_FLOOR_Y, b.miracle ? '#fde047' : (meta.color || '#34d399'), b.miracle ? 24 : 12, b.miracle ? 1.3 : 1.0);
-                                emitFloatingTag(slotCenterX, SLOT_FLOOR_Y - 18, b.miracle ? '✦ 奇迹出货!' : '✦ 出货!', b.miracle ? '#fde047' : '#6ee7b7');
                                 engine.onWinBall?.(item, winIdx, {
                                     worldX: slotCenterX,
                                     worldY: SLOT_FLOOR_Y + 4,
@@ -1174,7 +1321,7 @@ function createArcadeGachaEngine(game, options = {}) {
                             b.state = 'missed';
                             engine.pinboardMisses.push(b);
                             if (emitEffects) {
-                                playGachaTone(190, 0.06, 'sine', 0.025);
+                                audio.playFusionSlotLand(0, 0);
                                 emitSparks(b.x, b.y, '#64748b', 6, 0.7);
                             }
                         }
@@ -1421,10 +1568,14 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
             const meta = getAttrMeta(item.type);
             const isEmber = !!item.emberCompensation;
             const isIncoming = pendingLandingSlots.has(idx);
-            const badgeText = isEmber ? '🔥 余烬保底' : (item.miracle ? '✦ 奇迹' : `#${idx + 1}`);
-            const nameText = item.miracle ? `✦ ${item.name}` : item.name;
-            const nameColor = item.miracle ? '#fde047' : (isEmber ? '#fdba74' : (meta.color || '#f8fafc'));
-            const extraCls = `${item.miracle ? ' is-miracle' : ''}${isIncoming ? ' is-incoming' : ' is-landed'}`;
+            const tier = getGachaMarbleRarityTier(item);
+            const isHighRare = tier !== 'common';
+            const badgeText = isEmber
+                ? '🔥 余烬保底'
+                : (tier === 'miracle' ? '✦ 奇迹' : (tier === 'ultra' ? '✦ 超凡' : (tier === 'rare' ? '✦ 稀有' : `#${idx + 1}`)));
+            const nameText = isHighRare ? `✦ ${item.name}` : item.name;
+            const nameColor = tier === 'miracle' ? '#fde047' : (isHighRare ? '#fef08a' : (isEmber ? '#fdba74' : (meta.color || '#f8fafc')));
+            const extraCls = `${tier === 'miracle' ? ' is-miracle' : (isHighRare ? ' is-rare-gold' : '')}${isIncoming ? ' is-incoming' : ' is-landed'}`;
             const borderOverride = isEmber ? 'border-color:#fb923c;background:rgba(124,45,18,0.45);' : '';
 
             return `
@@ -1466,8 +1617,9 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
         const recipe = makePreviewRecipe(item.type);
         const tokenCanvas = getAmmoTokenCanvas(recipe, 28);
         const url = typeof tokenCanvas?.toDataURL === 'function' ? tokenCanvas.toDataURL() : '';
+        const isHighRare = isHighRarityGachaBall(item);
         const flyer = document.createElement('div');
-        flyer.className = 'gacha-drop-flyer';
+        flyer.className = `gacha-drop-flyer${isHighRare ? ' is-rare-gold' : ''}`;
         flyer.setAttribute('aria-hidden', 'true');
         flyer.style.cssText = [
             'position:fixed',
@@ -1478,7 +1630,9 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
             'margin-top:-14px',
             'pointer-events:none',
             'will-change:transform,opacity',
-            `filter:drop-shadow(0 0 8px ${item.miracle ? '#fde047' : '#34d399'})`,
+            isHighRare
+                ? 'filter:drop-shadow(0 0 10px #fde047) drop-shadow(0 0 20px rgba(245,158,11,0.85))'
+                : 'filter:drop-shadow(0 0 8px #34d399)',
         ].join(';');
         flyer.innerHTML = url
             ? `<img src="${url}" alt="" style="width:28px;height:28px;display:block;"/>`
@@ -1488,7 +1642,7 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
         const flyerState = { el: flyer, raf: 0 };
         activeDropFlyers.add(flyerState);
 
-        const durMs = 420;
+        const durMs = isHighRare ? 540 : 420;
         const t0 = performance.now();
         // 先竖直从出货口向下放开落出，再顺弧线拐进实际对应的托盘槽位
         const ctrlX = startX + (endX - startX) * 0.18;
@@ -1526,7 +1680,7 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
                         setTimeout(() => { if (orbEl) orbEl.style.transform = 'scale(1)'; }, 140);
                     }
                     if (nameEl) nameEl.style.opacity = '1';
-                    playGachaTone(item.miracle ? 1040 : 680 + winIdx * 45, 0.07, 'sine', 0.045);
+                    audio.playGachaWinChime(winIdx, isHighRare, true);
                 } else {
                     renderRevealTray();
                 }
@@ -1576,6 +1730,8 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
     // 跳过按钮：同步完整步进同一套物理水车+钉盘引擎，绝不作假！
     const finishInstantPhysics = () => {
         if (engine.phase === 'ready') return;
+        engine.rareSpotlight.active = false;
+        engine.rareSpotlight.realTimer = 0;
         clearDropFlyers();
         let guard = 0;
         while (engine.phase !== 'ready' && guard < 3600) {
@@ -1600,18 +1756,22 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
 
     skipBtn?.addEventListener('click', (e) => {
         e.stopPropagation();
+        audio.playUiClick('tap');
         if (engine.phase !== 'ready') finishInstantPhysics();
         else triggerDownwardPanAndExit();
     });
     goBtn?.addEventListener('click', (e) => {
         e.stopPropagation();
+        audio.playUiClick('confirm');
         if (engine.phase === 'ready') triggerDownwardPanAndExit();
     });
     root.querySelector('.gacha-stage')?.addEventListener('click', () => {
         if (engine.phase === 'shaking') {
+            engine.rareSpotlight.active = false;
             engine.elapsed = 1.15;
             engine.phase = 'waterwheel';
             engine.feedCooldown = 0.04;
+            audio.playGachaGateOpen();
             updateStageBar();
         } else if (engine.phase !== 'ready') {
             finishInstantPhysics();
@@ -1620,6 +1780,13 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
 
     const computeTargetCameraY = (viewH) => {
         const maxCam = Math.max(0, TRACK_H - viewH);
+        if (engine.rareSpotlight.active) {
+            const spotBall = engine.balls.find(b => b.id === engine.rareSpotlight.ballId);
+            const focusY = (spotBall && !(spotBall.state === 'won' && spotBall.droppedOutOfChute))
+                ? spotBall.y
+                : engine.rareSpotlight.y;
+            return Math.max(0, Math.min(maxCam, focusY - viewH * 0.48));
+        }
         if (engine.phase === 'shaking') return 0;
         if (engine.phase === 'ready') return maxCam;
 
@@ -1960,24 +2127,30 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
         }
         ctx.restore();
 
-        // ── 绘制全部 N 颗物理弹珠（奇迹金珠带璀璨金环脉冲，已从出货漏口落入托盘的弹珠不再滞留槽内）──
+        // ── 绘制全部 N 颗物理弹珠（奇迹珠 & 稀有/超凡珠全程带鎏金微光环，已从出货漏口落入托盘的弹珠不再滞留槽内）──
         for (const b of engine.balls) {
             if (b.state === 'won' && b.droppedOutOfChute) continue;
             const bx = b.state === 'shaker' ? b.x + engine.shakerOffsetX : b.x;
             const by = b.state === 'shaker' ? b.y + engine.shakerOffsetY : b.y;
             const dimmed = b.state === 'wheel_trapped' || b.state === 'missed';
+            const tier = getGachaMarbleRarityTier(b);
+            const isHighRare = tier !== 'common';
 
             ctx.save();
             if (dimmed) ctx.globalAlpha = 0.58;
-            if (b.miracle) {
-                const pulse = 0.65 + 0.35 * Math.sin(ts * 0.012);
+            if (isHighRare && !dimmed) {
+                const pulse = 0.58 + 0.42 * Math.sin(ts * (tier === 'miracle' ? 0.013 : 0.009) + b.id);
                 ctx.save();
-                ctx.strokeStyle = `rgba(253, 224, 71, ${pulse.toFixed(2)})`;
+                ctx.strokeStyle = tier === 'miracle'
+                    ? `rgba(253, 224, 71, ${pulse.toFixed(2)})`
+                    : (tier === 'ultra'
+                        ? `rgba(251, 191, 36, ${(pulse * 0.88).toFixed(2)})`
+                        : `rgba(253, 230, 138, ${(pulse * 0.72).toFixed(2)})`);
                 ctx.shadowColor = '#fde047';
-                ctx.shadowBlur = 12;
-                ctx.lineWidth = 2.4;
+                ctx.shadowBlur = tier === 'miracle' ? 14 : (tier === 'ultra' ? 10 : 7);
+                ctx.lineWidth = tier === 'miracle' ? 2.5 : 1.9;
                 ctx.beginPath();
-                ctx.arc(bx, by, b.r + 2.6, 0, Math.PI * 2);
+                ctx.arc(bx, by, b.r + (tier === 'miracle' ? 2.8 : 2.1), 0, Math.PI * 2);
                 ctx.stroke();
                 ctx.restore();
             }
@@ -1987,7 +2160,7 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
                 radius: b.r,
                 angle: Math.atan2(b.vy || 1, b.vx || 0),
                 time: ts / 1000,
-                animated: b.miracle,
+                animated: isHighRare,
             });
             ctx.restore();
         }
@@ -2025,7 +2198,147 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
             ctx.restore();
         }
 
+        // ── [Ver 13.4] 高稀有度慢动作 & 圣光金芒体积光束特写层 ──
+        let spotEnv = 0;
+        if (engine.rareSpotlight.active && engine.rareSpotlight.duration > 0) {
+            const spot = engine.rareSpotlight;
+            const prog = Math.min(1, spot.realTimer / spot.duration);
+            spotEnv = prog < 0.14
+                ? (prog / 0.14)
+                : (prog > 0.72 ? Math.max(0, (1 - prog) / 0.28) : 1);
+
+            const spotBall = engine.balls.find(b => b.id === spot.ballId);
+            const ballStillVisible = spotBall && !(spotBall.state === 'won' && spotBall.droppedOutOfChute);
+            if (ballStillVisible) {
+                spot.x = spotBall.state === 'shaker' ? spotBall.x + engine.shakerOffsetX : spotBall.x;
+                spot.y = spotBall.state === 'shaker' ? spotBall.y + engine.shakerOffsetY : spotBall.y;
+            }
+            const sx = spot.x;
+            const sy = spot.y;
+            const isMiracle = spot.tier === 'miracle';
+            const isUltra = spot.tier === 'ultra';
+
+            // 1) 克制黑曜石影院压暗，突出焦点金光
+            ctx.save();
+            ctx.fillStyle = `rgba(4, 7, 15, ${(0.36 * spotEnv).toFixed(3)})`;
+            ctx.fillRect(0, 0, TRACK_W, TRACK_H);
+
+            // 2) 旋转体积黄金射线（God-Rays）
+            ctx.translate(sx, sy);
+            const rayCount = isMiracle ? 14 : (isUltra ? 12 : 10);
+            const baseSpin = ts * 0.0011;
+            const outerR = isMiracle ? 146 : (spot.stage === 3 ? 132 : 108);
+            ctx.globalCompositeOperation = 'lighter';
+            for (let i = 0; i < rayCount; i++) {
+                const ang = baseSpin + (Math.PI * 2 * i) / rayCount;
+                const len = outerR * (i % 2 === 0 ? 1.0 : 0.68);
+                const halfSpread = (Math.PI / rayCount) * (i % 2 === 0 ? 0.42 : 0.28);
+                const rayGrad = ctx.createRadialGradient(0, 0, 4, 0, 0, len);
+                rayGrad.addColorStop(0, `rgba(254, 249, 195, ${(0.52 * spotEnv).toFixed(3)})`);
+                rayGrad.addColorStop(0.38, `rgba(251, 191, 36, ${(0.24 * spotEnv).toFixed(3)})`);
+                rayGrad.addColorStop(1, 'rgba(245, 158, 11, 0)');
+                ctx.fillStyle = rayGrad;
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                ctx.lineTo(Math.cos(ang - halfSpread) * len, Math.sin(ang - halfSpread) * len);
+                ctx.lineTo(Math.cos(ang + halfSpread) * len, Math.sin(ang + halfSpread) * len);
+                ctx.closePath();
+                ctx.fill();
+            }
+
+            // 3) 径向金光圣环与四角星芒
+            const haloR = isMiracle ? 58 : 46;
+            const halo = ctx.createRadialGradient(0, 0, 4, 0, 0, haloR);
+            halo.addColorStop(0, `rgba(255, 251, 235, ${(0.65 * spotEnv).toFixed(3)})`);
+            halo.addColorStop(0.45, `rgba(253, 224, 71, ${(0.34 * spotEnv).toFixed(3)})`);
+            halo.addColorStop(1, 'rgba(245, 158, 11, 0)');
+            ctx.fillStyle = halo;
+            ctx.beginPath();
+            ctx.arc(0, 0, haloR, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.strokeStyle = `rgba(254, 240, 138, ${(0.90 * spotEnv).toFixed(3)})`;
+            ctx.lineWidth = 2.2;
+            ctx.beginPath();
+            ctx.arc(0, 0, 14 + Math.sin(prog * Math.PI) * 14, 0, Math.PI * 2);
+            ctx.stroke();
+
+            // 4角菱形高光星芒
+            const starLen = (isMiracle ? 34 : 26) * (0.75 + 0.25 * Math.sin(ts * 0.018));
+            ctx.fillStyle = `rgba(255, 251, 235, ${(0.88 * spotEnv).toFixed(3)})`;
+            for (let k = 0; k < 2; k++) {
+                ctx.save();
+                ctx.rotate((k * Math.PI) / 2 + ts * 0.0014);
+                ctx.beginPath();
+                ctx.moveTo(0, -starLen);
+                ctx.lineTo(3.2, 0);
+                ctx.lineTo(0, starLen);
+                ctx.lineTo(-3.2, 0);
+                ctx.closePath();
+                ctx.fill();
+                ctx.restore();
+            }
+            ctx.restore();
+
+            // 4) 将焦点高稀有度弹珠放大 1.24× 置顶重绘，立于金光最前景
+            if (ballStillVisible) {
+                ctx.save();
+                ctx.shadowColor = '#fde047';
+                ctx.shadowBlur = 18;
+                drawCompositeAmmo(ctx, spotBall.recipe, {
+                    x: sx,
+                    y: sy,
+                    radius: spotBall.r * (1 + 0.24 * spotEnv),
+                    angle: Math.atan2(spotBall.vy || 1, spotBall.vx || 0),
+                    time: ts / 1000,
+                    animated: true,
+                });
+                ctx.restore();
+            }
+
+            // 5) 黑曜石镶金慢动作聚光灯横幅徽章
+            ctx.save();
+            ctx.globalAlpha = spotEnv;
+            const badgeW = 166;
+            const badgeH = 34;
+            const bx = Math.max(18, Math.min(TRACK_W - 18 - badgeW, sx - badgeW * 0.5));
+            const by = sy > 76 ? Math.max(16, sy - 58) : sy + 24;
+            ctx.fillStyle = 'rgba(11, 14, 21, 0.94)';
+            ctx.strokeStyle = isMiracle ? '#fde047' : '#d4a64a';
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.roundRect(bx, by, badgeW, badgeH, 9);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillStyle = '#fde047';
+            ctx.font = '900 11px "Microsoft YaHei", sans-serif';
+            ctx.fillText(spot.bannerText, bx + badgeW * 0.5, by + 12);
+
+            ctx.fillStyle = '#f8fafc';
+            ctx.font = '800 9.5px "Microsoft YaHei", sans-serif';
+            const subLine = spot.subText ? `${spot.subText} · SLOW-MO` : '金光慢动作特写';
+            ctx.fillText(subLine, bx + badgeW * 0.5, by + 24.5);
+            ctx.restore();
+        }
+
         ctx.restore();
+
+        // 屏幕空间暖金边晕（慢动作期间整个窗口四周泛起克制金芒）
+        if (spotEnv > 0.01) {
+            ctx.save();
+            const edgeG = ctx.createRadialGradient(W * 0.5, H * 0.5, Math.min(W, H) * 0.28, W * 0.5, H * 0.5, Math.max(W, H) * 0.72);
+            edgeG.addColorStop(0, 'rgba(253, 224, 71, 0)');
+            edgeG.addColorStop(1, `rgba(217, 119, 6, ${(0.28 * spotEnv).toFixed(3)})`);
+            ctx.fillStyle = edgeG;
+            ctx.fillRect(0, 0, W, H);
+            ctx.strokeStyle = `rgba(253, 224, 71, ${(0.55 * spotEnv).toFixed(3)})`;
+            ctx.lineWidth = 2.5;
+            ctx.strokeRect(1.5, 1.5, W - 3, H - 3);
+            ctx.restore();
+        }
     };
 
     const draw = (ts) => {
@@ -2041,13 +2354,25 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
             canvas.height = Math.round(H * dpr);
         }
 
+        // [Ver 13.4] 推进真实时间下的高稀有度慢动作计时器，并对实时渲染物理步长施加平滑时间膨胀
+        if (engine.rareSpotlight.active) {
+            engine.rareSpotlight.realTimer += dt;
+            if (engine.rareSpotlight.realTimer >= engine.rareSpotlight.duration) {
+                engine.rareSpotlight.active = false;
+                engine.rareSpotlight.realTimer = 0;
+            }
+        }
+        const physicsDt = engine.rareSpotlight.active
+            ? dt * engine.rareSpotlight.timeScale
+            : dt;
+
         if (engine.phase === 'shaking' && engine.elapsed < 0.72 && engine.elapsed - lastClink > 0.11) {
             lastClink = engine.elapsed;
-            playGachaTone(250 + Math.random() * 190, 0.03, 'triangle', 0.02);
+            audio.playGachaShakerClink(1 - engine.elapsed / 0.85);
         }
 
         const prevPhase = engine.phase;
-        engine.stepGachaPhysics(dt, true);
+        engine.stepGachaPhysics(physicsDt, true);
 
         if (engine.phase !== prevPhase || engine.phase !== 'ready') {
             updateStageBar();

@@ -1478,8 +1478,13 @@ html.art-pixel.px-kit-ready #bullet-showcase-overlay button:not(.px-hotspot):not
 }
 .gacha-pedestal.is-miracle {
     border-color: #fde047;
-    background: linear-gradient(180deg, rgba(113, 63, 18, 0.55), rgba(30, 20, 8, 0.92));
-    box-shadow: 0 0 18px rgba(253, 224, 71, 0.55);
+    background: #231908;
+    box-shadow: 0 0 18px rgba(253, 224, 71, 0.52), inset 0 1px 0 rgba(254, 249, 195, 0.28);
+}
+.gacha-pedestal.is-rare-gold {
+    border-color: #d4a64a;
+    background: #1b160d;
+    box-shadow: 0 0 12px rgba(212, 166, 74, 0.36), inset 0 1px 0 rgba(243, 223, 170, 0.22);
 }
 .gacha-slot-badge { font-size: 9.5px; color: #94a3b8; font-weight: 800; }
 .gacha-slot-orb {
