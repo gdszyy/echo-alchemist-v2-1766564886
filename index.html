@@ -4929,10 +4929,10 @@
         document.write('<link rel="stylesheet" id="pixel-palette-css" href="src/styles/pixel_palette.css?v=20261204-arcade-workshop">');
     }
     </script>
-    <link rel="stylesheet" href="src/styles/pixel_theme.css?v=20261207-v130">
-    <link rel="stylesheet" href="src/styles/pixel_workshop.css?v=20261207-v130">
-    <link rel="stylesheet" href="src/styles/workshop_flow.css?v=20261207-v130">
-    <link rel="stylesheet" href="src/styles/plinko_fusion.css?v=20261207-v130">
+    <link rel="stylesheet" href="src/styles/pixel_theme.css?v=20261207-v130b">
+    <link rel="stylesheet" href="src/styles/pixel_workshop.css?v=20261207-v130b">
+    <link rel="stylesheet" href="src/styles/workshop_flow.css?v=20261207-v130b">
+    <link rel="stylesheet" href="src/styles/plinko_fusion.css?v=20261207-v130b">
     <link rel="stylesheet" href="src/styles/marble_shop.css">
     <link rel="stylesheet" href="src/styles/pixel_rooms.css?v=20261204-arcade-workshop">
     <link rel="stylesheet" href="src/styles/pixel_training.css?v=20261204-arcade-workshop">
@@ -5186,14 +5186,19 @@
                 </button>
             </div>
 
-            <button onclick="game.tutorial_restartFromHome()" class="meta-tutorial absolute bottom-12 left-1/2 -translate-x-1/2 flex items-center gap-1.5 px-4 py-1.5 rounded-full text-[11px] font-bold tracking-wider text-amber-400/60 border border-amber-500/20 bg-slate-900/40 hover:text-amber-300 hover:border-amber-400/50 hover:bg-slate-800/60 transition-all duration-300 backdrop-blur-sm whitespace-nowrap z-50 pointer-events-auto">
-            <span class="text-sm">📖</span> 重新开始教程
-        </button>
+            <div class="meta-footer-pills flex items-center justify-center gap-2 z-50 pointer-events-auto">
+                <button onclick="game.tutorial_restartFromHome()" class="meta-tutorial flex items-center gap-1.5 px-4 py-1.5 rounded-full text-[11px] font-bold tracking-wider text-amber-100 border border-amber-400/70 bg-slate-900 hover:text-white hover:border-amber-300 transition-all duration-300 whitespace-nowrap">
+                    <span class="text-sm">📖</span> 重新开始教程
+                </button>
+                <button id="home-visual-demo-btn" type="button" onclick="window.openBulletVisualDemoGallery && window.openBulletVisualDemoGallery(window.game)" class="meta-tutorial meta-visual-demo flex items-center gap-1.5 px-4 py-1.5 rounded-full text-[11px] font-bold tracking-wider text-sky-100 border border-sky-400/75 bg-slate-900 hover:text-white hover:border-sky-300 transition-all duration-300 whitespace-nowrap">
+                    <span class="text-sm">✨</span> 特效画廊
+                </button>
+            </div>
 
         </div>
 
-        <div class="absolute bottom-4 w-full text-center text-slate-700 text-[10px] font-[Cinzel] tracking-widest opacity-50">
-            版本 9.2
+        <div class="absolute bottom-4 w-full text-center text-slate-300 text-[10px] font-[Cinzel] tracking-widest">
+            版本 13.0
         </div>
     </div>
 
@@ -5875,6 +5880,7 @@
             <div id="pause-scroll-region" class="pause-dialog-scroll flex-1 overflow-y-auto px-5" tabindex="0" aria-label="暂停菜单设置与本局信息">
                 <div class="pause-navigation">
                     <button type="button" class="pause-setting-row" id="pause-truth-book-button" onclick="game.ui_openTruthBook({ fromPause: true })">玩法图鉴</button>
+                    <button type="button" class="pause-setting-row" id="pause-visual-demo-button" onclick="window.openBulletVisualDemoGallery && window.openBulletVisualDemoGallery(window.game)">✨ 子弹特效画廊</button>
                     <button type="button" class="pause-setting-row" id="pause-save-home-button" onclick="game.ui_savePausedRunToMeta()">保存回首页</button>
                 </div>
                 <p id="pause-save-status" class="pause-navigation-status text-amber-200" role="status" hidden></p>

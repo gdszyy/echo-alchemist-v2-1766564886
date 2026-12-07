@@ -82,13 +82,25 @@ html.art-pixel #phase-meta .meta-shortcuts {
 html.art-pixel #phase-meta .meta-shortcuts button { min-width: 0; padding: 7px 3px; }
 html.art-pixel #phase-meta .meta-shortcuts button > div { width: 30px; height: 30px; margin: 0 0 3px; }
 html.art-pixel #phase-meta .meta-shortcuts button > span { font-size: 14px; letter-spacing: 0; white-space: nowrap; }
+html.art-pixel #phase-meta .meta-footer-pills {
+    position: static;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
 html.art-pixel #phase-meta .meta-tutorial {
     position: static;
     transform: none !important;
     min-height: 44px;
     padding: 5px 14px;
-    color: #d1d6cf;
+    color: #f8fafc !important;
     font-size: 13px;
+}
+html.art-pixel #phase-meta .meta-tutorial.meta-visual-demo {
+    border-color: #38bdf8 !important;
+    color: #e0f2fe !important;
 }
 html.art-pixel #phase-meta > div:last-child { display: none; }
 html.art-pixel #phase-meta button:focus-visible,
