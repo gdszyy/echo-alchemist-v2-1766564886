@@ -71,6 +71,7 @@ function ok(msg) {
     assert.ok(!uiSysSrc.includes('把副弹属性拆成彩色属性珠投入 12 槽倍率熔炉'), '工坊三选一仍残留大段说明文字');
 
     assert.ok(plinkoUiSrc.includes('data-pf="codex"') && plinkoUiSrc.includes("entryId: session.viewMode === 'refine' ? 'truth_core_refinement' : 'truth_core_plinko_forge'"), '倍率熔炉缺少 📖 图鉴跳转');
+    assert.ok(!plinkoUiSrc.includes('summarizeDonorMarbles') && plinkoUiSrc.includes('summarizeMarbles(marbles)'), '倍率熔炉应调用已导入的 summarizeMarbles(marbles)');
     assert.ok(!plinkoUiSrc.includes('先选定主弹与副弹，再将副弹拆成属性珠投入倍率机'), '倍率熔炉顶栏仍残留长说明副标');
 
     assert.ok(vaultSrc.includes('data-refine-codex') && vaultSrc.includes('data-av-codex') && vaultSrc.includes('rf-mini-pill'), '弹药库/淬火缺少 ICON+数量微标与 📖 图鉴跳转');

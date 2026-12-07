@@ -2045,10 +2045,12 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
         ctx.fillStyle = '#d4a644';
         for (const [rx, ry] of rivets) ctx.fillRect(rx, ry, 4, 4);
 
-        // 区域像素铁牌标头（延后至滑道绘制完再绘制，避免被管道遮字）
+        // 区域像素铁牌标头（延后至滑道绘制完再绘制，避免被管道遮字；按文本宽自适应防贴边）
         const drawZoneBanner = (y, label, accent) => {
             ctx.save();
-            const bw = 224;
+            ctx.font = '800 10px "Fusion Pixel", "Microsoft YaHei", monospace';
+            const measured = Math.ceil(ctx.measureText(label).width);
+            const bw = Math.min(TRACK_W - 28, Math.max(224, measured + 26));
             const bh = 18;
             const bx = CX - bw * 0.5;
             const by = y - bh * 0.5;
@@ -2062,7 +2064,6 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
             ctx.fillRect(bx + 3, by + 3, 3, 3);
             ctx.fillRect(bx + bw - 6, by + 3, 3, 3);
             ctx.fillStyle = '#f0e8d4';
-            ctx.font = '800 10px "Fusion Pixel", "Microsoft YaHei", monospace';
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
             ctx.fillText(label, CX, y + 0.5);

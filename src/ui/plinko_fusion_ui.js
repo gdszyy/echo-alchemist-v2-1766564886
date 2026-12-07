@@ -1166,7 +1166,7 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
         if (session.state === 'picking') {
             const donorRecipe = getRecipeByRef(session.donor);
             const marbles = dissolveDonorToMarbles(donorRecipe, talents);
-            const summary = summarizeDonorMarbles(donorRecipe, talents);
+            const summary = summarizeMarbles(marbles);
             const orbChips = summary.groups.map(g => {
                 const url = getElementalMarbleDataUrl(g.key, false);
                 const am = getAttrMeta(g.key);

@@ -3402,6 +3402,8 @@ html.art-pixel #normal-workshop-dispatch-overlay .nwd-choice-card:focus-visible 
 
 /* 真理之书跨浮层叠加模式（从分馏仪 / 熔炉 / 淬火 / 工坊 / 弹药详情 / 抽屉一键直达） */
 #phase-truth-book.is-from-overlay {
+    position: fixed !important;
+    inset: 0 !important;
     z-index: 10080 !important;
 }
 #phase-truth-book.is-from-overlay .truth-book-close {
