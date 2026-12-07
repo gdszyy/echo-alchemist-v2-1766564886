@@ -26,6 +26,113 @@ export const REFINE_BASE_CHANCE = 0.10;
 export const REFINE_FAILURE_PITY_STEP = 0.15;
 export const REFINE_FAILURE_FRAGMENT_REFUND = 3;
 export const ROMAN_RANKS = Object.freeze(['', 'Ⅰ', 'Ⅱ', 'Ⅲ']);
+export const DISCOVERED_REFINE_STORAGE_KEY = 'echo_alchemist_v133_discovered_refine_forms';
+
+function safeRefineStorage() {
+    try {
+        return typeof localStorage !== 'undefined' ? localStorage : null;
+    } catch {
+        return null;
+    }
+}
+
+function readPersistedDiscoveredForms() {
+    const store = safeRefineStorage();
+    if (!store) return [];
+    try {
+        const raw = store.getItem(DISCOVERED_REFINE_STORAGE_KEY);
+        if (!raw) return [];
+        const parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed)) return [];
+        return parsed.map(normalizeRefineFormKey).filter(Boolean);
+    } catch {
+        return [];
+    }
+}
+
+function writePersistedDiscoveredForms(formKeys) {
+    const store = safeRefineStorage();
+    if (!store) return false;
+    try {
+        const clean = Array.from(new Set((formKeys || []).map(normalizeRefineFormKey).filter(Boolean)));
+        store.setItem(DISCOVERED_REFINE_STORAGE_KEY, JSON.stringify(clean));
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+/**
+ * [Ver 13.3] 获取当前已觉醒/已发现的超凡形态集合（局内 + 弹药现有形态 + 本地持久图鉴）
+ * 注：测试或新档隔离可通过 `game._ignorePersistedRefinementDiscovery = true` 跳过 localStorage。
+ */
+export function getDiscoveredRefinementForms(game = null) {
+    const set = new Set();
+    if (game && !game._ignorePersistedRefinementDiscovery) {
+        for (const k of readPersistedDiscoveredForms()) set.add(k);
+    }
+    if (Array.isArray(game?.discoveredRefinementForms)) {
+        for (const raw of game.discoveredRefinementForms) {
+            const k = normalizeRefineFormKey(raw);
+            if (k) set.add(k);
+        }
+    } else if (game?.discoveredRefinementForms instanceof Set) {
+        for (const raw of game.discoveredRefinementForms) {
+            const k = normalizeRefineFormKey(raw);
+            if (k) set.add(k);
+        }
+    }
+    // 若玩家当前持有任意已觉醒该形态的子弹，视为已发现
+    const pools = [
+        ...(Array.isArray(game?.ammoQueue) ? game.ammoQueue : []),
+        ...(Array.isArray(game?.ammoVault) ? game.ammoVault : []),
+        ...(Array.isArray(game?.workshopRun?.baseMagazine) ? game.workshopRun.baseMagazine : []),
+    ];
+    for (const r of pools) {
+        for (const f of getAllRefinedForms(r)) {
+            set.add(f.formKey);
+        }
+    }
+    return set;
+}
+
+/**
+ * [Ver 13.3] 判断指定超凡形态是否已觉醒发现（未发现前仅展示为「？？？ 形态 + 概率」）
+ */
+export function isRefinementFormDiscovered(game, formKey, recipe = null) {
+    const key = normalizeRefineFormKey(formKey);
+    if (!key) return false;
+    if (recipe && getRefineRank(recipe, key) > 0) return true;
+    return getDiscoveredRefinementForms(game).has(key);
+}
+
+/**
+ * [Ver 13.3] 记录超凡形态首次觉醒发现（同步写入 game 与 localStorage）
+ */
+export function markRefinementFormDiscovered(game, formKey) {
+    const key = normalizeRefineFormKey(formKey);
+    if (!key) return false;
+    const prev = getDiscoveredRefinementForms(game);
+    const newlyDiscovered = !prev.has(key);
+    prev.add(key);
+    if (game && typeof game === 'object') {
+        game.discoveredRefinementForms = Array.from(prev);
+    }
+    if (!game?._ignorePersistedRefinementDiscovery) {
+        writePersistedDiscoveredForms(Array.from(prev));
+    }
+    return newlyDiscovered;
+}
+
+/**
+ * [Ver 13.3] 超凡淬火功能区按需解锁判据：
+ * 仅当玩家当前弹匣/库存中至少 1 枚子弹满足任意超凡形态门槛，或已持有任意超凡形态时，才解锁展示淬火功能区与入口。
+ */
+export function isRefinementFeatureUnlocked(game, context = null) {
+    if (!game) return false;
+    const targets = collectRefinementTargets(game, context);
+    return targets.some(t => t.hasEligible || (Array.isArray(t.refinedForms) && t.refinedForms.length > 0));
+}
 
 const FORM_KEY_ALIASES = Object.freeze({
     wind_refine: 'wind',
@@ -1041,11 +1148,13 @@ export function applyRefinementToBullet(game, targetRef, formKey, opts = {}) {
         if (canUseRealTicket) {
             game.firstRefineTicket = false;
         }
+        const newlyDiscovered = markRefinementFormDiscovered(game, key);
         slot.commit(clonedProduct);
 
         return {
             ok: true,
             succeeded: true,
+            newlyDiscovered,
             source: ref.source,
             index: ref.index,
             targetRef: { source: ref.source, index: ref.index },

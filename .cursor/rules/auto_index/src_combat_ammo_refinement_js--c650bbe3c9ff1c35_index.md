@@ -1,7 +1,7 @@
 # src/combat/ammo_refinement.js 函数索引
 
-> code-indexer 2.3.0 | 总行数: 1121 | 函数数: 33 | 语言: javascript
-> Source SHA256: `56aca68be97dd14fa846187e13f9fb79dbf8598a22aa6e11bdd84efea77cf6e9`
+> code-indexer 2.3.0 | 总行数: 1230 | 函数数: 40 | 语言: javascript
+> Source SHA256: `3c50e9970e10e551a230103bf757d472f50fd7e53fa7414828fb9fa50970acf3`
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 ## 函数列表
@@ -10,6 +10,13 @@
 
 | 模块 | 函数名 | 类型 | 签名 | 备注 |
 |------|--------|------|------|------|
+| `（未分组）` | safeRefineStorage | function | `safeRefineStorage()` |  |
+| `（未分组）` | readPersistedDiscoveredForms | function | `readPersistedDiscoveredForms()` |  |
+| `（未分组）` | writePersistedDiscoveredForms | function | `writePersistedDiscoveredForms(formKeys)` |  |
+| `（未分组）` | getDiscoveredRefinementForms | function | `getDiscoveredRefinementForms(game = null)` |  |
+| `（未分组）` | isRefinementFormDiscovered | function | `isRefinementFormDiscovered(game, formKey, recipe = null)` |  |
+| `（未分组）` | markRefinementFormDiscovered | function | `markRefinementFormDiscovered(game, formKey)` |  |
+| `（未分组）` | isRefinementFeatureUnlocked | function | `isRefinementFeatureUnlocked(game, context = null)` |  |
 | `（未分组）` | round4 | function | `round4(n)` |  |
 | `（未分组）` | clamp | function | `clamp(v, lo, hi)` |  |
 | `（未分组）` | freezeTiers | function | `freezeTiers(t1, t2, t3)` |  |

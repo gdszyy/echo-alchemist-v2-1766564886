@@ -340,52 +340,55 @@ html.art-pixel .px-marble-ball {
 }
 html.art-pixel .px-marble-ball::after { display: none !important; }
 
-/* 子弹卡（替换弹药 v13.0 四维星级可视化零截断重构）：src/pixel/dom_cards.js */
+/* 子弹卡（替换弹药 v13.3 统一黑曜石石材 × 锻造古铜四维卡，与全站 .vbc-card 完全同源）：src/pixel/dom_cards.js */
 html.art-pixel .px-ammo-card {
     position: relative;
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 3px;
     align-self: stretch;
-    padding: 6px 5px;
-    color: #f8fafc;
+    padding: 5px 6px 6px;
+    color: #f0f3f5;
     cursor: pointer;
     user-select: none;
     min-width: 0;
     box-sizing: border-box;
-    background: linear-gradient(175deg, rgba(19, 30, 48, 0.97), rgba(10, 16, 28, 0.99)) !important;
-    border: 1.5px solid #475569 !important;
+    background: #151a23 !important;
+    background-image: linear-gradient(180deg, rgba(240, 243, 245, 0.035) 0%, rgba(15, 18, 24, 0) 42%) !important;
+    border: 1px solid #2b3342 !important;
     border-image: none !important;
-    border-radius: 9px !important;
+    border-radius: 8px !important;
+    box-shadow: inset 0 1px 0 rgba(240, 243, 245, 0.05), 0 2px 6px rgba(7, 6, 12, 0.42);
     transition: border-color 0.14s ease, box-shadow 0.14s ease, transform 0.12s ease;
 }
-html.art-pixel .px-ammo-card[data-tier="B"] { border-color: #38bdf8 !important; }
-html.art-pixel .px-ammo-card[data-tier="A"] { border-color: #c084fc !important; }
-html.art-pixel .px-ammo-card[data-tier="S"] { border-color: #fbbf24 !important; }
+html.art-pixel .px-ammo-card[data-tier="B"],
+html.art-pixel .px-ammo-card[data-tier="A"] { border-color: #323c4e !important; }
+html.art-pixel .px-ammo-card[data-tier="S"] { border-color: #6b5632 !important; }
 html.art-pixel .px-ammo-card.is-selected {
-    border-color: #fbbf24 !important;
+    border-color: #c49a45 !important;
     outline: none !important;
-    background: linear-gradient(175deg, rgba(62, 40, 12, 0.95), rgba(20, 16, 12, 0.99)) !important;
-    box-shadow: 0 0 0 1.5px rgba(251, 191, 36, 0.78), 0 4px 14px rgba(245, 158, 11, 0.28) !important;
+    background: #1c212c !important;
+    background-image: linear-gradient(180deg, rgba(196, 154, 69, 0.12) 0%, rgba(28, 33, 44, 0) 50%) !important;
+    box-shadow: inset 0 1px 0 rgba(232, 207, 142, 0.24), inset 2.5px 0 0 #c49a45, 0 4px 12px rgba(7, 6, 12, 0.55) !important;
 }
-html.art-pixel .px-ammo-card__head { display: flex; align-items: center; gap: 5px; min-width: 0; }
+html.art-pixel .px-ammo-card__head { display: flex; align-items: center; gap: 6px; min-width: 0; }
 html.art-pixel .px-ammo-card__marble { width: 34px; height: 34px; flex: none; image-rendering: auto !important; object-fit: contain; display: block; }
-html.art-pixel .px-ammo-card__title { min-width: 0; flex: 1; line-height: 1.15; display: flex; flex-direction: column; gap: 2px; }
-html.art-pixel .px-ammo-card__name { font-size: 10.5px; font-weight: 800; color: #f8fafc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html.art-pixel .px-ammo-card__title { min-width: 0; flex: 1; line-height: 1.2; display: flex; flex-direction: column; gap: 2px; }
+html.art-pixel .px-ammo-card__name { font-size: 10.5px; font-weight: 800; color: #f0f3f5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 html.art-pixel .px-ammo-card__meta { display: flex; align-items: center; gap: 3px; min-width: 0; }
-html.art-pixel .px-ammo-card__tier { font-size: 9.5px; font-weight: 700; color: #94a3b8; white-space: nowrap; }
-html.art-pixel .px-ammo-card__tier.tier-B { color: #7dd3fc; }
-html.art-pixel .px-ammo-card__tier.tier-A { color: #d8b4fe; }
-html.art-pixel .px-ammo-card__tier.tier-S { color: #fcd34d; }
+html.art-pixel .px-ammo-card__tier { font-size: 9.5px; font-weight: 700; color: #a9b2bc; white-space: nowrap; }
+html.art-pixel .px-ammo-card__tier.tier-B { color: #9cd4f5; }
+html.art-pixel .px-ammo-card__tier.tier-A { color: #d8c2f8; }
+html.art-pixel .px-ammo-card__tier.tier-S { color: #e8cf8e; }
 html.art-pixel .px-ammo-card__check {
-    margin-left: auto;
-    font-size: 9px;
+    font-size: 8.5px;
     font-weight: 900;
-    color: #090d16 !important;
-    background: #fbbf24 !important;
+    color: #f3dfaa !important;
+    background: #2b2211 !important;
+    border: 1px solid #b58d3e !important;
     padding: 0 4px;
     border-radius: 4px !important;
-    line-height: 1.35;
+    line-height: 1.4;
     white-space: nowrap;
 }
 html.art-pixel .px-ammo-card__icon { width: 12px; height: 12px; flex: none; }

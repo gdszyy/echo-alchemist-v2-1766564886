@@ -1032,10 +1032,11 @@ export const game_system = {
         this.activeWindMatrices = [];
         this.windAnchors = [];
         this.stormCores = [];
-        // [Ver 13.1] 概率淬火精炼局内计数、R3 首炼券与战场持续实体重置
+        // [Ver 13.1/13.3] 概率淬火精炼局内计数、R3 首炼券与战场持续实体重置（图鉴 discoveredRefinementForms 跨局保留）
         this.runRefineCount = 0;
         this.firstRefineTicket = false;
         this._firstRefineTicketGranted = false;
+        if (!Array.isArray(this.discoveredRefinementForms)) this.discoveredRefinementForms = [];
         this.scorchedCells = [];
         this.icePillars = [];
         this.swordWalls = [];
@@ -5047,10 +5048,11 @@ export const game_system = {
                 _chargedAmmoQueue: this._chargedAmmoQueue ? this._chargedAmmoQueue.map(r => JSON.parse(JSON.stringify(r))) : null, // [ammo-replace]
                 _lastFiredAmmoSnapshot: this._lastFiredAmmoSnapshot ? this._lastFiredAmmoSnapshot.map(r => JSON.parse(JSON.stringify(r))) : null, // [bullet-charge-fix]
                 _carryOverAmmo: this._carryOverAmmo ? this._carryOverAmmo.map(r => JSON.parse(JSON.stringify(r))) : null,
-                // [Ver 13.1] 概率淬火与 R3 首炼券状态持久化
+                // [Ver 13.1/13.3] 概率淬火、R3 首炼券与已觉醒超凡形态持久化
                 runRefineCount: Number.isFinite(this.runRefineCount) ? Math.max(0, Math.floor(this.runRefineCount)) : 0,
                 firstRefineTicket: !!this.firstRefineTicket,
                 firstRefineTicketGranted: !!this._firstRefineTicketGranted,
+                discoveredRefinementForms: Array.isArray(this.discoveredRefinementForms) ? [...this.discoveredRefinementForms] : [],
                 scorchedCells: Array.isArray(this.scorchedCells) ? JSON.parse(JSON.stringify(this.scorchedCells)) : [],
                 icePillars: Array.isArray(this.icePillars) ? JSON.parse(JSON.stringify(this.icePillars)) : [],
                 // Boss 系统
@@ -5264,12 +5266,15 @@ export const game_system = {
             this.shotIdCounter = Math.max(savedShotCounter, (this._roundFirstShotId ?? -1) + 1);
             this.ammoQueue = (state.ammoQueue || []).map(recipe => JSON.parse(JSON.stringify(recipe)));
             this.ammoVault = Array.isArray(state.ammoVault) ? state.ammoVault.map(recipe => JSON.parse(JSON.stringify(recipe))) : [];
-            // [Ver 13.1] 恢复概率淬火计数、R3 首炼券与战场持续网格实体
+            // [Ver 13.1/13.3] 恢复概率淬火计数、R3 首炼券、已觉醒超凡形态与战场持续网格实体
             this.runRefineCount = Number.isFinite(state.runRefineCount) ? Math.max(0, Math.floor(state.runRefineCount)) : 0;
             this.firstRefineTicket = !!state.firstRefineTicket;
             this._firstRefineTicketGranted = typeof state.firstRefineTicketGranted === 'boolean'
                 ? state.firstRefineTicketGranted
                 : (this.firstRefineTicket || (Number(state.round) || 1) >= 4);
+            this.discoveredRefinementForms = Array.isArray(state.discoveredRefinementForms)
+                ? state.discoveredRefinementForms.filter(k => typeof k === 'string')
+                : [];
             this.scorchedCells = Array.isArray(state.scorchedCells) ? JSON.parse(JSON.stringify(state.scorchedCells)) : [];
             this.icePillars = Array.isArray(state.icePillars) ? JSON.parse(JSON.stringify(state.icePillars)) : [];
             this.swordWalls = [];

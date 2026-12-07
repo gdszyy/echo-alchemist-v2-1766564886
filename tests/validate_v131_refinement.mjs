@@ -1529,18 +1529,26 @@ await verifyAsync('V13.1#8', 'WCAG 2.1 AAA（CSS+内联+8形态动态色值 ≥7
         assert.ok(coveredPresetForms.has(key), `BULLET_VISUAL_DEMO_PRESETS 缺少超凡形态展示样例: ${key}`);
     }
 
-    // 5. renderRefinementWorkspaceHtml 输出全部 8 形态、概率条、垫刀与首炼券角标 + hud.js 含 prism/cluster + 设计定稿更新
+    // 5. [Ver 13.3 更新] renderRefinementWorkspaceHtml 按需仅展示符合条件形态（未觉醒遮罩为「？？？ 形态 + 概率」，已觉醒展示真名）、统一子弹卡、概率条/垫刀/首炼券角标
     const wsGame = {
         round: 4,
         runRefineCount: 1,
         firstRefineTicket: true,
+        _ignorePersistedRefinementDiscovery: true,
+        discoveredRefinementForms: ['wind'],
         ammoQueue: [{ damage: 5, bounce: 5, pyro: 4, cryo: 4, _refine: { forms: {}, pity: { wind: 0.15 } } }],
         ammoVault: [],
     };
     const wsHtml = vaultMod.renderRefinementWorkspaceHtml(wsGame, { targetIdx: 0, recipeId: 'wind' });
-    for (const key of ALL_8_FORMS) {
-        assert.ok(wsHtml.includes(`data-refine-recipe="${key}"`), `精炼工作台 HTML 缺少形态卡片 ${key}`);
+    // 该弹仅满足 wind / solar / permafrost / prism 四项，其余 4 项未满足条件绝不提前铺屏
+    for (const eligKey of ['wind', 'solar', 'permafrost', 'prism']) {
+        assert.ok(wsHtml.includes(`data-refine-recipe="${eligKey}"`), `精炼工作台应展示符合条件的形态 ${eligKey}`);
     }
+    for (const lockedKey of ['sword', 'cluster', 'tesla', 'plague']) {
+        assert.equal(wsHtml.includes(`data-refine-recipe="${lockedKey}"`), false, `未满足条件的形态 ${lockedKey} 不应提前铺屏`);
+    }
+    assert.ok(wsHtml.includes('？？？ 形态'), '未首次觉醒的符合条件形态必须以「？？？ 形态」遮罩');
+    assert.ok(wsHtml.includes('vbc-star-card') && wsHtml.includes('vbc-rail'), '精炼选弹区必须复用全站统一紧凑四维子弹卡');
     assert.ok(wsHtml.includes('rf-prob-bar') && wsHtml.includes('rf-pity-pill') && wsHtml.includes('rf-ticket-badge'), '精炼工作台缺少概率条/垫刀/首炼券 UI');
 
     const hudSrc = readText('src/ui/hud.js');

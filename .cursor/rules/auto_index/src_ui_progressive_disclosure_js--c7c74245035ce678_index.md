@@ -1,7 +1,7 @@
 # src/ui/progressive_disclosure.js 函数索引
 
-> code-indexer 2.3.0 | 总行数: 479 | 函数数: 21 | 语言: javascript
-> Source SHA256: `1ed8ad3c3f866fd0ec6d3899c39c3d300fc73daae66821d7062c235b09b9ca9d`
+> code-indexer 2.3.0 | 总行数: 497 | 函数数: 22 | 语言: javascript
+> Source SHA256: `6bb35fe0ec0d2b7d8f5e0c1bef91d5f3237d2f46358748ae767ace1503b6e63a`
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 ## 函数列表
@@ -21,6 +21,7 @@
 | `（未分组）` | shouldShowPlinkoFusion | function | `shouldShowPlinkoFusion(game, { canFuse = true } = {})` |  |
 | `（未分组）` | shouldShowPinboardEdit | function | `shouldShowPinboardEdit(game)` |  |
 | `（未分组）` | shouldShowRuneInfusion | function | `shouldShowRuneInfusion(game)` |  |
+| `（未分组）` | shouldShowRefinement | function | `shouldShowRefinement(game, context = null)` |  |
 | `（未分组）` | getFeatureDisclosureState | function | `getFeatureDisclosureState(game, { canFuse = true } = {})` |  |
 | `（未分组）` | hasSeenFeatureTip | function | `hasSeenFeatureTip(game, key)` |  |
 | `（未分组）` | markFeatureTipSeen | function | `markFeatureTipSeen(game, key, { persist = true } = {})` |  |

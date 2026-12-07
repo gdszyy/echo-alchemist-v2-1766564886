@@ -1,7 +1,7 @@
 # src/ui/bullet_card.js 函数索引
 
-> code-indexer 2.3.0 | 总行数: 1001 | 函数数: 19 | 语言: javascript
-> Source SHA256: `b477d234b20510360f484a85810e7232c8c5b59b09dbb3817bd85976746d78b2`
+> code-indexer 2.3.0 | 总行数: 1040 | 函数数: 20 | 语言: javascript
+> Source SHA256: `cf7915163bd60b976abbb81fe916db97eba06fc92334e5482a247689ed5dc64e`
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 ## 函数列表
@@ -24,6 +24,7 @@
 | `（未分组）` | renderOverallStarsHtml | function | `renderOverallStarsHtml(overallStars = 1, { tierKey = null, exactScore = null } = {})` |  |
 | `（未分组）` | buildBulletCardModel | function | `buildBulletCardModel(recipe, index = 0)` |  |
 | `（未分组）` | renderBulletCardHtml | function | `renderBulletCardHtml(recipe, options = {})` |  |
+| `（未分组）` | renderMysteryForgedCardHtml | function | `renderMysteryForgedCardHtml(baseRecipe, { chancePct = 10, badgeText = '未知态', sourceHint = '' } = {})` |  |
 | `（未分组）` | openBulletAnatomyModal | function | `openBulletAnatomyModal(game, ammoIndexOrRecipe = 0, options = {})` |  |
 | `（未分组）` | close | arrow | `close()` |  |
 | `（未分组）` | openBulletVisualDemoGallery | function | `openBulletVisualDemoGallery(game = null)` |  |

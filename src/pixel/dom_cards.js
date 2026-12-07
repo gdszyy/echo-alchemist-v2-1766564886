@@ -102,7 +102,25 @@ export function buildPixelAmmoCard({ recipe, selected, tier, mainAttrKey, onTogg
         card.appendChild(infoBtn);
     }
 
-    // 1. 顶部：38px 复合弹珠实装成像 + 中性阶位徽章 + 形态短名 + 选中角标
+    // 1. 固定四角顶栏：左上角（选中态/槽位标）· 右上角（中性阶位徽章 + 独立「详」按钮）
+    const cornerBar = el('div', 'vbc-corner-bar');
+    const cornerLeft = el('div', 'vbc-corner-left');
+    if (selected) {
+        cornerLeft.appendChild(el('span', 'px-ammo-card__check', '✓已选'));
+    } else if (recipe?._ammoFusion) {
+        cornerLeft.appendChild(el('span', 'vbc-tier', `熔${Math.max(1, Number(recipe._ammoFusion.tier) || 1)}`));
+    } else {
+        cornerLeft.appendChild(el('span', 'vbc-role-tag', '候弹'));
+    }
+    const cornerRight = el('div', 'vbc-corner-right');
+    const tierHolder = document.createElement('span');
+    tierHolder.innerHTML = renderOverallStarsHtml(sp.overallStars, { tierKey: sp.tierKey, exactScore: sp.overallExact });
+    if (tierHolder.firstElementChild) cornerRight.appendChild(tierHolder.firstElementChild);
+    cornerBar.appendChild(cornerLeft);
+    cornerBar.appendChild(cornerRight);
+    card.appendChild(cornerBar);
+
+    // 2. 中部行：34px 复合弹珠实装圆井 + 形态短名 + 伤害/连发直出（与全站 .vbc-card 100% 同构）
     const marbleType = recipe?._marbleType || recipe?.type || mainAttrKey || 'white';
     const head = el('div', 'px-ammo-card__head');
     const frame = el('span', `vbc-token-frame tier-${sp.tierKey}`);
@@ -111,20 +129,18 @@ export function buildPixelAmmoCard({ recipe, selected, tier, mainAttrKey, onTogg
     head.appendChild(frame);
 
     const titleWrap = el('div', 'px-ammo-card__title');
-    const starTopRow = el('div', 'px-ammo-card__meta');
-    const tierHolder = document.createElement('span');
-    tierHolder.innerHTML = renderOverallStarsHtml(sp.overallStars, { tierKey: sp.tierKey, exactScore: sp.overallExact });
-    if (tierHolder.firstElementChild) starTopRow.appendChild(tierHolder.firstElementChild);
-    if (selected) {
-        starTopRow.appendChild(el('span', 'px-ammo-card__check', '✓已选'));
-    }
-    titleWrap.appendChild(starTopRow);
-
     const primary = p.entries[0];
     const shortName = recipe?._ammoFusion
         ? `熔·${p.shapeLabel}`
         : (primary ? `${primary.name}${p.shapeLabel.replace(/弹$/, '')}` : p.shapeLabel);
     titleWrap.appendChild(el('div', 'px-ammo-card__name', shortName));
+
+    const statsInline = el('div', 'vbc-stats-inline');
+    statsInline.appendChild(el('span', 'vbc-stat-dmg', `伤${p.damage}`));
+    if (extraMulticast > 0) {
+        statsInline.appendChild(el('span', 'vbc-stat-multi', `×${totalShots}`));
+    }
+    titleWrap.appendChild(statsInline);
     head.appendChild(titleWrap);
     card.appendChild(head);
 

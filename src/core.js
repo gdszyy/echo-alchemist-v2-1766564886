@@ -409,10 +409,11 @@ class Game {
 
         // ==================== [v2 局内商店 + 符文碎片经济] ====================
         this.runFragments = 0;
-        // [Ver 13.1] 概率淬火与 R3 首炼券状态
+        // [Ver 13.1/13.3] 概率淬火、R3 首炼券与已觉醒超凡形态图鉴状态
         this.runRefineCount = 0;
         this.firstRefineTicket = false;
         this._firstRefineTicketGranted = false;
+        this.discoveredRefinementForms = [];
         this.runShopInventory = [];
         this.runShopRefreshes = 0;
         this._runShopOpenedRound = -1;

@@ -481,25 +481,32 @@ export function buildBulletCardModel(recipe, index = 0) {
 }
 
 /**
- * 渲染统一四维星级可视化弹药卡 HTML（适配 375px 3 列窄槽、战斗底栏、预演页与熔炉选弹）
+ * [Ver 13.3] 渲染全站统一四维星级可视化弹药卡 HTML（固定四角点位 + 紧凑高密结构）：
+ * - 左上角：位置/状态标（出战 #1 / 库存 #2 / 试射中 / 主弹 / 副弹）+ 熔阶/留弹
+ * - 右上角：中性综合阶位徽章（C 0.5 ~ S 5.0）+ 独立零冲突「详」按钮
+ * - 中部行：34–38px 真形态弹珠圆井 + 弹名（单行不换行）+ 核心伤害/连发与上下文状态（伤5 ×2 · 淬火 20%）
+ * - 底部区：可选超凡/特殊角标行 + 3 行统一灰描边连续水平 5 星进度条（火力 / 弹道 / 元素）
+ * 适配 375×667 全部场景：选弹、预演、弹药库、倍率熔炉、概率淬火、战斗底栏与演示画廊。
  */
 export function renderBulletCardHtml(recipe, options = {}) {
     const {
         index = 0,
         role = '',          // 'chamber' | 'reserve' | 'primary' | 'donor' | ''
-        badgeText = '',     // 如 '主膛' / '主弹' / '拆解' / '试射中'
+        badgeText = '',     // 如 '出战 #1' / '主弹' / '副弹' / '试射中'
+        statusBadgeHtml = '', // 上下文短状态徽标（如 ✦淬20% / 🔒已炼 / 拆4珠）
         compact = false,
         selected = false,
         disabled = false,
         disabledReason = '',
         showInfoBtn = false,
         infoBtnAttrs = '',
+        extraClass = '',
         dataAttrs = '',
-        tokenSize = compact ? 36 : 40,
+        tokenSize = compact ? 34 : 38,
     } = options;
 
     if (!recipe) {
-        return `<div class="vbc-card vbc-empty ${compact ? 'is-compact' : ''}" ${dataAttrs}>
+        return `<div class="vbc-card vbc-empty ${compact ? 'is-compact' : ''} ${extraClass}" ${dataAttrs}>
             <div class="vbc-empty-dot">○</div>
             <div class="vbc-empty-label">空槽</div>
         </div>`;
@@ -513,7 +520,7 @@ export function renderBulletCardHtml(recipe, options = {}) {
         ? `<span class="vbc-token-frame tier-${sp.tierKey}"><img src="${tokenUrl}" alt="" class="vbc-token-img" draggable="false" /></span>`
         : `<span class="vbc-orb" style="color:${m.primaryMeta.color};border-color:${m.primaryMeta.border};background:${m.primaryMeta.bg};">${m.primaryMeta.icon}</span>`;
 
-    const maxSpecials = compact ? 3 : 4;
+    const maxSpecials = compact ? 2 : 3;
     const specialBadges = sp.specials.slice(0, maxSpecials).map(s => (
         s.isRefine
             ? `<span class="vbc-special-tag vbc-refine-chip is-rank-${s.rank}" data-refine-form="${s.key}" data-refine-rank="${s.rank}" style="color:${s.color};">${s.icon}${s.label}</span>`
@@ -536,35 +543,67 @@ export function renderBulletCardHtml(recipe, options = {}) {
         : '';
 
     // 严守 Ver 12.0 规则：单发弹（extraMulticast === 0）绝不出现 ×1 或 连射 字样
+    const multiPart = m.extraMulticast > 0
+        ? `<span class="vbc-stat-multi">×${m.hits}</span>`
+        : '';
+    const statsInlineHtml = `<div class="vbc-stats-inline">
+        <span class="vbc-stat-dmg">伤${m.dmg}</span>${multiPart}${statusBadgeHtml || ''}${disabledReason ? `<span class="vbc-disabled-msg">${disabledReason}</span>` : ''}
+    </div>`;
+
     const starRowsHtml = sp.dimensions.map(dim => renderStarRowHtml(dim, { compact })).join('');
     const outerTag = showInfoBtn ? 'div' : 'button';
     const outerAttrs = showInfoBtn
         ? `role="button" tabindex="${disabled ? '-1' : '0'}" ${disabled ? 'aria-disabled="true"' : ''}`
         : `type="button" ${disabled ? 'disabled aria-disabled="true"' : ''}`;
 
-    return `<${outerTag} class="vbc-card vbc-star-card tier-${sp.tierKey} ${roleClass} ${selClass} ${compact ? 'is-compact' : ''} ${disabled ? 'is-disabled' : ''} ${showInfoBtn ? 'has-info-btn' : ''}"
+    return `<${outerTag} class="vbc-card vbc-star-card tier-${sp.tierKey} ${roleClass} ${selClass} ${compact ? 'is-compact' : ''} ${disabled ? 'is-disabled' : ''} ${showInfoBtn ? 'has-info-btn' : ''} ${extraClass}"
         style="--vbc-accent:${m.primaryMeta.color};--vbc-accent-bg:${m.primaryMeta.bg};"
         data-overall-stars="${sp.overallStars}"
         ${outerAttrs} ${dataAttrs}>
         ${infoBtnHtml}
+        <div class="vbc-corner-bar">
+            <div class="vbc-corner-left">${topBadge}${tierBadge}${carryTag}</div>
+            <div class="vbc-corner-right">${renderOverallStarsHtml(sp.overallStars, { tierKey: sp.tierKey, exactScore: sp.overallExact })}</div>
+        </div>
         <div class="vbc-top-row">
             ${orbVisual}
             <div class="vbc-head-right">
-                <div class="vbc-head-badges">
-                    ${renderOverallStarsHtml(sp.overallStars, { tierKey: sp.tierKey, exactScore: sp.overallExact })}
-                    ${topBadge}
-                    ${tierBadge}
-                    ${carryTag}
-                </div>
                 <div class="vbc-name-line">
                     <span class="vbc-name">${m.shapeLabel}</span>
-                    ${disabledReason ? `<span class="vbc-disabled-msg">${disabledReason}</span>` : ''}
                 </div>
+                ${statsInlineHtml}
             </div>
         </div>
         ${specialRow}
         <div class="vbc-star-matrix">${starRowsHtml}</div>
     </${outerTag}>`;
+}
+
+/**
+ * [Ver 13.3] 渲染未觉醒「？？？ 形态」神秘淬火预览卡（与统一子弹卡同框高、绝不剧透形态真名）
+ */
+export function renderMysteryForgedCardHtml(baseRecipe, { chancePct = 10, badgeText = '未知态', sourceHint = '' } = {}) {
+    const m = buildBulletCardModel(baseRecipe || {}, 0);
+    const sp = m.starProfile;
+    const starRowsHtml = sp.dimensions.map(dim => renderStarRowHtml(dim, { compact: true })).join('');
+    return `<div class="vbc-card vbc-star-card is-compact is-mystery" tabindex="-1">
+        <div class="vbc-corner-bar">
+            <div class="vbc-corner-left"><span class="vbc-role-tag">${badgeText}</span></div>
+            <div class="vbc-corner-right"><span class="vbc-tier-pill">？</span></div>
+        </div>
+        <div class="vbc-top-row">
+            <span class="vbc-token-frame is-mystery-orb" aria-hidden="true">？</span>
+            <div class="vbc-head-right">
+                <div class="vbc-name-line"><span class="vbc-name">？？？ 形态</span></div>
+                <div class="vbc-stats-inline">
+                    <span class="vbc-stat-mystery">感应 ${chancePct}%</span>
+                    ${sourceHint ? `<span class="vbc-stat-sub">${sourceHint}</span>` : ''}
+                </div>
+            </div>
+        </div>
+        <div class="vbc-specials-row"><span class="vbc-special-tag is-mystery-tag">◈ 未知超凡</span></div>
+        <div class="vbc-star-matrix">${starRowsHtml}</div>
+    </div>`;
 }
 
 /**

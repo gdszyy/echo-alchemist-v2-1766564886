@@ -1,7 +1,7 @@
 # src/ui/plinko_fusion_ui.js 函数索引
 
-> code-indexer 2.3.0 | 总行数: 2410 | 函数数: 60 | 语言: javascript
-> Source SHA256: `1c953ac4f8c091b82327fc84257ec8effa3bd30795713d46c762ed18feacfe49`
+> code-indexer 2.3.0 | 总行数: 2454 | 函数数: 60 | 语言: javascript
+> Source SHA256: `07c5ccc2a74fa0cbe0b94e6a82e813234ad157ed45cc86fc5fb92681e69b9eec`
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 **巨型函数警告**: 本文件包含 2 个超过 200 行的函数。

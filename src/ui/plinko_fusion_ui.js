@@ -47,6 +47,7 @@ import {
     collectRefinementTargets,
     getEligibleRefinements,
     isRefinedThisRound,
+    isRefinementFeatureUnlocked,
 } from '../combat/ammo_refinement.js';
 
 const { getAttrMeta, buildBulletCardModel } = BulletCard;
@@ -479,8 +480,8 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
                     <div class="pf-subtitle" data-pf="sub">先选定主弹与副弹，再将副弹拆成属性珠投入倍率机</div>
                 </div>
                 <div class="pf-top-actions">
-                    <button type="button" class="pf-mini-btn pf-refine-toggle-btn" data-pf="refine-toggle" style="background:#111827 !important;color:#f8fafc !important;border:1.5px solid #94a3b8 !important;">⚗️ 精炼</button>
-                    <button type="button" class="pf-mini-btn" data-pf="cancel" style="background:#111827 !important;color:#f8fafc !important;border:1.5px solid #94a3b8 !important;">返回</button>
+                    <button type="button" class="pf-mini-btn pf-refine-toggle-btn" data-pf="refine-toggle" hidden style="display:none;">⚗️ 淬火</button>
+                    <button type="button" class="pf-mini-btn" data-pf="cancel">返回</button>
                 </div>
             </div>
 
@@ -517,7 +518,7 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
             <div class="pf-tally-box" data-pf="tally"></div>
 
             <div class="pf-footer-actions" data-pf="footer">
-                <button type="button" class="pf-btn-primary" data-pf="action" style="background:#fbbf24 !important;color:#090d16 !important;border:2px solid #fef08a !important;">🔥 开始拆解并投入熔炉</button>
+                <button type="button" class="pf-btn-primary" data-pf="action">开始拆解并投入熔炉</button>
             </div>
         </div>
     `;
@@ -808,40 +809,73 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
             return list.length ? list.join('') : `<span class="pf-mini-attr" style="color:#cbd5e1;border-color:rgba(148,163,184,0.4);">纯胚</span>`;
         };
 
-        els.altar.innerHTML = `
-            <button type="button" class="pf-socket pf-socket-main ${isPicking && session.pickingSlot === 'primary' ? 'is-focused' : ''} ${session.state === 'settled' ? 'is-forged' : ''}" data-pf-focus="primary" ${isPicking ? '' : 'disabled'}>
-                <div class="pf-socket-tag pf-tag-main">${session.state === 'settled' ? '✨ 锻成主弹' : `主弹(${pOriginTag})`}</div>
-                <div class="pf-socket-body">
-                    <img src="${pImg}" alt="" class="pf-sprite-orb" />
-                    <div class="pf-socket-info">
-                        <div class="pf-socket-name">${pm.shapeLabel}${pm.tier > 0 ? ` <span class="vbc-tier">★${pm.tier}</span>` : ''}</div>
-                        <div class="pf-socket-dmg">${pm.statsBadge}</div>
+        const primaryCardHtml = BulletCard.renderBulletCardHtml(displayPrimary, {
+            index: session.primary.index,
+            compact: true,
+            role: 'primary',
+            selected: isPicking && session.pickingSlot === 'primary',
+            badgeText: session.state === 'settled' ? '锻成主弹' : `主弹·${pOriginTag}`,
+            showInfoBtn: true,
+            infoBtnAttrs: 'data-pf-info="primary"',
+            extraClass: `pf-socket-main ${isPicking && session.pickingSlot === 'primary' ? 'is-focused' : ''} ${session.state === 'settled' ? 'is-forged' : ''}`,
+            dataAttrs: `data-pf-focus="primary"`,
+            tokenSize: 34,
+        });
+
+        const donorCardHtml = donorSpent
+            ? `<div class="vbc-card is-compact is-donor pf-socket-donor is-consumed" tabindex="-1">
+                    <div class="vbc-corner-bar">
+                        <div class="vbc-corner-left"><span class="vbc-role-tag">${donorSpentTag}</span></div>
+                        <div class="vbc-corner-right"><span class="vbc-tier-pill">已入炉</span></div>
                     </div>
-                </div>
-                <div class="pf-socket-attrs">${renderMiniPills(pm)}</div>
-            </button>
+                    <div class="vbc-top-row">
+                        <span class="vbc-token-frame"><img src="${dImg}" alt="" class="vbc-token-img" style="opacity:0.42;filter:grayscale(0.6);" /></span>
+                        <div class="vbc-head-right">
+                            <div class="vbc-name-line"><span class="vbc-name">${donorSpentName}</span></div>
+                            <div class="vbc-stats-inline"><span class="vbc-stat-sub">${donorSpentSub}</span></div>
+                        </div>
+                    </div>
+                </div>`
+            : BulletCard.renderBulletCardHtml(donorRecipe, {
+                index: session.donor.index,
+                compact: true,
+                role: 'donor',
+                selected: isPicking && session.pickingSlot === 'donor',
+                badgeText: `副弹·${dOriginTag}`,
+                statusBadgeHtml: `<span class="vbc-ctx-pill is-locked">拆${donorMarbles.length}珠</span>`,
+                showInfoBtn: true,
+                infoBtnAttrs: 'data-pf-info="donor"',
+                extraClass: `pf-socket-donor ${isPicking && session.pickingSlot === 'donor' ? 'is-focused' : ''}`,
+                dataAttrs: `data-pf-focus="donor"`,
+                tokenSize: 34,
+            });
+
+        els.altar.innerHTML = `
+            ${primaryCardHtml}
 
             <div class="pf-altar-mid">
                 <span class="pf-flow-arrow">⟵</span>
                 <button type="button" class="pf-swap-circle" data-pf="swap" ${isPicking ? '' : 'disabled'} title="互换主弹与副弹">⇄</button>
             </div>
 
-            <button type="button" class="pf-socket pf-socket-donor ${isPicking && session.pickingSlot === 'donor' ? 'is-focused' : ''} ${donorSpent ? 'is-consumed' : ''}" data-pf-focus="donor" ${isPicking ? '' : 'disabled'}>
-                <div class="pf-socket-tag pf-tag-donor">${donorSpent ? donorSpentTag : `副弹(${dOriginTag})`}</div>
-                <div class="pf-socket-body">
-                    <img src="${dImg}" alt="" class="pf-sprite-orb ${donorSpent ? 'is-ghost' : ''}" />
-                    <div class="pf-socket-info">
-                        <div class="pf-socket-name">${donorSpent ? donorSpentName : dm.shapeLabel}</div>
-                        <div class="pf-socket-dmg">${donorSpent ? donorSpentSub : `拆出 ${donorMarbles.length} 颗珠`}</div>
-                    </div>
-                </div>
-                <div class="pf-socket-attrs">${donorSpent ? '<span class="pf-mini-attr" style="color:#94a3b8;border-color:rgba(148,163,184,0.3);">已入炉</span>' : renderMiniPills(dm)}</div>
-            </button>
+            ${donorCardHtml}
         `;
+
+        els.altar.querySelectorAll('[data-pf-info]').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                const r = btn.dataset.pfInfo === 'donor' ? donorRecipe : displayPrimary;
+                if (r && typeof BulletCard.openBulletAnatomyModal === 'function') {
+                    BulletCard.openBulletAnatomyModal(game, r);
+                }
+            });
+        });
 
         if (isPicking) {
             els.altar.querySelectorAll('[data-pf-focus]').forEach(btn => {
-                btn.addEventListener('click', () => {
+                btn.addEventListener('click', (e) => {
+                    if (e.target && e.target.closest && e.target.closest('[data-vbc-info-btn]')) return;
                     session.pickingSlot = btn.dataset.pfFocus;
                     renderAltarSockets();
                     renderTrayBar();
@@ -963,42 +997,52 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
             ? `12槽 · 期望×${board.expectedMultiplier.toFixed(2)} · 升格+${mutCount}`
             : `12槽 · 期望×${board.expectedMultiplier.toFixed(2)}`;
         if (session.viewMode === 'refine' && els.sub) {
-            els.sub.textContent = '⚗️ 八大超凡概率淬火（10%→100% · 微裂仅损1层+15%垫刀&返3碎片）';
+            els.sub.textContent = '超凡共鸣淬火 · 未觉醒形态以「？？？」呈现';
         } else if (session.state === 'picking' && els.sub) {
             els.sub.textContent = mutCount > 0
-                ? `🎲 12 槽零中段：本轮 ${mutCount} 处外翼升格（★标记，最高×3无×4）！`
-                : `12 槽零中段（中 6 格 ×0 · 外翼 ${tier3Pct}% 刷 ×3，无 ×4）：倾台瞄准两侧高倍槽`;
+                ? `12 槽零中段 · 本轮 ${mutCount} 处外翼升格（最高 ×3）`
+                : `12 槽零中段（外翼 ${tier3Pct}% 刷 ×3）· 倾台导向两侧高倍槽`;
         }
     };
 
     const renderRefineToggleBtn = () => {
         if (!els.refineToggle) return;
         const locked = session.state !== 'picking';
+        const refineUnlocked = isRefinementFeatureUnlocked(game, context);
+        if (!refineUnlocked && session.viewMode === 'refine') {
+            session.viewMode = 'fusion';
+        }
         const targets = collectRefinementTargets(game, context);
         const readyCount = targets.filter(t => t.hasEligible).length;
 
-        els.refineToggle.disabled = locked;
-        if (session.viewMode === 'refine') {
-            els.refineToggle.innerHTML = '← 熔炉';
-            els.refineToggle.style.cssText = 'background:#fbbf24 !important;color:#090d16 !important;border:1.5px solid #fef08a !important;opacity:1 !important;';
-        } else if (locked) {
-            els.refineToggle.innerHTML = '⏳ 精炼';
-            els.refineToggle.style.cssText = 'background:#1e293b !important;color:#e2e8f0 !important;border:1.5px dashed #64748b !important;opacity:1 !important;cursor:not-allowed;';
-        } else if (readyCount > 0) {
-            const ticketChip = game.firstRefineTicket ? '🎫' : '';
-            els.refineToggle.innerHTML = `⚗️ 精炼 <span style="padding:0 4px;border-radius:999px;background:#fbbf24;color:#090d16;font-size:9.5px;font-weight:900;">${ticketChip}${readyCount}</span>`;
-            els.refineToggle.style.cssText = 'background:#064e3b !important;color:#f0fdf4 !important;border:1.5px solid #34d399 !important;opacity:1 !important;';
+        // [Ver 13.3] 按需解锁：未满足任意超凡形态条件且未觉醒形态时，直接隐藏淬火入口，杜绝无效功能占位
+        if (!refineUnlocked && session.viewMode !== 'refine') {
+            els.refineToggle.hidden = true;
+            els.refineToggle.style.display = 'none';
         } else {
-            els.refineToggle.innerHTML = '⚗️ 精炼';
-            els.refineToggle.style.cssText = 'background:#111827 !important;color:#f8fafc !important;border:1.5px solid #94a3b8 !important;opacity:1 !important;';
+            els.refineToggle.hidden = false;
+            els.refineToggle.style.display = '';
+            els.refineToggle.disabled = locked;
+            els.refineToggle.classList.remove('is-accent');
+            els.refineToggle.removeAttribute('style');
+            if (session.viewMode === 'refine') {
+                // 静谧石板导航返回键，绝不用炸眼大黄块抢占底部主 CTA 注意力
+                els.refineToggle.textContent = '← 熔炉';
+            } else if (locked) {
+                els.refineToggle.textContent = '淬火';
+            } else if (readyCount > 0) {
+                const ticketChip = game.firstRefineTicket ? '🎫' : '';
+                els.refineToggle.classList.add('is-accent');
+                els.refineToggle.innerHTML = `⚗️ 淬火 · ${ticketChip}${readyCount}`;
+            } else {
+                els.refineToggle.textContent = '⚗️ 淬火';
+            }
         }
 
         if (els.cancel) {
             const cancelLocked = session.state === 'dissolving' || session.state === 'dropping' || session.state === 'evolving';
             els.cancel.disabled = cancelLocked;
-            els.cancel.style.cssText = cancelLocked
-                ? 'background:#1e293b !important;color:#e2e8f0 !important;border:1.5px dashed #64748b !important;opacity:1 !important;cursor:not-allowed;'
-                : 'background:#111827 !important;color:#f8fafc !important;border:1.5px solid #94a3b8 !important;opacity:1 !important;';
+            els.cancel.removeAttribute('style');
         }
     };
 
@@ -1160,18 +1204,17 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
         { key: 'scatter', label: '散射', color: '#f59e0b' },
         { key: 'echo', label: '回响', color: '#818cf8' },
         { key: 'laser', label: '激光', color: '#38bdf8' },
-        { key: 'multicast', label: '连射', color: '#fde047' },
+        { key: 'multicast', label: '连射', color: '#60a5fa' },
         { key: 'wind', label: '疾风', color: '#5eead4' },
         { key: 'flying_sword', label: '飞剑', color: '#7dd3fc' },
         { key: 'overcharge', label: '超载', color: '#f0abfc' },
     ];
 
     const formatMiniStarTag = (recipe) => {
-        if (typeof BulletCard.computeBulletStarProfile === 'function') {
+        if (typeof BulletCard.computeBulletStarProfile === 'function' && typeof BulletCard.renderOverallStarsHtml === 'function') {
             try {
                 const prof = BulletCard.computeBulletStarProfile(recipe || {});
-                const stars = Math.max(1, Math.min(5, Math.round(Number(prof?.overallStars) || 1)));
-                return `<span style="color:#fde047;font-size:9.5px;letter-spacing:-0.5px;">${'★'.repeat(stars)}<span style="color:#475569;">${'☆'.repeat(5 - stars)}</span></span>`;
+                return BulletCard.renderOverallStarsHtml(prof.overallStars, { tierKey: prof.tierKey, exactScore: prof.overallExact });
             } catch { /* fallback */ }
         }
         return '';
@@ -1576,6 +1619,7 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
 
     els.refineToggle?.addEventListener('click', () => {
         if (session.state !== 'picking') return;
+        if (session.viewMode !== 'refine' && !isRefinementFeatureUnlocked(game, context)) return;
         session.viewMode = session.viewMode === 'refine' ? 'fusion' : 'refine';
         renderAllDom();
     });

@@ -7,6 +7,7 @@
  *  3) 同时记录「本局状态」与 localStorage 本地持久化，避免重复打扰。
  */
 import { CONFIG } from '../config.js';
+import { isRefinementFeatureUnlocked } from '../combat/ammo_refinement.js';
 
 export const DISCLOSURE_STORAGE_KEY = 'echo_alchemist_v12_disclosed_features';
 
@@ -16,6 +17,7 @@ export const DISCLOSURE_KEYS = Object.freeze({
     PINBOARD_EDIT: 'pinboard_edit',
     RUNE_INFUSION: 'rune_infusion',
     PEG_ASSIMILATION: 'peg_assimilation',
+    REFINEMENT_QUENCH: 'refinement_quench',
 });
 
 export const FEATURE_TIPS = Object.freeze({
@@ -57,7 +59,15 @@ export const FEATURE_TIPS = Object.freeze({
         badge: '钉盘同化',
         title: '属性珠同化了白钉！',
         body: '属性珠撞击普通白钉时有珍贵小概率永久同化白钉，亦可凭符文定点同化，让钉盘越打越强。',
-        accent: '#fbbf24',
+        accent: '#d29c2a',
+    }),
+    [DISCLOSURE_KEYS.REFINEMENT_QUENCH]: Object.freeze({
+        key: DISCLOSURE_KEYS.REFINEMENT_QUENCH,
+        icon: '⚗️',
+        badge: '超凡共鸣',
+        title: '检测到未知超凡共鸣',
+        body: '你的弹药某项属性已触及超凡阈值！可在倍率熔炉或弹药库中开启「淬火」，感应未知形态。',
+        accent: '#c49a45',
     }),
 });
 
@@ -185,6 +195,13 @@ export function shouldShowRuneInfusion(game) {
 }
 
 /**
+ * [Ver 13.3] 超凡淬火：仅当已有弹药触及任意超凡形态门槛（或已觉醒形态）时按需解锁
+ */
+export function shouldShowRefinement(game, context = null) {
+    return isRefinementFeatureUnlocked(game, context);
+}
+
+/**
  * 返回全量渐进式披露状态快照（供 UI 渲染与自动化验收读取）
  */
 export function getFeatureDisclosureState(game, { canFuse = true } = {}) {
@@ -204,6 +221,7 @@ export function getFeatureDisclosureState(game, { canFuse = true } = {}) {
         pinboardEdit: shouldShowPinboardEdit(game),
         runeInfusion: shouldShowRuneInfusion(game),
         pegAssimilation: assimilationCount >= 1,
+        refinementQuench: shouldShowRefinement(game),
         counts: {
             vault: vaultCount,
             attributedAmmo: attributedAmmoCount,

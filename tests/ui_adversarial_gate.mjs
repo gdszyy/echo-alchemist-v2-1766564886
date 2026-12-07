@@ -731,6 +731,22 @@ function check(gate, name, condition, detail = '') {
             && !enemyJsV131.includes('`+${Math.ceil(actualDamage - amount)}`'),
         'Ver 13.2 子弹形态保真、出货槽开放落位或 +1 清除存在缺口'
     );
+    // ── Ver 13.3 新增对抗门禁（超凡按需解锁+？？？遮罩 / 全站统一紧凑四维子弹卡 / 黑曜石古铜克制视觉体系） ──
+    check(
+        'G6',
+        'Ver 13.3 超凡按需解锁（未达门槛隐藏入口 + 仅展示符合条件形态且未觉醒遮罩为「？？？ 形态 + 概率」）与全站统一四维弹卡（.vbc-rail/.vbc-corner-bar）',
+        typeof refModV131.isRefinementFeatureUnlocked === 'function'
+            && typeof refModV131.isRefinementFormDiscovered === 'function'
+            && plinkoUi.includes('isRefinementFeatureUnlocked')
+            && vaultJs.includes('isRefinementFeatureUnlocked')
+            && vaultJs.includes('？？？ 形态')
+            && vaultJs.includes('vbc-rail')
+            && bulletCardJsV132.includes('vbc-corner-bar')
+            && bulletCardJsV132.includes('renderMysteryForgedCardHtml')
+            && plinkoCss.includes('--ea-brass-cta:')
+            && plinkoCss.includes('.vbc-rail'),
+        'Ver 13.3 超凡按需解锁、？？？ 遮罩、全站统一四维弹卡或黑曜石古铜设计令牌存在缺口'
+    );
     check(
         'G8',
         'Ver 13.0 技能渐进解锁（0技→首满过载削弱→Lv3）+ 炼金默认常驻 + 伤害统计汉化与 3×3 符文图鉴',
