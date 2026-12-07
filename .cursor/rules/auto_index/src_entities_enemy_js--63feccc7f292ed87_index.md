@@ -1,7 +1,7 @@
 # src/entities/enemy.js 函数索引
 
 > code-indexer 2.3.0 | 总行数: 12866 | 函数数: 273 | 语言: javascript
-> Source SHA256: `d500b7e600a6560c40ef48bf4895f7730282d9231af9c6b630ec8c67f57f23d6`
+> Source SHA256: `fb99539b8f4f6f87bf16ae65d0351b8b4654eafffc00e1697a6cf7ca1d3cde3c`
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 **巨型函数警告**: 本文件包含 12 个超过 200 行的函数。

@@ -1,7 +1,7 @@
 # 自动函数索引汇总 (Auto Index)
 
 > code-indexer 2.3.0 | 扫描根: src
-> Source manifest SHA256: `5353cda3bdf127bfcd4001b026b5619d3b873a50d3cc76656800adb8c0394200`
+> Source manifest SHA256: `764da486ec826845066e086830a20d71d81392b3017d025f4326deb85037bfea`
 > **本文件由脚本自动生成，严禁手动编辑。**
 
 ## 已索引文件 (53 个)

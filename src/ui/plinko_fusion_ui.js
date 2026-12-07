@@ -979,7 +979,7 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
 
         els.refineToggle.disabled = locked;
         if (session.viewMode === 'refine') {
-            els.refineToggle.innerHTML = '← 返回熔炉';
+            els.refineToggle.innerHTML = '← 熔炉';
             els.refineToggle.style.cssText = 'background:#fbbf24 !important;color:#090d16 !important;border:1.5px solid #fef08a !important;opacity:1 !important;';
         } else if (locked) {
             els.refineToggle.innerHTML = '⏳ 精炼';

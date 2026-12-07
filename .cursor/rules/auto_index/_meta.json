@@ -18,7 +18,7 @@
       "force": false
     },
     "source_count": 176,
-    "source_manifest_sha256": "5353cda3bdf127bfcd4001b026b5619d3b873a50d3cc76656800adb8c0394200"
+    "source_manifest_sha256": "764da486ec826845066e086830a20d71d81392b3017d025f4326deb85037bfea"
   },
   "indexed": [
     {
@@ -77,14 +77,14 @@
       "file": "src/combat_system.js",
       "lines": 8718,
       "funcs": 184,
-      "source_sha256": "93b01ff18acd59ca65e32fecb13a20667fd253d6795e8bef32d9dece68d318dd",
+      "source_sha256": "9337656ace50e4c1a2892f218c1bc4c0e4a21ef22bab8aeba375e68786148b8a",
       "language": "javascript",
       "generated": false,
       "sections": 19,
       "module_sections": 7,
       "mega_funcs": 7,
       "index_path": ".cursor/rules/auto_index/src_combat_system_js--4604f902df926ee7_index.md",
-      "index_sha256": "a76f98be5aa5dadcef052e34bbe7a0eee56700ca576d1b84fee6e54d83e7e400"
+      "index_sha256": "a835856509c7bd6a58df832ac6a81f270ddbaad10d4c094cf3f5b76c5dcac8ed"
     },
     {
       "file": "src/config.js",
@@ -155,14 +155,14 @@
       "file": "src/entities/enemy.js",
       "lines": 12866,
       "funcs": 273,
-      "source_sha256": "d500b7e600a6560c40ef48bf4895f7730282d9231af9c6b630ec8c67f57f23d6",
+      "source_sha256": "fb99539b8f4f6f87bf16ae65d0351b8b4654eafffc00e1697a6cf7ca1d3cde3c",
       "language": "javascript",
       "generated": false,
       "sections": 29,
       "module_sections": 7,
       "mega_funcs": 12,
       "index_path": ".cursor/rules/auto_index/src_entities_enemy_js--63feccc7f292ed87_index.md",
-      "index_sha256": "55b3bb96820680e6cde794a572801fc75822e216bf4916bb258a0ccc28cbd6d0"
+      "index_sha256": "6dd29b71f56f955ce596aeaa355eae4788a290e5fa5e59b514c1909cd600f2cc"
     },
     {
       "file": "src/entities/projectile.js",
@@ -532,14 +532,14 @@
       "file": "src/ui/plinko_fusion_ui.js",
       "lines": 2410,
       "funcs": 60,
-      "source_sha256": "aae63283e661bbcb9b45df539310ee7860f2548a709a124f2015ca08ec1860d7",
+      "source_sha256": "a3dd61168aeee795604dcf6ca56bd52f5b58ee1738ce18cffd65acf9cf9e0dde",
       "language": "javascript",
       "generated": false,
       "sections": 0,
       "module_sections": 0,
       "mega_funcs": 2,
       "index_path": ".cursor/rules/auto_index/src_ui_plinko_fusion_ui_js--d227e005f018fb25_index.md",
-      "index_sha256": "a91168f3f58c3d5b3f8877f6eccdf29dde9e70861d5e30a88ca76f846236aa01"
+      "index_sha256": "9590f23d242e74947525fbfcfb3304822f4e21dd2948beb2f082e9a5a7c767eb"
     },
     {
       "file": "src/ui/progressive_disclosure.js",
@@ -1858,5 +1858,5 @@
       "message": "文件超过 2000 行但没有任何 模块级 @section 标记，AI 无法先按职责定位函数。"
     }
   ],
-  "root_index_sha256": "f0ddad963eee97d0a8e7ebfd01c2783e94a37a903e1ca86b01eb4f1828649531"
+  "root_index_sha256": "8a4730ca49dcce37e265dac899625a2e6b0cb9f0fa25e4b15baa2a6b4ae9445c"
 }
