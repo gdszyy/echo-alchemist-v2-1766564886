@@ -3395,3 +3395,278 @@ html.art-pixel #normal-workshop-dispatch-overlay .nwd-choice-card:focus-visible 
     border-color: #d4a644 !important;
     background: #1d212b !important;
 }
+
+/* ==========================================================================
+ * 11. [Ver 13.6] 全站图鉴与局内「ICON 插画 + 数量」视觉组件样式
+ * ========================================================================== */
+
+/* 真理之书跨浮层叠加模式（从分馏仪 / 熔炉 / 淬火 / 工坊 / 弹药详情 / 抽屉一键直达） */
+#phase-truth-book.is-from-overlay {
+    z-index: 10080 !important;
+}
+#phase-truth-book.is-from-overlay .truth-book-close {
+    width: auto;
+    padding: 0 12px;
+    font-size: 12px;
+    font-weight: 800;
+}
+
+/* 真理之书目录列表 → 2 列像素插画卡片网格 */
+#phase-truth-book #truth-entry-list {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+}
+#phase-truth-book .truth-visual-card {
+    border-radius: 0 !important;
+    min-height: 82px;
+    padding: 8px 6px !important;
+    margin-bottom: 0 !important;
+    background: #141923 !important;
+    color: #f0e8d4 !important;
+    border: 2px solid #3c4657 !important;
+    box-shadow: inset 1px 1px 0 rgba(240, 232, 212, 0.08), inset -2px -2px 0 #07060c, 2px 2px 0 #07060c;
+}
+#phase-truth-book .truth-visual-card.is-selected {
+    background: #241b0c !important;
+    border-color: #d4a644 !important;
+    box-shadow: inset 2px 2px 0 #f4c856, inset -2px -2px 0 #543612, 2px 2px 0 #07060c;
+}
+#phase-truth-book .truth-visual-art {
+    width: 38px;
+    height: 38px;
+    background: #0b0e16;
+    border: 1.5px solid #4a576c;
+    font-size: 22px;
+}
+#phase-truth-book .truth-visual-art img {
+    width: 32px;
+    height: 32px;
+    object-fit: contain;
+    image-rendering: pixelated;
+}
+html.art-pixel #phase-truth-book {
+    font-family: 'Fusion Pixel', 'Fusion Pixel 12px', 'Microsoft YaHei', monospace !important;
+    background: #0c0b14 !important;
+}
+html.art-pixel #phase-truth-book #truth-detail-panel,
+html.art-pixel #phase-truth-book .truth-category-btn,
+html.art-pixel #phase-truth-book .truth-search {
+    border-radius: 0 !important;
+}
+
+/* 底部抽屉「配方图鉴」：3 列像素弹珠插画网格 */
+.recipe-visual-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+}
+.recipe-visual-count {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 7px;
+    background: #141923;
+    border: 1.5px solid #4a576c;
+    color: #f3dfaa;
+    font-size: 11px;
+    font-weight: 900;
+}
+.recipe-visual-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+}
+.recipe-visual-tile {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    padding: 8px 4px;
+    background: #141923 !important;
+    color: #f0e8d4 !important;
+    border: 2px solid #3c4657 !important;
+    border-radius: 0 !important;
+    cursor: pointer;
+    box-shadow: inset 1px 1px 0 rgba(240, 232, 212, 0.08), inset -2px -2px 0 #07060c, 2px 2px 0 #07060c;
+}
+.recipe-visual-tile:hover,
+.recipe-visual-tile:focus-visible {
+    border-color: #d4a644 !important;
+    background: #1e222e !important;
+}
+.recipe-visual-orb {
+    width: 34px;
+    height: 34px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #0b0e16;
+    border: 1.5px solid #4a576c;
+    border-radius: 999px;
+}
+.recipe-visual-img {
+    width: 26px;
+    height: 26px;
+    object-fit: contain;
+    image-rendering: pixelated;
+    display: block;
+}
+.recipe-visual-glyph { font-size: 18px; line-height: 1; }
+.recipe-visual-name { font-size: 11px; font-weight: 900; color: #f0e8d4; }
+.recipe-visual-tag { font-size: 9.5px; font-weight: 800; color: #e6c068; }
+
+/* 词条图鉴可折叠详情抽屉（列表保持纯法阵插图 + 符文 ICON×数量） */
+.rcx-detail-drawer {
+    border-top: 1px solid #282e3c;
+    padding-top: 6px;
+}
+.rcx-detail-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 8px;
+    background: #181d25;
+    color: #f0e8d4;
+    border: 1.5px solid #4a576c;
+    font-size: 10.5px;
+    font-weight: 800;
+    cursor: pointer;
+    list-style: none;
+    user-select: none;
+}
+.rcx-detail-toggle::-webkit-details-marker { display: none; }
+.rcx-detail-drawer[open] .rcx-detail-toggle {
+    border-color: #d4a644;
+    color: #f4d58d;
+    margin-bottom: 6px;
+}
+.rcx-detail-body {
+    padding: 6px 8px;
+    background: #0c0f18;
+    border: 1px solid #2c3648;
+}
+
+/* 分馏仪顶栏 40 球配比「像素弹珠 ICON 插画 + 数量」条 */
+.gacha-comp-strip {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+.gacha-comp-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 1.5px 5px;
+    background: #141923;
+    border: 1.5px solid #3c4657;
+    color: #f0e8d4;
+    font-size: 10.5px;
+    font-weight: 900;
+    line-height: 1.15;
+}
+.gacha-comp-chip.is-miracle {
+    background: #291f0d;
+    border-color: #d4a644;
+    color: #fde047;
+}
+.gacha-comp-img {
+    width: 14px;
+    height: 14px;
+    object-fit: contain;
+    image-rendering: pixelated;
+    display: block;
+}
+.gacha-comp-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 999px;
+    display: inline-block;
+}
+.gacha-comp-star {
+    color: #fde047;
+    font-size: 11px;
+    line-height: 1;
+}
+
+/* 超凡淬火顶栏 ICON + 数量微标组 */
+.rf-topbar-icons {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: wrap;
+}
+.rf-mini-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 5px;
+    background: #141923;
+    border: 1px solid #4a576c;
+    color: #f0e8d4;
+    font-size: 10px;
+    font-weight: 900;
+    line-height: 1.2;
+}
+.rf-codex-btn,
+.gacha-codex-btn {
+    min-width: 30px !important;
+    padding: 0 7px !important;
+}
+
+/* 弹药解剖弹窗：2 列像素属性 ICON 插画 + 数量格（点选直达真理之书） */
+.vbc-anatomy-icon-grid {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+}
+.vbc-anatomy-tile {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 8px;
+    background: #141923 !important;
+    color: #f0e8d4 !important;
+    border: 1.5px solid #3c4657 !important;
+    border-radius: 0 !important;
+    cursor: pointer;
+    text-align: left;
+    box-shadow: inset 1px 1px 0 rgba(240, 232, 212, 0.06), 2px 2px 0 #07060c;
+}
+.vbc-anatomy-tile:hover,
+.vbc-anatomy-tile:focus-visible {
+    border-color: #d4a644 !important;
+}
+.vbc-anatomy-row-img {
+    width: 22px;
+    height: 22px;
+    object-fit: contain;
+    image-rendering: pixelated;
+    flex: 0 0 22px;
+    display: block;
+}
+.vbc-anatomy-tile .vbc-anatomy-row-name {
+    flex: 1 1 auto;
+    font-size: 11px;
+    font-weight: 800;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.vbc-anatomy-tile .vbc-anatomy-row-val {
+    flex: 0 0 auto;
+    font-size: 12px;
+    font-weight: 900;
+}
+.pf-talent-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 6px;
+    background: #291f0d;
+    border: 1px solid #a6823c;
+    color: #f3dfaa;
+    font-size: 10px;
+    font-weight: 800;
+}

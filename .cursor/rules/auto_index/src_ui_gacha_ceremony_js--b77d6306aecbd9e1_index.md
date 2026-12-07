@@ -1,7 +1,7 @@
 # src/ui/gacha_ceremony.js 函数索引
 
-> code-indexer 2.3.0 | 总行数: 2684 | 函数数: 45 | 语言: javascript
-> Source SHA256: `bb08c2df2d38b621e692ef1328a353aba24827a8f7cb14f73bd62359f12067e3`
+> code-indexer 2.3.0 | 总行数: 2730 | 函数数: 47 | 语言: javascript
+> Source SHA256: `c4e2762dd995065e2ac971f2030d105519cd3df1c17445656d5875461e5e239a`
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 **巨型函数警告**: 本文件包含 5 个超过 200 行的函数。
@@ -21,6 +21,8 @@
 | `（未分组）` | computeChamberDistribution | function | `computeChamberDistribution(game)` |  |
 | `（未分组）` | addCount | arrow | `addCount(type, n)` |  |
 | `（未分组）` | formatChamberDistributionSummary | function | `formatChamberDistributionSummary(plan)` |  |
+| `（未分组）` | renderChamberCompositionChipsHtml | function | `renderChamberCompositionChipsHtml(plan)` |  |
+| `（未分组）` | pushItem | arrow | `pushItem(type, count, opts = {})` |  |
 | `（未分组）` | buildFunnelBag | function | `buildFunnelBag(plan, rng = Math.random)` |  |
 | `（未分组）` | rollRelicGatedMarbles | function | `rollRelicGatedMarbles(game, count = 3, rng = Math.random)` |  |
 | `（未分组）` | getArcadeGachaCandidateCount | function | `getArcadeGachaCandidateCount(game)` |  |

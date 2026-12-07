@@ -25,7 +25,7 @@ import { eventBus, EVENT_TYPES } from './event_bus.js';
 import { Vec2, adjustColorBrightness } from './utils/math_utils.js';
 import { RUNEWORD_DB, ELEMENT_RESONANCE_DB } from './rune_config.js';
 import { ENEMY_V2_METADATA, ENEMY_V2_BY_ID } from './data/enemy_v2_metadata.js';
-import { getAttributeIconSrcByKey, getBossPreviewIconSrc, getEnemyAffixIconSrc, getEnemyV2IconSrc } from './bitmap_icons.js';
+import { getAmmoIconSrcByKey, getAttributeIconSrcByKey, getBossPreviewIconSrc, getEnemyAffixIconSrc, getEnemyV2IconSrc } from './bitmap_icons.js';
 import { resolveEnemyVisualAsset, describeAssetHitStatus } from './data/enemy_visual_assets.js';
 import {
     pixiCleanupAllEffects,
@@ -822,6 +822,72 @@ const TRUTH_BOOK_CORE_ENTRIES = [
             { type: 'wait', frames: 120 },
             { type: 'reset' }
         ]
+    },
+    {
+        id: 'truth_core_fractionator',
+        categoryId: 'core',
+        title: '炼金分馏仪（三段筛选）',
+        icon: '⚗️',
+        tags: ['40球摇10', '出齐放行', '6通6滞', '余烬保底'],
+        content: '每次析出新弹珠依次经过三段纯物理漏斗：\n① 混汞摇球釜：40 颗按回合概率配比的真实弹珠在圆形琉璃釜内旋转翻滚，逐颗抽出 10 颗（天赋/遗物可扩容至 15/20 颗）排入候审轨，集齐全部数量后才统一开启总闸放行。\n② 十二曜黄铜分馏轮：12 扇形格交替排布 6 通行格与 6 暗铁滞留格；每处滞留格仅封锁 1 颗即锁死，后续弹珠会物理反弹顶滑入相邻通行格。\n③ 秘银裁定钉盘：5 行对称钉盘底设 4 开放出货口与 4 封闭落空槽（~50% 通过率）；若极小概率 0 颗出货，自动触发「🔥 炼金余烬补偿」赠送 1 枚纯净胚珠；出货超过 3 枚时溢出弹药自动存入弹药库。',
+        loop: [
+            { type: 'log', text: '① 混汞摇球釜：40 球抽满 10 颗齐备开闸' },
+            { type: 'wait', frames: 80 },
+            { type: 'log', text: '② 十二曜分馏轮：6 通 6 滞，死格满 1 顶滑通行' },
+            { type: 'wait', frames: 80 },
+            { type: 'log', text: '③ 秘银裁定钉盘：~50% 析出，0 货触发余烬保底' },
+            { type: 'wait', frames: 120 },
+            { type: 'reset' }
+        ]
+    },
+    {
+        id: 'truth_core_plinko_forge',
+        categoryId: 'core',
+        title: '炼金倍率熔炉（12槽合成）',
+        icon: '🔥',
+        tags: ['12槽倍率', '×0~×3', '中段倾台', '自动入库'],
+        content: '选定 1 枚主弹与 1 枚副弹（优先从弹药库存挑副弹，不占现役 3 槽），副弹属性会拆解为彩色元素/弹道属性珠投入 11 行 12 槽物理钉盘：\n• 槽位倍率：中间 6 格为 ×0，两侧边缘为 ×1 / ×2，且边缘槽按熔炉天赋概率刷新为 ×3（上限 ×3）。\n• 倾台操控：弹珠穿过第 2~8 行中段窗口时，可通过底部滑条或手机陀螺仪施加真实侧向倾台偏转，导向两侧高倍槽。\n• 合成保护：未参与合成的新弹自动留存至弹药库，不会消失。',
+        loop: [
+            { type: 'log', text: '副弹拆解为属性珠投入 12 槽倍率熔炉' },
+            { type: 'wait', frames: 80 },
+            { type: 'log', text: '中段窗口左右倾台，引导属性珠落入边缘高倍槽' },
+            { type: 'wait', frames: 80 },
+            { type: 'log', text: '属性逐颗 3D 慢动作合入主弹完成进化' },
+            { type: 'wait', frames: 120 },
+            { type: 'reset' }
+        ]
+    },
+    {
+        id: 'truth_core_refinement',
+        categoryId: 'core',
+        title: '八大超凡概率淬火',
+        icon: '✨',
+        tags: ['10%→100%', '微裂垫刀+15%', 'R3首炼券', '按需解锁'],
+        content: '当任意弹药单项弹道/元素层数达到超凡门槛时，自动解锁超凡淬火页签（未首次觉醒前以「？？？ 形态」隐藏真名）：\n• 八大独立超凡：疾风（弹射3/6/9起）、飞剑（穿透3/6/9起）、星雨（散射3/6起）、熔核（火焰4/8/12起）、冰棺（冰霜4/8/12起）、磁暴（闪电4/8/12起）、瘟疫（剧毒4/8/12起）、棱镜（多元素总和6起）。\n• 概率与保护：起步 10% 至满额 100%；淬火微裂仅轻损 1 层属性、下次该形态成功率永久 +15%（垫刀）并返还 3 碎片；第 3 回合赠 R3 首炼券可免费 100% 觉醒 Ⅰ 阶；淬火绝不锁连射，换弹最多降 1 阶传承。',
+        loop: [
+            { type: 'log', text: '单属性达门槛自动感应未知超凡形态' },
+            { type: 'wait', frames: 80 },
+            { type: 'log', text: '微裂仅损 1 层 · 垫刀 +15% · 返 3 碎片' },
+            { type: 'wait', frames: 80 },
+            { type: 'log', text: 'R3 首炼券免费 100% 觉醒 Ⅰ 阶超凡' },
+            { type: 'wait', frames: 120 },
+            { type: 'reset' }
+        ]
+    },
+    {
+        id: 'truth_core_workshop_dispatch',
+        categoryId: 'core',
+        title: '工坊整备与弹药库',
+        icon: '⚒️',
+        tags: ['三选一', '弹药入库', '破绽符文'],
+        content: '每个常规回合开始前进入炼金工坊整备三选一：\n• 研磨 3 枚新弹珠：经炼金分馏仪析出新弹珠并进入钉盘研磨，投珠前可编辑钉板模块或灌注符文。\n• 炼金倍率熔炉：从弹药库或现役弹匣挑选副弹拆解，通过 12 槽倍率熔炉强化主弹。\n• 破绽符文共鸣：直接获得 1 枚克制即将登场首领破绽的符文并回复 +1 SP。\n所有换下或未入选的子弹均自动存入弹药库，可随时无损换装。',
+        loop: [
+            { type: 'log', text: '工坊三选一：分馏研磨 / 倍率熔炉 / 破绽符文' },
+            { type: 'wait', frames: 90 },
+            { type: 'log', text: '换下弹药自动入库，无损换装或充当熔炉副弹' },
+            { type: 'wait', frames: 120 },
+            { type: 'reset' }
+        ]
     }
 ];
 
@@ -837,8 +903,10 @@ function normalizeTruthBookEntry(entry, categoryId) {
     }
     let iconSrc = entry.iconSrc || null;
     if (!iconSrc && resolvedCategoryId === 'enemy_affix') iconSrc = getEnemyAffixIconSrc(entry.id);
-    if (!iconSrc && resolvedCategoryId === 'attribute' && isPixelArtMode()) iconSrc = getAttributeIconSrcByKey(entry.id);
-    if (!iconSrc && resolvedCategoryId === 'boss' && isPixelArtMode()) {
+    if (!iconSrc && resolvedCategoryId === 'attribute') {
+        iconSrc = getAmmoIconSrcByKey(entry.id) || getAttributeIconSrcByKey(entry.id);
+    }
+    if (!iconSrc && resolvedCategoryId === 'boss') {
         iconSrc = getBossPreviewIconSrc(entry.trainingScenarioId);
     }
     return {
@@ -1059,10 +1127,59 @@ class UIManager {
         document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
         const tabEl = document.getElementById(`tab-${tabName}`);
         if (tabEl) tabEl.classList.remove('hidden');
+        // 切换到配方图鉴时动态渲染像素插画可视化网格（点选即直达真理之书看详细说明与演示）
+        if (tabName === 'recipe') {
+            this.renderRecipeVisualCodex();
+        }
         // 如果切换到伤害统计标签，更新显示
         if (tabName === 'damage') {
             game.ui_updateDamageStats();
         }
+    }
+
+    /**
+     * [Ver 13.6] 底部抽屉「配方图鉴」：用像素弹珠/属性插画网格替代纯文字说明，点击任意条目直达真理之书详看公式与演示
+     */
+    renderRecipeVisualCodex() {
+        const tabEl = document.getElementById('tab-recipe');
+        if (!tabEl) return;
+        const attrs = (TRUTH_BOOK_DATA.attributes || []);
+        const gridItems = attrs.map(entry => {
+            const iconSrc = getAmmoIconSrcByKey(entry.id) || getAttributeIconSrcByKey(entry.id);
+            const tag = (entry.tags && entry.tags[0]) ? entry.tags[0] : '';
+            const visual = iconSrc
+                ? `<img src="${iconSrc}" alt="${entry.name}" class="recipe-visual-img" loading="lazy" />`
+                : `<span class="recipe-visual-glyph">${entry.icon || '✦'}</span>`;
+            return `
+                <button type="button" class="recipe-visual-tile" data-recipe-codex-id="${entry.id}" title="点击查看${entry.name}图鉴说明与实战演示">
+                    <span class="recipe-visual-orb">${visual}</span>
+                    <span class="recipe-visual-name">${entry.name}</span>
+                    ${tag ? `<span class="recipe-visual-tag">${tag}</span>` : ''}
+                </button>
+            `;
+        }).join('');
+        tabEl.innerHTML = `
+            <div class="recipe-visual-head">
+                <span class="recipe-visual-count">✦ ${attrs.length}</span>
+                <button type="button" class="pf-mini-btn recipe-open-truth-btn" data-open-truth-attr>📖 完整图鉴</button>
+            </div>
+            <div class="recipe-visual-grid">${gridItems}</div>
+        `;
+        tabEl.querySelector('[data-open-truth-attr]')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (typeof window !== 'undefined' && typeof window.game?.ui_openTruthBook === 'function') {
+                window.game.ui_openTruthBook({ fromOverlay: true, entryId: attrs[0]?.id || 'pyro' });
+            }
+        });
+        tabEl.querySelectorAll('[data-recipe-codex-id]').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const id = btn.dataset.recipeCodexId;
+                if (typeof window !== 'undefined' && typeof window.game?.ui_openTruthBook === 'function') {
+                    window.game.ui_openTruthBook({ fromOverlay: true, entryId: id });
+                }
+            });
+        });
     }
 
     _stopSkillBarTurnWatch() {
@@ -6173,11 +6290,11 @@ class TruthBook {
     createListButton(entry) {
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = 'truth-list-btn flex items-center gap-3 p-3 w-full bg-slate-800/40 border border-slate-700/50 rounded-xl hover:bg-cyan-900/20 hover:border-cyan-500/50 transition-all text-left group mb-2';
+        btn.className = 'truth-list-btn truth-visual-card flex flex-col items-center justify-center gap-1.5 p-2.5 bg-slate-800/50 border border-slate-700/60 hover:bg-amber-900/20 hover:border-amber-500/60 transition-all text-center group';
         btn.dataset.entryId = entry.id;
         btn.setAttribute('aria-current', String(this.currentEntry?.id === entry.id));
         const iconWrap = document.createElement('span');
-        iconWrap.className = 'text-2xl group-hover:scale-110 transition-transform filter drop-shadow-md truth-list-icon';
+        iconWrap.className = 'truth-list-icon truth-visual-art flex items-center justify-center group-hover:scale-105 transition-transform';
         if (entry.iconSrc) {
             const img = document.createElement('img');
             img.src = entry.iconSrc;
@@ -6190,20 +6307,19 @@ class TruthBook {
         } else {
             iconWrap.textContent = entry.icon || '◇';
         }
-        const textWrap = document.createElement('div');
-        textWrap.className = 'flex flex-col min-w-0';
         const title = document.createElement('span');
-        title.className = 'text-sm font-bold text-slate-300 group-hover:text-cyan-100 transition-colors truncate';
+        title.className = 'truth-visual-title text-xs font-bold text-slate-200 group-hover:text-amber-200 transition-colors truncate w-full';
         title.textContent = entry.title || entry.name;
-        const subtitle = document.createElement('span');
-        subtitle.className = 'text-[9px] text-slate-500 uppercase tracking-wider group-hover:text-cyan-400/70 truncate';
-        subtitle.textContent = (entry.tags && entry.tags[0]) || entry.categoryId || '条目';
-        textWrap.append(title, subtitle);
-        btn.append(iconWrap, textWrap);
+        const badgeText = (entry.tags && entry.tags[0]) ? entry.tags[0] : '';
+        const badge = document.createElement('span');
+        badge.className = 'truth-visual-badge text-[9px] text-amber-300/90 font-bold truncate max-w-full';
+        badge.textContent = badgeText;
+        btn.append(iconWrap, title);
+        if (badgeText) btn.appendChild(badge);
         btn.onclick = () => this.showEntry(entry, btn);
         if (this.currentEntry && this.currentEntry.id === entry.id) {
-            btn.classList.remove('border-slate-700/50', 'bg-slate-800/40');
-            btn.classList.add('border-cyan-500', 'bg-cyan-900/30');
+            btn.classList.remove('border-slate-700/60', 'bg-slate-800/50');
+            btn.classList.add('border-amber-400', 'bg-amber-950/40', 'is-selected');
         }
         return btn;
     }
@@ -6299,12 +6415,12 @@ class TruthBook {
         }
         document.querySelectorAll('.truth-list-btn').forEach(b => {
             b.setAttribute('aria-current', String(b === btnElement));
-            b.classList.remove('border-cyan-500', 'bg-cyan-900/30');
-            b.classList.add('border-slate-700/50', 'bg-slate-800/40');
+            b.classList.remove('border-amber-400', 'bg-amber-950/40', 'is-selected', 'border-cyan-500', 'bg-cyan-900/30');
+            b.classList.add('border-slate-700/60', 'bg-slate-800/50');
         });
         if (btnElement) {
-            btnElement.classList.remove('border-slate-700/50', 'bg-slate-800/40');
-            btnElement.classList.add('border-cyan-500', 'bg-cyan-900/30');
+            btnElement.classList.remove('border-slate-700/60', 'bg-slate-800/50');
+            btnElement.classList.add('border-amber-400', 'bg-amber-950/40', 'is-selected');
         }
         this.startDemo(entry);
         if (window.matchMedia?.('(max-width: 720px)').matches) {

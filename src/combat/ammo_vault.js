@@ -306,11 +306,14 @@ export function renderRefinementWorkspaceHtml(game, state = {}, options = {}) {
 
     const headerStripHtml = `
         <div class="rf-topbar">
-            <span class="rf-topbar-stat">超凡淬火 · 本局 ${runRefineCount}/${MAX_REFINE_PER_RUN}</span>
-            ${hasTicket
-                ? `<span class="rf-ticket-badge">🎫 R3首炼券 · Ⅰ阶免费100%</span>`
-                : `<span class="rf-topbar-meta">微裂仅损1层 · 垫刀+15% · 返3碎片</span>`
-            }
+            <span class="rf-topbar-stat">⚗️ ${runRefineCount}/${MAX_REFINE_PER_RUN}</span>
+            <span class="rf-topbar-icons">
+                ${hasTicket
+                    ? `<span class="rf-ticket-badge">🎫 Ⅰ阶 100%</span>`
+                    : `<span class="rf-mini-pill" title="淬火微裂仅损 1 层">💔-1</span><span class="rf-mini-pill" title="垫刀下次成功率 +15%">⚒️+15%</span><span class="rf-mini-pill" title="微裂返还 3 碎片">💎+3</span>`
+                }
+                <button type="button" class="pf-mini-btn rf-codex-btn" data-refine-codex aria-label="查看超凡淬火图鉴说明" title="图鉴说明">📖</button>
+            </span>
         </div>
     `;
 
@@ -429,8 +432,8 @@ export function renderRefinementWorkspaceHtml(game, state = {}, options = {}) {
                 ? `<span style="font-size:11.5px;font-weight:900;color:${activeDef.color};">${activeDef.icon} ${curRankLabel} ➜ ${nextRankLabel}</span>`
                 : `<span style="font-size:11.5px;font-weight:900;color:#e8cf8e;">◈ ？？？ · 未知超凡形态</span>`;
             const successText = discovered
-                ? preview.tier.effect
-                : `首次觉醒后揭晓真实超凡形态与专属机制（由 ${activeDef.sourceLabel} 共鸣触发）`;
+                ? `${activeDef.icon} ${nextRankLabel}`
+                : `◈ ？？？ 形态`;
             const afterCardHtml = discovered
                 ? renderCompareBulletCard(preview.after, '成功态', 'primary')
                 : BulletCard.renderMysteryForgedCardHtml(preview.before, {
@@ -442,14 +445,14 @@ export function renderRefinementWorkspaceHtml(game, state = {}, options = {}) {
             detailHtml = `
                 <div class="rf-section-head">
                     <span class="rf-section-title">淬火预演</span>
-                    <span class="rf-section-hint">成功率 ${chancePct}%</span>
+                    <span class="rf-section-hint">${chancePct}%</span>
                 </div>
                 <div class="rf-detail-panel">
                     <div class="rf-prob-head">
                         ${headingHtml}
                         <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;">
-                            ${status.ticketApplied ? `<span class="rf-ticket-badge">🎫 首炼券 100%</span>` : ''}
-                            ${pityPct > 0 ? `<span class="rf-pity-pill ${pityPct >= 30 ? 'is-warm' : ''}">垫刀 +${pityPct}%</span>` : ''}
+                            ${status.ticketApplied ? `<span class="rf-ticket-badge">🎫 100%</span>` : ''}
+                            ${pityPct > 0 ? `<span class="rf-pity-pill ${pityPct >= 30 ? 'is-warm' : ''}">⚒️+${pityPct}%</span>` : ''}
                             <span class="rf-prob-pct ${detailBarTier}">${chancePct}%</span>
                         </div>
                     </div>
@@ -459,7 +462,7 @@ export function renderRefinementWorkspaceHtml(game, state = {}, options = {}) {
                     <div class="rf-kv-list">
                         <div class="rf-kv-row"><span class="rf-kv-key">消耗</span><span class="rf-kv-val">${formatCostSummary(preview)}</span></div>
                         <div class="rf-kv-row"><span class="rf-kv-key">成功</span><span class="rf-kv-val">${successText}</span></div>
-                        <div class="rf-kv-row"><span class="rf-kv-key">微裂</span><span class="rf-kv-val">概率 ${failPct}% · 仅损 ${preview.failLoss} 层 · 垫刀 +15% · 返 ${preview.failRefundFragments} 碎片</span></div>
+                        <div class="rf-kv-row"><span class="rf-kv-key">微裂</span><span class="rf-kv-val">${failPct}% · 💔-${preview.failLoss} · ⚒️+15% · 💎+${preview.failRefundFragments}</span></div>
                     </div>
                 </div>
                 <div class="av-refine-compare">
@@ -552,6 +555,11 @@ export function bindRefinementWorkspaceEvents(container, game, state, { context 
             }
             if (typeof onRefresh === 'function') onRefresh();
         });
+    });
+    container.querySelector('[data-refine-codex]')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        audio.playUiClick('tap');
+        game?.ui_openTruthBook?.({ fromOverlay: true, entryId: 'truth_core_refinement' });
     });
     container.querySelectorAll('[data-refine-recipe]').forEach(btn => {
         btn.addEventListener('click', (e) => {
@@ -720,12 +728,14 @@ export function openAmmoVaultModal(game, { onOpenFusion = null, onClose = null, 
                 <div class="pf-topbar">
                     <div class="pf-title-group">
                         <div class="pf-title">
-                            <span>${refineUnlocked ? '弹药库与淬火' : '弹药库存'}</span>
-                            <span class="pf-ev-badge">库存 ${vault.length}/${MAX_AMMO_VAULT_SIZE}</span>
+                            <span>${refineUnlocked ? '📦 弹药库与淬火' : '📦 弹药库存'}</span>
+                            <span class="pf-ev-badge">📦 ${vault.length}/${MAX_AMMO_VAULT_SIZE}</span>
                         </div>
-                        <div class="pf-subtitle">${activeTab === 'refine' ? '符合条件自动浮现未知超凡形态，微裂轻损 1 层 & 垫刀 +15%' : '点选出战槽后可与库存弹药无损互换'}</div>
                     </div>
-                    <button type="button" class="pf-mini-btn" data-av-close>完成</button>
+                    <div class="pf-top-actions">
+                        <button type="button" class="pf-mini-btn" data-av-codex aria-label="查看弹药库与淬火图鉴说明" title="图鉴说明">📖</button>
+                        <button type="button" class="pf-mini-btn" data-av-close>完成</button>
+                    </div>
                 </div>
 
                 ${tabBarHtml}
@@ -738,6 +748,14 @@ export function openAmmoVaultModal(game, { onOpenFusion = null, onClose = null, 
             </div>
         `;
 
+        overlay.querySelector('[data-av-codex]')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            audio.playUiClick('tap');
+            game?.ui_openTruthBook?.({
+                fromOverlay: true,
+                entryId: activeTab === 'refine' ? 'truth_core_refinement' : 'truth_core_workshop_dispatch',
+            });
+        });
         overlay.querySelectorAll('[data-av-close]').forEach(btn => {
             btn.addEventListener('click', (e) => {
                 e.stopPropagation();

@@ -532,9 +532,10 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
                         <span>🔥 炼金倍率熔炉</span>
                         <span class="pf-ev-badge" data-pf="ev"></span>
                     </div>
-                    <div class="pf-subtitle" data-pf="sub">先选定主弹与副弹，再将副弹拆成属性珠投入倍率机</div>
+                    <div class="pf-subtitle" data-pf="sub">主 + 副 ➜ 12槽 · ×0~×3</div>
                 </div>
                 <div class="pf-top-actions">
+                    <button type="button" class="pf-mini-btn" data-pf="codex" aria-label="查看倍率熔炉图鉴说明" title="图鉴说明">📖</button>
                     <button type="button" class="pf-mini-btn pf-refine-toggle-btn" data-pf="refine-toggle" hidden style="display:none;">⚗️ 淬火</button>
                     <button type="button" class="pf-mini-btn" data-pf="cancel">返回</button>
                 </div>
@@ -581,6 +582,7 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
     const els = {
         ev: root.querySelector('[data-pf="ev"]'),
         sub: root.querySelector('[data-pf="sub"]'),
+        codex: root.querySelector('[data-pf="codex"]'),
         refineToggle: root.querySelector('[data-pf="refine-toggle"]'),
         cancel: root.querySelector('[data-pf="cancel"]'),
         altar: root.querySelector('[data-pf="altar"]'),
@@ -1052,11 +1054,11 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
             ? `12槽 · 期望×${board.expectedMultiplier.toFixed(2)} · 升格+${mutCount}`
             : `12槽 · 期望×${board.expectedMultiplier.toFixed(2)}`;
         if (session.viewMode === 'refine' && els.sub) {
-            els.sub.textContent = '超凡共鸣淬火 · 未觉醒形态以「？？？」呈现';
+            els.sub.textContent = '⚗️ 超凡淬火 · 10%→100%';
         } else if (session.state === 'picking' && els.sub) {
             els.sub.textContent = mutCount > 0
-                ? `12 槽零中段 · 本轮 ${mutCount} 处外翼升格（最高 ×3）`
-                : `12 槽零中段（外翼 ${tier3Pct}% 刷 ×3）· 倾台导向两侧高倍槽`;
+                ? `12槽 · ⚖️ ×0~×3 · ✨升格×${mutCount}`
+                : `12槽 · ⚖️ ×0~×3 · ✨×3率 ${tier3Pct}%`;
         }
     };
 
@@ -1164,14 +1166,20 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
         if (session.state === 'picking') {
             const donorRecipe = getRecipeByRef(session.donor);
             const marbles = dissolveDonorToMarbles(donorRecipe, talents);
+            const summary = summarizeDonorMarbles(donorRecipe, talents);
+            const orbChips = summary.groups.map(g => {
+                const url = getElementalMarbleDataUrl(g.key, false);
+                const am = getAttrMeta(g.key);
+                return `<span class="pf-orb-count" style="color:${am.color};" title="${am.name} ×${g.weight}"><img src="${url}" alt="${am.name}" class="pf-micro-orb"/>×${g.weight}</span>`;
+            }).join('');
             const activeTalents = [];
-            if (talents.slotWiden > 0) activeTalents.push(`扩口Lv${talents.slotWiden}`);
-            if (talents.slagSalvage > 0) activeTalents.push(`回收Lv${talents.slagSalvage}`);
-            if (talents.magnetBias > 0) activeTalents.push(`倾台增幅+${Math.round(board.magnetMaxBias * 100)}%`);
-            if (talents.essenceClone > 0) activeTalents.push(`增殖Lv${talents.essenceClone}`);
-            if (talents.critOverload > 0) activeTalents.push(`过载Lv${talents.critOverload}`);
-            els.tally.innerHTML = `<span>副弹拆出 ${marbles.length} 颗属性珠 · 滚落时可左右倾斜台面导向高倍槽${activeTalents.length ? ` · ✨${activeTalents.join('/')}` : ''}</span>`;
-            els.action.textContent = `🔥 开始拆解并投入熔炉（${marbles.length} 颗珠）`;
+            if (talents.slotWiden > 0) activeTalents.push(`扩口${talents.slotWiden}`);
+            if (talents.slagSalvage > 0) activeTalents.push(`回收${talents.slagSalvage}`);
+            if (talents.magnetBias > 0) activeTalents.push(`倾+${Math.round(board.magnetMaxBias * 100)}%`);
+            if (talents.essenceClone > 0) activeTalents.push(`增殖${talents.essenceClone}`);
+            if (talents.critOverload > 0) activeTalents.push(`过载${talents.critOverload}`);
+            els.tally.innerHTML = `<div class="pf-tally-gains">${orbChips || `<span>⚪×${marbles.length}</span>`}${activeTalents.length ? `<span class="pf-talent-chip">✨${activeTalents.join(' · ')}</span>` : ''}</div>`;
+            els.action.textContent = `🔥 投入熔炉（×${marbles.length}）`;
             els.action.disabled = false;
             return;
         }
@@ -1672,6 +1680,14 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
         else game.workshop_renderHud?.();
     };
 
+    els.codex?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        audio.playUiClick('tap');
+        game?.ui_openTruthBook?.({
+            fromOverlay: true,
+            entryId: session.viewMode === 'refine' ? 'truth_core_refinement' : 'truth_core_plinko_forge',
+        });
+    });
     els.refineToggle?.addEventListener('click', () => {
         if (session.state !== 'picking') return;
         if (session.viewMode !== 'refine' && !isRefinementFeatureUnlocked(game, context)) return;

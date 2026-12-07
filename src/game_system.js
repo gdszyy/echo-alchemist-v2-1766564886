@@ -544,7 +544,7 @@ export const game_system = {
 
         // 暂停时跳过物理更新，但继续请求下一帧以保持 rAF 循环活跃
         if (this.isPaused) {
-            if (this._pauseTruthBookOpen) this.truthBook?.update();
+            if (this._pauseTruthBookOpen || this._overlayTruthBookOpen) this.truthBook?.update();
             this._rafId = requestAnimationFrame(() => this.sys_loop());
             return;
         }
@@ -639,7 +639,7 @@ export const game_system = {
         }
 
         // 4. 特殊阶段更新
-        if (this.phase === 'truth_book') {
+        if (this.phase === 'truth_book' || this._overlayTruthBookOpen) {
             this.truthBook.update();
         }
         if (this.phase === 'training') {

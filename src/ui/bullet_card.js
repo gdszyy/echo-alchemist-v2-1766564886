@@ -22,6 +22,7 @@ import {
 } from '../utils/ammo_readability.js';
 import { readQueuedShot } from '../combat/emplacement_load.js';
 import { getAmmoTokenDataUrl } from '../pixel/ammo_token.js';
+import { getAttributeIconSrcByKey } from '../bitmap_icons.js';
 import { drawCompositeAmmo, getScatterStackOffsets } from '../render/composite_ammo_visuals.js';
 
 export const BULLET_ATTR_META = {
@@ -635,54 +636,54 @@ export function openBulletAnatomyModal(game, ammoIndexOrRecipe = 0, options = {}
 
     const allRows = [];
     allRows.push({
+        key: 'damage',
         icon: '💎',
         name: '基础伤害',
         val: `${m.dmg}`,
         color: '#fca5a5',
-        desc: '单次碰撞基础伤害（火力维度权重 ×1.0，赤红标识）',
+        codexId: 'truth_core_ammo_replace',
     });
     if (m.extraMulticast > 0) {
         allRows.push({
+            key: 'multicast',
             icon: '⏩',
-            name: `连射+${m.extraMulticast} (${m.hits}连发)`,
+            name: `连射+${m.extraMulticast}`,
             val: `×${m.hits}`,
             color: '#93c5fd',
-            desc: `${MULTICAST_RULE_EXPLAINER}（火力维度权重 ×3.5，蔚蓝标识）`,
+            codexId: 'truth_core_ammo_replace',
         });
     }
     for (const entry of m.traits) {
         const meta = getAttrMeta(entry.key);
-        const weightNote = entry.key === 'pierce' ? '（弹道权重 ×2.0）'
-            : entry.key === 'scatter' ? '（弹道权重 ×2.6）'
-            : entry.key === 'bounce' ? '（弹道权重 ×1.0）'
-            : '';
         allRows.push({
+            key: entry.key,
             icon: meta.icon,
             name: meta.name,
-            val: `${entry.value} 层`,
+            val: `×${entry.value}`,
             color: meta.color,
-            desc: (CONFIG?.ui?.attributeDisplay?.[entry.key]?.desc || `携带 ${entry.value} 层「${meta.name}」属性效果`) + weightNote,
+            codexId: entry.key,
         });
     }
     for (const spec of sp.specials) {
         if (spec.isRefine) {
-            const metaDesc = REFINE_FORM_META[spec.key]?.desc || `超凡精炼形态：${spec.fullName || spec.label}`;
             allRows.push({
+                key: spec.key,
                 icon: spec.icon,
-                name: `${spec.fullName || spec.label}（超凡精炼）`,
-                val: `${spec.rankRoman || spec.value} 阶`,
+                name: `${spec.fullName || spec.label}`,
+                val: `${spec.rankRoman || spec.value}阶`,
                 color: spec.color,
-                desc: metaDesc,
+                codexId: 'truth_core_refinement',
             });
             continue;
         }
         if (allRows.some(r => r.name === spec.label)) continue;
         allRows.push({
+            key: spec.key,
             icon: spec.icon,
             name: spec.label,
-            val: spec.value > 1 ? `${spec.value} 阶` : '已觉醒',
+            val: spec.value > 1 ? `×${spec.value}` : '✓',
             color: spec.color,
-            desc: `特殊超凡形态：${spec.label}`,
+            codexId: spec.key,
         });
     }
 
@@ -723,21 +724,25 @@ export function openBulletAnatomyModal(game, ammoIndexOrRecipe = 0, options = {}
                         : `<span class="vbc-special-tag" style="color:${s.color};background:${s.bg};border-color:${s.border};">${s.icon}${s.label}</span>`
                 )).join('')}</div>` : ''}
             </div>
-            <div class="vbc-anatomy-list">
-                ${allRows.map(row => `
-                    <div class="vbc-anatomy-row">
-                        <span class="vbc-anatomy-row-icon">${row.icon}</span>
-                        <div class="vbc-anatomy-row-info">
-                            <div class="vbc-anatomy-row-name" style="color:${row.color};">${row.name}</div>
-                            <div class="vbc-anatomy-row-desc">${row.desc}</div>
-                        </div>
+            <div class="vbc-anatomy-list vbc-anatomy-icon-grid">
+                ${allRows.map(row => {
+                    const attrSrc = row.key ? getAttributeIconSrcByKey(row.key) : null;
+                    const iconVisual = attrSrc
+                        ? `<img src="${attrSrc}" alt="${row.name}" class="vbc-anatomy-row-img" />`
+                        : `<span class="vbc-anatomy-row-icon">${row.icon}</span>`;
+                    return `
+                    <button type="button" class="vbc-anatomy-row vbc-anatomy-tile" data-anatomy-codex="${row.codexId || ''}" title="点击查看${row.name}图鉴说明">
+                        ${iconVisual}
+                        <span class="vbc-anatomy-row-name" style="color:${row.color};">${row.name}</span>
                         <span class="vbc-anatomy-row-val" style="color:${row.color};">${row.val}</span>
-                    </div>
-                `).join('')}
+                    </button>
+                `;
+                }).join('')}
             </div>
             <div class="vbc-anatomy-foot">
                 ${typeof onToggleSelect === 'function' ? `<button type="button" class="pf-btn-primary vbc-anatomy-action vbc-anatomy-select">${isSelected ? '取消选择此弹' : '✓ 选择此弹上阵'}</button>` : ''}
                 ${(!isDirectRecipe && ammoIndex > 0) ? `<button type="button" class="pf-btn-primary vbc-anatomy-action vbc-anatomy-swap">⚡ 切换此弹入膛</button>` : ''}
+                <button type="button" class="pf-mini-btn vbc-anatomy-codex" data-anatomy-open-book>📖 图鉴</button>
                 <button type="button" class="pf-btn-secondary vbc-anatomy-action vbc-anatomy-ok">关闭</button>
             </div>
         </div>
@@ -747,6 +752,18 @@ export function openBulletAnatomyModal(game, ammoIndexOrRecipe = 0, options = {}
     overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
     overlay.querySelector('.vbc-anatomy-close')?.addEventListener('click', close);
     overlay.querySelector('.vbc-anatomy-ok')?.addEventListener('click', close);
+    overlay.querySelector('[data-anatomy-open-book]')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const firstCodex = allRows.find(r => r.codexId)?.codexId || 'pyro';
+        game?.ui_openTruthBook?.({ fromOverlay: true, entryId: firstCodex });
+    });
+    overlay.querySelectorAll('[data-anatomy-codex]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const cid = btn.dataset.anatomyCodex;
+            if (cid) game?.ui_openTruthBook?.({ fromOverlay: true, entryId: cid });
+        });
+    });
     overlay.querySelector('.vbc-anatomy-select')?.addEventListener('click', () => {
         close();
         onToggleSelect?.();

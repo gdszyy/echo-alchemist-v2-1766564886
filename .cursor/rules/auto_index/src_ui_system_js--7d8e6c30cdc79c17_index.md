@@ -1,7 +1,7 @@
 # src/ui_system.js 函数索引
 
-> code-indexer 2.3.0 | 总行数: 4145 | 函数数: 126 | 语言: javascript
-> Source SHA256: `cd54084241b3c398eac84ede3d60b32bfb0944333f9d099b11a3a8cae34dc9c5`
+> code-indexer 2.3.0 | 总行数: 4194 | 函数数: 128 | 语言: javascript
+> Source SHA256: `557fb451802b56f587efd7c84208494c8736eb9cbd09ae18675e14316f23ae46`
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 **巨型函数警告**: 本文件包含 4 个超过 200 行的函数。
@@ -50,6 +50,8 @@
 | `（未分组）` | finishWithPlan | arrow | `finishWithPlan(chosenPlan)` |  |
 | `（未分组）` | completeChoice | arrow | `completeChoice()` |  |
 | `（未分组）` | ui_showNormalWorkshopDispatch | method | `ui_showNormalWorkshopDispatch(terminalKey)` | ⚠️ 巨型函数，暂无内部节点 |
+| `（未分组）` | renderChip | arrow | `renderChip(iconHtml, label, bg = '#101622', border = '#3c4657', color = '#f0e8d4')` |  |
+| `（未分组）` | miniImg | arrow | `miniImg(src, fallback)` |  |
 | `（未分组）` | cleanup | arrow | `cleanup()` |  |
 | `（未分组）` | choose | arrow | `choose(choiceId)` |  |
 | `（未分组）` | ui_renderReplaceAmmoUI | method | `ui_renderReplaceAmmoUI()` | ⚠️ 巨型函数，见下方内部节点 |

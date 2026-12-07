@@ -1,7 +1,7 @@
 # src/systems.js 函数索引
 
-> code-indexer 2.3.0 | 总行数: 6681 | 函数数: 151 | 语言: javascript
-> Source SHA256: `bd9ff74ef2122899b6a818ce54b68e710be655ec22acba4bfe98562bfa382fd0`
+> code-indexer 2.3.0 | 总行数: 6797 | 函数数: 153 | 语言: javascript
+> Source SHA256: `9330d31c119a46932c6feca4e0b8323f6777c45573acf82fcada76da507986bb`
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 **巨型函数警告**: 本文件包含 2 个超过 200 行的函数。
@@ -20,7 +20,7 @@
 | `drawer_event_emit` | 事件总线通知与后续流程触发 | `buildV2MatrixScenarios` → `tagFor` | 10 | `@section:drawer_event_emit` |
 | `enemy_v2_targeting_fallback` | 敌人针对兜底验收 | `setupTargetingFallbackAcceptance` → `livingArmorState` | 4 | `@section:enemy_v2_targeting_fallback` |
 | `enemy_v2_targeting_footprints` | 多尺寸 targeting overlay 验收 | `setupTargetingFootprintAcceptance` → `constructor` | 11 | `@section:enemy_v2_targeting_footprints` |
-| `ui_canvas_setup` | Canvas 尺寸与 DPI 初始化 | `initUI` → `createCombatContext` | 84 | `@section:ui_canvas_setup` |
+| `ui_canvas_setup` | Canvas 尺寸与 DPI 初始化 | `initUI` → `createCombatContext` | 85 | `@section:ui_canvas_setup` |
 | `demo_state_seed` | 演示状态初始化 | `triggerScreenShake` → `ui_updateRoundDamage` | 11 | `@section:demo_state_seed` |
 
 ## 函数列表
@@ -41,6 +41,7 @@
 | `（未分组）` | renderAttributeControls | method | `renderAttributeControls()` |  |
 | `（未分组）` | updateBulletPreview | method | `updateBulletPreview()` |  |
 | `（未分组）` | switchTab | method | `switchTab(tabName)` |  |
+| `（未分组）` | renderRecipeVisualCodex | method | `renderRecipeVisualCodex()` |  |
 | `（未分组）` | _stopSkillBarTurnWatch | method | `_stopSkillBarTurnWatch()` |  |
 | `（未分组）` | _syncSkillBarTurnWatch | method | `_syncSkillBarTurnWatch()` |  |
 | `（未分组）` | watchEnemyTurn | arrow | `watchEnemyTurn()` |  |
@@ -155,6 +156,7 @@
 | `ui_canvas_setup` | renderCategoryTabs | method | `renderCategoryTabs()` |  |
 | `ui_canvas_setup` | renderEntryList | method | `renderEntryList()` |  |
 | `ui_canvas_setup` | createListButton | method | `createListButton(entry)` |  |
+| `ui_canvas_setup` | badgeText | arrow | `badgeText(entry.tags && entry.tags[0])` |  |
 | `ui_canvas_setup` | getEntryById | method | `getEntryById(entryId)` |  |
 | `ui_canvas_setup` | selectEntryById | method | `selectEntryById(entryId)` |  |
 | `ui_canvas_setup` | openEntryFromAlchemyTable | method | `openEntryFromAlchemyTable(entryId = 'truth_core_alchemy_table')` |  |

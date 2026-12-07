@@ -1,7 +1,7 @@
 # src/ui/bullet_card.js 函数索引
 
-> code-indexer 2.3.0 | 总行数: 1040 | 函数数: 20 | 语言: javascript
-> Source SHA256: `cf7915163bd60b976abbb81fe916db97eba06fc92334e5482a247689ed5dc64e`
+> code-indexer 2.3.0 | 总行数: 1057 | 函数数: 20 | 语言: javascript
+> Source SHA256: `c74f32c0717a7a038d57186100a6f7bad4f9ec9c6d0380e21765ed2ba4bdd9fc`
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 ## 函数列表

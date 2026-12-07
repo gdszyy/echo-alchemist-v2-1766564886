@@ -792,6 +792,25 @@ function check(gate, name, condition, detail = '') {
             && gachaJsV132.includes('gateReleasedBeforeFull'),
         'Ver 13.5 暗黑炼金 BGM、像素质感覆盖、分馏仪叙事命名或六合彩出齐放行逻辑存在缺口'
     );
+    // ── Ver 13.6 新增对抗门禁（全站图鉴与局内「ICON 插画 + 数量」可视化改造 + 长说明统归真理之书） ──
+    const systemsJsV136 = readText('src/systems.js');
+    check(
+        'G6',
+        'Ver 13.6 全站图鉴与局内面板改为「像素 ICON 插画 + 数量」且长说明统归真理之书（📖 跨浮层直达）',
+        systemsJsV136.includes("id: 'truth_core_fractionator'")
+            && systemsJsV136.includes("id: 'truth_core_plinko_forge'")
+            && systemsJsV136.includes("id: 'truth_core_refinement'")
+            && systemsJsV136.includes('renderRecipeVisualCodex')
+            && uiSystem.includes('_overlayTruthBookOpen')
+            && uiSystem.includes('data-nwd-codex')
+            && gachaJsV132.includes('renderChamberCompositionChipsHtml')
+            && gachaJsV132.includes('data-gacha-codex')
+            && plinkoUi.includes('data-pf="codex"')
+            && vaultJs.includes('data-refine-codex')
+            && bulletCardJsV132.includes('vbc-anatomy-icon-grid')
+            && rlJsV13.includes('rcx-detail-drawer'),
+        'Ver 13.6 视觉图鉴、ICON+数量卡片改造或 📖 跨浮层图鉴直达存在缺口'
+    );
     check(
         'G8',
         'Ver 13.0 技能渐进解锁（0技→首满过载削弱→Lv3）+ 炼金默认常驻 + 伤害统计汉化与 3×3 符文图鉴',

@@ -188,7 +188,7 @@ function ok(msg) {
     assert.ok(plinkoCss.includes('[Ver 13.5] 像素暗黑炼金质感统一覆盖层'), 'plinko_fusion.css 缺少 Ver 13.5 像素暗黑炼金覆盖层');
     assert.ok(plinkoCss.includes('html.art-pixel .gacha-shell') && plinkoCss.includes('border-radius: 0 !important'), '缺少像素直角切齐覆盖');
     assert.ok(!uiSysSrc.includes('11槽') && !uiSysSrc.includes('×0~×4') && !uiSysSrc.includes('🎰'), 'ui_system.js 仍残留旧 11 槽/×0~×4/🎰 文案');
-    assert.ok(uiSysSrc.includes('12槽动态倍率 · ×0~×3') && uiSysSrc.includes('炼金分馏仪'), 'ui_system.js 未更新为 12 槽与炼金分馏仪文案');
+    assert.ok(uiSysSrc.includes('12槽动态倍率 · ×0~×3') && (uiSysSrc.includes('炼金分馏仪') || uiSysSrc.includes('分馏 ×3')), 'ui_system.js 未更新为 12 槽与分馏文案');
     ok('2. 像素暗黑炼金 CSS 覆盖层与工坊三选一文案修正校验通过');
 }
 

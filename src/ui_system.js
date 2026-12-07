@@ -3,7 +3,7 @@ import { audio } from './audio.js';
 import { RUNE_DB, RUNEWORD_DB, STAT_DISPLAY } from './rune_config.js';
 import { CONFIG, META_SHOP_CONFIG, RELIC_DB, BOSS_DB, ENEMY_CURVE_CONFIG } from './config.js';
 import { applyMetaUpgradeLevels, metaUpgradeLevel } from './meta_upgrades.js';
-import { getAmmoIconSrcByKey, getBossPreviewIconSrc, getRelicIconSrc, getLootCapsuleSrc } from './bitmap_icons.js';
+import { getAmmoIconSrcByKey, getBossPreviewIconSrc, getRelicIconSrc, getLootCapsuleSrc, getRuneIconSrc } from './bitmap_icons.js';
 import { buildPixelAmmoCard } from './pixel/dom_cards.js';
 import { openBulletAnatomyModal } from './ui/bullet_card.js';
 import { pxIconHtml } from './pixel/icon_html.js';
@@ -1508,56 +1508,82 @@ export const ui_system = {
             ? `⚠️ 本回合首领压阵：${intel.bossName} · 破绽：${intel.vulnLabel}`
             : `⚔️ ${intel.roundsUntilBoss} 回合后首领：${intel.bossName} · 破绽：${intel.vulnLabel}`;
 
-        const grindTag = ownedModulesCount > 0
-            ? `钉板构筑 · 可装${ownedModulesCount}模块`
-            : (ownedRunesCount > 0 ? `钉板构筑 · 可灌注${ownedRunesCount}符文` : '分馏 3 枚新珠 · 钉盘研磨');
-        const grindDesc = showPinboardEdit
-            ? '经炼金分馏仪析出 3 枚新弹珠并在钉盘研磨，投珠前可「编辑钉板 / 符文灌注」，结算后与现役弹匣对比装填。'
-            : '经炼金分馏仪析出 3 枚新弹珠投入钉盘研磨，结算后与现役弹匣对比装填；未入选子弹将自动留存。';
+        const grindOrbSrc = getAmmoIconSrcByKey('white');
+        const forgeOrbSrc = getAmmoIconSrcByKey('pyro');
+        const runeArtSrc = counterRune?.id ? getRuneIconSrc(counterRune.id) : null;
+        const bossArtSrc = intel.bossId ? getBossPreviewIconSrc(intel.bossId, { tiny: true, known: true }) : null;
+        const renderChip = (iconHtml, label, bg = '#101622', border = '#3c4657', color = '#f0e8d4') =>
+            `<span class="nwd-stat-chip" style="display:inline-flex;align-items:center;gap:4px;padding:2px 6px;background:${bg};border:1px solid ${border};color:${color};font-size:10.5px;font-weight:800;line-height:1.2;">${iconHtml}<span>${label}</span></span>`;
+        const miniImg = (src, fallback) => src
+            ? `<img src="${src}" alt="" style="width:14px;height:14px;object-fit:contain;image-rendering:pixelated;display:block;" />`
+            : `<span>${fallback}</span>`;
+
+        const grindChips = [
+            renderChip(miniImg(grindOrbSrc, '⚪'), '×3', '#122233', '#4a6b8a', '#d4ecff'),
+            ...(ownedModulesCount > 0 ? [renderChip('🧩', `×${ownedModulesCount}`, '#1b1d2b', '#52627a', '#cbd5e1')] : []),
+            ...(ownedRunesCount > 0 ? [renderChip('🔮', `×${ownedRunesCount}`, '#1f1530', '#7a5a9e', '#e9d5ff')] : []),
+        ].join('');
+
+        const forgeChips = [
+            renderChip(miniImg(forgeOrbSrc, '🔥'), '12槽', '#102a22', '#3d8c70', '#e6faf1'),
+            renderChip('⚖️', '×0~×3', '#291f0d', '#a6823c', '#f3dfaa'),
+            ...(vaultCount > 0 ? [renderChip('📦', `×${vaultCount}`, '#141923', '#4a576c', '#cbd5e1')] : []),
+        ].join('');
+
+        const regrindChips = [
+            renderChip(miniImg(grindOrbSrc, '⚪'), '×3', '#291f0d', '#a6823c', '#f3dfaa'),
+            renderChip('📦', '+储备', '#141923', '#4a576c', '#cbd5e1'),
+        ].join('');
+
+        const runeChips = [
+            renderChip(miniImg(runeArtSrc, counterRune?.icon || '🔮'), counterRune ? `${runeElemName}+${runeStatVal}` : '破绽×1', '#1f1530', '#7a5a9e', '#e9d5ff'),
+            renderChip('⚡', '+1 SP', '#291f0d', '#a6823c', '#f3dfaa'),
+            renderChip(miniImg(bossArtSrc, '☠️'), intel.bossName, '#2b1416', '#9e4b4b', '#fde8e8'),
+        ].join('');
 
         const cards = [
             {
                 id: 'grind',
                 icon: '⚗️',
+                artSrc: grindOrbSrc,
                 title: '研磨 3 枚新弹珠',
-                tag: grindTag,
+                tag: '分馏 ×3',
                 accent: '#4a6b8a',
                 tagBg: '#122233',
                 tagColor: '#d4ecff',
-                desc: grindDesc,
+                chipsHtml: grindChips,
             },
             showPlinkoFusion ? {
                 id: 'fusion',
                 icon: '🔥',
+                artSrc: forgeOrbSrc,
                 title: '炼金倍率熔炉',
-                tag: vaultCount > 0 ? `库存 ${vaultCount} 枚优先 · 12槽倍率` : '12槽动态倍率 · ×0~×3',
+                tag: '12槽动态倍率 · ×0~×3',
                 accent: '#3d8c70',
                 tagBg: '#102a22',
                 tagColor: '#e6faf1',
-                desc: vaultCount > 0
-                    ? `优先从弹药库存（${vaultCount} 枚）挑副弹投入 12 槽倍率熔炉强化主弹，不占现役 3 槽！`
-                    : '把副弹属性拆成彩色属性珠投入 12 槽倍率熔炉，中段倾台导向边缘高倍槽！',
+                chipsHtml: forgeChips,
             } : {
                 id: 'regrind_or_pack',
                 icon: '⚒️',
+                artSrc: grindOrbSrc,
                 title: '补发胚珠精炼',
-                tag: '积累弹药储备',
+                tag: '储备 ×3',
                 accent: '#a6823c',
                 tagBg: '#291f0d',
                 tagColor: '#f3dfaa',
-                desc: '当前弹药储备尚在起步阶段，再经分馏仪析出 3 枚新弹珠进入钉盘重塑火力并积累库存弹药。',
+                chipsHtml: regrindChips,
             },
             {
                 id: 'counter_rune',
                 icon: counterRune?.icon || '🔮',
+                artSrc: runeArtSrc,
                 title: counterRune ? `破绽符文 · ${counterRune.name}` : '破绽符文共鸣',
                 tag: `克制 ${intel.bossName}`,
                 accent: '#7a5a9e',
                 tagBg: '#1f1530',
                 tagColor: '#e9d5ff',
-                desc: counterRune
-                    ? `获得【${counterRune.name}】（${runeElemName} +${runeStatVal}）并自动装入炼金盘即刻生效，同步回复 +1 SP。`
-                    : `获得 1 枚克制首领破绽的符文并回复 +1 SP，立刻进入战斗。`,
+                chipsHtml: runeChips,
             },
         ];
 
@@ -1635,7 +1661,7 @@ export const ui_system = {
 
         const vaultBarHtml = showAmmoVault
             ? `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding-top:6px;border-top:2px solid #282e3c;">
-                    <span style="font-size:10.5px;color:#b8c2d0;">换下子弹自动入库，可随时无损换装或用于熔炉合成</span>
+                    <span style="font-size:11px;color:#cbd5e1;font-weight:800;">📦 库存 ×${vaultCount}</span>
                     <button type="button" data-nwd-vault class="v12-disclosed-highlight" style="flex-shrink:0;min-height:32px;padding:0 10px;border-radius:0;border:2px solid #a6823c;background:#181d25;color:#f3dfaa;font-size:11px;font-weight:800;cursor:pointer;box-shadow:inset 1px 1px 0 #3a4659, 0 2px 0 #07060c;">📦 弹药库 (${vaultCount})</button>
                 </div>`
             : '';
@@ -1647,12 +1673,18 @@ export const ui_system = {
                         <div style="font-size:15px;font-weight:800;color:#f4d58d;letter-spacing:0.03em;">第 ${intel.chapter} 章 · R${intel.round}/${intel.targetRounds} 炼金工坊整备</div>
                         <div style="font-size:11px;color:#e6c068;margin-top:3px;">${bossBannerText}</div>
                     </div>
-                    <span style="font-size:10px;padding:3px 7px;border-radius:0;border:1.5px solid #8f6e32;background:#291f0d;color:#f3dfaa;white-space:nowrap;">三选一</span>
+                    <button type="button" data-nwd-codex class="pf-mini-btn" aria-label="查看工坊整备图鉴说明" title="图鉴说明" style="flex-shrink:0;min-height:28px;padding:0 8px;">📖 图鉴</button>
                 </div>
                 <div class="nwd-cards" style="display:flex;flex-direction:column;gap:9px;"></div>
                 ${vaultBarHtml}
             </div>
         `;
+
+        overlay.querySelector('[data-nwd-codex]')?.addEventListener('click', (e) => {
+            e.stopPropagation();
+            audio.playUiClick('tap');
+            this.ui_openTruthBook?.({ fromOverlay: true, entryId: 'truth_core_workshop_dispatch' });
+        });
 
         if (showAmmoVault) {
             overlay.querySelector('[data-nwd-vault]')?.addEventListener('click', (e) => {
@@ -1673,16 +1705,19 @@ export const ui_system = {
             btn.type = 'button';
             btn.className = 'nwd-choice-card';
             btn.dataset.dispatchChoice = item.id;
-            btn.style.cssText = `width:100%;min-height:72px;padding:11px 12px;border-radius:0;border:2px solid ${item.accent};background:#151a24;color:#f0e8d4;text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:5px;box-shadow:inset 1px 1px 0 rgba(240,232,212,0.08), inset -2px -2px 0 #07060c, 2px 2px 0 #07060c;transition:transform 0.08s ease;`;
+            btn.style.cssText = `width:100%;min-height:68px;padding:10px 12px;border-radius:0;border:2px solid ${item.accent};background:#151a24;color:#f0e8d4;text-align:left;cursor:pointer;display:flex;align-items:center;gap:10px;box-shadow:inset 1px 1px 0 rgba(240,232,212,0.08), inset -2px -2px 0 #07060c, 2px 2px 0 #07060c;transition:transform 0.08s ease;`;
+            const artHtml = item.artSrc
+                ? `<span class="nwd-art-box" style="flex:0 0 38px;width:38px;height:38px;display:flex;align-items:center;justify-content:center;background:#0b0e16;border:1.5px solid ${item.accent};"><img src="${item.artSrc}" alt="" style="width:30px;height:30px;object-fit:contain;image-rendering:pixelated;display:block;" /></span>`
+                : `<span class="nwd-art-box" style="flex:0 0 38px;width:38px;height:38px;display:flex;align-items:center;justify-content:center;background:#0b0e16;border:1.5px solid ${item.accent};font-size:20px;">${item.icon}</span>`;
             btn.innerHTML = `
-                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;">
-                    <span style="font-size:14px;font-weight:800;color:#f4d58d;display:flex;align-items:center;gap:6px;">
-                        <span style="font-size:17px;line-height:1;">${item.icon}</span>
-                        <span>${item.title}</span>
-                    </span>
-                    <span style="font-size:10px;padding:2px 7px;border-radius:0;border:1px solid ${item.accent};background:${item.tagBg};color:${item.tagColor};white-space:nowrap;font-weight:700;">${item.tag}</span>
+                ${artHtml}
+                <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px;">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;">
+                        <span style="font-size:13.5px;font-weight:800;color:#f4d58d;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${item.icon} ${item.title}</span>
+                        <span style="font-size:9.5px;padding:2px 6px;border-radius:0;border:1px solid ${item.accent};background:${item.tagBg};color:${item.tagColor};white-space:nowrap;font-weight:700;">${item.tag}</span>
+                    </div>
+                    <div class="nwd-chip-row" style="display:flex;flex-wrap:wrap;gap:5px;align-items:center;">${item.chipsHtml}</div>
                 </div>
-                <div style="font-size:11.5px;color:#cbd5e1;line-height:1.42;">${item.desc}</div>
             `;
             btn.addEventListener('click', () => choose(item.id));
             cardsWrap.appendChild(btn);
@@ -2774,12 +2809,16 @@ export const ui_system = {
                 fateMomentContext: this.fateMomentContext ? { ...this.fateMomentContext } : null,
             }
             : { phase: 'meta' };
-        if (this._pauseTruthBookOpen) return false;
+        if (this._pauseTruthBookOpen || this._overlayTruthBookOpen) return false;
         const fromPause = options.fromPause === true;
+        const fromOverlay = options.fromOverlay === true;
         if (fromPause && !this._pauseMenuLeaseToken) return false;
         this.truthBookReturnState = options.returnState || defaultReturnState;
 
-        if (fromPause) {
+        if (fromOverlay) {
+            // [Ver 13.6] 浮层内直达图鉴模式：不切 phase、不破坏底层分馏仪/熔炉/工坊/抽屉现场，关闭后原样无缝返回
+            this._overlayTruthBookOpen = true;
+        } else if (fromPause) {
             // Keep the gameplay phase and its active lease throughout the book visit.
             this._pauseTruthBookOpen = true;
             const pause = document.getElementById('phase-pause');
@@ -2791,7 +2830,7 @@ export const ui_system = {
             this.trainingGround.exit();
             this.truthBookReturnState = { phase: 'meta' };
         }
-        if (!fromPause) {
+        if (!fromPause && !fromOverlay) {
             if (typeof this.phase_switchPhase === 'function') {
                 this.phase_switchPhase('truth_book');
             } else {
@@ -2807,22 +2846,27 @@ export const ui_system = {
             panel.classList.remove('hidden-phase');
             panel.classList.add('active-phase');
             panel.classList.toggle('is-from-pause', fromPause);
+            panel.classList.toggle('is-from-overlay', fromOverlay);
         }
         const close = document.getElementById('truth-book-close');
         if (close) {
-            const label = fromPause ? '返回暂停' : '关闭真理之书';
-            close.textContent = fromPause ? label : '✕';
+            const label = fromPause ? '返回暂停' : (fromOverlay ? '返回' : '关闭真理之书');
+            close.textContent = (fromPause || fromOverlay) ? label : '✕';
             close.setAttribute('aria-label', label);
-            if (fromPause) close.focus({ preventScroll: true });
+            if (fromPause || fromOverlay) close.focus({ preventScroll: true });
         }
         if (this.truthBook) {
             if (typeof this.truthBook.initUI === 'function') this.truthBook.initUI();
+            if (options.entryId && typeof this.truthBook.selectEntryById === 'function') {
+                this.truthBook.selectEntryById(options.entryId);
+            }
             if (typeof this.truthBook.resize === 'function') this.truthBook.resize();
         }
+        return true;
     },
 
     ui_closeTruthBook() {
-        if (!this._pauseTruthBookOpen && this.phase !== 'truth_book') return false;
+        if (!this._pauseTruthBookOpen && !this._overlayTruthBookOpen && this.phase !== 'truth_book') return false;
         if (this.truthBook) {
             this.truthBook.active = false;
             this.truthBook.currentEntry = null;
@@ -2833,7 +2877,12 @@ export const ui_system = {
             panel.style.display = 'none';
             panel.style.pointerEvents = 'none';
             panel.classList.add('hidden-phase');
-            panel.classList.remove('active-phase', 'is-from-pause');
+            panel.classList.remove('active-phase', 'is-from-pause', 'is-from-overlay');
+        }
+        if (this._overlayTruthBookOpen) {
+            this._overlayTruthBookOpen = false;
+            this.truthBookReturnState = null;
+            return true;
         }
         if (this._pauseTruthBookOpen) {
             this._pauseTruthBookOpen = false;
@@ -2872,7 +2921,7 @@ export const ui_system = {
     },
 
     ui_handlePauseTruthBookKey(event) {
-        if (!this._pauseTruthBookOpen) return;
+        if (!this._pauseTruthBookOpen && !this._overlayTruthBookOpen) return;
         if (event.key === 'Escape') {
             event.preventDefault();
             event.stopPropagation();

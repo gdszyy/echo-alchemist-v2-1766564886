@@ -1,7 +1,7 @@
 # src/ui/rune_launcher.js 函数索引
 
-> code-indexer 2.3.0 | 总行数: 3747 | 函数数: 101 | 语言: javascript
-> Source SHA256: `a4c38ad8ecd6897392d9f52154d674d3109c8126e5c6f575b788fff127951e95`
+> code-indexer 2.3.0 | 总行数: 3752 | 函数数: 102 | 语言: javascript
+> Source SHA256: `4daf1246d4b26711d2704e47f196555275fa9222595faa2bc1e54442d2537b98`
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 **巨型函数警告**: 本文件包含 2 个超过 200 行的函数。
@@ -14,7 +14,7 @@
 |------|------|----------|--------|----------|
 | `rune_grid_remove_audio` | 符文格移除音效（400Hz，轻柔确认） | `ui_openRunePicker` → `ui_doRuneMerge` | 19 | `@section:rune_grid_remove_audio` |
 | `rune_merge_audio` | 符文合成成功音效（880Hz 较响，强调成功感） | `ui_doRuneReforge` → `ui_doRuneReforge` | 1 | `@section:rune_merge_audio` |
-| `rune_reforge_audio` | 符文重铸完成音效（660Hz triangle，柔和质感） | `_ui_playMergeShardFlyEffect` → `ui_renderSkillEditor` | 63 | `@section:rune_reforge_audio` |
+| `rune_reforge_audio` | 符文重铸完成音效（660Hz triangle，柔和质感） | `_ui_playMergeShardFlyEffect` → `ui_renderSkillEditor` | 64 | `@section:rune_reforge_audio` |
 
 ## 函数列表
 
@@ -110,6 +110,7 @@
 | `rune_reforge_audio` | ui_renderRuneCodex | method | `ui_renderRuneCodex()` | ⚠️ 巨型函数，暂无内部节点 |
 | `rune_reforge_audio` | discovered | arrow | `discovered(this.saveData && this.saveData.discoveredRunewords)` |  |
 | `rune_reforge_audio` | getMaterialStatus | arrow | `getMaterialStatus(rw)` |  |
+| `rune_reforge_audio` | renderRuneIconCountChips | arrow | `renderRuneIconCountChips(items, locked = false)` |  |
 | `rune_reforge_audio` | _ui_renderCodexFilterBar | method | `_ui_renderCodexFilterBar()` |  |
 | `rune_reforge_audio` | makeChip | arrow | `makeChip(label, runeId, iconHTML)` |  |
 | `rune_reforge_audio` | ui_switchRunewordCodexLevel | method | `ui_switchRunewordCodexLevel(runewordId, level)` |  |

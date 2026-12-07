@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <title>回声炼金师 (Echo Alchemist) - Ver 13.5</title>
+    <title>回声炼金师 (Echo Alchemist) - Ver 13.6</title>
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
     <link id="workshop-editor-styles" rel="stylesheet" href="src/styles/workshop_editor.css">
     <link rel="stylesheet" href="src/styles/pinboard_infusion.css">
@@ -4929,10 +4929,10 @@
         document.write('<link rel="stylesheet" id="pixel-palette-css" href="src/styles/pixel_palette.css?v=20261204-arcade-workshop">');
     }
     </script>
-    <link rel="stylesheet" href="src/styles/pixel_theme.css?v=20261207-v135">
-    <link rel="stylesheet" href="src/styles/pixel_workshop.css?v=20261207-v135">
-    <link rel="stylesheet" href="src/styles/workshop_flow.css?v=20261207-v135">
-    <link rel="stylesheet" href="src/styles/plinko_fusion.css?v=20261207-v135">
+    <link rel="stylesheet" href="src/styles/pixel_theme.css?v=20261207-v136">
+    <link rel="stylesheet" href="src/styles/pixel_workshop.css?v=20261207-v136">
+    <link rel="stylesheet" href="src/styles/workshop_flow.css?v=20261207-v136">
+    <link rel="stylesheet" href="src/styles/plinko_fusion.css?v=20261207-v136">
     <link rel="stylesheet" href="src/styles/marble_shop.css">
     <link rel="stylesheet" href="src/styles/pixel_rooms.css?v=20261204-arcade-workshop">
     <link rel="stylesheet" href="src/styles/pixel_training.css?v=20261204-arcade-workshop">
@@ -5822,37 +5822,8 @@
                 </div>
             </div>
 
-            <div id="tab-recipe" class="tab-content hidden h-full overflow-y-auto text-xs space-y-3">
-                <div class="grid grid-cols-2 gap-2">
-                    <div class="bg-slate-800 p-2 rounded border border-slate-700">
-                        <div class="text-green-400 font-bold mb-1">⤴️ 弹性</div>
-                        <div class="text-slate-400">在敌人之间弹射，增加命中次数。</div>
-                    </div>
-                    <div class="bg-slate-800 p-2 rounded border border-slate-700">
-                        <div class="text-red-400 font-bold mb-1">↗️ 穿透</div>
-                        <div class="text-slate-400">穿透敌人，对后排造成伤害。</div>
-                    </div>
-                    <div class="bg-slate-800 p-2 rounded border border-slate-700">
-                        <div class="text-yellow-400 font-bold mb-1">🔱 散射</div>
-                        <div class="text-slate-400">分裂出额外子弹，扩大打击面。</div>
-                    </div>
-                    <div class="bg-slate-800 p-2 rounded border border-slate-700">
-                        <div class="text-cyan-400 font-bold mb-1">❄️ 冰霜</div>
-                        <div class="text-slate-400">降低温度。极寒可冻结敌人(无法行动)。</div>
-                    </div>
-                    <div class="bg-slate-800 p-2 rounded border border-slate-700">
-                        <div class="text-orange-400 font-bold mb-1">🔥 火焰</div>
-                        <div class="text-slate-400">升高温度。过热造成持续伤害与燃烧扩散。</div>
-                    </div>
-                    <div class="bg-slate-800 p-2 rounded border border-slate-700">
-                        <div class="text-purple-400 font-bold mb-1">⚡ 闪电</div>
-                        <div class="text-slate-400">对最近敌人造成连锁伤害。</div>
-                    </div>
-                     <div class="bg-slate-800 p-2 rounded border border-slate-700">
-                        <div class="text-sky-400 font-bold mb-1">🔦 光球</div>
-                        <div class="text-slate-400">瞬时射线，根据反射面进行折射。</div>
-                    </div>
-                </div>
+            <div id="tab-recipe" class="tab-content hidden h-full overflow-y-auto text-xs space-y-2" data-recipe-visual-codex="true">
+                <!-- [Ver 13.6] 由 UIManager.renderRecipeVisualCodex 动态渲染像素弹珠插画网格，点击任意条目直达真理之书详情 -->
             </div>
             
             <div id="tab-damage" class="tab-content hidden h-full overflow-y-auto">

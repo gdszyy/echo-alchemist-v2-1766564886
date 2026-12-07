@@ -354,6 +354,43 @@ export function formatChamberDistributionSummary(plan) {
     return parts.join(' · ');
 }
 
+/**
+ * [Ver 13.6] 渲染分馏仪顶栏「像素弹珠 ICON 插画 + 数量」配比条（替代纯文字简写）
+ */
+export function renderChamberCompositionChipsHtml(plan) {
+    if (!plan) return '';
+    const items = [];
+    const pushItem = (type, count, opts = {}) => {
+        if (!count || count <= 0) return;
+        let url = '';
+        try {
+            const c = getAmmoTokenCanvas(makePreviewRecipe(type), 16);
+            if (typeof c?.toDataURL === 'function') url = c.toDataURL();
+        } catch { /* headless fallback */ }
+        const label = opts.label || MARBLE_NAMES[type] || type;
+        const iconHtml = url
+            ? `<img src="${url}" alt="${label}" class="gacha-comp-img" />`
+            : `<span class="gacha-comp-dot" style="background:${opts.color || '#cbd5e1'};"></span>`;
+        items.push(`<span class="gacha-comp-chip${opts.miracle ? ' is-miracle' : ''}" title="${label} ×${count}">${iconHtml}<span>×${count}</span></span>`);
+    };
+    pushItem('white', plan.whiteCount, { color: '#e2e8f0' });
+    pushItem('bounce', plan.bounceCount, { color: '#f472b6' });
+    pushItem('damage', plan.damageCount, { color: '#ef4444' });
+    const counts = plan.counts || {};
+    const specialKeys = Object.keys(counts).filter(k => k !== 'white' && k !== 'bounce' && k !== 'damage' && counts[k] > 0);
+    if (specialKeys.length > 0 && specialKeys.length <= 3) {
+        for (const k of specialKeys) {
+            pushItem(k, counts[k], { color: getAttrMeta(k).color });
+        }
+    } else if (plan.specialCount > 0) {
+        pushItem(specialKeys[0] || 'pyro', plan.specialCount, { label: '稀有属性珠', color: '#fb923c' });
+    }
+    if (plan.miracleCount > 0) {
+        items.push(`<span class="gacha-comp-chip is-miracle" title="奇迹金珠 ×${plan.miracleCount}"><span class="gacha-comp-star">✦</span><span>×${plan.miracleCount}</span></span>`);
+    }
+    return items.join('');
+}
+
 function buildFunnelBag(plan, rng = Math.random) {
     const bag = [];
     for (const [type, qty] of Object.entries(plan.counts || {})) {
@@ -1583,6 +1620,7 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
 
     const chamberPlan = computeChamberDistribution(game);
     const compositionText = formatChamberDistributionSummary(chamberPlan);
+    const compositionChipsHtml = renderChamberCompositionChipsHtml(chamberPlan);
     const candidateCount = getArcadeGachaCandidateCount(game);
     const engine = createArcadeGachaEngine(game, { chamberPlan, candidateCount });
 
@@ -1603,16 +1641,19 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
             <div class="gacha-header" style="flex-wrap:wrap;row-gap:4px;">
                 <div class="pf-title" style="flex-wrap:wrap;">
                     <span>⚗️ 炼金分馏仪</span>
-                    <span class="pf-ev-badge" data-gacha-composition title="当前 40 颗炼金球舱构成">${compositionText}</span>
+                    <span class="gacha-comp-strip" data-gacha-composition title="当前 40 颗炼金球舱构成：${compositionText}">${compositionChipsHtml}</span>
                 </div>
-                <button type="button" class="pf-mini-btn" data-gacha-skip>跳过</button>
+                <div style="display:flex;align-items:center;gap:4px;">
+                    <button type="button" class="pf-mini-btn gacha-codex-btn" data-gacha-codex aria-label="查看分馏仪图鉴说明" title="图鉴说明">📖</button>
+                    <button type="button" class="pf-mini-btn" data-gacha-skip>跳过</button>
+                </div>
             </div>
             <div class="gacha-phase-bar" data-gacha-stage-bar>
                 <span class="gacha-phase-pill is-active" data-stage-pill="1">① 摇球釜(0/${candidateCount})</span>
                 <span class="gacha-phase-pill" data-stage-pill="2">② 分馏轮(6通6滞)</span>
                 <span class="gacha-phase-pill" data-stage-pill="3">③ 裁定盘(出货0)</span>
             </div>
-            <div class="gacha-subtitle" data-gacha-sub>第 1 段 · 混汞摇球釜 40 珠摇取 ${candidateCount} 颗（出齐后开闸放行）…</div>
+            <div class="gacha-subtitle" data-gacha-sub>① 混汞摇球釜 · 40→${candidateCount}（0/${candidateCount}）</div>
             <div class="gacha-stage" style="min-height:220px;">
                 <canvas id="gacha-machine-canvas"></canvas>
             </div>
@@ -1686,13 +1727,13 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
         if (engine.phase === 'shaking') {
             if (subEl) {
                 subEl.textContent = engine.rackedCount >= candidateCount
-                    ? `✦ 混汞摇球釜 ${candidateCount}/${candidateCount} 齐备！开启黄铜总闸放行！`
-                    : `第 1 段 · 混汞摇球釜 40 珠摇取 ${candidateCount} 颗（${engine.rackedCount}/${candidateCount}，出齐才放行）…`;
+                    ? `✦ ${candidateCount}/${candidateCount} 齐备 · 开闸放行`
+                    : `① 混汞摇球釜 · 40→${candidateCount}（${engine.rackedCount}/${candidateCount}）`;
             }
             if (goBtn && goBtn.disabled) {
                 goBtn.textContent = engine.rackedCount >= candidateCount
-                    ? `✦ ${candidateCount}/${candidateCount} 齐备 · 开启总闸…`
-                    : `⏳ 摇球釜出珠中 (${engine.rackedCount}/${candidateCount})…`;
+                    ? `✦ ${candidateCount}/${candidateCount} 齐备 · 开闸…`
+                    : `⏳ 摇球釜 (${engine.rackedCount}/${candidateCount})…`;
             }
         }
 
@@ -1900,6 +1941,11 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
         }, 400);
     };
 
+    root.querySelector('[data-gacha-codex]')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        audio.playUiClick('tap');
+        game?.ui_openTruthBook?.({ fromOverlay: true, entryId: 'truth_core_fractionator' });
+    });
     skipBtn?.addEventListener('click', (e) => {
         e.stopPropagation();
         audio.playUiClick('tap');
@@ -2659,11 +2705,11 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
         if (engine.phase !== prevPhase || engine.phase !== 'ready') {
             updateStageBar();
             if (engine.phase === 'waterwheel' && prevPhase === 'shaking') {
-                if (subEl) subEl.textContent = '第 2 段 · 十二曜黄铜分馏轮：暗铁滞留格进 1 颗即封锁，后续顶滑入通行格！';
-                if (goBtn && goBtn.disabled) goBtn.textContent = '⏳ 黄铜分馏轮运转中…';
+                if (subEl) subEl.textContent = '② 十二曜分馏轮 · 6通6滞';
+                if (goBtn && goBtn.disabled) goBtn.textContent = '⏳ 分馏轮运转中…';
             } else if (engine.phase === 'pinboard' && prevPhase !== 'pinboard') {
-                if (subEl) subEl.textContent = `第 3 段 · ${engine.waterwheelSurvivors.length} 颗存活珠进入秘银裁定钉盘终审！`;
-                if (goBtn && goBtn.disabled) goBtn.textContent = '⏳ 秘银裁定钉盘终审中…';
+                if (subEl) subEl.textContent = `③ 秘银裁定钉盘 · ${engine.waterwheelSurvivors.length} 珠`;
+                if (goBtn && goBtn.disabled) goBtn.textContent = '⏳ 裁定钉盘终审中…';
             }
         }
 
