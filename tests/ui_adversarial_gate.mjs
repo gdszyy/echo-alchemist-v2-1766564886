@@ -774,6 +774,24 @@ function check(gate, name, condition, detail = '') {
             && audioJsV134.includes("case 'collect':"),
         'Ver 13.4 3D 合成慢动作、抽弹珠三阶段金光慢动作或炼金音效引擎 v6 统一收编存在缺口'
     );
+    // ── Ver 13.5 新增对抗门禁（暗黑炼金哥特室内乐 BGM / 像素暗黑炼金 UI 质感 / 去游艺厅叙事命名 / 六合彩 40 球摇 10 齐备放行） ──
+    const musicJsV135 = readText('src/music_engine.js');
+    check(
+        'G8',
+        'Ver 13.5 暗黑炼金 BGM 引擎 v2 + 像素暗黑炼金质感覆盖 + 炼金分馏仪叙事重命名 + 六合彩 40 球出齐放行门禁',
+        musicJsV135.includes('export const DARK_ALCHEMY_PROGRESSION')
+            && musicJsV135.includes('playHarpsichordPluck(')
+            && musicJsV135.includes('playGlassHarmonica(')
+            && musicJsV135.includes('setSceneMode(')
+            && coreJsV13.includes('const BPM_CALM = 96;')
+            && plinkoCss.includes('[Ver 13.5] 像素暗黑炼金质感统一覆盖层')
+            && !uiSystem.includes('11槽动态倍率')
+            && !/游艺厅|抽奖机|摇奖机/.test(gachaJsV132)
+            && gachaJsV132.includes('⚗️ 炼金分馏仪')
+            && gachaJsV132.includes('混汞摇球釜')
+            && gachaJsV132.includes('gateReleasedBeforeFull'),
+        'Ver 13.5 暗黑炼金 BGM、像素质感覆盖、分馏仪叙事命名或六合彩出齐放行逻辑存在缺口'
+    );
     check(
         'G8',
         'Ver 13.0 技能渐进解锁（0技→首满过载削弱→Lv3）+ 炼金默认常驻 + 伤害统计汉化与 3×3 符文图鉴',

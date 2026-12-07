@@ -18,21 +18,21 @@
       "force": false
     },
     "source_count": 176,
-    "source_manifest_sha256": "6afb63c153866ec4a5df3da868f8cda721f5ec55a3dad52cb104206329fb8965"
+    "source_manifest_sha256": "159716df4a5f80f87d4c5392a92d2ba99432485bd91d3d42d40b5f645500e21d"
   },
   "indexed": [
     {
       "file": "src/audio.js",
       "lines": 1498,
       "funcs": 60,
-      "source_sha256": "01381997f85fc4118d6b4c76a2b2118fad2fd06bcdd5dfed9140ede34238caaf",
+      "source_sha256": "1e766da4d139becf79c6c4914e30eb48ff1f0ab134bc45380fc6cbb4e139512b",
       "language": "javascript",
       "generated": false,
       "sections": 0,
       "module_sections": 0,
       "mega_funcs": 0,
       "index_path": ".cursor/rules/auto_index/src_audio_js--4b11c89cf472feb7_index.md",
-      "index_sha256": "60bd45f0848e77168ebf0e7181b46930bfc93dfb279c317c887abb3bed4eb6bf"
+      "index_sha256": "0992778caf76cb05a023a3996502425e03bcd453b98557bef4e56ee0fe285589"
     },
     {
       "file": "src/combat/ammo_refinement.js",
@@ -103,14 +103,14 @@
       "file": "src/core.js",
       "lines": 653,
       "funcs": 10,
-      "source_sha256": "bdc69bc439a6c6a0cc2fea46d93fec9d006ecadafdefce57e80bf1aa99ff2485",
+      "source_sha256": "ada11f3efb5312835f5e4bfb6d096e89f3140dcab0ffdcc73dc0f72ac6def8ed",
       "language": "javascript",
       "generated": false,
       "sections": 0,
       "module_sections": 0,
       "mega_funcs": 1,
       "index_path": ".cursor/rules/auto_index/src_core_js--8ab41fe13597e155_index.md",
-      "index_sha256": "00e7f5428e0531ea2916d695584060f4b4edc7ecc9a95486adf242b1daa07573"
+      "index_sha256": "742c10408e780d60f06ea7c11606bb118594327bfe91127956747587451d80bb"
     },
     {
       "file": "src/data/enemy_visual_assets.js",
@@ -205,16 +205,16 @@
     },
     {
       "file": "src/music_engine.js",
-      "lines": 1069,
-      "funcs": 54,
-      "source_sha256": "afeffd4a76d535d4bb5a394951321a6d39023fc6d5fdadcbf25601a77bae1484",
+      "lines": 1395,
+      "funcs": 62,
+      "source_sha256": "0f7f7cfe7ed33c30b5f75322236c1dfb6d77089a23777f482b63c3d30b14087f",
       "language": "javascript",
       "generated": false,
       "sections": 0,
       "module_sections": 0,
       "mega_funcs": 0,
       "index_path": ".cursor/rules/auto_index/src_music_engine_js--069182c1e2f61f94_index.md",
-      "index_sha256": "14aefcaa4699f76a1f21fa2471e533a0239e6bb20a2e6de7eea6ef1a036ae2d2"
+      "index_sha256": "1bd5fbbb304c6fd0f79cb1d0ffe1a996ed3d6bbb1d3ab443930403a486d25190"
     },
     {
       "file": "src/pinboard_collection.js",
@@ -478,16 +478,16 @@
     },
     {
       "file": "src/ui/gacha_ceremony.js",
-      "lines": 2402,
-      "funcs": 44,
-      "source_sha256": "e03e5a62b1bc83dc97151c591e6de56f5864557993992939eb020f70fa935e21",
+      "lines": 2684,
+      "funcs": 45,
+      "source_sha256": "bb08c2df2d38b621e692ef1328a353aba24827a8f7cb14f73bd62359f12067e3",
       "language": "javascript",
       "generated": false,
       "sections": 0,
       "module_sections": 0,
       "mega_funcs": 5,
       "index_path": ".cursor/rules/auto_index/src_ui_gacha_ceremony_js--b77d6306aecbd9e1_index.md",
-      "index_sha256": "0fd619a4fa89cc2b5dc47181f8974351897de8ec85e6ea0aa176ddea874815c0"
+      "index_sha256": "09248d4ea0827d7c1b9aa38613c0ecbac78dc96d45e7a8736a156bb6cf2ab057"
     },
     {
       "file": "src/ui/game_over.js",
@@ -532,14 +532,14 @@
       "file": "src/ui/plinko_fusion_ui.js",
       "lines": 2678,
       "funcs": 61,
-      "source_sha256": "2c6186ac4a00d59f0f08e7c62c0ae18bac18dde08fcb4ecad22951d2039097fe",
+      "source_sha256": "cdeb8866f4600cd085977b4f22ccc4f3ff1d71d41633e3e221a9d88c1588a091",
       "language": "javascript",
       "generated": false,
       "sections": 0,
       "module_sections": 0,
       "mega_funcs": 2,
       "index_path": ".cursor/rules/auto_index/src_ui_plinko_fusion_ui_js--d227e005f018fb25_index.md",
-      "index_sha256": "80e91714cb72a4134c8b1925c15753f3d0688869e8e62fefdac74a7dedeae566"
+      "index_sha256": "7f0579007d7adfac483ea78d94dcaea58c945ce9f29328a6cc68372546fbe54e"
     },
     {
       "file": "src/ui/progressive_disclosure.js",
@@ -597,14 +597,14 @@
       "file": "src/ui/workshop_hud.js",
       "lines": 914,
       "funcs": 35,
-      "source_sha256": "fd0938e84de9d7fdf5b848dd313096b8858fdf227de2d9dde9254c9eef2006a8",
+      "source_sha256": "89ae446808d8b536fc4f4bfbeec9072665f875ffed74de37cdbc241da2a351ed",
       "language": "javascript",
       "generated": false,
       "sections": 0,
       "module_sections": 0,
       "mega_funcs": 0,
       "index_path": ".cursor/rules/auto_index/src_ui_workshop_hud_js--e7e5bdc1ee7051dd_index.md",
-      "index_sha256": "2a4216a0d046bc002285c33854c77578e204d3394a89f58f3a5c3c0d7df0d46c"
+      "index_sha256": "13555f40de4b8fcb0c8a2214e9bafdc5dad65933ec547167d1d53d321a11556c"
     },
     {
       "file": "src/ui/workshop_regrind_hud.js",
@@ -649,14 +649,14 @@
       "file": "src/ui_system.js",
       "lines": 4145,
       "funcs": 126,
-      "source_sha256": "6532fdbd7686444350b4262ff1c1cfa8c6f59f60a8d9b9cfbb4696566791de94",
+      "source_sha256": "cd54084241b3c398eac84ede3d60b32bfb0944333f9d099b11a3a8cae34dc9c5",
       "language": "javascript",
       "generated": false,
       "sections": 5,
       "module_sections": 0,
       "mega_funcs": 4,
       "index_path": ".cursor/rules/auto_index/src_ui_system_js--7d8e6c30cdc79c17_index.md",
-      "index_sha256": "bceabb66a4661624eb587fc92684f47473f91291afc3ab7cd7921732fb3fe616"
+      "index_sha256": "77a80611697dc8ae14ebc7f780ad611867121762c4421896ddca65f5ac79bfa8"
     },
     {
       "file": "src/utils/math_utils.js",
@@ -1500,7 +1500,7 @@
       "file": "src/ui/ammo_fusion.js",
       "lines": 29,
       "funcs": 3,
-      "source_sha256": "aeb09575749fd1f6bccdcc893abef12da8a55ac36fb39e6c9dc0c437642da51c",
+      "source_sha256": "649831aec4d52a984c512495bf88dab8531a19cc95cd5e63de58234ccfa17564",
       "language": "javascript",
       "generated": false,
       "reason": "未达阈值 (行数=29<=500, 函数数=3<=20)"
@@ -1844,7 +1844,7 @@
     },
     {
       "file": "src/ui/gacha_ceremony.js",
-      "lines": 2402,
+      "lines": 2684,
       "message": "文件超过 2000 行但没有任何 模块级 @section 标记，AI 无法先按职责定位函数。"
     },
     {
@@ -1863,5 +1863,5 @@
       "message": "文件超过 2000 行但没有任何 模块级 @section 标记，AI 无法先按职责定位函数。"
     }
   ],
-  "root_index_sha256": "82868af171b5f186644a8a57ab550b326ce06a0baaa6fdc538ce36f05dc62c5a"
+  "root_index_sha256": "6f6cc28ba58869821ed2fa123c606ef03048865aabe6b374fe494dbe93d36427"
 }

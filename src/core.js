@@ -34,7 +34,7 @@ import { eventBus } from './event_bus.js';
 // 导入 SoundManager 类和音频代理
 import { SoundManager, audio, _setAudioInstance } from './audio.js';
 
-// 导入暗黑炼金 Psytrance 实时音乐引擎（纯合成，复用 SoundManager 的 ctx）
+// 导入暗黑炼金哥特室内乐实时音乐引擎（纯合成，复用 SoundManager 的 ctx）
 import { MusicEngine } from './music_engine.js';
 
 // clip_pack 属于可选运行时增强。缺失时必须保留 legacy 音乐并允许核心游戏启动。
@@ -80,45 +80,45 @@ let _musicEngine = null;
  * 事件名取自 event_bus.js 的 EVENT_TYPES（此处用字面量以免扩展 import）。
  */
 function _wireMusicAdaptivity(music) {
-    // 速度档位
-    const BPM_CALM = 120;   // 菜单 / 选遗物 / 研磨：最低 BPM，慢而暗
-    const BPM_BATTLE = 148; // 战斗 / 试炼：常态律动
-    const BPM_BOSS = 156;   // Boss
-    const BPM_BOSS_RAGE = 160;
+    // [Ver 13.5] 暗黑炼金哥特室内乐速度档位（告别 148~160 BPM 电子舞曲）
+    const BPM_CALM = 96;       // 菜单 / 工坊 / 选遗物 / 分馏仪：圣所管风琴 + 羽管键琴 + 玻璃琴（0 电子底鼓）
+    const BPM_BATTLE = 118;    // 战斗 / 试炼：仪式战鼓 + 弓弦大提琴 + 哥特羽管键琴
+    const BPM_BOSS = 132;      // Boss 决战：全编暗黑管弦 + 修道院圣咏 + 钟鸣主奏
+    const BPM_BOSS_RAGE = 144; // Boss 狂暴：疾速哥特快板 + 铁砧重音
 
-    // 战斗活跃阶段：正常律动；其余（菜单 / 选遗物 / 研磨等）：最低 BPM + 低强度（drone 铺底，稀疏）
     const ACTIVE_PHASES = new Set(['combat', 'training']);
-    let _inBoss = false;      // Boss 期间不被阶段事件抢走速度
-    let _wasActive = false;   // 上一阶段是否战斗活跃（用于只在跨段时播过渡音）
+    let _inBoss = false;
+    let _wasActive = false;
 
-    music.setIntensity(0.3); // 初始为安静菜单律动
-    music.setBpm(BPM_CALM);  // 立即定到最低 BPM（无过渡）
+    music.setSceneMode('sanctuary');
+    music.setIntensity(0.30);
+    music.setBpm(BPM_CALM);
 
     eventBus.on('phase:change', (data) => {
         const to = data && data.to;
-        if (_inBoss) return; // Boss 进行中，速度交给 boss 事件控制
+        if (_inBoss) return;
         const active = ACTIVE_PHASES.has(to);
         if (active && !_wasActive) {
-            // 安静 → 战斗：上升音过渡 + 平滑提速 + 加层
-            music.riser(1.0);
-            music.setIntensity(0.5);
+            music.riser(0.95);
+            music.setSceneMode('combat');
+            music.setIntensity(0.58);
             music.glideBpm(BPM_BATTLE);
         } else if (!active && _wasActive) {
-            // 战斗 → 菜单/选遗物/研磨：下降音过渡 + 平滑降到最低 BPM
             music.downlifter(0.9);
-            music.setIntensity(0.3);
+            music.setSceneMode('sanctuary');
+            music.setIntensity(0.30);
             music.glideBpm(BPM_CALM);
         } else {
-            // 同类阶段内切换：只调强度/速度，不重复过渡音
-            music.setIntensity(active ? 0.5 : 0.3);
+            music.setSceneMode(active ? 'combat' : 'sanctuary');
+            music.setIntensity(active ? 0.58 : 0.30);
             music.glideBpm(active ? BPM_BATTLE : BPM_CALM);
         }
         _wasActive = active;
     });
 
-    eventBus.on('boss:spawned',      () => { _inBoss = true;  music.impact(); music.riser(0.9); music.setIntensity(1.0); music.glideBpm(BPM_BOSS); });    // 进 Boss：落点冲击 + 上升音 + 提速
-    eventBus.on('boss:phase_change', () => { music.riser(0.6); music.glideBpm(BPM_BOSS_RAGE); });                                                         // 狂暴阶段：短上升音 + 再提速
-    eventBus.on('boss:defeated',     () => { _inBoss = false; music.downlifter(0.8); music.setIntensity(0.5); music.glideBpm(BPM_BATTLE); _wasActive = true; }); // Boss 死：下降音回落到战斗律动
+    eventBus.on('boss:spawned',      () => { _inBoss = true;  music.setSceneMode('boss'); music.impact(); music.riser(0.85); music.setIntensity(0.95); music.glideBpm(BPM_BOSS); });
+    eventBus.on('boss:phase_change', () => { music.riser(0.6); music.setIntensity(1.0); music.glideBpm(BPM_BOSS_RAGE); });
+    eventBus.on('boss:defeated',     () => { _inBoss = false; music.clearBossProfile(); music.downlifter(0.8); music.setSceneMode('combat'); music.setIntensity(0.58); music.glideBpm(BPM_BATTLE); _wasActive = true; });
 }
 
 /**

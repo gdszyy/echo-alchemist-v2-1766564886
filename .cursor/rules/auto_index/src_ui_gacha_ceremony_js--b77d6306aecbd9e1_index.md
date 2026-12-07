@@ -1,7 +1,7 @@
 # src/ui/gacha_ceremony.js 函数索引
 
-> code-indexer 2.3.0 | 总行数: 2402 | 函数数: 44 | 语言: javascript
-> Source SHA256: `e03e5a62b1bc83dc97151c591e6de56f5864557993992939eb020f70fa935e21`
+> code-indexer 2.3.0 | 总行数: 2684 | 函数数: 45 | 语言: javascript
+> Source SHA256: `bb08c2df2d38b621e692ef1328a353aba24827a8f7cb14f73bd62359f12067e3`
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 **巨型函数警告**: 本文件包含 5 个超过 200 行的函数。
@@ -29,6 +29,7 @@
 | `（未分组）` | buildStage3PinboardGeometry | function | `buildStage3PinboardGeometry()` |  |
 | `（未分组）` | quadBezierPoint | function | `quadBezierPoint(p0, p1, p2, t)` |  |
 | `（未分组）` | createArcadeGachaEngine | function | `createArcadeGachaEngine(game, options = {})` | ⚠️ 巨型函数，暂无内部节点 |
+| `（未分组）` | rackSlotX | arrow | `rackSlotX(idx)` |  |
 | `（未分组）` | emitSparks | arrow | `emitSparks(x, y, color, count = 10, spdScale = 1)` |  |
 | `（未分组）` | a | arrow | `a(Math.PI * 2 * k)` |  |
 | `（未分组）` | sp | arrow | `sp(1.6 + rng() * 3.0)` |  |

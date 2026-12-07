@@ -13,7 +13,7 @@ import { localAudioEnabled } from './render/local_audio.js';
  *  4) 补全所有此前落入 400Hz 默认哔声的元素/战斗触发（pyro / cryo / lightning / venom / explosion / collect / wind / sword / prism）；
  *  5) 专属演出音景组：
  *     - 3D 合成逐颗特写慢动作（playFusionOrbShowcase / playFusionCharge / playFusionBurst / playFusionPeg / playFusionSlotLand）；
- *     - 游艺厅三段抽奖高稀有度慢动作金光（playGachaRareSlowMo / playGachaGoldenReveal / playGachaShakerClink / playGachaWheelSlot / ...）；
+ *     - 三段式炼金分馏仪高稀有度慢动作金光（playGachaRareSlowMo / playGachaGoldenReveal / playGachaShakerClink / playGachaWheelSlot / ...）；
  *     - 淬火成败与黑曜石/黄铜触觉 UI 拟音（playRefineOutcome / playUiClick）；
  *  6) 并发声部软上限（MAX_ACTIVE_VOICES = 28）+ 按事件冷却防抖，高并发弹幕永不爆音削波。
  */
@@ -1244,7 +1244,7 @@ class SoundManager {
     }
 
     // ─────────────────────────────────────────────
-    //  [Ver 13.4] 游艺厅三段物理抽奖机 & 高稀有度慢动作金光音景
+    //  [Ver 13.5] 三段式炼金分馏仪 & 高稀有度慢动作金光音景
     // ─────────────────────────────────────────────
 
     playGachaShakerClink(intensity = 0.7) {

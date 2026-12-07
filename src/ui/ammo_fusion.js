@@ -20,7 +20,7 @@ export function mountAmmoFusionEntry(game, header) {
         button.disabled = !context.slots.length;
         button.onclick = () => game.workshop_openTrial?.({ recipes: context.issued });
     } else {
-        button.textContent = context.reason || '🎰 倍率熔炉合成';
+        button.textContent = context.reason || '🔥 倍率熔炉合成';
         button.disabled = !!context.reason;
         button.onclick = () => openAmmoFusion(game, button);
     }

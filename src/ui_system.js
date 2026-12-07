@@ -1510,51 +1510,51 @@ export const ui_system = {
 
         const grindTag = ownedModulesCount > 0
             ? `钉板构筑 · 可装${ownedModulesCount}模块`
-            : (ownedRunesCount > 0 ? `钉板构筑 · 可灌注${ownedRunesCount}符文` : '摇奖 3 枚新珠 · 钉盘研磨');
+            : (ownedRunesCount > 0 ? `钉板构筑 · 可灌注${ownedRunesCount}符文` : '分馏 3 枚新珠 · 钉盘研磨');
         const grindDesc = showPinboardEdit
-            ? '摇奖获取 3 枚新弹珠并在钉盘研磨，投珠前可「编辑钉板 / 符文灌注」，结算后与现役弹匣对比装填。'
-            : '摇奖获取 3 枚新弹珠投入钉盘研磨，结算后与现役弹匣对比装填；未入选子弹将自动留存。';
+            ? '经炼金分馏仪析出 3 枚新弹珠并在钉盘研磨，投珠前可「编辑钉板 / 符文灌注」，结算后与现役弹匣对比装填。'
+            : '经炼金分馏仪析出 3 枚新弹珠投入钉盘研磨，结算后与现役弹匣对比装填；未入选子弹将自动留存。';
 
         const cards = [
             {
                 id: 'grind',
-                icon: '🎲',
+                icon: '⚗️',
                 title: '研磨 3 枚新弹珠',
                 tag: grindTag,
-                accent: 'rgba(56, 189, 248, 0.55)',
-                tagBg: 'rgba(56, 189, 248, 0.16)',
-                tagColor: '#7dd3fc',
+                accent: '#4a6b8a',
+                tagBg: '#122233',
+                tagColor: '#d4ecff',
                 desc: grindDesc,
             },
             showPlinkoFusion ? {
                 id: 'fusion',
-                icon: '🎰',
+                icon: '🔥',
                 title: '炼金倍率熔炉',
-                tag: vaultCount > 0 ? `库存 ${vaultCount} 枚优先 · 11槽倍率` : '11槽动态倍率 · ×0~×4',
-                accent: 'rgba(52, 211, 153, 0.65)',
-                tagBg: 'rgba(16, 185, 129, 0.2)',
-                tagColor: '#6ee7b7',
+                tag: vaultCount > 0 ? `库存 ${vaultCount} 枚优先 · 12槽倍率` : '12槽动态倍率 · ×0~×3',
+                accent: '#3d8c70',
+                tagBg: '#102a22',
+                tagColor: '#e6faf1',
                 desc: vaultCount > 0
-                    ? `优先从弹药库存（${vaultCount} 枚）挑副弹投入 11 槽动态倍率台强化主弹，不占现役 3 槽！`
-                    : '把副弹属性拆成彩色属性珠投入 11 槽动态随机倍率机，中段倾台导向高倍槽！',
+                    ? `优先从弹药库存（${vaultCount} 枚）挑副弹投入 12 槽倍率熔炉强化主弹，不占现役 3 槽！`
+                    : '把副弹属性拆成彩色属性珠投入 12 槽倍率熔炉，中段倾台导向边缘高倍槽！',
             } : {
                 id: 'regrind_or_pack',
-                icon: '🔧',
+                icon: '⚒️',
                 title: '补发胚珠精炼',
                 tag: '积累弹药储备',
-                accent: 'rgba(251, 191, 36, 0.5)',
-                tagBg: 'rgba(251, 191, 36, 0.16)',
-                tagColor: '#fcd34d',
-                desc: '当前弹药储备尚在起步阶段，再抽 3 枚新弹珠进入钉盘重塑火力并积累库存弹药。',
+                accent: '#a6823c',
+                tagBg: '#291f0d',
+                tagColor: '#f3dfaa',
+                desc: '当前弹药储备尚在起步阶段，再经分馏仪析出 3 枚新弹珠进入钉盘重塑火力并积累库存弹药。',
             },
             {
                 id: 'counter_rune',
                 icon: counterRune?.icon || '🔮',
                 title: counterRune ? `破绽符文 · ${counterRune.name}` : '破绽符文共鸣',
                 tag: `克制 ${intel.bossName}`,
-                accent: 'rgba(192, 132, 252, 0.58)',
-                tagBg: 'rgba(192, 132, 252, 0.18)',
-                tagColor: '#d8b4fe',
+                accent: '#7a5a9e',
+                tagBg: '#1f1530',
+                tagColor: '#e9d5ff',
                 desc: counterRune
                     ? `获得【${counterRune.name}】（${runeElemName} +${runeStatVal}）并自动装入炼金盘即刻生效，同步回复 +1 SP。`
                     : `获得 1 枚克制首领破绽的符文并回复 +1 SP，立刻进入战斗。`,
@@ -1634,20 +1634,20 @@ export const ui_system = {
         };
 
         const vaultBarHtml = showAmmoVault
-            ? `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding-top:4px;border-top:1px solid rgba(148,163,184,0.16);">
-                    <span style="font-size:10.5px;color:#94a3b8;">换下子弹自动入库，可随时无损换装或用于熔炉合成</span>
-                    <button type="button" data-nwd-vault class="v12-disclosed-highlight" style="flex-shrink:0;min-height:32px;padding:0 10px;border-radius:8px;border:1px solid rgba(251,191,36,0.5);background:rgba(30,41,59,0.92);color:#fde68a;font-size:11px;font-weight:800;cursor:pointer;">📦 弹药库 (${vaultCount})</button>
+            ? `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding-top:6px;border-top:2px solid #282e3c;">
+                    <span style="font-size:10.5px;color:#b8c2d0;">换下子弹自动入库，可随时无损换装或用于熔炉合成</span>
+                    <button type="button" data-nwd-vault class="v12-disclosed-highlight" style="flex-shrink:0;min-height:32px;padding:0 10px;border-radius:0;border:2px solid #a6823c;background:#181d25;color:#f3dfaa;font-size:11px;font-weight:800;cursor:pointer;box-shadow:inset 1px 1px 0 #3a4659, 0 2px 0 #07060c;">📦 弹药库 (${vaultCount})</button>
                 </div>`
             : '';
 
         overlay.innerHTML = `
-            <div class="nwd-sheet" style="width:100%;max-width:420px;max-height:90vh;overflow-y:auto;background:linear-gradient(165deg,rgba(15,23,42,0.98),rgba(9,13,26,0.98));border:1px solid rgba(251,191,36,0.42);border-radius:14px;padding:14px;box-shadow:0 18px 48px rgba(0,0,0,0.65);display:flex;flex-direction:column;gap:10px;color:#f8fafc;">
-                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid rgba(148,163,184,0.2);padding-bottom:8px;">
+            <div class="nwd-sheet" style="width:100%;max-width:420px;max-height:90vh;overflow-y:auto;background:#10131c;border:2px solid #6e5529;border-radius:0;padding:14px;box-shadow:inset 2px 2px 0 #293142, inset -2px -2px 0 #07060c, 0 6px 0 #07060c;display:flex;flex-direction:column;gap:10px;color:#f0e8d4;">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:2px solid #282e3c;padding-bottom:8px;">
                     <div>
-                        <div style="font-size:15px;font-weight:800;color:#fef3c7;letter-spacing:0.03em;">第 ${intel.chapter} 章 · R${intel.round}/${intel.targetRounds} 工坊整备</div>
-                        <div style="font-size:11px;color:#fbbf24;margin-top:3px;">${bossBannerText}</div>
+                        <div style="font-size:15px;font-weight:800;color:#f4d58d;letter-spacing:0.03em;">第 ${intel.chapter} 章 · R${intel.round}/${intel.targetRounds} 炼金工坊整备</div>
+                        <div style="font-size:11px;color:#e6c068;margin-top:3px;">${bossBannerText}</div>
                     </div>
-                    <span style="font-size:10px;padding:3px 7px;border-radius:999px;background:rgba(251,191,36,0.14);color:#fde68a;white-space:nowrap;">三选一</span>
+                    <span style="font-size:10px;padding:3px 7px;border-radius:0;border:1.5px solid #8f6e32;background:#291f0d;color:#f3dfaa;white-space:nowrap;">三选一</span>
                 </div>
                 <div class="nwd-cards" style="display:flex;flex-direction:column;gap:9px;"></div>
                 ${vaultBarHtml}
@@ -1673,14 +1673,14 @@ export const ui_system = {
             btn.type = 'button';
             btn.className = 'nwd-choice-card';
             btn.dataset.dispatchChoice = item.id;
-            btn.style.cssText = `width:100%;min-height:72px;padding:11px 12px;border-radius:11px;border:1px solid ${item.accent};background:rgba(30,41,59,0.72);color:#f8fafc;text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:5px;transition:transform 0.1s ease,background 0.12s ease;`;
+            btn.style.cssText = `width:100%;min-height:72px;padding:11px 12px;border-radius:0;border:2px solid ${item.accent};background:#151a24;color:#f0e8d4;text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:5px;box-shadow:inset 1px 1px 0 rgba(240,232,212,0.08), inset -2px -2px 0 #07060c, 2px 2px 0 #07060c;transition:transform 0.08s ease;`;
             btn.innerHTML = `
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;">
-                    <span style="font-size:14px;font-weight:800;color:#fef3c7;display:flex;align-items:center;gap:6px;">
-                        <span style="font-size:18px;line-height:1;">${item.icon}</span>
+                    <span style="font-size:14px;font-weight:800;color:#f4d58d;display:flex;align-items:center;gap:6px;">
+                        <span style="font-size:17px;line-height:1;">${item.icon}</span>
                         <span>${item.title}</span>
                     </span>
-                    <span style="font-size:10px;padding:2px 7px;border-radius:999px;background:${item.tagBg};color:${item.tagColor};white-space:nowrap;font-weight:700;">${item.tag}</span>
+                    <span style="font-size:10px;padding:2px 7px;border-radius:0;border:1px solid ${item.accent};background:${item.tagBg};color:${item.tagColor};white-space:nowrap;font-weight:700;">${item.tag}</span>
                 </div>
                 <div style="font-size:11.5px;color:#cbd5e1;line-height:1.42;">${item.desc}</div>
             `;

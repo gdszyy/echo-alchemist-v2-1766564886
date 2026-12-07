@@ -341,7 +341,7 @@ export const workshop_system = {
             const targetCount = Math.max(1, getArcadeGachaCandidateCount(this) || gachaDrawn.length);
             openGachaDrawCeremony(this, targetCount, {
                 onComplete: (physicallyDrawn) => {
-                    // [v13.0] 将游艺厅三段式物理筛选机真实出货的 1–8+ 枚弹珠同步写回工坊队列与钉盘手牌
+                    // [v13.5] 将三段式炼金分馏仪真实析出的弹珠同步写回工坊队列与钉盘手牌
                     if (Array.isArray(physicallyDrawn) && physicallyDrawn.length > 0 && this.workshopState?.active) {
                         const types = physicallyDrawn.map(d => d.type || 'white');
                         this.workshopState.marbleTypes = types.slice();

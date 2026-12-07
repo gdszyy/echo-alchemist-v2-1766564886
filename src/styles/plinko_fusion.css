@@ -3162,3 +3162,236 @@ html.art-pixel.px-kit-ready #ammo-vault-overlay button.rf-action-btn:disabled:no
         font-size: 14.5px !important;
     }
 }
+
+/* ==========================================================================
+ * 10. [Ver 13.5] 像素暗黑炼金质感统一覆盖层（Pixel Dark Alchemy Craft）
+ * 严格遵循 src/pixel/palette.js 色阶（#07060c 墨黑 / #0c0b14 黑曜石 / #1c222e 锻铁 /
+ * #d4a644 古铜金 / #f0e8d4 羊皮纸白）与 pixel_theme.css 硬边像素工艺：
+ * - 去现代圆角与高斯模糊霓虹晕染，全站弹窗/卡片/按钮/进度条切齐像素直角（0px）
+ * - 硬像素内外斜角浮雕 + 锻铁/古铜角钉细节，按钮全部实底并严格满足 WCAG 2.1 AAA (≥ 8.5:1)
+ * - 仅保留弹珠/宝珠图标类（.vbc-token-frame / .gacha-slot-orb / .pf-sprite-orb）为圆形
+ * ========================================================================== */
+html.art-pixel #gacha-draw-overlay,
+html.art-pixel #plinko-fusion-overlay,
+html.art-pixel #ammo-vault-overlay,
+html.art-pixel #bullet-showcase-overlay,
+html.art-pixel #bullet-anatomy-overlay,
+html.art-pixel #bullet-visual-demo-overlay,
+html.art-pixel #normal-workshop-dispatch-overlay,
+html.art-pixel #rune-codex-panel {
+    font-family: 'Fusion Pixel', 'Fusion Pixel 12px', 'Microsoft YaHei', monospace !important;
+    image-rendering: pixelated;
+}
+
+/* 主暗室背板：黑曜石暗岩 + 极细 4px 像素石纹点阵（不喧宾夺主） */
+html.art-pixel #gacha-draw-overlay,
+html.art-pixel #plinko-fusion-overlay,
+html.art-pixel #ammo-vault-overlay {
+    background-color: #0c0b14 !important;
+    background-image:
+        linear-gradient(90deg, rgba(240, 232, 212, 0.025) 1px, transparent 1px),
+        linear-gradient(180deg, rgba(240, 232, 212, 0.025) 1px, transparent 1px) !important;
+    background-size: 8px 8px !important;
+}
+
+/* 外壳面板：锻铁双层硬像素框 + 古铜顶边高光 + 实体像素投影 */
+html.art-pixel .gacha-shell,
+html.art-pixel .pf-shell,
+html.art-pixel .av-shell,
+html.art-pixel .ba-sheet,
+html.art-pixel .bvd-shell,
+html.art-pixel .nwd-sheet {
+    border-radius: 0 !important;
+    background: #10131c !important;
+    border: 2px solid #544326 !important;
+    box-shadow:
+        inset 2px 2px 0 #293142,
+        inset -2px -2px 0 #07060c,
+        0 0 0 2px #07060c,
+        0 6px 0 #07060c !important;
+}
+
+/* 内部舞台容器 / 底座 / 卡片 / 槽位 / 详情面板：全切像素直角 + 硬斜角 */
+html.art-pixel .gacha-stage,
+html.art-pixel .gacha-pedestal,
+html.art-pixel .gacha-stage-pill,
+html.art-pixel .pf-socket,
+html.art-pixel .pf-stage-wrap,
+html.art-pixel .pf-tray-bar,
+html.art-pixel .pf-tally-box,
+html.art-pixel .pf-tilt-dock,
+html.art-pixel .pf-evo-panel,
+html.art-pixel .pf-panel,
+html.art-pixel .pf-card,
+html.art-pixel .pf-pill,
+html.art-pixel .vbc-card,
+html.art-pixel .vbc-tag,
+html.art-pixel .vbc-refine-chip,
+html.art-pixel .rf-header-box,
+html.art-pixel .rf-card,
+html.art-pixel .rf-detail-panel,
+html.art-pixel .rf-prob-bar,
+html.art-pixel .rf-pity-pill,
+html.art-pixel .rf-ticket-badge,
+html.art-pixel .rf-ticket-banner,
+html.art-pixel .rf-feedback-banner,
+html.art-pixel .bs-swipe-hint,
+html.art-pixel .bs-swipe-toast,
+html.art-pixel .nwd-choice-card,
+html.art-pixel .rcx-section-head,
+html.art-pixel .rcx-card,
+html.art-pixel .rcx-mini-grid,
+html.art-pixel .rcx-cell,
+html.art-pixel .rcx-dot,
+html.art-pixel .dmg-overview-card,
+html.art-pixel .dmg-overview-bar,
+html.art-pixel .dmg-stat-card,
+html.art-pixel .mcd-awaken-bar,
+html.art-pixel .mcd-awaken-track,
+html.art-pixel .mcd-skill-lv {
+    border-radius: 0 !important;
+}
+
+/* 暗黑炼金石板卡面（克制硬像素浮雕，消除模糊玻璃发光） */
+html.art-pixel .gacha-stage,
+html.art-pixel .pf-stage-wrap {
+    border: 2px solid #6e5529 !important;
+    background: #080a10 !important;
+    box-shadow:
+        inset 2px 2px 0 #040508,
+        inset -2px -2px 0 #242b3a,
+        0 2px 0 #07060c !important;
+}
+
+html.art-pixel .gacha-pedestal,
+html.art-pixel .pf-socket,
+html.art-pixel .pf-tray-bar,
+html.art-pixel .pf-tally-box,
+html.art-pixel .pf-tilt-dock,
+html.art-pixel .vbc-card,
+html.art-pixel .rf-header-box,
+html.art-pixel .rf-card,
+html.art-pixel .rf-detail-panel,
+html.art-pixel .nwd-choice-card {
+    border-width: 2px !important;
+    box-shadow:
+        inset 1px 1px 0 rgba(240, 232, 212, 0.08),
+        inset -2px -2px 0 #07060c,
+        2px 2px 0 #07060c !important;
+}
+
+/* 高亮 / 选中 / 稀有出货：古铜双层硬像素框（告别廉价霓虹发光晕） */
+html.art-pixel .vbc-card.is-selected,
+html.art-pixel .rf-card.is-selected,
+html.art-pixel .gacha-pedestal.is-rare-gold {
+    border: 2px solid #d4a644 !important;
+    box-shadow:
+        inset 2px 2px 0 #f4c856,
+        inset -2px -2px 0 #543612,
+        2px 2px 0 #07060c !important;
+}
+
+html.art-pixel .gacha-pedestal.is-miracle {
+    border: 2px solid #f4c856 !important;
+    background: #231908 !important;
+    box-shadow:
+        inset 2px 2px 0 #fef08a,
+        inset -2px -2px 0 #7a5216,
+        0 0 0 2px #07060c,
+        3px 3px 0 #07060c !important;
+}
+
+/* 像素锻造古铜主 CTA（#07060c on #d4a644 = 8.95:1 WCAG 2.1 AAA） */
+html.art-pixel #plinko-fusion-overlay button.pf-btn-primary:not(.px-hotspot):not(.tab-btn):not(.relic-card),
+html.art-pixel #gacha-draw-overlay button.pf-btn-primary:not(.px-hotspot):not(.tab-btn):not(.relic-card),
+html.art-pixel #bullet-showcase-overlay button.pf-btn-primary:not(.px-hotspot):not(.tab-btn):not(.relic-card),
+html.art-pixel #bullet-showcase-overlay button.bs-go-btn:not(.px-hotspot):not(.tab-btn):not(.relic-card),
+html.art-pixel #ammo-vault-overlay button.pf-btn-primary:not(.px-hotspot):not(.tab-btn):not(.relic-card),
+html.art-pixel #plinko-fusion-overlay button.rf-action-btn:not(.px-hotspot):not(.tab-btn):not(.relic-card),
+html.art-pixel #ammo-vault-overlay button.rf-action-btn:not(.px-hotspot):not(.tab-btn):not(.relic-card) {
+    border-radius: 0 !important;
+    background: #d4a644 !important;
+    color: #07060c !important;
+    border: 2px solid #f4c856 !important;
+    box-shadow:
+        inset 2px 2px 0 #f8e3a8,
+        inset -2px -2px 0 #6e4816,
+        0 3px 0 #07060c !important;
+    text-shadow: none !important;
+    opacity: 1 !important;
+}
+
+html.art-pixel #plinko-fusion-overlay button.pf-btn-primary:active:not(:disabled),
+html.art-pixel #gacha-draw-overlay button.pf-btn-primary:active:not(:disabled),
+html.art-pixel #bullet-showcase-overlay button.bs-go-btn:active:not(:disabled),
+html.art-pixel #plinko-fusion-overlay button.rf-action-btn:active:not(:disabled) {
+    transform: translateY(2px);
+    box-shadow:
+        inset 2px 2px 0 #6e4816,
+        0 1px 0 #07060c !important;
+}
+
+/* 像素禁用态主按钮（#d4dae0 on #161b24 = 12.5:1 WCAG 2.1 AAA，绝不降 opacity） */
+html.art-pixel #plinko-fusion-overlay button.pf-btn-primary:is(:disabled, [aria-disabled="true"]):not(.px-hotspot),
+html.art-pixel #gacha-draw-overlay button.pf-btn-primary:is(:disabled, [aria-disabled="true"]):not(.px-hotspot),
+html.art-pixel #ammo-vault-overlay button.pf-btn-primary:is(:disabled, [aria-disabled="true"]):not(.px-hotspot),
+html.art-pixel #plinko-fusion-overlay button.rf-action-btn:is(:disabled, [aria-disabled="true"]):not(.px-hotspot),
+html.art-pixel #ammo-vault-overlay button.rf-action-btn:is(:disabled, [aria-disabled="true"]):not(.px-hotspot) {
+    border-radius: 0 !important;
+    background: #161b24 !important;
+    color: #d4dae0 !important;
+    border: 2px dashed #4a576c !important;
+    box-shadow: none !important;
+    opacity: 1 !important;
+}
+
+/* 像素锻铁次按钮 / 迷你按钮 / 详情按钮（#f0e8d4 on #181d25 = 13.5:1 WCAG 2.1 AAA） */
+html.art-pixel #plinko-fusion-overlay button.pf-mini-btn:not(.px-hotspot):not(.tab-btn):not(.relic-card),
+html.art-pixel #gacha-draw-overlay button.pf-mini-btn:not(.px-hotspot):not(.tab-btn):not(.relic-card),
+html.art-pixel #bullet-showcase-overlay button.pf-mini-btn:not(.px-hotspot):not(.tab-btn):not(.relic-card),
+html.art-pixel #ammo-vault-overlay button.pf-mini-btn:not(.px-hotspot):not(.tab-btn):not(.relic-card),
+html.art-pixel #bullet-anatomy-overlay button.pf-mini-btn:not(.px-hotspot):not(.tab-btn):not(.relic-card),
+html.art-pixel #bullet-visual-demo-overlay button.pf-mini-btn:not(.px-hotspot):not(.tab-btn):not(.relic-card),
+html.art-pixel button.vbc-info-btn:not(.px-hotspot):not(.tab-btn):not(.relic-card),
+html.art-pixel button.pf-magnet-btn:not(.px-hotspot):not(.tab-btn):not(.relic-card) {
+    border-radius: 0 !important;
+    background: #181d25 !important;
+    color: #f0e8d4 !important;
+    border: 2px solid #4a576c !important;
+    box-shadow:
+        inset 1px 1px 0 #3a4659,
+        inset -2px -2px 0 #07060c,
+        0 2px 0 #07060c !important;
+    text-shadow: none !important;
+    opacity: 1 !important;
+}
+
+/* 分馏仪三段状态牌：暗黑铁牌 + 古铜激活态 */
+html.art-pixel .gacha-stage-pill {
+    background: #141923 !important;
+    color: #d4dae0 !important;
+    border: 1.5px solid #3c4657 !important;
+    box-shadow: inset 1px 1px 0 #262e3d, 1px 1px 0 #07060c !important;
+}
+html.art-pixel .gacha-stage-pill.is-active {
+    background: #2b200d !important;
+    color: #f8e3a8 !important;
+    border-color: #d4a644 !important;
+}
+html.art-pixel .gacha-stage-pill.is-done {
+    background: #102a22 !important;
+    color: #e6faf1 !important;
+    border-color: #3d8c70 !important;
+}
+
+/* 工坊三选一弹窗按钮也纳入像素暗黑炼金规范 */
+html.art-pixel #normal-workshop-dispatch-overlay .nwd-choice-card {
+    background: #151a24 !important;
+    color: #f0e8d4 !important;
+    border: 2px solid #4a576c !important;
+}
+html.art-pixel #normal-workshop-dispatch-overlay .nwd-choice-card:hover,
+html.art-pixel #normal-workshop-dispatch-overlay .nwd-choice-card:focus-visible {
+    border-color: #d4a644 !important;
+    background: #1d212b !important;
+}

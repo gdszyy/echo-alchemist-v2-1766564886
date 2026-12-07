@@ -1,7 +1,7 @@
 # src/audio.js 函数索引
 
 > code-indexer 2.3.0 | 总行数: 1498 | 函数数: 60 | 语言: javascript
-> Source SHA256: `01381997f85fc4118d6b4c76a2b2118fad2fd06bcdd5dfed9140ede34238caaf`
+> Source SHA256: `1e766da4d139becf79c6c4914e30eb48ff1f0ab134bc45380fc6cbb4e139512b`
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 ## 函数列表

@@ -1,7 +1,7 @@
 # src/ui/workshop_hud.js 函数索引
 
 > code-indexer 2.3.0 | 总行数: 914 | 函数数: 35 | 语言: javascript
-> Source SHA256: `fd0938e84de9d7fdf5b848dd313096b8858fdf227de2d9dde9254c9eef2006a8`
+> Source SHA256: `89ae446808d8b536fc4f4bfbeec9072665f875ffed74de37cdbc241da2a351ed`
 > **本文件由 code-indexer 脚本自动生成，严禁手动编辑。**
 
 ## 函数列表

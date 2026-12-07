@@ -1,7 +1,7 @@
 # 自动函数索引汇总 (Auto Index)
 
 > code-indexer 2.3.0 | 扫描根: src
-> Source manifest SHA256: `6afb63c153866ec4a5df3da868f8cda721f5ec55a3dad52cb104206329fb8965`
+> Source manifest SHA256: `159716df4a5f80f87d4c5392a92d2ba99432485bd91d3d42d40b5f645500e21d`
 > **本文件由脚本自动生成，严禁手动编辑。**
 
 ## 已索引文件 (53 个)
@@ -20,20 +20,20 @@
 | `src/ui/rune_launcher.js` | 3747 | 101 | 3 | 2 | 5 | 手写代码 | [src_ui_rune_launcher_js--ea1b2863d506ac33_index.md](src_ui_rune_launcher_js--ea1b2863d506ac33_index.md) |
 | `src/config.js` | 3184 | 3 | 0 | 0 | 0 | 手写代码 | [src_config_js--23821ae067a9c7df_index.md](src_config_js--23821ae067a9c7df_index.md) |
 | `src/render/pixi_effect_adapter.js` | 3006 | 99 | 0 | 1 | 0 | 手写代码 | [src_render_pixi_effect_adapter_js--bcaff18ec0b43bcf_index.md](src_render_pixi_effect_adapter_js--bcaff18ec0b43bcf_index.md) |
+| `src/ui/gacha_ceremony.js` | 2684 | 45 | 0 | 5 | 0 | 手写代码 | [src_ui_gacha_ceremony_js--b77d6306aecbd9e1_index.md](src_ui_gacha_ceremony_js--b77d6306aecbd9e1_index.md) |
 | `src/ui/plinko_fusion_ui.js` | 2678 | 61 | 0 | 2 | 0 | 手写代码 | [src_ui_plinko_fusion_ui_js--d227e005f018fb25_index.md](src_ui_plinko_fusion_ui_js--d227e005f018fb25_index.md) |
-| `src/ui/gacha_ceremony.js` | 2402 | 44 | 0 | 5 | 0 | 手写代码 | [src_ui_gacha_ceremony_js--b77d6306aecbd9e1_index.md](src_ui_gacha_ceremony_js--b77d6306aecbd9e1_index.md) |
 | `src/entities/projectile.js` | 2206 | 42 | 0 | 2 | 7 | 手写代码 | [src_entities_projectile_js--e9559eb5c43dc353_index.md](src_entities_projectile_js--e9559eb5c43dc353_index.md) |
 | `src/ui/hud.js` | 2124 | 44 | 0 | 2 | 4 | 手写代码 | [src_ui_hud_js--a53f90a6982ccce7_index.md](src_ui_hud_js--a53f90a6982ccce7_index.md) |
 | `src/pinboard_modules.js` | 1820 | 81 | 0 | 0 | 0 | 手写代码 | [src_pinboard_modules_js--6de55fe28004e5c2_index.md](src_pinboard_modules_js--6de55fe28004e5c2_index.md) |
 | `src/render_system.js` | 1652 | 23 | 4 | 2 | 4 | 手写代码 | [src_render_system_js--fb9407ecfc1f9307_index.md](src_render_system_js--fb9407ecfc1f9307_index.md) |
 | `src/render/composite_ammo_visuals.js` | 1535 | 19 | 0 | 1 | 0 | 手写代码 | [src_render_composite_ammo_visuals_js--f36466914328a976_index.md](src_render_composite_ammo_visuals_js--f36466914328a976_index.md) |
 | `src/audio.js` | 1498 | 60 | 0 | 0 | 0 | 手写代码 | [src_audio_js--4b11c89cf472feb7_index.md](src_audio_js--4b11c89cf472feb7_index.md) |
+| `src/music_engine.js` | 1395 | 62 | 0 | 0 | 0 | 手写代码 | [src_music_engine_js--069182c1e2f61f94_index.md](src_music_engine_js--069182c1e2f61f94_index.md) |
 | `src/combat/ammo_refinement.js` | 1230 | 40 | 0 | 0 | 0 | 手写代码 | [src_combat_ammo_refinement_js--c650bbe3c9ff1c35_index.md](src_combat_ammo_refinement_js--c650bbe3c9ff1c35_index.md) |
 | `src/plinko_fusion.js` | 1222 | 22 | 0 | 1 | 0 | 手写代码 | [src_plinko_fusion_js--0f4bd35f9f72de8d_index.md](src_plinko_fusion_js--0f4bd35f9f72de8d_index.md) |
 | `src/ui/bullet_showcase.js` | 1198 | 46 | 0 | 2 | 0 | 手写代码 | [src_ui_bullet_showcase_js--88406d180fa2a176_index.md](src_ui_bullet_showcase_js--88406d180fa2a176_index.md) |
 | `src/ui/shop.js` | 1124 | 31 | 1 | 3 | 4 | 手写代码 | [src_ui_shop_js--0bbb25b4eecf2491_index.md](src_ui_shop_js--0bbb25b4eecf2491_index.md) |
 | `src/pixel/art_objects.js` | 1097 | 75 | 0 | 0 | 0 | 手写代码 | [src_pixel_art_objects_js--e40213fbd3160ce2_index.md](src_pixel_art_objects_js--e40213fbd3160ce2_index.md) |
-| `src/music_engine.js` | 1069 | 54 | 0 | 0 | 0 | 手写代码 | [src_music_engine_js--069182c1e2f61f94_index.md](src_music_engine_js--069182c1e2f61f94_index.md) |
 | `src/combat/damage_calc.js` | 1055 | 28 | 0 | 0 | 0 | 手写代码 | [src_combat_damage_calc_js--559766c7d78471bf_index.md](src_combat_damage_calc_js--559766c7d78471bf_index.md) |
 | `src/ui/bullet_card.js` | 1040 | 20 | 0 | 0 | 0 | 手写代码 | [src_ui_bullet_card_js--a60f2e0e7c4c689c_index.md](src_ui_bullet_card_js--a60f2e0e7c4c689c_index.md) |
 | `src/render/pixi_bridge.js` | 939 | 18 | 0 | 1 | 0 | 手写代码 | [src_render_pixi_bridge_js--2118ea930c893a84_index.md](src_render_pixi_bridge_js--2118ea930c893a84_index.md) |
@@ -68,7 +68,7 @@
 - **`src/effects/particles.js`** (5274行): 文件超过 2000 行但没有任何 模块级 @section 标记，AI 无法先按职责定位函数。
 - **`src/entities/projectile.js`** (2206行): 文件超过 2000 行但没有任何 模块级 @section 标记，AI 无法先按职责定位函数。
 - **`src/render/pixi_effect_adapter.js`** (3006行): 文件超过 2000 行但没有任何 模块级 @section 标记，AI 无法先按职责定位函数。
-- **`src/ui/gacha_ceremony.js`** (2402行): 文件超过 2000 行但没有任何 模块级 @section 标记，AI 无法先按职责定位函数。
+- **`src/ui/gacha_ceremony.js`** (2684行): 文件超过 2000 行但没有任何 模块级 @section 标记，AI 无法先按职责定位函数。
 - **`src/ui/hud.js`** (2124行): 文件超过 2000 行但没有任何 模块级 @section 标记，AI 无法先按职责定位函数。
 - **`src/ui/plinko_fusion_ui.js`** (2678行): 文件超过 2000 行但没有任何 模块级 @section 标记，AI 无法先按职责定位函数。
 - **`src/ui_system.js`** (4145行): 文件超过 2000 行但没有任何 模块级 @section 标记，AI 无法先按职责定位函数。

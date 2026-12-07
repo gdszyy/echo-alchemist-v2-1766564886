@@ -529,7 +529,7 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
             <div class="pf-topbar">
                 <div class="pf-title-group">
                     <div class="pf-title">
-                        <span>🎰 炼金倍率熔炉</span>
+                        <span>🔥 炼金倍率熔炉</span>
                         <span class="pf-ev-badge" data-pf="ev"></span>
                     </div>
                     <div class="pf-subtitle" data-pf="sub">先选定主弹与副弹，再将副弹拆成属性珠投入倍率机</div>
@@ -1036,7 +1036,7 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
             <div class="pf-orb-strip" style="justify-content:center;">
                 <span style="color:#6ee7b7;font-weight:800;font-size:11px;">${
                     session.state === 'dissolving' ? '⚡ 副弹拆解中…'
-                    : session.state === 'dropping' ? `🎰 物理滚落 (${session.landedCount}/${summary.totalCount})`
+                    : session.state === 'dropping' ? `⚗️ 熔炉滚落 (${session.landedCount}/${summary.totalCount})`
                     : session.state === 'evolving' ? '✨ 属性球合入主弹进化中…'
                     : '✨ 进化锻成'
                 }</span>
