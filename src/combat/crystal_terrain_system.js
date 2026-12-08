@@ -9,6 +9,7 @@
  */
 
 import { CONFIG } from '../config.js';
+import { audio } from '../audio.js';
 import {
     CRYSTAL_TERRAIN_CONSTRAINTS,
     CRYSTAL_TERRAIN_DB,
@@ -598,6 +599,7 @@ export function tickCrystalTerrainEndOfTurn(game) {
     const terrains = Array.isArray(game?.crystalTerrains) ? game.crystalTerrains : [];
     const metrics = getTerrainGridMetrics(game);
     const events = [];
+    let telegraphCue = false;
 
     for (const t of terrains) {
         if (!t || !t.active) continue;
@@ -629,11 +631,13 @@ export function tickCrystalTerrainEndOfTurn(game) {
                 t.crystalPhase = 'BETA';
                 t._mineralizePending = false;
                 events.push({ type: 'reservoir_mineralized', terrainUid: t.uid });
+                telegraphCue = true;   // 雷管化 → 进入 BETA 预警，敲一次预警音
             } else if ((t.severedTurnsLeft || 0) > 0) {
                 t.severedTurnsLeft--;
             } else if (!t.mineralized && t.netRole === 'reservoir') {
                 t.chargeTurns = (t.chargeTurns || 0) + 1;
                 events.push({ type: 'alpha_net_charge', terrainUid: t.uid, chargeTurns: t.chargeTurns });
+                telegraphCue = true;   // 蓄能回合 → 下回合释能预告
             }
         } else if (t.typeId === 'self_repair_aegis_wall') {
             if (t.frozenTurns > 0) {
@@ -657,6 +661,11 @@ export function tickCrystalTerrainEndOfTurn(game) {
                 t.allyTurnsLeft--;
             }
         }
+    }
+
+    // #8 活体晶石预警音效：每个回合结算只敲一次（audio 内部自带 260ms 冷却防炸音）
+    if (telegraphCue && !game?.suppressCombatEffects) {
+        audio.playCrystalTelegraph?.();
     }
 
     return events;

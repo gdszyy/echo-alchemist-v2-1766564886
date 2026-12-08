@@ -842,35 +842,44 @@ function _drawInteriorEmblem(ctx, type, innerR, pal, tier) {
 }
 
 /**
- * 单弹珠自带精炼微特效（r >= 6 && opts.vfx !== false）：
+ * 单弹珠自带精炼微特效（r >= 4.5 && opts.vfx !== false）：
  * 根治「单珠缺特效辨识度低」，与复合弹体特效 100% 视觉同源，零重度 shadowBlur，60fps 友好。
+ * [P1 #13] 4.5 <= r < 6（钉盘小半径弹珠）自动切 compact：每种元素只保留 1 条最强识别线 +
+ * 外扩半径收到 r*1.1 附近，避免多层外绕在 1–2px 尺度糊成一团噪点；r >= 6 完整表现不变。
  */
 function _drawSingleElementMicroVfx(ctx, elemKey, r, t, secondary = false) {
     const pal = MARBLE_VISUAL_PALETTE[elemKey] || MARBLE_VISUAL_PALETTE.white;
-    const scale = secondary ? 0.84 : 1.0;
+    const compact = r < 6;
+    const scale = (secondary ? 0.84 : 1.0) * (compact ? 0.94 : 1.0);
 
     ctx.save();
     if (secondary) ctx.globalAlpha *= 0.82;
+    if (compact) {
+        // 简化档：线宽 1–2px 起步，杜绝 0.5px 亚像素虚线在钉盘上抖成噪点
+        ctx.lineJoin = 'round';
+    }
 
     if (elemKey === 'pyro') {
-        // 火焰：暖橙光晕 + 3 颗跃动火星与微焰
-        const gR = r * 1.38;
-        const g = ctx.createRadialGradient(0, 0, r * 0.85, 0, 0, gR);
-        g.addColorStop(0, 'rgba(255, 128, 32, 0.36)');
-        g.addColorStop(1, 'rgba(255, 106, 20, 0)');
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.arc(0, 0, gR, 0, Math.PI * 2);
-        ctx.fill();
+        // 火焰：暖橙光晕 + 3 颗跃动火星与微焰（简化档只留 1 颗 1–2px 火星，不加深色外晕）
+        if (!compact) {
+            const gR = r * 1.38;
+            const g = ctx.createRadialGradient(0, 0, r * 0.85, 0, 0, gR);
+            g.addColorStop(0, 'rgba(255, 128, 32, 0.36)');
+            g.addColorStop(1, 'rgba(255, 106, 20, 0)');
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.arc(0, 0, gR, 0, Math.PI * 2);
+            ctx.fill();
+        }
 
-        const count = secondary ? 2 : 3;
+        const count = compact ? 1 : (secondary ? 2 : 3);
         for (let i = 0; i < count; i++) {
             const ph = (t * 1.55 + i * 0.37) % 1;
             const a = -Math.PI * 0.5 + (i - (count - 1) / 2) * 0.82 + Math.sin(t * 7 + i * 2.1) * 0.22;
-            const dist = r * (1.06 + ph * 0.34) * scale;
+            const dist = r * (compact ? 1.02 + ph * 0.16 : 1.06 + ph * 0.34) * scale;
             const px = Math.cos(a) * dist;
             const py = Math.sin(a) * dist;
-            const sr = Math.max(1.0, r * (0.14 - ph * 0.05));
+            const sr = Math.max(compact ? 1.15 : 1.0, r * (0.14 - ph * 0.05));
             ctx.fillStyle = i % 2 === 0 ? '#fef08a' : '#ff6a14';
             ctx.beginPath();
             ctx.arc(px, py, sr, 0, Math.PI * 2);
@@ -879,14 +888,14 @@ function _drawSingleElementMicroVfx(ctx, elemKey, r, t, secondary = false) {
     } else if (elemKey === 'cryo') {
         // 冰霜：外绕 6 点晶芒角（缓慢旋动）
         const spin = t * 0.7;
-        const spikes = secondary ? 4 : 6;
+        const spikes = compact ? 3 : (secondary ? 4 : 6);
         ctx.strokeStyle = 'rgba(186, 250, 255, 0.90)';
-        ctx.lineWidth = Math.max(0.85, r * 0.09);
+        ctx.lineWidth = Math.max(1.0, r * (compact ? 0.13 : 0.09));
         ctx.lineCap = 'round';
         for (let i = 0; i < spikes; i++) {
             const a = spin + (i * Math.PI * 2) / spikes;
             const r0 = r * 0.98;
-            const r1 = r * (i % 2 === 0 ? 1.28 : 1.18) * scale;
+            const r1 = r * (compact ? 1.14 : (i % 2 === 0 ? 1.28 : 1.18)) * scale;
             ctx.beginPath();
             ctx.moveTo(Math.cos(a) * r0, Math.sin(a) * r0);
             ctx.lineTo(Math.cos(a) * r1, Math.sin(a) * r1);
@@ -894,12 +903,12 @@ function _drawSingleElementMicroVfx(ctx, elemKey, r, t, secondary = false) {
         }
     } else if (elemKey === 'lightning') {
         // 雷电：2 道细锐黄白跳动电弧
-        const arcs = secondary ? 1 : 2;
+        const arcs = (secondary || compact) ? 1 : 2;
         ctx.lineCap = 'round';
         ctx.lineJoin = 'round';
         for (let b = 0; b < arcs; b++) {
             const a0 = b * Math.PI + Math.floor(t * 10) * 0.85;
-            const arcR = r * 1.16 * scale;
+            const arcR = r * (compact ? 1.08 : 1.16) * scale;
             ctx.beginPath();
             for (let s = 0; s <= 4; s++) {
                 const a = a0 + (1.05 * s) / 4;
@@ -913,18 +922,18 @@ function _drawSingleElementMicroVfx(ctx, elemKey, r, t, secondary = false) {
             ctx.lineWidth = Math.max(1.1, r * 0.12);
             ctx.stroke();
             ctx.strokeStyle = '#ffffff';
-            ctx.lineWidth = Math.max(0.55, r * 0.055);
+            ctx.lineWidth = Math.max(compact ? 0.9 : 0.55, r * 0.055);
             ctx.stroke();
         }
     } else if (elemKey === 'venom') {
-        // 剧毒：荧光绿外边晕 + 上浮毒液气泡
+        // 剧毒：荧光绿外边晕 + 上浮毒液气泡（简化档只留 1px 亮环）
         ctx.strokeStyle = 'rgba(30, 232, 91, 0.72)';
-        ctx.lineWidth = Math.max(0.95, r * 0.10);
+        ctx.lineWidth = Math.max(1.0, r * 0.10);
         ctx.beginPath();
-        ctx.arc(0, 0, r * 1.07, 0, Math.PI * 2);
+        ctx.arc(0, 0, r * (compact ? 1.04 : 1.07), 0, Math.PI * 2);
         ctx.stroke();
 
-        const bubbles = secondary ? 2 : 3;
+        const bubbles = compact ? 0 : (secondary ? 2 : 3);
         for (let i = 0; i < bubbles; i++) {
             const ph = (t * 0.95 + i * 0.34) % 1;
             const a = -Math.PI * 0.5 + (i - (bubbles - 1) / 2) * 0.95 + Math.sin(t * 3 + i) * 0.14;
@@ -945,24 +954,24 @@ function _drawSingleElementMicroVfx(ctx, elemKey, r, t, secondary = false) {
         // 疾风：青翠双旋流弧
         const spin = t * 3.1;
         ctx.lineCap = 'round';
-        for (let k = 0; k < 2; k++) {
+        for (let k = 0; k < (compact ? 1 : 2); k++) {
             const a0 = spin + k * Math.PI;
             ctx.strokeStyle = k === 0 ? '#14e8c4' : '#9effef';
             ctx.lineWidth = Math.max(1.0, r * 0.11);
             ctx.beginPath();
-            ctx.arc(0, 0, r * (1.17 + k * 0.06) * scale, a0, a0 + Math.PI * 0.58);
+            ctx.arc(0, 0, r * (compact ? 1.10 : (1.17 + k * 0.06)) * scale, a0, a0 + Math.PI * (compact ? 0.68 : 0.58));
             ctx.stroke();
         }
     } else if (elemKey === 'flying_sword') {
         // 飞剑：微缩悬剑尖绕核
-        const count = secondary ? 1 : 2;
-        const orbitR = r * 1.24 * scale;
+        const count = compact ? 1 : (secondary ? 1 : 2);
+        const orbitR = r * (compact ? 1.14 : 1.24) * scale;
         for (let i = 0; i < count; i++) {
             const a = t * 2.4 + (i * Math.PI * 2) / count;
             const sx = Math.cos(a) * orbitR;
             const sy = Math.sin(a) * orbitR;
-            const len = Math.max(2.6, r * 0.36);
-            const w = Math.max(0.85, r * 0.10);
+            const len = Math.max(compact ? 2.2 : 2.6, r * 0.36);
+            const w = Math.max(compact ? 1.0 : 0.85, r * 0.10);
             ctx.save();
             ctx.translate(sx, sy);
             ctx.rotate(a + Math.PI / 2);
@@ -981,12 +990,12 @@ function _drawSingleElementMicroVfx(ctx, elemKey, r, t, secondary = false) {
         }
     } else if (elemKey === 'damage') {
         // 伤害：赤红 4 向棱芒
-        const rays = secondary ? 2 : 4;
+        const rays = compact ? 2 : (secondary ? 2 : 4);
         ctx.fillStyle = '#ff4747';
         for (let i = 0; i < rays; i++) {
             const a = (i * Math.PI * 2) / rays + Math.PI * 0.25;
             const r0 = r * 0.99;
-            const r1 = r * 1.24 * scale;
+            const r1 = r * (compact ? 1.16 : 1.24) * scale;
             const spread = 0.14;
             ctx.beginPath();
             ctx.moveTo(Math.cos(a) * r1, Math.sin(a) * r1);
@@ -997,9 +1006,9 @@ function _drawSingleElementMicroVfx(ctx, elemKey, r, t, secondary = false) {
         }
     } else if (elemKey === 'pierce') {
         // 穿透：紫晶破甲环 + 双尖晶簇
-        const ringR = r * 1.16 * scale;
+        const ringR = r * (compact ? 1.08 : 1.16) * scale;
         ctx.strokeStyle = 'rgba(208, 148, 255, 0.82)';
-        ctx.lineWidth = Math.max(0.95, r * 0.10);
+        ctx.lineWidth = Math.max(1.0, r * 0.10);
         ctx.beginPath();
         ctx.arc(0, 0, ringR, 0, Math.PI * 2);
         ctx.stroke();
@@ -1010,7 +1019,7 @@ function _drawSingleElementMicroVfx(ctx, elemKey, r, t, secondary = false) {
             ctx.save();
             ctx.rotate(a);
             ctx.beginPath();
-            ctx.moveTo(ringR + r * 0.18, 0);
+            ctx.moveTo(ringR + r * (compact ? 0.11 : 0.18), 0);
             ctx.lineTo(ringR - r * 0.06, -r * 0.10);
             ctx.lineTo(ringR - r * 0.06, r * 0.10);
             ctx.closePath();
@@ -1023,29 +1032,32 @@ function _drawSingleElementMicroVfx(ctx, elemKey, r, t, secondary = false) {
         ctx.lineCap = 'round';
         ctx.strokeStyle = '#ff5eb5';
         ctx.lineWidth = Math.max(1.0, r * 0.11);
-        for (let k = 0; k < 2; k++) {
+        for (let k = 0; k < (compact ? 1 : 2); k++) {
             const a0 = spin + k * Math.PI;
             ctx.beginPath();
             ctx.arc(0, 0, r * 1.16 * scale, a0, a0 + Math.PI * 0.52);
             ctx.stroke();
         }
-        ctx.strokeStyle = 'rgba(254, 240, 138, 0.75)';
-        ctx.lineWidth = Math.max(0.65, r * 0.065);
-        ctx.beginPath();
-        ctx.arc(0, 0, r * 1.24 * scale, spin + 0.4, spin + 0.4 + Math.PI * 0.35);
-        ctx.stroke();
+        if (!compact) {
+            ctx.strokeStyle = 'rgba(254, 240, 138, 0.75)';
+            ctx.lineWidth = Math.max(0.65, r * 0.065);
+            ctx.beginPath();
+            ctx.arc(0, 0, r * 1.24 * scale, spin + 0.4, spin + 0.4 + Math.PI * 0.35);
+            ctx.stroke();
+        }
     } else if (elemKey === 'laser') {
         // 激光：青蓝聚能镜晕 + 4 向微准星
-        const lensR = r * 1.20 * scale;
+        const lensR = r * (compact ? 1.10 : 1.20) * scale;
         ctx.strokeStyle = 'rgba(125, 216, 255, 0.85)';
-        ctx.lineWidth = Math.max(0.95, r * 0.095);
+        ctx.lineWidth = Math.max(1.0, r * 0.095);
         ctx.beginPath();
         ctx.arc(0, 0, lensR, 0, Math.PI * 2);
         ctx.stroke();
         ctx.strokeStyle = '#ffffff';
         ctx.lineWidth = Math.max(0.8, r * 0.08);
-        for (let i = 0; i < 4; i++) {
-            const a = (i * Math.PI) / 2;
+        const ticks = compact ? 2 : 4;
+        for (let i = 0; i < ticks; i++) {
+            const a = (i * Math.PI * 2) / ticks;
             ctx.beginPath();
             ctx.moveTo(Math.cos(a) * (lensR - r * 0.08), Math.sin(a) * (lensR - r * 0.08));
             ctx.lineTo(Math.cos(a) * (lensR + r * 0.15), Math.sin(a) * (lensR + r * 0.15));
@@ -1053,13 +1065,15 @@ function _drawSingleElementMicroVfx(ctx, elemKey, r, t, secondary = false) {
         }
     } else if (elemKey === 'scatter') {
         // 散射：3 颗金琥珀绕核微珠
-        const orbitR = r * 1.20 * scale;
-        for (let i = 0; i < 3; i++) {
-            const a = t * 1.8 + (i * Math.PI * 2) / 3;
+        const orbitR = r * (compact ? 1.10 : 1.20) * scale;
+        const beads = compact ? 2 : 3;
+        for (let i = 0; i < beads; i++) {
+            const a = t * 1.8 + (i * Math.PI * 2) / beads;
             ctx.fillStyle = '#ffa214';
             ctx.beginPath();
-            ctx.arc(Math.cos(a) * orbitR, Math.sin(a) * orbitR, Math.max(1.0, r * 0.12), 0, Math.PI * 2);
+            ctx.arc(Math.cos(a) * orbitR, Math.sin(a) * orbitR, Math.max(compact ? 1.2 : 1.0, r * 0.12), 0, Math.PI * 2);
             ctx.fill();
+            if (compact) continue;
             ctx.fillStyle = '#fffbeb';
             ctx.beginPath();
             ctx.arc(Math.cos(a) * orbitR, Math.sin(a) * orbitR, Math.max(0.5, r * 0.055), 0, Math.PI * 2);
@@ -1067,24 +1081,27 @@ function _drawSingleElementMicroVfx(ctx, elemKey, r, t, secondary = false) {
         }
     } else if (elemKey === 'explosive') {
         // 爆破：赤金脉冲警示虚环
-        const ringR = r * (1.18 + 0.04 * Math.sin(t * 9)) * scale;
+        const ringR = r * (compact ? 1.10 + 0.03 * Math.sin(t * 9) : 1.18 + 0.04 * Math.sin(t * 9)) * scale;
         ctx.strokeStyle = '#ff6a14';
-        ctx.lineWidth = Math.max(1.0, r * 0.11);
-        ctx.setLineDash([Math.max(2, r * 0.28), Math.max(1.8, r * 0.22)]);
+        ctx.lineWidth = Math.max(1.1, r * 0.11);
+        ctx.setLineDash(compact
+            ? [Math.max(2, r * 0.34), Math.max(1.8, r * 0.26)]
+            : [Math.max(2, r * 0.28), Math.max(1.8, r * 0.22)]);
         ctx.beginPath();
         ctx.arc(0, 0, ringR, t * 1.2, t * 1.2 + Math.PI * 2);
         ctx.stroke();
         ctx.setLineDash([]);
     } else if (elemKey === 'overcharge') {
         // 过载：电浆蓝紫双环 + 3 个高压节点
-        const ringR = r * 1.18 * scale;
+        const ringR = r * (compact ? 1.10 : 1.18) * scale;
         ctx.strokeStyle = '#60a5fa';
         ctx.lineWidth = Math.max(1.0, r * 0.10);
         ctx.beginPath();
         ctx.arc(0, 0, ringR, 0, Math.PI * 2);
         ctx.stroke();
-        for (let i = 0; i < 3; i++) {
-            const a = -t * 2.8 + (i * Math.PI * 2) / 3;
+        const nodes = compact ? 2 : 3;
+        for (let i = 0; i < nodes; i++) {
+            const a = -t * 2.8 + (i * Math.PI * 2) / nodes;
             ctx.fillStyle = '#ffffff';
             ctx.beginPath();
             ctx.arc(Math.cos(a) * ringR, Math.sin(a) * ringR, Math.max(1.0, r * 0.11), 0, Math.PI * 2);
@@ -1096,12 +1113,14 @@ function _drawSingleElementMicroVfx(ctx, elemKey, r, t, secondary = false) {
         ctx.strokeStyle = `rgba(148, 189, 255, ${(0.78 * (1 - ph * 0.65)).toFixed(2)})`;
         ctx.lineWidth = Math.max(0.85, r * 0.09);
         ctx.beginPath();
-        ctx.arc(0, 0, r * (1.12 + ph * 0.24) * scale, -Math.PI * 0.72, Math.PI * 0.72);
+        ctx.arc(0, 0, r * (compact ? 1.06 : 1.12 + ph * 0.24) * scale, -Math.PI * 0.72, Math.PI * 0.72);
         ctx.stroke();
     } else if (elemKey === 'rainbow') {
         // 彩虹棱镜：六色微环
-        const hues = ['#ff4d4d', '#ffa214', '#ffda1a', '#1ee85b', '#14e0ff', '#cf4aff'];
-        const ringR = r * 1.18 * scale;
+        const hues = compact
+            ? ['#ff4d4d', '#ffda1a', '#14e0ff']
+            : ['#ff4d4d', '#ffa214', '#ffda1a', '#1ee85b', '#14e0ff', '#cf4aff'];
+        const ringR = r * (compact ? 1.10 : 1.18) * scale;
         ctx.lineWidth = Math.max(1.0, r * 0.10);
         for (let i = 0; i < hues.length; i++) {
             const a0 = t * 1.2 + (i * Math.PI * 2) / hues.length;
@@ -1112,13 +1131,13 @@ function _drawSingleElementMicroVfx(ctx, elemKey, r, t, secondary = false) {
         }
     } else if (elemKey === 'matryoshka') {
         // 套娃：洋红双环+外绕微珠
-        const ringR = r * 1.17 * scale;
+        const ringR = r * (compact ? 1.08 : 1.17) * scale;
         ctx.strokeStyle = 'rgba(242, 133, 255, 0.80)';
         ctx.lineWidth = Math.max(0.85, r * 0.09);
         ctx.beginPath();
         ctx.arc(0, 0, ringR, 0, Math.PI * 2);
         ctx.stroke();
-        for (let i = 0; i < 2; i++) {
+        for (let i = 0; i < (compact ? 0 : 2); i++) {
             const a = t * 1.9 + i * Math.PI;
             ctx.fillStyle = '#fff2ff';
             ctx.beginPath();
@@ -1127,15 +1146,15 @@ function _drawSingleElementMicroVfx(ctx, elemKey, r, t, secondary = false) {
         }
     } else if (elemKey === 'miracle' || elemKey === 'resonance') {
         // 奇迹/共鸣：星辉彩芒四星闪耀
-        const orbitR = r * 1.22 * scale;
-        for (let i = 0; i < 2; i++) {
+        const orbitR = r * (compact ? 1.12 : 1.22) * scale;
+        for (let i = 0; i < (compact ? 1 : 2); i++) {
             const a = t * 1.5 + i * Math.PI + 0.4;
             _drawFourPointStar(
                 ctx,
                 Math.cos(a) * orbitR,
                 Math.sin(a) * orbitR,
-                Math.max(2.2, r * 0.26),
-                Math.max(0.55, r * 0.065),
+                Math.max(compact ? 2.0 : 2.2, r * 0.26),
+                Math.max(compact ? 0.9 : 0.55, r * 0.065),
                 i === 0 ? '#fef08a' : pal.rim,
                 0.92
             );
@@ -1550,8 +1569,10 @@ export function drawUnifiedOrb(ctx, opts = {}) {
     ctx.stroke();
     ctx.restore();
 
-    // ── Layer 9: 单弹珠自带精炼微特效（r >= 6 && opts.vfx !== false） ──
-    if (!dimmed && opts.vfx !== false && r >= 6) {
+    // ── Layer 9: 单弹珠自带精炼微特效（r >= 4.5 && opts.vfx !== false） ──
+    // [P1 #13] 钉盘弹珠半径 = round(5.8 * p.s)：p.s < 1.03 时 r 落在 4.5–5.x，旧门槛 r >= 6
+    // 会让 19 种元素微特效全部静默跳过。门槛放宽到 4.5，4.5 <= r < 6 走 1–2px 简化档（见函数内 compact）。
+    if (!dimmed && opts.vfx !== false && r >= 4.5) {
         if (elements.length > 0) {
             _drawSingleElementMicroVfx(ctx, elements[0].key, r, tSec, false);
             if (elements.length >= 2) {

@@ -9275,6 +9275,14 @@ export const combat_system = {
         for (const shot of list) {
             if (!shot || shot.state === 'dead' || shot.state === 'settled' || shot.state === 'reflected') continue;
             if (shot.state === 'telegraph') {
+                // #8 活体晶石预警音效：只在晶弹刚进入 telegraph（发射预告）那一帧响一次；
+                // Boss 能量弹幕另有 playBossTelegraphCue（enemy.js），此处不重复。
+                if (shot._crystalTelegraphCued !== true) {
+                    shot._crystalTelegraphCued = true;
+                    if (shot.isBossProjectile !== true && !this.suppressCombatEffects) {
+                        audio.playCrystalTelegraph?.();
+                    }
+                }
                 shot.telegraphFrames = Math.max(0, Math.floor(Number(shot.telegraphFrames) || 0) - step);
                 if (shot.telegraphFrames <= 0) {
                     shot.state = 'flight';

@@ -26,6 +26,19 @@ import { getAttributeIconSrcByKey } from '../bitmap_icons.js';
 import { drawCompositeAmmo, getScatterStackOffsets } from '../render/composite_ammo_visuals.js';
 import { REFINEMENT_RECIPES } from '../combat/ammo_refinement.js';
 
+/**
+ * [P1 #11] 138px 选弹轨卡片的三段字号层级（收敛旧版 8 / 8.5 / 9 / 10 / 11px 五级混排）：
+ *  - primary   11px #fef3c7  主层级：弹名 + 伤害核心
+ *  - secondary 10px #e2c78c  次层级：关键词条 / 倍率
+ *  - tertiary   9px #9ca3af  辅层级：熔阶 / 星条标题 / 综合分小数（杜绝 8px 不可读小数）
+ * 样式以行内声明下发：`.vbc-*` 规则表在 src/styles/plinko_fusion.css，不在本次写入白名单内。
+ */
+export const BULLET_CARD_TYPE_SCALE = Object.freeze({
+    primary: 'font-size:11px;color:#fef3c7;',
+    secondary: 'font-size:10px;color:#e2c78c;',
+    tertiary: 'font-size:9px;color:#9ca3af;',
+});
+
 export const BULLET_ATTR_META = {
     pyro:         { name: '火焰', short: '火', icon: '🔥', color: '#fb923c', bg: 'rgba(251,146,60,0.22)', border: 'rgba(251,146,60,0.72)' },
     cryo:         { name: '冰霜', short: '冰', icon: '❄️', color: '#67e8f9', bg: 'rgba(103,232,249,0.22)', border: 'rgba(103,232,249,0.72)' },
@@ -562,7 +575,7 @@ export function renderStarBarSvg(dim, { compact = false } = {}) {
 /**
  * 渲染单行 5 星无灰边水平进度条 HTML（通过 title / aria-label 承载当前关卡动态阈值口径，不堆砌可见文字）
  */
-export function renderStarRowHtml(dim, { compact = false, showNumeric = false, showRule = false } = {}) {
+export function renderStarRowHtml(dim, { compact = false, showNumeric = false, showRule = false, dense = false } = {}) {
     const exactLabel = dim.exactStars > 0 ? `${dim.exactStars.toFixed(1)}★` : '0★';
     const resolvedDepth = normalizeScoringDepth(dim?.depth ?? 1);
     const thresholds = Array.isArray(dim?.thresholds) && dim.thresholds.length >= 5
@@ -572,7 +585,7 @@ export function renderStarRowHtml(dim, { compact = false, showNumeric = false, s
     const calibrationTitle = dim.calibrationTitle || `第${resolvedDepth}关校准｜${dim.label} ${_formatThresholdSummary(thresholds)}`;
     const ariaText = `${dim.label}${exactLabel}（第${resolvedDepth}关校准，5★阈值${t5Text}）`;
     return `<div class="vbc-star-row ${dim.exactStars <= 0 ? 'is-zero' : ''} ${compact ? 'is-compact' : ''}" data-dim="${dim.key}" data-depth="${resolvedDepth}" data-exact-stars="${dim.exactStars}" data-fill-pct="${dim.fillPercent}" title="${calibrationTitle}">
-        <span class="vbc-star-lbl">${dim.label}</span>
+        <span class="vbc-star-lbl"${dense ? ` style="${BULLET_CARD_TYPE_SCALE.tertiary}"` : ''}>${dim.label}</span>
         <span class="vbc-star-pips" aria-label="${ariaText}">${renderStarBarSvg(dim, { compact })}</span>
         ${showNumeric ? `<span class="vbc-star-num">${exactLabel}</span>` : ''}
     </div>${showRule && dim.ruleText ? `<div class="vbc-star-rule-hint" title="${calibrationTitle}">${dim.ruleText}</div>` : ''}`;
@@ -717,7 +730,7 @@ export function renderOverallStarsHtml(overallStars = 1, { tierKey = null, exact
     const n = Math.max(1, Math.min(5, Math.round(Number(overallStars) || 1)));
     const resolvedTier = tierKey || (n >= 4 ? 'S' : n === 3 ? 'A' : n === 2 ? 'B' : 'C');
     const scoreText = Number.isFinite(Number(exactScore)) ? Number(exactScore).toFixed(1) : `${n}.0`;
-    return `<span class="vbc-overall-stars vbc-tier-pill tier-${resolvedTier}" data-overall-stars="${n}" aria-label="综合${resolvedTier}级 ${scoreText}分"><span class="vbc-tier-letter">${resolvedTier}</span><span class="vbc-tier-score">${scoreText}</span></span>`;
+    return `<span class="vbc-overall-stars vbc-tier-pill tier-${resolvedTier}" data-overall-stars="${n}" aria-label="综合${resolvedTier}级 ${scoreText}分"><span class="vbc-tier-letter">${resolvedTier}</span><span class="vbc-tier-score" style="${BULLET_CARD_TYPE_SCALE.tertiary}">${scoreText}</span></span>`;
 }
 
 /**
@@ -797,20 +810,23 @@ export function renderBulletCardHtml(recipe, options = {}) {
 
     const m = buildBulletCardModel(recipe, index, { depth, round, chapter });
     const sp = m.starProfile;
+    // [P1 #11] 缩略图直径 <= 38px 走 is-micro：成像侧（composite_ammo_visuals.drawCompositeAmmo）
+    // 按 baseR 自动跳过超凡三层徽环与冗余多层外环（见 MICRO_MAX_R），只留 5 档主锻造环 + 核心色。
+    const smallToken = tokenSize <= 38;
     const tokenUrl = getAmmoTokenDataUrl(recipe, tokenSize);
 
     const orbVisual = tokenUrl
-        ? `<span class="vbc-token-frame tier-${sp.tierKey}"><img src="${tokenUrl}" alt="" class="vbc-token-img" draggable="false" /></span>`
+        ? `<span class="vbc-token-frame tier-${sp.tierKey}${smallToken ? ' is-micro' : ''}"><img src="${tokenUrl}" alt="" class="vbc-token-img" draggable="false" /></span>`
         : `<span class="vbc-orb" style="color:${m.primaryMeta.color};border-color:${m.primaryMeta.border};background:${m.primaryMeta.bg};">${m.primaryMeta.icon}</span>`;
 
     const maxSpecials = compact ? 2 : 3;
     const specialBadges = sp.specials.slice(0, maxSpecials).map(s => (
         s.isRefine
-            ? `<span class="vbc-special-tag vbc-refine-chip is-rank-${s.rank}" data-refine-form="${s.key}" data-refine-rank="${s.rank}" style="color:${s.color};">${s.icon}${s.label}</span>`
-            : `<span class="vbc-special-tag" style="color:${s.color};background:${s.bg};border-color:${s.border};">${s.icon}${s.label}</span>`
+            ? `<span class="vbc-special-tag vbc-refine-chip is-rank-${s.rank}" data-refine-form="${s.key}" data-refine-rank="${s.rank}" style="color:${s.color};${BULLET_CARD_TYPE_SCALE.secondary}">${s.icon}${s.label}</span>`
+            : `<span class="vbc-special-tag" style="color:${s.color};background:${s.bg};border-color:${s.border};${BULLET_CARD_TYPE_SCALE.secondary}">${s.icon}${s.label}</span>`
     ));
     if (sp.specials.length > maxSpecials) {
-        specialBadges.push(`<span class="vbc-special-tag vbc-special-more">+${sp.specials.length - maxSpecials}</span>`);
+        specialBadges.push(`<span class="vbc-special-tag vbc-special-more" style="${BULLET_CARD_TYPE_SCALE.secondary}">+${sp.specials.length - maxSpecials}</span>`);
     }
     const specialRow = specialBadges.length > 0
         ? `<div class="vbc-specials-row">${specialBadges.join('')}</div>`
@@ -818,22 +834,22 @@ export function renderBulletCardHtml(recipe, options = {}) {
 
     const roleClass = role ? `is-${role}` : '';
     const selClass = selected ? 'is-selected' : '';
-    const tierBadge = m.tier > 0 ? `<span class="vbc-tier" title="${m.tier}阶合成弹">熔${m.tier}</span>` : '';
-    const topBadge = badgeText ? `<span class="vbc-role-tag">${badgeText}</span>` : '';
-    const carryTag = m.isCarry ? `<span class="vbc-carry-tag">留弹</span>` : '';
+    const tierBadge = m.tier > 0 ? `<span class="vbc-tier" style="${BULLET_CARD_TYPE_SCALE.tertiary}" title="${m.tier}阶合成弹">熔${m.tier}</span>` : '';
+    const topBadge = badgeText ? `<span class="vbc-role-tag" style="font-size:9px;">${badgeText}</span>` : '';
+    const carryTag = m.isCarry ? `<span class="vbc-carry-tag" style="font-size:9px;">留弹</span>` : '';
     const infoBtnHtml = showInfoBtn
         ? `<button type="button" class="vbc-info-btn" data-vbc-info-btn="true" aria-label="查看${m.shapeLabel}详细属性" title="查看详细属性" ${infoBtnAttrs}>详</button>`
         : '';
 
     // 严守 Ver 12.0 规则：单发弹（extraMulticast === 0）绝不出现 ×1 或 连射 字样
     const multiPart = m.extraMulticast > 0
-        ? `<span class="vbc-stat-multi">×${m.hits}</span>`
+        ? `<span class="vbc-stat-multi" style="${BULLET_CARD_TYPE_SCALE.secondary}">×${m.hits}</span>`
         : '';
     const statsInlineHtml = `<div class="vbc-stats-inline">
-        <span class="vbc-stat-dmg">伤${m.dmg}</span>${multiPart}${statusBadgeHtml || ''}${disabledReason ? `<span class="vbc-disabled-msg">${disabledReason}</span>` : ''}
+        <span class="vbc-stat-dmg" style="${BULLET_CARD_TYPE_SCALE.primary}">伤${m.dmg}</span>${multiPart}${statusBadgeHtml || ''}${disabledReason ? `<span class="vbc-disabled-msg" style="font-size:9px;">${disabledReason}</span>` : ''}
     </div>`;
 
-    const starRowsHtml = sp.dimensions.map(dim => renderStarRowHtml(dim, { compact })).join('');
+    const starRowsHtml = sp.dimensions.map(dim => renderStarRowHtml(dim, { compact, dense: true })).join('');
     const outerTag = showInfoBtn ? 'div' : 'button';
     const outerAttrs = showInfoBtn
         ? `role="button" tabindex="${disabled ? '-1' : '0'}" ${disabled ? 'aria-disabled="true"' : ''}`
@@ -853,7 +869,7 @@ export function renderBulletCardHtml(recipe, options = {}) {
             ${orbVisual}
             <div class="vbc-head-right">
                 <div class="vbc-name-line">
-                    <span class="vbc-name">${m.shapeLabel}</span>
+                    <span class="vbc-name" style="${BULLET_CARD_TYPE_SCALE.primary}">${m.shapeLabel}</span>
                 </div>
                 ${statsInlineHtml}
             </div>
@@ -869,23 +885,23 @@ export function renderBulletCardHtml(recipe, options = {}) {
 export function renderMysteryForgedCardHtml(baseRecipe, { chancePct = 10, badgeText = '未知态', sourceHint = '', depth, round, chapter } = {}) {
     const m = buildBulletCardModel(baseRecipe || {}, 0, { depth, round, chapter });
     const sp = m.starProfile;
-    const starRowsHtml = sp.dimensions.map(dim => renderStarRowHtml(dim, { compact: true })).join('');
+    const starRowsHtml = sp.dimensions.map(dim => renderStarRowHtml(dim, { compact: true, dense: true })).join('');
     return `<div class="vbc-card vbc-star-card is-compact is-mystery" data-scoring-depth="${sp.depth}" tabindex="-1">
         <div class="vbc-corner-bar">
-            <div class="vbc-corner-left"><span class="vbc-role-tag">${badgeText}</span></div>
-            <div class="vbc-corner-right"><span class="vbc-tier-pill">？</span></div>
+            <div class="vbc-corner-left"><span class="vbc-role-tag" style="font-size:9px;">${badgeText}</span></div>
+            <div class="vbc-corner-right"><span class="vbc-tier-pill" style="font-size:9px;">？</span></div>
         </div>
         <div class="vbc-top-row">
             <span class="vbc-token-frame is-mystery-orb" aria-hidden="true">？</span>
             <div class="vbc-head-right">
-                <div class="vbc-name-line"><span class="vbc-name">？？？ 形态</span></div>
+                <div class="vbc-name-line"><span class="vbc-name" style="${BULLET_CARD_TYPE_SCALE.primary}">？？？ 形态</span></div>
                 <div class="vbc-stats-inline">
-                    <span class="vbc-stat-mystery">感应 ${chancePct}%</span>
-                    ${sourceHint ? `<span class="vbc-stat-sub">${sourceHint}</span>` : ''}
+                    <span class="vbc-stat-mystery" style="${BULLET_CARD_TYPE_SCALE.primary}">感应 ${chancePct}%</span>
+                    ${sourceHint ? `<span class="vbc-stat-sub" style="${BULLET_CARD_TYPE_SCALE.tertiary}">${sourceHint}</span>` : ''}
                 </div>
             </div>
         </div>
-        <div class="vbc-specials-row"><span class="vbc-special-tag is-mystery-tag">◈ 未知超凡</span></div>
+        <div class="vbc-specials-row"><span class="vbc-special-tag is-mystery-tag" style="${BULLET_CARD_TYPE_SCALE.secondary}">◈ 未知超凡</span></div>
         <div class="vbc-star-matrix" title="${sp.calibrationSummary}" aria-label="${sp.calibrationSummary}">${starRowsHtml}</div>
     </div>`;
 }

@@ -64,7 +64,9 @@ export function stripDebugLeaks(rawText) {
     return String(rawText ?? '')
         .replace(/试炼场入口\s*[:：]\s*[A-Za-z0-9_]+\s*[。；.;]?/g, '')
         .replace(/附体槽美术验收入口\s*[:：]\s*[A-Za-z0-9_]+\s*[。；.;]?/g, '')
-        .replace(/^\s*【[^】]+】\s*/g, '')
+        // [P1 #12] 只清理真正的英文调试前缀/内部标签（[DEBUG] / [DEV] / [TODO] / [V12] / [BUGFIX] …），
+        // 中文分组标题（【基础机制】/【触发条件】/【联动规则】/【门槛】/【获取方式】）是合法词条结构，必须保留。
+        .replace(/[[【]\s*(?:DEBUG|DEV|TODO|FIXME|HACK|WIP|BUGFIX|INTERNAL|QA|TEMP|TEST|V\d{1,3})\s*[\]】]\s*[:：]?\s*/gi, '')
         .trim();
 }
 
@@ -89,16 +91,61 @@ export function resolveEntryDefaultTone(entry) {
     return 'gold';
 }
 
-function inferNumericTone(text, idx, len, defaultTone) {
-    const start = Math.max(0, idx - 14);
-    const end = Math.min(text.length, idx + len + 14);
-    const windowStr = text.slice(start, end);
-    for (const rule of TONE_CONTEXT_RULES) {
-        if (rule.re.test(windowStr)) {
-            return rule.tone;
+const TONE_CONTEXT_RULES_G = TONE_CONTEXT_RULES.map((rule) => ({
+    tone: rule.tone,
+    re: new RegExp(rule.re.source, 'g'),
+}));
+
+// [P1 #12] 数值着色只在同一个「小句」内判定（。；！，、：为界），跨句不借用语义；
+// 且同一小句只出一种颜色（取该小句里命中次数最多的语义词；平局取规则表优先级），
+// 避免旧版 ±14 字滑窗把邻句的火/冰/雷借过来，同一条目里同一个语义被猜成五颜六色。
+const CLAUSE_BREAK_RE = /[。；;！!，,、：:\n]/;
+
+function _clauseSpan(text, idx, len) {
+    let start = idx;
+    while (start > 0 && !CLAUSE_BREAK_RE.test(text[start - 1])) start--;
+    let end = idx + len;
+    while (end < text.length && !CLAUSE_BREAK_RE.test(text[end])) end++;
+    return [start, end];
+}
+
+function _resolveClauseTone(clause, fallback) {
+    if (!clause) return fallback;
+    const hits = new Array(TONE_CONTEXT_RULES_G.length).fill(0);
+    let any = false;
+    for (let i = 0; i < TONE_CONTEXT_RULES_G.length; i++) {
+        const re = TONE_CONTEXT_RULES_G[i].re;
+        re.lastIndex = 0;
+        let m;
+        while ((m = re.exec(clause)) !== null) {
+            if (!m[0]) { re.lastIndex += 1; continue; }
+            hits[i] += 1;
+            any = true;
         }
     }
-    return defaultTone && COLOR_BY_DAMAGE_TYPE[defaultTone] ? defaultTone : 'gold';
+    if (!any) return fallback;
+    let bestIdx = -1;
+    let bestHits = 0;
+    for (let i = 0; i < hits.length; i++) {
+        if (hits[i] > bestHits) {
+            bestHits = hits[i];
+            bestIdx = i;
+        }
+    }
+    return bestIdx >= 0 ? TONE_CONTEXT_RULES[bestIdx].tone : fallback;
+}
+
+function inferNumericTone(text, idx, len, defaultTone, toneCache = null) {
+    const fallback = defaultTone && COLOR_BY_DAMAGE_TYPE[defaultTone] ? defaultTone : 'gold';
+    const [start, end] = _clauseSpan(text, idx, len);
+    if (end <= start) return fallback;
+    if (toneCache) {
+        const hit = toneCache.get(start);
+        if (hit) return hit;
+    }
+    const tone = _resolveClauseTone(text.slice(start, end), fallback);
+    if (toneCache) toneCache.set(start, tone);
+    return tone;
 }
 
 /**
@@ -108,6 +155,7 @@ export function highlightDamageNumbersHtml(rawText, defaultTone = 'gold') {
     const clean = stripDebugLeaks(rawText);
     if (!clean) return '';
     const tokenRe = /([±≥≤><+]?\d+(?:[./~–-]\d+)*(?:\s*(?:°C|%|倍|×|x|s|秒|层|阶|回合|发|枚|名|格|道|次|点|颗|锚|行|SP|碎片|护盾))?|×\s*\d+(?:[./~–-]\d+)*|Lv\.\d+|[ⅠⅡⅢⅣ]\s*阶)/g;
+    const toneCache = new Map();
     let out = '';
     let lastIndex = 0;
     let match;
@@ -116,7 +164,7 @@ export function highlightDamageNumbersHtml(rawText, defaultTone = 'gold') {
             out += escapeHtml(clean.slice(lastIndex, match.index));
         }
         const token = match[0];
-        const tone = inferNumericTone(clean, match.index, token.length, defaultTone);
+        const tone = inferNumericTone(clean, match.index, token.length, defaultTone, toneCache);
         out += `<span class="tb-num is-${tone}">${escapeHtml(token)}</span>`;
         lastIndex = tokenRe.lastIndex;
     }
@@ -147,21 +195,36 @@ export function splitRuleClauses(rawText) {
         .filter(Boolean);
 
     const clauses = [];
+    let pendingHeading = '';
     for (const line of rawLines) {
-        const parts = line
+        // [P1 #12] 行首【…】是分组标题，向下合并到第一条正文，绝不当作调试泄漏删除，也不追加到上一条尾部
+        const headingMatch = line.match(/^【[^】]{1,14}】\s*/);
+        if (headingMatch) pendingHeading = `${pendingHeading}${headingMatch[0].trim()} `;
+        const bodyLine = headingMatch ? line.slice(headingMatch[0].length) : line;
+        const parts = bodyLine
             .split(/(?<=[。；;！!])\s*/)
             .map((p) => p.replace(/^[①②③④⑤•\-\s]+/, '').trim())
             .filter(Boolean);
         for (const part of parts) {
-            const stripped = part.replace(/[；;]+$/, '').trim();
+            let stripped = part.replace(/[；;]+$/, '').trim();
             if (!stripped) continue;
-            if (clauses.length > 0 && stripped.length < 10) {
+            if (pendingHeading) {
+                stripped = `${pendingHeading}${stripped}`;
+                pendingHeading = '';
+            }
+            // [P1 #12] 短句合并不再粗暴：带独立数值/属性关键词的短条（「穿透 +1。」「弹射 +2。」「暴击 +15%。」）
+            // 本身就是可读条目，必须独立成行；只有纯衔接碎片才并入上一条。
+            const hasStandaloneStat = /[0-9０-９]/.test(stripped)
+                && /(?:穿透|弹射|散射|连射|暴击|暴伤|攻速|吸血|护盾|冷却|回响|分裂|反弹|燃烧|冰缓|感电|中毒|破甲|斩杀|伤害|射程|半径|倍率|充能)/.test(stripped);
+            if (clauses.length > 0 && stripped.length < 10 && !hasStandaloneStat) {
                 clauses[clauses.length - 1] = `${clauses[clauses.length - 1]} ${stripped}`;
             } else {
                 clauses.push(stripped);
             }
         }
     }
+    // 只有分组标题、没有正文的尾巴也要保留为独立条目
+    if (pendingHeading.trim()) clauses.push(pendingHeading.trim());
     return clauses.length > 0 ? clauses : [cleaned];
 }
 

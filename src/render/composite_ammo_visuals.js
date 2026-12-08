@@ -941,34 +941,42 @@ export function drawCompositeAmmo(ctx, recipe, opts = {}) {
     ctx.save();
     ctx.translate(x, y);
 
+    // [P1 #11] 缩略图去噪：卡片缩略图 34/38px 在 getAmmoTokenCanvas 里算出 baseR = size*0.285
+    // ⇒ 34px→12.3、38px→13.7，而 44px 详情/图鉴/战斗大图≥ 17。仅缩略图这个区间跳过
+    // 超凡三层徽环（corona/crest/prism）与冗余多层外环，保证 5 档主锻造环 + 核心色不被熏成噪点；
+    // 穿透长矛 arrow 分支的 1.92 / 0.44 轮廓参数不受影响（本次只加跳过装饰层的门控）。
+    const isMicro = r <= 13.7;
+
     // ── Layer -1: 超凡尊金基底徽环 + 棱镜虹环 & 高阶强弹威压底晕（白胚严格不画，保持朴素清晰） ──
     const rf = p.refinedForms || {};
-    if (rf.solar > 0) {
+    if (rf.solar > 0 && !isMicro) {
         drawRefinedSolarCorona(ctx, r, rf.solar, t);
     }
-    if (p.maxRefineRank > 0) {
+    if (p.maxRefineRank > 0 && !isMicro) {
         drawRefinedGoldCrest(ctx, r, p.maxRefineRank, t);
     }
     if (rf.prism > 0) {
-        drawRefinedPrismRing(ctx, r, rf.prism, t);
+        // 缩略图跳过棱镜虹环（其 6 段 shadowBlur 弧在 13px 半径上就是噪声源）
+        if (!isMicro) drawRefinedPrismRing(ctx, r, rf.prism, t);
     } else if (p.rainbow) {
         const hues = ['#f472b6', '#fb923c', '#fde047', '#4ade80', '#38bdf8', '#a855f7'];
         ctx.save();
         ctx.rotate(t * 1.6);
-        const prismR = r * 1.38;
+        const prismR = r * (isMicro ? 1.16 : 1.38);
         ctx.lineWidth = Math.max(1.4, r * 0.16);
         for (let i = 0; i < hues.length; i++) {
             const a0 = (i * Math.PI * 2) / hues.length;
             const a1 = a0 + (Math.PI * 2) / hues.length + 0.08;
             ctx.strokeStyle = hues[i];
+            // 缩略图上 shadowBlur 是主要的「糊成一团」来源，直接关掉
             ctx.shadowColor = hues[i];
-            ctx.shadowBlur = Math.max(2, r * 0.35);
+            ctx.shadowBlur = isMicro ? 0 : Math.max(2, r * 0.35);
             ctx.beginPath();
             ctx.arc(0, 0, prismR, a0, a1);
             ctx.stroke();
         }
         ctx.restore();
-    } else if (p.powerScore >= 7) {
+    } else if (p.powerScore >= 7 && !isMicro) {
         const auraR = r * (1.42 + Math.min(0.28, (p.powerScore - 7) * 0.025));
         const auraColor = p.flyingSword > 0 ? 'rgba(56, 189, 248, 0.34)'
             : p.wind > 0 ? 'rgba(45, 212, 191, 0.34)'
@@ -989,7 +997,7 @@ export function drawCompositeAmmo(ctx, recipe, opts = {}) {
     // ── Layer 0: 回响（Echo）— 多层扩散虚影 + 尾部淡烟雾 + 迸溅火星子 ──
     if (p.echo > 0) {
         const ghostPhase = animated ? (t * 2.1) % 1 : 0.32;
-        const ringCount = p.echo >= 2 ? 3 : 2;
+        const ringCount = isMicro ? 1 : (p.echo >= 2 ? 3 : 2);
         for (let g = 0; g < ringCount; g++) {
             const ph = (ghostPhase + g / ringCount) % 1;
             const sc = 1.10 + ph * (0.48 + Math.min(0.28, p.echo * 0.06));
@@ -1009,7 +1017,7 @@ export function drawCompositeAmmo(ctx, recipe, opts = {}) {
         const tailDirY = -Math.sin(angle);
         const perpX = -tailDirY;
         const perpY = tailDirX;
-        const puffs = Math.min(5, 2 + Math.floor(p.echo * 0.7));
+        const puffs = isMicro ? 0 : Math.min(5, 2 + Math.floor(p.echo * 0.7));
         for (let k = 0; k < puffs; k++) {
             const d = r * (0.88 + k * 0.38);
             const sway = Math.sin(t * 7.2 + k * 1.9) * r * 0.26;
@@ -1030,8 +1038,8 @@ export function drawCompositeAmmo(ctx, recipe, opts = {}) {
         }
     }
 
-    // ── Layer 1A: 冰霜（Cryo）淡青霜雾呼吸晕 ──
-    if (p.cryo > 0) {
+    // ── Layer 1A: 冰霜（Cryo）淡青霜雾呼吸晕（缩略图跳过：大面积渐变晕会把核心色冲淡） ──
+    if (p.cryo > 0 && !isMicro) {
         const breath = 1 + 0.08 * Math.sin(t * 3.8);
         const mistR = r * 1.65 * breath;
         const mist = ctx.createRadialGradient(0, 0, r * 0.4, 0, 0, mistR);
@@ -1044,8 +1052,8 @@ export function drawCompositeAmmo(ctx, recipe, opts = {}) {
         ctx.fill();
     }
 
-    // ── Layer 1B: 激光（Laser）全局激光发光滤镜 ──
-    if (p.isLaser) {
+    // ── Layer 1B: 激光（Laser）全局激光发光滤镜（缩略图跳过） ──
+    if (p.isLaser && !isMicro) {
         const bloom = ctx.createRadialGradient(0, 0, r * 0.2, 0, 0, r * 1.95);
         const laserTint = (p.bounce > p.pierce)
             ? 'rgba(244, 114, 182, 0.46)'
@@ -1339,7 +1347,7 @@ export function drawCompositeAmmo(ctx, recipe, opts = {}) {
         ctx.strokeStyle = '#ffffff';
         ctx.lineWidth = Math.max(0.9, r * 0.09);
         ctx.lineCap = 'round';
-        for (let i = 0; i < 4; i++) {
+        for (let i = 0; i < (isMicro ? 2 : 4); i++) {
             const a = (i * Math.PI) / 2 + (animated ? t * 0.5 : 0);
             ctx.beginPath();
             ctx.moveTo(Math.cos(a) * (lensR - r * 0.14), Math.sin(a) * (lensR - r * 0.14));
@@ -1359,7 +1367,7 @@ export function drawCompositeAmmo(ctx, recipe, opts = {}) {
         ctx.lineWidth = Math.max(1.0, Math.min(2.0, r * 0.12));
         ctx.lineCap = 'round';
         const rot = animated ? t * 2.2 : 0.4;
-        for (let k = 0; k < 2; k++) {
+        for (let k = 0; k < (isMicro ? 1 : 2); k++) {
             const a0 = rot + k * Math.PI;
             ctx.beginPath();
             ctx.arc(0, 0, springR, a0, a0 + Math.PI * 0.52);
@@ -1371,7 +1379,7 @@ export function drawCompositeAmmo(ctx, recipe, opts = {}) {
     // ── Layer 4C: 剧毒（Venom）上浮酸液微滴（外轮廓一眼可读毒属性） ──
     if (p.venom > 0) {
         ctx.save();
-        const drops = Math.min(4, 2 + Math.floor(p.venom * 0.45));
+        const drops = isMicro ? 2 : Math.min(4, 2 + Math.floor(p.venom * 0.45));
         for (let d = 0; d < drops; d++) {
             const da = -Math.PI * 0.5 + (d - (drops - 1) / 2) * 0.72 + Math.sin(t * 3.2 + d) * 0.14;
             const dist = r * (1.18 + ((t * 0.85 + d * 0.33) % 0.42));
@@ -1392,7 +1400,7 @@ export function drawCompositeAmmo(ctx, recipe, opts = {}) {
 
     // ── Layer 5A: 火焰（Pyro）— 双层跃动焰心 + 上浮余烬火星 ──
     if (p.pyro > 0) {
-        const flames = Math.min(6, 3 + Math.floor(p.pyro * 0.6));
+        const flames = isMicro ? 3 : Math.min(6, 3 + Math.floor(p.pyro * 0.6));
         for (let i = 0; i < flames; i++) {
             const a = angle + Math.PI + ((i - (flames - 1) / 2) * 0.40) + Math.sin(t * 14 + i * 2.1) * 0.16;
             const len = r * (0.72 + Math.min(0.65, p.pyro * 0.13)) * (0.84 + 0.24 * Math.sin(t * 18 + i));
@@ -1432,7 +1440,7 @@ export function drawCompositeAmmo(ctx, recipe, opts = {}) {
             ctx.fill();
         }
         // 余烬火星粒子
-        const embers = Math.min(5, 2 + Math.ceil(p.pyro * 0.5));
+        const embers = isMicro ? 2 : Math.min(5, 2 + Math.ceil(p.pyro * 0.5));
         for (let e = 0; e < embers; e++) {
             const ea = angle + Math.PI + ((e - (embers - 1) / 2) * 0.65) + Math.sin(t * 9 + e) * 0.25;
             const ed = r * (1.15 + ((t * 1.4 + e * 0.37) % 0.62));
@@ -1461,16 +1469,17 @@ export function drawCompositeAmmo(ctx, recipe, opts = {}) {
     }
 
     // ── Layer 5E: [Ver 13.1] 集束星雨 / 冰棺 / 磁暴 / 瘟疫 超凡阶位徽记叠加（保留原弹主体特效） ──
-    if (rf.permafrost > 0) {
+    // 缩略图跳过：四套徽记会叠在元素外环上，38px 下无法分辨，只留主锻造环 + 核心色
+    if (rf.permafrost > 0 && !isMicro) {
         drawRefinedPermafrostCrown(ctx, r, rf.permafrost, t);
     }
-    if (rf.cluster > 0) {
+    if (rf.cluster > 0 && !isMicro) {
         drawRefinedClusterMeteors(ctx, r, rf.cluster, t);
     }
-    if (rf.tesla > 0) {
+    if (rf.tesla > 0 && !isMicro) {
         drawRefinedTeslaCoilRing(ctx, r, rf.tesla, t);
     }
-    if (rf.plague > 0) {
+    if (rf.plague > 0 && !isMicro) {
         drawRefinedPlagueSporeRing(ctx, r, rf.plague, t);
     }
 

@@ -1531,6 +1531,24 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
         return v.toFixed(1);
     };
 
+    // [Ver 16.9] Fever 满条触发瞬间的 220ms 硬阶梯断帧高亮：只叠一次类，绝不叠加弥散模糊
+    let feverBurstTimer = 0;
+    const pulseFeverBurst = () => {
+        if (!els.feverMeter) return;
+        if (feverBurstTimer) {
+            clearTimeout(feverBurstTimer);
+            feverBurstTimer = 0;
+        }
+        els.feverMeter.classList.remove('is-fever-burst');
+        // 强制回流让连续触发也能重放同一段断帧动画
+        void els.feverMeter.offsetWidth;
+        els.feverMeter.classList.add('is-fever-burst');
+        feverBurstTimer = setTimeout(() => {
+            feverBurstTimer = 0;
+            els.feverMeter?.classList.remove('is-fever-burst');
+        }, 220);
+    };
+
     const renderFeverMeter = () => {
         const f = session.fever || createPlinkoFeverState({ bucketCount: board.bucketCount });
         const threshold = Math.max(1, Number(f.threshold) || PLINKO_FEVER_THRESHOLD);
@@ -1545,8 +1563,8 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
             els.feverMeter.dataset.total = formatFeverNum(f.totalFever);
             els.feverMeter.classList.toggle('is-fever-active', active);
             els.feverMeter.title = active
-                ? `🔥 Fever 狂热中：全槽保底 ≥×1，加成游标来回 +1（单槽封顶 ×${PLINKO_FEVER_SLOT_CAP}，累计 +${f.totalBonusApplied}/${PLINKO_FEVER_TOTAL_BONUS_CAP}）`
-                : `落空 +1 持久（熔炉结束不清空）+1 临时（投珠时 0.5/秒 衰减），合计满 ${threshold} 触发 Fever`;
+                ? `🔥 狂热激活 · 保底≥×1：全槽保底抬升，加成游标来回 +1（单槽封顶 ×${PLINKO_FEVER_SLOT_CAP}，累计 +${f.totalBonusApplied}/${PLINKO_FEVER_TOTAL_BONUS_CAP}）`
+                : `狂热 FEVER ${formatFeverNum(f.totalFever)}/${threshold}：落空 持久+1（熔炉结束不清空）+ 临时+1（投珠时 0.5/秒 衰减），满 ${threshold} 触发`;
         }
         if (els.feverTrack) {
             els.feverTrack.setAttribute('aria-valuenow', String(Math.min(threshold, Math.round(f.totalFever * 10) / 10)));
@@ -1559,7 +1577,8 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
             els.feverFillTemp.style.width = `${(active ? 0 : tempPct).toFixed(1)}%`;
         }
         if (els.feverLabel) {
-            els.feverLabel.textContent = active ? '🔥 狂热中' : '🔥 狂热';
+            // 统一口径：未满一律「狂热 FEVER」，满条一律「狂热激活 · 保底≥×1」
+            els.feverLabel.textContent = active ? '🔥 狂热激活 · 保底≥×1' : '🔥 狂热 FEVER';
         }
         if (els.feverReadout) {
             if (active) {
@@ -1589,13 +1608,13 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
         }
         if (els.pityChip) {
             if (active) {
-                els.pityChip.textContent = `🔥 FEVER +${f.totalBonusApplied}`;
+                els.pityChip.textContent = `🔥 狂热激活`;
                 els.pityChip.classList.add('is-fever');
-                els.pityChip.title = `🔥 Fever 狂热生效中：全槽 ≥×1，加成游标来回 +1（单槽封顶 ×${PLINKO_FEVER_SLOT_CAP}）`;
+                els.pityChip.title = `🔥 狂热激活 · 保底≥×1：全槽抬升，加成游标来回 +1（单槽封顶 ×${PLINKO_FEVER_SLOT_CAP}）`;
             } else {
-                els.pityChip.textContent = `🔥 ${formatFeverNum(f.totalFever)}/${threshold}`;
+                els.pityChip.textContent = `🔥 狂热 ${formatFeverNum(f.totalFever)}/${threshold}`;
                 els.pityChip.classList.remove('is-fever');
-                els.pityChip.title = `持久 ${formatFeverNum(f.persistentFever)} + 临时 ${formatFeverNum(f.temporaryFever)}（落空各 +1，满 ${threshold} 触发 Fever）`;
+                els.pityChip.title = `狂热 FEVER ${formatFeverNum(f.persistentFever)}+${formatFeverNum(f.temporaryFever)}/${threshold}（落空各 +1，满 ${threshold} 触发）`;
             }
         }
     };
@@ -1620,6 +1639,7 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
         if (triggerEffects && feverBoard.active) {
             session.feverIgnitionTimer = 1.75;
             audio.playPlinkoFeverStart?.();
+            pulseFeverBurst();
             pulseHaptic([16, 16, 26, 16, 32]);
             if (W > 0 && H > 0) {
                 for (const idx of feverBoard.liftedIndices) {
@@ -1634,7 +1654,7 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
                 session.floatTexts.push({
                     x: W * 0.5,
                     y: H * 0.66,
-                    text: '🔥 狂热！全槽 ≥×1',
+                    text: '🔥 狂热激活 · 保底≥×1',
                     color: '#fef08a',
                     life: 1.55,
                     scale: 1.24,
@@ -2062,7 +2082,7 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
             els.sub.textContent = '⚗️ 超凡淬火 · 10%→100%';
         } else if (session.state === 'picking' && els.sub) {
             els.sub.textContent = board.feverActive
-                ? `🔥 FEVER 就绪 · 全槽 ≥×1 · 加成游标来回 +1（封顶 ×${PLINKO_FEVER_SLOT_CAP}）`
+                ? `🔥 狂热激活 · 保底≥×1 · 加成游标来回 +1（封顶 ×${PLINKO_FEVER_SLOT_CAP}）`
                 : (mutCount > 0
                     ? `12槽 · ×0~×3 · ✨升格×${mutCount}`
                     : `12槽 · ×0~×3 · ✨×3率 ${tier3Pct}%`);
@@ -2640,7 +2660,8 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
             session.feverWarmupTotal = PLINKO_FEVER_IGNITION_DELAY_SEC;
             board.feverActive = false;
             audio.playPlinkoFeverStart?.();
-            els.sub.textContent = '🔥 狂热充能满！0倍槽蓄势抬升中…';
+            pulseFeverBurst();
+            els.sub.textContent = '🔥 狂热 FEVER 满条 · 0倍槽蓄势抬升中…';
             renderFeverMeter();
         } else {
             syncBoardFeverState({ triggerEffects: false, W, H });
@@ -2703,6 +2724,7 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
             if (justTriggered) {
                 session.feverTriggerCount += 1;
                 audio.playPlinkoFeverStart?.();
+                pulseFeverBurst();
                 advanceFeverCursorStep(W, H, false);
             }
             syncBoardFeverState();
@@ -2803,7 +2825,7 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
         audio.playGachaGateOpen?.();
         audio.playAnvilIgnite?.(Math.min(5, donorRefs.length));
         els.sub.textContent = session.fever.active
-            ? '🔥 狂热已就绪！全槽 ≥×1，加成游标即将启动…'
+            ? '🔥 狂热激活 · 保底≥×1，加成游标即将启动…'
             : (donorRefs.length > 1
                 ? `⚡ 拆解 ${donorRefs.length} 颗素材（共 ${session.pendingMarbles.length} 珠）…`
                 : '⚡ 素材拆解中… 准备用微倾台面引导物理滚落！');
@@ -3334,7 +3356,7 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
                     if (session.fever.cursorTicks === 0) {
                         advanceFeverCursorStep(W, H, true);
                     }
-                    els.sub.textContent = `🔥 FEVER 狂热中 · 全槽 ≥×1 · 加成游标来回 +1`;
+                    els.sub.textContent = `🔥 狂热激活 · 保底≥×1 · 加成游标来回 +1`;
                 } else {
                     els.sub.textContent = '微倾台面引导滚落 · 冲向高倍槽';
                 }
@@ -3703,10 +3725,10 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
             ctx.textBaseline = 'middle';
             ctx.fillStyle = '#fef9c3';
             const barText = fActive
-                ? `🔥 狂热 +${fState.totalBonusApplied}`
+                ? `🔥 狂热激活 +${fState.totalBonusApplied}`
                 : (session.feverWarmupTimer > 0
-                    ? '🔥 狂热蓄势…'
-                    : `×0蓄能 ${formatFeverNum(fState.totalFever)}/${fThreshold}`);
+                    ? '🔥 狂热 FEVER 满条 蓄势…'
+                    : `狂热 FEVER ${formatFeverNum(fState.totalFever)}/${fThreshold}`);
             ctx.fillText(barText, fb.x + fb.w * 0.5, barY + fb.h * 0.5 + 0.5);
             ctx.restore();
         }

@@ -13,6 +13,7 @@ import {
     RUNE_FORGE_FRAGMENT_COST,
     RUNE_FORGE_MAX_CATALYSTS,
     RUNE_FORGE_MAX_STRIKES,
+    RUNE_FORGE_SHAPING_GAIN,
     RUNE_FORGE_LOCK_MS,
     RUNE_ELEMENTS,
     STAGE1_STRIKE_CURVE,
@@ -2491,8 +2492,21 @@ export function openRuneAnvilForge(game, options = {}) {
         const cx = W * 0.5;
         const cy = H * 0.46;
 
-        uiState.hammerSwing = 1.0;
-        uiState.anvilShake = 1.0;
+        // [Ver 16.9] 落锤三态分级反馈：脱靶/过冷轻钝（0.35/0.25）· 普通命中（0.75/0.60）· 甜区神匠满幅（1.0/1.0）
+        // 旧版在 outcome 分支前无条件写 1.0，导致脱靶与神匠的锤摆/砧震完全一样。
+        const isSweetSpotHit = res.hit === true
+            && (res.isPerfectCenter === true || res.zone === 'perfect' || res.outcome === 'masterwork' || res.doubleJump === true);
+        const strikeTier = !res.hit ? 0 : (isSweetSpotHit ? 2 : 1);
+        if (strikeTier === 0) {
+            uiState.hammerSwing = 0.35;
+            uiState.anvilShake = 0.25;
+        } else if (strikeTier === 1) {
+            uiState.hammerSwing = 0.75;
+            uiState.anvilShake = 0.60;
+        } else {
+            uiState.hammerSwing = 1.0;
+            uiState.anvilShake = 1.0;
+        }
 
         if (res.outcome === 'shattered') {
             uiState.didCompleteAnyForge = true;
@@ -2551,6 +2565,17 @@ export function openRuneAnvilForge(game, options = {}) {
                     doClaim();
                 }
             }, 420);
+        }
+
+        // [Ver 16.9] 甜区神匠额外火花 + 硬高亮断帧，与非甜区的轻/中反馈拉开手感差距
+        if (isSweetSpotHit) {
+            spawnAnvilSparks(cx, cy, '#fff3c8', 12, 320);
+            uiState.shockwaves.push({ x: cx, y: cy, r: 8, maxR: 150, color: '#fde047', life: 1 });
+            uiState.flashAlpha = Math.max(uiState.flashAlpha || 0, 0.88);
+            uiState.flashColor = '#fff3c8';
+            if (forgeSession.phase === 'stage1' || forgeSession.phase === 'stage2') {
+                pushFloat(cx, cy + 30, `塑形 +${RUNE_FORGE_SHAPING_GAIN.perfect}`, '#f3dfaa');
+            }
         }
 
         renderDom();

@@ -28,6 +28,13 @@ export const RUNE_FORGE_MAX_CATALYSTS = 3;
 export const RUNE_FORGE_MAX_STRIKES = 6;
 export const RUNE_FORGE_COYOTE_TOLERANCE = 0.008;
 export const RUNE_FORGE_LOCK_MS = 240;
+/**
+ * [Ver 16.9] 6 锤塑形进度的单锤推进量（0..100，逐锤累计，不再第一锤假满格）
+ * - perfect：甜区正中（神匠）25~30 区间取 28
+ * - good：普通命中 15~18 区间取 17
+ * - miss：脱靶/过冷 仅 +5（乱锤堆不满）
+ */
+export const RUNE_FORGE_SHAPING_GAIN = Object.freeze({ perfect: 28, good: 17, miss: 5 });
 
 export const RUNE_ELEMENTS = Object.freeze([
     'pyro',
@@ -1132,6 +1139,11 @@ export function strikeRuneAnvil(session, cursorPos, options = {}) {
 
     // 脱靶未命中 → stage1 扣炉温 / stage2 爆胚碎裂（不消耗 nextStrikeCatalyst）
     if (!evalRes.hit) {
+        // [Ver 16.9] 脱靶只给微量塑形推进（+5），绝不能靠乱锤把进度堆满
+        session.qualityScore = Math.min(
+            Number(session.qualifyTarget) || RUNE_FORGE_QUALIFY_SCORE,
+            Math.max(0, Number(session.qualityScore) || 0) + RUNE_FORGE_SHAPING_GAIN.miss,
+        );
         if (session.phase === 'stage1') {
             session.furnaceHeat -= 1;
             const rec = { phase: 'stage1', strike: session.totalStrikes, hit: false, isCritical: false, heatLeft: session.furnaceHeat };
@@ -1232,8 +1244,15 @@ export function strikeRuneAnvil(session, cursorPos, options = {}) {
 
     if (isRawBlank) {
         session.stage1Strikes += 1;
-        session.qualityScore = session.qualifyTarget;
     }
+
+    // [Ver 16.9] 塑形进度按单锤打击质量真实累计（甜区 +28 / 良好 +17 / 脱靶 +5，封顶 100）
+    // 旧版命中第一锤就直接写满 qualifyTarget，导致「塑形进度 100/100」第一锤即假满格。
+    const shapingGain = zone === 'perfect' ? RUNE_FORGE_SHAPING_GAIN.perfect : RUNE_FORGE_SHAPING_GAIN.good;
+    session.qualityScore = Math.min(
+        Number(session.qualifyTarget) || RUNE_FORGE_QUALIFY_SCORE,
+        Math.max(0, Number(session.qualityScore) || 0) + shapingGain,
+    );
 
     const roll = rand();
     if (roll < upgradeChance) {

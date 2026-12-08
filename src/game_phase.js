@@ -4507,15 +4507,51 @@ phase_gathering_getRandomPegType() {
         return null;
     },
 
-    /** 绘制撞钉能量独立飞行的渐细彗尾与亮芯（零拉丝导引线） */
+    /** 绘制撞钉能量独立飞行的渐细彗尾与亮芯（零拉丝导引线；targetBall 仅用作抵达充能反馈端点） */
     _drawBallAbsorbOrbStream(ctx, orb, targetBall) {
         if (!ctx || !orb || !orb.active) return;
-        void targetBall;
         const trail = Array.isArray(orb.trail) ? orb.trail : [];
         const baseR = orb.baseSize || 1.6;
         const maxWidth = Math.max(2.0, baseR * 1.45);
 
+        // [P1 #13] 能量球真实消费 targetBall：
+        // 旧版函数首行用 void 空转声明抛弃了 targetBall，断掉了「充能 → 目标」的因果，只能在命中瞬间凭空消失。
+        // 现改为：距离目标越近 ⇒ 目标弹珠上绽一圈微弱充能脉冲环 + 单段上行亮弧，
+        // 同时能量晶核外晕随 charge01 亮度提升（抵达前的蓄势感）。全程零导引丝、零位置瞬移。
+        const hasTarget = !!(targetBall && targetBall.pos
+            && Number.isFinite(targetBall.pos.x) && Number.isFinite(targetBall.pos.y));
+        let charge01 = 0;
+        let targetR = Math.max(baseR * 1.8, baseR * 2.6);
+        if (hasTarget) {
+            const tdx = targetBall.pos.x - orb.pos.x;
+            const tdy = targetBall.pos.y - orb.pos.y;
+            const dist = Math.hypot(tdx, tdy);
+            targetR = Math.max(baseR * 1.8, Number(targetBall.radius) || Number(targetBall.r) || baseR * 2.6);
+            const reach = targetR * 6 + baseR * 5;
+            charge01 = Math.max(0, Math.min(1, 1 - dist / reach));
+        }
+
         ctx.save();
+
+        // 0. 目标弹珠微弱充能脉冲反馈（仅在接近段生效，alpha ≤ 0.6，不干扰弹珠本体辨识）
+        if (hasTarget && charge01 > 0.001) {
+            const phase = (Number(orb.age) || Number(orb.life) || 0) * 0.35 + charge01 * 6;
+            const pulse = 0.5 + 0.5 * Math.sin(phase);
+            const ringR = targetR * (1.06 + 0.10 * charge01 * pulse);
+            ctx.strokeStyle = orb.color || '#fbbf24';
+            ctx.lineWidth = Math.max(1, targetR * 0.09);
+            ctx.globalAlpha = 0.10 + 0.28 * charge01;
+            ctx.beginPath();
+            ctx.arc(targetBall.pos.x, targetBall.pos.y, ringR, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.globalAlpha = 0.20 + 0.34 * charge01;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.arc(targetBall.pos.x, targetBall.pos.y, ringR, -Math.PI * 0.95, -Math.PI * 0.55);
+            ctx.stroke();
+            ctx.globalAlpha = 1;
+        }
+
         ctx.globalCompositeOperation = 'lighter';
         ctx.lineCap = 'round';
 
@@ -4535,11 +4571,11 @@ phase_gathering_getRandomPegType() {
             }
         }
 
-        // 2. 能量晶核外晕与亮芯
-        ctx.globalAlpha = 0.34;
+        // 2. 能量晶核外晕与亮芯（接近目标时随 charge01 蓄势提亮）
+        ctx.globalAlpha = 0.34 + 0.16 * charge01;
         ctx.fillStyle = orb.color || '#fbbf24';
         ctx.beginPath();
-        ctx.arc(orb.pos.x, orb.pos.y, baseR * 2.15, 0, Math.PI * 2);
+        ctx.arc(orb.pos.x, orb.pos.y, baseR * (2.15 + 0.45 * charge01), 0, Math.PI * 2);
         ctx.fill();
         ctx.globalAlpha = 0.96;
         ctx.beginPath();

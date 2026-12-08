@@ -325,6 +325,7 @@ function ensureRunShopStyles() {
             align-items: stretch;
         }
         .run-shop-item {
+            position: relative;
             flex: 1 1 auto;
             width: 100%;
             min-height: 92px;
@@ -333,12 +334,24 @@ function ensureRunShopStyles() {
             color: #f0f3f5;
             background: #141923;
             border: 2px solid #3c4657;
+            border-color: var(--rs-rarity-border, #3c4657);
             border-radius: 0 !important;
             box-shadow: inset 1px 1px 0 #293142, inset -2px -2px 0 #07060c, 0 2px 0 #07060c;
             cursor: pointer;
             opacity: 1 !important;
             display: block;
             box-sizing: border-box;
+        }
+        /* 左侧稀有度色条：买不起态也不擦除，保留“这件是史诗/传说”的记忆线索 */
+        .run-shop-item::before {
+            content: '';
+            position: absolute;
+            left: 0;
+            top: 0;
+            bottom: 0;
+            width: 3px;
+            background: var(--rs-rarity-border, #4a576c);
+            pointer-events: none;
         }
         .run-shop-item:hover:not(:disabled) {
             background: #1c222e;
@@ -348,7 +361,9 @@ function ensureRunShopStyles() {
         .run-shop-item:disabled {
             background: #161b24 !important;
             color: #d4dae0 !important;
-            border: 2px dashed #4a576c !important;
+            /* 只改线型不改颜色：稀有度边框色（--rs-rarity-border）必须活到买不起态 */
+            border-style: dashed !important;
+            border-width: 2px !important;
             box-shadow: none !important;
             cursor: not-allowed !important;
             opacity: 1 !important;
@@ -386,6 +401,17 @@ function ensureRunShopStyles() {
             border: 1px solid #4a576c;
             color: #cbd3dc;
             white-space: nowrap;
+        }
+        .rs-rarity-tag {
+            padding: 1px 5px;
+            font-size: 10px;
+            font-weight: 900;
+            letter-spacing: 0.03em;
+            background: #0a0d12;
+            border: 1px solid #4a576c;
+            color: #d4dae0;
+            white-space: nowrap;
+            flex-shrink: 0;
         }
         .rs-price-tag {
             padding: 2px 6px;
@@ -713,6 +739,7 @@ export const run_shop = {
         const itemsHtml = inventory.map((it, i) => {
             const canAfford = fragments >= it.price;
             const rarityTok = RARITY_TOKENS[it.rarity] || RARITY_TOKENS.common;
+            const rarityLabel = it.rarityLabel || rarityTok.label;
             const kindLabel = KIND_LABELS[it.kind] || '奇珍';
             const summaryText = (it.summary || it.desc || '').slice(0, 18);
             const isFree = (it.price || 0) <= 0;
@@ -720,7 +747,10 @@ export const run_shop = {
             const priceHtml = isFree ? '免费' : `${it.price} ${RUN_FRAGMENT_ICON}`;
             const deficit = Math.max(0, it.price - fragments);
             const deficitLabel = canAfford ? '' : `差 ${deficit}`;
-            const borderStyle = canAfford ? `border-color:${rarityTok.border};` : '';
+            // 稀有度色由 CSS 变量承载：买不起态的 dashed 只改线型，不覆盖颜色
+            const borderStyle = `--rs-rarity-border:${rarityTok.border};`;
+            const nameStyle = it.rarity && it.rarity !== 'common' ? ` style="color:${rarityTok.hi};"` : '';
+            const rarityBadge = `<span class="rs-rarity-tag" data-rarity="${escapeHtml(it.rarity || 'common')}" style="color:${rarityTok.pip};border-color:${rarityTok.border};background:${rarityTok.bg};">${escapeHtml(rarityLabel)}</span>`;
 
             const packIconHtml = it.kind === 'grind_material_pack'
                 ? (() => {
@@ -730,16 +760,17 @@ export const run_shop = {
                 : pxIconHtml(runShopItemIconSpec(it), it.icon);
 
             return `<div class="rs-card-wrap">
-                <button type="button" data-item-id="${escapeHtml(it.itemId)}" data-item-idx="${i}" class="run-shop-item${canAfford ? '' : ' is-unaffordable'}" ${canAfford ? '' : 'disabled'} aria-disabled="${canAfford ? 'false' : 'true'}" title="${escapeHtml(canAfford ? `购买 ${it.name}` : `还差 ${deficit} 碎片`)}" aria-label="${escapeHtml(`${it.name}，${priceLabel}${deficitLabel ? `，${deficitLabel}` : ''}`)}" style="${borderStyle}">
+                <button type="button" data-item-id="${escapeHtml(it.itemId)}" data-item-idx="${i}" class="run-shop-item${canAfford ? '' : ' is-unaffordable'}" ${canAfford ? '' : 'disabled'} aria-disabled="${canAfford ? 'false' : 'true'}" title="${escapeHtml(`${rarityLabel}·${canAfford ? `购买 ${it.name}` : `还差 ${deficit} 碎片`}`)}" aria-label="${escapeHtml(`${rarityLabel}·${it.name}，${priceLabel}${deficitLabel ? `，${deficitLabel}` : ''}`)}" style="${borderStyle}">
                     <span class="rs-card-stack">
                         <span class="rs-card-top">
                             <span class="rs-card-left">
                                 <span class="rs-card-icon">${packIconHtml}</span>
                                 <span class="rs-kind-tag">${escapeHtml(kindLabel)}</span>
+                                ${rarityBadge}
                             </span>
                             <span class="rs-price-tag${isFree ? ' is-free' : ''}">${priceHtml}</span>
                         </span>
-                        <span class="rs-card-name">${escapeHtml(it.name)}</span>
+                        <span class="rs-card-name"${nameStyle}>${escapeHtml(it.name)}</span>
                         <span class="rs-card-summary">${escapeHtml(summaryText)}</span>
                         ${deficitLabel ? `<span class="rs-deficit-badge">${escapeHtml(deficitLabel)}</span>` : ''}
                     </span>

@@ -4741,6 +4741,8 @@ html.art-pixel #combat-marble-dock .cmd-slot.is-chamber:not(.is-empty) {
         transition: none !important;
     }
     .pf-fever-meter.is-fever-active,
+    .pf-fever-meter.is-fever-burst,
+    .pf-fever-meter.is-fever-burst .pf-fever-fill-persistent,
     .pf-fever-fill-temp,
     .pf-fever-cursor-badge,
     #plinko-fusion-overlay.is-fever .pf-board-3d {
@@ -4768,27 +4770,30 @@ html.art-pixel #combat-marble-dock .cmd-slot.is-chamber:not(.is-empty) {
     box-shadow: 0 0 10px rgba(253, 224, 71, 0.48), inset 0 1px 0 rgba(254, 249, 195, 0.25);
 }
 
+/* [Ver 16.9] 双通道 Fever 槽复原为玩家可见：黑曜石凹槽 + 1px 黄铜框 + 双通道填充 + 数字读数
+ * 旧版误用屏幕阅读器隐藏套路（1×1 + clip:rect(0,0,0,0)），JS 算好的双通道值玩家完全看不到。
+ * 现恢复为顶栏下方 22px 独立贴条（与 12 槽画布零交叠，max-width:100% 防 375×667 横向溢出）。 */
 .pf-fever-meter {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
-    border: 0;
-    pointer-events: none;
+    position: relative;
+    flex: 0 0 auto;
+    width: 100%;
+    max-width: 100%;
+    height: 22px;
     display: flex;
     align-items: center;
     gap: 6px;
     padding: 2px 7px;
+    margin: 0;
     box-sizing: border-box;
     overflow: hidden;
+    white-space: nowrap;
     border-radius: 6px;
-    background: #121520;
-    border: 1px solid #353d4e;
-    box-shadow: inset 0 1px 3px rgba(2, 6, 16, 0.72);
+    background: linear-gradient(180deg, #0a0d12 0%, #0d1118 54%, #080b10 100%);
+    border: 1px solid #c8a04a;
+    box-shadow:
+        inset 0 1px 3px rgba(2, 6, 16, 0.82),
+        inset 0 -1px 0 rgba(200, 160, 74, 0.16),
+        0 1px 2px rgba(0, 0, 0, 0.55);
     transition: border-color 0.22s ease, box-shadow 0.22s ease, background-color 0.22s ease;
 }
 .pf-fever-meter.is-fever-active {
@@ -4798,8 +4803,53 @@ html.art-pixel #combat-marble-dock .cmd-slot.is-chamber:not(.is-empty) {
     animation: pfFeverPulse 1.35s ease-in-out infinite;
 }
 
+/* 满条触发瞬间的硬阶梯断帧闪光（220ms 一次，纯硬边闪烁，不用弥散模糊） */
+.pf-fever-meter.is-fever-burst {
+    animation: pfFeverBurst 220ms steps(1, end) 1 both;
+}
+.pf-fever-meter.is-fever-burst .pf-fever-fill-persistent {
+    animation: pfFeverBurstFill 220ms steps(1, end) 1 both;
+}
+@keyframes pfFeverBurst {
+    0% {
+        border-color: #fff7d6;
+        box-shadow: 0 0 0 0 rgba(253, 224, 71, 0), inset 0 0 0 0 rgba(253, 224, 71, 0);
+    }
+    18% {
+        border-color: #fff7d6;
+        box-shadow: 0 0 14px 3px rgba(253, 224, 71, 0.95), inset 0 0 12px rgba(253, 224, 71, 0.55);
+    }
+    36% {
+        border-color: #7c3aed;
+        box-shadow: 0 0 6px 1px rgba(232, 121, 249, 0.85), inset 0 0 6px rgba(232, 121, 249, 0.35);
+    }
+    54% {
+        border-color: #fff7d6;
+        box-shadow: 0 0 16px 4px rgba(253, 224, 71, 1), inset 0 0 14px rgba(253, 224, 71, 0.7);
+    }
+    74% {
+        border-color: #fde047;
+        box-shadow: 0 0 10px 2px rgba(232, 121, 249, 0.7), inset 0 0 8px rgba(253, 224, 71, 0.35);
+    }
+    100% {
+        border-color: #fde047;
+        box-shadow: 0 0 14px rgba(232, 121, 249, 0.42), inset 0 0 10px rgba(253, 224, 71, 0.22);
+    }
+}
+@keyframes pfFeverBurstFill {
+    0%, 49% {
+        filter: brightness(2.1) saturate(1.45);
+    }
+    50%, 100% {
+        filter: brightness(1) saturate(1);
+    }
+}
+
 .pf-fever-label {
-    flex: 0 0 auto;
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
     font-size: 9.5px;
     font-weight: 900;
     letter-spacing: 0.04em;
@@ -4808,6 +4858,8 @@ html.art-pixel #combat-marble-dock .cmd-slot.is-chamber:not(.is-empty) {
 }
 .pf-fever-meter.is-fever-active .pf-fever-label {
     color: #fef08a;
+    font-size: 8.8px;
+    letter-spacing: 0.01em;
     text-shadow: 0 0 6px rgba(253, 224, 71, 0.65);
 }
 
@@ -4817,11 +4869,11 @@ html.art-pixel #combat-marble-dock .cmd-slot.is-chamber:not(.is-empty) {
     min-width: 0;
     height: 14px;
     border-radius: 4px;
-    background: #080a10;
-    border: 1px solid #2a3140;
+    background: #0a0d12;
+    border: 1px solid #c8a04a;
     overflow: hidden;
     box-sizing: border-box;
-    box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.85);
+    box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.88), inset 0 0 0 1px rgba(7, 9, 15, 0.65);
 }
 .pf-fever-meter.is-fever-active .pf-fever-track {
     border-color: #d946ef;
@@ -4955,6 +5007,18 @@ html.art-pixel .pf-fever-meter,
 html.art-pixel .pf-fever-track,
 html.art-pixel .pf-fever-cursor-badge {
     border-radius: 0 !important;
+}
+
+/* [Ver 16.9] 375×667 小屏复压：可见后的 Fever 条必须比 22px 更薄，保证零遮挡零裁切 */
+@media (max-height: 700px) {
+    .pf-fever-meter {
+        height: 20px;
+        padding: 2px 5px;
+        gap: 5px;
+    }
+    .pf-fever-track {
+        height: 12px;
+    }
 }
 
 /* ==========================================================================

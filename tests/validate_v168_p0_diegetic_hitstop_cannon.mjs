@@ -18,11 +18,12 @@ const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
 console.log('[validate_v168_p0_diegetic_hitstop_cannon] Running...');
 
-// 1. index.html 与 workshop_hall_diegetic.css 引用的所有本地 CSS / 图片均存在于磁盘，且缓存戳为 v20261208-v168
+// 1. index.html 与 workshop_hall_diegetic.css 引用的所有本地 CSS / 图片均存在于磁盘，且缓存戳 >= v20261208-v168
 {
     const html = read('index.html');
     const sw = read('sw.js');
-    assert.ok(sw.includes("CACHE_VERSION = 'v20261208-v168'"), 'sw.js CACHE_VERSION 必须更新为 v20261208-v168');
+    const swVer = sw.match(/CACHE_VERSION\s*=\s*'v20261208-v(\d+)'/);
+    assert.ok(swVer && Number(swVer[1]) >= 168, `sw.js CACHE_VERSION 必须 >= v20261208-v168（实得 ${swVer?.[0]}）`);
 
     const htmlRefs = [...html.matchAll(/(?:src|href)="((?!http|#|data:|mailto:)[^"$?]+)(?:\?[^"]*)?"/g)].map(m => m[1]);
     assert.ok(htmlRefs.includes('src/styles/diegetic_tokens.css'), 'index.html 必须引用 diegetic_tokens.css');
