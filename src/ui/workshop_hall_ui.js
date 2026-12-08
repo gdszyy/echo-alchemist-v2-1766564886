@@ -2876,6 +2876,23 @@ export function showAlchemistWorkshopHall(game, options = {}) {
     overlay.querySelector('[data-nwd-rune-config]')?.addEventListener('click', (e) => {
         e.stopPropagation();
         audio.playUiClick?.('tap');
+        overlay.dataset.pausedForRuneLauncher = '1';
+        overlay.style.display = 'none';
+        game._onRuneLauncherClosedRestoreWorkshop = () => {
+            delete overlay.dataset.pausedForRuneLauncher;
+            overlay.style.display = '';
+            const btn = overlay.querySelector('[data-nwd-rune-config]');
+            if (btn) {
+                const stockNow = Array.isArray(game?.runeInventory) ? game.runeInventory.length : 0;
+                const equippedNow = Array.isArray(game?.runeGrid) ? game.runeGrid.filter(Boolean).length : 0;
+                const hasOpen = Array.isArray(game?.runeGrid) ? game.runeGrid.some(c => !c) : true;
+                btn.classList.toggle('v12-disclosed-highlight', stockNow > 0 && hasOpen);
+                const labelEl = btn.querySelector('span:last-child');
+                if (labelEl) {
+                    labelEl.textContent = `符文配置 · ${stockNow > 0 ? `${stockNow}待嵌` : `${equippedNow}/9`}`;
+                }
+            }
+        };
         game.ui_openRuneLauncher?.();
     });
 

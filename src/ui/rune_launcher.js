@@ -516,6 +516,11 @@ export const rune_launcher_system = {
             }
             // PC 模式：面板常驻在右侧边栏，不隐藏
         }
+        if (typeof this._onRuneLauncherClosedRestoreWorkshop === 'function') {
+            const restoreWorkshop = this._onRuneLauncherClosedRestoreWorkshop;
+            this._onRuneLauncherClosedRestoreWorkshop = null;
+            try { restoreWorkshop(); } catch (_) {}
+        }
         const returnFocus = this._runeLauncherReturnFocus;
         const returnPhase = this._runeLauncherReturnPhase;
         this._runeLauncherReturnFocus = null;
