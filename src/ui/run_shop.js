@@ -20,7 +20,7 @@ import { addModuleComponentToInventory } from '../pinboard_modules.js';
 import { showToast } from '../entities.js';
 import { openInfoBubble } from './kit/info_bubble.js';
 import { Z_INDEX, RARITY_TOKENS } from './kit/tokens.js';
-import { getStageShopProfile, generateStageShopInventory } from '../data/stage_shop_catalog.js';
+import { getStageShopProfile, generateStageShopInventory, resolveMarblePackArtSpec } from '../data/stage_shop_catalog.js';
 import { renderMerchantPortraitDataUrl } from './merchant_ceremony.js';
 
 const RUN_FRAGMENT_ICON = '<span data-px-icon="shard:fire">🔮</span>';
@@ -722,12 +722,19 @@ export const run_shop = {
             const deficitLabel = canAfford ? '' : `差 ${deficit}`;
             const borderStyle = canAfford ? `border-color:${rarityTok.border};` : '';
 
+            const packIconHtml = it.kind === 'grind_material_pack'
+                ? (() => {
+                    const art = resolveMarblePackArtSpec(it);
+                    return `<img src="${art.imgSrc}" alt="${escapeHtml(it.name)}" width="24" height="30" style="width:24px;height:30px;object-fit:cover;border-radius:4px;border:1px solid ${art.border};image-rendering:pixelated;" />`;
+                })()
+                : pxIconHtml(runShopItemIconSpec(it), it.icon);
+
             return `<div class="rs-card-wrap">
                 <button type="button" data-item-id="${escapeHtml(it.itemId)}" data-item-idx="${i}" class="run-shop-item${canAfford ? '' : ' is-unaffordable'}" ${canAfford ? '' : 'disabled'} aria-disabled="${canAfford ? 'false' : 'true'}" title="${escapeHtml(canAfford ? `购买 ${it.name}` : `还差 ${deficit} 碎片`)}" aria-label="${escapeHtml(`${it.name}，${priceLabel}${deficitLabel ? `，${deficitLabel}` : ''}`)}" style="${borderStyle}">
                     <span class="rs-card-stack">
                         <span class="rs-card-top">
                             <span class="rs-card-left">
-                                <span class="rs-card-icon">${pxIconHtml(runShopItemIconSpec(it), it.icon)}</span>
+                                <span class="rs-card-icon">${packIconHtml}</span>
                                 <span class="rs-kind-tag">${escapeHtml(kindLabel)}</span>
                             </span>
                             <span class="rs-price-tag${isFree ? ' is-free' : ''}">${priceHtml}</span>

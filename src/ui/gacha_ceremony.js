@@ -117,20 +117,29 @@ const ALL_ELEMENTAL_POOL = [
 const RARITY_TIER_RANK = Object.freeze({
     common: 0,
     rare: 1,
-    ultra: 2,
-    miracle: 3,
+    epic: 2,
+    ultra: 3,
+    legendary: 3,
+    miracle: 4,
 });
 
 /**
- * [Ver 13.4] 判定抽奖弹珠稀有度层级（驱动三阶段高稀有度慢动作与金光演出）
+ * [Ver 16.6] 判定抽奖弹珠稀有度层级（驱动三阶段高稀有度慢动作与炫光演出）
  * @param {object|string} ball
- * @returns {'miracle' | 'ultra' | 'rare' | 'common'}
+ * @returns {'miracle' | 'legendary' | 'epic' | 'rare' | 'common'}
  */
 export function getGachaMarbleRarityTier(ball) {
     if (!ball) return 'common';
-    if (typeof ball === 'object' && ball.miracle) return 'miracle';
+    if (typeof ball === 'object') {
+        if (ball.miracle) return 'miracle';
+        const explicit = String(ball.rarity || '').toLowerCase();
+        if (explicit === 'transcendent' || explicit === 'miracle' || explicit === 'mythic') return 'miracle';
+        if (explicit === 'legendary' || explicit === 'ultra') return 'legendary';
+        if (explicit === 'epic') return 'epic';
+        if (explicit === 'rare') return 'rare';
+    }
     const type = typeof ball === 'string' ? ball : ball.type;
-    if (ULTRA_RARE_POOL.includes(type)) return 'ultra';
+    if (ULTRA_RARE_POOL.includes(type)) return 'legendary';
     if (RARE_ELEMENTAL_POOL.includes(type)) return 'rare';
     return 'common';
 }
@@ -448,13 +457,49 @@ function enrichGachaMarbleMeta(entry) {
     };
 }
 
-function buildFunnelBag(plan, rng = Math.random) {
+function buildFunnelBag(plan, rng = Math.random, round = 1) {
     const bag = [];
+    const nonWhiteIndices = [];
     for (const [type, qty] of Object.entries(plan.counts || {})) {
         for (let i = 0; i < qty; i++) {
-            bag.push(enrichGachaMarbleMeta({ type, miracle: false, name: MARBLE_NAMES[type] || type }));
+            let rarity = resolveMarbleTier({ type });
+            if (type !== 'white' && type !== 'normal') {
+                const roll = Number(rng()) || 0;
+                if (round >= 4 && roll < 0.10) rarity = 'legendary';
+                else if (roll < 0.34) rarity = 'epic';
+                else if (roll < 0.72 && rarity === 'common') rarity = 'rare';
+            }
+            const idx = bag.length;
+            bag.push(enrichGachaMarbleMeta({ type, rarity, miracle: false, name: MARBLE_NAMES[type] || type }));
+            if (type !== 'white' && type !== 'normal') nonWhiteIndices.push(idx);
         }
     }
+
+    // 保底让 40 球分馏釜中始终可见 >=2 枚史诗(3层)与 >=3 枚稀有(2层)弹珠，避免高阶稀有度长期隐身
+    const shuffleIndices = nonWhiteIndices.slice();
+    for (let i = shuffleIndices.length - 1; i > 0; i--) {
+        const j = Math.floor((Number(rng()) || 0) * (i + 1));
+        const tmp = shuffleIndices[i];
+        shuffleIndices[i] = shuffleIndices[j];
+        shuffleIndices[j] = tmp;
+    }
+    let epicCount = bag.filter(b => b.rarity === 'epic' || b.rarity === 'legendary').length;
+    for (const idx of shuffleIndices) {
+        if (epicCount >= 2) break;
+        if (bag[idx] && bag[idx].rarity !== 'epic' && bag[idx].rarity !== 'legendary') {
+            bag[idx] = enrichGachaMarbleMeta({ ...bag[idx], rarity: 'epic', innateStacks: undefined });
+            epicCount++;
+        }
+    }
+    let rarePlusCount = bag.filter(b => b.rarity !== 'common').length;
+    for (const idx of shuffleIndices) {
+        if (rarePlusCount >= 5) break;
+        if (bag[idx] && bag[idx].rarity === 'common') {
+            bag[idx] = enrichGachaMarbleMeta({ ...bag[idx], rarity: 'rare', innateStacks: undefined });
+            rarePlusCount++;
+        }
+    }
+
     for (let i = 0; i < (plan.miracleCount || 0); i++) {
         const pick = plan.lockedList?.[Math.floor(rng() * plan.lockedList.length)] || 'pyro';
         bag.push(enrichGachaMarbleMeta({ type: pick, miracle: true, name: MARBLE_NAMES[pick] || pick }));
@@ -2200,8 +2245,9 @@ export function createArcadeGachaEngine(game, options = {}) {
         Math.min(30, Math.floor(Number(options.candidateCount ?? getArcadeGachaCandidateCount(game)) || ARCADE_BASE_CANDIDATE_COUNT))
     );
 
+    const roundNow = Math.max(1, Math.floor(Number(game?.round) || 1));
     // 第 1 段：构建 40 颗真实概率漏斗物理摇球釜实体（与 rollRelicGatedMarbles 同源，无放回抽选 N 颗概率 100% 一致）
-    const funnelBag = buildFunnelBag(chamberPlan, rng);
+    const funnelBag = buildFunnelBag(chamberPlan, rng, roundNow);
     for (let i = funnelBag.length - 1; i > 0; i--) {
         const j = Math.floor(rng() * (i + 1));
         const tmp = funnelBag[i];
@@ -2433,7 +2479,8 @@ export function createArcadeGachaEngine(game, options = {}) {
         const tier = getGachaMarbleRarityTier(ball);
         if (tier === 'common') return false;
         const isMiracle = tier === 'miracle';
-        const isUltra = tier === 'ultra';
+        const isUltra = tier === 'ultra' || tier === 'legendary';
+        const isEpic = tier === 'epic';
 
         // 同级已有更高稀有度聚光灯播放中时，低一档不打断（但第 3 层出货 / 奇迹珠总是优先夺镜）
         if (engine.rareSpotlight.active && stage < 3 && !isMiracle) {
@@ -2443,12 +2490,12 @@ export function createArcadeGachaEngine(game, options = {}) {
         }
 
         const defaultScale = stage === 3
-            ? (isMiracle ? 0.20 : (isUltra ? 0.23 : 0.26))
+            ? (isMiracle ? 0.20 : (isUltra ? 0.22 : (isEpic ? 0.24 : 0.26)))
             : (stage === 2
-                ? (isMiracle ? 0.24 : (isUltra ? 0.26 : 0.30))
+                ? (isMiracle ? 0.24 : (isUltra ? 0.26 : (isEpic ? 0.28 : 0.30)))
                 : (isMiracle ? 0.24 : (isUltra ? 0.26 : 0.28)));
         const defaultDur = stage === 3
-            ? (isMiracle ? 0.78 : (isUltra ? 0.68 : 0.60))
+            ? (isMiracle ? 0.78 : (isUltra ? 0.68 : (isEpic ? 0.64 : 0.60)))
             : (stage === 2
                 ? (isMiracle ? 0.64 : 0.54)
                 : (isMiracle ? 0.72 : 0.62));
@@ -2464,17 +2511,21 @@ export function createArcadeGachaEngine(game, options = {}) {
         engine.rareSpotlight.y = sy;
         engine.rareSpotlight.tier = tier;
         engine.rareSpotlight.stage = stage;
-        engine.rareSpotlight.bannerText = bannerText || (isMiracle ? '✦ 奇迹金珠现世!' : '✦ 稀有金光!');
+        engine.rareSpotlight.bannerText = bannerText || (
+            isMiracle ? '✦ 奇迹金珠现世!'
+                : (isUltra ? '✦ 传说现世!'
+                    : (isEpic ? '✦ 史诗析出!' : '✦ 稀有金光!'))
+        );
         engine.rareSpotlight.subText = opts.subText ?? (ball.name || '');
         engine.rareSpotlight.triggerCount += 1;
 
-        // 璀璨金光冲击波 + 金色火花
+        // 璀璨金光/紫金冲击波 + 火花
         engine.shockwaves.push({
             x: sx,
             y: sy,
             r: 8,
             maxR: isMiracle ? 128 : (stage === 3 ? 112 : 86),
-            color: '#fde047',
+            color: isEpic ? '#c084fc' : '#fde047',
             life: 1,
         });
         if (stage === 3 || isMiracle) {

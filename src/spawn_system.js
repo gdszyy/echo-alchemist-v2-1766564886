@@ -3041,10 +3041,13 @@ export const spawn_system = {
         if (this.shockwaves.length >= _budget.shockwaveLimit) return;
         const isMutation = !!opts.isMutation;
         this.shockwaves.push(new AssimilationPulseWave(x, y, color || '#ffffff', {
-            maxRadius: opts.maxRadius || (isMutation ? 72 : 54),
-            intensity: opts.intensity || (isMutation ? 1.2 : 0.85),
+            maxRadius: opts.maxRadius || (isMutation ? 72 : 58),
+            intensity: opts.intensity || (isMutation ? 1.2 : 0.9),
             growthSpeed: opts.isMirror ? 2.4 : (isMutation ? 3.6 : 3.0),
             fadeSpeed: opts.isMirror ? 0.06 : 0.045,
+            canvasWidth: this.width || 400,
+            canvasHeight: this.height || 844,
+            isPinboardAssimilation: !!opts.isPinboardAssimilation,
         }));
     },
 

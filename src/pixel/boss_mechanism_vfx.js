@@ -37,28 +37,99 @@ export function drawBossMechanismBodyOverlay(ctx, enemy, game, bx, by, w, h, tic
     tickDownTimer(enemy, '_archeMemoryGrantTimer');
     tickDownTimer(enemy, '_archePhaseBurstTimer');
 
-    // Boss 每回合战术蓄力预警光环（telegraphing 时脉冲）
+    // Boss 每回合战术蓄力预警符阵 + 紧凑招式名牌（telegraphing 时脉冲）
     if (enemy.actionPhase === 'telegraphing') {
         const pulse = (Math.floor(tick / 90) & 1) === 0;
         const telCol = enemy.telegraphIntent?.color || RAMPS.brass[5];
+        const ringR = Math.round(Math.max(w, h) * (pulse ? 0.58 : 0.53));
         ctx.strokeStyle = telCol;
         ctx.lineWidth = pulse ? 2 : 1;
-        ctx.strokeRect(Math.round(bx - 3), Math.round(by - 3), Math.round(w + 6), Math.round(h + 6));
+        ctx.beginPath();
+        ctx.arc(cx, cy, ringR, 0, Math.PI * 2);
+        ctx.stroke();
+        if (!low) {
+            for (let i = 0; i < 4; i++) {
+                const a = tick * 0.0045 + i * (Math.PI / 2);
+                const sx = Math.round(cx + Math.cos(a) * (ringR + 3));
+                const sy = Math.round(cy + Math.sin(a) * (ringR + 3));
+                ctx.fillStyle = telCol;
+                ctx.fillRect(sx - 1, sy - 1, 3, 3);
+            }
+        }
+        const intentLabel = enemy.telegraphIntent?.label || enemy.telegraphIntent?.name || '';
+        if (intentLabel) {
+            ctx.save();
+            ctx.font = 'bold 9px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            const pillW = Math.min(w + 26, Math.max(44, ctx.measureText(intentLabel).width + 10));
+            const px = Math.round(cx - pillW * 0.5);
+            const py = Math.round(by - 20);
+            ctx.fillStyle = 'rgba(9, 13, 22, 0.88)';
+            ctx.fillRect(px, py, pillW, 12);
+            ctx.strokeStyle = telCol;
+            ctx.lineWidth = 1;
+            ctx.strokeRect(px, py, pillW, 12);
+            ctx.fillStyle = telCol;
+            ctx.fillText(intentLabel, cx, py + 6, pillW - 4);
+            ctx.restore();
+        }
     }
 
-    // Boss 每回合签名动作释放冲击轮廓（零 shadowBlur）
+    // Boss 每回合签名动作释放冲击双环 + 10 位首领专属机制光效（零 shadowBlur）
     if (enemy._bossActionFx && enemy._bossActionFx.timer > 0) {
         const fx = enemy._bossActionFx;
-        const prog = 1 - fx.timer / Math.max(1, fx.maxTimer || 36);
-        const expand = Math.round(prog * 18);
-        ctx.strokeStyle = fx.color || RAMPS.brass[6];
-        ctx.lineWidth = Math.max(1, Math.round((1 - prog) * 2.5));
-        ctx.strokeRect(
-            Math.round(bx - expand * 0.5),
-            Math.round(by - expand * 0.5),
-            Math.round(w + expand),
-            Math.round(h + expand)
-        );
+        const prog = 1 - fx.timer / Math.max(1, fx.maxTimer || 42);
+        const fxCol = fx.color || RAMPS.brass[6];
+        const ringR = Math.round(Math.max(w, h) * (0.45 + prog * 0.65));
+        ctx.save();
+        ctx.globalAlpha = Math.max(0.12, 1 - prog);
+        ctx.strokeStyle = fxCol;
+        ctx.lineWidth = Math.max(1, Math.round((1 - prog) * 3));
+        ctx.beginPath();
+        ctx.arc(cx, cy, ringR, 0, Math.PI * 2);
+        ctx.stroke();
+        if (!low && prog < 0.75) {
+            ctx.strokeStyle = '#fef3c7';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.arc(cx, cy, Math.max(4, ringR * 0.68), 0, Math.PI * 2);
+            ctx.stroke();
+        }
+        // 专属首领释放特征爆纹
+        const rays = low ? 4 : 8;
+        if (bossType === 'ignis' || bossType === 'chimera') {
+            for (const dir of [-1, 1]) {
+                pxLine(ctx, cx + dir * (w * 0.25), by + h * 0.4, cx + dir * (w * 0.35 + prog * 14), by - prog * 16, RAMPS.fire[5], 2);
+            }
+        } else if (bossType === 'glacies') {
+            for (let i = 0; i < rays; i++) {
+                const a = (i * Math.PI * 2) / rays;
+                pxLine(ctx, cx + Math.cos(a) * (ringR * 0.5), cy + Math.sin(a) * (ringR * 0.5), cx + Math.cos(a) * (ringR + 7), cy + Math.sin(a) * (ringR + 7), RAMPS.ice[5], 1.5);
+            }
+        } else if (bossType === 'tesla') {
+            for (let i = 0; i < 4; i++) {
+                const a = (i * Math.PI) / 2 + 0.35;
+                const mx = cx + Math.cos(a) * (ringR * 0.65) + (i % 2 ? 4 : -4);
+                const my = cy + Math.sin(a) * (ringR * 0.65);
+                pxLine(ctx, cx, cy, mx, my, RAMPS.volt[5], 1.5);
+                pxLine(ctx, mx, my, cx + Math.cos(a) * (ringR + 8), cy + Math.sin(a) * (ringR + 8), RAMPS.cyan[5], 1);
+            }
+        } else if (bossType === 'devourer') {
+            const pullR = Math.max(4, Math.round(Math.max(w, h) * 0.68 * (1 - prog)));
+            ctx.strokeStyle = RAMPS.blood[5];
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(cx, cy, pullR, 0, Math.PI * 2);
+            ctx.stroke();
+        } else {
+            for (let i = 0; i < rays; i++) {
+                const a = (i * Math.PI * 2) / rays + prog * 0.8;
+                ctx.fillStyle = fxCol;
+                ctx.fillRect(Math.round(cx + Math.cos(a) * (ringR + 3)) - 1, Math.round(cy + Math.sin(a) * (ringR + 3)) - 1, 3, 3);
+            }
+        }
+        ctx.restore();
         fx.timer = Math.max(0, fx.timer - 1);
     }
 

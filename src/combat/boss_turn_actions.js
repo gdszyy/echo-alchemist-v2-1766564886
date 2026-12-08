@@ -235,9 +235,16 @@ export function executeBossSignatureTurnAction(boss, game, intent = null) {
     boss._lastBossActionName = chosen.label || chosen.name;
     boss._bossActionFx = {
         key: chosen.key,
+        kind: chosen.kind,
+        name: chosen.label || chosen.name,
         color: chosen.color || '#fb923c',
-        timer: 36,
-        maxTimer: 36,
+        timer: 42,
+        maxTimer: 42,
+    };
+    boss._bossAnimPose = {
+        kind: chosen.kind || 'buff',
+        timer: 32,
+        maxTimer: 32,
     };
 
     const round = Math.max(1, Math.floor(Number(game.round) || 1));

@@ -1545,6 +1545,68 @@ class SoundManager {
         this._playBellNote(this.scaleFreq(9), { volume: 0.065, duration: 0.32, delay: 0.045, output: 'hall', pan: 0.18, shimmer: 0.5 });
     }
 
+    /**
+     * [Ver 16.6] 钉盘属性同化专属回响音效：按元素区分音高/音色，并走 DelayNode + 反馈环产生空间回响
+     */
+    playPegAssimilationEcho(elementType = 'bounce') {
+        if (this.muted || !this._checkCooldown('pegAssimilationEcho', 75)) return;
+        this.playMagic();
+        if (!this.ctx || !this.sfxGain) return;
+        try {
+            const now = this.ctx.currentTime;
+            const ELEMENT_HARMONICS = {
+                pyro: { base: 392.0, ratio: 1.5, type: 'triangle', cutoff: 2600 },
+                cryo: { base: 587.33, ratio: 1.498, type: 'sine', cutoff: 3400 },
+                lightning: { base: 659.25, ratio: 1.25, type: 'sawtooth', cutoff: 3000 },
+                venom: { base: 329.63, ratio: 1.335, type: 'triangle', cutoff: 2100 },
+                bounce: { base: 523.25, ratio: 1.5, type: 'sine', cutoff: 3200 },
+                pierce: { base: 493.88, ratio: 1.498, type: 'triangle', cutoff: 2900 },
+                scatter: { base: 440.0, ratio: 1.26, type: 'sine', cutoff: 2800 },
+                damage: { base: 349.23, ratio: 1.5, type: 'triangle', cutoff: 2400 },
+                wind: { base: 622.25, ratio: 1.5, type: 'sine', cutoff: 3500 },
+                flying_sword: { base: 698.46, ratio: 1.498, type: 'triangle', cutoff: 3200 },
+                echo: { base: 554.37, ratio: 2.0, type: 'sine', cutoff: 3400 },
+            };
+            const prof = ELEMENT_HARMONICS[elementType] || ELEMENT_HARMONICS.bounce;
+            const dry = this.ctx.createGain();
+            dry.gain.setValueAtTime(0.11, now);
+            const delay = this.ctx.createDelay(0.6);
+            delay.delayTime.setValueAtTime(0.14, now);
+            const feedback = this.ctx.createGain();
+            feedback.gain.setValueAtTime(0.42, now);
+            const filter = this.ctx.createBiquadFilter();
+            filter.type = 'lowpass';
+            filter.frequency.setValueAtTime(prof.cutoff, now);
+
+            dry.connect(this.sfxGain);
+            dry.connect(delay);
+            delay.connect(filter);
+            filter.connect(feedback);
+            feedback.connect(delay);
+            filter.connect(this.sfxGain);
+
+            [prof.base, prof.base * prof.ratio].forEach((freq, idx) => {
+                const osc = this.ctx.createOscillator();
+                const env = this.ctx.createGain();
+                const t0 = now + idx * 0.045;
+                osc.type = idx === 0 ? prof.type : 'sine';
+                osc.frequency.setValueAtTime(freq, t0);
+                env.gain.setValueAtTime(0.0001, t0);
+                env.gain.exponentialRampToValueAtTime(idx === 0 ? 0.55 : 0.36, t0 + 0.015);
+                env.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.34);
+                osc.connect(env);
+                env.connect(dry);
+                osc.start(t0);
+                osc.stop(t0 + 0.36);
+            });
+            setTimeout(() => {
+                try { dry.disconnect(); delay.disconnect(); feedback.disconnect(); filter.disconnect(); } catch { /* ignore */ }
+            }, 950);
+        } catch {
+            // headless / suspended AudioContext fallback
+        }
+    }
+
     playSlash() {
         if (!this._checkCooldown('slash', 58)) return;
         this._playSample('slashCore', { volume: [0.20, 0.28], rate: [0.94, 1.12], cooldown: 60, fadeOut: 0.30 });

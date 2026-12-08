@@ -101,29 +101,104 @@ export function drawEquipment(g, e, x, y, w, h, tick, quality, scale, body, tran
         line(0.21, 0.1, 0.33, 0.1, RAMPS.cyan[5]);
     }
     // Persistent bark and the complete translucent aegis now follow the actual body alpha in enemy_materials.
-    // @section:affix_parts - 词缀装配与受击标记
+    // @section:affix_parts - 词缀装配与受击标记（高辨识度像素象征部件）
+    if (aff.includes('healer') || aff.includes('regen')) {
+        // 治愈/再生：飘浮翠绿十字徽 + 上升生机微粒
+        const hy = Math.round(y - 3 + Math.sin(tick * 0.005) * 1.5);
+        const hx = Math.round(x + w * 0.16);
+        g.fillStyle = INK;
+        g.fillRect(hx - 2, hy - 1, 7, 3);
+        g.fillRect(hx, hy - 3, 3, 7);
+        g.fillStyle = RAMPS.venom[5];
+        g.fillRect(hx - 1, hy, 5, 1);
+        g.fillRect(hx + 1, hy - 2, 1, 5);
+    }
+    if (aff.includes('haste')) {
+        // 疾速：左右金色-青色风翼双折线
+        const wy = Math.round(cy - 1 + (phase % 2 ? -1 : 0));
+        pixelLine(g, x - 3, wy - 2, x + 2, wy, RAMPS.cyan[5]);
+        pixelLine(g, x - 2, wy + 2, x + 2, wy, RAMPS.brass[5]);
+        pixelLine(g, x + w + 2, wy - 2, x + w - 3, wy, RAMPS.cyan[5]);
+        pixelLine(g, x + w + 1, wy + 2, x + w - 3, wy, RAMPS.brass[5]);
+    }
+    if (aff.includes('berserk')) {
+        // 狂暴：低血加速脉动的赤红双角火气
+        const rage = e.hp < e.maxHp * 0.5;
+        const rCol = rage ? RAMPS.blood[5] : RAMPS.blood[3];
+        const lift = (Math.floor(tick / (rage ? 90 : 180)) & 1) ? 1 : 0;
+        pixelLine(g, x + w * 0.24, y + 3, x + w * 0.14, y - 4 - lift, rCol);
+        pixelLine(g, x + w * 0.76, y + 3, x + w * 0.86, y - 4 - lift, rCol);
+    }
     if (aff.includes('deflectShell')) {
         for (let i = 0; i < 3; i++) {
-            const a = (((Math.floor(tick / 95) % 12) + i * 4) * Math.PI) / 6;
-            line(
-                0.5 + 0.43 * Math.cos(a),
-                0.5 + 0.39 * Math.sin(a),
-                0.5 + 0.43 * Math.cos(a + 0.5),
-                0.5 + 0.39 * Math.sin(a + 0.5),
-                RAMPS.cyan[4]
+            const a = (((Math.floor(tick / 85) % 12) + i * 4) * Math.PI) / 6;
+            pixelLine(
+                g,
+                cx + w * 0.48 * Math.cos(a),
+                cy + h * 0.44 * Math.sin(a),
+                cx + w * 0.48 * Math.cos(a + 0.65),
+                cy + h * 0.44 * Math.sin(a + 0.65),
+                i === 0 ? RAMPS.brass[5] : RAMPS.cyan[5]
             );
         }
     }
-    if (aff.includes('energyArmor')) bars(0.36, 0.25, 4, e.energyArmorShield > 0 ? 4 : 0, 'volt');
+    if (aff.includes('energyArmor')) bars(0.34, 0.23, 4, e.energyArmorShield > 0 ? 4 : 0, 'volt');
     if (aff.includes('overloadReactor')) {
-        const step=Math.max(1,e.maxHp*(CONFIG.balance.affixes.overloadStepPct||.2));
-        const lit=Math.min(3,Math.floor((e._overloadDamageThisTurn||0)/step));
-        bars(.29,.32,3,lit,'fire');
-        if(lit<3 && e._overloadDamageThisTurn%step>step*.5)dot(.29+lit*.08,.32,RAMPS.fire[3]);
+        const step = Math.max(1, e.maxHp * (CONFIG.balance.affixes.overloadStepPct || 0.2));
+        const lit = Math.min(3, Math.floor((e._overloadDamageThisTurn || 0) / step));
+        bars(0.28, 0.30, 3, lit, 'fire');
+        if (lit >= 2) {
+            // 蓄能临界预警红环
+            g.strokeStyle = (Math.floor(tick / 100) & 1) ? RAMPS.fire[6] : RAMPS.blood[4];
+            g.lineWidth = 1;
+            g.strokeRect(Math.round(x + w * 0.23), Math.round(y + h * 0.25), Math.round(w * 0.46), 6);
+        } else if (lit < 3 && (e._overloadDamageThisTurn || 0) % step > step * 0.5) {
+            dot(0.28 + lit * 0.08, 0.30, RAMPS.fire[3], 2);
+        }
     }
-    if (aff.includes('lowDamageImmune')) for (const a of [0.14, 0.72]) line(a, 0.62, a + 0.12, 0.61, RAMPS.slate[6]);
-    if (aff.includes('siegeBreaker')) for (const a of [0.21, 0.75]) line(a, 0.8, a + 0.03, 0.95, RAMPS.brass[5]);
-    if (aff.includes('armorSpore')) for (const a of [0.22, 0.72]) dot(a, 0.31, RAMPS.venom[4], 2);
+    if (aff.includes('lowDamageImmune')) {
+        // 厚甲减免：左右双肩铆钉厚钢盾牌块（一望即知硬甲抵挡低伤）
+        for (const sx of [Math.round(x + 1), Math.round(x + w - 6)]) {
+            const sy = Math.round(y + h * 0.46);
+            g.fillStyle = INK;
+            g.fillRect(sx - 1, sy - 1, 7, 7);
+            g.fillStyle = RAMPS.slate[4];
+            g.fillRect(sx, sy, 5, 5);
+            g.fillStyle = RAMPS.slate[6];
+            g.fillRect(sx, sy, 5, 1);
+            g.fillRect(sx, sy + 1, 1, 3);
+        }
+    }
+    if (aff.includes('siegeBreaker')) {
+        // 攻城重锤：底部锋利铜红尖刺撞角
+        for (const ax of [0.22, 0.5, 0.78]) {
+            const px = Math.round(x + w * ax);
+            const py = Math.round(y + h - 2);
+            pixelLine(g, px - 2, py, px, py + 4, RAMPS.blood[5]);
+            pixelLine(g, px + 2, py, px, py + 4, RAMPS.brass[5]);
+        }
+    }
+    if (aff.includes('armorSpore')) {
+        // 毒孢囊：肩部脉动翠绿孢子囊
+        const pod = 2 + (phase & 1);
+        for (const ax of [0.20, 0.76]) {
+            g.fillStyle = INK;
+            g.fillRect(Math.round(x + w * ax) - 1, Math.round(y + h * 0.28) - 1, pod + 2, pod + 2);
+            g.fillStyle = RAMPS.venom[5];
+            g.fillRect(Math.round(x + w * ax), Math.round(y + h * 0.28), pod, pod);
+        }
+    }
+    if (aff.includes('clone')) {
+        // 分裂词条：本体右侧淡紫残影轮廓提示
+        g.fillStyle = 'rgba(192, 132, 252, 0.28)';
+        g.fillRect(Math.round(x + w + 1), Math.round(y + h * 0.25), 3, Math.round(h * 0.5));
+    }
+    if (aff.includes('devour')) {
+        // 吞噬词条：胸口脉动暗红裂口核心
+        const open = (phase & 1) ? 2 : 1;
+        g.fillStyle = RAMPS.blood[4];
+        g.fillRect(Math.round(cx - 3), Math.round(cy - open), 6, open * 2);
+    }
     if (aff.includes('adaptiveRune') || aff.includes('runeBearer')) {
         const ramp = ATTRIBUTE_STYLE[e.adaptiveRuneElement]?.ramp || 'arcane';
         g.drawImage(getIcon('runestone', ramp), Math.round(cx) - 4, y - 2);

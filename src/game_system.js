@@ -3292,7 +3292,7 @@ export const game_system = {
                 if (this.phase !== animationPhase) return cancelRewardContinuation();
                 return callback();
             };
-            return this.ui_playLootToCardAnimation(x, y, rewardType, continueAfterAnimation);
+            return this.ui_playLootToCardAnimation(x, y, rewardType, continueAfterAnimation, reward);
         };
 
         // @section:resolver_reward_routes - 各奖励类型提交路由

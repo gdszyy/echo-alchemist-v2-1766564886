@@ -305,3 +305,116 @@ export function drawLivingMaterials(ctx, enemy, bodyCanvas, x, y, w, h, quality 
     ctx.drawImage(image, Math.round(x), Math.round(y), outW, outH);
     ctx.restore();
 }
+
+/**
+ * [Ver 16.6] 常驻护盾与结界包裹层：根据敌人真实防御状态贴合轮廓绘制半透明能量膜、顶部偏折穹顶、电弧与相位壳（零 shadowBlur）
+ */
+export function drawPersistentShieldMembranes(ctx, enemy, bx, by, w, h, tick = 0, quality = 'high') {
+    if (!ctx || !enemy || !enemy.active) return;
+    const affixes = Array.isArray(enemy.affixes) ? enemy.affixes : [];
+    const low = quality === 'low';
+    const cx = bx + w * 0.5;
+    const cy = by + h * 0.5;
+    const pulse = 0.5 + 0.5 * Math.sin(tick * 0.006 + (enemy.id || 0));
+
+    ctx.save();
+    ctx.shadowBlur = 0;
+
+    // 1. 普通物理护盾 / 相位护盾（底部+两侧半透明 U 型能量穹顶，顶部刻意留空以提示“绕顶可破盾”）
+    const layers = Math.max(0, Math.floor(enemy.shieldCharges || 0));
+    if (layers > 0) {
+        const isPhase = affixes.includes('phaseShield');
+        const phaseOff = isPhase && enemy.phaseShieldDisabledThisTurn;
+        const rx = w * 0.52;
+        const ry = h * 0.50;
+        if (phaseOff) {
+            ctx.strokeStyle = rgba(RAMPS.slate[4], 0.45);
+            ctx.lineWidth = 1;
+            ctx.setLineDash([2, 3]);
+            ctx.beginPath();
+            ctx.ellipse(cx, cy + h * 0.04, rx, ry, 0, -0.15, Math.PI + 0.15);
+            ctx.stroke();
+            ctx.setLineDash([]);
+        } else {
+            const ramp = isPhase ? RAMPS.arcane : RAMPS.ice;
+            // 外层半透明护膜填充
+            ctx.fillStyle = rgba(ramp[3], (0.14 + Math.min(0.12, layers * 0.03)) + pulse * 0.05);
+            ctx.beginPath();
+            ctx.ellipse(cx, cy + h * 0.04, rx, ry, 0, -0.12, Math.PI + 0.12);
+            ctx.strokeStyle = rgba(ramp[5], 0.72 + pulse * 0.22);
+            ctx.lineWidth = low ? 1.2 : 1.8;
+            ctx.fill();
+            ctx.stroke();
+
+            // 相位护盾附加双层扫频纹与外虚线环
+            if (isPhase && !low) {
+                ctx.strokeStyle = rgba(RAMPS.arcane[4], 0.52);
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.ellipse(cx, cy + h * 0.04, rx + 2.5, ry + 2.5, 0, 0.05, Math.PI - 0.05);
+                ctx.stroke();
+                const scanY = Math.round(by + h * (0.25 + 0.65 * ((tick * 0.0012) % 1)));
+                ctx.fillStyle = rgba(RAMPS.arcane[6], 0.48);
+                ctx.fillRect(Math.round(bx + 2), scanY, Math.max(2, Math.round(w - 4)), 1);
+            } else if (!low) {
+                // 顶部留空提示：两侧上沿高光端帽
+                ctx.fillStyle = rgba(ramp[6], 0.88);
+                ctx.fillRect(Math.round(bx - 1), Math.round(cy - 1), 2, 3);
+                ctx.fillRect(Math.round(bx + w - 1), Math.round(cy - 1), 2, 3);
+            }
+        }
+    }
+
+    // 2. 光耀圣盾 (radiantAegis)：金色蜂巢六边形光环 + 旋转星点
+    if ((enemy.radiantAegis || 0) > 0 && !enemy.radiantAegisBroken) {
+        const rHex = Math.max(w, h) * 0.54;
+        ctx.strokeStyle = rgba(RAMPS.brass[5], 0.68 + pulse * 0.24);
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        for (let i = 0; i < 6; i++) {
+            const a = (Math.PI / 3) * i + (tick * 0.0005);
+            const px = cx + Math.cos(a) * rHex;
+            const py = cy + Math.sin(a) * rHex;
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.stroke();
+    }
+
+    // 3. 能量护甲 (energyArmorShield)：贴合轮廓跳动的金黄电弧
+    if ((enemy.energyArmorShield || 0) > 0) {
+        const arcs = low ? 2 : 4;
+        ctx.strokeStyle = rgba(RAMPS.volt[5], 0.85);
+        ctx.lineWidth = 1.4;
+        for (let i = 0; i < arcs; i++) {
+            const a0 = (tick * 0.004 + i * (Math.PI * 2 / arcs)) % (Math.PI * 2);
+            const rx = w * 0.52;
+            const ry = h * 0.50;
+            const x1 = cx + Math.cos(a0) * rx;
+            const y1 = cy + Math.sin(a0) * ry;
+            const xm = cx + Math.cos(a0 + 0.35) * (rx + 3);
+            const ym = cy + Math.sin(a0 + 0.35) * (ry + 3);
+            const x2 = cx + Math.cos(a0 + 0.7) * rx;
+            const y2 = cy + Math.sin(a0 + 0.7) * ry;
+            ctx.beginPath();
+            ctx.moveTo(x1, y1);
+            ctx.lineTo(xm, ym);
+            ctx.lineTo(x2, y2);
+            ctx.stroke();
+        }
+    }
+
+    // 4. 顶部偏折结界 (wardBarrier)：青色穹顶光幕横跨敌人头顶（提示“上方拦截”）
+    if ((enemy.wardBarrier || 0) > 0) {
+        ctx.fillStyle = rgba(RAMPS.cyan[3], 0.22 + pulse * 0.08);
+        ctx.strokeStyle = rgba(RAMPS.cyan[5], 0.9);
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(cx, by + h * 0.16, w * 0.50, h * 0.22, 0, Math.PI + 0.15, Math.PI * 2 - 0.15);
+        ctx.fill();
+        ctx.stroke();
+    }
+
+    ctx.restore();
+}

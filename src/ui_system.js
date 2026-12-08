@@ -4,6 +4,7 @@ import { RUNE_DB, RUNEWORD_DB, STAT_DISPLAY, getPegInfusionBlockReason } from '.
 import { CONFIG, META_SHOP_CONFIG, RELIC_DB, BOSS_DB, ENEMY_CURVE_CONFIG } from './config.js';
 import { applyMetaUpgradeLevels, metaUpgradeLevel } from './meta_upgrades.js';
 import { getAmmoIconSrcByKey, getBossPreviewIconSrc, getRelicIconSrc, getLootCapsuleSrc, getRuneIconSrc } from './bitmap_icons.js';
+import { resolveMarblePackArtSpec } from './data/stage_shop_catalog.js';
 import { buildPixelAmmoCard } from './pixel/dom_cards.js';
 import { openBulletAnatomyModal } from './ui/bullet_card.js';
 import { pxIconHtml } from './pixel/icon_html.js';
@@ -562,7 +563,7 @@ export const ui_system = {
      *   2) 一张带边框/标题/图标的「卡片」从掉落物位置弹出，缩小 → 沿弧线飞向屏幕中央
      *      并放大成最终展示卡片，再淡出移交给后续选择 UI。
      */
-    ui_playLootToCardAnimation(startX, startY, type, callback) {
+    ui_playLootToCardAnimation(startX, startY, type, callback, rewardMeta = null) {
         const lifecycleToken = typeof this.sys_captureLifecycleToken === 'function'
             ? this.sys_captureLifecycleToken()
             : null;
@@ -571,6 +572,9 @@ export const ui_system = {
             if (!lifecycleToken || this.sys_isLifecycleTokenCurrent(lifecycleToken)) return callback && callback();
             return false;
         }
+
+        const isMarblePack = type === 'marble_pack' || type === 'boss_marble_pack_choice';
+        const packArtSpec = isMarblePack ? resolveMarblePackArtSpec(rewardMeta) : null;
 
         let icon = '🏆';
         let glow = 'rgba(250, 204, 21, 0.85)';
@@ -592,11 +596,11 @@ export const ui_system = {
             cardBg = 'linear-gradient(160deg,#854d0e 0%,#422006 60%,#120a02 100%)';
             cardBorder = '#facc15';
             title = '资源包';
-        } else if (type === 'marble_pack') {
-            icon = '🔮'; glow = 'rgba(125, 211, 252, 0.85)';
-            cardBg = 'linear-gradient(160deg,#164e63 0%,#0f172a 58%,#020617 100%)';
-            cardBorder = '#67e8f9';
-            title = '待研磨的弹珠';
+        } else if (isMarblePack && packArtSpec) {
+            glow = packArtSpec.glow;
+            cardBg = packArtSpec.bg;
+            cardBorder = packArtSpec.border;
+            title = packArtSpec.title;
         }
 
         // ---- A. 掉落物开启脉冲 + 光束迸发（保留原图标位置感） ----
@@ -654,44 +658,78 @@ export const ui_system = {
 
         // ---- B. 创建「飞出的卡片」节点 ----
         const card = document.createElement('div');
-        card.className = 'loot-fly-card';
-        card.innerHTML = `
-            <div class="loot-fly-card-icon">${capsuleHtml}${iconHtml}</div>
-            <div class="loot-fly-card-title">${title}</div>
-        `;
-        card.style.cssText = `
-            position: absolute;
-            left: ${startX}px;
-            top: ${startY}px;
-            width: 84px;
-            height: 116px;
-            transform: translate(-50%, -50%) scale(0.05) rotate(-12deg);
-            opacity: 0;
-            background: ${cardBg};
-            border: 2px solid ${cardBorder};
-            border-radius: 10px;
-            box-shadow: 0 12px 32px rgba(0,0,0,0.6), 0 0 18px ${glow};
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            gap: 8px;
-            color: #f8fafc;
-            font-family: 'Cinzel', serif;
-            z-index: 2000;
-            pointer-events: none;
-            transition: transform 0.7s cubic-bezier(0.22, 1.2, 0.36, 1), opacity 0.5s ease-out, left 0.7s cubic-bezier(0.22, 1.2, 0.36, 1), top 0.7s cubic-bezier(0.22, 1.2, 0.36, 1);
-        `;
-        const iconEl = card.querySelector('.loot-fly-card-icon');
-        if (iconEl) iconEl.style.cssText = `position: relative; width: 54px; height: 62px; display: flex; align-items: center; justify-content: center; font-size: 32px; text-shadow: 0 0 14px ${glow};`;
-        const capsuleEl = card.querySelector('.loot-fly-card-capsule');
-        if (capsuleEl) capsuleEl.style.cssText = 'position:absolute; inset:0; width:100%; height:100%; object-fit:contain; pointer-events:none;';
-        const iconImgEl = card.querySelector('.loot-fly-card-icon-img');
-        if (iconImgEl) iconImgEl.style.cssText = `position:relative; z-index:1; width:${rewardCapsuleSrc ? 24 : 36}px; height:${rewardCapsuleSrc ? 24 : 36}px; object-fit:contain; filter: drop-shadow(0 0 8px ${glow});`;
-        const iconTextEl = card.querySelector('.loot-fly-card-icon-text');
-        if (iconTextEl) iconTextEl.style.cssText = 'position:relative; z-index:1;';
-        const titleEl = card.querySelector('.loot-fly-card-title');
-        if (titleEl) titleEl.style.cssText = `font-size: 12px; letter-spacing: 2px; color: ${cardBorder}; text-shadow: 0 0 6px ${glow};`;
+        card.className = isMarblePack ? 'loot-fly-card is-marble-pack-art' : 'loot-fly-card';
+        if (isMarblePack && packArtSpec) {
+            card.innerHTML = `
+                <div class="loot-fly-pack-badge" style="font-size:9px;letter-spacing:1px;padding:1px 6px;border-radius:999px;background:rgba(9,13,22,0.82);border:1px solid ${cardBorder};color:${cardBorder};">${packArtSpec.rarityLabel}料包</div>
+                <div class="loot-fly-pack-art" style="width:76px;height:96px;border-radius:6px;overflow:hidden;border:1px solid ${cardBorder};box-shadow:inset 0 0 10px rgba(0,0,0,0.6);">
+                    <img src="${packArtSpec.imgSrc}" alt="${title}" style="width:100%;height:100%;object-fit:cover;image-rendering:pixelated;display:block;" />
+                </div>
+                <div class="loot-fly-card-title" style="font-size:10px;font-weight:700;color:${cardBorder};text-align:center;line-height:1.15;max-width:98px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${title}</div>
+                <div class="loot-fly-pack-sub" style="font-size:9px;color:#cbd5e1;opacity:0.9;">${packArtSpec.subtitle}</div>
+            `;
+            card.style.cssText = `
+                position: absolute;
+                left: ${startX}px;
+                top: ${startY}px;
+                width: 112px;
+                height: 158px;
+                padding: 6px;
+                transform: translate(-50%, -50%) scale(0.05) rotate(-12deg);
+                opacity: 0;
+                background: ${cardBg};
+                border: 2px solid ${cardBorder};
+                border-radius: 10px;
+                box-shadow: 0 14px 36px rgba(0,0,0,0.75), 0 0 22px ${glow};
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: space-between;
+                color: #f8fafc;
+                font-family: 'Cinzel', serif;
+                z-index: 2000;
+                pointer-events: none;
+                transition: transform 0.7s cubic-bezier(0.22, 1.2, 0.36, 1), opacity 0.5s ease-out, left 0.7s cubic-bezier(0.22, 1.2, 0.36, 1), top 0.7s cubic-bezier(0.22, 1.2, 0.36, 1);
+            `;
+        } else {
+            card.innerHTML = `
+                <div class="loot-fly-card-icon">${capsuleHtml}${iconHtml}</div>
+                <div class="loot-fly-card-title">${title}</div>
+            `;
+            card.style.cssText = `
+                position: absolute;
+                left: ${startX}px;
+                top: ${startY}px;
+                width: 84px;
+                height: 116px;
+                transform: translate(-50%, -50%) scale(0.05) rotate(-12deg);
+                opacity: 0;
+                background: ${cardBg};
+                border: 2px solid ${cardBorder};
+                border-radius: 10px;
+                box-shadow: 0 12px 32px rgba(0,0,0,0.6), 0 0 18px ${glow};
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: center;
+                gap: 8px;
+                color: #f8fafc;
+                font-family: 'Cinzel', serif;
+                z-index: 2000;
+                pointer-events: none;
+                transition: transform 0.7s cubic-bezier(0.22, 1.2, 0.36, 1), opacity 0.5s ease-out, left 0.7s cubic-bezier(0.22, 1.2, 0.36, 1), top 0.7s cubic-bezier(0.22, 1.2, 0.36, 1);
+            `;
+            const iconEl = card.querySelector('.loot-fly-card-icon');
+            if (iconEl) iconEl.style.cssText = `position: relative; width: 54px; height: 62px; display: flex; align-items: center; justify-content: center; font-size: 32px; text-shadow: 0 0 14px ${glow};`;
+            const capsuleEl = card.querySelector('.loot-fly-card-capsule');
+            if (capsuleEl) capsuleEl.style.cssText = 'position:absolute; inset:0; width:100%; height:100%; object-fit:contain; pointer-events:none;';
+            const iconImgEl = card.querySelector('.loot-fly-card-icon-img');
+            if (iconImgEl) iconImgEl.style.cssText = `position:relative; z-index:1; width:${rewardCapsuleSrc ? 24 : 36}px; height:${rewardCapsuleSrc ? 24 : 36}px; object-fit:contain; filter: drop-shadow(0 0 8px ${glow});`;
+            const iconTextEl = card.querySelector('.loot-fly-card-icon-text');
+            if (iconTextEl) iconTextEl.style.cssText = 'position:relative; z-index:1;';
+            const titleEl = card.querySelector('.loot-fly-card-title');
+            if (titleEl) titleEl.style.cssText = `font-size: 12px; letter-spacing: 2px; color: ${cardBorder}; text-shadow: 0 0 6px ${glow};`;
+        }
         container.appendChild(card);
 
         const targetX = this.width / 2;

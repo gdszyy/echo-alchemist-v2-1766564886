@@ -199,6 +199,17 @@ export function workshopNormalizePack(pack = {}, options = {}) {
         || options.fallbackId
         || `workshop-pack-${Date.now()}`
     );
+    const explicitRarities = isMarbleShopDraw(pack)
+        ? pack.marbleRarities.slice()
+        : (['rare', 'epic', 'legendary'].includes(pack.rarity)
+            ? marbleTypes.map((mt) => {
+                if (mt === 'white' || mt === 'normal') return 'common';
+                if (pack.rarity === 'legendary') return mt === pack.biasMarble ? 'legendary' : 'epic';
+                if (pack.rarity === 'epic') return mt === pack.biasMarble ? 'epic' : 'rare';
+                return 'rare';
+            })
+            : null);
+
     return {
         version: WORKSHOP_STATE_VERSION,
         id: stableId,
@@ -207,7 +218,7 @@ export function workshopNormalizePack(pack = {}, options = {}) {
         sourceLabel: pack.sourceLabel || workshopSourceLabel(source),
         round: finitePositiveInt(pack.round, finitePositiveInt(options.round, 1)),
         marbleTypes,
-        ...(isMarbleShopDraw(pack) ? { marbleRarities: pack.marbleRarities.slice() } : {}),
+        ...(explicitRarities ? { marbleRarities: explicitRarities } : {}),
         purchasedItemId: pack.purchasedItemId || null,
         rewardId: pack.rewardId || pack.id || null,
         createdAt: Number.isFinite(pack.createdAt) ? pack.createdAt : Date.now(),

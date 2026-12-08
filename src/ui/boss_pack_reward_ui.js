@@ -8,7 +8,7 @@
  *  - 选定后将选中料包立即插入 pendingRoundStartRewards 队首并继续 sys_startRoundStartResolver。
  */
 import { audio } from '../audio.js';
-import { createBossRewardPackChoices, getBossRewardPackRarity, GRIND_MATERIAL_PACK_DIRECTIONS } from '../data/stage_shop_catalog.js';
+import { createBossRewardPackChoices, getBossRewardPackRarity, GRIND_MATERIAL_PACK_DIRECTIONS, resolveMarblePackArtSpec } from '../data/stage_shop_catalog.js';
 import { getAmmoTokenDataUrl } from '../pixel/ammo_token.js';
 import { showToast } from '../utils/math_utils.js';
 import { workshopMarbleDisplay } from '../workshop_flow.js';
@@ -106,14 +106,22 @@ export function showBossPackSelection(game, reward = {}, options = {}) {
 
     const cardsHtml = choices.map((item, idx) => {
         const dirMeta = GRIND_MATERIAL_PACK_DIRECTIONS[item.packDirection] || GRIND_MATERIAL_PACK_DIRECTIONS.firepower;
+        const pureCount = item.marbleTypes.filter(t => t === 'white' || t === 'normal').length;
+        const purePct = Math.round((pureCount / Math.max(1, item.marbleTypes.length)) * 100);
+        const artSpec = resolveMarblePackArtSpec(item);
         return `
             <button type="button" class="boss-pack-card is-dir-${item.packDirection} ${rarityMeta.cls}" data-bp-idx="${idx}">
                 <div class="bp-card-head">
                     <span class="bp-dir-tag">${dirMeta.icon} ${dirMeta.label}方向</span>
-                    <span class="bp-count-pill">${item.marbleTypes.length} 珠 · 50%纯净</span>
+                    <span class="bp-count-pill">${item.marbleTypes.length} 珠 · ${purePct}%纯净</span>
                 </div>
-                <div class="bp-card-title">${item.name}</div>
-                <div class="bp-card-summary">${item.summary}</div>
+                <div class="bp-card-body-row" style="display:flex;align-items:center;gap:10px;margin:4px 0;">
+                    <img src="${artSpec.imgSrc}" alt="${item.name}" width="44" height="58" style="width:44px;height:58px;object-fit:cover;border-radius:6px;border:1px solid ${artSpec.border};image-rendering:pixelated;flex-shrink:0;" />
+                    <div style="min-width:0;flex:1;text-align:left;">
+                        <div class="bp-card-title">${item.name}</div>
+                        <div class="bp-card-summary">${item.summary}</div>
+                    </div>
+                </div>
                 <div class="bp-marble-strip">${renderMarbleChipStrip(item.marbleTypes)}</div>
                 <div class="bp-card-cta">🎁 免费领取并研磨</div>
             </button>
@@ -128,7 +136,7 @@ export function showBossPackSelection(game, reward = {}, options = {}) {
                     <h2>首领稀有弹珠包 · 三选一</h2>
                     <span class="bp-rarity-badge ${rarityMeta.cls}">${rarityMeta.label}</span>
                 </div>
-                <p class="bp-sub">免费择一立即投入分馏研磨（50% 纯净弹 + 50% 定向高阶素材）</p>
+                <p class="bp-sub">免费择一立即投入分馏研磨（约 30% 纯净弹 + 70% 定向高阶素材）</p>
             </div>
             <div class="bp-cards-list">${cardsHtml}</div>
         </div>

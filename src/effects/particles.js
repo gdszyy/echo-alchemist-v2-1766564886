@@ -633,6 +633,12 @@ class Shockwave {
         this.coverageRing = !!optionBag.coverageRing && this.kind === 'impact';
         this.growthSpeed = optionBag.growthSpeed || (this.kind === 'impact' ? 7.4 : (this.kind === 'assimilation' ? 3.1 : 4));
         this.fadeSpeed = optionBag.fadeSpeed || (this.kind === 'impact' ? 0.068 : (this.kind === 'assimilation' ? 0.045 : 0.04));
+        this.contractFromScreen = this.kind === 'assimilation' && optionBag.contractFromScreen !== false;
+        this.screenStartRadius = this.contractFromScreen
+            ? Math.max(240, Math.hypot(Number(optionBag.canvasWidth) || 420, Number(optionBag.canvasHeight) || 860))
+            : 0;
+        this.age = 0;
+        this.duration = this.kind === 'assimilation' ? (optionBag.duration || 46) : 0;
         this.directionAngle = Number.isFinite(optionBag.directionAngle)
             ? optionBag.directionAngle
             : (optionBag.direction && Number.isFinite(optionBag.direction.x) && Number.isFinite(optionBag.direction.y)
@@ -679,6 +685,16 @@ class Shockwave {
 
     update(timeScale) {
         const scale = Number.isFinite(timeScale) ? Math.max(0, timeScale) : 1;
+        if (this.kind === 'assimilation' && this.contractFromScreen) {
+            this.age += scale;
+            const tNorm = Math.min(1, this.age / Math.max(1, this.duration));
+            this.alpha = tNorm < 0.36 ? 1.0 : Math.max(0, 1 - Math.pow((tNorm - 0.36) / 0.64, 1.45));
+            this.radius = tNorm < 0.36
+                ? this.screenStartRadius * Math.pow(1 - tNorm / 0.36, 2.4)
+                : Math.max(2, this.maxRadius * (1 - Math.pow(1 - (tNorm - 0.36) / 0.64, 2.2)));
+            this.glyphRotation += 0.11 * scale;
+            return;
+        }
         if (this.radius < this.maxRadius) {
             this.radius = Math.min(this.maxRadius, Math.max(0.1, this.radius + this.growthSpeed * scale));
         }
@@ -688,6 +704,11 @@ class Shockwave {
 
     draw(ctx) {
         if (this.alpha <= 0) return;
+        if (this.kind === 'assimilation' && this.contractFromScreen) {
+            const quality = (typeof game !== 'undefined' && game.perfQualityLevel) || 'high';
+            this._drawAssimilationContractBloom(ctx, quality === 'low');
+            return;
+        }
         // [PixiJS 迁移 · 阶段三] Shockwave
         if (pixiIsActive()) {
             if (!this._pixi) this._pixi = shockwave_pixiCreate(this);
@@ -1028,6 +1049,104 @@ class ImpactBlastWave extends Shockwave {
 class AssimilationPulseWave extends Shockwave {
     constructor(x, y, color, options = {}) {
         super(x, y, color, { ...options, kind: 'assimilation' });
+    }
+
+    /**
+     * [Ver 16.6] 两段式同化特效：
+     *   Phase 1 (t < 0.36)：从屏幕外（screenStartRadius）高速向目标钉子收束缩圈 + 聚能光丝；
+     *   Phase 2 (t >= 0.36)：落点白核闪光 + 八瓣属性光华绽放 + 外扩余波。
+     */
+    _drawAssimilationContractBloom(ctx, isLow) {
+        const t = Math.min(1, this.age / Math.max(1, this.duration));
+        const tBreak = 0.36;
+        ctx.save();
+        ctx.globalCompositeOperation = isLow ? 'source-over' : 'lighter';
+
+        if (t < tBreak) {
+            const p1 = t / tBreak;
+            const r = Math.max(4, this.screenStartRadius * Math.pow(1 - p1, 2.4));
+            // 屏幕外急速缩圈双环
+            ctx.globalAlpha = 0.35 + p1 * 0.6;
+            ctx.strokeStyle = this.color;
+            ctx.lineWidth = isLow ? 2.2 : 3.4;
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, r, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.globalAlpha = 0.45 + p1 * 0.5;
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, Math.max(2, r * 0.88), 0, Math.PI * 2);
+            ctx.stroke();
+
+            // 6 道向心汇聚光痕
+            const rays = isLow ? 3 : 6;
+            for (let i = 0; i < rays; i++) {
+                const a = this.seed + this.glyphRotation + (i * Math.PI * 2) / rays;
+                const rOuter = r * 1.15;
+                const rInner = Math.max(2, r * 0.72);
+                ctx.strokeStyle = i % 2 === 0 ? this.color : '#fef3c7';
+                ctx.lineWidth = 1.6;
+                ctx.beginPath();
+                ctx.moveTo(this.x + Math.cos(a) * rOuter, this.y + Math.sin(a) * rOuter);
+                ctx.lineTo(this.x + Math.cos(a) * rInner, this.y + Math.sin(a) * rInner);
+                ctx.stroke();
+            }
+        } else {
+            const p2 = (t - tBreak) / (1 - tBreak);
+            const bloomR = Math.max(4, this.maxRadius * (1 - Math.pow(1 - p2, 2.2)));
+            const fade = Math.max(0, 1 - p2);
+
+            // 落点瞬闪核心
+            if (p2 < 0.45) {
+                const flashA = (1 - p2 / 0.45);
+                ctx.globalAlpha = flashA * 0.9;
+                ctx.fillStyle = '#ffffff';
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, 12 * (1 - p2), 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // 绽放外扩双纹波
+            ctx.globalAlpha = fade * 0.92;
+            ctx.strokeStyle = this.color;
+            ctx.lineWidth = Math.max(1.2, 3.2 * fade);
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, bloomR, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.globalAlpha = fade * 0.65;
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, bloomR * 0.65, 0, Math.PI * 2);
+            ctx.stroke();
+
+            // 八瓣星芒花瓣 + 飞溅菱形星屑
+            const petals = isLow ? 4 : 8;
+            for (let i = 0; i < petals; i++) {
+                const a = this.seed + this.glyphRotation * 0.6 + (i * Math.PI * 2) / petals;
+                const inner = bloomR * 0.22;
+                const tip = bloomR * (0.95 + (i % 2) * 0.22);
+                ctx.globalAlpha = fade * 0.85;
+                ctx.strokeStyle = i % 2 === 0 ? this.color : '#ffffff';
+                ctx.lineWidth = isLow ? 1.5 : 2.2;
+                ctx.beginPath();
+                ctx.moveTo(this.x + Math.cos(a) * inner, this.y + Math.sin(a) * inner);
+                ctx.lineTo(this.x + Math.cos(a) * tip, this.y + Math.sin(a) * tip);
+                ctx.stroke();
+
+                const mx = this.x + Math.cos(a) * tip;
+                const my = this.y + Math.sin(a) * tip;
+                ctx.fillStyle = '#fef08a';
+                ctx.fillRect(Math.round(mx - 1.5), Math.round(my - 1.5), 3, 3);
+            }
+        }
+
+        ctx.globalAlpha = 1;
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.restore();
     }
 }
 

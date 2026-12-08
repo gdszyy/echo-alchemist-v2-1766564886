@@ -201,11 +201,55 @@ export const GRIND_MATERIAL_PACK_DIRECTIONS = Object.freeze({
 });
 
 export const GRIND_MATERIAL_PACK_RARITIES = Object.freeze({
-    common: Object.freeze({ rarity: 'common', label: '普通', totalCount: 4, pureCount: 2, nonPureCount: 2, price: 18 }),
-    rare: Object.freeze({ rarity: 'rare', label: '稀有', totalCount: 6, pureCount: 3, nonPureCount: 3, price: 32 }),
-    epic: Object.freeze({ rarity: 'epic', label: '史诗', totalCount: 8, pureCount: 4, nonPureCount: 4, price: 52 }),
-    legendary: Object.freeze({ rarity: 'legendary', label: '传说', totalCount: 10, pureCount: 5, nonPureCount: 5, price: 78 }),
+    common: Object.freeze({ rarity: 'common', label: '普通', totalCount: 4, pureCount: 1, nonPureCount: 3, price: 18 }),
+    rare: Object.freeze({ rarity: 'rare', label: '稀有', totalCount: 6, pureCount: 2, nonPureCount: 4, price: 32 }),
+    epic: Object.freeze({ rarity: 'epic', label: '史诗', totalCount: 8, pureCount: 2, nonPureCount: 6, price: 52 }),
+    legendary: Object.freeze({ rarity: 'legendary', label: '传说', totalCount: 10, pureCount: 3, nonPureCount: 7, price: 78 }),
 });
+
+export const MARBLE_PACK_ART_PATHS = Object.freeze({
+    standard: 'assets/ui/marble_packs/pack_standard.png',
+    firepower: 'assets/ui/marble_packs/pack_firepower.png',
+    ballistics: 'assets/ui/marble_packs/pack_ballistics.png',
+    elements: 'assets/ui/marble_packs/pack_elements.png',
+    boss_legendary: 'assets/ui/marble_packs/pack_boss_legendary.png',
+});
+
+const PACK_RARITY_VISUALS = Object.freeze({
+    common: Object.freeze({ label: '普通', border: '#94a3b8', glow: 'rgba(148, 163, 184, 0.72)', bg: 'linear-gradient(160deg,#1e293b 0%,#0f172a 60%,#020617 100%)' }),
+    rare: Object.freeze({ label: '稀有', border: '#38bdf8', glow: 'rgba(56, 189, 248, 0.85)', bg: 'linear-gradient(160deg,#0c4a6e 0%,#082f49 60%,#020617 100%)' }),
+    epic: Object.freeze({ label: '史诗', border: '#c084fc', glow: 'rgba(192, 132, 252, 0.90)', bg: 'linear-gradient(160deg,#3b0764 0%,#1e1b4b 60%,#090418 100%)' }),
+    legendary: Object.freeze({ label: '传说', border: '#fbbf24', glow: 'rgba(251, 191, 36, 0.94)', bg: 'linear-gradient(160deg,#78350f 0%,#3b0764 60%,#12061a 100%)' }),
+});
+
+/**
+ * [Ver 16.6] 根据弹珠包方向 / 来源 / 稀有度解析专属美术卡片资源与主题框色
+ */
+export function resolveMarblePackArtSpec(packOrReward = null) {
+    const dir = String(packOrReward?.packDirection || packOrReward?.packId || '').toLowerCase();
+    const src = String(packOrReward?.source || '').toLowerCase();
+    const rarKey = PACK_RARITY_VISUALS[packOrReward?.rarity] ? packOrReward.rarity : (src.includes('boss') ? 'rare' : 'common');
+    const rarMeta = PACK_RARITY_VISUALS[rarKey] || PACK_RARITY_VISUALS.common;
+    let imgSrc = MARBLE_PACK_ART_PATHS.standard;
+    if (dir === 'firepower') imgSrc = MARBLE_PACK_ART_PATHS.firepower;
+    else if (dir === 'ballistics') imgSrc = MARBLE_PACK_ART_PATHS.ballistics;
+    else if (dir === 'elements') imgSrc = MARBLE_PACK_ART_PATHS.elements;
+    else if (src.includes('boss') || rarKey === 'legendary' || rarKey === 'epic') imgSrc = MARBLE_PACK_ART_PATHS.boss_legendary;
+
+    const marbleTypes = Array.isArray(packOrReward?.marbleTypes) ? packOrReward.marbleTypes : null;
+    const totalCount = marbleTypes ? marbleTypes.length : (GRIND_MATERIAL_PACK_RARITIES[rarKey]?.totalCount || 3);
+    const title = packOrReward?.sourceLabel || packOrReward?.name || (src.includes('boss') ? '首领战利弹珠包' : '炼金分馏弹珠包');
+    return {
+        imgSrc,
+        rarity: rarKey,
+        rarityLabel: rarMeta.label,
+        border: rarMeta.border,
+        glow: rarMeta.glow,
+        bg: rarMeta.bg,
+        title,
+        subtitle: `${totalCount} 枚原料弹珠`,
+    };
+}
 
 const MARBLE_BIAS_LABELS = Object.freeze({
     damage: '增幅', explosive: '爆破', laser: '激光', echo: '回响',
@@ -232,6 +276,7 @@ export function createGrindMaterialPackItem(directionKey = 'firepower', rarityKe
     }
 
     const biasLabel = MARBLE_BIAS_LABELS[biasMarble] || biasMarble;
+    const purePct = Math.round((rar.pureCount / Math.max(1, rar.totalCount)) * 100);
     return {
         kind: 'grind_material_pack',
         packDirection: dir.key,
@@ -243,7 +288,7 @@ export function createGrindMaterialPackItem(directionKey = 'firepower', rarityKe
         name: `${rar.label}·${dir.label}料包（${biasLabel}偏向）`,
         icon: dir.icon,
         summary: `${rar.totalCount}珠：${rar.pureCount}纯净+${rar.nonPureCount}${biasLabel}偏向`,
-        desc: `研磨材料包（${rar.label}）：共 ${rar.totalCount} 枚原料弹珠，其中纯净白珠占 50%（${rar.pureCount} 枚），其余 ${rar.nonPureCount} 枚偏向「${biasLabel}」方向。购入后下次进入分馏研磨立即投入使用。`,
+        desc: `研磨材料包（${rar.label}）：共 ${rar.totalCount} 枚原料弹珠，其中纯净白珠占 ${purePct}%（${rar.pureCount} 枚），其余 ${rar.nonPureCount} 枚偏向「${biasLabel}」方向。购入后下次进入分馏研磨立即投入使用。`,
         price: rar.price,
     };
 }

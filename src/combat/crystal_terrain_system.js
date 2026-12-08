@@ -665,57 +665,113 @@ export function tickCrystalTerrainEndOfTurn(game) {
 export function renderCrystalTerrains(ctx, game, perfQualityLevel = 'high') {
     if (!ctx || !game || !Array.isArray(game.crystalTerrains) || game.crystalTerrains.length === 0) return;
     const isLowPerf = perfQualityLevel === 'low';
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const pulse = 0.5 + 0.5 * Math.sin(now * 0.0045);
 
     ctx.save();
     for (const t of game.crystalTerrains) {
         if (!t || !t.active) continue;
 
-        let fill = '#475569';
         let stroke = '#94a3b8';
         if (t.mineralized) {
-            fill = '#334155';
             stroke = '#64748b';
         } else if (t.typeId === 'beta_vein_cluster') {
-            fill = '#422006';
             stroke = '#f59e0b';
         } else if (t.typeId === 'alpha_resonant_prism') {
-            fill = '#2e1065';
             stroke = '#c084fc';
         } else if (t.typeId === 'stasis_vat_barrier') {
-            fill = '#082f49';
             stroke = '#38bdf8';
         } else if (t.typeId === 'alpha_collector_conduit_net') {
-            fill = t.netRole === 'collector' ? '#3b0764' : '#1e1b4b';
             stroke = '#a855f7';
         } else if (t.typeId === 'self_repair_aegis_wall') {
-            fill = t.aegisState === 'active' ? '#164e63' : '#7c2d12';
             stroke = t.aegisState === 'active' ? '#67e8f9' : '#fb923c';
         } else if (t.typeId === 'eternity_auth_pylon') {
-            fill = (t.allyTurnsLeft || 0) > 0 ? '#064e3b' : '#1e293b';
             stroke = (t.allyTurnsLeft || 0) > 0 ? '#34d399' : '#fbbf24';
         }
 
-        if (!isLowPerf) {
-            ctx.shadowColor = stroke;
-            ctx.shadowBlur = 8;
-        } else {
-            ctx.shadowBlur = 0;
-        }
+        ctx.shadowBlur = 0;
 
-        ctx.fillStyle = fill;
-        ctx.strokeStyle = stroke;
-        ctx.lineWidth = 2;
+        const rx = Math.round(t.x + 2);
+        const ry = Math.round(t.y + 2);
+        const rw = Math.max(8, Math.round(t.width - 4));
+        const rh = Math.max(8, Math.round(t.height - 4));
+        const cx = t.cx;
+        const cy = t.cy;
 
-        if (t.collisionShape === 'hexagon') {
-            const cx = t.cx;
-            const cy = t.cy;
-            const rx = t.width * 0.44;
-            const ry = t.height * 0.44;
+        if (t.mineralized) {
+            // 不可逆矿化碎岩（暗灰岩体 + 裂纹）
+            ctx.fillStyle = '#1e293b';
+            ctx.fillRect(rx + 2, ry + 3, rw - 4, rh - 5);
+            ctx.fillStyle = '#334155';
+            ctx.fillRect(rx + 4, ry + 4, rw - 8, Math.max(4, Math.floor(rh * 0.45)));
+            ctx.strokeStyle = '#64748b';
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(rx + 2, ry + 3, rw - 4, rh - 5);
+            ctx.beginPath();
+            ctx.moveTo(rx + 6, ry + 6);
+            ctx.lineTo(cx, cy);
+            ctx.lineTo(rx + rw - 7, ry + rh - 8);
+            ctx.stroke();
+        } else if (t.typeId === 'beta_vein_cluster') {
+            // Beta 供能晶簇：裂隙黑岩底座 + 3 枚立面琥珀晶柱 + 十字供能微光（替代纯色橙框）
+            if (!isLowPerf) {
+                ctx.fillStyle = `rgba(245, 158, 11, ${0.07 + pulse * 0.06})`;
+                ctx.beginPath();
+                ctx.arc(cx, cy, Math.max(rw, rh) * 0.72, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            // 底座岩石
+            const baseY = ry + Math.round(rh * 0.58);
+            ctx.fillStyle = '#1c1917';
+            ctx.fillRect(rx + 2, baseY, rw - 4, rh - (baseY - ry) - 4);
+            ctx.fillStyle = '#44403c';
+            ctx.fillRect(rx + 4, baseY + 1, rw - 8, 3);
+            ctx.strokeStyle = '#78350f';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(rx + 2, baseY, rw - 4, rh - (baseY - ry) - 4);
+
+            // 3 根立面棱晶尖刺
+            const drawSpire = (sx, sy, sw, sh, bright) => {
+                ctx.fillStyle = bright ? '#d97706' : '#b45309';
+                ctx.beginPath();
+                ctx.moveTo(sx, sy - sh);
+                ctx.lineTo(sx + sw * 0.55, sy - sh * 0.35);
+                ctx.lineTo(sx + sw * 0.48, sy);
+                ctx.lineTo(sx - sw * 0.48, sy);
+                ctx.lineTo(sx - sw * 0.55, sy - sh * 0.35);
+                ctx.closePath();
+                ctx.fill();
+                // 左侧高光棱面
+                ctx.fillStyle = bright ? '#fcd34d' : '#fbbf24';
+                ctx.beginPath();
+                ctx.moveTo(sx, sy - sh);
+                ctx.lineTo(sx, sy);
+                ctx.lineTo(sx - sw * 0.45, sy);
+                ctx.lineTo(sx - sw * 0.52, sy - sh * 0.35);
+                ctx.closePath();
+                ctx.fill();
+                // 顶部尖点晶芒
+                ctx.fillStyle = '#fef3c7';
+                ctx.fillRect(Math.round(sx - 1), Math.round(sy - sh), 2, 3);
+            };
+            drawSpire(cx - rw * 0.24, baseY + 3, rw * 0.24, rh * 0.44, false);
+            drawSpire(cx + rw * 0.24, baseY + 3, rw * 0.24, rh * 0.40, false);
+            drawSpire(cx, baseY + 4, rw * 0.34, rh * 0.62, true);
+
+            // 脉动琥珀核心
+            ctx.fillStyle = `rgba(254, 240, 138, ${0.55 + pulse * 0.4})`;
+            ctx.fillRect(Math.round(cx - 2), Math.round(baseY - rh * 0.22), 4, 4);
+        } else if (t.collisionShape === 'hexagon' || t.typeId === 'alpha_resonant_prism') {
+            // Alpha 谐振棱晶：多面紫晶六边形 + 内部折射光棱 + 1..6 过载晶格
+            const hexR = Math.min(rw, rh) * 0.46;
+            ctx.fillStyle = '#2e1065';
+            ctx.strokeStyle = stroke;
+            ctx.lineWidth = 2;
             ctx.beginPath();
             for (let i = 0; i < 6; i++) {
                 const a = (Math.PI / 3) * i - Math.PI / 6;
-                const px = cx + Math.cos(a) * rx;
-                const py = cy + Math.sin(a) * ry;
+                const px = cx + Math.cos(a) * hexR;
+                const py = cy + Math.sin(a) * hexR;
                 if (i === 0) ctx.moveTo(px, py);
                 else ctx.lineTo(px, py);
             }
@@ -723,33 +779,123 @@ export function renderCrystalTerrains(ctx, game, perfQualityLevel = 'high') {
             ctx.fill();
             ctx.stroke();
 
-            // 1..6 physical overload pips (zero text clutter)
-            if (!t.mineralized) {
-                const pips = Math.min(6, t.overloadThreshold || 6);
-                const lit = Math.min(pips, t.turnHitCount || 0);
-                const startX = cx - ((pips - 1) * 5) * 0.5;
-                for (let p = 0; p < pips; p++) {
-                    ctx.fillStyle = p < lit ? '#f472b6' : '#1e293b';
-                    ctx.fillRect(startX + p * 5 - 1.5, t.y + t.height - 6, 3, 3);
-                }
+            // 内部亮面折线
+            ctx.fillStyle = '#7e22ce';
+            ctx.beginPath();
+            ctx.moveTo(cx, cy - hexR * 0.85);
+            ctx.lineTo(cx + hexR * 0.55, cy - hexR * 0.2);
+            ctx.lineTo(cx, cy + hexR * 0.55);
+            ctx.lineTo(cx - hexR * 0.55, cy - hexR * 0.2);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = '#e9d5ff';
+            ctx.fillRect(Math.round(cx - 2), Math.round(cy - 3), 4, 4);
+
+            // 1..6 physical overload pips
+            const pips = Math.min(6, t.overloadThreshold || 6);
+            const lit = Math.min(pips, t.turnHitCount || 0);
+            const startX = cx - ((pips - 1) * 5) * 0.5;
+            for (let p = 0; p < pips; p++) {
+                ctx.fillStyle = p < lit ? '#f472b6' : '#1e293b';
+                ctx.fillRect(Math.round(startX + p * 5 - 1.5), Math.round(t.y + t.height - 6), 3, 3);
+            }
+        } else if (t.typeId === 'stasis_vat_barrier') {
+            // 废弃培养仓障壁：钢框玻璃仓 + 气泡冻液 + 铆钉端盖
+            ctx.fillStyle = '#082f49';
+            ctx.fillRect(rx, ry + 2, rw, rh - 4);
+            ctx.fillStyle = '#0284c7';
+            ctx.fillRect(rx + 6, ry + 6, rw - 12, rh - 14);
+            ctx.fillStyle = '#38bdf8';
+            ctx.fillRect(rx + 8, ry + 7, rw - 16, 3);
+            // 两侧黄铜/钢制端盖
+            ctx.fillStyle = '#334155';
+            ctx.fillRect(rx, ry + 2, 6, rh - 4);
+            ctx.fillRect(rx + rw - 6, ry + 2, 6, rh - 4);
+            ctx.strokeStyle = '#38bdf8';
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(rx, ry + 2, rw, rh - 4);
+            // 气泡
+            for (let b = 0; b < 3; b++) {
+                const bx = rx + 10 + ((b * 13 + Math.floor(now / 260)) % Math.max(8, rw - 20));
+                const by = ry + rh - 10 - ((Math.floor(now / 180) + b * 5) % Math.max(6, rh - 16));
+                ctx.fillStyle = '#bae6fd';
+                ctx.fillRect(bx, by, 2, 2);
+            }
+        } else if (t.typeId === 'alpha_collector_conduit_net') {
+            // Alpha 汲能脉网：汲能根晶 vs 储能晶核
+            const isCollector = t.netRole === 'collector';
+            ctx.fillStyle = isCollector ? '#3b0764' : '#1e1b4b';
+            ctx.strokeStyle = isCollector ? '#c084fc' : '#818cf8';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(cx, ry + 2);
+            ctx.lineTo(rx + rw - 2, cy);
+            ctx.lineTo(cx, ry + rh - 2);
+            ctx.lineTo(rx + 2, cy);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = isCollector ? '#f0abfc' : '#a5b4fc';
+            ctx.fillRect(Math.round(cx - 3), Math.round(cy - 3), 6, 6);
+        } else if (t.typeId === 'self_repair_aegis_wall') {
+            // 晶冕自修复屏障：激活态亮青护壁 vs 散热态橙红格栅
+            const activeAegis = t.aegisState === 'active';
+            ctx.fillStyle = activeAegis ? '#0f172a' : '#431407';
+            ctx.fillRect(rx, ry + 3, rw, rh - 6);
+            ctx.strokeStyle = activeAegis ? '#67e8f9' : '#fb923c';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(rx, ry + 3, rw, rh - 6);
+            const slats = Math.max(3, Math.floor((rw - 8) / 8));
+            for (let s = 0; s < slats; s++) {
+                ctx.fillStyle = activeAegis ? '#22d3ee' : '#f97316';
+                ctx.fillRect(rx + 5 + s * 8, ry + 6, 4, rh - 14);
+            }
+        } else if (t.typeId === 'eternity_auth_pylon') {
+            // 永恒权限锁柱：黑曜符文柱 + 权限元素徽记 + 3 枚解码晶核
+            const isAlly = (t.allyTurnsLeft || 0) > 0;
+            ctx.fillStyle = isAlly ? '#064e3b' : '#1e293b';
+            ctx.fillRect(rx + 3, ry + 2, rw - 6, rh - 4);
+            ctx.strokeStyle = isAlly ? '#34d399' : '#fbbf24';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(rx + 3, ry + 2, rw - 6, rh - 4);
+            ctx.fillStyle = isAlly ? '#6ee7b7' : '#fde047';
+            ctx.fillRect(Math.round(cx - 4), Math.round(cy - 6), 8, 8);
+            const req = Math.max(1, t.decodeHitsRequired || 3);
+            const prog = Math.min(req, t.decodeProgress || 0);
+            for (let i = 0; i < req; i++) {
+                ctx.fillStyle = i < prog ? '#34d399' : '#0f172a';
+                ctx.fillRect(Math.round(cx - (req * 4) + i * 7), Math.round(ry + rh - 9), 4, 4);
             }
         } else {
-            ctx.fillRect(t.x + 2, t.y + 2, Math.max(4, t.width - 4), Math.max(4, t.height - 4));
-            ctx.strokeRect(t.x + 2, t.y + 2, Math.max(4, t.width - 4), Math.max(4, t.height - 4));
+            ctx.fillStyle = '#334155';
+            ctx.strokeStyle = stroke;
+            ctx.lineWidth = 2;
+            ctx.fillRect(rx, ry, rw, rh);
+            ctx.strokeRect(rx, ry, rw, rh);
         }
 
-        // HP bar for destructible terrains
+        // HP bar + 清晰数字血量（destructible terrains）
         if (t.destructible && t.maxHp > 0 && t.maxHp < 99999) {
             const ratio = Math.max(0, Math.min(1, t.hp / t.maxHp));
             ctx.shadowBlur = 0;
+            const barX = t.x + 4;
+            const barY = t.y + t.height - 6;
+            const barW = Math.max(8, t.width - 8);
             ctx.fillStyle = '#090d16';
-            ctx.fillRect(t.x + 4, t.y + t.height - 6, t.width - 8, 3);
+            ctx.fillRect(barX, barY, barW, 4);
             ctx.fillStyle = stroke;
-            ctx.fillRect(t.x + 4, t.y + t.height - 6, Math.round((t.width - 8) * ratio), 3);
+            ctx.fillRect(barX, barY, Math.round(barW * ratio), 4);
+            ctx.font = 'bold 9px monospace';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'bottom';
+            ctx.fillStyle = '#090d16';
+            ctx.fillText(String(Math.max(1, Math.ceil(t.hp))), cx + 1, barY - 1);
+            ctx.fillStyle = '#fef3c7';
+            ctx.fillText(String(Math.max(1, Math.ceil(t.hp))), cx, barY - 2);
         }
     }
 
-    // Conduit link lines between collector & reservoir
+    // Conduit link lines between collector & reservoir + animated energy beads
     const collectors = game.crystalTerrains.filter(t => t && t.active && t.typeId === 'alpha_collector_conduit_net' && t.netRole === 'collector');
     for (const colNode of collectors) {
         const resNode = game.crystalTerrains.find(t => t && t.active && t.pairId === colNode.pairId && t.netRole === 'reservoir');
@@ -763,6 +909,13 @@ export function renderCrystalTerrains(ctx, game, perfQualityLevel = 'high') {
         ctx.lineTo(resNode.cx, resNode.cy);
         ctx.stroke();
         ctx.setLineDash([]);
+        if (!(resNode.severedTurnsLeft > 0) && !isLowPerf) {
+            const u = (now % 900) / 900;
+            const bx = colNode.cx + (resNode.cx - colNode.cx) * u;
+            const by = colNode.cy + (resNode.cy - colNode.cy) * u;
+            ctx.fillStyle = '#f0abfc';
+            ctx.fillRect(Math.round(bx - 2), Math.round(by - 2), 4, 4);
+        }
     }
     ctx.restore();
 }

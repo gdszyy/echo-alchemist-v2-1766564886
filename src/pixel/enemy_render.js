@@ -25,7 +25,7 @@ import { getRetinueSprite } from './enemy_retinue.js';
 import { livingPlate } from './enemy_vitality.js';
 import { hash2 } from './raster.js';
 import { drawEnemyReadouts } from './enemy_readouts.js';
-import { drawLivingMaterials } from './enemy_materials.js';
+import { drawLivingMaterials, drawPersistentShieldMembranes } from './enemy_materials.js';
 import { drawTransformedEnemyBody, drawBossCrush } from './enemy_transitions.js';
 import { drawBossMechanismBodyOverlay } from './boss_mechanism_vfx.js';
 
@@ -191,15 +191,54 @@ export function pxDrawEnemy(ctx, enemy) {
     const {sprite, w:wA, h:hA, seed} = body;
     const now = performance.now();
 
-    // 整像素动态
+    // 整像素动态 + Boss 专属程序化动作（待机呼吸、蓄力后坐、齐射前扑、护盾鼓胀、虚弱踉跄）
     let dx = 0;
     let dy = 0;
+    let poseScaleX = 1;
+    let poseScaleY = 1;
+    let poseTilt = 0;
     const frozen = !!enemy.isFrozen || (enemy.temp || 0) <= -80;
     if (!frozen && enemy.actionPhase === 'idle' && !(enemy.hitTimer > 0)) {
-        dy = (Math.floor(now / 520 + seed * 0.37) & 1) ? 0 : -1;
+        if (enemy.type === 'boss') {
+            const br = Math.sin(now * 0.0032 + seed);
+            dy = Math.round(br * 1.5);
+            poseScaleX = 1 + br * 0.025;
+            poseScaleY = 1 - br * 0.025;
+        } else {
+            dy = (Math.floor(now / 520 + seed * 0.37) & 1) ? 0 : -1;
+        }
     }
     if (enemy.hitTimer > 0 || enemy._hitImpact > 0.05 || enemy._laserHitIntensity > 0.1 || enemy.actionPhase === 'telegraphing') {
         dx = (Math.floor(now / 50) & 1) ? 1 : -1;
+        if (enemy.type === 'boss' && enemy.actionPhase === 'telegraphing') {
+            dy -= 2;
+            poseScaleX = 1.04;
+            poseScaleY = 0.94;
+        }
+    }
+    if (enemy.type === 'boss' && enemy._bossAnimPose && enemy._bossAnimPose.timer > 0) {
+        const pose = enemy._bossAnimPose;
+        const p = 1 - pose.timer / Math.max(1, pose.maxTimer || 32);
+        const snap = Math.sin(p * Math.PI);
+        if (pose.kind === 'volley') {
+            dy += Math.round(snap * 8);
+            poseScaleX = 1 - snap * 0.08;
+            poseScaleY = 1 + snap * 0.12;
+        } else if (pose.kind === 'buff' || pose.kind === 'rally' || pose.kind === 'stitch') {
+            dy -= Math.round(snap * 4);
+            poseScaleX = 1 + snap * 0.12;
+            poseScaleY = 1 + snap * 0.08;
+        } else if (pose.kind === 'summon' || pose.kind === 'orbit') {
+            dy -= Math.round(snap * 7);
+            poseTilt = Math.sin(p * Math.PI * 2) * 0.07;
+        } else if (pose.kind === 'pull' || pose.kind === 'devour') {
+            poseScaleX = 1 + snap * 0.10;
+            poseScaleY = 1 - snap * 0.10;
+        }
+        pose.timer = Math.max(0, pose.timer - 1);
+    }
+    if (enemy.type === 'boss' && (enemy._bossVulnerabilityExposedTurns || 0) > 0) {
+        poseTilt += Math.sin(now * 0.008) * 0.05;
     }
     let lift = 0;
     if (enemy._jumpFxTimer > 0 && enemy._jumpFxDuration > 0) {
@@ -232,8 +271,19 @@ export function pxDrawEnemy(ctx, enemy) {
     }
     if (enemy.type === 'boss') drawBossCrush(ctx, enemy, enemy.combatHost ?? globalThis.window?.game, m,
         (enemy.combatHost ?? globalThis.window?.game)?.perfQualityLevel || 'high');
-    if (!drawTransformedEnemyBody(ctx, enemy, enemy.combatHost ?? globalThis.window?.game, sprite, bx, by, wA, hA))
+    const hasBossPose = enemy.type === 'boss' && (poseScaleX !== 1 || poseScaleY !== 1 || poseTilt !== 0);
+    if (hasBossPose) {
+        ctx.save();
+        ctx.translate(Math.round(bx + wA * 0.5), Math.round(by + hA * 0.5));
+        if (poseTilt !== 0) ctx.rotate(poseTilt);
+        ctx.scale(poseScaleX, poseScaleY);
+        ctx.translate(-Math.round(wA * 0.5), -Math.round(hA * 0.5));
+        if (!drawTransformedEnemyBody(ctx, enemy, enemy.combatHost ?? globalThis.window?.game, sprite, 0, 0, wA, hA))
+            ctx.drawImage(sprite, 0, 0);
+        ctx.restore();
+    } else if (!drawTransformedEnemyBody(ctx, enemy, enemy.combatHost ?? globalThis.window?.game, sprite, bx, by, wA, hA)) {
         ctx.drawImage(sprite, bx, by);
+    }
 
     // 状态覆层
     const t = enemy.temp || 0;
@@ -286,6 +336,7 @@ export function pxDrawEnemy(ctx, enemy) {
     drawEquipment(ctx, enemy, bx, by, wA, hA, frozen ? 0 : now, quality, s, sprite, m);
     drawBossMechanismBodyOverlay(ctx, enemy, enemy.combatHost ?? globalThis.window?.game, bx, by, wA, hA, frozen ? 0 : now, quality);
     drawLivingMaterials(ctx, enemy, sprite, bx, by, wA, hA, quality, enemy.combatHost ?? globalThis.window?.game);
+    drawPersistentShieldMembranes(ctx, enemy, bx, by, wA, hA, frozen ? 0 : now, quality);
     drawEnemyStates(ctx, enemy, bx, by, wA, hA, s, quality);
     drawDefenseContacts(ctx, enemy, bx, by, wA, hA, quality);
 

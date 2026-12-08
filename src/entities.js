@@ -2719,11 +2719,20 @@ class DropBall {
                     peg.assimilationPulseColor = attrColor;
                     game.spawn_createAssimilationPulse?.(peg.pos.x, peg.pos.y, attrColor);
                     if (Array.isArray(game.shockwaves)) {
-                        game.shockwaves.push(new AssimilationPulseWave(peg.pos.x, peg.pos.y, attrColor));
+                        game.shockwaves.push(new AssimilationPulseWave(peg.pos.x, peg.pos.y, attrColor, {
+                            canvasWidth: game.width || 400,
+                            canvasHeight: game.height || 844,
+                            element: ballType,
+                            isPinboardAssimilation: true,
+                        }));
                     }
                     game.spawn_createFloatingText?.(peg.pos.x, peg.pos.y - 22, `✨ ${attrName}同化!`, attrColor);
                     game.spawn_createParticle?.(peg.pos.x, peg.pos.y, attrColor);
-                    audio.playMagic();
+                    if (typeof audio.playPegAssimilationEcho === 'function') {
+                        audio.playPegAssimilationEcho(ballType);
+                    } else {
+                        audio.playMagic();
+                    }
 
                     game.phase_recordPegAssimilation?.(peg, ballType, {
                         ball: this,
