@@ -91,7 +91,7 @@ const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 // ── 3. 手动同化引导、词条图鉴单行筛选、炮台制退与中空、穿透长矛、零丢弹、熔炉直选 ──
 {
     const infJs = read('src/ui/pinboard_infusion.js');
-    assert.ok(infJs.includes('符文铭刻（同化钉盘）') && infJs.includes('校准印阵中心'), 'pinboard_infusion.js 必须具备暗黑炼金同化仪式引导');
+    assert.ok(infJs.includes('拖拽符文到钉盘直接铭刻') && infJs.includes('we-rune-drag-chip'), 'pinboard_infusion.js 必须具备暗黑炼金直接拖拽铭刻引导');
 
     const indexHtml = read('index.html');
     assert.ok(indexHtml.includes('id="rune-codex-filter-bar" class="flex flex-nowrap gap-1.5 overflow-x-auto pb-1"'), '词条图鉴筛选栏必须为单行横向滚动');
@@ -156,11 +156,11 @@ const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
     const indexHtml = read('index.html');
     const swJs = read('sw.js');
     // V15.4 起与 sw.js 单调一致：v153 / v154 同一家族 token 均视为通过
-    assert.ok(/v20261208-v15[34]/.test(swJs), 'sw.js CACHE_VERSION 必须为 v20261208-v153 或 v20261208-v154');
+    assert.ok(/v20261208-v(?:15[34]|16\d)/.test(swJs), 'sw.js CACHE_VERSION 必须为 v20261208-v153+');
     const cssHrefs = [...indexHtml.matchAll(/href="(src\/[^"]+\.css(?:\?v=[^"]*)?)"/g)].map(m => m[1]);
     assert.ok(cssHrefs.length >= 12, 'index.html 应包含完整本地样式表引用');
     for (const href of cssHrefs) {
-        assert.ok(/\?v=20261208-v15[34]$/.test(href), `样式表缓存戳不一致: ${href}`);
+        assert.ok(/\?v=20261208-v(?:15[34]|16\d)$/.test(href), `样式表缓存戳不一致: ${href}`);
     }
 
     const runeLauncherJs = read('src/ui/rune_launcher.js');

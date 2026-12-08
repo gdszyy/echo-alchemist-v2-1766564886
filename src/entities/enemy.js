@@ -28,6 +28,14 @@ import { resolveDynamicEnemyOverlayPaths, resolveEnemyVisualAsset } from '../dat
 import { getBossVulnerabilityOverlayPath, resolveBossVulnerabilityStateId } from '../data/boss_vulnerability_assets.js';
 import { isPixelArtMode } from '../render/art_mode.js';
 import { pxDrawEnemy, getEnemyContactFrame } from '../pixel/enemy_render.js';
+import { getBossNextActionPreview, executeBossSignatureTurnAction } from '../combat/boss_turn_actions.js';
+import {
+    getTerrainGlobalEnemyDamageMult,
+    isEnemyLinkedToAlphaNet,
+    createTerrainEntity,
+    getTerrainGridMetrics,
+} from '../combat/crystal_terrain_system.js';
+import { ecaEmit } from '../campaign/eca_companion.js';
 import { showEnemyTransfer } from '../pixel/enemy_links.js';
 import { drawEnemyHealingFeedback } from '../render/enemy_healing_feedback.js';
 import { recordEnemyHealing, rememberFrostSeamSource, frostSeamSource, tickEnemyHealing } from '../combat/enemy_healing.js';
@@ -1878,48 +1886,20 @@ class Enemy {
         if (!this.active || this.pos.y > (g.height || Infinity)) return;
 
         // === 🔥 高温特效 (Heat) ===
-        if (this.temp >= 34) {
-
-            // 1.  燃烧前的黑烟 -> 改为 Mist (模拟热浪/蒸汽)
-            // 概率随温度升高
-            // [可视性] 黑烟会用 source-over 真实遮挡美术素材与身后的敌人，
-            //          因此降低生成频率、降低不透明度、加快消散，避免画面被糊住。
-            if (Math.random() < (0.01 + (this.temp / 900)) * timeScale) {
-                const spawnX = this.pos.x + (Math.random() - 0.5) * this.width * 0.8;
-                const spawnY = this.pos.y - this.height * 0.4;
-
-                // 颜色：使用纯黑色，带一点透明度（更淡）
-                // 必须包含 '0,0,0' 以便让 Particle.draw 识别并关闭混合模式
-                const smokeColor = `rgba(0, 0, 0, ${0.1 + Math.random() * 0.07})`;
-
-                const heatSmoke = new Particle(spawnX, spawnY, smokeColor, 'mist');
-                heatSmoke.vel.y = -0.8 - Math.random() * 0.8; // 上升速度稍快
-                heatSmoke.vel.x = (Math.random() - 0.5) * 0.5; // 稍微左右飘
-                heatSmoke.size = this.width * 0.18; // 减小烟雾团尺寸（更小，减少遮挡）
-                heatSmoke.decay = 0.045 + Math.random() * 0.02; // 更快消散（原 mist ≈0.02）
-                // [限制] 热浪烟雾也受风属性压制
-                g.spawn_pushParticleWithLimit?.(heatSmoke);
-            }
-
-            // 2.  燃烧时的黑烟 -> 改为 Ember (燃烧的余烬/火星)
-            if (this.temp >= 100) {
-                const count = Math.ceil((this.temp - 90) / 20);
-                for(let i=0; i<count; i++) {
-                    if(Math.random() < 0.4 * timeScale) {
-                        // 位置：全身随机冒出
-                        const px = this.pos.x + (Math.random() - 0.5) * this.width;
-                        const py = this.pos.y + (Math.random() - 0.5) * this.height;
-
-                        // 颜色：亮橙色/金色
-                        // 类型：'ember' (一种飘忽不定的火星)
-                        // 注意：确保 Particle 类能处理 'ember'，通常 'ember' 和 'spark' 类似但更轻
-                        // 这里我们直接用 'spark' 的物理逻辑，但颜色调得更亮
-                        g.spawn_createParticle?.(px, py, '#fbbf24', 'spark');
-
-                        // 偶尔加一个颜色深一点的 'ember' 颗粒
-                         if (Math.random() < 0.3) {
-                            g.spawn_createParticle?.(px, py, '#f97316', 'ember');
-                        }
+        if (this.temp >= 55 && Math.random() < 0.04 * timeScale) {
+            const spawnX = this.pos.x + (Math.random() - 0.5) * this.width * 0.72;
+            const spawnY = this.pos.y + (Math.random() - 0.5) * this.height * 0.45;
+            g.spawn_createParticle?.(spawnX, spawnY, '#fb923c', 'ember');
+        }
+        if (this.temp >= 100) {
+            const count = Math.ceil((this.temp - 90) / 20);
+            for (let i = 0; i < count; i++) {
+                if (Math.random() < 0.4 * timeScale) {
+                    const px = this.pos.x + (Math.random() - 0.5) * this.width;
+                    const py = this.pos.y + (Math.random() - 0.5) * this.height;
+                    g.spawn_createParticle?.(px, py, '#fbbf24', 'spark');
+                    if (Math.random() < 0.3) {
+                        g.spawn_createParticle?.(px, py, '#f97316', 'ember');
                     }
                 }
             }
@@ -2506,6 +2486,10 @@ class Enemy {
 
         if (this.affixes.includes('regen') && this.hp < this.maxHp) {
             return { key: 'regen', icon: '✚', name: '再生', label: '再生', color: '#4ade80', tone: 230, severity: 1 };
+        }
+
+        if (this.type === 'boss' && this.bossType) {
+            return getBossNextActionPreview(this, game);
         }
 
         if (this.affixes.includes('haste')) {
@@ -4141,6 +4125,63 @@ class Enemy {
         if (this._isOuroborosBoss()) {
             this._tickOuroborosOrbit(game);
         }
+        this._tickCampaignTurnEffects(game);
+    }
+
+    _tickCampaignTurnEffects(game) {
+        if (!this.active || this.hp <= 0) return;
+        if (this.affixes && this.affixes.includes('crystalSiphon')) {
+            if (isEnemyLinkedToAlphaNet(game, this)) {
+                this.shieldCharges = (this.shieldCharges || 0) + 1;
+                this._wasLinkedToAlphaNet = true;
+            } else if (this._wasLinkedToAlphaNet) {
+                this._wasLinkedToAlphaNet = false;
+                this._siphonExposedTurns = 1;
+            }
+        }
+        if (this.type === 'boss' && this.bossType === 'custos') {
+            const terrains = Array.isArray(game?.crystalTerrains) ? game.crystalTerrains : [];
+            const lockedPylons = terrains.filter(t => t && t.active && t.typeId === 'eternity_auth_pylon' && (t.allyTurnsLeft || 0) <= 0);
+            if (lockedPylons.length > 0) {
+                const gain = lockedPylons.length * (this.bossConfig?.repairIntegrityPerPylon || 15);
+                this.repairIntegrity = Math.min(this.repairIntegrityMax || 100, (this.repairIntegrity || 0) + gain);
+                this.shieldCharges = (this.shieldCharges || 0) + lockedPylons.length * 2;
+                if (this.repairIntegrity >= (this.repairIntegrityMax || 100)) {
+                    this.repairIntegrity = 0;
+                    const metrics = getTerrainGridMetrics(game);
+                    for (const enemy of (game?.enemies || [])) {
+                        if (enemy && enemy.active && !enemy.isBoss && enemy.type !== 'boss' && enemy.pos) {
+                            enemy.pos.y += metrics.cellH;
+                        }
+                    }
+                    this.shieldCharges = (this.shieldCharges || 0) + 3;
+                }
+            }
+            if (this.hp <= this.maxHp * 0.5) {
+                this._custosSealTimer = (this._custosSealTimer || 0) + 1;
+                if (this._custosSealTimer >= (this.bossConfig?.pylonSealRotateIntervalP2 || 2)) {
+                    this._custosSealTimer = 0;
+                    const pool = ['bounce', 'pierce', 'pyro', 'cryo', 'lightning', 'venom'];
+                    lockedPylons.forEach((p, idx) => {
+                        p.authSeal = pool[(pool.indexOf(p.authSeal) + 1 + idx) % pool.length];
+                    });
+                }
+            }
+        }
+        if (this.type === 'boss' && this.bossType === 'arche' && (this.archePhase || 1) === 2) {
+            const terrains = Array.isArray(game?.crystalTerrains) ? game.crystalTerrains : [];
+            const activeLinks = terrains.filter(t =>
+                t && t.active && t.typeId === 'alpha_collector_conduit_net' && !t.mineralized && (t.severedTurnsLeft || 0) <= 0
+            );
+            if (activeLinks.length > 0) {
+                this.echoSync = Math.min(100, (this.echoSync || 0) + 25);
+                this.shieldCharges = (this.shieldCharges || 0) + 2;
+            } else if (!this._archeP2LinksBrokenOnce) {
+                this._archeP2LinksBrokenOnce = true;
+                this._bossVulnerabilityExposedTurns = Math.max(this._bossVulnerabilityExposedTurns || 0, 1);
+                this._archeExposedMult = 1.45;
+            }
+        }
     }
 
     // --- [核心修改] 第一步：启动预警 (Trigger Telegraph) ---
@@ -4440,6 +4481,10 @@ class Enemy {
             if (isSecondAction) {
                 game.spawn_createFloatingText(this.pos.x, this.pos.y - 50, "😡狂暴", "#ef4444");
             }
+        }
+
+        if (!skipMove && this.type === 'boss' && this.bossType) {
+            executeBossSignatureTurnAction(this, game, this.telegraphIntent);
         }
 
         if (!skipMove && this._isChimeraBoss?.()) {
@@ -6392,7 +6437,7 @@ class Enemy {
         this.hitTimer = 15;
         this._hitFlashTimer = Math.max(0, CONFIG.enemyRender.hitFlashDuration || 0);
         for(let i=0; i<8; i++) game.spawn_createParticle(this.pos.x, this.pos.y, '#f97316', 'spark');
-        for(let i=0; i<3; i++) game.spawn_createParticle(this.pos.x, this.pos.y, 'rgba(0,0,0,0.6)', 'smoke');
+        for(let i=0; i<3; i++) game.spawn_createParticle(this.pos.x, this.pos.y, '#fb923c', 'ember');
         game.spawn_createFloatingText(this.pos.x, this.pos.y, `🔥-${dmg}`, '#fbbf24');
         audio.playEffect('burn_tick');
     }
@@ -9660,6 +9705,50 @@ class Enemy {
             for (const rxnId of this._v154ReactionIdsFromSource(source)) this.recordCblReaction(rxnId);
         }
 
+        // [Ver 16.0] 晶石地形减伤（权限锁柱）& 战役词缀（permissionLock / mirrorArchive / crystalSiphon）
+        if (Array.isArray(gameRef?.crystalTerrains) && gameRef.crystalTerrains.length > 0 && !bypassShield) {
+            actualDamage *= getTerrainGlobalEnemyDamageMult(gameRef);
+        }
+        if ((this._siphonExposedTurns || 0) > 0) {
+            actualDamage *= 1.3;
+        }
+        if ((this._archeExposedMult || 1) > 1 && (this._bossVulnerabilityExposedTurns || 0) > 0) {
+            actualDamage *= this._archeExposedMult;
+        }
+        if (this.affixes && this.affixes.includes('permissionLock') && !this._permissionUnlocked && !bypassShield) {
+            const cfg = source && source.config;
+            const seal = this._permissionSeal || 'pierce';
+            const matched = Boolean(
+                cfg?.refinedForm === 'prism'
+                || (seal === 'pierce' && (cfg?.pierce > 0 || source?.pierce))
+                || (cfg && (Number(cfg[seal]) || 0) > 0)
+            );
+            if (matched) {
+                this._permissionUnlocked = true;
+                this.isFrozenCurrentTurn = true;
+            } else {
+                actualDamage *= 0.65;
+            }
+        }
+        if (this.affixes && this.affixes.includes('mirrorArchive') && !bypassShield) {
+            const cfg = source && source.config;
+            if (cfg && cfg.refinedForm !== 'prism') {
+                let dominant = null;
+                let maxVal = 0;
+                for (const key of ['pyro', 'cryo', 'lightning', 'venom']) {
+                    const val = Number(cfg[key]) || 0;
+                    if (val > maxVal) { maxVal = val; dominant = key; }
+                }
+                if (dominant) {
+                    if (!this._mirroredElement) {
+                        this._mirroredElement = dominant;
+                    } else if (this._mirroredElement === dominant) {
+                        actualDamage *= 0.72;
+                    }
+                }
+            }
+        }
+
         if (!bypassShield && actualDamage > 0 && typeof this._viridisApplyCounterHit === 'function') {
             this._viridisApplyCounterHit(source, gameRef);
         }
@@ -9976,6 +10065,31 @@ class Enemy {
         // 4. 执行扣血
         const _v154HpBefore = this.hp;
         this.hp -= actualDamage;
+        if (this.type === 'boss' && this.bossType === 'arche' && this.hp > 0 && this.maxHp > 0) {
+            const ratio = this.hp / this.maxHp;
+            const curPhase = this.archePhase || 1;
+            if (curPhase < 2 && ratio <= 0.65) {
+                this.archePhase = 2;
+                if (gameRef) {
+                    const metrics = getTerrainGridMetrics(gameRef);
+                    const c1 = createTerrainEntity('alpha_collector_conduit_net', 0, 2, { metrics, round: gameRef.round || 100, netRole: 'collector', pairId: 'arche_p2_l' });
+                    const r1 = createTerrainEntity('alpha_collector_conduit_net', 1, 4, { metrics, round: gameRef.round || 100, netRole: 'reservoir', pairId: 'arche_p2_l' });
+                    const c2 = createTerrainEntity('alpha_collector_conduit_net', metrics.cols - 1, 2, { metrics, round: gameRef.round || 100, netRole: 'collector', pairId: 'arche_p2_r' });
+                    const r2 = createTerrainEntity('alpha_collector_conduit_net', metrics.cols - 2, 4, { metrics, round: gameRef.round || 100, netRole: 'reservoir', pairId: 'arche_p2_r' });
+                    gameRef.crystalTerrains = [c1, r1, c2, r2].filter(Boolean);
+                    ecaEmit(gameRef, 'r100_phase_shift', { phase: 2, round: gameRef.round || 100 });
+                }
+            } else if (curPhase < 3 && ratio <= 0.30) {
+                this.archePhase = 3;
+                if (gameRef) {
+                    const metrics = getTerrainGridMetrics(gameRef);
+                    const m1 = createTerrainEntity('beta_vein_cluster', 1, 4, { metrics, round: gameRef.round || 100, roundBaseHp: 24, isMemoryPillar: true });
+                    const m2 = createTerrainEntity('beta_vein_cluster', metrics.cols - 2, 4, { metrics, round: gameRef.round || 100, roundBaseHp: 24, isMemoryPillar: true });
+                    gameRef.crystalTerrains = [m1, m2].filter(Boolean);
+                    ecaEmit(gameRef, 'r100_phase_shift', { phase: 3, round: gameRef.round || 100 });
+                }
+            }
+        }
         this.hitTimer = 10;
         this._hitFlashTimer = Math.max(0, CONFIG.enemyRender.hitFlashDuration || 0);
         this.whiteBarTimer = Math.max(0, CONFIG.enemyRender.delayedDamageTrailHold || 0);
@@ -10042,20 +10156,21 @@ class Enemy {
                     }
                 } else if (dominantAffix === 'regen' || dominantAffix === 'clone' || dominantAffix === 'devour'
                     || dominantAffix === 'livingArmor' || dominantAffix === 'armorSpore') {
-                    // 生物类：暗红/紫色 mist，带向下重力感
-                    const mistCount = 2 + Math.floor(Math.random() * 2); // 2~3
-                    const bioColors = { regen: '#dc2626', clone: '#c084fc', devour: '#dc2626', livingArmor: '#84cc16', armorSpore: '#bef264' };
+                    // 生物类：利落小火花飞沫，避免大片烟雾遮挡 Boss/敌人贴图
+                    const sparkCount = 2 + Math.floor(Math.random() * 2); // 2~3
+                    const bioColors = { regen: '#4ade80', clone: '#c084fc', devour: '#f87171', livingArmor: '#84cc16', armorSpore: '#bef264' };
                     // @section:damage_apply_and_feedback - 伤害应用、浮动文字与击退效果
-                    const mistColor = bioColors[dominantAffix] || '#dc2626';
-                    for (let i = 0; i < mistCount; i++) {
+                    const sparkColor = bioColors[dominantAffix] || '#f87171';
+                    for (let i = 0; i < sparkCount; i++) {
                         const bm = new Particle(
-                            this.pos.x + (Math.random() - 0.5) * this.width * 0.7,
+                            this.pos.x + (Math.random() - 0.5) * this.width * 0.65,
                             this.pos.y + (Math.random() - 0.5) * this.height * 0.4,
-                            mistColor, 'mist'
+                            sparkColor, 'spark'
                         );
-                        bm.vel.y = 0.8 + Math.random() * 0.8; // 向下重力感
-                        bm.vel.x = (Math.random() - 0.5) * 0.6;
-                        bm.size = this.width * 0.25 + Math.random() * 4;
+                        bm.vel.y = 0.8 + Math.random() * 0.8;
+                        bm.vel.x = (Math.random() - 0.5) * 1.2;
+                        bm.size = 2.2 + Math.random() * 1.6;
+                        bm.decay = 0.055;
                         game.spawn_pushParticleWithLimit(bm);
                     }
                 } else if (this.bossType === 'glacies') {
@@ -10091,7 +10206,7 @@ class Enemy {
                         game.spawn_pushParticleWithLimit(js);
                     }
                 } else if (dominantAffix === 'berserk' || dominantAffix === 'overloadReactor' || dominantAffix === 'siegeBreaker') {
-                    // 狂暴：橙红 ember + 小型 smoke
+                    // 狂暴：橙红 ember（移除受击黑烟）
                     const emberCount = 3 + Math.floor(Math.random() * 2); // 3~4
                     for (let i = 0; i < emberCount; i++) {
                         game.spawn_createParticle(
@@ -10100,14 +10215,6 @@ class Enemy {
                             '#f97316', 'ember'
                         );
                     }
-                    // 1 个小型 smoke
-                    const bs = new Particle(
-                        this.pos.x + (Math.random() - 0.5) * this.width * 0.4,
-                        this.pos.y - this.height * 0.3,
-                        'rgba(40,20,0,0.6)', 'smoke'
-                    );
-                    bs.size = this.width * 0.15 + 2;
-                    game.spawn_pushParticleWithLimit(bs);
                 }
             }
             // --- [B1 END] ---
@@ -10199,6 +10306,9 @@ class Enemy {
     }
 
     applyTemp(amount) {
+        if (this.affixes && this.affixes.includes('thermalNull')) {
+            amount *= 0.5;
+        }
         if (amount !== 0) {
             this._recordAdaptiveRuneElement(amount < 0 ? 'cryo' : 'pyro', null, 'temp');
         }

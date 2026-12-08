@@ -420,7 +420,7 @@ const EXPECTED_SPECIALS = ['laser', 'explosive', 'rainbow', 'matryoshka', 'reson
     const hiddenGame = {
         round: 3, runRefineCount: 0, firstRefineTicket: false,
         _ignorePersistedRefinementDiscovery: true, discoveredRefinementForms: [],
-        ammoQueue: [{ damage: 5, bounce: 4, multicast: 1 }], ammoVault: [],
+        ammoQueue: [{ damage: 5, bounce: 28, multicast: 1 }], ammoVault: [],
     };
     const mysteryHtml = vaultMod.renderRefinementWorkspaceHtml(hiddenGame, { targetIdx: 0 });
     assert.ok(mysteryHtml.includes('？？？ 形态') && mysteryHtml.includes('data-refine-codex'), '未觉醒前必须保留 ？？？ 形态且提供 📖 图鉴总览入口');

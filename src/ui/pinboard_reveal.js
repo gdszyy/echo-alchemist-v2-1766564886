@@ -577,11 +577,7 @@ class PinboardRevealController {
     _onInfused(payload) {
         if (!payload || typeof payload !== 'object' || this._eventPayloads.has(payload)) return;
         this._eventPayloads.add(payload);
-        const enqueue = this.options.queueMicrotask || globalThis.queueMicrotask;
-        enqueue(() => {
-            if (controllers.get(this.game) !== this) return;
-            this.showEmpowerment({ ...payload, pegs: payload.pegs || this.game.pegs });
-        });
+        // [Ver 16.0] 移除符文铭刻扫光阶段，松手直接完成同化
     }
     destroy() {
         if (this.active) this.cancel('destroy');

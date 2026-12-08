@@ -1557,7 +1557,29 @@ class MusicEngine {
                 rage: { intensity: 0.92, bpm: 128, bassFill: 'pedal',
                         sig: { fxCycle: true, fxPeriod: 2, fifthStab: true } },
             },
+            custos: {
+                bpm: 118, rootHz: 73.42, rootCycle: [0, 1, 7, 0],
+                padChord: [0, 3, 7, 12], allowLead: true, allowOoh: true,
+                calm: { intensity: 0.64, bassFill: 'pedal', sig: { churchBell: true } },
+                rage: { intensity: 0.96, bpm: 130, bassFill: 'driving16', sig: { churchBell: true, impactOnEnter: true } },
+            },
+            arche: {
+                bpm: 124, rootHz: 73.42, rootCycle: [0, 1, 7, 8],
+                padChord: [0, 3, 7, 14], allowLead: true, allowOoh: true,
+                calm: { intensity: 0.72, bassFill: 'straight8', sig: { harpsichordArp: true } },
+                rage: { intensity: 1.0, bpm: 144, bassFill: 'driving16', sig: { keyShiftSemis: 2, fullChoir: true, impactOnEnter: true } },
+            },
         };
+    }
+
+    setCampaignActTheme(actNum = 1) {
+        const bpmByAct = { 1: 102, 2: 112, 3: 122, 4: 118, 5: 128 };
+        const intensityByAct = { 1: 0.42, 2: 0.56, 3: 0.70, 4: 0.78, 5: 0.88 };
+        const act = Math.max(1, Math.min(5, Math.floor(Number(actNum) || 1)));
+        if (this.sceneMode === 'combat' && !this.bossId) {
+            this.glideBpm?.(bpmByAct[act] || 108);
+            this.setIntensity?.(intensityByAct[act] || 0.5);
+        }
     }
 
     applyBossProfile(bossId, opts = {}) {

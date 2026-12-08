@@ -82,21 +82,21 @@ await verifyAsync('V13.3#2', '符合条件自动解锁 + 未觉醒「？？？ �
         _ignorePersistedRefinementDiscovery: true,
         discoveredRefinementForms: [],
         ammoQueue: [
-            { damage: 5, bounce: 4, multicast: 1 }, // 仅满足 wind (bounce >= 3, 20%)
+            { damage: 5, bounce: 28, multicast: 1 }, // 满足 wind 3★门槛 (bounce >= 28, 5%)
             { damage: 2 },
         ],
         ammoVault: [],
     };
 
-    assert.equal(refMod.isRefinementFeatureUnlocked(game), true, '持有 bounce=4 弹药时应按需解锁超凡淬火');
+    assert.equal(refMod.isRefinementFeatureUnlocked(game), true, '持有 bounce=28 弹药时应按需解锁超凡淬火');
     assert.equal(refMod.isRefinementFormDiscovered(game, 'wind', game.ammoQueue[0]), false, '首次觉醒前 wind 应处于未发现状态');
 
     const mysteryHtml = vaultMod.renderRefinementWorkspaceHtml(game, { targetIdx: 0 });
-    // 仅展示 1 张符合条件的形态卡，且严格遮罩为「？？？ 形态 + 20%」
+    // 仅展示 1 张符合条件的形态卡，且严格遮罩为「？？？ 形态 + 5%」
     assert.ok(mysteryHtml.includes('data-refine-recipe="wind"'), '应展示符合条件的 wind 感应卡');
     assert.ok(mysteryHtml.includes('data-refine-discovered="false"'), '未觉醒形态应标记 data-refine-discovered="false"');
     assert.ok(mysteryHtml.includes('？？？ 形态'), '未觉醒形态应显示「？？？ 形态」');
-    assert.ok(mysteryHtml.includes('20%'), '未觉醒形态必须准确展示当前成功概率 20%');
+    assert.ok(mysteryHtml.includes('5%'), '未觉醒形态必须准确展示当前成功概率 5%');
     assert.ok(mysteryHtml.includes('is-mystery'), '未觉醒形态预览卡应使用神秘遮罩态');
     for (const spoiled of ['疾风', '飞剑', '星雨', '熔核', '冰棺', '磁暴', '瘟疫', '棱镜', '落地旋风', '6 锚风暴']) {
         assert.equal(mysteryHtml.includes(spoiled), false, `未觉醒前严禁剧透形态名或机制「${spoiled}」`);

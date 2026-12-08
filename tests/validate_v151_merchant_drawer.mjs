@@ -380,13 +380,13 @@ const ok = (msg) => { passed++; console.log(`[PASS] ${msg}`); };
     assert.equal(isMerchantVisitingThisRound({ round: 1 }), false, 'R1 不到访');
     assert.equal(isMerchantVisitingThisRound({ round: 2, _isTutorialRun: true }), false, '教程局不到访');
     assert.equal(isMerchantVisitingThisRound({ round: 2, gameOver: true }), false, '已结束局不到访');
-    assert.equal(isMerchantVisitingThisRound({ round: 2 }), true, 'R2 起自然体验到访');
+    assert.equal(isMerchantVisitingThisRound({ round: 2 }), false, 'R2 不再高频刷出商人');
     assert.equal(isMerchantVisitingThisRound({ round: 3, sys_getRunShopScheduleState: () => ({ isActive: false }) }), false, 'R3 商店未开不到访');
     assert.equal(isMerchantVisitingThisRound({ round: 3, sys_getRunShopScheduleState: () => ({ isActive: true }) }), true, 'R3 商店激活必到访');
-    assert.equal(isMerchantVisitingThisRound({ round: 4 }), true, '每 2 回合（R4）周期到访');
+    assert.equal(isMerchantVisitingThisRound({ round: 4 }), false, 'R4 商店未开不到访（禁止每回合刷商人）');
 
     // 测试点击立即跳过演出（零阻塞）
-    const gameA = { round: 2, runFragments: 30 };
+    const gameA = { round: 2, runFragments: 30, sys_getRunShopScheduleState: () => ({ isActive: true }) };
     let onDoneCalled = false;
     const pSkip = playMerchantArrivalCeremony(gameA, {
         durationMs: 1400,
@@ -414,7 +414,7 @@ const ok = (msg) => { passed++; console.log(`[PASS] ${msg}`); };
     assert.equal(replayRes.skipped, true);
 
     // 测试自动计时完成不锁死
-    const gameB = { round: 4, runFragments: 20 };
+    const gameB = { round: 4, runFragments: 20, sys_getRunShopScheduleState: () => ({ isActive: true }) };
     const autoRes = await playMerchantArrivalCeremony(gameB, { durationMs: 190 });
     assert.equal(autoRes.played, true);
     assert.equal(autoRes.skipped, false);
@@ -449,6 +449,7 @@ const ok = (msg) => { passed++; console.log(`[PASS] ${msg}`); };
         round: 2,
         chapter: 1,
         phase: 'combat',
+        _forceMerchantVisitRound: 2,
         runFragments: 24,
         ammoQueue: [{ damage: 6 }],
         ammoVault: [],

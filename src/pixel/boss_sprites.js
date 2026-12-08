@@ -13,6 +13,8 @@ export const BOSS_RAMP = Object.freeze({
     tesla: 'volt',
     chimera: 'arcane',
     ouroboros: 'rose',
+    custos: 'brass',
+    arche: 'arcane',
 });
 
 const BODIES = {
@@ -26,6 +28,8 @@ const BODIES = {
         50 + 32 * Math.cos((i * Math.PI) / 6),
         50 + 46 * Math.sin((i * Math.PI) / 6),
     ]),
+    custos: [[22, 6], [78, 6], [96, 30], [96, 72], [76, 96], [24, 96], [4, 72], [4, 30]],
+    arche: [[50, 4], [86, 26], [94, 62], [70, 95], [30, 95], [6, 62], [14, 26]],
 };
 
 function furnace({ plate, line, jewel }) {
@@ -159,6 +163,29 @@ function chimera({ plate, line, jewel }) {
         line([[47, 38 + i * 8], [54, 34 + i * 8]], 'brass', 5);
 }
 
+function custosGate({ plate, line, jewel }) {
+    plate([[22, 8], [78, 8], [92, 32], [92, 70], [74, 92], [26, 92], [8, 70], [8, 32]], 'slate', 2);
+    plate([[28, 16], [72, 16], [82, 36], [82, 66], [68, 84], [32, 84], [18, 66], [18, 36]], 'brass', 3);
+    for (const s of [-1, 1]) {
+        const x = 50 + s * 34;
+        plate([[x - 6, 32], [x + 6, 32], [x + 6, 68], [x - 6, 68]], 'brass', 4);
+        line([[x, 22], [x, 78]], 'cyan', 4);
+    }
+    line([[32, 26], [68, 26], [74, 50], [68, 74], [32, 74], [26, 50], [32, 26]], 'brass', 5);
+    jewel(50, 50, 0.13, 'brass', 'hex');
+}
+
+function archeCore({ plate, line, jewel }) {
+    plate([[50, 6], [82, 28], [88, 60], [66, 90], [34, 90], [12, 60], [18, 28]], 'slate', 5);
+    plate([[50, 16], [74, 34], [76, 60], [60, 80], [40, 80], [24, 60], [26, 34]], 'ice', 4);
+    plate([[50, 28], [64, 42], [62, 62], [50, 72], [38, 62], [36, 42]], 'arcane', 3);
+    for (const s of [-1, 1]) {
+        line([[50 + s * 16, 18], [50 + s * 28, 48], [50 + s * 18, 78]], 'cyan', 4);
+        jewel(50 + s * 24, 48, 0.05, 'arcane', 'diamond');
+    }
+    jewel(50, 48, 0.125, 'rose', 'hex');
+}
+
 const ANATOMY = {
     ignis: furnace,
     glacies: glacier,
@@ -167,6 +194,8 @@ const ANATOMY = {
     viridis: blossom,
     tesla: conductor,
     chimera,
+    custos: custosGate,
+    arche: archeCore,
 };
 
 function wheel(r, w, h) {

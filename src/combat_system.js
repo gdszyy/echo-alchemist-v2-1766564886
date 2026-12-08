@@ -5929,8 +5929,6 @@ export const combat_system = {
             return { text: '暴击', color: '#ff4444', size: 16 };
         }
 
-        if (context.isBounceHit) return { text: '弹射', color: '#fbbf24', size: 13 };
-        if (context.isPierceHit) return { text: '穿透', color: '#fca5a5', size: 13 };
         return null;
     },
 
@@ -6039,13 +6037,27 @@ export const combat_system = {
             }
 
         } else if (config.pyro > 0) {
-            // 火焰：生成橙色火星和上升烟雾 (降低单体粒子数量，原 5+3=8，现 2+1=3)
+            // 火焰：生成橙色火星与余烬（移除受击黑烟）
             for(let i=0; i<2; i++) this.spawn_createParticle(hitX, hitY, '#fdba74', 'spark');
-            for(let i=0; i<1; i++) this.spawn_createParticle(hitX, hitY, '#7c2d12', 'smoke');
+            this.spawn_createParticle(hitX, hitY, '#fb923c', 'ember');
         } else if (config.lightning > 0) {
             // 闪电：生成紫色快速火花
             for(let i=0; i<8; i++) this.spawn_createParticle(hitX, hitY, '#d8b4fe', 'spark');
-        } else if (config.pierce > 0) {
+        } else if ((config.wind || 0) > 0 || _getRefineFormRank(config, 'wind') > 0) {
+            // 风：生成青绿色气流粒子
+            for(let i=0; i<6; i++) {
+                const p = this.spawn_createParticle(hitX, hitY, '#34d399', 'spark');
+                if (p && p.vel) p.vel = p.vel.mult(1.5);
+            }
+        } else if (!(config.pierce > 0 || isPierceHitNow)) {
+            // 普通：生成基础粒子
+            const color = config.damage > 5 ? '#d8b4fe' : '#e2e8f0';
+            for(let i=0; i<4; i++) this.spawn_createParticle(hitX, hitY, color, 'normal');
+        }
+
+        // 穿透与弹射受击特效独立触发：即使带冰/火/雷元素，也清晰呈现贯通斩线与弹射火花（不再用文字标注）
+        if (config.pierce > 0 || isPierceHitNow) {
+            enemy._pierceHitFlashTimer = 10;
             const pv = projectile.vel || projectile.velocity || new Vec2(1, 0);
             const pierceAngle = (Math.abs(pv.x || 0) + Math.abs(pv.y || 0)) > 0.001
                 ? Math.atan2(pv.y || 0, pv.x || 0)
@@ -6081,16 +6093,16 @@ export const combat_system = {
                     p.size *= 0.45 + pierceDamageScale * 0.25;
                 }
             }
-        } else if ((config.wind || 0) > 0 || _getRefineFormRank(config, 'wind') > 0) {
-            // 风：生成青绿色气流粒子
-            for(let i=0; i<6; i++) {
-                const p = this.spawn_createParticle(hitX, hitY, '#34d399', 'spark');
-                if (p && p.vel) p.vel = p.vel.mult(1.5);
+        }
+        const isBounceImpact = config.bounce > 0 && projectile.bouncesLeft !== undefined && projectile.bouncesLeft < config.bounce;
+        if (isBounceImpact) {
+            for (let i = 0; i < 2; i++) {
+                const sp = this.spawn_createParticle(hitX, hitY, '#fde047', 'spark');
+                if (sp && sp.vel) {
+                    sp.vel.x *= 1.3;
+                    sp.vel.y *= 1.3;
+                }
             }
-        } else {
-            // 普通：生成基础粒子
-            const color = config.damage > 5 ? '#d8b4fe' : '#e2e8f0';
-            for(let i=0; i<4; i++) this.spawn_createParticle(hitX, hitY, color, 'normal');
         }
         };
         // --- ：判断伤害类型 ---
@@ -6124,8 +6136,11 @@ export const combat_system = {
                 const before = enemy.furnacePressure || 0;
                 enemy.furnacePressure = Math.max(0, before - vent);
                 enemy.furnacePressureThreshold = ignisCfg ? (ignisCfg.furnacePressureThreshold || 45) : 45;
-                if (before > enemy.furnacePressure && this.spawn_createFloatingText) {
-                    this.spawn_createFloatingText(hitX, hitY - 22, `泄压-${Math.ceil(before - enemy.furnacePressure)}`, '#67e8f9');
+                if (before > enemy.furnacePressure) {
+                    enemy._ignisVentTimer = 24;
+                    if (this.spawn_createFloatingText) {
+                        this.spawn_createFloatingText(hitX, hitY - 22, `泄压-${Math.ceil(before - enemy.furnacePressure)}`, '#67e8f9');
+                    }
                 }
             }
             const teslaCfg = CONFIG.balance.bossConfigs && CONFIG.balance.bossConfigs.tesla;
@@ -6170,10 +6185,12 @@ export const combat_system = {
             const chainChanceBonus = lightningResParams ? (lightningResParams.chainChanceBonus || 0) : 0;
             // 共鸣整体闪电伤害倍率：1.0/1.2/1.5
             const lightningResMult = lightningResParams ? (lightningResParams.lightningMultiplier || 1.0) : 1.0;
+            // [Ver 16.0] 移除闪电钉子，强化多层闪电强度（冰火融合等高阶闪电收益显著提升）
+            const multiLightningBonus = effectiveLightning > 1 ? (1 + (effectiveLightning - 1) * 0.22) : 1.0;
             // 三阶共鸣：闪电链可对同一目标二次触发
             const allowDoubleChain = lightningResParams ? (lightningResParams.allowDoubleChain || false) : false;
             // 将共鸣参数写入配方，供 combat_lightning_triggerChain 使用
-            const lightningDmgWithMult = dmg * lightningResMult;
+            const lightningDmgWithMult = dmg * lightningResMult * multiLightningBonus;
             // 1. 尝试触发闪电链，并获取结果
             // [修改] 传入当前闪电等级 (effectiveLightning)，传入共鸣加成的概率加成
             const isChainTriggered = this.combat_lightning_triggerChain(enemy, lightningDmgWithMult, projectile.chainHistory, effectiveLightning, shotId, chainChanceBonus, false, config);
@@ -6244,8 +6261,8 @@ export const combat_system = {
                 const isPierceHitNow = (projectile.piercesLeft !== undefined && projectile.piercesLeft < config.pierce);
                 if (isPierceHitNow) {
                     enemy.applyTemp(pierceApplyTemp);
-                    if (pierceApplyTemp >= 10) {
-                        this.spawn_createFloatingText(hitX, hitY - 20, `火焰穿透 +${pierceApplyTemp}°`, '#f97316');
+                    if (pierceApplyTemp >= 10 && showEffects) {
+                        for (let i = 0; i < 3; i++) this.spawn_createParticle(hitX, hitY, '#f97316', 'ember');
                     }
                 }
             }
@@ -9527,4 +9544,36 @@ combat_system.combat_recordDamage = function combat_recordDamage(amount, attrTyp
         return;
     }
     _v154RecordDamageBase.call(this, amt, attrType, sourceType, shotId);
+};
+
+// [Ver 16.0] 圣殿门誓·库斯托斯权限锁柱反转 & 阿刻记忆晶柱击碎回调
+combat_system.boss_onAuthPylonConverted = function boss_onAuthPylonConverted(terrain) {
+    const custos = (this.enemies || []).find(e => e && e.active && e.type === 'boss' && e.bossType === 'custos');
+    if (custos) {
+        custos.repairIntegrity = 0;
+        custos._bossVulnerabilityExposedTurns = Math.max(custos._bossVulnerabilityExposedTurns || 0, 1);
+        custos._custosBackfireTimer = 26;
+        if (typeof this.spawn_createShockwave === 'function' && custos.pos) {
+            this.spawn_createShockwave(custos.pos.x, custos.pos.y, '#67e8f9');
+        }
+    }
+    if (typeof this.spawn_createFloatingText === 'function' && terrain) {
+        this.spawn_createFloatingText(terrain.cx, terrain.y, '🔓 权限反转！', '#34d399', 14);
+    }
+};
+
+combat_system.boss_onArcheMemoryPillarBroken = function boss_onArcheMemoryPillarBroken(terrain) {
+    this._archeTempMulticastBonus = (this._archeTempMulticastBonus || 0) + 1;
+    this._archeGuaranteedRefineProc = true;
+    this.skillPoints = this.maxSkillPoints || 3;
+    const arche = (this.enemies || []).find(e => e && e.active && e.type === 'boss' && e.bossType === 'arche');
+    if (arche) {
+        arche._archeMemoryGrantTimer = 26;
+    }
+    if (typeof this.spawn_createShockwave === 'function' && terrain) {
+        this.spawn_createShockwave(terrain.cx, terrain.y, '#fde047');
+    }
+    if (typeof this.spawn_createFloatingText === 'function' && terrain) {
+        this.spawn_createFloatingText(terrain.cx, terrain.y, '✨ 无声共鸣！', '#fde047', 14);
+    }
 };

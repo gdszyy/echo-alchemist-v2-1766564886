@@ -27,6 +27,7 @@ import { hash2 } from './raster.js';
 import { drawEnemyReadouts } from './enemy_readouts.js';
 import { drawLivingMaterials } from './enemy_materials.js';
 import { drawTransformedEnemyBody, drawBossCrush } from './enemy_transitions.js';
+import { drawBossMechanismBodyOverlay } from './boss_mechanism_vfx.js';
 
 const _silhouette = new WeakMap();
 const lastLivingBody = new WeakMap();
@@ -283,6 +284,7 @@ export function pxDrawEnemy(ctx, enemy) {
 
     const quality = globalThis.window?.game?.perfQualityLevel || 'high';
     drawEquipment(ctx, enemy, bx, by, wA, hA, frozen ? 0 : now, quality, s, sprite, m);
+    drawBossMechanismBodyOverlay(ctx, enemy, enemy.combatHost ?? globalThis.window?.game, bx, by, wA, hA, frozen ? 0 : now, quality);
     drawLivingMaterials(ctx, enemy, sprite, bx, by, wA, hA, quality, enemy.combatHost ?? globalThis.window?.game);
     drawEnemyStates(ctx, enemy, bx, by, wA, hA, s, quality);
     drawDefenseContacts(ctx, enemy, bx, by, wA, hA, quality);

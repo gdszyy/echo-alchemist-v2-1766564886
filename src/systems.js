@@ -19,7 +19,10 @@ import { combat_system } from './combat_system.js';
 import { game_phase } from './game_phase.js';
 import { render_system } from './render_system.js';
 import { calc_utils } from './calc_utils.js';
-import { CONFIG, ENEMY_CURVE_CONFIG, SKILL_DB, RELIC_DB, POTION_SPELL_DB } from './config.js';
+import { CONFIG, ENEMY_CURVE_CONFIG, SKILL_DB, RELIC_DB, POTION_SPELL_DB, CAMPAIGN_AFFIXES_DB } from './config.js';
+import { CRYSTAL_TERRAIN_DB } from './campaign/crystal_terrain_config.js';
+import { NARRATIVE_NPCS, NARRATIVE_ACTS } from './data/narrative_fragments.js';
+import { getNpcPortraitDataUrl } from './ui/npc_portrait_renderer.js';
 import { getBossScheduleRound, normalizeBossKey } from './utils/boss_schedule_utils.js';
 import { Enemy, Projectile, Particle, FloatingText, CloneSpore } from './entities.js';
 import { eventBus, EVENT_TYPES } from './event_bus.js';
@@ -581,7 +584,8 @@ const TRUTH_BOOK_CATEGORIES = [
     { id: 'attribute', name: '属性百科', icon: '✦', hint: '弹药属性、元素反应与演示' },
     { id: 'skill', name: '主动技能', icon: '✨', hint: '四类来源、SP 消耗与效果' },
     { id: 'core', name: '核心机制', icon: '📘', hint: '充能、替换、保底与掉落' },
-    { id: 'v154', name: '✦ 15.4 新机制', icon: '🧩', hint: '钉盘机构 · 技能联动 · 晶化敌人' }
+    { id: 'v154', name: '✦ 15.4 新机制', icon: '🧩', hint: '钉盘机构 · 技能联动 · 晶化敌人' },
+    { id: 'campaign_v160', name: '📜 战役与地形', icon: '📜', hint: '100 关五幕 · 晶石地形 · 核心角色' }
 ];
 
 // ==================== [Ver 15.1] 超凡子弹与特殊传奇弹珠全图鉴 ====================
@@ -2809,8 +2813,8 @@ const TRUTH_BOOK_CORE_ENTRIES = [
         categoryId: 'core',
         title: '八大超凡概率淬火',
         icon: '✨',
-        tags: ['风法阵聚怪', '飞剑母子剑', '垫刀+15%', 'R3首炼券'],
-        content: `当任意弹药单项弹道/元素层数达到超凡门槛时，自动解锁超凡淬火页签（未首次觉醒前以「？？？ 形态」隐藏真名，可随时前往「✦ 超凡子弹」图鉴查看全 8 种超凡与 7 种特殊弹珠详情）：\n• 疾风超凡（${REFINEMENT_RECIPES.wind.requireSummary}）：${REFINEMENT_RECIPES.wind.gainSummary}，绝不锁连射。\n• 飞剑超凡（${REFINEMENT_RECIPES.sword.requireSummary}）：${REFINEMENT_RECIPES.sword.gainSummary}。\n• 其余六大超凡：集束星雨（${REFINEMENT_RECIPES.cluster.requireSummary}）、熔核（${REFINEMENT_RECIPES.solar.requireSummary}）、冰棺（${REFINEMENT_RECIPES.permafrost.requireSummary}）、磁暴（${REFINEMENT_RECIPES.tesla.requireSummary}）、瘟疫（${REFINEMENT_RECIPES.plague.requireSummary}）、棱镜反应核（${REFINEMENT_RECIPES.prism.requireSummary}）。\n• 概率与保护：起步 ${Math.round(REFINE_BASE_CHANCE * 100)}% 至满额 100%；微裂仅轻损 1 层、下次成功率永久 +${Math.round(REFINE_FAILURE_PITY_STEP * 100)}% 并返 ${REFINE_FAILURE_FRAGMENT_REFUND} 碎片；第 3 回合赠 R3 首炼券可免费 100% 觉醒 Ⅰ 阶；换弹最多降 1 阶传承。`,
+        tags: ['风法阵聚怪', '飞剑母子剑', '3★起炼', '无保底淬火'],
+        content: `当任意弹药单项弹道/元素层数达到超凡门槛（≥3★水平）时，自动解锁超凡淬火页签（未首次觉醒前以「？？？ 形态」隐藏真名，可随时前往「✦ 超凡子弹」图鉴查看全 8 种超凡与 7 种特殊弹珠详情）：\n• 疾风超凡（${REFINEMENT_RECIPES.wind.requireSummary}）：${REFINEMENT_RECIPES.wind.gainSummary}，绝不锁连射。\n• 飞剑超凡（${REFINEMENT_RECIPES.sword.requireSummary}）：${REFINEMENT_RECIPES.sword.gainSummary}。\n• 其余六大超凡：集束星雨（${REFINEMENT_RECIPES.cluster.requireSummary}）、熔核（${REFINEMENT_RECIPES.solar.requireSummary}）、冰棺（${REFINEMENT_RECIPES.permafrost.requireSummary}）、磁暴（${REFINEMENT_RECIPES.tesla.requireSummary}）、瘟疫（${REFINEMENT_RECIPES.plague.requireSummary}）、棱镜反应核（${REFINEMENT_RECIPES.prism.requireSummary}）。\n• 概率与机制：起步 ${Math.round(REFINE_BASE_CHANCE * 100)}%，随层数缓慢提升，无失败保底垫刀；微裂仅轻损 1 层并返 ${REFINE_FAILURE_FRAGMENT_REFUND} 碎片；换弹最多降 1 阶传承。`,
         action: { id: 'open_transcendent_codex', label: '✦ 查看全部超凡子弹图鉴' },
         loop: [
             { type: 'log', text: '疾风超凡：风法阵安全聚怪 · 飞剑超凡：母子剑穿刺连斩' },
@@ -2948,9 +2952,55 @@ function buildTruthBookEntries() {
     const transcendentEntries = TRUTH_BOOK_TRANSCENDENT_ENTRIES.map(entry => normalizeTruthBookEntry(entry, 'transcendent'));
     const coreEntries = TRUTH_BOOK_CORE_ENTRIES.map(entry => normalizeTruthBookEntry(entry, 'core'));
     const v154Entries = TRUTH_BOOK_V154_ENTRIES.map(entry => normalizeTruthBookEntry(entry, 'v154'));
+    const campaignEntries = [
+        ...Object.values(CRYSTAL_TERRAIN_DB).map(t => normalizeTruthBookEntry({
+            id: `truth_terrain_${t.id}`,
+            title: `${t.name}（${t.crystalPhase}）`,
+            icon: '💠',
+            tags: [`R${t.unlockRound}+`, t.crystalPhase, `${t.footprint.cols}×${t.footprint.rows}`],
+            content: `${t.summary}\n① 解锁回合：R${t.unlockRound} 起生成。\n② 相态：${t.crystalPhase}（Beta 不可逆矿化，永不复活为 Alpha）。`,
+        }, 'campaign_v160')),
+        ...NARRATIVE_NPCS.map(npc => normalizeTruthBookEntry({
+            id: `truth_npc_${npc.id}`,
+            title: `${npc.name} · ${npc.title}`,
+            iconSrc: getNpcPortraitDataUrl(npc.id, 48),
+            tags: [npc.faction, npc.enName],
+            content: `【当代身份】${npc.currentRole}\n【晶冕纪原职】${npc.oldRole}\n【人物档案】${npc.summary}`,
+        }, 'campaign_v160')),
+        ...NARRATIVE_ACTS.map(act => normalizeTruthBookEntry({
+            id: `truth_act_${act.act}`,
+            title: `第 ${act.act} 幕 · ${act.title}`,
+            icon: '🗺️',
+            tags: [`R${act.rounds[0]}–R${act.rounds[1]}`, act.ringLabel],
+            content: `${act.summary}\n【环带】${act.ringLabel}\n【守关首领】${act.bosses.join(' / ')}`,
+        }, 'campaign_v160')),
+    ];
+    const campaignBossEntries = [
+        normalizeTruthBookEntry({
+            id: 'truth_boss_custos',
+            title: '圣殿门誓·库斯托斯（R80）',
+            icon: '🛡️',
+            tags: ['第四幕终章', '权限锁柱', '弹射/穿透'],
+            content: '开局左右各竖 1 根永恒时代权限锁柱。\n① 锁柱存活每回合叠加自修复协议值与相位护盾。\n② 用匹配属性或棱镜命中锁柱 3 次即可反转归顺我方 2 回合，立刻清零库斯托斯协议值并使其暴露！',
+        }, 'boss'),
+        normalizeTruthBookEntry({
+            id: 'truth_boss_arche',
+            title: '零号残响·阿刻（R100）',
+            icon: '💠',
+            tags: ['100 关终极首领', '三阶段演出', '首席之抉择'],
+            content: '滞留核心实验室的原始首席档案与失控 Alpha 母核融合体。\n① P1（100%–65%）：Beta 归档壳 + 双权限锁柱。\n② P2（65%–30%）：Alpha 失控脉网，切断双脉立刻触发 1.45× 暴露。\n③ P3（30%–0%）：击碎前世记忆晶柱回满 SP 并触发无声共鸣全爆发！',
+        }, 'boss'),
+    ];
+    const campaignAffixEntries = Object.values(CAMPAIGN_AFFIXES_DB).map(af => normalizeTruthBookEntry({
+        id: `truth_affix_${af.id}`,
+        title: `${af.name}（Act ${af.act}）`,
+        icon: '◇',
+        tags: [`R${af.unlockRound}+`, `第 ${af.act} 幕专属`],
+        content: af.desc,
+    }, 'enemy_affix'));
     // [技能图鉴] 主动技能条目（由 SKILL_DB 动态生成）
     const skillEntries = buildSkillCodexEntries().map(entry => normalizeTruthBookEntry(entry, 'skill'));
-    return [...bossEntries, ...transcendentEntries, ...enemyEntries, ...attributeEntries, ...skillEntries, ...coreEntries, ...v154Entries];
+    return [...bossEntries, ...campaignBossEntries, ...transcendentEntries, ...enemyEntries, ...campaignAffixEntries, ...attributeEntries, ...skillEntries, ...coreEntries, ...v154Entries, ...campaignEntries];
 }
 
 TRUTH_BOOK_DATA.categories = TRUTH_BOOK_CATEGORIES;
@@ -9508,15 +9558,21 @@ class TruthBook {
                 }
                 if (Array.isArray(this.demoGame.sonSwords)) {
                     this.demoGame.sonSwords.forEach(sw => {
-                        try { sw?.update?.(ts, this.demoGame, this.demoGame.enemies); } catch (_) {}
+                        try { sw?.update?.(ts, this.demoGame.enemies, this.demoGame); } catch (_) {}
                     });
                     this.demoGame.sonSwords = this.demoGame.sonSwords.filter(sw => sw && sw.active !== false);
                 }
                 if (Array.isArray(this.demoGame.swordQis)) {
                     this.demoGame.swordQis.forEach(sq => {
-                        try { sq?.update?.(ts); } catch (_) {}
+                        try { sq?.update?.(ts, this.demoGame.enemies, this.demoGame); } catch (_) {}
                     });
                     this.demoGame.swordQis = this.demoGame.swordQis.filter(sq => sq && sq.active !== false && (sq.life === undefined || sq.life > 0));
+                }
+                if (Array.isArray(this.demoGame.slashAnims)) {
+                    this.demoGame.slashAnims.forEach(sa => {
+                        try { sa?.update?.(ts); } catch (_) {}
+                    });
+                    this.demoGame.slashAnims = this.demoGame.slashAnims.filter(sa => sa && sa.active !== false);
                 }
                 if (Array.isArray(this.demoGame.activeWindMatrices)) {
                     this.demoGame.activeWindMatrices.forEach(m => {
@@ -9703,6 +9759,9 @@ class TruthBook {
             if (Array.isArray(this.demoGame.swordQis)) {
                 this.demoGame.swordQis.forEach(sq => { try { sq?.draw?.(ctx); } catch (_) {} });
             }
+            if (Array.isArray(this.demoGame.slashAnims)) {
+                this.demoGame.slashAnims.forEach(sa => { try { sa?.draw?.(ctx); } catch (_) {} });
+            }
             try { render_system.render_refineOverlayEffects?.call(this.demoGame, ctx); } catch (_) {}
         } finally {
             this.demoGame.ctx = prevDemoCtx;
@@ -9818,6 +9877,7 @@ function createCombatContext(mainGame, canvas) {
         sonSwords: [],
         sonSwordQueue: [],
         swordQis: [],
+        slashAnims: [],
         runeLootItems: [],
         windAnchors: [],
         activeWindMatrices: [],

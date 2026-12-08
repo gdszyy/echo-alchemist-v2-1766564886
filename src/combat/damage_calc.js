@@ -21,6 +21,7 @@ import { CONFIG } from '../config.js';
 import { LightningBolt } from '../entities.js';
 import { audio } from '../audio.js';
 import { eventBus, EVENT_TYPES } from '../event_bus.js';
+import { computeBulletStarProfile } from '../ui/bullet_card.js';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // [v12.0] 防数值爆炸软上限、递减收益与慢动作严格门槛（纯计算工具，供实战与模拟器复用）
@@ -200,6 +201,123 @@ export function calcPlinkoFusionDampenedGain(attrKey, existingLayers = 0, rawGai
     return Math.min(cap, Math.max(1, Math.round(gain * tierMult * existingMult)));
 }
 
+export const PLINKO_ATTR_TO_STAR_DIM = Object.freeze({
+    damage: 'firepower',
+    multicast: 'firepower',
+    bounce: 'ballistics',
+    pierce: 'ballistics',
+    scatter: 'ballistics',
+    laser: 'ballistics',
+    pyro: 'elements',
+    cryo: 'elements',
+    lightning: 'elements',
+    venom: 'elements',
+});
+
+/**
+ * [Ver 16.0] 按三维星级（0..5★）计算属性转换效率：星级越高效率越低，严格单调递减
+ */
+export function getStarConversionEfficiency(exactStars = 0) {
+    const s = Math.max(0, Number(exactStars) || 0);
+    if (s <= 1.0) return 1.0;
+    if (s <= 2.0) return Math.round((1.0 - (s - 1.0) * 0.48) * 1000) / 1000;
+    if (s <= 3.0) return Math.round((0.52 - (s - 2.0) * 0.28) * 1000) / 1000;
+    if (s <= 4.0) return Math.round((0.24 - (s - 3.0) * 0.13) * 1000) / 1000;
+    if (s <= 5.0) return Math.round((0.11 - (s - 4.0) * 0.06) * 1000) / 1000;
+    return 0.03;
+}
+
+/**
+ * [Ver 16.0] 读取主弹当前三维星级与对应转换效率
+ */
+export function getRecipeStarEfficiencies(recipe = {}, round = 1) {
+    const profile = computeBulletStarProfile(recipe || {}, { round: Math.max(1, Number(round) || 1) });
+    const fpStars = profile?.firepower?.exactStars ?? 0;
+    const balStars = profile?.ballistics?.exactStars ?? 0;
+    const elStars = profile?.elements?.exactStars ?? 0;
+    return {
+        firepower: { exactStars: fpStars, efficiency: getStarConversionEfficiency(fpStars) },
+        ballistics: { exactStars: balStars, efficiency: getStarConversionEfficiency(balStars) },
+        elements: { exactStars: elStars, efficiency: getStarConversionEfficiency(elStars) },
+    };
+}
+
+/**
+ * [Ver 16.0] 增量步进星级缩放转换：不限制投料数量与熔炼次数，逐点按当前三维实时星级计算效率
+ */
+export function calcStarScaledPlinkoGains(primaryRecipe = {}, rawGains = {}, options = {}) {
+    const round = Math.max(1, Math.floor(Number(options.round) || 1));
+    const simRecipe = { ...(primaryRecipe || {}) };
+    simRecipe.damage = Math.max(1, Number(simRecipe.damage) || 1);
+    simRecipe.multicast = typeof simRecipe.multicast === 'number'
+        ? Math.max(0, Math.floor(simRecipe.multicast))
+        : (simRecipe.multicast ? 1 : 0);
+
+    const dimensionEfficienciesBefore = getRecipeStarEfficiencies(simRecipe, round);
+    const queues = [];
+    for (const [key, val] of Object.entries(rawGains || {})) {
+        const count = Math.max(0, Math.floor(Number(val) || 0));
+        if (count > 0) queues.push({ key, remaining: count });
+    }
+
+    const steps = [];
+    let hasMore = true;
+    while (hasMore) {
+        hasMore = false;
+        for (const q of queues) {
+            if (q.remaining > 0) {
+                steps.push(q.key);
+                q.remaining -= 1;
+                if (q.remaining > 0) hasMore = true;
+            }
+        }
+    }
+
+    const bucket = {};
+    const effectiveGains = {};
+    for (const attr of steps) {
+        const dimKey = PLINKO_ATTR_TO_STAR_DIM[attr] || 'firepower';
+        const profile = computeBulletStarProfile(simRecipe, { round });
+        const exactStars = profile?.[dimKey]?.exactStars ?? 0;
+        const eff = getStarConversionEfficiency(exactStars);
+        bucket[attr] = (bucket[attr] || 0) + eff;
+        if (bucket[attr] >= 1) {
+            const granted = Math.floor(bucket[attr]);
+            bucket[attr] -= granted;
+            effectiveGains[attr] = (effectiveGains[attr] || 0) + granted;
+            if (attr === 'multicast') {
+                simRecipe.multicast = (Number(simRecipe.multicast) || 0) + granted;
+            } else {
+                simRecipe[attr] = (Number(simRecipe[attr]) || 0) + granted;
+            }
+            if (attr === 'laser') simRecipe.isLaser = true;
+        }
+    }
+
+    for (const q of queues) {
+        if ((effectiveGains[q.key] || 0) > 0) continue;
+        const dimKey = PLINKO_ATTR_TO_STAR_DIM[q.key] || 'firepower';
+        const profile = computeBulletStarProfile(simRecipe, { round });
+        const exactStars = profile?.[dimKey]?.exactStars ?? 0;
+        if (exactStars < 4.8 || (bucket[q.key] || 0) >= 0.45) {
+            effectiveGains[q.key] = 1;
+            if (q.key === 'multicast') {
+                simRecipe.multicast = (Number(simRecipe.multicast) || 0) + 1;
+            } else {
+                simRecipe[q.key] = (Number(simRecipe[q.key]) || 0) + 1;
+            }
+            if (q.key === 'laser') simRecipe.isLaser = true;
+        }
+    }
+
+    const dimensionEfficienciesAfter = getRecipeStarEfficiencies(simRecipe, round);
+    return {
+        effectiveGains,
+        dimensionEfficienciesBefore,
+        dimensionEfficienciesAfter,
+    };
+}
+
 /**
  * 统一入口：应用 V12 软上限计算单次命中最终基础伤害（供 combat_system / 模拟器调用）
  */
@@ -231,6 +349,38 @@ export function calcRoundBaseEnemyHp(round = 1, balanceOverride = null) {
     const perRound = b.enemyHpPerRound ?? 4;
     const exp = b.hpExponent ?? 1.055;
     const expFactor = Math.pow(exp, Math.max(0, r - 5));
+    return Math.max(1, Math.floor((baseHp + r * perRound) * expFactor));
+}
+
+/**
+ * [Ver 16.0] 100 关战役分段缓坡基础血量：
+ * - standard_20f 与 R1–R20 逐位恒等 calcRoundBaseEnemyHp
+ * - campaign_100f / endless_101+ 从 R21 起分段平滑递减指数（保持单调递增、消除 344× 剪刀差）
+ */
+export function calcCampaignRoundBaseEnemyHp(round = 1, campaignMode = 'standard_20f', balanceOverride = null) {
+    const r = Math.max(1, Math.floor(Number(round) || 1));
+    if (campaignMode !== 'campaign_100f' && campaignMode !== 'endless_101+') {
+        return calcRoundBaseEnemyHp(r, balanceOverride);
+    }
+    if (r <= 20) return calcRoundBaseEnemyHp(r, balanceOverride);
+
+    const b = balanceOverride || (CONFIG && CONFIG.balance) || {};
+    const baseHp = b.enemyBaseHp ?? 6;
+    const perRound = b.enemyHpPerRound ?? 4;
+    // Piecewise continuous exponent compounding from R20 upward
+    const brackets = [
+        { from: 21, to: 40, exp: 1.046 },
+        { from: 41, to: 60, exp: 1.038 },
+        { from: 61, to: 80, exp: 1.032 },
+        { from: 81, to: 100, exp: 1.028 },
+        { from: 101, to: 99999, exp: 1.025 },
+    ];
+    let expFactor = Math.pow(b.hpExponent ?? 1.055, 15); // R20 = 5 + 15 rounds
+    for (const seg of brackets) {
+        if (r < seg.from) break;
+        const steps = Math.min(r, seg.to) - seg.from + 1;
+        expFactor *= Math.pow(seg.exp, Math.max(0, steps));
+    }
     return Math.max(1, Math.floor((baseHp + r * perRound) * expFactor));
 }
 

@@ -53,8 +53,8 @@ function section(title) {
 }
 function ok(msg) { check(true, msg); console.log(`  + ${msg}`); }
 
-const CACHE_TOKEN = 'v20261208-v154';
-const STAMP_VALUE = '20261208-v154';
+const CACHE_TOKEN = 'v20261208-v161';
+const STAMP_VALUE = '20261208-v161';
 const STAMP = `?v=${STAMP_VALUE}`;
 const ELEMENT_COLORS = ['#67e8f9', '#fb923c', '#facc15', '#4ade80', '#2dd4bf'];
 const MECH_FORBIDDEN = ['#67e8f9', '#facc15', '#f0abfc', '#e879f9', '#f59e0b'];
@@ -166,8 +166,8 @@ section('铁律 6 · 全站 ?v= 与 sw.js CACHE_VERSION 单一单调');
     const swVersion = /const CACHE_VERSION\s*=\s*'([^']+)'/.exec(swJs)?.[1] || '';
     check(swVersion === CACHE_TOKEN, `sw.js CACHE_VERSION 必须为 ${CACHE_TOKEN}（实测 ${swVersion || '缺失'}）`);
     check(!swJs.includes('v20261208-v153'), 'sw.js 不得残留 v20261208-v153');
-    check(/Ver 15\.4/.test(indexHtml), 'index.html 可见版本必须为 Ver 15.4');
-    check(/<title>[^<]*Ver 15\.4<\/title>/.test(indexHtml), 'index.html <title> 必须为 Ver 15.4');
+    check(/Ver 16\.0/.test(indexHtml), 'index.html 可见版本必须为 Ver 16.0');
+    check(/<title>[^<]*Ver 16\.0<\/title>/.test(indexHtml), 'index.html <title> 必须为 Ver 16.0');
     check(!/Ver 15\.3/.test(indexHtml), 'index.html 不得残留 Ver 15.3');
 
     const stamps = [...indexHtml.matchAll(/[?&]v=([^"'`)\s]+)/g)].map(m => m[1]);

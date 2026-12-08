@@ -15,9 +15,12 @@
  */
 import {
     PLINKO_FEVER_CURSOR_TICK_SEC,
+    PLINKO_FEVER_IGNITION_DELAY_SEC,
     PLINKO_FEVER_SLOT_CAP,
     PLINKO_FEVER_THRESHOLD,
     PLINKO_FEVER_TOTAL_BONUS_CAP,
+    PLINKO_ZERO_BUCKET_START,
+    PLINKO_ZERO_BUCKET_END,
     applyPlinkoFeverToBoard,
     buildPlinkoBoardConfig,
     commitPlinkoFusion,
@@ -31,6 +34,7 @@ import {
     finishPlinkoForgeSession,
     getPlinkoFusionContext,
     getPlinkoRefineLockReason,
+    getRecipeStarEfficiencies,
     readPlinkoTalents,
     recordPlinkoFeverDrop,
     spawnPlinkoPhysicsBall,
@@ -1130,6 +1134,9 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
         feverPeakBonus: initialFever.totalBonusApplied || 0,
         feverCursorAccum: 0,
         feverIgnitionTimer: initialFever.active ? 1.15 : 0,
+        feverWarmupTimer: 0,
+        feverWarmupTotal: PLINKO_FEVER_IGNITION_DELAY_SEC,
+        feverFeedPulses: [],
         feverTrailSlots: [],
         primary: pair.primary,
         donor: pair.donor,
@@ -1670,28 +1677,21 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
     };
 
     const getPegPos = (row, col, W, H) => {
-        const topY = H * 0.135;
-        const botY = H * 0.785;
-        const rowH = (botY - topY) / board.rows;
-        const colSpacing = Math.min((W - 18) / board.bucketCount, 33);
-        const y = topY + row * rowH;
-        const rowWidth = row * colSpacing;
-        const x = W / 2 - rowWidth / 2 + col * colSpacing;
-        return { x, y, colSpacing, rowH, topY, botY };
+        const layout = getPlinkoLayout(W, H);
+        const y = layout.topY + row * layout.rowH;
+        const rowWidth = row * layout.colSpacing;
+        const x = W / 2 - rowWidth / 2 + col * layout.colSpacing;
+        return { x, y, colSpacing: layout.colSpacing, rowH: layout.rowH, topY: layout.topY, botY: layout.botY };
     };
 
     const getBucketRect = (bucketIdx, W, H) => {
-        const colSpacing = Math.min((W - 12) / board.bucketCount, 33);
-        const totalW = colSpacing * board.bucketCount;
-        const startX = (W - totalW) / 2;
-        const y = H * 0.82;
-        const h = Math.max(32, H * 0.15);
+        const layout = getPlinkoLayout(W, H);
         return {
-            x: startX + bucketIdx * colSpacing + 1.2,
-            y,
-            w: colSpacing - 2.4,
-            h,
-            cx: startX + (bucketIdx + 0.5) * colSpacing,
+            x: layout.startX + bucketIdx * layout.colSpacing + 1.2,
+            y: layout.bucketTopY,
+            w: layout.colSpacing - 2.4,
+            h: layout.bucketH,
+            cx: layout.startX + (bucketIdx + 0.5) * layout.colSpacing,
         };
     };
 
@@ -1813,8 +1813,19 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
                 </div>`;
         }
 
+        const effMap = getRecipeStarEfficiencies(displayPrimary || {}, game?.round || 1);
+        const effBadge = (label, eff) => {
+            const pct = Math.round((eff || 0) * 100);
+            const cls = pct >= 80 ? 'is-high' : (pct >= 40 ? 'is-mid' : 'is-low');
+            return `<span class="pf-eff-pill ${cls}" title="当前星级转换效率 ${pct}%">${label}${pct}%</span>`;
+        };
+        const effStripHtml = `<div class="pf-eff-strip">${effBadge('火', effMap.firepower.efficiency)}${effBadge('弹', effMap.ballistics.efficiency)}${effBadge('元', effMap.elements.efficiency)}</div>`;
+
         els.altar.innerHTML = `
-            ${primaryCardHtml}
+            <div style="min-width:0;display:flex;flex-direction:column;">
+                ${primaryCardHtml}
+                ${effStripHtml}
+            </div>
 
             <div class="pf-altar-mid">
                 <span class="pf-flow-arrow">⟵</span>
@@ -2597,6 +2608,9 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
         } else {
             audio.playFusionSlotLand(0, pan);
             spawnParticles(rect.cx, rect.y + 6, '#e879f9', 6, 1.7);
+            if (drop.bucket >= PLINKO_ZERO_BUCKET_START && drop.bucket <= PLINKO_ZERO_BUCKET_END) {
+                session.feverFeedPulses.push({ bucket: drop.bucket, life: 1.0 });
+            }
             session.floatTexts.push({
                 x: rect.cx,
                 y: rect.y - 4,
@@ -2607,14 +2621,16 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
             });
         }
 
-        // [Ver 15.1] 实时刷新 Fever 盘面：触发瞬间全盘金紫脉冲 + 全槽抬升至 ≥×1 + 加成游标立即首跳 +1
-        syncBoardFeverState({ triggerEffects: justTriggeredFever, W, H });
+        // [Ver 16.0] Fever 触发时先进入启动缓冲延迟（能量倒灌 -> 0倍槽逐一翻升 -> 游标点火），不瞬间起跑
         if (justTriggeredFever) {
-            for (const b of session.balls) {
-                if (b && !b.landed) b.isFeverBall = true;
-            }
-            els.sub.textContent = `🔥 FEVER 狂热！全槽 ≥×1 · 加成槽往返 +1（封顶 ×${PLINKO_FEVER_SLOT_CAP}）`;
-            advanceFeverCursorStep(W, H, true);
+            session.feverWarmupTimer = PLINKO_FEVER_IGNITION_DELAY_SEC;
+            session.feverWarmupTotal = PLINKO_FEVER_IGNITION_DELAY_SEC;
+            board.feverActive = false;
+            audio.playPlinkoFeverStart?.();
+            els.sub.textContent = '🔥 狂热充能满！0倍槽蓄势抬升中…';
+            renderFeverMeter();
+        } else {
+            syncBoardFeverState({ triggerEffects: false, W, H });
         }
 
         renderAltarSockets();
@@ -2628,6 +2644,7 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
 
     const finishInstant = () => {
         if (session.state !== 'dropping' && session.state !== 'dissolving') return;
+        session.feverWarmupTimer = 0;
         const { W, H } = syncCanvasSize();
         const layout = getPlinkoLayout(W, H);
         // 1) 未出膛的弹珠生成真实物理刚体
@@ -2736,6 +2753,11 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
         }
         session.committedDonorRefs = donorRefs.map(r => ({ ...r }));
         session.committedDonorRecipes = donorRecipes.map(r => ({ ...r }));
+        session.workCommitted = true;
+        if (els.cancel) {
+            els.cancel.disabled = true;
+            els.cancel.hidden = true;
+        }
         session.pendingMarbles = dissolveDonorsToMarbles(donorRecipes, board.talents);
         session.completedDrops = [];
         session.simulation = null;
@@ -2744,6 +2766,9 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
         session.feverDropsCount = 0;
         session.feverPeakBonus = session.fever.totalBonusApplied || 0;
         session.feverCursorAccum = 0;
+        session.feverWarmupTimer = 0;
+        session.feverWarmupTotal = PLINKO_FEVER_IGNITION_DELAY_SEC;
+        session.feverFeedPulses = [];
         session.feverTrailSlots = [];
         session.state = 'dissolving';
         session.dissolveTimer = 0;
@@ -2810,6 +2835,7 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
         renderAllDom();
     });
     els.cancel.addEventListener('click', () => {
+        if (session.workCommitted) return;
         if (session.state === 'dissolving' || session.state === 'dropping' || session.state === 'evolving') return;
         closePlinkoFusion(game);
         if (typeof options.onCancel === 'function') options.onCancel();
@@ -2963,11 +2989,27 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
             session.feverTrailSlots[ti].life -= dt * 3.2;
             if (session.feverTrailSlots[ti].life <= 0) session.feverTrailSlots.splice(ti, 1);
         }
+        for (let fi = session.feverFeedPulses.length - 1; fi >= 0; fi--) {
+            session.feverFeedPulses[fi].life -= dt * 2.8;
+            if (session.feverFeedPulses[fi].life <= 0) session.feverFeedPulses.splice(fi, 1);
+        }
+        const isFeverWarmingUp = session.state === 'dropping' && session.feverWarmupTimer > 0;
+        if (isFeverWarmingUp) {
+            session.feverWarmupTimer = Math.max(0, session.feverWarmupTimer - dt);
+            if (session.feverWarmupTimer <= 0) {
+                syncBoardFeverState({ triggerEffects: true, W, H });
+                for (const b of session.balls) {
+                    if (b && !b.landed) b.isFeverBall = true;
+                }
+                els.sub.textContent = `🔥 FEVER 狂热！全槽 ≥×1 · 加成槽往返 +1（封顶 ×${PLINKO_FEVER_SLOT_CAP}）`;
+                advanceFeverCursorStep(W, H, true);
+            }
+        }
         if (session.state === 'dropping') {
             if (!session.fever.active && session.fever.temporaryFever > 0) {
                 session.fever = decayPlinkoTemporaryFever(session.fever, dt);
                 renderFeverMeter();
-            } else if (session.fever.active) {
+            } else if (session.fever.active && !isFeverWarmingUp && session.feverWarmupTimer <= 0) {
                 session.feverCursorAccum += dt;
                 while (session.feverCursorAccum >= PLINKO_FEVER_CURSOR_TICK_SEC) {
                     session.feverCursorAccum -= PLINKO_FEVER_CURSOR_TICK_SEC;
@@ -3288,8 +3330,8 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
             }
         }
 
-        // 4. 演出阶段 2：按 ~240ms 间隔依次投放真实 2D 刚体属性弹珠（物理重力 + 碰撞）
-        if (session.state === 'dropping' && session.pendingMarbles.length > 0) {
+        // 4. 演出阶段 2：按 ~240ms 间隔依次投放真实 2D 刚体属性弹珠（Fever 启动缓冲期间暂停新球出膛）
+        if (session.state === 'dropping' && session.pendingMarbles.length > 0 && session.feverWarmupTimer <= 0) {
             session.dropElapsed += dt;
             const spawnInterval = 0.24;
             while (session.nextSpawnIndex < session.pendingMarbles.length
@@ -3546,6 +3588,115 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
         baseBarGrad.addColorStop(1, '#0e1017');
         ctx.fillStyle = baseBarGrad;
         ctx.fillRect(layout.startX - divW / 2, baseBarY, layout.totalW + divW, 5);
+
+        // 7.8 [Ver 16.0] 底部 Fever 能量条（精准对齐中间 6 个 ×0 槽 + 6 根黄铜导流管 + 启动缓冲倒灌动画）
+        if (layout.feverBarRect) {
+            const fb = layout.feverBarRect;
+            const fState = session.fever || createPlinkoFeverState({ bucketCount: board.bucketCount });
+            const fThreshold = Math.max(1, Number(fState.threshold) || PLINKO_FEVER_THRESHOLD);
+            const fActive = !!board.feverActive;
+            const warmupRatio = session.feverWarmupTimer > 0
+                ? Math.max(0, Math.min(1, 1 - session.feverWarmupTimer / Math.max(0.01, session.feverWarmupTotal || PLINKO_FEVER_IGNITION_DELAY_SEC)))
+                : 0;
+            const barShakeY = (session.feverWarmupTimer > 0 && warmupRatio < 0.38)
+                ? Math.sin(ts * 0.08) * 1.4
+                : 0;
+            const pulseMap = new Map();
+            for (const fp of session.feverFeedPulses) {
+                pulseMap.set(fp.bucket, Math.max(pulseMap.get(fp.bucket) || 0, fp.life));
+            }
+
+            // 6 根黄铜导流管：严格连接索引 3..8 的 ×0 槽底与下方能量条顶边
+            for (let zi = PLINKO_ZERO_BUCKET_START; zi <= PLINKO_ZERO_BUCKET_END; zi++) {
+                const zr = getBucketRect(zi, W, H);
+                const pipeTop = baseBarY + 3;
+                const pipeBot = fb.y + barShakeY;
+                const pipeH = Math.max(2, pipeBot - pipeTop);
+                const pipePulse = pulseMap.get(zi) || 0;
+                ctx.fillStyle = '#2d2418';
+                ctx.fillRect(zr.cx - 2.5, pipeTop, 5, pipeH);
+                const seqFlipDone = warmupRatio >= 0.38 && ((zi - PLINKO_ZERO_BUCKET_START) / 6) <= ((warmupRatio - 0.38) / 0.42);
+                if (pipePulse > 0.05 || fActive || session.feverWarmupTimer > 0) {
+                    ctx.fillStyle = (fActive || seqFlipDone)
+                        ? 'rgba(253, 224, 71, 0.85)'
+                        : (session.feverWarmupTimer > 0 ? 'rgba(232, 121, 249, 0.85)' : `rgba(232, 121, 249, ${(0.35 + pipePulse * 0.65).toFixed(2)})`);
+                    ctx.fillRect(zr.cx - 1.5, pipeTop, 3, pipeH);
+                    if (pipePulse > 0.1) {
+                        const orbY = pipeTop + (1 - pipePulse) * pipeH;
+                        ctx.beginPath();
+                        ctx.arc(zr.cx, orbY, 2.5, 0, Math.PI * 2);
+                        ctx.fillStyle = '#fde047';
+                        ctx.fill();
+                    }
+                }
+                // Warm-up 第 2 阶段：0 倍槽按序向上翻升亮环
+                if (session.feverWarmupTimer > 0 && warmupRatio >= 0.38) {
+                    const slotStart = 0.38 + ((zi - PLINKO_ZERO_BUCKET_START) / 6) * 0.42;
+                    if (warmupRatio >= slotStart && warmupRatio <= slotStart + 0.16) {
+                        ctx.save();
+                        ctx.strokeStyle = '#fde047';
+                        ctx.lineWidth = 2;
+                        ctx.strokeRect(zr.x + 1, zr.y + 1, zr.w - 2, zr.h - 2);
+                        ctx.restore();
+                    }
+                }
+            }
+
+            // 凹嵌 Fever 能量槽外框与进度
+            const barY = fb.y + barShakeY;
+            ctx.save();
+            ctx.fillStyle = '#0a0d16';
+            ctx.strokeStyle = (fActive || session.feverWarmupTimer > 0) ? '#fde047' : '#6b528c';
+            ctx.lineWidth = (fActive || session.feverWarmupTimer > 0) ? 1.6 : 1.1;
+            ctx.beginPath();
+            ctx.roundRect(fb.x, barY, fb.w, fb.h, 4);
+            ctx.fill();
+            ctx.stroke();
+
+            const innerX = fb.x + 2;
+            const innerY = barY + 2;
+            const innerW = Math.max(4, fb.w - 4);
+            const innerH = Math.max(4, fb.h - 4);
+            const persistFrac = fActive || session.feverWarmupTimer > 0
+                ? 1
+                : Math.min(1, (fState.persistentFever || 0) / fThreshold);
+            const tempFrac = fActive || session.feverWarmupTimer > 0
+                ? 0
+                : Math.min(1 - persistFrac, (fState.temporaryFever || 0) / fThreshold);
+
+            if (persistFrac > 0) {
+                const pGrad = ctx.createLinearGradient(innerX, innerY, innerX + innerW * persistFrac, innerY);
+                pGrad.addColorStop(0, '#c026d3');
+                pGrad.addColorStop(0.55, '#f59e0b');
+                pGrad.addColorStop(1, '#fde047');
+                ctx.fillStyle = pGrad;
+                ctx.fillRect(innerX, innerY, innerW * persistFrac, innerH);
+            }
+            if (tempFrac > 0) {
+                ctx.fillStyle = 'rgba(232, 121, 249, 0.58)';
+                ctx.fillRect(innerX + innerW * persistFrac, innerY, innerW * tempFrac, innerH);
+            }
+
+            // 10 格刻度线
+            ctx.fillStyle = 'rgba(9, 11, 18, 0.55)';
+            for (let t = 1; t < 10; t++) {
+                const tx = innerX + (innerW * t) / 10;
+                ctx.fillRect(tx - 0.5, innerY, 1, innerH);
+            }
+
+            // 极简居中读数
+            ctx.font = '900 9px "Microsoft YaHei", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillStyle = '#fef9c3';
+            const barText = fActive
+                ? `🔥 狂热 +${fState.totalBonusApplied}`
+                : (session.feverWarmupTimer > 0
+                    ? '🔥 狂热蓄势…'
+                    : `×0蓄能 ${formatFeverNum(fState.totalFever)}/${fThreshold}`);
+            ctx.fillText(barText, fb.x + fb.w * 0.5, barY + fb.h * 0.5 + 0.5);
+            ctx.restore();
+        }
 
         // 8. [Ver 14.0] 绘制真实物理自转元素弹珠（仅内部纹样随 ball.rot 旋转；底部投影与左上外高光严格锁定世界方向）
         for (const ball of session.balls) {

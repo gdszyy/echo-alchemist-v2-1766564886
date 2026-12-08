@@ -21,9 +21,20 @@ import { workshopCloneRecipes } from '../workshop_flow.js';
 
 export const ELEMENTAL_REFINE_KEYS = Object.freeze(['pyro', 'cryo', 'lightning', 'venom']);
 export const MAX_REFINE_PER_RUN = 6;
+
+export function getRunRefineCap(game) {
+    const mode = game?.campaignMode || 'standard_20f';
+    if (mode !== 'campaign_100f' && mode !== 'endless_101+') {
+        return MAX_REFINE_PER_RUN;
+    }
+    const round = Math.max(1, Math.floor(Number(game?.round) || 1));
+    const actBonusSteps = Math.floor((round - 1) / 20);
+    return MAX_REFINE_PER_RUN + actBonusSteps * 4;
+}
 export const MAX_REFINE_RANK = 3;
-export const REFINE_BASE_CHANCE = 0.10;
-export const REFINE_FAILURE_PITY_STEP = 0.15;
+export const REFINE_BASE_CHANCE = 0.05;
+export const REFINE_MAX_CHANCE = 0.45;
+export const REFINE_FAILURE_PITY_STEP = 0;
 export const REFINE_FAILURE_FRAGMENT_REFUND = 3;
 export const ROMAN_RANKS = Object.freeze(['', 'Ⅰ', 'Ⅱ', 'Ⅲ']);
 export const DISCOVERED_REFINE_STORAGE_KEY = 'echo_alchemist_v133_discovered_refine_forms';
@@ -174,16 +185,16 @@ const _RECIPE_MAP = {
         color: '#5eead4',
         bg: 'rgba(94, 234, 212, 0.18)',
         border: 'rgba(94, 234, 212, 0.72)',
-        floor: 2,
-        step: 0.10,
-        requireSummary: '弹射 3/6/9 起炼（12/15/18 满额）',
-        costSummary: '成功耗 2/4/6 弹射（保底留 2）',
+        floor: 4,
+        step: 0.015,
+        requireSummary: '弹射 28/46/70 起炼（≥3★，无保底）',
+        costSummary: '成功耗 8/14/20 弹射（留 4）',
         gainSummary: '4锚风阵(蝶/道/核/飓) → 聚怪减速 → 6锚终阵',
-        desc: '淬炼弹射余威铸就超凡疾风态：保留 ≥2 层弹射与全部连射，每跳落风锚按真实几何构型自动织出蝴蝶双三角/风道/风暴核/大飓风，高阶叠加网格安全聚怪与 6 锚风暴。',
+        desc: '淬炼弹射余威铸就超凡疾风态：保留 ≥4 层弹射与全部连射，每跳落风锚按真实几何构型自动织出蝴蝶双三角/风道/风暴核/大飓风，高阶叠加网格安全聚怪与 6 锚风暴。',
         tiers: freezeTiers(
-            { minReq: 3, fullReq: 12, step: 0.10, cost: 2, floor: 2, effect: '每跳落风锚（≤4/发），4锚按几何构型织出蝴蝶双三角/风道/风暴核/大飓风' },
-            { minReq: 6, fullReq: 15, step: 0.10, cost: 4, floor: 2, effect: '每跳落风锚（≤5/发），4锚风阵叠加网格安全聚怪 + 减速30%' },
-            { minReq: 9, fullReq: 18, step: 0.10, cost: 6, floor: 2, effect: '每跳落风锚（≤6/发·上限6），织就六锚超级飓风终阵与收口爆发' },
+            { minReq: 28, fullReq: 64,  step: 0.015, cost: 8,  floor: 4, effect: '每跳落风锚（≤4/发），4锚按几何构型织出蝴蝶双三角/风道/风暴核/大飓风' },
+            { minReq: 46, fullReq: 92,  step: 0.015, cost: 14, floor: 4, effect: '每跳落风锚（≤5/发），4锚风阵叠加网格安全聚怪 + 减速30%' },
+            { minReq: 70, fullReq: 130, step: 0.015, cost: 20, floor: 4, effect: '每跳落风锚（≤6/发·上限6），织就六锚超级飓风终阵与收口爆发' },
         ),
     }),
     sword: Object.freeze({
@@ -198,16 +209,16 @@ const _RECIPE_MAP = {
         color: '#7dd3fc',
         bg: 'rgba(125, 211, 252, 0.18)',
         border: 'rgba(125, 211, 252, 0.72)',
-        floor: 1,
-        step: 0.15,
-        requireSummary: '穿透 2/4/6 起炼（8/10/12 满额）',
-        costSummary: '成功耗 1/2/4 穿透（保底留 1）',
+        floor: 2,
+        step: 0.02,
+        requireSummary: '穿透 14/24/36 起炼（≥3★，无保底）',
+        costSummary: '成功耗 4/7/10 穿透（留 2）',
         gainSummary: '每穿生子剑+剑气斩 → 1.2s 剑墙 → 万剑归宗',
         desc: '淬炼穿透锐意凝出超凡飞剑剑意：绝不锁连射，母剑每穿敌召唤联结子剑、挥范围剑气斩并令群剑集火标记目标，高阶叠加驻场剑墙与 3 剑痕万剑归宗齐射。',
         tiers: freezeTiers(
-            { minReq: 2, fullReq: 8,  step: 0.15, cost: 1, floor: 1, effect: '每穿透生联结子剑 + 范围剑气斩 + 群剑集火索敌，叠剑痕斩（0.6×伤）' },
-            { minReq: 4, fullReq: 10, step: 0.15, cost: 2, floor: 1, effect: '穿透轨线额外驻留 1.2s 青白剑气光墙持续切割，母剑终结重置子剑' },
-            { minReq: 6, fullReq: 12, step: 0.15, cost: 4, floor: 1, effect: '叠加 3 层剑痕清零引爆「万剑归宗」齐射，子剑无限追猎余敌' },
+            { minReq: 14, fullReq: 34, step: 0.02, cost: 4,  floor: 2, effect: '每穿透生联结子剑 + 范围剑气斩 + 群剑集火索敌，叠剑痕斩（0.6×伤）' },
+            { minReq: 24, fullReq: 50, step: 0.02, cost: 7,  floor: 2, effect: '穿透轨线额外驻留 1.2s 青白剑气光墙持续切割，母剑终结重置子剑' },
+            { minReq: 36, fullReq: 72, step: 0.02, cost: 10, floor: 2, effect: '叠加 3 层剑痕清零引爆「万剑归宗」齐射，子剑无限追猎余敌' },
         ),
     }),
     cluster: Object.freeze({
@@ -222,16 +233,16 @@ const _RECIPE_MAP = {
         color: '#fbbf24',
         bg: 'rgba(251, 191, 36, 0.18)',
         border: 'rgba(251, 191, 36, 0.72)',
-        floor: 1,
-        step: 0.15,
-        requireSummary: '散射 2/4/6 起炼（8/10/12 满额）',
-        costSummary: '成功耗 1/2/4 散射（保底留 1）',
+        floor: 2,
+        step: 0.025,
+        requireSummary: '散射 11/19/29 起炼（≥3★，无保底）',
+        costSummary: '成功耗 3/5/8 散射（留 2）',
         gainSummary: '二段裂变 → 磁吸弹幕 → 陨星砸列',
         desc: '淬炼散射齐射火力凝出集束星雨：首命中扇形二段裂变、飞行磁吸微转向、最高阶对最密列降下 3 道陨星雨。',
         tiers: freezeTiers(
-            { minReq: 2, fullReq: 8,  step: 0.15, cost: 1, floor: 1, effect: '首命中向后排扇形迸裂 2 枚高能子破片（不递归）' },
-            { minReq: 4, fullReq: 10, step: 0.15, cost: 2, floor: 1, effect: '散射与破片弹体自动温和磁吸索敌（偏角 ≤ ±12°）' },
-            { minReq: 6, fullReq: 12, step: 0.15, cost: 4, floor: 1, effect: '发射 0.35s 后向最密敌列降下 3 道垂直陨星雨' },
+            { minReq: 11, fullReq: 26, step: 0.025, cost: 3, floor: 2, effect: '首命中向后排扇形迸裂 2 枚高能子破片（不递归）' },
+            { minReq: 19, fullReq: 38, step: 0.025, cost: 5, floor: 2, effect: '散射与破片弹体自动温和磁吸索敌（偏角 ≤ ±12°）' },
+            { minReq: 29, fullReq: 56, step: 0.025, cost: 8, floor: 2, effect: '发射 0.35s 后向最密敌列降下 3 道垂直陨星雨' },
         ),
     }),
     solar: Object.freeze({
@@ -246,16 +257,16 @@ const _RECIPE_MAP = {
         color: '#fdba74',
         bg: 'rgba(251, 146, 60, 0.18)',
         border: 'rgba(251, 146, 60, 0.72)',
-        floor: 1,
-        step: 0.10,
-        requireSummary: '火焰 3/6/9 起炼（12/15/18 满额）',
-        costSummary: '成功耗 2/4/6 火焰（保底留 1）',
+        floor: 3,
+        step: 0.015,
+        requireSummary: '火焰 24/40/62 起炼（≥3★，无保底）',
+        costSummary: '成功耗 6/10/16 火焰（留 3）',
         gainSummary: '焦土格 → 过热十字爆 → 破盾热浪',
         desc: '四象升华·火：命中灼刻 2 回合焦土格，Ⅱ 阶击杀过热目标十字引爆，Ⅲ 阶火伤剥盾并掀起全场热浪。',
         tiers: freezeTiers(
-            { minReq: 3, fullReq: 12, step: 0.10, cost: 2, floor: 1, effect: '命中在敌格留 2 回合焦土格，持续灼伤停留/踩入敌军' },
-            { minReq: 6, fullReq: 15, step: 0.10, cost: 4, floor: 1, effect: '击杀过热（温度 ≥50）目标引爆十字邻格火环' },
-            { minReq: 9, fullReq: 18, step: 0.10, cost: 6, floor: 1, effect: '火伤剥离 1 层护盾并释放全场热浪波' },
+            { minReq: 24, fullReq: 56,  step: 0.015, cost: 6,  floor: 3, effect: '命中在敌格留 2 回合焦土格，持续灼伤停留/踩入敌军' },
+            { minReq: 40, fullReq: 82,  step: 0.015, cost: 10, floor: 3, effect: '击杀过热（温度 ≥50）目标引爆十字邻格火环' },
+            { minReq: 62, fullReq: 116, step: 0.015, cost: 16, floor: 3, effect: '火伤剥离 1 层护盾并释放全场热浪波' },
         ),
     }),
     permafrost: Object.freeze({
@@ -270,16 +281,16 @@ const _RECIPE_MAP = {
         color: '#67e8f9',
         bg: 'rgba(103, 232, 249, 0.18)',
         border: 'rgba(103, 232, 249, 0.72)',
-        floor: 1,
-        step: 0.10,
-        requireSummary: '冰霜 3/6/9 起炼（12/15/18 满额）',
-        costSummary: '成功耗 2/4/6 冰霜（保底留 1）',
+        floor: 3,
+        step: 0.015,
+        requireSummary: '冰霜 24/40/62 起炼（≥3★，无保底）',
+        costSummary: '成功耗 6/10/16 冰霜（留 3）',
         gainSummary: '霜寒溅射 → 冰柱路障 → 极寒斩杀',
         desc: '四象升华·冰：命中冻结目标溅射邻格，Ⅱ 阶击杀冻结目标立起 1 回合冰棱柱阻挡后排下移，Ⅲ 阶极寒斩杀。',
         tiers: freezeTiers(
-            { minReq: 3, fullReq: 12, step: 0.10, cost: 2, floor: 1, effect: '命中冰冷/冻结目标向邻格溅射低温霜寒' },
-            { minReq: 6, fullReq: 15, step: 0.10, cost: 4, floor: 1, effect: '击杀冻结目标生成 1 回合冰棱柱路障阻挡同列后排下移' },
-            { minReq: 9, fullReq: 18, step: 0.10, cost: 6, floor: 1, effect: '极寒斩杀血量 <15% 的冻结非 Boss（对 Boss 额外 5% 碎冰伤）' },
+            { minReq: 24, fullReq: 56,  step: 0.015, cost: 6,  floor: 3, effect: '命中冰冷/冻结目标向邻格溅射低温霜寒' },
+            { minReq: 40, fullReq: 82,  step: 0.015, cost: 10, floor: 3, effect: '击杀冻结目标生成 1 回合冰棱柱路障阻挡同列后排下移' },
+            { minReq: 62, fullReq: 116, step: 0.015, cost: 16, floor: 3, effect: '极寒斩杀血量 <15% 的冻结非 Boss（对 Boss 额外 5% 碎冰伤）' },
         ),
     }),
     tesla: Object.freeze({
@@ -294,16 +305,16 @@ const _RECIPE_MAP = {
         color: '#facc15',
         bg: 'rgba(250, 204, 21, 0.18)',
         border: 'rgba(250, 204, 21, 0.72)',
-        floor: 1,
-        step: 0.10,
-        requireSummary: '闪电 3/6/9 起炼（12/15/18 满额）',
-        costSummary: '成功耗 2/4/6 闪电（保底留 1）',
+        floor: 3,
+        step: 0.015,
+        requireSummary: '闪电 24/40/62 起炼（≥3★，无保底）',
+        costSummary: '成功耗 6/10/16 闪电（留 3）',
         gainSummary: '引雷针导弧 → 高压电网 → 电弧破盾',
         desc: '四象升华·雷：为高血目标挂 2 回合引雷针导引全队电弧，Ⅱ 阶双针结成高压电网，Ⅲ 阶电弧直接剥盾。',
         tiers: freezeTiers(
-            { minReq: 3, fullReq: 12, step: 0.10, cost: 2, floor: 1, effect: '为最高血目标挂 2 回合引雷针，他击导引电弧（每发限3次）' },
-            { minReq: 6, fullReq: 15, step: 0.10, cost: 4, floor: 1, effect: '双引雷针敌军之间结成高压电网线电击穿线敌军' },
-            { minReq: 9, fullReq: 18, step: 0.10, cost: 6, floor: 1, effect: '磁暴电弧击中直接剥离 1 层护盾' },
+            { minReq: 24, fullReq: 56,  step: 0.015, cost: 6,  floor: 3, effect: '为最高血目标挂 2 回合引雷针，他击导引电弧（每发限3次）' },
+            { minReq: 40, fullReq: 82,  step: 0.015, cost: 10, floor: 3, effect: '双引雷针敌军之间结成高压电网线电击穿线敌军' },
+            { minReq: 62, fullReq: 116, step: 0.015, cost: 16, floor: 3, effect: '磁暴电弧击中直接剥离 1 层护盾' },
         ),
     }),
     plague: Object.freeze({
@@ -318,16 +329,16 @@ const _RECIPE_MAP = {
         color: '#4ade80',
         bg: 'rgba(74, 222, 128, 0.18)',
         border: 'rgba(74, 222, 128, 0.72)',
-        floor: 1,
-        step: 0.10,
-        requireSummary: '剧毒 3/6/9 起炼（12/15/18 满额）',
-        costSummary: '成功耗 2/4/6 剧毒（保底留 1）',
+        floor: 3,
+        step: 0.015,
+        requireSummary: '剧毒 24/40/62 起炼（≥3★，无保底）',
+        costSummary: '成功耗 6/10/16 剧毒（留 3）',
         gainSummary: '十字传染 → 行动跳毒蚀盾 → 全场引爆',
         desc: '四象升华·毒：击杀中毒目标 100% 毒层传染十字邻格，Ⅱ 阶行动提前跳毒蚀盾，Ⅲ 阶引爆全场毒囊。',
         tiers: freezeTiers(
-            { minReq: 3, fullReq: 12, step: 0.10, cost: 2, floor: 1, effect: '击杀中毒目标将 100% 剩余毒层传染给十字邻格敌军' },
-            { minReq: 6, fullReq: 15, step: 0.10, cost: 4, floor: 1, effect: '敌军回合行动时提前结算一次毒伤并蚀穿 1 层护盾/护甲' },
-            { minReq: 9, fullReq: 18, step: 0.10, cost: 6, floor: 1, effect: '引爆全场毒囊按软上限结算爆发毒伤' },
+            { minReq: 24, fullReq: 56,  step: 0.015, cost: 6,  floor: 3, effect: '击杀中毒目标将 100% 剩余毒层传染给十字邻格敌军' },
+            { minReq: 40, fullReq: 82,  step: 0.015, cost: 10, floor: 3, effect: '敌军回合行动时提前结算一次毒伤并蚀穿 1 层护盾/护甲' },
+            { minReq: 62, fullReq: 116, step: 0.015, cost: 16, floor: 3, effect: '引爆全场毒囊按软上限结算爆发毒伤' },
         ),
     }),
     prism: Object.freeze({
@@ -342,17 +353,17 @@ const _RECIPE_MAP = {
         color: '#f0abfc',
         bg: 'rgba(240, 171, 252, 0.18)',
         border: 'rgba(240, 171, 252, 0.72)',
-        floor: 1,
-        step: 0.10,
+        floor: 2,
+        step: 0.015,
         minDistinctElements: 2,
-        requireSummary: '≥2种元素总层 4/7/10 起炼（12/15/18 满额 · 不含散射）',
-        costSummary: '按比例耗 2/4/6 元素（各在场元素留 ≥1）',
+        requireSummary: '≥2种元素总层 21/36/56 起炼（≥3★，无保底）',
+        costSummary: '按比例耗 6/10/16 元素（各留 ≥1）',
         gainSummary: '强制反应 → Boss破绽补齐 → 全谱折射',
         desc: '混修多元素专属反应核（绝不吃散射）：同帧强触元素反应，Ⅱ 阶自动补齐 Boss 破绽，Ⅲ 阶全光谱双折射扩散。',
         tiers: freezeTiers(
-            { minReq: 4,  fullReq: 12, step: 0.10, cost: 2, floor: 1, effect: '同帧强制触发弹内 ≥2 种元素反应加成（热震/超导/燃爆/电蚀）' },
-            { minReq: 7,  fullReq: 15, step: 0.10, cost: 4, floor: 1, effect: '命中 Boss 自动按破绽谱补齐 +1 层破绽属性' },
-            { minReq: 10, fullReq: 18, step: 0.10, cost: 6, floor: 1, effect: '向至多 2 名邻近敌军折射全光谱光束扩散元素状态' },
+            { minReq: 21, fullReq: 50,  step: 0.015, cost: 6,  floor: 2, effect: '同帧强制触发弹内 ≥2 种元素反应加成（热震/超导/燃爆/电蚀）' },
+            { minReq: 36, fullReq: 74,  step: 0.015, cost: 10, floor: 2, effect: '命中 Boss 自动按破绽谱补齐 +1 层破绽属性' },
+            { minReq: 56, fullReq: 106, step: 0.015, cost: 16, floor: 2, effect: '向至多 2 名邻近敌军折射全光谱光束扩散元素状态' },
         ),
     }),
 };
@@ -850,15 +861,17 @@ export function inheritRefinementOnReplace(oldRecipe, newRecipe) {
             newRecipe.level = Math.max(Number(newRecipe.level) || 1, finalRank);
         }
     }
-    for (const [rawKey, rawVal] of Object.entries(oldPity)) {
-        const key = normalizeRefineFormKey(rawKey);
-        const val = Number(rawVal);
-        if (!key || !Number.isFinite(val) || val <= 0) continue;
-        if (getRefineRank(newRecipe, key) >= MAX_REFINE_RANK) continue;
-        const halved = round4(val * 0.5);
-        if (halved > 0) {
-            const cur = getRefinePity(newRecipe, key);
-            targetRefine.pity[key] = round4(Math.max(cur, halved));
+    if (REFINE_FAILURE_PITY_STEP > 0) {
+        for (const [rawKey, rawVal] of Object.entries(oldPity)) {
+            const key = normalizeRefineFormKey(rawKey);
+            const val = Number(rawVal);
+            if (!key || !Number.isFinite(val) || val <= 0) continue;
+            if (getRefineRank(newRecipe, key) >= MAX_REFINE_RANK) continue;
+            const halved = round4(val * 0.5);
+            if (halved > 0) {
+                const cur = getRefinePity(newRecipe, key);
+                targetRefine.pity[key] = round4(Math.max(cur, halved));
+            }
         }
     }
     return newRecipe;
@@ -994,17 +1007,10 @@ export function calcRefinementChance(recipe, formKey, opts = {}) {
     if (def.formKey === 'prism' && distinctElements < (def.minDistinctElements || 2)) return 0;
     if (layers < tier.minReq) return 0;
 
-    const ticketApplied = resolveTicketFlag(opts, nextRank);
-    if (ticketApplied) return 1.0;
-
-    const pityBonus = Number.isFinite(Number(opts?.pityOverride))
-        ? Math.max(0, Number(opts.pityOverride))
-        : getRefinePity(recipe, key);
-    const ticketBonus = ticketApplied ? 1.0 : 0;
     const base = layers >= tier.fullReq
-        ? 1.0
+        ? REFINE_MAX_CHANCE
         : REFINE_BASE_CHANCE + (layers - tier.minReq) * tier.step;
-    return round4(clamp(base + pityBonus + ticketBonus, REFINE_BASE_CHANCE, 1.0));
+    return round4(clamp(base, REFINE_BASE_CHANCE, REFINE_MAX_CHANCE));
 }
 
 /**
@@ -1107,28 +1113,27 @@ export function evaluateRefinementStatus(recipe, formKey, opts = {}) {
         };
     }
 
-    const ticketApplied = resolveTicketFlag(opts, nextRank);
+    const ticketApplied = false;
     const prismDistinctOk = def.formKey !== 'prism' || distinctElements >= (def.minDistinctElements || 2);
     const layerOk = layers >= tier.minReq;
 
+    const refineCap = getRunRefineCap(game);
     let reason = '';
-    if (game && runRefineCount >= MAX_REFINE_PER_RUN) {
-        reason = `本局精炼已达上限（${MAX_REFINE_PER_RUN}/${MAX_REFINE_PER_RUN}）`;
+    if (game && runRefineCount >= refineCap) {
+        reason = `本局精炼已达上限（${refineCap}/${refineCap}）`;
     } else if (refinedThisRound) {
         reason = '该弹本回合已精炼，下回合可继续升阶';
     } else if (!prismDistinctOk) {
         reason = `需至少 ${def.minDistinctElements} 种元素（当前 ${distinctElements} 种，不含散射）`;
     } else if (!layerOk) {
-        reason = `需${def.sourceLabel} ≥ ${tier.minReq}（当前 ${layers}）`;
+        reason = `需${def.sourceLabel} ≥ ${tier.minReq}（当前 ${layers}，需达 3★）`;
     }
 
     const eligible = !reason;
     const rawBase = (prismDistinctOk && layerOk)
-        ? (layers >= tier.fullReq ? 1.0 : round4(clamp(REFINE_BASE_CHANCE + (layers - tier.minReq) * tier.step, REFINE_BASE_CHANCE, 1.0)))
+        ? (layers >= tier.fullReq ? REFINE_MAX_CHANCE : round4(clamp(REFINE_BASE_CHANCE + (layers - tier.minReq) * tier.step, REFINE_BASE_CHANCE, REFINE_MAX_CHANCE)))
         : 0;
-    const chance = eligible
-        ? (ticketApplied ? 1.0 : round4(clamp(rawBase + pityBonus, REFINE_BASE_CHANCE, 1.0)))
-        : 0;
+    const chance = eligible ? rawBase : 0;
 
     const progressRatio = eligible
         ? chance
@@ -1468,8 +1473,8 @@ export function applyRefinementToBullet(game, targetRef, formKey, opts = {}) {
     const prevRank = getRefineRank(currentRecipe, key);
     const nextRank = prevRank + 1;
 
-    // 真实局内必须持有 firstRefineTicket 才能消费首炼券（且仅限 Ⅰ 阶；明确传 useTicket: false 时可暂存不用）
-    const canUseRealTicket = !!game.firstRefineTicket && nextRank === 1 && opts?.useTicket !== false;
+    // [Ver 16.0] 用户要求低概率精炼、不给保底：取消首炼券强制必成
+    const canUseRealTicket = false;
     const evalOpts = { game, useTicket: canUseRealTicket };
     const status = evaluateRefinementStatus(currentRecipe, key, evalOpts);
     if (!status.eligible) {
@@ -1548,8 +1553,7 @@ export function applyRefinementToBullet(game, targetRef, formKey, opts = {}) {
     }
 
     const failRefine = ensureRefineStruct(clonedFailed);
-    const prevPity = getRefinePity(currentRecipe, key);
-    const newPity = round4(prevPity + REFINE_FAILURE_PITY_STEP);
+    const newPity = 0;
     failRefine.pity[key] = newPity;
     delete clonedFailed._marbleIndex;
 

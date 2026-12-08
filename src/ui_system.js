@@ -44,6 +44,7 @@ import { mountAmmoFusionEntry } from './ui/ammo_fusion.js';
 import { issueWorkshopSelection } from './workshop_regrind.js';
 import { ensureAmmoVault, openAmmoVaultModal } from './combat/ammo_vault.js';
 import { showAlchemistWorkshopHall, closeAlchemistWorkshopHall } from './ui/workshop_hall_ui.js';
+import { showBossPackSelection } from './ui/boss_pack_reward_ui.js';
 import {
     isMerchantVisitingThisRound,
     getMerchantVisitSummary,
@@ -1495,6 +1496,10 @@ export const ui_system = {
      * @description [Ver 15.1] 普通局 R2+ 回合炼金工坊三仪殿（分馏研磨 / 熔炉合成 / 符文打造，
      *              彻底移除旧版送破绽符文选项）+ 神秘炼金商限时到访第 4 席位与立绘到访演出。
      */
+    ui_showBossPackSelection(reward = {}, options = {}) {
+        return showBossPackSelection(this, reward, options);
+    },
+
     ui_showNormalWorkshopDispatch(terminalKey, dispatchOptions = {}) {
         if (this._normalDispatchActive) return true;
         const container = document.body || document.getElementById('game-container');
@@ -1552,7 +1557,18 @@ export const ui_system = {
 
             if (choiceId === 'grind' || choiceId === 'regrind_or_pack') {
                 this._lastNormalDispatchRound = this.round || 2;
-                this.sys_queueRoundStartReward({
+                const purchasedPack = Array.isArray(this.pendingGrindMaterialPacks) && this.pendingGrindMaterialPacks.length > 0
+                    ? this.pendingGrindMaterialPacks.shift()
+                    : null;
+                this.sys_queueRoundStartReward(purchasedPack ? {
+                    type: 'marble_pack',
+                    packId: purchasedPack.packDirection || 'mixed',
+                    source: 'grind_material_pack',
+                    sourceLabel: purchasedPack.name || '商店研磨料包',
+                    preservePackSize: true,
+                    marbleTypes: purchasedPack.marbleTypes.slice(),
+                    round: this.round || 2,
+                } : {
                     type: 'marble_pack',
                     packId: 'mixed',
                     source: 'round_dispatch',
@@ -1609,16 +1625,11 @@ export const ui_system = {
             }
 
             if (choiceId === 'merchant_shop') {
-                const departFromMerchant = () => {
-                    this._lastNormalDispatchRound = this.round || 2;
-                    this.sys_startRoundStartResolver();
-                };
                 if (typeof this.ui_showRunShop === 'function') {
                     this.ui_showRunShop(() => {
                         reopenHall();
                     }, {
                         reason: 'workshop_merchant',
-                        onDepart: departFromMerchant,
                     });
                 } else {
                     reopenHall();
@@ -1633,6 +1644,22 @@ export const ui_system = {
             showAmmoVault,
             merchantStation,
             onChoice: choose,
+            onSkipCombat: (bonusFragments) => {
+                if (resolved) return;
+                resolved = true;
+                closeAlchemistWorkshopHall(this);
+                dismissMerchantArrivalCeremony(this, 'skip_to_combat');
+                const bonus = Math.max(0, Math.floor(Number(bonusFragments) || 0));
+                if (bonus > 0) {
+                    this.runFragments = Math.max(0, Math.floor(Number(this.runFragments) || 0)) + bonus;
+                    this._displayedRunFragments = this.runFragments;
+                    this.ui_updateRunFragments?.({ pulse: true, delta: bonus });
+                }
+                this._lastNormalDispatchRound = this.round || 2;
+                showToast(`⚔️ 直接开战！获赠 ${bonus} 局内碎片`);
+                this.sys_saveRunState?.();
+                this.sys_startRoundStartResolver();
+            },
             onOpenCodex: () => {
                 this.ui_openTruthBook?.({ fromOverlay: true, entryId: 'truth_core_workshop_dispatch' });
             },

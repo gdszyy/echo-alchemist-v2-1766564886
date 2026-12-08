@@ -47,6 +47,8 @@ const WEAK_POINTS = {
     tesla: [0.5, 0.48],
     chimera: [0.5, 0.49],
     ouroboros: [0.5, 0.1],
+    custos: [0.5, 0.50],
+    arche: [0.5, 0.48],
 };
 
 function attachmentSlots(g, e, cx, cy, radius) {
@@ -255,5 +257,19 @@ export function drawEquipment(g, e, x, y, w, h, tick, quality, scale, body, tran
             pixelLine(g, wx + sign * r, wy - r, wx + sign * r, wy - 1, color);
             pixelLine(g, wx + sign * r, wy + 2, wx + sign * r, wy + r, color);
         }
+        // 纯视觉破绽属性图标提示（零汉字说明，直接以像素属性徽标指明克制属性）
+        const vulnAttrs = typeof e._getBossVulnerabilityProfile === 'function'
+            ? (e._getBossVulnerabilityProfile()?.attrs || [])
+            : (CONFIG?.balance?.bossConfigs?.[e.bossType]?.vulnerability?.attrs || []);
+        const showAttrs = vulnAttrs.filter(a => ATTRIBUTE_STYLE[a]).slice(0, 2);
+        showAttrs.forEach((attrKey, idx) => {
+            const st = ATTRIBUTE_STYLE[attrKey];
+            const iconCanvas = getIcon(st.icon, st.ramp, { dim: !exposed && ratio < 0.15 });
+            if (iconCanvas) {
+                const ix = Math.round(wx - (showAttrs.length * 8) / 2 + idx * 9);
+                const iy = Math.round(wy - r - 9);
+                g.drawImage(iconCanvas, ix, iy, 7, 7);
+            }
+        });
     }
 }

@@ -110,9 +110,9 @@ await verifyAsync('V13.2#3', '1★–5★ 精确阈值、穿透/散射高于弹�
     } = await import('../src/ui/bullet_card.js');
 
     // 明确 5 档阈值定义
-    assert.deepEqual([...STAR_DIMENSION_RULES.firepower.thresholds], [2, 5, 9, 14, 20]);
-    assert.deepEqual([...STAR_DIMENSION_RULES.ballistics.thresholds], [2.5, 6, 11, 17, 24]);
-    assert.deepEqual([...STAR_DIMENSION_RULES.elements.thresholds], [2, 5, 9, 14, 20]);
+    assert.deepEqual([...STAR_DIMENSION_RULES.firepower.thresholds], [4, 10, 24, 58, 140]);
+    assert.deepEqual([...STAR_DIMENSION_RULES.ballistics.thresholds], [5, 12, 28, 66, 156]);
+    assert.deepEqual([...STAR_DIMENSION_RULES.elements.thresholds], [4, 10, 24, 58, 140]);
 
     // 穿透 & 散射权重显著高于弹射，且散射 > 穿透 > 弹射
     const w = STAR_DIMENSION_RULES.ballistics.weights;
@@ -124,9 +124,9 @@ await verifyAsync('V13.2#3', '1★–5★ 精确阈值、穿透/散射高于弹�
     assert.ok(p3.ballistics.exactStars > b3.ballistics.exactStars, `同 3 层穿透(${p3.ballistics.exactStars}) 应高于弹射(${b3.ballistics.exactStars})`);
 
     // 连续水平进度映射（支持半星）
-    assert.equal(scoreToExactStars(1, STAR_DIMENSION_RULES.firepower.thresholds), 0.5);
-    assert.equal(scoreToExactStars(2, STAR_DIMENSION_RULES.firepower.thresholds), 1.0);
-    assert.equal(scoreToExactStars(20, STAR_DIMENSION_RULES.firepower.thresholds), 5.0);
+    assert.equal(scoreToExactStars(2, STAR_DIMENSION_RULES.firepower.thresholds), 0.5);
+    assert.equal(scoreToExactStars(4, STAR_DIMENSION_RULES.firepower.thresholds), 1.0);
+    assert.equal(scoreToExactStars(140, STAR_DIMENSION_RULES.firepower.thresholds), 5.0);
 
     // SVG 水平进度条含 clipPath、Ver 14.0 无灰描边净光星体、蔚蓝连射色 (#60a5fa) 与零不明黄色
     const fpMix = computeBulletStarProfile({ damage: 5, multicast: 1 });

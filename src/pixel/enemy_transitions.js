@@ -70,19 +70,24 @@ export function drawTransformedEnemyBody(g, enemy, game, sprite, x, y, w, h) {
 
 // @perf-impact: snapshots are bounded by the actual replaced board occupants; low retains contact/collapse, not debris.
 export function drawBossCrush(g, boss, game, transform, quality) {
+    if (!boss || !boss.active || boss.hp <= 0) { crushes.delete(boss); return; }
     const entry = crushes.get(boss);
     if (!valid(entry, game, boss) || !['combat', 'training'].includes(game?.phase)) return;
     const now = clock(boss, game), quiet = reduced(), scale = Math.hypot(transform.a, transform.b) || 1;
     const bottom = boss.pos.y + boss.height / 2;
     for (const item of entry.bodies) {
         if (item.done) continue;
+        item._seenFrames = (item._seenFrames || 0) + 1;
+        if (item._seenFrames > 36) { item.done = true; continue; }
         const { body } = item;
         const w = Math.max(1, Math.round(body.worldWidth * scale)), h = Math.max(1, Math.round(body.worldHeight * scale));
         const cx = transform.a * item.x + transform.c * item.y + transform.e;
         const cy = transform.b * item.x + transform.d * item.y + transform.f;
-        if (!boss._pendingEntrance && bottom >= item.y - body.worldHeight / 2 && item.start === null) item.start = now;
+        if (!boss._pendingEntrance && item.start === null && ((boss.entranceTimer || 0) <= 0 || bottom >= item.y - body.worldHeight / 2)) {
+            item.start = now;
+        }
         const age = item.start === null ? 0 : Math.max(0, now - item.start);
-        if (item.start !== null && age > 23) { item.done = true;continue; }
+        if (item.start !== null && age > 18) { item.done = true; continue; }
         const p = item.start === null ? 0 : Math.min(1, age / (quiet ? 5 : 12));
         g.save();
         g.globalAlpha *= item.start === null ? 1 : Math.max(0, 1 - age / 24);

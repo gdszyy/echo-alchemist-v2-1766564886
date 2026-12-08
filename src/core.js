@@ -27,6 +27,7 @@ import {
 } from './entities.js';
 
 import { UIManager, TrainingGround, TruthBook } from './systems.js';
+import { ecaEmit, ensureNarrativeProgress } from './campaign/eca_companion.js';
 
 // 导入事件总线
 import { eventBus } from './event_bus.js';
@@ -614,12 +615,25 @@ class Game {
             console.log('[DifficultyBalance] 首领击杀，战后高压因子激活: x1.3，持续3回合，双词缀精英概率提升25%');
             // [本局统计] 记录 Boss 击败日志
             if (!this.bossDefeatedLog) this.bossDefeatedLog = [];
+            const defeatedBossId = data.bossId || (data.boss && data.boss.bossType) || 'unknown';
+            const defeatedKey = String(defeatedBossId).replace(/^boss_/, '');
             this.bossDefeatedLog.push({
-                bossId:    data.bossId || (data.boss && data.boss.bossType) || 'unknown',
+                bossId:    defeatedBossId,
                 bossName:  data.bossName || (data.boss && data.boss.bossName) || 'Boss',
                 round:     this.round,
                 isBigBoss: !!(data.isBigBoss || (data.boss && data.boss.isBigBoss) || false),
             });
+            const np = ensureNarrativeProgress(this);
+            const clearedAct = Math.min(5, Math.max(1, Math.ceil((this.round || 1) / 20)));
+            if (clearedAct > (np.highestActCleared || 0)) np.highestActCleared = clearedAct;
+            ecaEmit(this, 'boss_defeated', { bossKey: defeatedKey, round: this.round });
+            if (defeatedKey === 'arche' && this.campaignMode === 'campaign_100f' && (this.round || 0) >= 100) {
+                this._r100CampaignVictoryPending = true;
+                if (typeof this._gameover_triggerPhase === 'function') {
+                    this._gameover_triggerPhase(this.round, null, { victory: true, isCampaignR100Victory: true });
+                }
+                return;
+            }
             // [Boss 调度] 根据击杀用时计算延期回合数，并预定下一个 Boss
             const cfg = CONFIG.balance.bossRounds;
             const spawnCount = this._bossSpawnCount || 0;

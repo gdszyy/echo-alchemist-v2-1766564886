@@ -808,6 +808,11 @@ html.art-pixel.px-kit-ready button.vbc-info-btn:active {
     align-items: center;
     gap: 6px;
     min-width: 0;
+    white-space: nowrap;
+}
+.pf-title > span:first-child {
+    white-space: nowrap;
+    flex-shrink: 0;
 }
 .pf-ev-badge {
     font-size: 9.5px;
@@ -874,6 +879,7 @@ html.art-pixel.px-kit-ready #plinko-fusion-overlay button:not(.px-hotspot):not(.
     grid-template-columns: 1fr 30px 1fr;
     gap: 6px;
     align-items: stretch;
+    max-height: 132px;
 }
 .pf-socket {
     display: flex;
@@ -896,6 +902,10 @@ html.art-pixel.px-kit-ready #plinko-fusion-overlay button:not(.px-hotspot):not(.
 .pf-socket-donor {
     border-color: #524269 !important;
     box-shadow: inset 2.5px 0 0 #8f6bb0, inset 0 1px 0 rgba(216, 180, 254, 0.08);
+    display: flex;
+    flex-direction: column;
+    max-height: 132px;
+    overflow: hidden;
 }
 .pf-socket.is-focused {
     border-color: #c49a45 !important;
@@ -1022,7 +1032,42 @@ html.art-pixel.px-kit-ready #plinko-fusion-overlay button.pf-mag-chip:not(.px-ho
     display: flex;
     flex-wrap: wrap;
     gap: 3px;
+    align-items: flex-start;
+    align-content: flex-start;
+    max-height: 52px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-right: 2px;
+}
+.pf-eff-strip {
+    display: flex;
     align-items: center;
+    justify-content: space-between;
+    gap: 3px;
+    margin-top: 3px;
+    padding-top: 3px;
+    border-top: 1px solid rgba(148, 163, 184, 0.14);
+    font-size: 9px;
+    font-weight: 800;
+    line-height: 1.1;
+}
+.pf-eff-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 1px 4px;
+    border-radius: 4px;
+    background: #10151e;
+    border: 1px solid #2b3342;
+    white-space: nowrap;
+}
+.pf-eff-pill.is-high { color: #86efac; border-color: rgba(74, 222, 128, 0.42); }
+.pf-eff-pill.is-mid { color: #fde68a; border-color: rgba(251, 191, 36, 0.42); }
+.pf-eff-pill.is-low { color: #fca5a5; border-color: rgba(248, 113, 113, 0.42); }
+@media (max-width: 430px) {
+    .pf-title { font-size: 12.5px; gap: 4px; }
+    .pf-ev-badge { font-size: 9px; padding: 1px 4px; }
+    .pf-mini-btn { min-height: 28px; padding: 0 7px; font-size: 10.5px; }
 }
 .pf-donor-chip {
     display: inline-flex;
@@ -4085,7 +4130,8 @@ html.art-pixel.px-kit-ready #phase-truth-book .truth-list-btn[aria-current="true
     color: #f8fafc !important;
     text-align: center;
     white-space: normal;
-    word-break: keep-all;
+    word-break: break-word;
+    overflow-wrap: anywhere;
     overflow: visible !important;
     text-shadow: none !important;
 }
@@ -4723,11 +4769,16 @@ html.art-pixel #combat-marble-dock .cmd-slot.is-chamber:not(.is-empty) {
 }
 
 .pf-fever-meter {
-    flex: 0 0 auto;
-    width: 100%;
-    max-width: 100%;
-    min-width: 0;
-    height: 22px;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+    pointer-events: none;
     display: flex;
     align-items: center;
     gap: 6px;
@@ -5363,24 +5414,29 @@ html.art-pixel .vbc-dim-group {
     pointer-events: auto;
 }
 .cmd-slots-grid.cmd-mech-carriage {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(46px, 58px) minmax(0, 1fr);
-    gap: 4px;
+    display: flex !important;
+    flex-direction: row;
+    justify-content: flex-end !important;
     align-items: stretch;
+    gap: 6px;
     width: 100%;
     height: 100%;
     min-width: 0;
+    margin-left: auto;
     pointer-events: none;
 }
 @media (min-height: 721px) and (min-width: 421px) {
     .cmd-slots-grid.cmd-mech-carriage {
-        grid-template-columns: minmax(0, 1fr) minmax(52px, 64px) minmax(0, 1fr);
+        gap: 8px;
     }
 }
 
-/* 候补换弹槽（仅 2 槽，对应 ammoQueue[1] / ammoQueue[2]） */
+/* 候补换弹槽（仅 2 槽右对齐卡片，子弹滑轨内置于卡片内部） */
 .cmd-slot.cmd-reserve-slot {
     position: relative;
+    flex: 0 0 84px;
+    width: 84px;
+    max-width: 94px;
     padding: 2px 3px 2px;
     gap: 1px;
     background: linear-gradient(180deg, #161c28 0%, #0d121b 100%);
@@ -5389,6 +5445,52 @@ html.art-pixel .vbc-dim-group {
     color: #f0f3f5;
     box-shadow: inset 0 2px 6px rgba(4, 6, 12, 0.80), inset 0 1px 0 rgba(232, 207, 142, 0.16);
     justify-content: space-between;
+}
+@media (min-height: 721px) and (min-width: 421px) {
+    .cmd-slot.cmd-reserve-slot {
+        flex: 0 0 98px;
+        width: 98px;
+        max-width: 106px;
+    }
+}
+.cmd-card-rail-track {
+    position: relative;
+    width: 100%;
+    flex: 1 1 0;
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(180deg, #070a12 0%, #0c1220 100%);
+    border-left: 2px solid #8c6a2b;
+    border-right: 2px solid #8c6a2b;
+    box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.75);
+    overflow: hidden;
+}
+.cmd-rail-groove {
+    position: absolute;
+    top: 4px;
+    bottom: 4px;
+    left: 50%;
+    width: 2px;
+    transform: translateX(-50%);
+    background: repeating-linear-gradient(
+        to bottom,
+        rgba(232, 207, 142, 0.45) 0px,
+        rgba(232, 207, 142, 0.45) 4px,
+        transparent 4px,
+        transparent 8px
+    );
+    pointer-events: none;
+    z-index: 1;
+}
+.cmd-card-rail-track .cmd-orb-stage {
+    position: relative;
+    z-index: 2;
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.cmd-slot.is-mech-swapping .cmd-card-rail-track .cmd-orb-stage {
+    transform: translateY(-16px) scale(0.92);
 }
 .cmd-slot.cmd-reserve-slot:hover:not(.is-empty),
 .cmd-slot.cmd-reserve-slot:focus-visible:not(.is-empty) {
@@ -5546,7 +5648,10 @@ html.art-pixel .vbc-dim-group {
 .cmd-breech-hit,
 html.art-pixel.px-kit-ready #combat-marble-dock button.cmd-breech-hit,
 #combat-marble-dock button.cmd-breech-hit {
-    width: 100%;
+    position: absolute;
+    left: 28px;
+    top: 0;
+    width: 48px;
     height: 100%;
     padding: 0 !important;
     margin: 0;
@@ -5697,8 +5802,7 @@ html.art-pixel #combat-marble-dock.cmd-mech-dock .cmd-attr-led {
 
 @media (max-width: 390px) {
     .cmd-slots-grid.cmd-mech-carriage {
-        grid-template-columns: minmax(0, 1fr) 42px minmax(0, 1fr);
-        gap: 3px;
+        gap: 4px;
     }
     .cmd-lcd-digits {
         font-size: 10px;
@@ -5710,4 +5814,292 @@ html.art-pixel #combat-marble-dock.cmd-mech-dock .cmd-attr-led {
     .cmd-lcd-counter.is-lcd-flash {
         animation: none !important;
     }
+}
+
+/* ==========================================================================
+ * [Ver 16.0] 模式切换、ECA 陪玩横幅、R100 终局抉择、拖拽符文铭刻
+ * ========================================================================== */
+.meta-mode-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 8px;
+    padding: 3px;
+    background: #0d121c;
+    border: 1.5px solid #3c4657;
+}
+.meta-mode-btn {
+    padding: 5px 12px;
+    font-size: 12px;
+    font-weight: 700;
+    color: #cbd3dc;
+    background: transparent;
+    border: 1px solid transparent;
+    cursor: pointer;
+    white-space: nowrap;
+}
+.meta-mode-btn.is-active {
+    background: #d4a644;
+    color: #07060c;
+    border-color: #fde9a6;
+}
+#eca-companion-banner {
+    position: absolute;
+    top: 44px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: calc(100% - 16px);
+    max-width: 390px;
+    z-index: 95;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 10px;
+    background: rgba(10, 14, 24, 0.94);
+    border: 1.5px solid #38bdf8;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.65);
+    color: #f0f3f5;
+    pointer-events: auto;
+    cursor: pointer;
+    box-sizing: border-box;
+}
+#eca-companion-banner .eca-portrait {
+    width: 40px;
+    height: 40px;
+    flex: 0 0 40px;
+    image-rendering: pixelated;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+}
+#eca-companion-banner .eca-body {
+    flex: 1 1 0;
+    min-width: 0;
+}
+#eca-companion-banner .eca-meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    margin-bottom: 2px;
+}
+#eca-companion-banner .eca-speaker {
+    font-weight: 800;
+}
+#eca-companion-banner .eca-badge {
+    font-size: 10px;
+    padding: 0 5px;
+    background: rgba(56, 189, 248, 0.18);
+    border: 1px solid rgba(56, 189, 248, 0.45);
+    color: #bae6fd;
+}
+#eca-companion-banner .eca-skip-hint {
+    margin-left: auto;
+    font-size: 10px;
+    color: #94a3b8;
+}
+#eca-companion-banner .eca-line {
+    font-size: 12px;
+    line-height: 1.35;
+    color: #f8fafc;
+}
+#eca-companion-banner .eca-subline {
+    font-size: 11px;
+    line-height: 1.3;
+    color: #fde68a;
+    margin-top: 2px;
+}
+.r100-ending-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px;
+    background: #101522;
+    border: 1.5px solid #d4a644;
+    margin-bottom: 10px;
+}
+.r100-ending-card {
+    padding: 8px 10px;
+    background: #141923;
+    border: 1.5px solid #3c4657;
+    text-align: left;
+    cursor: pointer;
+}
+.r100-ending-card.is-locked {
+    opacity: 0.72;
+    cursor: not-allowed;
+}
+.r100-ending-card:not(.is-locked):hover {
+    border-color: #f4c856;
+}
+.we-infusion-drag-title {
+    font-size: 11px;
+    font-weight: 700;
+    color: #f3dfaa;
+}
+.we-infusion-tray {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 6px;
+}
+.we-rune-drag-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 5px 8px;
+    font-size: 11px;
+    font-weight: 700;
+    color: #f8fafc;
+    background: #141923;
+    border: 1.5px solid #a6823c;
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+}
+.we-rune-drag-chip:hover {
+    border-color: #fde047;
+    background: #1e293b;
+}
+.we-infusion-empty {
+    font-size: 11px;
+    color: #94a3b8;
+}
+.we-rune-drag-ghost {
+    position: fixed;
+    transform: translate(-50%, -50%);
+    z-index: 9999;
+    pointer-events: none;
+    padding: 6px 10px;
+    font-size: 12px;
+    font-weight: 800;
+    color: #fef08a;
+    background: rgba(10, 14, 24, 0.92);
+    border: 2px solid #f4c856;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.65);
+}
+
+
+/* [Ver 16.0] Boss 击杀免费稀有弹珠包三选一弹窗（390×844 单屏零裁切） */
+.boss-pack-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 950;
+    background: rgba(6, 8, 13, 0.90);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 10px 10px calc(10px + env(safe-area-inset-bottom, 0px));
+    box-sizing: border-box;
+    overflow: hidden;
+}
+.boss-pack-shell {
+    width: 100%;
+    max-width: 420px;
+    max-height: 100dvh;
+    background: #10151f;
+    border: 1.5px solid #a6823c;
+    border-radius: 12px;
+    padding: 12px 10px;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    box-shadow: 0 18px 44px rgba(0, 0, 0, 0.78);
+}
+.bp-header {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+.bp-kicker {
+    font-size: 11px;
+    font-weight: 800;
+    color: #e8cf8e;
+}
+.bp-title-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+.bp-title-row h2 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 900;
+    color: #f8fafc;
+}
+.bp-sub {
+    margin: 0;
+    font-size: 10.5px;
+    color: #a9b2bc;
+}
+.bp-rarity-badge {
+    font-size: 10px;
+    font-weight: 900;
+    padding: 2px 7px;
+    border-radius: 999px;
+    white-space: nowrap;
+}
+.bp-rarity-badge.is-rare { background: #172554; color: #93c5fd; border: 1px solid #3b82f6; }
+.bp-rarity-badge.is-epic { background: #3b0764; color: #e9d5ff; border: 1px solid #a855f7; }
+.bp-rarity-badge.is-legendary { background: #451a03; color: #fde68a; border: 1px solid #f59e0b; }
+.bp-cards-list {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+}
+.boss-pack-card {
+    width: 100%;
+    text-align: left;
+    background: #161c28;
+    border: 1.5px solid #334155;
+    border-radius: 10px;
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    color: #f8fafc;
+    cursor: pointer;
+    box-sizing: border-box;
+}
+.boss-pack-card.is-rare { border-color: rgba(59, 130, 246, 0.55); }
+.boss-pack-card.is-epic { border-color: rgba(168, 85, 247, 0.55); }
+.boss-pack-card.is-legendary { border-color: rgba(245, 158, 11, 0.65); }
+.boss-pack-card:hover { background: #1e2636; border-color: #fde047; }
+.bp-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11px;
+    font-weight: 800;
+}
+.bp-dir-tag { color: #fde68a; }
+.bp-count-pill { color: #94a3b8; font-size: 10px; }
+.bp-card-title { font-size: 13px; font-weight: 900; color: #f8fafc; }
+.bp-card-summary { font-size: 10.5px; color: #cbd5e1; }
+.bp-marble-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 2px;
+}
+.bp-marble-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 999px;
+    background: #0d1119;
+    border: 1px solid #475569;
+    font-size: 11px;
+}
+.bp-card-cta {
+    margin-top: 2px;
+    align-self: flex-end;
+    font-size: 11px;
+    font-weight: 900;
+    color: #0b0d12;
+    background: #d4a644;
+    border-radius: 6px;
+    padding: 3px 9px;
 }

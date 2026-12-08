@@ -458,97 +458,96 @@ await verifyAsync('V13.1#1', '8 大独立超凡概率淬火曲线（10%→100% �
         ['plague', 'venom'],
     ];
     for (const [formKey, attr] of step10Forms) {
-        // Ⅰ 阶
-        assert.equal(refMod.calcRefinementChance({ damage: 3, [attr]: 2 }, formKey), 0, `${formKey} Ⅰ layers=2 应不可炼`);
-        for (let lv = 3; lv <= 12; lv++) {
-            const expected = Math.min(1.0, 0.10 + (lv - 3) * 0.10);
-            approxEq(refMod.calcRefinementChance({ damage: 3, [attr]: lv }, formKey), expected, `${formKey} Ⅰ layers=${lv}`);
-        }
-        approxEq(refMod.calcRefinementChance({ damage: 3, [attr]: 16 }, formKey), 1.0, `${formKey} Ⅰ overflow`);
+        const min1 = formKey === 'wind' ? 28 : 24;
+        const full1 = formKey === 'wind' ? 64 : 56;
+        assert.equal(refMod.calcRefinementChance({ damage: 3, [attr]: min1 - 1 }, formKey), 0, `${formKey} Ⅰ 未达 3★ 应不可炼`);
+        approxEq(refMod.calcRefinementChance({ damage: 3, [attr]: min1 }, formKey), 0.05, `${formKey} Ⅰ minReq 5%`);
+        approxEq(refMod.calcRefinementChance({ damage: 3, [attr]: full1 }, formKey), 0.45, `${formKey} Ⅰ fullReq 45%`);
+        approxEq(refMod.calcRefinementChance({ damage: 3, [attr]: full1 + 20 }, formKey), 0.45, `${formKey} Ⅰ overflow 封顶 45%`);
 
         // Ⅱ 阶
-        const r1 = { damage: 3, [attr]: 5, _refine: { forms: { [formKey]: { rank: 1 } }, pity: {} } };
-        assert.equal(refMod.calcRefinementChance(r1, formKey), 0, `${formKey} Ⅱ layers=5 应不可炼`);
-        approxEq(refMod.calcRefinementChance({ ...r1, [attr]: 6 }, formKey), 0.10, `${formKey} Ⅱ layers=6`);
-        approxEq(refMod.calcRefinementChance({ ...r1, [attr]: 10 }, formKey), 0.50, `${formKey} Ⅱ layers=10`);
-        approxEq(refMod.calcRefinementChance({ ...r1, [attr]: 15 }, formKey), 1.00, `${formKey} Ⅱ layers=15`);
+        const min2 = formKey === 'wind' ? 46 : 40;
+        const full2 = formKey === 'wind' ? 92 : 82;
+        const r1 = { damage: 3, [attr]: min2 - 1, _refine: { forms: { [formKey]: { rank: 1 } }, pity: {} } };
+        assert.equal(refMod.calcRefinementChance(r1, formKey), 0, `${formKey} Ⅱ 未达门槛应不可炼`);
+        approxEq(refMod.calcRefinementChance({ ...r1, [attr]: min2 }, formKey), 0.05, `${formKey} Ⅱ minReq 5%`);
+        approxEq(refMod.calcRefinementChance({ ...r1, [attr]: full2 }, formKey), 0.45, `${formKey} Ⅱ fullReq 45%`);
 
         // Ⅲ 阶
-        const r2 = { damage: 3, [attr]: 8, _refine: { forms: { [formKey]: { rank: 2 } }, pity: {} } };
-        assert.equal(refMod.calcRefinementChance(r2, formKey), 0, `${formKey} Ⅲ layers=8 应不可炼`);
-        approxEq(refMod.calcRefinementChance({ ...r2, [attr]: 9 }, formKey), 0.10, `${formKey} Ⅲ layers=9`);
-        approxEq(refMod.calcRefinementChance({ ...r2, [attr]: 14 }, formKey), 0.60, `${formKey} Ⅲ layers=14`);
-        approxEq(refMod.calcRefinementChance({ ...r2, [attr]: 18 }, formKey), 1.00, `${formKey} Ⅲ layers=18`);
+        const min3 = formKey === 'wind' ? 70 : 62;
+        const full3 = formKey === 'wind' ? 130 : 116;
+        const r2 = { damage: 3, [attr]: min3 - 1, _refine: { forms: { [formKey]: { rank: 2 } }, pity: {} } };
+        assert.equal(refMod.calcRefinementChance(r2, formKey), 0, `${formKey} Ⅲ 未达门槛应不可炼`);
+        approxEq(refMod.calcRefinementChance({ ...r2, [attr]: min3 }, formKey), 0.05, `${formKey} Ⅲ minReq 5%`);
+        approxEq(refMod.calcRefinementChance({ ...r2, [attr]: full3 }, formKey), 0.45, `${formKey} Ⅲ fullReq 45%`);
 
         // 满 Ⅲ 阶不可再炼
-        const r3 = { damage: 3, [attr]: 25, _refine: { forms: { [formKey]: { rank: 3 } }, pity: {} } };
+        const r3 = { damage: 3, [attr]: 150, _refine: { forms: { [formKey]: { rank: 3 } }, pity: {} } };
         assert.equal(refMod.calcRefinementChance(r3, formKey), 0, `${formKey} 满 Ⅲ 阶应返回 0`);
     }
 
-    // 2. 飞剑与集束星雨：Ⅰ 2→8(+15%) / Ⅱ 4→10 / Ⅲ 6→12
-    for (const [formKey, attr] of [['sword', 'pierce'], ['cluster', 'scatter']]) {
-        assert.equal(refMod.calcRefinementChance({ damage: 3, [attr]: 1 }, formKey), 0, `${formKey} Ⅰ layers=1 应不可炼`);
-        for (let lv = 2; lv <= 8; lv++) {
-            const expected = Math.min(1.0, 0.10 + (lv - 2) * 0.15);
-            approxEq(refMod.calcRefinementChance({ damage: 3, [attr]: lv }, formKey), expected, `${formKey} Ⅰ layers=${lv}`);
-        }
-        const r1 = { damage: 3, [attr]: 3, _refine: { forms: { [formKey]: { rank: 1 } }, pity: {} } };
-        assert.equal(refMod.calcRefinementChance(r1, formKey), 0, `${formKey} Ⅱ layers=3`);
-        approxEq(refMod.calcRefinementChance({ ...r1, [attr]: 4 }, formKey), 0.10, `${formKey} Ⅱ layers=4`);
-        approxEq(refMod.calcRefinementChance({ ...r1, [attr]: 6 }, formKey), 0.40, `${formKey} Ⅱ layers=6`);
-        approxEq(refMod.calcRefinementChance({ ...r1, [attr]: 10 }, formKey), 1.00, `${formKey} Ⅱ layers=10`);
+    // 2. 飞剑与集束星雨（>=3★门槛: pierce>=14, scatter>=11；5%..45%）
+    for (const [formKey, attr, min1, full1, min2, full2, min3, full3] of [
+        ['sword', 'pierce', 14, 34, 24, 50, 36, 72],
+        ['cluster', 'scatter', 11, 26, 19, 38, 29, 56],
+    ]) {
+        assert.equal(refMod.calcRefinementChance({ damage: 3, [attr]: min1 - 1 }, formKey), 0, `${formKey} Ⅰ 未达 3★ 应不可炼`);
+        approxEq(refMod.calcRefinementChance({ damage: 3, [attr]: min1 }, formKey), 0.05, `${formKey} Ⅰ minReq 5%`);
+        approxEq(refMod.calcRefinementChance({ damage: 3, [attr]: full1 }, formKey), 0.45, `${formKey} Ⅰ fullReq 45%`);
+        const r1 = { damage: 3, [attr]: min2 - 1, _refine: { forms: { [formKey]: { rank: 1 } }, pity: {} } };
+        assert.equal(refMod.calcRefinementChance(r1, formKey), 0, `${formKey} Ⅱ 未达门槛`);
+        approxEq(refMod.calcRefinementChance({ ...r1, [attr]: min2 }, formKey), 0.05, `${formKey} Ⅱ minReq 5%`);
+        approxEq(refMod.calcRefinementChance({ ...r1, [attr]: full2 }, formKey), 0.45, `${formKey} Ⅱ fullReq 45%`);
 
-        const r2 = { damage: 3, [attr]: 5, _refine: { forms: { [formKey]: { rank: 2 } }, pity: {} } };
-        assert.equal(refMod.calcRefinementChance(r2, formKey), 0, `${formKey} Ⅲ layers=5`);
-        approxEq(refMod.calcRefinementChance({ ...r2, [attr]: 6 }, formKey), 0.10, `${formKey} Ⅲ layers=6`);
-        approxEq(refMod.calcRefinementChance({ ...r2, [attr]: 9 }, formKey), 0.55, `${formKey} Ⅲ layers=9`);
-        approxEq(refMod.calcRefinementChance({ ...r2, [attr]: 12 }, formKey), 1.00, `${formKey} Ⅲ layers=12`);
+        const r2 = { damage: 3, [attr]: min3 - 1, _refine: { forms: { [formKey]: { rank: 2 } }, pity: {} } };
+        assert.equal(refMod.calcRefinementChance(r2, formKey), 0, `${formKey} Ⅲ 未达门槛`);
+        approxEq(refMod.calcRefinementChance({ ...r2, [attr]: min3 }, formKey), 0.05, `${formKey} Ⅲ minReq 5%`);
+        approxEq(refMod.calcRefinementChance({ ...r2, [attr]: full3 }, formKey), 0.45, `${formKey} Ⅲ fullReq 45%`);
     }
 
-    // 3. 棱镜反应核：Ⅰ 4→12(+10%) / Ⅱ 7→15 / Ⅲ 10→18，仅限 >=2 元素，严禁吃散射！
-    assert.equal(refMod.calcRefinementChance({ damage: 5, scatter: 12 }, 'prism'), 0, '纯散射白弹严禁触及棱镜');
-    assert.equal(refMod.calcRefinementChance({ damage: 5, pyro: 14, scatter: 8 }, 'prism'), 0, '单元素+高散射严禁触及棱镜');
-    assert.equal(refMod.calcRefinementChance({ damage: 5, pyro: 2, cryo: 1 }, 'prism'), 0, '双元素仅 3 层未达 4 层起炼线');
-    approxEq(refMod.calcRefinementChance({ damage: 5, pyro: 2, cryo: 2 }, 'prism'), 0.10, '棱镜 Ⅰ 4 层起点 10%');
+    // 3. 棱镜反应核：Ⅰ 21→50（5%..45%），仅限 >=2 元素，严禁吃散射！
+    assert.equal(refMod.calcRefinementChance({ damage: 5, scatter: 30 }, 'prism'), 0, '纯散射白弹严禁触及棱镜');
+    assert.equal(refMod.calcRefinementChance({ damage: 5, pyro: 30, scatter: 20 }, 'prism'), 0, '单元素+高散射严禁触及棱镜');
+    assert.equal(refMod.calcRefinementChance({ damage: 5, pyro: 10, cryo: 10 }, 'prism'), 0, '双元素 20 层未达 21 层起炼线');
+    approxEq(refMod.calcRefinementChance({ damage: 5, pyro: 11, cryo: 10 }, 'prism'), 0.05, '棱镜 Ⅰ 21 层起点 5%');
     approxEq(
-        refMod.calcRefinementChance({ damage: 5, pyro: 2, cryo: 2, scatter: 10 }, 'prism'),
-        0.10,
+        refMod.calcRefinementChance({ damage: 5, pyro: 11, cryo: 10, scatter: 10 }, 'prism'),
+        0.05,
         '加 10 层散射不得提升棱镜成功率（绝不吃散射）'
     );
-    approxEq(refMod.calcRefinementChance({ damage: 5, pyro: 4, cryo: 4 }, 'prism'), 0.50, '棱镜 Ⅰ 8 层 50%');
-    approxEq(refMod.calcRefinementChance({ damage: 5, pyro: 6, cryo: 6 }, 'prism'), 1.00, '棱镜 Ⅰ 12 层满额 100%');
+    approxEq(refMod.calcRefinementChance({ damage: 5, pyro: 25, cryo: 25 }, 'prism'), 0.45, '棱镜 Ⅰ 50 层满额 45%');
 
-    const pr1 = { damage: 5, pyro: 3, cryo: 3, _refine: { forms: { prism: { rank: 1 } }, pity: {} } };
-    assert.equal(refMod.calcRefinementChance(pr1, 'prism'), 0, '棱镜 Ⅱ 6 层未达 7 层');
-    approxEq(refMod.calcRefinementChance({ ...pr1, pyro: 4, cryo: 3 }, 'prism'), 0.10, '棱镜 Ⅱ 7 层 10%');
-    approxEq(refMod.calcRefinementChance({ ...pr1, pyro: 8, cryo: 7 }, 'prism'), 1.00, '棱镜 Ⅱ 15 层 100%');
+    const pr1 = { damage: 5, pyro: 18, cryo: 17, _refine: { forms: { prism: { rank: 1 } }, pity: {} } };
+    assert.equal(refMod.calcRefinementChance(pr1, 'prism'), 0, '棱镜 Ⅱ 35 层未达 36 层');
+    approxEq(refMod.calcRefinementChance({ ...pr1, pyro: 18, cryo: 18 }, 'prism'), 0.05, '棱镜 Ⅱ 36 层 5%');
+    approxEq(refMod.calcRefinementChance({ ...pr1, pyro: 37, cryo: 37 }, 'prism'), 0.45, '棱镜 Ⅱ 74 层 45%');
 
-    const pr2 = { damage: 5, pyro: 5, cryo: 4, _refine: { forms: { prism: { rank: 2 } }, pity: {} } };
-    assert.equal(refMod.calcRefinementChance(pr2, 'prism'), 0, '棱镜 Ⅲ 9 层未达 10 层');
-    approxEq(refMod.calcRefinementChance({ ...pr2, pyro: 5, cryo: 5 }, 'prism'), 0.10, '棱镜 Ⅲ 10 层 10%');
-    approxEq(refMod.calcRefinementChance({ ...pr2, pyro: 9, cryo: 9 }, 'prism'), 1.00, '棱镜 Ⅲ 18 层 100%');
+    const pr2 = { damage: 5, pyro: 28, cryo: 27, _refine: { forms: { prism: { rank: 2 } }, pity: {} } };
+    assert.equal(refMod.calcRefinementChance(pr2, 'prism'), 0, '棱镜 Ⅲ 55 层未达 56 层');
+    approxEq(refMod.calcRefinementChance({ ...pr2, pyro: 28, cryo: 28 }, 'prism'), 0.05, '棱镜 Ⅲ 56 层 5%');
+    approxEq(refMod.calcRefinementChance({ ...pr2, pyro: 53, cryo: 53 }, 'prism'), 0.45, '棱镜 Ⅲ 106 层 45%');
 });
 
 // ============================================================================
 // V13.1 #2 失败轻损、永久 +15% 垫刀、返 +3 碎片、成功扣层清 pity、防套利硬锁与 R3 首炼券
 // ============================================================================
-await verifyAsync('V13.1#2', '失败轻损(<=1守保底)/+15%垫刀/+3碎片、成功扣层升阶清pity、防套利锁与 R3 首炼券免费100%', async () => {
+await verifyAsync('V13.1#2', '失败轻损(<=1守保底)/+3碎片、无保底(pity=0)、成功扣层与防套利锁', async () => {
     const game = {
-        round: 4,
+        round: 1,
         runFragments: 10,
         runRefineCount: 0,
         firstRefineTicket: false,
         ammoQueue: [
-            { damage: 5, bounce: 5, multicast: 2 },
-            { damage: 4, pyro: 3, cryo: 2 },
-            { damage: 4, pierce: 2 },
+            { damage: 5, bounce: 30, multicast: 2 },
+            { damage: 4, pyro: 11, cryo: 10 },
+            { damage: 4, pierce: 14 },
         ],
-        ammoVault: [{ damage: 5, bounce: 3 }],
+        ammoVault: [{ damage: 5, bounce: 28 }],
         workshopRun: {
             baseMagazine: [
-                { damage: 5, bounce: 5, multicast: 2 },
-                { damage: 4, pyro: 3, cryo: 2 },
-                { damage: 4, pierce: 2 },
+                { damage: 5, bounce: 30, multicast: 2 },
+                { damage: 4, pyro: 11, cryo: 10 },
+                { damage: 4, pierce: 14 },
             ],
         },
         ui_updateAmmoUI: noop,
@@ -556,53 +555,38 @@ await verifyAsync('V13.1#2', '失败轻损(<=1守保底)/+15%垫刀/+3碎片、�
         sys_saveRunState: noop,
     };
 
-    // 1. 失败轻损：bounce 5 -> 4 (扣1), pity 0 -> 0.15, fragments 10 -> 13, runRefineCount 仍 0
+    // 1. 失败轻损：bounce 30 -> 29 (扣1), 无垫刀 pity=0, fragments 10 -> 13
     const fail1 = refMod.applyRefinementToBullet(game, { source: 'mag', index: 0 }, 'wind', { rng: () => 0.99 });
     assert.equal(fail1.ok, true);
     assert.equal(fail1.succeeded, false);
     assert.equal(fail1.lostLayers, 1);
-    assert.equal(game.ammoQueue[0].bounce, 4);
-    approxEq(fail1.newPity, 0.15, '首次失败 pity 应为 0.15');
-    approxEq(refMod.getRefinePity(game.ammoQueue[0], 'wind'), 0.15, '弹药 _refine.pity 持久化');
+    assert.equal(game.ammoQueue[0].bounce, 29);
+    approxEq(fail1.newPity, 0, '无保底：失败 pity 保持 0');
     assert.equal(fail1.refundedFragments, 3);
     assert.equal(game.runFragments, 13);
     assert.equal(game.runRefineCount, 0);
 
-    // 二次失败：bounce 4 -> 3, pity -> 0.30, fragments -> 16
-    const fail2 = refMod.applyRefinementToBullet(game, { source: 'mag', index: 0 }, 'wind', { rng: () => 0.99 });
-    assert.equal(fail2.succeeded, false);
-    assert.equal(game.ammoQueue[0].bounce, 3);
-    approxEq(fail2.newPity, 0.30, '二次失败 pity 累加为 0.30');
-    assert.equal(game.runFragments, 16);
-    // 验证垫刀实时叠加进概率公式：bounce=3 基础 0.10 + pity 0.30 = 0.40
-    approxEq(refMod.calcRefinementChance(game.ammoQueue[0], 'wind'), 0.40, '垫刀 +30% 精准叠加进概率');
-
-    // 2. 保底铁律：vault 弹 bounce=3 失败仅扣至 2（严守保底 2）；棱镜 {pyro:3, cryo:2} 失败只扣最高且>1 的 1 层
-    const failFloor = refMod.applyRefinementToBullet(game, { source: 'vault', index: 0 }, 'wind', { rng: () => 0.99 });
-    assert.equal(failFloor.succeeded, false);
-    assert.equal(game.ammoVault[0].bounce, 2, 'wind 失败严守保底 bounce >= 2');
+    // 2. 保底铁律：prism {pyro:11, cryo:10} 失败只扣最高 1 层
     const failPrism = refMod.applyRefinementToBullet(game, { source: 'mag', index: 1 }, 'prism', { rng: () => 0.99 });
     assert.equal(failPrism.succeeded, false);
     assert.equal(failPrism.lostLayers, 1);
-    assert.equal(game.ammoQueue[1].pyro, 2, 'prism 失败扣最高元素 1 层 (3->2)');
-    assert.equal(game.ammoQueue[1].cryo, 2, 'prism 失败不扣另一元素');
-    assert.ok(game.ammoQueue[1].pyro >= 1 && game.ammoQueue[1].cryo >= 1, 'prism 各元素保底 >= 1');
+    assert.equal(game.ammoQueue[1].pyro, 10);
+    assert.equal(game.ammoQueue[1].cryo, 10);
 
-    // 3. 成功升阶：补回足够层数，按 min(cost=2, cur-floor) 扣层，rank 0->1，pity 清零，runRefineCount++
-    game.ammoQueue[0].bounce = 6;
-    game.workshopRun.baseMagazine[0].bounce = 6;
+    // 3. 成功升阶：按 cost=8 扣层，rank 0->1，runRefineCount++
+    game.ammoQueue[0].bounce = 34;
+    game.workshopRun.baseMagazine[0].bounce = 34;
     const succ1 = refMod.applyRefinementToBullet(game, { source: 'mag', index: 0 }, 'wind', { rng: () => 0.0 });
     assert.equal(succ1.ok, true);
     assert.equal(succ1.succeeded, true);
     assert.equal(succ1.rank, 1);
-    assert.equal(game.ammoQueue[0].bounce, 4, '成功按 cost=2 扣层 (6->4)');
+    assert.equal(game.ammoQueue[0].bounce, 26, '成功按 cost=8 扣层 (34->26)');
     assert.equal(refMod.getRefineRank(game.ammoQueue[0], 'wind'), 1);
-    assert.equal(refMod.getRefinePity(game.ammoQueue[0], 'wind'), 0, '成功后该形态 pity 清零');
     assert.equal(game.runRefineCount, 1);
 
     // 4. 同回合精炼硬锁（不可再次精炼，且倍率熔炉不可拆解/融合）
-    game.ammoQueue[0].bounce = 12;
-    game.workshopRun.baseMagazine[0].bounce = 12;
+    game.ammoQueue[0].bounce = 50;
+    game.workshopRun.baseMagazine[0].bounce = 50;
     const sameRoundBlocked = refMod.applyRefinementToBullet(game, { source: 'mag', index: 0 }, 'wind', { rng: () => 0.0 });
     assert.equal(sameRoundBlocked.ok, false, '同回合刚精炼成功的子弹严禁再次精炼');
 
@@ -629,35 +613,15 @@ await verifyAsync('V13.1#2', '失败轻损(<=1守保底)/+15%垫刀/+3碎片、�
     const capBlocked = refMod.applyRefinementToBullet(game, { source: 'mag', index: 0 }, 'wind', { rng: () => 0.0 });
     assert.equal(capBlocked.ok, false, '达到 MAX_REFINE_PER_RUN=6 后必须拒绝精炼');
 
-    // 6. R3 首炼券发放 + 免费 100% 升 Ⅰ（不耗层）+ 不可用于 Ⅱ 阶
-    const gameSysSrc = readText('src/game_system.js');
-    assert.ok(gameSysSrc.includes("showToast('✨ 获得首炼券！可免费 100% 精炼 1 枚超凡Ⅰ阶弹')"), 'sys_checkGrantFirstRefineTicket 必须调用 showToast 告知首炼券');
-    const r3Host = {
-        round: 3,
-        firstRefineTicket: false,
-        _firstRefineTicketGranted: false,
-    };
-    assert.equal(game_system.sys_checkGrantFirstRefineTicket.call(r3Host), false, 'R3 战斗中尚未通过不应发放');
-    r3Host.round = 4;
-    assert.equal(game_system.sys_checkGrantFirstRefineTicket.call(r3Host), true, '通过 R3 进入 R4 应发放首炼券');
-    assert.equal(r3Host.firstRefineTicket, true);
-    assert.equal(game_system.sys_checkGrantFirstRefineTicket.call(r3Host), false, '首炼券不可重复发放');
-
-    game.runRefineCount = 1;
-    game.firstRefineTicket = true;
-    // Ⅱ 阶不可用首炼券
-    const stRank2 = refMod.evaluateRefinementStatus(game.ammoQueue[0], 'wind', { game });
-    assert.equal(stRank2.ticketApplied, false, 'R3 首炼券仅限 Ⅰ 阶，不可用于 Ⅱ 阶');
-
-    // Ⅰ 阶（mag[2] 只有 pierce=2，基础仅 10%）持有首炼券 → 100% 且 0 消耗，即使 rng=0.999 也必成！
+    // 6. 无保底：即使持有首炼券，高 roll 也不强制必成，失败不攒 pity
+    game.runRefineCount = 0;
+    game.ammoQueue[2].pierce = 14;
     const ticketRes = refMod.applyRefinementToBullet(game, { source: 'mag', index: 2 }, 'sword', { rng: () => 0.999 });
     assert.equal(ticketRes.ok, true);
-    assert.equal(ticketRes.succeeded, true);
-    assert.equal(ticketRes.ticketUsed, true);
-    assert.equal(ticketRes.chance, 1.0);
-    assert.equal(game.ammoQueue[2].pierce, 2, '首炼券免费淬火必须 0 消耗层数');
-    assert.equal(refMod.getRefineRank(game.ammoQueue[2], 'sword'), 1);
-    assert.equal(game.firstRefineTicket, false, '首炼券使用后自动消耗');
+    assert.equal(ticketRes.succeeded, false);
+    assert.equal(ticketRes.ticketUsed, false);
+    assert.equal(refMod.getRefinePity(game.ammoQueue[2], 'sword'), 0);
+    assert.equal(refMod.getRefineRank(game.ammoQueue[2], 'sword'), 0);
 });
 
 // ============================================================================
@@ -668,13 +632,13 @@ await verifyAsync('V13.1#3', 'P0-1 连射零损失 + P0-2 隔离/深拷贝/换�
     const multiBullet = {
         damage: 6,
         multicast: 3,
-        bounce: 12,
-        pierce: 8,
-        scatter: 8,
-        pyro: 12,
-        cryo: 12,
-        lightning: 12,
-        venom: 12,
+        bounce: 32,
+        pierce: 18,
+        scatter: 14,
+        pyro: 26,
+        cryo: 26,
+        lightning: 26,
+        venom: 26,
     };
     const p0Game = {
         round: 1,
@@ -734,7 +698,7 @@ await verifyAsync('V13.1#3', 'P0-1 连射零损失 + P0-2 隔离/深拷贝/换�
     assert.equal(refMod.getRefineRank(newBlank, 'wind'), 2, '换弹传承 Ⅲ → Ⅱ');
     assert.equal(refMod.getRefineRank(newBlank, 'sword'), 2, '换弹传承 Ⅱ → Ⅱ');
     assert.equal(refMod.getRefineRank(newBlank, 'solar'), 1, '换弹传承 Ⅰ → Ⅰ');
-    approxEq(refMod.getRefinePity(newBlank, 'cluster'), 0.15, '换弹传承 pity 减半');
+    approxEq(refMod.getRefinePity(newBlank, 'cluster'), 0, '无保底模式下换弹传承 pity 为 0');
     newBlank._refine.forms.wind.rank = 1;
     assert.equal(oldHigh._refine.forms.wind.rank, 3, '传承后新旧 _refine 互不共享引用');
 
@@ -1531,12 +1495,12 @@ await verifyAsync('V13.1#8', 'WCAG 2.1 AAA（CSS+内联+8形态动态色值 ≥7
 
     // 5. [Ver 13.3 更新] renderRefinementWorkspaceHtml 按需仅展示符合条件形态（未觉醒遮罩为「？？？ 形态 + 概率」，已觉醒展示真名）、统一子弹卡、概率条/垫刀/首炼券角标
     const wsGame = {
-        round: 4,
+        round: 1,
         runRefineCount: 1,
-        firstRefineTicket: true,
+        firstRefineTicket: false,
         _ignorePersistedRefinementDiscovery: true,
         discoveredRefinementForms: ['wind'],
-        ammoQueue: [{ damage: 5, bounce: 5, pyro: 4, cryo: 4, _refine: { forms: {}, pity: { wind: 0.15 } } }],
+        ammoQueue: [{ damage: 5, bounce: 30, pyro: 25, cryo: 25, _refine: { forms: {}, pity: {} } }],
         ammoVault: [],
     };
     const wsHtml = vaultMod.renderRefinementWorkspaceHtml(wsGame, { targetIdx: 0, recipeId: 'wind' });
@@ -1549,7 +1513,7 @@ await verifyAsync('V13.1#8', 'WCAG 2.1 AAA（CSS+内联+8形态动态色值 ≥7
     }
     assert.ok(wsHtml.includes('？？？ 形态'), '未首次觉醒的符合条件形态必须以「？？？ 形态」遮罩');
     assert.ok(wsHtml.includes('vbc-star-card') && wsHtml.includes('vbc-rail'), '精炼选弹区必须复用全站统一紧凑四维子弹卡');
-    assert.ok(wsHtml.includes('rf-prob-bar') && wsHtml.includes('rf-pity-pill') && wsHtml.includes('rf-ticket-badge'), '精炼工作台缺少概率条/垫刀/首炼券 UI');
+    assert.ok(wsHtml.includes('rf-prob-bar'), '精炼工作台缺少概率条 UI');
 
     const hudSrc = readText('src/ui/hud.js');
     assert.ok(hudSrc.includes('prism') && hudSrc.includes('棱镜') && hudSrc.includes('cluster') && hudSrc.includes('星雨'), 'hud.js 伤害统计缺少 prism/cluster 配色与中文名');

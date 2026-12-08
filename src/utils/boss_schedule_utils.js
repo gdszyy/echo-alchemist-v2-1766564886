@@ -1,7 +1,8 @@
-import { CONFIG } from '../config.js';
+import { CONFIG, CAMPAIGN_100F_CONFIG } from '../config.js';
 
 const DEFAULT_MINI_BOSS_ORDER = ['ignis', 'glacies', 'mikro', 'devourer'];
 const DEFAULT_BIG_BOSS_ORDER = ['viridis', 'tesla', 'chimera', 'ouroboros'];
+const CAMPAIGN_100F_BOSS_ORDER = ['ignis', 'glacies', 'mikro', 'devourer', 'viridis', 'tesla', 'chimera', 'custos', 'ouroboros', 'arche'];
 const DEFAULT_BOSS_FIRST_ROUND = 5;
 const DEFAULT_BOSS_INTERVAL = 14;
 const FALLBACK_BOSS_ROUNDS = [5, 19, 33, 47, 61, 75, 89, 103];
@@ -11,13 +12,16 @@ function _positiveInteger(value, fallback) {
     return Number.isFinite(number) && number > 0 ? Math.floor(number) : fallback;
 }
 
-function _resolveBossRoundConfig(curveConfig, bossRounds) {
+function _resolveBossRoundConfig(curveConfig, bossRounds, campaignMode = 'standard_20f') {
     if (bossRounds !== undefined) return bossRounds || {};
+    if (campaignMode === 'campaign_100f' || campaignMode === 'endless_101+') {
+        return CAMPAIGN_100F_CONFIG.bossRounds;
+    }
     return curveConfig?.BOSS_SCHEDULE || CONFIG?.balance?.bossRounds || {};
 }
 
-function _getBossScheduleConfig(curveConfig, bossRounds) {
-    const config = _resolveBossRoundConfig(curveConfig, bossRounds);
+function _getBossScheduleConfig(curveConfig, bossRounds, campaignMode = 'standard_20f') {
+    const config = _resolveBossRoundConfig(curveConfig, bossRounds, campaignMode);
     const configuredSchedule = Array.isArray(config?.schedule)
         ? config.schedule
             .map(round => Number(round))
@@ -36,11 +40,14 @@ function _getBossScheduleConfig(curveConfig, bossRounds) {
     return { schedule, firstRound, interval };
 }
 
-export function getBossScheduleRound(spawnCount, curveConfig = null, bossRounds = undefined) {
+export function getBossScheduleRound(spawnCount, curveConfig = null, bossRounds = undefined, campaignMode = 'standard_20f') {
     const index = Math.max(0, Math.floor(Number(spawnCount) || 0));
-    const { schedule, firstRound, interval } = _getBossScheduleConfig(curveConfig, bossRounds);
+    const { schedule, firstRound, interval } = _getBossScheduleConfig(curveConfig, bossRounds, campaignMode);
 
     if (schedule.length > 0 && index < schedule.length) return schedule[index];
+    if (campaignMode === 'campaign_100f' || campaignMode === 'endless_101+') {
+        return 100 + (index - schedule.length + 1) * 10;
+    }
     return firstRound + index * interval;
 }
 
@@ -126,7 +133,10 @@ function _uniqueKnownBosses(ids, fallbackOrder) {
     return unique.length > 0 ? unique : fallbackOrder;
 }
 
-export function getBossOrder(isBigBoss, curveConfig = null) {
+export function getBossOrder(isBigBoss, curveConfig = null, campaignMode = 'standard_20f') {
+    if (campaignMode === 'campaign_100f' || campaignMode === 'endless_101+') {
+        return CAMPAIGN_100F_BOSS_ORDER;
+    }
     const segmentIds = (curveConfig?.THEME_SEGMENTS || [])
         .map(segment => normalizeBossKey(segment?.bossId))
         .filter(Boolean);
@@ -135,8 +145,8 @@ export function getBossOrder(isBigBoss, curveConfig = null) {
         : _uniqueKnownBosses(segmentIds, DEFAULT_MINI_BOSS_ORDER);
 }
 
-export function predictBossIdFromHistory(history, isBigBoss, curveConfig = null) {
-    const order = getBossOrder(isBigBoss, curveConfig);
+export function predictBossIdFromHistory(history, isBigBoss, curveConfig = null, campaignMode = 'standard_20f') {
+    const order = getBossOrder(isBigBoss, curveConfig, campaignMode);
     const normalizedHistory = Array.isArray(history) ? history.map(normalizeBossKey) : [];
     const appeared = normalizedHistory.filter(id => order.includes(id));
     const remaining = order.filter(id => !appeared.includes(id));
@@ -155,7 +165,7 @@ export function getNextBossRoundPreview(game, curveConfig = null, bossRounds = u
     const spawnCount = game._bossSpawnCount || 0;
     if (game._isTutorialRun) return spawnCount === 0 ? 2 : null;
 
-    return getBossScheduleRound(spawnCount, curveConfig, bossRounds);
+    return getBossScheduleRound(spawnCount, curveConfig, bossRounds, game.campaignMode || 'standard_20f');
 }
 
 export function getBossPreviewInfo(game, curveConfig = null, bossRounds = undefined) {

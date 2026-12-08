@@ -16,6 +16,10 @@ const THREADS = {
     shock: 'volt',
     hatch: 'venom',
     launch: 'cyan',
+    pylonFeed: 'brass',
+    pylonBackfire: 'cyan',
+    archeLink: 'arcane',
+    memoryGrant: 'volt',
 };
 
 // @perf-impact: shares the existing affixSkillVFXLimit. Each thread has at most 24 integer segments.

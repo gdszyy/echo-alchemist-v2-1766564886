@@ -1119,6 +1119,74 @@ const CONFIG = {
                 berserkedRotationInterval: 1, // 狂暴后每回合切换
                 moveInterval: 4,          // 每 4 回合移动一次；六附体轮转是主机制
                 themeWeights: { pierce: 1.2, cryo: 1.2, lightning: 1.2 }
+            },
+            custos: {
+                id: 'boss_custos',
+                name: '圣殿门誓·库斯托斯',
+                isBigBoss: true,
+                act: 4,
+                scheduledRound: 80,
+                hpMult: 1.25,
+                affixes: ['phaseShield', 'radiantAegis', 'permissionLock'],
+                vulnerability: {
+                    attrs: ['bounce', 'pierce', 'wind', 'flying_sword', 'overcharge'],
+                    label: '权限解耦',
+                    mode: 'damage',
+                    damageRatio: 0.11,
+                    counterBonusMult: 1.35,
+                },
+                moveInterval: 4,
+                repairIntegrityMax: 100,
+                repairIntegrityPerPylon: 15,
+                pylonSpawnCount: 2,
+                pylonSealRotateIntervalP2: 2,
+                onPylonConvertedByPlayer: { resetIntegrity: true, exposeTurns: 1 },
+                themeWeights: { bounce: 2.5, pierce: 2.5, overcharge: 2.0 },
+            },
+            arche: {
+                id: 'boss_arche',
+                name: '零号残响·阿刻',
+                isBigBoss: true,
+                isFinalBoss: true,
+                act: 5,
+                scheduledRound: 100,
+                hpMult: 1.55,
+                affixes: ['radiantAegis', 'mirrorArchive'],
+                vulnerability: {
+                    attrs: ['pierce', 'pyro'],
+                    label: '归档外壳',
+                    mode: 'damage',
+                    damageRatio: 0.10,
+                },
+                phases: [
+                    {
+                        phase: 1,
+                        hpThreshold: 1.00,
+                        label: 'Beta 归档壳',
+                        vulnerability: { attrs: ['pierce', 'pyro'], label: '归档外壳', mode: 'damage', damageRatio: 0.10 },
+                        terrainSpawn: [{ id: 'eternity_auth_pylon', count: 2, seals: ['pierce', 'pyro'] }],
+                        cloneSummonInterval: 2,
+                    },
+                    {
+                        phase: 2,
+                        hpThreshold: 0.65,
+                        label: 'Alpha 失控脉网',
+                        vulnerability: { attrs: ['pyro', 'cryo', 'lightning', 'venom', 'laser'], label: '脉网断流', mode: 'reaction', threshold: 4 },
+                        terrainSpawn: [{ id: 'alpha_collector_conduit_net', count: 2 }],
+                        syncGainPerActiveLink: 25,
+                        onAllLinksSevered: { exposeTurns: 1, exposedDamageMult: 1.45 },
+                    },
+                    {
+                        phase: 3,
+                        hpThreshold: 0.30,
+                        label: '记忆共振奇点',
+                        vulnerability: { attrs: ['any_refined_form', 'reaction'], label: '无声共鸣', mode: 'hits', hitThreshold: 6 },
+                        memoryPillarCount: 2,
+                        onMemoryPillarBroken: { tempMulticastBonus: 1, guaranteedRefinementProc: true, refillSp: true },
+                    },
+                ],
+                moveInterval: 5,
+                themeWeights: { pyro: 1.8, cryo: 1.8, lightning: 1.8, venom: 1.8, pierce: 1.8, bounce: 1.8, laser: 1.8 },
             }
         },
         /** Boss 破绽机制：不同 Boss 可按命中次数或实际伤害累积，回合越高条件越苛刻 */
@@ -1388,7 +1456,7 @@ const CONFIG = {
         // ==================== [v2 局内商店 + 符文碎片经济] ====================
         runShopFirstOfferRound: 3,     // 第一次商人固定在第 3 回合到访
         runShopRandomWaitMin: 3,       // 后续商人离开后，等待 3..当前回合数的随机回合数
-        runShopVisitDurationRounds: 2, // 每次商人到访会停留的回合数
+        runShopVisitDurationRounds: 1, // 每次商人到访仅本回合开放（R3 / R8 / R13... 每 5 回合一次，绝不连出）
         runShopStarterBoostShield: 2,  // 首访免费临时援助：本局护盾层数
         runShopStarterBoostFlatDamage: 1, // 首访免费临时援助：临时基础伤害
         runShopStarterBoostDamageRounds: 2, // 首访免费临时援助：基础伤害持续回合
@@ -3216,8 +3284,141 @@ const BOSS_DB = [
         affixes: ['shield', 'haste'], // 初始词缀，将按回合轮转
         // 动态破绽谱，暂时配置均衡权重（待导演系统实现后可根据当前词缀动态调整）
         themeWeights: { pierce: 1.5, pyro: 1.5, cryo: 1.5, lightning: 1.5, laser: 1.5, scatter: 1.5, bounce: 1.5 }
+    },
+    {
+        id: 'boss_custos',
+        name: '圣殿门誓·库斯托斯',
+        affixes: ['phaseShield', 'radiantAegis', 'permissionLock'],
+        themeWeights: { bounce: 2.5, pierce: 2.5, overcharge: 2.0 },
+        campaignOnly: true,
+        act: 4,
+        scheduledRound: 80,
+    },
+    {
+        id: 'boss_arche',
+        name: '零号残响·阿刻',
+        affixes: ['radiantAegis', 'mirrorArchive'],
+        themeWeights: { pyro: 1.8, cryo: 1.8, lightning: 1.8, venom: 1.8, pierce: 1.8, bounce: 1.8, laser: 1.8 },
+        campaignOnly: true,
+        act: 5,
+        scheduledRound: 100,
     }
 ];
+
+// ==================== [Ver 16.0] 100 关战役模式配置 & 战役专属词缀 ====================
+const CAMPAIGN_AFFIXES_DB = Object.freeze({
+    crystalSiphon: {
+        id: 'crystalSiphon',
+        name: '晶石虹吸',
+        unlockRound: 41,
+        act: 3,
+        desc: '受 Alpha 汲能脉网连通时每回合额外叠 1 层护盾；断源后陷入 1 回合易伤。',
+    },
+    thermalNull: {
+        id: 'thermalNull',
+        name: '绝热矿壳',
+        unlockRound: 61,
+        act: 4,
+        desc: 'Beta 化石外壳令单回合温变幅度减半，引导混伤、穿透或棱镜破局。',
+    },
+    permissionLock: {
+        id: 'permissionLock',
+        name: '权限锁定',
+        unlockRound: 76,
+        act: 4,
+        desc: '携带属性印记；命中对应属性或元素反应立刻解除减伤并眩晕 1 回合。',
+    },
+    mirrorArchive: {
+        id: 'mirrorArchive',
+        name: '残响覆写',
+        unlockRound: 81,
+        act: 5,
+        desc: '首次受击触发玩家最高元素后，临时复制 1 项低阶抵抗，鼓励多槽轮换或棱镜。',
+    },
+});
+
+const CAMPAIGN_100F_CONFIG = Object.freeze({
+    modeId: 'campaign_100f',
+    totalRounds: 100,
+    endlessStartRound: 101,
+    hpExponentByAct: [
+        { act: 1, range: [1, 20], exponent: 1.055 },
+        { act: 2, range: [21, 40], exponent: 1.046 },
+        { act: 3, range: [41, 60], exponent: 1.038 },
+        { act: 4, range: [61, 80], exponent: 1.032 },
+        { act: 5, range: [81, 100], exponent: 1.028 },
+        { act: 6, range: [101, 999], exponent: 1.025 },
+    ],
+    largeFootprintHpCap: { power: 0.72, maxMult: 20.0 },
+    bossRounds: {
+        firstBoss: 10,
+        fixedInterval: 10,
+        schedule: [10, 20, 30, 40, 50, 60, 70, 80, 90, 100],
+        bossOrder: [
+            { round: 10, id: 'ignis', tier: 'mid_boss', isBigBoss: false, act: 1 },
+            { round: 20, id: 'glacies', tier: 'act_boss', isBigBoss: true, act: 1 },
+            { round: 30, id: 'mikro', tier: 'mid_boss', isBigBoss: false, act: 2 },
+            { round: 40, id: 'devourer', tier: 'act_boss', isBigBoss: true, act: 2 },
+            { round: 50, id: 'viridis', tier: 'mid_boss', isBigBoss: true, act: 3 },
+            { round: 60, id: 'tesla', tier: 'act_boss', isBigBoss: true, act: 3 },
+            { round: 70, id: 'chimera', tier: 'mid_boss', isBigBoss: true, act: 4 },
+            { round: 80, id: 'custos', tier: 'act_boss', isBigBoss: true, act: 4 },
+            { round: 90, id: 'ouroboros', tier: 'mid_boss', isBigBoss: true, act: 5 },
+            { round: 100, id: 'arche', tier: 'final_boss', isBigBoss: true, act: 5 },
+        ],
+        eliteVanguardRounds: [5, 15, 25, 35, 45, 55, 65, 75, 85, 95],
+    },
+    pacing: {
+        merchantFirstRound: 3,
+        merchantWaitRange: [3, 5],
+        merchantPreBossGuaranteedOffset: 2,
+        refinementBaseRunCap: 6,
+        refinementPerActBonus: 4,
+        preFinalDoubleWorkshopRound: 99,
+    },
+    acts: [
+        {
+            act: 1, id: 'act1_ember_frontier', name: '觉醒与余烬边镇', range: [1, 20],
+            palette: { bg: '#14100e', accent: '#fb923c', trim: '#a6823c' },
+            bgm: { bpmRange: [98, 108], intensityRange: [0.35, 0.52], leadBias: 'harpsichord' },
+            terrainBudgetCells: 2,
+            terrainPool: ['beta_vein_cluster'],
+            newAffixes: [],
+        },
+        {
+            act: 2, id: 'act2_adaptation_ruins', name: '迁徙古道与旧城遗址', range: [21, 40],
+            palette: { bg: '#0f1621', accent: '#38bdf8', trim: '#94a3b8' },
+            bgm: { bpmRange: [106, 118], intensityRange: [0.48, 0.65], leadBias: 'glassHarmonica' },
+            terrainBudgetCells: 2,
+            terrainPool: ['beta_vein_cluster', 'alpha_resonant_prism', 'stasis_vat_barrier'],
+            newAffixes: [],
+        },
+        {
+            act: 3, id: 'act3_alpha_rift', name: 'Alpha 裂隙与失控生态', range: [41, 60],
+            palette: { bg: '#150c1d', accent: '#c084fc', trim: '#4ade80' },
+            bgm: { bpmRange: [116, 128], intensityRange: [0.62, 0.80], leadBias: 'gothicReed' },
+            terrainBudgetCells: 3,
+            terrainPool: ['alpha_collector_conduit_net', 'alpha_resonant_prism', 'beta_vein_cluster'],
+            newAffixes: ['crystalSiphon'],
+        },
+        {
+            act: 4, id: 'act4_beta_sanctum', name: 'Beta 化石母脉与自修复圣殿', range: [61, 80],
+            palette: { bg: '#0c1219', accent: '#67e8f9', trim: '#d4af37' },
+            bgm: { bpmRange: [112, 124], intensityRange: [0.68, 0.86], leadBias: 'cathedralChoir' },
+            terrainBudgetCells: 3,
+            terrainPool: ['self_repair_aegis_wall', 'beta_vein_cluster', 'eternity_auth_pylon'],
+            newAffixes: ['thermalNull', 'permissionLock'],
+        },
+        {
+            act: 5, id: 'act5_gate_of_eternity', name: '永恒时代之门与首席之抉择', range: [81, 100],
+            palette: { bg: '#07080f', accent: '#fef3c7', trim: '#e879f9' },
+            bgm: { bpmRange: [120, 136], intensityRange: [0.78, 1.00], leadBias: 'fullOrchestra' },
+            terrainBudgetCells: 4,
+            terrainPool: ['eternity_auth_pylon', 'alpha_collector_conduit_net', 'self_repair_aegis_wall', 'alpha_resonant_prism'],
+            newAffixes: ['mirrorArchive'],
+        },
+    ],
+});
 
 // ==================== 敌人词缀教学曲线配置 ====================
 
@@ -3360,4 +3561,6 @@ export {
     POTION_SPELL_DB,
     BOSS_DB,
     ENEMY_CURVE_CONFIG,
+    CAMPAIGN_100F_CONFIG,
+    CAMPAIGN_AFFIXES_DB,
 };

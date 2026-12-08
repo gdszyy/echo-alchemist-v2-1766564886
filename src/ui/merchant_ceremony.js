@@ -369,7 +369,6 @@ export function isMerchantVisitingThisRound(game) {
         ? game.sys_getRunShopScheduleState()
         : null;
     if (schedule?.isActive) return true;
-    if (round % 2 === 0) return true;
     return false;
 }
 

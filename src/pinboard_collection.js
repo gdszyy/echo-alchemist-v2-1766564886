@@ -295,6 +295,7 @@ export function previewPinboardInfusion(game, runeIndex, point) {
     if (!Number.isFinite(point?.x) || !Number.isFinite(point?.y)) return failure('请在钉板上选择赋能中心');
 
     const { level, element } = rune;
+    if (element === 'lightning') return failure('闪电无法铭刻为钉子，请用火焰与冰霜融合激发闪电');
     const { radius, guaranteedCount: levelGuarantee, extraProbability } = PINBOARD_INFUSION_LEVELS[level - 1];
     const center = Object.freeze({ x: point.x, y: point.y });
     const selected = infusionTargets(game, center, radius);

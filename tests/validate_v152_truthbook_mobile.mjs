@@ -199,8 +199,8 @@ const { filterAllowedSpecialSlots } = await import('../src/game_phase.js');
     assert.ok(indexHtml.includes('.marble-preview-hidden') && indexHtml.includes('display: none !important;')
         && indexHtml.includes('#phase-selection.is-replace-ammo .marble-grid'),
         '#phase-selection 换弹页面必须隐藏预览空白占位并拉满网格高度');
-    assert.ok(/Ver 15\.[2-9]/.test(indexHtml) && /v20261208-v15[2-9]/.test(swJs), '版本号与 SW 缓存戳必须同步升级至 v20261208-v152+');
-    const swMatch = swJs.match(/20261208-v15[2-9]/);
+    assert.ok(/Ver (?:15\.[2-9]|16\.\d+)/.test(indexHtml) && /v20261208-v(?:15[2-9]|16\d)/.test(swJs), '版本号与 SW 缓存戳必须同步升级至 v20261208-v152+');
+    const swMatch = swJs.match(/20261208-v(?:15[2-9]|16\d)/);
     const verToken = swMatch ? swMatch[0] : '20261208-v153';
     for (const cssRef of ['bitmap_ui.css', 'tokens.css', 'pixel_theme.css', 'plinko_fusion.css', 'pixel_training.css']) {
         assert.ok(indexHtml.includes(`${cssRef}?v=${verToken}`), `index.html 中 ${cssRef} 缓存戳未更新为 ${verToken}`);

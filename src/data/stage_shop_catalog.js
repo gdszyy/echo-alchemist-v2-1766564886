@@ -179,6 +179,104 @@ const SLOT_UNLOCK_PRICE = 35;
 const SLOT_COUNT_PRICE = 30;
 const STARTER_BOOST_ID = 'starter_aid_bundle';
 
+export const GRIND_MATERIAL_PACK_DIRECTIONS = Object.freeze({
+    firepower: Object.freeze({
+        key: 'firepower',
+        label: '火力',
+        icon: '🔥',
+        biasPool: Object.freeze(['damage', 'explosive', 'laser', 'echo']),
+    }),
+    ballistics: Object.freeze({
+        key: 'ballistics',
+        label: '弹道',
+        icon: '🌀',
+        biasPool: Object.freeze(['bounce', 'pierce', 'scatter', 'wind', 'flying_sword']),
+    }),
+    elements: Object.freeze({
+        key: 'elements',
+        label: '元素',
+        icon: '⚗️',
+        biasPool: Object.freeze(['pyro', 'cryo', 'lightning', 'venom']),
+    }),
+});
+
+export const GRIND_MATERIAL_PACK_RARITIES = Object.freeze({
+    common: Object.freeze({ rarity: 'common', label: '普通', totalCount: 4, pureCount: 2, nonPureCount: 2, price: 18 }),
+    rare: Object.freeze({ rarity: 'rare', label: '稀有', totalCount: 6, pureCount: 3, nonPureCount: 3, price: 32 }),
+    epic: Object.freeze({ rarity: 'epic', label: '史诗', totalCount: 8, pureCount: 4, nonPureCount: 4, price: 52 }),
+    legendary: Object.freeze({ rarity: 'legendary', label: '传说', totalCount: 10, pureCount: 5, nonPureCount: 5, price: 78 }),
+});
+
+const MARBLE_BIAS_LABELS = Object.freeze({
+    damage: '增幅', explosive: '爆破', laser: '激光', echo: '回响',
+    bounce: '弹射', pierce: '穿透', scatter: '散射', wind: '风息', flying_sword: '飞剑',
+    pyro: '火焰', cryo: '冰霜', lightning: '闪电', venom: '剧毒',
+});
+
+export function createGrindMaterialPackItem(directionKey = 'firepower', rarityKey = 'rare', rng = Math.random) {
+    const dir = GRIND_MATERIAL_PACK_DIRECTIONS[directionKey] || GRIND_MATERIAL_PACK_DIRECTIONS.firepower;
+    const rar = GRIND_MATERIAL_PACK_RARITIES[rarityKey] || GRIND_MATERIAL_PACK_RARITIES.rare;
+    const pool = dir.biasPool;
+    const biasIdx = Math.floor(Math.min(0.999999, Math.max(0, Number(rng()) || 0)) * pool.length);
+    const biasMarble = pool[biasIdx] || pool[0];
+    const siblingPool = pool.filter(m => m !== biasMarble);
+    const primaryBiasCount = Math.max(1, Math.ceil(rar.nonPureCount * 0.67));
+    const secondaryCount = Math.max(0, rar.nonPureCount - primaryBiasCount);
+
+    const marbleTypes = [];
+    for (let i = 0; i < rar.pureCount; i++) marbleTypes.push('white');
+    for (let i = 0; i < primaryBiasCount; i++) marbleTypes.push(biasMarble);
+    for (let i = 0; i < secondaryCount; i++) {
+        const sib = siblingPool[i % Math.max(1, siblingPool.length)] || biasMarble;
+        marbleTypes.push(sib);
+    }
+
+    const biasLabel = MARBLE_BIAS_LABELS[biasMarble] || biasMarble;
+    return {
+        kind: 'grind_material_pack',
+        packDirection: dir.key,
+        biasMarble,
+        rarity: rar.rarity,
+        rarityLabel: rar.label,
+        preservePackSize: true,
+        marbleTypes,
+        name: `${rar.label}·${dir.label}料包（${biasLabel}偏向）`,
+        icon: dir.icon,
+        summary: `${rar.totalCount}珠：${rar.pureCount}纯净+${rar.nonPureCount}${biasLabel}偏向`,
+        desc: `研磨材料包（${rar.label}）：共 ${rar.totalCount} 枚原料弹珠，其中纯净白珠占 50%（${rar.pureCount} 枚），其余 ${rar.nonPureCount} 枚偏向「${biasLabel}」方向。购入后下次进入分馏研磨立即投入使用。`,
+        price: rar.price,
+    };
+}
+
+/**
+ * [Ver 16.0] 按击败 Boss 的回合数与阶位决定免费赠送弹珠包的稀有度梯度
+ */
+export function getBossRewardPackRarity(round = 1, options = {}) {
+    const r = Math.max(1, Math.floor(Number(round) || 1));
+    const isBigBoss = Boolean(options?.isBigBoss);
+    if (r >= 40 || (r >= 20 && isBigBoss)) return 'legendary';
+    if ((r <= 39 && r > 12 && !isBigBoss) || (r < 20 && isBigBoss)) return 'epic';
+    return 'rare';
+}
+
+/**
+ * [Ver 16.0] 生成 Boss 击杀免费赠送「稀有弹珠包 · 三选一」（火力 / 弹道 / 元素三方向各 1 份）
+ */
+export function createBossRewardPackChoices(round = 1, options = {}, rng = Math.random) {
+    const rarity = options?.rarity || getBossRewardPackRarity(round, options);
+    const dirs = ['firepower', 'ballistics', 'elements'];
+    return dirs.map((dirKey) => {
+        const item = createGrindMaterialPackItem(dirKey, rarity, rng);
+        return {
+            ...item,
+            price: 0,
+            isFreeBossReward: true,
+            source: 'boss_pack_choice',
+            preservePackSize: true,
+        };
+    });
+}
+
 const SLOT_TYPE_META = {
     recall: { name: '解锁回溯槽', icon: '⏳', summary: '奖池加入回溯特殊槽', desc: '解锁「回溯」特殊槽进入局内奖池，弹珠命中后可回溯重落一次。' },
     split: { name: '解锁分裂槽', icon: '☢️', summary: '奖池加入分裂特殊槽', desc: '解锁「分裂」特殊槽进入局内奖池，弹珠穿过时分裂为双珠。' },
@@ -395,7 +493,20 @@ export function generateStageShopInventory(game = {}, count = 6) {
         items.push(chosenUtility);
     }
 
-    // 4. 阶段技能解锁（source === 'shop'）
+    // 4. 阶段研磨材料包（3 方向 × 稀有度 × 50% 纯净弹珠）
+    if (items.length < targetCount) {
+        const rng = resolveRng(game);
+        const dirs = Object.keys(GRIND_MATERIAL_PACK_DIRECTIONS);
+        const dirKey = dirs[Math.floor(Math.min(0.999999, Math.max(0, Number(rng()) || 0)) * dirs.length)] || 'firepower';
+        const rRoll = Number(rng()) || 0;
+        let rarityKey = 'common';
+        if (round >= 41) rarityKey = rRoll < 0.45 ? 'epic' : 'rare';
+        else if (round >= 13) rarityKey = rRoll < 0.25 ? 'epic' : (rRoll < 0.75 ? 'rare' : 'common');
+        else rarityKey = rRoll < 0.4 ? 'rare' : 'common';
+        items.push(createGrindMaterialPackItem(dirKey, rarityKey, rng));
+    }
+
+    // 5. 阶段技能解锁（source === 'shop'）
     const purchasedSkillSet = new Set(game?.purchasedSkillIds || []);
     const allShopSkills = (SKILL_DB || []).filter(s => s && s.source === 'shop' && !purchasedSkillSet.has(s.id));
     const stageSkills = allShopSkills.filter(s => profile.skillIds.includes(s.id));

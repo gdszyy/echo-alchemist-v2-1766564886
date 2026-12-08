@@ -1,5 +1,5 @@
 import { 
-    META_SHOP_CONFIG, ATTRIBUTES_FOR_SHOP, setDeepValue, CONFIG, RELIC_DB, SKILL_DB 
+    META_SHOP_CONFIG, ATTRIBUTES_FOR_SHOP, setDeepValue, CONFIG, RELIC_DB, SKILL_DB, CAMPAIGN_100F_CONFIG 
 } from './config.js';
 import { 
     Vec2, MarbleDefinition, SpecialSlot, FortuneWheel, TriangleSideWheel, GhostPeg, Peg, DropBall, Enemy, SwordQi, 
@@ -8,6 +8,8 @@ import {
     rotateTowards, adjustColorBrightness, lerpColor, lerp, hexToRgba 
 } from './entities.js';
 import { UIManager, TrainingGround, TruthBook } from './systems.js';
+import { resolveProjectileTerrainHit, tickCrystalTerrainEndOfTurn, spawnCampaignTerrainForRound } from './combat/crystal_terrain_system.js';
+import { ecaEmit } from './campaign/eca_companion.js';
 import { audio } from './audio.js';
 import { eventBus, EVENT_TYPES } from './event_bus.js';
 import { ceremonyDirector, playBossEntranceCeremony } from './ui/ceremony_director.js';
@@ -809,6 +811,9 @@ export const game_phase = {
         eventBus.emit(EVENT_TYPES.PHASE_CHANGED, { from: oldPhase, to: newPhase });
         
         // [修复] 每次切换阶段时重置 container 的 3D 变换，防止研磨阶段的倾斜特效泄漏到其他阶段
+        if (newPhase !== 'combat') {
+            document.getElementById('boss-souls-bar')?.classList?.remove?.('is-visible');
+        }
         const container = document.getElementById('game-container');
         if (container) {
             container.style.transform = '';
@@ -1984,6 +1989,7 @@ phase_gathering_getRandomPegType() {
                     round: this.round
                 });
                 showToast(`☠️ ${pendingBoss.bossName} 出现！`);
+                ecaEmit(this, 'boss_encounter', { bossKey: pendingBoss.bossType, round: this.round });
                 playBossEntranceCeremony(this, pendingBoss, {
                     onSkipDrop: () => {
                         pendingBoss.entranceTimer = 0;
@@ -1998,6 +2004,21 @@ phase_gathering_getRandomPegType() {
                 this.sys_scheduleLifecycleTimeout(announceBoss, 100, { phaseBound: true });
             } else {
                 setTimeout(announceBoss, 100);
+            }
+        }
+        // [Ver 16.0] 100 关战役：生成本回合晶石地形 + 幕次 BGM 调音 + 幕间 ECA 演出
+        if (this.campaignMode === 'campaign_100f' || this.campaignMode === 'endless_101+') {
+            const actCfg = CAMPAIGN_100F_CONFIG.acts.find(a => this.round >= a.range[0] && this.round <= a.range[1])
+                || CAMPAIGN_100F_CONFIG.acts[CAMPAIGN_100F_CONFIG.acts.length - 1];
+            if (!pendingBoss) {
+                const spawned = spawnCampaignTerrainForRound(this, this.round, actCfg);
+                if (spawned.length > 0) {
+                    ecaEmit(this, 'terrain_first_seen', { terrainId: spawned[0].typeId, round: this.round });
+                }
+            }
+            this.audio?.music?.setCampaignActTheme?.(actCfg.act);
+            if (this.round === 21 || this.round === 41 || this.round === 61 || this.round === 81) {
+                ecaEmit(this, 'act_enter', { act: actCfg.act, round: this.round });
             }
         }
         // Only this post-initialization instant is a replay-safe combat
@@ -2502,6 +2523,9 @@ phase_gathering_getRandomPegType() {
      * 应在 phase_finalizeRound 之前调用（敌人动作后）。
      */
     phase_claimPendingRunes() {
+        if (Array.isArray(this.crystalTerrains) && this.crystalTerrains.length > 0) {
+            tickCrystalTerrainEndOfTurn(this);
+        }
         // 收集所有待领取符文（仅掉落符文；充能已迁移为技能点奖励）
         const pendingRunes = [];
 
@@ -3538,6 +3562,23 @@ phase_gathering_getRandomPegType() {
                 const p = this.projectiles[i]; 
                 if(p) { 
                     p.update(this.width, this.height, this.enemies, (spawnInfo) => { this.spawn_spawnBullet(spawnInfo.x, spawnInfo.y, spawnInfo.vel, spawnInfo.config, p.shotId); }, timeScale); 
+                    if (Array.isArray(this.crystalTerrains) && this.crystalTerrains.length > 0 && p.active && !p.destroyed && p.pos) {
+                        for (const terrain of this.crystalTerrains) {
+                            if (!terrain || !terrain.active) continue;
+                            const r = Number(p.radius) || 6;
+                            if (p.pos.x + r >= terrain.x && p.pos.x - r <= terrain.x + terrain.width
+                                && p.pos.y + r >= terrain.y && p.pos.y - r <= terrain.y + terrain.height) {
+                                const hitRes = resolveProjectileTerrainHit(this, p, terrain);
+                                if (hitRes?.overloaded) ecaEmit(this, 'prism_overload', { round: this.round });
+                                if (hitRes?.severedNetwork) ecaEmit(this, 'conduit_severed', { round: this.round });
+                                if (hitRes?.convertedToAlly) ecaEmit(this, 'pylon_converted', { round: this.round });
+                                if (terrain.isMemoryPillar && hitRes?.destroyed && typeof this.boss_onArcheMemoryPillarBroken === 'function') {
+                                    this.boss_onArcheMemoryPillarBroken(terrain);
+                                }
+                                break;
+                            }
+                        }
+                    }
                     p.draw(this.ctx, entityShiftX, entityShiftY);
                     if (p.destroyed) {
                         // [修复] 当该shotId的所有子弹都销毁时，保存统计
@@ -4309,10 +4350,10 @@ phase_gathering_getRandomPegType() {
             burstXMult: options.secondary ? 1.35 : 1.75,
             burstYMult: options.secondary ? 0.45 : 0.62,
             minSpeed: options.secondary ? 1.8 : 2.3,
-            hoverTime: options.secondary ? 4 : 6,
-            friction: 0.88,
-            floatForce: 0.14,
-            suctionAcc: 0.36,
+            hoverTime: options.secondary ? 22 : 30,
+            friction: 0.91,
+            floatForce: 0.08,
+            suctionAcc: 0.30,
             arriveRadius: Math.max(18, (ball?.radius || 6) + 12),
             physicsRandom: random,
         };
@@ -4358,14 +4399,15 @@ phase_gathering_getRandomPegType() {
                         absorbBall.triggerChargeBreakthrough(tier, tierColor);
                     }
                     this.spawn_createShockwave?.(ax, ay, tierColor);
-                    for (let k = 0; k < 12; k++) {
-                        const ang = (Math.PI * 2 * k) / 12 + Math.random() * 0.3;
-                        const spd = 2.0 + Math.random() * 2.8;
+                    const sparkN = Math.min(10, 4 + tier * 2);
+                    for (let k = 0; k < sparkN; k++) {
+                        const ang = (Math.PI * 2 * k) / sparkN + Math.random() * 0.25;
+                        const spd = 1.6 + Math.random() * 2.0;
                         const sp = new Particle(ax, ay, tierColor, 'spark');
                         sp.vel = new Vec2(Math.cos(ang) * spd, Math.sin(ang) * spd);
                         this.spawn_pushParticleWithLimit?.(sp);
                     }
-                    this.spawn_createFloatingText?.(ax, ay - 20, `✦ +${tier}连射`, tierColor);
+                    this.spawn_createFloatingText?.(ax, ay - 20, `✦ ×${tier + 1}连射`, tierColor);
                 }
 
                 // 若弹珠已滚入底部卡槽，实时同步该槽位的最新属性显示

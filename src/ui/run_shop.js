@@ -34,6 +34,7 @@ const KIND_LABELS = Object.freeze({
     slot_expand: '特殊槽',
     skill_unlock: '技能',
     rune: '符文',
+    grind_material_pack: '研磨料包',
     starter_boost: '补给',
 });
 
@@ -725,7 +726,7 @@ export const run_shop = {
                     <button id="run-shop-refresh-btn" type="button" class="rs-btn rs-btn-secondary" ${canRefresh ? '' : 'disabled'} aria-disabled="${canRefresh ? 'false' : 'true'}">${refreshText}</button>
                     <div class="rs-footer-right">
                         ${hasDepart ? '<button id="run-shop-depart-btn" type="button" class="rs-btn rs-btn-primary">⚔️ 满载出战</button>' : ''}
-                        <button id="run-shop-close-btn" type="button" class="rs-btn ${hasDepart ? 'rs-btn-secondary' : 'rs-btn-jade'}">离开商摊</button>
+                        <button id="run-shop-close-btn" type="button" class="rs-btn ${hasDepart ? 'rs-btn-secondary' : 'rs-btn-jade'}">${session.reason === 'workshop_merchant' ? '← 返回炼金桌' : '离开商摊'}</button>
                     </div>
                 </footer>
             </div>
@@ -898,6 +899,17 @@ export const run_shop = {
         } else if (it.kind === 'pinboard_module') {
             this.ownedModuleComponents = addModuleComponentToInventory(this.ownedModuleComponents, it.moduleId);
             showToast(`获得${it.name}！可在研磨台「编辑钉板」装配`);
+        } else if (it.kind === 'grind_material_pack') {
+            if (!Array.isArray(this.pendingGrindMaterialPacks)) this.pendingGrindMaterialPacks = [];
+            this.pendingGrindMaterialPacks.push({
+                name: it.name,
+                packDirection: it.packDirection,
+                biasMarble: it.biasMarble,
+                marbleTypes: Array.isArray(it.marbleTypes) ? it.marbleTypes.slice() : ['white', 'white', 'damage', 'damage'],
+                preservePackSize: true,
+                round: this.round || 1,
+            });
+            showToast(`已购「${it.name}」（${(it.marbleTypes || []).length} 枚，含 50% 纯净弹），下次分馏研磨投入`);
         } else if (it.kind === 'skill_unlock') {
             if (!Array.isArray(this.purchasedSkillIds)) this.purchasedSkillIds = [];
             if (!this.purchasedSkillIds.includes(it.skillId)) this.purchasedSkillIds.push(it.skillId);

@@ -67,13 +67,14 @@ export function workshopCloneRecipes(recipes) {
     return Array.isArray(recipes) ? recipes.map(cloneRecipe).filter(Boolean) : [];
 }
 
-export function workshopNormalizeMarbleTypes(types) {
-    const result = Array.isArray(types)
+export function workshopNormalizeMarbleTypes(types, maxCount = WORKSHOP_MARBLE_COUNT, preserveLength = false) {
+    const clean = Array.isArray(types)
         ? types
             .filter(type => typeof type === 'string' && type.trim())
             .map(type => type.trim())
-            .slice(0, WORKSHOP_MARBLE_COUNT)
         : [];
+    const targetLen = preserveLength && clean.length > 0 ? clean.length : Math.max(1, maxCount);
+    const result = clean.slice(0, targetLen);
     while (result.length < WORKSHOP_MARBLE_COUNT) result.push('white');
     return result;
 }
@@ -84,6 +85,8 @@ export function workshopSourceLabel(source) {
             return '开局遗物附赠';
         case 'run_shop_purchase':
             return '局内商店购入';
+        case 'grind_material_pack':
+            return '商店研磨料包';
         case 'marble_shop_purchase':
             return '弹珠商店购入';
         case 'enemy_reward':
@@ -182,12 +185,13 @@ export function workshopDescribeRecipe(recipe, index = 0, game = {}) {
 
 export function workshopNormalizePack(pack = {}, options = {}) {
     const rollTypes = typeof options.rollTypes === 'function' ? options.rollTypes : null;
+    const source = pack.source || 'unknown';
     const hasFixedTypes = Array.isArray(pack.marbleTypes) && pack.marbleTypes.length > 0;
     const rolled = !hasFixedTypes && rollTypes ? rollTypes(options.packId || pack.packId || 'mixed') : null;
+    const preservePackSize = pack.preservePackSize === true || source === 'grind_material_pack' || source === 'boss_pack_choice';
     const marbleTypes = Array.isArray(pack.marbleTypes) && pack.marbleTypes.length > 0
-        ? workshopNormalizeMarbleTypes(pack.marbleTypes)
+        ? workshopNormalizeMarbleTypes(pack.marbleTypes, WORKSHOP_MARBLE_COUNT, preservePackSize)
         : workshopNormalizeMarbleTypes(rolled);
-    const source = pack.source || 'unknown';
     const stableId = String(
         pack.id
         || pack.rewardId
@@ -218,7 +222,10 @@ export function workshopNormalizePersistedState(raw, options = {}) {
     // "launched", restore the pre-throw station instead of locking forever.
     const hasRegrind = raw.source === 'regrind' && raw.regrind && typeof raw.regrind === 'object';
     const status = persistedStatus === 'launched' && !raw.physics ? 'ready' : persistedStatus;
-    const marbleTypes = hasRegrind ? (raw.marbleTypes || []).slice(0, 1) : workshopNormalizeMarbleTypes(raw.marbleTypes);
+    const preservePackSize = raw.preservePackSize === true || raw.source === 'grind_material_pack' || raw.source === 'boss_pack_choice';
+    const marbleTypes = hasRegrind
+        ? (raw.marbleTypes || []).slice(0, 1)
+        : workshopNormalizeMarbleTypes(raw.marbleTypes, WORKSHOP_MARBLE_COUNT, preservePackSize);
     const recipes = workshopCloneRecipes(raw.recipes);
     const chargedRecipes = workshopCloneRecipes(raw.chargedRecipes);
     const width = Number.isFinite(options.width) && options.width > 0 ? options.width : 400;

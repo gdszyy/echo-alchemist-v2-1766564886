@@ -206,7 +206,7 @@ export function drawBallChargeAura(ctx, ball, bx, by, rad, nowSec = performance.
         ctx.restore();
     }
 
-    // 4. 随连射阶数（+1 / +2 / +3+）逐级增强的旋转符文光环与环绕蓄能光点
+    // 4. 随连射阶数（×2 / ×3 / ×4+）克制呈现的炼金刻度环（移除误导性的环绕黄球群）
     if (multicastTier >= 1) {
         const clampedTier = Math.min(4, multicastTier);
         const primaryCol = multicastTier >= 3 ? '#fde047' : (multicastTier === 2 ? '#fbbf24' : '#60a5fa');
@@ -215,71 +215,39 @@ export function drawBallChargeAura(ctx, ball, bx, by, rad, nowSec = performance.
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
 
-        // 球体底层蓄能晕（随阶数变亮）
-        const haloR = rad * (1.65 + clampedTier * 0.24);
-        const haloG = ctx.createRadialGradient(0, 0, rad * 0.75, 0, 0, haloR);
-        haloG.addColorStop(0, multicastTier >= 3 ? 'rgba(253, 224, 71, 0.42)' : (multicastTier === 2 ? 'rgba(251, 191, 36, 0.34)' : 'rgba(96, 165, 250, 0.28)'));
-        haloG.addColorStop(1, 'rgba(96, 165, 250, 0)');
-        ctx.fillStyle = haloG;
-        ctx.beginPath();
-        ctx.arc(0, 0, haloR, 0, Math.PI * 2);
-        ctx.fill();
-
-        // 外圈旋转符文光环（每层多一段弧 + 更高转速）
-        const runeR1 = rad * (1.52 + (clampedTier - 1) * 0.08);
-        const segCount = 2 + clampedTier;
-        const rot1 = nowSec * (1.8 + clampedTier * 0.65);
+        const runeR1 = rad * (1.42 + (clampedTier - 1) * 0.08);
+        const segCount = Math.min(4, 1 + clampedTier);
+        const rot1 = nowSec * (1.4 + clampedTier * 0.45);
         ctx.strokeStyle = primaryCol;
-        ctx.lineWidth = Math.max(1.2, 1.15 + clampedTier * 0.35);
-        ctx.globalAlpha = Math.min(0.96, 0.62 + clampedTier * 0.11);
+        ctx.lineWidth = Math.max(1.1, 1.0 + clampedTier * 0.25);
+        ctx.globalAlpha = Math.min(0.88, 0.55 + clampedTier * 0.1);
         for (let s = 0; s < segCount; s++) {
             const a0 = rot1 + (s * Math.PI * 2) / segCount;
-            const span = (Math.PI * 2 / segCount) * 0.56;
+            const span = (Math.PI * 2 / segCount) * 0.48;
             ctx.beginPath();
             ctx.arc(0, 0, runeR1, a0, a0 + span);
             ctx.stroke();
         }
 
-        // +2 及以上：反向旋转第二重外符文星环
         if (multicastTier >= 2) {
-            const runeR2 = rad * (1.86 + (clampedTier - 2) * 0.14);
-            const rot2 = -nowSec * (1.35 + clampedTier * 0.45);
+            const runeR2 = rad * (1.68 + (clampedTier - 2) * 0.1);
+            const rot2 = -nowSec * (1.1 + clampedTier * 0.35);
             ctx.strokeStyle = accentCol;
-            ctx.lineWidth = Math.max(1.0, 0.9 + clampedTier * 0.22);
-            ctx.globalAlpha = Math.min(0.88, 0.46 + clampedTier * 0.12);
-            const outerSegs = 3 + clampedTier;
+            ctx.lineWidth = 1.0;
+            ctx.globalAlpha = 0.65;
+            const outerSegs = Math.min(4, 2 + clampedTier);
             for (let s = 0; s < outerSegs; s++) {
                 const a0 = rot2 + (s * Math.PI * 2) / outerSegs;
                 ctx.beginPath();
-                ctx.arc(0, 0, runeR2, a0, a0 + 0.42);
+                ctx.arc(0, 0, runeR2, a0, a0 + 0.35);
                 ctx.stroke();
             }
         }
-
-        // 环绕蓄能光点（+1: 2颗, +2: 4颗, +3+: 6颗）
-        const moteCount = Math.min(6, clampedTier * 2);
-        const orbitR = rad * (1.56 + (clampedTier - 1) * 0.16);
-        const moteSpeed = 2.6 + clampedTier * 0.8;
-        for (let m = 0; m < moteCount; m++) {
-            const ma = nowSec * moteSpeed + (m * Math.PI * 2) / moteCount;
-            const mx = Math.cos(ma) * orbitR;
-            const my = Math.sin(ma) * orbitR;
-            const mr = Math.max(1.4, rad * (0.17 + clampedTier * 0.03));
-            ctx.globalAlpha = 0.95;
-            ctx.fillStyle = primaryCol;
-            ctx.beginPath();
-            ctx.arc(mx, my, mr * 1.45, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.fillStyle = '#ffffff';
-            ctx.beginPath();
-            ctx.arc(mx, my, mr * 0.68, 0, Math.PI * 2);
-            ctx.fill();
-        }
         ctx.restore();
 
-        // 紧凑连射阶数微标（+1 / +2 / +3）贴在球右上角，一眼识别当前已充几连射
+        // 紧凑连射倍数微标（×2 / ×3 / ×4）贴在球右上角，直观对应实际连射发数
         ctx.save();
-        const tagText = `+${multicastTier}`;
+        const tagText = `×${multicastTier + 1}`;
         const tagX = rad * 1.05;
         const tagY = -rad * 1.05;
         ctx.font = `900 ${Math.max(8, Math.round(rad * 0.82))}px sans-serif`;

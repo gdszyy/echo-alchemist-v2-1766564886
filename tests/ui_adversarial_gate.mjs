@@ -975,6 +975,32 @@ function check(gate, name, condition, detail = '') {
     );
 }
 
+// ── Ver 16.0: Plinko 极端 UI 溢出保护 + 对齐 Fever 能量条 + Boss 免费包 + Boss 纯视觉机制 ──
+{
+    const plinkoCss = readText('src/styles/plinko_fusion.css');
+    const plinkoUiV16 = readText('src/ui/plinko_fusion_ui.js');
+    const bossVfxJs = readText('src/pixel/boss_mechanism_vfx.js');
+    const bossPackUi = readText('src/ui/boss_pack_reward_ui.js');
+    check(
+        'G4',
+        'Ver 16.0 Plinko 熔炉副弹区固定限高内部滚动、标题防折行、底部 Fever 条对准 0 倍槽并带启动缓冲',
+        /\.pf-donor-chip-list\s*\{[\s\S]*?max-height:\s*52px[\s\S]*?overflow-y:\s*auto/i.test(plinkoCss)
+            && /\.pf-title\s*\{[\s\S]*?white-space:\s*nowrap/i.test(plinkoCss)
+            && plinkoUiV16.includes('layout.feverBarRect')
+            && plinkoUiV16.includes('PLINKO_FEVER_IGNITION_DELAY_SEC')
+            && plinkoUiV16.includes('getRecipeStarEfficiencies'),
+        'Plinko 极端溢出样式、对齐 Fever 条或星级效率展示缺失'
+    );
+    check(
+        'G8',
+        'Ver 16.0 Boss 击杀免费稀有弹珠包三选一与全 10 Boss 纯视觉机制渲染已接入',
+        bossPackUi.includes('showBossPackSelection')
+            && bossVfxJs.includes('drawBossMechanismBodyOverlay')
+            && bossVfxJs.includes('drawBossMechanismWorldLinks'),
+        'Boss 免费稀有包三选一或纯视觉机制渲染未接入'
+    );
+}
+
 console.log(passes.join('\n'));
 if (failures.length > 0) {
     console.error('\n' + failures.join('\n'));

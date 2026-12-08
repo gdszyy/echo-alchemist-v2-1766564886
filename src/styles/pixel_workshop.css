@@ -108,7 +108,8 @@ html.art-pixel #phase-meta .meta-tutorial.meta-visual-demo {
     border-color: #38bdf8 !important;
     color: #e0f2fe !important;
 }
-html.art-pixel #phase-meta > div:last-child { display: none; }
+html.art-pixel #phase-meta > div:last-child:not(#meta-version-footer) { display: none; }
+html.art-pixel #phase-meta #meta-version-footer { display: block !important; color: #cbd3dc !important; }
 html.art-pixel #phase-meta button:focus-visible,
 html.art-pixel #info-drawer button:focus-visible {
     outline: 2px solid #f5d578;

@@ -21,11 +21,10 @@ import { captureEnemyDeathBody } from './pixel/enemy_render.js';
 import { beginEnemyTransformation, rememberBossCrushVictim } from './pixel/enemy_transitions.js';
 import { pixiAcquireParticleSprite, pixiIsActive } from './render/pixi_bridge.js';
 import { interpolateAffixWeights, weightedRandom, getEliteDualAffixChance } from './utils/math_utils.js';
-import {
-    getEnemyHealthRound,
-    getBossScheduleRoundAtOrAfter,
-    predictBossIdFromHistory,
-} from './utils/boss_schedule_utils.js';
+import { getEnemyHealthRound, getBossScheduleRoundAtOrAfter, predictBossIdFromHistory } from './utils/boss_schedule_utils.js';
+import { calcCampaignRoundBaseEnemyHp } from './combat/damage_calc.js';
+import { createTerrainEntity, getTerrainGridMetrics, spawnCampaignTerrainForRound } from './combat/crystal_terrain_system.js';
+import { ecaEmit } from './campaign/eca_companion.js';
 import {
     ENEMY_WAVE_PRESETS,
     ENEMY_WAVE_PRESET_ARCHETYPES,
@@ -1139,14 +1138,15 @@ export const spawn_system = {
         // --- [优化] 动态血量修正逻辑 (V2: 指数膨胀) ---
         // [v9] 废除教程局锁死 effectiveRound=10 的特判，统一按真实回合曲线生成
         const effectiveRound = getEnemyHealthRound(spawnRound);
-        // 1. [修改] 引入指数曲线
-        // 设定一个基础膨胀率（从 config 读取，默认 1.12 即 12%），随回合数呈指数级放大
-        // 前5回合保护期不膨胀，Math.max(0, ...) 确保前期不会变成小数
-        const hpExponent = b.hpExponent || 1.12;
-        const exponentialFactor = Math.pow(hpExponent, Math.max(0, effectiveRound - 5));
-        
-        // 2. 新公式：(基础 + 线性) * 指数 * 难度系数
-        const linearHP = (b.enemyBaseHp + (effectiveRound * b.enemyHpPerRound)) * exponentialFactor * this.difficultyGrowthFactor;
+        const mode = this.campaignMode || 'standard_20f';
+        let linearHP;
+        if (mode === 'campaign_100f' || mode === 'endless_101+') {
+            linearHP = calcCampaignRoundBaseEnemyHp(effectiveRound, mode) * this.difficultyGrowthFactor;
+        } else {
+            const hpExponent = b.hpExponent || 1.12;
+            const exponentialFactor = Math.pow(hpExponent, Math.max(0, effectiveRound - 5));
+            linearHP = (b.enemyBaseHp + (effectiveRound * b.enemyHpPerRound)) * exponentialFactor * this.difficultyGrowthFactor;
+        }
         
         // 3. 计算基于近3回合滑动平均伤害的理想血量
         const peakAvg = this.calc_getRecentAverageDamage(3);
@@ -2944,26 +2944,6 @@ export const spawn_system = {
             }
         }
 
-        // smoke 后坐烟雾（仅高质量）
-        if (!isLow && !isMid) {
-            const smokeCount = 3;
-            for (let i = 0; i < smokeCount; i++) {
-                const smokeAngle = opts.impactDirection
-                    ? biasAngle + Math.PI + (Math.random() - 0.5) * 0.8
-                    : Math.random() * Math.PI * 2;
-                const sm = this.spawn_createParticle(
-                    x + (Math.random() - 0.5) * 6,
-                    y + (Math.random() - 0.5) * 6,
-                    'rgba(30, 20, 16, 0.45)', 'smoke'
-                );
-                if (sm && sm.vel) {
-                    sm.vel.x = Math.cos(smokeAngle) * 0.6;
-                    sm.vel.y = Math.sin(smokeAngle) * 0.6 - 0.3;
-                    sm.size *= 0.9;
-                }
-            }
-        }
-
         if (opts.withShockwave) {
             this.spawn_createImpactWave(x, y, color, opts);
         }
@@ -3346,7 +3326,8 @@ export const spawn_system = {
             spawnCount,
             currentRound + 1,
             ENEMY_CURVE_CONFIG,
-            CONFIG.balance?.bossRounds
+            this.campaignMode === 'campaign_100f' || this.campaignMode === 'endless_101+' ? undefined : CONFIG.balance?.bossRounds,
+            this.campaignMode || 'standard_20f'
         );
         console.log(`[BossSchedule] 首领 #${spawnCount + 1} 预定在 Round ${this._nextBossRound}`);
     },
@@ -3369,7 +3350,13 @@ export const spawn_system = {
             this.spawn_scheduleNextBoss(0);
         }
         if (!this._isTutorialRun && this._nextBossRound < round) {
-            this._nextBossRound = getBossScheduleRoundAtOrAfter(this._bossSpawnCount, round);
+            this._nextBossRound = getBossScheduleRoundAtOrAfter(
+                this._bossSpawnCount,
+                round,
+                ENEMY_CURVE_CONFIG,
+                this.campaignMode === 'campaign_100f' || this.campaignMode === 'endless_101+' ? undefined : CONFIG.balance?.bossRounds,
+                this.campaignMode || 'standard_20f'
+            );
         }
         if (round === this._nextBossRound) {
             // [v9] 前 2 位首领（R5/R10）为 Mini-Boss，第 3 位起（R15/R20）为大 Boss；教程局不再强刷大 Boss
@@ -3675,6 +3662,24 @@ export const spawn_system = {
             boss.rotationIndex = 0;
             boss.rotationTurnCount = 0;
         }
+        if (bossId === 'custos') {
+            boss.repairIntegrity = 0;
+            boss.repairIntegrityMax = bossCfg.repairIntegrityMax || 100;
+            boss._custosSealTimer = 0;
+            const metrics = getTerrainGridMetrics(this);
+            const pLeft = createTerrainEntity('eternity_auth_pylon', 0, 3, { metrics, round: this.round || 80, authSeal: 'bounce' });
+            const pRight = createTerrainEntity('eternity_auth_pylon', metrics.cols - 1, 3, { metrics, round: this.round || 80, authSeal: 'pierce' });
+            this.crystalTerrains = [pLeft, pRight].filter(Boolean);
+        }
+        if (bossId === 'arche') {
+            boss.archePhase = 1;
+            boss.echoSync = 0;
+            boss._archeCloneTimer = 0;
+            const metrics = getTerrainGridMetrics(this);
+            const pLeft = createTerrainEntity('eternity_auth_pylon', 0, 3, { metrics, round: this.round || 100, authSeal: 'pierce' });
+            const pRight = createTerrainEntity('eternity_auth_pylon', metrics.cols - 1, 3, { metrics, round: this.round || 100, authSeal: 'pyro' });
+            this.crystalTerrains = [pLeft, pRight].filter(Boolean);
+        }
 
         // Boss 移动冷却计数器初始化
         // _moveCooldown: 当前剩余冷却回合数（0 = 本回合可以移动）
@@ -3715,6 +3720,7 @@ export const spawn_system = {
                 if (overlaps) {
                     if (isPixelArtMode()) rememberBossCrushVictim(this, boss, e, captureEnemyDeathBody(e));
                     e.active = false;
+                    if (e._pixiSprite) e._pixiSprite.visible = false;
                 }
                 return !overlaps;
             });
@@ -3749,7 +3755,7 @@ export const spawn_system = {
     spawn_selectBossForRound(isBigBoss) {
         // 记录已出现的 Boss
         if (!this.bossHistory) this.bossHistory = [];
-        const selectedId = predictBossIdFromHistory(this.bossHistory, isBigBoss, ENEMY_CURVE_CONFIG);
+        const selectedId = predictBossIdFromHistory(this.bossHistory, isBigBoss, ENEMY_CURVE_CONFIG, this.campaignMode || 'standard_20f');
         this.bossHistory.push(selectedId);
         return selectedId;
     },
@@ -4231,7 +4237,12 @@ export const spawn_system = {
         const afx = CONFIG.balance.affixes || {};
         const cellsCount = cols * rows;
         const hpMult = slot.hpMult || 1;
-        const hpScale = slot.archetype === 'normal' ? 1 : Math.max(1, cellsCount);
+        const mode = this.campaignMode || 'standard_20f';
+        const hpScale = slot.archetype === 'normal'
+            ? 1
+            : ((mode === 'campaign_100f' || mode === 'endless_101+')
+                ? Math.min(20, Math.pow(cellsCount, 0.72))
+                : Math.max(1, cellsCount));
         const hp = Math.max(1, Math.floor(baseHP * hpMult * hpScale));
         const e = new Enemy(centerX, centerY, widthPx, heightPx, hp);
         e.affixes = Array.isArray(slot.affixes) ? slot.affixes.slice() : [];
@@ -4550,7 +4561,10 @@ export const spawn_system = {
             // 血量计算
             // [非 1x1 敌人血量按占位数量缩放] 占据 N 格的大型敌人 HP = baseHP × N（含波动）
             const cellsCount = chosen.cols * chosen.rows;
-            const hpMultByCells = Math.max(1, cellsCount);
+            const mode = this.campaignMode || 'standard_20f';
+            const hpMultByCells = (mode === 'campaign_100f' || mode === 'endless_101+')
+                ? Math.min(20, Math.pow(cellsCount, 0.72))
+                : Math.max(1, cellsCount);
             const hp = Math.floor(baseHP * hpMultByCells * (0.9 + Math.random() * 0.2));
 
             const e = new Enemy(centerX, centerY, wPx, hPx, hp);

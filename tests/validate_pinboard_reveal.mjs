@@ -333,7 +333,7 @@ check('empowerment reveal is distance ordered and discloses the exact affected s
     controller.destroy();
 });
 
-check('infused event uses real refs, de-duplicates one payload, and keeps distinct transactions', () => {
+check('infused event skips auto sweep-light and showEmpowerment de-duplicates one payload and keeps distinct transactions', () => {
     const pegs = board();
     const game = { phase: 'gathering', pegs, perfQualityLevel: 'high' };
     const controller = attachPinboardReveal(game, { ...fakeRaf(), queueMicrotask: fn => fn() });
@@ -342,16 +342,11 @@ check('infused event uses real refs, de-duplicates one payload, and keeps distin
         affected: [{ peg: pegs[0] }, { peg: pegs[1] }],
     };
     eventBus.emit('pinboard:infused', payload);
+    assert.equal(controller.active, false);
+    assert.equal(controller.showEmpowerment({ ...payload, id: 'tx:1', pegs }).ok, true);
     assert.equal(controller.active, true);
     controller.cancel('test');
-    eventBus.emit('pinboard:infused', payload);
-    assert.equal(controller.active, false);
-    eventBus.emit('pinboard:infused', { ...payload, id: 'tx:2', affected: [pegs[2]] });
-    assert.equal(controller.active, true);
-    controller.cancel('test');
-    eventBus.emit('pinboard:infused', { ...payload, id: 'tx:2', affected: [pegs[4]] });
-    assert.equal(controller.active, false);
-    eventBus.emit('pinboard:infused', { ...payload, id: 'tx:3', affected: [pegs[3]] });
+    assert.equal(controller.showEmpowerment({ ...payload, id: 'tx:2', affected: [pegs[2]], pegs }).ok, true);
     assert.equal(controller.active, true);
     controller.cancel('test');
     controller.destroy();
@@ -447,9 +442,10 @@ check('actual count plus affected descriptors starts only after the successful U
         affectedPegs: [{ moduleSlotIdx: 2, modulePegIdx: 3, x: 20, y: 20, type: 'pyro', level: 1 }] };
     eventBus.emit('pinboard:infused', payload);
     assert.equal(c.active, false);
-    assert.equal(tasks.length, 1);
+    assert.equal(tasks.length, 0);
+    assert.equal(c.showEmpowerment({ ...payload, pegs: [target] }).ok, false);
     game._moduleEditorActive = false;
-    tasks.shift()();
+    assert.equal(c.showEmpowerment({ ...payload, pegs: [target] }).ok, true);
     assert.equal(c.active, true);
     assert.deepEqual(c._empowerment.affected, [target]);
     c.cancel();

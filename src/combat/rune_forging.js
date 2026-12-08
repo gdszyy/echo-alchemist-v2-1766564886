@@ -25,6 +25,7 @@ export const RUNE_FORGE_FRAGMENT_COST = 12;
 export const FORGE_BASE_COST = RUNE_FORGE_FRAGMENT_COST;
 export const RUNE_FORGE_QUALIFY_SCORE = 100;
 export const RUNE_FORGE_MAX_CATALYSTS = 3;
+export const RUNE_FORGE_MAX_STRIKES = 6;
 export const RUNE_FORGE_COYOTE_TOLERANCE = 0.008;
 export const RUNE_FORGE_LOCK_MS = 240;
 
@@ -770,12 +771,13 @@ export function createRuneForgeSession(options = {}) {
     const initialCatalysts = Array.isArray(options.catalysts) ? options.catalysts.slice(0, maxCatalysts) : [];
     const bias = computeElementBiasWeights(initialCatalysts);
     return {
-        phase: 'prepare', // 'prepare' | 'stage1' | 'stage2' | 'masterwork' | 'claimed' | 'shattered'
+        phase: 'prepare', // 'prepare' | 'stage1' | 'stage2' | 'finalized' | 'masterwork' | 'claimed' | 'shattered'
         fuelCost: RUNE_FORGE_FRAGMENT_COST,
         fuelPaid: 0,
         usedFreeWorkshopFuel: Boolean(options.usedFreeWorkshopFuel),
         freeWorkshopFuelActive: false,
         maxCatalysts,
+        maxStrikes: RUNE_FORGE_MAX_STRIKES,
         catalysts: initialCatalysts,
         bias,
         qualityScore: 0,
@@ -784,6 +786,7 @@ export function createRuneForgeSession(options = {}) {
         maxFurnaceHeat: 2,
         stage1Strikes: 0,
         totalStrikes: 0,
+        strikesExhausted: false,
         overforgeTier: 0, // 0 = T0, 1..4 = T1..T4
         currentRune: null,
         canClaim: false,
@@ -796,6 +799,7 @@ export function createRuneForgeSession(options = {}) {
         pendulumPhase: 0,
         pendulumDir: 1,
         history: [],
+        strikeRecords: [],
         lastOutcome: null,
         shatteredLoss: null,
         claimedOutput: null,
@@ -1034,12 +1038,15 @@ export function igniteRuneForge(session, game = null, options = {}) {
     session.furnaceHeat = session.maxFurnaceHeat;
     session.stage1Strikes = 0;
     session.totalStrikes = 0;
+    session.maxStrikes = session.maxStrikes || RUNE_FORGE_MAX_STRIKES;
+    session.strikesExhausted = false;
     session.overforgeTier = 0;
     session.currentRune = null;
     session.canClaim = false;
     session.shatteredLoss = null;
     session.claimedOutput = null;
     session.history = [];
+    session.strikeRecords = [];
     session.pendulumPhase = 0.08;
     session.pendulumDir = 1;
 
@@ -1087,15 +1094,38 @@ export function evaluateAnvilHit(cursorPos, sweetSpot) {
  */
 export function strikeRuneAnvil(session, cursorPos, options = {}) {
     const rand = safeRng(options.rng);
-    if (!session || (session.phase !== 'stage1' && session.phase !== 'stage2')) {
+    if (!session) {
+        return { ok: false, reason: 'not_forging', output: null };
+    }
+    const maxStrikes = Math.max(1, Math.floor(Number(session.maxStrikes) || RUNE_FORGE_MAX_STRIKES));
+    if ((session.phase === 'finalized' || session.strikesExhausted || session.totalStrikes >= maxStrikes) && session.phase !== 'prepare' && session.phase !== 'claimed' && session.phase !== 'shattered') {
+        session.strikesExhausted = true;
+        return { ok: false, reason: 'max_strikes_reached', output: null };
+    }
+    if (session.phase !== 'stage1' && session.phase !== 'stage2') {
         return { ok: false, reason: 'not_forging', output: null };
     }
     if (session.fuelPaid < (session.fuelCost || RUNE_FORGE_FRAGMENT_COST)) {
         return { ok: false, reason: 'empty_furnace', output: null };
     }
 
+    if (!Array.isArray(session.strikeRecords)) session.strikeRecords = [];
     const evalRes = evaluateAnvilHit(cursorPos, session.sweetSpot);
     session.totalStrikes += 1;
+    const recordStrike = (entry) => {
+        session.strikeRecords.push({
+            strike: session.totalStrikes,
+            hit: Boolean(entry.hit),
+            outcome: entry.outcome,
+            zone: evalRes.zone || 'miss',
+            tier: Number.isFinite(entry.tier) ? entry.tier : (session.overforgeTier || 0),
+            rarity: entry.rune?.rarity || null,
+            level: entry.rune?.level || null,
+            runeId: entry.rune?.id || null,
+            runeName: entry.rune?.name || null,
+            runeIcon: entry.rune?.icon || null,
+        });
+    };
 
     // 反转摆锤方向防止瞬移
     session.pendulumDir = -session.pendulumDir;
@@ -1111,6 +1141,7 @@ export function strikeRuneAnvil(session, cursorPos, options = {}) {
                 session.currentRune = null;
                 session.canClaim = false;
                 session.shatteredLoss = { fragments: session.fuelPaid, catalysts: session.catalysts.slice() };
+                recordStrike({ hit: false, outcome: 'shattered', tier: 0, rune: null });
                 session.lastOutcome = {
                     ok: true,
                     outcome: 'shattered',
@@ -1122,6 +1153,27 @@ export function strikeRuneAnvil(session, cursorPos, options = {}) {
                 };
                 return session.lastOutcome;
             }
+            if (session.totalStrikes >= maxStrikes) {
+                session.strikesExhausted = true;
+                session.phase = 'shattered';
+                session.currentRune = null;
+                session.canClaim = false;
+                session.shatteredLoss = { fragments: session.fuelPaid, catalysts: session.catalysts.slice() };
+                recordStrike({ hit: false, outcome: 'shattered', tier: 0, rune: null });
+                session.lastOutcome = {
+                    ok: true,
+                    outcome: 'shattered',
+                    reason: 'max_strikes_exhausted',
+                    hit: false,
+                    isCritical: false,
+                    output: null,
+                    loss: session.shatteredLoss,
+                    strikesExhausted: true,
+                    maxStrikesReached: true,
+                };
+                return session.lastOutcome;
+            }
+            recordStrike({ hit: false, outcome: 'cooled', tier: 0, rune: null });
             session.lastOutcome = {
                 ok: true,
                 outcome: 'cooled',
@@ -1145,6 +1197,7 @@ export function strikeRuneAnvil(session, cursorPos, options = {}) {
             lostRune,
         };
         session.history.push({ phase: 'stage2', strike: session.totalStrikes, hit: false, isCritical: false, lostTier: session.overforgeTier });
+        recordStrike({ hit: false, outcome: 'shattered', tier: session.overforgeTier, rune: lostRune });
         session.lastOutcome = {
             ok: true,
             outcome: 'shattered',
@@ -1210,6 +1263,8 @@ export function strikeRuneAnvil(session, cursorPos, options = {}) {
 
         if (nextTier >= 4) {
             session.phase = 'masterwork';
+            session.strikesExhausted = session.totalStrikes >= maxStrikes;
+            recordStrike({ hit: true, outcome: 'masterwork', tier: 4, rune: upgradedRune });
             session.lastOutcome = {
                 ok: true,
                 outcome: 'masterwork',
@@ -1225,11 +1280,15 @@ export function strikeRuneAnvil(session, cursorPos, options = {}) {
                 rune: { ...upgradedRune },
                 canClaim: true,
                 autoSeal: true,
+                strikesExhausted: session.strikesExhausted,
+                maxStrikesReached: session.strikesExhausted,
             };
             return session.lastOutcome;
         }
 
-        session.phase = 'stage2';
+        const reachedCap = session.totalStrikes >= maxStrikes;
+        session.strikesExhausted = reachedCap;
+        session.phase = reachedCap ? 'finalized' : 'stage2';
         const nextCfg = STAGE2_OVERFORGE_CURVE[clamp(nextTier, 0, STAGE2_OVERFORGE_CURVE.length - 1)];
         session.sweetSpot = {
             width: nextCfg.width,
@@ -1237,9 +1296,11 @@ export function strikeRuneAnvil(session, cursorPos, options = {}) {
             speed: nextCfg.speed,
             center: pickNextSweetSpotCenter(nextCfg.width, session.sweetSpot.center, rand),
         };
+        const outTag = actualJump >= 2 ? 'double_upgraded' : 'upgraded';
+        recordStrike({ hit: true, outcome: outTag, tier: nextTier, rune: upgradedRune });
         session.lastOutcome = {
             ok: true,
-            outcome: actualJump >= 2 ? 'double_upgraded' : 'upgraded',
+            outcome: outTag,
             hit: true,
             isCritical: evalRes.isCritical,
             isPerfectCenter,
@@ -1251,6 +1312,8 @@ export function strikeRuneAnvil(session, cursorPos, options = {}) {
             prevRune: prevRune ? { ...prevRune } : null,
             rune: { ...upgradedRune },
             canClaim: true,
+            strikesExhausted: reachedCap,
+            maxStrikesReached: reachedCap,
             nextSweetSpot: { ...session.sweetSpot },
         };
         return session.lastOutcome;
@@ -1265,7 +1328,9 @@ export function strikeRuneAnvil(session, cursorPos, options = {}) {
     session.overforgeTier = curTier;
     session.currentRune = transmutedRune;
     session.canClaim = true;
-    session.phase = 'stage2';
+    const reachedCap = session.totalStrikes >= maxStrikes;
+    session.strikesExhausted = reachedCap;
+    session.phase = reachedCap ? 'finalized' : 'stage2';
     const nextCfg = STAGE2_OVERFORGE_CURVE[clamp(curTier, 0, STAGE2_OVERFORGE_CURVE.length - 1)];
     session.sweetSpot = {
         width: nextCfg.width,
@@ -1287,6 +1352,7 @@ export function strikeRuneAnvil(session, cursorPos, options = {}) {
         runeId: transmutedRune.id,
         level: transmutedRune.level,
     });
+    recordStrike({ hit: true, outcome: 'transmuted', tier: curTier, rune: transmutedRune });
     session.lastOutcome = {
         ok: true,
         outcome: 'transmuted',
@@ -1300,6 +1366,8 @@ export function strikeRuneAnvil(session, cursorPos, options = {}) {
         prevRune: prevRune ? { ...prevRune } : null,
         rune: { ...transmutedRune },
         canClaim: true,
+        strikesExhausted: reachedCap,
+        maxStrikesReached: reachedCap,
         nextSweetSpot: { ...session.sweetSpot },
     };
     return session.lastOutcome;
@@ -1313,7 +1381,7 @@ export function claimForgedRune(session, game = null) {
     if (session.fuelPaid < (session.fuelCost || RUNE_FORGE_FRAGMENT_COST)) {
         return { ok: false, reason: 'empty_furnace', output: null };
     }
-    if (!session.canClaim || !session.currentRune || (session.phase !== 'stage2' && session.phase !== 'masterwork')) {
+    if (!session.canClaim || !session.currentRune || (session.phase !== 'stage2' && session.phase !== 'masterwork' && session.phase !== 'finalized')) {
         return { ok: false, reason: 'not_qualified', output: null };
     }
 

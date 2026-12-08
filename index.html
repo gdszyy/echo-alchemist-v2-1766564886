@@ -1,12 +1,12 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="zh-Hans">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <title>回声炼金师 (Echo Alchemist) - Ver 15.4</title>
+    <title>回声炼金师 (Echo Alchemist) - Ver 16.0</title>
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
-    <link id="workshop-editor-styles" rel="stylesheet" href="src/styles/workshop_editor.css?v=20261208-v154">
-    <link rel="stylesheet" href="src/styles/pinboard_infusion.css?v=20261208-v154">
+    <link id="workshop-editor-styles" rel="stylesheet" href="src/styles/workshop_editor.css?v=20261208-v161">
+    <link rel="stylesheet" href="src/styles/pinboard_infusion.css?v=20261208-v161">
     <script>
     // [美术模式] 首帧前给 <html> 加 art-pixel / art-bitmap 类（规则与 src/render/art_mode.js 一致：
     // URL ?art=pixel|bitmap > localStorage ea_art_mode > 默认 pixel）。详见 docs/design/pixel_art_mode.md。
@@ -4996,24 +4996,24 @@
         }
     </style>
     <!-- Phase 5A: 位图化 UI 样式覆盖层 -->
-    <link rel="stylesheet" href="src/styles/bitmap_ui.css?v=20261208-v154">
+    <link rel="stylesheet" href="src/styles/bitmap_ui.css?v=20261208-v161">
     <!-- 像素风：位图 url() → 程序化像素图变量（生成文件，仅像素模式由解析器同步插入，保证首帧不拉原图）
          + Tailwind 颜色 → 像素调色板（生成文件）+ 像素主题层（均按 html.art-pixel 作用域，位图模式下不生效） -->
     <script>
     if (document.documentElement.classList.contains('art-pixel')) {
-        document.write('<link rel="stylesheet" id="pixel-assets-css" href="src/styles/pixel_assets.css?v=20261208-v154">');
-        document.write('<link rel="stylesheet" id="pixel-palette-css" href="src/styles/pixel_palette.css?v=20261208-v154">');
+        document.write('<link rel="stylesheet" id="pixel-assets-css" href="src/styles/pixel_assets.css?v=20261208-v161">');
+        document.write('<link rel="stylesheet" id="pixel-palette-css" href="src/styles/pixel_palette.css?v=20261208-v161">');
     }
     </script>
     <!-- L0 统一暗黑炼金像素 UI 设计令牌与原子组件样式基座 -->
-    <link rel="stylesheet" href="src/ui/kit/tokens.css?v=20261208-v154">
-    <link rel="stylesheet" href="src/styles/pixel_theme.css?v=20261208-v154">
-    <link rel="stylesheet" href="src/styles/pixel_workshop.css?v=20261208-v154">
-    <link rel="stylesheet" href="src/styles/workshop_flow.css?v=20261208-v154">
-    <link rel="stylesheet" href="src/styles/plinko_fusion.css?v=20261208-v154">
-    <link rel="stylesheet" href="src/styles/marble_shop.css?v=20261208-v154">
-    <link rel="stylesheet" href="src/styles/pixel_rooms.css?v=20261208-v154">
-    <link rel="stylesheet" href="src/styles/pixel_training.css?v=20261208-v154">
+    <link rel="stylesheet" href="src/ui/kit/tokens.css?v=20261208-v161">
+    <link rel="stylesheet" href="src/styles/pixel_theme.css?v=20261208-v161">
+    <link rel="stylesheet" href="src/styles/pixel_workshop.css?v=20261208-v161">
+    <link rel="stylesheet" href="src/styles/workshop_flow.css?v=20261208-v161">
+    <link rel="stylesheet" href="src/styles/plinko_fusion.css?v=20261208-v161">
+    <link rel="stylesheet" href="src/styles/marble_shop.css?v=20261208-v161">
+    <link rel="stylesheet" href="src/styles/pixel_rooms.css?v=20261208-v161">
+    <link rel="stylesheet" href="src/styles/pixel_training.css?v=20261208-v161">
 </head>
 <body>
 <div id="app-wrapper">
@@ -5186,6 +5186,11 @@
                 </div>
                 <div class="continue-round text-[10px] text-[#cbd3dc] mt-0.5 font-sans tracking-wider">第 ? 回合</div>
             </button>
+            <!-- [Ver 16.0] 模式切换（标准 20 关 / 剧情战役 100 关） -->
+            <div id="meta-mode-toggle" class="meta-mode-toggle" role="group" aria-label="游戏模式选择">
+                <button id="mode-btn-standard" type="button" class="meta-mode-btn is-active" data-mode="standard_20f" onclick="game.meta_setCampaignMode('standard_20f')">标准 20 关</button>
+                <button id="mode-btn-campaign" type="button" class="meta-mode-btn" data-mode="campaign_100f" onclick="game.meta_setCampaignMode('campaign_100f')">剧情战役 100 关</button>
+            </div>
             <button id="meta-start-button" onclick="game.meta_startRun()" style="border-radius:0;" class="btn-main w-72 py-5 mb-4 border-2 border-[#d4a644] transition-all duration-200 group relative overflow-hidden">
                 <span id="meta-start-label" class="text-2xl font-[Cinzel] tracking-widest relative z-10 text-[#f0f3f5]">开始炼成</span>
                 <small id="meta-start-hint" class="relative z-10 text-sm text-[#f3dfaa]">开启新局</small>
@@ -5225,8 +5230,8 @@
 
         </div>
 
-        <div class="absolute bottom-3 w-full text-center text-[#cbd3dc] text-[10px] font-[Cinzel] tracking-widest">
-            Ver 15.4
+        <div id="meta-version-footer" class="absolute bottom-2 w-full text-center text-[#cbd3dc] text-[10px] font-[Cinzel] tracking-widest z-30 pointer-events-none">
+            Ver 16.0
         </div>
     </div>
 
@@ -5814,8 +5819,8 @@
             </div>
 
             <div id="relic-action-bar" class="alch-shell-footer shrink-0 flex flex-wrap items-center justify-center gap-3 w-full max-w-md pt-2">
-                <button onclick="game.ui_skipRelic()" id="relic-skip-to-shop-btn" style="border-radius:0;" class="px-4 py-2 bg-[#141923] border-2 border-[#3c4657] text-[#cbd3dc] text-xs font-bold cursor-pointer">
-                    放弃遗物：前往商人
+                <button onclick="game.ui_closeRelicSelection()" id="relic-skip-to-shop-btn" style="display:none;border-radius:0;" class="px-4 py-2 bg-[#141923] border-2 border-[#3c4657] text-[#cbd3dc] text-xs font-bold cursor-pointer">
+                    返回商店
                 </button>
             </div>
         </div>

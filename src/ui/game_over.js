@@ -20,6 +20,8 @@ import { normalizeBossKey } from '../utils/boss_schedule_utils.js';
 import { pxIconHtml } from '../pixel/icon_html.js';
 import { getAmmoReadabilityProfile } from '../utils/ammo_readability.js';
 import { playRunFinaleCeremony } from './ceremony_director.js';
+import { formatObservationLog, ENDING_DEFINITIONS, hasAllFiveAnchorClues } from '../data/narrative_fragments.js';
+import { ensureNarrativeProgress } from '../campaign/eca_companion.js';
 
 // ==================== Boss 元数据（用于节点图标注） ====================
 const BOSS_META = {
@@ -32,7 +34,9 @@ const BOSS_META = {
     viridis:  { name: '翠毒', icon: '☠️', color: '#22c55e', isBig: true },
     tesla:    { name: '雷皇', icon: '⚡', color: '#a855f7', isBig: true },
     chimera:  { name: '奇美拉', icon: '🐉', color: '#ef4444', isBig: true },
+    custos:   { name: '库斯托斯', icon: '🛡️', color: '#f59e0b', isBig: true },
     ouroboros:{ name: '衔尾蛇', icon: '🐍', color: '#f59e0b', isBig: true },
+    arche:    { name: '阿刻', icon: '💠', color: '#e879f9', isBig: true },
 };
 
 export const game_over_mixin = {
@@ -47,6 +51,7 @@ export const game_over_mixin = {
         // 在局内碎片清零前收集完整快照；结算完成后把真实写入值附加到同一对象，
         // 再传给延迟渲染，避免 gameover_show 从已清零状态重算收益。
         const snapshot = this._gameover_collectSnapshot(lastRound, breachedBy);
+        snapshot.isCampaignR100Victory = Boolean(opts.isCampaignR100Victory);
         snapshot.pityRuneName = RUNE_DB.find(rune => rune.id === pityRuneId)?.name;
         // ==================== [v2 局内符文碎片结算] ====================
         // 局结束时把未消费的 runFragments 按比例转换为 saveData.runeFragments
@@ -134,6 +139,37 @@ export const game_over_mixin = {
             || this._gameover_collectSnapshot();
         // 渲染页面
         this._gameover_render(snapshot);
+    },
+
+    _gameover_renderCampaignEndings(snapshot) {
+        if (!snapshot?.isCampaignR100Victory) return '';
+        const np = ensureNarrativeProgress(this);
+        const isCycle2Plus = (np.unlockedEndings?.length || 0) > 0 || (np.runCount || 1) >= 2;
+        const allClues = hasAllFiveAnchorClues(np);
+        const cards = ENDING_DEFINITIONS.map(def => {
+            const locked = Boolean(def.requiresCycle2AndAllClues && !(isCycle2Plus && allClues));
+            const chosen = snapshot.endingId === def.id;
+            const lockHint = locked ? '（需二周目+集齐 5 锚点证据）' : '';
+            const extraEndless = def.unlocksEndless && !locked
+                ? `<button type="button" data-ending-choice="${def.id}" data-enter-endless="1" class="mt-2 px-2 py-1 text-[11px] font-bold border border-[#d4a644] bg-[#241b0c] text-[#fde68a]">进入 R101+ 无尽回响</button>`
+                : '';
+            return `
+                <div class="r100-ending-card ${locked ? 'is-locked' : ''}" data-ending-choice="${def.id}" style="${chosen ? 'border-color:#4ade80;' : ''}">
+                    <div class="flex items-center justify-between text-xs font-bold" style="color:#f3dfaa;">
+                        <span>${def.title}</span>
+                        <span class="text-[10px]" style="color:${locked ? '#94a3b8' : '#38bdf8'};">${def.tag}${lockHint}</span>
+                    </div>
+                    <div class="text-[11px] mt-1" style="color:#cbd3dc;">${def.summary}</div>
+                    ${extraEndless}
+                </div>
+            `;
+        }).join('');
+        return `
+            <div class="r100-ending-panel">
+                <div class="text-xs font-bold tracking-wider" style="color:#fde68a;">✦ 首席之抉择 · 零号共振室</div>
+                ${cards}
+            </div>
+        `;
     },
 
     /**
@@ -263,6 +299,10 @@ export const game_over_mixin = {
                 </div>
             </div>
             <div class="alch-scroll-list px-3 py-3 space-y-4" style="background:#0c0b14;">
+                <div class="px-2.5 py-2 border border-[#3c4657] font-mono text-[11px] leading-snug" style="background:#0a0d16;color:#f3dfaa;">
+                    ${formatObservationLog(ensureNarrativeProgress(this), snapshot)}
+                </div>
+                ${this._gameover_renderCampaignEndings(snapshot)}
                 <div data-go-panel="overview" ${activeTab === 'overview' ? '' : 'hidden'}>
                     ${this._gameover_renderRoundTimeline(snapshot)}
                     ${this._gameover_renderHarvest(snapshot, { includeRunes: false })}
@@ -277,6 +317,27 @@ export const game_over_mixin = {
             </div>
             ${this._gameover_renderButtons({ elementRuneSettlement, standardVictory })}
         `;
+
+        container.querySelectorAll?.('[data-ending-choice]')?.forEach((btn) => {
+            btn.addEventListener('click', () => {
+                if (btn.disabled || btn.classList.contains('is-locked')) return;
+                const eid = btn.getAttribute('data-ending-choice');
+                const np = ensureNarrativeProgress(this);
+                if (!np.unlockedEndings.includes(eid)) np.unlockedEndings.push(eid);
+                this.sys_saveData?.();
+                if (eid === 'ending_b_watcher' && btn.dataset.enterEndless === '1') {
+                    this.campaignMode = 'endless_101+';
+                    this.round = 101;
+                    this.gameOver = false;
+                    this.meta_setCampaignMode?.('endless_101+');
+                    this.phase_switchPhase?.('combat');
+                    this.phase_startCombatPhase?.();
+                    return;
+                }
+                snapshot.endingId = eid;
+                this._gameover_render(snapshot);
+            });
+        });
 
         container.querySelectorAll?.('[data-go-tab]')?.forEach((btn) => {
             btn.addEventListener('click', () => {

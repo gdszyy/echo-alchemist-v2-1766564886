@@ -347,7 +347,7 @@ await verifyAsync('V13#2', 'computeBulletStarProfile 四维星级评分（0-5★
     }
 
     const blank = cardMod.computeBulletStarProfile({ damage: 1 });
-    const firepowerHeavy = cardMod.computeBulletStarProfile({ damage: 14, multicast: 3 });
+    const firepowerHeavy = cardMod.computeBulletStarProfile({ damage: 30, multicast: 8 });
     const ballisticMix = cardMod.computeBulletStarProfile({ damage: 3, bounce: 6, pierce: 4, scatter: 2 });
     const elementalMix = cardMod.computeBulletStarProfile({ damage: 3, pyro: 5, cryo: 4, lightning: 2, venom: 1 });
     const specialFull = cardMod.computeBulletStarProfile({
@@ -694,40 +694,40 @@ await verifyAsync('V13#9', '属性精炼（Ver 13.1）：8 大独立超凡概率
     assert.equal(typeof refMod.previewRefinement, 'function');
     assert.equal(typeof refMod.applyRefinementToBullet, 'function');
 
-    // (a) 疾风（bounce 3→12, +10%/层）：2 不达标，3 为 10%，12 为 100%，成功扣 2 守保底 2 且绝不覆写 recipe.wind
-    assert.equal(refMod.calcRefinementChance({ damage: 3, bounce: 2 }, 'wind'), 0);
-    assert.ok(Math.abs(refMod.calcRefinementChance({ damage: 3, bounce: 3 }, 'wind') - 0.10) < 1e-4);
-    assert.ok(Math.abs(refMod.calcRefinementChance({ damage: 3, bounce: 12 }, 'wind') - 1.00) < 1e-4);
-    const windPrev = refMod.previewRefinement({ damage: 3, bounce: 6, multicast: 2 }, 'wind');
+    // (a) 疾风（>=3★门槛 bounce>=28, 5%..45%）
+    assert.equal(refMod.calcRefinementChance({ damage: 3, bounce: 27 }, 'wind'), 0);
+    assert.ok(Math.abs(refMod.calcRefinementChance({ damage: 3, bounce: 28 }, 'wind') - 0.05) < 1e-4);
+    assert.ok(Math.abs(refMod.calcRefinementChance({ damage: 3, bounce: 64 }, 'wind') - 0.45) < 1e-4);
+    const windPrev = refMod.previewRefinement({ damage: 3, bounce: 30, multicast: 2 }, 'wind');
     assert.equal(refMod.getRefineRank(windPrev.after, 'wind'), 1);
-    assert.equal(windPrev.after.bounce, 4);
+    assert.equal(windPrev.after.bounce, 22);
     assert.equal(windPrev.after.wind, undefined, 'P0-1: 精炼不得覆写原生 recipe.wind');
     assert.equal(readMod.isSingleShotLockedRecipe(windPrev.after), false, 'P0-1: 精炼后绝不锁死连射');
 
-    // (b) 飞剑 & 集束星雨（pierce / scatter 2→8, +15%/层）：1 不达标，2 为 10%，8 为 100%
-    assert.equal(refMod.calcRefinementChance({ damage: 3, pierce: 1 }, 'sword'), 0);
-    assert.ok(Math.abs(refMod.calcRefinementChance({ damage: 3, pierce: 2 }, 'sword') - 0.10) < 1e-4);
-    assert.ok(Math.abs(refMod.calcRefinementChance({ damage: 3, pierce: 8 }, 'sword') - 1.00) < 1e-4);
-    assert.equal(refMod.calcRefinementChance({ damage: 3, scatter: 1 }, 'cluster'), 0);
-    assert.ok(Math.abs(refMod.calcRefinementChance({ damage: 3, scatter: 8 }, 'cluster') - 1.00) < 1e-4);
-    const swordPrev = refMod.previewRefinement({ damage: 3, pierce: 4, multicast: 2 }, 'sword');
+    // (b) 飞剑 & 集束星雨（>=3★门槛 pierce>=14, scatter>=11）
+    assert.equal(refMod.calcRefinementChance({ damage: 3, pierce: 13 }, 'sword'), 0);
+    assert.ok(Math.abs(refMod.calcRefinementChance({ damage: 3, pierce: 14 }, 'sword') - 0.05) < 1e-4);
+    assert.ok(Math.abs(refMod.calcRefinementChance({ damage: 3, pierce: 34 }, 'sword') - 0.45) < 1e-4);
+    assert.equal(refMod.calcRefinementChance({ damage: 3, scatter: 10 }, 'cluster'), 0);
+    assert.ok(Math.abs(refMod.calcRefinementChance({ damage: 3, scatter: 26 }, 'cluster') - 0.45) < 1e-4);
+    const swordPrev = refMod.previewRefinement({ damage: 3, pierce: 16, multicast: 2 }, 'sword');
     assert.equal(refMod.getRefineRank(swordPrev.after, 'sword'), 1);
-    assert.equal(swordPrev.after.pierce, 3);
+    assert.equal(swordPrev.after.pierce, 12);
     assert.notEqual(swordPrev.after.type, 'flying_sword', 'P0-1: 飞剑精炼不得覆写原生 type=flying_sword');
 
-    // (c) 四象升华（solar/permafrost/tesla/plague）与多元素棱镜反应核（4→12，仅限 ≥2 元素，绝不吃散射）
+    // (c) 四象升华（solar/permafrost/tesla/plague >=24）与多元素棱镜反应核（>=21，仅限 ≥2 元素，绝不吃散射）
     for (const [fk, attr] of [['solar', 'pyro'], ['permafrost', 'cryo'], ['tesla', 'lightning'], ['plague', 'venom']]) {
-        assert.ok(Math.abs(refMod.calcRefinementChance({ damage: 3, [attr]: 3 }, fk) - 0.10) < 1e-4);
-        assert.ok(Math.abs(refMod.calcRefinementChance({ damage: 3, [attr]: 12 }, fk) - 1.00) < 1e-4);
+        assert.ok(Math.abs(refMod.calcRefinementChance({ damage: 3, [attr]: 24 }, fk) - 0.05) < 1e-4);
+        assert.ok(Math.abs(refMod.calcRefinementChance({ damage: 3, [attr]: 56 }, fk) - 0.45) < 1e-4);
     }
-    assert.equal(refMod.calcRefinementChance({ damage: 3, pyro: 16 }, 'prism'), 0, '单元素不可炼棱镜');
-    assert.equal(refMod.calcRefinementChance({ damage: 3, scatter: 12 }, 'prism'), 0, '纯散射严禁炼棱镜');
-    assert.ok(Math.abs(refMod.calcRefinementChance({ damage: 3, pyro: 2, cryo: 2, scatter: 8 }, 'prism') - 0.10) < 1e-4, '棱镜绝不吃散射');
-    assert.ok(Math.abs(refMod.calcRefinementChance({ damage: 3, pyro: 6, cryo: 6 }, 'prism') - 1.00) < 1e-4);
-    const prismPrev = refMod.previewRefinement({ damage: 3, pyro: 6, cryo: 6 }, 'prism');
+    assert.equal(refMod.calcRefinementChance({ damage: 3, pyro: 30 }, 'prism'), 0, '单元素不可炼棱镜');
+    assert.equal(refMod.calcRefinementChance({ damage: 3, scatter: 30 }, 'prism'), 0, '纯散射严禁炼棱镜');
+    assert.ok(Math.abs(refMod.calcRefinementChance({ damage: 3, pyro: 11, cryo: 10, scatter: 8 }, 'prism') - 0.05) < 1e-4, '棱镜绝不吃散射');
+    assert.ok(Math.abs(refMod.calcRefinementChance({ damage: 3, pyro: 25, cryo: 25 }, 'prism') - 0.45) < 1e-4);
+    const prismPrev = refMod.previewRefinement({ damage: 3, pyro: 12, cryo: 12 }, 'prism');
     assert.equal(refMod.getRefineRank(prismPrev.after, 'prism'), 1);
     assert.ok(prismPrev.after.pyro >= 1 && prismPrev.after.cryo >= 1);
-    assert.equal((6 - prismPrev.after.pyro) + (6 - prismPrev.after.cryo), 2, '棱镜 Ⅰ 阶应按比例消耗 2 层元素');
+    assert.equal((12 - prismPrev.after.pyro) + (12 - prismPrev.after.cryo), 6, '棱镜 Ⅰ 阶应按比例消耗 6 层元素');
 
     // (d) 精炼态严禁进入熔炉 DISSOLVE_ATTR_KEYS 防套利
     const { DISSOLVE_ATTR_KEYS } = await import('../src/plinko_fusion.js');
@@ -735,23 +735,23 @@ await verifyAsync('V13#9', '属性精炼（Ver 13.1）：8 大独立超凡概率
         assert.equal(DISSOLVE_ATTR_KEYS.includes(key), false, `${key} 严禁进入 DISSOLVE_ATTR_KEYS`);
     }
 
-    // (e) applyRefinementToBullet 同时支持 mag 与 vault，且验证失败轻损垫刀 + 成功升阶
+    // (e) applyRefinementToBullet 同时支持 mag 与 vault（无保底/零垫刀）
     const mockGame = {
-        round: 4,
+        round: 1,
         runFragments: 0,
         runRefineCount: 0,
         firstRefineTicket: false,
-        ammoQueue: [{ damage: 4, bounce: 6 }],
-        ammoVault: [{ damage: 5, pierce: 5 }],
-        workshopRun: { baseMagazine: [{ damage: 4, bounce: 6 }] },
+        ammoQueue: [{ damage: 4, bounce: 30 }],
+        ammoVault: [{ damage: 5, pierce: 16 }],
+        workshopRun: { baseMagazine: [{ damage: 4, bounce: 30 }] },
         ui_updateAmmoUI: noop,
         ui_renderRecipeHUD: noop,
         sys_saveRunState: noop,
     };
     const failRes = refMod.applyRefinementToBullet(mockGame, { source: 'mag', index: 0 }, 'wind', { rng: () => 0.99 });
     assert.equal(failRes.ok && !failRes.succeeded, true);
-    assert.equal(mockGame.ammoQueue[0].bounce, 5);
-    assert.ok(Math.abs(refMod.getRefinePity(mockGame.ammoQueue[0], 'wind') - 0.15) < 1e-4);
+    assert.equal(mockGame.ammoQueue[0].bounce, 29);
+    assert.equal(refMod.getRefinePity(mockGame.ammoQueue[0], 'wind'), 0);
     assert.equal(mockGame.runFragments, 3);
 
     const succMag = refMod.applyRefinementToBullet(mockGame, { source: 'mag', index: 0 }, 'wind', { rng: () => 0.0 });
@@ -837,6 +837,7 @@ await verifyAsync('V13#10', '技能渐进解锁（0→过载削弱→Lv3）+ 炼
         combat_getSkillSlotStatus: combat_system.combat_getSkillSlotStatus,
         combat_activateSkill: combat_system.combat_activateSkill,
         combat_activateSkillExtended: combat_system.combat_activateSkillExtended,
+        combat_skillDispatch: combat_system.combat_skillDispatch,
         combat_playOverloadChamberVFX: noop,
         combat_playSkillCastVFX: noop,
     };

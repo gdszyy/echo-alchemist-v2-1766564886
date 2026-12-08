@@ -17,7 +17,14 @@ import { workshopCloneRecipes } from './workshop_flow.js';
 import { ensureAmmoVault, removeVaultBullet, storeBulletsInVault } from './combat/ammo_vault.js';
 import { isRefinedThisRound } from './combat/ammo_refinement.js';
 import { getExtraMulticast } from './utils/ammo_readability.js';
-import { calcPlinkoFusionDampenedGain } from './combat/damage_calc.js';
+import {
+    calcPlinkoFusionDampenedGain,
+    calcStarScaledPlinkoGains,
+    getRecipeStarEfficiencies,
+    getStarConversionEfficiency,
+} from './combat/damage_calc.js';
+
+export { getRecipeStarEfficiencies, getStarConversionEfficiency, calcStarScaledPlinkoGains };
 
 export const PLINKO_ROWS = 11;
 export const PLINKO_BUCKETS = PLINKO_ROWS + 1; // 12 槽: 0..11（偶对称）
@@ -61,6 +68,7 @@ export const PLINKO_FEVER_MIN_BUCKET_MULT = 1;
 export const PLINKO_FEVER_SLOT_CAP = 4;
 export const PLINKO_FEVER_TOTAL_BONUS_CAP = 24;
 export const PLINKO_FEVER_CURSOR_TICK_SEC = 0.22;
+export const PLINKO_FEVER_IGNITION_DELAY_SEC = 0.95;
 
 /** @deprecated [Ver 15.1] 已由 PLINKO_FEVER_THRESHOLD (10) 替代，保留兼容导出防止 dangling import */
 export const PLINKO_MUTATION_PITY_THRESHOLD = PLINKO_FEVER_THRESHOLD;
@@ -954,32 +962,13 @@ export function finalizePlinkoFusion({
     const prevTier = Number(primaryRecipe?._ammoFusion?.tier || (primaryRecipe?._ammoFusion ? 1 : 0));
     const nextTier = Math.min(MAX_FUSION_TIER, prevTier + 1);
 
-    // [v12.0 / v14.0] 应用防爆软上限（单珠完全沿用默认配置；多珠融合按投入颗数成比例放宽单次单属性上限，同时保持既有存量平滑递减）
-    let multiSoftCapsOverride = null;
-    if (donorCount > 1) {
-        const basePf = CONFIG?.balance?.v12Funnel?.softCaps?.plinkoFusion || {};
-        const baseCap = Math.max(1, Math.floor(basePf.maxSingleAttrGainPerFusion ?? 8));
-        multiSoftCapsOverride = {
-            plinkoFusion: {
-                ...basePf,
-                maxSingleAttrGainPerFusion: Math.min(32, baseCap * donorCount),
-            },
-        };
-    }
-
+    // [Ver 16.0] 按三维星级实时递减转换效率：不限制投料颗数与熔炼次数，逐点结算防止溢出
     const rawGains = { ...gains };
-    const effectiveGains = {};
-    for (const [key, amount] of Object.entries(rawGains)) {
-        if (!amount || amount <= 0) continue;
-        const existing = key === 'multicast'
-            ? getExtraMulticast(primaryRecipe, { respectSingleLock: false })
-            : (key === 'laser'
-                ? Math.max(Number(primaryRecipe?.laser) || 0, primaryRecipe?.isLaser ? 1 : 0)
-                : Math.max(0, Number(primaryRecipe?.[key]) || 0));
-        effectiveGains[key] = multiSoftCapsOverride
-            ? calcPlinkoFusionDampenedGain(key, existing, amount, nextTier, multiSoftCapsOverride)
-            : calcPlinkoFusionDampenedGain(key, existing, amount, nextTier);
-    }
+    const {
+        effectiveGains,
+        dimensionEfficienciesBefore,
+        dimensionEfficienciesAfter,
+    } = calcStarScaledPlinkoGains(primaryRecipe, rawGains, { round });
 
     // 生成最终产物配方
     const [product] = workshopCloneRecipes([primaryRecipe]);
@@ -1025,6 +1014,8 @@ export function finalizePlinkoFusion({
         drops,
         gains: effectiveGains,
         rawGains,
+        dimensionEfficienciesBefore,
+        dimensionEfficienciesAfter,
         donorCount,
         donorIds,
         zeroCount: zeroDrops.length,
@@ -1544,7 +1535,7 @@ export const PLINKO_PHYSICS_CONFIG = Object.freeze({
     tiltMaxWindowSec: 0.65,
     tiltFadeOutSec: 0.14,
     // 柔和物理倾台侧向加速度（顶部出漏斗与底部隔板区衰减至 0）
-    tiltBaseAccel: 42,
+    tiltBaseAccel: 52,
     tiltMagnetBonusAccel: 175,
     dividerCapR: 2.0,
     dividerRestitution: 0.34,
@@ -1572,11 +1563,17 @@ export function createPlinkoPhysicsLayout(W, H, board = {}) {
     const totalW = colSpacing * bucketCount;
     const startX = (W - totalW) / 2;
     const endX = startX + totalW;
-    const topY = H * 0.135;
-    const botY = H * 0.785;
+    const topY = H * 0.125;
+    const botY = H * 0.725;
     const rowH = (botY - topY) / rows;
-    const bucketTopY = H * 0.815;
-    const bucketH = Math.max(32, H * 0.155);
+    const bucketTopY = H * 0.752;
+    const bucketH = Math.max(26, H * 0.132);
+    const zeroCount = Math.max(1, PLINKO_ZERO_BUCKET_END - PLINKO_ZERO_BUCKET_START + 1);
+    const feverBarX = startX + PLINKO_ZERO_BUCKET_START * colSpacing;
+    const feverBarW = zeroCount * colSpacing;
+    const feverBarY = bucketTopY + bucketH + 8;
+    const feverBarH = Math.max(12, Math.min(18, H - feverBarY - 3));
+    const feverBarRect = { x: feverBarX, y: feverBarY, w: feverBarW, h: feverBarH };
     const pegR = Math.max(2.5, Math.min(3.2, colSpacing * 0.105));
     const ballR = Math.max(4.4, Math.min(5.6, colSpacing * 0.185));
 
@@ -1663,6 +1660,7 @@ export function createPlinkoPhysicsLayout(W, H, board = {}) {
         rowH,
         bucketTopY,
         bucketH,
+        feverBarRect,
         pegR,
         ballR,
         pegs,

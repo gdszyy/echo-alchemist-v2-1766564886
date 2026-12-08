@@ -25,6 +25,8 @@ import {
     SpecialSlot,
 } from './entities.js';
 import { CONFIG, RELIC_DB, BOSS_DB, ENEMY_CURVE_CONFIG } from './config.js';
+import { getBossRewardPackRarity } from './data/stage_shop_catalog.js';
+import { ecaEmit, ensureNarrativeProgress } from './campaign/eca_companion.js';
 import { workshopPlaybackSteps } from './workshop_playback.js';
 import { audio } from './audio.js';
 import { loot_calcRuneDrop, loot_calcDefeatRuneDrop, loot_calcBossDeathRunes, readEnemyRelicCarrier } from './loot_system.js';
@@ -871,8 +873,30 @@ export const game_system = {
      * @method sys_initGameStart
      * @description 初始化游戏开始状态（注入局外升级、生成初始敌人、进入遗物选择）。
      */
+    meta_setCampaignMode(mode = 'standard_20f') {
+        const normalized = (mode === 'campaign_100f' || mode === 'endless_101+') ? mode : 'standard_20f';
+        this.campaignMode = normalized;
+        if (typeof document !== 'undefined') {
+            const btnStd = document.getElementById('mode-btn-standard');
+            const btnCamp = document.getElementById('mode-btn-campaign');
+            btnStd?.classList?.toggle('is-active', normalized === 'standard_20f');
+            btnCamp?.classList?.toggle('is-active', normalized !== 'standard_20f');
+            const totalEl = document.getElementById('round-total-num');
+            if (totalEl) {
+                totalEl.textContent = normalized === 'endless_101+' ? '/∞' : (normalized === 'campaign_100f' ? '/100' : '/20');
+            }
+        }
+        return this.campaignMode;
+    },
+
     sys_initGameStart() {
         this._runId = createRunId();
+        this.campaignMode = this.campaignMode || 'standard_20f';
+        this.crystalTerrains = [];
+        this.pendingGrindMaterialPacks = [];
+        const np = ensureNarrativeProgress(this);
+        np.runCount = Math.max(0, Math.floor(Number(np.runCount) || 0)) + 1;
+        this.meta_setCampaignMode(this.campaignMode);
         if (this.canvas) this.sys_resize({ measureCombatEntry: true });
         this._runViewport = captureRunViewport(this);
         // Keep the paid bundle pending until its first durable run checkpoint.
@@ -914,6 +938,7 @@ export const game_system = {
         this._roundStartCheckpointReady = true;
         this.sys_saveRunState();
         this.sys_startRoundStartResolver();
+        ecaEmit(this, 'run_start', { round: 1 });
     },
 
     /**
@@ -2305,7 +2330,7 @@ export const game_system = {
         if (!Number.isInteger(this._roundStartRewardSequence)) this._roundStartRewardSequence = 0;
 
         const legacyRewardType = reward.type === 'essence' ? 'marble_pack' : reward.type;
-        const requestedType = ['relic', 'marble_pack', 'run_resource_pack', 'chaos_essence', 'pure_essence'].includes(legacyRewardType)
+        const requestedType = ['relic', 'marble_pack', 'boss_marble_pack_choice', 'run_resource_pack', 'chaos_essence', 'pure_essence'].includes(legacyRewardType)
             ? legacyRewardType
             : 'relic';
 
@@ -2315,18 +2340,31 @@ export const game_system = {
         if (alreadyQueued) return alreadyQueued;
         if (this._resolvedRoundStartRewardIds.has(rewardId)) return null;
 
+        const preservePackSize = reward.preservePackSize === true
+            || reward.source === 'grind_material_pack'
+            || reward.source === 'boss_pack_choice';
         const normalized = {
             id: rewardId,
             type: requestedType,
             source: reward.source || 'unknown',
+            sourceLabel: reward.sourceLabel || null,
             round: reward.round || this.round || 1,
             enemyType: reward.enemyType || null,
             enemyMaxHp: reward.enemyMaxHp || 0,
             sourceRelicId: reward.sourceRelicId || null,
             sourceRelicName: reward.sourceRelicName || null,
             packId: reward.packId || 'mixed',
-            marbleTypes: Array.isArray(reward.marbleTypes) ? reward.marbleTypes.slice(0, 3) : null,
+            preservePackSize,
+            marbleTypes: Array.isArray(reward.marbleTypes)
+                ? (preservePackSize ? reward.marbleTypes.slice() : reward.marbleTypes.slice(0, 3))
+                : null,
             fragmentAmount: Math.max(0, Math.floor(Number(reward.fragmentAmount || 0))),
+            ...(reward.rarity ? { rarity: reward.rarity } : {}),
+            ...(reward.bossId ? { bossId: reward.bossId } : {}),
+            ...(reward.bossName ? { bossName: reward.bossName } : {}),
+            ...(reward.isBigBoss !== undefined ? { isBigBoss: !!reward.isBigBoss } : {}),
+            ...(reward.packDirection ? { packDirection: reward.packDirection } : {}),
+            ...(reward.biasMarble ? { biasMarble: reward.biasMarble } : {}),
         };
         this.pendingRoundStartRewards.push(normalized);
         this._roundStartTerminalKey = null;
@@ -2668,17 +2706,22 @@ export const game_system = {
             loot.level = drop.level;
             this.runeLootItems.push(loot);
         });
-        // [v9.1] 普通局击杀首领后，额外掉落 1 组待研磨弹珠包直通下回合钉板构筑
+        // [Ver 16.0] 击杀首领后免费赠送「稀有/史诗/传说弹珠包三选一」
         if (!this._isTutorialRun && !enemy._marblePackQueued) {
             enemy._marblePackQueued = true;
+            const bossPackRarity = getBossRewardPackRarity(this.round || 1, { isBigBoss: !!enemy.isBigBoss });
+            const rarityText = bossPackRarity === 'legendary' ? '传说' : (bossPackRarity === 'epic' ? '史诗' : '稀有');
             this.sys_queueRoundStartReward({
-                type: 'marble_pack',
-                packId: 'mixed',
+                type: 'boss_marble_pack_choice',
                 source: 'boss_drop',
-                round: this.round,
+                round: this.round || 1,
                 enemyType: 'boss',
+                bossId: enemy.bossType,
+                bossName: enemy.bossName,
+                isBigBoss: !!enemy.isBigBoss,
+                rarity: bossPackRarity,
             });
-            showToast('🏆 首领战利品：额外掉落【3 枚弹珠包】下回合研磨');
+            showToast(`🏆 击败首领！免费解锁【${rarityText}弹珠包 · 三选一】`);
         }
         eventBus.emit(EVENT_TYPES.BOSS_DEFEATED, {
             boss: enemy,
@@ -2777,13 +2820,19 @@ export const game_system = {
         this._runShopOpenedRound = -1;
         if (window.showToast) showToast(round === ((CONFIG.gameplay || {}).runShopFirstOfferRound || 3)
             ? '商人到访：首访援助已备好'
-            : '商人到访：货架开放两回合');
+            : '商人到访：本回合秘摊开放');
     },
 
     sys_updateRunShopScheduleForRound() {
         const cfg = CONFIG.gameplay || {};
         const round = this.round || 1;
         const firstRound = cfg.runShopFirstOfferRound || 3;
+        if ((this.campaignMode === 'campaign_100f' || this.campaignMode === 'endless_101+')
+            && round >= 8 && round % 10 === 8 && !this.sys_isRunShopActive()
+            && this.runShopLastArrivalRound !== round) {
+            this.sys_activateRunShopVisit(round);
+            return;
+        }
 
         if (!this.runShopNextOfferRound && !this.runShopActiveUntilRound && !this.runShopLastArrivalRound) {
             if (round <= firstRound) {
@@ -3193,9 +3242,10 @@ export const game_system = {
         });
 
         const rewardLabel = rewardType === 'relic' ? '遗物线索'
-            : rewardType === 'marble_pack' ? '待研磨的弹珠'
-                : rewardType === 'run_resource_pack' ? '局内资源包'
-                    : rewardType === 'pure_essence' ? '纯净精华' : '混沌精华';
+            : rewardType === 'boss_marble_pack_choice' ? '首领稀有弹珠包(三选一)'
+                : rewardType === 'marble_pack' ? '待研磨的弹珠'
+                    : rewardType === 'run_resource_pack' ? '局内资源包'
+                        : rewardType === 'pure_essence' ? '纯净精华' : '混沌精华';
         if (totalRewards > 1) showToast(`回合奖励 ${currentRewardIndex}/${totalRewards}：${rewardLabel}`);
 
         // @section:resolver_reward_animation - 奖励动画与延迟续接
@@ -3253,6 +3303,17 @@ export const game_system = {
                 return playRewardAnimation(showRelic);
             }
             return showRelic();
+        }
+
+        if (rewardType === 'boss_marble_pack_choice') {
+            return playRewardAnimation(() => {
+                if (!isCurrent()) return false;
+                if (typeof this.ui_showBossPackSelection === 'function') {
+                    return this.ui_showBossPackSelection(reward);
+                }
+                if (!finishReward()) return false;
+                return this.sys_startMarblePackGrind({ ...reward, type: 'marble_pack', packId: 'mixed', rewardId: `${reward.id}:fallback` });
+            });
         }
 
         if (rewardType === 'marble_pack') {
@@ -5236,6 +5297,9 @@ export const game_system = {
                 pinboardBonusStage: this.pinboardBonusStage || null,
                 pinboardStartUpgradesApplied: this.pinboardStartUpgradesApplied === true,
                 pendingFusions: (this.pendingFusions || []).map(f => ({ ...f })),
+                campaignMode: this.campaignMode || 'standard_20f',
+                pendingGrindMaterialPacks: Array.isArray(this.pendingGrindMaterialPacks) ? JSON.parse(JSON.stringify(this.pendingGrindMaterialPacks)) : [],
+                narrativeProgress: ensureNarrativeProgress(this),
                 // 局内商店经济
                 runFragments: this.runFragments || 0,
                 runShopInventory: this.runShopInventory ? JSON.parse(JSON.stringify(this.runShopInventory)) : [],
@@ -5667,6 +5731,13 @@ export const game_system = {
             }
             this.ownedModuleComponents = collectModuleLayoutOverflow(this.currentModuleLayout, this.ownedModuleComponents);
             this.pendingFusions = (state.pendingFusions || []).map(f => ({ ...f }));
+            this.campaignMode = state.campaignMode || 'standard_20f';
+            this.pendingGrindMaterialPacks = Array.isArray(state.pendingGrindMaterialPacks) ? JSON.parse(JSON.stringify(state.pendingGrindMaterialPacks)) : [];
+            if (state.narrativeProgress && typeof state.narrativeProgress === 'object') {
+                this.saveData = this.saveData || {};
+                this.saveData.narrativeProgress = state.narrativeProgress;
+            }
+            this.meta_setCampaignMode?.(this.campaignMode);
             this.runFragments = state.runFragments || 0;
             this.runShopInventory = state.runShopInventory ? JSON.parse(JSON.stringify(state.runShopInventory)) : [];
             this.runShopRefreshes = state.runShopRefreshes || 0;

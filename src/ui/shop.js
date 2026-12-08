@@ -617,13 +617,15 @@ export const shop_system = {
                 if (actionBar && skipBtn.parentNode !== actionBar) {
                     actionBar.appendChild(skipBtn);
                 }
-                const skipBonus = ((CONFIG.gameplay || {}).runShopSkipRelicBonus || 0);
                 skipBtn.className = '';
-                skipBtn.style.cssText = 'width:100%;min-height:38px;padding:0 12px;background:#141923;border:2px solid #3c4657;border-radius:0px;color:#cbd3dc;font-size:12px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;margin:0;';
-                skipBtn.textContent = showAllRelics ? '返回商店' : `放弃遗物 (+${skipBonus} 碎片)`;
-                skipBtn.onclick = showAllRelics
-                    ? () => { closeInfoBubble(); this.ui_closeRelicSelection({ sessionId: session.id }); }
-                    : () => { closeInfoBubble(); this.ui_skipRelic({ sessionId: session.id }); };
+                if (showAllRelics) {
+                    skipBtn.style.cssText = 'width:100%;min-height:38px;padding:0 12px;background:#141923;border:2px solid #3c4657;border-radius:0px;color:#cbd3dc;font-size:12px;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;text-decoration:none;margin:0;';
+                    skipBtn.textContent = '返回商店';
+                    skipBtn.onclick = () => { closeInfoBubble(); this.ui_closeRelicSelection({ sessionId: session.id }); };
+                } else {
+                    skipBtn.style.cssText = 'display:none;';
+                    skipBtn.onclick = null;
+                }
             }
             let rerollBtn = document.getElementById('relic-reroll-btn');
             if (!rerollBtn && actionBar) {
@@ -655,7 +657,6 @@ export const shop_system = {
             if (!session.keydownHandler) {
                 session.keydownHandler = event => _trapDialogFocus(event, overlay, () => {
                     if (showAllRelics) this.ui_closeRelicSelection({ sessionId: session.id });
-                    else this.ui_skipRelic({ sessionId: session.id });
                 });
                 overlay.addEventListener('keydown', session.keydownHandler);
             }

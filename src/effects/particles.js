@@ -1563,7 +1563,7 @@ class EnergyOrb {
         this.timer = 0;
         this.seed = Math.random() * 100;
 
-        this.hoverTime = options.hoverTime ?? 14;     
+        this.hoverTime = options.hoverTime ?? 28;     
         this.friction = options.friction ?? 0.9;    
         this.floatForce = options.floatForce ?? 0.12;  
         this.suctionAcc = options.suctionAcc ?? 0.08;  

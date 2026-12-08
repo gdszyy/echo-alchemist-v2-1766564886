@@ -2645,8 +2645,11 @@ export const hud_system = {
                 slotEl.setAttribute('aria-disabled', 'true');
                 slotEl.setAttribute('aria-label', `候补弹槽 ${idx} 待装填`);
                 slotEl.innerHTML = `
-                    <span class="cmd-rail-guide is-${railSide}" aria-hidden="true">▲</span>
-                    <div class="cmd-orb-stage"><div class="cmd-empty-well" aria-hidden="true"></div></div>
+                    <div class="cmd-card-rail-track">
+                        <span class="cmd-rail-guide is-${railSide}" aria-hidden="true">▲</span>
+                        <div class="cmd-rail-groove" aria-hidden="true"></div>
+                        <div class="cmd-orb-stage"><div class="cmd-empty-well" aria-hidden="true"></div></div>
+                    </div>
                     <div class="cmd-slot-telemetry">
                         <div class="cmd-lcd-counter is-empty" data-shot-count="0" aria-label="空槽">
                             <span class="cmd-lcd-digits">--</span>
@@ -2741,7 +2744,14 @@ export const hud_system = {
                 telemetry.appendChild(leds);
             }
 
-            slotEl.append(holdBar, railGuide);
+            const railTrack = document.createElement('div');
+            railTrack.className = 'cmd-card-rail-track';
+            const railGroove = document.createElement('div');
+            railGroove.className = 'cmd-rail-groove';
+            railGroove.setAttribute('aria-hidden', 'true');
+            railTrack.append(railGuide, railGroove, stage);
+
+            slotEl.append(holdBar);
             if (idx === 2 && extraCount > 0) {
                 const extraBadge = document.createElement('span');
                 extraBadge.className = 'cmd-slot-extra';
@@ -2749,7 +2759,7 @@ export const hud_system = {
                 extraBadge.title = `队列中共有 ${queue.length} 颗弹珠`;
                 slotEl.appendChild(extraBadge);
             }
-            slotEl.append(stage, telemetry);
+            slotEl.append(railTrack, telemetry);
             _bindCombatMarbleSlotGestures(this, slotEl, idx);
             canvasBindings.push({ idx, recipe, canvas });
             return slotEl;

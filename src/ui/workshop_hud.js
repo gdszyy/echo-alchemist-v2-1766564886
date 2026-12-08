@@ -849,8 +849,7 @@ export const workshop_system = {
         </div>`;
         let actions = `
             <button type="button" class="workshop-action workshop-action-primary" data-workshop-action="launch" aria-label="投下 ${state.marbleTypes.length} 枚弹珠">投下 ${state.marbleTypes.length} 枚</button>
-            ${showPinboardEdit ? `<button type="button" class="workshop-action v12-disclosed-highlight" data-workshop-action="edit">编辑钉板</button>` : ''}
-            <button type="button" class="workshop-action" data-workshop-action="regrind-shop">钉盘商店</button>`;
+            ${showPinboardEdit ? `<button type="button" class="workshop-action v12-disclosed-highlight" data-workshop-action="edit">编辑钉板</button>` : ''}`;
         if (status === 'ready' && showPinboardEdit) {
             triggerFeatureTip(this, DISCLOSURE_KEYS.PINBOARD_EDIT);
             if (showRuneInfusion) triggerFeatureTip(this, DISCLOSURE_KEYS.RUNE_INFUSION);

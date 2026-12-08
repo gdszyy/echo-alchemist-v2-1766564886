@@ -43,6 +43,9 @@ import {
 import { getAmmoReadabilityProfile } from './utils/ammo_readability.js';
 import { getCombatPlayfieldMetrics } from './utils/emitter_geometry.js';
 import { calcPinballComboChipRect, pinballBoardHasMechanisms, pinballComboChipLabel } from './pinball_mechanisms.js';
+import { renderCrystalTerrains } from './combat/crystal_terrain_system.js';
+import { drawBossMechanismWorldLinks } from './pixel/boss_mechanism_vfx.js';
+import { updateBossSoulsBar, hideBossSoulsBar } from './ui/boss_souls_bar.js';
 import { pxDrawBackground, pxDrawCombatWalls, pxDrawDefeatLine } from './pixel/world_render.js';
 import { drawPixelText } from './pixel/pixel_font.js';
 import { ammoRamp, pxDrawLauncher } from './pixel/launcher_render.js';
@@ -340,11 +343,16 @@ export const render_system = {
             this.ctx.restore();
         }
 
-        // [V15.4] 战斗顶层晶石 VFX（sys_loop 在 phase_combat_update 之后调用本方法：
-        // 活体晶石寄生体 → 玩家侧反射晶片 → 敌方晶弹，逐层压在最上方）
+        // [V16.0] 100 关战役晶石地形机关渲染（低性能档位 0 shadowBlur）
         if (this.phase === 'combat' || this.phase === 'training') {
+            renderCrystalTerrains(this.ctx, this, this.perfQualityLevel || 'high');
+            drawBossMechanismWorldLinks(this.ctx, this, this.perfQualityLevel || 'high');
             this.render_drawLivingCrystalEnemies?.(this.ctx);
             this.render_drawEnemyCrystalProjectiles?.(this.ctx);
+            if (this.phase === 'combat') updateBossSoulsBar(this);
+            else hideBossSoulsBar();
+        } else {
+            hideBossSoulsBar();
         }
     },
 
