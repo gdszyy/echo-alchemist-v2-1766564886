@@ -11,7 +11,7 @@ import { openBulletAnatomyModal, computeBulletStarProfile } from '../ui/bullet_c
 import { getExtraMulticast, isSingleShotLockedRecipe } from '../utils/ammo_readability.js';
 import { getCombatPlayfieldMetrics } from '../utils/emitter_geometry.js';
 import {
-    drawCompositeAmmo,
+    drawScatterFormation,
     extractCompositeProfile,
     COMPOSITE_COLORS,
 } from '../render/composite_ammo_visuals.js';
@@ -443,7 +443,8 @@ export function drawBreechWindowAndLcd(g, game, head, bx, by, ang, recoil, nowMs
             const oAlpha = Math.max(0, 1 - Math.max(0, (mechSwap.outProgress - 0.55) / 0.40));
             g.save();
             g.globalAlpha = oAlpha;
-            drawCompositeAmmo(g, mechSwap.fromRecipe, {
+            // [Ver 17.0 B1] 散射编队统一走 getScatterFormation（仅主弹带环，副弹分档缩小）
+            drawScatterFormation(g, mechSwap.fromRecipe, {
                 x: op.x,
                 y: op.y,
                 radius: Math.max(4.2, orbR * oScale),
@@ -454,7 +455,6 @@ export function drawBreechWindowAndLcd(g, game, head, bx, by, ang, recoil, nowMs
                 animated: true,
                 shadow: false,
                 showRarityRing: false,
-                expandScatter: true,
             });
             g.restore();
         }
@@ -477,7 +477,7 @@ export function drawBreechWindowAndLcd(g, game, head, bx, by, ang, recoil, nowMs
             g.stroke();
             g.restore();
 
-            drawCompositeAmmo(g, mechSwap.toRecipe, {
+            drawScatterFormation(g, mechSwap.toRecipe, {
                 x: ip.x,
                 y: ip.y,
                 radius: Math.max(4.6, orbR * settle),
@@ -488,12 +488,11 @@ export function drawBreechWindowAndLcd(g, game, head, bx, by, ang, recoil, nowMs
                 animated: true,
                 shadow: false,
                 showRarityRing: true,
-                expandScatter: true,
             });
         }
     } else if (slot0Recipe) {
         const breatheY = Math.sin(nowSec * 2.6) * 0.65;
-        drawCompositeAmmo(g, slot0Recipe, {
+        drawScatterFormation(g, slot0Recipe, {
             x: cx,
             y: cy + breatheY,
             radius: orbR,
@@ -504,7 +503,6 @@ export function drawBreechWindowAndLcd(g, game, head, bx, by, ang, recoil, nowMs
             animated: true,
             shadow: false,
             showRarityRing: true,
-            expandScatter: true,
         });
     } else {
         // 空膛微暗十字刻度

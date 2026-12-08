@@ -914,19 +914,9 @@ export function drawCompositeAmmo(ctx, recipe, opts = {}) {
     const p = extractCompositeProfile(recipe);
     const r = Math.max(3, radius);
 
-    // 可选自动散射多珠编队展开（消费者亦可自行用 getScatterStackOffsets 控制布局）
+    // 可选自动散射多珠编队展开（唯一阵型数据源 getScatterFormation：主弹权重 1.0 / 满继承 0.9 / 半继承 0.66）
     if (opts.expandScatter === true && p.scatter > 0 && !opts.inScatterFormation) {
-        const offsets = getScatterStackOffsets(p.scatter, r);
-        for (const off of offsets) {
-            drawCompositeAmmo(ctx, recipe, {
-                ...opts,
-                x: x + off.v,
-                y: y - off.u,
-                radius: Math.max(3.2, r * off.scale),
-                expandScatter: false,
-                inScatterFormation: true,
-            });
-        }
+        drawScatterFormation(ctx, recipe, { ...opts, expandScatter: false });
         return;
     }
 
@@ -1519,31 +1509,151 @@ export function drawCompositeAmmo(ctx, recipe, opts = {}) {
 }
 
 /**
- * 散射（Scatter）炮台/图标多弹堆叠编队偏移坐标（本体不变色不变形，靠多枚堆叠形态展示散射层数）
+ * [Ver 17.0 B1] 散射编队唯一数据源。
+ *
+ * 与实战严格对称（src/combat/projectile_recipe.js scatterCopies）：
+ *   full = Math.floor(level / 2)  → 100% 伤害副弹
+ *   half = level % 2              → 50% 伤害副弹
+ *   formation.length === 1 + full + half，其中恰有 1 枚 role === 'main'
+ *
+ * 视觉分档（解决「两层散射 3 枚等大品字区分不开、副弹不按伤害分档变小」）：
+ *   main : dmgShare 1.0，scale 1.00，居中、z = 2（永远最后绘制 = 最上层），唯一带稀有度环
+ *   full : dmgShare 1.0，scale 0.90，左右对称侧位、无环、z = 1（等伤不萎缩，靠无环 + 侧位区分主从）
+ *   half : dmgShare 0.5，scale 0.66，主弹正后方、无环、z = 0（一眼体现 50% 伤害比例）
+ *
+ * @param {number} scatterLevel 散射层数（recipe.scatter）
+ * @param {number} radius       主弹半径（px）
+ * @param {{angleMult?: number}} [opts] angleMult 收窄左右展开夹角（散射矩阵 / 散射共鸣），默认 1
+ * @returns {Array<{role:'main'|'full'|'half', dmgShare:number, scale:number, dx:number, dy:number, z:number, ring:boolean, fanDeg:number}>}
+ *          dx/dy 为屏幕坐标偏移（dx 右正、dy 下正），数组按 z 升序返回，直接顺序绘制即可让主弹压在最上层
+ */
+export function getScatterFormation(scatterLevel = 0, radius = 8, opts = {}) {
+    const lv = Math.max(0, Math.floor(Number(scatterLevel) || 0));
+    const r = Math.max(1, Number(radius) || 8);
+    const rawMult = Number(opts?.angleMult);
+    const angleMult = Math.max(0.15, Math.min(2.5, Number.isFinite(rawMult) && rawMult > 0 ? rawMult : 1));
+    const fullCount = Math.floor(lv / 2);
+    const halfCount = lv % 2;
+    const toDeg = (rad) => Math.round((rad * 180) / Math.PI * 10) / 10;
+
+    const formation = [];
+
+    // ── half（0.5 伤害）：仅 1 枚，落在主弹正后方，尺寸明显更小 ──
+    for (let i = 0; i < halfCount; i++) {
+        const dx = 0;
+        const dy = r * 0.96;
+        formation.push({
+            role: 'half',
+            dmgShare: 0.5,
+            scale: 0.66,
+            dx,
+            dy,
+            z: 0,
+            ring: false,
+            fanDeg: toDeg(Math.atan2(dx, -dy)),
+        });
+    }
+
+    // ── full（1.0 伤害）：左右对称展开成扇形，等伤不萎缩，靠无环 + 侧位区分主从 ──
+    // 对称排布：枚数为偶数时左右成对；为奇数时多出的一枚居中前压（仍是 full 档，无环）
+    const fullSlots = [];
+    if (fullCount % 2 === 1) fullSlots.push({ side: 0, tier: 1 });
+    for (let tier = 1; fullSlots.length < fullCount; tier++) {
+        fullSlots.push({ side: 1, tier });
+        if (fullSlots.length < fullCount) fullSlots.push({ side: -1, tier });
+    }
+    for (const slot of fullSlots) {
+        const lateral = r * (1.02 + 0.20 * (slot.tier - 1)) * angleMult;
+        const forward = slot.side === 0
+            ? r * (0.95 + 0.26 * (slot.tier - 1))
+            : r * (0.34 + 0.30 * (slot.tier - 1));
+        const dx = slot.side * lateral;
+        const dy = -forward;
+        formation.push({
+            role: 'full',
+            dmgShare: 1.0,
+            scale: 0.90,
+            dx,
+            dy,
+            z: 1,
+            ring: false,
+            fanDeg: toDeg(Math.atan2(dx, -dy)),
+        });
+    }
+
+    // ── main：权重 1.0，居中，z 最高（最后绘制），全阵型唯一带稀有度环 ──
+    formation.push({
+        role: 'main',
+        dmgShare: 1.0,
+        scale: 1.0,
+        dx: 0,
+        dy: 0,
+        z: 2,
+        ring: true,
+        fanDeg: 0,
+    });
+
+    // 按 z 升序（drawing order）：half → full → main
+    formation.sort((a, b) => a.z - b.z);
+    return formation;
+}
+
+/**
+ * 兼容壳：保留旧 `getScatterStackOffsets(level, radius)` 导出与 u/v 轴序语义。
+ * u = 前向（屏幕上为正），v = 右侧横向（屏幕右为正），scale = 视觉缩放。
+ * 旧消费者（src/pixel/ammo_token.js、src/pixel/emplacement_metal.js）与历史单测不受影响。
  */
 export function getScatterStackOffsets(scatterLevel = 0, radius = 8) {
-    const lv = Math.max(0, Math.floor(Number(scatterLevel) || 0));
-    if (lv <= 0) return [{ u: 0, v: 0, scale: 1 }];
-    if (lv === 1) {
-        // 1 层散射：双联并排堆叠
-        return [
-            { u: -radius * 0.15, v: -radius * 0.44, scale: 0.74 },
-            { u: radius * 0.15, v: radius * 0.44, scale: 0.74 },
-        ];
+    return getScatterFormation(scatterLevel, radius).map((entry) => ({
+        u: -entry.dy,
+        v: entry.dx,
+        scale: entry.scale,
+        role: entry.role,
+        z: entry.z,
+        ring: entry.ring,
+        dmgShare: entry.dmgShare,
+    }));
+}
+
+/**
+ * [Ver 17.0 B1] 一次性绘制整支散射编队（唯一数据源 getScatterFormation）。
+ * 按 z 升序绘制 → 主弹最后画、压在最上层；仅 main 带稀有度环；副弹 recipe 置 scatter: 0 防嵌套叠环。
+ * 非散射配方自动退化为单弹绘制，调用方可无脑替换 drawCompositeAmmo。
+ */
+export function drawScatterFormation(ctx, recipe, opts = {}) {
+    const p = extractCompositeProfile(recipe);
+    const { radius = 8 } = opts;
+    const r = Math.max(3, Number(radius) || 8);
+    if (!(p.scatter > 0)) {
+        drawCompositeAmmo(ctx, recipe, {
+            ...opts,
+            expandScatter: false,
+            showRarityRing: opts.showRarityRing !== false,
+        });
+        return;
     }
-    if (lv === 2) {
-        // 2 层散射：品字三角 3 枚堆叠
-        return [
-            { u: -radius * 0.42, v: -radius * 0.46, scale: 0.66 },
-            { u: -radius * 0.42, v: radius * 0.46, scale: 0.66 },
-            { u: radius * 0.42, v: 0, scale: 0.70 },
-        ];
+    const formation = getScatterFormation(p.scatter, r, { angleMult: opts.angleMult });
+    const baseX = Number(opts.x) || 0;
+    const baseY = Number(opts.y) || 0;
+    for (const entry of formation) {
+        const isMain = entry.role === 'main';
+        const subRecipe = isMain
+            ? recipe
+            : {
+                ...recipe,
+                scatter: 0,
+                isScatterChild: true,
+                _scatterRole: entry.role,
+                _scatterInheritRatio: entry.dmgShare,
+            };
+        drawCompositeAmmo(ctx, subRecipe, {
+            ...opts,
+            x: baseX + entry.dx,
+            y: baseY + entry.dy,
+            radius: Math.max(3.2, r * entry.scale),
+            expandScatter: false,
+            inScatterFormation: true,
+            showRarityRing: entry.ring === true && opts.showRarityRing !== false,
+        });
     }
-    // 3 层及以上散射：4 枚菱形重炮簇叠
-    return [
-        { u: -radius * 0.46, v: -radius * 0.44, scale: 0.58 },
-        { u: -radius * 0.46, v: radius * 0.44, scale: 0.58 },
-        { u: radius * 0.28, v: -radius * 0.34, scale: 0.60 },
-        { u: radius * 0.28, v: radius * 0.34, scale: 0.60 },
-    ];
 }

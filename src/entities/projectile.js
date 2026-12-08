@@ -1530,7 +1530,16 @@ class Projectile {
 
         // [拖尾 #6] 在主体之前先绘制拖尾，主体覆盖在最前
         this._drawTrail(ctx, entityShiftX, entityShiftY);
-        Projectile.drawVisuals(ctx, this.pos.x, this.pos.y, this.radius, this.config, this.rotation, this.intensity, this.deformation, integrity, this.crackSeed, this.windBladeAngle);
+        // [Ver 17.0 B1] 散射副弹视觉分档（仅影响绘制半径，碰撞/伤害仍用 this.radius）
+        // main 1.00 / full 0.90 / half 0.66 且至少比主弹小 2px，让 50% 副弹一眼看出来
+        let visualRadius = this.radius;
+        const scatterRole = this.config && this.config._scatterRole;
+        if (scatterRole === 'full') {
+            visualRadius = Math.max(2, this.radius * 0.90);
+        } else if (scatterRole === 'half') {
+            visualRadius = Math.max(2, Math.min(this.radius * 0.72, this.radius - 2));
+        }
+        Projectile.drawVisuals(ctx, this.pos.x, this.pos.y, visualRadius, this.config, this.rotation, this.intensity, this.deformation, integrity, this.crackSeed, this.windBladeAngle);
     }
 
     // [Bullet Glow V2] 同步子弹环境光照精灵
@@ -2112,7 +2121,20 @@ class Projectile {
         if (config.venom > 0) { mainColors.push('#ecfccb'); glowColors.push('#84cc16'); }
         if (config.overcharge > 0) { mainColors.push('#fef3c7'); glowColors.push('#f59e0b'); }
         if (config.echo > 0) { mainColors.push('#f3e8ff'); glowColors.push('#c084fc'); }
-        if (config.scatter > 0 || config.isScatterChild) { mainColors.push('#fef3c7'); glowColors.push('#eab308'); }
+        // [Ver 17.0 B1] 散射主色保真：仅「纯物理散射弹」补暖金；带火/冰/电/毒/风/飞剑/激光元素身份时保留元素主色
+        const hasElementIdentity = (config.pyro || 0) > 0
+            || (config.cryo || 0) > 0
+            || (config.lightning || 0) > 0
+            || (config.venom || 0) > 0
+            || (config.wind || 0) > 0
+            || (config.flying_sword || 0) > 0
+            || (Number(config?._refine?.forms?.sword?.rank) || 0) > 0
+            || (Number(config?._refine?.forms?.wind?.rank) || 0) > 0
+            || config.isLaser === true
+            || config.type === 'flying_sword';
+        if ((config.scatter > 0 || config.isScatterChild) && !hasElementIdentity) {
+            mainColors.push('#fef3c7'); glowColors.push('#eab308');
+        }
         if (config.pierce > 0 && mainColors.length === 0) { mainColors.push('#fee2e2'); glowColors.push('#ef4444'); }
         if (mainColors.length === 0) {
             if (config.bounce > 0) { mainColors.push('#dcfce7'); glowColors.push('#22c55e'); }
@@ -2229,6 +2251,16 @@ class Projectile {
         Projectile.drawAlchemicalDetails(ctx, shapeType, radius, material, isLowQuality, isHighQuality);
         if (shapeType === 'star') {
             Projectile.drawScatterSplitterDetails(ctx, radius, material, isLowQuality, isHighQuality);
+        }
+        // [Ver 17.0 B1] 散射主弹 1px 暖金导引芯：副弹不画，主从身份在实战里也能一眼分辨
+        if (config._scatterRole === 'main') {
+            ctx.save();
+            ctx.shadowBlur = 0;
+            ctx.fillStyle = '#efc75a';
+            ctx.beginPath();
+            ctx.arc(0, 0, Math.max(1, Math.min(1.6, radius * 0.2)), 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
         }
         // @perf-impact: Pure pyro bullet molten core - small flat fills and gated glow only; no particles or gradient rebuild.
         if (config.pyro > 0 && !config.explosive) {

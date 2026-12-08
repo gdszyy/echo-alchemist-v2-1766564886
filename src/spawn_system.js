@@ -2663,6 +2663,12 @@ export const spawn_system = {
             let currentScatterIdx = 1;
             // [符文词条 Hook] 散射矩阵 (scatter_matrix) - 散射夹角缩小
             // [属性共鸣] 将共鸣角度收窄与现有词条叠加
+            // [Ver 17.0 B1] muzzle normal spread: children offset 0.36 * r * sign along the shot normal
+            const shotSpeed = Math.hypot(vel.x, vel.y) || 1;
+            const shotDirX = vel.x / shotSpeed;
+            const shotDirY = vel.y / shotSpeed;
+            const normalX = -shotDirY;
+            const normalY = shotDirX;
             // 读取 effectiveRecipe 中的 _scatterAngleMultiplier，默认为 1.0（不缩小）
             const scatterAngleMult = effectiveRecipe._scatterAngleMultiplier !== undefined ? effectiveRecipe._scatterAngleMultiplier : 1.0;
             // 1. 生成 100% 继承的副子弹
@@ -2673,8 +2679,14 @@ export const spawn_system = {
                 const newVel = vel.rotate(angleOffset);           
                 // 全继承：因子为 1.0（使用 effectiveRecipe 包含共鸣伤害加成）
                 const copyRecipe = createScatterRecipe(effectiveRecipe, 1.0);
-                
-                this.projectiles.push(new Projectile(x, y, newVel, copyRecipe, true, shotId, false, combatHost));
+                // [Ver 17.0 B1] 标记满继承副弹：等伤 1.0 / 视觉 0.90 / 无环
+                copyRecipe._scatterRole = 'full';
+                const muzzleR = Projectile.calculateVisualParams(copyRecipe, true).radius;
+                this.projectiles.push(new Projectile(
+                    x + normalX * 0.36 * muzzleR * sign,
+                    y + normalY * 0.36 * muzzleR * sign,
+                    newVel, copyRecipe, true, shotId, false, combatHost
+                ));
                 shotStats.projectileCount++;
                 currentScatterIdx++;
             }
@@ -2686,8 +2698,15 @@ export const spawn_system = {
                 const newVel = vel.rotate(angleOffset);                
                 // 半继承：因子为 0.5（使用 effectiveRecipe 包含共鸣伤害加成）
                 const copyRecipe = createScatterRecipe(effectiveRecipe, 0.5);
+                // [Ver 17.0 B1] 标记半继承副弹：50% 伤害 / 视觉 0.66 / 无环，出膛沿法向反向错位
+                copyRecipe._scatterRole = 'half';
+                const muzzleR = Projectile.calculateVisualParams(copyRecipe, true).radius;
                 // @section:bullet_pool_push - 子弹推入对象池与粒子预热
-                this.projectiles.push(new Projectile(x, y, newVel, copyRecipe, true, shotId, false, combatHost));
+                this.projectiles.push(new Projectile(
+                    x + normalX * 0.36 * muzzleR * sign,
+                    y + normalY * 0.36 * muzzleR * sign,
+                    newVel, copyRecipe, true, shotId, false, combatHost
+                ));
                 shotStats.projectileCount++;
                 currentScatterIdx++;
             }
@@ -2698,6 +2717,8 @@ export const spawn_system = {
         // 主子弹直接使用原始 recipe，属性共鸣伤害加成已在副子弹中应用。
         shotStats.projectileCount++;
         const mainRecipe = mainProjectileRecipe(this, recipe);
+        // [Ver 17.0 B1] tag main round so projectile visuals keep it biggest / topmost / ringed
+        if ((recipe.scatter || 0) > 0) mainRecipe._scatterRole = 'main';
         this.projectiles.push(new Projectile(x, y, vel, mainRecipe, false, shotId, isLast, combatHost));
     },
 

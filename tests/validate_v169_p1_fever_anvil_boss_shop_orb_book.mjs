@@ -516,19 +516,21 @@ check('C7 #11 复合弹缩略图：isMicro 守卫在位且保留 1.92/0.44 穿�
     assert.match(code, /ctx\.moveTo\(r \* 1\.92, 0\)/, '穿透长矛必须仍以 r*1.92 为枪尖');
 });
 
-check('C7 缓存戳：sw.js = v20261208-v169 且 index.html 15 处对齐', () => {
+check('C7 缓存戳：sw.js >= v20261208-v169 且 index.html 15 处与之对齐', () => {
     const sw = read('sw.js');
     const ver = sw.match(/const CACHE_VERSION = '([^']+)'/);
     assert.ok(ver, 'sw.js 必须声明 CACHE_VERSION');
-    assert.equal(ver[1], 'v20261208-v169', `sw.js CACHE_VERSION 必须为 v20261208-v169（实测 ${ver[1]}）`);
+    // 与 v167 / v168 同口径：只锁下限，避免升 v170/v171 时误报（版本戳仍由发布流程负责升位）
+    const m = ver[1].match(/^v(\d{8})-v(\d+)$/);
+    assert.ok(m, `CACHE_VERSION 必须形如 vYYYYMMDD-vN（实测 ${ver[1]}）`);
+    assert.ok(Number(m[2]) >= 169, `sw.js CACHE_VERSION 版本号必须 >= 169（实测 ${ver[1]}）`);
+    const stamp = `${m[1]}-v${m[2]}`;
 
     const html = read('index.html');
-    const v169 = countOf(html, '?v=20261208-v169');
-    const v168 = countOf(html, '?v=20261208-v168');
-    assert.equal(v169, 15, `index.html 必须有 15 处 ?v=20261208-v169（实测 ${v169}）`);
-    assert.equal(v168, 0, `index.html 不得残留 ?v=20261208-v168（实测 ${v168}）`);
-    const otherVers = [...html.matchAll(/\?v=(\d{8}-v\d+)/g)].map((m) => m[1]).filter((v) => v !== '20261208-v169');
-    assert.deepEqual(otherVers, [], `index.html 只允许存在 v20261208-v169 一种缓存戳（实测异常 ${otherVers.join(',')}）`);
+    const aligned = countOf(html, `?v=${stamp}`);
+    assert.equal(aligned, 15, `index.html 必须有 15 处 ?v=${stamp}（实测 ${aligned}）`);
+    const stale = [...html.matchAll(/\?v=(\d{8}-v\d+)/g)].map((x) => x[1]).filter((v) => v !== stamp);
+    assert.deepEqual(stale, [], `index.html 不得残留与 sw.js 不一致的缓存戳（实测异常 ${stale.join(',')}）`);
 });
 
 /* ──────────────────────────────────────────────────────────────────────────── */

@@ -91,6 +91,36 @@ import {
     pendingTemporaryGrant,
 } from './meta_upgrades.js';
 
+/**
+ * @function resolveRunTargetRounds
+ * @description [Ver 17.0 B3] 全局「本局目标回合数」唯一事实源（SSOT）。
+ *   此前 HUD 顶栏 / 元货币刷新 / 工坊圆桌抬头 / 首领情报 各自复制一份
+ *   「100F 战役 → 100、无尽 → '∞'、普通 → CONFIG.gameplay.targetRounds」的三态判定，
+ *   任一处漏改就会出现 R2/20 与 R2/100 并存的读数漂移。
+ *   现在所有取值点一律调用本纯函数（无副作用、不读 DOM、无模块级状态）。
+ *
+ * 取值优先级：
+ *   1. intel.targetRounds 为正数或 '∞'（首领情报已算好的权威值）
+ *   2. game.campaignMode / game.saveData.campaignMode === 'campaign_100f' → 100
+ *   3. game.campaignMode === 'endless_101+' → '∞'
+ *   4. CONFIG.gameplay.targetRounds → 兜底 20
+ *
+ * @param {object|null} game 对局对象（只读 campaignMode / saveData.campaignMode）
+ * @param {object|null} intel 首领情报对象（只读 targetRounds）
+ * @returns {number|string} 目标回合数；无尽模式返回字符串 '∞'
+ */
+export function resolveRunTargetRounds(game = null, intel = null) {
+    const intelRounds = intel?.targetRounds;
+    if (intelRounds === '∞') return '∞';
+    const intelNum = Number(intelRounds);
+    if (Number.isFinite(intelNum) && intelNum > 0) return intelNum;
+    const mode = game?.campaignMode;
+    const savedMode = game?.saveData?.campaignMode;
+    if (mode === 'campaign_100f' || savedMode === 'campaign_100f') return 100;
+    if (mode === 'endless_101+') return '∞';
+    return Number(CONFIG?.gameplay?.targetRounds) || 20;
+}
+
 const RUN_STATE_SCHEMA = 'echo-alchemist-run-state';
 const RUN_STATE_VERSION = 2;
 
@@ -3063,9 +3093,8 @@ export const game_system = {
         const vulnLabel = vulnAttrs.map(attr => attrDisplay[attr]?.name || attr).join('/');
         const roundsUntilBoss = preview?.activeBoss ? 0
             : (Number.isFinite(preview?.turnsUntil) ? Math.max(0, preview.turnsUntil) : Math.max(0, chapter * 5 - round));
-        const targetRounds = this.campaignMode === 'campaign_100f'
-            ? 100
-            : (this.campaignMode === 'endless_101+' ? '∞' : 20);
+        // [Ver 17.0 B3] 目标回合数统一走 SSOT（见 resolveRunTargetRounds）
+        const targetRounds = resolveRunTargetRounds(this, null);
         return {
             round,
             chapter,

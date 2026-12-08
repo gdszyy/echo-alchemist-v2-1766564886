@@ -230,8 +230,8 @@ const ok = (msg) => { passed++; console.log(`[PASS][V16.3] ${msg}`); };
 {
     const swJs = readText('sw.js');
     const indexHtml = readText('index.html');
-    assert.match(swJs, /CACHE_VERSION\s*=\s*'v20261208-v16[3-9]'/);
-    const cnt = (indexHtml.match(/20261208-v16[3-9]/g) || []).length;
+    assert.match(swJs, /CACHE_VERSION\s*=\s*'v20261208-v(?:1[6-9]\d)'/);
+    const cnt = (indexHtml.match(/20261208-v(?:1[6-9]\d)/g) || []).length;
     assert.ok(cnt >= 13);
     assert.equal(indexHtml.includes('20261208-v162'), false);
     ok(`4/4 全站缓存版本戳对齐 >= v20261208-v163 (${cnt} 处) 通过`);

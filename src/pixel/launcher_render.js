@@ -89,7 +89,33 @@ function buildBarrel(mx, my) {
 }
 
 export function ammoRamp(recipe) {
+    // [Ver 17.0 B1] scatter rounds keep their elemental colour identity instead of flattening to scatter brass
+    const isScatterRound = (recipe && recipe.scatter || 0) > 0 || recipe?.isScatterChild || recipe?._scatterRole;
+    if (isScatterRound) {
+        const elementRamp = elementalRampName(recipe);
+        if (elementRamp) return elementRamp;
+    }
     return ATTRIBUTE_STYLE[getAmmoAppearance(recipe).kind]?.ramp || 'slate';
+}
+
+/**
+ * [Ver 17.0 B1] 元素身份优先的像素色阶（散射暖金只在纯物理散射弹上生效）。
+ * 优先级与画布渲染器一致：火 < 冰 < 电 < 风 < 毒（后 push 者胜），激光/飞剑整体改用青阶。
+ * @returns {string|null} RAMPS 中已存在的色阶名；无元素身份时返回 null
+ */
+function elementalRampName(recipe) {
+    const cfg = recipe || {};
+    const windRank = Number(cfg?._refine?.forms?.wind?.rank) || 0;
+    const swordRank = Number(cfg?._refine?.forms?.sword?.rank) || 0;
+    let name = null;
+    if (cfg.isLaser === true) name = 'cyan';
+    if (cfg.type === 'flying_sword' || (cfg.flying_sword || 0) > 0 || swordRank > 0) name = 'cyan';
+    if ((cfg.pyro || 0) > 0) name = 'fire';
+    if ((cfg.cryo || 0) > 0) name = 'cyan';
+    if ((cfg.lightning || 0) > 0) name = 'volt';
+    if ((cfg.wind || 0) > 0 || windRank > 0) name = 'mint';
+    if ((cfg.venom || 0) > 0) name = 'venom';
+    return name;
 }
 
 /**
@@ -282,11 +308,30 @@ export function drawPixelTrail(ctx, proj, m, head, ramp, radius, budget, tier = 
 export function pxDrawProjectile(ctx, proj, budget) {
     const matrix = ctx.getTransform();
     const head = projectToBuffer(matrix, proj.pos.x, proj.pos.y);
-    const radius = Math.max(3, Math.min(12, Math.round(proj.radius * head.s)));
+    const baseRadius = Math.max(3, Math.min(12, Math.round(proj.radius * head.s)));
+    // [Ver 17.0 B1] 与 2D 阵型同一分档：main 1.00 / full 0.90 / half 0.66
+    // half 至少比主弹小 2px（像素下限 3px），让 50% 伤害副弹在默认像素模式下也能一眼分辨
+    const scatterRole = proj.config && proj.config._scatterRole;
+    let radius = baseRadius;
+    if (scatterRole === 'full') {
+        radius = Math.max(3, Math.round(baseRadius * 0.90));
+    } else if (scatterRole === 'half') {
+        radius = Math.max(3, Math.min(Math.round(baseRadius * 0.66), baseRadius - 2));
+    }
     const appearance = getAmmoAppearance(proj.config);
-    const ramp = RAMPS[ATTRIBUTE_STYLE[appearance.kind]?.ramp || 'slate'];
+    const isScatterRound = !!scatterRole || (proj.config && proj.config.scatter || 0) > 0 || !!proj.config?.isScatterChild;
+    // [Ver 17.0 B1] 火/冰/电/毒/风/飞剑等元素散射弹保留元素色阶，不被散射暖黄覆盖
+    const rampName = (isScatterRound && elementalRampName(proj.config))
+        || ATTRIBUTE_STYLE[appearance.kind]?.ramp
+        || 'slate';
+    const ramp = RAMPS[rampName] || RAMPS.slate;
     const angle = Math.atan2(matrix.b * proj.vel.x + matrix.d * proj.vel.y,
         matrix.a * proj.vel.x + matrix.c * proj.vel.y);
+    // 弹体半径与主弹同基准，half 再收紧 2px（下限 3.2px，RAMPS 下标只走安全常量）
+    const mainBodyRadius = Math.max(4.2, baseRadius * 1.08);
+    const bodyRadius = scatterRole === 'half'
+        ? Math.max(3.2, Math.min(radius * 1.08, mainBodyRadius - 2))
+        : Math.max(4.2, radius * 1.08);
     ctx.save();
     ctx.resetTransform();
     ctx.imageSmoothingEnabled = false;
@@ -295,10 +340,15 @@ export function pxDrawProjectile(ctx, proj, budget) {
     drawCompositeAmmo(ctx, proj.config, {
         x: Math.round(head.x),
         y: Math.round(head.y),
-        radius: Math.max(4.2, radius * 1.08),
+        radius: bodyRadius,
         angle,
         time: performance.now() / 1000,
         animated: true,
     });
+    // [Ver 17.0 B1] 散射主弹 1px 暖金导引芯（副弹不画），与卡片/炮台/画布路径同一身份
+    if (scatterRole === 'main') {
+        ctx.fillStyle = (RAMPS.brass && RAMPS.brass[5]) || '#efc75a';
+        ctx.fillRect(Math.round(head.x), Math.round(head.y), 1, 1);
+    }
     ctx.restore();
 }

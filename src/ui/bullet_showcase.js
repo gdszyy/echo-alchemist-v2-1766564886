@@ -23,7 +23,7 @@ import { Enemy } from '../entities/enemy.js';
 import { LaserBeam, Particle, LightningBolt } from '../effects/particles.js';
 import { pxDrawProjectile } from '../pixel/launcher_render.js';
 import { drawPixelLaser, drawShotParticle } from '../pixel/shot_effects.js';
-import { drawCompositeAmmo, extractCompositeProfile, getScatterStackOffsets } from '../render/composite_ammo_visuals.js';
+import { drawCompositeAmmo, extractCompositeProfile, getScatterFormation } from '../render/composite_ammo_visuals.js';
 import { resolveMarbleTier, MARBLE_TIER_SPEC } from '../render/marble_craft_renderer.js';
 import { renderBulletCardHtml, openBulletAnatomyModal } from './bullet_card.js';
 import { getExtraMulticast } from '../utils/ammo_readability.js';
@@ -597,6 +597,8 @@ export class ShowcaseCombatSandbox {
 
         // 3. 主弹体：完全复用 mainProjectileRecipe + 真实 Projectile（绑定 combatHost = this）
         const mainRecipe = mainProjectileRecipe(this, recipe);
+        // [Ver 17.0 B1] tag main round so projectile visuals keep it biggest / topmost / ringed
+        if ((recipe.scatter || 0) > 0) mainRecipe._scatterRole = 'main';
         shotStats.projectileCount++;
         const proj = new Projectile(x, y, velVec, mainRecipe, false, shotId, isLast, this);
         // 沙盒预演寿命收束至 3.2s，防止无限反弹拖慢循环观赏节奏
@@ -1089,20 +1091,26 @@ export class ShowcaseCombatSandbox {
         ctx.restore();
 
         if (activeComp.scatter > 0 && activeRecipe) {
-            const offsets = getScatterStackOffsets(activeComp.scatter, 8.2);
-            for (let s = 0; s < offsets.length; s++) {
-                const off = offsets[s];
-                drawCompositeAmmo(ctx, activeRecipe, {
-                    x: off.v,
-                    y: -off.u,
-                    radius: Math.max(4.4, 8.2 * off.scale),
+            // [Ver 17.0 B1] 与 HUD / 图鉴 / 炮台同一阵型：z 升序绘制，仅主弹带环
+            const formation = getScatterFormation(activeComp.scatter, 8.2, { angleMult: activeRecipe._scatterAngleMultiplier });
+            const ordered = formation.slice().sort((a, b) => a.z - b.z);
+            for (let s = 0; s < ordered.length; s++) {
+                const entry = ordered[s];
+                const isMain = entry.role === 'main';
+                const subRecipe = isMain
+                    ? activeRecipe
+                    : { ...activeRecipe, scatter: 0, isScatterChild: true, _scatterRole: entry.role, _scatterInheritRatio: entry.dmgShare };
+                drawCompositeAmmo(ctx, subRecipe, {
+                    x: entry.dx,
+                    y: entry.dy,
+                    radius: Math.max(4.4, 8.2 * entry.scale),
                     angle: this.turretAngle,
                     time: ts / 1000,
                     rot: ts * 0.0014 + s,
                     tier: activeTier,
                     animated: true,
                     shadow: false,
-                    showRarityRing: s === Math.floor(offsets.length / 2),
+                    showRarityRing: entry.ring === true,
                     inScatterFormation: true,
                 });
             }

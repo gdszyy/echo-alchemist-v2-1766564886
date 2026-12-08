@@ -23,7 +23,7 @@ import {
 import { readQueuedShot } from '../combat/emplacement_load.js';
 import { getAmmoTokenDataUrl } from '../pixel/ammo_token.js';
 import { getAttributeIconSrcByKey } from '../bitmap_icons.js';
-import { drawCompositeAmmo, getScatterStackOffsets } from '../render/composite_ammo_visuals.js';
+import { drawCompositeAmmo, getScatterFormation } from '../render/composite_ammo_visuals.js';
 import { REFINEMENT_RECIPES } from '../combat/ammo_refinement.js';
 
 /**
@@ -1831,15 +1831,23 @@ export function openBulletVisualDemoGallery(game = null) {
             const r = preset.recipe;
             const baseR = 23;
             if ((r.scatter || 0) > 0) {
-                const offsets = getScatterStackOffsets(r.scatter, baseR);
-                for (const off of offsets) {
-                    drawCompositeAmmo(ctx, r, {
-                        x: W * 0.5 + off.v,
-                        y: H * 0.5 - off.u,
-                        radius: Math.max(8, baseR * off.scale),
+                // [Ver 17.0 B1] 统一阵型：主弹 1.00 带环压顶，满继承副弹 0.90 无环侧位，半继承副弹 0.66 无环更小
+                const formation = getScatterFormation(r.scatter, baseR, { angleMult: r._scatterAngleMultiplier });
+                const ordered = formation.slice().sort((a, b) => a.z - b.z);
+                for (const entry of ordered) {
+                    const isMain = entry.role === 'main';
+                    const subRecipe = isMain
+                        ? r
+                        : { ...r, scatter: 0, isScatterChild: true, _scatterRole: entry.role, _scatterInheritRatio: entry.dmgShare };
+                    drawCompositeAmmo(ctx, subRecipe, {
+                        x: W * 0.5 + entry.dx,
+                        y: H * 0.5 + entry.dy,
+                        radius: Math.max(8, baseR * entry.scale),
                         angle: -Math.PI / 2,
                         time,
                         animated: true,
+                        showRarityRing: entry.ring === true,
+                        inScatterFormation: true,
                     });
                 }
             } else {

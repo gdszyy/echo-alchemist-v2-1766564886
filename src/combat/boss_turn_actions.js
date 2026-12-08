@@ -10,6 +10,160 @@
 
 import { CONFIG } from '../config.js';
 
+/**
+ * [Ver 17.0 B2] 统一 telegraph 时长表（帧）：severity 越高，蓄力读招窗口越长。
+ * 弹幕 telegraph、头顶意图面板节拍、地面预警动画共用同一张表，禁止各处自写魔数。
+ * 未显式指定 `spec.telegraphFrames` 时按本表取帧数。
+ */
+export const BOSS_TELEGRAPH_FRAMES_BY_SEVERITY = Object.freeze({ 1: 24, 2: 32, 3: 40, 4: 56 });
+
+/** 弹幕类动作识别（弹幕只按真实出膛数分级，最高 3，绝不到 4） */
+const BOSS_VOLLEY_RE = /volley|barrage|cinder|shard_throw|弹幕/;
+
+/** 吞噬/巨口类动作识别：恒为 severity 4（含 force:true 的强制吞噬） */
+const BOSS_DEVOUR_RE = /(^|_)(devour|thermal_devour|maw|maw_feed)$/;
+
+/** 非 volleyCount 显式声明的弹幕动作基准出膛数（与各 Boss 循环原行为一致） */
+const BOSS_VOLLEY_BASE_COUNT = Object.freeze({
+    ignis_cinder_volley: 1,
+    glacies_shard_volley: 2,
+    mikro_spore_volley: 2,
+    devourer_void_spit: 2,
+    viridis_venom_volley: 2,
+    viridis_symbiotic_mend: 2,
+    tesla_volt_volley: 2,
+    chimera_crossfire: 2,
+    ouroboros_orbit_pulse: 1,
+    ouroboros_echo_volley: 2,
+    custos_decree_volley: 2,
+    arche_archive_volley: 2,
+    arche_conduit_volley: 2,
+    arche_singularity_volley: 3,
+    arche_singularity_pulse: 2,
+});
+
+/** buff / pull 的「层数」静态底表：单层 -> 2，双层/强化 -> 3 */
+const BOSS_ACTION_LAYER_TABLE = Object.freeze({
+    ignis_surge: 2,
+    tesla_coil_surge: 2,
+    viridis_spore_bloom: 2,
+    ouroboros_coil_shift: 2,
+    custos_auth_pulse: 2,
+    arche_archive_guard: 2,
+    devourer_abyss_pull: 1,
+});
+
+function bossActionKey(action) {
+    return String(action?.key || '').toLowerCase();
+}
+
+function bossActionKind(action) {
+    return String(action?.kind || action?.type || '').toLowerCase();
+}
+
+/** 是否吞噬/巨口类（force:true 强制吞噬同样计入） */
+function isBossDevourAction(action, ctx = {}) {
+    if (!action) return false;
+    if (bossActionKind(action) === 'devour' || action.devour === true) return true;
+    const key = bossActionKey(action);
+    if (BOSS_DEVOUR_RE.test(key)) return true;
+    if (action.force === true || ctx.force === true) {
+        // 强制吞噬（巨口喂养/热核吞噬）：确认是吞噬类而非牵弐/吐息
+        return /maw|devour/.test(key) && !/pull|spit/.test(key);
+    }
+    return false;
+}
+
+/**
+ * 预告与执行共用的弹幕出膛数解析器（唯一事实源，保证 preview.severity === actual.severity）
+ * - 显式 volleyCount 优先（Arche 各阶段）
+ * - 狂暴加成在此统一叠加，不再被 `chosen.volleyCount` 静默短路
+ */
+export function resolveBossVolleyCount(intent, ctx = {}) {
+    if (!intent) return 1;
+    const key = bossActionKey(intent);
+    const declared = Math.floor(Number(intent.volleyCount));
+    let count = Number.isFinite(declared) && declared > 0
+        ? declared
+        : (BOSS_VOLLEY_BASE_COUNT[key] ?? 2);
+    const round = Math.floor(Number(ctx.round ?? intent.round ?? 1));
+    if (key === 'ignis_cinder_volley' && Number.isFinite(round) && round >= 12) count += 1;
+    if (ctx.isEnraged === true && intent.noEnrageBoost !== true) count += 1;
+    return Math.max(1, Math.min(4, count));
+}
+
+function resolveBossAllyCount(action, ctx = {}) {
+    const n = Number(action?.allyCount ?? ctx.allyCount);
+    return Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0;
+}
+
+function resolveBossActionLayers(action, ctx = {}) {
+    const declared = Number(action?.layers ?? action?.stacks ?? action?.tiers ?? ctx.layers);
+    if (Number.isFinite(declared) && declared > 0) return Math.floor(declared);
+    const table = BOSS_ACTION_LAYER_TABLE[bossActionKey(action)];
+    if (Number.isFinite(table) && table > 0) return table;
+    if (action?.boosted === true || action?.enraged === true) return 2;
+    return 1;
+}
+
+function resolveBossFiredCount(action, ctx = {}) {
+    const observed = Math.floor(Number(action?.fired ?? action?.projectilesFired ?? ctx.fired));
+    // 实发 > 0 时以实发为准；被 maxInFlight 门控挡回（0）时回落到计划出膛数，避免预告/实发漂移
+    if (Number.isFinite(observed) && observed > 0) return observed;
+    return resolveBossVolleyCount(action, ctx);
+}
+
+function severityForSingleAction(action, ctx = {}) {
+    if (!action) return 0;
+    const kind = bossActionKind(action);
+    const key = bossActionKey(action);
+    if (isBossDevourAction(action, ctx)) return 4;
+    if (kind === 'summon' || kind === 'stitch' || kind === 'orbit') return 3;
+    if (kind === 'rally' || kind === 'heal') return resolveBossAllyCount(action, ctx) >= 1 ? 3 : 2;
+    if (kind === 'buff' || kind === 'pull') return resolveBossActionLayers(action, ctx) >= 2 ? 3 : 2;
+    if (kind === 'volley' || BOSS_VOLLEY_RE.test(key)) {
+        const fired = resolveBossFiredCount(action, ctx);
+        if (fired <= 1) return 1;
+        if (fired === 2) return 2;
+        return 3;
+    }
+    // 未登记动作：强化/双层 -> 3，其余按轻压 2 兜底
+    return resolveBossActionLayers(action, ctx) >= 2 ? 3 : 2;
+}
+
+/**
+ * Boss 战术动作真 severity 分级（纯函数，范围 0..4）
+ *
+ * 分级不变量：
+ *  1. 单调性：同等条件下威胁越强 severity 不降（弹幕按出膛数单调递增）；
+ *  2. 弹幕天花板：volley 最高 3，绝不出现 4；
+ *  3. 吞噬定级：devour / maw / force:true 巨口恒为 4；
+ *  4. 双动作取 max（`intent.extraActions` 或 `ctx.actions`），绝不求和；
+ *  5. 预告与执行共用 `resolveBossVolleyCount`，故 preview.severity === actual.severity。
+ *
+ * @param {object|null} intent Boss 战术意图（含 key/kind/volleyCount/fired/allyCount/layers）
+ * @param {{round?:number, allyCount?:number, isEnraged?:boolean, fired?:number, force?:boolean, layers?:number, actions?:object[]}} ctx
+ * @returns {number} 0..4
+ */
+export function computeBossActionSeverity(intent, ctx = {}) {
+    const extras = [];
+    if (Array.isArray(intent?.extraActions)) extras.push(...intent.extraActions);
+    if (Array.isArray(ctx.actions)) extras.push(...ctx.actions);
+    let severity = severityForSingleAction(intent, ctx);
+    for (const extra of extras) {
+        if (!extra) continue;
+        severity = Math.max(severity, severityForSingleAction(extra, ctx));
+    }
+    return Math.max(0, Math.min(4, severity));
+}
+
+/** Boss 当前是否处于狂暴（与执行期同一判定） */
+function isBossActionEnraged(boss) {
+    if (!boss) return false;
+    const ratio = CONFIG.balance?.bossEnrageHpRatio ?? 0.2;
+    return Boolean(boss.berserked || (boss.hp / Math.max(1, boss.maxHp)) < ratio);
+}
+
 export const BOSS_ACTION_CYCLES = Object.freeze({
     ignis: Object.freeze([
         Object.freeze({ key: 'ignis_surge', icon: '🔥', name: '炉压蓄盾', color: '#fb923c', tone: 165, kind: 'buff' }),
@@ -103,6 +257,16 @@ export function getBossNextActionPreview(boss, game = null) {
         if (att?.name) label = att.name;
     }
 
+    // [Ver 17.0 B2] 真 severity：预告阶段就按存活友军/狂暴/弹幕量算好，执行期复用同一套规则
+    const severityCtx = {
+        round: Math.max(1, Math.floor(Number(game?.round) || 1)),
+        allyCount: getAllies(boss, game, 3).length,
+        isEnraged: isBossActionEnraged(boss),
+    };
+    const severity = computeBossActionSeverity(entry, severityCtx);
+    const telegraphFrames = BOSS_TELEGRAPH_FRAMES_BY_SEVERITY[severity]
+        || BOSS_TELEGRAPH_FRAMES_BY_SEVERITY[2];
+
     return {
         key: entry.key,
         icon: entry.icon,
@@ -114,7 +278,8 @@ export function getBossNextActionPreview(boss, game = null) {
         volleyCount: entry.volleyCount || null,
         moveCountdown: moveCooldown,
         willMoveNext,
-        severity: 3,
+        severity,
+        telegraphFrames,
     };
 }
 
@@ -141,7 +306,12 @@ export function spawnBossEnergyProjectiles(boss, game, spec = {}) {
     const damage = Math.max(1, Math.floor(Number(spec.damage) || 1));
     const radius = Math.max(7, Math.floor(Number(spec.radius) || Number(shotsCfg.crystalRadiusPx) || 9));
     const lifeFrames = Math.max(120, Math.floor(Number(shotsCfg.lifeFrames) || 600));
-    const telegraphFrames = Math.max(18, Math.floor(Number(spec.telegraphFrames) || 40));
+    // [Ver 17.0 B2] 未显式指定时按统一 severity 帧表取蓄力窗口
+    const severity = Math.max(1, Math.min(4, Math.floor(Number(spec.severity) || 3)));
+    const telegraphFrames = Math.max(
+        18,
+        Math.floor(Number(spec.telegraphFrames) || BOSS_TELEGRAPH_FRAMES_BY_SEVERITY[severity] || 40)
+    );
 
     const metrics = typeof game.getCombatPlayfieldMetrics === 'function' ? game.getCombatPlayfieldMetrics() : null;
     const cannonX = Number.isFinite(metrics?.cannonX) ? metrics.cannonX : (Number(game.width) || 390) * 0.5;
@@ -188,9 +358,11 @@ export function spawnBossEnergyProjectiles(boss, game, spec = {}) {
 
 function getAllies(boss, game, maxCount = 3) {
     const list = Array.isArray(game?.enemies) ? game.enemies : [];
+    const origin = boss?.pos;
     return list
-        .filter((e) => e && e.active && e !== boss && e.type !== 'boss' && e.pos)
-        .sort((a, b) => a.pos.dist(boss.pos) - b.pos.dist(boss.pos))
+        .filter((e) => e && e.active && e !== boss && e.type !== 'boss' && e.pos
+            && typeof e.pos.dist === 'function')
+        .sort((a, b) => (origin && typeof origin.dist === 'function' ? a.pos.dist(origin) - b.pos.dist(origin) : 0))
         .slice(0, maxCount);
 }
 
@@ -248,10 +420,26 @@ export function executeBossSignatureTurnAction(boss, game, intent = null) {
     };
 
     const round = Math.max(1, Math.floor(Number(game.round) || 1));
-    const isEnraged = Boolean(boss.berserked || (boss.hp / Math.max(1, boss.maxHp)) < (CONFIG.balance?.bossEnrageHpRatio ?? 0.2));
-    const volleyBoost = isEnraged ? 1 : 0;
+    const isEnraged = isBossActionEnraged(boss);
+    const sevCtx = {
+        round,
+        isEnraged,
+        allyCount: getAllies(boss, game, 3).length,
+    };
 
     let fired = 0;
+    // 双动作（如 环绕+齐射、共生回春+反击齐射）登记实发量，最终 severity 取 max 不求和
+    const performedActions = [];
+    const fireVolley = (spec = {}) => {
+        const planned = Math.max(1, Math.min(4, Math.floor(Number(spec.count) || 1)));
+        const severity = computeBossActionSeverity(chosen, { ...sevCtx, fired: planned });
+        fired = spawnBossEnergyProjectiles(boss, game, { ...spec, count: planned, severity });
+        if (fired > 0) {
+            performedActions.push({ key: chosen.key, kind: 'volley', fired, volleyCount: planned });
+        }
+        return fired;
+    };
+
     switch (chosen.key) {
         case 'ignis_surge': {
             boss.furnacePressure = Math.min(
@@ -262,8 +450,8 @@ export function executeBossSignatureTurnAction(boss, game, intent = null) {
             break;
         }
         case 'ignis_cinder_volley': {
-            fired = spawnBossEnergyProjectiles(boss, game, {
-                count: (round >= 12 ? 2 : 1) + volleyBoost,
+            fired = fireVolley({
+                count: resolveBossVolleyCount(chosen, sevCtx),
                 color: '#fb923c',
                 speed: 2.05,
             });
@@ -283,8 +471,8 @@ export function executeBossSignatureTurnAction(boss, game, intent = null) {
             break;
         }
         case 'glacies_shard_volley': {
-            fired = spawnBossEnergyProjectiles(boss, game, {
-                count: 2 + volleyBoost,
+            fired = fireVolley({
+                count: resolveBossVolleyCount(chosen, sevCtx),
                 color: '#67e8f9',
                 speed: 2.2,
                 shape: 'triangle',
@@ -303,8 +491,8 @@ export function executeBossSignatureTurnAction(boss, game, intent = null) {
             break;
         }
         case 'mikro_spore_volley': {
-            fired = spawnBossEnergyProjectiles(boss, game, {
-                count: 2 + volleyBoost,
+            fired = fireVolley({
+                count: resolveBossVolleyCount(chosen, sevCtx),
                 color: '#c084fc',
                 speed: 2.15,
             });
@@ -329,8 +517,8 @@ export function executeBossSignatureTurnAction(boss, game, intent = null) {
             break;
         }
         case 'devourer_void_spit': {
-            fired = spawnBossEnergyProjectiles(boss, game, {
-                count: 2 + volleyBoost,
+            fired = fireVolley({
+                count: resolveBossVolleyCount(chosen, sevCtx),
                 color: '#f87171',
                 speed: 2.0,
             });
@@ -345,8 +533,8 @@ export function executeBossSignatureTurnAction(boss, game, intent = null) {
             break;
         }
         case 'viridis_venom_volley': {
-            fired = spawnBossEnergyProjectiles(boss, game, {
-                count: 2 + volleyBoost,
+            fired = fireVolley({
+                count: resolveBossVolleyCount(chosen, sevCtx),
                 color: '#84cc16',
                 speed: 2.1,
             });
@@ -356,7 +544,7 @@ export function executeBossSignatureTurnAction(boss, game, intent = null) {
             const allies = getAllies(boss, game, 2);
             for (const ally of allies) ally._grantShieldLayer?.(1);
             if (allies.length === 0 || isEnraged) {
-                fired = spawnBossEnergyProjectiles(boss, game, { count: 2, color: '#4ade80', speed: 2.2 });
+                fired = fireVolley({ count: resolveBossVolleyCount(chosen, sevCtx), color: '#4ade80', speed: 2.2 });
             }
             break;
         }
@@ -371,8 +559,8 @@ export function executeBossSignatureTurnAction(boss, game, intent = null) {
             break;
         }
         case 'tesla_volt_volley': {
-            fired = spawnBossEnergyProjectiles(boss, game, {
-                count: 2 + volleyBoost,
+            fired = fireVolley({
+                count: resolveBossVolleyCount(chosen, sevCtx),
                 color: '#facc15',
                 speed: 2.45,
             });
@@ -392,8 +580,8 @@ export function executeBossSignatureTurnAction(boss, game, intent = null) {
             break;
         }
         case 'chimera_crossfire': {
-            fired = spawnBossEnergyProjectiles(boss, game, {
-                count: 2 + volleyBoost,
+            fired = fireVolley({
+                count: resolveBossVolleyCount(chosen, sevCtx),
                 colors: ['#67e8f9', '#fb923c', '#f0abfc'],
                 speed: 2.25,
             });
@@ -401,16 +589,16 @@ export function executeBossSignatureTurnAction(boss, game, intent = null) {
         }
         case 'ouroboros_orbit_pulse': {
             boss._tickOuroborosOrbit?.(game);
-            fired = spawnBossEnergyProjectiles(boss, game, {
-                count: 1 + volleyBoost,
+            fired = fireVolley({
+                count: resolveBossVolleyCount(chosen, sevCtx),
                 color: '#facc15',
                 speed: 2.25,
             });
             break;
         }
         case 'ouroboros_echo_volley': {
-            fired = spawnBossEnergyProjectiles(boss, game, {
-                count: 2 + volleyBoost,
+            fired = fireVolley({
+                count: resolveBossVolleyCount(chosen, sevCtx),
                 color: '#93c5fd',
                 speed: 2.3,
             });
@@ -426,8 +614,8 @@ export function executeBossSignatureTurnAction(boss, game, intent = null) {
             break;
         }
         case 'custos_decree_volley': {
-            fired = spawnBossEnergyProjectiles(boss, game, {
-                count: 2 + volleyBoost,
+            fired = fireVolley({
+                count: resolveBossVolleyCount(chosen, sevCtx),
                 color: '#efc75a',
                 speed: 2.3,
             });
@@ -441,8 +629,9 @@ export function executeBossSignatureTurnAction(boss, game, intent = null) {
         case 'arche_archive_volley':
         case 'arche_conduit_volley':
         case 'arche_singularity_volley': {
-            fired = spawnBossEnergyProjectiles(boss, game, {
-                count: chosen.volleyCount || (2 + volleyBoost),
+            // [Ver 17.0 B2] 狂暴加成统一走 resolveBossVolleyCount，不再被 chosen.volleyCount 静默短路
+            fired = fireVolley({
+                count: resolveBossVolleyCount(chosen, sevCtx),
                 color: chosen.color || '#c084fc',
                 speed: 2.35,
             });
@@ -453,8 +642,8 @@ export function executeBossSignatureTurnAction(boss, game, intent = null) {
             break;
         }
         case 'arche_singularity_pulse': {
-            fired = spawnBossEnergyProjectiles(boss, game, {
-                count: chosen.volleyCount || 2,
+            fired = fireVolley({
+                count: resolveBossVolleyCount(chosen, sevCtx),
                 color: '#fde047',
                 speed: 2.4,
             });
@@ -468,10 +657,19 @@ export function executeBossSignatureTurnAction(boss, game, intent = null) {
         }
     }
 
+    // [Ver 17.0 B2] 实发闭环：预告 severity 与执行 severity 共用同一套规则（双动作取 max）
+    const actualSeverity = computeBossActionSeverity(chosen, { ...sevCtx, fired, actions: performedActions });
+    if (boss._bossActionFx) boss._bossActionFx.severity = actualSeverity;
+
     if (!game.suppressCombatEffects) {
         game.spawn_createShockwave?.(boss.pos.x, boss.pos.y, chosen.color || '#fb923c');
         game.triggerScreenShake?.(3);
     }
 
-    return { ...chosen, projectilesFired: fired };
+    return {
+        ...chosen,
+        severity: actualSeverity,
+        previewSeverity: Math.max(0, Math.min(4, Math.floor(Number(chosen.severity) || 0))),
+        projectilesFired: fired,
+    };
 }

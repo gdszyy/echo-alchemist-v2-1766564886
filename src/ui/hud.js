@@ -36,7 +36,7 @@ import {
 import {
     drawCompositeAmmo,
     extractCompositeProfile,
-    getScatterStackOffsets,
+    getScatterFormation,
     COMPOSITE_COLORS,
 } from '../render/composite_ammo_visuals.js';
 import {
@@ -507,12 +507,18 @@ function _drawCombatDockMarbleFrame(ctx, recipe, size, time, slotIndex) {
     // 3. 统一单引擎绘制（严禁再叠画 drawMetallicMarble + drawCompositeAmmo！）
     const marbleTier = resolveMarbleTier(recipe);
     if (p.scatter > 0) {
-        const offsets = getScatterStackOffsets(p.scatter, baseR);
-        for (const off of offsets) {
-            const subR = Math.max(7, baseR * off.scale);
-            drawCompositeAmmo(ctx, recipe, {
-                x: cx + off.v,
-                y: cy + hoverY - off.u,
+        // [Ver 17.0 B1] 唯一阵型数据源：z 升序绘制（主弹最后画在最上层），仅主弹带稀有度环
+        const formation = getScatterFormation(p.scatter, baseR, { angleMult: recipe._scatterAngleMultiplier });
+        const ordered = formation.slice().sort((a, b) => a.z - b.z);
+        for (const entry of ordered) {
+            const isMain = entry.role === 'main';
+            const subR = Math.max(7, baseR * entry.scale);
+            const subRecipe = isMain
+                ? recipe
+                : { ...recipe, scatter: 0, isScatterChild: true, _scatterRole: entry.role, _scatterInheritRatio: entry.dmgShare };
+            drawCompositeAmmo(ctx, subRecipe, {
+                x: cx + entry.dx,
+                y: cy + hoverY + entry.dy,
                 radius: subR,
                 angle: -Math.PI / 2,
                 time,
@@ -520,7 +526,7 @@ function _drawCombatDockMarbleFrame(ctx, recipe, size, time, slotIndex) {
                 tier: marbleTier,
                 animated: true,
                 shadow: false,
-                showRarityRing: isPrimary,
+                showRarityRing: entry.ring === true && isPrimary,
                 inScatterFormation: true,
             });
         }

@@ -20,6 +20,8 @@ import { getCombatPlayfieldMetrics } from '../utils/emitter_geometry.js';
 import { resolveIconSpec, getRegistryIconCanvas } from '../ui/kit/icon_registry.js';
 import { PIXEL_FONT_FAMILY } from '../render/pixel_canvas.js';
 import { showToast } from '../utils/math_utils.js';
+// [Ver 17.0 B3] 目标回合数唯一事实源（SSOT）：顶栏不再自算 100F / 无尽 / 普通三态
+import { resolveRunTargetRounds } from '../game_system.js';
 
 /** 顶栏高度（CSS 像素）。sys_resize 用它计算战斗网格顶部，二者必须一致。 */
 export const PIXEL_HUD_TOP_CSS = 24;
@@ -193,11 +195,7 @@ function drawTopBar(game, g, W, topH, hot) {
     let x = 4;
     // 回合（v10.2：直接内嵌于原生顶栏，如 R2/20 或 100F 战役 R2/100，不占战场空间）
     const intel = typeof game.sys_getUpcomingBossIntel === 'function' ? game.sys_getUpcomingBossIntel() : null;
-    const totalRounds = intel?.targetRounds ?? (
-        (game.campaignMode === 'campaign_100f' || game.saveData?.campaignMode === 'campaign_100f')
-            ? 100
-            : (game.campaignMode === 'endless_101+' ? '∞' : (CONFIG?.gameplay?.targetRounds || 20))
-    );
+    const totalRounds = resolveRunTargetRounds(game, intel);
     x += text(`R${game.round || 1}/${totalRounds}`, x, UI.textGold);
     x += 5;
     // 首领倒计时 + 破绽属性微型像素图标（零文字压敌人）

@@ -31,6 +31,8 @@ import { ensureAmmoVault, openAmmoVaultModal } from '../combat/ammo_vault.js';
 import { ensurePlinkoFeverState, PLINKO_FEVER_THRESHOLD } from '../plinko_fusion.js';
 import { WORKSHOP_NPC_WHISPERS, getActForRound } from '../data/narrative_fragments.js';
 import { ecaEmit } from '../campaign/eca_companion.js';
+// [Ver 17.0 B3] 目标回合数唯一事实源（SSOT，定义在 game_system.js 并向外重导出）
+import { resolveRunTargetRounds } from '../game_system.js';
 import {
     DISCLOSURE_KEYS,
     shouldShowAmmoVault,
@@ -81,25 +83,47 @@ const AWH_BOSS_TINY = Object.freeze({
 });
 
 /* ------------------------------------------------------------------------- *
- * 390x844 设计空间坐标（运行时由 --awh-s 等比缩放）
+ * 390x844 设计坐标系（仅供 Canvas 降级档 / 氛围引擎做像素锚点换算，不再承载 DOM 布局）
+ *   DOM 已彻底改为全宽流式布局：零固定宽高、零 transform 缩放。
  * ------------------------------------------------------------------------- */
 const AWH_DESIGN = Object.freeze({ w: 390, h: 844 });
 
-/** 三仪席位框（design px，position:absolute；含底部黄铜铭牌） */
-const AWH_SEAT_BOX = Object.freeze({
-    'is-seat-left': { left: 18, top: 394, width: 114, height: 234 },
-    'is-seat-center': { left: 138, top: 420, width: 114, height: 208 },
-    'is-seat-right': { left: 252, top: 458, width: 132, height: 170 },
-    'is-seat-front': { left: 116, top: 634, width: 158, height: 112 },
+/* ------------------------------------------------------------------------- *
+ * 中景圆桌抠图（Ver 17.0 B3 1 号标杆页重做）
+ *   由 scripts/make_workshop_table_cutout.py 从 9:16 写实底图无损抠出：
+ *   源图 780x1688 -> 裁剪 y 635..1207（脚本按逐行亮度剖面自动探测内容带 805..1189，
+ *   顶边多留 170px 给远景拱窗/吊链 + 羽化，底边 +18px 收掉桌沿最后一圈亮边）
+ *   -> 780x572 RGBA，顶部暗穹顶 / 底部纯黑死区按「结构光晕」柔和键控透明，
+ *      绿色药液 / 铜管 / 炉火 / 紫烟 / 铁砧 / 烛火 / 拱窗全部保留不透明。
+ * ------------------------------------------------------------------------- */
+export const WORKSHOP_TABLE_CUTOUT = 'assets/pixel-production/workshop_table_cutout.png';
+/** 抠图在 390x844 设计空间里的顶边 y（= 源图裁剪盒 top 635 / 2） */
+const AWH_CUTOUT_TOP_DESIGN = 317.5;
+/** 抠图像素宽高（脚本输出的确定性尺寸，仅用于缺省兜底；运行时优先 naturalWidth） */
+const AWH_CUTOUT_SIZE = Object.freeze({ w: 780, h: 572 });
+
+/**
+ * 三件器物 + 旅商拱窗的百分比热区（相对抠图盒，100% 与底图器物本体 1:1 对齐）
+ *   left/top/width/height 全为百分比；tilt 为 3D 悬浮短名的 Y 轴倾角（左倾/右倾贴合圆桌透视弧度）
+ *   nameLift 为 3D 短名的额外上提量（px）：分馏仪的顶部铜弯管会穿过默认位置，单独抬高
+ */
+const AWH_HOTSPOT = Object.freeze({
+    grind: { left: 7.4, top: 35.5, width: 24.6, height: 47.9, tilt: 10, nameLift: -16 },
+    fusion: { left: 33.1, top: 33.4, width: 29.2, height: 38.1, tilt: 0, nameLift: 0 },
+    regrind_or_pack: { left: 33.1, top: 33.4, width: 29.2, height: 38.1, tilt: 0, nameLift: 0 },
+    rune_forge: { left: 64.4, top: 52.0, width: 21.3, height: 24.5, tilt: -10, nameLift: 0 },
+    /* 旅商：台面右上远景石拱窗（cutout 内 77.4%..96.4% x 12%..54%），
+     * 本体下移贴近拱窗（top -5% → 盒子 -5%..39%），底边与「符文锻造」3D 标（≈43%）留出 ≫10px 净空 */
+    merchant_shop: { left: 74.6, top: -5.0, width: 23.4, height: 44.0, tilt: 8, nameLift: 0 },
 });
 
-/** Z1 定向聚光锚点（design px） */
+/** Z1 定向聚光锚点（390x844 设计 px，Canvas 氛围层用） */
 const AWH_ANCHOR = Object.freeze({
     grind: { x: 66, y: 470 },
     fusion: { x: 196, y: 486 },
     regrind_or_pack: { x: 196, y: 486 },
     rune_forge: { x: 306, y: 512 },
-    merchant_shop: { x: 195, y: 690 },
+    merchant_shop: { x: 337, y: 350 },
 });
 
 const AWH_FURNACE = Object.freeze({ x: 196, y: 486, chimney: { x: 196, y: 412 } });
@@ -121,20 +145,6 @@ function getTableCounterImage() {
     return _tableCounterImg.complete && _tableCounterImg.naturalWidth > 0 ? _tableCounterImg : null;
 }
 
-const _roomImages = new Map();
-function getRoomImage(key) {
-    if (typeof Image === 'undefined') return null;
-    const src = AWH_ROOM_SPRITES[key];
-    if (!src) return null;
-    let img = _roomImages.get(key);
-    if (!img) {
-        img = new Image();
-        img.decoding = 'async';
-        img.src = src;
-        _roomImages.set(key, img);
-    }
-    return img.complete && img.naturalWidth > 0 ? img : null;
-}
 
 /* ------------------------------------------------------------------------- *
  * 手写内联 SVG 炼金图标库（R1：零 Unicode Emoji 的唯一替代载体）
@@ -214,6 +224,15 @@ const AWH_ICON = (() => {
             '<path d="M12 2.8 19 9.2 12 21 5 9.2z" fill="currentColor"/>'
             + '<path d="M12 2.8 8.6 9.2h6.8z" fill="#fff" opacity=".34"/>'
             + '<path d="M8.6 9.2 12 21l3.4-11.8z" fill="#000" opacity=".22"/>', cls),
+        /** 精简黄铜锁形（v17.0 B3 四席渐进锁定态铭牌锁徽，零 Emoji） */
+        lock: (cls) => S(
+            '<path d="M8.1 10.8V8.3a3.9 3.9 0 0 1 7.8 0v2.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'
+            + '<path d="M5.8 10.4h12.4v9.4H5.8z" fill="currentColor" opacity=".88"/>'
+            + '<path d="M5.8 10.4h12.4v2.3H5.8z" fill="#ffe9a8" opacity=".5"/>'
+            + '<path d="M6.6 20.2h11" stroke="#1d1206" stroke-width="1.1" opacity=".65"/>'
+            + '<circle cx="12" cy="14.6" r="1.5" fill="#25190a"/>'
+            + '<path d="M11.35 15.2h1.3v3.4h-1.3z" fill="#25190a"/>', cls),
+
         /** 铸铁链节（悬链，纵向重复，preserveAspectRatio:none 拉伸铺满） */
         chain: () => {
             /* 固定比例暗铁小链环（禁止 preserveAspectRatio=none 拉伸，会成银白尖针） */
@@ -283,8 +302,12 @@ function ensureWorkshopHallStyles() {
             height: 100dvh;
             max-height: 100dvh;
             z-index: ${Z_INDEX.OVERLAY_DISPATCH};
-            /* 实心兜底：绝不允许半透明遮罩让战斗 HUD 透出（R4） */
-            background: #05060a;
+            /* Ver 17.0 B3: 无实色底 —— 由下至上渐透蒙层（覆盖在真实战斗画布之上）
+             * + 0..56px 平滑顶遮罩（盖住旧战斗 HUD 顶栏文字，不再与圆桌标题打架）。
+             * 底层 #gameCanvas 的敌人/网格/地牢纹理必须能真正透出来。 */
+            background:
+                linear-gradient(to bottom, rgba(5, 4, 9, 0.94) 0%, rgba(5, 4, 9, 0.82) 36px, rgba(5, 4, 9, 0) 56px),
+                linear-gradient(to top, rgba(4, 3, 7, 0.92) 0%, rgba(6, 5, 11, 0.86) 40%, rgba(7, 6, 13, 0.34) 72%, rgba(7, 6, 13, 0.18) 100%);
             color: #e6edf7;
             font-family: var(--font-pixel, "Microsoft YaHei", "PingFang SC", sans-serif);
             display: block;
@@ -294,7 +317,6 @@ function ensureWorkshopHallStyles() {
             -webkit-user-select: none;
             touch-action: manipulation;
             overscroll-behavior: none;
-            --awh-s: 1;
         }
         #normal-workshop-dispatch-overlay *,
         #normal-workshop-dispatch-overlay *::before,
@@ -308,19 +330,25 @@ function ensureWorkshopHallStyles() {
             z-index: 0;
             pointer-events: none;
         }
-        /* 唯一缩放源：390x844 设计舞台等比缩放，永不裁切、永不竖滚 */
+        /* ------------------------------------------------------------------
+         * 唯一舞台：真正全宽自适应流式布局
+         *   零固定 390x844 盒子、零 transform: scale()（彻底根治 Safari 390x660 下
+         *   被缩成 304px 窄条 + 两侧大黑边），任何机型左右贴边、零竖滚。
+         * ---------------------------------------------------------------- */
         #normal-workshop-dispatch-overlay .awh-stage {
-            position: absolute;
-            left: 50%;
-            top: 50%;
-            width: 390px;
-            height: 844px;
-            margin: -422px 0 0 -195px;
-            transform: scale(var(--awh-s));
-            transform-origin: center center;
+            position: relative;
+            width: 100%;
+            max-width: 540px;
+            height: 100dvh;
+            margin: 0 auto;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            gap: 6px;
+            padding: max(8px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
             overflow: hidden;
             z-index: 1;
-            background: #05060a;
+            background: transparent;
             isolation: isolate;
         }
         /* 门禁字符串保留位：仅入场 380ms 过渡态有 GPU 开销，静态零成本 */
@@ -328,16 +356,16 @@ function ensureWorkshopHallStyles() {
             backdrop-filter: blur(6px);
             -webkit-backdrop-filter: blur(6px);
         }
+        /* 单次推进转场：点中器物后 240ms 暗化推进，结束即 chooseStation 进场景 */
+        #normal-workshop-dispatch-overlay .awh-stage.is-transitioning {
+            animation: awhStageAdvance 240ms ease-in forwards;
+            pointer-events: none;
+        }
         #normal-workshop-dispatch-overlay .awh-z0 {
             position: absolute;
             inset: 0;
             z-index: 0;
             pointer-events: none;
-            background: #05060a;
-        }
-        #normal-workshop-dispatch-overlay .awh-hero {
-            position: absolute;
-            inset: 0;
         }
         #normal-workshop-dispatch-overlay .awh-backdrop-canvas {
             position: absolute;
@@ -348,57 +376,53 @@ function ensureWorkshopHallStyles() {
             pointer-events: none;
             z-index: 0;
         }
-        #normal-workshop-dispatch-overlay .awh-atmos-canvas {
-            position: absolute;
-            inset: 0;
-            width: 100%;
-            height: 100%;
-            display: block;
-            pointer-events: none;
-            z-index: 1;
-        }
-        #normal-workshop-dispatch-overlay .awh-header,
-        #normal-workshop-dispatch-overlay .awh-head-row,
-        #normal-workshop-dispatch-overlay .awh-head-actions {
-            position: absolute;
-            inset: 0;
-            display: block;
-            pointer-events: none;
-        }
+        /* ---------------- Z2 顶部场景化物理控件 ---------------- */
         #normal-workshop-dispatch-overlay .awh-header {
-            z-index: 2;
-        }
-        #normal-workshop-dispatch-overlay .awh-title-chain {
-            position: absolute;
-            left: 359px;
-            top: 0;
-            width: 14px;
-            height: 300px;
-            z-index: 1;
+            position: relative;
+            flex: 0 0 auto;
+            z-index: 6;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
             pointer-events: none;
         }
+        #normal-workshop-dispatch-overlay .awh-head-row {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 8px;
+            pointer-events: auto;
+        }
+        /* 章节铭牌：对称 padding 0 18px + flex 居中 ⇒ 文字在装饰框内横纵光学居中（删掉旧的 padding-bottom: 22px） */
         #normal-workshop-dispatch-overlay .awh-title {
-            position: absolute;
-            left: 10px;
-            top: 10px;
-            width: 256px;
-            height: 85px;
+            position: relative;
+            flex: 1 1 auto;
+            min-width: 0;
+            height: 62px;
             display: flex;
             align-items: center;
             justify-content: center;
-            padding: 0 10px 22px;
+            padding: 0 18px;
             text-align: center;
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
             z-index: 3;
+        }
+        #normal-workshop-dispatch-overlay .awh-head-actions {
+            position: relative;
+            flex: 0 0 auto;
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
             pointer-events: auto;
         }
+        /* 垂挂铜印：相对顶部齐平 Flex，链条严格居中于顶部边缘并对准下方 42px 圆印圆心 */
         #normal-workshop-dispatch-overlay .awh-seal-btn {
-            position: absolute;
+            position: relative;
             width: 48px;
-            height: 60px;
-            padding: 0;
+            height: 68px;
+            padding: 16px 0 0;
             border: none !important;
             border-image: none !important;
             background: transparent !important;
@@ -413,16 +437,13 @@ function ensureWorkshopHallStyles() {
             z-index: 3;
             pointer-events: auto;
         }
-        #normal-workshop-dispatch-overlay .awh-seal-btn[data-nwd-transcendent-codex] { left: 274px; top: 16px; }
-        #normal-workshop-dispatch-overlay .awh-seal-btn[data-nwd-codex] { left: 328px; top: 16px; }
-        /* 上方 16px 固定比例暗铁小链环（绝不拉伸） */
         #normal-workshop-dispatch-overlay .awh-seal-chain {
             position: absolute;
             left: 50%;
-            top: -16px;
+            top: 0;
             width: 11px;
             height: 16px;
-            margin-left: -5.5px;
+            transform: translateX(-50%);
             pointer-events: none;
         }
         #normal-workshop-dispatch-overlay .awh-seal-chain svg {
@@ -432,14 +453,14 @@ function ensureWorkshopHallStyles() {
         }
         #normal-workshop-dispatch-overlay .awh-seal-wrap {
             display: block;
-            width: 46px;
-            height: 46px;
+            width: 42px;
+            height: 42px;
             pointer-events: none;
         }
         #normal-workshop-dispatch-overlay .awh-seal-disc {
             display: block;
-            width: 46px;
-            height: 46px;
+            width: 42px;
+            height: 42px;
         }
         #normal-workshop-dispatch-overlay .awh-seal-label {
             display: block;
@@ -448,18 +469,23 @@ function ensureWorkshopHallStyles() {
             white-space: nowrap;
             pointer-events: none;
         }
+        /* Boss 威胁条 + 不可点碎片宝石读数徽章 */
+        #normal-workshop-dispatch-overlay .awh-info-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            pointer-events: auto;
+        }
         #normal-workshop-dispatch-overlay .awh-boss-strip {
-            position: absolute;
-            left: 10px;
-            top: 102px;
-            width: 370px;
-            height: 63px;
+            position: relative;
+            flex: 1 1 auto;
+            min-width: 0;
+            height: 36px;
             display: flex;
             align-items: center;
             gap: 7px;
-            padding: 0 48px 0 54px;
+            padding: 0 18px 0 22px;
             z-index: 4;
-            pointer-events: auto;
         }
         #normal-workshop-dispatch-overlay .awh-boss-strip .awh-boss-icon {
             flex: 0 0 auto;
@@ -482,16 +508,48 @@ function ensureWorkshopHallStyles() {
             text-overflow: ellipsis;
             white-space: nowrap;
         }
+        #normal-workshop-dispatch-overlay .awh-frag-pill {
+            flex: 0 0 auto;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            height: 32px;
+            min-width: 56px;
+            padding: 0 8px;
+            justify-content: center;
+            white-space: nowrap;
+            pointer-events: none;
+            z-index: 4;
+        }
+        #normal-workshop-dispatch-overlay .awh-frag-pill .awh-frag-crystal {
+            display: inline-flex;
+            width: 13px;
+            height: 17px;
+        }
+        #normal-workshop-dispatch-overlay .awh-frag-pill .awh-frag-crystal svg {
+            width: 13px;
+            height: 17px;
+            display: block;
+        }
+        #normal-workshop-dispatch-overlay .awh-frag-read {
+            font-family: var(--alch-font-num, ui-monospace, Consolas, monospace);
+            font-size: 14px;
+            line-height: 1;
+        }
+        /* NPC 羊皮纸便签 + 右侧次级入口（弹药库 / 符文配置） */
+        #normal-workshop-dispatch-overlay .awh-lower-row {
+            display: flex;
+            align-items: flex-start;
+            gap: 8px;
+            pointer-events: auto;
+        }
         #normal-workshop-dispatch-overlay .awh-whisper-strip {
-            position: absolute;
-            left: 16px;
-            top: 172px;
-            width: 230px;
-            height: 74px;
-            padding: 11px 14px 9px;
-            display: -webkit-box;
-            -webkit-box-orient: vertical;
-            -webkit-line-clamp: 3;
+            position: relative;
+            flex: 1 1 auto;
+            min-width: 0;
+            max-width: 78%;
+            padding: 13px 14px 11px;
+            display: block;
             overflow: hidden;
             transform: rotate(-0.8deg);
             z-index: 3;
@@ -511,43 +569,78 @@ function ensureWorkshopHallStyles() {
             height: 9px;
             display: block;
         }
+        #normal-workshop-dispatch-overlay .awh-aux-tools {
+            flex: 0 0 auto;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            margin-left: auto;
+        }
         #normal-workshop-dispatch-overlay button.awh-vault-btn {
-            position: absolute;
-            left: 258px;
-            top: 178px;
-            width: 116px;
-            height: 46px;
-            transform: rotate(1.5deg);
+            position: relative;
+            width: 104px;
+            height: 34px;
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            gap: 5px;
-            padding: 0 8px;
+            gap: 4px;
+            padding: 0 6px;
             cursor: pointer;
             z-index: 4;
             pointer-events: auto;
             opacity: 1 !important;
             border-image: none !important;
+            white-space: nowrap;
+            overflow: hidden;
         }
-        /* ---------------- Z3 三仪席位（器物本体即热区） ---------------- */
+        /* ---------------- Z3 中景圆桌 + 器物热区 ---------------- */
         #normal-workshop-dispatch-overlay .awh-stations {
-            position: absolute;
-            inset: 0;
+            position: relative;
+            flex: 1 1 auto;
+            min-height: 0;
+            display: flex;
+            align-items: flex-end;
+            justify-content: center;
             z-index: 3;
             pointer-events: none;
             overflow: visible;
         }
-        #normal-workshop-dispatch-overlay .awh-table-canvas {
+        /* 台面容器：宽度由 --awh-table-w 实测写入（= min(可用宽, 可用高 x 抠图宽高比)），
+         * 保证 100% 撑满舞台宽的同时 100% 不竖向溢出；热区按百分比与之 1:1 对齐。 */
+        #normal-workshop-dispatch-overlay .awh-table-wrap {
+            position: relative;
+            width: var(--awh-table-w, 100%);
+            max-width: 100%;
+            pointer-events: none;
+        }
+        #normal-workshop-dispatch-overlay .awh-table-cutout {
+            display: block;
+            width: 100%;
+            height: auto;
+            pointer-events: none;
+            -webkit-user-drag: none;
+            user-select: none;
+        }
+        #normal-workshop-dispatch-overlay .awh-atmos-canvas {
             position: absolute;
             inset: 0;
             width: 100%;
             height: 100%;
             display: block;
             pointer-events: none;
+            z-index: 1;
+        }
+        #normal-workshop-dispatch-overlay .awh-table-canvas {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            display: none;
+            pointer-events: none;
             z-index: 0;
         }
+        /* 器物本体热区：完全透明（门禁契约），位置/尺寸全部由内联 --awh-h* 百分比给出 */
         #normal-workshop-dispatch-overlay .awh-stations button.awh-card.awh-prop-btn,
-        #normal-workshop-dispatch-overlay .awh-stations.is-grid-4 button.awh-card.awh-prop-btn,
         html.art-pixel.px-kit-ready #normal-workshop-dispatch-overlay button.awh-card.awh-prop-btn:not(.px-hotspot):not(.tab-btn):not(.relic-card),
         html.art-pixel.px-kit-ready #normal-workshop-dispatch-overlay .awh-stations button.awh-card.awh-prop-btn:not(.px-hotspot):not(.tab-btn):not(.relic-card),
         body.pc-mode #normal-workshop-dispatch-overlay .awh-stations button.awh-card.awh-prop-btn,
@@ -567,411 +660,125 @@ function ensureWorkshopHallStyles() {
             display: block !important;
             overflow: visible !important;
             pointer-events: auto;
-            transition: transform 0.14s ease, filter 0.16s ease;
+            transition: filter 0.16s ease;
             -webkit-tap-highlight-color: transparent;
         }
-        /* 四席显式坐标（不再用 left:50% + translateX，hover 不再与居中位移打架） */
-        #normal-workshop-dispatch-overlay .awh-prop-btn.is-seat-left {
-            left: 18px; top: 394px; width: 114px; z-index: 3;
+        #normal-workshop-dispatch-overlay .awh-prop-btn {
+            left: var(--awh-hx, 0%);
+            top: var(--awh-hy, 0%);
+            width: var(--awh-hw, 30%);
+            height: var(--awh-hh, 30%);
         }
-        #normal-workshop-dispatch-overlay .awh-prop-btn.is-seat-center {
-            left: 138px; top: 420px; width: 114px; z-index: 4;
-        }
-        #normal-workshop-dispatch-overlay .awh-prop-btn.is-seat-right {
-            left: 252px; top: 458px; width: 132px; z-index: 3;
-        }
-        #normal-workshop-dispatch-overlay .awh-prop-btn.is-seat-front {
-            left: 116px; top: 634px; width: 158px; z-index: 5;
-        }
-        /* 上面的主卡片规则用 height:auto !important 把高度归零（历史内容流布局）；
-           这里用更高特异性（0,4,1 > 0,3,1）把 diegetic 设计尺寸还回来。 */
-        #normal-workshop-dispatch-overlay .awh-stations button.awh-card.awh-prop-btn.is-seat-left,
-        html.art-pixel.px-kit-ready #normal-workshop-dispatch-overlay .awh-stations button.awh-card.awh-prop-btn.is-seat-left:not(.px-hotspot):not(.tab-btn):not(.relic-card) {
-            height: 234px !important;
-        }
-        #normal-workshop-dispatch-overlay .awh-stations button.awh-card.awh-prop-btn.is-seat-center,
-        html.art-pixel.px-kit-ready #normal-workshop-dispatch-overlay .awh-stations button.awh-card.awh-prop-btn.is-seat-center:not(.px-hotspot):not(.tab-btn):not(.relic-card) {
-            height: 208px !important;
-        }
-        #normal-workshop-dispatch-overlay .awh-stations button.awh-card.awh-prop-btn.is-seat-right,
-        html.art-pixel.px-kit-ready #normal-workshop-dispatch-overlay .awh-stations button.awh-card.awh-prop-btn.is-seat-right:not(.px-hotspot):not(.tab-btn):not(.relic-card) {
-            height: 170px !important;
-        }
-        #normal-workshop-dispatch-overlay .awh-stations button.awh-card.awh-prop-btn.is-seat-front,
-        html.art-pixel.px-kit-ready #normal-workshop-dispatch-overlay .awh-stations button.awh-card.awh-prop-btn.is-seat-front:not(.px-hotspot):not(.tab-btn):not(.relic-card) {
-            height: 112px !important;
-        }
-        /* v152 门禁：2x2 移动端必须显式覆盖 px-kit-ready 的 row 布局（diegetic 下四席均为绝对定位卡片） */
+        /* 层级：中席熔炉 > 左右器物；旅商拱窗最上 */
+        #normal-workshop-dispatch-overlay .awh-prop-btn.is-seat-left { z-index: 3; }
+        #normal-workshop-dispatch-overlay .awh-prop-btn.is-seat-center { z-index: 4; }
+        #normal-workshop-dispatch-overlay .awh-prop-btn.is-seat-right { z-index: 3; }
+        #normal-workshop-dispatch-overlay .awh-prop-btn.is-seat-window { z-index: 5; }
+        /* v152 门禁：2x2 移动端必须显式覆盖 px-kit-ready 的 row 布局（diegetic 下器物均为绝对定位热区） */
         html.art-pixel.px-kit-ready #normal-workshop-dispatch-overlay .awh-stations.is-grid-4 button.awh-card.awh-prop-btn {
             flex-direction: column !important;
             min-height: 0 !important;
         }
-        #normal-workshop-dispatch-overlay .awh-prop-btn:hover:not(:disabled),
-        #normal-workshop-dispatch-overlay .awh-prop-btn:focus-visible {
-            background: transparent !important;
-            border: none !important;
-            transform: translateY(-2px) !important;
-        }
-        #normal-workshop-dispatch-overlay .awh-prop-btn:active:not(:disabled) {
-            transform: translateY(1px) scale(0.994) !important;
-        }
         #normal-workshop-dispatch-overlay .awh-prop-btn:focus-visible {
             outline: 2px solid #eed58c;
-            outline-offset: 2px;
+            outline-offset: -2px;
         }
-        #normal-workshop-dispatch-overlay .awh-prop-sprite-wrap {
+        /* 器物高光罩（悬停 / 聚焦 / 点选发光） */
+        #normal-workshop-dispatch-overlay .awh-prop-glow {
             position: absolute;
-            left: 0;
-            right: 0;
-            top: 0;
-            bottom: 46px;
-            pointer-events: none;
-            overflow: visible;
-        }
-        /* 前缘拱龛凹槽（空席与旅商到访共用同一个凹槽底，保证材质一致） */
-        #normal-workshop-dispatch-overlay .awh-prop-sprite-wrap .awh-niche-recess {
-            position: absolute;
-            left: 0;
-            top: 0;
-            width: 100%;
-            height: 112px;
+            inset: -6% -5%;
             display: block;
-        }
-        #normal-workshop-dispatch-overlay .awh-prop-sprite-wrap .awh-niche-recess svg {
-            width: 100%;
-            height: 112px;
-            display: block;
-        }
-        #normal-workshop-dispatch-overlay .awh-prop-btn::after {
-            content: '';
-            position: absolute;
-            inset: 0 0 46px 0;
             pointer-events: none;
-            z-index: 1;
+            opacity: 0;
+            transition: opacity 180ms ease;
         }
-        #normal-workshop-dispatch-overlay .awh-prop-img {
+        /* 3D 悬浮短名：整条覆盖器物正上方，flex 居中（文字本体负责透视/挤出/浮游） */
+        #normal-workshop-dispatch-overlay .awh-prop-name {
             position: absolute;
-            left: 0;
-            right: 0;
-            bottom: 0;
-            width: 100%;
-            height: auto;
-            max-height: 100%;
-            object-fit: contain;
-            display: none;
-        }
-        #normal-workshop-dispatch-overlay .awh-prop-fx-canvas {
-            position: absolute;
-            inset: 0;
-            width: 100%;
-            height: 100%;
-            pointer-events: none;
-            display: none;
-        }
-        #normal-workshop-dispatch-overlay .awh-prop-label {
-            position: absolute;
-            left: 0;
-            right: 0;
-            bottom: 0;
-            height: 46px;
+            left: -18%;
+            right: -18%;
+            bottom: calc(100% + 2px);
             display: flex;
             flex-direction: column;
             align-items: center;
-            justify-content: center;
             gap: 2px;
-            padding: 3px 4px;
+            pointer-events: none;
+            z-index: 4;
+            transform: translateY(var(--awh-name-lift, 0px));
+        }
+        #normal-workshop-dispatch-overlay .awh-prop-name-3d {
+            display: inline-block;
+            white-space: nowrap;
+            pointer-events: none;
+        }
+        /* 锁定席：黄铜锁徽 + 解锁条件短标（跟在 3D 短名下方） */
+        #normal-workshop-dispatch-overlay .awh-prop-lock {
+            display: inline-flex;
+            align-items: center;
+            gap: 3px;
+            white-space: nowrap;
+            pointer-events: none;
+        }
+        /* 旅商半身：贴在右侧远景拱窗里（柔边椭圆蒙版整体溶进暗石拱，绝无矩形卡片硬边） */
+        #normal-workshop-dispatch-overlay .awh-merchant-portrait {
+            position: absolute;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            display: block;
             overflow: hidden;
+            pointer-events: none;
+            z-index: 1;
+            background: none !important;
+            border: none !important;
+            -webkit-mask-image: radial-gradient(ellipse 62% 68% at 50% 48%, #000 44%, transparent 94%);
+            mask-image: radial-gradient(ellipse 62% 68% at 50% 48%, #000 44%, transparent 94%);
+        }
+        #normal-workshop-dispatch-overlay .awh-merchant-portrait img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            object-position: 50% 30%;
+            display: block;
+            pointer-events: none;
+        }
+        #normal-workshop-dispatch-overlay .awh-merchant-candle {
+            position: absolute;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            height: 34%;
+            display: block;
+            pointer-events: none;
             z-index: 2;
-            pointer-events: none;
         }
-        #normal-workshop-dispatch-overlay .awh-card-head {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 2px;
-            width: 100%;
-            height: 18px;
-            min-width: 0;
-            overflow: hidden;
-        }
-        #normal-workshop-dispatch-overlay .awh-card-title {
-            flex: 0 0 auto;
-            min-width: 0;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: clip;
-            line-height: 1.1;
-        }
-        #normal-workshop-dispatch-overlay .awh-card-badge {
-            flex-shrink: 0;
-            white-space: nowrap;
-            line-height: 1.1;
-        }
-        #normal-workshop-dispatch-overlay .awh-card-sub {
-            display: none;
-        }
-        #normal-workshop-dispatch-overlay .awh-chip-row {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 3px;
-            height: 17px;
-            max-width: 100%;
-            overflow: hidden;
-        }
-        #normal-workshop-dispatch-overlay .awh-chip {
-            display: inline-flex;
-            align-items: center;
-            gap: 3px;
-            padding: 0 4px;
-            line-height: 1.05;
-            white-space: nowrap;
-        }
-        #normal-workshop-dispatch-overlay .awh-chip .awh-ico {
-            width: 9px;
-            height: 9px;
-        }
-        #normal-workshop-dispatch-overlay .awh-fever-gauge {
-            display: flex;
-            align-items: center;
-            gap: 4px;
-            height: 16px;
-        }
-        #normal-workshop-dispatch-overlay .awh-fever-gauge svg {
-            display: block;
-            width: 52px;
-            height: 9px;
-        }
-        #normal-workshop-dispatch-overlay .awh-fever-readout {
-            white-space: nowrap;
-            line-height: 1.05;
-        }
-        /* 旅商空席：拱龛凹槽内嵌微暗铜牌 + 熄烛烛台（绝不是悬浮黑框） */
-        #normal-workshop-dispatch-overlay .awh-empty-seat {
-            position: absolute;
-            left: 116px;
-            top: 634px;
-            width: 158px;
-            height: 112px;
-            display: block;
-            padding: 0;
-            z-index: 4;
-            pointer-events: none;
-            text-align: center;
-        }
-        #normal-workshop-dispatch-overlay .awh-empty-seat .awh-niche-recess {
-            position: absolute;
-            left: 0;
-            top: 0;
-            width: 158px;
-            height: 112px;
-            display: block;
-        }
-        #normal-workshop-dispatch-overlay .awh-empty-seat .awh-niche-recess svg {
-            width: 158px;
-            height: 112px;
-            display: block;
-        }
-        #normal-workshop-dispatch-overlay .awh-empty-seat .awh-niche-candle {
-            position: absolute;
-            left: 50%;
-            top: 18px;
-            width: 26px;
-            height: 44px;
-            margin-left: -13px;
-            display: block;
-        }
-        #normal-workshop-dispatch-overlay .awh-empty-seat .awh-niche-candle svg {
-            width: 26px;
-            height: 44px;
-            display: block;
-        }
-        #normal-workshop-dispatch-overlay .awh-empty-seat .awh-empty-plate {
-            position: absolute;
-            left: 0;
-            bottom: 2px;
-            width: 158px;
-            height: 27px;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            gap: 0;
-        }
-        #normal-workshop-dispatch-overlay .awh-empty-seat .awh-empty-place,
-        #normal-workshop-dispatch-overlay .awh-empty-seat .awh-empty-caption {
-            display: block;
-            white-space: nowrap;
-        }
-        /* 旅商到访：拱龛内的铜秤晶盅微景框 */
-        #normal-workshop-dispatch-overlay .awh-stage-frame {
-            position: absolute;
-            left: 50%;
-            top: 20px;
-            width: 104px;
-            height: 54px;
-            margin-left: -52px;
-            overflow: hidden;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-        }
-        #normal-workshop-dispatch-overlay .awh-armed-bar {
-            position: absolute;
-            left: 10px;
-            right: 10px;
-            top: 348px;
-            height: 38px;
-            z-index: 12;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 8px;
-            padding: 0 8px;
-            pointer-events: auto;
-        }
-        #normal-workshop-dispatch-overlay .awh-armed-bar[hidden] {
-            display: none !important;
-        }
-        #normal-workshop-dispatch-overlay .awh-armed-copy {
-            min-width: 0;
-            flex: 1;
-            display: flex;
-            align-items: center;
-            gap: 6px;
-            overflow: hidden;
-        }
-        #normal-workshop-dispatch-overlay .awh-armed-name {
-            flex-shrink: 0;
-            white-space: nowrap;
-        }
-        #normal-workshop-dispatch-overlay .awh-armed-desc {
-            min-width: 0;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-        }
-        #normal-workshop-dispatch-overlay .awh-armed-confirm {
-            flex-shrink: 0;
-            cursor: pointer;
-        }
-        #normal-workshop-dispatch-overlay .awh-merchant-portrait-wrap {
-            position: relative;
-            z-index: 1;
-            width: 100%;
-            height: 100%;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            padding: 1px;
-            overflow: hidden;
-        }
-        #normal-workshop-dispatch-overlay .awh-merchant-portrait-wrap img,
-        #normal-workshop-dispatch-overlay .awh-merchant-portrait-wrap svg,
-        #normal-workshop-dispatch-overlay .awh-merchant-portrait-wrap canvas {
-            max-width: 100%;
-            max-height: 100%;
-            object-fit: contain;
-            display: block;
-        }
-        #normal-workshop-dispatch-overlay .awh-card-info {
-            display: none;
-        }
-        /* ---------------- Z4 桌沿柜体抽屉带 ---------------- */
-        #normal-workshop-dispatch-overlay .awh-z4 {
-            position: absolute;
-            left: 0;
-            top: 750px;
-            width: 390px;
-            height: 94px;
-            z-index: 4;
-            pointer-events: none;
-        }
-        #normal-workshop-dispatch-overlay .awh-apron-shadow {
-            position: absolute;
-            left: 0;
-            top: 0;
-            width: 390px;
-            height: 16px;
-            pointer-events: none;
-        }
+        /* ---------------- Z4 底部唯一主操作（直接开战） ---------------- */
         #normal-workshop-dispatch-overlay .awh-footer {
-            position: absolute;
-            left: 0;
-            top: 2px;
-            width: 390px;
-            height: 68px;
-            display: block;
-            padding: 0;
-            pointer-events: none;
-        }
-        #normal-workshop-dispatch-overlay .awh-drawer-panel {
-            position: absolute;
-            left: 12px;
-            top: 0;
-            width: 174px;
-            height: 66px;
-            display: block;
-            padding: 0;
-        }
-        #normal-workshop-dispatch-overlay .awh-footer-hint {
-            position: absolute;
-            left: 0;
-            top: 7px;
-            width: 174px;
-            height: 20px;
+            position: relative;
+            flex: 0 0 auto;
+            z-index: 6;
             display: flex;
             align-items: center;
             justify-content: center;
-            gap: 5px;
-            white-space: nowrap;
-            overflow: hidden;
-        }
-        #normal-workshop-dispatch-overlay .awh-frag-crystal {
-            display: inline-flex;
-            width: 14px;
-            height: 18px;
-        }
-        #normal-workshop-dispatch-overlay .awh-frag-crystal svg {
-            width: 14px;
-            height: 18px;
-            display: block;
-        }
-        #normal-workshop-dispatch-overlay .awh-frag-handle {
-            position: absolute;
-            left: 50%;
-            bottom: 1px;
-            width: 40px;
-            height: 20px;
-            margin-left: -20px;
-            display: block;
-        }
-        #normal-workshop-dispatch-overlay .awh-frag-handle svg {
-            width: 40px;
-            height: 20px;
-            display: block;
-        }
-        #normal-workshop-dispatch-overlay .awh-frag-caption {
-            position: absolute;
-            left: 0;
-            bottom: 20px;
-            width: 174px;
-            text-align: center;
-            white-space: nowrap;
+            padding: 2px 0 0;
+            pointer-events: none;
         }
         #normal-workshop-dispatch-overlay button.awh-skip-combat-btn {
-            position: absolute;
-            left: 200px;
-            top: 0;
-            width: 178px;
-            height: 66px;
+            position: relative;
+            /* 统一锻造古铜主 CTA：紧凑居中 240x48，一眼就是唯一主按钮（不再是手抠木抽屉） */
+            width: min(100%, 240px);
+            height: 48px;
             padding: 0;
             border: none !important;
             border-width: 0 !important;
             border-image: none !important;
             background: transparent !important;
             box-shadow: none !important;
-            display: block;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
             cursor: pointer;
             z-index: 3;
             pointer-events: auto;
@@ -989,47 +796,38 @@ function ensureWorkshopHallStyles() {
         }
         #normal-workshop-dispatch-overlay .awh-skip-combat-btn .awh-wax-disc {
             position: absolute;
-            /* -8px：蜡封 x192..252，避开左抽屉面板（x12..186）并保留 6px 安全距；
-             * 与「直接开战」文字盒（x238 起、15px×4 字居中实占 264..328）仍有 12px 净距 */
             left: -8px;
-            top: -7px;
-            width: 60px;
-            height: 60px;
+            top: -4px;
+            width: 46px;
+            height: 46px;
             pointer-events: none;
+            z-index: 2;
         }
         #normal-workshop-dispatch-overlay .awh-skip-combat-btn .awh-wax-disc svg {
-            width: 60px;
-            height: 60px;
+            width: 46px;
+            height: 46px;
             display: block;
         }
-        #normal-workshop-dispatch-overlay button.awh-skip-combat-btn .awh-combat-handle {
+        #normal-workshop-dispatch-overlay .awh-skip-copy {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 2px;
+            padding-left: 20px;
             pointer-events: none;
         }
-        #normal-workshop-dispatch-overlay .awh-combat-text {
-            position: absolute;
-            left: 38px;
-            top: 14px;
-            width: 116px;
-            text-align: center;
-            white-space: nowrap;
-        }
-        #normal-workshop-dispatch-overlay .awh-combat-sub {
-            position: absolute;
-            left: 38px;
-            top: 35px;
-            width: 116px;
-            text-align: center;
-            white-space: nowrap;
-        }
-        #normal-workshop-dispatch-overlay .awh-plinth {
-            position: absolute;
-            left: 0;
-            top: 70px;
-            width: 390px;
-            height: 24px;
+        #normal-workshop-dispatch-overlay .awh-skip-swords {
+            display: inline-flex;
+            width: 20px;
+            height: 20px;
             pointer-events: none;
         }
-        /* 667 高机型：等比缩放已由 --awh-s 保证零裁切，席位/便签坐标与 390 完全同源 */
+        #normal-workshop-dispatch-overlay .awh-skip-swords svg {
+            width: 20px;
+            height: 20px;
+            display: block;
+        }
     `;
     document.head?.appendChild(style);
 }
@@ -2112,11 +1910,14 @@ export function drawWorkshopHallAtmosphere(ctx, W, H, t, opts = {}) {
     const low = Boolean(opts.isLowPerf);
     const fever = Boolean(opts.feverActive);
     const focusId = opts.focusId || '';
+    /* Ver 17.0 B3：画布已改为「中景抠图盒」（尺寸 = 抠图渲染尺寸），
+     * 设计坐标需向上平移 yShift（= 抠图顶边在设计空间的 y x 缩放），否则炉火/药液/铁砧的光会整体偏下。 */
+    const yShift = Number(opts.yShift) || 0;
     const TAU = Math.PI * 2;
 
     const anchor = focusId ? (AWH_ANCHOR[focusId] || null) : null;
     const vx = anchor ? anchor.x * u : W * 0.5;
-    const vy = anchor ? anchor.y * u : H * 0.56;
+    const vy = anchor ? anchor.y * u - yShift : H * 0.56;
 
     // ---- 10a 暗角 + 定向聚光的“掉光”侧（压暗其余区域） ----
     const vig = ctx.createRadialGradient(vx, vy, 46 * u, vx, vy, 330 * u);
@@ -2125,6 +1926,10 @@ export function drawWorkshopHallAtmosphere(ctx, W, H, t, opts = {}) {
     vig.addColorStop(1, `rgba(3,4,9,${anchor ? 0.74 : 0.46})`);
     ctx.fillStyle = vig;
     ctx.fillRect(0, 0, W, H);
+
+    // 外层位移：后续所有设计坐标 VFX 统一扣回抠图盒顶边（yShift）
+    ctx.save();
+    ctx.translate(0, -yShift);
 
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
@@ -2278,7 +2083,8 @@ export function drawWorkshopHallAtmosphere(ctx, W, H, t, opts = {}) {
         const my = ((((i * 53 + 7) % 100) / 100) - t * 0.012 * (1 + (i % 4) * 0.3)) % 1;
         ctx.globalAlpha = 0.16 + 0.14 * (0.5 + 0.5 * Math.sin(t * 2.2 + i));
         ctx.fillStyle = i % 2 === 0 ? '#fde9a6' : '#e08a52';
-        ctx.fillRect(mx, (my < 0 ? my + 1 : my) * H, 1.4 * u, 1.4 * u);
+        /* 浮尘按画布空间随机分布，不跟器物锚点位移（+yShift 抵消外层 translate） */
+        ctx.fillRect(mx, (my < 0 ? my + 1 : my) * H + yShift, 1.4 * u, 1.4 * u);
     }
     ctx.globalAlpha = 1;
 
@@ -2294,6 +2100,8 @@ export function drawWorkshopHallAtmosphere(ctx, W, H, t, opts = {}) {
         ctx.fillRect(vx - 130 * u, vy - 130 * u, 260 * u, 260 * u);
         ctx.restore();
     }
+
+    ctx.restore();
 }
 
 /* ------------------------------------------------------------------------- *
@@ -2348,25 +2156,6 @@ function awhWaxSealSvg() {
     </svg>`;
 }
 
-/** 黄铜吊环把手（44x18） */
-function awhDrawerHandleSvg() {
-    return `<svg viewBox="0 0 40 20" aria-hidden="true" focusable="false">
-        <ellipse cx="20" cy="18.4" rx="7.2" ry="1.3" fill="#000" opacity=".52"/>
-        <!-- 铆钉底座护片（窄盾面，而不是一条横杆） -->
-        <path d="M10.5 0h19v8.2h-19z" fill="#6a4a22"/>
-        <path d="M10.5 0h19v2.1h-19z" fill="#b8873c"/>
-        <path d="M10.5 6.4h19v1.8h-19z" fill="#291a09"/>
-        <circle cx="13.4" cy="3.6" r="1.6" fill="#2d1c08"/>
-        <circle cx="13.4" cy="3.3" r=".95" fill="#d7a94e"/>
-        <circle cx="26.6" cy="3.6" r="1.6" fill="#2d1c08"/>
-        <circle cx="26.6" cy="3.3" r=".95" fill="#d7a94e"/>
-        <!-- 厚重氧化古铜拉环（暗底 / 铜体 / 高光棱） -->
-        <path d="M15.4 8c0 6.6 1.9 9.4 4.6 9.4s4.6-2.8 4.6-9.4" fill="none" stroke="#2a1a09" stroke-width="4.4" stroke-linecap="round"/>
-        <path d="M15.4 8c0 6.6 1.9 9.4 4.6 9.4s4.6-2.8 4.6-9.4" fill="none" stroke="#96702f" stroke-width="2.9" stroke-linecap="round"/>
-        <path d="M15.4 8c0 6.6 1.9 9.4 4.6 9.4s4.6-2.8 4.6-9.4" fill="none" stroke="#e8c273" stroke-width=".95" stroke-linecap="round" opacity=".7"/>
-    </svg>`;
-}
-
 /** 多面体切割灸金琥珀碎晶（14x18，局内碎片计盘；三面切面，非紫色小房子） */
 function awhCrystalSvg() {
     return `<svg viewBox="0 0 14 18" aria-hidden="true" focusable="false">
@@ -2379,69 +2168,56 @@ function awhCrystalSvg() {
     </svg>`;
 }
 
-/** 旅商未至：胡桃木柜面上的拱龛凹槽 + 内嵌微暗铜牌 + 熄灭烛台（158x112，非悬浮黑框） */
-function awhNicheSvg() {
-    return `<svg viewBox="0 0 158 112" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-        <defs>
-            <linearGradient id="awhNicheG" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0" stop-color="#100a07"/>
-                <stop offset=".45" stop-color="#080504"/>
-                <stop offset="1" stop-color="#030202"/>
-            </linearGradient>
-            <linearGradient id="awhNicheRim" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0" stop-color="#6d4a28" stop-opacity=".42"/>
-                <stop offset=".55" stop-color="#38240f" stop-opacity=".38"/>
-                <stop offset="1" stop-color="#120b06" stop-opacity=".85"/>
-            </linearGradient>
-        </defs>
-        <path d="M4 110V39C4 16 37 2 79 2s75 14 75 37v71Z" fill="#000" opacity=".55"/>
-        <path d="M9 110V40C9 19 40 6 79 6s70 13 70 34v70Z" fill="url(#awhNicheG)"/>
-        <path d="M9 110V40C9 19 40 6 79 6s70 13 70 34v70" fill="none" stroke="url(#awhNicheRim)" stroke-width="2.5"/>
-        <path d="M13 110V42c0-17 28-30 66-30s66 13 66 30v68" fill="none" stroke="#000" stroke-width="3" opacity=".85"/>
-        <path d="M18 110V45c0-14 26-25 61-25s61 11 61 25v65" fill="none" stroke="#54381f" stroke-width="1" opacity=".30"/>
-        <path d="M9 40C9 19 40 6 79 6s70 13 70 34" fill="none" stroke="#000" stroke-width="6" opacity=".55"/>
-    </svg>`;
-}
-
-function awhDeadCandleSvg() {
-    return `<svg viewBox="0 0 34 56" aria-hidden="true" focusable="false">
-        <path d="M5 52h24l-3-5H8z" fill="currentColor" opacity=".5"/>
-        <path d="M14.4 47V26.6h5.2V47z" fill="currentColor" opacity=".78"/>
-        <path d="M14.4 26.6h5.2v2.2h-5.2z" fill="#2a2622" opacity=".8"/>
-        <path d="M17 26.6c0-3.2 1.6-4.6 0-7-1.6 2.4 0 3.8 0 7z" fill="none" stroke="currentColor" stroke-width="1.5"/>
-        <path d="M11 47h12" stroke="currentColor" stroke-width="1.4" opacity=".7"/>
-        <path d="M17 10.4c1.6 1.4 2.4 2.6 2.4 4a2.4 2.4 0 0 1-4.8 0c0-1.4.8-2.6 2.4-4z" fill="#8a7a5e" opacity=".28"/>
-    </svg>`;
-}
-
-/** 冷却余烬温度刻盘（34x9 分段条，10 段点亮） */
-function awhFeverGaugeSvg(fever) {
-    const on = Math.round(Math.max(0, Math.min(1, fever.ratio)) * 10);
-    let segs = '';
-    for (let i = 0; i < 10; i += 1) {
-        const lit = i < on;
-        const x = 0.6 + i * 3.34;
-        const dy = Math.abs(i - 4.5) * 0.42;
-        const hgt = Math.max(2.4, 7.4 - dy * 2);
-        segs += `<path d="M${x.toFixed(2)} ${(1.2 + dy).toFixed(2)}h2.4v${hgt.toFixed(2)}h-2.4z" fill="${lit ? (fever.active ? '#c9a0f0' : '#ffb04a') : '#2b1e0c'}"/>`;
+/* ------------------------------------------------------------------------- *
+ * [Ver 17.0 B3] 工坊圆桌四席“渐进解锁”锁定表解析
+ *   默认（null / 空表）⇒ 全部解锁，对现有对局与全部回归测试零破坏。
+ *   支持 options.lockedStations / game.workshopLockedStations：
+ *     - 普通对象 { grind: '第 3 回合解锁', rune_forge: true }
+ *     - Map<stationId, string|true|{ unlockHint, locked }>
+ * ------------------------------------------------------------------------- */
+function readStationLockValue(source, stationId) {
+    if (!source) return null;
+    if (typeof Map !== 'undefined' && source instanceof Map) {
+        return source.has(stationId) ? source.get(stationId) : null;
     }
-    return `<svg viewBox="0 0 34 9" aria-hidden="true" focusable="false">${segs}</svg>`;
+    if (typeof source === 'object') {
+        return Object.prototype.hasOwnProperty.call(source, stationId) ? source[stationId] : null;
+    }
+    return null;
 }
 
-/** 芯片（蚀刻小铜标 + 内联 SVG 图标），替代所有 Emoji 胶囊 */
-function awhChipHtml(chip) {
-    if (!chip || !chip.text) return '';
-    const iconFactory = chip.icon && AWH_ICON[chip.icon] ? AWH_ICON[chip.icon] : null;
-    const iconHtml = iconFactory ? iconFactory(chip.iconClass || 'is-brass') : '';
-    return `<span class="awh-chip ${chip.tone || ''}">${iconHtml}${escapeHtml(chip.text)}</span>`;
+function normalizeStationLock(value, station) {
+    const fallbackHint = String(station?.unlockHint || '尚未解锁');
+    if (value === true) return { isLocked: true, unlockHint: fallbackHint };
+    if (typeof value === 'string') {
+        return { isLocked: true, unlockHint: value.trim() || fallbackHint };
+    }
+    if (value && typeof value === 'object') {
+        if (value.isLocked === false || value.locked === false) {
+            return { isLocked: false, unlockHint: '' };
+        }
+        const hint = String(value.unlockHint || value.hint || '').trim() || fallbackHint;
+        return { isLocked: true, unlockHint: hint };
+    }
+    if (station?.isLocked === true) return { isLocked: true, unlockHint: fallbackHint };
+    return { isLocked: false, unlockHint: '' };
 }
 
-const AWH_SCENE_ICON = Object.freeze({
-    fractionator: 'alembic',
-    furnace: 'flame',
-    anvil: 'anvil',
-    merchant: 'orb',
-});
+/**
+ * 把锁定表落到站点数据上（纯数据、无 DOM，可无头断言）。
+ * @param {Array<object>} stations
+ * @param {object|Map|null} source
+ * @returns {Array<object>} 同一数组（原地补 isLocked / unlockHint）
+ */
+export function applyWorkshopStationLocks(stations, source = null) {
+    if (!Array.isArray(stations) || stations.length === 0) return stations;
+    stations.forEach((station) => {
+        const lock = normalizeStationLock(readStationLockValue(source, station.id), station);
+        station.isLocked = lock.isLocked;
+        station.unlockHint = lock.unlockHint;
+    });
+    return stations;
+}
 
 /* ------------------------------------------------------------------------- *
  * 构建工坊三仪殿（+ 可选第 4 席位神秘炼金商）站点清单
@@ -2471,6 +2247,7 @@ export function buildWorkshopHallStations(game, options = {}) {
         scene: 'fractionator',
         icon: '',
         title: '分馏研磨',
+        shortName: '分馏研磨',
         deviceName: '炼金分馏仪',
         badge: '析出 ×3',
         subtitle: '析出 ×3 弹珠 · 钉盘研磨',
@@ -2490,6 +2267,7 @@ export function buildWorkshopHallStations(game, options = {}) {
         scene: 'furnace',
         icon: '',
         title: '熔炉合成',
+        shortName: '倍率熔炉',
         deviceName: '炼金倍率熔炉',
         badge: fever.active ? '狂热中' : '12槽倍率',
         subtitle: '12槽倍率 · ×0~×4 + 狂热',
@@ -2506,6 +2284,7 @@ export function buildWorkshopHallStations(game, options = {}) {
         scene: 'furnace',
         icon: '',
         title: '熔炉精炼',
+        shortName: '熔炉精炼',
         deviceName: '胚珠蓄能炉',
         badge: '蓄能 ×3',
         subtitle: '熔炉预热 · 补发 ×3 胚珠储备',
@@ -2523,6 +2302,7 @@ export function buildWorkshopHallStations(game, options = {}) {
         scene: 'anvil',
         icon: '',
         title: '符文打造',
+        shortName: '符文锻造',
         deviceName: '炼金锻铁砧',
         badge: '赠1炉火',
         subtitle: '工坊赠1炉火 · 精准锻打',
@@ -2546,6 +2326,7 @@ export function buildWorkshopHallStations(game, options = {}) {
             scene: 'merchant',
             icon: '',
             title: ms.title || '神秘炼金商',
+            shortName: ms.shortName || '神秘行商',
             deviceName: ms.deviceName || '旅商秘摊',
             badge: ms.badge || '限时到访',
             subtitle: ms.stockSummary || ms.subtitle || '奇珍弹珠 · 炼金秘药',
@@ -2563,6 +2344,8 @@ export function buildWorkshopHallStations(game, options = {}) {
                 ],
         });
     }
+
+    applyWorkshopStationLocks(stations, options.lockedStations ?? game?.workshopLockedStations ?? null);
 
     return {
         stations: stations.filter((s) => ALLOWED_STATION_IDS.has(s.id)),
@@ -2593,6 +2376,10 @@ export function closeAlchemistWorkshopHall(game) {
         if (ctx.enterTimer && typeof clearTimeout === 'function') {
             clearTimeout(ctx.enterTimer);
             ctx.enterTimer = null;
+        }
+        if (ctx.advanceTimer && typeof clearTimeout === 'function') {
+            clearTimeout(ctx.advanceTimer);
+            ctx.advanceTimer = null;
         }
         if (ctx.onResize && typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
             window.removeEventListener('resize', ctx.onResize);
@@ -2634,7 +2421,7 @@ export function showAlchemistWorkshopHall(game, options = {}) {
         : {
             round: game.round || 2,
             chapter: game.chapter || 1,
-            targetRounds: 20,
+            targetRounds: resolveRunTargetRounds(game, null),
             bossId: 'ignis',
             bossName: '熔核',
             roundsUntilBoss: 3,
@@ -2642,6 +2429,10 @@ export function showAlchemistWorkshopHall(game, options = {}) {
         });
 
     const { stations, showFusion, vaultCount, runFragments, fever } = buildWorkshopHallStations(game, options);
+    // [Ver 17.0 B3] 抬头 R{n}/{total} 也只从 SSOT 取值
+    const targetRounds = resolveRunTargetRounds(game, intel);
+    // [Ver 17.0 B3] 锁定席集合：点击 / 两段 armStation / 聚光灯全部严格拦截
+    const lockedStationIds = new Set(stations.filter((st) => st.isLocked).map((st) => st.id));
     const showVault = options.showAmmoVault !== undefined
         ? Boolean(options.showAmmoVault)
         : shouldShowAmmoVault(game);
@@ -2675,68 +2466,50 @@ export function showAlchemistWorkshopHall(game, options = {}) {
         if (id === 'grind') return 'is-seat-left';
         if (id === 'fusion' || id === 'regrind_or_pack') return 'is-seat-center';
         if (id === 'rune_forge') return 'is-seat-right';
-        return 'is-seat-front';
-    };
-    const spriteForScene = (scene) => {
-        if (scene === 'fractionator') return WORKSHOP_TABLE_SPRITES.fractionator;
-        if (scene === 'furnace') return WORKSHOP_TABLE_SPRITES.furnace;
-        if (scene === 'anvil') return WORKSHOP_TABLE_SPRITES.anvil;
-        return WORKSHOP_TABLE_SPRITES.merchant;
+        return 'is-seat-window';
     };
 
+    /* 三件器物 + 旅商拱窗：百分比热区直接压在抠图里的器物本体上（1:1），
+     * 每席只有一枚 3–4 字 3D 悬浮短名，绝无铭牌条 / 数字芯片 / 两段确认。 */
     const cardsHtml = stations.map((st) => {
         const seatCls = seatClassForId(st.id);
-        const isFront = seatCls === 'is-seat-front';
-        const sceneIcon = AWH_SCENE_ICON[st.scene] || 'orb';
-        const iconFn = AWH_ICON[sceneIcon] || AWH_ICON.orb;
-        const portraitHtml = isFront
-            ? `<div class="awh-stage-frame"><div class="awh-merchant-portrait-wrap">${st.merchantPortraitHtml
-                || (st.portraitSrc
-                    ? `<img src="${escapeHtml(st.portraitSrc)}" alt="" draggable="false">`
-                    : `<img src="${escapeHtml(AWH_ROOM_SPRITES.merchant)}" alt="" draggable="false">`)}</div></div>`
+        const hotspot = AWH_HOTSPOT[st.id] || AWH_HOTSPOT.grind;
+        const isMerchant = seatCls === 'is-seat-window';
+        const shortName = st.shortName || st.title || st.id;
+        const unlockHint = String(st.unlockHint || '尚未解锁');
+        const lockedAttrs = st.isLocked
+            ? 'disabled aria-disabled="true" data-locked="true"'
+            : 'data-locked="false"';
+        const portraitHtml = isMerchant
+            ? `<span class="awh-merchant-portrait" aria-hidden="true">
+                    <img src="${escapeHtml(st.portraitSrc || AWH_ROOM_SPRITES.merchant)}" alt="" draggable="false" />
+                    <span class="awh-merchant-candle"></span>
+                </span>`
             : '';
-        // 铭牌只有 36px 高：带狂热计的席不再叠芯片（避免第二行溢字）
-        const chips = st.feverGauge ? [] : st.chips.slice(0, 2);
-        const feverChip = st.feverGauge
-            ? `<span class="awh-fever-gauge" title="${escapeHtml(fever.labelText)}">${awhFeverGaugeSvg(fever)}<b class="awh-fever-readout">${escapeHtml(fever.label)}</b></span>`
+        // [Ver 17.0 B3] 锁定席：3D 短名下方内联 1 枚精简黄铜锁形 SVG + 解锁条件短标（零 Emoji）
+        const lockHtml = st.isLocked
+            ? `<span class="awh-prop-lock"><span class="awh-lock-mark" aria-hidden="true">${AWH_ICON.lock('is-brass')}</span><b class="awh-lock-hint">${escapeHtml(unlockHint)}</b></span>`
             : '';
         return `
             <button type="button"
-                class="awh-card awh-prop-btn ${seatCls} alch-btn"
+                class="awh-card awh-prop-btn ${seatCls} alch-btn${st.isLocked ? ' is-locked' : ''}"
                 data-dispatch-choice="${escapeHtml(st.id)}"
                 data-station="${escapeHtml(st.id)}"
                 data-station-title="${escapeHtml(st.title)}"
                 data-station-summary="${escapeHtml(st.subtitle || st.badge || st.title)}"
-                aria-label="${escapeHtml(`${st.deviceName}：${st.title}，${st.badge}`)}"
-                style="--awh-accent:${escapeHtml(st.accent)};--awh-tag-bg:${escapeHtml(st.tagBg)};--awh-tag-fg:${escapeHtml(st.tagFg)};">
-                <div class="awh-prop-sprite-wrap" aria-hidden="true">
-                    ${isFront ? `<span class="awh-niche-recess">${awhNicheSvg()}</span>` : ''}
-                    <img class="awh-prop-img" src="${escapeHtml(spriteForScene(st.scene))}" alt="" draggable="false" />
-                    <canvas class="awh-prop-fx-canvas" data-awh-scene="${escapeHtml(st.scene)}"></canvas>
-                    ${portraitHtml}
-                </div>
-                <div class="awh-prop-label">
-                    <div class="awh-card-head">
-                        ${iconFn('is-brass')}
-                        <span class="awh-card-title">${escapeHtml(st.title)}</span>
-                        <span class="awh-card-badge">${escapeHtml(st.badge)}</span>
-                    </div>
-                    <div class="awh-chip-row">${feverChip}${chips.map(awhChipHtml).join('')}</div>
-                </div>
+                data-unlock-hint="${escapeHtml(st.isLocked ? unlockHint : '')}"
+                ${lockedAttrs}
+                aria-label="${escapeHtml(`${st.deviceName}：${st.title}${isMerchant ? '（旅商到访）' : ''}${st.isLocked ? `，锁定：${unlockHint}` : '，轻触进入'}`)}"
+                style="--awh-hx:${hotspot.left}%;--awh-hy:${hotspot.top}%;--awh-hw:${hotspot.width}%;--awh-hh:${hotspot.height}%;--awh-tilt:${hotspot.tilt}deg;--awh-name-lift:${hotspot.nameLift || 0}px;--awh-accent:${escapeHtml(st.accent)};">
+                ${portraitHtml}
+                <span class="awh-prop-glow" aria-hidden="true"></span>
+                <span class="awh-prop-name">
+                    <span class="awh-prop-name-3d">${escapeHtml(shortName)}</span>
+                    ${lockHtml}
+                </span>
             </button>
         `;
     }).join('');
-
-    const emptyMerchantHtml = !isGrid4
-        ? `<div class="awh-empty-seat is-seat-front" aria-disabled="true" role="note">
-                <span class="awh-niche-recess" aria-hidden="true">${awhNicheSvg()}</span>
-                <span class="awh-niche-candle" aria-hidden="true">${awhDeadCandleSvg()}</span>
-                <span class="awh-empty-plate">
-                    <span class="awh-empty-place">旅商未至</span>
-                    <span class="awh-empty-caption">本回合空席</span>
-                </span>
-            </div>`
-        : '';
 
     const skipReward = calcWorkshopSkipFragmentReward(intel.round);
     const whisper = (options.merchantStation ? WORKSHOP_NPC_WHISPERS.vesper : WORKSHOP_NPC_WHISPERS.caspar)[getActForRound(intel.round).act]
@@ -2747,7 +2520,7 @@ export function showAlchemistWorkshopHall(game, options = {}) {
     const hasOpenRuneSlots = Array.isArray(game?.runeGrid) ? game.runeGrid.some(c => !c) : true;
     const runeEquipHtml = (ownedRunesCount > 0 || equippedRunesCount > 0)
         ? `<button type="button" data-nwd-rune-config class="awh-vault-btn alch-btn ${ownedRunesCount > 0 && hasOpenRuneSlots ? 'v12-disclosed-highlight' : ''}" style="border-color:rgba(192,132,252,0.72);color:#e9d5ff;">
-                <span>⚡</span>
+                ${AWH_ICON.orb('is-arcane')}
                 <span>符文配置 · ${ownedRunesCount > 0 ? `${ownedRunesCount}待嵌` : `${equippedRunesCount}/9`}</span>
             </button>`
         : '';
@@ -2759,44 +2532,15 @@ export function showAlchemistWorkshopHall(game, options = {}) {
             </button>`
         : '';
 
-    const footerHtml = `
-        <div class="awh-z4">
-            <div class="awh-apron-shadow" aria-hidden="true"></div>
-            <div class="awh-footer awh-drawer-bank">
-                <div class="awh-drawer-panel awh-frag-drawer">
-                    <span class="awh-footer-hint">
-                        <i class="awh-frag-crystal" aria-hidden="true">${awhCrystalSvg()}</i>
-                        <span class="awh-frag-count">${runFragments}</span>
-                    </span>
-                    <span class="awh-frag-caption">局内碎片</span>
-                    <span class="awh-frag-handle" aria-hidden="true">${awhDrawerHandleSvg()}</span>
-                </div>
-                <button type="button"
-                    data-dispatch-skip-combat="true"
-                    data-skip-fragments="${skipReward}"
-                    class="awh-skip-combat-btn alch-btn"
-                    aria-label="直接开战，并获得 ${skipReward} 枚局内碎片">
-                    <span class="awh-wax-disc" aria-hidden="true">${awhWaxSealSvg()}</span>
-                    <span class="awh-frag-handle awh-combat-handle" aria-hidden="true">${awhDrawerHandleSvg()}</span>
-                    <span class="awh-combat-text">直接开战</span>
-                    <span class="awh-combat-sub">+${skipReward} 碎片</span>
-                </button>
-            </div>
-            <div class="awh-plinth" aria-hidden="true"></div>
-        </div>
-    `;
-
     overlay.innerHTML = `
         <div class="awh-ambient" aria-hidden="true"></div>
-        <div class="awh-shell awh-stage is-entering" data-awh-mode="mode-pending">
-            <div class="awh-z0">
-                <img class="awh-hero" src="${escapeHtml(WORKSHOP_HERO_SCENE)}" alt="" aria-hidden="true" draggable="false" />
-                <canvas class="awh-backdrop-canvas" aria-hidden="true"></canvas>
+        <div class="awh-shell awh-stage is-entering" data-awh-mode="mode-pending" style="--awh-table-aspect:${(AWH_CUTOUT_SIZE.w / AWH_CUTOUT_SIZE.h).toFixed(5)};">
+            <div class="awh-z0" aria-hidden="true">
+                <canvas class="awh-backdrop-canvas"></canvas>
             </div>
-            <canvas class="awh-atmos-canvas" aria-hidden="true"></canvas>
-            <div class="awh-header">
+            <header class="awh-header">
                 <div class="awh-head-row">
-                    <div class="awh-title">第 ${escapeHtml(intel.chapter)} 章 · R${escapeHtml(intel.round)}/${escapeHtml(intel.targetRounds)} 炼金圆桌</div>
+                    <div class="awh-title">第 ${escapeHtml(intel.chapter)} 章 · R${escapeHtml(intel.round)}/${escapeHtml(targetRounds)} 炼金圆桌</div>
                     <div class="awh-head-actions">
                         <button type="button" data-nwd-transcendent-codex class="awh-mini-btn awh-seal-btn alch-btn"
                             aria-label="查看超凡子弹与特殊弹珠图鉴" title="超凡子弹全图鉴">
@@ -2812,34 +2556,51 @@ export function showAlchemistWorkshopHall(game, options = {}) {
                         </button>
                     </div>
                 </div>
-                <div class="awh-boss-strip ${isImminent ? 'is-imminent' : ''}">
-                    <span class="awh-boss-icon" aria-hidden="true">${bossTiny
-                        ? `<img src="${escapeHtml(bossTiny)}" alt="" draggable="false" />`
-                        : AWH_ICON.ruby('is-crimson')}</span>
-                    <span class="awh-boss-text">${escapeHtml(bossText)}</span>
-                </div>
-                <div class="awh-whisper-strip">
-                    <span class="awh-whisper-nail" aria-hidden="true">${AWH_ICON.nail('')}</span>
-                    ${escapeHtml(whisper)}
-                </div>
-                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                    ${vaultHtml}
-                    ${runeEquipHtml}
-                </div>
-            </div>
-            <div class="awh-stations awh-round-table-stage ${isGrid4 ? 'is-grid-4' : ''}">
-                <canvas class="awh-table-canvas" aria-hidden="true"></canvas>
-                ${cardsHtml}
-                ${emptyMerchantHtml}
-                <div class="awh-armed-bar" data-awh-armed-bar hidden>
-                    <div class="awh-armed-copy">
-                        <span class="awh-armed-name" data-awh-armed-name></span>
-                        <span class="awh-armed-desc" data-awh-armed-desc></span>
+                <div class="awh-info-row">
+                    <div class="awh-boss-strip ${isImminent ? 'is-imminent' : ''}">
+                        <span class="awh-boss-icon" aria-hidden="true">${bossTiny
+                            ? `<img src="${escapeHtml(bossTiny)}" alt="" draggable="false" />`
+                            : AWH_ICON.ruby('is-crimson')}</span>
+                        <span class="awh-boss-text">${escapeHtml(bossText)}</span>
                     </div>
-                    <button type="button" class="awh-armed-confirm alch-btn" data-awh-armed-confirm>进入 →</button>
+                    <span class="awh-frag-pill" role="note" aria-label="局内碎片 ${runFragments}" title="局内碎片 ${runFragments}">
+                        <i class="awh-frag-crystal" aria-hidden="true">${awhCrystalSvg()}</i>
+                        <b class="awh-frag-read">${runFragments}</b>
+                    </span>
+                </div>
+                <div class="awh-lower-row">
+                    <div class="awh-whisper-strip">
+                        <span class="awh-whisper-nail" aria-hidden="true">${AWH_ICON.nail('')}</span>
+                        ${escapeHtml(whisper)}
+                    </div>
+                    <div class="awh-aux-tools">
+                        ${vaultHtml}
+                        ${runeEquipHtml}
+                    </div>
+                </div>
+            </header>
+            <div class="awh-stations awh-round-table-stage ${isGrid4 ? 'is-grid-4' : ''}">
+                <div class="awh-table-wrap">
+                    <img class="awh-table-cutout" src="${escapeHtml(WORKSHOP_TABLE_CUTOUT)}" alt="" aria-hidden="true" draggable="false" />
+                    <canvas class="awh-table-canvas" aria-hidden="true"></canvas>
+                    <canvas class="awh-atmos-canvas" aria-hidden="true"></canvas>
+                    ${cardsHtml}
                 </div>
             </div>
-            ${footerHtml}
+            <footer class="awh-footer">
+                <button type="button"
+                    data-dispatch-skip-combat="true"
+                    data-skip-fragments="${skipReward}"
+                    class="awh-skip-combat-btn alch-btn"
+                    aria-label="直接开战，并获得 ${skipReward} 枚局内碎片">
+                    <span class="awh-wax-disc" aria-hidden="true">${awhWaxSealSvg()}</span>
+                    <span class="awh-skip-copy">
+                        <span class="awh-combat-text">直接开战</span>
+                        <span class="awh-combat-sub">+${skipReward} 碎片</span>
+                    </span>
+                    <span class="awh-skip-swords" aria-hidden="true">${AWH_ICON.swords('is-brass')}</span>
+                </button>
+            </footer>
         </div>
     `;
 
@@ -2860,6 +2621,7 @@ export function showAlchemistWorkshopHall(game, options = {}) {
         resolved: false,
         heroImg: null,
         enterTimer: null,
+        advanceTimer: null,
         onResize: null,
         onCleanup: options.onCleanup || null,
     };
@@ -2867,24 +2629,42 @@ export function showAlchemistWorkshopHall(game, options = {}) {
     ecaEmit(game, 'workshop_enter', { round: intel.round });
 
     /* 唯一缩放源：把 390x844 设计舞台等比缩到当前视口（min 保证永不裁切、永不竖滚） */
-    const syncHallScale = () => {
+    /* 全宽流式自适应：只量「台面容器该多宽」，绝不再缩放 390x844 固定盒子。
+     * 台面宽 = min(可用宽, 可用高 x 抠图宽高比) ⇒ 100% 撑满舞台左右边，
+     * 同时在 390x660 / 375x667 / 430x932 等任何机型都不会竖向溢出。 */
+    const tableZoneEl = overlay.querySelector('.awh-stations');
+    const tableWrapEl = overlay.querySelector('.awh-table-wrap');
+    const cutoutImg = overlay.querySelector('.awh-table-cutout');
+
+    const syncHallFit = () => {
         if (!overlay || !overlay.style || typeof overlay.style.setProperty !== 'function') return;
-        const w = overlay.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : 0) || 390;
-        const h = overlay.clientHeight || (typeof window !== 'undefined' ? window.innerHeight : 0) || 844;
-        const s = Math.min(w / 390, h / 844);
-        overlay.style.setProperty('--awh-s', String(Math.max(0.35, Math.min(2, s))));
+        const naturalW = cutoutImg?.naturalWidth || AWH_CUTOUT_SIZE.w;
+        const naturalH = cutoutImg?.naturalHeight || AWH_CUTOUT_SIZE.h;
+        const ratio = naturalW > 0 && naturalH > 0 ? naturalW / naturalH : AWH_CUTOUT_SIZE.w / AWH_CUTOUT_SIZE.h;
+        const stageW = tableZoneEl?.clientWidth || 0;
+        const stageH = tableZoneEl?.clientHeight || 0;
+        if (!stageW || !stageH) return;
+        const w = Math.max(120, Math.min(stageW, stageH * ratio));
+        overlay.style.setProperty('--awh-table-w', `${Math.round(w)}px`);
+        if (tableWrapEl && tableWrapEl.style && typeof tableWrapEl.style.setProperty === 'function') {
+            tableWrapEl.style.setProperty('--awh-table-aspect', String(ratio));
+        }
     };
-    syncHallScale();
+    syncHallFit();
     if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
-        window.addEventListener('resize', syncHallScale);
-        window.addEventListener('orientationchange', syncHallScale);
-        hallState.onResize = syncHallScale;
+        window.addEventListener('resize', syncHallFit);
+        window.addEventListener('orientationchange', syncHallFit);
+        hallState.onResize = syncHallFit;
     }
+    // 抠图解码完成 / 字体回流后再校准一次（naturalWidth 决定真实宽高比）
+    cutoutImg?.addEventListener?.('load', syncHallFit);
 
     const stageEl = overlay.querySelector('.awh-shell');
     const chooseStation = (choiceId) => {
         if (hallState.resolved || hallState.disposed) return;
         if (!ALLOWED_STATION_IDS.has(choiceId)) return;
+        // [Ver 17.0 B3] 锁定席严格拦截：不可选中、不可进入
+        if (lockedStationIds.has(choiceId)) return;
         hallState.resolved = true;
         audio.playUiClick?.('confirm');
         closeAlchemistWorkshopHall(game);
@@ -2893,16 +2673,10 @@ export function showAlchemistWorkshopHall(game, options = {}) {
         }
     };
 
-    /* ---------------- Z1 定向聚光 + 两段点击确认状态 ---------------- */
+    /* ---------------- Z1 定向聚光（悬停/聚焦提亮，无两段确认） ---------------- */
     let focusId = '';
-    let armedId = '';
-    const armedBarEl = overlay.querySelector('[data-awh-armed-bar]');
-    const armedNameEl = overlay.querySelector('[data-awh-armed-name]');
-    const armedDescEl = overlay.querySelector('[data-awh-armed-desc]');
-    const armedConfirmBtn = overlay.querySelector('[data-awh-armed-confirm]');
-
-    const setFocus = (id) => {
-        const next = focusId === id ? '' : id;
+    const applyFocus = (id) => {
+        const next = id && !lockedStationIds.has(id) ? id : '';
         focusId = next;
         if (!stageEl) return;
         if (next) stageEl.dataset.awhFocus = next;
@@ -2912,58 +2686,55 @@ export function showAlchemistWorkshopHall(game, options = {}) {
         });
     };
 
-    const clearArmed = () => {
-        armedId = '';
-        overlay.querySelectorAll('.awh-prop-btn').forEach((b) => b.classList.remove('is-armed', 'is-awh-focus'));
-        if (stageEl) delete stageEl.dataset.awhFocus;
-        focusId = '';
-        if (armedBarEl) armedBarEl.hidden = true;
-    };
-
-    const armStation = (id, btn) => {
-        armedId = id;
-        focusId = id;
-        if (stageEl) stageEl.dataset.awhFocus = id;
-        overlay.querySelectorAll('.awh-prop-btn').forEach((b) => {
-            const match = b.dataset.dispatchChoice === id;
-            b.classList.toggle('is-armed', match);
-            b.classList.toggle('is-awh-focus', match);
-        });
-        if (armedNameEl) armedNameEl.textContent = btn?.dataset?.stationTitle || id;
-        if (armedDescEl) armedDescEl.textContent = btn?.dataset?.stationSummary || '';
-        if (armedBarEl) armedBarEl.hidden = false;
+    /* 单击即进：选中器物 -> 金色/元素高光 + 240ms 推进暗化转场 -> chooseStation。
+     * 合成事件（无头单测 / 程序化 click，e.isTrusted !== true）与 prefers-reduced-motion
+     * 一律 0ms 直达，保证 validate_v151 等全部单测不受延迟影响。 */
+    const enterStation = (choiceId, btn, ev) => {
+        if (hallState.resolved || hallState.disposed) return;
+        if (!ALLOWED_STATION_IDS.has(choiceId)) return;
+        if (lockedStationIds.has(choiceId)) return;
+        const isSynthetic = ev?.isTrusted !== true;
+        const reduceMotion = typeof window !== 'undefined'
+            && typeof window.matchMedia === 'function'
+            && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (isSynthetic || reduceMotion) {
+            chooseStation(choiceId);
+            return;
+        }
+        if (hallState.advanceTimer) return;
+        overlay.querySelectorAll('.awh-prop-btn').forEach((b) => b.classList.remove('is-selected-glow'));
+        btn?.classList?.add('is-selected-glow');
+        stageEl?.classList.add('is-transitioning');
         audio.playUiClick?.('tap');
+        hallState.advanceTimer = setTimeout(() => {
+            hallState.advanceTimer = null;
+            chooseStation(choiceId);
+        }, 240);
     };
 
     overlay.querySelectorAll('[data-dispatch-choice]').forEach((btn) => {
+        const stationLocked = btn.dataset.locked === 'true' || lockedStationIds.has(btn.dataset.dispatchChoice);
         btn.addEventListener('click', (e) => {
             e.stopPropagation();
             const choiceId = btn.dataset.dispatchChoice;
-            const isSynthetic = e?.isTrusted !== true && options.requireTwoTap !== true;
-            if (armedId === choiceId || options.singleTapConfirm === true || isSynthetic) {
-                chooseStation(choiceId);
-            } else {
-                armStation(choiceId, btn);
-            }
+            // [Ver 17.0 B3] 锁定席点击零响应（不发高光、不进转场、不触发 chooseStation）
+            if (stationLocked || lockedStationIds.has(choiceId)) return;
+            enterStation(choiceId, btn, e);
         });
-        btn.addEventListener('pointerenter', () => setFocus(btn.dataset.dispatchChoice));
+        if (stationLocked) return;
+        btn.addEventListener('pointerenter', () => applyFocus(btn.dataset.dispatchChoice));
         btn.addEventListener('pointerleave', () => {
-            if (!armedId && focusId === btn.dataset.dispatchChoice) setFocus(btn.dataset.dispatchChoice);
+            if (focusId === btn.dataset.dispatchChoice) applyFocus('');
         });
-        btn.addEventListener('focus', () => setFocus(btn.dataset.dispatchChoice));
+        btn.addEventListener('focus', () => applyFocus(btn.dataset.dispatchChoice));
         btn.addEventListener('blur', () => {
-            if (!armedId && focusId === btn.dataset.dispatchChoice) setFocus(btn.dataset.dispatchChoice);
+            if (focusId === btn.dataset.dispatchChoice) applyFocus('');
         });
-    });
-
-    armedConfirmBtn?.addEventListener('click', (e) => {
-        e.stopPropagation();
-        if (armedId) chooseStation(armedId);
     });
 
     stageEl?.addEventListener('click', (e) => {
-        if (!e?.target?.closest?.('.awh-prop-btn, .awh-armed-bar')) {
-            clearArmed();
+        if (!e?.target?.closest?.('.awh-prop-btn')) {
+            applyFocus('');
         }
     });
 
@@ -3041,6 +2812,11 @@ export function showAlchemistWorkshopHall(game, options = {}) {
     });
 
     container.appendChild(overlay);
+    // 首次挂载后立即校一次（此时才量得到真实可用宽高）
+    syncHallFit();
+    if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(() => { if (!hallState.disposed && activeHallSessions.get(game) === hallState) syncHallFit(); });
+    }
     audio.startWorkshopAmbience?.('table');
 
     // 入场过渡态（380ms 后移除，静态零 GPU 开销）
@@ -3060,23 +2836,24 @@ export function showAlchemistWorkshopHall(game, options = {}) {
     if (!bgCtx || !atmosCtx) {
         if (stageEl) stageEl.dataset.awhMode = 'mode-sprite';
     } else {
-        // hero 解码竞态：只有 onload 成功后才切 mode-hero；404/解码失败落到 mode-painted
+        // hero 解码竞态：抠图 onload 成功后才切 mode-hero；404/解码失败落到 mode-painted
         const probe = new Image();
         probe.decoding = 'async';
         probe.onload = () => {
             if (hallState.disposed || !stageEl) return;
             stageEl.dataset.awhMode = 'mode-hero';
-            // 关键：升到 hero 后必须清掉上一次降级绘制的画布，否则旧帧会永久盖在底图上
+            // 关键：升到 hero 后必须清掉上一次降级绘制的画布，否则旧帧会永久盖在抠图/战场上
             try {
                 bgCtx.setTransform(1, 0, 0, 1, 0, 0);
                 bgCtx.clearRect(0, 0, bgCanvas.width, bgCanvas.height);
             } catch (_) { /* 忽略 */ }
+            syncHallFit();
         };
         probe.onerror = () => {
             if (hallState.disposed || !stageEl) return;
             stageEl.dataset.awhMode = 'mode-painted';
         };
-        probe.src = WORKSHOP_HERO_SCENE;
+        probe.src = WORKSHOP_TABLE_CUTOUT;
         hallState.heroImg = probe;
     }
 
@@ -3119,14 +2896,18 @@ export function showAlchemistWorkshopHall(game, options = {}) {
         }
 
         if (atmosCtx) {
-            const info = syncCanvasSize(atmosCanvas, AWH_DESIGN.w, AWH_DESIGN.h);
+            const info = syncCanvasSize(atmosCanvas, AWH_CUTOUT_SIZE.w, AWH_CUTOUT_SIZE.h);
             if (info && info.ctx) {
                 info.ctx.save();
                 info.ctx.scale(info.dpr, info.dpr);
+                // 氛围引擎仍走 390x844 设计坐标，但画布现在是「抠图盒」：
+                // yShift = 抠图顶边在设计空间里的 y（317.5）x 实际缩放系数，把炉火/药液/铁砧的光锚点扣回器物本体
+                const yShift = AWH_CUTOUT_TOP_DESIGN * (info.W / AWH_DESIGN.w);
                 drawWorkshopHallAtmosphere(info.ctx, info.W, info.H, t, {
                     isLowPerf,
                     feverActive: fever.active,
                     focusId,
+                    yShift,
                 });
                 info.ctx.restore();
             }
@@ -3154,3 +2935,10 @@ export function showAlchemistWorkshopHall(game, options = {}) {
 
     return true;
 }
+
+/* ------------------------------------------------------------------------- *
+ * [Ver 17.0 B3] 对外别名：openAlchemistWorkshopHall === showAlchemistWorkshopHall
+ * 剧情/设施升级流程按 openXxx 命名调用，保持同一实现、同一 options 契约
+ * （含 options.lockedStations / game.workshopLockedStations 渐进锁定支持）。
+ * ------------------------------------------------------------------------- */
+export const openAlchemistWorkshopHall = showAlchemistWorkshopHall;

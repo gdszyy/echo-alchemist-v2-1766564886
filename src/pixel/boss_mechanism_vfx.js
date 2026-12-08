@@ -16,6 +16,191 @@ function pxLine(g, x1, y1, x2, y2, color, width = 1) {
     g.fill();
 }
 
+// ── [Ver 17.0 B2] 头顶意图面板几何常量（去圆角 + 抬升避让破绽裂纹）──
+// 面板中心距 Boss 头顶 54px（原 42），高度收紧到 40px（原 48）：
+// 底边随之上抬 16px，彻底不再压住头顶破绽裂纹与本体易伤标记。
+const BOSS_INTENT_PANEL_Y_OFFSET = 54;
+const BOSS_INTENT_PANEL_H = 40;
+const BOSS_INTENT_RIVET = '#e8cf8e';
+const BOSS_INTENT_DANGER = '#f87171';
+
+// 空间地面预警分组（纯形状编码，不单靠颜色）
+const BOSS_VOLLEY_INTENT_RE = /volley|barrage|弹幕/;
+const BOSS_GRAVITY_INTENT_RE = /summon|pull|devour|maw|spawn/;
+const BOSS_AURA_INTENT_RE = /buff|rally|heal|regen|stitch|orbit|guard|surge|mend/;
+
+function bossIntentTag(intent) {
+    return `${intent?.kind || ''} ${intent?.key || ''}`.toLowerCase();
+}
+
+/** 吞噬/巨口类标记：按完整词元匹配，避免 devourer_abyss_pull 被误升为必杀级危险条 */
+function isBossDevourIntent(intent) {
+    const tag = `${intent?.kind || ''}_${intent?.key || ''}`.toLowerCase();
+    return /(^|_)(devour|thermal_devour|maw|maw_feed)(_|$)/.test(tag);
+}
+
+function bossIntentSeverity(intent) {
+    const raw = Math.floor(Number(intent?.severity));
+    return Number.isFinite(raw) && raw >= 1 ? Math.max(1, Math.min(4, raw)) : 2;
+}
+
+/** 蓄力剩余比例 1 -> 0：越接近读招结束，地面预警越亮（0.12 + 0.18 * (1 - progress)） */
+function bossTelegraphProgress(enemy) {
+    const duration = Math.max(1, Number(CONFIG?.enemyRender?.telegraphDuration) || 48);
+    const remain = Math.max(0, Math.min(duration, Number(enemy?.telegraphTimer) || 0));
+    return remain / duration;
+}
+
+/**
+ * 按意图类型画空间地面/区域预警（弹幕横排目标格 / 向心离心箭头 / 同心双环）
+ * 纯形状计数编码，色弱玩家仅靠“几格 / 几箭头 / 几环”即可读威胁。
+ */
+function drawBossGroundTelegraph(g, intent, bx, by, w, h, tick, low, severity, color, progress) {
+    const tag = bossIntentTag(intent);
+    if (!tag.trim()) return;
+    const alpha = 0.12 + 0.18 * (1 - Math.max(0, Math.min(1, progress)));
+    const cx = bx + w * 0.5;
+    const flash = (Math.floor(tick / 120) & 1) === 0;
+    g.save();
+    g.globalAlpha = alpha;
+    g.fillStyle = color;
+    g.strokeStyle = color;
+    g.lineWidth = 1;
+
+    if (BOSS_VOLLEY_INTENT_RE.test(tag)) {
+        // 弹幕：Boss 前方 3 个 4×4 对齐目标格横排 + 1px 同相闪烁框
+        const cell = 4;
+        const gap = 2;
+        const rowY = Math.round(by + h + 4);
+        const startX = Math.round(cx - (cell * 3 + gap * 2) / 2);
+        for (let i = 0; i < 3; i++) {
+            g.fillRect(startX + i * (cell + gap), rowY, cell, cell);
+        }
+        if (flash && !low) {
+            g.strokeRect(startX - 1, rowY - 1, cell * 3 + gap * 2 + 2, cell + 2);
+        }
+    } else if (BOSS_GRAVITY_INTENT_RE.test(tag)) {
+        // 召唤/牽引/吞噬：目标区域向心（pull/devour）或离心（summon） 8 箭头折线
+        const inward = /pull|devour|maw/.test(tag);
+        const ax = Math.round(cx);
+        const ay = Math.round(by + h + 12);
+        const radius = low ? 7 : 9;
+        const arms = low ? 4 : 8;
+        const tip = inward ? 4 : 5;
+        for (let i = 0; i < arms; i++) {
+            const a = (i * Math.PI * 2) / arms + (inward ? 0 : Math.PI / 8);
+            const ox = Math.round(ax + Math.cos(a) * radius);
+            const oy = Math.round(ay + Math.sin(a) * radius);
+            const tx = Math.round(ax + Math.cos(a) * (radius - tip));
+            const ty = Math.round(ay + Math.sin(a) * (radius - tip));
+            pxLine(g, ox, oy, tx, ty, color, 1);
+            const nx = Math.round(Math.cos(a + Math.PI / 2) * 2);
+            const ny = Math.round(Math.sin(a + Math.PI / 2) * 2);
+            pxLine(g, tx, ty, tx + nx, ty + ny, color, 1);
+            pxLine(g, tx, ty, tx - nx, ty - ny, color, 1);
+        }
+    } else if (BOSS_AURA_INTENT_RE.test(tag)) {
+        // 增益/治疗/编织/环绕：同心双环 r=8 / 14 点划（按体型缩放适配）
+        const span = Math.max(w, h);
+        const r1 = Math.max(6, Math.round(span * 0.17));
+        const r2 = Math.round(r1 * 1.75);
+        const ay = Math.round(by + h * 0.5);
+        const rings = [[r1, low ? 6 : 10], [r2, low ? 8 : 14]];
+        for (const [r, dots] of rings) {
+            for (let i = 0; i < dots; i++) {
+                const a = (i * Math.PI * 2) / dots + tick * 0.002;
+                g.fillRect(Math.round(cx + Math.cos(a) * r), Math.round(ay + Math.sin(a) * r), 1, 1);
+            }
+        }
+    }
+
+    // severity 4 额外：目标区四角 2×2 危险钉（形状上多一层“四个尖”）
+    if (severity >= 4) {
+        g.fillStyle = BOSS_INTENT_DANGER;
+        const ry = Math.round(by + h + 4);
+        g.fillRect(Math.round(bx) - 1, ry, 2, 2);
+        g.fillRect(Math.round(bx + w) - 1, ry, 2, 2);
+    }
+    g.restore();
+}
+
+/**
+ * 头顶意图面板：直角暗黑炼金铜板（fillRect + strokeRect + 四角 2×2 铆钉），零圆角。
+ * 可数节拍段数严格等于真 severity（1..4）；severity 4 / 吞噬额外 2px 危险条 + 8px 警告三角。
+ */
+function drawBossIntentPlate(g, intent, bx, by, w, h, tick, low, severity, color, label) {
+    const text = String(label || '');
+    const cx = bx + w * 0.5;
+    let textW = 0;
+    g.save();
+    if (typeof g.measureText === 'function') {
+        g.font = 'bold 9px sans-serif';
+        textW = Number(g.measureText(text).width) || 0;
+    }
+    const plateW = Math.round(Math.max(w + 12, Math.min(w + 34, textW + 20)));
+    const plateH = BOSS_INTENT_PANEL_H;
+    const plateX = Math.round(cx - plateW * 0.5);
+    const plateY = Math.round(by - BOSS_INTENT_PANEL_Y_OFFSET - plateH * 0.5);
+
+    // 面板本体：直角铜板（无圆角）
+    g.fillStyle = 'rgba(9, 13, 22, 0.92)';
+    g.fillRect(plateX, plateY, plateW, plateH);
+    g.strokeStyle = RAMPS.brass[3];
+    g.lineWidth = 1;
+    g.strokeRect(plateX + 0.5, plateY + 0.5, plateW - 1, plateH - 1);
+    g.strokeStyle = color;
+    g.strokeRect(plateX + 2.5, plateY + 2.5, plateW - 5, plateH - 5);
+
+    // 四角 2×2 黄铜铆钉
+    g.fillStyle = BOSS_INTENT_RIVET;
+    const rivets = [
+        [plateX + 1, plateY + 1],
+        [plateX + plateW - 3, plateY + 1],
+        [plateX + 1, plateY + plateH - 3],
+        [plateX + plateW - 3, plateY + plateH - 3],
+    ];
+    for (const [rx, ry] of rivets) g.fillRect(rx, ry, 2, 2);
+
+    // 底边中心 3px 铜舌：只指向头顶空隙，不覆盖本体破绽裂纹
+    g.fillStyle = color;
+    g.fillRect(Math.round(cx) - 1, plateY + plateH, 2, 3);
+
+    // 招式名
+    if (text && typeof g.fillText === 'function') {
+        g.font = 'bold 9px sans-serif';
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.fillStyle = severity >= 4 ? '#fecaca' : '#f5e9c8';
+        g.fillText(text, cx, plateY + 10, plateW - 8);
+    }
+
+    // severity 可数节拍：4 槽中严格点亮 severity 段（2px 矮刻而不与环形粒子混淆）
+    const segGap = 2;
+    const segW = Math.max(3, Math.round((plateW - 12 - segGap * 3) / 4));
+    const segY = Math.round(plateY + plateH - 11);
+    for (let i = 0; i < 4; i++) {
+        g.fillStyle = i < severity ? color : RAMPS.slate[3];
+        g.fillRect(plateX + 6 + i * (segW + segGap), segY, segW, 2);
+    }
+
+    // severity 4 / 吞噬：底边 2px 危险条 + 8px 警告三角
+    const danger = severity >= 4 || isBossDevourIntent(intent);
+    if (danger) {
+        g.fillStyle = BOSS_INTENT_DANGER;
+        g.fillRect(plateX, plateY + plateH - 2, plateW, 2);
+        const tx = plateX + plateW - 11;
+        const ty = plateY + 4;
+        g.beginPath();
+        g.moveTo(tx + 4, ty);
+        g.lineTo(tx + 8, ty + 8);
+        g.lineTo(tx, ty + 8);
+        g.closePath();
+        g.fillStyle = BOSS_INTENT_DANGER;
+        g.fill();
+    }
+    g.restore();
+}
+
 function tickDownTimer(enemy, key) {
     if ((enemy[key] || 0) > 0) enemy[key] = Math.max(0, enemy[key] - 1);
 }
@@ -57,23 +242,13 @@ export function drawBossMechanismBodyOverlay(ctx, enemy, game, bx, by, w, h, tic
             }
         }
         const intentLabel = enemy.telegraphIntent?.label || enemy.telegraphIntent?.name || '';
-        if (intentLabel) {
-            ctx.save();
-            ctx.font = 'bold 9px sans-serif';
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            const pillW = Math.min(w + 26, Math.max(44, ctx.measureText(intentLabel).width + 10));
-            const px = Math.round(cx - pillW * 0.5);
-            const py = Math.round(by - 20);
-            ctx.fillStyle = 'rgba(9, 13, 22, 0.88)';
-            ctx.fillRect(px, py, pillW, 12);
-            ctx.strokeStyle = telCol;
-            ctx.lineWidth = 1;
-            ctx.strokeRect(px, py, pillW, 12);
-            ctx.fillStyle = telCol;
-            ctx.fillText(intentLabel, cx, py + 6, pillW - 4);
-            ctx.restore();
-        }
+        const intent = enemy.telegraphIntent || {};
+        const sev = bossIntentSeverity(intent);
+        const progress = bossTelegraphProgress(enemy);
+        // 1) 空间地面/区域预警（形状编码：横排目标格 / 向心离心箭头 / 同心双环）
+        drawBossGroundTelegraph(ctx, intent, bx, by, w, h, tick, low, sev, telCol, progress);
+        // 2) 直角暗黑炼金铜板意图面板（零圆角 + 抬升避让破绽裂纹 + 可数 severity 节拍）
+        drawBossIntentPlate(ctx, intent, bx, by, w, h, tick, low, sev, telCol, intentLabel);
     }
 
     // Boss 每回合签名动作释放冲击双环 + 10 位首领专属机制光效（零 shadowBlur）

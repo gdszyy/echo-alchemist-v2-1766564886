@@ -45,6 +45,8 @@ import { mountAmmoFusionEntry } from './ui/ammo_fusion.js';
 import { issueWorkshopSelection } from './workshop_regrind.js';
 import { ensureAmmoVault, openAmmoVaultModal } from './combat/ammo_vault.js';
 import { showAlchemistWorkshopHall, closeAlchemistWorkshopHall } from './ui/workshop_hall_ui.js';
+// [Ver 17.0 B3] 目标回合数唯一事实源（SSOT）
+import { resolveRunTargetRounds } from './game_system.js';
 import { showBossPackSelection } from './ui/boss_pack_reward_ui.js';
 import {
     isMerchantVisitingThisRound,
@@ -830,11 +832,7 @@ export const ui_system = {
         const roundTotalEl = document.getElementById('round-total-num');
         if (roundTotalEl) {
             const intel = typeof this.sys_getUpcomingBossIntel === 'function' ? this.sys_getUpcomingBossIntel() : null;
-            const totalRounds = intel?.targetRounds ?? (
-                (this.campaignMode === 'campaign_100f' || this.saveData?.campaignMode === 'campaign_100f')
-                    ? 100
-                    : (this.campaignMode === 'endless_101+' ? '∞' : (CONFIG?.gameplay?.targetRounds || 20))
-            );
+            const totalRounds = resolveRunTargetRounds(this, intel);
             roundTotalEl.textContent = `/${totalRounds}`;
         }
     },
@@ -1561,7 +1559,7 @@ export const ui_system = {
             : null;
         const intel = typeof this.sys_getUpcomingBossIntel === 'function'
             ? this.sys_getUpcomingBossIntel()
-            : { round: this.round || 2, chapter: 1, targetRounds: (this.campaignMode === 'campaign_100f' || this.saveData?.campaignMode === 'campaign_100f') ? 100 : 20, bossName: '伊格尼斯', roundsUntilBoss: 3, vulnLabel: '穿刺/火焰' };
+            : { round: this.round || 2, chapter: 1, targetRounds: resolveRunTargetRounds(this, null), bossName: '伊格尼斯', roundsUntilBoss: 3, vulnLabel: '穿刺/火焰' };
         const fusionCtx = typeof this.sys_getStandaloneAmmoFusionContext === 'function'
             ? this.sys_getStandaloneAmmoFusionContext()
             : null;
@@ -1689,6 +1687,8 @@ export const ui_system = {
             showPlinkoFusion,
             showAmmoVault,
             merchantStation,
+            // [Ver 17.0 B3] 四席渐进解锁表透传：剧情 / 截图 / 测试可直接从 dispatchOptions 指定
+            lockedStations: dispatchOptions.lockedStations ?? this.workshopLockedStations ?? null,
             onChoice: choose,
             onSkipCombat: (bonusFragments) => {
                 if (resolved) return;

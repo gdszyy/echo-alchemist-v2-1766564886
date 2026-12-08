@@ -315,6 +315,44 @@ export function drawEquipment(g, e, x, y, w, h, tick, quality, scale, body, tran
             attachmentSlots(g, e, cx, cy, e.collisionData?.radius * scale || h * 0.4);
             break;
     }
+    // @section:boss_intent_body_outline - [Ver 17.0 B2] 本体直角描边 + 可数 severity 角标
+    // 形状编码：点亮第 1..severity 个 L 形角标（左上→右上→右下→左下），色弱玩家数角标即可读威胁；
+    // 角标只占四角，绝不侵入本体中心破绽裂纹（WEAK_POINTS）。
+    if (e.type === 'boss' && e.actionPhase === 'telegraphing') {
+        const intent = e.telegraphIntent || {};
+        const rawSev = Math.floor(Number(intent.severity));
+        const sev = Number.isFinite(rawSev) && rawSev >= 1 ? Math.max(1, Math.min(4, rawSev)) : 1;
+        const col = intent.color || RAMPS.brass[4];
+        const lit = (Math.floor(tick / 110) & 1) === 0;
+        const ox0 = Math.round(x) - 1;
+        const oy0 = Math.round(y) - 1;
+        const ow = Math.round(w) + 2;
+        const oh = Math.round(h) + 2;
+        // 1px 直角描边（四边，零圆角）
+        g.fillStyle = col;
+        g.fillRect(ox0, oy0, ow, 1);
+        g.fillRect(ox0, oy0 + oh - 1, ow, 1);
+        g.fillRect(ox0, oy0, 1, oh);
+        g.fillRect(ox0 + ow - 1, oy0, 1, oh);
+        // severity 角标：点亮数量严格等于真 severity（1..4）
+        const arm = Math.min(4, Math.max(3, Math.round(Math.min(ow, oh) * 0.28)));
+        for (let i = 0; i < sev; i++) {
+            const right = i === 1 || i === 2;
+            const bottom = i >= 2;
+            const hx = right ? ox0 + ow - arm : ox0;
+            const hy = bottom ? oy0 + oh - 1 : oy0;
+            const vx = right ? ox0 + ow - 1 : ox0;
+            const vy = bottom ? oy0 + oh - arm : oy0;
+            g.fillStyle = lit && i === sev - 1 ? '#e8cf8e' : col;
+            g.fillRect(hx, hy, arm, 1);
+            g.fillRect(vx, vy, 1, arm);
+        }
+        if (sev >= 4) {
+            // 必杀级：底边 2px 危险条（与头顶铜板同一危险色）
+            g.fillStyle = '#f87171';
+            g.fillRect(ox0, oy0 + oh, ow, 2);
+        }
+    }
     const point = WEAK_POINTS[e.bossType];
     if (!point) return;
     const exposed = e._bossVulnerabilityExposedTurns > 0;

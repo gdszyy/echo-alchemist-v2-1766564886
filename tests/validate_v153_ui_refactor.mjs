@@ -156,11 +156,11 @@ const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
     const indexHtml = read('index.html');
     const swJs = read('sw.js');
     // V15.4 起与 sw.js 单调一致：v153 / v154 同一家族 token 均视为通过
-    assert.ok(/v20261208-v(?:15[34]|16\d)/.test(swJs), 'sw.js CACHE_VERSION 必须为 v20261208-v153+');
+    assert.ok(/v20261208-v(?:15[34]|1[6-9]\d)/.test(swJs), 'sw.js CACHE_VERSION 必须为 v20261208-v153+');
     const cssHrefs = [...indexHtml.matchAll(/href="(src\/[^"]+\.css(?:\?v=[^"]*)?)"/g)].map(m => m[1]);
     assert.ok(cssHrefs.length >= 12, 'index.html 应包含完整本地样式表引用');
     for (const href of cssHrefs) {
-        assert.ok(/\?v=20261208-v(?:15[34]|16\d)$/.test(href), `样式表缓存戳不一致: ${href}`);
+        assert.ok(/\?v=20261208-v(?:15[34]|1[6-9]\d)$/.test(href), `样式表缓存戳不一致: ${href}`);
     }
 
     const runeLauncherJs = read('src/ui/rune_launcher.js');

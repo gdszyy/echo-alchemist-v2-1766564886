@@ -4,9 +4,17 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>回声炼金师 (Echo Alchemist) - Ver 16.0</title>
+    <!-- [Ver 17.0 PWA] 可安装 + 全屏沉浸：manifest、主题色与 iOS 独立模式 meta、桌面图标 -->
+    <link rel="manifest" href="./manifest.webmanifest">
+    <meta name="theme-color" content="#0b0912">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="回响炼金">
+    <link rel="apple-touch-icon" href="./assets/icons/pwa_icon_192.png">
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
-    <link id="workshop-editor-styles" rel="stylesheet" href="src/styles/workshop_editor.css?v=20261208-v169">
-    <link rel="stylesheet" href="src/styles/pinboard_infusion.css?v=20261208-v169">
+    <link id="workshop-editor-styles" rel="stylesheet" href="src/styles/workshop_editor.css?v=20261208-v170">
+    <link rel="stylesheet" href="src/styles/pinboard_infusion.css?v=20261208-v170">
     <script>
     // [美术模式] 首帧前给 <html> 加 art-pixel / art-bitmap 类（规则与 src/render/art_mode.js 一致：
     // URL ?art=pixel|bitmap > localStorage ea_art_mode > 默认 pixel）。详见 docs/design/pixel_art_mode.md。
@@ -4996,27 +5004,27 @@
         }
     </style>
     <!-- Phase 5A: 位图化 UI 样式覆盖层 -->
-    <link rel="stylesheet" href="src/styles/bitmap_ui.css?v=20261208-v169">
+    <link rel="stylesheet" href="src/styles/bitmap_ui.css?v=20261208-v170">
     <!-- 像素风：位图 url() → 程序化像素图变量（生成文件，仅像素模式由解析器同步插入，保证首帧不拉原图）
          + Tailwind 颜色 → 像素调色板（生成文件）+ 像素主题层（均按 html.art-pixel 作用域，位图模式下不生效） -->
     <script>
     if (document.documentElement.classList.contains('art-pixel')) {
-        document.write('<link rel="stylesheet" id="pixel-assets-css" href="src/styles/pixel_assets.css?v=20261208-v169">');
-        document.write('<link rel="stylesheet" id="pixel-palette-css" href="src/styles/pixel_palette.css?v=20261208-v169">');
+        document.write('<link rel="stylesheet" id="pixel-assets-css" href="src/styles/pixel_assets.css?v=20261208-v170">');
+        document.write('<link rel="stylesheet" id="pixel-palette-css" href="src/styles/pixel_palette.css?v=20261208-v170">');
     }
     </script>
     <!-- L0 统一暗黑炼金像素 UI 设计令牌与原子组件样式基座 -->
-    <link rel="stylesheet" href="src/ui/kit/tokens.css?v=20261208-v169">
+    <link rel="stylesheet" href="src/ui/kit/tokens.css?v=20261208-v170">
     <!-- 1 号标杆场景（三选一炼金圆桌）· diegetic 材质令牌与浮雕层 -->
-    <link rel="stylesheet" href="src/styles/diegetic_tokens.css?v=20261208-v169">
-    <link rel="stylesheet" href="src/styles/workshop_hall_diegetic.css?v=20261208-v169">
-    <link rel="stylesheet" href="src/styles/pixel_theme.css?v=20261208-v169">
-    <link rel="stylesheet" href="src/styles/pixel_workshop.css?v=20261208-v169">
-    <link rel="stylesheet" href="src/styles/workshop_flow.css?v=20261208-v169">
-    <link rel="stylesheet" href="src/styles/plinko_fusion.css?v=20261208-v169">
-    <link rel="stylesheet" href="src/styles/marble_shop.css?v=20261208-v169">
-    <link rel="stylesheet" href="src/styles/pixel_rooms.css?v=20261208-v169">
-    <link rel="stylesheet" href="src/styles/pixel_training.css?v=20261208-v169">
+    <link rel="stylesheet" href="src/styles/diegetic_tokens.css?v=20261208-v170">
+    <link rel="stylesheet" href="src/styles/workshop_hall_diegetic.css?v=20261208-v170">
+    <link rel="stylesheet" href="src/styles/pixel_theme.css?v=20261208-v170">
+    <link rel="stylesheet" href="src/styles/pixel_workshop.css?v=20261208-v170">
+    <link rel="stylesheet" href="src/styles/workshop_flow.css?v=20261208-v170">
+    <link rel="stylesheet" href="src/styles/plinko_fusion.css?v=20261208-v170">
+    <link rel="stylesheet" href="src/styles/marble_shop.css?v=20261208-v170">
+    <link rel="stylesheet" href="src/styles/pixel_rooms.css?v=20261208-v170">
+    <link rel="stylesheet" href="src/styles/pixel_training.css?v=20261208-v170">
 </head>
 <body>
 <div id="app-wrapper">
@@ -6026,7 +6034,11 @@ async function clearStaleAssetCaches() {
     const names = await caches.keys();
     await Promise.all(
         names
-            .filter((name) => name.startsWith('echo-alchemist-') && !name.endsWith('v' + APP_ASSET_CACHE_VERSION))
+            // 持久内容寻址缓存与本地已装哈希索引必须跨版本存活，绝不随版本戳清理
+            .filter((name) => name.startsWith('echo-alchemist-')
+                && !name.startsWith('echo-alchemist-persistent-')
+                && !name.startsWith('echo-alchemist-manifest-meta')
+                && !name.endsWith('v' + APP_ASSET_CACHE_VERSION))
             .map((name) => caches.delete(name))
     );
     localStorage.setItem(versionKey, APP_ASSET_CACHE_VERSION);
@@ -6060,6 +6072,9 @@ async function clearStaleAssetCaches() {
 import './src/render/art_boot.js';
 import { getArtMode, setArtModeAndReload } from './src/render/art_mode.js';
 import { Game, audio, eventBus, getMusic } from './src/core.js';
+// [Ver 17.0 PWA] 增量热更新：注册 SW 后按 sha256 清单做 diff，只下变化的资源；全部一致时完全静默。
+// 通过静态 import 接入，避免新增 ?v= 缓存戳（validate_v169 C7 要求 index.html 恰好 15 处版本戳）。
+import { initPwaHotUpdater } from './src/ui/pwa_updater.js';
 
 // ==================== 创建全局游戏实例 ====================
 // 注意：必须在 window 对象上声明，以便 HTML 中的 onclick 属性可以访问
@@ -6073,6 +6088,13 @@ if (getArtMode() === 'bitmap') {
 }
 const game = new Game();
 window.game = game;
+
+// [Ver 17.0 PWA] 启动安装入口与增量热更新探测器（无变化时不弹任何 UI，只挂 window.__pwaUpdater）
+try {
+    initPwaHotUpdater();
+} catch (err) {
+    console.warn('[PWA] 热更新器启动失败（不影响游戏运行）:', err && err.message);
+}
 // [v2 变更] 移除 window.audio 直接挂载，改用事件总线和依赖注入
 // audio 代理对象在 SoundManager 未初始化时静默失败，无需全局挂载
 window.audio = audio; // 保留兼容性，但现在是安全代理而非直接实例
