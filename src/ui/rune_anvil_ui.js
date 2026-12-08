@@ -1823,6 +1823,7 @@ export function openRuneAnvilForge(game, options = {}) {
     root.setAttribute('role', 'dialog');
     root.setAttribute('aria-modal', 'true');
     root.setAttribute('aria-label', isWorkshopMode ? '炼金工坊 · 符文锻铁台' : '炼金符文铁砧');
+    audio.startWorkshopAmbience?.('anvil');
     if (isWorkshopMode) root.dataset.workshopMode = 'true';
 
     // G3 全套指针与滚轮止泡护盾

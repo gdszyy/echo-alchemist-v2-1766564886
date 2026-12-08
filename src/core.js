@@ -86,6 +86,14 @@ function _wireMusicAdaptivity(music) {
 
     eventBus.on('phase:change', (data) => {
         const to = data && data.to;
+        if (to === 'combat' || to === 'training' || to === 'meta' || to === 'gameover') {
+            audio.stopWorkshopAmbience?.();
+        } else if (to === 'gathering' || to === 'selection' || to === 'workshop') {
+            audio.startWorkshopAmbience?.('workshop');
+        }
+        if (to !== 'combat' && typeof music.setPlayerDanger === 'function') {
+            music.setPlayerDanger(0);
+        }
         if (_inBoss) return;
         const active = ACTIVE_PHASES.has(to);
         if (active && !_wasActive) {
@@ -165,6 +173,8 @@ function initAudio() {
                 getStatus: () => _musicEngine.getStatus(),
                 setMode: (mode) => _musicEngine.setAudioMode(mode),
                 toggleMode: () => _musicEngine.toggleAudioMode(),
+                setDanger: (ratio) => _musicEngine.setPlayerDanger?.(ratio),
+                setAmbience: (on) => instance.setWorkshopAmbienceEnabled?.(on),
                 reload: () => fetchAudioPackManifest(undefined, { force: true }).then((m) => {
                     instance.applyProductionAudioPack(m);
                     return _musicEngine.loadManifest(m);

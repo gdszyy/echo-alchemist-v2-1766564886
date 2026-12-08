@@ -4273,9 +4273,13 @@ class Enemy {
             // 特殊动作：进入预警状态
             this.actionPhase = 'telegraphing';
             this.telegraphTimer = CONFIG.enemyRender.telegraphDuration || 48;
-            // 播放一个“蓄力”音效
-            // @section:enemy_telegraph_audio - 敌人特殊动作预警蓄力音（低频 200Hz，区别于玩家蓄力 800Hz）
-            audio.playTone(intent.tone || 200, 'sine', 0.1, 0.1);
+            // 播放音效
+            // @section:enemy_telegraph_audio - Boss 专属暗黑钟鸣 vs 普通敌人 200Hz 警示
+            if (this.type === 'boss' && typeof audio.playBossTelegraphCue === 'function') {
+                audio.playBossTelegraphCue(this.bossType, intent?.key || '', { x: this.pos?.x, width: game?.width });
+            } else {
+                audio.playTone(intent.tone || 200, 'sine', 0.1, 0.1);
+            }
         }
     }
 

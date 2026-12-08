@@ -2081,7 +2081,10 @@ export const combat_system = {
             this.combat_skillCharge_updateUI();
         }
 
-        try { audio.playPowerup?.(5); } catch (_) {}
+        try {
+            audio.playPowerup?.(5);
+            audio.triggerMicroDuck?.('fx:skill', { targetGain: 0.66, durationMs: 260 });
+        } catch (_) {}
         try { showToast(`释放: ${skill.name}!`); } catch (_) {}
         this.combat_playSkillCastVFX(skill);
 
@@ -6570,7 +6573,7 @@ export const combat_system = {
                         }
                     });
                     this.spawn_createFloatingText(hitX, hitY - 20, '⚡静电场!', '#c084fc');
-                    try { if (playGlobalAudio) audio.playLightning(); } catch(e2) {}
+                    try { if (playGlobalAudio) audio.playLightning({ x: hitX, width: this.width }); } catch(e2) {}
                 }
             }
         }
@@ -6771,7 +6774,7 @@ export const combat_system = {
                     // --- 1. 视觉特效 (冲击爆破) ---
                     this.spawn_createShockwave(enemy.pos.x, enemy.pos.y, '#f97316'); // 橙色冲击波
                     this.spawn_createImpactBlast(enemy.pos.x, enemy.pos.y, '#fdba74');
-                    if (playGlobalAudio) audio.playExplosion();
+                    if (playGlobalAudio) audio.playExplosion({ x: enemy.pos.x, width: this.width });
                     this.combat_applyExplosionKnockback(enemy.pos.x, enemy.pos.y, pyroCfg.radius, 10);
 
                     // --- 2. 核心伤害 (对当前敌人) ---
@@ -6868,7 +6871,7 @@ export const combat_system = {
             // 2. [修复] 移除黄色光圈冲击波，改为对敌人施加更大幅度的震动
             enemy.hitTimer = Math.max(enemy.hitTimer, 28); // 暴击震动：hitTimer=28，震动幅度最大 14px（普通为 5px）
         }
-        if (playGlobalAudio) audio.playEnemyHit(hitType);
+        if (playGlobalAudio) audio.playEnemyHit(hitType, { x: hitX, width: this.width, isCrit });
 
         // --- [新增] 剑痕共鸣机制 (Stuck Sword Resonance) ---
         if (!killed && enemy.stuckSwords && enemy.stuckSwords.length > 0) {
@@ -7012,7 +7015,7 @@ export const combat_system = {
             });
 
             // 播放音效
-            if (playGlobalAudio) audio.playExplosion();
+            if (playGlobalAudio) audio.playExplosion({ x: projectile.pos.x, width: this.width });
             this.combat_applyExplosionKnockback(projectile.pos.x, projectile.pos.y, explosionRadius, 12);
 
             // --- 3. 造成范围伤害与效果 ---

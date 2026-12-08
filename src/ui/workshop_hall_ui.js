@@ -1521,6 +1521,7 @@ export function showAlchemistWorkshopHall(game, options = {}) {
         if (hallState.resolved || hallState.disposed) return;
         hallState.resolved = true;
         audio.playUiClick?.('confirm');
+        audio.stopWorkshopAmbience?.();
         closeAlchemistWorkshopHall(game);
         if (typeof options.onSkipCombat === 'function') {
             options.onSkipCombat(skipReward);
@@ -1528,6 +1529,7 @@ export function showAlchemistWorkshopHall(game, options = {}) {
     });
 
     container.appendChild(overlay);
+    audio.startWorkshopAmbience?.('table');
 
     // 启动工坊大厅背景 + 圆形炼金桌 + 3/4 座炼金仪器微景实时动画循环（卸载或离树自动停止）
     const bgCanvas = overlay.querySelector('.awh-backdrop-canvas');

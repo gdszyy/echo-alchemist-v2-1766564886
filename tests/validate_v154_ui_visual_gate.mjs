@@ -53,8 +53,8 @@ function section(title) {
 }
 function ok(msg) { check(true, msg); console.log(`  + ${msg}`); }
 
-const CACHE_TOKEN = 'v20261208-v161';
-const STAMP_VALUE = '20261208-v161';
+const CACHE_TOKEN = 'v20261208-v162';
+const STAMP_VALUE = '20261208-v162';
 const STAMP = `?v=${STAMP_VALUE}`;
 const ELEMENT_COLORS = ['#67e8f9', '#fb923c', '#facc15', '#4ade80', '#2dd4bf'];
 const MECH_FORBIDDEN = ['#67e8f9', '#facc15', '#f0abfc', '#e879f9', '#f59e0b'];

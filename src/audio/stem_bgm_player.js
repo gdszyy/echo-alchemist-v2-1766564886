@@ -180,6 +180,7 @@ export class StemBgmPlayer {
         this._desiredScene = 'sanctuary';
         this._desiredBossId = null;
         this._threat = 0;
+        this._danger = 0;
         this._ducked = false;
         this._onStemReadyCallback = null;
         this._lastCrossfadeSec = MIN_CROSSFADE_SEC;
@@ -426,6 +427,11 @@ export class StemBgmPlayer {
         this._applyFilterState();
     }
 
+    setPlayerDanger(ratio) {
+        this._danger = clamp(Number(ratio) || 0, 0, 1);
+        this._applyFilterState();
+    }
+
     setDucked(ducked) {
         this._ducked = !!ducked;
         if (!this.ctx || !this.duckGain) return;
@@ -437,9 +443,12 @@ export class StemBgmPlayer {
     _applyFilterState() {
         if (!this.ctx || !this.sceneFilter || !this.warmthEq) return;
         const now = this.ctx.currentTime;
-        const baseCutoff = this._ducked ? 2200 : (13600 + this._threat * 2400);
+        const dangerCutoff = this._danger > 0.30
+            ? Math.max(2600, 13600 - Math.pow((this._danger - 0.30) / 0.70, 1.15) * 10800)
+            : (13600 + this._threat * 2400);
+        const baseCutoff = this._ducked ? 2200 : dangerCutoff;
         safeSetTarget(this.sceneFilter.frequency, baseCutoff, now, 0.22);
-        safeSetTarget(this.warmthEq.gain, 1.6 + this._threat * 1.4, now, 0.25);
+        safeSetTarget(this.warmthEq.gain, 1.6 + this._threat * 1.4 + this._danger * 1.8, now, 0.25);
     }
 
     isStemActive() {
@@ -497,6 +506,9 @@ export class HybridMusicController {
         this._lastCrossfadeSec = MIN_CROSSFADE_SEC;
         this._lastCrossfadeCurveType = 'equal-power';
         this._ceremonyDucks = new Map();
+        this._microDuckTimers = new Map();
+        this._playerDanger = 0;
+        this._heartbeatTimer = null;
         this._synthUserVolume = typeof this.synth?.getVolume === 'function' ? this.synth.getVolume() : 0.45;
         if (this.sm) {
             this.sm._musicController = this;
@@ -620,6 +632,10 @@ export class HybridMusicController {
         if (!this.playing) return;
         this.playing = false;
         this._clearSuspendTimer();
+        if (this._heartbeatTimer) {
+            clearInterval(this._heartbeatTimer);
+            this._heartbeatTimer = null;
+        }
         this.stems.stop(0.35);
         this.synth.stop();
     }
@@ -630,6 +646,7 @@ export class HybridMusicController {
         if (m !== 'boss') this._bossRage = false;
         this.synth.setSceneMode(m);
         if (this.playing) this._reconcilePlayback();
+        this._reconcileHeartbeat();
     }
 
     setBossProfile(bossId) {
@@ -669,6 +686,39 @@ export class HybridMusicController {
     setThreat(p) {
         this.synth.setThreat(p);
         this.stems.setThreat(p);
+    }
+
+    setPlayerDanger(ratio) {
+        const r = clamp(Number(ratio) || 0, 0, 1);
+        this._playerDanger = r;
+        this.stems?.setPlayerDanger?.(r);
+        this.synth?.setPlayerDanger?.(r);
+        this._reconcileHeartbeat();
+    }
+
+    _reconcileHeartbeat() {
+        const shouldBeat = this.playing
+            && this._playerDanger >= 0.65
+            && (this.sceneMode === 'combat' || this.sceneMode === 'boss');
+        if (!shouldBeat) {
+            if (this._heartbeatTimer) {
+                clearInterval(this._heartbeatTimer);
+                this._heartbeatTimer = null;
+            }
+            return;
+        }
+        if (this._heartbeatTimer) return;
+        this._heartbeatTimer = setInterval(() => {
+            if (!this.playing || this._playerDanger < 0.65 || (this.sceneMode !== 'combat' && this.sceneMode !== 'boss')) {
+                clearInterval(this._heartbeatTimer);
+                this._heartbeatTimer = null;
+                return;
+            }
+            this.sm?.playDangerHeartbeat?.(this._playerDanger);
+        }, 860);
+        if (this._heartbeatTimer && typeof this._heartbeatTimer.unref === 'function') {
+            this._heartbeatTimer.unref();
+        }
     }
 
     setThreatToBoss(on) {
@@ -742,7 +792,40 @@ export class HybridMusicController {
             if (entry?.watchdogTimer) clearTimeout(entry.watchdogTimer);
         }
         this._ceremonyDucks.clear();
+        for (const tid of this._microDuckTimers.values()) {
+            if (tid) clearTimeout(tid);
+        }
+        this._microDuckTimers.clear();
         this._applyCeremonyDuck(0.18);
+    }
+
+    /**
+     * 事件级瞬时 Micro-Duck（默认 -3.6dB / ~250ms），全部走 safeSetTarget，
+     * 防止重击/技能释放/Boss 动作与 BGM 高潮互糊。
+     */
+    triggerMicroDuck(token = 'event', opts = {}) {
+        const key = String(token || 'event');
+        const targetGain = clamp(Number(opts.targetGain) || 0.66, 0.25, 0.96);
+        const durationMs = clamp(Number(opts.durationMs) || 250, 80, 900);
+        const attackSec = clamp(Number(opts.attackSec) || 0.025, 0.008, 0.15);
+        const releaseSec = clamp(Number(opts.releaseSec) || 0.16, 0.04, 0.4);
+        const cutoffHz = clamp(Number(opts.cutoffHz) || 6800, 1200, 14800);
+
+        this.acquireCeremonyDuck(key, {
+            targetGain,
+            cutoffHz,
+            attackSec,
+            watchdogMs: durationMs + 160,
+        });
+        const prev = this._microDuckTimers.get(key);
+        if (prev) clearTimeout(prev);
+        const tid = setTimeout(() => {
+            this._microDuckTimers.delete(key);
+            this.releaseCeremonyDuck(key, { releaseSec });
+        }, durationMs);
+        if (tid && typeof tid.unref === 'function') tid.unref();
+        this._microDuckTimers.set(key, tid);
+        return true;
     }
 
     _applyCeremonyDuck(timeConstant = 0.12) {

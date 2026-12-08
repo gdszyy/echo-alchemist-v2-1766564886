@@ -24,17 +24,17 @@ function ensureBossSoulsBarStyles() {
     style.textContent = `
         #${BAR_ID} {
             position: absolute;
-            top: 28px;
+            top: 25px;
             left: 50%;
             transform: translateX(-50%);
             width: min(92%, 376px);
-            padding: 4px 10px 5px;
+            padding: 2px 9px 3px;
             background: linear-gradient(90deg, rgba(6, 7, 13, 0.10) 0%, rgba(8, 10, 18, 0.84) 14%, rgba(8, 10, 18, 0.86) 86%, rgba(6, 7, 13, 0.10) 100%);
             pointer-events: none;
             z-index: 42;
             display: none;
             flex-direction: column;
-            gap: 2px;
+            gap: 1.5px;
             box-sizing: border-box;
             user-select: none;
             -webkit-user-select: none;
@@ -51,8 +51,9 @@ function ensureBossSoulsBarStyles() {
             min-width: 0;
         }
         #${BAR_ID} .bsb-name {
-            font-size: 11.5px;
+            font-size: 11px;
             font-weight: 900;
+            line-height: 1.15;
             color: #f5e6c8;
             letter-spacing: 0.04em;
             text-shadow: 0 1px 2px #000, 0 0 6px rgba(180, 130, 50, 0.35);
@@ -86,7 +87,7 @@ function ensureBossSoulsBarStyles() {
         #${BAR_ID} .bsb-track-wrap {
             position: relative;
             width: 100%;
-            height: 8px;
+            height: 7px;
             background: #14090c;
             border: 1.5px solid #9c7a3c;
             box-shadow: 0 0 0 1px #05060b, inset 0 1px 2px rgba(0, 0, 0, 0.85);

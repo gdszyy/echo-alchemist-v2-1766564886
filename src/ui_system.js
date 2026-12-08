@@ -3375,12 +3375,28 @@ export const ui_system = {
             const stemsTotal = packStatus?.stems?.totalSlots || 4;
             const label = !isHybrid
                 ? '纯合成'
-                : (stemsLoaded > 0 ? `混合·分轨(${stemsLoaded}/${stemsTotal})` : '混合·合成护航');
+                : (stemsLoaded >= stemsTotal
+                    ? `混合·全轨(${stemsLoaded}/${stemsTotal})`
+                    : (stemsLoaded > 0 ? `混合·分轨(${stemsLoaded}/${stemsTotal})` : '混合·合成护航'));
             if (audioModeBadge) {
                 audioModeBadge.textContent = label;
                 audioModeBadge.classList.toggle('active', isHybrid);
             }
             if (audioModeRow) audioModeRow.classList.toggle('active', isHybrid);
+        }
+
+        // [Ver 16.2 · Tier 3] 同步工坊环境音开关状态
+        const ambienceRow = document.getElementById('pause-ambience-row');
+        const ambienceBadge = document.getElementById('pause-ambience-badge');
+        if (ambienceRow || ambienceBadge) {
+            const on = typeof audio.isWorkshopAmbienceEnabled === 'function'
+                ? audio.isWorkshopAmbienceEnabled()
+                : (typeof localStorage !== 'undefined' ? localStorage.getItem('ea_workshop_ambience') !== 'false' : true);
+            if (ambienceBadge) {
+                ambienceBadge.textContent = on ? '开启' : '关闭';
+                ambienceBadge.classList.toggle('active', on);
+            }
+            if (ambienceRow) ambienceRow.classList.toggle('active', on);
         }
     },
     ui_renderPauseRelics() {

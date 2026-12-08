@@ -61,7 +61,27 @@ export const ANVIL_D_MINOR_SCALE_HZ = Object.freeze([
     880.00, // 9: A5  (神匠和弦高五音)
 ]);
 
-const MAX_ACTIVE_VOICES = 28;
+const MAX_NORMAL_VOICES = 20;
+const HIGH_PRIORITY_RESERVE = 8;
+const MAX_ACTIVE_VOICES = MAX_NORMAL_VOICES + HIGH_PRIORITY_RESERVE;
+const WORKSHOP_AMBIENCE_STORAGE_KEY = 'ea_workshop_ambience';
+
+function readWorkshopAmbiencePref() {
+    try {
+        if (typeof localStorage !== 'undefined') {
+            return localStorage.getItem(WORKSHOP_AMBIENCE_STORAGE_KEY) !== 'false';
+        }
+    } catch { /* ignore */ }
+    return true;
+}
+
+function writeWorkshopAmbiencePref(enabled) {
+    try {
+        if (typeof localStorage !== 'undefined') {
+            localStorage.setItem(WORKSHOP_AMBIENCE_STORAGE_KEY, enabled ? 'true' : 'false');
+        }
+    } catch { /* ignore */ }
+}
 
 function clamp(v, lo, hi) {
     return Math.max(lo, Math.min(hi, v));
@@ -118,7 +138,11 @@ class SoundManager {
         this.muted = false;
         this.sfxVolume = 1.0;
         this.bgmVolume = 1.0;
+        this._activeNormalVoices = 0;
+        this._activeHighVoices = 0;
         this._activeVoices = 0;
+        this._burstMergeMap = new Map();
+        this._microDuckTimers = new Map();
         this._pegStreak = 0;
         this._lastPegStreakAt = 0;
 
@@ -156,6 +180,14 @@ class SoundManager {
         this.sfxGlueComp.attack.setValueAtTime(0.01, this.ctx.currentTime);
         this.sfxGlueComp.release.setValueAtTime(0.20, this.ctx.currentTime);
 
+        this.sfxSoftClipper = typeof this.ctx.createWaveShaper === 'function'
+            ? this.ctx.createWaveShaper()
+            : null;
+        if (this.sfxSoftClipper) {
+            this.sfxSoftClipper.curve = this._createSoftClipperCurve(1.35, 512);
+            this.sfxSoftClipper.oversample = '2x';
+        }
+
         // 3. 柔和主总线动态压缩限幅（防多弹齐发削波）
         this.compressor = this.ctx.createDynamicsCompressor();
         this.compressor.threshold.setValueAtTime(-18, this.ctx.currentTime);
@@ -165,10 +197,15 @@ class SoundManager {
         this.compressor.release.setValueAtTime(0.18, this.ctx.currentTime);
 
         // 主链路：
-        // - SFX: sfxGain -> fxBus -> warmthShelf -> sfxGlueComp -> dcBlocker -> masterGain -> compressor -> destination
+        // - SFX: sfxGain -> fxBus -> sfxSoftClipper -> warmthShelf -> sfxGlueComp -> dcBlocker -> masterGain -> compressor -> destination
         // - BGM: bgmGain -> bgmToneBus -> dcBlocker -> masterGain -> compressor -> destination（保留 >6kHz 空气层）
         this.sfxGain.connect(this.fxBus);
-        this.fxBus.connect(this.warmthShelf);
+        if (this.sfxSoftClipper) {
+            this.fxBus.connect(this.sfxSoftClipper);
+            this.sfxSoftClipper.connect(this.warmthShelf);
+        } else {
+            this.fxBus.connect(this.warmthShelf);
+        }
         this.warmthShelf.connect(this.sfxGlueComp);
         this.sfxGlueComp.connect(this.dcBlocker);
         this.bgmGain.connect(this.bgmToneBus);
@@ -176,6 +213,20 @@ class SoundManager {
         this.dcBlocker.connect(this.masterGain);
         this.masterGain.connect(this.compressor);
         this.compressor.connect(this.ctx.destination);
+
+        // [Ver 16.2 · Tier 3] 暗黑炼金工坊低电平环境音总线（-24dB 炉火微响 + 玻璃蒸馏气泡）
+        this.workshopAmbienceEnabled = typeof options.workshopAmbienceEnabled === 'boolean'
+            ? options.workshopAmbienceEnabled
+            : readWorkshopAmbiencePref();
+        this.ambienceGain = this.ctx.createGain();
+        this.ambienceGain.gain.value = 0.0001;
+        this.ambienceGain.connect(this.dcBlocker);
+        this._ambienceActive = false;
+        this._ambienceWanted = false;
+        this._ambienceScene = 'workshop';
+        this._ambienceBed = null;
+        this._ambienceTimer = null;
+        this._ambienceStopTimer = null;
 
         // 4. 阻尼立体声石室混响总线（仅 SFX 钉盘弹珠 & 演出共用，绝不与 BGM 发送混响共享）
         this.pegReverbNode = this._createReverbNode(0.82, 1.9);
@@ -371,26 +422,98 @@ class SoundManager {
         }
     }
 
+    _createSoftClipperCurve(drive = 1.35, samples = 512) {
+        const n = Math.max(64, Math.floor(samples) || 512);
+        const curve = new Float32Array(n);
+        const d = Math.max(0.2, Number(drive) || 1.35);
+        const norm = Math.tanh(d) || 1;
+        for (let i = 0; i < n; i++) {
+            const x = (i * 2) / (n - 1) - 1;
+            curve[i] = Math.tanh(x * d) / norm;
+        }
+        return curve;
+    }
+
+    _resolveSpatialPan(opts = null, fallback = 0) {
+        if (opts && typeof opts === 'object') {
+            if (Number.isFinite(opts.pan)) return clamp(opts.pan, -0.65, 0.65);
+            if (Number.isFinite(opts.x) && Number.isFinite(opts.width) && opts.width > 0) {
+                return clamp(((opts.x / opts.width) * 2 - 1) * 0.65, -0.65, 0.65);
+            }
+        }
+        return clamp(Number(fallback) || 0, -0.65, 0.65);
+    }
+
     _canSpawnVoice(priority = 'normal') {
         if (this.muted || !this.ctx) return false;
         this._ensureContextActive();
-        const limit = priority === 'high' ? MAX_ACTIVE_VOICES + 8 : MAX_ACTIVE_VOICES;
-        return this._activeVoices < limit;
+        const total = this._activeNormalVoices + this._activeHighVoices;
+        if (priority === 'high') {
+            return total < MAX_ACTIVE_VOICES;
+        }
+        return this._activeNormalVoices < MAX_NORMAL_VOICES && total < MAX_ACTIVE_VOICES;
     }
 
-    _trackVoice(sourceNode) {
-        this._activeVoices += 1;
+    _trackVoice(sourceNode, priority = 'normal') {
+        const bucket = priority === 'high' ? '_activeHighVoices' : '_activeNormalVoices';
+        this[bucket] += 1;
+        this._activeVoices = this._activeNormalVoices + this._activeHighVoices;
         let released = false;
         const release = () => {
             if (released) return;
             released = true;
-            this._activeVoices = Math.max(0, this._activeVoices - 1);
+            this[bucket] = Math.max(0, this[bucket] - 1);
+            this._activeVoices = this._activeNormalVoices + this._activeHighVoices;
             try { sourceNode.disconnect(); } catch { /* ignore */ }
         };
         try {
             sourceNode.onended = release;
         } catch { /* ignore */ }
         return release;
+    }
+
+    _checkBurstMerge(key, windowMs = 40) {
+        if (!key || !windowMs || windowMs <= 0) {
+            return { allow: true, gainScale: 1.0, count: 1 };
+        }
+        const now = nowPerfMs();
+        const entry = this._burstMergeMap.get(key);
+        if (!entry) {
+            this._burstMergeMap.set(key, { lastAt: now, pending: 0 });
+            return { allow: true, gainScale: 1.0, count: 1 };
+        }
+        if (now - entry.lastAt < windowMs) {
+            entry.pending = Math.min(32, entry.pending + 1);
+            return { allow: false, gainScale: 0, count: entry.pending };
+        }
+        const count = 1 + entry.pending;
+        const gainScale = clamp(1 + Math.log2(count) * 0.14, 1.0, 1.38);
+        entry.lastAt = now;
+        entry.pending = 0;
+        return { allow: true, gainScale, count };
+    }
+
+    _playSubPunch({
+        startFreq = 98,
+        endFreq = 44,
+        volume = 0.11,
+        duration = 0.095,
+        pan = 0,
+        priority = 'normal',
+        output = 'master',
+    } = {}) {
+        return this._playSafeToneLayer({
+            type: 'sine',
+            freq: startFreq,
+            endFreq,
+            volume,
+            duration,
+            attack: 0.002,
+            glide: Math.max(0.025, duration * 0.42),
+            output,
+            pan: clamp((Number(pan) || 0) * 0.35, -0.35, 0.35),
+            priority,
+        });
     }
 
     _checkCooldown(key, ms) {
@@ -534,7 +657,7 @@ class SoundManager {
 
             source.connect(gain);
             this._connectOutput(gain, options.output || slot.bus || 'master', options.pan || 0);
-            this._trackVoice(source);
+            this._trackVoice(source, options.priority || 'normal');
             source.start(startAt);
             if (options.duration) source.stop(startAt + options.duration);
             return slot.mixMode === 'replace' ? 'replaced' : 'layered';
@@ -653,7 +776,7 @@ class SoundManager {
             }
             source.connect(gain);
             this._connectOutput(gain, output, pan);
-            this._trackVoice(source);
+            this._trackVoice(source, options.priority || 'normal');
             source.start(startAt);
             if (duration) source.stop(startAt + duration);
             return true;
@@ -725,7 +848,7 @@ class SoundManager {
 
         chainEnd.connect(gain);
         this._connectOutput(gain, output, pan);
-        this._trackVoice(osc);
+        this._trackVoice(osc, priority);
         osc.start(startAt);
         osc.stop(endAt + 0.025);
     }
@@ -775,7 +898,7 @@ class SoundManager {
         source.connect(filter);
         filter.connect(gain);
         this._connectOutput(gain, output, pan);
-        this._trackVoice(source);
+        this._trackVoice(source, priority);
         source.start(startAt, offset, safeDur + 0.02);
     }
 
@@ -887,18 +1010,32 @@ class SoundManager {
 
     toggleMute() {
         this.muted = !this.muted;
+        const now = this.ctx.currentTime;
         if (this.muted) {
-            this.masterGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.015);
+            safeSetTarget(this.masterGain.gain, 0, now, 0.015);
+            safeSetTarget(this.ambienceGain?.gain, 0.0001, now, 0.04);
         } else {
-            this.masterGain.gain.setTargetAtTime(0.36, this.ctx.currentTime, 0.015);
-            if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+            safeSetTarget(this.masterGain.gain, 0.36, now, 0.015);
+            if (this.ctx.state === 'suspended') {
+                this.ctx.resume().then(() => {
+                    if (this._ambienceWanted && this.workshopAmbienceEnabled) {
+                        this.startWorkshopAmbience(this._ambienceScene || 'workshop');
+                    }
+                }).catch(() => {});
+            } else if (this._ambienceWanted && this.workshopAmbienceEnabled) {
+                this.startWorkshopAmbience(this._ambienceScene || 'workshop');
+            }
         }
         return this.muted;
     }
 
     resume() {
         if (this.ctx && this.ctx.state === 'suspended') {
-            this.ctx.resume().catch(() => {});
+            this.ctx.resume().then(() => {
+                if (this._ambienceWanted && this.workshopAmbienceEnabled && !this.muted) {
+                    this.startWorkshopAmbience(this._ambienceScene || 'workshop');
+                }
+            }).catch(() => {});
         }
     }
 
@@ -910,12 +1047,13 @@ class SoundManager {
 
     setSfxVolume(volume) {
         this.sfxVolume = clamp(Number(volume) || 0, 0, 1);
-        this.sfxGain.gain.setTargetAtTime(this.sfxVolume, this.ctx.currentTime, 0.02);
+        safeSetTarget(this.sfxGain.gain, this.sfxVolume, this.ctx.currentTime, 0.02);
     }
 
     setBgmVolume(volume) {
         this.bgmVolume = clamp(Number(volume) || 0, 0, 1);
-        this.bgmGain.gain.setTargetAtTime(this.bgmVolume, this.ctx.currentTime, 0.02);
+        safeSetTarget(this.bgmGain.gain, this.bgmVolume, this.ctx.currentTime, 0.02);
+        this._syncAmbienceLevel();
     }
 
     // ─────────────────────────────────────────────
@@ -942,16 +1080,17 @@ class SoundManager {
     /**
      * 钉盘撞击 / 弹壁反弹 / 属性钉共鸣（全部吸附到 D 大调炼金五声音阶 + 暖石室混响）
      */
-    playHit(type = 'normal', speed = 5, pan = 0) {
-        if (!this._checkCooldown(`hit:${type}`, 28)) return;
+    playHit(type = 'normal', speed = 5, pan = 0, opts = {}) {
+        const merge = this._checkBurstMerge(`hit:${type}`, 32);
+        if (!merge.allow) return;
         const perfNow = nowPerfMs();
         if (perfNow - this._lastPegStreakAt > 550) this._pegStreak = 0;
         else this._pegStreak = Math.min(11, this._pegStreak + 1);
         this._lastPegStreakAt = perfNow;
 
         const spd = clamp(Number(speed) || 5, 1, 16);
-        const dynVol = clamp(0.075 + (spd / 16) * 0.065, 0.06, 0.15);
-        const jitterPan = pan || this._rand(-0.22, 0.22);
+        const dynVol = clamp((0.075 + (spd / 16) * 0.065) * merge.gainScale, 0.06, 0.19);
+        const jitterPan = this._resolveSpatialPan(opts, pan || this._rand(-0.22, 0.22));
 
         switch (type) {
             case 'normal': {
@@ -1032,19 +1171,22 @@ class SoundManager {
     /**
      * 炮台发射：黄铜机匣击锤 + 低频气室推力 + 清脆出膛瞬态
      */
-    playShoot() {
+    playShoot(opts = {}) {
         if (!this._checkCooldown('shoot', 38)) return;
-        if (this._playFoleySlot('combat_shoot', { cooldown: 36 }) === 'replaced') return;
-        this._playSample('shootCore', { volume: [0.22, 0.30], rate: [0.96, 1.10], cooldown: 40, fadeOut: 0.20 });
-        this._playSample('shootTransient', { volume: [0.10, 0.16], rate: [1.05, 1.24], delay: 0.004, fadeOut: 0.08 });
+        const pan = this._resolveSpatialPan(opts, 0);
+        if (this._playFoleySlot('combat_shoot', { pan, cooldown: 36 }) === 'replaced') return;
+        this._playSample('shootCore', { volume: [0.22, 0.30], rate: [0.96, 1.10], cooldown: 40, fadeOut: 0.20, pan });
+        this._playSample('shootTransient', { volume: [0.10, 0.16], rate: [1.05, 1.24], delay: 0.004, fadeOut: 0.08, pan });
+        this._playSubPunch({ startFreq: 102, endFreq: 46, volume: 0.115, duration: 0.095, pan });
         // 低频炮膛后座 thump
         this._playToneLayer({
             type: 'sine',
             freq: [135, 165],
             endFreq: 52,
-            volume: 0.12,
+            volume: 0.11,
             duration: 0.12,
             attack: 0.002,
+            pan,
         });
         // 黄铜机匣短促机械击锤
         this._playToneLayer({
@@ -1056,6 +1198,7 @@ class SoundManager {
             attack: 0.002,
             filterType: 'bandpass',
             filterFreq: 1100,
+            pan,
         });
         // 出膛气浪
         this._playNoiseLayer({
@@ -1065,15 +1208,20 @@ class SoundManager {
             freq: [2100, 2900],
             endFreq: 950,
             q: 1.2,
+            pan,
         });
     }
 
     /**
      * 敌人受击：沉实石质打击主体 + 分属性微观听觉辨识（火滋/冰脆/雷裂/毒蚀）
      */
-    playEnemyHit(hitType = 'normal') {
-        if (!this._checkCooldown(`enemyHit_${hitType}`, 46)) return;
-        const pan = this._rand(-0.28, 0.28);
+    playEnemyHit(hitType = 'normal', opts = {}) {
+        const isCrit = !!opts?.isCrit;
+        const merge = isCrit
+            ? { allow: true, gainScale: 1.18, count: 1 }
+            : this._checkBurstMerge(`enemyHit_${hitType}`, 40);
+        if (!merge.allow) return;
+        const pan = this._resolveSpatialPan(opts, this._rand(-0.28, 0.28));
 
         const foleyMap = {
             pyro: 'combat_hit_pyro',
@@ -1081,49 +1229,66 @@ class SoundManager {
             lightning: 'combat_hit_lightning',
             venom: 'combat_hit_venom',
         };
-        if (foleyMap[hitType] && this._playFoleySlot(foleyMap[hitType], { pan, cooldown: 44 }) === 'replaced') return;
+        if (foleyMap[hitType] && this._playFoleySlot(foleyMap[hitType], {
+            pan,
+            volumeMul: merge.gainScale,
+            cooldown: 40,
+            priority: isCrit ? 'high' : 'normal',
+        }) === 'replaced') return;
 
         const sampleRate = hitType === 'pyro' ? [0.85, 0.95] : (hitType === 'cryo' ? [1.10, 1.24] : [0.95, 1.08]);
         this._playSample(hitType === 'lightning' ? 'lightningCore' : 'enemyCore', {
             volume: hitType === 'lightning' ? [0.15, 0.21] : [0.20, 0.28],
             rate: sampleRate,
-            cooldown: 45,
+            cooldown: 42,
             fadeOut: 0.18,
             pan,
         });
+
+        if (isCrit || merge.count >= 2) {
+            this._playSubPunch({
+                startFreq: isCrit ? 112 : 96,
+                endFreq: 42,
+                volume: isCrit ? 0.14 : 0.095,
+                duration: 0.10,
+                pan,
+                priority: isCrit ? 'high' : 'normal',
+            });
+        }
 
         // 扎实低频命中感
         this._playToneLayer({
             type: 'sine',
             freq: hitType === 'pyro' ? [92, 118] : [110, 145],
             endFreq: hitType === 'cryo' ? [78, 96] : [42, 58],
-            volume: hitType === 'lightning' ? 0.065 : 0.105,
+            volume: (hitType === 'lightning' ? 0.065 : 0.105) * merge.gainScale,
             duration: 0.11,
             attack: 0.002,
             pan,
+            priority: isCrit ? 'high' : 'normal',
         });
 
         // 分属性微观音色辨识
         if (hitType === 'cryo') {
             this._playBellNote(this.scaleFreq(9 + Math.floor(Math.random() * 3)), {
-                volume: 0.06, duration: 0.18, output: 'peg', pan, shimmer: 0.5,
+                volume: 0.06 * merge.gainScale, duration: 0.18, output: 'peg', pan, shimmer: 0.5,
             });
         } else if (hitType === 'pyro') {
             this._playNoiseLayer({
-                volume: 0.055, duration: 0.11, filterType: 'bandpass', freq: [1100, 1700], endFreq: 380, q: 1.3, pan,
+                volume: 0.055 * merge.gainScale, duration: 0.11, filterType: 'bandpass', freq: [1100, 1700], endFreq: 380, q: 1.3, pan,
             });
         } else if (hitType === 'lightning') {
             this._playNoiseLayer({
-                volume: 0.06, duration: 0.07, filterType: 'highpass', freq: [3000, 4400], endFreq: 1200, pan,
+                volume: 0.06 * merge.gainScale, duration: 0.07, filterType: 'highpass', freq: [3000, 4400], endFreq: 1200, pan,
             });
         } else if (hitType === 'venom') {
             this._playToneLayer({
-                type: 'triangle', freq: [310, 420], endFreq: [150, 210], volume: 0.055, duration: 0.11,
+                type: 'triangle', freq: [310, 420], endFreq: [150, 210], volume: 0.055 * merge.gainScale, duration: 0.11,
                 filterType: 'bandpass', filterFreq: 750, filterQ: 3.5, pan,
             });
         } else {
             this._playNoiseLayer({
-                volume: 0.04, duration: 0.055, filterType: 'bandpass', freq: [1200, 1900], q: 1.4, pan,
+                volume: 0.04 * merge.gainScale, duration: 0.055, filterType: 'bandpass', freq: [1200, 1900], q: 1.4, pan,
             });
         }
     }
@@ -1131,9 +1296,9 @@ class SoundManager {
     /**
      * 雷霆电弧：清脆高通电火花 + 紧实电击瞬态 + 低频爆裂收尾
      */
-    playLightning() {
+    playLightning(opts = {}) {
         if (!this._checkCooldown('lightning', 75)) return;
-        const pan = this._rand(-0.35, 0.35);
+        const pan = this._resolveSpatialPan(opts, this._rand(-0.35, 0.35));
         if (this._playFoleySlot('combat_hit_lightning', { pan, cooldown: 72 }) === 'replaced') return;
         this._playSample('lightningCore', { volume: [0.20, 0.28], rate: [1.06, 1.22], cooldown: 80, fadeOut: 0.18, pan });
         this._playNoiseLayer({
@@ -1172,17 +1337,21 @@ class SoundManager {
     /**
      * 炼金爆破：深沉次低频冲击 + 温暖中频轰鸣 + 滤波碎裂余波
      */
-    playExplosion() {
+    playExplosion(opts = {}) {
         if (!this._checkCooldown('explosion', 90)) return;
-        if (this._playFoleySlot('combat_explosion', { cooldown: 88, priority: 'high' }) === 'replaced') return;
-        this._playSample('explosionCore', { volume: [0.24, 0.34], rate: [0.88, 1.05], cooldown: 110, fadeOut: 0.62 });
+        const pan = this._resolveSpatialPan(opts, 0);
+        this.triggerMicroDuck('fx:explosion', { targetGain: 0.68, durationMs: 240 });
+        if (this._playFoleySlot('combat_explosion', { pan, cooldown: 88, priority: 'high' }) === 'replaced') return;
+        this._playSample('explosionCore', { volume: [0.24, 0.34], rate: [0.88, 1.05], cooldown: 110, fadeOut: 0.62, pan, priority: 'high' });
+        this._playSubPunch({ startFreq: 84, endFreq: 30, volume: 0.18, duration: 0.15, pan, priority: 'high', output: 'hall' });
         this._playToneLayer({
             type: 'sine',
             freq: [92, 112],
             endFreq: [28, 36],
-            volume: 0.20,
+            volume: 0.18,
             duration: 0.42,
             attack: 0.002,
+            pan,
             priority: 'high',
         });
         this._playNoiseLayer({
@@ -1192,6 +1361,7 @@ class SoundManager {
             freq: [1600, 2200],
             endFreq: [110, 170],
             output: 'hall',
+            pan,
             priority: 'high',
         });
         this._playNoiseLayer({
@@ -1200,6 +1370,7 @@ class SoundManager {
             filterType: 'bandpass',
             freq: 2400,
             q: 1.5,
+            pan,
         });
     }
 
@@ -1528,6 +1699,7 @@ class SoundManager {
     playFusionBurst(totalGain = 1) {
         if (this.muted) return;
         const boost = clamp(1 + Math.min(8, Number(totalGain) || 1) * 0.04, 1, 1.32);
+        this.triggerMicroDuck('fx:fusion', { targetGain: 0.62, durationMs: 320 });
         if (this._playFoleySlot('forge_evolve_burst', { volumeMul: boost, priority: 'high' }) === 'replaced') return;
         // 融核重击 Sub Drop
         this._playToneLayer({
@@ -2081,6 +2253,17 @@ class SoundManager {
         const idx = clamp(Math.floor(Number(strikeIdx) || 0), 0, ANVIL_D_MINOR_SCALE_HZ.length - 1);
         const f = ANVIL_D_MINOR_SCALE_HZ[idx];
         const critBoost = isCritical ? 1.18 : 1.0;
+        if (isCritical) {
+            this.triggerMicroDuck('fx:anvilCrit', { targetGain: 0.66, durationMs: 240 });
+            this._playSubPunch({ startFreq: 96, endFreq: 42, volume: 0.125, duration: 0.11, priority: 'high', output: 'hall' });
+        }
+        this._playFoleySlot('forge_peg_hit', {
+            rateMul: isCritical ? 0.68 : 0.60,
+            volumeMul: isCritical ? 1.15 : 0.88,
+            output: 'hall',
+            cooldown: 26,
+            priority: 'high',
+        });
 
         // 1) 次低频重锤砸击黑曜石铁砧的扎实冲击
         this._playToneLayer({
@@ -2669,6 +2852,43 @@ class SoundManager {
         }
     }
 
+    triggerMicroDuck(token = 'event', opts = {}) {
+        if (this.muted) return false;
+        const key = `micro:${String(token || 'event')}`;
+        const targetGain = clamp(Number(opts.targetGain) || 0.66, 0.25, 0.96);
+        const durationMs = clamp(Number(opts.durationMs) || 250, 80, 900);
+        const attackSec = clamp(Number(opts.attackSec) || 0.025, 0.008, 0.15);
+        const releaseSec = clamp(Number(opts.releaseSec) || 0.16, 0.04, 0.4);
+        const cutoffHz = clamp(Number(opts.cutoffHz) || 6800, 1200, 14800);
+
+        if (this._musicController && typeof this._musicController.triggerMicroDuck === 'function') {
+            return this._musicController.triggerMicroDuck(key, {
+                targetGain,
+                durationMs,
+                attackSec,
+                releaseSec,
+                cutoffHz,
+            });
+        }
+        this.acquireCeremonyDuck(key, {
+            targetGain,
+            cutoffHz,
+            attackSec,
+            watchdogMs: durationMs + 160,
+        });
+        if (this._microDuckTimers) {
+            const prev = this._microDuckTimers.get(key);
+            if (prev) clearTimeout(prev);
+            const tid = setTimeout(() => {
+                this._microDuckTimers.delete(key);
+                this.releaseCeremonyDuck(key, { releaseSec });
+            }, durationMs);
+            if (tid && typeof tid.unref === 'function') tid.unref();
+            this._microDuckTimers.set(key, tid);
+        }
+        return true;
+    }
+
     _applyFallbackCeremonyDuck(tc = 0.12) {
         const gainParam = this.bgmToneBus?.gain;
         if (!gainParam) return;
@@ -2678,18 +2898,8 @@ class SoundManager {
                 if (entry.targetGain < target) target = entry.targetGain;
             }
         }
-        try {
-            const now = this.ctx.currentTime;
-            if (typeof gainParam.cancelAndHoldAtTime === 'function') {
-                gainParam.cancelAndHoldAtTime(now);
-            } else if (typeof gainParam.cancelScheduledValues === 'function') {
-                gainParam.cancelScheduledValues(now);
-                gainParam.setValueAtTime(Number.isFinite(gainParam.value) ? gainParam.value : target, now);
-            }
-            gainParam.setTargetAtTime(target, now, Math.max(0.02, Number(tc) || 0.12));
-        } catch {
-            try { gainParam.value = target; } catch { /* ignore */ }
-        }
+        const now = this.ctx.currentTime;
+        safeSetTarget(gainParam, target, now, Math.max(0.02, Number(tc) || 0.12));
     }
 
     playRoundBanner(isBossRound = false) {
@@ -2708,6 +2918,7 @@ class SoundManager {
     playBossEntrance(bossId = '', isBigBoss = false) {
         this._ensureContextActive();
         if (this.muted || !this._checkCooldown(`bossEntrance:${bossId}`, 300)) return;
+        this.triggerMicroDuck('fx:bossEntrance', { targetGain: 0.60, durationMs: 360 });
         this._playToneLayer({
             type: 'sine',
             freq: isBigBoss ? 120 : 145,
@@ -2746,6 +2957,7 @@ class SoundManager {
     playBossBreak() {
         this._ensureContextActive();
         if (this.muted || !this._checkCooldown('bossBreak', 140)) return;
+        this.triggerMicroDuck('fx:bossBreak', { targetGain: 0.60, durationMs: 280 });
         this._playNoiseLayer({ volume: 0.11, duration: 0.16, filterType: 'highpass', freq: 1800, endFreq: 720, output: 'hall', priority: 'high' });
         this._playToneLayer({ type: 'sine', freq: 170, endFreq: 48, volume: 0.17, duration: 0.36, attack: 0.003, output: 'hall', priority: 'high' });
         [5, 7, 10].forEach((st, idx) => {
@@ -2763,6 +2975,7 @@ class SoundManager {
     playBossEnrage() {
         this._ensureContextActive();
         if (this.muted || !this._checkCooldown('bossEnrage', 240)) return;
+        this.triggerMicroDuck('fx:bossEnrage', { targetGain: 0.60, durationMs: 320 });
         this._playToneLayer({
             type: 'sawtooth',
             freq: 110,
@@ -2913,7 +3126,7 @@ class SoundManager {
 
         chainEnd.connect(gain);
         this._connectOutput(gain, output, pan);
-        this._trackVoice(osc);
+        this._trackVoice(osc, priority);
         osc.start(startAt);
         osc.stop(endAt + 0.03);
         return true;
@@ -3045,6 +3258,336 @@ class SoundManager {
             type: 'sine', freq: 520, endFreq: 1180, volume: 0.055, duration: 0.28,
             attack: 0.01, glide: 0.1, filterType: 'highpass', filterFreq: 420, output: 'hall', priority: 'high',
         });
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════
+    //  [Ver 16.2 · Tier 3] 首领专属预警钟鸣 / 濒危心跳 / 炼金工坊低电平环境音
+    //  全部严格走 safeSetTarget + _playSafeToneLayer（QA 铁律 11）
+    // ═══════════════════════════════════════════════════════════════════════
+
+    /**
+     * Boss 回合行动预警专属钟鸣（替换平淡 200Hz sine，触发微观 BGM 闪避）
+     */
+    playBossTelegraphCue(bossType = '', actionKind = '', opts = {}) {
+        this._ensureContextActive();
+        if (this.muted || !this._checkCooldown(`bossTelegraph:${bossType}`, 260)) return;
+        const pan = this._resolveSpatialPan(opts, 0);
+        const kind = String(actionKind || '').toLowerCase();
+        this.triggerMicroDuck('fx:bossTelegraph', { targetGain: 0.64, durationMs: 320 });
+
+        // 1) 大教堂青铜丧钟基底（D2 + D3 + 2.76x 金属泛音）
+        this._playSafeToneLayer({
+            type: 'sine',
+            freq: 146.83,
+            endFreq: 73.42,
+            volume: 0.145,
+            duration: 0.56,
+            attack: 0.008,
+            glide: 0.14,
+            output: 'hall',
+            pan,
+            priority: 'high',
+        });
+        this._playSafeToneLayer({
+            type: 'triangle',
+            freq: 146.83 * 2.76,
+            endFreq: 146.83 * 2.72,
+            volume: 0.055,
+            duration: 0.44,
+            attack: 0.004,
+            glide: 0.18,
+            filterType: 'lowpass',
+            filterFreq: 1850,
+            filterEndFreq: 680,
+            output: 'hall',
+            pan: pan * 0.7,
+            priority: 'high',
+        });
+
+        // 2) 按动作语义细分音色气质（弹幕齐射 / 增益护盾 / 召唤与深渊牵引）
+        if (/volley|barrage|spit|crossfire|decree/.test(kind)) {
+            this._playSafeToneLayer({
+                type: 'sawtooth',
+                freq: 293.66,
+                endFreq: 466.16,
+                volume: 0.058,
+                duration: 0.34,
+                delay: 0.04,
+                attack: 0.025,
+                glide: 0.12,
+                filterType: 'bandpass',
+                filterFreq: 920,
+                filterEndFreq: 2100,
+                output: 'hall',
+                pan,
+                priority: 'high',
+            });
+        } else if (/buff|surge|rally|mend|heal/.test(kind)) {
+            this._playSafeToneLayer({
+                type: 'triangle',
+                freq: 220.0,
+                endFreq: 293.66,
+                volume: 0.068,
+                duration: 0.42,
+                delay: 0.03,
+                attack: 0.03,
+                glide: 0.16,
+                filterType: 'lowpass',
+                filterFreq: 1400,
+                output: 'hall',
+                pan,
+                priority: 'high',
+            });
+        } else {
+            this._playSafeToneLayer({
+                type: 'sawtooth',
+                freq: 110.0,
+                endFreq: 55.0,
+                volume: 0.082,
+                duration: 0.46,
+                attack: 0.02,
+                glide: 0.18,
+                filterType: 'lowpass',
+                filterFreq: 520,
+                filterEndFreq: 180,
+                output: 'hall',
+                pan,
+                priority: 'high',
+            });
+        }
+    }
+
+    /**
+     * 低血线/防线濒危心跳低频脉冲（仅由 HybridMusicController 在 danger >= 0.65 时低调触发）
+     */
+    playDangerHeartbeat(dangerRatio = 0.7) {
+        if (this.muted || !this.ctx || this.ctx.state !== 'running') return false;
+        const r = clamp(Number(dangerRatio) || 0.7, 0.5, 1.0);
+        const cdMs = Math.round(920 - r * 200);
+        if (!this._checkCooldown('dangerHeartbeat', cdMs)) return false;
+        const vol = 0.032 + r * 0.024;
+        this._playSafeToneLayer({
+            type: 'sine',
+            freq: 58,
+            endFreq: 38,
+            volume: vol,
+            duration: 0.12,
+            attack: 0.008,
+            glide: 0.045,
+            output: 'master',
+            priority: 'high',
+        });
+        this._playSafeToneLayer({
+            type: 'sine',
+            freq: 64,
+            endFreq: 40,
+            volume: vol * 0.78,
+            duration: 0.11,
+            delay: 0.16,
+            attack: 0.008,
+            glide: 0.045,
+            output: 'master',
+            priority: 'high',
+        });
+        return true;
+    }
+
+    isWorkshopAmbienceEnabled() {
+        return !!this.workshopAmbienceEnabled;
+    }
+
+    setWorkshopAmbienceEnabled(enabled, { persist = true } = {}) {
+        const next = !!enabled;
+        this.workshopAmbienceEnabled = next;
+        if (persist) writeWorkshopAmbiencePref(next);
+        if (!next) {
+            this.stopWorkshopAmbience({ keepWanted: true });
+        } else if (this._ambienceWanted && !this.muted) {
+            this.startWorkshopAmbience(this._ambienceScene || 'workshop');
+        }
+        return this.workshopAmbienceEnabled;
+    }
+
+    toggleWorkshopAmbience() {
+        return this.setWorkshopAmbienceEnabled(!this.workshopAmbienceEnabled, { persist: true });
+    }
+
+    _syncAmbienceLevel() {
+        if (!this.ambienceGain?.gain || !this.ctx) return;
+        const target = (this._ambienceActive && this.workshopAmbienceEnabled && !this.muted)
+            ? clamp(0.062 * Math.max(0.15, Number(this.bgmVolume) || 0), 0.004, 0.085)
+            : 0.0001;
+        safeSetTarget(this.ambienceGain.gain, target, this.ctx.currentTime, 0.25);
+    }
+
+    _cleanupAmbienceNodes() {
+        if (this._ambienceTimer) {
+            clearTimeout(this._ambienceTimer);
+            this._ambienceTimer = null;
+        }
+        if (this._ambienceBed) {
+            const { source, bp, lp } = this._ambienceBed;
+            this._ambienceBed = null;
+            try { source?.stop?.(); } catch { /* ignore */ }
+            try { source?.disconnect?.(); } catch { /* ignore */ }
+            try { bp?.disconnect?.(); } catch { /* ignore */ }
+            try { lp?.disconnect?.(); } catch { /* ignore */ }
+        }
+    }
+
+    _triggerAmbienceGrain() {
+        if (!this._ambienceActive || !this.workshopAmbienceEnabled || this.muted) return;
+        if (!this.ctx || this.ctx.state !== 'running' || !this.ambienceGain) return;
+        const now = this.ctx.currentTime;
+        try {
+            // 随机生成轻柔蒸馏玻璃气泡 或 暖炉炭火微爆裂（直入 ambienceGain 受 -24dB 控制）
+            if (Math.random() < 0.6) {
+                const osc = this.ctx.createOscillator();
+                const g = this.ctx.createGain();
+                const f0 = 320 + Math.random() * 240;
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(f0, now);
+                safeSetTarget(osc.frequency, f0 * 1.75, now + 0.006, 0.025);
+                g.gain.setValueAtTime(0.0005, now);
+                safeSetTarget(g.gain, 0.16, now + 0.002, 0.012);
+                safeSetTarget(g.gain, 0.0005, now + 0.032, 0.018);
+                osc.connect(g);
+                g.connect(this.ambienceGain);
+                osc.onended = () => {
+                    try { osc.disconnect(); g.disconnect(); } catch { /* ignore */ }
+                };
+                osc.start(now);
+                osc.stop(now + 0.09);
+            } else if (this.noiseBuffer) {
+                const src = this.ctx.createBufferSource();
+                const bp = this.ctx.createBiquadFilter();
+                const g = this.ctx.createGain();
+                src.buffer = this.noiseBuffer;
+                bp.type = 'bandpass';
+                bp.frequency.setValueAtTime(2200 + Math.random() * 1400, now);
+                bp.Q.setValueAtTime(2.8, now);
+                g.gain.setValueAtTime(0.0005, now);
+                safeSetTarget(g.gain, 0.12, now + 0.002, 0.008);
+                safeSetTarget(g.gain, 0.0005, now + 0.014, 0.012);
+                src.connect(bp);
+                bp.connect(g);
+                g.connect(this.ambienceGain);
+                src.onended = () => {
+                    try { src.disconnect(); bp.disconnect(); g.disconnect(); } catch { /* ignore */ }
+                };
+                const offset = Math.random() * Math.max(0.1, (this.noiseBuffer.duration || 2) - 0.1);
+                src.start(now, offset, 0.045);
+            }
+        } catch { /* ignore */ }
+    }
+
+    _scheduleAmbienceGrains() {
+        if (this._ambienceTimer) {
+            clearTimeout(this._ambienceTimer);
+            this._ambienceTimer = null;
+        }
+        if (!this._ambienceActive || !this.workshopAmbienceEnabled || this.muted) return;
+        const delayMs = 950 + Math.floor(Math.random() * 1150);
+        this._ambienceTimer = setTimeout(() => {
+            this._ambienceTimer = null;
+            if (!this._ambienceActive) return;
+            this._triggerAmbienceGrain();
+            this._scheduleAmbienceGrains();
+        }, delayMs);
+        if (this._ambienceTimer && typeof this._ambienceTimer.unref === 'function') {
+            this._ambienceTimer.unref();
+        }
+    }
+
+    /**
+     * 启动工坊/非战斗阶段 -24dB 低电平炉火+蒸馏气泡环境音
+     */
+    startWorkshopAmbience(scene = 'workshop') {
+        this._ambienceScene = String(scene || 'workshop');
+        this._ambienceWanted = true;
+        if (!this.workshopAmbienceEnabled || this.muted || !this.ctx || this.ctx.state === 'suspended') {
+            return false;
+        }
+        if (this._ambienceStopTimer) {
+            clearTimeout(this._ambienceStopTimer);
+            this._ambienceStopTimer = null;
+        }
+        const now = this.ctx.currentTime;
+        const targetGain = clamp(0.062 * Math.max(0.15, Number(this.bgmVolume) || 0), 0.004, 0.085);
+        if (this._ambienceBed && this._ambienceBed.source) {
+            this._ambienceActive = true;
+            safeSetTarget(
+                this._ambienceBed.bp?.frequency,
+                scene === 'anvil' || scene === 'furnace' ? 210 : 250,
+                now,
+                0.25
+            );
+            safeSetTarget(this.ambienceGain.gain, targetGain, now, 0.35);
+            this._scheduleAmbienceGrains();
+            return true;
+        }
+        if (!this.noiseBuffer) return false;
+        try {
+            this._cleanupAmbienceNodes();
+            const source = this.ctx.createBufferSource();
+            source.buffer = this.noiseBuffer;
+            source.loop = true;
+
+            const bp = this.ctx.createBiquadFilter();
+            bp.type = 'bandpass';
+            bp.frequency.setValueAtTime(scene === 'anvil' || scene === 'furnace' ? 210 : 250, now);
+            bp.Q.setValueAtTime(0.85, now);
+
+            const lp = this.ctx.createBiquadFilter();
+            lp.type = 'lowpass';
+            lp.frequency.setValueAtTime(620, now);
+
+            source.connect(bp);
+            bp.connect(lp);
+            lp.connect(this.ambienceGain);
+            source.start(now);
+
+            this._ambienceBed = { source, bp, lp };
+            this._ambienceActive = true;
+            safeSetTarget(this.ambienceGain.gain, targetGain, now, 0.45);
+            this._scheduleAmbienceGrains();
+            return true;
+        } catch {
+            this._cleanupAmbienceNodes();
+            this._ambienceActive = false;
+            return false;
+        }
+    }
+
+    /**
+     * 平滑停止工坊环境音并释放全部节点与定时器（零泄漏）
+     */
+    stopWorkshopAmbience({ immediate = false, keepWanted = false } = {}) {
+        if (!keepWanted) this._ambienceWanted = false;
+        if (this._ambienceTimer) {
+            clearTimeout(this._ambienceTimer);
+            this._ambienceTimer = null;
+        }
+        if (this._ambienceStopTimer) {
+            clearTimeout(this._ambienceStopTimer);
+            this._ambienceStopTimer = null;
+        }
+        if (!this._ambienceActive && !this._ambienceBed) return false;
+        this._ambienceActive = false;
+        const now = this.ctx?.currentTime || 0;
+        safeSetTarget(this.ambienceGain?.gain, 0.0001, now, immediate ? 0.02 : 0.14);
+        if (immediate) {
+            this._cleanupAmbienceNodes();
+        } else {
+            this._ambienceStopTimer = setTimeout(() => {
+                this._ambienceStopTimer = null;
+                if (!this._ambienceActive) this._cleanupAmbienceNodes();
+            }, 340);
+            if (this._ambienceStopTimer && typeof this._ambienceStopTimer.unref === 'function') {
+                this._ambienceStopTimer.unref();
+            }
+        }
+        return true;
     }
 }
 

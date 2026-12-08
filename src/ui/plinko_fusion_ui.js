@@ -1116,6 +1116,7 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
     root.setAttribute('role', 'dialog');
     root.setAttribute('aria-modal', 'true');
     root.setAttribute('aria-label', '炼金倍率熔炉');
+    audio.startWorkshopAmbience?.('furnace');
 
     const session = {
         game,

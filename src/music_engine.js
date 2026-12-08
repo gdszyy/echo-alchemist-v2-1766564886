@@ -2001,6 +2001,25 @@ class MusicEngine {
         this._updateThreatZone();
     }
 
+    setPlayerDanger(ratio) {
+        const r = Math.max(0, Math.min(1, Number(ratio) || 0));
+        this._playerDanger = r;
+        if (!this.ctx || this._isContextSuspended()) return;
+        const t = this.ctx.currentTime;
+        const nextPresence = r > 0.35 ? Math.max(0.8, 3.2 - r * 2.4) : 3.2;
+        const nextAir = r > 0.35 ? Math.max(-1.5, 2.4 - r * 3.8) : 2.4;
+        try {
+            if (this.presenceEQ?.gain) {
+                this.presenceEQ.gain.cancelScheduledValues?.(t);
+                this.presenceEQ.gain.setTargetAtTime(nextPresence, t, 0.25);
+            }
+            if (this.airShelf?.gain) {
+                this.airShelf.gain.cancelScheduledValues?.(t);
+                this.airShelf.gain.setTargetAtTime(nextAir, t, 0.25);
+            }
+        } catch { /* ignore */ }
+    }
+
     setThreatToBoss(on) { this._threatToBoss = !!on; }
 
     _startApproach() {

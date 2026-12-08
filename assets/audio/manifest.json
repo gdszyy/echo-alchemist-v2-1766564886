@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "packName": "dark-alchemy-scheme-c",
   "version": "13.7.0",
-  "generatedAt": "2026-12-07T13:41:12.682Z",
+  "generatedAt": "2026-12-08T03:00:19.804Z",
   "musicalSpec": {
     "key": "D Harmonic Minor / D Phrygian Dominant",
     "rootNote": "D2",
@@ -63,7 +63,10 @@
   "bossThemes": {},
   "sfx": {
     "gacha_shaker_clink": {
-      "urls": [],
+      "urls": [
+        "assets/audio/sfx/gacha_shaker_clink_01.wav",
+        "assets/audio/sfx/gacha_shaker_clink_02.wav"
+      ],
       "bus": "peg",
       "gain": 0.24,
       "rateRange": [
@@ -75,7 +78,10 @@
       "label": "混汞摇球釜玻璃珠与黄铜碰撞"
     },
     "gacha_gate_open": {
-      "urls": [],
+      "urls": [
+        "assets/audio/sfx/gacha_gate_open_01.wav",
+        "assets/audio/sfx/gacha_gate_open_02.wav"
+      ],
       "bus": "peg",
       "gain": 0.34,
       "rateRange": [
@@ -87,7 +93,10 @@
       "label": "分馏仪黄铜总闸开启"
     },
     "gacha_wheel_open": {
-      "urls": [],
+      "urls": [
+        "assets/audio/sfx/gacha_wheel_open_01.wav",
+        "assets/audio/sfx/gacha_wheel_open_02.wav"
+      ],
       "bus": "peg",
       "gain": 0.28,
       "rateRange": [
@@ -99,7 +108,10 @@
       "label": "十二曜黄铜分馏轮绿金通行棘轮"
     },
     "gacha_wheel_locked": {
-      "urls": [],
+      "urls": [
+        "assets/audio/sfx/gacha_wheel_locked_01.wav",
+        "assets/audio/sfx/gacha_wheel_locked_02.wav"
+      ],
       "bus": "peg",
       "gain": 0.34,
       "rateRange": [
@@ -111,7 +123,10 @@
       "label": "暗铁死格重锁落栓"
     },
     "gacha_rare_slowmo": {
-      "urls": [],
+      "urls": [
+        "assets/audio/sfx/gacha_rare_slowmo_01.wav",
+        "assets/audio/sfx/gacha_rare_slowmo_02.wav"
+      ],
       "bus": "hall",
       "gain": 0.42,
       "rateRange": [
@@ -123,7 +138,10 @@
       "label": "高稀有度金光时间膨胀与大教堂圣钟"
     },
     "gacha_golden_reveal": {
-      "urls": [],
+      "urls": [
+        "assets/audio/sfx/gacha_golden_reveal_01.wav",
+        "assets/audio/sfx/gacha_golden_reveal_02.wav"
+      ],
       "bus": "hall",
       "gain": 0.46,
       "rateRange": [
@@ -135,7 +153,10 @@
       "label": "高稀有/奇迹珠凯旋出货钟鸣"
     },
     "forge_peg_hit": {
-      "urls": [],
+      "urls": [
+        "assets/audio/sfx/forge_peg_hit_01.wav",
+        "assets/audio/sfx/forge_peg_hit_02.wav"
+      ],
       "bus": "peg",
       "gain": 0.24,
       "rateRange": [
@@ -147,7 +168,10 @@
       "label": "炼金倍率熔炉秘银钉盘撞击"
     },
     "forge_orb_showcase": {
-      "urls": [],
+      "urls": [
+        "assets/audio/sfx/forge_orb_showcase_01.wav",
+        "assets/audio/sfx/forge_orb_showcase_02.wav"
+      ],
       "bus": "hall",
       "gain": 0.36,
       "rateRange": [
@@ -159,7 +183,10 @@
       "label": "3D 元素珠慢动作特写悬停折射"
     },
     "forge_evolve_burst": {
-      "urls": [],
+      "urls": [
+        "assets/audio/sfx/forge_evolve_burst_01.wav",
+        "assets/audio/sfx/forge_evolve_burst_02.wav"
+      ],
       "bus": "hall",
       "gain": 0.48,
       "rateRange": [
@@ -171,7 +198,10 @@
       "label": "齐心融核进化淬火光爆"
     },
     "refine_quench_ok": {
-      "urls": [],
+      "urls": [
+        "assets/audio/sfx/refine_quench_ok_01.wav",
+        "assets/audio/sfx/refine_quench_ok_02.wav"
+      ],
       "bus": "hall",
       "gain": 0.46,
       "rateRange": [
@@ -183,7 +213,10 @@
       "label": "超凡淬火成功（赤铁入油蒸汽+古铜圣钟）"
     },
     "refine_crack": {
-      "urls": [],
+      "urls": [
+        "assets/audio/sfx/refine_crack_01.wav",
+        "assets/audio/sfx/refine_crack_02.wav"
+      ],
       "bus": "peg",
       "gain": 0.4,
       "rateRange": [
@@ -195,7 +228,10 @@
       "label": "超凡淬火微裂（黑曜石与玻璃脆裂）"
     },
     "combat_shoot": {
-      "urls": [],
+      "urls": [
+        "assets/audio/sfx/combat_shoot_01.wav",
+        "assets/audio/sfx/combat_shoot_02.wav"
+      ],
       "bus": "master",
       "gain": 0.3,
       "rateRange": [
@@ -207,7 +243,10 @@
       "label": "黄铜炼金机匣弹珠击发"
     },
     "combat_hit_pyro": {
-      "urls": [],
+      "urls": [
+        "assets/audio/sfx/combat_hit_pyro_01.wav",
+        "assets/audio/sfx/combat_hit_pyro_02.wav"
+      ],
       "bus": "hall",
       "gain": 0.34,
       "rateRange": [
@@ -219,7 +258,10 @@
       "label": "烈焰炼金油点燃轰鸣"
     },
     "combat_hit_cryo": {
-      "urls": [],
+      "urls": [
+        "assets/audio/sfx/combat_hit_cryo_01.wav",
+        "assets/audio/sfx/combat_hit_cryo_02.wav"
+      ],
       "bus": "hall",
       "gain": 0.34,
       "rateRange": [
@@ -231,7 +273,10 @@
       "label": "寒冰水晶结霜脆裂"
     },
     "combat_hit_lightning": {
-      "urls": [],
+      "urls": [
+        "assets/audio/sfx/combat_hit_lightning_01.wav",
+        "assets/audio/sfx/combat_hit_lightning_02.wav"
+      ],
       "bus": "hall",
       "gain": 0.36,
       "rateRange": [
@@ -243,7 +288,10 @@
       "label": "特斯拉炼金线圈电弧击穿"
     },
     "combat_hit_venom": {
-      "urls": [],
+      "urls": [
+        "assets/audio/sfx/combat_hit_venom_01.wav",
+        "assets/audio/sfx/combat_hit_venom_02.wav"
+      ],
       "bus": "master",
       "gain": 0.32,
       "rateRange": [
@@ -255,7 +303,10 @@
       "label": "剧毒酸液烧杯沸腾腐蚀"
     },
     "combat_explosion": {
-      "urls": [],
+      "urls": [
+        "assets/audio/sfx/combat_explosion_01.wav",
+        "assets/audio/sfx/combat_explosion_02.wav"
+      ],
       "bus": "hall",
       "gain": 0.44,
       "rateRange": [
@@ -267,7 +318,10 @@
       "label": "炼金爆破药瓶深沉轰鸣"
     },
     "ui_brass_click": {
-      "urls": [],
+      "urls": [
+        "assets/audio/sfx/ui_brass_click_01.wav",
+        "assets/audio/sfx/ui_brass_click_02.wav"
+      ],
       "bus": "peg",
       "gain": 0.24,
       "rateRange": [

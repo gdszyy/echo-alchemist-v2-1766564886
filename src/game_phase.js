@@ -2161,7 +2161,7 @@ phase_gathering_getRandomPegType() {
         });
         this.currentSession = this.gatheringSessions[0] || null;
         this.ui_updateGatheringQueueUI();
-        audio.playShoot();
+        audio.playShoot({ x: pos?.x, width: this.width });
         return true;
     },
 
@@ -2970,6 +2970,31 @@ phase_gathering_getRandomPegType() {
     },
 
     /**
+     * [Ver 16.2 · Tier 3] 根据最近敌人距失败线距离与护盾实时驱动 BGM 危险层低通与濒危心跳
+     */
+    _phase_syncCombatAudioDanger(maxEnemyBottomY = -Infinity) {
+        const music = typeof window !== 'undefined' ? window.__music : null;
+        if (!music || typeof music.setPlayerDanger !== 'function') return;
+        this._dangerAudioTick = (this._dangerAudioTick || 0) + 1;
+        if ((this._dangerAudioTick % 12) !== 1 && maxEnemyBottomY !== -Infinity) return;
+
+        let nextDanger = 0;
+        if (this.phase === 'combat' && !this.gameOver && Number.isFinite(maxEnemyBottomY) && maxEnemyBottomY > 0) {
+            const defeatY = Number(this.defeatLineY) || ((Number(this.height) || 844) - 120);
+            const cellH = Math.max(24, Number(this.enemyHeight) || 50);
+            const gridDist = Math.max(0, (defeatY - maxEnemyBottomY) / cellH);
+            let pressure = Math.max(0, Math.min(1, 1 - (gridDist - 0.65) / 2.6));
+            if ((this.playerShield || 0) > 0) pressure *= 0.72;
+            nextDanger = pressure;
+        }
+        const prev = Number(this._lastAudioDangerRatio);
+        if (!Number.isFinite(prev) || Math.abs(nextDanger - prev) >= 0.06 || (nextDanger === 0 && prev > 0)) {
+            this._lastAudioDangerRatio = nextDanger;
+            music.setPlayerDanger(nextDanger);
+        }
+    },
+
+    /**
      * @method phase_playChargeUpgradeFX
      * @description [perfect-clear-upgrade] 播放剩余弹药"蓄能升级"显著特效。
      *              围墙清空时若仍有剩余子弹，触发本特效并将每发子弹累加属性 +1。
@@ -3283,7 +3308,7 @@ phase_gathering_getRandomPegType() {
                     this.render_queueLauncherBarrelFireEffect(shot.vel, shot.recipe);
                 }
                 this.spawn_spawnBullet(spawnX, spawnY, shot.vel, shot.recipe, shot.shotId, shot.isLast);
-                audio.playShoot();
+                audio.playShoot({ x: spawnX, width: this.width });
                 if (shot.greedyWheelChain) {
                     this.phase_queueGreedyWheelPrelude(shot, spawnX, spawnY);
                 }
@@ -3456,6 +3481,7 @@ phase_gathering_getRandomPegType() {
             // C. 绘制游戏实体
             let activeEnemies = 0;
             let anyEnemyMoving = false;
+            let maxEnemyDangerY = -Infinity;
             this.enemies.forEach(e => {
                 if (e.active) {
                     e.update(this.timeScale, this);
@@ -3469,6 +3495,10 @@ phase_gathering_getRandomPegType() {
                     if (inWallAndClearable || (e.type === 'boss' && (e.entranceTimer > 0 || e._pendingEntrance))) {
                         activeEnemies++;
                     }
+                    if (e.pos && e.pos.y > 0) {
+                        const bottomY = e.pos.y + (e.height || this.enemyHeight || 48) * 0.5;
+                        if (bottomY > maxEnemyDangerY) maxEnemyDangerY = bottomY;
+                    }
                     if (Math.abs(e.pos.y - e.dropTargetY) > 1) anyEnemyMoving = true;
                 } else if (e._burnEffect || e._electrocuteEffect || e._venomEffect || e._windMarkEffect) {
                     // [持续特效残留修复] 敌人因非 HP 死亡路径（被吞噬 / Boss 落点清除等）失活，
@@ -3477,6 +3507,9 @@ phase_gathering_getRandomPegType() {
                     if (typeof e.releasePersistentEffects === 'function') e.releasePersistentEffects();
                 }
             });
+            if (typeof this._phase_syncCombatAudioDanger === 'function') {
+                this._phase_syncCombatAudioDanger(maxEnemyDangerY);
+            }
 
             // [猎人本能] 绘制持续标记特效：找到血量最低的活跃敌人并渲染动态瞄准十字准星
             if (this.ownedRelics && this.ownedRelics.includes('hunter_instinct')) {

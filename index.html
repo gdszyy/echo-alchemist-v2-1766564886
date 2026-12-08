@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>回声炼金师 (Echo Alchemist) - Ver 16.0</title>
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
-    <link id="workshop-editor-styles" rel="stylesheet" href="src/styles/workshop_editor.css?v=20261208-v161">
-    <link rel="stylesheet" href="src/styles/pinboard_infusion.css?v=20261208-v161">
+    <link id="workshop-editor-styles" rel="stylesheet" href="src/styles/workshop_editor.css?v=20261208-v162">
+    <link rel="stylesheet" href="src/styles/pinboard_infusion.css?v=20261208-v162">
     <script>
     // [美术模式] 首帧前给 <html> 加 art-pixel / art-bitmap 类（规则与 src/render/art_mode.js 一致：
     // URL ?art=pixel|bitmap > localStorage ea_art_mode > 默认 pixel）。详见 docs/design/pixel_art_mode.md。
@@ -4996,24 +4996,24 @@
         }
     </style>
     <!-- Phase 5A: 位图化 UI 样式覆盖层 -->
-    <link rel="stylesheet" href="src/styles/bitmap_ui.css?v=20261208-v161">
+    <link rel="stylesheet" href="src/styles/bitmap_ui.css?v=20261208-v162">
     <!-- 像素风：位图 url() → 程序化像素图变量（生成文件，仅像素模式由解析器同步插入，保证首帧不拉原图）
          + Tailwind 颜色 → 像素调色板（生成文件）+ 像素主题层（均按 html.art-pixel 作用域，位图模式下不生效） -->
     <script>
     if (document.documentElement.classList.contains('art-pixel')) {
-        document.write('<link rel="stylesheet" id="pixel-assets-css" href="src/styles/pixel_assets.css?v=20261208-v161">');
-        document.write('<link rel="stylesheet" id="pixel-palette-css" href="src/styles/pixel_palette.css?v=20261208-v161">');
+        document.write('<link rel="stylesheet" id="pixel-assets-css" href="src/styles/pixel_assets.css?v=20261208-v162">');
+        document.write('<link rel="stylesheet" id="pixel-palette-css" href="src/styles/pixel_palette.css?v=20261208-v162">');
     }
     </script>
     <!-- L0 统一暗黑炼金像素 UI 设计令牌与原子组件样式基座 -->
-    <link rel="stylesheet" href="src/ui/kit/tokens.css?v=20261208-v161">
-    <link rel="stylesheet" href="src/styles/pixel_theme.css?v=20261208-v161">
-    <link rel="stylesheet" href="src/styles/pixel_workshop.css?v=20261208-v161">
-    <link rel="stylesheet" href="src/styles/workshop_flow.css?v=20261208-v161">
-    <link rel="stylesheet" href="src/styles/plinko_fusion.css?v=20261208-v161">
-    <link rel="stylesheet" href="src/styles/marble_shop.css?v=20261208-v161">
-    <link rel="stylesheet" href="src/styles/pixel_rooms.css?v=20261208-v161">
-    <link rel="stylesheet" href="src/styles/pixel_training.css?v=20261208-v161">
+    <link rel="stylesheet" href="src/ui/kit/tokens.css?v=20261208-v162">
+    <link rel="stylesheet" href="src/styles/pixel_theme.css?v=20261208-v162">
+    <link rel="stylesheet" href="src/styles/pixel_workshop.css?v=20261208-v162">
+    <link rel="stylesheet" href="src/styles/workshop_flow.css?v=20261208-v162">
+    <link rel="stylesheet" href="src/styles/plinko_fusion.css?v=20261208-v162">
+    <link rel="stylesheet" href="src/styles/marble_shop.css?v=20261208-v162">
+    <link rel="stylesheet" href="src/styles/pixel_rooms.css?v=20261208-v162">
+    <link rel="stylesheet" href="src/styles/pixel_training.css?v=20261208-v162">
 </head>
 <body>
 <div id="app-wrapper">
@@ -5901,6 +5901,12 @@
                         <span class="ps-badge active" id="pause-audio-mode-badge">混合·合成护航</span>
                     </button>
 
+                    <button type="button" class="pause-setting-row active" id="pause-ambience-row" onclick="game.sys_toggleWorkshopAmbience(); game.ui_syncPauseSettings();">
+                        <span class="ps-icon">🕯️</span>
+                        <span class="ps-label" style="white-space:nowrap;">工坊环境音</span>
+                        <span class="ps-badge active" id="pause-ambience-badge">开启</span>
+                    </button>
+
                     <div class="pause-perf-row">
                         <span class="ps-icon">⚡</span>
                         <span class="ps-label">渲染品质</span>
@@ -6147,6 +6153,24 @@ game.sys_toggleAudioMode = () => {
     return nextMode;
 };
 
+// --- [Ver 16.2 · Tier 3] 炼金工坊炉火与蒸馏环境音开关 ---
+game.sys_toggleWorkshopAmbience = () => {
+    audio.resume();
+    let enabled = true;
+    if (typeof audio.toggleWorkshopAmbience === 'function') {
+        enabled = audio.toggleWorkshopAmbience();
+    } else {
+        const cur = localStorage.getItem('ea_workshop_ambience') !== 'false';
+        enabled = !cur;
+        localStorage.setItem('ea_workshop_ambience', enabled ? 'true' : 'false');
+    }
+    if (typeof game.ui_syncPauseSettings === 'function') game.ui_syncPauseSettings();
+    if (window.showToast) {
+        showToast(enabled ? '工坊环境音：开启（炉火与蒸馏气泡）' : '工坊环境音：关闭');
+    }
+    return enabled;
+};
+
 eventBus.on('audio:pack_loaded', () => {
     if (typeof game.ui_syncPauseSettings === 'function') game.ui_syncPauseSettings();
 });
@@ -6155,8 +6179,13 @@ eventBus.on('audio:pack_loaded', () => {
 eventBus.on('audio:ready', () => {
     const savedSfxVolume = localStorage.getItem('ea_sfx_volume');
     const savedBgmVolume = localStorage.getItem('ea_bgm_volume');
+    const savedAmbience = localStorage.getItem('ea_workshop_ambience');
     if (savedSfxVolume !== null) audio.setSfxVolume(parseFloat(savedSfxVolume));
     if (savedBgmVolume !== null) audio.setBgmVolume(parseFloat(savedBgmVolume));
+    if (savedAmbience !== null && typeof audio.setWorkshopAmbienceEnabled === 'function') {
+        audio.setWorkshopAmbienceEnabled(savedAmbience !== 'false', { persist: false });
+    }
+    if (typeof game.ui_syncPauseSettings === 'function') game.ui_syncPauseSettings();
     // 同步 UI 滑块
     const sfxSlider = document.getElementById('pause-sfx-volume');
     const bgmSlider = document.getElementById('pause-bgm-volume');

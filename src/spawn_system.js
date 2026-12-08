@@ -3494,10 +3494,10 @@ export const spawn_system = {
         const bossH = Math.round(this.enemyHeight * bossRows);                      // 整数像素高（整数格对齐）
         const bossBounds = this.sys_getCombatBounds ? this.sys_getCombatBounds() : { left: 0, right: this.width };
         const centerX = Math.round((bossBounds.left + bossBounds.right) / 2);  // 竞技场水平中心（取整，确保左右对称居中）
-        // spawnY 数学推导（顶边对齐）：Boss 顶边与第一行上边界对齐，体型放大时向下扩展（避免顶进 HUD）。
-        //   第一行上边界 = combatGridTopY - enemyHeight/2
-        //   spawnY = combatGridTopY - enemyHeight/2 + bossH/2，BOSS_BODY_SCALE=1 时退化为原值 combatGridTopY + enemyHeight/2
-        const spawnY = this.combatGridTopY - this.enemyHeight / 2 + bossH / 2;
+        // spawnY 数学推导（顶边对齐）：Boss 顶边与第一行上边界对齐，同时预留 24px 魂系 Boss 大血条净空，
+        // 避免 #boss-souls-bar (25..52px) 遮挡 Boss 头顶像素立绘与每回合行动预警图标。
+        const bossBarClearance = 24;
+        const spawnY = this.combatGridTopY - this.enemyHeight / 2 + bossH / 2 + bossBarClearance;
 
         const legacyBossHP = Math.floor(this.spawn_calculateBossHP(isBigBoss) * (bossCfg.hpMult || 1));
         // [v15.4 · DECISION-1] BM(d,τ) 只加 Boss 血量；τ0 / d ≤ 5 恒旧值（乘 1 逐位一致）
