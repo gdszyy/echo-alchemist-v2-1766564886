@@ -71,43 +71,83 @@ class Grid {
 
 function quality() { return globalThis.game?.perfQualityLevel || 'high'; }
 
-function trail(grid, entity, ramp) {
+function trail(grid, entity, ramp, radius = 2, tier = 0) {
     const head = projectToBuffer(grid.world,entity.pos.x,entity.pos.y);
-    drawPixelTrail(grid.ctx, entity, grid.world, head, ramp, 2, CONFIG.performance[quality()].pixelTrailSteps);
+    const budget = (CONFIG.performance[quality()] || CONFIG.performance.high).pixelTrailSteps;
+    drawPixelTrail(grid.ctx, entity, grid.world, head, ramp, radius, budget, Math.max(0, Math.min(5, tier)));
+}
+
+/** 子剑视觉阶位（1..5）→ 主色阶；随 level / 精炼 / 浓缩阶位升级。 */
+function sonSwordRamp(tier) {
+    if (tier >= 5) return brass;
+    if (tier >= 4) return fire;
+    if (tier >= 3) return blood;
+    if (tier >= 2) return arcane;
+    return ice;
 }
 
 // @perf-impact: 复用子剑数量门与弹丸尾迹预算，无独立动画对象。
+// patrol：清晰的巡回剑身 + 贴身流光；dive：破风双线 + 加粗长弧拖尾；recalling：黄铜尾羽回鞘。
 export function drawSonSword(ctx, sword) {
-    const embedded = sword.state === 'stuck', recalling = sword.state === 'recalling';
+    const state = sword.state;
+    const embedded = state === 'stuck', recalling = state === 'recalling', diving = state === 'dive';
     const pos = embedded && sword.stuckHost?.active
         ? {x:sword.stuckHost.pos.x+sword.stuckOffset.x,y:sword.stuckHost.pos.y+sword.stuckOffset.y}
         : sword.pos;
     const g = new Grid(ctx, pos, sword.angle);
-    const steel = sword.level >= 3 ? blood : sword.level >= 2 ? arcane : ice;
-    if (!embedded) trail(g,sword,recalling ? brass : steel);
+    const tier = Math.max(1, Math.min(5, Math.floor(Number(sword.masteryTier) || Number(sword.level) || 1)));
+    const steel = sonSwordRamp(tier);
+    const aura = tier >= 4 ? brass : steel;
+    // 1. 长弧拖尾（俯冲 / 母剑更粗，阶位越高尾色越亮）
+    if (!embedded) trail(g,sword,recalling ? brass : (diving ? steel : aura), diving || sword.isMotherBlade ? 3 : 2, tier - 1);
     const tip = embedded ? 2 : (sword.isMotherBlade ? 21 : 15);
+    // 2. 巡回剑身：统一 INK 描边 + 石板刃面 + 亮脊
     g.line(-9,0,tip,0,INK,5);
     if (!embedded) {
         g.polygon([[-2,-2],[tip,0],[-2,3]],slate[6]);
         g.line(-2,0,tip,0,slate[9]);
+        if (tier >= 3) g.line(-4,-1,tip-5,-1,slate[8]);
+        if (tier >= 5) g.line(-6,1,tip-8,1,brass[6]);
     }
+    // 3. 护手 / 剑柄（阶位越高护手越亮）
     g.line(-2,-5,-2,5,steel[2],3);
     g.line(-3,-5,-3,4,steel.at(-2));
     g.line(-9,0,-4,0,brass[3],2);
     g.line(-11,0,-9,0,steel.at(-1),3);
+    // 4. 回收尾羽 / 冲刺破风双线 / 穿刺标记
     if (recalling) {
         g.line(-12,-2,-16,-5,brass[5],2);
         g.line(-12,2,-16,5,brass[5],2);
+    } else if (diving) {
+        for (const side of [-1,1]) {
+            g.line(-4,side*3,-18,side*7,aura.at(-2),2);
+            g.line(-2,side*5,-12,side*9,steel.at(-1),1);
+        }
     } else if (!embedded && sword.passingThroughEnemy) {
         g.line(0,-4,7,-3,steel.at(-2));
         g.line(0,4,7,3,steel.at(-2));
     }
-    if (!sword.isMotherBlade && !recalling) g.line(-11,0,-15,3,steel[3],2);
+    // 5. 流光剑穗：母剑恒有，≥2 阶普通子剑同样飘动
     if (sword.isMotherBlade) {
         const pommel = projectToBuffer(g.m,-11,0), drop = Math.max(3,Math.round(12*g.s));
         ctx.fillStyle = blood[4];
         ctx.beginPath(); addLine(ctx,pommel.x,pommel.y,pommel.x+1,pommel.y+drop,2); ctx.fill();
+        const flick = Math.max(2,Math.round((diving ? 5 : 4)*g.s));
+        ctx.fillStyle = blood[5];
+        ctx.beginPath(); addLine(ctx,pommel.x+1,pommel.y+drop,pommel.x+(diving?3:2),pommel.y+drop+flick,2); ctx.fill();
+    } else if (!embedded && tier >= 2) {
+        const sway = Math.sin((Number(sword.vfxPulse) || 0) + (Number(sword.orbitClock) || 0) * 0.18) * (diving ? 2 : 1.2);
+        const pommel = projectToBuffer(g.m,-11,0), drop = Math.max(2,Math.round(9*g.s));
+        ctx.fillStyle = steel.at(-2);
+        ctx.beginPath(); addLine(ctx,pommel.x,pommel.y,pommel.x+Math.round(sway),pommel.y+drop,1); ctx.fill();
+        if (tier >= 4) {
+            ctx.fillStyle = brass[5];
+            ctx.beginPath();
+            addLine(ctx,pommel.x+Math.round(sway),pommel.y+drop,pommel.x+Math.round(sway*1.6),pommel.y+drop+Math.max(2,Math.round(4*g.s)),1);
+            ctx.fill();
+        }
     }
+    if (!sword.isMotherBlade && !recalling) g.line(-11,0,-15,3,steel[3],2);
     g.finish();
 }
 

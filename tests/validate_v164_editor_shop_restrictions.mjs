@@ -140,8 +140,12 @@ test('3. Plinko fusion NEVER extracts flying_sword/wind/overcharge/explosive/ech
             { key: 'pyro', weight: 1, multiplier: 2, gain: 2, bucket: 0 },
         ],
     });
+    // [Ver 17.1] clampSingleLayerSpecials 会把 laser/overcharge/echo 规范成显式的 0，
+    // 所以「未携带」现在表现为 falsy 的 0，而不是 key 缺失；业务契约仍是「绝不出货」。
     assert.equal(forged.product.wind, undefined);
-    assert.equal(forged.product.overcharge, undefined);
+    assert.ok(!forged.product.overcharge, `non-extractable overcharge must never reach the product (got ${forged.product.overcharge})`);
+    assert.ok(!forged.product.laser, 'non-extractable laser must never reach the product');
+    assert.ok(!forged.product.echo, 'non-extractable echo must never reach the product');
     assert.equal(forged.product.explosive, undefined);
     assert.ok((forged.product.pyro || 0) >= 2);
 });

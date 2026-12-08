@@ -6,7 +6,12 @@
  *    彻底规避 `isSingleShotLockedRecipe()` 清零连射的 -83% 伤害暴跌。
  *  - 所有精炼态统一存在 `recipe._refine`:
  *      { forms: { [formKey]: { rank: 1|2|3 } }, pity: { [formKey]: number }, lastRefinedRound: number|null }
- *  - 八大独立超凡形态 `formKey`：
+ * [Ver 17.1] 精炼台/熔炉已改为「浓缩转化（Attribute Condensation）」：
+ *  - 确定性 100% 消耗溢层换取永久乘区，落盘 `recipe._condensed[attrKey] = { rank, mult, totalCondensed, lastRound }`；
+ *  - 精炼台**不再产出** 8 大超凡形态（超凡子弹唯一出货途径：分馏仪 + 子弹包）；
+ *  - 下方 8 大形态的元数据/读接口（REFINEMENT_RECIPES、getRefineRank、getAllRefinedForms…）完整保留仅供图鉴与战斗钩子读取。
+ *
+ * 八大独立超凡形态 `formKey`（只读元数据）：
  *      1. wind       (🌪️ 疾风 · bounce)     Ⅰ 3→12(+10%/层) / Ⅱ 6→15 / Ⅲ 9→18，消耗 2/4/6，保底 2
  *      2. sword      (⚔️ 飞剑 · pierce)     Ⅰ 2→8(+15%/层)  / Ⅱ 4→10 / Ⅲ 6→12，消耗 1/2/4，保底 1
  *      3. cluster    (☄️ 集束星雨 · scatter) Ⅰ 2→8(+15%/层)  / Ⅱ 4→10 / Ⅲ 6→12，消耗 1/2/4，保底 1
@@ -18,6 +23,16 @@
  *                    Ⅰ 4→12(+10%/层) / Ⅱ 7→15 / Ⅲ 10→18，消耗 2/4/6，各在场元素保底 1
  */
 import { workshopCloneRecipes } from '../workshop_flow.js';
+import {
+    CONDENSATION_TIERS as CONDENSATION_TIER_TABLE,
+    STACKABLE_ATTR_KEYS,
+    clampSingleLayerSpecials,
+    getCondensedEntries,
+    getCondensedMultiplier,
+    getCondensedState,
+    getCondensedTotalRank,
+    readAttrLayers,
+} from './attribute_scaling.js';
 
 export const ELEMENTAL_REFINE_KEYS = Object.freeze(['pyro', 'cryo', 'lightning', 'venom']);
 export const MAX_REFINE_PER_RUN = 6;
@@ -142,7 +157,9 @@ export function markRefinementFormDiscovered(game, formKey) {
 export function isRefinementFeatureUnlocked(game, context = null) {
     if (!game) return false;
     const targets = collectRefinementTargets(game, context);
-    return targets.some(t => t.hasEligible || (Array.isArray(t.refinedForms) && t.refinedForms.length > 0));
+    return targets.some(t => t.hasEligible
+        || (Array.isArray(t.refinedForms) && t.refinedForms.length > 0)
+        || (Array.isArray(t.condensed) && t.condensed.length > 0));
 }
 
 const FORM_KEY_ALIASES = Object.freeze({
@@ -1262,29 +1279,427 @@ export function previewRefinement(recipe, formKey, opts = {}) {
 /**
  * 返回指定子弹当前满足条件的全部超凡精炼配方列表（按成功率降序）
  */
-export function getEligibleRefinements(recipe, opts = {}) {
-    if (!isRefinableBulletObject(recipe)) return [];
-    const list = [];
-    for (const def of REFINEMENT_RECIPE_LIST) {
-        const preview = previewRefinement(recipe, def.formKey, opts);
-        if (preview) {
-            list.push({
-                ...def,
-                eligible: true,
-                chance: preview.chance,
-                currentRank: preview.currentRank,
-                nextRank: preview.nextRank,
-                ticketApplied: preview.ticketApplied,
-                pityBonus: preview.pityBonus,
-                consumed: preview.consumed,
-                granted: preview.granted,
-                deltas: preview.deltas,
-                preview,
-            });
+// ============================================================================
+// [Ver 17.1] 浓缩转化（Attribute Condensation）—— 100% 确定性、消耗溢层换永久乘区
+//
+//  Ⅰ 精炼浓缩  门槛 ≥10  耗 4  留 ≥4   ×1.30
+//  Ⅱ 极境浓缩  门槛 ≥25  耗 10 留 ≥8   ×1.70
+//  Ⅲ 宗师浓缩  门槛 ≥50  耗 20 留 ≥14  ×2.30
+//  Ⅳ 临界浓缩  门槛 ≥100 耗 40 留 ≥24  ×3.20
+//
+//  落盘：recipe._condensed[attrKey] = { rank, mult, totalCondensed, lastRound }
+//  注意：浓缩**不写** `_refine.lastRefinedRound`，因此不会误锁倍率熔炉的「本回合已精炼」判定。
+// ============================================================================
+
+export const CONDENSATION_RANKS = CONDENSATION_TIER_TABLE;
+export const MAX_CONDENSATION_RANK = 4;
+
+const CONDENSATION_ATTR_DEFS = Object.freeze({
+    damage: Object.freeze({
+        id: 'damage', formKey: 'damage', attrKey: 'damage', sourceAttr: 'damage',
+        name: '伤害', fullName: '伤害浓缩', shortName: '伤害', sourceLabel: '伤害',
+        icon: '💥', color: '#f87171', bg: 'rgba(248, 113, 113, 0.18)', border: 'rgba(248, 113, 113, 0.72)',
+        desc: '将溢出伤害层层压缩为永久伤害乘区，百层后在弹体核心形成临界红金核。',
+    }),
+    bounce: Object.freeze({
+        id: 'bounce', formKey: 'bounce', attrKey: 'bounce', sourceAttr: 'bounce',
+        name: '弹射', fullName: '弹射浓缩', shortName: '弹射', sourceLabel: '弹射',
+        icon: '🎾', color: '#f9a8d4', bg: 'rgba(249, 168, 212, 0.18)', border: 'rgba(249, 168, 212, 0.72)',
+        desc: '把超出 14 次物理上限的弹跳压缩为动能蓄力，越浓缩越弹越痛。',
+    }),
+    pierce: Object.freeze({
+        id: 'pierce', formKey: 'pierce', attrKey: 'pierce', sourceAttr: 'pierce',
+        name: '穿透', fullName: '穿透浓缩', shortName: '穿透', sourceLabel: '穿透',
+        icon: '🗡️', color: '#93c5fd', bg: 'rgba(147, 197, 253, 0.18)', border: 'rgba(147, 197, 253, 0.72)',
+        desc: '把超出 10 次的穿透压缩为「越穿越痛」的递增倍率与穿透衰减减免。',
+    }),
+    scatter: Object.freeze({
+        id: 'scatter', formKey: 'scatter', attrKey: 'scatter', sourceAttr: 'scatter',
+        name: '散射', fullName: '散射浓缩', shortName: '散射', sourceLabel: '散射',
+        icon: '✳️', color: '#fbbf24', bg: 'rgba(251, 191, 36, 0.18)', border: 'rgba(251, 191, 36, 0.72)',
+        desc: '实体副弹硬锁 1 主 + 8 副，溢出的散射层全部化作副弹伤害乘区。',
+    }),
+    multicast: Object.freeze({
+        id: 'multicast', formKey: 'multicast', attrKey: 'multicast', sourceAttr: 'multicast',
+        name: '连射', fullName: '连射浓缩', shortName: '连射', sourceLabel: '连射',
+        icon: '🎯', color: '#38bdf8', bg: 'rgba(56, 189, 248, 0.18)', border: 'rgba(56, 189, 248, 0.72)',
+        desc: '总发数封顶 12 发，超出部分压缩为齐射伤害乘区，保住帧间隔手感。',
+    }),
+    pyro: Object.freeze({
+        id: 'pyro', formKey: 'pyro', attrKey: 'pyro', sourceAttr: 'pyro',
+        name: '火焰', fullName: '火焰浓缩', shortName: '火焰', sourceLabel: '火焰',
+        icon: '🔥', color: '#fb923c', bg: 'rgba(251, 146, 60, 0.18)', border: 'rgba(251, 146, 60, 0.72)',
+        desc: '溢出的火焰层压缩为白金炽核，燃温与层数双重收益。',
+    }),
+    cryo: Object.freeze({
+        id: 'cryo', formKey: 'cryo', attrKey: 'cryo', sourceAttr: 'cryo',
+        name: '冰霜', fullName: '冰霜浓缩', shortName: '冰霜', sourceLabel: '冰霜',
+        icon: '❄️', color: '#7dd3fc', bg: 'rgba(125, 211, 252, 0.18)', border: 'rgba(125, 211, 252, 0.72)',
+        desc: '溢出的冰霜层压缩为绝对零度晶冠，控场与低温增伤同步抬升。',
+    }),
+    lightning: Object.freeze({
+        id: 'lightning', formKey: 'lightning', attrKey: 'lightning', sourceAttr: 'lightning',
+        name: '闪电', fullName: '闪电浓缩', shortName: '闪电', sourceLabel: '闪电',
+        icon: '⚡', color: '#c4b5fd', bg: 'rgba(196, 181, 253, 0.18)', border: 'rgba(196, 181, 253, 0.72)',
+        desc: '溢出的闪电层压缩为高压雷网，导弧衰减更低、链伤更高。',
+    }),
+    venom: Object.freeze({
+        id: 'venom', formKey: 'venom', attrKey: 'venom', sourceAttr: 'venom',
+        name: '毒素', fullName: '毒素浓缩', shortName: '毒素', sourceLabel: '毒素',
+        icon: '☣️', color: '#86efac', bg: 'rgba(134, 239, 172, 0.18)', border: 'rgba(134, 239, 172, 0.72)',
+        desc: '溢出的毒素层压缩为荧光剧毒核，叠毒上限与每层跳伤同步抬升。',
+    }),
+});
+
+export const CONDENSATION_ATTR_LIST = Object.freeze(STACKABLE_ATTR_KEYS.map(key => CONDENSATION_ATTR_DEFS[key]));
+export const CONDENSATION_ATTR_MAP = CONDENSATION_ATTR_DEFS;
+
+/** 旧 8 大形态键 → 对应可浓缩属性（精炼台不再产出形态，点击旧卡改为浓缩） */
+const FORM_KEY_TO_CONDENSATION = Object.freeze({
+    wind: 'bounce',
+    sword: 'pierce',
+    cluster: 'scatter',
+    solar: 'pyro',
+    permafrost: 'cryo',
+    tesla: 'lightning',
+    plague: 'venom',
+    prism: '',
+});
+
+export function isCondensableAttrKey(attrKey) {
+    return typeof attrKey === 'string' && Object.prototype.hasOwnProperty.call(CONDENSATION_ATTR_DEFS, attrKey);
+}
+
+/** 解析任意「属性键 / 浓缩 token（damage:2 / condense:damage:2）/ 旧形态键」为可浓缩属性键 */
+export function normalizeCondensationAttrKey(token, recipe = null) {
+    if (typeof token !== 'string') return '';
+    let raw = token.trim();
+    if (!raw) return '';
+    if (raw.startsWith('condense:')) raw = raw.split(':')[1] || '';
+    else if (raw.includes(':') && !raw.startsWith('transcendent:')) raw = raw.split(':')[0];
+    if (isCondensableAttrKey(raw)) return raw;
+    const mapped = FORM_KEY_TO_CONDENSATION[raw];
+    if (mapped) return mapped;
+    if (raw === 'prism') {
+        // 棱镜反应核：取当前元素层数最高者浓缩
+        let best = '';
+        let bestLayers = 0;
+        for (const key of ELEMENTAL_REFINE_KEYS) {
+            const layers = readAttrLayers(recipe, key);
+            if (layers > bestLayers) {
+                bestLayers = layers;
+                best = key;
+            }
+        }
+        return best;
+    }
+    return '';
+}
+
+/** 解析浓缩 token：`damage` / `damage:3` / `condense:damage:3` / 旧形态键 → `{ attrKey, rank }` */
+export function parseCondensationToken(token, recipe = null) {
+    let rank = 0;
+    if (typeof token === 'string') {
+        const raw = token.trim();
+        if (raw.startsWith('condense:')) {
+            const parts = raw.split(':');
+            rank = Math.floor(Number(parts[2]) || 0);
+        } else if (raw.includes(':') && !raw.startsWith('transcendent:')) {
+            const parts = raw.split(':');
+            rank = Math.floor(Number(parts[1]) || 0);
         }
     }
-    list.sort((a, b) => (b.chance - a.chance) || (b.nextRank - a.nextRank));
+    const attrKey = normalizeCondensationAttrKey(token, recipe);
+    return { attrKey, rank: rank > 0 ? Math.min(MAX_CONDENSATION_RANK, rank) : 0 };
+}
+
+/** 读取某属性的浓缩态（与 `attribute_scaling.getCondensedState` 同一事实源） */
+export function getCondensationState(recipe, attrKey) {
+    return getCondensedState(recipe, attrKey);
+}
+
+/** 读取某属性距离下一阶浓缩的完整进度（供 UI 进度条 / 门槛提示） */
+export function getCondensationProgress(recipe, attrKey) {
+    const key = isCondensableAttrKey(attrKey) ? attrKey : '';
+    if (!key) return null;
+    const def = CONDENSATION_ATTR_DEFS[key];
+    const state = getCondensationState(recipe, key);
+    const layers = readAttrLayers(recipe, key);
+    const nextRank = Math.min(MAX_CONDENSATION_RANK, state.rank + 1);
+    const tier = CONDENSATION_RANKS[nextRank];
+    const maxed = state.rank >= MAX_CONDENSATION_RANK;
+    const keepAfter = maxed ? layers : Math.max(0, layers - tier.spend);
+    const affordable = !maxed && layers >= tier.threshold && keepAfter >= tier.keepFloor;
+    const progressRatio = maxed
+        ? 1
+        : Math.min(1, layers / Math.max(1, tier.threshold));
+    return {
+        attrKey: key,
+        def,
+        layers,
+        rank: state.rank,
+        rankRoman: CONDENSATION_RANKS[state.rank]?.roman || '',
+        mult: state.mult,
+        totalCondensed: state.totalCondensed,
+        maxed,
+        nextRank,
+        nextRoman: maxed ? '' : tier.roman,
+        nextMult: maxed ? state.mult : tier.mult,
+        threshold: maxed ? tier.threshold : tier.threshold,
+        spend: maxed ? 0 : tier.spend,
+        keepFloor: maxed ? 0 : tier.keepFloor,
+        keepAfter,
+        missingLayers: maxed ? 0 : Math.max(0, tier.threshold - layers),
+        canCondense: affordable,
+        progressRatio: Math.round(progressRatio * 10000) / 10000,
+        progressText: maxed
+            ? `${def.name} 已达 Ⅳ 阶临界浓缩`
+            : `${def.name} ${layers}/${tier.threshold} 层 · 浓缩${tier.roman}耗 ${tier.spend} 留 ≥${tier.keepFloor}`,
+    };
+}
+
+/** 列出当前子弹所有「可立即执行」的浓缩转化选项（按阶位从高到低、层数从多到少） */
+export function getCondensationOptions(recipe, _opts = {}) {
+    if (!isRefinableBulletObject(recipe)) return [];
+    const list = [];
+    for (const def of CONDENSATION_ATTR_LIST) {
+        const state = getCondensationState(recipe, def.attrKey);
+        if (state.rank >= MAX_CONDENSATION_RANK) continue;
+        const layers = readAttrLayers(recipe, def.attrKey);
+        // 允许直接跳到更高阶（只要层数与保留层都满足），给玩家真实的取舍空间
+        for (let rank = state.rank + 1; rank <= MAX_CONDENSATION_RANK; rank++) {
+            const tier = CONDENSATION_RANKS[rank];
+            if (!tier) continue;
+            if (layers < tier.threshold) continue;
+            const keepAfter = layers - tier.spend;
+            if (keepAfter < tier.keepFloor) continue;
+            const entry = {
+                ...def,
+                kind: 'condensation',
+                attrKey: def.attrKey,
+                formKey: def.attrKey,
+                rank,
+                roman: tier.roman,
+                mult: tier.mult,
+                threshold: tier.threshold,
+                spend: tier.spend,
+                keepFloor: tier.keepFloor,
+                keepAfter,
+                layers,
+                eligible: true,
+                chance: 1,
+                deterministic: true,
+                ticketApplied: false,
+                pityBonus: 0,
+                currentRank: state.rank,
+                nextRank: rank,
+                consumed: { [def.attrKey]: tier.spend },
+                granted: {},
+                deltas: { [def.attrKey]: -tier.spend },
+                progressText: `${def.name} ${layers} 层 · 浓缩${tier.roman}耗 ${tier.spend} 留 ${keepAfter}`,
+            };
+            entry.preview = {
+                kind: 'condensation',
+                attrKey: def.attrKey,
+                chance: 1,
+                currentRank: state.rank,
+                nextRank: rank,
+                ticketApplied: false,
+                pityBonus: 0,
+                consumed: entry.consumed,
+                deltas: entry.deltas,
+                layers,
+                keepAfter,
+            };
+            list.push(entry);
+        }
+    }
+    list.sort((a, b) => (b.rank - a.rank) || (b.layers - a.layers) || a.attrKey.localeCompare(b.attrKey));
     return list;
+}
+
+/** 供 UI 渲染的浓缩目录（9 属性 + 4 阶参数） */
+export function getCondensationCatalog() {
+    return {
+        attrs: CONDENSATION_ATTR_LIST,
+        ranks: CONDENSATION_RANKS,
+        maxRank: MAX_CONDENSATION_RANK,
+    };
+}
+
+/** 纯函数预览：不修改原配方，返回浓缩后的产物与前后对照 */
+export function previewCondensation(recipe, attrKey, opts = {}) {
+    if (!isRefinableBulletObject(recipe)) return null;
+    const key = normalizeCondensationAttrKey(attrKey, recipe);
+    if (!key) return null;
+    const state = getCondensationState(recipe, key);
+    if (state.rank >= MAX_CONDENSATION_RANK) return null;
+    const wanted = Number(opts?.rank);
+    const nextRank = Number.isFinite(wanted) && wanted > 0 ? Math.floor(wanted) : state.rank + 1;
+    if (nextRank <= state.rank || nextRank > MAX_CONDENSATION_RANK) return null;
+    const tier = CONDENSATION_RANKS[nextRank];
+    if (!tier) return null;
+    const layers = readAttrLayers(recipe, key);
+    if (layers < tier.threshold) return null;
+    const keepAfter = layers - tier.spend;
+    if (keepAfter < tier.keepFloor) return null;
+
+    const [product] = workshopCloneRecipes([recipe]);
+    if (!product) return null;
+    product[key] = keepAfter;
+    const prevBag = product._condensed && typeof product._condensed === 'object' ? product._condensed : {};
+    const prevTotal = Math.floor(Number(prevBag[key]?.totalCondensed) || 0);
+    const round = Math.max(1, Math.floor(Number(opts?.round ?? opts?.game?.round) || 1));
+    const nextEntry = {
+        rank: nextRank,
+        mult: tier.mult,
+        totalCondensed: prevTotal + tier.spend,
+        lastRound: round,
+    };
+    product._condensed = { ...prevBag, [key]: nextEntry };
+    clampSingleLayerSpecials(product);
+
+    return {
+        kind: 'condensation',
+        attrKey: key,
+        def: CONDENSATION_ATTR_DEFS[key],
+        chance: 1,
+        roll: 0,
+        ticketApplied: false,
+        pityBonus: 0,
+        currentRank: state.rank,
+        nextRank,
+        roman: tier.roman,
+        mult: tier.mult,
+        threshold: tier.threshold,
+        spend: tier.spend,
+        keepFloor: tier.keepFloor,
+        layers,
+        keepAfter,
+        consumed: { [key]: tier.spend },
+        deltas: { [key]: -tier.spend },
+        before: { layers, rank: state.rank, mult: state.mult },
+        after: product,
+        product,
+        condensed: nextEntry,
+    };
+}
+
+function normalizeCondensationTargetRef(targetRef) {
+    if (typeof targetRef === 'object' && targetRef !== null) {
+        return {
+            source: targetRef.source === 'vault' ? 'vault' : 'mag',
+            index: Number(targetRef.index),
+            context: targetRef.context || null,
+            standalone: !!targetRef.standalone,
+        };
+    }
+    return { source: 'mag', index: Number(targetRef), context: null, standalone: false };
+}
+
+/**
+ * [Ver 17.1] 浓缩转化执行入口（100% 确定性，绝不产出 8 大超凡形态）
+ * @param {object} game
+ * @param {number|{source:'mag'|'vault', index:number, context?:object, standalone?:boolean}} targetRef
+ * @param {string} attrKeyOrToken 可堆叠属性键（damage/bounce/…）或旧形态键（wind/sword/…）；
+ *        也接受 `damage:2` / `condense:damage:2` 指定目标阶位。
+ * @param {{ rank?: number, round?: number }} [opts]
+ */
+export function applyCondensationToBullet(game, targetRef, attrKeyOrToken, opts = {}) {
+    if (!game) return { ok: false, kind: 'condensation', reason: '缺少游戏上下文' };
+    const ref = normalizeCondensationTargetRef(targetRef);
+    if (!Number.isInteger(ref.index) || ref.index < 0) {
+        return { ok: false, kind: 'condensation', reason: '目标子弹槽位无效' };
+    }
+    const slot = resolveTargetSlot(game, ref);
+    if (slot.error) return { ok: false, kind: 'condensation', reason: slot.error };
+    const currentRecipe = slot.recipe;
+    if (!isRefinableBulletObject(currentRecipe)) {
+        return { ok: false, kind: 'condensation', reason: '临时或无效弹药不可浓缩' };
+    }
+    const parsed = parseCondensationToken(attrKeyOrToken, currentRecipe);
+    const attrKey = parsed.attrKey;
+    if (!attrKey) {
+        return { ok: false, kind: 'condensation', reason: '未知的可浓缩属性' };
+    }
+    const state = getCondensationState(currentRecipe, attrKey);
+    const layers = readAttrLayers(currentRecipe, attrKey);
+    const optRank = Math.floor(Number(opts?.rank) || 0);
+    const targetRank = optRank > 0
+        ? optRank
+        : (parsed.rank > 0 ? parsed.rank : Math.min(MAX_CONDENSATION_RANK, state.rank + 1));
+    const tier = CONDENSATION_RANKS[targetRank];
+    if (!tier) {
+        return { ok: false, kind: 'condensation', attrKey, reason: '浓缩阶位无效' };
+    }
+    if (targetRank <= state.rank) {
+        return { ok: false, kind: 'condensation', attrKey, reason: `该弹药已处于${CONDENSATION_RANKS[state.rank]?.roman || ''}阶浓缩（仅可向更高阶浓缩）` };
+    }
+    const keepAfter = layers - tier.spend;
+    if (layers < tier.threshold) {
+        return { ok: false, kind: 'condensation', attrKey, reason: `需${CONDENSATION_ATTR_DEFS[attrKey].name} ≥ ${tier.threshold} 层（当前 ${layers}）` };
+    }
+    if (keepAfter < tier.keepFloor) {
+        return { ok: false, kind: 'condensation', attrKey, reason: `浓缩${tier.roman}后需保留 ≥ ${tier.keepFloor} 层（当前仅 ${layers}）` };
+    }
+
+    const round = Math.max(1, Math.floor(Number(opts?.round ?? game.round) || 1));
+    const preview = previewCondensation(currentRecipe, attrKey, { rank: targetRank, round });
+    if (!preview) {
+        return { ok: false, kind: 'condensation', attrKey, reason: '不满足浓缩转化条件' };
+    }
+
+    const [clonedProduct] = workshopCloneRecipes([preview.product]);
+    slot.commit(clonedProduct);
+
+    game.runRefineCount = (Number(game.runRefineCount) || 0) + 1;
+    game.runCondenseCount = (Number(game.runCondenseCount) || 0) + 1;
+
+    return {
+        ok: true,
+        kind: 'condensation',
+        succeeded: true,
+        source: ref.source,
+        index: ref.index,
+        targetRef: { source: ref.source, index: ref.index },
+        attrKey,
+        formKey: attrKey,
+        recipeId: attrKey,
+        legacyFormKey: typeof attrKeyOrToken === 'string' && FORM_KEY_TO_CONDENSATION[attrKeyOrToken.trim()] !== undefined
+            ? attrKeyOrToken.trim()
+            : '',
+        def: preview.def,
+        chance: 1,
+        roll: 0,
+        ticketUsed: false,
+        prevRank: preview.currentRank,
+        rank: preview.nextRank,
+        roman: preview.roman,
+        mult: preview.mult,
+        before: preview.before,
+        after: clonedProduct,
+        recipe: clonedProduct,
+        product: clonedProduct,
+        consumed: preview.consumed,
+        granted: { [attrKey]: preview.mult },
+        deltas: preview.deltas,
+        lostLayers: preview.spend,
+        condensed: getCondensationState(clonedProduct, attrKey),
+        condensedTotalRank: getCondensedTotalRank(clonedProduct),
+        newPity: 0,
+        refundedFragments: 0,
+        runRefineCount: game.runRefineCount,
+        runCondenseCount: game.runCondenseCount,
+    };
+}
+
+// ============================================================================
+// 可浓缩目标列表（精炼台唯一入口，已全部代理到浓缩转化）
+// ============================================================================
+
+export function getEligibleRefinements(recipe, opts = {}) {
+    // [Ver 17.1] 精炼台可选项 = 浓缩转化选项（100% 确定性）；旧 8 大形态不再产出
+    return getCondensationOptions(recipe, opts);
 }
 
 function getStandaloneMagazine(game) {
@@ -1307,16 +1722,22 @@ export function collectRefinementTargets(game, context = null) {
 
     const pushTarget = (ref, label, recipe) => {
         if (!recipe) return;
-        const eligible = getEligibleRefinements(recipe, evalOpts);
+        const eligible = getCondensationOptions(recipe, evalOpts);
+        const condensed = getCondensedEntries(recipe);
         targets.push({
             ref,
             label,
             recipe,
             eligible,
+            condenseOptions: eligible,
             hasEligible: eligible.length > 0,
-            bestChance: eligible[0]?.chance || 0,
+            bestChance: eligible.length > 0 ? 1 : 0,
+            bestRank: eligible[0]?.rank || 0,
             refinedForms: getAllRefinedForms(recipe),
             refinedThisRound: isRefinedThisRound(recipe, game.round || 1),
+            condensed,
+            hasCondensation: condensed.length > 0,
+            condensedTotalRank: getCondensedTotalRank(recipe),
         });
     };
 
@@ -1441,150 +1862,142 @@ function resolveTargetSlot(game, ref) {
 }
 
 /**
- * 对现役弹匣（mag）或弹药库存（vault）中的指定子弹执行概率淬火精炼并持久化
+ * [Ver 17.1] 精炼台执行入口 —— 已全量代理到「浓缩转化（Attribute Condensation）」。
+ *
+ *  - 传入可堆叠属性键（damage/bounce/pierce/scatter/multicast/pyro/cryo/lightning/venom）→ 执行该属性浓缩；
+ *  - 传入旧 8 大形态键（wind/sword/cluster/solar/permafrost/tesla/plague/prism）→ 映射到对应属性浓缩，
+ *    **绝不再产出超凡形态**（超凡子弹唯一出货途径：分馏仪 + 子弹包）；
+ *  - 也接受 `damage:2` / `condense:damage:2` 指定目标阶位。
+ *
  * @param {object} game
  * @param {number|{source:'mag'|'vault', index:number, context?:object, standalone?:boolean}} targetRef
- * @param {string} formKey - 8 大超凡 key（同时兼容 *_refine 旧别名）
- * @param {{ rng?: Function, useTicket?: boolean }} [opts]
+ * @param {string} formKey 属性键 / 浓缩 token / 旧形态别名
+ * @param {{ rank?: number, round?: number }} [opts]
  */
 export function applyRefinementToBullet(game, targetRef, formKey, opts = {}) {
-    if (!game) return { ok: false, reason: '缺少游戏上下文' };
-    const key = normalizeRefineFormKey(formKey);
-    const def = REFINEMENT_RECIPES[key];
-    if (!def) return { ok: false, reason: '未知精炼配方' };
+    return applyCondensationToBullet(game, targetRef, formKey, opts);
+}
 
-    const ref = (typeof targetRef === 'object' && targetRef !== null)
-        ? {
-            source: targetRef.source === 'vault' ? 'vault' : 'mag',
-            index: Number(targetRef.index),
-            context: targetRef.context || null,
-            standalone: !!targetRef.standalone,
-        }
-        : { source: 'mag', index: Number(targetRef), context: null, standalone: false };
-
-    if (!Number.isInteger(ref.index) || ref.index < 0) {
-        return { ok: false, reason: '目标子弹槽位无效' };
-    }
-
-    const slot = resolveTargetSlot(game, ref);
-    if (slot.error) return { ok: false, reason: slot.error };
-
-    const currentRecipe = slot.recipe;
-    const prevRank = getRefineRank(currentRecipe, key);
-    const nextRank = prevRank + 1;
-
-    // [Ver 16.0] 用户要求低概率精炼、不给保底：取消首炼券强制必成
-    const canUseRealTicket = false;
-    const evalOpts = { game, useTicket: canUseRealTicket };
-    const status = evaluateRefinementStatus(currentRecipe, key, evalOpts);
-    if (!status.eligible) {
-        return { ok: false, formKey: key, recipeId: key, reason: status.reason || '不满足精炼条件' };
-    }
-    if (status.nextRank - status.currentRank !== 1) {
-        return { ok: false, formKey: key, recipeId: key, reason: '单次仅可升阶 1 档' };
-    }
-
-    const preview = previewRefinement(currentRecipe, key, evalOpts);
-    if (!preview) {
-        return { ok: false, formKey: key, recipeId: key, reason: status.reason || '不满足精炼条件' };
-    }
-
-    const currentRound = Math.max(1, Math.floor(Number(game.round) || 1));
-    const rngFn = typeof opts?.rng === 'function' ? opts.rng : Math.random;
-    const rawRoll = Number(rngFn());
-    const roll = Number.isFinite(rawRoll) ? rawRoll : Math.random();
-    const succeeded = canUseRealTicket || preview.chance >= 1.0 || roll < preview.chance;
-
-    if (succeeded) {
-        const [clonedProduct] = workshopCloneRecipes([preview.product]);
-        const refine = ensureRefineStruct(clonedProduct);
-        refine.forms[key] = { rank: preview.nextRank };
-        delete refine.pity[key];
-        refine.lastRefinedRound = currentRound;
-        if (key === 'sword') {
-            clonedProduct.level = Math.max(Number(clonedProduct.level) || 1, preview.nextRank);
-        }
-
-        game.runRefineCount = (Number(game.runRefineCount) || 0) + 1;
-        if (canUseRealTicket) {
-            game.firstRefineTicket = false;
-        }
-        const newlyDiscovered = markRefinementFormDiscovered(game, key);
-        slot.commit(clonedProduct);
-
+/**
+ * [Ver 17.1] 读取全部浓缩徽章（`浓缩Ⅱ ×1.7`），供 bullets 卡片与工作台直接渲染。
+ */
+export function getCondensationBadgeList(recipe) {
+    return getCondensedEntries(recipe).map(entry => {
+        const def = CONDENSATION_ATTR_DEFS[entry.attrKey];
+        const tier = CONDENSATION_RANKS[entry.rank];
         return {
-            ok: true,
-            succeeded: true,
-            newlyDiscovered,
-            source: ref.source,
-            index: ref.index,
-            targetRef: { source: ref.source, index: ref.index },
-            formKey: key,
-            recipeId: key,
-            def,
-            chance: preview.chance,
-            roll,
-            prevRank,
-            rank: preview.nextRank,
-            ticketUsed: canUseRealTicket,
-            before: preview.before,
-            after: clonedProduct,
-            recipe: clonedProduct,
-            product: clonedProduct,
-            consumed: preview.consumed,
-            granted: { [key]: preview.nextRank },
-            deltas: preview.deltas,
-            lostLayers: 0,
-            newPity: 0,
-            refundedFragments: 0,
-            runRefineCount: game.runRefineCount,
+            ...entry,
+            attrKey: entry.attrKey,
+            label: def?.name || entry.attrKey,
+            icon: def?.icon || '⚗️',
+            color: def?.color || '#fde9a6',
+            roman: tier?.roman || '',
+            text: `浓缩${tier?.roman || ''} ×${entry.mult}`,
         };
+    });
+}
+
+/** 全部属性的浓缩倍率表（`{ damage: 1.7, pyro: 1, ... }`），供伤害/UI 快速读取 */
+export function getCondensedMultiplierTable(recipe) {
+    const table = {};
+    for (const key of STACKABLE_ATTR_KEYS) table[key] = getCondensedMultiplier(recipe, key);
+    return table;
+}
+
+/**
+ * [Ver 17.1] 浓缩转化工作台渲染（纯字符串，无 DOM 依赖，可直接嵌进 ammo_vault / plinko_fusion_ui 容器）。
+ * 同一份数据模型供 `collectRefinementTargets()` 与 UI 共用，避免第二个事实源。
+ *
+ * @param {object} game
+ * @param {{ targetIdx?: number, lastOutcome?: object }} state
+ * @param {{ context?: object }} options
+ */
+export function renderCondensationPanelHtml(game, state = {}, options = {}) {
+    const targets = collectRefinementTargets(game, options.context || null);
+    if (!targets.length) {
+        return `<div class="rc-empty">当前没有可检视的弹药</div>`;
     }
-
-    // 淬火微裂（失败）：轻损 <=1 层（守保底）、永久 +15% 垫刀稳定度、返 +3 局内碎片
-    const [clonedFailed] = workshopCloneRecipes([currentRecipe]);
-    const failPlan = computeFailureDeduction(clonedFailed, def);
-    const failDeltas = {};
-    for (const [attrKey, take] of Object.entries(failPlan.consumed)) {
-        const cur = safeLayer(clonedFailed, attrKey);
-        const minKeep = def.formKey === 'prism' ? 1 : def.floor;
-        clonedFailed[attrKey] = Math.max(minKeep, cur - take);
-        failDeltas[attrKey] = -take;
+    let targetIdx = Number.isInteger(state.targetIdx) ? state.targetIdx : -1;
+    if (targetIdx < 0 || targetIdx >= targets.length) {
+        const firstReady = targets.findIndex(t => t.hasEligible);
+        const firstCondensed = targets.findIndex(t => t.hasCondensation);
+        targetIdx = firstReady >= 0 ? firstReady : (firstCondensed >= 0 ? firstCondensed : 0);
     }
+    const target = targets[targetIdx];
+    const totalRank = target.condensedTotalRank || 0;
+    const rows = CONDENSATION_ATTR_LIST.map(def => {
+        const progress = getCondensationProgress(target.recipe, def.attrKey);
+        if (!progress) return '';
+        if (progress.layers <= 0 && progress.rank <= 0) return '';
+        const pct = Math.round(Math.min(1, progress.progressRatio) * 100);
+        const badge = progress.rank > 0
+            ? `<span class="rc-badge" style="color:${def.color};border-color:${def.border};background:${def.bg};">浓缩${progress.rankRoman} ×${progress.mult}</span>`
+            : '';
+        const action = progress.maxed
+            ? `<span class="rc-max">Ⅳ 阶封顶</span>`
+            : `<span class="rc-cost">耗 ${progress.spend} 留 ≥${progress.keepFloor}</span>`;
+        const label = progress.maxed
+            ? `${def.icon} ${def.name}`
+            : `${def.icon} ${def.name} → 浓缩${progress.nextRoman} ×${progress.nextMult}`;
+        return `
+            <button type="button" class="rc-row" data-condense-attr="${def.attrKey}"
+                ${progress.canCondense ? '' : 'disabled'} title="${progress.progressText}">
+                <span class="rc-row-main">${label} ${badge}</span>
+                <span class="rc-row-sub">
+                    <span class="rc-bar"><i style="width:${pct}%;background:${def.color};"></i></span>
+                    <span class="rc-count">${progress.layers}/${progress.maxed ? progress.layers : progress.threshold}</span>
+                    ${action}
+                </span>
+            </button>
+        `;
+    }).join('');
 
-    const failRefine = ensureRefineStruct(clonedFailed);
-    const newPity = 0;
-    failRefine.pity[key] = newPity;
-    delete clonedFailed._marbleIndex;
+    const outcome = state.lastOutcome && state.lastOutcome.ok
+        ? `<div class="rc-outcome">${state.lastOutcome.succeeded ? '✅' : '⚠️'} ${state.lastOutcome.attrKey || ''} ${
+            state.lastOutcome.succeeded ? `浓缩${state.lastOutcome.roman || ''} 成功 · ×${state.lastOutcome.mult || 1}` : (state.lastOutcome.reason || '未执行')
+        }</div>`
+        : '';
 
-    const refundedFragments = REFINE_FAILURE_FRAGMENT_REFUND;
-    game.runFragments = (Number(game.runFragments) || 0) + refundedFragments;
-    slot.commit(clonedFailed);
+    return `
+        <div class="rc-panel" data-condense-panel data-target-index="${targetIdx}">
+            <div class="rc-head">
+                <span class="rc-title">⚗️ 浓缩转化 · 溢层化能</span>
+                <span class="rc-sub">${target.label} · 浓缩阶 ${totalRank}/36 · ${target.hasEligible ? '可立即转化' : '继续叠层'}</span>
+            </div>
+            ${outcome}
+            <div class="rc-rows">${rows || '<div class="rc-empty">该弹药暂无可浓缩属性</div>'}</div>
+        </div>
+    `;
+}
 
-    return {
-        ok: true,
-        succeeded: false,
-        source: ref.source,
-        index: ref.index,
-        targetRef: { source: ref.source, index: ref.index },
-        formKey: key,
-        recipeId: key,
-        def,
-        chance: preview.chance,
-        roll,
-        prevRank,
-        rank: prevRank,
-        ticketUsed: false,
-        before: preview.before,
-        after: clonedFailed,
-        recipe: clonedFailed,
-        product: clonedFailed,
-        consumed: failPlan.consumed,
-        granted: {},
-        deltas: failDeltas,
-        lostLayers: failPlan.lostLayers,
-        newPity,
-        refundedFragments,
-        runRefineCount: Number(game.runRefineCount) || 0,
+/**
+ * [Ver 17.1] 绑定浓缩转化面板事件（代理 `bindRefinementWorkspaceEvents` 的浓缩版）。
+ * 返回解绑函数；容器非 DOM 时安全返回空函数。
+ *
+ * @param {HTMLElement} container
+ * @param {object} game
+ * @param {{ targetIdx?: number }} state
+ * @param {{ context?: object, onRefresh?: Function, onCondensed?: Function }} options
+ */
+export function bindCondensationWorkspaceEvents(container, game, state = {}, options = {}) {
+    if (!container || typeof container.addEventListener !== 'function') return () => {};
+    const onClick = (ev) => {
+        const node = ev.target;
+        if (!node || typeof node.closest !== 'function') return;
+        const btn = node.closest('[data-condense-attr]');
+        if (!btn || !container.contains(btn) || btn.disabled) return;
+        const attrKey = btn.getAttribute('data-condense-attr');
+        const panel = btn.closest('[data-condense-panel]');
+        const targetIdx = Number(panel?.getAttribute('data-target-index'));
+        const targets = collectRefinementTargets(game, options.context || null);
+        const target = targets[targetIdx];
+        if (!target) return;
+        const result = applyCondensationToBullet(game, { ...target.ref, context: options.context || null }, attrKey);
+        if (typeof options.onCondensed === 'function') options.onCondensed(result);
+        if (typeof options.onRefresh === 'function') options.onRefresh(result);
+    };
+    container.addEventListener('click', onClick);
+    return () => {
+        if (typeof container.removeEventListener === 'function') container.removeEventListener('click', onClick);
     };
 }

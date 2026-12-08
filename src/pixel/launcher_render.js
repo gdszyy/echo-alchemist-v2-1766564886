@@ -16,6 +16,13 @@ import { ammoSprite } from './ammo_token.js';
 import { drawCompositeAmmo } from '../render/composite_ammo_visuals.js';
 import { EMITTER_PORT_OFFSET_Y } from '../bitmap_icons.js';
 import { projectToBuffer } from './blit.js';
+// [Ver 17.1] 五阶专精 / 浓缩转化：像素拖尾与弹体半径的单一事实源
+import {
+    STACKABLE_ATTR_KEYS,
+    readAttrLayers,
+    getCondensedState,
+    getAttrMasteryTier,
+} from '../combat/attribute_scaling.js';
 
 const _cache = new Map();
 function cached(key, make) {
@@ -277,8 +284,23 @@ export function pxDrawAimPath(ctx, points, main) {
     ctx.restore();
 }
 
+/**
+ * [Ver 17.1] 配方五阶专精（0..5）：九大可堆叠属性取最高阶，含浓缩加持。
+ * 只读，零分配以外的副作用；像素拖尾的步数 / 粗度 / 色阶都由它分档。
+ */
+function masteryTierOfRecipe(recipe) {
+    if (!recipe || typeof recipe !== 'object') return 0;
+    let tier = 0;
+    for (const key of STACKABLE_ATTR_KEYS) {
+        const t = getAttrMasteryTier(readAttrLayers(recipe, key), getCondensedState(recipe, key).rank);
+        if (t > tier) tier = t;
+    }
+    return Math.max(0, Math.min(5, tier));
+}
+
 // @perf-impact: 每弹一张缓存精灵，尾迹按 CONFIG.performance 的美术像素步数封顶。
 export function drawPixelTrail(ctx, proj, m, head, ramp, radius, budget, tier = 0) {
+    const tierN = Math.max(0, Math.min(5, Math.floor(Number(tier) || 0)));
     let x = Math.round(head.x), y = Math.round(head.y);
     let drawn = 0;
     const remaining = Math.min(3, Math.ceil(proj.piercesLeft || 0) + Math.ceil(proj.bouncesLeft || 0));
@@ -291,14 +313,22 @@ export function drawPixelTrail(ctx, proj, m, head, ramp, radius, budget, tier = 
         const count = Math.min(steps, budget - drawn);
         for (let j = 1; j <= count; j++) {
             const fraction = (drawn + j) / budget;
-            const size = fraction < .12+tier*.11 && radius >= 3 ? 3 : 1;
-            const tone = Math.max(1, Math.round((1 - fraction) * Math.min(ramp.length-2,2+tier)));
+            // [Ver 17.1] 0..5 阶：头段粗度随阶位加厚（Ⅳ/Ⅴ 阶 4px 起笔），余段仍保持 1px 硬边
+            const headBand = 0.12 + tierN * 0.05;
+            const size = (fraction < headBand && radius >= 3) ? (tierN >= 4 ? 4 : 3) : 1;
+            const tone = Math.max(1, Math.round((1 - fraction) * Math.min(ramp.length - 2, 2 + tierN)));
             // Each lit notch survives while this physical round still has a direct hit after its next one.
             const distance = drawn + j;
-            const notch = distance >= radius+1 && (distance-radius-1)%3 === 0 && distance < radius+1 + remaining*3;
+            const notch = distance >= radius + 1 && (distance - radius - 1) % 3 === 0 && distance < radius + 1 + remaining * 3;
             ctx.fillStyle = notch ? ramp.at(-2) : ramp[tone];
-            ctx.fillRect(x + Math.round(dx * j / steps) - (size >> 1),
-                y + Math.round(dy * j / steps) - (size >> 1), size, size);
+            const px = x + Math.round(dx * j / steps) - (size >> 1);
+            const py = y + Math.round(dy * j / steps) - (size >> 1);
+            ctx.fillRect(px, py, size, size);
+            // [Ver 17.1] Ⅳ 阶以上：每 3 步补 1px 高温芯点，色阶随阶位升到 ramp 高亮段
+            if (tierN >= 4 && (drawn + j) % 3 === 0) {
+                ctx.fillStyle = ramp[Math.min(ramp.length - 1, 4 + tierN)];
+                ctx.fillRect(px, py, 1, 1);
+            }
         }
         drawn += count;
         x += dx; y += dy;
@@ -308,15 +338,22 @@ export function drawPixelTrail(ctx, proj, m, head, ramp, radius, budget, tier = 
 export function pxDrawProjectile(ctx, proj, budget) {
     const matrix = ctx.getTransform();
     const head = projectToBuffer(matrix, proj.pos.x, proj.pos.y);
-    const baseRadius = Math.max(3, Math.min(12, Math.round(proj.radius * head.s)));
-    // [Ver 17.0 B1] 与 2D 阵型同一分档：main 1.00 / full 0.90 / half 0.66
-    // half 至少比主弹小 2px（像素下限 3px），让 50% 伤害副弹在默认像素模式下也能一眼分辨
+    // [Ver 17.1] 世界半径唯一权威 = proj.visualRadius（由 computeProjectileSizeProfile 写入，
+    // 已含散射副弹 scale），旧存档/旧实例才回退 proj.radius。像素上限放宽到 16px。
+    const worldRadius = (Number.isFinite(proj.visualRadius) && proj.visualRadius > 0)
+        ? proj.visualRadius
+        : (Number(proj.radius) || 3);
+    const hasVisualRadius = Number.isFinite(proj.visualRadius) && proj.visualRadius > 0;
+    const baseRadius = Math.max(3, Math.min(16, Math.round(worldRadius * head.s)));
+    // [Ver 17.0 B1] 旧路径（无 visualRadius）才按 _scatterRole 分档补差；新路径绝不二次缩小副弹
     const scatterRole = proj.config && proj.config._scatterRole;
     let radius = baseRadius;
-    if (scatterRole === 'full') {
-        radius = Math.max(3, Math.round(baseRadius * 0.90));
-    } else if (scatterRole === 'half') {
-        radius = Math.max(3, Math.min(Math.round(baseRadius * 0.66), baseRadius - 2));
+    if (!hasVisualRadius) {
+        if (scatterRole === 'full') {
+            radius = Math.max(3, Math.round(baseRadius * 0.90));
+        } else if (scatterRole === 'half') {
+            radius = Math.max(3, Math.min(Math.round(baseRadius * 0.66), baseRadius - 2));
+        }
     }
     const appearance = getAmmoAppearance(proj.config);
     const isScatterRound = !!scatterRole || (proj.config && proj.config.scatter || 0) > 0 || !!proj.config?.isScatterChild;
@@ -327,15 +364,17 @@ export function pxDrawProjectile(ctx, proj, budget) {
     const ramp = RAMPS[rampName] || RAMPS.slate;
     const angle = Math.atan2(matrix.b * proj.vel.x + matrix.d * proj.vel.y,
         matrix.a * proj.vel.x + matrix.c * proj.vel.y);
-    // 弹体半径与主弹同基准，half 再收紧 2px（下限 3.2px，RAMPS 下标只走安全常量）
-    const mainBodyRadius = Math.max(4.2, baseRadius * 1.08);
-    const bodyRadius = scatterRole === 'half'
-        ? Math.max(3.2, Math.min(radius * 1.08, mainBodyRadius - 2))
+    // 弹体半径与主弹同基准；只有旧路径（无 visualRadius）的 half 再收紧 2px
+    const bodyRadius = (!hasVisualRadius && scatterRole === 'half')
+        ? Math.max(3.2, Math.min(radius * 1.08, Math.max(4.2, baseRadius * 1.08) - 2))
         : Math.max(4.2, radius * 1.08);
     ctx.save();
     ctx.resetTransform();
     ctx.imageSmoothingEnabled = false;
-    drawPixelTrail(ctx, proj, matrix, head, ramp, radius, budget, appearance.tier);
+    // [Ver 17.1] 像素拖尾接入 0..5 阶专精：阶位越高 → 步数越多、笔画越粗、色阶越亮
+    const trailTier = Math.max(appearance.tier, masteryTierOfRecipe(proj.config));
+    const trailBudget = Math.max(budget, Math.min(budget + 8, Math.round(budget * (1 + trailTier * 0.20))));
+    drawPixelTrail(ctx, proj, matrix, head, ramp, radius, trailBudget, trailTier);
     // [v11.0-M3] 使用 10 大属性复合分层渲染器绘制飞行弹体（红裂纹/粉紫穿透箭头/激光光球/毒绿描边/黄电弧/火舌/冰晶/回响虚影）
     drawCompositeAmmo(ctx, proj.config, {
         x: Math.round(head.x),

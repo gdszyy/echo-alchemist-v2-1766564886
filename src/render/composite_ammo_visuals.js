@@ -18,6 +18,8 @@ import {
     resolveMarbleTier,
     MARBLE_VISUAL_PALETTE,
 } from './marble_craft_renderer.js';
+// [Ver 17.1] 五阶专精 / 浓缩转化单一事实源（命名空间导入：契约导出缺失时下面有本地兜底，绝不抛错）
+import * as AttrScaling from '../combat/attribute_scaling.js';
 
 export const COMPOSITE_COLORS = Object.freeze({
     damage: '#ef4444',      // 赤红
@@ -88,6 +90,98 @@ function _refineRank(recipe, key) {
     return Number.isFinite(n) && n > 0 ? Math.min(3, Math.floor(n)) : 0;
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// [Ver 17.1] 全属性五阶专精 × 浓缩转化（1 / 10 / 25 / 50 / 100 层 + 浓缩加持）
+// 所有视觉分级只从这里取数：契约模块可用时走契约，缺失时本地纯函数兜底。
+// ─────────────────────────────────────────────────────────────────────────────
+export const MASTERY_STOPS = Object.freeze([1, 10, 25, 50, 100]);
+export const MASTERY_ROMAN = Object.freeze(['', 'Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ']);
+export const CONDENSED_MULTS = Object.freeze([1, 1.3, 1.7, 2.3, 3.2]);
+export const VFX_ATTR_KEYS = Object.freeze([
+    'damage', 'pyro', 'cryo', 'lightning', 'venom', 'pierce', 'bounce', 'multicast', 'scatter',
+]);
+
+function _n(value) {
+    if (typeof value === 'boolean') return 0;
+    const num = Number(value);
+    return Number.isFinite(num) ? num : 0;
+}
+
+/** 浓缩阶（0..4）与倍率；优先契约 getCondensedState，缺导出时读 recipe._condensed */
+function getCondensedFor(recipe, attrKey) {
+    if (AttrScaling && typeof AttrScaling.getCondensedState === 'function') {
+        try {
+            const s = AttrScaling.getCondensedState(recipe, attrKey);
+            if (s && typeof s === 'object') {
+                const rank = clampInt(s.rank, 0, 4);
+                const mult = _n(s.mult) > 0 ? _n(s.mult) : (rank > 0 ? CONDENSED_MULTS[rank] : 1);
+                return { rank, mult, totalCondensed: Math.max(0, Math.floor(_n(s.totalCondensed))) };
+            }
+        } catch { /* 契约模块异常时走本地兜底 */ }
+    }
+    const entry = recipe && typeof recipe === 'object' ? recipe._condensed?.[attrKey] : null;
+    const rank = clampInt(entry?.rank, 0, 4);
+    const mult = rank > 0 ? (_n(entry?.mult) > 0 ? _n(entry.mult) : CONDENSED_MULTS[rank]) : 1;
+    return { rank, mult, totalCondensed: Math.max(0, Math.floor(_n(entry?.totalCondensed))) };
+}
+
+function clampInt(value, min, max) {
+    const n = Math.floor(_n(value));
+    return Math.max(min, Math.min(max, n));
+}
+
+/** 五阶专精（0..5）：1/10/25/50/100 层门槛 + 浓缩阶加持，永不超过 5 阶 */
+export function getMasteryTier(stacks, condensedRank = 0) {
+    if (AttrScaling && typeof AttrScaling.getAttrMasteryTier === 'function') {
+        try {
+            const t = AttrScaling.getAttrMasteryTier(stacks, condensedRank);
+            if (Number.isFinite(Number(t))) return clampInt(t, 0, 5);
+        } catch { /* 兜底 */ }
+    }
+    const n = Math.max(0, _n(stacks));
+    let raw = 0;
+    for (let i = 0; i < MASTERY_STOPS.length; i++) if (n >= MASTERY_STOPS[i]) raw = i + 1;
+    if (n > 0 || _n(condensedRank) > 0) raw = Math.max(1, raw + clampInt(condensedRank, 0, 4));
+    return Math.max(0, Math.min(5, raw));
+}
+
+/** 单属性五阶视觉档案（tier / 强度 / 环层 / 过载 / 徽章 + 浓缩倍率） */
+export function getAttrVfx(recipe, attrKey, stacks, condensedRank) {
+    const rank = clampInt(condensedRank, 0, 4);
+    const cond = getCondensedFor(recipe, attrKey);
+    if (AttrScaling && typeof AttrScaling.getAttrVfxProfile === 'function') {
+        try {
+            const prof = AttrScaling.getAttrVfxProfile(attrKey, Math.max(0, _n(stacks)), rank);
+            if (prof && typeof prof === 'object') {
+                const tier = clampInt(prof.tier, 0, 5);
+                return {
+                    tier,
+                    intensity: Math.max(0, Math.min(1, _n(prof.intensity))),
+                    scaleMult: _n(prof.scaleMult) > 0 ? _n(prof.scaleMult) : 1,
+                    ringLayers: clampInt(prof.ringLayers, 0, 3),
+                    hasOverdrive: prof.hasOverdrive === true || tier >= 5,
+                    badge: typeof prof.badge === 'string' ? prof.badge : (MASTERY_ROMAN[tier] || ''),
+                    condensedRank: cond.rank,
+                    condensedMult: cond.mult,
+                    totalCondensed: cond.totalCondensed,
+                };
+            }
+        } catch { /* 兜底 */ }
+    }
+    const tier = getMasteryTier(stacks, rank);
+    return {
+        tier,
+        intensity: tier > 0 ? Math.min(1, 0.25 + tier * 0.15) : 0,
+        scaleMult: 1 + [0, 0, 0.03, 0.07, 0.12, 0.18][tier],
+        ringLayers: Math.min(3, Math.max(0, tier - 2)),
+        hasOverdrive: tier >= 5 || cond.rank >= 3,
+        badge: MASTERY_ROMAN[tier] || '',
+        condensedRank: cond.rank,
+        condensedMult: cond.mult,
+        totalCondensed: cond.totalCondensed,
+    };
+}
+
 /**
  * 判断对象是否为「未编译的原始弹珠预览」（仅此场景才按 _marbleType 补足示意层数；
  * 凡是已编译子弹配方，严格以真实数值属性为准，绝不因残留 _marbleType 伪造穿透/元素外观！）
@@ -128,15 +222,16 @@ export function extractCompositeProfile(recipe = {}) {
     const pyro = Math.max(0, Math.floor(Number(r.pyro) || (previewType === 'pyro' ? 1 : 0)));
     const cryo = Math.max(0, Math.floor(Number(r.cryo) || (previewType === 'cryo' ? 1 : 0)));
     const venom = Math.max(0, Math.floor(Number(r.venom) || (previewType === 'venom' ? 1 : 0)));
-    const echo = Math.max(0, Math.floor(Number(r.echo) || (previewType === 'echo' ? 1 : 0)));
+    // [Ver 17.1] 单层特殊属性：laser / overcharge / echo 永远只有 1 层徽记（旧存档 3–5 层也只画一层）
+    const echo = Math.max(0, Math.min(1, Math.floor(Number(r.echo) || (previewType === 'echo' ? 1 : 0))));
     const scatter = Math.max(0, Math.floor(Number(r.scatter) || (previewType === 'scatter' ? 1 : 0)));
     const isLaser = !!(r.isLaser || (Number(r.laser) || 0) > 0 || previewType === 'laser');
     const explosive = Math.max(0, Math.floor(
         Number(r.explosive) || (r.explosive === true || previewType === 'explosive' || r.type === 'explosive' ? 1 : 0)
     ));
-    const overcharge = Math.max(0, Math.floor(
+    const overcharge = Math.max(0, Math.min(1, Math.floor(
         Number(r.overcharge) || (previewType === 'overcharge' || r.type === 'overcharge' ? 1 : 0)
-    ));
+    )));
     const wind = Math.max(0, Math.floor(
         Number(r.wind) || (r.wind === true || previewType === 'wind' || r.type === 'wind' ? 1 : 0)
     ));
@@ -167,6 +262,38 @@ export function extractCompositeProfile(recipe = {}) {
     const powerScore = damageLevel + multicast * 2.5 + pierce + bounce + scatter * 1.5
         + pyro + cryo + lightning + venom + specialCount * 3.5 + refinePower;
 
+    // [Ver 17.1] 全属性五阶专精 × 浓缩转化（单层特殊属性 laser/overcharge/echo 不参与阶位累加）
+    const vfxTiers = {
+        damage: getAttrVfx(r, 'damage', Math.max(damageLevel, Math.max(0, Math.round(_n(r.damage))))),
+        pyro: getAttrVfx(r, 'pyro', pyro),
+        cryo: getAttrVfx(r, 'cryo', cryo),
+        lightning: getAttrVfx(r, 'lightning', lightning),
+        venom: getAttrVfx(r, 'venom', venom),
+        pierce: getAttrVfx(r, 'pierce', pierce),
+        bounce: getAttrVfx(r, 'bounce', bounce),
+        multicast: getAttrVfx(r, 'multicast', multicast),
+        scatter: getAttrVfx(r, 'scatter', scatter),
+    };
+    // 契约总剖面（computeAttrScalingProfile）是阶位/浓缩总和的权威；缺失时用上面逐项结果
+    const scaling = (AttrScaling && typeof AttrScaling.computeAttrScalingProfile === 'function')
+        ? (() => { try { return AttrScaling.computeAttrScalingProfile(r); } catch { return null; } })()
+        : null;
+    let masteryTier = 0;
+    let condensedTotalRank = 0;
+    if (scaling && typeof scaling === 'object') {
+        const tiers = scaling.masteryTiers && typeof scaling.masteryTiers === 'object' ? scaling.masteryTiers : null;
+        if (tiers) {
+            for (const key of VFX_ATTR_KEYS) masteryTier = Math.max(masteryTier, clampInt(tiers[key], 0, 5));
+        }
+        condensedTotalRank = Math.max(0, Math.floor(_n(scaling.condensedTotalRank)));
+    }
+    if (masteryTier <= 0) {
+        for (const key of VFX_ATTR_KEYS) masteryTier = Math.max(masteryTier, vfxTiers[key].tier);
+    }
+    if (condensedTotalRank <= 0) {
+        for (const key of VFX_ATTR_KEYS) condensedTotalRank += vfxTiers[key].condensedRank;
+    }
+
     return {
         damageLevel,
         pierce,
@@ -189,6 +316,30 @@ export function extractCompositeProfile(recipe = {}) {
         maxRefineRank,
         refineCount,
         powerScore,
+        vfxTiers,
+        masteryTier,
+        condensedTotalRank,
+        scaling,
+    };
+}
+
+/**
+ * [Ver 17.1] 弹体尺寸剖面（契约 computeProjectileSizeProfile 的只读代理）：
+ * visualRadius 上限 16px，散射缩放只由 `_scatterRole` 决定，绝不二次误缩。
+ */
+export function getProjectileSizeProfile(recipe = {}, opts = {}) {
+    if (AttrScaling && typeof AttrScaling.computeProjectileSizeProfile === 'function') {
+        try {
+            const profile = AttrScaling.computeProjectileSizeProfile(recipe || {}, opts || {});
+            if (profile && typeof profile === 'object') return profile;
+        } catch { /* 兜底 */ }
+    }
+    return {
+        powerWeight: 0,
+        visualRadius: 6.5,
+        collisionRadius: 6.5,
+        masteryTier: 0,
+        scatterScale: 1,
     };
 }
 
@@ -897,6 +1048,599 @@ function _buildCompositeElements(p, recipe) {
     return list.slice(0, 3);
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// [Ver 17.1] 全属性五阶特效（1 / 10 / 25 / 50 / 100 层 + 浓缩加持）
+// 每支只画自己阶位该有的东西：低阶克制、高阶叠加，永不把 100 层画成一团糊。
+// ─────────────────────────────────────────────────────────────────────────────
+function _vfxRing(ctx, radius, color, width, blur) {
+    ctx.strokeStyle = color;
+    ctx.shadowColor = color;
+    ctx.shadowBlur = blur;
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, 0, Math.PI * 2);
+    ctx.stroke();
+}
+
+/** 伤害：细红纹 → 炽亮熔脉 → 双层锯齿裂甲 → 灼金震波环 → 百层红金临界核 */
+function drawDamageMastery(ctx, r, vfx, t) {
+    const tier = vfx.tier;
+    if (tier < 2) return;
+    ctx.save();
+    if (tier >= 2) {
+        // Ⅱ 阶：炽亮熔脉（三条呼吸红脉穿过球壳）
+        ctx.strokeStyle = 'rgba(255, 120, 90, 0.85)';
+        ctx.shadowColor = '#ff3b30';
+        ctx.shadowBlur = Math.max(2, r * 0.5);
+        ctx.lineWidth = Math.max(1.0, r * 0.11);
+        ctx.lineCap = 'round';
+        for (let i = 0; i < 3; i++) {
+            const a = i * 2.09 + Math.sin(t * 2.2 + i) * 0.12;
+            ctx.beginPath();
+            ctx.arc(0, 0, r * (1.02 + 0.04 * Math.sin(t * 5 + i)), a, a + 1.15);
+            ctx.stroke();
+        }
+    }
+    if (tier >= 3) {
+        // Ⅲ 阶：双层锯齿裂甲（内外两圈错位锯齿，像炸开的甲壳）
+        ctx.shadowBlur = Math.max(2, r * 0.42);
+        for (let layer = 0; layer < 2; layer++) {
+            ctx.strokeStyle = layer === 0 ? COMPOSITE_COLORS.damage : '#fca5a5';
+            ctx.lineWidth = Math.max(0.9, r * (0.10 - layer * 0.03));
+            ctx.beginPath();
+            const segs = 10;
+            for (let i = 0; i <= segs; i++) {
+                const a = (i / segs) * Math.PI * 2 + layer * 0.3 + t * 0.25;
+                const rad = r * (1.18 + layer * 0.12) + (i % 2 === 0 ? r * 0.10 : -r * 0.04);
+                const px = Math.cos(a) * rad;
+                const py = Math.sin(a) * rad;
+                if (i === 0) ctx.moveTo(px, py);
+                else ctx.lineTo(px, py);
+            }
+            ctx.closePath();
+            ctx.stroke();
+        }
+    }
+    if (tier >= 4) {
+        // Ⅳ 阶：灼金震波环（向外一浪一浪的冲击环）
+        const wave = (t * 0.55) % 1;
+        ctx.strokeStyle = `rgba(251, 191, 36, ${(0.75 * (1 - wave)).toFixed(2)})`;
+        ctx.shadowBlur = Math.max(2, r * 0.35);
+        ctx.lineWidth = Math.max(1.0, r * 0.12 * (1 - wave * 0.5));
+        ctx.beginPath();
+        ctx.arc(0, 0, r * (1.24 + wave * 0.62), 0, Math.PI * 2);
+        ctx.stroke();
+        _vfxRing(ctx, r * 1.30, 'rgba(254, 240, 138, 0.55)', Math.max(0.8, r * 0.07), Math.max(1.5, r * 0.22));
+    }
+    if (tier >= 5) {
+        // Ⅴ 阶：百层红金临界核（红金双环 + 六向临界尖刺 + 心跳核）
+        _vfxRing(ctx, r * 1.44, 'rgba(239, 68, 68, 0.9)', Math.max(1.4, r * 0.15), Math.max(3, r * 0.55));
+        _vfxRing(ctx, r * 1.56, 'rgba(251, 191, 36, 0.8)', Math.max(1.0, r * 0.09), Math.max(2, r * 0.35));
+        ctx.shadowColor = '#fde047';
+        ctx.shadowBlur = Math.max(3, r * 0.5);
+        ctx.strokeStyle = '#fde68a';
+        ctx.lineWidth = Math.max(1.0, r * 0.10);
+        const beat = 1 + 0.08 * Math.sin(t * 9);
+        for (let i = 0; i < 6; i++) {
+            const a = (i * Math.PI) / 3 + t * 0.35;
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(a) * r * 1.30, Math.sin(a) * r * 1.30);
+            ctx.lineTo(Math.cos(a) * r * 1.30 * beat + Math.cos(a) * r * 0.34,
+                Math.sin(a) * r * 1.30 * beat + Math.sin(a) * r * 0.34);
+            ctx.stroke();
+        }
+        ctx.fillStyle = 'rgba(255, 245, 220, 0.85)';
+        ctx.beginPath();
+        ctx.arc(0, 0, Math.max(1.6, r * (0.30 + 0.04 * Math.sin(t * 9))), 0, Math.PI * 2);
+        ctx.fill();
+    }
+    ctx.restore();
+}
+
+/** 火焰：单瓣火苗 → 双层内外焰 → 螺旋熔尾 → 火星风暴环 → 百层白金炽核 */
+function drawPyroMastery(ctx, r, vfx, t, angle) {
+    const tier = vfx.tier;
+    if (tier < 2) return;
+    ctx.save();
+    const back = angle + Math.PI;
+    if (tier >= 2) {
+        // Ⅱ 阶：双层内外焰（外焰橙 / 内焰白金，比基础单瓣更厚）
+        for (let i = 0; i < 4; i++) {
+            const a = back + (i - 1.5) * 0.34 + Math.sin(t * 11 + i) * 0.12;
+            const len = r * (1.18 + 0.16 * Math.sin(t * 15 + i));
+            ctx.fillStyle = i % 2 === 0 ? COMPOSITE_COLORS.pyro : COMPOSITE_COLORS.pyroDeep;
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(a) * r * 0.72, Math.sin(a) * r * 0.72);
+            ctx.quadraticCurveTo(
+                Math.cos(a) * len * 0.86 - Math.sin(a) * r * 0.26,
+                Math.sin(a) * len * 0.86 + Math.cos(a) * r * 0.26,
+                Math.cos(a) * len, Math.sin(a) * len
+            );
+            ctx.quadraticCurveTo(
+                Math.cos(a) * len * 0.86 + Math.sin(a) * r * 0.26,
+                Math.sin(a) * len * 0.86 - Math.cos(a) * r * 0.26,
+                Math.cos(a) * r * 0.72, Math.sin(a) * r * 0.72
+            );
+            ctx.closePath();
+            ctx.fill();
+        }
+    }
+    if (tier >= 3) {
+        // Ⅲ 阶：螺旋熔尾（两股互绕的余烬带）
+        ctx.strokeStyle = 'rgba(253, 186, 116, 0.85)';
+        ctx.shadowColor = '#fb923c';
+        ctx.shadowBlur = Math.max(2, r * 0.4);
+        ctx.lineWidth = Math.max(0.9, r * 0.09);
+        for (let band = 0; band < 2; band++) {
+            ctx.beginPath();
+            for (let s = 0; s <= 10; s++) {
+                const k = s / 10;
+                const dist = r * (0.9 + k * 1.5);
+                const sway = Math.sin(k * 7 + t * 6 + band * Math.PI) * r * 0.3;
+                const px = Math.cos(back) * dist - Math.sin(back) * sway;
+                const py = Math.sin(back) * dist + Math.cos(back) * sway;
+                if (s === 0) ctx.moveTo(px, py);
+                else ctx.lineTo(px, py);
+            }
+            ctx.stroke();
+        }
+    }
+    if (tier >= 4) {
+        // Ⅳ 阶：火星风暴环（环球体逆风翻滚的余烬）
+        const sparks = 10;
+        for (let i = 0; i < sparks; i++) {
+            const a = (i / sparks) * Math.PI * 2 + t * 2.4;
+            const dist = r * (1.32 + 0.12 * Math.sin(t * 5 + i));
+            ctx.fillStyle = i % 3 === 0 ? '#fef9c3' : (i % 3 === 1 ? '#fb923c' : '#ef4444');
+            ctx.beginPath();
+            ctx.arc(Math.cos(a) * dist, Math.sin(a) * dist, Math.max(0.9, r * 0.10), 0, Math.PI * 2);
+            ctx.fill();
+        }
+    }
+    if (tier >= 5) {
+        // Ⅴ 阶：百层白金炽核（白焰冠 + 橙金外浪）
+        const crown = (t * 0.9) % 1;
+        _vfxRing(ctx, r * (1.22 + crown * 0.5), `rgba(255, 237, 213, ${(0.6 * (1 - crown)).toFixed(2)})`, Math.max(1.0, r * 0.11), Math.max(2, r * 0.5));
+        _vfxRing(ctx, r * 1.30, 'rgba(254, 249, 195, 0.92)', Math.max(1.3, r * 0.13), Math.max(3, r * 0.6));
+        ctx.fillStyle = 'rgba(255, 252, 235, 0.9)';
+        ctx.beginPath();
+        ctx.arc(0, 0, Math.max(1.8, r * (0.36 + 0.05 * Math.sin(t * 12))), 0, Math.PI * 2);
+        ctx.fill();
+    }
+    ctx.restore();
+}
+
+/** 冰霜：寒晶折光 → 六棱冰盾 → 双层旋转冰棱阵 → 寒雾霜环 → 百层绝对零度星芒晶冠 */
+function drawCryoMastery(ctx, r, vfx, t) {
+    const tier = vfx.tier;
+    if (tier < 2) return;
+    ctx.save();
+    if (tier >= 2) {
+        // Ⅱ 阶：六棱冰盾（六段薄壳冰甲，随球体一起转）
+        ctx.strokeStyle = 'rgba(165, 243, 252, 0.72)';
+        ctx.shadowColor = COMPOSITE_COLORS.cryo;
+        ctx.shadowBlur = Math.max(2, r * 0.38);
+        ctx.lineWidth = Math.max(1.0, r * 0.11);
+        const spin = t * 0.7;
+        for (let i = 0; i < 6; i++) {
+            const a0 = spin + (i * Math.PI) / 3 + 0.09;
+            ctx.beginPath();
+            ctx.arc(0, 0, r * 1.14, a0, a0 + Math.PI / 3 - 0.18);
+            ctx.stroke();
+        }
+    }
+    if (tier >= 3) {
+        // Ⅲ 阶：双层旋转冰棱阵（内外反向旋转的棱片）
+        for (let layer = 0; layer < 2; layer++) {
+            const shards = 4 + layer * 3;
+            const orbit = r * (1.38 + layer * 0.20);
+            const dir = layer === 0 ? 1 : -1;
+            ctx.fillStyle = layer === 0 ? 'rgba(236, 254, 255, 0.92)' : 'rgba(103, 232, 249, 0.85)';
+            for (let i = 0; i < shards; i++) {
+                const a = (i / shards) * Math.PI * 2 + t * 1.9 * dir;
+                ctx.save();
+                ctx.translate(Math.cos(a) * orbit, Math.sin(a) * orbit);
+                ctx.rotate(a + Math.PI / 2);
+                const len = Math.max(2, r * (0.30 - layer * 0.05));
+                ctx.beginPath();
+                ctx.moveTo(0, -len);
+                ctx.lineTo(len * 0.42, 0);
+                ctx.lineTo(0, len);
+                ctx.lineTo(-len * 0.42, 0);
+                ctx.closePath();
+                ctx.fill();
+                ctx.restore();
+            }
+        }
+    }
+    if (tier >= 4) {
+        // Ⅳ 阶：寒雾霜环（缓慢外扩的霜雾环）
+        const haze = (t * 0.35) % 1;
+        _vfxRing(ctx, r * (1.5 + haze * 0.7), `rgba(165, 243, 252, ${(0.4 * (1 - haze)).toFixed(2)})`, Math.max(1.4, r * 0.16), Math.max(2, r * 0.4));
+    }
+    if (tier >= 5) {
+        // Ⅴ 阶：百层绝对零度星芒晶冠（八向长星芒 + 冰白双环）
+        ctx.shadowColor = '#ecfeff';
+        ctx.shadowBlur = Math.max(3, r * 0.55);
+        ctx.strokeStyle = '#ecfeff';
+        ctx.lineWidth = Math.max(1.1, r * 0.11);
+        for (let i = 0; i < 8; i++) {
+            const a = (i * Math.PI) / 4 + t * 0.5;
+            const len = r * (i % 2 === 0 ? 1.78 : 1.46);
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(a) * r * 1.14, Math.sin(a) * r * 1.14);
+            ctx.lineTo(Math.cos(a) * len, Math.sin(a) * len);
+            ctx.stroke();
+        }
+        _vfxRing(ctx, r * 1.40, 'rgba(224, 255, 255, 0.85)', Math.max(1.0, r * 0.09), Math.max(2, r * 0.4));
+    }
+    ctx.restore();
+}
+
+/** 闪电：单道细弧 → 双叉电弧 → 高压环形电晕 → 球形磁暴跳弧 → 百层白金高压雷网 */
+function drawLightningMastery(ctx, r, vfx, t) {
+    const tier = vfx.tier;
+    if (tier < 2) return;
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    const arcAt = (a0, span, rad, jag, color, width) => {
+        ctx.strokeStyle = color;
+        ctx.shadowColor = '#fde047';
+        ctx.shadowBlur = Math.max(2, r * 0.45);
+        ctx.lineWidth = width;
+        ctx.beginPath();
+        for (let s = 0; s <= 5; s++) {
+            const a = a0 + (span * s) / 5;
+            const wob = s === 0 || s === 5 ? 0 : (s % 2 === 0 ? jag : -jag);
+            const px = Math.cos(a) * (rad + wob);
+            const py = Math.sin(a) * (rad + wob);
+            if (s === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+    };
+    if (tier >= 2) {
+        // Ⅱ 阶：双叉电弧（对向两道分叉跳弧）
+        const base = t * 7.3;
+        arcAt(base, 1.05, r * 1.24, r * 0.24, COMPOSITE_COLORS.lightning, Math.max(1.0, r * 0.11));
+        arcAt(base + Math.PI, 1.05, r * 1.24, r * 0.24, COMPOSITE_COLORS.lightning, Math.max(1.0, r * 0.11));
+    }
+    if (tier >= 3) {
+        // Ⅲ 阶：高压环形电晕（断续电弧绕成环）
+        const dashes = 9;
+        ctx.strokeStyle = 'rgba(250, 204, 21, 0.85)';
+        ctx.shadowBlur = Math.max(2, r * 0.5);
+        ctx.lineWidth = Math.max(0.9, r * 0.09);
+        for (let i = 0; i < dashes; i++) {
+            const a0 = (i / dashes) * Math.PI * 2 + t * 1.1;
+            ctx.beginPath();
+            ctx.arc(0, 0, r * 1.40, a0, a0 + 0.32);
+            ctx.stroke();
+        }
+    }
+    if (tier >= 4) {
+        // Ⅳ 阶：球形磁暴跳弧（从球面随机点起跳的短弧）
+        const jumps = 8;
+        for (let i = 0; i < jumps; i++) {
+            const seed = i * 2.399 + Math.floor(t * 6) * 0.7;
+            const a0 = seed % (Math.PI * 2);
+            const a1 = a0 + 0.5 + ((seed * 0.37) % 0.5);
+            ctx.strokeStyle = i % 2 === 0 ? '#fef9c3' : '#fde047';
+            ctx.shadowColor = '#fef08a';
+            ctx.shadowBlur = Math.max(1.5, r * 0.3);
+            ctx.lineWidth = Math.max(0.7, r * 0.07);
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(a0) * r * 1.02, Math.sin(a0) * r * 1.02);
+            ctx.lineTo(Math.cos((a0 + a1) / 2) * r * 1.36, Math.sin((a0 + a1) / 2) * r * 1.36);
+            ctx.lineTo(Math.cos(a1) * r * 1.06, Math.sin(a1) * r * 1.06);
+            ctx.stroke();
+        }
+    }
+    if (tier >= 5) {
+        // Ⅴ 阶：百层白金高压雷网（六边形雷网 + 白金高压双环）
+        _vfxRing(ctx, r * 1.50, 'rgba(255, 255, 255, 0.9)', Math.max(1.2, r * 0.12), Math.max(3, r * 0.6));
+        _vfxRing(ctx, r * 1.62, 'rgba(253, 224, 71, 0.78)', Math.max(1.0, r * 0.09), Math.max(2, r * 0.4));
+        const nodes = 6;
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.82)';
+        ctx.shadowColor = '#fef9c3';
+        ctx.shadowBlur = Math.max(2, r * 0.35);
+        ctx.lineWidth = Math.max(0.75, r * 0.07);
+        for (let i = 0; i < nodes; i++) {
+            const a0 = (i / nodes) * Math.PI * 2 + t * 0.8;
+            const a1 = ((i + 2) / nodes) * Math.PI * 2 + t * 0.8;
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(a0) * r * 1.50, Math.sin(a0) * r * 1.50);
+            ctx.lineTo(Math.cos(a1) * r * 1.50, Math.sin(a1) * r * 1.50);
+            ctx.stroke();
+        }
+    }
+    ctx.restore();
+}
+
+/** 剧毒：毒液边线 → 冒泡酸滴 → 环绕腐蚀孢子 → 毒雾拖尾 → 百层荧光剧毒核 */
+function drawVenomMastery(ctx, r, vfx, t, angle) {
+    const tier = vfx.tier;
+    if (tier < 2) return;
+    ctx.save();
+    if (tier >= 2) {
+        // Ⅱ 阶：冒泡酸滴（球壳外挂三颗鼓泡酸滴）
+        const bubbles = 5;
+        for (let i = 0; i < bubbles; i++) {
+            const a = (i / bubbles) * Math.PI * 2 + Math.sin(t * 2 + i) * 0.2;
+            const dist = r * (1.20 + 0.06 * Math.sin(t * 3.4 + i));
+            const br = Math.max(1.0, r * (0.13 + 0.03 * (i % 2)));
+            ctx.fillStyle = 'rgba(74, 222, 128, 0.9)';
+            ctx.beginPath();
+            ctx.arc(Math.cos(a) * dist, Math.sin(a) * dist, br, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = 'rgba(235, 255, 241, 0.9)';
+            ctx.beginPath();
+            ctx.arc(Math.cos(a) * dist - br * 0.3, Math.sin(a) * dist - br * 0.3, br * 0.4, 0, Math.PI * 2);
+            ctx.fill();
+        }
+    }
+    if (tier >= 3) {
+        // Ⅲ 阶：环绕腐蚀孢子（一圈带光晕的孢子云）
+        const spores = 7;
+        ctx.shadowColor = '#4ade80';
+        ctx.shadowBlur = Math.max(2, r * 0.4);
+        for (let i = 0; i < spores; i++) {
+            const a = (i / spores) * Math.PI * 2 - t * 1.4;
+            const dist = r * (1.40 + 0.10 * Math.sin(t * 2.8 + i * 1.7));
+            ctx.fillStyle = i % 2 === 0 ? COMPOSITE_COLORS.venom : COMPOSITE_COLORS.venomDeep;
+            ctx.beginPath();
+            ctx.arc(Math.cos(a) * dist, Math.sin(a) * dist, Math.max(0.9, r * 0.10), 0, Math.PI * 2);
+            ctx.fill();
+        }
+    }
+    if (tier >= 4) {
+        // Ⅳ 阶：毒雾拖尾（沿运动反方向的绿雾带）
+        for (let k = 0; k < 4; k++) {
+            const dist = r * (1.0 + k * 0.42);
+            const sway = Math.sin(t * 5 + k * 1.4) * r * 0.22;
+            const px = Math.cos(angle + Math.PI) * dist - Math.sin(angle + Math.PI) * sway;
+            const py = Math.sin(angle + Math.PI) * dist + Math.cos(angle + Math.PI) * sway;
+            ctx.fillStyle = `rgba(74, 222, 128, ${(0.24 - k * 0.045).toFixed(2)})`;
+            ctx.beginPath();
+            ctx.arc(px, py, Math.max(1.4, r * (0.36 - k * 0.06)), 0, Math.PI * 2);
+            ctx.fill();
+        }
+    }
+    if (tier >= 5) {
+        // Ⅴ 阶：百层荧光剧毒核（荧光双环 + 高亮毒核）
+        _vfxRing(ctx, r * 1.28, 'rgba(134, 239, 172, 0.9)', Math.max(1.3, r * 0.13), Math.max(3, r * 0.6));
+        _vfxRing(ctx, r * 1.42, 'rgba(220, 252, 231, 0.75)', Math.max(0.9, r * 0.08), Math.max(2, r * 0.35));
+        ctx.fillStyle = 'rgba(235, 255, 241, 0.92)';
+        ctx.beginPath();
+        ctx.arc(0, 0, Math.max(1.7, r * (0.30 + 0.05 * Math.sin(t * 7))), 0, Math.PI * 2);
+        ctx.fill();
+    }
+    ctx.restore();
+}
+
+/** 穿透（+X 朝向）：锐利矛尖 → 破风双翼 → 棱晶能量刃脊 → 音爆锥环 → 百层贯通裂空激波 */
+function drawPierceMastery(ctx, r, vfx, t) {
+    const tier = vfx.tier;
+    if (tier < 2) return;
+    ctx.save();
+    if (tier >= 2) {
+        // Ⅱ 阶：破风双翼（矛身后掠的双白刃）
+        ctx.strokeStyle = 'rgba(233, 213, 255, 0.85)';
+        ctx.shadowColor = COMPOSITE_COLORS.pierce;
+        ctx.shadowBlur = Math.max(2, r * 0.35);
+        ctx.lineWidth = Math.max(1.0, r * 0.09);
+        const flutter = Math.sin(t * 9) * r * 0.06;
+        for (const side of [-1, 1]) {
+            ctx.beginPath();
+            ctx.moveTo(-r * 0.1, side * r * 0.16);
+            ctx.lineTo(-r * 0.92, side * (r * 0.62 + flutter));
+            ctx.lineTo(-r * 0.62, side * r * 0.20);
+            ctx.stroke();
+        }
+    }
+    if (tier >= 3) {
+        // Ⅲ 阶：棱晶能量刃脊（贯穿枪身的明暗刃脊）
+        ctx.strokeStyle = 'rgba(216, 180, 254, 0.9)';
+        ctx.shadowColor = '#a855f7';
+        ctx.shadowBlur = Math.max(2, r * 0.45);
+        ctx.lineWidth = Math.max(1.1, r * 0.11);
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.9, 0);
+        ctx.lineTo(r * 1.86, 0);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+        ctx.lineWidth = Math.max(0.7, r * 0.06);
+        ctx.beginPath();
+        ctx.moveTo(r * 0.2, -r * 0.12);
+        ctx.lineTo(r * 1.60, 0);
+        ctx.lineTo(r * 0.2, r * 0.12);
+        ctx.stroke();
+    }
+    if (tier >= 4) {
+        // Ⅳ 阶：音爆锥环（尖端前的压缩锥）
+        for (let k = 0; k < 2; k++) {
+            const wave = (t * 0.9 + k * 0.5) % 1;
+            const x = r * (1.5 + wave * 1.1);
+            ctx.strokeStyle = `rgba(216, 180, 254, ${(0.6 * (1 - wave)).toFixed(2)})`;
+            ctx.shadowBlur = Math.max(1.5, r * 0.3);
+            ctx.lineWidth = Math.max(0.9, r * 0.08);
+            ctx.beginPath();
+            ctx.arc(x, 0, r * (0.34 + wave * 0.30), -1.15, 1.15);
+            ctx.stroke();
+        }
+    }
+    if (tier >= 5) {
+        // Ⅴ 阶：百层贯通裂空激波（三道全长的贯通白色激波）
+        ctx.shadowColor = '#f5d0fe';
+        ctx.shadowBlur = Math.max(3, r * 0.5);
+        for (let i = -1; i <= 1; i++) {
+            ctx.strokeStyle = i === 0 ? 'rgba(255, 255, 255, 0.95)' : 'rgba(216, 180, 254, 0.7)';
+            ctx.lineWidth = Math.max(0.8, r * (i === 0 ? 0.12 : 0.07));
+            ctx.beginPath();
+            ctx.moveTo(-r * 1.1, i * r * 0.26);
+            ctx.lineTo(r * (2.05 + Math.abs(i) * -0.18), i * r * 0.10);
+            ctx.stroke();
+        }
+        _vfxRing(ctx, r * 1.22, 'rgba(216, 180, 254, 0.55)', Math.max(0.9, r * 0.08), Math.max(2, r * 0.35));
+    }
+    ctx.restore();
+}
+
+/** 弹射：弹性粉环 → 双向压缩残影 → 双层回弹力场 → 动能音叉尾环 → 百层超弹性冲击波 */
+function drawBounceMastery(ctx, r, vfx, t, angle) {
+    const tier = vfx.tier;
+    if (tier < 2) return;
+    ctx.save();
+    if (tier >= 2) {
+        // Ⅱ 阶：双向压缩残影（前后各一道被压扁的粉环）
+        ctx.strokeStyle = 'rgba(251, 207, 232, 0.85)';
+        ctx.shadowColor = COMPOSITE_COLORS.bounce;
+        ctx.shadowBlur = Math.max(2, r * 0.35);
+        ctx.lineWidth = Math.max(0.9, r * 0.09);
+        for (const side of [-1, 1]) {
+            ctx.save();
+            ctx.rotate(angle);
+            ctx.scale(1, 0.55);
+            ctx.beginPath();
+            ctx.arc(side * r * 0.34, 0, r * 1.16, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+        }
+    }
+    if (tier >= 3) {
+        // Ⅲ 阶：双层回弹力场（两圈反向旋转的断续力场环）
+        for (let layer = 0; layer < 2; layer++) {
+            const dir = layer === 0 ? 1 : -1;
+            const segs = 6;
+            ctx.strokeStyle = layer === 0 ? COMPOSITE_COLORS.bounce : 'rgba(251, 207, 232, 0.75)';
+            ctx.shadowBlur = Math.max(2, r * 0.4);
+            ctx.lineWidth = Math.max(0.9, r * 0.09);
+            for (let i = 0; i < segs; i++) {
+                const a0 = (i / segs) * Math.PI * 2 + t * 1.7 * dir;
+                ctx.beginPath();
+                ctx.arc(0, 0, r * (1.30 + layer * 0.14), a0, a0 + 0.62);
+                ctx.stroke();
+            }
+        }
+    }
+    if (tier >= 4) {
+        // Ⅳ 阶：动能音叉尾环（身后双叉 + 一道扫尾环）
+        ctx.save();
+        ctx.rotate(angle);
+        ctx.strokeStyle = 'rgba(253, 194, 227, 0.9)';
+        ctx.shadowColor = COMPOSITE_COLORS.bounce;
+        ctx.shadowBlur = Math.max(2, r * 0.4);
+        ctx.lineWidth = Math.max(0.9, r * 0.08);
+        for (const side of [-1, 1]) {
+            ctx.beginPath();
+            ctx.moveTo(-r * 0.8, side * r * 0.18);
+            ctx.lineTo(-r * 1.5, side * r * 0.46);
+            ctx.stroke();
+        }
+        ctx.beginPath();
+        ctx.arc(-r * 0.82, 0, r * 0.52, Math.PI * 0.55, Math.PI * 1.45);
+        ctx.stroke();
+        ctx.restore();
+    }
+    if (tier >= 5) {
+        // Ⅴ 阶：百层超弹性冲击波（大环 + 六向弹簧舌）
+        const pulse = 1 + 0.06 * Math.sin(t * 6);
+        _vfxRing(ctx, r * 1.52 * pulse, 'rgba(244, 114, 182, 0.85)', Math.max(1.4, r * 0.14), Math.max(3, r * 0.55));
+        _vfxRing(ctx, r * 1.66 * pulse, 'rgba(251, 207, 232, 0.6)', Math.max(0.9, r * 0.08), Math.max(2, r * 0.3));
+        ctx.strokeStyle = 'rgba(251, 207, 232, 0.85)';
+        ctx.shadowColor = COMPOSITE_COLORS.bounce;
+        ctx.shadowBlur = Math.max(2, r * 0.35);
+        ctx.lineWidth = Math.max(0.8, r * 0.07);
+        for (let i = 0; i < 6; i++) {
+            const a = (i * Math.PI) / 3 + t * 0.6;
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(a) * r * 1.34, Math.sin(a) * r * 1.34);
+            ctx.lineTo(Math.cos(a) * r * 1.58, Math.sin(a) * r * 1.58);
+            ctx.stroke();
+        }
+    }
+    ctx.restore();
+}
+
+/** 连射：蔚蓝推进尾环逐阶叠加，Ⅳ/Ⅴ 阶显现双联 / 高压充能环 */
+function drawMulticastMastery(ctx, r, vfx, t, angle) {
+    const tier = vfx.tier;
+    if (tier <= 0) return;
+    ctx.save();
+    ctx.rotate(angle);
+    const rings = Math.min(5, tier);
+    for (let i = 0; i < rings; i++) {
+        const back = -r * (0.92 + i * 0.24);
+        const squeeze = 0.42 + 0.05 * Math.sin(t * 8 + i);
+        ctx.save();
+        ctx.translate(back, 0);
+        ctx.scale(0.42, squeeze);
+        ctx.strokeStyle = i === 0 ? '#93c5fd' : (i % 2 === 0 ? '#60a5fa' : '#bfdbfe');
+        ctx.shadowColor = COMPOSITE_COLORS.multicast;
+        ctx.shadowBlur = Math.max(2, r * 0.4);
+        ctx.lineWidth = Math.max(0.9, r * 0.10 / squeeze);
+        ctx.beginPath();
+        ctx.arc(0, 0, r * (1.0 - i * 0.03), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+    }
+    if (tier >= 4) {
+        // Ⅳ 阶以上：双联充能环（上下对置的两段高压弧）
+        ctx.strokeStyle = 'rgba(147, 197, 253, 0.9)';
+        ctx.shadowColor = '#3b82f6';
+        ctx.shadowBlur = Math.max(2, r * 0.5);
+        ctx.lineWidth = Math.max(1.0, r * 0.10);
+        for (const side of [-1, 1]) {
+            ctx.beginPath();
+            ctx.arc(0, 0, r * 1.20, side > 0 ? -0.45 : Math.PI - 0.45, side > 0 ? 0.45 : Math.PI + 0.45);
+            ctx.stroke();
+        }
+    }
+    if (tier >= 5) {
+        // Ⅴ 阶：高压充能环（整圈白金蓝高压环 + 4 节充能点）
+        _vfxRing(ctx, r * 1.34, 'rgba(191, 219, 254, 0.9)', Math.max(1.2, r * 0.12), Math.max(3, r * 0.5));
+        ctx.fillStyle = '#eff6ff';
+        ctx.shadowColor = '#60a5fa';
+        ctx.shadowBlur = Math.max(2, r * 0.4);
+        for (let i = 0; i < 4; i++) {
+            const a = (i * Math.PI) / 2 + t * 2.2;
+            ctx.beginPath();
+            ctx.arc(Math.cos(a) * r * 1.34, Math.sin(a) * r * 1.34, Math.max(1.0, r * 0.11), 0, Math.PI * 2);
+            ctx.fill();
+        }
+    }
+    ctx.restore();
+}
+
+/** Ⅴ 阶百层印章：金色阶位环 + 五枚刻痕（浓缩阶越高刻痕越亮）；卡片缩略图跳过以免糊成一团 */
+function drawMasterySeal(ctx, r, p, t, isMicro = false) {
+    if (isMicro) return;
+    if (p.masteryTier < 4 && p.condensedTotalRank <= 0) return;
+    const overdrive = p.masteryTier >= 5 || p.condensedTotalRank >= 8;
+    if (!overdrive) return;
+    ctx.save();
+    const spin = t * 0.5;
+    ctx.strokeStyle = p.masteryTier >= 5 ? 'rgba(253, 224, 71, 0.92)' : 'rgba(251, 191, 36, 0.72)';
+    ctx.shadowColor = '#fbbf24';
+    ctx.shadowBlur = Math.max(3, r * 0.55);
+    ctx.lineWidth = Math.max(1.2, r * 0.13);
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 1.70, spin, spin + Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = '#fef3c7';
+    for (let i = 0; i < 5; i++) {
+        const a = spin + (i * Math.PI * 2) / 5;
+        ctx.fillRect(
+            Math.round(Math.cos(a) * r * 1.70) - 1,
+            Math.round(Math.sin(a) * r * 1.70) - 1,
+            Math.max(2, Math.round(r * 0.12)),
+            Math.max(2, Math.round(r * 0.12))
+        );
+    }
+    ctx.restore();
+}
+
 /**
  * 在给定 2D Context 上绘制单枚统一单引擎复合弹珠/子弹（支持实时动态战斗帧 & 静态离屏图标）
  * 球体本体 100% 委托 `drawUnifiedOrb`（亮金锻造环 + 高饱和多元素琉璃核心 + 世界锁光），
@@ -913,6 +1657,7 @@ export function drawCompositeAmmo(ctx, recipe, opts = {}) {
     } = opts;
     const p = extractCompositeProfile(recipe);
     const r = Math.max(3, radius);
+    const vfx = p.vfxTiers;
 
     // 可选自动散射多珠编队展开（唯一阵型数据源 getScatterFormation：主弹权重 1.0 / 满继承 0.9 / 半继承 0.66）
     if (opts.expandScatter === true && p.scatter > 0 && !opts.inScatterFormation) {
@@ -936,6 +1681,11 @@ export function drawCompositeAmmo(ctx, recipe, opts = {}) {
     // 超凡三层徽环（corona/crest/prism）与冗余多层外环，保证 5 档主锻造环 + 核心色不被熏成噪点；
     // 穿透长矛 arrow 分支的 1.92 / 0.44 轮廓参数不受影响（本次只加跳过装饰层的门控）。
     const isMicro = r <= 13.7;
+
+    // ── [Ver 17.1] 连射：蔚蓝推进尾环（0..5 阶逐阶叠加，Ⅳ/Ⅴ 阶双联高压充能环），永远画在弹体最底层 ──
+    if (vfx.multicast.tier > 0) {
+        drawMulticastMastery(ctx, r, vfx.multicast, t, angle);
+    }
 
     // ── Layer -1: 超凡尊金基底徽环 + 棱镜虹环 & 高阶强弹威压底晕（白胚严格不画，保持朴素清晰） ──
     const rf = p.refinedForms || {};
@@ -1270,6 +2020,10 @@ export function drawCompositeAmmo(ctx, recipe, opts = {}) {
         ctx.restore();
     }
     drawDamageFissures(ctx, coreR * 0.88, p.damageLevel, 'orb');
+    // [Ver 17.1] 伤害五阶：熔脉 / 锯齿裂甲 / 灼金震波环 / 红金临界核
+    if (p.damageLevel > 0) drawDamageMastery(ctx, coreR * 0.88, vfx.damage, t);
+    // [Ver 17.1] 穿透五阶：破风双翼 / 棱晶刃脊 / 音爆锥环 / 裂空激波（沿 +X 朝向）
+    if (p.pierce > 0) drawPierceMastery(ctx, r, vfx.pierce, t);
 
     if (p.overcharge > 0) {
         const starR = coreR * (0.56 + 0.14 * Math.sin(t * 18));
@@ -1348,6 +2102,9 @@ export function drawCompositeAmmo(ctx, recipe, opts = {}) {
     }
 
     // ── Layer 4B: 弹射（Bounce）独立弹力粉弹性环（即使球心被元素染色，仍一眼可见弹射波环） ──
+    if (p.bounce > 0) {
+        drawBounceMastery(ctx, r, vfx.bounce, t, angle);
+    }
     if (p.bounce > 0 && !p.isLaser) {
         ctx.save();
         const springR = r * 1.13;
@@ -1388,7 +2145,15 @@ export function drawCompositeAmmo(ctx, recipe, opts = {}) {
         ctx.restore();
     }
 
+    // ── [Ver 17.1] 剧毒五阶：冒泡酸滴 / 腐蚀孢子 / 毒雾拖尾 / 荧光剧毒核 ──
+    if (p.venom > 0) {
+        drawVenomMastery(ctx, r, vfx.venom, t, angle);
+    }
+
     // ── Layer 5A: 火焰（Pyro）— 双层跃动焰心 + 上浮余烬火星 ──
+    if (p.pyro > 0) {
+        drawPyroMastery(ctx, r, vfx.pyro, t, angle);
+    }
     if (p.pyro > 0) {
         const flames = isMicro ? 3 : Math.min(6, 3 + Math.floor(p.pyro * 0.6));
         for (let i = 0; i < flames; i++) {
@@ -1445,6 +2210,7 @@ export function drawCompositeAmmo(ctx, recipe, opts = {}) {
 
     // ── Layer 5B: 冰霜（Cryo）— 六角雪晶星冠 + 旋转棱镜冰锥 ──
     if (p.cryo > 0) {
+        drawCryoMastery(ctx, r, vfx.cryo, t);
         drawCryoSnowflakeAndShards(ctx, r, p.cryo, t);
     }
 
@@ -1474,6 +2240,9 @@ export function drawCompositeAmmo(ctx, recipe, opts = {}) {
     }
 
     // ── Layer 6: 闪电（Lightning）— 黄色外绕跳动电弧 + 高亮白芯 ──
+    if (p.lightning > 0) {
+        drawLightningMastery(ctx, r, vfx.lightning, t);
+    }
     if (p.lightning > 0) {
         const bolts = Math.min(4, 1 + Math.ceil(p.lightning * 0.7));
         ctx.save();
@@ -1505,6 +2274,9 @@ export function drawCompositeAmmo(ctx, recipe, opts = {}) {
         ctx.restore();
     }
 
+    // ── [Ver 17.1] Ⅴ 阶百层印章 / 浓缩临界金环（高阶与多属性浓缩的最终读数） ──
+    drawMasterySeal(ctx, r, p, t, isMicro);
+
     ctx.restore();
 }
 
@@ -1515,6 +2287,10 @@ export function drawCompositeAmmo(ctx, recipe, opts = {}) {
  *   full = Math.floor(level / 2)  → 100% 伤害副弹
  *   half = level % 2              → 50% 伤害副弹
  *   formation.length === 1 + full + half，其中恰有 1 枚 role === 'main'
+ *
+ * [Ver 17.1] 物理封顶 1 主 + 8 副 = 9 弹：副弹总数超过 8 时不再增长，
+ * 超额层数折算为数组上的 `isOverdriven / overflow / condensedMult`（drawScatterFormation
+ * 据此给主弹画浓缩金环与高压编队徽记），绝不把 100 层画成 51 颗溢出卡片。
  *
  * 视觉分档（解决「两层散射 3 枚等大品字区分不开、副弹不按伤害分档变小」）：
  *   main : dmgShare 1.0，scale 1.00，居中、z = 2（永远最后绘制 = 最上层），唯一带稀有度环
@@ -1532,8 +2308,21 @@ export function getScatterFormation(scatterLevel = 0, radius = 8, opts = {}) {
     const r = Math.max(1, Number(radius) || 8);
     const rawMult = Number(opts?.angleMult);
     const angleMult = Math.max(0.15, Math.min(2.5, Number.isFinite(rawMult) && rawMult > 0 ? rawMult : 1));
-    const fullCount = Math.floor(lv / 2);
-    const halfCount = lv % 2;
+    // [Ver 17.1] 物理封顶：1 主 + 8 副 = 9 弹（严禁 100 层画出 51 颗溢出卡片）
+    // 拆分口径与 src/combat/attribute_scaling.js `computeScatterSplit` 完全同源
+    const split = (AttrScaling && typeof AttrScaling.computeScatterSplit === 'function')
+        ? AttrScaling.computeScatterSplit(lv)
+        : null;
+    const MAX_COPIES = 8;
+    const fullCount = split ? split.fullCopies : Math.min(MAX_COPIES, Math.floor(lv / 2));
+    const halfCount = split ? split.halfCopies : Math.min(Math.max(0, MAX_COPIES - fullCount), lv % 2);
+    const physicalCopies = fullCount + halfCount;
+    const overflow = split ? split.overflow : Math.max(0, lv - (fullCount * 2 + halfCount));
+    const condensedRank = clampInt(opts?.condensedRank, 0, 4);
+    // 与引擎同口径（`projectile_recipe.scatterCopies.condensedDamageMult`）：
+    // 溢层化能只算溢出部分，**不再叠加散射浓缩倍率**（引擎未把 ×2.3 计进主弹伤害，渲染不得虚报）。
+    const overflowMult = Math.round((1 + 0.35 * Math.log1p(overflow / 6)) * 100) / 100;
+    const condensedMult = overflowMult;
     const toDeg = (rad) => Math.round((rad * 180) / Math.PI * 10) / 10;
 
     const formation = [];
@@ -1595,6 +2384,18 @@ export function getScatterFormation(scatterLevel = 0, radius = 8, opts = {}) {
 
     // 按 z 升序（drawing order）：half → full → main
     formation.sort((a, b) => a.z - b.z);
+    // [Ver 17.1] 超额层数不退化成溢出卡片，改为数组上的浓缩元数据（消费方直接读，永不改 length 语义）
+    formation.isOverdriven = overflow > 0;
+    formation.overflow = overflow;
+    formation.overflowMult = overflowMult;
+    formation.condensedRank = condensedRank;
+    formation.condensedRankMult = CONDENSED_MULTS[condensedRank] || 1;
+    formation.damageMult = overflowMult;
+    formation.condensedMult = condensedMult;
+    formation.physicalCopies = physicalCopies;
+    formation.maxCopies = MAX_COPIES;
+    formation.totalShots = physicalCopies + 1;
+    formation.scatterLevel = lv;
     return formation;
 }
 
@@ -1616,6 +2417,59 @@ export function getScatterStackOffsets(scatterLevel = 0, radius = 8) {
 }
 
 /**
+ * [Ver 17.1] 散射超额（>8 副弹）时不再画出溢出卡片：主弹外圈浓缩金环 + 高压编队徽记，
+ * 溢出层数以 `formation.condensedMult` 明码读给玩家（如 100 层 → ×1.95）。
+ */
+function drawScatterOverdriveSeal(ctx, x, y, r, formation, p, opts = {}) {
+    if (!formation || formation.isOverdriven !== true) return;
+    const mult = Number(formation.condensedMult) || 1;
+    const t = Number.isFinite(opts.time) ? opts.time : 0;
+    const spin = t * 0.8;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.lineCap = 'round';
+    // 1) 浓缩金环（双圈，外圈随浓缩倍率加粗）
+    ctx.strokeStyle = '#fbbf24';
+    ctx.shadowColor = '#fde047';
+    ctx.shadowBlur = Math.max(3, r * 0.55);
+    ctx.lineWidth = Math.max(1.2, r * 0.13 + Math.min(1.6, (mult - 1) * 1.2));
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 1.46, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(254, 240, 138, 0.72)';
+    ctx.shadowBlur = Math.max(2, r * 0.3);
+    ctx.lineWidth = Math.max(0.8, r * 0.07);
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 1.62, 0, Math.PI * 2);
+    ctx.stroke();
+    // 2) 高压编队徽记：8 枚副弹卡位铭牌 + 浓缩阶刻痕
+    ctx.shadowBlur = Math.max(2, r * 0.35);
+    ctx.fillStyle = '#fef3c7';
+    for (let i = 0; i < (formation.physicalCopies || 8); i++) {
+        const a = spin + (i / (formation.physicalCopies || 8)) * Math.PI * 2;
+        const px = Math.cos(a) * r * 1.62;
+        const py = Math.sin(a) * r * 1.62;
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.rotate(a + Math.PI / 2);
+        ctx.fillRect(-1, -Math.max(1, r * 0.09), 2, Math.max(2, r * 0.18));
+        ctx.restore();
+    }
+    const ticks = Math.max(1, Math.min(5, Math.round((mult - 1) * 4) + 1));
+    ctx.fillStyle = '#fde68a';
+    for (let i = 0; i < ticks; i++) {
+        const a = -spin * 1.6 + (i / 5) * Math.PI * 2 - Math.PI / 2;
+        ctx.fillRect(
+            Math.round(Math.cos(a) * r * 1.30) - 1,
+            Math.round(Math.sin(a) * r * 1.30) - 1,
+            Math.max(2, Math.round(r * 0.12)),
+            Math.max(2, Math.round(r * 0.12))
+        );
+    }
+    ctx.restore();
+}
+
+/**
  * [Ver 17.0 B1] 一次性绘制整支散射编队（唯一数据源 getScatterFormation）。
  * 按 z 升序绘制 → 主弹最后画、压在最上层；仅 main 带稀有度环；副弹 recipe 置 scatter: 0 防嵌套叠环。
  * 非散射配方自动退化为单弹绘制，调用方可无脑替换 drawCompositeAmmo。
@@ -1632,9 +2486,14 @@ export function drawScatterFormation(ctx, recipe, opts = {}) {
         });
         return;
     }
-    const formation = getScatterFormation(p.scatter, r, { angleMult: opts.angleMult });
+    const formation = getScatterFormation(p.scatter, r, {
+        angleMult: opts.angleMult,
+        condensedRank: p.vfxTiers.scatter.condensedRank,
+    });
     const baseX = Number(opts.x) || 0;
     const baseY = Number(opts.y) || 0;
+    const overdriven = formation.isOverdriven === true;
+    drawScatterOverdriveSeal(ctx, baseX, baseY, r, formation, p, opts);
     for (const entry of formation) {
         const isMain = entry.role === 'main';
         const subRecipe = isMain

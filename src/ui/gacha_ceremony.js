@@ -28,6 +28,24 @@ import { getAttrMeta } from './bullet_card.js';
 import { resolveMarblePackArtSpec } from '../data/stage_shop_catalog.js';
 import { showToast } from '../utils/math_utils.js';
 import { Z_INDEX } from './kit/tokens.js';
+// [Ver 17.1] 超凡珠唯一出货途径之一（分馏仪）共用同一份八大形态契约
+import {
+    TRANSCENDENT_MARBLE_FORMS,
+    TRANSCENDENT_FORM_KEYS,
+    clampSingleLayerStackCount,
+    isTranscendentMarbleType,
+    makeTranscendentMarbleType,
+    pickTranscendentForm,
+    resolveTranscendentForm,
+} from '../workshop_flow.js';
+
+/**
+ * [Ver 17.1] 分馏仪 8 大超凡形态出货池（顺序即摇球釜内的等概率抽取顺序）
+ * 元数据含中文名 / 图标 / 主色 / 签名基础属性，与弹珠包侧完全同源。
+ */
+export const TRANSCENDENT_GACHA_POOL = TRANSCENDENT_FORM_KEYS;
+export const TRANSCENDENT_GACHA_META = TRANSCENDENT_MARBLE_FORMS;
+export const TRANSCENDENT_GACHA_ORIGIN = 'distillation';
 
 export const MIRACLE_UNLOCK_CHANCE = 0.025; // 未解锁稀有弹珠 2.5% 物理出货率（40 颗球舱含 1 颗奇迹珠）
 const CHAMBER_BALL_COUNT = 40;
@@ -518,17 +536,75 @@ export function renderChamberCompositionChipsHtml(plan) {
 
 function enrichGachaMarbleMeta(entry) {
     const type = entry?.type || 'white';
-    const miracle = !!entry?.miracle;
-    const rarity = miracle ? 'transcendent' : resolveMarbleTier({ type, rarity: entry?.rarity });
-    const innateStacks = resolveMarbleInnateStacks({ type, rarity, miracle }, entry?.innateStacks);
+    // [Ver 17.1] 超凡珠（transcendent:<formKey>）统一走「奇迹金珠」金光演出与 transcendent 品阶
+    const transcendentMeta = resolveTranscendentForm(entry?.transcendentForm || type);
+    const isTranscendent = !!transcendentMeta;
+    const miracle = !!entry?.miracle || isTranscendent;
+    const rarity = (miracle || isTranscendent)
+        ? 'transcendent'
+        : resolveMarbleTier({ type, rarity: entry?.rarity });
+    // 单层特殊属性（laser / overcharge / echo）自带层数严格钳制为 1
+    const innateStacks = isTranscendent
+        ? 1
+        : clampSingleLayerStackCount(type, resolveMarbleInnateStacks({ type, rarity, miracle }, entry?.innateStacks));
     return {
         ...entry,
         type,
         miracle,
         rarity,
         innateStacks,
-        name: entry?.name || MARBLE_NAMES[type] || type,
+        ...(isTranscendent ? {
+            transcendentForm: transcendentMeta.key,
+            transcendentFormName: transcendentMeta.name,
+            transcendentOrigin: entry?.transcendentOrigin || TRANSCENDENT_GACHA_ORIGIN,
+        } : {}),
+        name: entry?.name || (isTranscendent ? transcendentMeta.name : (MARBLE_NAMES[type] || type)),
     };
+}
+
+/**
+ * [Ver 17.1] 判定一颗命中出货口的弹珠最终落盘的「超凡形态」
+ *  - 弹珠自带 transcendentForm（奇迹金珠在摇球釜内已锁定形态）→ 直接采用
+ *  - 弹珠本身 type 已是 transcendent:<formKey>（弹珠包出货）→ 沿用
+ *  - 其它奇迹金珠兜底 → 从 8 大池即时摇 1 个（保证永不产出无形态的超凡珠）
+ */
+function resolveTranscendentDeliveryMeta(ball, rng = Math.random) {
+    if (!ball) return null;
+    const locked = resolveTranscendentForm(ball.transcendentForm);
+    if (locked) return locked;
+    if (isTranscendentMarbleType(ball.type)) return resolveTranscendentForm(ball.type);
+    if (ball.miracle) return resolveTranscendentForm(pickTranscendentForm(rng));
+    return null;
+}
+
+/**
+ * [Ver 17.1] 把命中出货口的弹珠落盘成最终结果条目（超凡珠在此唯一转正）
+ */
+function buildDeliveredMarbleItem(ball, extra = {}, rng = Math.random) {
+    const transcendentMeta = resolveTranscendentDeliveryMeta(ball, rng);
+    if (!transcendentMeta) {
+        return enrichGachaMarbleMeta({
+            type: ball.type,
+            miracle: ball.miracle,
+            rarity: ball.rarity,
+            innateStacks: ball.innateStacks,
+            name: ball.name,
+            ...extra,
+        });
+    }
+    ball.transcendentForm = transcendentMeta.key;
+    ball.name = transcendentMeta.name;
+    ball.transcendentDelivered = true;
+    return enrichGachaMarbleMeta({
+        type: makeTranscendentMarbleType(transcendentMeta.key),
+        miracle: true,
+        rarity: 'transcendent',
+        innateStacks: 1,
+        name: transcendentMeta.name,
+        transcendentForm: transcendentMeta.key,
+        transcendentOrigin: TRANSCENDENT_GACHA_ORIGIN,
+        ...extra,
+    });
 }
 
 function buildFunnelBag(plan, rng = Math.random, round = 1) {
@@ -589,7 +665,15 @@ function buildFunnelBag(plan, rng = Math.random, round = 1) {
 
     for (let i = 0; i < (plan.miracleCount || 0); i++) {
         const pick = plan.lockedList?.[Math.floor(rng() * plan.lockedList.length)] || 'pyro';
-        bag.push(enrichGachaMarbleMeta({ type: pick, miracle: true, name: MARBLE_NAMES[pick] || pick }));
+        // [Ver 17.1] 摇球釜内 1 颗「奇迹金珠」预先锁定 8 大超凡形态之一，命中出货口即转正
+        const formMeta = resolveTranscendentForm(pickTranscendentForm(rng)) || TRANSCENDENT_GACHA_META.wind;
+        bag.push(enrichGachaMarbleMeta({
+            type: pick,
+            miracle: true,
+            name: formMeta.name,
+            transcendentForm: formMeta.key,
+            transcendentOrigin: TRANSCENDENT_GACHA_ORIGIN,
+        }));
     }
     return bag;
 }
@@ -657,8 +741,24 @@ export function getArcadeGachaCandidateCount(game) {
 }
 
 function makePreviewRecipe(type, meta = null) {
+    // [Ver 17.1] 超凡珠预览：按签名基础属性出图（金光 + 元素主色）
+    const transcendentMeta = resolveTranscendentForm(meta?.transcendentForm || type);
+    if (transcendentMeta) {
+        return {
+            damage: transcendentMeta.baseDamage,
+            ...transcendentMeta.attrs,
+            _marbleType: type,
+            _marbleRarity: 'transcendent',
+            _innateStacks: 1,
+            _isMarblePreview: true,
+            _isMiracle: true,
+            _transcendentForm: transcendentMeta.key,
+            isTranscendent: true,
+        };
+    }
     const rarity = meta?.miracle ? 'transcendent' : resolveMarbleTier(meta || type);
-    const innateStacks = resolveMarbleInnateStacks(meta || { type, rarity });
+    // 单层特殊属性弹珠的自带层数严格钳制为 1
+    const innateStacks = clampSingleLayerStackCount(type, resolveMarbleInnateStacks(meta || { type, rarity }));
     const base = {
         damage: 1,
         _marbleType: type,
@@ -668,7 +768,7 @@ function makePreviewRecipe(type, meta = null) {
     };
     if (meta?.miracle) base._isMiracle = true;
     if (type === 'damage') base.damage = 1 + innateStacks;
-    else if (type === 'laser') { base.laser = innateStacks; base.isLaser = true; }
+    else if (type === 'laser') { base.laser = Math.min(1, innateStacks); base.isLaser = true; }
     else if (type === 'explosive') { base.explosive = true; base.damage = Math.max(1, innateStacks); }
     else if (type !== 'white' && type !== 'normal') base[type] = innateStacks;
     return base;
@@ -2372,6 +2472,11 @@ export function createArcadeGachaEngine(game, options = {}) {
                 rarity: db.rarity,
                 innateStacks: db.innateStacks,
                 name: db.name,
+                // [Ver 17.1] 奇迹金珠在摇球釜内已锁定的超凡形态必须带入候选轨
+                ...(db.transcendentForm ? {
+                    transcendentForm: db.transcendentForm,
+                    transcendentOrigin: db.transcendentOrigin || TRANSCENDENT_GACHA_ORIGIN,
+                } : {}),
             });
             candidateDrumIndices.push(i);
         } else {
@@ -2568,6 +2673,11 @@ export function createArcadeGachaEngine(game, options = {}) {
         const isMiracle = tier === 'miracle';
         const isUltra = tier === 'ultra' || tier === 'legendary';
         const isEpic = tier === 'epic';
+        // [Ver 17.1] 超凡珠：专属金光慢动作（比普通奇迹金珠更慢、光更盛）
+        const transcendentMeta = isMiracle
+            ? (resolveTranscendentForm(ball?.transcendentForm) || (isTranscendentMarbleType(ball?.type) ? resolveTranscendentForm(ball.type) : null))
+            : null;
+        const isTranscendent = !!transcendentMeta;
 
         // 同级已有更高稀有度聚光灯播放中时，低一档不打断（但第 3 层出货 / 奇迹珠总是优先夺镜）
         if (engine.rareSpotlight.active && stage < 3 && !isMiracle) {
@@ -2577,15 +2687,15 @@ export function createArcadeGachaEngine(game, options = {}) {
         }
 
         const defaultScale = stage === 3
-            ? (isMiracle ? 0.20 : (isUltra ? 0.22 : (isEpic ? 0.24 : 0.26)))
+            ? (isTranscendent ? 0.18 : (isMiracle ? 0.20 : (isUltra ? 0.22 : (isEpic ? 0.24 : 0.26))))
             : (stage === 2
-                ? (isMiracle ? 0.24 : (isUltra ? 0.26 : (isEpic ? 0.28 : 0.30)))
-                : (isMiracle ? 0.24 : (isUltra ? 0.26 : 0.28)));
+                ? (isTranscendent ? 0.22 : (isMiracle ? 0.24 : (isUltra ? 0.26 : (isEpic ? 0.28 : 0.30))))
+                : (isTranscendent ? 0.22 : (isMiracle ? 0.24 : (isUltra ? 0.26 : 0.28))));
         const defaultDur = stage === 3
-            ? (isMiracle ? 0.78 : (isUltra ? 0.68 : (isEpic ? 0.64 : 0.60)))
+            ? (isTranscendent ? 0.92 : (isMiracle ? 0.78 : (isUltra ? 0.68 : (isEpic ? 0.64 : 0.60))))
             : (stage === 2
-                ? (isMiracle ? 0.64 : 0.54)
-                : (isMiracle ? 0.72 : 0.62));
+                ? (isTranscendent ? 0.78 : (isMiracle ? 0.64 : 0.54))
+                : (isTranscendent ? 0.86 : (isMiracle ? 0.72 : 0.62)));
 
         const sx = opts.x ?? ball.x ?? CX;
         const sy = opts.y ?? ball.y ?? 120;
@@ -2598,11 +2708,15 @@ export function createArcadeGachaEngine(game, options = {}) {
         engine.rareSpotlight.y = sy;
         engine.rareSpotlight.tier = tier;
         engine.rareSpotlight.stage = stage;
-        engine.rareSpotlight.bannerText = bannerText || (
-            isMiracle ? '✦ 奇迹金珠现世!'
-                : (isUltra ? '✦ 传说现世!'
-                    : (isEpic ? '✦ 史诗析出!' : '✦ 稀有金光!'))
-        );
+        engine.rareSpotlight.isTranscendent = isTranscendent;
+        engine.rareSpotlight.transcendentForm = transcendentMeta?.key || null;
+        engine.rareSpotlight.bannerText = isTranscendent
+            ? '✦✦ 超凡珠现世!'
+            : (bannerText || (
+                isMiracle ? '✦ 奇迹金珠现世!'
+                    : (isUltra ? '✦ 传说现世!'
+                        : (isEpic ? '✦ 史诗析出!' : '✦ 稀有金光!'))
+            ));
         engine.rareSpotlight.subText = opts.subText ?? (ball.name || '');
         engine.rareSpotlight.triggerCount += 1;
 
@@ -2611,7 +2725,7 @@ export function createArcadeGachaEngine(game, options = {}) {
             x: sx,
             y: sy,
             r: 8,
-            maxR: isMiracle ? 128 : (stage === 3 ? 112 : 86),
+            maxR: isTranscendent ? 148 : (isMiracle ? 128 : (stage === 3 ? 112 : 86)),
             color: isEpic ? '#c084fc' : '#fde047',
             life: 1,
         });
@@ -2620,12 +2734,17 @@ export function createArcadeGachaEngine(game, options = {}) {
                 x: sx,
                 y: sy,
                 r: 4,
-                maxR: isMiracle ? 82 : 68,
+                maxR: isTranscendent ? 96 : (isMiracle ? 82 : 68),
                 color: '#f59e0b',
                 life: 0.92,
             });
         }
-        emitSparks(sx, sy, '#fde047', isMiracle ? 24 : (stage === 3 ? 18 : 14), isMiracle ? 1.35 : 1.15);
+        if (isTranscendent) {
+            // 超凡专属第三圈冷白圣光（只此一处，不与普通金珠共用）
+            engine.shockwaves.push({ x: sx, y: sy, r: 2, maxR: 118, color: '#fff7cc', life: 0.86 });
+        }
+        emitSparks(sx, sy, '#fde047', isTranscendent ? 30 : (isMiracle ? 24 : (stage === 3 ? 18 : 14)), isTranscendent ? 1.5 : (isMiracle ? 1.35 : 1.15));
+        if (isTranscendent) emitSparks(sx, sy, '#fff7cc', 12, 1.1);
 
         if (stage === 3) {
             audio.playGachaGoldenReveal(tier);
@@ -3304,12 +3423,8 @@ export function createArcadeGachaEngine(game, options = {}) {
                     b.droppedOutOfChute = !!emitEffects;
                     engine.expressExitPulse = 1.0;
 
-                    const item = enrichGachaMarbleMeta({
-                        type: b.type,
-                        miracle: b.miracle,
-                        rarity: b.rarity,
-                        innateStacks: b.innateStacks,
-                        name: b.name,
+                    // [Ver 17.1] 命中黄金直通出货口：奇迹金珠在此转正为 transcendent:<formKey>
+                    const item = buildDeliveredMarbleItem(b, {
                         pinSlotIdx: 6,
                         expressRail: true,
                     });
@@ -3499,14 +3614,8 @@ export function createArcadeGachaEngine(game, options = {}) {
                             b.exitWorldX = slotCenterX;
                             b.exitWorldY = SLOT_FLOOR_Y + 4;
                             b.droppedOutOfChute = !!emitEffects;
-                            const item = enrichGachaMarbleMeta({
-                                type: b.type,
-                                miracle: b.miracle,
-                                rarity: b.rarity,
-                                innateStacks: b.innateStacks,
-                                name: b.name,
-                                pinSlotIdx: slotIdx,
-                            });
+                            // [Ver 17.1] 命中终审出货口：奇迹金珠在此转正为 transcendent:<formKey>
+                            const item = buildDeliveredMarbleItem(b, { pinSlotIdx: slotIdx });
                             const winIdx = engine.pinboardWins.length;
                             engine.pinboardWins.push(b);
                             engine.drawnResults.push(item);
@@ -3610,6 +3719,33 @@ export function createArcadeGachaEngine(game, options = {}) {
 }
 
 /**
+ * [Ver 17.1] 蒙特卡洛/摘要用的弹珠快照：已转正的超凡珠按 transcendent:<formKey> 记录
+ */
+function summarizeChamberBall(ball, extra = {}) {
+    if (!ball) return null;
+    if (ball.transcendentDelivered && ball.transcendentForm) {
+        return enrichGachaMarbleMeta({
+            type: makeTranscendentMarbleType(ball.transcendentForm),
+            miracle: true,
+            rarity: 'transcendent',
+            innateStacks: 1,
+            name: ball.name,
+            transcendentForm: ball.transcendentForm,
+            transcendentOrigin: TRANSCENDENT_GACHA_ORIGIN,
+            ...extra,
+        });
+    }
+    return enrichGachaMarbleMeta({
+        type: ball.type,
+        miracle: ball.miracle,
+        rarity: ball.rarity,
+        innateStacks: ball.innateStacks,
+        name: ball.name,
+        ...extra,
+    });
+}
+
+/**
  * [Ver 13.0] 纯物理无头仿真接口（供 10,000 次蒙特卡洛验算脚本与自动化门禁调用）
  * @param {object} game - 游戏状态（用于解析遗物池、40球配比、扩容等级）
  * @param {object} options - { candidateCount, rng, maxSteps }
@@ -3641,9 +3777,9 @@ export function simulateArcadeGachaRun(game = {}, options = {}) {
         waterwheelDeflectedCount: engine.waterwheelDeflectedCount,
         sealedLockedCount,
         expressBypassCount: engine.expressBypassCount,
-        expressBypassMarbles: engine.expressBypassBalls.map(b => enrichGachaMarbleMeta({ type: b.type, miracle: b.miracle, rarity: b.rarity, innateStacks: b.innateStacks, name: b.name, expressRail: true })),
-        pinboardWins: engine.pinboardWins.map(b => enrichGachaMarbleMeta({ type: b.type, miracle: b.miracle, rarity: b.rarity, innateStacks: b.innateStacks, name: b.name, slotIdx: b.pinSlotIdx, expressRail: !!b.expressRail })),
-        pinboardMisses: engine.pinboardMisses.map(b => enrichGachaMarbleMeta({ type: b.type, miracle: b.miracle, rarity: b.rarity, innateStacks: b.innateStacks, name: b.name, slotIdx: b.pinSlotIdx })),
+        expressBypassMarbles: engine.expressBypassBalls.map(b => summarizeChamberBall(b, { expressRail: true })),
+        pinboardWins: engine.pinboardWins.map(b => summarizeChamberBall(b, { slotIdx: b.pinSlotIdx, expressRail: !!b.expressRail })),
+        pinboardMisses: engine.pinboardMisses.map(b => summarizeChamberBall(b, { slotIdx: b.pinSlotIdx })),
         emberCompensation: engine.emberCompensation,
         finalMarbles: engine.drawnResults.map(m => ({ ...m })),
         miracleInCandidates: engine.hasMiracleInCandidates,
@@ -3675,10 +3811,31 @@ function syncDrawnMarbleMetadataToGame(game, drawnList) {
                 m.innateStacks = item.innateStacks;
                 if (item.miracle) m.miracle = true;
             }
+            // [Ver 17.1] 超凡珠落盘：弹珠本体也带上形态与出处（存档/重载后仍是超凡珠）
+            if (item.transcendentForm) {
+                const transcendentType = makeTranscendentMarbleType(item.transcendentForm);
+                m._transcendentForm = item.transcendentForm;
+                m._transcendentOrigin = item.transcendentOrigin || TRANSCENDENT_GACHA_ORIGIN;
+                m.isTranscendent = true;
+                m.rarity = 'transcendent';
+                if (transcendentType) m.type = transcendentType;
+            }
         }
     }
     if (game.workshopState && typeof game.workshopState === 'object') {
         game.workshopState.marbleRarities = drawnList.map(d => d?.rarity || 'common');
+        if (Array.isArray(game.workshopState.marbleTypes)) {
+            for (let i = 0; i < drawnList.length && i < game.workshopState.marbleTypes.length; i++) {
+                const item = drawnList[i];
+                if (item?.transcendentForm) {
+                    const tType = makeTranscendentMarbleType(item.transcendentForm);
+                    if (tType) game.workshopState.marbleTypes[i] = tType;
+                }
+            }
+            if (game.workshopState.pack && Array.isArray(game.workshopState.pack.marbleTypes)) {
+                game.workshopState.pack.marbleTypes = game.workshopState.marbleTypes.slice();
+            }
+        }
     }
 }
 
@@ -3850,12 +4007,15 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
             const craftTier = enriched.rarity || resolveMarbleTier(enriched);
             const tierSpec = MARBLE_TIER_SPEC[craftTier] || MARBLE_TIER_SPEC.common;
             const isHighRare = tier !== 'common' || craftTier !== 'common';
+            const isTranscendentMarble = !!enriched.transcendentForm;
             const badgeText = isEmber
                 ? '🔥 余烬保底'
-                : (enriched.expressRail
-                    ? (craftTier === 'transcendent' ? '⚡✦ 超凡' : '⚡ 密道')
-                    : (craftTier !== 'common' ? `✦ ${tierSpec.label}` : `#${idx + 1}`));
-            const stackSuffix = (enriched.type && enriched.type !== 'white' && enriched.type !== 'normal')
+                : (isTranscendentMarble
+                    ? '✦✦ 超凡'
+                    : (enriched.expressRail
+                        ? (craftTier === 'transcendent' ? '⚡✦ 超凡' : '⚡ 密道')
+                        : (craftTier !== 'common' ? `✦ ${tierSpec.label}` : `#${idx + 1}`)));
+            const stackSuffix = (!isTranscendentMarble && enriched.type && enriched.type !== 'white' && enriched.type !== 'normal')
                 ? ` · ${enriched.innateStacks}层`
                 : '';
             const nameText = `${isHighRare ? '✦ ' : ''}${enriched.name}${stackSuffix}`;
@@ -3989,10 +4149,16 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
         renderRevealTray();
         if (pityEl) pityEl.hidden = !engine.emberCompensation;
         const count = engine.drawnResults.length;
+        // [Ver 17.1] 超凡珠出货播报（八形态名精确到枚）
+        const transcendentDrawn = engine.drawnResults.filter(m => m && m.transcendentForm);
         if (subEl) {
             if (engine.emberCompensation) {
                 subEl.textContent = '🔥 终审落空触发「炼金余烬补偿」：赠 1 枚纯净胚珠防软锁！';
                 subEl.style.color = '#fdba74';
+            } else if (transcendentDrawn.length > 0) {
+                const names = transcendentDrawn.map(m => m.transcendentFormName || m.name).join(' · ');
+                subEl.textContent = `✦✦ 超凡珠出货！${names}（共析出 ${count} 枚弹珠）`;
+                subEl.style.color = '#fde047';
             } else if (engine.hasMiracleDelivered) {
                 subEl.textContent = `✨ 物理奇迹突破！共筛出 ${count} 枚弹珠（含奇迹金珠）！`;
                 subEl.style.color = '#fde047';
@@ -4006,9 +4172,14 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
             goBtn.disabled = false;
             goBtn.textContent = engine.emberCompensation
                 ? '🔥 携带余烬白胚落入钉盘'
-                : `⬇ 携带 ${count} 枚弹珠落入钉盘`;
+                : (transcendentDrawn.length > 0
+                    ? `✦✦ 携带 ${count} 枚弹珠（含超凡）落入钉盘`
+                    : `⬇ 携带 ${count} 枚弹珠落入钉盘`);
         }
-        if (engine.hasMiracleDelivered) showToast('✦ 奇迹金珠冲破分馏轮与裁定钉盘！成功出货！');
+        if (transcendentDrawn.length > 0) {
+            const first = transcendentDrawn[0];
+            showToast(`✦✦ 超凡珠现世：${first.transcendentFormName || first.name}！`);
+        } else if (engine.hasMiracleDelivered) showToast('✦ 奇迹金珠冲破分馏轮与裁定钉盘！成功出货！');
         else if (engine.emberCompensation) showToast('🔥 炼金余烬补偿生效：赠送 1 枚纯净白胚珠！');
     };
 

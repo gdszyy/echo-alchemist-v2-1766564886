@@ -73,49 +73,54 @@ await verifyAsync('V13.3#1', '超凡功能区按需解锁：未达任何超凡�
     }
 });
 
-// 2. 符合条件自动解锁 + 未觉醒「？？？ 形态 + 概率」遮罩 → 首次觉醒后自动揭晓真名
-await verifyAsync('V13.3#2', '符合条件自动解锁 + 未觉醒「？？？ 形态 + 概率」零剧透遮罩 → 觉醒成功自动揭晓真名', async () => {
+// 2. [Ver 17.1] 精炼台已改为「浓缩转化（Attribute Condensation）」确定性机制：
+//    不再有 8 大形态卡 / 概率淬火 / 未觉醒「？？？ 形态」遮罩 → 改为门槛/耗层/保留/倍率 100% 展示
+await verifyAsync('V13.3#2', '符合条件的弹药解锁浓缩转化工作台：零形态剧透、100% 确定性写入 _condensed 且不产出 _refine.forms', async () => {
     const game = {
         round: 3,
         runRefineCount: 0,
+        runCondenseCount: 0,
         firstRefineTicket: false,
         _ignorePersistedRefinementDiscovery: true,
         discoveredRefinementForms: [],
         ammoQueue: [
-            { damage: 5, bounce: 28, multicast: 1 }, // 满足 wind 3★门槛 (bounce >= 28, 5%)
+            { damage: 5, bounce: 28, multicast: 1 }, // bounce 28 ≥ Ⅰ阶门槛 10
             { damage: 2 },
         ],
         ammoVault: [],
     };
 
-    assert.equal(refMod.isRefinementFeatureUnlocked(game), true, '持有 bounce=28 弹药时应按需解锁超凡淬火');
-    assert.equal(refMod.isRefinementFormDiscovered(game, 'wind', game.ammoQueue[0]), false, '首次觉醒前 wind 应处于未发现状态');
+    assert.equal(refMod.isRefinementFeatureUnlocked(game), true, '持有 bounce=28 弹药时应按需解锁浓缩转化');
 
-    const mysteryHtml = vaultMod.renderRefinementWorkspaceHtml(game, { targetIdx: 0 });
-    // 仅展示 1 张符合条件的形态卡，且严格遮罩为「？？？ 形态 + 5%」
-    assert.ok(mysteryHtml.includes('data-refine-recipe="wind"'), '应展示符合条件的 wind 感应卡');
-    assert.ok(mysteryHtml.includes('data-refine-discovered="false"'), '未觉醒形态应标记 data-refine-discovered="false"');
-    assert.ok(mysteryHtml.includes('？？？ 形态'), '未觉醒形态应显示「？？？ 形态」');
-    assert.ok(mysteryHtml.includes('5%'), '未觉醒形态必须准确展示当前成功概率 5%');
-    assert.ok(mysteryHtml.includes('is-mystery'), '未觉醒形态预览卡应使用神秘遮罩态');
+    const html = vaultMod.renderRefinementWorkspaceHtml(game, { targetIdx: 0 });
+    assert.ok(html.includes('data-refine-mode="condensation"'), '精炼台必须声明 data-refine-mode="condensation"');
+    assert.ok(html.includes('data-condense-attr="bounce"'), 'bounce 达标的弹必须出现浓缩入口');
+    assert.equal(html.includes('data-refine-recipe'), false, '旧 8 形态卡（data-refine-recipe）必须彻底退场');
+    assert.equal(html.includes('？？？ 形态'), false, '浓缩转化是确定性机制，不存在未觉醒「？？？ 形态」遮罩');
+    assert.equal(html.includes('is-mystery'), false, '浓缩转化不存在神秘遮罩态');
     for (const spoiled of ['疾风', '飞剑', '星雨', '熔核', '冰棺', '磁暴', '瘟疫', '棱镜', '落地旋风', '6 锚风暴']) {
-        assert.equal(mysteryHtml.includes(spoiled), false, `未觉醒前严禁剧透形态名或机制「${spoiled}」`);
-    }
-    for (const ineligible of ['sword', 'cluster', 'solar', 'permafrost', 'tesla', 'plague', 'prism']) {
-        assert.equal(mysteryHtml.includes(`data-refine-recipe="${ineligible}"`), false, `不符合条件的 ${ineligible} 不应出现在感应区`);
+        assert.equal(html.includes(spoiled), false, `精炼台严禁再剧透 8 大形态名或机制「${spoiled}」`);
     }
 
-    // 模拟首次觉醒成功（rng=0），自动记录发现并揭晓真名「疾风」
-    const res = refMod.applyRefinementToBullet(game, { source: 'mag', index: 0, standalone: true }, 'wind', { rng: () => 0 });
+    // 模拟点击浓缩：100% 确定性，无 rng 参与
+    const res = refMod.applyRefinementToBullet(game, { source: 'mag', index: 0, standalone: true }, 'bounce');
     assert.equal(res.ok, true);
     assert.equal(res.succeeded, true);
-    assert.equal(res.newlyDiscovered, true, '首次成功觉醒应标记 newlyDiscovered=true');
-    assert.equal(refMod.isRefinementFormDiscovered(game, 'wind', game.ammoQueue[0]), true, '觉醒后应标记为已发现');
+    assert.equal(res.chance, 1, '浓缩转化必须是 100% 确定性（chance === 1）');
+    assert.equal(res.kind, 'condensation');
+    assert.equal(res.attrKey, 'bounce');
+    assert.equal(res.rank, 1, 'bounce 28 层首次浓缩应落在Ⅰ阶');
+    assert.equal(res.mult, 1.3, 'Ⅰ阶浓缩倍率必须是 ×1.30');
 
-    const revealedHtml = vaultMod.renderRefinementWorkspaceHtml(game, { targetIdx: 0, recipeId: 'wind', lastOutcome: res });
-    assert.ok(revealedHtml.includes('data-refine-discovered="true"'), '觉醒后形态应标记为已发现');
-    assert.ok(revealedHtml.includes('疾风'), '觉醒后应揭晓形态真名「疾风」');
-    assert.ok(revealedHtml.includes('觉醒新形态'), '首次觉醒反馈横幅应明确提示觉醒新形态');
+    const recipe = game.ammoQueue[0];
+    assert.equal(recipe.bounce, 24, 'Ⅰ阶浓缩耗 4 层（28 → 24）');
+    assert.deepEqual(recipe._condensed.bounce, { rank: 1, mult: 1.3, totalCondensed: 4, lastRound: 3 }, '浓缩态必须写成 { rank, mult, totalCondensed, lastRound }');
+    assert.equal(recipe._refine, undefined, '精炼台绝不再产出 _refine.forms 形态');
+    assert.equal(game.runCondenseCount, 1, '本局浓缩计数应 +1');
+
+    const revealed = vaultMod.renderRefinementWorkspaceHtml(game, { targetIdx: 0 });
+    assert.ok(revealed.includes('浓缩'), '浓缩后工作台必须展示浓缩徽记');
+    assert.ok(revealed.includes('1.3'), '浓缩后工作台必须明码展示倍率 ×1.3');
 });
 
 // 3. 全站统一紧凑四维子弹卡架构（固定四角点位、伤害连发直出、.vbc-rail 零拉伸、零冲突详按钮）

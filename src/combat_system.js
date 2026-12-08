@@ -62,6 +62,11 @@ import {
     getSkillSynergyTier,
     getSkillSynergyConfig,
 } from './combat/skill_synergy.js';
+import {
+    computeAttrScalingProfile,
+    getAttrVfxProfile,
+    getCondensedMultiplier,
+} from './combat/attribute_scaling.js';
 import { CollisionSystem } from './combat/collision.js';
 import { getLaserBeamWidth } from './combat/collision_shapes.js';
 import { getUiBitmap, DEFENSE_ICON_MAP } from './bitmap_icons.js';
@@ -5952,6 +5957,22 @@ export const combat_system = {
                 ? projectile.chargeShotId
                 : (this._activeLaserShotId != null ? this._activeLaserShotId : null));
         const config = projectile.config;
+        // [Ver 17.1] 五阶 VFX 剖面（单一事实源）：命中特效强度随阶位升级
+        const attrVfxFor = (key) => {
+            const stacks = Number(config?.[key]) || 0;
+            if (stacks <= 0) return null;
+            const condensedRank = Math.floor(Number(config?._condensed?.[key]?.rank) || 0);
+            return getAttrVfxProfile(key, stacks, condensedRank);
+        };
+        // [Ver 17.1] 物理上限口径：穿透/反弹层数已被百层上限封顶（10 / 14），
+        // 旧代码用 config.pierce - piercesLeft 推算已用次数会在封顶后失真（配置 30 层实测首击即算 20 次），
+        // 一律改用弹体实际持有的 maxPierces / maxBounces 作为分母。
+        const pierceCap = Number.isFinite(projectile.maxPierces)
+            ? projectile.maxPierces
+            : (Number(config?.pierce) || 0);
+        const bounceCap = Number.isFinite(projectile.maxBounces)
+            ? projectile.maxBounces
+            : (Number(config?.bounce) || 0);
         let dmg = damageOverride !== null ? damageOverride : (projectile.isCopy ? config.damage * 0.5 : config.damage);
         // [v12.0] 实战单次基础伤害接入防爆软上限（dmg<=12 恒等 1.0×）与多维连乘收敛（激光剔除 multicast 防与 perPulseDamageScale 重复压缩）
         if (damageOverride === null && dmg > 0) {
@@ -5964,7 +5985,7 @@ export const combat_system = {
 
         // [技能系统迭代] 动能爆发技能：弹跳命中时额外加伤
         if (config._kineticBurstDmg && config._kineticBurstDmg > 0) {
-            const isBounce = config.bounce > 0 && projectile.bouncesLeft !== undefined && projectile.bouncesLeft < config.bounce;
+            const isBounce = bounceCap > 0 && projectile.bouncesLeft !== undefined && projectile.bouncesLeft < bounceCap;
             if (isBounce) {
                 dmg += config._kineticBurstDmg;
             }
@@ -5973,8 +5994,9 @@ export const combat_system = {
         // --- [穿透衰减] 每次穿透命中后，伤害衰减 35%（保底 15%），穿透共鸣可减小衰减率 ---
         // 实现：以已发生的穿透次数 piercesUsed 为指数衰减；_pierceDecayReduction 由 spawn_system.js
         // 在生成 Projectile 时根据穿透共鸣等级注入（T2: 0.2，T3: 0.4）。
-        if (config.pierce > 0 && projectile.piercesLeft !== undefined && config.type !== 'flying_sword') {
-            const piercesUsed = Math.max(0, config.pierce - projectile.piercesLeft);
+        if (pierceCap > 0 && projectile.piercesLeft !== undefined && config.type !== 'flying_sword') {
+            // [Ver 17.1] 分母改用物理上限后的 pierceCap，避免百层配置下首击即算满衰减
+            const piercesUsed = Math.max(0, pierceCap - projectile.piercesLeft);
             if (piercesUsed > 0) {
                 const baseDecayRate = 0.35;
                 const decayReduction = Math.min(0.95, Math.max(0, config._pierceDecayReduction || 0));
@@ -5986,8 +6008,9 @@ export const combat_system = {
         }
 
         // --- [v12.0 弹射防爆衰减] 前 2 次弹跳 100%，之后平滑递减（共鸣可减免或豁免）---
-        if (config.bounce > 0 && !config._noBounceDecay && projectile.bouncesLeft !== undefined && config.type !== 'flying_sword') {
-            const bouncesUsed = Math.max(0, config.bounce - projectile.bouncesLeft);
+        if (bounceCap > 0 && !config._noBounceDecay && projectile.bouncesLeft !== undefined && config.type !== 'flying_sword') {
+            // [Ver 17.1] 分母改用物理上限后的 bounceCap
+            const bouncesUsed = Math.max(0, bounceCap - projectile.bouncesLeft);
             if (bouncesUsed > 0) {
                 dmg = dmg * calcBounceDamageMultiplier(bouncesUsed, config._bounceDecayReduction || 0);
             }
@@ -6004,9 +6027,9 @@ export const combat_system = {
         const hitX = projectile.pos.x;
         const hitY = projectile.pos.y;
         const afx = CONFIG.balance.affixes;
-        const isPierceHitNow = config.pierce > 0 &&
+        const isPierceHitNow = pierceCap > 0 &&
             projectile.piercesLeft !== undefined &&
-            projectile.piercesLeft < config.pierce;
+            projectile.piercesLeft < pierceCap;
         const spawnPrimaryHitImpact = () => {
             if (!showEffects) return;
         // 根据子弹属性决定打击特效
@@ -6016,7 +6039,7 @@ export const combat_system = {
 
             // 2. 冰刺爆发 (Ice Spikes)
             // 数量随层数增加
-            const shardCount = 1 + Math.floor(config.cryo /3);
+            const shardCount = 1 + Math.floor(config.cryo /3) + (attrVfxFor('cryo')?.tier || 0);
             for(let i=0; i<shardCount; i++) {
                 // 颜色：随机在 青色 和 白色 之间跳动
                 const color = random() > 0.5 ? '#cffafe' : '#ffffff';
@@ -6026,7 +6049,7 @@ export const combat_system = {
             }
             // 3. 滞留寒雾 (Lingering Mist)
             // 在击中点生成一团慢慢扩散的雾气
-            const mistCount = 3 + Math.floor(config.cryo / 2);
+            const mistCount = 3 + Math.floor(config.cryo / 2) + (attrVfxFor('cryo')?.tier || 0) * 2;
             for(let i=0; i<mistCount; i++) {
                 // 随机分布在击中点周围
                 const mx = hitX + (random()-0.5) * 20;
@@ -6040,12 +6063,25 @@ export const combat_system = {
             }
 
         } else if (config.pyro > 0) {
-            // 火焰：生成橙色火星与余烬（移除受击黑烟）
-            for(let i=0; i<2; i++) this.spawn_createParticle(hitX, hitY, '#fdba74', 'spark');
+            // 火焰：生成橙色火星与余烬（移除受击黑烟）；五阶进阶追加火环
+            const pyroVfx = attrVfxFor('pyro');
+            const pyroTier = pyroVfx ? pyroVfx.tier : 0;
+            const pyroSparks = 2 + pyroTier;
+            for(let i=0; i<pyroSparks; i++) this.spawn_createParticle(hitX, hitY, '#fdba74', 'spark');
             this.spawn_createParticle(hitX, hitY, '#fb923c', 'ember');
+            if (pyroTier >= 4) {
+                for (let i = 0; i < Math.min(6, pyroTier); i++) this.spawn_createParticle(hitX, hitY, '#fef08a', 'ember');
+                if (typeof this.spawn_createShockwave === 'function') this.spawn_createShockwave(hitX, hitY, '#f97316');
+            }
         } else if (config.lightning > 0) {
-            // 闪电：生成紫色快速火花
-            for(let i=0; i<8; i++) this.spawn_createParticle(hitX, hitY, '#d8b4fe', 'spark');
+            // 闪电：紫色快速火花；五阶进阶追加环形电弧
+            const lightningVfx = attrVfxFor('lightning');
+            const lightningTier = lightningVfx ? lightningVfx.tier : 0;
+            const arcSparks = 8 + lightningTier * 2;
+            for(let i=0; i<arcSparks; i++) this.spawn_createParticle(hitX, hitY, '#d8b4fe', 'spark');
+            if (lightningTier >= 4 && typeof this.spawn_createShockwave === 'function') {
+                this.spawn_createShockwave(hitX, hitY, '#d8b4fe');
+            }
         } else if ((config.wind || 0) > 0 || _getRefineFormRank(config, 'wind') > 0) {
             // 风：生成青绿色气流粒子
             for(let i=0; i<6; i++) {
@@ -6097,7 +6133,7 @@ export const combat_system = {
                 }
             }
         }
-        const isBounceImpact = config.bounce > 0 && projectile.bouncesLeft !== undefined && projectile.bouncesLeft < config.bounce;
+        const isBounceImpact = bounceCap > 0 && projectile.bouncesLeft !== undefined && projectile.bouncesLeft < bounceCap;
         if (isBounceImpact) {
             for (let i = 0; i < 2; i++) {
                 const sp = this.spawn_createParticle(hitX, hitY, '#fde047', 'spark');
@@ -6130,8 +6166,11 @@ export const combat_system = {
         // 三阶共鸣：冻结状态下物理伤害加深
         const frozenPhysDmgBonus = cryoResParams ? (cryoResParams.frozenPhysDmgBonus || 0) : 0;
         if (config.cryo > 0) {
-            // 使用 effectiveCryo（含共鸣加成）计算降温量，并应用共鸣倍率
-            enemy.applyTemp(-CONFIG.balance.cryoAmount * effectiveCryo * cryoResMult);
+            // 使用 effectiveCryo（含共鸣加成）计算降温量，并应用共鸣倍率；
+            // [Ver 17.1] 百层上温平滑：calcElementalSoftLayer + 浓缩倍率（低层数恒等，高叠层不报温度）
+            const cryoSoftLayer = calcElementalSoftLayer('cryo', effectiveCryo);
+            const cryoCondensedMult = getCondensedMultiplier(config, 'cryo');
+            enemy.applyTemp(-CONFIG.balance.cryoAmount * cryoSoftLayer * cryoResMult * cryoCondensedMult);
             if (enemy.type === 'boss' && enemy.bossType === 'ignis' && (enemy.furnacePressure || 0) > 0) {
                 const ignisCfg = CONFIG.balance.bossConfigs && CONFIG.balance.bossConfigs.ignis;
                 const ventRatio = ignisCfg ? (ignisCfg.furnacePressureCryoVentRatio || 0.6) : 0.6;
@@ -6172,7 +6211,10 @@ export const combat_system = {
             }
         }
         if (config.pyro > 0) {
-            enemy.applyTemp(CONFIG.balance.pyroAmount * config.pyro);
+            // [Ver 17.1] 百层上温平滑：calcElementalSoftLayer + 浓缩倍率
+            const pyroSoftLayer = calcElementalSoftLayer('pyro', config.pyro);
+            const pyroCondensedMult = getCondensedMultiplier(config, 'pyro');
+            enemy.applyTemp(CONFIG.balance.pyroAmount * pyroSoftLayer * pyroCondensedMult);
             // 标记本回合被火属性命中（供元素聚变使用）
             enemy._pyroHitThisRound = true;
         }
@@ -6234,7 +6276,7 @@ export const combat_system = {
             const noBounceDecay = bounceResParams ? (bounceResParams.noBounceDecay || false) : false;
             if (bounceDmgBonus > 0) {
                 // 弹跳命中时应用共鸣伤害加成
-                const isBounceHitNow = (projectile.bouncesLeft !== undefined && projectile.bouncesLeft < config.bounce);
+                const isBounceHitNow = (projectile.bouncesLeft !== undefined && projectile.bouncesLeft < bounceCap);
                 if (isBounceHitNow) {
                     dmg = dmg * (1 + bounceDmgBonus);
                 }
@@ -6254,14 +6296,14 @@ export const combat_system = {
             const pierceApplyTemp = pierceResParams ? (pierceResParams.pierceApplyTemp || 0) : 0;
             if (pierceDmgBonus > 0) {
                 // 穿透命中时应用共鸣伤害加成
-                const isPierceHitNow = (projectile.piercesLeft !== undefined && projectile.piercesLeft < config.pierce);
+                const isPierceHitNow = (projectile.piercesLeft !== undefined && projectile.piercesLeft < pierceCap);
                 if (isPierceHitNow) {
                     dmg = dmg * (1 + pierceDmgBonus);
                 }
             }
             if (pierceApplyTemp > 0) {
                 // 穿透命中后额外施加火焰温度（升温）
-                const isPierceHitNow = (projectile.piercesLeft !== undefined && projectile.piercesLeft < config.pierce);
+                const isPierceHitNow = (projectile.piercesLeft !== undefined && projectile.piercesLeft < pierceCap);
                 if (isPierceHitNow) {
                     enemy.applyTemp(pierceApplyTemp);
                     if (pierceApplyTemp >= 10 && showEffects) {
@@ -6310,7 +6352,7 @@ export const combat_system = {
                 }
                 // @perf-impact: 命中毒素粒子爆发 - 已通过 venomLimit 预算门控
                 if (showEffects && typeof this.spawn_createParticle === 'function') {
-                    const _vBurst = Math.min(4, 1 + stacks);
+                    const _vBurst = Math.min(10, 1 + stacks + (attrVfxFor('venom')?.tier || 0) * 2);
                     for (let _vi = 0; _vi < _vBurst; _vi++) {
                         this.spawn_createParticle(
                             hitX + (random() - 0.5) * 8,
@@ -6398,8 +6440,8 @@ export const combat_system = {
         let damageType = 'damage'; // 默认为物理/基础
 
         // 判定是否为弹射或穿透产生的击打
-        const isBounceHit = (config.bounce > 0 && projectile.bouncesLeft < config.bounce);
-        const isPierceHit = (config.pierce > 0 && projectile.piercesLeft < config.pierce);
+        const isBounceHit = (bounceCap > 0 && projectile.bouncesLeft < bounceCap);
+        const isPierceHit = (pierceCap > 0 && projectile.piercesLeft < pierceCap);
         if (isBounceHit && actualDmg > 0 && enemy.type === 'boss' && enemy.bossType === 'tesla') {
             const teslaCfg = CONFIG.balance.bossConfigs && CONFIG.balance.bossConfigs.tesla;
             const drain = Math.max(1, Math.ceil(teslaCfg?.teslaBounceFieldDrain || 8));
@@ -7459,8 +7501,28 @@ export const combat_system = {
         applyBeamModifiers(this, finalRecipe);
         const isReplacedSword = !!finalRecipe._replaceWithSonSword;
         // [v12.0] 统一连射权威语义：multicast = 额外连射次数（单发 = 0，总发数 = 1 + extraShots）
-        const extraShots = Math.max(0, Math.floor(Number(finalRecipe.multicast) || 0));
+        // [Ver 17.1] 百层物理封顶：连射总发数硬锁 ≤ 12（extraShots ≤ 11）、帧间隔动态压缩到 5..20 帧
+        // （总耗时 ≤ 1.1s）；超出上限的层数按对数折算成每发伤害倍率，溢层化能而不是刷屏。
+        let multicastPlan = null;
+        try {
+            multicastPlan = computeAttrScalingProfile(finalRecipe).multicast;
+        } catch (err) {
+            multicastPlan = null;
+        }
+        const rawExtraShots = Math.max(0, Math.floor(Number(finalRecipe.multicast) || 0));
+        const plannedExtraShots = Number(multicastPlan?.actualExtraShots);
+        const extraShots = Number.isFinite(plannedExtraShots)
+            ? Math.max(0, Math.min(rawExtraShots, plannedExtraShots))
+            : rawExtraShots;
         finalRecipe.multicast = extraShots;
+        // [Ver 17.1] 连射溢层化能：仅当确实存在溢层时 damageMult > 1（连射 ≤ 11 层严格 1.0，不动既有平衡）
+        const multicastDamageMult = Math.max(1, Number(multicastPlan?.damageMult) || 1);
+        if (multicastDamageMult > 1 && !isReplacedSword && extraShots > 0) {
+            const rawShotDamage = Number(finalRecipe.damage);
+            if (Number.isFinite(rawShotDamage) && rawShotDamage > 0) {
+                finalRecipe.damage = rawShotDamage * multicastDamageMult;
+            }
+        }
         // [v12.0] 激光（含 isLaser 或 laser > 0）连射不再拆分为多次间隔发射，改为单道持续高频照射
         const isLaserBeamShot = !isReplacedSword && finalRecipe.type !== 'flying_sword' && !finalRecipe.wind
             && !!(finalRecipe.isLaser || (Number(finalRecipe.laser) || 0) > 0);
@@ -7470,6 +7532,9 @@ export const combat_system = {
         const shouldQueuePhysicalMulticast = !isReplacedSword && !isLaserBeamShot
             && extraShots > 0 && finalRecipe.type != 'flying_sword' && !finalRecipe.wind;
         const isOnlyOne = !shouldQueuePhysicalMulticast;
+        // [Ver 17.1] 连射帧间隔：按封顶后总发数动态压缩到 5..20 帧（小连射仍为 20 帧，不变手感）
+        const multicastDelayStep = Math.max(5, Math.min(20,
+            Number(multicastPlan?.delayStepFrames) || (extraShots > 0 ? Math.round(60 / Math.max(1, extraShots + 1)) : 20)));
 
         // [剑刃风暴] 携带剑刃风暴的回合首发子弹飞行速度减半，让风暴更久停留在战场
         let fireVel = vel;
@@ -7509,7 +7574,7 @@ export const combat_system = {
         }
 
         this.burstQueue.push({
-                    delay: i * 20,
+                    delay: i * multicastDelayStep,
                     x: fireOrigin ? fireOrigin.x : undefined,
                     y: fireOrigin ? fireOrigin.y : undefined,
                     vel: fireVel,

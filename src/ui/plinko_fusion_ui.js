@@ -63,7 +63,6 @@ import {
     renderRefinementWorkspaceHtml,
 } from '../combat/ammo_vault.js';
 import {
-    ROMAN_RANKS,
     collectRefinementTargets,
     getEligibleRefinements,
     isRefinedThisRound,
@@ -1206,7 +1205,7 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
                 </div>
                 <div class="pf-top-actions">
                     <button type="button" class="pf-mini-btn" data-pf="codex" aria-label="查看倍率熔炉图鉴说明" title="图鉴说明">📖</button>
-                    <button type="button" class="pf-mini-btn pf-refine-toggle-btn" data-pf="refine-toggle" hidden style="display:none;">⚗️ 淬火</button>
+                    <button type="button" class="pf-mini-btn pf-refine-toggle-btn" data-pf="refine-toggle" hidden style="display:none;">⚗️ 浓缩</button>
                     <button type="button" class="pf-mini-btn" data-pf="cancel">返回</button>
                 </div>
             </div>
@@ -1243,7 +1242,7 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
                 <div class="pf-evo-panel" data-pf="evo-panel" hidden></div>
             </div>
 
-            <!-- 内联「⚗️ 属性精炼」快捷工作台（picking 阶段可从顶栏一键切换） -->
+            <!-- 内联「⚗️ 浓缩转化」快捷工作台（picking 阶段可从顶栏一键切换） -->
             <div class="pf-refine-view" data-pf="refine-view" hidden style="flex:1 1 0;min-height:0;display:flex;flex-direction:column;gap:6px;overflow:hidden;"></div>
 
             <!-- 3D 倾台操控栏：触控/滑条水平仪 + 陀螺仪体感开关 -->
@@ -2079,7 +2078,7 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
             : `EV×${board.expectedMultiplier.toFixed(2)}`;
         renderFeverMeter();
         if (session.viewMode === 'refine' && els.sub) {
-            els.sub.textContent = '⚗️ 超凡淬火 · 10%→100%';
+            els.sub.textContent = '⚗️ 浓缩转化 · 溢层化能';
         } else if (session.state === 'picking' && els.sub) {
             els.sub.textContent = board.feverActive
                 ? `🔥 狂热激活 · 保底≥×1 · 加成游标来回 +1（封顶 ×${PLINKO_FEVER_SLOT_CAP}）`
@@ -2099,7 +2098,7 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
         const targets = collectRefinementTargets(game, context);
         const readyCount = targets.filter(t => t.hasEligible).length;
 
-        // [Ver 13.3] 按需解锁：未满足任意超凡形态条件且未觉醒形态时，直接隐藏淬火入口，杜绝无效功能占位
+        // [Ver 17.1] 按需解锁：未满足任意浓缩门槛且尚无浓缩态时，直接隐藏入口，杜绝无效功能占位
         if (!refineUnlocked && session.viewMode !== 'refine') {
             els.refineToggle.hidden = true;
             els.refineToggle.style.display = 'none';
@@ -2113,13 +2112,13 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
                 // 静谧石板导航返回键，绝不用炸眼大黄块抢占底部主 CTA 注意力
                 els.refineToggle.textContent = '← 熔炉';
             } else if (locked) {
-                els.refineToggle.textContent = '淬火';
+                els.refineToggle.textContent = '浓缩';
             } else if (readyCount > 0) {
                 const ticketChip = game.firstRefineTicket ? '🎫' : '';
                 els.refineToggle.classList.add('is-accent');
-                els.refineToggle.innerHTML = `⚗️ 淬火 · ${ticketChip}${readyCount}`;
+                els.refineToggle.innerHTML = `⚗️ 浓缩 · ${ticketChip}${readyCount}`;
             } else {
-                els.refineToggle.textContent = '⚗️ 淬火';
+                els.refineToggle.textContent = '⚗️ 浓缩';
             }
         }
 
@@ -2425,7 +2424,7 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
         const eligibleAfter = getEligibleRefinements(after, { game });
         const topElig = eligibleAfter[0];
         const refineHintHtml = topElig
-            ? `<div style="text-align:center;font-size:10px;font-weight:900;color:#a7f3d0;background:rgba(16,185,129,0.2);border:1px solid rgba(52,211,153,0.55);border-radius:6px;padding:3px 6px;">⚗️ 已达「${topElig.icon} ${topElig.name}${ROMAN_RANKS[topElig.nextRank] || 'Ⅰ'}」淬火门槛（${Math.round((topElig.chance || 0.1) * 100)}%）！装入后可在精炼台淬火</div>`
+            ? `<div style="text-align:center;font-size:10px;font-weight:900;color:#a7f3d0;background:rgba(16,185,129,0.2);border:1px solid rgba(52,211,153,0.55);border-radius:6px;padding:3px 6px;">⚗️ 已达「${topElig.icon || '⚗️'} ${topElig.name}」浓缩门槛：100% 确定性溢层化能，装入后即可在精炼台浓缩</div>`
             : '';
 
         els.evoPanel.innerHTML = `

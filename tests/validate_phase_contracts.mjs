@@ -356,7 +356,8 @@ check(affinityRelics.length > 0 && affinityRelics.every(relic => {
     return bottomOnly ? relic.desc.includes('底部奖励区') && !relic.desc.includes('碎片')
         : relic.desc.includes(`${getRelicGiftFragments()} 局内碎片`) && !relic.desc.includes('胚珠');
 }), 'marble affinity relic cards identify their actual reward before selection');
-check(has(uiSystem, /type\s*===\s*['"]marble_pack['"][\s\S]{0,240}title\s*=\s*['"]待研磨的弹珠['"]/)
+check(has(uiSystem, /const\s+isMarblePack\s+=\s+type\s*===\s*['"]marble_pack['"][\s\S]{0,1600}if\s*\(isMarblePack\s*&&\s*packArtSpec\)\s*\{[\s\S]{0,200}title\s*=\s*packArtSpec\.title/)
+    && has(uiSystem, /const\s+packArtSpec\s*=\s*isMarblePack\s*\?\s*resolveMarblePackArtSpec\(rewardMeta\)/)
     && has(marbleShop, /function revealNext[\s\S]{0,900}session\.resultPanel\?\.replaceChildren\(renderReveal\(session\)\)/)
     && has(marbleShop, /marble-shop-reveal-skip/),
     'grinding rewards have their own title and the independent shop reveals its fixed draw separately');
@@ -721,8 +722,13 @@ check(ringExit && Math.abs(ringExit.dist-6)<.1 && ringExit.normal.x<-.98,
     'a projectile starting in the central ring hole meets its inner face');
 check(has(gamePhase, /function\s+buildCombatAimScatterOffsets[\s\S]*extraScatterShots[\s\S]*scatterAngleReduction[\s\S]*Math\.floor\(scatterCount\s*\/\s*2\)\s*\+\s*\(scatterCount\s*%\s*2\)/), 'combat aim guide mirrors scatter layer branch count and resonance angle rules');
 check(
-    getLaserBeamWidth({isLaser:true}) === 7 && getLaserBeamWidth({laser:'2',explosive:1}) === 21 &&
-    getLaserBeamWidth({laser:Infinity,isLaser:true}) === 7 &&
+    // [Ver 17.1] 激光为单层特殊属性：laser 只有 0|1，宽度改由 damage / pierce / explosive / 浓缩阶平滑增长，
+    // 并且 laser 层数再多也不加宽（旧公式 3+4·laser+10·explosive 已废弃）。
+    getLaserBeamWidth({isLaser:true}) === 3 && getLaserBeamWidth({laser:Infinity,isLaser:true}) === 3 &&
+    getLaserBeamWidth({laser:'2',explosive:1}) === getLaserBeamWidth({laser:1,explosive:1}) &&
+    getLaserBeamWidth({laser:1,explosive:1}) > getLaserBeamWidth({laser:1}) &&
+    getLaserBeamWidth({laser:9,damage:6}) === getLaserBeamWidth({laser:1,damage:6}) &&
+    getLaserBeamWidth({laser:1,damage:400,pierce:30,explosive:1}) < 24 &&
     has(combatSystem, /const\s+pierceLevel\s*=\s*Math\.max\(0,\s*toFiniteNumber\(recipe\.pierce,\s*0\)\)/) &&
     has(combatSystem, /const\s+mainWidth\s*=\s*getLaserBeamWidth\(recipe\)/) &&
     has(audioSystem, /const\s+safeFreq\s*=\s*Number\.isFinite\(Number\(freq\)\)/) &&

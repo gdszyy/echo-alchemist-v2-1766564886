@@ -84,6 +84,7 @@ let bossActions;
 let gameSystem;
 let hallUi;
 let pwaUpdater;
+let projectileModule;
 try {
     ammoVisuals = await import('../src/render/composite_ammo_visuals.js');
     launcherRender = await import('../src/pixel/launcher_render.js');
@@ -91,6 +92,7 @@ try {
     gameSystem = await import('../src/game_system.js');
     hallUi = await import('../src/ui/workshop_hall_ui.js');
     pwaUpdater = await import('../src/ui/pwa_updater.js');
+    projectileModule = await import('../src/entities/projectile.js');
 } catch (err) {
     console.error('[validate_v170] FATAL: module bootstrap failed:', String((err && err.message) || err));
     process.exit(1);
@@ -161,10 +163,25 @@ check('C1.5 launcher_render.js shrinks half radius and overlays warm-gold core o
     assert.ok(/fillRect\(Math\.round\(head\.x\), Math\.round\(head\.y\), 1, 1\)/.test(src), 'launcher main core must be a 1px warm-gold pixel');
 });
 
-check('C1.6 projectile.js shrinks half visual radius and overlays warm-gold core on main only', () => {
+check('C1.6 projectile.js applies scatterScale exactly once (main > full > half) and overlays warm-gold core on main only', () => {
+    // [Ver 17.1] 散射缩放只由 attribute_scaling.getScatterScale 决定，projectile 必须只乘一次：
+    // 行为断言取代旧的「0.72 二次误缩」文本断言（该误缩已按契约删除）。
+    const { Projectile } = projectileModule;
+    const cfg = { damage: 6, scatter: 2 };
+    const pMain = Projectile.calculateVisualParams({ ...cfg, _scatterRole: 'main' }, false);
+    const pFull = Projectile.calculateVisualParams({ ...cfg, _scatterRole: 'full' }, true);
+    const pHalf = Projectile.calculateVisualParams({ ...cfg, _scatterRole: 'half' }, true);
+    assert.ok(pMain.radius > pFull.radius && pFull.radius > pHalf.radius, `scatter radii must be main > full > half (got ${pMain.radius} / ${pFull.radius} / ${pHalf.radius})`);
+    assert.ok(pMain.radius - pHalf.radius >= 2, 'half must be at least 2px smaller than main');
+    // 单次缩放：half/main 的比值必须等于 0.66，而不是 0.66*0.72 的二次叠加
+    const ratio = pHalf.radius / pMain.radius;
+    assert.ok(Math.abs(ratio - 0.66) < 0.02, `half/main radius ratio must be the single 0.66 scatter scale (got ${ratio.toFixed(3)})`);
+    assert.ok(pMain.visualRadius <= 16 && pHalf.visualRadius <= 16, 'visual radius must stay capped at 16px');
+    assert.ok(Projectile.calculateVisualParams({}, false).radius > 0, 'an empty recipe must still produce a positive radius');
+
     const src = stripJs(read('src/entities/projectile.js'));
-    assert.ok(/scatterRole\s*===\s*'half'/.test(src), "projectile must branch on _scatterRole === 'half'");
-    assert.ok(/this\.radius\s*\*\s*0\.72/.test(src) && /this\.radius\s*-\s*2/.test(src), 'projectile half radius must be scaled down and at least 2px smaller');
+    assert.ok(!/this\.radius\s*\*\s*0\.72/.test(src) && !/this\.radius\s*-\s*2\b/.test(src), 'the legacy 0.72 double-shrink must be gone');
+    assert.ok(/baseCollisionRadius \* scatterScale/.test(src) && /baseVisualRadius \* scatterScale/.test(src), 'projectile must multiply scatterScale exactly once');
     assert.ok(/config\._scatterRole\s*===\s*'main'/.test(src), 'projectile must branch on main for the core');
     assert.ok(/#efc75a/.test(src) && /ctx\.arc\(0,\s*0,\s*Math\.max\(1,\s*Math\.min\(1\.6/.test(src), 'projectile main core must be a warm-gold 1px-scale arc');
 });

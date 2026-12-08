@@ -19,6 +19,15 @@
 import { CONFIG, SKILL_DB } from '../config.js';
 import { RUNE_DB } from '../rune_config.js';
 import { MODULE_DEFS } from '../pinboard_modules.js';
+// [Ver 17.1] 超凡珠唯一出货途径：与分馏仪共用同一份八大形态契约（workshop_flow.js）
+import {
+    TRANSCENDENT_DIRECTION_POOLS,
+    TRANSCENDENT_PACK_CHANCE,
+    isTranscendentMarbleType,
+    makeTranscendentMarbleType,
+    pickTranscendentFormForDirection,
+    resolveTranscendentForm,
+} from '../workshop_flow.js';
 
 export const BUYABLE_BOARD_LAYOUTS = Object.freeze([
     Object.freeze({
@@ -185,18 +194,24 @@ export const GRIND_MATERIAL_PACK_DIRECTIONS = Object.freeze({
         label: '火力',
         icon: '🔥',
         biasPool: Object.freeze(['damage', 'explosive', 'laser', 'echo']),
+        // [Ver 17.1] 火力方向的超凡出货池：熔核 / 星雨
+        transcendentPool: TRANSCENDENT_DIRECTION_POOLS.firepower,
     }),
     ballistics: Object.freeze({
         key: 'ballistics',
         label: '弹道',
         icon: '🌀',
         biasPool: Object.freeze(['bounce', 'pierce', 'scatter', 'wind', 'flying_sword']),
+        // [Ver 17.1] 弹道方向的超凡出货池：疾风 / 飞剑
+        transcendentPool: TRANSCENDENT_DIRECTION_POOLS.ballistics,
     }),
     elements: Object.freeze({
         key: 'elements',
         label: '元素',
         icon: '⚗️',
         biasPool: Object.freeze(['pyro', 'cryo', 'lightning', 'venom']),
+        // [Ver 17.1] 元素方向的超凡出货池：冰棺 / 磁暴 / 瘟疫 / 棱镜
+        transcendentPool: TRANSCENDENT_DIRECTION_POOLS.elements,
     }),
 });
 
@@ -257,7 +272,64 @@ const MARBLE_BIAS_LABELS = Object.freeze({
     pyro: '火焰', cryo: '冰霜', lightning: '闪电', venom: '剧毒',
 });
 
-export function createGrindMaterialPackItem(directionKey = 'firepower', rarityKey = 'rare', rng = Math.random) {
+/**
+ * [Ver 17.1] 解析某稀有度弹珠包的超凡出货概率
+ *  - epic       → 20%
+ *  - legendary  → 50%（大首领传说包 100% 保底 1 枚）
+ *  - common/rare→ 0%（超凡珠绝不能从低阶包白拿）
+ */
+export function resolveTranscendentPackChance(rarityKey, options = {}) {
+    if (options && options.forceTranscendent === true) return 1;
+    const rarity = String(rarityKey || '').toLowerCase();
+    if (rarity === 'legendary') {
+        return options && options.isBigBoss
+            ? TRANSCENDENT_PACK_CHANCE.legendaryBigBoss
+            : TRANSCENDENT_PACK_CHANCE.legendary;
+    }
+    if (rarity === 'epic') return TRANSCENDENT_PACK_CHANCE.epic;
+    return 0;
+}
+
+/**
+ * [Ver 17.1] 超凡珠唯一出货途径之二：把料包里 1 枚「非纯净珠」升级为同方向超凡珠
+ *  - 只升级非纯净珠，纯净白胚珠数量不变（50% 纯净率契约不被破坏）
+ *  - 已在包内的超凡珠不会被二次升级
+ * @returns {{ marbleTypes: string[], hasTranscendent: boolean, transcendentForm: string|null, transcendentIndex: number }}
+ */
+export function applyTranscendentPackUpgrade(marbleTypes, directionKey, chance, rng = Math.random, options = {}) {
+    const types = Array.isArray(marbleTypes) ? marbleTypes.slice() : [];
+    const result = { marbleTypes: types, hasTranscendent: false, transcendentForm: null, transcendentIndex: -1 };
+    const safeChance = Math.max(0, Math.min(1, Number(chance) || 0));
+    if (safeChance <= 0 || types.length === 0) return result;
+
+    const rollRaw = Number(typeof rng === 'function' ? rng() : rng);
+    const roll = Number.isFinite(rollRaw) ? Math.min(0.999999, Math.max(0, rollRaw)) : 0;
+    if (roll >= safeChance) return result;
+
+    const candidates = [];
+    for (let i = 0; i < types.length; i++) {
+        const t = types[i];
+        if (t === 'white' || t === 'normal' || isTranscendentMarbleType(t)) continue;
+        candidates.push(i);
+    }
+    if (candidates.length === 0) return result;
+
+    const idxRaw = Number(typeof rng === 'function' ? rng() : rng);
+    const idxRoll = Number.isFinite(idxRaw) ? Math.min(0.999999, Math.max(0, idxRaw)) : 0;
+    const targetIdx = candidates[Math.floor(idxRoll * candidates.length)] ?? candidates[0];
+
+    const form = pickTranscendentFormForDirection(directionKey, rng);
+    const marbleType = makeTranscendentMarbleType(form);
+    if (!marbleType) return result;
+
+    types[targetIdx] = marbleType;
+    result.hasTranscendent = true;
+    result.transcendentForm = form;
+    result.transcendentIndex = targetIdx;
+    return result;
+}
+
+export function createGrindMaterialPackItem(directionKey = 'firepower', rarityKey = 'rare', rng = Math.random, options = {}) {
     const dir = GRIND_MATERIAL_PACK_DIRECTIONS[directionKey] || GRIND_MATERIAL_PACK_DIRECTIONS.firepower;
     const rar = GRIND_MATERIAL_PACK_RARITIES[rarityKey] || GRIND_MATERIAL_PACK_RARITIES.rare;
     const pool = dir.biasPool;
@@ -275,8 +347,16 @@ export function createGrindMaterialPackItem(directionKey = 'firepower', rarityKe
         marbleTypes.push(sib);
     }
 
+    // ── [Ver 17.1] 超凡出货判定（唯一出货途径之二）──
+    const transcendentChance = resolveTranscendentPackChance(rar.rarity, options);
+    const upgrade = applyTranscendentPackUpgrade(marbleTypes, dir.key, transcendentChance, rng, options);
+    const finalTypes = upgrade.marbleTypes;
+    const transcendentMeta = upgrade.hasTranscendent ? resolveTranscendentForm(upgrade.transcendentForm) : null;
+    const transcendentNote = transcendentMeta ? ` · ✦${transcendentMeta.shortName}` : '';
+
     const biasLabel = MARBLE_BIAS_LABELS[biasMarble] || biasMarble;
     const purePct = Math.round((rar.pureCount / Math.max(1, rar.totalCount)) * 100);
+    const chancePct = Math.round(transcendentChance * 100);
     return {
         kind: 'grind_material_pack',
         packDirection: dir.key,
@@ -284,11 +364,21 @@ export function createGrindMaterialPackItem(directionKey = 'firepower', rarityKe
         rarity: rar.rarity,
         rarityLabel: rar.label,
         preservePackSize: true,
-        marbleTypes,
-        name: `${rar.label}·${dir.label}料包（${biasLabel}偏向）`,
+        marbleTypes: finalTypes,
+        // 超凡出货留档（供 UI 金徽 / 存档复算使用）
+        transcendentChance,
+        hasTranscendent: upgrade.hasTranscendent,
+        transcendentForm: upgrade.transcendentForm,
+        transcendentIndex: upgrade.transcendentIndex,
+        transcendentOrigin: 'marble_pack',
+        name: `${rar.label}·${dir.label}料包（${biasLabel}偏向${transcendentNote}）`,
         icon: dir.icon,
-        summary: `${rar.totalCount}珠：${rar.pureCount}纯净+${rar.nonPureCount}${biasLabel}偏向`,
-        desc: `研磨材料包（${rar.label}）：共 ${rar.totalCount} 枚原料弹珠，其中纯净白珠占 ${purePct}%（${rar.pureCount} 枚），其余 ${rar.nonPureCount} 枚偏向「${biasLabel}」方向。购入后下次进入分馏研磨立即投入使用。`,
+        summary: `${rar.totalCount}珠：${rar.pureCount}纯净+${rar.nonPureCount}${biasLabel}偏向${transcendentMeta ? ` · ✦ 含超凡出货（${transcendentMeta.name}）` : ''}`,
+        desc: `研磨材料包（${rar.label}）：共 ${rar.totalCount} 枚原料弹珠，其中纯净白珠占 ${purePct}%（${rar.pureCount} 枚），其余 ${rar.nonPureCount} 枚偏向「${biasLabel}」方向。`
+            + (chancePct > 0
+                ? `本包有 ${chancePct}% 概率把 1 枚非纯净珠炼成同方向超凡珠${transcendentMeta ? `（本次已产出 ${transcendentMeta.name}）` : ''}。`
+                : '')
+            + '购入后下次进入分馏研磨立即投入使用。',
         price: rar.price,
     };
 }
@@ -310,14 +400,21 @@ export function getBossRewardPackRarity(round = 1, options = {}) {
 export function createBossRewardPackChoices(round = 1, options = {}, rng = Math.random) {
     const rarity = options?.rarity || getBossRewardPackRarity(round, options);
     const dirs = ['firepower', 'ballistics', 'elements'];
+    const isBigBoss = Boolean(options?.isBigBoss);
     return dirs.map((dirKey) => {
-        const item = createGrindMaterialPackItem(dirKey, rarity, rng);
+        // [Ver 17.1] 首领传说弹珠包：50% 含超凡珠，大首领传说包 100% 保底 1 枚
+        const item = createGrindMaterialPackItem(dirKey, rarity, rng, {
+            ...options,
+            isBigBoss,
+            forceTranscendent: options?.forceTranscendent === true,
+        });
         return {
             ...item,
             price: 0,
             isFreeBossReward: true,
             source: 'boss_pack_choice',
             preservePackSize: true,
+            isBigBoss,
         };
     });
 }

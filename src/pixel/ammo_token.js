@@ -33,7 +33,10 @@ function inside(kind, x, y, u, v) {
 // @perf-impact: Integer sprites cache the body, elemental inlay and up to two strength bands in one blit.
 // The same silhouette fits inside the physical projectile radius on every quality level.
 export function ammoSprite(appearance, diameter, angle = -Math.PI / 2) {
-    const { kind, accent, tier } = appearance;
+    const { kind, accent } = appearance;
+    // [Ver 17.1] 五阶特效下 appearance.tier 可达 4/5，但像素精灵的配色只有 4 档（0..3），
+    // 索引一律钳到 0..3，杜绝 [0.70,0.72,0.88,1][4] → undefined → NaN 半径。
+    const tier = Math.min(3, Math.max(0, Math.floor(Number(appearance && appearance.tier) || 0)));
     const radius = Math.max(2, Math.floor((diameter - 3) / 2));
     const bucket = directional.has(kind) ? (Math.round(angle / Math.PI * 8) + 16) % 16 : 0;
     const key = [kind, accent, tier, radius, bucket].join('|');

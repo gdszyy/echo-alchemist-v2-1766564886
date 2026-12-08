@@ -126,6 +126,8 @@ export const MARBLE_VISUAL_PALETTE = Object.freeze({
 
 /**
  * 全弹珠默认品阶与自带初始层数表（1–5 档标准映射）
+ * [Ver 17.1] 单层特殊属性：`laser / overcharge / echo` 的自带层数严格锁 1（永远单层，
+ * 绝不因为弹珠品阶变成 3–4 层；浓缩阶只写 recipe._condensed，不写回层数）。
  */
 export const MARBLE_DEFAULT_PROFILE_BY_TYPE = Object.freeze({
     white:        Object.freeze({ rarity: 'common',       innateStacks: 1 }),
@@ -137,14 +139,14 @@ export const MARBLE_DEFAULT_PROFILE_BY_TYPE = Object.freeze({
     lightning:    Object.freeze({ rarity: 'rare',         innateStacks: 2 }),
     venom:        Object.freeze({ rarity: 'rare',         innateStacks: 2 }),
     explosive:    Object.freeze({ rarity: 'epic',         innateStacks: 3 }),
-    echo:         Object.freeze({ rarity: 'epic',         innateStacks: 3 }),
+    echo:         Object.freeze({ rarity: 'epic',         innateStacks: 1 }),
     resonance:    Object.freeze({ rarity: 'epic',         innateStacks: 3 }),
-    overcharge:   Object.freeze({ rarity: 'epic',         innateStacks: 3 }),
+    overcharge:   Object.freeze({ rarity: 'epic',         innateStacks: 1 }),
     wind:         Object.freeze({ rarity: 'epic',         innateStacks: 3 }),
     flying_sword: Object.freeze({ rarity: 'epic',         innateStacks: 3 }),
     pierce:       Object.freeze({ rarity: 'legendary',    innateStacks: 4 }),
     scatter:      Object.freeze({ rarity: 'legendary',    innateStacks: 4 }),
-    laser:        Object.freeze({ rarity: 'legendary',    innateStacks: 4 }),
+    laser:        Object.freeze({ rarity: 'legendary',    innateStacks: 1 }),
     rainbow:      Object.freeze({ rarity: 'legendary',    innateStacks: 4 }),
     matryoshka:   Object.freeze({ rarity: 'legendary',    innateStacks: 4 }),
     miracle:      Object.freeze({ rarity: 'transcendent', innateStacks: 5 }),
@@ -168,6 +170,34 @@ export function normalizeMarbleTier(raw) {
     return TIER_ALIAS_MAP[key] || null;
 }
 
+/**
+ * [Ver 17.1] 超凡珠类型 `transcendent:<formKey>` → 专属元素底色
+ * 分馏仪 / 弹珠包开出的 8 大超凡珠据此直接拿到元素瑶璃核 + 固定超凡档（星辉虹金冠钒环），
+ * 不再回退成白色普通珠外观。
+ */
+export const TRANSCENDENT_MARBLE_FORM_TYPE = Object.freeze({
+    wind: 'wind',
+    sword: 'flying_sword',
+    cluster: 'scatter',
+    solar: 'pyro',
+    permafrost: 'cryo',
+    tesla: 'lightning',
+    plague: 'venom',
+    prism: 'rainbow',
+});
+
+/**
+ * 解析 `transcendent:<formKey>`（容错大小写/空白）；非超凡珠返回 null。
+ * @param {string} type
+ * @returns {{formKey:string, baseType:string}|null}
+ */
+export function parseTranscendentMarbleType(type) {
+    const raw = typeof type === 'string' ? type.trim() : '';
+    if (!raw || raw.slice(0, 13).toLowerCase() !== 'transcendent:') return null;
+    const formKey = raw.slice(13).trim().toLowerCase();
+    return { formKey, baseType: TRANSCENDENT_MARBLE_FORM_TYPE[formKey] || 'rainbow' };
+}
+
 function _hasActiveRefinedForm(obj) {
     const forms = obj?._refine?.forms;
     if (!forms || typeof forms !== 'object') return false;
@@ -186,6 +216,8 @@ function _hasActiveRefinedForm(obj) {
 export function resolveMarbleTier(marbleOrRecipe) {
     if (!marbleOrRecipe) return 'common';
     if (typeof marbleOrRecipe === 'string') {
+        // [Ver 17.1] 超凡珠：无论 formKey 是否齐全，一律固定第 5 档
+        if (parseTranscendentMarbleType(marbleOrRecipe)) return 'transcendent';
         const direct = normalizeMarbleTier(marbleOrRecipe);
         if (direct) return direct;
         return MARBLE_DEFAULT_PROFILE_BY_TYPE[marbleOrRecipe]?.rarity || 'common';
@@ -195,6 +227,15 @@ export function resolveMarbleTier(marbleOrRecipe) {
     const base = marbleOrRecipe.def && typeof marbleOrRecipe.def === 'object'
         ? marbleOrRecipe.def
         : marbleOrRecipe;
+
+    // [Ver 17.1] 超凡珠类型 `transcendent:<formKey>` 固定第 5 档（星辉虹金冠钒环）
+    if (
+        parseTranscendentMarbleType(marbleOrRecipe.type)
+        || parseTranscendentMarbleType(base.type)
+        || parseTranscendentMarbleType(marbleOrRecipe._marbleType)
+    ) {
+        return 'transcendent';
+    }
 
     if (
         marbleOrRecipe.miracle
@@ -283,6 +324,12 @@ export function resolveMarbleTier(marbleOrRecipe) {
  * 解析弹珠自带初始属性层数（严格整数 1..5）
  */
 export function resolveMarbleInnateStacks(marbleOrType, explicitOpts = null) {
+    // [Ver 17.1] 单层特殊属性：任何稀有度都只自带 1 层（与 getMarbleInnateCollected 同口径）
+    const typeKey = typeof marbleOrType === 'string'
+        ? marbleOrType
+        : String((marbleOrType && (marbleOrType.type || marbleOrType.key)) || '');
+    if (SINGLE_LAYER_MARBLE_TYPES.has(typeKey)) return 1;
+
     const optStacks = typeof explicitOpts === 'number'
         ? explicitOpts
         : (explicitOpts && typeof explicitOpts === 'object' ? explicitOpts.innateStacks : undefined);
@@ -305,16 +352,24 @@ export function resolveMarbleInnateStacks(marbleOrType, explicitOpts = null) {
 }
 
 /**
+ * [Ver 17.1] 单层特殊属性：弹珠永不自带多层（导出供预览/编译共用）
+ */
+export const SINGLE_LAYER_MARBLE_TYPES = Object.freeze(new Set(['laser', 'overcharge', 'echo']));
+
+/**
  * 根据弹珠类型与自带层数（1..5），生成真实计入 calc_compileCollectionToRecipe 的初始 collected 列表。
  */
 export function getMarbleInnateCollected(type, stacks = 1) {
     const t = String(type || 'white');
     if (t === 'white' || t === 'normal') return [];
+    // [Ver 17.1] 超凡珠按其签名元素底色落层（prism → 多元素瑶璃核）
+    const tx = parseTranscendentMarbleType(t);
+    if (tx) return getMarbleInnateCollected(tx.baseType, stacks);
     const n = Math.max(1, Math.min(5, Math.floor(Number(stacks) || 1)));
 
-    if (t === 'laser') {
-        return Array.from({ length: Math.max(0, n - 1) }, () => 'laser');
-    }
+    // [Ver 17.1] 单层特殊属性（激光/超载/回响）：弹珠永不自带多层，无论 n 为几都只落 1 层
+    if (SINGLE_LAYER_MARBLE_TYPES.has(t)) return [t];
+
     if (t === 'rainbow') {
         const prismOrder = ['pyro', 'cryo', 'lightning', 'bounce', 'pierce'];
         return prismOrder.slice(0, n);
@@ -341,7 +396,7 @@ export function getMarbleInnateCollected(type, stacks = 1) {
     const directTypes = new Set([
         'damage', 'bounce', 'pierce', 'scatter',
         'pyro', 'cryo', 'lightning', 'venom',
-        'echo', 'overcharge', 'wind',
+        'wind',
     ]);
     if (directTypes.has(t)) {
         return Array.from({ length: n }, () => t);
@@ -458,6 +513,8 @@ function _resolveVisualType(opts) {
             || opts.marble?.def?.type
             || opts.recipe?._marbleType
             || opts.recipe?.type;
+        const tx = parseTranscendentMarbleType(raw);
+        if (tx) return tx.baseType;
         if (raw && raw !== 'normal' && MARBLE_VISUAL_PALETTE[raw]) return raw;
     }
 

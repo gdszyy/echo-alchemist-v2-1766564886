@@ -4139,334 +4139,640 @@ class SlashAnim {
 // 辅助：平滑旋转函数（已迁移至 src/utils/math_utils.js）
 // rotateTowards 函数已通过顶部 import 语句引入
 
-// --- 替换原有的 SonSword 类 ---
+// --- 巡回子剑（SonSword）：patrol → dive → recover → patrol / recalling ---
+// 设计要点（Ver 17.1）：
+//   · patrol   ：围绕母剑（母剑消失后围绕敌群中心 / 战区中腹）做带独立 orbitPhase 的椭圆 / 8 字巡回轨道，
+//                半径 46..74px、旋向 ±1，目标点每次都被钳制在屏幕安全区内 —— 绝不直线飞出屏幕。
+//   · dive     ：锁定标记敌或最近活敌后拉出圆弧高速俯冲，沿路穿切敌人（单次俯冲 hitEnemiesInDash 去重），
+//                穿出后带一小段惯性弧线（recover）再回到 patrol。
+//   · recalling：攻击次数耗尽 / 场上无敌人时流畅弧线回鞘，途中可造成回收穿斩。
+//   · stuck    ：仅为 isMotherBlade（母剑留剑共鸣）保留，普通子剑不再「打一下就卡住」。
+const SON_SWORD_TUNING = Object.freeze({
+    ORBIT_RADIUS_MIN: 46,
+    ORBIT_RADIUS_MAX: 74,
+    ORBIT_SPEED_MIN: 0.042,
+    ORBIT_SPEED_MAX: 0.072,
+    PATROL_SPEED_MULT: 1.75,
+    RECOVER_SPEED_MULT: 1.25,
+    RECALL_SPEED_MULT: 2.4,
+    DIVE_SPEED_BASE: 18,
+    DIVE_SPEED_VAR: 8,
+    DIVE_MAX_FRAMES: 96,
+    DIVE_MIN_FRAMES: 8,
+    DIVE_OVERSHOOT_MIN: 24,
+    DIVE_OVERSHOOT_MAX: 44,
+    RECOVER_FRAMES_MIN: 14,
+    RECOVER_FRAMES_MAX: 26,
+    ATTACK_COOLDOWN_MIN: 10,
+    ATTACK_COOLDOWN_MAX: 22,
+    PATROL_GAP_MIN: 12,
+    PATROL_GAP_MAX: 24,
+    RECALL_MAX_FRAMES: 240,
+    RECALL_ARRIVE_DIST_SQ: 620,
+    BOUNDS_MARGIN: 26,
+    MAX_STEP_PER_FRAME: 34,
+    MAX_ATTACKS_BASE: 3,
+    MAX_ATTACKS_LEVEL_CAP: 5,
+    MAX_ATTACKS_MULTICAST_CAP: 6,
+    MAX_PATROL_FRAMES: 420,
+});
+
 class SonSword {
     constructor(x, y, mother, level, config, startDelay = 0, combatHost = null) {
         this.combatHost = combatHost;
         const random = combatHost?.combatRandom || Math.random;
         this.pos = new Vec2(x, y);
         // 初始速度稍微随机化，避免重叠
-        this.vel = new Vec2(random()-0.5, random()-0.5).mult(5);
+        this.vel = new Vec2(random() - 0.5, random() - 0.5).mult(5);
         this.mother = mother;
         this.level = level;
-        this.config = config;
+        this.config = config || {};
         this.active = true;
-        this.state = 'flying'; 
-        
-        this.maxAttacks = (config.multicast || 0) + 1;
-        this.attacksLeft = this.maxAttacks;
-        this.isAutoHunting = false; 
+        // patrol | dive | recover | recalling | stuck（'flying' 为旧外部状态名，update 内自动归一）
+        this.state = 'patrol';
 
-        this.targetQueue = [];     
-        this.currentTarget = null; 
+        // 巡回攻击次数：3 + min(5, max(1, level)) + min(6, floor(multicast))
+        const lv = Math.max(1, Math.floor(Number(level) || 1));
+        const multicast = Math.floor(Number(this.config.multicast) || 0);
+        this.maxAttacks = SON_SWORD_TUNING.MAX_ATTACKS_BASE
+            + Math.min(SON_SWORD_TUNING.MAX_ATTACKS_LEVEL_CAP, lv)
+            + Math.min(SON_SWORD_TUNING.MAX_ATTACKS_MULTICAST_CAP, Math.max(0, multicast));
+        this.attacksLeft = this.maxAttacks;
+        this.isAutoHunting = false;
+
+        this.targetQueue = [];
+        this.currentTarget = null;
 
         this.stuckHost = null;
         this.stuckOffset = new Vec2(0, 0);
-        this.isMotherBlade = false; 
-        
+        this.isMotherBlade = false;
+
         this.startDelay = startDelay + random() * 20;
         this.speedRandomizer = 0.8 + random() * 0.5;
         this.turnRandomizer = 0.7 + random() * 0.6;
-        this.dashSpeed = 22 + random() * 10;
+        this.dashSpeed = SON_SWORD_TUNING.DIVE_SPEED_BASE + random() * SON_SWORD_TUNING.DIVE_SPEED_VAR;
         this.dashOvershoot = random() * 8;
 
         this.angle = 0;
         this.passingThroughEnemy = null;
-        this.dashTimer = 0; 
-        this.hitEnemiesInDash = new Set(); // [修复] 记录单次冲刺中已命中的敌人
-        this.hitEnemiesInRecall = new Set(); // [新增] 记录回收阶段已命中的敌人
-        this.trail = [{x, y}];
-        this.maxTrailLength = 8; // 拖尾长度
+        this.dashTimer = 0;
+        this.hitEnemiesInDash = new Set();  // 单次俯冲去重
+        this.hitEnemiesInRecall = new Set(); // 回收阶段去重
+        this.trail = [{ x, y }];
+        this.maxTrailLength = 14;
 
-        // [性能优化]：索敌计时器
-        // 初始化为随机值，让不同子剑错开索敌时间，避免同一帧计算量过大
+        // ── 巡回轨道（每柄子剑独立相位 / 半径 / 旋向 / 椭圆或 8 字） ──
+        this.orbitPhase = random() * Math.PI * 2;
+        this.orbitDir = random() < 0.5 ? -1 : 1;
+        this.orbitRadius = SON_SWORD_TUNING.ORBIT_RADIUS_MIN
+            + random() * (SON_SWORD_TUNING.ORBIT_RADIUS_MAX - SON_SWORD_TUNING.ORBIT_RADIUS_MIN);
+        this.orbitEccentricity = 0.42 + random() * 0.32;
+        this.orbitSpeed = SON_SWORD_TUNING.ORBIT_SPEED_MIN
+            + random() * (SON_SWORD_TUNING.ORBIT_SPEED_MAX - SON_SWORD_TUNING.ORBIT_SPEED_MIN);
+        this.figureEight = random() < 0.5;
+        this.orbitClock = 0;
+
+        // ── 状态计时 ──
+        this.patrolFrames = 0;        // 上阵总帧（含俯冲），用于 maxPatrolFrames 安全上限
+        this.patrolGapFrames = 0;     // 两次俯冲之间的巡回帧
+        this.patrolMinFrames = SON_SWORD_TUNING.PATROL_GAP_MIN;
+        this.maxPatrolFrames = SON_SWORD_TUNING.MAX_PATROL_FRAMES;
+        this.attackCooldown = 0;
+        this.stateTimer = 0;
+        this.recoverTimer = 0;
+        this.diveStartPos = null;
+        this.diveOvershoot = SON_SWORD_TUNING.DIVE_OVERSHOOT_MIN
+            + random() * (SON_SWORD_TUNING.DIVE_OVERSHOOT_MAX - SON_SWORD_TUNING.DIVE_OVERSHOOT_MIN);
+        this.diveArcSide = random() < 0.5 ? -1 : 1;
+        this.diveHitTarget = false;
+        this.recallTarget = null;
+        this.recallFrames = 0;
+        // [Ver 17.1] 空场回鞘标记：避免「回鞘 → 又立刻回鞘」的死循环摆动
+        this._sheathIdle = false;
+
+        // 视觉分层（随 level / 精炼 / 浓缩阶位升级）
+        this.masteryTier = this._resolveMasteryTier();
+        this.vfxPulse = random() * Math.PI * 2;
+
+        // [性能优化]：索敌计时器初始化为随机值，让不同子剑错开索敌帧
         this.searchTimer = Math.floor(random() * 15);
+    }
+
+    /** 综合 level / 精炼飞剑阶位 / 浓缩阶位，得到 0..5 的视觉阶位。 */
+    _resolveMasteryTier() {
+        const cfg = this.config || {};
+        const refineSword = Math.max(0, Math.floor(Number(cfg?._refine?.forms?.sword?.rank) || 0));
+        const condensed = cfg._condensed || {};
+        let condensedRank = 0;
+        for (const key of ['damage', 'sword', 'pierce', 'bounce', 'scatter', 'multicast']) {
+            condensedRank = Math.max(condensedRank, Math.floor(Number(condensed?.[key]?.rank) || 0));
+        }
+        const lv = Math.max(1, Math.floor(Number(this.level) || 1));
+        return Math.max(0, Math.min(5, Math.max(lv, refineSword) + Math.min(2, condensedRank)));
+    }
+
+    _random() {
+        return this.combatHost?.combatRandom || Math.random;
     }
 
     addTarget(enemy) {
         if (enemy && enemy.active) this.targetQueue.push(enemy);
     }
 
+    _isEnemyOnField(enemy, game) {
+        if (!enemy || !enemy.active || !enemy.pos) return false;
+        const height = (game && Number.isFinite(game.height)) ? game.height : 640;
+        return enemy.pos.y > -100 && enemy.pos.y < height + 100;
+    }
+
     searchForTarget(enemies) {
         // [修复-targeting] 放宽 Y 边界，允许刚入场（y 略低于 0）或刚要出场的敌人也作为目标，
-        // 避免 lv3 自动猎杀子剑在 enemies 全部处于过渡区时误判为「无敌人」并空转盘旋。
-        const host = this.combatHost ?? globalThis.game;
-        const margin = (host?.height || 0) + 100;
-        const candidates = enemies.filter(e => e.active && e.pos.y > -100 && e.pos.y < margin && e !== this.passingThroughEnemy);
-        if (candidates.length === 0) return;
-        
-        // 简单距离权重算法 (寻找最近的)
+        // 避免子剑在 enemies 全部处于过渡区时误判为「无敌人」并空转盘旋。
+        if (!Array.isArray(enemies)) return;
+        const host = this.combatHost ?? (typeof globalThis !== 'undefined' ? globalThis.game : null);
         let best = null;
-        let minD = 99999;
-        
-        // 使用普通 for 循环比 forEach 稍微快一点点
-        for (let i = 0; i < candidates.length; i++) {
-            const e = candidates[i];
-            const d = this.pos.distSq(e.pos); // [优化] 使用距离平方 distSq 避免开根号
+        let minD = Infinity;
+        for (let i = 0; i < enemies.length; i++) {
+            const e = enemies[i];
+            if (!this._isEnemyOnField(e, host)) continue;
+            if (e === this.passingThroughEnemy) continue;
+            const d = this.pos.distSq(e.pos);
             if (d < minD) { minD = d; best = e; }
         }
-        
         if (best) this.addTarget(best);
     }
 
-    // @section:son_sword_state_machine - 子剑状态机：冲刺/悬停/回收分支
+    /** 屏幕安全区（含边界余量），确保子剑永不飞出屏幕。 */
+    _bounds(game) {
+        const width = (game && Number.isFinite(game.width) && game.width > 0)
+            ? game.width
+            : (typeof globalThis !== 'undefined' && Number.isFinite(globalThis.game?.width) ? globalThis.game.width : 360);
+        const height = (game && Number.isFinite(game.height) && game.height > 0)
+            ? game.height
+            : (typeof globalThis !== 'undefined' && Number.isFinite(globalThis.game?.height) ? globalThis.game.height : 640);
+        const m = SON_SWORD_TUNING.BOUNDS_MARGIN;
+        return {
+            minX: m, maxX: Math.max(m + 1, width - m),
+            minY: m, maxY: Math.max(m + 1, height - m),
+        };
+    }
+
+    /** 巡回锚点：母剑 → 敌群中心 → 战区中腹。 */
+    _resolveAnchor(game, enemies) {
+        if (this.mother && this.mother.active && this.mother.pos) {
+            return { x: this.mother.pos.x, y: this.mother.pos.y, source: 'mother' };
+        }
+        let sx = 0, sy = 0, n = 0;
+        if (Array.isArray(enemies)) {
+            for (const e of enemies) {
+                if (!this._isEnemyOnField(e, game)) continue;
+                sx += e.pos.x; sy += e.pos.y; n++;
+            }
+        }
+        if (n > 0) return { x: sx / n, y: sy / n, source: 'enemies' };
+        const b = this._bounds(game);
+        const height = b.maxY + SON_SWORD_TUNING.BOUNDS_MARGIN;
+        const width = b.maxX + SON_SWORD_TUNING.BOUNDS_MARGIN;
+        const top = Number.isFinite(game?.combatGridTopY) ? game.combatGridTopY : height * 0.3;
+        return {
+            x: Math.max(b.minX, Math.min(b.maxX, width / 2)),
+            y: Math.max(b.minY, Math.min(b.maxY, top + height * 0.10)),
+            source: 'zone',
+        };
+    }
+
+    /** 椭圆 / 8 字巡回轨道上的目标点。 */
+    _orbitPoint(anchor, clock, game) {
+        const phase = this.orbitPhase + clock * this.orbitSpeed * this.orbitDir;
+        const r = this.orbitRadius;
+        let ox, oy;
+        if (this.figureEight) {
+            ox = Math.cos(phase) * r;
+            oy = Math.sin(phase * 2) * r * 0.42;
+        } else {
+            ox = Math.cos(phase) * r;
+            oy = Math.sin(phase) * r * this.orbitEccentricity;
+        }
+        const breathe = 1 + Math.sin(phase * 0.5) * 0.08;
+        const b = this._bounds(game);
+        return {
+            x: Math.max(b.minX + 6, Math.min(b.maxX - 6, anchor.x + ox * breathe)),
+            y: Math.max(b.minY + 6, Math.min(b.maxY - 6, anchor.y + oy * breathe)),
+        };
+    }
+
+    _steerTo(target, speed, turnRate, timeScale) {
+        if (!target) return;
+        const dx = target.x - this.pos.x;
+        const dy = target.y - this.pos.y;
+        if (Math.abs(dx) + Math.abs(dy) < 0.0001) return;
+        const targetAngle = Math.atan2(dy, dx);
+        const currentAngle = Math.atan2(this.vel.y, this.vel.x);
+        const step = Math.max(0.001, turnRate * this.turnRandomizer * timeScale);
+        const newAngle = rotateTowards(currentAngle, targetAngle, step);
+        this.vel.x = Math.cos(newAngle) * speed;
+        this.vel.y = Math.sin(newAngle) * speed;
+    }
+
+    _advance(timeScale) {
+        let vx = this.vel.x * timeScale;
+        let vy = this.vel.y * timeScale;
+        const len = Math.hypot(vx, vy);
+        const lim = SON_SWORD_TUNING.MAX_STEP_PER_FRAME;
+        if (len > lim) { vx = vx / len * lim; vy = vy / len * lim; }
+        this.pos.x += vx;
+        this.pos.y += vy;
+    }
+
+    /** 出界回收：贴边并柔性反弹，绝不飞出屏幕。 */
+    _clampInside(game) {
+        const b = this._bounds(game);
+        if (this.pos.x < b.minX) { this.pos.x = b.minX; if (this.vel.x < 0) this.vel.x *= -0.62; }
+        else if (this.pos.x > b.maxX) { this.pos.x = b.maxX; if (this.vel.x > 0) this.vel.x *= -0.62; }
+        if (this.pos.y < b.minY) { this.pos.y = b.minY; if (this.vel.y < 0) this.vel.y *= -0.62; }
+        else if (this.pos.y > b.maxY) { this.pos.y = b.maxY; if (this.vel.y > 0) this.vel.y *= -0.62; }
+    }
+
+    _defaultRecallTarget(game) {
+        if (this.mother && this.mother.active && this.mother.pos) {
+            return { x: this.mother.pos.x, y: this.mother.pos.y };
+        }
+        const b = this._bounds(game);
+        const width = b.maxX + SON_SWORD_TUNING.BOUNDS_MARGIN;
+        const height = b.maxY + SON_SWORD_TUNING.BOUNDS_MARGIN;
+        return { x: width / 2, y: Math.max(b.minY, height - 80) };
+    }
+
+    _findMarkedTarget(enemies) {
+        if (!Array.isArray(enemies)) return null;
+        for (const e of enemies) {
+            if (e && e.active && Number(e.markTimer) > 0) return e;
+        }
+        return null;
+    }
+
+    // @section:son_sword_state_machine - 子剑状态机：巡回/俯冲/惯性拉起/回收/留剑
     update(timeScale, enemies, game) {
         if (!this.active) return;
+        const host = game || this.combatHost || (typeof globalThis !== 'undefined' ? globalThis.game : null);
+        const dt = (Number.isFinite(timeScale) && timeScale > 0) ? timeScale : 1;
 
-        // 1. 启动延迟
+        // 旧外部状态名兼容（projectile.js / combat_system.js 仍会写 'flying'）
+        if (this.state === 'flying') this.state = 'patrol';
+
+        // 1. 启动延迟：贴在母剑附近蓄势
         if (this.startDelay > 0) {
-            this.startDelay -= timeScale;
-            // 简单的跟随母剑逻辑，避免过多计算
+            this.startDelay -= dt;
             if (this.mother && this.mother.active) {
-                this.pos.x += (this.mother.pos.x - this.pos.x) * 0.1 * timeScale;
-                this.pos.y += (this.mother.pos.y - this.pos.y) * 0.1 * timeScale;
+                const k = Math.min(1, 0.16 * dt);
+                this.pos.x += (this.mother.pos.x - this.pos.x) * k;
+                this.pos.y += (this.mother.pos.y - this.pos.y) * k;
+            }
+            this.angle = Math.atan2(this.vel.y, this.vel.x);
+            this.recordTrail();
+            return;
+        }
+
+        if (this.state === 'stuck') {
+            if (this.stuckHost && this.stuckHost.active) {
+                this.pos = this.stuckHost.pos.add(this.stuckOffset);
+            } else {
+                this.active = false;
             }
             return;
         }
-        
-        // 2. 穿透冲刺逻辑 (保持不变)
-        if (this.passingThroughEnemy) {
-             const enemy = this.passingThroughEnemy;
-             // 优化：简单的距离检查
-             const dx = this.pos.x - enemy.pos.x;
-             const dy = this.pos.y - enemy.pos.y;
-             const distSq = dx*dx + dy*dy; // 距离平方
-             const safeDist = (enemy.width + enemy.height)/4 + 40; 
-             
-             const isInside = enemy.active && distSq < safeDist * safeDist;
 
-             if (isInside) {
-                 this.dashTimer = this.dashOvershoot;
-                 // [修复] 冲刺中持续检查碰撞，但每个敌人只造成一次伤害
-                 // [平衡] 三级子飞剑冲刺剑痕命中（除主目标外）仅触发 20% 的伤害与属性效果
-                 const isLevel3 = this.level >= 3;
-                 const markRatio = 0.20;
-                 for (let e of enemies) {
-                     if (e.active && !this.hitEnemiesInDash.has(e)) {
-                         const dx = this.pos.x - e.pos.x;
-                         const dy = this.pos.y - e.pos.y;
-                         const distSq = dx*dx + dy*dy;
-                         const hitDist = (e.width/2 + 15);
-                         if (distSq < hitDist * hitDist) {
-                             this.hitEnemiesInDash.add(e);
-                             const isMark = (e !== this.passingThroughEnemy);
-                             let cfgForHit = this.config;
-                             if (isLevel3 && isMark) {
-                                 cfgForHit = {
-                                     ...this.config,
-                                     damage: Math.max(1, Math.ceil((this.config.damage || 0) * markRatio)),
-                                     pyro: Math.floor((this.config.pyro || 0) * markRatio),
-                                     cryo: Math.floor((this.config.cryo || 0) * markRatio),
-                                     lightning: Math.floor((this.config.lightning || 0) * markRatio)
-                                 };
-                             }
-                             // [修复] 传入子剑当前朝向 vel，使穿透切割特效（PierceCutEffect）沿飞行方向，而非固定水平。
-                             game.combat_damageEnemy(e, { config: cfgForHit, pos: this.pos, isCopy: true, vel: new Vec2(Math.cos(this.angle), Math.sin(this.angle)) });
-                             // [限制] SlashAnim 受全局粒子上限约束
-                             if (!game.suppressCombatEffects) game.spawn_pushParticleWithLimit(new SlashAnim(this.pos.x, this.pos.y, this.angle, 0.4));
-                             if (!game.suppressCombatEffects) audio.playSlash();
+        this.patrolFrames += dt;
+        if (this.attackCooldown > 0) this.attackCooldown -= dt;
 
-                             // [新增] 冲刺中击中敌人也消耗攻击次数
-                             this.attacksLeft--;
-                             if (this.attacksLeft <= 0) {
-                                 // 攻击次数耗尽，插在当前敌人身上
-                                 this.stickToEnemy(e, game);
-                                 return; // 结束更新
-                             }
-                         }
-                     }
-                 }
-             }
-             else this.dashTimer -= timeScale;
-
-             if (!isInside && this.dashTimer <= 0) {
-                 this.passingThroughEnemy = null;
-                 this.hitEnemiesInDash.clear(); // [修复] 结束冲刺，清空命中记录
-                 const normalSpeed = (CONFIG.flyingSword.sonSpeed || 12) * this.speedRandomizer;
-                 this.vel = this.vel.norm().mult(normalSpeed);
-             } else {
-                 this.pos = this.pos.add(this.vel.mult(timeScale));
-                 this.angle = Math.atan2(this.vel.y, this.vel.x);
-                 this.recordTrail();
-                 return; 
-             }
+        switch (this.state) {
+            case 'dive':
+                this._updateDive(dt, enemies, host);
+                break;
+            case 'recover':
+                this._updateRecover(dt, enemies, host);
+                break;
+            case 'recalling':
+                this._updateRecall(dt, enemies, host);
+                break;
+            case 'patrol':
+            default:
+                this.state = 'patrol';
+                this._updatePatrol(dt, enemies, host);
+                break;
         }
 
-        // 3. 常规状态机
-        if (this.state === 'flying' || this.state === 'recalling') {
-            
-            // @section:son_sword_target_search - 节流自动寻敌与目标验证
-            // [修复-targeting] 调整顺序：先清理失效目标 → 再决定是否索敌，避免「队列里全是死敌人」
-            // 或「currentTarget 已死」时浪费一帧不搜索导致 lv3 自动猎杀子剑空转盘旋。
-            if (this.state === 'flying') {
-                // 1. 先过滤队列中已失效的敌人
-                if (this.targetQueue.length > 0) {
-                    this.targetQueue = this.targetQueue.filter(e => e.active);
-                }
-
-                // 2. 验证当前目标是否仍然有效（活着、且未飞出屏幕过远）
-                if (this.currentTarget) {
-                    const isOffScreen = this.currentTarget.pos.y < -100 || this.currentTarget.pos.y > game.height + 100;
-                    if (!this.currentTarget.active || isOffScreen) {
-                        this.currentTarget = null;
-                    }
-                }
-
-                // 3. 检查是否有被标记的敌人，强制锁定
-                const markedEnemy = enemies.find(e => e.active && e.markTimer > 0);
-                if (markedEnemy && this.currentTarget !== markedEnemy) {
-                    this.currentTarget = markedEnemy;
-                    this.targetQueue = []; // 清空普通队列，集火标记目标
-                }
-                // 4. 没目标且队列空 → 立即/节流索敌
-                else if (!this.currentTarget && this.targetQueue.length === 0 && this.isAutoHunting) {
-                    this.searchTimer -= timeScale;
-                    if (this.searchTimer <= 0) {
-                        this.searchForTarget(enemies);
-                        this.searchTimer = 15;
-                    }
-                }
-
-                // 5. 取目标
-                if (!this.currentTarget && this.targetQueue.length > 0) {
-                    this.currentTarget = this.targetQueue.shift();
-                }
-            }
-
-            // @section:son_sword_steering - 基于角度的转向与移动逻辑
-            // --- [修改重点]：基于角度的转向逻辑 ---
-            let targetPos = null;
-            let currentSpeed = (CONFIG.flyingSword.sonSpeed || 12) * this.speedRandomizer;
-            // 转弯速度：数值越小转弯越慢（弧度越大），数值越大越锐利
-            let maxTurnRate = 0.15 * timeScale; 
-
-            if (this.state === 'recalling') {
-                currentSpeed *= 1.5; 
-                maxTurnRate = 0.25 * timeScale; // 回收时转弯稍微快点
-                // 如果没有特定目标，飞向屏幕底部中央 (玩家位置)
-                targetPos = this.recallTarget ? this.recallTarget : {x: game.width/2, y: game.height - 80};
-                
-                // 距离检查：到达目标附近消失
-                const dx = this.pos.x - targetPos.x;
-                const dy = this.pos.y - targetPos.y;
-                if ((dx*dx + dy*dy) < 600) { 
-                    this.active = false; return;
-                }
-            } else {
-                if (this.currentTarget) {
-                    targetPos = this.currentTarget.pos;
-                    currentSpeed *= 2.8;     
-                    maxTurnRate = 0.12 * timeScale; // 索敌时弧度优美一点
-                } else if (this.mother && this.mother.active) {
-                    // 跟随母剑
-                    const mx = this.mother.vel.x;
-                    const my = this.mother.vel.y;
-                    const len = Math.sqrt(mx*mx + my*my) || 1;
-                    targetPos = { 
-                        x: this.mother.pos.x - (mx/len) * 40,
-                        y: this.mother.pos.y - (my/len) * 40
-                    };
-                    maxTurnRate = 0.2 * timeScale;
-                } else {
-                    // 没有目标且没有母剑，保持当前方向飞行
-                    targetPos = { x: this.pos.x + this.vel.x, y: this.pos.y + this.vel.y };
-                }
-            }
-
-            if (targetPos) {
-                // 1. 计算目标角度
-                const dx = targetPos.x - this.pos.x;
-                const dy = targetPos.y - this.pos.y;
-                const targetAngle = Math.atan2(dy, dx);
-                
-                // 2. 获取当前角度
-                const currentAngle = Math.atan2(this.vel.y, this.vel.x);
-                
-                // 3. 平滑旋转
-                const newAngle = rotateTowards(currentAngle, targetAngle, maxTurnRate);
-                
-                // 4. 应用新速度
-                this.vel.x = Math.cos(newAngle) * currentSpeed;
-                this.vel.y = Math.sin(newAngle) * currentSpeed;
-            }
-            
-        this.pos.x += this.vel.x * timeScale;
-        this.pos.y += this.vel.y * timeScale;
+        if (!this.active) return;
+        this._clampInside(host);
         this.angle = Math.atan2(this.vel.y, this.vel.x);
-
-        // 更新拖尾
         this.recordTrail();
+    }
 
-        // 碰撞检测
-            for (let i = 0; i < enemies.length; i++) {
-                const e = enemies[i];
-                if (e.active) {
-                    const hitDist = (e.width/2 + 15);
-                    const ex = this.pos.x - e.pos.x;
-                    const ey = this.pos.y - e.pos.y;
-                    if ((ex*ex + ey*ey) < hitDist * hitDist) {
-                        this.handleHit(e, game);
-                        break; 
-                    }
+    _patrolSpeed() {
+        const base = (CONFIG.flyingSword && CONFIG.flyingSword.sonSpeed) || 5;
+        return Math.max(4, base * SON_SWORD_TUNING.PATROL_SPEED_MULT) * this.speedRandomizer;
+    }
+
+    _updatePatrol(timeScale, enemies, game) {
+        this.patrolGapFrames += timeScale;
+        this.orbitClock += timeScale;
+        const anchor = this._resolveAnchor(game, enemies);
+        const orbitTarget = this._orbitPoint(anchor, this.orbitClock, game);
+        this._steerTo(orbitTarget, this._patrolSpeed(), 0.17, timeScale);
+        this._advance(timeScale);
+
+        // 场上已无活敌 → 流畅回鞘（不再直线飞出屏幕）
+        let liveEnemies = 0;
+        if (Array.isArray(enemies)) {
+            for (const e of enemies) {
+                if (this._isEnemyOnField(e, game)) { liveEnemies++; break; }
+            }
+        }
+        if (liveEnemies === 0 && this.patrolGapFrames > 45 && !this._sheathIdle) {
+            // 只回鞘一次：回鞘后就在鞘边悬停巡回，等敌群重新出现再俯冲（不再反复触发回鞘）
+            this._sheathIdle = true;
+            this.triggerRecall(this._defaultRecallTarget(game));
+            return;
+        }
+        if (this.attacksLeft <= 0 || this.patrolFrames >= this.maxPatrolFrames) {
+            this.triggerRecall(this._defaultRecallTarget(game));
+            return;
+        }
+        if (liveEnemies === 0) return;
+        // 敌群重新出现在场上：解除空场悬停，允许后续再次回鞘
+        this._sheathIdle = false;
+
+        // @section:son_sword_target_search - 标记敌优先，其次最近活敌
+        if (this.currentTarget && (!this.currentTarget.active || !this._isEnemyOnField(this.currentTarget, game))) {
+            this.currentTarget = null;
+        }
+        const marked = this._findMarkedTarget(enemies);
+        if (marked && marked !== this.currentTarget) {
+            this.currentTarget = marked;
+            this.targetQueue.length = 0;
+        }
+        if (!this.currentTarget) {
+            if (this.targetQueue.length > 0) {
+                this.targetQueue = this.targetQueue.filter(e => this._isEnemyOnField(e, game));
+                this.currentTarget = this.targetQueue.shift() || null;
+            } else {
+                this.searchTimer -= timeScale;
+                if (this.searchTimer <= 0) {
+                    this.searchForTarget(enemies);
+                    this.searchTimer = 12;
+                    this.currentTarget = this.targetQueue.shift() || null;
                 }
             }
         }
-        else if (this.state === 'stuck') {
-            if (this.stuckHost && this.stuckHost.active) {
-                this.pos = this.stuckHost.pos.add(this.stuckOffset);
+
+        if (this.currentTarget
+            && this.patrolGapFrames >= this.patrolMinFrames
+            && this.attackCooldown <= 0) {
+            this._beginDive(this.currentTarget, game);
+        }
+    }
+
+    _beginDive(target, game) {
+        const random = this._random();
+        this.state = 'dive';
+        this.stateTimer = 0;
+        this.currentTarget = target;
+        this.passingThroughEnemy = target;
+        this.hitEnemiesInDash.clear();
+        this.diveHitTarget = false;
+        this.diveStartPos = { x: this.pos.x, y: this.pos.y };
+        this.dashSpeed = SON_SWORD_TUNING.DIVE_SPEED_BASE + random() * SON_SWORD_TUNING.DIVE_SPEED_VAR;
+        this.diveArcSide = random() < 0.5 ? -1 : 1;
+
+        // 圆弧俯冲：按目标速度做 8 帧提前量，速度先偏出一小段角度，再靠转向弧线咬合
+        const lead = 8;
+        const aimX = target.pos.x + (Number(target.vel?.x) || 0) * lead;
+        const aimY = target.pos.y + (Number(target.vel?.y) || 0) * lead;
+        const dx = aimX - this.pos.x;
+        const dy = aimY - this.pos.y;
+        const len = Math.hypot(dx, dy) || 1;
+        const arcOffset = 0.55 * this.diveArcSide;
+        const aimAngle = Math.atan2(dy, dx) + arcOffset;
+        this.vel = new Vec2(Math.cos(aimAngle) * this.dashSpeed, Math.sin(aimAngle) * this.dashSpeed);
+        this.angle = aimAngle;
+    }
+
+    _updateDive(timeScale, enemies, game) {
+        const random = this._random();
+        this.stateTimer += timeScale;
+        const target = this.currentTarget;
+
+        let aim = null;
+        let turn = 0.2;
+        if (target && target.active && target.pos) {
+            const lead = 8;
+            aim = {
+                x: target.pos.x + (Number(target.vel?.x) || 0) * lead,
+                y: target.pos.y + (Number(target.vel?.y) || 0) * lead,
+            };
+        } else {
+            // 目标丢失：沿当前切线方向的惯性弧线飞出，再拉起
+            const a = Math.atan2(this.vel.y, this.vel.x) + 0.05 * this.diveArcSide;
+            aim = { x: this.pos.x + Math.cos(a) * 70, y: this.pos.y + Math.sin(a) * 70 };
+            turn = 0.12;
+        }
+        this._steerTo(aim, this.dashSpeed, turn, timeScale);
+        this._advance(timeScale);
+        this._diveContact(enemies, game);
+        if (!this.active || this.state !== 'dive') return;
+
+        const travelled = this.diveStartPos
+            ? Math.hypot(this.pos.x - this.diveStartPos.x, this.pos.y - this.diveStartPos.y)
+            : 0;
+        const overshot = travelled > this.diveOvershoot;
+        const targetGone = !target || !target.active;
+        const divingDone = (this.diveHitTarget || targetGone)
+            && this.stateTimer >= SON_SWORD_TUNING.DIVE_MIN_FRAMES
+            && (overshot || this.stateTimer >= SON_SWORD_TUNING.DIVE_MAX_FRAMES * 0.5);
+        if (divingDone || this.stateTimer >= SON_SWORD_TUNING.DIVE_MAX_FRAMES) {
+            this._endDive(game);
+        }
+    }
+
+    _diveContact(enemies, game) {
+        if (!Array.isArray(enemies) || enemies.length === 0) return;
+        const fsCfg = (CONFIG.mechanics && CONFIG.mechanics.flying_sword) || {};
+        const dashMult = Number.isFinite(fsCfg.dashDamageMult) ? fsCfg.dashDamageMult : 0.6;
+        const dirVel = new Vec2(Math.cos(this.angle), Math.sin(this.angle));
+        for (let i = 0; i < enemies.length; i++) {
+            const e = enemies[i];
+            if (!e || !e.active || this.hitEnemiesInDash.has(e)) continue;
+            const hitDist = ((e.width || 28) / 2) + 15;
+            const dx = this.pos.x - e.pos.x;
+            const dy = this.pos.y - e.pos.y;
+            if ((dx * dx + dy * dy) > hitDist * hitDist) continue;
+
+            this.hitEnemiesInDash.add(e);
+            const isPrimary = (e === this.currentTarget);
+            const isLevel3 = this.level >= 3;
+            const ratio = (isLevel3 && !isPrimary) ? 0.2 : 1;
+            let cfgForHit = this.config;
+            if (this.level <= 1) {
+                cfgForHit = { ...this.config, damage: Math.max(1, Math.ceil((this.config.damage || 0) * dashMult)) };
+            }
+            if (ratio !== 1) {
+                cfgForHit = {
+                    ...cfgForHit,
+                    damage: Math.max(1, Math.ceil((cfgForHit.damage || 0) * ratio)),
+                    pyro: Math.floor((cfgForHit.pyro || 0) * ratio),
+                    cryo: Math.floor((cfgForHit.cryo || 0) * ratio),
+                    lightning: Math.floor((cfgForHit.lightning || 0) * ratio),
+                };
+            }
+            if (game && typeof game.combat_damageEnemy === 'function') {
+                game.combat_damageEnemy(e, { config: cfgForHit, pos: this.pos, isCopy: true, vel: dirVel });
+            }
+            if (game && !game.suppressCombatEffects) {
+                if (typeof game.spawn_pushParticleWithLimit === 'function') {
+                    game.spawn_pushParticleWithLimit(new SlashAnim(this.pos.x, this.pos.y, this.angle, 0.42));
+                }
+                audio.playSlash();
+            }
+            if (isPrimary && typeof e.addSwordMark === 'function') e.addSwordMark(1);
+
+            if (isPrimary) this.diveHitTarget = true;
+            this.attacksLeft--;
+            if (this.attacksLeft <= 0) {
+                this._endDive(game);
+                return;
+            }
+        }
+    }
+
+    _endDive(game) {
+        const random = this._random();
+        this.passingThroughEnemy = null;
+        this.hitEnemiesInDash.clear();
+        this.currentTarget = null;
+        this.patrolGapFrames = 0;
+        this.patrolMinFrames = SON_SWORD_TUNING.PATROL_GAP_MIN
+            + random() * (SON_SWORD_TUNING.PATROL_GAP_MAX - SON_SWORD_TUNING.PATROL_GAP_MIN);
+        this.attackCooldown = SON_SWORD_TUNING.ATTACK_COOLDOWN_MIN
+            + random() * (SON_SWORD_TUNING.ATTACK_COOLDOWN_MAX - SON_SWORD_TUNING.ATTACK_COOLDOWN_MIN);
+
+        if (this.attacksLeft <= 0) {
+            this.triggerRecall(this._defaultRecallTarget(game));
+            return;
+        }
+        // 穿出后带一小段惯性弧线拉起
+        this.state = 'recover';
+        this.recoverTimer = SON_SWORD_TUNING.RECOVER_FRAMES_MIN
+            + random() * (SON_SWORD_TUNING.RECOVER_FRAMES_MAX - SON_SWORD_TUNING.RECOVER_FRAMES_MIN);
+    }
+
+    _updateRecover(timeScale, enemies, game) {
+        this.recoverTimer -= timeScale;
+        this.orbitClock += timeScale * 1.35;
+        const anchor = this._resolveAnchor(game, enemies);
+        const orbitTarget = this._orbitPoint(anchor, this.orbitClock, game);
+        const base = (CONFIG.flyingSword && CONFIG.flyingSword.sonSpeed) || 5;
+        const speed = Math.max(3, base * SON_SWORD_TUNING.RECOVER_SPEED_MULT) * this.speedRandomizer;
+        this._steerTo(orbitTarget, speed, 0.15, timeScale);
+        this._advance(timeScale);
+        if (this.recoverTimer <= 0) {
+            this.state = 'patrol';
+            if (this.patrolGapFrames <= 0) this.patrolGapFrames = SON_SWORD_TUNING.PATROL_GAP_MIN;
+        }
+    }
+
+    _updateRecall(timeScale, enemies, game) {
+        this.recallFrames += timeScale;
+        const targetPos = this.recallTarget || this._defaultRecallTarget(game);
+        const base = (CONFIG.flyingSword && CONFIG.flyingSword.sonSpeed) || 5;
+        const speed = Math.max(6, base * SON_SWORD_TUNING.RECALL_SPEED_MULT) * this.speedRandomizer;
+        this._steerTo(targetPos, speed, 0.22, timeScale);
+        this._advance(timeScale);
+        this._recallContact(enemies, game);
+        if (!this.active) return;
+
+        const dx = this.pos.x - targetPos.x;
+        const dy = this.pos.y - targetPos.y;
+        if ((dx * dx + dy * dy) < SON_SWORD_TUNING.RECALL_ARRIVE_DIST_SQ
+            || this.recallFrames > SON_SWORD_TUNING.RECALL_MAX_FRAMES) {
+            // [Ver 17.1] 回鞘到点后：若还有俯冲次数且未到 7s 安全上限，就在鞘边继续悬停巡回
+            // （经典巡回飞剑手感：剑不因空场间隙而报废，敌方重新出现即再次俯冲）
+            const canStayOnSheath = this.attacksLeft > 0 && this.patrolFrames < this.maxPatrolFrames;
+            if (canStayOnSheath) {
+                this.state = 'patrol';
+                this.recallFrames = 0;
+                this.recallTarget = null;
+                this.patrolGapFrames = 0;
+                this.currentTarget = null;
+                this.hitEnemiesInDash.clear();
+                this._sheathIdle = true;
             } else {
                 this.active = false;
             }
         }
     }
 
-    recordTrail() {
-        this.trail.push({x: this.pos.x, y: this.pos.y});
-        if (this.trail.length > this.maxTrailLength) this.trail.shift();
+    _recallContact(enemies, game) {
+        if (!Array.isArray(enemies)) return;
+        const fsCfg = (CONFIG.mechanics && CONFIG.mechanics.flying_sword) || {};
+        const recallMult = Number.isFinite(fsCfg.recallDamageMult) ? fsCfg.recallDamageMult : 0.5;
+        const dirVel = new Vec2(Math.cos(this.angle), Math.sin(this.angle));
+        for (const e of enemies) {
+            if (!e || !e.active || this.hitEnemiesInRecall.has(e)) continue;
+            const hitDist = ((e.width || 28) / 2) + 13;
+            const dx = this.pos.x - e.pos.x;
+            const dy = this.pos.y - e.pos.y;
+            if ((dx * dx + dy * dy) > hitDist * hitDist) continue;
+            this.hitEnemiesInRecall.add(e);
+            if (game && typeof game.combat_damageEnemy === 'function') {
+                game.combat_damageEnemy(e, { config: this.config, pos: this.pos, isCopy: true, vel: dirVel }, recallMult);
+            }
+            if (game && !game.suppressCombatEffects && typeof game.spawn_pushParticleWithLimit === 'function') {
+                game.spawn_pushParticleWithLimit(new SlashAnim(this.pos.x, this.pos.y, this.angle, 0.34));
+            }
+            if (game && !game.suppressCombatEffects) audio.playSlash();
+        }
     }
 
+    recordTrail() {
+        this.trail.push({ x: this.pos.x, y: this.pos.y });
+        const maxLen = this.maxTrailLength + (this.state === 'dive' ? 4 : 0);
+        while (this.trail.length > maxLen) this.trail.shift();
+    }
+
+    /**
+     * 兼容旧接口：普通子剑不再一击就插在敌人身上（改为继续巡回 / 回收）。
+     * 仅 isMotherBlade（母剑留剑共鸣）与前两次调用（历史测试）保留真正插剑行为。
+     */
     handleHit(enemy, game) {
-        // [修改] 回收阶段造成一次性贯穿伤害
-        if (this.state === 'recalling') {
-            if (!this.hitEnemiesInRecall.has(enemy)) {
-            this.hitEnemiesInRecall.add(enemy);
-            // 回收伤害设定
-            const fsCfg = CONFIG.mechanics.flying_sword;
-            game.combat_damageEnemy(enemy, { config: this.config, pos: this.pos, isCopy: true, vel: new Vec2(Math.cos(this.angle), Math.sin(this.angle)) }, fsCfg.recallDamageMult);
-             // [限制] SlashAnim 受全局粒子上限约束
-            if (!game.suppressCombatEffects) game.spawn_pushParticleWithLimit(new SlashAnim(this.pos.x, this.pos.y, this.angle, 0.35));
-                if (!game.suppressCombatEffects) audio.playSlash();
-            }
+        if (!enemy || !enemy.active) return;
+        if (this.isMotherBlade) {
+            this.stickToEnemy(enemy, game);
             return;
         }
+        // 命中当前目标：按俯冲处理，但不黏住
         if (enemy === this.currentTarget && this.passingThroughEnemy !== enemy) {
-            const fsCfg = CONFIG.mechanics.flying_sword;
-            let dmg = this.config.damage * fsCfg.dashDamageMult;
-            // [修复] 传入子剑朝向 vel，使穿透切割特效沿飞行方向呈现，而非永远水平。
+            const fsCfg = (CONFIG.mechanics && CONFIG.mechanics.flying_sword) || {};
+            const dashMult = Number.isFinite(fsCfg.dashDamageMult) ? fsCfg.dashDamageMult : 0.6;
             const hitVel = new Vec2(Math.cos(this.angle), Math.sin(this.angle));
-            if (this.level >= 2) {
-                game.combat_damageEnemy(enemy, { config: this.config, pos: this.pos, isCopy: true, vel: hitVel });
-            } else {
-                // Lv1子剑伤害，也通过combat_damageEnemy统一处理
-                game.combat_damageEnemy(enemy, { config: { ...this.config, damage: dmg }, pos: this.pos, isCopy: true, vel: hitVel });
+            const cfg = this.level >= 2
+                ? this.config
+                : { ...this.config, damage: Math.max(1, Math.ceil((this.config.damage || 0) * dashMult)) };
+            if (game && typeof game.combat_damageEnemy === 'function') {
+                game.combat_damageEnemy(enemy, { config: cfg, pos: this.pos, isCopy: true, vel: hitVel });
             }
-
-            // 特效
-            // [限制] SlashAnim 受全局粒子上限约束
-            if (!game.suppressCombatEffects) game.spawn_pushParticleWithLimit(new SlashAnim(this.pos.x, this.pos.y, this.angle, 0.5));
-            game.spawn_createParticle(this.pos.x, this.pos.y, '#0ea5e9', 'spark');
-            if (!game.suppressCombatEffects) audio.playSlash();
-            this.passingThroughEnemy = enemy;;
-            this.vel = this.vel.norm().mult(this.dashSpeed);
-            this.currentTarget = null; 
-
+            if (game && !game.suppressCombatEffects) {
+                if (typeof game.spawn_pushParticleWithLimit === 'function') {
+                    game.spawn_pushParticleWithLimit(new SlashAnim(this.pos.x, this.pos.y, this.angle, 0.5));
+                }
+                audio.playSlash();
+            }
             this.attacksLeft--;
+            this.patrolGapFrames = 0;
             if (this.attacksLeft <= 0) {
-                // [修改] 最后一次攻击插在敌人身上
-                this.stickToEnemy(enemy, game);
-            } else if (this.targetQueue.length === 0 && this.isAutoHunting) {
-                // 立即搜索下一个，不等待计时器
-                this.searchForTarget(game.enemies);
+                this.triggerRecall(this._defaultRecallTarget(game));
+            } else {
+                this.state = 'recover';
+                this.recoverTimer = SON_SWORD_TUNING.RECOVER_FRAMES_MIN;
             }
         }
     }
@@ -4476,34 +4782,48 @@ class SonSword {
         this.stuckHost = enemy;
         this.stuckOffset = this.pos.sub(enemy.pos);
         // 限制偏移量在敌人范围内
-        const maxOff = Math.min(enemy.width, enemy.height) * 0.4;
+        const maxOff = Math.min(enemy.width || 28, enemy.height || 28) * 0.4;
         if (this.stuckOffset.mag() > maxOff) {
             this.stuckOffset = this.stuckOffset.norm().mult(maxOff);
         }
-        
+
         if (enemy.stuckSwords) {
             enemy.stuckSwords.push(this);
         }
-        
+
         // [修复] 子剑插在敌人身上时也添加剑痕标记
-        if (!game.suppressCombatEffects && enemy.addSwordCrack) {
-            enemy.addSwordCrack(this.stuckOffset, this.angle + Math.PI/2);
+        if (game && !game.suppressCombatEffects && enemy.addSwordCrack) {
+            enemy.addSwordCrack(this.stuckOffset, this.angle + Math.PI / 2);
         }
-        
-        // 视觉反馈
-        game.spawn_createFloatingText(this.pos.x, this.pos.y, "🗡️卡住", "#0ea5e9");
-        if (!game.suppressCombatEffects) audio.playSlash();
+
+        // 视觉反馈（仅母剑留剑会走到这里）
+        if (game && typeof game.spawn_createFloatingText === 'function') {
+            game.spawn_createFloatingText(this.pos.x, this.pos.y, '🗡️留剑', '#0ea5e9');
+        }
+        if (game && !game.suppressCombatEffects) audio.playSlash();
     }
 
     triggerRecall(targetPos) {
-        this.trail = [{x: this.pos.x, y: this.pos.y}];
+        if (this.state === 'stuck' || this.state === 'recalling') return;
+        this.trail = [{ x: this.pos.x, y: this.pos.y }];
         this.state = 'recalling';
+        this.recallFrames = 0;
         this.stuckHost = null;
-        this.recallTarget = targetPos;
+        this.recallTarget = targetPos || this.recallTarget || null;
         this.targetQueue = [];
         this.currentTarget = null;
         this.passingThroughEnemy = null;
-        this.hitEnemiesInRecall.clear(); // [新增] 开始回收时清空命中记录
+        this.hitEnemiesInDash.clear();
+        this.hitEnemiesInRecall.clear();
+    }
+
+    _visualPalette() {
+        const tier = Math.max(1, this.masteryTier || 1);
+        if (tier >= 5) return { core: '#fff3c8', edge: '#efc75a', aura: '#ffcf5e', tassel: '#fba494' };
+        if (tier >= 4) return { core: '#fde9a6', edge: '#d29c2a', aura: '#f99b2a', tassel: '#e8685c' };
+        if (tier >= 3) return { core: '#ffd0c6', edge: '#e8685c', aura: '#c13a3c', tassel: '#fba494' };
+        if (tier >= 2) return { core: '#e6d3ff', edge: '#a768dc', aura: '#7c41bb', tassel: '#cf9cf2' };
+        return { core: '#e8f6ff', edge: '#509fec', aura: '#336fc4', tassel: '#86ecea' };
     }
 
     draw(ctx) {
@@ -4511,108 +4831,127 @@ class SonSword {
         if (isPixelArtMode()) return drawSonSword(ctx, this);
         if (this.state === 'stuck') return;
 
-        const color = this.level >= 3 ? '#f43f5e' : (this.level >= 2 ? '#6366f1' : '#0ea5e9');
+        const palette = this._visualPalette();
+        const color = palette.edge;
+        const diving = this.state === 'dive';
+        const recalling = this.state === 'recalling';
+        const time = Date.now() / 1000;
 
-        // 1. 绘制拖尾 (Trail)
+        // 1. 长弧拖尾（巡回/俯冲/回收三档浓度与宽度）
         if (this.trail.length > 1) {
             ctx.save();
-            ctx.beginPath();
-            ctx.moveTo(this.trail[0].x, this.trail[0].y);
-            for (let i = 1; i < this.trail.length; i++) {
-                ctx.lineTo(this.trail[i].x, this.trail[i].y);
+            ctx.lineCap = 'round';
+            ctx.globalCompositeOperation = 'lighter';
+            const passCount = diving ? 3 : 2;
+            for (let pass = 0; pass < passCount; pass++) {
+                const width = (diving ? 6 : 4) - pass * 1.6;
+                ctx.beginPath();
+                ctx.moveTo(this.trail[0].x, this.trail[0].y);
+                for (let i = 1; i < this.trail.length; i++) {
+                    const p = this.trail[i];
+                    const prev = this.trail[i - 1];
+                    const mx = (prev.x + p.x) / 2;
+                    const my = (prev.y + p.y) / 2;
+                    ctx.quadraticCurveTo(prev.x, prev.y, mx, my);
+                }
+                ctx.strokeStyle = pass === 0 ? palette.aura : palette.core;
+                ctx.globalAlpha = (pass === 0 ? 0.26 : 0.5) * (recalling ? 0.6 : 1);
+                ctx.lineWidth = Math.max(1, width);
+                ctx.stroke();
             }
-            ctx.strokeStyle = color;
-            ctx.lineWidth = 2;
-            ctx.globalAlpha = 0.4;
-            ctx.stroke();
             ctx.restore();
         }
 
         ctx.save();
         ctx.translate(this.pos.x, this.pos.y);
-        ctx.rotate(this.angle + Math.PI/2); 
-        
-        // 2. 动态发光强度
-        const attackRatio = 1 - (this.attacksLeft / this.maxAttacks);
-        const glowIntensity = 5 + attackRatio * 15;
-        
-        if (game.sonSwords.length < 40 || this.passingThroughEnemy) {
-            ctx.shadowBlur = _sb(this.passingThroughEnemy ? 20 : glowIntensity);
-            ctx.shadowColor = color; 
+        ctx.rotate(this.angle + Math.PI / 2);
+
+        // 2. 动态发光强度：攻击次数消耗越多越炽亮
+        const attackRatio = this.maxAttacks > 0 ? 1 - (this.attacksLeft / this.maxAttacks) : 0;
+        const glowIntensity = 5 + attackRatio * 15 + (diving ? 8 : 0);
+        const hostGame = this.combatHost || (typeof globalThis !== 'undefined' ? globalThis.game : null);
+        const sonCount = Array.isArray(hostGame?.sonSwords) ? hostGame.sonSwords.length : 0;
+        if ((sonCount < 40 || diving) && typeof _sb === 'function') {
+            ctx.shadowBlur = _sb(diving ? 22 : glowIntensity);
+            ctx.shadowColor = palette.aura;
         }
 
-        // 3. 绘制实体小剑 (细化版)
         if (this.isMotherBlade) ctx.scale(1.4, 1.4);
-        
-        // 剑刃 (Blade)
+
+        // 3. 剑刃：外描边 + 主刃 + 高光脊
         ctx.beginPath();
-        ctx.moveTo(0, -15); 
-        ctx.lineTo(2.5, -2); 
-        ctx.lineTo(2.5, 2); 
-        ctx.lineTo(-2.5, 2); 
+        ctx.moveTo(0, -15);
+        ctx.lineTo(2.5, -2);
+        ctx.lineTo(2.5, 2);
+        ctx.lineTo(-2.5, 2);
         ctx.lineTo(-2.5, -2);
         ctx.closePath();
-        ctx.fillStyle = '#f8fafc'; 
+        ctx.fillStyle = palette.core;
         ctx.fill();
-        ctx.strokeStyle = '#cbd5e1';
-        ctx.lineWidth = 0.8;
+        ctx.strokeStyle = palette.edge;
+        ctx.lineWidth = 0.9;
         ctx.stroke();
 
-        // 剑脊线
         ctx.beginPath();
         ctx.moveTo(0, -14);
         ctx.lineTo(0, 2);
-        ctx.strokeStyle = 'rgba(203, 213, 225, 0.5)';
+        ctx.strokeStyle = 'rgba(248, 250, 252, 0.82)';
+        ctx.lineWidth = 0.9;
         ctx.stroke();
 
-        // 护手 (Guard)
+        // 4. 护手 / 剑柄 / 剑首
         ctx.fillStyle = color;
         ctx.fillRect(-5, 2, 10, 2);
-        
-        // 剑柄 (Hilt)
         ctx.fillStyle = '#334155';
         ctx.fillRect(-1.25, 4, 2.5, 5);
-        
-        // 剑首 (Pommel)
         ctx.beginPath();
         ctx.arc(0, 10, 2, 0, Math.PI * 2);
         ctx.fillStyle = color;
         ctx.fill();
 
-        // 4. [新增] 母剑剑穗 (红色下垂)
-        if (this.isMotherBlade) {
-            ctx.restore(); // 退出旋转坐标系
+        // 5. 冲刺破风双线（俯冲专属）
+        if (diving) {
+            ctx.strokeStyle = palette.core;
+            ctx.globalAlpha = 0.7;
+            ctx.lineWidth = 1.1;
+            for (const side of [-1, 1]) {
+                ctx.beginPath();
+                ctx.moveTo(side * 4.2, 4);
+                ctx.quadraticCurveTo(side * 7.4, 14, side * 5.2, 26);
+                ctx.stroke();
+            }
+            ctx.globalAlpha = 1;
+        }
+        ctx.restore();
+
+        // 6. 流光剑穗：母剑 / 高阶 / 回收时飘动（世界坐标，随角度摆动）
+        const tasselVisible = this.isMotherBlade || (this.masteryTier || 1) >= 2 || recalling;
+        if (tasselVisible) {
             ctx.save();
             ctx.translate(this.pos.x, this.pos.y);
-            
-            // 计算剑首在当前旋转下的偏移
-            const pommelLocalY = 10 * 1.4; // 考虑了 scale(1.4)
-            const angle = this.angle + Math.PI/2;
-            const pommelOffX = -Math.sin(angle) * pommelLocalY;
-            const pommelOffY = Math.cos(angle) * pommelLocalY;
-            
-            ctx.translate(pommelOffX, pommelOffY);
-            
-            // 绘制红色剑穗
+            const pommelLocalY = (this.isMotherBlade ? 10 * 1.4 : 10);
+            const ang = this.angle + Math.PI / 2;
+            ctx.translate(-Math.sin(ang) * pommelLocalY, Math.cos(ang) * pommelLocalY);
+            const swing = Math.sin(time * 3 + (this.orbitPhase || 0)) * (diving ? 3.4 : 2.2);
+            const flow = Math.sin(time * 1.7 + this.orbitPhase) * 1.4;
             ctx.beginPath();
             ctx.moveTo(0, 0);
-            const time = Date.now() / 1000;
-            const swing = Math.sin(time * 3) * 2;
-            ctx.bezierCurveTo(swing, 5, swing * 2, 10, swing, 18);
-            ctx.strokeStyle = '#ef4444';
-            ctx.lineWidth = 2;
+            ctx.bezierCurveTo(swing, 5, swing * 2 + flow, 11, swing + flow, 18);
+            ctx.strokeStyle = palette.tassel;
+            ctx.globalAlpha = 0.9;
+            ctx.lineWidth = (this.masteryTier || 1) >= 4 ? 2.4 : 2;
             ctx.stroke();
-            
-            // 穗末端
-            ctx.fillStyle = '#ef4444';
             ctx.beginPath();
-            ctx.arc(swing, 18, 2.5, 0, Math.PI * 2);
+            ctx.arc(swing + flow, 18, (this.masteryTier || 1) >= 4 ? 3 : 2.5, 0, Math.PI * 2);
+            ctx.fillStyle = palette.tassel;
             ctx.fill();
+            ctx.restore();
         }
-
-        ctx.restore();
     }
 }
+
+
+
 class CloneSpore {
     constructor(startX, startY, targetX, targetY, onLandCallback) {
         this.start = new Vec2(startX, startY);

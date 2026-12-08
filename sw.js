@@ -19,13 +19,13 @@
  *   - 跨域请求（CDN/字体）                           → 不拦截
  *
  * 契约（门禁强校验，勿删勿改格式）：
- *   const CACHE_VERSION = 'v20261208-v170';
+ *   const CACHE_VERSION = 'v20261208-v171';
  *   —— 必须与 index.html 的 ?v=20261208-v169 缓存戳一致（ui_adversarial_gate G8 / validate_v169 C7）。
  *
  * 调试：URL 加 ?nosw 可注销 SW；DevTools → Application → Service Workers 可 Unregister。
  */
 
-const CACHE_VERSION = 'v20261208-v170';
+const CACHE_VERSION = 'v20261208-v171';
 
 /** 持久内容寻址缓存：跨版本永远保留，只有「远端已删除的路径」会被逐条剔除 */
 const PERSISTENT_CACHE = 'echo-alchemist-persistent-v1';

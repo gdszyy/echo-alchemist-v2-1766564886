@@ -545,10 +545,16 @@ const ok = (msg) => { passed++; console.log(`[PASS] ${msg}`); };
         sys_saveRunState: noop,
     };
 
-    // P0-4: 取消首炼券强行保底（rng=0.999 仍按低概率正常失败；不锁连射）
-    const rTicket = applyRefinementToBullet(game, { source: 'mag', index: 0 }, 'wind', { rng: () => 0.999 });
-    assert.equal(Boolean(rTicket.ok && !rTicket.succeeded && !rTicket.ticketUsed), true, `无保底：高 roll 应失败且不消耗首炼券保底, got=${JSON.stringify({ ok: rTicket.ok, succeeded: rTicket.succeeded, ticketUsed: rTicket.ticketUsed, reason: rTicket.reason })}`);
-    assert.equal(game.ammoQueue[0].bounce, 64, '失败轻损 1 层');
+    // P0-4: [Ver 17.1] 精炼台改为「浓缩转化」——100% 确定性、不消耗首炼券、绝不产出 _refine.forms
+    const rTicket = applyRefinementToBullet(game, { source: 'mag', index: 0 }, 'bounce');
+    assert.equal(rTicket.ok, true, `浓缩转化必须可执行, got=${JSON.stringify({ ok: rTicket.ok, reason: rTicket.reason })}`);
+    assert.equal(rTicket.succeeded, true, '浓缩转化必须是确定性成功');
+    assert.equal(rTicket.chance, 1, '浓缩转化必须 chance === 1（无概率、无首炼券保底）');
+    assert.equal(rTicket.ticketUsed, false, '浓缩转化绝不消耗首炼券');
+    assert.equal(rTicket.kind, 'condensation', '结果类型必须是 condensation');
+    assert.equal(game.ammoQueue[0].bounce, 61, 'Ⅰ阶浓缩耗 4 层（65 → 61）');
+    assert.equal(game.ammoQueue[0]._condensed.bounce.rank, 1, '浓缩态必须写入 _condensed.bounce.rank = 1');
+    assert.equal(game.ammoQueue[0]._refine, undefined, '精炼台绝不再产出 _refine.forms 形态');
     assert.equal(game.ammoQueue[0].wind, undefined, 'P0-1: 严禁覆写原生 wind');
     assert.equal(readMod.isSingleShotLockedRecipe(game.ammoQueue[0]), false, 'P0-1: 严禁锁死连射');
     assert.equal(readMod.getExtraMulticast(game.ammoQueue[0], { respectSingleLock: true }), 4, 'P0-1: 连射零损失');

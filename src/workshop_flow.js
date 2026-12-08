@@ -11,6 +11,325 @@ import { MARBLE_SHOP_PRICE, isMarbleShopDraw } from './marble_shop_data.js';
 import { getAmmoReadabilityProfile } from './utils/ammo_readability.js';
 import { readQueuedShot } from './combat/emplacement_load.js';
 
+/*
+ * ═══════════════════════════════════════════════════════════════════════════
+ * [Ver 17.1] 八大超凡形态 · 唯一出货途径数据契约
+ *
+ * 超凡弹珠（transcendent marble）在全游戏只有两条产出途径，且都落在本契约上：
+ *   ① 分馏仪（src/ui/gacha_ceremony.js）40 球摇球釜的「奇迹金珠 / 超凡珠」
+ *      命中出货口 → `type = 'transcendent:<formKey>'`, transcendentOrigin: 'distillation'
+ *   ② 弹珠包（src/data/stage_shop_catalog.js）按三方向把 1 枚非纯净珠升级为
+ *      同方向超凡珠 → 同款 `type`, transcendentOrigin: 'marble_pack'
+ *
+ * formKey 与 src/combat/ammo_refinement.js 的八大精炼形态严格同名
+ * （wind / sword / cluster / solar / permafrost / tesla / plague / prism），
+ * 因此编译出的 `_refine.forms[formKey].rank` 能被战斗与精炼系统直接识别，
+ * 无需第二套映射表。
+ * ═══════════════════════════════════════════════════════════════════════════
+ */
+export const TRANSCENDENT_MARBLE_PREFIX = 'transcendent:';
+
+export const TRANSCENDENT_MARBLE_FORMS = Object.freeze({
+    wind: Object.freeze({
+        key: 'wind',
+        name: '超凡·疾风珠',
+        shortName: '疾风',
+        bulletName: '超凡疾风弹',
+        icon: '🌪️',
+        color: '#5eead4',
+        sourceAttr: 'bounce',
+        baseDamage: 6,
+        attrs: Object.freeze({ bounce: 4 }),
+    }),
+    sword: Object.freeze({
+        key: 'sword',
+        name: '超凡·飞剑珠',
+        shortName: '飞剑',
+        bulletName: '超凡飞剑弹',
+        icon: '⚔️',
+        color: '#7dd3fc',
+        sourceAttr: 'pierce',
+        baseDamage: 8,
+        attrs: Object.freeze({ pierce: 3 }),
+    }),
+    cluster: Object.freeze({
+        key: 'cluster',
+        name: '超凡·星雨珠',
+        shortName: '星雨',
+        bulletName: '超凡星雨弹',
+        icon: '☄️',
+        color: '#fbbf24',
+        sourceAttr: 'scatter',
+        baseDamage: 7,
+        attrs: Object.freeze({ scatter: 3 }),
+    }),
+    solar: Object.freeze({
+        key: 'solar',
+        name: '超凡·熔核珠',
+        shortName: '熔核',
+        bulletName: '超凡熔核弹',
+        icon: '🌋',
+        color: '#fdba74',
+        sourceAttr: 'pyro',
+        baseDamage: 6,
+        attrs: Object.freeze({ pyro: 4 }),
+    }),
+    permafrost: Object.freeze({
+        key: 'permafrost',
+        name: '超凡·冰棺珠',
+        shortName: '冰棺',
+        bulletName: '超凡冰棺弹',
+        icon: '🧊',
+        color: '#67e8f9',
+        sourceAttr: 'cryo',
+        baseDamage: 6,
+        attrs: Object.freeze({ cryo: 4 }),
+    }),
+    tesla: Object.freeze({
+        key: 'tesla',
+        name: '超凡·磁暴珠',
+        shortName: '磁暴',
+        bulletName: '超凡磁暴弹',
+        icon: '🌩️',
+        color: '#facc15',
+        sourceAttr: 'lightning',
+        baseDamage: 6,
+        attrs: Object.freeze({ lightning: 4 }),
+    }),
+    plague: Object.freeze({
+        key: 'plague',
+        name: '超凡·瘟疫珠',
+        shortName: '瘟疫',
+        bulletName: '超凡瘟疫弹',
+        icon: '☣️',
+        color: '#4ade80',
+        sourceAttr: 'venom',
+        baseDamage: 6,
+        attrs: Object.freeze({ venom: 4 }),
+    }),
+    prism: Object.freeze({
+        key: 'prism',
+        name: '超凡·棱镜珠',
+        shortName: '棱镜',
+        bulletName: '超凡棱镜弹',
+        icon: '🌈',
+        color: '#f0abfc',
+        sourceAttr: 'elements',
+        baseDamage: 6,
+        attrs: Object.freeze({ pyro: 2, cryo: 2 }),
+    }),
+});
+
+export const TRANSCENDENT_FORM_KEYS = Object.freeze(Object.keys(TRANSCENDENT_MARBLE_FORMS));
+
+/** 弹珠包三方向 → 超凡形态池（唯一映射，分馏仪与商店都读这一份） */
+export const TRANSCENDENT_DIRECTION_POOLS = Object.freeze({
+    firepower: Object.freeze(['solar', 'cluster']),
+    ballistics: Object.freeze(['wind', 'sword']),
+    elements: Object.freeze(['permafrost', 'tesla', 'plague', 'prism']),
+});
+
+/** 弹珠包稀有度 → 超凡出货概率（大首领传说包 100% 保底 1 枚） */
+export const TRANSCENDENT_PACK_CHANCE = Object.freeze({
+    epic: 0.20,
+    legendary: 0.50,
+    legendaryBigBoss: 1.00,
+});
+
+/**
+ * 单层特殊属性白名单：laser / overcharge / echo 在任何收集、编译、结算路径上
+ * 严格 ≤ 1 层，重复拾取友好转化为 `+1 damage` 保底收益（绝不白捡）。
+ */
+export const SINGLE_LAYER_SPECIALS = Object.freeze(['laser', 'overcharge', 'echo']);
+
+function normalizeTranscendentKey(raw) {
+    if (typeof raw !== 'string') return null;
+    let key = raw.trim().toLowerCase();
+    if (!key) return null;
+    if (key.startsWith(TRANSCENDENT_MARBLE_PREFIX)) {
+        key = key.slice(TRANSCENDENT_MARBLE_PREFIX.length);
+    }
+    key = key.replace(/_refine$/, '');
+    return TRANSCENDENT_MARBLE_FORMS[key] ? key : null;
+}
+
+/** `'transcendent:wind'` / `'wind'` / `wind_refine` → 'wind'；非法返回 null */
+export function parseTranscendentFormKey(raw) {
+    return normalizeTranscendentKey(raw);
+}
+
+export function isTranscendentMarbleType(type) {
+    return typeof type === 'string'
+        && type.trim().toLowerCase().startsWith(TRANSCENDENT_MARBLE_PREFIX)
+        && !!normalizeTranscendentKey(type);
+}
+
+/** formKey → `'transcendent:<formKey>'`；非法返回 null */
+export function makeTranscendentMarbleType(formKey) {
+    const key = normalizeTranscendentKey(formKey);
+    return key ? `${TRANSCENDENT_MARBLE_PREFIX}${key}` : null;
+}
+
+/** formKey / `transcendent:<formKey>` / 弹珠对象 → 形态展示元数据；非法返回 null */
+export function resolveTranscendentForm(formOrType) {
+    if (!formOrType) return null;
+    const raw = typeof formOrType === 'string'
+        ? formOrType
+        : (formOrType.formKey || formOrType.transcendentForm || formOrType.type);
+    const key = normalizeTranscendentKey(raw);
+    return key ? TRANSCENDENT_MARBLE_FORMS[key] : null;
+}
+
+/** 解析某个方向可出的超凡形态池；方向非法时回落到全部 8 形态 */
+export function resolveTranscendentPoolForDirection(directionKey) {
+    const pool = TRANSCENDENT_DIRECTION_POOLS[String(directionKey || '').toLowerCase()];
+    return Array.isArray(pool) && pool.length > 0 ? pool.slice() : TRANSCENDENT_FORM_KEYS.slice();
+}
+
+/** 从指定形态池（默认 8 大池）里摇 1 个 formKey */
+export function pickTranscendentForm(rng = Math.random, pool = null) {
+    const source = Array.isArray(pool) && pool.length > 0 ? pool : TRANSCENDENT_FORM_KEYS;
+    const raw = Number(typeof rng === 'function' ? rng() : rng);
+    const roll = Number.isFinite(raw) ? Math.min(0.999999, Math.max(0, raw)) : 0;
+    return source[Math.floor(roll * source.length)] || source[0];
+}
+
+/** 按弹珠包方向摇 1 个同方向 formKey */
+export function pickTranscendentFormForDirection(directionKey, rng = Math.random) {
+    return pickTranscendentForm(rng, resolveTranscendentPoolForDirection(directionKey));
+}
+
+/** 超凡珠的标准精炼态：rank 1、无 pity、无上次精炼回合 */
+export function createTranscendentRefineState(formKey) {
+    const key = normalizeTranscendentKey(formKey);
+    if (!key) return null;
+    return { forms: { [key]: { rank: 1 } }, pity: {}, lastRefinedRound: null };
+}
+
+/**
+ * 弹珠 → 子弹配方编译的超凡补写层：把 `transcendent:<formKey>` 编译成
+ * 带 `_refine.forms[formKey].rank = 1`、`_transcendentForm`、签名基础属性、
+ * `rarity: 'transcendent'` 的真正超凡子弹。
+ * 幂等：签名属性只抬高不压低，已有更高阶精炼态不会被降级覆盖。
+ */
+export function applyTranscendentMarbleCompile(recipe, marbleOrType, options = {}) {
+    if (!recipe || typeof recipe !== 'object') return recipe;
+    const meta = resolveTranscendentForm(
+        marbleOrType && typeof marbleOrType === 'object'
+            ? (marbleOrType.type || marbleOrType.transcendentForm || marbleOrType._marbleType || marbleOrType)
+            : marbleOrType
+    );
+    if (!meta) return recipe;
+
+    for (const [attr, value] of Object.entries(meta.attrs)) {
+        const next = Math.max(0, Math.floor(Number(value) || 0));
+        recipe[attr] = Math.max(Number(recipe[attr]) || 0, next);
+    }
+    const baseDamage = Math.max(
+        1,
+        Math.floor(Number(options.baseDamage ?? meta.baseDamage) || 1)
+    );
+    recipe.damage = Math.max(Number(recipe.damage) || 0, baseDamage);
+
+    const prevRank = Math.max(0, Math.floor(Number(recipe._refine?.forms?.[meta.key]?.rank) || 0));
+    if (prevRank < 1) {
+        const prevForms = (recipe._refine && typeof recipe._refine === 'object' && recipe._refine.forms)
+            ? { ...recipe._refine.forms }
+            : {};
+        recipe._refine = {
+            forms: { ...prevForms, [meta.key]: { rank: 1 } },
+            pity: (recipe._refine && typeof recipe._refine.pity === 'object') ? { ...recipe._refine.pity } : {},
+            lastRefinedRound: Number.isInteger(recipe._refine?.lastRefinedRound)
+                ? recipe._refine.lastRefinedRound
+                : null,
+        };
+    }
+
+    const origin = options.origin
+        || (marbleOrType && typeof marbleOrType === 'object' ? marbleOrType._transcendentOrigin : null)
+        || (marbleOrType && typeof marbleOrType === 'object' ? marbleOrType.transcendentOrigin : null)
+        || 'distillation';
+    recipe._transcendentForm = meta.key;
+    recipe._transcendentFormName = meta.name;
+    recipe._transcendentOrigin = origin;
+    recipe._transcendentBaseAttrs = { ...meta.attrs };
+    recipe.rarity = 'transcendent';
+    recipe.isTranscendent = true;
+    return recipe;
+}
+
+/** 单条收集物的属性类型（字符串或 { type, level } 对象） */
+export function getCollectedEntryType(entry) {
+    return typeof entry === 'string' ? entry : (entry && typeof entry === 'object' ? entry.type : null);
+}
+
+/**
+ * 收集列表级单层钳制：laser / overcharge / echo 各严格保留 1 层，
+ * 第 2 层起友好转化为 `+1 damage` 保底收益（不白捡、不叠层）。
+ *
+ * ⚠️ 命名区分：本函数吃的是「收集物数组」（string | { type, level }）；
+ * 配方对象级的 0|1 规范化 SSOT 是 `src/combat/attribute_scaling.js` 的
+ * `clampSingleLayerSpecials(recipe)`（原地规范化 + 同步 isLaser），二者不互换。
+ * @param {Array} collected
+ * @returns {Array} 钳制后的新数组（不修改入参）
+ */
+export function clampSingleLayerCollectedSpecials(collected) {
+    const source = Array.isArray(collected) ? collected : [];
+    const seen = new Set();
+    const out = [];
+    for (const entry of source) {
+        const type = getCollectedEntryType(entry);
+        if (SINGLE_LAYER_SPECIALS.includes(type)) {
+            if (seen.has(type)) {
+                out.push('damage');
+                continue;
+            }
+            seen.add(type);
+            out.push(typeof entry === 'string' ? type : { ...entry, type, level: 1 });
+            continue;
+        }
+        out.push(entry);
+    }
+    return out;
+}
+
+/**
+ * 往收集列表里追加一条属性，并对单层特殊属性即时钳制。
+ * @returns {*} 实际入列的那一条（可能是被转换成 'damage' 的版本），供飘字/特效使用
+ */
+export function pushCollectedWithSingleLayerClamp(collected, material) {
+    if (!Array.isArray(collected)) return material;
+    const type = getCollectedEntryType(material);
+    if (!SINGLE_LAYER_SPECIALS.includes(type)) {
+        collected.push(material);
+        return material;
+    }
+    const duplicated = collected.some(entry => getCollectedEntryType(entry) === type);
+    const effective = duplicated ? 'damage' : material;
+    collected.push(effective);
+    return effective;
+}
+
+/** 编译层兜底钳制：把配方上的 laser / overcharge / echo 压到 ≤1，溢出转伤害 */
+export function clampSingleLayerSpecialRecipe(recipe) {
+    if (!recipe || typeof recipe !== 'object') return recipe;
+    for (const key of SINGLE_LAYER_SPECIALS) {
+        const value = Math.max(0, Math.floor(Number(recipe[key]) || 0));
+        if (value > 1) {
+            recipe[key] = 1;
+            recipe.damage = (Number(recipe.damage) || 0) + (value - 1);
+        }
+        if (key === 'laser' && (Number(recipe.laser) || 0) > 0) recipe.isLaser = true;
+    }
+    return recipe;
+}
+
+/** 弹珠自带层数钳制：单层特殊属性弹珠的自带层数严格为 1 */
+export function clampSingleLayerStackCount(type, stacks) {
+    const raw = Math.max(1, Math.min(5, Math.floor(Number(stacks) || 1)));
+    return SINGLE_LAYER_SPECIALS.includes(type) ? 1 : raw;
+}
+
 export const WORKSHOP_STATE_VERSION = 1;
 export const WORKSHOP_MARBLE_COUNT = Math.max(1, CONFIG.gameplay?.selectionReq || 3);
 export const WORKSHOP_PURCHASE_JOURNAL_KEY = 'echo_alchemist_workshop_purchase_journal';
@@ -103,6 +422,20 @@ export function workshopSourceLabel(source) {
 
 export function workshopMarbleDisplay(type) {
     const key = typeof type === 'string' && type ? type : 'white';
+    // [Ver 17.1] 超凡珠（transcendent:<formKey>）走专属展示元数据，绝不落到「异质弹」
+    const transcendent = resolveTranscendentForm(key);
+    if (transcendent) {
+        return {
+            key,
+            name: transcendent.name,
+            attributeName: transcendent.shortName,
+            icon: transcendent.icon,
+            color: transcendent.color,
+            isTranscendent: true,
+            formKey: transcendent.key,
+            rarity: 'transcendent',
+        };
+    }
     const display = CONFIG.ui?.attributeDisplay?.[key] || {};
     const fallbackNames = {
         white: '纯净弹',
@@ -204,6 +537,8 @@ export function workshopNormalizePack(pack = {}, options = {}) {
         : (['rare', 'epic', 'legendary'].includes(pack.rarity)
             ? marbleTypes.map((mt) => {
                 if (mt === 'white' || mt === 'normal') return 'common';
+                // [Ver 17.1] 超凡珠在弹珠包内始终保持 transcendent 品阶
+                if (isTranscendentMarbleType(mt)) return 'transcendent';
                 if (pack.rarity === 'legendary') return mt === pack.biasMarble ? 'legendary' : 'epic';
                 if (pack.rarity === 'epic') return mt === pack.biasMarble ? 'epic' : 'rare';
                 return 'rare';

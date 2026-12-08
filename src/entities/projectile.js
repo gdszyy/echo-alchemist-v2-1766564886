@@ -26,6 +26,11 @@ import { pxDrawProjectile } from '../pixel/launcher_render.js';
 import { sb as _sb } from '../utils/perf.js';
 import { pixiIsActive, pixiAcquireParticleSprite, pixiReleaseParticleSprite, pixiCssColor, pixiGetEffectTexture, pixiGetEffectContainer } from '../render/pixi_bridge.js';
 import { evaluateProjectileFate } from '../combat/trajectory_guard.js';
+import {
+    PHYSICAL_ATTR_CAPS,
+    computeAttrScalingProfile,
+    computeProjectileSizeProfile,
+} from '../combat/attribute_scaling.js';
 
 // audio 代理由 entities.js 注入，通过模块级变量共享
 let _audioProvider = null;
@@ -65,15 +70,25 @@ class Projectile {
         // 灌注（弹射洞灌注 / infusion_<element>）：命中时由 combat_applyProjectileInfusion 读取
         this.infusion = (config && config.infusion) || null;
         this.isLast = isLast;
-        this.maxBounces = config.bounce || 0;
-        this.maxPierces = config.pierce || 0;
+        // [Ver 17.1] 百层物理上限：穿透封顶 10 / 弹跳封顶 14（超额层数浓缩为伤害，不再无限叠层）
+        this.attrScaling = Projectile.resolveAttrScaling(config);
+        this.maxPierces = this.attrScaling.pierce.effectivePierces;
+        this.maxBounces = this.attrScaling.bounce.effectiveBounces;
+        this._pierceEscalationPerHit = this.attrScaling.pierce.escalationPerHit;
+        this._bounceMomentumPerBounce = this.attrScaling.bounce.momentumPerBounce;
+        this._pierceEscalationMult = 1;
+        this._bounceMomentumMult = 1;
+        this._pierceStacks = 0;
+        this._bounceStacks = 0;
         const params = Projectile.calculateVisualParams(config, isCopy);
-        this.radius = params.radius; 
+        this.radius = params.radius;
+        this.visualRadius = Number.isFinite(params.visualRadius) ? params.visualRadius : params.radius;
         this.intensity = params.intensity;
+        this.masteryTier = params.masteryTier || 0;
         this.active = true;
         this.isCopy = isCopy;
-        this.bouncesLeft = config.bounce || 0;
-        this.piercesLeft = config.pierce || 0;
+        this.bouncesLeft = this.maxBounces;
+        this.piercesLeft = this.maxPierces;
         this.hasAreaDamage = config.damage > 0;
         this.maxDurability = (this.maxBounces + this.maxPierces) || 1;
         this.hitCooldowns = new Map();
@@ -81,10 +96,13 @@ class Projectile {
         // [词条 Hook] 动能衰变 (kinetic_decay)
         this._kineticDecayCurrentBonus = config._kineticDecayBonus || 0;
 
-        // [新属性] venom / overcharge / echo
+        // [新属性] venom / overcharge / echo（激光/超载/回响为单层特殊属性，严格 0 | 1）
         this.venom = config.venom || 0;
-        this.overcharge = config.overcharge || 0;
-        this.echo = config.echo || 0;
+        this.overcharge = (Number(config.overcharge) || 0) > 0 ? 1 : 0;
+        this.echo = (Number(config.echo) || 0) > 0 ? 1 : 0;
+        // 回响镜像计数：每弹上限 3 次镜像，且镜像不继承 echo
+        this._echoMirrorCount = 0;
+        this._echoMirrorCap = Number(PHYSICAL_ATTR_CAPS?.echoTriggersPerShot) || 3;
         // 超载充能计数（穿透 +3，弹跳 +1）
         this._chargeCount = 0;
         // scatter 副弹继承比例（默认 1.0，spawn_system 派生时按需设置 0.5）
@@ -491,15 +509,66 @@ class Projectile {
         return !!(this.damageMeta && this.damageMeta.origin === 'enemyShot');
     }
 
+    /**
+     * [Ver 17.1] 读取百层物理上限剖面（穿透 10 / 弹跳 14 / 连射 12 / 散射 9 弹）。
+     * 任何异常（属性引擎未就位 / 非法配方）都退化为旧口径，绝不抛错。
+     */
+    static resolveAttrScaling(config) {
+        try {
+            const profile = computeAttrScalingProfile(config || {});
+            if (profile && profile.pierce && profile.bounce && profile.scatter && profile.multicast) {
+                return profile;
+            }
+        } catch (e) { /* 防御性：纯函数永不应抛错，但绝不让它拦住子弹生成 */ }
+        const pierce = Math.max(0, Math.floor(Number(config?.pierce) || 0));
+        const bounce = Math.max(0, Math.floor(Number(config?.bounce) || 0));
+        return {
+            pierce: { raw: pierce, effectivePierces: Math.min(10, pierce), overflow: 0, escalationPerHit: 0, decayReduction: 0, damageMult: 1 },
+            bounce: { raw: bounce, effectiveBounces: Math.min(14, bounce), overflow: 0, momentumPerBounce: 0, damageMult: 1 },
+            scatter: { raw: 0, physicalCopies: 0, fullCopies: 0, halfCopies: 0, overflow: 0, damageMult: 1, fanHalfRad: 0.9075 },
+            multicast: { rawExtra: 0, actualTotalShots: 1, actualExtraShots: 0, delayStepFrames: 20, overflow: 0, damageMult: 1 },
+            elements: {},
+            specials: {},
+        };
+    }
+
+    /**
+     * 弹体尺寸：碰撞半径 = 百层专精剖面（封顶 12.5），视觉半径 = 专精尺寸 × 散射档位（封顶 16）。
+     * 散射缩放只由 `_scatterRole` 一处决定，彻底消除旧 `copyScale=0.6` 的二次误缩。
+     */
     static calculateVisualParams(config, isCopy) {
         const v = CONFIG.visuals;
-        let r = v.baseRadius + Math.min(v.maxSizeBonus, (config.damage - 2) * v.damageGrowth);
-        if (isCopy) r *= v.copyScale;
-        if (config.explosive) r *= v.explosiveScale;
-        if (config.pierce > 0) r *= v.arrowScale;
-        let glow = 1.0 + (config.damage * v.glowPerDamage) / 10;
+        const cfg = config || {};
+        let profile = null;
+        try { profile = computeProjectileSizeProfile(cfg, { isCopy: !!isCopy }); } catch (e) { profile = null; }
+
+        // [Ver 17.1] 基准半径（散射缩放前）来自单一事实源；属性引擎未就位时回退旧口径
+        let baseCollisionRadius = Number(profile?.collisionRadius);
+        if (!Number.isFinite(baseCollisionRadius) || baseCollisionRadius <= 0) {
+            let r = v.baseRadius + Math.min(v.maxSizeBonus, ((cfg.damage || 0) - 2) * v.damageGrowth);
+            if (cfg.explosive) r *= v.explosiveScale;
+            if ((cfg.pierce || 0) > 0) r *= v.arrowScale;
+            baseCollisionRadius = r;
+        }
+        const baseVisualRadius = Number.isFinite(profile?.visualRadius)
+            ? Math.max(baseCollisionRadius, profile.visualRadius)
+            : baseCollisionRadius;
+        // 散射缩放只乘一次：main 1.00 / full 0.90 / half 0.66（无 role 的副本 0.78）
+        const scatterScale = Number.isFinite(profile?.scatterScale) && profile.scatterScale > 0
+            ? profile.scatterScale
+            : 1;
+        const collisionRadius = Math.max(1, baseCollisionRadius * scatterScale);
+        const visualRadius = Math.min(16, Math.max(2, baseVisualRadius * scatterScale));
+
+        let glow = 1.0 + ((cfg.damage || 0) * v.glowPerDamage) / 10;
         glow = Math.min(v.maxGlow / v.glowBase, glow);
-        return { radius: r, intensity: glow };
+        return {
+            radius: collisionRadius,
+            visualRadius,
+            intensity: glow,
+            masteryTier: profile?.masteryTier || 0,
+            scatterScale,
+        };
     }
 
     update(width, height, enemies, spawnCallback, timeScale) {
@@ -746,6 +815,11 @@ class Projectile {
                 // [Ver 13.1] 飞剑 Ⅱ 阶及以上：穿透轨迹留下 1.2s 剑墙
                 this._triggerRefinedSwordWallOnPierce(e, game);
                 this.piercesLeft--;
+                // [Ver 17.1] 越穿越痛：超额穿透层数浓缩为逐次递增伤害（封顶 3.5×）
+                if (this._pierceEscalationPerHit > 0) {
+                    this._pierceStacks += 1;
+                    this._pierceEscalationMult = Math.min(3.5, this._pierceEscalationMult * (1 + this._pierceEscalationPerHit));
+                }
                 // [新属性] 超载：穿透命中敌人 +3 充能
                 if (this.overcharge > 0) {
                     this._chargeCount += 3;
@@ -755,6 +829,11 @@ class Projectile {
             if (this.bouncesLeft > 0) {
                 this.bouncesLeft--;
 
+                // [Ver 17.1] 弹跳动能增伤：超额弹跳层数转为每次反弹的动能蓄力（封顶 2.2×）
+                if (this._bounceMomentumPerBounce > 0) {
+                    this._bounceStacks += 1;
+                    this._bounceMomentumMult = Math.min(2.2, this._bounceMomentumMult * (1 + this._bounceMomentumPerBounce));
+                }
                 // [新属性] 超载：弹跳（敌人）+1 充能
                 if (this.overcharge > 0) {
                     this._chargeCount += 1;
@@ -1096,6 +1175,16 @@ class Projectile {
             damageOverride = baseDmg;
         }
 
+        // [Ver 17.1] 溢层化能：越穿越痛（超额穿透）/ 弹跳动能增伤（超额弹跳）
+        if (this._pierceEscalationMult > 1) {
+            baseDmg = baseDmg * this._pierceEscalationMult;
+            damageOverride = baseDmg;
+        }
+        if (this._bounceMomentumMult > 1) {
+            baseDmg = baseDmg * this._bounceMomentumMult;
+            damageOverride = baseDmg;
+        }
+
         if (typeof game !== 'undefined' && game.combat_runeword_absoluteZero_calcAmp) {
             const amp = game.combat_runeword_absoluteZero_calcAmp(enemy);
             if (amp > 0) {
@@ -1185,16 +1274,17 @@ class Projectile {
         if (typeof game === 'undefined') return;
         const echoLevel = this.echo || 0;
         if (echoLevel <= 0) return;
+        // [Ver 17.1] 回响为单层特殊属性：单层固定基础概率 0.45 + 共鸣加成，每弹上限 3 次镜像
+        if (this._echoMirrorCount >= (this._echoMirrorCap || 3)) return;
 
         const echoRes = game.activeElementResonances && game.activeElementResonances['echo'];
         const echoResParams = echoRes ? echoRes.params : null;
-        const baseChance = (CONFIG.balance && CONFIG.balance.echo && CONFIG.balance.echo.baseTriggerChance) || 0.25;
-        const chancePerLevel = (CONFIG.balance && CONFIG.balance.echo && CONFIG.balance.echo.chancePerLevel) || 0.05;
+        const baseChance = 0.45;
         const triggerBonus = echoResParams ? (echoResParams.triggerChanceBonus || 0) : 0;
         const chamberChanceBonus = this.config._echoChamberChanceBonus || 0;
         const chamberInheritBonus = this.config._echoChamberInheritBonus || 0;
         const inheritRatio = Math.min(0.9, (echoResParams ? (echoResParams.inheritRatio || 0.5) : 0.5) + chamberInheritBonus);
-        const triggerChance = Math.min(1.0, baseChance + echoLevel * chancePerLevel + triggerBonus + chamberChanceBonus);
+        const triggerChance = Math.min(1.0, baseChance + triggerBonus + chamberChanceBonus);
 
         if (random() >= triggerChance) return;
 
@@ -1210,10 +1300,11 @@ class Projectile {
             bounce: _floor(this.config.bounce),
             pierce: _floor(this.config.pierce),
             scatter: _floor(this.config.scatter),
-            laser: _floor(this.config.laser),
+            laser: Math.min(1, _floor(this.config.laser)),
             venom: _floor(this.config.venom),
-            overcharge: _floor(this.config.overcharge),
-            echo: _floor(this.config.echo),
+            overcharge: Math.min(1, _floor(this.config.overcharge)),
+            // 镜像不继承 echo（单层特殊属性，绝不链式复制）
+            echo: 0,
             _isEchoChild: true,
             // 防止再触发 echo_shot 词条无限循环
             _echoShotChance: 0,
@@ -1221,6 +1312,7 @@ class Projectile {
         if (game.burstQueue) {
             // [echo-origin] 回响发射点 = 触发回响的反弹点（this.pos），而非发射器
             // 由 game_phase.js 的 burstQueue 处理器读取 x/y 字段，缺省时回退到发射器位置
+            this._echoMirrorCount = (this._echoMirrorCount || 0) + 1;
             game.burstQueue.push({
                 delay: 0,
                 x: this.pos.x,
@@ -1234,6 +1326,16 @@ class Projectile {
         if (game.spawn_createFloatingText) {
             game.spawn_createFloatingText(this.pos.x, this.pos.y - 16, '🔁回响', '#a78bfa');
         }
+    }
+
+    /** [Ver 17.1] C¹ 连续对数软上限（与 damage_calc.softCapLog 同口径，此处内联以避开循环依赖）。 */
+    static _softCapLog(value, knee = 8, scale = 10) {
+        const v = Number(value);
+        if (!Number.isFinite(v) || v <= 0) return 0;
+        const k = Math.max(0, Number(knee) || 0);
+        const s = Math.max(0.0001, Number(scale) || 1);
+        if (v <= k) return v;
+        return k + s * Math.log1p((v - k) / s);
     }
 
     /**
@@ -1259,7 +1361,9 @@ class Projectile {
         const inherit = this._scatterInheritRatio || 1.0;
         const overloadDamageMult = this.config._overloadDamageMult || 0;
         const overloadRadiusBonus = this.config._overloadRadiusBonus || 0;
-        let dmg = this._chargeCount * this.overcharge * baseDmg * baseChargeMult * inherit * explosionMultiplier * (1 + overloadDamageMult);
+        // [Ver 17.1] 超额充能对数软上限（膝点 8 / 斜率 10）：单层 overcharge 不再三项连乘溢出
+        const chargeFactor = Projectile._softCapLog(this._chargeCount, 8, 10);
+        let dmg = chargeFactor * this.overcharge * baseDmg * baseChargeMult * inherit * explosionMultiplier * (1 + overloadDamageMult);
         let radius = aoeBaseRadius + this._chargeCount * aoeRadiusPerCharge + overloadRadiusBonus;
         if (aoeBonus) radius *= 1.4;
         dmg = Math.max(1, Math.ceil(dmg));
@@ -1530,15 +1634,9 @@ class Projectile {
 
         // [拖尾 #6] 在主体之前先绘制拖尾，主体覆盖在最前
         this._drawTrail(ctx, entityShiftX, entityShiftY);
-        // [Ver 17.0 B1] 散射副弹视觉分档（仅影响绘制半径，碰撞/伤害仍用 this.radius）
-        // main 1.00 / full 0.90 / half 0.66 且至少比主弹小 2px，让 50% 副弹一眼看出来
-        let visualRadius = this.radius;
-        const scatterRole = this.config && this.config._scatterRole;
-        if (scatterRole === 'full') {
-            visualRadius = Math.max(2, this.radius * 0.90);
-        } else if (scatterRole === 'half') {
-            visualRadius = Math.max(2, Math.min(this.radius * 0.72, this.radius - 2));
-        }
+        // [Ver 17.1] 视觉半径已在 calculateVisualParams 内按 `_scatterRole`（main 1.00 / full 0.90 / half 0.66）
+        // 一次性乘好（封顶16px），此处绝不二次误缩；碰撞仍用 this.radius。
+        const visualRadius = Number.isFinite(this.visualRadius) ? this.visualRadius : this.radius;
         Projectile.drawVisuals(ctx, this.pos.x, this.pos.y, visualRadius, this.config, this.rotation, this.intensity, this.deformation, integrity, this.crackSeed, this.windBladeAngle);
     }
 

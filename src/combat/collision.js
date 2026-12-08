@@ -509,15 +509,17 @@ export const CollisionSystem = {
             }
 
             // ─────────────────────────────────────────────────────────────────
-            // [激光折射] 根据 pierce 与 bounce 大小关系决定折射触发位置：
-            //   pierce > bounce：穿透主导，不触发折射
-            //   bounce > pierce：折射主导，第一个命中的敌人即触发
-            //   bounce === pierce（含两者均为 0）：最后一个命中的敌人触发
+            // [Ver 17.1] 激光折射严格由 bounce 驱动（单一事实源）：
+            //   - `bounce > 0`（且 `bouncesLeft > 0`）即可折射，与 `laser` 层数、与 `pierce` 大小无关；
+            //     旧实现用 `pierce <= bounce` 做闸门，导致「穿透 10 + 弹跳 4」这类百层配置永远零折射。
+            //   - 折射次数只由 `bouncesLeft` 决定：每次折射消耗 1 层，子射线继承剩余层数，
+            //     概率由 `rfBaseChance + bouncesLeft * rfBounceBonus`（+激光共鸣）叠加深度衰减给出。
+            //   - 触发位置：`bounce > pierce` 首个命中即折射（折射主导）；
+            //     否则最后一击折射（穿透主导），保证单道射线每次只派生 1 条子射线、不会指数爆散。
             // ─────────────────────────────────────────────────────────────────
             const pierce = recipe.pierce || 0;
             const bounce = recipe.bounce || 0;
-            // pierce > bounce：穿透主导，完全不折射
-            const refractionAllowed = pierce <= bounce;
+            const refractionAllowed = bounce > 0;
             // bounce > pierce：折射主导，第一个命中即触发；否则最后一个命中触发
             const isFirstHit = (index === 0);
             const isLastHit  = (index === hits.length - 1);

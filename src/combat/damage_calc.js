@@ -22,6 +22,15 @@ import { LightningBolt } from '../entities.js';
 import { audio } from '../audio.js';
 import { eventBus, EVENT_TYPES } from '../event_bus.js';
 import { computeBulletStarProfile } from '../ui/bullet_card.js';
+import {
+    PHYSICAL_ATTR_CAPS,
+    SINGLE_LAYER_NUMERIC_SPECIALS,
+    clampSingleLayerSpecials,
+    computeAttrScalingProfile,
+    getCondensedMultiplier,
+} from './attribute_scaling.js';
+
+const SINGLE_LAYER_SPECIAL_SET = new Set(SINGLE_LAYER_NUMERIC_SPECIALS);
 
 // ─────────────────────────────────────────────────────────────────────────────
 // [v12.0] 防数值爆炸软上限、递减收益与慢动作严格门槛（纯计算工具，供实战与模拟器复用）
@@ -252,6 +261,8 @@ export function calcStarScaledPlinkoGains(primaryRecipe = {}, rawGains = {}, opt
     simRecipe.multicast = typeof simRecipe.multicast === 'number'
         ? Math.max(0, Math.floor(simRecipe.multicast))
         : (simRecipe.multicast ? 1 : 0);
+    // [Ver 17.1] 单层特殊属性：laser / overcharge / echo 永远不得累加到第 2 层
+    clampSingleLayerSpecials(simRecipe);
 
     const dimensionEfficienciesBefore = getRecipeStarEfficiencies(simRecipe, round);
     const queues = [];
@@ -276,7 +287,11 @@ export function calcStarScaledPlinkoGains(primaryRecipe = {}, rawGains = {}, opt
     const maxSingleAttrGain = Math.max(1, Number(_readSoftCaps(options?.softCaps)?.fusion?.maxSingleAttrGainPerFusion) || 8);
     const bucket = {};
     const effectiveGains = {};
-    for (const attr of steps) {
+    for (const stepAttr of steps) {
+        // [Ver 17.1] 单层特殊属性已满（=1）时，溢出的激光/超载/回响珠友好转化为 +1 伤害，避免白捡
+        const singleCapped = SINGLE_LAYER_SPECIAL_SET.has(stepAttr)
+            && ((Number(simRecipe[stepAttr]) || 0) >= 1 || (effectiveGains[stepAttr] || 0) >= 1);
+        const attr = singleCapped ? 'damage' : stepAttr;
         if ((effectiveGains[attr] || 0) >= maxSingleAttrGain) continue;
         const dimKey = PLINKO_ATTR_TO_STAR_DIM[attr] || 'firepower';
         const profile = computeBulletStarProfile(simRecipe, { round });
@@ -291,6 +306,8 @@ export function calcStarScaledPlinkoGains(primaryRecipe = {}, rawGains = {}, opt
             effectiveGains[attr] = (effectiveGains[attr] || 0) + granted;
             if (attr === 'multicast') {
                 simRecipe.multicast = (Number(simRecipe.multicast) || 0) + granted;
+            } else if (SINGLE_LAYER_SPECIAL_SET.has(attr)) {
+                simRecipe[attr] = 1;
             } else {
                 simRecipe[attr] = (Number(simRecipe[attr]) || 0) + granted;
             }
@@ -300,6 +317,7 @@ export function calcStarScaledPlinkoGains(primaryRecipe = {}, rawGains = {}, opt
 
     for (const q of queues) {
         if ((effectiveGains[q.key] || 0) > 0) continue;
+        if (SINGLE_LAYER_SPECIAL_SET.has(q.key) && (Number(simRecipe[q.key]) || 0) >= 1) continue;
         const dimKey = PLINKO_ATTR_TO_STAR_DIM[q.key] || 'firepower';
         const profile = computeBulletStarProfile(simRecipe, { round });
         const exactStars = profile?.[dimKey]?.exactStars ?? 0;
@@ -307,6 +325,8 @@ export function calcStarScaledPlinkoGains(primaryRecipe = {}, rawGains = {}, opt
             effectiveGains[q.key] = 1;
             if (q.key === 'multicast') {
                 simRecipe.multicast = (Number(simRecipe.multicast) || 0) + 1;
+            } else if (SINGLE_LAYER_SPECIAL_SET.has(q.key)) {
+                simRecipe[q.key] = 1;
             } else {
                 simRecipe[q.key] = (Number(simRecipe[q.key]) || 0) + 1;
             }
@@ -314,6 +334,7 @@ export function calcStarScaledPlinkoGains(primaryRecipe = {}, rawGains = {}, opt
         }
     }
 
+    clampSingleLayerSpecials(simRecipe);
     const dimensionEfficienciesAfter = getRecipeStarEfficiencies(simRecipe, round);
     return {
         effectiveGains,
@@ -329,14 +350,34 @@ export function calcV12HitDamage(rawDamage, recipe = {}, options = {}) {
     const dmg = Math.max(0, Number(rawDamage) || 0);
     if (dmg <= 0) return 0;
     const softCaps = options.softCaps || null;
+    const r = recipe && typeof recipe === 'object' ? recipe : {};
+    const scaling = computeAttrScalingProfile(r);
+
     let out = calcEffectiveBaseDamage(dmg, softCaps);
+    // 伤害浓缩：直接乘到基础伤害
+    out *= Math.max(1, getCondensedMultiplier(r, 'damage'));
     if (options.bouncesUsed > 0) {
         out *= calcBounceDamageMultiplier(options.bouncesUsed, options.bounceDecayReduction || 0, softCaps);
     }
-    const { shotDamageScale } = calcShotSynergyDampener(recipe, softCaps);
+
+    // 百层缩放：先按「物理封顶后」的层数计算连乘防爆，再补回「溢层化能」倍率，
+    // 避免 100 层散射/弹跳被 DDA 防爆公式压成 0.18 罚乘。
+    const physical = {
+        ...r,
+        scatter: Math.min(Math.max(0, Number(r.scatter) || 0), PHYSICAL_ATTR_CAPS.scatterCopies * 2),
+        multicast: Math.min(Math.max(0, Number(r.multicast) || 0), PHYSICAL_ATTR_CAPS.multicastShots - 1),
+        pierce: Math.min(Math.max(0, Number(r.pierce) || 0), PHYSICAL_ATTR_CAPS.pierce),
+        bounce: Math.min(Math.max(0, Number(r.bounce) || 0), PHYSICAL_ATTR_CAPS.bounce),
+    };
+    const { shotDamageScale } = calcShotSynergyDampener(physical, softCaps);
     out *= shotDamageScale;
-    if ((recipe?.isLaser || (recipe?.laser || 0) > 0) && options.isContinuousLaserTick) {
-        out *= calcLaserContinuousTickScale(recipe?.multicast || 0, softCaps).perPulseDamageScale;
+    out *= Math.max(1, Number(scaling.scatter?.damageMult) || 1);
+    out *= Math.max(1, Number(scaling.multicast?.damageMult) || 1);
+    out *= Math.max(1, Number(scaling.pierce?.damageMult) || 1);
+    out *= Math.max(1, Number(scaling.bounce?.damageMult) || 1);
+
+    if (scaling.specials?.laser?.active && options.isContinuousLaserTick) {
+        out *= calcLaserContinuousTickScale(physical.multicast, softCaps).perPulseDamageScale;
     }
     return Math.max(dmg >= 1 ? 1 : dmg, out);
 }
@@ -800,27 +841,40 @@ export function estimateRecipeExpectedShotDamage(recipe = {}, context = {}) {
     const softCaps = context.softCaps || null;
     const targetsInWave = Math.max(1, Number(context.targetsInWave) || 4);
     const avgEnemyTemp = Number(context.avgEnemyTemp) || 0;
-    const baseDmg = calcEffectiveBaseDamage(Math.max(1, Number(recipe.damage) || 1), softCaps);
-    const extraMulticast = Math.max(0, Math.floor(Number(recipe.multicast) || 0));
-    const scatter = Math.max(0, Number(recipe.scatter) || 0);
-    const bounce = Math.max(0, Number(recipe.bounce) || 0);
-    const pierce = Math.max(0, Number(recipe.pierce) || 0);
-    const isLaser = !!(recipe.isLaser || (recipe.laser || 0) > 0);
-    const { shotDamageScale } = calcShotSynergyDampener(recipe, softCaps);
+    // [Ver 17.1] 百层缩放：DDA 必须看到「物理封顶 + 溢层化能 + 浓缩倍率」，否则玩家变强只会被暗中刷血
+    const scaling = computeAttrScalingProfile(recipe);
+    const baseDmg = calcEffectiveBaseDamage(Math.max(1, Number(recipe.damage) || 1), softCaps)
+        * Math.max(1, Number(scaling.damage?.damageMult) || 1);
+    const extraMulticast = Math.max(0, Math.floor(Number(scaling.multicast?.actualExtraShots) || 0));
+    const scatter = Math.max(0, Number(scaling.scatter?.raw) || 0);
+    const bounce = Math.max(0, Math.floor(Number(scaling.bounce?.effectiveBounces) || 0));
+    const pierce = Math.max(0, Math.floor(Number(scaling.pierce?.effectivePierces) || 0));
+    const isLaser = !!scaling.specials?.laser?.active;
+    const { shotDamageScale } = calcShotSynergyDampener({
+        ...recipe,
+        multicast: extraMulticast,
+        scatter: Math.min(PHYSICAL_ATTR_CAPS.scatterCopies * 2, scatter),
+        bounce,
+        pierce,
+    }, softCaps);
 
     let directExpected = 0;
     if (isLaser) {
         const { totalPulses, perPulseDamageScale } = calcLaserContinuousTickScale(extraMulticast, softCaps);
-        const laserLayers = calcElementalSoftLayer('laser', Math.max(1, Number(recipe.laser) || 1), softCaps);
+        // 激光为单层特殊属性：层数严格 1，宽度/线伤由 damage + 浓缩阶提供
+        const laserLayers = calcElementalSoftLayer('laser', 1, softCaps);
         const lineTargets = Math.min(targetsInWave, 1.8 + 0.35 * Math.min(4, pierce) + 0.15 * laserLayers);
         const maxRefractions = (_readSoftCaps(softCaps).elements?.laser?.maxRefractions) ?? 14;
         const refChance = Math.min(0.8, 0.30 + 0.05 * bounce);
         const expectedRefractions = Math.min(maxRefractions, bounce * refChance * 0.85);
         const refractionMult = 1 + expectedRefractions * 0.65;
-        directExpected = baseDmg * shotDamageScale * totalPulses * perPulseDamageScale * lineTargets * refractionMult;
+        directExpected = baseDmg * shotDamageScale * totalPulses * perPulseDamageScale * lineTargets * refractionMult
+            * Math.max(1, Number(scaling.bounce?.damageMult) || 1)
+            * Math.max(1, Number(scaling.pierce?.damageMult) || 1);
     } else {
-        // 主弹 + 散射副弹（半伤/整伤），结合真实弹射衰减与穿透衰减
-        const projMult = 1 + Math.floor(scatter / 2) * 0.5 + (scatter % 2) * 0.25;
+        // 主弹 + 散射副弹（1 主 + 最多 8 副，半伤/整伤），结合真实弹射衰减与穿透衰减
+        const projMult = (1 + scaling.scatter.fullCopies * 0.5 + scaling.scatter.halfCopies * 0.25)
+            * Math.max(1, Number(scaling.scatter?.damageMult) || 1);
         let bounceHitsSum = 1.0;
         const effectiveBounces = Math.min(bounce, 12);
         for (let b = 1; b <= effectiveBounces; b++) {
@@ -831,29 +885,32 @@ export function estimateRecipeExpectedShotDamage(recipe = {}, context = {}) {
         for (let p = 1; p <= effectivePierces; p++) {
             pierceHitsSum += Math.max(0.15, Math.pow(0.65, p)) * 0.85;
         }
-        directExpected = baseDmg * shotDamageScale * (1 + extraMulticast) * projMult * (bounceHitsSum + pierceHitsSum);
+        directExpected = baseDmg * shotDamageScale * (1 + extraMulticast) * projMult * (bounceHitsSum + pierceHitsSum)
+            * Math.max(1, Number(scaling.multicast?.damageMult) || 1)
+            * Math.max(1, Number(scaling.bounce?.damageMult) || 1)
+            * Math.max(1, Number(scaling.pierce?.damageMult) || 1);
     }
 
     // 元素附加收益（均应用 V12 软上限）
     let elementalBonus = 0;
-    const hitEvents = Math.max(1, (1 + extraMulticast) * (1 + 0.45 * bounce + 0.4 * pierce + 0.25 * scatter));
+    const hitEvents = Math.max(1, (1 + extraMulticast) * (1 + 0.45 * bounce + 0.4 * pierce + 0.25 * Math.min(PHYSICAL_ATTR_CAPS.scatterCopies * 2, scatter)));
     if ((recipe.pyro || 0) > 0) {
         const effPyro = calcElementalSoftLayer('pyro', recipe.pyro, softCaps);
         const estTemp = avgEnemyTemp + effPyro * (CONFIG?.balance?.pyroAmount ?? 0.5) * Math.min(12, hitEvents) * 8;
         const burnPerHit = calcEffectivePyroBurnDamage(recipe.pyro, Math.max(35, estTemp), softCaps);
-        elementalBonus += burnPerHit * Math.min(6, hitEvents * 0.55);
+        elementalBonus += burnPerHit * Math.min(6, hitEvents * 0.55) * Math.max(1, Number(scaling.elements?.pyro?.damageMult) || 1);
     }
     if ((recipe.cryo || 0) > 0) {
         const effCryo = calcElementalSoftLayer('cryo', recipe.cryo, softCaps);
         // 冰霜控场 + 低温增伤折算
-        elementalBonus += directExpected * Math.min(0.28, effCryo * 0.035);
+        elementalBonus += directExpected * Math.min(0.28, effCryo * 0.035) * Math.max(1, Number(scaling.elements?.cryo?.damageMult) || 1);
     }
     if ((recipe.lightning || 0) > 0) {
         const decay = calcLightningChainDecay(recipe.lightning, context.lightningDecayBonus || 0, softCaps);
         const chainProb = Math.min(0.85, (CONFIG?.mechanics?.lightning?.baseChainChance ?? 0.15) + 0.06 * calcElementalSoftLayer('lightning', recipe.lightning, softCaps));
         const expectedJumps = Math.min(6, (chainProb / Math.max(0.18, 1 - chainProb * 0.65)) * (targetsInWave > 1 ? 1 : 0));
         const chainSum = expectedJumps > 0 ? (decay * (1 - Math.pow(decay, expectedJumps)) / Math.max(0.1, 1 - decay)) : 0;
-        elementalBonus += baseDmg * shotDamageScale * chainSum * Math.min(4, hitEvents * 0.45);
+        elementalBonus += baseDmg * shotDamageScale * chainSum * Math.min(4, hitEvents * 0.45) * Math.max(1, Number(scaling.elements?.lightning?.damageMult) || 1);
     }
     if ((recipe.venom || 0) > 0) {
         const appliedPerHit = calcElementalSoftLayer('venom', recipe.venom, softCaps);
@@ -862,7 +919,7 @@ export function estimateRecipeExpectedShotDamage(recipe = {}, context = {}) {
         const lin = venomCfg.linearStacks ?? 30;
         const sqrtScale = venomCfg.overflowSqrtScale ?? 6;
         const effStacks = totalStacks <= lin ? totalStacks : lin + Math.sqrt(totalStacks - lin) * sqrtScale;
-        elementalBonus += effStacks * (venomCfg.dotPerStack ?? 0.8) * 1.6;
+        elementalBonus += effStacks * (venomCfg.dotPerStack ?? 0.8) * 1.6 * Math.max(1, Number(scaling.elements?.venom?.damageMult) || 1);
     }
     if (recipe.explosive) {
         const splashTargets = Math.min(2.2, Math.max(0, targetsInWave - 1) * 0.55);

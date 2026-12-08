@@ -106,14 +106,112 @@ export function formatMulticastBadge(recipe, style = 'short') {
     return `×${total}`;
 }
 
+// [Ver 17.1] 单层特殊属性的统一图标（与子弹卡/徽章区同源，绝不拼层数数字）
+const SINGLE_LAYER_ICON_OVERRIDE = Object.freeze({ laser: '🔦', overcharge: '⚡', echo: '🔁' });
+
 function _displayFor(key) {
-    return (CONFIG.ui && CONFIG.ui.attributeDisplay && CONFIG.ui.attributeDisplay[key])
+    const base = (CONFIG.ui && CONFIG.ui.attributeDisplay && CONFIG.ui.attributeDisplay[key])
         ? CONFIG.ui.attributeDisplay[key]
         : { name: key, icon: '', color: '#cbd5e1' };
+    const icon = SINGLE_LAYER_ICON_OVERRIDE[key];
+    return icon ? { ...base, icon } : base;
 }
 
 function _clamp(value, min, max) {
     return Math.max(min, Math.min(max, value));
+}
+
+// [Ver 17.1] 单层特殊属性：laser / overcharge / echo 永远只有 1 层，标签不拼层数数字
+export const SINGLE_LAYER_READABILITY_KEYS = Object.freeze(['laser', 'overcharge', 'echo']);
+
+function _isSingleLayerKey(key) {
+    return SINGLE_LAYER_READABILITY_KEYS.includes(key);
+}
+
+/** 浓缩阶总和（0..36）：读 recipe._condensed，缺失时 0 */
+function _condensedRankTotal(recipe) {
+    const bag = recipe && typeof recipe === 'object' ? recipe._condensed : null;
+    if (!bag || typeof bag !== 'object') return 0;
+    let total = 0;
+    for (const entry of Object.values(bag)) {
+        const rank = Number(typeof entry === 'number' ? entry : entry?.rank);
+        if (Number.isFinite(rank) && rank > 0) total += Math.min(4, Math.floor(rank));
+    }
+    return total;
+}
+
+const CONDENSED_LABELS = Object.freeze({
+    damage: '伤害', bounce: '弹射', pierce: '穿透', scatter: '散射', multicast: '连射',
+    pyro: '火焰', cryo: '冰霜', lightning: '闪电', venom: '毒素',
+});
+const CONDENSED_ROMAN = Object.freeze(['', 'Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ']);
+const CONDENSED_MULT_FALLBACK = Object.freeze([1, 1.3, 1.7, 2.3, 3.2]);
+
+function _condensedRankOf(recipe, key) {
+    const entry = recipe && typeof recipe === 'object' ? recipe._condensed?.[key] : null;
+    const rank = Number(typeof entry === 'number' ? entry : entry?.rank);
+    return Number.isFinite(rank) && rank > 0 ? Math.min(4, Math.floor(rank)) : 0;
+}
+
+/**
+ * [Ver 17.1] 浓缩转化徽记（形如 `浓缩Ⅱ ×1.7`）：全部可堆叠属性，按阶位降序。
+ */
+export function _buildCondensedBadges(recipe) {
+    const out = [];
+    for (const key of Object.keys(CONDENSED_LABELS)) {
+        const rank = _condensedRankOf(recipe, key);
+        if (rank <= 0) continue;
+        const entry = recipe?._condensed?.[key];
+        const storedMult = Number(typeof entry === 'number' ? 0 : entry?.mult);
+        const mult = storedMult > 0 ? storedMult : CONDENSED_MULT_FALLBACK[rank];
+        const roman = CONDENSED_ROMAN[rank] || String(rank);
+        out.push({
+            key,
+            label: CONDENSED_LABELS[key],
+            rank,
+            roman,
+            mult,
+            totalCondensed: Math.max(0, Math.floor(Number(typeof entry === 'object' ? entry?.totalCondensed : 0) || 0)),
+            text: `浓缩${roman} ×${mult}`,
+        });
+    }
+    return out.sort((a, b) => b.rank - a.rank);
+}
+
+const MASTERY_ATTR_KEYS = Object.freeze(['damage', 'bounce', 'pierce', 'scatter', 'multicast', 'pyro', 'cryo', 'lightning', 'venom']);
+const MASTERY_ROMAN_READABILITY = Object.freeze(['', 'Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ']);
+
+/** [Ver 17.1] 五阶专精：九大可堆叠属性取最高阶，含各自浓缩阶加持 */
+function _buildMastery(recipe) {
+    const tiers = {};
+    let top = 0;
+    for (const key of MASTERY_ATTR_KEYS) {
+        const stacks = Math.max(0, _num(recipe?.[key]));
+        const rank = _condensedRankOf(recipe, key);
+        let raw = 0;
+        if (stacks >= 1) raw = 1;
+        if (stacks >= 10) raw = 2;
+        if (stacks >= 25) raw = 3;
+        if (stacks >= 50) raw = 4;
+        if (stacks >= 100) raw = 5;
+        const tier = (stacks <= 0 && rank <= 0) ? 0 : _clamp(raw + rank, 1, 5);
+        tiers[key] = tier;
+        if (tier > top) top = tier;
+    }
+    return { tier: top, badge: MASTERY_ROMAN_READABILITY[top] || '', tiers };
+}
+
+/**
+ * [Ver 17.1] 五阶外观档（0..5）：按 1 / 10 / 25 / 50 / 100 层判档，再加浓缩阶加持。
+ * 0 = 无色/空白，1 = 凡阶，2 = 精，3 = 极，4 = 宗，5 = 劫（百层）。
+ */
+export function getAmmoAppearanceTier(totalLayers, condensedTotalRank = 0) {
+    const layers = Math.max(0, Number(totalLayers) || 0);
+    const cond = Math.max(0, Number(condensedTotalRank) || 0);
+    const raw = layers >= 100 ? 5 : layers >= 50 ? 4 : layers >= 25 ? 3 : layers >= 10 ? 2 : layers > 0 ? 1 : 0;
+    if (layers <= 0 && cond <= 0) return 0;
+    const boost = cond > 0 ? Math.min(2, Math.ceil(cond / 3)) : 0;
+    return _clamp(raw + boost, 1, 5);
 }
 
 export function getAmmoSignalEntries(recipe) {
@@ -124,6 +222,8 @@ export function getAmmoSignalEntries(recipe) {
         let value = _num(recipe[key]);
         if (key === 'laser' && recipe.isLaser) value = Math.max(1, value);
         if (key === 'flying_sword' && recipe.type === 'flying_sword') value = Math.max(1, value);
+        // [Ver 17.1] 单层特殊属性严格 0 | 1，绝不把残留旧存档的 3 / 4 / 5 层读成多层信号
+        if (_isSingleLayerKey(key)) value = value > 0 ? 1 : 0;
         if (value <= 0) continue;
 
         const display = _displayFor(key);
@@ -154,7 +254,8 @@ export function getAmmoSignalEntries(recipe) {
 export function getAmmoAppearance(recipe, entries) {
     const cfg = recipe || {};
     let primary, secondary, first = 0, second = 0;
-    let layers = getExtraMulticast(cfg);
+    // [Ver 17.1] 伤层也计入五阶档：1/10/25/50/100 层 → 0..5 阶（伤是最直观的堆叠面）
+    let layers = getExtraMulticast(cfg) + Math.max(0, _num(cfg.damage));
     if (entries) {
         primary = entries[0]?.key;
         secondary = entries[1]?.key;
@@ -165,6 +266,7 @@ export function getAmmoAppearance(recipe, entries) {
         for (const key of SIGNAL_KEYS) {
             let level = Number(cfg[key]) || 0;
             if (key === 'laser' && cfg.isLaser || key === 'flying_sword' && cfg.type === 'flying_sword') level = Math.max(1, level);
+            if (_isSingleLayerKey(key)) level = level > 0 ? 1 : 0;
             if (level <= 0) continue;
             layers += level;
             if (level > first) {
@@ -186,7 +288,8 @@ export function getAmmoAppearance(recipe, entries) {
         : cfg.wind ? 'wind' : cfg.isLaser ? 'laser' : cfg.explosive ? 'explosive'
         : cfg.isMatryoshka ? 'matryoshka' : physical || (cfg.isScatterChild ? 'scatter' : 'white');
     const accent = (primary === kind ? secondary : primary) || kind;
-    const tier = layers >= 6 ? 3 : layers >= 3 ? 2 : layers > 0 ? 1 : 0;
+    // [Ver 17.1] 0..5 五阶外观（1/10/25/50/100 层 + 浓缩加持），不再 6 层就封顶
+    const tier = getAmmoAppearanceTier(layers, _condensedRankTotal(cfg));
     return { kind, accent, tier };
 }
 
@@ -225,16 +328,19 @@ export function getAmmoReadabilityProfile(recipe) {
         color: _displayFor('damage').color || '#a855f7',
     };
 
-    const scatterPelletCount = single ? 1 : 1 + Math.ceil(scatter / 2);
+    const scatterPelletCount = single ? 1 : Math.min(9, 1 + Math.ceil(scatter / 2));
     const barrelCount = Math.min(6, multicastCount);
     const loadCount = _clamp(Math.ceil((totalStacks + Math.max(0, damage - 2)) / 4), 1, 6);
     const signalRatio = _clamp((totalStacks + Math.max(0, damage - 2)) / 24, 0.08, 1);
-    const attributeSummary = entries.slice(0, 4).map(entry => `${entry.icon}${entry.value}`).join(' ');
+    const attributeSummary = entries.slice(0, 4).map(entry => `${entry.icon}${_isSingleLayerKey(entry.key) ? '' : entry.value}`).join(' ');
     const directSummary = [
         attributeSummary || `⚔${damage}`,
         scatter > 0 ? `散${scatterPelletCount}` : '',
         effectiveMulticast > 0 ? `×${multicastCount}` : '',
     ].filter(Boolean).join(' ');
+
+    const condensedBadges = _buildCondensedBadges(recipe);
+    const mastery = _buildMastery(recipe);
 
     return {
         entries,
@@ -253,6 +359,13 @@ export function getAmmoReadabilityProfile(recipe) {
         multicastBadge,
         scatter,
         scatterPelletCount,
+        version: '1.7.1',
+        condensedBadges,
+        condensedRankTotal: condensedBadges.reduce((sum, b) => sum + b.rank, 0),
+        masteryTier: mastery.tier,
+        masteryBadge: mastery.badge,
+        masteryTiers: mastery.tiers,
+        appearanceTier: getAmmoAppearance(recipe).tier,
         summary: `${shapeLabel} · ${directSummary}`,
         attributeSummary: attributeSummary || `⚔${damage}`,
         directSummary,

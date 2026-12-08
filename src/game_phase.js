@@ -64,6 +64,17 @@ import {
     resolveMarbleTier,
     resolveMarbleInnateStacks,
 } from './render/marble_craft_renderer.js';
+// [Ver 17.1] 超凡珠编译层 + 单层特殊属性（laser/overcharge/echo）强制钳制
+import {
+    applyTranscendentMarbleCompile,
+    clampSingleLayerCollectedSpecials,
+    clampSingleLayerSpecialRecipe,
+    clampSingleLayerStackCount,
+    pushCollectedWithSingleLayerClamp,
+    resolveTranscendentForm,
+} from './workshop_flow.js';
+// [Ver 17.1] 配方级单层特殊属性 0|1 规范化的单一事实源（@scaling-engine 提供）
+import { clampSingleLayerSpecials as clampSingleLayerSpecialsOnRecipe } from './combat/attribute_scaling.js';
 
 function getCombatAimEnemyHit(game, start, dir, maxDist, radius, pierced, includeStart) {
     let closest = null;
@@ -743,6 +754,38 @@ function buildFallbackMarbleQueue(game) {
         queue.push(new MarbleDefinition(pickType()));
     }
     return queue.slice(0, required);
+}
+
+/**
+ * [Ver 17.1] 弹珠 → 子弹编译的唯一收口：
+ *  1) 超凡珠（type === 'transcendent:<formKey>'）补写 `_refine.forms[form].rank=1`、
+ *     `_transcendentForm` / `_transcendentOrigin` / `rarity: 'transcendent'` 与签名基础属性；
+ *  2) laser / overcharge / echo 严格 ≤ 1 层，溢出层友好转化为 `+1 damage`。
+ * @param {object} recipe
+ * @param {object} marbleDef
+ */
+function applyMarbleCompileContract(recipe, marbleDef) {
+    if (!recipe || typeof recipe !== 'object') return recipe;
+    applyTranscendentMarbleCompile(recipe, marbleDef);
+    // 先由工坊侧把溢出层转化为 +1 damage，再由缩放引擎 SSOT 做最终 0|1 归一与 isLaser 同步
+    clampSingleLayerSpecialRecipe(recipe);
+    clampSingleLayerSpecialsOnRecipe(recipe);
+    return recipe;
+}
+
+/**
+ * [Ver 17.1] 弹珠进入收集阶段前的一次性收口：超凡珠标记 + 单层特殊属性去重
+ */
+function prepareMarbleCollected(marbleDef, collected) {
+    const transcendentMeta = resolveTranscendentForm(marbleDef?.type);
+    if (transcendentMeta && marbleDef) {
+        marbleDef.rarity = 'transcendent';
+        marbleDef.isTranscendent = true;
+        marbleDef._transcendentForm = transcendentMeta.key;
+        marbleDef._transcendentOrigin = marbleDef._transcendentOrigin || 'distillation';
+        marbleDef.innateStacks = clampSingleLayerStackCount(marbleDef.type, 1);
+    }
+    return clampSingleLayerCollectedSpecials(collected);
 }
 
 export const game_phase = {
@@ -2076,13 +2119,15 @@ phase_gathering_getRandomPegType() {
                         runeId: slot.runeId,
                     }))
                 : []);
+        // [Ver 17.1] 超凡珠标记 + 单层特殊属性（laser/overcharge/echo）入口钳制
+        const sanitizedInherited = prepareMarbleCollected(marbleDef, inheritedCollected);
         const session = {
             game: this,
             marbleIndex,
             marbleDef,
             random: this._workshopRegrindRandom || Math.random,
             physics: this.workshopState?.physics || null,
-            collected: [...inheritedCollected, ...runeSlotCollected],
+            collected: [...sanitizedInherited, ...runeSlotCollected],
             multicast: Math.max(0, Math.floor(marbleDef?.multicast || 0)),
             activeBalls: 1,
             currentHits: 0,
@@ -4617,6 +4662,8 @@ phase_gathering_getRandomPegType() {
         if (typeof this.calc_compileCollectionToRecipe === 'function') {
             const preview = this.calc_compileCollectionToRecipe(marbleDef, session.collected || [], extraMulticast);
             preview.multicast = extraMulticast;
+            // [Ver 17.1] 超凡珠编译 + 单层特殊属性钳制
+            applyMarbleCompileContract(preview, marbleDef);
             preview._marbleType = marbleDef.type;
             preview._marbleRarity = marbleDef.rarity || resolveMarbleTier(marbleDef);
             preview._innateStacks = resolveMarbleInnateStacks(marbleDef);
@@ -4816,8 +4863,8 @@ phase_gathering_getRandomPegType() {
             const marbleDef = this.marbleQueue[marbleIndex] || session.marbleDef;
             if (!marbleDef) return;
 
-            marbleDef.collected = [...session.collected]
-                .filter(item => !(item && typeof item === 'object' && item.source === 'rune_slot'));
+            marbleDef.collected = clampSingleLayerCollectedSpecials([...session.collected]
+                .filter(item => !(item && typeof item === 'object' && item.source === 'rune_slot')));
 
             // [Ver 12.0 统一 multicast 语义] multicast = 额外连射次数 (总发数 - 1)，0 = 单发不叫连射
             const extraMulticast = Math.max(0, Math.floor(Number(session.multicast) || 0));
@@ -4831,11 +4878,13 @@ phase_gathering_getRandomPegType() {
             const recipe = this.calc_compileCollectionToRecipe(marbleDef, session.collected, extraMulticast);
             recipe.finalHits = session.totalHits;
             recipe.multicast = extraMulticast;
+            // [Ver 17.1] 超凡珠编译 + 单层特殊属性钳制（结算前最后一道闸）
+            applyMarbleCompileContract(recipe, marbleDef);
             const infusedRounds = Array.isArray(session.infusions) ? session.infusions.slice(0, 2) : [];
             if (infusedRounds.length > 0) recipe.infusedRounds = infusedRounds.map(item => ({ ...item }));
             recipe._marbleIndex = marbleIndex;
             recipe._marbleType = marbleDef.type;
-            recipe._marbleRarity = marbleDef.rarity || resolveMarbleTier(marbleDef);
+            recipe._marbleRarity = recipe.rarity || marbleDef.rarity || resolveMarbleTier(marbleDef);
             recipe._innateStacks = resolveMarbleInnateStacks(marbleDef);
             if (marbleDef.miracle) recipe._isMiracle = true;
             this.ammoQueue.push(recipe);
@@ -5179,12 +5228,17 @@ phase_gathering_getRandomPegType() {
             if (result && result !== 'finished') {
                 if (result.type === 'collected') {
                     // 弹珠收集到材料
-                    if (session) session.collected.push(result.material);
-                    // 这样 UI (renderRecipeCard) 才能读取到变化
-                    if (marbleDef) {
-                        marbleDef.collected.push(result.material);
+                    // [Ver 17.1] 单层特殊属性（laser/overcharge/echo）严格 ≤1：
+                    // 重复拾取不叠第 2 层，友好转化为 +1 damage 保底收益（绝不白捡）
+                    let effectiveMaterial = result.material;
+                    if (session) {
+                        effectiveMaterial = pushCollectedWithSingleLayerClamp(session.collected, result.material);
                     }
-                    this.phase_spawnBallChargeOrb(ball, ball.pos.x, ball.pos.y, ball.vel, result.material, { session });
+                    // 这样 UI (renderRecipeCard) 才能读取到变化
+                    if (marbleDef && Array.isArray(marbleDef.collected)) {
+                        pushCollectedWithSingleLayerClamp(marbleDef.collected, effectiveMaterial);
+                    }
+                    this.phase_spawnBallChargeOrb(ball, ball.pos.x, ball.pos.y, ball.vel, effectiveMaterial, { session });
                     audio.playCollect();
                     this.ui_renderRecipeHUD();
 

@@ -119,17 +119,23 @@ const ok = (msg) => { passed++; console.log(`[PASS] ${msg}`); };
 {
     const { resolveMarbleInnateStacks, getMarbleInnateCollected, resolveMarbleTier } = await import('../src/render/marble_craft_renderer.js');
     const types = ['pyro', 'cryo', 'lightning', 'bounce', 'pierce', 'scatter', 'venom', 'overcharge', 'echo', 'laser', 'wind', 'flying_sword', 'rainbow', 'matryoshka', 'explosive', 'resonance'];
+    // [Ver 17.1] laser / overcharge / echo 是不可堆叠的单层特殊属性：任何稀有度都只落 1 层
+    const SINGLE_LAYER_TYPES = new Set(['laser', 'overcharge', 'echo']);
     for (const type of types) {
         for (let n = 1; n <= 5; n++) {
             const tier = ['common', 'rare', 'epic', 'legendary', 'transcendent'][n - 1];
             const stacks = resolveMarbleInnateStacks({ type, rarity: tier });
-            assert.equal(stacks, n, `${type} @${tier} 自带层数应为 ${n}`);
+            if (SINGLE_LAYER_TYPES.has(type)) {
+                assert.equal(stacks, 1, `${type} @${tier} 是单层特殊属性，自带层数必须为 1（实测 ${stacks}）`);
+            } else {
+                assert.equal(stacks, n, `${type} @${tier} 自带层数应为 ${n}`);
+            }
             const collected = getMarbleInnateCollected(type, n);
             assert.ok(Array.isArray(collected), `${type} 自带层必须可编译为 collected 列表`);
             if (type === 'white' || type === 'normal') {
                 assert.equal(collected.length, 0);
-            } else if (type === 'laser') {
-                assert.equal(collected.length, n - 1, `laser 预置 1 层，需补 ${n - 1} 层`);
+            } else if (SINGLE_LAYER_TYPES.has(type)) {
+                assert.equal(collected.length, 1, `${type} 单层特殊属性必须恰好写入 1 层（实测 ${collected.length}）`);
             } else if (type !== 'rainbow' && type !== 'matryoshka' && type !== 'explosive' && type !== 'resonance' && type !== 'flying_sword') {
                 assert.equal(collected.length, n, `${type} 必须写入 ${n} 层`);
             }

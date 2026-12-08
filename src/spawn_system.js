@@ -11,6 +11,7 @@ import { getThemeSegment } from './utils/math_utils.js';
 import { v154_calcHpScale, v154_calcBossMult, v154_calcCompoundRoundEnemyHp } from './entities/enemy.js';
 import { showCombatHint } from './ui/formation_hint.js';
 import { mainProjectileRecipe, scatterCopies } from './combat/projectile_recipe.js';
+import { clampSingleLayerSpecials } from './combat/attribute_scaling.js';
 import { UIManager, TrainingGround, TruthBook, TRUTH_BOOK_DATA } from './systems.js';
 import { audio } from './audio.js';
 import * as HudCombat from './pixel/hud_combat.js';
@@ -2559,35 +2560,37 @@ export const spawn_system = {
             
             // 处理散射激光 (如果激光带有散射属性，比如吃了黄色钉子)
             if (recipe.scatter > 0) {
-                const { full: fullInheritCount, half: halfInheritCount } = scatterCopies(this, recipe);
+                // [Ver 17.1] 激光散射同样受物理封顶（8 副）且偏角均匀分布，绝不倒射
+                const copyPlan = scatterCopies(this, recipe) || {};
+                const fullInheritCount = Math.max(0, Math.floor(Number(copyPlan.full) || 0));
+                const halfInheritCount = Math.max(0, Math.floor(Number(copyPlan.half) || 0));
+                const totalCopies = Math.min(8, fullInheritCount + halfInheritCount);
+                const condensedDamageMult = Math.max(1, Number(copyPlan.condensedDamageMult) || 1);
                 // [符文词条 Hook] 散射矩阵 (scatter_matrix) - 激光散射夹角缩小
                 const laserScatterAngleMult = recipe._scatterAngleMultiplier !== undefined ? recipe._scatterAngleMultiplier : 1.0;
-                
-                let currentScatterIdx = 1;
-                // 生成 100% 继承的副子弹
-                for (let i = 0; i < fullInheritCount; i++) {
+                const baseFan = Math.max(0.05, Math.min(Math.PI * 0.5, Number(copyPlan.fanHalfAngleRad) || 0.9075));
+                const maxFan = baseFan * Math.max(0, Math.min(1.5, Number(laserScatterAngleMult) || 1));
+                for (let k = 0; k < totalCopies; k++) {
                     // @section:bullet_velocity_calc - 子弹速度与方向计算
-                    const sign = currentScatterIdx % 2 === 0 ? -1 : 1;
-                    const multiplier = Math.ceil(currentScatterIdx / 2);
-                    const angleOffset = 0.2 * multiplier * sign * laserScatterAngleMult;
+                    const t = (k + 1) / (totalCopies + 1);
+                    const angleOffset = -maxFan + 2 * maxFan * t;
                     const newVel = vel.rotate(angleOffset);
-                    const copyRecipe = { ...recipe, scatter: 0 };
+                    const isFull = k < fullInheritCount;
+                    const copyRecipe = {
+                        ...recipe,
+                        scatter: 0,
+                        damage: Math.max(1, Math.round(recipe.damage * (isFull ? 1 : 0.5) * condensedDamageMult)),
+                        _scatterRole: isFull ? 'full' : 'half',
+                        _scatterInheritRatio: isFull ? 1.0 : 0.5,
+                    };
+                    clampSingleLayerSpecials(copyRecipe);
                     this.combat_laser_fire(x, y, newVel, copyRecipe, shotId);
-                    currentScatterIdx++;
-                }
-                // 生成 50% 继承的副子弹
-                for (let i = 0; i < halfInheritCount; i++) {
-                    const sign = currentScatterIdx % 2 === 0 ? -1 : 1;
-                    const multiplier = Math.ceil(currentScatterIdx / 2);
-                    const angleOffset = 0.2 * multiplier * sign * laserScatterAngleMult;
-                    const newVel = vel.rotate(angleOffset);
-                    const copyRecipe = { ...recipe, scatter: 0, damage: Math.max(1, Math.floor(recipe.damage * 0.5)) };
-                    this.combat_laser_fire(x, y, newVel, copyRecipe, shotId);
-                    currentScatterIdx++;
                 }
             }
             return; // [激光分支] 激光发射完毕，直接返回，不生成实体 Projectile
         }
+        // [Ver 17.1] 超额散射层数的浓缩伤害倍率（供主弹复用）
+        let scatterCondensedMult = 1;
             // === [修改重点] 散射 (Scatter) 实体子弹优化 ===
         // 风属性子弹强制单发，不受 scatter 影响
         if (recipe.scatter > 0 && !recipe.wind) { 
@@ -2611,35 +2614,36 @@ export const spawn_system = {
             }
             // 应用共鸣配方（包含伤害倍率和角度收窄）
             const effectiveRecipe = scatterAngleReduction > 0 && resonanceRecipe === recipe ? recipe : resonanceRecipe;
-            const { full: fullInheritCount, half: halfInheritCount } = scatterCopies(this, effectiveRecipe);
-            
+            // [Ver 17.1] 散射物理封顶：最多 8 副（1 主 + 8 副 = 9 弹），超额层数浓缩为全扇伤害
+            const copyPlan = scatterCopies(this, effectiveRecipe) || {};
+            const fullInheritCount = Math.max(0, Math.floor(Number(copyPlan.full) || 0));
+            const halfInheritCount = Math.max(0, Math.floor(Number(copyPlan.half) || 0));
+            const totalCopies = Math.min(8, fullInheritCount + halfInheritCount);
+            const condensedDamageMult = Math.max(1, Number(copyPlan.condensedDamageMult) || 1);
+            scatterCondensedMult = condensedDamageMult;
+
             // 定义需要缩放的属性列表
             const scalableAttrs = ['damage', 'cryo', 'pyro', 'lightning', 'laser', 'wind', 'pierce', 'bounce', 'venom', 'overcharge', 'echo'];
 
             // 辅助函数：创建散射副本配方
-            const createScatterRecipe = (base, factor) => {
+            const createScatterRecipe = (base, factor, damageMult = 1) => {
                 const r = { ...base }; // 浅拷贝，保留 nestedPayload (套娃)
                 r.scatter = 0;         // 清除散射，防止无限递归
                 r.chainPayload = null; // 清除普通连锁，防止无限循环 (套娃逻辑由 nestedPayload 负责)
                 r.isScatterChild = true; // 标记为散射子弹
                 // [新属性] 散射副弹继承比例（供 venom/overcharge/echo 等按比例缩放）
                 r._scatterInheritRatio = factor;
-                
+
                 // @section:bullet_entity_create - 子弹实体创建与属性注入
-                // ─────────────────────────────────────────────────────────────────────
-                // [词条 Hook] 穿甲流星（armor_piercing_meteor）
-                // 效果：散射子弹继承 100% 的穿透层数（默认缩放为 0）
-                // 实现：在 createScatterRecipe 中，如果激活了穿甲流星词条，
-                //         则将 pierce 属性从缩放改为完全继承（factor = 1.0）
-                // ─────────────────────────────────────────────────────────────────────
+                // [词条 Hook] 穿甲流星（armor_piercing_meteor）：散射子弹继承 100% 穿透层数
                 const armorPiercingEffect = this.activeRunewordEffects && this.activeRunewordEffects['armor_piercing_meteor'];
-                
+
                 // 批量缩放属性
                 scalableAttrs.forEach(attr => {
                     if (typeof r[attr] === 'number') {
                         if (attr === 'damage') {
-                            // 伤害至少为 1
-                            let scaledDamage = Math.max(1, Math.floor(r[attr] * factor));
+                            // 伤害至少为 1；超额散射层数浓缩进每一发
+                            let scaledDamage = Math.max(1, Math.floor(r[attr] * factor * damageMult));
                             // [词条 Hook] 穿甲流星：散射子弹额外伤害加成（damageBonus）
                             if (armorPiercingEffect) {
                                 const damageBonus = armorPiercingEffect.params.damageBonus || 0;
@@ -2657,68 +2661,62 @@ export const spawn_system = {
                         }
                     }
                 });
+                // [Ver 17.1] 单层特殊属性钳制：laser / overcharge / echo 严格 ≤ 1
+                clampSingleLayerSpecials(r);
                 return r;
             };
-            
-            let currentScatterIdx = 1;
-            // [符文词条 Hook] 散射矩阵 (scatter_matrix) - 散射夹角缩小
-            // [属性共鸣] 将共鸣角度收窄与现有词条叠加
-            // [Ver 17.0 B1] muzzle normal spread: children offset 0.36 * r * sign along the shot normal
+
+            // [Ver 17.1] 副弹偏角：严格均匀分布在 ±fanHalfRad（±52° × scatterAngleMult）内，绝不倒射
             const shotSpeed = Math.hypot(vel.x, vel.y) || 1;
             const shotDirX = vel.x / shotSpeed;
             const shotDirY = vel.y / shotSpeed;
             const normalX = -shotDirY;
             const normalY = shotDirX;
-            // 读取 effectiveRecipe 中的 _scatterAngleMultiplier，默认为 1.0（不缩小）
             const scatterAngleMult = effectiveRecipe._scatterAngleMultiplier !== undefined ? effectiveRecipe._scatterAngleMultiplier : 1.0;
-            // 1. 生成 100% 继承的副子弹
-            for (let i = 0; i < fullInheritCount; i++) {
-                const sign = currentScatterIdx % 2 === 0 ? -1 : 1;
-                const multiplier = Math.ceil(currentScatterIdx / 2);
-                const angleOffset = 0.2 * multiplier * sign * scatterAngleMult;
-                const newVel = vel.rotate(angleOffset);           
-                // 全继承：因子为 1.0（使用 effectiveRecipe 包含共鸣伤害加成）
-                const copyRecipe = createScatterRecipe(effectiveRecipe, 1.0);
-                // [Ver 17.0 B1] 标记满继承副弹：等伤 1.0 / 视觉 0.90 / 无环
-                copyRecipe._scatterRole = 'full';
-                const muzzleR = Projectile.calculateVisualParams(copyRecipe, true).radius;
-                this.projectiles.push(new Projectile(
-                    x + normalX * 0.36 * muzzleR * sign,
-                    y + normalY * 0.36 * muzzleR * sign,
-                    newVel, copyRecipe, true, shotId, false, combatHost
-                ));
-                shotStats.projectileCount++;
-                currentScatterIdx++;
+            const baseFan = Math.max(0.05, Math.min(Math.PI * 0.5, Number(copyPlan.fanHalfAngleRad) || 0.9075));
+            const maxFan = baseFan * Math.max(0, Math.min(1.5, Number(scatterAngleMult) || 1));
+            // 满继承与半继承交错排列，保证扇面左右对称、大小弹层次自然
+            const copySpecs = [];
+            let fullUsed = 0, halfUsed = 0;
+            for (let k = 0; k < totalCopies; k++) {
+                if (fullUsed < fullInheritCount && halfUsed < halfInheritCount) {
+                    if (fullUsed <= halfUsed) { copySpecs.push({ role: 'full', factor: 1.0 }); fullUsed++; }
+                    else { copySpecs.push({ role: 'half', factor: 0.5 }); halfUsed++; }
+                } else if (fullUsed < fullInheritCount) {
+                    copySpecs.push({ role: 'full', factor: 1.0 }); fullUsed++;
+                } else if (halfUsed < halfInheritCount) {
+                    copySpecs.push({ role: 'half', factor: 0.5 }); halfUsed++;
+                }
             }
-            // 2. 生成 50% 继承的副子弹 (属性层数也减半)
-            for (let i = 0; i < halfInheritCount; i++) {
-                const sign = currentScatterIdx % 2 === 0 ? -1 : 1;
-                const multiplier = Math.ceil(currentScatterIdx /2);
-                const angleOffset = 0.2 * multiplier * sign * scatterAngleMult;
-                const newVel = vel.rotate(angleOffset);                
-                // 半继承：因子为 0.5（使用 effectiveRecipe 包含共鸣伤害加成）
-                const copyRecipe = createScatterRecipe(effectiveRecipe, 0.5);
-                // [Ver 17.0 B1] 标记半继承副弹：50% 伤害 / 视觉 0.66 / 无环，出膛沿法向反向错位
-                copyRecipe._scatterRole = 'half';
+            for (let k = 0; k < copySpecs.length; k++) {
+                const spec = copySpecs[k];
+                const t = (k + 1) / (copySpecs.length + 1);
+                const angleOffset = -maxFan + 2 * maxFan * t;
+                const sign = angleOffset >= 0 ? 1 : -1;
+                const newVel = vel.rotate(angleOffset);
+                const copyRecipe = createScatterRecipe(effectiveRecipe, spec.factor, condensedDamageMult);
+                copyRecipe._scatterRole = spec.role;
+                copyRecipe._scatterAngle = angleOffset;
                 const muzzleR = Projectile.calculateVisualParams(copyRecipe, true).radius;
-                // @section:bullet_pool_push - 子弹推入对象池与粒子预热
                 this.projectiles.push(new Projectile(
                     x + normalX * 0.36 * muzzleR * sign,
                     y + normalY * 0.36 * muzzleR * sign,
                     newVel, copyRecipe, true, shotId, false, combatHost
                 ));
                 shotStats.projectileCount++;
-                currentScatterIdx++;
             }
         }
-        
+
         // 生成主子弹
-        // 注意：散射共鸣的 effectiveRecipe 定义在 if(recipe.scatter > 0) 块内，此处不可访问。
-        // 主子弹直接使用原始 recipe，属性共鸣伤害加成已在副子弹中应用。
         shotStats.projectileCount++;
         const mainRecipe = mainProjectileRecipe(this, recipe);
         // [Ver 17.0 B1] tag main round so projectile visuals keep it biggest / topmost / ringed
         if ((recipe.scatter || 0) > 0) mainRecipe._scatterRole = 'main';
+        // [Ver 17.1] 超额散射层数浓缩进主弹，全扇伤害同步提升
+        if (scatterCondensedMult > 1) {
+            mainRecipe.damage = Math.max(1, Math.round((Number(mainRecipe.damage) || 0) * scatterCondensedMult));
+        }
+        clampSingleLayerSpecials(mainRecipe);
         this.projectiles.push(new Projectile(x, y, vel, mainRecipe, false, shotId, isLast, combatHost));
     },
 

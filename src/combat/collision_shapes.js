@@ -1,14 +1,43 @@
 import { Vec2 } from '../utils/math_utils.js';
 import { footprintContour, pixelContour, polygonContour } from './enemy_contour.js';
+import { PHYSICAL_ATTR_CAPS, STACKABLE_ATTR_KEYS, getCondensedState, readSingleLayerSpecial } from './attribute_scaling.js';
 
 const EPS = 1e-7;
 const TWO_PI = 2 * Math.PI;
 const declaredShapes = new WeakMap();
 
+// [Ver 17.1] 激光为单层特殊属性：`laser === 1` 即为基础宽度，宽度改由 damage / pierce / explosive / 浓缩阶提供，
+// 并用指数渐近曲线平滑封顶 24px（百层也不会变成一堵墙）。
+const LASER_BASE_WIDTH = 3;
+const LASER_MAX_WIDTH = 24;
+const LASER_SMOOTH_SPAN = 14;
+const LASER_EXPLOSIVE_WIDTH = 6;
+
 export function getLaserBeamWidth(recipe) {
-    const value = Number(recipe.laser);
-    const level = Number.isFinite(value) ? Math.max(0, value) : Number(Boolean(recipe.isLaser));
-    return 3 + 4 * level + (recipe.explosive ? 10 : 0);
+    const r = recipe && typeof recipe === 'object' ? recipe : {};
+    const active = readSingleLayerSpecial(r, 'laser') > 0 || r.isLaser === true;
+    const explosive = r.explosive ? LASER_EXPLOSIVE_WIDTH : 0;
+    if (!active) return LASER_BASE_WIDTH + explosive;
+
+    const damage = Math.max(0, Number(r.damage) || 0);
+    const pierce = Math.min(PHYSICAL_ATTR_CAPS.pierce, Math.max(0, Number(r.pierce) || 0));
+    let condensedRank = 0;
+    for (const key of STACKABLE_ATTR_KEYS) {
+        const rank = getCondensedState(r, key).rank;
+        if (rank > condensedRank) condensedRank = rank;
+    }
+    const condensedBonus = Math.min(6, 1.5 * condensedRank);
+
+    const raw = LASER_BASE_WIDTH
+        + 2.6 * Math.log1p(damage / 8)
+        + 0.35 * pierce
+        + explosive
+        + condensedBonus;
+    const smooth = raw <= LASER_BASE_WIDTH
+        ? raw
+        : LASER_MAX_WIDTH - (LASER_MAX_WIDTH - LASER_BASE_WIDTH) * Math.exp(-(raw - LASER_BASE_WIDTH) / LASER_SMOOTH_SPAN);
+    const clamped = Math.min(LASER_MAX_WIDTH, Math.max(LASER_BASE_WIDTH, smooth));
+    return Math.round(clamped * 100) / 100;
 }
 
 function arcLoops(radius, start = 0, end = TWO_PI, thickness) {

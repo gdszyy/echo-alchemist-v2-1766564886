@@ -16,6 +16,7 @@ import { getAmmoFusionContext } from './ammo_fusion.js';
 import { workshopCloneRecipes } from './workshop_flow.js';
 import { ensureAmmoVault, removeVaultBullet, storeBulletsInVault } from './combat/ammo_vault.js';
 import { isRefinedThisRound } from './combat/ammo_refinement.js';
+import { clampSingleLayerSpecials } from './combat/attribute_scaling.js';
 import { getExtraMulticast } from './utils/ammo_readability.js';
 import {
     calcPlinkoFusionDampenedGain,
@@ -530,16 +531,18 @@ function createSeededRng(seed = 1) {
     };
 }
 
-// [Ver 13.1] 严格隔离：严禁包含任何 _refine 超凡形态或 wind/flying_sword/overcharge/explosive/echo 等特殊属性，彻底防拆珠套利
+// [Ver 17.1] 严格隔离：严禁包含任何 _refine 超凡形态或 wind/flying_sword/overcharge/explosive/echo 等特殊属性，彻底防拆珠套利
+// `laser` 已升格为与 overcharge / echo 一致的「不可拆解单层特殊属性」，不再可被拆成激光珠。
 export const DISSOLVE_ATTR_KEYS = Object.freeze([
     'pyro', 'cryo', 'lightning', 'venom',
-    'bounce', 'pierce', 'scatter', 'laser',
+    'bounce', 'pierce', 'scatter',
     'multicast',
 ]);
 
 export const NON_EXTRACTABLE_SPECIAL_ATTRS = Object.freeze([
     'flying_sword',
     'wind',
+    'laser',
     'overcharge',
     'explosive',
     'echo',
@@ -551,6 +554,7 @@ export const NON_EXTRACTABLE_SPECIAL_ATTRS = Object.freeze([
 export const NON_EXTRACTABLE_SPECIAL_LABELS = Object.freeze({
     flying_sword: '飞剑',
     wind: '风',
+    laser: '激光',
     overcharge: '超载',
     explosive: '爆炸',
     echo: '回响',
@@ -575,6 +579,7 @@ export function getNonExtractableSpecialAttrs(recipe) {
         push('flying_sword');
     }
     if ((Number(recipe.wind) || 0) > 0 || typeKey === 'wind') push('wind');
+    if ((Number(recipe.laser) || 0) > 0 || recipe.isLaser || typeKey === 'laser') push('laser');
     if ((Number(recipe.overcharge) || 0) > 0 || typeKey === 'overcharge') push('overcharge');
     if (Boolean(recipe.explosive) || typeKey === 'explosive') push('explosive');
     if ((Number(recipe.echo) || 0) > 0 || typeKey === 'echo') push('echo');
@@ -747,7 +752,6 @@ export function dissolveDonorToMarbles(donorRecipe, talents = {}) {
         let layers = key === 'multicast'
             ? getExtraMulticast(donorRecipe, { respectSingleLock: false })
             : Math.max(0, Math.floor(Number(donorRecipe[key]) || 0));
-        if (key === 'laser' && donorRecipe.isLaser && layers === 0) layers = 1;
         if (layers > 0) {
             countsByKey.set(key, layers);
             for (let i = 0; i < layers; i++) {
@@ -1047,8 +1051,17 @@ export function finalizePlinkoFusion({
         } else {
             product[key] = (Number(product[key]) || 0) + amount;
         }
-        if (key === 'laser') product.isLaser = true;
     }
+
+    // [Ver 17.1] 主弹的浓缩态与超凡形态必须原样传承（熔炼绝不吞掉 `_condensed` / `_refine`）
+    if (primaryRecipe?._condensed && typeof primaryRecipe._condensed === 'object') {
+        product._condensed = JSON.parse(JSON.stringify(primaryRecipe._condensed));
+    }
+    if (primaryRecipe?._refine && typeof primaryRecipe._refine === 'object') {
+        product._refine = JSON.parse(JSON.stringify(primaryRecipe._refine));
+    }
+    // [Ver 17.1] 单层特殊属性硬钳制：laser / overcharge / echo 严格 0 | 1（绝不再叠第 2 层）
+    clampSingleLayerSpecials(product);
 
     product._ammoFusion = {
         mainId,
