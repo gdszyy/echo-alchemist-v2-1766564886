@@ -1,6 +1,7 @@
 import { CONFIG } from './config.js';
 import { eventBus } from './event_bus.js';
-import { RUNE_DB } from './rune_config.js';
+import { RUNE_DB, getPegInfusionBlockReason, isPegInfusableElement, NON_INFUSABLE_PEG_ELEMENTS } from './rune_config.js';
+export { getPegInfusionBlockReason, isPegInfusableElement, NON_INFUSABLE_PEG_ELEMENTS };
 import { getRuneId } from './rune_system.js';
 import {
     MODULE_DEFS,
@@ -295,7 +296,8 @@ export function previewPinboardInfusion(game, runeIndex, point) {
     if (!Number.isFinite(point?.x) || !Number.isFinite(point?.y)) return failure('请在钉板上选择赋能中心');
 
     const { level, element } = rune;
-    if (element === 'lightning') return failure('闪电无法铭刻为钉子，请用火焰与冰霜融合激发闪电');
+    const blockReason = getPegInfusionBlockReason(element);
+    if (blockReason) return failure(blockReason);
     const { radius, guaranteedCount: levelGuarantee, extraProbability } = PINBOARD_INFUSION_LEVELS[level - 1];
     const center = Object.freeze({ x: point.x, y: point.y });
     const selected = infusionTargets(game, center, radius);
@@ -368,6 +370,8 @@ export function confirmPinboardInfusion(game, previewToken) {
         return failure('符文背包已变化，请重新预览');
     }
     const { center, radius, guaranteedCount, extraProbability, element, level } = preview;
+    const blockReason = getPegInfusionBlockReason(element);
+    if (blockReason) return failure(blockReason);
     const targets = infusionTargets(game, center, radius);
     if (targets.length !== selected.length || targets.some((target, i) => !sameTarget(target, selected[i], preview.targets[i]))) {
         return failure('钉板已变化，请重新预览');

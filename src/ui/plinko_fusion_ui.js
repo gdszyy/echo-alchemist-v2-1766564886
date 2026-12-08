@@ -32,6 +32,8 @@ import {
     ensurePlinkoFeverState,
     finalizePlinkoFusion,
     finishPlinkoForgeSession,
+    getDonorsNonExtractableSummary,
+    getNonExtractableSpecialAttrs,
     getPlinkoFusionContext,
     getPlinkoRefineLockReason,
     getRecipeStarEfficiencies,
@@ -1802,6 +1804,10 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
                 const am = getAttrMeta(g.key);
                 return `<span class="pf-orb-count" style="color:${am.color};font-size:10px;"><img src="${url}" alt="" class="pf-micro-orb"/>×${g.weight}</span>`;
             }).join('');
+            const donorLocked = getDonorsNonExtractableSummary(donorRecipes);
+            const donorLockedNote = donorLocked.length > 0
+                ? `<div class="pf-donor-locked-note">🔒 ${donorLocked.map(s => s.label).join('、')} 不可拆出（请设为主弹保留）</div>`
+                : '';
             donorCardHtml = `<div class="vbc-card is-compact is-donor ${donorRefs.length === 0 ? 'vbc-empty' : ''} pf-socket-donor">
                     <div class="vbc-corner-bar">
                         <div class="vbc-corner-left"><span class="vbc-role-tag">⚗️ 副弹熔解区</span></div>
@@ -1809,7 +1815,8 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
                     </div>
                     ${donorRefs.length > 0
                         ? `<div class="pf-donor-chip-list">${donorChipsHtml}</div>
-                           ${mergedAttrIcons ? `<div style="display:flex;flex-wrap:wrap;gap:4px;align-items:center;padding-top:2px;border-top:1px solid rgba(148,163,184,0.16);">${mergedAttrIcons}</div>` : ''}`
+                           ${mergedAttrIcons ? `<div style="display:flex;flex-wrap:wrap;gap:4px;align-items:center;padding-top:2px;border-top:1px solid rgba(148,163,184,0.16);">${mergedAttrIcons}</div>` : ''}
+                           ${donorLockedNote}`
                         : `<div class="pf-donor-empty-hint">已选 0 颗 · 点下方 [+副弹] 加入</div>`}
                 </div>`;
         }
@@ -1906,6 +1913,10 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
                     const isDonor = session.selectedDonorIds.has(id);
                     const m = buildBulletCardModel(item.recipe, item.ref.index);
                     const imgUrl = getRecipeSpriteDataUrl(item.recipe, 20);
+                    const lockedSpecials = getNonExtractableSpecialAttrs(item.recipe);
+                    const lockTagHtml = !isMain && lockedSpecials.length > 0
+                        ? `<span class="pf-special-lock-tag" title="特殊属性不可拆解，若想保留请设为主弹">🔒${lockedSpecials.map(s => s.label).join('/')}不可拆</span>`
+                        : '';
                     const titleAttr = item.lockReason ? ` title="${item.lockReason}"` : '';
                     const actionsHtml = item.disabled
                         ? `<span class="pf-pick-lock"${titleAttr}>🔒已炼</span>`
@@ -1918,6 +1929,7 @@ export function openPlinkoFusion(game, invoker = null, options = {}) {
                             <img src="${imgUrl}" alt="" class="pf-mag-sprite" />
                             <span class="pf-mag-meta"><b>${item.label}</b> ${m.statsBadge}</span>
                         </div>
+                        ${lockTagHtml}
                         <div class="pf-pick-card-actions">${actionsHtml}</div>
                     </div>`;
                 }).join('')

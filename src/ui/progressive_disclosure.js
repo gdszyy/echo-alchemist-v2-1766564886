@@ -232,7 +232,12 @@ export function shouldShowPinboardEdit(game) {
     const runes = Array.isArray(game.runeInventory) ? game.runeInventory.length : 0;
     const cleaners = Math.max(0, Number(game.pinboardCleaners) || 0);
     const packs = Array.isArray(game.pinboardPacks) ? game.pinboardPacks.length : 0;
-    return modules >= 1 || runes >= 1 || cleaners >= 1 || packs >= 1;
+    const defaultSlots = CONFIG?.gameplay?.moduleDefaultSlots || 3;
+    const unlockedSlots = Math.max(0, Number(game.unlockedModuleSlots) || 0);
+    const hasEmptyUnlockedSlot = Array.isArray(game.currentModuleLayout)
+        && unlockedSlots > 0
+        && game.currentModuleLayout.slice(0, unlockedSlots).some(entry => entry == null);
+    return modules >= 1 || runes >= 1 || cleaners >= 1 || packs >= 1 || unlockedSlots > defaultSlots || hasEmptyUnlockedSlot;
 }
 
 /**

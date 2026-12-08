@@ -4,7 +4,7 @@ import {
     countCleanablePinboardPegs,
     previewPinboardInfusion,
 } from '../pinboard_collection.js';
-import { RUNE_DB } from '../rune_config.js';
+import { RUNE_DB, getPegInfusionBlockReason } from '../rune_config.js';
 import { getRuneId } from '../rune_system.js';
 import { showToast } from '../utils/math_utils.js';
 import { createWorkshopEditorDraft } from './workshop_editor.js';
@@ -96,8 +96,11 @@ function drawPreviewOverlay(game) {
 
 const controlsHtml = `
     <div class="we-infusion-buttons" data-infusion-tools>
-        <span class="we-infusion-drag-title">✦ 拖拽符文到钉盘直接铭刻（松手即生效）</span>
-        <button type="button" class="we-secondary" data-infusion-action="clean" data-we-focus="infusion-clean"></button>
+        <span class="we-infusion-drag-title">✦ 拖拽符文到钉盘直接铭刻（也可点选后点钉盘）</span>
+        <div class="we-infusion-actions-row">
+            <button type="button" class="we-primary we-infusion-confirm" data-infusion-action="confirm" hidden disabled>确认铭刻</button>
+            <button type="button" class="we-secondary" data-infusion-action="clean" data-we-focus="infusion-clean"></button>
+        </div>
     </div>
     <div class="we-infusion-tray" data-infusion-tray role="list" aria-label="可铭刻符文拖拽区"></div>
     <div class="we-preview-copy" id="we-infusion-status" role="status"></div>
@@ -110,51 +113,74 @@ function renderRuneTray(game, controls) {
     tray.innerHTML = '';
 
     const runes = Array.isArray(state.draft?.runes) ? state.draft.runes : [];
+    const activeRuneIndex = state.pinboardInfusion?.runeIndex;
     let engravableCount = 0;
-    let hasLightningOnly = false;
+    let blockedCount = 0;
 
     runes.forEach((rune, index) => {
         const def = RUNE_DB.find(item => item.id === getRuneId(rune));
         if (!def) return;
         const elem = def.element || def.baseStat;
-        if (elem === 'lightning') {
-            hasLightningOnly = true;
-            return;
-        }
-        engravableCount++;
+        const blockReason = getPegInfusionBlockReason(elem);
         const chip = document.createElement('button');
         chip.type = 'button';
-        chip.className = 'we-rune-drag-chip';
         chip.dataset.runeIndex = String(index);
         chip.dataset.runeName = def.name;
         chip.dataset.runeIcon = def.icon || '✦';
         chip.setAttribute('role', 'listitem');
-        chip.setAttribute('aria-label', `拖拽 ${def.name} Lv.${rune.level || 1} 到钉盘铭刻`);
-        chip.innerHTML = `<span class="we-rune-chip-ico">${def.icon || '✦'}</span><span>${def.name} Lv.${rune.level || 1}</span>`;
+        if (blockReason) {
+            blockedCount++;
+            chip.className = 'we-rune-drag-chip is-blocked';
+            chip.disabled = true;
+            chip.dataset.blocked = 'true';
+            chip.setAttribute('aria-disabled', 'true');
+            chip.title = blockReason;
+            chip.setAttribute('aria-label', `${def.name} Lv.${rune.level || 1} 不可铭刻：${blockReason}`);
+            chip.innerHTML = `<span class="we-rune-chip-ico">🚫</span><span>${def.name} · 不可铭刻</span>`;
+        } else {
+            engravableCount++;
+            const selected = activeRuneIndex === index;
+            chip.className = `we-rune-drag-chip${selected ? ' is-selected' : ''}`;
+            chip.setAttribute('aria-pressed', selected ? 'true' : 'false');
+            chip.setAttribute('aria-label', `拖拽或点选 ${def.name} Lv.${rune.level || 1} 到钉盘铭刻`);
+            chip.innerHTML = `<span class="we-rune-chip-ico">${def.icon || '✦'}</span><span>${def.name} Lv.${rune.level || 1}</span>`;
+        }
         tray.appendChild(chip);
     });
 
     if (engravableCount === 0) {
         const empty = document.createElement('span');
         empty.className = 'we-infusion-empty';
-        empty.textContent = hasLightningOnly
-            ? '闪电符文无法铭刻钉盘，请通过冰火融合激发闪电。'
+        empty.textContent = blockedCount > 0
+            ? '当前持有的特殊符文（超载/激光/闪电/回响等）不可直接转化钉子，请在 3×3 符文盘装配使用。'
             : '暂无可用符文。';
         tray.appendChild(empty);
     }
 }
 
-function updateControls(game, controls) {
+function updateControls(game, controls, { skipTrayRebuild = false } = {}) {
     const state = game._moduleEditorState;
     const infusion = state.pinboardInfusion;
     const preview = game.pinboardInfusionPreview;
     const busy = state.committing || state.applied || state.pendingOperation?.result?.ok;
     const stock = Math.max(0, Number(game.pinboardCleaners) || 0);
     const clean = controls.querySelector('[data-infusion-action="clean"]');
+    const confirmBtn = controls.querySelector('[data-infusion-action="confirm"]');
     const status = controls.querySelector('#we-infusion-status');
 
-    controls.parentElement?.toggleAttribute('data-infusion-active', Boolean(infusion.dragging || infusion.runeIndex !== null));
-    renderRuneTray(game, controls);
+    controls.parentElement?.toggleAttribute('data-infusion-active', Boolean(infusion.dragging));
+    if (!skipTrayRebuild && !infusion.dragging) {
+        renderRuneTray(game, controls);
+    }
+
+    const canConfirmTap = !infusion.dragging && !busy && Boolean(preview?.ok && preview.eligibleCount > 0);
+    if (confirmBtn) {
+        confirmBtn.hidden = !(infusion.selected && Number.isInteger(infusion.runeIndex));
+        confirmBtn.disabled = !canConfirmTap;
+        confirmBtn.textContent = canConfirmTap
+            ? `确认铭刻 (${preview.guaranteedCount}+)`
+            : '点上方钉盘选点';
+    }
 
     const cleanable = !infusion.dragging && stock > 0 && countCleanablePinboardPegs(game) > 0;
     if (clean) {
@@ -164,7 +190,9 @@ function updateControls(game, controls) {
     }
 
     const summary = preview?.ok
-        ? `松手铭刻：保底 ${preview.guaranteedCount} 颗 · 圈内白钉 ${preview.eligibleCount} 颗`
+        ? (infusion.dragging
+            ? `松手铭刻：保底 ${preview.guaranteedCount} 颗 · 圈内白钉 ${preview.eligibleCount} 颗`
+            : `已选落点：保底 ${preview.guaranteedCount} 颗 · 圈内白钉 ${preview.eligibleCount} 颗，点「确认铭刻」生效`)
         : '';
     const cleanNote = !infusion.dragging && stock > 0 && !cleanable ? '在场钉盘没有可清洗属性。' : '';
     if (status) {
@@ -194,13 +222,32 @@ export function selectPinboardInfusionCenter(game, center) {
     if (preview.ok) infusion.center = preview.center;
     infusion.message = preview.ok ? '' : (preview.reason || '圆心预览不可用');
     const controls = document.querySelector('#module-editor-layer .we-infusion');
-    if (controls) updateControls(game, controls);
+    if (controls) updateControls(game, controls, { skipTrayRebuild: Boolean(infusion.dragging) });
     return true;
 }
 
 function handleAction(game, controls, action) {
     const state = game._moduleEditorState;
     if (!state || state.committing || state.applied || state.pendingOperation?.result?.ok) return;
+    if (action === 'confirm') {
+        const preview = game.pinboardInfusionPreview;
+        if (!preview?.ok || preview.eligibleCount <= 0) return;
+        const runeIndex = state.pinboardInfusion?.runeIndex;
+        const rune = Number.isInteger(runeIndex) ? state.draft?.runes?.[runeIndex] : null;
+        const def = rune ? RUNE_DB.find(item => item.id === getRuneId(rune)) : null;
+        const result = confirmPinboardInfusion(game, preview.token);
+        if (result.ok) {
+            resetPinboardInfusion(game);
+            state.draft = createWorkshopEditorDraft(game, state.draft.cfg);
+            game._ui_updatePinboardFusionDisplay?.();
+            game.ui_renderModuleEditorControls();
+            showToast(`已铭刻「${def?.name || '符文'}」：同化 ${result.affected} 颗白钉`);
+            return;
+        }
+        state.pinboardInfusion.message = result.reason || '铭刻未完成';
+        updateControls(game, controls);
+        return;
+    }
     if (action !== 'clean') return;
 
     const result = cleanPinboard(game);
@@ -217,18 +264,31 @@ function handleAction(game, controls, action) {
 function startRuneDrag(game, chip, startEvent) {
     const state = game._moduleEditorState;
     if (!state || state.committing || state.applied || state.pendingOperation?.result?.ok) return;
+    if (chip.disabled || chip.dataset.blocked === 'true') {
+        const msg = chip.title || '该符文不可直接铭刻为钉子';
+        state.pinboardInfusion.message = msg;
+        showToast(msg);
+        const controls = document.querySelector('#module-editor-layer .we-infusion');
+        if (controls) updateControls(game, controls);
+        return;
+    }
     const runeIndex = Number(chip.dataset.runeIndex);
     if (!Number.isInteger(runeIndex)) return;
 
+    const wasSelectedSame = !state.pinboardInfusion?.dragging && state.pinboardInfusion?.runeIndex === runeIndex && state.pinboardInfusion?.selected;
     resetPinboardInfusion(game);
     game._moduleEditorPlacementPreview = null;
-    state.pinboardInfusion = { runeIndex, dragging: true, message: '' };
+    state.pinboardInfusion = { runeIndex, dragging: true, selected: false, message: '' };
+
+    const startX = startEvent.clientX;
+    const startY = startEvent.clientY;
+    let moved = false;
 
     const ghost = document.createElement('div');
     ghost.className = 'we-rune-drag-ghost';
     ghost.textContent = `${chip.dataset.runeIcon || '✦'} ${chip.dataset.runeName || '符文'}`;
-    ghost.style.left = `${startEvent.clientX}px`;
-    ghost.style.top = `${startEvent.clientY}px`;
+    ghost.style.left = `${startX}px`;
+    ghost.style.top = `${startY}px`;
     document.body.appendChild(ghost);
     activeDragSessions.set(game, { runeIndex, runeName: chip.dataset.runeName || '符文', ghost });
 
@@ -258,11 +318,11 @@ function startRuneDrag(game, chip, startEvent) {
         if (ghost.parentNode) ghost.remove();
         activeDragSessions.delete(game);
 
-        if (!cancelled && ev) {
+        if (!cancelled && ev && moved) {
             updatePreviewAtClient(ev.clientX, ev.clientY);
         }
         const preview = game.pinboardInfusionPreview;
-        if (!cancelled && preview?.ok && preview.eligibleCount > 0) {
+        if (!cancelled && moved && preview?.ok && preview.eligibleCount > 0) {
             const result = confirmPinboardInfusion(game, preview.token);
             if (result.ok) {
                 resetPinboardInfusion(game);
@@ -274,6 +334,21 @@ function startRuneDrag(game, chip, startEvent) {
             }
             state.pinboardInfusion.message = result.reason || '铭刻未完成';
         }
+        if (!cancelled && !moved) {
+            if (wasSelectedSame) {
+                resetPinboardInfusion(game);
+            } else {
+                state.pinboardInfusion = {
+                    runeIndex,
+                    dragging: false,
+                    selected: true,
+                    message: `已选「${chip.dataset.runeName || '符文'}」，点击上方钉盘白钉区域即可预览并铭刻`,
+                };
+            }
+            const controls = document.querySelector('#module-editor-layer .we-infusion');
+            if (controls) updateControls(game, controls);
+            return;
+        }
         resetPinboardInfusion(game);
         const controls = document.querySelector('#module-editor-layer .we-infusion');
         if (controls) updateControls(game, controls);
@@ -281,7 +356,12 @@ function startRuneDrag(game, chip, startEvent) {
 
     const onMove = (ev) => {
         ev.preventDefault?.();
-        updatePreviewAtClient(ev.clientX, ev.clientY);
+        if (Math.hypot(ev.clientX - startX, ev.clientY - startY) > 8) {
+            moved = true;
+            const panel = document.querySelector('#module-editor-layer .we-panel');
+            panel?.setAttribute('data-infusion-active', 'true');
+        }
+        if (moved) updatePreviewAtClient(ev.clientX, ev.clientY);
     };
     const onUp = (ev) => finishDrag(ev, false);
     const onCancel = (ev) => finishDrag(ev, true);

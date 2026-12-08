@@ -1,6 +1,6 @@
 import { eventBus, EVENT_TYPES } from './event_bus.js';
 import { audio } from './audio.js';
-import { RUNE_DB, RUNEWORD_DB, STAT_DISPLAY } from './rune_config.js';
+import { RUNE_DB, RUNEWORD_DB, STAT_DISPLAY, getPegInfusionBlockReason } from './rune_config.js';
 import { CONFIG, META_SHOP_CONFIG, RELIC_DB, BOSS_DB, ENEMY_CURVE_CONFIG } from './config.js';
 import { applyMetaUpgradeLevels, metaUpgradeLevel } from './meta_upgrades.js';
 import { getAmmoIconSrcByKey, getBossPreviewIconSrc, getRelicIconSrc, getLootCapsuleSrc, getRuneIconSrc } from './bitmap_icons.js';
@@ -790,7 +790,11 @@ export const ui_system = {
         const runFragEl = document.getElementById('topbar-fragments-count');
         if (runFragEl) runFragEl.textContent = String(Math.max(0, Math.floor(Number(this.runFragments) || 0)));
         const roundTotalEl = document.getElementById('round-total-num');
-        if (roundTotalEl) roundTotalEl.textContent = `/${CONFIG?.gameplay?.targetRounds || 20}`;
+        if (roundTotalEl) {
+            const intel = typeof this.sys_getUpcomingBossIntel === 'function' ? this.sys_getUpcomingBossIntel() : null;
+            const totalRounds = intel?.targetRounds ?? (this.saveData?.campaignMode === 'campaign_100' ? 100 : (CONFIG?.gameplay?.targetRounds || 20));
+            roundTotalEl.textContent = `/${totalRounds}`;
+        }
     },
 
     ui_updateRuneCountDisplay() {
@@ -1060,8 +1064,13 @@ export const ui_system = {
         if (typeof this._moduleEditor_closePicker === 'function') this._moduleEditor_closePicker();
         this._moduleEditorActive = false;
         this._moduleEditorState = null;
+        const initialSlots = getEditorSlotModels(draft);
+        const initialSlot = initialSlots.find(slot => slot.empty) || initialSlots[0] || null;
         this._moduleEditorSelectedComponentUid = null;
-        this._moduleEditorSelectedSlotIdx = null;
+        this._moduleEditorSelectedSlotIdx = initialSlot ? initialSlot.slotIdx : null;
+        if (initialSlot) {
+            this._moduleEditor_setPlacementPreview(initialSlot.slotIdx, initialSlot.moduleId || null, { mode: 'target' });
+        }
 
         const toast = document.getElementById('toast');
         if (toast && (this.phase === 'meta' || this.phase === 'gameover')) {
@@ -3554,8 +3563,13 @@ export const ui_system = {
         if (!this._moduleEditorPauseLeaseToken && typeof this.sys_acquirePauseLease === 'function') {
             this._moduleEditorPauseLeaseToken = this.sys_acquirePauseLease('module_editor');
         }
+        const initialSlots = getEditorSlotModels(draft);
+        const initialSlot = initialSlots.find(slot => slot.empty) || initialSlots[0] || null;
         this._moduleEditorSelectedComponentUid = null;
-        this._moduleEditorSelectedSlotIdx = null;
+        this._moduleEditorSelectedSlotIdx = initialSlot ? initialSlot.slotIdx : null;
+        if (initialSlot) {
+            this._moduleEditor_setPlacementPreview(initialSlot.slotIdx, initialSlot.moduleId || null, { mode: 'target' });
+        }
         this.ui_hideModuleEditorEntry();
 
         // 编辑期间冻结钉板倾斜，使虚框与指针 1:1 对齐
@@ -3668,20 +3682,26 @@ export const ui_system = {
             const selected = runePreview && (runePreview.runeUid
                 ? runePreview.runeUid === rune.uid
                 : runePreview.inventoryIndex === idx);
+            const elem = def.element || def.baseStat;
+            const blockReason = getPegInfusionBlockReason(elem);
             const preview = {
                 runeId,
-                element: def.element || def.baseStat,
+                element: elem,
                 count: level,
                 level,
             };
-            const targetCount = this._moduleEditor_getRunePreviewTargets(preview).length;
+            const targetCount = blockReason ? 0 : this._moduleEditor_getRunePreviewTargets(preview).length;
+            const metaText = blockReason
+                ? `不可铭刻 (${_getStatLabel(elem)})`
+                : `${_getStatLabel(elem)} · ${targetCount > 0 ? `可注入 ${targetCount} 颗钉` : '当前没有可注入钉'}`;
             return `<button type="button" class="we-rune${selected ? ' is-selected' : ''}"
                 data-we-rune-index="${idx}" data-we-focus="rune-${idx}" aria-pressed="${selected}"
-                ${targetCount > 0 ? '' : 'disabled'}>
-                <span class="we-rune-icon">${_escapeHtml(def.icon || 'R')}</span>
+                ${blockReason ? `title="${_escapeHtml(blockReason)}"` : ''}
+                ${targetCount > 0 && !blockReason ? '' : 'disabled'}>
+                <span class="we-rune-icon">${blockReason ? '🚫' : _escapeHtml(def.icon || 'R')}</span>
                 <span class="we-rune-copy">
                     <span class="we-rune-name">${_escapeHtml(def.name || runeId)} · Lv.${level}</span>
-                    <span class="we-rune-meta">${_escapeHtml(_getStatLabel(def.element || def.baseStat))} · ${targetCount > 0 ? `可注入 ${targetCount} 颗钉` : '当前没有可注入钉'}</span>
+                    <span class="we-rune-meta">${_escapeHtml(metaText)}</span>
                 </span>
             </button>`;
         }).join('');
@@ -3882,6 +3902,12 @@ export const ui_system = {
         const def = (RUNE_DB || []).find(item => item.id === runeId);
         if (!def) {
             this._moduleEditor_showNotice('该符文定义不存在');
+            return false;
+        }
+        const elem = def.element || def.baseStat;
+        const blockReason = getPegInfusionBlockReason(elem);
+        if (blockReason) {
+            this._moduleEditor_showNotice(blockReason);
             return false;
         }
         const level = _getRuneLevel(rune);
@@ -4175,8 +4201,13 @@ export const ui_system = {
         this._moduleEditorActive = false;
         const onComplete = (closingState || {}).onComplete;
         this._moduleEditorState = null;
+        const initialSlots = getEditorSlotModels(draft);
+        const initialSlot = initialSlots.find(slot => slot.empty) || initialSlots[0] || null;
         this._moduleEditorSelectedComponentUid = null;
-        this._moduleEditorSelectedSlotIdx = null;
+        this._moduleEditorSelectedSlotIdx = initialSlot ? initialSlot.slotIdx : null;
+        if (initialSlot) {
+            this._moduleEditor_setPlacementPreview(initialSlot.slotIdx, initialSlot.moduleId || null, { mode: 'target' });
+        }
         const layer = document.getElementById('module-editor-layer');
         if (layer) layer.remove();
         this._moduleEditor_clearNotice();

@@ -270,6 +270,12 @@ function ensureRunShopStyles() {
             cursor: pointer;
         }
         .rs-body {
+            flex: 1 1 0;
+            min-height: 0;
+            overflow-y: auto;
+            overflow-x: hidden;
+            -webkit-overflow-scrolling: touch;
+            overscroll-behavior-y: contain;
             padding: 12px;
             display: grid;
             grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -795,11 +801,13 @@ export const run_shop = {
                     return;
                 }
                 this.runFragments -= refreshCost;
+                audio.playShopPurchase?.('refresh');
                 this.runShopInventory = generateStageShopInventory(this, cfg.runShopItemsPerOffer || 6);
                 this._runShopInventoryGeneratedForRound = getRunShopVisitKey(this);
                 ensureInventoryForCurrentVisit(this, cfg.runShopItemsPerOffer || 6);
                 this.runShopRefreshes = (this.runShopRefreshes || 0) + 1;
                 if (typeof this.sys_saveRunState === 'function') this.sys_saveRunState();
+                this.ui_updateMetaCurrency?.();
                 this.ui_renderRunShop();
             });
         }
@@ -863,29 +871,51 @@ export const run_shop = {
         };
         this._runShopPurchaseInFlight = item.itemId;
         let result;
+        const retryableReasons = new Set(['missing', 'checkpoint_missing', 'checkpoint_funds', 'checkpoint_mismatch']);
         try {
             result = this.sys_commitWorkshopPurchase?.(operation);
+            if (!result?.ok && retryableReasons.has(result?.reason)
+                && this.sys_getRunSavePoint?.() && this.sys_saveRunState?.() === true) {
+                result = this.sys_commitWorkshopPurchase?.(operation);
+            }
         } catch (error) {
             console.error('[RunShop] 商店购买记录写入失败:', error);
         } finally {
             this._runShopPurchaseInFlight = null;
         }
+        let directFallback = false;
         if (!result?.ok) {
-            const message = result?.reason === 'checkpoint_funds'
-                ? '本回合新得的碎片尚未保存，请在回合结束后购买。'
-                : '购买未保存，碎片和商品仍在，可重试。';
-            window.showToast?.(message);
-            return false;
+            if (retryableReasons.has(result?.reason) && this._runId && !this.gameOver && (this.runFragments || 0) >= item.price) {
+                directFallback = true;
+            } else {
+                const message = result?.reason === 'checkpoint_funds'
+                    ? '本回合新得的碎片尚未保存，请在回合结束后购买。'
+                    : '购买未保存，碎片和商品仍在，可重试。';
+                window.showToast?.(message);
+                return false;
+            }
         }
+        const hadGridSpaceBefore = !starter
+            && Array.isArray(this.runeGrid)
+            && this.runeGrid.slice(0, 9).some(cell => !cell);
         applyRunShopResourcePurchase(this, operation);
+        if (directFallback && typeof this.sys_saveRunState === 'function') {
+            this.sys_saveRunState();
+        }
         audio.playShopPurchase?.(item.kind);
+        this.ui_updateMetaCurrency?.();
+        this.ui_updateRuneCountDisplay?.();
+        this.ui_updateShieldPill?.();
         if (!starter) {
             if (typeof this.ui_updateRuneGrid === 'function') this.ui_updateRuneGrid();
             if (typeof this._ui_updateRuneInventoryDisplay === 'function') this._ui_updateRuneInventoryDisplay();
+            if (this.phase === 'gathering') this.ui_showModuleEditorEntry?.();
         }
         showToast(starter
             ? `首访援助：防线屏障 +${offer.shield} / 伤害 +${offer.damage}（${offer.damageRounds} 回合） / 碎片 +${offer.fragments}`
-            : `获得符文「${item.name}」并已自动生效`);
+            : (hadGridSpaceBefore
+                ? `获得符文「${item.name}」并已装配到符文盘`
+                : `获得符文「${item.name}」，已收入符文背包`));
         this.ui_renderRunShop();
         return true;
     },
@@ -923,6 +953,10 @@ export const run_shop = {
         } else if (it.kind === 'slot_expand') {
             const totalSlots = (cfg.moduleCols || 4) * (cfg.moduleRows || 3);
             this.unlockedModuleSlots = Math.min(totalSlots, (this.unlockedModuleSlots || cfg.moduleDefaultSlots || 3) + 1);
+            if (this.phase === 'gathering') {
+                this.phase_gathering_initPachinko?.(false);
+                this.ui_showModuleEditorEntry?.();
+            }
             if (window.showToast) window.showToast(`钉板槽位 +1（当前 ${this.unlockedModuleSlots}/${totalSlots}）`);
         } else if (it.kind === 'slot_unlock') {
             if (!Array.isArray(this.unlockedSlots)) this.unlockedSlots = ['multicast', 'skill_point'];
@@ -937,7 +971,10 @@ export const run_shop = {
             if (window.showToast) window.showToast(`特殊槽数量 +1（当前 ${this.slotCount}/5）`);
         } else if (it.kind === 'pinboard_module') {
             this.ownedModuleComponents = addModuleComponentToInventory(this.ownedModuleComponents, it.moduleId);
-            showToast(`获得${it.name}！可在研磨台「编辑钉板」装配`);
+            if (this.phase === 'gathering') {
+                this.ui_showModuleEditorEntry?.();
+            }
+            showToast(`获得${it.name}！可在研磨台「调整钉盘」装配`);
         } else if (it.kind === 'grind_material_pack') {
             if (!Array.isArray(this.pendingGrindMaterialPacks)) this.pendingGrindMaterialPacks = [];
             this.pendingGrindMaterialPacks.push({
@@ -960,6 +997,7 @@ export const run_shop = {
         audio.playShopPurchase?.(it.kind);
         inventory.splice(idx, 1);
         if (typeof this.sys_saveRunState === 'function') this.sys_saveRunState();
+        this.ui_updateMetaCurrency?.();
         this._runShopPurchaseInFlight = null;
         this.ui_renderRunShop();
         return true;

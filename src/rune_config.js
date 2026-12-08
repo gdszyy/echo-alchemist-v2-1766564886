@@ -933,5 +933,31 @@ const ELEMENT_RESONANCE_DB = {
     },
 };
 
+// ==================== 钉板符文转化限制 ====================
+export const NON_INFUSABLE_PEG_ELEMENTS = Object.freeze(new Set([
+    'lightning',
+    'overcharge',
+    'laser',
+    'echo',
+    'flying_sword',
+    'wind',
+    'explosive',
+    'rainbow',
+]));
+
+export function getPegInfusionBlockReason(element) {
+    if (!element) return '该符文没有可铭刻的元素属性';
+    if (element === 'lightning') return '闪电符文无法直接铭刻为钉子，请通过冰火融合激发闪电';
+    if (element === 'overcharge') return '超载符文无法直接转化钉子，请装配到 3×3 符文盘生效';
+    if (element === 'laser') return '激光符文无法直接转化钉子，请装配到 3×3 符文盘生效';
+    if (element === 'echo') return '回响符文无法直接转化钉子，请装配到 3×3 符文盘生效';
+    if (NON_INFUSABLE_PEG_ELEMENTS.has(element)) return '特殊属性符文无法直接转化为钉子';
+    return '';
+}
+
+export function isPegInfusableElement(element) {
+    return Boolean(element) && !NON_INFUSABLE_PEG_ELEMENTS.has(element);
+}
+
 // ==================== 导出 ====================
 export { RUNE_DB, RUNEWORD_DB, STAT_DISPLAY, RARITY_DISPLAY, ELEMENT_RESONANCE_DB };

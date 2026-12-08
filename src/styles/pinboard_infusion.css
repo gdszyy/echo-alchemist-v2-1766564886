@@ -6,9 +6,23 @@
 }
 
 .we-infusion-buttons {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 8px;
+}
+
+.we-infusion-actions-row {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.we-infusion-confirm {
+    min-height: 36px;
+    padding: 0 10px;
+    font-size: 11px;
 }
 
 .we-infusion-guide {
@@ -82,8 +96,7 @@ body:has(#module-editor-layer) #tutorial-card.is-gathering-compact {
 
 .we-panel[data-infusion-active] {
     min-height: 0;
-}
-
-.we-panel[data-infusion-active] > :not(.we-infusion) {
-    display: none;
+    opacity: 0.32;
+    pointer-events: none;
+    transition: opacity 0.12s ease;
 }

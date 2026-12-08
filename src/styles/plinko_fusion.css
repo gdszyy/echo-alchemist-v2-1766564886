@@ -5967,9 +5967,24 @@ html.art-pixel.px-kit-ready #meta-mode-toggle button.meta-mode-btn.is-active {
     touch-action: none;
     user-select: none;
 }
-.we-rune-drag-chip:hover {
+.we-rune-drag-chip:hover:not(:disabled) {
     border-color: #fde047;
     background: #1e293b;
+}
+.we-rune-drag-chip.is-selected {
+    border-color: #fde047;
+    background: #291f0d;
+    color: #fef08a;
+    box-shadow: 0 0 0 1px #fde047;
+}
+.we-rune-drag-chip.is-blocked,
+.we-rune-drag-chip:disabled {
+    opacity: 0.72;
+    border-style: dashed;
+    border-color: #475569;
+    background: #10151f;
+    color: #94a3b8;
+    cursor: not-allowed;
 }
 .we-infusion-empty {
     font-size: 11px;
@@ -5987,6 +6002,27 @@ html.art-pixel.px-kit-ready #meta-mode-toggle button.meta-mode-btn.is-active {
     background: rgba(10, 14, 24, 0.92);
     border: 2px solid #f4c856;
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.65);
+}
+.pf-special-lock-tag {
+    display: inline-block;
+    margin-top: 2px;
+    padding: 1px 5px;
+    font-size: 10px;
+    font-weight: 800;
+    color: #fde68a;
+    background: rgba(120, 53, 15, 0.42);
+    border: 1px solid rgba(245, 158, 11, 0.55);
+    line-height: 1.25;
+}
+.pf-donor-locked-note {
+    margin-top: 3px;
+    padding: 2px 6px;
+    font-size: 10px;
+    font-weight: 800;
+    color: #fde68a;
+    background: rgba(120, 53, 15, 0.36);
+    border: 1px solid rgba(245, 158, 11, 0.45);
+    line-height: 1.3;
 }
 
 

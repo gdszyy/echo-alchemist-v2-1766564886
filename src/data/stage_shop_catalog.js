@@ -27,7 +27,7 @@ export const BUYABLE_BOARD_LAYOUTS = Object.freeze([
         name: '疏星通道阵',
         icon: '🌠',
         rarity: 'common',
-        price: 24,
+        price: 20,
         summary: '极速直穿稳保底',
         desc: '稀疏排布拉开通道，弹珠高速直穿稳定触发底部收益，适合稳健保底。',
     }),
@@ -37,7 +37,7 @@ export const BUYABLE_BOARD_LAYOUTS = Object.freeze([
         name: '三角共鸣阵',
         icon: '🔺',
         rarity: 'rare',
-        price: 32,
+        price: 28,
         summary: '底部双倍转盘聚流',
         desc: '倒三角引导弹珠聚流向下，底部双倍转盘高频触发，放大单珠充能收益。',
     }),
@@ -47,7 +47,7 @@ export const BUYABLE_BOARD_LAYOUTS = Object.freeze([
         name: '菱形折返阵',
         icon: '💠',
         rarity: 'rare',
-        price: 34,
+        price: 30,
         summary: '中心高密度连撞',
         desc: '菱形中腹形成高密度折返区，大幅提升单次下落的连撞次数与叠层效率。',
     }),
@@ -57,7 +57,7 @@ export const BUYABLE_BOARD_LAYOUTS = Object.freeze([
         name: '沙漏收束阵',
         icon: '⏳',
         rarity: 'epic',
-        price: 44,
+        price: 38,
         summary: '上宽下窄聚能收束',
         desc: '上宽广接引、下收束聚能，将散落弹道强行汇入中下核心区爆发。',
     }),
@@ -67,7 +67,7 @@ export const BUYABLE_BOARD_LAYOUTS = Object.freeze([
         name: '镜像同调阵',
         icon: '🪞',
         rarity: 'epic',
-        price: 46,
+        price: 40,
         summary: '左右对称双轨充能',
         desc: '左右镜像对称结构，命中任意侧镜像钉同步激活对侧共鸣充能。',
     }),
@@ -174,9 +174,9 @@ const RUNE_PRICE_BY_RARITY = {
     legendary: 75,
 };
 
-const SLOT_EXPAND_PRICE = 45;
-const SLOT_UNLOCK_PRICE = 35;
-const SLOT_COUNT_PRICE = 30;
+const SLOT_EXPAND_PRICE = 36;
+const SLOT_UNLOCK_PRICE = 30;
+const SLOT_COUNT_PRICE = 26;
 const STARTER_BOOST_ID = 'starter_aid_bundle';
 
 export const GRIND_MATERIAL_PACK_DIRECTIONS = Object.freeze({

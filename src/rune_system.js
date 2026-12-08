@@ -26,6 +26,7 @@
  */
 
 import { loot_calcRuneDrop } from './loot_system.js';
+import { getPegInfusionBlockReason } from './rune_config.js';
 
 const CENTER_CELL_INDEX = 4;
 
@@ -541,7 +542,8 @@ function fuseRuneIntoBoard(game, runeEntry, runeDb, options = {}) {
     if (!runeDef) return { ok: false, message: '符文定义不存在' };
 
     const element = runeDef.element || runeDef.baseStat;
-    if (!element) return { ok: false, message: '该符文没有可融合的元素属性' };
+    const blockReason = getPegInfusionBlockReason(element);
+    if (blockReason) return { ok: false, message: blockReason };
 
     const level = (typeof runeEntry.level === 'number' && runeEntry.level > 0) ? runeEntry.level : 1;
 

@@ -157,8 +157,8 @@ html.art-pixel.px-kit-ready #phase-meta {
 html.art-pixel.px-kit-ready :is(.rune-launcher-card, .skill-editor-modal, .round-start-banner-card,
     .potion-status-card, .potion-notes-card, .potion-inventory-card, .potion-furnace-card,
     #info-drawer, #toast, .pause-setting-row, .pause-volume-row, .pause-perf-row, #settings-panel),
-html.art-pixel.px-kit-ready :is(#phase-meta, #phase-relic, #phase-shop, #phase-selection, #phase-truth-book,
-    #phase-gameover, #phase-pause, #run-shop-overlay, #run-shop-offer-overlay, #phase-rune-launcher)
+html.art-pixel.px-kit-ready :is(#phase-meta, #phase-relic, #phase-selection, #phase-truth-book,
+    #phase-gameover, #phase-pause, #phase-rune-launcher)
     :is(.border, .border-2):not(button):not(.relic-card) {
     border-style: solid !important;
     border-width: calc(3 * var(--px)) !important;
@@ -177,18 +177,18 @@ html.art-pixel .round-start-threat {
 }
 
 /* 按钮：唯一可点外观——黄铜框（严格隔离 Ver 13.0+ WCAG 2.1 AAA 现代弹层与组件库按钮） */
-html.art-pixel.px-kit-ready button:not(.px-hotspot):not(.tab-btn):not(.relic-card):not(.vbc-info-btn):not(.alch-btn):not(:is(#gacha-draw-overlay, #bullet-showcase-overlay, #plinko-fusion-overlay, #ammo-vault-overlay, #bullet-visual-demo-overlay, #bullet-anatomy-overlay, #mobile-skill-guide-overlay, #rune-anvil-forge-overlay, #info-drawer, #mobile-combat-dock, #combat-marble-dock, #rune-codex-panel) button) {
+html.art-pixel.px-kit-ready button:not(.px-hotspot):not(.tab-btn):not(.relic-card):not(.vbc-info-btn):not(.alch-btn):not(:is(#gacha-draw-overlay, #bullet-showcase-overlay, #plinko-fusion-overlay, #ammo-vault-overlay, #bullet-visual-demo-overlay, #bullet-anatomy-overlay, #mobile-skill-guide-overlay, #rune-anvil-forge-overlay, #info-drawer, #mobile-combat-dock, #combat-marble-dock, #rune-codex-panel, #module-editor-layer, #module-editor-entry-layer, #run-shop-overlay, #run-shop-offer-overlay, #phase-shop, #marble-shop-dialog) button) {
     border-style: solid !important;
     border-width: calc(3 * var(--px)) !important;
     border-image: var(--px-frame-button) 3 fill / calc(3 * var(--px)) stretch !important;
     background: none !important;
     color: #f0f3f5;
 }
-html.art-pixel.px-kit-ready button:not(.px-hotspot):not(.tab-btn):not(.relic-card):not(.vbc-info-btn):not(.alch-btn):not(:is(#gacha-draw-overlay, #bullet-showcase-overlay, #plinko-fusion-overlay, #ammo-vault-overlay, #bullet-visual-demo-overlay, #bullet-anatomy-overlay, #mobile-skill-guide-overlay, #rune-anvil-forge-overlay, #info-drawer, #mobile-combat-dock, #combat-marble-dock, #rune-codex-panel) button):active {
+html.art-pixel.px-kit-ready button:not(.px-hotspot):not(.tab-btn):not(.relic-card):not(.vbc-info-btn):not(.alch-btn):not(:is(#gacha-draw-overlay, #bullet-showcase-overlay, #plinko-fusion-overlay, #ammo-vault-overlay, #bullet-visual-demo-overlay, #bullet-anatomy-overlay, #mobile-skill-guide-overlay, #rune-anvil-forge-overlay, #info-drawer, #mobile-combat-dock, #combat-marble-dock, #rune-codex-panel, #module-editor-layer, #module-editor-entry-layer, #run-shop-overlay, #run-shop-offer-overlay, #phase-shop, #marble-shop-dialog) button):active {
     border-image-source: var(--px-frame-button-pressed) !important;
     transform: translateY(var(--px)) !important;
 }
-html.art-pixel.px-kit-ready button:not(.px-hotspot):not(.vbc-info-btn):not(.alch-btn):not(:is(#gacha-draw-overlay, #bullet-showcase-overlay, #plinko-fusion-overlay, #ammo-vault-overlay, #bullet-visual-demo-overlay, #bullet-anatomy-overlay, #mobile-skill-guide-overlay, #rune-anvil-forge-overlay, #info-drawer, #mobile-combat-dock, #combat-marble-dock, #rune-codex-panel) button):is(:disabled, [aria-disabled="true"]) {
+html.art-pixel.px-kit-ready button:not(.px-hotspot):not(.vbc-info-btn):not(.alch-btn):not(:is(#gacha-draw-overlay, #bullet-showcase-overlay, #plinko-fusion-overlay, #ammo-vault-overlay, #bullet-visual-demo-overlay, #bullet-anatomy-overlay, #mobile-skill-guide-overlay, #rune-anvil-forge-overlay, #info-drawer, #mobile-combat-dock, #combat-marble-dock, #rune-codex-panel, #module-editor-layer, #module-editor-entry-layer, #run-shop-overlay, #run-shop-offer-overlay, #phase-shop, #marble-shop-dialog) button):is(:disabled, [aria-disabled="true"]) {
     border-image-source: var(--px-frame-button-disabled) !important;
     color: #cbd5e1 !important;
     opacity: 1 !important;

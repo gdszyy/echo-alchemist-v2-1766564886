@@ -4,6 +4,9 @@ import { getWorkshopOrigin, issueWorkshopSelection, workshopAllowsRegrind } from
 import { workshopCloneRecipes } from './workshop_flow.js';
 
 const COATINGS = ['pyro', 'cryo', 'lightning', 'venom', 'bounce', 'pierce', 'scatter', 'laser'];
+const NON_EXTRACTABLE_SET = new Set([
+    'flying_sword', 'wind', 'overcharge', 'explosive', 'echo', 'rainbow', 'resonance', 'matryoshka',
+]);
 const COATING_LIMIT = 3;
 const DAMAGE_LIMIT = 4;
 const MAX_FUSION_TIER = 3;
@@ -28,6 +31,7 @@ function transferFrom(recipe) {
     let key = 'damage';
     let strongest = 0;
     for (const element of COATINGS) {
+        if (NON_EXTRACTABLE_SET.has(element) || element.endsWith('_refine')) continue;
         const layers = recipe[element];
         if (Number.isFinite(layers) && layers > strongest) {
             key = element;

@@ -273,16 +273,20 @@ export function calcStarScaledPlinkoGains(primaryRecipe = {}, rawGains = {}, opt
         }
     }
 
+    const maxSingleAttrGain = Math.max(1, Number(_readSoftCaps(options?.softCaps)?.fusion?.maxSingleAttrGainPerFusion) || 8);
     const bucket = {};
     const effectiveGains = {};
     for (const attr of steps) {
+        if ((effectiveGains[attr] || 0) >= maxSingleAttrGain) continue;
         const dimKey = PLINKO_ATTR_TO_STAR_DIM[attr] || 'firepower';
         const profile = computeBulletStarProfile(simRecipe, { round });
         const exactStars = profile?.[dimKey]?.exactStars ?? 0;
         const eff = getStarConversionEfficiency(exactStars);
         bucket[attr] = (bucket[attr] || 0) + eff;
         if (bucket[attr] >= 1) {
-            const granted = Math.floor(bucket[attr]);
+            const remainingCap = Math.max(0, maxSingleAttrGain - (effectiveGains[attr] || 0));
+            const granted = Math.min(remainingCap, Math.floor(bucket[attr]));
+            if (granted <= 0) continue;
             bucket[attr] -= granted;
             effectiveGains[attr] = (effectiveGains[attr] || 0) + granted;
             if (attr === 'multicast') {
@@ -299,7 +303,7 @@ export function calcStarScaledPlinkoGains(primaryRecipe = {}, rawGains = {}, opt
         const dimKey = PLINKO_ATTR_TO_STAR_DIM[q.key] || 'firepower';
         const profile = computeBulletStarProfile(simRecipe, { round });
         const exactStars = profile?.[dimKey]?.exactStars ?? 0;
-        if (exactStars < 4.8 || (bucket[q.key] || 0) >= 0.45) {
+        if (exactStars < 4.95 || (bucket[q.key] || 0) >= 0.30 || (rawGains[q.key] || 0) >= 2) {
             effectiveGains[q.key] = 1;
             if (q.key === 'multicast') {
                 simRecipe.multicast = (Number(simRecipe.multicast) || 0) + 1;

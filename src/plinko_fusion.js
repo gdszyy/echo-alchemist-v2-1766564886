@@ -530,12 +530,76 @@ function createSeededRng(seed = 1) {
     };
 }
 
-// [Ver 13.1] 严格隔离：严禁包含任何 _refine 超凡形态或 wind/flying_sword 等精炼产物，彻底防拆珠套利
+// [Ver 13.1] 严格隔离：严禁包含任何 _refine 超凡形态或 wind/flying_sword/overcharge/explosive/echo 等特殊属性，彻底防拆珠套利
 export const DISSOLVE_ATTR_KEYS = Object.freeze([
     'pyro', 'cryo', 'lightning', 'venom',
     'bounce', 'pierce', 'scatter', 'laser',
     'multicast',
 ]);
+
+export const NON_EXTRACTABLE_SPECIAL_ATTRS = Object.freeze([
+    'flying_sword',
+    'wind',
+    'overcharge',
+    'explosive',
+    'echo',
+    'rainbow',
+    'resonance',
+    'matryoshka',
+]);
+
+export const NON_EXTRACTABLE_SPECIAL_LABELS = Object.freeze({
+    flying_sword: '飞剑',
+    wind: '风',
+    overcharge: '超载',
+    explosive: '爆炸',
+    echo: '回响',
+    rainbow: '彩虹',
+    resonance: '共鸣',
+    matryoshka: '套娃',
+});
+
+const NON_EXTRACTABLE_SET = new Set(NON_EXTRACTABLE_SPECIAL_ATTRS);
+
+export function getNonExtractableSpecialAttrs(recipe) {
+    if (!recipe || typeof recipe !== 'object') return [];
+    const found = [];
+    const seen = new Set();
+    const push = (key, label) => {
+        if (seen.has(key)) return;
+        seen.add(key);
+        found.push({ key, label: label || NON_EXTRACTABLE_SPECIAL_LABELS[key] || key });
+    };
+    const typeKey = recipe.type || recipe._marbleType || '';
+    if ((Number(recipe.flying_sword) || 0) > 0 || typeKey === 'flying_sword' || recipe._replaceWithSonSword) {
+        push('flying_sword');
+    }
+    if ((Number(recipe.wind) || 0) > 0 || typeKey === 'wind') push('wind');
+    if ((Number(recipe.overcharge) || 0) > 0 || typeKey === 'overcharge') push('overcharge');
+    if (Boolean(recipe.explosive) || typeKey === 'explosive') push('explosive');
+    if ((Number(recipe.echo) || 0) > 0 || typeKey === 'echo') push('echo');
+    if ((Number(recipe.rainbow) || 0) > 0 || typeKey === 'rainbow') push('rainbow');
+    if ((Number(recipe.resonance) || 0) > 0 || typeKey === 'resonance') push('resonance');
+    if (Boolean(recipe.isMatryoshka) || (Number(recipe.matryoshka) || 0) > 0) push('matryoshka');
+    for (const k of Object.keys(recipe)) {
+        if (k.endsWith('_refine') && recipe[k]) {
+            const base = k.slice(0, -'_refine'.length);
+            push(k, `${NON_EXTRACTABLE_SPECIAL_LABELS[base] || base}淬火`);
+        }
+    }
+    return found;
+}
+
+export function getDonorsNonExtractableSummary(donorRecipes) {
+    const list = Array.isArray(donorRecipes) ? donorRecipes.filter(Boolean) : (donorRecipes ? [donorRecipes] : []);
+    const map = new Map();
+    for (const r of list) {
+        for (const item of getNonExtractableSpecialAttrs(r)) {
+            if (!map.has(item.key)) map.set(item.key, item);
+        }
+    }
+    return Array.from(map.values());
+}
 
 export function getPlinkoRefineLockReason(recipe, round = 1) {
     if (isRefinedThisRound(recipe, round)) {
@@ -678,6 +742,7 @@ export function dissolveDonorToMarbles(donorRecipe, talents = {}) {
     const countsByKey = new Map();
 
     for (const key of DISSOLVE_ATTR_KEYS) {
+        if (NON_EXTRACTABLE_SET.has(key) || key.endsWith('_refine')) continue;
         // Ver 12.0 连射语义：multicast 严格等于额外连射次数（单发=0），绝不把基础首射拆成连射珠
         let layers = key === 'multicast'
             ? getExtraMulticast(donorRecipe, { respectSingleLock: false })
@@ -976,6 +1041,7 @@ export function finalizePlinkoFusion({
     product.multicast = getExtraMulticast(primaryRecipe, { respectSingleLock: false });
     for (const [key, amount] of Object.entries(effectiveGains)) {
         if (!amount || amount <= 0) continue;
+        if (NON_EXTRACTABLE_SET.has(key) || key.endsWith('_refine')) continue;
         if (key === 'multicast') {
             product.multicast = getExtraMulticast(product, { respectSingleLock: false }) + Math.floor(amount);
         } else {
