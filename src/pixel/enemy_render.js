@@ -21,6 +21,7 @@ import { drawEnemyStates } from './enemy_states.js';
 import { drawEquipment } from './enemy_abilities.js';
 import { getBossPlates } from './enemy_boss_plates.js';
 import { graftEnemySprite } from './enemy_grafts.js';
+import { composeEnemyAffixVariant } from './enemy_part_composer.js';
 import { getRetinueSprite } from './enemy_retinue.js';
 import { livingPlate } from './enemy_vitality.js';
 import { hash2 } from './raster.js';
@@ -97,7 +98,8 @@ function resolveBody(enemy, scale) {
         archetype: arch, w, h, seed, elite: enemy.type === 'elite' || !!enemy.isElite,
         theme: enemy.bossType || enemy.bossId
     });
-    const physical = graftEnemySprite(enemy, base, arch);
+    const grafted = graftEnemySprite(enemy, base, arch);
+    const physical = composeEnemyAffixVariant(enemy, grafted, arch);
     return {sprite: livingPlate(enemy, physical, base, arch), material:physical, w, h, seed};
 }
 

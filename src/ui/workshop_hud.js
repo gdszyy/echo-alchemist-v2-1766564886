@@ -296,14 +296,30 @@ export const workshop_system = {
             && (chargedRecipes.length > 0 || this._workshopBattleReturn?.ammo?.length > 0);
         const status = options.status || (canDefer ? 'choice' : 'ready');
 
-        // [v11.0-M4] 遗物解锁弹珠池 + 2.5% 未解锁奇迹出货：为本轮新弹珠包生成抽取结果并触发扭蛋机演出
+        // [v11.0-M4 / Ver 16.7] 遗物解锁弹珠池 + 弹珠素材包真实注入分馏仪（不再被默认漏斗覆盖）
+        const sourcePack = pack;
+        const isMaterialPack = !!(
+            sourcePack
+            && Array.isArray(sourcePack.marbleTypes)
+            && sourcePack.marbleTypes.length > 0
+            && (
+                sourcePack.preservePackSize === true
+                || sourcePack.source === 'grind_material_pack'
+                || sourcePack.source === 'boss_pack_choice'
+                || !!sourcePack.packDirection
+            )
+        );
         let gachaDrawn = null;
         if (!this._isTutorialRun && !options.restored && !options.skipGacha) {
-            gachaDrawn = rollRelicGatedMarbles(this, Math.max(1, pack.marbleTypes?.length || WORKSHOP_MARBLE_COUNT));
-            pack = {
-                ...pack,
-                marbleTypes: gachaDrawn.map(d => d.type),
-            };
+            if (isMaterialPack) {
+                gachaDrawn = rollRelicGatedMarbles(this, sourcePack.marbleTypes.length, Math.random, sourcePack);
+            } else {
+                gachaDrawn = rollRelicGatedMarbles(this, Math.max(1, pack.marbleTypes?.length || WORKSHOP_MARBLE_COUNT));
+                pack = {
+                    ...pack,
+                    marbleTypes: gachaDrawn.map(d => d.type),
+                };
+            }
         }
 
         this.workshopState = workshopBuildActiveState(pack, {
@@ -316,7 +332,12 @@ export const workshop_system = {
         this._marblePackGrindActive = true;
         this._marblePackGrindKey = pack.id;
         this._roundStartCheckpointReady = false;
-        this.marbleQueue = pack.marbleTypes.map(type => new MarbleDefinition(type));
+        this.marbleQueue = pack.marbleTypes.map((type, idx) => {
+            const m = new MarbleDefinition(type);
+            const rar = pack.marbleRarities?.[idx];
+            if (rar && typeof m.applyRarityTier === 'function') m.applyRarityTier(rar);
+            return m;
+        });
         this.marblesPool = this.marbleQueue.slice();
         this.selectedMarbles = this.marbleQueue.map((_, index) => index);
         this.selectionMode = 'standard';
@@ -338,16 +359,29 @@ export const workshop_system = {
         this.workshop_syncEditorAvailability();
         if (typeof this.sys_saveRunState === 'function') this.sys_saveRunState();
         if (gachaDrawn && gachaDrawn.length > 0) {
-            const targetCount = Math.max(1, getArcadeGachaCandidateCount(this) || gachaDrawn.length);
+            const targetCount = isMaterialPack
+                ? sourcePack.marbleTypes.length
+                : Math.max(1, getArcadeGachaCandidateCount(this) || gachaDrawn.length);
             openGachaDrawCeremony(this, targetCount, {
+                pack: isMaterialPack ? sourcePack : null,
                 onComplete: (physicallyDrawn) => {
-                    // [v13.5] 将三段式炼金分馏仪真实析出的弹珠同步写回工坊队列与钉盘手牌
+                    // [v13.5 / Ver 16.7] 将三段式炼金分馏仪真实析出的弹珠（含稀有度/初始层数）同步写回工坊队列与钉盘手牌
                     if (Array.isArray(physicallyDrawn) && physicallyDrawn.length > 0 && this.workshopState?.active) {
                         const types = physicallyDrawn.map(d => d.type || 'white');
                         this.workshopState.marbleTypes = types.slice();
+                        this.workshopState.marbleRarities = physicallyDrawn.map(d => d?.rarity || 'common');
                         this.workshopState.arcadeGachaCount = types.length;
-                        if (this.workshopState.pack) this.workshopState.pack.marbleTypes = types.slice();
-                        this.marbleQueue = types.map(type => new MarbleDefinition(type));
+                        if (this.workshopState.pack) {
+                            this.workshopState.pack.marbleTypes = types.slice();
+                            this.workshopState.pack.marbleRarities = this.workshopState.marbleRarities.slice();
+                        }
+                        this.marbleQueue = physicallyDrawn.map((d) => {
+                            const m = new MarbleDefinition(d.type || 'white');
+                            if (typeof m.applyRarityTier === 'function') {
+                                m.applyRarityTier(d.rarity, d.innateStacks, { miracle: !!d.miracle });
+                            }
+                            return m;
+                        });
                         this.marblesPool = this.marbleQueue.slice();
                         this.selectedMarbles = this.marbleQueue.map((_, index) => index);
                         this.workshop_renderHud();
@@ -731,6 +765,8 @@ export const workshop_system = {
                 return this.workshop_deferAndContinue();
             case 'edit':
                 return this.workshop_openEditor();
+            case 'runes':
+                return this.ui_openRuneLauncher?.();
             default:
                 return false;
         }
@@ -847,9 +883,13 @@ export const workshop_system = {
             <span><b>落点</b>${escapeHtml(launchLabel)} · 点盘移动</span>
             <span><b>投下</b>消耗本包 ${state.marbleTypes.length} 枚</span>
         </div>`;
+        const hasOpenRuneSlot = Array.isArray(this.runeGrid) && this.runeGrid.some(r => !r);
+        const runeStockCount = Array.isArray(this.runeInventory) ? this.runeInventory.length : 0;
+        const showRuneEntry = hasOpenRuneSlot && runeStockCount > 0;
         let actions = `
             <button type="button" class="workshop-action workshop-action-primary" data-workshop-action="launch" aria-label="投下 ${state.marbleTypes.length} 枚弹珠">投下 ${state.marbleTypes.length} 枚</button>
-            ${showPinboardEdit ? `<button type="button" class="workshop-action v12-disclosed-highlight" data-workshop-action="edit">编辑钉板</button>` : ''}`;
+            ${showPinboardEdit ? `<button type="button" class="workshop-action v12-disclosed-highlight" data-workshop-action="edit">编辑钉板</button>` : ''}
+            ${showRuneEntry ? `<button type="button" class="workshop-action" data-workshop-action="runes">⚡ 嵌符文(${runeStockCount})</button>` : ''}`;
         if (status === 'ready' && showPinboardEdit) {
             triggerFeatureTip(this, DISCLOSURE_KEYS.PINBOARD_EDIT);
             if (showRuneInfusion) triggerFeatureTip(this, DISCLOSURE_KEYS.RUNE_INFUSION);

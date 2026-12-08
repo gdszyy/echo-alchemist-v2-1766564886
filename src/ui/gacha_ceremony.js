@@ -25,6 +25,7 @@ import {
 } from '../render/marble_craft_renderer.js';
 import { getAmmoTokenCanvas } from '../pixel/ammo_token.js';
 import { getAttrMeta } from './bullet_card.js';
+import { resolveMarblePackArtSpec } from '../data/stage_shop_catalog.js';
 import { showToast } from '../utils/math_utils.js';
 import { Z_INDEX } from './kit/tokens.js';
 
@@ -271,7 +272,7 @@ export function resolveRelicMarblePools(game) {
 /**
  * [Ver 12.0] 计算 40 颗物理球舱的真实概率漏斗配比（直接消费 CONFIG.balance.v12Funnel.gachaChamber）
  */
-export function computeChamberDistribution(game) {
+export function computeChamberDistribution(game, pack = null) {
     const cfg = getGachaChamberConfig();
     const totalBalls = Math.max(10, Math.floor(Number(cfg.totalBalls) || CHAMBER_BALL_COUNT));
     const { unlockedList, lockedList } = resolveRelicMarblePools(game);
@@ -280,6 +281,79 @@ export function computeChamberDistribution(game) {
     const highSpecialCfg = cfg.unlockedCategoryQuotas.highSpecial;
     const rareCoreTypes = Array.isArray(rareCoreCfg.types) ? rareCoreCfg.types : RARE_ELEMENTAL_POOL;
     const highSpecialTypes = Array.isArray(highSpecialCfg.types) ? highSpecialCfg.types : ULTRA_RARE_POOL;
+
+    const isMaterialPack = !!(
+        pack
+        && Array.isArray(pack.marbleTypes)
+        && pack.marbleTypes.length > 0
+        && (
+            pack.preservePackSize === true
+            || pack.source === 'grind_material_pack'
+            || pack.source === 'boss_pack_choice'
+            || !!pack.packDirection
+        )
+    );
+    if (isMaterialPack) {
+        const miracleCount = lockedList.length > 0
+            ? Math.min(1, Math.max(0, Math.floor(Number(cfg.miracleBallCount ?? 1))))
+            : 0;
+        const poolSlots = Math.max(1, totalBalls - miracleCount);
+        const packTypes = pack.marbleTypes.map(t => (t === 'normal' ? 'white' : (t || 'white')));
+        const rawFreq = {};
+        for (const t of packTypes) rawFreq[t] = (rawFreq[t] || 0) + 1;
+
+        const counts = {};
+        let allocated = 0;
+        const entries = Object.entries(rawFreq);
+        for (const [t, cnt] of entries) {
+            const scaled = Math.max(1, Math.round((cnt / packTypes.length) * poolSlots));
+            counts[t] = scaled;
+            allocated += scaled;
+        }
+        // 精确对齐到 poolSlots
+        while (allocated > poolSlots) {
+            const largest = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
+            if (!largest || largest[1] <= 1) break;
+            counts[largest[0]] -= 1;
+            allocated -= 1;
+        }
+        while (allocated < poolSlots) {
+            const targetKey = pack.biasMarble && counts[pack.biasMarble] != null ? pack.biasMarble : (entries[0]?.[0] || 'white');
+            counts[targetKey] = (counts[targetKey] || 0) + 1;
+            allocated += 1;
+        }
+
+        const whiteCount = counts.white || 0;
+        const rareTotal = Object.entries(counts)
+            .filter(([k]) => rareCoreTypes.includes(k))
+            .reduce((s, [, v]) => s + v, 0);
+        const ultraTotal = Object.entries(counts)
+            .filter(([k]) => highSpecialTypes.includes(k))
+            .reduce((s, [, v]) => s + v, 0);
+        const artSpec = resolveMarblePackArtSpec(pack);
+        return {
+            totalBalls,
+            counts,
+            whiteCount,
+            minWhite: whiteCount,
+            bounceCount: counts.bounce || 0,
+            damageCount: counts.damage || 0,
+            specialCount: Math.max(0, poolSlots - whiteCount - (counts.bounce || 0) - (counts.damage || 0)),
+            rareTotal,
+            ultraTotal,
+            miracleCount,
+            unlockedList,
+            lockedList,
+            packMeta: {
+                name: pack.sourceLabel || pack.name || artSpec.title,
+                rarity: pack.rarity || artSpec.rarity || 'rare',
+                packDirection: pack.packDirection || null,
+                biasMarble: pack.biasMarble || null,
+                artSpec,
+                targetDrawCount: packTypes.length,
+            },
+        };
+    }
 
     const unlockedRare = unlockedList.filter(t => rareCoreTypes.includes(t));
     const unlockedUltra = unlockedList.filter(t => highSpecialTypes.includes(t));
@@ -460,14 +534,27 @@ function enrichGachaMarbleMeta(entry) {
 function buildFunnelBag(plan, rng = Math.random, round = 1) {
     const bag = [];
     const nonWhiteIndices = [];
+    const packRar = plan?.packMeta?.rarity || null;
     for (const [type, qty] of Object.entries(plan.counts || {})) {
         for (let i = 0; i < qty; i++) {
             let rarity = resolveMarbleTier({ type });
             if (type !== 'white' && type !== 'normal') {
                 const roll = Number(rng()) || 0;
-                if (round >= 4 && roll < 0.10) rarity = 'legendary';
-                else if (roll < 0.34) rarity = 'epic';
-                else if (roll < 0.72 && rarity === 'common') rarity = 'rare';
+                if (packRar === 'legendary') {
+                    rarity = roll < 0.50 ? 'legendary' : 'epic';
+                } else if (packRar === 'epic') {
+                    if (roll < 0.20) rarity = 'legendary';
+                    else if (roll < 0.85) rarity = 'epic';
+                    else if (rarity === 'common') rarity = 'rare';
+                } else if (packRar === 'rare') {
+                    if (roll < 0.10) rarity = 'legendary';
+                    else if (roll < 0.55) rarity = 'epic';
+                    else if (rarity === 'common') rarity = 'rare';
+                } else {
+                    if (round >= 4 && roll < 0.10) rarity = 'legendary';
+                    else if (roll < 0.34) rarity = 'epic';
+                    else if (roll < 0.72 && rarity === 'common') rarity = 'rare';
+                }
             }
             const idx = bag.length;
             bag.push(enrichGachaMarbleMeta({ type, rarity, miracle: false, name: MARBLE_NAMES[type] || type }));
@@ -510,9 +597,9 @@ function buildFunnelBag(plan, rng = Math.random, round = 1) {
 /**
  * 兜底无头抽取函数（与 40 球物理漏斗共用同一份配比，确保概率 100% 一致）
  */
-export function rollRelicGatedMarbles(game, count = 3, rng = Math.random) {
-    const plan = computeChamberDistribution(game);
-    const bag = buildFunnelBag(plan, rng);
+export function rollRelicGatedMarbles(game, count = 3, rng = Math.random, pack = null) {
+    const plan = computeChamberDistribution(game, pack);
+    const bag = buildFunnelBag(plan, rng, Math.max(1, Math.floor(Number(game?.round) || 1)));
     const results = [];
     const drawCount = Math.max(1, Math.floor(Number(count) || 3));
     for (let i = 0; i < drawCount; i++) {
@@ -2239,7 +2326,7 @@ export function drawFractionatorWorkshopBackdrop(ctx, opts = {}) {
  */
 export function createArcadeGachaEngine(game, options = {}) {
     const rng = typeof options.rng === 'function' ? options.rng : Math.random;
-    const chamberPlan = options.chamberPlan || computeChamberDistribution(game);
+    const chamberPlan = options.chamberPlan || computeChamberDistribution(game, options.pack || null);
     const candidateCount = Math.max(
         1,
         Math.min(30, Math.floor(Number(options.candidateCount ?? getArcadeGachaCandidateCount(game)) || ARCADE_BASE_CANDIDATE_COUNT))
@@ -3595,22 +3682,35 @@ function syncDrawnMarbleMetadataToGame(game, drawnList) {
     }
 }
 
-export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = null } = {}) {
+export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = null, pack = null } = {}) {
     if (typeof document === 'undefined' || typeof document.createElement !== 'function') {
         const fallback = (Array.isArray(fallbackOrCount)
             ? fallbackOrCount
-            : simulateArcadeGachaRun(game).finalMarbles).map(m => enrichGachaMarbleMeta(m));
+            : simulateArcadeGachaRun(game, { pack }).finalMarbles).map(m => enrichGachaMarbleMeta(m));
         onComplete?.(fallback);
         syncDrawnMarbleMetadataToGame(game, fallback);
         return false;
     }
     document.getElementById('gacha-draw-overlay')?.remove();
 
-    const chamberPlan = computeChamberDistribution(game);
+    const activePack = pack || game?.workshopState?.pack || null;
+    const chamberPlan = computeChamberDistribution(game, activePack);
     const compositionText = formatChamberDistributionSummary(chamberPlan);
     const compositionChipsHtml = renderChamberCompositionChipsHtml(chamberPlan);
-    const candidateCount = getArcadeGachaCandidateCount(game);
-    const engine = createArcadeGachaEngine(game, { chamberPlan, candidateCount });
+    const candidateCount = chamberPlan.packMeta?.targetDrawCount
+        ? Math.max(chamberPlan.packMeta.targetDrawCount, getArcadeGachaCandidateCount(game))
+        : getArcadeGachaCandidateCount(game);
+    const engine = createArcadeGachaEngine(game, { chamberPlan, candidateCount, pack: activePack });
+
+    const packBannerHtml = chamberPlan.packMeta?.artSpec
+        ? `<div class="gacha-active-pack-banner" style="display:flex;align-items:center;gap:8px;width:100%;padding:4px 8px;margin-top:4px;border-radius:6px;background:rgba(15,23,42,0.85);border:1px solid ${chamberPlan.packMeta.artSpec.border};">
+            <img src="${chamberPlan.packMeta.artSpec.imgSrc}" alt="${chamberPlan.packMeta.name}" width="26" height="34" style="width:26px;height:34px;object-fit:cover;border-radius:4px;border:1px solid ${chamberPlan.packMeta.artSpec.border};image-rendering:pixelated;flex-shrink:0;" />
+            <div style="min-width:0;flex:1;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                <span style="font-size:10px;padding:1px 5px;border-radius:999px;background:rgba(9,13,22,0.8);border:1px solid ${chamberPlan.packMeta.artSpec.border};color:${chamberPlan.packMeta.artSpec.border};font-weight:700;">${chamberPlan.packMeta.artSpec.rarityLabel}料包</span>
+                <span style="font-size:11px;font-weight:700;color:#f8fafc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${chamberPlan.packMeta.name}</span>
+            </div>
+        </div>`
+        : '';
 
     const root = document.createElement('div');
     root.id = 'gacha-draw-overlay';
@@ -3635,6 +3735,7 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
                     <button type="button" class="pf-mini-btn gacha-codex-btn" data-gacha-codex aria-label="查看分馏仪图鉴说明" title="图鉴说明">📖</button>
                     <button type="button" class="pf-mini-btn" data-gacha-skip>跳过</button>
                 </div>
+                ${packBannerHtml}
             </div>
             <div class="gacha-phase-bar" data-gacha-stage-bar>
                 <span class="gacha-phase-pill is-active" data-stage-pill="1">① 摇球釜(0/${candidateCount})</span>

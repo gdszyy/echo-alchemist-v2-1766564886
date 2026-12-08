@@ -585,6 +585,56 @@ export const rune_launcher_system = {
         return true;
     },
 
+    /**
+     * ui_clearRuneGrid - 一键卸下 3×3 符文盘上所有已镶嵌的符文，全部退回库存
+     */
+    ui_clearRuneGrid() {
+        if (!Array.isArray(this.runeGrid)) return false;
+        const removed = [];
+        for (let i = 0; i < 9; i++) {
+            if (this.runeGrid[i]) {
+                removed.push(this.runeGrid[i]);
+            }
+        }
+        if (removed.length === 0) return false;
+        return this._ui_commitRuneLoadoutChange(() => {
+            for (let i = 0; i < 9; i++) {
+                if (this.runeGrid[i]) {
+                    this.runeInventory.push(this.runeGrid[i]);
+                    this.runeGrid[i] = null;
+                }
+            }
+            this._pendingPlacementRuneIdx = null;
+            this._selectedGridCellIdx = null;
+            return true;
+        }, { requireSave: true });
+    },
+
+    /**
+     * _ui_updateRuneInlinePreview - 立即刷新符文配置面板内联预览条 (#rune-inline-preview)
+     */
+    _ui_updateRuneInlinePreview(rune, hintText = '') {
+        const previewEl = document.getElementById('rune-inline-preview');
+        if (!previewEl) return;
+        const runeId = getRuneId(rune);
+        const def = runeId ? RUNE_DB.find(r => r.id === runeId) : null;
+        if (!def) {
+            previewEl.innerHTML = `<span class="rune-preview-empty">${hintText || '点选下方符文后点击 3×3 槽位镶嵌；点击已镶嵌符文可移动/交换，再点卸下。'}</span>`;
+            previewEl.dataset.hasRune = '0';
+            return;
+        }
+        const lv = (typeof rune === 'object' && rune.level) ? Math.max(1, rune.level) : 1;
+        const statInfo = _ui_getStatInfo(def.baseStat || def.element);
+        const layers = (def.baseStatPerLevel || 1) * lv;
+        previewEl.dataset.hasRune = '1';
+        previewEl.innerHTML = `
+            <span class="rune-preview-icon">${def.icon || '◆'}</span>
+            <span class="rune-preview-body">
+                <strong class="rune-preview-name">${def.name} <em>Lv.${lv}</em></strong>
+                <small class="rune-preview-meta">${statInfo.icon} ${statInfo.name} +${layers}${hintText ? ` · ${hintText}` : ''}</small>
+            </span>
+        `;
+    },
 
     /**
      * ui_initRuneGrid - 初始化符文网格 DOM 并绑定点击事件
@@ -615,32 +665,73 @@ export const rune_launcher_system = {
 
             const activateCell = () => {
                 const runeEntry = this.runeGrid[i];  // [Mixin 正常用法：读取 Game 实例状态]
-                if (runeEntry) {
-                    // 已有符文：移除并放回库存（保留对象格式）
-                    const changed = this._ui_commitRuneLoadoutChange(() => {
-                        this.runeGrid[i] = null;  // [Mixin 正常用法：读取 Game 实例状态]
-                        this.runeInventory.push(runeEntry);  // [Mixin 正常用法：读取 Game 实例状态]
-                        return true;
-                    });
-                    if (changed) {
-                        // @section:rune_grid_remove_audio - 符文格移除音效（400Hz，轻柔确认）
-                        audio.playTone(400, 'sine', 0.08, 0.15);
-                    }
-                } else if (this._pendingPlacementRuneIdx != null) {
-                    // 空格 + 已选中库存符文：直接放置
+                if (this._pendingPlacementRuneIdx != null) {
+                    // 已选中库存符文：直接放置（若该格已有符文则自动替换回库存）
                     const pIdx = this._pendingPlacementRuneIdx;
                     const pEntry = this.runeInventory[pIdx];
                     if (pEntry) {
                         const changed = this._ui_commitRuneLoadoutChange(() => {
+                            const displaced = this.runeGrid[i];
                             this.runeInventory.splice(pIdx, 1);
+                            if (displaced) this.runeInventory.push(displaced);
                             this.runeGrid[i] = pEntry;
                             this._pendingPlacementRuneIdx = null;
+                            this._selectedGridCellIdx = null;
                             return true;
                         });
-                        if (changed) audio.playTone(600, 'sine', 0.1, 0.2);
+                        if (changed) {
+                            this._ui_updateRuneInlinePreview(pEntry, '已镶嵌至槽位');
+                            audio.playTone(600, 'sine', 0.1, 0.2);
+                        }
                     } else {
                         this._pendingPlacementRuneIdx = null;
                     }
+                    return;
+                }
+
+                if (this._selectedGridCellIdx != null) {
+                    const fromIdx = this._selectedGridCellIdx;
+                    if (fromIdx === i) {
+                        // 再次点击当前选中的已镶嵌格：卸下并放回库存
+                        if (runeEntry) {
+                            const changed = this._ui_commitRuneLoadoutChange(() => {
+                                this.runeGrid[i] = null;
+                                this.runeInventory.push(runeEntry);
+                                this._selectedGridCellIdx = null;
+                                return true;
+                            });
+                            if (changed) {
+                                this._ui_updateRuneInlinePreview(null, '已卸下符文并放回库存');
+                                audio.playTone(400, 'sine', 0.08, 0.15);
+                            }
+                        } else {
+                            this._selectedGridCellIdx = null;
+                            this.ui_updateRuneGrid({ announceUnlocks: false });
+                        }
+                    } else {
+                        // 点击另一格：移动或交换
+                        const movedRune = this.runeGrid[fromIdx];
+                        const changed = this._ui_commitRuneLoadoutChange(() => {
+                            const targetRune = this.runeGrid[i];
+                            this.runeGrid[i] = movedRune;
+                            this.runeGrid[fromIdx] = targetRune || null;
+                            this._selectedGridCellIdx = null;
+                            return true;
+                        });
+                        if (changed) {
+                            this._ui_updateRuneInlinePreview(movedRune, '已调整槽位');
+                            audio.playTone(540, 'sine', 0.08, 0.15);
+                        }
+                    }
+                    return;
+                }
+
+                if (runeEntry) {
+                    // 选中已镶嵌符文：支持移动/交换，再点卸下
+                    this._selectedGridCellIdx = i;
+                    this._ui_updateRuneInlinePreview(runeEntry, '已选中：点其他格移动/交换，再点本格卸下');
+                    this.ui_updateRuneGrid({ announceUnlocks: false });
+                    audio.playTone(520, 'sine', 0.05, 0.1);
                 } else {
                     // 空格：打开符文选择器
                     this._pendingRuneGridIndex = i;
@@ -648,6 +739,74 @@ export const rune_launcher_system = {
                 }
             };
             cell.addEventListener('click', activateCell);
+            cell.addEventListener('mouseenter', () => {
+                if (this.runeGrid[i]) {
+                    this._ui_updateRuneInlinePreview(this.runeGrid[i], '点击移动或再点卸下');
+                }
+            });
+            cell.addEventListener('dragstart', e => {
+                if (!this.runeGrid[i]) {
+                    e.preventDefault();
+                    return;
+                }
+                e.dataTransfer?.setData('text/plain', JSON.stringify({ source: 'grid', index: i }));
+                cell.classList.add('rune-cell-dragging');
+            });
+            cell.addEventListener('dragend', () => {
+                cell.classList.remove('rune-cell-dragging');
+            });
+            cell.addEventListener('dragover', e => {
+                e.preventDefault();
+                cell.classList.add('rune-cell-dragover');
+            });
+            cell.addEventListener('dragleave', () => {
+                cell.classList.remove('rune-cell-dragover');
+            });
+            cell.addEventListener('drop', e => {
+                e.preventDefault();
+                cell.classList.remove('rune-cell-dragover');
+                let payload = null;
+                try {
+                    payload = JSON.parse(e.dataTransfer?.getData('text/plain') || 'null');
+                } catch (_) {
+                    payload = null;
+                }
+                if (!payload) return;
+                if (payload.source === 'inventory') {
+                    const invIdx = Number(payload.index);
+                    const invRune = this.runeInventory?.[invIdx];
+                    if (!invRune) return;
+                    const changed = this._ui_commitRuneLoadoutChange(() => {
+                        const displaced = this.runeGrid[i];
+                        this.runeInventory.splice(invIdx, 1);
+                        if (displaced) this.runeInventory.push(displaced);
+                        this.runeGrid[i] = invRune;
+                        this._pendingPlacementRuneIdx = null;
+                        this._selectedGridCellIdx = null;
+                        return true;
+                    });
+                    if (changed) {
+                        this._ui_updateRuneInlinePreview(invRune, '已拖入槽位');
+                        audio.playTone(600, 'sine', 0.1, 0.2);
+                    }
+                } else if (payload.source === 'grid') {
+                    const fromIdx = Number(payload.index);
+                    if (Number.isInteger(fromIdx) && fromIdx >= 0 && fromIdx < 9 && fromIdx !== i && this.runeGrid[fromIdx]) {
+                        const moved = this.runeGrid[fromIdx];
+                        const changed = this._ui_commitRuneLoadoutChange(() => {
+                            const displaced = this.runeGrid[i];
+                            this.runeGrid[i] = moved;
+                            this.runeGrid[fromIdx] = displaced || null;
+                            this._selectedGridCellIdx = null;
+                            return true;
+                        });
+                        if (changed) {
+                            this._ui_updateRuneInlinePreview(moved, '已交换槽位');
+                            audio.playTone(540, 'sine', 0.08, 0.15);
+                        }
+                    }
+                }
+            });
             cell.addEventListener('keydown', event => {
                 if (event.key !== 'Enter' && event.key !== ' ') return;
                 event.preventDefault();
@@ -937,6 +1096,9 @@ export const rune_launcher_system = {
      */
     ui_updateRuneGrid({ announceUnlocks = true } = {}) {
         // 1. 更新每个格子的显示
+        const pendingRune = this._pendingPlacementRuneIdx != null
+            ? this.runeInventory?.[this._pendingPlacementRuneIdx]
+            : null;
         for (let i = 0; i < 9; i++) {
             const cell = document.getElementById(`rune-cell-${i}`);
             if (!cell) continue;
@@ -945,7 +1107,15 @@ export const rune_launcher_system = {
             // 兼容新旧格式：提取符文 ID
             const runeId = getRuneId(runeEntry);
             const prevState = cell.dataset.state || 'idle';
+            cell.classList.remove('rune-cell-targetable', 'rune-cell-will-trigger', 'rune-cell-selected');
+            if (this._selectedGridCellIdx === i && runeId) {
+                cell.dataset.selected = '1';
+                cell.classList.add('rune-cell-selected');
+            } else {
+                delete cell.dataset.selected;
+            }
             if (runeId) {
+                cell.draggable = true;
                 const runeDef = RUNE_DB.find(r => r.id === runeId);
                 // 获取符文等级（新格式有 level，旧格式默认为 1）
                 const runeLevel = (typeof runeEntry === 'object' && runeEntry.level) ? runeEntry.level : 1;
@@ -964,7 +1134,19 @@ export const rune_launcher_system = {
                     cell.classList.add('rune-slot-place');
                 }
             } else {
-                cell.innerHTML = '';
+                cell.draggable = false;
+                let previewHtml = '';
+                if (pendingRune) {
+                    cell.classList.add('rune-cell-targetable');
+                    const willTrigger = getNewRunewordsOnPlacement(this.runeGrid, i, pendingRune, RUNEWORD_DB);
+                    if (willTrigger.length > 0) {
+                        cell.classList.add('rune-cell-will-trigger');
+                        previewHtml = '<span class="rune-cell-trigger-badge">✦ 激活</span>';
+                    }
+                } else if (this._selectedGridCellIdx != null) {
+                    cell.classList.add('rune-cell-targetable');
+                }
+                cell.innerHTML = previewHtml;
                 cell.dataset.state = 'idle';
                 cell.classList.remove('rune-slot-place');
             }
@@ -1177,6 +1359,7 @@ export const rune_launcher_system = {
             const isPending = this._pendingPlacementRuneIdx === idx;
 
             const card = document.createElement('div');
+            card.draggable = true;
             card.className = [
                 'rune-list-card cursor-pointer select-none',
                 isPending
@@ -1195,13 +1378,26 @@ export const rune_launcher_system = {
                 </div>
                 ${isPending ? '<span class="text-amber-300 text-sm shrink-0">→</span>' : ''}
             `;
+            card.addEventListener('mouseenter', () => {
+                this._ui_updateRuneInlinePreview(runeEntry, '点击选中后点 3×3 槽位镶嵌，或直接拖入');
+            });
+            card.addEventListener('dragstart', e => {
+                e.dataTransfer?.setData('text/plain', JSON.stringify({ source: 'inventory', index: idx }));
+                this._pendingPlacementRuneIdx = idx;
+                this._selectedGridCellIdx = null;
+                this._ui_updateRuneInlinePreview(runeEntry, '拖到目标 3×3 槽位松手即可镶嵌');
+            });
             card.addEventListener('click', () => {
+                this._selectedGridCellIdx = null;
                 if (this._pendingPlacementRuneIdx === idx) {
                     this._pendingPlacementRuneIdx = null;
+                    this._ui_updateRuneInlinePreview(null);
                 } else {
                     this._pendingPlacementRuneIdx = idx;
+                    this._ui_updateRuneInlinePreview(runeEntry, '已选中：点击上方高亮槽位镶嵌');
                 }
                 this._ui_renderLauncherInventory();
+                this.ui_updateRuneGrid({ announceUnlocks: false });
                 try { audio.playTone(700, 'sine', 0.06, 0.08); } catch(e) {}
             });
             container.appendChild(card);

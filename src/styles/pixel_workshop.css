@@ -180,3 +180,99 @@ html.art-pixel body:not(.pc-mode) #info-drawer .enemy-info-close {
     display: flex; align-items: center; justify-content: center;
     font-size: 14px;
 }
+
+/* === Ver 16.7: #phase-rune-launcher Dark-Alchemy Obsidian + Brass + Arcane-Violet UX === */
+#phase-rune-launcher {
+    background: radial-gradient(circle at 50% 18%, rgba(44, 30, 74, 0.96) 0%, rgba(12, 16, 28, 0.99) 72%);
+    border-top: 2px solid #8c6a32;
+}
+#phase-rune-launcher .rune-grid-cell[data-state="idle"] {
+    background: linear-gradient(180deg, rgba(16, 20, 34, 0.92), rgba(9, 12, 22, 0.96));
+    border: 1px solid #3c4d63;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+#phase-rune-launcher .rune-grid-cell.rune-cell-targetable {
+    border-color: #d4a656;
+    box-shadow: 0 0 10px rgba(212, 166, 86, 0.35), inset 0 0 8px rgba(212, 166, 86, 0.14);
+}
+#phase-rune-launcher .rune-grid-cell.rune-cell-will-trigger {
+    border-color: #c084fc;
+    background: linear-gradient(180deg, rgba(64, 30, 96, 0.52), rgba(22, 14, 42, 0.92));
+    box-shadow: 0 0 14px rgba(192, 132, 252, 0.55), inset 0 0 10px rgba(192, 132, 252, 0.25);
+}
+#phase-rune-launcher .rune-grid-cell.rune-cell-selected {
+    border-color: #fbbf24;
+    box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.65), 0 0 14px rgba(251, 191, 36, 0.45);
+}
+#phase-rune-launcher .rune-grid-cell.rune-cell-dragover {
+    border-color: #38bdf8;
+    transform: scale(1.04);
+}
+#phase-rune-launcher .rune-cell-trigger-badge {
+    font-size: 10px;
+    line-height: 1;
+    padding: 2px 4px;
+    border-radius: 4px;
+    background: rgba(126, 34, 206, 0.85);
+    border: 1px solid #e9d5ff;
+    color: #fdf4ff;
+    font-weight: 700;
+    pointer-events: none;
+}
+#rune-inline-preview {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 38px;
+    padding: 6px 10px;
+    margin: 6px 0;
+    border-radius: 8px;
+    background: linear-gradient(180deg, rgba(20, 25, 40, 0.95), rgba(11, 14, 24, 0.98));
+    border: 1px solid #5b4a2b;
+    box-shadow: inset 0 1px 0 rgba(244, 210, 128, 0.14);
+}
+#rune-inline-preview[data-has-rune="1"] {
+    border-color: #b48a46;
+}
+#rune-inline-preview .rune-preview-empty {
+    font-size: 11px;
+    color: #94a3b8;
+    line-height: 1.35;
+}
+#rune-inline-preview .rune-preview-icon {
+    font-size: 18px;
+    line-height: 1;
+    flex-shrink: 0;
+}
+#rune-inline-preview .rune-preview-body {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+#rune-inline-preview .rune-preview-name {
+    font-size: 12px;
+    color: #fde68a;
+    line-height: 1.25;
+}
+#rune-inline-preview .rune-preview-name em {
+    font-style: normal;
+    color: #c084fc;
+    font-size: 11px;
+}
+#rune-inline-preview .rune-preview-meta {
+    font-size: 11px;
+    color: #cbd5e1;
+    line-height: 1.25;
+}
+#phase-rune-launcher .rune-list-card {
+    background: linear-gradient(180deg, rgba(22, 27, 42, 0.92), rgba(12, 16, 26, 0.96));
+    border: 1px solid #3c4d63;
+    border-radius: 8px;
+    padding: 6px 8px;
+}
+#phase-rune-launcher .rune-list-card--pending {
+    border-color: #fbbf24;
+    background: linear-gradient(180deg, rgba(66, 45, 16, 0.55), rgba(20, 16, 24, 0.95));
+    box-shadow: 0 0 10px rgba(251, 191, 36, 0.3);
+}
+

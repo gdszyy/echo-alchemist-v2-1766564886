@@ -2311,7 +2311,23 @@ export function openRuneAnvilForge(game, options = {}) {
         } else {
             const out = forgeSession.claimedOutput || forgeSession.currentRune;
             const tok = RUNE_RARITY_FRAME_TOKENS[out?.rarity] || RUNE_RARITY_FRAME_TOKENS.common;
-            els.strip.innerHTML = `<span style="font-size:11.5px;font-weight:900;color:${tok.text};">✨ 已入符文仓库：${out?.icon || '🔮'} ${out?.name || '符文'}（${tok.name}）</span>`;
+            const hasEmptySlot = Array.isArray(game?.runeGrid) ? game.runeGrid.some(c => !c) : true;
+            const equipCta = (forgeSession.phase === 'claimed' && typeof game?.ui_openRuneLauncher === 'function')
+                ? `<button type="button" data-raf="equip-runes" style="margin-left:8px;padding:3px 9px;border-radius:6px;border:1px solid #fbbf24;background:linear-gradient(180deg,#b45309,#78350f);color:#fef3c7;font-size:11px;font-weight:800;cursor:pointer;">⚡ 立即镶嵌${hasEmptySlot ? '' : '配置'}</button>`
+                : '';
+            els.strip.innerHTML = `<span style="font-size:11.5px;font-weight:900;color:${tok.text};">✨ 已入符文仓库：${out?.icon || '🔮'} ${out?.name || '符文'}（${tok.name}）</span>${equipCta}`;
+            const equipBtn = els.strip.querySelector('[data-raf="equip-runes"]');
+            if (equipBtn) {
+                equipBtn.addEventListener('click', (ev) => {
+                    ev.stopPropagation();
+                    audio.playUiClick('confirm');
+                    closeRuneAnvilForge(game);
+                    if (typeof options.onComplete === 'function' && (uiState.didCompleteAnyForge || uiState.committedWork)) {
+                        options.onComplete(forgeSession.claimedOutput || null);
+                    }
+                    setTimeout(() => { game.ui_openRuneLauncher?.(); }, 40);
+                });
+            }
         }
 
         // 4) 底部 64px 触控双大按钮

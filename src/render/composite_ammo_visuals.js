@@ -217,19 +217,19 @@ function traceBodyPath(ctx, r, shapeMode) {
         ctx.lineTo(r * 0.56, r * 0.34);       // 下刃锋
         ctx.closePath();
     } else if (shapeMode === 'arrow') {
-        // 细长锐利「破甲晶石长矛/矢刃」轮廓：前锋 +1.92r，双侧后掠晶翼 (-0.85r, ±0.78r)，尾羽燕尾 -1.48r
+        // 细长锐利「破甲棱晶长枪」轮廓：+1.92r 棱晶枪尖，双侧紧致破风斜翼 (-0.85r, ±0.44r)，-1.28r 燕尾
         ctx.moveTo(r * 1.92, 0);
-        ctx.lineTo(r * 0.68, -r * 0.24);
-        ctx.lineTo(r * 0.04, -r * 0.19);
-        ctx.lineTo(-r * 0.85, -r * 0.78);
-        ctx.lineTo(-r * 0.72, -r * 0.23);
-        ctx.lineTo(-r * 1.48, -r * 0.34);
-        ctx.lineTo(-r * 1.12, 0);
-        ctx.lineTo(-r * 1.48, r * 0.34);
-        ctx.lineTo(-r * 0.72, r * 0.23);
-        ctx.lineTo(-r * 0.85, r * 0.78);
-        ctx.lineTo(r * 0.04, r * 0.19);
-        ctx.lineTo(r * 0.68, r * 0.24);
+        ctx.lineTo(r * 0.56, -r * 0.24);
+        ctx.lineTo(-r * 0.16, -r * 0.30);
+        ctx.lineTo(-r * 0.85, -r * 0.44);
+        ctx.lineTo(-r * 0.72, -r * 0.18);
+        ctx.lineTo(-r * 1.28, -r * 0.24);
+        ctx.lineTo(-r * 0.96, 0);
+        ctx.lineTo(-r * 1.28, r * 0.24);
+        ctx.lineTo(-r * 0.72, r * 0.18);
+        ctx.lineTo(-r * 0.85, r * 0.44);
+        ctx.lineTo(-r * 0.16, r * 0.30);
+        ctx.lineTo(r * 0.56, r * 0.24);
         ctx.closePath();
     } else {
         ctx.arc(0, 0, r, 0, Math.PI * 2);
@@ -1139,42 +1139,85 @@ export function drawCompositeAmmo(ctx, recipe, opts = {}) {
             ctx.lineTo(-r * 0.36, r * 0.66);
             ctx.stroke();
         } else {
-            // 破甲晶石长矛/矢刃（严格仅 pierce > 0）
-            const spearGrad = ctx.createLinearGradient(-r * 1.48, 0, r * 1.92, 0);
-            spearGrad.addColorStop(0, p.bounce > 0 ? COMPOSITE_COLORS.bounce : '#581c87');
-            spearGrad.addColorStop(0.45, COMPOSITE_COLORS.pierce);
-            spearGrad.addColorStop(0.82, '#e879f9');
-            spearGrad.addColorStop(1, '#fdf4ff');
-            ctx.fillStyle = spearGrad;
+            // [Ver 16.7] 锻造暗金炼金「破甲棱晶长枪」：上下双面 3D 金属明暗分面 + 黄铜箍环 + 嵌入式晶体核心
+            ctx.fillStyle = '#3b0764';
             ctx.fill();
-            ctx.strokeStyle = COMPOSITE_COLORS.pierceLight;
-            ctx.shadowColor = COMPOSITE_COLORS.pierce;
-            ctx.shadowBlur = Math.max(2.6, r * 0.42);
-            ctx.lineWidth = Math.max(1.05, r * 0.13);
+
+            // 上半高光冷紫银斜切面
+            const topFacet = ctx.createLinearGradient(-r * 1.28, -r * 0.35, r * 1.92, 0);
+            topFacet.addColorStop(0, '#7e22ce');
+            topFacet.addColorStop(0.5, '#c084fc');
+            topFacet.addColorStop(0.88, '#f5f3ff');
+            topFacet.addColorStop(1, '#ffffff');
+            ctx.fillStyle = topFacet;
+            ctx.beginPath();
+            ctx.moveTo(r * 1.92, 0);
+            ctx.lineTo(r * 0.56, -r * 0.24);
+            ctx.lineTo(-r * 0.16, -r * 0.30);
+            ctx.lineTo(-r * 0.85, -r * 0.44);
+            ctx.lineTo(-r * 0.72, -r * 0.18);
+            ctx.lineTo(-r * 1.28, -r * 0.24);
+            ctx.lineTo(-r * 0.96, 0);
+            ctx.closePath();
+            ctx.fill();
+
+            // 下半深曜石紫阴影切面
+            const botFacet = ctx.createLinearGradient(-r * 1.28, 0, r * 1.92, r * 0.35);
+            botFacet.addColorStop(0, '#1e1b4b');
+            botFacet.addColorStop(0.55, '#4c1d95');
+            botFacet.addColorStop(1, '#9333ea');
+            ctx.fillStyle = botFacet;
+            ctx.beginPath();
+            ctx.moveTo(r * 1.92, 0);
+            ctx.lineTo(-r * 0.96, 0);
+            ctx.lineTo(-r * 1.28, r * 0.24);
+            ctx.lineTo(-r * 0.72, r * 0.18);
+            ctx.lineTo(-r * 0.85, r * 0.44);
+            ctx.lineTo(-r * 0.16, r * 0.30);
+            ctx.lineTo(r * 0.56, r * 0.24);
+            ctx.closePath();
+            ctx.fill();
+
+            // 暗黑墨线外轮廓（替代模糊霓虹溢光）
+            traceBodyPath(ctx, r, shapeMode);
+            ctx.strokeStyle = '#090d16';
+            ctx.lineWidth = Math.max(1.2, r * 0.14);
             ctx.stroke();
-            ctx.shadowBlur = 0;
-            // 高对比中脊亮线
-            ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+
+            // 做旧黄铜箍环（-0.18r ~ -0.46r 夹持晶体核）
+            ctx.fillStyle = '#b45309';
+            ctx.strokeStyle = '#fbbf24';
+            ctx.lineWidth = Math.max(0.75, r * 0.08);
+            ctx.fillRect(-r * 0.46, -r * 0.24, r * 0.28, r * 0.48);
+            ctx.strokeRect(-r * 0.46, -r * 0.24, r * 0.28, r * 0.48);
+
+            // 锐利中脊脊线与枪尖冷芒
+            const ridgeGrad = ctx.createLinearGradient(-r * 0.96, 0, r * 1.92, 0);
+            ridgeGrad.addColorStop(0, '#a855f7');
+            ridgeGrad.addColorStop(0.65, '#f5d0fe');
+            ridgeGrad.addColorStop(1, '#ffffff');
+            ctx.strokeStyle = ridgeGrad;
             ctx.lineWidth = Math.max(0.95, r * 0.11);
             ctx.beginPath();
-            ctx.moveTo(-r * 1.10, 0);
-            ctx.lineTo(r * 1.88, 0);
+            ctx.moveTo(-r * 0.96, 0);
+            ctx.lineTo(r * 1.92, 0);
             ctx.stroke();
-            // 前端破风激波折线
-            ctx.strokeStyle = 'rgba(245, 208, 254, 0.88)';
-            ctx.lineWidth = Math.max(0.85, r * 0.095);
+
+            // 枪尖前沿微芒针刺（紧凑不浮夸）
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.88)';
+            ctx.lineWidth = Math.max(0.8, r * 0.08);
             ctx.beginPath();
-            ctx.moveTo(r * 1.24, -r * 0.48);
-            ctx.lineTo(r * 2.02, 0);
-            ctx.lineTo(r * 1.24, r * 0.48);
+            ctx.moveTo(r * 1.25, -r * 0.14);
+            ctx.lineTo(r * 1.82, 0);
+            ctx.lineTo(r * 1.25, r * 0.14);
             ctx.stroke();
         }
         ctx.restore();
     }
 
-    // 核心本体：统一单引擎调用（isArrow 缩小为镶嵌在矛身中后部的迷你宝石核心，彻底消除圆球感）
-    const coreR = shapeMode === 'sword' ? r * 0.68 : (isArrow ? r * 0.44 : r);
-    const arrowCoreShift = isArrow ? -r * 0.12 : 0;
+    // 核心本体：统一单引擎调用（isArrow 缩小为镶嵌在黄铜箍环处的迷你晶体核）
+    const coreR = shapeMode === 'sword' ? r * 0.68 : (isArrow ? r * 0.36 : r);
+    const arrowCoreShift = isArrow ? -r * 0.22 : 0;
     drawUnifiedOrb(ctx, {
         x: arrowCoreShift * Math.cos(angle),
         y: arrowCoreShift * Math.sin(angle),

@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>回声炼金师 (Echo Alchemist) - Ver 16.0</title>
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
-    <link id="workshop-editor-styles" rel="stylesheet" href="src/styles/workshop_editor.css?v=20261208-v166">
-    <link rel="stylesheet" href="src/styles/pinboard_infusion.css?v=20261208-v166">
+    <link id="workshop-editor-styles" rel="stylesheet" href="src/styles/workshop_editor.css?v=20261208-v167">
+    <link rel="stylesheet" href="src/styles/pinboard_infusion.css?v=20261208-v167">
     <script>
     // [美术模式] 首帧前给 <html> 加 art-pixel / art-bitmap 类（规则与 src/render/art_mode.js 一致：
     // URL ?art=pixel|bitmap > localStorage ea_art_mode > 默认 pixel）。详见 docs/design/pixel_art_mode.md。
@@ -4996,27 +4996,27 @@
         }
     </style>
     <!-- Phase 5A: 位图化 UI 样式覆盖层 -->
-    <link rel="stylesheet" href="src/styles/bitmap_ui.css?v=20261208-v166">
+    <link rel="stylesheet" href="src/styles/bitmap_ui.css?v=20261208-v167">
     <!-- 像素风：位图 url() → 程序化像素图变量（生成文件，仅像素模式由解析器同步插入，保证首帧不拉原图）
          + Tailwind 颜色 → 像素调色板（生成文件）+ 像素主题层（均按 html.art-pixel 作用域，位图模式下不生效） -->
     <script>
     if (document.documentElement.classList.contains('art-pixel')) {
-        document.write('<link rel="stylesheet" id="pixel-assets-css" href="src/styles/pixel_assets.css?v=20261208-v166">');
-        document.write('<link rel="stylesheet" id="pixel-palette-css" href="src/styles/pixel_palette.css?v=20261208-v166">');
+        document.write('<link rel="stylesheet" id="pixel-assets-css" href="src/styles/pixel_assets.css?v=20261208-v167">');
+        document.write('<link rel="stylesheet" id="pixel-palette-css" href="src/styles/pixel_palette.css?v=20261208-v167">');
     }
     </script>
     <!-- L0 统一暗黑炼金像素 UI 设计令牌与原子组件样式基座 -->
-    <link rel="stylesheet" href="src/ui/kit/tokens.css?v=20261208-v166">
+    <link rel="stylesheet" href="src/ui/kit/tokens.css?v=20261208-v167">
     <!-- 1 号标杆场景（三选一炼金圆桌）· diegetic 材质令牌与浮雕层 -->
-    <link rel="stylesheet" href="src/styles/diegetic_tokens.css?v=20261208-v166">
-    <link rel="stylesheet" href="src/styles/workshop_hall_diegetic.css?v=20261208-v166">
-    <link rel="stylesheet" href="src/styles/pixel_theme.css?v=20261208-v166">
-    <link rel="stylesheet" href="src/styles/pixel_workshop.css?v=20261208-v166">
-    <link rel="stylesheet" href="src/styles/workshop_flow.css?v=20261208-v166">
-    <link rel="stylesheet" href="src/styles/plinko_fusion.css?v=20261208-v166">
-    <link rel="stylesheet" href="src/styles/marble_shop.css?v=20261208-v166">
-    <link rel="stylesheet" href="src/styles/pixel_rooms.css?v=20261208-v166">
-    <link rel="stylesheet" href="src/styles/pixel_training.css?v=20261208-v166">
+    <link rel="stylesheet" href="src/styles/diegetic_tokens.css?v=20261208-v167">
+    <link rel="stylesheet" href="src/styles/workshop_hall_diegetic.css?v=20261208-v167">
+    <link rel="stylesheet" href="src/styles/pixel_theme.css?v=20261208-v167">
+    <link rel="stylesheet" href="src/styles/pixel_workshop.css?v=20261208-v167">
+    <link rel="stylesheet" href="src/styles/workshop_flow.css?v=20261208-v167">
+    <link rel="stylesheet" href="src/styles/plinko_fusion.css?v=20261208-v167">
+    <link rel="stylesheet" href="src/styles/marble_shop.css?v=20261208-v167">
+    <link rel="stylesheet" href="src/styles/pixel_rooms.css?v=20261208-v167">
+    <link rel="stylesheet" href="src/styles/pixel_training.css?v=20261208-v167">
 </head>
 <body>
 <div id="app-wrapper">
@@ -5268,16 +5268,23 @@
 
             <!-- 符文网格区域 -->
             <div class="mb-6">
-                <div class="flex items-center justify-between mb-3">
-                    <div class="text-xs text-purple-300/60 tracking-widest uppercase">符文配置 — 3×3</div>
-                    <button onclick="game.ui_autoArrangeRunes()" class="flex items-center gap-1 px-2.5 py-1 bg-amber-900/30 border border-amber-600/40 rounded-lg hover:bg-amber-800/40 hover:border-amber-400/60 transition-all text-[10px] font-bold text-amber-300 hover:text-amber-100" title="自动将库存符文排布到网格以触发最多词条">
-                        <span>⚡</span>
-                        <span>一键排布</span>
-                    </button>
+                <div class="flex items-center justify-between mb-3 gap-2">
+                    <div class="text-xs text-purple-300/80 tracking-widest uppercase">符文配置 — 3×3</div>
+                    <div class="flex items-center gap-1.5">
+                        <button onclick="game.ui_clearRuneGrid()" class="flex items-center gap-1 px-2.5 py-1 bg-slate-900/70 border border-slate-600/60 rounded-lg hover:border-rose-400/60 transition-all text-[10px] font-bold text-slate-300 hover:text-rose-200" title="将网格内符文全部卸回仓库">
+                            <span>↩</span>
+                            <span>一键全卸</span>
+                        </button>
+                        <button onclick="game.ui_autoArrangeRunes()" class="flex items-center gap-1 px-2.5 py-1 bg-amber-900/30 border border-amber-600/40 rounded-lg hover:bg-amber-800/40 hover:border-amber-400/60 transition-all text-[10px] font-bold text-amber-300 hover:text-amber-100" title="自动将库存符文排布到网格以触发最多词条">
+                            <span>⚡</span>
+                            <span>一键排布</span>
+                        </button>
+                    </div>
                 </div>
                 <div id="rune-grid-container" class="grid grid-cols-3 gap-3 mx-auto" style="max-width: 240px;">
                     <!-- 9 个格子由 JS 动态生成 -->
                 </div>
+                <div id="rune-inline-preview" class="rune-inline-preview mt-3" aria-live="polite">点选下方符文可直接预览属性并高亮可激活「✦ 新词条」的格位</div>
             </div>
 
             <!-- 符文仓库区域 -->
