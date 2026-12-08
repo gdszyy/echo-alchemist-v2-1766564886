@@ -1523,7 +1523,7 @@ export const ui_system = {
             : null;
         const intel = typeof this.sys_getUpcomingBossIntel === 'function'
             ? this.sys_getUpcomingBossIntel()
-            : { round: this.round || 2, chapter: 1, targetRounds: 20, bossName: '伊格尼斯', roundsUntilBoss: 3, vulnLabel: '穿刺/火焰' };
+            : { round: this.round || 2, chapter: 1, targetRounds: (this.campaignMode === 'campaign_100f' || this.saveData?.campaignMode === 'campaign_100f') ? 100 : 20, bossName: '伊格尼斯', roundsUntilBoss: 3, vulnLabel: '穿刺/火焰' };
         const fusionCtx = typeof this.sys_getStandaloneAmmoFusionContext === 'function'
             ? this.sys_getStandaloneAmmoFusionContext()
             : null;

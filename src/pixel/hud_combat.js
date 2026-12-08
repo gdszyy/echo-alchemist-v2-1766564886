@@ -191,12 +191,17 @@ function drawTopBar(game, g, W, topH, hot) {
         combat ? Math.max(0, Math.floor((topH - (digits === '3x5' ? 7 : 9)) / 2)) : cy + 1,
         color, { font: digits });
     let x = 4;
-    // 回合（v10.2：直接内嵌于原生顶栏，如 R2/20，不占战场空间）
-    x += text(`R${game.round || 1}/20`, x, UI.textGold);
+    // 回合（v10.2：直接内嵌于原生顶栏，如 R2/20 或 100F 战役 R2/100，不占战场空间）
+    const intel = typeof game.sys_getUpcomingBossIntel === 'function' ? game.sys_getUpcomingBossIntel() : null;
+    const totalRounds = intel?.targetRounds ?? (
+        (game.campaignMode === 'campaign_100f' || game.saveData?.campaignMode === 'campaign_100f')
+            ? 100
+            : (game.campaignMode === 'endless_101+' ? '∞' : (CONFIG?.gameplay?.targetRounds || 20))
+    );
+    x += text(`R${game.round || 1}/${totalRounds}`, x, UI.textGold);
     x += 5;
     // 首领倒计时 + 破绽属性微型像素图标（零文字压敌人）
     const th = bossThreat(game);
-    const intel = typeof game.sys_getUpcomingBossIntel === 'function' ? game.sys_getUpcomingBossIntel() : null;
     if (th) {
         const danger = th.state !== 'countdown';
         const x0 = x;
