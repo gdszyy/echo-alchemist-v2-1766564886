@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "packName": "dark-alchemy-scheme-c",
   "version": "13.7.0",
-  "generatedAt": "2026-12-08T03:00:19.804Z",
+  "generatedAt": "2026-12-08T03:55:37.512Z",
   "musicalSpec": {
     "key": "D Harmonic Minor / D Phrygian Dominant",
     "rootNote": "D2",
@@ -64,26 +64,26 @@
   "sfx": {
     "gacha_shaker_clink": {
       "urls": [
-        "assets/audio/sfx/gacha_shaker_clink_01.wav",
-        "assets/audio/sfx/gacha_shaker_clink_02.wav"
+        "assets/audio/sfx/gacha_shaker_clink_v1.ogg",
+        "assets/audio/sfx/gacha_shaker_clink_v2.ogg"
       ],
       "bus": "peg",
-      "gain": 0.24,
+      "gain": 0.28,
       "rateRange": [
         0.94,
         1.08
       ],
-      "mixMode": "layer",
+      "mixMode": "replace",
       "expectedPattern": "assets/audio/sfx/gacha_shaker_clink_*.ogg",
       "label": "混汞摇球釜玻璃珠与黄铜碰撞"
     },
     "gacha_gate_open": {
       "urls": [
-        "assets/audio/sfx/gacha_gate_open_01.wav",
-        "assets/audio/sfx/gacha_gate_open_02.wav"
+        "assets/audio/sfx/gacha_gate_open_v1.ogg",
+        "assets/audio/sfx/gacha_gate_open_v2.ogg"
       ],
       "bus": "peg",
-      "gain": 0.34,
+      "gain": 0.36,
       "rateRange": [
         0.96,
         1.04
@@ -94,26 +94,26 @@
     },
     "gacha_wheel_open": {
       "urls": [
-        "assets/audio/sfx/gacha_wheel_open_01.wav",
-        "assets/audio/sfx/gacha_wheel_open_02.wav"
+        "assets/audio/sfx/gacha_wheel_open_v1.ogg",
+        "assets/audio/sfx/gacha_wheel_open_v2.ogg"
       ],
       "bus": "peg",
-      "gain": 0.28,
+      "gain": 0.3,
       "rateRange": [
         0.96,
         1.06
       ],
-      "mixMode": "layer",
+      "mixMode": "replace",
       "expectedPattern": "assets/audio/sfx/gacha_wheel_open_*.ogg",
       "label": "十二曜黄铜分馏轮绿金通行棘轮"
     },
     "gacha_wheel_locked": {
       "urls": [
-        "assets/audio/sfx/gacha_wheel_locked_01.wav",
-        "assets/audio/sfx/gacha_wheel_locked_02.wav"
+        "assets/audio/sfx/gacha_wheel_locked_v1.ogg",
+        "assets/audio/sfx/gacha_wheel_locked_v2.ogg"
       ],
       "bus": "peg",
-      "gain": 0.34,
+      "gain": 0.36,
       "rateRange": [
         0.94,
         1.04
@@ -124,86 +124,86 @@
     },
     "gacha_rare_slowmo": {
       "urls": [
-        "assets/audio/sfx/gacha_rare_slowmo_01.wav",
-        "assets/audio/sfx/gacha_rare_slowmo_02.wav"
+        "assets/audio/sfx/gacha_rare_slowmo_v1.ogg",
+        "assets/audio/sfx/gacha_rare_slowmo_v2.ogg"
       ],
       "bus": "hall",
-      "gain": 0.42,
+      "gain": 0.44,
       "rateRange": [
         0.98,
         1.02
       ],
-      "mixMode": "layer",
+      "mixMode": "replace",
       "expectedPattern": "assets/audio/sfx/gacha_rare_slowmo_*.ogg",
       "label": "高稀有度金光时间膨胀与大教堂圣钟"
     },
     "gacha_golden_reveal": {
       "urls": [
-        "assets/audio/sfx/gacha_golden_reveal_01.wav",
-        "assets/audio/sfx/gacha_golden_reveal_02.wav"
+        "assets/audio/sfx/gacha_golden_reveal_v1.ogg",
+        "assets/audio/sfx/gacha_golden_reveal_v2.ogg"
       ],
       "bus": "hall",
-      "gain": 0.46,
+      "gain": 0.48,
       "rateRange": [
         0.99,
         1.01
       ],
-      "mixMode": "layer",
+      "mixMode": "replace",
       "expectedPattern": "assets/audio/sfx/gacha_golden_reveal_*.ogg",
       "label": "高稀有/奇迹珠凯旋出货钟鸣"
     },
     "forge_peg_hit": {
       "urls": [
-        "assets/audio/sfx/forge_peg_hit_01.wav",
-        "assets/audio/sfx/forge_peg_hit_02.wav"
+        "assets/audio/sfx/forge_peg_hit_v1.ogg",
+        "assets/audio/sfx/forge_peg_hit_v2.ogg"
       ],
       "bus": "peg",
-      "gain": 0.24,
+      "gain": 0.26,
       "rateRange": [
         0.92,
         1.12
       ],
-      "mixMode": "layer",
+      "mixMode": "replace",
       "expectedPattern": "assets/audio/sfx/forge_peg_hit_*.ogg",
       "label": "炼金倍率熔炉秘银钉盘撞击"
     },
     "forge_orb_showcase": {
       "urls": [
-        "assets/audio/sfx/forge_orb_showcase_01.wav",
-        "assets/audio/sfx/forge_orb_showcase_02.wav"
+        "assets/audio/sfx/forge_orb_showcase_v1.ogg",
+        "assets/audio/sfx/forge_orb_showcase_v2.ogg"
       ],
       "bus": "hall",
-      "gain": 0.36,
+      "gain": 0.38,
       "rateRange": [
         0.96,
         1.06
       ],
-      "mixMode": "layer",
+      "mixMode": "replace",
       "expectedPattern": "assets/audio/sfx/forge_orb_showcase_*.ogg",
       "label": "3D 元素珠慢动作特写悬停折射"
     },
     "forge_evolve_burst": {
       "urls": [
-        "assets/audio/sfx/forge_evolve_burst_01.wav",
-        "assets/audio/sfx/forge_evolve_burst_02.wav"
+        "assets/audio/sfx/forge_evolve_burst_v1.ogg",
+        "assets/audio/sfx/forge_evolve_burst_v2.ogg"
       ],
       "bus": "hall",
-      "gain": 0.48,
+      "gain": 0.5,
       "rateRange": [
         0.98,
         1.02
       ],
-      "mixMode": "layer",
+      "mixMode": "replace",
       "expectedPattern": "assets/audio/sfx/forge_evolve_burst_*.ogg",
       "label": "齐心融核进化淬火光爆"
     },
     "refine_quench_ok": {
       "urls": [
-        "assets/audio/sfx/refine_quench_ok_01.wav",
-        "assets/audio/sfx/refine_quench_ok_02.wav"
+        "assets/audio/sfx/refine_quench_ok_v1.ogg",
+        "assets/audio/sfx/refine_quench_ok_v2.ogg"
       ],
       "bus": "hall",
-      "gain": 0.46,
+      "gain": 0.48,
       "rateRange": [
         0.98,
         1.03
@@ -214,11 +214,11 @@
     },
     "refine_crack": {
       "urls": [
-        "assets/audio/sfx/refine_crack_01.wav",
-        "assets/audio/sfx/refine_crack_02.wav"
+        "assets/audio/sfx/refine_crack_v1.ogg",
+        "assets/audio/sfx/refine_crack_v2.ogg"
       ],
       "bus": "peg",
-      "gain": 0.4,
+      "gain": 0.42,
       "rateRange": [
         0.95,
         1.06
@@ -229,11 +229,11 @@
     },
     "combat_shoot": {
       "urls": [
-        "assets/audio/sfx/combat_shoot_01.wav",
-        "assets/audio/sfx/combat_shoot_02.wav"
+        "assets/audio/sfx/combat_shoot_v1.ogg",
+        "assets/audio/sfx/combat_shoot_v2.ogg"
       ],
       "bus": "master",
-      "gain": 0.3,
+      "gain": 0.32,
       "rateRange": [
         0.94,
         1.08
@@ -244,11 +244,11 @@
     },
     "combat_hit_pyro": {
       "urls": [
-        "assets/audio/sfx/combat_hit_pyro_01.wav",
-        "assets/audio/sfx/combat_hit_pyro_02.wav"
+        "assets/audio/sfx/combat_hit_pyro_v1.ogg",
+        "assets/audio/sfx/combat_hit_pyro_v2.ogg"
       ],
       "bus": "hall",
-      "gain": 0.34,
+      "gain": 0.36,
       "rateRange": [
         0.92,
         1.06
@@ -259,11 +259,11 @@
     },
     "combat_hit_cryo": {
       "urls": [
-        "assets/audio/sfx/combat_hit_cryo_01.wav",
-        "assets/audio/sfx/combat_hit_cryo_02.wav"
+        "assets/audio/sfx/combat_hit_cryo_v1.ogg",
+        "assets/audio/sfx/combat_hit_cryo_v2.ogg"
       ],
       "bus": "hall",
-      "gain": 0.34,
+      "gain": 0.36,
       "rateRange": [
         0.96,
         1.1
@@ -274,11 +274,11 @@
     },
     "combat_hit_lightning": {
       "urls": [
-        "assets/audio/sfx/combat_hit_lightning_01.wav",
-        "assets/audio/sfx/combat_hit_lightning_02.wav"
+        "assets/audio/sfx/combat_hit_lightning_v1.ogg",
+        "assets/audio/sfx/combat_hit_lightning_v2.ogg"
       ],
       "bus": "hall",
-      "gain": 0.36,
+      "gain": 0.38,
       "rateRange": [
         0.94,
         1.1
@@ -289,11 +289,11 @@
     },
     "combat_hit_venom": {
       "urls": [
-        "assets/audio/sfx/combat_hit_venom_01.wav",
-        "assets/audio/sfx/combat_hit_venom_02.wav"
+        "assets/audio/sfx/combat_hit_venom_v1.ogg",
+        "assets/audio/sfx/combat_hit_venom_v2.ogg"
       ],
       "bus": "master",
-      "gain": 0.32,
+      "gain": 0.34,
       "rateRange": [
         0.92,
         1.06
@@ -304,11 +304,11 @@
     },
     "combat_explosion": {
       "urls": [
-        "assets/audio/sfx/combat_explosion_01.wav",
-        "assets/audio/sfx/combat_explosion_02.wav"
+        "assets/audio/sfx/combat_explosion_v1.ogg",
+        "assets/audio/sfx/combat_explosion_v2.ogg"
       ],
       "bus": "hall",
-      "gain": 0.44,
+      "gain": 0.46,
       "rateRange": [
         0.9,
         1.06
@@ -319,11 +319,11 @@
     },
     "ui_brass_click": {
       "urls": [
-        "assets/audio/sfx/ui_brass_click_01.wav",
-        "assets/audio/sfx/ui_brass_click_02.wav"
+        "assets/audio/sfx/ui_brass_click_v1.ogg",
+        "assets/audio/sfx/ui_brass_click_v2.ogg"
       ],
       "bus": "peg",
-      "gain": 0.24,
+      "gain": 0.26,
       "rateRange": [
         0.96,
         1.06
@@ -331,6 +331,66 @@
       "mixMode": "replace",
       "expectedPattern": "assets/audio/sfx/ui_brass_click_*.ogg",
       "label": "黄铜旋钮与黑曜石板触觉点击"
+    },
+    "anvil_strike": {
+      "urls": [
+        "assets/audio/sfx/anvil_strike_v1.ogg",
+        "assets/audio/sfx/anvil_strike_v2.ogg"
+      ],
+      "bus": "hall",
+      "gain": 0.48,
+      "rateRange": [
+        0.94,
+        1.06
+      ],
+      "mixMode": "replace",
+      "expectedPattern": "assets/audio/sfx/anvil_strike_*.ogg",
+      "label": "符文锻铁台真实打铁重锤"
+    },
+    "forge_slot_land": {
+      "urls": [
+        "assets/audio/sfx/forge_slot_land_v1.ogg",
+        "assets/audio/sfx/forge_slot_land_v2.ogg"
+      ],
+      "bus": "hall",
+      "gain": 0.38,
+      "rateRange": [
+        0.94,
+        1.08
+      ],
+      "mixMode": "replace",
+      "expectedPattern": "assets/audio/sfx/forge_slot_land_*.ogg",
+      "label": "炼金倍率槽落袋撞击与水晶确认"
+    },
+    "forge_fever_start": {
+      "urls": [
+        "assets/audio/sfx/forge_fever_start_v1.ogg",
+        "assets/audio/sfx/forge_fever_start_v2.ogg"
+      ],
+      "bus": "hall",
+      "gain": 0.48,
+      "rateRange": [
+        0.98,
+        1.02
+      ],
+      "mixMode": "replace",
+      "expectedPattern": "assets/audio/sfx/forge_fever_start_*.ogg",
+      "label": "炼金倍率熔炉狂热点火涌动"
+    },
+    "fusion_charge": {
+      "urls": [
+        "assets/audio/sfx/fusion_charge_v1.ogg",
+        "assets/audio/sfx/fusion_charge_v2.ogg"
+      ],
+      "bus": "hall",
+      "gain": 0.42,
+      "rateRange": [
+        0.96,
+        1.04
+      ],
+      "mixMode": "replace",
+      "expectedPattern": "assets/audio/sfx/fusion_charge_*.ogg",
+      "label": "融核蓄力环绕共振"
     }
   }
 }

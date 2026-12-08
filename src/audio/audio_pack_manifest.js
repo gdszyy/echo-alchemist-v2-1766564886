@@ -50,24 +50,31 @@ export const DARK_ALCHEMY_STEM_SLOTS = Object.freeze({
 });
 
 export const DARK_ALCHEMY_SFX_SLOTS = Object.freeze({
-    gacha_shaker_clink: Object.freeze({ bus: 'peg', gain: 0.24, rateRange: [0.94, 1.08], mixMode: 'layer', label: '混汞摇球釜玻璃珠与黄铜碰撞' }),
-    gacha_gate_open: Object.freeze({ bus: 'peg', gain: 0.34, rateRange: [0.96, 1.04], mixMode: 'replace', label: '分馏仪黄铜总闸开启' }),
-    gacha_wheel_open: Object.freeze({ bus: 'peg', gain: 0.28, rateRange: [0.96, 1.06], mixMode: 'layer', label: '十二曜黄铜分馏轮绿金通行棘轮' }),
-    gacha_wheel_locked: Object.freeze({ bus: 'peg', gain: 0.34, rateRange: [0.94, 1.04], mixMode: 'replace', label: '暗铁死格重锁落栓' }),
-    gacha_rare_slowmo: Object.freeze({ bus: 'hall', gain: 0.42, rateRange: [0.98, 1.02], mixMode: 'layer', label: '高稀有度金光时间膨胀与大教堂圣钟' }),
-    gacha_golden_reveal: Object.freeze({ bus: 'hall', gain: 0.46, rateRange: [0.99, 1.01], mixMode: 'layer', label: '高稀有/奇迹珠凯旋出货钟鸣' }),
-    forge_peg_hit: Object.freeze({ bus: 'peg', gain: 0.24, rateRange: [0.92, 1.12], mixMode: 'layer', label: '炼金倍率熔炉秘银钉盘撞击' }),
-    forge_orb_showcase: Object.freeze({ bus: 'hall', gain: 0.36, rateRange: [0.96, 1.06], mixMode: 'layer', label: '3D 元素珠慢动作特写悬停折射' }),
-    forge_evolve_burst: Object.freeze({ bus: 'hall', gain: 0.48, rateRange: [0.98, 1.02], mixMode: 'layer', label: '齐心融核进化淬火光爆' }),
-    refine_quench_ok: Object.freeze({ bus: 'hall', gain: 0.46, rateRange: [0.98, 1.03], mixMode: 'replace', label: '超凡淬火成功（赤铁入油蒸汽+古铜圣钟）' }),
-    refine_crack: Object.freeze({ bus: 'peg', gain: 0.40, rateRange: [0.95, 1.06], mixMode: 'replace', label: '超凡淬火微裂（黑曜石与玻璃脆裂）' }),
-    combat_shoot: Object.freeze({ bus: 'master', gain: 0.30, rateRange: [0.94, 1.08], mixMode: 'layer', label: '黄铜炼金机匣弹珠击发' }),
-    combat_hit_pyro: Object.freeze({ bus: 'hall', gain: 0.34, rateRange: [0.92, 1.06], mixMode: 'layer', label: '烈焰炼金油点燃轰鸣' }),
-    combat_hit_cryo: Object.freeze({ bus: 'hall', gain: 0.34, rateRange: [0.96, 1.10], mixMode: 'layer', label: '寒冰水晶结霜脆裂' }),
-    combat_hit_lightning: Object.freeze({ bus: 'hall', gain: 0.36, rateRange: [0.94, 1.10], mixMode: 'layer', label: '特斯拉炼金线圈电弧击穿' }),
-    combat_hit_venom: Object.freeze({ bus: 'master', gain: 0.32, rateRange: [0.92, 1.06], mixMode: 'layer', label: '剧毒酸液烧杯沸腾腐蚀' }),
-    combat_explosion: Object.freeze({ bus: 'hall', gain: 0.44, rateRange: [0.90, 1.06], mixMode: 'layer', label: '炼金爆破药瓶深沉轰鸣' }),
-    ui_brass_click: Object.freeze({ bus: 'peg', gain: 0.24, rateRange: [0.96, 1.06], mixMode: 'replace', label: '黄铜旋钮与黑曜石板触觉点击' }),
+    gacha_shaker_clink: Object.freeze({ bus: 'peg', gain: 0.28, rateRange: [0.94, 1.08], mixMode: 'replace', label: '混汞摇球釜玻璃珠与黄铜碰撞' }),
+    gacha_gate_open: Object.freeze({ bus: 'peg', gain: 0.36, rateRange: [0.96, 1.04], mixMode: 'replace', label: '分馏仪黄铜总闸开启' }),
+    gacha_wheel_open: Object.freeze({ bus: 'peg', gain: 0.30, rateRange: [0.96, 1.06], mixMode: 'replace', label: '十二曜黄铜分馏轮绿金通行棘轮' }),
+    gacha_wheel_locked: Object.freeze({ bus: 'peg', gain: 0.36, rateRange: [0.94, 1.04], mixMode: 'replace', label: '暗铁死格重锁落栓' }),
+    gacha_rare_slowmo: Object.freeze({ bus: 'hall', gain: 0.44, rateRange: [0.98, 1.02], mixMode: 'replace', label: '高稀有度金光时间膨胀与大教堂圣钟' }),
+    gacha_golden_reveal: Object.freeze({ bus: 'hall', gain: 0.48, rateRange: [0.99, 1.01], mixMode: 'replace', label: '高稀有/奇迹珠凯旋出货钟鸣' }),
+    forge_peg_hit: Object.freeze({ bus: 'peg', gain: 0.26, rateRange: [0.92, 1.12], mixMode: 'replace', label: '炼金倍率熔炉秘银钉盘撞击' }),
+    forge_orb_showcase: Object.freeze({ bus: 'hall', gain: 0.38, rateRange: [0.96, 1.06], mixMode: 'replace', label: '3D 元素珠慢动作特写悬停折射' }),
+    forge_evolve_burst: Object.freeze({ bus: 'hall', gain: 0.50, rateRange: [0.98, 1.02], mixMode: 'replace', label: '齐心融核进化淬火光爆' }),
+    refine_quench_ok: Object.freeze({ bus: 'hall', gain: 0.48, rateRange: [0.98, 1.03], mixMode: 'replace', label: '超凡淬火成功（赤铁入油蒸汽+古铜圣钟）' }),
+    refine_crack: Object.freeze({ bus: 'peg', gain: 0.42, rateRange: [0.95, 1.06], mixMode: 'replace', label: '超凡淬火微裂（黑曜石与玻璃脆裂）' }),
+    combat_shoot: Object.freeze({ bus: 'master', gain: 0.32, rateRange: [0.94, 1.08], mixMode: 'layer', label: '黄铜炼金机匣弹珠击发' }),
+    combat_hit_pyro: Object.freeze({ bus: 'hall', gain: 0.36, rateRange: [0.92, 1.06], mixMode: 'layer', label: '烈焰炼金油点燃轰鸣' }),
+    combat_hit_cryo: Object.freeze({ bus: 'hall', gain: 0.36, rateRange: [0.96, 1.10], mixMode: 'layer', label: '寒冰水晶结霜脆裂' }),
+    combat_hit_lightning: Object.freeze({ bus: 'hall', gain: 0.38, rateRange: [0.94, 1.10], mixMode: 'layer', label: '特斯拉炼金线圈电弧击穿' }),
+    combat_hit_venom: Object.freeze({ bus: 'master', gain: 0.34, rateRange: [0.92, 1.06], mixMode: 'layer', label: '剧毒酸液烧杯沸腾腐蚀' }),
+    combat_explosion: Object.freeze({ bus: 'hall', gain: 0.46, rateRange: [0.90, 1.06], mixMode: 'layer', label: '炼金爆破药瓶深沉轰鸣' }),
+    ui_brass_click: Object.freeze({ bus: 'peg', gain: 0.26, rateRange: [0.96, 1.06], mixMode: 'replace', label: '黄铜旋钮与黑曜石板触觉点击' }),
+});
+
+export const EXTENDED_ALCHEMY_SFX_SLOTS = Object.freeze({
+    anvil_strike: Object.freeze({ bus: 'hall', gain: 0.48, rateRange: [0.94, 1.06], mixMode: 'replace', label: '符文锻铁台真实打铁重锤' }),
+    forge_slot_land: Object.freeze({ bus: 'hall', gain: 0.38, rateRange: [0.94, 1.08], mixMode: 'replace', label: '炼金倍率槽落袋撞击与水晶确认' }),
+    forge_fever_start: Object.freeze({ bus: 'hall', gain: 0.48, rateRange: [0.98, 1.02], mixMode: 'replace', label: '炼金倍率熔炉狂热点火涌动' }),
+    fusion_charge: Object.freeze({ bus: 'hall', gain: 0.42, rateRange: [0.96, 1.04], mixMode: 'replace', label: '融核蓄力环绕共振' }),
 });
 
 /**
@@ -191,20 +198,21 @@ export function normalizeAudioPackManifest(raw = null, loaded = false) {
         };
     }
 
-    // 也支持清单中扩展自定义 SFX 槽位
+    // 也支持清单中扩展自定义 SFX 槽位（优先继承 EXTENDED_ALCHEMY_SFX_SLOTS 预设）
     if (src.sfx && typeof src.sfx === 'object') {
         for (const [slotId, entry] of Object.entries(src.sfx)) {
             if (sfx[slotId] || !entry || typeof entry !== 'object') continue;
+            const extDef = EXTENDED_ALCHEMY_SFX_SLOTS[slotId] || null;
             const urls = (Array.isArray(entry.urls) ? entry.urls : [entry.url]).map(normalizeUrl).filter(Boolean);
             if (urls.length === 0) continue;
             sfx[slotId] = {
                 slotId,
                 urls,
-                bus: entry.bus === 'master' || entry.bus === 'peg' || entry.bus === 'hall' ? entry.bus : 'master',
-                gain: normalizeGain(entry.gain, 0.34),
-                rateRange: normalizeRateRange(entry.rateRange, [0.95, 1.05]),
-                mixMode: entry.mixMode === 'replace' ? 'replace' : 'layer',
-                label: entry.label || slotId,
+                bus: entry.bus === 'master' || entry.bus === 'peg' || entry.bus === 'hall' ? entry.bus : (extDef?.bus || 'master'),
+                gain: normalizeGain(entry.gain, extDef?.gain ?? 0.34),
+                rateRange: normalizeRateRange(entry.rateRange, extDef?.rateRange || [0.95, 1.05]),
+                mixMode: entry.mixMode === 'replace' || entry.mixMode === 'layer' ? entry.mixMode : (extDef?.mixMode || 'layer'),
+                label: entry.label || extDef?.label || slotId,
             };
         }
     }

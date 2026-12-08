@@ -1174,16 +1174,18 @@ class SoundManager {
     playShoot(opts = {}) {
         if (!this._checkCooldown('shoot', 38)) return;
         const pan = this._resolveSpatialPan(opts, 0);
-        if (this._playFoleySlot('combat_shoot', { pan, cooldown: 36 }) === 'replaced') return;
-        this._playSample('shootCore', { volume: [0.22, 0.30], rate: [0.96, 1.10], cooldown: 40, fadeOut: 0.20, pan });
-        this._playSample('shootTransient', { volume: [0.10, 0.16], rate: [1.05, 1.24], delay: 0.004, fadeOut: 0.08, pan });
-        this._playSubPunch({ startFreq: 102, endFreq: 46, volume: 0.115, duration: 0.095, pan });
+        const foleyRes = this._playFoleySlot('combat_shoot', { pan, cooldown: 36 });
+        if (foleyRes === 'replaced') return;
+        const sg = foleyRes === 'layered' ? 0.34 : 1.0;
+        this._playSample('shootCore', { volume: [0.22 * sg, 0.30 * sg], rate: [0.96, 1.10], cooldown: 40, fadeOut: 0.20, pan });
+        this._playSample('shootTransient', { volume: [0.10 * sg, 0.16 * sg], rate: [1.05, 1.24], delay: 0.004, fadeOut: 0.08, pan });
+        this._playSubPunch({ startFreq: 102, endFreq: 46, volume: 0.115 * sg, duration: 0.095, pan });
         // 低频炮膛后座 thump
         this._playToneLayer({
             type: 'sine',
             freq: [135, 165],
             endFreq: 52,
-            volume: 0.11,
+            volume: 0.11 * sg,
             duration: 0.12,
             attack: 0.002,
             pan,
@@ -1193,7 +1195,7 @@ class SoundManager {
             type: 'triangle',
             freq: [520, 640],
             endFreq: 190,
-            volume: 0.065,
+            volume: 0.065 * sg,
             duration: 0.055,
             attack: 0.002,
             filterType: 'bandpass',
@@ -1202,7 +1204,7 @@ class SoundManager {
         });
         // 出膛气浪
         this._playNoiseLayer({
-            volume: 0.045,
+            volume: 0.045 * sg,
             duration: 0.075,
             filterType: 'bandpass',
             freq: [2100, 2900],
@@ -1585,10 +1587,18 @@ class SoundManager {
         if (!this._checkCooldown(`fusionSlot:${mult}`, 35)) return;
         const p = clamp(pan, -0.7, 0.7);
         if (mult <= 0) {
+            if (this._playFoleySlot('gacha_wheel_locked', { pan: p, rateMul: 0.92, volumeMul: 0.44, cooldown: 32 }) === 'replaced') return;
             // ×0 熔渣：克制低沉空石闷响
             this._playToneLayer({ type: 'sine', freq: 145, endFreq: 72, volume: 0.065, duration: 0.12, output: 'peg', pan: p });
             return;
         }
+        if (this._playFoleySlot('forge_slot_land', {
+            pan: p,
+            rateMul: 0.90 + Math.min(4, mult) * 0.10,
+            volumeMul: 0.85 + Math.min(4, mult) * 0.10,
+            priority: mult >= 3 ? 'high' : 'normal',
+            cooldown: 32,
+        }) === 'replaced') return;
         if (mult === 1) {
             this._playBellNote(this.scaleFreq(5), { volume: 0.085, duration: 0.26, output: 'hall', pan: p, shimmer: 0.35 });
             return;
@@ -1676,6 +1686,7 @@ class SoundManager {
      */
     playFusionCharge() {
         if (this.muted) return;
+        if (this._playFoleySlot('fusion_charge', { priority: 'high' }) === 'replaced') return;
         this._playToneLayer({
             type: 'triangle',
             freq: 220,
@@ -2257,6 +2268,13 @@ class SoundManager {
             this.triggerMicroDuck('fx:anvilCrit', { targetGain: 0.66, durationMs: 240 });
             this._playSubPunch({ startFreq: 96, endFreq: 42, volume: 0.125, duration: 0.11, priority: 'high', output: 'hall' });
         }
+        if (this._playFoleySlot('anvil_strike', {
+            rateMul: 0.90 + idx * 0.045,
+            volumeMul: isCritical ? 1.22 : 0.95,
+            output: 'hall',
+            cooldown: 26,
+            priority: 'high',
+        }) === 'replaced') return;
         this._playFoleySlot('forge_peg_hit', {
             rateMul: isCritical ? 0.68 : 0.60,
             volumeMul: isCritical ? 1.15 : 0.88,
@@ -2494,6 +2512,11 @@ class SoundManager {
         if (this.muted) return;
         if (!this._checkCooldown('plinkoDonorToggle', 28)) return;
         const idx = clamp(Math.floor(Number(count) || 1), 0, 8);
+        if (this._playFoleySlot('ui_brass_click', {
+            rateMul: selected ? 1.04 + idx * 0.025 : 0.84,
+            volumeMul: 0.76,
+            cooldown: 26,
+        }) === 'replaced') return;
         if (selected) {
             const f = this.scaleFreq(3 + (idx % 7));
             this._playBellNote(f, { volume: 0.062, duration: 0.14, output: 'peg', shimmer: 0.35 });
@@ -2540,6 +2563,7 @@ class SoundManager {
         this._ensureContextActive();
         if (this.muted) return;
         if (!this._checkCooldown('plinkoFeverStart', 220)) return;
+        if (this._playFoleySlot('forge_fever_start', { priority: 'high', cooldown: 200 }) === 'replaced') return;
         // 1) 熔炉炉膛共振低频起爆
         this._playToneLayer({
             type: 'sine',
@@ -2599,6 +2623,12 @@ class SoundManager {
         const norm = idx / (count - 1);
         const pan = clamp((norm * 2 - 1) * 0.62, -0.68, 0.68);
         const step = clamp(2 + Math.floor(norm * 6), 0, 11);
+        if (this._playFoleySlot('gacha_wheel_open', {
+            pan,
+            rateMul: 0.94 + norm * 0.24,
+            volumeMul: 0.42,
+            cooldown: 24,
+        }) === 'replaced') return;
         this._playToneLayer({
             type: 'triangle',
             freq: this.scaleFreq(step) * 0.92,
@@ -2632,6 +2662,13 @@ class SoundManager {
         const mult = clamp(Math.floor(Number(nextMult) || 2), 1, 4);
         const pan = clamp(((idx / (count - 1)) * 2 - 1) * 0.62, -0.68, 0.68);
         const step = clamp(4 + (mult - 1) * 2, 0, 12);
+        if (this._playFoleySlot('forge_slot_land', {
+            pan,
+            rateMul: 0.98 + (mult - 1) * 0.12,
+            volumeMul: 0.84,
+            priority: mult >= 4 ? 'high' : 'normal',
+            cooldown: 26,
+        }) === 'replaced') return;
         this._playBellNote(this.scaleFreq(step), {
             volume: 0.058 + mult * 0.008,
             duration: 0.19 + mult * 0.04,
@@ -2656,6 +2693,7 @@ class SoundManager {
         if (!this._checkCooldown('gachaPin', 28)) return;
         const step = clamp(2 + row + (col % 3), 0, 11);
         const pan = clamp(((col - 3) / 3.5) * 0.55, -0.6, 0.6);
+        if (this._playFoleySlot('forge_peg_hit', { pan, rateMul: 0.95 + step * 0.025, volumeMul: 0.62, cooldown: 26 }) === 'replaced') return;
         this._playBellNote(this.scaleFreq(step), { volume: 0.036, duration: 0.11, output: 'peg', pan, shimmer: 0.25 });
     }
 
@@ -2747,6 +2785,10 @@ class SoundManager {
             this.playGachaGoldenReveal('miracle');
             return;
         }
+        if (this._playFoleySlot('forge_slot_land', {
+            rateMul: 1.0 + (Number(winIdx) || 0) * 0.06,
+            volumeMul: 0.90,
+        }) === 'replaced') return;
         const step = clamp(4 + (Number(winIdx) || 0) + (isLanding ? 2 : 0), 0, 12);
         this._playBellNote(this.scaleFreq(step), {
             volume: isLanding ? 0.075 : 0.09,

@@ -4375,7 +4375,7 @@ phase_gathering_getRandomPegType() {
 
         const orbOptions = {
             baseSize: (isHighSignal ? 1.85 : 1.55) * secondaryScale,
-            maxTrailLen: options.secondary ? 5 : 7,
+            maxTrailLen: 7,
             trailAlpha: options.secondary ? 0.28 : 0.42,
             haloAlpha: options.secondary ? 0.24 : 0.36,
             coreAlpha: 0.96,
@@ -4383,12 +4383,14 @@ phase_gathering_getRandomPegType() {
             burstXMult: options.secondary ? 1.35 : 1.75,
             burstYMult: options.secondary ? 0.45 : 0.62,
             minSpeed: options.secondary ? 1.8 : 2.3,
-            hoverTime: options.secondary ? 22 : 30,
-            friction: 0.91,
-            floatForce: 0.08,
+            hoverTime: options.secondary ? 20 : 28,
+            friction: 0.90,
+            floatForce: 0.06,
             suctionAcc: 0.30,
-            arriveRadius: Math.max(18, (ball?.radius || 6) + 12),
+            arriveRadius: Math.max(16, (ball?.radius || 6) + 10),
             physicsRandom: random,
+            independentFlight: true,
+            curveSign: random() < 0.5 ? -1 : 1,
         };
 
         const orb = new EnergyOrb(x, y, targetX, targetY, color, initVel, () => {
@@ -4402,7 +4404,11 @@ phase_gathering_getRandomPegType() {
 
                 const progress = Math.min(1, chargeSession.currentHits / Math.max(1, chargeSession.nextTriggerThreshold));
                 if (chargeSession.currentHits < chargeSession.nextTriggerThreshold) {
-                    if (Math.random() < 0.55) audio.playTone?.(520 * (1.0 + progress * 0.52), 'triangle', 0.045, 0.18);
+                    if (Math.random() < 0.55) {
+                        if (audio._playFoleySlot?.('forge_peg_hit', { rateMul: 1.12 + progress * 0.32, volumeMul: 0.32, cooldown: 36 }) !== 'replaced') {
+                            audio.playTone?.(520 * (1.0 + progress * 0.52), 'triangle', 0.045, 0.14);
+                        }
+                    }
                 }
 
                 this.combat_updateHitProgress?.(chargeSession.currentHits, chargeSession.nextTriggerThreshold);
@@ -4491,66 +4497,49 @@ phase_gathering_getRandomPegType() {
         return null;
     },
 
-    /** 绘制撞钉能量弯曲吸附汇入弹珠本体的璀璨流光弧线 */
+    /** 绘制撞钉能量独立飞行的渐细彗尾与亮芯（零拉丝导引线） */
     _drawBallAbsorbOrbStream(ctx, orb, targetBall) {
         if (!ctx || !orb || !orb.active) return;
-        const tx = targetBall?.pos?.x ?? orb.target?.x ?? orb.pos.x;
-        const ty = targetBall?.pos?.y ?? orb.target?.y ?? orb.pos.y;
+        void targetBall;
         const trail = Array.isArray(orb.trail) ? orb.trail : [];
-        const startPt = trail.length > 0 ? trail[0] : orb.pos;
-        const mx = (startPt.x + orb.pos.x) * 0.5;
-        const my = (startPt.y + orb.pos.y) * 0.5;
-        const dx = tx - orb.pos.x;
-        const dy = ty - orb.pos.y;
-        const dist = Math.hypot(dx, dy);
+        const baseR = orb.baseSize || 1.6;
+        const maxWidth = Math.max(2.0, baseR * 1.45);
 
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
         ctx.lineCap = 'round';
 
-        // 1. 发光拖尾弧
-        if (trail.length >= 2) {
+        // 1. 独立彗尾轨迹（无任何连向目标弹珠的导引丝）
+        if (trail.length >= 1) {
+            const pts = [...trail, { x: orb.pos.x, y: orb.pos.y }];
+            const segCount = pts.length - 1;
             ctx.strokeStyle = orb.color || '#fbbf24';
-            ctx.globalAlpha = 0.62;
-            ctx.lineWidth = Math.max(1.8, (orb.baseSize || 1.6) * 1.45);
-            ctx.beginPath();
-            ctx.moveTo(trail[0].x, trail[0].y);
-            for (let k = 1; k < trail.length; k++) {
-                ctx.lineTo(trail[k].x, trail[k].y);
+            for (let k = 0; k < segCount; k++) {
+                const t = (k + 1) / segCount;
+                ctx.globalAlpha = 0.08 + 0.58 * t;
+                ctx.lineWidth = 0.8 + (maxWidth - 0.8) * t;
+                ctx.beginPath();
+                ctx.moveTo(pts[k].x, pts[k].y);
+                ctx.lineTo(pts[k + 1].x, pts[k + 1].y);
+                ctx.stroke();
             }
-            ctx.lineTo(orb.pos.x, orb.pos.y);
-            ctx.stroke();
         }
 
-        // 2. 吸附阶段：向弹珠弯曲拉出的纤细流光导引丝
-        if (orb.timer > (orb.hoverTime || 6) * 0.6 && dist > 6 && dist < 240) {
-            const perpX = (-dy / Math.max(1, dist)) * Math.min(26, dist * 0.24) * (orb._curveSign || 1);
-            const perpY = (dx / Math.max(1, dist)) * Math.min(26, dist * 0.24) * (orb._curveSign || 1);
-            const ctrlX = (orb.pos.x + tx) * 0.5 + perpX;
-            const ctrlY = (orb.pos.y + ty) * 0.5 + perpY;
-
-            ctx.strokeStyle = orb.color || '#fbbf24';
-            ctx.globalAlpha = Math.max(0.14, Math.min(0.45, 1 - dist / 260));
-            ctx.lineWidth = 1.4;
-            ctx.beginPath();
-            ctx.moveTo(orb.pos.x, orb.pos.y);
-            ctx.quadraticCurveTo(ctrlX, ctrlY, tx, ty);
-            ctx.stroke();
-        }
-
-        // 3. 能量晶核亮芯
-        ctx.globalAlpha = 0.96;
+        // 2. 能量晶核外晕与亮芯
+        ctx.globalAlpha = 0.34;
         ctx.fillStyle = orb.color || '#fbbf24';
         ctx.beginPath();
-        ctx.arc(orb.pos.x, orb.pos.y, (orb.baseSize || 1.6) * 1.55, 0, Math.PI * 2);
+        ctx.arc(orb.pos.x, orb.pos.y, baseR * 2.15, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 0.96;
+        ctx.beginPath();
+        ctx.arc(orb.pos.x, orb.pos.y, baseR * 1.45, 0, Math.PI * 2);
         ctx.fill();
         ctx.fillStyle = '#ffffff';
         ctx.beginPath();
-        ctx.arc(orb.pos.x, orb.pos.y, Math.max(0.9, (orb.baseSize || 1.6) * 0.72), 0, Math.PI * 2);
+        ctx.arc(orb.pos.x, orb.pos.y, Math.max(0.9, baseR * 0.72), 0, Math.PI * 2);
         ctx.fill();
 
-        // 避免未用告警
-        void mx; void my;
         ctx.restore();
     },
 
@@ -5336,38 +5325,16 @@ phase_gathering_getRandomPegType() {
             }
         } 
         
-        // --- 更新和绘制能量球（[Ver 14.0 Item 7] 弯曲追踪并汇入当前下落弹珠本体） ---
+        // --- 更新和绘制能量球（[Ver 16.3] 独立物理计算轨迹飞向目标弹珠，零拉丝与零位置瞬移） ---
         for (let i = this.energyOrbs.length - 1; i >= 0; i--) {
             const orb = this.energyOrbs[i];
             let liveBall = null;
             if (orb._absorbMode === 'ball') {
                 liveBall = this._resolveOrbTargetBall(orb);
-                if (liveBall?.pos) {
-                    orb.target.x = liveBall.pos.x;
-                    orb.target.y = liveBall.pos.y;
-                    if (orb.timer > (orb.hoverTime || 6)) {
-                        const dx = liveBall.pos.x - orb.pos.x;
-                        const dy = liveBall.pos.y - orb.pos.y;
-                        const dist = Math.hypot(dx, dy);
-                        if (dist > 1) {
-                            // 优雅弧线向心牵引 + 超时直吸，保证每颗散溢微粒稳准汇入弹珠
-                            const swirlStrength = Math.max(0, Math.min(0.45, (dist - 18) / 140)) * (orb._curveSign || 1);
-                            orb.vel.x += (-dy / dist) * swirlStrength * timeScale;
-                            orb.vel.y += (dx / dist) * swirlStrength * timeScale;
-                            if (orb.timer > 32) {
-                                const pull = Math.min(0.55, 0.22 + (orb.timer - 32) * 0.025);
-                                orb.pos.x += dx * pull;
-                                orb.pos.y += dy * pull;
-                            }
-                        }
-                    }
-                } else if (orb.timer > 24) {
-                    // 无存活弹珠兜底：快速完成回调避免阻塞回合结算
-                    orb.active = false;
-                    if (typeof orb.onArrive === 'function') orb.onArrive();
-                }
+                orb.updateIndependentIntercept(liveBall, timeScale);
+            } else {
+                orb.update(timeScale);
             }
-            orb.update(timeScale);
             if (orb.active) {
                 if (orb._absorbMode === 'ball') {
                     this._drawBallAbsorbOrbStream(this.ctx, orb, liveBall);

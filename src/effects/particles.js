@@ -1568,7 +1568,113 @@ class EnergyOrb {
         this.floatForce = options.floatForce ?? 0.12;  
         this.suctionAcc = options.suctionAcc ?? 0.08;  
         this.currentSuction = 0;
+        this._independentFlight = Boolean(options.independentFlight);
+        this._launched = false;
+        this._curveSign = options.curveSign ?? (Math.random() < 0.5 ? -1 : 1);
         this._pixi = null; // [PixiJS 迁移]
+    }
+
+    /**
+     * [Ver 16.3] 独立物理计算飞向目标弹珠：
+     * 悬停阶段受阻力/微浮力影响，随后依据目标弹珠位置与速度预测拦截点，
+     * 仅通过有界转向角速度与渐进加速度独立飞行（无硬位移瞬移、无拉丝连线）。
+     */
+    updateIndependentIntercept(targetBall, timeScale) {
+        if (!this.active) return;
+        const dt = Math.max(0.05, Number(timeScale) || 1);
+        this.timer += dt;
+
+        if (this.timer <= this.hoverTime) {
+            this.vel = this.vel.mult(Math.pow(this.friction, dt));
+            this.vel.y -= this.floatForce * dt;
+            this.pos = this.pos.add(this.vel.mult(dt));
+            this.trail.push({ x: this.pos.x, y: this.pos.y });
+            if (this.trail.length > this.maxTrailLen) this.trail.shift();
+            return;
+        }
+
+        if (!targetBall || !targetBall.pos) {
+            if (this.timer > this.hoverTime + 24) {
+                this.active = false;
+                if (this.onArrive) this.onArrive();
+                return;
+            }
+            this.vel = this.vel.mult(Math.pow(0.96, dt));
+            this.pos = this.pos.add(this.vel.mult(dt));
+            this.trail.push({ x: this.pos.x, y: this.pos.y });
+            if (this.trail.length > this.maxTrailLen) this.trail.shift();
+            return;
+        }
+
+        const flightT = this.timer - this.hoverTime;
+        const prevX = this.pos.x;
+        const prevY = this.pos.y;
+        const tvx = targetBall.vel?.x || 0;
+        const tvy = targetBall.vel?.y || 0;
+
+        const dxNow = targetBall.pos.x - this.pos.x;
+        const dyNow = targetBall.pos.y - this.pos.y;
+        const distNow = Math.hypot(dxNow, dyNow);
+        if (distNow < this.arriveRadius) {
+            this.active = false;
+            if (this.onArrive) this.onArrive();
+            return;
+        }
+
+        const estSpeed = Math.max(5.5, this.vel.mag());
+        const leadFrames = targetBall._catchState === 'docked'
+            ? 0
+            : Math.min(10, (distNow / estSpeed) * 0.55);
+        const aimX = targetBall.pos.x + tvx * leadFrames;
+        const aimY = targetBall.pos.y + tvy * leadFrames;
+        const adx = aimX - this.pos.x;
+        const ady = aimY - this.pos.y;
+        const adist = Math.max(1e-4, Math.hypot(adx, ady));
+        const dirX = adx / adist;
+        const dirY = ady / adist;
+
+        if (!this._launched) {
+            this._launched = true;
+            const launchSpeed = 4.6;
+            const tangX = -dirY * this._curveSign;
+            const tangY = dirX * this._curveSign;
+            this.vel.x = (dirX * 0.72 + tangX * 0.69) * launchSpeed;
+            this.vel.y = (dirY * 0.72 + tangY * 0.69) * launchSpeed;
+        }
+
+        const targetSpeed = Math.min(16.5, 5.4 + flightT * 0.34);
+        const steerAlpha = Math.min(0.38, 0.11 + flightT * 0.0085);
+        const blend = Math.min(1, steerAlpha * dt);
+        this.vel.x += (dirX * targetSpeed - this.vel.x) * blend;
+        this.vel.y += (dirY * targetSpeed - this.vel.y) * blend;
+
+        this.pos.x += this.vel.x * dt;
+        this.pos.y += this.vel.y * dt;
+
+        // 线段到点最短距离防穿透检测
+        const segX = this.pos.x - prevX;
+        const segY = this.pos.y - prevY;
+        const segLenSq = segX * segX + segY * segY;
+        let segDist = distNow;
+        if (segLenSq > 1e-6) {
+            const tProj = Math.max(0, Math.min(1, ((targetBall.pos.x - prevX) * segX + (targetBall.pos.y - prevY) * segY) / segLenSq));
+            const closestX = prevX + segX * tProj;
+            const closestY = prevY + segY * tProj;
+            segDist = Math.hypot(targetBall.pos.x - closestX, targetBall.pos.y - closestY);
+        } else {
+            segDist = Math.hypot(targetBall.pos.x - this.pos.x, targetBall.pos.y - this.pos.y);
+        }
+
+        if (segDist <= this.arriveRadius || flightT > 95) {
+            this.active = false;
+            if (this.onArrive) this.onArrive();
+            return;
+        }
+
+        this.target.x = targetBall.pos.x;
+        this.target.y = targetBall.pos.y;
+        this.trail.push({ x: this.pos.x, y: this.pos.y });
+        if (this.trail.length > this.maxTrailLen) this.trail.shift();
     }
 
     update(timeScale) {

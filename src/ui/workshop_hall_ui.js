@@ -36,6 +36,25 @@ const ALLOWED_STATION_IDS = new Set([
     'merchant_shop',
 ]);
 
+export const WORKSHOP_TABLE_SPRITES = Object.freeze({
+    table: 'assets/pixel-production/workshop_table/table_counter.png',
+    fractionator: 'assets/pixel-production/workshop_table/prop_fractionator.png',
+    furnace: 'assets/pixel-production/workshop_table/prop_furnace.png',
+    anvil: 'assets/pixel-production/workshop_table/prop_anvil.png',
+    merchant: 'assets/pixel-production/workshop_table/prop_merchant.png',
+});
+
+let _tableCounterImg = null;
+function getTableCounterImage() {
+    if (typeof Image === 'undefined') return null;
+    if (!_tableCounterImg) {
+        _tableCounterImg = new Image();
+        _tableCounterImg.decoding = 'async';
+        _tableCounterImg.src = WORKSHOP_TABLE_SPRITES.table;
+    }
+    return _tableCounterImg.complete && _tableCounterImg.naturalWidth > 0 ? _tableCounterImg : null;
+}
+
 const activeHallSessions = new WeakMap();
 
 function escapeHtml(value) {
@@ -204,9 +223,9 @@ function ensureWorkshopHallStyles() {
             position: relative;
             flex: 1 1 0;
             min-height: 0;
-            width: min(352px, 94vw);
-            max-height: min(352px, 60dvh);
-            aspect-ratio: 1 / 1;
+            width: min(376px, 96vw);
+            height: min(350px, 56dvh);
+            max-height: min(360px, 58dvh);
             margin: auto;
             display: block;
             overflow: visible;
@@ -219,32 +238,6 @@ function ensureWorkshopHallStyles() {
             display: block;
             pointer-events: none;
             z-index: 0;
-        }
-        #normal-workshop-dispatch-overlay .awh-table-hub {
-            position: absolute;
-            left: 50%;
-            top: 50%;
-            transform: translate(-50%, -50%);
-            width: 84px;
-            padding: 5px 4px;
-            background: rgba(11, 14, 24, 0.92);
-            border: 1.5px solid #a6823c;
-            box-shadow: 0 0 0 2px #07060c;
-            text-align: center;
-            pointer-events: none;
-            z-index: 1;
-        }
-        #normal-workshop-dispatch-overlay .awh-table-hub-title {
-            font-size: 10px;
-            font-weight: 900;
-            color: #fef3c7;
-            line-height: 1.2;
-        }
-        #normal-workshop-dispatch-overlay .awh-table-hub-sub {
-            font-size: 9px;
-            font-weight: 700;
-            color: #fde68a;
-            margin-top: 2px;
         }
         /* G4 / Pixel-Kit 护盾：所有工坊按钮免疫 pixel_theme.css 通用九宫格覆写 */
         #normal-workshop-dispatch-overlay button.awh-mini-btn,
@@ -324,67 +317,142 @@ function ensureWorkshopHallStyles() {
             color: #e2e8f0 !important;
             cursor: not-allowed;
         }
-        /* 圆形炼金桌四方位物件卡（上分馏 / 右熔炉 / 左铁砧 / 下商人） */
-        #normal-workshop-dispatch-overlay .awh-stations button.awh-card,
-        #normal-workshop-dispatch-overlay .awh-stations.is-grid-4 button.awh-card,
-        html.art-pixel.px-kit-ready #normal-workshop-dispatch-overlay .awh-stations.is-grid-4 button.awh-card,
-        body.pc-mode #normal-workshop-dispatch-overlay .awh-stations button.awh-card,
-        html.art-pixel.px-kit-ready body.pc-mode #normal-workshop-dispatch-overlay .awh-stations button.awh-card {
+        /* [Ver 16.3] 3/4 弧形深木炼金长桌上的无框独立物件（直接放置于桌面，无卡片外框） */
+        #normal-workshop-dispatch-overlay .awh-stations button.awh-card.awh-prop-btn,
+        #normal-workshop-dispatch-overlay .awh-stations.is-grid-4 button.awh-card.awh-prop-btn,
+        html.art-pixel.px-kit-ready #normal-workshop-dispatch-overlay .awh-stations button.awh-card.awh-prop-btn,
+        html.art-pixel.px-kit-ready #normal-workshop-dispatch-overlay .awh-stations.is-grid-4 button.awh-card.awh-prop-btn,
+        body.pc-mode #normal-workshop-dispatch-overlay .awh-stations button.awh-card.awh-prop-btn,
+        html.art-pixel.px-kit-ready body.pc-mode #normal-workshop-dispatch-overlay .awh-stations button.awh-card.awh-prop-btn {
             position: absolute !important;
-            z-index: 2;
-            width: 112px !important;
-            height: 102px !important;
+            height: auto !important;
+            min-height: 0 !important;
+            padding: 0 !important;
+            border: none !important;
+            border-width: 0 !important;
+            border-image: none !important;
+            background: transparent !important;
+            box-shadow: none !important;
+            color: #f0e8d4 !important;
+            text-shadow: none !important;
+            opacity: 1 !important;
+            cursor: pointer;
             display: flex !important;
             flex-direction: column !important;
             align-items: center !important;
-            justify-content: space-between !important;
-            gap: 3px !important;
-            padding: 5px 5px !important;
-            text-align: center !important;
+            justify-content: flex-end !important;
+            gap: 2px !important;
+            overflow: visible !important;
+            transition: transform 0.12s ease, filter 0.14s ease;
         }
-        #normal-workshop-dispatch-overlay .awh-orbit-node.is-seat-top {
+        #normal-workshop-dispatch-overlay .awh-stations button.awh-card.awh-prop-btn:hover:not(:disabled),
+        html.art-pixel.px-kit-ready #normal-workshop-dispatch-overlay .awh-stations button.awh-card.awh-prop-btn:hover:not(:disabled) {
+            background: transparent !important;
+            border: none !important;
+            transform: translateY(-3px) !important;
+        }
+        #normal-workshop-dispatch-overlay .awh-stations button.awh-card.awh-prop-btn:active:not(:disabled),
+        html.art-pixel.px-kit-ready #normal-workshop-dispatch-overlay .awh-stations button.awh-card.awh-prop-btn:active:not(:disabled) {
+            transform: translateY(1px) scale(0.98) !important;
+        }
+        #normal-workshop-dispatch-overlay .awh-prop-btn.is-seat-left {
+            left: 1%;
+            bottom: 24%;
+            width: 31%;
+            z-index: 3;
+        }
+        #normal-workshop-dispatch-overlay .awh-prop-btn.is-seat-center {
             left: 50%;
-            top: 2%;
+            bottom: 31%;
+            width: 40%;
             transform: translateX(-50%);
+            z-index: 2;
         }
-        #normal-workshop-dispatch-overlay .awh-orbit-node.is-seat-right {
-            right: 2%;
-            top: 50%;
-            transform: translateY(-50%);
+        #normal-workshop-dispatch-overlay .awh-stations button.awh-card.awh-prop-btn.is-seat-center:hover:not(:disabled),
+        html.art-pixel.px-kit-ready #normal-workshop-dispatch-overlay .awh-stations button.awh-card.awh-prop-btn.is-seat-center:hover:not(:disabled) {
+            transform: translateX(-50%) translateY(-3px) !important;
         }
-        #normal-workshop-dispatch-overlay .awh-orbit-node.is-seat-left {
-            left: 2%;
-            top: 50%;
-            transform: translateY(-50%);
+        #normal-workshop-dispatch-overlay .awh-prop-btn.is-seat-right {
+            right: 1%;
+            bottom: 24%;
+            width: 33%;
+            z-index: 3;
         }
-        #normal-workshop-dispatch-overlay .awh-orbit-node.is-seat-bottom {
+        #normal-workshop-dispatch-overlay .awh-prop-btn.is-seat-front {
             left: 50%;
-            bottom: 2%;
+            bottom: 1%;
+            width: 36%;
             transform: translateX(-50%);
+            z-index: 4;
+        }
+        #normal-workshop-dispatch-overlay .awh-stations button.awh-card.awh-prop-btn.is-seat-front:hover:not(:disabled),
+        html.art-pixel.px-kit-ready #normal-workshop-dispatch-overlay .awh-stations button.awh-card.awh-prop-btn.is-seat-front:hover:not(:disabled) {
+            transform: translateX(-50%) translateY(-3px) !important;
+        }
+        #normal-workshop-dispatch-overlay .awh-prop-sprite-wrap {
+            position: relative;
+            width: 100%;
+            display: flex;
+            align-items: flex-end;
+            justify-content: center;
+            pointer-events: none;
+        }
+        #normal-workshop-dispatch-overlay .awh-prop-img {
+            display: block;
+            width: 100%;
+            max-height: 132px;
+            height: auto;
+            object-fit: contain;
+            image-rendering: pixelated;
+            image-rendering: crisp-edges;
+            filter: drop-shadow(0 6px 4px rgba(0, 0, 0, 0.72));
+            transition: filter 0.14s ease;
+        }
+        #normal-workshop-dispatch-overlay .awh-prop-btn:hover .awh-prop-img {
+            filter: drop-shadow(0 0 8px var(--awh-accent, #fde047)) drop-shadow(0 6px 4px rgba(0, 0, 0, 0.72)) brightness(1.08);
+        }
+        #normal-workshop-dispatch-overlay .awh-prop-fx-canvas {
+            position: absolute;
+            inset: -14% -8% -4% -8%;
+            width: 116%;
+            height: 118%;
+            pointer-events: none;
+        }
+        #normal-workshop-dispatch-overlay .awh-prop-label {
+            position: relative;
+            z-index: 2;
+            display: inline-flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 2px;
+            padding: 2px 7px 3px;
+            background: rgba(11, 14, 24, 0.90);
+            border: 1.5px solid var(--awh-accent, #6e5529);
+            box-shadow: 0 2px 0 #07060c;
+            max-width: 100%;
+        }
+        #normal-workshop-dispatch-overlay .awh-prop-btn:hover .awh-prop-label {
+            border-color: #fde9a6;
+            background: rgba(20, 25, 42, 0.96);
         }
         #normal-workshop-dispatch-overlay .awh-empty-seat {
             position: absolute;
-            z-index: 2;
-            width: 112px;
-            height: 82px;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            gap: 3px;
-            padding: 6px;
-            background: rgba(12, 15, 24, 0.78);
-            border: 1.5px dashed #3f4a5e;
-            color: #94a3b8;
-            font-size: 10.5px;
-            font-weight: 800;
-            text-align: center;
-            pointer-events: none;
-        }
-        #normal-workshop-dispatch-overlay .awh-empty-seat.is-seat-bottom {
+            z-index: 4;
             left: 50%;
-            bottom: 2%;
+            bottom: 3%;
             transform: translateX(-50%);
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 3px 10px;
+            background: rgba(14, 11, 10, 0.84);
+            border: 1px solid #4c3b24;
+            box-shadow: 0 2px 0 #07060c;
+            color: #94a3b8;
+            font-size: 10px;
+            font-weight: 800;
+            white-space: nowrap;
+            pointer-events: none;
         }
         #normal-workshop-dispatch-overlay .awh-stage-frame {
             flex: 0 0 46px !important;
@@ -587,19 +655,12 @@ function ensureWorkshopHallStyles() {
                 gap: 3px;
             }
             #normal-workshop-dispatch-overlay .awh-stations {
-                width: min(326px, 92vw);
-                max-height: min(326px, 56dvh);
+                width: min(346px, 95vw);
+                height: min(306px, 52dvh);
+                max-height: min(314px, 54dvh);
             }
-            #normal-workshop-dispatch-overlay .awh-stations button.awh-card,
-            #normal-workshop-dispatch-overlay .awh-stations.is-grid-4 button.awh-card,
-            html.art-pixel.px-kit-ready #normal-workshop-dispatch-overlay .awh-stations.is-grid-4 button.awh-card {
-                width: 102px !important;
-                height: 92px !important;
-            }
-            #normal-workshop-dispatch-overlay .awh-stage-frame {
-                flex-basis: 40px !important;
-                height: 40px !important;
-                min-height: 40px !important;
+            #normal-workshop-dispatch-overlay .awh-prop-img {
+                max-height: 108px;
             }
         }
     `;
@@ -656,84 +717,70 @@ export function drawWorkshopHallBackdrop(ctx, W, H, t, isLowPerf = false, dustMo
 }
 
 /**
- * 绘制居中圆形炼金桌与四方位黄铜符文阵（12/3/6/9 点钟）
+ * [Ver 16.3] 绘制 3/4 视角弧形深木炼金长桌与中央炉火紫烟氛围（透明背景，无石墙房间遮挡）
  */
 export function drawAlchemyRoundTableCanvas(ctx, W, H, t, isLowPerf = false, opts = {}) {
     if (!ctx) return;
     ctx.clearRect(0, 0, W, H);
-    const cx = W * 0.5;
-    const cy = H * 0.5;
-    const outerR = Math.max(80, Math.min(W, H) * 0.43);
+
+    const tableImg = getTableCounterImage();
+    const tableW = W * 0.98;
+    const tableH = Math.round(tableW * (156 / 368));
+    const tableX = (W - tableW) * 0.5;
+    const tableY = H - tableH - Math.max(8, H * 0.03);
 
     ctx.save();
-    // 桌面外框暗影
-    ctx.fillStyle = 'rgba(4, 5, 10, 0.72)';
+    // 1. 桌面下方柔和投影
+    ctx.fillStyle = 'rgba(4, 5, 10, 0.52)';
     ctx.beginPath();
-    ctx.arc(cx, cy + 5, outerR + 6, 0, Math.PI * 2);
+    ctx.ellipse(W * 0.5, tableY + tableH * 0.88, tableW * 0.48, tableH * 0.22, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // 圆形暗黑胡桃木炼金桌面
-    const woodGrad = ctx.createRadialGradient(cx, cy - outerR * 0.15, outerR * 0.1, cx, cy, outerR);
-    woodGrad.addColorStop(0, '#2a1d17');
-    woodGrad.addColorStop(0.68, '#1a1210');
-    woodGrad.addColorStop(1, '#0e0a0b');
-    ctx.fillStyle = woodGrad;
-    ctx.beginPath();
-    ctx.arc(cx, cy, outerR, 0, Math.PI * 2);
-    ctx.fill();
-
-    // 外圈古铜包边与铆钉
-    ctx.strokeStyle = opts.feverActive ? '#c084fc' : '#a6823c';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(cx, cy, outerR, 0, Math.PI * 2);
-    ctx.stroke();
-
-    ctx.strokeStyle = 'rgba(239, 199, 90, 0.35)';
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.arc(cx, cy, outerR * 0.78, 0, Math.PI * 2);
-    ctx.stroke();
-
-    // 缓慢旋转的内嵌金色炼金星阵
-    const rot = isLowPerf ? 0 : t * 0.22;
-    ctx.strokeStyle = 'rgba(212, 166, 68, 0.28)';
-    ctx.lineWidth = 1.2;
-    for (let k = 0; k < 2; k++) {
+    // 2. 优先绘制高精细像素风弧形暗木桌面精灵（未加载完成前用程序化弧形木桌兜底）
+    if (tableImg) {
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(tableImg, Math.round(tableX), Math.round(tableY), Math.round(tableW), Math.round(tableH));
+    } else {
+        const woodGrad = ctx.createLinearGradient(0, tableY, 0, tableY + tableH);
+        woodGrad.addColorStop(0, '#382319');
+        woodGrad.addColorStop(0.55, '#241711');
+        woodGrad.addColorStop(1, '#110b09');
+        ctx.fillStyle = woodGrad;
         ctx.beginPath();
-        for (let v = 0; v < 3; v++) {
-            const a = rot + k * Math.PI + (v * Math.PI * 2) / 3;
-            const vx = cx + Math.cos(a) * outerR * 0.62;
-            const vy = cy + Math.sin(a) * outerR * 0.62;
-            if (v === 0) ctx.moveTo(vx, vy);
-            else ctx.lineTo(vx, vy);
-        }
-        ctx.closePath();
+        ctx.ellipse(W * 0.5, tableY + tableH * 0.45, tableW * 0.49, tableH * 0.45, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = opts.feverActive ? '#c084fc' : '#b88839';
+        ctx.lineWidth = 2;
         ctx.stroke();
     }
 
-    // 四方位物件连接线（12/3/6/9 点钟）
-    const seats = [
-        { ang: -Math.PI / 2, lit: true, col: '#38bdf8' },
-        { ang: 0, lit: true, col: '#34d399' },
-        { ang: Math.PI / 2, lit: Boolean(opts.hasMerchant), col: '#a768dc' },
-        { ang: Math.PI, lit: true, col: '#efc75a' },
-    ];
-    for (const s of seats) {
-        const px = cx + Math.cos(s.ang) * outerR * 0.78;
-        const py = cy + Math.sin(s.ang) * outerR * 0.78;
-        ctx.strokeStyle = s.lit ? s.col : 'rgba(100, 116, 139, 0.32)';
-        ctx.globalAlpha = s.lit ? 0.45 : 0.25;
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.moveTo(cx, cy);
-        ctx.lineTo(px, py);
-        ctx.stroke();
+    // 3. 桌面中央炉火暖光反射与紫金炼金烟雾升腾
+    const hearthPulse = isLowPerf ? 0.22 : (0.18 + 0.08 * Math.sin(t * 4.3));
+    const glowGrad = ctx.createRadialGradient(
+        W * 0.5, tableY + tableH * 0.24, 4,
+        W * 0.5, tableY + tableH * 0.24, tableW * 0.28
+    );
+    glowGrad.addColorStop(0, opts.feverActive ? `rgba(192, 132, 252, ${hearthPulse * 1.4})` : `rgba(251, 146, 60, ${hearthPulse})`);
+    glowGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = glowGrad;
+    ctx.fillRect(tableX, tableY - 12, tableW, tableH * 0.65);
+
+    if (!isLowPerf) {
+        const smokeCount = opts.feverActive ? 9 : 5;
+        const chimX = W * 0.5;
+        const chimY = Math.max(16, tableY - tableH * 0.48);
+        for (let i = 0; i < smokeCount; i++) {
+            const prog = ((t * 0.36 + i / smokeCount) % 1);
+            const sx = chimX + Math.sin(t * 1.8 + i * 1.7) * (6 + prog * 14);
+            const sy = chimY - prog * 54;
+            const r = 4 + prog * 9;
+            ctx.globalAlpha = (1 - prog) * (opts.feverActive ? 0.34 : 0.22);
+            ctx.fillStyle = i % 2 === 0 ? '#a855f7' : '#7e22ce';
+            ctx.beginPath();
+            ctx.arc(sx, sy, r, 0, Math.PI * 2);
+            ctx.fill();
+        }
         ctx.globalAlpha = 1;
-        ctx.fillStyle = s.lit ? s.col : '#475569';
-        ctx.beginPath();
-        ctx.arc(px, py, 4, 0, Math.PI * 2);
-        ctx.fill();
     }
     ctx.restore();
 }
@@ -1365,36 +1412,38 @@ export function showAlchemistWorkshopHall(game, options = {}) {
 
     const isGrid4 = stations.length >= 4;
     const seatClassForId = (id) => {
-        if (id === 'grind') return 'is-seat-top';
-        if (id === 'fusion' || id === 'regrind_or_pack') return 'is-seat-right';
-        if (id === 'rune_forge') return 'is-seat-left';
-        return 'is-seat-bottom';
+        if (id === 'grind') return 'is-seat-left';
+        if (id === 'fusion' || id === 'regrind_or_pack') return 'is-seat-center';
+        if (id === 'rune_forge') return 'is-seat-right';
+        return 'is-seat-front';
+    };
+    const spriteForScene = (scene) => {
+        if (scene === 'fractionator') return WORKSHOP_TABLE_SPRITES.fractionator;
+        if (scene === 'furnace') return WORKSHOP_TABLE_SPRITES.furnace;
+        if (scene === 'anvil') return WORKSHOP_TABLE_SPRITES.anvil;
+        return WORKSHOP_TABLE_SPRITES.merchant;
     };
     const cardsHtml = stations.map((st) => {
-        let stageInner = `<canvas class="awh-mini-canvas" data-awh-scene="${escapeHtml(st.scene)}"></canvas>`;
-        if (st.id === 'merchant_shop' && st.merchantPortraitHtml) {
-            stageInner = `<div class="awh-merchant-portrait-wrap">${st.merchantPortraitHtml}</div>`;
-        } else if (st.id === 'merchant_shop' && st.portraitSrc) {
-            stageInner = `<div class="awh-merchant-portrait-wrap"><img src="${escapeHtml(st.portraitSrc)}" alt="神秘炼金商" /></div>`;
-        }
+        const spriteSrc = spriteForScene(st.scene);
         const seatCls = seatClassForId(st.id);
         return `
             <button type="button"
-                class="awh-card awh-orbit-node ${seatCls} alch-btn"
+                class="awh-card awh-prop-btn ${seatCls} alch-btn"
                 data-dispatch-choice="${escapeHtml(st.id)}"
                 style="--awh-accent:${escapeHtml(st.accent)};--awh-tag-bg:${escapeHtml(st.tagBg)};--awh-tag-fg:${escapeHtml(st.tagFg)};">
-                <div class="awh-stage-frame" aria-hidden="true">${stageInner}</div>
-                <div class="awh-card-info">
-                    <div class="awh-card-head">
-                        <span class="awh-card-title">${escapeHtml(st.title)}</span>
-                    </div>
-                    <div class="awh-chip-row"><span class="awh-card-badge">${escapeHtml(st.badge)}</span></div>
+                <div class="awh-prop-sprite-wrap" aria-hidden="true">
+                    <img class="awh-prop-img" src="${escapeHtml(spriteSrc)}" alt="${escapeHtml(st.title)}" draggable="false" />
+                    <canvas class="awh-prop-fx-canvas" data-awh-scene="${escapeHtml(st.scene)}"></canvas>
+                </div>
+                <div class="awh-prop-label">
+                    <span class="awh-card-title">${escapeHtml(st.title)}</span>
+                    <span class="awh-card-badge">${escapeHtml(st.badge)}</span>
                 </div>
             </button>
         `;
     }).join('');
     const emptyMerchantHtml = !isGrid4
-        ? `<div class="awh-empty-seat is-seat-bottom" aria-disabled="true"><span>🕯️ 旅商未至</span><span style="font-size:9px;color:#64748b;">本回合空席</span></div>`
+        ? `<div class="awh-empty-seat is-seat-front" aria-disabled="true"><span>🕯️ 旅商未至</span><span style="font-size:9px;color:#64748b;">本回合空席</span></div>`
         : '';
 
     const skipReward = calcWorkshopSkipFragmentReward(intel.round);
@@ -1428,10 +1477,6 @@ export function showAlchemistWorkshopHall(game, options = {}) {
             </div>
             <div class="awh-stations ${isGrid4 ? 'is-grid-4' : ''} awh-round-table-stage">
                 <canvas class="awh-table-canvas" aria-hidden="true"></canvas>
-                <div class="awh-table-hub">
-                    <div class="awh-table-hub-title">炼金圆桌</div>
-                    <div class="awh-table-hub-sub">${isGrid4 ? '商可退回' : '择一开工'}</div>
-                </div>
                 ${cardsHtml}
                 ${emptyMerchantHtml}
             </div>
@@ -1531,10 +1576,55 @@ export function showAlchemistWorkshopHall(game, options = {}) {
     container.appendChild(overlay);
     audio.startWorkshopAmbience?.('table');
 
-    // 启动工坊大厅背景 + 圆形炼金桌 + 3/4 座炼金仪器微景实时动画循环（卸载或离树自动停止）
+    // 启动工坊大厅背景 + 弧形炼金桌 + 桌面物件微粒动态层循环（卸载或离树自动停止）
     const bgCanvas = overlay.querySelector('.awh-backdrop-canvas');
     const tableCanvas = overlay.querySelector('.awh-table-canvas');
-    const miniCanvases = Array.from(overlay.querySelectorAll('.awh-mini-canvas'));
+    const fxCanvases = Array.from(overlay.querySelectorAll('.awh-prop-fx-canvas'));
+
+    const drawPropLiveFxOverlay = (ctx, W, H, kind, t, isLowPerf) => {
+        ctx.clearRect(0, 0, W, H);
+        if (isLowPerf) return;
+        ctx.save();
+        if (kind === 'furnace') {
+            // 炉膛内金橘火光闪烁 + 烟囱紫烟星尘
+            const pulse = 0.25 + 0.14 * Math.sin(t * 5.2);
+            const g = ctx.createRadialGradient(W * 0.5, H * 0.68, 2, W * 0.5, H * 0.68, W * 0.28);
+            g.addColorStop(0, fever.active ? `rgba(216, 180, 254, ${pulse})` : `rgba(251, 146, 60, ${pulse})`);
+            g.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = g;
+            ctx.fillRect(0, 0, W, H);
+        } else if (kind === 'fractionator') {
+            // 分馏轮旋转金光微粒
+            const ang = t * 1.4;
+            for (let k = 0; k < 3; k++) {
+                const a = ang + k * (Math.PI * 2 / 3);
+                const sx = W * 0.5 + Math.cos(a) * (W * 0.16);
+                const sy = H * 0.62 + Math.sin(a) * (H * 0.12);
+                ctx.fillStyle = '#fde047';
+                ctx.globalAlpha = 0.45 + 0.3 * Math.sin(t * 4 + k);
+                ctx.fillRect(Math.round(sx), Math.round(sy), 2, 2);
+            }
+        } else if (kind === 'anvil') {
+            // 符文砧偶发炽热火星
+            for (let k = 0; k < 4; k++) {
+                const p = (t * 0.65 + k * 0.25) % 1;
+                const sx = W * (0.34 + 0.08 * Math.sin(t * 2.1 + k * 2));
+                const sy = H * (0.48 - p * 0.34);
+                ctx.fillStyle = k % 2 === 0 ? '#fde047' : '#f97316';
+                ctx.globalAlpha = (1 - p) * 0.72;
+                ctx.fillRect(Math.round(sx), Math.round(sy), 2, 2);
+            }
+        } else if (kind === 'merchant') {
+            // 紫晶提灯柔光呼吸
+            const lp = 0.22 + 0.12 * Math.sin(t * 2.8);
+            const g = ctx.createRadialGradient(W * 0.26, H * 0.55, 2, W * 0.26, H * 0.55, W * 0.26);
+            g.addColorStop(0, `rgba(192, 132, 252, ${lp})`);
+            g.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = g;
+            ctx.fillRect(0, 0, W, H);
+        }
+        ctx.restore();
+    };
 
     const syncCanvasSize = (canvas, fallbackW, fallbackH) => {
         if (!canvas) return null;
@@ -1572,7 +1662,7 @@ export function showAlchemistWorkshopHall(game, options = {}) {
             bgInfo.ctx.restore();
         }
 
-        const tableInfo = syncCanvasSize(tableCanvas, 340, 340);
+        const tableInfo = syncCanvasSize(tableCanvas, 376, 350);
         if (tableInfo) {
             tableInfo.ctx.save();
             tableInfo.ctx.scale(tableInfo.dpr, tableInfo.dpr);
@@ -1583,21 +1673,13 @@ export function showAlchemistWorkshopHall(game, options = {}) {
             tableInfo.ctx.restore();
         }
 
-        for (const cv of miniCanvases) {
-            const info = syncCanvasSize(cv, 112, 112);
+        for (const cv of fxCanvases) {
+            const info = syncCanvasSize(cv, 128, 128);
             if (!info) continue;
             const kind = cv.dataset.awhScene;
             info.ctx.save();
             info.ctx.scale(info.dpr, info.dpr);
-            if (kind === 'fractionator') {
-                drawFractionatorMiniScene(info.ctx, info.W, info.H, t, isLowPerf);
-            } else if (kind === 'furnace') {
-                drawFurnaceMiniScene(info.ctx, info.W, info.H, t, isLowPerf, fever);
-            } else if (kind === 'anvil') {
-                drawAnvilMiniScene(info.ctx, info.W, info.H, t, isLowPerf);
-            } else if (kind === 'merchant') {
-                drawMerchantMiniScene(info.ctx, info.W, info.H, t, isLowPerf);
-            }
+            drawPropLiveFxOverlay(info.ctx, info.W, info.H, kind, t, isLowPerf);
             info.ctx.restore();
         }
 

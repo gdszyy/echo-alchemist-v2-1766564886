@@ -12,8 +12,11 @@ import { fileURLToPath } from 'node:url';
 import {
     DARK_ALCHEMY_STEM_SLOTS,
     DARK_ALCHEMY_SFX_SLOTS,
+    EXTENDED_ALCHEMY_SFX_SLOTS,
     SUPPORTED_AUDIO_EXTENSIONS,
 } from '../src/audio/audio_pack_manifest.js';
+
+const ALL_SFX_SLOTS = { ...DARK_ALCHEMY_SFX_SLOTS, ...EXTENDED_ALCHEMY_SFX_SLOTS };
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
@@ -65,7 +68,7 @@ export function matchStemSlot(filename) {
  */
 export function matchSfxSlot(filename) {
     const base = path.basename(filename, path.extname(filename)).toLowerCase();
-    const slotIds = Object.keys(DARK_ALCHEMY_SFX_SLOTS).sort((a, b) => b.length - a.length);
+    const slotIds = Object.keys(ALL_SFX_SLOTS).sort((a, b) => b.length - a.length);
     for (const slotId of slotIds) {
         if (base === slotId || base.startsWith(`${slotId}_`) || base.startsWith(`${slotId}-`)) {
             return slotId;
@@ -194,15 +197,14 @@ export function buildManifestFromDisk({ repoRoot = REPO_ROOT, audioDir = DEFAULT
     }
 
     const sfx = {};
-    for (const [slotId, def] of Object.entries(DARK_ALCHEMY_SFX_SLOTS)) {
-        const prev = existingManifest?.sfx?.[slotId] || {};
+    for (const [slotId, def] of Object.entries(ALL_SFX_SLOTS)) {
         const files = sortByFormatPreference(sfxCandidates.get(slotId) || []);
         sfx[slotId] = {
             urls: files.map((f) => toWebPath(repoRoot, path.join(sfxDir, f))),
-            bus: prev.bus || def.bus,
-            gain: Number.isFinite(Number(prev.gain)) ? Number(prev.gain) : def.gain,
-            rateRange: Array.isArray(prev.rateRange) ? prev.rateRange : def.rateRange,
-            mixMode: prev.mixMode || def.mixMode,
+            bus: def.bus,
+            gain: def.gain,
+            rateRange: def.rateRange,
+            mixMode: def.mixMode,
             expectedPattern: `assets/audio/sfx/${slotId}_*.ogg`,
             label: def.label,
         };
