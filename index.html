@@ -5188,8 +5188,8 @@
             </button>
             <!-- [Ver 16.0] 模式切换（标准 20 关 / 剧情战役 100 关） -->
             <div id="meta-mode-toggle" class="meta-mode-toggle" role="group" aria-label="游戏模式选择">
-                <button id="mode-btn-standard" type="button" class="meta-mode-btn is-active" data-mode="standard_20f" onclick="game.meta_setCampaignMode('standard_20f')">标准 20 关</button>
-                <button id="mode-btn-campaign" type="button" class="meta-mode-btn" data-mode="campaign_100f" onclick="game.meta_setCampaignMode('campaign_100f')">剧情战役 100 关</button>
+                <button id="mode-btn-standard" type="button" class="meta-mode-btn alch-btn is-active" data-mode="standard_20f" aria-pressed="true" onclick="game.meta_setCampaignMode('standard_20f')">标准 20 关</button>
+                <button id="mode-btn-campaign" type="button" class="meta-mode-btn alch-btn" data-mode="campaign_100f" aria-pressed="false" onclick="game.meta_setCampaignMode('campaign_100f')">剧情战役 100 关</button>
             </div>
             <button id="meta-start-button" onclick="game.meta_startRun()" style="border-radius:0;" class="btn-main w-72 py-5 mb-4 border-2 border-[#d4a644] transition-all duration-200 group relative overflow-hidden">
                 <span id="meta-start-label" class="text-2xl font-[Cinzel] tracking-widest relative z-10 text-[#f0f3f5]">开始炼成</span>

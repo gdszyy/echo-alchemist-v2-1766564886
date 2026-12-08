@@ -5820,28 +5820,40 @@ html.art-pixel #combat-marble-dock.cmd-mech-dock .cmd-attr-led {
  * [Ver 16.0] 模式切换、ECA 陪玩横幅、R100 终局抉择、拖拽符文铭刻
  * ========================================================================== */
 .meta-mode-toggle {
+    position: relative;
+    z-index: 20;
     display: inline-flex;
     align-items: center;
     gap: 6px;
     margin-bottom: 8px;
-    padding: 3px;
+    padding: 4px;
     background: #0d121c;
-    border: 1.5px solid #3c4657;
+    border: 1.5px solid #594422;
+    pointer-events: auto;
 }
-.meta-mode-btn {
-    padding: 5px 12px;
-    font-size: 12px;
-    font-weight: 700;
-    color: #cbd3dc;
-    background: transparent;
-    border: 1px solid transparent;
-    cursor: pointer;
+.meta-mode-btn,
+html.art-pixel #meta-mode-toggle button.meta-mode-btn,
+html.art-pixel.px-kit-ready #meta-mode-toggle button.meta-mode-btn {
+    padding: 6px 12px !important;
+    font-size: 12px !important;
+    font-weight: 800 !important;
+    color: #cbd3dc !important;
+    background: #131926 !important;
+    border: 1.5px solid #3c4657 !important;
+    border-image: none !important;
+    box-shadow: none !important;
+    cursor: pointer !important;
     white-space: nowrap;
+    pointer-events: auto !important;
+    text-shadow: none !important;
 }
-.meta-mode-btn.is-active {
-    background: #d4a644;
-    color: #07060c;
-    border-color: #fde9a6;
+.meta-mode-btn.is-active,
+html.art-pixel #meta-mode-toggle button.meta-mode-btn.is-active,
+html.art-pixel.px-kit-ready #meta-mode-toggle button.meta-mode-btn.is-active {
+    background: #d4a644 !important;
+    color: #07060c !important;
+    border-color: #fde9a6 !important;
+    box-shadow: 0 0 10px rgba(212, 166, 68, 0.35) !important;
 }
 #eca-companion-banner {
     position: absolute;

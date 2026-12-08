@@ -879,8 +879,15 @@ export const game_system = {
         if (typeof document !== 'undefined') {
             const btnStd = document.getElementById('mode-btn-standard');
             const btnCamp = document.getElementById('mode-btn-campaign');
-            btnStd?.classList?.toggle('is-active', normalized === 'standard_20f');
-            btnCamp?.classList?.toggle('is-active', normalized !== 'standard_20f');
+            const isCamp = normalized !== 'standard_20f';
+            btnStd?.classList?.toggle('is-active', !isCamp);
+            btnCamp?.classList?.toggle('is-active', isCamp);
+            btnStd?.setAttribute?.('aria-pressed', isCamp ? 'false' : 'true');
+            btnCamp?.setAttribute?.('aria-pressed', isCamp ? 'true' : 'false');
+            const startHint = document.getElementById('meta-start-hint');
+            if (startHint && !startHint.hidden) {
+                startHint.textContent = normalized === 'campaign_100f' ? '开启 100 关剧情战役' : '开启 20 关标准局';
+            }
             const totalEl = document.getElementById('round-total-num');
             if (totalEl) {
                 totalEl.textContent = normalized === 'endless_101+' ? '/∞' : (normalized === 'campaign_100f' ? '/100' : '/20');
@@ -3027,10 +3034,13 @@ export const game_system = {
         const vulnLabel = vulnAttrs.map(attr => attrDisplay[attr]?.name || attr).join('/');
         const roundsUntilBoss = preview?.activeBoss ? 0
             : (Number.isFinite(preview?.turnsUntil) ? Math.max(0, preview.turnsUntil) : Math.max(0, chapter * 5 - round));
+        const targetRounds = this.campaignMode === 'campaign_100f'
+            ? 100
+            : (this.campaignMode === 'endless_101+' ? '∞' : 20);
         return {
             round,
             chapter,
-            targetRounds: 20,
+            targetRounds,
             bossId,
             bossName,
             roundsUntilBoss,
