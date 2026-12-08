@@ -133,6 +133,7 @@ const ok = (msg) => { passed++; console.log(`[PASS][V16.3] ${msg}`); };
     const hallSrc = readText('src/ui/workshop_hall_ui.js');
     assert.ok(hallSrc.includes('table_counter.png') && hallSrc.includes('prop_fractionator.png') && hallSrc.includes('prop_furnace.png') && hallSrc.includes('prop_anvil.png') && hallSrc.includes('prop_merchant.png'));
     assert.ok(hallSrc.includes('awh-prop-btn') && hallSrc.includes('background: transparent !important'));
+    assert.equal(hallSrc.includes('linear-gradient(165deg, #131827'), false, '严禁残留旧版深色卡片底框 CSS 覆盖 3 席位桌面物件');
     assert.ok(hallSrc.includes('backdrop-filter: blur'));
     ok('1/4 弧形深木长桌与 5 张 RGBA 真透明桌面像素图 & 无框布局契约通过');
 }

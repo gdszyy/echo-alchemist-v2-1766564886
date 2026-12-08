@@ -272,58 +272,13 @@ function ensureWorkshopHallStyles() {
         html.art-pixel.px-kit-ready #normal-workshop-dispatch-overlay button.awh-mini-btn:not(.px-hotspot):not(.tab-btn):not(.relic-card):active {
             transform: translateY(1px) !important;
         }
-        #normal-workshop-dispatch-overlay button.awh-card {
-            position: relative;
-            width: 100%;
-            height: 100%;
-            min-height: 0;
-            padding: 7px 8px;
-            text-align: left;
-            cursor: pointer;
-            display: flex;
-            flex-direction: row;
-            align-items: stretch;
-            gap: 9px;
-            overflow: hidden;
-            box-shadow: inset 1px 1px 0 rgba(254, 243, 199, 0.10), inset -2px -2px 0 #07060c, 0 3px 0 #07060c;
-            transition: transform 0.08s ease, border-color 0.12s ease;
-        }
-        #normal-workshop-dispatch-overlay button.awh-card,
-        html.art-pixel.px-kit-ready #normal-workshop-dispatch-overlay button.awh-card:not(.px-hotspot):not(.tab-btn):not(.relic-card) {
-            border-style: solid !important;
-            border-width: 2px !important;
-            border-image: none !important;
-            background: linear-gradient(165deg, #131827 0%, #0d111c 100%) !important;
-            border-color: var(--awh-accent, #6e5529) !important;
-            color: #f0e8d4 !important;
-            text-shadow: none !important;
-            opacity: 1 !important;
-        }
-        #normal-workshop-dispatch-overlay button.awh-card:hover:not(:disabled),
-        html.art-pixel.px-kit-ready #normal-workshop-dispatch-overlay button.awh-card:not(.px-hotspot):not(.tab-btn):not(.relic-card):hover:not(:disabled) {
-            border-color: #fde9a6 !important;
-            background: linear-gradient(165deg, #1a2135 0%, #111626 100%) !important;
-        }
-        #normal-workshop-dispatch-overlay button.awh-card:active:not(:disabled),
-        html.art-pixel.px-kit-ready #normal-workshop-dispatch-overlay button.awh-card:not(.px-hotspot):not(.tab-btn):not(.relic-card):active:not(:disabled) {
-            transform: translateY(1px) !important;
-        }
-        #normal-workshop-dispatch-overlay button.awh-card:disabled,
-        html.art-pixel.px-kit-ready #normal-workshop-dispatch-overlay button.awh-card:not(.px-hotspot):not(.tab-btn):not(.relic-card):disabled {
-            opacity: 1 !important;
-            background: #161b24 !important;
-            border-style: dashed !important;
-            border-color: #526077 !important;
-            color: #e2e8f0 !important;
-            cursor: not-allowed;
-        }
-        /* [Ver 16.3] 3/4 弧形深木炼金长桌上的无框独立物件（直接放置于桌面，无卡片外框） */
+        /* [Ver 16.3] 3/4 弧形深木炼金长桌上的无框独立物件（3/4 席位均直接置桌，彻底免疫 px-kit 卡片外框） */
         #normal-workshop-dispatch-overlay .awh-stations button.awh-card.awh-prop-btn,
         #normal-workshop-dispatch-overlay .awh-stations.is-grid-4 button.awh-card.awh-prop-btn,
-        html.art-pixel.px-kit-ready #normal-workshop-dispatch-overlay .awh-stations button.awh-card.awh-prop-btn,
-        html.art-pixel.px-kit-ready #normal-workshop-dispatch-overlay .awh-stations.is-grid-4 button.awh-card.awh-prop-btn,
+        html.art-pixel.px-kit-ready #normal-workshop-dispatch-overlay button.awh-card.awh-prop-btn:not(.px-hotspot):not(.tab-btn):not(.relic-card),
+        html.art-pixel.px-kit-ready #normal-workshop-dispatch-overlay .awh-stations button.awh-card.awh-prop-btn:not(.px-hotspot):not(.tab-btn):not(.relic-card),
         body.pc-mode #normal-workshop-dispatch-overlay .awh-stations button.awh-card.awh-prop-btn,
-        html.art-pixel.px-kit-ready body.pc-mode #normal-workshop-dispatch-overlay .awh-stations button.awh-card.awh-prop-btn {
+        html.art-pixel.px-kit-ready body.pc-mode #normal-workshop-dispatch-overlay .awh-stations button.awh-card.awh-prop-btn:not(.px-hotspot):not(.tab-btn):not(.relic-card) {
             position: absolute !important;
             height: auto !important;
             min-height: 0 !important;
@@ -346,13 +301,13 @@ function ensureWorkshopHallStyles() {
             transition: transform 0.12s ease, filter 0.14s ease;
         }
         #normal-workshop-dispatch-overlay .awh-stations button.awh-card.awh-prop-btn:hover:not(:disabled),
-        html.art-pixel.px-kit-ready #normal-workshop-dispatch-overlay .awh-stations button.awh-card.awh-prop-btn:hover:not(:disabled) {
+        html.art-pixel.px-kit-ready #normal-workshop-dispatch-overlay button.awh-card.awh-prop-btn:not(.px-hotspot):not(.tab-btn):not(.relic-card):hover:not(:disabled) {
             background: transparent !important;
             border: none !important;
             transform: translateY(-3px) !important;
         }
         #normal-workshop-dispatch-overlay .awh-stations button.awh-card.awh-prop-btn:active:not(:disabled),
-        html.art-pixel.px-kit-ready #normal-workshop-dispatch-overlay .awh-stations button.awh-card.awh-prop-btn:active:not(:disabled) {
+        html.art-pixel.px-kit-ready #normal-workshop-dispatch-overlay button.awh-card.awh-prop-btn:not(.px-hotspot):not(.tab-btn):not(.relic-card):active:not(:disabled) {
             transform: translateY(1px) scale(0.98) !important;
         }
         #normal-workshop-dispatch-overlay .awh-prop-btn.is-seat-left {
@@ -363,13 +318,13 @@ function ensureWorkshopHallStyles() {
         }
         #normal-workshop-dispatch-overlay .awh-prop-btn.is-seat-center {
             left: 50%;
-            bottom: 31%;
+            bottom: 35%;
             width: 40%;
             transform: translateX(-50%);
             z-index: 2;
         }
         #normal-workshop-dispatch-overlay .awh-stations button.awh-card.awh-prop-btn.is-seat-center:hover:not(:disabled),
-        html.art-pixel.px-kit-ready #normal-workshop-dispatch-overlay .awh-stations button.awh-card.awh-prop-btn.is-seat-center:hover:not(:disabled) {
+        html.art-pixel.px-kit-ready #normal-workshop-dispatch-overlay button.awh-card.awh-prop-btn.is-seat-center:not(.px-hotspot):not(.tab-btn):not(.relic-card):hover:not(:disabled) {
             transform: translateX(-50%) translateY(-3px) !important;
         }
         #normal-workshop-dispatch-overlay .awh-prop-btn.is-seat-right {
@@ -380,13 +335,13 @@ function ensureWorkshopHallStyles() {
         }
         #normal-workshop-dispatch-overlay .awh-prop-btn.is-seat-front {
             left: 50%;
-            bottom: 1%;
+            bottom: 0%;
             width: 36%;
             transform: translateX(-50%);
             z-index: 4;
         }
         #normal-workshop-dispatch-overlay .awh-stations button.awh-card.awh-prop-btn.is-seat-front:hover:not(:disabled),
-        html.art-pixel.px-kit-ready #normal-workshop-dispatch-overlay .awh-stations button.awh-card.awh-prop-btn.is-seat-front:hover:not(:disabled) {
+        html.art-pixel.px-kit-ready #normal-workshop-dispatch-overlay button.awh-card.awh-prop-btn.is-seat-front:not(.px-hotspot):not(.tab-btn):not(.relic-card):hover:not(:disabled) {
             transform: translateX(-50%) translateY(-3px) !important;
         }
         #normal-workshop-dispatch-overlay .awh-prop-sprite-wrap {
