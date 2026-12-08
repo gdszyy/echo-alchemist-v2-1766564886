@@ -342,6 +342,11 @@ class Game {
         this.swordWalls = [];
         this.lightningRods = [];
         this.screenShake = 0; 
+        this._hitstopFrames = 0;
+        this._hitstopTotalFrames = 0;
+        this._hitstopCooldown = 0;
+        this._critFlashFrames = 0;
+        this._bypassParticlesThisFrame = 0;
         this.isChargingShot = false;    
         this.chargeProgress = 0;        
         this.pendingFireVelocity = null;

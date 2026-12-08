@@ -685,13 +685,13 @@ function drawLightning(g, e, m) {
         line(g, a.x, a.y, b.x, b.y, RAMPS.arcane[4], Math.max(0, e.life) * seg.alpha * 0.72, 1);
         line(g, a.x, a.y, b.x, b.y, RAMPS.volt[5], Math.max(0, e.life) * seg.alpha, seg.width > 2 ? 2 : 1);
     }
-    px(g, start.x, start.y, RAMPS.volt[6], Math.max(0, e.life));
+    px(g, start.x, start.y, RAMPS.volt[RAMPS.volt.length - 1], Math.max(0, e.life));
     if (e.progress > 0.78) {
         for (let i = 0; i < 4; i++) {
             const ang = i * Math.PI / 2 + Math.PI / 4;
             line(g, end.x, end.y, end.x + Math.round(Math.cos(ang) * (i & 1 ? 3 : 2)), end.y + Math.round(Math.sin(ang) * (i & 1 ? 3 : 2)), i & 1 ? RAMPS.volt[5] : RAMPS.arcane[5], Math.max(0, e.life), 1);
         }
-        px(g, end.x, end.y, RAMPS.volt[6], Math.max(0, e.life));
+        px(g, end.x, end.y, RAMPS.volt[RAMPS.volt.length - 1], Math.max(0, e.life));
     }
 }
 

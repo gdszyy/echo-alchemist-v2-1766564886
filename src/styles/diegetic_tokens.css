@@ -1,0 +1,921 @@
+/* ============================================================================
+ * src/styles/diegetic_tokens.css — 暗黑哥特炼金「实体器械 / Diegetic」美术基调令牌与材质组件基类
+ *
+ * 单一美术事实源：docs/design/diegetic_ui_art_bible.md
+ * 上位继承（不覆盖、不冲突）：
+ *   - docs/ui_architecture/00_unified_ui_design_standard.md  §1.1 表面令牌 / §1.2 唯一光照法则
+ *   - docs/design/standards/02_diegetic_ui_standard.md       §2.1 五类实体载体 M1–M5 / §2.2 数据仪器化
+ * 本文件新增：D1 胡桃木 / D4 羊皮纸 / D6 炼金辉光 三套材质与 65:22:8:5 冷暖光比常量。
+ *
+ * -- 引入方式（由后续 visual-engineer 在 index.html 执行，本文件不改任何既有文件）--
+ *     <link rel="stylesheet" href="src/ui/kit/tokens.css?v=...">        <- 现状第 5009 行
+ *     <link rel="stylesheet" href="src/styles/diegetic_tokens.css?v=..."> <- 紧随其后插入
+ *     <link rel="stylesheet" href="src/styles/pixel_theme.css?v=...">     <- 现状第 5010 行
+ *
+ * -- 兼容与零回归契约 ------------------------------------------------------
+ * 1. 作用域极小：只有 `:root` 自定义属性 + `.alch-*` 类。全文件 **不含任何 #id 选择器、
+ *    不含全局元素选择器、不含裸 `*`、不含 `html/body` 的布局或外观声明（仅在
+ *    `html.art-pixel` / `html.art-bitmap` 上覆写本文件自有的 `--alch-*` 取值）；仅有两处
+ *    `.alch-elixir-phial > i / > span` 的**作用域内子元素**语义标注，以及 `.alch-plaque-brass > *`
+ *    的堆叠层提升，三者都只可能命中 `.alch-*` 组件自己的子节点，因此不会命中任何既有页面节点。
+ * 2. 变量命名与既有 `src/ui/kit/tokens.css` 完全错开：既有 `--alch-brass / --alch-brass-hi /
+ *    --alch-brass-peak / --alch-ink / --alch-void / --alch-sp ...` 一律 **不重定义**；
+ *    本文件新增变量统一走 `--alch-<材质>-<阶位>` 与 `--alch-grad-* / --alch-tex-*` 命名。
+ * 3. `html.art-pixel` / `html.art-bitmap` 双轨：
+ *    - 像素模式：铆钉/高光/投影取 2px 硬阶（`--alch-bevel: 2px`），内嵌位图 `pixelated`；
+ *    - 位图模式：同色同光比，阶宽降为 1px（`--alch-bevel: 1px`），内嵌位图 `auto`。
+ *    两套仅改「阶宽与重采样」，色值/光比/WCAG 全部同源，不产生第二套美术语言。
+ * 4. 禁用 `backdrop-filter`、禁用高斯基模糊（`box-shadow` 的 blur-radius 恒为 0），
+ *    与 00 号文档 §1.4 铁律 1 一致；唯一允许的模糊形变是 `filter: drop-shadow()` 用于
+ *    跟随 `clip-path` 不规则轮廓的**硬边**接触投影（blur = 0）。
+ * 5. 所有形状优先 `clip-path` 而不依赖 `border-radius`：因为
+ *    `src/ui/workshop_hall_ui.js:123-128` 对工坊浮层内全部节点强制 `border-radius: 0 !important`，
+ *    用 `border-radius` 画的圆章/蜡封会在该浮层内被清零；`clip-path` 不受其影响。
+ * 6. 动效全部可被 `prefers-reduced-motion: reduce` 关闭；无 `infinite` 之外的常驻重绘。
+ * ========================================================================== */
+
+:root {
+    /* ======================================================================
+     * 0. 冷暖光比常量（面积预算，合计 100）：冷靛石室 65 / 炉火暖橙 22 /
+     *    炼金辉光（翡翠绿+秘紫）8 / 镜面勾边高光 5
+     * ====================================================================== */
+    --alch-light-ratio-cold: 65;
+    --alch-light-ratio-warm: 22;
+    --alch-light-ratio-arcane: 8;
+    --alch-light-ratio-spec: 5;
+
+    --alch-light-cold-alpha-lo: 0.82;   /* 石室冷光最低覆盖率（任何面板底不得低于此） */
+    --alch-light-cold-alpha-hi: 0.96;
+    --alch-light-warm-alpha-lo: 0.18;   /* 炉火中心径向光 */
+    --alch-light-warm-alpha-hi: 0.36;
+    --alch-light-arcane-alpha-lo: 0.10;
+    --alch-light-arcane-alpha-hi: 0.22;
+    --alch-light-spec-alpha: 0.55;      /* 1–2px 勾边 */
+
+    /* ======================================================================
+     * 1. 冷靛灰石室石材（D0 · Cold Indigo Masonry）—— 背景层，占画面 65%
+     *    色域锁定 #0b0d17 ~ #1e2336（对齐用户理想参考图）
+     * ====================================================================== */
+    --alch-stone-0: #06070e;   /* 拱顶最暗处 / 画面四角 */
+    --alch-stone-1: #0b0d17;   /* 石室基色 */
+    --alch-stone-2: #141a2b;   /* 受光石面 */
+    --alch-stone-3: #1e2336;   /* 近烛石面 */
+    --alch-stone-4: #2b3348;   /* 拱肋 / 檐口亮面 */
+    --alch-stone-rim: #46536e; /* 石棱冷反光（唯一允许的石材高光） */
+    --alch-stone-warm: #3a3348;/* 受炉火偏暖的石面（冷暖过渡带） */
+    --alch-stone-ao: #04050b;  /* 石缝环境遮蔽 */
+
+    /* ======================================================================
+     * 2. 陈年胡桃木（D1 · Aged Walnut）—— 工作台/抽屉/桌面主材质
+     * ====================================================================== */
+    --alch-walnut-0: #0b0705;  /* 板缝 / 最深处 */
+    --alch-walnut-1: #160e0b;  /* 背光面 */
+    --alch-walnut-2: #241711;  /* 台面主体 */
+    --alch-walnut-3: #341f16;  /* 受光台面 */
+    --alch-walnut-4: #4e3122;  /* 炉火照射带 */
+    --alch-walnut-5: #69442e;  /* 台沿斜切亮面 */
+    --alch-walnut-6: #87593a;  /* 边缘最高光（<=2px 宽） */
+    --alch-walnut-ao: #050302; /* 木/器物接触缝 */
+    --alch-walnut-glaze: rgba(255, 140, 36, 0.16); /* 炉火暖色罩染 */
+
+    /* ======================================================================
+     * 3. 锤纹铸铁（D2 · Hammered Cast Iron）
+     * ====================================================================== */
+    --alch-iron-0: #0a0c12;    /* 铁件凹处 */
+    --alch-iron-1: #12151e;    /* 铁件主体 */
+    --alch-iron-2: #1b2029;    /* 受光面 */
+    --alch-iron-3: #2a3140;    /* 棱边 */
+    --alch-iron-4: #3d4657;    /* 亮棱 */
+    --alch-iron-5: #55617a;    /* 锤顶反光 */
+    --alch-iron-hi: #7e8a9e;   /* 最亮锤点（<=1px） */
+    --alch-iron-ao: #050609;   /* 铆钉孔 / 缝隙遮蔽 */
+    --alch-iron-rivet: #6b7688;
+
+    /* ======================================================================
+     * 4. 氧化黄铜（D3 · Oxidised Brass）—— 唯一交互金属色权
+     * ====================================================================== */
+    --alch-brass-shadow: #3a2611;
+    --alch-brass-base: #6e4f22;
+    --alch-brass-mid: #9a7433;
+    --alch-brass-lit: #c8a04a;
+    --alch-brass-gleam: #eed58c;
+    --alch-brass-etch: #1c1206;   /* 蚀刻凹槽底（深墨字唯一合法衬底） */
+    --alch-brass-etch-2: #2a1c0c;
+    --alch-brass-verdigris: #3f6b58;     /* 铜绿（非交互铜件/年份感） */
+    --alch-brass-verdigris-hi: #6f9c82;
+    --alch-brass-ao: #120b04;
+
+    /* ======================================================================
+     * 5. 陈旧羊皮纸（D4 · Aged Parchment）—— NPC 便签/图鉴页/战书
+     * ====================================================================== */
+    --alch-parch-0: #efe0bd;   /* 高光纸面 */
+    --alch-parch-1: #e8d9b5;   /* 纸面基色 */
+    --alch-parch-2: #dcc79c;   /* 次受光 */
+    --alch-parch-3: #c9ac7c;   /* 折痕暗面 */
+    --alch-parch-edge: #a98a5c;/* 毛边 */
+    --alch-parch-burn: #6b4a28;/* 烤边/焦痕 */
+    --alch-ink-brown: #2a1c10; /* 羊皮纸墨字（唯一正文色） */
+    --alch-ink-brown-soft: #4a3520;
+    --alch-wax-red: #7a1f1c;   /* 火漆 */
+    --alch-wax-red-hi: #b33a2e;
+    --alch-wax-ao: #3d0d0d;
+
+    /* ======================================================================
+     * 6. 吹制炼金玻璃（D5 · Blown Alchemical Glass）
+     * ====================================================================== */
+    --alch-glass-0: #08141c;   /* 玻璃背光腔体 */
+    --alch-glass-1: #0f2430;   /* 玻璃主体 */
+    --alch-glass-2: #1d4454;   /* 折射面 */
+    --alch-glass-3: #3c7488;   /* 玻璃厚度亮面 */
+    --alch-glass-rim: #d9f2ff; /* 玻璃边缘 1px 冷高光 */
+    --alch-glass-sheen: rgba(240, 248, 255, 0.18);
+    --alch-copper: #a55a33;    /* 红铜导管 */
+    --alch-copper-hi: #e08a52;
+    --alch-copper-ao: #4a2113;
+
+    /* ======================================================================
+     * 7. 炼金辉光（D6 · Alchemical Luminescence）—— 唯一自发光色权，占 8%
+     * ====================================================================== */
+    --alch-ember-core: #fff0a8;/* 炭火核心 */
+    --alch-ember: #ff8c24;     /* 炉火主色 */
+    --alch-ember-deep: #ff5c10;
+    --alch-coal: #c2410c;      /* 余烬 */
+    --alch-elixir: #28c948;    /* 翡翠绿药液主色 */
+    --alch-elixir-hi: #7ef58a; /* 药液高光/液面 */
+    --alch-smoke: #9c48c9;     /* 秘紫烟 */
+    --alch-smoke-deep: #6e2c91;
+    --alch-rune: #eed58c;      /* 法阵/符文金光 */
+    --alch-arcane: #b06ad8;    /* 术法紫（极少，<=2% 面积） */
+
+    /* ======================================================================
+     * 8. 文本色（全部经 WCAG 2.1 实测，见 art bible §2.5）
+     * ====================================================================== */
+    --alch-text-on-stone: #e6edf7;      /* on #1e2336 = 13.21:1 */
+    --alch-text-on-stone-dim: #c3cedd;  /* 次级说明（>= 7:1） */
+    --alch-text-on-walnut: #f0e8d4;     /* on #4e3122 =  9.63:1 */
+    --alch-text-on-iron: #f0e8d4;       /* on #3d4657 =  7.77:1 */
+    --alch-text-on-parch: #2a1c10;      /* on #dcc79c =  9.98:1 */
+    --alch-text-on-brass-etch: #fbe7b8; /* on #1c1206 = 15.13:1 */
+    --alch-text-on-brass-lit: #2b1a06;  /* on #eed58c = 11.60:1 */
+    --alch-text-danger: #fecaca;        /* on #3a1418 = 11.22:1 */
+    --alch-text-danger-bg: #3a1418;
+    --alch-text-wax: #fff3e6;           /* on #7a1f1c =  9.42:1 */
+    --alch-text-jade: #c8f7d4;          /* on #12301f = 12.06:1 */
+    --alch-text-jade-bg: #12301f;
+
+    /* ======================================================================
+     * 9. 材质渐变 / 纹理叠片（零外部图片依赖，纯 CSS 可复现）
+     * ====================================================================== */
+    --alch-grad-stone-room:
+        radial-gradient(122% 92% at 50% 6%, #1e2336 0%, #141a2b 40%, #0b0d17 74%, #06070e 100%);
+    --alch-grad-stone-vault:
+        linear-gradient(180deg, #2b3348 0%, #1e2336 16%, #141a2b 54%, #0b0d17 100%);
+    --alch-grad-walnut:
+        linear-gradient(180deg, #4e3122 0%, #341f16 26%, #241711 66%, #160e0b 100%);
+    --alch-grad-iron-plate:
+        linear-gradient(180deg, #2a3140 0%, #1b2029 22%, #12151e 70%, #0a0c12 100%);
+    --alch-grad-brass-plate:
+        linear-gradient(180deg, #c8a04a 0 2px, #9a7433 2px 64%, #6e4f22 64% 100%);
+    --alch-grad-brass-etch:
+        linear-gradient(180deg, #2a1c0c 0%, #1c1206 58%, #140d04 100%);
+    --alch-grad-parchment:
+        linear-gradient(160deg, #efe0bd 0%, #e8d9b5 34%, #dcc79c 74%, #d3b98b 100%);
+    --alch-grad-glass:
+        linear-gradient(180deg, rgba(217, 242, 255, 0.22) 0 2px, rgba(217, 242, 255, 0.06) 2px 9px,
+        rgba(15, 36, 48, 0.72) 9px 100%);
+    --alch-grad-elixir:
+        linear-gradient(180deg, #7ef58a 0 3px, #4ade63 3px 9px, #28c948 9px 100%);
+    --alch-grad-copper:
+        linear-gradient(90deg, #4a2113 0%, #a55a33 26%, #e08a52 50%, #a55a33 74%, #4a2113 100%);
+    --alch-grad-wax:
+        radial-gradient(74% 66% at 32% 24%, rgba(255, 150, 128, 0.42) 0%, rgba(179, 58, 46, 0.18) 46%, transparent 78%),
+        linear-gradient(168deg, #b33a2e 0%, #8d2721 44%, #6b1717 100%);
+
+    --alch-tex-plank:
+        repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.42) 0 1px, rgba(255, 255, 255, 0.03) 1px 2px,
+        transparent 2px 9px);
+    --alch-tex-grain:
+        repeating-linear-gradient(1.6deg, rgba(0, 0, 0, 0.10) 0 1px, rgba(255, 255, 255, 0.025) 1px 2px,
+        transparent 2px 5px);
+    --alch-tex-hammer:
+        repeating-radial-gradient(circle at 12px 10px, rgba(255, 255, 255, 0.055) 0 1px,
+        rgba(0, 0, 0, 0.20) 1px 2px, transparent 2px 7px),
+        repeating-radial-gradient(circle at 28px 24px, rgba(255, 255, 255, 0.045) 0 1px,
+        rgba(0, 0, 0, 0.16) 1px 2px, transparent 2px 7px);
+    --alch-tex-parch-stain:
+        radial-gradient(30% 36% at 16% 20%, rgba(120, 80, 40, 0.16) 0%, transparent 100%),
+        radial-gradient(24% 28% at 80% 70%, rgba(110, 70, 30, 0.14) 0%, transparent 100%),
+        radial-gradient(18% 20% at 62% 12%, rgba(140, 96, 48, 0.10) 0%, transparent 100%);
+    --alch-tex-parch-fiber:
+        repeating-linear-gradient(115deg, rgba(84, 56, 24, 0.06) 0 1px, transparent 1px 4px);
+    --alch-tex-stone-course:
+        repeating-linear-gradient(180deg, rgba(4, 5, 11, 0.85) 0 2px, transparent 2px 34px),
+        repeating-linear-gradient(90deg, rgba(4, 5, 11, 0.55) 0 2px, transparent 2px 46px);
+
+    --alch-glow-ember:
+        radial-gradient(closest-side, rgba(255, 240, 168, 0.95) 0%, rgba(255, 140, 36, 0.66) 38%,
+        rgba(255, 92, 16, 0.24) 70%, transparent 100%);
+    --alch-glow-smoke:
+        radial-gradient(closest-side, rgba(156, 72, 201, 0.42) 0%, rgba(110, 44, 145, 0.22) 62%, transparent 100%);
+    --alch-glow-elixir:
+        radial-gradient(closest-side, rgba(126, 245, 138, 0.55) 0%, rgba(40, 201, 72, 0.22) 60%, transparent 100%);
+    --alch-glow-rune:
+        radial-gradient(closest-side, rgba(238, 213, 140, 0.34) 0%, rgba(200, 160, 74, 0.12) 55%, transparent 100%);
+    --alch-glow-cold:
+        radial-gradient(closest-side, rgba(198, 222, 255, 0.16) 0%, rgba(70, 83, 110, 0.06) 64%, transparent 100%);
+
+    /* ======================================================================
+     * 10. 立体阶梯 / 环境遮蔽（AO）/ 接触阴影 —— 全部零模糊
+     * ====================================================================== */
+    --alch-elev-plate:
+        inset 1px 1px 0 rgba(255, 255, 255, 0.14),
+        inset -2px -2px 0 rgba(4, 5, 10, 0.85),
+        0 2px 0 rgba(4, 5, 10, 0.90);
+    --alch-elev-recess:
+        inset 2px 2px 0 rgba(4, 5, 10, 0.92),
+        inset -1px -1px 0 rgba(70, 83, 110, 0.45);
+    --alch-elev-float:
+        0 0 0 2px #05060b,
+        0 6px 0 rgba(4, 5, 10, 0.80);
+    --alch-ao-contact:
+        0 3px 0 rgba(4, 5, 10, 0.72),
+        0 9px 0 -2px rgba(4, 5, 10, 0.42);
+    --alch-ao-crease:
+        inset 0 6px 0 -4px rgba(4, 5, 10, 0.70),
+        inset 0 -6px 0 -4px rgba(255, 255, 255, 0.045);
+    --alch-ao-vignette:
+        radial-gradient(120% 88% at 50% 44%, transparent 46%, rgba(4, 5, 11, 0.72) 100%);
+
+    /* ======================================================================
+     * 11. 字体排版与暗刻 / 鎏金浮雕
+     * ====================================================================== */
+    --alch-font-display: 'Cinzel', 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', Georgia, serif;
+    --alch-font-ui: 'Fusion Pixel 12px Proportional SC', 'Microsoft YaHei', 'PingFang SC', monospace;
+    --alch-font-num: ui-monospace, 'Consolas', 'SFMono-Regular', 'Menlo', monospace;
+    --alch-text-min: 10px;   /* 玩家可读文字硬地板（延续 00 号标准 §1.4.5） */
+    --alch-engrave-shadow:
+        0 1px 0 rgba(4, 5, 10, 0.92),
+        0 -1px 0 rgba(255, 235, 180, 0.16);
+    --alch-emboss-shadow:
+        0 1px 0 #2b1a06,
+        0 -1px 0 #ffe9a8;
+    --alch-ink-impact-shadow:
+        0 1px 0 rgba(255, 244, 214, 0.42);
+
+    /* ======================================================================
+     * 12. 组件局部层深（不参与全站 Z 阶梯，仅在器件自身堆叠上下文内生效；
+     *     全站权威 Z 见 src/ui/kit/tokens.css:125-166 与 tokens.js:12-65）
+     * ====================================================================== */
+    --alch-depth-ground: 0;
+    --alch-depth-props: 10;
+    --alch-depth-shell: 20;
+    --alch-depth-plaque: 30;
+    --alch-depth-seal: 40;
+    --alch-depth-light: 50;
+    --alch-depth-vignette: 60;
+
+    /* ======================================================================
+     * 13. 双轨渲染阶宽（像素 2px / 位图 1px）
+     * ====================================================================== */
+    --alch-bevel: 2px;
+    --alch-img-render: pixelated;
+    --alch-touch-min: 44px;
+}
+
+html.art-pixel {
+    --alch-bevel: 2px;
+    --alch-img-render: pixelated;
+}
+
+html.art-bitmap {
+    --alch-bevel: 1px;
+    --alch-img-render: auto;
+}
+
+/* ============================================================================
+ * 组件 00 · .alch-stone-shell —— 100% 不透明石室基底（治「半透明死黑遮罩」病根）
+ * 契约：使用本类承载全屏场景底时，其自身与所有子层背景 alpha 必须为 1，
+ *       严禁再叠 rgba(<50% 黑) 或 backdrop-filter（见 art bible §2.6 红线 R2）。
+ * ========================================================================== */
+.alch-stone-shell {
+    position: relative;
+    isolation: isolate;
+    background-color: var(--alch-stone-1);
+    background-image:
+        var(--alch-tex-stone-course),
+        var(--alch-grad-stone-room);
+    box-shadow: inset 0 0 0 2px var(--alch-stone-ao);
+    color: var(--alch-text-on-stone);
+}
+
+.alch-stone-shell::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: var(--alch-depth-vignette);
+    pointer-events: none;
+    background-image: var(--alch-ao-vignette);
+}
+
+/* ============================================================================
+ * 组件 01 · .alch-plaque-brass —— 锤纹古铜铆钉铭牌（章节标题 / 器物名 / 章节读数）
+ * 结构：铜框（角部 4 铆钉 + 上下棱浮雕）+ 内嵌蚀刻深槽（文字唯一落点）
+ * 对比：--alch-text-on-brass-etch 落在 --alch-brass-etch = 15.13:1
+ * ========================================================================== */
+.alch-plaque-brass {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 34px;
+    padding: 6px 18px 7px;
+    border: 0;
+    border-radius: 0;
+    color: var(--alch-text-on-brass-etch);
+    font-family: var(--alch-font-display);
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    line-height: 1.15;
+    text-align: center;
+    text-shadow: var(--alch-emboss-shadow);
+    background-color: var(--alch-brass-mid);
+    background-image:
+        radial-gradient(circle at 7px 7px, var(--alch-brass-gleam) 0 1px, var(--alch-brass-shadow) 1px 2.5px, transparent 2.5px),
+        radial-gradient(circle at calc(100% - 7px) 7px, var(--alch-brass-gleam) 0 1px, var(--alch-brass-shadow) 1px 2.5px, transparent 2.5px),
+        radial-gradient(circle at 7px calc(100% - 7px), var(--alch-brass-gleam) 0 1px, var(--alch-brass-shadow) 1px 2.5px, transparent 2.5px),
+        radial-gradient(circle at calc(100% - 7px) calc(100% - 7px), var(--alch-brass-gleam) 0 1px, var(--alch-brass-shadow) 1px 2.5px, transparent 2.5px),
+        var(--alch-grad-brass-plate);
+    box-shadow:
+        inset 0 0 0 1px rgba(58, 38, 17, 0.90),
+        inset 0 2px 0 rgba(255, 244, 210, 0.28),
+        inset 0 -2px 0 rgba(18, 11, 4, 0.72),
+        0 2px 0 rgba(4, 5, 10, 0.88);
+    box-sizing: border-box;
+}
+
+.alch-plaque-brass::before {
+    content: '';
+    position: absolute;
+    inset: 5px 14px;
+    z-index: 0;
+    pointer-events: none;
+    background-image: var(--alch-grad-brass-etch);
+    box-shadow:
+        inset 0 2px 0 rgba(4, 5, 10, 0.92),
+        inset 0 -1px 0 rgba(238, 213, 140, 0.26),
+        0 0 0 1px rgba(238, 213, 140, 0.22);
+}
+
+.alch-plaque-brass > * {
+    position: relative;
+    z-index: 1;
+}
+
+.alch-plaque-brass.is-compact {
+    min-height: 26px;
+    padding: 3px 12px 4px;
+    font-size: 11px;
+    letter-spacing: 0.04em;
+}
+
+/* ============================================================================
+ * 组件 02 · .alch-plaque-threat —— 黑曜石暗金威胁铭条（Boss 预警 / 破绽 / 危险读数）
+ * 结构：黑曜石蚀刻面 + 双端红宝石铆钉 + 暗金细棱；禁止整条高饱和红填充
+ * ========================================================================== */
+.alch-plaque-threat {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 30px;
+    padding: 4px 20px 5px;
+    border: 0;
+    border-radius: 0;
+    color: var(--alch-text-danger);
+    font-family: var(--alch-font-ui);
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    line-height: 1.3;
+    background-color: #121017;
+    background-image:
+        linear-gradient(180deg, rgba(238, 213, 140, 0.10) 0 1px, transparent 1px),
+        linear-gradient(180deg, #1a141f 0%, #120f18 58%, #0b0910 100%);
+    box-shadow:
+        inset 0 0 0 1px rgba(238, 213, 140, 0.18),
+        inset 0 -2px 0 rgba(4, 5, 10, 0.80),
+        0 2px 0 rgba(4, 5, 10, 0.85);
+    box-sizing: border-box;
+}
+
+.alch-plaque-threat::before,
+.alch-plaque-threat::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    width: 10px;
+    height: 10px;
+    margin-top: -5px;
+    pointer-events: none;
+    transform: rotate(45deg);
+    background-image: radial-gradient(circle at 34% 30%, #ffd0c8 0 1.2px, #d2392f 1.2px 60%, #6d1414 100%);
+    box-shadow: 0 1px 0 rgba(4, 5, 10, 0.82);
+}
+
+.alch-plaque-threat::before { left: 5px; }
+.alch-plaque-threat::after { right: 5px; }
+
+.alch-plaque-threat.is-imminent {
+    color: #fff3f0;
+    background-image:
+        linear-gradient(180deg, rgba(255, 92, 16, 0.20) 0 1px, transparent 1px),
+        linear-gradient(180deg, #2b1217 0%, #1a0c10 60%, #0d0608 100%);
+    box-shadow:
+        inset 0 0 0 1px rgba(232, 104, 92, 0.55),
+        inset 0 -2px 0 rgba(4, 5, 10, 0.80),
+        0 2px 0 rgba(4, 5, 10, 0.85);
+    animation: alch-plaque-alarm 1.6s steps(1, end) infinite;
+}
+
+/* ============================================================================
+ * 组件 03 · .alch-parchment-note —— 钉在石壁 / 压在桌面的陈旧羊皮纸便签
+ * 用于 NPC 台词、图鉴摘要、任务提示；彻底替代「黄色左竖线 + 半透明黑框」
+ * 对比：--alch-text-on-parch on #dcc79c = 9.98:1
+ * ========================================================================== */
+.alch-parchment-note {
+    position: relative;
+    padding: 13px 15px 15px;
+    border: 0;
+    border-radius: 0;
+    color: var(--alch-text-on-parch);
+    font-family: var(--alch-font-ui);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.55;
+    background-color: var(--alch-parch-1);
+    background-image:
+        var(--alch-tex-parch-stain),
+        var(--alch-tex-parch-fiber),
+        var(--alch-grad-parchment);
+    box-shadow:
+        inset 0 0 0 1px rgba(107, 74, 40, 0.36),
+        inset 0 2px 0 rgba(255, 252, 240, 0.30),
+        inset 0 -3px 0 rgba(107, 74, 40, 0.22);
+    clip-path: polygon(
+        0.6% 3.2%, 6% 0.8%, 13% 2.6%, 21% 0.4%, 29% 2.2%, 38% 0.6%, 47% 2.4%,
+        56% 0.5%, 65% 2.2%, 74% 0.7%, 83% 2.6%, 92% 1%, 99.4% 3.4%, 98.6% 12%,
+        100% 21%, 98.4% 30%, 99.6% 40%, 98.2% 50%, 99.8% 60%, 98.5% 70%, 99.4% 80%,
+        98.2% 89%, 99.2% 96.6%, 92% 99.2%, 83% 97.4%, 74% 99.4%, 65% 97.6%,
+        56% 99.5%, 47% 97.8%, 38% 99.4%, 29% 97.6%, 21% 99.5%, 13% 97.5%, 6% 99.2%,
+        0.4% 96.4%, 1.2% 87%, 0% 78%, 1.4% 68%, 0.2% 58%, 1.6% 48%, 0 38%, 1.4% 28%,
+        0.2% 18%, 1.2% 10%
+    );
+    filter:
+        drop-shadow(0 2px 0 rgba(4, 5, 10, 0.70))
+        drop-shadow(0 6px 0 rgba(4, 5, 10, 0.38));
+    text-shadow: var(--alch-ink-impact-shadow);
+    box-sizing: border-box;
+}
+
+.alch-parchment-note::before {
+    content: '';
+    position: absolute;
+    top: 5px;
+    left: 50%;
+    width: 7px;
+    height: 7px;
+    margin-left: -3.5px;
+    pointer-events: none;
+    background-image: radial-gradient(circle at 34% 30%, #b8c2d2 0 1px, #55617a 1px 70%, #12151e 100%);
+    box-shadow: 0 1px 0 rgba(4, 5, 10, 0.55);
+    transform: rotate(45deg);
+}
+
+.alch-parchment-note.is-tilted {
+    transform: rotate(-1.1deg);
+}
+
+.alch-parchment-note.is-ink {
+    font-family: var(--alch-font-ui);
+    color: var(--alch-ink-brown);
+}
+
+/* ============================================================================
+ * 组件 04 · .alch-inlaid-brass-tag —— 嵌入桌沿 / 器物底座的小型氧化黄铜雕刻铭牌
+ * 用于三仪短名、槽位标号、数量短标；对比 #2b1a06 on #eed58c = 11.60:1
+ * ========================================================================== */
+.alch-inlaid-brass-tag {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-height: 20px;
+    padding: 1px 9px 2px;
+    border: 0;
+    border-radius: 0;
+    color: var(--alch-text-on-brass-lit);
+    font-family: var(--alch-font-ui);
+    font-size: 10px;
+    font-weight: 900;
+    letter-spacing: 0.02em;
+    line-height: 1.25;
+    white-space: nowrap;
+    background-color: var(--alch-brass-gleam);
+    background-image:
+        linear-gradient(180deg, #f6e3ae 0 1px, #eed58c 1px 58%, #c8a04a 58% 86%, #8a6830 86% 100%);
+    box-shadow:
+        inset 0 0 0 1px rgba(58, 38, 17, 0.85),
+        inset 0 -2px 0 rgba(58, 38, 17, 0.42),
+        0 0 0 2px rgba(11, 7, 5, 0.78),
+        0 1px 0 rgba(255, 244, 210, 0.14);
+    box-sizing: border-box;
+    text-shadow: 0 1px 0 rgba(255, 244, 210, 0.45);
+}
+
+.alch-inlaid-brass-tag.is-dim {
+    color: var(--alch-text-on-brass-etch);
+    background-image:
+        linear-gradient(180deg, #4a3512 0 2px, #2a1c0c 2px 100%);
+    text-shadow: var(--alch-emboss-shadow);
+}
+
+/* ============================================================================
+ * 组件 05 · .alch-wax-seal-btn —— 火漆蜡封战书按钮（唯一「开战 / 提交」级 CTA）
+ * 只在主 CTA 使用；不使用 border-radius（规避工坊浮层 border-radius:0 !important）
+ * 对比：--alch-text-wax on --alch-wax-red = 9.42:1
+ * ========================================================================== */
+.alch-wax-seal-btn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    min-width: 96px;
+    min-height: 48px;
+    padding: 8px 18px;
+    border: 0;
+    border-radius: 0;
+    color: var(--alch-text-wax);
+    font-family: var(--alch-font-display);
+    font-size: 12px;
+    font-weight: 900;
+    letter-spacing: 0.08em;
+    line-height: 1.2;
+    cursor: pointer;
+    user-select: none;
+    touch-action: manipulation;
+    background-color: var(--alch-wax-red);
+    background-image: var(--alch-grad-wax);
+    clip-path: polygon(
+        50% 0.6%, 61% 3.6%, 72% 1.6%, 80% 9%, 91% 12.6%, 94% 24%, 99.4% 36%,
+        96.2% 48%, 99.6% 60%, 95.4% 72%, 91% 84%, 79% 89%, 70% 97%, 58% 95%,
+        50% 99.6%, 42% 95%, 30% 97%, 21% 89%, 9% 84%, 4.6% 72%, 0.4% 60%,
+        3.8% 48%, 0.6% 36%, 6% 24%, 9% 12.6%, 20% 9%, 28% 1.6%, 39% 3.6%
+    );
+    filter: drop-shadow(0 3px 0 rgba(4, 5, 10, 0.78));
+    box-sizing: border-box;
+    text-shadow: 0 1px 0 rgba(61, 13, 13, 0.85);
+    transition: transform 0.08s ease, filter 0.12s ease;
+}
+
+.alch-wax-seal-btn::before {
+    content: '';
+    position: absolute;
+    inset: 9px;
+    z-index: 0;
+    pointer-events: none;
+    clip-path: circle(50%);
+    box-shadow:
+        inset 0 0 0 1px rgba(255, 190, 160, 0.40),
+        inset 0 3px 0 rgba(255, 190, 160, 0.16),
+        inset 0 -3px 0 rgba(38, 6, 8, 0.52);
+}
+
+.alch-wax-seal-btn::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    background-image:
+        radial-gradient(38% 30% at 30% 22%, rgba(255, 220, 200, 0.24) 0%, transparent 100%),
+        radial-gradient(30% 26% at 76% 78%, rgba(38, 6, 8, 0.32) 0%, transparent 100%);
+}
+
+.alch-wax-seal-btn > * {
+    position: relative;
+    z-index: var(--alch-depth-seal);
+}
+
+.alch-wax-seal-btn:hover {
+    filter: drop-shadow(0 3px 0 rgba(4, 5, 10, 0.78)) brightness(1.08);
+}
+
+.alch-wax-seal-btn:active {
+    transform: translateY(2px) scale(0.985);
+    filter: drop-shadow(0 1px 0 rgba(4, 5, 10, 0.78)) brightness(0.96);
+}
+
+.alch-wax-seal-btn:focus-visible {
+    outline: 2px solid var(--alch-brass-gleam);
+    outline-offset: 3px;
+}
+
+.alch-wax-seal-btn:disabled,
+.alch-wax-seal-btn[aria-disabled="true"] {
+    cursor: not-allowed;
+    opacity: 1;
+    filter: grayscale(0.72) brightness(0.72) drop-shadow(0 2px 0 rgba(4, 5, 10, 0.7));
+}
+
+/* ============================================================================
+ * 组件 06 · .alch-drawer-recess —— 工作台前缘暗胡桃木抽屉凹腔 + 黄铜拉手
+ * 用于碎片计盘、弹药库入口、旅商空席提示等底部交互物；替代扁平黑色 footer 条
+ * ========================================================================== */
+.alch-drawer-recess {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 44px;
+    padding: 13px 12px 9px;
+    border: 0;
+    border-radius: 0;
+    color: var(--alch-text-on-walnut);
+    font-family: var(--alch-font-ui);
+    font-size: 11px;
+    font-weight: 800;
+    background-color: var(--alch-walnut-2);
+    background-image:
+        var(--alch-tex-plank),
+        var(--alch-tex-grain),
+        linear-gradient(180deg, #241711 0%, #160e0b 58%, #0b0705 100%);
+    box-shadow:
+        inset 0 6px 0 -3px var(--alch-walnut-ao),
+        inset 0 -2px 0 rgba(135, 89, 58, 0.30),
+        inset 2px 0 0 rgba(4, 5, 10, 0.55),
+        inset -2px 0 0 rgba(4, 5, 10, 0.55),
+        var(--alch-ao-contact);
+    box-sizing: border-box;
+}
+
+.alch-drawer-recess::before {
+    content: '';
+    position: absolute;
+    top: 4px;
+    left: 50%;
+    width: 52%;
+    height: 7px;
+    transform: translateX(-50%);
+    pointer-events: none;
+    background-image: linear-gradient(180deg, #f6e3ae 0 1px, #c8a04a 1px 52%, #6e4f22 52% 100%);
+    clip-path: polygon(4% 0, 96% 0, 100% 50%, 96% 100%, 4% 100%, 0 50%);
+    box-shadow: 0 2px 0 rgba(4, 5, 10, 0.72);
+}
+
+/* ============================================================================
+ * 组件 07 · .alch-chain-seal —— 悬链青铜印章（图鉴 / 超凡图鉴等次级入口）
+ * 结构：短铁链（::before）+ 铜镜压印（本元素 clip-path 圆）+ 内环（::after）
+ * ========================================================================== */
+.alch-chain-seal {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    margin-top: 20px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    color: var(--alch-text-on-brass-lit);
+    font-family: var(--alch-font-ui);
+    font-size: 9px;
+    font-weight: 900;
+    line-height: 1;
+    letter-spacing: 0;
+    cursor: pointer;
+    background-color: var(--alch-brass-lit);
+    background-image:
+        radial-gradient(circle at 34% 26%, #fbf0c8 0 2px, #d8b268 2px 42%, #9a7433 72%, #4a3512 100%);
+    clip-path: circle(50%);
+    filter: drop-shadow(0 2px 0 rgba(4, 5, 10, 0.80));
+    box-shadow:
+        inset 0 2px 0 rgba(255, 246, 214, 0.55),
+        inset 0 -3px 0 rgba(28, 18, 6, 0.72);
+    box-sizing: border-box;
+    text-shadow: 0 1px 0 rgba(255, 244, 210, 0.40);
+}
+
+.alch-chain-seal::before {
+    content: '';
+    position: absolute;
+    left: 50%;
+    bottom: 100%;
+    width: 7px;
+    height: 22px;
+    margin-left: -3.5px;
+    pointer-events: none;
+    background-image: repeating-linear-gradient(180deg, #55617a 0 3px, #0a0c12 3px 5px);
+    clip-path: polygon(22% 0, 78% 0, 100% 50%, 78% 100%, 22% 100%, 0 50%);
+    opacity: 0.92;
+}
+
+.alch-chain-seal::after {
+    content: '';
+    position: absolute;
+    inset: 5px;
+    pointer-events: none;
+    clip-path: circle(50%);
+    box-shadow:
+        inset 0 0 0 1px rgba(74, 53, 18, 0.62),
+        inset 0 -2px 0 rgba(255, 246, 214, 0.28);
+}
+
+.alch-chain-seal:active {
+    transform: translateY(1px);
+}
+
+.alch-chain-seal:focus-visible {
+    outline: 2px solid var(--alch-brass-gleam);
+    outline-offset: 3px;
+}
+
+/* ============================================================================
+ * 组件 08 · .alch-light-pool —— 世界内「局部光池」文字衬底
+ * 用途：把 WCAG 对比度从「半透明黑框」解耦到「提高局部亮度」——
+ *       在羊皮纸/木面/铁面上方铺一层暖或冷的实心渐变光晕，让文字落在被照亮的
+ *       材质上，而不是落在压暗的塑料膜上。
+ * 契约：本层 pointer-events: none 且不得用于遮挡交互热区。
+ * ========================================================================== */
+.alch-light-pool {
+    position: relative;
+    isolation: isolate;
+}
+
+.alch-light-pool::before {
+    content: '';
+    position: absolute;
+    inset: -14% -10%;
+    z-index: calc(var(--alch-depth-light) * -1);
+    pointer-events: none;
+    background-image: var(--alch-glow-ember);
+    opacity: 0.34;
+}
+
+.alch-light-pool.is-cold::before {
+    background-image: var(--alch-glow-cold);
+    opacity: 0.9;
+}
+
+.alch-light-pool.is-elixir::before {
+    background-image: var(--alch-glow-elixir);
+    opacity: 0.34;
+}
+
+/* ============================================================================
+ * 组件 09 · 排版助手：暗刻（Engraved）/ 鎏金浮雕（Embossed）
+ * 暗刻用于铜牌蚀刻槽内的浅金字；鎏金浮雕用于深底上的标题字。
+ * ========================================================================== */
+.alch-engraved-text {
+    color: var(--alch-text-on-brass-etch);
+    text-shadow: var(--alch-emboss-shadow);
+    font-family: var(--alch-font-display);
+    letter-spacing: 0.06em;
+}
+
+.alch-embossed-text {
+    color: var(--alch-brass-gleam);
+    text-shadow: var(--alch-emboss-shadow);
+    font-family: var(--alch-font-display);
+    letter-spacing: 0.05em;
+}
+
+.alch-num-readout {
+    font-family: var(--alch-font-num);
+    font-variant-numeric: tabular-nums;
+    font-weight: 900;
+    letter-spacing: 0.04em;
+}
+
+/* ============================================================================
+ * 组件 10 · .alch-elixir-phial —— 玻璃药液计量短管（孢子液位 / 蓄能 / 炉温）
+ * 纯 CSS 玻璃：上下铜箍 + 左侧 2px 硬高光 + 顶部弯月液面（零 blur）
+ * ========================================================================== */
+.alch-elixir-phial {
+    position: relative;
+    display: block;
+    height: 10px;
+    border-radius: 0;
+    overflow: hidden;
+    background-color: var(--alch-glass-1);
+    background-image: var(--alch-grad-glass);
+    box-shadow:
+        inset 0 2px 0 rgba(4, 5, 10, 0.85),
+        inset 0 -1px 0 rgba(217, 242, 255, 0.20),
+        0 0 0 1px var(--alch-brass-shadow),
+        0 0 0 3px rgba(11, 7, 5, 0.72);
+}
+
+.alch-elixir-phial > i,
+.alch-elixir-phial > span {
+    display: block;
+    height: 100%;
+    border-radius: 0;
+    background-image: var(--alch-grad-elixir);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42);
+}
+
+/* 玻璃左侧固定高光条（世界光照锁死，不随液体涨落变化） */
+.alch-elixir-phial::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 2px;
+    width: 2px;
+    pointer-events: none;
+    background-image: linear-gradient(180deg, rgba(240, 248, 255, 0.55) 0 40%, rgba(240, 248, 255, 0.14) 40% 100%);
+    opacity: 0.9;
+}
+
+/* ============================================================================
+ * 关键帧 —— 火光摇曳 / 余烬呼吸 / 烛火脉动 / 紫烟升腾 / 法阵呼吸 / 威胁告警
+ * 全部为低幅度、可被 reduced-motion 关闭；不驱动布局属性（只动 opacity/transform/filter）
+ * ========================================================================== */
+@keyframes alch-flicker {
+    0%   { opacity: 0.92; }
+    12%  { opacity: 1; }
+    23%  { opacity: 0.88; }
+    34%  { opacity: 0.98; }
+    47%  { opacity: 0.90; }
+    58%  { opacity: 1; }
+    71%  { opacity: 0.86; }
+    83%  { opacity: 0.97; }
+    100% { opacity: 0.92; }
+}
+
+@keyframes alch-ember-breath {
+    0%   { opacity: 0.34; transform: scale(1); }
+    50%  { opacity: 0.62; transform: scale(1.04); }
+    100% { opacity: 0.34; transform: scale(1); }
+}
+
+@keyframes alch-candle-pulse {
+    0%   { opacity: 0.78; transform: scale(1, 1); }
+    18%  { opacity: 0.95; transform: scale(1, 1.06); }
+    36%  { opacity: 0.82; transform: scale(0.98, 0.96); }
+    54%  { opacity: 1; transform: scale(1.01, 1.08); }
+    72%  { opacity: 0.84; transform: scale(1, 0.98); }
+    100% { opacity: 0.78; transform: scale(1, 1); }
+}
+
+@keyframes alch-smoke-drift {
+    0%   { opacity: 0; transform: translate3d(0, 6px, 0) scale(0.72); }
+    24%  { opacity: 0.34; }
+    62%  { opacity: 0.18; transform: translate3d(-4px, -18px, 0) scale(1.06); }
+    100% { opacity: 0; transform: translate3d(3px, -34px, 0) scale(1.24); }
+}
+
+@keyframes alch-rune-breathe {
+    0%   { opacity: 0.44; }
+    50%  { opacity: 0.86; }
+    100% { opacity: 0.44; }
+}
+
+@keyframes alch-plaque-alarm {
+    0%, 88% { box-shadow: inset 0 0 0 1px rgba(238, 213, 140, 0.18), inset 0 -2px 0 rgba(4, 5, 10, 0.80), 0 2px 0 rgba(4, 5, 10, 0.85); }
+    90%, 100% { box-shadow: inset 0 0 0 1px rgba(255, 138, 120, 0.72), inset 0 -2px 0 rgba(4, 5, 10, 0.80), 0 2px 0 rgba(4, 5, 10, 0.85); }
+}
+
+/* 动效挂钩助手（组件本身不带常驻动画，由场景层按需挂载） */
+.alch-anim-flicker { animation: alch-flicker 2.8s steps(1, end) infinite; }
+.alch-anim-ember { animation: alch-ember-breath 3.6s ease-in-out infinite; }
+.alch-anim-candle { animation: alch-candle-pulse 1.9s ease-in-out infinite; transform-origin: 50% 100%; }
+.alch-anim-smoke { animation: alch-smoke-drift 4.4s linear infinite; }
+.alch-anim-rune { animation: alch-rune-breathe 3.2s ease-in-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+    .alch-anim-flicker,
+    .alch-anim-ember,
+    .alch-anim-candle,
+    .alch-anim-smoke,
+    .alch-anim-rune,
+    .alch-plaque-threat.is-imminent {
+        animation: none;
+    }
+}
+
+/* ============================================================================
+ * 附件 · 位图/像素双轨重采样助手（只作用于本组件树内的位图，不影响既有页面 <img>）
+ * ========================================================================== */
+.alch-mat-img {
+    display: block;
+    image-rendering: var(--alch-img-render);
+    -ms-interpolation-mode: nearest-neighbor;
+}

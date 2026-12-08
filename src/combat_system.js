@@ -6829,18 +6829,24 @@ export const combat_system = {
         // --- [CRT效果] 根据伤害大小触发色差效果 ---
         this.combat_triggerChromaticAberration(actualDmg);
 
-        // [打击感] 未击杀时的震动：反弹敌人 > 穿透敌人
+        if ((isCrit || actualDmg >= 6) && typeof this.combat_triggerHitstop === 'function') {
+            this.combat_triggerHitstop(isCrit ? 3 : 2);
+        }
+
+        // [打击感] 震屏按命中权重单通道重排：暴击 > 弹射 > 穿透 / 普通重击
         if (!killed && typeof this.triggerScreenShake === 'function') {
             const dmgRatio = Math.min(1, actualDmg / Math.max(1, enemy.maxHp));
-            if (isBounceHit) {
-                // 反弹敌人：低频大幅震动，伤害越高震幅越大 (已降低 40%)
-                const bounceShake = (3 + dmgRatio * 9) * 0.6; // 1.8~7.2px
-                this.triggerScreenShake(bounceShake);
+            if (isCrit) {
+                this.triggerScreenShake(4 + dmgRatio * 2); // 4.0~6.0px
+                this._critFlashFrames = Math.max(this._critFlashFrames || 0, 1);
+            } else if (isBounceHit) {
+                this.triggerScreenShake(1.2 + dmgRatio * 2.8); // 1.2~4.0px
             } else if (isPierceHit && typeof this.triggerScreenShakeAdvanced === 'function') {
-                // 穿透敌人：小幅高频持续震动，幅度较小 (已降低 40%)
-                const pierceAmp = (1.5 + dmgRatio * 3.5) * 0.6;  // 0.9~3px
-                const pierceDur = Math.round(6 + dmgRatio * 8); // 6~14帧
+                const pierceAmp = 0.8 + dmgRatio * 1.2; // 0.8~2.0px
+                const pierceDur = Math.round(8 + dmgRatio * 4); // 8~12 帧
                 this.triggerScreenShakeAdvanced(pierceAmp, pierceDur);
+            } else if (dmgRatio >= 0.04 || actualDmg >= 2) {
+                this.triggerScreenShake(1.2 + dmgRatio * 1.3); // 1.2~2.5px
             }
         }
 
@@ -6863,15 +6869,16 @@ export const combat_system = {
         }
         // --- [符文词条 Hook] 专注射击 (focused_fire) - 暴击视觉特效 ---
         if (isCrit) {
-            // 1. 红金相间的 spark 粒子爆发（金色和红色交替）
-            for (let i = 0; i < 12; i++) {
+            // 1. 红金相间的 spark 粒子爆发（暴击走预算豁免，省电档至少保留 4 枚）
+            const critSparkCount = this.perfQualityLevel === 'low' ? 4 : 12;
+            for (let i = 0; i < critSparkCount; i++) {
                 const sparkColor = i % 2 === 0 ? '#FFD700' : '#FF4444';
-                this.spawn_createParticle(hitX, hitY, sparkColor, 'spark');
+                this.spawn_createParticle(hitX, hitY, sparkColor, 'spark', { bypassBudget: true });
             }
             // 2. [修复] 移除黄色光圈冲击波，改为对敌人施加更大幅度的震动
             enemy.hitTimer = Math.max(enemy.hitTimer, 28); // 暴击震动：hitTimer=28，震动幅度最大 14px（普通为 5px）
         }
-        if (playGlobalAudio) audio.playEnemyHit(hitType, { x: hitX, width: this.width, isCrit });
+        if (playGlobalAudio) audio.playEnemyHit(hitType, { x: hitX, width: this.width, isCrit, delay: 0.012 });
 
         // --- [新增] 剑痕共鸣机制 (Stuck Sword Resonance) ---
         if (!killed && enemy.stuckSwords && enemy.stuckSwords.length > 0) {

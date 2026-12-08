@@ -588,6 +588,14 @@ export const game_system = {
 
         // [修复-bullet-time + v10.1 平滑缓出 + v12.0 离战自动清理] 子弹时间倒计时与恢复
         this.frameDamageAccumulator = 0;
+        this._bypassParticlesThisFrame = 0;
+        if (this.phase !== 'combat' && this.phase !== 'training') {
+            this._hitstopFrames = 0;
+            this._hitstopTotalFrames = 0;
+            this._hitstopCooldown = 0;
+            this._critFlashFrames = 0;
+        }
+        if (this._hitstopCooldown > 0) this._hitstopCooldown--;
         if (this.phase !== 'combat' && (this.slowMotionTimer > 0 || this.isSlowMotion)) {
             this.slowMotionTimer = 0;
             this.isSlowMotion = false;
@@ -609,7 +617,18 @@ export const game_system = {
         // 同步 UI 蒙版状态（ui_updateSlowMotion 读取此 flag 控制 #slow-motion-overlay 显隐）
         this.isSlowMotion = this.slowMotionTimer > 0;
 
-        const timeScale = this.timeScale;
+        let effectiveTimeScale = this.timeScale;
+        if ((this.phase === 'combat' || this.phase === 'training') && this._hitstopFrames > 0) {
+            const total = Math.max(1, this._hitstopTotalFrames || this._hitstopFrames);
+            const elapsed = total - this._hitstopFrames;
+            const progress = elapsed / total;
+            const easeOut = 1 - Math.pow(1 - progress, 2);
+            const factor = elapsed === 0 ? 0.04 : (0.04 + 0.96 * easeOut);
+            effectiveTimeScale = this.timeScale * factor;
+            this._hitstopFrames -= 1;
+            if (this._hitstopFrames <= 0) this._hitstopTotalFrames = 0;
+        }
+        const timeScale = effectiveTimeScale;
 
         // 处理震动衰减
         let shakeX = 0, shakeY = 0;
@@ -723,6 +742,16 @@ export const game_system = {
         }
 
         // 8.5 [像素风] 局内 HUD：画布即时绘制，每帧直读状态（docs/design/pixel_art_mode.md §4）
+        if (this._critFlashFrames > 0) {
+            this._critFlashFrames -= 1;
+            const reducedMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+            if (this.perfQualityLevel !== 'low' && !reducedMotion) {
+                this.ctx.save();
+                this.ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+                this.ctx.fillRect(0, 0, this.width, this.height);
+                this.ctx.restore();
+            }
+        }
         if (this.pixelArtMode) drawPixelHud(this, this.ctx);
 
         // 9. [自适应性能] FPS 和性能等级指示层
@@ -3752,6 +3781,22 @@ export const game_system = {
     triggerScreenShake(amount) {
         // 取最大值，避免小震动覆盖大震动
         this.screenShake = Math.max(this.screenShake, amount);
+    },
+
+    /**
+     * @method combat_triggerHitstop
+     * @description 触发高伤/暴击命中顿帧（2~4 帧），独立于 slowMotionTimer，仅作用于本帧 effectiveTimeScale。
+     * @param {number} [frames=3]
+     * @returns {boolean}
+     */
+    combat_triggerHitstop(frames = 3) {
+        if (this.phase !== 'combat' && this.phase !== 'training') return false;
+        if (this._hitstopCooldown > 0 || this.slowMotionTimer > 0) return false;
+        const clamped = Math.max(2, Math.min(4, Math.round(Number(frames) || 3)));
+        this._hitstopFrames = Math.max(this._hitstopFrames || 0, clamped);
+        this._hitstopTotalFrames = this._hitstopFrames;
+        this._hitstopCooldown = clamped + 2;
+        return true;
     },
 
     /**

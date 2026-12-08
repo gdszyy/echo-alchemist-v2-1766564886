@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
     <title>回声炼金师 (Echo Alchemist) - Ver 16.0</title>
     <link rel="icon" type="image/x-icon" href="/favicon.ico">
-    <link id="workshop-editor-styles" rel="stylesheet" href="src/styles/workshop_editor.css?v=20261208-v167">
-    <link rel="stylesheet" href="src/styles/pinboard_infusion.css?v=20261208-v167">
+    <link id="workshop-editor-styles" rel="stylesheet" href="src/styles/workshop_editor.css?v=20261208-v168">
+    <link rel="stylesheet" href="src/styles/pinboard_infusion.css?v=20261208-v168">
     <script>
     // [美术模式] 首帧前给 <html> 加 art-pixel / art-bitmap 类（规则与 src/render/art_mode.js 一致：
     // URL ?art=pixel|bitmap > localStorage ea_art_mode > 默认 pixel）。详见 docs/design/pixel_art_mode.md。
@@ -4996,27 +4996,27 @@
         }
     </style>
     <!-- Phase 5A: 位图化 UI 样式覆盖层 -->
-    <link rel="stylesheet" href="src/styles/bitmap_ui.css?v=20261208-v167">
+    <link rel="stylesheet" href="src/styles/bitmap_ui.css?v=20261208-v168">
     <!-- 像素风：位图 url() → 程序化像素图变量（生成文件，仅像素模式由解析器同步插入，保证首帧不拉原图）
          + Tailwind 颜色 → 像素调色板（生成文件）+ 像素主题层（均按 html.art-pixel 作用域，位图模式下不生效） -->
     <script>
     if (document.documentElement.classList.contains('art-pixel')) {
-        document.write('<link rel="stylesheet" id="pixel-assets-css" href="src/styles/pixel_assets.css?v=20261208-v167">');
-        document.write('<link rel="stylesheet" id="pixel-palette-css" href="src/styles/pixel_palette.css?v=20261208-v167">');
+        document.write('<link rel="stylesheet" id="pixel-assets-css" href="src/styles/pixel_assets.css?v=20261208-v168">');
+        document.write('<link rel="stylesheet" id="pixel-palette-css" href="src/styles/pixel_palette.css?v=20261208-v168">');
     }
     </script>
     <!-- L0 统一暗黑炼金像素 UI 设计令牌与原子组件样式基座 -->
-    <link rel="stylesheet" href="src/ui/kit/tokens.css?v=20261208-v167">
+    <link rel="stylesheet" href="src/ui/kit/tokens.css?v=20261208-v168">
     <!-- 1 号标杆场景（三选一炼金圆桌）· diegetic 材质令牌与浮雕层 -->
-    <link rel="stylesheet" href="src/styles/diegetic_tokens.css?v=20261208-v167">
-    <link rel="stylesheet" href="src/styles/workshop_hall_diegetic.css?v=20261208-v167">
-    <link rel="stylesheet" href="src/styles/pixel_theme.css?v=20261208-v167">
-    <link rel="stylesheet" href="src/styles/pixel_workshop.css?v=20261208-v167">
-    <link rel="stylesheet" href="src/styles/workshop_flow.css?v=20261208-v167">
-    <link rel="stylesheet" href="src/styles/plinko_fusion.css?v=20261208-v167">
-    <link rel="stylesheet" href="src/styles/marble_shop.css?v=20261208-v167">
-    <link rel="stylesheet" href="src/styles/pixel_rooms.css?v=20261208-v167">
-    <link rel="stylesheet" href="src/styles/pixel_training.css?v=20261208-v167">
+    <link rel="stylesheet" href="src/styles/diegetic_tokens.css?v=20261208-v168">
+    <link rel="stylesheet" href="src/styles/workshop_hall_diegetic.css?v=20261208-v168">
+    <link rel="stylesheet" href="src/styles/pixel_theme.css?v=20261208-v168">
+    <link rel="stylesheet" href="src/styles/pixel_workshop.css?v=20261208-v168">
+    <link rel="stylesheet" href="src/styles/workshop_flow.css?v=20261208-v168">
+    <link rel="stylesheet" href="src/styles/plinko_fusion.css?v=20261208-v168">
+    <link rel="stylesheet" href="src/styles/marble_shop.css?v=20261208-v168">
+    <link rel="stylesheet" href="src/styles/pixel_rooms.css?v=20261208-v168">
+    <link rel="stylesheet" href="src/styles/pixel_training.css?v=20261208-v168">
 </head>
 <body>
 <div id="app-wrapper">

@@ -2106,7 +2106,7 @@ const CONFIG = {
             shardLimitWind:    4,
             sparkLimit:       20,  // spark 通用火星粒子上限（省电模式）
             smokeLimit:        8,  // smoke 烟雾粒子上限（省电模式）
-            venomLimit:        0,  // venom 毒液粒子上限（省电模式：完全关闭，仅保留敌人叠加层）
+            venomLimit:        6,  // venom 毒液粒子上限（省电模式：保留少量毒液滴提示）
             shockwaveLimit:    6,
             waveLimit:         3,
             lightningLimit:    4,

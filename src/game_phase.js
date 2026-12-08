@@ -795,6 +795,16 @@ export const game_phase = {
             if (typeof this.input_cancelActiveInteraction === 'function') {
                 this.input_cancelActiveInteraction(null, { reason: `phase:${oldPhase}->${newPhase}` });
             }
+            if (newPhase === 'combat' || newPhase === 'training' || newPhase === 'gameover' || newPhase === 'meta') {
+                if (this._onRuneLauncherClosedRestoreWorkshop) {
+                    this._onRuneLauncherClosedRestoreWorkshop = null;
+                }
+                const isPCMode = typeof document !== 'undefined'
+                    && (document.body?.classList?.contains('pc-mode') || (typeof window !== 'undefined' && window.innerWidth > 1024));
+                if (!isPCMode && typeof this._isRuneLauncherOpen === 'function' && this._isRuneLauncherOpen()) {
+                    this.ui_closeRuneLauncher?.({ force: true, restoreFocus: false, interruptContext: 'phase_switch' });
+                }
+            }
         }
         this.phase = newPhase;
 

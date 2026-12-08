@@ -1219,6 +1219,7 @@ class SoundManager {
      */
     playEnemyHit(hitType = 'normal', opts = {}) {
         const isCrit = !!opts?.isCrit;
+        const delay = Math.max(0, Math.min(0.03, Number(opts?.delay) || 0));
         const merge = isCrit
             ? { allow: true, gainScale: 1.18, count: 1 }
             : this._checkBurstMerge(`enemyHit_${hitType}`, 40);
@@ -1258,6 +1259,23 @@ class SoundManager {
             });
         }
 
+        if (isCrit) {
+            this._playToneLayer({
+                type: 'triangle',
+                freq: 1600,
+                endFreq: 1100,
+                volume: 0.11,
+                duration: 0.036,
+                delay,
+                attack: 0.002,
+                filterType: 'bandpass',
+                filterFreq: 2600,
+                filterQ: 2.2,
+                pan,
+                priority: 'high',
+            });
+        }
+
         // 扎实低频命中感
         this._playToneLayer({
             type: 'sine',
@@ -1265,6 +1283,7 @@ class SoundManager {
             endFreq: hitType === 'cryo' ? [78, 96] : [42, 58],
             volume: (hitType === 'lightning' ? 0.065 : 0.105) * merge.gainScale,
             duration: 0.11,
+            delay,
             attack: 0.002,
             pan,
             priority: isCrit ? 'high' : 'normal',
@@ -1273,24 +1292,24 @@ class SoundManager {
         // 分属性微观音色辨识
         if (hitType === 'cryo') {
             this._playBellNote(this.scaleFreq(9 + Math.floor(Math.random() * 3)), {
-                volume: 0.06 * merge.gainScale, duration: 0.18, output: 'peg', pan, shimmer: 0.5,
+                volume: 0.06 * merge.gainScale, duration: 0.18, delay, output: 'peg', pan, shimmer: 0.5,
             });
         } else if (hitType === 'pyro') {
             this._playNoiseLayer({
-                volume: 0.055 * merge.gainScale, duration: 0.11, filterType: 'bandpass', freq: [1100, 1700], endFreq: 380, q: 1.3, pan,
+                volume: 0.055 * merge.gainScale, duration: 0.11, delay, filterType: 'bandpass', freq: [1100, 1700], endFreq: 380, q: 1.3, pan,
             });
         } else if (hitType === 'lightning') {
             this._playNoiseLayer({
-                volume: 0.06 * merge.gainScale, duration: 0.07, filterType: 'highpass', freq: [3000, 4400], endFreq: 1200, pan,
+                volume: 0.06 * merge.gainScale, duration: 0.07, delay, filterType: 'highpass', freq: [3000, 4400], endFreq: 1200, pan,
             });
         } else if (hitType === 'venom') {
             this._playToneLayer({
-                type: 'triangle', freq: [310, 420], endFreq: [150, 210], volume: 0.055 * merge.gainScale, duration: 0.11,
+                type: 'triangle', freq: [310, 420], endFreq: [150, 210], volume: 0.055 * merge.gainScale, duration: 0.11, delay,
                 filterType: 'bandpass', filterFreq: 750, filterQ: 3.5, pan,
             });
         } else {
             this._playNoiseLayer({
-                volume: 0.04 * merge.gainScale, duration: 0.055, filterType: 'bandpass', freq: [1200, 1900], q: 1.4, pan,
+                volume: 0.04 * merge.gainScale, duration: 0.055, delay, filterType: 'bandpass', freq: [1200, 1900], q: 1.4, pan,
             });
         }
     }

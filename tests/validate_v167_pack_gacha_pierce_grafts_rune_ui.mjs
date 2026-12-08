@@ -82,13 +82,14 @@ console.log('[validate_v167_pack_gacha_pierce_grafts_rune_ui] Running...');
     assert.ok(cssSrc.includes('#rune-inline-preview'), 'pixel_workshop.css 应包含内联预览条样式');
 }
 
-// 5. 缓存戳升级至 v20261208-v167
+// 5. 缓存戳升级至 >= v20261208-v167
 {
     const swSrc = read('sw.js');
-    assert.ok(swSrc.includes("CACHE_VERSION = 'v20261208-v167'"), 'sw.js 必须升级到 v20261208-v167');
+    const swVer = swSrc.match(/CACHE_VERSION\s*=\s*'v20261208-v(\d+)'/);
+    assert.ok(swVer && Number(swVer[1]) >= 167, `sw.js 必须升级到 >= v20261208-v167（实得 ${swVer?.[0]}）`);
     const htmlSrc = read('index.html');
-    const stamps = htmlSrc.match(/\?v=20261208-v167"/g) || [];
-    assert.equal(stamps.length, 15, `index.html 应有 15 处 ?v=20261208-v167 缓存戳，实际 ${stamps.length}`);
+    const stamps = [...htmlSrc.matchAll(/\?v=20261208-v(\d+)"/g)].filter(m => Number(m[1]) >= 167);
+    assert.equal(stamps.length, 15, `index.html 应有 15 处 >= v20261208-v167 缓存戳，实际 ${stamps.length}`);
 }
 
 console.log('[validate_v167_pack_gacha_pierce_grafts_rune_ui] ALL PASSED (5/5)');

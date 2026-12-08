@@ -1194,8 +1194,29 @@ export const render_system = {
      */
     render_combat_launcherEmitterBase(ctx, cx, cy, isCharging, chargeProgress, reloadProgress = 0, aimRotation = -Math.PI / 2) {
         if (this.pixelArtMode) {
-            pxDrawLauncher(ctx, cx, cy, isCharging, chargeProgress, reloadProgress, aimRotation,
-                this, this._launcherBarrelFireFx, performance.now());
+            try {
+                pxDrawLauncher(ctx, cx, cy, isCharging, chargeProgress, reloadProgress, aimRotation,
+                    this, this._launcherBarrelFireFx, performance.now());
+            } catch (err) {
+                if (!this._pxLauncherDrawErrorLogged) {
+                    this._pxLauncherDrawErrorLogged = true;
+                    console.error('[render_combat_launcherEmitterBase] pxDrawLauncher failed, drawing fallback:', err);
+                }
+                const ang = Number.isFinite(aimRotation) ? aimRotation : -Math.PI / 2;
+                ctx.save();
+                ctx.fillStyle = '#2a2218';
+                ctx.strokeStyle = '#d4a644';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(cx, cy, 24, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+                ctx.translate(cx, cy);
+                ctx.rotate(ang);
+                ctx.fillStyle = '#c8a04a';
+                ctx.fillRect(0, -4, 30, 8);
+                ctx.restore();
+            }
             return;
         }
         const baseImg = getUiBitmap(EMITTER_BASE_SRC);

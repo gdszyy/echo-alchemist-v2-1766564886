@@ -575,13 +575,13 @@ function ensureWorkshopHallStyles() {
             left: 18px; top: 394px; width: 114px; z-index: 3;
         }
         #normal-workshop-dispatch-overlay .awh-prop-btn.is-seat-center {
-            left: 138px; top: 420px; width: 114px; z-index: 2;
+            left: 138px; top: 420px; width: 114px; z-index: 4;
         }
         #normal-workshop-dispatch-overlay .awh-prop-btn.is-seat-right {
             left: 252px; top: 458px; width: 132px; z-index: 3;
         }
         #normal-workshop-dispatch-overlay .awh-prop-btn.is-seat-front {
-            left: 116px; top: 634px; width: 158px; z-index: 4;
+            left: 116px; top: 634px; width: 158px; z-index: 5;
         }
         /* 上面的主卡片规则用 height:auto !important 把高度归零（历史内容流布局）；
            这里用更高特异性（0,4,1 > 0,3,1）把 diegetic 设计尺寸还回来。 */
@@ -624,7 +624,7 @@ function ensureWorkshopHallStyles() {
             left: 0;
             right: 0;
             top: 0;
-            bottom: 36px;
+            bottom: 46px;
             pointer-events: none;
             overflow: visible;
         }
@@ -645,7 +645,7 @@ function ensureWorkshopHallStyles() {
         #normal-workshop-dispatch-overlay .awh-prop-btn::after {
             content: '';
             position: absolute;
-            inset: 0 0 36px 0;
+            inset: 0 0 46px 0;
             pointer-events: none;
             z-index: 1;
         }
@@ -673,13 +673,13 @@ function ensureWorkshopHallStyles() {
             left: 0;
             right: 0;
             bottom: 0;
-            height: 36px;
+            height: 46px;
             display: flex;
             flex-direction: column;
             align-items: center;
             justify-content: center;
-            gap: 1px;
-            padding: 3px 5px;
+            gap: 2px;
+            padding: 3px 4px;
             overflow: hidden;
             z-index: 2;
             pointer-events: none;
@@ -688,9 +688,9 @@ function ensureWorkshopHallStyles() {
             display: flex;
             align-items: center;
             justify-content: center;
-            gap: 4px;
+            gap: 2px;
             width: 100%;
-            height: 15px;
+            height: 18px;
             min-width: 0;
             overflow: hidden;
         }
@@ -714,8 +714,8 @@ function ensureWorkshopHallStyles() {
             display: flex;
             align-items: center;
             justify-content: center;
-            gap: 4px;
-            height: 12px;
+            gap: 3px;
+            height: 17px;
             max-width: 100%;
             overflow: hidden;
         }
@@ -735,7 +735,7 @@ function ensureWorkshopHallStyles() {
             display: flex;
             align-items: center;
             gap: 4px;
-            height: 12px;
+            height: 16px;
         }
         #normal-workshop-dispatch-overlay .awh-fever-gauge svg {
             display: block;
@@ -815,6 +815,45 @@ function ensureWorkshopHallStyles() {
             display: flex;
             align-items: center;
             justify-content: center;
+        }
+        #normal-workshop-dispatch-overlay .awh-armed-bar {
+            position: absolute;
+            left: 10px;
+            right: 10px;
+            top: 348px;
+            height: 38px;
+            z-index: 12;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding: 0 8px;
+            pointer-events: auto;
+        }
+        #normal-workshop-dispatch-overlay .awh-armed-bar[hidden] {
+            display: none !important;
+        }
+        #normal-workshop-dispatch-overlay .awh-armed-copy {
+            min-width: 0;
+            flex: 1;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            overflow: hidden;
+        }
+        #normal-workshop-dispatch-overlay .awh-armed-name {
+            flex-shrink: 0;
+            white-space: nowrap;
+        }
+        #normal-workshop-dispatch-overlay .awh-armed-desc {
+            min-width: 0;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        #normal-workshop-dispatch-overlay .awh-armed-confirm {
+            flex-shrink: 0;
+            cursor: pointer;
         }
         #normal-workshop-dispatch-overlay .awh-merchant-portrait-wrap {
             position: relative;
@@ -2666,6 +2705,8 @@ export function showAlchemistWorkshopHall(game, options = {}) {
                 class="awh-card awh-prop-btn ${seatCls} alch-btn"
                 data-dispatch-choice="${escapeHtml(st.id)}"
                 data-station="${escapeHtml(st.id)}"
+                data-station-title="${escapeHtml(st.title)}"
+                data-station-summary="${escapeHtml(st.subtitle || st.badge || st.title)}"
                 aria-label="${escapeHtml(`${st.deviceName}：${st.title}，${st.badge}`)}"
                 style="--awh-accent:${escapeHtml(st.accent)};--awh-tag-bg:${escapeHtml(st.tagBg)};--awh-tag-fg:${escapeHtml(st.tagFg)};">
                 <div class="awh-prop-sprite-wrap" aria-hidden="true">
@@ -2790,6 +2831,13 @@ export function showAlchemistWorkshopHall(game, options = {}) {
                 <canvas class="awh-table-canvas" aria-hidden="true"></canvas>
                 ${cardsHtml}
                 ${emptyMerchantHtml}
+                <div class="awh-armed-bar" data-awh-armed-bar hidden>
+                    <div class="awh-armed-copy">
+                        <span class="awh-armed-name" data-awh-armed-name></span>
+                        <span class="awh-armed-desc" data-awh-armed-desc></span>
+                    </div>
+                    <button type="button" class="awh-armed-confirm alch-btn" data-awh-armed-confirm>进入 →</button>
+                </div>
             </div>
             ${footerHtml}
         </div>
@@ -2845,8 +2893,14 @@ export function showAlchemistWorkshopHall(game, options = {}) {
         }
     };
 
-    /* ---------------- Z1 定向聚光状态 ---------------- */
+    /* ---------------- Z1 定向聚光 + 两段点击确认状态 ---------------- */
     let focusId = '';
+    let armedId = '';
+    const armedBarEl = overlay.querySelector('[data-awh-armed-bar]');
+    const armedNameEl = overlay.querySelector('[data-awh-armed-name]');
+    const armedDescEl = overlay.querySelector('[data-awh-armed-desc]');
+    const armedConfirmBtn = overlay.querySelector('[data-awh-armed-confirm]');
+
     const setFocus = (id) => {
         const next = focusId === id ? '' : id;
         focusId = next;
@@ -2858,19 +2912,59 @@ export function showAlchemistWorkshopHall(game, options = {}) {
         });
     };
 
+    const clearArmed = () => {
+        armedId = '';
+        overlay.querySelectorAll('.awh-prop-btn').forEach((b) => b.classList.remove('is-armed', 'is-awh-focus'));
+        if (stageEl) delete stageEl.dataset.awhFocus;
+        focusId = '';
+        if (armedBarEl) armedBarEl.hidden = true;
+    };
+
+    const armStation = (id, btn) => {
+        armedId = id;
+        focusId = id;
+        if (stageEl) stageEl.dataset.awhFocus = id;
+        overlay.querySelectorAll('.awh-prop-btn').forEach((b) => {
+            const match = b.dataset.dispatchChoice === id;
+            b.classList.toggle('is-armed', match);
+            b.classList.toggle('is-awh-focus', match);
+        });
+        if (armedNameEl) armedNameEl.textContent = btn?.dataset?.stationTitle || id;
+        if (armedDescEl) armedDescEl.textContent = btn?.dataset?.stationSummary || '';
+        if (armedBarEl) armedBarEl.hidden = false;
+        audio.playUiClick?.('tap');
+    };
+
     overlay.querySelectorAll('[data-dispatch-choice]').forEach((btn) => {
         btn.addEventListener('click', (e) => {
             e.stopPropagation();
-            chooseStation(btn.dataset.dispatchChoice);
+            const choiceId = btn.dataset.dispatchChoice;
+            const isSynthetic = e?.isTrusted !== true && options.requireTwoTap !== true;
+            if (armedId === choiceId || options.singleTapConfirm === true || isSynthetic) {
+                chooseStation(choiceId);
+            } else {
+                armStation(choiceId, btn);
+            }
         });
         btn.addEventListener('pointerenter', () => setFocus(btn.dataset.dispatchChoice));
         btn.addEventListener('pointerleave', () => {
-            if (focusId === btn.dataset.dispatchChoice) setFocus(btn.dataset.dispatchChoice);
+            if (!armedId && focusId === btn.dataset.dispatchChoice) setFocus(btn.dataset.dispatchChoice);
         });
         btn.addEventListener('focus', () => setFocus(btn.dataset.dispatchChoice));
         btn.addEventListener('blur', () => {
-            if (focusId === btn.dataset.dispatchChoice) setFocus(btn.dataset.dispatchChoice);
+            if (!armedId && focusId === btn.dataset.dispatchChoice) setFocus(btn.dataset.dispatchChoice);
         });
+    });
+
+    armedConfirmBtn?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (armedId) chooseStation(armedId);
+    });
+
+    stageEl?.addEventListener('click', (e) => {
+        if (!e?.target?.closest?.('.awh-prop-btn, .awh-armed-bar')) {
+            clearArmed();
+        }
     });
 
     overlay.querySelector('[data-nwd-rune-config]')?.addEventListener('click', (e) => {

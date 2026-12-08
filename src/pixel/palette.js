@@ -65,9 +65,11 @@ export const UI = Object.freeze({
     sp: '#3ec6cc',
 });
 
-/** 解析 #rrggbb → [r,g,b] */
+/** 解析 #rrggbb → [r,g,b]；非法/越界输入兜底为白色，杜绝整帧渲染崩溃 */
 export function hexToRgb(hex) {
-    const h = hex.replace('#', '');
+    let h = (typeof hex === 'string' && hex.startsWith('#')) ? hex.slice(1) : '';
+    if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+    if (h.length !== 6 || /[^0-9a-fA-F]/.test(h)) h = 'ffffff';
     return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
 }
 

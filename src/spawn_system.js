@@ -2347,7 +2347,7 @@ export const spawn_system = {
      * @param {string} color - 粒子的颜色。
      * @param {string} [mode='normal'] - 粒子的行为模式 (e.g., 'normal', 'confetti')。
      */
-    spawn_createParticle(x, y, color, mode = 'normal') {
+    spawn_createParticle(x, y, color, mode = 'normal', opts = null) {
         // ============================================================
         // [粒子数量限制系统] v4 - O(1) 计数 + 对象池
         // - 各 mode 数量从 this.particleCounts 读取，避免每次创建做全量 filter
@@ -2355,8 +2355,11 @@ export const spawn_system = {
         // ============================================================
         const _budget = CONFIG.performance[this.perfQualityLevel || 'high'];
         const counts = this.particleCounts;
+        const allowBypass = Boolean(opts?.bypassBudget)
+            && (this._bypassParticlesThisFrame || 0) < 30
+            && this.particles.length < (_budget.maxParticles + 30);
 
-        if (this.particles.length >= _budget.maxParticles) return null;
+        if (!allowBypass && this.particles.length >= _budget.maxParticles) return null;
 
         const windActiveCount = counts.wind_slash + counts.line;
         if (mode === 'wind_slash' || mode === 'line') {
@@ -2376,9 +2379,13 @@ export const spawn_system = {
             const limit = windIsActive ? _budget.shardLimitWind : _budget.shardLimit;
             if (counts.shard >= limit) return null;
         }
-        if (mode === 'spark' && counts.spark >= (_budget.sparkLimit ?? 100)) return null;
+        if (!allowBypass && mode === 'spark' && counts.spark >= (_budget.sparkLimit ?? 100)) return null;
         if (mode === 'smoke' && counts.smoke >= (_budget.smokeLimit ?? 60)) return null;
         if (mode === 'venom' && counts.venom >= (_budget.venomLimit ?? 30)) return null;
+
+        if (allowBypass) {
+            this._bypassParticlesThisFrame = (this._bypassParticlesThisFrame || 0) + 1;
+        }
 
         const pool = this._particlePool;
         let p;

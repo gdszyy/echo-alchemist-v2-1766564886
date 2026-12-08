@@ -354,11 +354,11 @@ export function drawPersistentShieldMembranes(ctx, enemy, bx, by, w, h, tick = 0
                 ctx.ellipse(cx, cy + h * 0.04, rx + 2.5, ry + 2.5, 0, 0.05, Math.PI - 0.05);
                 ctx.stroke();
                 const scanY = Math.round(by + h * (0.25 + 0.65 * ((tick * 0.0012) % 1)));
-                ctx.fillStyle = rgba(RAMPS.arcane[6], 0.48);
+                ctx.fillStyle = rgba(RAMPS.arcane[RAMPS.arcane.length - 1], 0.48);
                 ctx.fillRect(Math.round(bx + 2), scanY, Math.max(2, Math.round(w - 4)), 1);
             } else if (!low) {
                 // 顶部留空提示：两侧上沿高光端帽
-                ctx.fillStyle = rgba(ramp[6], 0.88);
+                ctx.fillStyle = rgba(ramp[ramp.length - 1], 0.88);
                 ctx.fillRect(Math.round(bx - 1), Math.round(cy - 1), 2, 3);
                 ctx.fillRect(Math.round(bx + w - 1), Math.round(cy - 1), 2, 3);
             }
