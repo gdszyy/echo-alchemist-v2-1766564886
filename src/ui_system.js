@@ -1068,13 +1068,8 @@ export const ui_system = {
         if (typeof this._moduleEditor_closePicker === 'function') this._moduleEditor_closePicker();
         this._moduleEditorActive = false;
         this._moduleEditorState = null;
-        const initialSlots = getEditorSlotModels(draft);
-        const initialSlot = initialSlots.find(slot => slot.empty) || initialSlots[0] || null;
         this._moduleEditorSelectedComponentUid = null;
-        this._moduleEditorSelectedSlotIdx = initialSlot ? initialSlot.slotIdx : null;
-        if (initialSlot) {
-            this._moduleEditor_setPlacementPreview(initialSlot.slotIdx, initialSlot.moduleId || null, { mode: 'target' });
-        }
+        this._moduleEditorSelectedSlotIdx = null;
 
         const toast = document.getElementById('toast');
         if (toast && (this.phase === 'meta' || this.phase === 'gameover')) {
@@ -4205,13 +4200,8 @@ export const ui_system = {
         this._moduleEditorActive = false;
         const onComplete = (closingState || {}).onComplete;
         this._moduleEditorState = null;
-        const initialSlots = getEditorSlotModels(draft);
-        const initialSlot = initialSlots.find(slot => slot.empty) || initialSlots[0] || null;
         this._moduleEditorSelectedComponentUid = null;
-        this._moduleEditorSelectedSlotIdx = initialSlot ? initialSlot.slotIdx : null;
-        if (initialSlot) {
-            this._moduleEditor_setPlacementPreview(initialSlot.slotIdx, initialSlot.moduleId || null, { mode: 'target' });
-        }
+        this._moduleEditorSelectedSlotIdx = null;
         const layer = document.getElementById('module-editor-layer');
         if (layer) layer.remove();
         this._moduleEditor_clearNotice();

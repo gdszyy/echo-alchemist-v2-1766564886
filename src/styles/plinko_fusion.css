@@ -6003,6 +6003,21 @@ html.art-pixel.px-kit-ready #meta-mode-toggle button.meta-mode-btn.is-active {
     border: 2px solid #f4c856;
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.65);
 }
+html.art-pixel.px-kit-ready #meta-start-button {
+    border-image: none !important;
+    background: linear-gradient(180deg, #e7bc5c 0%, #c49234 100%) !important;
+    border: 2px solid #fde9a6 !important;
+    box-shadow: inset 1px 1px 0 #fff3c4, 0 4px 0 #07060c !important;
+    color: #07060c !important;
+}
+html.art-pixel.px-kit-ready #meta-start-button #meta-start-label {
+    color: #07060c !important;
+    font-weight: 900 !important;
+}
+html.art-pixel.px-kit-ready #meta-start-button #meta-start-hint {
+    color: #1f1606 !important;
+    font-weight: 800 !important;
+}
 .pf-special-lock-tag {
     display: inline-block;
     margin-top: 2px;
