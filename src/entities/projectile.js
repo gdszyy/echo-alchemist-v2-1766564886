@@ -553,10 +553,17 @@ class Projectile {
         const baseVisualRadius = Number.isFinite(profile?.visualRadius)
             ? Math.max(baseCollisionRadius, profile.visualRadius)
             : baseCollisionRadius;
-        // 散射缩放只乘一次：main 1.00 / full 0.90 / half 0.66（无 role 的副本 0.78）
-        const scatterScale = Number.isFinite(profile?.scatterScale) && profile.scatterScale > 0
+        // 散射缩放只乘一次：main 1.00 / full 0.90 / partial 0.56+0.34×share（旧 half 0.66 仅兼容）
+        let scatterScale = Number.isFinite(profile?.scatterScale) && profile.scatterScale > 0
             ? profile.scatterScale
             : 1;
+        if (cfg._scatterRole === 'partial') {
+            // [Ver 17.2] partial 副弹尺寸严格按契约：0.56 + 0.34 × partialShare（0.2/0.4/0.6/0.8）
+            const share = Number.isFinite(Number(cfg._scatterPartialShare))
+                ? Math.max(0, Math.min(1, Number(cfg._scatterPartialShare)))
+                : Math.max(0, Math.min(1, Number(cfg._scatterInheritRatio) || 0));
+            scatterScale = 0.56 + 0.34 * share;
+        }
         const collisionRadius = Math.max(1, baseCollisionRadius * scatterScale);
         const visualRadius = Math.min(16, Math.max(2, baseVisualRadius * scatterScale));
 
@@ -1274,16 +1281,15 @@ class Projectile {
         if (typeof game === 'undefined') return;
         const echoLevel = this.echo || 0;
         if (echoLevel <= 0) return;
-        // [Ver 17.1] 回响为单层特殊属性：单层固定基础概率 0.45 + 共鸣加成，每弹上限 3 次镜像
+        // [Ver 17.1] 回响为单层特殊属性：单层固定基础概率 0.45，每弹上限 3 次镜像
+        // [Ver 17.2] 符文属性共鸣已取消，不再读 activeElementResonances；额外概率仅来自道具/词条
         if (this._echoMirrorCount >= (this._echoMirrorCap || 3)) return;
 
-        const echoRes = game.activeElementResonances && game.activeElementResonances['echo'];
-        const echoResParams = echoRes ? echoRes.params : null;
         const baseChance = 0.45;
-        const triggerBonus = echoResParams ? (echoResParams.triggerChanceBonus || 0) : 0;
+        const triggerBonus = Number(this.config._echoChanceBonus) || 0;
         const chamberChanceBonus = this.config._echoChamberChanceBonus || 0;
         const chamberInheritBonus = this.config._echoChamberInheritBonus || 0;
-        const inheritRatio = Math.min(0.9, (echoResParams ? (echoResParams.inheritRatio || 0.5) : 0.5) + chamberInheritBonus);
+        const inheritRatio = Math.min(0.9, 0.5 + chamberInheritBonus);
         const triggerChance = Math.min(1.0, baseChance + triggerBonus + chamberChanceBonus);
 
         if (random() >= triggerChance) return;
@@ -1347,10 +1353,9 @@ class Projectile {
         const game = this.combatHost ?? globalThis.game;
         if (typeof game === 'undefined') return;
         if (this.overcharge <= 0 || this._chargeCount <= 0) return;
-        const ocRes = game.activeElementResonances && game.activeElementResonances['overcharge'];
-        const ocResParams = ocRes ? ocRes.params : null;
-        const explosionMultiplier = ocResParams ? (ocResParams.explosionMultiplier || 1.0) : 1.0;
-        const aoeBonus = ocResParams ? (ocResParams.aoeBonus || false) : false;
+        // [Ver 17.2] 符文属性共鸣已取消：爆炸倍率/半径加成仅来自配方与遗物
+        const explosionMultiplier = Math.max(0.5, Number(this.config._overchargeExplosionMult) || 1.0);
+        const aoeBonus = this.config._overchargeAoeBonus === true;
 
         const ocCfg = (CONFIG.mechanics && CONFIG.mechanics.overcharge) || {};
         const baseChargeMult = ocCfg.baseChargeMult || 0.3;

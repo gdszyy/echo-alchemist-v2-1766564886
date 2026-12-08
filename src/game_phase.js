@@ -75,6 +75,36 @@ import {
 } from './workshop_flow.js';
 // [Ver 17.1] 配方级单层特殊属性 0|1 规范化的单一事实源（@scaling-engine 提供）
 import { clampSingleLayerSpecials as clampSingleLayerSpecialsOnRecipe } from './combat/attribute_scaling.js';
+// [Ver 17.2] 毒伤斐波那契 / 回合衰减 / 分阶强化（契约 A–E）。命名空间导入以兼容并行落地。
+import * as AttrScalingV2 from './combat/attribute_scaling.js';
+
+/** [Ver 17.2] 毒层 → 毒伤本金（引擎未就位时退化为恒等）。 */
+function v172_venomLayersToDamage(layers) {
+    const n = Math.max(0, Number(layers) || 0);
+    if (n <= 0) return 0;
+    if (typeof AttrScalingV2.calcVenomFibonacciDamage === 'function') {
+        try {
+            const v = Number(AttrScalingV2.calcVenomFibonacciDamage(n));
+            if (Number.isFinite(v) && v > 0) return v;
+        } catch (_) { /* 退化 */ }
+    }
+    return Math.floor(n);
+}
+
+/** [Ver 17.2] 毒伤按伤害数值衰减（引擎未就位时按 25% 衰减并保底 -1）。 */
+function v172_venomTurnDecay(dmg, decayReduction = 0) {
+    const cur = Math.max(0, Number(dmg) || 0);
+    if (cur <= 0) return 0;
+    if (typeof AttrScalingV2.calcVenomTurnDecay === 'function') {
+        try {
+            const v = Number(AttrScalingV2.calcVenomTurnDecay(cur, decayReduction));
+            if (Number.isFinite(v) && v >= 0) return v;
+        } catch (_) { /* 退化 */ }
+    }
+    const rate = 0.25 * (1 - Math.max(0, Math.min(0.8, Number(decayReduction) || 0)));
+    const next = Math.floor(cur * (1 - rate));
+    return next === cur ? Math.max(0, cur - 1) : next;
+}
 
 function getCombatAimEnemyHit(game, start, dir, maxDist, radius, pierced, includeStart) {
     let closest = null;
@@ -212,14 +242,24 @@ function buildCombatAimScatterOffsets(game, recipe) {
     const baseScatter = Math.max(0, Math.floor(recipe.scatter || 0));
     if (baseScatter <= 0) return [];
 
-    const scatterResonance = !recipe.isLaser && game.activeElementResonances
-        ? game.activeElementResonances.scatter
-        : null;
-    const scatterResParams = scatterResonance ? scatterResonance.params : null;
-    const extraScatterShots = scatterResParams ? Math.max(0, Math.floor(scatterResParams.extraScatterShots || 0)) : 0;
-    const scatterAngleReduction = scatterResParams ? Math.max(0, Math.min(1, scatterResParams.scatterAngleReduction || 0)) : 0;
-    const scatterCount = baseScatter + extraScatterShots;
-    const guideCount = Math.floor(scatterCount / 2) + (scatterCount % 2);
+    // [Ver 17.2] 散射编队改由「子弹自身」驱动（符文属性共鸣已取消）：
+    // 20%/层 → 5 层 1 满副弹、50 层 10 满副弹，余数补 1 枚 partial 副弹。
+    let childCount = Math.floor(baseScatter / 5) + ((baseScatter % 5) > 0 ? 1 : 0);
+    if (typeof AttrScalingV2.computeScatterSplit === 'function') {
+        try {
+            const split = AttrScalingV2.computeScatterSplit(baseScatter);
+            const total = Number(split?.physicalCopies);
+            if (Number.isFinite(total) && total >= 0) childCount = total;
+        } catch (_) { /* 退化到 20%/层 */ }
+    }
+    let scatterAngleReduction = 0;
+    if (typeof AttrScalingV2.resolveBulletAttrPerks === 'function') {
+        try {
+            const perks = AttrScalingV2.resolveBulletAttrPerks(recipe) || {};
+            scatterAngleReduction = Math.max(0, Math.min(1, Number(perks?.scatter?.scatterAngleReduction) || 0));
+        } catch (_) { /* 退化 */ }
+    }
+    const guideCount = Math.min(10, childCount);
     const baseAngleMult = recipe._scatterAngleMultiplier !== undefined ? recipe._scatterAngleMultiplier : 1.0;
     const scatterAngleMult = baseAngleMult * (1 - scatterAngleReduction);
     const offsets = [];
@@ -757,6 +797,28 @@ function buildFallbackMarbleQueue(game) {
 }
 
 /**
+ * [Ver 17.2] 50 层上限收口（契约 A）：
+ * 任何路径编译出的子弹属性层数严格 ≤ `MAX_BULLET_ATTR_LAYERS`，超出部分转入
+ * `_attrOverflow[attr]`（供「精炼专精 · 溢层化词条」消耗），绝不静默丢弃。
+ */
+function applyAttributeLayerCeiling(recipe) {
+    if (!recipe || typeof recipe !== 'object') return recipe;
+    const cap = Math.max(1, Math.floor(Number(AttrScalingV2.MAX_BULLET_ATTR_LAYERS) || 50));
+    const keys = Array.isArray(AttrScalingV2.STACKABLE_ATTR_KEYS) && AttrScalingV2.STACKABLE_ATTR_KEYS.length
+        ? AttrScalingV2.STACKABLE_ATTR_KEYS
+        : ['damage', 'bounce', 'pierce', 'scatter', 'multicast', 'pyro', 'cryo', 'lightning', 'venom'];
+    for (const key of keys) {
+        const raw = Number(recipe[key]);
+        if (!Number.isFinite(raw) || raw <= cap) continue;
+        const overflow = raw - cap;
+        if (!recipe._attrOverflow || typeof recipe._attrOverflow !== 'object') recipe._attrOverflow = {};
+        recipe._attrOverflow[key] = Math.max(0, Number(recipe._attrOverflow[key]) || 0) + overflow;
+        recipe[key] = cap;
+    }
+    return recipe;
+}
+
+/**
  * [Ver 17.1] 弹珠 → 子弹编译的唯一收口：
  *  1) 超凡珠（type === 'transcendent:<formKey>'）补写 `_refine.forms[form].rank=1`、
  *     `_transcendentForm` / `_transcendentOrigin` / `rarity: 'transcendent'` 与签名基础属性；
@@ -770,6 +832,8 @@ function applyMarbleCompileContract(recipe, marbleDef) {
     // 先由工坊侧把溢出层转化为 +1 damage，再由缩放引擎 SSOT 做最终 0|1 归一与 isLaser 同步
     clampSingleLayerSpecialRecipe(recipe);
     clampSingleLayerSpecialsOnRecipe(recipe);
+    // [Ver 17.2] 严守 50 层上限，溢层转 `_attrOverflow` 供精炼专精词条消耗
+    applyAttributeLayerCeiling(recipe);
     return recipe;
 }
 
@@ -2348,42 +2412,42 @@ phase_gathering_getRandomPegType() {
             }
         }
 
-        // --- [新属性] 毒素 DoT 结算 ---
-        // 公式：dmg = effectiveVenomStacks × dotPerStack × dotMultiplier(共鸣)
-        // effectiveVenomStacks 前段线性，超出后按 sqrt 溢出段递减，保留高层数收益但避免线性爆炸。
-        // 冻结（temp <= -80）时跳过本回合，但层数保留；解冻当回合额外结算 1 次，并享受冰冻伤害加深。
-        // 过热（temp >= 100）时每回合结算 2 次。
-        // ignoreShield=true 共鸣下：对 shield 敌人 DoT 双倍（毒素本身 bypass 护盾减伤）。
-        if ((e.venomStacks || 0) > 0) {
+        // --- [新属性] 毒素 DoT 结算（[Ver 17.2] 以毒伤本金 venomDamage 为权威计量） ---
+        // 命中时已按斐波那契（契约 D）把毒层折算成毒伤本金，本回合直接结算该金额：
+        //  - 过热（temp >= 100）每回合结算 2 跳；解冻当回合追加 1 次（thawExtraTickMultiplier）；
+        //  - 分阶强化/词条：dotMultiplier 全额生效，ignoreShield 对护盾敌人双倍；
+        //  - 冻结（temp <= 冻结门槛）当回合暂停：不跳、不衰减，毒伤本金完整保留；
+        //  - 结算后按伤害数值衰减（calcVenomTurnDecay），绝不按层数清零。
+        const venomPrincipal = Math.max(
+            0,
+            Number.isFinite(Number(e.venomDamage)) && Number(e.venomDamage) > 0
+                ? Number(e.venomDamage)
+                : v172_venomLayersToDamage(e.venomStacks || 0)
+        );
+        if (venomPrincipal > 0) {
             const venomCfg = (CONFIG.mechanics && CONFIG.mechanics.venom) || {};
-            const dotPerStack = venomCfg.dotPerStack || 0.8;
-            const venomRes = this.activeElementResonances && this.activeElementResonances['venom'];
-            const venomResParams = venomRes ? venomRes.params : null;
-            const dotMultiplier = venomResParams ? (venomResParams.dotMultiplier || 1.0) : 1.0;
-            const ignoreShield = venomResParams ? (venomResParams.ignoreShield || false) : false;
+            const dotMultiplier = Math.max(1, Number(e._venomDotMultiplier) || 1);
+            const ignoreShield = e._venomIgnoreShield === true;
+            const decayReduction = Math.max(0, Number(e._venomDecayReduction) || 0);
+            const apexContagion = Math.max(0, Number(e._venomApexContagion) || 0);
 
             const isFrozen = (e.temp <= -80);
             // 解冻当回合在扫描波触发点结算：thawedAtTurnStart 与解冻动画共用同一状态边沿。
             if (isFrozen) {
-                // 冻结当回合不发作，仅标记
+                // 冻结当回合不发作、不衰减，仅标记
                 e._wasFrozenLastTurn = true;
             } else {
                 let ticks = 1;
                 if (e.temp >= 100) ticks = 2;
-                const venomStacks = Math.max(0, e.venomStacks || 0);
-                const effectiveStacks = typeof this.phase_calcVenomEffectiveStacks === 'function'
-                    ? this.phase_calcVenomEffectiveStacks(venomStacks)
-                    : venomStacks;
-                const baseTickDmg = effectiveStacks * dotPerStack * dotMultiplier;
+                const baseTickDmg = venomPrincipal * dotMultiplier;
                 let dotDmg = baseTickDmg * ticks;
                 if (thawedAtTurnStart) {
-                    const cryoRes = this.activeElementResonances && this.activeElementResonances['cryo'];
-                    const cryoResParams = cryoRes ? cryoRes.params : null;
-                    const frozenDamageAmp = cryoResParams ? (cryoResParams.frozenPhysDmgBonus || 0) : 0;
+                    // 解冻加成优先取敌人身上记录的分阶/词条参数（无则沿用旧全局口径）
+                    const frozenDamageAmp = Math.max(0, Number(e._cryoFrozenDmgAmp) || 0);
                     const thawExtraTickMultiplier = venomCfg.thawExtraTickMultiplier ?? 1.0;
                     dotDmg += baseTickDmg * thawExtraTickMultiplier * (1 + frozenDamageAmp);
                 }
-                // 对 shield 敌人 DoT 双倍（共鸣 Tier3）
+                // 对 shield 敌人 DoT 双倍（分阶强化 / 蚀脉瘟种 ignoreShield）
                 if (ignoreShield && e.affixes && e.affixes.includes('shield')) {
                     dotDmg *= 2;
                 }
@@ -2395,9 +2459,19 @@ phase_gathering_getRandomPegType() {
                     if (venomHpDamage > 0 && this.combat_recordDamage) this.combat_recordDamage(venomHpDamage, 'venom', 'main');
                     if (r && r.killed) {
                         // [剧毒火焰死亡] 毒素 DoT 击杀：触发专属毒焰溶解死亡特效
-                        // （此前 DoT 击杀不经过击中-死亡路径，故无任何死亡表现）
                         if (typeof this._triggerDeathFX === 'function') {
                             this._triggerDeathFX(e, null, { cause: 'venom' });
+                        }
+                        // [Ver 17.2] 蚀脉瘟种 Lv.4（apexContagion）：尸毒扩散半额毒伤给周围敌人
+                        if (apexContagion > 0 && typeof this.combat_spreadVenomStacks === 'function') {
+                            const spreadDmg = Math.floor(venomPrincipal * apexContagion);
+                            const neighbors = (this.enemies || []).filter(other => other && other !== e && other.active
+                                && other.pos && e.pos && other.pos.dist(e.pos) <= 90);
+                            if (spreadDmg > 0 && neighbors.length > 0) {
+                                for (const other of neighbors) {
+                                    if (typeof other.applyVenomDamage === 'function') other.applyVenomDamage(spreadDmg);
+                                }
+                            }
                         }
                     } else {
                         if (this.spawn_createFloatingText) {
@@ -2408,6 +2482,10 @@ phase_gathering_getRandomPegType() {
                         }
                     }
                 }
+                // 结算后按「伤害数值」衰减（冻结时走上面的暂停分支，不衰减）
+                const nextVenom = v172_venomTurnDecay(venomPrincipal, decayReduction);
+                e.venomDamage = nextVenom;
+                e.venomStacks = Math.round(nextVenom);
             }
         }
 
@@ -2418,11 +2496,13 @@ phase_gathering_getRandomPegType() {
 
         // --- 1. 温度结算逻辑 ---
         // 封装单次温度结算逻辑为函数，便于 berserk 重复执行
-        // --- [属性共鸣] 冰霜共鸣：读取 freezeTempThreshold，动态调整冰冻触发门槛 ---
-        const _cryoRes = this.activeElementResonances && this.activeElementResonances['cryo'];
-        const _cryoResParams = _cryoRes ? _cryoRes.params : null;
-        // 一阶: -60, 二阶: -40, 三阶: -20（默认: -100 必冻 / -50~-100 概率冻）
-        const _freezeHardThreshold = _cryoResParams ? (_cryoResParams.freezeTempThreshold || -100) : -100;
+        // --- [Ver 17.2] 冰霜分阶强化：冰冻门槛改由「命中时记录在敌人身上的参数」驱动 ---
+        // （此前读全局 activeElementResonances，已随符文共鸣取消而废弃）
+        // 一阶: -80, 二阶: -60, 三阶: -40, 四阶: -20（默认: -100 必冻 / -50~-100 概率冻）
+        const _freezeHardThreshold = Number.isFinite(Number(e._cryoFreezeThreshold))
+            && Number(e._cryoFreezeThreshold) < 0
+            ? Number(e._cryoFreezeThreshold)
+            : -100;
         const _freezeSoftThreshold = _freezeHardThreshold + 50; // 概率触发起始点（比必冻阈值高50度）
         const _isIgnisFurnace = isFurnaceBoss(e);
         const _ignisCfg = _isIgnisFurnace && CONFIG.balance.bossConfigs ? CONFIG.balance.bossConfigs.ignis : null;

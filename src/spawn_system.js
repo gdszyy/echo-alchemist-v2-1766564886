@@ -12,6 +12,8 @@ import { v154_calcHpScale, v154_calcBossMult, v154_calcCompoundRoundEnemyHp } fr
 import { showCombatHint } from './ui/formation_hint.js';
 import { mainProjectileRecipe, scatterCopies } from './combat/projectile_recipe.js';
 import { clampSingleLayerSpecials } from './combat/attribute_scaling.js';
+// [Ver 17.2] 分阶强化 / 散射 20% 编队（契约 A–E，命名空间导入以兼容并行落地）
+import * as AttrScalingV2 from './combat/attribute_scaling.js';
 import { UIManager, TrainingGround, TruthBook, TRUTH_BOOK_DATA } from './systems.js';
 import { audio } from './audio.js';
 import * as HudCombat from './pixel/hud_combat.js';
@@ -2560,11 +2562,14 @@ export const spawn_system = {
             
             // 处理散射激光 (如果激光带有散射属性，比如吃了黄色钉子)
             if (recipe.scatter > 0) {
-                // [Ver 17.1] 激光散射同样受物理封顶（8 副）且偏角均匀分布，绝不倒射
+                // [Ver 17.2] 激光散射同样受 20%/层编队约束（≤10 副），偏角均匀分布，绝不倒射
                 const copyPlan = scatterCopies(this, recipe) || {};
                 const fullInheritCount = Math.max(0, Math.floor(Number(copyPlan.full) || 0));
-                const halfInheritCount = Math.max(0, Math.floor(Number(copyPlan.half) || 0));
-                const totalCopies = Math.min(8, fullInheritCount + halfInheritCount);
+                const partialCount = Math.max(0, Math.min(1, Math.floor(
+                    Number.isFinite(Number(copyPlan.partialCount)) ? Number(copyPlan.partialCount) : Number(copyPlan.half) || 0
+                )));
+                const partialShare = Math.max(0, Math.min(0.8, Number(copyPlan.partialShare) || 0));
+                const totalCopies = Math.min(10, fullInheritCount + partialCount);
                 const condensedDamageMult = Math.max(1, Number(copyPlan.condensedDamageMult) || 1);
                 // [符文词条 Hook] 散射矩阵 (scatter_matrix) - 激光散射夹角缩小
                 const laserScatterAngleMult = recipe._scatterAngleMultiplier !== undefined ? recipe._scatterAngleMultiplier : 1.0;
@@ -2576,12 +2581,14 @@ export const spawn_system = {
                     const angleOffset = -maxFan + 2 * maxFan * t;
                     const newVel = vel.rotate(angleOffset);
                     const isFull = k < fullInheritCount;
+                    const factor = isFull ? 1.0 : partialShare;
                     const copyRecipe = {
                         ...recipe,
                         scatter: 0,
-                        damage: Math.max(1, Math.round(recipe.damage * (isFull ? 1 : 0.5) * condensedDamageMult)),
-                        _scatterRole: isFull ? 'full' : 'half',
-                        _scatterInheritRatio: isFull ? 1.0 : 0.5,
+                        damage: Math.max(1, Math.round(recipe.damage * factor * condensedDamageMult)),
+                        _scatterRole: isFull ? 'full' : 'partial',
+                        _scatterInheritRatio: factor,
+                        _scatterPartialShare: factor,
                     };
                     clampSingleLayerSpecials(copyRecipe);
                     this.combat_laser_fire(x, y, newVel, copyRecipe, shotId);
@@ -2594,31 +2601,29 @@ export const spawn_system = {
             // === [修改重点] 散射 (Scatter) 实体子弹优化 ===
         // 风属性子弹强制单发，不受 scatter 影响
         if (recipe.scatter > 0 && !recipe.wind) { 
-            // --- [属性共鸣] 散射共鸣：读取共鸣参数，增加额外散射子弹数和伤害倍率 ---
-            const scatterResonance = this.activeElementResonances && this.activeElementResonances['scatter'];
-            const scatterResParams = scatterResonance ? scatterResonance.params : null;
-            // 共鸣整体散射伤害倍率：1.0/1.2/1.5
-            const scatterMultiplier = scatterResParams ? (scatterResParams.scatterMultiplier || 1.0) : 1.0;
-            // 三阶共鸣：散射角度收窄 20%
-            const scatterAngleReduction = scatterResParams ? (scatterResParams.scatterAngleReduction || 0) : 0;
-            // 将共鸣伤害倍率应用到配方中（影响所有散射子弹伤害）
-            const resonanceRecipe = scatterMultiplier !== 1.0 ? { ...recipe, damage: Math.max(1, Math.floor(recipe.damage * scatterMultiplier)) } : recipe;
-            // 将共鸣角度收窄应用到 _scatterAngleMultiplier（与现有的 scatter_matrix 词条叠加）
-            if (scatterAngleReduction > 0) {
-                const existingMult = resonanceRecipe._scatterAngleMultiplier !== undefined ? resonanceRecipe._scatterAngleMultiplier : 1.0;
-                if (resonanceRecipe === recipe) {
-                    recipe = { ...recipe, _scatterAngleMultiplier: existingMult * (1 - scatterAngleReduction) };
-                } else {
-                    resonanceRecipe._scatterAngleMultiplier = existingMult * (1 - scatterAngleReduction);
-                }
-            }
-            // 应用共鸣配方（包含伤害倍率和角度收窄）
-            const effectiveRecipe = scatterAngleReduction > 0 && resonanceRecipe === recipe ? recipe : resonanceRecipe;
-            // [Ver 17.1] 散射物理封顶：最多 8 副（1 主 + 8 副 = 9 弹），超额层数浓缩为全扇伤害
-            const copyPlan = scatterCopies(this, effectiveRecipe) || {};
+            // --- [Ver 17.2] 散射分阶强化 + 【星簇合击】词条（不再读符文属性共鸣）---
+            // 伤害/角度均从子弹自身配置解析：scatterMultiplier 1.0/1.2/1.5、词条角度收窄
+            const scatterPerks = (typeof AttrScalingV2.resolveBulletAttrPerks === 'function')
+                ? (() => { try { return AttrScalingV2.resolveBulletAttrPerks(recipe) || {}; } catch (_) { return {}; } })()
+                : {};
+            const scatterAffixLv = Math.max(0, Math.min(4, Math.floor(Number(recipe?._refinementMastery?.scatter?.level) || 0)));
+            // 分阶散射伤害倍率：1.0/1.0/1.2/1.5（优先读引擎写入的 _scatterDmgMultiplier）
+            const scatterMultiplier = Math.max(1, Number(recipe._scatterDmgMultiplier) || Number(scatterPerks.scatter?.scatterMultiplier) || 1);
+            // 角度收窄由 projectile_recipe.scatterCopies 统一烘焙
+            // （fanHalfAngleRad = 0.9075 × (1 - scatterAngleReduction)），[Ver 17.2] 此处绝不二次收窄
+            // 将分阶伤害倍率应用到配方中（影响所有散射子弹伤害）
+            const scatterRecipe = scatterMultiplier !== 1.0
+                ? { ...recipe, damage: Math.max(1, Math.floor(recipe.damage * scatterMultiplier)) }
+                : recipe;
+            // [Ver 17.2] 散射 20%/层（契约 E）：最多 10 枚 full + 1 枚 partial（总 11 弹）
+            const copyPlan = scatterCopies(this, scatterRecipe) || {};
             const fullInheritCount = Math.max(0, Math.floor(Number(copyPlan.full) || 0));
-            const halfInheritCount = Math.max(0, Math.floor(Number(copyPlan.half) || 0));
-            const totalCopies = Math.min(8, fullInheritCount + halfInheritCount);
+            // partial 副弹：新契约字段 partialCount/partialShare；兼容旧 half 字段
+            const partialCount = Math.max(0, Math.min(1, Math.floor(
+                Number.isFinite(Number(copyPlan.partialCount)) ? Number(copyPlan.partialCount) : Number(copyPlan.half) || 0
+            )));
+            const partialShare = Math.max(0, Math.min(0.8, Number(copyPlan.partialShare) || 0));
+            const totalCopies = Math.min(10, fullInheritCount + partialCount);
             const condensedDamageMult = Math.max(1, Number(copyPlan.condensedDamageMult) || 1);
             scatterCondensedMult = condensedDamageMult;
 
@@ -2672,31 +2677,61 @@ export const spawn_system = {
             const shotDirY = vel.y / shotSpeed;
             const normalX = -shotDirY;
             const normalY = shotDirX;
-            const scatterAngleMult = effectiveRecipe._scatterAngleMultiplier !== undefined ? effectiveRecipe._scatterAngleMultiplier : 1.0;
+            const scatterAngleMult = scatterRecipe._scatterAngleMultiplier !== undefined ? scatterRecipe._scatterAngleMultiplier : 1.0;
             const baseFan = Math.max(0.05, Math.min(Math.PI * 0.5, Number(copyPlan.fanHalfAngleRad) || 0.9075));
             const maxFan = baseFan * Math.max(0, Math.min(1.5, Number(scatterAngleMult) || 1));
-            // 满继承与半继承交错排列，保证扇面左右对称、大小弹层次自然
+            // 满继承与 partial 半继承交错排列，保证扇面左右对称、大小弹层次自然
             const copySpecs = [];
-            let fullUsed = 0, halfUsed = 0;
+            let fullUsed = 0, partialUsed = 0;
             for (let k = 0; k < totalCopies; k++) {
-                if (fullUsed < fullInheritCount && halfUsed < halfInheritCount) {
-                    if (fullUsed <= halfUsed) { copySpecs.push({ role: 'full', factor: 1.0 }); fullUsed++; }
-                    else { copySpecs.push({ role: 'half', factor: 0.5 }); halfUsed++; }
+                if (fullUsed < fullInheritCount && partialUsed < partialCount) {
+                    if (fullUsed <= partialUsed) { copySpecs.push({ role: 'full', factor: 1.0 }); fullUsed++; }
+                    else { copySpecs.push({ role: 'partial', factor: partialShare }); partialUsed++; }
                 } else if (fullUsed < fullInheritCount) {
                     copySpecs.push({ role: 'full', factor: 1.0 }); fullUsed++;
-                } else if (halfUsed < halfInheritCount) {
-                    copySpecs.push({ role: 'half', factor: 0.5 }); halfUsed++;
+                } else if (partialUsed < partialCount) {
+                    copySpecs.push({ role: 'partial', factor: partialShare }); partialUsed++;
+                }
+            }
+            // [Ver 17.2] 【星簇合击】Lv.2：±10° 磁吸——扇面整体向最近敌人方向偏移
+            let magnetBias = 0;
+            {
+                const affixMastery = scatterRecipe && scatterRecipe._refinementMastery;
+                const scatterAffixLv = Math.max(0, Math.min(4, Math.floor(Number(affixMastery?.scatter?.level) || 0)));
+                if (scatterAffixLv >= 2) {
+                    const pool = Array.isArray(this.enemies) ? this.enemies : [];
+                    let nearest = null;
+                    let bestDistSq = Infinity;
+                    for (const en of pool) {
+                        if (!en || !en.active || !en.pos) continue;
+                        const dx = en.pos.x - x;
+                        const dy = en.pos.y - y;
+                        const dSq = dx * dx + dy * dy;
+                        if (dSq < bestDistSq) { bestDistSq = dSq; nearest = en; }
+                    }
+                    if (nearest) {
+                        const shotAngle = Math.atan2(vel.y, vel.x);
+                        const aimAngle = Math.atan2(nearest.pos.y - y, nearest.pos.x - x);
+                        let delta = aimAngle - shotAngle;
+                        while (delta > Math.PI) delta -= Math.PI * 2;
+                        while (delta < -Math.PI) delta += Math.PI * 2;
+                        // 磁吸强度：每级 +5°，最多 ±10°，且不超过扇角本身
+                        const maxBias = Math.min(maxFan * 0.5, (Math.PI / 18) * (scatterAffixLv - 1));
+                        magnetBias = Math.max(-maxBias, Math.min(maxBias, delta));
+                    }
                 }
             }
             for (let k = 0; k < copySpecs.length; k++) {
                 const spec = copySpecs[k];
                 const t = (k + 1) / (copySpecs.length + 1);
-                const angleOffset = -maxFan + 2 * maxFan * t;
+                const angleOffset = -maxFan + 2 * maxFan * t + magnetBias;
                 const sign = angleOffset >= 0 ? 1 : -1;
                 const newVel = vel.rotate(angleOffset);
-                const copyRecipe = createScatterRecipe(effectiveRecipe, spec.factor, condensedDamageMult);
+                const copyRecipe = createScatterRecipe(scatterRecipe, spec.factor, condensedDamageMult);
                 copyRecipe._scatterRole = spec.role;
                 copyRecipe._scatterAngle = angleOffset;
+                // partial 副弹尺寸：0.56 + 0.34 × share（契约 A）
+                copyRecipe._scatterPartialShare = spec.role === 'partial' ? partialShare : 1;
                 const muzzleR = Projectile.calculateVisualParams(copyRecipe, true).radius;
                 this.projectiles.push(new Projectile(
                     x + normalX * 0.36 * muzzleR * sign,

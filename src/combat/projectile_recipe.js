@@ -1,53 +1,96 @@
-import { PHYSICAL_ATTR_CAPS, clampSingleLayerSpecials, computeScatterSplit, getCondensedMultiplier, readAttrLayers } from './attribute_scaling.js';
+/**
+ * src/combat/projectile_recipe.js — [Ver 17.2]
+ *
+ * - 取消全部「符文属性共鸣」加属性/旧共鸣读取：增益改由子弹自身的分阶专属强化
+ *   （`attribute_scaling.resolveBulletAttrPerks`）与精炼专精词条提供。
+ * - 散射全面切至 20%/层：5 层 = 1 枚满伤副弹，50 层 = 10 枚满副弹（1 主 + 10 副 = 11 弹），
+ *   余数生成 1 枚按 `0.56 + 0.34 * share` 缩放的 partial 副弹。
+ */
+import {
+    PHYSICAL_ATTR_CAPS,
+    clampSingleLayerSpecials,
+    computeScatterSplit,
+    readAttrLayers,
+    resolveBulletAttrPerks,
+} from './attribute_scaling.js';
 
-/** The launcher and live spawn use the same main-round bonuses and satellite count. */
+function clamp01(value) {
+    const n = Number(value);
+    if (!Number.isFinite(n)) return 0;
+    if (n < 0) return 0;
+    if (n > 1) return 1;
+    return n;
+}
+
+/** 发射瞬间的主弹配方：继承分阶强化派生的只读修饰字段，绝不再加属性层数 */
 export function mainProjectileRecipe(game, recipe) {
-    const main = { ...recipe, isScatterChild: false };
-    const resonances = game.activeElementResonances;
-    if (main.bounce > 0 && resonances?.bounce?.params) {
-        const p = resonances.bounce.params;
-        main.bounce += (p.baseBounceBonus || 0) + (p.extraBounces || 0);
-        main._bounceDecayReduction = p.bounceDecayReduction || 0;
-    }
-    if (main.pierce > 0 && resonances?.pierce?.params) {
-        const p = resonances.pierce.params;
-        main.pierce += (p.basePierceBonus || 0) + (p.extraPierces || 0);
-        main._pierceDecayReduction = p.pierceDecayReduction || 0;
-    }
+    const base = recipe && typeof recipe === 'object' ? recipe : {};
+    const main = { ...base, isScatterChild: false };
+    const perks = resolveBulletAttrPerks(base);
+
+    // [Ver 17.2] 分阶强化 → 弹道修饰字段（不改层数，符文共鸣已取消）
+    main._bounceDecayReduction = clamp01(perks.bounce?.bounceDecayReduction);
+    main._bounceDmgBonus = Math.max(0, Number(perks.bounce?.bounceDmgBonus) || 0);
+    main._noBounceDecay = !!perks.bounce?.noBounceDecay;
+    main._pierceDecayReduction = clamp01(perks.pierce?.pierceDecayReduction);
+    main._pierceDmgBonus = Math.max(0, Number(perks.pierce?.pierceDmgBonus) || 0);
+    main._pierceEscalationPerHit = Math.max(0, Number(perks.pierce?.apexEscalationPerHit) || 0);
+    main._scatterAngleReduction = clamp01(perks.scatter?.scatterAngleReduction);
+    main._scatterDmgMultiplier = Math.max(1, Number(perks.scatter?.scatterMultiplier) || 1);
+    main._multicastIntervalScale = Math.max(0.1, Number(perks.multicast?.intervalScale) || 1);
+    main._multicastLateBurstBonus = Math.max(0, Number(perks.multicast?.lateBurstBonus) || 0);
+    main._lightningChainBonus = Math.max(0, Number(perks.lightning?.chainChanceBonus) || 0);
+    main._venomDotMultiplier = Math.max(1, Number(perks.venom?.dotMultiplier) || 1);
+    main._pyroMultiplier = Math.max(1, Number(perks.pyro?.pyroMultiplier) || 1);
+    main._cryoMultiplier = Math.max(1, Number(perks.cryo?.cryoMultiplier) || 1);
+
     // [Ver 17.1] 发射瞬间也强制单层：laser / overcharge / echo 严格 ≤ 1
     clampSingleLayerSpecials(main);
     return main;
 }
 
 /**
- * [Ver 17.1] 散射物理拆分：对齐 `PHYSICAL_ATTR_CAPS.scatterCopies = 8`（1 主 + 8 副 = 9 弹）。
- * 返回值保留 `full` / `half` 字段兼容旧调用方，并新增溢层化能与扇角数据。
- * `condensedDamageMult` = 溢层化能 × 散射浓缩倍率，供副弹伤害与 VFX 共用。
- * @returns {{full:number, half:number, physicalCopies:number, overflowLayers:number, condensedDamageMult:number, fanHalfAngleRad:number}}
+ * [Ver 17.2 契约 E] 散射 20%/层物理拆分。
+ * 返回 `full`（100% 继承满伤副弹）/ `partialCount`（0|1 枚按 `partialShare` 继承的副弹）/
+ * `partialShare` / `partialScale`，并保留 `half` 作为 `partialCount` 的兼容别名。
+ * @returns {{
+ *   full:number, half:number, partialCount:number, partialShare:number, partialScale:number,
+ *   physicalCopies:number, totalShots:number,
+ *   overflowLayers:number, condensedDamageMult:number, fanHalfAngleRad:number
+ * }}
  */
 export function scatterCopies(game, recipe) {
-    const fanHalfAngleRad = PHYSICAL_ATTR_CAPS.scatterFanHalfRad;
+    const empty = {
+        full: 0,
+        half: 0,
+        partialCount: 0,
+        partialShare: 0,
+        partialScale: 0,
+        physicalCopies: 0,
+        totalShots: 1,
+        overflowLayers: 0,
+        condensedDamageMult: 1,
+        fanHalfAngleRad: PHYSICAL_ATTR_CAPS.scatterFanHalfRad,
+    };
     if (!recipe || !recipe.scatter || recipe.wind || recipe._replaceWithSonSword || recipe.type === 'flying_sword') {
-        return {
-            full: 0,
-            half: 0,
-            physicalCopies: 0,
-            overflowLayers: 0,
-            condensedDamageMult: getCondensedMultiplier(recipe, 'scatter'),
-            fanHalfAngleRad,
-        };
+        return empty;
     }
-    const resonanceExtra = recipe.isLaser
-        ? 0
-        : Math.max(0, Math.floor(Number(game?.activeElementResonances?.scatter?.params?.extraScatterShots) || 0));
-    const layers = readAttrLayers(recipe, 'scatter') + resonanceExtra;
-    const split = computeScatterSplit(layers);
+    const split = computeScatterSplit(readAttrLayers(recipe, 'scatter'));
+    const perks = resolveBulletAttrPerks(recipe);
+    const angleReduction = clamp01(perks.scatter?.scatterAngleReduction);
+    const fanHalfAngleRad = Math.round(
+        PHYSICAL_ATTR_CAPS.scatterFanHalfRad * (1 - Math.min(0.6, angleReduction)) * 10000
+    ) / 10000;
     return {
-        full: split.fullCopies,
-        half: split.halfCopies,
+        full: split.full,
+        half: split.partialCount,
+        partialCount: split.partialCount,
+        partialShare: split.partialShare,
+        partialScale: split.partialScale,
         physicalCopies: split.physicalCopies,
-        overflowLayers: split.overflow,
-        condensedDamageMult: split.damageMult,
+        totalShots: split.totalShots,
+        overflowLayers: 0,
+        condensedDamageMult: 1,
         fanHalfAngleRad,
     };
 }

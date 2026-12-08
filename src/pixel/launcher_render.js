@@ -22,7 +22,22 @@ import {
     readAttrLayers,
     getCondensedState,
     getAttrMasteryTier,
+    MAX_BULLET_ATTR_LAYERS,
 } from '../combat/attribute_scaling.js';
+
+// [Ver 17.2] 50 层上限与 [1,10,20,35,50] 五阶门槛（引擎未升级时用本地同源阀值，避免读成旧 25/50/100）
+const ATTR_LAYER_CAP = 50;
+const MASTERY_STOPS_172 = Object.freeze([1, 10, 20, 35, 50]);
+const STACKABLE_ATTR_LAYERS_CAP = Number(MAX_BULLET_ATTR_LAYERS);
+
+function localMasteryTier(stacks, condensedRank = 0) {
+    const n = Math.min(ATTR_LAYER_CAP, Math.max(0, Number(stacks) || 0));
+    const rank = Math.max(0, Math.min(4, Math.floor(Number(condensedRank) || 0)));
+    let raw = 0;
+    for (let i = 0; i < MASTERY_STOPS_172.length; i++) if (n >= MASTERY_STOPS_172[i]) raw = i + 1;
+    if (n > 0 || rank > 0) raw = Math.max(1, raw + rank);
+    return Math.max(0, Math.min(5, raw));
+}
 
 const _cache = new Map();
 function cached(key, make) {
@@ -290,9 +305,15 @@ export function pxDrawAimPath(ctx, points, main) {
  */
 function masteryTierOfRecipe(recipe) {
     if (!recipe || typeof recipe !== 'object') return 0;
+    // [Ver 17.2] 引擎未升级到 50 层契约前，用本层同源阀值 [1,10,20,35,50]
+    const useContract = Number(STACKABLE_ATTR_LAYERS_CAP) === 50;
     let tier = 0;
     for (const key of STACKABLE_ATTR_KEYS) {
-        const t = getAttrMasteryTier(readAttrLayers(recipe, key), getCondensedState(recipe, key).rank);
+        const raw = Math.min(ATTR_LAYER_CAP, readAttrLayers(recipe, key));
+        const rank = getCondensedState(recipe, key).rank;
+        const t = useContract
+            ? getAttrMasteryTier(raw, rank)
+            : localMasteryTier(raw, rank);
         if (t > tier) tier = t;
     }
     return Math.max(0, Math.min(5, tier));
@@ -353,6 +374,11 @@ export function pxDrawProjectile(ctx, proj, budget) {
             radius = Math.max(3, Math.round(baseRadius * 0.90));
         } else if (scatterRole === 'half') {
             radius = Math.max(3, Math.min(Math.round(baseRadius * 0.66), baseRadius - 2));
+        } else if (scatterRole === 'partial') {
+            // [Ver 17.2] 20%/层散射的 partial 副弹：0.2/0.4/0.6/0.8 继承 → 尺寸 0.56 + 0.34 × share
+            const share = Math.max(0, Math.min(0.8, Number(proj.config?._scatterInheritRatio) || 0));
+            const scale = 0.56 + 0.34 * share;
+            radius = Math.max(3, Math.round(baseRadius * scale));
         }
     }
     const appearance = getAmmoAppearance(proj.config);
@@ -365,7 +391,7 @@ export function pxDrawProjectile(ctx, proj, budget) {
     const angle = Math.atan2(matrix.b * proj.vel.x + matrix.d * proj.vel.y,
         matrix.a * proj.vel.x + matrix.c * proj.vel.y);
     // 弹体半径与主弹同基准；只有旧路径（无 visualRadius）的 half 再收紧 2px
-    const bodyRadius = (!hasVisualRadius && scatterRole === 'half')
+    const bodyRadius = (!hasVisualRadius && (scatterRole === 'half' || scatterRole === 'partial'))
         ? Math.max(3.2, Math.min(radius * 1.08, Math.max(4.2, baseRadius * 1.08) - 2))
         : Math.max(4.2, radius * 1.08);
     ctx.save();

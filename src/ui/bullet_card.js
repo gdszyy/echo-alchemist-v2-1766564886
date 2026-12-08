@@ -26,7 +26,8 @@ import { getAttributeIconSrcByKey } from '../bitmap_icons.js';
 import { drawCompositeAmmo, getScatterFormation } from '../render/composite_ammo_visuals.js';
 import { REFINEMENT_RECIPES } from '../combat/ammo_refinement.js';
 // [Ver 17.1] 单层特殊属性与浓缩转化徽标（唯一事实源）
-import { getCondensedBadges, getSingleLayerSpecialBadges } from '../combat/attribute_scaling.js';
+import * as AttrScaling from '../combat/attribute_scaling.js';
+const { getCondensedBadges, getSingleLayerSpecialBadges } = AttrScaling;
 
 /** 单层特殊属性：永远 1 层，UI 只显示名称/图标，绝不拼「超载5 / 回响3 / 激光4」 */
 export const SINGLE_LAYER_BADGE_KEYS = Object.freeze(['laser', 'overcharge', 'echo']);
@@ -718,7 +719,7 @@ export function buildCompactBulletAttrChips(recipe = {}, { maxChips = 4 } = {}) 
     // [Ver 17.1] 浓缩转化徽标（形如「浓缩Ⅱ ×1.7」）参与紧凑芯片竞争，优先于溢出＋N
     for (const cb of getCondensedBadges(recipe).slice(0, 2)) {
         chips.push({
-            key: `condensed_${cb.key}`,
+            key: `condensed_${cb.attrKey || cb.key || 'unknown'}`,
             label: cb.text,
             name: `${cb.label}${cb.text}`,
             value: cb.rank,
@@ -799,24 +800,282 @@ export function buildBulletCardModel(recipe, index = 0, opts = {}) {
 
 export const MASTERY_ROMAN_BADGE = Object.freeze(['', 'Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ']);
 
+// ============================================================================
+// [Ver 17.2] 50 层上限 / 阶梯注入 / 分阶专属强化 / 精炼专精词条 UI
+// ============================================================================
+export const ATTR_LAYER_CAP = 50;
+export const MASTERY_LAYER_STOPS = Object.freeze([1, 10, 20, 35, 50]);
+export const MASTERY_TIER_NAMES = Object.freeze(['', '凡阶', '精阶', '极阶', '宗阶', '满阶']);
+/** 阶梯注入成本（与契约 A `ATTR_INJECTION_BANDS` 同口径，引擎上线后以引擎为准） */
+export const ATTR_INJECTION_BANDS = Object.freeze([
+    Object.freeze({ tier: 1, minLayer: 0, maxLayer: 10, costPerLayer: 1 }),
+    Object.freeze({ tier: 2, minLayer: 10, maxLayer: 20, costPerLayer: 2 }),
+    Object.freeze({ tier: 3, minLayer: 20, maxLayer: 35, costPerLayer: 3 }),
+    Object.freeze({ tier: 4, minLayer: 35, maxLayer: 50, costPerLayer: 5 }),
+]);
+
+/** 9 大可堆叠属性（与契约 STACKABLE_ATTR_KEYS 同序） */
+export const MASTERY_ATTR_ORDER = Object.freeze([
+    'damage', 'pyro', 'cryo', 'lightning', 'venom', 'pierce', 'bounce', 'multicast', 'scatter',
+]);
+
+/** 精炼专精词条名（契约 C；引擎未上线时的展示兼底） */
+export const REFINEMENT_AFFIX_FALLBACK = Object.freeze({
+    pyro: '余烬熔痕',
+    cryo: '脆冰裂斩',
+    lightning: '过压导弧',
+    venom: '蚀脉瘟种',
+    bounce: '谐振跃迁',
+    pierce: '裂甲穿心',
+    scatter: '星簇合击',
+    multicast: '连携压制',
+    damage: '重锤压制',
+});
+
+function _numOf(v) {
+    if (typeof v === 'boolean') return 0;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : 0;
+}
+
+function _layerOf(recipe, key) {
+    const raw = _numOf(recipe?.[key]);
+    if (key === 'laser' && recipe?.isLaser) return Math.max(1, raw);
+    return Math.max(0, Math.min(ATTR_LAYER_CAP, Math.floor(raw)));
+}
+
+/** 层数 → 0..5 阶（1/10/20/35/50）；优先用引擎 SSOT，缺失时本地同源兼底 */
+export function getLayerMasteryTier(layers) {
+    const n = Math.max(0, Math.min(ATTR_LAYER_CAP, Math.floor(_numOf(layers))));
+    if (typeof AttrScaling?.getAttrMasteryTier === 'function') {
+        try {
+            const t = Math.floor(_numOf(AttrScaling.getAttrMasteryTier(n, 0)));
+            if (t >= 0) return Math.max(0, Math.min(5, t));
+        } catch { /* 兼底 */ }
+    }
+    let tier = 0;
+    for (let i = 0; i < MASTERY_LAYER_STOPS.length; i++) if (n >= MASTERY_LAYER_STOPS[i]) tier = i + 1;
+    return tier;
+}
+
+/** 下一阶还需多少层（满阶返回 0） */
+export function layersToNextTier(layers) {
+    const n = Math.max(0, Math.min(ATTR_LAYER_CAP, Math.floor(_numOf(layers))));
+    for (const stop of MASTERY_LAYER_STOPS) if (n < stop) return stop - n;
+    return 0;
+}
+
+/** 当前层所在注入区间每层成本（>= 50 返回 Infinity）；优先用引擎 SSOT */
+export function getInjectCostPerLayer(layers) {
+    const n = Math.max(0, Math.floor(_numOf(layers)));
+    if (n >= ATTR_LAYER_CAP) return Infinity;
+    if (typeof AttrScaling?.getInjectionCostForNextLayer === 'function') {
+        try {
+            const cost = AttrScaling.getInjectionCostForNextLayer(n);
+            if (cost === Infinity || Number.isFinite(cost)) return cost;
+        } catch { /* 兼底 */ }
+    }
+    for (const band of ATTR_INJECTION_BANDS) {
+        if (n >= band.minLayer && n < band.maxLayer) return band.costPerLayer;
+    }
+    return Infinity;
+}
+
 /**
- * [Ver 17.1] 浓缩转化徽记（「浓缩Ⅱ ×1.7」）+ Ⅴ阶百层印章：
+ * 9 属性层数进度（按层数降序，只返回 >0 项）
+ * @returns {Array<{key:string, meta:object, layers:number, cap:number, tier:number, tierName:string, pct:number, nextIn:number, injectCost:number}>}
+ */
+export function getAttrLayerProgress(recipe = {}) {
+    if (!recipe || typeof recipe !== 'object') return [];
+    const out = [];
+    for (const key of MASTERY_ATTR_ORDER) {
+        const layers = _layerOf(recipe, key);
+        if (layers <= 0) continue;
+        const tier = getLayerMasteryTier(layers);
+        out.push({
+            key,
+            meta: BULLET_ATTR_META[key] || { name: key, short: key, icon: '✦', color: '#cbd5e1' },
+            layers,
+            cap: ATTR_LAYER_CAP,
+            tier,
+            tierName: MASTERY_TIER_NAMES[tier] || '',
+            pct: Math.round((layers / ATTR_LAYER_CAP) * 100),
+            nextIn: layersToNextTier(layers),
+            injectCost: getInjectCostPerLayer(layers),
+        });
+    }
+    return out.sort((a, b) => (b.layers - a.layers) || (MASTERY_ATTR_ORDER.indexOf(a.key) - MASTERY_ATTR_ORDER.indexOf(b.key)));
+}
+
+/** 全部属性的最高阶（0..5），供印章/徽章判定 */
+export function getRecipeHighestTier(recipe = {}) {
+    let top = 0;
+    for (const key of MASTERY_ATTR_ORDER) {
+        const t = getLayerMasteryTier(_layerOf(recipe, key));
+        if (t > top) top = t;
+    }
+    return top;
+}
+
+/**
+ * [Ver 17.2] 精炼专精词条（🔥 余烬熔痕 Lv.2）：优先用引擎 `resolveBulletRefinementAffixes().list`（权威表），
+ * 引擎未上线时回退本地扫 `_refinementMastery` / `_condensed`，再用契约 C 名称兼底。
+ */
+export function buildRefinementAffixBadges(recipe = {}) {
+    if (!recipe || typeof recipe !== 'object') return [];
+    const raw = [];
+    let fromEngine = false;
+    if (typeof AttrScaling?.resolveBulletRefinementAffixes === 'function') {
+        try {
+            const resolved = AttrScaling.resolveBulletRefinementAffixes(recipe);
+            if (Array.isArray(resolved?.list)) {
+                for (const e of resolved.list) raw.push({ key: e.attrKey, level: e.level, name: e.affixName, desc: e.desc });
+                fromEngine = true;
+            }
+        } catch { /* 兼底 */ }
+    }
+    if (!fromEngine) {
+        const bag = (recipe._refinementMastery && typeof recipe._refinementMastery === 'object') ? recipe._refinementMastery : {};
+        // 双源兼底：契约 C 同时把词条镜像进 `_condensed[attrKey]`（affixName/rank），
+        // 只要任一来源落盘，卡片就能立刻显示「🔥 余烬熔痕 Lv.2」。
+        const mirror = (recipe._condensed && typeof recipe._condensed === 'object') ? recipe._condensed : {};
+        for (const key of MASTERY_ATTR_ORDER) {
+            const entry = bag[key] || mirror[key];
+            if (!entry || typeof entry !== 'object') continue;
+            raw.push({ key, level: entry.level ?? entry.rank, name: entry.affixName, desc: entry.desc });
+        }
+    }
+    const out = [];
+    for (const item of raw) {
+        const key = item.key;
+        if (!MASTERY_ATTR_ORDER.includes(key)) continue;
+        const level = Math.max(0, Math.min(4, Math.floor(_numOf(item.level))));
+        if (level <= 0) continue;
+        const meta = BULLET_ATTR_META[key] || { name: key, icon: '✦', color: '#fde68a' };
+        const name = item.name || REFINEMENT_AFFIX_FALLBACK[key] || `${meta.name}词条`;
+        out.push({
+            key,
+            meta,
+            level,
+            name,
+            desc: item.desc || '',
+            text: `${meta.icon} ${name} Lv.${level}`,
+        });
+    }
+    return out.sort((a, b) => (b.level - a.level) || (MASTERY_ATTR_ORDER.indexOf(a.key) - MASTERY_ATTR_ORDER.indexOf(b.key)));
+}
+
+/**
+ * [Ver 17.2] 已解锁的分阶专属强化徽章：优先读引擎 resolveBulletAttrPerks().unlockedList，
+ * 引擎未上线时用通用「🔥 火 宗阶强化」展示（不伪造具体数值）。
+ */
+export function buildAttrPerkBadges(recipe = {}, { maxBadges = 2 } = {}) {
+    const limit = Math.max(0, Math.floor(_numOf(maxBadges)));
+    if (limit <= 0) return [];
+    let list = null;
+    if (typeof AttrScaling?.resolveBulletAttrPerks === 'function') {
+        try {
+            const perks = AttrScaling.resolveBulletAttrPerks(recipe);
+            if (Array.isArray(perks?.unlockedList)) list = perks.unlockedList;
+        } catch { /* 兼底 */ }
+    }
+    if (Array.isArray(list) && list.length > 0) {
+        // [Ver 17.2] 引擎部分阶位词条当前为「零效果占位」（如 damage tier2 的「暴击率 +0%」），
+        // 无可读收益就不占徽章位：先过滤，全部被过滤时再原样退回，绝不伪造数值。
+        const meaningful = list.filter(p => !/\+\s*0(?:\.0+)?\s*%?\s*$/.test(String(p.desc || '').trim()));
+        if (meaningful.length === 0) return [];  // 全是零效果占位 → 不占徽章位
+        return meaningful.slice(0, limit).map(p => {
+            const meta = BULLET_ATTR_META[p.attrKey] || { name: p.attrKey, icon: '✦', color: '#fde68a' };
+            return {
+                key: p.attrKey,
+                tier: Math.max(2, Math.floor(_numOf(p.tier))),
+                meta,
+                text: `${meta.icon} ${p.name || `${meta.name}强化`}`,
+                desc: p.desc || '',
+                fromEngine: true,
+            };
+        });
+    }
+    const out = [];
+    for (const row of getAttrLayerProgress(recipe)) {
+        if (row.tier < 2) continue;
+        out.push({
+            key: row.key,
+            tier: row.tier,
+            meta: row.meta,
+            text: `${row.meta.icon} ${row.meta.short} ${row.tierName}强化`,
+            desc: `${row.meta.name} ${row.layers}/50 层已解锁分阶专属强化`,
+            fromEngine: false,
+        });
+        if (out.length >= limit) break;
+    }
+    return out;
+}
+
+/**
+ * [Ver 17.1] 浓缩转化徽记（「浓缩Ⅱ ×1.7」）+ Ⅴ阶满阶印章：
  * 卡片缩略行与解剖弹窗共用同一段 HTML，保证两处读数一致。
  */
 export function buildMasteryBadgesHtml(recipe = {}, { maxBadges = 2, compact = false, showSeal = true } = {}) {
     if (!recipe || typeof recipe !== 'object') return '';
+    const limit = Math.max(0, Math.floor(_numOf(maxBadges)));
     const condensed = getCondensedBadges(recipe);
-    const profile = getAmmoReadabilityProfile(recipe);
-    const tier = Math.max(0, Math.min(5, Number(profile?.masteryTier) || 0));
+    const affixes = buildRefinementAffixBadges(recipe);
+    const localTier = getRecipeHighestTier(recipe);
+    const profileTier = Math.max(0, Math.min(5, _numOf(getAmmoReadabilityProfile(recipe)?.masteryTier)));
+    const tier = Math.max(localTier, affixes.length > 0 ? 1 : 0);
     const parts = [];
     if (showSeal && tier >= 5) {
-        parts.push(`<span class="vbc-mastery-seal" data-mastery-tier="5" title="Ⅴ阶百层 · 劫阶临界核" aria-label="Ⅴ阶百层" style="font-size:${compact ? 9 : 10}px;font-weight:900;color:#1a1305;background:linear-gradient(180deg,#fde68a,#f59e0b);border:1px solid #fbbf24;border-radius:4px;padding:0 3px;line-height:1.25;">Ⅴ</span>`);
+        parts.push(`<span class="vbc-mastery-seal" data-mastery-tier="5" title="Ⅴ阶满层 · 50 层临界核（阶梯注入已达上限）" aria-label="Ⅴ阶满层" style="font-size:${compact ? 9 : 10}px;font-weight:900;color:#1a1305;background:linear-gradient(180deg,#fde68a,#f59e0b);border:1px solid #fbbf24;border-radius:4px;padding:0 3px;line-height:1.25;">Ⅴ</span>`);
     }
-    for (const cb of condensed.slice(0, Math.max(0, Math.floor(maxBadges)))) {
-        parts.push(`<span class="vbc-condensed-chip" data-condensed-attr="${cb.key}" data-condensed-rank="${cb.rank}" data-condensed-mult="${cb.mult}" title="${cb.label} ${cb.text}｜溢层化能" aria-label="${cb.label}${cb.text}" style="${BULLET_CARD_TYPE_SCALE.tertiary}color:#fde68a;background:rgba(120,53,15,0.55);border:1px solid #a16207;border-radius:4px;padding:0 4px;font-weight:800;white-space:nowrap;">⚗${cb.text}</span>`);
+    // 1) 精炼专精词条优先（🔥 余烬熔痕 Lv.2）；无词条时回退旧「浓缩Ⅱ ×1.7」徽记
+    if (affixes.length > 0) {
+        for (const af of affixes.slice(0, Math.max(1, limit))) {
+            parts.push(`<span class="vbc-affix-chip" data-affix-attr="${af.key}" data-affix-level="${af.level}" title="${af.meta.name}精炼专精 · ${af.name} Lv.${af.level}${af.desc ? `｜${af.desc}` : ''}" aria-label="${af.name} Lv.${af.level}" style="${BULLET_CARD_TYPE_SCALE.tertiary}color:#fde68a;background:rgba(88,28,135,0.60);border:1px solid #a855f7;border-radius:4px;padding:0 4px;font-weight:800;white-space:nowrap;">${af.text}</span>`);
+        }
+    } else {
+        for (const cb of condensed.slice(0, limit)) {
+            const cbKey = cb.attrKey || cb.key || 'unknown';
+            parts.push(`<span class="vbc-condensed-chip" data-condensed-attr="${cbKey}" data-condensed-rank="${cb.rank}" data-condensed-mult="${cb.mult}" title="${cb.label} ${cb.text}｜溢层化能" aria-label="${cb.label}${cb.text}" style="${BULLET_CARD_TYPE_SCALE.tertiary}color:#fde68a;background:rgba(120,53,15,0.55);border:1px solid #a16207;border-radius:4px;padding:0 4px;font-weight:800;white-space:nowrap;">⚗${cb.text}</span>`);
+        }
+    }
+    // 2) 已解锁的分阶专属强化（幅面紧张时只给解剖弹窗/工作台渲染；
+    //    紧凑卡片在既无词条也无印章时也补 1 枚，保证「分阶强化」在卡片上可见）
+    if (!compact || !parts.length) {
+        for (const perk of buildAttrPerkBadges(recipe, { maxBadges: 1 })) {
+            parts.push(`<span class="vbc-perk-chip" data-perk-attr="${perk.key}" data-perk-tier="${perk.tier}" title="${perk.desc || perk.text}" aria-label="${perk.text}" style="${BULLET_CARD_TYPE_SCALE.tertiary}color:#e9d5ff;background:rgba(30,27,75,0.66);border:1px solid #7c3aed;border-radius:4px;padding:0 4px;font-weight:800;white-space:nowrap;">${perk.text}</span>`);
+        }
+    }
+    // 3) 层数满阶印章（无词条也无浓缩但已达 50 层）
+    if (!parts.length && profileTier >= 5) {
+        parts.push(`<span class="vbc-mastery-seal" data-mastery-tier="5" title="Ⅴ阶满层" style="font-size:9px;font-weight:900;color:#1a1305;background:linear-gradient(180deg,#fde68a,#f59e0b);border:1px solid #fbbf24;border-radius:4px;padding:0 3px;">Ⅴ</span>`);
     }
     if (!parts.length) return '';
     return `<div class="vbc-mastery-row" style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin-top:2px;">${parts.join('')}</div>`;
+}
+
+/**
+ * [Ver 17.2] 属性层数进度条（`🔥 35/50 · 宗阶`）：解剖弹窗与弹药库工作台共用。
+ * 每行含 50 格进度条 + 下阶还差多少 + 当前阶梯注入成本。
+ */
+export function buildAttrProgressHtml(recipe = {}, { maxRows = 4, hint = '' } = {}) {
+    const rows = getAttrLayerProgress(recipe).slice(0, Math.max(1, Math.floor(_numOf(maxRows) || 4)));
+    if (!rows.length) return '';
+    const body = rows.map(row => {
+        const cost = Number.isFinite(row.injectCost) ? `${row.injectCost} 点/层` : '已达 50 层上限';
+        const next = row.nextIn > 0 ? `还差 ${row.nextIn} 层升 ${MASTERY_TIER_NAMES[row.tier + 1] || '满阶'}` : '满阶封顶';
+        return `
+            <div class="vbc-layer-row" data-layer-attr="${row.key}" data-layer-count="${row.layers}" data-layer-tier="${row.tier}" style="display:flex;align-items:center;gap:5px;margin-top:3px;">
+                <span style="${BULLET_CARD_TYPE_SCALE.tertiary}flex:0 0 auto;color:${row.meta.color};font-weight:800;">${row.meta.icon}${row.meta.short}</span>
+                <span class="vbc-layer-track" style="flex:1 1 auto;height:4px;background:rgba(15,23,42,0.85);border:1px solid rgba(148,163,184,0.35);border-radius:2px;overflow:hidden;">
+                    <i style="display:block;height:100%;width:${row.pct}%;background:${row.meta.color};"></i>
+                </span>
+                <span style="${BULLET_CARD_TYPE_SCALE.tertiary}flex:0 0 auto;color:#e2e8f0;font-weight:800;">${row.layers}/${ATTR_LAYER_CAP} · ${row.tierName}</span>
+            </div>
+            <div style="${BULLET_CARD_TYPE_SCALE.tertiary}color:#94a3b8;margin-left:14px;line-height:1.2;">${next} · ${cost}</div>
+        `;
+    }).join('');
+    return `<div class="vbc-layer-block" data-layer-cap="${ATTR_LAYER_CAP}" style="margin-top:3px;">${body}${hint ? `<div style="${BULLET_CARD_TYPE_SCALE.tertiary}color:#64748b;margin-top:2px;">${hint}</div>` : ''}</div>`;
 }
 
 /**
@@ -877,7 +1136,7 @@ export function renderBulletCardHtml(recipe, options = {}) {
     const specialRow = specialBadges.length > 0
         ? `<div class="vbc-specials-row">${specialBadges.join('')}</div>`
         : '';
-    // [Ver 17.1] 浓缩转化徽记 + Ⅴ阶百层印章（特殊属性行之下，星条之上）
+    // [Ver 17.1] 浓缩转化徽记 + Ⅴ阶满阶印章（特殊属性行之下，星条之上）
     const masteryRow = buildMasteryBadgesHtml(recipe, { maxBadges: compact ? 1 : 2, compact });
 
     const roleClass = role ? `is-${role}` : '';
@@ -1422,6 +1681,7 @@ export function openBulletAnatomyModal(game, ammoIndexOrRecipe = 0, options = {}
                 ${dimensionsHtml}
                 ${specialsHtml}
                 ${buildMasteryBadgesHtml(recipe, { maxBadges: 3 })}
+                ${buildAttrProgressHtml(recipe, { maxRows: 4, hint: '阶梯注入 1/2/3/5 点每层 · 50 层封顶' })}
             </div>
             <div class="vbc-anatomy-foot">
                 ${typeof onToggleSelect === 'function' ? `<button type="button" class="pf-btn-primary vbc-anatomy-action vbc-anatomy-select">${isSelected ? '取消选择此弹' : '✓ 选择此弹上阵'}</button>` : ''}
@@ -1781,20 +2041,24 @@ export const BULLET_VISUAL_DEMO_PRESETS = Object.freeze([
     },
     {
         id: 'mastery_hundred',
-        title: '⑪ 百层Ⅴ阶·浓缩',
-        tag: 'Ⅴ阶百层',
+        title: '⑪ 满阶Ⅴ·精炼专精',
+        tag: 'Ⅴ阶满层',
         recipe: {
-            damage: 120,
-            pyro: 100,
+            damage: 50,
+            pyro: 50,
             bounce: 40,
             pierce: 25,
-            scatter: 100,
+            scatter: 50,
             venom: 12,
             multicast: 10,
             _condensed: {
-                damage: { rank: 2, mult: 1.7, totalCondensed: 20, lastRound: 3 },
-                pyro: { rank: 1, mult: 1.3, totalCondensed: 10, lastRound: 3 },
-                scatter: { rank: 3, mult: 2.3, totalCondensed: 50, lastRound: 4 },
+                damage: { rank: 2, mult: 1, affixId: 'damage_hammer_suppress', affixName: '重锤压制', totalCondensed: 20, lastRound: 3 },
+                pyro: { rank: 1, mult: 1, affixId: 'pyro_ember_scar', affixName: '余烬熔痕', totalCondensed: 10, lastRound: 3 },
+                scatter: { rank: 3, mult: 1, affixId: 'scatter_star_cluster', affixName: '星簇合击', totalCondensed: 50, lastRound: 4 },
+            },
+            _refinementMastery: {
+                pyro: { level: 1, affixName: '余烬熔痕' },
+                scatter: { level: 3, affixName: '星簇合击' },
             },
         },
     },

@@ -1167,7 +1167,7 @@ export const game_system = {
         this.runeGrid = Array(9).fill(null);
         this.activeRunewordStats = {};
         this.activeRunewordEffects = {};
-        this.activeElementResonances = {};  // [属性共鸣] 重置属性共鸣状态
+        this.activeElementResonances = {};  // [Ver 17.2 属性共鸣已退役] 恒为空表；属性效果改由子弹分阶强化 + 精炼词条驱动
         this.runeLootItems = [];
         this.skillPoints = 0;
         this.ui.updateSkillPoints(this.skillPoints);

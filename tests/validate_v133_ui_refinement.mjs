@@ -109,18 +109,25 @@ await verifyAsync('V13.3#2', '符合条件的弹药解锁浓缩转化工作台�
     assert.equal(res.chance, 1, '浓缩转化必须是 100% 确定性（chance === 1）');
     assert.equal(res.kind, 'condensation');
     assert.equal(res.attrKey, 'bounce');
-    assert.equal(res.rank, 1, 'bounce 28 层首次浓缩应落在Ⅰ阶');
-    assert.equal(res.mult, 1.3, 'Ⅰ阶浓缩倍率必须是 ×1.30');
+    assert.equal(res.rank, 1, 'bounce 28 层首次专精应落在Ⅰ阶');
+    assert.equal(res.mult, 1, '17.2 词条机制下专精不再给数值倍率（mult 恒 1）');
+    assert.equal(res.affixName, '谐振跃迁', 'Ⅰ阶必须觉醒【谐振跃迁】词条');
 
     const recipe = game.ammoQueue[0];
-    assert.equal(recipe.bounce, 24, 'Ⅰ阶浓缩耗 4 层（28 → 24）');
-    assert.deepEqual(recipe._condensed.bounce, { rank: 1, mult: 1.3, totalCondensed: 4, lastRound: 3 }, '浓缩态必须写成 { rank, mult, totalCondensed, lastRound }');
+    assert.equal(recipe.bounce, 24, 'Ⅰ阶专精耗 4 层（28 → 24）');
+    assert.deepEqual(recipe._condensed.bounce, {
+        rank: 1, level: 1, mult: 1, affixId: 'bounce_resonant_leap', affixName: '谐振跃迁', totalCondensed: 4, lastRound: 3,
+    }, '专精态必须写成 { rank, level, mult, affixId, affixName, totalCondensed, lastRound }');
+    assert.equal(recipe._refinementMastery.bounce.level, 1, '词条等级必须落盘到 _refinementMastery');
+    assert.deepEqual(recipe._refinementMastery.bounce.params, { bounceDmgBonus: 0.1 });
     assert.equal(recipe._refine, undefined, '精炼台绝不再产出 _refine.forms 形态');
-    assert.equal(game.runCondenseCount, 1, '本局浓缩计数应 +1');
+    assert.equal(game.runCondenseCount, 1, '本局专精计数应 +1');
 
     const revealed = vaultMod.renderRefinementWorkspaceHtml(game, { targetIdx: 0 });
-    assert.ok(revealed.includes('浓缩'), '浓缩后工作台必须展示浓缩徽记');
-    assert.ok(revealed.includes('1.3'), '浓缩后工作台必须明码展示倍率 ×1.3');
+    assert.ok(revealed.includes('精炼专精'), '专精后工作台必须展示精炼专精标题');
+    assert.ok(revealed.includes('谐振跃迁'), '专精后工作台必须明码展示【谐振跃迁】词条名');
+    assert.ok(revealed.includes('Lv.1'), '专精后工作台必须展示词条等级 Lv.1');
+    assert.equal(revealed.includes('×1.3'), false, '词条机制下严禁再展示旧的数量倍率 ×1.3');
 });
 
 // 3. 全站统一紧凑四维子弹卡架构（固定四角点位、伤害连发直出、.vbc-rail 零拉伸、零冲突详按钮）

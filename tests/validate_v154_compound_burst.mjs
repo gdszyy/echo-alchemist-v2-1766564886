@@ -6,8 +6,8 @@
  *  T2  数值安全：NaN / ±Infinity / 负数 / 0 / 1e308 / 字符串 / 对象 / null / undefined 全部退化为恒等，绝不溢出或抛错
  *  T3  R1–R5 恒等：四层倍率 ≡ 1.00、HP_c ≡ calcRoundBaseEnemyHp、BM ≡ 8.5、暴露地板 ≡ 1.35
  *  T4  唯一层算子硬钳：M = min(max(1,U), cap(d), Upc(d))，逐格对照，且对 U 单调、不超 Upc
- *  T5  H(d,τ)：H(d,0) ≡ 1（全程）、τ 阶梯单调、R1–R5 ≡ 1、文档锚点（R30 τ3 = 9.711 …）
- *  T6  BM(d,τ)：BM(d≤5) ≡ 8.5、BM(d,0) ≡ 8.5、文档锚点（R60 τ1 = 23.676、R100 τ3 = 15.449）
+ *  T5  H(d,τ)：H(d,0) ≡ 1（全程）、τ 阶梯单调、R1–R5 ≡ 1、文档锚点（R30 τ3 = 9.152 …）
+ *  T6  BM(d,τ)：BM(d≤5) ≡ 8.5、BM(d,0) ≡ 8.5、文档锚点（R60 τ1 = 23.67、R100 τ3 = 14.145）
  *  T7  100% 对拍 `docs/design/v154/03_combat_1m_calc.mjs`：d=1..300（含小数深度）逐函数逐格，最大相对误差 0
  *  T8  单发安全阀 clampCompoundHit：40×HP_c / 1e12 / ≥0 / 整数化，逐深度与模型一致
  *  T9  不变量：cap 单调、effCap ≤ Upc、HP_c 对每个 τ 严格单调、节点表与模型导出一致
@@ -238,13 +238,13 @@ for (let d = 1; d <= 300; d++) {
     if (calcCompoundRoundEnemyHp(d + 1, 3) < calcCompoundRoundEnemyHp(d, 3)) fail('HP_c 非单调 τ3 @' + d);
 }
 ok('T5.1 H(d,0) ≡ 1 全程（d=1..300）、四档有限且 ≥1、τ 阶梯单调不降、HP_c(τ3) 单调不降');
-check(near(calcCompoundHpScale(15, 1), 1.501) && near(calcCompoundHpScale(15, 2), 2.2) && near(calcCompoundHpScale(15, 3), 2.728)
-    && near(calcCompoundHpScale(30, 1), 2.773) && near(calcCompoundHpScale(30, 2), 6.107) && near(calcCompoundHpScale(30, 3), 9.711),
-    'T5.2 文档锚点：R15 H 1.501/2.2/2.728、R30 H 2.773/6.107/9.711（03 表 B-2b）');
-check(near(calcCompoundHpScale(60, 3), 11.039) && near(calcCompoundHpScale(100, 3), 2.177),
-    'T5.3 文档锚点 R60 τ3 11.039 / R100 τ3 2.177');
-check(calcCompoundRoundEnemyHp(30, 3) === 4661 && calcCompoundRoundEnemyHp(100, 3) === 143009 && calcCompoundRoundEnemyHp(100, 0) === 65691,
-    'T5.4 文档锚点 HP_c：R30 τ3 4661 / R100 τ3 143009 / R100 τ0 65691');
+check(near(calcCompoundHpScale(15, 1), 1.5) && near(calcCompoundHpScale(15, 2), 2.2) && near(calcCompoundHpScale(15, 3), 2.756)
+    && near(calcCompoundHpScale(30, 1), 2.774) && near(calcCompoundHpScale(30, 2), 5.756) && near(calcCompoundHpScale(30, 3), 9.152),
+    'T5.2 文档锚点：R15 H 1.5/2.2/2.756、R30 H 2.774/5.756/9.152（03 表 B-2b）');
+check(near(calcCompoundHpScale(60, 3), 9.573) && near(calcCompoundHpScale(100, 3), 1.898),
+    'T5.3 文档锚点 R60 τ3 9.573 / R100 τ3 1.898');
+check(calcCompoundRoundEnemyHp(30, 3) === 4392 && calcCompoundRoundEnemyHp(100, 3) === 124681 && calcCompoundRoundEnemyHp(100, 0) === 65691,
+    'T5.4 文档锚点 HP_c：R30 τ3 4392 / R100 τ3 124681 / R100 τ0 65691');
 check(calcCompoundHpScale(6, 3) === 1 && calcCompoundHpScale(10, 3) === 1, 'T5.5 R6–R10 无血量加成（H ≡ 1，早期不撞墙）');
 
 console.log('─ T6 BM(d,τ) Boss 血量倍数（DECISION-1）─────────────────────');
@@ -259,10 +259,10 @@ for (let d = 6; d <= 300; d++) {
     if (!Number.isFinite(bm) || bm <= 0) fail('BM 非有限 @' + d);
 }
 ok('T6.2 BM(d,τ0) 全程 ≡ boss.mult 8.5；τ1–τ3 全程有限正数');
-check(calcCompoundBossMult(60, 1) === 23.675999999999995 || Math.abs(calcCompoundBossMult(60, 1) - 23.676) < 1e-12,
-    'T6.3 文档锚点 BM(60, τ1) = 23.676（最大放大 23.676×）');
-check(Math.abs(calcCompoundBossMult(100, 3) - 15.449) < 1e-12 && Math.abs(calcBossHpMult(100, 3) - 15.449) < 1e-12,
-    'T6.4 文档锚点 BM(100, τ3) = 15.449，calcBossHpMult 别名同值');
+check(calcCompoundBossMult(60, 1) === 23.669999999999998 || Math.abs(calcCompoundBossMult(60, 1) - 23.67) < 1e-12,
+    'T6.3 文档锚点 BM(60, τ1) = 23.67（最大放大 23.67×）');
+check(Math.abs(calcCompoundBossMult(100, 3) - 14.145) < 1e-12 && Math.abs(calcBossHpMult(100, 3) - 14.145) < 1e-12,
+    'T6.4 文档锚点 BM(100, τ3) = 14.145，calcBossHpMult 别名同值');
 check(calcCompoundBossHp(100, 3) === calcCompoundBossMult(100, 3) * calcCompoundRoundEnemyHp(100, 3),
     'T6.5 bossHp = BM(d,τ) × HP_c(d,τ)');
 check(calcCompoundBossMult(6, 1) < 8.5 && calcCompoundBossMult(100, 1) < 8.5,
@@ -333,7 +333,7 @@ for (let d = 1; d <= 300; d++) {
     }
 }
 ok('T8.1 d=1..300 × 四档：clampHit 上限 = round(min(1e12, 40×HP_c))、负/NaN → 0、安全区内原样通过');
-check(clampCompoundHit(1e12, 100, 3) === Math.round(40 * 143009), 'T8.2 R100 τ3 安全阀 = 5,720,360（40×143,009），不做单发 1M 承诺');
+check(clampCompoundHit(1e12, 100, 3) === Math.round(40 * 124681), 'T8.2 R100 τ3 安全阀 = 4,987,240（40×124,681），不做单发 1M 承诺');
 
 console.log('─ T9 不变量 ───────────────────────────────────────────');
 

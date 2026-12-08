@@ -142,7 +142,9 @@ function makeEnemy(host, opts = {}) {
 
 function makeProjectile(host, configOverride = {}, explicitCbl = null) {
     const config = {
-        damage: 1000,
+        // [Ver 17.2] 默认值不能再落在 50 层满阶伤害弹上：满阶【破势一击】会附加 2% 当前生命伤害，
+        // 把 2e9 血的沙盒木桩一发打到千万级。每个用例都显式传 damageOverride，这里只做普通弹基准。
+        damage: 12,
         bounce: 0,
         pierce: 0,
         scatter: 0,

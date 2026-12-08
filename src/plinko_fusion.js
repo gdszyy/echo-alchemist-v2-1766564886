@@ -16,7 +16,7 @@ import { getAmmoFusionContext } from './ammo_fusion.js';
 import { workshopCloneRecipes } from './workshop_flow.js';
 import { ensureAmmoVault, removeVaultBullet, storeBulletsInVault } from './combat/ammo_vault.js';
 import { isRefinedThisRound } from './combat/ammo_refinement.js';
-import { clampSingleLayerSpecials } from './combat/attribute_scaling.js';
+import { MAX_BULLET_ATTR_LAYERS, clampSingleLayerSpecials } from './combat/attribute_scaling.js';
 import { getExtraMulticast } from './utils/ammo_readability.js';
 import {
     calcPlinkoFusionDampenedGain,
@@ -1037,6 +1037,8 @@ export function finalizePlinkoFusion({
         effectiveGains,
         dimensionEfficienciesBefore,
         dimensionEfficienciesAfter,
+        injectProgress = {},
+        overflowGains = {},
     } = calcStarScaledPlinkoGains(primaryRecipe, rawGains, { round });
 
     // 生成最终产物配方
@@ -1046,16 +1048,38 @@ export function finalizePlinkoFusion({
     for (const [key, amount] of Object.entries(effectiveGains)) {
         if (!amount || amount <= 0) continue;
         if (NON_EXTRACTABLE_SET.has(key) || key.endsWith('_refine')) continue;
+        // [Ver 17.2] 阶梯注入已在模拟阶段扣过 1/2/3/5 成本，这里只落已兑现的层数并严守 50 层上限
+        const granted = Math.max(0, Math.floor(Number(amount) || 0));
+        if (granted <= 0) continue;
         if (key === 'multicast') {
-            product.multicast = getExtraMulticast(product, { respectSingleLock: false }) + Math.floor(amount);
+            const next = getExtraMulticast(product, { respectSingleLock: false }) + granted;
+            product.multicast = Math.min(MAX_BULLET_ATTR_LAYERS, next);
         } else {
-            product[key] = (Number(product[key]) || 0) + amount;
+            const next = Math.min(MAX_BULLET_ATTR_LAYERS, (Number(product[key]) || 0) + granted);
+            product[key] = next;
         }
     }
 
-    // [Ver 17.1] 主弹的浓缩态与超凡形态必须原样传承（熔炼绝不吞掉 `_condensed` / `_refine`）
+    // [Ver 17.2] 注入进度 / 溢层账本随产物继承（溢层专供精炼专精转化为词条）
+    product._attrInjectProgress = {
+        ...((primaryRecipe && primaryRecipe._attrInjectProgress) || {}),
+    };
+    for (const [key, progress] of Object.entries(injectProgress || {})) {
+        if (progress > 0) product._attrInjectProgress[key] = progress;
+    }
+    product._attrOverflow = {
+        ...((primaryRecipe && primaryRecipe._attrOverflow) || {}),
+    };
+    for (const [key, total] of Object.entries(overflowGains || {})) {
+        if (total > 0) product._attrOverflow[key] = total;
+    }
+
+    // [Ver 17.2] 主弹的专精词条 / 精炼态 / 超凡形态必须原样传承（熔炼绝不吞掉 `_condensed` / `_refinementMastery` / `_refine`）
     if (primaryRecipe?._condensed && typeof primaryRecipe._condensed === 'object') {
         product._condensed = JSON.parse(JSON.stringify(primaryRecipe._condensed));
+    }
+    if (primaryRecipe?._refinementMastery && typeof primaryRecipe._refinementMastery === 'object') {
+        product._refinementMastery = JSON.parse(JSON.stringify(primaryRecipe._refinementMastery));
     }
     if (primaryRecipe?._refine && typeof primaryRecipe._refine === 'object') {
         product._refine = JSON.parse(JSON.stringify(primaryRecipe._refine));
@@ -1093,6 +1117,8 @@ export function finalizePlinkoFusion({
         drops,
         gains: effectiveGains,
         rawGains,
+        injectProgress,
+        overflowGains,
         dimensionEfficienciesBefore,
         dimensionEfficienciesAfter,
         donorCount,

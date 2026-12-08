@@ -103,10 +103,12 @@ try {
  * ═══════════════════════════════════════════════════════════════════════════════ */
 console.log('\n[Check 1] B1 scatter formation / ammoRamp / launcher+projectile rendering');
 
-check('C1.1 getScatterFormation length === 1 + floor(L/2) + L%2, single trailing main, single ring (L=0..5)', () => {
-    for (let L = 0; L <= 5; L++) {
+check('C1.1 getScatterFormation length === 1 + floor(L/5) + (L%5 ? 1 : 0), single trailing main, single ring', () => {
+    // [Ver 17.2] 散射 20%/层：5 层 1 枚满继承副弹，余数补 1 枚 partial 副弹
+    for (const L of [0, 1, 3, 4, 5, 6, 9, 10, 11, 15, 16, 20, 25, 35, 49, 50]) {
         const f = ammoVisuals.getScatterFormation(L, 10);
-        assert.equal(f.length, 1 + Math.floor(L / 2) + (L % 2), `L=${L} length mismatch`);
+        const expected = 1 + Math.floor(L / 5) + (L % 5 ? 1 : 0);
+        assert.equal(f.length, expected, `L=${L} length mismatch`);
         const mains = f.filter((e) => e.role === 'main');
         assert.equal(mains.length, 1, `L=${L} must contain exactly 1 main`);
         assert.equal(f[f.length - 1].role, 'main', `L=${L} main must be last (top-most draw order)`);
@@ -114,27 +116,39 @@ check('C1.1 getScatterFormation length === 1 + floor(L/2) + L%2, single trailing
         assert.equal(mains[0].ring, true, `L=${L} main must own the ring`);
         assert.ok(f.slice(0, -1).every((e) => e.ring === false), `L=${L} children must not carry a ring`);
         assert.ok(f.every((e, i) => i === 0 || e.z >= f[i - 1].z), `L=${L} formation must be z-ascending`);
+        assert.equal(f.some((e) => e.role === 'half'), false, `L=${L} the retired half role must be gone`);
+        assert.equal(f.filter((e) => e.role === 'partial').length <= 1, true, `L=${L} at most one partial`);
     }
 });
 
-check('C1.2 scale main(1.0) > full(0.90) > half(0.66) and dmgShare 1.0 / 1.0 / 0.5 (L=3)', () => {
-    const f = ammoVisuals.getScatterFormation(3, 12);
-    const byRole = Object.fromEntries(f.map((e) => [e.role, e]));
-    assert.equal(byRole.main.scale, 1.0);
-    assert.equal(byRole.full.scale, 0.90);
-    assert.equal(byRole.half.scale, 0.66);
-    assert.ok(byRole.main.scale > byRole.full.scale && byRole.full.scale > byRole.half.scale);
-    assert.equal(byRole.main.dmgShare, 1.0);
-    assert.equal(byRole.full.dmgShare, 1.0);
-    assert.equal(byRole.half.dmgShare, 0.5);
+check('C1.2 scale main(1.0) > full(0.90) > partial(0.628@0.2) and dmgShare 1.0 / 1.0 / 0.2 (L=16)', () => {
+    // [Ver 17.2] partial 副弹：scale = 0.56 + 0.34 × share，dmgShare = share
+    const f = ammoVisuals.getScatterFormation(16, 12);
+    const main = f.find((e) => e.role === 'main');
+    const full = f.find((e) => e.role === 'full');
+    const partial = f.find((e) => e.role === 'partial');
+    assert.equal(main.scale, 1.0);
+    assert.equal(full.scale, 0.90);
+    assert.ok(partial, 'L=16 must carry one partial child');
+    assert.ok(Math.abs(partial.scale - (0.56 + 0.34 * 0.2)) < 1e-3, `partial scale must be 0.628 (got ${partial.scale})`);
+    assert.ok(main.scale > full.scale && full.scale > partial.scale);
+    assert.equal(main.dmgShare, 1.0);
+    assert.equal(full.dmgShare, 1.0);
+    assert.equal(partial.dmgShare, 0.2);
+    for (const share of [0.4, 0.6, 0.8]) {
+        const list = ammoVisuals.getScatterFormation(Math.round(share * 5), 12);
+        const p = list.find((e) => e.role === 'partial');
+        assert.ok(p && Math.abs(p.scale - (0.56 + 0.34 * share)) < 1e-3, `share=${share} scale mismatch`);
+    }
 });
 
 check('C1.3 angleMult narrows lateral fan (full dx scales with it, main stays centred)', () => {
-    const wide = ammoVisuals.getScatterFormation(4, 10, { angleMult: 1 });
-    const narrow = ammoVisuals.getScatterFormation(4, 10, { angleMult: 0.5 });
+    const wide = ammoVisuals.getScatterFormation(12, 10, { angleMult: 1 });
+    const narrow = ammoVisuals.getScatterFormation(12, 10, { angleMult: 0.5 });
     const lat = (list) => Math.max(...list.filter((e) => e.role === 'full').map((e) => Math.abs(e.dx)));
-    assert.ok(narrow.filter((e) => e.role === 'full').length >= 2, 'L=4 must expand at least 2 full children');
+    assert.ok(narrow.filter((e) => e.role === 'full').length >= 2, 'L=12 must expand at least 2 full children');
     assert.ok(lat(narrow) < lat(wide), `angleMult 0.5 must narrow lateral spread (${lat(narrow)} vs ${lat(wide)})`);
+    assert.ok(Math.abs(lat(narrow) - lat(wide) * 0.5) < 1e-6, 'lateral spread must scale linearly with angleMult');
     for (const list of [wide, narrow]) {
         const main = list.find((e) => e.role === 'main');
         assert.equal(main.dx, 0, 'main must stay centred');
@@ -163,20 +177,29 @@ check('C1.5 launcher_render.js shrinks half radius and overlays warm-gold core o
     assert.ok(/fillRect\(Math\.round\(head\.x\), Math\.round\(head\.y\), 1, 1\)/.test(src), 'launcher main core must be a 1px warm-gold pixel');
 });
 
-check('C1.6 projectile.js applies scatterScale exactly once (main > full > half) and overlays warm-gold core on main only', () => {
-    // [Ver 17.1] 散射缩放只由 attribute_scaling.getScatterScale 决定，projectile 必须只乘一次：
+check('C1.6 projectile.js applies the scatter scale exactly once (main > full > partial) and overlays warm-gold core on main only', () => {
+    // [Ver 17.2] 散射缩放只由 attribute_scaling 决定（full 0.90 / partial 0.56+0.34×share），projectile 必须只乘一次：
     // 行为断言取代旧的「0.72 二次误缩」文本断言（该误缩已按契约删除）。
     const { Projectile } = projectileModule;
-    const cfg = { damage: 6, scatter: 2 };
+    const cfg = { damage: 6, scatter: 4 };
     const pMain = Projectile.calculateVisualParams({ ...cfg, _scatterRole: 'main' }, false);
     const pFull = Projectile.calculateVisualParams({ ...cfg, _scatterRole: 'full' }, true);
-    const pHalf = Projectile.calculateVisualParams({ ...cfg, _scatterRole: 'half' }, true);
-    assert.ok(pMain.radius > pFull.radius && pFull.radius > pHalf.radius, `scatter radii must be main > full > half (got ${pMain.radius} / ${pFull.radius} / ${pHalf.radius})`);
-    assert.ok(pMain.radius - pHalf.radius >= 2, 'half must be at least 2px smaller than main');
-    // 单次缩放：half/main 的比值必须等于 0.66，而不是 0.66*0.72 的二次叠加
-    const ratio = pHalf.radius / pMain.radius;
-    assert.ok(Math.abs(ratio - 0.66) < 0.02, `half/main radius ratio must be the single 0.66 scatter scale (got ${ratio.toFixed(3)})`);
-    assert.ok(pMain.visualRadius <= 16 && pHalf.visualRadius <= 16, 'visual radius must stay capped at 16px');
+    const makePartial = (share) => Projectile.calculateVisualParams({
+        ...cfg, _scatterRole: 'partial', _scatterPartialShare: share, _scatterInheritRatio: share,
+    }, true);
+    const pLow = makePartial(0.2);
+    const pHigh = makePartial(0.8);
+    assert.ok(pMain.radius > pFull.radius, `main must stay biggest (got ${pMain.radius} vs ${pFull.radius})`);
+    assert.ok(pFull.radius > pHigh.radius && pHigh.radius > pLow.radius, 'partial children must shrink with their inheritance share');
+    // 单次缩放：partial/main 的比值必须精确等于 0.56+0.34×share
+    for (const [share, p] of [[0.2, pLow], [0.8, pHigh]]) {
+        const ratio = p.radius / pMain.radius;
+        const expected = 0.56 + 0.34 * share;
+        assert.ok(Math.abs(ratio - expected) < 0.01, `share=${share} radius ratio must be ${expected.toFixed(3)} exactly once (got ${ratio.toFixed(3)})`);
+    }
+    assert.ok(Math.abs(pFull.radius / pMain.radius - 0.9) < 0.01, 'full children keep the single 0.90 scatter scale');
+    assert.ok(pMain.radius - pLow.radius >= 2, 'a 20% partial child must be at least 2px smaller than the main');
+    assert.ok(pMain.visualRadius <= 16 && pLow.visualRadius <= 16, 'visual radius must stay capped at 16px');
     assert.ok(Projectile.calculateVisualParams({}, false).radius > 0, 'an empty recipe must still produce a positive radius');
 
     const src = stripJs(read('src/entities/projectile.js'));

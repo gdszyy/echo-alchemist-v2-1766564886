@@ -28,17 +28,27 @@ const resonant = actor([{damage:6,pierce:1,bounce:1,scatter:3}],{activeElementRe
     pierce:{params:{basePierceBonus:1,extraPierces:2}}, bounce:{params:{extraBounces:1}},
     scatter:{params:{extraScatterShots:2}}
 }});
+const bare = actor([{damage:6,pierce:1,bounce:1,scatter:3}]);
 const physical = readEmplacement(resonant).current;
-assert.equal(physical.maxHits,7);
-assert.deepEqual(physical.compact,{trait:'穿透4层+',stats:'6伤 · 7击',burst:''});
-assert.equal(physical.scatterLabel,'每发另有 3 枚散弹');
-assert.deepEqual(physical.entries.map(e=>[e.key,e.value]),[['pierce',4],['scatter',3],['bounce',2]]);
+// [Ver 17.2] 符文属性共鸣已退役：注入假 activeElementResonances 必须对读数零生效
+assert.deepEqual(physical, readEmplacement(bare).current, '注入假 activeElementResonances 不得改变任何战斗读数');
+assert.equal(physical.maxHits,3);
+assert.deepEqual(physical.compact,{trait:'散射3层+',stats:'6伤 · 3击',burst:''});
+assert.equal(physical.scatterLabel,'每发另有 1 枚散弹');
+assert.deepEqual(physical.entries.map(e=>[e.key,e.value]),[['scatter',3],['pierce',1],['bounce',1]]);
+// [Ver 17.2] 散射 20%/层：scatter 16 = 3 满副弹 + 1 partial（总 5 弹，另有 4 枚）
+const layered = readEmplacement(actor([{damage:6,pierce:20,bounce:20,scatter:16}])).current;
+assert.equal(layered.maxHits,41);
+assert.equal(layered.scatterLabel,'每发另有 4 枚散弹');
+assert.deepEqual(layered.compact.stats,'6伤 · 41击');
 resonant.projectiles=[{active:true, launchDamage:6, config:{...physical.projectile,damage:11},
     piercesLeft:1,bouncesLeft:0}];
 const flying = readEmplacement(resonant).live;
-assert.deepEqual([flying.power,flying.hitsLeft,flying.maxHits],[6,2,7]);
+assert.deepEqual([flying.power,flying.hitsLeft,flying.maxHits],[6,2,3]);
 assert.equal(getAmmoReadabilityProfile({damage:6,multicast:13,scatter:9}).multicastCount,14);
-assert.equal(getAmmoReadabilityProfile({damage:6,multicast:13,scatter:9}).scatterPelletCount,6);
+assert.equal(getAmmoReadabilityProfile({damage:6,multicast:13,scatter:9}).scatterPelletCount,3);
+assert.equal(getAmmoReadabilityProfile({damage:6,multicast:13,scatter:16}).scatterPelletCount,5);
+assert.equal(getAmmoReadabilityProfile({damage:6,multicast:13,scatter:50}).scatterPelletCount,11);
 for (const recipe of [{damage:6}, {cryo:1}, {pyro:4,cryo:2}, {explosive:true,cryo:3}, {type:'flying_sword',wind:3,isLaser:true}]) {
     assert.deepEqual(getAmmoAppearance(recipe),getAmmoAppearance(recipe,getAmmoSignalEntries(recipe)));
 }
@@ -54,7 +64,12 @@ compare([{damage:10,multicast:4}],{ownedRelics:['thunder_coil']}, {base:10,power
 const greedy=compare([{damage:10,multicast:4}],{ownedRelics:['greedy_wheel']},{base:10,power:30,count:1});
 assert.equal(readEmplacement(greedy).current.burst,'概率续射');
 const laser=compare([{damage:10,isLaser:true,laser:1,pierce:2,multicast:1}],{activeRunewordEffects:{irradiation:{params:{}}}},
-    {base:10,power:10,count:1,scheduled:4});
+    {base:10,power:10,count:1,scheduled:1});
+// 激光连射由「单道持续高频照射」接管：burstQueue 只有 1 条，4 段命中由连续照射计划结算
+const beamPlan = combat_system.combat_calcContinuousLaserPlan.call(laser, laser.burstQueue[0].recipe);
+assert.equal(beamPlan.totalHits, 4, '照射词条把 2 层穿透转成 3 次额外连射，共 4 段');
+assert.equal(laser.burstQueue[0].recipe.pierce, 0, '穿透层已转为连射段数');
+assert.equal(laser.burstQueue[0].recipe.multicast, 3);
 laser._continuousLaserFiring=true;
 laser._continuousLaserState={recipe:laser.burstQueue[0].recipe,shotId:laser.burstQueue[0].shotId};
 laser.burstQueue.length=0;laser.ammoQueue.push({damage:5,cryo:1});

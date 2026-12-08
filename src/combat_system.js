@@ -76,6 +76,73 @@ import { captureEnemyDeathBody } from './pixel/enemy_render.js';
 import { captureChamberBeforeCycle, beginChamberCycle, beginMechSwapAnim, MECH_SWAP_DURATION_MS } from './pixel/emplacement_reload.js';
 import { isPixelArtMode } from './render/art_mode.js';
 import * as EnemyGridTools from './entities/enemy.js';
+// [Ver 17.2] 分阶专属强化 / 精炼专精词条 / 毒伤斐波那契（契约 A–E）。
+// 命名空间导入：缩放引擎并行落地期间不会链接失败，缺函数时自动退化。
+import * as AttrScalingV2 from './combat/attribute_scaling.js';
+
+// ─────────────────────────────────────────────────────────────────────────────
+// [Ver 17.2] 战斗侧属性 SSOT 读取层：全部从「子弹自身配方」解析，不再读全局符文共鸣
+// ─────────────────────────────────────────────────────────────────────────────
+const V172_ATTR_KEYS = Object.freeze(['pyro', 'cryo', 'lightning', 'bounce', 'pierce', 'scatter', 'venom', 'damage', 'multicast']);
+
+/** 子弹分阶专属强化（契约 B）。引擎未就位时返回空对象，各处按 tier 0 保守处理。 */
+function v172_perksOf(recipe) {
+    if (typeof AttrScalingV2.resolveBulletAttrPerks === 'function') {
+        try {
+            const perks = AttrScalingV2.resolveBulletAttrPerks(recipe || {});
+            if (perks && typeof perks === 'object') return perks;
+        } catch (_) { /* 退化 */ }
+    }
+    return {};
+}
+
+/** 子弹精炼专精词条（契约 C）。优先引擎解析，其次直读落盘的 `_refinementMastery`。 */
+function v172_affixesOf(recipe) {
+    const r = (recipe && typeof recipe === 'object') ? recipe : {};
+    if (typeof AttrScalingV2.resolveBulletRefinementAffixes === 'function') {
+        try {
+            const out = AttrScalingV2.resolveBulletRefinementAffixes(r);
+            if (out && typeof out === 'object') return out;
+        } catch (_) { /* 退化 */ }
+    }
+    const out = {};
+    const mastery = r._refinementMastery;
+    if (mastery && typeof mastery === 'object') {
+        for (const key of V172_ATTR_KEYS) {
+            const entry = mastery[key];
+            if (!entry) continue;
+            const level = Math.max(0, Math.min(4, Math.floor(Number(entry.level) || 0)));
+            if (level <= 0) continue;
+            out[key] = {
+                level,
+                affixId: entry.affixId || key,
+                affixName: entry.affixName || '',
+                desc: entry.desc || '',
+                params: (entry.params && typeof entry.params === 'object') ? entry.params : {},
+            };
+        }
+    }
+    return out;
+}
+
+/** 毒层 → 毒伤本金（契约 D 斐波那契；引擎未就位时退化为恒等）。 */
+function v172_venomLayersToDamage(layers) {
+    const n = Math.max(0, Number(layers) || 0);
+    if (n <= 0) return 0;
+    if (typeof AttrScalingV2.calcVenomFibonacciDamage === 'function') {
+        try {
+            const v = Number(AttrScalingV2.calcVenomFibonacciDamage(n));
+            if (Number.isFinite(v) && v > 0) return v;
+        } catch (_) { /* 退化 */ }
+    }
+    return Math.floor(n);
+}
+
+/** 取词条等级（0..4）。 */
+function v172_affixLevel(affixes, key) {
+    const lv = Math.floor(Number(affixes?.[key]?.level) || 0);
+    return Math.max(0, Math.min(4, lv));
+}
 
 const DEATH_BODY_CAPTURE_SCALE = 2;
 const REFINE_ELEMENT_KEYS = Object.freeze(['pyro', 'cryo', 'lightning', 'venom']);
@@ -419,29 +486,34 @@ export const combat_system = {
         this.spawn_createFloatingText(x, y, text, color);
     },
 
+    /**
+     * [Ver 17.2] 毒素扩散：入参为「毒伤数值」（不再是层数）。
+     * 毒伤以 venomDamage 为权威计量，扩散时按目标均分毒伤本金，绝不把伤害二次折算成层数。
+     */
     combat_spreadVenomStacks(sourceEnemy, targets, totalStacks) {
-        const stacksToSpread = Math.max(0, Math.floor(totalStacks || 0));
+        const amountToSpread = Math.max(0, Math.floor(totalStacks || 0));
         const validTargets = (targets || []).filter(target =>
             target &&
             target !== sourceEnemy &&
             target.active &&
-            typeof target.applyVenom === 'function'
+            (typeof target.applyVenomDamage === 'function' || typeof target.applyVenom === 'function')
         );
-        if (stacksToSpread <= 0 || validTargets.length <= 0) return 0;
+        if (amountToSpread <= 0 || validTargets.length <= 0) return 0;
 
-        const baseStacks = Math.floor(stacksToSpread / validTargets.length);
-        let remainder = stacksToSpread % validTargets.length;
+        const baseAmount = Math.floor(amountToSpread / validTargets.length);
+        let remainder = amountToSpread % validTargets.length;
         let applied = 0;
 
         validTargets.forEach(target => {
-            const stacks = baseStacks + (remainder > 0 ? 1 : 0);
+            const amount = baseAmount + (remainder > 0 ? 1 : 0);
             if (remainder > 0) remainder -= 1;
-            if (stacks <= 0) return;
+            if (amount <= 0) return;
 
-            target.applyVenom(stacks);
-            applied += stacks;
+            if (typeof target.applyVenomDamage === 'function') target.applyVenomDamage(amount);
+            else target.applyVenom(amount);
+            applied += amount;
             if (typeof this.spawn_createFloatingText === 'function') {
-                this.spawn_createFloatingText(target.pos.x, target.pos.y - 32, `☠️+${stacks}`, '#86efac', 11);
+                this.spawn_createFloatingText(target.pos.x, target.pos.y - 32, `☠️+${amount}`, '#86efac', 11);
             }
         });
 
@@ -2926,10 +2998,19 @@ export const combat_system = {
             if (list.length === 0) { refund('场上没有敌人'); return; }
             eventBus.emit(EVENT_TYPES.UI_FLASH_EFFECT, { color: 'rgba(134,239,172,0.20)', duration: 220 });
             list.forEach(e => {
-                const prev = Number(e.poisonStacks || e.venomStacks || 0);
-                const next = Math.max(Math.round((p.basePoison || 4) * lvMult), Math.ceil((prev + 2) * ((p.poisonMult || 1.5) + (skillLv - 1) * 0.2)));
+                // [Ver 17.2] 技能按「总层数」给毒：先算层数，再折算成毒伤本金（stacks 仅为镜像）
+                const prevLayers = Math.max(0, Math.round(Number(e.venomStacks) || 0));
+                const next = Math.max(Math.round((p.basePoison || 4) * lvMult), Math.ceil((prevLayers + 2) * ((p.poisonMult || 1.5) + (skillLv - 1) * 0.2)));
                 e.poisonStacks = next;
-                e.venomStacks = next;
+                const nextDamage = typeof EnemyGridTools.venomLayersToDamage === 'function'
+                    ? EnemyGridTools.venomLayersToDamage(next)
+                    : next;
+                if (typeof e.applyVenomDamage === 'function') {
+                    e.venomDamage = Math.max(Number(e.venomDamage) || 0, nextDamage);
+                    e.venomStacks = Math.round(e.venomDamage);
+                } else {
+                    e.venomStacks = next;
+                }
                 this.spawn_createParticle(e.pos.x, e.pos.y, p.particleColor, 'mist');
                 dealTo(e, Math.max(4, Math.ceil(next * 2 * lvMult)), p.particleColor);
             });
@@ -5069,12 +5150,15 @@ export const combat_system = {
             enemy._plagueEarlyTickRound = roundKey;
             plagueTicked = true;
             shieldStripped = _stripEnemyShieldLayer(enemy);
-            const venomCfg = (CONFIG.mechanics && CONFIG.mechanics.venom) || {};
-            const rawStacks = Math.max(0, Number(enemy.venomStacks) || 0);
-            const lin = venomCfg.linearStacks ?? 30;
-            const sqrtScale = venomCfg.overflowSqrtScale ?? 6;
-            const effStacks = rawStacks <= lin ? rawStacks : lin + Math.sqrt(rawStacks - lin) * sqrtScale;
-            const earlyDmg = Math.max(1, Math.ceil(effStacks * (venomCfg.dotPerStack || 0.8)));
+            // [Ver 17.2] 提前结算改读毒伤本金（旧版按层数线性/开方换算，在伤害语义下会二次折算）
+            const earlyPrincipal = Math.max(0, Number(enemy.venomDamage)
+                || (typeof EnemyGridTools.venomLayersToDamage === 'function'
+                    ? EnemyGridTools.venomLayersToDamage(enemy.venomStacks || 0)
+                    : Number(enemy.venomStacks) || 0));
+            const earlyDotMult = Math.max(1, Number(enemy._venomDotMultiplier) || 1);
+            let earlyRaw = earlyPrincipal * earlyDotMult * (Number(enemy.temp) >= 100 ? 2 : 1);
+            if (enemy._venomIgnoreShield === true && enemy.affixes?.includes('shield')) earlyRaw *= 2;
+            const earlyDmg = Math.max(1, Math.ceil(earlyRaw));
             const res = enemy.takeDamage(earlyDmg, null, true);
             const hpDmg = res?.hpDamage ?? res?.actualDamage ?? 0;
             if (hpDmg > 0 && typeof this.combat_recordDamage === 'function') {
@@ -5480,8 +5564,12 @@ export const combat_system = {
                 for (const other of (this.enemies || [])) {
                     if (!other || !other.active || (other.venomStacks || 0) <= 0) continue;
                     detonatedAny = true;
-                    const effStacks = calcElementalSoftLayer('venom', other.venomStacks || 0);
-                    const burstDmg = Math.max(1, Math.round(effStacks * 1.45 * (1 + Math.min(0.5, cappedBase * 0.04))));
+                    // [Ver 17.2] 毒囊引爆 = 145% 毒伤本金（旧版对层数做软上限换算，在伤害语义下失真）
+                    const burstPrincipal = Math.max(0, Number(other.venomDamage)
+                        || (typeof EnemyGridTools.venomLayersToDamage === 'function'
+                            ? EnemyGridTools.venomLayersToDamage(other.venomStacks || 0)
+                            : Number(other.venomStacks) || 0));
+                    const burstDmg = Math.max(1, Math.round(burstPrincipal * 1.45 * (1 + Math.min(0.5, cappedBase * 0.04))));
                     const bRes = other.takeDamage(burstDmg, null, true);
                     const bHp = bRes?.hpDamage ?? bRes?.actualDamage ?? 0;
                     if (bHp > 0 && typeof this.combat_recordDamage === 'function') {
@@ -5957,6 +6045,9 @@ export const combat_system = {
                 ? projectile.chargeShotId
                 : (this._activeLaserShotId != null ? this._activeLaserShotId : null));
         const config = projectile.config;
+        // [Ver 17.2] 本次命中的属性 SSOT：分阶专属强化 + 精炼专精词条（每发只解析一次）
+        const v172Perks = v172_perksOf(config);
+        const v172Affixes = v172_affixesOf(config);
         // [Ver 17.1] 五阶 VFX 剖面（单一事实源）：命中特效强度随阶位升级
         const attrVfxFor = (key) => {
             const stacks = Number(config?.[key]) || 0;
@@ -5991,9 +6082,9 @@ export const combat_system = {
             }
         }
 
-        // --- [穿透衰减] 每次穿透命中后，伤害衰减 35%（保底 15%），穿透共鸣可减小衰减率 ---
-        // 实现：以已发生的穿透次数 piercesUsed 为指数衰减；_pierceDecayReduction 由 spawn_system.js
-        // 在生成 Projectile 时根据穿透共鸣等级注入（T2: 0.2，T3: 0.4）。
+        // --- [穿透衰减] 每次穿透命中后，伤害衰减 35%（保底 15%），穿透分阶强化/【裂甲穿心】可减小衰减率 ---
+        // 实现：以已发生的穿透次数 piercesUsed 为指数衰减；_pierceDecayReduction 由 projectile_recipe.js
+        // 按 perks.pierce.pierceDecayReduction 写入，本函数再按词条等级抬升（符文共鸣已取消）。
         if (pierceCap > 0 && projectile.piercesLeft !== undefined && config.type !== 'flying_sword') {
             // [Ver 17.1] 分母改用物理上限后的 pierceCap，避免百层配置下首击即算满衰减
             const piercesUsed = Math.max(0, pierceCap - projectile.piercesLeft);
@@ -6007,7 +6098,7 @@ export const combat_system = {
             }
         }
 
-        // --- [v12.0 弹射防爆衰减] 前 2 次弹跳 100%，之后平滑递减（共鸣可减免或豁免）---
+        // --- [v12.0 弹射防爆衰减] 前 2 次弹跳 100%，之后平滑递减（分阶强化/【谐振跃迁】可减免或豁免）---
         if (bounceCap > 0 && !config._noBounceDecay && projectile.bouncesLeft !== undefined && config.type !== 'flying_sword') {
             // [Ver 17.1] 分母改用物理上限后的 bounceCap
             const bouncesUsed = Math.max(0, bounceCap - projectile.bouncesLeft);
@@ -6152,19 +6243,25 @@ export const combat_system = {
         else if (config.pierce > 0) hitType = 'pierce';
         else if ((config.wind || 0) > 0 || _getRefineFormRank(config, 'wind') > 0) hitType = 'wind';
         // --- 2. 伤害与状态逻辑 (保持原有逻辑) ---
-        // --- [属性共鸣] 冰霜共鸣：读取共鸣参数，增强降温效果、基础属性加成和伤害倍率 ---
-        const cryoResonance = this.activeElementResonances && this.activeElementResonances['cryo'];
-        const cryoResParams = cryoResonance ? cryoResonance.params : null;
-        // 冰冻触发温度：共鸣可提升至 -25/-15/-5，默认 -34（越高越容易触发冰冻）
-        const freezeTempThreshold = cryoResParams ? (cryoResParams.freezeTempThreshold || -34) : -34;
-        // 共鸣提供的基础冰霜属性加成（叠加到实际 cryo 层数上）
-        const cryoBonus = cryoResParams ? (cryoResParams.baseCryoBonus || 0) : 0;
-        const effectiveCryo = config.cryo + cryoBonus;
-        // @section:damage_element_bonus - 属性加成与共鸣倍率计算
-        // 共鸣整体冰霜伤害倍率：1.0/1.2/1.5
-        const cryoResMult = cryoResParams ? (cryoResParams.cryoMultiplier || 1.0) : 1.0;
-        // 三阶共鸣：冻结状态下物理伤害加深
-        const frozenPhysDmgBonus = cryoResParams ? (cryoResParams.frozenPhysDmgBonus || 0) : 0;
+        // --- [Ver 17.2] 冰霜分阶强化 + 【脆冰裂斩】词条（不再读符文属性共鸣）---
+        const cryoPerk = v172Perks.cryo || {};
+        const cryoAffixLv = v172_affixLevel(v172Affixes, 'cryo');
+        // 冰冻触发温度：分阶强化把必冻门槛抬到 -80/-60/-40/-20（tier < 2 时维持旧 -34 口径）
+        const freezeTempThreshold = (Number(cryoPerk.tier) >= 2 && Number.isFinite(Number(cryoPerk.freezeTempThreshold)))
+            ? Number(cryoPerk.freezeTempThreshold)
+            : -34;
+        const effectiveCryo = config.cryo || 0;
+        // @section:damage_element_bonus - 分阶倍率：1.0/1.0/1.2/1.5
+        const cryoResMult = Math.max(1, Number(cryoPerk.cryoMultiplier) || 1) * (1 + 0.06 * cryoAffixLv);
+        // 分阶 frozenDmgAmp（tier4 0.30）+ 词条每级 +8%：冻结目标物理伤害加深
+        const frozenPhysDmgBonus = Math.max(0, Number(cryoPerk.frozenDmgAmp) || 0) + 0.08 * cryoAffixLv;
+        if (config.cryo > 0) {
+            // [Ver 17.2] 把冰分阶参数记在敌人身上，供回合结算（冰冻门槛/解冻加深）使用
+            if (Number(cryoPerk.tier) >= 2 && Number.isFinite(Number(cryoPerk.freezeTempThreshold))) {
+                enemy._cryoFreezeThreshold = Number(cryoPerk.freezeTempThreshold);
+            }
+            if (frozenPhysDmgBonus > 0) enemy._cryoFrozenDmgAmp = frozenPhysDmgBonus;
+        }
         if (config.cryo > 0) {
             // 使用 effectiveCryo（含共鸣加成）计算降温量，并应用共鸣倍率；
             // [Ver 17.1] 百层上温平滑：calcElementalSoftLayer + 浓缩倍率（低层数恒等，高叠层不报温度）
@@ -6220,20 +6317,18 @@ export const combat_system = {
         }
         const guaranteedLightningChains = Math.max(0, Math.floor(config._guaranteedLightningChains || 0));
         if (config.lightning > 0 || guaranteedLightningChains > 0) {
-            // --- [属性共鸣] 雷霖共鸣：读取共鸣参数，增强闪电链触发概率和伤害倍率 ---
-            const lightningResonance = this.activeElementResonances && this.activeElementResonances['lightning'];
-            const lightningResParams = lightningResonance ? lightningResonance.params : null;
-            // 共鸣提供的基础闪电属性加成（叠加到实际 lightning 层数上）
-            const lightningBonus = lightningResParams ? (lightningResParams.baseLightningBonus || 0) : 0;
-            const effectiveLightning = Math.max(guaranteedLightningChains > 0 ? 1 : 0, (config.lightning || 0) + lightningBonus);
-            // 共鸣闪电链触发概率加成：0.15/0.30/0.50
-            const chainChanceBonus = lightningResParams ? (lightningResParams.chainChanceBonus || 0) : 0;
-            // 共鸣整体闪电伤害倍率：1.0/1.2/1.5
-            const lightningResMult = lightningResParams ? (lightningResParams.lightningMultiplier || 1.0) : 1.0;
+            // --- [Ver 17.2] 雷霖分阶强化 + 【过压导弧】词条（不再读符文属性共鸣）---
+            const lightningPerk = v172Perks.lightning || {};
+            const lightningAffixLv = v172_affixLevel(v172Affixes, 'lightning');
+            const effectiveLightning = Math.max(guaranteedLightningChains > 0 ? 1 : 0, (config.lightning || 0));
+            // 分阶 chainChanceBonus（0/0.15/0.30/0.50）+ 词条每级 +6%
+            const chainChanceBonus = Math.max(0, Number(lightningPerk.chainChanceBonus) || 0) + 0.06 * lightningAffixLv;
+            // 分阶 lightningMultiplier（1/1/1.2/1.5）+ 词条每级 +8%
+            const lightningResMult = Math.max(1, Number(lightningPerk.lightningMultiplier) || 1) * (1 + 0.08 * lightningAffixLv);
             // [Ver 16.0] 移除闪电钉子，强化多层闪电强度（冰火融合等高阶闪电收益显著提升）
             const multiLightningBonus = effectiveLightning > 1 ? (1 + (effectiveLightning - 1) * 0.22) : 1.0;
-            // 三阶共鸣：闪电链可对同一目标二次触发
-            const allowDoubleChain = lightningResParams ? (lightningResParams.allowDoubleChain || false) : false;
+            // 四阶/词条 Lv.3+：闪电链可对同一目标二次触发（apexSingleEchoArc）
+            const allowDoubleChain = lightningPerk.apexSingleEchoArc === true || lightningAffixLv >= 3;
             // 将共鸣参数写入配方，供 combat_lightning_triggerChain 使用
             const lightningDmgWithMult = dmg * lightningResMult * multiLightningBonus;
             // 1. 尝试触发闪电链，并获取结果
@@ -6266,43 +6361,51 @@ export const combat_system = {
             }
             projectile.chainHistory.push(enemy);
         }
-        // --- [属性共鸣] 弹跳共鸣：读取共鸣参数，增强弹跳伤害加成 ---
+        // --- [Ver 17.2] 弹跳分阶强化 + 【谐振跃迁】词条（不再读符文属性共鸣）---
         if (config.bounce > 0) {
-            const bounceResonance = this.activeElementResonances && this.activeElementResonances['bounce'];
-            const bounceResParams = bounceResonance ? bounceResonance.params : null;
-            // 共鸣提供的弹跳伤害加成：+15%/+30%/+50%
-            const bounceDmgBonus = bounceResParams ? (bounceResParams.bounceDmgBonus || 0) : 0;
-            // 二/三阶共鸣：每次弹跳后伤害不衰减
-            const noBounceDecay = bounceResParams ? (bounceResParams.noBounceDecay || false) : false;
+            const bouncePerk = v172Perks.bounce || {};
+            const bounceAffixLv = v172_affixLevel(v172Affixes, 'bounce');
+            // 分阶 bounceDmgBonus：0/0.15/0.30/0.50；词条每级 +8%
+            const bounceDmgBonus = Math.max(0, Number(bouncePerk.bounceDmgBonus) || 0) + 0.08 * bounceAffixLv;
+            // 分阶 noBounceDecay（>= 35 层）或词条 Lv.3+：弹跳伤害不衰减
+            const noBounceDecay = bouncePerk.noBounceDecay === true || bounceAffixLv >= 3;
+            const bounceDecayReduction = Math.max(0, Number(bouncePerk.bounceDecayReduction) || 0);
             if (bounceDmgBonus > 0) {
-                // 弹跳命中时应用共鸣伤害加成
                 const isBounceHitNow = (projectile.bouncesLeft !== undefined && projectile.bouncesLeft < bounceCap);
                 if (isBounceHitNow) {
                     dmg = dmg * (1 + bounceDmgBonus);
                 }
             }
-            // 二/三阶共鸣：弹跳伤害不衰减（将弹跳次数标记到配方中，供 projectile.js 使用）
             if (noBounceDecay) {
                 config._noBounceDecay = true;
+            } else if (bounceDecayReduction > 0) {
+                // [Ver 17.2] 谐振跃迁：弹跳衰减减免（词条/分阶）
+                config._bounceDecayReduction = Math.max(Number(config._bounceDecayReduction) || 0, bounceDecayReduction);
             }
         }
-        // --- [属性共鸣] 穿透共鸣：读取共鸣参数，增强穿透伤害加成和额外升温 ---
+        // --- [Ver 17.2] 穿透分阶强化 + 【裂甲穿心】词条（不再读符文属性共鸣）---
         if (config.pierce > 0) {
-            const pierceResonance = this.activeElementResonances && this.activeElementResonances['pierce'];
-            const pierceResParams = pierceResonance ? pierceResonance.params : null;
-            // 共鸣提供的穿透伤害加成：+15%/+30%/+50%
-            const pierceDmgBonus = pierceResParams ? (pierceResParams.pierceDmgBonus || 0) : 0;
-            // 二/三阶共鸣：穿透命中后额外施加火焰温度
-            const pierceApplyTemp = pierceResParams ? (pierceResParams.pierceApplyTemp || 0) : 0;
+            const piercePerk = v172Perks.pierce || {};
+            const pierceAffixLv = v172_affixLevel(v172Affixes, 'pierce');
+            // 分阶 pierceDmgBonus：0/0.15/0.30/0.50；词条每级 +8%
+            const pierceDmgBonus = Math.max(0, Number(piercePerk.pierceDmgBonus) || 0) + 0.08 * pierceAffixLv;
+            // 【裂甲穿心】Lv.2+：穿透命中额外削甲/升温，Lv.4 直无视护盾一定比例
+            const pierceApplyTemp = (pierceAffixLv >= 2 ? 4 : 0) + Math.max(0, Number(piercePerk.apexEscalationPerHit) || 0) * 20;
+            const pierceDecayReduction = Math.max(0, Number(piercePerk.pierceDecayReduction) || 0);
             if (pierceDmgBonus > 0) {
-                // 穿透命中时应用共鸣伤害加成
                 const isPierceHitNow = (projectile.piercesLeft !== undefined && projectile.piercesLeft < pierceCap);
                 if (isPierceHitNow) {
                     dmg = dmg * (1 + pierceDmgBonus);
                 }
             }
+            if (pierceDecayReduction > 0) {
+                config._pierceDecayReduction = Math.max(Number(config._pierceDecayReduction) || 0, pierceDecayReduction);
+            }
+            if (pierceAffixLv >= 4) {
+                // 【裂甲穿心】Lv.4：无视护盾 20%（分阶 shieldIgnoreRatio 未定义时以此为默认）
+                config._pierceShieldIgnore = true;
+            }
             if (pierceApplyTemp > 0) {
-                // 穿透命中后额外施加火焰温度（升温）
                 const isPierceHitNow = (projectile.piercesLeft !== undefined && projectile.piercesLeft < pierceCap);
                 if (isPierceHitNow) {
                     enemy.applyTemp(pierceApplyTemp);
@@ -6323,36 +6426,118 @@ export const combat_system = {
             }
         }
         // --- [符文词条 Hook] 专注射击 (focused_fire) - 暴击判定 ---
-        // 读取配方中由任务 A 写入的 _critChance 和 _critDamage 字段
+        // [Ver 17.2] 叠加「伤害分阶强化 + 【重锤压制】词条」（不再读符文属性共鸣）
         let isCrit = false;
-        const critChance = config._critChance || 0;
-        const critDamage = config._critDamage || 1.0;
+        const damagePerk = v172Perks.damage || {};
+        const damageAffixLv = v172_affixLevel(v172Affixes, 'damage');
+        const critChance = Math.min(1, (config._critChance || 0)
+            + Math.max(0, Number(damagePerk.critChanceBonus) || 0)
+            + 0.05 * damageAffixLv);
+        const critDamage = (config._critDamage || 1.0)
+            + Math.max(0, Number(damagePerk.critDmgBonus) || 0)
+            + 0.05 * damageAffixLv;
         if (critChance > 0 && random() < critChance) {
             isCrit = true;
             dmg = dmg * critDamage;
         }
-        // [新属性] 毒素：命中时叠加毒层（散射副弹按继承比例）。共鸣 Tier2/3 每次命中额外 +1。
+        // 【重锤压制】/ 分阶：高血量目标额外伤害（tier4 +20%）
+        const damageHighHpBonus = Math.max(0, Number(damagePerk.highHpBonus) || 0);
+        if (damageHighHpBonus > 0 && enemy.maxHp > 0 && enemy.hp > enemy.maxHp * 0.7) {
+            dmg = dmg * (1 + damageHighHpBonus);
+        }
+        // 【重锤压制】/ 分阶：按当前血量百分比附加（apex 0.02）
+        // [Ver 17.2] 防秒 Boss 封顶：附加量 = min(max(10, 本次伤害 × 0.5), hp × 2%)。
+        // 纯 `hp × 2%` 在千万级血量目标（Boss / 沙盒木桩）上会单发附加数千万，绕过全部伤害收敛。
+        const apexCurrentHpPct = Math.max(0, Number(damagePerk.apexCurrentHpPct) || 0);
+        if (apexCurrentHpPct > 0 && enemy.hp > 0) {
+            const apexHpExtra = Math.min(Math.max(10, dmg * 0.5), enemy.hp * apexCurrentHpPct);
+            if (Number.isFinite(apexHpExtra) && apexHpExtra > 0) dmg = dmg + apexHpExtra;
+        }
+        // 裂甲/穿甲：对持盾目标的穿透折算为额外伤害（shieldIgnoreRatio 0..0.20）
+        const shieldIgnoreRatio = Math.max(0, Number(damagePerk.shieldIgnoreRatio) || 0)
+            + (config._pierceShieldIgnore ? 0.20 : 0);
+        if (shieldIgnoreRatio > 0) {
+            const hasShield = (enemy.shieldCharges || 0) > 0 || (Array.isArray(enemy.affixes) && enemy.affixes.includes('shield'));
+            if (hasShield) dmg = dmg * (1 + Math.min(0.6, shieldIgnoreRatio));
+        }
+        // [Ver 17.2] 【星簇合击】散射词条：Lv.1 集火刻印 / Lv.3 微破片
+        const scatterAffixLv = v172_affixLevel(v172Affixes, 'scatter');
+        const isScatterSource = (config.scatter || 0) > 0 || config.isScatterChild
+            || config._scatterRole === 'full' || config._scatterRole === 'partial';
+        if (isScatterSource) {
+            // 分阶 scatterMultiplier（1/1/1.2/1.5）
+            const scatterPerkMult = Math.max(1, Number(v172Perks.scatter?.scatterMultiplier) || 1);
+            if (scatterPerkMult > 1) dmg = dmg * scatterPerkMult;
+            if (scatterAffixLv > 0) {
+                // Lv.1 集火刻印：扇区内后续命中 +10%/级（同回合有效）
+                const sameRound = enemy._scatterFocusRound === this.round;
+                if (enemy._scatterFocusStamp && sameRound) dmg = dmg * (1 + 0.10 * scatterAffixLv);
+                enemy._scatterFocusStamp = true;
+                enemy._scatterFocusRound = this.round;
+                // Lv.3 微破片：35% 概率对邻近敌人造成 30% 破片伤害
+                if (scatterAffixLv >= 3 && random() < 0.35 && Array.isArray(this.enemies)) {
+                    const fragRatio = Math.max(0.1, Math.min(0.6, Number(v172Affixes.scatter?.params?.fragmentRatio) || 0.30));
+                    const fragDmg = Math.max(1, Math.ceil(dmg * fragRatio));
+                    for (const other of this.enemies) {
+                        if (!other || other === enemy || !other.active || !other.pos) continue;
+                        if (other.pos.dist(enemy.pos) > 80) continue;
+                        const fr = other.takeDamage(fragDmg);
+                        const fragHp = fr?.hpDamage ?? fr?.actualDamage ?? 0;
+                        if (fragHp > 0 && this.combat_recordDamage) this.combat_recordDamage(fragHp, 'scatter', 'main', shotId);
+                        if (showEffects && this.spawn_createParticle) {
+                            for (let i = 0; i < 3; i++) this.spawn_createParticle(other.pos.x, other.pos.y, '#fbbf24', 'spark');
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+        // [Ver 17.2] 毒素：命中时按斐波那契把「毒层」折算为毒伤本金（契约 D），
+        // 散射副弹按 `_scatterInheritRatio` 继承；分阶 dotMultiplier 与【蚀脉瘟种】词条全额生效。
         if ((config.venom || 0) > 0) {
-            const venomRes = this.activeElementResonances && this.activeElementResonances['venom'];
-            const venomResParams = venomRes ? venomRes.params : null;
-            const onHitBonus = venomResParams ? (venomResParams.applyOnHitBonus || 0) : 0;
+            const venomPerk = v172Perks.venom || {};
+            const venomAffix = v172Affixes.venom || {};
+            const venomAffixParams = (venomAffix.params && typeof venomAffix.params === 'object') ? venomAffix.params : {};
+            const venomAffixLv = v172_affixLevel(v172Affixes, 'venom');
             const inheritRatio = (projectile && typeof projectile._scatterInheritRatio === 'number') ? projectile._scatterInheritRatio : 1.0;
-            const softVenomLayers = calcElementalSoftLayer('venom', config.venom || 0);
-            const stacks = Math.floor(softVenomLayers * inheritRatio) + onHitBonus;
-            if (stacks > 0 && typeof enemy.applyVenom === 'function') {
-                enemy.applyVenom(stacks);
+            const rawVenomLayers = Math.max(0, Number(config.venom) || 0) * Math.max(0, inheritRatio);
+            // 分阶 dotMultiplier（1/1.2/1.4/1.7）×【蚀脉瘟种】词条倍率（1/1.1/1.2/1.35/1.5，契约 C 参数）
+            // 分阶倍率优先读引擎写入的 config._venomDotMultiplier（projectile_recipe 已从 perks 落盘）
+            const perkDotMult = Math.max(1, Number(config._venomDotMultiplier) || Number(venomPerk.dotMultiplier) || 1);
+            const affixDotMult = Math.max(1, Number(venomAffixParams.dotMultiplier) || 1);
+            const venomDotMult = Math.max(1, perkDotMult * affixDotMult);
+            const venomDamageGain = Math.max(0, Math.floor(v172_venomLayersToDamage(rawVenomLayers) * venomDotMult));
+            // 把毒/冰分阶与词条参数记在敌人身上，供回合结算（game_phase）消费税
+            enemy._venomDotMultiplier = Math.max(Number(enemy._venomDotMultiplier) || 1, venomDotMult);
+            // 穿盾：毒分阶 apex（≥35 层）或词条 Lv.3+（≥50% 穿盾）→ DoT 对护盾敌人双倍
+            const affixIgnoreShieldRatio = Math.max(0, Number(venomAffixParams.ignoreShieldRatio) || 0);
+            enemy._venomIgnoreShield = venomPerk.ignoreShield === true || affixIgnoreShieldRatio >= 0.5;
+            // 衰减减免：词条 Lv.3 -25% / Lv.4 -50%（calcVenomTurnDecay 内部 clamp 到 0..0.8）
+            enemy._venomDecayReduction = Math.max(
+                Number(enemy._venomDecayReduction) || 0,
+                Math.max(0, Number(venomAffixParams.decayReduction) || 0)
+            );
+            enemy._venomApexContagion = Math.max(
+                Number(enemy._venomApexContagion) || 0,
+                Math.max(0, Number(venomPerk.apexContagionRatio) || 0),
+                Math.max(0, Number(venomAffixParams.contagionRatio) || 0)
+            );
+            const displayStacks = Math.max(1, Math.floor(rawVenomLayers));
+            if (venomDamageGain > 0) {
+                if (typeof enemy.applyVenomDamage === 'function') enemy.applyVenomDamage(venomDamageGain);
+                else if (typeof enemy.applyVenom === 'function') enemy.applyVenom(displayStacks);
                 // [元素视觉特效] 毒液命中 → VenomEffect 持续滴液
                 if (showEffects && enemy._venomEffect) {
-                    enemy._venomEffect.addStacks(stacks);
+                    enemy._venomEffect.addStacks(displayStacks);
                 } else if (showEffects) {
-                    enemy._venomEffect = new VenomEffect(enemy, stacks);
+                    enemy._venomEffect = new VenomEffect(enemy, displayStacks);
                 }
                 if (this.spawn_createFloatingText) {
-                    this.spawn_createFloatingText(hitX, hitY - 14, `☠️+${stacks}`, '#84cc16');
+                    this.spawn_createFloatingText(hitX, hitY - 14, `☠️+${venomDamageGain}`, '#84cc16');
                 }
                 // @perf-impact: 命中毒素粒子爆发 - 已通过 venomLimit 预算门控
                 if (showEffects && typeof this.spawn_createParticle === 'function') {
-                    const _vBurst = Math.min(10, 1 + stacks + (attrVfxFor('venom')?.tier || 0) * 2);
+                    const _vBurst = Math.min(10, 2 + Math.floor(displayStacks / 3) + (attrVfxFor('venom')?.tier || 0) * 2);
                     for (let _vi = 0; _vi < _vBurst; _vi++) {
                         this.spawn_createParticle(
                             hitX + (random() - 0.5) * 8,
@@ -6366,14 +6551,18 @@ export const combat_system = {
                     const radius = toxicBloom.radius || 90;
                     const spreadStacks = Math.max(1, Math.floor(toxicBloom.spreadStacks || 1));
                     const bonusStacks = Math.max(0, Math.floor(toxicBloom.bonusStacks || 0));
-                    if (bonusStacks > 0) enemy.applyVenom(bonusStacks);
+                    if (bonusStacks > 0 && typeof enemy.applyVenom === 'function') enemy.applyVenom(bonusStacks);
                     const r2 = radius * radius;
                     for (const other of (this.enemies || [])) {
-                        if (!other || other === enemy || !other.active || typeof other.applyVenom !== 'function') continue;
+                        if (!other || other === enemy || !other.active) continue;
+                        if (typeof other.applyVenom !== 'function' && typeof other.applyVenomDamage !== 'function') continue;
                         const dx = other.pos.x - enemy.pos.x;
                         const dy = other.pos.y - enemy.pos.y;
                         if (dx * dx + dy * dy <= r2) {
-                            other.applyVenom(spreadStacks);
+                            // 毒爆扩散按本次毒伤的 spreadStacks 比例均摊
+                            const share = Math.max(1, Math.floor(venomDamageGain * (spreadStacks / Math.max(1, displayStacks))));
+                            if (typeof other.applyVenomDamage === 'function') other.applyVenomDamage(share);
+                            else other.applyVenom(spreadStacks);
                         }
                     }
                     if (this.spawn_createFloatingText) {
@@ -6500,8 +6689,9 @@ export const combat_system = {
         if (showEffects && enemy && enemy.active && !enemy.dead) {
             // — 弹跳动能弧线（Phase 2.7）：弹射命中追加粉红/翠绿弧线（严禁飘绿色 +1 造成给靶子/敌人回血的错觉） —
             if (isBounceHit) {
-                const _bRes = this.activeElementResonances && this.activeElementResonances['bounce'];
-                const _bTier3 = !!(_bRes && _bRes.params && _bRes.params.noBounceDecay);
+                // [Ver 17.2] 三阶增强改由弹跳分阶/【谐振跃迁】词条驱动
+                const _bTier3 = (v172Perks.bounce?.noBounceDecay === true)
+                    || v172_affixLevel(v172Affixes, 'bounce') >= 3;
                 const _bDir = (projectile && projectile.vel && typeof projectile.vel.x === 'number')
                     ? Math.atan2(projectile.vel.y, projectile.vel.x)
                     : Math.atan2(hitY - enemy.pos.y, hitX - enemy.pos.x);
@@ -6510,15 +6700,17 @@ export const combat_system = {
             }
             // — 散射星爆（Phase 2.9）：散射子弹（含子母散射）命中追加金色星爆，共鸣增强 —
             if ((config.scatter || 0) > 0 || config.isScatterChild) {
-                const _sRes = this.activeElementResonances && this.activeElementResonances['scatter'];
-                const _sReson = !!(_sRes && _sRes.params);
+                // [Ver 17.2] 高阶散射（>= 2 阶或【星簇合击】）绘制星闪增强
+                const _sReson = (Number(v172Perks.scatter?.tier) || 0) >= 2
+                    || v172_affixLevel(v172Affixes, 'scatter') > 0;
                 if (!enemy._scatterBurstEffect) enemy._scatterBurstEffect = new ScatterBurstEffect(enemy);
                 enemy._scatterBurstEffect.addBurst(hitX, hitY, _sReson);
             }
             // — 回响波纹（Phase 2.11）：echo 属性命中追加蓝色同心波纹，三阶回声定位 —
             if ((config.echo || 0) > 0) {
-                const _eRes = this.activeElementResonances && this.activeElementResonances['echo'];
-                const _eTier3 = !!(_eRes && _eRes.params && (_eRes.params.triggerChanceBonus || 0) >= 0.99);
+                // [Ver 17.2] 回响三阶（回声定位）不再依赖符文共鸣：单层 echo 即基础波纹
+                const _eTier3 = (Number(config.echo) || 0) >= 1
+                    && Number(config?._condensed?.echo?.rank || 0) >= 1;
                 if (!enemy._echoRippleEffect) enemy._echoRippleEffect = new EchoRippleEffect(enemy);
                 enemy._echoRippleEffect.addRipple(hitX, hitY, _eTier3);
             }
@@ -6753,16 +6945,17 @@ export const combat_system = {
 // @section:damage_apply_to_enemy - 伤害写入敌人并触发属性反应
 
         // --- 2. [火属性核心逻辑] 燃烧与过热爆炸 ---
-        // [属性共鸣] 读取火焰共鸣参数，动态调整触发阈值、基础属性和伤害倍率
-        const pyroResonance = this.activeElementResonances && this.activeElementResonances['pyro'];
-        const pyroResParams = pyroResonance ? pyroResonance.params : null;
-        // 火焰额外伤害触发温度：共鸣可降至 30 或 0，默认 34
-        const burnTempThreshold = pyroResParams ? pyroResParams.burnTempThreshold : 34;
-        // 共鸣提供的基础火焰属性加成（叠加到实际 pyro 层数上）
-        const pyroBonus = pyroResParams ? (pyroResParams.basePyroBonus || 0) : 0;
-        const effectivePyro = config.pyro + pyroBonus;
-        // 共鸣整体火焰伤害倍率：1.0/1.2/1.5
-        const pyroResMult = pyroResParams ? (pyroResParams.pyroMultiplier || 1.0) : 1.0;
+        // [Ver 17.2] 火焰分阶强化 + 【余烬熔痕】词条（不再读符文属性共鸣）
+        const pyroPerk = v172Perks.pyro || {};
+        const pyroAffixLv = v172_affixLevel(v172Affixes, 'pyro');
+        // 分阶 burnTempThreshold：34 → 30 → 0 → 0
+        const burnTempThreshold = Number.isFinite(Number(pyroPerk.burnTempThreshold))
+            ? Number(pyroPerk.burnTempThreshold)
+            : 34;
+        const effectivePyro = config.pyro || 0;
+        // 分阶 pyroMultiplier（1/1/1.2/1.5）× 词条每级 +10%（余烬熔痕）
+        const pyroResMult = Math.max(1, Number(pyroPerk.pyroMultiplier) || 1) * (1 + 0.10 * pyroAffixLv);
+        const apexSplashRatio = Math.max(0, Number(pyroPerk.apexSplashRatio) || 0);
         const isIgnisFurnaceTarget = enemy.type === 'boss' && enemy.bossType === 'ignis';
 
         if (config.pyro > 0 && enemy.temp >= burnTempThreshold && !isIgnisFurnaceTarget) {
@@ -6775,22 +6968,41 @@ export const combat_system = {
             }
             // Step 1: 计算当前的基础额外火伤（[v12.0] 应用对数软上限，低温/低层数 100% 保持原值）
             const baseFireDmg = calcEffectivePyroBurnDamage(effectivePyro, enemy.temp);
-            // Step 2: 造成基础燃烧伤害（应用热毁倍率 × 共鸣倍率）
+            // Step 2: 造成基础燃烧伤害（应用热毁倍率 × 分阶/词条倍率）
             if (baseFireDmg >= 1) {
                 const fireResult = enemy.takeDamage(baseFireDmg * meltdownMult * pyroResMult);
                 const fireHpDamage = fireResult.hpDamage ?? fireResult.actualDamage ?? 0;
                 this.combat_recordDamage(fireHpDamage, 'pyro', sourceType, shotId);
-                // 显示橙色燃烧字样（共鸣激活时展示共鸣等级标记）
+                // 显示橙色燃烧字样（高阶/词条激活时展示火焰标记）
                 if (fireHpDamage > 0) {
-                    const burnLabel = pyroResonance ? `🔥Burn ${Math.ceil(fireHpDamage)}` : `Burn ${Math.ceil(fireHpDamage)}`;
+                    const burnLabel = (Number(pyroPerk.tier) >= 2 || pyroAffixLv > 0)
+                        ? `🔥Burn ${Math.ceil(fireHpDamage)}`
+                        : `Burn ${Math.ceil(fireHpDamage)}`;
                     this.spawn_createFloatingText(enemy.pos.x, enemy.pos.y - 25, burnLabel, '#fb923c');
                 }
             }
+            // Step 2.5: [Ver 17.2] 火焰四阶（apexSplashRatio 0.35）：焰爆余波溅射邻近敌人
+            if (apexSplashRatio > 0 && baseFireDmg >= 1 && Array.isArray(this.enemies)) {
+                const splashDmg = baseFireDmg * apexSplashRatio * pyroResMult;
+                if (splashDmg >= 1) {
+                    for (const other of this.enemies) {
+                        if (!other || other === enemy || !other.active || !other.pos) continue;
+                        if (other.pos.dist(enemy.pos) > 110) continue;
+                        const sr = other.takeDamage(splashDmg);
+                        const sHp = sr?.hpDamage ?? sr?.actualDamage ?? 0;
+                        if (sHp > 0 && this.combat_recordDamage) this.combat_recordDamage(sHp, 'pyro', sourceType, shotId);
+                        other._pyroHitThisRound = true;
+                        if (showEffects && this.spawn_createParticle) {
+                            for (let i = 0; i < 3; i++) this.spawn_createParticle(other.pos.x, other.pos.y, '#fdba74', 'ember');
+                        }
+                    }
+                }
+            }
             // Step 3: [遗物 Hook] 余烬保险丝 (ember_fuse) - 过热爆炸机制 (Small Explosion)
-            // [属性共鸣] 三阶共鸣可将爆燃阈值从 200 降至 100
+            // [Ver 17.2] 分阶 explodeThreshold（200 → 200 → 200 → 100）
             const pyroCfg = CONFIG.mechanics.pyro;
-            const EXPLODE_THRESHOLD = (pyroResParams && pyroResParams.explodeThreshold !== null && pyroResParams.explodeThreshold !== undefined)
-                ? pyroResParams.explodeThreshold
+            const EXPLODE_THRESHOLD = Number.isFinite(Number(pyroPerk.explodeThreshold))
+                ? Number(pyroPerk.explodeThreshold)
                 : pyroCfg.explodeThreshold;
             let explodeChance = 0;
             if (enemy.temp > EXPLODE_THRESHOLD) {
@@ -6809,7 +7021,7 @@ export const combat_system = {
                 // B. 执行消耗：先扣除
                 enemy.temp -= consumedHeat;
 
-                // C. 计算爆炸伤害（应用热毁倍率 × 共鸣倍率）
+                // C. 计算爆炸伤害（应用热毁倍率 × 分阶/词条倍率）
                 const explodeDmg = baseFireDmg * pyroCfg.damageMult * meltdownMult * pyroResMult;
 
                 if (explodeDmg >= 1) {
@@ -7533,8 +7745,14 @@ export const combat_system = {
             && extraShots > 0 && finalRecipe.type != 'flying_sword' && !finalRecipe.wind;
         const isOnlyOne = !shouldQueuePhysicalMulticast;
         // [Ver 17.1] 连射帧间隔：按封顶后总发数动态压缩到 5..20 帧（小连射仍为 20 帧，不变手感）
-        const multicastDelayStep = Math.max(5, Math.min(20,
-            Number(multicastPlan?.delayStepFrames) || (extraShots > 0 ? Math.round(60 / Math.max(1, extraShots + 1)) : 20)));
+        // [Ver 17.2] 【连携压制】/ 连射分阶 intervalScale：进一步压缩帧间隔（1 / 0.80 / 0.65 / 0.55）
+        const mcPerks = v172_perksOf(finalRecipe);
+        const mcAffixes = v172_affixesOf(finalRecipe);
+        const mcIntervalScale = Math.max(0.35, Math.min(1, Number(mcPerks.multicast?.intervalScale) || 1));
+        const multicastDelayStep = Math.max(3, Math.min(20, Math.round(
+            (Number(multicastPlan?.delayStepFrames) || (extraShots > 0 ? Math.round(60 / Math.max(1, extraShots + 1)) : 20))
+            * mcIntervalScale
+        )));
 
         // [剑刃风暴] 携带剑刃风暴的回合首发子弹飞行速度减半，让风暴更久停留在战场
         let fireVel = vel;
@@ -7564,8 +7782,26 @@ export const combat_system = {
 
         // 非激光实体子弹多重射击（激光连射已由单道持续高频照射接管）
         if (shouldQueuePhysicalMulticast) {
+            // [Ver 17.2] 【连携压制】后段增伤（lateBurstBonus，0 / 0 / 0.15 / 0.40）与终结弹（apexFinisherShot）
+            const mcLateBurstBonus = Math.max(0, Number(mcPerks.multicast?.lateBurstBonus) || 0);
+            const mcAffixLv = v172_affixLevel(mcAffixes, 'multicast');
+            const mcFinisherShot = mcPerks.multicast?.apexFinisherShot === true || mcAffixLv >= 4;
             for (let i = 1; i <= extraShots; i++) {
                 const isLastInBurst = (i === extraShots);
+                // 后段（后半段）连射每发递增伤害，词条每级再 +6%
+                let shotRecipe = finalRecipe;
+                const isLateBurst = extraShots >= 2 && i > extraShots / 2;
+                const lateMult = (isLateBurst ? 1 + mcLateBurstBonus : 1) * (1 + 0.06 * mcAffixLv);
+                const isFinisher = mcFinisherShot && i === extraShots;
+                if (lateMult > 1 || isFinisher) {
+                    const baseShotDmg = Number(finalRecipe.damage) || 0;
+                    if (baseShotDmg > 0) {
+                        shotRecipe = {
+                            ...finalRecipe,
+                            damage: baseShotDmg * lateMult * (isFinisher ? 1.5 : 1),
+                        };
+                    }
+                }
                 if (!this.suppressCombatEffects && !this.isShowcaseSandbox) {
             const recoilAngle = Math.atan2(Number(fireVel?.y) || -1, Number(fireVel?.x) || 0);
             this._cannonRecoil = Math.min(15, (this._cannonRecoil || 0) + 11);
@@ -7578,7 +7814,7 @@ export const combat_system = {
                     x: fireOrigin ? fireOrigin.x : undefined,
                     y: fireOrigin ? fireOrigin.y : undefined,
                     vel: fireVel,
-                    recipe: finalRecipe,
+                    recipe: shotRecipe,
                     shotId: shotId,
                     isLast: isLastInBurst
                 });

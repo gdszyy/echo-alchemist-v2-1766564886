@@ -23,12 +23,35 @@ import { audio } from '../audio.js';
 import { eventBus, EVENT_TYPES } from '../event_bus.js';
 import { computeBulletStarProfile } from '../ui/bullet_card.js';
 import {
+    MAX_BULLET_ATTR_LAYERS,
     PHYSICAL_ATTR_CAPS,
     SINGLE_LAYER_NUMERIC_SPECIALS,
     clampSingleLayerSpecials,
     computeAttrScalingProfile,
     getCondensedMultiplier,
+    injectAttributeLayers,
+    readSingleLayerSpecial,
+    resolveBulletAttrPerks,
 } from './attribute_scaling.js';
+
+/**
+ * [Ver 17.2] 解析用于「战斗效果」的子弹配方：优先使用显式传入的配方（含分阶强化字段），
+ * 其次退回 `game._activeBulletRecipe`（combat_system 发射时挂载）。符文属性共鸣已取消。
+ */
+function resolvePerkRecipe(game, candidate = null) {
+    if (candidate && typeof candidate === 'object' && !Array.isArray(candidate)) {
+        if (candidate._condensed || candidate._refinementMastery
+            || candidate.lightning !== undefined || candidate.venom !== undefined
+            || candidate.pyro !== undefined || candidate.cryo !== undefined
+            || candidate.bounce !== undefined || candidate.pierce !== undefined) {
+            return candidate;
+        }
+    }
+    if (game && game._activeBulletRecipe && typeof game._activeBulletRecipe === 'object') {
+        return game._activeBulletRecipe;
+    }
+    return null;
+}
 
 const SINGLE_LAYER_SPECIAL_SET = new Set(SINGLE_LAYER_NUMERIC_SPECIALS);
 
@@ -261,6 +284,11 @@ export function calcStarScaledPlinkoGains(primaryRecipe = {}, rawGains = {}, opt
     simRecipe.multicast = typeof simRecipe.multicast === 'number'
         ? Math.max(0, Math.floor(simRecipe.multicast))
         : (simRecipe.multicast ? 1 : 0);
+    // [Ver 17.2] 深拷贝注入/溢层/专精账本，避免模拟过程污染主弹
+    simRecipe._attrInjectProgress = { ...((primaryRecipe && primaryRecipe._attrInjectProgress) || {}) };
+    simRecipe._attrOverflow = { ...((primaryRecipe && primaryRecipe._attrOverflow) || {}) };
+    simRecipe._condensed = { ...((primaryRecipe && primaryRecipe._condensed) || {}) };
+    simRecipe._refinementMastery = { ...((primaryRecipe && primaryRecipe._refinementMastery) || {}) };
     // [Ver 17.1] 单层特殊属性：laser / overcharge / echo 永远不得累加到第 2 层
     clampSingleLayerSpecials(simRecipe);
 
@@ -290,7 +318,7 @@ export function calcStarScaledPlinkoGains(primaryRecipe = {}, rawGains = {}, opt
     for (const stepAttr of steps) {
         // [Ver 17.1] 单层特殊属性已满（=1）时，溢出的激光/超载/回响珠友好转化为 +1 伤害，避免白捡
         const singleCapped = SINGLE_LAYER_SPECIAL_SET.has(stepAttr)
-            && ((Number(simRecipe[stepAttr]) || 0) >= 1 || (effectiveGains[stepAttr] || 0) >= 1);
+            && (readSingleLayerSpecial(simRecipe, stepAttr) >= 1 || (effectiveGains[stepAttr] || 0) >= 1);
         const attr = singleCapped ? 'damage' : stepAttr;
         if ((effectiveGains[attr] || 0) >= maxSingleAttrGain) continue;
         const dimKey = PLINKO_ATTR_TO_STAR_DIM[attr] || 'firepower';
@@ -303,15 +331,11 @@ export function calcStarScaledPlinkoGains(primaryRecipe = {}, rawGains = {}, opt
             const granted = Math.min(remainingCap, Math.floor(bucket[attr]));
             if (granted <= 0) continue;
             bucket[attr] -= granted;
-            effectiveGains[attr] = (effectiveGains[attr] || 0) + granted;
-            if (attr === 'multicast') {
-                simRecipe.multicast = (Number(simRecipe.multicast) || 0) + granted;
-            } else if (SINGLE_LAYER_SPECIAL_SET.has(attr)) {
-                simRecipe[attr] = 1;
-            } else {
-                simRecipe[attr] = (Number(simRecipe[attr]) || 0) + granted;
+            // [Ver 17.2] 走 50 层阶梯注入：1/2/3/5 点升 1 层，余数进 _attrInjectProgress，满 50 层进 _attrOverflow
+            const injected = injectAttributeLayers(simRecipe, attr, granted);
+            if (injected.addedLayers > 0) {
+                effectiveGains[attr] = (effectiveGains[attr] || 0) + injected.addedLayers;
             }
-            if (attr === 'laser') simRecipe.isLaser = true;
         }
     }
 
@@ -322,15 +346,8 @@ export function calcStarScaledPlinkoGains(primaryRecipe = {}, rawGains = {}, opt
         const profile = computeBulletStarProfile(simRecipe, { round });
         const exactStars = profile?.[dimKey]?.exactStars ?? 0;
         if (exactStars < 4.95 || (bucket[q.key] || 0) >= 0.30 || (rawGains[q.key] || 0) >= 2) {
-            effectiveGains[q.key] = 1;
-            if (q.key === 'multicast') {
-                simRecipe.multicast = (Number(simRecipe.multicast) || 0) + 1;
-            } else if (SINGLE_LAYER_SPECIAL_SET.has(q.key)) {
-                simRecipe[q.key] = 1;
-            } else {
-                simRecipe[q.key] = (Number(simRecipe[q.key]) || 0) + 1;
-            }
-            if (q.key === 'laser') simRecipe.isLaser = true;
+            const injected = injectAttributeLayers(simRecipe, q.key, 1);
+            if (injected.addedLayers > 0) effectiveGains[q.key] = 1;
         }
     }
 
@@ -340,6 +357,8 @@ export function calcStarScaledPlinkoGains(primaryRecipe = {}, rawGains = {}, opt
         effectiveGains,
         dimensionEfficienciesBefore,
         dimensionEfficienciesAfter,
+        injectProgress: { ...(simRecipe._attrInjectProgress || {}) },
+        overflowGains: { ...(simRecipe._attrOverflow || {}) },
     };
 }
 
@@ -354,17 +373,23 @@ export function calcV12HitDamage(rawDamage, recipe = {}, options = {}) {
     const scaling = computeAttrScalingProfile(r);
 
     let out = calcEffectiveBaseDamage(dmg, softCaps);
-    // 伤害浓缩：直接乘到基础伤害
+    // [Ver 17.2] 精炼专精不再提供纯数值倍率（getCondensedMultiplier 恒为 1），保留调用以示兼容
     out *= Math.max(1, getCondensedMultiplier(r, 'damage'));
     if (options.bouncesUsed > 0) {
-        out *= calcBounceDamageMultiplier(options.bouncesUsed, options.bounceDecayReduction || 0, softCaps);
+        const perks = scaling.perks || resolveBulletAttrPerks(r);
+        const decayReduction = Math.max(
+            Math.max(0, Number(options.bounceDecayReduction) || 0),
+            Math.max(0, Number(perks.bounce?.bounceDecayReduction) || 0)
+        );
+        out *= calcBounceDamageMultiplier(options.bouncesUsed, decayReduction, softCaps);
+        out *= 1 + Math.max(0, Number(perks.bounce?.bounceDmgBonus) || 0);
     }
 
     // 百层缩放：先按「物理封顶后」的层数计算连乘防爆，再补回「溢层化能」倍率，
     // 避免 100 层散射/弹跳被 DDA 防爆公式压成 0.18 罚乘。
     const physical = {
         ...r,
-        scatter: Math.min(Math.max(0, Number(r.scatter) || 0), PHYSICAL_ATTR_CAPS.scatterCopies * 2),
+        scatter: Math.min(Math.max(0, Number(r.scatter) || 0), PHYSICAL_ATTR_CAPS.scatterCopies * 5),
         multicast: Math.min(Math.max(0, Number(r.multicast) || 0), PHYSICAL_ATTR_CAPS.multicastShots - 1),
         pierce: Math.min(Math.max(0, Number(r.pierce) || 0), PHYSICAL_ATTR_CAPS.pierce),
         bounce: Math.min(Math.max(0, Number(r.bounce) || 0), PHYSICAL_ATTR_CAPS.bounce),
@@ -375,6 +400,11 @@ export function calcV12HitDamage(rawDamage, recipe = {}, options = {}) {
     out *= Math.max(1, Number(scaling.multicast?.damageMult) || 1);
     out *= Math.max(1, Number(scaling.pierce?.damageMult) || 1);
     out *= Math.max(1, Number(scaling.bounce?.damageMult) || 1);
+
+    // [Ver 17.2] 分阶专属强化：穿透/散射/弹跳的伤害词条（符文共鸣已取消）
+    const perks = scaling.perks || resolveBulletAttrPerks(r);
+    if ((Number(r.pierce) || 0) > 0) out *= 1 + Math.max(0, Number(perks.pierce?.pierceDmgBonus) || 0);
+    if ((Number(r.scatter) || 0) > 0) out *= Math.max(1, Number(perks.scatter?.scatterMultiplier) || 1);
 
     if (scaling.specials?.laser?.active && options.isContinuousLaserTick) {
         out *= calcLaserContinuousTickScale(physical.multicast, softCaps).perPulseDamageScale;
@@ -853,10 +883,11 @@ export function estimateRecipeExpectedShotDamage(recipe = {}, context = {}) {
     const { shotDamageScale } = calcShotSynergyDampener({
         ...recipe,
         multicast: extraMulticast,
-        scatter: Math.min(PHYSICAL_ATTR_CAPS.scatterCopies * 2, scatter),
+        scatter: Math.min(PHYSICAL_ATTR_CAPS.scatterCopies * 5, scatter),
         bounce,
         pierce,
     }, softCaps);
+    const perks = scaling.perks || resolveBulletAttrPerks(recipe);
 
     let directExpected = 0;
     if (isLaser) {
@@ -872,18 +903,29 @@ export function estimateRecipeExpectedShotDamage(recipe = {}, context = {}) {
             * Math.max(1, Number(scaling.bounce?.damageMult) || 1)
             * Math.max(1, Number(scaling.pierce?.damageMult) || 1);
     } else {
-        // 主弹 + 散射副弹（1 主 + 最多 8 副，半伤/整伤），结合真实弹射衰减与穿透衰减
-        const projMult = (1 + scaling.scatter.fullCopies * 0.5 + scaling.scatter.halfCopies * 0.25)
-            * Math.max(1, Number(scaling.scatter?.damageMult) || 1);
+        // 主弹 + 散射副弹（20%/层：每 5 层 1 枚满副弹 + 最多 1 枚偏副弹）
+        // [Ver 17.2] 副弹按真实伤害缩放折算并保留 50% 命中折扣：满副弹 0.9、
+        // 偏副弹 partialScale（0.56 + 0.34 × share）——与 getScatterScale / spawn_system 同源。
+        // 不能沿用 17.1「半伤副弹 = 0.25」的旧权重，否则 20%/层 的散射收益会被低估一半以上。
+        const scatterChildScale = 0.5 * (
+            scaling.scatter.full * 0.9
+            + (scaling.scatter.partialCount ? (scaling.scatter.partialScale || 0.7) : 0)
+        );
+        const projMult = (1 + scatterChildScale)
+            * Math.max(1, Number(scaling.scatter?.damageMult) || 1)
+            * Math.max(1, Number(perks.scatter?.scatterMultiplier) || 1);
+        // 分阶弹射/穿透增伤与 live combat_system 同源（只作用于对应命中的追加段）
+        const bounceDmgBonus = Math.max(0, Number(perks.bounce?.bounceDmgBonus) || 0);
+        const pierceDmgBonus = Math.max(0, Number(perks.pierce?.pierceDmgBonus) || 0);
         let bounceHitsSum = 1.0;
         const effectiveBounces = Math.min(bounce, 12);
         for (let b = 1; b <= effectiveBounces; b++) {
-            bounceHitsSum += calcBounceDamageMultiplier(b, context.bounceDecayReduction || 0, softCaps) * 0.72;
+            bounceHitsSum += calcBounceDamageMultiplier(b, context.bounceDecayReduction || 0, softCaps) * 0.72 * (1 + bounceDmgBonus);
         }
         let pierceHitsSum = 0;
         const effectivePierces = Math.min(pierce, targetsInWave);
         for (let p = 1; p <= effectivePierces; p++) {
-            pierceHitsSum += Math.max(0.15, Math.pow(0.65, p)) * 0.85;
+            pierceHitsSum += Math.max(0.15, Math.pow(0.65, p)) * 0.85 * (1 + pierceDmgBonus);
         }
         directExpected = baseDmg * shotDamageScale * (1 + extraMulticast) * projMult * (bounceHitsSum + pierceHitsSum)
             * Math.max(1, Number(scaling.multicast?.damageMult) || 1)
@@ -893,24 +935,27 @@ export function estimateRecipeExpectedShotDamage(recipe = {}, context = {}) {
 
     // 元素附加收益（均应用 V12 软上限）
     let elementalBonus = 0;
-    const hitEvents = Math.max(1, (1 + extraMulticast) * (1 + 0.45 * bounce + 0.4 * pierce + 0.25 * Math.min(PHYSICAL_ATTR_CAPS.scatterCopies * 2, scatter)));
+    const hitEvents = Math.max(1, (1 + extraMulticast) * (1 + 0.45 * bounce + 0.4 * pierce + 0.25 * Math.min(PHYSICAL_ATTR_CAPS.scatterCopies * 5, scatter)));
     if ((recipe.pyro || 0) > 0) {
         const effPyro = calcElementalSoftLayer('pyro', recipe.pyro, softCaps);
         const estTemp = avgEnemyTemp + effPyro * (CONFIG?.balance?.pyroAmount ?? 0.5) * Math.min(12, hitEvents) * 8;
         const burnPerHit = calcEffectivePyroBurnDamage(recipe.pyro, Math.max(35, estTemp), softCaps);
-        elementalBonus += burnPerHit * Math.min(6, hitEvents * 0.55) * Math.max(1, Number(scaling.elements?.pyro?.damageMult) || 1);
+        elementalBonus += burnPerHit * Math.min(6, hitEvents * 0.55) * Math.max(1, Number(scaling.elements?.pyro?.damageMult) || 1)
+            * Math.max(1, Number(perks.pyro?.pyroMultiplier) || 1);
     }
     if ((recipe.cryo || 0) > 0) {
         const effCryo = calcElementalSoftLayer('cryo', recipe.cryo, softCaps);
         // 冰霜控场 + 低温增伤折算
-        elementalBonus += directExpected * Math.min(0.28, effCryo * 0.035) * Math.max(1, Number(scaling.elements?.cryo?.damageMult) || 1);
+        elementalBonus += directExpected * Math.min(0.28, effCryo * 0.035) * Math.max(1, Number(scaling.elements?.cryo?.damageMult) || 1)
+            * Math.max(1, Number(perks.cryo?.cryoMultiplier) || 1);
     }
     if ((recipe.lightning || 0) > 0) {
         const decay = calcLightningChainDecay(recipe.lightning, context.lightningDecayBonus || 0, softCaps);
-        const chainProb = Math.min(0.85, (CONFIG?.mechanics?.lightning?.baseChainChance ?? 0.15) + 0.06 * calcElementalSoftLayer('lightning', recipe.lightning, softCaps));
+        const chainProb = Math.min(0.85, (CONFIG?.mechanics?.lightning?.baseChainChance ?? 0.15) + 0.06 * calcElementalSoftLayer('lightning', recipe.lightning, softCaps) + Math.max(0, Number(perks.lightning?.chainChanceBonus) || 0));
         const expectedJumps = Math.min(6, (chainProb / Math.max(0.18, 1 - chainProb * 0.65)) * (targetsInWave > 1 ? 1 : 0));
         const chainSum = expectedJumps > 0 ? (decay * (1 - Math.pow(decay, expectedJumps)) / Math.max(0.1, 1 - decay)) : 0;
-        elementalBonus += baseDmg * shotDamageScale * chainSum * Math.min(4, hitEvents * 0.45) * Math.max(1, Number(scaling.elements?.lightning?.damageMult) || 1);
+        elementalBonus += baseDmg * shotDamageScale * chainSum * Math.min(4, hitEvents * 0.45) * Math.max(1, Number(scaling.elements?.lightning?.damageMult) || 1)
+            * Math.max(1, Number(perks.lightning?.lightningMultiplier) || 1);
     }
     if ((recipe.venom || 0) > 0) {
         const appliedPerHit = calcElementalSoftLayer('venom', recipe.venom, softCaps);
@@ -919,7 +964,8 @@ export function estimateRecipeExpectedShotDamage(recipe = {}, context = {}) {
         const lin = venomCfg.linearStacks ?? 30;
         const sqrtScale = venomCfg.overflowSqrtScale ?? 6;
         const effStacks = totalStacks <= lin ? totalStacks : lin + Math.sqrt(totalStacks - lin) * sqrtScale;
-        elementalBonus += effStacks * (venomCfg.dotPerStack ?? 0.8) * 1.6 * Math.max(1, Number(scaling.elements?.venom?.damageMult) || 1);
+        elementalBonus += effStacks * (venomCfg.dotPerStack ?? 0.8) * 1.6 * Math.max(1, Number(scaling.elements?.venom?.damageMult) || 1)
+            * Math.max(1, Number(perks.venom?.dotMultiplier) || 1);
     }
     if (recipe.explosive) {
         const splashTargets = Math.min(2.2, Math.max(0, targetsInWave - 1) * 0.55);
@@ -1164,7 +1210,7 @@ export const DamageCalc = {
         return `adhoc:${this._lightningVenomProcCounter}`;
     },
 
-    combat_lightningVenom_trigger(enemy, shotId = null, chainDepth = 0, procKey = null) {
+    combat_lightningVenom_trigger(enemy, shotId = null, chainDepth = 0, procKey = null, perkRecipe = null) {
         if (!enemy || !enemy.active || (enemy.venomStacks || 0) <= 0) return null;
 
         const key = procKey || this.combat_lightningVenom_createProcKey(shotId);
@@ -1189,10 +1235,11 @@ export const DamageCalc = {
                     ? venomStacks
                     : linearStacks + Math.sqrt(venomStacks - linearStacks) * overflowSqrtScale;
             })();
-        const venomRes = this.activeElementResonances && this.activeElementResonances['venom'];
-        const venomResParams = venomRes ? venomRes.params : null;
-        const dotMultiplier = venomResParams ? (venomResParams.dotMultiplier || 1.0) : 1.0;
-        const ignoreShield = venomResParams ? (venomResParams.ignoreShield || false) : false;
+        // [Ver 17.2] 取消符文属性共鸣：毒伤倍率/穿盾改读子弹自身的分阶专属强化
+        const perkSource = resolvePerkRecipe(this, perkRecipe);
+        const venomPerks = perkSource ? resolveBulletAttrPerks(perkSource).venom : null;
+        const dotMultiplier = venomPerks ? Math.max(1, Number(venomPerks.dotMultiplier) || 1) : 1.0;
+        const ignoreShield = venomPerks ? !!venomPerks.ignoreShield : false;
         let procDmg = effectiveStacks * (venomCfg.dotPerStack || 0.8) * dotMultiplier * ratio;
         if (ignoreShield && enemy.affixes && enemy.affixes.includes('shield')) procDmg *= 2;
 
@@ -1279,8 +1326,12 @@ export const DamageCalc = {
         if (!selected) selected = targets[0];
         // 判定连锁概率
         const lightCfg = CONFIG.mechanics.lightning;
-        // [属性共鸣] 应用共鸣概率加成
-        let p = lightCfg.baseChainChance + chainChanceBonus; // 基础连锁概率 + 共鸣加成
+        // [Ver 17.2] 基础连锁概率 + 调用方加成 + 子弹闪电分阶强化（符文共鸣已取消）
+        const chainPerkSource = resolvePerkRecipe(this, chainGuaranteeState);
+        const chainPerkBonus = chainPerkSource
+            ? Math.max(0, Number(resolveBulletAttrPerks(chainPerkSource).lightning?.chainChanceBonus) || 0)
+            : 0;
+        let p = lightCfg.baseChainChance + chainChanceBonus + chainPerkBonus;
         if (selected.temp < 0) p = Math.min(lightCfg.maxChainChance, p + Math.abs(selected.temp) * lightCfg.tempChainMult);
         const hasGuaranteedChain = !!(chainGuaranteeState && chainGuaranteeState._guaranteedLightningChains > 0);
 
@@ -1311,10 +1362,11 @@ export const DamageCalc = {
                 // 对闪电层数做平滑对数软上限，并强制保持系数封顶（基础 <=0.82，含词条/共鸣 <=0.88）。
                 // ─────────────────────────────────────────────────────────────
                 const thunderstormEffect = this.activeRunewordEffects && this.activeRunewordEffects['thunderstorm'];
-                const _lightningRes = this.activeElementResonances && this.activeElementResonances['lightning'];
-                const _lightningResParams = _lightningRes ? _lightningRes.params : null;
+                // [Ver 17.2] 取消符文属性共鸣：连锁衰减减免改读子弹自身分阶强化
+                const _perkSource = resolvePerkRecipe(this, chainGuaranteeState);
+                const _lightningPerks = _perkSource ? resolveBulletAttrPerks(_perkSource).lightning : null;
                 const _extraDecayBonus = (thunderstormEffect ? (thunderstormEffect.params.decayBonus || 0) : 0)
-                    + (_lightningResParams ? (_lightningResParams.chainDecayReduction || 0) : 0);
+                    + (_lightningPerks ? Math.max(0, Number(_lightningPerks.chainDecayReduction) || 0) : 0);
                 const decayFactor = calcLightningChainDecay(level, _extraDecayBonus);
 
                 const nextDmg = Math.max(1, Math.floor(dmg * decayFactor));

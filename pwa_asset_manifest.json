@@ -1,13 +1,13 @@
 {
-  "version": "v20261208-v171",
-  "generatedAt": "2026-12-08T16:32:03.320Z",
+  "version": "v20261208-v172",
+  "generatedAt": "2026-12-08T17:30:19.739Z",
   "totalFiles": 1184,
-  "totalBytes": 129412032,
-  "coreHash": "92aa84544ad6af1e",
+  "totalBytes": 129492577,
+  "coreHash": "748c48d0531b1337",
   "files": [
     {
       "path": "index.html",
-      "sha256": "93f98c2b038c166d",
+      "sha256": "0c9a8ee79832939b",
       "bytes": 271979,
       "group": "core"
     },
@@ -67,8 +67,8 @@
     },
     {
       "path": "src/combat_system.js",
-      "sha256": "1f9394fd0d1dabf6",
-      "bytes": 509270,
+      "sha256": "2a7836967e5d7e69",
+      "bytes": 524801,
       "group": "core"
     },
     {
@@ -85,20 +85,20 @@
     },
     {
       "path": "src/combat/ammo_refinement.js",
-      "sha256": "55b2a16bb036f8f6",
-      "bytes": 90250,
+      "sha256": "1283ba53b491b474",
+      "bytes": 108635,
       "group": "core"
     },
     {
       "path": "src/combat/ammo_vault.js",
-      "sha256": "4524f549444d9c46",
-      "bytes": 53339,
+      "sha256": "114f9450ebce515c",
+      "bytes": 54236,
       "group": "core"
     },
     {
       "path": "src/combat/attribute_scaling.js",
-      "sha256": "44ef2cf179b26fe5",
-      "bytes": 26367,
+      "sha256": "60546c67de552d78",
+      "bytes": 52058,
       "group": "core"
     },
     {
@@ -115,8 +115,8 @@
     },
     {
       "path": "src/combat/collision.js",
-      "sha256": "65e9f4b328017801",
-      "bytes": 35167,
+      "sha256": "3dff3563f3966a07",
+      "bytes": 35097,
       "group": "core"
     },
     {
@@ -127,8 +127,8 @@
     },
     {
       "path": "src/combat/damage_calc.js",
-      "sha256": "33349933e45f3734",
-      "bytes": 83449,
+      "sha256": "161caa5abf18a8fd",
+      "bytes": 87257,
       "group": "core"
     },
     {
@@ -139,8 +139,8 @@
     },
     {
       "path": "src/combat/emplacement_recipe.js",
-      "sha256": "1238b322ed163678",
-      "bytes": 14552,
+      "sha256": "42cfb177e909e850",
+      "bytes": 13353,
       "group": "core"
     },
     {
@@ -157,8 +157,8 @@
     },
     {
       "path": "src/combat/projectile_recipe.js",
-      "sha256": "e4cc1495847a47cb",
-      "bytes": 2933,
+      "sha256": "ba64bb186cf862c9",
+      "bytes": 4750,
       "group": "core"
     },
     {
@@ -187,8 +187,8 @@
     },
     {
       "path": "src/config.js",
-      "sha256": "e4b00fb37439feec",
-      "bytes": 180345,
+      "sha256": "dc1179ee58120e12",
+      "bytes": 180342,
       "group": "core"
     },
     {
@@ -265,14 +265,14 @@
     },
     {
       "path": "src/entities/enemy.js",
-      "sha256": "889005981695a471",
-      "bytes": 726526,
+      "sha256": "e06adb6989782674",
+      "bytes": 728963,
       "group": "core"
     },
     {
       "path": "src/entities/projectile.js",
-      "sha256": "242b976dbd3cabf9",
-      "bytes": 132296,
+      "sha256": "3ec055edd3b0b7bc",
+      "bytes": 132584,
       "group": "core"
     },
     {
@@ -283,14 +283,14 @@
     },
     {
       "path": "src/game_phase.js",
-      "sha256": "2483583002d1410b",
-      "bytes": 291585,
+      "sha256": "3d958d4bd64e5a3b",
+      "bytes": 295725,
       "group": "core"
     },
     {
       "path": "src/game_system.js",
-      "sha256": "429a330e9c2ba1c3",
-      "bytes": 348761,
+      "sha256": "741a87b352ae3d1c",
+      "bytes": 348827,
       "group": "core"
     },
     {
@@ -595,8 +595,8 @@
     },
     {
       "path": "src/pixel/launcher_render.js",
-      "sha256": "32d76c2e4c396270",
-      "bytes": 19881,
+      "sha256": "719b70172d4fd425",
+      "bytes": 21368,
       "group": "core"
     },
     {
@@ -679,8 +679,8 @@
     },
     {
       "path": "src/plinko_fusion.js",
-      "sha256": "dc3b2186a6adb8ff",
-      "bytes": 88704,
+      "sha256": "5da1eaf0a6ca5ab4",
+      "bytes": 92173,
       "group": "core"
     },
     {
@@ -733,8 +733,8 @@
     },
     {
       "path": "src/render/composite_ammo_visuals.js",
-      "sha256": "3ab7916f2276f1f7",
-      "bytes": 106380,
+      "sha256": "ecbbd5aa3f8e57af",
+      "bytes": 110577,
       "group": "core"
     },
     {
@@ -745,8 +745,8 @@
     },
     {
       "path": "src/render/enemy_status_readout.js",
-      "sha256": "c055f2d3865589e7",
-      "bytes": 3162,
+      "sha256": "ff8ad9b20f038eda",
+      "bytes": 3958,
       "group": "core"
     },
     {
@@ -793,8 +793,8 @@
     },
     {
       "path": "src/rune_config.js",
-      "sha256": "1d9053d81cbbe9f0",
-      "bytes": 40732,
+      "sha256": "4f5a8c2ce2614eb2",
+      "bytes": 24121,
       "group": "core"
     },
     {
@@ -805,8 +805,8 @@
     },
     {
       "path": "src/spawn_system.js",
-      "sha256": "a34fb5f68d1ed6d0",
-      "bytes": 247790,
+      "sha256": "a25e2d00d9d9f81b",
+      "bytes": 250125,
       "group": "core"
     },
     {
@@ -949,8 +949,8 @@
     },
     {
       "path": "src/ui/bullet_card.js",
-      "sha256": "7839a0050a1c78c7",
-      "bytes": 91047,
+      "sha256": "4514efe78e592e4b",
+      "bytes": 104952,
       "group": "core"
     },
     {
@@ -1075,8 +1075,8 @@
     },
     {
       "path": "src/ui/plinko_fusion_ui.js",
-      "sha256": "c565aca88d480aa0",
-      "bytes": 207307,
+      "sha256": "520d747c40149f5c",
+      "bytes": 207347,
       "group": "core"
     },
     {
@@ -1117,8 +1117,8 @@
     },
     {
       "path": "src/ui/rune_launcher.js",
-      "sha256": "990fa701ec74727e",
-      "bytes": 211757,
+      "sha256": "4d9b14412cac56ed",
+      "bytes": 208002,
       "group": "core"
     },
     {
@@ -1183,8 +1183,8 @@
     },
     {
       "path": "src/utils/ammo_readability.js",
-      "sha256": "513461b129a644a3",
-      "bytes": 17869,
+      "sha256": "296f9a372bd65888",
+      "bytes": 20763,
       "group": "core"
     },
     {

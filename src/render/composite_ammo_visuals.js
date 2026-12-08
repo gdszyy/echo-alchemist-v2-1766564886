@@ -91,12 +91,15 @@ function _refineRank(recipe, key) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// [Ver 17.1] 全属性五阶专精 × 浓缩转化（1 / 10 / 25 / 50 / 100 层 + 浓缩加持）
+// [Ver 17.1] 全属性五阶专精 × 浓缩转化（1 / 10 / 20 / 35 / 50 层 + 浓缩加持）
 // 所有视觉分级只从这里取数：契约模块可用时走契约，缺失时本地纯函数兜底。
 // ─────────────────────────────────────────────────────────────────────────────
-export const MASTERY_STOPS = Object.freeze([1, 10, 25, 50, 100]);
+export const MASTERY_STOPS = Object.freeze([1, 10, 20, 35, 50]);
 export const MASTERY_ROMAN = Object.freeze(['', 'Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ']);
 export const CONDENSED_MULTS = Object.freeze([1, 1.3, 1.7, 2.3, 3.2]);
+/** [Ver 17.2] 单属性层数硬上限与散射副弹硬上限（5 层 = 1 满副弹 → 50 层 = 10 满副弹） */
+export const MAX_ATTR_LAYERS = 50;
+export const MAX_SCATTER_CHILDREN = 10;
 export const VFX_ATTR_KEYS = Object.freeze([
     'damage', 'pyro', 'cryo', 'lightning', 'venom', 'pierce', 'bounce', 'multicast', 'scatter',
 ]);
@@ -130,15 +133,24 @@ function clampInt(value, min, max) {
     return Math.max(min, Math.min(max, n));
 }
 
-/** 五阶专精（0..5）：1/10/25/50/100 层门槛 + 浓缩阶加持，永不超过 5 阶 */
+/**
+ * [Ver 17.2] 引擎是否已升级到 50 层上限契约。
+ * 若尚未升级（仍导出旧的 100 层上限），一律用本文件内的 [1,10,20,35,50] 阀值，
+ * 避免渲染层跟随旧引擎把 20/35 层误读成二阶/三阶。
+ */
+function _contractSupports50() {
+    return !!(AttrScaling && Number(AttrScaling.MAX_BULLET_ATTR_LAYERS) === 50);
+}
+
+/** 五阶专精（0..5）：1/10/20/35/50 层门槛 + 精炼/浓缩阶加持，永不超过 5 阶 */
 export function getMasteryTier(stacks, condensedRank = 0) {
-    if (AttrScaling && typeof AttrScaling.getAttrMasteryTier === 'function') {
+    if (_contractSupports50() && typeof AttrScaling.getAttrMasteryTier === 'function') {
         try {
-            const t = AttrScaling.getAttrMasteryTier(stacks, condensedRank);
+            const t = AttrScaling.getAttrMasteryTier(Math.min(MAX_ATTR_LAYERS, Math.max(0, _n(stacks))), condensedRank);
             if (Number.isFinite(Number(t))) return clampInt(t, 0, 5);
         } catch { /* 兜底 */ }
     }
-    const n = Math.max(0, _n(stacks));
+    const n = Math.min(MAX_ATTR_LAYERS, Math.max(0, _n(stacks)));
     let raw = 0;
     for (let i = 0; i < MASTERY_STOPS.length; i++) if (n >= MASTERY_STOPS[i]) raw = i + 1;
     if (n > 0 || _n(condensedRank) > 0) raw = Math.max(1, raw + clampInt(condensedRank, 0, 4));
@@ -149,9 +161,9 @@ export function getMasteryTier(stacks, condensedRank = 0) {
 export function getAttrVfx(recipe, attrKey, stacks, condensedRank) {
     const rank = clampInt(condensedRank, 0, 4);
     const cond = getCondensedFor(recipe, attrKey);
-    if (AttrScaling && typeof AttrScaling.getAttrVfxProfile === 'function') {
+    if (_contractSupports50() && typeof AttrScaling.getAttrVfxProfile === 'function') {
         try {
-            const prof = AttrScaling.getAttrVfxProfile(attrKey, Math.max(0, _n(stacks)), rank);
+            const prof = AttrScaling.getAttrVfxProfile(attrKey, Math.min(MAX_ATTR_LAYERS, Math.max(0, _n(stacks))), rank);
             if (prof && typeof prof === 'object') {
                 const tier = clampInt(prof.tier, 0, 5);
                 return {
@@ -1049,8 +1061,8 @@ function _buildCompositeElements(p, recipe) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// [Ver 17.1] 全属性五阶特效（1 / 10 / 25 / 50 / 100 层 + 浓缩加持）
-// 每支只画自己阶位该有的东西：低阶克制、高阶叠加，永不把 100 层画成一团糊。
+// [Ver 17.1] 全属性五阶特效（1 / 10 / 20 / 35 / 50 层 + 浓缩加持）
+// 每支只画自己阶位该有的东西：低阶克制、高阶叠加，永不把 50 层画成一团糊。
 // ─────────────────────────────────────────────────────────────────────────────
 function _vfxRing(ctx, radius, color, width, blur) {
     ctx.strokeStyle = color;
@@ -1062,7 +1074,7 @@ function _vfxRing(ctx, radius, color, width, blur) {
     ctx.stroke();
 }
 
-/** 伤害：细红纹 → 炽亮熔脉 → 双层锯齿裂甲 → 灼金震波环 → 百层红金临界核 */
+/** 伤害：细红纹 → 炽亮熔脉 → 双层锯齿裂甲 → 灼金震波环 → 满阶红金临界核 */
 function drawDamageMastery(ctx, r, vfx, t) {
     const tier = vfx.tier;
     if (tier < 2) return;
@@ -1113,7 +1125,7 @@ function drawDamageMastery(ctx, r, vfx, t) {
         _vfxRing(ctx, r * 1.30, 'rgba(254, 240, 138, 0.55)', Math.max(0.8, r * 0.07), Math.max(1.5, r * 0.22));
     }
     if (tier >= 5) {
-        // Ⅴ 阶：百层红金临界核（红金双环 + 六向临界尖刺 + 心跳核）
+        // Ⅴ 阶：满阶红金临界核（红金双环 + 六向临界尖刺 + 心跳核）
         _vfxRing(ctx, r * 1.44, 'rgba(239, 68, 68, 0.9)', Math.max(1.4, r * 0.15), Math.max(3, r * 0.55));
         _vfxRing(ctx, r * 1.56, 'rgba(251, 191, 36, 0.8)', Math.max(1.0, r * 0.09), Math.max(2, r * 0.35));
         ctx.shadowColor = '#fde047';
@@ -1137,7 +1149,7 @@ function drawDamageMastery(ctx, r, vfx, t) {
     ctx.restore();
 }
 
-/** 火焰：单瓣火苗 → 双层内外焰 → 螺旋熔尾 → 火星风暴环 → 百层白金炽核 */
+/** 火焰：单瓣火苗 → 双层内外焰 → 螺旋熔尾 → 火星风暴环 → 满阶白金炽核 */
 function drawPyroMastery(ctx, r, vfx, t, angle) {
     const tier = vfx.tier;
     if (tier < 2) return;
@@ -1198,7 +1210,7 @@ function drawPyroMastery(ctx, r, vfx, t, angle) {
         }
     }
     if (tier >= 5) {
-        // Ⅴ 阶：百层白金炽核（白焰冠 + 橙金外浪）
+        // Ⅴ 阶：满阶白金炽核（白焰冠 + 橙金外浪）
         const crown = (t * 0.9) % 1;
         _vfxRing(ctx, r * (1.22 + crown * 0.5), `rgba(255, 237, 213, ${(0.6 * (1 - crown)).toFixed(2)})`, Math.max(1.0, r * 0.11), Math.max(2, r * 0.5));
         _vfxRing(ctx, r * 1.30, 'rgba(254, 249, 195, 0.92)', Math.max(1.3, r * 0.13), Math.max(3, r * 0.6));
@@ -1210,7 +1222,7 @@ function drawPyroMastery(ctx, r, vfx, t, angle) {
     ctx.restore();
 }
 
-/** 冰霜：寒晶折光 → 六棱冰盾 → 双层旋转冰棱阵 → 寒雾霜环 → 百层绝对零度星芒晶冠 */
+/** 冰霜：寒晶折光 → 六棱冰盾 → 双层旋转冰棱阵 → 寒雾霜环 → 满阶绝对零度星芒晶冠 */
 function drawCryoMastery(ctx, r, vfx, t) {
     const tier = vfx.tier;
     if (tier < 2) return;
@@ -1259,7 +1271,7 @@ function drawCryoMastery(ctx, r, vfx, t) {
         _vfxRing(ctx, r * (1.5 + haze * 0.7), `rgba(165, 243, 252, ${(0.4 * (1 - haze)).toFixed(2)})`, Math.max(1.4, r * 0.16), Math.max(2, r * 0.4));
     }
     if (tier >= 5) {
-        // Ⅴ 阶：百层绝对零度星芒晶冠（八向长星芒 + 冰白双环）
+        // Ⅴ 阶：满阶绝对零度星芒晶冠（八向长星芒 + 冰白双环）
         ctx.shadowColor = '#ecfeff';
         ctx.shadowBlur = Math.max(3, r * 0.55);
         ctx.strokeStyle = '#ecfeff';
@@ -1277,7 +1289,7 @@ function drawCryoMastery(ctx, r, vfx, t) {
     ctx.restore();
 }
 
-/** 闪电：单道细弧 → 双叉电弧 → 高压环形电晕 → 球形磁暴跳弧 → 百层白金高压雷网 */
+/** 闪电：单道细弧 → 双叉电弧 → 高压环形电晕 → 球形磁暴跳弧 → 满阶白金高压雷网 */
 function drawLightningMastery(ctx, r, vfx, t) {
     const tier = vfx.tier;
     if (tier < 2) return;
@@ -1338,7 +1350,7 @@ function drawLightningMastery(ctx, r, vfx, t) {
         }
     }
     if (tier >= 5) {
-        // Ⅴ 阶：百层白金高压雷网（六边形雷网 + 白金高压双环）
+        // Ⅴ 阶：满阶白金高压雷网（六边形雷网 + 白金高压双环）
         _vfxRing(ctx, r * 1.50, 'rgba(255, 255, 255, 0.9)', Math.max(1.2, r * 0.12), Math.max(3, r * 0.6));
         _vfxRing(ctx, r * 1.62, 'rgba(253, 224, 71, 0.78)', Math.max(1.0, r * 0.09), Math.max(2, r * 0.4));
         const nodes = 6;
@@ -1358,7 +1370,7 @@ function drawLightningMastery(ctx, r, vfx, t) {
     ctx.restore();
 }
 
-/** 剧毒：毒液边线 → 冒泡酸滴 → 环绕腐蚀孢子 → 毒雾拖尾 → 百层荧光剧毒核 */
+/** 剧毒：毒液边线 → 冒泡酸滴 → 环绕腐蚀孢子 → 毒雾拖尾 → 满阶荧光剧毒核 */
 function drawVenomMastery(ctx, r, vfx, t, angle) {
     const tier = vfx.tier;
     if (tier < 2) return;
@@ -1408,7 +1420,7 @@ function drawVenomMastery(ctx, r, vfx, t, angle) {
         }
     }
     if (tier >= 5) {
-        // Ⅴ 阶：百层荧光剧毒核（荧光双环 + 高亮毒核）
+        // Ⅴ 阶：满阶荧光剧毒核（荧光双环 + 高亮毒核）
         _vfxRing(ctx, r * 1.28, 'rgba(134, 239, 172, 0.9)', Math.max(1.3, r * 0.13), Math.max(3, r * 0.6));
         _vfxRing(ctx, r * 1.42, 'rgba(220, 252, 231, 0.75)', Math.max(0.9, r * 0.08), Math.max(2, r * 0.35));
         ctx.fillStyle = 'rgba(235, 255, 241, 0.92)';
@@ -1419,7 +1431,7 @@ function drawVenomMastery(ctx, r, vfx, t, angle) {
     ctx.restore();
 }
 
-/** 穿透（+X 朝向）：锐利矛尖 → 破风双翼 → 棱晶能量刃脊 → 音爆锥环 → 百层贯通裂空激波 */
+/** 穿透（+X 朝向）：锐利矛尖 → 破风双翼 → 棱晶能量刃脊 → 音爆锥环 → 满阶贯通裂空激波 */
 function drawPierceMastery(ctx, r, vfx, t) {
     const tier = vfx.tier;
     if (tier < 2) return;
@@ -1471,7 +1483,7 @@ function drawPierceMastery(ctx, r, vfx, t) {
         }
     }
     if (tier >= 5) {
-        // Ⅴ 阶：百层贯通裂空激波（三道全长的贯通白色激波）
+        // Ⅴ 阶：满阶贯通裂空激波（三道全长的贯通白色激波）
         ctx.shadowColor = '#f5d0fe';
         ctx.shadowBlur = Math.max(3, r * 0.5);
         for (let i = -1; i <= 1; i++) {
@@ -1487,7 +1499,7 @@ function drawPierceMastery(ctx, r, vfx, t) {
     ctx.restore();
 }
 
-/** 弹射：弹性粉环 → 双向压缩残影 → 双层回弹力场 → 动能音叉尾环 → 百层超弹性冲击波 */
+/** 弹射：弹性粉环 → 双向压缩残影 → 双层回弹力场 → 动能音叉尾环 → 满阶超弹性冲击波 */
 function drawBounceMastery(ctx, r, vfx, t, angle) {
     const tier = vfx.tier;
     if (tier < 2) return;
@@ -1544,7 +1556,7 @@ function drawBounceMastery(ctx, r, vfx, t, angle) {
         ctx.restore();
     }
     if (tier >= 5) {
-        // Ⅴ 阶：百层超弹性冲击波（大环 + 六向弹簧舌）
+        // Ⅴ 阶：满阶超弹性冲击波（大环 + 六向弹簧舌）
         const pulse = 1 + 0.06 * Math.sin(t * 6);
         _vfxRing(ctx, r * 1.52 * pulse, 'rgba(244, 114, 182, 0.85)', Math.max(1.4, r * 0.14), Math.max(3, r * 0.55));
         _vfxRing(ctx, r * 1.66 * pulse, 'rgba(251, 207, 232, 0.6)', Math.max(0.9, r * 0.08), Math.max(2, r * 0.3));
@@ -1613,7 +1625,7 @@ function drawMulticastMastery(ctx, r, vfx, t, angle) {
     ctx.restore();
 }
 
-/** Ⅴ 阶百层印章：金色阶位环 + 五枚刻痕（浓缩阶越高刻痕越亮）；卡片缩略图跳过以免糊成一团 */
+/** Ⅴ 阶满层印章：金色阶位环 + 五枚刻痕（浓缩阶越高刻痕越亮）；卡片缩略图跳过以免糊成一团 */
 function drawMasterySeal(ctx, r, p, t, isMicro = false) {
     if (isMicro) return;
     if (p.masteryTier < 4 && p.condensedTotalRank <= 0) return;
@@ -2274,67 +2286,79 @@ export function drawCompositeAmmo(ctx, recipe, opts = {}) {
         ctx.restore();
     }
 
-    // ── [Ver 17.1] Ⅴ 阶百层印章 / 浓缩临界金环（高阶与多属性浓缩的最终读数） ──
+    // ── [Ver 17.2] Ⅴ 阶满层印章 / 精炼专精词条金环（高阶与多属性词条的最终读数） ──
     drawMasterySeal(ctx, r, p, t, isMicro);
 
     ctx.restore();
 }
 
 /**
- * [Ver 17.0 B1] 散射编队唯一数据源。
+ * [Ver 17.2] 散射编队唯一数据源（20% / 层）。
  *
- * 与实战严格对称（src/combat/projectile_recipe.js scatterCopies）：
- *   full = Math.floor(level / 2)  → 100% 伤害副弹
- *   half = level % 2              → 50% 伤害副弹
- *   formation.length === 1 + full + half，其中恰有 1 枚 role === 'main'
+ * 契约 E（src/combat/attribute_scaling.js `computeScatterSplit`）：
+ *   full       = floor(layers / 5)         → 0..10 枚 100% 伤害副弹（5 层 = 1 满副弹）
+ *   partialLayers = layers % 5             → 0..4 层
+ *   partialShare  = partialLayers * 0.2    → 0 / 0.2 / 0.4 / 0.6 / 0.8 伤害继承
+ *   partialScale  = 0.56 + 0.34 * share    → 0.56 / 0.628 / 0.696 / 0.764 / 0.832
+ *   总弹数：layer 0 → 1（仅主弹）；1/3/5/16/25/50 → 2/2/3/5/7/11。
+ * 硬上限：单属性 50 层，副弹 10 枚（11 弹），**绝不可能画出溢出卡片**。
  *
- * [Ver 17.1] 物理封顶 1 主 + 8 副 = 9 弹：副弹总数超过 8 时不再增长，
- * 超额层数折算为数组上的 `isOverdriven / overflow / condensedMult`（drawScatterFormation
- * 据此给主弹画浓缩金环与高压编队徽记），绝不把 100 层画成 51 颗溢出卡片。
+ * 视觉分档：
+ *   main    : dmgShare 1.00，scale 1.00，居中、z=2、唯一带稀有度环
+ *   full    : dmgShare 1.00，scale 0.90，内环 6 枚 + 外环 4 枚（双环对称扇面）
+ *   partial : dmgShare 0.2..0.8，scale 0.56..0.832，落在主弹正后方（一眼读继承比例）
  *
- * 视觉分档（解决「两层散射 3 枚等大品字区分不开、副弹不按伤害分档变小」）：
- *   main : dmgShare 1.0，scale 1.00，居中、z = 2（永远最后绘制 = 最上层），唯一带稀有度环
- *   full : dmgShare 1.0，scale 0.90，左右对称侧位、无环、z = 1（等伤不萎缩，靠无环 + 侧位区分主从）
- *   half : dmgShare 0.5，scale 0.66，主弹正后方、无环、z = 0（一眼体现 50% 伤害比例）
- *
- * @param {number} scatterLevel 散射层数（recipe.scatter）
+ * @param {number} scatterLevel 散射层数（recipe.scatter，钳制 0..50）
  * @param {number} radius       主弹半径（px）
- * @param {{angleMult?: number}} [opts] angleMult 收窄左右展开夹角（散射矩阵 / 散射共鸣），默认 1
- * @returns {Array<{role:'main'|'full'|'half', dmgShare:number, scale:number, dx:number, dy:number, z:number, ring:boolean, fanDeg:number}>}
- *          dx/dy 为屏幕坐标偏移（dx 右正、dy 下正），数组按 z 升序返回，直接顺序绘制即可让主弹压在最上层
+ * @param {{angleMult?: number, condensedRank?: number, affixLevel?: number, tier?: number}} [opts]
+ * @returns {Array<{role:'main'|'full'|'partial'|'half', dmgShare:number, scale:number, dx:number, dy:number, z:number, ring:boolean, fanDeg:number}>}
  */
 export function getScatterFormation(scatterLevel = 0, radius = 8, opts = {}) {
-    const lv = Math.max(0, Math.floor(Number(scatterLevel) || 0));
+    const rawLv = Math.max(0, Math.floor(Number(scatterLevel) || 0));
+    const lv = Math.min(MAX_ATTR_LAYERS, rawLv);
     const r = Math.max(1, Number(radius) || 8);
     const rawMult = Number(opts?.angleMult);
     const angleMult = Math.max(0.15, Math.min(2.5, Number.isFinite(rawMult) && rawMult > 0 ? rawMult : 1));
-    // [Ver 17.1] 物理封顶：1 主 + 8 副 = 9 弹（严禁 100 层画出 51 颗溢出卡片）
-    // 拆分口径与 src/combat/attribute_scaling.js `computeScatterSplit` 完全同源
+
+    // 拆分口径与契约 `computeScatterSplit` 完全同源；引擎未升级时用契约 E 同式本地回退
     const split = (AttrScaling && typeof AttrScaling.computeScatterSplit === 'function')
         ? AttrScaling.computeScatterSplit(lv)
         : null;
-    const MAX_COPIES = 8;
-    const fullCount = split ? split.fullCopies : Math.min(MAX_COPIES, Math.floor(lv / 2));
-    const halfCount = split ? split.halfCopies : Math.min(Math.max(0, MAX_COPIES - fullCount), lv % 2);
-    const physicalCopies = fullCount + halfCount;
-    const overflow = split ? split.overflow : Math.max(0, lv - (fullCount * 2 + halfCount));
+    const contractPartial = !!split && Number.isFinite(Number(split.partialShare));
+
+    let fullCount, partialCount, partialShare, partialScale;
+    if (contractPartial) {
+        fullCount = clampInt(split.full ?? split.fullCopies, 0, MAX_SCATTER_CHILDREN);
+        const rawPartial = clampInt(split.partialCount ?? split.half ?? 0, 0, 1);
+        partialShare = Math.max(0, Math.min(0.8, _n(split.partialShare)));
+        partialCount = rawPartial > 0 && partialShare > 0 ? 1 : 0;
+        partialScale = _n(split.partialScale) > 0 ? _n(split.partialScale) : (0.56 + 0.34 * partialShare);
+    } else {
+        fullCount = Math.min(MAX_SCATTER_CHILDREN, Math.floor(lv / 5));
+        const partialLayers = lv % 5;
+        partialShare = Math.round(partialLayers * 20) / 100;
+        partialCount = partialLayers > 0 ? 1 : 0;
+        partialScale = partialCount ? Math.round((0.56 + 0.34 * partialShare) * 1000) / 1000 : 0;
+    }
+
+    const physicalCopies = Math.min(MAX_SCATTER_CHILDREN, fullCount + partialCount);
+    // 超过 50 层（旧存档）的层数不再画卡片，只留浓缩元数据（新盘不会出现）
+    const overflow = Math.max(0, rawLv - MAX_ATTR_LAYERS);
     const condensedRank = clampInt(opts?.condensedRank, 0, 4);
-    // 与引擎同口径（`projectile_recipe.scatterCopies.condensedDamageMult`）：
-    // 溢层化能只算溢出部分，**不再叠加散射浓缩倍率**（引擎未把 ×2.3 计进主弹伤害，渲染不得虚报）。
     const overflowMult = Math.round((1 + 0.35 * Math.log1p(overflow / 6)) * 100) / 100;
     const condensedMult = overflowMult;
     const toDeg = (rad) => Math.round((rad * 180) / Math.PI * 10) / 10;
 
     const formation = [];
 
-    // ── half（0.5 伤害）：仅 1 枚，落在主弹正后方，尺寸明显更小 ──
-    for (let i = 0; i < halfCount; i++) {
+    // ── partial（0.2..0.8 伤害继承）：仅 1 枚，落在主弹正后方，尺寸按继承比例缩小 ──
+    if (partialCount > 0) {
         const dx = 0;
         const dy = r * 0.96;
         formation.push({
-            role: 'half',
-            dmgShare: 0.5,
-            scale: 0.66,
+            role: 'partial',
+            dmgShare: partialShare,
+            scale: partialScale,
             dx,
             dy,
             z: 0,
@@ -2343,8 +2367,8 @@ export function getScatterFormation(scatterLevel = 0, radius = 8, opts = {}) {
         });
     }
 
-    // ── full（1.0 伤害）：左右对称展开成扇形，等伤不萎缩，靠无环 + 侧位区分主从 ──
-    // 对称排布：枚数为偶数时左右成对；为奇数时多出的一枚居中前压（仍是 full 档，无环）
+    // ── full（1.0 伤害）：双环对称扇面，内环 6 枚（±0°..±50°）+ 外环 4 枚（±20°/±40°） ──
+    // 偶数左右成对；奇数多出的一枚居中前压（仍是 full 档，无环）
     const fullSlots = [];
     if (fullCount % 2 === 1) fullSlots.push({ side: 0, tier: 1 });
     for (let tier = 1; fullSlots.length < fullCount; tier++) {
@@ -2352,10 +2376,11 @@ export function getScatterFormation(scatterLevel = 0, radius = 8, opts = {}) {
         if (fullSlots.length < fullCount) fullSlots.push({ side: -1, tier });
     }
     for (const slot of fullSlots) {
-        const lateral = r * (1.02 + 0.20 * (slot.tier - 1)) * angleMult;
+        // tier 1..5 逐环外推：近侧位 → 宽扇面 → 外环远位（横向与纵向同步放大）
+        const lateral = r * (0.98 + 0.19 * (slot.tier - 1)) * angleMult;
         const forward = slot.side === 0
-            ? r * (0.95 + 0.26 * (slot.tier - 1))
-            : r * (0.34 + 0.30 * (slot.tier - 1));
+            ? r * (0.92 + 0.22 * (slot.tier - 1))
+            : r * (0.30 + 0.28 * (slot.tier - 1));
         const dx = slot.side * lateral;
         const dy = -forward;
         formation.push({
@@ -2382,9 +2407,8 @@ export function getScatterFormation(scatterLevel = 0, radius = 8, opts = {}) {
         fanDeg: 0,
     });
 
-    // 按 z 升序（drawing order）：half → full → main
+    // 按 z 升序（drawing order）：partial → full → main
     formation.sort((a, b) => a.z - b.z);
-    // [Ver 17.1] 超额层数不退化成溢出卡片，改为数组上的浓缩元数据（消费方直接读，永不改 length 语义）
     formation.isOverdriven = overflow > 0;
     formation.overflow = overflow;
     formation.overflowMult = overflowMult;
@@ -2393,11 +2417,17 @@ export function getScatterFormation(scatterLevel = 0, radius = 8, opts = {}) {
     formation.damageMult = overflowMult;
     formation.condensedMult = condensedMult;
     formation.physicalCopies = physicalCopies;
-    formation.maxCopies = MAX_COPIES;
+    formation.maxCopies = MAX_SCATTER_CHILDREN;
     formation.totalShots = physicalCopies + 1;
     formation.scatterLevel = lv;
+    formation.partialShare = partialShare;
+    formation.partialScale = partialScale;
+    formation.fullCopies = fullCount;
+    formation.tier = clampInt(opts?.tier, 0, 5) || getMasteryTier(lv, 0);
+    formation.affixLevel = clampInt(opts?.affixLevel, 0, 4);
     return formation;
 }
+
 
 /**
  * 兼容壳：保留旧 `getScatterStackOffsets(level, radius)` 导出与 u/v 轴序语义。
@@ -2421,8 +2451,12 @@ export function getScatterStackOffsets(scatterLevel = 0, radius = 8) {
  * 溢出层数以 `formation.condensedMult` 明码读给玩家（如 100 层 → ×1.95）。
  */
 function drawScatterOverdriveSeal(ctx, x, y, r, formation, p, opts = {}) {
-    if (!formation || formation.isOverdriven !== true) return;
+    if (!formation) return;
     const mult = Number(formation.condensedMult) || 1;
+    const tier = clampInt(formation.tier, 0, 5);
+    const affixLevel = clampInt(formation.affixLevel, 0, 4);
+    // [Ver 17.2] 触发条件：旧存档溢出 / Ⅳ+ 阶 / 已觉醒星簇合击词条
+    if (formation.isOverdriven !== true && tier < 4 && affixLevel <= 0) return;
     const t = Number.isFinite(opts.time) ? opts.time : 0;
     const spin = t * 0.8;
     ctx.save();
@@ -2442,11 +2476,12 @@ function drawScatterOverdriveSeal(ctx, x, y, r, formation, p, opts = {}) {
     ctx.beginPath();
     ctx.arc(0, 0, r * 1.62, 0, Math.PI * 2);
     ctx.stroke();
-    // 2) 高压编队徽记：8 枚副弹卡位铭牌 + 浓缩阶刻痕
+    // 2) 高压编队徽记：副弹卡位铭牌（每 5 层 1 枚，最多 10 枚）+ 浓缩/词条刻痕
     ctx.shadowBlur = Math.max(2, r * 0.35);
     ctx.fillStyle = '#fef3c7';
-    for (let i = 0; i < (formation.physicalCopies || 8); i++) {
-        const a = spin + (i / (formation.physicalCopies || 8)) * Math.PI * 2;
+    const plates = Math.max(1, Math.min(MAX_SCATTER_CHILDREN, formation.fullCopies || formation.physicalCopies || 10));
+    for (let i = 0; i < plates; i++) {
+        const a = spin + (i / plates) * Math.PI * 2;
         const px = Math.cos(a) * r * 1.62;
         const py = Math.sin(a) * r * 1.62;
         ctx.save();
@@ -2455,7 +2490,7 @@ function drawScatterOverdriveSeal(ctx, x, y, r, formation, p, opts = {}) {
         ctx.fillRect(-1, -Math.max(1, r * 0.09), 2, Math.max(2, r * 0.18));
         ctx.restore();
     }
-    const ticks = Math.max(1, Math.min(5, Math.round((mult - 1) * 4) + 1));
+    const ticks = Math.max(1, Math.min(5, Math.round((mult - 1) * 4) + 1 + affixLevel));
     ctx.fillStyle = '#fde68a';
     for (let i = 0; i < ticks; i++) {
         const a = -spin * 1.6 + (i / 5) * Math.PI * 2 - Math.PI / 2;
@@ -2489,10 +2524,11 @@ export function drawScatterFormation(ctx, recipe, opts = {}) {
     const formation = getScatterFormation(p.scatter, r, {
         angleMult: opts.angleMult,
         condensedRank: p.vfxTiers.scatter.condensedRank,
+        affixLevel: clampInt(recipe?._refinementMastery?.scatter?.level, 0, 4),
+        tier: p.vfxTiers.scatter.tier,
     });
     const baseX = Number(opts.x) || 0;
     const baseY = Number(opts.y) || 0;
-    const overdriven = formation.isOverdriven === true;
     drawScatterOverdriveSeal(ctx, baseX, baseY, r, formation, p, opts);
     for (const entry of formation) {
         const isMain = entry.role === 'main';

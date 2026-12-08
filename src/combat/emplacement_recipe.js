@@ -162,33 +162,10 @@ export function applyFiringModifiers(game, finalRecipe, remaining, isRoundOpenin
     }
     // --- [符文词条-A] 拦截逻辑结束 ---
 
-    // --- [属性共鸣] 超载共鸣：注入 baseOverchargeBonus，并按 costReduction 削减 bounce/pierce ---
-    if ((finalRecipe.overcharge || 0) > 0) {
-        const ocRes = game.activeElementResonances && game.activeElementResonances['overcharge'];
-        const ocResParams = ocRes ? ocRes.params : null;
-        if (ocResParams) {
-            finalRecipe.overcharge = (finalRecipe.overcharge || 0) + (ocResParams.baseOverchargeBonus || 0);
-        }
-        // costReduction: 0 = 完全削减50%, 1.0 = 不削减
-        const costReduction = ocResParams ? Math.min(1.0, Math.max(0, ocResParams.costReduction || 0)) : 0;
-        // 削减系数 = 0.5 + 0.5 * costReduction（默认无共鸣时削减一半，共鸣后逐步还原）
-        const keepRatio = 0.5 + 0.5 * costReduction;
-        if ((finalRecipe.bounce || 0) > 0) {
-            finalRecipe.bounce = Math.floor((finalRecipe.bounce || 0) * keepRatio);
-        }
-        if ((finalRecipe.pierce || 0) > 0) {
-            finalRecipe.pierce = Math.floor((finalRecipe.pierce || 0) * keepRatio);
-        }
-    }
-
-    // --- [属性共鸣] 毒素共鸣：注入 baseVenomBonus（基础毒素属性加成） ---
-    if ((finalRecipe.venom || 0) > 0) {
-        const venomRes = game.activeElementResonances && game.activeElementResonances['venom'];
-        const venomResParams = venomRes ? venomRes.params : null;
-        if (venomResParams) {
-            finalRecipe.venom = (finalRecipe.venom || 0) + (venomResParams.baseVenomBonus || 0);
-        }
-    }
+    // --- [Ver 17.2] 符文属性共鸣已取消 ---
+    // 超载 / 毒素等非加层效果改由子弹自身的分阶专属强化（resolveBulletAttrPerks）与
+    // 精炼专精词条（resolveBulletRefinementAffixes）提供，发射管线不再读写 activeElementResonances，
+    // 也不再通过共鸣向配方加任何属性层数。
 
     // --- [遗物 Hook] 雷暴线圈 (thunder_coil) ---
     // 将连射火力改造成闪电链保底次数；不增加 lightning 层数，避免膨胀闪电伤害/温度。

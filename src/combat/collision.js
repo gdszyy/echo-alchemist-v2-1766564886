@@ -15,6 +15,24 @@
 import { CONFIG } from '../config.js';
 import { Vec2 } from '../entities.js';
 import { getLaserBeamWidth, traceEnemyContact } from './collision_shapes.js';
+import * as AttrScalingV2 from './attribute_scaling.js';
+
+// [Ver 17.2] 子弹自身分阶强化 / 精炼专精词条读取（符文属性共鸣已取消，本文件不再读 this.activeElementResonances）
+function _v172AttrPerks(recipe) {
+    try {
+        if (typeof AttrScalingV2.resolveBulletAttrPerks === 'function') {
+            return AttrScalingV2.resolveBulletAttrPerks(recipe) || {};
+        }
+    } catch (err) { /* 契约未就位时降级为无加成 */ }
+    return {};
+}
+
+function _v172AffixLevel(recipe, attrKey) {
+    const mastery = recipe && typeof recipe === 'object' ? recipe._refinementMastery : null;
+    const entry = mastery && typeof mastery === 'object' ? mastery[attrKey] : null;
+    const lv = Math.floor(Number(entry && entry.level) || 0);
+    return Math.max(0, Math.min(4, lv));
+}
 
 // ═══════════════════════════════════════════════════════════════════════════
 // [v15.4] 玩家弹 / 激光 × 活体晶石敌晶弹 · 纯碰撞函数（03 §A.4）
@@ -458,20 +476,20 @@ export const CollisionSystem = {
         // 【普通模式】：穿透衰减 + 概率折射（原有逻辑）
         // ═════════════════════════════════════════════════════════════════════
 
-        // --- [属性共鸣] 激光共鸣：读取共鸣参数，增强激光命中额外升温和伤害倍率 ---
-        const laserResonance = this.activeElementResonances && this.activeElementResonances['laser'];
-        const laserResParams = laserResonance ? laserResonance.params : null;
-        // 共鸣提供的激光命中额外升温：+3/+8/+15°
-        const laserTempBonus = laserResParams ? (laserResParams.laserTempBonus || 0) : 0;
-        // 共鸣整体激光伤害倍率：1.0/1.2/1.5
-        const laserMultiplier = laserResParams ? (laserResParams.laserMultiplier || 1.0) : 1.0;
+        // [Ver 17.2] 符文属性共鸣取消：`laser` 为单层特殊属性（无分阶强化、无精炼词条），
+        // 不再叠加共鸣升温与共鸣伤害倍率；升温改由「炽热光线」等词条驱动（见下）。
+        const laserMultiplier = 1.0;
 
-        // 按穿透顺序施加衰减伤害：第 n 个目标（0-indexed）受到 原始伤害 × 0.5^n
-        // --- [属性共鸣] 穿透共鸣：读取 pierceDecayReduction，降低激光穿透衰减 ---
-        const _pierceResForLaser = this.activeElementResonances && this.activeElementResonances['pierce'];
-        const _pierceResParamsForLaser = _pierceResForLaser ? _pierceResForLaser.params : null;
-        const _laserPierceDecayReduction = _pierceResParamsForLaser ? (_pierceResParamsForLaser.pierceDecayReduction || 0) : 0;
-        // 衰减底数：默认 0.5，共鸣可提升至 0.7（二阶 +0.2）或 0.9（三阶 +0.4）
+        // 按穿透顺序施加衰减伤害：第 n 个目标（0-indexed）受到 原始伤害 × 衰减底数^n
+        // [Ver 17.2] 穿透衰减降低改由子弹自身分阶强化（pierce.pierceDecayReduction，最高 +0.40）
+        // 与精炼词条【裂甲穿心】（每级 +0.05）驱动；共鸣读取已删除。
+        const _v172Perks = _v172AttrPerks(recipe);
+        const _v172PierceAffixLv = _v172AffixLevel(recipe, 'pierce');
+        const _laserPierceDecayReduction = Math.min(
+            0.60,
+            (Number(_v172Perks?.pierce?.pierceDecayReduction) || 0) + 0.05 * _v172PierceAffixLv
+        );
+        // 衰减底数：默认 0.5，宗阶穿透可提升至 0.9（+0.40）
         const _laserDecayBase = Math.min(0.95, 0.5 + _laserPierceDecayReduction);
         // [打击感] 激光穿透敌人：小幅高频持续震动 (已降低 40%)
         if (hits.length > 0 && typeof this.triggerScreenShakeAdvanced === 'function') {
@@ -481,7 +499,7 @@ export const CollisionSystem = {
         }
         hits.forEach((hit, index) => {
             const damageMultiplier = Math.pow(_laserDecayBase, index);
-            // [属性共鸣] 应用激光共鸣伤害倍率
+            // [Ver 17.2] 共鸣取消后 laserMultiplier 恒为 1.0（保留字段供后续词条扩展）
             const prismFactor = hit.enemy.affixes?.includes('prism') ? CONFIG.balance.affixes.prismLaserDeflect ?? 0.5 : 1;
             const attenuatedDamage = recipe.damage * damageMultiplier * laserMultiplier * prismFactor;
             // 构造衰减后的配方，仅覆盖 damage 字段，其余属性保持不变
@@ -491,14 +509,6 @@ export const CollisionSystem = {
             hitEnemiesSet.add(hit.enemy);
             // 视觉：受击点特效
             if (random() < 0.3) this.spawn_createParticle(hit.projX, hit.projY, '#fff', 'spark');
-
-            // [属性共鸣] 激光共鸣：命中后额外升温
-            if (laserTempBonus > 0) {
-                hit.enemy.applyTemp(laserTempBonus);
-                if (laserTempBonus >= 8 && random() < 0.4) {
-                    this.spawn_createParticle(hit.projX, hit.projY, '#fde68a', 'spark');
-                }
-            }
 
             // [炽热光线词条] Hook：激光命中敌人时额外升温（每 0.5s 触发一次，由持续照射状态机驱动）
             const blazingBeamFx = this.activeRunewordEffects && this.activeRunewordEffects['blazing_beam'];
@@ -525,12 +535,9 @@ export const CollisionSystem = {
             const isLastHit  = (index === hits.length - 1);
             const isRefractionTriggerHit = bounce > pierce ? isFirstHit : isLastHit;
             if (refractionAllowed && isRefractionTriggerHit && bouncesLeft > 0 && remainLen > 10) {
-                // 折射概率：(基础 + 每层 bounce 加成 + 共鸣加成) × 层级衰减系数^depth，上限 maxChance
-                // --- [属性共鸣] 激光共鸣：读取 laserRefractionBonus 提升折射基础概率 ---
-                const _laserResForRf = this.activeElementResonances && this.activeElementResonances['laser'];
-                const _laserResParamsForRf = _laserResForRf ? _laserResForRf.params : null;
-                const _laserRfBonus = _laserResParamsForRf ? (_laserResParamsForRf.laserRefractionBonus || 0) : 0;
-                const baseChance = Math.min(rfMaxChance, rfBaseChance + _laserRfBonus + bouncesLeft * rfBounceBonus);
+                // 折射概率：(基础 + 每层 bounce 加成) × 层级衰减系数^depth，上限 maxChance
+                // [Ver 17.2] 共鸣加成已删除：折射次数/概率只由 bounce 层数驱动（单一事实源）
+                const baseChance = Math.min(rfMaxChance, rfBaseChance + bouncesLeft * rfBounceBonus);
                 const triggerChance = baseChance * Math.pow(rfDepthDecay, refractionDepth);
                 if (random() < triggerChance) {
                     // 在折射半径内寻找合法目标（排除已命中的敌人）

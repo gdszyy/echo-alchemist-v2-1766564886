@@ -265,15 +265,16 @@ check('A7 7-second safety cap: patrolFrames >= 420 forces a recall and a clean e
 /* ══════════════════════════════════════════════════════════════════════════════
  * B. 百层尺寸与五阶 VFX
  * ═══════════════════════════════════════════════════════════════════════════════ */
-console.log('\n[Check B] 百层尺寸剖面与九属性五阶 VFX');
+console.log('\n[Check B] 50 层尺寸剖面与九属性五阶 VFX');
 
-const LEVELS = [1, 10, 25, 50, 100];
+const LEVELS = [1, 3, 5, 10, 15, 20, 25, 30, 35, 40, 45, 49, 50];
 
-check('B1 computeProjectileSizeProfile is strictly increasing for all 9 attrs and respects the 16px / 12.5px caps', () => {
+check('B1 computeProjectileSizeProfile is strictly increasing up to the 50-layer cap for all 9 attrs and respects the 16px / 12.5px caps', () => {
     for (const key of AttrScaling.STACKABLE_ATTR_KEYS) {
+        const strictLevels = [1, 3, 5, 10, 15, 20, 25, 30];
         let prevVisual = 0;
         let prevWeight = 0;
-        for (const n of LEVELS) {
+        for (const n of strictLevels) {
             const p = AttrScaling.computeProjectileSizeProfile({ [key]: n });
             assert.ok(p.visualRadius <= 16, `${key}=${n} 视觉半径必须 ≤ 16（实测 ${p.visualRadius}）`);
             assert.ok(p.collisionRadius <= 12.5, `${key}=${n} 碰撞半径必须 ≤ 12.5（实测 ${p.collisionRadius}）`);
@@ -282,6 +283,23 @@ check('B1 computeProjectileSizeProfile is strictly increasing for all 9 attrs an
             prevVisual = p.visualRadius;
             prevWeight = p.powerWeight;
         }
+        // 视觉软顶 16px / 碰撞顶 12.5px 之后只允许持平，绝不允许回落
+        let softVisual = prevVisual;
+        let softWeight = prevWeight;
+        for (const n of [35, 40, 45, 49, 50]) {
+            const p = AttrScaling.computeProjectileSizeProfile({ [key]: n });
+            assert.ok(p.visualRadius >= softVisual && p.visualRadius <= 16, `${key}=${n} 软顶后必须持平且 ≤ 16（实测 ${p.visualRadius}）`);
+            assert.ok(p.collisionRadius <= 12.5);
+            assert.ok(p.powerWeight > softWeight, `${key}=${n} powerWeight 在软顶后仍必须递增`);
+            softVisual = p.visualRadius;
+            softWeight = p.powerWeight;
+        }
+        if (key === 'damage') assert.equal(softVisual, 15.5, 'damage 50 层必须到达 15.5px 视觉软顶');
+        const capped = AttrScaling.computeProjectileSizeProfile({ [key]: 50 });
+        const over = AttrScaling.computeProjectileSizeProfile({ [key]: 100 });
+        assert.equal(over.visualRadius, capped.visualRadius, `${key} 超过 50 层后尺寸必须硬封顶`);
+        assert.equal(over.powerWeight, capped.powerWeight);
+        assert.equal(capped.masteryTier, 5, `${key} 50 层必须达到Ⅴ阶`);
     }
     const empty = AttrScaling.computeProjectileSizeProfile({});
     assert.ok(empty.visualRadius > 0 && Number.isFinite(empty.visualRadius), '空配方也必须给出正的有限半径');
@@ -297,10 +315,10 @@ check('B2 damage=3 + pyro=100 is visibly bigger than a base bullet and reaches m
     assert.ok(fat.visualRadius <= 16);
 });
 
-check('B3 extractCompositeProfile yields tier 1/2/3/4/5 for all 9 attributes at 1/10/25/50/100 layers', () => {
+check('B3 extractCompositeProfile yields tier 1/2/3/4/5 at 1/10/20/35/50 layers (and stays 5 above the cap)', () => {
     for (const key of AmmoVisuals.VFX_ATTR_KEYS) {
-        const tiers = LEVELS.map((n) => AmmoVisuals.extractCompositeProfile({ [key]: n }).vfxTiers[key].tier);
-        assert.deepEqual(tiers, [1, 2, 3, 4, 5], `${key} 的五阶必须严格是 1/2/3/4/5（实测 ${JSON.stringify(tiers)}）`);
+        const tiers = [1, 10, 20, 35, 50, 100].map((n) => AmmoVisuals.extractCompositeProfile({ [key]: n }).vfxTiers[key].tier);
+        assert.deepEqual(tiers, [1, 2, 3, 4, 5, 5], `${key} 的五阶（1/10/20/35/50）必须严格是 1/2/3/4/5（实测 ${JSON.stringify(tiers)}）`);
     }
     const special = AmmoVisuals.extractCompositeProfile({ laser: 9, overcharge: 7, echo: 5 });
     assert.equal(special.isLaser, true);
@@ -308,52 +326,66 @@ check('B3 extractCompositeProfile yields tier 1/2/3/4/5 for all 9 attributes at 
     assert.equal(special.echo, 1, 'echo 视觉必须钳到 1');
 });
 
-check('B4 getScatterFormation(100) caps at 9 pellets with isOverdriven and keeps main > full > half', () => {
+check('B4 getScatterFormation(100) caps at 11 pellets (10 full + main) with isOverdriven and main > full > partial', () => {
     const f = AmmoVisuals.getScatterFormation(100, 8);
-    assert.equal(f.length, 9, `100 层散射必须封顶 1 主 + 8 副 = 9 弹（实测 ${f.length}）`);
-    assert.equal(f.isOverdriven, true, '超额散射必须标记 isOverdriven');
-    assert.equal(f.physicalCopies, 8);
-    assert.equal(f.overflow, 84);
-    assert.ok(Math.abs(f.condensedMult - 1.95) < 0.01, `溢层化能倍率应为 ×1.95（实测 ${f.condensedMult}）`);
+    assert.equal(f.length, 11, `100 层散射必须钳到 50 层再封顶 1 主 + 10 副 = 11 弹（实测 ${f.length}）`);
+    assert.equal(f.isOverdriven, true, '超过 50 层必须标记 isOverdriven');
+    assert.equal(f.physicalCopies, 10);
+    assert.equal(f.overflow, 50);
+    assert.ok(Math.abs(f.condensedMult - 1.78) < 0.01, `溢层化能倍率应为 ×1.78（实测 ${f.condensedMult}）`);
     const mains = f.filter((e) => e.role === 'main');
     const rings = f.filter((e) => e.ring === true);
     assert.equal(mains.length, 1, '必须恰有 1 枚 main');
     assert.equal(f[f.length - 1].role, 'main', 'main 必须排在最后（最后绘制、压在最上层）');
     assert.equal(rings.length, 1, '全阵型只能有 1 枚带稀有度环（main）');
     assert.ok(mains[0].scale === 1.0);
+    assert.ok(f.filter((e) => e.role === 'full').length === 10);
     assert.ok(f.filter((e) => e.role === 'full').every((e) => e.scale === 0.90));
-    assert.ok(f.filter((e) => e.role === 'half').every((e) => e.scale === 0.66));
+    assert.equal(f.some((e) => e.role === 'half'), false, 'half 档已退役');
+    // 50 层（未溢出）不得误报 overdrive
+    assert.equal(AmmoVisuals.getScatterFormation(50, 8).isOverdriven, false);
 });
 
-check('B5 Projectile.calculateVisualParams multiplies scatterScale once (main 1.00 > full 0.90 > half 0.66)', () => {
-    const cfg = { damage: 6, scatter: 2 };
+check('B5 Projectile.calculateVisualParams multiplies scatterScale once (main 1.00 > full 0.90 > partial 0.56+0.34×share)', () => {
+    const cfg = { damage: 6, scatter: 4 };
     const main = Projectile.calculateVisualParams({ ...cfg, _scatterRole: 'main' }, false);
     const full = Projectile.calculateVisualParams({ ...cfg, _scatterRole: 'full' }, true);
-    const half = Projectile.calculateVisualParams({ ...cfg, _scatterRole: 'half' }, true);
-    assert.ok(main.radius > full.radius && full.radius > half.radius, `必须 main > full > half（${main.radius} / ${full.radius} / ${half.radius}）`);
-    assert.ok(Math.abs(half.radius / main.radius - 0.66) < 0.02, 'half/main 必须等于单次 0.66 散射缩放（无二次误缩）');
-    assert.ok(main.visualRadius <= 16 && half.visualRadius <= 16, '视觉半径封顶 16px');
+    const partial = (share) => Projectile.calculateVisualParams({
+        ...cfg, _scatterRole: 'partial', _scatterPartialShare: share, _scatterInheritRatio: share,
+    }, true);
+    const low = partial(0.2);
+    const high = partial(0.8);
+    assert.ok(main.radius > full.radius && full.radius > high.radius && high.radius > low.radius,
+        `必须 main > full > partial(0.8) > partial(0.2)（${main.radius} / ${full.radius} / ${high.radius} / ${low.radius}）`);
+    assert.ok(Math.abs(full.radius / main.radius - 0.9) < 0.01, 'full/main 必须是单次 0.90 缩放');
+    assert.ok(Math.abs(low.radius / main.radius - (0.56 + 0.34 * 0.2)) < 0.01, 'partial(0.2)/main 必须等于 0.628（无二次误缩）');
+    assert.ok(Math.abs(high.radius / main.radius - (0.56 + 0.34 * 0.8)) < 0.01, 'partial(0.8)/main 必须等于 0.832（无二次误缩）');
+    assert.ok(main.visualRadius <= 16 && low.visualRadius <= 16, '视觉半径封顶 16px');
     assert.ok(main.radius >= 1);
 });
 
 /* ══════════════════════════════════════════════════════════════════════════════
  * C. 物理上限与浓缩倍率
  * ═══════════════════════════════════════════════════════════════════════════════ */
-console.log('\n[Check C] 物理硬上限（散射 8 / 连射 12 / 穿透 10 / 弹跳 14）与溢层化能');
+console.log('\n[Check C] 物理硬上限（散射 10 / 连射 12 / 穿透 10 / 弹跳 14）');
 
-check('C1 scatter=100 caps at 8 physical copies inside ±0.9075rad with overflow converted to damage', () => {
+check('C1 scatter=100 clamps to 50 layers: 10 full copies, 11 shots, no overflow compression, fan locked at ±0.9075rad', () => {
     const p = AttrScaling.computeAttrScalingProfile({ scatter: 100 });
-    assert.equal(p.scatter.physicalCopies, 8);
-    assert.equal(p.scatter.fullCopies, 8);
-    assert.equal(p.scatter.halfCopies, 0);
-    assert.equal(p.scatter.overflow, 84);
-    assert.equal(p.scatter.fanHalfRad, 0.9075);
-    assert.ok(Math.abs(p.scatter.damageMult - 1.9478) < 0.001, `溢层化能倍率应为 1.9478（实测 ${p.scatter.damageMult}）`);
+    assert.equal(p.scatter.layers, 50, '散射必须在 50 层封顶');
+    assert.equal(p.scatter.full, 10);
+    assert.equal(p.scatter.physicalCopies, 10);
+    assert.equal(p.scatter.totalShots, 11);
+    assert.equal(p.scatter.partialCount, 0);
+    assert.equal(p.scatter.overflow, 0, '17.2 起散射不再有溢层压缩');
+    assert.equal(p.scatter.condensedDamageMult, 1);
+    assert.equal(p.scatter.fanHalfAngleRad, 0.9075);
 
     const copies = ProjectileRecipe.scatterCopies({}, { scatter: 100 });
-    assert.ok(copies.full + copies.half <= 8, '实体副弹最多 8 枚（1 主 + 8 副 = 9 弹）');
-    assert.equal(copies.full, 8);
-    assert.equal(copies.fanHalfAngleRad, AttrScaling.PHYSICAL_ATTR_CAPS.scatterFanHalfRad);
+    assert.ok(copies.full + copies.half <= 10, '实体副弹最多 10 枚（1 主 + 10 副 = 11 弹）');
+    assert.equal(copies.full, 10);
+    assert.equal(copies.totalShots, 11);
+    assert.ok(copies.fanHalfAngleRad < AttrScaling.PHYSICAL_ATTR_CAPS.scatterFanHalfRad, '50 层散射必须把扇角收窄到硬锁扇角以内');
+    assert.ok(Math.abs(copies.fanHalfAngleRad - 0.6353) < 1e-3, `50 层扇角应为 0.9075×0.7=0.6353（实测 ${copies.fanHalfAngleRad}）`);
 
     assert.ok(copies.fanHalfAngleRad < Math.PI / 2, '扇角半宽必须 < 90°，任何副弹都不会倒射');
     const spawnAt = stripJs(read('src/spawn_system.js'));
@@ -361,9 +393,9 @@ check('C1 scatter=100 caps at 8 physical copies inside ±0.9075rad with overflow
     assert.equal(fanClamps.length, 2, '两条散射出膛路径都必须把扇角钳到 ≤ π/2');
     assert.equal(/angleOffset = -maxFan \+ 2 \* maxFan \* t/.test(spawnAt), true, '副弹偏角必须在 ±maxFan 内均匀铺开');
     let widest = 0;
-    for (let k = 0; k < 8; k++) {
-        const t = (k + 1) / 9;
-        widest = Math.max(widest, Math.abs(-0.9075 + 2 * 0.9075 * t));
+    for (let k = 0; k < 10; k++) {
+        const t = (k + 1) / 11;
+        widest = Math.max(widest, Math.abs(-0.6353 + 2 * 0.6353 * t));
     }
     assert.ok(widest < Math.PI / 2, `实测最外侧偏角 ${widest.toFixed(3)}rad 必须 < 90°`);
 });
@@ -376,13 +408,13 @@ check('C2 multicast=100 caps at 12 shots, compresses the delay to 5 frames (≤1
     const totalFrames = p.multicast.actualExtraShots * p.multicast.delayStepFrames;
     assert.ok(totalFrames / 60 <= 1.15, `12 发总耗时应 ≤ 1.15s（实测 ${(totalFrames / 60).toFixed(3)}s）`);
     assert.ok(p.multicast.damageMult > 1.5, `溢层必须转成伤害（实测 ${p.multicast.damageMult}）`);
-    assert.equal(p.multicast.overflow, 89);
+    assert.equal(p.multicast.overflow, 39, '50 层封顶后的剩余原始注入进 _attrOverflow');
 });
 
 check('C3 pierce=100 caps at 10 pierces with escalating damage and capped decay reduction', () => {
     const p = AttrScaling.computeAttrScalingProfile({ pierce: 100 });
     assert.equal(p.pierce.effectivePierces, 10);
-    assert.equal(p.pierce.overflow, 90);
+    assert.equal(p.pierce.overflow, 40);
     assert.ok(p.pierce.escalationPerHit > 0, '超额穿透必须提供「越穿越痛」递增倍率');
     assert.ok(p.pierce.decayReduction <= 0.6, '穿透衰减减免必须封顶 0.6');
     assert.ok(p.pierce.damageMult > 1.5);
@@ -392,7 +424,7 @@ check('C3 pierce=100 caps at 10 pierces with escalating damage and capped decay 
 check('C4 bounce=100 caps at 14 bounces with momentum charge-up damage', () => {
     const p = AttrScaling.computeAttrScalingProfile({ bounce: 100 });
     assert.equal(p.bounce.effectiveBounces, 14);
-    assert.equal(p.bounce.overflow, 86);
+    assert.equal(p.bounce.overflow, 36);
     assert.ok(p.bounce.momentumPerBounce > 0.03, `超额弹跳必须转为动能蓄力（实测 ${p.bounce.momentumPerBounce}）`);
     assert.ok(p.bounce.damageMult > 1.3);
 });
@@ -595,39 +627,50 @@ function makeRefineGame(recipes, round = 3) {
     };
 }
 
-check('E1 applyRefinementToBullet performs a deterministic Ⅰ-rank condensation and never writes _refine.forms', () => {
+check('E1 applyRefinementToBullet performs a deterministic Ⅰ-rank affix condensation and never writes _refine.forms', () => {
     const game = makeRefineGame([{ damage: 5, bounce: 28 }, { damage: 2 }]);
     const res = Refinement.applyRefinementToBullet(game, { source: 'mag', index: 0, standalone: true }, 'bounce');
-    assert.equal(res.ok, true, `浓缩必须可执行（${res.reason || ''}）`);
+    assert.equal(res.ok, true, `专精必须可执行（${res.reason || ''}）`);
     assert.equal(res.succeeded, true);
-    assert.equal(res.chance, 1, '浓缩必须是 100% 确定性（chance === 1）');
+    assert.equal(res.chance, 1, '专精必须是 100% 确定性（chance === 1）');
     assert.equal(res.kind, 'condensation');
     assert.equal(res.attrKey, 'bounce');
     assert.equal(res.rank, 1);
-    assert.equal(res.mult, 1.3);
-    assert.equal(res.ticketUsed, false, '浓缩不消耗首炼券');
+    assert.equal(res.mult, 1, '17.2 起专精不再给数值倍率（mult 恒 1）');
+    assert.equal(res.affixName, '谐振跃迁');
+    assert.equal(res.ticketUsed, false, '专精不消耗首炼券');
 
     const recipe = game.ammoQueue[0];
     assert.equal(recipe.bounce, 24, 'Ⅰ阶耗 4 层（28 → 24）');
-    assert.deepEqual(recipe._condensed.bounce, { rank: 1, mult: 1.3, totalCondensed: 4, lastRound: 3 }, '浓缩态字段契约');
+    assert.deepEqual(recipe._condensed.bounce, {
+        rank: 1, level: 1, mult: 1, affixId: 'bounce_resonant_leap', affixName: '谐振跃迁', totalCondensed: 4, lastRound: 3,
+    }, '专精态字段契约');
+    assert.equal(recipe._refinementMastery.bounce.level, 1);
+    assert.deepEqual(recipe._refinementMastery.bounce.params, { bounceDmgBonus: 0.1 });
     assert.equal(recipe._refine, undefined, '精炼台绝不产出 _refine.forms');
-    assert.equal(game.runCondenseCount, 1, '本局浓缩计数 +1');
+    assert.equal(game.runCondenseCount, 1, '本局专精计数 +1');
 });
 
-check('E2 Ⅳ-rank condensation can jump straight to the top, is 100% certain and cannot be downgraded', () => {
-    const game = makeRefineGame([{ damage: 5, pyro: 100 }]);
+check('E2 Ⅳ-rank affix condensation can jump straight to the top, is 100% certain and cannot be downgraded', () => {
+    const game = makeRefineGame([{ damage: 5, pyro: 50 }]);
     const res = Refinement.applyRefinementToBullet(game, { source: 'mag', index: 0, standalone: true }, 'pyro:4');
-    assert.equal(res.ok, true, `Ⅳ阶浓缩应可一次到位（${res.reason || ''}）`);
+    assert.equal(res.ok, true, `Ⅳ阶专精应可一次到位（${res.reason || ''}）`);
     assert.equal(res.rank, 4);
-    assert.equal(res.mult, 3.2);
+    assert.equal(res.mult, 1, '词条机制下 mult 恒为 1');
+    assert.equal(res.affixName, '余烬熔痕');
     assert.equal(res.chance, 1);
     const recipe = game.ammoQueue[0];
-    assert.equal(recipe.pyro, 60, 'Ⅳ阶耗 40 层（100 → 60）');
-    assert.deepEqual(recipe._condensed.pyro, { rank: 4, mult: 3.2, totalCondensed: 40, lastRound: 3 });
+    assert.equal(recipe.pyro, 30, 'Ⅳ阶耗 20 层（50 → 30，严守保留底线 20）');
+    assert.deepEqual(recipe._condensed.pyro, {
+        rank: 4, level: 4, mult: 1, affixId: 'pyro_ember_scar', affixName: '余烬熔痕', totalCondensed: 20, lastRound: 3,
+    });
+    assert.deepEqual(recipe._refinementMastery.pyro.params, {
+        burnTempBonus: -20, burnTicks: 4, explodeBonus: 0.5, splashRatio: 0.3, trueDamageRatio: 0.05,
+    });
 
     const downgrade = Refinement.applyRefinementToBullet(game, { source: 'mag', index: 0, standalone: true }, 'pyro:2');
     assert.equal(downgrade.ok, false, '已有Ⅳ阶时不允许降阶重炼');
-    assert.equal(game.ammoQueue[0].pyro, 60, '被拒绝的浓缩绝不能改动层数');
+    assert.equal(game.ammoQueue[0].pyro, 30, '被拒绝的专精绝不能改动层数');
 
     const below = Refinement.applyRefinementToBullet(makeRefineGame([{ damage: 5, pyro: 12 }]), { source: 'mag', index: 0, standalone: true }, 'pyro:2');
     assert.equal(below.ok, false, '层数不足以保留 8 层时不得跳阶');

@@ -29,6 +29,8 @@ import { getBossVulnerabilityOverlayPath, resolveBossVulnerabilityStateId } from
 import { isPixelArtMode } from '../render/art_mode.js';
 import { pxDrawEnemy, getEnemyContactFrame } from '../pixel/enemy_render.js';
 import { getBossNextActionPreview, executeBossSignatureTurnAction } from '../combat/boss_turn_actions.js';
+// [Ver 17.2] 毒伤斐波那契折算（契约 D）。命名空间导入：缩放引擎并行落地期间也不会链接失败。
+import * as AttrScalingV2 from '../combat/attribute_scaling.js';
 import {
     getTerrainGlobalEnemyDamageMult,
     isEnemyLinkedToAlphaNet,
@@ -629,7 +631,9 @@ class Enemy {
         this.isFrozenCurrentTurn = false;
         this.frozenCount = 0; // [温度衰减] 该敌人累计被冰冻的次数，每次被冰冻后温度降低效果乘以 0.9^frozenCount
 
-        // [新属性] 毒素层数（venom stacks）：每次行动结算 DoT
+        // [新属性] 毒素（venom）：[Ver 17.2] 以「伤害数值」为权威计量——
+        // venomDamage = 每回合结算的毒伤本金；venomStacks 仅作 round(venomDamage) 的兼容镜像（旧 UI/战报读取）。
+        this.venomDamage = 0;
         this.venomStacks = 0;
 
         // 视觉种子
@@ -3403,7 +3407,7 @@ class Enemy {
         //   - 额外通用继承：负面状态（NEGATIVE_STATUS_FIELDS，当前为 venom；未来新增数值层 debuff
         //     只需加进此列表即可自动继承）与温度（temp）。继承的 venom/temp 会经回合结算真实作用
         //     于 Boss（中毒掉血、阈值燃烧/冰冻），作为玩家的反制弱点。
-        const NEGATIVE_STATUS_FIELDS = ['venomStacks'];
+        const NEGATIVE_STATUS_FIELDS = ['venomDamage'];
         const sorted = [...targets].sort((a, b) => {
             const aFeed = (a._isDevourerFeed?.() || a.bossOwnerId === 'devourer') ? 1 : 0;
             const bFeed = (b._isDevourerFeed?.() || b.bossOwnerId === 'devourer') ? 1 : 0;
@@ -3444,8 +3448,14 @@ class Enemy {
             for (const field of NEGATIVE_STATUS_FIELDS) {
                 const v = Math.max(0, Math.floor(victim[field] || 0));
                 if (v <= 0) continue;
-                this[field] = Math.min(99, (this[field] || 0) + v);
-                if (field === 'venomStacks') venomTotal += v;
+                // [Ver 17.2] 毒以伤害数值继承，旧 99 层上限会把 715 毒伤砍到 99，故单独放宽上限
+                this[field] = field === 'venomDamage'
+                    ? Math.min(1e6, (this[field] || 0) + v)
+                    : Math.min(99, (this[field] || 0) + v);
+                if (field === 'venomDamage') {
+                    venomTotal += v;
+                    this.venomStacks = Math.round(this.venomDamage || 0);
+                }
             }
             // --- 额外继承：温度（热/冷一并吃下，回合结算时真实触发燃烧/冰冻）---
             const vt = victim.temp || 0;
@@ -6832,7 +6842,8 @@ class Enemy {
         if ((this.venomStacks || 0) > 0) {
             const _vPerfLevel = (typeof game !== 'undefined' && game.perfQualityLevel) || 'high';
             const _vStacks = this.venomStacks;
-            const _vIntensity = Math.min(1, _vStacks / 10); // 10 层满溢
+            // [Ver 17.2] 毒已是伤害数值（斐波那契折算后可达数百），强度改对数映射保持层次
+            const _vIntensity = Math.min(1, Math.log1p(Math.max(0, _vStacks)) / Math.log1p(120));
             const _vTime = Date.now() / 1000;
             // 毒素层数越多，脉冲越快
             const _vPulse = (Math.sin(_vTime * (1.0 + _vIntensity * 1.5) + this.visualSeed * 4) + 1) * 0.5;
@@ -10299,14 +10310,49 @@ class Enemy {
         return makeDamageResult(actualDamage, { killed });
     }
     /**
-     * [新属性] 累加毒素层数。
-     * @param {number} stacks - 要累加的毒层数（向下取整）
+     * [新属性] 毒素折算：毒层 → 单次命中叠加的毒伤本金（契约 D 斐波那契）。
+     * [Ver 17.2] 引擎未就位时退化为恒等，绝不让 NaN 进入 DoT。
+     */
+    static venomLayersToDamage(layers) {
+        const n = Math.max(0, Number(layers) || 0);
+        if (n <= 0) return 0;
+        if (typeof AttrScalingV2.calcVenomFibonacciDamage === 'function') {
+            try {
+                const v = Number(AttrScalingV2.calcVenomFibonacciDamage(n));
+                if (Number.isFinite(v) && v > 0) return v;
+            } catch (_) { /* 退化到恒等 */ }
+        }
+        return Math.floor(n);
+    }
+
+    /**
+     * [Ver 17.2] 累加毒素伤害本金（权威入口）。
+     * @param {number} dmg - 本次叠加的毒伤数值
+     * @returns {number} 实际叠加量
+     */
+    applyVenomDamage(dmg) {
+        const amount = Math.max(0, Number(dmg) || 0);
+        if (amount <= 0) return 0;
+        this._recordAdaptiveRuneElement('venom', null, 'venom');
+        this.venomDamage = Math.max(0, (this.venomDamage || 0) + amount);
+        this.venomStacks = Math.round(this.venomDamage);
+        return amount;
+    }
+
+    /**
+     * [新属性] 累加毒素（兼容旧层数语义）。
+     * @param {number} stacks - 要累加的毒层数（向下取整，按斐波那契折算为毒伤本金）
      */
     applyVenom(stacks) {
         const s = Math.max(0, Math.floor(stacks || 0));
-        if (s <= 0) return;
+        if (s <= 0) return 0;
+        const dmg = Enemy.venomLayersToDamage(s);
+        if (dmg > 0) return this.applyVenomDamage(dmg);
+        // 毒伤折算异常时仍保留旧行为，绝不静默吞掉玩家收益
         this._recordAdaptiveRuneElement('venom', null, 'venom');
-        this.venomStacks = (this.venomStacks || 0) + s;
+        this.venomDamage = Math.max(0, (this.venomDamage || 0) + s);
+        this.venomStacks = Math.round(this.venomDamage);
+        return s;
     }
 
     applyTemp(amount) {

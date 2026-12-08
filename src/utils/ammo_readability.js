@@ -1,4 +1,9 @@
 import { CONFIG } from '../config.js';
+// [Ver 17.2] 五阶阀值 / 散射拆分 / 精炼词条唯一事实源（引擎未上线时本文件内同源兼底）
+import * as AttrScaling from '../combat/attribute_scaling.js';
+
+const ATTR_LAYER_CAP_172 = 50;
+const MASTERY_STOPS_172 = Object.freeze([1, 10, 20, 35, 50]);
 
 const SIGNAL_KEYS = [
     'pyro', 'cryo', 'lightning', 'laser', 'pierce', 'bounce', 'scatter',
@@ -154,9 +159,21 @@ function _condensedRankOf(recipe, key) {
 }
 
 /**
- * [Ver 17.1] 浓缩转化徽记（形如 `浓缩Ⅱ ×1.7`）：全部可堆叠属性，按阶位降序。
+ * [Ver 17.2] 浓缩转化徽记 = 精炼专精词条（形如 `🔥 余烬熔痕 Lv.2`）：
+ * 词条名优先取引擎 `getCondensedBadges()`（读 `_refinementMastery` / `_condensed.affixName`），
+ * 缺失时退回旧「浓缩Ⅱ ×1.7」口径（仅旧存档）。
  */
 export function _buildCondensedBadges(recipe) {
+    const engineBadges = (() => {
+        if (typeof AttrScaling?.getCondensedBadges !== 'function') return null;
+        try {
+            const list = AttrScaling.getCondensedBadges(recipe);
+            if (!Array.isArray(list) || list.length === 0) return null;
+            const map = {};
+            for (const item of list) map[item.attrKey || item.key] = item;
+            return map;
+        } catch { return null; }
+    })();
     const out = [];
     for (const key of Object.keys(CONDENSED_LABELS)) {
         const rank = _condensedRankOf(recipe, key);
@@ -165,14 +182,24 @@ export function _buildCondensedBadges(recipe) {
         const storedMult = Number(typeof entry === 'number' ? 0 : entry?.mult);
         const mult = storedMult > 0 ? storedMult : CONDENSED_MULT_FALLBACK[rank];
         const roman = CONDENSED_ROMAN[rank] || String(rank);
+        const masterEntry = (recipe?._refinementMastery && typeof recipe._refinementMastery === 'object') ? recipe._refinementMastery[key] : null;
+        const engine = engineBadges?.[key];
+        const affixName = (typeof entry === 'object' && entry?.affixName)
+            || (masterEntry && masterEntry.affixName)
+            || engine?.affixName
+            || '';
+        const affixDesc = (masterEntry && masterEntry.desc) || '';
         out.push({
             key,
             label: CONDENSED_LABELS[key],
             rank,
             roman,
             mult,
+            affixName,
+            affixDesc,
+            isAffix: !!affixName,
             totalCondensed: Math.max(0, Math.floor(Number(typeof entry === 'object' ? entry?.totalCondensed : 0) || 0)),
-            text: `浓缩${roman} ×${mult}`,
+            text: affixName ? `${CONDENSED_LABELS[key]}·${affixName} Lv.${rank}` : `浓缩${roman} ×${mult}`,
         });
     }
     return out.sort((a, b) => b.rank - a.rank);
@@ -181,20 +208,25 @@ export function _buildCondensedBadges(recipe) {
 const MASTERY_ATTR_KEYS = Object.freeze(['damage', 'bounce', 'pierce', 'scatter', 'multicast', 'pyro', 'cryo', 'lightning', 'venom']);
 const MASTERY_ROMAN_READABILITY = Object.freeze(['', 'Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ', 'Ⅴ']);
 
-/** [Ver 17.1] 五阶专精：九大可堆叠属性取最高阶，含各自浓缩阶加持 */
+/** [Ver 17.2] 五阶专精：九大可堆叠属性取最高阶，阀值走引擎 `[1,10,20,35,50]`，含各自精炼专精加持 */
 function _buildMastery(recipe) {
     const tiers = {};
     let top = 0;
+    const stops = (Array.isArray(AttrScaling?.MASTERY_THRESHOLDS) && AttrScaling.MASTERY_THRESHOLDS.length === 5)
+        ? AttrScaling.MASTERY_THRESHOLDS
+        : MASTERY_STOPS_172;
     for (const key of MASTERY_ATTR_KEYS) {
-        const stacks = Math.max(0, _num(recipe?.[key]));
+        const stacks = Math.min(ATTR_LAYER_CAP_172, Math.max(0, _num(recipe?.[key])));
         const rank = _condensedRankOf(recipe, key);
-        let raw = 0;
-        if (stacks >= 1) raw = 1;
-        if (stacks >= 10) raw = 2;
-        if (stacks >= 25) raw = 3;
-        if (stacks >= 50) raw = 4;
-        if (stacks >= 100) raw = 5;
-        const tier = (stacks <= 0 && rank <= 0) ? 0 : _clamp(raw + rank, 1, 5);
+        let tier;
+        if (typeof AttrScaling?.getAttrMasteryTier === 'function') {
+            tier = _clamp(Math.floor(_num(AttrScaling.getAttrMasteryTier(stacks, rank))), 0, 5);
+            if (stacks <= 0 && rank <= 0) tier = 0;
+        } else {
+            let raw = 0;
+            for (const stop of stops) if (stacks >= stop) raw += 1;
+            tier = (stacks <= 0 && rank <= 0) ? 0 : _clamp(raw + rank, 1, 5);
+        }
         tiers[key] = tier;
         if (tier > top) top = tier;
     }
@@ -202,14 +234,21 @@ function _buildMastery(recipe) {
 }
 
 /**
- * [Ver 17.1] 五阶外观档（0..5）：按 1 / 10 / 25 / 50 / 100 层判档，再加浓缩阶加持。
- * 0 = 无色/空白，1 = 凡阶，2 = 精，3 = 极，4 = 宗，5 = 劫（百层）。
+ * [Ver 17.2] 五阶外观档（0..5）：按 1 / 10 / 20 / 35 / 50 层判档，再加精炼专精加持。
+ * 0 = 无色/空白，1 = 凡阶，2 = 精，3 = 极，4 = 宗，5 = 满阶（50 层临界）。
  */
 export function getAmmoAppearanceTier(totalLayers, condensedTotalRank = 0) {
-    const layers = Math.max(0, Number(totalLayers) || 0);
+    const layers = Math.min(ATTR_LAYER_CAP_172, Math.max(0, Number(totalLayers) || 0));
     const cond = Math.max(0, Number(condensedTotalRank) || 0);
-    const raw = layers >= 100 ? 5 : layers >= 50 ? 4 : layers >= 25 ? 3 : layers >= 10 ? 2 : layers > 0 ? 1 : 0;
     if (layers <= 0 && cond <= 0) return 0;
+    if (typeof AttrScaling?.getAttrMasteryTier === 'function') {
+        return _clamp(Math.floor(_num(AttrScaling.getAttrMasteryTier(layers, cond))), 1, 5);
+    }
+    const stops = (Array.isArray(AttrScaling?.MASTERY_THRESHOLDS) && AttrScaling.MASTERY_THRESHOLDS.length === 5)
+        ? AttrScaling.MASTERY_THRESHOLDS
+        : MASTERY_STOPS_172;
+    let raw = 0;
+    for (const stop of stops) if (layers >= stop) raw += 1;
     const boost = cond > 0 ? Math.min(2, Math.ceil(cond / 3)) : 0;
     return _clamp(raw + boost, 1, 5);
 }
@@ -328,7 +367,19 @@ export function getAmmoReadabilityProfile(recipe) {
         color: _displayFor('damage').color || '#a855f7',
     };
 
-    const scatterPelletCount = single ? 1 : Math.min(9, 1 + Math.ceil(scatter / 2));
+    // [Ver 17.2] 散射 20%/层：1 主 + 最多 10 满副 + 1 partial = 最多 11 弹（与 computeScatterSplit 同源）
+    let scatterPelletCount;
+    if (single) {
+        scatterPelletCount = 1;
+    } else if (typeof AttrScaling?.computeScatterSplit === 'function') {
+        const split = AttrScaling.computeScatterSplit(scatter);
+        const shots = Number(split?.totalShots);
+        scatterPelletCount = Number.isFinite(shots) && shots > 0
+            ? Math.min(11, Math.floor(shots))
+            : Math.min(11, 1 + Math.floor(scatter / 5) + (scatter % 5 > 0 ? 1 : 0));
+    } else {
+        scatterPelletCount = Math.min(11, 1 + Math.floor(scatter / 5) + (scatter % 5 > 0 ? 1 : 0));
+    }
     const barrelCount = Math.min(6, multicastCount);
     const loadCount = _clamp(Math.ceil((totalStacks + Math.max(0, damage - 2)) / 4), 1, 6);
     const signalRatio = _clamp((totalStacks + Math.max(0, damage - 2)) / 24, 0.08, 1);

@@ -1,5 +1,5 @@
 /**
- * src/combat/ammo_vault.js — [Ver 17.1] 持久化弹药库存系统、375×667 弹药管理页与「⚗️ 浓缩转化 · 溢层化能」共享工作台
+ * src/combat/ammo_vault.js — [Ver 17.2] 持久化弹药库存系统、375×667 弹药管理页与「⚗️ 精炼专精 · 溢层化词条」共享工作台
  *
  * 设计要点：
  *  1) 换下来的旧子弹、未参合新弹或多余炼成弹药全部自动存入 `game.ammoVault`（上限 18 枚），绝不消失；
@@ -168,19 +168,26 @@ function safeComputeStarProfile(recipe, opts = {}) {
 }
 
 /**
- * [Ver 17.1] 浓缩转化徽记 + Ⅴ阶百层印章（与子弹卡同一段 HTML，读数不可能不一致）
+ * [Ver 17.2] 精炼专精词条 + Ⅴ阶满层印章（与子弹卡同一段 HTML，读数不可能不一致）。
+ * 层数/50、阶梯注入成本、分阶强化徽章由引擎 `renderCondensationPanelHtml` 的 `rc-row / rc-perk-chip` 权威呈现，
+ * 此处只补词条徽记与提示，绝不重复堆同一组读数。
  */
 function renderMasteryStrip(recipe, hint = '') {
     if (!recipe || typeof recipe !== 'object') return '';
     const fromCard = typeof BulletCard.buildMasteryBadgesHtml === 'function'
-        ? BulletCard.buildMasteryBadgesHtml(recipe, { maxBadges: 3 })
+        ? BulletCard.buildMasteryBadgesHtml(recipe, { maxBadges: 3, compact: true })
         : '';
-    if (fromCard) return fromCard;
+    const hintHtml = hint
+        ? `<div style="font-size:9px;color:#9ca3af;margin-top:2px;">${hint}</div>`
+        : '';
+    if (fromCard || hintHtml) {
+        return `<div class="av-mastery-block" data-mastery-block="v172">${fromCard}${hintHtml}</div>`;
+    }
     const badges = getCondensedBadges(recipe);
     if (!badges.length) return '';
     return `<div class="vbc-mastery-row" style="display:flex;gap:4px;flex-wrap:wrap;margin-top:2px;">${
-        badges.slice(0, 3).map(b => `<span class="vbc-condensed-chip" data-condensed-attr="${b.attrKey}" style="font-size:9px;font-weight:800;color:#fde68a;background:rgba(120,53,15,0.55);border:1px solid #a16207;border-radius:4px;padding:0 4px;">⚗${b.text}</span>`).join('')
-    }${hint ? `<span style="font-size:9px;color:#9ca3af;">${hint}</span>` : ''}</div>`;
+        badges.slice(0, 3).map(b => `<span class="vbc-condensed-chip" data-condensed-attr="${b.attrKey || b.key || 'unknown'}" style="font-size:9px;font-weight:800;color:#fde68a;background:rgba(120,53,15,0.55);border:1px solid #a16207;border-radius:4px;padding:0 4px;">⚗${b.text}</span>`).join('')
+    }</div>`;
 }
 
 function formatStarLine(recipe) {
@@ -248,16 +255,20 @@ function renderOutcomeBannerHtml(outcome) {
     if (outcome.kind === 'condensation') {
         if (outcome.succeeded) {
             const roman = outcome.roman || ROMAN_RANKS[outcome.rank] || 'Ⅰ';
-            const mult = Number(outcome.mult) || 1;
+            const meta = BulletCard.getAttrMeta(outcome.attrKey || 'damage');
+            // [Ver 17.2] 不再报“×倍率”（mult 恒为 1），改报具体词条名与效果
+            const affix = outcome.affixName ? ` · ${outcome.affixName} Lv.${outcome.level || outcome.rank || 1}` : '';
+            const spent = Number(outcome.lostLayers) > 0 ? `耗 ${outcome.lostLayers} 层 · ` : '';
+            const detail = outcome.affixDesc || `专精${roman} 已注入本弹`;
             return `
             <div class="rf-feedback-banner is-success" data-condense-outcome="success">
-                ✅ 浓缩转化成功【${BulletCard.getAttrMeta(outcome.attrKey || 'damage').icon} ${BulletCard.getAttrMeta(outcome.attrKey || 'damage').name} 浓缩${roman} ×${mult}】溢层化能已注入本弹
+                ✅ 精炼专精 · 溢层化词条【${meta.icon} ${meta.name}${affix}】${spent}${detail}
             </div>
         `;
         }
         return `
         <div class="rf-feedback-banner is-shatter" data-condense-outcome="blocked">
-            ⚠️ 未能浓缩：${outcome.reason || '层数不足或已达 Ⅳ 阶封顶'}
+            ⚠️ 未能溢层化：${outcome.reason || '层数不足或已达 Ⅳ 阶封顶'}
         </div>
     `;
     }
@@ -283,7 +294,7 @@ function renderOutcomeBannerHtml(outcome) {
 
 /**
  * [Ver 17.1] 全站统一的紧凑四维星级选弹轨（横向 flex:0 0 auto，绝不纵向拉伸成空盒）。
- * mode='condensation' 时状态标只显示「可浓缩 / 浓缩阶 N / 已炼」，绝不出现概率百分比。
+ * mode='condensation' 时状态标只显示「可溢层 / 专精阶 N / 已炼」，绝不出现概率百分比。
  */
 function renderRefineTargetRail(targets, selectedTargetIdx, game, mode = 'legacy') {
     return targets.map((item, idx) => {
@@ -293,9 +304,9 @@ function renderRefineTargetRail(targets, selectedTargetIdx, game, mode = 'legacy
             statusBadgeHtml = `<span class="vbc-ctx-pill is-locked">已炼</span>`;
         } else if (mode === 'condensation') {
             if (item.hasEligible) {
-                statusBadgeHtml = `<span class="vbc-ctx-pill is-ticket">可浓缩</span>`;
+                statusBadgeHtml = `<span class="vbc-ctx-pill is-ticket">可溢层</span>`;
             } else if (Number(item.condensedTotalRank) > 0) {
-                statusBadgeHtml = `<span class="vbc-ctx-pill">浓缩阶 ${Number(item.condensedTotalRank) || 0}</span>`;
+                statusBadgeHtml = `<span class="vbc-ctx-pill">专精阶 ${Number(item.condensedTotalRank) || 0}</span>`;
             }
         } else if (item.hasEligible) {
             const bestPct = Math.round((item.bestChance || 0) * 100);
@@ -365,10 +376,10 @@ export function renderRefinementWorkspaceHtml(game, state = {}, options = {}) {
         const condenseCount = Number(game?.runCondenseCount) || 0;
         const condenseHeaderHtml = `
             <div class="rf-topbar">
-                <span class="rf-topbar-stat">⚗️ 浓缩转化 · 本局 ${condenseCount} 次</span>
+                <span class="rf-topbar-stat">⚗️ 精炼专精 · 溢层化词条 · 本局 ${condenseCount} 次</span>
                 <span class="rf-topbar-icons">
-                    <span class="rf-ticket-badge" title="浓缩转化 100% 确定性成功，无概率、无随机损失">✅ 100%</span>
-                    <span class="rf-mini-pill" title="溢层化能：超出物理封顶的层数转化为伤害倍率">⚗️ 溢层</span>
+                    <span class="rf-ticket-badge" title="溢层化词条：50 层封顶后的多余层数 100% 转为精炼专精等级，无概率、无随机损失">✅ 溢层必成</span>
+                    <span class="rf-mini-pill" title="精炼专精词条：🔥 余烬熔痕 / ❄ 脆冰裂斩 / 等 9 属性 × 4 级">📜 词条</span>
                     <button type="button" class="pf-mini-btn rf-codex-btn" data-refine-codex aria-label="查看全部超凡子弹图鉴" title="超凡子弹全图鉴">📖 图鉴</button>
                 </span>
             </div>
@@ -380,10 +391,10 @@ export function renderRefinementWorkspaceHtml(game, state = {}, options = {}) {
                 ${renderOutcomeBannerHtml(state.lastOutcome)}
                 <div class="rf-section-head">
                     <span class="rf-section-title">选择弹药</span>
-                    <span class="rf-section-hint">逐阶浓缩 · Ⅳ 阶封顶 · 不可降阶</span>
+                    <span class="rf-section-hint">50 层封顶 · 溢层转精炼词条（Ⅳ 阶封顶）</span>
                 </div>
                 <div class="vbc-rail">${condenseRailHtml}</div>
-                ${renderMasteryStrip(recipe, '浓缩转化 · 溢层化能')}
+                ${renderMasteryStrip(recipe, '精炼专精 · 溢层化词条')}
                 ${renderCondensationPanelHtml(game, { targetIdx: selectedTargetIdx, lastOutcome: null }, { context: options.context || null })}
             </div>
         `;
@@ -612,7 +623,7 @@ export function renderRefinementWorkspaceHtml(game, state = {}, options = {}) {
                 <span class="rf-section-hint">不锁连射 · 换弹至多降 1 阶</span>
             </div>
             <div class="vbc-rail">${targetCardsHtml}</div>
-            ${renderMasteryStrip(recipe, '浓缩转化 · 溢层化能')}
+            ${renderMasteryStrip(recipe, '精炼专精 · 溢层化词条')}
             ${formsSectionHtml}
             ${detailHtml}
             ${actionBtnHtml}
@@ -710,14 +721,14 @@ export function bindRefinementWorkspaceEvents(container, game, state, { context 
             // [Ver 17.1] 浓缩转化：确定性 100%，只报「XX 浓缩Ⅱ ×1.7」，绝不报概率/形态/票据
             if (res.kind === 'condensation') {
                 const meta = BulletCard.getAttrMeta(res.attrKey || 'damage');
-                showToast(`✅ 浓缩转化成功：${meta.icon}${meta.name} 浓缩${res.roman || 'Ⅰ'} ×${res.mult || 1}`);
+                showToast(`✅ 精炼专精：${meta.icon}${meta.name} · ${res.affixName || `专精${res.roman || 'Ⅰ'}`}${res.affixDesc ? `（${res.affixDesc}）` : ''}`);
             } else {
                 const roman = ROMAN_RANKS[res.rank] || 'Ⅰ';
                 const verb = res.newlyDiscovered ? '✨ 首次觉醒新形态！' : '✨ 淬火升阶成功！';
                 showToast(`${verb}${res.def.icon} ${res.def.name}${roman}${res.ticketUsed ? '（首炼券免费）' : ''}`);
             }
         } else if (res.kind === 'condensation') {
-            showToast(res.reason || '浓缩条件未满足');
+            showToast(res.reason || '溢层化词条条件未满足');
         } else {
             showToast(`淬火微裂：轻损 ${res.lostLayers} 层，下次成功率 +15% & 返 ${res.refundedFragments} 碎片`);
         }
@@ -789,7 +800,7 @@ export function openAmmoVaultModal(game, { onOpenFusion = null, onClose = null, 
                         弹药换装 (${vault.length})
                     </button>
                     <button type="button" class="av-tab-btn ${activeTab === 'refine' ? 'is-active' : ''}" data-av-tab="refine">
-                        <span>⚗️ 浓缩转化</span>
+                        <span>⚗️ 精炼专精</span>
                         ${hasTicket ? `<span class="rf-ticket-badge">券</span>` : ''}
                         ${refinableCount > 0 ? `<span class="rf-chance-badge">${refinableCount}</span>` : ''}
                     </button>
@@ -807,7 +818,7 @@ export function openAmmoVaultModal(game, { onOpenFusion = null, onClose = null, 
                 const locked = isRefinedThisRound(r, game.round || 1);
                 let statusBadgeHtml = '';
                 if (elig.length > 0) {
-                    statusBadgeHtml = `<span class="vbc-ctx-pill">可浓缩</span>`;
+                    statusBadgeHtml = `<span class="vbc-ctx-pill">可溢层</span>`;
                 } else if (locked) {
                     statusBadgeHtml = `<span class="vbc-ctx-pill is-locked">已炼</span>`;
                 }
@@ -853,7 +864,7 @@ export function openAmmoVaultModal(game, { onOpenFusion = null, onClose = null, 
                         compact: true,
                         round: game?.round,
                         badgeText: `库存 #${idx + 1}`,
-                        statusBadgeHtml: elig.length > 0 ? `<span class="vbc-ctx-pill">可浓缩</span>` : '',
+                        statusBadgeHtml: elig.length > 0 ? `<span class="vbc-ctx-pill">可溢层</span>` : '',
                         showInfoBtn: true,
                         infoBtnAttrs: `data-av-info-vault="${idx}"`,
                         dataAttrs: `tabindex="-1"`,
@@ -864,7 +875,7 @@ export function openAmmoVaultModal(game, { onOpenFusion = null, onClose = null, 
                             <div class="av-vault-card-main">${cardHtml}</div>
                             <div class="av-vault-card-actions">
                                 <button type="button" class="av-swap-btn" data-av-swap="${idx}">⇄ 换入 #${selectedMag + 1}</button>
-                                ${elig.length > 0 ? `<button type="button" class="av-swap-btn is-refine" data-av-quick-refine-vault="${idx}">⚗️ 浓缩 ${elig[0].icon || ''}${elig[0].roman || ''}</button>` : ''}
+                                ${elig.length > 0 ? `<button type="button" class="av-swap-btn is-refine" data-av-quick-refine-vault="${idx}">⚗️ 溢层 ${elig[0].icon || ''}${elig[0].roman || ''}</button>` : ''}
                                 ${refinedBtnsHtml}
                             </div>
                         </div>
@@ -888,13 +899,13 @@ export function openAmmoVaultModal(game, { onOpenFusion = null, onClose = null, 
                 <div class="pf-topbar">
                     <div class="pf-title-group">
                         <div class="pf-title">
-                            <span>${refineUnlocked ? '📦 弹药库与浓缩转化' : '📦 弹药库存'}</span>
+                            <span>${refineUnlocked ? '📦 弹药库与精炼专精' : '📦 弹药库存'}</span>
                             <span class="pf-ev-badge">📦 ${vault.length}/${MAX_AMMO_VAULT_SIZE}</span>
                         </div>
                     </div>
                     <div class="pf-top-actions">
                         <button type="button" class="pf-mini-btn" data-av-transcendent-codex aria-label="打开超凡子弹全图鉴" title="超凡子弹全图鉴" style="background:#141923;color:#fde9a6;border:1.5px solid #a6823c;">✦ 超凡图鉴</button>
-                        <button type="button" class="pf-mini-btn" data-av-codex aria-label="查看弹药库与浓缩转化图鉴说明" title="浓缩转化图鉴说明">📖</button>
+                        <button type="button" class="pf-mini-btn" data-av-codex aria-label="查看弹药库与精炼专精图鉴说明" title="精炼专精图鉴说明">📖</button>
                         <button type="button" class="pf-mini-btn" data-av-close>完成</button>
                     </div>
                 </div>

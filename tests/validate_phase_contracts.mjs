@@ -720,7 +720,11 @@ const wheel = {pos:{x:0,y:0},width:20,height:20,collisionShape:'arc',
 const ringExit = traceEnemyContact(wheel, {x:0,y:0}, {x:1,y:0}, 12, 1);
 check(ringExit && Math.abs(ringExit.dist-6)<.1 && ringExit.normal.x<-.98,
     'a projectile starting in the central ring hole meets its inner face');
-check(has(gamePhase, /function\s+buildCombatAimScatterOffsets[\s\S]*extraScatterShots[\s\S]*scatterAngleReduction[\s\S]*Math\.floor\(scatterCount\s*\/\s*2\)\s*\+\s*\(scatterCount\s*%\s*2\)/), 'combat aim guide mirrors scatter layer branch count and resonance angle rules');
+check(has(gamePhase, /function\s+buildCombatAimScatterOffsets[\s\S]*computeScatterSplit[\s\S]*physicalCopies[\s\S]*resolveBulletAttrPerks[\s\S]*scatterAngleReduction/)
+    && has(gamePhase, /const\s+guideCount\s*=\s*Math\.min\(10,\s*childCount\)/)
+    && !has(gamePhase, /extraScatterShots/)
+    && !has(gamePhase, /Math\.floor\(scatterCount\s*\/\s*2\)/),
+    'combat aim guide mirrors the 20%/layer scatter split (computeScatterSplit.physicalCopies), applies the perk angle reduction and drops the legacy resonance branch');
 check(
     // [Ver 17.1] 激光为单层特殊属性：laser 只有 0|1，宽度改由 damage / pierce / explosive / 浓缩阶平滑增长，
     // 并且 laser 层数再多也不加宽（旧公式 3+4·laser+10·explosive 已废弃）。
