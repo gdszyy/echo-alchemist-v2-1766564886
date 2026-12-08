@@ -373,13 +373,18 @@ function ensureWorkshopHallStyles() {
             justify-content: center;
             gap: 3px;
             padding: 6px;
-            background: rgba(12, 15, 24, 0.68);
+            background: rgba(12, 15, 24, 0.78);
             border: 1.5px dashed #3f4a5e;
             color: #94a3b8;
             font-size: 10.5px;
             font-weight: 800;
             text-align: center;
             pointer-events: none;
+        }
+        #normal-workshop-dispatch-overlay .awh-empty-seat.is-seat-bottom {
+            left: 50%;
+            bottom: 2%;
+            transform: translateX(-50%);
         }
         #normal-workshop-dispatch-overlay .awh-stage-frame {
             flex: 0 0 46px !important;
@@ -1366,9 +1371,6 @@ export function showAlchemistWorkshopHall(game, options = {}) {
         return 'is-seat-bottom';
     };
     const cardsHtml = stations.map((st) => {
-        const chipsHtml = (st.chips || []).slice(0, 1)
-            .map((c) => `<span class="awh-chip ${escapeHtml(c.tone || '')}">${escapeHtml(c.text)}</span>`)
-            .join('');
         let stageInner = `<canvas class="awh-mini-canvas" data-awh-scene="${escapeHtml(st.scene)}"></canvas>`;
         if (st.id === 'merchant_shop' && st.merchantPortraitHtml) {
             stageInner = `<div class="awh-merchant-portrait-wrap">${st.merchantPortraitHtml}</div>`;
@@ -1386,7 +1388,7 @@ export function showAlchemistWorkshopHall(game, options = {}) {
                     <div class="awh-card-head">
                         <span class="awh-card-title">${escapeHtml(st.title)}</span>
                     </div>
-                    <div class="awh-chip-row"><span class="awh-card-badge">${escapeHtml(st.badge)}</span>${chipsHtml}</div>
+                    <div class="awh-chip-row"><span class="awh-card-badge">${escapeHtml(st.badge)}</span></div>
                 </div>
             </button>
         `;
