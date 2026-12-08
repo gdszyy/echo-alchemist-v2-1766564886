@@ -183,6 +183,7 @@ html.art-pixel body:not(.pc-mode) #info-drawer .enemy-info-close {
 
 /* === Ver 16.7: #phase-rune-launcher Dark-Alchemy Obsidian + Brass + Arcane-Violet UX === */
 #phase-rune-launcher {
+    z-index: 3250 !important;
     background: radial-gradient(circle at 50% 18%, rgba(44, 30, 74, 0.96) 0%, rgba(12, 16, 28, 0.99) 72%);
     border-top: 2px solid #8c6a32;
 }

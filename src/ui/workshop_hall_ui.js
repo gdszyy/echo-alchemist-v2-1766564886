@@ -553,7 +553,6 @@ function ensureWorkshopHallStyles() {
         body.pc-mode #normal-workshop-dispatch-overlay .awh-stations button.awh-card.awh-prop-btn,
         html.art-pixel.px-kit-ready body.pc-mode #normal-workshop-dispatch-overlay .awh-stations button.awh-card.awh-prop-btn:not(.px-hotspot):not(.tab-btn):not(.relic-card) {
             position: absolute !important;
-            height: auto !important;
             min-height: 0 !important;
             padding: 0 !important;
             border: none !important;
@@ -586,16 +585,20 @@ function ensureWorkshopHallStyles() {
         }
         /* 上面的主卡片规则用 height:auto !important 把高度归零（历史内容流布局）；
            这里用更高特异性（0,4,1 > 0,3,1）把 diegetic 设计尺寸还回来。 */
-        #normal-workshop-dispatch-overlay .awh-stations button.awh-card.awh-prop-btn.is-seat-left {
+        #normal-workshop-dispatch-overlay .awh-stations button.awh-card.awh-prop-btn.is-seat-left,
+        html.art-pixel.px-kit-ready #normal-workshop-dispatch-overlay .awh-stations button.awh-card.awh-prop-btn.is-seat-left:not(.px-hotspot):not(.tab-btn):not(.relic-card) {
             height: 234px !important;
         }
-        #normal-workshop-dispatch-overlay .awh-stations button.awh-card.awh-prop-btn.is-seat-center {
+        #normal-workshop-dispatch-overlay .awh-stations button.awh-card.awh-prop-btn.is-seat-center,
+        html.art-pixel.px-kit-ready #normal-workshop-dispatch-overlay .awh-stations button.awh-card.awh-prop-btn.is-seat-center:not(.px-hotspot):not(.tab-btn):not(.relic-card) {
             height: 208px !important;
         }
-        #normal-workshop-dispatch-overlay .awh-stations button.awh-card.awh-prop-btn.is-seat-right {
+        #normal-workshop-dispatch-overlay .awh-stations button.awh-card.awh-prop-btn.is-seat-right,
+        html.art-pixel.px-kit-ready #normal-workshop-dispatch-overlay .awh-stations button.awh-card.awh-prop-btn.is-seat-right:not(.px-hotspot):not(.tab-btn):not(.relic-card) {
             height: 170px !important;
         }
-        #normal-workshop-dispatch-overlay .awh-stations button.awh-card.awh-prop-btn.is-seat-front {
+        #normal-workshop-dispatch-overlay .awh-stations button.awh-card.awh-prop-btn.is-seat-front,
+        html.art-pixel.px-kit-ready #normal-workshop-dispatch-overlay .awh-stations button.awh-card.awh-prop-btn.is-seat-front:not(.px-hotspot):not(.tab-btn):not(.relic-card) {
             height: 112px !important;
         }
         /* v152 门禁：2x2 移动端必须显式覆盖 px-kit-ready 的 row 布局（diegetic 下四席均为绝对定位卡片） */
