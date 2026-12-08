@@ -1,0 +1,1090 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>回响炼金师 · 世界观与视觉概念总手册 · 总览</title>
+<style>
+  /* ============================================================
+     暗黑实用主义炼金 · 总览页样式
+     纪律：零霓虹 / 零玻璃拟态 / 零外发光（只允许硬阶梯阴影与 inset）
+           零 border-radius（物理圆形例外：铆钉、蜡封，用 clip-path 实现）
+     色板：严格取自第 3 卷 §0 与 diegetic_ui_art_bible §2.1.2
+     ============================================================ */
+  :root{
+    --stone-0:#06070e; --stone-1:#0b0d17; --stone-2:#141a2b; --stone-3:#1e2336;
+    --stone-4:#2b3348; --stone-rim:#46536e;
+    --iron-1:#12151e; --iron-2:#1b2029; --iron-3:#2a3140; --iron-4:#3d4657; --iron-5:#55617a;
+    --walnut-1:#160e0b; --walnut-2:#241711; --walnut-3:#341f16; --walnut-4:#4e3122;
+    --brass-0:#3a2611; --brass-1:#6e4f22; --brass-2:#9a7433; --brass-3:#c8a04a; --brass-gleam:#eed58c;
+    --verdigris:#3f6b58;
+    --parch-1:#efe0bd; --parch-2:#e8d9b5; --parch-3:#dcc79c; --parch-edge:#a98a5c;
+    --ink:#2a1c10; --wax:#7a1f1c; --wax-hi:#b33a2e;
+    --ember:#ff5c10; --ember-hi:#fff0a8; --elixir:#28c948; --elixir-hi:#7ef58a;
+    --text-stone:#e6edf7; --text-dim:#9fadc0; --text-brass:#fbe7b8;
+    --font-display:"Cinzel","Noto Serif SC","Source Han Serif SC","Songti SC",serif;
+    --font-ui:"Fusion Pixel 12px SC","Noto Sans SC","Microsoft YaHei",system-ui,sans-serif;
+    --font-num:"Consolas","SFMono-Regular",ui-monospace,monospace;
+    --maxw:1180px;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  html{-webkit-text-size-adjust:100%;}
+  body{
+    background:var(--stone-0);
+    color:var(--text-stone);
+    font-family:var(--font-ui);
+    font-size:15px;
+    line-height:1.62;
+    /* 石室：不透明，绝不使用平涂半透明黑膜 */
+    background-image:
+      linear-gradient(180deg,#0a0c14 0%,#06070e 38%,#05060b 100%);
+    background-attachment:fixed;
+  }
+  /* 石缝与暗角：两层「有纹理的暗」 */
+  body::before{
+    content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
+    background-image:
+      repeating-linear-gradient(90deg, rgba(0,0,0,.34) 0 1px, transparent 1px 118px),
+      repeating-linear-gradient(0deg, rgba(255,255,255,.014) 0 1px, transparent 1px 68px);
+    opacity:.9;
+  }
+  body::after{
+    content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
+    background:radial-gradient(ellipse 120% 90% at 50% 8%, rgba(30,35,54,.34) 0%, rgba(6,7,14,0) 58%);
+  }
+  a{color:var(--brass-gleam);text-decoration:none;}
+  a:hover{color:#fff2c4;}
+  img{display:block;max-width:100%;}
+
+  /* ---------- 顶部锻铁导航 ---------- */
+  .bar{
+    position:sticky;top:0;z-index:60;
+    background:
+      linear-gradient(180deg,#20262f 0%,#12161d 46%,#0c1015 100%);
+    border-bottom:2px solid var(--brass-1);
+    box-shadow:0 2px 0 #050302, 0 4px 0 #050302;
+  }
+  .bar-inner{
+    max-width:var(--maxw);margin:0 auto;padding:10px 16px;
+    display:flex;align-items:center;gap:14px;flex-wrap:wrap;
+  }
+  .brand{
+    display:flex;align-items:center;gap:10px;min-width:0;
+  }
+  /* 物理圆形：用 clip-path 画黄铜徽章，规避 border-radius */
+  .seal{
+    width:34px;height:34px;flex:0 0 34px;
+    clip-path:polygon(50% 0,86% 12%,100% 50%,86% 88%,50% 100%,14% 88%,0 50%,14% 12%);
+    background:linear-gradient(180deg,var(--brass-3) 0%,var(--brass-2) 52%,var(--brass-1) 100%);
+    box-shadow:inset 0 1px 0 var(--brass-gleam), inset 0 -1px 0 #2b1a06;
+    position:relative;
+  }
+  .seal::after{
+    content:"";position:absolute;inset:9px;
+    clip-path:polygon(50% 0,86% 12%,100% 50%,86% 88%,50% 100%,14% 88%,0 50%,14% 12%);
+    background:#2b1a06;
+  }
+  .brand h1{
+    margin:0;font-family:var(--font-display);font-size:15px;letter-spacing:.06em;
+    color:var(--text-brass);
+    text-shadow:0 1px 0 #2b1a06, 0 -1px 0 #ffe9a8;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  .brand small{display:block;font-family:var(--font-ui);font-size:10px;color:var(--text-dim);letter-spacing:.14em;}
+  nav.toc{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap;}
+  nav.toc a{
+    font-size:12px;letter-spacing:.04em;padding:7px 10px;
+    color:var(--text-brass);
+    background:linear-gradient(180deg,#222a35 0%,#141a24 55%,#0e131b 100%);
+    border:2px solid var(--brass-1);
+    box-shadow:inset 0 1px 0 rgba(238,213,140,.28), 0 2px 0 #050302;
+    text-shadow:0 1px 0 #2b1a06;
+  }
+  nav.toc a:hover{
+    border-color:var(--brass-3);
+    background:linear-gradient(180deg,#2b333f 0%,#1a222d 55%,#121821 100%);
+  }
+  nav.toc a:active{transform:translateY(1px);}
+
+  main{position:relative;z-index:1;max-width:var(--maxw);margin:0 auto;padding:22px 16px 64px;}
+
+  /* ---------- 章节标题：悬链铭牌 ---------- */
+  .plate-title{
+    margin:44px 0 16px;
+    display:flex;align-items:center;gap:12px;
+  }
+  .plate-title .chain{
+    width:14px;height:26px;flex:0 0 14px;
+    background:
+      repeating-linear-gradient(180deg, var(--iron-4) 0 4px, var(--iron-2) 4px 7px);
+    box-shadow:inset 1px 0 0 var(--iron-5), inset -1px 0 0 #050609;
+  }
+  .plate-title h2{
+    margin:0;font-family:var(--font-display);font-size:17px;letter-spacing:.05em;
+    color:var(--text-brass);
+    text-shadow:0 1px 0 #2b1a06, 0 -1px 0 #ffe9a8;
+  }
+  .plate-title .idx{
+    font-family:var(--font-num);font-size:11px;letter-spacing:.18em;color:var(--brass-2);
+    padding:2px 8px;border:2px solid var(--brass-0);
+    box-shadow:inset 0 1px 0 rgba(238,213,140,.18);
+    background:linear-gradient(180deg,#1a1208,#0d0905);
+  }
+  .lede{color:var(--text-dim);font-size:13.5px;margin:0 0 18px;max-width:74ch;}
+  .lede strong{color:var(--text-brass);font-weight:600;}
+
+  /* ---------- 三条铁律 ---------- */
+  .oaths{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));}
+  .oath{
+    padding:16px 16px 18px;
+    background:linear-gradient(180deg,#2a1f16 0%,#1d150f 58%,#150f0b 100%);
+    border:2px solid var(--brass-1);
+    box-shadow:inset 0 1px 0 rgba(238,213,140,.24), inset 0 -2px 0 #0a0704, 0 3px 0 #050302;
+    position:relative;
+  }
+  /* 四角铆钉：radial-gradient 叠角（无模糊） */
+  .oath::before{
+    content:"";position:absolute;inset:0;pointer-events:none;
+    background:
+      radial-gradient(circle at 7px 7px, var(--brass-3) 0 2px, #2b1a06 2px 3px, transparent 3px),
+      radial-gradient(circle at calc(100% - 7px) 7px, var(--brass-3) 0 2px, #2b1a06 2px 3px, transparent 3px),
+      radial-gradient(circle at 7px calc(100% - 7px), var(--brass-3) 0 2px, #2b1a06 2px 3px, transparent 3px),
+      radial-gradient(circle at calc(100% - 7px) calc(100% - 7px), var(--brass-3) 0 2px, #2b1a06 2px 3px, transparent 3px);
+  }
+  .oath .num{
+    font-family:var(--font-num);font-size:11px;letter-spacing:.2em;color:var(--brass-3);
+  }
+  .oath h3{
+    margin:4px 0 8px;font-size:15px;color:#f5d98b;letter-spacing:.03em;
+    text-shadow:0 1px 0 #2b1a06;
+  }
+  .oath p{margin:0;font-size:13px;color:#d8cbb4;line-height:1.66;}
+  .oath .rule{
+    margin-top:10px;padding-top:10px;border-top:1px solid #3a2a18;
+    font-size:12px;color:#c9a45c;
+  }
+  .oath .rule b{color:#fbe7b8;}
+
+  /* ---------- L/H 同机位对照 ---------- */
+  .cmp-wrap{
+    background:linear-gradient(180deg,#151a23 0%,#0d1118 100%);
+    border:2px solid var(--iron-4);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.06), 0 4px 0 #050302;
+    padding:12px;
+  }
+  .cmp-tabs{display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;}
+  .tab{
+    font-family:var(--font-ui);font-size:12px;letter-spacing:.04em;cursor:pointer;
+    padding:7px 12px;color:var(--text-brass);
+    background:linear-gradient(180deg,#242c37 0%,#151b24 100%);
+    border:2px solid var(--brass-1);
+    box-shadow:inset 0 1px 0 rgba(238,213,140,.22), 0 2px 0 #050302;
+  }
+  .tab[aria-selected="true"]{
+    border-color:var(--brass-3);
+    background:linear-gradient(180deg,#3a2611 0%,#241708 100%);
+    color:#fff2c4;
+  }
+  .cmp-stage{
+    position:relative;width:100%;aspect-ratio:1376/768;
+    background:#06070e;border:2px solid #05060b;
+    box-shadow:inset 0 0 0 1px #2b3348;
+    touch-action:pan-y;cursor:ew-resize;overflow:hidden;
+  }
+  .cmp-stage img{
+    position:absolute;inset:0;width:100%;height:100%;object-fit:cover;
+    -webkit-user-drag:none;user-select:none;
+  }
+  #cmpH{clip-path:inset(0 calc(100% - var(--x,50%)) 0 0);}
+  .cmp-divider{
+    position:absolute;top:0;bottom:0;left:var(--x,50%);width:2px;
+    background:linear-gradient(180deg,var(--brass-gleam),var(--brass-2) 46%,var(--brass-0));
+    box-shadow:1px 0 0 #050302;pointer-events:none;
+  }
+  /* 滑柄：物理圆 → clip-path 八角 */
+  .cmp-knob{
+    position:absolute;top:50%;left:var(--x,50%);width:38px;height:38px;
+    transform:translate(-50%,-50%);
+    clip-path:polygon(50% 0,86% 12%,100% 50%,86% 88%,50% 100%,14% 88%,0 50%,14% 12%);
+    background:linear-gradient(180deg,var(--brass-3),var(--brass-1));
+    box-shadow:inset 0 1px 0 var(--brass-gleam), inset 0 -2px 0 #2b1a06;
+    pointer-events:none;
+  }
+  .cmp-knob::after{
+    content:"";position:absolute;inset:14px;background:#2b1a06;
+    clip-path:polygon(50% 0,86% 12%,100% 50%,86% 88%,50% 100%,14% 88%,0 50%,14% 12%);
+  }
+  .cmp-tag{
+    position:absolute;bottom:8px;font-family:var(--font-num);font-size:10.5px;letter-spacing:.14em;
+    padding:3px 8px;pointer-events:none;
+    background:#0b0d17;border:1px solid var(--brass-1);color:var(--text-brass);
+  }
+  .cmp-tag.l{left:8px;}
+  .cmp-tag.r{right:8px;}
+  .cmp-slider{margin:12px 0 2px;width:100%;accent-color:var(--brass-3);}
+  .cmp-note{font-size:12px;color:var(--text-dim);margin:6px 0 0;}
+  .cmp-dual{display:none;gap:12px;grid-template-columns:1fr 1fr;}
+  .cmp-wrap.is-dual .cmp-stage,.cmp-wrap.is-dual .cmp-slider{display:none;}
+  .cmp-wrap.is-dual .cmp-dual{display:grid;}
+  .cmp-dual figure{margin:0;}
+  .cmp-dual img{width:100%;border:2px solid var(--iron-4);box-shadow:0 3px 0 #050302;}
+  .cmp-dual figcaption{font-size:12px;color:var(--text-brass);padding:7px 2px 0;letter-spacing:.04em;}
+  .diffs{display:grid;gap:8px;margin-top:12px;}
+  .diff-row{
+    display:grid;grid-template-columns:86px 1fr 1fr;gap:8px;font-size:12.5px;
+    padding:8px 10px;background:#0c1015;border-left:2px solid var(--brass-0);
+  }
+  .diff-row .k{color:var(--brass-3);letter-spacing:.06em;}
+  .diff-row .a{color:#cbbd9f;}
+  .diff-row .b{color:#e8dcc0;}
+  @media (max-width:640px){
+    .diff-row{grid-template-columns:1fr;gap:2px;}
+    .diff-row .k{font-size:11px;letter-spacing:.14em;}
+    .cmp-dual{grid-template-columns:1fr;}
+  }
+
+  /* ---------- 画廊 ---------- */
+  .gallery{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));}
+  .card{
+    margin:0;background:linear-gradient(180deg,#12161d 0%,#0a0d13 100%);
+    border:2px solid var(--iron-4);box-shadow:0 3px 0 #050302;
+    display:flex;flex-direction:column;
+  }
+  .card .shot{
+    position:relative;display:block;padding:0;border:0;background:#06070e;cursor:zoom-in;
+    border-bottom:2px solid #05060b;line-height:0;
+  }
+  .card .shot img{width:100%;height:auto;}
+  .card .shot .zoom{
+    position:absolute;right:6px;top:6px;font-family:var(--font-num);font-size:10px;
+    letter-spacing:.1em;padding:2px 6px;background:#0b0d17;border:1px solid var(--brass-1);
+    color:var(--brass-3);line-height:1.5;
+  }
+  .card figcaption{padding:12px 13px 14px;}
+  .card .h{
+    font-family:var(--font-display);font-size:14px;color:var(--text-brass);letter-spacing:.04em;
+    text-shadow:0 1px 0 #2b1a06;
+  }
+  .card .meta{display:flex;gap:6px;flex-wrap:wrap;margin:7px 0 9px;}
+  .chip{
+    font-family:var(--font-num);font-size:10px;letter-spacing:.08em;padding:2px 6px;
+    color:#f5d98b;background:#1a1208;border:1px solid var(--brass-0);
+  }
+  .card dl{margin:0;font-size:12.2px;line-height:1.58;}
+  .card dt{color:var(--brass-2);font-size:11px;letter-spacing:.1em;margin-top:6px;}
+  .card dd{margin:1px 0 0;color:#c9c2b4;}
+
+  /* ---------- 表格 ---------- */
+  .tablewrap{overflow-x:auto;border:2px solid var(--iron-4);background:#0a0d13;box-shadow:0 3px 0 #050302;}
+  table{border-collapse:collapse;width:100%;min-width:660px;font-size:12.6px;}
+  thead th{
+    position:sticky;top:0;text-align:left;padding:9px 10px;
+    background:linear-gradient(180deg,#2a2214 0%,#1a140c 100%);
+    color:#f5d98b;font-family:var(--font-display);font-weight:600;letter-spacing:.04em;
+    border-bottom:2px solid var(--brass-1);white-space:nowrap;
+  }
+  tbody td{padding:8px 10px;border-bottom:1px solid #171c25;color:#c9c2b4;vertical-align:top;}
+  tbody tr:nth-child(even) td{background:#0c1017;}
+  tbody td.k{color:var(--text-brass);white-space:nowrap;font-family:var(--font-num);font-size:11.5px;letter-spacing:.06em;}
+  tbody td em{font-style:normal;color:#8fa0b6;font-size:11.5px;}
+  .tier-L{color:#c8a04a;} .tier-M{color:#e0a15a;} .tier-H{color:#d9f2ff;}
+
+  /* ---------- 羊皮纸块 ---------- */
+  .parch{
+    background:linear-gradient(170deg,var(--parch-1) 0%,var(--parch-2) 56%,var(--parch-3) 100%);
+    color:var(--ink);
+    padding:16px 17px;
+    clip-path:polygon(0 1.4%, 5% 0, 52% .8%, 99% 0, 100% 4%, 99.2% 47%, 100% 96%, 94% 100%, 46% 99%, 3% 100%, 0 95%, .8% 52%);
+    box-shadow:0 2px 0 #6b4a28, 0 5px 0 rgba(5,3,2,.55);
+    position:relative;
+  }
+  .parch h3{
+    margin:0 0 8px;font-family:var(--font-display);font-size:14.5px;letter-spacing:.04em;
+    color:#3a2410;
+  }
+  .parch p{margin:0 0 8px;font-size:13px;line-height:1.66;text-shadow:0 1px 0 rgba(255,244,214,.42);}
+  .parch p:last-child{margin-bottom:0;}
+  .parch ul{margin:0;padding-left:18px;font-size:13px;}
+  .parch li{margin:3px 0;}
+  .parch code{font-family:var(--font-num);font-size:12px;background:rgba(42,28,16,.1);padding:0 3px;}
+  .two{display:grid;gap:14px;grid-template-columns:1fr 1fr;}
+  @media (max-width:760px){.two{grid-template-columns:1fr;}}
+
+  /* ---------- 待裁决清单 ---------- */
+  ol.pending{margin:0;padding-left:20px;font-size:13px;color:#c9c2b4;}
+  ol.pending li{margin:7px 0;}
+  ol.pending b{color:#f5d98b;font-weight:600;}
+  .badge{
+    font-family:var(--font-num);font-size:10px;letter-spacing:.08em;padding:1px 5px;
+    margin-left:6px;border:1px solid #4a3a1c;color:#c9a45c;background:#15100a;
+  }
+  .badge.ok{border-color:#2f5f45;color:#8fd6a8;background:#0c1a12;}
+  .badge.wait{border-color:#6b5220;color:#e6c273;background:#1a1408;}
+
+  /* ---------- 路线图 ---------- */
+  .road{display:grid;gap:10px;}
+  .step{
+    display:grid;grid-template-columns:64px 1fr;gap:12px;align-items:start;
+    padding:12px;background:#0c1017;border:2px solid var(--iron-3);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.05);
+  }
+  .step .p{
+    font-family:var(--font-num);font-size:13px;letter-spacing:.1em;color:#2b1a06;
+    background:linear-gradient(180deg,var(--brass-3),var(--brass-2));
+    padding:6px 0;text-align:center;
+    box-shadow:inset 0 1px 0 var(--brass-gleam), inset 0 -1px 0 #6e4f22;
+  }
+  .step h4{margin:0 0 4px;font-size:13.5px;color:var(--text-brass);letter-spacing:.03em;}
+  .step p{margin:0;font-size:12.4px;color:#b9b3a6;line-height:1.6;}
+  .step .risk{color:#c98a6a;font-size:11.5px;margin-top:4px;}
+
+  /* ---------- 页脚 ---------- */
+  footer{
+    position:relative;z-index:1;border-top:2px solid var(--brass-1);
+    background:linear-gradient(180deg,#0d1118 0%,#07090e 100%);
+    box-shadow:inset 0 1px 0 rgba(238,213,140,.12);
+    padding:18px 16px 34px;margin-top:22px;
+  }
+  footer .in{max-width:var(--maxw);margin:0 auto;font-size:12px;color:var(--text-dim);}
+  footer .in b{color:var(--brass-3);font-weight:600;}
+
+  /* ---------- Lightbox ---------- */
+  #lb{
+    position:fixed;inset:0;z-index:200;display:none;
+    background:rgba(3,4,7,.96);
+    padding:14px;
+    overflow-y:auto;
+    -webkit-overflow-scrolling:touch;
+  }
+  #lb.on{display:flex;flex-direction:column;gap:10px;align-items:center;justify-content:flex-start;}
+  #lb figure{margin:0;max-width:min(1200px,100%);display:flex;flex-direction:column;gap:8px;}
+  #lb img{
+    max-height:74vh;width:auto;max-width:100%;margin:0 auto;
+    border:2px solid var(--brass-1);box-shadow:0 4px 0 #050302;
+  }
+  #lb figcaption{
+    font-size:12.6px;color:#cfc8ba;background:#0b0d17;border:2px solid var(--iron-4);
+    padding:10px 12px;line-height:1.62;
+  }
+  #lb figcaption b{color:var(--text-brass);}
+  #lb .lb-bar{display:flex;gap:8px;width:100%;max-width:min(1200px,100%);align-items:center;}
+  #lb .lb-bar .sp{flex:1;}
+  #lb button{
+    font-family:var(--font-ui);font-size:12px;cursor:pointer;padding:8px 12px;
+    color:var(--text-brass);background:linear-gradient(180deg,#242c37,#151b24);
+    border:2px solid var(--brass-1);
+    box-shadow:inset 0 1px 0 rgba(238,213,140,.22), 0 2px 0 #050302;
+  }
+  #lb button:hover{border-color:var(--brass-3);}
+  @media (max-width:640px){
+    #lb img{max-height:62vh;}
+    body{font-size:14.5px;}
+    .plate-title h2{font-size:15.5px;}
+  }
+  @media (prefers-reduced-motion:no-preference){
+    .card .shot img{transition:none;}
+  }
+</style>
+</head>
+<body>
+
+<header class="bar">
+  <div class="bar-inner">
+    <div class="brand">
+      <span class="seal" aria-hidden="true"></span>
+      <div>
+        <h1>回响炼金师 · 世界观与视觉概念总手册</h1>
+        <small>ECHO ALCHEMIST · CONCEPT BIBLE · OVERVIEW</small>
+      </div>
+    </div>
+    <nav class="toc" aria-label="正文直达">
+      <a href="./01_culture_history_and_tech_tiers.md">第 1 卷 · 文化/历史/科技层级</a>
+      <a href="./02_three_tier_devices_and_characters.md">第 2 卷 · 装置与角色</a>
+      <a href="./03_marbles_scenes_ui_and_prompts.md">第 3 卷 · 弹珠/场景/生图</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+  <!-- ================= 三条铁律 ================= -->
+  <section id="oath">
+    <div class="plate-title">
+      <span class="chain" aria-hidden="true"></span>
+      <h2>三条创作铁律 · 全册总纲</h2>
+      <span class="idx">OATH / 03</span>
+    </div>
+    <p class="lede">全册所有判断只过三条线，三条都来自正典物理设定，因此<strong>可被逐条断言</strong>，不靠审美争论。画之前先过，画之后逐条勾。</p>
+
+    <div class="oaths">
+      <article class="oath">
+        <div class="num">OATH 01</div>
+        <h3>科技对应标志物</h3>
+        <p>外观由「能源怎么来 + 材料怎么加工」刚性决定，不由风格决定。任何一件人造物，必须能被一句话归入 T0–T4 之一；<strong>同屏可并存（旧遗物就摆在本地桌上），同一件物件绝不允许跨档拼接</strong>。</p>
+        <div class="rule">判档口诀：<b>看得见钉子和疤 = 本地；看得见对不上的孔 = 拾荒；看不见一颗钉、只看见一条不闭合的亮棱 = 旧时代。</b></div>
+      </article>
+
+      <article class="oath">
+        <div class="num">OATH 02</div>
+        <h3>五档风格硬分界</h3>
+        <p>T0 纯本地手工业 → T1 拾荒混装 → T2 城邦工坊重构 → T3 硅—碳共生异质 → T4 旧时代压电—声子工业巅峰。分界不靠色调，靠<strong>边缘粗糙度 / 材质种类数 / 光源归属</strong>三件事。</p>
+        <div class="rule">硬红线：<b>本地零电零冷光零霓虹；旧时代严禁尖角、烟囱、粗电缆、外露铆钉；Beta 惰性不发光；内环零枪械；能量随口径立方缩放。</b></div>
+      </article>
+
+      <article class="oath">
+        <div class="num">OATH 03</div>
+        <h3>纯本地工匠：能造 vs 造不出</h3>
+        <p>本地人能造<strong>厚、大、可拆、可调、可修</strong>的东西；造不出<strong>薄、小、精密、互换、密封、高压</strong>的东西。这条"能与不能"的边界，就是画面可信度的边界。</p>
+        <div class="rule">能力账本：能造 16 项（块炼铁/厚壁铸铁/黄铜/铆接/手工吹制绿玻璃/榫卯木构…）｜造不出 12 项（均质钢/无缝管/平板玻璃/精密轴承/小模数齿轮/真空管/漆包线/高压容器/标准化互换…）｜灰区 7 项（靠旧件续命：极化上弦、气密、精密配合、冷光、磁性、能量密度）。</div>
+      </article>
+    </div>
+  </section>
+
+  <!-- ================= L/H 同机位对照 ================= -->
+  <section id="compare">
+    <div class="plate-title">
+      <span class="chain" aria-hidden="true"></span>
+      <h2>同机位对照 · L 档纯本地自造 ⇄ H 档旧时代遗物</h2>
+      <span class="idx">PLATE 03 / 04</span>
+    </div>
+    <p class="lede">两张图<strong>同机位、同台面、同光向</strong>，唯一变量是工艺出身。拖动中间的黄铜滑柄左右擦看：左边是本地工匠一锤一铆敲出来的三仪殿，右边是同一套装置在晶冕纪的原始形态。</p>
+
+    <div class="cmp-wrap" id="cmpWrap">
+      <div class="cmp-tabs" role="tablist" aria-label="对照模式">
+        <button class="tab" role="tab" aria-selected="true" data-mode="slider">滑动擦看</button>
+        <button class="tab" role="tab" aria-selected="false" data-mode="dual">双栏并排</button>
+      </div>
+
+      <div class="cmp-stage" id="cmpStage">
+        <img id="cmpL" src="./plates/p03_workbench_local_l.jpg" alt="L 档：纯本地工匠手工自造的三仪殿桌台" width="1376" height="768">
+        <img id="cmpH" src="./plates/p04_workbench_relic_h.jpg" alt="H 档：旧时代精密遗物版的同一套三仪殿桌台" width="1376" height="768">
+        <div class="cmp-divider" aria-hidden="true"></div>
+        <div class="cmp-knob" aria-hidden="true"></div>
+        <span class="cmp-tag l">L · LOCAL</span>
+        <span class="cmp-tag r">H · HERITAGE</span>
+      </div>
+
+      <input class="cmp-slider" id="cmpRange" type="range" min="0" max="100" value="50" step="0.5" aria-label="左右擦看：L 档与 H 档">
+
+      <div class="cmp-dual" id="cmpDual">
+        <figure>
+          <img src="./plates/p03_workbench_local_l.jpg" alt="L 档三仪殿" width="1376" height="768">
+          <figcaption>L 档 · 本地工匠手工自造（T1 聚落中的 T2 飞地）</figcaption>
+        </figure>
+        <figure>
+          <img src="./plates/p04_workbench_relic_h.jpg" alt="H 档三仪殿" width="1376" height="768">
+          <figcaption>H 档 · 旧时代精密遗物（晶冕纪原厂，T4）</figcaption>
+        </figure>
+      </div>
+
+      <div class="diffs" aria-label="差异要点">
+        <div class="diff-row"><span class="k">材料</span><span class="a">陶晶内胆 + 厚铸铁防爆壳 + 手工吹制厚壁杂色绿玻璃（气泡、色不匀）</span><span class="b">压电白瓷 + 黑曜石基座 + 铅铜屏蔽夹层 + 高纯透明微晶</span></div>
+        <div class="diff-row"><span class="k">接缝</span><span class="a">锻焊叠缝（夹氧化皮黑线）、热铆半球头（头径不一）、麻绳绑扎 + 沥青</span><span class="b">声子焊缝：无焊道、无台阶、无热变色，只有一条 0.1–0.3 mm 暗金线</span></div>
+        <div class="diff-row"><span class="k">紧固</span><span class="a">铆钉、木楔、铅片垫、铁丝双固定——每件配做，拆下来装不回另一台</span><span class="b">零铆钉、零螺栓：卡口对接、连续曲面、靠配重与自锁立稳</span></div>
+        <div class="diff-row"><span class="k">热源</span><span class="a">木炭炉膛 + 脚踏皮风箱 + 右侧小砖烟囱（有烟）</span><span class="b">地幔声子无线谐振供能：无烟囱、无电缆、无可见灯具</span></div>
+        <div class="diff-row"><span class="k">色阶</span><span class="a">slate 55–65% / brass 20–25% / fire 5–10%，暖褐有机物占相当面积</span><span class="b">slate 45% / stone 30% / brass 20% / fire 5%（仅内光，乳白偏琥珀）</span></div>
+        <div class="diff-row"><span class="k">做旧</span><span class="a">烟熏炭黑、手摸包浆、锤痕凹坑、地面湿气黑脚、球磨白粉痕</span><span class="b">断供处一圈惨白钙化壳 + 内侧依旧洁净；绝无红锈</span></div>
+        <div class="diff-row"><span class="k">动效</span><span class="a">1–2px 机械抖动、火焰 2–4 帧涨落、棘爪"咔"、偶发漏火</span><span class="b">清越钟鸣、0.2s 内衰减的一线内光、12 腔依次点亮的和声式节奏</span></div>
+      </div>
+    </div>
+    <p class="cmp-note">对照纪律：两图必须能逐件对齐（同一三件套、同一透视、同一光向）。若某一张单独看很漂亮、并排看却"不是一个世界"，该张即判废——这就是本轮 8 张概念图验收的第一条。</p>
+  </section>
+
+  <!-- ================= 画廊 ================= -->
+  <section id="gallery">
+    <div class="plate-title">
+      <span class="chain" aria-hidden="true"></span>
+      <h2>8 张已验收概念图 · 全览</h2>
+      <span class="idx">PLATES 01–08</span>
+    </div>
+    <p class="lede">每张图配四段说明：<strong>世界观锚点 / 科技档位 / 材质规则 / 对全游戏重置的指导</strong>。点击图面放大（Esc 关闭，← → 翻页）。</p>
+
+    <div class="gallery" id="galleryGrid">
+
+      <figure class="card">
+        <button class="shot" type="button" data-lb="0" aria-label="放大：首页全景概念图">
+          <img src="./plates/p01_home_island.jpg" alt="首页全景概念图：旧时代孤岛工业遗迹与本地手工业聚落" width="768" height="1376" loading="lazy">
+          <span class="zoom">9:16 · 放大</span>
+        </button>
+        <figcaption>
+          <div class="h">Plate 01 · 首页全景</div>
+          <div class="meta"><span class="chip">9:16</span><span class="chip">T4 + T1</span><span class="chip">768×1376</span></div>
+          <dl>
+            <dt>世界观锚点</dt><dd>孤岛五带构图：冷雾中的双股音叉中继塔与六角蜂窝主城在上，暖区是砖砌锻炉烟囱、打补丁的木风车与高架重力滚轨，最下方 1/4 是地质断面——四层地层把"70–150 年跨世"直接画成剖面。</dd>
+            <dt>科技档位</dt><dd>远景 T4（无烟囱、无电缆、无尖角）／中近景 T1（铆接铁皮、麻绳、瓦顶）；断面自上而下：T1 → 灾变过渡 → T4 → 前晶纪工业。</dd>
+            <dt>材质规则</dt><dd>塔是哑光白瓷（不发光）；本地烟囱必须冒烟，塔必须不发光；断面四层靠材质区分，不靠四条色带。</dd>
+            <dt>全游戏指导</dt><dd>标题页按"顶部 12% 静默带 / 三区光区"排版；主入口做成嵌在断崖上的黄铜水准仪 + 铸铁拉环，禁止发光按钮与渐变绿框。</dd>
+          </dl>
+        </figcaption>
+      </figure>
+
+      <figure class="card">
+        <button class="shot" type="button" data-lb="1" aria-label="放大：筛选 1 选珠场景">
+          <img src="./plates/p02_selection1_case.jpg" alt="筛选 1：本地工匠木案上开启的铜扣考古盒与三枚实体晶石弹珠" width="768" height="1376" loading="lazy">
+          <span class="zoom">9:16 · 放大</span>
+        </button>
+        <figcaption>
+          <div class="h">Plate 02 · 筛选 1（开局选珠）</div>
+          <div class="meta"><span class="chip">9:16</span><span class="chip">T1 案 / G1·G3·G4</span><span class="chip">768×1376</span></div>
+          <dl>
+            <dt>世界观锚点</dt><dd>一张正在使用的工匠木案：铜扣考古盒盖开 105°、旧绒布托压出五个凹槽（三个嵌着弹珠、两个空着），右侧矮蜡烛蜡油成滩，左侧羊皮纸压着火漆章，远景窗边站着维斯帕的剪影。</dd>
+            <dt>科技档位</dt><dd>载具是 T1 本地木案（木纹、蜡滴、铜锉屑、木屑），盒内三枚分属 G1 三箍铁 / G3 黄铜共振环 / G4 遗物刻纹环——"旧遗物摆在本地桌上"是合法并存，不是混档。</dd>
+            <dt>材质规则</dt><dd>弹珠必须嵌在绒布凹槽里（槽底压痕与直径严格匹配）；盒角黄铜被磨白；桌面必须有至少三类碎屑。任何情况下不许出现高光彩球。</dd>
+            <dt>全游戏指导</dt><dd>用"直接点实物 + 3D 浮字 + 光照转场"取代悬浮黑弹窗：进入时光池只照盒内，选定时光池收拢、盒盖微合 4°、火漆盖章 420ms，转场用"烛火被风压低→暗"而不是全屏 fade。</dd>
+          </dl>
+        </figcaption>
+      </figure>
+
+      <figure class="card">
+        <button class="shot" type="button" data-lb="2" aria-label="放大：L 档三仪殿">
+          <img src="./plates/p03_workbench_local_l.jpg" alt="L 档工坊三仪殿：绿玻璃分馏仪、砖砌熔炉与粗锻铁砧" width="1376" height="768" loading="lazy">
+          <span class="zoom">16:9 · 放大</span>
+        </button>
+        <figcaption>
+          <div class="h">Plate 03 · 三仪殿（L 档）</div>
+          <div class="meta"><span class="chip">16:9</span><span class="chip">T1 / T2 飞地</span><span class="chip">1376×768</span></div>
+          <dl>
+            <dt>世界观锚点</dt><dd>本地工匠凭手感造出的三件套：厚壁杂色绿玻璃分馏仪（麻绳绑在木架上）、砖砌熔炉（陶晶内胆 + 铸铁防爆壳 + 脚踏皮风箱）、粗锻熟铁砧（深锤痕 + 木墩）。</dd>
+            <dt>科技档位</dt><dd>整体 T1，工坊因保留旧时代分馏轮与炉胆催化衬套而局部达 T2——"街道 T1，推门进工坊 T2"，一墙之隔的科技落差。</dd>
+            <dt>材质规则</dt><dd>玻璃壁厚 2–6 mm 不匀且有气泡；铸铁厚 12–25 mm 带砂眼；铆钉头有锤偏、间距不等；三件共用同一块木台面与同一投影方向。</dd>
+            <dt>全游戏指导</dt><dd>圆桌 L 档底图与三件器物按此板同源产出；器物必须"落地"（桌沿厚度 + 柜体 + 接触缝），动态光效从精灵里剥离成独立层。</dd>
+          </dl>
+        </figcaption>
+      </figure>
+
+      <figure class="card">
+        <button class="shot" type="button" data-lb="3" aria-label="放大：H 档三仪殿">
+          <img src="./plates/p04_workbench_relic_h.jpg" alt="H 档工坊三仪殿：旧时代精密遗物版的同一套装置" width="1376" height="768" loading="lazy">
+          <span class="zoom">16:9 · 放大</span>
+        </button>
+        <figcaption>
+          <div class="h">Plate 04 · 三仪殿（H 档）</div>
+          <div class="meta"><span class="chip">16:9</span><span class="chip">T4</span><span class="chip">1376×768</span></div>
+          <dl>
+            <dt>世界观锚点</dt><dd>同一套装置的晶冕纪原貌：圆柱高纯透明微晶分馏腔（铅铜夹层 + 六角蜂窝托）、环形无尖角炉体（暗金自修复晶纹走线，断供边缘一圈惨白钙化壳）、声学共振校准砧（蚀刻刻度 + 共振槽，无锤痕）。</dd>
+            <dt>科技档位</dt><dd>T4：无线声子谐振供能，无烟囱、无电缆、无可见灯具；全部连续曲面，最小圆角 R ≥ 40 mm。</dd>
+            <dt>材质规则</dt><dd>全图零铆钉、零螺栓；关缝处只有一条 0.1–0.3 mm 暗金线；断口洁净（砸裂也不长红锈），断供只产生钙化壳。</dd>
+            <dt>全游戏指导</dt><dd>H 档升级不是"换更亮的图"，而是换材质与结构（去掉一切紧固件、把直角换成圆角、把外露线束收进材料内部）；同装置视觉体积 ≤ L 档 1.15 倍。</dd>
+          </dl>
+        </figcaption>
+      </figure>
+
+      <figure class="card">
+        <button class="shot" type="button" data-lb="4" aria-label="放大：维斯帕概念立绘">
+          <img src="./plates/p05_vesper_merchant.jpg" alt="神秘行商维斯帕正式概念立绘" width="896" height="1200" loading="lazy">
+          <span class="zoom">3:4 · 放大</span>
+        </button>
+        <figcaption>
+          <div class="h">Plate 05 · 神秘行商 · 维斯帕</div>
+          <div class="meta"><span class="chip">3:4</span><span class="chip">L 装束 + H 内衬</span><span class="chip">896×1200</span></div>
+          <dl>
+            <dt>世界观锚点</dt><dd>暗石拱窗旁、烛光侧逆光：磨损粗麻连帽斗篷（织补与盐渍）、额上复古黄铜防尘护目镜、肩后晶石采样管背架（厚壁玻璃管 + 铜箍软木塞 + 火漆封口）、手上一本火漆账本。</dd>
+            <dt>科技档位</dt><dd>衣装 L 档（粗麻、皮带头老化开裂），领口可见一线 H 档铅铜屏蔽内衬——她能安全接触活性样本的原因，是可数的三层屏蔽，不是魔法。</dd>
+            <dt>材质规则</dt><dd>护目镜镜片有细裂纹、烟灰镜片不透光不反光；管中样本哑光不发光；背架肩带压出两道平行定型深折（最强识别特征）。</dd>
+            <dt>全游戏指导</dt><dd>彻底替换旧"双黄点剪影"：圆桌远景只用剪影 + 护目镜 2 点烛光反光（≤2px，非发光），配椭圆径向蒙版融入拱窗，禁止矩形黑卡硬边。</dd>
+          </dl>
+        </figcaption>
+      </figure>
+
+      <figure class="card">
+        <button class="shot" type="button" data-lb="5" aria-label="放大：卡斯帕概念立绘">
+          <img src="./plates/p06_caspar_artisan.jpg" alt="老工匠卡斯帕概念立绘" width="896" height="1200" loading="lazy">
+          <span class="zoom">3:4 · 放大</span>
+        </button>
+        <figcaption>
+          <div class="h">Plate 06 · 老工匠 · 卡斯帕</div>
+          <div class="meta"><span class="chip">3:4</span><span class="chip">T1 本地</span><span class="chip">896×1200</span></div>
+          <dl>
+            <dt>世界观锚点</dt><dd>炉膛炭火为唯一主光：锻铁皮围裙被火星烫出密集小黑点、铜片补丁护腕、手臂炭灰与青筋，右手锻钳咬着一枚<em>未上弦的哑光弹珠</em>，左手扶砧沿。</dd>
+            <dt>科技档位</dt><dd>T1 纯本地：他的全部本领是手感而非知识——能造厚、大、可拆、可修的东西，修不好旧时代的精密件。</dd>
+            <dt>材质规则</dt><dd>围裙是"烫点"不是"破洞"；铜片补丁必有独立铆钉；未上弦弹珠哑光无自发光（Beta 净极化为零）。</dd>
+            <dt>全游戏指导</dt><dd>他是"本地工艺"的人格锚：熔炉页、铁砧页、剧情对话共用同一套色阶与磨损语法；任何时候不许把他画成奇幻矮人铁匠。</dd>
+          </dl>
+        </figcaption>
+      </figure>
+
+      <figure class="card">
+        <button class="shot" type="button" data-lb="6" aria-label="放大：五档封装工艺材质板">
+          <img src="./plates/p07_marbles_5tier_materials.jpg" alt="Alpha/Beta 晶石与五档封装工艺材质概念板" width="1376" height="768" loading="lazy">
+          <span class="zoom">16:9 · 放大</span>
+        </button>
+        <figcaption>
+          <div class="h">Plate 07 · 五档封装工艺材质板</div>
+          <div class="meta"><span class="chip">16:9</span><span class="chip">G1–G5</span><span class="chip">1376×768</span></div>
+          <dl>
+            <dt>世界观锚点</dt><dd>一条横向工艺谱系：G1 三箍铁 → G2 锻铜铆环 → G3 精工黄铜共振环 → G4 遗物声学刻纹环 → G5 超凡谐振核，每颗下方配一块对应金属料片；右侧并列 Beta 矿胚与 Alpha 晶柱切片。</dd>
+            <dt>科技档位</dt><dd>五档不是等级而是"谁做的"：G1–G2 本地、G3 本地精工 + 微量 Alpha 掺杂、G4 晶冕纪原厂军规、G5 临界点火的微型 Alpha 自组织网络。</dd>
+            <dt>材质规则</dt><dd>弹珠 = 箍 + 芯 + 环三件套：属性换芯、档位换环、工艺换箍。芯越往后越透，环越往后越"消失"，G5 的夹具被重新发明（三爪悬托 + 三处断口）。</dd>
+            <dt>全游戏指导</dt><dd>战斗 28px 缩略下靠"轮廓与环数 → 芯的乳浊度 → 金属贵贱"三通道读档；稀有度绝不靠加饱和度或加发光表达。</dd>
+          </dl>
+        </figcaption>
+      </figure>
+
+      <figure class="card">
+        <button class="shot" type="button" data-lb="7" aria-label="放大：UI 实体控件板">
+          <img src="./plates/p08_ui_physical_artefacts.jpg" alt="暗黑实用主义炼金 UI 实体控件概念板" width="1376" height="768" loading="lazy">
+          <span class="zoom">16:9 · 放大</span>
+        </button>
+        <figcaption>
+          <div class="h">Plate 08 · UI 实体控件板</div>
+          <div class="meta"><span class="chip">16:9</span><span class="chip">T1 语法</span><span class="chip">1376×768</span></div>
+          <dl>
+            <dt>世界观锚点</dt><dd>零件摊开图：锻铜主按钮（暗金锭面 + 2px 亮黄铜边 + 暗红火漆徽章，棱上留一处断口）、做旧羊皮纸（毛边 + 水渍 + 铁钉压角）、黄铜进度条（蚀刻槽 + 滑块 + 铜箍）、石刻铭牌（暗刻槽 + 四角铁销）、火漆封章（不规则蜡边 + 压印环 + 指纹）。</dd>
+            <dt>科技档位</dt><dd>全部属晚复种本地实体语法：能造厚、大、可修的物件，因此 UI 也必须是"被做出来的东西"，不是屏幕上的图形。</dd>
+            <dt>材质规则</dt><dd>五类控件共用同一光向（左上 135°）与同一投影（右下 +45°）；承载文字的面必须 alpha = 1；亮棱永不闭合；零圆角、零外发光、零玻璃拟态。</dd>
+            <dt>全游戏指导</dt><dd>这是全站控件替换的母版：黑框标题 → 悬链铭牌、1px 彩边卡片 → 嵌入铜牌、胶囊标签 → 蚀刻刻尺、绿框按钮 → 火漆战书、Emoji → 实体图标。</dd>
+          </dl>
+        </figcaption>
+      </figure>
+
+    </div>
+  </section>
+
+  <!-- ================= 五档科技速查 ================= -->
+  <section id="tiers">
+    <div class="plate-title">
+      <span class="chain" aria-hidden="true"></span>
+      <h2>速查 · 五档科技对照（T0–T4）</h2>
+      <span class="idx">VOL 1 · §2</span>
+    </div>
+    <p class="lede">画之前先答三问：<strong>热从哪来？怎么连？公差多少？</strong>答不上来，说明这张图还没想清楚。五档与"结构完好度"（`intact_base` / `damaged` / `buried` / `player_upgraded` …）是两个正交坐标轴——画面必须同时读得出<strong>工艺档</strong>与<strong>完好度</strong>。</p>
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr><th>档</th><th>层级名</th><th>能源</th><th>一眼认出的标志物</th><th>照明色温</th><th>绝不出现</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="k tier-L">T0</td><td>纯本地手工业</td>
+            <td>人力、畜力、薪柴、水力（水轮 0.5–3 kW）</td>
+            <td>皮囊风箱、木水轮＋凸轮锤、绿玻璃药瓶（气泡歪颈）、兽油陶灯、麻绳滑轮、刻齿木契</td>
+            <td>火塘 1500–1750 K；兽油灯 1800–1900 K</td>
+            <td>六角螺栓、焊接、平板玻璃、齿轮组、烟囱、尖拱、任何发光纹样</td>
+          </tr>
+          <tr>
+            <td class="k tier-L">T1</td><td>拾荒混装（外围圈）</td>
+            <td>Beta 碎晶砖炉（低效）、木炭、畜力、水力、重力势能</td>
+            <td>外鼓防爆铸铁壳（泄压孔与"泪痕"）、黄铜铆钉阵列、铅铜缓震匣、重力斜板滚轨、瓷片镶嵌台面</td>
+            <td>炉口 900–1200 K；绿玻璃灯 2000–2200 K</td>
+            <td>无缝钢管、蒸汽机、成排压力表、齿轮箱、油漆（只有亚麻油＋炭黑/赭石）</td>
+          </tr>
+          <tr>
+            <td class="k tier-M">T2</td><td>城邦工坊重构（`ring_beta` 城邦 / T1 边镇中的「T2 飞地」）</td>
+            <td>蜂窝晶砖匣（预极化 Beta 微放电，逐格渐进）、畜力、水力、重力、木炭</td>
+            <td>铜钟架与音阶铜钟组、配重投石机（木＋铁箍）、铜框蜂窝晶砖匣、锻铁重甲架、开环继电器箱</td>
+            <td>蜡烛 1850–1950 K；油灯 1900–2000 K</td>
+            <td>枪械、火炮、哥特尖拱/飞扶壁/玫瑰窗、圆雕、彩色玻璃、印刷书、齿轮传动链</td>
+          </tr>
+          <tr>
+            <td class="k tier-M">T3</td><td>硅—碳共生异质（`ring_beta` 腹地非人部落）</td>
+            <td>生物代谢＋体表压电微晶＋地热＋驯化 Beta 热堆</td>
+            <td>层叠生长纹骨甲板、耳后与前臂哑光黑紫感振晶簇、地鼓（兽皮＋晶石共鸣腔）、干砌挡风墙</td>
+            <td>无灯具；Beta 微晶摩擦冷光 450–500 nm（0.5–2 lux）</td>
+            <td>明火、金属冶炼、轮子、玻璃、书写、对称立面、任何悬挂灯</td>
+          </tr>
+          <tr>
+            <td class="k tier-H">T4</td><td>旧时代压电—声子工业巅峰（晶冕纪）</td>
+            <td>地幔吸能井 → 相干声子 → 无线谐振供能（无电缆、无烟囱）</td>
+            <td>双股音叉中继塔、六角蜂窝承重格、360° 环形气密舱、0.1–0.3 mm 声子焊缝、磁吸/卡榫连接</td>
+            <td>材料自发光 5600–6500 K（无方向、无阴影）；应急 3200 K 琥珀；断供残余 &lt;1 lux</td>
+            <td>烟囱、电缆、线槽、铆钉、螺栓、外露管线、直角尖角、可见灯具、纯装饰纹样</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="two" style="margin-top:14px;">
+      <div class="parch">
+        <h3>六种缝，六种年代（最可直接执行的一条）</h3>
+        <ul>
+          <li><b>A 锻焊叠缝</b>（T0/T1）：界面夹 0.1–0.3 mm 氧化皮黑线 + 鱼鳞锤痕。<em>画成均匀银色"鱼鳞焊"即错。</em></li>
+          <li><b>B 铆接缝</b>（T1/T2）：头径 8–14 mm、间距不等、有锤偏与蘑菇边；拆过的孔变椭圆。</li>
+          <li><b>C 软钎焊缝</b>（T1/T2）：灰白哑光、有气孔；母材 3–8 mm 内热变色，缝下缘松香黑渣。</li>
+          <li><b>D 绑扎缝</b>（T0/T1）：绳股压扁起毛、接触处磨亮、端头压铅封、沥青开裂成龟纹。</li>
+          <li><b>E 砌筑缝</b>（T0/T2）：挤出刮平、内凹 5–10 mm、有抹刀痕与指痕，每 10 皮砖偏移 10–30 mm。</li>
+          <li><b>F 声子焊缝</b>（T4）：无焊道、无台阶、无热变色，只有一条 0.1–0.3 mm 暗金线。<em>在 T4 上画铆钉是最严重的错误。</em></li>
+        </ul>
+        <p style="margin-top:8px;"><b>口诀：</b>越老的文明缝越"看不见"，越新的修补缝越"看得见"。最显眼的缝若在最内层，年代就倒了。</p>
+      </div>
+      <div class="parch">
+        <h3>四条物理红线（超出即假）</h3>
+        <ul>
+          <li><b>温度</b>：本地炉 1200 °C 上限（焦炭 1350 °C，但耐火砖靠旧件）→ 无钢水、无铸钢、无玻璃熔窑。炉口砖须烧成青灰，炉壁挂渣烧流。</li>
+          <li><b>公差</b>：铸件极限 ±2 mm；±0.5 mm 只能单件钳工配研 → 每个配合面之间看得见铅片/木片/纸垫。</li>
+          <li><b>能量密度</b>：Beta 砖匣约为弹珠的 1/10；本地无高压 → 无枪械、无高压蒸汽、无电容储能。</li>
+          <li><b>纯度</b>：本地化学纯度 ≤95% → 玻璃必发绿带气泡、焊料必有渣、药瓶必有沉底。</li>
+        </ul>
+        <p style="margin-top:8px;"><b>三条核心法则：</b>厚重大可修 × 精密靠旧件续命 × 接线顺序即年代。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 六大装置 ================= -->
+  <section id="devices">
+    <div class="plate-title">
+      <span class="chain" aria-hidden="true"></span>
+      <h2>速查 · 六大装置 L / M / H 演进要点</h2>
+      <span class="idx">VOL 2 · §1</span>
+    </div>
+    <p class="lede">同一装置三档，共用同一坐标、同一热区、同一浮字位置，只换材质与"多出来的结构"。<strong>三档不是等级，是出身与材质谱系</strong>；M 档一定意味着有过一次外来件植入。</p>
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr><th>装置</th><th>L · 纯本地自造（一眼剪影）</th><th>M · 拾荒混装</th><th>H · 旧时代遗物</th><th>光</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="k">① 分馏研磨仪<br><em>fac_fractionator</em></td>
+            <td>木架斜台上的手摇大飞轮 + 十二格木盘 + 竹木斜槽；厚壁绿玻璃观察片用麻绳绑</td>
+            <td>斜台上多出一颗突出的黄铜十二曜行星轮，铜线牵到小铜铃；失配法兰另打新孔</td>
+            <td>落地环形塔：十二腔环排、双叉顶饰、六角蜂窝托、洁净切面观察窗</td>
+            <td>L 油灯 / M 火星 / H 内光</td>
+          </tr>
+          <tr>
+            <td class="k">② 倍率熔炉<br><em>fac_fusion_furnace</em></td>
+            <td>矮胖铸铁罐（1.0:1.05）+ 左侧皮风箱 + 右侧小砖烟囱；三道铁箍 + 黄铜铆钉</td>
+            <td>罐顶横插一支黄铜音叉，侧挂外露铜线，焊缝焦黑；炉温表是停死的旧件</td>
+            <td>直立蛋形圆角炉体（1.4:1），无烟囱无电缆，暗金晶纹走线，断供边缘钙化</td>
+            <td>L 炭火橙 / M 过热白心 / H 琥珀内光</td>
+          </tr>
+          <tr>
+            <td class="k">③ 符文锻铁台<br><em>fac_anvil</em></td>
+            <td>单角铸铁砧（深锤痕）+ 四箍木座 + 麻绳吊锤；砧侧蚀刻 6 格锤次刻痕</td>
+            <td>砧面被四只 C 形夹夹上一块方形原厂模框，垫铜片找正，撬痕与焊瘤外露</td>
+            <td>无砧的圆角台面 + 蚀刻五级纹 + 悬浮锤头（唯一合法证据：可见驻波环）</td>
+            <td>L 炉火 / M 锤击火星 / H 钟鸣一线亮</td>
+          </tr>
+          <tr>
+            <td class="k">④ 战斗发射炮台<br><em>Combat Launcher</em></td>
+            <td>原木大架 + 两条铸铁半圆导轨 + 牛皮绞盘；靠质量与缓冲行程换输出</td>
+            <td>导轨换成一段原厂黄铜晶轨，U 形螺栓绑死，多打一圈孔</td>
+            <td>360° 环形炮座 + 双音叉托架 + 单晶导束窗；无枪管、无扳机、无弹匣造型</td>
+            <td>L 无光 / M 琥珀摩纹 / H 极短光轨（≤3 帧）</td>
+          </tr>
+          <tr>
+            <td class="k">⑤ 研磨钉板<br><em>fac_pinboard</em></td>
+            <td>斜靠厚木背板 + 12 根手工铜栓（走音 ±3%）+ 陶碗接球；重力斜板滚轨</td>
+            <td>木背板换成一块原厂调频板，六只压板压死，铜栓与晶栓混用</td>
+            <td>象牙白瓷面板 + 蜂窝密排栓孔（72→96 栓）+ 内抛光感应环</td>
+            <td>L 火光 / M 侧钟余响 / H 栓顶同心琥珀纹</td>
+          </tr>
+          <tr>
+            <td class="k">⑥ 旅商摊位／行囊<br><em>Merchant Rig</em></td>
+            <td>两张木板架在咸鱼桶上 + 油布 + 柳条筐 + 陶碟油灯；等臂天平约 1/200</td>
+            <td>旧时代模块背架被皮带麻绳绑成"可背的柜子"：玻璃管架 / 手摇天平 / 火漆 / 账本</td>
+            <td>蛋形圆角便携样本舱，展开如六瓣花萼（仅闪回/特写）</td>
+            <td>L 油灯烛火 / M 提灯 / H 提灯乳白</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ================= 角色 ================= -->
+  <section id="characters">
+    <div class="plate-title">
+      <span class="chain" aria-hidden="true"></span>
+      <h2>速查 · 两位核心角色的美术规范</h2>
+      <span class="idx">VOL 2 · §2</span>
+    </div>
+    <div class="two">
+      <div class="parch">
+        <h3>神秘行商 · 维斯帕（Vesper）</h3>
+        <p><b>头部（逐件可拆）：</b>粗麻连帽斗篷塌檐压得极低；额上复古黄铜防尘护目镜——<b>右镜片细裂纹用两道铜丝箍</b>，烟灰镜片不透光不反光，皮垫起毛；<b>护目镜戴在额上</b>是招牌动作，绝不是"发光双眼"。</p>
+        <p><b>织物按受力给褶：</b>背架肩带压出两道平行定型深折（最强识别特征）；下摆泥水三段渐变。</p>
+        <p><b>背架 8 点位：</b>8–12 支厚壁玻璃采样管（铜箍软木塞 + 火漆封口）、手摇天平木盒、账本、火漆印章、短撬棍、骨柄小刀。</p>
+        <p><b>站姿剪影三要素：</b>塌檐兜帽 + 护目镜横向凸起 / 拱起驼峰 + 垂管可数 / 前倾 8–12°、重心偏右腿。</p>
+        <p><b>指定光位：</b>工坊远景拱窗旁，窗格切 2–3 道斜光；脸一半窗光一半烛光，提灯挂低位只照下摆与靴。</p>
+        <p><b>十项禁止：</b>双黄点眼、巫师帽、紫光、浮空、呼吸灯、精灵耳、刺绣长袍、发光镜片、珠宝、影棚美颜光。</p>
+      </div>
+      <div class="parch">
+        <h3>老工匠 · 卡斯帕（Caspar）</h3>
+        <p><b>面部：</b>六十岁以上，深皱纹里夹炭灰，右眉一道旧疤，常年看火而微眯；独眼烟色单片镜（可选）。</p>
+        <p><b>装备：</b>锻铁皮围裙（火星烫出的密集小黑点，不是破洞）、月牙焦痕护腕 + 铜片补丁（独立铆钉）、铁丝接续的吊带。</p>
+        <p><b>手持：</b>锻钳咬一枚<b>未上弦的哑光弹珠</b>（Beta 净极化 = 0，绝不发光）；另一手扶砧沿。</p>
+        <p><b>光位：</b>炉膛炭火单侧主光（侧逆），另一侧真暗且有纹理；火星只在钳口附近稀疏出现。</p>
+        <p><b>气质锚：</b>他是"本地工艺"的人格化——造得出厚、大、可拆、可修，永远修不好旧时代的精密件；凭手感，不凭知识。</p>
+        <p><b>禁止：</b>奇幻矮人比例、角盔/辫须、全身肌肉夸张、通红发光铁砧、火星风暴、正对镜头咧嘴笑。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 弹珠 ================= -->
+  <section id="marbles">
+    <div class="plate-title">
+      <span class="chain" aria-hidden="true"></span>
+      <h2>速查 · 弹珠 G1–G5 五档结构与材质规则</h2>
+      <span class="idx">VOL 3 · §1</span>
+    </div>
+    <p class="lede">弹珠不是"珠子"，是<strong>被金属包住的工业零件</strong>：箍（本地铸铅/粗铁）＋ 芯（Beta 白胚→高纯晶核→Alpha 掺杂→原厂微晶→超凡谐振核）＋ 环（锻铜铆环→黄铜共振环→遗物刻纹环→三爪悬托）。<strong>属性换芯、档位换环、工艺换箍。</strong></p>
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr><th>档</th><th>工艺名</th><th>① 箍 / 衬</th><th>② 芯</th><th>③ 环 / 包边</th><th>尺寸</th></tr>
+        </thead>
+        <tbody>
+          <tr><td class="k">G1</td><td>本地铸铅衬 · 三箍铁<em>（1 档普通）</em></td><td>铸铅内衬 + 3 道熟铁箍（锻打，箍宽不一）</td><td>低温水磨 Beta 白胚：乳灰白、完全不透、表面磨痕与水痕</td><td>无环，仅一处铜丝缠扎</td><td>28px</td></tr>
+          <tr><td class="k">G2</td><td>锻铜铆环<em>（2 档稀有）</em></td><td>保留 2 道铁箍 + 1 条锤打薄铜带</td><td>精炼高纯晶核：半透乳灰，可见粗晶界与细气泡</td><td>6–8 枚扁圆铆钉，铜绿只在铆钉窝</td><td>32px</td></tr>
+          <tr><td class="k">G3</td><td>精工黄铜共振环<em>（3 档史诗）</em></td><td>铁箍隐入内层，外露 1 圈车削+拉丝黄铜环</td><td>Beta 晶壳 + 微量受控 Alpha 掺杂：内部极细暗金丝脉沿晶界走</td><td>环面 12 等分音栓槽（对应 `fac_pinboard` 12 栓）+ 0/45/90 校准线</td><td>34px</td></tr>
+          <tr><td class="k">G4</td><td>遗物声学刻纹环<em>（4 档传说）</em></td><td>黑曜石基座 + 铅铜屏蔽夹层（可见两层金属切边）</td><td>高纯透明微晶：内部等距细层纹（像岩芯切片）；断供则一圈惨白钙化壳</td><td>360° 无尖角包边，几何蚀刻：同心双股音叉纹 + 六角蜂窝格；零铆钉</td><td>36px</td></tr>
+          <tr><td class="k">G5</td><td>超凡谐振核<em>（5 档超凡）</em></td><td>无箍，三爪黄铜悬托（三处断口，环不闭合）</td><td>微型 Alpha 自组织网络：六角蜂窝骨架 + 6 功能相微区（亮暗不同），临界点火</td><td>三爪 + 3 接触点，爪臂细如发丝，根部热蚀痕</td><td>38–40px</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="two" style="margin-top:14px;">
+      <div class="parch">
+        <h3>三态：未上弦 / 已上弦 / 击发退极化</h3>
+        <p><b>raw</b>：乳浊度最高、纹样几乎不可见；金属亮棱 0 阶；接触阴影浅。</p>
+        <p><b>armed</b>：纹样对比 +23%，暗金丝脉清晰；金属亮棱 +2 阶且不闭合；接触阴影加深。</p>
+        <p><b>spent</b>：去饱和 40%，纹样消失，表面浮白霜与细裂；金属掉 1 阶。</p>
+        <p><b>铁律：</b>三态区分必须首先是<em>明度差</em>（亮棱阶数 + 阴影深度），其次才是纹样；绝不用"亮不亮"区分，否则会与 8% 辉光预算打架。</p>
+      </div>
+      <div class="parch">
+        <h3>九元素：靠结构认，不靠颜色认</h3>
+        <p>元素 = <b>内部晶格纹样</b>（电畴织构/残余应变）＋ <b>泄能槽几何</b>（释能通道）＋ <b>金属热化学痕迹</b>。</p>
+        <ul>
+          <li><b>火</b> 层状熔蚀弧纹 / 3 道喇叭口 / 铜面热蚀蓝黑</li>
+          <li><b>冰</b> 解理阶梯 / 细密平行窄缝 / 金属挂霜</li>
+          <li><b>电</b> 枝晶 / 双股音叉缺口 / 铜铁双层暗缝</li>
+          <li><b>毒</b> 多孔钙化斑 / 斜向渗流孔 / 铜绿从孔口向外蔓延</li>
+          <li><b>风</b> 薄壁环切 / 3 条螺旋导流叶 / 叶缘被气流磨亮</li>
+          <li><b>穿透</b> 三棱晶锥 / 裸弹无环，尾部一枚稳定铜针</li>
+          <li><b>散射</b> 14 面多面体 / 6 孔 + 6 铆钉交替</li>
+          <li><b>飞剑</b> 拉长六棱柱 / 两片夹持铁夹 + 双股音叉尾</li>
+          <li><b>激光</b> 单轴晶棒 / 3 段黄铜筒 + 洁净切端面透镜</li>
+        </ul>
+        <p><b>色盲检查：</b>灰度化后 9 颗必须两两可辨，否则重画。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 待裁决 + 路线图 ================= -->
+  <section id="pending">
+    <div class="plate-title">
+      <span class="chain" aria-hidden="true"></span>
+      <h2>待裁决清单 与 全游戏重置路线图</h2>
+      <span class="idx">OPEN / ROADMAP</span>
+    </div>
+
+    <div class="two">
+      <div>
+        <h3 style="font-size:14px;color:#f5d98b;letter-spacing:.04em;margin:0 0 8px;">待裁决（已登记，未擅自改正典）</h3>
+        <ol class="pending">
+          <li><b>前晶纪是否占档位</b>：第 1 卷主张「不占 T0–T4，只作第 4 层地层与回收料」，理由是其属煤铁谱系。<span class="badge wait">待主控</span></li>
+          <li><b>维斯帕的提灯档位</b>：第 2 卷锁「4 档惰性封装核」，理由为 5 档临界点火＝活体 Alpha，与玛尔塔的生理性反感冲突。<span class="badge wait">待定</span></li>
+          <li><b>`fac_anvil` 三名并存</b>：符文铁砧 / 冷锻符文铁砧 / 锻铁台，需统一命名。<span class="badge wait">待定</span></li>
+          <li><b>炮台无 `facId`</b>：若入设施账本，必须过「48 座原厂定额总数守恒」。<span class="badge wait">待定</span></li>
+          <li><b>玻璃铁绿用量</b>：仅允许 ≤2px 点状（`venom[1..2]`），需美术组确认。<span class="badge wait">待定</span></li>
+          <li><b>H 档悬浮锤头的视觉证据</b>：需加「可见驻波环」作为唯一合法表现。<span class="badge wait">待定</span></li>
+          <li><b>圆桌战场渐透蒙层口径</b>：已裁决采用「三段式中段有限透光 + 顶部补遮挡 + 台面以下 α=1」，不回退旧 R4 整屏不透明。<span class="badge ok">已裁决</span></li>
+          <li><b>3D 浮标选中态软光晕</b>：`0 0 20px` 与「禁外发光」冲突，登记为 P3 待收口。<span class="badge wait">P3</span></li>
+        </ol>
+      </div>
+
+      <div>
+        <h3 style="font-size:14px;color:#f5d98b;letter-spacing:.04em;margin:0 0 8px;">用户审批通过后的全游戏重置路线图</h3>
+        <div class="road">
+          <div class="step">
+            <div class="p">P0</div>
+            <div>
+              <h4>底层：先换"底"，不换"面"</h4>
+              <p>引入材质令牌层与不透明石室底；圆桌/选珠页删 `backdrop-filter`，改为实体台面 + 三段蒙层；给器物补接触阴影槽与柜体，使其"站得住"。</p>
+              <div class="risk">风险低：只增不删；断言＝浮层子树内 `backdrop-filter` 计数 = 0。</div>
+            </div>
+          </div>
+          <div class="step">
+            <div class="p">P1</div>
+            <div>
+              <h4>材质：把 Web 控件换成实体物</h4>
+              <p>黑框标题 → 悬链铭牌；1px 彩边卡 → 嵌入铜牌；胶囊标签 → 蚀刻刻尺；绿框按钮 → 火漆战书；Emoji → 实体图标 / 内联 SVG 器形；场景短语改 3–4 字 3D 浮标。</p>
+              <div class="risk">风险中：DOM 结构与热区变动，必须保留既有 `data-*` 契约与导出 API。</div>
+            </div>
+          </div>
+          <div class="step">
+            <div class="p">P2</div>
+            <div>
+              <h4>素材：器物与底图换代（含 L/M/H 三档）</h4>
+              <p>单件器物 ≥ 320px 宽 / ≥ 24 KB（&lt; 24 KB 一律视为未换图）；台面作为底图一部分；动态光效剥离成独立层；弹珠按 G1–G5 出全元素套图（96×96 @3x）。</p>
+              <div class="risk">风险中高：素材依赖；可用 780×1688 确定性合成兜底，不依赖外部生图。</div>
+            </div>
+          </div>
+          <div class="step">
+            <div class="p">P3</div>
+            <div>
+              <h4>场景：四页重置 + 战场 HUD 对齐</h4>
+              <p>首页五带构图（地质断面 + 黄铜水准仪入口）→ 筛选 1 木案（直接点实物 + 光照转场）→ 工坊圆桌三档 → 战斗 HUD 逐控件不透明；行商/熔炉/锻铁台/真理之书按同一材质语法复刻。</p>
+              <div class="risk">风险中：涉及运行态布局，需逐屏截图回归（含 390×660 / 390×844 / 844×390）。</div>
+            </div>
+          </div>
+          <div class="step">
+            <div class="p">P4</div>
+            <div>
+              <h4>验收：可跑的门禁，不靠观感争论</h4>
+              <p>零 Emoji / 零塑料黑框 / 零霓虹胶囊 / 零穿帮 + 对比度 ≥ 7:1；弹珠四项：零高光彩球、三态可辨、五档结构差异、零悬浮。</p>
+              <div class="risk">每条都能被脚本或截图采样断言；任一条红灯即阻断发布。</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <div class="in">
+    <p><b>《回响炼金师 · 世界观与视觉概念总手册》</b>　第 1 卷 文化/历史/科技层级　·　第 2 卷 装置与角色　·　第 3 卷 弹珠/场景/生图</p>
+    <p>本页为三卷的可交互总览，纯静态单文件（无 CDN、无外部脚本）。概念图位于 <b>./plates/</b>，全部经主控逐张肉眼验收。时代称呼锁定：<b>晶冕纪 / 永恒时代 / 晚复种时代</b>。</p>
+    <p>纪律：零霓虹 · 零玻璃拟态 · 零外发光 · 零悬浮 · 零 Emoji。</p>
+  </div>
+</footer>
+
+<!-- ================= Lightbox ================= -->
+<div id="lb" role="dialog" aria-modal="true" aria-label="概念图放大">
+  <div class="lb-bar">
+    <button id="lbPrev" type="button" aria-label="上一张">← 上一张</button>
+    <button id="lbNext" type="button" aria-label="下一张">下一张 →</button>
+    <span class="sp"></span>
+    <button id="lbClose" type="button" aria-label="关闭">关闭 ✕</button>
+  </div>
+  <figure>
+    <img id="lbImg" src="" alt="">
+    <figcaption id="lbCap"></figcaption>
+  </figure>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  /* ---------- 1. L/H 擦看对照 ---------- */
+  var wrap   = document.getElementById('cmpWrap');
+  var stage  = document.getElementById('cmpStage');
+  var range  = document.getElementById('cmpRange');
+  var tabs   = wrap ? wrap.querySelectorAll('.tab') : [];
+
+  function setX(pct){
+    if(!stage) return;
+    if(pct < 2) pct = 2;
+    if(pct > 98) pct = 98;
+    stage.style.setProperty('--x', pct + '%');
+    if(range) range.value = String(pct);
+  }
+
+  if(range){
+    range.addEventListener('input', function(){ setX(parseFloat(range.value)); });
+  }
+
+  var dragging = false;
+  function pctFromEvent(ev){
+    var rect = stage.getBoundingClientRect();
+    var clientX = (ev.touches && ev.touches[0]) ? ev.touches[0].clientX : ev.clientX;
+    var p = ((clientX - rect.left) / rect.width) * 100;
+    return Math.max(2, Math.min(98, p));
+  }
+  if(stage){
+    stage.addEventListener('pointerdown', function(ev){
+      dragging = true;
+      if(stage.setPointerCapture && ev.pointerId !== undefined){
+        try{ stage.setPointerCapture(ev.pointerId); }catch(e){}
+      }
+      setX(pctFromEvent(ev));
+    });
+    stage.addEventListener('pointermove', function(ev){
+      if(!dragging) return;
+      setX(pctFromEvent(ev));
+    });
+    window.addEventListener('pointerup', function(){ dragging = false; });
+    window.addEventListener('pointercancel', function(){ dragging = false; });
+    /* 键盘可达 */
+    stage.setAttribute('tabindex','0');
+    stage.addEventListener('keydown', function(ev){
+      var cur = parseFloat(range ? range.value : 50);
+      if(ev.key === 'ArrowLeft'){ setX(cur - 4); ev.preventDefault(); }
+      if(ev.key === 'ArrowRight'){ setX(cur + 4); ev.preventDefault(); }
+    });
+  }
+
+  Array.prototype.forEach.call(tabs, function(tab){
+    tab.addEventListener('click', function(){
+      Array.prototype.forEach.call(tabs, function(t){ t.setAttribute('aria-selected', t === tab ? 'true' : 'false'); });
+      if(!wrap) return;
+      if(tab.getAttribute('data-mode') === 'dual'){ wrap.classList.add('is-dual'); }
+      else { wrap.classList.remove('is-dual'); }
+    });
+  });
+
+  /* ---------- 2. 画廊 & Lightbox ---------- */
+  var shots = Array.prototype.slice.call(document.querySelectorAll('.shot'));
+  var lb     = document.getElementById('lb');
+  var lbImg  = document.getElementById('lbImg');
+  var lbCap  = document.getElementById('lbCap');
+  var btnPrev= document.getElementById('lbPrev');
+  var btnNext= document.getElementById('lbNext');
+  var btnClose=document.getElementById('lbClose');
+  var cur = 0;
+
+  function cardData(i){
+    var card = shots[i].closest('.card');
+    var img  = card.querySelector('.shot img');
+    var h    = card.querySelector('.h') ? card.querySelector('.h').textContent : '';
+    var dds  = card.querySelectorAll('dd');
+    var dts  = card.querySelectorAll('dt');
+    var parts = [];
+    for(var k=0;k<dts.length;k++){
+      parts.push('<b>' + dts[k].textContent + '</b>：' + (dds[k] ? dds[k].textContent : ''));
+    }
+    var meta = card.querySelector('.meta')
+      ? Array.prototype.map.call(card.querySelectorAll('.meta .chip'), function(c){ return c.textContent.trim(); }).join(' · ')
+      : '';
+    return { src: img.getAttribute('src'), alt: img.getAttribute('alt'), title: h, meta: meta, body: parts.join('<br>') };
+  }
+
+  function open(i){
+    if(!shots.length) return;
+    cur = (i + shots.length) % shots.length;
+    var d = cardData(cur);
+    lbImg.setAttribute('src', d.src);
+    lbImg.setAttribute('alt', d.alt || d.title);
+    lbCap.innerHTML = '<b>' + d.title + '</b>　<span style="color:#9fadc0">' + (d.meta || '') + '</span><br>' + d.body;
+    lb.classList.add('on');
+    document.body.style.overflow = 'hidden';
+    btnClose.focus();
+  }
+  function close(){
+    lb.classList.remove('on');
+    document.body.style.overflow = '';
+  }
+
+  shots.forEach(function(btn, i){
+    btn.addEventListener('click', function(){ open(i); });
+  });
+  btnPrev.addEventListener('click', function(){ open(cur - 1); });
+  btnNext.addEventListener('click', function(){ open(cur + 1); });
+  btnClose.addEventListener('click', close);
+  lb.addEventListener('click', function(ev){ if(ev.target === lb) close(); });
+  document.addEventListener('keydown', function(ev){
+    if(!lb.classList.contains('on')) return;
+    if(ev.key === 'Escape') close();
+    if(ev.key === 'ArrowLeft') open(cur - 1);
+    if(ev.key === 'ArrowRight') open(cur + 1);
+  });
+
+  /* ---------- 3. 锚点平滑滚动（尊重减少动效偏好） ---------- */
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if(!reduce){
+    document.querySelectorAll('nav.toc a[href^="#"]').forEach(function(a){
+      a.addEventListener('click', function(ev){
+        var id = a.getAttribute('href').slice(1);
+        var el = document.getElementById(id);
+        if(!el) return;
+        ev.preventDefault();
+        el.scrollIntoView({ behavior:'smooth', block:'start' });
+      });
+    });
+  }
+})();
+</script>
+</body>
+</html>
