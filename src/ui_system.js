@@ -792,7 +792,11 @@ export const ui_system = {
         const roundTotalEl = document.getElementById('round-total-num');
         if (roundTotalEl) {
             const intel = typeof this.sys_getUpcomingBossIntel === 'function' ? this.sys_getUpcomingBossIntel() : null;
-            const totalRounds = intel?.targetRounds ?? (this.saveData?.campaignMode === 'campaign_100' ? 100 : (CONFIG?.gameplay?.targetRounds || 20));
+            const totalRounds = intel?.targetRounds ?? (
+                (this.campaignMode === 'campaign_100f' || this.saveData?.campaignMode === 'campaign_100f')
+                    ? 100
+                    : (this.campaignMode === 'endless_101+' ? '∞' : (CONFIG?.gameplay?.targetRounds || 20))
+            );
             roundTotalEl.textContent = `/${totalRounds}`;
         }
     },
