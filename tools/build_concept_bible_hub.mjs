@@ -6,9 +6,9 @@
  *
  * 目标（对齐 `00_*` §3.6 AC-17）：
  *   ① 全部图片走统一路径解析器，三入口（file://、无尾斜杠、有尾斜杠）均 0 破图 0 404
- *   ② 8 卷 Markdown 全部编译为结构化 HTML（GFM 表格、标题层级、引用、列表、
+ *   ② 9 卷 Markdown 全部编译为结构化 HTML（GFM 表格、标题层级、引用、列表、
  *      行内代码、代码块、加粗/删除线），页面内 **0 个 .md 链接**
- *   ③ 三大图集：bp01–bp07 / st01–st05（含一键压测工具条）/ p01–p08（L⇄H 滑动对照）
+ *   ③ 四大图集：bp01–bp07 / st01–st05（含一键压测工具条）/ p01–p08（L⇄H 滑动对照）/ v3_01–v3_09（V3 升级与四态）
  *   ④ 暗黑实用主义炼金视觉：零 border-radius、零模糊外发光、390 px 零横向溢出
  *   ⑤ 构建自检：EXIT=0、0 .md 链接、图片数与 plates/ 完全对应
  *
@@ -48,6 +48,8 @@ const VOLS = [
     short: '红队终审', title: '红队对抗审查与终审签字', sub: 'RED-TEAM AUDIT & SIGN-OFF' },
   { key: 'v07', file: '07_unified_art_direction_and_readability_stress_test.md', no: '07', group: 'canon',
     short: '统一画风', title: '统一画风与可读性压测', sub: 'ART DIRECTION & READABILITY' },
+  { key: 'v08', file: '08_world_entities_upgrades_and_lifecycle_atlas.md', no: '08', group: 'canon',
+    short: '全谱系与四态', title: '全谱系升级与设施四态', sub: 'ENTITIES · UPGRADES · 4-STATE LIFECYCLE' },
 ];
 
 const PLATES = {
@@ -100,6 +102,44 @@ const PLATES = {
   'p06_caspar_artisan.jpg': { t: '老工匠 · 卡斯帕', d: '锻铁皮围裙 + 火星暖光 + 沉稳老匠', g: 'C', tag: 'P 06' },
   'p07_marbles_5tier_materials.jpg': { t: '弹珠五档封装材质板', d: '本地粗铁箍 → 黄铜铆环 → 旧时代压电晶核', g: 'C', tag: 'P 07' },
   'p08_ui_physical_artefacts.jpg': { t: 'UI 实体控件板', d: '锻铜按钮 / 做旧羊皮纸 / 黄铜进度条 / 石刻铭牌', g: 'C', tag: 'P 08' },
+
+  // ---- 图集 D：V3 升级谱系、全生物聚落与晶冕纪四态生命周期（9 张） ----
+  'v3_01_devices_lmh_upgrade_tiers.jpg': {
+    t: '便携三仪黑箱升级 L / M / H',
+    d: 'BP-01 分馏箱（9.5→11.8→13.5 kg）/ BP-02M 坩埚蒸馏器（14.0→16.2→18.5 kg）/ BP-03M 台面角砧与共振板（12.3→14.2→15.8 kg），全三档严守 P-7 黑箱封装',
+    g: 'D', tag: 'V3 01' },
+  'v3_02_launcher_lmh_and_folding.jpg': {
+    t: '发射器 L / M / H 与折叠驮运',
+    d: 'L 档木框折叠弩轨（58 kg）→ M 档铸铁滑架+双液压缸+380 Hz 音叉（66–70 kg）→ H 档暗色瓷金电磁晶轨+喇叭膛口（78–82 kg），行军折叠态 vs 架设展开态，绝不可手持',
+    g: 'D', tag: 'V3 02' },
+  'v3_03_vesper_merchant_caravan_tiers.jpg': {
+    t: '神秘行商维斯帕升级 L / M / H',
+    d: 'L 步行木背架+火漆采样管+裂纹护目镜 → M 两轮篷车铅铜防震抽屉+天平（110–160 kg）→ H 四轮锻铁裙甲遗物货车+18 mm 钛瓷防泄保险舱+黄铜刺刀锁（280–420 kg）',
+    g: 'D', tag: 'V3 03' },
+  'v3_04_enemies_and_nonhuman_symbionts.jpg': {
+    t: '敌人与硅-碳共生异种四谱系',
+    d: '① 活性 Alpha 矿簇畸变体 → ② ring_beta 硅-碳共生异种（哑光灰甲壳+微光颌冠，零奇幻套路）→ ③ 城邦魔石人（蜂窝晶砖+法拉第护领）→ ④ ring_core 素雅白瓷守卫',
+    g: 'D', tag: 'V3 04' },
+  'v3_05_runes_tiers_and_alchemy_board.jpg': {
+    t: '符文微电路 T0–T4+超锻爆胚与九位主板',
+    d: 'T0 粗切晶片 → T1/T2 黑曜石-铜芯片 → T3 铜丝多层 → T4 瓷金原厂核 → 超锻爆胚（放射裂纹与灰白粉渣），底部 3×3 页岩主板配骨楔铜桥与悬浊琉璃药瓶',
+    g: 'D', tag: 'V3 05' },
+  'v3_06_settlements_tribe_town_city.jpg': {
+    t: '三级聚落建筑谱系（部落 / 边镇 / 城邦）',
+    d: 'ring_beta 峡谷半地穴部落（T3 零明火）vs ring_outer 184 人外围边镇（夯土砖基+高架明渠）vs 避开裂隙选址的 1,450 人厚 Beta 砖墙孤立城邦（警钟塔+投石机，100% 零火器）',
+    g: 'D', tag: 'V3 06' },
+  'v3_07_crystal_era_tower_4states.jpg': {
+    t: '音叉双股中继塔 · 四态全生命周期',
+    d: '1. Factory-New（16 m 双叉原厂）→ 2. Worn（风蚀微渗）→ 3. Damaged（单臂斜断+惨白钙化）→ 4. Retrofitted（抱箍+木脚手架+悬挂铜钟报警哨塔）',
+    g: 'D', tag: 'V3 07' },
+  'v3_08_crystal_era_siphon_4states.jpg': {
+    t: '地幔吸能井 · 四态全生命周期',
+    d: 'Ø11.5 m 六角井台 6 叶瓣：1. Factory-New → 2. Worn（水垢滞涩）→ 3. Damaged（错位裂开长 collector 寄生晶簇）→ 4. Retrofitted（外圈砌砖防爆墙+木绞盘，主井未钻穿）',
+    g: 'D', tag: 'V3 08' },
+  'v3_09_crystal_era_sanctum_gate_4states.jpg': {
+    t: '永恒核心精炼殿与权限门 · 四态',
+    d: '1. Factory-New（无把手无缝六角白瓷门）→ 2. Worn（低照度钙化）→ 3. Damaged（外梁垮塌积沙而主门完好紧锁）→ 4. Retrofitted（门外加筑 T2 砖垛木龙门架与铜钟）',
+    g: 'D', tag: 'V3 09' },
 };
 
 /* ==========================================================================
@@ -626,7 +666,7 @@ function main() {
     meta[f] = { ...PLATES[f], w: size.w, h: size.h, bytes: buf.length };
   }
 
-  // ---- 编译 8 卷 ----
+  // ---- 编译 9 卷 ----
   let totalTables = 0, totalHeadings = 0;
   const compiled = [];
   for (const vol of VOLS) {
@@ -678,6 +718,7 @@ ${html}
 
   const galleryA = byGroup('A').map(card).join('\n');
   const galleryC = byGroup('C').map(card).join('\n');
+  const galleryD = byGroup('D').map(card).join('\n');
 
   const stFiles = byGroup('B');
   const stThumbs = stFiles.map((f, i) =>
@@ -689,22 +730,22 @@ ${html}
 
   const galleriesHtml = `<section class="vol" id="pane-plates" data-vol="plates" hidden>
   <div class="vol-head">
-    <div class="kicker">PLATES · 20 张</div>
-    <h2>图集 · 三大类</h2>
-    <div class="sub">BLUEPRINTS · READABILITY · ARCHIVE</div>
+    <div class="kicker">PLATES · ${files.length} 张</div>
+    <h2>图集 · 四大类</h2>
+    <div class="sub">BLUEPRINTS · READABILITY · ARCHIVE · V3 ENTITIES & LIFECYCLE</div>
     <div class="stat">
-      <span class="chip">A 工程蓝图 7</span><span class="chip">B 可读性压测 5</span><span class="chip">C 归档与对照 8</span>
+      <span class="chip">A 工程蓝图 ${byGroup('A').length}</span><span class="chip">B 可读性压测 ${byGroup('B').length}</span><span class="chip">C 归档与对照 ${byGroup('C').length}</span><span class="chip">D V3 全谱系与四态 ${byGroup('D').length}</span>
     </div>
   </div>
   <div class="vol-scroll">
 
-    <div class="plate-title"><span class="chain"></span><h2>图集 A · 工程原理与拆解蓝图</h2><span class="idx">BP 01–07</span></div>
+    <div class="plate-title" id="gal-a"><span class="chain"></span><h2>图集 A · 工程原理与拆解蓝图</h2><span class="idx">BP 01–07</span></div>
     <p class="lede">七张<strong>无画风</strong>的结构图：只回答"这东西怎么造、坏在哪、能量走哪条路"。图上没有一个发光装饰，所有线条都能落到零件。</p>
     <div class="gallery">
 ${galleryA}
     </div>
 
-    <div class="plate-title"><span class="chain"></span><h2>图集 B · 统一画风与玩法可读性压测</h2><span class="idx">ST 01–05</span></div>
+    <div class="plate-title" id="gal-b"><span class="chain"></span><h2>图集 B · 统一画风与玩法可读性压测</h2><span class="idx">ST 01–05</span></div>
     <p class="lede">四张压测板 + 一张 PIL 实测拼图。下面的工具条直接把 <code>00_*</code> AC-15 的四项仪器侧压测搬到屏幕上：<strong>原图 / 纯灰阶 / 20% 低亮 / 10% 缩略</strong>——点一下就能看见"缩小后还剩什么"。</p>
     <div class="vfx-bar" role="group" aria-label="可读性压测工具条">
       <span class="lab">READABILITY</span>
@@ -723,7 +764,7 @@ ${galleryA}
     ${stThumbs}
     </div>
 
-    <div class="plate-title"><span class="chain"></span><h2>图集 C · L⇄H 同机位对照 与 V1 归档</h2><span class="idx">P 01–08</span></div>
+    <div class="plate-title" id="gal-c"><span class="chain"></span><h2>图集 C · L⇄H 同机位对照 与 V1 归档</h2><span class="idx">P 01–08</span></div>
     <p class="lede">左滑看 L 档（本地工匠一锤一铆），右滑看 H 档（晶冕纪遗物）。两张图<strong>同机位、同台面、同光向</strong>，唯一变量是工艺出身——这就是"科技层级"最省字的说法。</p>
     <div class="cmp-wrap" id="cmpWrap">
       <div class="cmp-stage" id="cmpStage">
@@ -739,6 +780,12 @@ ${galleryA}
     <div class="plate-title" style="margin-top:26px"><span class="chain"></span><h2>V1 八图归档</h2><span class="idx">P 01–08</span></div>
     <div class="gallery">
 ${galleryC}
+    </div>
+
+    <div class="plate-title" id="gal-d" style="margin-top:26px"><span class="chain"></span><h2>图集 D · V3 升级谱系、全生物聚落与晶冕纪四态生命周期</h2><span class="idx">V3 01–09</span></div>
+    <p class="lede">对应 <code>08_*</code> 全谱系升级与设施四态正典：严守 <code>P-7</code> 黑箱封装、绝不可手持（<code>R-05</code>）、硅-碳异种非奇幻哥布林、内环零火器与 <strong>Factory-New → Worn → Damaged → Retrofitted</strong> 四态演进。</p>
+    <div class="gallery">
+${galleryD}
     </div>
   </div>
 </section>`;
@@ -814,7 +861,7 @@ ${VOLS.map((v) => `<span class="anchor" id="tab-${v.key}"></span>`).join('')}<sp
       <span class="seal" aria-hidden="true"></span>
       <div>
         <h1>回响炼金师 · 世界观与视觉概念总手册</h1>
-        <small>ECHO ALCHEMIST · CONCEPT BIBLE · 8 VOLUMES + 20 PLATES</small>
+        <small>ECHO ALCHEMIST · CONCEPT BIBLE · ${VOLS.length} VOLUMES + ${files.length} PLATES</small>
       </div>
     </div>
     <div class="searchwrap">
@@ -835,9 +882,10 @@ ${VOLS.map(tabHtml).join('\n      ')}
     <h4>CONTENTS · 目录</h4>
 ${tocAll}
     <div class="toc-group" data-toc-group="plates" hidden>
-      <a class="lvl2" href="#pane-plates">图集 A · 工程蓝图</a>
-      <a class="lvl2" href="#pane-plates">图集 B · 可读性压测</a>
-      <a class="lvl2" href="#pane-plates">图集 C · L⇄H 与归档</a>
+      <a class="lvl2" href="#gal-a">图集 A · 工程蓝图</a>
+      <a class="lvl2" href="#gal-b">图集 B · 可读性压测</a>
+      <a class="lvl2" href="#gal-c">图集 C · L⇄H 与归档</a>
+      <a class="lvl2" href="#gal-d">图集 D · V3 谱系与四态</a>
     </div>
     <noscript><p style="font-size:11px;color:#9fadc0">启用脚本后：卷页签、目录跳点、压测工具条与放大镜可用；正文与表格无需脚本即可阅读。</p></noscript>
   </aside>
@@ -1089,7 +1137,7 @@ ${galleriesHtml}
   console.log('OUT      : ' + OUT);
   console.log('BYTES    : ' + Buffer.byteLength(html).toLocaleString('en-US') + '  (' + (Buffer.byteLength(html) / 1024).toFixed(0) + ' KB)');
   console.log('VOLUMES  : ' + VOLS.length + '   (canon ' + VOLS.filter(v => v.group === 'canon').length + ' / archive ' + VOLS.filter(v => v.group === 'archive').length + ')');
-  console.log('PLATES   : ' + files.length + ' on disk   A=' + byGroup('A').length + ' B=' + byGroup('B').length + ' C=' + byGroup('C').length);
+  console.log('PLATES   : ' + files.length + ' on disk   A=' + byGroup('A').length + ' B=' + byGroup('B').length + ' C=' + byGroup('C').length + ' D=' + byGroup('D').length);
   console.log('TABLES   : ' + totalTables + '   HEADINGS(toc) : ' + totalHeadings);
   console.log('IMG TAGS : ' + imgTags + '   data-plate : ' + dataPlates + '   distinct : ' + distinctPlates.size);
   console.log('MD LINKS : ' + mdLinks + '   EXTERNAL src/href : ' + ext + '   border-radius(css) : ' + rounded);
