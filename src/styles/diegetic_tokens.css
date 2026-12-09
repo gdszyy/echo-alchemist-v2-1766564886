@@ -115,6 +115,9 @@
     --alch-parch-edge: #a98a5c;/* 毛边 */
     --alch-parch-burn: #6b4a28;/* 烤边/焦痕 */
     --alch-ink-brown: #2a1c10; /* 羊皮纸墨字（唯一正文色） */
+    /* [Ver 17.3 · F-04] 工坊 NPC 便签/语录墨色硬锁：on #c7aa76 = 8.3:1、on #dcc79c = 9.98:1。
+     * 禁止再用任何 rgba(<50% 黑) 半透明黑框或软光晕做“对比度补偿”。 */
+    --alch-note-ink: #2a1c10;
     --alch-ink-brown-soft: #4a3520;
     --alch-wax-red: #7a1f1c;   /* 火漆 */
     --alch-wax-red-hi: #b33a2e;
@@ -500,7 +503,7 @@ html.art-bitmap {
 
 .alch-parchment-note.is-ink {
     font-family: var(--alch-font-ui);
-    color: var(--alch-ink-brown);
+    color: var(--alch-note-ink, #2a1c10);
 }
 
 /* ============================================================================

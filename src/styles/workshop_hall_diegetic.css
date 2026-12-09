@@ -189,7 +189,8 @@
     color: #ffe9ae;
     font-weight: 900;
     letter-spacing: 0.02em;
-    text-shadow: 0 1px 0 #1c1206, 0 0 10px rgba(255, 196, 96, 0.38);
+    /* 只留 1px 硬边，无 0 0 Npx 扩散光晕 */
+    text-shadow: 0 1px 0 #1c1206 !important;
 }
 
 /* --- NPC 便签：毛边做旧羊皮纸（truth_book_bg_9s 的纯纸面区取样） --- */
@@ -200,14 +201,19 @@
     background-position: 32% 42%;
     background-size: 300% 300%;
     background-repeat: no-repeat;
-    color: var(--awh-ink);
+    /* [F-04] 墨色锁死 #2a1c10（= --alch-ink-brown / --alch-text-on-parch，on #dcc79c = 9.98:1） */
+    color: #2a1c10;
     /* 旧的 10px 太小：放大到 13.5px，行高 1.45，宽度自适应（几何层 max-width: 78%） */
     font-size: 13.5px;
     font-weight: 700;
     line-height: 1.45;
     letter-spacing: 0.01em;
-    text-shadow: 0 1px 0 rgba(255, 248, 226, 0.45);
-    box-shadow: 0 7px 16px rgba(0, 0, 0, 0.62), inset 0 0 20px rgba(122, 84, 44, 0.20);
+    /* 活版字压痕（0 模糊硬边），不再使用 0 0 Npx 软光晕 */
+    text-shadow: var(--alch-ink-impact-shadow, 0 1px 0 rgba(255, 244, 214, 0.42));
+    /* 纸面落影全部 0 模糊，彻底取消半透明黑塑卡外晕（blur-radius = 0） */
+    box-shadow:
+        0 3px 0 rgba(4, 5, 10, 0.55),
+        inset 0 0 0 1px rgba(122, 84, 44, 0.30);
     /* 毛边：不规则多边形裁切，消除“矩形 Web 卡片” */
     clip-path: polygon(1.4% 3%, 26% 0.6%, 52% 2.2%, 78% 0.2%, 98.6% 2.8%,
         99.4% 22%, 98.2% 48%, 99.6% 74%, 98.4% 97.4%,
@@ -217,7 +223,7 @@
 
 #normal-workshop-dispatch-overlay .awh-whisper-nail {
     color: #6d6350;
-    filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.7));
+    filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.7));
 }
 
 /* --- 次级入口（弹药库 / 符文配置）：四角黄铜铆钉 + 暗铁斜切厚边 --- */
@@ -286,17 +292,17 @@
     animation: awhSelectFlash 240ms ease-out forwards;
 }
 
+/* 点选：只加一级硬边（字面刮亮 + 上提），绝不用 0 0 Npx 扩散光晕 */
 #normal-workshop-dispatch-overlay .awh-prop-btn.is-selected-glow .awh-prop-name-3d {
     color: #fff6d8;
     animation: none;
-    transform: translateY(-3px) rotateX(18deg) rotateY(var(--awh-tilt, 0deg)) scale(1.06);
+    transform: translateY(-3px) rotateX(18deg) rotateY(var(--awh-tilt, 0deg)) scale(1.04);
     text-shadow:
         0 1px 0 #b98a35,
         0 2px 0 #7d5320,
-        0 3px 0 #3b2408,
-        0 0 20px rgba(255, 200, 104, 0.9) !important;
+        0 3px 0 #2a1804,
+        0 -1px 0 #fff2c2 !important;
 }
-
 /* --- 3D 透视悬浮短名：2D 画面上飘着一块“立体字” --- */
 #normal-workshop-dispatch-overlay .awh-prop-name {
     perspective: 420px;
@@ -310,14 +316,13 @@
     font-weight: 900;
     letter-spacing: 0.14em;
     text-indent: 0.14em;
-    /* 亮铜字面 + 干脆利落的 3 层金属硬挤出（无弥散模糊黑影）。
+    /* 亮铜字面 + 干脆的 1–2px 硬边阴刻挤出（零模糊、零外光晕）。
      * [hotfix] pixel_theme.css 的 `html.art-pixel body * { text-shadow: none !important }`
      * 会把无 !important 的投影抹成 none，因此这里必须 !important。 */
     color: #ffe9b0;
     text-shadow:
         0 1px 0 #8a5f1f,
-        0 2px 0 #5b3b0e,
-        0 3px 0 #2a1804 !important;
+        0 2px 0 #5b3b0e !important;
     transform: rotateX(18deg) rotateY(var(--awh-tilt, 0deg));
     transform-origin: 50% 100%;
     animation: awhFloat3d 5.4s ease-in-out infinite;
@@ -334,9 +339,10 @@
 /* --- 旅商到访：右侧远景石拱窗里的半身剪影 + 暖烛光边缘融合 --- */
 #normal-workshop-dispatch-overlay .awh-merchant-portrait img {
     /* 旅商立绘只用柔边椭圆蒙版，容器层再收一道（叠加后绝无矩形硬边） */
-    filter: sepia(0.24) saturate(1.06) brightness(0.84) contrast(1.08);
-    -webkit-mask-image: radial-gradient(ellipse 70% 78% at 50% 46%, #000 50%, rgba(0, 0, 0, 0.45) 76%, rgba(0, 0, 0, 0) 96%);
-    mask-image: radial-gradient(ellipse 70% 78% at 50% 46%, #000 50%, rgba(0, 0, 0, 0.45) 76%, rgba(0, 0, 0, 0) 96%);
+    /* 已验收概念立绘本身就在拱窗暖烛侧逆光里：只轻微校色，不再压暗（否则读成一团黑） */
+    filter: sepia(0.12) saturate(1.02) brightness(0.96) contrast(1.06);
+    -webkit-mask-image: radial-gradient(ellipse 92% 96% at 50% 48%, #000 68%, rgba(0, 0, 0, 0.5) 88%, rgba(0, 0, 0, 0) 100%);
+    mask-image: radial-gradient(ellipse 92% 96% at 50% 48%, #000 68%, rgba(0, 0, 0, 0.5) 88%, rgba(0, 0, 0, 0) 100%);
 }
 
 /* 拱窗内侧暗角：让立绘长进石拱里，而不是一张贴上去的方图 */
@@ -346,10 +352,8 @@
     inset: 0;
     pointer-events: none;
     background:
-        radial-gradient(72% 76% at 50% 44%, rgba(0, 0, 0, 0) 42%,
-            rgba(4, 3, 7, 0.34) 80%, rgba(4, 3, 7, 0.62) 100%),
-        linear-gradient(180deg, rgba(4, 3, 7, 0.26) 0%, rgba(0, 0, 0, 0) 24%,
-            rgba(0, 0, 0, 0) 60%, rgba(4, 3, 7, 0.55) 100%);
+        linear-gradient(180deg, rgba(4, 3, 7, 0.30) 0%, rgba(0, 0, 0, 0) 22%,
+            rgba(0, 0, 0, 0) 60%, rgba(4, 3, 7, 0.58) 100%);
 }
 
 #normal-workshop-dispatch-overlay .awh-merchant-candle {
@@ -384,7 +388,7 @@
 #normal-workshop-dispatch-overlay .awh-prop-btn.is-locked .awh-prop-name-3d {
     color: #b6bcc6;
     filter: grayscale(0.85) brightness(0.55);
-    text-shadow: 0 1px 0 #2b2f35, 0 2px 0 #1d2126, 0 3px 0 #0b0d10, 0 8px 12px rgba(0, 0, 0, 0.8);
+    text-shadow: 0 1px 0 #2b2f35, 0 2px 0 #1d2126 !important;
     animation: none;
 }
 

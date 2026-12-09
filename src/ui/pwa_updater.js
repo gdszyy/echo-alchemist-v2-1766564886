@@ -143,10 +143,20 @@ const STYLE_TEXT = `
     box-sizing: border-box;
     z-index: ${Z_INDEX.TOAST};
     padding: 8px 10px 9px;
-    background: linear-gradient(180deg, rgba(20, 25, 35, 0.97) 0%, rgba(10, 13, 18, 0.97) 100%);
-    border: 1px solid var(--ea-line-iron, #3c4657);
-    border-top-color: var(--alch-border-hi, #46505d);
-    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(239, 199, 90, 0.14);
+    /* [Ver 17.3] 铆钉氧化黄铜硬边外框：四角黄铜铆钉 + 除锈铁皮渐层（零模糊半径） */
+    background:
+        radial-gradient(circle at 9px 9px, #e8c273 0 1.7px, rgba(0, 0, 0, 0) 2.2px),
+        radial-gradient(circle at calc(100% - 9px) 9px, #d8b063 0 1.7px, rgba(0, 0, 0, 0) 2.2px),
+        radial-gradient(circle at 9px calc(100% - 9px), #d8b063 0 1.5px, rgba(0, 0, 0, 0) 2px),
+        radial-gradient(circle at calc(100% - 9px) calc(100% - 9px), #c49a4e 0 1.5px, rgba(0, 0, 0, 0) 2px),
+        linear-gradient(180deg, #2b3340 0%, #1b212b 46%, #10141b 100%);
+    border: 2px solid var(--alch-brass-lit, #c8a04a);
+    border-top-color: #e8c273;
+    border-bottom-color: #4a3418;
+    box-shadow:
+        0 3px 0 #050302,
+        inset 0 1px 0 rgba(238, 213, 140, 0.32),
+        inset 0 -2px 0 #070502;
     border-radius: 0;
     opacity: 0;
     pointer-events: none;
@@ -177,7 +187,8 @@ const STYLE_TEXT = `
     width: 6px; height: 6px;
     margin-right: 6px;
     background: var(--alch-brass-hi, #efc75a);
-    box-shadow: 0 0 6px rgba(239, 199, 90, 0.75);
+    /* 硬边铜钉，不发散光 */
+    box-shadow: 0 0 0 1px #050302, inset 0 1px 0 #fff0a8;
     vertical-align: 1px;
 }
 #${BAR_ID} .pwa-actions { display: flex; gap: 6px; flex: 0 0 auto; }
@@ -199,17 +210,31 @@ const STYLE_TEXT = `
 
 #${BAR_ID} .pwa-track {
     position: relative;
-    height: 8px;
-    background: #07060c;
-    border: 1px solid #2b3342;
-    box-shadow: inset 0 1px 0 rgba(0, 0, 0, 0.9);
+    height: 10px;
+    /* 游标卡尺量槽：除锈铁皮内凹 + 每 1/20 一格黄铜刻尺 */
+    background:
+        repeating-linear-gradient(90deg,
+            rgba(238, 213, 140, 0.20) 0 1px,
+            rgba(0, 0, 0, 0) 1px 9px),
+        repeating-linear-gradient(90deg,
+            rgba(238, 213, 140, 0.46) 0 1px,
+            rgba(0, 0, 0, 0) 1px 45px),
+        linear-gradient(180deg, #050307 0%, #0b0a10 100%);
+    border: 1px solid #3a3226;
+    border-top-color: #14110c;
+    box-shadow:
+        inset 0 2px 0 rgba(0, 0, 0, 0.92),
+        inset 0 -1px 0 rgba(238, 213, 140, 0.18),
+        0 1px 0 rgba(238, 213, 140, 0.14);
     overflow: hidden;
 }
 #${BAR_ID} .pwa-fill {
     height: 100%;
     width: 0%;
-    background: linear-gradient(90deg, #8a6420 0%, #d29c2a 45%, #efc75a 82%, #fde9a6 100%);
-    box-shadow: 0 0 8px rgba(239, 199, 90, 0.55);
+    background: linear-gradient(90deg, #6d4d16 0%, #a97b22 38%, #d8a83a 74%, #efc75a 100%);
+    /* 前端 = 黄铜游标指针：亮棱 + 硬边倒角，无霓虹外发光 */
+    border-right: 2px solid #fff0a8;
+    box-shadow: inset 0 1px 0 rgba(255, 246, 208, 0.55), inset 0 -1px 0 #3b2708;
     transition: width 140ms linear;
 }
 #${BAR_ID} .pwa-meta {
@@ -222,7 +247,7 @@ const STYLE_TEXT = `
     text-overflow: ellipsis;
     font-variant-numeric: tabular-nums;
 }
-#${BAR_ID}[data-phase="ready"] { border-color: var(--alch-brass-hi, #efc75a); box-shadow: 0 6px 22px rgba(239, 199, 90, 0.28); }
+#${BAR_ID}[data-phase="ready"] { border-color: var(--alch-brass-hi, #efc75a); box-shadow: 0 3px 0 #050302, inset 0 1px 0 #fff0a8, inset 0 -2px 0 #070502; }
 #${BAR_ID}[data-phase="ready"] .pwa-title { color: var(--ea-brass-hi, #f4c856); }
 #${BAR_ID}[data-phase="error"] { border-color: var(--alch-danger, #e8685c); }
 #${BAR_ID}[data-phase="error"] .pwa-title { color: #f2b3ab; }
@@ -240,11 +265,11 @@ const STYLE_TEXT = `
     font-family: 'Noto Serif TC', serif;
     font-size: 10px;
     color: var(--ea-brass-gleam, #fde9a6);
-    background: rgba(12, 11, 20, 0.94);
-    border: 1px solid var(--ea-brass-dim, #6e5529);
+    background: linear-gradient(180deg, #1d232c 0%, #0d1117 100%);
+    border: 2px solid var(--alch-brass-lit, #c8a04a);
     border-radius: 0;
     cursor: pointer;
-    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.5);
+    box-shadow: 0 3px 0 #050302, inset 0 1px 0 rgba(238, 213, 140, 0.32);
 }
 #${BADGE_ID}.is-visible { display: inline-flex; }
 #${BADGE_ID} .pwa-badge-num { color: var(--alch-brass-hi, #efc75a); font-variant-numeric: tabular-nums; }
@@ -265,10 +290,11 @@ const STYLE_TEXT = `
     font-size: 10px;
     letter-spacing: 0.04em;
     color: #f2e3bd;
-    background: rgba(9, 8, 14, 0.9);
-    border: 1px solid #4a576c;
+    background: linear-gradient(180deg, #1d232c 0%, #0d1117 100%);
+    border: 1px solid #6b5a33;
+    border-top-color: var(--alch-brass-lit, #c8a04a);
     border-radius: 0;
-    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
+    box-shadow: 0 3px 0 #050302, inset 0 1px 0 rgba(238, 213, 140, 0.26);
     opacity: 0;
     pointer-events: none;
     transition: opacity 220ms ease, transform 220ms ease;

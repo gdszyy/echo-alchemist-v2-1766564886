@@ -112,9 +112,10 @@ const AWH_HOTSPOT = Object.freeze({
     fusion: { left: 33.1, top: 33.4, width: 29.2, height: 38.1, tilt: 0, nameLift: 0 },
     regrind_or_pack: { left: 33.1, top: 33.4, width: 29.2, height: 38.1, tilt: 0, nameLift: 0 },
     rune_forge: { left: 64.4, top: 52.0, width: 21.3, height: 24.5, tilt: -10, nameLift: 0 },
-    /* 旅商：台面右上远景石拱窗（cutout 内 77.4%..96.4% x 12%..54%），
-     * 本体下移贴近拱窗（top -5% → 盒子 -5%..39%），底边与「符文锻造」3D 标（≈43%）留出 ≫10px 净空 */
-    merchant_shop: { left: 74.6, top: -5.0, width: 23.4, height: 44.0, tilt: 8, nameLift: 0 },
+    /* 旅商：本立绘为竖版半身（prop_merchant.png 116x152），站位定在台面右上远景石拱窗内：
+     * 盒 x 83%..100% / y 20%..53%（390 宽下 ≈304..366 x 54..142 CSS px），
+     * 头部（png y 17%..67%）落在拱窗开口内；z-index 降到 2 ⇒ 永远在铁砧等前景器物与 3D 浮标之后。 */
+    merchant_shop: { left: 83.0, top: 20.0, width: 17.0, height: 33.0, tilt: 8, nameLift: 0 },
 });
 
 /** Z1 定向聚光锚点（390x844 设计 px，Canvas 氛围层用） */
@@ -123,7 +124,7 @@ const AWH_ANCHOR = Object.freeze({
     fusion: { x: 196, y: 486 },
     regrind_or_pack: { x: 196, y: 486 },
     rune_forge: { x: 306, y: 512 },
-    merchant_shop: { x: 337, y: 350 },
+    merchant_shop: { x: 347, y: 336 },
 });
 
 const AWH_FURNACE = Object.freeze({ x: 196, y: 486, chimney: { x: 196, y: 412 } });
@@ -669,11 +670,11 @@ function ensureWorkshopHallStyles() {
             width: var(--awh-hw, 30%);
             height: var(--awh-hh, 30%);
         }
-        /* 层级：中席熔炉 > 左右器物；旅商拱窗最上 */
+        /* 层级：中席熔炉 > 左右器物；旅商拱窗站在所有前景器物之后（她站在拱龛里，被铁砧与浮标遮住才真实） */
         #normal-workshop-dispatch-overlay .awh-prop-btn.is-seat-left { z-index: 3; }
         #normal-workshop-dispatch-overlay .awh-prop-btn.is-seat-center { z-index: 4; }
         #normal-workshop-dispatch-overlay .awh-prop-btn.is-seat-right { z-index: 3; }
-        #normal-workshop-dispatch-overlay .awh-prop-btn.is-seat-window { z-index: 5; }
+        #normal-workshop-dispatch-overlay .awh-prop-btn.is-seat-window { z-index: 2; }
         /* v152 门禁：2x2 移动端必须显式覆盖 px-kit-ready 的 row 布局（diegetic 下器物均为绝对定位热区） */
         html.art-pixel.px-kit-ready #normal-workshop-dispatch-overlay .awh-stations.is-grid-4 button.awh-card.awh-prop-btn {
             flex-direction: column !important;
@@ -732,14 +733,14 @@ function ensureWorkshopHallStyles() {
             z-index: 1;
             background: none !important;
             border: none !important;
-            -webkit-mask-image: radial-gradient(ellipse 62% 68% at 50% 48%, #000 44%, transparent 94%);
-            mask-image: radial-gradient(ellipse 62% 68% at 50% 48%, #000 44%, transparent 94%);
+            -webkit-mask-image: radial-gradient(ellipse 80% 88% at 50% 48%, #000 56%, rgba(0,0,0,0.55) 80%, rgba(0,0,0,0) 100%);
+            mask-image: radial-gradient(ellipse 80% 88% at 50% 48%, #000 56%, rgba(0,0,0,0.55) 80%, rgba(0,0,0,0) 100%);
         }
         #normal-workshop-dispatch-overlay .awh-merchant-portrait img {
             width: 100%;
             height: 100%;
             object-fit: cover;
-            object-position: 50% 30%;
+            object-position: 50% 40%;
             display: block;
             pointer-events: none;
         }
@@ -2480,9 +2481,17 @@ export function showAlchemistWorkshopHall(game, options = {}) {
         const lockedAttrs = st.isLocked
             ? 'disabled aria-disabled="true" data-locked="true"'
             : 'data-locked="false"';
+        // [Ver 17.3] 拱窗立绘优先用已验收的概念图立绘（assets/pixel-production/rooms/merchant.png）。
+        // 旧链路传进来的是 144px canvas 程序化涂鸦 dataURL（双黄点剃影），在拱窗里读不清；
+        // 若调用方显式给了真图 URL（非 data:）仍然尊重它。
+        const portraitSrc = isMerchant
+            ? (String(st.portraitSrc || '').startsWith('data:')
+                ? AWH_ROOM_SPRITES.merchant
+                : (st.portraitSrc || AWH_ROOM_SPRITES.merchant))
+            : '';
         const portraitHtml = isMerchant
             ? `<span class="awh-merchant-portrait" aria-hidden="true">
-                    <img src="${escapeHtml(st.portraitSrc || AWH_ROOM_SPRITES.merchant)}" alt="" draggable="false" />
+                    <img src="${escapeHtml(portraitSrc)}" alt="" draggable="false" />
                     <span class="awh-merchant-candle"></span>
                 </span>`
             : '';

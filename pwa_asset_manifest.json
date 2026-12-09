@@ -1,13 +1,13 @@
 {
-  "version": "v20261208-v172",
-  "generatedAt": "2026-12-08T17:30:19.739Z",
+  "version": "v20261208-v173",
+  "generatedAt": "2026-12-09T02:10:53.551Z",
   "totalFiles": 1184,
-  "totalBytes": 129492577,
-  "coreHash": "748c48d0531b1337",
+  "totalBytes": 129623529,
+  "coreHash": "7ef23996fa3bf0cd",
   "files": [
     {
       "path": "index.html",
-      "sha256": "0c9a8ee79832939b",
+      "sha256": "c24fa9f1f299fd0e",
       "bytes": 271979,
       "group": "core"
     },
@@ -817,8 +817,8 @@
     },
     {
       "path": "src/styles/diegetic_tokens.css",
-      "sha256": "07134ae6fc7ccf09",
-      "bytes": 38521,
+      "sha256": "53a5643e47765b3e",
+      "bytes": 38767,
       "group": "core"
     },
     {
@@ -895,8 +895,8 @@
     },
     {
       "path": "src/styles/workshop_hall_diegetic.css",
-      "sha256": "9a2be3899c1edf11",
-      "bytes": 23917,
+      "sha256": "3105a002d5dc0005",
+      "bytes": 24284,
       "group": "core"
     },
     {
@@ -1087,8 +1087,8 @@
     },
     {
       "path": "src/ui/pwa_updater.js",
-      "sha256": "937f44c1dc62ae71",
-      "bytes": 32540,
+      "sha256": "02060a55cb9051e1",
+      "bytes": 34012,
       "group": "core"
     },
     {
@@ -1141,8 +1141,8 @@
     },
     {
       "path": "src/ui/workshop_hall_ui.js",
-      "sha256": "c39865e80ae3dc3a",
-      "bytes": 128538,
+      "sha256": "588956579bdf2f19",
+      "bytes": 129315,
       "group": "core"
     },
     {
@@ -2407,8 +2407,8 @@
     },
     {
       "path": "assets/pixel-production/rooms/merchant.png",
-      "sha256": "2bdc37f33c3b5589",
-      "bytes": 27783,
+      "sha256": "689f68cc0f4147d6",
+      "bytes": 112312,
       "group": "assets"
     },
     {
@@ -2461,8 +2461,8 @@
     },
     {
       "path": "assets/pixel-production/workshop_table/prop_merchant.png",
-      "sha256": "becec9626064a884",
-      "bytes": 1355,
+      "sha256": "b2875c7a367788a4",
+      "bytes": 44916,
       "group": "assets"
     },
     {
