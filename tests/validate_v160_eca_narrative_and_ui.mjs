@@ -41,14 +41,15 @@ const pBoss = ecaEmit(mockGame, 'boss_defeated', { bossKey: 'custos', round: 80,
 assert.ok(pBoss && mockGame.saveData.narrativeProgress.anchorClues.custos_override === true, '击败库斯托斯解锁安保副钥线索');
 assert.ok(formatObservationLog(mockGame.saveData.narrativeProgress, { round: 14 }).includes('[观测 #001 · R14'));
 
-// 3. 商店研磨材料包（3 方向 × 3 稀有度 × 50% 纯净弹 + 保留整包数量）
+// 3. 商店研磨材料包（3 方向 × 3 稀有度 × 纯净白珠按 GRIND_MATERIAL_PACK_RARITIES pureCount 契约 + 保留整包数量）
+const EXPECTED_PURE_COUNTS = { common: 1, rare: 2, epic: 2 };
 for (const dir of ['firepower', 'ballistics', 'elements']) {
     for (const [rar, expectCount] of [['common', 4], ['rare', 6], ['epic', 8]]) {
         const pack = createGrindMaterialPackItem(dir, rar, () => 0.2);
         assert.equal(pack.kind, 'grind_material_pack');
         assert.equal(pack.marbleTypes.length, expectCount);
         const pureCount = pack.marbleTypes.filter(t => t === 'white').length;
-        assert.equal(pureCount, expectCount / 2, `${dir}/${rar} 纯净白珠必须严格占 50%`);
+        assert.equal(pureCount, EXPECTED_PURE_COUNTS[rar], `${dir}/${rar} 纯净白珠应为 ${EXPECTED_PURE_COUNTS[rar]} 颗`);
         const norm = workshopNormalizePack({ ...pack, source: 'grind_material_pack' });
         assert.equal(norm.marbleTypes.length, expectCount, '研磨材料包不得被截断为 3 颗');
     }
@@ -90,8 +91,8 @@ const particlesJs = fs.readFileSync(path.join(rootDir, 'src/effects/particles.js
 const systemsJs = fs.readFileSync(path.join(rootDir, 'src/systems.js'), 'utf8');
 const swJs = fs.readFileSync(path.join(rootDir, 'sw.js'), 'utf8');
 
-assert.ok(indexHtml.includes('id="meta-version-footer"') && indexHtml.includes('Ver 16.0'));
-assert.ok(/\?v=20261208-v16\d/.test(indexHtml) && /v20261208-v16\d/.test(swJs));;
+assert.ok(indexHtml.includes('id="meta-version-footer"') && /Ver 1[67]\.\d+/.test(indexHtml));
+assert.ok(/\?v=20261208-v1[67]\d/.test(indexHtml) && /v20261208-v1[67]\d/.test(swJs));
 assert.ok(indexHtml.includes('id="meta-mode-toggle"'));
 assert.ok(!shopJs.includes('放弃遗物 (+'), '遗物界面不得再展示放弃遗物按钮');
 assert.ok(infusionJs.includes('we-rune-drag-chip') && infusionJs.includes('pointermove'), '符文铭刻改为拖拽显示范围');

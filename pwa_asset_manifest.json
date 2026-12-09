@@ -1,13 +1,13 @@
 {
   "version": "v20261208-v174",
-  "generatedAt": "2026-12-09T11:18:51.713Z",
+  "generatedAt": "2026-12-09T12:26:49.549Z",
   "totalFiles": 1184,
-  "totalBytes": 133864393,
-  "coreHash": "a5cf0af43c80c37e",
+  "totalBytes": 133864253,
+  "coreHash": "fa64c02e2d659bfa",
   "files": [
     {
       "path": "index.html",
-      "sha256": "4b61e582f3f1270b",
+      "sha256": "5a82527fd22cad2a",
       "bytes": 271979,
       "group": "core"
     },
@@ -247,8 +247,8 @@
     },
     {
       "path": "src/data/stage_shop_catalog.js",
-      "sha256": "42433cae6b259668",
-      "bytes": 30913,
+      "sha256": "bb4534c5ff5f680a",
+      "bytes": 30919,
       "group": "core"
     },
     {
@@ -265,8 +265,8 @@
     },
     {
       "path": "src/entities/enemy.js",
-      "sha256": "e06adb6989782674",
-      "bytes": 728963,
+      "sha256": "f3982942c4efa6e2",
+      "bytes": 728883,
       "group": "core"
     },
     {
@@ -673,8 +673,8 @@
     },
     {
       "path": "src/pixel/world_render.js",
-      "sha256": "c00505119dcdac3e",
-      "bytes": 11355,
+      "sha256": "af8fa57bce8fc1a8",
+      "bytes": 11154,
       "group": "core"
     },
     {
@@ -817,8 +817,8 @@
     },
     {
       "path": "src/styles/diegetic_tokens.css",
-      "sha256": "53a5643e47765b3e",
-      "bytes": 38767,
+      "sha256": "05d713a6926c0364",
+      "bytes": 39149,
       "group": "core"
     },
     {
@@ -859,7 +859,7 @@
     },
     {
       "path": "src/styles/pixel_theme.css",
-      "sha256": "708b72469e42f5dd",
+      "sha256": "164e97dd99d00e89",
       "bytes": 48265,
       "group": "core"
     },
@@ -907,8 +907,8 @@
     },
     {
       "path": "src/systems.js",
-      "sha256": "88df59518e922563",
-      "bytes": 541201,
+      "sha256": "8e351f225ab8159a",
+      "bytes": 541072,
       "group": "core"
     },
     {
@@ -991,8 +991,8 @@
     },
     {
       "path": "src/ui/gacha_ceremony.js",
-      "sha256": "d3f0d462b7e9bccc",
-      "bytes": 241772,
+      "sha256": "463b8b887df295a2",
+      "bytes": 241676,
       "group": "core"
     },
     {
@@ -1105,8 +1105,8 @@
     },
     {
       "path": "src/ui/rune_anvil_ui.js",
-      "sha256": "3864bb12198d52e5",
-      "bytes": 118694,
+      "sha256": "54577b6dd8e11fb7",
+      "bytes": 118672,
       "group": "core"
     },
     {

@@ -8653,11 +8653,10 @@ class Enemy {
                         ctx.stroke();
                     }
 
-                    // --- C4: 旋转六芒星符文粒子（替换原有符文，更具魔法感）---
+                    // --- C4: 旋转晶振菱形粒子（符合压电声学世界观，移除六芒星）---
                     const _chaosRuneCount = _perfBudget.rewardRuneCount;
                     if (_chaosRuneCount > 0) {
-                        // 六芒星 ✡ 和混沌符文交替，颜色紫/红交替
-                        const _chaosRunes = ['✡', '✦', '✡', '✦'];
+                        const _chaosRunes = ['◆', '◇', '◈', '◇'];
                         const _orbitR = Math.max(w, h) * _rc.chaosRuneOrbitRadius;
                         const _baseAngle = _now * _rc.chaosRuneRotateSpeed;
                         ctx.font = `bold ${_rc.chaosRuneFontSize}px sans-serif`;

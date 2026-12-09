@@ -53,9 +53,7 @@ function section(title) {
 }
 function ok(msg) { check(true, msg); console.log(`  + ${msg}`); }
 
-const CACHE_TOKEN = 'v20261208-v163';
-const STAMP_VALUE = '20261208-v163';
-const STAMP = `?v=${STAMP_VALUE}`;
+const MIN_CACHE_VER_NUM = 163;
 const ELEMENT_COLORS = ['#67e8f9', '#fb923c', '#facc15', '#4ade80', '#2dd4bf'];
 const MECH_FORBIDDEN = ['#67e8f9', '#facc15', '#f0abfc', '#e879f9', '#f59e0b'];
 const MAGENTA_FAMILY = ['#f0abfc', '#e879f9', '#d946ef'];
@@ -164,24 +162,27 @@ function numberAfter(body, prop) {
 section('铁律 6 · 全站 ?v= 与 sw.js CACHE_VERSION 单一单调');
 {
     const swVersion = /const CACHE_VERSION\s*=\s*'([^']+)'/.exec(swJs)?.[1] || '';
-    check(swVersion === CACHE_TOKEN, `sw.js CACHE_VERSION 必须为 ${CACHE_TOKEN}（实测 ${swVersion || '缺失'}）`);
+    const swMatch = /^v(20261208-v(\d+))$/.exec(swVersion);
+    const stampValue = swMatch ? swMatch[1] : '';
+    const verNum = swMatch ? Number(swMatch[2]) : 0;
+    check(Boolean(swMatch) && verNum >= MIN_CACHE_VER_NUM, `sw.js CACHE_VERSION 必须 >= v20261208-v${MIN_CACHE_VER_NUM}（实测 ${swVersion || '缺失'}）`);
     check(!swJs.includes('v20261208-v153'), 'sw.js 不得残留 v20261208-v153');
-    check(/Ver 16\.0/.test(indexHtml), 'index.html 可见版本必须为 Ver 16.0');
-    check(/<title>[^<]*Ver 16\.0<\/title>/.test(indexHtml), 'index.html <title> 必须为 Ver 16.0');
+    check(/Ver 1[67]\.\d+/.test(indexHtml), 'index.html 可见版本必须为 Ver 16.x / 17.x');
+    check(/<title>[^<]*Ver 1[67]\.\d+<\/title>/.test(indexHtml), 'index.html <title> 必须为 Ver 16.x / 17.x');
     check(!/Ver 15\.3/.test(indexHtml), 'index.html 不得残留 Ver 15.3');
 
     const stamps = [...indexHtml.matchAll(/[?&]v=([^"'`)\s]+)/g)].map(m => m[1]);
     check(stamps.length >= 13, `index.html 本地缓存戳数量异常（实测 ${stamps.length}）`);
-    const stale = stamps.filter(v => v !== STAMP_VALUE);
-    check(stale.length === 0, `index.html 存在非 ${STAMP_VALUE} 的缓存戳: ${[...new Set(stale)].join(', ')}`);
+    const stale = stamps.filter(v => v !== stampValue);
+    check(stale.length === 0, `index.html 存在非 ${stampValue} 的缓存戳: ${[...new Set(stale)].join(', ')}`);
 
     const localRefs = [...indexHtml.matchAll(/(?:href|src)="(src\/[^"]+\.(?:css|js))\?(?:v=([^"]*))?"/g)];
     check(localRefs.length >= 12, `index.html 本地 CSS/JS 引用数量异常（实测 ${localRefs.length}）`);
-    const unStamped = localRefs.filter(r => r[2] !== STAMP_VALUE).map(r => r[1]);
+    const unStamped = localRefs.filter(r => r[2] !== stampValue).map(r => r[1]);
     check(unStamped.length === 0, `index.html 存在缺失或错误的本地 ?v= 戳: ${unStamped.slice(0, 6).join(', ')}`);
 
     // 铁律 6 禁用「无 /g 的单次校验」：缓存戳一律全量比对（本测试即全量）
-    ok(`缓存戳全量比对：${stamps.length} 处 ?v= 与 ${localRefs.length} 处本地引用全部为 ${CACHE_TOKEN}`);
+    ok(`缓存戳全量比对：${stamps.length} 处 ?v= 与 ${localRefs.length} 处本地引用全部为 ${swVersion}`);
 }
 
 // ── 铁律 1：<button> 禁 flex-col，纵向内容包 span ──

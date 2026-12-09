@@ -1262,26 +1262,22 @@ export function drawAnvilScene(ctx, W, H, sceneCtx) {
         ctx.lineWidth = circleLevel >= 1 ? 2 : 1.6;
         ctx.stroke();
 
-        // Layer B: T0+ 点亮内切六芒星阵线
+        // Layer B: T0+ 点亮声学共振同心刻环与正交准星（替代六芒星）
         if (circleLevel >= 1) {
             const rot = isLowPerf ? 0 : t * (0.28 + Math.max(0, circleLevel - 1) * 0.14);
             ctx.strokeStyle = primaryStroke;
             ctx.globalAlpha = 0.58 * pulseA;
             ctx.lineWidth = 1.2;
-            const drawTri = (offsetAng) => {
+            traceEllipse(cx, circleY, circleRx * 0.56, circleRy * 0.56);
+            ctx.stroke();
+            const ticks = circleLevel >= 2 ? 4 : 2;
+            for (let v = 0; v < ticks; v++) {
+                const a = rot + (v * Math.PI * 2) / ticks;
                 ctx.beginPath();
-                for (let v = 0; v < 3; v++) {
-                    const a = rot + offsetAng + (v * Math.PI * 2) / 3;
-                    const vx = cx + Math.cos(a) * circleRx * 0.70;
-                    const vy = circleY + Math.sin(a) * circleRy * 0.70;
-                    if (v === 0) ctx.moveTo(vx, vy);
-                    else ctx.lineTo(vx, vy);
-                }
-                ctx.closePath();
+                ctx.moveTo(cx + Math.cos(a) * circleRx * 0.42, circleY + Math.sin(a) * circleRy * 0.42);
+                ctx.lineTo(cx + Math.cos(a) * circleRx * 0.72, circleY + Math.sin(a) * circleRy * 0.72);
                 ctx.stroke();
-            };
-            drawTri(0);
-            if (circleLevel >= 2) drawTri(Math.PI);
+            }
         }
 
         // Layer C: T1→T4 逐层点亮外环与环绕符文节点

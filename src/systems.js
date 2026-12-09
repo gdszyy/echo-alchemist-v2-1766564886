@@ -9825,11 +9825,7 @@ class TruthBook {
             }
             ctx.restore();
         }
-        if (!this.pixelLayout) {
-            this.scanLineY = (this.scanLineY + 2) % gameH;
-            ctx.fillStyle = 'rgba(6, 182, 212, 0.1)';
-            ctx.fillRect(0, this.scanLineY, gameW, 2);
-        }
+        // [v174.1] 移除青色 CRT 扫描线叠层，避免污染工坊写实底图
         ctx.restore();
     }
 }

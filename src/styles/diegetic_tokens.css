@@ -143,12 +143,15 @@
     --alch-ember: #ff8c24;     /* 炉火主色 */
     --alch-ember-deep: #ff5c10;
     --alch-coal: #c2410c;      /* 余烬 */
+    --alch-filtrate-green: #28c948;    /* 翡翠绿滤液（--alch-elixir 兼容） */
     --alch-elixir: #28c948;    /* 翡翠绿药液主色 */
     --alch-elixir-hi: #7ef58a; /* 药液高光/液面 */
     --alch-smoke: #9c48c9;     /* 秘紫烟 */
     --alch-smoke-deep: #6e2c91;
-    --alch-rune: #eed58c;      /* 法阵/符文金光 */
-    --alch-arcane: #b06ad8;    /* 术法紫（极少，<=2% 面积） */
+    --alch-resonance-gold: #eed58c; /* 共振校准金 */
+    --alch-crystal-violet: #b06ad8; /* Alpha 晶振紫（<=2% 面积） */
+    --alch-rune: #eed58c;      /* 兼容别名：共振校准金 */
+    --alch-arcane: #b06ad8;    /* 兼容别名：Alpha 晶振紫（<=2% 面积） */
 
     /* ======================================================================
      * 8. 文本色（全部经 WCAG 2.1 实测，见 art bible §2.5）
@@ -266,11 +269,17 @@
         0 1px 0 rgba(255, 244, 214, 0.42);
 
     /* ======================================================================
-     * 12. 组件局部层深（不参与全站 Z 阶梯，仅在器件自身堆叠上下文内生效；
-     *     全站权威 Z 见 src/ui/kit/tokens.css:125-166 与 tokens.js:12-65）
+     * 12. 8 层 Z-Order 深度契约（严格对齐 07_* §3.3 表 A/B，0..70）
+     *     并保留旧版 shell/plaque/seal/light/vignette 兼容别名
      * ====================================================================== */
     --alch-depth-ground: 0;
-    --alch-depth-props: 10;
+    --alch-depth-terrain: 10;
+    --alch-depth-props: 20;
+    --alch-depth-enemy: 30;
+    --alch-depth-player: 40;
+    --alch-depth-projectile: 50;
+    --alch-depth-vfx: 60;
+    --alch-depth-ui: 70;
     --alch-depth-shell: 20;
     --alch-depth-plaque: 30;
     --alch-depth-seal: 40;

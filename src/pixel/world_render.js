@@ -66,14 +66,10 @@ function etchCircle(r, cx, cy, rad, rampName, level = 1) {
     };
     ring(rad);
     ring(Math.round(rad * 0.62));
-    // 内接三角与六芒
-    for (let k = 0; k < 2; k++) {
-        const pts = [0, 1, 2].map((i) => {
-            const a = -Math.PI / 2 + k * Math.PI + i * (Math.PI * 2 / 3);
-            return [Math.round(cx + Math.cos(a) * rad * 0.62), Math.round(cy + Math.sin(a) * rad * 0.62)];
-        });
-        for (let i = 0; i < 3; i++) r.line(pts[i][0], pts[i][1], pts[(i + 1) % 3][0], pts[(i + 1) % 3][1], c, 255, true);
-    }
+    // 正交声学校准十字刻线（替代原魔法六芒星）
+    const crossR = Math.round(rad * 0.62);
+    r.line(cx - crossR, cy, cx + crossR, cy, c, 255, true);
+    r.line(cx, cy - crossR, cx, cy + crossR, c, 255, true);
     // 刻度
     for (let i = 0; i < 12; i++) {
         const a = (i / 12) * Math.PI * 2;
@@ -103,7 +99,7 @@ function buildGatheringBg(bw, bh) {
 function buildMenuBg(bw, bh) {
     const r = new Raster(bw, bh);
     paintFlagstones(r, 23, 22, 'slate', 1);
-    etchCircle(r, bw >> 1, Math.round(bh * 0.38), Math.round(bw * 0.36), 'arcane', 1);
+    etchCircle(r, bw >> 1, Math.round(bh * 0.38), Math.round(bw * 0.36), 'slate', 1);
     return r.toCanvas();
 }
 

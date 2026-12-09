@@ -2178,20 +2178,17 @@ function drawBackdropEtchedStarChart(ctx, cx, cy, outerR, isLowPerf) {
         ctx.stroke();
     }
 
-    // 双内接等边三角星阵（六芒炼金几何线）
+    // 声学共振校准环与四向正交刻度（替代原六芒三角）
     ctx.strokeStyle = 'rgba(196, 154, 69, 0.065)';
     ctx.lineWidth = 0.85;
-    for (let phase = 0; phase < 2; phase++) {
-        const baseA = -Math.PI / 2 + (phase * Math.PI) / 3;
+    ctx.beginPath();
+    ctx.arc(0, 0, midR, 0, Math.PI * 2);
+    ctx.stroke();
+    for (let k = 0; k < 4; k++) {
+        const a = (k * Math.PI) / 2;
         ctx.beginPath();
-        for (let k = 0; k < 3; k++) {
-            const a = baseA + (k * Math.PI * 2) / 3;
-            const px = Math.cos(a) * midR;
-            const py = Math.sin(a) * midR;
-            if (k === 0) ctx.moveTo(px, py);
-            else ctx.lineTo(px, py);
-        }
-        ctx.closePath();
+        ctx.moveTo(Math.cos(a) * (midR * 0.72), Math.sin(a) * (midR * 0.72));
+        ctx.lineTo(Math.cos(a) * midR, Math.sin(a) * midR);
         ctx.stroke();
     }
 
