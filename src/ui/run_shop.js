@@ -21,7 +21,7 @@ import { showToast } from '../entities.js';
 import { openInfoBubble } from './kit/info_bubble.js';
 import { Z_INDEX, RARITY_TOKENS } from './kit/tokens.js';
 import { getStageShopProfile, generateStageShopInventory, resolveMarblePackArtSpec } from '../data/stage_shop_catalog.js';
-import { renderMerchantPortraitDataUrl } from './merchant_ceremony.js';
+import { renderMerchantPortraitDataUrl, OFFICIAL_VESPER_PORTRAIT_SRC } from './merchant_ceremony.js';
 
 const RUN_FRAGMENT_ICON = '<span data-px-icon="shard:fire">🔮</span>';
 const RUN_SHOP_STYLE_ID = 'alch-run-shop-styles';
@@ -734,7 +734,7 @@ export const run_shop = {
         const inventory = Array.isArray(this.runShopInventory) ? this.runShopInventory : [];
         const fragments = this.runFragments || 0;
         const refreshCost = cfg.runShopRefreshCost || 5;
-        const portraitUrl = renderMerchantPortraitDataUrl(84);
+        const portraitFallbackUrl = renderMerchantPortraitDataUrl(84);
 
         const itemsHtml = inventory.map((it, i) => {
             const canAfford = fragments >= it.price;
@@ -789,7 +789,7 @@ export const run_shop = {
         overlay.innerHTML = `
             <div class="rs-shell">
                 <header class="rs-header">
-                    <img class="rs-portrait" src="${portraitUrl}" alt="提灯拾荒商" width="64" height="64" />
+                    <img class="rs-portrait" src="${OFFICIAL_VESPER_PORTRAIT_SRC}" data-fallback-src="${portraitFallbackUrl}" onerror="this.onerror=null;this.src=this.dataset.fallbackSrc" alt="提灯拾荒商" width="64" height="64" style="object-fit:cover;" />
                     <div class="rs-head-meta">
                         <div class="rs-head-top">
                             <div id="run-shop-dialog-title" class="rs-title">${escapeHtml(profile.stallName)}</div>

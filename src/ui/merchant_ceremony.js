@@ -335,6 +335,9 @@ export function renderMerchantPortraitDataUrl(size = 96) {
     return fallback;
 }
 
+/** 官方维斯帕高清立绘路径（Concept Bible P05 正版立绘） */
+export const OFFICIAL_VESPER_PORTRAIT_SRC = 'assets/pixel-production/rooms/merchant.png';
+
 /**
  * 生成神秘炼金商半身立绘 HTML 片段（用于工坊第 4 席位、到访演出、商店页头）
  */
@@ -348,7 +351,7 @@ export function renderMerchantPortraitHtml(opts = {}) {
         ? `<span class="merchant-portrait-badge" style="position:absolute;left:50%;bottom:2px;transform:translateX(-50%);padding:1px 5px;background:rgba(12,10,20,0.92);border:1px solid #d4a644;color:#fef3c7;font-size:9px;font-weight:900;white-space:nowrap;line-height:1.2;">🕯️ 到访</span>`
         : '';
     return `<div class="merchant-portrait-frame merchant-portrait--${escapeAttr(variant)}${extraClass}" style="position:relative;width:${size}px;height:${size}px;max-width:100%;max-height:100%;display:inline-flex;align-items:center;justify-content:center;background:#090b13;border:1.5px solid #a6823c;box-shadow:inset 0 0 12px rgba(245,158,11,0.18), 0 2px 0 #07060c;overflow:hidden;flex-shrink:0;">`
-        + `<img class="merchant-portrait-img" src="${src}" alt="${alt}" width="${size}" height="${size}" style="width:100%;height:100%;object-fit:contain;display:block;image-rendering:auto;" />`
+        + `<img class="merchant-portrait-img" src="${OFFICIAL_VESPER_PORTRAIT_SRC}" data-fallback-src="${src}" onerror="this.onerror=null;this.src=this.dataset.fallbackSrc" alt="${alt}" width="${size}" height="${size}" style="width:100%;height:100%;object-fit:cover;display:block;image-rendering:auto;" />`
         + badgeHtml
         + `</div>`;
 }

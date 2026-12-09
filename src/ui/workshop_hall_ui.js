@@ -97,43 +97,39 @@ const AWH_DESIGN = Object.freeze({ w: 390, h: 844 });
  *      绿色药液 / 铜管 / 炉火 / 紫烟 / 铁砧 / 烛火 / 拱窗全部保留不透明。
  * ------------------------------------------------------------------------- */
 export const WORKSHOP_TABLE_CUTOUT = 'assets/pixel-production/workshop_table_cutout.png';
-/** 抠图在 390x844 设计空间里的顶边 y（= 源图裁剪盒 top 635 / 2） */
-const AWH_CUTOUT_TOP_DESIGN = 317.5;
+/** 抠图在 390x844 设计空间里的顶边 y（= 新 V2.2 抠图裁剪盒 top 765 / 2） */
+const AWH_CUTOUT_TOP_DESIGN = 382.5;
 /** 抠图像素宽高（脚本输出的确定性尺寸，仅用于缺省兜底；运行时优先 naturalWidth） */
-const AWH_CUTOUT_SIZE = Object.freeze({ w: 780, h: 572 });
+const AWH_CUTOUT_SIZE = Object.freeze({ w: 780, h: 692 });
 
 /**
- * 三件器物 + 旅商拱窗的百分比热区（相对抠图盒，100% 与底图器物本体 1:1 对齐）
- *   left/top/width/height 全为百分比；tilt 为 3D 悬浮短名的 Y 轴倾角（左倾/右倾贴合圆桌透视弧度）
- *   nameLift 为 3D 短名的额外上提量（px）：分馏仪的顶部铜弯管会穿过默认位置，单独抬高
+ * 三件器物 + 旅商的百分比热区（相对新 V2.2 黑箱远征工作台 780x692 抠图盒 1:1 对齐）
+ *   left/top/width/height 全为百分比；tilt 为 3D 悬浮短名的 Y 轴倾角；
+ *   nameLift 为 3D 短名的额外上提量（px）
  */
 const AWH_HOTSPOT = Object.freeze({
-    grind: { left: 7.4, top: 35.5, width: 24.6, height: 47.9, tilt: 10, nameLift: -16 },
-    fusion: { left: 33.1, top: 33.4, width: 29.2, height: 38.1, tilt: 0, nameLift: 0 },
-    regrind_or_pack: { left: 33.1, top: 33.4, width: 29.2, height: 38.1, tilt: 0, nameLift: 0 },
-    rune_forge: { left: 64.4, top: 52.0, width: 21.3, height: 24.5, tilt: -10, nameLift: 0 },
-    /* 旅商：本立绘为竖版半身（prop_merchant.png 116x152），站位定在台面右上远景石拱窗内：
-     * 盒 x 83%..100% / y 20%..53%（390 宽下 ≈304..366 x 54..142 CSS px），
-     * 头部（png y 17%..67%）落在拱窗开口内；z-index 降到 2 ⇒ 永远在铁砧等前景器物与 3D 浮标之后。 */
-    merchant_shop: { left: 83.0, top: 20.0, width: 17.0, height: 33.0, tilt: 8, nameLift: 0 },
+    grind: { left: 2.9, top: 21.2, width: 40.2, height: 63.1, tilt: 8, nameLift: -6 },
+    fusion: { left: 39.4, top: 16.8, width: 33.9, height: 54.9, tilt: 0, nameLift: 0 },
+    regrind_or_pack: { left: 39.4, top: 16.8, width: 33.9, height: 54.9, tilt: 0, nameLift: 0 },
+    rune_forge: { left: 72.5, top: 21.2, width: 26.2, height: 49.6, tilt: -8, nameLift: 0 },
+    /* 旅商：立绘置于右上方夜路空档，避免压住 rune_forge 与铁砧 Ø8 传力销 */
+    merchant_shop: { left: 75.5, top: -18.5, width: 21.5, height: 30.0, tilt: 6, nameLift: 0 },
 });
 
 /** Z1 定向聚光锚点（390x844 设计 px，Canvas 氛围层用） */
 const AWH_ANCHOR = Object.freeze({
-    grind: { x: 66, y: 470 },
-    fusion: { x: 196, y: 486 },
-    regrind_or_pack: { x: 196, y: 486 },
-    rune_forge: { x: 306, y: 512 },
-    merchant_shop: { x: 347, y: 336 },
+    grind: { x: 90, y: 559 },
+    fusion: { x: 208, y: 518 },
+    regrind_or_pack: { x: 208, y: 518 },
+    rune_forge: { x: 331, y: 515 },
+    merchant_shop: { x: 336, y: 380 },
 });
 
-const AWH_FURNACE = Object.freeze({ x: 196, y: 486, chimney: { x: 196, y: 412 } });
-const AWH_FLASK = Object.freeze({ x: 48, y: 496, r: 25 });
-const AWH_ANVIL_SPARK = Object.freeze({ x: 286, y: 520 });
-const AWH_LANTERN = Object.freeze({ x: 350, y: 489 });
-const AWH_WALL_CANDLES = Object.freeze([
-    { x: 300, y: 464 }, { x: 317, y: 462 }, { x: 333, y: 464 },
-]);
+const AWH_FURNACE = Object.freeze({ x: 208, y: 487, chimney: { x: 274, y: 442 } });
+const AWH_FLASK = Object.freeze({ x: 111, y: 520, r: 6 });
+const AWH_ANVIL_SPARK = Object.freeze({ x: 331, y: 492 });
+const AWH_LANTERN = Object.freeze({ x: 306, y: 398 });
+const AWH_WALL_CANDLES = Object.freeze([]);
 
 let _tableCounterImg = null;
 function getTableCounterImage() {

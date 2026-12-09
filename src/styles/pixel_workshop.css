@@ -1,8 +1,10 @@
 /* The game stage owns these layers, so the artwork follows its portrait aspect on desktop and touch. */
 html.art-pixel #phase-meta,
 html.art-pixel.px-kit-ready #phase-meta {
-    background: #102837 url("../../assets/pixel-production/workshop.png") center / cover no-repeat !important;
-    image-rendering: pixelated;
+    background:
+        linear-gradient(180deg, rgba(11, 13, 23, 0.48) 0%, rgba(11, 13, 23, 0.18) 45%, rgba(11, 13, 23, 0.62) 100%),
+        #102837 url("../../assets/pixel-production/workshop.png") center / cover no-repeat !important;
+    image-rendering: auto;
 }
 html.art-pixel #phase-meta > .pointer-events-none { display: none; }
 html.art-pixel #phase-meta h1.bg-clip-text {

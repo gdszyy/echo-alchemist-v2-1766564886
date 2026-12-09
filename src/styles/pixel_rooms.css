@@ -5,10 +5,14 @@ html.art-pixel :is(#phase-rune-launcher, #phase-selection) { --room-plate: url('
 html.art-pixel #phase-gameover { --room-plate: url('../../assets/pixel-production/rooms/observatory.png'); }
 html.art-pixel #phase-truth-book { --room-plate: url('../../assets/pixel-production/rooms/archive.png'); }
 html.art-pixel.px-kit-ready :is(#phase-relic,#phase-shop,#phase-rune-launcher,#phase-selection,#phase-gameover,#phase-truth-book,#run-shop-overlay,#run-shop-offer-overlay) {
-    background: #0b131e var(--room-plate) center top / 100% auto no-repeat !important;
+    background:
+        linear-gradient(180deg, rgba(11, 13, 23, 0.48) 0%, rgba(11, 13, 23, 0.18) 45%, rgba(11, 13, 23, 0.62) 100%),
+        #0b131e var(--room-plate) center top / 100% auto no-repeat !important;
 }
 html.art-pixel #train-sidebar .train-sidebar-header {
-    background: #101c2a url('../../assets/pixel-production/rooms/training.png') center 28% / cover no-repeat;
+    background:
+        linear-gradient(180deg, rgba(11, 13, 23, 0.48) 0%, rgba(11, 13, 23, 0.18) 45%, rgba(11, 13, 23, 0.62) 100%),
+        #101c2a url('../../assets/pixel-production/rooms/training.png') center 28% / cover no-repeat;
     text-shadow: 1px 1px #08111a, -1px -1px #08111a;
 }
 html.art-pixel .potion-workbench[data-draft-state="feeding"] .potion-furnace-card::after {

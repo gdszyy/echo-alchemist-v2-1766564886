@@ -7,7 +7,7 @@ import { getWorkshopAvailability } from '../workshop_regrind.js';
 import { marbleArt } from '../pixel/art_registry.js';
 import { isPixelArtMode } from '../render/art_mode.js';
 import { buyPinboardShopItem, createPinboardShopPage } from './marble_shop_pinboards.js';
-import { renderMerchantPortraitDataUrl } from './merchant_ceremony.js';
+import { renderMerchantPortraitDataUrl, OFFICIAL_VESPER_PORTRAIT_SRC } from './merchant_ceremony.js';
 
 const REVEAL_INTERVAL_MS = 350;
 const REPEAT_PRESS_MS = 400;
@@ -261,11 +261,17 @@ export const marble_shop_system = {
             text: merchantMode ? '🕯️ 神秘炼金商' : '弹珠商店',
         });
         if (merchantMode) {
+            const fallbackPortrait = renderMerchantPortraitDataUrl(112);
             const portrait = element('img', {
-                src: renderMerchantPortraitDataUrl(112),
+                src: OFFICIAL_VESPER_PORTRAIT_SRC,
+                'data-fallback-src': fallbackPortrait,
                 alt: '神秘炼金商',
                 className: 'marble-shop-merchant-portrait',
             });
+            portrait.style.objectFit = 'cover';
+            portrait.addEventListener('error', () => {
+                if (portrait.src !== fallbackPortrait) portrait.src = fallbackPortrait;
+            }, { once: true });
             header.append(close, portrait, title, balance);
         } else {
             header.append(close, title, balance);
