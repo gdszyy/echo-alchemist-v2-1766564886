@@ -1,0 +1,385 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>回响炼金师 · UI 开工前 5 项待裁决图文对照板</title>
+<style>
+  * { box-sizing: border-box; border-radius: 0 !important; }
+  :root {
+    --bg: #0b0d17;
+    --panel: #141a2b;
+    --panel-2: #1a2236;
+    --brass: #c8a04a;
+    --brass-dim: #785d27;
+    --brass-hi: #fbe7b8;
+    --ink: #e6edf7;
+    --dim: #b4c0d3;
+    --red: #b33a2e;
+    --red-bg: #261014;
+    --green: #3a8f5b;
+    --green-bg: #102418;
+  }
+  html, body {
+    margin: 0; padding: 0; background: var(--bg); color: var(--ink);
+    font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+    line-height: 1.6; font-size: 14px;
+  }
+  a { color: var(--brass-hi); }
+  .topbar {
+    position: sticky; top: 0; z-index: 40;
+    background: #0e1320; border-bottom: 2px solid var(--brass-dim);
+    padding: 12px 18px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px;
+  }
+  .topbar h1 { margin: 0; font-size: 17px; color: var(--brass-hi); letter-spacing: 0.4px; }
+  .topbar .sub { font-size: 12px; color: var(--dim); }
+  .topbar .spacer { flex: 1; }
+  .btn-link {
+    display: inline-block; padding: 7px 12px; text-decoration: none;
+    border: 1px solid var(--brass); background: var(--panel-2); color: var(--brass-hi);
+    font-size: 12px; font-weight: 700;
+  }
+  .wrap { max-width: 1220px; margin: 0 auto; padding: 18px 16px 96px; }
+  .summary-box {
+    border: 1px solid var(--green); background: var(--green-bg);
+    padding: 14px 16px; margin-bottom: 20px;
+  }
+  .summary-box h2 { margin: 0 0 8px; font-size: 15px; color: #b7f5cb; }
+  .summary-box ul { margin: 0; padding-left: 18px; color: #daf7e3; font-size: 13px; }
+  .summary-box li { margin: 4px 0; }
+  .card {
+    border: 2px solid var(--brass-dim); background: var(--panel);
+    margin-bottom: 24px; padding: 16px;
+  }
+  .card-head {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+    border-bottom: 1px solid #2b344d; padding-bottom: 10px; margin-bottom: 12px;
+  }
+  .badge {
+    display: inline-block; padding: 2px 8px; font-size: 11px; font-weight: 700;
+    border: 1px solid var(--brass); color: var(--brass-hi); background: #261d0d;
+  }
+  .badge.p0 { border-color: #e06c5f; color: #ffd4cf; background: var(--red-bg); }
+  .card-title { margin: 0; font-size: 16px; color: var(--brass-hi); }
+  .conflict-note {
+    background: #101522; border-left: 3px solid var(--brass);
+    padding: 8px 12px; margin-bottom: 14px; color: var(--dim); font-size: 13px;
+  }
+  .plates-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 12px; margin-bottom: 14px;
+  }
+  .plate-box {
+    border: 1px solid #2f3a56; background: #0d101b; padding: 8px;
+  }
+  .plate-box img {
+    width: 100%; height: 230px; object-fit: contain; display: block;
+    background: #080a12; cursor: zoom-in;
+  }
+  .plate-cap {
+    margin-top: 6px; font-size: 12px; color: var(--dim);
+    border-top: 1px solid #22293e; padding-top: 5px;
+  }
+  .plate-cap strong { color: var(--brass-hi); }
+  .opts {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px;
+  }
+  .opt {
+    display: block; border: 2px solid #35415f; background: var(--panel-2);
+    padding: 12px 14px; cursor: pointer; position: relative;
+  }
+  .opt:hover { border-color: var(--brass); }
+  .opt input { position: absolute; opacity: 0; pointer-events: none; }
+  .opt.selected { border-color: var(--brass); background: #221d12; box-shadow: inset 0 0 0 1px var(--brass); }
+  .opt-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-weight: 700; color: var(--brass-hi); }
+  .rec-tag {
+    font-size: 11px; padding: 1px 6px; border: 1px solid var(--green);
+    background: var(--green-bg); color: #b7f5cb;
+  }
+  .opt p { margin: 0; font-size: 13px; color: var(--ink); }
+  .sticky-bar {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 50;
+    background: #0d111d; border-top: 2px solid var(--brass);
+    padding: 10px 18px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px;
+  }
+  .code-out {
+    font-family: Consolas, monospace; font-size: 15px; font-weight: 700;
+    color: var(--brass-hi); background: #1a2236; border: 1px solid var(--brass-dim);
+    padding: 5px 12px;
+  }
+  .copy-btn {
+    padding: 7px 14px; border: 1px solid var(--brass); background: #2c220f;
+    color: var(--brass-hi); font-weight: 700; cursor: pointer; font-size: 13px;
+  }
+  .lb {
+    position: fixed; inset: 0; z-index: 90; background: rgba(4, 6, 12, 0.94);
+    display: none; align-items: center; justify-content: center; flex-direction: column; padding: 16px;
+  }
+  .lb.open { display: flex; }
+  .lb img { max-width: 96vw; max-height: 84vh; object-fit: contain; border: 1px solid var(--brass-dim); }
+  .lb-bar { margin-top: 10px; display: flex; gap: 12px; align-items: center; color: var(--brass-hi); font-size: 13px; }
+  .lb-close { padding: 5px 12px; border: 1px solid var(--brass); background: var(--panel); color: var(--brass-hi); cursor: pointer; }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div>
+    <h1>回响炼金师 · UI 全面重置前 5 项待裁决图文对照板</h1>
+    <div class="sub">ECHO ALCHEMIST · 5 DESIGN RULINGS BEFORE PHASE 2–4 UI OVERHAUL · 点击任意图片可放大</div>
+  </div>
+  <div class="spacer"></div>
+  <a class="btn-link" href="index.html">← 返回概念圣经总览 (Hub)</a>
+</header>
+
+<main class="wrap">
+  <section class="summary-box">
+    <h2>已先行自动修复的客观问题（无需再裁决）</h2>
+    <ul>
+      <li><strong>概念文档补齐</strong>：<code>00_*</code> §7.5 已销号并修正幽灵路径；<code>04_*</code> 已修正 Plinko <code>0×6</code>（<code>k=3..8 = 93.5%</code> vs 4 槽 <code>77.3%</code>）、<code>5.5 mL</code>、<code>七张图</code>与移除「弹匣」禁词；<code>05_*</code> 已补齐<strong>② 绘画</strong>（Beta/铁赭/铜绿矿粉颜料 + 蛋彩/鱼胶）、<strong>① 低识字刻符</strong>、<strong>ITM-15 ⑪ 野外生存</strong>及红队 <code>P2-1..3</code>（<code>5.20 kg/日</code>、<code>3.35 kg</code>、<code>12.5 t</code>）；<code>07_*</code> 已补齐 13 组件数值级 Token 表并清除「黄铜骑士」。</li>
+      <li><strong>缺陷图版重绘</strong>：<code>v3_02</code>（去除 H 档炮管/齿轮/莱顿瓶）、<code>v3_07</code>（去除悬空青蓝电弧，3 态改为陶瓷/铅铜斜断）、<code>st04</code>（去除 <code>PWA HOT-UPDATE</code> 与乱码，增强边缘对比度）已重绘入库；图集 C 已加 M0 废止警示横幅。</li>
+      <li><strong>实机红线与门禁修复</strong>：<code>stage_shop_catalog.js</code> 已清除「前代克隆体」；<code>index.html</code> 升至 <code>Ver 17.4</code>；<code>systems.js</code> 已移除青色 CRT 扫描线；<code>world_render / gacha_ceremony / rune_anvil_ui / enemy</code> 已移除紫色六芒星法阵；<code>diegetic_tokens.css</code> 已扩建为 8 层 Z 轴（0–70）；<code>regrind-shop</code> 已移除 <code>#38bdf8</code> 霓虹蓝；<code>validate_v154</code> 与 <code>validate_v160</code> 已修绿（<code>16/16</code> 现代门禁全过）。</li>
+    </ul>
+  </section>
+
+  <!-- 决策 1 -->
+  <article class="card" data-q="1">
+    <div class="card-head">
+      <span class="badge p0">P0 · 人物正典</span>
+      <h2 class="card-title">决策 1：维斯帕（Vesper）正典形象与性别统一</h2>
+    </div>
+    <div class="conflict-note">
+      <strong>现状冲突：</strong>实机圆桌与商店（<code>rooms/merchant.png</code> ← <code>p05</code>）是<strong>中年女性旅商</strong>；而 <code>bp06</code> 蓝图、<code>v3_03</code> 车队图与 <code>05_*</code> §5.2 文本写的是<strong>38–45 岁蓄须男性</strong>。两套形象不能并存进入 UI 全面重置。
+    </div>
+    <div class="plates-grid">
+      <div class="plate-box">
+        <img src="./plates/p05_vesper_merchant.jpg" alt="p05 维斯帕女性立绘" data-zoom>
+        <div class="plate-cap"><strong>A 案参照：<code>p05</code> / 实机 <code>merchant.png</code></strong> — 已上线实机使用的中年女性旅商（兜帽+护目镜），质感与暗调工坊高度贴合。</div>
+      </div>
+      <div class="plate-box">
+        <img src="./plates/decisions/v174_merchant_shop_vesper.png" alt="实机商店维斯帕截图" data-zoom>
+        <div class="plate-cap"><strong>实机商店现状</strong> — 余烬行商摊左上角已全流接入女性官图，玩家心智已建立。</div>
+      </div>
+      <div class="plate-box">
+        <img src="./plates/v3_03_vesper_merchant_caravan_tiers.jpg" alt="v3_03 维斯帕车队" data-zoom>
+        <div class="plate-cap"><strong>B 案参照：<code>v3_03</code> 车队谱系</strong> — 当前人物画成了 38–45 岁蓄须男性。</div>
+      </div>
+      <div class="plate-box">
+        <img src="./plates/bp06_character_4layer_costume_breakdown.jpg" alt="bp06 人物拆解" data-zoom>
+        <div class="plate-cap"><strong><code>bp06</code> 同步缺陷</strong> — 同时把 60 岁独眼驼背卡斯帕画成了青年，无论选 A/B 均需重画 <code>bp06</code>。</div>
+      </div>
+    </div>
+    <div class="opts">
+      <label class="opt selected" data-val="1A">
+        <input type="radio" name="q1" value="1A" checked>
+        <div class="opt-head"><span>1A · 锁定中年女性旅商</span><span class="rec-tag">推荐</span></div>
+        <p>保住已上线的 <code>p05</code> / <code>rooms/merchant.png</code> 实机立绘；统一改写 <code>05_*</code>/<code>08_*</code> 称谓并重绘 <code>v3_03</code> 车队人物与 <code>bp06</code>（顺带把卡斯帕改回 60 岁独眼驼背）。</p>
+      </label>
+      <label class="opt" data-val="1B">
+        <input type="radio" name="q1" value="1B">
+        <div class="opt-head"><span>1B · 锁定 38–45 岁蓄须男性</span></div>
+        <p>保留 <code>v3_03</code> 与 <code>05_*</code> 男性文本；重绘 <code>p05</code>、重制实机 <code>rooms/merchant.png</code> 头像，并重绘 <code>bp06</code> 对齐男性旅商与 60 岁卡斯帕。</p>
+      </label>
+    </div>
+  </article>
+
+  <!-- 决策 2 -->
+  <article class="card" data-q="2">
+    <div class="card-head">
+      <span class="badge p0">P0 · 战斗可读性 D-04</span>
+      <h2 class="card-title">决策 2：战斗敌人明度策略（中景冷边 vs 全员提亮）与 <code>st02</code> 重绘</h2>
+    </div>
+    <div class="conflict-note">
+      <strong>现状冲突：</strong><code>00_*</code> AC-14 将敌人写在 FG（<code>L* 65–95</code>），但 <code>st02</code> 实测三体只有 <code>L* 26.8–46.4</code>；且 <code>st02</code> 存在紫晶魔悬空（违 <code>R-12</code>）、板甲持戟（违 <code>§6.5</code> 骑士）与发光几何彩球问题，必须重绘。
+    </div>
+    <div class="plates-grid">
+      <div class="plate-box">
+        <img src="./plates/st02_combat_readability_stresstest.jpg" alt="st02 战斗压测图" data-zoom>
+        <div class="plate-cap"><strong>当前 <code>st02</code>（待重绘）</strong> — 左上紫晶魔悬空、中下像板甲骑士、底部 5 颗发光彩球，但石地暗调+亮爆点层次极易读。</div>
+      </div>
+      <div class="plate-box">
+        <img src="./plates/v3_04_enemies_and_nonhuman_symbionts.jpg" alt="v3_04 正典敌方谱系" data-zoom>
+        <div class="plate-cap"><strong><code>v3_04</code> 正典敌人谱系</strong> — 哑光灰硅-碳异种、蜂窝胸匣 Beta 重甲卫士与瓷金守卫，冷灰深影 + 亮棱。</div>
+      </div>
+    </div>
+    <div class="opts">
+      <label class="opt selected" data-val="2A">
+        <input type="radio" name="q2" value="2A" checked>
+        <div class="opt-head"><span>2A · 敌人走「中景冷边读法」（L* 30–50 + 1–2 px 冷亮边）</span><span class="rec-tag">推荐</span></div>
+        <p>保住暗黑冷石质感，把 <code>L* 65–95</code> 高亮留给弹珠、空心环与命中爆点；为 AC-14/AC-16④ 增补「敌人深影+冷边」条款，并按 <code>v3_04</code> 重绘 <code>st02</code>（紫晶魔落地 + Beta 重甲卫士 + G1–G5 实珠）。</p>
+      </label>
+      <label class="opt" data-val="2B">
+        <input type="radio" name="q2" value="2B">
+        <div class="opt-head"><span>2B · 严格字面：所有敌人整体提亮至 L* ≥ 65</span></div>
+        <p>所有敌人与 Boss 全员刷亮到 <code>L* ≥ 65</code>（可能削弱高对比焦点的弹珠轨迹并使暗石阵地偏灰白），同步重绘 <code>st02</code>。</p>
+      </label>
+    </div>
+  </article>
+
+  <!-- 决策 3 -->
+  <article class="card" data-q="3">
+    <div class="card-head">
+      <span class="badge p0">P0 · UI 渲染主基线</span>
+      <h2 class="card-title">决策 3：整套 UI 视觉基线统一与旧像素双轨/门禁处置</h2>
+    </div>
+    <div class="conflict-note">
+      <strong>现状冲突：</strong>实机首页/筛选 1/商店仍大量混用亮黄硬角按钮、条纹像素白珠、荧光青 <code>instruments/</code> 32px 图标与过期门禁 <code>validate_pixel_art_mode.mjs</code>（当前缺 27 枚技能像素印记，HEAD 已红灯 8 项）。
+    </div>
+    <div class="plates-grid">
+      <div class="plate-box">
+        <img src="./plates/decisions/v174_home_meta.png" alt="实机首页" data-zoom>
+        <div class="plate-cap"><strong>实机首页现状</strong> — 写实工坊背景上压着高饱和亮黄像素大按钮与碎片框。</div>
+      </div>
+      <div class="plate-box">
+        <img src="./plates/decisions/v174_selection1.png" alt="实机筛选1" data-zoom>
+        <div class="plate-cap"><strong>实机筛选 1 现状</strong> — 条纹像素白球 + 霓虹青框 + <code>⚡</code> Emoji，与概念圣经脱节。</div>
+      </div>
+      <div class="plate-box">
+        <img src="./plates/st04_ui_controls_and_vfx_states.jpg" alt="st04 重绘 UI 规格板" data-zoom>
+        <div class="plate-cap"><strong>目标规范 <code>st04</code>（本轮重绘版）</strong> — 铸铜倒角铆钉按钮 + 游标卡尺 + 羊皮纸 + G1–G5 矿物铜铁实珠。</div>
+      </div>
+    </div>
+    <div class="opts">
+      <label class="opt selected" data-val="3A">
+        <input type="radio" name="q3" value="3A" checked>
+        <div class="opt-head"><span>3A · 单轨统一为「暗黑工匠写实版画风（art-bitmap）」</span><span class="rec-tag">推荐</span></div>
+        <p>全面按 <code>st04</code> 重置按钮、商店、真理之书、<code>instruments/</code> 图标与 45 张 <code>G1–G5</code> 实球；淘汰旧像素条纹风与双轨包袱，将 <code>validate_pixel_art_mode.mjs</code> 归档退役。</p>
+      </label>
+      <label class="opt" data-val="3B">
+        <input type="radio" name="q3" value="3B">
+        <div class="opt-head"><span>3B · 保留双轨：写实场景底图 + 像素化 UI 控件</span></div>
+        <p>保留 <code>art-pixel</code> 模式与双轨门禁，额外补画 27 个缺失的像素技能印记与像素敌人绘制分支以修绿 <code>validate_pixel_art_mode.mjs</code>。</p>
+      </label>
+    </div>
+  </article>
+
+  <!-- 决策 4 -->
+  <article class="card" data-q="4">
+    <div class="card-head">
+      <span class="badge">P1 · 蓝图验收 AC-12</span>
+      <h2 class="card-title">决策 4：工程结构蓝图（<code>bp01–bp07</code>）图面规范口径</h2>
+    </div>
+    <div class="conflict-note">
+      <strong>现状冲突：</strong>宪章 <code>AC-12</code> 字面要求「纯 4 阶灰度线稿，带彩色渲染即 FAIL」；目前 <code>bp04</code>/<code>bp07</code> 是纯单色线稿，而 <code>bp01/02/03/05/06</code> 为工程淡色剖视渲染（且缺页内逐件 BOM 表，<code>bp01</code> 外寸标了 580/590/620 mm）。
+    </div>
+    <div class="plates-grid">
+      <div class="plate-box">
+        <img src="./plates/bp01_fractionator_cutaway.jpg" alt="bp01 淡色剖视图" data-zoom>
+        <div class="plate-cap"><strong><code>bp01</code> 淡色工程剖视（直观可读）</strong> — 结构与黑箱核心极其清晰，但带木纹黄铜底色。</div>
+      </div>
+      <div class="plate-box">
+        <img src="./plates/bp04_launcher_cutaway.jpg" alt="bp04 纯单色线稿" data-zoom>
+        <div class="plate-cap"><strong><code>bp04</code> 纯单色线稿</strong> — 100% 符合 <code>AC-12</code> 四阶灰度字面规定。</div>
+      </div>
+    </div>
+    <div class="opts">
+      <label class="opt selected" data-val="4A">
+        <input type="radio" name="q4" value="4A" checked>
+        <div class="opt-head"><span>4A · 修订 AC-12：允许用于区分材质的淡色剖视说明图</span><span class="rec-tag">推荐</span></div>
+        <p>保留清晰的 <code>bp01/02/03/05</code> 淡色剖视图，仅修齐 <code>bp01</code> 尺寸口径、补页内 BOM 索引表，并重画人设出错的 <code>bp06</code>，不浪费工时重描成黑白线稿。</p>
+      </label>
+      <label class="opt" data-val="4B">
+        <input type="radio" name="q4" value="4B">
+        <div class="opt-head"><span>4B · 严守零着色：5 张蓝图全量重画为纯黑灰 CAD 线稿</span></div>
+        <p>严格执行 <code>AC-12</code> 原始条文，将 <code>bp01/02/03/05/06</code> 全部重画为无材质底色的四阶灰度工程图并附完整页内 BOM。</p>
+      </label>
+    </div>
+  </article>
+
+  <!-- 决策 5 -->
+  <article class="card" data-q="5">
+    <div class="card-head">
+      <span class="badge">P1/P2 · AC-14 / AC-15 放行线</span>
+      <h2 class="card-title">决策 5：<code>st01</code> 夜路暗度与「5 人外部盲测」放行方式</h2>
+    </div>
+    <div class="conflict-note">
+      <strong>现状冲突：</strong>① <code>st01</code> v4（V2.2 夜间车台）因夜空大面积压暗，仪器实测出现 4 等权层与灰阶最小差 <code>14.33 &lt; 18</code>；② <code>AC-15</code> 要求的「5 名未参与设计的外部测试者」当前为 <code>UNRUN</code>。
+    </div>
+    <div class="plates-grid">
+      <div class="plate-box">
+        <img src="./plates/st01_roundtable_unified_benchmark.jpg" alt="st01 夜间黑箱车台" data-zoom>
+        <div class="plate-cap"><strong><code>st01</code> v4（V2.2 夜间远征车台）</strong> — 气氛与黑箱极准，但暗部占 74.4%、亮点仅 0.69%。</div>
+      </div>
+      <div class="plate-box">
+        <img src="./plates/decisions/v174_roundtable_blackbox_vesper.png" alt="实机圆桌截图" data-zoom>
+        <div class="plate-cap"><strong>实机圆桌现状</strong> — 已清除背景紫色六芒星法阵；待 Phase 2 去除抠图白边与室内砖墙底。</div>
+      </div>
+    </div>
+    <div class="opts">
+      <label class="opt selected" data-val="5A">
+        <input type="radio" name="q5" value="5A" checked>
+        <div class="opt-head"><span>5A · 局部提亮铜棱进带 + 真机仪器/主理人签字放行</span><span class="rec-tag">推荐</span></div>
+        <p>保留夜路氛围，仅适度提亮 <code>st01</code> 车台油灯暖光与三仪铜棱使灰阶差 <code>≥18</code>；将外部 5 人盲测修订为「仪器 5 项脚本全绿 + 三视口实机截图 + 你本人真机实评签字放行」。</p>
+      </label>
+      <label class="opt" data-val="5B">
+        <input type="radio" name="q5" value="5B">
+        <div class="opt-head"><span>5B · 重构 st01 削减夜空 + 强制集齐 5 人盲测表</span></div>
+        <p>大幅抬亮远景夜空与车棚以硬凑 60-30-10/≥8% 强调面积，并在 Phase 4 强制组织 5 名外部人员填写盲测耗时问卷后方允许上线。</p>
+      </label>
+    </div>
+  </article>
+</main>
+
+<footer class="sticky-bar">
+  <span style="color:var(--dim);font-size:13px">当前选择结果（可直接回复给助手开工）：</span>
+  <span class="code-out" id="codeOut">1A 2A 3A 4A 5A</span>
+  <button class="copy-btn" type="button" id="copyBtn">复制裁决指令</button>
+  <span id="copyMsg" style="font-size:12px;color:#b7f5cb"></span>
+</footer>
+
+<div class="lb" id="lb">
+  <img id="lbImg" alt="">
+  <div class="lb-bar">
+    <span id="lbCap"></span>
+    <button class="lb-close" type="button" id="lbClose">关闭 ✕</button>
+  </div>
+</div>
+
+<script>
+(function () {
+  var out = document.getElementById('codeOut');
+  var msg = document.getElementById('copyMsg');
+  function refresh() {
+    var vals = [];
+    for (var q = 1; q <= 5; q++) {
+      var chk = document.querySelector('input[name="q' + q + '"]:checked');
+      if (chk) vals.push(chk.value);
+    }
+    out.textContent = vals.join(' ');
+    document.querySelectorAll('.opt').forEach(function (el) {
+      var inp = el.querySelector('input');
+      el.classList.toggle('selected', Boolean(inp && inp.checked));
+    });
+  }
+  document.querySelectorAll('.opt input').forEach(function (inp) {
+    inp.addEventListener('change', refresh);
+  });
+  refresh();
+
+  document.getElementById('copyBtn').addEventListener('click', function () {
+    var txt = out.textContent;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).then(function () {
+        msg.textContent = '已复制：' + txt;
+      });
+    } else {
+      msg.textContent = '请手动复制：' + txt;
+    }
+  });
+
+  var lb = document.getElementById('lb');
+  var lbImg = document.getElementById('lbImg');
+  var lbCap = document.getElementById('lbCap');
+  document.querySelectorAll('img[data-zoom]').forEach(function (img) {
+    img.addEventListener('click', function () {
+      lbImg.src = img.getAttribute('src');
+      lbCap.textContent = img.getAttribute('alt') || '';
+      lb.classList.add('open');
+    });
+  });
+  document.getElementById('lbClose').addEventListener('click', function () { lb.classList.remove('open'); });
+  lb.addEventListener('click', function (e) { if (e.target === lb) lb.classList.remove('open'); });
+})();
+</script>
+</body>
+</html>

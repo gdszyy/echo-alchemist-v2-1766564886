@@ -764,7 +764,10 @@ ${galleryA}
     ${stThumbs}
     </div>
 
-    <div class="plate-title" id="gal-c"><span class="chain"></span><h2>图集 C · L⇄H 同机位对照 与 V1 归档</h2><span class="idx">P 01–08</span></div>
+    <div class="plate-title" id="gal-c"><span class="chain"></span><h2>图集 C · L⇄H 同机位对照 与 V1 归档（已废止旧版警告）</h2><span class="idx">P 01–08</span></div>
+    <div style="border:2px solid #b33a2e;background:#221014;color:#f7d7d4;padding:12px 14px;margin:0 0 14px;font-size:13px;line-height:1.6">
+      <strong>M0 历史归档警示：</strong>本图集中的 <code>p03_workbench_local_l.jpg</code>（大型玻璃蒸馏瓶+开放圆砖炉）、<code>p04_workbench_relic_h.jpg</code>（悬空环体）、<code>p07_marbles_5tier_materials.jpg</code> 与 <code>p08_ui_physical_artefacts.jpg</code> 属早期 V1 探索稿，<strong>已被 V2.2 黑箱反祛媚与 V3 全谱系（图集 A/B/D）取代，严禁作为当前 UI 重置与实机美术生产依据</strong>。
+    </div>
     <p class="lede">左滑看 L 档（本地工匠一锤一铆），右滑看 H 档（晶冕纪遗物）。两张图<strong>同机位、同台面、同光向</strong>，唯一变量是工艺出身——这就是"科技层级"最省字的说法。</p>
     <div class="cmp-wrap" id="cmpWrap">
       <div class="cmp-stage" id="cmpStage">
@@ -873,6 +876,7 @@ ${VOLS.map((v) => `<span class="anchor" id="tab-${v.key}"></span>`).join('')}<sp
     <div class="tabs" role="tablist" aria-label="卷与图集">
 ${VOLS.map(tabHtml).join('\n      ')}
       <button class="tab" role="tab" id="tabbtn-plates" data-goto="plates" aria-selected="false" aria-controls="pane-plates"><span class="no">◆</span>图集</button>
+      <a class="tab" href="decisions.html" style="text-decoration:none;border-color:#c8a04a;color:#fbe7b8"><span class="no">⚖</span>待裁决图文页 (5 项)</a>
     </div>
   </div>
 </header>
