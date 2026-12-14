@@ -1,7 +1,32 @@
 ---
 description: "音频系统的架构约定、延迟初始化机制、音效方法全览与调用分布"
-globs: ["src/audio.js", "src/core.js"]
+globs: ["src/audio.js", "src/core.js", "src/music_engine.js", "src/audio/*.js"]
 ---
+
+## BGM 织体 v2
+
+- 默认由 `BgmDirector` 从 `BgmPhrasePlanner` 消费 16 小节乐句（A、A′、B、Turn）。`bgm_counterpoint.js` 和 `bgm_groove.js` 只生成音符，沿用 Transport 的八小节切换边界。强拍不偏移，其余起音偏移不超过 8 ms 和 1/64 拍中的较小值。
+- `role` 选择基础音色，`textureId` 表示演奏职责，`fixed` 区分持续层和运动层。战斗六档分别为 4/7/9/11/13/15 个角色，每小节平均 6/14/22/32/42/52 个事件。Hybrid 有母带时使用保守和声投影，不把推断和弦当成原曲实录。
+- 控制器提供 `setTextureVersion(1|2)`、`setScoreSeed(seed)`、`getTextureDiagnostics()`、`setTextureSolo(ids)`、`setTextureMuted(ids)`、`subscribeTexture(listener)`。监听返回退订函数。乐谱种子默认 12086，原引擎 seed 只影响演奏扰动，不能改变计划。
+- `BgmDepthRouter` 共享场景 IR，前中后景标称 Send 为 0.18/0.22/0.26，后景固定与运动发送分离。节点通过 `mix.own()` 登记。低音与底鼓保持单声道。
+- `BgmVoiceBudget` 在创建声源前计入常驻图、活动与退场 Stem、旧声部和预约。提交核对实际成本，实时释放到最后一个源的 onended 才退账。High/Medium/Low 含预留的上界分别为 344/247/174 节点、60/39/24 振荡器、10/6/4 缓冲源。过渡最多占六个三节点精简槽。
+- 仅在 v2 乐谱进入 Transport 时启用合奏频段、侧声道及电平补偿。切回 v1 恢复原五段 EQ、Q、声宽和输出增益。Stem、SFX 不经过此补偿。Med 在普通音色槽用尽时最多借用两个剩余容量的精简声部，不动过渡预留。
+- 从仓库根目录执行 `node tests/validate_v17x_bgm_texture.mjs` 与 `node tests/validate_v17x_bgm_layer_alignment.mjs`。Node 的独立连接与包络探针不能替代 Chrome 分轨响度、低频相位、真实入口及耐久验证。
+- `node tests/validate_v17x_bgm_offline_dsp.mjs --quick` 校验 v1 输入，复用 P0–P2，重渲 v2 P3、IR、单轨、压力音频和六个织体独听，按时间戳隔离到 `scratch/bgm_alignment_audio/v2_quick_*/`。原 60 项、独听折叠和 Demo 同参分别判断。实时三档测量用 `node tests/validate_v17x_bgm_texture_browser.mjs`，报告见 `docs/architecture/music_processing/bgm_alignment_offline_dsp_report.md` 的 v2 对照节。
+
+## BGM 分层、切换与回收
+
+- `HybridMusicController` 复用 `SoundManager.ctx`。音乐只用 `BgmTransport` 推进拍序，按 `currentTime` 计算位置，25 ms 唤醒，前瞻 120 ms。以 16 分音符为最小格，换速保持累计拍数。圣所、战斗、首领平静、首领狂暴的默认速度依次为 96、118、132、144 BPM。
+- `hybrid + auto` 优先播放完整 MP3。原合成乐床等功率淡出，演奏总线继续叠加受控声部。`setArrangement('layered')` 只切音乐来源，不修改 Foley 配置。纯合成与缺轨回退使用同一套声部、时钟和 Boss 配置。不要将四首场景母带当作可独立静音的乐器分轨。
+- 切轨前先读取 `isStemActive()`。缺配置、加载曾失败或解码未完成时，`activateScene()` 会先安排旧轨淡出，再返回 false。旧轨、合成床和叠加层必须共用小节边界的绝对时间。G25 在同一时间轴上检查两路归一化功率，不能单独比较两条曲线的中点。
+- `setIntensity(0..1)` 接收连续值，`setIntensityLevel(0..5)` 请求离散档位。常规最多每小节升一级、每两小节降一级。试听可显式传 `{immediate:true}`。`setBossProfile`、`setRage`、`setCampaignActTheme` 由控制器转发。以 `getMusicDiagnostics()` 区分请求和已生效的配置。
+- 受控引擎的首领身份、狂暴请求经所属控制器同步。更换身份默认沿用当前段落。已处于首领场景时重复选中该场景不重新预约切换，平静转狂暴先走 16 拍 `fx.4barRiser`，再由 `fx.dropTrigger` 落拍。压测分别记录切换请求与完成，后者须有目标配置提交、对应乐格调度及音频时钟已到的证据。
+- `pauseVeil(true)` 只调运动层、680 Hz 低通和独立 0.65 湿声，恢复时继续当前拍。设备挂起用 `SoundManager.suspend()`，终止演奏用 `stop()`。`emitMusicEvent('roomClear')` 在乐段边界收束，`dropTrigger` 在下一小节强拍落地。转场干声和湿声单独回收，不借常驻混响拖长尾音。
+- 同一音频块内，危险度和演出可能连续改变低通目标。重新安排指数曲线前，先读当前频率，取消尚未落地的自动化，再显式写入正值起点。用 440 Hz 无打击长音验证重定向途中不静音，不能只验最终频率。
+- 碰撞在 `playHit` 与 `playEnemyHit` 合并前通知 Guard。120 ms 内 4/7 次和 180 ms 内 12 次分别令 BGM 衰减 1.5/3/4.5 dB。演出、微闪避和 Guard 取最小增益，不触碰 SFX 和用户音量。胶水压缩为 −18 dB、2.8∶1、12/220 ms，饱和 drive 1.42。音乐和总输出各使用立体声联动 `ea-bgm-true-peak`，工作线程不可用时保留直通并将峰值保护标为未启用。
+- 两处限幅前都按 10 ms 时间常数跟踪 Mid 与 Side 的能量。交叉淡化等场合若 Side 能量超过 Mid，暂时收窄声像并保持左右声道之和不变。仅音乐层利用已有前瞻缓冲，在跳变达到 0.28 FS 且达到两侧邻近差分 RMS 的 8 倍时，对两个声道同位置的 16 采样区间做插值。SFX 不经过这段去脉冲处理。
+- 质量档 High / Medium / Low 分别限制 360 / 260 / 180 个自有节点和 84 / 64 / 44 个振荡器。替换控制器时 `await music.dispose()`，释放音乐节点、待调度事件、计时器及失效的加载回调，不能关闭共享上下文。回归入口为 `tests/validate_v17x_bgm_*.mjs`，测量位置和复跑条件见 [离线报告](../../docs/architecture/music_processing/bgm_alignment_offline_dsp_report.md)。
+- 浏览器 `--regression` 仅作短回归，不替代耐久采集。按 `part ?? role` 统计演奏部分，在同一乐句相位比较叠加层。复核时分别保留原始映射分歧、独立定位结果与波形分类，附近有事件不代表已完成相同事件的无操作对照。
 
 ## Tone Parameter Safety
 

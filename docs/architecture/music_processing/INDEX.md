@@ -4,6 +4,13 @@
 > 日期：2026-06-24
 > 目的：把外部节奏塔防项目中可迁移的音乐系统方法论，沉淀为 Echo Alchemist V2 的音乐处理入口。
 
+## BGM 分层实测
+
+- 织体 v2 的 [乐句规划](../../../src/audio/bgm_phrase.js)、[预算与回收](../../../src/audio/bgm_voice_budget.js)、[Node 专项测试](../../../tests/validate_v17x_bgm_texture.mjs) 和 [控制器约定](../../../.cursor/rules/audio.md)。以下四场景报告为 v1 历史基线，v2 的音频实测及三入口验收另行记录。
+
+- [四场景离线 DSP 对照报告](bgm_alignment_offline_dsp_report.md) · [A/B/C 试听与 S1–S4 剧本](dark_alchemy_music_layer_demo.html) · [运行接口与释放约定](../../../.cursor/rules/audio.md)。从仓库根目录提供本地 HTTP 服务，保留 `scratch/bgm_alignment_audio/` 中的旧版 WAV、校验清单与测量数据。
+- [完整离线验证](../../../tests/validate_v17x_bgm_offline_dsp.mjs) 通过真实 Chrome 渲染，再调用 [DSP 测量器](../../../tests/bgm_offline_dsp.py)。从仓库根目录运行 `node tests/validate_v17x_bgm_offline_dsp.mjs`，无需重新采集旧基线。
+
 ## 必读顺序
 
 1. [`dark_alchemy_music_constraints_and_variants_v0.11.md`](dark_alchemy_music_constraints_and_variants_v0.11.md)
@@ -27,8 +34,8 @@
    - 用途：做垂直切片、音色需求、Biome 音乐身份、Phrase 事件清单时取材。
 
 6. [`dark_alchemy_music_layer_demo.html`](dark_alchemy_music_layer_demo.html)
-   - 独立可听原型：固定音轨、阶段变动音轨、暂停效果器、强度开关层、Boss 风格差异。
-   - 用途：不启动 dev server，直接用浏览器打开试听音乐层逻辑。
+   - 使用生产音乐引擎，支持母带、旧版合成和新版分层的同段试听，以及强度、暂停、转场和 Boss 剧本。
+   - 通过本地 HTTP 打开，不能用 `file://` 直接加载模块、工作线程与音频数据。
 
 7. [`unsampled_psytrance_synth_research.md`](unsampled_psytrance_synth_research.md)
    - 无采样合成音色调研（暗黑炼金 Psytrance 引擎内实时生成，2026-12-07 自根目录归位）。

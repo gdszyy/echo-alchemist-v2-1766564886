@@ -367,7 +367,7 @@ const {
     assert.equal(getGachaMarbleRarityTier({ type: 'pyro', miracle: true }), 'miracle');
     assert.equal(isHighRarityGachaBall({ type: 'pyro', miracle: true }), true);
     for (const u of ['laser', 'explosive', 'echo', 'resonance', 'rainbow', 'matryoshka']) {
-        assert.equal(getGachaMarbleRarityTier({ type: u, miracle: false }), 'ultra', `${u} 应判定为 ultra`);
+        assert.equal(getGachaMarbleRarityTier({ type: u, miracle: false }), 'legendary', `${u} 应判定为 legendary`);
         assert.equal(isHighRarityGachaBall({ type: u }), true);
     }
     for (const r of ['pierce', 'scatter', 'pyro', 'cryo', 'lightning', 'venom']) {
@@ -378,7 +378,7 @@ const {
         assert.equal(getGachaMarbleRarityTier({ type: c, miracle: false }), 'common', `${c} 应判定为 common`);
         assert.equal(isHighRarityGachaBall({ type: c }), false);
     }
-    ok('抽奖弹珠稀有度四档分级（common / rare / ultra / miracle）100% 精准');
+    ok('抽奖弹珠四组样例（common / rare / legendary / miracle）100% 精准');
 
     // 实机三阶段高稀有度慢动作触发验证（emitEffects = true）
     const unlockedGame = {

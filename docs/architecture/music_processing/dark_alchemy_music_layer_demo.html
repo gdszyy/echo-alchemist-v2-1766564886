@@ -1,93 +1,106 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Dark Alchemy Music Layer Demo</title>
-  <link rel="stylesheet" href="./dark_alchemy_music_layer_demo.css" />
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111313">
+  <title>炼金音乐工作台 · Echo Alchemist</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./dark_alchemy_music_layer_demo.css">
 </head>
 <body>
-  <main>
-    <header>
-      <div>
-        <h1>Dark Alchemy Music Layer Demo</h1>
-        <div class="sub">Fixed bed, staged variable tracks, pause veil, intensity-driven effects, boss identity.</div>
-      </div>
-      <button class="primary" id="startBtn">Start Audio</button>
+  <main class="shell">
+    <header class="masthead">
+      <div class="brand-mark" aria-hidden="true">✳</div>
+      <div class="brand"><span>ECHO ALCHEMIST</span><h1>炼金音乐工作台</h1></div>
+      <div class="header-note"><i></i><span id="connectionText">等待启动音频</span></div>
     </header>
-
-    <section class="grid">
-      <aside class="panel controls">
-        <section>
-          <div class="label-row"><span>Stage</span><span id="stageText">Room</span></div>
-          <div class="seg stage" id="stageButtons">
-            <button data-stage="room" class="active">Room</button>
-            <button data-stage="surge">Surge</button>
-            <button data-stage="boss">Boss</button>
+    <section class="intro">
+      <div><p class="eyebrow">MUSIC LAB <span> / </span> 试听与对照</p><h2>聆听每一层变化</h2><p>比较母带、迭代前合成与新版音乐，观察声部和拍序的真实状态。</p></div>
+      <div class="transport-controls"><button class="button primary" data-action="start"><span aria-hidden="true">▶</span> 开始播放</button><button class="button quiet" data-action="stop"><span aria-hidden="true">■</span> 停止</button></div>
+    </section>
+    <section class="workspace">
+      <div class="main-column">
+        <section class="panel listening-panel" aria-labelledby="listenTitle">
+          <div class="panel-heading"><div><p class="eyebrow">LISTENING ROOM</p><h3 id="listenTitle">试听来源</h3></div><span class="status-pill" id="playStatus">未播放</span></div>
+          <div class="source-grid" role="group" aria-label="选择试听来源">
+            <button class="source-card" data-source="A" aria-pressed="false"><span class="source-letter">A</span><span><strong>原始母带</strong><small>场景 MP3</small></span><span class="source-check">↗</span></button>
+            <button class="source-card" data-source="B" aria-pressed="false"><span class="source-letter">B</span><span><strong>迭代前</strong><small>固定合成渲染</small></span><span class="source-check">↗</span></button>
+            <button class="source-card active" data-source="C" aria-pressed="true"><span class="source-letter">C</span><span><strong>新版音乐</strong><small>生产引擎</small></span><span class="source-check">↗</span></button>
+            <button class="source-card blind" data-source="X" aria-pressed="false"><span class="source-letter">X</span><span><strong>盲听</strong><small>随机来源</small></span><span class="source-check">?</span></button>
+          </div>
+          <div class="listening-options">
+            <label class="field"><span>场景</span><select data-control="scene" aria-label="场景"><option value="sanctuary">圣所 · Sanctuary</option><option value="combat">战斗 · Combat</option><option value="boss_calm">Boss · Calm</option><option value="boss_rage">Boss · Rage</option></select></label>
+            <label class="field"><span>比较内容</span><select data-control="comparison" aria-label="比较内容"><option value="scene">场景观感 · 实时新版</option><option value="scene_fixed">场景观感 · 固定新版</option><option value="ignis">同谱 · Ignis 乐句</option><option value="phrase">同谱 · 当前场景乐句</option><option value="sweep">同谱 · 乐器与力度测试</option></select></label>
+            <label class="field"><span>新版编曲</span><select data-control="arrangement" aria-label="新版编曲"><option value="auto">Hybrid · 线上默认</option><option value="layered">Layered · 纯分层</option></select></label>
+          </div>
+          <div class="option-row"><label class="switch"><input type="checkbox" data-control="loop"><span></span>循环片段（场景 8 小节）</label><label class="switch"><input type="checkbox" data-control="match"><span></span>响度匹配</label><button class="text-button" data-action="reveal" hidden>揭晓盲听来源</button></div>
+          <p class="source-detail" id="sourceDetail">C · 生产引擎实时播放，默认使用 Hybrid 编曲</p>
+          <p class="notice" id="comparisonNote">场景比较使用不同编曲，非逐音比较。母带拍点与循环尚未校准。</p>
+          <p class="notice error" id="errorText" role="status" hidden></p>
+        </section>
+        <section class="panel texture-panel" aria-labelledby="textureTitle">
+          <div class="panel-heading">
+            <div><p class="eyebrow">TEXTURE</p><h3 id="textureTitle">编配对照</h3></div>
+            <div id="versions" role="group" aria-label="切换实时编配">
+              <button data-version="v1" aria-pressed="false">v1 原编配</button>
+              <button data-version="v2" aria-pressed="true">v2 新织体</button>
+            </div>
+          </div>
+          <div class="phrase-strip"><strong id="phraseNow">等待播放</strong><div id="phraseTrack" aria-hidden="true"></div></div>
+          <div id="textureTracks"></div>
+          <p id="textureHint" class="control-note"></p>
+          <p class="texture-active"><span>活动角色</span><span id="textureActive">—</span></p>
+          <p class="texture-active"><span>最近起音</span><span id="latestVoice">—</span></p>
+          <div class="boss-preview">
+            <label class="field"><span>Boss 风味</span><select data-control="flavor" aria-label="Boss 风味">
+              <option value="">场景默认</option><option value="boss.crucible">熔炉 · Crucible</option>
+              <option value="boss.venom">剧毒 · Venom</option><option value="boss.abyssRite">深渊 · Abyss Rite</option>
+            </select></label>
+            <div id="bossSignature">选择风味可切到 Boss 主奏。</div>
           </div>
         </section>
-
-        <section>
-          <div class="label-row"><span>Intensity</span><span id="intensityText">2</span></div>
-          <input id="intensity" type="range" min="0" max="5" step="1" value="2" />
-          <div class="meter"><i id="intensityBar"></i></div>
+        <section class="panel performance-panel" aria-labelledby="performanceTitle">
+          <div class="panel-heading"><div><p class="eyebrow">LIVE MONITOR</p><h3 id="performanceTitle">音乐状态</h3></div><span class="live-tag"><i></i> 实时读取</span></div>
+          <div class="clock-row"><div><span>BPM</span><strong id="bpmReadout">—</strong></div><div><span>小节</span><strong id="barReadout">—</strong></div><div><span>拍</span><strong id="beatReadout">—</strong></div><div><span>十六分位</span><strong id="slotReadout">—</strong></div></div>
+          <div class="signal-header"><span>OUTPUT SPECTRUM</span><span id="peakReadout">采样峰值 —</span></div>
+          <canvas id="scope" width="960" height="188" aria-label="实时输出频谱"></canvas>
+          <div class="frequency-labels"><span>低频</span><span>中频</span><span>高频</span></div>
+          <div class="telemetry"><div><span>场景配方</span><strong id="profileReadout">—</strong></div><div><span>情绪</span><strong id="emotionReadout">—</strong></div><div><span>引擎底层</span><strong id="engineSourceReadout">—</strong></div><div><span>过渡</span><strong id="transitionReadout">—</strong></div><div><span>纱罩</span><strong id="veilReadout">—</strong></div><div><span>碰撞避让</span><strong id="guardReadout">—</strong></div><div><span>活动振荡器</span><strong id="voicesReadout">—</strong></div></div>
         </section>
-
-        <section>
-          <div class="label-row"><span>Boss Style</span><span id="bossText">Crucible</span></div>
-          <div class="seg boss" id="bossButtons">
-            <button data-boss="crucible" class="active">Crucible</button>
-            <button data-boss="venom">Venom</button>
-            <button data-boss="aether">Aether</button>
-            <button data-boss="gothic">Gothic</button>
-            <button data-boss="darkpsy">Dark Psy</button>
-          </div>
+        <section class="panel scenarios-panel" aria-labelledby="scenariosTitle">
+          <div class="panel-heading"><div><p class="eyebrow">SCENARIOS</p><h3 id="scenariosTitle">情景演示</h3></div><span id="scenarioStatus" class="muted">选择剧本开始</span></div>
+          <div class="scenario-grid"><button data-scenario="S1"><b>S1</b><span><strong>分层爬升</strong><small>六档强度往返</small></span><i>↗</i></button><button data-scenario="S2"><b>S2</b><span><strong>暂停纱罩</strong><small>连续拍序 · 六轮</small></span><i>↗</i></button><button data-scenario="S3"><b>S3</b><span><strong>清屋与落点</strong><small>过渡及密集碰撞</small></span><i>↗</i></button><button data-scenario="S4"><b>S4</b><span><strong>Boss 切换</strong><small>狂暴与场景风味</small></span><i>↗</i></button></div>
         </section>
-
-        <section>
-          <div class="label-row"><span>Pause Effect</span><span id="pauseText">Off</span></div>
-          <button class="toggle" id="pauseBtn">Pause Veil</button>
+      </div>
+      <aside class="side-column">
+        <section class="panel controls-panel" aria-labelledby="controlsTitle">
+          <div class="panel-heading"><div><p class="eyebrow">PERFORMANCE</p><h3 id="controlsTitle">音乐控制</h3></div></div>
+          <div class="control"><div class="control-heading"><label for="intensity">强度</label><strong id="intensityValue">1 <small>/ 5</small></strong></div><input id="intensity" data-control="intensity" type="range" min="0" max="5" step="1" value="1"><div class="ticks"><span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span></div></div>
+          <div class="control"><div class="control-heading"><label for="threat">威胁</label><strong id="threatValue">0%</strong></div><input id="threat" data-control="threat" type="range" min="0" max="1" step="0.01" value="0"></div>
+          <div class="control"><div class="control-heading"><label for="danger">危险</label><strong id="dangerValue">0%</strong></div><input id="danger" data-control="danger" type="range" min="0" max="1" step="0.01" value="0"></div>
+          <button class="button veil-button" data-action="veil" aria-pressed="false">开启暂停纱罩</button>
+          <div class="event-actions"><button data-event="roomClear">清屋</button><button data-event="dropTrigger">落点</button><button data-event="collision">碰撞</button></div>
+          <p class="control-note">这些控制作用于实时新版引擎。母带和固定渲染仅供参考，不能独立调节声部。</p>
         </section>
-
-        <section>
-          <div class="label-row"><span>Event Phrases</span><span>Quantized</span></div>
-          <div class="seg phrases">
-            <button data-phrase="paddle">Paddle</button>
-            <button data-phrase="brick">Brick</button>
-            <button data-phrase="combo">Combo</button>
-            <button data-phrase="warning">Warning</button>
-          </div>
+        <section class="panel layers-panel" aria-labelledby="layersTitle"><div class="panel-heading"><div><p class="eyebrow">INSTRUMENTS</p><h3 id="layersTitle">声部活动</h3></div><span class="muted">活动声源数</span></div><div id="lanes" class="lanes"></div><p class="control-note">来自生产引擎诊断，不由强度滑杆推算。</p></section>
+        <section class="panel measurement-panel">
+          <p class="eyebrow">MEASUREMENT</p>
+          <div class="measurement"><span>响度匹配</span><strong id="matchReadout">关闭</strong></div>
+          <div class="measurement"><span>离线 LUFS-I 参考</span><strong id="lufsReadout">—</strong></div>
+          <div class="measurement"><span>实时 LUFS-S</span><strong>未测量</strong></div>
+          <div class="measurement"><span>短窗波峰因数</span><strong id="crestReadout">—</strong></div>
+          <div class="measurement"><span>立体声相关</span><strong id="stereoReadout">—</strong></div>
+          <div class="measurement"><span>峰值保护</span><strong id="protectionReadout">—</strong></div>
+          <div class="measurement"><span>待触发事件</span><strong id="scheduledReadout">—</strong></div>
+          <div class="measurement"><span>逾期槽位</span><strong id="lateReadout">—</strong></div>
+          <div class="measurement"><span>尾音</span><strong id="tailReadout">—</strong></div>
+          <p class="control-note">响度参考基于离线渲染，实时结果可能不同。峰值为采样峰值，并非真峰值。</p>
         </section>
       </aside>
-
-      <section class="panel">
-        <div class="stage-board">
-          <div class="readout">
-            <strong id="bpmReadout">128 BPM</strong>
-            <span>Fixed tracks keep the alchemy pulse alive while variable layers follow stage and intensity.</span>
-          </div>
-          <div class="readout">
-            <strong id="modeReadout">Phrygian</strong>
-            <span>Boss profiles swap scale color, groove dialect, and effect pressure.</span>
-          </div>
-          <div class="readout">
-            <strong id="chordReadout">i - bII - i - VII</strong>
-            <span>Stage and intensity choose the emotional progression that drives the pad.</span>
-          </div>
-          <div class="readout">
-            <strong id="fxReadout">Filter + Duck</strong>
-            <span>Pause veil mutes moving layers and leaves a filtered ritual echo.</span>
-          </div>
-        </div>
-
-        <div class="lanes" id="lanes"></div>
-        <canvas id="scope" width="960" height="220"></canvas>
-      </section>
     </section>
+    <footer>Echo Alchemist <span>·</span> Music Lab <span class="footer-right">音频状态以生产引擎为准</span></footer>
   </main>
-
-  <script src="./dark_alchemy_music_layer_demo_data.js"></script>
-  <script src="./dark_alchemy_music_layer_visualizer.js"></script>
-  <script src="./dark_alchemy_music_layer_demo.js"></script>
+  <script type="module" src="./dark_alchemy_music_layer_demo.js"></script>
 </body>
 </html>

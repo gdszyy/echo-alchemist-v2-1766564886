@@ -145,11 +145,13 @@ export function normalizeAudioPackManifest(raw = null, loaded = false) {
     const src = raw && typeof raw === 'object' ? raw : {};
     const stems = {};
     for (const [key, def] of Object.entries(DARK_ALCHEMY_STEM_SLOTS)) {
-        const entry = src.stems && typeof src.stems[key] === 'object' ? src.stems[key] : {};
+        const entry = src.stems?.[key] ?? {};
         stems[key] = {
             key,
             url: normalizeUrl(entry.url),
-            bpm: Number.isFinite(Number(entry.bpm)) ? Number(entry.bpm) : def.bpm,
+            bpm: Number(entry.bpm)>=40 && Number(entry.bpm)<=240 ? Number(entry.bpm) : def.bpm,
+            profileId: typeof entry.profileId==='string' ? entry.profileId : key,
+            firstBeat: Number(entry.firstBeat)>=0 && Number.isFinite(Number(entry.firstBeat)) ? Number(entry.firstBeat) : null,
             loopStart: Number.isFinite(Number(entry.loopStart)) && Number(entry.loopStart) >= 0 ? Number(entry.loopStart) : 0,
             loopEnd: Number.isFinite(Number(entry.loopEnd)) && Number(entry.loopEnd) > 0 ? Number(entry.loopEnd) : null,
             gain: normalizeGain(entry.gain, def.gain),
@@ -171,6 +173,7 @@ export function normalizeAudioPackManifest(raw = null, loaded = false) {
                 if (u) {
                     bossThemes[bossKey] = {
                         url: u,
+                        bpm: Number(entry.bpm)>=40 && Number(entry.bpm)<=240 ? Number(entry.bpm) : null,
                         gain: normalizeGain(entry.gain, 0.84),
                         loopStart: Number.isFinite(Number(entry.loopStart)) && Number(entry.loopStart) >= 0 ? Number(entry.loopStart) : 0,
                         loopEnd: Number.isFinite(Number(entry.loopEnd)) && Number(entry.loopEnd) > 0 ? Number(entry.loopEnd) : null,
@@ -219,6 +222,7 @@ export function normalizeAudioPackManifest(raw = null, loaded = false) {
 
     return {
         loaded: !!loaded,
+        musicalSpec: { ...src.musicalSpec, bpms:Object.fromEntries(Object.entries(stems).map(([key,s])=>[key,s.bpm])) },
         schemaVersion: Number(src.schemaVersion) || 1,
         packName: typeof src.packName === 'string' && src.packName ? src.packName : 'dark-alchemy-scheme-c',
         version: typeof src.version === 'string' ? src.version : '13.7.0',

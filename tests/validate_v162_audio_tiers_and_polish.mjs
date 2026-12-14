@@ -362,15 +362,15 @@ const { validateManifestOnDisk } = await import('../scripts/sync_audio_manifest.
     ok('4/5 T3 源码接线 + Boss 大血条净空 + 行商标题单行适配契约全部通过');
 }
 
-// ── 5. 缓存版本号单调对齐检查 (v20261208-v163) ──
+// ── 5. 缓存版本号单调对齐检查 (v20261208-v174) ──
 {
     const swJs = readText('sw.js');
     const indexHtml = readText('index.html');
-    assert.ok(swJs.includes("CACHE_VERSION = 'v20261208-v163'"), 'sw.js CACHE_VERSION 必须为 v20261208-v163');
-    const matches = indexHtml.match(/20261208-v163/g) || [];
-    assert.ok(matches.length >= 13, `index.html ?v=20261208-v163 数量不足 (${matches.length})`);
+    assert.ok(swJs.includes("CACHE_VERSION = 'v20261208-v174'"), 'sw.js CACHE_VERSION 必须为 v20261208-v174');
+    const matches = indexHtml.match(/20261208-v174/g) || [];
+    assert.ok(matches.length >= 13, `index.html ?v=20261208-v174 数量不足 (${matches.length})`);
     assert.equal(indexHtml.includes('20261208-v162'), false, 'index.html 不得残留 20261208-v162');
-    ok(`5/5 全站缓存版本戳一致性 (${matches.length} 处 v20261208-v163) 通过`);
+    ok(`5/5 全站缓存版本戳一致性 (${matches.length} 处 v20261208-v174) 通过`);
 }
 
 console.log(`\nALL ${passed}/5 VER 16.2 AUDIO TIERS & POLISH TESTS PASSED.`);

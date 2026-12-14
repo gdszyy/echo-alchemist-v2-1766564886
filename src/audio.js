@@ -1,4 +1,5 @@
 import { localAudioEnabled } from './render/local_audio.js';
+import { installPeakLimiter } from './audio/bgm_mix.js';
 import {
     DARK_ALCHEMY_SFX_SLOTS,
     DEFAULT_AUDIO_MANIFEST_URL,
@@ -213,6 +214,10 @@ class SoundManager {
         this.dcBlocker.connect(this.masterGain);
         this.masterGain.connect(this.compressor);
         this.compressor.connect(this.ctx.destination);
+        this.masterReady=installPeakLimiter(this.ctx,this.compressor,this.ctx.destination).then(node=>{
+            this.masterLimiter=node;
+            return !!node;
+        });
 
         // [Ver 16.2 · Tier 3] 暗黑炼金工坊低电平环境音总线（-24dB 炉火微响 + 玻璃蒸馏气泡）
         this.workshopAmbienceEnabled = typeof options.workshopAmbienceEnabled === 'boolean'
@@ -1045,6 +1050,8 @@ class SoundManager {
         }
     }
 
+    pauseVeil(enabled) { this._musicController?.pauseVeil(enabled); }
+
     setSfxVolume(volume) {
         this.sfxVolume = clamp(Number(volume) || 0, 0, 1);
         safeSetTarget(this.sfxGain.gain, this.sfxVolume, this.ctx.currentTime, 0.02);
@@ -1081,6 +1088,7 @@ class SoundManager {
      * 钉盘撞击 / 弹壁反弹 / 属性钉共鸣（全部吸附到 D 大调炼金五声音阶 + 暖石室混响）
      */
     playHit(type = 'normal', speed = 5, pan = 0, opts = {}) {
+        this._musicController?.guard?.observe({type:'hit',id:opts?.eventId});
         const merge = this._checkBurstMerge(`hit:${type}`, 32);
         if (!merge.allow) return;
         const perfNow = nowPerfMs();
@@ -1218,6 +1226,7 @@ class SoundManager {
      * 敌人受击：沉实石质打击主体 + 分属性微观听觉辨识（火滋/冰脆/雷裂/毒蚀）
      */
     playEnemyHit(hitType = 'normal', opts = {}) {
+        this._musicController?.guard?.observe({type:'enemyHit',id:opts?.eventId});
         const isCrit = !!opts?.isCrit;
         const delay = Math.max(0, Math.min(0.03, Number(opts?.delay) || 0));
         const merge = isCrit
@@ -3392,11 +3401,20 @@ class SoundManager {
      * Boss 回合行动预警专属钟鸣（替换平淡 200Hz sine，触发微观 BGM 闪避）
      */
     playBossTelegraphCue(bossType = '', actionKind = '', opts = {}) {
+        this._musicController?.guard?.observe({type:'bossWarning',priority:100});
         this._ensureContextActive();
         if (this.muted || !this._checkCooldown(`bossTelegraph:${bossType}`, 260)) return;
         const pan = this._resolveSpatialPan(opts, 0);
         const kind = String(actionKind || '').toLowerCase();
         this.triggerMicroDuck('fx:bossTelegraph', { targetGain: 0.64, durationMs: 320 });
+        // The bell's upper strike is masked by dense combat. Keep it short and
+        // harmonic, without changing the gain of the shared effects channel.
+        if (this._musicController?.guard?.level >= 2) {
+            this._playSafeToneLayer({
+                type:'sine', freq:2349.28, endFreq:2270, attack:.004, glide:.055,
+                volume:.045, duration:.082, pan, priority:'high'
+            });
+        }
 
         // 1) 大教堂青铜丧钟基底（D2 + D3 + 2.76x 金属泛音）
         this._playSafeToneLayer({

@@ -113,7 +113,8 @@ export class StemBgmPlayer {
     constructor(soundManager, options = {}) {
         this.sm = soundManager || null;
         this.ctx = soundManager?.ctx || null;
-        this.out = soundManager?.bgmGain || null;
+        this.out = options.destination ?? soundManager?.bgmGain;
+        this.generation=0;
         this._fetch = options.fetchImpl || (typeof fetch === 'function' ? fetch.bind(globalThis) : null);
 
         // ── 石室声学胶水总线（让 AI 分轨与合成转场/拟音共处同一哥特穹顶声场）──
@@ -194,6 +195,10 @@ export class StemBgmPlayer {
      * 装载规范化后的方案 C 音频清单并后台静默预解码已存在的分轨（0 404）
      */
     loadManifest(manifest) {
+        if (this.disposed) return Promise.resolve([]);
+        this.generation++;
+        this.loadPromises.clear();
+        this.failedUrls.clear();
         this.manifest = normalizeAudioPackManifest(manifest, !!manifest?.loaded);
         const urlsToPreload = new Set();
         for (const entry of Object.values(this.manifest.stems)) {
@@ -239,7 +244,8 @@ export class StemBgmPlayer {
     }
 
     _loadStemUrl(url) {
-        if (!url) return Promise.resolve(null);
+        if (!url || this.disposed) return Promise.resolve(null);
+        const generation=this.generation;
         if (this.buffers.has(url)) return Promise.resolve(this.buffers.get(url));
         if (this.loadPromises.has(url)) return this.loadPromises.get(url);
         if (this.failedUrls.has(url)) return Promise.resolve(null);
@@ -255,6 +261,7 @@ export class StemBgmPlayer {
             })
             .then((ab) => this.ctx.decodeAudioData(ab))
             .then((audioBuffer) => {
+                if (this.disposed || generation!==this.generation) return null;
                 this.buffers.set(url, audioBuffer);
                 if (typeof this._onStemReadyCallback === 'function') {
                     this._onStemReadyCallback(url, audioBuffer);
@@ -262,11 +269,11 @@ export class StemBgmPlayer {
                 return audioBuffer;
             })
             .catch(() => {
-                this.failedUrls.add(url);
+                if (generation===this.generation) this.failedUrls.add(url);
                 return null;
             })
             .finally(() => {
-                this.loadPromises.delete(url);
+                if (generation===this.generation) this.loadPromises.delete(url);
             });
 
         this.loadPromises.set(url, p);
@@ -278,7 +285,8 @@ export class StemBgmPlayer {
      * - 采用真等功率正弦/余弦交叉淡化（≥1.2s），彻底消除中点 -3dB 断崖；
      * - 若 AudioContext 处于 suspended，尝试 resume 并安全空转（不创建泄漏节点），解锁后自动续播。
      */
-    activateScene(sceneKey, { bossId = null, crossfadeSec = null } = {}) {
+    activateScene(sceneKey, { bossId = null, crossfadeSec = null, atTime } = {}) {
+        if (this.disposed) return false;
         const key = DARK_ALCHEMY_STEM_SLOTS[sceneKey] ? sceneKey : 'sanctuary';
         const requested = Number(crossfadeSec);
         const fade = Math.max(
@@ -290,7 +298,7 @@ export class StemBgmPlayer {
 
         const entry = this.resolveStemEntry(key, bossId);
         if (!entry || !entry.url || this.failedUrls.has(entry.url)) {
-            this.fadeOutActive(fade);
+            this.fadeOutActive(fade,{atTime});
             return false;
         }
 
@@ -309,7 +317,7 @@ export class StemBgmPlayer {
         const buffer = this.buffers.get(entry.url);
         if (!buffer) {
             this._loadStemUrl(entry.url);
-            this.fadeOutActive(fade);
+            this.fadeOutActive(fade,{atTime});
             return false;
         }
 
@@ -334,9 +342,9 @@ export class StemBgmPlayer {
             }
         }
 
-        const now = this.ctx.currentTime;
-        // 淡出旧分轨（真等功率余弦曲线退出）
-        this.fadeOutActive(fade);
+        const now = atTime ?? this.ctx.currentTime;
+        this.fadeOutActive(fade,{atTime:now});
+        if (this.canStartStem && !this.canStartStem(now)) return false;
 
         // 启动新循环分轨（真等功率正弦曲线淡入）
         try {
@@ -354,9 +362,10 @@ export class StemBgmPlayer {
 
             source.connect(gainNode);
             gainNode.connect(this.subHpf);
-            source.start(now, entry.loopStart || 0);
+            source.start(now, entry.firstBeat ?? entry.loopStart ?? 0);
 
             this.activeVoice = {
+                startedAt: now,
                 sceneKey: key,
                 url: entry.url,
                 source,
@@ -370,13 +379,13 @@ export class StemBgmPlayer {
         }
     }
 
-    fadeOutActive(fadeSec = MIN_CROSSFADE_SEC, { allowShortStop = false } = {}) {
+    fadeOutActive(fadeSec = MIN_CROSSFADE_SEC, { allowShortStop = false, atTime } = {}) {
         if (!this.activeVoice) return;
         const voice = this.activeVoice;
         this.activeVoice = null;
         this.fadingVoices.add(voice);
 
-        const now = this.ctx.currentTime;
+        const now = atTime ?? this.ctx.currentTime;
         const rawFade = Number(fadeSec);
         const minFade = allowShortStop ? 0.05 : MIN_CROSSFADE_SEC;
         const safeFade = Math.max(minFade, Number.isFinite(rawFade) && rawFade > 0 ? rawFade : MIN_CROSSFADE_SEC);
@@ -392,10 +401,18 @@ export class StemBgmPlayer {
             }
             try { voice.source.disconnect(); } catch { /* ignore */ }
             try { voice.gainNode.disconnect(); } catch { /* ignore */ }
+            voice.source.onended=null;
             this._disconnectedVoiceCount++;
             this.fadingVoices.delete(voice);
         };
 
+        voice.cleanup=cleanup;
+        if (atTime != null && voice.startedAt >= now && voice.startedAt > this.ctx.currentTime) {
+            // A second request superseded the pending downbeat, not a playing bed.
+            voice.source.stop();
+            cleanup();
+            return;
+        }
         try {
             const cur = Math.max(0.0001, Number(voice.gainNode.gain.value) || voice.targetGain || 0.5);
             this._lastCrossfadeSec = safeFade;
@@ -407,9 +424,14 @@ export class StemBgmPlayer {
             return;
         }
 
-        const cleanupMs = Math.ceil((safeFade + 0.12) * 1000);
-        cleanupTimer = setTimeout(cleanup, cleanupMs);
+        const cleanupMs = Math.ceil((safeFade + .12 + now - this.ctx.currentTime) * 1000);
+        const watchdog = () => {
+            if (this.ctx.state === 'closed' || this.ctx.currentTime >= now + safeFade + .04) cleanup();
+            else cleanupTimer=setTimeout(watchdog,250);
+        };
+        cleanupTimer = setTimeout(watchdog, cleanupMs);
         if (cleanupTimer && typeof cleanupTimer.unref === 'function') cleanupTimer.unref();
+        return now;
     }
 
     stop(fadeSec = 0.35) {
@@ -449,6 +471,23 @@ export class StemBgmPlayer {
         const baseCutoff = this._ducked ? 2200 : dangerCutoff;
         safeSetTarget(this.sceneFilter.frequency, baseCutoff, now, 0.22);
         safeSetTarget(this.warmthEq.gain, 1.6 + this._threat * 1.4 + this._danger * 1.8, now, 0.25);
+    }
+
+    dispose() {
+        if (this.disposed) return;
+        this.disposed=true;
+        this.generation++;
+        this._onStemReadyCallback=this._pendingResumeActivate=null;
+        this.stop(.05);
+        for (const voice of this.fadingVoices) {
+            voice.source.stop();
+            voice.cleanup();
+        }
+        for (const node of [this.stemMasterGain,this.subHpf,this.warmthEq,this.sceneFilter,
+            this.duckGain,this.reverbSend,this.reverbNode]) node?.disconnect();
+        this.loadPromises.clear();
+        this.buffers.clear();
+        this.failedUrls.clear();
     }
 
     isStemActive() {
@@ -492,7 +531,24 @@ export class HybridMusicController {
     constructor(soundManager, synthEngine, options = {}) {
         this.sm = soundManager;
         this.synth = synthEngine;
-        this.stems = new StemBgmPlayer(soundManager, { fetchImpl: options.fetchImpl });
+        this.transport=synthEngine.transport;
+        this.director=synthEngine.director;
+        this.guard=this.director.guard;
+        this.ready=Promise.all([synthEngine.ready,soundManager.masterReady]);
+        this.arrangement=new URLSearchParams(globalThis.location?.search).get('bgmArrangement')==='layered'?'layered':'auto';
+        this.stems = new StemBgmPlayer(soundManager, { fetchImpl: options.fetchImpl, destination:synthEngine.mix.input });
+        synthEngine.controlled=true;
+        synthEngine.stemSources=()=>this.stems.fadingVoices.size+Number(this.stems.isStemActive());
+        synthEngine.stemNodes=()=>this.stems.disposed?0:7+2*synthEngine.stemSources();
+        this.stems.canStartStem = when => {
+            const factory = synthEngine.voices;
+            if (!factory?.allocator) return true;
+            const limits = factory.allocator.limits;
+            const usage = factory._usage(when);
+            // Reserve the two nodes needed by a simultaneous room change.
+            return usage.nodes + 4 <= limits.levels.at(-1) && usage.buffers + 1 <= limits.buffers;
+        };
+        this.director.onBoss=(id,landing)=>this.setBossProfile(id,{landing});
 
         this.mode = options.initialMode === 'synth' || options.initialMode === 'hybrid'
             ? options.initialMode
@@ -502,7 +558,7 @@ export class HybridMusicController {
         this.sceneMode = 'sanctuary'; // 'sanctuary' | 'combat' | 'boss'
         this._bossRage = false;
         this._bossId = null;
-        this._synthSuspendTimer = null;
+        this.effectiveProfile='sanctuary';
         this._lastCrossfadeSec = MIN_CROSSFADE_SEC;
         this._lastCrossfadeCurveType = 'equal-power';
         this._ceremonyDucks = new Map();
@@ -512,11 +568,13 @@ export class HybridMusicController {
         this._synthUserVolume = typeof this.synth?.getVolume === 'function' ? this.synth.getVolume() : 0.45;
         if (this.sm) {
             this.sm._musicController = this;
+            this.sm.music=this;
         }
 
         // 当某个分轨在后台异步解码完成后，如果刚好处于对应场景且开启混合模式，自动平滑升级到分轨
-        this.stems._onStemReadyCallback = () => {
-            if (this.playing && this.mode === 'hybrid') {
+        this.stems._onStemReadyCallback = url => {
+            const desired=this.stems.resolveStemEntry(this.getCanonicalStemKey(),this._bossId);
+            if (this.playing && this.mode === 'hybrid' && desired?.url===url) {
                 this._reconcilePlayback(1.45);
             }
         };
@@ -532,26 +590,20 @@ export class HybridMusicController {
 
     async loadManifest(manifest) {
         await this.stems.loadManifest(manifest);
-        if (this.playing) {
+        if (this.playing && !this.disposed) {
             this._reconcilePlayback(1.35);
         }
         return this.getStatus();
     }
 
-    _clearSuspendTimer() {
-        if (this._synthSuspendTimer) {
-            clearTimeout(this._synthSuspendTimer);
-            this._synthSuspendTimer = null;
-        }
-    }
-
-    /**
-     * 协调 AI 分轨与合成乐床的真等功率交叉淡化（≥1.2s）：
-     * - 混合模式且对应分轨就绪 → AI 分轨正弦淡入，合成乐床余弦淡出并在淡出后暂停步进器（fxBus 仍保持激活）
-     * - 否则（纯合成模式或该分轨缺失） → AI 分轨余弦淡出，合成乐床等长正弦淡入无缝接管
-     */
-    _reconcilePlayback(crossfadeSec = null) {
+    _reconcilePlayback(crossfadeSec = null, landing = null) {
         if (!this.playing) return;
+        if (this.rageBuild && !landing) {
+            this.transport.cancel('rageBuild');
+            const pending=this.director.transitions.pending;
+            if (pending.get(this.rageBuild.beat)===this.rageBuild) pending.delete(this.rageBuild.beat);
+            this.rageBuild=null;
+        }
         const stemKey = this.getCanonicalStemKey();
         const requested = Number(crossfadeSec);
         const fade = Math.max(
@@ -561,39 +613,39 @@ export class HybridMusicController {
         this._lastCrossfadeSec = fade;
         this._lastCrossfadeCurveType = 'equal-power';
 
-        if (this.mode === 'hybrid') {
-            const stemPlaying = this.stems.activateScene(stemKey, {
-                bossId: this._bossId,
-                crossfadeSec: fade,
-            });
-            if (stemPlaying) {
-                this._clearSuspendTimer();
-                if (typeof this.synth.setBedGain === 'function') {
-                    this.synth.setBedGain(0.0001, fade);
-                }
-                // 淡出完成后暂停合成步进器节省 CPU，但保留 fxBus 随时叠加 riser/impact
-                this._synthSuspendTimer = setTimeout(() => {
-                    this._synthSuspendTimer = null;
-                    if (this.playing && this.mode === 'hybrid' && this.stems.isStemActive()) {
-                        this.synth.stop();
-                    }
-                }, Math.ceil((fade + 0.15) * 1000));
-                if (this._synthSuspendTimer && typeof this._synthSuspendTimer.unref === 'function') {
-                    this._synthSuspendTimer.unref();
-                }
-                return;
-            }
+        const start=!this.synth.isPlaying();
+        const boundary=landing ?? (start ? {beat:0,when:this.sm.ctx.currentTime+.08} : this.transport.quantize('1bar'));
+        // activateScene also schedules the outgoing voice when its replacement is unavailable.
+        const hadActiveStem = this.stems.isStemActive();
+        let stem=false;
+        let fadeAt;
+        if (this.mode==='hybrid' && this.arrangement==='auto') {
+            stem=this.stems.activateScene(stemKey,{bossId:this._bossId,crossfadeSec:fade,atTime:boundary.when});
+            fadeAt = stem || hadActiveStem || start ? boundary.when : this.sm.ctx.currentTime;
         } else {
-            this.stems.fadeOutActive(fade);
+            // A manual source toggle is immediate. Reuse the exact timestamp
+            // accepted by the outgoing voice, even across a render quantum.
+            fadeAt = this.stems.fadeOutActive(fade) ?? (start ? boundary.when : this.sm.ctx.currentTime);
         }
-
-        // 兜底/纯合成路径：唤醒暗黑炼金合成乐床，等长等功率淡入（严禁截断至 0.85s）
-        this._clearSuspendTimer();
-        if (!this.synth.isPlaying()) {
+        this.synth.setBedGain(stem ? .0001 : 1,fade,fadeAt);
+        // The original bed remains silent under the master. The performance bus
+        // continues at a lower level without restarting the phrase or its clock.
+        safeSetTarget(this.synth.mix.overlay.gain,stem ? .39 : 0,fadeAt,fade/4);
+        this.transport.cancel('profile');
+        const commit=when=>{
+            const profile=this.synth.syncProfile({stem,manifest:this.stems.manifest},when);
+            this.effectiveProfile=profile.id;
+            this.synth.bpm=this.synth._bpmTarget=profile.bpm;
+            this.transport.setTempoAtBeat(profile.bpm,boundary.beat);
+            this.synth._syncDelay();
+        };
+        if (start) {
+            commit(this.sm.ctx.currentTime);
             this.synth.start();
-        }
-        if (typeof this.synth.setBedGain === 'function') {
-            this.synth.setBedGain(1.0, fade);
+        } else if (landing) {
+            commit(boundary.when);
+        } else {
+            this.transport.schedule({id:'profile',kind:'commit',callback:commit},boundary);
         }
     }
 
@@ -623,7 +675,7 @@ export class HybridMusicController {
     // ── 完全兼容 MusicEngine 全部公共控制 API ──
 
     start() {
-        if (this.playing) return;
+        if (this.playing || this.disposed) return;
         this.playing = true;
         this._reconcilePlayback(1.25);
     }
@@ -631,7 +683,7 @@ export class HybridMusicController {
     stop() {
         if (!this.playing) return;
         this.playing = false;
-        this._clearSuspendTimer();
+        this.resetCeremonyDuck();
         if (this._heartbeatTimer) {
             clearInterval(this._heartbeatTimer);
             this._heartbeatTimer = null;
@@ -642,22 +694,34 @@ export class HybridMusicController {
 
     setSceneMode(mode) {
         const m = (mode === 'combat' || mode === 'boss') ? mode : 'sanctuary';
+        // Re-selecting an established boss is not a new arrival. A redundant
+        // profile reservation would bypass (or cancel) the Calm → Rage build.
+        if (m === 'boss' && this.sceneMode === m) return;
+        if (m!=='boss' && this._bossId) {
+            this._bossId=null;
+            this.synth.clearBossProfile();
+        }
         this.sceneMode = m;
+        if (m!=='boss') this.synth.setSection('calm');
         if (m !== 'boss') this._bossRage = false;
         this.synth.setSceneMode(m);
         if (this.playing) this._reconcilePlayback();
         this._reconcileHeartbeat();
     }
 
-    setBossProfile(bossId) {
-        this._bossId = bossId || null;
-        this._bossRage = false;
-        if (typeof this.synth.setBossProfile === 'function') {
-            this.synth.setBossProfile(bossId);
+    setBossProfile(bossId,options={}) {
+        if (this.disposed) return false;
+        if (bossId && this._bossId === bossId && this.synth.bossId === bossId) {
+            if (options.section) this.setRage(options.section === 'rage');
+            return true;
         }
-        if (this.playing && this.sceneMode === 'boss') {
-            this._reconcilePlayback(1.25);
-        }
+        const section = options.section ?? (this._bossRage ? 'rage' : 'calm');
+        const ok = this.synth.applyBossProfile(bossId, { ...options, section });
+        this._bossId=ok?bossId:null;
+        this._bossRage = ok && section === 'rage';
+        if (ok) this.sceneMode='boss';
+        if (this.playing) this._reconcilePlayback(1.25,options.landing);
+        return ok;
     }
 
     clearBossProfile() {
@@ -670,14 +734,43 @@ export class HybridMusicController {
     }
 
     setRage(on) {
+        if (this._bossRage===!!on) return;
         this._bossRage = !!on;
-        if (typeof this.synth.setRage === 'function') {
-            this.synth.setRage(this._bossRage);
-        }
+        this.synth.setSection(on ? 'rage' : 'calm');
         if (this.playing && this.sceneMode === 'boss') {
+            // A direct scene selection already has its own downbeat. During an
+            // established calm section, give the rise four full bars instead.
+            if (on && this.director.profile.scene==='boss_calm' && !this.transport.queue.has('profile')) {
+                const build=this.director.transitions.request('fx.4barRiser',{landDrop:true});
+                if (build) {
+                    this.rageBuild=build;
+                    this.transport.schedule({id:'rageBuild',kind:'commit',callback:(when,beat)=>{
+                        this.rageBuild=null;
+                        this._reconcilePlayback(1.2,{when,beat});
+                    }},build);
+                    return;
+                }
+            }
             this._reconcilePlayback(1.2);
         }
     }
+
+    setArrangement(strategy) {
+        const next=strategy==='layered'?'layered':'auto';
+        if (this.arrangement===next) return;
+        this.arrangement=next;
+        this._reconcilePlayback();
+    }
+    setIntensityLevel(level,options) { this.synth.setIntensityLevel(level,options); }
+    setTextureVersion(version) { return this.synth.setTextureVersion(version); }
+    setScoreSeed(seed) { return this.synth.setScoreSeed(seed); }
+    getTextureDiagnostics() { return this.synth.getTextureDiagnostics(); }
+    setTextureSolo(ids) { this.synth.setTextureSolo(ids); }
+    setTextureMuted(ids) { this.synth.setTextureMuted(ids); }
+    subscribeTexture(listener) { return this.synth.subscribeTexture(listener); }
+    pauseVeil(on) { this.synth.pauseVeil(on); }
+    emitMusicEvent(type,payload) { return this.synth.emitMusicEvent(type,payload); }
+    setCampaignActTheme(act) { return this.synth.setCampaignActTheme(act); }
 
     setIntensity(v) {
         this.synth.setIntensity(v);
@@ -725,9 +818,12 @@ export class HybridMusicController {
         this.synth.setThreatToBoss(on);
     }
 
-    setBpm(b) { this.synth.setBpm(b); }
-    glideBpm(b) { this.synth.glideBpm(b); }
-    setRootFreq(f) { this.synth.setRootFreq(f); }
+    setBpm(b) { if (!this.stems.isStemActive()) this.synth.setBpm(b); }
+    glideBpm(b) { if (!this.stems.isStemActive()) this.synth.glideBpm(b); }
+    setRootFreq(f) {
+        this.synth.setRootFreq(f);
+        if (!this.stems.isStemActive()) this.director.profile.rootHz=this.synth.rootFreq;
+    }
 
     riser(dur = 1.2) { this.synth.riser(dur); }
     downlifter(dur = 1.0) { this.synth.downlifter(dur); }
@@ -735,16 +831,12 @@ export class HybridMusicController {
 
     setVolume(v) {
         this._synthUserVolume = clamp(Number(v) || 0, 0, 1);
-        if (this._ceremonyDucks.size > 0) {
-            this._applyCeremonyDuck(0.08);
-        } else {
-            this.synth.setVolume(this._synthUserVolume);
-        }
-        this.stems.setVolume(clamp(Number(v) * 1.25, 0, 1.5));
+        this.synth.setVolume(this._synthUserVolume);
+        this.stems.setVolume(this._synthUserVolume * 1.25);
     }
 
     getVolume() {
-        return this.synth.getVolume();
+        return this._synthUserVolume;
     }
 
     setDucked(ducked) {
@@ -841,24 +933,30 @@ export class HybridMusicController {
                 effectiveCutoff = entry.cutoffHz;
             }
         }
-        const active = this._ceremonyDucks.size > 0;
+        this.synth.mix.setDuck('ceremony',{gain:effectiveGain,cutoffHz:effectiveCutoff,when:now,tau:tc});
+    }
 
-        // 1. 驱动 AI 分轨增益与低通
-        if (this.stems) {
-            const stemTarget = active ? effectiveGain : (this.stems._ducked ? 0.58 : 1.0);
-            safeSetTarget(this.stems.duckGain?.gain, stemTarget, now, tc);
-            if (active && effectiveCutoff != null) {
-                safeSetTarget(this.stems.sceneFilter?.frequency, effectiveCutoff, now, tc);
-            } else if (typeof this.stems._applyFilterState === 'function') {
-                this.stems._applyFilterState();
-            }
-        }
+    getMusicDiagnostics() {
+        const voices=this.synth.voices.getDiagnostics();
+        const trans=this.director.transitions;
+        return {...this.getTextureDiagnostics(),...this.director.getState(),...voices,disposed:!!this.disposed,position:this.transport.getPosition(),
+            requestedProfile:this._bossId ?? this.getCanonicalStemKey(),effectiveProfile:this.effectiveProfile,
+            pendingLoads:this.stems.loadPromises.size,scheduledEvents:this.transport.queue.size+trans.pending.size,
+            activeTransitions:Number(!!trans.active),lateSlots:this.transport.lateSlots,duplicateSlots:this.transport.duplicateSlots,
+            truePeakProtection:!!this.synth.mix.truePeakProtection && !!this.sm.masterLimiter,
+            pendingTimers:Number(!!this.transport.timer)+Number(!!this._heartbeatTimer)+this._microDuckTimers.size+
+                this._ceremonyDucks.size+this.synth._cleanupTimers.size+this.stems.fadingVoices.size};
+    }
 
-        // 2. 驱动合成引擎增益（通过 safeSetTarget 防 Chrome NotSupportedError）
-        if (this.synth?.musicGain?.gain) {
-            const baseVol = clamp(Number(this._synthUserVolume) || 0.45, 0, 1);
-            safeSetTarget(this.synth.musicGain.gain, active ? baseVol * effectiveGain : baseVol, now, tc);
-        }
+    async dispose() {
+        if (this.disposed) return;
+        this.disposed=true;
+        this.stop();
+        this.resetCeremonyDuck();
+        this.stems.dispose();
+        this.synth.dispose();
+        if (this.sm._musicController===this) this.sm._musicController=null;
+        if (this.sm.music===this) this.sm.music=null;
     }
 
     isPlaying() {

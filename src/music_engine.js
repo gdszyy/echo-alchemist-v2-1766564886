@@ -1,3 +1,9 @@
+import { BgmTransport } from './audio/bgm_transport.js';
+import { BgmDirector } from './audio/bgm_director.js';
+import { BgmMix } from './audio/bgm_mix.js';
+import { BIOMES } from './audio/bgm_profiles.js';
+import { BgmVoiceFactory } from './audio/bgm_voices.js';
+
 /**
  * music_engine.js - 暗黑炼金哥特室内乐与钟表管弦引擎 v3（Ver 15.1 合成织体饱满度追平母带版）
  *
@@ -162,7 +168,8 @@ class MusicEngine {
     /**
      * @param {SoundManager} soundManager - 已初始化的 SoundManager 实例
      */
-    constructor(soundManager) {
+    constructor(soundManager, {quality='high', seed=12086, offline=false, scoreSeed=12086, textureVersion=2} = {}) {
+        this.offline=offline;
         this.sm = soundManager;
         this.ctx = soundManager.ctx;
         this.out = soundManager.bgmGain;
@@ -238,15 +245,23 @@ class MusicEngine {
         const eighth0 = (60 / 96) / 2;
         const dA = this.ctx.createDelay(1.2); dA.delayTime.value = eighth0;
         const dB = this.ctx.createDelay(1.2); dB.delayTime.value = Math.min(1.1, eighth0 * 1.5);
+        this._delayRepeat = this.ctx.createDelay(2.15);
+        this._delayRepeat.delayTime.value = dA.delayTime.value + dB.delayTime.value;
         const dfb = this.ctx.createGain(); dfb.gain.value = 0.34;
         const dLP = this.ctx.createBiquadFilter(); dLP.type = 'lowpass'; dLP.frequency.value = 3800;
         const panL = this._createPanner(-0.78);
         const panR = this._createPanner(0.78);
         this._delayA = dA; this._delayB = dB;
+        this._feedback=dfb;
         this.delaySend.connect(dLP);
+        // Keep the taps at A and A+B. A single-exit feedback loop repeats
+        // their input every A+B, independent of which panner is pulled first.
         dLP.connect(dA);
         dA.connect(dB);
-        dB.connect(dfb); dfb.connect(dA);
+        dLP.connect(this._delayRepeat);
+        this._delayRepeat.connect(dfb);
+        dfb.connect(this._delayRepeat);
+        dfb.connect(dA);
         dA.connect(panL); dB.connect(panR);
         panL.connect(this.bedGain); panR.connect(this.bedGain);
 
@@ -268,7 +283,7 @@ class MusicEngine {
         this.bgmReverb.connect(this.bedGain);
 
         this._wetHPF = this.ctx.createBiquadFilter();
-        this._wetHPF.type = 'highpass'; this._wetHPF.frequency.value = 180;
+        this._wetHPF.type = 'highpass'; this._wetHPF.frequency.value = 320;
         this._wetLPF = this.ctx.createBiquadFilter();
         this._wetLPF.type = 'lowpass'; this._wetLPF.frequency.value = 7200;
         this.reverbSend.connect(this._wetHPF);
@@ -332,7 +347,6 @@ class MusicEngine {
         this.musicComp.connect(this.compMakeupGain);
         this.compMakeupGain.connect(this.masterSat);
         this.masterSat.connect(this.musicGain);
-        this.musicGain.connect(this.out);
 
         // ── 节拍 / 场景 / 调式状态 ──
         this.bpm = 96;
@@ -396,6 +410,17 @@ class MusicEngine {
             padLayers: 0,
             airShimmer: 0,
         };
+        // The controller borrows this graph. Never disconnect the shared manager's outputs.
+        this.fixedNodes=new Set([dLP,panL,panR,...Object.values(this).filter(node=>
+            node!==this.out && node!==this.ctx && typeof node?.disconnect==='function')]);
+        this.transport=new BgmTransport(this.ctx);
+        this.mix=new BgmMix(this.ctx,{destination:this.out,engine:this,quality});
+        this.voices=new BgmVoiceFactory(this.ctx,{buses:this.mix,quality,seed,offline});
+        this.director=new BgmDirector({transport:this.transport,mix:this.mix,
+            voices:this.voices,progression:this._progression});
+        this.director.setScoreSeed(scoreSeed);
+        this.director.setTextureVersion(textureVersion);
+        this.ready=this.mix.ready;
     }
 
     // ─────────────────────────────────────────────
@@ -403,7 +428,7 @@ class MusicEngine {
     // ─────────────────────────────────────────────
 
     _isContextSuspended() {
-        return !this.ctx || this.ctx.state === 'suspended';
+        return !this.ctx || this.disposed || (!this.offline && this.ctx.state === 'suspended');
     }
 
     _countConcurrentOscsAt(atTime) {
@@ -423,10 +448,20 @@ class MusicEngine {
         return concurrent;
     }
 
-    _canSpawnOscs(count = 1, atTime = null) {
+    _canSpawnOscs(count = 1, atTime = null, noise = false, lead = false) {
         if (this.sm.muted || this._isContextSuspended()) return false;
-        const concurrent = this._countConcurrentOscsAt(atTime);
-        return (concurrent + count) <= this._maxActiveOscillators;
+        this._countConcurrentOscsAt(atTime);
+        // Compatibility instruments can also run alone, between director notes.
+        // Charge a conservative graph bound including optional transient noise.
+        const usage = this.voices._usage(atTime ?? this.ctx.currentTime);
+        const limits = this.voices.allocator.limits;
+        const buffers = Number(noise && !!this.sm.noiseBuffer);
+        const nodes = count === 0 ? 4 : Math.max(5 * count, buffers ? 6 : 0);
+        // The old bar-at-once entry schedules accompaniment before beat four's lead.
+        const reserveLead = !lead && this._allowLead && this.intensity >= 0.45;
+        return usage.osc + count + (reserveLead ? 4 : 0) <= limits.osc &&
+            usage.nodes + nodes + (reserveLead ? 13 : 0) <= limits.levels.at(-1) &&
+            usage.buffers + buffers <= limits.buffers;
     }
 
     _disconnectNodeList(nodes) {
@@ -455,7 +490,8 @@ class MusicEngine {
 
         let cleaned = false;
         let timerId = null;
-        const entry = { oscCount: count, stopTime, cleanup: null };
+        const sources=allNodes.filter(node=>typeof node?.stop==='function');
+        const entry = { oscCount: count, stopTime, cleanup: null, nodes:allNodes, sources };
         const cleanup = () => {
             if (cleaned) return;
             cleaned = true;
@@ -467,16 +503,19 @@ class MusicEngine {
             this._activeVoices.delete(entry);
             this._activeVoiceCleanups.delete(cleanup);
             this._activeOscCount = this._countConcurrentOscsAt(this.ctx ? this.ctx.currentTime : 0);
+            for (const source of sources) {
+                source.onended=null;
+                if (this.ctx.currentTime<stopTime) {
+                    try { source.stop(); } catch { /* already ended */ }
+                }
+            }
             this._disconnectNodeList(allNodes);
         };
         entry.cleanup = cleanup;
         this._activeVoices.add(entry);
         this._activeVoiceCleanups.add(cleanup);
-        if (primarySource) {
-            try {
-                primarySource.onended = cleanup;
-            } catch { /* ignore */ }
-        }
+        let remaining=sources.length;
+        for (const source of sources) source.onended=()=>{ if (--remaining===0) cleanup(); };
         return cleanup;
     }
 
@@ -588,6 +627,7 @@ class MusicEngine {
     setSceneMode(mode) {
         const next = (mode === 'combat' || mode === 'boss') ? mode : 'sanctuary';
         this.sceneMode = next;
+        if (!this.controlled) this.syncProfile();
         const t = this.ctx.currentTime;
         const tau = next === 'sanctuary' ? 0.72 : (next === 'combat' ? 0.56 : 0.48);
         this._lastSceneTransitionSec = tau;
@@ -646,8 +686,11 @@ class MusicEngine {
         if (!this._delayA) return;
         const t = this.ctx.currentTime;
         const eighth = (60 / this.bpm) / 2;
-        this._delayA.delayTime.setTargetAtTime(Math.min(1.0, eighth), t, 0.06);
-        this._delayB.delayTime.setTargetAtTime(Math.min(1.15, eighth * 1.5), t, 0.06);
+        const left = Math.min(1.0, eighth);
+        const right = Math.min(1.15, eighth * 1.5);
+        this._delayA.delayTime.setTargetAtTime(left, t, 0.06);
+        this._delayB.delayTime.setTargetAtTime(right, t, 0.06);
+        this._delayRepeat.delayTime.setTargetAtTime(left + right, t, 0.06);
     }
 
     // ─────────────────────────────────────────────
@@ -658,7 +701,7 @@ class MusicEngine {
      * ① 皮革仪式战鼓 / 定音鼓（强制 MONO 低频，防低频相位抵消）
      */
     playKick(t, gain = 0.85) {
-        if (!this._canSpawnOscs(2, t)) return;
+        if (!this._canSpawnOscs(2, t, true)) return;
         this._stats.kicks++;
         const c = this.ctx;
         const nodes = [];
@@ -707,7 +750,7 @@ class MusicEngine {
      * ② 炼金羽管键琴 / 鲁特古琴拨弦（Ver 15.1：±6c 立体声双弦齐奏 + 八度偶弦 + 木质琴箱共鸣）
      */
     playHarpsichordPluck(t, freq, gain = 0.28, dur = 0.38) {
-        if (!this._canSpawnOscs(3, t)) return;
+        if (!this._canSpawnOscs(3, t, true)) return;
         this._stats.harpsichord++;
         const c = this.ctx;
         const oL = c.createOscillator(), oR = c.createOscillator(), oOct = c.createOscillator();
@@ -885,7 +928,7 @@ class MusicEngine {
      * ⑤ 黄铜钟表擒纵滴答（左右交替微声像 ±0.36，清脆点染 2.8~5.4kHz 空气感）
      */
     playHat(t, open = false, gain = 0.45) {
-        if (!this._canSpawnOscs(1, t)) return;
+        if (!this._canSpawnOscs(1, t, true)) return;
         this._stats.clockTicks++;
         const c = this.ctx;
         const tickFreq = open ? 3680 : 2840;
@@ -924,7 +967,7 @@ class MusicEngine {
 
     /** ⑥ 炼金沙漏 / 药杵轻刷 */
     playShaker(t) {
-        if (this.sm.muted || this._isContextSuspended() || !this.sm.noiseBuffer) return;
+        if (!this.sm.noiseBuffer || !this._canSpawnOscs(0, t, true)) return;
         const c = this.ctx;
         const src = c.createBufferSource(); src.buffer = this.sm.noiseBuffer;
         const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 5400; bp.Q.value = 1.9;
@@ -1016,7 +1059,7 @@ class MusicEngine {
      * 主层 carrierA (-6.5c, pan -0.28) + 轻 detune 复制层 carrierB (+6.5c, pan +0.28) + 2.756:1 钟泛音 FM + 4.8Hz 揉弦
      */
     playScreech(t, carrierFreq, dur = 0.48) {
-        if (!this._canSpawnOscs(4, t)) return;
+        if (!this._canSpawnOscs(4, t, false, true)) return;
         this._stats.lead++;
         const c = this.ctx;
         const carrierA = c.createOscillator(), carrierB = c.createOscillator();
@@ -1168,7 +1211,7 @@ class MusicEngine {
      * - Layer 3 (Stereo Air Shimmer): 2 高频泛音 × ±8c 双音齐奏 (pan ±0.74) + 丝绒风箱气声 → airBus
      */
     _startDrone() {
-        if (this._drone || !this._canSpawnOscs(13)) return;
+        if (this._drone || !this._canSpawnOscs(13, null, true)) return;
         const c = this.ctx, t = c.currentTime;
         const barSpec = this._currentBarSpec();
         const chordSemis = (this.profile ? this._padChord : barSpec.chord).slice(0, 3);
@@ -1355,7 +1398,7 @@ class MusicEngine {
         if (immediate) {
             cleanup();
         } else {
-            const tid = setTimeout(cleanup, 540);
+            const tid = setTimeout(()=>{ this._cleanupTimers.delete(tid); cleanup(); }, 540);
             if (tid && typeof tid.unref === 'function') tid.unref();
             this._cleanupTimers.add(tid);
         }
@@ -1366,7 +1409,7 @@ class MusicEngine {
     // ─────────────────────────────────────────────
 
     riser(dur = 1.2) {
-        if (this.sm.muted || this._isContextSuspended() || !this._canSpawnOscs(1)) return;
+        if (!this._canSpawnOscs(1, null, true)) return;
         const c = this.ctx, t = c.currentTime;
         const nodes = [];
         if (this.sm.noiseBuffer) {
@@ -1396,7 +1439,7 @@ class MusicEngine {
     }
 
     downlifter(dur = 1.0) {
-        if (this.sm.muted || this._isContextSuspended() || !this._canSpawnOscs(1)) return;
+        if (!this._canSpawnOscs(1, null, true)) return;
         const c = this.ctx, t = c.currentTime;
         const nodes = [];
         if (this.sm.noiseBuffer) {
@@ -1426,7 +1469,7 @@ class MusicEngine {
     }
 
     impact() {
-        if (this.sm.muted || this._isContextSuspended() || !this._canSpawnOscs(1)) return;
+        if (!this._canSpawnOscs(1, null, true)) return;
         const c = this.ctx, t = c.currentTime;
         const nodes = [];
         const o = c.createOscillator(), g = c.createGain();
@@ -1577,17 +1620,24 @@ class MusicEngine {
         const intensityByAct = { 1: 0.42, 2: 0.56, 3: 0.70, 4: 0.78, 5: 0.88 };
         const act = Math.max(1, Math.min(5, Math.floor(Number(actNum) || 1)));
         if (this.sceneMode === 'combat' && !this.bossId) {
-            this.glideBpm?.(bpmByAct[act] || 108);
+            if (!this.sm._musicController?.stems.isStemActive()) this.glideBpm(bpmByAct[act] || 108);
             this.setIntensity?.(intensityByAct[act] || 0.5);
         }
     }
 
+    setBossProfile(id, options) {
+        const owner = this.sm._musicController;
+        if (this.controlled && owner?.synth === this) return owner.setBossProfile(id, options);
+        return this.applyBossProfile(id, options);
+    }
+
     applyBossProfile(bossId, opts = {}) {
-        const P = this._bossProfiles()[bossId];
+        const P = this._bossProfiles()[bossId] ?? BIOMES[bossId];
         if (!P) {
             this.clearBossProfile();
             return false;
         }
+        if (this.bossId!==bossId) this.clearBossProfile();
         this.profile = P;
         this.bossId = bossId;
         this.setSceneMode('boss');
@@ -1599,8 +1649,8 @@ class MusicEngine {
         this._fxCycleIdx = 0;
         this._kickHalf = !!P.kickHalf;
         const snap = !!opts.snap;
-        if (P.bpm) { snap ? this.setBpm(P.bpm) : this.glideBpm(P.bpm); }
         this.setSection(opts.section || 'calm', snap);
+        if (!this.controlled) this.syncProfile();
         return true;
     }
 
@@ -1624,6 +1674,7 @@ class MusicEngine {
         this._padChord = [0, 3, 7, 12];
         this.setRootFreq(DEFAULT_ROOT_HZ);
         this._retuneDrone(this.ctx.currentTime);
+        if (!this.controlled) this.syncProfile();
     }
 
     setSection(sec, snap = false) {
@@ -1641,16 +1692,21 @@ class MusicEngine {
         else if (P.leadNotes) this._leadNotes = P.leadNotes;
         if (S.intensity !== undefined) this.setIntensity(S.intensity);
         const bpm = S.bpm || P.bpm;
-        if (bpm) { snap ? this.setBpm(bpm) : this.glideBpm(bpm); }
+        if (bpm && !this.controlled) { snap ? this.setBpm(bpm) : this.glideBpm(bpm); }
         const needLead = this._allowLead ||
             this._sig.glassBells || this._sig.fxCycle || this._sig.fifthStab || this._sig.vocalChop;
         const t = this.ctx.currentTime;
         const leadByInt = this.intensity > 0.42 ? (this.intensity - 0.42) / 0.58 : 0;
         this.leadBus.gain.setTargetAtTime(Math.max(leadByInt * 0.85, needLead ? 0.55 : 0), t, 0.48);
-        if (this._sig.impactOnEnter) this.impact();
+        if (!this.controlled && this._sig.impactOnEnter) this.impact();
     }
 
-    setRage(on) { this.setSection(on ? 'rage' : 'calm'); }
+    setRage(on) {
+        const owner = this.sm._musicController;
+        if (this.controlled && owner?.synth === this) return owner.setRage(on);
+        this.setSection(on ? 'rage' : 'calm');
+        if (!this.controlled) this.syncProfile();
+    }
 
     _scheduleBass(s, t, barSpec) {
         const fill = this._bassFill || 'auto';
@@ -1700,7 +1756,7 @@ class MusicEngine {
             this._fxCycleIdx++;
             this.playScreech(t, this._noteFreq(12 + deg), 0.52);
         }
-        if (sig.vocalChop && s % (sig.chopStep || 4) === 2) {
+        if (sig.vocalChop && s % (sig.chopStep || 4) === 2 % (sig.chopStep || 4)) {
             const deg = (sig.chopDeg !== undefined) ? sig.chopDeg : 6;
             this._vocalChop(t, this._noteFreq(24 + deg), sig.chopN || 6, (60 / this.bpm) * 0.5);
         }
@@ -1891,47 +1947,41 @@ class MusicEngine {
         if (this.profile) this._scheduleSignatures(s, t, phrase);
     }
 
-    _scheduler() {
-        if (!this.playing) return;
-        // AudioContext suspended 时安全空转，不创建任何节点、不堆积过期步进
-        if (this._isContextSuspended()) {
-            this._nextStepTime = (this.ctx ? this.ctx.currentTime : 0) + 0.06;
-            this._timer = setTimeout(() => this._scheduler(), 60);
-            if (this._timer && typeof this._timer.unref === 'function') this._timer.unref();
-            return;
-        }
-        // 从 suspended 恢复到 running 后自动懒拉起三层铺底与逼近轴
-        if (!this._drone) {
-            this._startDrone();
-            this._applyThreatToDrone();
-        }
-        if (!this._approach) {
-            this._startApproach();
-            this._rideApproach();
-        }
+    syncProfile(options={}, when=this.ctx.currentTime) {
+        return this.director.setScene(this.sceneMode,{bossId:this.bossId,boss:this.profile,
+            rage:this.section==='rage',...options},when);
+    }
 
-        const ahead = 0.1;
-        if (this.bpm !== this._bpmTarget) {
-            this.bpm += (this._bpmTarget - this.bpm) * this._bpmGlide;
-            if (Math.abs(this._bpmTarget - this.bpm) < 0.25) {
-                this.bpm = this._bpmTarget;
-                this._syncDelay();
-            }
-        }
-        const stepDur = 60 / this.bpm / 4;
-        // 防止切后台恢复后 currentTime 大跃迁导致瞬时爆刷过多步进
-        if (this._nextStepTime < this.ctx.currentTime - stepDur * 4) {
-            this._nextStepTime = this.ctx.currentTime + 0.04;
-        }
-        while (this._nextStepTime < this.ctx.currentTime + ahead) {
-            if (this._step === 0) this._onBarStart(this._nextStepTime);
-            this._scheduleStep(this._step, this._nextStepTime);
-            this._nextStepTime += stepDur;
-            this._step++;
-            if (this._step >= 16) { this._step = 0; this._bar++; }
-        }
-        this._timer = setTimeout(() => this._scheduler(), 25);
-        if (this._timer && typeof this._timer.unref === 'function') this._timer.unref();
+    _scheduler() { this.transport.pump(); }
+
+    scheduleRange({atTime=.08,startBeat=0,endBeat}) {
+        if (!this.offline || !Number.isFinite(endBeat)) throw new Error('Invalid offline range');
+        this.transport.start({atTime,startBeat,manual:true});
+        while (this.transport.nextSlot<endBeat*4) this.transport.dispatch();
+    }
+
+    setIntensityLevel(level,options) { this.director.setIntensityLevel(level,options); }
+    setTextureVersion(version) { return this.director.setTextureVersion(version); }
+    setScoreSeed(seed) { return this.director.setScoreSeed(seed); }
+    getTextureDiagnostics() { return this.director.getTextureDiagnostics(); }
+    setTextureSolo(ids) { this.director.setTextureSolo(ids); }
+    setTextureMuted(ids) { this.director.setTextureMuted(ids); }
+    subscribeTexture(listener) { return this.director.subscribeTexture(listener); }
+    pauseVeil(on) { this.director.pauseVeil(on); }
+    emitMusicEvent(type,payload) { return this.director.emit(type,payload); }
+
+    dispose() {
+        if (this.disposed) return;
+        this.stop({immediate:true});
+        this.disposed=true;
+        this.director.dispose();
+        this.transport.dispose();
+        this.voices.dispose();
+        this.mix.dispose();
+        for (const tid of this._cleanupTimers) clearTimeout(tid);
+        this._cleanupTimers.clear();
+        this._disconnectNodeList([...this.fixedNodes]);
+        this.fixedNodes.clear();
     }
 
     // ─────────────────────────────────────────────
@@ -1939,7 +1989,7 @@ class MusicEngine {
     // ─────────────────────────────────────────────
 
     start() {
-        if (this.playing) return;
+        if (this.playing || this.disposed) return;
         if (this.ctx && this.ctx.state === 'suspended' && typeof this.ctx.resume === 'function') {
             try {
                 const p = this.ctx.resume();
@@ -1947,22 +1997,14 @@ class MusicEngine {
             } catch { /* ignore */ }
         }
         this.playing = true;
-        this._step = 0;
-        this._bar = 0;
-        this._rootOffset = 0;
-        this._activePattern = this._bassPatterns[0];
-        this._nextStepTime = (this.ctx ? this.ctx.currentTime : 0) + 0.06;
-        if (!this._isContextSuspended()) {
-            this._startDrone();
-            this._startApproach();
-            this._applyThreatToDrone();
-        }
-        this._scheduler();
+        this.transport.start();
     }
 
     stop(options = {}) {
         const immediate = !!(options && options.immediate);
-        if (!this.playing && !this._drone && !this._approach) return;
+        this.transport.stop();
+        this.director.stop();
+        this.voices.releaseAll(this.ctx.currentTime,immediate);
         this.playing = false;
         if (this._timer) { clearTimeout(this._timer); this._timer = null; }
         this._stopDrone(immediate);
@@ -1975,7 +2017,8 @@ class MusicEngine {
     }
 
     setIntensity(v) {
-        this._baseIntensity = Math.max(0, Math.min(1, v));
+        this._baseIntensity = Math.max(0, Math.min(1, Number(v)||0));
+        this.director.setIntensity(this._baseIntensity);
         this._applyIntensity();
     }
 
@@ -1994,7 +2037,8 @@ class MusicEngine {
     // ─────────────────────────────────────────────
 
     setThreat(p) {
-        this.threat = Math.max(0, Math.min(1, p));
+        this.threat = Math.max(0, Math.min(1, Number(p)||0));
+        this.director.setThreat(this.threat);
         this._applyIntensity();
         this._rideApproach();
         this._applyThreatToDrone();
@@ -2004,6 +2048,7 @@ class MusicEngine {
     setPlayerDanger(ratio) {
         const r = Math.max(0, Math.min(1, Number(ratio) || 0));
         this._playerDanger = r;
+        this.director.setPlayerDanger(r);
         if (!this.ctx || this._isContextSuspended()) return;
         const t = this.ctx.currentTime;
         const nextPresence = r > 0.35 ? Math.max(0.8, 3.2 - r * 2.4) : 3.2;
@@ -2023,7 +2068,7 @@ class MusicEngine {
     setThreatToBoss(on) { this._threatToBoss = !!on; }
 
     _startApproach() {
-        if (this._approach || !this._canSpawnOscs(1)) return;
+        if (this._approach || !this._canSpawnOscs(1, null, true)) return;
         const c = this.ctx, t = c.currentTime;
         const nodes = [];
         let src = null, bp = null, g = null;
@@ -2060,7 +2105,7 @@ class MusicEngine {
         if (immediate) {
             cleanup();
         } else {
-            const tid = setTimeout(cleanup, 120);
+            const tid = setTimeout(()=>{ this._cleanupTimers.delete(tid); cleanup(); }, 120);
             if (tid && typeof tid.unref === 'function') tid.unref();
             this._cleanupTimers.add(tid);
         }
@@ -2100,7 +2145,7 @@ class MusicEngine {
             else if (zone === 'critical') {
                 this.impact();
                 this._alarm();
-                if (this._threatToBoss && this.profile) this.setRage(true);
+                if (this._threatToBoss && this.profile) (this.sm._musicController ?? this).setRage(true);
             }
         } else {
             this.downlifter(0.7);
@@ -2136,9 +2181,8 @@ class MusicEngine {
     /**
      * [Ver 15.1] 方案 C 混合音乐等功率平滑控制合成乐床增益（sin/cos 恒功率曲线，不影响 fxBus 过渡特效）
      */
-    setBedGain(target = 1.0, fadeSec = 1.25) {
+    setBedGain(target = 1.0, fadeSec = 1.25, now = this.ctx.currentTime) {
         if (!this.bedGain) return;
-        const now = this.ctx.currentTime;
         const safeTarget = Math.max(0.0001, Math.min(1.0, Number(target) || 0.0001));
         const safeFade = Math.max(0.05, Number(fadeSec) || 1.25);
         const cur = Math.max(0.0001, Number(this.bedGain.gain.value) || safeTarget);
@@ -2148,11 +2192,22 @@ class MusicEngine {
 
     getVolume() { return this.musicGain.gain.value; }
 
-    setBpm(b) { this.bpm = this._bpmTarget = Math.max(60, Math.min(200, b)); this._syncDelay(); }
+    setBpm(b) {
+        this.bpm=this._bpmTarget=clamp(Number(b)||96,60,200);
+        this.transport.setTempoAtBeat(this.bpm,this.transport.nextSlot/4);
+        this._syncDelay();
+    }
+    glideBpm(b) {
+        this._bpmTarget=clamp(Number(b)||96,60,200);
+        if (this.transport.running) this.transport.glideTempo(this._bpmTarget);
+        else this.setBpm(this._bpmTarget);
+    }
 
-    glideBpm(b) { this._bpmTarget = Math.max(60, Math.min(200, b)); }
-
-    setRootFreq(f) { this.rootFreq = f; }
+    setRootFreq(f) {
+        if (!Number.isFinite(f) || f <= 0) return;
+        this.rootFreq = f;
+        if (!this.controlled && this.director) this.director.profile.rootHz = f;
+    }
     isPlaying() { return this.playing; }
 }
 
