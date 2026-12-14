@@ -4,6 +4,10 @@
 > 日期：2026-06-24
 > 目的：把外部节奏塔防项目中可迁移的音乐系统方法论，沉淀为 Echo Alchemist V2 的音乐处理入口。
 
+## SFX 拟音
+
+[独立试听台](./dark_alchemy_sfx_audition.html) 从仓库根目录提供静态服务即可打开。启用音频后，按分类选择 40 个槽，单听或连播 144 个变体，也可比较正式混合与纯合成回退。波形来自本机解码，响度、真峰和来源见[制作台账](../../../tools/sfx_pipeline/sfx_source_license_manifest.json)与[审计报告](./sfx_pack_audit_report.md)。
+
 ## BGM 分层实测
 
 - 织体 v2 的 [乐句规划](../../../src/audio/bgm_phrase.js)、[预算与回收](../../../src/audio/bgm_voice_budget.js)、[Node 专项测试](../../../tests/validate_v17x_bgm_texture.mjs) 和 [控制器约定](../../../.cursor/rules/audio.md)。以下四场景报告为 v1 历史基线，v2 的音频实测及三入口验收另行记录。

@@ -65,13 +65,15 @@
     "gacha_shaker_clink": {
       "urls": [
         "assets/audio/sfx/gacha_shaker_clink_v1.ogg",
-        "assets/audio/sfx/gacha_shaker_clink_v2.ogg"
+        "assets/audio/sfx/gacha_shaker_clink_v2.ogg",
+        "assets/audio/sfx/gacha_shaker_clink_v3.ogg",
+        "assets/audio/sfx/gacha_shaker_clink_v4.ogg"
       ],
       "bus": "peg",
-      "gain": 0.28,
+      "gain": 0.251188643,
       "rateRange": [
-        0.94,
-        1.08
+        0.943874313,
+        1.059463094
       ],
       "mixMode": "replace",
       "expectedPattern": "assets/audio/sfx/gacha_shaker_clink_*.ogg",
@@ -80,13 +82,14 @@
     "gacha_gate_open": {
       "urls": [
         "assets/audio/sfx/gacha_gate_open_v1.ogg",
-        "assets/audio/sfx/gacha_gate_open_v2.ogg"
+        "assets/audio/sfx/gacha_gate_open_v2.ogg",
+        "assets/audio/sfx/gacha_gate_open_v3.ogg"
       ],
       "bus": "peg",
-      "gain": 0.36,
+      "gain": 0.354813389,
       "rateRange": [
-        0.96,
-        1.04
+        0.965936329,
+        1.035264924
       ],
       "mixMode": "replace",
       "expectedPattern": "assets/audio/sfx/gacha_gate_open_*.ogg",
@@ -95,13 +98,15 @@
     "gacha_wheel_open": {
       "urls": [
         "assets/audio/sfx/gacha_wheel_open_v1.ogg",
-        "assets/audio/sfx/gacha_wheel_open_v2.ogg"
+        "assets/audio/sfx/gacha_wheel_open_v2.ogg",
+        "assets/audio/sfx/gacha_wheel_open_v3.ogg",
+        "assets/audio/sfx/gacha_wheel_open_v4.ogg"
       ],
       "bus": "peg",
-      "gain": 0.3,
+      "gain": 0.251188643,
       "rateRange": [
-        0.96,
-        1.06
+        0.954841604,
+        1.047294123
       ],
       "mixMode": "replace",
       "expectedPattern": "assets/audio/sfx/gacha_wheel_open_*.ogg",
@@ -110,13 +115,15 @@
     "gacha_wheel_locked": {
       "urls": [
         "assets/audio/sfx/gacha_wheel_locked_v1.ogg",
-        "assets/audio/sfx/gacha_wheel_locked_v2.ogg"
+        "assets/audio/sfx/gacha_wheel_locked_v2.ogg",
+        "assets/audio/sfx/gacha_wheel_locked_v3.ogg",
+        "assets/audio/sfx/gacha_wheel_locked_v4.ogg"
       ],
       "bus": "peg",
-      "gain": 0.36,
+      "gain": 0.334965439,
       "rateRange": [
-        0.94,
-        1.04
+        0.960372945,
+        1.041262153
       ],
       "mixMode": "replace",
       "expectedPattern": "assets/audio/sfx/gacha_wheel_locked_*.ogg",
@@ -125,13 +132,14 @@
     "gacha_rare_slowmo": {
       "urls": [
         "assets/audio/sfx/gacha_rare_slowmo_v1.ogg",
-        "assets/audio/sfx/gacha_rare_slowmo_v2.ogg"
+        "assets/audio/sfx/gacha_rare_slowmo_v2.ogg",
+        "assets/audio/sfx/gacha_rare_slowmo_v3.ogg"
       ],
       "bus": "hall",
-      "gain": 0.44,
+      "gain": 0.398107171,
       "rateRange": [
-        0.98,
-        1.02
+        0.982820599,
+        1.017479692
       ],
       "mixMode": "replace",
       "expectedPattern": "assets/audio/sfx/gacha_rare_slowmo_*.ogg",
@@ -140,13 +148,14 @@
     "gacha_golden_reveal": {
       "urls": [
         "assets/audio/sfx/gacha_golden_reveal_v1.ogg",
-        "assets/audio/sfx/gacha_golden_reveal_v2.ogg"
+        "assets/audio/sfx/gacha_golden_reveal_v2.ogg",
+        "assets/audio/sfx/gacha_golden_reveal_v3.ogg"
       ],
       "bus": "hall",
-      "gain": 0.48,
+      "gain": 0.446683592,
       "rateRange": [
-        0.99,
-        1.01
+        0.98851402,
+        1.01161944
       ],
       "mixMode": "replace",
       "expectedPattern": "assets/audio/sfx/gacha_golden_reveal_*.ogg",
@@ -155,13 +164,15 @@
     "forge_peg_hit": {
       "urls": [
         "assets/audio/sfx/forge_peg_hit_v1.ogg",
-        "assets/audio/sfx/forge_peg_hit_v2.ogg"
+        "assets/audio/sfx/forge_peg_hit_v2.ogg",
+        "assets/audio/sfx/forge_peg_hit_v3.ogg",
+        "assets/audio/sfx/forge_peg_hit_v4.ogg"
       ],
       "bus": "peg",
-      "gain": 0.26,
+      "gain": 0.237137371,
       "rateRange": [
-        0.92,
-        1.12
+        0.938437997,
+        1.065600502
       ],
       "mixMode": "replace",
       "expectedPattern": "assets/audio/sfx/forge_peg_hit_*.ogg",
@@ -170,13 +181,14 @@
     "forge_orb_showcase": {
       "urls": [
         "assets/audio/sfx/forge_orb_showcase_v1.ogg",
-        "assets/audio/sfx/forge_orb_showcase_v2.ogg"
+        "assets/audio/sfx/forge_orb_showcase_v2.ogg",
+        "assets/audio/sfx/forge_orb_showcase_v3.ogg"
       ],
       "bus": "hall",
-      "gain": 0.38,
+      "gain": 0.316227766,
       "rateRange": [
-        0.96,
-        1.06
+        0.971531941,
+        1.029302237
       ],
       "mixMode": "replace",
       "expectedPattern": "assets/audio/sfx/forge_orb_showcase_*.ogg",
@@ -185,13 +197,14 @@
     "forge_evolve_burst": {
       "urls": [
         "assets/audio/sfx/forge_evolve_burst_v1.ogg",
-        "assets/audio/sfx/forge_evolve_burst_v2.ogg"
+        "assets/audio/sfx/forge_evolve_burst_v2.ogg",
+        "assets/audio/sfx/forge_evolve_burst_v3.ogg"
       ],
       "bus": "hall",
-      "gain": 0.5,
+      "gain": 0.473151259,
       "rateRange": [
-        0.98,
-        1.02
+        0.982820599,
+        1.017479692
       ],
       "mixMode": "replace",
       "expectedPattern": "assets/audio/sfx/forge_evolve_burst_*.ogg",
@@ -200,13 +213,15 @@
     "refine_quench_ok": {
       "urls": [
         "assets/audio/sfx/refine_quench_ok_v1.ogg",
-        "assets/audio/sfx/refine_quench_ok_v2.ogg"
+        "assets/audio/sfx/refine_quench_ok_v2.ogg",
+        "assets/audio/sfx/refine_quench_ok_v3.ogg",
+        "assets/audio/sfx/refine_quench_ok_v4.ogg"
       ],
       "bus": "hall",
-      "gain": 0.48,
+      "gain": 0.421696503,
       "rateRange": [
-        0.98,
-        1.03
+        0.977159968,
+        1.023373892
       ],
       "mixMode": "replace",
       "expectedPattern": "assets/audio/sfx/refine_quench_ok_*.ogg",
@@ -215,13 +230,15 @@
     "refine_crack": {
       "urls": [
         "assets/audio/sfx/refine_crack_v1.ogg",
-        "assets/audio/sfx/refine_crack_v2.ogg"
+        "assets/audio/sfx/refine_crack_v2.ogg",
+        "assets/audio/sfx/refine_crack_v3.ogg",
+        "assets/audio/sfx/refine_crack_v4.ogg"
       ],
       "bus": "peg",
-      "gain": 0.42,
+      "gain": 0.354813389,
       "rateRange": [
-        0.95,
-        1.06
+        0.954841604,
+        1.047294123
       ],
       "mixMode": "replace",
       "expectedPattern": "assets/audio/sfx/refine_crack_*.ogg",
@@ -230,13 +247,15 @@
     "combat_shoot": {
       "urls": [
         "assets/audio/sfx/combat_shoot_v1.ogg",
-        "assets/audio/sfx/combat_shoot_v2.ogg"
+        "assets/audio/sfx/combat_shoot_v2.ogg",
+        "assets/audio/sfx/combat_shoot_v3.ogg",
+        "assets/audio/sfx/combat_shoot_v4.ogg"
       ],
       "bus": "master",
-      "gain": 0.32,
+      "gain": 0.281838293,
       "rateRange": [
-        0.94,
-        1.08
+        0.954841604,
+        1.047294123
       ],
       "mixMode": "layer",
       "expectedPattern": "assets/audio/sfx/combat_shoot_*.ogg",
@@ -245,13 +264,15 @@
     "combat_hit_pyro": {
       "urls": [
         "assets/audio/sfx/combat_hit_pyro_v1.ogg",
-        "assets/audio/sfx/combat_hit_pyro_v2.ogg"
+        "assets/audio/sfx/combat_hit_pyro_v2.ogg",
+        "assets/audio/sfx/combat_hit_pyro_v3.ogg",
+        "assets/audio/sfx/combat_hit_pyro_v4.ogg"
       ],
       "bus": "hall",
-      "gain": 0.36,
+      "gain": 0.281838293,
       "rateRange": [
-        0.92,
-        1.06
+        0.949342121,
+        1.053361036
       ],
       "mixMode": "layer",
       "expectedPattern": "assets/audio/sfx/combat_hit_pyro_*.ogg",
@@ -260,13 +281,15 @@
     "combat_hit_cryo": {
       "urls": [
         "assets/audio/sfx/combat_hit_cryo_v1.ogg",
-        "assets/audio/sfx/combat_hit_cryo_v2.ogg"
+        "assets/audio/sfx/combat_hit_cryo_v2.ogg",
+        "assets/audio/sfx/combat_hit_cryo_v3.ogg",
+        "assets/audio/sfx/combat_hit_cryo_v4.ogg"
       ],
       "bus": "hall",
-      "gain": 0.36,
+      "gain": 0.266072506,
       "rateRange": [
-        0.96,
-        1.1
+        0.954841604,
+        1.047294123
       ],
       "mixMode": "layer",
       "expectedPattern": "assets/audio/sfx/combat_hit_cryo_*.ogg",
@@ -275,13 +298,15 @@
     "combat_hit_lightning": {
       "urls": [
         "assets/audio/sfx/combat_hit_lightning_v1.ogg",
-        "assets/audio/sfx/combat_hit_lightning_v2.ogg"
+        "assets/audio/sfx/combat_hit_lightning_v2.ogg",
+        "assets/audio/sfx/combat_hit_lightning_v3.ogg",
+        "assets/audio/sfx/combat_hit_lightning_v4.ogg"
       ],
       "bus": "hall",
-      "gain": 0.38,
+      "gain": 0.281838293,
       "rateRange": [
-        0.94,
-        1.1
+        0.960372945,
+        1.041262153
       ],
       "mixMode": "layer",
       "expectedPattern": "assets/audio/sfx/combat_hit_lightning_*.ogg",
@@ -290,13 +315,15 @@
     "combat_hit_venom": {
       "urls": [
         "assets/audio/sfx/combat_hit_venom_v1.ogg",
-        "assets/audio/sfx/combat_hit_venom_v2.ogg"
+        "assets/audio/sfx/combat_hit_venom_v2.ogg",
+        "assets/audio/sfx/combat_hit_venom_v3.ogg",
+        "assets/audio/sfx/combat_hit_venom_v4.ogg"
       ],
       "bus": "master",
-      "gain": 0.34,
+      "gain": 0.251188643,
       "rateRange": [
-        0.92,
-        1.06
+        0.949342121,
+        1.053361036
       ],
       "mixMode": "layer",
       "expectedPattern": "assets/audio/sfx/combat_hit_venom_*.ogg",
@@ -305,13 +332,14 @@
     "combat_explosion": {
       "urls": [
         "assets/audio/sfx/combat_explosion_v1.ogg",
-        "assets/audio/sfx/combat_explosion_v2.ogg"
+        "assets/audio/sfx/combat_explosion_v2.ogg",
+        "assets/audio/sfx/combat_explosion_v3.ogg"
       ],
       "bus": "hall",
-      "gain": 0.46,
+      "gain": 0.398107171,
       "rateRange": [
-        0.9,
-        1.06
+        0.954841604,
+        1.047294123
       ],
       "mixMode": "layer",
       "expectedPattern": "assets/audio/sfx/combat_explosion_*.ogg",
@@ -320,13 +348,15 @@
     "ui_brass_click": {
       "urls": [
         "assets/audio/sfx/ui_brass_click_v1.ogg",
-        "assets/audio/sfx/ui_brass_click_v2.ogg"
+        "assets/audio/sfx/ui_brass_click_v2.ogg",
+        "assets/audio/sfx/ui_brass_click_v3.ogg",
+        "assets/audio/sfx/ui_brass_click_v4.ogg"
       ],
       "bus": "peg",
-      "gain": 0.26,
+      "gain": 0.177827941,
       "rateRange": [
-        0.96,
-        1.06
+        0.971531941,
+        1.029302237
       ],
       "mixMode": "replace",
       "expectedPattern": "assets/audio/sfx/ui_brass_click_*.ogg",
@@ -335,13 +365,15 @@
     "anvil_strike": {
       "urls": [
         "assets/audio/sfx/anvil_strike_v1.ogg",
-        "assets/audio/sfx/anvil_strike_v2.ogg"
+        "assets/audio/sfx/anvil_strike_v2.ogg",
+        "assets/audio/sfx/anvil_strike_v3.ogg",
+        "assets/audio/sfx/anvil_strike_v4.ogg"
       ],
       "bus": "hall",
-      "gain": 0.48,
+      "gain": 0.421696503,
       "rateRange": [
-        0.94,
-        1.06
+        0.960372945,
+        1.041262153
       ],
       "mixMode": "replace",
       "expectedPattern": "assets/audio/sfx/anvil_strike_*.ogg",
@@ -350,13 +382,15 @@
     "forge_slot_land": {
       "urls": [
         "assets/audio/sfx/forge_slot_land_v1.ogg",
-        "assets/audio/sfx/forge_slot_land_v2.ogg"
+        "assets/audio/sfx/forge_slot_land_v2.ogg",
+        "assets/audio/sfx/forge_slot_land_v3.ogg",
+        "assets/audio/sfx/forge_slot_land_v4.ogg"
       ],
       "bus": "hall",
-      "gain": 0.38,
+      "gain": 0.316227766,
       "rateRange": [
-        0.94,
-        1.08
+        0.965936329,
+        1.035264924
       ],
       "mixMode": "replace",
       "expectedPattern": "assets/audio/sfx/forge_slot_land_*.ogg",
@@ -365,13 +399,14 @@
     "forge_fever_start": {
       "urls": [
         "assets/audio/sfx/forge_fever_start_v1.ogg",
-        "assets/audio/sfx/forge_fever_start_v2.ogg"
+        "assets/audio/sfx/forge_fever_start_v2.ogg",
+        "assets/audio/sfx/forge_fever_start_v3.ogg"
       ],
       "bus": "hall",
-      "gain": 0.48,
+      "gain": 0.421696503,
       "rateRange": [
-        0.98,
-        1.02
+        0.982820599,
+        1.017479692
       ],
       "mixMode": "replace",
       "expectedPattern": "assets/audio/sfx/forge_fever_start_*.ogg",
@@ -380,17 +415,316 @@
     "fusion_charge": {
       "urls": [
         "assets/audio/sfx/fusion_charge_v1.ogg",
-        "assets/audio/sfx/fusion_charge_v2.ogg"
+        "assets/audio/sfx/fusion_charge_v2.ogg",
+        "assets/audio/sfx/fusion_charge_v3.ogg"
       ],
       "bus": "hall",
-      "gain": 0.42,
+      "gain": 0.354813389,
       "rateRange": [
-        0.96,
-        1.04
+        0.977159968,
+        1.023373892
       ],
       "mixMode": "replace",
       "expectedPattern": "assets/audio/sfx/fusion_charge_*.ogg",
       "label": "融核蓄力环绕共振"
+    },
+    "peg_hit_normal": {
+      "urls": [
+        "assets/audio/sfx/peg_hit_normal_v1.ogg",
+        "assets/audio/sfx/peg_hit_normal_v2.ogg",
+        "assets/audio/sfx/peg_hit_normal_v3.ogg",
+        "assets/audio/sfx/peg_hit_normal_v4.ogg"
+      ],
+      "bus": "peg",
+      "gain": 0.158489319,
+      "rateRange": [
+        0.933032992,
+        1.071773463
+      ],
+      "mixMode": "layer",
+      "expectedPattern": "assets/audio/sfx/peg_hit_normal_*.ogg",
+      "label": "普通碰钉"
+    },
+    "peg_hit_bounce": {
+      "urls": [
+        "assets/audio/sfx/peg_hit_bounce_v1.ogg",
+        "assets/audio/sfx/peg_hit_bounce_v2.ogg",
+        "assets/audio/sfx/peg_hit_bounce_v3.ogg",
+        "assets/audio/sfx/peg_hit_bounce_v4.ogg"
+      ],
+      "bus": "peg",
+      "gain": 0.199526231,
+      "rateRange": [
+        0.943874313,
+        1.059463094
+      ],
+      "mixMode": "layer",
+      "expectedPattern": "assets/audio/sfx/peg_hit_bounce_*.ogg",
+      "label": "强弹跳碰钉"
+    },
+    "combat_hit_normal": {
+      "urls": [
+        "assets/audio/sfx/combat_hit_normal_v1.ogg",
+        "assets/audio/sfx/combat_hit_normal_v2.ogg",
+        "assets/audio/sfx/combat_hit_normal_v3.ogg",
+        "assets/audio/sfx/combat_hit_normal_v4.ogg"
+      ],
+      "bus": "master",
+      "gain": 0.251188643,
+      "rateRange": [
+        0.943874313,
+        1.059463094
+      ],
+      "mixMode": "layer",
+      "expectedPattern": "assets/audio/sfx/combat_hit_normal_*.ogg",
+      "label": "普攻击中"
+    },
+    "combat_hit_critical": {
+      "urls": [
+        "assets/audio/sfx/combat_hit_critical_v1.ogg",
+        "assets/audio/sfx/combat_hit_critical_v2.ogg",
+        "assets/audio/sfx/combat_hit_critical_v3.ogg",
+        "assets/audio/sfx/combat_hit_critical_v4.ogg"
+      ],
+      "bus": "master",
+      "gain": 0.354813389,
+      "rateRange": [
+        0.960372945,
+        1.041262153
+      ],
+      "mixMode": "layer",
+      "expectedPattern": "assets/audio/sfx/combat_hit_critical_*.ogg",
+      "label": "暴击重击"
+    },
+    "combat_slash": {
+      "urls": [
+        "assets/audio/sfx/combat_slash_v1.ogg",
+        "assets/audio/sfx/combat_slash_v2.ogg",
+        "assets/audio/sfx/combat_slash_v3.ogg",
+        "assets/audio/sfx/combat_slash_v4.ogg"
+      ],
+      "bus": "master",
+      "gain": 0.281838293,
+      "rateRange": [
+        0.949342121,
+        1.053361036
+      ],
+      "mixMode": "layer",
+      "expectedPattern": "assets/audio/sfx/combat_slash_*.ogg",
+      "label": "斩击与切风"
+    },
+    "combat_split": {
+      "urls": [
+        "assets/audio/sfx/combat_split_v1.ogg",
+        "assets/audio/sfx/combat_split_v2.ogg",
+        "assets/audio/sfx/combat_split_v3.ogg",
+        "assets/audio/sfx/combat_split_v4.ogg"
+      ],
+      "bus": "peg",
+      "gain": 0.251188643,
+      "rateRange": [
+        0.954841604,
+        1.047294123
+      ],
+      "mixMode": "layer",
+      "expectedPattern": "assets/audio/sfx/combat_split_*.ogg",
+      "label": "弹体分裂"
+    },
+    "combat_shatter": {
+      "urls": [
+        "assets/audio/sfx/combat_shatter_v1.ogg",
+        "assets/audio/sfx/combat_shatter_v2.ogg",
+        "assets/audio/sfx/combat_shatter_v3.ogg",
+        "assets/audio/sfx/combat_shatter_v4.ogg"
+      ],
+      "bus": "hall",
+      "gain": 0.316227766,
+      "rateRange": [
+        0.938437997,
+        1.065600502
+      ],
+      "mixMode": "layer",
+      "expectedPattern": "assets/audio/sfx/combat_shatter_*.ogg",
+      "label": "冰碎与破裂"
+    },
+    "pickup_collect": {
+      "urls": [
+        "assets/audio/sfx/pickup_collect_v1.ogg",
+        "assets/audio/sfx/pickup_collect_v2.ogg",
+        "assets/audio/sfx/pickup_collect_v3.ogg",
+        "assets/audio/sfx/pickup_collect_v4.ogg"
+      ],
+      "bus": "peg",
+      "gain": 0.199526231,
+      "rateRange": [
+        0.965936329,
+        1.035264924
+      ],
+      "mixMode": "layer",
+      "expectedPattern": "assets/audio/sfx/pickup_collect_*.ogg",
+      "label": "收集与入袋"
+    },
+    "pickup_powerup": {
+      "urls": [
+        "assets/audio/sfx/pickup_powerup_v1.ogg",
+        "assets/audio/sfx/pickup_powerup_v2.ogg",
+        "assets/audio/sfx/pickup_powerup_v3.ogg",
+        "assets/audio/sfx/pickup_powerup_v4.ogg"
+      ],
+      "bus": "hall",
+      "gain": 0.281838293,
+      "rateRange": [
+        0.971531941,
+        1.029302237
+      ],
+      "mixMode": "layer",
+      "expectedPattern": "assets/audio/sfx/pickup_powerup_*.ogg",
+      "label": "强化获得"
+    },
+    "boss_entrance": {
+      "urls": [
+        "assets/audio/sfx/boss_entrance_v1.ogg",
+        "assets/audio/sfx/boss_entrance_v2.ogg",
+        "assets/audio/sfx/boss_entrance_v3.ogg"
+      ],
+      "bus": "hall",
+      "gain": 0.421696503,
+      "rateRange": [
+        0.977159968,
+        1.023373892
+      ],
+      "mixMode": "layer",
+      "expectedPattern": "assets/audio/sfx/boss_entrance_*.ogg",
+      "label": "首领登场"
+    },
+    "boss_break": {
+      "urls": [
+        "assets/audio/sfx/boss_break_v1.ogg",
+        "assets/audio/sfx/boss_break_v2.ogg",
+        "assets/audio/sfx/boss_break_v3.ogg"
+      ],
+      "bus": "hall",
+      "gain": 0.398107171,
+      "rateRange": [
+        0.960372945,
+        1.041262153
+      ],
+      "mixMode": "layer",
+      "expectedPattern": "assets/audio/sfx/boss_break_*.ogg",
+      "label": "首领破防"
+    },
+    "boss_enrage": {
+      "urls": [
+        "assets/audio/sfx/boss_enrage_v1.ogg",
+        "assets/audio/sfx/boss_enrage_v2.ogg",
+        "assets/audio/sfx/boss_enrage_v3.ogg"
+      ],
+      "bus": "hall",
+      "gain": 0.398107171,
+      "rateRange": [
+        0.977159968,
+        1.023373892
+      ],
+      "mixMode": "layer",
+      "expectedPattern": "assets/audio/sfx/boss_enrage_*.ogg",
+      "label": "狂暴转段"
+    },
+    "boss_defeat": {
+      "urls": [
+        "assets/audio/sfx/boss_defeat_v1.ogg",
+        "assets/audio/sfx/boss_defeat_v2.ogg",
+        "assets/audio/sfx/boss_defeat_v3.ogg"
+      ],
+      "bus": "hall",
+      "gain": 0.446683592,
+      "rateRange": [
+        0.977159968,
+        1.023373892
+      ],
+      "mixMode": "layer",
+      "expectedPattern": "assets/audio/sfx/boss_defeat_*.ogg",
+      "label": "首领击杀"
+    },
+    "boss_warning": {
+      "urls": [
+        "assets/audio/sfx/boss_warning_v1.ogg",
+        "assets/audio/sfx/boss_warning_v2.ogg",
+        "assets/audio/sfx/boss_warning_v3.ogg"
+      ],
+      "bus": "hall",
+      "gain": 0.375837404,
+      "rateRange": [
+        0.991373087,
+        1.008701984
+      ],
+      "mixMode": "layer",
+      "expectedPattern": "assets/audio/sfx/boss_warning_*.ogg",
+      "label": "首领动作预警"
+    },
+    "shop_merchant_arrival": {
+      "urls": [
+        "assets/audio/sfx/shop_merchant_arrival_v1.ogg",
+        "assets/audio/sfx/shop_merchant_arrival_v2.ogg",
+        "assets/audio/sfx/shop_merchant_arrival_v3.ogg"
+      ],
+      "bus": "hall",
+      "gain": 0.281838293,
+      "rateRange": [
+        0.977159968,
+        1.023373892
+      ],
+      "mixMode": "layer",
+      "expectedPattern": "assets/audio/sfx/shop_merchant_arrival_*.ogg",
+      "label": "商人抵达"
+    },
+    "shop_purchase": {
+      "urls": [
+        "assets/audio/sfx/shop_purchase_v1.ogg",
+        "assets/audio/sfx/shop_purchase_v2.ogg",
+        "assets/audio/sfx/shop_purchase_v3.ogg"
+      ],
+      "bus": "peg",
+      "gain": 0.223872114,
+      "rateRange": [
+        0.971531941,
+        1.029302237
+      ],
+      "mixMode": "layer",
+      "expectedPattern": "assets/audio/sfx/shop_purchase_*.ogg",
+      "label": "交易确认"
+    },
+    "crystal_parry": {
+      "urls": [
+        "assets/audio/sfx/crystal_parry_v1.ogg",
+        "assets/audio/sfx/crystal_parry_v2.ogg",
+        "assets/audio/sfx/crystal_parry_v3.ogg",
+        "assets/audio/sfx/crystal_parry_v4.ogg"
+      ],
+      "bus": "hall",
+      "gain": 0.354813389,
+      "rateRange": [
+        0.965936329,
+        1.035264924
+      ],
+      "mixMode": "layer",
+      "expectedPattern": "assets/audio/sfx/crystal_parry_*.ogg",
+      "label": "水晶弹反"
+    },
+    "danger_heartbeat": {
+      "urls": [
+        "assets/audio/sfx/danger_heartbeat_v1.ogg",
+        "assets/audio/sfx/danger_heartbeat_v2.ogg",
+        "assets/audio/sfx/danger_heartbeat_v3.ogg"
+      ],
+      "bus": "master",
+      "gain": 0.158489319,
+      "rateRange": [
+        0.982820599,
+        1.017479692
+      ],
+      "mixMode": "layer",
+      "expectedPattern": "assets/audio/sfx/danger_heartbeat_*.ogg",
+      "label": "危险心跳"
     }
   }
 }

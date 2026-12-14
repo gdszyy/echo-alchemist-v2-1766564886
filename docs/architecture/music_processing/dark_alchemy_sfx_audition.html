@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>炼金拟音台 · Echo Alchemist</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./dark_alchemy_sfx_audition.css">
+</head>
+<body>
+  <header>
+    <div class="brand"><span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+      <div><small>ECHO ALCHEMIST</small><h1>炼金拟音台</h1></div>
+    </div>
+    <div class="controls">
+      <button id="start" class="accent">启用音频</button>
+      <button id="mute" aria-pressed="false">静音</button>
+      <label>音量 <input type="range" min="0" max="100" value="80" id="volume"></label>
+      <output id="readiness">正在读取清单</output>
+    </div>
+  </header>
+  <main>
+    <section class="library" aria-label="音效库">
+      <div class="section-head"><h2>音效库 <span id="count"></span></h2>
+        <input id="search" type="search" placeholder="搜索用途或 ID" aria-label="搜索音效">
+      </div>
+      <nav id="groups" aria-label="音效分类"></nav>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>音效</th><th>总线 / 模式</th><th>冷却 ms</th><th>变体</th></tr></thead>
+          <tbody id="slots"></tbody>
+        </table>
+        <p id="empty" hidden>没有匹配的音效</p>
+      </div>
+    </section>
+    <section class="console" aria-label="声部试听">
+      <div class="section-head">
+        <div><small id="slot-id"></small><h2 id="title">选择音效</h2></div>
+        <button id="stop">停止</button>
+      </div>
+      <div id="stats"></div>
+      <div class="modes">
+        <button data-mode="hybrid" class="accent">▶ 正式混合</button>
+        <button data-mode="synth">▶ 纯合成回退</button>
+        <button id="again">再次触发</button>
+      </div>
+      <div class="section-head"><h3>单独试听 Foley</h3>
+        <div class="group"><button id="cycle">顺序连播</button><button id="blind">随机盲听</button></div>
+      </div>
+      <div id="takes"></div>
+      <details id="audit">
+        <summary>来源与波形测量</summary>
+        <div id="correlation"></div>
+        <div id="credits"></div>
+      </details>
+      <div class="stress">
+        <label>连击 <select id="hz"><option>10 Hz</option><option>20 Hz</option><option>40 Hz</option></select></label>
+        <button id="burst">开始连击</button>
+        <button id="critical">插入暴击</button>
+        <button id="warning">插入预警</button>
+      </div>
+      <div class="meter">
+        <span id="activity" role="status">点击变体或播放模式开始试听</span>
+        <output id="budget"></output>
+      </div>
+    </section>
+  </main>
+  <script type="module" src="./dark_alchemy_sfx_audition.js"></script>
+</body>
+</html>

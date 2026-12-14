@@ -75,7 +75,38 @@ export const EXTENDED_ALCHEMY_SFX_SLOTS = Object.freeze({
     forge_slot_land: Object.freeze({ bus: 'hall', gain: 0.38, rateRange: [0.94, 1.08], mixMode: 'replace', label: '炼金倍率槽落袋撞击与水晶确认' }),
     forge_fever_start: Object.freeze({ bus: 'hall', gain: 0.48, rateRange: [0.98, 1.02], mixMode: 'replace', label: '炼金倍率熔炉狂热点火涌动' }),
     fusion_charge: Object.freeze({ bus: 'hall', gain: 0.42, rateRange: [0.96, 1.04], mixMode: 'replace', label: '融核蓄力环绕共振' }),
+    peg_hit_normal: Object.freeze({ bus: 'peg', gain: 0.158489319, rateRange: [0.933032992, 1.071773463], mixMode: 'layer', label: '普通碰钉' }),
+    peg_hit_bounce: Object.freeze({ bus: 'peg', gain: 0.199526231, rateRange: [0.943874313, 1.059463094], mixMode: 'layer', label: '强弹跳碰钉' }),
+    combat_hit_normal: Object.freeze({ bus: 'master', gain: 0.251188643, rateRange: [0.943874313, 1.059463094], mixMode: 'layer', label: '普攻击中' }),
+    combat_hit_critical: Object.freeze({ bus: 'master', gain: 0.354813389, rateRange: [0.960372945, 1.041262153], mixMode: 'layer', label: '暴击重击' }),
+    combat_slash: Object.freeze({ bus: 'master', gain: 0.281838293, rateRange: [0.949342121, 1.053361036], mixMode: 'layer', label: '斩击与切风' }),
+    combat_split: Object.freeze({ bus: 'peg', gain: 0.251188643, rateRange: [0.954841604, 1.047294123], mixMode: 'layer', label: '弹体分裂' }),
+    combat_shatter: Object.freeze({ bus: 'hall', gain: 0.316227766, rateRange: [0.938437997, 1.065600502], mixMode: 'layer', label: '冰碎与破裂' }),
+    pickup_collect: Object.freeze({ bus: 'peg', gain: 0.199526231, rateRange: [0.965936329, 1.035264924], mixMode: 'layer', label: '收集与入袋' }),
+    pickup_powerup: Object.freeze({ bus: 'hall', gain: 0.281838293, rateRange: [0.971531941, 1.029302237], mixMode: 'layer', label: '强化获得' }),
+    boss_entrance: Object.freeze({ bus: 'hall', gain: 0.421696503, rateRange: [0.977159968, 1.023373892], mixMode: 'layer', label: '首领登场' }),
+    boss_break: Object.freeze({ bus: 'hall', gain: 0.398107171, rateRange: [0.960372945, 1.041262153], mixMode: 'layer', label: '首领破防' }),
+    boss_enrage: Object.freeze({ bus: 'hall', gain: 0.398107171, rateRange: [0.977159968, 1.023373892], mixMode: 'layer', label: '狂暴转段' }),
+    boss_defeat: Object.freeze({ bus: 'hall', gain: 0.446683592, rateRange: [0.977159968, 1.023373892], mixMode: 'layer', label: '首领击杀' }),
+    boss_warning: Object.freeze({ bus: 'hall', gain: 0.375837404, rateRange: [0.991373087, 1.008701984], mixMode: 'layer', label: '首领动作预警' }),
+    shop_merchant_arrival: Object.freeze({ bus: 'hall', gain: 0.281838293, rateRange: [0.977159968, 1.023373892], mixMode: 'layer', label: '商人抵达' }),
+    shop_purchase: Object.freeze({ bus: 'peg', gain: 0.223872114, rateRange: [0.971531941, 1.029302237], mixMode: 'layer', label: '交易确认' }),
+    crystal_parry: Object.freeze({ bus: 'hall', gain: 0.354813389, rateRange: [0.965936329, 1.035264924], mixMode: 'layer', label: '水晶弹反' }),
+    danger_heartbeat: Object.freeze({ bus: 'master', gain: 0.158489319, rateRange: [0.982820599, 1.017479692], mixMode: 'layer', label: '危险心跳' }),
 });
+
+// T0 基础双变体，T1 新高频与危险提示各一条。其余在槽位首次使用时补齐。
+export const SFX_PRELOAD = Object.freeze({
+    fetchLimit: 4,
+    decodeLimit: 2,
+    baseVariants: 2,
+    firstUse: Object.freeze([
+        'peg_hit_normal', 'peg_hit_bounce', 'combat_hit_normal', 'combat_hit_critical',
+        'combat_slash', 'combat_split', 'combat_shatter', 'pickup_collect', 'pickup_powerup',
+        'boss_warning', 'crystal_parry', 'danger_heartbeat',
+    ]),
+});
+
 
 /**
  * 读取当前音源模式（优先 URL ?audioMode=synth|hybrid，其次 localStorage，默认 'hybrid'）
@@ -117,20 +148,44 @@ export function setAudioPackModeStorage(mode) {
 }
 
 function normalizeUrl(value) {
-    if (typeof value !== 'string') return null;
+    // URL() strips tabs and newlines. Reject them before trimming or parsing.
+    if (typeof value !== 'string' || /[\u0000-\u001f\u007f-\u009f]/.test(value)) return null;
     const trimmed = value.trim();
-    return trimmed.length > 0 ? trimmed : null;
+    if (!trimmed) return null;
+    try {
+        // Validate only. Keep the relative path used by the game's asset resolver.
+        const url = new URL(trimmed, 'https://audio.invalid/');
+        if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return null;
+        return trimmed;
+    } catch {
+        return null;
+    }
+}
+
+function isSlot(value) {
+    return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function slotUrls(entry) {
+    return (Array.isArray(entry.urls) ? entry.urls : [entry.url]).map(normalizeUrl).filter(Boolean);
+}
+
+function safeFiniteNumber(value) {
+    // Never invoke coercion hooks on untrusted objects from a pack.
+    if (typeof value !== 'number' && !(typeof value === 'string' && value.trim())) return NaN;
+    const n = Number(value);
+    return Number.isFinite(n) ? n : NaN;
 }
 
 function normalizeGain(value, fallback) {
-    const n = Number(value);
+    const n = safeFiniteNumber(value);
     return Number.isFinite(n) ? Math.max(0.02, Math.min(2.0, n)) : fallback;
 }
 
 function normalizeRateRange(value, fallback) {
     if (Array.isArray(value) && value.length >= 2) {
-        const lo = Number(value[0]);
-        const hi = Number(value[1]);
+        const lo = safeFiniteNumber(value[0]);
+        const hi = safeFiniteNumber(value[1]);
         if (Number.isFinite(lo) && Number.isFinite(hi) && lo > 0 && hi >= lo) {
             return [Math.max(0.5, lo), Math.min(2.0, hi)];
         }
@@ -146,14 +201,18 @@ export function normalizeAudioPackManifest(raw = null, loaded = false) {
     const stems = {};
     for (const [key, def] of Object.entries(DARK_ALCHEMY_STEM_SLOTS)) {
         const entry = src.stems?.[key] ?? {};
+        const bpm = safeFiniteNumber(entry.bpm);
+        const firstBeat = safeFiniteNumber(entry.firstBeat);
+        const loopStart = safeFiniteNumber(entry.loopStart);
+        const loopEnd = safeFiniteNumber(entry.loopEnd);
         stems[key] = {
             key,
             url: normalizeUrl(entry.url),
-            bpm: Number(entry.bpm)>=40 && Number(entry.bpm)<=240 ? Number(entry.bpm) : def.bpm,
+            bpm: bpm >= 40 && bpm <= 240 ? bpm : def.bpm,
             profileId: typeof entry.profileId==='string' ? entry.profileId : key,
-            firstBeat: Number(entry.firstBeat)>=0 && Number.isFinite(Number(entry.firstBeat)) ? Number(entry.firstBeat) : null,
-            loopStart: Number.isFinite(Number(entry.loopStart)) && Number(entry.loopStart) >= 0 ? Number(entry.loopStart) : 0,
-            loopEnd: Number.isFinite(Number(entry.loopEnd)) && Number(entry.loopEnd) > 0 ? Number(entry.loopEnd) : null,
+            firstBeat: firstBeat >= 0 ? firstBeat : null,
+            loopStart: loopStart >= 0 ? loopStart : 0,
+            loopEnd: loopEnd > 0 ? loopEnd : null,
             gain: normalizeGain(entry.gain, def.gain),
             expectedFile: entry.expectedFile || def.expectedFile,
             fallback: entry.fallback || def.fallback,
@@ -171,12 +230,15 @@ export function normalizeAudioPackManifest(raw = null, loaded = false) {
             } else if (typeof entry === 'object') {
                 const u = normalizeUrl(entry.url);
                 if (u) {
+                    const bpm = safeFiniteNumber(entry.bpm);
+                    const loopStart = safeFiniteNumber(entry.loopStart);
+                    const loopEnd = safeFiniteNumber(entry.loopEnd);
                     bossThemes[bossKey] = {
                         url: u,
-                        bpm: Number(entry.bpm)>=40 && Number(entry.bpm)<=240 ? Number(entry.bpm) : null,
+                        bpm: bpm >= 40 && bpm <= 240 ? bpm : null,
                         gain: normalizeGain(entry.gain, 0.84),
-                        loopStart: Number.isFinite(Number(entry.loopStart)) && Number(entry.loopStart) >= 0 ? Number(entry.loopStart) : 0,
-                        loopEnd: Number.isFinite(Number(entry.loopEnd)) && Number(entry.loopEnd) > 0 ? Number(entry.loopEnd) : null,
+                        loopStart: loopStart >= 0 ? loopStart : 0,
+                        loopEnd: loopEnd > 0 ? loopEnd : null,
                     };
                 }
             }
@@ -185,14 +247,10 @@ export function normalizeAudioPackManifest(raw = null, loaded = false) {
 
     const sfx = {};
     for (const [slotId, def] of Object.entries(DARK_ALCHEMY_SFX_SLOTS)) {
-        const entry = src.sfx && typeof src.sfx[slotId] === 'object' ? src.sfx[slotId] : {};
-        const rawUrls = Array.isArray(entry.urls)
-            ? entry.urls
-            : (typeof entry.url === 'string' ? [entry.url] : []);
-        const urls = rawUrls.map(normalizeUrl).filter(Boolean);
+        const entry = isSlot(src.sfx?.[slotId]) ? src.sfx[slotId] : {};
         sfx[slotId] = {
             slotId,
-            urls,
+            urls: slotUrls(entry),
             bus: entry.bus === 'master' || entry.bus === 'peg' || entry.bus === 'hall' ? entry.bus : def.bus,
             gain: normalizeGain(entry.gain, def.gain),
             rateRange: normalizeRateRange(entry.rateRange, def.rateRange),
@@ -203,11 +261,13 @@ export function normalizeAudioPackManifest(raw = null, loaded = false) {
 
     // 也支持清单中扩展自定义 SFX 槽位（优先继承 EXTENDED_ALCHEMY_SFX_SLOTS 预设）
     if (src.sfx && typeof src.sfx === 'object') {
-        for (const [slotId, entry] of Object.entries(src.sfx)) {
-            if (sfx[slotId] || !entry || typeof entry !== 'object') continue;
+        for (const [slotId, rawEntry] of Object.entries(src.sfx)) {
+            if (sfx[slotId]) continue;
             const extDef = EXTENDED_ALCHEMY_SFX_SLOTS[slotId] || null;
-            const urls = (Array.isArray(entry.urls) ? entry.urls : [entry.url]).map(normalizeUrl).filter(Boolean);
-            if (urls.length === 0) continue;
+            const entry = isSlot(rawEntry) ? rawEntry : {};
+            const urls = slotUrls(entry);
+            // Keep declared extensions addressable even when their assets are unavailable.
+            if (!extDef && urls.length === 0) continue;
             sfx[slotId] = {
                 slotId,
                 urls,
@@ -223,7 +283,7 @@ export function normalizeAudioPackManifest(raw = null, loaded = false) {
     return {
         loaded: !!loaded,
         musicalSpec: { ...src.musicalSpec, bpms:Object.fromEntries(Object.entries(stems).map(([key,s])=>[key,s.bpm])) },
-        schemaVersion: Number(src.schemaVersion) || 1,
+        schemaVersion: safeFiniteNumber(src.schemaVersion) || 1,
         packName: typeof src.packName === 'string' && src.packName ? src.packName : 'dark-alchemy-scheme-c',
         version: typeof src.version === 'string' ? src.version : '13.7.0',
         stems,

@@ -1,7 +1,9 @@
 import { localAudioEnabled } from './render/local_audio.js';
+import { SfxPackLoader } from './audio/sfx_pack_loader.js';
 import { installPeakLimiter } from './audio/bgm_mix.js';
 import {
     DARK_ALCHEMY_SFX_SLOTS,
+    EXTENDED_ALCHEMY_SFX_SLOTS,
     DEFAULT_AUDIO_MANIFEST_URL,
     fetchAudioPackManifest,
     getAudioPackMode,
@@ -135,6 +137,13 @@ class SoundManager {
             throw new Error('Web Audio API is unavailable in this environment');
         }
         this.ctx = options.ctx || new AudioCtx();
+        this._ownsContext = !options.ctx;
+        this._disposed = false;
+        this._voiceReleases = new Map();
+        this._eventIds = new Map();
+        this._onSfxEvent = options.onSfxEvent;
+        this._sfxVoiceId = 0;
+        this._packRequest = 0;
         this._fetchImpl = options.fetchImpl || (typeof fetch === 'function' ? fetch.bind(globalThis) : null);
         this.muted = false;
         this.sfxVolume = 1.0;
@@ -214,7 +223,8 @@ class SoundManager {
         this.dcBlocker.connect(this.masterGain);
         this.masterGain.connect(this.compressor);
         this.compressor.connect(this.ctx.destination);
-        this.masterReady=installPeakLimiter(this.ctx,this.compressor,this.ctx.destination).then(node=>{
+        this.masterReady=installPeakLimiter(this.ctx, this.compressor, this.ctx.destination, () => this._disposed).then(node => {
+            if (this._disposed) node?.disconnect();
             this.masterLimiter=node;
             return !!node;
         });
@@ -313,14 +323,15 @@ class SoundManager {
             ? options.audioPackMode
             : getAudioPackMode();
         this.audioPackManifest = normalizeAudioPackManifest(null, false);
-        this.packBuffers = new Map();
-        this.packLoadPromises = new Map();
-        this.packFailedUrls = new Set();
+        this._sfxLoader = new SfxPackLoader(this.ctx, this._fetchImpl);
+        this.packBuffers = this._sfxLoader.buffers;
+        this.packLoadPromises = this._sfxLoader.pending;
+        this.packFailedUrls = this._sfxLoader.failed;
         this.packRoundRobin = {};
         if (options.manifest) {
-            this.applyProductionAudioPack(options.manifest);
+            this.packReady = this.applyProductionAudioPack(options.manifest);
         } else if (options.autoLoadManifest !== false) {
-            this.loadProductionAudioPack(options.manifestUrl || DEFAULT_AUDIO_MANIFEST_URL);
+            this.packReady = this.loadProductionAudioPack(options.manifestUrl || DEFAULT_AUDIO_MANIFEST_URL, { preload: 'critical' });
         }
     }
 
@@ -415,6 +426,7 @@ class SoundManager {
         } else {
             outNode.connect(this.sfxGain);
         }
+        return outNode;
     }
 
     _ensureContextActive() {
@@ -450,7 +462,7 @@ class SoundManager {
     }
 
     _canSpawnVoice(priority = 'normal') {
-        if (this.muted || !this.ctx) return false;
+        if (this._disposed || this.muted || !this.ctx) return false;
         this._ensureContextActive();
         const total = this._activeNormalVoices + this._activeHighVoices;
         if (priority === 'high') {
@@ -459,7 +471,7 @@ class SoundManager {
         return this._activeNormalVoices < MAX_NORMAL_VOICES && total < MAX_ACTIVE_VOICES;
     }
 
-    _trackVoice(sourceNode, priority = 'normal') {
+    _trackVoice(sourceNode, priority = 'normal', nodes = [], onEnd = null) {
         const bucket = priority === 'high' ? '_activeHighVoices' : '_activeNormalVoices';
         this[bucket] += 1;
         this._activeVoices = this._activeNormalVoices + this._activeHighVoices;
@@ -469,9 +481,15 @@ class SoundManager {
             released = true;
             this[bucket] = Math.max(0, this[bucket] - 1);
             this._activeVoices = this._activeNormalVoices + this._activeHighVoices;
-            try { sourceNode.disconnect(); } catch { /* ignore */ }
+            this._voiceReleases.delete(sourceNode);
+            sourceNode.onended = null;
+            for (const node of new Set([sourceNode, ...nodes])) {
+                try { node.disconnect(); } catch { /* already detached */ }
+            }
+            onEnd?.();
         };
         try {
+            this._voiceReleases.set(sourceNode, release);
             sourceNode.onended = release;
         } catch { /* ignore */ }
         return release;
@@ -524,7 +542,7 @@ class SoundManager {
     _checkCooldown(key, ms) {
         if (!ms || ms <= 0) return true;
         const now = nowPerfMs();
-        if (this.lastPlayTime[key] && now - this.lastPlayTime[key] < ms) return false;
+        if (now - this.lastPlayTime[key] < ms) return false;
         this.lastPlayTime[key] = now;
         return true;
     }
@@ -556,147 +574,169 @@ class SoundManager {
         return this.audioPackMode;
     }
 
-    loadProductionAudioPack(manifestUrl = DEFAULT_AUDIO_MANIFEST_URL) {
+    loadProductionAudioPack(manifestUrl = DEFAULT_AUDIO_MANIFEST_URL, options = {}) {
+        const request = ++this._packRequest;
         return fetchAudioPackManifest(manifestUrl)
-            .then((manifest) => this.applyProductionAudioPack(manifest))
+            .then(manifest => request === this._packRequest
+                ? this.applyProductionAudioPack(manifest, options) : this.audioPackManifest)
             .catch(() => this.audioPackManifest);
     }
 
-    applyProductionAudioPack(manifest) {
+    async applyProductionAudioPack(manifest, { preload = 'all' } = {}) {
+        if (this._disposed) return this.audioPackManifest;
+        this._packRequest++;
         this.audioPackManifest = normalizeAudioPackManifest(manifest, !!manifest?.loaded);
-        const urls = new Set();
-        for (const entry of Object.values(this.audioPackManifest.sfx || {})) {
-            if (!entry || !Array.isArray(entry.urls)) continue;
-            for (const u of entry.urls) {
-                if (u) urls.add(u);
+        const previous = this._sfxLoader.key;
+        const ready = this._sfxLoader.prepare(this.audioPackManifest, preload);
+        if (previous !== this._sfxLoader.key) this.packRoundRobin = {};
+        const current = this.audioPackManifest;
+        await ready;
+        if (this._onSfxEvent && current === this.audioPackManifest) {
+            for (const [id, slot] of Object.entries(current.sfx)) {
+                const urls = slot.urls.filter(url => this.packBuffers.has(url));
+                if (urls.length) this._sfxEvent('ready', id, { urls, readyCount: urls.length });
             }
         }
-        const tasks = [];
-        for (const u of urls) {
-            tasks.push(this._loadPackAudioUrl(u));
-        }
-        return Promise.all(tasks).then(() => this.audioPackManifest);
+        return this.audioPackManifest;
     }
 
     _loadPackAudioUrl(url) {
-        if (!url) return Promise.resolve(null);
-        if (this.packBuffers.has(url)) return Promise.resolve(this.packBuffers.get(url));
-        if (this.packLoadPromises.has(url)) return this.packLoadPromises.get(url);
-        if (this.packFailedUrls.has(url)) return Promise.resolve(null);
-        if (!this._fetchImpl || typeof this.ctx.decodeAudioData !== 'function') {
-            return Promise.resolve(null);
-        }
-        const promise = Promise.resolve()
-            .then(() => this._fetchImpl(url))
-            .then((res) => {
-                if (!res || !res.ok) throw new Error(`HTTP ${res ? res.status : 'ERR'}`);
-                return res.arrayBuffer();
-            })
-            .then((ab) => this.ctx.decodeAudioData(ab))
-            .then((buffer) => {
-                this.packBuffers.set(url, buffer);
-                return buffer;
-            })
-            .catch(() => {
-                this.packFailedUrls.add(url);
-                return null;
-            })
-            .finally(() => {
-                this.packLoadPromises.delete(url);
-            });
-        this.packLoadPromises.set(url, promise);
-        return promise;
+        return this._sfxLoader.load(url);
     }
 
-    /**
-     * 尝试触发方案 C 生产级暗黑炼金 Foley 槽位：
-     * - 'replaced'：已成功播放采样且槽位配置为替换模式（调用方可直接返回，不再叠合成层）
-     * - 'layered'：已成功播放采样且槽位配置为叠层模式（调用方继续叠轻柔谐波胶水）
-     * - false：当前处于纯合成模式，或该槽位尚未装入/解码采样（调用方无缝走 Ver 13.5 合成引擎）
-     */
-    _playFoleySlot(slotId, options = {}) {
-        if (this.muted || this.audioPackMode !== 'hybrid') return false;
-        this._ensureContextActive();
-        const slot = this.audioPackManifest?.sfx?.[slotId];
-        if (!slot || !Array.isArray(slot.urls) || slot.urls.length === 0) return false;
+    _sfxEvent(type, slotId, details) {
+        if (!this._onSfxEvent) return;
+        try { this._onSfxEvent({ type, slotId, ...details }); } catch { /* instrumentation is optional */ }
+    }
 
-        const readyUrls = slot.urls.filter((u) => this.packBuffers.has(u));
-        if (readyUrls.length === 0) {
-            // 若清单中有 URL 但仍在解码，温和触发一次预载并先走合成回退
-            slot.urls.forEach((u) => {
-                if (!this.packFailedUrls.has(u) && !this.packLoadPromises.has(u)) {
-                    this._loadPackAudioUrl(u);
-                }
-            });
+    // Only successful starts consume a turn. Keep the cursor in manifest order
+    // even when individual variants finish decoding out of order.
+    _playFoleySlot(slotId, options = {}) {
+        if (this._disposed || this.muted || this.audioPackMode !== 'hybrid') return false;
+        const slot = this.audioPackManifest.sfx[slotId];
+        if (!slot?.urls.length) {
+            this._sfxEvent('fallback', slotId, { reason: 'missing', synthUsed: true });
             return false;
         }
-
-        const cooldown = Number(options.cooldown) || 0;
-        if (cooldown > 0 && !this._checkCooldown(`foley:${slotId}`, cooldown)) return slot.mixMode === 'replace' ? 'replaced' : 'layered';
-        if (!this._canSpawnVoice(options.priority || 'normal')) return false;
-
-        const cursor = this.packRoundRobin[slotId] || 0;
-        const url = readyUrls[cursor % readyUrls.length];
-        this.packRoundRobin[slotId] = (cursor + 1) % readyUrls.length;
-        const buffer = this.packBuffers.get(url);
-        if (!buffer) return false;
-
-        try {
-            const now = this.ctx.currentTime;
-            const startAt = now + Math.max(0, Number(options.delay) || 0);
-            const source = this.ctx.createBufferSource();
-            const gain = this.ctx.createGain();
-            source.buffer = buffer;
-
-            const rateRange = options.rate || slot.rateRange || [0.96, 1.04];
-            const rateMul = Number.isFinite(Number(options.rateMul)) ? Number(options.rateMul) : 1.0;
-            const resolvedRate = clamp(this._resolveRange(rateRange) * rateMul, 0.5, 2.0);
-            source.playbackRate.setValueAtTime(resolvedRate, startAt);
-
-            const baseVol = options.volume !== undefined ? this._resolveRange(options.volume) : slot.gain;
-            const volMul = Number.isFinite(Number(options.volumeMul)) ? Number(options.volumeMul) : 1.0;
-            gain.gain.setValueAtTime(clamp(baseVol * volMul, 0.01, 1.2), startAt);
-            if (options.fadeOut) {
-                gain.gain.exponentialRampToValueAtTime(0.001, startAt + options.fadeOut);
+        const { urls, mixMode } = slot;
+        const priority = options.priority || 'normal';
+        const cursor = this.packRoundRobin[slotId] ?? 0;
+        let index = -1;
+        for (let i = 0; i < urls.length; i++) {
+            const candidate = (cursor + i) % urls.length;
+            const url = urls[candidate];
+            if (!this.packBuffers.has(url)) {
+                if (!this.packFailedUrls.has(url) && !this.packLoadPromises.has(url)) this._loadPackAudioUrl(url);
+            } else if (index < 0 && (!options.variant || options.variant === candidate + 1)) {
+                index = candidate;
             }
-
+        }
+        if (index < 0) {
+            this._sfxEvent('fallback', slotId, { reason: 'not-ready', synthUsed: !options.variant });
+            return false;
+        }
+        const result = mixMode === 'replace' ? 'replaced' : 'layered';
+        const cooldown = Number(options.cooldown) || 0;
+        const key = 'foley:' + (options.cooldownKey ?? slotId);
+        const now = nowPerfMs();
+        if (cooldown && now - this.lastPlayTime[key] < cooldown) {
+            this._sfxEvent('skip', slotId, { reason: 'cooldown', cooldownRemainingMs: cooldown - (now - this.lastPlayTime[key]) });
+            return result;
+        }
+        if (!this._canSpawnVoice(priority)) {
+            this._sfxEvent('skip', slotId, { reason: 'pool' });
+            return false;
+        }
+        let source, gain, release;
+        try {
+            const startAt = this.ctx.currentTime + Math.max(0, Number(options.delay) || 0);
+            source = this.ctx.createBufferSource();
+            gain = this.ctx.createGain();
+            source.buffer = this.packBuffers.get(urls[index]);
+            const rate = clamp(this._resolveRange(options.rate ?? slot.rateRange) * (options.rateMul ?? 1), 0.5, 2);
+            const volume = clamp(this._resolveRange(options.volume ?? slot.gain) * (options.volumeMul ?? 1), 0.01, 1.2);
+            const pan = clamp(options.pan || 0, -0.85, 0.85);
+            source.playbackRate.setValueAtTime(rate, startAt);
+            gain.gain.setValueAtTime(volume, startAt);
+            if (options.fadeOut) gain.gain.exponentialRampToValueAtTime(0.001, startAt + options.fadeOut);
             source.connect(gain);
-            this._connectOutput(gain, options.output || slot.bus || 'master', options.pan || 0);
-            this._trackVoice(source, options.priority || 'normal');
+            const output = this._connectOutput(gain, options.output || slot.bus, pan);
+            const voiceId = ++this._sfxVoiceId;
+            let started = false;
+            release = this._trackVoice(source, priority, [gain, output], this._onSfxEvent ? () => {
+                if (started) this._sfxEvent('ended', slotId, { voiceId, duration: Math.max(0, this.ctx.currentTime - startAt) });
+            } : null);
             source.start(startAt);
+            started = true;
             if (options.duration) source.stop(startAt + options.duration);
-            return slot.mixMode === 'replace' ? 'replaced' : 'layered';
+            if (!options.variant) this.packRoundRobin[slotId] = (index + 1) % urls.length;
+            if (cooldown) this.lastPlayTime[key] = now;
+            this._sfxEvent('play', slotId, { voiceId, variant: index + 1, when: startAt, gain: volume, rate, pan, mode: mixMode });
+            return result;
         } catch {
+            if (release) {
+                try { source.stop(); } catch { /* start failed */ }
+                release();
+            }
+            else {
+                source?.disconnect();
+                gain?.disconnect();
+            }
             return false;
         }
     }
 
     getAudioPackStatus() {
-        const sfxKeys = Object.keys(DARK_ALCHEMY_SFX_SLOTS);
-        let configuredSlots = 0;
-        let loadedSlots = 0;
-        let loadedFiles = 0;
-        for (const k of sfxKeys) {
-            const entry = this.audioPackManifest?.sfx?.[k];
-            const urls = entry?.urls || [];
-            if (urls.length > 0) configuredSlots++;
-            const ready = urls.filter((u) => this.packBuffers.has(u));
-            if (ready.length > 0) {
-                loadedSlots++;
-                loadedFiles += ready.length;
-            }
+        const slots = Object.values(this.audioPackManifest.sfx);
+        const baseSlots = Object.keys(DARK_ALCHEMY_SFX_SLOTS).length;
+        const extendedSlots = Object.keys(EXTENDED_ALCHEMY_SFX_SLOTS).length;
+        let decodedBytes = 0;
+        for (const buffer of this.packBuffers.values()) {
+            decodedBytes += (buffer.length || 0) * (buffer.numberOfChannels || 1) * 4;
         }
         return {
             mode: this.audioPackMode,
-            manifestLoaded: !!this.audioPackManifest?.loaded,
-            packName: this.audioPackManifest?.packName || 'dark-alchemy-scheme-c',
+            manifestLoaded: this.audioPackManifest.loaded,
+            packName: this.audioPackManifest.packName,
             sfx: {
-                totalSlots: sfxKeys.length,
-                configuredSlots,
-                loadedSlots,
-                loadedFiles,
+                totalSlots: baseSlots + extendedSlots, baseSlots, extendedSlots,
+                configuredSlots: slots.filter(s => s.urls.length).length,
+                loadedSlots: slots.filter(s => s.urls.some(url => this.packBuffers.has(url))).length,
+                loadedFiles: this.packBuffers.size, failedFiles: this.packFailedUrls.size,
+                pendingFiles: this.packLoadPromises.size, decodedBytes,
+                activeNormalVoices: this._activeNormalVoices, activeHighVoices: this._activeHighVoices,
             },
         };
+    }
+
+    dispose() {
+        if (this._disposed) return;
+        this._disposed = true;
+        this.muted = true;
+        this._packRequest++;
+        this._onSfxEvent = null;
+        this._sfxLoader.reset();
+        this.stopWorkshopAmbience({ immediate: true });
+        for (const timer of this._microDuckTimers.values()) clearTimeout(timer);
+        this._microDuckTimers.clear();
+        for (const entry of this._fallbackDucks?.values() ?? []) clearTimeout(entry.timer);
+        this._fallbackDucks?.clear();
+        for (const [source, release] of this._voiceReleases) {
+            try { source.stop(); } catch { /* already ended */ }
+            release();
+        }
+        this._burstMergeMap.clear();
+        this._eventIds.clear();
+        this.lastPlayTime = {};
+        this.packRoundRobin = {};
+        this.sampleBuffers = {};
+        this.sampleLoadPromises = {};
+        this.sampleFailed.clear();
+        for (const node of [this.pegDryGain, this.pegWetGain, this.hallWetGain, this.pegReverbNode,
+            this.sfxGain, this.fxBus, this.sfxSoftClipper, this.warmthShelf, this.sfxGlueComp,
+            this.bgmGain, this.bgmToneBus, this.ambienceGain, this.dcBlocker, this.masterGain,
+            this.compressor, this.masterLimiter]) node?.disconnect();
+        if (this._ownsContext && this.ctx.state !== 'closed') this.ctx.close?.().catch(() => {});
     }
 
     _loadSample(key) {
@@ -714,11 +754,11 @@ class SoundManager {
             })
             .then(arrayBuffer => this.ctx.decodeAudioData(arrayBuffer))
             .then(buffer => {
-                this.sampleBuffers[key] = buffer;
+                if (!this._disposed) this.sampleBuffers[key] = buffer;
                 return buffer;
             })
             .catch(() => {
-                this.sampleFailed.add(key);
+                if (!this._disposed) this.sampleFailed.add(key);
                 return null;
             })
             .finally(() => {
@@ -749,6 +789,7 @@ class SoundManager {
 
     _playSample(key, options = {}) {
         if (this.muted) return true;
+        if (this.audioPackMode === 'synth') return false;
         const sampleKey = this._pickSampleKey(key);
         const buffer = this.sampleBuffers[sampleKey];
         if (!buffer) {
@@ -780,8 +821,8 @@ class SoundManager {
                 gain.gain.exponentialRampToValueAtTime(0.001, startAt + fadeOut);
             }
             source.connect(gain);
-            this._connectOutput(gain, output, pan);
-            this._trackVoice(source, options.priority || 'normal');
+            const routed = this._connectOutput(gain, output, pan);
+            this._trackVoice(source, options.priority || 'normal', [gain, routed]);
             source.start(startAt);
             if (duration) source.stop(startAt + duration);
             return true;
@@ -852,8 +893,8 @@ class SoundManager {
         }
 
         chainEnd.connect(gain);
-        this._connectOutput(gain, output, pan);
-        this._trackVoice(osc, priority);
+        const routed = this._connectOutput(gain, output, pan);
+        this._trackVoice(osc, priority, [chainEnd, gain, routed]);
         osc.start(startAt);
         osc.stop(endAt + 0.025);
     }
@@ -902,8 +943,8 @@ class SoundManager {
 
         source.connect(filter);
         filter.connect(gain);
-        this._connectOutput(gain, output, pan);
-        this._trackVoice(source, priority);
+        const routed = this._connectOutput(gain, output, pan);
+        this._trackVoice(source, priority, [filter, gain, routed]);
         source.start(startAt, offset, safeDur + 0.02);
     }
 
@@ -1014,6 +1055,7 @@ class SoundManager {
     // ─────────────────────────────────────────────
 
     toggleMute() {
+        if (this._disposed) return true;
         this.muted = !this.muted;
         const now = this.ctx.currentTime;
         if (this.muted) {
@@ -1084,10 +1126,21 @@ class SoundManager {
         });
     }
 
-    /**
-     * 钉盘撞击 / 弹壁反弹 / 属性钉共鸣（全部吸附到 D 大调炼金五声音阶 + 暖石室混响）
-     */
+    _duplicateImpact(eventId) {
+        if (eventId == null) return false;
+        const now = this.ctx.currentTime;
+        for (const [id, at] of this._eventIds) {
+            if (now - at > 0.18) this._eventIds.delete(id);
+        }
+        if (this._eventIds.has(eventId)) return true;
+        this._eventIds.set(eventId, now);
+        if (this._eventIds.size > 256) this._eventIds.delete(this._eventIds.keys().next().value);
+        return false;
+    }
+
+    /** 钉盘撞击 / 弹壁反弹 / 属性钉共鸣。 */
     playHit(type = 'normal', speed = 5, pan = 0, opts = {}) {
+        if (this.muted || this._duplicateImpact(opts?.eventId)) return;
         this._musicController?.guard?.observe({type:'hit',id:opts?.eventId});
         const merge = this._checkBurstMerge(`hit:${type}`, 32);
         if (!merge.allow) return;
@@ -1097,8 +1150,12 @@ class SoundManager {
         this._lastPegStreakAt = perfNow;
 
         const spd = clamp(Number(speed) || 5, 1, 16);
-        const dynVol = clamp((0.075 + (spd / 16) * 0.065) * merge.gainScale, 0.06, 0.19);
         const jitterPan = this._resolveSpatialPan(opts, pan || this._rand(-0.22, 0.22));
+        const pegSlot = type === 'normal' ? 'peg_hit_normal' : type === 'bounce' ? 'peg_hit_bounce' : null;
+        const foley = pegSlot && this._playFoleySlot(pegSlot, { pan: jitterPan, volumeMul: merge.gainScale });
+        if (foley === 'replaced') return;
+        const synthScale = foley ? (type === 'bounce' ? 0.6 : 0.5) : 1;
+        const dynVol = clamp((0.075 + (spd / 16) * 0.065) * merge.gainScale, 0.06, 0.19) * synthScale;
 
         switch (type) {
             case 'normal': {
@@ -1185,8 +1242,8 @@ class SoundManager {
         const foleyRes = this._playFoleySlot('combat_shoot', { pan, cooldown: 36 });
         if (foleyRes === 'replaced') return;
         const sg = foleyRes === 'layered' ? 0.34 : 1.0;
-        this._playSample('shootCore', { volume: [0.22 * sg, 0.30 * sg], rate: [0.96, 1.10], cooldown: 40, fadeOut: 0.20, pan });
-        this._playSample('shootTransient', { volume: [0.10 * sg, 0.16 * sg], rate: [1.05, 1.24], delay: 0.004, fadeOut: 0.08, pan });
+        if (!foleyRes) this._playSample('shootCore', { volume: [0.22 * sg, 0.30 * sg], rate: [0.96, 1.10], cooldown: 40, fadeOut: 0.20, pan });
+        if (!foleyRes) this._playSample('shootTransient', { volume: [0.10 * sg, 0.16 * sg], rate: [1.05, 1.24], delay: 0.004, fadeOut: 0.08, pan });
         this._playSubPunch({ startFreq: 102, endFreq: 46, volume: 0.115 * sg, duration: 0.095, pan });
         // 低频炮膛后座 thump
         this._playToneLayer({
@@ -1226,6 +1283,7 @@ class SoundManager {
      * 敌人受击：沉实石质打击主体 + 分属性微观听觉辨识（火滋/冰脆/雷裂/毒蚀）
      */
     playEnemyHit(hitType = 'normal', opts = {}) {
+        if (this.muted || this._duplicateImpact(opts?.eventId)) return;
         this._musicController?.guard?.observe({type:'enemyHit',id:opts?.eventId});
         const isCrit = !!opts?.isCrit;
         const delay = Math.max(0, Math.min(0.03, Number(opts?.delay) || 0));
@@ -1236,20 +1294,22 @@ class SoundManager {
         const pan = this._resolveSpatialPan(opts, this._rand(-0.28, 0.28));
 
         const foleyMap = {
+            normal: 'combat_hit_normal',
             pyro: 'combat_hit_pyro',
             cryo: 'combat_hit_cryo',
             lightning: 'combat_hit_lightning',
             venom: 'combat_hit_venom',
         };
-        if (foleyMap[hitType] && this._playFoleySlot(foleyMap[hitType], {
-            pan,
-            volumeMul: merge.gainScale,
-            cooldown: 40,
+        const slot = isCrit ? 'combat_hit_critical' : foleyMap[hitType];
+        const foley = slot && this._playFoleySlot(slot, {
+            pan, delay, volumeMul: isCrit ? 1 : merge.gainScale,
             priority: isCrit ? 'high' : 'normal',
-        }) === 'replaced') return;
-
+        });
+        if (foley === 'replaced') return;
+        const layerGain = { normal: 0.35, lightning: 0.55, pyro: 0.65, venom: 0.65, cryo: 0.45 };
+        const synthScale = foley ? (isCrit ? 0.4 : layerGain[hitType]) : 1;
         const sampleRate = hitType === 'pyro' ? [0.85, 0.95] : (hitType === 'cryo' ? [1.10, 1.24] : [0.95, 1.08]);
-        this._playSample(hitType === 'lightning' ? 'lightningCore' : 'enemyCore', {
+        if (!foley) this._playSample(hitType === 'lightning' ? 'lightningCore' : 'enemyCore', {
             volume: hitType === 'lightning' ? [0.15, 0.21] : [0.20, 0.28],
             rate: sampleRate,
             cooldown: 42,
@@ -1261,7 +1321,7 @@ class SoundManager {
             this._playSubPunch({
                 startFreq: isCrit ? 112 : 96,
                 endFreq: 42,
-                volume: isCrit ? 0.14 : 0.095,
+                volume: (isCrit ? 0.14 : 0.095) * synthScale,
                 duration: 0.10,
                 pan,
                 priority: isCrit ? 'high' : 'normal',
@@ -1273,7 +1333,7 @@ class SoundManager {
                 type: 'triangle',
                 freq: 1600,
                 endFreq: 1100,
-                volume: 0.11,
+                volume: 0.11 * synthScale,
                 duration: 0.036,
                 delay,
                 attack: 0.002,
@@ -1290,7 +1350,7 @@ class SoundManager {
             type: 'sine',
             freq: hitType === 'pyro' ? [92, 118] : [110, 145],
             endFreq: hitType === 'cryo' ? [78, 96] : [42, 58],
-            volume: (hitType === 'lightning' ? 0.065 : 0.105) * merge.gainScale,
+            volume: ((hitType === 'lightning' ? 0.065 : 0.105) * merge.gainScale) * synthScale,
             duration: 0.11,
             delay,
             attack: 0.002,
@@ -1301,24 +1361,24 @@ class SoundManager {
         // 分属性微观音色辨识
         if (hitType === 'cryo') {
             this._playBellNote(this.scaleFreq(9 + Math.floor(Math.random() * 3)), {
-                volume: 0.06 * merge.gainScale, duration: 0.18, delay, output: 'peg', pan, shimmer: 0.5,
+                volume: (0.06 * merge.gainScale) * synthScale, duration: 0.18, delay, output: 'peg', pan, shimmer: 0.5,
             });
         } else if (hitType === 'pyro') {
             this._playNoiseLayer({
-                volume: 0.055 * merge.gainScale, duration: 0.11, delay, filterType: 'bandpass', freq: [1100, 1700], endFreq: 380, q: 1.3, pan,
+                volume: (0.055 * merge.gainScale) * synthScale, duration: 0.11, delay, filterType: 'bandpass', freq: [1100, 1700], endFreq: 380, q: 1.3, pan,
             });
         } else if (hitType === 'lightning') {
             this._playNoiseLayer({
-                volume: 0.06 * merge.gainScale, duration: 0.07, delay, filterType: 'highpass', freq: [3000, 4400], endFreq: 1200, pan,
+                volume: (0.06 * merge.gainScale) * synthScale, duration: 0.07, delay, filterType: 'highpass', freq: [3000, 4400], endFreq: 1200, pan,
             });
         } else if (hitType === 'venom') {
             this._playToneLayer({
-                type: 'triangle', freq: [310, 420], endFreq: [150, 210], volume: 0.055 * merge.gainScale, duration: 0.11, delay,
+                type: 'triangle', freq: [310, 420], endFreq: [150, 210], volume: (0.055 * merge.gainScale) * synthScale, duration: 0.11, delay,
                 filterType: 'bandpass', filterFreq: 750, filterQ: 3.5, pan,
             });
         } else {
             this._playNoiseLayer({
-                volume: 0.04 * merge.gainScale, duration: 0.055, delay, filterType: 'bandpass', freq: [1200, 1900], q: 1.4, pan,
+                volume: (0.04 * merge.gainScale) * synthScale, duration: 0.055, delay, filterType: 'bandpass', freq: [1200, 1900], q: 1.4, pan,
             });
         }
     }
@@ -1329,10 +1389,12 @@ class SoundManager {
     playLightning(opts = {}) {
         if (!this._checkCooldown('lightning', 75)) return;
         const pan = this._resolveSpatialPan(opts, this._rand(-0.35, 0.35));
-        if (this._playFoleySlot('combat_hit_lightning', { pan, cooldown: 72 }) === 'replaced') return;
-        this._playSample('lightningCore', { volume: [0.20, 0.28], rate: [1.06, 1.22], cooldown: 80, fadeOut: 0.18, pan });
+        const foley = this._playFoleySlot('combat_hit_lightning', { pan });
+        if (foley === 'replaced') return;
+        const synthScale = foley ? 0.55 : 1;
+        if (!foley) this._playSample('lightningCore', { volume: [0.20, 0.28], rate: [1.06, 1.22], cooldown: 80, fadeOut: 0.18, pan });
         this._playNoiseLayer({
-            volume: 0.12,
+            volume: 0.12 * synthScale,
             duration: 0.15,
             filterType: 'bandpass',
             freq: [3200, 4800],
@@ -1345,7 +1407,7 @@ class SoundManager {
             type: 'sawtooth',
             freq: [1760, 2340],
             endFreq: [220, 320],
-            volume: 0.048,
+            volume: 0.048 * synthScale,
             duration: 0.12,
             attack: 0.002,
             filterType: 'bandpass',
@@ -1357,7 +1419,7 @@ class SoundManager {
             type: 'sine',
             freq: 125,
             endFreq: 48,
-            volume: 0.085,
+            volume: 0.085 * synthScale,
             duration: 0.11,
             attack: 0.002,
             pan,
@@ -1371,21 +1433,23 @@ class SoundManager {
         if (!this._checkCooldown('explosion', 90)) return;
         const pan = this._resolveSpatialPan(opts, 0);
         this.triggerMicroDuck('fx:explosion', { targetGain: 0.68, durationMs: 240 });
-        if (this._playFoleySlot('combat_explosion', { pan, cooldown: 88, priority: 'high' }) === 'replaced') return;
-        this._playSample('explosionCore', { volume: [0.24, 0.34], rate: [0.88, 1.05], cooldown: 110, fadeOut: 0.62, pan, priority: 'high' });
-        this._playSubPunch({ startFreq: 84, endFreq: 30, volume: 0.18, duration: 0.15, pan, priority: 'high', output: 'hall' });
+        const foley = this._playFoleySlot('combat_explosion', { pan, priority: 'high' });
+        if (foley === 'replaced') return;
+        const synthScale = foley ? 0.55 : 1;
+        if (!foley) this._playSample('explosionCore', { volume: [0.24, 0.34], rate: [0.88, 1.05], cooldown: 110, fadeOut: 0.62, pan, priority: 'high' });
+        this._playSubPunch({ startFreq: 84, endFreq: 30, volume: 0.18 * synthScale, duration: 0.15, pan, priority: 'high', output: 'hall' });
         this._playToneLayer({
             type: 'sine',
             freq: [92, 112],
             endFreq: [28, 36],
-            volume: 0.18,
+            volume: 0.18 * synthScale,
             duration: 0.42,
             attack: 0.002,
             pan,
             priority: 'high',
         });
         this._playNoiseLayer({
-            volume: 0.18,
+            volume: 0.18 * synthScale,
             duration: 0.34,
             filterType: 'lowpass',
             freq: [1600, 2200],
@@ -1395,7 +1459,7 @@ class SoundManager {
             priority: 'high',
         });
         this._playNoiseLayer({
-            volume: 0.08,
+            volume: 0.08 * synthScale,
             duration: 0.08,
             filterType: 'bandpass',
             freq: 2400,
@@ -1409,14 +1473,17 @@ class SoundManager {
      */
     playPowerup(pitch = 1) {
         if (!this._checkCooldown('powerup', 48)) return;
+        const foley = this._playFoleySlot('pickup_powerup');
+        if (foley === 'replaced') return;
+        const synthScale = foley ? 0.45 : 1;
         const lvl = clamp(Math.floor(Number(pitch) || 1), 0, 10);
         const pitchRate = Math.min(1.65, 0.92 + lvl * 0.06);
-        this._playSample('powerupCore', { volume: [0.16, 0.24], rate: [pitchRate * 0.96, pitchRate * 1.05], cooldown: 45, fadeOut: 0.32 });
+        if (!foley) this._playSample('powerupCore', { volume: [0.16, 0.24], rate: [pitchRate * 0.96, pitchRate * 1.05], cooldown: 45, fadeOut: 0.32 });
 
         const f1 = this.scaleFreq(Math.min(9, 2 + lvl));
         const f2 = this.scaleFreq(Math.min(12, 4 + lvl));
-        this._playBellNote(f1, { volume: 0.09, duration: 0.28, output: 'hall', shimmer: 0.38 });
-        this._playBellNote(f2, { volume: 0.075, duration: 0.34, delay: 0.055, output: 'hall', shimmer: 0.45 });
+        this._playBellNote(f1, { volume: 0.09 * synthScale, duration: 0.28, output: 'hall', shimmer: 0.38 });
+        this._playBellNote(f2, { volume: 0.075 * synthScale, duration: 0.34, delay: 0.055, output: 'hall', shimmer: 0.45 });
     }
 
     /**
@@ -1438,12 +1505,14 @@ class SoundManager {
             case 'burn_tick': {
                 if (!this._checkCooldown(`fx:${type}`, 65)) return;
                 const isTick = type === 'burn_tick';
-                if (!isTick && this._playFoleySlot('combat_hit_pyro', { cooldown: 60 }) === 'replaced') return;
+                const foley = !isTick && this._playFoleySlot('combat_hit_pyro', { cooldown: 60 });
+                if (foley === 'replaced') return;
+                const synthScale = foley ? 0.65 : 1;
                 this._playToneLayer({
                     type: 'sawtooth',
                     freq: isTick ? [150, 185] : [195, 245],
                     endFreq: isTick ? 82 : 76,
-                    volume: isTick ? 0.048 : 0.095,
+                    volume: (isTick ? 0.048 : 0.095) * synthScale,
                     duration: isTick ? 0.11 : 0.22,
                     filterType: 'lowpass',
                     filterFreq: isTick ? 720 : 1450,
@@ -1451,7 +1520,7 @@ class SoundManager {
                     output: isTick ? 'master' : 'hall',
                 });
                 this._playNoiseLayer({
-                    volume: isTick ? 0.035 : 0.085,
+                    volume: (isTick ? 0.035 : 0.085) * synthScale,
                     duration: isTick ? 0.09 : 0.22,
                     filterType: 'bandpass',
                     freq: isTick ? 950 : [1100, 1600],
@@ -1463,13 +1532,15 @@ class SoundManager {
             case 'cryo':
             case 'freeze': {
                 if (!this._checkCooldown(`fx:${type}`, 65)) return;
-                if (this._playFoleySlot('combat_hit_cryo', { cooldown: 60 }) === 'replaced') return;
+                const foley = this._playFoleySlot('combat_hit_cryo', { cooldown: 60 });
+                if (foley === 'replaced') return;
+                const synthScale = foley ? 0.45 : 1;
                 const f1 = this.scaleFreq(8);
                 const f2 = this.scaleFreq(11);
-                this._playBellNote(f1, { volume: 0.085, duration: 0.34, output: 'hall', shimmer: 0.55 });
-                this._playBellNote(f2, { volume: 0.06, duration: 0.30, delay: 0.038, output: 'hall', shimmer: 0.5 });
+                this._playBellNote(f1, { volume: 0.085 * synthScale, duration: 0.34, output: 'hall', shimmer: 0.55 });
+                this._playBellNote(f2, { volume: 0.06 * synthScale, duration: 0.30, delay: 0.038, output: 'hall', shimmer: 0.5 });
                 this._playNoiseLayer({
-                    volume: 0.05,
+                    volume: 0.05 * synthScale,
                     duration: 0.20,
                     filterType: 'highpass',
                     freq: 3600,
@@ -1482,12 +1553,14 @@ class SoundManager {
             case 'venom_death': {
                 if (!this._checkCooldown(`fx:${type}`, 75)) return;
                 const isDeath = type === 'venom_death';
-                if (this._playFoleySlot('combat_hit_venom', { volumeMul: isDeath ? 1.2 : 0.9, cooldown: 70 }) === 'replaced') return;
+                const foley = this._playFoleySlot('combat_hit_venom', { volumeMul: isDeath ? 1.2 : 0.9, cooldown: 70 });
+                if (foley === 'replaced') return;
+                const synthScale = foley ? 0.65 : 1;
                 this._playToneLayer({
                     type: 'triangle',
                     freq: isDeath ? 240 : 320,
                     endFreq: isDeath ? 68 : 140,
-                    volume: isDeath ? 0.09 : 0.07,
+                    volume: (isDeath ? 0.09 : 0.07) * synthScale,
                     duration: isDeath ? 0.34 : 0.18,
                     filterType: 'bandpass',
                     filterFreq: 860,
@@ -1498,13 +1571,13 @@ class SoundManager {
                     type: 'sine',
                     freq: [420, 560],
                     endFreq: [640, 820],
-                    volume: 0.045,
+                    volume: 0.045 * synthScale,
                     duration: 0.11,
                     delay: 0.04,
                     curve: 'linear',
                 });
                 this._playNoiseLayer({
-                    volume: isDeath ? 0.065 : 0.04,
+                    volume: (isDeath ? 0.065 : 0.04) * synthScale,
                     duration: isDeath ? 0.26 : 0.14,
                     filterType: 'bandpass',
                     freq: 1700,
@@ -1515,17 +1588,23 @@ class SoundManager {
             }
             case 'split': {
                 if (!this._checkCooldown('fx:split', 48)) return;
-                this._playSample('splitCore', { volume: [0.18, 0.26], rate: [0.94, 1.16], cooldown: 50, fadeOut: 0.20 });
-                this._playBellNote(this.scaleFreq(5), { volume: 0.065, duration: 0.15, output: 'peg', pan: -0.25, shimmer: 0.3 });
-                this._playBellNote(this.scaleFreq(8), { volume: 0.06, duration: 0.16, delay: 0.025, output: 'peg', pan: 0.25, shimmer: 0.35 });
+                const foley = this._playFoleySlot('combat_split');
+                if (foley === 'replaced') return;
+                const synthScale = foley ? 0.35 : 1;
+                if (!foley) this._playSample('splitCore', { volume: [0.18, 0.26], rate: [0.94, 1.16], cooldown: 50, fadeOut: 0.20 });
+                this._playBellNote(this.scaleFreq(5), { volume: 0.065 * synthScale, duration: 0.15, output: 'peg', pan: -0.25, shimmer: 0.3 });
+                this._playBellNote(this.scaleFreq(8), { volume: 0.06 * synthScale, duration: 0.16, delay: 0.025, output: 'peg', pan: 0.25, shimmer: 0.35 });
                 return;
             }
             case 'shatter': {
                 if (!this._checkCooldown('fx:shatter', 65)) return;
-                this._playSample('shatterCore', { volume: [0.22, 0.30], rate: [0.90, 1.12], cooldown: 70, fadeOut: 0.22 });
-                this._playToneLayer({ type: 'sine', freq: [130, 160], endFreq: 48, volume: 0.095, duration: 0.16 });
-                this._playNoiseLayer({ volume: 0.12, duration: 0.18, filterType: 'highpass', freq: 2600, endFreq: 1100, output: 'hall' });
-                this._playBellNote(this.scaleFreq(10), { volume: 0.06, duration: 0.24, delay: 0.015, output: 'hall', shimmer: 0.55 });
+                const foley = this._playFoleySlot('combat_shatter');
+                if (foley === 'replaced') return;
+                const synthScale = foley ? 0.35 : 1;
+                if (!foley) this._playSample('shatterCore', { volume: [0.22, 0.30], rate: [0.90, 1.12], cooldown: 70, fadeOut: 0.22 });
+                this._playToneLayer({ type: 'sine', freq: [130, 160], endFreq: 48, volume: 0.095 * synthScale, duration: 0.16 });
+                this._playNoiseLayer({ volume: 0.12 * synthScale, duration: 0.18, filterType: 'highpass', freq: 2600, endFreq: 1100, output: 'hall' });
+                this._playBellNote(this.scaleFreq(10), { volume: 0.06 * synthScale, duration: 0.24, delay: 0.015, output: 'hall', shimmer: 0.55 });
                 return;
             }
             case 'bump': {
@@ -1637,22 +1716,28 @@ class SoundManager {
 
     playSlash() {
         if (!this._checkCooldown('slash', 58)) return;
-        this._playSample('slashCore', { volume: [0.20, 0.28], rate: [0.94, 1.12], cooldown: 60, fadeOut: 0.30 });
-        this._playSample('slashTransient', { volume: [0.10, 0.16], rate: [1.0, 1.24], delay: 0.01, fadeOut: 0.10 });
+        const foley = this._playFoleySlot('combat_slash');
+        if (foley === 'replaced') return;
+        const synthScale = foley ? 0.35 : 1;
+        if (!foley) this._playSample('slashCore', { volume: [0.20, 0.28], rate: [0.94, 1.12], cooldown: 60, fadeOut: 0.30 });
+        if (!foley) this._playSample('slashTransient', { volume: [0.10, 0.16], rate: [1.0, 1.24], delay: 0.01, fadeOut: 0.10 });
         this._playNoiseLayer({
-            volume: 0.10, duration: 0.16, attack: 0.008, filterType: 'bandpass', freq: 2600, endFreq: 520, q: 2.2, output: 'hall',
+            volume: 0.10 * synthScale, duration: 0.16, attack: 0.008, filterType: 'bandpass', freq: 2600, endFreq: 520, q: 2.2, output: 'hall',
         });
         this._playToneLayer({
-            type: 'triangle', freq: [880, 1080], endFreq: [210, 280], volume: 0.06, duration: 0.14, attack: 0.002,
+            type: 'triangle', freq: [880, 1080], endFreq: [210, 280], volume: 0.06 * synthScale, duration: 0.14, attack: 0.002,
             filterType: 'lowpass', filterFreq: 2800,
         });
     }
 
     playCollect() {
         if (!this._checkCooldown('collect', 45)) return;
-        this._playSample('collectCore', { volume: [0.16, 0.22], rate: [1.0, 1.16], cooldown: 50, fadeOut: 0.26 });
-        this._playBellNote(this.scaleFreq(6), { volume: 0.075, duration: 0.22, output: 'hall', shimmer: 0.4 });
-        this._playBellNote(this.scaleFreq(10), { volume: 0.065, duration: 0.28, delay: 0.042, output: 'hall', shimmer: 0.45 });
+        const foley = this._playFoleySlot('pickup_collect');
+        if (foley === 'replaced') return;
+        const synthScale = foley ? 0.4 : 1;
+        if (!foley) this._playSample('collectCore', { volume: [0.16, 0.22], rate: [1.0, 1.16], cooldown: 50, fadeOut: 0.26 });
+        this._playBellNote(this.scaleFreq(6), { volume: 0.075 * synthScale, duration: 0.22, output: 'hall', shimmer: 0.4 });
+        this._playBellNote(this.scaleFreq(10), { volume: 0.065 * synthScale, duration: 0.28, delay: 0.042, output: 'hall', shimmer: 0.45 });
     }
 
     // ─────────────────────────────────────────────
@@ -1685,7 +1770,7 @@ class SoundManager {
         if (this._playFoleySlot('forge_slot_land', {
             pan: p,
             rateMul: 0.90 + Math.min(4, mult) * 0.10,
-            volumeMul: 0.85 + Math.min(4, mult) * 0.10,
+            volumeMul: 0.90 + Math.min(4, mult) * 0.10,
             priority: mult >= 3 ? 'high' : 'normal',
             cooldown: 32,
         }) === 'replaced') return;
@@ -1801,7 +1886,7 @@ class SoundManager {
         if (this.muted) return;
         const boost = clamp(1 + Math.min(8, Number(totalGain) || 1) * 0.04, 1, 1.32);
         this.triggerMicroDuck('fx:fusion', { targetGain: 0.62, durationMs: 320 });
-        if (this._playFoleySlot('forge_evolve_burst', { volumeMul: boost, priority: 'high' }) === 'replaced') return;
+        if (this._playFoleySlot('forge_evolve_burst', { volumeMul: boost / 1.04, priority: 'high' }) === 'replaced') return;
         // 融核重击 Sub Drop
         this._playToneLayer({
             type: 'sine',
@@ -1838,7 +1923,7 @@ class SoundManager {
         const norm = clamp(Number(intensity) || 0.7, 0.15, 1.25);
         const step = Math.floor(Math.random() * 6) + 2;
         const pan = this._rand(-0.38, 0.38);
-        if (this._playFoleySlot('gacha_shaker_clink', { pan, volumeMul: 0.75 + clamp(norm, 0, 1) * 0.45, cooldown: 55 }) === 'replaced') return;
+        if (this._playFoleySlot('gacha_shaker_clink', { pan, volumeMul: 1 + (clamp(norm, 0, 1) - 0.7) * 0.45, cooldown: 55 }) === 'replaced') return;
         const baseFreq = this.scaleFreq(step);
         // 1) 玻璃珠互撞清脆高频双音（主晶音 + 轻微非谐波玻璃泛音）
         this._playBellNote(baseFreq * 1.5, {
@@ -2360,12 +2445,13 @@ class SoundManager {
         }
         if (this._playFoleySlot('anvil_strike', {
             rateMul: 0.90 + idx * 0.045,
-            volumeMul: isCritical ? 1.22 : 0.95,
+            volumeMul: isCritical ? 1.22 : 1,
             output: 'hall',
             cooldown: 26,
             priority: 'high',
         }) === 'replaced') return;
         this._playFoleySlot('forge_peg_hit', {
+            cooldownKey: 'anvil_strike_fallback',
             rateMul: isCritical ? 0.68 : 0.60,
             volumeMul: isCritical ? 1.15 : 0.88,
             output: 'hall',
@@ -2797,7 +2883,7 @@ class SoundManager {
         const isMiracle = tier === 'miracle';
         const isUltra = tier === 'ultra';
         const intensity = isMiracle ? 1.25 : (isUltra ? 1.08 : 0.92);
-        if (this._playFoleySlot('gacha_rare_slowmo', { volumeMul: intensity, priority: 'high', cooldown: 250 }) === 'replaced') return;
+        if (this._playFoleySlot('gacha_rare_slowmo', { volumeMul: isMiracle || isUltra ? intensity : 1, priority: 'high', cooldown: 250 }) === 'replaced') return;
 
         // 1) 时间膨胀次低频下潜（标志性慢动作听感）
         this._playToneLayer({
@@ -2924,7 +3010,7 @@ class SoundManager {
     playUiClick(variant = 'tap') {
         if (!this._checkCooldown(`ui:${variant}`, 35)) return;
         const rateMul = variant === 'confirm' ? 1.08 : (variant === 'cancel' ? 0.86 : 1.0);
-        if (this._playFoleySlot('ui_brass_click', { rateMul, cooldown: 32 }) === 'replaced') return;
+        if (this._playFoleySlot('ui_brass_click', { rateMul }) === 'replaced') return;
         if (variant === 'confirm') {
             this._playBellNote(this.scaleFreq(5), { volume: 0.065, duration: 0.14, output: 'peg', shimmer: 0.3 });
             this._playBellNote(this.scaleFreq(8), { volume: 0.05, duration: 0.16, delay: 0.03, output: 'peg', shimmer: 0.3 });
@@ -3051,18 +3137,21 @@ class SoundManager {
         this._ensureContextActive();
         if (this.muted || !this._checkCooldown(`bossEntrance:${bossId}`, 300)) return;
         this.triggerMicroDuck('fx:bossEntrance', { targetGain: 0.60, durationMs: 360 });
+        const foley = this._playFoleySlot('boss_entrance', { priority: 'high' });
+        if (foley === 'replaced') return;
+        const synthScale = foley ? 0.55 : 1;
         this._playToneLayer({
             type: 'sine',
             freq: isBigBoss ? 120 : 145,
             endFreq: isBigBoss ? 36 : 44,
-            volume: isBigBoss ? 0.22 : 0.17,
+            volume: (isBigBoss ? 0.22 : 0.17) * synthScale,
             duration: isBigBoss ? 0.72 : 0.54,
             attack: 0.008,
             output: 'hall',
             priority: 'high',
         });
         this._playNoiseLayer({
-            volume: isBigBoss ? 0.11 : 0.08,
+            volume: (isBigBoss ? 0.11 : 0.08) * synthScale,
             duration: 0.46,
             attack: 0.04,
             filterType: 'bandpass',
@@ -3075,7 +3164,7 @@ class SoundManager {
         const notes = isBigBoss ? [1, 3, 5, 8] : [2, 5, 7];
         notes.forEach((st, idx) => {
             this._playBellNote(this.scaleFreq(st) * 0.5, {
-                volume: 0.105 - idx * 0.012,
+                volume: (0.105 - idx * 0.012) * synthScale,
                 duration: 0.78,
                 delay: 0.06 + idx * 0.09,
                 output: 'hall',
@@ -3090,11 +3179,14 @@ class SoundManager {
         this._ensureContextActive();
         if (this.muted || !this._checkCooldown('bossBreak', 140)) return;
         this.triggerMicroDuck('fx:bossBreak', { targetGain: 0.60, durationMs: 280 });
-        this._playNoiseLayer({ volume: 0.11, duration: 0.16, filterType: 'highpass', freq: 1800, endFreq: 720, output: 'hall', priority: 'high' });
-        this._playToneLayer({ type: 'sine', freq: 170, endFreq: 48, volume: 0.17, duration: 0.36, attack: 0.003, output: 'hall', priority: 'high' });
+        const foley = this._playFoleySlot('boss_break', { priority: 'high' });
+        if (foley === 'replaced') return;
+        const synthScale = foley ? 0.55 : 1;
+        this._playNoiseLayer({ volume: 0.11 * synthScale, duration: 0.16, filterType: 'highpass', freq: 1800, endFreq: 720, output: 'hall', priority: 'high' });
+        this._playToneLayer({ type: 'sine', freq: 170, endFreq: 48, volume: 0.17 * synthScale, duration: 0.36, attack: 0.003, output: 'hall', priority: 'high' });
         [5, 7, 10].forEach((st, idx) => {
             this._playBellNote(this.scaleFreq(st), {
-                volume: 0.11 - idx * 0.015,
+                volume: (0.11 - idx * 0.015) * synthScale,
                 duration: 0.46,
                 delay: idx * 0.035,
                 output: 'hall',
@@ -3108,11 +3200,14 @@ class SoundManager {
         this._ensureContextActive();
         if (this.muted || !this._checkCooldown('bossEnrage', 240)) return;
         this.triggerMicroDuck('fx:bossEnrage', { targetGain: 0.60, durationMs: 320 });
+        const foley = this._playFoleySlot('boss_enrage', { priority: 'high' });
+        if (foley === 'replaced') return;
+        const synthScale = foley ? 0.55 : 1;
         this._playToneLayer({
             type: 'sawtooth',
             freq: 110,
             endFreq: 240,
-            volume: 0.14,
+            volume: 0.14 * synthScale,
             duration: 0.48,
             attack: 0.03,
             filterType: 'lowpass',
@@ -3121,18 +3216,21 @@ class SoundManager {
             output: 'hall',
             priority: 'high',
         });
-        this._playNoiseLayer({ volume: 0.09, duration: 0.34, filterType: 'bandpass', freq: 900, endFreq: 2600, q: 1.8, output: 'hall', priority: 'high' });
-        this._playBellNote(this.scaleFreq(4), { volume: 0.1, duration: 0.55, delay: 0.08, output: 'hall', shimmer: 0.5, priority: 'high' });
+        this._playNoiseLayer({ volume: 0.09 * synthScale, duration: 0.34, filterType: 'bandpass', freq: 900, endFreq: 2600, q: 1.8, output: 'hall', priority: 'high' });
+        this._playBellNote(this.scaleFreq(4), { volume: 0.1 * synthScale, duration: 0.55, delay: 0.08, output: 'hall', shimmer: 0.5, priority: 'high' });
     }
 
     playBossDefeat(isBigBoss = false) {
         this._ensureContextActive();
         if (this.muted || !this._checkCooldown('bossDefeat', 260)) return;
-        this._playToneLayer({ type: 'sine', freq: 160, endFreq: 38, volume: isBigBoss ? 0.22 : 0.17, duration: 0.65, attack: 0.004, output: 'hall', priority: 'high' });
+        const foley = this._playFoleySlot('boss_defeat', { priority: 'high' });
+        if (foley === 'replaced') return;
+        const synthScale = foley ? 0.55 : 1;
+        this._playToneLayer({ type: 'sine', freq: 160, endFreq: 38, volume: (isBigBoss ? 0.22 : 0.17) * synthScale, duration: 0.65, attack: 0.004, output: 'hall', priority: 'high' });
         const chord = isBigBoss ? [3, 5, 7, 8, 10, 12] : [3, 5, 8, 10];
         chord.forEach((st, idx) => {
             this._playBellNote(this.scaleFreq(st), {
-                volume: 0.105 - idx * 0.008,
+                volume: (0.105 - idx * 0.008) * synthScale,
                 duration: 0.72 + idx * 0.06,
                 delay: 0.04 + idx * 0.055,
                 output: 'hall',
@@ -3146,9 +3244,12 @@ class SoundManager {
     playMerchantArrival() {
         this._ensureContextActive();
         if (this.muted || !this._checkCooldown('merchantArrival', 240)) return;
+        const foley = this._playFoleySlot('shop_merchant_arrival', { priority: 'high' });
+        if (foley === 'replaced') return;
+        const synthScale = foley ? 0.5 : 1;
         [5, 7, 9, 10].forEach((st, idx) => {
             this._playBellNote(this.scaleFreq(st), {
-                volume: 0.075,
+                volume: 0.075 * synthScale,
                 duration: 0.42,
                 delay: idx * 0.06,
                 output: 'hall',
@@ -3162,9 +3263,12 @@ class SoundManager {
     playShopPurchase(kind = 'default') {
         this._ensureContextActive();
         if (this.muted || !this._checkCooldown(`shopPurchase:${kind}`, 80)) return;
+        const foley = this._playFoleySlot('shop_purchase', { priority: 'high' });
+        if (foley === 'replaced') return;
+        const synthScale = foley ? 0.5 : 1;
         const baseStep = kind === 'relic' ? 6 : (kind === 'marble' ? 5 : 4);
-        this._playBellNote(this.scaleFreq(baseStep), { volume: 0.085, duration: 0.24, output: 'peg', shimmer: 0.35, priority: 'high' });
-        this._playBellNote(this.scaleFreq(baseStep + 3), { volume: 0.075, duration: 0.32, delay: 0.05, output: 'hall', shimmer: 0.45, priority: 'high' });
+        this._playBellNote(this.scaleFreq(baseStep), { volume: 0.085 * synthScale, duration: 0.24, output: 'peg', shimmer: 0.35, priority: 'high' });
+        this._playBellNote(this.scaleFreq(baseStep + 3), { volume: 0.075 * synthScale, duration: 0.32, delay: 0.05, output: 'hall', shimmer: 0.45, priority: 'high' });
     }
 
     playRunFinale(outcome = 'defeat') {
@@ -3257,8 +3361,8 @@ class SoundManager {
         }
 
         chainEnd.connect(gain);
-        this._connectOutput(gain, output, pan);
-        this._trackVoice(osc, priority);
+        const routed = this._connectOutput(gain, output, pan);
+        this._trackVoice(osc, priority, [chainEnd, gain, routed]);
         osc.start(startAt);
         osc.stop(endAt + 0.03);
         return true;
@@ -3363,10 +3467,13 @@ class SoundManager {
     playCrystalParry() {
         this._ensureContextActive();
         if (this.muted || !this._checkCooldown('crystalParry', 110)) return;
-        this._playNoiseLayer({ volume: 0.075, duration: 0.14, filterType: 'highpass', freq: 3200, endFreq: 1500, output: 'hall', priority: 'high' });
-        this._playSafeToneLayer({ type: 'triangle', freq: 880, endFreq: 300, volume: 0.075, duration: 0.16, attack: 0.002, glide: 0.05, output: 'hall', priority: 'high' });
-        this._playBellNote(this.scaleFreq(8), { volume: 0.1, duration: 0.52, delay: 0.012, output: 'hall', shimmer: 0.68, priority: 'high' });
-        this._playSafeToneLayer({ type: 'sine', freq: 120, endFreq: 58, volume: 0.09, duration: 0.22, attack: 0.003, output: 'hall' });
+        const foley = this._playFoleySlot('crystal_parry', { priority: 'high' });
+        if (foley === 'replaced') return;
+        const synthScale = foley ? 0.5 : 1;
+        this._playNoiseLayer({ volume: 0.075 * synthScale, duration: 0.14, filterType: 'highpass', freq: 3200, endFreq: 1500, output: 'hall', priority: 'high' });
+        this._playSafeToneLayer({ type: 'triangle', freq: 880, endFreq: 300, volume: 0.075 * synthScale, duration: 0.16, attack: 0.002, glide: 0.05, output: 'hall', priority: 'high' });
+        this._playBellNote(this.scaleFreq(8), { volume: 0.1 * synthScale, duration: 0.52, delay: 0.012, output: 'hall', shimmer: 0.68, priority: 'high' });
+        this._playSafeToneLayer({ type: 'sine', freq: 120, endFreq: 58, volume: 0.09 * synthScale, duration: 0.22, attack: 0.003, output: 'hall' });
     }
 
     /** 技能超频（铂白菱形充能：T1–T3 档位按 charge 加高音）。 */
@@ -3407,6 +3514,7 @@ class SoundManager {
         const pan = this._resolveSpatialPan(opts, 0);
         const kind = String(actionKind || '').toLowerCase();
         this.triggerMicroDuck('fx:bossTelegraph', { targetGain: 0.64, durationMs: 320 });
+        if (this._playFoleySlot('boss_warning', { pan, priority: 'high' }) === 'replaced') return;
         // The bell's upper strike is masked by dense combat. Keep it short and
         // harmonic, without changing the gain of the shared effects channel.
         if (this._musicController?.guard?.level >= 2) {
@@ -3506,7 +3614,9 @@ class SoundManager {
         const r = clamp(Number(dangerRatio) || 0.7, 0.5, 1.0);
         const cdMs = Math.round(920 - r * 200);
         if (!this._checkCooldown('dangerHeartbeat', cdMs)) return false;
-        const vol = 0.032 + r * 0.024;
+        const foley = this._playFoleySlot('danger_heartbeat', { priority: 'high' });
+        if (foley === 'replaced') return true;
+        const vol = (0.032 + r * 0.024) * (foley ? 0.75 : 1);
         this._playSafeToneLayer({
             type: 'sine',
             freq: 58,

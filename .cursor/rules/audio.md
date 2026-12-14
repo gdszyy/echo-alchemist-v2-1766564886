@@ -3,6 +3,13 @@ description: "音频系统的架构约定、延迟初始化机制、音效方法
 globs: ["src/audio.js", "src/core.js", "src/music_engine.js", "src/audio/*.js"]
 ---
 
+## 暗黑炼金 SFX 拟音
+
+- 基础 18 槽、扩展 22 槽，生产清单 144 个 URL。自动加载先取基础每槽前两条，再取 12 个高频槽的首条，其余在使用时补载。显式 `applyProductionAudioPack(manifest)` 默认全量。并发上限为请求 4、解码 2，切包取消旧队列并隔离过期结果。
+- `SoundManager` 在已就绪的变体中按清单顺序轮播，成功起音才移动游标。缺失、未就绪或纯合成模式保留合成回退。每个 Foley 只起一个采样源，独立走 peg、hall 或 master，不接 BGM 混响。碰钉与受击合并窗分别为 32、40 ms，总上限 20 个普通声部加 8 个优先保留位。释放调用 `dispose()`。
+- 等待 `packReady` 可检查首批结果。`getAudioPackStatus().sfx` 返回基础、扩展与已加载槽数、失败和待处理文件数、解码字节数及实时声部计数。试听台用构造参数 `onSfxEvent` 观察就绪、起音、跳过、回退与结束，指定变体试听不消耗正式轮播位置。
+- [独立试听台](../../docs/architecture/music_processing/dark_alchemy_sfx_audition.html) 复用生产方法和本地许可台账。运行 `node tests/validate_v17x_sfx_pack.mjs` 检查资产、路由、冷却、回退、回收与硬件 Chrome 实播。
+
 ## BGM 织体 v2
 
 - 默认由 `BgmDirector` 从 `BgmPhrasePlanner` 消费 16 小节乐句（A、A′、B、Turn）。`bgm_counterpoint.js` 和 `bgm_groove.js` 只生成音符，沿用 Transport 的八小节切换边界。强拍不偏移，其余起音偏移不超过 8 ms 和 1/64 拍中的较小值。
@@ -67,7 +74,9 @@ globs: ["src/audio.js", "src/core.js", "src/music_engine.js", "src/audio/*.js"]
 - `core.js::loadClipPacks()` 通过受控动态 `import()` 加载并在内部捕获失败；不得把该调用改回顶层静态 import。
 - 浏览器启动烟测至少确认主菜单首次交互后 `game` 可用、试炼场可进入；clip-pack 缺失只允许产生 warning，不得产生阻断页面的 module fetch error。
 
-## 3. 音效方法全览（18个）
+## 3. 原合成方法与调用分布（历史基线）
+
+下表保留原合成层说明与旧调用统计。现行 Foley 槽位及冷却值以[制作台账](../../tools/sfx_pipeline/sfx_source_license_manifest.json)和[生产入口测试](../../tests/validate_v17x_sfx_pack.mjs)为准。
 
 ### 3.1 基础与控制
 
