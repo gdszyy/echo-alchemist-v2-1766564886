@@ -1,8 +1,8 @@
-.workshop-trial {
-    --trial-paper: #fff0d3;
-    --trial-line: #9f7656;
-    --trial-gold: #ffce84;
-    --trial-board: min(360px, calc((100svh - 100px) * .5625));
+#workshop-trial {
+    --trial-paper: #f5f1e6;
+    --trial-line: #c99b49;
+    --trial-gold: #fde2a0;
+    --trial-board: min(360px, calc((100svh - 166px) * .5625));
     box-sizing: border-box;
     inline-size: min(calc(100vw - 12px), 660px);
     max-inline-size: none;
@@ -10,18 +10,27 @@
     margin: auto;
     padding: 9px;
     color: var(--trial-paper);
-    background: #16171b;
+    background: linear-gradient(145deg, #202a3c, #131824 35%, #0e121c);
     border: 2px solid var(--trial-line);
-    border-radius: 3px;
-    box-shadow: inset 0 0 0 3px #332324, 0 8px 26px #000a;
+    border-radius: 8px !important;
+    box-shadow: inset 0 0 0 3px #0a0e16, inset 0 5px #ffffff12, 0 12px 36px #000a !important;
     color-scheme: dark;
-    font: 14px/1.35 system-ui, sans-serif;
+    font: 14px/1.4 "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
     overflow: hidden;
     overscroll-behavior: contain;
 }
 
+/* 覆盖像素主题的全局字重与阴影重置，仅作用于试射台。 */
+#workshop-trial, #workshop-trial * {
+    font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", system-ui, sans-serif !important;
+    font-weight: 700 !important;
+    font-synthesis: weight;
+    letter-spacing: normal;
+    -webkit-font-smoothing: antialiased;
+}
+
 .workshop-trial::backdrop {
-    background: #090b10;
+    background: radial-gradient(ellipse at center, #162033fa, #06080dfc);
 }
 
 .workshop-trial[open] {
@@ -29,7 +38,7 @@
     grid-template-rows: auto minmax(0, 1fr) auto;
 }
 
-.workshop-trial[data-flipping] {
+#workshop-trial[data-flipping] {
     overflow: visible;
 }
 
@@ -83,8 +92,35 @@
 .workshop-trial__header h2 {
     margin: 0;
     font: 700 20px/1.2 system-ui, sans-serif;
-    color: var(--trial-paper);
+    color: var(--trial-gold);
+    white-space: nowrap;
 }
+
+#workshop-trial .workshop-trial__meters {
+    display: grid;
+    grid-template-columns: 1fr .85fr 1.15fr;
+    flex: 1;
+    max-width: 380px;
+    padding-block: 4px;
+    color: #c2cfe0;
+    text-align: center;
+    background: #090e18;
+    border: 1px solid #48516a;
+    border-radius: 5px !important;
+    font-variant-numeric: tabular-nums;
+}
+
+.workshop-trial__meters { font-size: 12px; }
+.workshop-trial__meters > span + span { border-left: 1px solid #303c51; }
+.workshop-trial__meters strong {
+    display: block;
+    font-size: 18px;
+    line-height: 1.15;
+    color: var(--trial-gold);
+}
+.workshop-trial__meters [data-view="hits"] { color: #a7dcff; }
+.workshop-trial__meters [data-sign="gain"] { color: #76f1bd; }
+.workshop-trial__meters [data-sign="loss"] { color: #ff9985; }
 
 .workshop-trial button {
     display: inline-flex;
@@ -96,13 +132,18 @@
     margin: 0;
     padding: 4px 7px;
     color: var(--trial-paper);
-    background: #302222;
-    border: 1px solid var(--trial-line);
-    border-radius: 2px;
-    font: 700 13px/1.19 system-ui, sans-serif;
+    background: linear-gradient(#2a354a, #181f2e);
+    border: 1px solid #566681;
+    font: 700 13px/1.2 system-ui, sans-serif;
     white-space: normal;
     touch-action: manipulation;
     cursor: pointer;
+}
+
+#workshop-trial button {
+    border-radius: 5px !important;
+    box-shadow: inset 0 1px #ffffff1c, 0 2px 3px #0006 !important;
+    text-shadow: none !important;
 }
 
 .workshop-trial [hidden] {
@@ -110,35 +151,42 @@
 }
 
 .workshop-trial button:focus-visible,
+.workshop-trial summary:focus-visible,
 .workshop-trial canvas:focus-visible {
     outline: 2px solid #fff4be;
     outline-offset: 1px;
 }
 
-.workshop-trial button[aria-pressed="true"] {
+#workshop-trial button[aria-pressed="true"] {
     border-color: var(--trial-gold);
     color: #ffe7b5;
-    background: #543928;
-    box-shadow: inset 0 -2px #db9d57;
+    background: linear-gradient(#543d24, #30251b);
+    box-shadow: inset 0 1px #ffe3a854, inset 0 -2px #c99b49 !important;
 }
 
-.workshop-trial button:disabled {
-    background: #21191c;
-    border-color: #694f49;
-    color: #c8b0a3;
+#workshop-trial button:disabled {
+    background: #121824 !important;
+    border: 1px solid #394256 !important;
+    color: #acb9ce !important;
     cursor: default;
 }
 
-.workshop-trial button.workshop-trial__scan:not(:disabled) {
-    border-color: #d1a477;
-    color: #fff8dd;
-    background: #534028;
+.workshop-trial button:is(.workshop-trial__scan, [data-trial="reset"]):not(:disabled) {
+    border-color: var(--trial-line);
+    color: var(--trial-gold);
+    background: linear-gradient(#473729, #251e1a);
+}
+
+#workshop-trial button[data-trial="confirm"] {
+    border-color: #9ceccc;
+    color: #07060c;
+    background: linear-gradient(#81e1b8, #4ec796);
 }
 
 .workshop-trial__body {
     display: grid;
     grid-template-columns: max-content minmax(168px, 1fr);
-    align-items: start;
+    align-items: stretch;
     gap: 10px;
     overflow: auto;
     padding-block-end: 5px;
@@ -150,21 +198,23 @@
     position: relative;
     isolation: isolate;
     justify-self: center;
+    align-self: start;
     inline-size: var(--trial-board);
     aspect-ratio: 9 / 16;
     margin-block-end: 20px;
-    background: #080b10;
-    box-shadow: inset 0 0 0 2px #8f6142;
+    background: #090d16;
+    outline: 1px solid #6d5434;
+    border-radius: 4px !important;
 }
 
-.workshop-trial__stage canvas {
+#workshop-trial .workshop-trial__stage canvas {
     display: block;
     position: absolute;
     inset: 0;
     z-index: 0;
     inline-size: 100%;
     block-size: 100%;
-    image-rendering: pixelated;
+    image-rendering: auto !important;
     touch-action: none;
     cursor: crosshair;
 }
@@ -185,7 +235,7 @@
     flex-direction: column;
     gap: 2px;
     justify-self: center;
-    inline-size: min(100%, 84px);
+    inline-size: min(100%, 94px);
     padding: 3px;
     background-color: #2b1d17b3;
 }
@@ -210,13 +260,13 @@
 }
 
 .workshop-trial__cannons button[aria-pressed="true"]::before {
-    inset: -3px auto auto -3px;
+    inset: 0 auto auto 0;
     border-top: 2px solid #fff0b4;
     border-left: 2px solid #fff0b4;
 }
 
 .workshop-trial__cannons button[aria-pressed="true"]::after {
-    inset: auto -3px -3px auto;
+    inset: auto 0 0 auto;
     border-right: 2px solid #fff0b4;
     border-bottom: 2px solid #fff0b4;
 }
@@ -224,7 +274,7 @@
 .workshop-trial__slot-trait,
 .workshop-trial__slot-stats,
 .workshop-trial__slot-burst {
-    font-size: 10px;
+    font-size: 11px;
     text-align: center;
 }
 
@@ -243,8 +293,14 @@
 
 .workshop-trial__rail {
     display: grid;
-    gap: 6px;
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    align-content: start;
+    gap: 12px;
     min-inline-size: 0;
+    padding: 10px;
+    border: 1px solid #39465c;
+    border-radius: 6px !important;
+    background: #131824;
 }
 
 .workshop-trial__row {
@@ -253,38 +309,12 @@
 }
 
 .workshop-trial__selection {
-    position: relative;
     display: grid;
-    gap: 4px;
-}
-
-.workshop-trial__selection:has(.workshop-trial__tools[open]) {
-    padding-block-end: 49px;
+    gap: 8px;
 }
 
 .workshop-trial__row button {
     flex: 1 1 0;
-}
-
-.workshop-trial__tools {
-    flex: 1 1 0;
-    min-inline-size: 0;
-}
-
-.workshop-trial__tools summary {
-    display: grid;
-    box-sizing: border-box;
-    min-block-size: 44px;
-    place-items: center;
-    border: 1px solid var(--trial-line);
-    border-radius: 2px;
-    cursor: pointer;
-    touch-action: manipulation;
-}
-
-.workshop-trial__tools[open] .workshop-trial__row {
-    position: absolute;
-    inset: auto 0 0;
 }
 
 .workshop-trial__rail p {
@@ -293,24 +323,43 @@
 }
 
 .workshop-trial__recipe {
-    color: #d9c2a7;
-    font-size: 12px;
+    color: #d6e1f0;
+    font-size: 13px;
+    line-height: 1.6;
+    overflow-y: auto;
+}
+
+.workshop-trial__recipe-body {
+    padding: 10px;
+    background: #0c111d;
+    border: 1px solid #364258;
+}
+
+.workshop-trial__recipe-body .workshop-trial__compare {
+    margin-top: 10px;
+    border-top: 1px solid #384456;
+    padding-top: 8px;
 }
 
 .workshop-trial__recipe summary {
     cursor: pointer;
+    padding: 11px 6px;
+    color: var(--trial-gold);
+    min-height: 44px;
+    box-sizing: border-box;
 }
 
 .workshop-trial__decisions {
     padding-top: 5px;
-    background: #17161b;
-    border-top: 1px solid #685044;
+    border-top: 1px solid #685038;
 }
 
 .workshop-trial__status {
-    min-block-size: 1.4em;
-    color: #fff2d1;
-    font-weight: 700;
+    padding: 9px;
+    background: #0a101b;
+    color: #d5dfec;
+    font-size: 13px;
+    border-left: 2px solid var(--trial-line);
 }
 
 .workshop-trial__compare {
@@ -319,8 +368,8 @@
 }
 
 @media (max-width: 580px) and (orientation: portrait) {
-    .workshop-trial {
-        --trial-board: max(163px, min(326px, calc((100svh - 322px) * .5625), calc(100vw - 37px)));
+    #workshop-trial {
+        --trial-board: max(160px, min(326px, calc((100svh - 300px) * .5625), calc(100vw - 37px)));
         inline-size: min(calc(100vw - 14px), 435px);
         block-size: calc(100svh - 14px);
         padding: 7px;
@@ -328,25 +377,80 @@
 
     .workshop-trial__body {
         grid-template-columns: minmax(0, 1fr);
+        align-content: space-between;
         gap: 6px;
     }
 
+    #workshop-trial:has(.workshop-trial__decisions[hidden]) {
+        --trial-board: max(160px, min(326px, calc((100svh - 250px) * .5625), calc(100vw - 37px)));
+    }
+    .workshop-trial__stage {
+        display: grid;
+        justify-items: center;
+        inline-size: 100%;
+        aspect-ratio: auto;
+        margin: 0;
+        background: linear-gradient(90deg, #131824, #090d16 20% 80%, #131824);
+    }
+    #workshop-trial .workshop-trial__stage canvas {
+        position: static;
+        inline-size: var(--trial-board);
+        block-size: auto;
+        aspect-ratio: 9 / 16;
+    }
+    .workshop-trial__cannons {
+        position: relative;
+        inset: auto;
+        inline-size: min(100%, 298px);
+        margin-top: calc(var(--trial-board) * -.19);
+        padding-bottom: 4px;
+    }
+    .workshop-trial__cannons button { padding: 2px; }
     .workshop-trial__rail {
+        position: relative;
+        grid-template-columns: auto minmax(0, 1fr);
+        grid-template-rows: auto;
         gap: 4px;
+        padding: 0;
+        border: 0;
+        background: transparent;
     }
 
     .workshop-trial__selection {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        align-items: start;
+        grid-column: 1 / -1;
+        grid-template-columns: 2fr 3fr;
+        gap: 4px;
     }
 
+    .workshop-trial__row button { padding-inline: 2px; font-size: 12px; }
+    .workshop-trial__status {
+        grid-column: 1 / -1;
+        padding: 3px 6px;
+        font-size: 12px;
+    }
+    .workshop-trial__recipe { font-size: 12px; overflow: visible; }
+    /* 详情浮在盘面下方的空段，避开炮位和播放控制。 */
+    .workshop-trial__recipe-body {
+        position: absolute;
+        inset: auto 0 calc(100% + 96px);
+        z-index: 2;
+        max-block-size: 32svh;
+        overflow-y: auto;
+        border-color: var(--trial-line);
+        box-shadow: 0 4px 16px #0009;
+    }
     .workshop-trial__header {
         padding-bottom: 4px;
+        gap: 5px;
     }
+    .workshop-trial__header h2 { font-size: 16px; }
+    .workshop-trial__meters { font-size: 11px; }
+    .workshop-trial__meters strong { font-size: 15px; }
+    .workshop-trial__header button { padding-inline: 5px; font-size: 12px; }
 }
 
 @media (orientation: landscape) and (max-height: 480px) {
-    .workshop-trial {
+    #workshop-trial {
         --trial-board: max(150px, min(240px, calc((100svh - 72px) * .5625)));
     }
 

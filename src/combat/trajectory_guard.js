@@ -2,10 +2,9 @@
  * src/combat/trajectory_guard.js — [v10.1] 弹道可达性判定与长循环加速评估器
  *
  * 解决两大痛点：
- *  1) 肯定无法再撞到任何敌人的子弹（如无底墙时低于所有敌人向下飞、或近水平在空带反复撞墙）：
- *     通过解析几何射线-包围盒检测直接判定为 hopeless，即时消除不浪费时间。
+ *  1) 当前物理条件下可以证明无法再撞到敌人的子弹（例如无底墙且向下飞离）：判定为 hopeless。
  *  2) 可以撞到敌人但要反复弹墙很久的低仰角/长路径子弹：
- *     判定为 long_loop，自动拉高飞行倍速直至命中或消失，命中瞬间自动恢复正常流速。
+ *     用解析折返估计等待时间。真实墙撞会截断子步，所以解析路径的「没找到」不能作为销弹证据。
  */
 
 /**
@@ -55,7 +54,9 @@ export function evaluateProjectileFate(proj, ctx) {
         return { fate: 'normal', reason: 'inactive' };
     }
     // 特殊非直线或自带持续机制的子弹不提前误杀
-    if (proj.config?.wind || proj.config?.type === 'flying_sword' || proj.config?.isLaser) {
+    if (proj.config?.wind || proj.config?.type === 'flying_sword' || proj.config?.isLaser
+        || proj.config?._refine?.forms?.cluster?.rank >= 2 || proj.isEnemyShot?.()
+        || ctx?.hasOtherContacts) {
         return { fate: 'normal', reason: 'special_type' };
     }
     const enemies = Array.isArray(ctx?.activeEnemies) ? ctx.activeEnemies : [];
@@ -82,8 +83,8 @@ export function evaluateProjectileFate(proj, ctx) {
     let vx = Number(proj.vel?.x);
     let vy = Number(proj.vel?.y);
     const speed = Math.hypot(vx, vy);
-    if (!Number.isFinite(speed) || speed < 1e-4) {
-        return { fate: 'hopeless', reason: 'zero_speed' };
+    if (!Number.isFinite(speed) || speed === 0) {
+        return { fate: 'normal', reason: 'no_predictable_motion' };
     }
 
     // 预计算活跃敌人扩展包围盒（加 2px 安全余量，宁可多判命中绝不误杀）
@@ -110,23 +111,13 @@ export function evaluateProjectileFate(proj, ctx) {
         return { fate: 'hopeless', reason: 'below_all_enemies_downward' };
     }
 
-    // [v11.1] 快速剪枝 2：近水平空带飞行（如炮口低仰角在所有敌人下方水平横穿）直接秒判 hopeless
-    const maxTotalFrames = Math.max(1, Math.min(Number(proj.lifeTime) || 1800, 1800));
-    const absVyRatio = Math.abs(vy) / speed;
-    if (absVyRatio < 0.06) {
-        const minReachY = Math.min(oy, oy + vy * maxTotalFrames);
-        const maxReachY = Math.max(oy, oy + vy * maxTotalFrames);
-        const overlapsNow = boxes.some(b => oy >= b.minY - 2 && oy <= b.maxY + 2);
-        const overlapsEver = boxes.some(b => maxReachY >= b.minY - 2 && minReachY <= b.maxY + 2);
-        if (!overlapsNow && (!overlapsEver || (!hasBottomWall && vy >= -0.02 && oy > maxEnemyBottom + 4))) {
-            return { fate: 'hopeless', reason: 'horizontal_empty_band' };
-        }
-    }
-    if (oy > maxEnemyBottom + 16 && absVyRatio < 0.09 && (!hasBottomWall || vy >= -0.02)) {
-        return { fate: 'hopeless', reason: 'below_enemies_shallow_horizontal' };
+    // 只有严格水平且在墙内时，侧壁反射才保证永远停留在同一条高度线上。
+    if (vy === 0 && oy >= top && oy <= bottom && boxes.every(b => oy < b.minY || oy > b.maxY)) {
+        return { fate: 'hopeless', reason: 'horizontal_empty_band' };
     }
 
     // 解析分段折返模拟（最多模拟剩余 lifeTime 或 64 次墙反弹）
+    const maxTotalFrames = Math.max(1, Math.min(Number(proj.lifeTime) || 1800, 1800));
     const maxWallSegments = 64;
     let elapsedFrames = 0;
     let wallBounces = 0;
@@ -189,11 +180,7 @@ export function evaluateProjectileFate(proj, ctx) {
         oy += vy * stepT;
         elapsedFrames += stepT;
 
-        if (hitSide === 'timeout') break;
-        if (hitSide === 'bottom' && !hasBottomWall) {
-            // 已经确定掉出底边界，全程零命中
-            return { fate: 'hopeless', reason: 'exits_bottom_without_hit' };
-        }
+        if (hitSide === 'timeout' || (hitSide === 'bottom' && !hasBottomWall)) break;
 
         // 反射速度
         wallBounces += 1;
@@ -202,26 +189,11 @@ export function evaluateProjectileFate(proj, ctx) {
         else if (hitSide === 'top') { oy = top + 0.05; vy = Math.abs(vy); }
         else if (hitSide === 'bottom') { oy = bottom - 0.05; vy = -Math.abs(vy); }
 
-        // 极端近水平在安全空带内来回撞墙，提前确认永不触及敌人
-        if (wallBounces >= 5 && Math.abs(vy) / speed < 0.09) {
-            const minReachY = Math.min(oy, oy + vy * (maxTotalFrames - elapsedFrames));
-            const maxReachY = Math.max(oy, oy + vy * (maxTotalFrames - elapsedFrames));
-            const overlapsAny = boxes.some(b => maxReachY >= b.minY && minReachY <= b.maxY);
-            if (!overlapsAny) {
-                return { fate: 'hopeless', reason: 'horizontal_empty_band' };
-            }
-        }
     }
 
-    // 若跑满 64 段墙反弹仍未命中敌人，说明处于超长空弹循环：
-    // 若在所有敌人下方空带或耗尽生命时间 → hopeless；否则加速快进
-    if (elapsedFrames >= maxTotalFrames || (oy > maxEnemyBottom + 8 && Math.abs(vy) / speed < 0.14)) {
-        return { fate: 'hopeless', reason: 'lifetime_no_hit' };
+    // 预测不确定时交还给真实物理。已经空飞过久仍可快进，但不能提前销毁。
+    if ((proj._wallBouncesSinceHit || 0) >= 4 || (proj._noHitFrames || 0) >= 85) {
+        return { fate: 'long_loop', reason: 'flight_stall', bouncesToHit: wallBounces };
     }
-    return {
-        fate: 'long_loop',
-        reason: 'many_bounces',
-        bouncesToHit: wallBounces,
-        framesToHit: elapsedFrames,
-    };
+    return { fate: 'normal', reason: 'unconfirmed_path' };
 }

@@ -13,6 +13,48 @@
  * - 严禁混入姊妹库术语
  */
 
+import { isCampaign100fMode } from '../campaign/campaign_meta_economy.js';
+import { CAMPAIGN_TALENTS } from '../campaign/campaign_meta_talents.js';
+
+export const FIRST_LIFE_FORBIDDEN_SPOILER_TERMS = Object.freeze([
+    '死过一次', '前世', '上辈子', '第 1 世', '第1世', '轮回', '30% 稳态', '30%',
+]);
+
+export const FIRST_LIFE_ZERO_SPOILER_COPY = Object.freeze({
+    openingBadge: '余烬边镇',
+    opening: '二十四岁这年，晶潮逼近边镇。你握住音叉，听见矿炉深处传来一声轻响。',
+    defeat: '音叉的微鸣渐渐远去。你闭上双眼。',
+    victory: '门后的震动终于停了。你把音叉收进口袋。',
+    devourer: '回音：旧城废料井底的晶兽吞掉了探矿队的仪器。',
+    merchant: '维斯帕：这仓门上的锁我认得。给我一根细铁丝。',
+    memoryPillar: '回音：击碎记录弹道的晶柱，别让它再复制你的攻击！',
+    oldCity: '薇拉：迁徙古道尽头露出了旧城的石阶，路标上的字还能辨认。',
+    codex: '薇拉：课本里这个字的收笔……让我把两份笔迹拓下来。',
+});
+
+// 两种开门证据均属于战役，不使用标准局的周目数或提示卡已读记录。
+export function getCampaignGateEvidence(game) {
+    const account = game?.campaignMeta;
+    const world = game?.campaignWorldSession;
+    const march = game?.campaignMarchEngine?.session;
+    const records = [game, account, world, march, account?.worldSave];
+    const sources = records.flatMap(record => record ? [record, record.metaGateState] : []);
+    const awakenedAfterDeath = sources.some(s => s?.firstDeathOccurred === true || s?.eraIndex >= 2);
+    const cognitive = awakenedAfterDeath || sources.some(s => s?.cognitiveGateUnlocked === true);
+    // WP-2 旧账本没有累计收入字段。余额或已花印记买下的天赋，都是曾成功刻录的凭据。
+    const earnedInWp2 = account && !sources.some(s => s?.totalImprintsEarned != null)
+        && (account.metaPhaseImprints > 0 || CAMPAIGN_TALENTS.some(talent =>
+            talent.costs.length > 0 && account.ownedLevels?.[talent.id] > 0));
+    const carrier = earnedInWp2 || sources.some(s => s?.carrierGateUnlocked === true
+        || s?.totalImprintsEarned > 0 || s?.hasInjectedAtRelay === true);
+    const carrierNodeTouched = sources.some(s => s?.carrierNodeTouched === true);
+    return { cognitive, carrier, carrierNodeTouched, awakenedAfterDeath };
+}
+
+export function isFirstLifeZeroSpoilerContext(game) {
+    return isCampaign100fMode(game) && !getCampaignGateEvidence(game).cognitive;
+}
+
 export const NARRATIVE_ERA_CANON = Object.freeze({
     oldEraSelfName: '晶冕纪',
     gateEraName: '永恒时代',
@@ -160,6 +202,59 @@ export const NARRATIVE_NPCS = Object.freeze([
         summary: '被圣殿碎片广播扭曲成冷酷门卫，唯有见识零号残响失控证据后才会交出最高副钥。',
     },
 ]);
+
+// 音叉旁的行军手记。只记能看见、听见或向当事人打听到的事，不抄录身份档案。
+export const FIRST_LIFE_TRUTH_BOOK_COPY = Object.freeze({
+    truth_npc_lira: {
+        title: '回音 · 音叉里的声音',
+        content: '矿炉起振时，胸前的音叉会应一声。你说不出话，回音就替你把警告喊给守炉人听。',
+    },
+    truth_npc_vesper: {
+        title: '维斯帕 · 行商',
+        content: '维斯帕沿商路收旧零件。他挑封存匣从不看漆印，只用指节敲一敲，听里面的锁簧还响不响。',
+    },
+    truth_npc_caspar: {
+        title: '卡斯帕 · 工坊守炉人',
+        content: '边镇的炉火归卡斯帕照看。听见泄压阀打颤，他腾不出手也会用靴跟踢开风门。',
+    },
+    truth_npc_vera: {
+        title: '薇拉 · 遗文院抄本学者',
+        content: '薇拉把薄纸压在残碑上做拓片。少了一笔的地名她会留空，要等下一块路碑来对。',
+    },
+    truth_npc_marta: {
+        title: '玛尔塔 · 随队医官',
+        content: '玛尔塔给矿工包扎晶棘划开的伤口。她只收敲碎后不再发热的晶粉，活晶一律留在药箱外。',
+    },
+    truth_npc_custos: {
+        title: '库斯托斯 · 圣殿守卫统领',
+        content: '库斯托斯驻守圣殿石阶。两侧锁柱一亮，他便示意卫兵落闸，连教团自己的车队也得停下。',
+    },
+    truth_act_1: {
+        title: '第 1 幕 · 余烬边镇',
+        content: '二十四岁这年，矿带的晶潮逼近边镇。卡斯帕点起工坊的炉火，玛尔塔正把伤员从矿道口往外抬。',
+    },
+    truth_act_2: {
+        title: '第 2 幕 · 迁徙古道',
+        content: '旧车辙沿着河谷通往断墙。薇拉在两块路碑上拓到了同一个地名，可以据此寻找进城的路。',
+    },
+    truth_act_3: {
+        title: '第 3 幕 · Alpha 裂隙',
+        content: '雨还没落，裂谷横贯两岸的晶脉就接连亮了起来。队伍停在石坡背风处，等雷声过去再渡。',
+    },
+    truth_act_4: {
+        title: '第 4 幕 · 白晶盆地',
+        content: '白晶在靴底碎成干粉，不再像外环的活晶那样发热。穿过盆地，就能望见圣殿门阶上的两根锁柱。',
+    },
+    truth_act_5: {
+        title: '第 5 幕 · 永恒时代之门',
+        content: '圣殿深处的门上刻着「永恒时代」。隔着门板能听见敲击声，你手里的音叉也在跟着响。',
+    },
+    truth_boss_arche: {
+        title: '零号残响·阿刻（R100）',
+        tags: ['终局首领', '锁柱', '输能脉网'],
+        content: '① 生命从满值降到 65% 时，两根锁柱护住晶壳。\n② 生命从 65% 降到三成时，切断双脉可令目标受到 1.45 倍伤害。\n③ 生命剩三成以下时，击碎记录弹道的晶柱，可回满 SP 并触发共鸣爆发。',
+    },
+});
 
 export const OPENING_FLASHBACKS = Object.freeze({
     cycle1: '二十四岁生日夜，胸前音叉突然发烫——你记起自己死过一次。',
@@ -381,7 +476,11 @@ export function hasAllFiveAnchorClues(progress) {
     );
 }
 
-export function formatObservationLog(progress = {}, snapshot = {}) {
+export function formatObservationLog(progress = {}, snapshot = {}, game = snapshot) {
+    if (isFirstLifeZeroSpoilerContext(game)) {
+        return snapshot.endingId || snapshot.isCampaignR100Victory || snapshot.victory
+            ? FIRST_LIFE_ZERO_SPOILER_COPY.victory : FIRST_LIFE_ZERO_SPOILER_COPY.defeat;
+    }
     const runNum = Math.max(1, Math.floor(Number(progress?.runCount) || 1));
     const padded = String(runNum).padStart(3, '0');
     const round = Math.max(1, Math.floor(Number(snapshot?.round) || 1));
@@ -402,5 +501,8 @@ export function formatObservationLog(progress = {}, snapshot = {}) {
         return `${prefix} ${OBSERVATION_LOG_TEMPLATES[endingId]}`;
     }
     const key = `act${act.act}Defeat`;
+    if (act.act === 1 && isCampaign100fMode(game)) {
+        return `[边镇记录 · R${round}] 音叉记录了防线失守前最后的波形。`;
+    }
     return `[观测 #${padded} · R${round} · ${place}] ${OBSERVATION_LOG_TEMPLATES[key] || OBSERVATION_LOG_TEMPLATES.act1Defeat}`;
 }

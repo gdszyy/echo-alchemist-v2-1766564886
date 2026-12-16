@@ -170,11 +170,33 @@ function slotUrls(entry) {
     return (Array.isArray(entry.urls) ? entry.urls : [entry.url]).map(normalizeUrl).filter(Boolean);
 }
 
-function safeFiniteNumber(value) {
+export function safeFiniteNumber(value) {
     // Never invoke coercion hooks on untrusted objects from a pack.
     if (typeof value !== 'number' && !(typeof value === 'string' && value.trim())) return NaN;
     const n = Number(value);
     return Number.isFinite(n) ? n : NaN;
+}
+
+export const SAMPLE_COUNTS = Object.freeze({
+    bass:12, cello:16, strings:22, pluck:11, bell:10, brass:18, choir:19, perc:16,
+});
+export const validHash = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
+
+export function normalizeInstruments(value) {
+    if (!isSlot(value) || value.entry !== 'assets/audio/bgm_samples/bgm_samples_manifest.json' ||
+        !validHash(value.packHash) || !validHash(value.manifestSha256) ||
+        safeFiniteNumber(value.version) !== 1 || safeFiniteNumber(value.fileCount) !== 124) return null;
+    const audioBytes = safeFiniteNumber(value.audioBytes);
+    const totalBytes = safeFiniteNumber(value.totalBytes);
+    if (!Number.isInteger(audioBytes) || !Number.isInteger(totalBytes) || audioBytes <= 0 ||
+        audioBytes >= totalBytes || totalBytes > 6500000 || !isSlot(value.roles)) return null;
+    const roles = {};
+    for (const [role,n] of Object.entries(SAMPLE_COUNTS)) {
+        if (safeFiniteNumber(value.roles[role]) === n) roles[role] = n;
+    }
+    if (!Object.keys(roles).length) return null;
+    return { entry:value.entry, packHash:value.packHash, manifestSha256:value.manifestSha256,
+        version:1, fileCount:124, roles, audioBytes, totalBytes };
 }
 
 function normalizeGain(value, fallback) {
@@ -284,6 +306,7 @@ export function normalizeAudioPackManifest(raw = null, loaded = false) {
         loaded: !!loaded,
         musicalSpec: { ...src.musicalSpec, bpms:Object.fromEntries(Object.entries(stems).map(([key,s])=>[key,s.bpm])) },
         schemaVersion: safeFiniteNumber(src.schemaVersion) || 1,
+        instruments: normalizeInstruments(src.instruments),
         packName: typeof src.packName === 'string' && src.packName ? src.packName : 'dark-alchemy-scheme-c',
         version: typeof src.version === 'string' ? src.version : '13.7.0',
         stems,

@@ -28,6 +28,7 @@ import {
 
 import { UIManager, TrainingGround, TruthBook } from './systems.js';
 import { ecaEmit, ensureNarrativeProgress } from './campaign/eca_companion.js';
+import { grantVolatileAlphaExtract, isCampaign100fMode } from './campaign/campaign_meta_economy.js';
 
 // 导入事件总线
 import { eventBus } from './event_bus.js';
@@ -621,7 +622,17 @@ class Game {
         });
 
         // [难度平衡] Boss 被击杀事件：触发战后高压因子
-        this.eventBus.on('boss:defeated', (data) => {
+        this.eventBus.on('boss:defeated', (data = {}) => {
+            const encounterId = data?.boss?.marchBossEncounterId;
+            if (isCampaign100fMode(this) && encounterId) {
+                const ringId = data.ringId || data.boss?.ringId || this.campaignMarchEngine?.currentRingId;
+                const isDeepRing = ringId === 'ring_beta' || ringId === 'ring_core'
+                    || (!ringId && (Number(data.round ?? this.round) || 0) >= 61);
+                const isBigBoss = Boolean(data.isBigBoss || data.boss?.isBigBoss);
+                grantVolatileAlphaExtract(this, isDeepRing || isBigBoss ? 30 : 15, {
+                    sourceId: `boss_extract:${encounterId}`,
+                });
+            }
             this.postBossMultiplier = 1.3;
             this.postBossSurgeRoundsLeft = 3;
             // [Task C.2] 战后高压期：3 回合内双词缀精英概率临时提升 25%
@@ -642,10 +653,13 @@ class Game {
             const clearedAct = Math.min(5, Math.max(1, Math.ceil((this.round || 1) / 20)));
             if (clearedAct > (np.highestActCleared || 0)) np.highestActCleared = clearedAct;
             ecaEmit(this, 'boss_defeated', { bossKey: defeatedKey, round: this.round });
-            if (defeatedKey === 'arche' && this.campaignMode === 'campaign_100f' && (this.round || 0) >= 100) {
+            if (defeatedKey === 'arche' && isCampaign100fMode(this)
+                && data.boss?._legalCampaignArcheKill && !this.gameOver) {
                 this._r100CampaignVictoryPending = true;
+                this.gameOver = true;
+                this.sys_invalidateRunLifecycle?.('gameover');
                 if (typeof this._gameover_triggerPhase === 'function') {
-                    this._gameover_triggerPhase(this.round, null, { victory: true, isCampaignR100Victory: true });
+                    this._gameover_triggerPhase(this.round, null, { victory: true, isCampaignArcheVictory: true });
                 }
                 return;
             }

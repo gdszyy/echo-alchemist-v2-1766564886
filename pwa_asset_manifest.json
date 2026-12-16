@@ -1,14 +1,14 @@
 {
   "version": "v20261208-v174",
-  "generatedAt": "2026-12-14T11:51:58.787Z",
-  "totalFiles": 1300,
-  "totalBytes": 134689647,
-  "coreHash": "2231de72bece6168",
+  "generatedAt": "2026-12-16T13:48:40.776Z",
+  "totalFiles": 1471,
+  "totalBytes": 140288048,
+  "coreHash": "1b641e7f52df4b54",
   "files": [
     {
       "path": "index.html",
-      "sha256": "5a82527fd22cad2a",
-      "bytes": 271979,
+      "sha256": "2fad2ce71503bc63",
+      "bytes": 271990,
       "group": "core"
     },
     {
@@ -25,104 +25,134 @@
     },
     {
       "path": "src/audio.js",
-      "sha256": "477e3fd7cc72ce85",
-      "bytes": 162392,
+      "sha256": "dfe33e9f2a06ff7e",
+      "bytes": 162580,
       "group": "core"
     },
     {
       "path": "src/audio/audio_pack_manifest.js",
-      "sha256": "dd2637735a749ad3",
-      "bytes": 17838,
+      "sha256": "e937093f9eb50710",
+      "bytes": 19133,
       "group": "core"
     },
     {
       "path": "src/audio/bgm_counterpoint.js",
-      "sha256": "f8e31eb7d12abce5",
-      "bytes": 6553,
+      "sha256": "379b1295a1d6b371",
+      "bytes": 8468,
       "group": "core"
     },
     {
       "path": "src/audio/bgm_depth.js",
-      "sha256": "6f9e6ed04069fed3",
-      "bytes": 3345,
+      "sha256": "f275dbeb5c45ec09",
+      "bytes": 9150,
       "group": "core"
     },
     {
       "path": "src/audio/bgm_director.js",
-      "sha256": "f66e10a9ed8683de",
-      "bytes": 18926,
+      "sha256": "3a5630f1511f9966",
+      "bytes": 30782,
       "group": "core"
     },
     {
       "path": "src/audio/bgm_groove.js",
-      "sha256": "6f77605b28cabe0d",
-      "bytes": 5764,
+      "sha256": "3123c10b8d3537ae",
+      "bytes": 7442,
+      "group": "core"
+    },
+    {
+      "path": "src/audio/bgm_leitmotif.js",
+      "sha256": "db23f177a15f2ea6",
+      "bytes": 14601,
       "group": "core"
     },
     {
       "path": "src/audio/bgm_midi_adapter.js",
-      "sha256": "65ccaa18f167a6f2",
-      "bytes": 2205,
+      "sha256": "c9c9890e693cee49",
+      "bytes": 2156,
       "group": "core"
     },
     {
       "path": "src/audio/bgm_mix.js",
-      "sha256": "d9132ef17a4f8421",
-      "bytes": 15139,
+      "sha256": "f8e9fdca0d962445",
+      "bytes": 32622,
+      "group": "core"
+    },
+    {
+      "path": "src/audio/bgm_modern_mix.js",
+      "sha256": "9ca2dde56906785c",
+      "bytes": 8324,
       "group": "core"
     },
     {
       "path": "src/audio/bgm_peak_limiter.worklet.js",
-      "sha256": "b5f4a88f69ad52cb",
-      "bytes": 5346,
+      "sha256": "c258fb0f590f05ee",
+      "bytes": 8488,
       "group": "core"
     },
     {
       "path": "src/audio/bgm_phrase.js",
-      "sha256": "1c2c623e4bcde121",
-      "bytes": 15396,
+      "sha256": "9ca6b43f93ae3538",
+      "bytes": 16118,
       "group": "core"
     },
     {
       "path": "src/audio/bgm_profiles.js",
-      "sha256": "b99dc7a14c2fdeda",
-      "bytes": 4926,
+      "sha256": "c4e1b3c92abf7a6f",
+      "bytes": 5348,
+      "group": "core"
+    },
+    {
+      "path": "src/audio/bgm_sampler.js",
+      "sha256": "85418be4933ed8b6",
+      "bytes": 23901,
+      "group": "core"
+    },
+    {
+      "path": "src/audio/bgm_stage.worklet.js",
+      "sha256": "56b9a6ba10d08242",
+      "bytes": 23909,
       "group": "core"
     },
     {
       "path": "src/audio/bgm_transient_guard.js",
-      "sha256": "12827e73af10bfb8",
-      "bytes": 2434,
+      "sha256": "b938ca6f7689c589",
+      "bytes": 2372,
+      "group": "core"
+    },
+    {
+      "path": "src/audio/bgm_transition_bridge.js",
+      "sha256": "455a2a670e15a7cc",
+      "bytes": 18208,
       "group": "core"
     },
     {
       "path": "src/audio/bgm_transitions.js",
-      "sha256": "4f35d852115d6075",
-      "bytes": 6528,
+      "sha256": "24f9a495f7040ad1",
+      "bytes": 8520,
       "group": "core"
     },
     {
       "path": "src/audio/bgm_transport.js",
-      "sha256": "9a8cf547cc0c8e12",
-      "bytes": 5845,
+      "sha256": "307635e3dc8e5cb2",
+      "bytes": 10016,
       "group": "core"
     },
     {
       "path": "src/audio/bgm_voice_budget.js",
-      "sha256": "3a83463a829826dd",
-      "bytes": 6481,
+      "sha256": "978b0929f7b9887a",
+      "bytes": 11203,
       "group": "core"
     },
     {
       "path": "src/audio/bgm_voice_recipes.js",
-      "sha256": "015c67c14f985f53",
-      "bytes": 5463,
+      "sha256": "c4a12914435fc9c5",
+      "bytes": 5268,
       "group": "core"
     },
     {
       "path": "src/audio/bgm_voices.js",
-      "sha256": "7cb336c990cb402f",
-      "bytes": 19636,
+      "sha256": "698717077874c0f3",
+      "bytes": 44325,
       "group": "core"
     },
     {
@@ -133,8 +163,8 @@
     },
     {
       "path": "src/audio/stem_bgm_player.js",
-      "sha256": "d72a0a3c25a2cbf0",
-      "bytes": 41578,
+      "sha256": "08f9f8d58b32b877",
+      "bytes": 48533,
       "group": "core"
     },
     {
@@ -145,26 +175,44 @@
     },
     {
       "path": "src/calc_utils.js",
-      "sha256": "6219d56c4632d989",
-      "bytes": 18818,
+      "sha256": "3a89ecab1edca63f",
+      "bytes": 19153,
+      "group": "core"
+    },
+    {
+      "path": "src/campaign/campaign_meta_economy.js",
+      "sha256": "95e019c270776323",
+      "bytes": 25024,
+      "group": "core"
+    },
+    {
+      "path": "src/campaign/campaign_meta_talents.js",
+      "sha256": "fa0c92feda225818",
+      "bytes": 7813,
       "group": "core"
     },
     {
       "path": "src/campaign/crystal_terrain_config.js",
-      "sha256": "f897c805915677d4",
-      "bytes": 5484,
+      "sha256": "a3718f6c6603f915",
+      "bytes": 5359,
       "group": "core"
     },
     {
       "path": "src/campaign/eca_companion.js",
-      "sha256": "15ff9727040516ab",
-      "bytes": 17855,
+      "sha256": "c489749e64d14601",
+      "bytes": 22044,
+      "group": "core"
+    },
+    {
+      "path": "src/campaign/world_march_runtime.js",
+      "sha256": "fbe1e71f71f5e1d5",
+      "bytes": 27003,
       "group": "core"
     },
     {
       "path": "src/combat_system.js",
-      "sha256": "2a7836967e5d7e69",
-      "bytes": 524801,
+      "sha256": "c20e3167cf99855b",
+      "bytes": 536949,
       "group": "core"
     },
     {
@@ -181,26 +229,26 @@
     },
     {
       "path": "src/combat/ammo_refinement.js",
-      "sha256": "1283ba53b491b474",
-      "bytes": 108635,
+      "sha256": "e5b3eaa95e9860d1",
+      "bytes": 109589,
       "group": "core"
     },
     {
       "path": "src/combat/ammo_vault.js",
-      "sha256": "eb2fb58c0e60d866",
-      "bytes": 55262,
+      "sha256": "114f9450ebce515c",
+      "bytes": 54236,
       "group": "core"
     },
     {
       "path": "src/combat/attribute_scaling.js",
-      "sha256": "60546c67de552d78",
-      "bytes": 52058,
+      "sha256": "ad830141dfbfb715",
+      "bytes": 53035,
       "group": "core"
     },
     {
       "path": "src/combat/boss_turn_actions.js",
-      "sha256": "35b6428f064dbb0a",
-      "bytes": 30855,
+      "sha256": "1955f26f65dce581",
+      "bytes": 30180,
       "group": "core"
     },
     {
@@ -211,14 +259,14 @@
     },
     {
       "path": "src/combat/collision.js",
-      "sha256": "3dff3563f3966a07",
-      "bytes": 35097,
+      "sha256": "1e95131d33fd4080",
+      "bytes": 35210,
       "group": "core"
     },
     {
       "path": "src/combat/crystal_terrain_system.js",
-      "sha256": "1438a6c40d5e8b3f",
-      "bytes": 43304,
+      "sha256": "64ac81e46e71ab4c",
+      "bytes": 42374,
       "group": "core"
     },
     {
@@ -253,26 +301,26 @@
     },
     {
       "path": "src/combat/projectile_recipe.js",
-      "sha256": "ba64bb186cf862c9",
-      "bytes": 4750,
+      "sha256": "e86ba6b0a8287269",
+      "bytes": 5439,
       "group": "core"
     },
     {
       "path": "src/combat/rune_forging.js",
-      "sha256": "a12ce395e3ac6ae5",
-      "bytes": 63099,
+      "sha256": "f83fa91c47de5197",
+      "bytes": 63957,
       "group": "core"
     },
     {
       "path": "src/combat/skill_synergy.js",
-      "sha256": "6ee8688f84db04bc",
-      "bytes": 61020,
+      "sha256": "ad52b908621c8a64",
+      "bytes": 59631,
       "group": "core"
     },
     {
       "path": "src/combat/trajectory_guard.js",
-      "sha256": "031c7d59dc85be96",
-      "bytes": 9759,
+      "sha256": "22c7f03bc2708aab",
+      "bytes": 8072,
       "group": "core"
     },
     {
@@ -283,14 +331,14 @@
     },
     {
       "path": "src/config.js",
-      "sha256": "dc1179ee58120e12",
-      "bytes": 180342,
+      "sha256": "97ad939ba5fa2551",
+      "bytes": 181526,
       "group": "core"
     },
     {
       "path": "src/core.js",
-      "sha256": "2c861e6aa1b4480f",
-      "bytes": 36595,
+      "sha256": "c9accba94bc23b7c",
+      "bytes": 37511,
       "group": "core"
     },
     {
@@ -325,8 +373,8 @@
     },
     {
       "path": "src/data/narrative_fragments.js",
-      "sha256": "8a4abc9ab7a9ff19",
-      "bytes": 19265,
+      "sha256": "d3a8cd1a0f2acdc3",
+      "bytes": 24785,
       "group": "core"
     },
     {
@@ -343,8 +391,8 @@
     },
     {
       "path": "src/data/stage_shop_catalog.js",
-      "sha256": "52e879291a031b71",
-      "bytes": 31593,
+      "sha256": "bb4534c5ff5f680a",
+      "bytes": 30919,
       "group": "core"
     },
     {
@@ -355,20 +403,20 @@
     },
     {
       "path": "src/entities.js",
-      "sha256": "ed46c0ea2e291665",
-      "bytes": 278328,
+      "sha256": "7c757995780b60f5",
+      "bytes": 279794,
       "group": "core"
     },
     {
       "path": "src/entities/enemy.js",
-      "sha256": "f3982942c4efa6e2",
-      "bytes": 728883,
+      "sha256": "6ff0ab182a03ce90",
+      "bytes": 722450,
       "group": "core"
     },
     {
       "path": "src/entities/projectile.js",
-      "sha256": "3ec055edd3b0b7bc",
-      "bytes": 132584,
+      "sha256": "0cb14382a6faf8f9",
+      "bytes": 132090,
       "group": "core"
     },
     {
@@ -379,14 +427,14 @@
     },
     {
       "path": "src/game_phase.js",
-      "sha256": "3d958d4bd64e5a3b",
-      "bytes": 295725,
+      "sha256": "c2e8b3d7de491be7",
+      "bytes": 298571,
       "group": "core"
     },
     {
       "path": "src/game_system.js",
-      "sha256": "741a87b352ae3d1c",
-      "bytes": 348827,
+      "sha256": "d8757096a8e7a27a",
+      "bytes": 351945,
       "group": "core"
     },
     {
@@ -409,14 +457,14 @@
     },
     {
       "path": "src/music_engine.js",
-      "sha256": "5eff4ee1d51d6d66",
-      "bytes": 106640,
+      "sha256": "b7b5fb0819665e5e",
+      "bytes": 108770,
       "group": "core"
     },
     {
       "path": "src/pinball_mechanisms.js",
-      "sha256": "c9c375200ce0a946",
-      "bytes": 38069,
+      "sha256": "07571d7feb4ff613",
+      "bytes": 37208,
       "group": "core"
     },
     {
@@ -463,8 +511,8 @@
     },
     {
       "path": "src/pixel/art_registry_data.js",
-      "sha256": "9f6deb8f8832f3aa",
-      "bytes": 6610,
+      "sha256": "4846c7a1e5de70d4",
+      "bytes": 6611,
       "group": "core"
     },
     {
@@ -487,8 +535,8 @@
     },
     {
       "path": "src/pixel/boss_mechanism_vfx.js",
-      "sha256": "7a47307028e4afeb",
-      "bytes": 24365,
+      "sha256": "57d27c87d3e17c8b",
+      "bytes": 23855,
       "group": "core"
     },
     {
@@ -511,8 +559,8 @@
     },
     {
       "path": "src/pixel/dom_cards.js",
-      "sha256": "4e7c3e383fb6a64a",
-      "bytes": 8854,
+      "sha256": "b06cf78674e5a35b",
+      "bytes": 11436,
       "group": "core"
     },
     {
@@ -535,8 +583,8 @@
     },
     {
       "path": "src/pixel/emplacement_reload.js",
-      "sha256": "106b64f213335a78",
-      "bytes": 5502,
+      "sha256": "af1d8756cc572a37",
+      "bytes": 5362,
       "group": "core"
     },
     {
@@ -547,8 +595,8 @@
     },
     {
       "path": "src/pixel/emplacement.js",
-      "sha256": "e8bdb9d42b816b7b",
-      "bytes": 34707,
+      "sha256": "689d5218d6b44e78",
+      "bytes": 33886,
       "group": "core"
     },
     {
@@ -595,8 +643,8 @@
     },
     {
       "path": "src/pixel/enemy_part_composer.js",
-      "sha256": "36530c144c037be7",
-      "bytes": 14182,
+      "sha256": "76ea9b845ede54dc",
+      "bytes": 13859,
       "group": "core"
     },
     {
@@ -613,8 +661,8 @@
     },
     {
       "path": "src/pixel/enemy_render.js",
-      "sha256": "f09a79801ec87c5e",
-      "bytes": 19249,
+      "sha256": "fa8751a45676b453",
+      "bytes": 27254,
       "group": "core"
     },
     {
@@ -625,8 +673,8 @@
     },
     {
       "path": "src/pixel/enemy_sprites.js",
-      "sha256": "e9dafae81ff0bd5d",
-      "bytes": 16380,
+      "sha256": "8c2b0cf9d18567af",
+      "bytes": 23717,
       "group": "core"
     },
     {
@@ -691,8 +739,8 @@
     },
     {
       "path": "src/pixel/launcher_render.js",
-      "sha256": "719b70172d4fd425",
-      "bytes": 21368,
+      "sha256": "5b8d866ce9eed17b",
+      "bytes": 19978,
       "group": "core"
     },
     {
@@ -775,8 +823,8 @@
     },
     {
       "path": "src/plinko_fusion.js",
-      "sha256": "5da1eaf0a6ca5ab4",
-      "bytes": 92173,
+      "sha256": "df37f42441e2631b",
+      "bytes": 98172,
       "group": "core"
     },
     {
@@ -811,8 +859,8 @@
     },
     {
       "path": "src/render_system.js",
-      "sha256": "fd2e6b8b414ed75f",
-      "bytes": 140246,
+      "sha256": "fa716c2cfbc7acdc",
+      "bytes": 140907,
       "group": "core"
     },
     {
@@ -829,8 +877,8 @@
     },
     {
       "path": "src/render/composite_ammo_visuals.js",
-      "sha256": "ecbbd5aa3f8e57af",
-      "bytes": 110577,
+      "sha256": "369d4041477e1b33",
+      "bytes": 112843,
       "group": "core"
     },
     {
@@ -853,8 +901,8 @@
     },
     {
       "path": "src/render/marble_craft_renderer.js",
-      "sha256": "3b337aa97687f7f3",
-      "bytes": 74837,
+      "sha256": "648f44bb0bbb56a2",
+      "bytes": 74190,
       "group": "core"
     },
     {
@@ -901,26 +949,26 @@
     },
     {
       "path": "src/spawn_system.js",
-      "sha256": "a25e2d00d9d9f81b",
-      "bytes": 250125,
+      "sha256": "7a878763cf9a2f0f",
+      "bytes": 252287,
       "group": "core"
     },
     {
       "path": "src/styles/bitmap_ui.css",
-      "sha256": "bc8d6e0fdc002271",
-      "bytes": 156158,
+      "sha256": "14bd2221315e20b9",
+      "bytes": 155572,
       "group": "core"
     },
     {
       "path": "src/styles/diegetic_tokens.css",
-      "sha256": "5320891763b38396",
-      "bytes": 40082,
+      "sha256": "4138bb3c49446938",
+      "bytes": 39169,
       "group": "core"
     },
     {
       "path": "src/styles/marble_shop.css",
-      "sha256": "f7986138ad9d45d1",
-      "bytes": 6022,
+      "sha256": "5259b0ed829b961b",
+      "bytes": 7371,
       "group": "core"
     },
     {
@@ -955,8 +1003,8 @@
     },
     {
       "path": "src/styles/pixel_theme.css",
-      "sha256": "164e97dd99d00e89",
-      "bytes": 48265,
+      "sha256": "1cbd83b046f9cc9b",
+      "bytes": 55021,
       "group": "core"
     },
     {
@@ -973,8 +1021,8 @@
     },
     {
       "path": "src/styles/plinko_fusion.css",
-      "sha256": "b8fbfa4f8717063a",
-      "bytes": 176134,
+      "sha256": "1127b826b4b8bc4a",
+      "bytes": 189861,
       "group": "core"
     },
     {
@@ -991,8 +1039,8 @@
     },
     {
       "path": "src/styles/workshop_hall_diegetic.css",
-      "sha256": "0355b3f78afc2a51",
-      "bytes": 24879,
+      "sha256": "0b1f8d4f0af480a8",
+      "bytes": 23867,
       "group": "core"
     },
     {
@@ -1003,8 +1051,8 @@
     },
     {
       "path": "src/systems.js",
-      "sha256": "8e351f225ab8159a",
-      "bytes": 541072,
+      "sha256": "ced9a8baea04c2d4",
+      "bytes": 542842,
       "group": "core"
     },
     {
@@ -1015,8 +1063,8 @@
     },
     {
       "path": "src/ui_system.js",
-      "sha256": "5404820f55dd7c2c",
-      "bytes": 234960,
+      "sha256": "338fbc16559de9a4",
+      "bytes": 216951,
       "group": "core"
     },
     {
@@ -1033,32 +1081,38 @@
     },
     {
       "path": "src/ui/boss_pack_reward_ui.js",
-      "sha256": "a5dedebd435aceaf",
-      "bytes": 11783,
+      "sha256": "5758359c38f90fb5",
+      "bytes": 10931,
       "group": "core"
     },
     {
       "path": "src/ui/boss_souls_bar.js",
-      "sha256": "191134b55156eeba",
-      "bytes": 17428,
+      "sha256": "dfa24b13225f3ce6",
+      "bytes": 17016,
       "group": "core"
     },
     {
       "path": "src/ui/bullet_card.js",
-      "sha256": "00a4b1b9e929c004",
-      "bytes": 107162,
+      "sha256": "57200724a51eda47",
+      "bytes": 112454,
       "group": "core"
     },
     {
       "path": "src/ui/bullet_showcase.js",
-      "sha256": "7cc133b8b96f38f6",
-      "bytes": 72041,
+      "sha256": "dcee13b05ad9a9c6",
+      "bytes": 71467,
       "group": "core"
     },
     {
       "path": "src/ui/ceremony_director.js",
-      "sha256": "733f6a240a3730cd",
-      "bytes": 18949,
+      "sha256": "0ce17501e3ec2f36",
+      "bytes": 18464,
+      "group": "core"
+    },
+    {
+      "path": "src/ui/cross_era_cutscene_ui.js",
+      "sha256": "8a4818b2c0ac4d5d",
+      "bytes": 14608,
       "group": "core"
     },
     {
@@ -1087,50 +1141,50 @@
     },
     {
       "path": "src/ui/gacha_ceremony.js",
-      "sha256": "6965cc41c39cadf2",
-      "bytes": 247153,
+      "sha256": "241a3bfb8c8cee34",
+      "bytes": 244338,
       "group": "core"
     },
     {
       "path": "src/ui/game_over.js",
-      "sha256": "53e4b9b8d1edbbe9",
-      "bytes": 44172,
+      "sha256": "448e36d0fd45e8b4",
+      "bytes": 48488,
       "group": "core"
     },
     {
       "path": "src/ui/hud.js",
-      "sha256": "3b850b4d74a6d76c",
-      "bytes": 175260,
+      "sha256": "b853ddb894118ae0",
+      "bytes": 180125,
       "group": "core"
     },
     {
       "path": "src/ui/kit/icon_registry.js",
-      "sha256": "15ac2b66185fac0e",
-      "bytes": 22224,
+      "sha256": "2cd7c4e8f47cf27a",
+      "bytes": 21755,
       "group": "core"
     },
     {
       "path": "src/ui/kit/info_bubble.js",
-      "sha256": "28b27763f45be4ba",
-      "bytes": 11497,
+      "sha256": "eebdbc6a6d24672b",
+      "bytes": 11230,
       "group": "core"
     },
     {
       "path": "src/ui/kit/primitives.js",
-      "sha256": "a8213dd0ba15e4c4",
-      "bytes": 14220,
+      "sha256": "9bdf490460932bbe",
+      "bytes": 13934,
       "group": "core"
     },
     {
       "path": "src/ui/kit/tokens.css",
-      "sha256": "56b5455958857712",
-      "bytes": 19516,
+      "sha256": "37e1dc23530df96e",
+      "bytes": 21348,
       "group": "core"
     },
     {
       "path": "src/ui/kit/tokens.js",
-      "sha256": "dbc65c1b8e890b03",
-      "bytes": 7087,
+      "sha256": "4f14697f9757268e",
+      "bytes": 7062,
       "group": "core"
     },
     {
@@ -1147,20 +1201,20 @@
     },
     {
       "path": "src/ui/merchant_ceremony.js",
-      "sha256": "905a7c714a6d081a",
-      "bytes": 26995,
+      "sha256": "721e441406dcbe55",
+      "bytes": 26343,
       "group": "core"
     },
     {
       "path": "src/ui/npc_portrait_renderer.js",
-      "sha256": "612432df23c2ded7",
-      "bytes": 7161,
+      "sha256": "08d0aacfa68b095b",
+      "bytes": 6962,
       "group": "core"
     },
     {
       "path": "src/ui/pinboard_infusion.js",
-      "sha256": "ed5fa1ebd6995f19",
-      "bytes": 18414,
+      "sha256": "0af63f4376b5ddd1",
+      "bytes": 18013,
       "group": "core"
     },
     {
@@ -1171,14 +1225,14 @@
     },
     {
       "path": "src/ui/plinko_fusion_ui.js",
-      "sha256": "0bc64309eef35b77",
-      "bytes": 211686,
+      "sha256": "520d747c40149f5c",
+      "bytes": 207347,
       "group": "core"
     },
     {
       "path": "src/ui/progressive_disclosure.js",
-      "sha256": "76092e006bbf0698",
-      "bytes": 24285,
+      "sha256": "9a2f97649b811a11",
+      "bytes": 24914,
       "group": "core"
     },
     {
@@ -1195,14 +1249,14 @@
     },
     {
       "path": "src/ui/run_shop.js",
-      "sha256": "4ea89ab8cafa0a75",
-      "bytes": 48249,
+      "sha256": "d6d2d1ccc378013a",
+      "bytes": 52645,
       "group": "core"
     },
     {
       "path": "src/ui/rune_anvil_ui.js",
-      "sha256": "e97a24b7a1986d51",
-      "bytes": 121397,
+      "sha256": "045e5b33fd21ada5",
+      "bytes": 123177,
       "group": "core"
     },
     {
@@ -1213,20 +1267,26 @@
     },
     {
       "path": "src/ui/rune_launcher.js",
-      "sha256": "4d9b14412cac56ed",
-      "bytes": 208002,
+      "sha256": "96cca27276cc0180",
+      "bytes": 208437,
+      "group": "core"
+    },
+    {
+      "path": "src/ui/settlement_town_controller.js",
+      "sha256": "35886813c42b36c7",
+      "bytes": 20475,
       "group": "core"
     },
     {
       "path": "src/ui/shop.js",
-      "sha256": "6ef781fd8e29974d",
-      "bytes": 82247,
+      "sha256": "20eb8632bfcbc3fd",
+      "bytes": 85920,
       "group": "core"
     },
     {
       "path": "src/ui/truth_book_formatter.js",
-      "sha256": "152764fe3805c244",
-      "bytes": 15782,
+      "sha256": "d2c0f831e2976345",
+      "bytes": 15412,
       "group": "core"
     },
     {
@@ -1237,8 +1297,8 @@
     },
     {
       "path": "src/ui/workshop_hall_ui.js",
-      "sha256": "265645b68dc2c7e2",
-      "bytes": 128916,
+      "sha256": "d6b29e40f9a04859",
+      "bytes": 133212,
       "group": "core"
     },
     {
@@ -1267,14 +1327,20 @@
     },
     {
       "path": "src/ui/workshop_trial.css",
-      "sha256": "ad60adb9531c9561",
-      "bytes": 8551,
+      "sha256": "26026a75a9366566",
+      "bytes": 12572,
       "group": "core"
     },
     {
       "path": "src/ui/workshop_trial.js",
-      "sha256": "b3bfd92981a305d1",
-      "bytes": 24973,
+      "sha256": "123e320194786477",
+      "bytes": 27430,
+      "group": "core"
+    },
+    {
+      "path": "src/ui/world_map_controller.js",
+      "sha256": "530efb6f826b95ff",
+      "bytes": 32525,
       "group": "core"
     },
     {
@@ -1291,8 +1357,8 @@
     },
     {
       "path": "src/utils/emitter_geometry.js",
-      "sha256": "093d47695957e16b",
-      "bytes": 9343,
+      "sha256": "62f23de985489b31",
+      "bytes": 9108,
       "group": "core"
     },
     {
@@ -1345,8 +1411,8 @@
     },
     {
       "path": "src/workshop_trial_render.js",
-      "sha256": "70635529599c41e3",
-      "bytes": 9754,
+      "sha256": "e41aa913c6108151",
+      "bytes": 11662,
       "group": "core"
     },
     {
@@ -1356,9 +1422,969 @@
       "group": "core"
     },
     {
+      "path": "src/world_march/combat_march_adapter.js",
+      "sha256": "c1d0bdf9699c78fe",
+      "bytes": 9737,
+      "group": "core"
+    },
+    {
+      "path": "src/world_march/continuous_march_engine.js",
+      "sha256": "f3bf8921a348f3fc",
+      "bytes": 28469,
+      "group": "core"
+    },
+    {
+      "path": "src/world_march/enemy_element_mechanics.js",
+      "sha256": "1683559f3fc04389",
+      "bytes": 9957,
+      "group": "core"
+    },
+    {
+      "path": "src/world_march/facility_workshop_bridge.js",
+      "sha256": "d8e5f993d1dd22f7",
+      "bytes": 9460,
+      "group": "core"
+    },
+    {
+      "path": "src/world_march/settlement_town_adapter.js",
+      "sha256": "f880b314ee441556",
+      "bytes": 9811,
+      "group": "core"
+    },
+    {
+      "path": "src/world_march/terrain_chunk_generator.js",
+      "sha256": "9020bd5e05f10d6c",
+      "bytes": 15136,
+      "group": "core"
+    },
+    {
+      "path": "src/world_sim/bio_layer.js",
+      "sha256": "08e1d514ddbad204",
+      "bytes": 25844,
+      "group": "core"
+    },
+    {
+      "path": "src/world_sim/bio_settlement.js",
+      "sha256": "45d1e62c40ad1a41",
+      "bytes": 2319,
+      "group": "core"
+    },
+    {
+      "path": "src/world_sim/bio_spawn.js",
+      "sha256": "168c3f4c97659633",
+      "bytes": 20727,
+      "group": "core"
+    },
+    {
+      "path": "src/world_sim/campaign/alpha_network_telemetry.js",
+      "sha256": "3826c19c41503a87",
+      "bytes": 7466,
+      "group": "core"
+    },
+    {
+      "path": "src/world_sim/campaign/boss_ecology.js",
+      "sha256": "d4ab622841221046",
+      "bytes": 17534,
+      "group": "core"
+    },
+    {
+      "path": "src/world_sim/campaign/campaign_world_session.js",
+      "sha256": "2d8fc437ea446494",
+      "bytes": 10846,
+      "group": "core"
+    },
+    {
+      "path": "src/world_sim/campaign/causal_chronicle.js",
+      "sha256": "c04ff47ec78a7f7f",
+      "bytes": 20474,
+      "group": "core"
+    },
+    {
+      "path": "src/world_sim/campaign/cell_adapter.js",
+      "sha256": "b6dcef8a74cbdd6c",
+      "bytes": 21583,
+      "group": "core"
+    },
+    {
+      "path": "src/world_sim/campaign/constants.js",
+      "sha256": "3cae88bf6287d264",
+      "bytes": 3317,
+      "group": "core"
+    },
+    {
+      "path": "src/world_sim/campaign/cross_era_drift.js",
+      "sha256": "b542e2a2b47cb390",
+      "bytes": 69160,
+      "group": "core"
+    },
+    {
+      "path": "src/world_sim/campaign/crystal_mining.js",
+      "sha256": "1ca40cabdc66618f",
+      "bytes": 11255,
+      "group": "core"
+    },
+    {
+      "path": "src/world_sim/campaign/fog_clues_legend.js",
+      "sha256": "52999cf349a8c35d",
+      "bytes": 41102,
+      "group": "core"
+    },
+    {
+      "path": "src/world_sim/campaign/island_canon_init.js",
+      "sha256": "8f49aca53251e318",
+      "bytes": 24637,
+      "group": "core"
+    },
+    {
+      "path": "src/world_sim/campaign/knowledge_and_legends.js",
+      "sha256": "c54378cdfeffce26",
+      "bytes": 21457,
+      "group": "core"
+    },
+    {
+      "path": "src/world_sim/campaign/world_save_serializer.js",
+      "sha256": "737e5d6f4b2af844",
+      "bytes": 15615,
+      "group": "core"
+    },
+    {
+      "path": "src/world_sim/cell.js",
+      "sha256": "c02d961703bae1e0",
+      "bytes": 6450,
+      "group": "core"
+    },
+    {
+      "path": "src/world_sim/climate_layer.js",
+      "sha256": "ca2f90ab0b82aab6",
+      "bytes": 13504,
+      "group": "core"
+    },
+    {
+      "path": "src/world_sim/crystal_disaster.js",
+      "sha256": "fe69995145e75116",
+      "bytes": 16342,
+      "group": "core"
+    },
+    {
+      "path": "src/world_sim/crystal_layer.js",
+      "sha256": "e845578acccb8b98",
+      "bytes": 12934,
+      "group": "core"
+    },
+    {
+      "path": "src/world_sim/engine.js",
+      "sha256": "13ea5e642c6b809e",
+      "bytes": 7722,
+      "group": "core"
+    },
+    {
+      "path": "src/world_sim/human_energy.js",
+      "sha256": "31f169795677b892",
+      "bytes": 7996,
+      "group": "core"
+    },
+    {
+      "path": "src/world_sim/mantle_layer.js",
+      "sha256": "bd95a7f9e9fb66b7",
+      "bytes": 12493,
+      "group": "core"
+    },
+    {
+      "path": "src/world_sim/params.js",
+      "sha256": "b3d85525792c8724",
+      "bytes": 17172,
+      "group": "core"
+    },
+    {
+      "path": "src/world_sim/perlin.js",
+      "sha256": "8e2d00c3e0c29c12",
+      "bytes": 2848,
+      "group": "core"
+    },
+    {
+      "path": "src/world_sim/rng.js",
+      "sha256": "e9f6aef1482ac086",
+      "bytes": 839,
+      "group": "core"
+    },
+    {
+      "path": "src/world_sim/terrain_detectors.js",
+      "sha256": "312a7e86ab500e34",
+      "bytes": 4035,
+      "group": "core"
+    },
+    {
+      "path": "src/world_sim/terrain_generator.js",
+      "sha256": "88a5ca8c72f2eefb",
+      "bytes": 2231,
+      "group": "core"
+    },
+    {
+      "path": "assets/audio/bgm_samples/bgm_samples_manifest.json",
+      "sha256": "57d276e900123932",
+      "bytes": 695,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/bass/bass_spiccato_028_v1.ogg",
+      "sha256": "7ff335d7726c94ee",
+      "bytes": 9768,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/bass/bass_spiccato_031_v1.ogg",
+      "sha256": "c411e3a238a89438",
+      "bytes": 9419,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/bass/bass_spiccato_034_v1.ogg",
+      "sha256": "680aaeabe080dd18",
+      "bytes": 9126,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/bass/bass_spiccato_038_v1.ogg",
+      "sha256": "407384228e9d7824",
+      "bytes": 9242,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/bass/bass_spiccato_042_v1.ogg",
+      "sha256": "e04ca419660c5468",
+      "bytes": 9417,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/bass/bass_spiccato_045_v1.ogg",
+      "sha256": "3afe35fbb5d3a66e",
+      "bytes": 8990,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/bass/bass_sustain_028_v1.ogg",
+      "sha256": "23369a9b5f97b8df",
+      "bytes": 21119,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/bass/bass_sustain_031_v1.ogg",
+      "sha256": "7df453181514cdda",
+      "bytes": 21297,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/bass/bass_sustain_034_v1.ogg",
+      "sha256": "f442330785376499",
+      "bytes": 18750,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/bass/bass_sustain_038_v1.ogg",
+      "sha256": "2e81a97bdf9e96bc",
+      "bytes": 20539,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/bass/bass_sustain_042_v1.ogg",
+      "sha256": "161555b8007947f8",
+      "bytes": 21989,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/bass/bass_sustain_045_v1.ogg",
+      "sha256": "a0a8a6625c037d7e",
+      "bytes": 18681,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/bell/bell_hand_080_v1.ogg",
+      "sha256": "84210084cd92a176",
+      "bytes": 23020,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/bell/bell_hand_084_v1.ogg",
+      "sha256": "b13dd84a8dd553cc",
+      "bytes": 26099,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/bell/bell_hand_088_v1.ogg",
+      "sha256": "80022d38421bfa41",
+      "bytes": 20457,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/bell/bell_hand_092_v1.ogg",
+      "sha256": "0877f9262943d8ca",
+      "bytes": 20891,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/bell/bell_hand_096_v1.ogg",
+      "sha256": "f77118b2057c7d3d",
+      "bytes": 18732,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/bell/bell_tubular_060_v1.ogg",
+      "sha256": "f66ec58ff09abc0e",
+      "bytes": 57701,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/bell/bell_tubular_064_v1.ogg",
+      "sha256": "deb91c9ffd86a370",
+      "bytes": 59566,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/bell/bell_tubular_068_v1.ogg",
+      "sha256": "3229b696689cebc2",
+      "bytes": 53784,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/bell/bell_tubular_072_v1.ogg",
+      "sha256": "ff715e6e53c25133",
+      "bytes": 53664,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/bell/bell_tubular_076_v1.ogg",
+      "sha256": "43fee9b8028c8f3a",
+      "bytes": 56387,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/bgm_sample_license_manifest.json",
+      "sha256": "a51b1b28ab0349ba",
+      "bytes": 335627,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/bgm_samples_manifest.json",
+      "sha256": "f4502cdbe551a972",
+      "bytes": 73450,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/brass/brass_staccato_041_v1.ogg",
+      "sha256": "0e4e35839fc47b02",
+      "bytes": 16509,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/brass/brass_staccato_046_v1.ogg",
+      "sha256": "616027e75671761b",
+      "bytes": 16547,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/brass/brass_staccato_050_v1.ogg",
+      "sha256": "01f38d669424adaf",
+      "bytes": 16573,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/brass/brass_staccato_053_v1.ogg",
+      "sha256": "8ced3db459aa7a1c",
+      "bytes": 15854,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/brass/brass_staccato_057_v1.ogg",
+      "sha256": "3fd11e92599a7362",
+      "bytes": 15614,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/brass/brass_staccato_060_v1.ogg",
+      "sha256": "7e5a978be4b5576c",
+      "bytes": 13794,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/brass/brass_staccato_063_v1.ogg",
+      "sha256": "0a610e28638ed258",
+      "bytes": 18337,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/brass/brass_staccato_067_v1.ogg",
+      "sha256": "13dc553461484170",
+      "bytes": 18916,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/brass/brass_staccato_070_v1.ogg",
+      "sha256": "9757b75e8f545d01",
+      "bytes": 19571,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/brass/brass_sustain_041_v1.ogg",
+      "sha256": "7d418b6d2cc2e780",
+      "bytes": 34657,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/brass/brass_sustain_046_v1.ogg",
+      "sha256": "49a0a8163c9d7c7a",
+      "bytes": 36219,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/brass/brass_sustain_050_v1.ogg",
+      "sha256": "11815e87bb3cdf5d",
+      "bytes": 38092,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/brass/brass_sustain_053_v1.ogg",
+      "sha256": "c7318c455e5ab42f",
+      "bytes": 36988,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/brass/brass_sustain_057_v1.ogg",
+      "sha256": "0be42784f3aae656",
+      "bytes": 31722,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/brass/brass_sustain_060_v1.ogg",
+      "sha256": "b80f58cdea34b2cd",
+      "bytes": 31524,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/brass/brass_sustain_063_v1.ogg",
+      "sha256": "32ba4443b034fe21",
+      "bytes": 45666,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/brass/brass_sustain_067_v1.ogg",
+      "sha256": "fb214e223a680300",
+      "bytes": 49640,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/brass/brass_sustain_070_v1.ogg",
+      "sha256": "1c19f57449257d35",
+      "bytes": 48915,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/cello/cello_spiccato_036_v1.ogg",
+      "sha256": "56f319fc271dc962",
+      "bytes": 15475,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/cello/cello_spiccato_040_v1.ogg",
+      "sha256": "ca5ed2db1571efe5",
+      "bytes": 16222,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/cello/cello_spiccato_043_v1.ogg",
+      "sha256": "7e10f186c38da763",
+      "bytes": 14219,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/cello/cello_spiccato_047_v1.ogg",
+      "sha256": "af2598935c78f0cf",
+      "bytes": 17014,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/cello/cello_spiccato_050_v1.ogg",
+      "sha256": "866db990f9af65a2",
+      "bytes": 16427,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/cello/cello_spiccato_053_v1.ogg",
+      "sha256": "7c46fdf9cdb6c971",
+      "bytes": 15925,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/cello/cello_spiccato_057_v1.ogg",
+      "sha256": "1e0c527aa35ab92e",
+      "bytes": 16654,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/cello/cello_spiccato_060_v1.ogg",
+      "sha256": "a5a4f24d51ce1e3c",
+      "bytes": 16697,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/cello/cello_sustain_036_v1.ogg",
+      "sha256": "9163dd29aa53e145",
+      "bytes": 44745,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/cello/cello_sustain_040_v1.ogg",
+      "sha256": "b35a84d534039abf",
+      "bytes": 42272,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/cello/cello_sustain_043_v1.ogg",
+      "sha256": "bea86673e27538fd",
+      "bytes": 43655,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/cello/cello_sustain_047_v1.ogg",
+      "sha256": "3457a0e687fcc1d9",
+      "bytes": 44779,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/cello/cello_sustain_050_v1.ogg",
+      "sha256": "5bc2c4e4f72d3a0a",
+      "bytes": 46192,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/cello/cello_sustain_053_v1.ogg",
+      "sha256": "eb31302f1cc071a4",
+      "bytes": 47602,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/cello/cello_sustain_057_v1.ogg",
+      "sha256": "ce57c0222fdeb928",
+      "bytes": 47648,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/cello/cello_sustain_060_v1.ogg",
+      "sha256": "d625906a77f46221",
+      "bytes": 53133,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/choir/choir_organ_048_v1.ogg",
+      "sha256": "0431a3b2978f8064",
+      "bytes": 42389,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/choir/choir_organ_051_v1.ogg",
+      "sha256": "138f729769a25d3c",
+      "bytes": 44126,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/choir/choir_organ_054_v1.ogg",
+      "sha256": "97f13622f3be084e",
+      "bytes": 39638,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/choir/choir_organ_057_v1.ogg",
+      "sha256": "73b6ef9761ab5455",
+      "bytes": 44057,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/choir/choir_organ_060_v1.ogg",
+      "sha256": "df197aa46f3b5069",
+      "bytes": 42241,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/choir/choir_organ_063_v1.ogg",
+      "sha256": "f20ee43565048787",
+      "bytes": 42449,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/choir/choir_organ_066_v1.ogg",
+      "sha256": "d1d454186c445a10",
+      "bytes": 42191,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/choir/choir_organ_069_v1.ogg",
+      "sha256": "25ee6dbe88f0c3b8",
+      "bytes": 41294,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/choir/choir_organ_072_v1.ogg",
+      "sha256": "32d4538e9dd61012",
+      "bytes": 47166,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/choir/choir_organ_075_v1.ogg",
+      "sha256": "6247b6e8b743edea",
+      "bytes": 44199,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/choir/choir_organ_078_v1.ogg",
+      "sha256": "39b5881746b1e8bb",
+      "bytes": 44823,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/choir/choir_vowel_036_v1.ogg",
+      "sha256": "2708584bc3be1a6e",
+      "bytes": 62302,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/choir/choir_vowel_039_v1.ogg",
+      "sha256": "94886cef91d22fa1",
+      "bytes": 66016,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/choir/choir_vowel_042_v1.ogg",
+      "sha256": "9f0b34dbf5c9ab38",
+      "bytes": 66064,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/choir/choir_vowel_045_v1.ogg",
+      "sha256": "5fa9ca29b3f4c81e",
+      "bytes": 77929,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/choir/choir_vowel_048_v1.ogg",
+      "sha256": "a4f33167b71590bd",
+      "bytes": 60575,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/choir/choir_vowel_051_v1.ogg",
+      "sha256": "eedb07ef8e392f67",
+      "bytes": 66493,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/choir/choir_vowel_054_v1.ogg",
+      "sha256": "3559ab8dfae7c0a6",
+      "bytes": 65714,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/choir/choir_vowel_057_v1.ogg",
+      "sha256": "5a011fcd9eeff846",
+      "bytes": 63626,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/perc/perc_anvil_058_v1.ogg",
+      "sha256": "fe9f5e4db6139ba1",
+      "bytes": 21840,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/perc/perc_anvil_058_v2.ogg",
+      "sha256": "d48b5398d8560cfc",
+      "bytes": 18809,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/perc/perc_bassDrum_036_v1.ogg",
+      "sha256": "815bde98495dba27",
+      "bytes": 27577,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/perc/perc_bassDrum_036_v2.ogg",
+      "sha256": "1deaaca127e1ba03",
+      "bytes": 28219,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/perc/perc_crash_072_v1.ogg",
+      "sha256": "6211a03f664611ad",
+      "bytes": 54714,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/perc/perc_crash_072_v2.ogg",
+      "sha256": "9b3480b691432781",
+      "bytes": 53318,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/perc/perc_cymbal_072_v1.ogg",
+      "sha256": "cddc44e9f8dc8f03",
+      "bytes": 40129,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/perc/perc_cymbal_072_v2.ogg",
+      "sha256": "c09258824d5d4121",
+      "bytes": 40120,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/perc/perc_frameDrum_067_v1.ogg",
+      "sha256": "d2275b992d0d1f19",
+      "bytes": 14816,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/perc/perc_frameDrum_067_v2.ogg",
+      "sha256": "ec37416b67cdd7b3",
+      "bytes": 14775,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/perc/perc_gong_058_v1.ogg",
+      "sha256": "547038feacfa2926",
+      "bytes": 56715,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/perc/perc_gong_058_v2.ogg",
+      "sha256": "851e969b6665b09d",
+      "bytes": 53223,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/perc/perc_rim_058_v1.ogg",
+      "sha256": "3a5dfe705d6395a2",
+      "bytes": 19318,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/perc/perc_rim_058_v2.ogg",
+      "sha256": "f926c5a6b984f182",
+      "bytes": 19514,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/perc/perc_timpani_036_v1.ogg",
+      "sha256": "d75072ffcf6306f3",
+      "bytes": 28731,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/perc/perc_timpani_036_v2.ogg",
+      "sha256": "e026bfb44cfe7a83",
+      "bytes": 28848,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/pluck/pluck_pluck_048_v1.ogg",
+      "sha256": "abb148becb78cd07",
+      "bytes": 35507,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/pluck/pluck_pluck_052_v1.ogg",
+      "sha256": "52971917883b38a9",
+      "bytes": 30186,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/pluck/pluck_pluck_056_v1.ogg",
+      "sha256": "905bc8b574952902",
+      "bytes": 33723,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/pluck/pluck_pluck_060_v1.ogg",
+      "sha256": "b2fad05fc6f42209",
+      "bytes": 33247,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/pluck/pluck_pluck_064_v1.ogg",
+      "sha256": "88b74aec71066dd2",
+      "bytes": 29812,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/pluck/pluck_pluck_068_v1.ogg",
+      "sha256": "efaae207a91a18ed",
+      "bytes": 29780,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/pluck/pluck_pluck_072_v1.ogg",
+      "sha256": "2b5e24649a6241e5",
+      "bytes": 32260,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/pluck/pluck_pluck_076_v1.ogg",
+      "sha256": "d042ccf61b4e45f3",
+      "bytes": 31137,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/pluck/pluck_pluck_080_v1.ogg",
+      "sha256": "2ff4d499522da841",
+      "bytes": 26477,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/pluck/pluck_pluck_084_v1.ogg",
+      "sha256": "cfbef717e2ca86d6",
+      "bytes": 28418,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/pluck/pluck_pluck_088_v1.ogg",
+      "sha256": "f1b1cdc9cf883fc9",
+      "bytes": 24025,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/strings/strings_spiccato_048_v1.ogg",
+      "sha256": "c66fc5d2f951f91c",
+      "bytes": 17714,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/strings/strings_spiccato_052_v1.ogg",
+      "sha256": "46f2bd2ee6cce98b",
+      "bytes": 17051,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/strings/strings_spiccato_055_v1.ogg",
+      "sha256": "398dddaf151eceda",
+      "bytes": 17035,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/strings/strings_spiccato_059_v1.ogg",
+      "sha256": "5eac5fca55eb7107",
+      "bytes": 16986,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/strings/strings_spiccato_062_v1.ogg",
+      "sha256": "69be1f375819327c",
+      "bytes": 16851,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/strings/strings_spiccato_066_v1.ogg",
+      "sha256": "bbff8153e58df2de",
+      "bytes": 18246,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/strings/strings_spiccato_069_v1.ogg",
+      "sha256": "6b9214bd277527ac",
+      "bytes": 18722,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/strings/strings_spiccato_072_v1.ogg",
+      "sha256": "f4590b301c3fea64",
+      "bytes": 16940,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/strings/strings_spiccato_076_v1.ogg",
+      "sha256": "46c7daf40bfc0292",
+      "bytes": 14848,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/strings/strings_spiccato_079_v1.ogg",
+      "sha256": "71a339a8ac3802e7",
+      "bytes": 17687,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/strings/strings_spiccato_083_v1.ogg",
+      "sha256": "554b1a54c89d06ae",
+      "bytes": 17950,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/strings/strings_sustain_048_v1.ogg",
+      "sha256": "5570fa4ec3217343",
+      "bytes": 56912,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/strings/strings_sustain_052_v1.ogg",
+      "sha256": "3a957e0a013bff95",
+      "bytes": 56666,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/strings/strings_sustain_055_v1.ogg",
+      "sha256": "3a8d6e5e41c37a1f",
+      "bytes": 57158,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/strings/strings_sustain_059_v1.ogg",
+      "sha256": "452c1052c60f8f98",
+      "bytes": 59467,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/strings/strings_sustain_062_v1.ogg",
+      "sha256": "f3785654ca9ea4a0",
+      "bytes": 60610,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/strings/strings_sustain_066_v1.ogg",
+      "sha256": "0be0292246cf555b",
+      "bytes": 63333,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/strings/strings_sustain_069_v1.ogg",
+      "sha256": "1c2033988282b683",
+      "bytes": 63514,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/strings/strings_sustain_072_v1.ogg",
+      "sha256": "7b2be603dc6923bf",
+      "bytes": 68546,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/strings/strings_sustain_076_v1.ogg",
+      "sha256": "b08803d05005fe16",
+      "bytes": 67494,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/strings/strings_sustain_079_v1.ogg",
+      "sha256": "410a317b29ac8f58",
+      "bytes": 66148,
+      "group": "assets"
+    },
+    {
+      "path": "assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/strings/strings_sustain_083_v1.ogg",
+      "sha256": "3b4a0bb3b252531f",
+      "bytes": 64721,
+      "group": "assets"
+    },
+    {
       "path": "assets/audio/manifest.json",
-      "sha256": "575fd4e13501572c",
-      "bytes": 21737,
+      "sha256": "cb3908db0b9ebff4",
+      "bytes": 22267,
       "group": "assets"
     },
     {

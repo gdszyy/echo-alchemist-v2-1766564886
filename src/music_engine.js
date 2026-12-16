@@ -2,6 +2,7 @@ import { BgmTransport } from './audio/bgm_transport.js';
 import { BgmDirector } from './audio/bgm_director.js';
 import { BgmMix } from './audio/bgm_mix.js';
 import { BIOMES } from './audio/bgm_profiles.js';
+import { createBgmSampler } from './audio/bgm_sampler.js';
 import { BgmVoiceFactory } from './audio/bgm_voices.js';
 
 /**
@@ -168,7 +169,8 @@ class MusicEngine {
     /**
      * @param {SoundManager} soundManager - 已初始化的 SoundManager 实例
      */
-    constructor(soundManager, {quality='high', seed=12086, offline=false, scoreSeed=12086, textureVersion=2} = {}) {
+    constructor(soundManager, {quality='high', seed=12086, offline=false, scoreSeed=12086, textureVersion=2,
+        sampler, voiceEngine, fetchImpl, scoreMode='legacy', transitionMode,mixProfile} = {}) {
         this.offline=offline;
         this.sm = soundManager;
         this.ctx = soundManager.ctx;
@@ -253,6 +255,7 @@ class MusicEngine {
         const panR = this._createPanner(0.78);
         this._delayA = dA; this._delayB = dB;
         this._feedback=dfb;
+        this.delayReturns=[panL,panR];
         this.delaySend.connect(dLP);
         // Keep the taps at A and A+B. A single-exit feedback loop repeats
         // their input every A+B, independent of which panner is pulled first.
@@ -414,12 +417,19 @@ class MusicEngine {
         this.fixedNodes=new Set([dLP,panL,panR,...Object.values(this).filter(node=>
             node!==this.out && node!==this.ctx && typeof node?.disconnect==='function')]);
         this.transport=new BgmTransport(this.ctx);
-        this.mix=new BgmMix(this.ctx,{destination:this.out,engine:this,quality});
-        this.voices=new BgmVoiceFactory(this.ctx,{buses:this.mix,quality,seed,offline});
+        this.mix=new BgmMix(this.ctx,{destination:this.out,engine:this,quality,
+            mixProfile:mixProfile ?? new URLSearchParams(globalThis.location?.search).get('bgmMix')});
+        this.ownsSampler = !sampler;
+        this.sampler = sampler ?? createBgmSampler(this.ctx,{quality,engine:voiceEngine,fetchImpl});
+        this.voices=new BgmVoiceFactory(this.ctx,{buses:this.mix,quality,seed,offline,sampler:this.sampler});
+        this.unsubscribeBank = this.sampler.subscribe(status =>
+            this.mix.setSampleBalance(status.loaded > 0 && this.getVoiceEngine()==='sample'));
+        if (sampler) this.setVoiceEngine(voiceEngine ?? sampler.getEngine());
         this.director=new BgmDirector({transport:this.transport,mix:this.mix,
             voices:this.voices,progression:this._progression});
         this.director.setScoreSeed(scoreSeed);
         this.director.setTextureVersion(textureVersion);
+        if (scoreMode!=='legacy' || transitionMode) this.setScoreMode(scoreMode,{transitionMode});
         this.ready=this.mix.ready;
     }
 
@@ -626,6 +636,8 @@ class MusicEngine {
      */
     setSceneMode(mode) {
         const next = (mode === 'combat' || mode === 'boss') ? mode : 'sanctuary';
+        if (!this.controlled && this.playing && this.getScoreMode()==='leitmotif')
+            return this.requestMusicalScene({scene:next==='boss'?'boss_calm':next});
         this.sceneMode = next;
         if (!this.controlled) this.syncProfile();
         const t = this.ctx.currentTime;
@@ -682,9 +694,13 @@ class MusicEngine {
         return curve;
     }
 
-    _syncDelay() {
+    _syncDelay(landingTime) {
         if (!this._delayA) return;
-        const t = this.ctx.currentTime;
+        const t = landingTime ?? this.ctx.currentTime;
+        if (landingTime != null) {
+            for (const tap of [this._delayA,this._delayB,this._delayRepeat])
+                tap.delayTime.cancelScheduledValues(t);
+        }
         const eighth = (60 / this.bpm) / 2;
         const left = Math.min(1.0, eighth);
         const right = Math.min(1.15, eighth * 1.5);
@@ -1628,6 +1644,8 @@ class MusicEngine {
     setBossProfile(id, options) {
         const owner = this.sm._musicController;
         if (this.controlled && owner?.synth === this) return owner.setBossProfile(id, options);
+        if (this.playing && this.getScoreMode()==='leitmotif') return this.requestMusicalScene({
+            scene:options?.section==='rage'?'boss_rage':'boss_calm',bossId:id}).accepted;
         return this.applyBossProfile(id, options);
     }
 
@@ -1704,6 +1722,8 @@ class MusicEngine {
     setRage(on) {
         const owner = this.sm._musicController;
         if (this.controlled && owner?.synth === this) return owner.setRage(on);
+        if (this.playing && this.getScoreMode()==='leitmotif') return this.requestMusicalScene({
+            scene:on?'boss_rage':'boss_calm',bossId:this.director.bridge.intent?.target.bossId ?? this.bossId});
         this.setSection(on ? 'rage' : 'calm');
         if (!this.controlled) this.syncProfile();
     }
@@ -1947,6 +1967,36 @@ class MusicEngine {
         if (this.profile) this._scheduleSignatures(s, t, phrase);
     }
 
+    setScoreMode(mode,options={}) { return this.director.setScoreMode(mode,options); }
+    getScoreMode() { return this.director.scoreMode; }
+    setMixProfile(profile,options={}) { return this.mix.setMixProfile(profile,options); }
+    getMixProfile() { return this.mix.getMixProfile(); }
+    getMixDiagnostics() { return this.mix.getMixDiagnostics(); }
+    setLeadFx(values) { return this.mix.depth.setLeadFx(values); }
+    getLeadFx() { return this.mix.depth.getLeadFx(); }
+    setLeadTimbre(preset) { return this.director.setLeadTimbre(preset); }
+    getLeadTimbre() { return this.director.leadTimbre; }
+    getTransitionState() { return this.director.getTransitionState(); }
+    getTransitionDiagnostics() {
+        return {...this.getTransitionState(),scoreMode:this.getScoreMode(),transitionMode:this.director.transitionMode,
+            leadTimbre:this.getLeadTimbre(),leadFx:this.getLeadFx(),mixProfile:this.getMixProfile(),
+            voiceEngine:this.getVoiceEngine(),activeRoles:[...new Set([...this.voices.active].map(v=>v.role))],
+            segments:this.transport.getTempoSegments(),morph:this.mix.getMorphState(),motif:this.director.lastMotif,
+            harmony:this.director.barPlan?.resolvedChord ?? this.director.barPlan?.chord,
+            nextHarmony:this.director.barPlan?.nextChord};
+    }
+    subscribeTransition(fn) { return this.director.subscribeTransition(fn); }
+    cancelMusicalTransition(reason='cancelled') { return this.director.bridge.cancel(reason); }
+    requestMusicalScene(target,options) { return this.director.requestMusicalScene(target,options); }
+    commitScoreProfile(profile,target) {
+        this.sceneMode=profile.scene.startsWith('boss')?'boss':profile.scene;
+        this.bossId=target.bossId ?? null;
+        this.profile=this._bossProfiles()[this.bossId] ?? BIOMES[this.bossId] ?? null;
+        this.section=profile.scene==='boss_rage'?'rage':'calm';
+        this.bpm=this._bpmTarget=profile.bpm;
+        this.rootFreq=profile.rootHz;
+        this.onScoreCommit?.(profile);
+    }
     syncProfile(options={}, when=this.ctx.currentTime) {
         return this.director.setScene(this.sceneMode,{bossId:this.bossId,boss:this.profile,
             rage:this.section==='rage',...options},when);
@@ -1960,6 +2010,17 @@ class MusicEngine {
         while (this.transport.nextSlot<endBeat*4) this.transport.dispatch();
     }
 
+    loadSamples(manifest,options) { return this.sampler.load(manifest,options); }
+    getVoiceEngine() { return this.sampler.getEngine(); }
+    setVoiceEngine(engine) {
+        const next = this.sampler.setEngine(engine);
+        this.voices.voiceEngine = next;
+        this.mix.setSampleBalance(next === 'sample' && this.sampler.getDiagnostics().loaded > 0);
+        return next;
+    }
+    getMusicDiagnostics() { return {...this.getMixDiagnostics(),scoreMode:this.getScoreMode(),
+        transitionMode:this.director.transitionMode}; }
+
     setIntensityLevel(level,options) { this.director.setIntensityLevel(level,options); }
     setTextureVersion(version) { return this.director.setTextureVersion(version); }
     setScoreSeed(seed) { return this.director.setScoreSeed(seed); }
@@ -1972,11 +2033,14 @@ class MusicEngine {
 
     dispose() {
         if (this.disposed) return;
+        this.cancelMusicalTransition('disposed');
         this.stop({immediate:true});
         this.disposed=true;
         this.director.dispose();
         this.transport.dispose();
         this.voices.dispose();
+        this.unsubscribeBank();
+        if (this.ownsSampler) this.sampler.dispose();
         this.mix.dispose();
         for (const tid of this._cleanupTimers) clearTimeout(tid);
         this._cleanupTimers.clear();
@@ -1990,6 +2054,7 @@ class MusicEngine {
 
     start() {
         if (this.playing || this.disposed) return;
+        if (!this.controlled && this.getScoreMode()==='leitmotif') this.setBpm(this.syncProfile().bpm);
         if (this.ctx && this.ctx.state === 'suspended' && typeof this.ctx.resume === 'function') {
             try {
                 const p = this.ctx.resume();
@@ -2051,7 +2116,7 @@ class MusicEngine {
         this.director.setPlayerDanger(r);
         if (!this.ctx || this._isContextSuspended()) return;
         const t = this.ctx.currentTime;
-        const nextPresence = r > 0.35 ? Math.max(0.8, 3.2 - r * 2.4) : 3.2;
+        const nextPresence = this.mix.presenceGain(r);
         const nextAir = r > 0.35 ? Math.max(-1.5, 2.4 - r * 3.8) : 2.4;
         try {
             if (this.presenceEQ?.gain) {

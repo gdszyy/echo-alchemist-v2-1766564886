@@ -8,6 +8,8 @@
  */
 import { CONFIG } from '../config.js';
 import { isRefinementFeatureUnlocked } from '../combat/ammo_refinement.js';
+import { isCampaign100fMode } from '../campaign/campaign_meta_economy.js';
+import { getCampaignGateEvidence } from '../data/narrative_fragments.js';
 import { Z_INDEX } from './kit/tokens.js';
 
 export const DISCLOSURE_STORAGE_KEY = 'echo_alchemist_v12_disclosed_features';
@@ -25,6 +27,10 @@ export const DISCLOSURE_KEYS = Object.freeze({
     SKILL_SYNERGY_T3: 'skill_synergy_t3',
     PINBALL_MECH_UNLOCK: 'pinball_mech_unlock',
     CRYSTAL_ENEMY_FIRST: 'crystal_enemy_first',
+    META_FIRST_DEATH_AWAKENED: 'meta_first_death_awakened',
+    META_FIRST_IMPRINT_UNLOCKED: 'meta_first_imprint_unlocked',
+    CARRIER_CUT_WARNING: 'carrier_cut_warning',
+    SIGNAL_LOW_20_WARNING: 'signal_low_20_warning',
 });
 
 export const FEATURE_TIPS = Object.freeze({
@@ -254,6 +260,25 @@ export function shouldShowRefinement(game, context = null) {
     return isRefinementFeatureUnlocked(game, context);
 }
 
+// 标准局没有这两道门，不读战役账本。
+export function getMetaProgressionDisclosure(game) {
+    const { cognitive, carrier, carrierNodeTouched } = isCampaign100fMode(game)
+        ? getCampaignGateEvidence(game) : { cognitive: true, carrier: true };
+    const metaProgression = cognitive && carrier;
+    return {
+        metaProgression,
+        metaGate1Cognitive: cognitive,
+        metaGate2Carrier: carrier,
+        // 误触只留工程噪点；已经知道真相的玩家仍需成功调谐，不能靠旧的触碰记录开门。
+        metaGateState: cognitive ? (carrier ? 'unlocked' : 'cognitive_only')
+            : (carrier || carrierNodeTouched ? 'carrier_touched' : 'locked'),
+    };
+}
+
+export function shouldShowMetaProgression(game) {
+    return getMetaProgressionDisclosure(game).metaProgression;
+}
+
 /**
  * 返回全量渐进式披露状态快照（供 UI 渲染与自动化验收读取）
  */
@@ -269,6 +294,7 @@ export function getFeatureDisclosureState(game, { canFuse = true } = {}) {
     const assimilationCount = Math.max(0, Number(game?.runAssimilationCount) || 0);
 
     return {
+        ...getMetaProgressionDisclosure(game),
         ammoVault: shouldShowAmmoVault(game),
         plinkoFusion: shouldShowPlinkoFusion(game, { canFuse }),
         pinboardEdit: shouldShowPinboardEdit(game),

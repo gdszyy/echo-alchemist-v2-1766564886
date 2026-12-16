@@ -31,43 +31,56 @@ html.art-pixel * {
     image-rendering: pixelated;
 }
 
-/* ---- 像素字体（emoji 等缺字仍由系统字体兜底） ---- */
+/* 最近邻仍作用于所有图像。像素字与硬边仅用于场景层，信息面板自行绘制材质。 */
 html.art-pixel body,
-html.art-pixel body *:not(svg):not(svg *) {
-    font-family: var(--px-font) !important;
-    font-weight: 400 !important;
-    font-style: normal !important;
-    letter-spacing: 0.02em;
-    -webkit-font-smoothing: none;
-    -moz-osx-font-smoothing: grayscale;
-    font-synthesis: none;
+html.art-pixel body *:not(:where(
+    .ea-plate, .ea-plate *, #phase-selection.is-replace-ammo, #phase-selection.is-replace-ammo *,
+    #bullet-anatomy-overlay, #bullet-anatomy-overlay *, .workshop-hall-overlay, .workshop-hall-overlay *,
+    #normal-workshop-dispatch-overlay, #normal-workshop-dispatch-overlay *,
+    .run-shop-overlay, .run-shop-overlay *, #run-shop-overlay, #run-shop-overlay *,
+    #run-shop-offer-overlay, #run-shop-offer-overlay *, .marble-shop-overlay, .marble-shop-overlay *,
+    #marble-shop-dialog, #marble-shop-dialog *, #pc-left-sidebar, #pc-left-sidebar *,
+    #pc-right-sidebar, #pc-right-sidebar *
+)) {
+    &:not(svg):not(svg *) {
+        font-family: var(--px-font) !important;
+        font-weight: 400 !important;
+        font-style: normal !important;
+        letter-spacing: 0.02em;
+        -webkit-font-smoothing: none;
+        -moz-osx-font-smoothing: grayscale;
+        font-synthesis: none;
+    }
+    &:not(body) {
+        text-shadow: none !important;
+        box-shadow: none !important;
+        -webkit-backdrop-filter: none !important;
+        backdrop-filter: none !important;
+    }
+    &:not(body,.rounded-full,.gathering-ammo-orb,.ammo-icon,.ammo-indicator,.select-icon,.select-icon-shine,
+        #preview-marble-ball,.queue-dot,.combat-status-dot,.selection-progress-dot,.potion-orbit-dot,
+        .potion-furnace-core,.potion-furnace-orbit,.potion-draft-rune__empty-dot,.pause-volume-slider) {
+        border-radius: 0 !important;
+    }
+    &:is(h1,h2,h3,button,.btn-main,.relic-card,.round-start-banner-card),
+    &:is(#phase-title-container *) {
+        text-shadow: 1px 1px 0 var(--px-ink), 0 2px 0 rgba(6, 4, 12, 0.7) !important;
+    }
 }
 
-/* ---- 去模糊：文字光晕 → 硬边投影；盒阴影光晕 → 无；毛玻璃 → 无 ---- */
-html.art-pixel body * {
-    text-shadow: none !important;
-    box-shadow: none !important;
-    -webkit-backdrop-filter: none !important;
-    backdrop-filter: none !important;
-}
-
-/* 面板、卡片、按钮、胶囊改方角；真正的「球 / 点」（弹珠、法球、进度点）保留圆形，
-   伪元素（弹珠特效层）不受影响 */
-/* 注意：:not() 之间不能换行——空白会变成后代选择器 */
-html.art-pixel body *:not(.rounded-full,.gathering-ammo-orb,.ammo-icon,.ammo-indicator,.select-icon,.select-icon-shine,#preview-marble-ball,.queue-dot,.combat-status-dot,.selection-progress-dot,.potion-orbit-dot,.potion-furnace-core,.potion-furnace-orbit,.potion-draft-rune__empty-dot,.pause-volume-slider) {
-    border-radius: 0 !important;
-}
-
-/* 标题与按钮文字保留一层 1 像素硬边投影，深色背景上依旧可读 */
-html.art-pixel h1,
-html.art-pixel h2,
-html.art-pixel h3,
-html.art-pixel button,
-html.art-pixel .btn-main,
-html.art-pixel .relic-card,
-html.art-pixel .round-start-banner-card,
-html.art-pixel #phase-title-container * {
-    text-shadow: 1px 1px 0 var(--px-ink), 0 2px 0 rgba(6, 4, 12, 0.7) !important;
+/* 两种美术模式共用可缩放字形；表单控件不再回退到浏览器默认字体。 */
+:is(.ea-plate, #phase-selection.is-replace-ammo, #bullet-anatomy-overlay, .workshop-hall-overlay,
+    #normal-workshop-dispatch-overlay, .run-shop-overlay, #run-shop-overlay, #run-shop-offer-overlay,
+    .marble-shop-overlay, #marble-shop-dialog, #pc-left-sidebar, #pc-right-sidebar) {
+    font-family: var(--ea-font-ui) !important;
+    font-weight: 600;
+    letter-spacing: normal;
+    font-synthesis: weight;
+    -webkit-font-smoothing: antialiased;
+    & :where(button, input, select, textarea) {
+        font-family: inherit;
+        font-weight: inherit;
+    }
 }
 
 /* 渐变裁切文字（标题金字）：投影会盖住裁切出来的渐变，必须去掉 */
@@ -142,7 +155,7 @@ html.art-pixel #game-container {
 html.art-pixel.px-kit-ready #phase-meta,
 html.art-pixel.px-kit-ready #phase-relic,
 html.art-pixel.px-kit-ready #phase-shop,
-html.art-pixel.px-kit-ready #phase-selection,
+html.art-pixel.px-kit-ready #phase-selection:not(.is-replace-ammo),
 html.art-pixel.px-kit-ready #phase-truth-book,
 html.art-pixel.px-kit-ready #phase-gameover,
 html.art-pixel.px-kit-ready #phase-pause {
@@ -177,18 +190,18 @@ html.art-pixel .round-start-threat {
 }
 
 /* 按钮：唯一可点外观——黄铜框（严格隔离 Ver 13.0+ WCAG 2.1 AAA 现代弹层与组件库按钮） */
-html.art-pixel.px-kit-ready button:not(.px-hotspot):not(.tab-btn):not(.relic-card):not(.vbc-info-btn):not(.alch-btn):not(:is(#gacha-draw-overlay, #bullet-showcase-overlay, #plinko-fusion-overlay, #ammo-vault-overlay, #bullet-visual-demo-overlay, #bullet-anatomy-overlay, #mobile-skill-guide-overlay, #rune-anvil-forge-overlay, #info-drawer, #mobile-combat-dock, #combat-marble-dock, #rune-codex-panel, #module-editor-layer, #module-editor-entry-layer, #run-shop-overlay, #run-shop-offer-overlay, #phase-shop, #marble-shop-dialog) button) {
+html.art-pixel.px-kit-ready button:not(.px-hotspot):not(.tab-btn):not(.relic-card):not(.vbc-info-btn):not(.alch-btn):not(:is(#gacha-draw-overlay, #bullet-showcase-overlay, #plinko-fusion-overlay, #ammo-vault-overlay, #bullet-visual-demo-overlay, #bullet-anatomy-overlay, #mobile-skill-guide-overlay, #rune-anvil-forge-overlay, #info-drawer, #mobile-combat-dock, #combat-marble-dock, #rune-codex-panel, #module-editor-layer, #module-editor-entry-layer, #run-shop-overlay, #run-shop-offer-overlay, #phase-shop, #marble-shop-dialog, #boss-pack-reward-overlay, #phase-gameover, #phase-selection:where(.is-replace-ammo)) button) {
     border-style: solid !important;
     border-width: calc(3 * var(--px)) !important;
     border-image: var(--px-frame-button) 3 fill / calc(3 * var(--px)) stretch !important;
     background: none !important;
     color: #f0f3f5;
 }
-html.art-pixel.px-kit-ready button:not(.px-hotspot):not(.tab-btn):not(.relic-card):not(.vbc-info-btn):not(.alch-btn):not(:is(#gacha-draw-overlay, #bullet-showcase-overlay, #plinko-fusion-overlay, #ammo-vault-overlay, #bullet-visual-demo-overlay, #bullet-anatomy-overlay, #mobile-skill-guide-overlay, #rune-anvil-forge-overlay, #info-drawer, #mobile-combat-dock, #combat-marble-dock, #rune-codex-panel, #module-editor-layer, #module-editor-entry-layer, #run-shop-overlay, #run-shop-offer-overlay, #phase-shop, #marble-shop-dialog) button):active {
+html.art-pixel.px-kit-ready button:not(.px-hotspot):not(.tab-btn):not(.relic-card):not(.vbc-info-btn):not(.alch-btn):not(:is(#gacha-draw-overlay, #bullet-showcase-overlay, #plinko-fusion-overlay, #ammo-vault-overlay, #bullet-visual-demo-overlay, #bullet-anatomy-overlay, #mobile-skill-guide-overlay, #rune-anvil-forge-overlay, #info-drawer, #mobile-combat-dock, #combat-marble-dock, #rune-codex-panel, #module-editor-layer, #module-editor-entry-layer, #run-shop-overlay, #run-shop-offer-overlay, #phase-shop, #marble-shop-dialog, #boss-pack-reward-overlay, #phase-gameover, #phase-selection:where(.is-replace-ammo)) button):active {
     border-image-source: var(--px-frame-button-pressed) !important;
     transform: translateY(var(--px)) !important;
 }
-html.art-pixel.px-kit-ready button:not(.px-hotspot):not(.vbc-info-btn):not(.alch-btn):not(:is(#gacha-draw-overlay, #bullet-showcase-overlay, #plinko-fusion-overlay, #ammo-vault-overlay, #bullet-visual-demo-overlay, #bullet-anatomy-overlay, #mobile-skill-guide-overlay, #rune-anvil-forge-overlay, #info-drawer, #mobile-combat-dock, #combat-marble-dock, #rune-codex-panel, #module-editor-layer, #module-editor-entry-layer, #run-shop-overlay, #run-shop-offer-overlay, #phase-shop, #marble-shop-dialog) button):is(:disabled, [aria-disabled="true"]) {
+html.art-pixel.px-kit-ready button:not(.px-hotspot):not(.vbc-info-btn):not(.alch-btn):not(:is(#gacha-draw-overlay, #bullet-showcase-overlay, #plinko-fusion-overlay, #ammo-vault-overlay, #bullet-visual-demo-overlay, #bullet-anatomy-overlay, #mobile-skill-guide-overlay, #rune-anvil-forge-overlay, #info-drawer, #mobile-combat-dock, #combat-marble-dock, #rune-codex-panel, #module-editor-layer, #module-editor-entry-layer, #run-shop-overlay, #run-shop-offer-overlay, #phase-shop, #marble-shop-dialog, #boss-pack-reward-overlay, #phase-gameover, #phase-selection:where(.is-replace-ammo)) button):is(:disabled, [aria-disabled="true"]) {
     border-image-source: var(--px-frame-button-disabled) !important;
     color: #cbd5e1 !important;
     opacity: 1 !important;
@@ -239,7 +252,6 @@ html.art-pixel button.alch-btn {
     text-shadow: none !important;
 }
 html.art-pixel img.vbc-token-img,
-html.art-pixel img.px-ammo-card__marble,
 html.art-pixel canvas.bvd-canvas {
     image-rendering: auto !important;
 }
@@ -304,21 +316,23 @@ html.art-pixel.px-kit-ready .tab-btn:is(.active, [aria-selected="true"], .text-a
     border-image: var(--px-frame-panel-trim) 4 fill / calc(4 * var(--px)) stretch !important;
 }
 
-/* 稀有度：一条刻度贯穿遗物 / 符文（docs/design/pixel_art_mode.md §3.4） */
-html.art-pixel.px-kit-ready .relic-card,
-html.art-pixel.px-kit-ready .rune-icon-frame.rarity-common {
+/* 遗物旧框保留给调试挑选器。符文按真实品阶描边，避免九切遮住等级宝石。 */
+html.art-pixel.px-kit-ready .rune-icon-frame {
+    border-image: none !important;
+}
+html.art-pixel.px-kit-ready .relic-card {
     border-style: solid !important;
     border-width: calc(3 * var(--px)) !important;
     border-image: var(--px-frame-common) 3 fill / calc(3 * var(--px)) stretch !important;
     background: none !important;
 }
-html.art-pixel.px-kit-ready :is(.relic-card.rare, .rune-icon-frame.rarity-rare) {
+html.art-pixel.px-kit-ready .relic-card.rare {
     border-image-source: var(--px-frame-rare) !important;
 }
-html.art-pixel.px-kit-ready :is(.relic-card.epic, .rune-icon-frame.rarity-epic) {
+html.art-pixel.px-kit-ready .relic-card.epic {
     border-image-source: var(--px-frame-epic) !important;
 }
-html.art-pixel.px-kit-ready :is(.relic-card.legendary, .rune-icon-frame.rarity-legendary) {
+html.art-pixel.px-kit-ready .relic-card.legendary {
     border-image-source: var(--px-frame-legendary) !important;
 }
 html.art-pixel.px-kit-ready .relic-card.cursed {
@@ -330,7 +344,7 @@ html.art-pixel.px-kit-ready .relic-card:is(.previewing, .selected) {
 }
 
 /* ---- 稀有度框的统一入口：C/B/A/S（子弹、弹珠卡）= 普通/稀有/史诗/传说（遗物、符文） ---- */
-html.art-pixel.px-kit-ready :is(#phase-selection .select-card, .px-ammo-card) {
+html.art-pixel.px-kit-ready #phase-selection .select-card {
     border-style: solid !important;
     border-width: calc(3 * var(--px)) !important;
     border-image: var(--px-frame-common) 3 fill / calc(3 * var(--px)) stretch !important;
@@ -338,10 +352,10 @@ html.art-pixel.px-kit-ready :is(#phase-selection .select-card, .px-ammo-card) {
     border-radius: 0 !important;
     transform: none !important;
 }
-html.art-pixel.px-kit-ready :is(#phase-selection .select-card, .px-ammo-card)[data-tier="B"] { border-image-source: var(--px-frame-rare) !important; }
-html.art-pixel.px-kit-ready :is(#phase-selection .select-card, .px-ammo-card)[data-tier="A"] { border-image-source: var(--px-frame-epic) !important; }
-html.art-pixel.px-kit-ready :is(#phase-selection .select-card, .px-ammo-card)[data-tier="S"] { border-image-source: var(--px-frame-legendary) !important; }
-html.art-pixel.px-kit-ready :is(#phase-selection .select-card.selected, .px-ammo-card.is-selected) {
+html.art-pixel.px-kit-ready #phase-selection .select-card[data-tier="B"] { border-image-source: var(--px-frame-rare) !important; }
+html.art-pixel.px-kit-ready #phase-selection .select-card[data-tier="A"] { border-image-source: var(--px-frame-epic) !important; }
+html.art-pixel.px-kit-ready #phase-selection .select-card[data-tier="S"] { border-image-source: var(--px-frame-legendary) !important; }
+html.art-pixel.px-kit-ready #phase-selection .select-card.selected {
     outline: var(--px) solid #fde9a6 !important;
     outline-offset: calc(-1 * var(--px));
 }
@@ -379,59 +393,6 @@ html.art-pixel .px-marble-ball {
     image-rendering: pixelated;
 }
 html.art-pixel .px-marble-ball::after { display: none !important; }
-
-/* 子弹卡（替换弹药 v13.3 统一黑曜石石材 × 锻造古铜四维卡，与全站 .vbc-card 完全同源）：src/pixel/dom_cards.js */
-html.art-pixel .px-ammo-card {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-    align-self: stretch;
-    padding: 5px 6px 6px;
-    color: #f0f3f5;
-    cursor: pointer;
-    user-select: none;
-    min-width: 0;
-    box-sizing: border-box;
-    background: #151a23 !important;
-    background-image: linear-gradient(180deg, rgba(240, 243, 245, 0.035) 0%, rgba(15, 18, 24, 0) 42%) !important;
-    border: 1px solid #2b3342 !important;
-    border-image: none !important;
-    border-radius: 8px !important;
-    box-shadow: inset 0 1px 0 rgba(240, 243, 245, 0.05), 0 2px 6px rgba(7, 6, 12, 0.42);
-    transition: border-color 0.14s ease, box-shadow 0.14s ease, transform 0.12s ease;
-}
-html.art-pixel .px-ammo-card[data-tier="B"],
-html.art-pixel .px-ammo-card[data-tier="A"] { border-color: #323c4e !important; }
-html.art-pixel .px-ammo-card[data-tier="S"] { border-color: #6b5632 !important; }
-html.art-pixel .px-ammo-card.is-selected {
-    border-color: #c49a45 !important;
-    outline: none !important;
-    background: #1c212c !important;
-    background-image: linear-gradient(180deg, rgba(196, 154, 69, 0.12) 0%, rgba(28, 33, 44, 0) 50%) !important;
-    box-shadow: inset 0 1px 0 rgba(232, 207, 142, 0.24), inset 2.5px 0 0 #c49a45, 0 4px 12px rgba(7, 6, 12, 0.55) !important;
-}
-html.art-pixel .px-ammo-card__head { display: flex; align-items: center; gap: 6px; min-width: 0; }
-html.art-pixel .px-ammo-card__marble { width: 34px; height: 34px; flex: none; image-rendering: auto !important; object-fit: contain; display: block; }
-html.art-pixel .px-ammo-card__title { min-width: 0; flex: 1; line-height: 1.2; display: flex; flex-direction: column; gap: 2px; }
-html.art-pixel .px-ammo-card__name { font-size: 10.5px; font-weight: 800; color: #f0f3f5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-html.art-pixel .px-ammo-card__meta { display: flex; align-items: center; gap: 3px; min-width: 0; }
-html.art-pixel .px-ammo-card__tier { font-size: 9.5px; font-weight: 700; color: #a9b2bc; white-space: nowrap; }
-html.art-pixel .px-ammo-card__tier.tier-B { color: #9cd4f5; }
-html.art-pixel .px-ammo-card__tier.tier-A { color: #d8c2f8; }
-html.art-pixel .px-ammo-card__tier.tier-S { color: #e8cf8e; }
-html.art-pixel .px-ammo-card__check {
-    font-size: 8.5px;
-    font-weight: 900;
-    color: #f3dfaa !important;
-    background: #2b2211 !important;
-    border: 1px solid #b58d3e !important;
-    padding: 0 4px;
-    border-radius: 4px !important;
-    line-height: 1.4;
-    white-space: nowrap;
-}
-html.art-pixel .px-ammo-card__icon { width: 12px; height: 12px; flex: none; }
 
 /* ---- 炼金台（#phase-rune-launcher）：旧位图框 → 像素组件 ---- */
 html.art-pixel.px-kit-ready :is(#rune-launcher-content > div, #rune-management-panel > div:not(#rune-action-result),
@@ -983,15 +944,15 @@ html.art-pixel .ui-overlay:not(#phase-combat):not(#phase-gathering) {
 html.art-pixel #phase-gathering {
     padding-top: max(30px, calc(env(safe-area-inset-top) + 28px)) !important;
 }
-html.art-pixel #phase-selection .selection-bottom-dock {
+html.art-pixel #phase-selection:not(.is-replace-ammo) .selection-bottom-dock {
     padding-top: 6px !important;
     padding-bottom: max(8px, env(safe-area-inset-bottom)) !important;
     gap: 5px !important;
 }
-html.art-pixel #phase-selection .selection-status-row {
+html.art-pixel #phase-selection:not(.is-replace-ammo) .selection-status-row {
     margin-bottom: 2px !important;
 }
-html.art-pixel #phase-selection #confirm-selection-btn {
+html.art-pixel #phase-selection:not(.is-replace-ammo) #confirm-selection-btn {
     min-height: 40px !important;
     padding: 8px 14px !important;
     font-size: 14px !important;
@@ -1156,4 +1117,192 @@ dialog.ammo-fusion-sheet footer button:disabled {
         padding-top: 8px !important;
         padding-bottom: 8px !important;
     }
+}
+
+/* 套件九切只用于材质层。主操作、次操作和选择状态分别绘制。 */
+:is(#phase-relic #relic-confirm-btn, #phase-rune-launcher #potion-confirm-btn,
+    #run-shop-overlay #run-shop-depart-btn, #run-shop-overlay .rs-btn-jade, #run-shop-offer-open,
+    #phase-gameover [data-primary-action], #bullet-anatomy-overlay .pf-btn-primary):enabled {
+    background: var(--ea-jade-glaze) var(--ea-cta-primary-bg) !important;
+    color: var(--ea-cta-primary-text) !important;
+    border: 2px solid var(--ea-cta-primary-border) !important;
+    border-image: none !important;
+    text-shadow: none !important;
+    box-shadow: var(--ea-jade-shadow) !important;
+    border-radius: 5px !important;
+    min-height: 48px !important;
+    opacity: 1 !important;
+}
+#phase-rune-launcher :is([id^="rune-tab-"], #rune-merge-btn, #rune-reforge-btn, #potion-continue-btn),
+#phase-gameover :is([data-go-tab], .gameover-buttons button:not([data-primary-action])),
+#phase-shop .shop-upgrade-card button,
+#run-shop-overlay .rs-info-btn {
+    background: var(--ea-stone-face) !important;
+    color: var(--ea-text-primary) !important;
+    border: 1px solid var(--ea-border-default) !important;
+    border-image: none !important;
+    box-shadow: var(--ea-iron-shadow) !important;
+    border-radius: 5px !important;
+    text-shadow: none !important;
+    min-height: 44px;
+    font-size: 12px !important;
+}
+#phase-rune-launcher :is(#rune-tab-launcher, #rune-tab-management, #rune-tab-potion, #rune-tab-codex)[data-active="true"],
+#phase-gameover #gameover-content [data-go-tab][aria-selected="true"] {
+    background: var(--ea-iron-face) !important;
+    border: 2px solid var(--ea-border-selected) !important;
+}
+#phase-rune-launcher :is(#rune-merge-btn, #rune-reforge-btn, #potion-confirm-btn):disabled,
+#phase-relic #relic-confirm-btn:disabled,
+#phase-shop .shop-upgrade-card button:disabled,
+#run-shop-offer-open:disabled,
+#run-shop-overlay .rs-btn:disabled {
+    background: var(--ea-iron-face) !important;
+    color: var(--ea-text-secondary) !important;
+    border: 1px solid var(--ea-iron-edge) !important;
+    border-image: none !important;
+    border-radius: 5px !important;
+    box-shadow: var(--ea-iron-shadow) !important;
+    opacity: 1 !important;
+    filter: none !important;
+}
+:is(#phase-rune-launcher, #phase-relic, #phase-shop, #run-shop-overlay, #phase-gameover,
+    #rune-anvil-forge-overlay, #boss-pack-reward-overlay, #combat-marble-dock, #bullet-anatomy-overlay)
+    :is(button, [role=button]):not(.px-hotspot):focus-visible {
+    outline: 2px dashed var(--alch-focus) !important;
+    outline-offset: 2px;
+}
+#phase-gameover .ea-plate-readonly { padding: 10px; display: grid; gap: 6px; }
+#phase-gameover .ea-plate-readonly .ea-plate-head { display: block; }
+#phase-gameover .ea-plate-readonly .ea-plate-readout { gap: 12px; }
+#phase-gameover .ea-plate-readonly .ea-plate-chips { flex-wrap: wrap; }
+#phase-gameover .ea-plate-readonly .ea-plate-chip { white-space: normal; }
+
+/* 弹珠贴图保持近邻采样，微图标和雷达线使用矢量抗锯齿。 */
+.ea-attr-icon {
+    display: inline-block;
+    flex: none;
+    vertical-align: middle;
+    pointer-events: none;
+    overflow: visible;
+    shape-rendering: geometricPrecision;
+}
+#bullet-anatomy-overlay .vbc-icon-chip-img {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+}
+#phase-rune-launcher .rune-picker-pill.ea-rarity { color: var(--ea-text-primary); background: var(--ea-surface-1); }
+#phase-rune-launcher .rune-picker-pill.ea-rarity::before { background: var(--plate-band); }
+#run-shop-overlay .rs-info-btn { width: 44px; right: 2px; top: 2px; }
+#run-shop-overlay .rs-card-top { padding-right: 36px; }
+#run-shop-overlay .rs-deficit-badge { color: var(--ea-warning); font-size: 12px; }
+#run-shop-overlay .rs-shell,
+#run-shop-overlay .rs-card-wrap .run-shop-item {
+    background-image: var(--ea-stone-face) !important;
+    box-shadow: var(--ea-stone-shadow);
+    border-radius: 6px !important;
+}
+#run-shop-overlay .rs-card-wrap .run-shop-item:hover:not(:disabled) {
+    background-image: var(--ea-iron-face) !important;
+}
+#run-shop-overlay .run-shop-item.is-unaffordable { border-style: dashed !important; }
+
+/* 读数面板避免 CRT 扫描线切过小字。行商关闭时仅隐藏节点，退出后恢复玩家的滤镜。 */
+body.is-selecting #crt-overlay.active,
+body:has(#bullet-anatomy-overlay, #normal-workshop-dispatch-overlay,
+    #run-shop-overlay[style*="display: flex"], #run-shop-offer-overlay[style*="display: flex"]) #crt-overlay.active {
+    background-image: none;
+    box-shadow: none;
+}
+body.pc-mode.is-selecting #app-wrapper {
+    background: radial-gradient(ellipse at 50% 36%, #233046, #101623 62%, #070a11);
+}
+body.pc-mode.is-selecting #game-container {
+    box-shadow: 0 4px 40px rgb(0 0 0 / 48%);
+}
+#pc-right-sidebar #phase-rune-launcher {
+    --launcher-text: var(--ea-text-primary);
+    --launcher-muted: var(--ea-text-secondary);
+    font-family: var(--ea-font-ui);
+}
+#pc-right-sidebar #phase-rune-launcher .rune-launcher-card {
+    background: var(--ea-stone-face) !important;
+    border: 1px solid var(--ea-iron-edge) !important;
+    box-shadow: var(--ea-stone-shadow) !important;
+    border-radius: 6px !important;
+}
+#pc-right-sidebar #phase-rune-launcher #rune-launcher-content > div {
+    background: var(--ea-stone-face) !important;
+    border: 1px solid var(--ea-border-subtle) !important;
+    border-radius: 5px;
+    box-shadow: var(--ea-stone-shadow);
+}
+#pc-right-sidebar #phase-rune-launcher :is(#launcher-shard-display, #rune-inventory-container, #rune-grid-container) {
+    background: var(--ea-well) !important;
+    border: 1px solid var(--ea-iron-edge) !important;
+    border-radius: 5px !important;
+    box-shadow: var(--ea-inset-shadow);
+}
+#pc-right-sidebar #rune-launcher-content .rune-grid-actions button {
+    background: var(--ea-iron-face) !important;
+    border: 1px solid var(--ea-iron-edge) !important;
+    border-radius: 5px;
+    box-shadow: var(--ea-iron-shadow);
+    font-size: 12px;
+    color: var(--ea-text-primary) !important;
+}
+#pc-right-sidebar #phase-rune-launcher #rune-inline-preview {
+    font-size: 14px;
+    line-height: 1.5;
+    box-shadow: var(--ea-inset-shadow);
+}
+/* 矮桌面收紧面板留白，符文格与仓库项仍至少有 44px 点击高度。 */
+@media (max-height: 850px) {
+    /* 锻铁台入口出现时，顶部和三处行间距各收回 6px，给两行库存下的激活词条留位。 */
+    #pc-right-sidebar .rune-launcher-card:has(> #rune-anvil-entry-bar ~ #rune-launcher-content:not(.hidden)) {
+        padding-top: 12px !important;
+        row-gap: 6px;
+    }
+    #pc-right-sidebar #rune-launcher-content:not(.hidden) { gap: 6px; }
+    #pc-right-sidebar #phase-rune-launcher #rune-launcher-content > div { padding-block: 7px; }
+    #pc-right-sidebar #rune-launcher-content > div > .mb-3 { margin-bottom: 6px; }
+    #pc-right-sidebar #rune-grid-container {
+        width: min(100%, 212px);
+        padding: 4px !important;
+        gap: 4px !important;
+    }
+    #pc-right-sidebar #phase-rune-launcher #rune-launcher-content .rune-list-card {
+        border-width: 1px !important;
+    }
+    #pc-right-sidebar #phase-rune-launcher #rune-inline-preview {
+        margin-block: 5px 0;
+        padding-block: 4px;
+        line-height: 1.35;
+    }
+    /* 两行四枚，更多符文沿用仓库内滚动，词条区不随库存向下移动。 */
+    #pc-right-sidebar #rune-inventory-container {
+        max-height: 102px;
+        padding: 4px !important;
+        gap: 4px !important;
+    }
+    #pc-right-sidebar #rune-inventory-container .rune-list-card {
+        width: calc(50% - 2px);
+        min-height: 44px;
+        padding: 2px 6px;
+        gap: 6px;
+    }
+    #pc-right-sidebar #rune-active-runewords .rune-list-card { padding-block: 4px; }
+    #pc-right-sidebar #rune-no-runewords { padding-block: 6px; }
+}
+#pc-right-sidebar #phase-rune-launcher :is(.tracking-widest.uppercase, #rune-inventory-count,
+    #rune-management-inventory-count, #rune-inline-preview) {
+    color: var(--ea-text-primary) !important;
+    font-weight: 700;
+}
+#pc-right-sidebar #phase-rune-launcher :is(#launcher-shard-scope-label, #rune-placement-hint, #rune-inventory-empty,
+    #rune-management-inventory-empty, #rune-no-runewords, #potion-rune-empty) {
+    color: var(--ea-text-secondary) !important;
+    font-size: 12px;
+    opacity: 1;
 }

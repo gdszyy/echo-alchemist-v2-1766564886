@@ -17,6 +17,7 @@ import {
     drawUnifiedOrb,
     resolveMarbleTier,
     MARBLE_VISUAL_PALETTE,
+    TRANSCENDENT_MARBLE_FORM_TYPE,
 } from './marble_craft_renderer.js';
 // [Ver 17.1] 五阶专精 / 浓缩转化单一事实源（命名空间导入：契约导出缺失时下面有本地兜底，绝不抛错）
 import * as AttrScaling from '../combat/attribute_scaling.js';
@@ -159,35 +160,10 @@ export function getMasteryTier(stacks, condensedRank = 0) {
 
 /** 单属性五阶视觉档案（tier / 强度 / 环层 / 过载 / 徽章 + 浓缩倍率） */
 export function getAttrVfx(recipe, attrKey, stacks, condensedRank) {
-    const rank = clampInt(condensedRank, 0, 4);
     const cond = getCondensedFor(recipe, attrKey);
-    if (_contractSupports50() && typeof AttrScaling.getAttrVfxProfile === 'function') {
-        try {
-            const prof = AttrScaling.getAttrVfxProfile(attrKey, Math.min(MAX_ATTR_LAYERS, Math.max(0, _n(stacks))), rank);
-            if (prof && typeof prof === 'object') {
-                const tier = clampInt(prof.tier, 0, 5);
-                return {
-                    tier,
-                    intensity: Math.max(0, Math.min(1, _n(prof.intensity))),
-                    scaleMult: _n(prof.scaleMult) > 0 ? _n(prof.scaleMult) : 1,
-                    ringLayers: clampInt(prof.ringLayers, 0, 3),
-                    hasOverdrive: prof.hasOverdrive === true || tier >= 5,
-                    badge: typeof prof.badge === 'string' ? prof.badge : (MASTERY_ROMAN[tier] || ''),
-                    condensedRank: cond.rank,
-                    condensedMult: cond.mult,
-                    totalCondensed: cond.totalCondensed,
-                };
-            }
-        } catch { /* 兜底 */ }
-    }
-    const tier = getMasteryTier(stacks, rank);
+    const rank = condensedRank ?? cond.rank;
     return {
-        tier,
-        intensity: tier > 0 ? Math.min(1, 0.25 + tier * 0.15) : 0,
-        scaleMult: 1 + [0, 0, 0.03, 0.07, 0.12, 0.18][tier],
-        ringLayers: Math.min(3, Math.max(0, tier - 2)),
-        hasOverdrive: tier >= 5 || cond.rank >= 3,
-        badge: MASTERY_ROMAN[tier] || '',
+        ...AttrScaling.getAttrVfxProfile(attrKey, stacks, rank),
         condensedRank: cond.rank,
         condensedMult: cond.mult,
         totalCondensed: cond.totalCondensed,
@@ -348,8 +324,8 @@ export function getProjectileSizeProfile(recipe = {}, opts = {}) {
     }
     return {
         powerWeight: 0,
-        visualRadius: 6.5,
-        collisionRadius: 6.5,
+        visualRadius: 5.8,
+        collisionRadius: 5.8,
         masteryTier: 0,
         scatterScale: 1,
     };
@@ -1653,6 +1629,104 @@ function drawMasterySeal(ctx, r, p, t, isMicro = false) {
     ctx.restore();
 }
 
+// 形态与精炼配方的主属性一致。棱镜没有单一主属性，按九项真实层数之和展开。
+const FORM_STACK_KEYS = Object.freeze({
+    wind: 'bounce', sword: 'pierce', cluster: 'scatter', solar: 'pyro',
+    permafrost: 'cryo', tesla: 'lightning', plague: 'venom', prism: null,
+});
+
+export function transcendentStackFactor(recipe, form) {
+    const key = FORM_STACK_KEYS[form];
+    const stacks = key ? AttrScaling.readCappedAttrLayers(recipe, key)
+        : VFX_ATTR_KEYS.reduce((sum, attr) => sum + AttrScaling.readCappedAttrLayers(recipe, attr), 0);
+    if (stacks >= 35) return 1;
+    if (stacks >= 20) return 0.72;
+    if (stacks >= 10) return 0.50;
+    return 0.20 + stacks / 60;
+}
+
+// 单位坐标的短铭纹，顶点沿径向展开，低阶只在金属边内刻一笔。
+const FORM_MARKS = {
+    wind: [[-1, 0], [0, -0.5], [1, -0.25]],
+    sword: [[-0.4, 0.45], [0, -1], [0.4, 0.45], [0, 0.15], [-0.4, 0.45]],
+    cluster: [[-1, 0], [-0.5, -0.5], [0, 0], [0.5, -0.5], [1, 0]],
+    solar: [[-1, 0], [-0.5, -0.2], [0, -1], [0.5, -0.2], [1, 0]],
+    permafrost: [[-0.8, -0.8], [0, 0], [0, -1], [0, 0], [0.8, -0.8]],
+    tesla: [[-0.9, 0.3], [0.2, -0.9], [-0.2, 0], [0.9, -0.5]],
+    plague: [[-0.6, 0], [0, -0.6], [0.6, 0], [0, 0.6], [-0.6, 0]],
+    prism: [[-0.85, 0.25], [0, -0.95], [0.85, 0.25], [-0.85, 0.25]],
+};
+
+// @perf-impact: 实弹复用统一内核。只画主属性短弧与定量铭纹，三档均无发光、叠加混合或游离粒子。
+function drawCompactAmmo(ctx, recipe, p, r, elements, t, angle, quality, showRing) {
+    let primary = 'damage';
+    for (const key of VFX_ATTR_KEYS) {
+        if (p.vfxTiers[key].intensity > p.vfxTiers[primary].intensity) primary = key;
+    }
+    const vfx = p.vfxTiers[primary];
+    const palette = MARBLE_VISUAL_PALETTE[primary] || MARBLE_VISUAL_PALETTE.overcharge;
+    const formKeys = Object.keys(p.refinedForms).filter(key => p.refinedForms[key] > 0);
+    if (!elements.length && formKeys.length) {
+        elements.push({ key: TRANSCENDENT_MARBLE_FORM_TYPE[formKeys[0]], weight: 1 });
+    }
+    if (!elements.length && p.multicast) elements.push({ key: 'overcharge', weight: 1 });
+    drawUnifiedOrb(ctx, {
+        recipe, radius: r, type: elements[0]?.key || 'white', elements, compact: true,
+        rot: p.pierce || p.flyingSword ? angle : t * 0.35, ts: t * 1000,
+        showRarityRing: false, shadow: false, vfx: false,
+    });
+
+    const detail = quality === 'low' ? 1 : (quality === 'medium' ? 2 : 3);
+    if (showRing && vfx.tier >= 2) {
+        ctx.save();
+        ctx.globalAlpha *= vfx.intensity;
+        ctx.strokeStyle = palette.rim;
+        ctx.lineCap = 'round';
+        ctx.lineWidth = Math.max(0.65, r * 0.08);
+        const segments = Math.min(detail, vfx.tier - 1);
+        const span = (0.35 + 2.6 * vfx.intensity) / segments;
+        for (let i = 0; i < segments; i++) {
+            const start = angle + Math.PI + i * 2 * Math.PI / segments - span / 2;
+            ctx.beginPath();
+            ctx.arc(0, 0, r * vfx.scaleMult, start, start + span);
+            ctx.stroke();
+        }
+        if (vfx.ringLayers === 2 && detail > 1) {
+            ctx.globalAlpha *= 0.55;
+            ctx.beginPath();
+            ctx.arc(0, 0, r * 1.13, angle - 0.56, angle + 0.56);
+            ctx.stroke();
+        }
+        ctx.restore();
+    }
+
+    for (let i = 0; i < formKeys.length; i++) {
+        const key = formKeys[i];
+        const factor = transcendentStackFactor(recipe, key);
+        const expanded = factor >= 0.5 && showRing;
+        const points = FORM_MARKS[key];
+        const count = expanded ? Math.min(detail, Math.floor(factor * 3)) : 1;
+        const size = r * (0.19 + 0.11 * factor);
+        ctx.save();
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = expanded ? MARBLE_VISUAL_PALETTE[TRANSCENDENT_MARBLE_FORM_TYPE[key]].lit : '#ffedb8';
+        ctx.globalAlpha *= 0.44 + factor * 0.18;
+        ctx.lineWidth = Math.max(0.65, r * (0.045 + p.refinedForms[key] * 0.012));
+        ctx.rotate((i * 2 * Math.PI) / formKeys.length + (expanded ? t * 0.55 : 0));
+        for (let j = 0; j < count; j++) {
+            const y = -r * (expanded ? 0.70 + factor * 0.29 : 0.67);
+            ctx.beginPath();
+            ctx.moveTo(points[0][0] * size, y + points[0][1] * size);
+            for (let k = 1; k < points.length; k++) {
+                ctx.lineTo(points[k][0] * size, y + points[k][1] * size);
+            }
+            ctx.stroke();
+            ctx.rotate(2 * Math.PI / count);
+        }
+        ctx.restore();
+    }
+}
+
 /**
  * 在给定 2D Context 上绘制单枚统一单引擎复合弹珠/子弹（支持实时动态战斗帧 & 静态离屏图标）
  * 球体本体 100% 委托 `drawUnifiedOrb`（亮金锻造环 + 高饱和多元素琉璃核心 + 世界锁光），
@@ -1668,7 +1742,7 @@ export function drawCompositeAmmo(ctx, recipe, opts = {}) {
         animated = true,
     } = opts;
     const p = extractCompositeProfile(recipe);
-    const r = Math.max(3, radius);
+    const r = Math.max(2, radius);
     const vfx = p.vfxTiers;
 
     // 可选自动散射多珠编队展开（唯一阵型数据源 getScatterFormation：主弹权重 1.0 / 满继承 0.9 / 半继承 0.66）
@@ -1688,11 +1762,22 @@ export function drawCompositeAmmo(ctx, recipe, opts = {}) {
     ctx.save();
     ctx.translate(x, y);
 
-    // [P1 #11] 缩略图去噪：卡片缩略图 34/38px 在 getAmmoTokenCanvas 里算出 baseR = size*0.285
-    // ⇒ 34px→12.3、38px→13.7，而 44px 详情/图鉴/战斗大图≥ 17。仅缩略图这个区间跳过
-    // 超凡三层徽环（corona/crest/prism）与冗余多层外环，保证 5 档主锻造环 + 核心色不被熏成噪点；
-    // 穿透长矛 arrow 分支的 1.92 / 0.44 轮廓参数不受影响（本次只加跳过装饰层的门控）。
+    // @perf-impact: 裁剪包含描边和光晕。低层、实弹和缩略图不走大图鉴的多重光效。
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 1.35, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.shadowBlur = 0;
     const isMicro = r <= 13.7;
+    const quality = opts.quality || globalThis.window?.game?.perfQualityLevel || 'high';
+    const richPreview = !opts.combat && !isMicro && quality === 'high'
+        && VFX_ATTR_KEYS.some(key => vfx[key].tier >= 4)
+        && VFX_ATTR_KEYS.every(key => !vfx[key].tier || vfx[key].tier >= 4 || (key === 'damage' && !p.damageLevel))
+        && Object.keys(p.refinedForms).every(key => !p.refinedForms[key] || transcendentStackFactor(recipe, key) === 1);
+    if (!richPreview) {
+        drawCompactAmmo(ctx, recipe, p, r, orbElements, t, angle, quality, opts.showRarityRing !== false);
+        ctx.restore();
+        return;
+    }
 
     // ── [Ver 17.1] 连射：蔚蓝推进尾环（0..5 阶逐阶叠加，Ⅳ/Ⅴ 阶双联高压充能环），永远画在弹体最底层 ──
     if (vfx.multicast.tier > 0) {
@@ -1729,7 +1814,7 @@ export function drawCompositeAmmo(ctx, recipe, opts = {}) {
         }
         ctx.restore();
     } else if (p.powerScore >= 7 && !isMicro) {
-        const auraR = r * (1.42 + Math.min(0.28, (p.powerScore - 7) * 0.025));
+        const auraR = r * 1.28;
         const auraColor = p.flyingSword > 0 ? 'rgba(56, 189, 248, 0.34)'
             : p.wind > 0 ? 'rgba(45, 212, 191, 0.34)'
             : p.explosive > 0 ? 'rgba(249, 115, 22, 0.36)'
@@ -1994,6 +2079,7 @@ export function drawCompositeAmmo(ctx, recipe, opts = {}) {
     });
 
     // ── Layer 3: 高可读性内核叠加材质（轻透不遮暗琉璃核：冰裂 / 熔岩 / 毒泡 / 闪电芯 / 赤红裂纹 / 超载星芒 / 套娃内嵌核 / 激光准星） ──
+    ctx.globalAlpha *= 0.55;
     ctx.save();
     ctx.rotate(angle);
     if (isArrow) ctx.translate(arrowCoreShift, 0);
@@ -2329,9 +2415,9 @@ export function getScatterFormation(scatterLevel = 0, radius = 8, opts = {}) {
     let fullCount, partialCount, partialShare, partialScale;
     if (contractPartial) {
         fullCount = clampInt(split.full ?? split.fullCopies, 0, MAX_SCATTER_CHILDREN);
-        const rawPartial = clampInt(split.partialCount ?? split.half ?? 0, 0, 1);
+        const rawPartial = clampInt(split.partialCount ?? split.half ?? 0, 0, 2);
         partialShare = Math.max(0, Math.min(0.8, _n(split.partialShare)));
-        partialCount = rawPartial > 0 && partialShare > 0 ? 1 : 0;
+        partialCount = partialShare > 0 ? rawPartial : 0;
         partialScale = _n(split.partialScale) > 0 ? _n(split.partialScale) : (0.56 + 0.34 * partialShare);
     } else {
         fullCount = Math.min(MAX_SCATTER_CHILDREN, Math.floor(lv / 5));
@@ -2351,9 +2437,9 @@ export function getScatterFormation(scatterLevel = 0, radius = 8, opts = {}) {
 
     const formation = [];
 
-    // ── partial（0.2..0.8 伤害继承）：仅 1 枚，落在主弹正后方，尺寸按继承比例缩小 ──
-    if (partialCount > 0) {
-        const dx = 0;
+    // 两层为左右各一枚 20% 副弹，其他余数仍是正后方的单枚。
+    for (let i = 0; i < partialCount; i++) {
+        const dx = partialCount === 1 ? 0 : (i === 0 ? -1 : 1) * r * 0.85 * angleMult;
         const dy = r * 0.96;
         formation.push({
             role: 'partial',
@@ -2450,56 +2536,23 @@ export function getScatterStackOffsets(scatterLevel = 0, radius = 8) {
  * [Ver 17.1] 散射超额（>8 副弹）时不再画出溢出卡片：主弹外圈浓缩金环 + 高压编队徽记，
  * 溢出层数以 `formation.condensedMult` 明码读给玩家（如 100 层 → ×1.95）。
  */
+// @perf-impact: 只在实叠 35 层后绘制编队刻度，单环、无模糊，满阶也不超出 1.35r。
 function drawScatterOverdriveSeal(ctx, x, y, r, formation, p, opts = {}) {
-    if (!formation) return;
-    const mult = Number(formation.condensedMult) || 1;
-    const tier = clampInt(formation.tier, 0, 5);
-    const affixLevel = clampInt(formation.affixLevel, 0, 4);
-    // [Ver 17.2] 触发条件：旧存档溢出 / Ⅳ+ 阶 / 已觉醒星簇合击词条
-    if (formation.isOverdriven !== true && tier < 4 && affixLevel <= 0) return;
-    const t = Number.isFinite(opts.time) ? opts.time : 0;
-    const spin = t * 0.8;
+    const vfx = p.vfxTiers.scatter;
+    if (vfx.tier < 4 || opts.showRarityRing === false) return;
     ctx.save();
     ctx.translate(x, y);
-    ctx.lineCap = 'round';
-    // 1) 浓缩金环（双圈，外圈随浓缩倍率加粗）
-    ctx.strokeStyle = '#fbbf24';
-    ctx.shadowColor = '#fde047';
-    ctx.shadowBlur = Math.max(3, r * 0.55);
-    ctx.lineWidth = Math.max(1.2, r * 0.13 + Math.min(1.6, (mult - 1) * 1.2));
+    ctx.globalAlpha *= vfx.intensity * 0.65;
+    ctx.strokeStyle = MARBLE_VISUAL_PALETTE.scatter.rim;
+    ctx.lineWidth = Math.max(0.7, r * 0.07);
     ctx.beginPath();
-    ctx.arc(0, 0, r * 1.46, 0, Math.PI * 2);
+    ctx.arc(0, 0, r * 1.18, 0, Math.PI * 2);
     ctx.stroke();
-    ctx.strokeStyle = 'rgba(254, 240, 138, 0.72)';
-    ctx.shadowBlur = Math.max(2, r * 0.3);
-    ctx.lineWidth = Math.max(0.8, r * 0.07);
-    ctx.beginPath();
-    ctx.arc(0, 0, r * 1.62, 0, Math.PI * 2);
-    ctx.stroke();
-    // 2) 高压编队徽记：副弹卡位铭牌（每 5 层 1 枚，最多 10 枚）+ 浓缩/词条刻痕
-    ctx.shadowBlur = Math.max(2, r * 0.35);
-    ctx.fillStyle = '#fef3c7';
-    const plates = Math.max(1, Math.min(MAX_SCATTER_CHILDREN, formation.fullCopies || formation.physicalCopies || 10));
-    for (let i = 0; i < plates; i++) {
-        const a = spin + (i / plates) * Math.PI * 2;
-        const px = Math.cos(a) * r * 1.62;
-        const py = Math.sin(a) * r * 1.62;
-        ctx.save();
-        ctx.translate(px, py);
-        ctx.rotate(a + Math.PI / 2);
-        ctx.fillRect(-1, -Math.max(1, r * 0.09), 2, Math.max(2, r * 0.18));
-        ctx.restore();
-    }
-    const ticks = Math.max(1, Math.min(5, Math.round((mult - 1) * 4) + 1 + affixLevel));
-    ctx.fillStyle = '#fde68a';
+    const ticks = formation.fullCopies;
     for (let i = 0; i < ticks; i++) {
-        const a = -spin * 1.6 + (i / 5) * Math.PI * 2 - Math.PI / 2;
-        ctx.fillRect(
-            Math.round(Math.cos(a) * r * 1.30) - 1,
-            Math.round(Math.sin(a) * r * 1.30) - 1,
-            Math.max(2, Math.round(r * 0.12)),
-            Math.max(2, Math.round(r * 0.12))
-        );
+        ctx.rotate(Math.PI * 2 / ticks);
+        ctx.fillStyle = MARBLE_VISUAL_PALETTE.scatter.lit;
+        ctx.fillRect(-0.5, -r * 1.24, 1, Math.max(1, r * 0.12));
     }
     ctx.restore();
 }

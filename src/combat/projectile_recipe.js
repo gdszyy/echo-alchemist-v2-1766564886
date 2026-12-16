@@ -4,7 +4,7 @@
  * - 取消全部「符文属性共鸣」加属性/旧共鸣读取：增益改由子弹自身的分阶专属强化
  *   （`attribute_scaling.resolveBulletAttrPerks`）与精炼专精词条提供。
  * - 散射全面切至 20%/层：5 层 = 1 枚满伤副弹，50 层 = 10 枚满副弹（1 主 + 10 副 = 11 弹），
- *   余数生成 1 枚按 `0.56 + 0.34 * share` 缩放的 partial 副弹。
+ *   余数通常生成 1 枚 partial，恰好 2 层时均分为一左一右各 20%。
  */
 import {
     PHYSICAL_ATTR_CAPS,
@@ -13,6 +13,21 @@ import {
     readAttrLayers,
     resolveBulletAttrPerks,
 } from './attribute_scaling.js';
+
+let projectileEntitySequence = 0;
+
+/** 发射批次 ID 用于结算，实体 ID 用于区分同批次的每枚弹及每道发射束。 */
+export function nextProjectileEntityId(kind) {
+    return `${kind}-${++projectileEntitySequence}`;
+}
+
+export function projectileImpactBaseDamage(projectile) {
+    const { config } = projectile;
+    const hasBakedShare = config._scatterRole === 'full' || config._scatterRole === 'partial';
+    return projectile.isCopy && !projectile._isClusterChild && !hasBakedShare
+        ? config.damage * 0.5
+        : config.damage;
+}
 
 function clamp01(value) {
     const n = Number(value);
@@ -51,10 +66,10 @@ export function mainProjectileRecipe(game, recipe) {
 
 /**
  * [Ver 17.2 契约 E] 散射 20%/层物理拆分。
- * 返回 `full`（100% 继承满伤副弹）/ `partialCount`（0|1 枚按 `partialShare` 继承的副弹）/
+ * 返回 `full`（100% 继承满伤副弹）/ `partialCount`（0–2 枚按 `partialShare` 继承的副弹）/
  * `partialShare` / `partialScale`，并保留 `half` 作为 `partialCount` 的兼容别名。
  * @returns {{
- *   full:number, half:number, partialCount:number, partialShare:number, partialScale:number,
+ *   full:number, half:number, partialCount:number, partialShare:number, partialScale:number, symmetricPair:boolean,
  *   physicalCopies:number, totalShots:number,
  *   overflowLayers:number, condensedDamageMult:number, fanHalfAngleRad:number
  * }}
@@ -66,6 +81,7 @@ export function scatterCopies(game, recipe) {
         partialCount: 0,
         partialShare: 0,
         partialScale: 0,
+        symmetricPair: false,
         physicalCopies: 0,
         totalShots: 1,
         overflowLayers: 0,
@@ -87,6 +103,7 @@ export function scatterCopies(game, recipe) {
         partialCount: split.partialCount,
         partialShare: split.partialShare,
         partialScale: split.partialScale,
+        symmetricPair: split.symmetricPair,
         physicalCopies: split.physicalCopies,
         totalShots: split.totalShots,
         overflowLayers: 0,

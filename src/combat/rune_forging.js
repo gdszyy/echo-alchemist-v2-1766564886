@@ -36,6 +36,10 @@ export const RUNE_FORGE_LOCK_MS = 240;
  */
 export const RUNE_FORGE_SHAPING_GAIN = Object.freeze({ perfect: 28, good: 17, miss: 5 });
 
+function isCampaign100fMode(game) {
+    return (game?.campaignMode || game?.saveData?.campaignMode) === 'campaign_100f';
+}
+
 export const RUNE_ELEMENTS = Object.freeze([
     'pyro',
     'cryo',
@@ -300,6 +304,13 @@ export function computePendulumPosition(phase) {
     const pLin = phi <= 1 ? phi : 2 - phi;
     const smooth = (1 - Math.cos(Math.PI * pLin)) * 0.5;
     return clamp(0.88 * pLin + 0.12 * smooth, 0, 1);
+}
+
+/** 每个单程就是一拍。只走旧曲线的去程，换拍时由画布在两端淡出、淡入。 */
+export function computeForgeRingNorm(phase) {
+    const beat = Number(phase);
+    if (!Number.isFinite(beat)) return 0;
+    return computePendulumPosition(beat - Math.floor(beat));
 }
 
 /**
@@ -778,7 +789,8 @@ export function createRuneForgeSession(options = {}) {
     const initialCatalysts = Array.isArray(options.catalysts) ? options.catalysts.slice(0, maxCatalysts) : [];
     const bias = computeElementBiasWeights(initialCatalysts);
     return {
-        phase: 'prepare', // 'prepare' | 'stage1' | 'stage2' | 'finalized' | 'masterwork' | 'claimed' | 'shattered'
+        phase: 'prepare', // 'prepare' | 'stage1' | 'forged_ready' | 'stage2' | 'finalized' | 'masterwork' | 'claimed' | 'shattered'
+        ...(isCampaign100fMode(options.game ?? options) && { requiresOverforgeConfirmation: true }),
         fuelCost: RUNE_FORGE_FRAGMENT_COST,
         fuelPaid: 0,
         usedFreeWorkshopFuel: Boolean(options.usedFreeWorkshopFuel),
@@ -1041,8 +1053,9 @@ export function igniteRuneForge(session, game = null, options = {}) {
     session.bias = bias;
     session.fuelPaid = required;
     session.phase = 'stage1';
+    if (isCampaign100fMode(game ?? options)) session.requiresOverforgeConfirmation = true;
     session.qualityScore = bias.startProgressBonus;
-    session.furnaceHeat = session.maxFurnaceHeat;
+    session.furnaceHeat = session.maxFurnaceHeat + (session.requiresOverforgeConfirmation && options.anvilHeatBonus > 0 ? 1 : 0);
     session.stage1Strikes = 0;
     session.totalStrikes = 0;
     session.maxStrikes = session.maxStrikes || RUNE_FORGE_MAX_STRIKES;
@@ -1076,19 +1089,51 @@ export function igniteRuneForge(session, game = null, options = {}) {
     };
 }
 
-/**
- * 判定指针落点 cursorPos ∈ [0, 1] 是否命中当前精准区 / 极淬核心（含 ±0.008 Coyote 宽容）
- */
-export function evaluateAnvilHit(cursorPos, sweetSpot) {
-    const pos = clamp(Number(cursorPos), 0, 1);
+/** 显式解除限位只切换到超锻，不算落锤，也不消耗任何随机数。 */
+export function beginRuneOverforge(session) {
+    if (session?.phase !== 'forged_ready' || !session.canClaim || !session.currentRune || session.strikesExhausted) {
+        return { ok: false, reason: 'not_forged_ready' };
+    }
+    session.phase = 'stage2';
+    return { ok: true, phase: session.phase };
+}
+
+// 画面与结算共用闭区间，包含宽容量。直接比较端点，避免相减后的舍入把边界判出界。
+function getForgeHitWindows(sweetSpot) {
     const center = clamp(Number(sweetSpot?.center ?? 0.5), 0, 1);
     const width = clamp(Number(sweetSpot?.width ?? 0.3), 0.01, 1);
     const coreRatio = clamp(Number(sweetSpot?.coreRatio ?? 0.25), 0.05, 1);
     const halfGood = width * 0.5 + RUNE_FORGE_COYOTE_TOLERANCE;
     const halfCore = (width * coreRatio) * 0.5 + RUNE_FORGE_COYOTE_TOLERANCE * 0.5;
+    return {
+        center,
+        goodStart: Math.max(0, center - halfGood),
+        goodEnd: Math.min(1, center + halfGood),
+        perfectStart: Math.max(0, center - halfCore),
+        perfectEnd: Math.min(1, center + halfCore),
+    };
+}
+
+/** norm 从 0 增至 1，半径由 outerRadius 减至 baseRadius，故窗口起点在外侧。 */
+export function getForgeRingRadii(sweetSpot, baseRadius, outerRadius) {
+    const bounds = getForgeHitWindows(sweetSpot);
+    const approachRadius = norm => outerRadius - (outerRadius - baseRadius) * clamp(norm, 0, 1);
+    return {
+        targetRadius: approachRadius(bounds.center),
+        goodInnerRadius: approachRadius(bounds.goodEnd),
+        goodOuterRadius: approachRadius(bounds.goodStart),
+        perfectInnerRadius: approachRadius(bounds.perfectEnd),
+        perfectOuterRadius: approachRadius(bounds.perfectStart),
+        approachRadius,
+    };
+}
+
+export function evaluateAnvilHit(cursorPos, sweetSpot) {
+    const pos = clamp(Number(cursorPos), 0, 1);
+    const { center, goodStart, goodEnd, perfectStart, perfectEnd } = getForgeHitWindows(sweetSpot);
     const dist = Math.abs(pos - center);
-    if (dist <= halfCore) return { hit: true, isCritical: true, isPerfectCenter: true, zone: 'perfect', dist };
-    if (dist <= halfGood) return { hit: true, isCritical: false, isPerfectCenter: false, zone: 'good', dist };
+    if (pos >= perfectStart && pos <= perfectEnd) return { hit: true, isCritical: true, isPerfectCenter: true, zone: 'perfect', dist };
+    if (pos >= goodStart && pos <= goodEnd) return { hit: true, isCritical: false, isPerfectCenter: false, zone: 'good', dist };
     return { hit: false, isCritical: false, isPerfectCenter: false, zone: 'miss', dist };
 }
 
@@ -1307,7 +1352,7 @@ export function strikeRuneAnvil(session, cursorPos, options = {}) {
 
         const reachedCap = session.totalStrikes >= maxStrikes;
         session.strikesExhausted = reachedCap;
-        session.phase = reachedCap ? 'finalized' : 'stage2';
+        session.phase = reachedCap ? 'finalized' : (isRawBlank && session.requiresOverforgeConfirmation ? 'forged_ready' : 'stage2');
         const nextCfg = STAGE2_OVERFORGE_CURVE[clamp(nextTier, 0, STAGE2_OVERFORGE_CURVE.length - 1)];
         session.sweetSpot = {
             width: nextCfg.width,
@@ -1349,7 +1394,7 @@ export function strikeRuneAnvil(session, cursorPos, options = {}) {
     session.canClaim = true;
     const reachedCap = session.totalStrikes >= maxStrikes;
     session.strikesExhausted = reachedCap;
-    session.phase = reachedCap ? 'finalized' : 'stage2';
+    session.phase = reachedCap ? 'finalized' : (isRawBlank && session.requiresOverforgeConfirmation ? 'forged_ready' : 'stage2');
     const nextCfg = STAGE2_OVERFORGE_CURVE[clamp(curTier, 0, STAGE2_OVERFORGE_CURVE.length - 1)];
     session.sweetSpot = {
         width: nextCfg.width,
@@ -1400,7 +1445,7 @@ export function claimForgedRune(session, game = null) {
     if (session.fuelPaid < (session.fuelCost || RUNE_FORGE_FRAGMENT_COST)) {
         return { ok: false, reason: 'empty_furnace', output: null };
     }
-    if (!session.canClaim || !session.currentRune || (session.phase !== 'stage2' && session.phase !== 'masterwork' && session.phase !== 'finalized')) {
+    if (!session.canClaim || !session.currentRune || !['forged_ready', 'stage2', 'masterwork', 'finalized'].includes(session.phase)) {
         return { ok: false, reason: 'not_qualified', output: null };
     }
 
@@ -1421,7 +1466,7 @@ export function claimForgedRune(session, game = null) {
  */
 export function abandonRuneForge(session) {
     if (!session) return { ok: false, output: null };
-    if (session.phase === 'stage1' || session.phase === 'stage2') {
+    if (session.phase === 'stage1' || session.phase === 'forged_ready' || session.phase === 'stage2') {
         session.phase = 'shattered';
         session.currentRune = null;
         session.canClaim = false;

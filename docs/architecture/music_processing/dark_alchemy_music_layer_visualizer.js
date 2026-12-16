@@ -141,14 +141,17 @@ export function createVisualizer(getState) {
     show('profileReadout', diagnostics?.profileId ?? '—');
     show('emotionReadout', diagnostics?.emotionId ?? '—');
     const stemActive = music?.stems?.isStemActive?.();
-    show('engineSourceReadout', blind ? '已隐藏' : !music?.playing ? '—' : stemActive ? '母带 + 分层' : '合成音床');
+    const backend = diagnostics?.sampleSources ? '真乐器采样' : '合成音床';
+    const reference = source === 'A' && comparison.startsWith('sample_');
+    show('engineSourceReadout', blind ? '已隐藏' : !music?.playing ? '—' :
+      reference ? 'Suno 母带' : stemActive ? '母带 + 分层' : backend);
     const transition = diagnostics?.transition;
     show('transitionReadout', typeof transition === 'string' ? transition : transition?.type || transition?.state || '无');
     const veil = diagnostics?.veil;
     show('veilReadout', typeof veil === 'object' ? (veil.active ? '开启' : '关闭') : veil ? '开启' : '关闭');
     const guard = diagnostics?.guard?.db;
     show('guardReadout', Number.isFinite(guard) ? `${guard.toFixed(1)} dB` : '—');
-    show('voicesReadout', diagnostics?.activeOscillators ?? '—');
+    show('voicesReadout', blind ? '已隐藏' : diagnostics?.activeOscillators ?? '—');
     const measurementKey = source === 'A' ? 'P0' : source === 'B' ? 'P2' : 'P3';
     const measuredLufs = metrics?.[scene]?.[measurementKey]?.lufs;
     const sceneComparison = comparison === 'scene' || comparison === 'scene_fixed';

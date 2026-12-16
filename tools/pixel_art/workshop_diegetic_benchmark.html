@@ -1,0 +1,634 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>三仪殿 Diegetic 实景对照预览 · workshop_diegetic_benchmark</title>
+<script>
+/* 采集首帧之前的脚本错误（module import 失败也要能被自检看到） */
+window.__awhErrors = [];
+window.addEventListener('error', function (e) {
+    window.__awhErrors.push(String((e && (e.message || (e.error && e.error.message))) || 'error'));
+}, true);
+window.addEventListener('unhandledrejection', function (e) {
+    window.__awhErrors.push('reject: ' + String((e && e.reason && (e.reason.message || e.reason)) || ''));
+});
+</script>
+<link rel="stylesheet" href="../../src/ui/kit/tokens.css">
+<link rel="stylesheet" href="../../src/styles/diegetic_tokens.css">
+<link rel="stylesheet" href="../../src/styles/workshop_hall_diegetic.css">
+<style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body {
+        background: #08090f;
+        color: #d8e0ee;
+        font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+    }
+
+    /* ===================== 壳模式（chrome=1，默认） ===================== */
+    #bench-shell {
+        min-height: 100dvh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 12px;
+        padding: 18px 12px 96px;
+    }
+    #bench-title {
+        font-size: 12px;
+        letter-spacing: .08em;
+        color: #8a93a6;
+        text-align: center;
+        line-height: 1.6;
+    }
+    #bench-title b { color: #e8c273; font-weight: 800; }
+
+    #phone-wrap {
+        position: relative;
+        padding: 0;
+        border-radius: 0;
+        background: #05060a;
+        box-shadow: 0 0 0 1px #2b2116, 0 0 0 9px #14100c, 0 26px 60px rgba(0, 0, 0, .8);
+    }
+    #phone {
+        display: block;
+        width: 390px;
+        height: 844px;
+        border: 0;
+        background: #05060a;
+    }
+    #guides {
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        overflow: hidden;
+    }
+    .g-line {
+        position: absolute;
+        left: 0;
+        right: 0;
+        height: 0;
+        border-top: 1px dashed rgba(96, 224, 176, .55);
+    }
+    .g-line > span {
+        position: absolute;
+        right: 2px;
+        top: -12px;
+        font-size: 9px;
+        line-height: 1;
+        color: #6fe0b0;
+        background: rgba(6, 10, 8, .8);
+        padding: 1px 3px;
+    }
+    .g-line.is-hot { border-top-color: rgba(255, 176, 74, .8); }
+    .g-line.is-hot > span { color: #ffb04a; background: rgba(14, 8, 4, .85); }
+    .g-box {
+        position: absolute;
+        border: 1px solid rgba(255, 96, 96, .75);
+        background: rgba(255, 64, 64, .07);
+    }
+    .g-box > span {
+        position: absolute;
+        left: 0;
+        top: 0;
+        font-size: 9px;
+        line-height: 1;
+        color: #ffd0d0;
+        background: rgba(40, 6, 6, .85);
+        padding: 1px 3px;
+        white-space: nowrap;
+    }
+
+    /* ===================== 悬浮工具条 ===================== */
+    #bar {
+        position: fixed;
+        right: 14px;
+        bottom: 14px;
+        z-index: 90;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 8px;
+        font-size: 11px;
+    }
+    #bar-toggle {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        height: 28px;
+        padding: 0 10px;
+        color: #e8c273;
+        background: #1b1409;
+        border: 1px solid #6b4f22;
+        cursor: pointer;
+        letter-spacing: .04em;
+        box-shadow: 0 3px 10px rgba(0, 0, 0, .7);
+    }
+    #bar-toggle:hover { background: #261a08; color: #ffe6ac; }
+    #bar-panel {
+        width: 356px;
+        background: rgba(12, 10, 8, .96);
+        border: 1px solid #3a2c18;
+        box-shadow: 0 12px 34px rgba(0, 0, 0, .8);
+        padding: 9px 10px 10px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+    }
+    #bar-panel[hidden] { display: none; }
+    .bar-row { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+    .bar-row > label { color: #9aa4b6; }
+    .bar-btn {
+        height: 24px;
+        padding: 0 9px;
+        color: #d8c9a4;
+        background: #17120c;
+        border: 1px solid #4a3a20;
+        cursor: pointer;
+        font-size: 11px;
+        letter-spacing: .03em;
+    }
+    .bar-btn:hover { background: #241a0e; color: #ffe6ac; }
+    .bar-btn[aria-pressed="true"] {
+        color: #1b1208;
+        background: linear-gradient(180deg, #e8c273, #a9803a);
+        border-color: #ffe6ac;
+        font-weight: 800;
+    }
+    .bar-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        height: 22px;
+        padding: 0 7px;
+        color: #a9b4c6;
+        background: #12100c;
+        border: 1px solid #33291a;
+        cursor: pointer;
+    }
+    .bar-chip input { margin: 0; }
+    #bar-out {
+        margin: 0;
+        max-height: 168px;
+        overflow: auto;
+        font-family: Consolas, ui-monospace, monospace;
+        font-size: 10px;
+        line-height: 1.45;
+        color: #9fe0c0;
+        background: #06090a;
+        border: 1px solid #1d2a26;
+        padding: 6px 7px;
+        white-space: pre-wrap;
+        word-break: break-all;
+    }
+    #bar-hint { color: #7d8698; font-size: 10px; line-height: 1.5; }
+    #bar-hint code { color: #e8c273; }
+
+    /* ===================== 场景模式（chrome=0，纯净全屏） ===================== */
+    html[data-chrome="0"],
+    html[data-chrome="0"] body {
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: #05060a;
+    }
+    html[data-chrome="0"] #bench-shell { display: none !important; }
+    html[data-chrome="0"] #bar { display: none !important; }
+
+    #boot-err {
+        position: fixed;
+        left: 12px;
+        right: 12px;
+        top: 12px;
+        z-index: 999;
+        display: none;
+        padding: 10px 12px;
+        font-size: 12px;
+        line-height: 1.6;
+        color: #ffd7cf;
+        background: #2a0d0b;
+        border: 1px solid #8d3a30;
+        white-space: pre-wrap;
+    }
+</style>
+</head>
+<body>
+<div id="boot-err"></div>
+
+<div id="bench-shell">
+    <div id="bench-title">
+        炼金工坊三仪殿 · Diegetic 圆桌 1 号标杆实景对照
+        <b>390 × 844 @1x</b>（375×667 亦可切）<br>
+        真实 import <code>src/ui/workshop_hall_ui.js</code> · 非截图贴图 · 可点 / 可 hover
+    </div>
+    <div id="phone-wrap">
+        <iframe id="phone" width="390" height="844" title="三仪殿实景" src="about:blank"></iframe>
+        <div id="guides" hidden></div>
+    </div>
+</div>
+
+<div id="bar">
+    <div id="bar-panel" hidden>
+        <div class="bar-row">
+            <label>状态</label>
+            <button type="button" class="bar-btn" data-preset="standard">standard 常驻三仪</button>
+            <button type="button" class="bar-btn" data-preset="merchant">merchant 旅商 4 席</button>
+            <button type="button" class="bar-btn" data-preset="fever">fever 狂热满溢</button>
+            <button type="button" class="bar-btn" data-preset="early">early 早期精炼</button>
+        </div>
+        <div class="bar-row">
+            <label>叠加</label>
+            <label class="bar-chip"><input type="checkbox" id="opt-guides"> 分带参考线</label>
+            <label class="bar-chip"><input type="checkbox" id="opt-boxes"> 席位热区</label>
+            <label class="bar-chip"><input type="checkbox" id="opt-375"> 375×667</label>
+            <button type="button" class="bar-btn" id="btn-check">跑自检</button>
+            <button type="button" class="bar-btn" id="btn-shot">纯净模式</button>
+        </div>
+        <pre id="bar-out">待自检：点「跑自检」输出实测几何 / 溢出 / Emoji / hero alpha。</pre>
+        <div id="bar-hint">
+            纯截图地址：<code>workshop_diegetic_benchmark.html?preset=standard&amp;chrome=0</code>
+        </div>
+    </div>
+    <button type="button" id="bar-toggle">工具条</button>
+</div>
+
+<script type="module">
+/* =============================================================================
+ * tools/pixel_art/workshop_diegetic_benchmark.html
+ * -----------------------------------------------------------------------------
+ * 双角色单文件：
+ *   · chrome=0 → 场景角色：真实 import 生产模块，直接渲染 390×844 纯净全屏（截图实审用）
+ *   · chrome=1 → 壳角色：390×844 手机画框 iframe + 悬浮收起工具条 + 分带/热区叠加 + 自检
+ * 严禁：mock showAlchemistWorkshopHall、把 awh-* 外观样式复制进本页。
+ * ========================================================================== */
+
+const QS = new URLSearchParams(location.search);
+const PRESETS = ['standard', 'merchant', 'fever', 'early'];
+const preset = PRESETS.includes(QS.get('preset')) ? QS.get('preset') : 'standard';
+const isScene = QS.get('chrome') === '0';
+
+function bootFail(msg) {
+    const box = document.getElementById('boot-err');
+    if (box) {
+        box.style.display = 'block';
+        box.textContent = msg;
+    }
+    window.__awhBootError = msg;
+}
+
+if (location.protocol === 'file:') {
+    bootFail('ESM 模块无法在 file:// 下加载。请用本地静态服务打开，例如：\n'
+        + '  python -m http.server 8123  （仓库根目录）\n'
+        + '  然后访问 http://127.0.0.1:8123/tools/pixel_art/workshop_diegetic_benchmark.html');
+}
+
+/* ---------------------------------------------------------------------------
+ * 场景角色
+ * ------------------------------------------------------------------------ */
+function buildMockGame(kind) {
+    const merchant = kind === 'merchant';
+    const feverOn = kind === 'fever';
+    const early = kind === 'early';
+
+    const game = {
+        round: early ? 2 : (merchant ? 7 : 6),
+        chapter: early ? 1 : 3,
+        targetRounds: 20,
+        runFragments: early ? 4 : 34,
+        ownedModuleComponents: early ? [] : ['mod_dozen', 'mod_venom'],
+        runeInventory: early ? [] : ['rune_pierce', 'rune_pyro', 'rune_cryo'],
+        ammoVault: early ? [] : [{ id: 'a1', damage: 2 }, { id: 'a2', pierce: 1 }],
+        perfQualityLevel: 'high',
+        _normalDispatchActive: false,
+        _runLifecycleEpoch: 1,
+        // 一次性功能提示已在「正式局」见过 → 对照页不弹「弹药库已开启」气泡
+        _disclosedFeatureTips: {
+            ammo_vault: true, plinko_fusion: true, pinboard_edit: true,
+            rune_infusion: true, peg_assimilation: true, refinement_quench: true,
+            skill_synergy_t1: true, skill_synergy_t2: true, skill_synergy_t3: true,
+            pinball_mech_unlock: true, crystal_enemy_first: true,
+        },
+        plinkoFever: feverOn
+            ? { persistentFever: 10, temporaryFever: 0, bucketCount: 12 }
+            : { persistentFever: 3, temporaryFever: 0, bucketCount: 12 },
+        sys_getUpcomingBossIntel: () => ({
+            round: game.round,
+            chapter: game.chapter,
+            targetRounds: 20,
+            bossId: merchant ? 'viridis' : 'ignis',
+            bossName: merchant ? '翠毒' : '熔核',
+            roundsUntilBoss: merchant ? 0 : 2,
+            vulnLabel: merchant ? '雷击/冰霜' : '穿刺/火焰',
+        }),
+        sys_getStandaloneAmmoFusionContext: () => (early ? { reason: 'no-slot' } : { slots: 3 }),
+        ui_openTruthBook: () => console.log('[codex] open truth book'),
+    };
+    return game;
+}
+
+const sceneOptions = (kind) => {
+    const early = kind === 'early';
+    const opts = {
+        onChoice: (id) => console.log('[choice] ' + id),
+        onSkipCombat: (reward) => console.log('[choice] skip_combat +' + reward),
+        onOpenVault: () => console.log('[choice] ammo_vault'),
+        canFuse: !early,
+        showPlinkoFusion: !early,
+        showAmmoVault: !early,
+    };
+    if (kind === 'merchant') {
+        opts.merchantStation = {
+            title: '神秘炼金商',
+            deviceName: '旅商秘摊',
+            badge: '限时到访',
+            stockSummary: '奇珍弹珠 · 炼金秘药',
+            accent: '#b06ad8',
+            stockBadge: '奇珍摊位',
+            chips: [
+                { text: '3 件奇珍', tone: 'is-arcane', icon: 'orb', iconClass: 'is-arcane' },
+                { text: '34', tone: 'is-gold', icon: 'crystal', iconClass: 'is-arcane' },
+            ],
+        };
+    }
+    return opts;
+};
+
+async function mountScene() {
+    document.documentElement.dataset.chrome = '0';
+    // 生产模块里的资源路径是「相对站点根」的（assets/...），本页位于 tools/pixel_art/ 下，
+    // 必须补 <base> 才能让 hero 底图 / 房间图 / boss 头像解析到仓库根，否则会误降级 mode-painted。
+    if (!document.querySelector('base')) {
+        const base = document.createElement('base');
+        base.href = '../../';
+        document.head.appendChild(base);
+    }
+    let mod;
+    try {
+        mod = await import('../../src/ui/workshop_hall_ui.js');
+    } catch (err) {
+        bootFail('模块加载失败：' + (err && err.message ? err.message : err));
+        window.__ready = true;
+        return;
+    }
+
+    const game = buildMockGame(preset);
+    const ok = mod.showAlchemistWorkshopHall(game, sceneOptions(preset));
+    if (!ok) {
+        bootFail('showAlchemistWorkshopHall 返回 false');
+        window.__ready = true;
+        return;
+    }
+
+    const overlay = document.getElementById('normal-workshop-dispatch-overlay');
+    const stage = overlay && overlay.querySelector('.awh-stage');
+
+    // hover / 聚焦演示：?focus=grind 时自动给该席位打上聚焦态（截图用）
+    const focusId = QS.get('focus');
+    if (focusId && stage) {
+        requestAnimationFrame(() => {
+            stage.dataset.awhFocus = focusId;
+            const btn = overlay.querySelector(`[data-dispatch-choice="${focusId}"]`);
+            if (btn) btn.classList.add('is-awh-focus');
+        });
+    }
+
+    // ---- 自检：几何 / 溢出 / Emoji / hero alpha ----
+    const EMOJI_RE = /[\u2190-\u2BFF\uFE0F\u{1F000}-\u{1FAFF}]/u;
+
+    const scanEmoji = () => {
+        const hits = [];
+        const walker = document.createTreeWalker(overlay, NodeFilter.SHOW_TEXT);
+        let n;
+        while ((n = walker.nextNode())) {
+            const s = n.nodeValue || '';
+            if (EMOJI_RE.test(s)) hits.push(s.trim().slice(0, 40));
+        }
+        const canvases = [...overlay.querySelectorAll('canvas')];
+        canvases.forEach((c, i) => {
+            try {
+                const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+                // 只做像素抽样，不猜文本；canvas 不承载可见字形，留作空白通过
+                void d; void i;
+            } catch (_) { /* tainted */ }
+        });
+        return hits;
+    };
+
+    const heroAlpha = () => new Promise((resolve) => {
+        const img = overlay.querySelector('.awh-hero');
+        if (!img) return resolve({ ok: false, reason: 'no hero img' });
+        const probe = new Image();
+        probe.onload = () => {
+            try {
+                const cv = document.createElement('canvas');
+                cv.width = probe.naturalWidth;
+                cv.height = probe.naturalHeight;
+                const cx = cv.getContext('2d');
+                cx.drawImage(probe, 0, 0);
+                const pts = [[0, 0], [cv.width - 1, 0], [0, cv.height - 1],
+                    [cv.width - 1, cv.height - 1], [cv.width >> 1, cv.height >> 1]];
+                const mins = pts.map(([x, y]) => cx.getImageData(x, y, 1, 1).data[3]);
+                return resolve({
+                    ok: mins.every((a) => a === 255),
+                    size: [cv.width, cv.height],
+                    cornerAlphas: mins,
+                });
+            } catch (e) {
+                return resolve({ ok: false, reason: String(e) });
+            }
+        };
+        probe.onerror = () => resolve({ ok: false, reason: 'hero 解码失败（将降级 mode-painted）' });
+        probe.src = img.getAttribute('src');
+    });
+
+    window.__awhCheck = async () => {
+        const st = stage ? stage.getBoundingClientRect() : null;
+        const seats = [...overlay.querySelectorAll('[data-dispatch-choice]')].map((el) => {
+            const r = el.getBoundingClientRect();
+            return {
+                id: el.getAttribute('data-dispatch-choice'),
+                cls: el.className.replace(/\s*awh-card|\s*awh-prop-btn|\s*alch-btn/g, '').trim(),
+                x: +r.x.toFixed(1), y: +r.y.toFixed(1),
+                w: +r.width.toFixed(1), h: +r.height.toFixed(1),
+            };
+        });
+        const authority = {
+            rune_forge: !!overlay.querySelector('[data-dispatch-choice="rune_forge"]'),
+            codex: !!overlay.querySelector('[data-nwd-codex]'),
+            transcendent: !!overlay.querySelector('[data-nwd-transcendent-codex]'),
+            propBtn: overlay.querySelectorAll('.awh-prop-btn').length,
+            seats: overlay.querySelectorAll('.is-seat-left, .is-seat-center, .is-seat-right, .is-seat-front').length,
+            skipCombat: !!overlay.querySelector('[data-dispatch-skip-combat]'),
+            canvas: overlay.querySelectorAll('canvas').length,
+        };
+        const emoji = scanEmoji();
+        const hero = await heroAlpha();
+        const out = {
+            preset,
+            viewport: [innerWidth, innerHeight],
+            mode: stage ? stage.dataset.awhMode : null,
+            stage: st ? [Math.round(st.width), Math.round(st.height)] : null,
+            stageScroll: stage ? [stage.scrollWidth, stage.scrollHeight] : null,
+            docScroll: [document.documentElement.scrollWidth, document.documentElement.scrollHeight],
+            overflowX: document.documentElement.scrollWidth > innerWidth,
+            overflowY: document.documentElement.scrollHeight > innerHeight,
+            seats,
+            authority,
+            emoji,
+            hero,
+            errors: window.__awhErrors.slice(0, 6),
+        };
+        out.pass = !out.overflowX && !out.overflowY
+            && emoji.length === 0
+            && seats.length >= 3
+            && seats.every((s) => s.w > 0 && s.h > 0 && s.x >= -1 && s.y >= -1)
+            && authority.rune_forge && authority.codex && authority.transcendent
+            && authority.propBtn === seats.length
+            && out.errors.length === 0
+            && hero.ok === true;
+        window.__awhResult = out;
+        return out;
+    };
+
+    window.__awhSetPreset = (kind) => {
+        mod.closeAlchemistWorkshopHall(game);
+        location.search = '?preset=' + kind + '&chrome=0';
+    };
+
+    // 等 hero 解码完 + 两帧动画后再宣告 ready
+    const settle = () => new Promise((r) => setTimeout(r, 520));
+    await settle();
+    requestAnimationFrame(() => requestAnimationFrame(async () => {
+        if (typeof window.__awhCheck === 'function') await window.__awhCheck();
+        window.__ready = true;
+        document.documentElement.dataset.awhReady = '1';
+    }));
+}
+
+/* ---------------------------------------------------------------------------
+ * 壳角色
+ * ------------------------------------------------------------------------ */
+function mountShell() {
+    document.documentElement.dataset.chrome = '1';
+    const phone = document.getElementById('phone');
+    const guides = document.getElementById('guides');
+    const wrap = document.getElementById('phone-wrap');
+    const panel = document.getElementById('bar-panel');
+    const out = document.getElementById('bar-out');
+    const btnToggle = document.getElementById('bar-toggle');
+    const optGuides = document.getElementById('opt-guides');
+    const optBoxes = document.getElementById('opt-boxes');
+    const opt375 = document.getElementById('opt-375');
+    const btnCheck = document.getElementById('btn-check');
+    const btnShot = document.getElementById('btn-shot');
+
+    let cur = preset;
+    let small = false;
+
+    const BANDS = [
+        [0, 'y=0 穹顶起点'],
+        [340, 'y=340 场景带上沿（hero 680）'],
+        [592, 'y=592 桌沿结束 / 铭牌导轨起'],
+        [628, 'y=628 铭牌导轨止'],
+        [634, 'y=634 旅商拱龛起'],
+        [746, 'y=746 拱龛止 / 抽屉带起'],
+        [750, 'y=750 抽屉带上沿'],
+        [820, 'y=820 柜体底沿'],
+        [844, 'y=844 舞台底'],
+    ];
+
+    const paintGuides = () => {
+        guides.innerHTML = '';
+        guides.hidden = !(optGuides.checked || optBoxes.checked);
+        if (guides.hidden) return;
+        const doc = phone.contentDocument;
+        const stage = doc && doc.querySelector('#normal-workshop-dispatch-overlay .awh-stage');
+        const base = wrap.getBoundingClientRect();
+        const sr = stage ? stage.getBoundingClientRect() : null;
+        const scale = sr ? sr.height / 844 : 1;
+        const ox = sr ? sr.left - base.left : 0;
+        const oy = sr ? sr.top - base.top : 0;
+
+        if (optGuides.checked) {
+            BANDS.forEach(([y, label]) => {
+                const el = document.createElement('div');
+                el.className = 'g-line' + (y >= 592 ? ' is-hot' : '');
+                el.style.top = (oy + y * scale).toFixed(1) + 'px';
+                el.innerHTML = '<span>' + label + '</span>';
+                guides.appendChild(el);
+            });
+        }
+        if (optBoxes.checked && doc) {
+            doc.querySelectorAll('#normal-workshop-dispatch-overlay [data-dispatch-choice]').forEach((b) => {
+                const r = b.getBoundingClientRect();
+                const el = document.createElement('div');
+                el.className = 'g-box';
+                el.style.left = (r.left - base.left).toFixed(1) + 'px';
+                el.style.top = (r.top - base.top).toFixed(1) + 'px';
+                el.style.width = r.width.toFixed(1) + 'px';
+                el.style.height = r.height.toFixed(1) + 'px';
+                el.innerHTML = '<span>' + b.getAttribute('data-dispatch-choice') + '</span>';
+                guides.appendChild(el);
+            });
+        }
+    };
+
+    const loadPreset = (kind) => {
+        cur = kind;
+        document.querySelectorAll('[data-preset]').forEach((b) => {
+            b.setAttribute('aria-pressed', String(b.dataset.preset === kind));
+        });
+        phone.style.width = small ? '375px' : '390px';
+        phone.style.height = small ? '667px' : '844px';
+        phone.width = small ? 375 : 390;
+        phone.height = small ? 667 : 844;
+        phone.src = location.pathname + '?preset=' + kind + '&chrome=0'
+            + (QS.get('focus') ? '&focus=' + QS.get('focus') : '');
+    };
+
+    phone.addEventListener('load', () => {
+        setTimeout(paintGuides, 620);
+    });
+
+    document.querySelectorAll('[data-preset]').forEach((b) => {
+        b.addEventListener('click', () => loadPreset(b.dataset.preset));
+    });
+    [optGuides, optBoxes].forEach((el) => el.addEventListener('change', paintGuides));
+    opt375.addEventListener('change', () => { small = opt375.checked; loadPreset(cur); });
+
+    btnToggle.addEventListener('click', () => {
+        panel.hidden = !panel.hidden;
+        btnToggle.textContent = panel.hidden ? '工具条' : '收起';
+        if (!panel.hidden) paintGuides();
+    });
+
+    btnCheck.addEventListener('click', async () => {
+        const win = phone.contentWindow;
+        try {
+            const res = win.__awhCheck ? await win.__awhCheck() : null;
+            out.textContent = res ? JSON.stringify(res, null, 2) : '场景页未就绪（等待 iframe 加载完成）';
+        } catch (e) {
+            out.textContent = '自检异常：' + String(e && e.message ? e.message : e);
+        }
+    });
+
+    btnShot.addEventListener('click', () => {
+        location.href = '?preset=' + cur + '&chrome=0';
+    });
+
+    panel.hidden = false;
+    btnToggle.textContent = '收起';
+    loadPreset(cur);
+    window.__ready = true;
+}
+
+if (isScene) {
+    mountScene();
+} else {
+    mountShell();
+}
+</script>
+</body>
+</html>

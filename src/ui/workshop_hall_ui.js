@@ -28,9 +28,13 @@
 import { audio } from '../audio.js';
 import { Z_INDEX } from './kit/tokens.js';
 import { ensureAmmoVault, openAmmoVaultModal } from '../combat/ammo_vault.js';
-import { ensurePlinkoFeverState, PLINKO_FEVER_THRESHOLD } from '../plinko_fusion.js';
+import { ensurePlinkoFeverState, resolvePlinkoFeverThreshold } from '../plinko_fusion.js';
+import { getCampaignWorkshopLocation, isCampaignWorkshopMode, syncWorkshopMasteryCatalyst } from '../world_march/facility_workshop_bridge.js';
 import { WORKSHOP_NPC_WHISPERS, getActForRound } from '../data/narrative_fragments.js';
 import { ecaEmit } from '../campaign/eca_companion.js';
+import {
+    INJECTION_FIDELITY, injectVolatileExtractToImprints, previewVolatileExtractInjection, withCampaignCarveLock,
+} from '../campaign/campaign_meta_economy.js';
 // [Ver 17.0 B3] 目标回合数唯一事实源（SSOT，定义在 game_system.js 并向外重导出）
 import { resolveRunTargetRounds } from '../game_system.js';
 import {
@@ -257,23 +261,23 @@ function escapeHtml(value) {
 
 function readFeverSummary(game) {
     try {
-        const st = ensurePlinkoFeverState(game);
+        const st = ensurePlinkoFeverState(game, undefined, { preview: true });
         const persistent = Math.max(0, Number(st?.persistentFever) || 0);
         const temp = Math.max(0, Number(st?.temporaryFever) || 0);
         const total = Math.round((persistent + temp) * 10) / 10;
-        const threshold = PLINKO_FEVER_THRESHOLD || 10;
+        const threshold = resolvePlinkoFeverThreshold(game);
         const active = Boolean(st?.active || total >= threshold);
         const displayVal = Number.isInteger(total) ? String(total) : total.toFixed(1);
         return {
             total,
             threshold,
             active,
-            ratio: Math.min(1, total / Math.max(1, threshold)),
+            ratio: active && isCampaignWorkshopMode(game) ? 1 : Math.min(1, total / threshold),
             label: active ? '狂热满溢' : `${displayVal}/${threshold}`,
             labelText: active ? `狂热满溢 ${displayVal}/${threshold}` : `狂热 ${displayVal}/${threshold}`,
         };
     } catch {
-        const threshold = PLINKO_FEVER_THRESHOLD || 10;
+        const threshold = resolvePlinkoFeverThreshold(game);
         return {
             total: 0,
             threshold,
@@ -677,7 +681,7 @@ function ensureWorkshopHallStyles() {
             min-height: 0 !important;
         }
         #normal-workshop-dispatch-overlay .awh-prop-btn:focus-visible {
-            outline: 2px solid #eed58c;
+            outline: 2px dashed var(--alch-focus);
             outline-offset: -2px;
         }
         /* 器物高光罩（悬停 / 聚焦 / 点选发光） */
@@ -763,7 +767,9 @@ function ensureWorkshopHallStyles() {
         }
         #normal-workshop-dispatch-overlay button.awh-skip-combat-btn {
             position: relative;
-            /* 统一锻造古铜主 CTA：紧凑居中 240x48，一眼就是唯一主按钮（不再是手抠木抽屉） */
+            /* 翡翠釉面由 ::before 绘制，宿主只承载文字和点击区域。 */
+            background-image: none !important;
+            color: var(--ea-cta-primary-text) !important;
             width: min(100%, 240px);
             height: 48px;
             padding: 0;
@@ -2221,6 +2227,9 @@ export function applyWorkshopStationLocks(stations, source = null) {
  * 纯数据构造，便于无头测试验证（validate_v161 传裸对象断言 3 / 4 席位）
  * ------------------------------------------------------------------------- */
 export function buildWorkshopHallStations(game, options = {}) {
+    const campaign = isCampaignWorkshopMode(game);
+    const campaignWorkshop = getCampaignWorkshopLocation(game, options);
+    const physicalAccess = campaignWorkshop?.access;
     const fusionCtx = options.fusionCtx !== undefined
         ? options.fusionCtx
         : (typeof game?.sys_getStandaloneAmmoFusionContext === 'function'
@@ -2229,15 +2238,17 @@ export function buildWorkshopHallStations(game, options = {}) {
     const canFuse = options.canFuse !== undefined
         ? Boolean(options.canFuse)
         : Boolean(fusionCtx && !fusionCtx.reason);
-    const showFusion = options.showPlinkoFusion !== undefined
+    const fusionDisclosed = options.showPlinkoFusion !== undefined
         ? Boolean(options.showPlinkoFusion)
         : shouldShowPlinkoFusion(game, { canFuse });
 
     const ownedModulesCount = Array.isArray(game?.ownedModuleComponents) ? game.ownedModuleComponents.length : 0;
     const ownedRunesCount = Array.isArray(game?.runeInventory) ? game.runeInventory.length : 0;
     const vaultCount = ensureAmmoVault(game).length;
+    const showFusion = fusionDisclosed && (!campaign || vaultCount > 0);
     const runFragments = Math.max(0, Math.floor(Number(game?.runFragments) || 0));
     const fever = readFeverSummary(game);
+    const freeAnvilFuel = !campaign || Boolean(physicalAccess?.rune_forge.freeWorkshopFuel);
 
     const grindStation = {
         id: 'grind',
@@ -2301,14 +2312,14 @@ export function buildWorkshopHallStations(game, options = {}) {
         title: '符文打造',
         shortName: '符文锻造',
         deviceName: '炼金锻铁砧',
-        badge: '赠1炉火',
-        subtitle: '工坊赠1炉火 · 精准锻打',
+        badge: freeAnvilFuel ? '赠1炉火' : '精准锻打',
+        subtitle: freeAnvilFuel ? '工坊赠1炉火 · 精准锻打' : '消耗碎片起炉 · 精准锻打',
         accent: '#c8a04a',
         tagBg: '#331c0a',
         tagFg: '#ffe6ac',
         feverGauge: false,
         chips: [
-            { text: '免费起炉', tone: 'is-jade', icon: 'flame', iconClass: 'is-ember' },
+            ...(freeAnvilFuel ? [{ text: '免费起炉', tone: 'is-jade', icon: 'flame', iconClass: 'is-ember' }] : []),
             { text: `${runFragments}`, tone: 'is-gold', icon: 'crystal', iconClass: 'is-arcane' },
         ],
     };
@@ -2316,7 +2327,7 @@ export function buildWorkshopHallStations(game, options = {}) {
     const stations = [grindStation, fusionStation, anvilStation];
 
     // 可选第 4 席位：神秘炼金商到访摊位（桌台前缘拱龛内实体互动区）
-    if (options.merchantStation) {
+    if (options.merchantStation || (physicalAccess && !physicalAccess.merchant_shop.locked)) {
         const ms = typeof options.merchantStation === 'object' ? options.merchantStation : {};
         stations.push({
             id: 'merchant_shop',
@@ -2331,6 +2342,7 @@ export function buildWorkshopHallStations(game, options = {}) {
             tagBg: '#221236',
             tagFg: '#efdcff',
             feverGauge: false,
+            ...(campaign && { seatNote: '免费逛摊 · 不占整备' }),
             merchantPortraitHtml: ms.merchantPortraitHtml || ms.portraitHtml || '',
             portraitSrc: ms.portraitSrc || '',
             chips: Array.isArray(ms.chips) && ms.chips.length > 0
@@ -2343,6 +2355,15 @@ export function buildWorkshopHallStations(game, options = {}) {
     }
 
     applyWorkshopStationLocks(stations, options.lockedStations ?? game?.workshopLockedStations ?? null);
+    if (physicalAccess) {
+        for (const station of stations) {
+            const access = physicalAccess[station.id];
+            if (access?.locked) {
+                station.isLocked = true;
+                station.unlockHint = access.unlockHint;
+            }
+        }
+    }
 
     return {
         stations: stations.filter((s) => ALLOWED_STATION_IDS.has(s.id)),
@@ -2350,6 +2371,7 @@ export function buildWorkshopHallStations(game, options = {}) {
         vaultCount,
         runFragments,
         fever,
+        ...(campaignWorkshop && { campaignWorkshop }),
     };
 }
 
@@ -2425,7 +2447,8 @@ export function showAlchemistWorkshopHall(game, options = {}) {
             vulnLabel: '穿刺/火焰',
         });
 
-    const { stations, showFusion, vaultCount, runFragments, fever } = buildWorkshopHallStations(game, options);
+    const { stations, showFusion, vaultCount, runFragments, fever, campaignWorkshop } = buildWorkshopHallStations(game, options);
+    if (campaignWorkshop) syncWorkshopMasteryCatalyst(game, campaignWorkshop.session);
     // [Ver 17.0 B3] 抬头 R{n}/{total} 也只从 SSOT 取值
     const targetRounds = resolveRunTargetRounds(game, intel);
     // [Ver 17.0 B3] 锁定席集合：点击 / 两段 armStation / 聚光灯全部严格拦截
@@ -2510,7 +2533,7 @@ export function showAlchemistWorkshopHall(game, options = {}) {
                 <span class="awh-prop-glow" aria-hidden="true"></span>
                 <span class="awh-prop-name">
                     <span class="awh-prop-name-3d">${escapeHtml(shortName)}</span>
-                    ${lockHtml}
+                    ${lockHtml || (st.seatNote ? `<span class="awh-lock-hint">${escapeHtml(st.seatNote)}</span>` : '')}
                 </span>
             </button>
         `;
@@ -2535,6 +2558,17 @@ export function showAlchemistWorkshopHall(game, options = {}) {
                 ${AWH_ICON.crate('is-brass')}
                 <span>弹药库 · ${vaultCount}</span>
             </button>`
+        : '';
+
+    const relay = campaignWorkshop?.access.relay_tower;
+    const relayRunId = game._runId;
+    const relayRunEpoch = game._runLifecycleEpoch;
+    let relayQuote = relay ? previewVolatileExtractInjection(game, relay.facility.uid) : null;
+    const canInject = () => Math.floor(relayQuote.limit * INJECTION_FIDELITY[relay.channel] + 1e-9) > 0;
+    const relayHtml = relay
+        ? `<button type="button" data-awh-relay-inject class="awh-vault-btn alch-btn" ${canInject() ? '' : 'disabled'}>
+                <span>${relay.channel === 'damaged_relay' ? '受损中继 · 85%' : '中继注入'} · ${relayQuote.available} 晶萃</span>
+           </button>`
         : '';
 
     overlay.innerHTML = `
@@ -2581,6 +2615,7 @@ export function showAlchemistWorkshopHall(game, options = {}) {
                     <div class="awh-aux-tools">
                         ${vaultHtml}
                         ${runeEquipHtml}
+                        ${relayHtml}
                     </div>
                 </div>
             </header>
@@ -2670,6 +2705,8 @@ export function showAlchemistWorkshopHall(game, options = {}) {
         if (!ALLOWED_STATION_IDS.has(choiceId)) return;
         // [Ver 17.0 B3] 锁定席严格拦截：不可选中、不可进入
         if (lockedStationIds.has(choiceId)) return;
+        const currentAccess = campaignWorkshop && getCampaignWorkshopLocation(game, options)?.access;
+        if (currentAccess?.[choiceId]?.locked) return;
         hallState.resolved = true;
         audio.playUiClick?.('confirm');
         closeAlchemistWorkshopHall(game);
@@ -2794,15 +2831,45 @@ export function showAlchemistWorkshopHall(game, options = {}) {
                 options.onOpenVault();
             } else {
                 openAmmoVaultModal(game, {
-                    onOpenFusion: showFusion ? () => chooseStation('fusion') : null,
+                    onOpenFusion: showFusion && !lockedStationIds.has('fusion') ? () => chooseStation('fusion') : null,
                 });
             }
         });
         triggerFeatureTip(game, DISCLOSURE_KEYS.AMMO_VAULT);
     }
-    if (showFusion) {
+    if (showFusion && !lockedStationIds.has('fusion')) {
         triggerFeatureTip(game, DISCLOSURE_KEYS.PLINKO_FUSION);
     }
+
+    const relayButton = overlay.querySelector('[data-awh-relay-inject]');
+    relayButton?.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        if (relayButton.disabled || e.detail > 1 || hallState.resolved || hallState.disposed) return;
+        relayButton.disabled = true;
+        let result;
+        try {
+            result = await withCampaignCarveLock(() => {
+                if (hallState.resolved || hallState.disposed) return null;
+                const current = getCampaignWorkshopLocation(game, options);
+                const currentRelay = current?.access.relay_tower;
+                if (game._runId !== relayRunId || game._runLifecycleEpoch !== relayRunEpoch
+                    || current?.session !== campaignWorkshop.session || currentRelay?.facility.uid !== relay.facility.uid) return null;
+                return injectVolatileExtractToImprints(game, relayQuote.limit, currentRelay.channel, {
+                    relayId: currentRelay.facility.uid, expectedReceiptId: relayQuote.receiptId,
+                });
+            });
+        } catch {
+            result = { ok: false, reason: 'storage_failed' };
+        }
+        if (!result || hallState.resolved || hallState.disposed) return;
+        relayQuote = previewVolatileExtractInjection(game, relay.facility.uid);
+        const remaining = relayQuote.available;
+        relayButton.disabled = !canInject();
+        relayButton.textContent = result.ok
+            ? `已刻录 ${result.imprints} · 余 ${remaining} 晶萃`
+            : result.reason === 'already_recorded' ? `本次已处理 · 余 ${remaining} 晶萃`
+                : `未能确认注入 · ${remaining} 晶萃`;
+    });
 
     overlay.querySelector('[data-dispatch-skip-combat]')?.addEventListener('click', (e) => {
         e.stopPropagation();

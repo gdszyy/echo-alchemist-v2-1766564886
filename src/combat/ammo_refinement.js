@@ -24,6 +24,11 @@
  */
 import { workshopCloneRecipes } from '../workshop_flow.js';
 import {
+    consumeWorkshopMasteryCatalyst,
+    hasWorkshopMasteryCatalyst,
+    syncWorkshopMasteryCatalyst,
+} from '../world_march/facility_workshop_bridge.js';
+import {
     CONDENSATION_TIERS as CONDENSATION_TIER_TABLE,
     MAX_BULLET_ATTR_LAYERS,
     STACKABLE_ATTR_KEYS,
@@ -35,6 +40,7 @@ import {
     getInjectionStatus,
     readAttrLayers,
     readAttrOverflow,
+    recordAttrPeakLayers,
     resolveBulletAttrPerks,
 } from './attribute_scaling.js';
 
@@ -1533,7 +1539,7 @@ function planMasteryConsumption(layers, overflow, spend, keepFloor) {
 }
 
 /** 读取某属性距离下一级专精的完整进度（供 UI 进度条 / 门槛提示） */
-export function getCondensationProgress(recipe, attrKey) {
+export function getCondensationProgress(recipe, attrKey, opts = {}) {
     const key = isCondensableAttrKey(attrKey) ? attrKey : '';
     if (!key) return null;
     const def = CONDENSATION_ATTR_DEFS[key];
@@ -1544,9 +1550,11 @@ export function getCondensationProgress(recipe, attrKey) {
     const maxed = state.rank >= MAX_CONDENSATION_RANK;
     const nextRank = maxed ? state.rank : state.rank + 1;
     const tier = CONDENSATION_RANKS[nextRank] || CONDENSATION_RANKS[0];
+    const ticketApplied = nextRank === 1 && available >= tier.threshold && hasWorkshopMasteryCatalyst(opts.game ?? opts);
+    const spend = ticketApplied ? 0 : tier.spend;
     const plan = maxed
         ? { fromOverflow: 0, fromLayers: 0, keepAfter: layers, overflowAfter: overflow }
-        : planMasteryConsumption(layers, overflow, tier.spend, tier.keepFloor);
+        : planMasteryConsumption(layers, overflow, spend, tier.keepFloor);
     const affordable = !maxed
         && available >= tier.threshold
         && plan.keepAfter >= tier.keepFloor
@@ -1577,7 +1585,8 @@ export function getCondensationProgress(recipe, attrKey) {
         nextAffix,
         nextAffixName: nextAffix?.affixName || '',
         threshold: tier.threshold,
-        spend: maxed ? 0 : tier.spend,
+        spend: maxed ? 0 : spend,
+        ...(ticketApplied && { ticketApplied }),
         keepFloor: maxed ? 0 : tier.keepFloor,
         keepAfter: maxed ? layers : plan.keepAfter,
         overflowUsed: maxed ? 0 : plan.fromOverflow,
@@ -1587,12 +1596,12 @@ export function getCondensationProgress(recipe, attrKey) {
         progressRatio: Math.round(progressRatio * 10000) / 10000,
         progressText: maxed
             ? `${def.name} 已觉醒 Ⅳ 级【${currentAffix?.affixName || '专精'}】`
-            : `${def.name} ${layers}层${overflow > 0 ? `(+${overflow}溢层)` : ''}/${tier.threshold} · 专精${tier.roman}耗 ${tier.spend}（溢层优先）留 ≥${tier.keepFloor}`,
+            : `${def.name} ${layers}层${overflow > 0 ? `(+${overflow}溢层)` : ''}/${tier.threshold} · 专精${tier.roman}耗 ${spend}${ticketApplied ? '（冷压稳定剂）' : '（溢层优先）'}留 ≥${tier.keepFloor}`,
     };
 }
 
 /** 列出当前子弹所有「可立即执行」的专精选项（按目标等级从高到低、可用层数从多到少） */
-export function getCondensationOptions(recipe, _opts = {}) {
+export function getCondensationOptions(recipe, opts = {}) {
     if (!isRefinableBulletObject(recipe)) return [];
     const list = [];
     for (const def of CONDENSATION_ATTR_LIST) {
@@ -1606,7 +1615,9 @@ export function getCondensationOptions(recipe, _opts = {}) {
             const tier = CONDENSATION_RANKS[rank];
             if (!tier) continue;
             if (available < tier.threshold) continue;
-            const plan = planMasteryConsumption(layers, overflow, tier.spend, tier.keepFloor);
+            const ticketApplied = rank === 1 && hasWorkshopMasteryCatalyst(opts.game ?? opts);
+            const spend = ticketApplied ? 0 : tier.spend;
+            const plan = planMasteryConsumption(layers, overflow, spend, tier.keepFloor);
             if (plan.keepAfter < tier.keepFloor || plan.unconsumed > 0) continue;
             const affix = getMasteryAffix(def.attrKey, rank);
             const entry = {
@@ -1624,7 +1635,7 @@ export function getCondensationOptions(recipe, _opts = {}) {
                 affixDesc: affix?.desc || '',
                 params: affix?.params || {},
                 threshold: tier.threshold,
-                spend: tier.spend,
+                spend,
                 keepFloor: tier.keepFloor,
                 keepAfter: plan.keepAfter,
                 overflowUsed: plan.fromOverflow,
@@ -1635,14 +1646,14 @@ export function getCondensationOptions(recipe, _opts = {}) {
                 eligible: true,
                 chance: 1,
                 deterministic: true,
-                ticketApplied: false,
+                ticketApplied,
                 pityBonus: 0,
                 currentRank: state.rank,
                 nextRank: rank,
-                consumed: { [def.attrKey]: tier.spend },
+                consumed: { [def.attrKey]: spend },
                 granted: { [def.attrKey]: affix?.affixName || rank },
                 deltas: { [def.attrKey]: -plan.fromLayers },
-                progressText: `${def.name} ${available}（层${layers}+溢${overflow}）· 专精${tier.roman}耗 ${tier.spend} 留 ${plan.keepAfter}`,
+                progressText: `${def.name} ${available}（层${layers}+溢${overflow}）· 专精${tier.roman}耗 ${spend} 留 ${plan.keepAfter}`,
             };
             entry.preview = {
                 kind: 'condensation',
@@ -1650,7 +1661,7 @@ export function getCondensationOptions(recipe, _opts = {}) {
                 chance: 1,
                 currentRank: state.rank,
                 nextRank: rank,
-                ticketApplied: false,
+                ticketApplied,
                 pityBonus: 0,
                 consumed: entry.consumed,
                 deltas: entry.deltas,
@@ -1720,7 +1731,10 @@ export function previewCondensation(recipe, attrKey, opts = {}) {
     const overflow = readAttrOverflow(recipe, key);
     const available = layers + overflow;
     if (available < tier.threshold) return null;
-    const plan = planMasteryConsumption(layers, overflow, tier.spend, tier.keepFloor);
+    const game = opts.game ?? opts;
+    const ticketApplied = nextRank === 1 && hasWorkshopMasteryCatalyst(game);
+    const spend = ticketApplied ? 0 : tier.spend;
+    const plan = planMasteryConsumption(layers, overflow, spend, tier.keepFloor);
     if (plan.keepAfter < tier.keepFloor || plan.unconsumed > 0) return null;
     const affix = getMasteryAffix(key, nextRank);
     if (!affix) return null;
@@ -1728,13 +1742,14 @@ export function previewCondensation(recipe, attrKey, opts = {}) {
     const [product] = workshopCloneRecipes([recipe]);
     if (!product) return null;
     product[key] = plan.keepAfter;
+    recordAttrPeakLayers(product, game, recipe);
     const overflowBag = product._attrOverflow && typeof product._attrOverflow === 'object' ? product._attrOverflow : {};
     product._attrOverflow = { ...overflowBag, [key]: plan.overflowAfter };
 
     const round = Math.max(1, Math.floor(Number(opts?.round ?? opts?.game?.round) || 1));
     const prevBag = product._condensed && typeof product._condensed === 'object' ? product._condensed : {};
     const prevTotal = Math.floor(Number(prevBag[key]?.totalCondensed) || 0);
-    const totalSpent = prevTotal + tier.spend;
+    const totalSpent = prevTotal + spend;
     const nextEntry = {
         rank: nextRank,
         level: nextRank,
@@ -1768,7 +1783,7 @@ export function previewCondensation(recipe, attrKey, opts = {}) {
         def: CONDENSATION_ATTR_DEFS[key],
         chance: 1,
         roll: 0,
-        ticketApplied: false,
+        ticketApplied,
         pityBonus: 0,
         currentRank: state.rank,
         nextRank,
@@ -1781,14 +1796,14 @@ export function previewCondensation(recipe, attrKey, opts = {}) {
         params: affix.params,
         mastery: masteryEntry,
         threshold: tier.threshold,
-        spend: tier.spend,
+        spend,
         keepFloor: tier.keepFloor,
         layers,
         overflow,
         overflowUsed: plan.fromOverflow,
         layersUsed: plan.fromLayers,
         keepAfter: plan.keepAfter,
-        consumed: { [key]: tier.spend },
+        consumed: { [key]: spend },
         deltas: { [key]: -plan.fromLayers },
         before: { layers, overflow, rank: state.rank, mult: 1 },
         after: product,
@@ -1852,18 +1867,17 @@ export function applyCondensationToBullet(game, targetRef, attrKeyOrToken, opts 
     if (available < tier.threshold) {
         return { ok: false, kind: 'condensation', attrKey, reason: `需${CONDENSATION_ATTR_DEFS[attrKey].name} 层数+溢层 ≥ ${tier.threshold}（当前 ${available}）` };
     }
-    const plan = planMasteryConsumption(layers, overflow, tier.spend, tier.keepFloor);
-    if (plan.keepAfter < tier.keepFloor || plan.unconsumed > 0) {
+    syncWorkshopMasteryCatalyst(game);
+    const round = Math.max(1, Math.floor(Number(opts?.round ?? game.round) || 1));
+    const preview = previewCondensation(currentRecipe, attrKey, { rank: targetRank, round, game });
+    if (!preview) {
         return { ok: false, kind: 'condensation', attrKey, reason: `专精${tier.roman}后需保留 ≥ ${tier.keepFloor} 层（当前仅 ${layers} 层 + ${overflow} 溢层）` };
     }
 
-    const round = Math.max(1, Math.floor(Number(opts?.round ?? game.round) || 1));
-    const preview = previewCondensation(currentRecipe, attrKey, { rank: targetRank, round });
-    if (!preview) {
-        return { ok: false, kind: 'condensation', attrKey, reason: '不满足专精转化条件' };
-    }
-
     const [clonedProduct] = workshopCloneRecipes([preview.product]);
+    if (preview.ticketApplied && !consumeWorkshopMasteryCatalyst(game)) {
+        return { ok: false, kind: 'condensation', attrKey, reason: '冷压稳定剂已使用' };
+    }
     slot.commit(clonedProduct);
 
     game.runRefineCount = (Number(game.runRefineCount) || 0) + 1;
@@ -1885,7 +1899,8 @@ export function applyCondensationToBullet(game, targetRef, attrKeyOrToken, opts 
         def: preview.def,
         chance: 1,
         roll: 0,
-        ticketUsed: false,
+        ticketUsed: preview.ticketApplied,
+        ...(preview.ticketApplied && { ticketApplied: true, spend: preview.spend }),
         prevRank: preview.currentRank,
         rank: preview.nextRank,
         level: preview.nextRank,
@@ -1940,6 +1955,7 @@ function getStandaloneMagazine(game) {
 export function collectRefinementTargets(game, context = null) {
     const targets = [];
     if (!game) return targets;
+    syncWorkshopMasteryCatalyst(game);
     const evalOpts = { game };
 
     const pushTarget = (ref, label, recipe) => {
@@ -2158,7 +2174,7 @@ export function renderCondensationPanelHtml(game, state = {}, options = {}) {
     const totalRank = target.condensedTotalRank || 0;
     const perks = target.perks || resolveBulletAttrPerks(target.recipe);
     const rows = CONDENSATION_ATTR_LIST.map(def => {
-        const progress = getCondensationProgress(target.recipe, def.attrKey);
+        const progress = getCondensationProgress(target.recipe, def.attrKey, { game });
         if (!progress) return '';
         if (progress.layers <= 0 && progress.rank <= 0 && progress.overflow <= 0) return '';
         const pct = Math.round(Math.min(1, progress.progressRatio) * 100);
@@ -2167,7 +2183,7 @@ export function renderCondensationPanelHtml(game, state = {}, options = {}) {
             : '';
         const action = progress.maxed
             ? `<span class="rc-max">Ⅳ 级词条封顶</span>`
-            : `<span class="rc-cost">耗 ${progress.spend} 留 ≥${progress.keepFloor}</span>`;
+            : `<span class="rc-cost">${progress.ticketApplied && progress.canCondense ? '冷压稳定剂 · 耗 0' : `耗 ${progress.spend} 留 ≥${progress.keepFloor}`}</span>`;
         const label = progress.maxed
             ? `${def.icon} ${def.name}`
             : `${def.icon} ${def.name} → ${progress.nextAffixName || '专精'} Lv.${progress.nextRank}`;

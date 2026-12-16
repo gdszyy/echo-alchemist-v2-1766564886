@@ -16,8 +16,12 @@ import { getAmmoFusionContext } from './ammo_fusion.js';
 import { workshopCloneRecipes } from './workshop_flow.js';
 import { ensureAmmoVault, removeVaultBullet, storeBulletsInVault } from './combat/ammo_vault.js';
 import { isRefinedThisRound } from './combat/ammo_refinement.js';
-import { MAX_BULLET_ATTR_LAYERS, clampSingleLayerSpecials } from './combat/attribute_scaling.js';
+import { MAX_BULLET_ATTR_LAYERS, clampSingleLayerSpecials, recordAttrPeakLayers } from './combat/attribute_scaling.js';
 import { getExtraMulticast } from './utils/ammo_readability.js';
+import { getCampaignWorkshopLocation } from './world_march/facility_workshop_bridge.js';
+import {
+    evaluateCampaignSignalTalent, getCampaignAlphaNetworkFactor, getLiveCampaignSignalTalent,
+} from './campaign/campaign_meta_talents.js';
 import {
     calcPlinkoFusionDampenedGain,
     calcStarScaledPlinkoGains,
@@ -61,6 +65,7 @@ export const BASE_TILT_INFLUENCE = 0.13; // 物理倾台基础偏移权重（满
 //     - 若在单次熔炉最后一颗弹珠才刚触发 Fever（0 颗弹珠享受 Fever），则将 active=true 顺延至下一次熔炉以免白白浪费。
 // ──────────────────────────────────────────────────────────────────────────────
 export const PLINKO_FEVER_THRESHOLD = 10;
+export const PLINKO_FIRST_FEVER_THRESHOLD = 6;
 export const PLINKO_FEVER_MISS_PERSISTENT_GAIN = 1;
 export const PLINKO_FEVER_MISS_TEMP_GAIN = 1;
 export const PLINKO_FEVER_TEMP_DECAY_PER_STEP = 0.5;
@@ -70,6 +75,28 @@ export const PLINKO_FEVER_SLOT_CAP = 4;
 export const PLINKO_FEVER_TOTAL_BONUS_CAP = 24;
 export const PLINKO_FEVER_CURSOR_TICK_SEC = 0.22;
 export const PLINKO_FEVER_IGNITION_DELAY_SEC = 0.95;
+const SALVAGE_CHARGE_PER_MARBLE = 4.0;
+
+function isCampaign100fMode(game) {
+    return (game?.campaignMode || game?.saveData?.campaignMode) === 'campaign_100f';
+}
+
+function hasPreviousPlinkoRun(game) {
+    return Number.isInteger(game?._runLifecycleEpoch) && game._plinkoFeverEpoch !== undefined
+        && game._plinkoFeverEpoch !== game._runLifecycleEpoch;
+}
+
+export function resolvePlinkoFeverThreshold(game) {
+    if (isCampaign100fMode(game) && (hasPreviousPlinkoRun(game)
+        || (!game?.plinkoFever?.active && !(Number(game?.plinkoFever?.triggerCount) > 0)))) {
+        return PLINKO_FIRST_FEVER_THRESHOLD;
+    }
+    return PLINKO_FEVER_THRESHOLD;
+}
+
+function clampAlphaFactor(value) {
+    return Math.max(0, Math.min(1.5, Number(value) || 0));
+}
 
 /** @deprecated [Ver 15.1] 已由 PLINKO_FEVER_THRESHOLD (10) 替代，保留兼容导出防止 dangling import */
 export const PLINKO_MUTATION_PITY_THRESHOLD = PLINKO_FEVER_THRESHOLD;
@@ -140,13 +167,15 @@ export function createPlinkoFeverState(init = {}) {
 /**
  * 读取并初始化当前局的炼金熔炉 Fever 持久状态（持久化在 game.plinkoFever，跨熔炉保留，新局自动归零）
  */
-export function ensurePlinkoFeverState(game, bucketCount = PLINKO_BUCKETS) {
+export function ensurePlinkoFeverState(game, bucketCount = PLINKO_BUCKETS, { preview = false } = {}) {
     if (!game || typeof game !== 'object') {
         return createPlinkoFeverState({ bucketCount });
     }
     const epoch = Number.isInteger(game._runLifecycleEpoch) ? game._runLifecycleEpoch : null;
-    if (epoch !== null && game._plinkoFeverEpoch !== undefined && game._plinkoFeverEpoch !== epoch) {
-        game.plinkoFever = createPlinkoFeverState({ bucketCount });
+    const campaign = isCampaign100fMode(game);
+    const threshold = resolvePlinkoFeverThreshold(game);
+    if (hasPreviousPlinkoRun(game)) {
+        game.plinkoFever = createPlinkoFeverState({ bucketCount, threshold });
         game.plinkoMutationPity = 0;
     }
     if (!game.plinkoFever || typeof game.plinkoFever !== 'object') {
@@ -155,14 +184,23 @@ export function ensurePlinkoFeverState(game, bucketCount = PLINKO_BUCKETS) {
         game.plinkoFever = createPlinkoFeverState({
             persistentFever: legacyPity,
             temporaryFever: 0,
+            threshold,
             bucketCount,
         });
     } else {
-        game.plinkoFever = createPlinkoFeverState({ ...game.plinkoFever, bucketCount });
+        game.plinkoFever = createPlinkoFeverState({ ...game.plinkoFever, bucketCount, ...(campaign && { threshold }) });
     }
     if (epoch !== null) {
         game._plinkoFeverEpoch = epoch;
         game._plinkoMutationPityEpoch = epoch;
+    }
+    const prep = campaign && game.campaignMarchEngine?.campPrepEffects;
+    if (!preview && prep?.feverPreHeat > 0 && !game.plinkoFever.active) {
+        game.plinkoFever = createPlinkoFeverState({
+            ...game.plinkoFever,
+            temporaryFever: game.plinkoFever.temporaryFever + prep.feverPreHeat,
+        });
+        prep.feverPreHeat = 0;
     }
     game.plinkoMutationPity = Math.floor(game.plinkoFever.persistentFever);
     return game.plinkoFever;
@@ -233,6 +271,7 @@ export function recordPlinkoFeverDrop(state, hitMultiplier = 0, options = {}) {
             ...decayed,
             persistentFever,
             temporaryFever,
+            threshold: s.threshold === PLINKO_FIRST_FEVER_THRESHOLD ? PLINKO_FEVER_THRESHOLD : s.threshold,
             active: true,
             cursorIndex: 0,
             cursorDir: 1,
@@ -617,12 +656,17 @@ const MAX_VISUAL_MARBLES = 18;
 const MAX_MULTI_VISUAL_MARBLES = 24;
 
 /**
- * 读取当前局外熔炉天赋等级与局内相关遗物加成（兼容无 saveData 的单测环境）
+ * 读取熔炉工艺与遗物加成。战役 B 类保留实时读取入口，面板打开后仍跟随信号。
  */
 export function readPlinkoTalents(game) {
     const cfg = CONFIG?.plinkoFusion || {};
     const upg = game?.saveData?.upgrades || {};
+    const campaign = isCampaign100fMode(game);
     const read = (cfgKey, upgId, maxLv) => {
+        if (campaign) {
+            const level = game.campaignTalentModifiers?.talents?.[upgId]?.level ?? game.campaignMeta?.ownedLevels?.[upgId];
+            return Math.max(0, Math.min(maxLv, Math.floor(Number(level) || 0)));
+        }
         const fromCfg = Number(cfg[cfgKey]);
         const fromSave = Number(upg[upgId]);
         const val = Number.isFinite(fromCfg) && fromCfg > 0 ? fromCfg : (Number.isFinite(fromSave) ? fromSave : 0);
@@ -639,14 +683,41 @@ export function readPlinkoTalents(game) {
             relicTier3Bonus += 0.08;
         }
     }
-    return {
+    const talents = {
         slotWiden: read('slotWidenLevel', 'plinko_slot_widen', 3),
         slagSalvage: read('slagSalvageLevel', 'plinko_slag_salvage', 3),
+        relicTier3Bonus: Math.min(0.16, Math.max(0, relicTier3Bonus)),
+    };
+    if (!campaign) return {
+        ...talents,
         magnetBias: read('magnetBiasLevel', 'plinko_magnet_bias', 2),
         essenceClone: read('essenceCloneLevel', 'plinko_essence_clone', 2),
         critOverload: read('critOverloadLevel', 'plinko_crit_overload', 2),
-        relicTier3Bonus: Math.min(0.16, Math.max(0, relicTier3Bonus)),
     };
+    const readCampaignEffect = id => getLiveCampaignSignalTalent(game, id);
+    return {
+        ...talents, campaignMode: 'campaign_100f', readCampaignEffect,
+        get alphaFactor() { return getCampaignAlphaNetworkFactor(game); },
+        get magnetBias() { return readCampaignEffect('plinko_magnet_bias')?.effectiveValue ?? 0; },
+        get essenceClone() { return getEssenceCloneCount(this); },
+        get critOverload() { return Math.trunc(readCampaignEffect('plinko_crit_overload')?.effectiveValue ?? 0); },
+        tiltWindowBonus: game.campaignMarchEngine?.campPrepEffects?.feverPreHeat > 0 ? 0.25 : 0,
+    };
+}
+
+function getEssenceCloneCount(talents) {
+    if (isCampaign100fMode(talents)) {
+        // Each quarter of effective clone strength yields one whole bead.
+        return Math.trunc((talents.readCampaignEffect?.('plinko_essence_clone')?.effectiveValue ?? 0) * 4);
+    }
+    return Math.max(0, Math.floor(Number(talents.essenceClone) || 0));
+}
+
+function getPlinkoMagnetBias(board) {
+    // Simulation copies the board when Fever changes the buckets. Read through that copy too.
+    return board?.talents?.readCampaignEffect
+        ? board.talents.readCampaignEffect('plinko_magnet_bias')?.effectiveValue ?? 0
+        : Number(board?.magnetMaxBias) || 0;
 }
 
 /**
@@ -669,13 +740,26 @@ export function calcPlinkoTier3Chance(talents = {}) {
  * @param {Function} [rng] - 可选外部随机源
  */
 export function buildPlinkoBoardConfig(talents = {}, seed = 0, rng = null) {
+    const campaign = isCampaign100fMode(talents);
+    // Headless callers can supply an explicit board snapshot instead of a live Game.
+    const snapshotLevels = campaign && !talents.readCampaignEffect ? {
+        plinko_magnet_bias: talents.magnetBias,
+        plinko_essence_clone: talents.essenceClone,
+        plinko_crit_overload: talents.critOverload,
+    } : null;
     const t = {
         slotWiden: Math.max(0, Math.min(3, Math.floor(Number(talents.slotWiden) || 0))),
         slagSalvage: Math.max(0, Math.min(3, Math.floor(Number(talents.slagSalvage) || 0))),
-        magnetBias: Math.max(0, Math.min(2, Math.floor(Number(talents.magnetBias) || 0))),
-        essenceClone: Math.max(0, Math.min(2, Math.floor(Number(talents.essenceClone) || 0))),
-        critOverload: Math.max(0, Math.min(2, Math.floor(Number(talents.critOverload) || 0))),
         relicTier3Bonus: Math.max(0, Math.min(0.16, Number(talents.relicTier3Bonus) || 0)),
+        ...(campaign ? {
+            campaignMode: 'campaign_100f',
+            readCampaignEffect: talents.readCampaignEffect ?? (id =>
+                evaluateCampaignSignalTalent(id, snapshotLevels[id], clampAlphaFactor(talents.alphaFactor))),
+        } : {
+            magnetBias: Math.max(0, Math.min(2, Math.floor(Number(talents.magnetBias) || 0))),
+            essenceClone: Math.max(0, Math.min(2, Math.floor(Number(talents.essenceClone) || 0))),
+            critOverload: Math.max(0, Math.min(2, Math.floor(Number(talents.critOverload) || 0))),
+        }),
     };
     const rand = typeof rng === 'function' ? rng : createSeededRng(seed + 17);
     const buckets = [...BASE_BUCKET_MULTIPLIERS];
@@ -730,8 +814,15 @@ export function buildPlinkoBoardConfig(talents = {}, seed = 0, rng = null) {
         upgradedIndices: Array.from(upgradedIndices),
         mutatedIndices: Array.from(mutatedIndices),
         expectedMultiplier,
-        magnetMaxBias: t.magnetBias * 0.04, // Lv1: ±4%, Lv2: ±8%
+        get magnetMaxBias() {
+            return campaign ? t.readCampaignEffect('plinko_magnet_bias')?.effectiveValue ?? 0 : t.magnetBias * 0.04;
+        },
+        get alphaFactor() { return campaign ? clampAlphaFactor(talents.alphaFactor) : undefined; },
         talents: t,
+        ...(campaign && {
+            campaignMode: 'campaign_100f',
+            tiltWindowBonus: talents.tiltWindowBonus === 0.25 ? 0.25 : 0,
+        }),
     };
 }
 
@@ -782,7 +873,7 @@ export function dissolveDonorToMarbles(donorRecipe, talents = {}) {
     }
 
     // 天赋 4：精华增殖（克隆最高层数属性珠）
-    const cloneLv = Math.max(0, Math.floor(Number(talents.essenceClone) || 0));
+    const cloneLv = getEssenceCloneCount(talents);
     if (cloneLv > 0) {
         const ranked = Array.from(countsByKey.entries()).sort((a, b) => b[1] - a[1]);
         if (ranked.length > 0) {
@@ -949,7 +1040,7 @@ function createRefillEmbryo(game, slotTag = 0) {
  */
 export function stepPlinkoRow(tilt = 0, board = {}, rng = Math.random) {
     const clampedTilt = Math.max(-1, Math.min(1, Number(tilt) || 0));
-    const maxShift = BASE_TILT_INFLUENCE + (Number(board?.magnetMaxBias) || 0);
+    const maxShift = BASE_TILT_INFLUENCE + getPlinkoMagnetBias(board);
     const pRight = Math.max(0.26, Math.min(0.74, 0.5 + clampedTilt * maxShift));
     return rng() < pRight ? 1 : 0;
 }
@@ -977,6 +1068,7 @@ export function finalizePlinkoFusion({
 } = {}) {
     const gains = {};
     const zeroDrops = [];
+    const campaign = isCampaign100fMode(board);
     let maxHitMultiplier = 0;
     let totalHitCount = 0;
 
@@ -987,36 +1079,42 @@ export function finalizePlinkoFusion({
         if (gain > 0) {
             totalHitCount += 1;
             gains[d.key] = (gains[d.key] || 0) + gain;
-        } else {
+        } else if (!campaign || mult <= 0) {
             zeroDrops.push({ marble: d, bucket: d.bucket });
         }
     }
 
-    // 天赋 2：熔渣回收（0 倍返碎片 + 累计归零挽救）
-    const slagLv = board?.talents?.slagSalvage || 0;
-    const refundedFragments = slagLv >= 3
-        ? zeroDrops.length * 3
-        : (slagLv >= 1 ? zeroDrops.length * 2 : 0);
+    // 战役只按原珠 ×1 回捞，标准局继续使用原有返还规则。
+    const originalSlagLevel = board?.talents?.slagSalvage || 0;
+    const slagLv = campaign ? Math.max(0, Math.min(3, Number(originalSlagLevel) || 0)) : originalSlagLevel;
+    const slagRefundPerDrop = campaign || slagLv < 1 ? 0 : slagLv >= 3 ? 3 : 2;
+    const refundedFragments = zeroDrops.length * slagRefundPerDrop;
+    const salvageCharge = zeroDrops.length * (1 + 0.25 * slagLv * clampAlphaFactor(board?.alphaFactor));
+    const rescueCount = campaign
+        ? Math.floor(salvageCharge / SALVAGE_CHARGE_PER_MARBLE)
+        : slagLv < 2 ? 0 : Math.floor(zeroDrops.length / (slagLv >= 3 ? 3 : 4));
     const salvaged = [];
-    if (slagLv >= 2 && zeroDrops.length > 0) {
-        const threshold = slagLv >= 3 ? 3 : 4;
-        const rescueCount = Math.floor(zeroDrops.length / threshold);
-        for (let i = 0; i < rescueCount; i++) {
-            const pick = zeroDrops[i % zeroDrops.length];
-            const amount = pick.marble.weight || 1;
-            gains[pick.marble.key] = (gains[pick.marble.key] || 0) + amount;
-            salvaged.push({ key: pick.marble.key, amount });
-        }
+    for (let i = 0; i < rescueCount; i++) {
+        const { key, weight } = zeroDrops[i].marble;
+        const amount = weight || 1;
+        gains[key] = (gains[key] || 0) + amount;
+        salvaged.push({ key, amount });
     }
 
     // 天赋 5：暴击过载（任意弹珠命中 ≥ ×2 时额外增伤 + Lv2 送 1 SP）
-    const critLv = board?.talents?.critOverload || 0;
     let critBonusDamage = 0;
     let critBonusSp = 0;
-    if (critLv > 0 && maxHitMultiplier >= 2) {
-        critBonusDamage = critLv >= 2 ? 2 : 1;
-        gains.damage = (gains.damage || 0) + critBonusDamage;
-        if (critLv >= 2) critBonusSp = 1;
+    if (maxHitMultiplier >= 2) {
+        if (campaign) {
+            const effect = board.talents?.readCampaignEffect?.('plinko_crit_overload');
+            critBonusDamage = Math.trunc(effect?.effectiveValue ?? 0);
+            critBonusSp = Math.trunc(effect?.skillCharge ?? 0);
+        } else {
+            const critLv = board?.talents?.critOverload || 0;
+            critBonusDamage = critLv >= 2 ? 2 : critLv > 0 ? 1 : 0;
+            critBonusSp = critLv >= 2 ? 1 : 0;
+        }
+        if (critBonusDamage > 0) gains.damage = (gains.damage || 0) + critBonusDamage;
     }
 
     const donorList = Array.isArray(donorRecipes) && donorRecipes.length > 0
@@ -1086,6 +1184,7 @@ export function finalizePlinkoFusion({
     }
     // [Ver 17.1] 单层特殊属性硬钳制：laser / overcharge / echo 严格 0 | 1（绝不再叠第 2 层）
     clampSingleLayerSpecials(product);
+    if (campaign) recordAttrPeakLayers(product, board, primaryRecipe);
 
     product._ammoFusion = {
         mainId,
@@ -1127,6 +1226,7 @@ export function finalizePlinkoFusion({
         hitCount: totalHitCount,
         maxHitMultiplier,
         refundedFragments,
+        ...(campaign && { salvageCharge }),
         salvaged,
         critBonusDamage,
         critBonusSp,
@@ -1177,8 +1277,8 @@ export function simulatePlinkoFusion({
         ? dissolveDonorsToMarbles(donorList, board.talents)
         : dissolveDonorToMarbles(donorList[0], board.talents);
     const clampBias = Math.max(-1, Math.min(1, Number(bias) || 0));
-    const shift = clampBias * board.magnetMaxBias;
-    const pRight = Math.max(0.35, Math.min(0.65, 0.5 + shift));
+    const getRightChance = () => Math.max(0.35, Math.min(0.65, 0.5 + clampBias * getPlinkoMagnetBias(board)));
+    const pRight = getRightChance();
     const geom = usePhysics ? createPlinkoPhysicsLayout(width, height, board) : null;
 
     const feverEnabled = Boolean(enableFever && enablePity);
@@ -1187,6 +1287,7 @@ export function simulatePlinkoFusion({
         : createPlinkoFeverState({
             persistentFever: roundFeverVal(pityCount),
             temporaryFever: 0,
+            threshold: resolvePlinkoFeverThreshold(board),
             bucketCount: board.bucketCount,
         });
     let feverTriggerCount = 0;
@@ -1239,7 +1340,7 @@ export function simulatePlinkoFusion({
             bucket = phys.bucket;
         } else {
             for (let r = 0; r < board.rows; r++) {
-                const goRight = rng() < pRight ? 1 : 0;
+                const goRight = rng() < getRightChance() ? 1 : 0;
                 steps.push(goRight);
                 bucket += goRight;
             }
@@ -1425,6 +1526,15 @@ export function commitPlinkoFusion(game, context, primaryRef, donorRef, simulati
     for (const vIdx of vaultDonorIndices) {
         if (vIdx < 0 || vIdx >= vault.length) return 'stale';
     }
+    const campaignStandalone = context.standalone && isCampaign100fMode(game);
+    const location = campaignStandalone ? getCampaignWorkshopLocation(game) : null;
+    if (location && typeof location === 'object' && location.access?.fusion?.locked) return 'stale';
+    if (campaignStandalone && vault.length === 0) return 'stale';
+    const finishCommit = () => {
+        if (location?.access?.isSafeStop === false && location.marchEngine) location.marchEngine.furnaceHeatReady = false;
+        try { game.sys_saveRunState?.(); } catch { /* ignore */ }
+        return 'ok';
+    };
     const magDonorIndexSet = new Set(
         donorRefs.filter(d => d.source === 'mag').map(d => d.index)
     );
@@ -1445,7 +1555,7 @@ export function commitPlinkoFusion(game, context, primaryRef, donorRef, simulati
     }
 
     // 额外奖励：熔渣返碎片 & 暴击过载 SP
-    if (simulation.refundedFragments > 0) {
+    if (!isCampaign100fMode(game) && simulation.refundedFragments > 0) {
         game.runFragments = (game.runFragments || 0) + simulation.refundedFragments;
     }
     if (simulation.critBonusSp > 0) {
@@ -1485,8 +1595,7 @@ export function commitPlinkoFusion(game, context, primaryRef, donorRef, simulati
             game._chargedAmmoQueue = null;
             if (typeof game.ui_updateAmmoUI === 'function') game.ui_updateAmmoUI();
             if (typeof game.ui_renderRecipeHUD === 'function') game.ui_renderRecipeHUD();
-            try { game.sys_saveRunState?.(); } catch { /* ignore */ }
-            return 'ok';
+            return finishCommit();
         }
 
         // 先将未入选的其余新/旧候选弹自动存入弹药库存（放在 removeVaultBullet 之后避免索引偏移）
@@ -1518,8 +1627,7 @@ export function commitPlinkoFusion(game, context, primaryRef, donorRef, simulati
             };
         game.ammoQueue = workshopCloneRecipes(fresh);
         game._chargedAmmoQueue = old.length ? workshopCloneRecipes(old) : null;
-        try { game.sys_saveRunState?.(); } catch { /* ignore */ }
-        return 'ok';
+        return finishCommit();
     }
 
     // 路径 B：主弹与所有副弹均来自出战弹匣（兼容单/多出战副弹）
@@ -1541,8 +1649,7 @@ export function commitPlinkoFusion(game, context, primaryRef, donorRef, simulati
         game._chargedAmmoQueue = null;
         if (typeof game.ui_updateAmmoUI === 'function') game.ui_updateAmmoUI();
         if (typeof game.ui_renderRecipeHUD === 'function') game.ui_renderRecipeHUD();
-        try { game.sys_saveRunState?.(); } catch { /* ignore */ }
-        return 'ok';
+        return finishCommit();
     }
 
     // [Ver 13.0 Bugfix] 覆盖替换页/工坊上下文前，将未参合的其余新/旧候选子弹自动存入弹药库存
@@ -1575,8 +1682,7 @@ export function commitPlinkoFusion(game, context, primaryRef, donorRef, simulati
         };
     game.ammoQueue = workshopCloneRecipes(fresh);
     game._chargedAmmoQueue = old.length ? workshopCloneRecipes(old) : null;
-    try { game.sys_saveRunState?.(); } catch { /* ignore */ }
-    return 'ok';
+    return finishCommit();
 }
 
 export function getPlinkoFusionContext(game, options = {}) {
@@ -1603,6 +1709,11 @@ export function getPlinkoFusionContext(game, options = {}) {
         if (!reason && totalUnlocked < 2) {
             reason = '需要两枚可合成的独立子弹（本回合刚精炼的子弹已锁定）';
         }
+    }
+    if (options.standalone && isCampaign100fMode(game)) {
+        const furnace = getCampaignWorkshopLocation(game, options)?.access.fusion;
+        if (furnace?.locked) reason = furnace.unlockHint;
+        else if (vault.length === 0) reason = '先在工坊预热补胚，将副弹放入库存';
     }
     return {
         ...base,
@@ -1747,7 +1858,7 @@ export function createPlinkoPhysicsLayout(W, H, board = {}) {
         rightStartX: W / 2 + (0.5 * tzStart + offsetRatio) * colSpacing,
         leftEndX: Math.max(startX, W / 2 - (0.5 * tzEnd + offsetRatio) * colSpacing),
         rightEndX: Math.min(endX, W / 2 + (0.5 * tzEnd + offsetRatio) * colSpacing),
-        maxWindowSec: PLINKO_PHYSICS_CONFIG.tiltMaxWindowSec,
+        maxWindowSec: PLINKO_PHYSICS_CONFIG.tiltMaxWindowSec + (board?.tiltWindowBonus || 0),
         fadeOutSec: PLINKO_PHYSICS_CONFIG.tiltFadeOutSec,
     };
 
@@ -1856,7 +1967,8 @@ export function stepPlinkoPhysicsBall(ball, dt, layout, tilt = 0, options = {}) 
     const SUBSTEPS = cfg.substeps;
     const subDt = dt / SUBSTEPS;
     const clampedTilt = Math.max(-1, Math.min(1, Number(tilt) || 0));
-    const tiltScale = cfg.tiltBaseAccel + (Number(board?.magnetMaxBias) || 0) * cfg.tiltMagnetBonusAccel;
+    // @perf-impact: 只在施加倾台时读取一个实时天赋，不新增渲染对象。
+    const tiltScale = cfg.tiltBaseAccel + (clampedTilt ? getPlinkoMagnetBias(board) : 0) * cfg.tiltMagnetBonusAccel;
 
     const pegR = layout.pegR;
     const ballR = layout.ballR;

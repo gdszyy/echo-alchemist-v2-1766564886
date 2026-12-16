@@ -3,10 +3,13 @@ import { audio } from './audio.js';
 import { RUNE_DB, RUNEWORD_DB, STAT_DISPLAY, getPegInfusionBlockReason } from './rune_config.js';
 import { CONFIG, META_SHOP_CONFIG, RELIC_DB, BOSS_DB, ENEMY_CURVE_CONFIG } from './config.js';
 import { applyMetaUpgradeLevels, metaUpgradeLevel } from './meta_upgrades.js';
-import { getAmmoIconSrcByKey, getBossPreviewIconSrc, getRelicIconSrc, getLootCapsuleSrc, getRuneIconSrc } from './bitmap_icons.js';
+import { buyCampaignTalent, getCampaignMetaState, getCampaignWorldSession, isCampaign100fMode } from './campaign/campaign_meta_economy.js';
+import { evaluateCampaignTalentEffects } from './campaign/campaign_meta_talents.js';
+import { computeAlphaNetworkSnapshot } from './world_sim/campaign/alpha_network_telemetry.js';
+import { getBossPreviewIconSrc, getRelicIconSrc, getLootCapsuleSrc, getRuneIconSrc } from './bitmap_icons.js';
 import { resolveMarblePackArtSpec } from './data/stage_shop_catalog.js';
 import { buildPixelAmmoCard } from './pixel/dom_cards.js';
-import { openBulletAnatomyModal } from './ui/bullet_card.js';
+import { openBulletAnatomyModal, renderAttrSvgIcon } from './ui/bullet_card.js';
 import { pxIconHtml } from './pixel/icon_html.js';
 import { createRegrindEntry } from './ui/regrind_entry.js';
 import { getAmmoReadabilityProfile } from './utils/ammo_readability.js';
@@ -42,7 +45,6 @@ import {
 } from './ui/workshop_editor.js';
 import { workshopQueuedMetrics } from './ui/workshop_regrind_hud.js';
 import { mountAmmoFusionEntry } from './ui/ammo_fusion.js';
-import { issueWorkshopSelection } from './workshop_regrind.js';
 import { ensureAmmoVault, openAmmoVaultModal } from './combat/ammo_vault.js';
 import { showAlchemistWorkshopHall, closeAlchemistWorkshopHall } from './ui/workshop_hall_ui.js';
 // [Ver 17.0 B3] 目标回合数唯一事实源（SSOT）
@@ -663,12 +665,12 @@ export const ui_system = {
         card.className = isMarblePack ? 'loot-fly-card is-marble-pack-art' : 'loot-fly-card';
         if (isMarblePack && packArtSpec) {
             card.innerHTML = `
-                <div class="loot-fly-pack-badge" style="font-size:9px;letter-spacing:1px;padding:1px 6px;border-radius:999px;background:rgba(9,13,22,0.82);border:1px solid ${cardBorder};color:${cardBorder};">${packArtSpec.rarityLabel}料包</div>
+                <div class="loot-fly-pack-badge" style="font-size:10px;letter-spacing:1px;padding:1px 6px;border-radius:999px;background:rgba(9,13,22,0.82);border:1px solid ${cardBorder};color:${cardBorder};">${packArtSpec.rarityLabel}料包</div>
                 <div class="loot-fly-pack-art" style="width:76px;height:96px;border-radius:6px;overflow:hidden;border:1px solid ${cardBorder};box-shadow:inset 0 0 10px rgba(0,0,0,0.6);">
                     <img src="${packArtSpec.imgSrc}" alt="${title}" style="width:100%;height:100%;object-fit:cover;image-rendering:pixelated;display:block;" />
                 </div>
                 <div class="loot-fly-card-title" style="font-size:10px;font-weight:700;color:${cardBorder};text-align:center;line-height:1.15;max-width:98px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${title}</div>
-                <div class="loot-fly-pack-sub" style="font-size:9px;color:#cbd5e1;opacity:0.9;">${packArtSpec.subtitle}</div>
+                <div class="loot-fly-pack-sub" style="font-size:10px;color:#cbd5e1;opacity:1;">${packArtSpec.subtitle}</div>
             `;
             card.style.cssText = `
                 position: absolute;
@@ -1134,43 +1136,33 @@ export const ui_system = {
         const progressEl = document.getElementById('selection-progress');
         if (!stripEl && !progressEl) return;
 
-        const attrDisplay = (typeof CONFIG !== 'undefined' && CONFIG.ui?.attributeDisplay) ? CONFIG.ui.attributeDisplay : {};
-        const isReplace = !!(this.replaceAmmoContext && this.replaceAmmoContext.active);
-        let required = this.ui_getSelectionRequirement();
-        let selectedItems = [];
-
-        if (isReplace) {
-            const ctx = this.replaceAmmoContext;
-            const allRecipes = [...(ctx.newRecipes || []), ...(ctx.chargedRecipes || [])];
-            const bulletCap = (CONFIG.gameplay.selectionReq || 3);
-            required = Math.min(bulletCap, allRecipes.length);
-            selectedItems = (ctx.selectedIndices || [])
-                .filter(idx => idx >= 0 && idx < allRecipes.length)
-                .map(idx => {
-                    const recipe = allRecipes[idx];
-                    const profile = getAmmoReadabilityProfile(recipe);
-                    const source = idx < (ctx.newRecipes || []).length ? '新' : '充';
-                    return {
-                        icon: profile.primary?.icon || '',
-                        label: `${source} ${profile.shapeLabel || '子弹'}`,
-                        detail: profile.attributeSummary || profile.directSummary || '',
-                    };
-                });
-        } else {
-            required = this.ui_getSelectionRequirement();
-            selectedItems = (this.selectedMarbles || []).map(idx => {
-                const marble = this.marblesPool?.[idx];
-                if (!marble) return null;
-                const info = attrDisplay[marble.type] || {};
-                const runeCount = Array.isArray(marble.runeSlots) ? marble.runeSlots.length : 0;
-                const maxRuneSlots = marble.maxRuneSlots || 3;
-                return {
-                    icon: info.icon || '',
-                    label: marble.getName ? marble.getName() : (info.name || marble.type || '弹珠'),
-                    detail: `${info.name || marble.type || ''}${runeCount ? ` / Rune ${runeCount}/${maxRuneSlots}` : ''}`,
-                };
-            }).filter(Boolean);
+        const ctx = this.replaceAmmoContext;
+        const renderProgress = (slots, filled) => {
+            if (!progressEl) return;
+            progressEl.innerHTML = Array.from({ length: slots }, (_, i) =>
+                `<span class="selection-progress-dot${i < filled ? ' is-filled' : ''}"></span>`
+            ).join('');
+        };
+        if (ctx?.active) {
+            if (stripEl) stripEl.replaceChildren();
+            renderProgress(CONFIG.gameplay.selectionReq || 3, ctx.selectedIndices?.length || 0);
+            return;
         }
+
+        const attrDisplay = (typeof CONFIG !== 'undefined' && CONFIG.ui?.attributeDisplay) ? CONFIG.ui.attributeDisplay : {};
+        const required = this.ui_getSelectionRequirement();
+        const selectedItems = (this.selectedMarbles || []).map(idx => {
+            const marble = this.marblesPool?.[idx];
+            if (!marble) return null;
+            const info = attrDisplay[marble.type] || {};
+            const runeCount = Array.isArray(marble.runeSlots) ? marble.runeSlots.length : 0;
+            const maxRuneSlots = marble.maxRuneSlots || 3;
+            return {
+                icon: info.icon || '',
+                label: marble.getName ? marble.getName() : (info.name || marble.type || '弹珠'),
+                detail: `${info.name || marble.type || ''}${runeCount ? ` / Rune ${runeCount}/${maxRuneSlots}` : ''}`,
+            };
+        }).filter(Boolean);
 
         const filled = Math.min(selectedItems.length, required);
         if (stripEl) {
@@ -1187,11 +1179,7 @@ export const ui_system = {
             stripEl.innerHTML = chips.join('');
         }
 
-        if (progressEl) {
-            progressEl.innerHTML = Array.from({ length: Math.max(1, required) }, (_, i) => (
-                `<span class="selection-progress-dot${i < filled ? ' is-filled' : ''}"></span>`
-            )).join('');
-        }
+        renderProgress(Math.max(1, required), filled);
     },
 
     ui_getPureEssenceRuneOptions(marbleDef) {
@@ -1760,316 +1748,110 @@ export const ui_system = {
         const selectedIndices = ctx.selectedIndices || [];
         const needed = Math.max(0, maxSelect - selectedIndices.length);
 
-        if (labelEl) labelEl.innerText = ctx.ammoFusionSealed ? '合成后的弹匣' : '子弹替换';
-        if (subtitleEl) {
-            subtitleEl.style.display = 'block';
-            const allAmmo = [...newRecipes, ...chargedRecipes];
-            const selected = selectedIndices.map(index => allAmmo[index]).filter(Boolean);
-            const retainedOldSlots = selectedIndices.map(index => index < newRecipes.length ? -1 : index - newRecipes.length);
-            const selectedAmmo = ctx.workshopPackComparison
-                ? issueWorkshopSelection(selected, chargedRecipes, retainedOldSlots, this._workshopBattleReturn?.ammo || [])
-                : selected;
-            subtitleEl.innerText = ctx.workshopPackComparison
-                ? `已选 ${selectedAmmo.length}/${maxSelect} 槽 · 点卡片选弹，点右上「详」查属性`
-                : `选择出战的 ${maxSelect} 枚子弹 · 点右上「详」查精确属性`;
+        if (labelEl) labelEl.textContent = '';
+        if (subtitleEl) subtitleEl.textContent = '';
+        // 保留原有按钮和绑定，只替换壳层自带的字符图标。
+        const dock = document.querySelector('#phase-selection .selection-bottom-dock');
+        for (const [selector, icon] of [['.selection-rune-entry', 'anvil'], ['#skip-grind-btn', 'multicast'], ['#skip-chaos-btn', 'fusion']]) {
+            const holder = dock?.querySelector(selector + ' > span:first-child');
+            if (holder && !holder.querySelector('.ea-attr-icon')) {
+                holder.innerHTML = renderAttrSvgIcon(icon, { size: 20 });
+            }
+        }
+        const counter = dock?.querySelector('.selection-count-pill');
+        counter?.setAttribute('aria-live', 'polite');
+        // 原壳层的计数前缀是裸文本；单独包裹后仅在换弹时隐藏。
+        const prefix = counter?.previousSibling;
+        if (prefix?.nodeType === Node.TEXT_NODE) {
+            const caption = document.createElement('span');
+            caption.className = 'selection-count-caption';
+            prefix.replaceWith(caption);
+            caption.append(prefix);
         }
         if (countEl) countEl.innerText = String(selectedIndices.length);
         if (requiredEl) requiredEl.innerText = String(maxSelect);
         this.ui_updateSelectionChoiceStrip();
 
-        // @section:replace_ammo_tier_calc - 子弹等级与主属性计算函数（_calcTier / _calcDominant）
-        // [tsk-bullet-ui] 稀有度同时考虑普通属性、连射倍率以及爆破/套娃/激光/共鸣/七彩等特殊属性。
-        const _statKeys = ['damage','bounce','pierce','scatter','cryo','pyro','lightning','laser','flying_sword','wind','resonance','venom','overcharge','echo'];
-        const _calcSpecialBonus = (recipe) => {
-            let bonus = 0;
-            if (recipe.explosive) bonus += 8;            // 爆破：等同 1 张 A 级属性
-            if (recipe.isMatryoshka) bonus += 6;         // 套娃：连锁载荷
-            if (recipe.isLaser) bonus += 5;              // 激光本体
-            if (recipe.type === 'rainbow' || recipe._marbleType === 'rainbow') bonus += 6;
-            if (recipe.type === 'resonance' || recipe._marbleType === 'resonance') bonus += 4;
-            if (recipe.type === 'venom' || recipe._marbleType === 'venom') bonus += 4;
-            if (recipe.type === 'overcharge' || recipe._marbleType === 'overcharge') bonus += 5;
-            if (recipe.type === 'echo' || recipe._marbleType === 'echo') bonus += 4;
-            return bonus;
-        };
-        const _calcTier = (recipe) => {
-            const mc = recipe.multicast || 0;
-            const mcTier = mc >= 12 ? 3 : mc >= 6 ? 2 : mc >= 3 ? 1 : 0;
-            let statSum = 0;
-            _statKeys.forEach(k => { if (recipe[k] > 0) statSum += recipe[k]; });
-            statSum += _calcSpecialBonus(recipe);
-            const statTier = statSum >= 35 ? 3 : statSum >= 20 ? 2 : statSum >= 8 ? 1 : 0;
-            return Math.max(mcTier, statTier);
-        };
-
-        const _calcDominant = (recipe) => {
-            let statSum = 0;
-            let maxKey = null, maxVal = 0;
-            _statKeys.forEach(k => {
-                const v = recipe[k] || 0;
-                if (v > 0) { statSum += v; if (v > maxVal) { maxVal = v; maxKey = k; } }
-            });
-            // [tsk-bullet-ui] 主题色优先取特殊属性（爆破/激光/飞剑/套娃），保证视觉与玩法对应
-            if (recipe.explosive && (!maxKey || maxVal < 6)) maxKey = 'pyro';
-            if (recipe.isLaser) { maxKey = 'laser'; maxVal = Math.max(maxVal, 8); }
-            if (recipe.isMatryoshka && !maxKey) maxKey = 'lightning';
-            if (!maxKey || maxVal <= 5 || statSum === 0 || maxVal / statSum < 0.5) return null;
-            const ATTR_THEMES = {
-                pyro:        ['linear-gradient(160deg,#7c2d12 0%,#431407 60%,#1c0a03 100%)', '#f97316', '#fdba74', '#7c2d12'],
-                cryo:        ['linear-gradient(160deg,#0c4a6e 0%,#082f49 60%,#020f1a 100%)', '#06b6d4', '#bae6fd', '#0c4a6e'],
-                lightning:   ['linear-gradient(160deg,#3b0764 0%,#1e0536 60%,#0a0118 100%)', '#c084fc', '#e9d5ff', '#3b0764'],
-                laser:       ['linear-gradient(160deg,#0c2a4a 0%,#061525 60%,#020810 100%)', '#60a5fa', '#bfdbfe', '#0c2a4a'],
-                bounce:      ['linear-gradient(160deg,#14532d 0%,#052e16 60%,#010f07 100%)', '#22c55e', '#bbf7d0', '#14532d'],
-                pierce:      ['linear-gradient(160deg,#7f1d1d 0%,#450a0a 60%,#1a0303 100%)', '#ef4444', '#fecaca', '#7f1d1d'],
-                scatter:     ['linear-gradient(160deg,#713f12 0%,#3b1f05 60%,#150b01 100%)', '#eab308', '#fef08a', '#713f12'],
-                damage:      ['linear-gradient(160deg,#4a1d96 0%,#2e1065 60%,#0f0528 100%)', '#a855f7', '#e9d5ff', '#4a1d96'],
-                wind:        ['linear-gradient(160deg,#064e3b 0%,#022c22 60%,#010f0a 100%)', '#34d399', '#a7f3d0', '#064e3b'],
-                flying_sword:['linear-gradient(160deg,#0c4a6e 0%,#082f49 60%,#020f1a 100%)', '#0ea5e9', '#bae6fd', '#0c4a6e'],
-                resonance:   ['linear-gradient(160deg,#78350f 0%,#451a03 60%,#1c0a00 100%)', '#f59e0b', '#fde68a', '#78350f'],
-                venom:       ['linear-gradient(160deg,#14532d 0%,#052e16 60%,#010f07 100%)', '#4ade80', '#bbf7d0', '#14532d'],
-                overcharge:  ['linear-gradient(160deg,#78350f 0%,#451a03 60%,#1c0a00 100%)', '#f59e0b', '#fde68a', '#78350f'],
-                echo:        ['linear-gradient(160deg,#0c2a4a 0%,#061525 60%,#020810 100%)', '#60a5fa', '#bfdbfe', '#0c2a4a'],
-            };
-            const theme = ATTR_THEMES[maxKey] || null;
-            return theme ? { key: maxKey, val: maxVal, theme } : null;
-        };
-
-        const TIER_STYLES = [
-            { label: 'C', labelColor: '#94a3b8', borderIdle: '#475569', bgIdle: 'rgba(30,41,59,0.75)', bgSelected: 'rgba(245,158,11,0.12)', pulseClass: '' },
-            { label: 'B', labelColor: '#34d399', borderIdle: '#34d399', bgIdle: 'rgba(6,78,59,0.35)', bgSelected: 'rgba(245,158,11,0.15)', pulseClass: 'pulse-b' },
-            { label: 'A', labelColor: '#c084fc', borderIdle: '#c084fc', bgIdle: 'rgba(88,28,135,0.35)', bgSelected: 'rgba(245,158,11,0.15)', pulseClass: 'pulse-a' },
-            { label: 'S', labelColor: '#facc15', borderIdle: '#facc15', bgIdle: 'rgba(120,53,15,0.40)', bgSelected: 'rgba(245,158,11,0.22)', pulseClass: 'pulse-s' },
-        ];
-
-        // @section:replace_ammo_card_render - 子弹卡片 DOM 渲染：renderCard + makeRow + 将卡片添加到网格
+        // @section:replace_ammo_card_render - 新旧弹分栏，保留原始索引与选择顺序
         if (gridEl) {
-            // [BUGFIX v2] 改用绝对定位方案，彻底绕开多层 flex 高度链传递问题。
-            // 原方案依赖 flex:1 逐层传递高度（phase-selection→parentEl→gridEl→wrapper→row→cards），
-            // 任何一层的 padding/items-center/justify-content:space-between 都可能导致高度塌陷。
-            // 新方案：parentEl 设为 position:relative，gridEl 绝对定位充满 parentEl，
-            // 完全绕开 flex 高度传递，gridEl 的高度 = parentEl 的实际高度（由 flex:1 正确分配）。
-            const parentEl = gridEl.parentElement;
-            if (parentEl) {
-                parentEl.style.position = 'relative';
-                parentEl.style.overflow = 'hidden';
-            }
-            gridEl.style.cssText = 'position:absolute;inset:0;display:flex;flex-direction:column;padding:0;max-width:none;max-height:none;margin:0;gap:0;overflow:hidden;';
-            gridEl.innerHTML = '';
-
-            // [v11.1] 允许纵向平滑滚动 + 紧凑内边距，彻底消除 375×667 下子弹卡片被截断
+            const oldScroll = gridEl.querySelector('.replace-ammo-scroll-wrap')?.scrollTop || 0;
+            const focused = document.activeElement;
+            const focusIndex = focused?.closest('.replace-ammo-card')?.dataset.globalIdx;
+            const focusTarget = focused?.matches('[data-vbc-info-btn]') ? '.vbc-info-btn' : '.ea-plate-body';
+            const allRecipes = newRecipes.concat(chargedRecipes);
+            const split = newRecipes.length > 0 && chargedRecipes.length > 0
+                && Math.max(newRecipes.length, chargedRecipes.length) <= 3;
             const wrapper = document.createElement('div');
             wrapper.className = 'replace-ammo-scroll-wrap custom-scrollbar';
-            wrapper.style.cssText = 'width:100%;flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column;gap:8px;box-sizing:border-box;padding:6px 8px 8px;';
-
+            wrapper.style.cssText = 'overflow-y:auto;overflow-x:hidden;';
+            wrapper.classList.toggle('is-mixed', !split);
+            const scoring = { depth: ctx.depth, round: this.round, chapter: this.chapter };
             const renderCard = (recipe, globalIdx) => {
-                const isSelected = selectedIndices.includes(globalIdx);
-                const tier = _calcTier(recipe);
-                const ts = TIER_STYLES[tier];
-                const dominant = _calcDominant(recipe);
-
-                const cardWrap = document.createElement('div');
-                // [tsk-bullet-ui] 添加 .replace-ammo-card 类用于全局 hover 样式（鼠标悬浮时上抬+加亮）
-                cardWrap.className = 'replace-ammo-card';
-                cardWrap.style.cssText = 'position:relative;border-radius:12px;overflow:visible;height:100%;display:flex;flex-direction:column;box-sizing:border-box;transition:transform 0.25s cubic-bezier(0.34,1.56,0.64,1), box-shadow 0.25s ease;';
-                cardWrap.tabIndex = 0;
-                cardWrap.setAttribute('role', 'button');
-                cardWrap.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
-                cardWrap.title = isSelected ? '已选择，点击或按 Enter 取消' : '点击或按 Enter 选择这枚子弹';
-                cardWrap.dataset.dominantColor = dominant ? dominant.theme[1] : ts.borderIdle;
-                // [bitmap-replace-ammo] 标记稀有度，CSS 用 [data-tier] 切换 9-Slice 边框
-                cardWrap.dataset.tier = ['C','B','A','S'][tier] || 'C';
-                if (isSelected) {
-                    cardWrap.style.margin = '0 6px';
-                    cardWrap.style.transform = 'translateY(-8px) scale(1.05)';
-                    cardWrap.style.boxShadow = '0 12px 32px rgba(0,0,0,0.6), 0 0 20px ' + (dominant ? dominant.theme[1] : ts.borderIdle) + '44';
-                }
-
-                const card = document.createElement('div');
-                card.className = isSelected ? ts.pulseClass : '';
-                if (dominant) {
-                    const [bgGrad, accent, embossL, embossD] = dominant.theme;
-                    const embossOverlay = 'linear-gradient(135deg,' + embossL + '22 0%,transparent 40%,transparent 60%,' + embossD + '44 100%)';
-                    card.style.background = bgGrad;
-                    const embossLayer = document.createElement('div');
-                    embossLayer.style.cssText = 'position:absolute;inset:0;border-radius:12px;pointer-events:none;background:' + embossOverlay + ';';
-                    cardWrap.appendChild(embossLayer);
-                } else {
-                    card.style.background = isSelected ? ts.bgSelected : ts.bgIdle;
-                }
-
-                const qualityBorder = dominant ? dominant.theme[1] : ts.borderIdle;
-                card.style.cssText += [
-                    'position:relative',
-                    'display:flex',
-                    'flex-direction:column',
-                    'align-items:stretch',
-                    'padding:24px 6px 8px',
-                    'border-radius:12px',
-                    'cursor:pointer',
-                    'user-select:none',
-                    'flex:1',
-                    'height:100%',
-                    'border:2px solid ' + qualityBorder,
-                    isSelected ? 'outline:2px solid #f59e0b;outline-offset:3px;' : 'outline:none;',
-                ].join(';');
-                cardWrap.appendChild(card);
-
-                const iconArea = document.createElement('div');
-                // [tsk-bullet-ui] 顶部图标常驻：所有卡片都展示主属性图标（原来仅在 isSelected 时浮动）
-                iconArea.style.cssText = 'position:absolute;top:-18px;left:50%;transform:translateX(-50%);z-index:20;pointer-events:none;';
-                iconArea.className = isSelected ? 'card-floating' : 'card-icon-idle';
-
-                const attrIcons = (typeof CONFIG !== 'undefined' && CONFIG.ui && CONFIG.ui.attributeDisplay) ? CONFIG.ui.attributeDisplay : {};
-                // [tsk-bullet-ui] 主属性优先识别：爆破/激光/套娃/连射 等特殊属性优先显示，其次才是数值最高的元素属性
-                let mainAttrKey;
-                if (recipe.explosive) mainAttrKey = 'explosive';
-                else if (recipe.isLaser) mainAttrKey = 'laser';
-                else if (recipe.isMatryoshka) mainAttrKey = 'matryoshka';
-                else if (recipe.type === 'rainbow' || recipe._marbleType === 'rainbow') mainAttrKey = 'rainbow';
-                else if (recipe.type === 'resonance' || recipe._marbleType === 'resonance') mainAttrKey = 'resonance';
-                else if (recipe.type === 'venom' || recipe._marbleType === 'venom') mainAttrKey = 'venom';
-                else if (recipe.type === 'overcharge' || recipe._marbleType === 'overcharge') mainAttrKey = 'overcharge';
-                else if (recipe.type === 'echo' || recipe._marbleType === 'echo') mainAttrKey = 'echo';
-                else if (dominant) mainAttrKey = dominant.key;
-                else mainAttrKey = recipe.pyro > 0 ? 'pyro' : recipe.cryo > 0 ? 'cryo' : recipe.lightning > 0 ? 'lightning' : 'damage';
-                if (this.pixelArtMode) {
-                    // 像素模式：四维灰描边水平星条卡 + 右上角独立「详」按钮（与选弹零冲突）
-                    return buildPixelAmmoCard({
-                        recipe,
-                        selected: isSelected,
-                        tier,
-                        mainAttrKey,
-                        onToggle: () => this.ui_toggleReplaceAmmoCard(globalIdx),
-                        onInspect: () => openBulletAnatomyModal(this, recipe, {
-                            isSelected,
-                            onToggleSelect: () => this.ui_toggleReplaceAmmoCard(globalIdx),
-                        }),
-                    });
-                }
-                const mainAttrInfo = attrIcons[mainAttrKey] || { icon: '🔮', color: '#94a3b8' };
-                const _iconBorderColor = (mainAttrInfo.color && mainAttrInfo.color.indexOf('gradient') === -1) ? mainAttrInfo.color : '#facc15';
-
-                // [icon-fix] 替换子弹卡片：优先使用与命运选择卡片一致的 ammo 位图
-                const ammoBitmapSrc = getAmmoIconSrcByKey(mainAttrKey);
-                const iconInner = ammoBitmapSrc
-                    ? `<img src="${ammoBitmapSrc}" alt="${mainAttrInfo.icon}" style="width:24px;height:24px;object-fit:contain;display:block;" loading="lazy" onerror="this.outerHTML='${(mainAttrInfo.icon || '').replace(/'/g, '&#39;')}';" />`
-                    : (mainAttrInfo.icon || '');
-                iconArea.innerHTML = `
-                    <div style="width:38px;height:38px;background:rgba(15,23,42,0.92);border:2px solid ${_iconBorderColor};border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:20px;box-shadow:0 4px 12px rgba(0,0,0,0.55), 0 0 10px ${_iconBorderColor}88;">
-                        ${iconInner}
-                    </div>
-                `;
-                cardWrap.appendChild(iconArea);
-
-                const tierBadge = document.createElement('div');
-                tierBadge.style.cssText = 'position:absolute;top:4px;left:6px;font-size:10px;font-weight:900;padding:1px 4px;border-radius:4px;z-index:12;color:' + (dominant ? dominant.theme[1] : ts.labelColor) + ';background:rgba(15,23,42,0.8);border:1px solid ' + (dominant ? dominant.theme[1] : ts.labelColor) + ';';
-                tierBadge.innerText = tier === 3 ? '✦ S' : tier === 2 ? 'A' : tier === 1 ? 'B' : 'C';
-                card.appendChild(tierBadge);
-
-                const fallbackInfoBtn = document.createElement('button');
-                fallbackInfoBtn.type = 'button';
-                fallbackInfoBtn.className = 'vbc-info-btn';
-                fallbackInfoBtn.dataset.vbcInfoBtn = 'true';
-                fallbackInfoBtn.textContent = '详';
-                fallbackInfoBtn.setAttribute('aria-label', '查看子弹详细属性');
-                fallbackInfoBtn.addEventListener('click', (e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    openBulletAnatomyModal(this, recipe, {
-                        isSelected,
-                        onToggleSelect: () => this.ui_toggleReplaceAmmoCard(globalIdx),
-                    });
-                });
-                card.appendChild(fallbackInfoBtn);
-
-                // [tsk-bullet-ui] 显示数值属性 + 特殊属性（爆破/套娃/激光/连射/七彩/共鸣）
-                const attrKeys = ['damage','bounce','pierce','scatter','cryo','pyro','lightning','laser','flying_sword','wind','resonance','venom','overcharge','echo'];
-                const sortedAttrs = attrKeys
-                    .map(k => ({ key: k, val: recipe[k] || 0 }))
-                    .filter(a => a.val > 0)
-                    .sort((a, b) => b.val - a.val);
-
-                const specialAttrs = [];
-                if (recipe.explosive) specialAttrs.push({ key: 'explosive', label: '✓' });
-                if (recipe.isMatryoshka) specialAttrs.push({ key: 'matryoshka', label: '✓' });
-                if (recipe.isLaser && (recipe.laser || 0) === 0) specialAttrs.push({ key: 'laser', label: '✓' });
-                if (recipe.type === 'rainbow' || recipe._marbleType === 'rainbow') specialAttrs.push({ key: 'rainbow', label: '✓' });
-                if (recipe.type === 'resonance' || recipe._marbleType === 'resonance') specialAttrs.push({ key: 'resonance', label: '✓' });
-                if (recipe.type === 'venom' || recipe._marbleType === 'venom') specialAttrs.push({ key: 'venom', label: '✓' });
-                if (recipe.type === 'overcharge' || recipe._marbleType === 'overcharge') specialAttrs.push({ key: 'overcharge', label: '✓' });
-                if (recipe.type === 'echo' || recipe._marbleType === 'echo') specialAttrs.push({ key: 'echo', label: '✓' });
-                const extraMc = Math.max(0, Math.floor(Number(recipe.multicast) || 0));
-                if (extraMc > 0) specialAttrs.push({ key: 'multicast', label: `×${1 + extraMc}` });
-
-                const attrsContainer = document.createElement('div');
-                attrsContainer.style.cssText = 'display:flex;flex-direction:column;gap:3px;margin-top:auto;width:100%;';
-
-                // 特殊属性优先显示在顶部（更醒目），数值属性补足到 4 行
-                const allRows = specialAttrs.concat(sortedAttrs).slice(0, 4);
-                allRows.forEach(attr => {
-                    const info = attrIcons[attr.key] || {};
-                    const isSpecial = attr.label !== undefined;
-                    const valText = isSpecial ? attr.label : String(attr.val);
-                    const borderColor = (info.color && info.color.indexOf('gradient') === -1) ? info.color : '#facc15';
-                    const labelColor = borderColor;
-                    const row = document.createElement('div');
-                    row.style.cssText = `display:flex;align-items:center;justify-content:space-between;width:100%;padding:2px 6px;background:rgba(0,0,0,${isSpecial ? '0.45' : '0.3'});border-radius:4px;border-left:2px solid ${borderColor};`;
-                    row.innerHTML = `
-                        <span style="font-size:10px;color:${labelColor};display:flex;align-items:center;gap:2px;">
-                            <span style="font-size:11px;">${info.icon || '◆'}</span>
-                            <span>${info.name || attr.key}</span>
-                        </span>
-                        <span style="font-size:11px;font-weight:800;color:#fff;">${valText}</span>
-                    `;
-                    attrsContainer.appendChild(row);
-                });
-                card.appendChild(attrsContainer);
-
-                cardWrap.onclick = () => this.ui_toggleReplaceAmmoCard(globalIdx);
-                cardWrap.onkeydown = (e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        this.ui_toggleReplaceAmmoCard(globalIdx);
-                    }
+                const order = selectedIndices.indexOf(globalIdx) + 1;
+                const onToggle = () => this.ui_toggleReplaceAmmoCard(globalIdx);
+                const options = {
+                    recipe, globalIdx, order, selected: order > 0, scoring, onToggle,
+                    source: split ? '' : (globalIdx < newRecipes.length ? '新' : '充'),
+                    onInspect: () => openBulletAnatomyModal(this, recipe, {
+                        ...scoring, isSelected: order > 0, onToggleSelect: onToggle,
+                    }),
                 };
-                return cardWrap;
+                if (this.pixelArtMode) {
+                    return buildPixelAmmoCard(options);
+                }
+                return buildPixelAmmoCard({ ...options, pixel: false });
             };
 
-            const makeRow = (recipes, startIdx, headerText, headerColor) => {
-                const row = document.createElement('div');
-                row.className = 'replace-ammo-section';
-                row.style.cssText = 'display:flex;flex-direction:column;gap:5px;flex:0 0 auto;overflow:visible;';
+            const makeRow = (recipes, startIdx, title) => {
+                const section = document.createElement('section');
+                section.className = 'replace-ammo-section';
                 const header = document.createElement('div');
-                header.style.cssText = 'font-size:11px;color:' + headerColor + ';font-weight:800;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:0 2px;letter-spacing:0.4px;';
-                const titleSpan = document.createElement('span');
-                titleSpan.innerText = headerText;
-                header.appendChild(titleSpan);
-                if (recipes === newRecipes) mountAmmoFusionEntry(this, header);
-                row.appendChild(header);
+                header.className = 'replace-ammo-header';
+                const name = document.createElement('span');
+                name.textContent = title;
+                header.appendChild(name);
+                if (startIdx === 0 && newRecipes.length) {
+                    mountAmmoFusionEntry(this, header);
+                    const entry = header.querySelector('.ammo-fusion-entry');
+                    if (entry) {
+                        entry.title = entry.disabled ? entry.textContent : (ctx.ammoFusionSealed ? '试射待装弹匣' : '倍率熔炉合成');
+                        entry.setAttribute('aria-label', entry.title);
+                        if (!entry.disabled) {
+                            entry.innerHTML = ctx.ammoFusionSealed ? '试射' : renderAttrSvgIcon('fusion', { size: 16 }) + '合成台';
+                        } else if (entry.title === '请先选满待装弹匣') {
+                            entry.textContent = '选满后合成';
+                        }
+                    }
+                }
                 const cards = document.createElement('div');
-                cards.style.cssText = 'display:grid;gap:6px;width:100%;align-items:stretch;';
-                const cols = Math.min(3, Math.max(1, recipes.length));
-                cards.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
-                recipes.forEach((recipe, i) => {
-                    cards.appendChild(renderCard(recipe, startIdx + i));
-                });
-                row.appendChild(cards);
-                return row;
+                cards.className = 'replace-ammo-cards';
+                recipes.forEach((recipe, i) => cards.appendChild(renderCard(recipe, startIdx + i)));
+                section.append(header, cards);
+                return section;
             };
 
-            if (newRecipes.length > 0) wrapper.appendChild(makeRow(newRecipes, 0, ctx.ammoFusionSealed ? '合成与新弹' : '✨ 本回合研磨', '#38bdf8'));
-            if (chargedRecipes.length > 0) wrapper.appendChild(makeRow(chargedRecipes, newRecipes.length, ctx.ammoFusionSealed ? '保留旧弹' : '⚡ 上回合充能', '#fbbf24'));
-            gridEl.appendChild(wrapper);
+            const freshTitle = ctx.ammoFusionSealed ? '合成与新弹' : '本回合研磨';
+            const oldTitle = ctx.ammoFusionSealed ? '保留旧弹' : '上回合充能';
+            if (split) {
+                wrapper.append(makeRow(newRecipes, 0, freshTitle), makeRow(chargedRecipes, newRecipes.length, oldTitle));
+            } else if (allRecipes.length) {
+                const title = [newRecipes.length && freshTitle, chargedRecipes.length && oldTitle].filter(Boolean).join(' / ');
+                wrapper.appendChild(makeRow(allRecipes, 0, title));
+            } else {
+                wrapper.textContent = '没有可用子弹';
+            }
+            gridEl.replaceChildren(wrapper);
+            wrapper.scrollTop = oldScroll;
+            if (focusIndex != null) {
+                wrapper.querySelector(`[data-global-idx="${focusIndex}"] ${focusTarget}`)?.focus({ preventScroll: true });
+            }
         }
 
-        // @section:replace_ammo_confirm_btn - 确认按钮与跳过按钮状态同步
+        // @section:replace_ammo_confirm_btn - 换弹只保留装填动作
         if (confirmBtn) {
             confirmBtn.disabled = maxSelect <= 0 || selectedIndices.length !== maxSelect;
-            confirmBtn.innerText = '确认（已选 ' + selectedIndices.length + '/' + maxSelect + '）';
-            confirmBtn.innerText = maxSelect <= 0
-                ? '没有可用子弹'
-                : ctx.ammoFusionSealed ? '装填 ' + selectedIndices.length + ' 枚并出战'
-                    : '确认（已选 ' + selectedIndices.length + '/' + maxSelect + '）';
+            confirmBtn.innerText = maxSelect <= 0 ? '没有可用子弹'
+                : needed ? `还差 ${needed} 枚` : '装填出战';
             confirmBtn.title = confirmBtn.disabled
                 ? (maxSelect <= 0 ? '当前没有可用子弹' : `还需要选择 ${needed} 枚子弹`)
                 : '确认这些子弹并进入战斗';
@@ -2077,35 +1859,10 @@ export const ui_system = {
             confirmBtn.onclick = () => { if (typeof this.sys_confirmReplaceAmmo === 'function') this.sys_confirmReplaceAmmo(); };
         }
 
-        let hintEl = document.getElementById('selection-action-hint');
-        if (!hintEl && confirmBtn && confirmBtn.parentNode) {
-            hintEl = document.createElement('div');
-            hintEl.id = 'selection-action-hint';
-            hintEl.className = 'selection-action-hint';
-            confirmBtn.parentNode.insertBefore(hintEl, confirmBtn);
+        for (const id of ['selection-action-hint', 'replace-ammo-skip-btn']) {
+            const el = document.getElementById(id);
+            if (el) el.style.display = 'none';
         }
-        if (hintEl) {
-            hintEl.style.display = 'block';
-            hintEl.className = 'selection-action-hint' + (needed > 0 || maxSelect <= 0 ? ' warn' : '');
-            hintEl.innerText = maxSelect <= 0
-                ? '没有可用子弹，无法进入战斗。'
-                : needed > 0
-                    ? `还需要选择 ${needed} 枚子弹。`
-                    : '选择完成，可以确认进入战斗。';
-        }
-
-        let skipBtn = document.getElementById('replace-ammo-skip-btn');
-        if (!skipBtn) {
-            skipBtn = document.createElement('button');
-            skipBtn.id = 'replace-ammo-skip-btn';
-            skipBtn.className = 'mt-2 flex items-center gap-1.5 px-4 py-2 bg-slate-800/80 border border-slate-600/60 rounded-lg text-xs text-slate-300 hover:bg-slate-700/80 hover:border-slate-400/80 hover:text-white transition-all duration-200';
-            skipBtn.innerHTML = '<span>⏩</span><span>跳过替换（保留现役主弹 · 新弹入库）</span>';
-            if (confirmBtn && confirmBtn.parentNode) confirmBtn.parentNode.insertBefore(skipBtn, confirmBtn.nextSibling);
-        }
-        // [bullet-replace-fix] 纯净精华跳过研磨场景下没有「新研磨子弹」可回退，
-        // 跳过将导致 ammoQueue 为空进入战斗死循环，因此仅在有新研磨子弹时显示该按钮。
-        skipBtn.style.display = newRecipes.length > 0 && !ctx.ammoFusionSealed ? 'flex' : 'none';
-        skipBtn.onclick = () => { if (typeof this.sys_skipReplaceAmmo === 'function') this.sys_skipReplaceAmmo(); };
     },
 
     ui_toggleReplaceAmmoCard(globalIdx) {
@@ -2202,6 +1959,7 @@ export const ui_system = {
             const hasChargedAmmo = Array.isArray(this._chargedAmmoQueue) && this._chargedAmmoQueue.length > 0;
             skipChaosBtn.style.display = (this.selectionMode === 'chaos_essence' && hasChargedAmmo) ? 'flex' : 'none';
         }
+        document.getElementById('phase-selection')?.classList.remove('is-replace-ammo');
         // [tsk-668f3dba] 进入正常选择阶段时隐藏替换跳过按钮
         const replaceSkipBtn = document.getElementById('replace-ammo-skip-btn');
         if (replaceSkipBtn) replaceSkipBtn.style.display = 'none';
@@ -2400,12 +2158,6 @@ export const ui_system = {
         if (typeof this._ui_updateLeftSidebarContent === 'function') {
             this._ui_updateLeftSidebarContent(this.phase);
         }
-        const pcSidebarPhaseActive = ['gathering', 'combat', 'selection', 'training'].includes(this.phase);
-        const pcSidebarVisible = document.body.classList.contains('pc-mode') && pcSidebarPhaseActive;
-        const pcLeftSidebar = document.getElementById('pc-left-sidebar');
-        const pcRightSidebar = document.getElementById('pc-right-sidebar');
-        if (pcLeftSidebar) pcLeftSidebar.style.display = pcSidebarVisible ? 'flex' : 'none';
-        if (pcRightSidebar) pcRightSidebar.style.display = pcSidebarVisible ? 'flex' : 'none';
 
         // 4. 底部面板：仅在收集阶段且非 PC 模式下显示
         const bottomPanel = document.querySelector('.bottom-panel');
@@ -2458,11 +2210,6 @@ export const ui_system = {
         const wasPC = document.body.classList.contains('pc-mode');
         document.body.classList.toggle('pc-mode', isPC);
         this._legacyRegrindToolbarGuard?.update();
-        const leftSidebar = document.getElementById('pc-left-sidebar');
-        const rightSidebar = document.getElementById('pc-right-sidebar');
-        const sidebarPhaseActive = ['gathering', 'combat', 'selection', 'training'].includes(this.phase);
-        if (leftSidebar) leftSidebar.style.display = (isPC && sidebarPhaseActive) ? 'flex' : 'none';
-        if (rightSidebar) rightSidebar.style.display = (isPC && sidebarPhaseActive) ? 'flex' : 'none';
 
         // [PC 布局恢复 #3] 实际把右侧符文发射器、左侧 info-drawer / 收集队列 / 配方 HUD
         // 迁移到 PC 侧边栏；离开 PC 模式时再迁回原始位置。
@@ -2480,6 +2227,15 @@ export const ui_system = {
         const runeLauncherMount = document.getElementById('pc-right-rune-mount');
         const isPC = document.body.classList.contains('pc-mode');
 
+        // 切换阶段与跨断点重排共用同一规则。选弹时只保留右侧炼金台。
+        const pcSidebarPhaseActive = ['gathering', 'combat', 'selection', 'training'].includes(this.phase);
+        const visible = isPC && pcSidebarPhaseActive;
+        const left = document.getElementById('pc-left-sidebar');
+        const right = document.getElementById('pc-right-sidebar');
+        if (left) left.style.display = visible && phase !== 'selection' ? 'flex' : 'none';
+        if (right) right.style.display = visible ? 'flex' : 'none';
+        document.body.classList.toggle('is-selecting', phase === 'selection');
+
         // TrainingGround owns node migration; this phase coordinator owns final
         // visibility so an interrupted exit cannot strand the PC sidebars.
         const trainingActive = isPC && phase === 'training';
@@ -2493,7 +2249,7 @@ export const ui_system = {
             combatPane.style.display = 'none';
             return;
         }
-        if (phase === 'gathering' || phase === 'selection') {
+        if (phase === 'gathering') {
             gatheringPane.style.display = 'flex';
             combatPane.style.display = 'none';
         } else if (phase === 'combat') {
@@ -2643,6 +2399,16 @@ export const ui_system = {
 
     meta_applyUpgrades(temporaryLevels = this._runTemporaryGrant === undefined
         ? this.saveData?.temporaryUpgrades : (this._runTemporaryGrant?.levels || {})) {
+        if (isCampaign100fMode(this)) {
+            // Standard-run shop bonuses are stored in shared CONFIG; remove them before a campaign run.
+            applyMetaUpgradeLevels({}, {});
+            // A campaign checkpoint must never claim a pending standard-run bundle.
+            this._runTemporaryGrant = null;
+            const account = getCampaignMetaState(this);
+            const world = getCampaignWorldSession(this);
+            this.campaignTalentModifiers = evaluateCampaignTalentEffects(account.ownedLevels, computeAlphaNetworkSnapshot(world));
+            return this.campaignTalentModifiers;
+        }
         applyMetaUpgradeLevels(this.saveData?.upgrades, temporaryLevels);
     },
 
@@ -2807,6 +2573,15 @@ export const ui_system = {
     },
 
     meta_buyUpgrade(upgradeId) {
+        if (isCampaign100fMode(this)) {
+            const result = buyCampaignTalent(this, upgradeId);
+            if (result.ok) {
+                this.ui_renderShop?.({ focusUpgrade: upgradeId });
+            } else if (typeof showToast === 'function') {
+                showToast(result.reason === 'insufficient_imprints' ? '相位印记不足' : '无法刻录此项');
+            }
+            return result.ok;
+        }
         const upgrade = META_SHOP_CONFIG.upgrades.find(u => u.id === upgradeId);
         if (!upgrade) return false;
         if (upgrade.unavailableReason) {

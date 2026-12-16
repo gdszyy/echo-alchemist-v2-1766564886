@@ -364,7 +364,7 @@ export const CollisionSystem = {
 
         if (irradiationFx) {
             // ═════════════════════════════════════════════════════════════════
-            // 【照射模式】：不穿透，命中第一个敌人后强制随机折射
+            // 【照射模式】：不穿透。命中第一个敌人后，有剩余 bounce 才能强制折射。
             // ═════════════════════════════════════════════════════════════════
             if (hits.length === 0) return { refractionTasks: [], bouncesLeft };
 
@@ -434,6 +434,9 @@ export const CollisionSystem = {
                 hitEnemiesSet.add(hit.enemy);
             }
 
+            if (!(recipe.bounce > 0) || bouncesLeft <= 0 || remainLen <= 10) {
+                return { refractionTasks, bouncesLeft };
+            }
             // 强制随机折射：在折射半径内随机选取一个未被命中的敌人
             const rfSearchRadius = rfCfg.laserRefractionRadius || 150;
             const candidates = this.enemies.filter(e =>
@@ -456,7 +459,7 @@ export const CollisionSystem = {
                 this.spawn_createParticle(hit.projX, hit.projY, '#fbbf24', 'spark');
                 this.spawn_createParticle(hit.projX, hit.projY, '#fde68a', 'spark');
 
-                // 折射任务加入队列（不消耗 bounce， bouncesLeft 保持不变）
+                bouncesLeft--;
                 refractionTasks.push({
                     startPos: new Vec2(hit.projX, hit.projY),
                     dir: rfDir,

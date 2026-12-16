@@ -9,7 +9,14 @@ import {
 } from './entities.js';
 import { UIManager, TrainingGround, TruthBook } from './systems.js';
 import { resolveProjectileTerrainHit, tickCrystalTerrainEndOfTurn, spawnCampaignTerrainForRound } from './combat/crystal_terrain_system.js';
-import { ecaEmit } from './campaign/eca_companion.js';
+import { ecaEmit, mountEcaCompanionToast } from './campaign/eca_companion.js';
+import { CELL_TYPE } from './world_sim/cell.js';
+import { previewVeinCutImpact } from './world_sim/campaign/alpha_network_telemetry.js';
+import { isCampaign100fMode } from './campaign/campaign_meta_economy.js';
+import { getCampaignModifier } from './campaign/campaign_meta_talents.js';
+import {
+    prepareCampaignMarchBattle, recordCampaignBossDefeated, recordCampaignCrystalVeinDestroyed, stepCampaignMarchTurn,
+} from './campaign/world_march_runtime.js';
 import { audio } from './audio.js';
 import { eventBus, EVENT_TYPES } from './event_bus.js';
 import { ceremonyDirector, playBossEntranceCeremony } from './ui/ceremony_director.js';
@@ -2013,10 +2020,11 @@ phase_gathering_getRandomPegType() {
             this._lastFiredAmmoSnapshot = this.ammoQueue.map(r => ({ ...r }));
         }
 
-        // [Feature 2: 围墙非空兜底] 进入战斗时若围墙内（pos.y > 0）确实没有任何活跃敌人，
-        // 且不存在待入场 Boss / 画面外刚生成敌人，强制补一行 IN-WALL 敌人，避免空场打子弹。
-        // finalizeRound 已尽量在清屏后预留一行 IN-WALL，本兜底用于其它异常路径。
-        if (this.phase !== 'training' && Array.isArray(this.enemies)) {
+        const march = isCampaign100fMode(this);
+        if (march) {
+            prepareCampaignMarchBattle(this);
+        } else if (this.phase !== 'training' && Array.isArray(this.enemies)) {
+            // 标准局没有围墙内或待入场敌人时，补一行避免空场。
             const hasInWallEnemy = this.enemies.some(e =>
                 e.active && (
                     this.phase_isEnemyClearable(e) ||
@@ -2123,12 +2131,12 @@ phase_gathering_getRandomPegType() {
                 setTimeout(announceBoss, 100);
             }
         }
-        // [Ver 16.0] 100 关战役：生成本回合晶石地形 + 幕次 BGM 调音 + 幕间 ECA 演出
-        if (this.campaignMode === 'campaign_100f' || this.campaignMode === 'endless_101+') {
+        // 100 关沿用行军投影，无尽模式仍生成独立地形。
+        if (march || this.campaignMode === 'endless_101+') {
             const actCfg = CAMPAIGN_100F_CONFIG.acts.find(a => this.round >= a.range[0] && this.round <= a.range[1])
                 || CAMPAIGN_100F_CONFIG.acts[CAMPAIGN_100F_CONFIG.acts.length - 1];
             if (!pendingBoss) {
-                const spawned = spawnCampaignTerrainForRound(this, this.round, actCfg);
+                const spawned = march ? this.crystalTerrains : spawnCampaignTerrainForRound(this, this.round, actCfg);
                 if (spawned.length > 0) {
                     ecaEmit(this, 'terrain_first_seen', { terrainId: spawned[0].typeId, round: this.round });
                 }
@@ -2718,7 +2726,9 @@ phase_gathering_getRandomPegType() {
 
         // [v9] 翻转奖励函数：完美清场不再清空弹匣或刷 3 行精英援军，而是给予正面激励！
         const remaining = Array.isArray(this.ammoQueue) ? this.ammoQueue.length : 0;
-        const maxSp = CONFIG.gameplay?.maxSkillPoints || 3;
+        const maxSp = isCampaign100fMode(this)
+            ? 3 + getCampaignModifier(this, 'sp_capacity')
+            : CONFIG.gameplay?.maxSkillPoints || 3;
         const bonusFragments = 5 + Math.min(remaining, 3) * 2;
         if (typeof this.skillPoints === 'number') {
             this.skillPoints = Math.min(maxSp, this.skillPoints + 1);
@@ -2827,6 +2837,7 @@ phase_gathering_getRandomPegType() {
         if (this._roundFinalizeKey === finalizeKey) return false;
         this._roundFinalizeKey = finalizeKey;
         const nextRound = this.round + 1;
+        const march = isCampaign100fMode(this);
         // 1. 统计当前存活敌人数据
         const activeEnemies = this.enemies.filter(e => e.active);
         // [清屏检测] 仅统计围墙内 (pos.y > 0) 且能被子弹击中的敌人。
@@ -2838,7 +2849,7 @@ phase_gathering_getRandomPegType() {
         
         // @section:finalize_pressure_relief - 劣势补偿与敌军增援
         // 2. 触发条件判定：行数 <= 1 或 总数 <= 5
-        if (uniqueRows.size <= 1 || activeEnemies.length <= 5) {
+        if (!march && (uniqueRows.size <= 1 || activeEnemies.length <= 5)) {
             let buffCount = 0;
             activeEnemies.forEach(e => {
                 if (!e.affixes.includes('haste')) {
@@ -2858,7 +2869,7 @@ phase_gathering_getRandomPegType() {
         // 3. [补充行] 结算时存活敌人 ≤5，额外多生成一行，并给原空列的新敌人赋予极速词条
         // 注意：此处仅在非 Boss 回合且存活敌人 ≤5 时触发（清屏时 activeEnemies.length === 0，不触发）
         // [issue-2] 改为画面外入场：调用 spawn_spawnEnemyRowOffScreen，新敌人从画面外滑入"队列"位置
-        if (activeEnemies.length > 0 && activeEnemies.length <= 5) {
+        if (!march && activeEnemies.length > 0 && activeEnemies.length <= 5) {
             const totalCols = CONFIG.gameplay.enemyCols;
             // 记录生成前已有敌人的列（用于对比找出原空列）
             const colsWithEnemiesBefore = new Set(
@@ -2897,13 +2908,13 @@ phase_gathering_getRandomPegType() {
         // Boss 回合触发检测
         // =========================================
         // 新一波先入场，再推进界面回合数。
-        const bossCheck = this.spawn_checkBossRoundFor(nextRound);
-        if (bossCheck.shouldSpawn) {
+        const bossCheck = march ? null : this.spawn_checkBossRoundFor(nextRound);
+        if (bossCheck?.shouldSpawn) {
             // Boss 回合：不生成普通敌人行，改为生成 Boss
             const bossId = this.spawn_selectBossForRound(bossCheck.isBigBoss);
             // 延迟到回合切换后生成 Boss，确保 round++ 已执行
             this._pendingBossSpawn = { bossId, isBigBoss: bossCheck.isBigBoss };
-        } else {
+        } else if (!march) {
             // 普通回合：生成敌人行（[v9] 移除清屏反扑强制 3 行惩罚，清场后平滑刷新 2 行）
             const rowCountCurrent = uniqueRows.size;
             let spawnCount = 1;
@@ -2981,6 +2992,16 @@ phase_gathering_getRandomPegType() {
         
         // @section:finalize_round_hooks - 回合递增与遗物钩子
         this.round++;
+        if (march) {
+            this._pendingBossSpawn = null;
+            stepCampaignMarchTurn(this, { round: this.round });
+            // The combat dock may render before the round-start resolver.
+            if (this.phase === 'combat' && this.firstSkillChargeUnlocked && this._lastSpGrantRound !== this.round) {
+                this._lastSpGrantRound = this.round;
+                const spCap = 3 + getCampaignModifier(this, 'sp_capacity');
+                this.skillPoints = Math.min(spCap, (this.skillPoints || 0) + 1);
+            }
+        }
         this.prevRoundDamage = this.roundDamage;
         this.roundDamage = 0;
         eventBus.emit(EVENT_TYPES.UI_ROUND_NUM_UPDATE, { round: this.round });
@@ -3036,6 +3057,36 @@ phase_gathering_getRandomPegType() {
         this._gameover_triggerPhase(lastRound, breachedBy, { victory: !!victory });
     },
 
+    phase_recordCampaignBossDefeated(enemy) {
+        return recordCampaignBossDefeated(this, enemy);
+    },
+
+    phase_warnCampaignVein(terrain) {
+        if (isCampaign100fMode(this) && terrain?.marchVein && !terrain._ecaCutWarningSent) {
+            const coord = terrain.marchWorldCoord;
+            const cell = this.worldSession?.engine?.grid?.[coord?.gy]?.[coord?.gx];
+            if (cell?.crystalState === CELL_TYPE.ALPHA && !cell.dormantTicks) {
+                const preview = previewVeinCutImpact(this.worldSession, [coord]);
+                const warning = ecaEmit(this, 'carrier_cut_preview', { preview, round: this.round, silent: true });
+                if (warning) {
+                    warning.line = `当前活网 ${preview.activeBefore} 格，预计减少 ${Math.max(0, preview.activeLost)} 格；载波系数 ${Math.round(preview.factorBefore * 100)}% → ${Math.round(preview.factorAfter * 100)}%。`;
+                    warning.subline = 'A2 与 B 类加成可能衰减，基础段数和基础过载效果仍保留。';
+                    const last = this._ecaState?.history?.at(-1);
+                    if (last?.event === 'carrier_cut_preview') Object.assign(last, warning);
+                    mountEcaCompanionToast(this, warning);
+                }
+                terrain._ecaCutWarningSent = true;
+            }
+        }
+    },
+
+    phase_resolveCrystalTerrainHit(projectile, terrain) {
+        this.phase_warnCampaignVein(terrain);
+        const result = resolveProjectileTerrainHit(this, projectile, terrain);
+        if (isCampaign100fMode(this)) recordCampaignCrystalVeinDestroyed(this, terrain, result);
+        return result;
+    },
+
     phase_continueFinalizeRoundAfterRelicHooks() {
         // [DropV2] 紧急救援冷却计数器逐回合递减
         if (this.emergencyCooldown > 0) this.emergencyCooldown--;
@@ -3050,8 +3101,9 @@ phase_gathering_getRandomPegType() {
             this._phase_triggerGameOverWithCeremony(this.round - 1, null, true);
             return;
         }
+        const march = isCampaign100fMode(this);
         // [v9 里程碑2] 2) 标准局 20 回合真通关（击败第 4 位终局大首领，且尚未切入无尽模式）
-        if (!this._isTutorialRun && !this._endlessMode && this.round > 20 && !hasAliveBoss && (this._bossSpawnCount || 0) >= 4) {
+        if (!march && !this._isTutorialRun && !this._endlessMode && this.round > 20 && !hasAliveBoss && (this._bossSpawnCount || 0) >= 4) {
             this.gameOver = true;
             this._isStandardVictory = true;
             if (typeof this.sys_invalidateRunLifecycle === 'function') this.sys_invalidateRunLifecycle('gameover');
@@ -3068,7 +3120,6 @@ phase_gathering_getRandomPegType() {
             this._phase_triggerGameOverWithCeremony(this.round - 1, breachingEnemy, false);
             return;
         }
-
         document.getElementById('combat-message').innerHTML = '';
         // [BUGFIX tsk-gathering-phase-leak] 删除此处提前调用的 phase_gathering_initPachinko(true)。
         // 原 Bug：钉板在战斗结算时就被初始化，随后 sys_showRoundStartBanner() 切换到 gathering 阶段，
@@ -3736,7 +3787,7 @@ phase_gathering_getRandomPegType() {
                             const r = Number(p.radius) || 6;
                             if (p.pos.x + r >= terrain.x && p.pos.x - r <= terrain.x + terrain.width
                                 && p.pos.y + r >= terrain.y && p.pos.y - r <= terrain.y + terrain.height) {
-                                const hitRes = resolveProjectileTerrainHit(this, p, terrain);
+                                const hitRes = this.phase_resolveCrystalTerrainHit(p, terrain);
                                 if (hitRes?.overloaded) ecaEmit(this, 'prism_overload', { round: this.round });
                                 if (hitRes?.severedNetwork) ecaEmit(this, 'conduit_severed', { round: this.round });
                                 if (hitRes?.convertedToAlly) ecaEmit(this, 'pylon_converted', { round: this.round });

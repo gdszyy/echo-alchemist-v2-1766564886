@@ -49,7 +49,28 @@ const calls = {
 };
 
 function assets() {
-    const { sfx, ...unchanged } = pack;
+    const { sfx, instruments, ...unchanged } = pack;
+    assert.equal(instruments.entry, 'assets/audio/bgm_samples/bgm_samples_manifest.json');
+    assert.match(instruments.packHash, /^[a-f0-9]{64}$/);
+    assert.equal(sha(readFileSync(instruments.entry)), instruments.manifestSha256);
+    const entry = read(instruments.entry);
+    const root = 'assets/audio/bgm_samples/packs/' + instruments.packHash;
+    assert.equal(entry.manifest, root + '/bgm_samples_manifest.json');
+    assert.equal(sha(readFileSync(entry.manifest)), entry.manifestSha256);
+    const version = read(entry.manifest);
+    const counts = {bass:12,cello:16,strings:22,pluck:11,bell:10,brass:18,choir:19,perc:16};
+    for (const file of [instruments,entry,version]) {
+        assert.equal(file.packHash, instruments.packHash);
+        assert.equal(file.fileCount, 124);
+        assert.deepEqual(file.roles, counts);
+    }
+    assert.equal(version.zones.length,124);
+    for (const [role,count] of Object.entries(counts)) {
+        const dir = root + '/' + role;
+        const oggs = readdirSync(dir).filter(f => f.endsWith('.ogg')).map(f => dir + '/' + f);
+        assert.equal(oggs.length,count);
+        assert.deepEqual(oggs.sort(),version.zones.filter(z => z.role === role).map(z => z.url).sort());
+    }
     assert.equal(sha(JSON.stringify(unchanged)), 'cbc4d90aeb1d147425fbf5be4eddbc56923c88e10bfddcdbf91887539657ebfe', 'non-SFX manifest drift');
     assert.equal(Object.keys(base).length, 18);
     assert.equal(Object.keys(extended).length, 22);

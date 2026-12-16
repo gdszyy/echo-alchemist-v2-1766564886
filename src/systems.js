@@ -21,7 +21,7 @@ import { render_system } from './render_system.js';
 import { calc_utils } from './calc_utils.js';
 import { CONFIG, ENEMY_CURVE_CONFIG, SKILL_DB, RELIC_DB, POTION_SPELL_DB, CAMPAIGN_AFFIXES_DB } from './config.js';
 import { CRYSTAL_TERRAIN_DB } from './campaign/crystal_terrain_config.js';
-import { NARRATIVE_NPCS, NARRATIVE_ACTS } from './data/narrative_fragments.js';
+import { FIRST_LIFE_TRUTH_BOOK_COPY, isFirstLifeZeroSpoilerContext, NARRATIVE_NPCS, NARRATIVE_ACTS } from './data/narrative_fragments.js';
 import { getNpcPortraitDataUrl } from './ui/npc_portrait_renderer.js';
 import { getBossScheduleRound, normalizeBossKey } from './utils/boss_schedule_utils.js';
 import { Enemy, Projectile, Particle, FloatingText, CloneSpore } from './entities.js';
@@ -3009,6 +3009,27 @@ TRUTH_BOOK_DATA.transcendent = TRUTH_BOOK_TRANSCENDENT_ENTRIES.map(entry => norm
 TRUTH_BOOK_DATA.core = TRUTH_BOOK_CORE_ENTRIES.map(entry => normalizeTruthBookEntry(entry, 'core'));
 TRUTH_BOOK_DATA.v154 = TRUTH_BOOK_V154_ENTRIES.map(entry => normalizeTruthBookEntry(entry, 'v154'));
 TRUTH_BOOK_DATA.entries = buildTruthBookEntries();
+
+// 这三项的百分数是战斗参数，不是碎片结转。正文、分阶卡和演示字幕采用相同的等值写法。
+const FIRST_LIFE_RATE_ENTRIES = new Set(['truth_transcendent_wind', 'truth_skill_skill_frost_prison', 'truth_core_rune_anvil']);
+function formatFirstLifeMechanicRates(value) {
+    if (typeof value === 'string') return value.replace(/(?<![\d.])30%/g, '三成');
+    if (Array.isArray(value)) return value.map(formatFirstLifeMechanicRates);
+    if (value && Object.getPrototypeOf(value) === Object.prototype) {
+        return Object.fromEntries(Object.entries(value).map(([key, field]) => [key, formatFirstLifeMechanicRates(field)]));
+    }
+    return value;
+}
+
+const firstLifeTruthBookEntries = TRUTH_BOOK_DATA.entries.map(entry => {
+    const copy = FIRST_LIFE_TRUTH_BOOK_COPY[entry.id];
+    if (copy) {
+        // 篇章保留回合标签；旧环带档案名会暴露设施原用途。
+        const tags = copy.tags ?? (entry.id.startsWith('truth_act_') ? entry.tags.slice(0, 1) : entry.tags);
+        return { ...entry, ...copy, tags, name: copy.title, desc: copy.content };
+    }
+    return FIRST_LIFE_RATE_ENTRIES.has(entry.id) ? formatFirstLifeMechanicRates(entry) : entry;
+});
 
 // ==================== 全站防穿透浮层拦截守卫（Ver 15.1） ====================
 
@@ -8583,6 +8604,9 @@ class TruthBook {
         if (searchInput) searchInput.value = this.searchQuery;
         this.renderCategoryTabs();
         this.renderEntryList();
+        if (this.currentEntry && this.getEntryById(this.currentEntry.id) !== this.currentEntry) {
+            this.showEntry(this.currentEntry, null, { openDetail: this._isDetailOpen });
+        }
     }
 
     ensureDetailChrome() {
@@ -8809,7 +8833,9 @@ class TruthBook {
     }
 
     getEntries() {
-        if (Array.isArray(TRUTH_BOOK_DATA.entries)) return TRUTH_BOOK_DATA.entries;
+        if (Array.isArray(TRUTH_BOOK_DATA.entries)) {
+            return isFirstLifeZeroSpoilerContext(this.mainGame) ? firstLifeTruthBookEntries : TRUTH_BOOK_DATA.entries;
+        }
         const enemies = (TRUTH_BOOK_DATA.enemies || []).map(entry => normalizeTruthBookEntry(entry, 'enemy_affix'));
         const attributes = (TRUTH_BOOK_DATA.attributes || []).map(entry => normalizeTruthBookEntry(entry, 'attribute'));
         return [...enemies, ...attributes];
@@ -9062,6 +9088,8 @@ class TruthBook {
     }
 
     showEntry(entry, btnElement, options = {}) {
+        // 列表按钮或翻页可能持有上一个模式的条目，详情始终按当前认知重新取同一 ID。
+        entry = this.getEntryById(entry.id) ?? entry;
         this.currentEntry = entry;
         this.ensureDetailChrome();
         const emptyState = document.getElementById('truth-empty-state');

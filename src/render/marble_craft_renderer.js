@@ -1245,11 +1245,13 @@ export function drawUnifiedOrb(ctx, opts = {}) {
         : (Number.isFinite(opts.time) ? opts.time * 1000 : (typeof performance !== 'undefined' ? performance.now() : 0));
     const tSec = ts / 1000;
     const dimmed = !!opts.dimmed;
-    const expressRail = !!(opts.expressRail || marble?.expressRail);
+    const compact = opts.compact === true;
     const isMiracle = !!(opts.miracle || marble?.miracle || marble?.def?.miracle || recipe?._isMiracle);
 
     const tier = normalizeMarbleTier(opts.tier || opts.rarity)
         || resolveMarbleTier(isMiracle ? { miracle: true } : (marble || recipe || opts.type || 'white'));
+    const coolTier = tier === 'rare' || tier === 'epic';
+    const expressRail = !coolTier && !!(opts.expressRail || marble?.expressRail);
     const tierSpec = MARBLE_TIER_SPEC[tier] || MARBLE_TIER_SPEC.common;
 
     const elements = extractOrbElements({ ...opts, marble, recipe, miracle: isMiracle });
@@ -1284,15 +1286,16 @@ export function drawUnifiedOrb(ctx, opts = {}) {
     }
 
     // ── Layer 2: 世界坐标系品阶外光晕 + 元素自发光透射晕（绝不自转） ──
+    // @perf-impact: 稀有与史诗外晕始终按品阶着色，密道和雷电等暖色核心不能覆盖。
     if (!dimmed && opts.showRarityRing !== false) {
         // 球体本身的高饱和元素内光外溢（彻底消除发暗死板感）
         if (type !== 'white' && type !== 'normal') {
-            const elemHaloR = r * 1.32;
+            const elemHaloR = r * 1.18;
             const ehg = ctx.createRadialGradient(0, 0, r * 0.72, 0, 0, elemHaloR);
-            ehg.addColorStop(0, pal.emissive);
+            ehg.addColorStop(0, coolTier ? tierSpec.glowColor : pal.emissive);
             ehg.addColorStop(1, 'rgba(0, 0, 0, 0)');
             ctx.save();
-            ctx.globalAlpha *= tier === 'common' ? 0.34 : 0.46;
+            ctx.globalAlpha *= tier === 'common' ? 0.18 : 0.30;
             ctx.fillStyle = ehg;
             ctx.beginPath();
             ctx.arc(0, 0, elemHaloR, 0, Math.PI * 2);
@@ -1302,7 +1305,7 @@ export function drawUnifiedOrb(ctx, opts = {}) {
 
         if (tier === 'transcendent' || expressRail) {
             ctx.save();
-            const haloR = r * 1.54;
+            const haloR = r * 1.32;
             const hg = ctx.createRadialGradient(0, 0, r * 0.76, 0, 0, haloR);
             hg.addColorStop(0, expressRail ? 'rgba(254, 240, 138, 0.62)' : 'rgba(254, 240, 138, 0.50)');
             hg.addColorStop(0.55, 'rgba(103, 232, 249, 0.28)');
@@ -1312,25 +1315,25 @@ export function drawUnifiedOrb(ctx, opts = {}) {
             ctx.arc(0, 0, haloR, 0, Math.PI * 2);
             ctx.fill();
 
-            ctx.strokeStyle = `rgba(254, 240, 138, ${(0.68 + 0.30 * pulse).toFixed(2)})`;
+            ctx.strokeStyle = `rgba(254, 240, 138, ${(0.38 + 0.16 * pulse).toFixed(2)})`;
             ctx.lineWidth = Math.max(1.15, r * 0.13);
             ctx.beginPath();
             ctx.arc(0, 0, r + Math.max(1.5, r * 0.15), 0, Math.PI * 2);
             ctx.stroke();
 
-            ctx.strokeStyle = `rgba(103, 232, 249, ${(0.54 + 0.36 * (1 - pulse)).toFixed(2)})`;
+            ctx.strokeStyle = `rgba(103, 232, 249, ${(0.30 + 0.14 * (1 - pulse)).toFixed(2)})`;
             ctx.lineWidth = Math.max(0.95, r * 0.095);
             const drift = ts * 0.0013;
             for (let s = 0; s < 3; s++) {
                 const a0 = drift + (s * Math.PI * 2) / 3;
                 ctx.beginPath();
-                ctx.arc(0, 0, r + Math.max(3.0, r * 0.30), a0, a0 + 0.98);
+                ctx.arc(0, 0, r * 1.24, a0, a0 + 0.98);
                 ctx.stroke();
             }
             ctx.restore();
         } else if (tier === 'legendary') {
             ctx.save();
-            const haloR = r * 1.44;
+            const haloR = r * 1.30;
             const hg = ctx.createRadialGradient(0, 0, r * 0.80, 0, 0, haloR);
             hg.addColorStop(0, `rgba(253, 224, 71, ${(0.42 + 0.18 * pulse).toFixed(2)})`);
             hg.addColorStop(1, 'rgba(245, 158, 11, 0)');
@@ -1347,10 +1350,10 @@ export function drawUnifiedOrb(ctx, opts = {}) {
             ctx.restore();
         } else if (tier === 'epic') {
             ctx.save();
-            const haloR = r * 1.36;
+            const haloR = r * 1.26;
             const hg = ctx.createRadialGradient(0, 0, r * 0.80, 0, 0, haloR);
             hg.addColorStop(0, `rgba(216, 180, 254, ${(0.36 + 0.16 * pulse).toFixed(2)})`);
-            hg.addColorStop(0.58, `rgba(253, 224, 71, ${(0.18 + 0.10 * pulse).toFixed(2)})`);
+            hg.addColorStop(0.58, `rgba(168, 85, 247, ${(0.18 + 0.10 * pulse).toFixed(2)})`);
             hg.addColorStop(1, 'rgba(168, 85, 247, 0)');
             ctx.fillStyle = hg;
             ctx.beginPath();
@@ -1398,8 +1401,8 @@ export function drawUnifiedOrb(ctx, opts = {}) {
     ctx.globalAlpha = dimmed ? 0.56 : 1;
 
     // 史诗：淬火鎏紫秘金内嵌耀金细丝环
-    if (tier === 'epic') {
-        ctx.strokeStyle = 'rgba(254, 240, 138, 0.92)';
+    if (!compact && tier === 'epic') {
+        ctx.strokeStyle = 'rgba(243, 232, 255, 0.85)';
         ctx.lineWidth = Math.max(0.75, r * 0.07);
         ctx.beginPath();
         ctx.arc(0, 0, innerR + bezelW * 0.34, 0, Math.PI * 2);
@@ -1407,7 +1410,7 @@ export function drawUnifiedOrb(ctx, opts = {}) {
     }
 
     // 传说：皇室耀金 4 向浮雕铆钉 + 赤金嵌丝
-    if (tier === 'legendary') {
+    if (!compact && tier === 'legendary') {
         ctx.strokeStyle = 'rgba(244, 63, 94, 0.72)';
         ctx.lineWidth = Math.max(0.75, r * 0.07);
         ctx.beginPath();
@@ -1433,7 +1436,7 @@ export function drawUnifiedOrb(ctx, opts = {}) {
     }
 
     // 超凡：6 点星辉微冠铆钉
-    if (tier === 'transcendent' && r >= 6) {
+    if (!compact && tier === 'transcendent' && r >= 6) {
         const studR = innerR + bezelW * 0.52;
         const pipR = Math.max(0.75, r * 0.08);
         for (let k = 0; k < 6; k++) {
@@ -1463,7 +1466,7 @@ export function drawUnifiedOrb(ctx, opts = {}) {
 
     // 4. 世界坐标系高饱和自发光宝石核体积渐变（中心炽亮白核 -> 高饱和纯色中域 -> 透亮彩底，杜绝黑泥！）
     const baseGrad = ctx.createRadialGradient(-innerR * 0.26, -innerR * 0.28, innerR * 0.04, 0, 0, innerR * 1.06);
-    if (tier === 'transcendent' && (type === 'miracle' || type === 'rainbow')) {
+    if (!compact && tier === 'transcendent' && (type === 'miracle' || type === 'rainbow')) {
         baseGrad.addColorStop(0, '#ffffff');
         baseGrad.addColorStop(0.28, '#ffda1a');
         baseGrad.addColorStop(0.64, '#cf4aff');
@@ -1488,7 +1491,7 @@ export function drawUnifiedOrb(ctx, opts = {}) {
     }
 
     // 超凡档叠加星辉虹彩核底光
-    if (tier === 'transcendent') {
+    if (!compact && tier === 'transcendent') {
         const iriGrad = ctx.createLinearGradient(-innerR, -innerR, innerR, innerR);
         iriGrad.addColorStop(0, 'rgba(254, 240, 138, 0.26)');
         iriGrad.addColorStop(0.5, 'rgba(103, 232, 249, 0.18)');
@@ -1500,10 +1503,12 @@ export function drawUnifiedOrb(ctx, opts = {}) {
     // 5. 仅内部多元素涡流 / 元素刻纹 / 超凡棱镜刻面随物理角度自转（世界光影绝不随其旋转！）
     ctx.save();
     ctx.rotate(rot);
+    // @perf-impact: 实弹只保留一层元素徽纹，不叠加超凡棱镜刻面与闪星。
+    const emblemTier = compact ? 'common' : tier;
     if (elements.length >= 2) {
-        _drawMultiElementCore(ctx, elements, innerR, tier);
+        _drawMultiElementCore(ctx, elements, innerR, emblemTier);
     } else {
-        _drawInteriorEmblem(ctx, type, innerR, pal, tier);
+        _drawInteriorEmblem(ctx, type, innerR, pal, emblemTier);
     }
     ctx.restore();
 
@@ -1538,7 +1543,7 @@ export function drawUnifiedOrb(ctx, opts = {}) {
 
     // ── Layer 7: 世界坐标系锁定：按 5 档工艺分化的左上主高光系统（绝对不旋转！） ──
     ctx.save();
-    if (tier === 'common') {
+    if (compact || tier === 'common') {
         ctx.strokeStyle = 'rgba(255, 255, 255, 0.58)';
         ctx.lineWidth = Math.max(0.85, innerR * 0.12);
         ctx.lineCap = 'round';
@@ -1575,7 +1580,7 @@ export function drawUnifiedOrb(ctx, opts = {}) {
         _safeEllipse(ctx, -innerR * 0.35, -innerR * 0.36, Math.max(1.05, innerR * 0.25), Math.max(0.75, innerR * 0.14), -Math.PI * 0.25);
         ctx.fill();
 
-        ctx.fillStyle = 'rgba(254, 240, 138, 0.92)';
+        ctx.fillStyle = 'rgba(243, 232, 255, 0.92)';
         ctx.beginPath();
         ctx.arc(-innerR * 0.08, -innerR * 0.56, Math.max(0.75, innerR * 0.12), 0, Math.PI * 2);
         ctx.fill();
@@ -1629,8 +1634,21 @@ export function drawUnifiedOrb(ctx, opts = {}) {
     // ── Layer 9: 单弹珠自带精炼微特效（r >= 4.5 && opts.vfx !== false） ──
     // [P1 #13] 钉盘弹珠半径 = round(5.8 * p.s)：p.s < 1.03 时 r 落在 4.5–5.x，旧门槛 r >= 6
     // 会让 19 种元素微特效全部静默跳过。门槛放宽到 4.5，4.5 <= r < 6 走 1–2px 简化档（见函数内 compact）。
+    // @perf-impact: 蓝、紫品阶只在镶边内补一笔同色反光，不派发暖色元素火花。
     if (!dimmed && opts.vfx !== false && r >= 4.5) {
-        if (elements.length > 0) {
+        if (coolTier) {
+            ctx.strokeStyle = tierSpec.ringStops[1];
+            ctx.lineWidth = Math.max(0.6, r * 0.06);
+            ctx.beginPath();
+            ctx.arc(0, 0, r - bezelW * 0.5, 0.18, 0.52 + 0.22 * pulse);
+            ctx.stroke();
+            if (r >= 6) {
+                ctx.strokeStyle = tierSpec.ringRim;
+                ctx.beginPath();
+                ctx.arc(0, 0, r - bezelW * 0.5, 0.18, 0.30);
+                ctx.stroke();
+            }
+        } else if (elements.length > 0) {
             _drawSingleElementMicroVfx(ctx, elements[0].key, r, tSec, false);
             if (elements.length >= 2) {
                 _drawSingleElementMicroVfx(ctx, elements[1].key, r, tSec, true);

@@ -1,10 +1,11 @@
 #marble-shop-dialog {
+    /* 未加载 UI kit 时的原版高对比色对。套件在主按钮上接管这两个局部变量。 */
     --shop-ink: #151419;
-    --shop-panel: #231f22;
-    --shop-stroke: #827057;
-    --shop-text: #f4ecd8;
-    --shop-muted: #ddd1b8;
     --shop-amber: #ffd98c;
+    --shop-panel: var(--ea-surface-2);
+    --shop-stroke: var(--ea-border-default);
+    --shop-text: var(--ea-text-primary);
+    --shop-muted: var(--ea-text-muted);
     position: fixed;
     inset: 0;
     box-sizing: border-box;
@@ -16,9 +17,11 @@
     padding: 0;
     overflow: hidden;
     color: var(--shop-text);
-    background: var(--shop-ink);
-    border: 2px solid var(--shop-stroke);
-    font: inherit;
+    background: var(--ea-stone-face);
+    border: 1px solid var(--ea-iron-edge);
+    border-radius: 6px;
+    box-shadow: var(--ea-stone-shadow), 0 12px 44px rgb(0 0 0 / 65%);
+    font: 600 1rem/1.5 var(--ea-font-ui);
     text-align: start;
 }
 
@@ -60,7 +63,7 @@
 }
 
 .marble-shop-balance {
-    color: var(--shop-amber);
+    color: var(--ea-warning, var(--shop-amber));
 }
 
 .marble-shop-tabs {
@@ -68,7 +71,8 @@
     grid-template-columns: 1fr 1fr;
     gap: 8px;
     padding: 8px 16px;
-    border-bottom: 1px solid var(--shop-stroke);
+    border-bottom: 1px solid #947443;
+    box-shadow: 0 3px 8px rgb(0 0 0 / 28%);
 }
 
 .marble-shop-main {
@@ -99,40 +103,48 @@
     padding: 6px 12px;
     border: 1px solid var(--shop-stroke);
     color: var(--shop-text);
-    background: var(--shop-panel);
+    background: var(--ea-iron-face);
+    background-color: var(--shop-panel);
+    border-radius: 5px;
+    box-shadow: var(--ea-iron-shadow);
     font: inherit;
     cursor: pointer;
 }
 
 #marble-shop-dialog button[aria-pressed='true'] {
-    color: var(--shop-amber);
-    border-color: var(--shop-amber);
+    color: var(--ea-text-primary) !important;
+    border: 2px solid var(--ea-border-selected) !important;
+    background: var(--ea-stone-face) !important;
+    border-image: none !important;
+    box-shadow: var(--ea-iron-shadow), 0 0 10px rgb(239 199 90 / 23%);
 }
-
 #marble-shop-dialog .marble-shop-primary {
-    font-weight: 650;
+    min-height: 48px;
 }
-
-#marble-shop-dialog .marble-shop-primary:not(:disabled) {
-    color: var(--shop-ink);
-    background: var(--shop-amber);
-}
-
-/* The shared pixel frame paints its own dark fill. Keep the shop's light primary face. */
+#marble-shop-dialog .marble-shop-primary:not(:disabled),
 html.art-pixel.px-kit-ready #marble-shop-dialog .marble-shop-primary:not(:disabled) {
+    font-weight: 700;
     color: var(--shop-ink) !important;
     background: var(--shop-amber) !important;
+    background-image: var(--ea-jade-glaze, none) !important;
+    border: 2px solid var(--ea-cta-primary-border) !important;
     border-image: none !important;
-    border-color: #fff0b8 #a16d29 #765026 #ffe29a !important;
+    box-shadow: var(--ea-jade-shadow);
+    text-shadow: none !important;
 }
-
 #marble-shop-dialog button:disabled {
-    color: var(--shop-muted);
+    background: var(--ea-iron-face) !important;
+    color: var(--ea-text-secondary) !important;
+    border: 1px solid var(--ea-iron-edge) !important;
+    border-image: none !important;
+    box-shadow: var(--ea-iron-shadow);
+    opacity: 1 !important;
+    filter: none !important;
     cursor: default;
 }
 
 #marble-shop-dialog :is(button, select, summary, input, .marble-shop-result-panel):focus-visible {
-    outline: 3px solid var(--shop-amber);
+    outline: 2px dashed var(--alch-focus);
     outline-offset: 2px;
 }
 
@@ -144,8 +156,10 @@ html.art-pixel.px-kit-ready #marble-shop-dialog .marble-shop-primary:not(:disabl
 
 .marble-shop-odds {
     padding: 0 10px 10px;
-    border: 1px solid var(--shop-stroke);
-    background: var(--shop-panel);
+    border: 1px solid var(--ea-iron-edge);
+    border-radius: 5px;
+    background: var(--ea-surface-1, var(--shop-ink));
+    box-shadow: var(--ea-inset-shadow);
 }
 
 .marble-shop-odds summary {
@@ -191,7 +205,7 @@ html.art-pixel.px-kit-ready #marble-shop-dialog .marble-shop-primary:not(:disabl
     width: 16px;
     height: 16px;
     border: 1px solid var(--shop-stroke);
-    background: var(--shop-ink);
+    background: var(--ea-surface-1, var(--shop-ink));
     transform: rotate(45deg);
 }
 
@@ -202,25 +216,30 @@ html.art-pixel.px-kit-ready #marble-shop-dialog .marble-shop-primary:not(:disabl
     gap: 4px;
     padding: 8px;
     border: 1px solid var(--shop-rarity, var(--shop-stroke));
-    background: var(--shop-panel);
+    border-radius: 5px;
+    background: var(--ea-stone-face);
+    box-shadow: var(--ea-stone-shadow);
     font-size: .83rem;
     overflow-wrap: anywhere;
 }
 
-#marble-shop-dialog [data-rarity='common'] { --shop-rarity: #ded6cd; }
-#marble-shop-dialog [data-rarity='rare'] { --shop-rarity: #a7d4ff; }
-#marble-shop-dialog [data-rarity='epic'] { --shop-rarity: #dfbdff; }
-#marble-shop-dialog [data-rarity='legendary'] { --shop-rarity: #ffe0a1; }
+#marble-shop-dialog [data-rarity='common'] { --shop-rarity: var(--ea-rarity-common); }
+#marble-shop-dialog [data-rarity='rare'] { --shop-rarity: var(--ea-rarity-rare); }
+#marble-shop-dialog [data-rarity='epic'] { --shop-rarity: var(--ea-rarity-epic); }
+#marble-shop-dialog [data-rarity='legendary'] { --shop-rarity: var(--ea-rarity-legendary); }
+#marble-shop-dialog [data-rarity='transcendent'] { --shop-rarity: var(--ea-rarity-transcendent); }
 
 .marble-shop-tier,
 .marble-shop-odds dt {
-    color: var(--shop-rarity, var(--shop-text));
+    color: var(--shop-text);
+    padding-inline-start: 6px;
+    border-inline-start: 3px solid var(--shop-rarity, var(--shop-stroke));
 }
 
 .marble-shop-status {
     padding: 8px 16px;
-    color: var(--shop-amber);
-    background: var(--shop-panel);
+    color: var(--ea-warning, var(--shop-amber));
+    background: var(--ea-stone-face);
     border-top: 1px solid var(--shop-stroke);
 }
 

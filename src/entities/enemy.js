@@ -27,7 +27,8 @@ import { createSpriteRenderer } from '../render/sprite_renderer.js'; // [Phase 5
 import { resolveDynamicEnemyOverlayPaths, resolveEnemyVisualAsset } from '../data/enemy_visual_assets.js';
 import { getBossVulnerabilityOverlayPath, resolveBossVulnerabilityStateId } from '../data/boss_vulnerability_assets.js';
 import { isPixelArtMode } from '../render/art_mode.js';
-import { pxDrawEnemy, getEnemyContactFrame } from '../pixel/enemy_render.js';
+import { BOSS_HP, drawHpBackground, pxDrawEnemy, getEnemyContactFrame, tickEnemyHpReveal } from '../pixel/enemy_render.js';
+import { scanHpInterior } from '../pixel/enemy_sprites.js';
 import { getBossNextActionPreview, executeBossSignatureTurnAction } from '../combat/boss_turn_actions.js';
 // [Ver 17.2] 毒伤斐波那契折算（契约 D）。命名空间导入：缩放引擎并行落地期间也不会链接失败。
 import * as AttrScalingV2 from '../combat/attribute_scaling.js';
@@ -38,9 +39,20 @@ import {
     getTerrainGridMetrics,
 } from '../combat/crystal_terrain_system.js';
 import { ecaEmit } from '../campaign/eca_companion.js';
+import { isCampaign100fMode } from '../campaign/campaign_meta_economy.js';
+import { getCampaignModifier } from '../campaign/campaign_meta_talents.js';
+import { computeElementDamageMultiplier, SOFT_RESIST_FLOOR } from '../world_march/enemy_element_mechanics.js';
 import { showEnemyTransfer } from '../pixel/enemy_links.js';
 import { drawEnemyHealingFeedback } from '../render/enemy_healing_feedback.js';
 import { recordEnemyHealing, rememberFrostSeamSource, frostSeamSource, tickEnemyHealing } from '../combat/enemy_healing.js';
+
+function campaignFirstWaveAdvance(game, amount) {
+    if (amount <= 0 || game?.isEnemyTurn !== true || Number(game.round) !== 1 || !isCampaign100fMode(game)) {
+        return amount;
+    }
+    const multiplier = Math.max(0, Math.min(1, 1 + getCampaignModifier(game, 'defense_line')));
+    return amount * multiplier;
+}
 
 const TELEGRAPH_ICON_AFFIX_BY_KEY = {
     devourer_maw: 'devour',
@@ -226,55 +238,17 @@ function _hexToRgba(hex, alpha) {
     return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
+const canvasHpInteriors = new WeakMap();
+
+// 位图模式的首领身份色只染入 1px 内壁，液柱和香槟金液面与像素模式一致。
 const BOSS_HP_THEME_PALETTE = {
-    ignis: {
-        fill: '#f97316',
-        slotTop: 'rgba(154, 67, 20, 0.10)',
-        slotBottom: 'rgba(67, 20, 7, 0.18)',
-    },
-    glacies: {
-        fill: '#06b6d4',
-        slotTop: 'rgba(14, 116, 144, 0.10)',
-        slotBottom: 'rgba(8, 47, 73, 0.18)',
-    },
-    mikro: {
-        fill: '#22c55e',
-        slotTop: 'rgba(21, 128, 61, 0.10)',
-        slotBottom: 'rgba(5, 46, 22, 0.18)',
-    },
-    devourer: {
-        fill: '#8b5cf6',
-        slotTop: 'rgba(109, 40, 217, 0.10)',
-        slotBottom: 'rgba(46, 16, 101, 0.18)',
-    },
-    viridis: {
-        fill: '#84cc16',
-        slotTop: 'rgba(77, 124, 15, 0.10)',
-        slotBottom: 'rgba(26, 46, 5, 0.18)',
-    },
-    tesla: {
-        fill: '#60a5fa',
-        slotTop: 'rgba(37, 99, 235, 0.10)',
-        slotBottom: 'rgba(23, 37, 84, 0.18)',
-    },
-    chimera: {
-        fill: '#d946ef',
-        slotTop: 'rgba(190, 24, 93, 0.10)',
-        slotBottom: 'rgba(76, 5, 25, 0.18)',
-    },
-    ouroboros: {
-        fill: '#facc15',
-        slotTop: 'rgba(202, 138, 4, 0.10)',
-        slotBottom: 'rgba(66, 32, 6, 0.18)',
-    },
+    ignis: '#f97316', glacies: '#06b6d4', mikro: '#22c55e', devourer: '#8b5cf6',
+    viridis: '#84cc16', tesla: '#60a5fa', chimera: '#d946ef', ouroboros: '#facc15',
 };
 
 function _getBossHpThemePalette(bossType) {
-    return BOSS_HP_THEME_PALETTE[bossType] || {
-        fill: '#dc2626',
-        slotTop: 'rgba(96, 28, 44, 0.06)',
-        slotBottom: 'rgba(40, 8, 16, 0.14)',
-    };
+    const tint = BOSS_HP_THEME_PALETTE[bossType];
+    return tint ? { ...BOSS_HP, wall: lerpColor(BOSS_HP.wall, tint, 0.08) } : BOSS_HP;
 }
 
 const MINION_COLLISION_FRAME_ASSETS = {
@@ -589,7 +563,7 @@ class Enemy {
 
         // --- [新增/修改] 血条动画相关 ---
         this.displayHp = this.hp;      // 真实血条的显示值 (平滑过渡)
-        this.delayedHp = this.hp;      // 白色延迟血条的值
+        this.delayedHp = this.hp;      // 余烬延迟带的值
         this.greenHp = this.hp;        // [新增] 绿色回血血条的值
         this.whiteBarTimer = 0;        // 延迟缓冲计时器
         this.greenBarTimer = 0;        // [新增] 绿色回血计时器
@@ -609,6 +583,8 @@ class Enemy {
         this._adaptiveRuneLastReason = null;
         // [架构] elite/boss 由 spawn_system.js 通过 e.type 直接赋值，不再从 affixes 隐式转换
         this.hitTimer = 0;
+        this._hpRevealTimer = 0;
+        this._hpReveal = 0;
         this._hitFlashTimer = 0;
         this.dropTargetY = y;
         this.justSpawned = true;
@@ -1073,16 +1049,19 @@ class Enemy {
         if (!g) return false;
         const rowH = Math.max(1, v154Num(g.enemyHeight, this.height || 40));
         const startY = this.dropTargetY;
+        const forwardDistance = campaignFirstWaveAdvance(g, rowH * 2);
+        const returnDistance = campaignFirstWaveAdvance(g, rowH);
         const blockedAhead = typeof g.calc_isAreaOccupied === 'function'
-            && g.calc_isAreaOccupied(this.pos.x, startY + rowH * 2, this.width * 0.8, this.height * 0.8, this);
+            && g.calc_isAreaOccupied(this.pos.x, startY + forwardDistance, this.width * 0.8, this.height * 0.8, this);
         if (blockedAhead) return this.advance(rowH, g);
         this._jumpFxTimer = Math.max(this._jumpFxTimer || 0, 16);
         this._jumpFxDuration = 30;
         this._jumpFxRows = 2;
         this._jumpFxStartY = startY;
-        this._jumpFxTargetY = startY + rowH;
-        this.advance(rowH * 2, g);
-        this.advance(-rowH, g);
+        this._jumpFxTargetY = startY + forwardDistance - returnDistance;
+        const advanced = this.advance(rowH * 2, g);
+        if (!advanced && isCampaign100fMode(g)) return false;
+        this.advance(-returnDistance, g);
         return true;
     }
 
@@ -1570,6 +1549,8 @@ class Enemy {
 
     update(timeScale, game) {
         if (!this.active) return;
+        // @perf-impact: 仅更新像素本体的透视计时，不写入生命、受击或延迟带数值。
+        if (isPixelArtMode()) tickEnemyHpReveal(this, timeScale);
         if (this.bossType === 'devourer') this._ensureDevourerBodyCollisionShape();
         tickEnemyHealing(this, game, timeScale);
         this._tickExplosionKnockback(timeScale);
@@ -1737,7 +1718,7 @@ class Enemy {
             this.hpDropTimer = 0;
         }
 
-        // 2. 白色延迟血条逻辑 (White Bar)
+        // 2. 余烬延迟血条逻辑
         if (this.whiteBarTimer > 0) {
             this.whiteBarTimer--;
         } else {
@@ -1746,7 +1727,7 @@ class Enemy {
                 this.delayedHp = this.displayHp;
             }
         }
-        // 治疗时，白条跟随真实血条上涨，不应滞后
+        // 治疗时，延迟带跟随真实血条上涨，不应滞后
         if (this.delayedHp < this.displayHp) {
             this.delayedHp = this.displayHp;
         }
@@ -2039,6 +2020,9 @@ class Enemy {
     advance(amount, game = null) {
         if (!Number.isFinite(amount) || amount === 0) return false;
         const g = game || this.combatHost || (typeof globalThis !== 'undefined' ? globalThis.game : null);
+        const requestedAmount = amount;
+        amount = campaignFirstWaveAdvance(g, amount);
+        const campaignSlowed = requestedAmount > 0 && amount < requestedAmount;
 
         // [Ver 13.1] 冰棺路障检测（同列正下方存活 icePillar 阻挡普通/精英下移 1 次，Boss 免疫并直接碾碎）
         if (amount > 0 && g && Array.isArray(g.icePillars) && g.icePillars.length > 0) {
@@ -2081,7 +2065,7 @@ class Enemy {
             this._windSlowTurns = Math.max(0, this._windSlowTurns - 1);
             effectiveAmount = Math.max(1, Math.round(amount * 0.7));
             this._windSlowOffGrid = true;
-        } else if (amount > 0 && this._windSlowOffGrid && g) {
+        } else if (amount > 0 && !campaignSlowed && this._windSlowOffGrid && g) {
             const m = _getCombatGridMetrics(g);
             const spanRows = Math.max(1, Math.round((this.height || m.h) / m.h));
             const baseOffsetY = m.topY + (spanRows - 1) * m.h * 0.5;
@@ -2094,6 +2078,7 @@ class Enemy {
             const occupied = typeof g.calc_isAreaOccupied === 'function'
                 && g.calc_isAreaOccupied(this.pos.x, snappedY, this.width * 0.8, this.height * 0.8, this);
             if (!occupied) {
+                if (g.combat_blockAdvanceWithBetaGolem?.(this, snappedY - this.dropTargetY)) return false;
                 this.dropTargetY = snappedY;
                 this._windSlowOffGrid = false;
                 return true;
@@ -2105,6 +2090,7 @@ class Enemy {
             }
         }
 
+        if (g?.combat_blockAdvanceWithBetaGolem?.(this, effectiveAmount)) return false;
         this.dropTargetY += effectiveAmount;
         return true;
     }
@@ -2389,7 +2375,7 @@ class Enemy {
     _tryResolveDefenseBarrierMove(game, moveAmount) {
         if (!game || (game.playerShield || 0) <= 0 || !Number.isFinite(game.defeatLineY)) return false;
         const barrierY = game.defeatLineY - this.height / 2;
-        const targetY = this.dropTargetY + moveAmount;
+        const targetY = this.dropTargetY + campaignFirstWaveAdvance(game, moveAmount);
         if (targetY < barrierY) return false;
 
         if (this.dropTargetY < barrierY - 1) {
@@ -4231,7 +4217,7 @@ class Enemy {
                 // 3. 同步缩放视觉血条 (Visual Bars Sync)
                 // 确保动画平滑，不会出现血条突然跳满的情况
                 this.displayHp *= ratio;
-                this.delayedHp *= ratio; // 白条也同步
+                this.delayedHp *= ratio; // 延迟带也同步
                 this.greenHp *= ratio;   // 绿条也同步
 
                 // 4. 视觉反馈 (Floating Text)
@@ -4545,7 +4531,7 @@ class Enemy {
                 return;
             }
             const moveAmount = game.enemyHeight;
-            const targetY = this.dropTargetY + moveAmount;
+            const targetY = this.dropTargetY + campaignFirstWaveAdvance(game, moveAmount);
             const isBlocked = game.calc_isAreaOccupied(this.pos.x, targetY, this.width * 0.8, this.height * 0.8, this);
             if (this._tryResolveDefenseBarrierMove(game, moveAmount)) {
                 return;
@@ -4560,9 +4546,10 @@ class Enemy {
                         effectiveJumpRows = this._berserkedJumpRows || effectiveJumpRows;
                     }
                     const jumpStartY = this.dropTargetY;
-                    const jumpTargetY = jumpStartY + (moveAmount * effectiveJumpRows);
+                    const jumpDistance = campaignFirstWaveAdvance(game, moveAmount * effectiveJumpRows);
+                    const jumpTargetY = jumpStartY + jumpDistance;
                     const isJumpBlocked = game.calc_isAreaOccupied(this.pos.x, jumpTargetY, this.width * 0.8, this.height * 0.8, this)
-                        || (this.type !== 'boss' && this._findBlockingIcePillars(game, moveAmount * effectiveJumpRows).length > 0);
+                        || (this.type !== 'boss' && this._findBlockingIcePillars(game, jumpDistance).length > 0);
                     if (!isJumpBlocked) {
                         this._startJumpFx(effectiveJumpRows, jumpStartY, jumpTargetY);
                         this.advance(moveAmount * effectiveJumpRows, game);
@@ -4785,7 +4772,7 @@ class Enemy {
         // haste 词条：额外触发一次移动
         const _doMoveP = () => {
             const moveAmount = game.enemyHeight;
-            const targetY = this.dropTargetY + moveAmount;
+            const targetY = this.dropTargetY + campaignFirstWaveAdvance(game, moveAmount);
             const isBlocked = game.calc_isAreaOccupied(this.pos.x, targetY, this.width * 0.8, this.height * 0.8, this);
             const _overlapsProjected = (ax, ay, aw, ah, other, otherY = null) => {
                 const bx = other.pos.x;
@@ -4807,10 +4794,11 @@ class Enemy {
                 const pushedSet = new Set([this]);
                 const pushOrder = [];
                 const canPush = (mover) => {
-                    const nextY = mover.dropTargetY + moveAmount;
+                    const moveDistance = campaignFirstWaveAdvance(game, moveAmount);
+                    const nextY = mover.dropTargetY + moveDistance;
                     if (nextY + mover.height * 0.5 > game.height) return false;
                     if (mover.type !== 'boss' && typeof mover._findBlockingIcePillars === 'function'
-                        && mover._findBlockingIcePillars(game, moveAmount).length > 0) {
+                        && mover._findBlockingIcePillars(game, moveDistance).length > 0) {
                         return false;
                     }
                     const blockers = _findProjectedBlockers(mover, nextY, pushedSet);
@@ -4847,9 +4835,10 @@ class Enemy {
                         effectiveJumpRows = this._berserkedJumpRows || effectiveJumpRows;
                     }
                     const jumpStartY = this.dropTargetY;
-                    const jumpTargetY = jumpStartY + (moveAmount * effectiveJumpRows);
+                    const jumpDistance = campaignFirstWaveAdvance(game, moveAmount * effectiveJumpRows);
+                    const jumpTargetY = jumpStartY + jumpDistance;
                     const isJumpBlocked = game.calc_isAreaOccupied(this.pos.x, jumpTargetY, this.width * 0.8, this.height * 0.8, this)
-                        || (this.type !== 'boss' && this._findBlockingIcePillars(game, moveAmount * effectiveJumpRows).length > 0);
+                        || (this.type !== 'boss' && this._findBlockingIcePillars(game, jumpDistance).length > 0);
                     if (!isJumpBlocked) {
                         this._startJumpFx(effectiveJumpRows, jumpStartY, jumpTargetY);
                         this.advance(moveAmount * effectiveJumpRows, game);
@@ -6460,6 +6449,38 @@ class Enemy {
         this.scanFeedbackTimer = 1.0;
     }
 
+    // @perf-impact: 位图回退共用整数色带。缓存首领分段色阶，不再分配槽底、侧壁或液面渐变。
+    _drawHpBackground(ctx, w, h) {
+        let palette = BOSS_HP;
+        if (this.type === 'boss') {
+            const _slotCacheKey = `boss:${this.bossType || 'default'}`;
+            if (!this._cachedSlotGrad || this._cachedSlotGradType !== _slotCacheKey) {
+                this._cachedSlotGrad = _getBossHpThemePalette(this.bossType);
+                this._cachedSlotGradType = _slotCacheKey;
+            }
+            palette = this._cachedSlotGrad;
+        }
+        // 仅取原有裁剪路径和碰撞框内完整的像素，奇数、分数尺寸均向内取整。环径不能扩大占位。
+        const halfW = Math.floor(Math.min(w, this.width) / 2);
+        const halfH = Math.floor(Math.min(h, this.height) / 2);
+        if (halfW < 1 || halfH < 1) return;
+        const arc = this.collisionShape === 'arc' ? this.collisionData : null;
+        const outer = arc ? arc.radius + arc.thickness / 2 : Infinity;
+        const inner = arc ? Math.max(0, arc.radius - arc.thickness / 2) : 0;
+        let slot = canvasHpInteriors.get(this);
+        if (!slot || slot.w !== halfW * 2 || slot.h !== halfH * 2 || slot.inner !== inner || slot.outer !== outer) {
+            slot = scanHpInterior(halfW * 2, halfH * 2, (x, y) => {
+                if (!arc) return true;
+                const dx = Math.abs(x + 0.5 - halfW), dy = Math.abs(y + 0.5 - halfH);
+                return Math.hypot(dx + 0.5, dy + 0.5) <= outer && Math.hypot(dx - 0.5, dy - 0.5) >= inner;
+            });
+            slot.inner = inner;
+            slot.outer = outer;
+            canvasHpInteriors.set(this, slot);
+        }
+        drawHpBackground(ctx, this, -halfW, -halfH, slot, palette);
+    }
+
     // [核心修改] 绘制方法：修复冰冻视觉过大和边缘粗糙问题
     // @section:draw_entry_and_perf_check - 绘制入口与性能等级检查
     draw(ctx) {
@@ -6602,189 +6623,30 @@ class Enemy {
         } else {
             ctx.roundRect(-w/2, -h/2, w, h, r);
         }
-        // @perf-impact: 容器背景由实色改为线性渐变（每帧 1 个 LinearGradient/敌人）
-        // [玻璃质感] 容器底色采用顶亮底深的微弱玻璃渐变，模拟环境光自上而下
-        // 衰减；总体 alpha 降低，避免大面积纯色显得廉价，让 game-container 的
-        // 径向背景充分透出，强化"半透明面板嵌在战场上"的高级质感。
-        // @perf-impact: 容器背景渐变按实例缓存（色标静态，仅依赖 h）- 消除每帧每敌 1 个 LinearGradient 分配
-        if (!this._usesEliteGolemAffixComboSprite) {
-            if (!this._cachedBgGrad || this._cachedBgGradH !== h) {
-                const _bg = ctx.createLinearGradient(0, -h/2, 0, h/2);
-                _bg.addColorStop(0, 'rgba(30, 41, 59, 0.04)');
-                _bg.addColorStop(1, 'rgba(8, 14, 26, 0.12)');
-                this._cachedBgGrad = _bg;
-                this._cachedBgGradH = h;
-            }
-            ctx.fillStyle = this._cachedBgGrad;
-            ctx.fill();
-        }
-        // [增强对比 #4] 在裁剪之前先给容器外缘绘制一圈柔光描边，
-        // 让敌人在与背景同色的「液态」战场上仍能识别轮廓（精英/Boss 尤其关键）。
-        // 由于 ctx.clip() 之后描边会被裁剪一半，这里预先绘制可保留完整外缘。
-        // [柔化] 外缘轮廓改为更柔的辉光：降低描边 alpha，让轮廓融入背景而不是
-        // 像贴上去的环。shadowBlur 略增以补偿亮度损失，整体感觉更"渗出"而非"切边"。
-        if (!collisionFrameCandidate && !this._usesEliteGolemAffixComboSprite) {
-            ctx.save();
-            ctx.shadowColor = (this.type === 'boss') ? 'rgba(239, 68, 68, 0.55)'
-                             : (this.type === 'elite') ? 'rgba(168, 85, 247, 0.50)'
-                             : 'rgba(148, 163, 184, 0.32)';
-            ctx.shadowBlur = _sb((this.type === 'boss') ? 22 : (this.type === 'elite') ? 16 : 9);
-            ctx.strokeStyle = (this.type === 'boss') ? 'rgba(239, 68, 68, 0.55)'
-                             : (this.type === 'elite') ? 'rgba(196, 152, 255, 0.50)'
-                             : 'rgba(203, 213, 225, 0.42)';
-            ctx.lineWidth = (this.type === 'boss') ? 2.5 : 1.6;
-            ctx.stroke();
-            ctx.restore();
-        }
         // [HUD-fix] 将身体裁剪包裹进一个独立的 save 作用域（S_clip），
         // 这样血量数字 + 护盾标记能在裁剪结束后、仍处于 S1 呼吸/倾斜变换内
         // 绘制，从而"贴在敌人身上却不被身体轮廓裁掉"。
         ctx.save(); // [S_clip] 身体裁剪作用域开始
         ctx.clip();
 
+        // @perf-impact: 先铺实色血槽，再轻叠既有材质。命中效果与 HUD 仍在各自的上层绘制。
+        this._drawHpBackground(ctx, w, h);
         if (!this._usesEliteGolemAffixComboSprite) {
-
-         // === Layer 1.5: 底层纹理 (预计算 OffscreenCanvas) ===
         if (this._textureCanvas) {
+            ctx.save();
+            ctx.globalAlpha *= 0.22;
             ctx.drawImage(this._textureCanvas, -w/2, -h/2);
+            ctx.restore();
         }
-
-        // === Layer 1.6: 词缀组合身份色调叠加 ===
-        // 每种词缀组合有唯一的微弱色调，让玩家能通过视觉氛围感知词缀类型
         if (this.affixes && this.affixes.length > 0 && this.type !== 'boss') {
-            const _tintColor = this._getAffixTintColor();
-            if (_tintColor) {
+            const tint = this._getAffixTintColor();
+            if (tint) {
                 ctx.save();
-                ctx.globalAlpha = 0.16;
-                const _tintGrad = ctx.createLinearGradient(0, -h/2, 0, h/2);
-                _tintGrad.addColorStop(0, _tintColor);
-                _tintGrad.addColorStop(1, 'rgba(0,0,0,0)');
-                ctx.fillStyle = _tintGrad;
-                ctx.fillRect(-w/2, -h/2, w, h);
+                ctx.globalAlpha *= 0.06;
+                ctx.fillStyle = tint;
+                ctx.fillRect(-Math.floor(w / 2), -Math.floor(h / 2), Math.round(w), Math.round(h));
                 ctx.restore();
             }
-        }
-
-        // === Layer 2: 液体血条 (含延迟白条) ===
-        // [修改] 血量从上往下扣除：满血时占满整个容器，血量减少时从顶部开始消失，
-        // 残余血量沉在底部，类似液面下降的视觉。
-
-        // A. 计算高度比例
-        const hpRatio = Math.max(0, Math.min(1, this.displayHp / this.maxHp));
-        const whiteRatio = Math.max(0, Math.min(1, this.delayedHp / this.maxHp)); // 白色条比例
-        const greenRatio = Math.max(0, Math.min(1, this.greenHp / this.maxHp));   // 绿色条比例
-
-        const _hpBarBottom = h/2; // 血条底部 Y（贴住容器底部）
-
-        const fillHeight = h * hpRatio;
-        const whiteHeight = h * whiteRatio; // 白色条高度
-        const greenHeight = h * greenRatio; // 绿色条高度
-
-        // 锚定底部：fillY = bottom - height，血量减少时顶部下沉
-        const fillY = _hpBarBottom - fillHeight;
-        const whiteY = _hpBarBottom - whiteHeight;
-        const greenY = _hpBarBottom - greenHeight;
-
-        // @perf-impact: 空槽改为线性渐变（每帧 1 个 LinearGradient/敌人）
-        // [玻璃质感] 空槽保留类型色调（普通/精英/Boss）但改为顶浅底深的微弱渐变，
-        // 进一步打散纯色面，提升透明感与体积感。alpha 进一步降低，让背景透出更多。
-        const _bossHpTheme = this.type === 'boss' ? _getBossHpThemePalette(this.bossType) : null;
-        let _slotTop, _slotBottom;
-        let _slotCacheKey = this.type;
-        if (this.type === 'elite') {
-            _slotTop = 'rgba(76, 48, 122, 0.05)';
-            _slotBottom = 'rgba(28, 14, 52, 0.12)';
-        } else if (this.type === 'boss') {
-            _slotTop = _bossHpTheme.slotTop;
-            _slotBottom = _bossHpTheme.slotBottom;
-            _slotCacheKey = `boss:${this.bossType || 'default'}`;
-        } else {
-            _slotTop = 'rgba(40, 52, 74, 0.04)';
-            _slotBottom = 'rgba(12, 18, 30, 0.10)';
-        }
-        // @perf-impact: 空槽渐变按实例缓存；Boss 额外按 bossType 缓存主题色，不新增 draw call 或渐变数量。
-        if (!this._cachedSlotGrad || this._cachedSlotGradH !== h || this._cachedSlotGradType !== _slotCacheKey) {
-            const _sg = ctx.createLinearGradient(0, -h/2, 0, h/2);
-            _sg.addColorStop(0, _slotTop);
-            _sg.addColorStop(1, _slotBottom);
-            this._cachedSlotGrad = _sg;
-            this._cachedSlotGradH = h;
-            this._cachedSlotGradType = _slotCacheKey;
-        }
-        ctx.fillStyle = this._cachedSlotGrad;
-        ctx.fillRect(-w/2, -h/2, w, h);
-
-        // B. 绘制白色延迟条 (在彩色条底下)
-        if (whiteRatio > hpRatio) {
-            const damageTrailHeight = Math.max(0, fillY - whiteY);
-            ctx.fillStyle = CONFIG.enemyRender.delayedDamageTrailColor || '#fca5a5';
-            ctx.globalAlpha = Math.max(CONFIG.enemyRender.delayedDamageTrailAlpha ?? 0.18, 0.34);
-            ctx.fillRect(-w/2, whiteY, w, damageTrailHeight);
-            ctx.globalAlpha = 1.0;
-        }
-
-        // [新增] B2. 绘制绿色回血条 (在彩色条底下)
-        if (greenRatio > hpRatio) {
-            ctx.fillStyle = '#4ade80'; // 亮绿色
-            ctx.globalAlpha = 0.6;
-            ctx.fillRect(-w/2, greenY, w, greenHeight);
-            ctx.globalAlpha = 1.0;
-        }
-
-        // C. 绘制真实彩色条 (盖在白条上面)
-        // [增强对比] 加深基础血色，并与外部背景拉开差异。
-        let baseColor = '#64748b';                  // 普通：石板蓝（更亮）
-        if (this.type === 'elite') baseColor = '#7c3aed'; // 精英：饱和紫
-        if (this.type === 'boss') baseColor = (_bossHpTheme && _bossHpTheme.fill) || '#dc2626';
-
-        // 温度变色逻辑
-        if (this.temp > 0) {
-            const t = Math.min(1, this.temp / 34);
-            baseColor = lerpColor(baseColor, '#ea580c', t);
-        } else if (this.temp < 0) {
-            const t = Math.min(1, Math.abs(this.temp) / 34);
-            baseColor = lerpColor(baseColor, '#0891b2', t);
-        }
-
-        // @perf-impact: HP 填充由实色改为线性渐变（每帧 1-2 个 LinearGradient/敌人）
-        // [液体质感] 整体降饱和让本体色不再像塑料贴片，再叠加：
-        //  - 垂直渐变（顶部高光 → 中段本体 → 底部深处）
-        //  - 横向侧边内阴影（左右两侧暗化，模拟容器曲率，避免 HP 像一张平面贴片）
-        if (fillHeight > 0.5) {
-            // 整体降饱和：与中性灰混合 ~18%，把饱和原色推回"染了色的液体"质感
-            const _hpBody = lerpColor(baseColor, '#3a4658', 0.18);
-            const _hpHighlight = lerpColor(_hpBody, '#ffffff', 0.16);
-            const _hpShadow = lerpColor(_hpBody, '#000000', 0.42);
-            const _hpGrad = ctx.createLinearGradient(0, fillY, 0, fillY + fillHeight);
-            _hpGrad.addColorStop(0, _hpHighlight);
-            _hpGrad.addColorStop(0.18, _hpBody);
-            _hpGrad.addColorStop(1, _hpShadow);
-            ctx.globalAlpha = 0.68;
-            ctx.fillStyle = _hpGrad;
-            ctx.fillRect(-w/2, fillY, w, fillHeight);
-
-            // 横向侧边内阴影：让 HP 条像嵌在容器中的液体，而不是平面贴片
-            const _sideGrad = ctx.createLinearGradient(-w/2, 0, w/2, 0);
-            _sideGrad.addColorStop(0, 'rgba(0,0,0,0.32)');
-            _sideGrad.addColorStop(0.18, 'rgba(0,0,0,0)');
-            _sideGrad.addColorStop(0.82, 'rgba(0,0,0,0)');
-            _sideGrad.addColorStop(1, 'rgba(0,0,0,0.32)');
-            ctx.globalAlpha = 0.55;
-            ctx.fillStyle = _sideGrad;
-            ctx.fillRect(-w/2, fillY, w, fillHeight);
-
-            ctx.globalAlpha = 1.0;
-        }
-
-        // D. 液面顶部高光（柔化：减弱亮线 alpha + 收窄渐隐范围，避免视觉刺眼）
-        if (hpRatio > 0 && hpRatio < 1) {
-            ctx.fillStyle = 'rgba(255, 255, 255, 0.38)';
-            ctx.fillRect(-w/2, fillY, w, 1);
-            const _surfaceGrad = ctx.createLinearGradient(0, fillY, 0, fillY + 6);
-            _surfaceGrad.addColorStop(0, 'rgba(255, 255, 255, 0.18)');
-            _surfaceGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
-            ctx.fillStyle = _surfaceGrad;
-            ctx.fillRect(-w/2, fillY, w, 6);
         }
 
         // === Layer 3: 内部覆盖层 (Glow & Mist) - [修改：降低浓度] ===
@@ -7898,18 +7760,6 @@ class Enemy {
             });
 
             ctx.restore();
-        }
-        // === Layer 4.9: 内壁微阴影（Inner Vignette）===
-        // [立体感] 在内边框之前叠加一层从顶部高光 → 中段透明 → 底部阴影的纵向渐变，
-        // 让边框不再贴在一张平面上，而是嵌在带有体积的容器内壁。clip 仍然有效，
-        // 渐变会被自动裁剪到本体形状。每帧 1 个 LinearGradient/敌人，开销极低。
-        {
-            const _innerShadeGrad = ctx.createLinearGradient(0, -h/2, 0, h/2);
-            _innerShadeGrad.addColorStop(0, 'rgba(255,255,255,0.05)');
-            _innerShadeGrad.addColorStop(0.45, 'rgba(0,0,0,0)');
-            _innerShadeGrad.addColorStop(1, 'rgba(0,0,0,0.22)');
-            ctx.fillStyle = _innerShadeGrad;
-            ctx.fillRect(-w/2, -h/2, w, h);
         }
         const boundaryFrameDrawn = this._drawCollisionFrameBitmap(ctx, w, h);
 
@@ -9670,7 +9520,7 @@ class Enemy {
      * @param {object|null} source - 伤害来源 (通常是 projectile 或带有 pos 的对象)
      */
     // @section:damage_shield_check - 护盾吸收与穿透判断
-    takeDamage(amount, source = null, bypassShield = false, { enemyAttack = false, damageMeta = null } = {}) {
+    takeDamage(amount, source = null, bypassShield = false, { enemyAttack = false, damageMeta = null, elementChannel = null } = {}) {
         const wasAlive = this.active && this.hp > 0;
         let actualDamage = amount;
         this._blockedPierceThisHit = false;
@@ -9720,8 +9570,9 @@ class Enemy {
         }
 
         // [Ver 16.0] 晶石地形减伤（权限锁柱）& 战役词缀（permissionLock / mirrorArchive / crystalSiphon）
+        let softMultiplier = computeElementDamageMultiplier(this.marchEnemyElement || this.enemyElement, elementChannel);
         if (Array.isArray(gameRef?.crystalTerrains) && gameRef.crystalTerrains.length > 0 && !bypassShield) {
-            actualDamage *= getTerrainGlobalEnemyDamageMult(gameRef);
+            softMultiplier *= getTerrainGlobalEnemyDamageMult(gameRef);
         }
         if ((this._siphonExposedTurns || 0) > 0) {
             actualDamage *= 1.3;
@@ -9741,7 +9592,7 @@ class Enemy {
                 this._permissionUnlocked = true;
                 this.isFrozenCurrentTurn = true;
             } else {
-                actualDamage *= 0.65;
+                softMultiplier *= SOFT_RESIST_FLOOR;
             }
         }
         if (this.affixes && this.affixes.includes('mirrorArchive') && !bypassShield) {
@@ -9757,11 +9608,13 @@ class Enemy {
                     if (!this._mirroredElement) {
                         this._mirroredElement = dominant;
                     } else if (this._mirroredElement === dominant) {
-                        actualDamage *= 0.72;
+                        softMultiplier *= 0.72;
                     }
                 }
             }
         }
+        // 同一命中的元素、地形和减伤词缀合并后再封底。实体屏障的吸收在下方另算。
+        actualDamage *= Math.max(SOFT_RESIST_FLOOR, softMultiplier);
 
         if (!bypassShield && actualDamage > 0 && typeof this._viridisApplyCounterHit === 'function') {
             this._viridisApplyCounterHit(source, gameRef);
@@ -12442,7 +12295,7 @@ class Enemy {
         ctx.fillStyle = 'rgba(2, 6, 23, 0.54)';
         ctx.fillRect(gx, gy, gaugeW, gh);
         if (delayed > hp) {
-            drawGaugeFill(delayed, 'rgba(252, 165, 165, 0.72)');
+            drawGaugeFill(delayed, '#c86d35');
         }
         if (healing > hp) {
             drawGaugeFill(healing, 'rgba(74, 222, 128, 0.72)');
@@ -13280,7 +13133,7 @@ class Enemy {
         const rowsToTry = [1];
         if ((occupant.affixes || []).includes('jump') && !rowsToTry.includes(jumpRows)) rowsToTry.push(jumpRows);
         for (const rows of rowsToTry) {
-            const targetY = occupant.dropTargetY + moveAmount * rows;
+            const targetY = occupant.dropTargetY + campaignFirstWaveAdvance(game, moveAmount * rows);
             if (targetY + occupant.height / 2 > game.height) continue;
             if (typeof game.calc_isAreaOccupied === 'function'
                 && game.calc_isAreaOccupied(occupant.pos.x, targetY, occupant.width * 0.8, occupant.height * 0.8, occupant)) {
@@ -13307,7 +13160,7 @@ class Enemy {
                 && drone._tryResolveDefenseBarrierMove(game, moveAmount)) {
                 return true;
             }
-            const targetY = drone.dropTargetY + moveAmount;
+            const targetY = drone.dropTargetY + campaignFirstWaveAdvance(game, moveAmount);
             const isBlocked = typeof game.calc_isAreaOccupied === 'function'
                 && game.calc_isAreaOccupied(drone.pos.x, targetY, drone.width * 0.8, drone.height * 0.8, drone);
             if (!isBlocked) {
@@ -13317,11 +13170,12 @@ class Enemy {
             if ((drone.affixes || []).includes('jump')) {
                 const jumpRows = Math.max(1, Math.round((afx && afx.jumpRows) || CONFIG.balance.affixes.jumpRows || 2));
                 const jumpStartY = drone.dropTargetY;
-                const jumpTargetY = jumpStartY + moveAmount * jumpRows;
+                const jumpDistance = campaignFirstWaveAdvance(game, moveAmount * jumpRows);
+                const jumpTargetY = jumpStartY + jumpDistance;
                 const jumpBlocked = typeof game.calc_isAreaOccupied === 'function'
                     && game.calc_isAreaOccupied(drone.pos.x, jumpTargetY, drone.width * 0.8, drone.height * 0.8, drone);
                 if (!jumpBlocked && jumpTargetY + drone.height / 2 <= game.height
-                    && (drone.type === 'boss' || drone._findBlockingIcePillars(game, moveAmount * jumpRows).length === 0)) {
+                    && (drone.type === 'boss' || drone._findBlockingIcePillars(game, jumpDistance).length === 0)) {
                     if (typeof drone._startJumpFx === 'function') drone._startJumpFx(jumpRows, jumpStartY, jumpTargetY);
                     drone.advance(moveAmount * jumpRows, game);
                     drone.bumpOffsetY = -30;
@@ -13449,7 +13303,7 @@ class Enemy {
             // haste：额外触发一次冲刺移动
             if (list.includes('haste')) {
                 const moveAmount = game.enemyHeight;
-                const targetY = other.dropTargetY + moveAmount;
+                const targetY = other.dropTargetY + campaignFirstWaveAdvance(game, moveAmount);
                 const isBlocked = game.calc_isAreaOccupied(other.pos.x, targetY, other.width * 0.8, other.height * 0.8, other);
                 if (!isBlocked && other.advance(moveAmount, game)) {
                     game.spawn_createFloatingText(other.pos.x, other.pos.y - 50, '⚡回响', '#f0abfc');

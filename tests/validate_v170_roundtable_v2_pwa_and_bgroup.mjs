@@ -105,9 +105,9 @@ console.log('\n[Check 1] B1 scatter formation / ammoRamp / launcher+projectile r
 
 check('C1.1 getScatterFormation length === 1 + floor(L/5) + (L%5 ? 1 : 0), single trailing main, single ring', () => {
     // [Ver 17.2] 散射 20%/层：5 层 1 枚满继承副弹，余数补 1 枚 partial 副弹
-    for (const L of [0, 1, 3, 4, 5, 6, 9, 10, 11, 15, 16, 20, 25, 35, 49, 50]) {
+    for (const L of [0, 1, 2, 3, 4, 5, 6, 9, 10, 11, 15, 16, 20, 25, 35, 49, 50]) {
         const f = ammoVisuals.getScatterFormation(L, 10);
-        const expected = 1 + Math.floor(L / 5) + (L % 5 ? 1 : 0);
+        const expected = L === 2 ? 3 : 1 + Math.floor(L / 5) + (L % 5 ? 1 : 0);
         assert.equal(f.length, expected, `L=${L} length mismatch`);
         const mains = f.filter((e) => e.role === 'main');
         assert.equal(mains.length, 1, `L=${L} must contain exactly 1 main`);
@@ -117,7 +117,7 @@ check('C1.1 getScatterFormation length === 1 + floor(L/5) + (L%5 ? 1 : 0), singl
         assert.ok(f.slice(0, -1).every((e) => e.ring === false), `L=${L} children must not carry a ring`);
         assert.ok(f.every((e, i) => i === 0 || e.z >= f[i - 1].z), `L=${L} formation must be z-ascending`);
         assert.equal(f.some((e) => e.role === 'half'), false, `L=${L} the retired half role must be gone`);
-        assert.equal(f.filter((e) => e.role === 'partial').length <= 1, true, `L=${L} at most one partial`);
+        assert.equal(f.filter((e) => e.role === 'partial').length, L === 2 ? 2 : Number(L % 5 !== 0));
     }
 });
 
@@ -135,8 +135,11 @@ check('C1.2 scale main(1.0) > full(0.90) > partial(0.628@0.2) and dmgShare 1.0 /
     assert.equal(main.dmgShare, 1.0);
     assert.equal(full.dmgShare, 1.0);
     assert.equal(partial.dmgShare, 0.2);
+    const pair = ammoVisuals.getScatterFormation(2, 12).filter(e => e.role === 'partial');
+    assert.deepEqual(pair.map(e => e.dmgShare), [0.2, 0.2]);
+    assert.ok(pair.every(e => Math.abs(e.scale - 0.628) < 1e-3) && pair[0].dx === -pair[1].dx && pair[0].dx < 0);
     for (const share of [0.4, 0.6, 0.8]) {
-        const list = ammoVisuals.getScatterFormation(Math.round(share * 5), 12);
+        const list = ammoVisuals.getScatterFormation(5 + Math.round(share * 5), 12);
         const p = list.find((e) => e.role === 'partial');
         assert.ok(p && Math.abs(p.scale - (0.56 + 0.34 * share)) < 1e-3, `share=${share} scale mismatch`);
     }
@@ -199,12 +202,13 @@ check('C1.6 projectile.js applies the scatter scale exactly once (main > full > 
     }
     assert.ok(Math.abs(pFull.radius / pMain.radius - 0.9) < 0.01, 'full children keep the single 0.90 scatter scale');
     assert.ok(pMain.radius - pLow.radius >= 2, 'a 20% partial child must be at least 2px smaller than the main');
-    assert.ok(pMain.visualRadius <= 16 && pLow.visualRadius <= 16, 'visual radius must stay capped at 16px');
+    assert.ok(pMain.visualRadius <= 11.5 && pLow.visualRadius <= 11.5, 'visual radius must stay capped at 11.5px');
     assert.ok(Projectile.calculateVisualParams({}, false).radius > 0, 'an empty recipe must still produce a positive radius');
 
     const src = stripJs(read('src/entities/projectile.js'));
     assert.ok(!/this\.radius\s*\*\s*0\.72/.test(src) && !/this\.radius\s*-\s*2\b/.test(src), 'the legacy 0.72 double-shrink must be gone');
-    assert.ok(/baseCollisionRadius \* scatterScale/.test(src) && /baseVisualRadius \* scatterScale/.test(src), 'projectile must multiply scatterScale exactly once');
+    assert.ok(Math.abs(pFull.visualRadius / pMain.visualRadius - 0.9) < 0.001, 'full visual scale applies exactly once');
+    assert.ok(Math.abs(pLow.visualRadius / pMain.visualRadius - 0.628) < 0.001, 'partial visual scale applies exactly once');
     assert.ok(/config\._scatterRole\s*===\s*'main'/.test(src), 'projectile must branch on main for the core');
     assert.ok(/#efc75a/.test(src) && /ctx\.arc\(0,\s*0,\s*Math\.max\(1,\s*Math\.min\(1\.6/.test(src), 'projectile main core must be a warm-gold 1px-scale arc');
 });

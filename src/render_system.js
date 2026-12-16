@@ -12,6 +12,8 @@ import { UIManager, TrainingGround, TruthBook } from './systems.js';
 import { audio } from './audio.js';
 import { sb as _sb } from './utils/perf.js';
 import { pixiIsActive } from './render/pixi_bridge.js';
+import { isPixelArtMode } from './render/art_mode.js';
+import { collectDamageReadoutRows, placePixelDamageText } from './pixel/enemy_render.js';
 import {
     floatingText_pixiDestroy,
     muzzleFlashV2_pixiDestroy,
@@ -891,9 +893,16 @@ export const render_system = {
      * @param {number} timeScale - 时间缩放系数。
      */
     render_floatingTexts(timeScale) {
+        // @perf-impact: 同帧伤害数字共享一次坐标变换与读数区查询，不改变非伤害提示或位图路径。
+        let damageRows, matrix;
         for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
             const floatingText = this.floatingTexts[i];
             floatingText.update(timeScale);
+            if (floatingText.isDamageNumber && floatingText._floatingDamageOwner && floatingText.life > 0 && isPixelArtMode()) {
+                damageRows ??= collectDamageReadoutRows(this.enemies || []);
+                matrix ??= this.ctx.getTransform();
+                placePixelDamageText(floatingText, matrix, damageRows);
+            }
             floatingText.draw(this.ctx);
             if (floatingText.life <= 0) {
                 const owner = floatingText._floatingDamageOwner;

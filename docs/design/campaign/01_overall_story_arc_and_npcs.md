@@ -1,5 +1,11 @@
 # 《Echo Alchemist》整体剧情总纲、角色群像与多周目叙事架构
 
+> **【历史快照声明 · Superseded Snapshot（2026-12-08）】**  
+> 本文档保留为早期线性五幕草案的历史快照，**不再作为现行开发基线**。  
+> - **唯一现行设计基线**：`docs/design/campaign/04_crystal_physics_and_island_canon.md`、`05_dynamic_world_sim_and_legend_ecology.md`、`06_ring_progression_bosses_and_emergent_campaign.md`、`docs/design/world-march/01..04_*.md`，以及终审锁定索引 `docs/design/world-march/06_locked_decisions_and_phase1_roadmap.md`。  
+> - **已失效旧口径**：① R3–R5 全开三仪殿与维斯帕 R3 首访；② 固定回合 `[10..100]` Boss 排期与单线五幕推进；③ 旧锚点 NPC 顺序（现已锁定为 **卡斯帕 → 维斯帕 → 玛尔塔 → 薇拉 → 库斯托斯**）。  
+> - **仍被继承的核心正典**：晶冕纪 / 永恒时代 / 晚复种时代命名、主角 24 岁天生失声（含终局永久失语）与共鸣音叉晶钥、6 位核心角色底色与三大终局主题。
+
 > **文档角色**：B 组战役叙事总纲（Campaign Narrative SSOT）  
 > **对齐口径**：严格继承 `docs/world_lore_canon.md`、`docs/world_sim_alpha_role_design.md`、`docs/world_sim_crystal_stability_research.md`；五幕章节、10 位首领排期与 6 位核心角色命名与同组 `docs/design/campaign/02_100f_level_design_and_campaign.md` 100% 锁定一致；轻量化演出与信息层级严格兼容 A 组三标准（非阻塞演出、`100dvh` 零竖滚、L0/L1/L2 渐进信息呈现）。  
 > **工作边界**：纯设计文档，不改动任何 `src/`、`tests/` 或构建资产。

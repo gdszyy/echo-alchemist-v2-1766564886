@@ -1,6 +1,13 @@
 // Three fractional phases plus the original samples form a 4x reconstruction.
 // A linked peak detector drives a delayed stereo pair. No allocations in process().
 class TruePeak extends AudioWorkletProcessor {
+    // Schedule score changes on the audio clock, including offline renders.
+    static get parameterDescriptors() {
+        return [{name:'impulseFloor',defaultValue:.28,automationRate:'k-rate'},
+            {name:'phaseMix',defaultValue:0,automationRate:'k-rate'},
+            {name:'highSideDb',defaultValue:-1.5,automationRate:'k-rate'},
+            {name:'sideFloor',defaultValue:0,automationRate:'k-rate'}];
+    }
     constructor({ processorOptions } = {}) {
         super();
         this.ceiling = processorOptions?.ceiling ?? 0.866;
@@ -11,6 +18,18 @@ class TruePeak extends AudioWorkletProcessor {
         this.energyRate = 1 - Math.exp(-1 / (sampleRate * 0.01));
         this.midEnergy = this.sideEnergy = 0;
         this.sideGain = 1;
+        this.previousL = this.previousR = 0;
+        this.music=!!processorOptions?.music;
+        this.crossovers=Float64Array.from([120,500,3500],hz=>1-Math.exp(-2*Math.PI*hz/sampleRate));
+        this.midLow=new Float64Array(3);
+        this.sideLow=new Float64Array(3);
+        this.midBand=new Float64Array(4);
+        this.sideBand=new Float64Array(4);
+        this.bandGain=new Float64Array(4).fill(1);
+        this.ratio=Float64Array.from([-18,-2.5,-.9,-1.5],dB=>10**(dB/10));
+        this.bandRate=1-Math.exp(-1/(sampleRate*.040));
+        this.closeRate=1-Math.exp(-1/(sampleRate*.008));
+        this.openRate=1-Math.exp(-1/(sampleRate*.18));
         this.ring = [new Float32Array(1024), new Float32Array(1024)];
         this.cursor = 0;
         this.gain = this.target = 1;
@@ -23,8 +42,8 @@ class TruePeak extends AudioWorkletProcessor {
             const sum = taps.reduce((a, b) => a + b, 0);
             return taps.map((v) => v / sum);
         });
-        this.port.onmessage = () => {
-            this.closed = true;
+        this.port.onmessage = ({data} = {data:'dispose'}) => {
+            if (data === 'dispose') this.closed = true;
         };
     }
     // Use the existing lookahead to distinguish isolated discontinuities from
@@ -40,7 +59,7 @@ class TruePeak extends AudioWorkletProcessor {
         const jump = Math.max(dl, dr);
         // Preserve the plectrum's normal attack. Start below 0.35 FS so that
         // the detection still has headroom for small inter-sample overshoots.
-        if (jump < 0.28) return;
+        if (jump < this.impulseFloor) return;
         const channel = dl > dr ? left : right;
         let power = 0;
         for (let j = 0; j < 20; j++) {
@@ -57,8 +76,30 @@ class TruePeak extends AudioWorkletProcessor {
             for (let j = 1; j < 16; j++) data[(center - 5 + j) & 1023] = start + j * step;
         }
     }
-    process(inputs, outputs) {
+    // Complementary differences telescope to the unmodified Side when
+    // every band is open. Never change Mid or the shared SFX limiter.
+    protect(mid,side,floor) {
+        let m=0,s=0,sum=0;
+        for (let i=0;i<4;i++) {
+            const oldM=m, oldS=s;
+            m=i===3 ? mid : (this.midLow[i]+=(mid-this.midLow[i])*this.crossovers[i]);
+            s=i===3 ? side : (this.sideLow[i]+=(side-this.sideLow[i])*this.crossovers[i]);
+            this.midBand[i]+=((m-oldM)**2-this.midBand[i])*this.bandRate;
+            this.sideBand[i]+=((s-oldS)**2-this.sideBand[i])*this.bandRate;
+            const limit=this.ratio[i]*this.midBand[i];
+            const target=this.sideBand[i]>Math.max(limit,1e-12)
+                ? Math.max(i===3 ? floor : 0,Math.sqrt(limit/this.sideBand[i])) : 1;
+            this.bandGain[i]+=(target-this.bandGain[i])*(target<this.bandGain[i]?this.closeRate:this.openRate);
+            sum+=(s-oldS)*this.bandGain[i];
+        }
+        return sum;
+    }
+    process(inputs, outputs, parameters) {
         if (this.closed) return false;
+        this.impulseFloor = parameters?.impulseFloor?.[0] ?? .28;
+        const phase=this.music ? parameters?.phaseMix?.[0] ?? 0 : 0;
+        const floor=phase ? 10**((parameters.sideFloor?.[0] ?? 0)/20) : 1;
+        if (phase>0) this.ratio[3]=10**((parameters.highSideDb?.[0] ?? -1.5)/10);
         const input = inputs[0],
             output = outputs[0];
         const left = this.ring[0],
@@ -71,7 +112,8 @@ class TruePeak extends AudioWorkletProcessor {
             const l = input[0]?.[i] ?? 0;
             const r = input[1]?.[i] ?? l;
             const mid = (l + r) * 0.5;
-            const side = (l - r) * 0.5;
+            let side = (l - r) * 0.5;
+            if (phase>0) side+=phase*(this.protect(mid,side,floor)-side);
             this.midEnergy += (mid * mid - this.midEnergy) * this.energyRate;
             this.sideEnergy += (side * side - this.sideEnergy) * this.energyRate;
             const width = this.sideEnergy > this.midEnergy
@@ -100,8 +142,23 @@ class TruePeak extends AudioWorkletProcessor {
                 this.target = Math.min(requested, this.target + (1 - this.target) * this.release);
             }
             this.gain += (this.target - this.gain) * this.attack;
-            output[0][i] = left[(n - this.delay) & 1023] * this.gain;
-            output[1][i] = right[(n - this.delay) & 1023] * this.gain;
+            let outL = left[(n - this.delay) & 1023] * this.gain;
+            let outR = right[(n - this.delay) & 1023] * this.gain;
+            if (phase>0) {
+                // True peak alone does not bound opposite-polarity neighbours.
+                // Stereo-linked, unity slope up to the knee, then approach
+                // 0.27 FS per frame. Convex interpolation cannot raise peaks.
+                const dl=outL-this.previousL, dr=outR-this.previousR;
+                const slope=Math.max(Math.abs(dl),Math.abs(dr));
+                if (slope>.20) {
+                    const excess=slope-.20;
+                    const scale=(.20+.07*excess/(.07+excess))/slope;
+                    outL-=phase*(1-scale)*dl;
+                    outR-=phase*(1-scale)*dr;
+                }
+            }
+            this.previousL=output[0][i]=outL;
+            this.previousR=output[1][i]=outR;
         }
         return true;
     }

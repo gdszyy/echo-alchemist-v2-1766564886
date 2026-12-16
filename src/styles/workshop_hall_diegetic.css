@@ -128,7 +128,7 @@
 
 #normal-workshop-dispatch-overlay .awh-seal-btn .awh-seal-label {
     color: var(--awh-gold-text);
-    font-size: 9.5px;
+    font-size: 12px;
     font-weight: 900;
     letter-spacing: 0.02em;
     text-shadow: 0 1px 0 #1c1206, 0 -1px 0 rgba(255, 233, 168, 0.30);
@@ -333,7 +333,7 @@
 
 /* 其余两席在聚光时把 3D 短名压暗（器物本体由 Canvas 氛围层的“掉光侧”负责） */
 #normal-workshop-dispatch-overlay .awh-stage[data-awh-focus]:not([data-awh-focus='']) .awh-prop-btn:not(.is-awh-focus) .awh-prop-name-3d {
-    filter: brightness(0.72) saturate(0.86);
+    filter: none;
 }
 
 /* --- 旅商到访：右侧远景石拱窗里的半身剪影 + 暖烛光边缘融合 --- */
@@ -367,7 +367,7 @@
  * [Ver 17.0 B3] 四席渐进锁定态
  * 默认全解锁（锁定表为空即不命中），仅 options.lockedStations /
  * game.workshopLockedStations 显式命中时出现。
- * 契约：零 border-radius；不碰 .awh-prop-btn 的 background: transparent !important。
+ * 锁牌使用圆角暗铁，器物热区保持透明。
  * ------------------------------------------------------------------------ */
 #normal-workshop-dispatch-overlay .awh-prop-btn.is-locked {
     cursor: not-allowed !important;
@@ -387,7 +387,7 @@
 /* 3D 短名同步去饱和压暗（石刻锁定态的“掉光”侧） */
 #normal-workshop-dispatch-overlay .awh-prop-btn.is-locked .awh-prop-name-3d {
     color: #b6bcc6;
-    filter: grayscale(0.85) brightness(0.55);
+    filter: none;
     text-shadow: 0 1px 0 #2b2f35, 0 2px 0 #1d2126 !important;
     animation: none;
 }
@@ -400,9 +400,10 @@
 /* 暗铜锁徽 + 解锁条件铭文（1 枚内联锁形 SVG，零 Emoji） */
 #normal-workshop-dispatch-overlay .awh-prop-btn.is-locked .awh-prop-lock {
     padding: 1px 5px;
-    background: linear-gradient(180deg, #2b2f35 0%, #1d2126 100%);
-    border: 1px solid #46505d;
-    box-shadow: inset 0 1px 0 #6d7987, 0 2px 6px rgba(0, 0, 0, 0.72);
+    background: var(--ea-iron-face);
+    border: 1px solid var(--ea-iron-edge);
+    border-radius: 5px !important;
+    box-shadow: var(--ea-iron-shadow);
 }
 
 #normal-workshop-dispatch-overlay .awh-prop-btn.is-locked .awh-lock-mark {
@@ -423,8 +424,12 @@
 }
 
 #normal-workshop-dispatch-overlay .awh-prop-btn.is-locked .awh-lock-hint {
-    color: #c3cbd5;
-    font-size: 9.5px;
+    color: var(--ea-text-primary);
+    background: var(--ea-stone-face);
+    box-shadow: var(--ea-inset-shadow);
+    border-radius: 4px !important;
+    padding: 2px 5px;
+    font-size: 12px;
     font-weight: 800;
     letter-spacing: 0.02em;
     text-shadow: 0 1px 0 #05070a;
@@ -440,29 +445,24 @@
     inset: 0;
     z-index: -1;
     pointer-events: none;
-    /* 锻造古铜暗金主 CTA：无木纹竖条、无角落铆钉，只有铜面 + 亮黄铜边框 + 顶棱高光 */
-    background: linear-gradient(180deg, #4b3216 0%, #2b1a0b 52%, #1a0f06 100%);
-    border: 2px solid #c8a04a;
-    box-shadow:
-        inset 0 1px 0 #ffe9a8,
-        inset 0 -2px 0 #0a0605,
-        inset 0 0 18px rgba(0, 0, 0, 0.55),
-        0 8px 18px rgba(0, 0, 0, 0.72);
+    background: var(--ea-jade-glaze) var(--ea-cta-primary-bg);
+    border: 2px solid var(--ea-cta-primary-border);
+    border-radius: 6px !important;
+    box-shadow: var(--ea-jade-shadow);
 }
-
-#normal-workshop-dispatch-overlay button.awh-skip-combat-btn:hover::before,
-#normal-workshop-dispatch-overlay button.awh-skip-combat-btn:focus-visible::before {
-    background: linear-gradient(180deg, #6a4826 0%, #3a2410 52%, #221507 100%);
-    border-color: #e8c273;
-    box-shadow:
-        inset 0 1px 0 #fff3c4,
-        inset 0 -2px 0 #0a0605,
-        inset 0 0 22px rgba(255, 190, 90, 0.16),
-        0 8px 20px rgba(0, 0, 0, 0.72);
+#normal-workshop-dispatch-overlay button.awh-skip-combat-btn:disabled::before {
+    background: var(--ea-iron-face);
+    border-color: var(--ea-iron-edge);
+    box-shadow: var(--ea-iron-shadow);
 }
-
+#normal-workshop-dispatch-overlay button.awh-skip-combat-btn:disabled :is(.awh-combat-text, .awh-combat-sub, .awh-ico) {
+    color: var(--ea-text-muted) !important;
+}
+#normal-workshop-dispatch-overlay button.awh-skip-combat-btn:hover::before {
+    border-color: var(--ea-text-primary);
+}
 #normal-workshop-dispatch-overlay button.awh-skip-combat-btn:focus-visible {
-    outline: 2px solid #ffe9a8;
+    outline: 2px dashed var(--alch-focus);
     outline-offset: 2px;
 }
 
@@ -481,30 +481,17 @@
     transform: scale(0.965);
 }
 
-#normal-workshop-dispatch-overlay .awh-combat-text {
-    color: #ffe9b8;
-    font-family: var(--alch-font-display, var(--font-pixel, "Microsoft YaHei", serif));
-    font-size: 15px;
-    font-weight: 900;
-    letter-spacing: 0.14em;
-    text-indent: 0.14em;
-    line-height: 1.05;
-    text-shadow: 0 1px 0 #1c1206, 0 -1px 0 rgba(255, 233, 168, 0.40) !important;
-}
-
-#normal-workshop-dispatch-overlay .awh-combat-sub {
-    color: #ffb37a;
-    font-size: 10px;
+#normal-workshop-dispatch-overlay .awh-combat-text,
+#normal-workshop-dispatch-overlay .awh-combat-sub,
+#normal-workshop-dispatch-overlay .awh-skip-swords .awh-ico {
+    color: var(--ea-cta-primary-text);
     font-weight: 800;
-    letter-spacing: 0.04em;
-    line-height: 1;
-    text-shadow: 0 1px 0 #000 !important;
+    font-size: 16px;
+    line-height: 1.1;
+    text-shadow: none !important;
+    filter: none;
 }
-
-#normal-workshop-dispatch-overlay .awh-skip-swords {
-    color: var(--awh-brass-gleam);
-    filter: drop-shadow(0 1px 0 #2a1804);
-}
+#normal-workshop-dispatch-overlay .awh-combat-sub { font-size: 12px; }
 
 /* ---------------------------------------------------------------------------
  * 内联 SVG 图标基线（zero-emoji 的唯一载体）

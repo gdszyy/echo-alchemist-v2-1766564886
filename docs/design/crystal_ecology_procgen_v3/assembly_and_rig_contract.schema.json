@@ -1,0 +1,1986 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:echo-alchemist:assembly-and-rig-contract:3.0.0",
+  "title": "Echo Alchemist 3D-Pixel 五层装配与 Mode B 棋子骨架契约",
+  "description": "结构和局部值域校验。跨引用、生态语义、实际网格、证据与性能必须执行配套文档的语义验证。",
+  "type": "object",
+  "properties": {
+    "contract_version": {
+      "const": "3.0.0"
+    },
+    "render_profile": {
+      "type": "object",
+      "properties": {
+        "pipeline": {
+          "const": "webgl2_mrt3_pixel_v1"
+        },
+        "logical_width": {
+          "enum": [
+            320,
+            390,
+            520
+          ]
+        },
+        "footprint": {
+          "type": "object",
+          "properties": {
+            "columns": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 3
+            },
+            "rows": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 3
+            }
+          },
+          "required": [
+            "columns",
+            "rows"
+          ],
+          "additionalProperties": false
+        },
+        "projection": {
+          "const": "orthographic_zproj_0.55"
+        },
+        "material_abi": {
+          "const": "mrt3_albedo_metal_octnormal_rough_ao_emission_flags_v1"
+        }
+      },
+      "required": [
+        "pipeline",
+        "logical_width",
+        "footprint",
+        "projection",
+        "material_abi"
+      ],
+      "additionalProperties": false
+    },
+    "layer1_environment": {
+      "type": "object",
+      "properties": {
+        "ecosystem_id": {
+          "$ref": "#/$defs/id"
+        },
+        "snapshot_id": {
+          "$ref": "#/$defs/id"
+        },
+        "calibration_id": {
+          "$ref": "#/$defs/id"
+        },
+        "source_ref": {
+          "$ref": "#/$defs/id"
+        },
+        "stress": {
+          "$ref": "#/$defs/stress"
+        }
+      },
+      "required": [
+        "ecosystem_id",
+        "snapshot_id",
+        "calibration_id",
+        "source_ref",
+        "stress"
+      ],
+      "additionalProperties": false
+    },
+    "layer2_strategy": {
+      "type": "object",
+      "properties": {
+        "ecological_niche": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "lineage_id": {
+          "$ref": "#/$defs/id"
+        },
+        "survival_strategies": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          }
+        },
+        "body_plan_id": {
+          "$ref": "#/$defs/id"
+        },
+        "energy_source_id": {
+          "$ref": "#/$defs/id"
+        },
+        "decision_rule_id": {
+          "$ref": "#/$defs/id"
+        },
+        "strategy_reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        }
+      },
+      "required": [
+        "ecological_niche",
+        "lineage_id",
+        "survival_strategies",
+        "body_plan_id",
+        "energy_source_id",
+        "decision_rule_id",
+        "strategy_reason"
+      ],
+      "additionalProperties": false
+    },
+    "layer3_assembly": {
+      "type": "object",
+      "properties": {
+        "assembly_id": {
+          "$ref": "#/$defs/id"
+        },
+        "kit_version": {
+          "$ref": "#/$defs/id"
+        },
+        "grammar_version": {
+          "$ref": "#/$defs/id"
+        },
+        "parts": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/part"
+          }
+        }
+      },
+      "required": [
+        "assembly_id",
+        "kit_version",
+        "grammar_version",
+        "parts"
+      ],
+      "additionalProperties": false
+    },
+    "layer4_material": {
+      "type": "object",
+      "properties": {
+        "material_library_version": {
+          "$ref": "#/$defs/id"
+        },
+        "zones": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 128,
+          "items": {
+            "$ref": "#/$defs/materialZone"
+          }
+        }
+      },
+      "required": [
+        "material_library_version",
+        "zones"
+      ],
+      "additionalProperties": false
+    },
+    "layer5_variation": {
+      "type": "object",
+      "properties": {
+        "individual_seed_u32": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "prng_version": {
+          "const": "fnv1a32_xorshift32_v1"
+        },
+        "max_scale_delta": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 0.06
+        },
+        "max_side_asymmetry_delta": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 0.04
+        },
+        "max_weathering_delta": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 0.15
+        },
+        "max_cluster_count_delta": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "mottle_phase": {
+          "$ref": "#/$defs/unit"
+        },
+        "protected_silhouette_id": {
+          "$ref": "#/$defs/id"
+        },
+        "minimum_silhouette_iou": {
+          "type": "number",
+          "minimum": 0.9,
+          "maximum": 1
+        },
+        "forbidden_pixel_mask_id": {
+          "$ref": "#/$defs/id"
+        }
+      },
+      "required": [
+        "individual_seed_u32",
+        "prng_version",
+        "max_scale_delta",
+        "max_side_asymmetry_delta",
+        "max_weathering_delta",
+        "max_cluster_count_delta",
+        "mottle_phase",
+        "protected_silhouette_id",
+        "minimum_silhouette_iou",
+        "forbidden_pixel_mask_id"
+      ],
+      "additionalProperties": false
+    },
+    "rig": {
+      "type": "object",
+      "properties": {
+        "coordinate_system": {
+          "const": "x_right_y_down_z_up"
+        },
+        "plinth": {
+          "type": "object",
+          "properties": {
+            "cell_logical_px": {
+              "enum": [
+                48,
+                59,
+                78
+              ]
+            },
+            "z_well_logical_px": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "z_deck_logical_px": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "clearance_logical_px": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "plinth_mesh_id": {
+              "$ref": "#/$defs/id"
+            },
+            "well_anchor_id": {
+              "$ref": "#/$defs/id"
+            },
+            "waist_mask_id": {
+              "$ref": "#/$defs/id"
+            },
+            "overhang_mask_id": {
+              "$ref": "#/$defs/id"
+            }
+          },
+          "required": [
+            "cell_logical_px",
+            "z_well_logical_px",
+            "z_deck_logical_px",
+            "clearance_logical_px",
+            "plinth_mesh_id",
+            "well_anchor_id",
+            "waist_mask_id",
+            "overhang_mask_id"
+          ],
+          "additionalProperties": false
+        },
+        "bones": {
+          "type": "object",
+          "properties": {
+            "root_plinth_well": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/bone"
+                },
+                {
+                  "properties": {
+                    "parent": {
+                      "const": null
+                    }
+                  }
+                }
+              ]
+            },
+            "spine_core": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/bone"
+                },
+                {
+                  "properties": {
+                    "parent": {
+                      "const": "root_plinth_well"
+                    }
+                  }
+                }
+              ]
+            },
+            "mount_crown": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/bone"
+                },
+                {
+                  "properties": {
+                    "parent": {
+                      "const": "spine_core"
+                    }
+                  }
+                }
+              ]
+            },
+            "mount_chest": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/bone"
+                },
+                {
+                  "properties": {
+                    "parent": {
+                      "const": "spine_core"
+                    }
+                  }
+                }
+              ]
+            },
+            "mount_shoulder_l": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/bone"
+                },
+                {
+                  "properties": {
+                    "parent": {
+                      "const": "spine_core"
+                    }
+                  }
+                }
+              ]
+            },
+            "mount_shoulder_r": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/bone"
+                },
+                {
+                  "properties": {
+                    "parent": {
+                      "const": "spine_core"
+                    }
+                  }
+                }
+              ]
+            },
+            "mount_arm_l": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/bone"
+                },
+                {
+                  "properties": {
+                    "parent": {
+                      "const": "mount_shoulder_l"
+                    }
+                  }
+                }
+              ]
+            },
+            "mount_arm_r": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/bone"
+                },
+                {
+                  "properties": {
+                    "parent": {
+                      "const": "mount_shoulder_r"
+                    }
+                  }
+                }
+              ]
+            },
+            "mount_back": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/bone"
+                },
+                {
+                  "properties": {
+                    "parent": {
+                      "const": "spine_core"
+                    }
+                  }
+                }
+              ]
+            },
+            "mount_base_rim": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/bone"
+                },
+                {
+                  "properties": {
+                    "parent": {
+                      "const": "root_plinth_well"
+                    }
+                  }
+                }
+              ]
+            },
+            "mount_parasite_vein": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/bone"
+                },
+                {
+                  "properties": {
+                    "parent": {
+                      "const": "spine_core"
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "required": [
+            "root_plinth_well",
+            "spine_core",
+            "mount_crown",
+            "mount_chest",
+            "mount_shoulder_l",
+            "mount_shoulder_r",
+            "mount_arm_l",
+            "mount_arm_r",
+            "mount_back",
+            "mount_base_rim",
+            "mount_parasite_vein"
+          ],
+          "additionalProperties": false
+        },
+        "skinning": {
+          "type": "object",
+          "properties": {
+            "mode": {
+              "const": "rigid_joint_index"
+            },
+            "max_influences_per_vertex": {
+              "const": 1
+            },
+            "joint_limit": {
+              "const": 11
+            }
+          },
+          "required": [
+            "mode",
+            "max_influences_per_vertex",
+            "joint_limit"
+          ],
+          "additionalProperties": false
+        },
+        "animation": {
+          "type": "object",
+          "properties": {
+            "idle_breathe": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/animationState"
+                },
+                {
+                  "properties": {
+                    "loop": {
+                      "const": true
+                    }
+                  }
+                }
+              ]
+            },
+            "channel_energy": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/animationState"
+                },
+                {
+                  "properties": {
+                    "loop": {
+                      "const": true
+                    }
+                  }
+                }
+              ]
+            },
+            "telegraph_charge": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/animationState"
+                },
+                {
+                  "properties": {
+                    "loop": {
+                      "const": false
+                    }
+                  }
+                }
+              ]
+            },
+            "attack_strike": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/animationState"
+                },
+                {
+                  "properties": {
+                    "loop": {
+                      "const": false
+                    }
+                  }
+                }
+              ]
+            },
+            "hit_recoil_tilt": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/animationState"
+                },
+                {
+                  "properties": {
+                    "loop": {
+                      "const": false
+                    }
+                  }
+                }
+              ]
+            },
+            "collapse_dormant": {
+              "allOf": [
+                {
+                  "$ref": "#/$defs/animationState"
+                },
+                {
+                  "properties": {
+                    "loop": {
+                      "const": false
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "required": [
+            "idle_breathe",
+            "channel_energy",
+            "telegraph_charge",
+            "attack_strike",
+            "hit_recoil_tilt",
+            "collapse_dormant"
+          ],
+          "additionalProperties": false
+        },
+        "pixel_stability": {
+          "type": "object",
+          "properties": {
+            "snap_mode": {
+              "const": "shared_anchor_in_logical_screen_space"
+            },
+            "bayer_phase": {
+              "enum": [
+                "object_stable",
+                "world_stable"
+              ]
+            },
+            "angle_step_deg": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 4
+            },
+            "outline_logical_px": {
+              "const": 1
+            },
+            "no_gait_physics": {
+              "const": true
+            }
+          },
+          "required": [
+            "snap_mode",
+            "bayer_phase",
+            "angle_step_deg",
+            "outline_logical_px",
+            "no_gait_physics"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "coordinate_system",
+        "plinth",
+        "bones",
+        "skinning",
+        "animation",
+        "pixel_stability"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "contract_version",
+    "render_profile",
+    "layer1_environment",
+    "layer2_strategy",
+    "layer3_assembly",
+    "layer4_material",
+    "layer5_variation",
+    "rig"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:/-]*$"
+    },
+    "vec3": {
+      "type": "array",
+      "prefixItems": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "number"
+        }
+      ],
+      "items": false,
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "quaternion": {
+      "type": "array",
+      "prefixItems": [
+        {
+          "type": "number",
+          "minimum": -1,
+          "maximum": 1
+        },
+        {
+          "type": "number",
+          "minimum": -1,
+          "maximum": 1
+        },
+        {
+          "type": "number",
+          "minimum": -1,
+          "maximum": 1
+        },
+        {
+          "type": "number",
+          "minimum": -1,
+          "maximum": 1
+        }
+      ],
+      "items": false,
+      "minItems": 4,
+      "maxItems": 4
+    },
+    "transform": {
+      "type": "object",
+      "properties": {
+        "translation": {
+          "$ref": "#/$defs/vec3"
+        },
+        "rotation_xyzw": {
+          "$ref": "#/$defs/quaternion"
+        }
+      },
+      "required": [
+        "translation",
+        "rotation_xyzw"
+      ],
+      "additionalProperties": false
+    },
+    "bone": {
+      "type": "object",
+      "properties": {
+        "parent": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "rest_local": {
+          "$ref": "#/$defs/transform"
+        }
+      },
+      "required": [
+        "parent",
+        "rest_local"
+      ],
+      "additionalProperties": false
+    },
+    "unit": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "scalarChannel": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "enum": [
+            "constant",
+            "texture"
+          ]
+        },
+        "value": {
+          "$ref": "#/$defs/unit"
+        },
+        "texture_id": {
+          "$ref": "#/$defs/id"
+        }
+      },
+      "required": [
+        "mode"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "mode": {
+                "const": "constant"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "value"
+            ],
+            "not": {
+              "required": [
+                "texture_id"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "mode": {
+                "const": "texture"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "texture_id"
+            ],
+            "not": {
+              "required": [
+                "value"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "albedoChannel": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "enum": [
+            "constant",
+            "texture"
+          ]
+        },
+        "linear_rgb": {
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/unit"
+            },
+            {
+              "$ref": "#/$defs/unit"
+            },
+            {
+              "$ref": "#/$defs/unit"
+            }
+          ],
+          "items": false,
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "texture_id": {
+          "$ref": "#/$defs/id"
+        }
+      },
+      "required": [
+        "mode"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "mode": {
+                "const": "constant"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "linear_rgb"
+            ],
+            "not": {
+              "required": [
+                "texture_id"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "mode": {
+                "const": "texture"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "texture_id"
+            ],
+            "not": {
+              "required": [
+                "linear_rgb"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "normalChannel": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "enum": [
+            "mesh_geometry",
+            "baked_geometry",
+            "procedural_height"
+          ]
+        },
+        "space": {
+          "enum": [
+            "object",
+            "tangent"
+          ]
+        },
+        "texture_id": {
+          "$ref": "#/$defs/id"
+        },
+        "source_3d_or_height_id": {
+          "$ref": "#/$defs/id"
+        }
+      },
+      "required": [
+        "mode",
+        "space",
+        "source_3d_or_height_id"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "mode": {
+                "enum": [
+                  "baked_geometry",
+                  "procedural_height"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "texture_id"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "mode": {
+                "const": "mesh_geometry"
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "required": [
+                "texture_id"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "emissiveChannel": {
+      "type": "object",
+      "properties": {
+        "intensity": {
+          "$ref": "#/$defs/unit"
+        },
+        "linear_rgb": {
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/unit"
+            },
+            {
+              "$ref": "#/$defs/unit"
+            },
+            {
+              "$ref": "#/$defs/unit"
+            }
+          ],
+          "items": false,
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "source_id": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "mask_texture_id": {
+          "$ref": "#/$defs/id"
+        }
+      },
+      "required": [
+        "intensity",
+        "linear_rgb",
+        "source_id"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "intensity": {
+                "exclusiveMinimum": 0
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "mask_texture_id"
+            ],
+            "properties": {
+              "source_id": {
+                "$ref": "#/$defs/id"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "source_id": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "pbrChannels": {
+      "type": "object",
+      "properties": {
+        "albedo": {
+          "$ref": "#/$defs/albedoChannel"
+        },
+        "normal": {
+          "$ref": "#/$defs/normalChannel"
+        },
+        "roughness": {
+          "$ref": "#/$defs/scalarChannel"
+        },
+        "metallic": {
+          "$ref": "#/$defs/scalarChannel"
+        },
+        "ao": {
+          "$ref": "#/$defs/scalarChannel"
+        },
+        "emissive": {
+          "$ref": "#/$defs/emissiveChannel"
+        }
+      },
+      "required": [
+        "albedo",
+        "normal",
+        "roughness",
+        "metallic",
+        "ao",
+        "emissive"
+      ],
+      "additionalProperties": false
+    },
+    "stress": {
+      "type": "object",
+      "properties": {
+        "temperature": {
+          "type": "number",
+          "minimum": -1,
+          "maximum": 1,
+          "description": "有符号温度胁迫，-1 极寒，0 参考点，+1 极热，按 calibration_id 映射。"
+        },
+        "humidity": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "相对湿胁迫，经标定归一化。"
+        },
+        "wind": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "风暴露强度，经标定归一化。"
+        },
+        "thunderstorm": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "雷暴暴露强度，经标定归一化。"
+        },
+        "pressure": {
+          "type": "number",
+          "minimum": -1,
+          "maximum": 1,
+          "description": "气压相对参考点，-1 低压，+1 高压。"
+        },
+        "salt_corrosion": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "盐蚀暴露，不由湿度直接推断。"
+        },
+        "geothermal": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "地热暴露强度。"
+        },
+        "alpha_radiation": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "项目内 Alpha 场暴露代理，不断言现实电离辐射。"
+        }
+      },
+      "required": [
+        "temperature",
+        "humidity",
+        "wind",
+        "thunderstorm",
+        "pressure",
+        "salt_corrosion",
+        "geothermal",
+        "alpha_radiation"
+      ],
+      "additionalProperties": false
+    },
+    "rationale": {
+      "type": "object",
+      "properties": {
+        "function": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "environment_adaptation": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "material_energy_origin": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "tradeoff": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        }
+      },
+      "required": [
+        "function",
+        "environment_adaptation",
+        "material_energy_origin",
+        "tradeoff"
+      ],
+      "additionalProperties": false
+    },
+    "geometry": {
+      "type": "object",
+      "properties": {
+        "asset_id": {
+          "$ref": "#/$defs/id"
+        },
+        "representation": {
+          "enum": [
+            "solid_mesh",
+            "surface_patch"
+          ]
+        },
+        "source_method": {
+          "enum": [
+            "authored_3d",
+            "procedural_3d",
+            "multiview_capture",
+            "manual_surface_authoring"
+          ]
+        },
+        "source_ref": {
+          "$ref": "#/$defs/id"
+        },
+        "triangle_count": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "attachment_geometry_id": {
+          "$ref": "#/$defs/id"
+        }
+      },
+      "required": [
+        "asset_id",
+        "representation",
+        "source_method",
+        "source_ref",
+        "triangle_count"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "representation": {
+                "const": "surface_patch"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "attachment_geometry_id"
+            ]
+          }
+        }
+      ]
+    },
+    "part": {
+      "type": "object",
+      "properties": {
+        "part_id": {
+          "$ref": "#/$defs/id"
+        },
+        "parent_part_id": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "functional_role": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "prototype_id": {
+          "$ref": "#/$defs/id"
+        },
+        "version": {
+          "enum": [
+            "V1",
+            "V2",
+            "V3"
+          ]
+        },
+        "mount": {
+          "enum": [
+            "spine_core",
+            "mount_crown",
+            "mount_chest",
+            "mount_shoulder_l",
+            "mount_shoulder_r",
+            "mount_arm_l",
+            "mount_arm_r",
+            "mount_back",
+            "mount_base_rim",
+            "mount_parasite_vein"
+          ]
+        },
+        "connector_profile_id": {
+          "$ref": "#/$defs/id"
+        },
+        "plug_local": {
+          "$ref": "#/$defs/transform"
+        },
+        "silhouette_critical": {
+          "type": "boolean"
+        },
+        "geometry": {
+          "$ref": "#/$defs/geometry"
+        },
+        "rationale": {
+          "$ref": "#/$defs/rationale"
+        }
+      },
+      "required": [
+        "part_id",
+        "parent_part_id",
+        "functional_role",
+        "prototype_id",
+        "version",
+        "mount",
+        "connector_profile_id",
+        "plug_local",
+        "silhouette_critical",
+        "geometry",
+        "rationale"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "geometry": {
+                "properties": {
+                  "representation": {
+                    "const": "surface_patch"
+                  }
+                },
+                "required": [
+                  "representation"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "silhouette_critical": {
+                "const": false
+              }
+            }
+          }
+        }
+      ]
+    },
+    "materialZone": {
+      "type": "object",
+      "properties": {
+        "zone_id": {
+          "$ref": "#/$defs/id"
+        },
+        "part_id": {
+          "$ref": "#/$defs/id"
+        },
+        "source_category": {
+          "enum": [
+            "natural_inorganic",
+            "artificial",
+            "biological_remains",
+            "living_parasite"
+          ]
+        },
+        "material_source_id": {
+          "$ref": "#/$defs/id"
+        },
+        "formation_evidence": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "bond_type": {
+          "enum": [
+            "mineral_intergrowth",
+            "mechanical_join",
+            "organic_lashing",
+            "parasitic_ingrowth"
+          ]
+        },
+        "bond_subtype": {
+          "enum": [
+            "crystal_growth",
+            "mineral_embedding",
+            "forged_weld",
+            "rivet",
+            "phonon_weld",
+            "tendon_gum",
+            "fiber_binding",
+            "root_vein",
+            "infiltrating_membrane"
+          ]
+        },
+        "seam_geometry_or_mask_id": {
+          "$ref": "#/$defs/id"
+        },
+        "material_recipe_id": {
+          "$ref": "#/$defs/id"
+        },
+        "pbr": {
+          "$ref": "#/$defs/pbrChannels"
+        }
+      },
+      "required": [
+        "zone_id",
+        "part_id",
+        "source_category",
+        "material_source_id",
+        "formation_evidence",
+        "bond_type",
+        "bond_subtype",
+        "seam_geometry_or_mask_id",
+        "material_recipe_id",
+        "pbr"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "bond_type": {
+                "const": "mineral_intergrowth"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "bond_subtype": {
+                "enum": [
+                  "crystal_growth",
+                  "mineral_embedding"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "bond_type": {
+                "const": "mechanical_join"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "bond_subtype": {
+                "enum": [
+                  "forged_weld",
+                  "rivet",
+                  "phonon_weld"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "bond_type": {
+                "const": "organic_lashing"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "bond_subtype": {
+                "enum": [
+                  "tendon_gum",
+                  "fiber_binding"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "bond_type": {
+                "const": "parasitic_ingrowth"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "bond_subtype": {
+                "enum": [
+                  "root_vein",
+                  "infiltrating_membrane"
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    "animationState": {
+      "type": "object",
+      "properties": {
+        "duration_ms": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 60000
+        },
+        "loop": {
+          "type": "boolean"
+        },
+        "driven_bones": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "spine_core",
+              "mount_crown",
+              "mount_chest",
+              "mount_shoulder_l",
+              "mount_shoulder_r",
+              "mount_arm_l",
+              "mount_arm_r",
+              "mount_back",
+              "mount_base_rim",
+              "mount_parasite_vein"
+            ]
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "max_pitch_deg": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 8
+        },
+        "max_yaw_deg": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 6
+        },
+        "max_roll_deg": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 8
+        },
+        "max_translation_logical_px": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 3
+        },
+        "clip_asset_id": {
+          "$ref": "#/$defs/id"
+        }
+      },
+      "required": [
+        "duration_ms",
+        "loop",
+        "driven_bones",
+        "max_pitch_deg",
+        "max_yaw_deg",
+        "max_roll_deg",
+        "max_translation_logical_px",
+        "clip_asset_id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "examples": [
+    {
+      "contract_version": "3.0.0",
+      "render_profile": {
+        "pipeline": "webgl2_mrt3_pixel_v1",
+        "logical_width": 390,
+        "footprint": {
+          "columns": 1,
+          "rows": 1
+        },
+        "projection": "orthographic_zproj_0.55",
+        "material_abi": "mrt3_albedo_metal_octnormal_rough_ao_emission_flags_v1"
+      },
+      "layer1_environment": {
+        "ecosystem_id": "eco_demo",
+        "snapshot_id": "birth_001",
+        "calibration_id": "pilot_calibration_1",
+        "source_ref": "demo/fixture",
+        "stress": {
+          "temperature": -0.3,
+          "humidity": 0.7,
+          "wind": 0.5,
+          "thunderstorm": 0.3,
+          "pressure": 0.1,
+          "salt_corrosion": 0,
+          "geothermal": 0.2,
+          "alpha_radiation": 0.1
+        }
+      },
+      "layer2_strategy": {
+        "ecological_niche": "固着型矿壳防御者",
+        "lineage_id": "pilot_host",
+        "survival_strategies": [
+          "低矮避风",
+          "耐磨防护"
+        ],
+        "body_plan_id": "plan/pilot",
+        "energy_source_id": "source/demo",
+        "decision_rule_id": "rules/pilot",
+        "strategy_reason": "出生环境冷湿多风，采用低矮覆甲保护核心。"
+      },
+      "layer3_assembly": {
+        "assembly_id": "pilot_001",
+        "kit_version": "kit_1",
+        "grammar_version": "grammar_1",
+        "parts": [
+          {
+            "part_id": "core",
+            "parent_part_id": null,
+            "functional_role": "支撑与保护核心",
+            "prototype_id": "core_pilot",
+            "version": "V1",
+            "mount": "spine_core",
+            "connector_profile_id": "connector/core",
+            "plug_local": {
+              "translation": [
+                0,
+                0,
+                0
+              ],
+              "rotation_xyzw": [
+                0,
+                0,
+                0,
+                1
+              ]
+            },
+            "silhouette_critical": true,
+            "geometry": {
+              "asset_id": "mesh/core_3d",
+              "representation": "solid_mesh",
+              "source_method": "procedural_3d",
+              "source_ref": "recipe/core_3d",
+              "triangle_count": 380
+            },
+            "rationale": {
+              "function": "承载主躯与挂点。",
+              "environment_adaptation": "低矮截面减少风暴暴露。",
+              "material_energy_origin": "本地矿壳与已有核心。",
+              "tradeoff": "厚甲减小活动范围。"
+            }
+          }
+        ]
+      },
+      "layer4_material": {
+        "material_library_version": "materials_1",
+        "zones": [
+          {
+            "zone_id": "core_mineral",
+            "part_id": "core",
+            "source_category": "natural_inorganic",
+            "material_source_id": "material/basalt",
+            "formation_evidence": "样本使用本地矿壳。",
+            "bond_type": "mineral_intergrowth",
+            "bond_subtype": "mineral_embedding",
+            "seam_geometry_or_mask_id": "seam/mineral",
+            "material_recipe_id": "recipe/basalt",
+            "pbr": {
+              "albedo": {
+                "mode": "constant",
+                "linear_rgb": [
+                  0.18,
+                  0.16,
+                  0.14
+                ]
+              },
+              "normal": {
+                "mode": "mesh_geometry",
+                "space": "object",
+                "source_3d_or_height_id": "mesh/core_3d"
+              },
+              "roughness": {
+                "mode": "constant",
+                "value": 0.85
+              },
+              "metallic": {
+                "mode": "constant",
+                "value": 0.02
+              },
+              "ao": {
+                "mode": "constant",
+                "value": 0.9
+              },
+              "emissive": {
+                "intensity": 0,
+                "linear_rgb": [
+                  0,
+                  0,
+                  0
+                ],
+                "source_id": null
+              }
+            }
+          },
+          {
+            "zone_id": "core_join",
+            "part_id": "core",
+            "source_category": "biological_remains",
+            "material_source_id": "material/old_tendon",
+            "formation_evidence": "示例中的残留腱组织。",
+            "bond_type": "organic_lashing",
+            "bond_subtype": "tendon_gum",
+            "seam_geometry_or_mask_id": "seam/tendon",
+            "material_recipe_id": "recipe/tendon",
+            "pbr": {
+              "albedo": {
+                "mode": "constant",
+                "linear_rgb": [
+                  0.08,
+                  0.07,
+                  0.06
+                ]
+              },
+              "normal": {
+                "mode": "mesh_geometry",
+                "space": "object",
+                "source_3d_or_height_id": "mesh/core_3d"
+              },
+              "roughness": {
+                "mode": "constant",
+                "value": 0.72
+              },
+              "metallic": {
+                "mode": "constant",
+                "value": 0
+              },
+              "ao": {
+                "mode": "constant",
+                "value": 0.9
+              },
+              "emissive": {
+                "intensity": 0,
+                "linear_rgb": [
+                  0,
+                  0,
+                  0
+                ],
+                "source_id": null
+              }
+            }
+          }
+        ]
+      },
+      "layer5_variation": {
+        "individual_seed_u32": 101,
+        "prng_version": "fnv1a32_xorshift32_v1",
+        "max_scale_delta": 0.04,
+        "max_side_asymmetry_delta": 0.03,
+        "max_weathering_delta": 0.1,
+        "max_cluster_count_delta": 1,
+        "mottle_phase": 0.25,
+        "protected_silhouette_id": "mask/pilot_silhouette",
+        "minimum_silhouette_iou": 0.9,
+        "forbidden_pixel_mask_id": "mask/pilot_forbidden"
+      },
+      "rig": {
+        "coordinate_system": "x_right_y_down_z_up",
+        "plinth": {
+          "cell_logical_px": 59,
+          "z_well_logical_px": 5.5,
+          "z_deck_logical_px": 13.5,
+          "clearance_logical_px": 0.5,
+          "plinth_mesh_id": "mesh/plinth_1x1",
+          "well_anchor_id": "anchor/well",
+          "waist_mask_id": "mask/waist",
+          "overhang_mask_id": "mask/overhang"
+        },
+        "bones": {
+          "root_plinth_well": {
+            "parent": null,
+            "rest_local": {
+              "translation": [
+                0,
+                0,
+                0
+              ],
+              "rotation_xyzw": [
+                0,
+                0,
+                0,
+                1
+              ]
+            }
+          },
+          "spine_core": {
+            "parent": "root_plinth_well",
+            "rest_local": {
+              "translation": [
+                0,
+                0,
+                0
+              ],
+              "rotation_xyzw": [
+                0,
+                0,
+                0,
+                1
+              ]
+            }
+          },
+          "mount_crown": {
+            "parent": "spine_core",
+            "rest_local": {
+              "translation": [
+                0,
+                0,
+                0
+              ],
+              "rotation_xyzw": [
+                0,
+                0,
+                0,
+                1
+              ]
+            }
+          },
+          "mount_chest": {
+            "parent": "spine_core",
+            "rest_local": {
+              "translation": [
+                0,
+                0,
+                0
+              ],
+              "rotation_xyzw": [
+                0,
+                0,
+                0,
+                1
+              ]
+            }
+          },
+          "mount_shoulder_l": {
+            "parent": "spine_core",
+            "rest_local": {
+              "translation": [
+                0,
+                0,
+                0
+              ],
+              "rotation_xyzw": [
+                0,
+                0,
+                0,
+                1
+              ]
+            }
+          },
+          "mount_shoulder_r": {
+            "parent": "spine_core",
+            "rest_local": {
+              "translation": [
+                0,
+                0,
+                0
+              ],
+              "rotation_xyzw": [
+                0,
+                0,
+                0,
+                1
+              ]
+            }
+          },
+          "mount_arm_l": {
+            "parent": "mount_shoulder_l",
+            "rest_local": {
+              "translation": [
+                0,
+                0,
+                0
+              ],
+              "rotation_xyzw": [
+                0,
+                0,
+                0,
+                1
+              ]
+            }
+          },
+          "mount_arm_r": {
+            "parent": "mount_shoulder_r",
+            "rest_local": {
+              "translation": [
+                0,
+                0,
+                0
+              ],
+              "rotation_xyzw": [
+                0,
+                0,
+                0,
+                1
+              ]
+            }
+          },
+          "mount_back": {
+            "parent": "spine_core",
+            "rest_local": {
+              "translation": [
+                0,
+                0,
+                0
+              ],
+              "rotation_xyzw": [
+                0,
+                0,
+                0,
+                1
+              ]
+            }
+          },
+          "mount_base_rim": {
+            "parent": "root_plinth_well",
+            "rest_local": {
+              "translation": [
+                0,
+                0,
+                0
+              ],
+              "rotation_xyzw": [
+                0,
+                0,
+                0,
+                1
+              ]
+            }
+          },
+          "mount_parasite_vein": {
+            "parent": "spine_core",
+            "rest_local": {
+              "translation": [
+                0,
+                0,
+                0
+              ],
+              "rotation_xyzw": [
+                0,
+                0,
+                0,
+                1
+              ]
+            }
+          }
+        },
+        "skinning": {
+          "mode": "rigid_joint_index",
+          "max_influences_per_vertex": 1,
+          "joint_limit": 11
+        },
+        "animation": {
+          "idle_breathe": {
+            "duration_ms": 600,
+            "loop": true,
+            "driven_bones": [
+              "spine_core"
+            ],
+            "max_pitch_deg": 3,
+            "max_yaw_deg": 2,
+            "max_roll_deg": 3,
+            "max_translation_logical_px": 1,
+            "clip_asset_id": "clip/idle_breathe"
+          },
+          "channel_energy": {
+            "duration_ms": 600,
+            "loop": true,
+            "driven_bones": [
+              "spine_core"
+            ],
+            "max_pitch_deg": 3,
+            "max_yaw_deg": 2,
+            "max_roll_deg": 3,
+            "max_translation_logical_px": 1,
+            "clip_asset_id": "clip/channel_energy"
+          },
+          "telegraph_charge": {
+            "duration_ms": 600,
+            "loop": false,
+            "driven_bones": [
+              "spine_core"
+            ],
+            "max_pitch_deg": 3,
+            "max_yaw_deg": 2,
+            "max_roll_deg": 3,
+            "max_translation_logical_px": 1,
+            "clip_asset_id": "clip/telegraph_charge"
+          },
+          "attack_strike": {
+            "duration_ms": 600,
+            "loop": false,
+            "driven_bones": [
+              "spine_core"
+            ],
+            "max_pitch_deg": 3,
+            "max_yaw_deg": 2,
+            "max_roll_deg": 3,
+            "max_translation_logical_px": 1,
+            "clip_asset_id": "clip/attack_strike"
+          },
+          "hit_recoil_tilt": {
+            "duration_ms": 600,
+            "loop": false,
+            "driven_bones": [
+              "spine_core"
+            ],
+            "max_pitch_deg": 3,
+            "max_yaw_deg": 2,
+            "max_roll_deg": 3,
+            "max_translation_logical_px": 1,
+            "clip_asset_id": "clip/hit_recoil_tilt"
+          },
+          "collapse_dormant": {
+            "duration_ms": 600,
+            "loop": false,
+            "driven_bones": [
+              "spine_core"
+            ],
+            "max_pitch_deg": 3,
+            "max_yaw_deg": 2,
+            "max_roll_deg": 3,
+            "max_translation_logical_px": 1,
+            "clip_asset_id": "clip/collapse_dormant"
+          }
+        },
+        "pixel_stability": {
+          "snap_mode": "shared_anchor_in_logical_screen_space",
+          "bayer_phase": "object_stable",
+          "angle_step_deg": 2,
+          "outline_logical_px": 1,
+          "no_gait_physics": true
+        }
+      }
+    }
+  ]
+}

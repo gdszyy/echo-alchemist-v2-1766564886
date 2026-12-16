@@ -1,9 +1,11 @@
 import { applyFiringModifiers, applyBeamModifiers } from './combat/emplacement_recipe.js';
 import { recordAmmo } from './combat/ammo_diagnostics.js';
+import { getCampaignModifier } from './campaign/campaign_meta_talents.js';
+import { isCampaign100fMode } from './campaign/campaign_meta_economy.js';
 import { prepareAmmoForShot } from './combat/ammo_magazine.js';
-import { continuousBeamTiming } from './combat/projectile_recipe.js';
+import { continuousBeamTiming, projectileImpactBaseDamage } from './combat/projectile_recipe.js';
 import {
-    META_SHOP_CONFIG, ATTRIBUTES_FOR_SHOP, setDeepValue, CONFIG, RELIC_DB, SKILL_DB, POTION_SPELL_DB
+    META_SHOP_CONFIG, ATTRIBUTES_FOR_SHOP, setDeepValue, CONFIG, RELIC_DB, SKILL_DB, POTION_SPELL_DB, BETA_GOLEM_COMBAT
 } from './config.js';
 import {
     Vec2, MarbleDefinition, SpecialSlot, FortuneWheel, Peg, DropBall, Enemy, SwordQi,
@@ -15,8 +17,8 @@ import {
     rotateTowards, adjustColorBrightness, lerpColor, lerp, hexToRgba, RuneLoot
 } from './entities.js';
 import { loot_calcRuneDrop } from './loot_system.js';
-import { calcRuneBaseStats } from './rune_system.js';
-import { RUNE_DB } from './rune_config.js';
+import { calcRuneBaseStats, parseRuneGrid } from './rune_system.js';
+import { RUNE_DB, RUNEWORD_DB } from './rune_config.js';
 import { UIManager, TrainingGround, TruthBook } from './systems.js';
 import { audio } from './audio.js';
 import { eventBus, EVENT_TYPES } from './event_bus.js';
@@ -66,9 +68,12 @@ import {
     computeAttrScalingProfile,
     getAttrVfxProfile,
     getCondensedMultiplier,
+    PHYSICAL_ATTR_CAPS,
+    readCappedAttrLayers,
 } from './combat/attribute_scaling.js';
 import { CollisionSystem } from './combat/collision.js';
-import { getLaserBeamWidth } from './combat/collision_shapes.js';
+import { getLaserBeamWidth, traceEnemyContact } from './combat/collision_shapes.js';
+import { recordCausalEvent } from './world_sim/campaign/causal_chronicle.js';
 import { getUiBitmap, DEFENSE_ICON_MAP } from './bitmap_icons.js';
 import { normalizePotionNode, validatePotionSpellTree } from './potion_nesting.js';
 import { drawPotionOrb, drawPotionTower, drawWindCircle, drawWindBlade, drawStormCore } from './pixel/spell_entities.js';
@@ -423,6 +428,22 @@ function _commitVortexGridSnapSafe(enemy, slot) {
     enemy._snapTargetY = slot.y;
     enemy._snapLerpTimer = 0;
     return true;
+}
+
+function projectileDamageType(config, isBounceHit, isPierceHit) {
+    if (config._damageTypeOverride) return config._damageTypeOverride;
+    if (isBounceHit) return 'bounce';
+    if (isPierceHit) return 'pierce';
+    if (_getRefineFormRank(config, 'prism') > 0 && _getBulletActiveElements(config).length >= 2) return 'prism';
+    if (config.pyro > 0 || _getRefineFormRank(config, 'solar') > 0) return 'pyro';
+    if (config.cryo > 0 || _getRefineFormRank(config, 'permafrost') > 0) return 'cryo';
+    if (config.lightning > 0 || _getRefineFormRank(config, 'tesla') > 0) return 'lightning';
+    if (config.wind > 0 || _getRefineFormRank(config, 'wind') > 0) return 'wind';
+    if (config.isLaser || config.laser > 0) return 'laser';
+    if (config.venom > 0 || _getRefineFormRank(config, 'plague') > 0) return 'venom';
+    if (config.type === 'flying_sword' || _getRefineFormRank(config, 'sword') > 0) return 'flying_sword';
+    if (config.isScatterChild || config._isClusterChild || _getRefineFormRank(config, 'cluster') > 0) return 'scatter';
+    return 'damage';
 }
 
 function immutableDeathBitmap(source) {
@@ -1720,7 +1741,136 @@ export const combat_system = {
         }
     },
 
+    // M1.A 决定围城是否发生及盒外世界后果。这里只识别已经在城门战场出现的实际首领。
+    combat_getBetaSiegeRepairTarget() {
+        if (!isCampaign100fMode(this)) return null;
+        const world = this.worldSession;
+        const boss = this.enemies?.find(enemy => enemy.active && enemy.hp > 0
+            && enemy.marchEnemyId && enemy.marchTemplateId === BETA_GOLEM_COMBAT.bossId && enemy.marchBossEncounterId);
+        if (!boss) return null;
+        // 行军可能仍在进城切片上，取现场首领的坐标标识，不用上一次停靠的地图坐标。
+        const town = world?.settlements?.find(city => city.isActive && city.isUnderSiege && city.ringId === 'ring_beta'
+            && boss.marchBossEncounterId === `${BETA_GOLEM_COMBAT.bossId}@${city.coord.gx},${city.coord.gy}`);
+        return town ? { town, boss } : null;
+    },
+
+    combat_recordBetaSiegeVictory(enemy) {
+        if (!isCampaign100fMode(this) || enemy.marchTemplateId !== BETA_GOLEM_COMBAT.bossId
+            || !enemy.marchBossEncounterId || enemy.active !== false || !(enemy.hp <= 0)) return false;
+        const world = this.worldSession;
+        const town = world?.settlements?.find(city => city.isActive && city.isUnderSiege
+            && city.betaDefenseCombat?.status === 'fighting'
+            && city.betaDefenseCombat.era === world.eraIndex
+            && city.betaDefenseCombat.bossEncounterId === enemy.marchBossEncounterId
+            && city.betaDefenseCombat.bossEntityId === enemy.marchEnemyId);
+        if (!town) return false;
+        const siege = town.betaDefenseCombat;
+        siege.status = 'awaiting_elder';
+        siege.defeatedEnemyId = enemy.marchEnemyId;
+        siege.victoryAtTick = world.microTick;
+        town.isUnderSiege = false;
+        return true;
+    },
+
+    // 仅供同一围城的夜间离城剧情交接调用，普通据点拾取和通用首领掉落不发匣。
+    combat_receiveBetaGolemControlBox(settlementId, siegeId) {
+        if (!isCampaign100fMode(this)) return null;
+        const world = this.worldSession;
+        const town = world?.settlements?.find(city => city.settlementId === settlementId && city.isActive);
+        const siege = town?.betaDefenseCombat;
+        if (siege?.id !== siegeId || siege?.status !== 'awaiting_elder'
+            || siege.era !== world.eraIndex || !siege.defeatedEnemyId || !siege.retrofitGolemId) return null;
+        const receiptId = `${siege.id}:control-box`;
+        siege.status = 'control_box_received';
+        siege.receiptId = receiptId;
+        siege.controlBoxAtTick = world.microTick;
+        world.unlockedBetaGolemSummon = true;
+        world.metaUnlockedBlueprints.add(BETA_GOLEM_COMBAT.id);
+        recordCausalEvent(world, {
+            category: 'beta_golem_control_box', actors: [settlementId], coord: town.coord,
+            dominantCause: 'elder_night_handoff',
+            evidence: { siegeId, receiptId, defeatedEnemyId: siege.defeatedEnemyId, blueprint: BETA_GOLEM_COMBAT.id },
+            title: '长老托付原型控制匣',
+        });
+        this.combat_recomputeActiveSkills?.({ allowEditorPopup: false });
+        return receiptId;
+    },
+
+    combat_hasBetaGolemBlueprint() {
+        const world = this.worldSession;
+        return isCampaign100fMode(this) && world?.unlockedBetaGolemSummon === true
+            && world.metaUnlockedBlueprints?.has(BETA_GOLEM_COMBAT.id);
+    },
+
+    combat_getActiveBetaGolem() {
+        const golem = this._activeBetaGolem;
+        return this.phase === 'combat' && !this.gameOver && golem?.active
+            && golem.world === this.worldSession && golem.round === this.round
+            && golem.runEpoch === this._runLifecycleEpoch ? golem : null;
+    },
+
+    combat_betaGolemRuneReady() {
+        const used = this._betaGolemRuneCast;
+        if (used?.world === this.worldSession && used?.round === this.round && used?.runEpoch === this._runLifecycleEpoch) return false;
+        if (!Array.isArray(this.runeGrid) || this.runeGrid.length !== 9) return false;
+        return parseRuneGrid(this.runeGrid, RUNEWORD_DB).activatedRunewords.some(word => word.id === BETA_GOLEM_COMBAT.runewordId);
+    },
+
+    combat_activateBetaGolemSkill(skillId) {
+        if (this.phase !== 'combat' || this.isEnemyTurn || this.gameOver || this.combat_getActiveBetaGolem()) return false;
+        const repairing = skillId === BETA_GOLEM_COMBAT.repairSkillId;
+        const repair = repairing ? this.combat_getBetaSiegeRepairTarget() : null;
+        const runeReady = !repairing && this.combat_betaGolemRuneReady();
+        if (repairing ? !repair : (!this.combat_hasBetaGolemBlueprint()
+            || (!runeReady && !(this.skillPoints >= BETA_GOLEM_COMBAT.spCost))
+            || !this.enemies?.some(enemy => enemy.active && enemy.hp > 0)
+            || this.combat_getBetaSiegeRepairTarget())) return false;
+        const world = this.worldSession;
+        if (repair?.town.betaDefenseCombat?.era === world.eraIndex) return false;
+        const receipt = world.settlements?.find(city => city.betaDefenseCombat?.receiptId)?.betaDefenseCombat.receiptId;
+        const siegeId = repair ? `beta-siege:${world.eraIndex}:${repair.boss.marchBossEncounterId}` : null;
+        const golem = this.spawn_spawnBetaGolem(siegeId ?? receipt ?? BETA_GOLEM_COMBAT.id);
+        if (!golem) {
+            if (!this.suppressCombatEffects) showToast('防线前沿没有可放置巨人的空格。');
+            return false;
+        }
+        const battle = { world: this.worldSession, round: this.round, runEpoch: this._runLifecycleEpoch };
+        Object.assign(golem, battle, { summonedBy: repairing ? 'retrofit' : runeReady ? 'runeword' : 'sp' });
+        this._activeBetaGolem = golem;
+        if (repairing) {
+            repair.town.betaDefenseCombat = {
+                id: siegeId, era: world.eraIndex, status: 'fighting',
+                bossEncounterId: repair.boss.marchBossEncounterId,
+                bossEntityId: repair.boss.marchEnemyId, retrofitGolemId: golem.id,
+            };
+        } else if (runeReady) {
+            this._betaGolemRuneCast = battle;
+            this.combat_recomputeActiveSkills?.({ allowEditorPopup: false });
+        } else {
+            this.skillPoints -= BETA_GOLEM_COMBAT.spCost;
+        }
+        this.ui?.updateSkillPoints?.(this.skillPoints);
+        this.ui?.updateSkillBar?.(this.skillPoints, this.activeSkills || []);
+        this.ui_renderMobileCombatDock?.();
+        return golem;
+    },
+
+    combat_blockAdvanceWithBetaGolem(enemy, distance) {
+        const golem = this.combat_getActiveBetaGolem();
+        if (!golem || !(distance > 0)) return false;
+        const golemFront = golem.pos.y - golem.height / 2;
+        const enemyFront = enemy.dropTargetY + enemy.height / 2;
+        if (enemyFront > golemFront + 1 || enemyFront + distance <= golemFront
+            || Math.abs(enemy.pos.x - golem.pos.x) >= (golem.width + enemy.width) / 2 - 1) return false;
+        if (enemy._blockedByBetaGolemId !== golem.id) {
+            enemy._blockedByBetaGolemId = golem.id;
+            golem.block(enemy._getDefenseBarrierDamage(this));
+        }
+        return true;
+    },
+
     combat_updatePotionRuntime(timeScale = 1, ctx = null) {
+        if (ctx) this.combat_getActiveBetaGolem?.()?.draw(ctx);
         if (Array.isArray(this._potionOrbCarriers) && this._potionOrbCarriers.length > 0) {
             for (const carrier of this._potionOrbCarriers) {
                 if (carrier.active) this.combat_updatePotionOrbCarrier(carrier, timeScale, ctx);
@@ -1870,13 +2020,11 @@ export const combat_system = {
             if (!requireEnemies()) return false;
             const center = list.slice().sort((a, b) => b.pos.y - a.pos.y)[0];
             const radius = (p.radius || 95) + quality * 12;
-            const pushDistance = this.enemyHeight * (p.pushRows || 0.5) * quality;
             const targets = list.filter(e => Math.hypot(e.pos.x - center.pos.x, e.pos.y - center.pos.y) <= radius);
             flash(220);
             playReleaseVfx(targets, { point: center.pos, radius, shakeMs: 170 });
             targets.forEach(e => {
-                e.dropTargetY = Math.max(80, e.dropTargetY - pushDistance);
-                e.pos.y = e.dropTargetY;
+                e.bumpOffsetY = Math.min(e.bumpOffsetY || 0, -8);
                 this.spawn_createParticle(e.pos.x, e.pos.y + e.height / 2, color, 'mist');
                 dealTo(e, damage(p.roundMult || 3), 'skill');
             });
@@ -2146,6 +2294,9 @@ export const combat_system = {
      */
     // @section:skill_type_dispatch - 技能类型分发：主动/被动/触发分支
     combat_activateSkill(skill) {
+        if (skill?.id === BETA_GOLEM_COMBAT.id || skill?.id === BETA_GOLEM_COMBAT.repairSkillId) {
+            return this.combat_activateBetaGolemSkill(skill.id);
+        }
         if (this.phase !== 'combat' || this.isEnemyTurn || this.skillPoints < skill.cost) return;
 
         // 1. 扣除消耗
@@ -2193,14 +2344,10 @@ export const combat_system = {
         const method = skill.methodId;
 
         if (method === 'repulsion') {
-            // ... (重力反转逻辑保持不变) ...
-            const pushDistance = this.enemyHeight * p.pushRows;
             let pushedCount = 0;
             this.enemies.forEach(e => {
                 if (e.active) {
-                    e.dropTargetY = Math.max(80, e.dropTargetY - pushDistance);
-                    e.pos.y = e.dropTargetY;
-                    e.bumpOffsetY = p.visualShake;
+                    e.bumpOffsetY = Math.min(e.bumpOffsetY || 0, -Math.abs(p.visualShake || 8));
                     pushedCount++;
                     this.spawn_createParticle(e.pos.x, e.pos.y + e.height/2, p.particleColor, 'mist');
                 }
@@ -2613,6 +2760,16 @@ export const combat_system = {
         const extraTrumpPool = [];
         for (const sk of (SKILL_DB || [])) {
             if (!sk || !sk.id || sk.source === 'legacy' || sk.slotRole === 'tactical' || sk.slotRole === 'resonance') continue;
+            if (sk.id === BETA_GOLEM_COMBAT.repairSkillId) {
+                if (this.combat_getBetaSiegeRepairTarget?.()) extraTrumpPool.unshift(sk);
+                continue;
+            }
+            if (sk.id === BETA_GOLEM_COMBAT.id) {
+                if (this.combat_hasBetaGolemBlueprint?.()) {
+                    extraTrumpPool.push(this.combat_betaGolemRuneReady?.() ? { ...sk, cost: 0 } : sk);
+                }
+                continue;
+            }
             let unlocked = false;
             if (sk.unlockRuneword && rwIds.has(sk.unlockRuneword)) unlocked = true;
             else if (sk.unlockRelic && owned.includes(sk.unlockRelic)) unlocked = true;
@@ -2725,7 +2882,8 @@ export const combat_system = {
                 || findSkill('skill_res_volley'))
             : null;
         const slot3 = extraTrumpPool.length > 0
-            ? ((this._v10SelectedTrumpId && extraTrumpPool.find(s => s.id === this._v10SelectedTrumpId))
+            ? (extraTrumpPool.find(s => s.id === BETA_GOLEM_COMBAT.repairSkillId)
+                || (this._v10SelectedTrumpId && extraTrumpPool.find(s => s.id === this._v10SelectedTrumpId))
                 || extraTrumpPool[0])
             : null;
 
@@ -3026,16 +3184,14 @@ export const combat_system = {
             this.playerShield = (this.playerShield || 0) + shieldGain;
             if (typeof this.ui_updateShieldPill === 'function') this.ui_updateShieldPill();
             const list = activeEnemies().sort((a, b) => b.pos.y - a.pos.y).slice(0, (p.pushCount || 3) + (skillLv >= 3 ? 2 : 0));
-            const pushDist = Math.max(28, (this.enemyHeight || 42) * 0.9);
-            const minTopY = (this.combatGridTopY || 80);
             list.forEach(e => {
                 if (e.shieldCharges > 0) e.shieldCharges = Math.max(0, e.shieldCharges - (p.shieldStrip || 2));
-                e.pos.y = Math.max(minTopY, e.pos.y - pushDist);
+                e.bumpOffsetY = Math.min(e.bumpOffsetY || 0, -8);
                 this.spawn_createParticle(e.pos.x, e.pos.y, p.particleColor, 'spark');
             });
             playImpact(list, { color: p.particleColor });
             eventBus.emit(EVENT_TYPES.UI_FLASH_EFFECT, { color: 'rgba(56,189,248,0.20)', duration: 220 });
-            this.spawn_createFloatingText(this.width / 2, this.height - 135, `🛡️ 屏障 +${shieldGain} · 击退前排！`, p.particleColor, 15);
+            this.spawn_createFloatingText(this.width / 2, this.height - 135, `🛡️ 屏障 +${shieldGain}`, p.particleColor, 15);
             try { audio.playPowerup(3); } catch (e2) {}
             return;
         }
@@ -3156,11 +3312,9 @@ export const combat_system = {
         else if (method === 'skill_gravity_well') {
             const list = activeEnemies();
             if (list.length === 0) { refund('没有敌人可攻击'); return; }
-            const pushDistance = this.enemyHeight * p.pushRows;
             const dmg = this.round * p.roundMult;
             list.forEach(e => {
-                e.dropTargetY = Math.max(80, e.dropTargetY - pushDistance);
-                e.pos.y = e.dropTargetY;
+                e.bumpOffsetY = Math.min(e.bumpOffsetY || 0, -8);
                 this.spawn_createParticle(e.pos.x, e.pos.y + e.height / 2, p.particleColor, 'mist');
                 dealTo(e, dmg, p.particleColor);
             });
@@ -3183,7 +3337,7 @@ export const combat_system = {
             });
             playImpact(list, { color: p.particleColor });
             // 返还 SP（受上限约束）
-            const maxSP = CONFIG.gameplay.maxSkillPoints || 0;
+            const maxSP = (CONFIG.gameplay.maxSkillPoints || 0) + getCampaignModifier(this, 'sp_capacity');
             this.skillPoints = Math.min(maxSP, (this.skillPoints || 0) + (p.spRefund || 0));
             this.ui.updateSkillPoints(this.skillPoints);
             this.ui.updateSkillBar(this.skillPoints, this.activeSkills);
@@ -5669,8 +5823,8 @@ export const combat_system = {
                 enemy._prismRefractCount = refractTargets.length;
                 for (const other of refractTargets) {
                     if (!other || !other.active) continue;
-                    if (hasPyro) other.applyTemp?.(Math.max(10, (CONFIG.balance?.pyroAmount || 1) * Math.min(config.pyro, 6)));
-                    if (hasCryo) other.applyTemp?.(-Math.max(10, (CONFIG.balance?.cryoAmount || 1) * Math.min(config.cryo, 6)));
+                    if (hasPyro) other.applyTemp?.(Math.max(10, ((CONFIG.balance?.pyroAmount || 1) + getCampaignModifier(this, 'pyro_efficiency')) * Math.min(config.pyro, 6)));
+                    if (hasCryo) other.applyTemp?.(-Math.max(10, ((CONFIG.balance?.cryoAmount || 1) + getCampaignModifier(this, 'cryo_efficiency')) * Math.min(config.cryo, 6)));
                     if (hasLightning) {
                         other.applyTemp?.(Math.max(6, Math.min(config.lightning, 6) * 2));
                         other._lightningHitThisRound = true;
@@ -6045,8 +6199,10 @@ export const combat_system = {
                 ? projectile.chargeShotId
                 : (this._activeLaserShotId != null ? this._activeLaserShotId : null));
         const config = projectile.config;
-        // [Ver 17.2] 本次命中的属性 SSOT：分阶专属强化 + 精炼专精词条（每发只解析一次）
-        const v172Perks = v172_perksOf(config);
+        const scatterPairShare = config._scatterPairMainDamageScale == null ? 1 : config._scatterInheritRatio;
+        // 两层副弹与主弹使用同一伤害档位，其他属性仍按各自实际继承的层数计。
+        const v172Perks = v172_perksOf(scatterPairShare === 1
+            ? config : { ...config, damage: config.damage / scatterPairShare });
         const v172Affixes = v172_affixesOf(config);
         // [Ver 17.1] 五阶 VFX 剖面（单一事实源）：命中特效强度随阶位升级
         const attrVfxFor = (key) => {
@@ -6064,14 +6220,16 @@ export const combat_system = {
         const bounceCap = Number.isFinite(projectile.maxBounces)
             ? projectile.maxBounces
             : (Number(config?.bounce) || 0);
-        let dmg = damageOverride !== null ? damageOverride : (projectile.isCopy ? config.damage * 0.5 : config.damage);
+        let dmg = damageOverride !== null ? damageOverride : projectileImpactBaseDamage(projectile);
         // [v12.0] 实战单次基础伤害接入防爆软上限（dmg<=12 恒等 1.0×）与多维连乘收敛（激光剔除 multicast 防与 perPulseDamageScale 重复压缩）
         if (damageOverride === null && dmg > 0) {
             const synergyRecipe = (config.isLaser || (config.laser || 0) > 0)
                 ? { ...config, multicast: 0 }
                 : config;
-            const { shotDamageScale } = calcShotSynergyDampener(synergyRecipe);
-            dmg = Math.max(dmg >= 1 ? 1 : dmg, calcEffectiveBaseDamage(dmg) * shotDamageScale);
+            // 两层副弹按同一发主弹的防爆压缩结算，再按份额计损。最低伤也不能分别抬高副弹。
+            const unsplit = dmg / scatterPairShare;
+            const scale = config._scatterPairMainDamageScale ?? calcShotSynergyDampener(synergyRecipe).shotDamageScale;
+            dmg = Math.max(unsplit >= 1 ? 1 : unsplit, calcEffectiveBaseDamage(unsplit) * scale) * scatterPairShare;
         }
 
         // [技能系统迭代] 动能爆发技能：弹跳命中时额外加伤
@@ -6267,11 +6425,12 @@ export const combat_system = {
             // [Ver 17.1] 百层上温平滑：calcElementalSoftLayer + 浓缩倍率（低层数恒等，高叠层不报温度）
             const cryoSoftLayer = calcElementalSoftLayer('cryo', effectiveCryo);
             const cryoCondensedMult = getCondensedMultiplier(config, 'cryo');
-            enemy.applyTemp(-CONFIG.balance.cryoAmount * cryoSoftLayer * cryoResMult * cryoCondensedMult);
+            const cryoAmount = CONFIG.balance.cryoAmount + getCampaignModifier(this, 'cryo_efficiency');
+            enemy.applyTemp(-cryoAmount * cryoSoftLayer * cryoResMult * cryoCondensedMult);
             if (enemy.type === 'boss' && enemy.bossType === 'ignis' && (enemy.furnacePressure || 0) > 0) {
                 const ignisCfg = CONFIG.balance.bossConfigs && CONFIG.balance.bossConfigs.ignis;
                 const ventRatio = ignisCfg ? (ignisCfg.furnacePressureCryoVentRatio || 0.6) : 0.6;
-                const vent = Math.max(1, Math.ceil(CONFIG.balance.cryoAmount * effectiveCryo * cryoResMult * ventRatio));
+                const vent = Math.max(1, Math.ceil(cryoAmount * effectiveCryo * cryoResMult * ventRatio));
                 const before = enemy.furnacePressure || 0;
                 enemy.furnacePressure = Math.max(0, before - vent);
                 enemy.furnacePressureThreshold = ignisCfg ? (ignisCfg.furnacePressureThreshold || 45) : 45;
@@ -6311,7 +6470,7 @@ export const combat_system = {
             // [Ver 17.1] 百层上温平滑：calcElementalSoftLayer + 浓缩倍率
             const pyroSoftLayer = calcElementalSoftLayer('pyro', config.pyro);
             const pyroCondensedMult = getCondensedMultiplier(config, 'pyro');
-            enemy.applyTemp(CONFIG.balance.pyroAmount * pyroSoftLayer * pyroCondensedMult);
+            enemy.applyTemp((CONFIG.balance.pyroAmount + getCampaignModifier(this, 'pyro_efficiency')) * pyroSoftLayer * pyroCondensedMult);
             // 标记本回合被火属性命中（供元素聚变使用）
             enemy._pyroHitThisRound = true;
         }
@@ -6450,7 +6609,7 @@ export const combat_system = {
         // 纯 `hp × 2%` 在千万级血量目标（Boss / 沙盒木桩）上会单发附加数千万，绕过全部伤害收敛。
         const apexCurrentHpPct = Math.max(0, Number(damagePerk.apexCurrentHpPct) || 0);
         if (apexCurrentHpPct > 0 && enemy.hp > 0) {
-            const apexHpExtra = Math.min(Math.max(10, dmg * 0.5), enemy.hp * apexCurrentHpPct);
+            const apexHpExtra = Math.min(Math.max(10 * scatterPairShare, dmg * 0.5), enemy.hp * apexCurrentHpPct * scatterPairShare);
             if (Number.isFinite(apexHpExtra) && apexHpExtra > 0) dmg = dmg + apexHpExtra;
         }
         // 裂甲/穿甲：对持盾目标的穿透折算为额外伤害（shieldIgnoreRatio 0..0.20）
@@ -6584,6 +6743,10 @@ export const combat_system = {
                 dmg = dmg * 1.25;
             }
         }
+        const isBounceHit = (bounceCap > 0 && projectile.bouncesLeft < bounceCap);
+        const isPierceHit = (pierceCap > 0 && projectile.piercesLeft < pierceCap);
+        const damageType = projectileDamageType(config, isBounceHit, isPierceHit);
+        const channel = damageType === 'flying_sword' ? 'sword' : (damageType === 'damage' && config.scatter > 0 ? 'scatter' : damageType);
         const bossVulnerability = this.combat_applyBossVulnerability(enemy, config, projectile, dmg);
         dmg = bossVulnerability.damage;
         // [Ver 13.1] 命中前捕获温度/冻结/瘟疫阶位，供击杀派生超凡准确判定
@@ -6596,7 +6759,7 @@ export const combat_system = {
         // [修改] 调用 takeDamage 时传入 projectile 作为源，用于方向判定
         const shieldChargesBefore = enemy.shieldCharges || 0;
         const wardBarrierBefore = enemy.wardBarrier || 0;
-        const damageResult = enemy.takeDamage(dmg, projectile);
+        const damageResult = enemy.takeDamage(dmg, projectile, false, { elementChannel: channel });
 
         // [v15.4 · 03 §A.8] 弹射洞灌注：命中时解成元素状态 + `infusion_<element>` 反应 id
         if (projectile && projectile.infusion && typeof this.combat_applyProjectileInfusion === 'function') {
@@ -6625,12 +6788,6 @@ export const combat_system = {
         if (!killed) {
             this.combat_updateBossVulnerabilityProgress(enemy, bossVulnerability, actualDmg);
         }
-        // 需求2a: 火属性子弹的弹射/穿透伤害分别统计，只有额外火伤才算火属性
-        let damageType = 'damage'; // 默认为物理/基础
-
-        // 判定是否为弹射或穿透产生的击打
-        const isBounceHit = (bounceCap > 0 && projectile.bouncesLeft < bounceCap);
-        const isPierceHit = (pierceCap > 0 && projectile.piercesLeft < pierceCap);
         if (isBounceHit && actualDmg > 0 && enemy.type === 'boss' && enemy.bossType === 'tesla') {
             const teslaCfg = CONFIG.balance.bossConfigs && CONFIG.balance.bossConfigs.tesla;
             const drain = Math.max(1, Math.ceil(teslaCfg?.teslaBounceFieldDrain || 8));
@@ -6644,24 +6801,6 @@ export const combat_system = {
                 Math.max(1, Math.floor(teslaCfg?.teslaGroundedTurns || 1))
             );
             if (this.spawn_createFloatingText) this.spawn_createFloatingText(hitX, hitY - 30, '接地', '#fbbf24', 12);
-        }
-
-        if (config._damageTypeOverride) {
-            damageType = config._damageTypeOverride;
-        } else if (isBounceHit) {
-            damageType = 'bounce';
-        } else if (isPierceHit) {
-            damageType = 'pierce';
-        } else {
-            if (_getRefineFormRank(config, 'prism') > 0 && _getBulletActiveElements(config).length >= 2) damageType = 'prism';
-            else if (config.pyro > 0 || _getRefineFormRank(config, 'solar') > 0) damageType = 'pyro';
-            else if (config.cryo > 0 || _getRefineFormRank(config, 'permafrost') > 0) damageType = 'cryo';
-            else if (config.lightning > 0 || _getRefineFormRank(config, 'tesla') > 0) damageType = 'lightning';
-            else if (config.wind > 0 || _getRefineFormRank(config, 'wind') > 0) damageType = 'wind';
-            else if (config.isLaser || (config.laser || 0) > 0) damageType = 'laser';
-            else if (config.venom > 0 || _getRefineFormRank(config, 'plague') > 0) damageType = 'venom';
-            else if (config.type === 'flying_sword' || _getRefineFormRank(config, 'sword') > 0) damageType = 'flying_sword';
-            else if (config.isScatterChild || config._isClusterChild || _getRefineFormRank(config, 'cluster') > 0) damageType = 'scatter';
         }
 
         const colorMap = {
@@ -7149,14 +7288,14 @@ export const combat_system = {
                     } else if (level === 2) {
                         extraDmg = sword.config.damage * fsCfg.resonanceDamageMult;
                         // 应用 50% 属性效果 (简化处理：直接应用 50% 的温度变化)
-                        if (sword.config.cryo > 0) enemy.applyTemp(-CONFIG.balance.cryoAmount * sword.config.cryo * 0.5);
-                        if (sword.config.pyro > 0) enemy.applyTemp(CONFIG.balance.pyroAmount * sword.config.pyro * 0.5);
+                        if (sword.config.cryo > 0) enemy.applyTemp(-(CONFIG.balance.cryoAmount + getCampaignModifier(this, 'cryo_efficiency')) * sword.config.cryo * 0.5);
+                        if (sword.config.pyro > 0) enemy.applyTemp((CONFIG.balance.pyroAmount + getCampaignModifier(this, 'pyro_efficiency')) * sword.config.pyro * 0.5);
                         resonanceColor = '#6366f1';
                     } else if (level >= 3) {
                         extraDmg = sword.config.damage;
                         // 应用 100% 属性效果
-                        if (sword.config.cryo > 0) enemy.applyTemp(-CONFIG.balance.cryoAmount * sword.config.cryo);
-                        if (sword.config.pyro > 0) enemy.applyTemp(CONFIG.balance.pyroAmount * sword.config.pyro);
+                        if (sword.config.cryo > 0) enemy.applyTemp(-(CONFIG.balance.cryoAmount + getCampaignModifier(this, 'cryo_efficiency')) * sword.config.cryo);
+                        if (sword.config.pyro > 0) enemy.applyTemp((CONFIG.balance.pyroAmount + getCampaignModifier(this, 'pyro_efficiency')) * sword.config.pyro);
                         resonanceColor = '#f43f5e';
                     }
 
@@ -7309,12 +7448,12 @@ export const combat_system = {
                     // 这样爆炸范围内的敌人也会被冰冻/点燃，符合直觉
                     if (config.cryo > 0) {
                         // 范围冰冻效果稍弱 (0.5倍)
-                        other.applyTemp(-CONFIG.balance.cryoAmount * config.cryo * 0.5);
+                        other.applyTemp(-(CONFIG.balance.cryoAmount + getCampaignModifier(this, 'cryo_efficiency')) * config.cryo * 0.5);
                         // 视觉反馈：给被波及的敌人也冒一点冷气
                         if (random() < 0.3) this.spawn_createParticle(other.pos.x, other.pos.y, '#a5f3fc', 'smoke');
                     }
                     if (config.pyro > 0) {
-                        other.applyTemp(CONFIG.balance.pyroAmount * config.pyro * 0.5);
+                        other.applyTemp((CONFIG.balance.pyroAmount + getCampaignModifier(this, 'pyro_efficiency')) * config.pyro * 0.5);
                     }
                     if (config.lightning > 0) {
                         other.applyTemp(10 * config.lightning * 0.5);
@@ -7331,6 +7470,7 @@ export const combat_system = {
         // 调用者持有本次伤害的致命结果。此处只处理死亡后的结算。
         if (enemy._combatKillFinalized) return;
         enemy._combatKillFinalized = true;
+        this.combat_recordBetaSiegeVictory?.(enemy);
         // [Ver 13.1] 瘟疫 Ⅰ 阶击杀兜底：即使经 DoT/瘟疫Ⅱ等路径致死，也确保 100% 剩余毒层传染邻格
         if ((enemy._plagueRank || 0) >= 1 && (enemy.venomStacks || 0) > 0 && !enemy._plagueSpreadTriggered && typeof this.combat_refine_spreadPlagueContagion === 'function') {
             this.combat_refine_spreadPlagueContagion(enemy, enemy._plagueRank);
@@ -7661,6 +7801,12 @@ export const combat_system = {
             const recipeCopy = (typeof structuredClone === 'function')
                 ? structuredClone(r)
                 : JSON.parse(JSON.stringify(r));
+            if (isCampaign100fMode(this) && Number.isFinite(Number(recipeCopy.damage))) {
+                const previousBonus = Number(recipeCopy._campaignBaseDamageBonus) || 0;
+                const currentBonus = getCampaignModifier(this, 'base_damage_up');
+                recipeCopy.damage = Math.max(0, Number(recipeCopy.damage) - previousBonus + currentBonus);
+                recipeCopy._campaignBaseDamageBonus = currentBonus;
+            }
             if (recipeCopy.isMatryoshka) {
                 const nextR = pullNext(true);
                 if (nextR) recipeCopy.nestedPayload = nextR;
@@ -7692,7 +7838,8 @@ export const combat_system = {
 
         // [修复] 为这次发射创建独立的shotId
         const shotId = this.shotIdCounter++;
-        if (this.phase === 'combat' && CONFIG.gameplay.skillChargeFirstShotBonus > 0
+        if (this.phase === 'combat' && (CONFIG.gameplay.skillChargeFirstShotBonus > 0
+            || (isCampaign100fMode(this) && (this.campaignMeta?.ownedLevels?.sp_regen || 0) > 0))
             && this._shopChargeUsedRound !== this.round) {
             if (this._shopChargeShots?.round !== this.round) {
                 this._shopChargeShots = { round: this.round, ids: new Set() };
@@ -7982,8 +8129,9 @@ export const combat_system = {
         const pulseScale = (isContinuousMode && contState && contState.perPulseDamageScale < 1)
             ? contState.perPulseDamageScale
             : 1.0;
+        const share = recipe._scatterPairMainDamageScale == null ? 1 : recipe._scatterInheritRatio;
         const effectiveRecipe = pulseScale < 1
-            ? { ...recipe, damage: Math.max(1, (Number(recipe.damage) || 1) * pulseScale) }
+            ? { ...recipe, damage: Math.max(1, (Number(recipe.damage) || 1) / share * pulseScale) * share }
             : recipe;
 
         // --- 1. 参数计算 ---
@@ -8000,7 +8148,8 @@ export const combat_system = {
         };
         const pierceLevel = Math.max(0, toFiniteNumber(recipe.pierce, 0));
         // [射程] 基础 500 * 1.35 + 每层穿透 250 (决定光线能跑多远)
-        const maxLen = (500 * 1.35) + (pierceLevel * 250) + (CONFIG.gameplay.laserLengthBonus || 0);
+        const maxLen = (500 * 1.35) + (pierceLevel * 250) + (CONFIG.gameplay.laserLengthBonus || 0)
+            + getCampaignModifier(this, 'laser_focus');
 
         // [粗细] 基础 3px + 每层激光 4px + 爆破加成 (决定光线视觉宽度)
         const mainWidth = getLaserBeamWidth(recipe);
@@ -8020,6 +8169,8 @@ export const combat_system = {
         // 最大折射总次数限制（防止极端情况导致性能问题）
         const maxRefractionTotal = CONFIG.gameplay.laserRefractionMaxTotal || 14;
         let refractionCount = 0;
+        // 同一束的所有墙撞和折射共用一次预算，分支不能复制剩余次数。
+        let bouncesLeft = Math.min(PHYSICAL_ATTR_CAPS.bounce, readCappedAttrLayers(effectiveRecipe, 'bounce'));
 
         // 所有射线的路径点集合，用于批量绘制
         // 每条折射光线单独绘制，以支持不同宽度
@@ -8031,7 +8182,6 @@ export const combat_system = {
             dir: velVec.norm(),
             remainLen: maxLen,
             recipe: effectiveRecipe,
-            bouncesLeft: effectiveRecipe.bounce || 0,
             width: mainWidth,
             isMain: true,
             refractionDepth: 0   // 主射线深度为 0
@@ -8043,7 +8193,7 @@ export const combat_system = {
         try {
         while (laserQueue.length > 0) {
             const task = laserQueue.shift();
-            let { startPos, dir, remainLen, recipe: taskRecipe, bouncesLeft, width, isMain, refractionDepth = 0 } = task;
+            let { startPos, dir, remainLen, recipe: taskRecipe, width, isMain, refractionDepth = 0 } = task;
 
             let points = [startPos];
             let currPos = startPos;
@@ -8162,10 +8312,11 @@ export const combat_system = {
             // 折射光线颜色略微偏绿（混入 bounce 属性的绿色），主射线保持原色
             const beamColor = beam.isMain ? color : this._laser_blendRefractionColor(color);
             if (!showEffects) {
-                this.combat_onLaserBeam?.(beam.points, beam.width, beamColor);
+                this.combat_onLaserBeam?.(beam.points, beam.width, beamColor, recipe._laserEmitterId);
                 continue;
             }
             const laserBeam = new LaserBeam(beam.points, beam.width, beamColor, isContinuousMode);
+            laserBeam.emitterId = recipe._laserEmitterId;
             // 扩展实例属性（不改 src/entities.js），供持续高频照射脉动核心宽度
             laserBeam._baseInitialWidth = beam.width;
             laserBeam._isContinuousMulticast = isContinuousMode;
@@ -8529,6 +8680,26 @@ export const combat_system = {
      * @param {number} target - **重要参数** 目标命中次数。
      */
     combat_updateHitProgress(val, target) {
+        if (isCampaign100fMode(this)) {
+            const bonus = getCampaignModifier(this, 'combo_mastery');
+            const initial = Number(CONFIG.gameplay.initTriggerThreshold) || 15;
+            const step = Number(CONFIG.gameplay.nextTriggerThresholdIncrease) || 8;
+            // Thresholds advance in fixed steps. Recover the previous campaign offset
+            // so a restored run or a new signal value does not apply it twice.
+            const updateThreshold = value => {
+                if (!Number.isFinite(value)) return value;
+                const remainder = ((value - initial) % step + step) % step;
+                if (remainder !== 0 && (step - remainder > 3 || !Number.isInteger(remainder))) return value;
+                const previousBonus = remainder === 0 ? 0 : remainder - step;
+                return Math.max(1, value - previousBonus + bonus);
+            };
+            this.persistentThreshold = updateThreshold(this.persistentThreshold);
+            const sessions = new Set([...(this.gatheringSessions || []), this.currentSession]);
+            for (const session of sessions) {
+                if (session) session.nextTriggerThreshold = updateThreshold(session.nextTriggerThreshold);
+            }
+            target = updateThreshold(target);
+        }
         // [Task 3.2] 改为 EventBus 事件，由 hud.js 监听并更新命中进度条 DOM
         eventBus.emit(EVENT_TYPES.UI_HIT_PROGRESS, { val, target });
     },
@@ -8758,7 +8929,7 @@ export const combat_system = {
 
     combat_skillCharge_awardFirstShotBonus() {
         if (this.phase !== 'combat' || this._shopChargeUsedRound === this.round) return;
-        const bonus = CONFIG.gameplay.skillChargeFirstShotBonus;
+        const bonus = (CONFIG.gameplay.skillChargeFirstShotBonus || 0) + getCampaignModifier(this, 'sp_regen');
         if (bonus <= 0) return;
         const result = this.sys_commitFirstShotCharge(bonus * this.combat_skillCharge_getRetainRatio());
         if (result === 'failed') return;
@@ -8805,7 +8976,8 @@ export const combat_system = {
         }
 
         const configuredMaxSkillPoints = Number(CONFIG.gameplay?.maxSkillPoints ?? 3);
-        const maxSkillPoints = Math.max(0, Number.isFinite(configuredMaxSkillPoints) ? configuredMaxSkillPoints : 3);
+        const maxSkillPoints = Math.max(0, (Number.isFinite(configuredMaxSkillPoints) ? configuredMaxSkillPoints : 3)
+            + getCampaignModifier(this, 'sp_capacity'));
         if ((this.skillPoints || 0) >= maxSkillPoints) {
             this.skillChargeActualValue = 1;
             this.skillChargeTempValue = 0;
@@ -8816,7 +8988,7 @@ export const combat_system = {
         let awarded = 0;
         while (totalValue >= 1 && (this.skillPoints || 0) < maxSkillPoints) {
             const before = this.skillPoints || 0;
-            if (typeof this.spawn_addSkillPoint === 'function') {
+            if (!isCampaign100fMode(this) && typeof this.spawn_addSkillPoint === 'function') {
                 this.spawn_addSkillPoint(1);
             } else {
                 this.skillPoints = Math.min(maxSkillPoints, before + 1);
@@ -9594,15 +9766,29 @@ export const combat_system = {
             }
             if (shot.state !== 'flight') continue;
 
+            const startX = Number(shot.x) || 0;
+            const startY = Number(shot.y) || 0;
             shot.age = (Number(shot.age) || 0) + step;
-            shot.x = (Number(shot.x) || 0) + (Number(shot.vx) || 0) * step;
-            shot.y = (Number(shot.y) || 0) + (Number(shot.vy) || 0) * step;
+            shot.x = startX + (Number(shot.vx) || 0) * step;
+            shot.y = startY + (Number(shot.vy) || 0) * step;
             advanced += 1;
 
             // ① 玩家弹体拦截（真实碰撞函数；12 帧同弹去重由调用方记账）
             if (this.combat_tryBulletInterceptCrystalShot(shot)) continue;
             // ② 激光束拦截（每束每帧最多 1 发）
             if (this.combat_tryBeamInterceptCrystalShot(shot)) continue;
+            const golem = this.combat_getActiveBetaGolem?.();
+            if (golem && shot.y > startY) {
+                const start = new Vec2(startX, startY);
+                const delta = new Vec2(shot.x - startX, shot.y - startY);
+                const radius = Number(shot.radius) || cfg.crystalRadiusPx || 9;
+                if (traceEnemyContact(golem, start, delta.norm(), delta.mag(), radius, true)) {
+                    golem.block(Math.max(1, Number(shot.damage) || 1));
+                    shot.blockedBy = golem.id;
+                    shot.state = 'dead';
+                    continue;
+                }
+            }
             // ③ 自动格挡区（距炮台 ≤120px）
             if (shot.state === 'flight' && parryZone > 0) {
                 const dx = (Number(shot.x) || 0) - metrics.cannonX;
@@ -9816,9 +10002,9 @@ export const combat_system = {
         projectile._infusionApplied = true;
         const level = Math.max(1, Math.min(3, Math.floor(Number(infusion.level) || 1)));
         if (element === 'pyro' || element === 'fire') {
-            enemy.applyTemp?.(CONFIG.balance.pyroAmount * level || level * 5);
+            enemy.applyTemp?.((CONFIG.balance.pyroAmount + getCampaignModifier(this, 'pyro_efficiency')) * level || level * 5);
         } else if (element === 'cryo' || element === 'ice') {
-            enemy.applyTemp?.(-(CONFIG.balance.cryoAmount * level || level * 3));
+            enemy.applyTemp?.(-((CONFIG.balance.cryoAmount + getCampaignModifier(this, 'cryo_efficiency')) * level || level * 3));
         } else if (element === 'venom' || element === 'poison') {
             enemy.applyVenom?.(level);
         }
@@ -9884,7 +10070,9 @@ combat_system.boss_onAuthPylonConverted = function boss_onAuthPylonConverted(ter
 combat_system.boss_onArcheMemoryPillarBroken = function boss_onArcheMemoryPillarBroken(terrain) {
     this._archeTempMulticastBonus = (this._archeTempMulticastBonus || 0) + 1;
     this._archeGuaranteedRefineProc = true;
-    this.skillPoints = this.maxSkillPoints || 3;
+    this.skillPoints = isCampaign100fMode(this)
+        ? (Number(CONFIG.gameplay?.maxSkillPoints ?? 3) + getCampaignModifier(this, 'sp_capacity'))
+        : (this.maxSkillPoints || 3);
     const arche = (this.enemies || []).find(e => e && e.active && e.type === 'boss' && e.bossType === 'arche');
     if (arche) {
         arche._archeMemoryGrantTimer = 26;

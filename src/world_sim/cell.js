@@ -67,6 +67,7 @@ export const CELL_TYPE = {
  * @property {string} crystalState       晶石状态（见 CELL_TYPE）
  * @property {number} crystalEnergy      当前帧获得的能量（仅用于可视化）
  * @property {number} storedEnergy       内部存储的能量
+ * @property {number} dormantTicks       Alpha 断能进入休眠缓冲的连续步数
  * @property {boolean} isAbsorbing       是否正在从地幔吸收能量（仅 Alpha）
  * @property {{x:number,y:number,amount:number}[]} energyFlow 能量流向记录（用于绘制连线）
  * @property {number} humanEnergyDrain   当前帧被人类基地抽取的地幔能量
@@ -116,6 +117,9 @@ export function createCell(x, y, opts = {}) {
         crystalState,
         crystalEnergy: 0,
         storedEnergy: 10.0,
+        dormantTicks: 0,
+        severedCrystal: false,
+        disconnectedFromSupply: false,
         isAbsorbing: false,
         energyFlow: [],
         humanEnergyDrain: 0,

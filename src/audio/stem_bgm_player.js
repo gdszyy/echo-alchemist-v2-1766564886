@@ -21,6 +21,7 @@ import {
     setAudioPackModeStorage,
     normalizeAudioPackManifest,
 } from './audio_pack_manifest.js';
+import { sampleHeadroom } from './bgm_voice_budget.js';
 
 export const MIN_CROSSFADE_SEC = 1.2;
 
@@ -372,6 +373,7 @@ export class StemBgmPlayer {
                 gainNode,
                 targetGain: entry.gain,
             };
+            this.onStemStarted?.(now);
             return true;
         } catch {
             this.failedUrls.add(entry.url);
@@ -407,17 +409,16 @@ export class StemBgmPlayer {
         };
 
         voice.cleanup=cleanup;
+        voice.source.onended = cleanup;
         if (atTime != null && voice.startedAt >= now && voice.startedAt > this.ctx.currentTime) {
-            // A second request superseded the pending downbeat, not a playing bed.
+            // A cancelled downbeat is still a physical source until ended.
             voice.source.stop();
-            cleanup();
             return;
         }
         try {
             const cur = Math.max(0.0001, Number(voice.gainNode.gain.value) || voice.targetGain || 0.5);
             this._lastCrossfadeSec = safeFade;
             this._lastFadeOutCurve = scheduleEqualPowerGain(voice.gainNode.gain, cur, 0.0001, now, safeFade);
-            voice.source.onended = cleanup;
             voice.source.stop(now + safeFade + 0.04);
         } catch {
             cleanup();
@@ -535,18 +536,36 @@ export class HybridMusicController {
         this.director=synthEngine.director;
         this.guard=this.director.guard;
         this.ready=Promise.all([synthEngine.ready,soundManager.masterReady]);
-        this.arrangement=new URLSearchParams(globalThis.location?.search).get('bgmArrangement')==='layered'?'layered':'auto';
+        const params=new URLSearchParams(globalThis.location?.search);
+        this.arrangement=(options.arrangement ?? params.get('bgmArrangement'))==='layered'?'layered':'auto';
+        const scoreMode=options.scoreMode ?? params.get('bgmScore');
+        if (options.mixProfile) this.setMixProfile(options.mixProfile);
+        if (scoreMode) this.setScoreMode(scoreMode,{transitionMode:options.transitionMode});
+        synthEngine.onScoreCommit=profile=>{
+            this.sceneMode=synthEngine.sceneMode;
+            this._bossId=synthEngine.bossId;
+            this._bossRage=synthEngine.section==='rage';
+            this.effectiveProfile=profile.id;
+            this._reconcileHeartbeat();
+        };
         this.stems = new StemBgmPlayer(soundManager, { fetchImpl: options.fetchImpl, destination:synthEngine.mix.input });
         synthEngine.controlled=true;
         synthEngine.stemSources=()=>this.stems.fadingVoices.size+Number(this.stems.isStemActive());
         synthEngine.stemNodes=()=>this.stems.disposed?0:7+2*synthEngine.stemSources();
+        this.stems.onStemStarted = when => synthEngine.voices?.observeGraph(when);
         this.stems.canStartStem = when => {
             const factory = synthEngine.voices;
             if (!factory?.allocator) return true;
             const limits = factory.allocator.limits;
             const usage = factory._usage(when);
             // Reserve the two nodes needed by a simultaneous room change.
-            return usage.nodes + 4 <= limits.levels.at(-1) && usage.buffers + 1 <= limits.buffers;
+            const tickets = [...factory.allocator.tickets];
+            if (factory.mix.sampleBalance || tickets.some(ticket => ticket.sample)) {
+                const fx = tickets.filter(ticket => ticket.bucket === 'transition').length;
+                const free = sampleHeadroom(factory.quality,usage,fx);
+                return free.nodes>=2 && free.buffers>=1;
+            }
+            return usage.nodes + 4 <= (limits.nodes ?? limits.levels.at(-1)) && usage.buffers + 1 <= limits.buffers;
         };
         this.director.onBoss=(id,landing)=>this.setBossProfile(id,{landing});
 
@@ -574,7 +593,7 @@ export class HybridMusicController {
         // 当某个分轨在后台异步解码完成后，如果刚好处于对应场景且开启混合模式，自动平滑升级到分轨
         this.stems._onStemReadyCallback = url => {
             const desired=this.stems.resolveStemEntry(this.getCanonicalStemKey(),this._bossId);
-            if (this.playing && this.mode === 'hybrid' && desired?.url===url) {
+            if (this.playing && this.mode === 'hybrid' && this.arrangement==='auto' && desired?.url===url) {
                 this._reconcilePlayback(1.45);
             }
         };
@@ -588,12 +607,22 @@ export class HybridMusicController {
         return this.sceneMode === 'combat' ? 'combat' : 'sanctuary';
     }
 
-    async loadManifest(manifest) {
+    // Loading stems alone is a supported operation. The shared production pack
+    // is bound by SoundManager; isolated arrangers may opt in separately.
+    async loadManifest(manifest, {samples = manifest === this.sm.audioPackManifest ||
+        ('_appliedPackSource' in this.sm && manifest === this.sm._appliedPackSource)} = {}) {
+        if (samples && !this.disposed) this.samplesReady = this.loadSamples(manifest);
         await this.stems.loadManifest(manifest);
         if (this.playing && !this.disposed) {
             this._reconcilePlayback(1.35);
         }
         return this.getStatus();
+    }
+
+    applyBedMix(stemKey, stem, fade, fadeAt) {
+        this.synth.setBedGain(stem ? .0001 : 1,fade,fadeAt);
+        const overlay = {sanctuary:0.055,combat:0.035,boss_calm:0.045,boss_rage:0.025};
+        safeSetTarget(this.synth.mix.overlay.gain,stem ? overlay[stemKey] : 0,fadeAt,fade/4);
     }
 
     _reconcilePlayback(crossfadeSec = null, landing = null) {
@@ -614,30 +643,65 @@ export class HybridMusicController {
         this._lastCrossfadeCurveType = 'equal-power';
 
         const start=!this.synth.isPlaying();
-        const boundary=landing ?? (start ? {beat:0,when:this.sm.ctx.currentTime+.08} : this.transport.quantize('1bar'));
+        // A scheduled pickup does not own the clock yet. Cancel its automation
+        // at the same instant as the source, not at the replacement downbeat.
+        const now=this.sm.ctx.currentTime;
+        const seamless=this.director.transitionMode==='seamless';
+        const pendingPickup=seamless && !landing && this.stems.activeVoice?.startedAt>now &&
+            this.stems.activeVoice.scorePickup;
+        if (pendingPickup) {
+            this.stems.fadeOutActive(fade,{atTime:now});
+            this.synth.bedGain.gain.cancelScheduledValues(now);
+            this.synth.mix.overlay.gain.cancelScheduledValues(now);
+        }
+        let boundary=landing ?? (start ? {beat:0,when:this.sm.ctx.currentTime+.08} : this.transport.quantize('1bar'));
+        const wantsPickup=!start && !landing && (pendingPickup || this._engineScore()) &&
+            this.mode==='hybrid' && this.arrangement==='auto';
+        const pickup=wantsPickup && this.stems.hasReadyStem(stemKey,this._bossId);
+        // A cancelled pickup also owns a future profile callback. If the
+        // replacement isn't decoded, fall through and replace that callback.
+        if (wantsPickup && !pickup && !pendingPickup) return;
+        if (pickup) {
+            const target=this.stems.resolveStemEntry(stemKey,this._bossId);
+            this.cancelMusicalTransition('stemLocked');
+            const startBeat=this.transport.quantize('1/16',this.sm.ctx.currentTime+.128).beat;
+            const map=this.transport.retargetTempo(target.bpm,{startBeat});
+            this.synth.mix.prepareTempoMorph(map,this.transport);
+            const beat=4*Math.ceil(map.endBeat/4);
+            boundary={beat,when:this.transport.timeAtBeat(beat)};
+        }
         // activateScene also schedules the outgoing voice when its replacement is unavailable.
         const hadActiveStem = this.stems.isStemActive();
         let stem=false;
         let fadeAt;
         if (this.mode==='hybrid' && this.arrangement==='auto') {
             stem=this.stems.activateScene(stemKey,{bossId:this._bossId,crossfadeSec:fade,atTime:boundary.when});
+            if (stem && pickup) this.stems.activeVoice.scorePickup=true;
             fadeAt = stem || hadActiveStem || start ? boundary.when : this.sm.ctx.currentTime;
         } else {
             // A manual source toggle is immediate. Reuse the exact timestamp
             // accepted by the outgoing voice, even across a render quantum.
             fadeAt = this.stems.fadeOutActive(fade) ?? (start ? boundary.when : this.sm.ctx.currentTime);
         }
-        this.synth.setBedGain(stem ? .0001 : 1,fade,fadeAt);
-        // The original bed remains silent under the master. The performance bus
-        // continues at a lower level without restarting the phrase or its clock.
-        safeSetTarget(this.synth.mix.overlay.gain,stem ? .39 : 0,fadeAt,fade/4);
+        this.applyBedMix(stemKey,stem,fade,fadeAt);
+        // The director and mixer share the current profile. Lift only the
+        // stem mask at an immediate exit; tempo and score still land on the bar.
+        if (!stem && fadeAt <= this.sm.ctx.currentTime && this.director.profile.hybridSafe) {
+            this.director.profile.hybridSafe = false;
+            this.director.sceneOptions.stem = false;
+        }
         this.transport.cancel('profile');
         const commit=when=>{
             const profile=this.synth.syncProfile({stem,manifest:this.stems.manifest},when);
             this.effectiveProfile=profile.id;
             this.synth.bpm=this.synth._bpmTarget=profile.bpm;
-            this.transport.setTempoAtBeat(profile.bpm,boundary.beat);
-            this.synth._syncDelay();
+            if (seamless && !start && !landing && !stem) {
+                const map=this.transport.retargetTempo(profile.bpm,{startBeat:boundary.beat});
+                this.synth.mix.prepareTempoMorph(map,this.transport);
+            } else {
+                this.transport.setTempoAtBeat(profile.bpm,boundary.beat);
+                this.synth._syncDelay();
+            }
         };
         if (start) {
             commit(this.sm.ctx.currentTime);
@@ -692,8 +756,57 @@ export class HybridMusicController {
         this.synth.stop();
     }
 
+    _engineScore() {
+        return (this.getScoreMode()==='leitmotif' || this.director.transitionMode==='seamless') &&
+            !this.stems.isStemActive() && !this.director.profile.hybridSafe;
+    }
+    setScoreMode(mode,options={}) { return this.synth.setScoreMode(mode,options); }
+    setMixProfile(profile,options={}) { return this.synth.setMixProfile(profile,options); }
+    getMixProfile() { return this.synth.getMixProfile(); }
+    getMixDiagnostics() { return this.synth.getMixDiagnostics(); }
+    setLeadFx(values) { return this.synth.setLeadFx(values); }
+    getLeadFx() { return this.synth.getLeadFx(); }
+    setLeadTimbre(preset) { return this.synth.setLeadTimbre(preset); }
+    getLeadTimbre() { return this.synth.getLeadTimbre(); }
+    getScoreMode() { return this.synth.getScoreMode(); }
+    getTransitionState() { return this.synth.getTransitionState(); }
+    getTransitionDiagnostics() {
+        return {...this.synth.getTransitionDiagnostics(),arrangement:this.arrangement,audioPackMode:this.mode};
+    }
+    subscribeTransition(fn) { return this.synth.subscribeTransition(fn); }
+    cancelMusicalTransition(reason) { return this.synth.cancelMusicalTransition(reason); }
+    requestMusicalScene(target,options={}) {
+        if (typeof target==='string') target={scene:target};
+        if (this.disposed || !['sanctuary','combat','boss_calm','boss_rage'].includes(target?.scene) ||
+            (target.modulationSemis ?? 0)!==0) {
+            return {accepted:false,cancel:()=>false,finished:Promise.resolve({status:this.disposed?'disposed':'blocked'})};
+        }
+        if (this._engineScore()) {
+            this.transport.cancel('profile');
+            return this.synth.requestMusicalScene(target,options);
+        }
+        // A running master stays on its encoded grid. No tempo map is
+        // applied to a file source, even if a score switch is requested.
+        const boss=target.scene.startsWith('boss');
+        this.sceneMode=boss?'boss':target.scene;
+        this._bossId=boss ? target.bossId ?? null : null;
+        this._bossRage=target.scene==='boss_rage';
+        if (this._bossId) this.synth.applyBossProfile(this._bossId,{section:this._bossRage?'rage':'calm'});
+        else {
+            this.synth.clearBossProfile();
+            this.synth.setSceneMode(this.sceneMode);
+            this.synth.setSection(this._bossRage?'rage':'calm');
+        }
+        if (Number.isFinite(target.level)) this.setIntensityLevel(target.level);
+        this._reconcilePlayback();
+        return {accepted:true,mode:'stemLocked',finished:Promise.resolve({status:'scheduled'})};
+    }
     setSceneMode(mode) {
         const m = (mode === 'combat' || mode === 'boss') ? mode : 'sanctuary';
+        if (this.playing && this._engineScore()) {
+            if (m==='boss' && (this.director.bridge.intent?.target.scene ?? this.sceneMode).startsWith('boss')) return;
+            return this.requestMusicalScene({scene:m==='boss'?'boss_calm':m});
+        }
         // Re-selecting an established boss is not a new arrival. A redundant
         // profile reservation would bypass (or cancel) the Calm → Rage build.
         if (m === 'boss' && this.sceneMode === m) return;
@@ -711,6 +824,10 @@ export class HybridMusicController {
 
     setBossProfile(bossId,options={}) {
         if (this.disposed) return false;
+        if (this.playing && this._engineScore() && !options.landing) {
+            const rage=options.section ? options.section==='rage' : this._bossRage;
+            return this.requestMusicalScene({scene:rage?'boss_rage':'boss_calm',bossId}).accepted;
+        }
         if (bossId && this._bossId === bossId && this.synth.bossId === bossId) {
             if (options.section) this.setRage(options.section === 'rage');
             return true;
@@ -725,6 +842,7 @@ export class HybridMusicController {
     }
 
     clearBossProfile() {
+        if (this.playing && this._engineScore()) return this.requestMusicalScene({scene:this.sceneMode==='boss'?'boss_calm':this.sceneMode});
         this._bossId = null;
         this._bossRage = false;
         if (typeof this.synth.clearBossProfile === 'function') {
@@ -734,6 +852,11 @@ export class HybridMusicController {
     }
 
     setRage(on) {
+        if (this.playing && this._engineScore()) {
+            const pending=this.director.bridge.intent?.target;
+            if (!(pending?.scene ?? this.sceneMode).startsWith('boss')) return;
+            return this.requestMusicalScene({scene:on?'boss_rage':'boss_calm',bossId:pending?.bossId ?? this._bossId});
+        }
         if (this._bossRage===!!on) return;
         this._bossRage = !!on;
         this.synth.setSection(on ? 'rage' : 'calm');
@@ -762,6 +885,9 @@ export class HybridMusicController {
         this._reconcilePlayback();
     }
     setIntensityLevel(level,options) { this.synth.setIntensityLevel(level,options); }
+    loadSamples(manifest,options) { return this.synth.loadSamples(manifest,options); }
+    setVoiceEngine(engine) { return this.synth.setVoiceEngine(engine); }
+    getVoiceEngine() { return this.synth.getVoiceEngine(); }
     setTextureVersion(version) { return this.synth.setTextureVersion(version); }
     setScoreSeed(seed) { return this.synth.setScoreSeed(seed); }
     getTextureDiagnostics() { return this.synth.getTextureDiagnostics(); }
@@ -937,12 +1063,15 @@ export class HybridMusicController {
     }
 
     getMusicDiagnostics() {
-        const voices=this.synth.voices.getDiagnostics();
+        const voices=this.getMixDiagnostics();
         const trans=this.director.transitions;
         return {...this.getTextureDiagnostics(),...this.director.getState(),...voices,disposed:!!this.disposed,position:this.transport.getPosition(),
             requestedProfile:this._bossId ?? this.getCanonicalStemKey(),effectiveProfile:this.effectiveProfile,
-            pendingLoads:this.stems.loadPromises.size,scheduledEvents:this.transport.queue.size+trans.pending.size,
-            activeTransitions:Number(!!trans.active),lateSlots:this.transport.lateSlots,duplicateSlots:this.transport.duplicateSlots,
+            pendingLoads:this.stems.loadPromises.size,
+            scheduledEvents:this.transport.queue.size+trans.pending.size+this.director.pendingVoices.length,
+            scoreMode:this.getScoreMode(),transitionMode:this.director.transitionMode,
+            activeTransitions:Number(!!trans.active)+Number(!!this.director.bridge.intent),
+            lateSlots:this.transport.lateSlots,duplicateSlots:this.transport.duplicateSlots,
             truePeakProtection:!!this.synth.mix.truePeakProtection && !!this.sm.masterLimiter,
             pendingTimers:Number(!!this.transport.timer)+Number(!!this._heartbeatTimer)+this._microDuckTimers.size+
                 this._ceremonyDucks.size+this.synth._cleanupTimers.size+this.stems.fadingVoices.size};
@@ -951,6 +1080,7 @@ export class HybridMusicController {
     async dispose() {
         if (this.disposed) return;
         this.disposed=true;
+        this.cancelMusicalTransition('disposed');
         this.stop();
         this.resetCeremonyDuck();
         this.stems.dispose();

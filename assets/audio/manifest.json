@@ -726,5 +726,24 @@
       "expectedPattern": "assets/audio/sfx/danger_heartbeat_*.ogg",
       "label": "危险心跳"
     }
+  },
+  "instruments": {
+    "version": 1,
+    "packHash": "98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551",
+    "fileCount": 124,
+    "roles": {
+      "bass": 12,
+      "cello": 16,
+      "strings": 22,
+      "pluck": 11,
+      "bell": 10,
+      "brass": 18,
+      "choir": 19,
+      "perc": 16
+    },
+    "audioBytes": 4305564,
+    "entry": "assets/audio/bgm_samples/bgm_samples_manifest.json",
+    "manifestSha256": "57d276e900123932a6ee589ae318e838e307583f508467af8294056caa7dfa45",
+    "totalBytes": 4715336
   }
 }

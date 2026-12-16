@@ -123,6 +123,15 @@ for (const [key, profile] of Object.entries(BGM_PROFILES)) {
     Object.freeze(profile);
 }
 
+export function resolveScoreContext(profile, {scoreMode='legacy', scene=profile.scene, modulationSemis=0}={}) {
+    if (modulationSemis !== 0) throw new RangeError('The shared score stays in D minor');
+    if (scoreMode !== 'leitmotif' || profile.hybridSafe) return profile;
+    const bpm = BGM_PROFILES[scene].bpm;
+    return {...profile,scoreMode,scene,scoreBpm:bpm,bpm,scoreTonicMidi:38,modulationSemis,
+        flavorRootHz:profile.flavorRootHz ?? profile.rootHz,flavorBpm:profile.flavorBpm ?? profile.bpm,
+        rootHz:440 * 2 ** ((38-69)/12), scale:minor};
+}
+
 export function resolveBgmProfile(sceneKey, { bossId, rage, manifest, boss, stem = false } = {}) {
     const key = sceneKey === 'boss' ? (rage ? 'boss_rage' : 'boss_calm') : sceneKey;
     const base = BGM_PROFILES[key] ?? BGM_PROFILES.sanctuary;

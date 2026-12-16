@@ -1,0 +1,1749 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "孤岛微生境、资源与晶石生命周期目录",
+  "description": "根约束验证完整目录，文档内 x-catalog 即可查用的 v3 目录实例。取材地址为 biomes/{生境键}/resources/{类别}/{材料键}。单次新核准入可另用 #/$defs/birthEvent。设计区间不替换 world_sim 参数。",
+  "type": "object",
+  "required": ["version", "eras", "rings", "alphaRoles", "energySources", "fieldMap", "stockRules", "biomes", "replicationGates", "stages", "branches", "mineralStates", "birthExample"],
+  "properties": {
+    "version": {"const": "3.0"},
+    "eras": {
+      "type": "object",
+      "required": ["selfName", "retrospectiveName", "present"],
+      "properties": {
+        "selfName": {"const": "晶冕纪"},
+        "retrospectiveName": {"const": "永恒时代"},
+        "present": {"const": "晚复种时代"}
+      },
+      "additionalProperties": false
+    },
+    "rings": {
+      "type": "object",
+      "required": ["ring_outer", "ring_alpha", "ring_beta", "ring_core", "ring_coast"],
+      "properties": {
+        "ring_outer": {"const": "外围圈"},
+        "ring_alpha": {"const": "阿尔法晶石圈"},
+        "ring_beta": {"const": "贝塔内层圈"},
+        "ring_core": {"const": "主城"},
+        "ring_coast": {"const": "海边孤礁支线"}
+      },
+      "additionalProperties": false
+    },
+    "alphaRoles": {
+      "type": "object",
+      "required": ["collector", "conduit", "reservoir", "frontier", "dormant", "generic"],
+      "properties": {
+        "collector": {"type": "string", "minLength": 1},
+        "conduit": {"type": "string", "minLength": 1},
+        "reservoir": {"type": "string", "minLength": 1},
+        "frontier": {"type": "string", "minLength": 1},
+        "dormant": {"type": "string", "minLength": 1},
+        "generic": {"type": "string", "minLength": 1}
+      },
+      "additionalProperties": false
+    },
+    "energySources": {
+      "type": "object",
+      "required": ["geothermal", "storm", "solar", "mechanical", "host"],
+      "properties": {
+        "geothermal": {"type": "string", "minLength": 1},
+        "storm": {"type": "string", "minLength": 1},
+        "solar": {"type": "string", "minLength": 1},
+        "mechanical": {"type": "string", "minLength": 1},
+        "host": {"type": "string", "minLength": 1}
+      },
+      "additionalProperties": false
+    },
+    "fieldMap": {
+      "type": "object",
+      "required": ["temperature", "humidityIndex", "windSpeed", "potentialRank", "pressureRatio", "stormFrequency", "saltExposure", "geothermalIndex", "alphaExposure", "elevation", "betaCover"],
+      "properties": {
+        "temperature": {
+          "type": "object",
+          "required": ["name", "symbol", "unit", "origin", "source", "rule"],
+          "properties": {
+            "name": {"type": "string", "minLength": 1},
+            "symbol": {"type": "string", "minLength": 1},
+            "unit": {"type": "string", "minLength": 1},
+            "origin": {"type": "string", "minLength": 1},
+            "source": {"type": "string", "minLength": 1},
+            "rule": {"type": "string", "minLength": 1}
+          },
+          "additionalProperties": false
+        },
+        "humidityIndex": {
+          "type": "object",
+          "required": ["name", "symbol", "unit", "origin", "source", "rule"],
+          "properties": {
+            "name": {"type": "string", "minLength": 1},
+            "symbol": {"type": "string", "minLength": 1},
+            "unit": {"type": "string", "minLength": 1},
+            "origin": {"type": "string", "minLength": 1},
+            "source": {"type": "string", "minLength": 1},
+            "rule": {"type": "string", "minLength": 1}
+          },
+          "additionalProperties": false
+        },
+        "windSpeed": {
+          "type": "object",
+          "required": ["name", "symbol", "unit", "origin", "source", "rule"],
+          "properties": {
+            "name": {"type": "string", "minLength": 1},
+            "symbol": {"type": "string", "minLength": 1},
+            "unit": {"type": "string", "minLength": 1},
+            "origin": {"type": "string", "minLength": 1},
+            "source": {"type": "string", "minLength": 1},
+            "rule": {"type": "string", "minLength": 1}
+          },
+          "additionalProperties": false
+        },
+        "potentialRank": {
+          "type": "object",
+          "required": ["name", "symbol", "unit", "origin", "source", "rule"],
+          "properties": {
+            "name": {"type": "string", "minLength": 1},
+            "symbol": {"type": "string", "minLength": 1},
+            "unit": {"type": "string", "minLength": 1},
+            "origin": {"type": "string", "minLength": 1},
+            "source": {"type": "string", "minLength": 1},
+            "rule": {"type": "string", "minLength": 1}
+          },
+          "additionalProperties": false
+        },
+        "pressureRatio": {
+          "type": "object",
+          "required": ["name", "symbol", "unit", "origin", "source", "rule"],
+          "properties": {
+            "name": {"type": "string", "minLength": 1},
+            "symbol": {"type": "string", "minLength": 1},
+            "unit": {"type": "string", "minLength": 1},
+            "origin": {"type": "string", "minLength": 1},
+            "source": {"type": "string", "minLength": 1},
+            "rule": {"type": "string", "minLength": 1}
+          },
+          "additionalProperties": false
+        },
+        "stormFrequency": {
+          "type": "object",
+          "required": ["name", "symbol", "unit", "origin", "source", "rule"],
+          "properties": {
+            "name": {"type": "string", "minLength": 1},
+            "symbol": {"type": "string", "minLength": 1},
+            "unit": {"type": "string", "minLength": 1},
+            "origin": {"type": "string", "minLength": 1},
+            "source": {"type": "string", "minLength": 1},
+            "rule": {"type": "string", "minLength": 1}
+          },
+          "additionalProperties": false
+        },
+        "saltExposure": {
+          "type": "object",
+          "required": ["name", "symbol", "unit", "origin", "source", "rule"],
+          "properties": {
+            "name": {"type": "string", "minLength": 1},
+            "symbol": {"type": "string", "minLength": 1},
+            "unit": {"type": "string", "minLength": 1},
+            "origin": {"type": "string", "minLength": 1},
+            "source": {"type": "string", "minLength": 1},
+            "rule": {"type": "string", "minLength": 1}
+          },
+          "additionalProperties": false
+        },
+        "geothermalIndex": {
+          "type": "object",
+          "required": ["name", "symbol", "unit", "origin", "source", "rule"],
+          "properties": {
+            "name": {"type": "string", "minLength": 1},
+            "symbol": {"type": "string", "minLength": 1},
+            "unit": {"type": "string", "minLength": 1},
+            "origin": {"type": "string", "minLength": 1},
+            "source": {"type": "string", "minLength": 1},
+            "rule": {"type": "string", "minLength": 1}
+          },
+          "additionalProperties": false
+        },
+        "alphaExposure": {
+          "type": "object",
+          "required": ["name", "symbol", "unit", "origin", "source", "rule"],
+          "properties": {
+            "name": {"type": "string", "minLength": 1},
+            "symbol": {"type": "string", "minLength": 1},
+            "unit": {"type": "string", "minLength": 1},
+            "origin": {"type": "string", "minLength": 1},
+            "source": {"type": "string", "minLength": 1},
+            "rule": {"type": "string", "minLength": 1}
+          },
+          "additionalProperties": false
+        },
+        "elevation": {
+          "type": "object",
+          "required": ["name", "symbol", "unit", "origin", "source", "rule"],
+          "properties": {
+            "name": {"type": "string", "minLength": 1},
+            "symbol": {"type": "string", "minLength": 1},
+            "unit": {"type": "string", "minLength": 1},
+            "origin": {"type": "string", "minLength": 1},
+            "source": {"type": "string", "minLength": 1},
+            "rule": {"type": "string", "minLength": 1}
+          },
+          "additionalProperties": false
+        },
+        "betaCover": {
+          "type": "object",
+          "required": ["name", "symbol", "unit", "origin", "source", "rule"],
+          "properties": {
+            "name": {"type": "string", "minLength": 1},
+            "symbol": {"type": "string", "minLength": 1},
+            "unit": {"type": "string", "minLength": 1},
+            "origin": {"type": "string", "minLength": 1},
+            "source": {"type": "string", "minLength": 1},
+            "rule": {"type": "string", "minLength": 1}
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "stockRules": {
+      "type": "object",
+      "required": ["inorganic", "salvage", "remains", "hosts"],
+      "properties": {
+        "inorganic": {"type": "string", "minLength": 1},
+        "salvage": {"type": "string", "minLength": 1},
+        "remains": {"type": "string", "minLength": 1},
+        "hosts": {"type": "string", "minLength": 1}
+      },
+      "additionalProperties": false
+    },
+    "biomes": {
+      "type": "object",
+      "required": ["frost_terrace", "thermal_fissure", "coppice_meadow", "wind_throat", "storm_ridge", "vented_rift", "salt_reef", "beta_dust", "alpha_vein", "industrial_ruin"],
+      "properties": {
+        "frost_terrace": {"$ref": "#/$defs/biome"},
+        "thermal_fissure": {"$ref": "#/$defs/biome"},
+        "coppice_meadow": {"$ref": "#/$defs/biome"},
+        "wind_throat": {"$ref": "#/$defs/biome"},
+        "storm_ridge": {"$ref": "#/$defs/biome"},
+        "vented_rift": {"$ref": "#/$defs/biome"},
+        "salt_reef": {"$ref": "#/$defs/biome"},
+        "beta_dust": {"$ref": "#/$defs/biome"},
+        "alpha_vein": {"$ref": "#/$defs/biome"},
+        "industrial_ruin": {"$ref": "#/$defs/biome"}
+      },
+      "additionalProperties": false
+    },
+    "replicationGates": {
+      "type": "object",
+      "required": ["net_surplus", "seed_template", "precursors", "growth_medium", "heat_sink"],
+      "properties": {
+        "net_surplus": {
+          "type": "object",
+          "required": ["name", "pass", "fail"],
+          "properties": {
+            "name": {"type": "string", "minLength": 1},
+            "pass": {"type": "string", "minLength": 1},
+            "fail": {"type": "string", "minLength": 1}
+          },
+          "additionalProperties": false
+        },
+        "seed_template": {
+          "type": "object",
+          "required": ["name", "pass", "fail"],
+          "properties": {
+            "name": {"type": "string", "minLength": 1},
+            "pass": {"type": "string", "minLength": 1},
+            "fail": {"type": "string", "minLength": 1}
+          },
+          "additionalProperties": false
+        },
+        "precursors": {
+          "type": "object",
+          "required": ["name", "pass", "fail"],
+          "properties": {
+            "name": {"type": "string", "minLength": 1},
+            "pass": {"type": "string", "minLength": 1},
+            "fail": {"type": "string", "minLength": 1}
+          },
+          "additionalProperties": false
+        },
+        "growth_medium": {
+          "type": "object",
+          "required": ["name", "pass", "fail"],
+          "properties": {
+            "name": {"type": "string", "minLength": 1},
+            "pass": {"type": "string", "minLength": 1},
+            "fail": {"type": "string", "minLength": 1}
+          },
+          "additionalProperties": false
+        },
+        "heat_sink": {
+          "type": "object",
+          "required": ["name", "pass", "fail"],
+          "properties": {
+            "name": {"type": "string", "minLength": 1},
+            "pass": {"type": "string", "minLength": 1},
+            "fail": {"type": "string", "minLength": 1}
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "stages": {
+      "type": "object",
+      "required": ["scout", "buffer", "ferry", "disperse", "establish", "guard", "cyst"],
+      "properties": {
+        "scout": {"$ref": "#/$defs/stage"},
+        "buffer": {"$ref": "#/$defs/stage"},
+        "ferry": {"$ref": "#/$defs/stage"},
+        "disperse": {"$ref": "#/$defs/stage"},
+        "establish": {"$ref": "#/$defs/stage"},
+        "guard": {"$ref": "#/$defs/stage"},
+        "cyst": {"$ref": "#/$defs/stage"}
+      },
+      "additionalProperties": false
+    },
+    "branches": {
+      "type": "object",
+      "required": ["mineral", "machine", "remains", "living"],
+      "properties": {
+        "mineral": {
+          "allOf": [
+            {"$ref": "#/$defs/branch"},
+            {
+              "properties": {
+                "category": {"const": "inorganic"}
+              }
+            }
+          ]
+        },
+        "machine": {
+          "allOf": [
+            {"$ref": "#/$defs/branch"},
+            {
+              "properties": {
+                "category": {"const": "salvage"}
+              }
+            }
+          ]
+        },
+        "remains": {
+          "allOf": [
+            {"$ref": "#/$defs/branch"},
+            {
+              "properties": {
+                "category": {"const": "remains"}
+              }
+            }
+          ]
+        },
+        "living": {
+          "allOf": [
+            {"$ref": "#/$defs/branch"},
+            {
+              "properties": {
+                "category": {"const": "hosts"}
+              }
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "mineralStates": {
+      "const": {
+        "active": ["dormant"],
+        "dormant": ["active", "BETA"],
+        "BETA": []
+      }
+    },
+    "birthExample": {"$ref": "#/$defs/birthEvent"}
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "stockItem": {
+      "type": "object",
+      "required": ["name", "tags", "origin", "siteRings"],
+      "properties": {
+        "name": {"type": "string", "minLength": 1},
+        "tags": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"type": "string", "minLength": 1}
+        },
+        "origin": {"type": "string", "minLength": 1},
+        "siteRings": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": ["ring_outer", "ring_alpha", "ring_beta", "ring_core", "ring_coast"]
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "stockGroup": {
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": {"pattern": "^[a-z][a-z0-9_]*$"},
+      "additionalProperties": {"$ref": "#/$defs/stockItem"}
+    },
+    "environment": {
+      "type": "object",
+      "required": ["temperature", "humidityIndex", "windSpeed", "potentialRank", "pressureRatio", "stormFrequency", "saltExposure", "geothermalIndex", "alphaExposure", "elevation", "betaCover"],
+      "properties": {
+        "temperature": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {"type": "number"},
+          "description": "闭区间 [下界,上界]；下界不大于上界由消费端核对。"
+        },
+        "humidityIndex": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {"type": "number", "minimum": 0, "maximum": 1},
+          "description": "闭区间 [下界,上界]；下界不大于上界由消费端核对。"
+        },
+        "windSpeed": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {"type": "number", "minimum": 0},
+          "description": "闭区间 [下界,上界]；下界不大于上界由消费端核对。"
+        },
+        "potentialRank": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {"type": "number", "minimum": 0, "maximum": 1},
+          "description": "闭区间 [下界,上界]；下界不大于上界由消费端核对。"
+        },
+        "pressureRatio": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {"type": "number", "exclusiveMinimum": 0},
+          "description": "闭区间 [下界,上界]；下界不大于上界由消费端核对。"
+        },
+        "stormFrequency": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {"type": "number", "minimum": 0, "maximum": 1},
+          "description": "闭区间 [下界,上界]；下界不大于上界由消费端核对。"
+        },
+        "saltExposure": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {"type": "number", "minimum": 0, "maximum": 1},
+          "description": "闭区间 [下界,上界]；下界不大于上界由消费端核对。"
+        },
+        "geothermalIndex": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {"type": "number", "minimum": 0, "maximum": 1},
+          "description": "闭区间 [下界,上界]；下界不大于上界由消费端核对。"
+        },
+        "alphaExposure": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {"type": "number", "minimum": 0, "maximum": 1},
+          "description": "闭区间 [下界,上界]；下界不大于上界由消费端核对。"
+        },
+        "elevation": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {"type": "number", "minimum": 0, "maximum": 1},
+          "description": "闭区间 [下界,上界]；下界不大于上界由消费端核对。"
+        },
+        "betaCover": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {"type": "number", "minimum": 0, "maximum": 1},
+          "description": "闭区间 [下界,上界]；下界不大于上界由消费端核对。"
+        }
+      },
+      "additionalProperties": false
+    },
+    "biome": {
+      "type": "object",
+      "required": ["name", "rings", "anchor", "environment", "foodWeb", "energySources", "budget", "succession", "resources"],
+      "properties": {
+        "name": {"type": "string", "minLength": 1},
+        "rings": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": ["ring_outer", "ring_alpha", "ring_beta", "ring_core", "ring_coast"]
+          }
+        },
+        "anchor": {"type": "string", "minLength": 1},
+        "environment": {"$ref": "#/$defs/environment"},
+        "foodWeb": {
+          "type": "object",
+          "required": ["base", "producers", "residents", "predators"],
+          "properties": {
+            "base": {"type": "string", "minLength": 1},
+            "producers": {"type": "string", "minLength": 1},
+            "residents": {"type": "string", "minLength": 1},
+            "predators": {"type": "string", "minLength": 1}
+          },
+          "additionalProperties": false
+        },
+        "energySources": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": ["geothermal", "storm", "solar", "mechanical", "host"]
+          }
+        },
+        "budget": {"type": "string", "minLength": 1},
+        "succession": {"type": "string", "minLength": 1},
+        "resources": {
+          "type": "object",
+          "required": ["inorganic", "salvage", "remains", "hosts"],
+          "properties": {
+            "inorganic": {"$ref": "#/$defs/stockGroup"},
+            "salvage": {"$ref": "#/$defs/stockGroup"},
+            "remains": {"$ref": "#/$defs/stockGroup"},
+            "hosts": {"$ref": "#/$defs/stockGroup"}
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "stage": {
+      "type": "object",
+      "required": ["name", "body", "roles", "trigger", "action", "exit", "cost", "example", "next"],
+      "properties": {
+        "name": {"type": "string", "minLength": 1},
+        "body": {"type": "string", "minLength": 1},
+        "roles": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": ["collector", "conduit", "reservoir", "frontier", "dormant", "generic"]
+          }
+        },
+        "trigger": {"type": "string", "minLength": 1},
+        "action": {"type": "string", "minLength": 1},
+        "exit": {"type": "string", "minLength": 1},
+        "cost": {"type": "string", "minLength": 1},
+        "example": {
+          "enum": ["frost_terrace", "thermal_fissure", "coppice_meadow", "wind_throat", "storm_ridge", "vented_rift", "salt_reef", "beta_dust", "alpha_vein", "industrial_ruin"]
+        },
+        "next": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": ["scout", "buffer", "ferry", "disperse", "establish", "guard", "cyst"]
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "branch": {
+      "type": "object",
+      "required": ["name", "category", "site", "keys", "interface", "benefit", "limit", "sign"],
+      "properties": {
+        "name": {"type": "string", "minLength": 1},
+        "category": {
+          "enum": ["inorganic", "salvage", "remains", "hosts"]
+        },
+        "site": {
+          "enum": ["frost_terrace", "thermal_fissure", "coppice_meadow", "wind_throat", "storm_ridge", "vented_rift", "salt_reef", "beta_dust", "alpha_vein", "industrial_ruin"]
+        },
+        "keys": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {"type": "string", "minLength": 1}
+        },
+        "interface": {"type": "string", "minLength": 1},
+        "benefit": {"type": "string", "minLength": 1},
+        "limit": {"type": "string", "minLength": 1},
+        "sign": {"type": "string", "minLength": 1}
+      },
+      "additionalProperties": false
+    },
+    "birthEvent": {
+      "title": "成核结算可以受理的事件",
+      "description": "比值在同一成核窗口结算，消费端先核实活模板身份、目标的存在及独立冷端，再验证此结构。这里验证准入，不把事后成活或净能量守恒冒作可仅靠 JSON 验证的事实。",
+      "type": "object",
+      "required": ["targetState", "parentState", "newState", "netSurplusToCost", "postBirthReserveToNeed", "seedState", "silicateToNeed", "metalClusterToNeed", "transportConnected", "growthContactContinuous", "heatExportToWaste"],
+      "properties": {
+        "targetState": {"const": "EMPTY"},
+        "parentState": {"const": "ALPHA"},
+        "newState": {"const": "ALPHA"},
+        "netSurplusToCost": {"type": "number", "minimum": 1},
+        "postBirthReserveToNeed": {"type": "number", "minimum": 1},
+        "seedState": {"const": "coherent_alpha"},
+        "silicateToNeed": {"type": "number", "minimum": 1},
+        "metalClusterToNeed": {"type": "number", "minimum": 1},
+        "transportConnected": {"const": true},
+        "growthContactContinuous": {"const": true},
+        "heatExportToWaste": {"type": "number", "minimum": 1}
+      },
+      "additionalProperties": false
+    }
+  },
+  "x-catalog": {
+    "version": "3.0",
+    "eras": {"selfName": "晶冕纪", "retrospectiveName": "永恒时代", "present": "晚复种时代"},
+    "rings": {
+      "ring_outer": "外围圈",
+      "ring_alpha": "阿尔法晶石圈",
+      "ring_beta": "贝塔内层圈",
+      "ring_core": "主城",
+      "ring_coast": "海边孤礁支线"
+    },
+    "alphaRoles": {
+      "collector": "汲能根脉。靠源、近期吸能高而邻脉充足，扩大取能界面；外壳再大也不能替代冷端。",
+      "conduit": "输能晶脉。持续接收又持续输出，自己少囤能；管线和摆渡者骨架里的脉条均可承担这一相。",
+      "reservoir": "储能晶核。交汇处流入大于流出，稳相而低吞吐；能跨过停供窗口，但补不回一程的净损失。",
+      "frontier": "侵蚀前缘。边界有空位又有余能才展开生长面，耗散和被啃食的风险也最高。",
+      "dormant": "钙化休眠脉。低通量时停长、低耗，仅未矿化且仍保模板者可能在宽限内恢复。被物理切断的那段不作可救晶种。",
+      "generic": "散生晶簇。尚无稳定的输入或输出分工，常见于新附着面；不构成第七种个体。"
+    },
+    "energySources": {
+      "geothermal": "地幔热流与受迫声子振动是岛上长期主供。根脉跨热端与冷端的梯度取功，基岩振动经压电整流；等温热岩只能烘热晶种。",
+      "storm": "雷暴电磁脉冲提供短时高通量。迎雷面耦合到尚活的晶格或储能核；超出接纳能力的部分泄放。没有相连的接收体就记零。",
+      "solar": "日照、昼夜辐射冷却或岩面阴阳温差造成周期性热应变，再由压电界面整流。光照本身不等于入账电量，夜间靠库存。",
+      "mechanical": "潮浪、阵风、落石或水轮振动在受力界面作功。搬运器自身驱动产生的震动不能反算作新输入。",
+      "host": "活体食物的化学自由能通过步态、角质形变与压电摩擦被分走，或经贴附界面的代谢梯度耦合。宿主要多觅食或少走一段；死骨不再供代谢功。"
+    },
+    "fieldMap": {
+      "temperature": {
+        "name": "温度",
+        "symbol": "T",
+        "unit": "°C",
+        "origin": "现有",
+        "source": "temperature",
+        "rule": "近 24 个模拟步的均值。范围指实体实际占据的表层带，不以热泉水温代替整个格的气温。"
+      },
+      "humidityIndex": {
+        "name": "湿度",
+        "symbol": "H",
+        "unit": "0–1",
+        "origin": "战役代理",
+        "source": "verticalMotion, windX, windY",
+        "rule": "不是相对湿度实测。建议每步 H=clip(0.45+0.30×抬升+0.20×辐合+0.15×海风暴露−0.25×干燥暴露)。辐合取负散度截入 0–1，后两项来自地貌样点；再取窗口均值。"
+      },
+      "windSpeed": {
+        "name": "风速",
+        "symbol": "W",
+        "unit": "模拟格/步",
+        "origin": "派生",
+        "source": "windX, windY",
+        "rule": "取每步 hypot(windX,windY) 后求均值，避免反向风相消。默认 windMaxSpeed=1.6，不换算成镇志里的 m/s。"
+      },
+      "potentialRank": {
+        "name": "气候势能",
+        "symbol": "P",
+        "unit": "岛内分位 0–1",
+        "origin": "派生",
+        "source": "climatePotential",
+        "rule": "每步取本格势能在当时全部 exists 格中的中秩分位（守平秩），再取均值。驱风的是势能梯度，P 不是绝对气压。"
+      },
+      "pressureRatio": {
+        "name": "相对气压",
+        "symbol": "p",
+        "unit": "同刻海岸参考压之比",
+        "origin": "建议扩展",
+        "source": "terrainElevation, verticalMotion；外接微气候样点",
+        "rule": "以同刻遮风海岸气压为 1，按地形高度和裂谷通风剖面标定 pressureRatio 后取均值；没有标定就记未知，不从 P 直接换算。"
+      },
+      "stormFrequency": {
+        "name": "雷暴频率",
+        "symbol": "L",
+        "unit": "有雷暴的步数/24",
+        "origin": "派生",
+        "source": "hasThunderstorm",
+        "rule": "本格或其有效一阶邻格任一格有雷暴，该步计一次；窗口不足 24 步记未知，不按雷暴日或落雷次数换算。"
+      },
+      "saltExposure": {
+        "name": "盐蚀度",
+        "symbol": "S",
+        "unit": "0–1",
+        "origin": "建议扩展",
+        "source": "ringId、地貌岸线、windX/windY；外接潮浸与盐壳记录",
+        "rule": "风向相对岸线的迎风盐雾、潮水浸没占时及蒸发残盐共同标定。1 为持续飞沫/干湿结晶上限，不是海水含盐百分比。"
+      },
+      "geothermalIndex": {
+        "name": "地热强度",
+        "symbol": "G",
+        "unit": "0–1",
+        "origin": "派生",
+        "source": "mantleSourceStrength, mantleEnergy",
+        "rule": "每步取 clip(max(mantleEnergy,mantleSourceStrength)/100) 再求均值。源井下限不是已吸收功；实际到手的份额另过采集阈值、局部高差和热汇。"
+      },
+      "alphaExposure": {
+        "name": "Alpha 辐射背景",
+        "symbol": "A",
+        "unit": "活跃格占比 0–1",
+        "origin": "派生",
+        "source": "crystalState, dormantTicks, severedCrystal, disconnectedFromSupply",
+        "rule": "本格加有效一阶邻格，计其中 ALPHA 且未断供、未切断、休眠步数为零的比例，再取时间均值。是相干脉冲暴露代理，不是电离剂量，也不等于晶尘负荷。"
+      },
+      "elevation": {
+        "name": "海拔",
+        "symbol": "Z",
+        "unit": "地势标度 0–1",
+        "origin": "现有",
+        "source": "terrainElevation",
+        "rule": "取归一化地势，不把米数写回元胞；坡差与盆深另从 terrainSlope、terrainBasinDepth 取。"
+      },
+      "betaCover": {
+        "name": "Beta 分布",
+        "symbol": "B",
+        "unit": "矿化格占比 0–1",
+        "origin": "派生",
+        "source": "crystalState",
+        "rule": "与 A 同一空间和时间窗口，计 BETA 的覆盖率。表层粉尘可在邻格沉积；有尘不等于脚下有矿。"
+      }
+    },
+    "stockRules": {
+      "inorganic": "按已暴露矿层的可动份额取材，扣当地质量；重新出露须有侵蚀、沉积或滑移依据。",
+      "salvage": "部位、圈层和来源三者匹配才可取，用原设施/散件身份扣账；埋藏件先出露。取走不跨世重刷，完整实验舱不是碎片库。",
+      "remains": "只取遗落、已死或已蜕的材料，从残骸存量扣除；没有死亡、蜕壳、风倒或迁入记录，不新增。",
+      "hosts": "按本地仍存活且可达的谱系个体计；绑定占用一个个体，不等于杀死或消耗整个族群。迁走、脱壳、死亡须释放或改变绑定。"
+    },
+    "biomes": {
+      "frost_terrace": {
+        "name": "霜阶冻土带",
+        "rings": ["ring_outer"],
+        "anchor": "阴坡高阶或积雪不化的背光岩唇；解冻时仍可在表土下找到冰透镜。",
+        "environment": {
+          "temperature": [-30, 1],
+          "humidityIndex": [0.2, 0.72],
+          "windSpeed": [0.05, 0.75],
+          "potentialRank": [0, 0.55],
+          "pressureRatio": [0.94, 1.01],
+          "stormFrequency": [0, 0.13],
+          "saltExposure": [0, 0.3],
+          "geothermalIndex": [0, 0.35],
+          "alphaExposure": [0, 0.22],
+          "elevation": [0.55, 1],
+          "betaCover": [0, 0.35]
+        },
+        "foodWeb": {
+          "base": "风磨硅屑、夏融水膜、日照雪缘",
+          "producers": "雪缘藻膜与壳状地衣只在融水线生产，冻结时保留有机薄层",
+          "residents": "霜蹄崖羊沿化霜等高线啃食；雪地小啮兽从地衣下取食",
+          "predators": "岩隼循裸雪足迹捕鼠；啮兽又剥去露头晶尖上的盐霜和薄晶皮"
+        },
+        "energySources": ["solar", "geothermal"],
+        "budget": "冷端充裕，难在水膜连不上。晴天的日夜温差可保住晶种，融雪接上含矿细流才可能支付成核费。",
+        "succession": "源脉后撤时只留冻囊；若下一世坡向转暖且草皮贯通，原地冻层的冰纹仍在，表面可改判草甸。",
+        "resources": {
+          "inorganic": {
+            "frost_schist": {
+              "name": "冻裂片岩",
+              "tags": ["承重", "叠片"],
+              "origin": "坡脚冻融碎石舌",
+              "siteRings": ["ring_outer"]
+            },
+            "ice_lens": {
+              "name": "冰透镜",
+              "tags": ["封壳", "冷端"],
+              "origin": "冻土剖面；融季消失",
+              "siteRings": ["ring_outer"]
+            }
+          },
+          "salvage": {
+            "sledge_runner": {
+              "name": "断雪橇铁滑条",
+              "tags": ["滑足", "承重"],
+              "origin": "旧运柴道弃橇，不拆在用器具",
+              "siteRings": ["ring_outer"]
+            },
+            "gauge_collar": {
+              "name": "冻裂表箍",
+              "tags": ["夹持", "护环"],
+              "origin": "先遣气候岗哨散落件",
+              "siteRings": ["ring_outer"]
+            }
+          },
+          "remains": {
+            "shed_horn": {
+              "name": "脱落羊角鞘",
+              "tags": ["棘齿", "绝缘"],
+              "origin": "羊道越冬残留",
+              "siteRings": ["ring_outer"]
+            },
+            "lichen_felt": {
+              "name": "干地衣毡",
+              "tags": ["保温", "吸水"],
+              "origin": "翻起的死地衣层",
+              "siteRings": ["ring_outer"]
+            }
+          },
+          "hosts": {
+            "cliff_sheep": {
+              "name": "霜蹄崖羊",
+              "tags": ["迁移", "角质"],
+              "origin": "背风崖道，随融线移动",
+              "siteRings": ["ring_outer"]
+            },
+            "scree_vole": {
+              "name": "石隙田鼠",
+              "tags": ["钻掘", "携种"],
+              "origin": "雪下可达草根层",
+              "siteRings": ["ring_outer"]
+            }
+          }
+        }
+      },
+      "thermal_fissure": {
+        "name": "热泉与地热裂隙带",
+        "rings": ["ring_alpha", "ring_beta"],
+        "anchor": "有热源裂隙且有回流水沟；温度取泉缘可栖的湿壁，不取喷口中心。",
+        "environment": {
+          "temperature": [27, 65],
+          "humidityIndex": [0.32, 0.96],
+          "windSpeed": [0.01, 0.55],
+          "potentialRank": [0.05, 1],
+          "pressureRatio": [0.96, 1.03],
+          "stormFrequency": [0, 0.38],
+          "saltExposure": [0, 0.52],
+          "geothermalIndex": [0.62, 1],
+          "alphaExposure": [0, 0.77],
+          "elevation": [0.12, 0.82],
+          "betaCover": [0, 0.75]
+        },
+        "foodWeb": {
+          "base": "热液携带的矿盐、还原性物质和外侧冷溪",
+          "producers": "化能微生物在冷热水交界结膜，泉缘矮草只占凉侧",
+          "residents": "刮膜泉螺贴冷水一面取食，耐晶甲虫沿沉积肩搬运颗粒",
+          "predators": "裂隙蜥在暖边伏击甲虫；螺群刮走幼晶的附着膜"
+        },
+        "energySources": ["geothermal", "mechanical"],
+        "budget": "地幔输入持久，最先耗完的却可能是排热能力。冷溪改道，即使井口仍热，温壁也会留下不再分叉的白色矿壳。",
+        "succession": "沉积肩封住前驱体出口，能流转向新裂口；旧岸留下与新热脉平行的 Beta 条带，不随新脉再活。",
+        "resources": {
+          "inorganic": {
+            "basalt_plate": {
+              "name": "柱节玄武岩",
+              "tags": ["骨架", "耐热"],
+              "origin": "裂壁崩落台",
+              "siteRings": ["ring_alpha", "ring_beta"]
+            },
+            "vent_sinter": {
+              "name": "含铁硅华",
+              "tags": ["原料", "多孔"],
+              "origin": "热液与冷溪混合处",
+              "siteRings": ["ring_alpha", "ring_beta"]
+            }
+          },
+          "salvage": {
+            "expansion_shoe": {
+              "name": "热胀滑座",
+              "tags": ["伸缩", "承重"],
+              "origin": "旧检修线脱落零件",
+              "siteRings": ["ring_alpha", "ring_beta"]
+            },
+            "gasket_ring": {
+              "name": "耐热垫环",
+              "tags": ["密封", "关节"],
+              "origin": "裂口旧管残段",
+              "siteRings": ["ring_alpha", "ring_beta"]
+            }
+          },
+          "remains": {
+            "snail_shell": {
+              "name": "层纹泉螺空壳",
+              "tags": ["壳室", "导流"],
+              "origin": "冷溪回水滩",
+              "siteRings": ["ring_alpha", "ring_beta"]
+            },
+            "sintered_elytron": {
+              "name": "矿化鞘翅",
+              "tags": ["隔热", "护板"],
+              "origin": "泉缘死甲虫",
+              "siteRings": ["ring_alpha", "ring_beta"]
+            }
+          },
+          "hosts": {
+            "spring_snail": {
+              "name": "刮膜泉螺",
+              "tags": ["附着", "缓行"],
+              "origin": "可触冷水的混合界面",
+              "siteRings": ["ring_alpha", "ring_beta"]
+            },
+            "crust_beetle": {
+              "name": "耐晶甲虫",
+              "tags": ["负载", "甲壳"],
+              "origin": "低温沉积肩",
+              "siteRings": ["ring_alpha", "ring_beta"]
+            }
+          }
+        }
+      },
+      "coppice_meadow": {
+        "name": "背风矮林与温带草甸",
+        "rings": ["ring_outer"],
+        "anchor": "背风沟底或溪边草坡，根毡连续，林冠是矮松、耐盐桤木而非高大密林。",
+        "environment": {
+          "temperature": [5, 27],
+          "humidityIndex": [0.38, 0.92],
+          "windSpeed": [0.02, 0.62],
+          "potentialRank": [0.15, 0.92],
+          "pressureRatio": [0.97, 1.03],
+          "stormFrequency": [0, 0.3],
+          "saltExposure": [0.02, 0.38],
+          "geothermalIndex": [0.05, 0.62],
+          "alphaExposure": [0, 0.25],
+          "elevation": [0.06, 0.58],
+          "betaCover": [0, 0.38]
+        },
+        "foodWeb": {
+          "base": "冲积土、溪水与日照",
+          "producers": "矮松和耐盐桤木稳住岸土，草甸与耕地在林隙取光",
+          "residents": "崖羊吃草，野猪翻根；外围迁徙聚落轮伐、放牧并用溪水灌田",
+          "predators": "猎手跟踪野猪；翻土的猪也拱断浅晶根，降低局部晶脉连通性"
+        },
+        "energySources": ["host", "solar", "geothermal"],
+        "budget": "地热散而弱，牲畜步态和昼夜温差只够薄片维持。低暴露让宿主有时间长成，过重的晶甲反而丢掉搭乘者。",
+        "succession": "浅前缘侵入水源格，先损农田后降聚落繁荣；前缘停供后遗下 Beta 砾滩，需土层恢复才能再放牧。",
+        "resources": {
+          "inorganic": {
+            "stream_flint": {
+              "name": "溪床硅砾",
+              "tags": ["打磨", "支点"],
+              "origin": "溪曲沉积带",
+              "siteRings": ["ring_outer"]
+            },
+            "clay": {
+              "name": "铁质黏土",
+              "tags": ["填隙", "原料"],
+              "origin": "草甸冲积层",
+              "siteRings": ["ring_outer"]
+            }
+          },
+          "salvage": {
+            "mill_pin": {
+              "name": "碾坊弃轴销",
+              "tags": ["枢轴", "棘齿"],
+              "origin": "外围民建碎矿引水碾坊的弃件，非原厂水磨站",
+              "siteRings": ["ring_outer"]
+            },
+            "fence_staple": {
+              "name": "牧栏旧铁扣",
+              "tags": ["夹持", "钩挂"],
+              "origin": "迁出营地的牧栏",
+              "siteRings": ["ring_outer"]
+            }
+          },
+          "remains": {
+            "coppice_fibre": {
+              "name": "矿化桤木纤维",
+              "tags": ["韧带", "毛细"],
+              "origin": "受尘倒木",
+              "siteRings": ["ring_outer"]
+            },
+            "boar_tusk": {
+              "name": "脱落或遗存野猪獠牙",
+              "tags": ["掘齿", "支撑"],
+              "origin": "兽径与猎场残留",
+              "siteRings": ["ring_outer"]
+            }
+          },
+          "hosts": {
+            "grazing_sheep": {
+              "name": "草坡牧羊",
+              "tags": ["迁移", "角质"],
+              "origin": "轮牧草坡",
+              "siteRings": ["ring_outer"]
+            },
+            "root_boar": {
+              "name": "翻根野猪",
+              "tags": ["掘进", "负载"],
+              "origin": "沟谷与矮林边缘",
+              "siteRings": ["ring_outer"]
+            }
+          }
+        }
+      },
+      "wind_throat": {
+        "name": "强风峡口与风蚀台",
+        "rings": ["ring_outer", "ring_alpha"],
+        "anchor": "狭口风向持续一致，裸岩有同向磨沟；背风涡区是下一个可沉降的落点。",
+        "environment": {
+          "temperature": [-9, 22],
+          "humidityIndex": [0.12, 0.67],
+          "windSpeed": [0.6, 1.6],
+          "potentialRank": [0.05, 0.95],
+          "pressureRatio": [0.94, 1.02],
+          "stormFrequency": [0, 0.34],
+          "saltExposure": [0.03, 0.58],
+          "geothermalIndex": [0.02, 0.62],
+          "alphaExposure": [0, 0.56],
+          "elevation": [0.32, 0.94],
+          "betaCover": [0, 0.42]
+        },
+        "foodWeb": {
+          "base": "迎风岩上风送粉砂、周期气动力与背风积水",
+          "producers": "垫状植体稳住细砂，贴岩地衣在涡区截水",
+          "residents": "附壁螨取食地衣，崖羊沿背风脊采食；风口无常设耕地",
+          "predators": "峡隼在背风面截击小鸟；食膜螨剥蚀薄膜，使幼晶比成晶更易被风卷走"
+        },
+        "energySources": ["mechanical", "solar", "geothermal"],
+        "budget": "风振和日照可让薄翼携种体离地，持续风也会吹干落点。迎风面的能量盈余须在背风水缝才能兑换为子核。",
+        "succession": "崩塌封窄主口，沉降带移到侧隘。旧迎风面留磨光背板，不能因风很大就在上风口重新播出同一载体。",
+        "resources": {
+          "inorganic": {
+            "wind_gneiss": {
+              "name": "风棱片麻岩",
+              "tags": ["翼梁", "耐磨"],
+              "origin": "裸露迎风台",
+              "siteRings": ["ring_outer", "ring_alpha"]
+            },
+            "quartz_grit": {
+              "name": "石英风砂",
+              "tags": ["摩擦", "配重"],
+              "origin": "背风砂舌",
+              "siteRings": ["ring_outer", "ring_alpha"]
+            }
+          },
+          "salvage": {
+            "vane_strip": {
+              "name": "风标薄叶",
+              "tags": ["偏航", "薄翼"],
+              "origin": "废弃测风岗点",
+              "siteRings": ["ring_outer", "ring_alpha"]
+            },
+            "cable_eye": {
+              "name": "拉索铜眼",
+              "tags": ["铰点", "导电"],
+              "origin": "峡口既有巡护索道的脱落件",
+              "siteRings": ["ring_outer", "ring_alpha"]
+            }
+          },
+          "remains": {
+            "flight_quill": {
+              "name": "落羽中空羽轴",
+              "tags": ["轻梁", "导向"],
+              "origin": "鸟巢下的背风窝",
+              "siteRings": ["ring_outer", "ring_alpha"]
+            },
+            "felted_root": {
+              "name": "风磨垫草根毡",
+              "tags": ["锚定", "蓄水"],
+              "origin": "剥离的旧草垫",
+              "siteRings": ["ring_outer", "ring_alpha"]
+            }
+          },
+          "hosts": {
+            "cliff_mite": {
+              "name": "附壁螨群",
+              "tags": ["附着", "携种"],
+              "origin": "背风石隙",
+              "siteRings": ["ring_outer", "ring_alpha"]
+            },
+            "ledge_bird": {
+              "name": "岩缝小鸟",
+              "tags": ["飞行", "携种"],
+              "origin": "涡流背面的岩棚",
+              "siteRings": ["ring_outer", "ring_alpha"]
+            }
+          }
+        }
+      },
+      "storm_ridge": {
+        "name": "雷暴高压脊肩",
+        "rings": ["ring_outer", "ring_alpha"],
+        "anchor": "迎风抬升与电位堆积的脊肩，冷侧气压高于同高程的暖侧，不要求超过海平面；脉冲接收面可在另一格。",
+        "environment": {
+          "temperature": [2, 32],
+          "humidityIndex": [0.56, 1],
+          "windSpeed": [0.25, 1.6],
+          "potentialRank": [0.4, 1],
+          "pressureRatio": [0.94, 1.015],
+          "stormFrequency": [0.25, 1],
+          "saltExposure": [0.02, 0.51],
+          "geothermalIndex": [0.12, 0.76],
+          "alphaExposure": [0.04, 0.65],
+          "elevation": [0.42, 1],
+          "betaCover": [0, 0.43]
+        },
+        "foodWeb": {
+          "base": "湿雾、氧化矿面与雷暴脉冲",
+          "producers": "湿岩藻膜铺满浅凹，耐晶矮草截住雾滴",
+          "residents": "铜翅甲躲在根毡下，雨燕类逐虫；山脊气候哨在风停后记雷迹",
+          "predators": "岩隼截击食虫鸟，翻石食虫者揭去储能幼体的屏蔽壳"
+        },
+        "energySources": ["storm", "geothermal", "mechanical"],
+        "budget": "雷暴高压首先指电位差，不是高气压制造雷。雷季脉冲先入储能核，间歇期从库存维持；缺少泄放面时，下一闪会毁掉种面。",
+        "succession": "风口偏移使积电肩变干，原有蓄能囊只够撑几次间歇。连雨的新肩要等真实晶种抵达才可能出现子体。",
+        "resources": {
+          "inorganic": {
+            "iron_quartz": {
+              "name": "含铁脉石英",
+              "tags": ["原料", "感振"],
+              "origin": "脊肩裸露矿纹",
+              "siteRings": ["ring_outer", "ring_alpha"]
+            },
+            "fused_sand": {
+              "name": "雷熔砂管",
+              "tags": ["绝缘", "空腔"],
+              "origin": "既有击点",
+              "siteRings": ["ring_outer", "ring_alpha"]
+            }
+          },
+          "salvage": {
+            "relay_braid": {
+              "name": "断股中继铜线",
+              "tags": ["导电", "编束"],
+              "origin": "中环中继塔散件；外围只取有转运账的线料",
+              "siteRings": ["ring_outer", "ring_alpha"]
+            },
+            "insulator": {
+              "name": "缺角瓷绝缘子",
+              "tags": ["绝缘", "定位"],
+              "origin": "废弃观测线路",
+              "siteRings": ["ring_outer", "ring_alpha"]
+            }
+          },
+          "remains": {
+            "charred_twig": {
+              "name": "焦化树杈",
+              "tags": ["分叉", "支架"],
+              "origin": "旧雷痕边缘",
+              "siteRings": ["ring_outer", "ring_alpha"]
+            },
+            "beetle_wingcase": {
+              "name": "铜色甲虫空鞘",
+              "tags": ["护盖", "轻壳"],
+              "origin": "雨冲根毡边",
+              "siteRings": ["ring_outer", "ring_alpha"]
+            }
+          },
+          "hosts": {
+            "storm_beetle": {
+              "name": "铜翅甲",
+              "tags": ["掘隙", "甲壳"],
+              "origin": "雨歇后的草根",
+              "siteRings": ["ring_outer", "ring_alpha"]
+            },
+            "ridge_swift": {
+              "name": "脊肩食虫鸟",
+              "tags": ["飞行", "携种"],
+              "origin": "雷间歇的脊下岩棚",
+              "siteRings": ["ring_outer", "ring_alpha"]
+            }
+          }
+        }
+      },
+      "vented_rift": {
+        "name": "低压稀薄裂谷",
+        "rings": ["ring_alpha", "ring_outer"],
+        "anchor": "上部裂谷与高地抽风喉相通，气体被持续抽走；封闭谷底的冷池不能仅凭地势低而归入此带。",
+        "environment": {
+          "temperature": [-14, 18],
+          "humidityIndex": [0.1, 0.62],
+          "windSpeed": [0.14, 1.22],
+          "potentialRank": [0, 0.35],
+          "pressureRatio": [0.965, 0.993],
+          "stormFrequency": [0, 0.25],
+          "saltExposure": [0, 0.32],
+          "geothermalIndex": [0.05, 0.62],
+          "alphaExposure": [0, 0.48],
+          "elevation": [0.48, 0.95],
+          "betaCover": [0, 0.45]
+        },
+        "foodWeb": {
+          "base": "裂谷壁渗液、少量日照与压差气流",
+          "producers": "薄层湿壁藻在渗痕停留，缝底以风送碎屑养活分解菌",
+          "residents": "薄壳穴螺沿湿痕退到静风凹室，缝蛾在喉口下方换气",
+          "predators": "缝蜥守在湿痕尽头捕蛾；穴螺啃薄膜，令暴露的种片干裂"
+        },
+        "energySources": ["mechanical", "geothermal", "solar"],
+        "budget": "流过收窄喉口的阵风能搬种，自身不是稳定功源。稀薄空气不利于对流冷却，生长点偏向仍接触湿岩的凹室。",
+        "succession": "上部通气口若被滑移块封住，先失去低压判据，后积湿为冷池。薄壳与旧风向刻痕留下，不把普通盆地都命名为裂谷。",
+        "resources": {
+          "inorganic": {
+            "slate_flake": {
+              "name": "薄层板岩",
+              "tags": ["滑片", "轻甲"],
+              "origin": "裂隙冲刷出的薄片",
+              "siteRings": ["ring_alpha", "ring_outer"]
+            },
+            "manganese_crust": {
+              "name": "锰质硅壳",
+              "tags": ["原料", "附着"],
+              "origin": "岩壁渗痕",
+              "siteRings": ["ring_alpha", "ring_outer"]
+            }
+          },
+          "salvage": {
+            "gauge_bellows": {
+              "name": "废表波纹膜",
+              "tags": ["形变", "感压"],
+              "origin": "裂谷既有巡测包遗存",
+              "siteRings": ["ring_alpha", "ring_outer"]
+            },
+            "guy_ring": {
+              "name": "锈索环",
+              "tags": ["锚定", "枢轴"],
+              "origin": "旧测线固定点",
+              "siteRings": ["ring_alpha", "ring_outer"]
+            }
+          },
+          "remains": {
+            "cave_shell": {
+              "name": "薄穴螺空壳",
+              "tags": ["轻壳", "保湿"],
+              "origin": "凹室底部",
+              "siteRings": ["ring_alpha", "ring_outer"]
+            },
+            "moth_scale": {
+              "name": "缝蛾脱翅",
+              "tags": ["鳞片", "隔热"],
+              "origin": "静风窝风积层",
+              "siteRings": ["ring_alpha", "ring_outer"]
+            }
+          },
+          "hosts": {
+            "cave_snail": {
+              "name": "薄壳穴螺",
+              "tags": ["缓行", "保湿"],
+              "origin": "湿壁凹室",
+              "siteRings": ["ring_alpha", "ring_outer"]
+            },
+            "cleft_moth": {
+              "name": "缝蛾",
+              "tags": ["飞行", "携种"],
+              "origin": "抽风喉以下的避风层",
+              "siteRings": ["ring_alpha", "ring_outer"]
+            }
+          }
+        }
+      },
+      "salt_reef": {
+        "name": "潮线盐蚀孤礁",
+        "rings": ["ring_coast"],
+        "anchor": "东侧码头及检疫孤礁的露岩或潮间台；只给存在的礁格和岸线微位点建档，不在虚空格落种。",
+        "environment": {
+          "temperature": [1, 28],
+          "humidityIndex": [0.6, 1],
+          "windSpeed": [0.14, 1.4],
+          "potentialRank": [0.08, 0.97],
+          "pressureRatio": [0.97, 1.03],
+          "stormFrequency": [0, 0.55],
+          "saltExposure": [0.72, 1],
+          "geothermalIndex": [0, 0.44],
+          "alphaExposure": [0, 0.45],
+          "elevation": [0, 0.36],
+          "betaCover": [0, 0.48]
+        },
+        "foodWeb": {
+          "base": "潮波往复、日照、硅砂和潮退后浓缩盐膜",
+          "producers": "海藻与礁面藻膜固碳，潮沟分解者回收搁浅藻体",
+          "residents": "附礁贝滤食，潮沟蟹刮藻；外围住民按潮采海带，暖水停采贝类不等于贝类消失",
+          "predators": "啄壳滨鸟取贝蟹；蟹钳连同种皮刮掉盐垢，浪涌则冲走重壳个体"
+        },
+        "energySources": ["mechanical", "solar", "geothermal"],
+        "budget": "浪是机械外功，涨潮海水是热汇。退潮盐晶能锁死关节、断开生长膜；种囊被蟹带过高潮线也不保证找到淡水渗缝。",
+        "succession": "风暴重排散件和礁壳，码头基座不漂移。若跨世淡水渗口消失，礁上仍可见盐壳与运种宿主，却不再有新核。",
+        "resources": {
+          "inorganic": {
+            "reef_salt": {
+              "name": "潮汐岩盐",
+              "tags": ["牺牲壳", "封缝"],
+              "origin": "高潮线反复结晶处",
+              "siteRings": ["ring_coast"]
+            },
+            "beach_glass": {
+              "name": "磨圆火山玻璃",
+              "tags": ["耐蚀", "刃缘"],
+              "origin": "潮沟重砂堆",
+              "siteRings": ["ring_coast"]
+            }
+          },
+          "salvage": {
+            "rail_strap": {
+              "name": "晶轨码头旧箍",
+              "tags": ["锚定", "承重"],
+              "origin": "码头散落件，有可回收记录",
+              "siteRings": ["ring_coast"]
+            },
+            "pod_panel": {
+              "name": "实验舱外壳脱片",
+              "tags": ["护板", "隔离"],
+              "origin": "检疫孤礁已毁可回收舱，不取完整舱",
+              "siteRings": ["ring_coast"]
+            }
+          },
+          "remains": {
+            "reef_shell": {
+              "name": "漂白礁壳",
+              "tags": ["护甲", "腔室"],
+              "origin": "风暴堆积的已死贝壳",
+              "siteRings": ["ring_coast"]
+            },
+            "kelp_stipe": {
+              "name": "干海带柄",
+              "tags": ["柔索", "缓冲"],
+              "origin": "高潮线漂积物",
+              "siteRings": ["ring_coast"]
+            }
+          },
+          "hosts": {
+            "tide_crab": {
+              "name": "潮沟蟹",
+              "tags": ["侧行", "甲壳"],
+              "origin": "潮沟和淡水渗口之间",
+              "siteRings": ["ring_coast"]
+            },
+            "rock_mussel": {
+              "name": "附礁贝",
+              "tags": ["固着", "滤流"],
+              "origin": "潮间台浪背面",
+              "siteRings": ["ring_coast"]
+            }
+          }
+        }
+      },
+      "beta_dust": {
+        "name": "Beta 化石矿尘盆地",
+        "rings": ["ring_beta"],
+        "anchor": "连续惰性矿床或其下风沉积肩，见旧层理与细粉；无须也不得假设矿粉仍活。",
+        "environment": {
+          "temperature": [0, 27],
+          "humidityIndex": [0.14, 0.68],
+          "windSpeed": [0.03, 0.86],
+          "potentialRank": [0.32, 1],
+          "pressureRatio": [0.96, 1.03],
+          "stormFrequency": [0, 0.25],
+          "saltExposure": [0, 0.38],
+          "geothermalIndex": [0, 0.56],
+          "alphaExposure": [0, 0.28],
+          "elevation": [0.08, 0.68],
+          "betaCover": [0.45, 1]
+        },
+        "foodWeb": {
+          "base": "Beta 风化粉、浅溪及矿层反光坡",
+          "producers": "避尘岩隙的耐尘地衣与湿膜菌截住有机碎屑，Beta 只是基底",
+          "residents": "矿肩甲虫刮膜；硅-碳异种取食兽类与菌床，利用矿粉维系骨板；人类城邦在远离天然裂口的厚弧背面采矿",
+          "predators": "异种猎手靠骨传导听出掘穴兽；甲虫啃食活种膜，人类采矿又搬走晶体可依附的矿台"
+        },
+        "energySources": ["host", "mechanical", "geothermal"],
+        "budget": "矿尘多却没有活模板。矿化甲片可传力、储热或感振；少量活种只能由低能裂口外侧的活支路带入，不能从矿床醒来。",
+        "succession": "旧矿被采走就露出空基底。下一世若仍有迁徙线路，可由外来活种在新沉积面成核；未采去的 Beta 夹层始终是化石。",
+        "resources": {
+          "inorganic": {
+            "beta_shale": {
+              "name": "Beta 化石层片",
+              "tags": ["惰性装甲", "感振"],
+              "origin": "暴露矿床边缘，采走即减量",
+              "siteRings": ["ring_beta"]
+            },
+            "ochre_clay": {
+              "name": "含铁赭泥",
+              "tags": ["原料", "填隙"],
+              "origin": "化石层间的非晶化泥夹层",
+              "siteRings": ["ring_beta"]
+            }
+          },
+          "salvage": {
+            "mill_gear": {
+              "name": "水磨旧齿轮",
+              "tags": ["传动", "枢轴"],
+              "origin": "原厂浅矿开采水磨站已脱离的零件",
+              "siteRings": ["ring_beta"]
+            },
+            "sieve_mesh": {
+              "name": "淘矿筛网",
+              "tags": ["筛分", "滤尘"],
+              "origin": "旧矿队弃筛",
+              "siteRings": ["ring_beta"]
+            }
+          },
+          "remains": {
+            "silicon_scute": {
+              "name": "硅-碳骨板",
+              "tags": ["分节甲", "感振"],
+              "origin": "迁营后遗落的已死个体骨板",
+              "siteRings": ["ring_beta"]
+            },
+            "burrow_horn": {
+              "name": "穴兽空角",
+              "tags": ["掘齿", "谐振腔"],
+              "origin": "旧穴口蜕落角鞘",
+              "siteRings": ["ring_beta"]
+            }
+          },
+          "hosts": {
+            "scute_grazer": {
+              "name": "矿肩甲虫",
+              "tags": ["刮膜", "携种"],
+              "origin": "矿台湿缝",
+              "siteRings": ["ring_beta"]
+            },
+            "silicon_carrier": {
+              "name": "硅-碳共生异种谱系",
+              "tags": ["感振", "迁移"],
+              "origin": "化石盆地及天然低能裂口边缘，不取人类作默认宿主",
+              "siteRings": ["ring_beta"]
+            }
+          }
+        }
+      },
+      "alpha_vein": {
+        "name": "活跃 Alpha 高辐射脉带",
+        "rings": ["ring_alpha"],
+        "anchor": "源肩或相连接的活输能脉，不把中环每一格都判为高暴露；天然低能裂口排除。",
+        "environment": {
+          "temperature": [6, 46],
+          "humidityIndex": [0.25, 0.92],
+          "windSpeed": [0.04, 1.18],
+          "potentialRank": [0, 0.7],
+          "pressureRatio": [0.94, 1.03],
+          "stormFrequency": [0, 0.68],
+          "saltExposure": [0, 0.4],
+          "geothermalIndex": [0.2, 1],
+          "alphaExposure": [0.5, 1],
+          "elevation": [0.1, 0.86],
+          "betaCover": [0, 0.47]
+        },
+        "foodWeb": {
+          "base": "地幔振动、热脉边界、渗水中的可动矿料",
+          "producers": "热泉矿膜与耐晶矮植体只长在脉肩间歇性遮蔽面",
+          "residents": "耐晶刮膜螨沿冷侧取食，护脉构装体沿输入端移动；普通野兽外迁，异种部落守低能裂口而非住在脉心",
+          "predators": "食晶甲螯翻剥未硬化前缘；挪动屏蔽砾层会使护脉体离开已有排热位"
+        },
+        "energySources": ["geothermal", "storm", "mechanical"],
+        "budget": "全岛地幔主供在此最清楚。根脉的富余经 conduit 输向低通量部位；岩皮封闭或虫蚀断线，近旁列着储能核也可能收不到功。",
+        "succession": "短命热脉熄灭，断供侧先白化、后留下 Beta 脉影；仍有热源的另一侧可以维持 Alpha，两侧没有统一撤退的时刻。",
+        "resources": {
+          "inorganic": {
+            "vein_silicate": {
+              "name": "含金属氧簇硅脉",
+              "tags": ["原料", "晶床"],
+              "origin": "源肩可动矿料",
+              "siteRings": ["ring_alpha"]
+            },
+            "mica_screen": {
+              "name": "层状云母",
+              "tags": ["绝缘", "隔热"],
+              "origin": "破碎屏蔽砾",
+              "siteRings": ["ring_alpha"]
+            }
+          },
+          "salvage": {
+            "relay_coil": {
+              "name": "中继塔旧线圈",
+              "tags": ["导电", "绕组"],
+              "origin": "已坍塌中继塔残部",
+              "siteRings": ["ring_alpha"]
+            },
+            "reflector_tile": {
+              "name": "声子法拉第罩碎片",
+              "tags": ["屏蔽", "反射"],
+              "origin": "已登记的晶冕纪屏蔽壳散件，不视为晚复种城邦自制技术",
+              "siteRings": ["ring_alpha"]
+            }
+          },
+          "remains": {
+            "mite_plate": {
+              "name": "厚螨背板",
+              "tags": ["分节甲", "屏蔽"],
+              "origin": "遮蔽面上的蜕壳",
+              "siteRings": ["ring_alpha"]
+            },
+            "root_mesh": {
+              "name": "矿化耐晶根网",
+              "tags": ["锚定", "导流"],
+              "origin": "废弃脉肩的死根",
+              "siteRings": ["ring_alpha"]
+            }
+          },
+          "hosts": {
+            "vein_mite": {
+              "name": "耐晶刮膜螨",
+              "tags": ["附着", "携种"],
+              "origin": "脉肩遮蔽面",
+              "siteRings": ["ring_alpha"]
+            },
+            "ore_claw": {
+              "name": "食晶甲螯",
+              "tags": ["掘进", "甲壳"],
+              "origin": "冷侧与幼嫩前缘交界",
+              "siteRings": ["ring_alpha"]
+            }
+          }
+        }
+      },
+      "industrial_ruin": {
+        "name": "旧纪元工业遗址带",
+        "rings": ["ring_core", "ring_alpha", "ring_beta"],
+        "anchor": "须有可定位的既有遗址与暴露部位。三种分布是同一生境的不同样点，不是三个原厂设施共址。",
+        "environment": {
+          "temperature": [1, 38],
+          "humidityIndex": [0.22, 0.97],
+          "windSpeed": [0, 0.85],
+          "potentialRank": [0.04, 1],
+          "pressureRatio": [0.94, 1.04],
+          "stormFrequency": [0, 0.45],
+          "saltExposure": [0, 0.48],
+          "geothermalIndex": [0.04, 0.95],
+          "alphaExposure": [0, 0.65],
+          "elevation": [0.05, 0.85],
+          "betaCover": [0, 0.85]
+        },
+        "foodWeb": {
+          "base": "冷凝水、窗井日光、锈蚀金属和从缝隙输入的有机碎屑",
+          "producers": "见光台缘长藻毡，暗处锈膜菌只在有水和化学势差的界面持留",
+          "residents": "探缝甲虫取食湿膜，巢鼠沿旧缆沟搬种；拾荒者仅在有通路的废段回收散件",
+          "predators": "伏在断梁上的小型猎兽捕鼠；鼠会咬开矿化线束，切断新生晶节"
+        },
+        "energySources": ["mechanical", "solar", "geothermal"],
+        "budget": "停机厂房没有无限电源。水磨旧渠仍通才有轮轴振动；副站感应件只转引外部脉冲；主城外缘散热壁可借昼夜温差。结构完整不等于有功可取。",
+        "succession": "主城外缘随锚基不动，中环副站及内层水磨站按各自圈层账本保存。掩埋断水先失生境，拱出可重建湿膜；齿轮已取走则不重刷。",
+        "resources": {
+          "inorganic": {
+            "mortar_sand": {
+              "name": "裂缝天然硅砂",
+              "tags": ["磨料", "填隙"],
+              "origin": "从岩缝冲入的天然砂，不把混凝土算天然矿",
+              "siteRings": ["ring_core", "ring_alpha", "ring_beta"]
+            },
+            "ferric_seep": {
+              "name": "渗沟铁质沉积",
+              "tags": ["原料", "配重"],
+              "origin": "露岩地下水析出物",
+              "siteRings": ["ring_core", "ring_alpha", "ring_beta"]
+            }
+          },
+          "salvage": {
+            "servo_link": {
+              "name": "晶冕纪合金伺服连杆",
+              "tags": ["关节", "传动"],
+              "origin": "ring_core 主城外缘精炼厂已毁机械",
+              "siteRings": ["ring_core"]
+            },
+            "station_braid": {
+              "name": "观测副站铜丝束",
+              "tags": ["感振", "导电"],
+              "origin": "ring_alpha 生态地质观测副站弃件",
+              "siteRings": ["ring_alpha"]
+            },
+            "mill_pawl": {
+              "name": "浅矿水磨棘齿",
+              "tags": ["棘齿", "传动"],
+              "origin": "ring_beta 原厂浅矿开采水磨站旧件",
+              "siteRings": ["ring_beta"]
+            }
+          },
+          "remains": {
+            "cable_nest": {
+              "name": "矿化木丝巢材",
+              "tags": ["韧带", "隔热"],
+              "origin": "缆沟废弃鼠巢",
+              "siteRings": ["ring_core", "ring_alpha", "ring_beta"]
+            },
+            "joint_shell": {
+              "name": "探缝甲虫关节壳",
+              "tags": ["铰点", "护甲"],
+              "origin": "旧轴槽蜕壳",
+              "siteRings": ["ring_core", "ring_alpha", "ring_beta"]
+            }
+          },
+          "hosts": {
+            "conduit_mouse": {
+              "name": "缆沟巢鼠",
+              "tags": ["钻行", "迁移"],
+              "origin": "干燥电缆夹层",
+              "siteRings": ["ring_core", "ring_alpha", "ring_beta"]
+            },
+            "joint_beetle": {
+              "name": "探缝甲虫",
+              "tags": ["掘隙", "甲壳"],
+              "origin": "有冷凝水的轴槽",
+              "siteRings": ["ring_core", "ring_alpha", "ring_beta"]
+            }
+          }
+        }
+      }
+    },
+    "replicationGates": {
+      "net_surplus": {
+        "name": "净能量盈余",
+        "pass": "在同一结算窗口内，自由能净余 N 至少覆盖造核费用 C，扣 C 后亲本仍留有维持储备 R。衡量 N/C ≥ 1，R 为下一窗口所需维持能，不借未到的下一场雷。",
+        "fail": "不足则推迟分裂、留能保核。"
+      },
+      "seed_template": {
+        "name": "活晶种／拓扑模板",
+        "pass": "在场且可追溯到尚活的 ALPHA 亲本，输出相位可被受体复读。模板与亲本可以暂时分开；无运输记录的空地不能自行长晶。",
+        "fail": "Beta、失相粉末、刻有旧频谱的铜片都只算材料，不算模板。"
+      },
+      "precursors": {
+        "name": "硅酸盐与过渡金属氧簇",
+        "pass": "目的地可动用的两类前驱体分别足够造一个子核，两类供需比的较小值 ≥ 1。矿体总重不等于可迁移或可析出的份额。",
+        "fail": "缺一则留薄壳或停止生长，储能不抵原料。"
+      },
+      "growth_medium": {
+        "name": "传输与生长媒介",
+        "pass": "亲本至落点有可证的运输（邻接、载体或晶种漂移），且落点有连续可供物质通过的膜、矿浆或接触面；在固着所需的完整窗口内保持连通。",
+        "fail": "飞到了干岩上仍是一次迁移，没有发生复制。"
+      },
+      "heat_sink": {
+        "name": "熵与废热出口",
+        "pass": "成核窗口的可排热量 Qout,cap 与应排热量 Qwaste 之比 ≥ 1，且具真实冷端或流出通道。排走的废热及耗散熵归到环境。",
+        "fail": "晶面升温、声子失相，先停长；若不能保相则休眠并最终矿化。"
+      }
+    },
+    "stages": {
+      "scout": {
+        "name": "寻源先锋体",
+        "body": "薄石腹下伸出两排错齿，左右受振不等时偏向振幅较强的一侧。",
+        "roles": ["generic", "frontier"],
+        "trigger": "母脉维持尚有余，但前沿连续缺料、热源在移动，或湿膜将中断。",
+        "action": "靠梯度差沿石隙探测；触须同时碰到新矿面和湿痕才留下共振接点。它找的是能落脚的界面，不是岛上最高能的格。",
+        "exit": "有局部接点才引来载具；遇到断崖退回，未送出模板不能算繁衍。",
+        "cost": "需先支付探路功，远离母脉后探程受库存限制。",
+        "example": "vented_rift",
+        "next": ["buffer", "ferry", "disperse", "cyst"]
+      },
+      "buffer": {
+        "name": "储能母体",
+        "body": "沉重的分室晶腹贴冷壁，短而宽的足板只够沿冷壁缓移。",
+        "roles": ["reservoir", "collector"],
+        "trigger": "供能呈脉冲，或前缘的矿料先到、稳定功稍后才到。",
+        "action": "分室错峰充能与散热，给种片留存一段仍相干的边界；“母体”是能量和模板的来源，不下达指令。",
+        "exit": "能支付切出种片与下一段维持费时交付晶种，多余输入泄放。",
+        "cost": "饱和后继续吞功只会发热；离开冷壁不能无限携能。",
+        "example": "storm_ridge",
+        "next": ["scout", "ferry", "disperse", "establish", "cyst"]
+      },
+      "ferry": {
+        "name": "跨区输能载具",
+        "body": "拱形骨板包住晶匣，腹底接触靴可在两个孤立端点间轮换贴合。",
+        "roles": ["reservoir", "conduit"],
+        "trigger": "新接点与活网间有不可连续铺脉的干带，且目的地可接收。",
+        "action": "在供端装载有来源的库存，以关节消耗一部分行走，在受端贴合卸能；往返各扣行走与接触损耗。",
+        "exit": "受端净到货才计入当地收支。若路程延长到到货不抵返程，线路自行消失。",
+        "cost": "透支返程会遗下停在半途的负载壳；死骨不提供动力。",
+        "example": "beta_dust",
+        "next": ["establish", "buffer", "cyst"]
+      },
+      "disperse": {
+        "name": "晶种播撒体",
+        "body": "有断离颈的轻片或带封膜的小壳。脱离后靠风、潮或活体搬运，壳内仍有一片活模板。",
+        "roles": ["frontier", "generic"],
+        "trigger": "亲本已能留住自身相干，且出现顺风、退潮或宿主出发窗口。",
+        "action": "把有限模板分到不同落点。这里的“孢子”指矿物晶种，不是生物孢子；每片都扣母体材料与能量。",
+        "exit": "落点尚未满足五项则暂存、回流或损失；只有成核完成才增加独立子核数。",
+        "cost": "轻片飞得远却易干裂，厚壳保相久却多沉在近岸。",
+        "example": "wind_throat",
+        "next": ["establish", "cyst"]
+      },
+      "establish": {
+        "name": "定植前缘体",
+        "body": "一面贴矿的多孔足盘与朝外展开的散热薄鳃，可先挪动数次再锁定。",
+        "roles": ["frontier", "generic"],
+        "trigger": "晶种抵达，找到空基底、开放前驱体与冷端。",
+        "action": "沿种片边界沉积新骨架；新晶面脱离母片直接驱动后仍能靠本地输入维持，才记一次生长成功。",
+        "exit": "子核先以散生晶簇记账，后依当地通量分工；复查下一维持窗口，失败则记录未成活，不重复发放晶种。",
+        "cost": "脚盘封死出口会先出现不分叉的白边；缺料则有水有热也只留薄皮。",
+        "example": "thermal_fissure",
+        "next": ["buffer", "scout", "guard", "disperse", "cyst"]
+      },
+      "guard": {
+        "name": "护脉卫体",
+        "body": "上下两扇岩甲与贴地拖足，受啃咬或杂振一侧收紧，另一侧仍留冷却缝。",
+        "roles": ["conduit", "reservoir"],
+        "trigger": "源肩通量足够供养附属体，且同一段前缘反复被啃食或被粉尘堵塞。",
+        "action": "沿局部脉冲失配处移动，推开遮蔽碎砾或盖住幼脉。刺激消失即停，无全岛敌我名单。",
+        "exit": "啃食下降后退回供端；守护能省下的通量低于耗费时，该型不再被维持。",
+        "cost": "甲越厚越挡废热；封死散热口会先害死被守护的晶核。",
+        "example": "alpha_vein",
+        "next": ["establish", "buffer", "cyst"]
+      },
+      "cyst": {
+        "name": "抗逆休眠囊体",
+        "body": "薄储能核外包可剥落的盐壳或根毡，不主动行走，可被冻胀顶起或潮水搬走。",
+        "roles": ["dormant"],
+        "trigger": "寒潮、退潮、断线造成供能暂低，但模板尚在且可封存。",
+        "action": "停长，削减活动面积与相干维持开销；此时无复制、无网络输能。",
+        "exit": "未矿化且恢复有效连接，才退壳回到活性阶段；超过宽限即成死 Beta，流程到此为止。",
+        "cost": "囊衣降低维持费，同时延迟再接触；缺水缺热汇时不能一解冻就成核。",
+        "example": "frost_terrace",
+        "next": ["scout", "establish"]
+      }
+    },
+    "branches": {
+      "mineral": {
+        "name": "天然无机物构装",
+        "category": "inorganic",
+        "site": "frost_terrace",
+        "keys": ["frost_schist", "ice_lens"],
+        "interface": "晶足夹入片岩天然错层，逆压电微振经片间棘齿换成短步；冰盐外套是可弃壳，不是晶种。",
+        "benefit": "不用等宿主，强风吹不走低轮廓岩核；独立指离开母脉仍能暂按库存行动。",
+        "limit": "重量换来短航程，融冰后失去护壳和冷端，必须贴新矿面补给。",
+        "sign": "拖痕由一对一对的短沟组成，尽头常有融出的空冰套。"
+      },
+      "machine": {
+        "name": "人造遗机的机械接管",
+        "category": "salvage",
+        "site": "industrial_ruin",
+        "keys": ["servo_link"],
+        "interface": "活晶节嵌在已暴露的机械连杆与偏心座间，以逆压电步进借用既有轴承；铜线耦合、罩片屏蔽各有用处，但都不凭空供能。",
+        "benefit": "轴承可反复转向，同一份功走得比石足远；适合遗址中有冷凝水和硬地面的往返运输。",
+        "limit": "只接管无保护的物理关节或敞开回路，不解密晶冕纪军规伺服总线；晚复种城邦开环魔石人的串频是控制异常，绝非 Beta 获得生命。",
+        "sign": "只见受力端抛光和新生晶缝，原电柜早已进水，主轴仍能慢转。"
+      },
+      "remains": {
+        "name": "生物残骸载具",
+        "category": "remains",
+        "site": "beta_dust",
+        "keys": ["silicon_scute", "burrow_horn"],
+        "interface": "分节骨板叠成足弓，活晶韧带跨过旧关节反复收缩；空角成为接触探头。晶体驱动，残骸没有神经活动。",
+        "benefit": "天然轻骨与铰面已经匹配，在矿尘中耗功少于拖同尺寸石块；可离网担任短程摆渡。",
+        "limit": "已死个体不会进食或修补骨板，磨损和载荷有限。没有合适骨板的地段不长同款多足体。",
+        "sign": "足迹在尖石上由齐变乱，旁边可找到折断但不流血的旧骨板。"
+      },
+      "living": {
+        "name": "活体寄生或互利共生",
+        "category": "hosts",
+        "site": "salt_reef",
+        "keys": ["tide_crab"],
+        "interface": "活种嵌在蜕壳前的角质表面，随步态形变取少量功，局部振动也能被宿主感觉末梢读出。对感振宿主，异常的触振可偏转一次转向，不传递语言或远程命令。",
+        "benefit": "互利型的振动预警令潮沟蟹更早避开啄壳鸟，蟹携种跨过干脊；强迫宿主趋向湿缝者则以宿主觅食时间换晶种落点。",
+        "limit": "预警收益超过额外觅食成本才能稳定互利；夺功过重则宿主滞行、脱壳或死亡，寄生线一同断供。宿主死后再动，须改记残骸分支并另付驱动功。",
+        "sign": "互利蟹能自行避敌，蜕下空壳后行为恢复；寄生蟹会反复错过食斑，却不出现整群同步转向。"
+      }
+    },
+    "mineralStates": {
+      "active": ["dormant"],
+      "dormant": ["active", "BETA"],
+      "BETA": []
+    },
+    "birthExample": {
+      "targetState": "EMPTY",
+      "parentState": "ALPHA",
+      "newState": "ALPHA",
+      "netSurplusToCost": 1.18,
+      "postBirthReserveToNeed": 1.2,
+      "seedState": "coherent_alpha",
+      "silicateToNeed": 1.3,
+      "metalClusterToNeed": 1.1,
+      "transportConnected": true,
+      "growthContactContinuous": true,
+      "heatExportToWaste": 1.15
+    }
+  }
+}

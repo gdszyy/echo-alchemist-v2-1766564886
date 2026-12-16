@@ -2,7 +2,7 @@ import { CONFIG } from './config.js';
 import { getAmmoTokenCanvas } from './pixel/ammo_token.js';
 import { TRIAL_CANNONS, TRIAL_CANNON_Y, TRIAL_HEIGHT, TRIAL_WIDTH, trialAim } from './workshop_trial.js';
 
-const BRASS = '#bf8b55';
+const BRASS = '#c99b49';
 const GOLD = '#ffcf7f';
 const RED = '#ffb09d';
 const GREEN = '#c4f59b';
@@ -15,20 +15,24 @@ function rect(ctx, color, x, y, width, height) {
 
 function label(ctx, text, x, y, color = '#fff1d4', size = 15) {
     ctx.fillStyle = color;
-    ctx.font = 'bold ' + size + 'px system-ui, sans-serif';
+    ctx.font = '700 ' + size + 'px "Microsoft YaHei", "PingFang SC", system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(text, x, y);
 }
 
 function paintBackdrop(ctx) {
-    rect(ctx, '#080b10', 0, 0, TRIAL_WIDTH, TRIAL_HEIGHT);
-    rect(ctx, '#10141b', 13, 35, 334, 587);
-    rect(ctx, '#111922', 26, 52, 308, 482);
-    for (let x = 34; x < 330; x += 26) rect(ctx, '#202b34', x, 56, 1, 471);
-    for (let y = 56; y < 534; y += 26) rect(ctx, '#202b34', 27, y, 306, 1);
+    rect(ctx, '#090d16', 0, 0, TRIAL_WIDTH, TRIAL_HEIGHT);
+    rect(ctx, '#1d2536', 13, 14, 334, 608);
+    rect(ctx, '#111824', 26, 26, 308, 508);
+    for (let x = 34; x < 330; x += 26) rect(ctx, '#1b2433', x, 26, 1, 501);
+    for (let y = 30; y < 534; y += 26) rect(ctx, '#1b2433', 27, y, 306, 1);
+    rect(ctx, BRASS, 9, 13, 342, 2);
+    for (let x = 24; x <= 336; x += 13) {
+        rect(ctx, x === 180 ? GOLD : BRASS, x, 15, 1, (x - 24) % 52 ? 4 : 10);
+    }
     for (const x of [9, 341]) {
-        rect(ctx, '#36292b', x, 31, 10, 589);
-        rect(ctx, '#8f6142', x + 3, 31, 3, 589);
+        rect(ctx, '#36292b', x, 15, 10, 605);
+        rect(ctx, '#8f6142', x + 3, 15, 3, 605);
         for (let y = 54; y < 610; y += 55) rect(ctx, '#bd9261', x + 2, y, 5, 5);
     }
     rect(ctx, '#482e25', 13, 528, 334, 77);
@@ -69,7 +73,7 @@ function paintTarget(ctx, arena, enemy) {
     rect(ctx, '#08080b', x - 35, y - 36, 70, 9);
     rect(ctx, '#5a3938', x - 34, y - 35, 68, 7);
     rect(ctx, '#f88569', x - 34, y - 35, Math.floor(68 * status.life / status.max), 7);
-    label(ctx, status.life + '/' + status.max, x, y - 41, '#fce7cb', 16);
+    label(ctx, status.life + '/' + status.max, x, y - 41, '#fce7cb', 18);
     const tags = [];
     if (isPoisoned) tags.push('中毒 ' + status.poison + ' 层');
     if (status.temp) tags.push('温度 ' + status.temp + '°');
@@ -102,22 +106,62 @@ function paintCannon(ctx, arena, slot, aim, lastAim) {
     if (shot) ctx.drawImage(getAmmoTokenCanvas(shot.projectile || shot.fired || shot.raw, 23), x - 11, y - 1, 23, 23);
 }
 
-function paintAim(ctx, aim, pointer, ready) {
-    if (!aim || !pointer || !ready) return;
-    let end = pointer;
-    const dx = pointer.x - aim.muzzle.x, dy = pointer.y - aim.muzzle.y;
-    const distance = Math.hypot(dx, dy);
-    if (distance > 126) end = { x: aim.muzzle.x + dx * 126 / distance, y: aim.muzzle.y + dy * 126 / distance };
-    ctx.setLineDash([5, 5]);
-    ctx.strokeStyle = '#ffc271';
-    ctx.lineWidth = 2;
+// 仅提示瞄准线段穿过的第一块靶，不预测反弹、散射或追踪。
+function firstAimedTarget(enemies, muzzle, point) {
+    let first = null;
+    let nearest = Infinity;
+    const dx = point.x - muzzle.x;
+    const dy = point.y - muzzle.y;
+    for (const enemy of enemies) {
+        if (!enemy.active) continue;
+        const x = enemy.pos.x - muzzle.x;
+        const y = enemy.pos.y - muzzle.y;
+        const halfWidth = enemy.width / 2;
+        const halfHeight = enemy.height / 2;
+        if ((!dx && Math.abs(x) > halfWidth) || (!dy && Math.abs(y) > halfHeight)) continue;
+        const enterX = dx ? (x - Math.sign(dx) * halfWidth) / dx : 0;
+        const exitX = dx ? (x + Math.sign(dx) * halfWidth) / dx : 1;
+        const enterY = dy ? (y - Math.sign(dy) * halfHeight) / dy : 0;
+        const exitY = dy ? (y + Math.sign(dy) * halfHeight) / dy : 1;
+        const enter = Math.max(0, enterX, enterY);
+        if (enter <= Math.min(1, exitX, exitY) && enter < nearest) {
+            first = enemy;
+            nearest = enter;
+        }
+    }
+    return first;
+}
+
+function paintTargetBracket(ctx, x, y, color) {
+    for (const side of [-1, 1]) {
+        for (const end of [-1, 1]) {
+            rect(ctx, color, x + side * 26, y + end * 26, -side * 11, -end * 3);
+            rect(ctx, color, x + side * 26, y + end * 26, -side * 3, -end * 11);
+        }
+    }
+}
+
+// @perf-impact: 三档共用一条虚线和固定数量的角标，无新增粒子、模糊或逐帧渐变。
+function paintAim(ctx, aim, pointer, enemies) {
+    if (!aim || !pointer) return;
+    const target = firstAimedTarget(enemies, aim.muzzle, pointer);
+    const tint = target ? '#6ef6ca' : GOLD;
+    ctx.save();
+    ctx.setLineDash([8, 6]);
+    ctx.strokeStyle = tint;
+    ctx.lineWidth = 2.5;
     ctx.beginPath();
     ctx.moveTo(aim.muzzle.x, aim.muzzle.y);
-    ctx.lineTo(end.x, end.y);
+    ctx.lineTo(pointer.x, pointer.y);
     ctx.stroke();
     ctx.setLineDash([]);
-    rect(ctx, GOLD, pointer.x - 7, pointer.y, 14, 2);
-    rect(ctx, GOLD, pointer.x - 1, pointer.y - 6, 2, 14);
+    if (target) paintTargetBracket(ctx, target.pos.x, target.pos.y, tint);
+    ctx.beginPath();
+    ctx.arc(pointer.x, pointer.y, 10, 0, Math.PI * 2);
+    ctx.stroke();
+    rect(ctx, tint, pointer.x - 5, pointer.y - 1, 10, 2);
+    rect(ctx, tint, pointer.x - 1, pointer.y - 5, 2, 10);
+    ctx.restore();
 }
 
 // @perf-impact: Real sword positions use bounded rectangles; tails consume the current pixelTrailSteps budget.
@@ -191,6 +235,7 @@ function paintEffect(ctx, event, reduced) {
         return;
     }
     const tint = event.type === 'poison' ? GREEN : event.type === 'burn' ? GOLD : RED;
+    if (event.type === 'hit' && fade > 0.6) paintTargetBracket(ctx, event.x, event.y, '#fff1ba');
     const feedback = event.damage > 0 ? '−' + (Math.round(event.damage * 10) / 10) : '';
     const prefix = event.type === 'poison' ? '剧毒 ' : event.type === 'burn' ? '灼烧 ' : '';
     const blocked = event.blocked ? '吸收 ' + event.blocked : '';
@@ -203,13 +248,13 @@ export function drawWorkshopTrial(ctx, arena, point, lastAim, reduced) {
     ctx.imageSmoothingEnabled = false;
     paintBackdrop(ctx);
     const aim = trialAim(arena.slot, point);
-    paintAim(ctx, aim, point, !arena.busy);
     if (arena.waveY != null) {
         const y = arena.waveY;
         rect(ctx, '#2f685e', 18, y - 4, 324, 8);
         rect(ctx, '#b8fbdc', 18, y - 1, 324, 2);
     }
     arena.enemies.forEach(enemy => paintTarget(ctx, arena, enemy));
+    paintAim(ctx, aim, point, arena.enemies);
     TRIAL_CANNONS.forEach((_, slot) => paintCannon(ctx, arena, slot, aim, lastAim));
     arena.projectiles.forEach(projectile => paintProjectile(ctx, projectile, arena.perfQualityLevel));
     arena.sonSwords.forEach(sword => paintSword(ctx, sword, arena.perfQualityLevel));

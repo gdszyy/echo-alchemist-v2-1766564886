@@ -142,6 +142,47 @@ const RARITY_TIER_RANK = Object.freeze({
     miracle: 4,
 });
 
+// 演出只读取品阶。属性控制珠芯色相，不参与光效、落位或出货文字的选色。
+const GOLD_SPOTLIGHT = Object.freeze({
+    primary: '#fde047', secondary: '#f59e0b', core: '#fef9c3', halo: '#d97706',
+    rays: 12, durations: [0.62, 0.54, 0.68],
+    banner: '✦ 传说现世!', delivery: '✦ 传说金光出货!', closeup: '金光慢动作特写',
+});
+export const GACHA_SPOTLIGHT_PALETTES = Object.freeze({
+    rare: Object.freeze({
+        primary: '#38bdf8', secondary: '#60a5fa', core: '#e0f2fe', halo: '#0284c7',
+        rays: 6, durations: [0.42, 0.36, 0.48],
+        banner: '✦ 稀有蓝光!', delivery: '✦ 稀有蓝光出货!', closeup: '蓝光慢动作特写',
+    }),
+    epic: Object.freeze({
+        primary: '#c084fc', secondary: '#a855f7', core: '#f3e8ff', halo: '#7e22ce',
+        rays: 9, durations: [0.52, 0.46, 0.60],
+        banner: '✦ 史诗紫光!', delivery: '✦ 史诗紫光出货!', closeup: '紫光慢动作特写',
+    }),
+    ultra: GOLD_SPOTLIGHT,
+    legendary: GOLD_SPOTLIGHT,
+    miracle: Object.freeze({
+        ...GOLD_SPOTLIGHT, rays: 14, durations: [0.72, 0.64, 0.78],
+        banner: '✦ 奇迹金珠现世!', delivery: '✦ 奇迹金光出货!',
+    }),
+    transcendent: Object.freeze({
+        ...GOLD_SPOTLIGHT, secondary: '#fff7cc', core: '#ffffff', rays: 16, durations: [0.86, 0.78, 0.92],
+        banner: '✦✦ 超凡珠现世!', delivery: '✦✦ 超凡珠现世!', closeup: '圣金慢动作特写',
+    }),
+});
+
+function spotlightPalette(tier, isTranscendent = false) {
+    return GACHA_SPOTLIGHT_PALETTES[isTranscendent ? 'transcendent' : tier];
+}
+
+function ballPalette(ball) {
+    return spotlightPalette(getGachaMarbleRarityTier(ball), ball.isTranscendent || ball.transcendentForm);
+}
+
+function lightTint(hex, alpha) {
+    return hex + Math.round(Math.min(1, Math.max(0, alpha)) * 255).toString(16).padStart(2, '0');
+}
+
 /**
  * [Ver 16.6] 判定抽奖弹珠稀有度层级（驱动三阶段高稀有度慢动作与炫光演出）
  * @param {object|string} ball
@@ -150,8 +191,8 @@ const RARITY_TIER_RANK = Object.freeze({
 export function getGachaMarbleRarityTier(ball) {
     if (!ball) return 'common';
     if (typeof ball === 'object') {
-        if (ball.miracle) return 'miracle';
-        const explicit = String(ball.rarity || '').toLowerCase();
+        if (ball.miracle || ball.isTranscendent || ball.transcendentForm || isTranscendentMarbleType(ball.type)) return 'miracle';
+        const explicit = String(ball.rarity || ball.tier || '').toLowerCase();
         if (explicit === 'transcendent' || explicit === 'miracle' || explicit === 'mythic') return 'miracle';
         if (explicit === 'legendary' || explicit === 'ultra') return 'legendary';
         if (explicit === 'epic') return 'epic';
@@ -164,7 +205,7 @@ export function getGachaMarbleRarityTier(ball) {
 }
 
 /**
- * [Ver 13.4] 是否为触发慢动作与金光特效的高稀有度弹珠（稀有元素 / 超凡高阶 / 奇迹金珠）
+ * [Ver 13.4] 是否为触发慢动作与品阶光特效的高稀有度弹珠（稀有元素 / 超凡高阶 / 奇迹金珠）
  */
 export function isHighRarityGachaBall(ball) {
     return getGachaMarbleRarityTier(ball) !== 'common';
@@ -1136,19 +1177,20 @@ function drawChevronArrow(ctx, x, y, size, angle, color, lineWidth = 1.8) {
     ctx.restore();
 }
 
-function drawWinChuteIcon(ctx, cx, topY, floorY, pulse, ts, golden = false) {
+// @perf-impact: 出货槽按当前出货珠换色，低档不启用阴影。
+function drawWinChuteIcon(ctx, cx, topY, floorY, pulse, ts, palette, isLowPerf) {
     ctx.save();
     const iconY = topY + 18;
-    const primary = golden ? '#fde047' : '#fbbf24';
-    const glowColor = golden ? '#fde047' : '#34d399';
-    const liquidColor = golden ? '#f59e0b' : '#10b981';
+    const primary = palette?.primary || '#fbbf24';
+    const glowColor = palette?.primary || '#34d399';
+    const liquidColor = palette?.secondary || '#10b981';
 
     // 璀璨古铜炼金烧瓶图标（完全替代“出货”文字）
     ctx.save();
     ctx.translate(cx, iconY);
-    if (pulse > 0.05 || golden) {
+    if (!isLowPerf && pulse > 0.05) {
         ctx.shadowColor = glowColor;
-        ctx.shadowBlur = golden ? 10 : 8 * pulse;
+        ctx.shadowBlur = 5 * pulse;
     }
     // 瓶颈与古铜口沿
     ctx.fillStyle = '#d4a644';
@@ -1197,7 +1239,7 @@ function drawWinChuteIcon(ctx, cx, topY, floorY, pulse, ts, golden = false) {
             ay,
             9,
             0,
-            golden ? `rgba(254, 240, 138, ${alpha.toFixed(2)})` : `rgba(251, 191, 36, ${alpha.toFixed(2)})`,
+            lightTint(primary, alpha),
             2.0
         );
     }
@@ -1268,6 +1310,12 @@ export const CHUTE_PROXIMITY_THEMES = Object.freeze({
         beamEdge: 'rgba(76, 29, 149, 0)',
         intensityCap: 1.0,
     }),
+    4: Object.freeze({
+        key: 'rare', label: '稀有蓝光',
+        rgb: Object.freeze([56, 189, 248]), wallRgb: Object.freeze([2, 132, 199]),
+        rimIdle: '#60a5fa', rimBright: '#e0f2fe',
+        beamCore: '#38bdf89e', beamMid: '#60a5fa42', beamEdge: '#0284c700', intensityCap: 0.85,
+    }),
 });
 
 const FINAL_CHUTE_GEOMETRIES = Object.freeze([
@@ -1319,11 +1367,9 @@ export function resolveChuteGlowTier(chute, ball = null) {
     }
     if (chute.kind === 'miss') return 0;
     const rarityTier = ball ? getGachaMarbleRarityTier(ball) : 'common';
-    if (chute.kind === 'express') {
-        return (rarityTier === 'ultra' || rarityTier === 'miracle') ? 3 : 2;
-    }
-    if (rarityTier === 'ultra' || rarityTier === 'miracle') return 3;
-    if (rarityTier === 'rare') return 2;
+    if (rarityTier === 'rare') return 4;
+    if (rarityTier === 'epic') return 3;
+    if (chute.kind === 'express' || rarityTier !== 'common') return 2;
     return 1;
 }
 
@@ -1468,7 +1514,7 @@ function getCachedChuteBeamGradient(ctx, tier) {
         map = Object.create(null);
         CHUTE_BEAM_GRAD_CACHE.set(ctx, map);
     }
-    const key = (tier >= 0 && tier <= 3) ? tier : 1;
+    const key = CHUTE_PROXIMITY_THEMES[tier] ? tier : 1;
     if (!map[key]) {
         const theme = CHUTE_PROXIMITY_THEMES[key] || CHUTE_PROXIMITY_THEMES[1];
         const g = ctx.createLinearGradient(0, 0, 0, -100);
@@ -2571,6 +2617,7 @@ export function createArcadeGachaEngine(game, options = {}) {
         wheelBuckets,
         pegs,
         dividers,
+        slotPalettes: new Array(ARCADE_PINBOARD_SLOTS).fill(null),
         slotPulse: new Array(ARCADE_PINBOARD_SLOTS).fill(0),
         slotStackCounts: new Array(ARCADE_PINBOARD_SLOTS).fill(0),
         chuteProximity: createChuteProximityState(),
@@ -2662,9 +2709,9 @@ export function createArcadeGachaEngine(game, options = {}) {
     };
 
     /**
-     * [Ver 13.4] 触发高稀有度弹珠专属慢动作与金光聚光灯（三阶段通用）
+     * @perf-impact: 三段共用色板与短时包络，保持原有火花预算和随机数消费次数。
      */
-    const triggerRareSpotlight = (ball, stage, bannerText, opts = {}) => {
+    const triggerRareSpotlight = (ball, stage, opts = {}) => {
         const tier = getGachaMarbleRarityTier(ball);
         if (tier === 'common') return false;
         const isMiracle = tier === 'miracle';
@@ -2674,7 +2721,8 @@ export function createArcadeGachaEngine(game, options = {}) {
         const transcendentMeta = isMiracle
             ? (resolveTranscendentForm(ball?.transcendentForm) || (isTranscendentMarbleType(ball?.type) ? resolveTranscendentForm(ball.type) : null))
             : null;
-        const isTranscendent = !!transcendentMeta;
+        const isTranscendent = !!(transcendentMeta || ball.isTranscendent);
+        const palette = spotlightPalette(tier, isTranscendent);
 
         // 同级已有更高稀有度聚光灯播放中时，低一档不打断（但第 3 层出货 / 奇迹珠总是优先夺镜）
         if (engine.rareSpotlight.active && stage < 3 && !isMiracle) {
@@ -2688,11 +2736,7 @@ export function createArcadeGachaEngine(game, options = {}) {
             : (stage === 2
                 ? (isTranscendent ? 0.22 : (isMiracle ? 0.24 : (isUltra ? 0.26 : (isEpic ? 0.28 : 0.30))))
                 : (isTranscendent ? 0.22 : (isMiracle ? 0.24 : (isUltra ? 0.26 : 0.28))));
-        const defaultDur = stage === 3
-            ? (isTranscendent ? 0.92 : (isMiracle ? 0.78 : (isUltra ? 0.68 : (isEpic ? 0.64 : 0.60))))
-            : (stage === 2
-                ? (isTranscendent ? 0.78 : (isMiracle ? 0.64 : 0.54))
-                : (isTranscendent ? 0.86 : (isMiracle ? 0.72 : 0.62)));
+        const defaultDur = palette.durations[stage - 1];
 
         const sx = opts.x ?? ball.x ?? CX;
         const sy = opts.y ?? ball.y ?? 120;
@@ -2707,23 +2751,17 @@ export function createArcadeGachaEngine(game, options = {}) {
         engine.rareSpotlight.stage = stage;
         engine.rareSpotlight.isTranscendent = isTranscendent;
         engine.rareSpotlight.transcendentForm = transcendentMeta?.key || null;
-        engine.rareSpotlight.bannerText = isTranscendent
-            ? '✦✦ 超凡珠现世!'
-            : (bannerText || (
-                isMiracle ? '✦ 奇迹金珠现世!'
-                    : (isUltra ? '✦ 传说现世!'
-                        : (isEpic ? '✦ 史诗析出!' : '✦ 稀有金光!'))
-            ));
+        engine.rareSpotlight.bannerText = stage === 3 ? palette.delivery : palette.banner;
         engine.rareSpotlight.subText = opts.subText ?? (ball.name || '');
         engine.rareSpotlight.triggerCount += 1;
 
-        // 璀璨金光/紫金冲击波 + 火花
+        // 同色冲击波和火花
         engine.shockwaves.push({
             x: sx,
             y: sy,
             r: 8,
             maxR: isTranscendent ? 148 : (isMiracle ? 128 : (stage === 3 ? 112 : 86)),
-            color: isEpic ? '#c084fc' : '#fde047',
+            color: palette.primary,
             life: 1,
         });
         if (stage === 3 || isMiracle) {
@@ -2732,16 +2770,12 @@ export function createArcadeGachaEngine(game, options = {}) {
                 y: sy,
                 r: 4,
                 maxR: isTranscendent ? 96 : (isMiracle ? 82 : 68),
-                color: '#f59e0b',
+                color: palette.secondary,
                 life: 0.92,
             });
         }
-        if (isTranscendent) {
-            // 超凡专属第三圈冷白圣光（只此一处，不与普通金珠共用）
-            engine.shockwaves.push({ x: sx, y: sy, r: 2, maxR: 118, color: '#fff7cc', life: 0.86 });
-        }
-        emitSparks(sx, sy, '#fde047', isTranscendent ? 30 : (isMiracle ? 24 : (stage === 3 ? 18 : 14)), isTranscendent ? 1.5 : (isMiracle ? 1.35 : 1.15));
-        if (isTranscendent) emitSparks(sx, sy, '#fff7cc', 12, 1.1);
+        emitSparks(sx, sy, palette.primary, isTranscendent ? 30 : (isMiracle ? 24 : (stage === 3 ? 18 : 14)), isTranscendent ? 1.5 : (isMiracle ? 1.35 : 1.15));
+        if (isTranscendent) emitSparks(sx, sy, palette.secondary, 12, 1.1);
 
         if (stage === 3) {
             audio.playGachaGoldenReveal(tier);
@@ -2788,7 +2822,6 @@ export function createArcadeGachaEngine(game, options = {}) {
                     triggerRareSpotlight(
                         b,
                         2,
-                        tier === 'miracle' ? '✦ 奇迹通行!' : (tier === 'ultra' ? '✦ 超凡通行!' : '✦ 稀有通行!'),
                         { subText: b.name }
                     );
                 }
@@ -2818,6 +2851,7 @@ export function createArcadeGachaEngine(game, options = {}) {
             ? (bucketIdx + ARCADE_WATERWHEEL_SLOTS - 1) % ARCADE_WATERWHEEL_SLOTS
             : (bucketIdx + 1) % ARCADE_WATERWHEEL_SLOTS;
         bucket.deflectFlash = 1.0;
+        bucket.flashColor = ballPalette(b)?.primary;
         engine.waterwheelDeflectedCount += 1;
         b.state = 'wheel_deflect';
         b.fromBucketIdx = bucketIdx;
@@ -2835,7 +2869,6 @@ export function createArcadeGachaEngine(game, options = {}) {
                 triggerRareSpotlight(
                     b,
                     2,
-                    tier === 'miracle' ? '✦ 奇迹绝境顶滑!' : '✦ 稀有绝境顶滑!',
                     { subText: b.name }
                 );
             } else {
@@ -3024,7 +3057,7 @@ export function createArcadeGachaEngine(game, options = {}) {
                         engine.extractCooldown = engine.extractInterval;
                         if (emitEffects) {
                             audio.playGachaPinTick(0, engine.extractedCount % 7);
-                            emitSparks(DRUM_CX, DRUM_CY + DRUM_R, '#d4a644', 5, 0.75);
+                            emitSparks(DRUM_CX, DRUM_CY + DRUM_R, ballPalette(nextBall)?.primary || '#d4a644', 5, 0.75);
                         }
                     }
                 }
@@ -3071,7 +3104,6 @@ export function createArcadeGachaEngine(game, options = {}) {
                                 triggerRareSpotlight(
                                     b,
                                     1,
-                                    tier === 'miracle' ? '✦ 奇迹金珠摇出!' : (tier === 'ultra' ? '✦ 超凡金珠摇出!' : '✦ 稀有弹珠摇出!'),
                                     { x: b.rackTargetX, y: b.rackTargetY, subText: b.name }
                                 );
                             }
@@ -3092,8 +3124,9 @@ export function createArcadeGachaEngine(game, options = {}) {
                     engine.feedCooldown = 0.05;
                     if (emitEffects) {
                         audio.playGachaGateOpen();
-                        engine.shockwaves.push({ x: CX, y: RACK_BOTTOM, r: 6, maxR: 54, color: '#f4c856', life: 0.85 });
-                        emitSparks(CX, RACK_BOTTOM, '#f4c856', 14, 1.05);
+                        const gateColor = spotlightPalette(engine.rareSpotlight.tier)?.primary || '#f4c856';
+                        engine.shockwaves.push({ x: CX, y: RACK_BOTTOM, r: 6, maxR: 54, color: gateColor, life: 0.85 });
+                        emitSparks(CX, RACK_BOTTOM, gateColor, 14, 1.05);
                     }
                 }
             }
@@ -3293,6 +3326,7 @@ export function createArcadeGachaEngine(game, options = {}) {
                     // 3. 黄金分流锋尖圆钉物理碰撞（仅高切速外轨珠越过其右侧进入边缘直通导轨）
                     if (collideBallWithCirclePin(b, EXPRESS_SPLIT_X, EXPRESS_SPLIT_Y, EXPRESS_SPLIT_R, 0.52, rng)) {
                         engine.expressSplitHitFlash = 1.0;
+                        engine.splitColor = ballPalette(b)?.primary;
                         if (emitEffects && s === 0) audio.playGachaPinTick(1, 6);
                     }
 
@@ -3319,6 +3353,7 @@ export function createArcadeGachaEngine(game, options = {}) {
                         engine.expressBypassCount += 1;
                         engine.expressBypassBalls.push(b);
                         engine.expressMouthFlash = 1.0;
+                        engine.expressPalette = ballPalette(b) || GOLD_SPOTLIGHT;
                         if (engine.phase === 'waterwheel' && engine.releasedFromShaker >= engine.candidateCount) {
                             engine.phase = 'pinboard';
                         }
@@ -3329,8 +3364,8 @@ export function createArcadeGachaEngine(game, options = {}) {
                             } else {
                                 audio.playGachaPinTick?.(4, 6);
                             }
-                            engine.shockwaves.push({ x: b.x, y: b.y, r: 5, maxR: 46, color: '#fde047', life: 0.9 });
-                            emitSparks(b.x, b.y, '#fde047', 14, 1.15);
+                            engine.shockwaves.push({ x: b.x, y: b.y, r: 5, maxR: 46, color: engine.expressPalette.primary, life: 0.9 });
+                            emitSparks(b.x, b.y, engine.expressPalette.primary, 14, 1.15);
                         }
                         break;
                     }
@@ -3376,6 +3411,8 @@ export function createArcadeGachaEngine(game, options = {}) {
                 b.vy = sample.ty * b.expressSpeed;
                 b.rot = (b.rot || 0) + (b.expressSpeed / Math.max(3, b.r)) * clampedDt;
                 engine.expressActiveY = b.y;
+                const railPalette = ballPalette(b) || GOLD_SPOTLIGHT;
+                engine.expressPalette = railPalette;
 
                 // 越界巡检
                 if (b.x < 0 || b.x > TRACK_W || b.y < 0 || b.y > TRACK_H + 10) {
@@ -3393,7 +3430,7 @@ export function createArcadeGachaEngine(game, options = {}) {
                             vx: (rng() - 0.5) * 1.4,
                             vy: -1.4 - rng() * 1.2,
                             life: 0.75,
-                            color: rng() < 0.55 ? '#fde047' : '#f59e0b',
+                            color: rng() < 0.55 ? railPalette.primary : railPalette.secondary,
                         });
                     }
                     if (b.expressTickIdx < EXPRESS_RAIL_CLAMP_YS.length && b.y >= EXPRESS_RAIL_CLAMP_YS[b.expressTickIdx]) {
@@ -3402,7 +3439,7 @@ export function createArcadeGachaEngine(game, options = {}) {
                         } else {
                             audio.playGachaPinTick?.(b.expressTickIdx, 6);
                         }
-                        emitSparks(b.x, EXPRESS_RAIL_CLAMP_YS[b.expressTickIdx], '#fde047', 5, 0.8);
+                        emitSparks(b.x, EXPRESS_RAIL_CLAMP_YS[b.expressTickIdx], railPalette.primary, 5, 0.8);
                         b.expressTickIdx += 1;
                     }
                 }
@@ -3437,13 +3474,12 @@ export function createArcadeGachaEngine(game, options = {}) {
                             triggerRareSpotlight(
                                 b,
                                 3,
-                                tier === 'miracle' ? '✦ 奇迹密道出货!' : (tier === 'ultra' ? '✦ 超凡密道出货!' : '✦ 稀有密道出货!'),
                                 { x: EXPRESS_OUTLET_X, y: SLOT_FLOOR_Y - 12, subText: b.name }
                             );
                         } else {
                             audio.playGachaWinChime(winIdx, true, false);
-                            engine.shockwaves.push({ x: EXPRESS_OUTLET_X, y: SLOT_FLOOR_Y, r: 6, maxR: 56, color: '#fde047', life: 0.95 });
-                            emitSparks(EXPRESS_OUTLET_X, SLOT_FLOOR_Y, '#fde047', 16, 1.25);
+                            engine.shockwaves.push({ x: EXPRESS_OUTLET_X, y: SLOT_FLOOR_Y, r: 6, maxR: 56, color: railPalette.primary, life: 0.95 });
+                            emitSparks(EXPRESS_OUTLET_X, SLOT_FLOOR_Y, railPalette.primary, 16, 1.25);
                         }
                         engine.onWinBall?.(item, winIdx, {
                             worldX: EXPRESS_OUTLET_X,
@@ -3531,6 +3567,7 @@ export function createArcadeGachaEngine(game, options = {}) {
                                 }
                             }
                             peg.hitFlash = 1.0;
+                            peg.flashPalette = ballPalette(b);
                             if (emitEffects && s === 0) {
                                 audio.playGachaPinTick(peg.row, peg.col);
                             }
@@ -3605,6 +3642,7 @@ export function createArcadeGachaEngine(game, options = {}) {
                         b.vy = 0;
                         b.pinSlotIdx = slotIdx;
                         engine.slotPulse[slotIdx] = 1.0;
+                        engine.slotPalettes[slotIdx] = ballPalette(b);
 
                         if (slotKind === 'win') {
                             b.state = 'won';
@@ -3626,12 +3664,11 @@ export function createArcadeGachaEngine(game, options = {}) {
                                     triggerRareSpotlight(
                                         b,
                                         3,
-                                        tier === 'miracle' ? '✦ 奇迹金光出货!' : (tier === 'ultra' ? '✦ 超凡金光出货!' : '✦ 稀有金光出货!'),
                                         { x: slotCenterX, y: SLOT_FLOOR_Y - 12, subText: b.name }
                                     );
                                 } else {
                                     audio.playGachaWinChime(winIdx, false, false);
-                                    emitSparks(slotCenterX, SLOT_FLOOR_Y, meta.color || '#34d399', 12, 1.0);
+                                    emitSparks(slotCenterX, SLOT_FLOOR_Y, engine.slotPalettes[slotIdx]?.primary || meta.color || '#34d399', 12, 1.0);
                                 }
                                 engine.onWinBall?.(item, winIdx, {
                                     worldX: slotCenterX,
@@ -4016,17 +4053,13 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
                 ? ` · ${enriched.innateStacks}层`
                 : '';
             const nameText = `${isHighRare ? '✦ ' : ''}${enriched.name}${stackSuffix}`;
-            const nameColor = craftTier === 'transcendent'
-                ? '#fde047'
-                : (craftTier === 'legendary'
-                    ? '#fbbf24'
-                    : (craftTier === 'epic'
-                        ? '#e9d5ff'
-                        : (isEmber ? '#fdba74' : (meta.color || '#f8fafc'))));
-            const extraCls = `${tier === 'miracle' ? ' is-miracle' : (isHighRare ? ' is-rare-gold' : '')}${isIncoming ? ' is-incoming' : ' is-landed'}`;
+            const palette = ballPalette(enriched);
+            const nameColor = isEmber ? '#fdba74' : (palette?.primary || meta.color || '#f8fafc');
+            const goldClass = tier === 'legendary' ? ' is-rare-gold' : '';
+            const extraCls = `${tier === 'miracle' ? ' is-miracle' : goldClass}${isIncoming ? ' is-incoming' : ' is-landed'}`;
             const borderOverride = isEmber
                 ? 'border-color:#fb923c;background:rgba(124,45,18,0.45);'
-                : `border-color:${tierSpec.badgeColor};`;
+                : `border-color:${tierSpec.badgeColor};${palette ? `box-shadow:inset 0 0 8px ${palette.halo}55;` : ''}`;
 
             return `
                 <div class="gacha-pedestal is-revealed${extraCls}" data-gacha-slot="${idx}" data-marble-tier="${craftTier}" style="flex:1 0 ${compact ? '62px' : '78px'};min-width:${compact ? '60px' : '74px'};padding:${compact ? '5px 3px' : '6px 4px'};${borderOverride}">
@@ -4068,9 +4101,10 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
         const recipe = makePreviewRecipe(enrichedItem.type, enrichedItem);
         const tokenCanvas = getMetallicMarbleCanvas(enrichedItem, 28) || getAmmoTokenCanvas(recipe, 28);
         const url = typeof tokenCanvas?.toDataURL === 'function' ? tokenCanvas.toDataURL() : '';
-        const isHighRare = isHighRarityGachaBall(item);
+        const palette = ballPalette(enrichedItem);
+        const isHighRare = !!palette;
         const flyer = document.createElement('div');
-        flyer.className = `gacha-drop-flyer${isHighRare ? ' is-rare-gold' : ''}`;
+        flyer.className = `gacha-drop-flyer${palette === GOLD_SPOTLIGHT ? ' is-rare-gold' : ''}`;
         flyer.setAttribute('aria-hidden', 'true');
         flyer.style.cssText = [
             'position:fixed',
@@ -4082,7 +4116,7 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
             'pointer-events:none',
             'will-change:transform,opacity',
             isHighRare
-                ? 'filter:drop-shadow(0 0 10px #fde047) drop-shadow(0 0 20px rgba(245,158,11,0.85))'
+                ? `filter:drop-shadow(0 0 7px ${palette.primary}) drop-shadow(0 0 12px ${palette.halo}ae)`
                 : 'filter:drop-shadow(0 0 8px #34d399)',
         ].join(';');
         flyer.innerHTML = url
@@ -4693,6 +4727,8 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
         ctx.restore();
 
         // 4. 黄金边缘直通导轨（Bypass Express Rail — 右侧全长高亮古铜玻璃管道！）
+        // @perf-impact: 密道动态脉冲使用当前珠色，不改变静态黄铜机架。
+        const rail = engine.expressPalette || GOLD_SPOTLIGHT;
         const expressGlow = Math.max(engine.expressMouthFlash, engine.expressExitPulse, engine.expressActiveY > 0 ? 0.85 : 0);
         drawGlassConduit(ctx, (c) => {
             c.beginPath();
@@ -4704,9 +4740,9 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
         }, {
             outerW: 22,
             innerW: 14,
-            casingColor: expressGlow > 0.1 ? '#d49a2a' : '#9c6e22',
-            rimHi: expressGlow > 0.1 ? 'rgba(254, 240, 138, 0.85)' : 'rgba(253, 224, 138, 0.56)',
-            glassTint: expressGlow > 0.1 ? 'rgba(253, 224, 71, 0.28)' : 'rgba(251, 191, 36, 0.16)',
+            casingColor: expressGlow > 0.1 ? rail.halo : '#9c6e22',
+            rimHi: expressGlow > 0.1 ? lightTint(rail.core, 0.85) : 'rgba(253, 224, 138, 0.56)',
+            glassTint: expressGlow > 0.1 ? lightTint(rail.primary, 0.28) : 'rgba(251, 191, 36, 0.16)',
             boreColor: '#120d05',
             specColor: 'rgba(255, 251, 235, 0.55)',
         });
@@ -4715,9 +4751,9 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
         if (engine.expressActiveY > 0) {
             ctx.save();
             const pulseG = ctx.createLinearGradient(0, engine.expressActiveY - 54, 0, engine.expressActiveY + 34);
-            pulseG.addColorStop(0, 'rgba(253, 224, 71, 0)');
-            pulseG.addColorStop(0.55, 'rgba(253, 224, 71, 0.58)');
-            pulseG.addColorStop(1, 'rgba(255, 251, 235, 0)');
+            pulseG.addColorStop(0, lightTint(rail.primary, 0));
+            pulseG.addColorStop(0.55, lightTint(rail.primary, 0.58));
+            pulseG.addColorStop(1, lightTint(rail.core, 0));
             ctx.strokeStyle = pulseG;
             ctx.lineWidth = 10;
             ctx.lineCap = 'round';
@@ -4731,15 +4767,15 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
         // 密道管壁 5 道铸铜铆钉抱箍（分段质感 + 叮当触发位置可视化）
         for (const cy of EXPRESS_RAIL_CLAMP_YS) {
             const lit = engine.expressActiveY > 0 && Math.abs(engine.expressActiveY - cy) < 26;
-            drawBeveledPlate(ctx, EXPRESS_RAIL_X - 12, cy - 4, 24, 8, { tone: lit ? 'gold' : 'bronze', bevel: 1.3, shadow: true });
+            drawBeveledPlate(ctx, EXPRESS_RAIL_X - 12, cy - 4, 24, 8, { tone: lit && rail === GOLD_SPOTLIGHT ? 'gold' : 'bronze', bevel: 1.3, shadow: true });
             drawRivet(ctx, EXPRESS_RAIL_X - 8.5, cy, 1.4, 'gold');
             drawRivet(ctx, EXPRESS_RAIL_X + 8.5, cy, 1.4, 'gold');
         }
 
         // 密道入口嘴动态双金色箭头图标（精巧物理入口指示，零文字）
         const mouthShift = ((ts * 0.025) % 8);
-        drawChevronArrow(ctx, 316, 466 + mouthShift * 0.6, 8, 0, engine.expressMouthFlash > 0.1 ? '#fef08a' : 'rgba(251, 191, 36, 0.85)', 1.9);
-        drawChevronArrow(ctx, 316, 474 + mouthShift * 0.6, 8, 0, 'rgba(253, 224, 71, 0.55)', 1.6);
+        drawChevronArrow(ctx, 316, 466 + mouthShift * 0.6, 8, 0, engine.expressMouthFlash > 0.1 ? rail.core : 'rgba(251, 191, 36, 0.85)', 1.9);
+        drawChevronArrow(ctx, 316, 474 + mouthShift * 0.6, 8, 0, lightTint(rail.primary, 0.55), 1.6);
 
         // 黄金分流锋尖楔板 + 3D 鎏金分流圆钉（真实碰撞边界视觉化）
         ctx.save();
@@ -4757,7 +4793,7 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
         const splitR = EXPRESS_SPLIT_R + engine.expressSplitHitFlash * 1.4;
         const spGrad = ctx.createRadialGradient(EXPRESS_SPLIT_X - 1.5, EXPRESS_SPLIT_Y - 1.5, 0.5, EXPRESS_SPLIT_X, EXPRESS_SPLIT_Y, splitR);
         spGrad.addColorStop(0, '#fffbeb');
-        spGrad.addColorStop(0.5, engine.expressSplitHitFlash > 0.1 ? '#fde047' : '#f59e0b');
+        spGrad.addColorStop(0.5, engine.expressSplitHitFlash > 0.1 ? (engine.splitColor || '#fde047') : '#f59e0b');
         spGrad.addColorStop(1, '#78350f');
         ctx.fillStyle = spGrad;
         ctx.beginPath();
@@ -4770,8 +4806,8 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
         ctx.fillStyle = '#090704';
         ctx.fillRect(EXPRESS_OUTLET_X - 7, SLOT_FLOOR_Y - 6, 14, 12);
         const exitShift = ((ts * 0.03) % 7);
-        drawChevronArrow(ctx, EXPRESS_OUTLET_X, SLOT_FLOOR_Y - 1 + exitShift, 8.5, 0, '#fde047', 2.0);
-        drawChevronArrow(ctx, EXPRESS_OUTLET_X, SLOT_FLOOR_Y + 5 + exitShift, 8.5, 0, 'rgba(254, 240, 138, 0.72)', 1.7);
+        drawChevronArrow(ctx, EXPRESS_OUTLET_X, SLOT_FLOOR_Y - 1 + exitShift, 8.5, 0, rail.primary, 2.0);
+        drawChevronArrow(ctx, EXPRESS_OUTLET_X, SLOT_FLOOR_Y + 5 + exitShift, 8.5, 0, lightTint(rail.core, 0.72), 1.7);
         if (chuteProx) {
             const exIdx = ARCADE_PINBOARD_SLOTS;
             const exGlow = chuteProx.values[exIdx] || 0;
@@ -4845,7 +4881,7 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
                 ctx.fill();
 
                 // 锁板内侧斜面倒角阴影与亮边
-                ctx.strokeStyle = bk.deflectFlash > 0 ? '#fde047' : (bk.locked ? '#ef4444' : '#64748b');
+                ctx.strokeStyle = bk.deflectFlash > 0 ? (bk.flashColor || '#fde047') : (bk.locked ? '#ef4444' : '#64748b');
                 ctx.lineWidth = bk.deflectFlash > 0 ? 2.6 : 1.5;
                 ctx.stroke();
 
@@ -4880,7 +4916,7 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
                     ctx.beginPath();
                     ctx.arc(0, 0, WHEEL_R - 3, a0 + 0.05, a1 - 0.05);
                     ctx.stroke();
-                    ctx.strokeStyle = bk.deflectFlash > 0 ? '#fef08a' : '#f87171';
+                    ctx.strokeStyle = bk.deflectFlash > 0 ? (bk.flashColor || '#fef08a') : '#f87171';
                     ctx.lineWidth = 2.4;
                     ctx.beginPath();
                     ctx.arc(0, 0, WHEEL_R - 1.2, a0 + 0.06, a1 - 0.06);
@@ -5056,8 +5092,8 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
             const pg = ctx.createRadialGradient(peg.x - pr * 0.35, peg.y - pr * 0.35, 0.4, peg.x, peg.y, pr);
             if (peg.hitFlash > 0.05) {
                 pg.addColorStop(0, '#ffffff');
-                pg.addColorStop(0.45, '#fde047');
-                pg.addColorStop(1, '#b45309');
+                pg.addColorStop(0.45, peg.flashPalette?.primary || '#fde047');
+                pg.addColorStop(1, peg.flashPalette?.halo || '#b45309');
             } else {
                 pg.addColorStop(0, '#f8fafc');
                 pg.addColorStop(0.48, '#94a3b8');
@@ -5068,7 +5104,7 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
             ctx.arc(peg.x, peg.y, pr, 0, Math.PI * 2);
             ctx.fill();
             if (peg.hitFlash > 0.1) {
-                ctx.strokeStyle = `rgba(253, 224, 71, ${(peg.hitFlash * 0.85).toFixed(2)})`;
+                ctx.strokeStyle = lightTint(peg.flashPalette?.primary || '#fde047', peg.hitFlash * 0.85);
                 ctx.lineWidth = 1.4;
                 ctx.beginPath();
                 ctx.arc(peg.x, peg.y, pr + 2.5 + (1 - peg.hitFlash) * 3, 0, Math.PI * 2);
@@ -5082,6 +5118,7 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
             const cxSlot = x + SLOT_W * 0.5;
             const isWin = PINBOARD_SLOTS[i] === 'win';
             const pulse = engine.slotPulse[i] || 0;
+            const slotPalette = pulse > 0 ? engine.slotPalettes[i] : null;
             const proxGlow = chuteProx ? (chuteProx.values[i] || 0) : 0;
             const proxTier = chuteProx ? chuteProx.tiers[i] : (isWin ? 1 : 0);
             const proxChute = chuteProx ? chuteProx.chutes[i] : null;
@@ -5089,14 +5126,14 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
             if (isWin) {
                 // 绿金开放式出货漏口：底部真正放开直通下方托盘，配有璀璨古铜炼金烧瓶与动态金色双箭头！
                 const chuteG = ctx.createLinearGradient(0, SLOT_DIV_TOP_Y, 0, SLOT_FLOOR_Y + 14);
-                chuteG.addColorStop(0, `rgba(16, 185, 129, ${(0.32 + pulse * 0.44).toFixed(2)})`);
-                chuteG.addColorStop(0.65, `rgba(10, 96, 72, ${(0.22 + pulse * 0.36).toFixed(2)})`);
-                chuteG.addColorStop(1, `rgba(251, 191, 36, ${(0.14 + pulse * 0.32).toFixed(2)})`);
+                chuteG.addColorStop(0, slotPalette ? lightTint(slotPalette.primary, 0.32 + pulse * 0.44) : `rgba(16, 185, 129, ${(0.32 + pulse * 0.44).toFixed(2)})`);
+                chuteG.addColorStop(0.65, slotPalette ? lightTint(slotPalette.halo, 0.22 + pulse * 0.36) : `rgba(10, 96, 72, ${(0.22 + pulse * 0.36).toFixed(2)})`);
+                chuteG.addColorStop(1, lightTint(slotPalette?.secondary || '#fbbf24', 0.14 + pulse * 0.32));
                 ctx.fillStyle = chuteG;
                 ctx.fillRect(x + 2.5, SLOT_DIV_TOP_Y, SLOT_W - 5, SLOT_FLOOR_Y - SLOT_DIV_TOP_Y + 14);
 
                 // 两侧高光内导轨（底部开放！）
-                ctx.strokeStyle = pulse > 0.1 ? '#fde047' : '#34d399';
+                ctx.strokeStyle = pulse > 0.1 ? (slotPalette?.primary || '#fde047') : '#34d399';
                 ctx.lineWidth = 1.6;
                 ctx.beginPath();
                 ctx.moveTo(x + 3, SLOT_FLOOR_Y + 12);
@@ -5118,7 +5155,7 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
                     SLOT_FLOOR_Y,
                     isLowPerf ? pulse : Math.max(pulse, proxGlow * 0.65),
                     ts,
-                    false
+                    slotPalette, isLowPerf
                 );
             } else {
                 // 封闭死槽：深暗铸铁凹槽 + 底部厚实锻铁铆钉实心锁板 + 极简小锁头 ICON（绝不写字！）
@@ -5226,7 +5263,7 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
             else ctx.lineTo(p.x - 4.2, p.y);
         }
         ctx.stroke();
-        ctx.strokeStyle = 'rgba(253, 224, 71, 0.14)';
+        ctx.strokeStyle = lightTint(rail.primary, 0.14);
         ctx.lineWidth = 10;
         ctx.beginPath();
         for (let i = 0; i < EXPRESS_RAIL_POINTS.length; i++) {
@@ -5270,10 +5307,11 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
             ctx.restore();
         }
 
-        // ── [Ver 13.4] 高稀有度慢动作 & 圣光金芒体积光束特写层 ──
+        // @perf-impact: 低档减半射线并关闭模糊，中档缩减射线与阴影；所有光源共用同一品阶。
+        const spot = engine.rareSpotlight;
+        const palette = spotlightPalette(spot.tier, spot.isTranscendent);
         let spotEnv = 0;
         if (engine.rareSpotlight.active && engine.rareSpotlight.duration > 0) {
-            const spot = engine.rareSpotlight;
             const prog = Math.min(1, spot.realTimer / spot.duration);
             spotEnv = prog < 0.14
                 ? (prog / 0.14)
@@ -5288,16 +5326,16 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
             const sx = spot.x;
             const sy = spot.y;
             const isMiracle = spot.tier === 'miracle';
-            const isUltra = spot.tier === 'ultra';
+            const quality = resolveGachaPerfQuality(game);
 
-            // 1) 克制黑曜石影院压暗，突出焦点金光
+            // 1) 克制黑曜石影院压暗，突出焦点珠
             ctx.save();
-            ctx.fillStyle = `rgba(4, 7, 15, ${(0.36 * spotEnv).toFixed(3)})`;
+            ctx.fillStyle = `rgba(4, 7, 15, ${0.36 * spotEnv})`;
             ctx.fillRect(0, 0, TRACK_W, TRACK_H);
 
-            // 2) 旋转体积黄金射线（God-Rays）
+            // 2) 旋转体积射线（God-Rays）
             ctx.translate(sx, sy);
-            const rayCount = isMiracle ? 14 : (isUltra ? 12 : 10);
+            const rayCount = Math.ceil(palette.rays * (isLowPerf ? 0.5 : (quality === 'medium' ? 0.75 : 1)));
             const baseSpin = ts * 0.0011;
             const outerR = isMiracle ? 146 : (spot.stage === 3 ? 132 : 108);
             ctx.globalCompositeOperation = 'lighter';
@@ -5306,9 +5344,9 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
                 const len = outerR * (i % 2 === 0 ? 1.0 : 0.68);
                 const halfSpread = (Math.PI / rayCount) * (i % 2 === 0 ? 0.42 : 0.28);
                 const rayGrad = ctx.createRadialGradient(0, 0, 4, 0, 0, len);
-                rayGrad.addColorStop(0, `rgba(254, 249, 195, ${(0.52 * spotEnv).toFixed(3)})`);
-                rayGrad.addColorStop(0.38, `rgba(251, 191, 36, ${(0.24 * spotEnv).toFixed(3)})`);
-                rayGrad.addColorStop(1, 'rgba(245, 158, 11, 0)');
+                rayGrad.addColorStop(0, lightTint(palette.core, 0.52 * spotEnv));
+                rayGrad.addColorStop(0.38, lightTint(palette.secondary, 0.24 * spotEnv));
+                rayGrad.addColorStop(1, lightTint(palette.halo, 0));
                 ctx.fillStyle = rayGrad;
                 ctx.beginPath();
                 ctx.moveTo(0, 0);
@@ -5318,26 +5356,33 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
                 ctx.fill();
             }
 
-            // 3) 径向金光圣环与四角星芒
+            // 3) 径向光环与四角星芒
             const haloR = isMiracle ? 58 : 46;
             const halo = ctx.createRadialGradient(0, 0, 4, 0, 0, haloR);
-            halo.addColorStop(0, `rgba(255, 251, 235, ${(0.65 * spotEnv).toFixed(3)})`);
-            halo.addColorStop(0.45, `rgba(253, 224, 71, ${(0.34 * spotEnv).toFixed(3)})`);
-            halo.addColorStop(1, 'rgba(245, 158, 11, 0)');
+            halo.addColorStop(0, lightTint(palette.core, 0.65 * spotEnv));
+            halo.addColorStop(0.45, lightTint(palette.primary, 0.34 * spotEnv));
+            halo.addColorStop(1, lightTint(palette.halo, 0));
             ctx.fillStyle = halo;
             ctx.beginPath();
             ctx.arc(0, 0, haloR, 0, Math.PI * 2);
             ctx.fill();
 
-            ctx.strokeStyle = `rgba(254, 240, 138, ${(0.90 * spotEnv).toFixed(3)})`;
+            ctx.strokeStyle = lightTint(palette.primary, 0.90 * spotEnv);
             ctx.lineWidth = 2.2;
             ctx.beginPath();
             ctx.arc(0, 0, 14 + Math.sin(prog * Math.PI) * 14, 0, Math.PI * 2);
             ctx.stroke();
+            if (spot.isTranscendent) {
+                ctx.strokeStyle = lightTint(palette.secondary, 0.8 * spotEnv);
+                ctx.lineWidth = 1.3;
+                ctx.beginPath();
+                ctx.arc(0, 0, 19 + Math.sin(prog * Math.PI) * 15, 0, Math.PI * 2);
+                ctx.stroke();
+            }
 
             // 4角菱形高光星芒
             const starLen = (isMiracle ? 34 : 26) * (0.75 + 0.25 * Math.sin(ts * 0.018));
-            ctx.fillStyle = `rgba(255, 251, 235, ${(0.88 * spotEnv).toFixed(3)})`;
+            ctx.fillStyle = lightTint(palette.core, 0.88 * spotEnv);
             for (let k = 0; k < 2; k++) {
                 ctx.save();
                 ctx.rotate((k * Math.PI) / 2 + ts * 0.0014);
@@ -5352,11 +5397,11 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
             }
             ctx.restore();
 
-            // 4) 将焦点高稀有度弹珠放大 1.24× 置顶重绘，立于金光最前景（同样锁定世界固定光影）
+            // 4) 将焦点高稀有度弹珠放大 1.24× 置顶重绘，立于光束前景（同样锁定世界固定光影）
             if (ballStillVisible) {
                 ctx.save();
-                ctx.shadowColor = '#fde047';
-                ctx.shadowBlur = 18;
+                ctx.shadowColor = palette.primary;
+                ctx.shadowBlur = isLowPerf ? 0 : (quality === 'medium' ? 6 : 10);
                 drawMarble(ctx, spotBall, {
                     x: sx,
                     y: sy,
@@ -5378,23 +5423,23 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
             const by = sy > 76 ? Math.max(16, sy - 58) : sy + 24;
             ctx.fillStyle = '#0c0f18';
             ctx.fillRect(bx, by, badgeW, badgeH);
-            ctx.strokeStyle = isMiracle ? '#fde047' : '#d4a644';
+            ctx.strokeStyle = palette.primary;
             ctx.lineWidth = 2;
             ctx.strokeRect(bx, by, badgeW, badgeH);
-            ctx.fillStyle = isMiracle ? '#fde047' : '#d4a644';
+            ctx.fillStyle = palette.secondary;
             ctx.fillRect(bx + 3, by + 3, 3, 3);
             ctx.fillRect(bx + badgeW - 6, by + 3, 3, 3);
 
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.fillStyle = '#fde047';
+            ctx.fillStyle = palette.primary;
             ctx.font = '900 11px "Fusion Pixel", "Microsoft YaHei", monospace';
             ctx.fillText(spot.bannerText, bx + badgeW * 0.5, by + 12);
 
-            ctx.fillStyle = '#f0e8d4';
+            ctx.fillStyle = palette.core;
             ctx.font = '800 9.5px "Fusion Pixel", "Microsoft YaHei", monospace';
-            const subLine = spot.subText ? `${spot.subText} · 炼金缓时` : '金光慢动作特写';
-            ctx.fillText(subLine, bx + badgeW * 0.5, by + 24.5);
+            const subLine = spot.subText ? `${spot.subText} · ${palette.closeup}` : palette.closeup;
+            ctx.fillText(subLine, bx + badgeW * 0.5, by + 24.5, badgeW - 10);
             ctx.restore();
         }
 
@@ -5404,11 +5449,11 @@ export function openGachaDrawCeremony(game, fallbackOrCount = 3, { onComplete = 
         if (spotEnv > 0.01) {
             ctx.save();
             const edgeG = ctx.createRadialGradient(W * 0.5, H * 0.5, Math.min(W, H) * 0.28, W * 0.5, H * 0.5, Math.max(W, H) * 0.72);
-            edgeG.addColorStop(0, 'rgba(253, 224, 71, 0)');
-            edgeG.addColorStop(1, `rgba(217, 119, 6, ${(0.28 * spotEnv).toFixed(3)})`);
+            edgeG.addColorStop(0, lightTint(palette.primary, 0));
+            edgeG.addColorStop(1, lightTint(palette.halo, 0.28 * spotEnv));
             ctx.fillStyle = edgeG;
             ctx.fillRect(0, 0, W, H);
-            ctx.strokeStyle = `rgba(253, 224, 71, ${(0.55 * spotEnv).toFixed(3)})`;
+            ctx.strokeStyle = lightTint(palette.primary, 0.55 * spotEnv);
             ctx.lineWidth = 2.5;
             ctx.strokeRect(1.5, 1.5, W - 3, H - 3);
             ctx.restore();

@@ -440,27 +440,23 @@ export function getAttrMasteryTier(stacks, condensedRank = 0) {
  * @returns {{ tier:number, intensity:number, scaleMult:number, ringLayers:number, hasOverdrive:boolean, badge:string }}
  */
 export function getAttrVfxProfile(attrKey, stacks, condensedRank = 0) {
-    const s = nonNeg(stacks);
-    const cr = clampNum(Math.floor(nonNeg(condensedRank)), 0, 4);
-    const tier = getAttrMasteryTier(s, cr);
-    const badge = MASTERY_ROMAN[tier] || '';
-    if (tier <= 0) {
-        return { attrKey, tier: 0, intensity: 0, scaleMult: 1, ringLayers: 0, hasOverdrive: false, badge: '' };
-    }
-    const lower = tier >= 2 ? (MASTERY_THRESHOLDS[tier - 2] ?? 0) : 0;
-    const upper = MASTERY_THRESHOLDS[Math.min(4, tier - 1)] ?? MAX_BULLET_ATTR_LAYERS;
-    const span = Math.max(1, upper - lower);
-    const progress = clampNum((s - lower) / span, 0, 1);
-    const intensity = clampNum(0.16 + 0.16 * (tier - 1) + 0.14 * progress, 0, 1);
-    const scaleMult = round4(1 + 0.06 * (tier - 1) + 0.05 * cr);
-    const ringLayers = tier >= 5 ? 3 : (tier >= 4 ? 2 : (tier >= 3 ? 1 : 0));
+    // @perf-impact: 只由实际层数开启外围效果。浓缩等级保留在专精徽章，不能提前点亮满阶。
+    const s = Math.min(MAX_BULLET_ATTR_LAYERS, Math.floor(nonNeg(stacks)));
+    const tier = getAttrMasteryTier(s);
+    const badge = MASTERY_ROMAN[getAttrMasteryTier(s, condensedRank)] || '';
+    const lower = MASTERY_THRESHOLDS[tier - 1] ?? 0;
+    const upper = MASTERY_THRESHOLDS[tier] ?? MAX_BULLET_ATTR_LAYERS;
+    const progress = (s - lower) / Math.max(1, upper - lower);
+    const intensity = tier ? 0.08 + 0.12 * (tier - 1 + progress) : 0;
+    const scaleMult = tier < 2 ? 1 : round4(1 + 0.07 * (tier - 1 + progress));
+    const ringLayers = tier >= 5 ? 2 : Number(tier >= 3);
     return {
         attrKey,
         tier,
         intensity: round4(intensity),
         scaleMult,
         ringLayers,
-        hasOverdrive: tier >= 5 || cr >= 3,
+        hasOverdrive: tier >= 5,
         badge,
     };
 }
@@ -478,7 +474,8 @@ export function overflowDamageMult(overflowLayers, divisor = 6, perUnit = 0.35) 
 
 /**
  * [Ver 17.2 契约 E] 散射物理拆分：20%/层。
- * 5 层 = 1 枚满伤（100% 继承）副弹；余数生成 1 枚按 `0.56 + 0.34 * share` 缩放的 partial 副弹。
+ * 5 层 = 1 枚满伤（100% 继承）副弹；余数通常生成 1 枚 partial。
+ * 恰好 2 层时，40% 均分成同时出膛的左右两枚 20%。
  * 50 层 = 10 枚满副弹（总 11 弹），扇角硬锁 ±52°（0.9075 rad）。
  * @param {number} rawLayers 散射层数（钳制 0..50）
  */
@@ -486,8 +483,9 @@ export function computeScatterSplit(rawLayers) {
     const layers = Math.floor(clampNum(rawLayers, 0, MAX_BULLET_ATTR_LAYERS));
     const full = Math.floor(layers / 5);
     const partialLayers = layers % 5;
-    const partialShare = Math.round(partialLayers * 20) / 100;
-    const partialCount = partialLayers > 0 ? 1 : 0;
+    const symmetricPair = layers === 2;
+    const partialCount = symmetricPair ? 2 : Number(partialLayers > 0);
+    const partialShare = partialCount ? (partialLayers * 20) / (100 * partialCount) : 0;
     const totalChildren = full + partialCount;
     const partialScale = partialCount ? round3(0.56 + 0.34 * partialShare) : 0;
     return {
@@ -497,6 +495,7 @@ export function computeScatterSplit(rawLayers) {
         partialLayers,
         partialShare,
         partialScale,
+        symmetricPair,
         half: partialCount,
         physicalCopies: totalChildren,
         totalShots: totalChildren + 1,
@@ -656,6 +655,22 @@ function perkEntryFor(attrKey, tier) {
     return table.find(entry => entry.tier === tier) || null;
 }
 
+/** 战役弹药的实际层数和已解锁的分阶分开记账，专精扣层前先保留峰值。 */
+export function recordAttrPeakLayers(recipe, game, previousRecipe = recipe) {
+    if ((game?.campaignMode || game?.saveData?.campaignMode) !== 'campaign_100f' || !isPlainObject(recipe)) return;
+    const peaks = { ...recipe._attrPeakLayers };
+    for (const key of PERK_ATTR_KEYS) {
+        const peak = Math.max(
+            readCappedAttrLayers(recipe, key),
+            readCappedAttrLayers(previousRecipe, key),
+            readCappedAttrLayers(previousRecipe?._attrPeakLayers, key),
+            readCappedAttrLayers(peaks, key),
+        );
+        if (peak > 0) peaks[key] = peak;
+    }
+    recipe._attrPeakLayers = peaks;
+}
+
 /**
  * [Ver 17.2 契约 B] 解析一枚子弹已解锁的属性分阶专属强化。
  * @param {object} recipe
@@ -667,7 +682,8 @@ export function resolveBulletAttrPerks(recipe) {
     const unlockedList = [];
     for (const key of PERK_ATTR_KEYS) {
         const layers = readCappedAttrLayers(r, key);
-        const tier = getPerkTierForLayers(layers);
+        const peakLayers = readCappedAttrLayers(r._attrPeakLayers, key);
+        const tier = getPerkTierForLayers(Math.max(layers, peakLayers));
         const baseline = ATTR_TIER_PERK_BASELINE[key] || {};
         const entry = perkEntryFor(key, tier);
         if (tier >= 2 && entry) {
@@ -855,13 +871,13 @@ export function getScatterScale(recipe = {}, opts = {}) {
     return 1.0;
 }
 
-/** 尺寸曲线基准：1 层等效功率 → 6.8px，50 层满功率 → 15.5px */
+/** 尺寸曲线基准：1 层等效功率 → 5.8px，50 层满功率 → 11.5px */
 const POWER_DIVISOR = 8;
 const POWER_FLOOR = 1;
 const SIZE_SPAN = Math.log1p(MAX_BULLET_ATTR_LAYERS / POWER_DIVISOR) - Math.log1p(POWER_FLOOR / POWER_DIVISOR);
 
 /**
- * 弹体尺寸剖面：powerWeight 综合伤害/主专精/其余属性/专精等级/超凡阶。
+ * 弹体尺寸剖面：powerWeight 按最高层及其余层数计算，伤害不重复计权。
  * 1..50 层平滑跨越 6.8px → 15.5px（视觉软顶 16px，物理碰撞顶 12.5px）。
  * @returns {{ powerWeight:number, visualRadius:number, collisionRadius:number, masteryTier:number, scatterScale:number }}
  */
@@ -885,19 +901,15 @@ export function computeProjectileSizeProfile(recipe = {}, opts = {}) {
     }
 
     const condensedTotalRank = getCondensedTotalRank(r);
-    const powerWeight = round4(
-        nonNeg(layers.damage)
-        + primaryStacks * 0.8
-        + otherStacks * 0.35
-        + condensedTotalRank * 4
-        + transcendentRankTotal(r) * 6
-    );
+    // 形态与浓缩合计至多折算一层，空配方即使带多个形态也保持基础尺寸。
+    const rankBonus = Math.min(1, condensedTotalRank * 0.15 + transcendentRankTotal(r) * 0.25);
+    const powerWeight = round4(primaryStacks + otherStacks * 0.35 + rankBonus);
 
     const norm = SIZE_SPAN > 0
         ? clampNum((Math.log1p(Math.max(0, powerWeight) / POWER_DIVISOR) - Math.log1p(POWER_FLOOR / POWER_DIVISOR)) / SIZE_SPAN, 0, 1)
         : 0;
-    const visualRadius = round4(Math.min(16, 6.8 + 8.7 * norm));
-    const collisionRadius = round4(Math.min(12.5, visualRadius));
+    const visualRadius = round4(Math.min(11.5, 5.8 + 5.7 * norm));
+    const collisionRadius = round4(Math.min(10, visualRadius));
 
     let masteryTier = 0;
     for (const key of STACKABLE_ATTR_KEYS) {
@@ -906,6 +918,7 @@ export function computeProjectileSizeProfile(recipe = {}, opts = {}) {
     }
 
     return {
+        primaryStacks,
         powerWeight,
         visualRadius,
         collisionRadius,

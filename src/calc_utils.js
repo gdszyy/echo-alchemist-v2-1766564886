@@ -10,6 +10,8 @@ import {
 import { UIManager, TrainingGround, TruthBook } from './systems.js';
 import { audio } from './audio.js';
 import { applyRelicEcho } from './relic_echo.js';
+import { getCampaignModifier } from './campaign/campaign_meta_talents.js';
+import { isCampaign100fMode } from './campaign/campaign_meta_economy.js';
 
 export const calc_utils = {
 /**
@@ -330,8 +332,9 @@ export const calc_utils = {
      * @param {any} totalMulticast - TODO: Describe this parameter.
      */
     calc_compileCollectionToRecipe(marbleDef, collectedTypes, totalMulticast) {
+        const campaignDamage = getCampaignModifier(this, 'base_damage_up');
         const recipe = { 
-            damage: CONFIG.gameplay.baseDamage || 1, 
+            damage: (CONFIG.gameplay.baseDamage || 1) + campaignDamage,
             bounce: 0, pierce: 0, scatter: 0, 
             explosive: marbleDef.type === 'explosive', 
             isMatryoshka: marbleDef.type === 'matryoshka', 
@@ -345,6 +348,7 @@ export const calc_utils = {
             level: 1, 
             type: 'normal'
         };
+        if (isCampaign100fMode(this)) recipe._campaignBaseDamageBonus = campaignDamage;
 
         const sourceCollected = Array.isArray(collectedTypes) ? collectedTypes : [];
         const hasRuneSlotStats = sourceCollected.some(item => item && typeof item === 'object' && item.source === 'rune_slot');

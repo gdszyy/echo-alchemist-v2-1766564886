@@ -2597,7 +2597,45 @@ const RELIC_DB = [
 
 // ==================== 技能数据库 ====================
 
+export const BETA_GOLEM_COMBAT = Object.freeze({
+    id: 'summon_beta_golem',
+    repairSkillId: 'repair_beta_golem',
+    bossId: 'boss_hijacked_golem',
+    runewordId: 'runeword_lightning_shield',
+    spCost: 2,
+    rows: Object.freeze([6, 7]),
+    minBodyHp: 8,
+    roundHpShare: 0.35,
+    shieldHpShare: 0.5,
+});
+
 const SKILL_DB = [
+    {
+        id: BETA_GOLEM_COMBAT.repairSkillId,
+        methodId: BETA_GOLEM_COMBAT.repairSkillId,
+        source: 'campaign',
+        slotRole: 'trump',
+        tags: ['defense'],
+        name: '协防改造',
+        icon: '🛠️',
+        cost: 0,
+        color: '#b5a85a',
+        desc: '用长老提供的部件改造友军魔石人，使其能抵抗串频并加入守城。',
+        params: {},
+    },
+    {
+        id: BETA_GOLEM_COMBAT.id,
+        methodId: BETA_GOLEM_COMBAT.id,
+        source: 'campaign',
+        slotRole: 'trump',
+        tags: ['defense'],
+        name: '协防晶石巨人',
+        icon: '🛡️',
+        cost: BETA_GOLEM_COMBAT.spCost,
+        color: '#7dd3fc',
+        desc: '在防线前方空格召唤 1 座晶石巨人，挡住敌人，并从背面折返己方弹珠。雷电护盾符文连携每回合可代付一次。',
+        params: {},
+    },
     {
         id: 'skill_frost_prison',
         methodId: 'skill_frost_prison',
@@ -2825,7 +2863,7 @@ const SKILL_DB = [
         icon: '🛡️',
         cost: 2,
         color: '#38bdf8',
-        desc: '战术王牌（局内商店解锁）：立刻获得 +2 层防线屏障，并将最靠近防线的 3 名敌人击退 1 格且击碎 2 层护盾。',
+        desc: '战术王牌（局内商店解锁）：立刻获得 +2 层防线屏障，并击碎最靠近防线的 3 名敌人的 2 层护盾。',
         params: { shieldGain: 2, pushCount: 3, shieldStrip: 2, particleColor: '#38bdf8' }
     },
 
@@ -2971,9 +3009,8 @@ const SKILL_DB = [
         icon: '🕳️',
         cost: 2,
         color: '#818cf8',
-        desc: '将所有敌人向上拉离防线 2 行，并造成 回合数 × 3 伤害。',
+        desc: '以坍缩冲击震动所有敌人，造成回合数 × 3 伤害。',
         params: {
-            pushRows: 2,
             roundMult: 3,
             shockwaveColor: '#818cf8',
             particleColor: '#818cf8'
@@ -3147,8 +3184,8 @@ const POTION_SPELL_DB = [
         vfxProfile: { targetMode: 'cluster_center', shatterStyle: 'collapse_ring', trailMode: 'mist', burstMode: 'spark', label: '坍缩碎裂', radius: 118 },
         baseCharges: 1,
         maxCharges: 2,
-        desc: '在目标区域制造坍缩冲击，伤害并推离敌人。',
-        params: { radius: 95, roundMult: 3, pushRows: 0.5 }
+        desc: '在目标区域制造坍缩冲击，对敌人造成伤害。',
+        params: { radius: 95, roundMult: 3 }
     },
     {
         id: 'potion_echo_phial',

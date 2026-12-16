@@ -109,12 +109,12 @@ export const SURFACES = Object.freeze({
     bloodRim: '#9e4b4b',
 });
 
-/** WCAG 2.1 AAA 文本对比色阶（全量 ≥ 7.88:1） */
+/** WCAG 2.1 AAA 文本对比色阶（信息面文字 ≥ 7:1） */
 export const TEXT_COLORS = Object.freeze({
     main: '#f0f3f5',
     parchment: '#f0e8d4',
     sub: '#cbd3dc',
-    muted: '#a9b2bc',
+    muted: '#b8c4d4',
     gold: '#f3dfaa',
     disabled: '#d4dae0',
     onBrass: '#07060c',
@@ -122,10 +122,11 @@ export const TEXT_COLORS = Object.freeze({
 
 /** 符文 / 遗物稀有度唯一色阶令牌 */
 export const RARITY_TOKENS = Object.freeze({
-    common: Object.freeze({ label: '普通', ramp: 'slate', border: '#828d9a', hi: '#d4dae0', pip: '#cbd3dc', bg: '#141923' }),
-    rare: Object.freeze({ label: '稀有', ramp: 'ice', border: '#509fec', hi: '#8fcbff', pip: '#8fcbff', bg: '#0c1728' }),
-    epic: Object.freeze({ label: '史诗', ramp: 'arcane', border: '#a768dc', hi: '#cf9cf2', pip: '#cf9cf2', bg: '#170e26' }),
+    common: Object.freeze({ label: '普通', ramp: 'slate', border: '#828d9a', hi: '#d4dae0', pip: '#828d9a', bg: '#141923' }),
+    rare: Object.freeze({ label: '稀有', ramp: 'ice', border: '#38bdf8', hi: '#bae6fd', pip: '#38bdf8', bg: '#0c1728' }),
+    epic: Object.freeze({ label: '史诗', ramp: 'arcane', border: '#c084fc', hi: '#e9d5ff', pip: '#c084fc', bg: '#170e26' }),
     legendary: Object.freeze({ label: '传说', ramp: 'brass', border: '#efc75a', hi: '#fde9a6', pip: '#efc75a', bg: '#241a09' }),
+    transcendent: Object.freeze({ label: '超凡', ramp: 'brass', border: '#efc75a', hi: '#fde9a6', pip: '#efc75a', bg: '#241a09' }),
     cursed: Object.freeze({ label: '诅咒', ramp: 'blood', border: '#e8685c', hi: '#fba494', pip: '#e8685c', bg: '#2b1416' }),
 });
 

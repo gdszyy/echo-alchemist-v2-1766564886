@@ -609,7 +609,7 @@ export class ShowcaseCombatSandbox {
     /**
      * 发射一整轮预演弹药（严格遵循 Ver 12.0 multicast 与激光持续高频照射语义）
      */
-    fireRecipe(recipe, targetIndex = null) {
+    fireRecipe(recipe, targetIndex = null, aimPoint = null) {
         if (!recipe) return false;
         this.currentRecipe = recipe;
         const desiredHp = this._calcTargetHpForRecipe(recipe);
@@ -617,15 +617,16 @@ export class ShowcaseCombatSandbox {
             this.resetTargets(recipe);
         }
 
-        const idx = Number.isInteger(targetIndex)
-            ? ((targetIndex % this.enemies.length) + this.enemies.length) % this.enemies.length
-            : (this.targetCycleIdx++ % this.enemies.length);
-        const target = this.enemies[idx] || this.enemies[0];
-        if (!target) return false;
-
         const sx = this.turretX;
         const sy = this.turretY;
-        const aimVec = new Vec2(target.pos.x - sx, target.pos.y - sy);
+        if (!aimPoint) {
+            const idx = Number.isInteger(targetIndex)
+                ? ((targetIndex % this.enemies.length) + this.enemies.length) % this.enemies.length
+                : (this.targetCycleIdx++ % this.enemies.length);
+            aimPoint = this.enemies[idx]?.pos;
+        }
+        if (!aimPoint || (aimPoint.x === sx && aimPoint.y === sy)) return false;
+        const aimVec = new Vec2(aimPoint.x - sx, aimPoint.y - sy);
         const aimDir = aimVec.norm();
         const baseAngle = Math.atan2(aimDir.y, aimDir.x);
         this.turretAngle = baseAngle;
@@ -1307,7 +1308,7 @@ export function createShowcaseCombatSandbox(game, options = {}) {
 }
 
 export function openBulletShowcaseCeremony(game, recipes = [], {
-    primaryActionLabel = '⚔️ 进入下一步',
+    primaryActionLabel = '进入下一步',
     onPrimaryAction = null,
     onDismiss = null,
 } = {}) {
@@ -1336,12 +1337,12 @@ export function openBulletShowcaseCeremony(game, recipes = [], {
             <div class="bs-swipe-toast" data-bs-swipe-toast aria-live="polite"></div>
             <div class="bs-top-banner">
                 <div class="bs-top-badge">✦ 炼成实弹预演</div>
-                <div class="bs-swipe-hint" data-bs-swipe-hint>${recipes.length > 1 ? `← 滑动切弹 · 1/${recipes.length} →` : '实弹试射中'}</div>
+                <div class="bs-swipe-hint" data-bs-swipe-hint></div>
                 <button type="button" class="pf-mini-btn bs-detail-btn" data-bs-close>工坊详情</button>
             </div>
             <div class="bs-bottom-dock">
                 <div class="bs-cards-row ${recipes.length > 3 ? 'is-scrollable' : ''}" data-bs-cards></div>
-                <button type="button" class="pf-btn-primary bs-go-btn" data-bs-go>${primaryActionLabel}</button>
+                <button type="button" class="pf-btn-primary bs-go-btn" data-bs-go></button>
             </div>
         </div>
     `;
@@ -1353,6 +1354,8 @@ export function openBulletShowcaseCeremony(game, recipes = [], {
     const cardsEl = root.querySelector('[data-bs-cards]');
     const closeBtn = root.querySelector('[data-bs-close]');
     const goBtn = root.querySelector('[data-bs-go]');
+    // 兼容旧工坊传入的带剑图标文案，保留实际的下一步动作名。
+    goBtn.textContent = String(primaryActionLabel).replace(/^\u2694\uFE0F?\s*/, '');
 
     const sandbox = createShowcaseCombatSandbox(game, { width: 375, height: 667 });
     sandbox.setSlotRecipes(recipes);
@@ -1422,8 +1425,8 @@ export function openBulletShowcaseCeremony(game, recipes = [], {
     const renderHud = () => {
         if (swipeHintEl) {
             swipeHintEl.textContent = recipes.length > 1
-                ? `← 滑动切弹 · ${activeIdx + 1}/${recipes.length} →`
-                : '实弹试射中';
+                ? `点按试射 · 滑动切弹 ${activeIdx + 1}/${recipes.length}`
+                : '点按舞台定向试射';
         }
         if (cardsEl) {
             const colCount = Math.max(1, Math.min(3, recipes.length));
@@ -1483,11 +1486,13 @@ export function openBulletShowcaseCeremony(game, recipes = [], {
     // 全舞台水平触控/指针滑动切弹（水平拖动 >= 38px 切换上一枚/下一枚）
     let swipeStart = null;
     let lastPointerSwipeAt = 0;
+    let dragged = false;
 
     const isSwipeExemptTarget = (target) => !!(target && target.closest && target.closest('[data-bs-close], [data-bs-go], [data-vbc-info-btn], .bs-cards-row.is-scrollable'));
 
     const handleSwipeStart = (x, y, target, isPointer) => {
-        if (recipes.length <= 1 || isSwipeExemptTarget(target)) return;
+        if (isSwipeExemptTarget(target)) return;
+        dragged = false;
         swipeStart = { x, y, isPointer, time: Date.now() };
     };
 
@@ -1500,12 +1505,30 @@ export function openBulletShowcaseCeremony(game, recipes = [], {
         const dx = x - swipeStart.x;
         const dy = y - swipeStart.y;
         swipeStart = null;
-        if (Math.abs(dx) >= SWIPE_THRESHOLD_PX && Math.abs(dx) > Math.abs(dy) * 1.15) {
+        dragged = Math.hypot(dx, dy) > 10;
+        if (recipes.length > 1 && Math.abs(dx) >= SWIPE_THRESHOLD_PX && Math.abs(dx) > Math.abs(dy) * 1.15) {
             if (isPointer) lastPointerSwipeAt = Date.now();
             if (dx < 0) switchActiveBullet(activeIdx + 1, 'left');
             else switchActiveBullet(activeIdx - 1, 'right');
         }
     };
+
+    // 只消费画布点击，滑动切弹产生的尾随 click 不再触发第二次发射。
+    canvas.addEventListener('click', event => {
+        event.stopPropagation();
+        if (dragged) return;
+        const bounds = canvas.getBoundingClientRect();
+        if (!bounds.width || !bounds.height) return;
+        const point = {
+            x: (event.clientX - bounds.left) * sandbox.width / bounds.width,
+            y: (event.clientY - bounds.top) * sandbox.stageHeight / bounds.height,
+        };
+        if (Math.hypot(point.x - sandbox.turretX, point.y - sandbox.turretY) < 1) return;
+        sandbox.clearActiveVolley();
+        sandbox.fireRecipe(recipes[activeIdx], null, point);
+        fireCooldown = 0.42;
+    });
+    canvas.style.cursor = 'crosshair';
 
     if (shellEl) {
         shellEl.addEventListener('pointerdown', (e) => {

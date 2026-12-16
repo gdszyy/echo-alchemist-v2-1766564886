@@ -447,9 +447,12 @@ const {
 
     const gachaSrc = fs.readFileSync(path.join(ROOT, 'src/ui/gacha_ceremony.js'), 'utf8');
     assert.ok(gachaSrc.includes("ctx.globalCompositeOperation = 'lighter'"), 'gacha_ceremony.js 必须实装体积旋转金光射线');
-    assert.ok(gachaSrc.includes('炼金缓时') && gachaSrc.includes('金光慢动作特写'), 'gacha_ceremony.js 必须展示金光慢动作特写徽章');
-    assert.ok(gachaSrc.includes('is-rare-gold'), 'gacha_ceremony.js 必须为高稀有度飞珠与出货托盘挂载金色光效类');
-    ok('gacha_ceremony.js 体积金光射线、鎏金尾迹与托盘高亮静态契约验证通过');
+    const { GACHA_SPOTLIGHT_PALETTES: palettes } = await import('../src/ui/gacha_ceremony.js');
+    assert.equal(palettes.rare.closeup, '蓝光慢动作特写');
+    assert.equal(palettes.epic.closeup, '紫光慢动作特写');
+    assert.equal(palettes.legendary.closeup, '金光慢动作特写');
+    assert.ok(!gachaSrc.includes('稀有金光') && gachaSrc.includes('is-rare-gold'), '金色光效仅供传说以上的出货');
+    ok('抽奖射线、特写徽章和托盘按品阶区分蓝光、紫光和金光');
 }
 
 console.log(`\nALL ${passed} VER 13.4 JUICE & AUDIO CHECKS PASSED.`);

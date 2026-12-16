@@ -1,0 +1,4643 @@
+[
+  {
+    "recipe": {
+      "id": "sleet_vault",
+      "name": "雪檐角库",
+      "environment": {
+        "pressure": "cold",
+        "ring": "ring_outer",
+        "patch": "frost_terrace · 风口夜凝，冰片搭顶，空角托住昼夜蓄热的扁囊",
+        "localStock": {
+          "ice": "frost_terrace/ice_lens / 冻土剖面；融季消失",
+          "horn": "frost_terrace/shed_horn / 羊道越冬残留"
+        }
+      },
+      "lineage": "local_biota",
+      "strategy": "barrier",
+      "organs": {
+        "barrier_shell": {
+          "version": "V2",
+          "stock": "ice",
+          "join": "adhesion",
+          "contact": "上部背榫 · 贴合沉积 · ice_lens"
+        },
+        "heat_sac": {
+          "version": "V1",
+          "stock": "horn",
+          "join": "assembly",
+          "contact": "前支座 · 围束卡接 · shed_horn"
+        }
+      },
+      "interaction": {
+        "target": "none",
+        "selection": "风口夜凝，冰片搭顶，空角托住昼夜蓄热的扁囊",
+        "powerAndMotion": "摄食代谢驱动 · 风口夜凝，冰片搭顶，空角托住昼夜蓄热的扁囊",
+        "counterplay": "等檐盖抬起，打囊口两侧的角箍"
+      },
+      "finish": "冰檐覆粉，角鞘下沿磨出蜜褐色",
+      "detailRegion": "迎风棱与背阴接缝 · 冰檐覆粉，角鞘下沿磨出蜜褐色",
+      "variation": {
+        "seed": 5180,
+        "target": "barrier_shell",
+        "grainOffsetPx": 1,
+        "roughnessBias": -0.02,
+        "wearDots": 2
+      }
+    },
+    "biome": "frost_terrace",
+    "inventory": {
+      "ice": "ice_lens",
+      "horn": "shed_horn"
+    },
+    "bodyPlan": {
+      "family": "vault",
+      "radii": [
+        13,
+        10,
+        9
+      ],
+      "count": 3,
+      "arc": 18,
+      "length": 10,
+      "girth": 5,
+      "mouth": "pouch",
+      "exposure": 0.55,
+      "deposit": 0.64,
+      "plinth": 0,
+      "anchor": 3,
+      "primary": "barrier_shell",
+      "secondary": "heat_sac",
+      "eaveOcclusion": 0.85
+    },
+    "craft": {
+      "core": {
+        "horn": [
+          {
+            "profile": "cut",
+            "direction": "circumference",
+            "strength": 0.7,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "strain",
+            "direction": "circumference",
+            "strength": 0.7,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "burnish",
+            "direction": "radial",
+            "strength": 0.7,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "silt",
+            "direction": "radial",
+            "strength": 0.64,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          }
+        ]
+      },
+      "barrier_shell": {
+        "ice": [
+          {
+            "profile": "frost",
+            "direction": "axial",
+            "strength": 0.98,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "fracture",
+            "direction": "circumference",
+            "strength": 0.98,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "lamina",
+            "direction": "axial",
+            "strength": 0.98,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "scutes",
+            "direction": "axial",
+            "strength": 0.78,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat",
+              "socket"
+            ]
+          }
+        ]
+      },
+      "heat_sac": {
+        "horn": [
+          {
+            "profile": "strain",
+            "direction": "circumference",
+            "strength": 0.84,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "burnish",
+            "direction": "radial",
+            "strength": 0.84,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "silt",
+            "direction": "radial",
+            "strength": 0.64,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          }
+        ]
+      }
+    },
+    "witness": {
+      "ice": {
+        "item": "ice_lens",
+        "origin": "冻土剖面；融季消失",
+        "group": "inorganic"
+      },
+      "horn": {
+        "item": "shed_horn",
+        "origin": "羊道越冬残留",
+        "group": "remains"
+      }
+    },
+    "pixelProfile": {
+      "primary": 0.38,
+      "secondary": 0.39,
+      "cold": 0.23,
+      "groups": 0.84,
+      "edge": 0.87,
+      "cavity": 0.66,
+      "metal": 0.24,
+      "ink": 0.46
+    }
+  },
+  {
+    "recipe": {
+      "id": "alder_flare",
+      "name": "赤桤刺扇",
+      "environment": {
+        "pressure": "temperate",
+        "ring": "ring_outer",
+        "patch": "coppice_meadow · 林间啃食者多，扇列獠尖翻出树皮下的警戒带",
+        "localStock": {
+          "horn": "coppice_meadow/boar_tusk / 兽径与猎场残留",
+          "fossil_wood": "coppice_meadow/coppice_fibre / 受尘倒木"
+        }
+      },
+      "lineage": "local_biota",
+      "strategy": "warn",
+      "organs": {
+        "thorn": {
+          "version": "V2",
+          "stock": "horn",
+          "join": "adhesion",
+          "contact": "上部背榫 · 贴合沉积 · boar_tusk"
+        },
+        "signal": {
+          "version": "V2",
+          "stock": "fossil_wood",
+          "join": "assembly",
+          "contact": "前支座 · 围束卡接 · coppice_fibre"
+        }
+      },
+      "interaction": {
+        "target": "none",
+        "selection": "林间啃食者多，扇列獠尖翻出树皮下的警戒带",
+        "powerAndMotion": "摄食代谢驱动 · 林间啃食者多，扇列獠尖翻出树皮下的警戒带",
+        "counterplay": "刺扇收回时从两根长刺之间切入"
+      },
+      "finish": "黄牙根渗入深赤木纹，尖端被叶片磨白",
+      "detailRegion": "迎风棱与背阴接缝 · 黄牙根渗入深赤木纹，尖端被叶片磨白",
+      "variation": {
+        "seed": 5221,
+        "target": "thorn",
+        "grainOffsetPx": 0,
+        "roughnessBias": -0.02,
+        "wearDots": 0
+      }
+    },
+    "biome": "coppice_meadow",
+    "inventory": {
+      "horn": "boar_tusk",
+      "fossil_wood": "coppice_fibre"
+    },
+    "bodyPlan": {
+      "family": "fan",
+      "radii": [
+        7,
+        7,
+        7
+      ],
+      "count": 7,
+      "arc": 71,
+      "length": 24,
+      "girth": 2,
+      "mouth": "beak",
+      "exposure": 0.34,
+      "deposit": 0.3,
+      "plinth": 0,
+      "anchor": 3.5,
+      "primary": "thorn",
+      "secondary": "signal"
+    },
+    "craft": {
+      "core": {
+        "fossil_wood": [
+          {
+            "profile": "strain",
+            "direction": "circumference",
+            "strength": 0.7,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "fracture",
+            "direction": "circumference",
+            "strength": 0.7,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "burnish",
+            "direction": "radial",
+            "strength": 0.7,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "silt",
+            "direction": "radial",
+            "strength": 0.3,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          }
+        ]
+      },
+      "thorn": {
+        "horn": [
+          {
+            "profile": "cut",
+            "direction": "circumference",
+            "strength": 0.98,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "strain",
+            "direction": "circumference",
+            "strength": 0.98,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "burnish",
+            "direction": "radial",
+            "strength": 0.98,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "silt",
+            "direction": "radial",
+            "strength": 0.3,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          }
+        ],
+        "tendon_gum": [
+          {
+            "profile": "strain",
+            "direction": "circumference",
+            "strength": 0.98,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "wet",
+            "direction": "circumference",
+            "strength": 0.98,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          }
+        ]
+      },
+      "signal": {
+        "fossil_wood": [
+          {
+            "profile": "strain",
+            "direction": "circumference",
+            "strength": 0.84,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "fracture",
+            "direction": "circumference",
+            "strength": 0.84,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "burnish",
+            "direction": "radial",
+            "strength": 0.84,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "silt",
+            "direction": "radial",
+            "strength": 0.3,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          }
+        ]
+      }
+    },
+    "witness": {
+      "horn": {
+        "item": "boar_tusk",
+        "origin": "兽径与猎场残留",
+        "group": "remains"
+      },
+      "fossil_wood": {
+        "item": "coppice_fibre",
+        "origin": "受尘倒木",
+        "group": "remains"
+      }
+    },
+    "pixelProfile": {
+      "primary": 0.2,
+      "secondary": 0.32,
+      "cold": 0.48,
+      "groups": 0.6,
+      "edge": 0.57,
+      "cavity": 0.44,
+      "metal": 0.51,
+      "ink": 0.3
+    }
+  },
+  {
+    "recipe": {
+      "id": "storm_chimes",
+      "name": "雨脊双盏",
+      "environment": {
+        "pressure": "storm",
+        "ring": "ring_outer",
+        "patch": "storm_ridge · 雨声淹没鸣叫，背向的两只瓷杯把岩振送到空鞘鼓面",
+        "localStock": {
+          "ceramic": "storm_ridge/insulator / 废弃观测线路",
+          "chitin": "storm_ridge/beetle_wingcase / 雨冲根毡边"
+        }
+      },
+      "lineage": "local_biota",
+      "strategy": "group",
+      "organs": {
+        "resonator": {
+          "version": "V2",
+          "stock": "ceramic",
+          "join": "adhesion",
+          "contact": "上部背榫 · 贴合沉积 · insulator"
+        },
+        "drum": {
+          "version": "V2",
+          "stock": "chitin",
+          "join": "assembly",
+          "contact": "前支座 · 围束卡接 · beetle_wingcase"
+        }
+      },
+      "interaction": {
+        "target": "none",
+        "selection": "雨声淹没鸣叫，背向的两只瓷杯把岩振送到空鞘鼓面",
+        "powerAndMotion": "摄食代谢驱动 · 雨声淹没鸣叫，背向的两只瓷杯把岩振送到空鞘鼓面",
+        "counterplay": "两鼓轮换时压住低的一面，截断回声"
+      },
+      "finish": "瓷口带积灰裂线，鼓膜留有青铜色的鞘脊",
+      "detailRegion": "迎风棱与背阴接缝 · 瓷口带积灰裂线，鼓膜留有青铜色的鞘脊",
+      "variation": {
+        "seed": 5262,
+        "target": "resonator",
+        "grainOffsetPx": 1,
+        "roughnessBias": -0.01,
+        "wearDots": 0
+      }
+    },
+    "biome": "storm_ridge",
+    "inventory": {
+      "ceramic": "insulator",
+      "chitin": "beetle_wingcase"
+    },
+    "bodyPlan": {
+      "family": "cups",
+      "radii": [
+        8,
+        7,
+        8
+      ],
+      "count": 2,
+      "arc": 37,
+      "length": 25,
+      "girth": 5,
+      "mouth": "drum",
+      "exposure": 0.45,
+      "deposit": 0.29,
+      "plinth": 0,
+      "anchor": 4,
+      "primary": "resonator",
+      "secondary": "drum",
+      "cavity": "blind",
+      "lean": 0.38,
+      "rimStep": 3.75
+    },
+    "craft": {
+      "core": {
+        "chitin": [
+          {
+            "profile": "cut",
+            "direction": "circumference",
+            "strength": 0.7,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "burnish",
+            "direction": "radial",
+            "strength": 0.7,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "lamina",
+            "direction": "axial",
+            "strength": 0.7,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "silt",
+            "direction": "radial",
+            "strength": 0.29,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          }
+        ]
+      },
+      "resonator": {
+        "ceramic": [
+          {
+            "profile": "fracture",
+            "direction": "circumference",
+            "strength": 0.98,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "lip",
+            "direction": "radial",
+            "strength": 0.98,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "burnish",
+            "direction": "radial",
+            "strength": 0.98,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "silt",
+            "direction": "radial",
+            "strength": 0.29,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "throat_bands",
+            "direction": "axial",
+            "strength": 0.78,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat",
+              "socket"
+            ]
+          }
+        ]
+      },
+      "drum": {
+        "chitin": [
+          {
+            "profile": "burnish",
+            "direction": "radial",
+            "strength": 0.84,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "lamina",
+            "direction": "axial",
+            "strength": 0.84,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "silt",
+            "direction": "radial",
+            "strength": 0.29,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          }
+        ]
+      }
+    },
+    "witness": {
+      "ceramic": {
+        "item": "insulator",
+        "origin": "废弃观测线路",
+        "group": "salvage"
+      },
+      "chitin": {
+        "item": "beetle_wingcase",
+        "origin": "雨冲根毡边",
+        "group": "remains"
+      }
+    },
+    "pixelProfile": {
+      "primary": 0.26,
+      "secondary": 0.45,
+      "cold": 0.29,
+      "groups": 0.91,
+      "edge": 0.99,
+      "cavity": 0.94,
+      "metal": 0.21,
+      "ink": 0.56
+    }
+  },
+  {
+    "recipe": {
+      "id": "brine_stack",
+      "name": "盐舷垒潮",
+      "environment": {
+        "pressure": "salt",
+        "ring": "ring_coast",
+        "patch": "salt_reef · 潮退先在迎浪面析盐，宽壳压着旧箍，两钩抵消回流水",
+        "localStock": {
+          "shell_lime": "salt_reef/reef_shell / 风暴堆积的已死贝壳",
+          "brass": "salt_reef/rail_strap / 码头散落件，有可回收记录",
+          "sea_salt": "salt_reef/reef_salt / 高潮线反复结晶处"
+        }
+      },
+      "lineage": "local_biota",
+      "strategy": "barrier",
+      "organs": {
+        "salt_glaze": {
+          "version": "V2",
+          "stock": "shell_lime",
+          "join": "adhesion",
+          "contact": "上部背榫 · 贴合沉积 · reef_shell"
+        },
+        "anchor": {
+          "version": "V1",
+          "stock": "brass",
+          "join": "assembly",
+          "contact": "前支座 · 围束卡接 · rail_strap"
+        }
+      },
+      "interaction": {
+        "target": "none",
+        "selection": "潮退先在迎浪面析盐，宽壳压着旧箍，两钩抵消回流水",
+        "powerAndMotion": "摄食代谢驱动 · 潮退先在迎浪面析盐，宽壳压着旧箍，两钩抵消回流水",
+        "counterplay": "趁上舷抬起，打盐檐下露出的铆耳"
+      },
+      "finish": "三道迎浪舷板错向外翻，盐沿顶缘析白，黄铜钩沉到两侧",
+      "detailRegion": "迎风棱与背阴接缝 · 壳片层边积盐，黄铜挂耳内缘露出新擦痕",
+      "variation": {
+        "seed": 5303,
+        "target": "salt_glaze",
+        "grainOffsetPx": 1,
+        "roughnessBias": 0.02,
+        "wearDots": 1
+      }
+    },
+    "biome": "salt_reef",
+    "inventory": {
+      "shell_lime": "reef_shell",
+      "brass": "rail_strap",
+      "sea_salt": "reef_salt"
+    },
+    "bodyPlan": {
+      "family": "vault",
+      "radii": [
+        17,
+        9,
+        6
+      ],
+      "count": 3,
+      "arc": 30,
+      "length": 17,
+      "girth": 4,
+      "mouth": "hook",
+      "exposure": 0.84,
+      "deposit": 0.94,
+      "plinth": 1,
+      "anchor": 3,
+      "primary": "salt_glaze",
+      "secondary": "anchor",
+      "stagger": 0.36
+    },
+    "craft": {
+      "core": {
+        "brass": [
+          {
+            "profile": "rivet",
+            "direction": "axial",
+            "strength": 0.7,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "burnish",
+            "direction": "radial",
+            "strength": 0.7,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "silt",
+            "direction": "radial",
+            "strength": 0.94,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          }
+        ]
+      },
+      "salt_glaze": {
+        "shell_lime": [
+          {
+            "profile": "fracture",
+            "direction": "circumference",
+            "strength": 0.98,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "lamina",
+            "direction": "axial",
+            "strength": 0.98,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "burnish",
+            "direction": "radial",
+            "strength": 0.98,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "silt",
+            "direction": "radial",
+            "strength": 0.94,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "scutes",
+            "direction": "axial",
+            "strength": 0.93,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat",
+              "socket"
+            ]
+          }
+        ],
+        "tendon_gum": [
+          {
+            "profile": "strain",
+            "direction": "circumference",
+            "strength": 0.98,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "wet",
+            "direction": "circumference",
+            "strength": 0.98,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          }
+        ],
+        "sea_salt": [
+          {
+            "profile": "fracture",
+            "direction": "circumference",
+            "strength": 0.98,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "frost",
+            "direction": "axial",
+            "strength": 0.98,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "silt",
+            "direction": "radial",
+            "strength": 0.94,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          }
+        ]
+      },
+      "anchor": {
+        "brass": [
+          {
+            "profile": "rivet",
+            "direction": "axial",
+            "strength": 0.84,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "burnish",
+            "direction": "radial",
+            "strength": 0.84,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "silt",
+            "direction": "radial",
+            "strength": 0.94,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          }
+        ]
+      }
+    },
+    "witness": {
+      "shell_lime": {
+        "item": "reef_shell",
+        "origin": "风暴堆积的已死贝壳",
+        "group": "remains"
+      },
+      "brass": {
+        "item": "rail_strap",
+        "origin": "码头散落件，有可回收记录",
+        "group": "salvage"
+      },
+      "sea_salt": {
+        "item": "reef_salt",
+        "origin": "高潮线反复结晶处",
+        "group": "inorganic"
+      }
+    },
+    "pixelProfile": {
+      "primary": 0.13,
+      "secondary": 0.41,
+      "cold": 0.46,
+      "groups": 0.75,
+      "edge": 0.56,
+      "cavity": 0.77,
+      "metal": 0.91,
+      "ink": 0.53
+    }
+  },
+  {
+    "recipe": {
+      "id": "reef_trap",
+      "name": "槽礁伏钳",
+      "environment": {
+        "pressure": "salt",
+        "ring": "ring_coast",
+        "patch": "salt_reef · 蟹从礁槽横穿，贴石钙壳遮住两侧借旧箍折转的长肘",
+        "localStock": {
+          "shell_lime": "salt_reef/reef_shell / 风暴堆积的已死贝壳",
+          "brass": "salt_reef/rail_strap / 码头散落件，有可回收记录"
+        }
+      },
+      "lineage": "local_biota",
+      "strategy": "ambush",
+      "organs": {
+        "mantle": {
+          "version": "V1",
+          "stock": "shell_lime",
+          "join": "adhesion",
+          "contact": "上部背榫 · 贴合沉积 · reef_shell"
+        },
+        "limb": {
+          "version": "V2",
+          "stock": "brass",
+          "join": "assembly",
+          "contact": "前支座 · 围束卡接 · rail_strap"
+        }
+      },
+      "interaction": {
+        "target": "none",
+        "selection": "蟹从礁槽横穿，贴石钙壳遮住两侧借旧箍折转的长肘",
+        "powerAndMotion": "摄食代谢驱动 · 蟹从礁槽横穿，贴石钙壳遮住两侧借旧箍折转的长肘",
+        "counterplay": "折肘夹空时沿中央凹槽反击，不打外钳"
+      },
+      "finish": "壳背吸水变青，铜节内的旧磨槽反光",
+      "detailRegion": "迎风棱与背阴接缝 · 壳背吸水变青，铜节内的旧磨槽反光",
+      "variation": {
+        "seed": 5344,
+        "target": "mantle",
+        "grainOffsetPx": 1,
+        "roughnessBias": -0.02,
+        "wearDots": 2
+      }
+    },
+    "biome": "salt_reef",
+    "inventory": {
+      "shell_lime": "reef_shell",
+      "brass": "rail_strap"
+    },
+    "bodyPlan": {
+      "family": "pincers",
+      "radii": [
+        10,
+        7,
+        6
+      ],
+      "count": 2,
+      "arc": 67,
+      "length": 24,
+      "girth": 3,
+      "mouth": "hook",
+      "exposure": 0.9,
+      "deposit": 0.42,
+      "plinth": 1,
+      "anchor": 3.5,
+      "primary": "mantle",
+      "secondary": "limb"
+    },
+    "craft": {
+      "core": {
+        "brass": [
+          {
+            "profile": "rivet",
+            "direction": "axial",
+            "strength": 0.7,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "burnish",
+            "direction": "radial",
+            "strength": 0.7,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "silt",
+            "direction": "radial",
+            "strength": 0.42,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          }
+        ]
+      },
+      "mantle": {
+        "shell_lime": [
+          {
+            "profile": "fracture",
+            "direction": "circumference",
+            "strength": 0.98,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "lamina",
+            "direction": "axial",
+            "strength": 0.98,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "burnish",
+            "direction": "radial",
+            "strength": 0.98,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "silt",
+            "direction": "radial",
+            "strength": 0.42,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "cuff",
+            "direction": "axial",
+            "strength": 0.78,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat",
+              "socket"
+            ]
+          }
+        ],
+        "tendon_gum": [
+          {
+            "profile": "strain",
+            "direction": "circumference",
+            "strength": 0.98,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "wet",
+            "direction": "circumference",
+            "strength": 0.98,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          }
+        ]
+      },
+      "limb": {
+        "brass": [
+          {
+            "profile": "rivet",
+            "direction": "axial",
+            "strength": 0.84,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "burnish",
+            "direction": "radial",
+            "strength": 0.84,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "silt",
+            "direction": "radial",
+            "strength": 0.42,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          }
+        ]
+      }
+    },
+    "witness": {
+      "shell_lime": {
+        "item": "reef_shell",
+        "origin": "风暴堆积的已死贝壳",
+        "group": "remains"
+      },
+      "brass": {
+        "item": "rail_strap",
+        "origin": "码头散落件，有可回收记录",
+        "group": "salvage"
+      }
+    },
+    "pixelProfile": {
+      "primary": 0.32,
+      "secondary": 0.28,
+      "cold": 0.4,
+      "groups": 0.95,
+      "edge": 0.9,
+      "cavity": 0.95,
+      "metal": 0.85,
+      "ink": 0.33
+    }
+  },
+  {
+    "recipe": {
+      "id": "tide_sieve",
+      "name": "并喉净潮螺",
+      "environment": {
+        "pressure": "salt",
+        "ring": "ring_coast",
+        "patch": "salt_reef · 活贝滤缘易积污，双喉分流送走碎屑，旧壳包住酸囊",
+        "localStock": {
+          "sea_flesh": "salt_reef/rock_mussel / 潮间台浪背面",
+          "shell_lime": "salt_reef/reef_shell / 风暴堆积的已死贝壳"
+        }
+      },
+      "lineage": "local_biota",
+      "strategy": "mutual",
+      "organs": {
+        "exchange": {
+          "version": "V2",
+          "stock": "sea_flesh",
+          "join": "parasitism",
+          "contact": "上部背榫 · 进入滤缘活褶 · rock_mussel"
+        },
+        "etch_sac": {
+          "version": "V3",
+          "stock": "shell_lime",
+          "join": "assembly",
+          "contact": "前支座 · 围束卡接 · reef_shell"
+        }
+      },
+      "interaction": {
+        "target": "living_partner",
+        "selection": "活贝滤缘易积污，双喉分流送走碎屑，旧壳包住酸囊",
+        "powerAndMotion": "滤食互养驱动 · 活贝滤缘易积污，双喉分流送走碎屑，旧壳包住酸囊",
+        "counterplay": "进出水换向时压住短唇，让囊口闭合"
+      },
+      "finish": "双唇有湿红光，囊侧有酸蚀钙斑",
+      "detailRegion": "迎风棱与背阴接缝 · 双唇有湿红光，囊侧有酸蚀钙斑",
+      "variation": {
+        "seed": 5385,
+        "target": "exchange",
+        "grainOffsetPx": 0,
+        "roughnessBias": -0.02,
+        "wearDots": 0
+      }
+    },
+    "biome": "salt_reef",
+    "inventory": {
+      "sea_flesh": "rock_mussel",
+      "shell_lime": "reef_shell"
+    },
+    "bodyPlan": {
+      "family": "cups",
+      "radii": [
+        13,
+        12,
+        8
+      ],
+      "count": 2,
+      "arc": 46,
+      "length": 16,
+      "girth": 6,
+      "mouth": "tube",
+      "exposure": 0.8,
+      "deposit": 0.7,
+      "plinth": 1,
+      "anchor": 4,
+      "primary": "exchange",
+      "secondary": "etch_sac",
+      "cavity": "valved"
+    },
+    "craft": {
+      "core": {
+        "shell_lime": [
+          {
+            "profile": "fracture",
+            "direction": "circumference",
+            "strength": 0.7,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "lamina",
+            "direction": "axial",
+            "strength": 0.7,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "burnish",
+            "direction": "radial",
+            "strength": 0.7,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "silt",
+            "direction": "radial",
+            "strength": 0.7,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          }
+        ]
+      },
+      "exchange": {
+        "sea_flesh": [
+          {
+            "profile": "wet",
+            "direction": "circumference",
+            "strength": 0.98,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "lip",
+            "direction": "radial",
+            "strength": 0.98,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "strain",
+            "direction": "circumference",
+            "strength": 0.98,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          }
+        ]
+      },
+      "etch_sac": {
+        "shell_lime": [
+          {
+            "profile": "fracture",
+            "direction": "circumference",
+            "strength": 0.84,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "lamina",
+            "direction": "axial",
+            "strength": 0.84,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "burnish",
+            "direction": "radial",
+            "strength": 0.84,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "lip",
+            "direction": "radial",
+            "strength": 0.84,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "silt",
+            "direction": "radial",
+            "strength": 0.7,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          }
+        ]
+      }
+    },
+    "witness": {
+      "sea_flesh": {
+        "item": "rock_mussel",
+        "origin": "潮间台浪背面",
+        "group": "hosts",
+        "alive": true,
+        "bindable": true
+      },
+      "shell_lime": {
+        "item": "reef_shell",
+        "origin": "风暴堆积的已死贝壳",
+        "group": "remains"
+      }
+    },
+    "pixelProfile": {
+      "primary": 0.12,
+      "secondary": 0.36,
+      "cold": 0.52,
+      "groups": 0.93,
+      "edge": 0.52,
+      "cavity": 0.98,
+      "metal": 0.18,
+      "ink": 0.6
+    }
+  },
+  {
+    "recipe": {
+      "id": "vent_sail",
+      "name": "裂泉散热帆",
+      "environment": {
+        "pressure": "heat",
+        "ring": "ring_alpha",
+        "patch": "thermal_fissure · 地热峰值灼伤囊壁，竖直玄武片导风，矿化鞘托住分室囊",
+        "localStock": {
+          "basalt": "thermal_fissure/basalt_plate / 裂壁崩落台",
+          "chitin": "thermal_fissure/sintered_elytron / 泉缘死甲虫"
+        }
+      },
+      "lineage": "local_biota",
+      "strategy": "barrier",
+      "organs": {
+        "thermal_fin": {
+          "version": "V2",
+          "stock": "basalt",
+          "join": "adhesion",
+          "contact": "上部背榫 · 贴合沉积 · basalt_plate"
+        },
+        "heat_sac": {
+          "version": "V2",
+          "stock": "chitin",
+          "join": "assembly",
+          "contact": "前支座 · 围束卡接 · sintered_elytron"
+        }
+      },
+      "interaction": {
+        "target": "none",
+        "selection": "地热峰值灼伤囊壁，竖直玄武片导风，矿化鞘托住分室囊",
+        "powerAndMotion": "摄食代谢驱动 · 地热峰值灼伤囊壁，竖直玄武片导风，矿化鞘托住分室囊",
+        "counterplay": "帆叶偏转露出两囊时，从宽缝反击"
+      },
+      "finish": "泉流沿五片薄帆抽出窄亮冲痕，背风侧留暗根",
+      "detailRegion": "迎风棱与背阴接缝 · 帆根冷凝出黑色水线，囊间夹入赭色硬壳",
+      "variation": {
+        "seed": 5426,
+        "target": "thermal_fin",
+        "grainOffsetPx": 0,
+        "roughnessBias": 0.02,
+        "wearDots": 0
+      }
+    },
+    "biome": "thermal_fissure",
+    "inventory": {
+      "basalt": "basalt_plate",
+      "chitin": "sintered_elytron"
+    },
+    "bodyPlan": {
+      "family": "sail",
+      "radii": [
+        8,
+        7,
+        6
+      ],
+      "count": 5,
+      "arc": 58,
+      "length": 21,
+      "girth": 3.0,
+      "mouth": "pouch",
+      "exposure": 0.75,
+      "deposit": 0.82,
+      "plinth": 2,
+      "anchor": 3,
+      "primary": "thermal_fin",
+      "secondary": "heat_sac"
+    },
+    "craft": {
+      "core": {
+        "chitin": [
+          {
+            "profile": "cut",
+            "direction": "circumference",
+            "strength": 0.7,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "burnish",
+            "direction": "radial",
+            "strength": 0.7,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "lamina",
+            "direction": "axial",
+            "strength": 0.7,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "silt",
+            "direction": "radial",
+            "strength": 0.82,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          }
+        ]
+      },
+      "thermal_fin": {
+        "basalt": [
+          {
+            "profile": "fracture",
+            "direction": "circumference",
+            "strength": 0.98,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "silt",
+            "direction": "radial",
+            "strength": 0.82,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "wash",
+            "direction": "axial",
+            "strength": 0.93,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat",
+              "socket"
+            ]
+          }
+        ]
+      },
+      "heat_sac": {
+        "chitin": [
+          {
+            "profile": "burnish",
+            "direction": "radial",
+            "strength": 0.84,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "lamina",
+            "direction": "axial",
+            "strength": 0.84,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "silt",
+            "direction": "radial",
+            "strength": 0.82,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          }
+        ]
+      }
+    },
+    "witness": {
+      "basalt": {
+        "item": "basalt_plate",
+        "origin": "裂壁崩落台",
+        "group": "inorganic"
+      },
+      "chitin": {
+        "item": "sintered_elytron",
+        "origin": "泉缘死甲虫",
+        "group": "remains"
+      }
+    },
+    "pixelProfile": {
+      "primary": 0.25,
+      "secondary": 0.37,
+      "cold": 0.38,
+      "groups": 0.74,
+      "edge": 0.94,
+      "cavity": 0.69,
+      "metal": 0.39,
+      "ink": 0.26
+    }
+  },
+  {
+    "recipe": {
+      "id": "lode_baffle",
+      "name": "错层导波鳞",
+      "environment": {
+        "pressure": "flux",
+        "ring": "ring_alpha",
+        "patch": "alpha_vein · 厚螨背板斜向重叠分散脉冲，退役绕组固定在裂隙边",
+        "localStock": {
+          "chitin": "alpha_vein/mite_plate / 遮蔽面上的蜕壳",
+          "coil": "alpha_vein/relay_coil / 已坍塌中继塔残部"
+        }
+      },
+      "lineage": "local_biota",
+      "strategy": "barrier",
+      "organs": {
+        "refract": {
+          "version": "V2",
+          "stock": "chitin",
+          "join": "adhesion",
+          "contact": "上部背榫 · 贴合沉积 · mite_plate"
+        },
+        "anchor": {
+          "version": "V1",
+          "stock": "coil",
+          "join": "assembly",
+          "contact": "前支座 · 围束卡接 · relay_coil"
+        }
+      },
+      "interaction": {
+        "target": "none",
+        "selection": "厚螨背板斜向重叠分散脉冲，退役绕组固定在裂隙边",
+        "powerAndMotion": "摄食代谢驱动 · 厚螨背板斜向重叠分散脉冲，退役绕组固定在裂隙边",
+        "counterplay": "迎波侧鳞页分开时，截断背侧绕组"
+      },
+      "finish": "鳞片横向错开，脊上沿脉流漂白，内侧绕组露出暖铜",
+      "detailRegion": "迎风棱与背阴接缝 · 硬鳞边缘反射蓝绿，绕线缝变暗而不自亮",
+      "variation": {
+        "seed": 5467,
+        "target": "refract",
+        "grainOffsetPx": 0,
+        "roughnessBias": 0.02,
+        "wearDots": 2
+      }
+    },
+    "biome": "alpha_vein",
+    "inventory": {
+      "chitin": "mite_plate",
+      "coil": "relay_coil"
+    },
+    "bodyPlan": {
+      "family": "plates",
+      "radii": [
+        14,
+        9,
+        6
+      ],
+      "count": 4,
+      "arc": 65,
+      "length": 14,
+      "girth": 3,
+      "mouth": "beak",
+      "exposure": 0.55,
+      "deposit": 0.21,
+      "plinth": 2,
+      "anchor": 3.5,
+      "primary": "refract",
+      "secondary": "anchor",
+      "stagger": 0.74
+    },
+    "craft": {
+      "core": {
+        "coil": [
+          {
+            "profile": "rivet",
+            "direction": "axial",
+            "strength": 0.7,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "burnish",
+            "direction": "radial",
+            "strength": 0.7,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "silt",
+            "direction": "radial",
+            "strength": 0.21,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          }
+        ]
+      },
+      "refract": {
+        "chitin": [
+          {
+            "profile": "cut",
+            "direction": "circumference",
+            "strength": 0.98,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "burnish",
+            "direction": "radial",
+            "strength": 0.98,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "lamina",
+            "direction": "axial",
+            "strength": 0.98,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "silt",
+            "direction": "radial",
+            "strength": 0.21,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "wash",
+            "direction": "axial",
+            "strength": 0.93,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat",
+              "socket"
+            ]
+          },
+          {
+            "profile": "scutes",
+            "direction": "axial",
+            "strength": 0.93,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat",
+              "socket"
+            ]
+          }
+        ],
+        "tendon_gum": [
+          {
+            "profile": "strain",
+            "direction": "circumference",
+            "strength": 0.98,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "wet",
+            "direction": "circumference",
+            "strength": 0.98,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          }
+        ]
+      },
+      "anchor": {
+        "coil": [
+          {
+            "profile": "rivet",
+            "direction": "axial",
+            "strength": 0.84,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "burnish",
+            "direction": "radial",
+            "strength": 0.84,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "silt",
+            "direction": "radial",
+            "strength": 0.21,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          }
+        ]
+      }
+    },
+    "witness": {
+      "chitin": {
+        "item": "mite_plate",
+        "origin": "遮蔽面上的蜕壳",
+        "group": "remains"
+      },
+      "coil": {
+        "item": "relay_coil",
+        "origin": "已坍塌中继塔残部",
+        "group": "salvage"
+      }
+    },
+    "pixelProfile": {
+      "primary": 0.18,
+      "secondary": 0.37,
+      "cold": 0.45,
+      "groups": 0.61,
+      "edge": 0.76,
+      "cavity": 0.89,
+      "metal": 0.99,
+      "ink": 0.54
+    }
+  },
+  {
+    "recipe": {
+      "id": "rift_cup",
+      "name": "薄壁听风盂",
+      "environment": {
+        "pressure": "thin",
+        "ring": "ring_alpha",
+        "patch": "vented_rift · 缺气窄缝中不追逐，薄螺杯收集岩震后短夹才探出",
+        "localStock": {
+          "shell_lime": "vented_rift/cave_shell / 凹室底部",
+          "chitin": "vented_rift/moth_scale / 静风窝风积层"
+        }
+      },
+      "lineage": "local_biota",
+      "strategy": "ambush",
+      "organs": {
+        "resonator": {
+          "version": "V1",
+          "stock": "shell_lime",
+          "join": "adhesion",
+          "contact": "上部背榫 · 贴合沉积 · cave_shell"
+        },
+        "limb": {
+          "version": "V1",
+          "stock": "chitin",
+          "join": "assembly",
+          "contact": "前支座 · 围束卡接 · moth_scale"
+        }
+      },
+      "interaction": {
+        "target": "none",
+        "selection": "缺气窄缝中不追逐，薄螺杯收集岩震后短夹才探出",
+        "powerAndMotion": "摄食代谢驱动 · 缺气窄缝中不追逐，薄螺杯收集岩震后短夹才探出",
+        "counterplay": "从偏盂低侧越过短夹，击两节束颈间的薄壁"
+      },
+      "finish": "薄壁偏盂沿内卷，冲刷线从深喉穿过两节束颈",
+      "detailRegion": "迎风棱与背阴接缝 · 盂缘磨得透白，夹端覆灰紫脱翅",
+      "variation": {
+        "seed": 5508,
+        "target": "resonator",
+        "grainOffsetPx": 0,
+        "roughnessBias": 0.01,
+        "wearDots": 2
+      }
+    },
+    "biome": "vented_rift",
+    "inventory": {
+      "shell_lime": "cave_shell",
+      "chitin": "moth_scale"
+    },
+    "bodyPlan": {
+      "family": "cups",
+      "radii": [
+        6,
+        7,
+        7
+      ],
+      "count": 1,
+      "arc": 76,
+      "length": 25,
+      "girth": 9,
+      "mouth": "hook",
+      "exposure": 0.86,
+      "deposit": 0.2,
+      "plinth": 2,
+      "anchor": 4,
+      "primary": "resonator",
+      "secondary": "limb",
+      "cavity": "blind",
+      "lean": 0.18
+    },
+    "craft": {
+      "core": {
+        "chitin": [
+          {
+            "profile": "cut",
+            "direction": "circumference",
+            "strength": 0.7,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "burnish",
+            "direction": "radial",
+            "strength": 0.7,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "lamina",
+            "direction": "axial",
+            "strength": 0.7,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "silt",
+            "direction": "radial",
+            "strength": 0.2,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          }
+        ]
+      },
+      "resonator": {
+        "shell_lime": [
+          {
+            "profile": "fracture",
+            "direction": "circumference",
+            "strength": 0.98,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "lamina",
+            "direction": "axial",
+            "strength": 0.98,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "burnish",
+            "direction": "radial",
+            "strength": 0.98,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "lip",
+            "direction": "radial",
+            "strength": 0.98,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "silt",
+            "direction": "radial",
+            "strength": 0.2,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "wash",
+            "direction": "axial",
+            "strength": 0.93,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat",
+              "socket"
+            ]
+          },
+          {
+            "profile": "throat_bands",
+            "direction": "axial",
+            "strength": 0.93,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat",
+              "socket"
+            ]
+          }
+        ],
+        "tendon_gum": [
+          {
+            "profile": "strain",
+            "direction": "circumference",
+            "strength": 0.98,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "wet",
+            "direction": "circumference",
+            "strength": 0.98,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          }
+        ]
+      },
+      "limb": {
+        "chitin": [
+          {
+            "profile": "cut",
+            "direction": "circumference",
+            "strength": 0.84,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "burnish",
+            "direction": "radial",
+            "strength": 0.84,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "lamina",
+            "direction": "axial",
+            "strength": 0.84,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "silt",
+            "direction": "radial",
+            "strength": 0.2,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          }
+        ]
+      }
+    },
+    "witness": {
+      "shell_lime": {
+        "item": "cave_shell",
+        "origin": "凹室底部",
+        "group": "remains"
+      },
+      "chitin": {
+        "item": "moth_scale",
+        "origin": "静风窝风积层",
+        "group": "remains"
+      }
+    },
+    "pixelProfile": {
+      "primary": 0.35,
+      "secondary": 0.41,
+      "cold": 0.24,
+      "groups": 0.82,
+      "edge": 0.97,
+      "cavity": 0.99,
+      "metal": 0.39,
+      "ink": 0.32
+    }
+  },
+  {
+    "recipe": {
+      "id": "dust_choir",
+      "name": "沉层对鼓",
+      "environment": {
+        "pressure": "dust",
+        "ring": "ring_beta",
+        "patch": "beta_dust · 积尘使视距变短，两侧矿杯集振，空角传递近地节律",
+        "localStock": {
+          "beta_ore": "beta_dust/beta_shale / 暴露矿床边缘，采走即减量",
+          "horn": "beta_dust/burrow_horn / 旧穴口蜕落角鞘"
+        }
+      },
+      "lineage": "local_biota",
+      "strategy": "group",
+      "organs": {
+        "resonator": {
+          "version": "V2",
+          "stock": "beta_ore",
+          "join": "adhesion",
+          "contact": "上部背榫 · 贴合沉积 · beta_shale"
+        },
+        "drum": {
+          "version": "V2",
+          "stock": "horn",
+          "join": "assembly",
+          "contact": "前支座 · 围束卡接 · burrow_horn"
+        }
+      },
+      "interaction": {
+        "target": "none",
+        "selection": "积尘使视距变短，两侧矿杯集振，空角传递近地节律",
+        "powerAndMotion": "摄食代谢驱动 · 积尘使视距变短，两侧矿杯集振，空角传递近地节律",
+        "counterplay": "低鼓回落时打断另一只鼓的起拍"
+      },
+      "finish": "两圈鼓框夹住绷膜，落尘在压槽里积成暗线",
+      "detailRegion": "迎风棱与背阴接缝 · 惰性矿层落着橙尘，手磨角缘呈缎光",
+      "variation": {
+        "seed": 5549,
+        "target": "resonator",
+        "grainOffsetPx": 1,
+        "roughnessBias": -0.01,
+        "wearDots": 1
+      }
+    },
+    "biome": "beta_dust",
+    "inventory": {
+      "beta_ore": "beta_shale",
+      "horn": "burrow_horn"
+    },
+    "bodyPlan": {
+      "family": "drums",
+      "radii": [
+        10,
+        9,
+        7
+      ],
+      "count": 2,
+      "arc": 63,
+      "length": 20,
+      "girth": 8,
+      "mouth": "drum",
+      "exposure": 0.9,
+      "deposit": 0.88,
+      "plinth": 3,
+      "anchor": 3,
+      "primary": "resonator",
+      "secondary": "drum",
+      "cavity": "membrane"
+    },
+    "craft": {
+      "core": {
+        "horn": [
+          {
+            "profile": "cut",
+            "direction": "circumference",
+            "strength": 0.7,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "strain",
+            "direction": "circumference",
+            "strength": 0.7,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "burnish",
+            "direction": "radial",
+            "strength": 0.7,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "silt",
+            "direction": "radial",
+            "strength": 0.88,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          }
+        ]
+      },
+      "resonator": {
+        "beta_ore": [
+          {
+            "profile": "fracture",
+            "direction": "circumference",
+            "strength": 0.98,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "lip",
+            "direction": "radial",
+            "strength": 0.98,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "burnish",
+            "direction": "radial",
+            "strength": 0.98,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "silt",
+            "direction": "radial",
+            "strength": 0.88,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "struck_rim",
+            "direction": "axial",
+            "strength": 0.93,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat",
+              "socket"
+            ]
+          }
+        ]
+      },
+      "drum": {
+        "horn": [
+          {
+            "profile": "strain",
+            "direction": "circumference",
+            "strength": 0.84,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "burnish",
+            "direction": "radial",
+            "strength": 0.84,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "silt",
+            "direction": "radial",
+            "strength": 0.88,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          }
+        ]
+      }
+    },
+    "witness": {
+      "beta_ore": {
+        "item": "beta_shale",
+        "origin": "暴露矿床边缘，采走即减量",
+        "group": "inorganic"
+      },
+      "horn": {
+        "item": "burrow_horn",
+        "origin": "旧穴口蜕落角鞘",
+        "group": "remains"
+      }
+    },
+    "pixelProfile": {
+      "primary": 0.23,
+      "secondary": 0.3,
+      "cold": 0.47,
+      "groups": 0.94,
+      "edge": 0.63,
+      "cavity": 0.69,
+      "metal": 0.19,
+      "ink": 0.61
+    }
+  },
+  {
+    "recipe": {
+      "id": "dust_shroud",
+      "name": "伏尘覆页",
+      "environment": {
+        "pressure": "dust",
+        "ring": "ring_beta",
+        "patch": "beta_dust · 静止的矿片与沉尘齐平，角鞘薄层遮住呼吸口",
+        "localStock": {
+          "beta_ore": "beta_dust/beta_shale / 暴露矿床边缘，采走即减量",
+          "horn": "beta_dust/burrow_horn / 旧穴口蜕落角鞘"
+        }
+      },
+      "lineage": "local_biota",
+      "strategy": "mimic",
+      "organs": {
+        "mantle": {
+          "version": "V1",
+          "stock": "beta_ore",
+          "join": "adhesion",
+          "contact": "上部背榫 · 贴合沉积 · beta_shale"
+        },
+        "film": {
+          "version": "V1",
+          "stock": "horn",
+          "join": "assembly",
+          "contact": "前支座 · 围束卡接 · burrow_horn"
+        }
+      },
+      "interaction": {
+        "target": "none",
+        "selection": "静止的矿片与沉尘齐平，角鞘薄层遮住呼吸口",
+        "powerAndMotion": "摄食代谢驱动 · 静止的矿片与沉尘齐平，角鞘薄层遮住呼吸口",
+        "counterplay": "找到贴地横缝，覆膜鼓起时压住下沿"
+      },
+      "finish": "背板积灰近乎无光，薄层下可见暗黄断茬",
+      "detailRegion": "迎风棱与背阴接缝 · 背板积灰近乎无光，薄层下可见暗黄断茬",
+      "variation": {
+        "seed": 5590,
+        "target": "mantle",
+        "grainOffsetPx": 0,
+        "roughnessBias": -0.02,
+        "wearDots": 0
+      }
+    },
+    "biome": "beta_dust",
+    "inventory": {
+      "beta_ore": "beta_shale",
+      "horn": "burrow_horn"
+    },
+    "bodyPlan": {
+      "family": "plates",
+      "radii": [
+        17,
+        7,
+        5
+      ],
+      "count": 3,
+      "arc": 23,
+      "length": 11,
+      "girth": 4,
+      "mouth": "slit",
+      "exposure": 0.25,
+      "deposit": 0.99,
+      "plinth": 3,
+      "anchor": 3.5,
+      "primary": "mantle",
+      "secondary": "film",
+      "stagger": 0.42,
+      "leafChip": 3.2
+    },
+    "craft": {
+      "core": {
+        "horn": [
+          {
+            "profile": "cut",
+            "direction": "circumference",
+            "strength": 0.7,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "strain",
+            "direction": "circumference",
+            "strength": 0.7,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "burnish",
+            "direction": "radial",
+            "strength": 0.7,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "silt",
+            "direction": "radial",
+            "strength": 0.99,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          }
+        ]
+      },
+      "mantle": {
+        "beta_ore": [
+          {
+            "profile": "fracture",
+            "direction": "circumference",
+            "strength": 0.98,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "burnish",
+            "direction": "radial",
+            "strength": 0.98,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "silt",
+            "direction": "radial",
+            "strength": 0.99,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "scutes",
+            "direction": "axial",
+            "strength": 0.93,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat",
+              "socket"
+            ]
+          }
+        ]
+      },
+      "film": {
+        "horn": [
+          {
+            "profile": "cut",
+            "direction": "circumference",
+            "strength": 0.84,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "strain",
+            "direction": "circumference",
+            "strength": 0.84,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "burnish",
+            "direction": "radial",
+            "strength": 0.84,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "silt",
+            "direction": "radial",
+            "strength": 0.99,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          }
+        ]
+      }
+    },
+    "witness": {
+      "beta_ore": {
+        "item": "beta_shale",
+        "origin": "暴露矿床边缘，采走即减量",
+        "group": "inorganic"
+      },
+      "horn": {
+        "item": "burrow_horn",
+        "origin": "旧穴口蜕落角鞘",
+        "group": "remains"
+      }
+    },
+    "pixelProfile": {
+      "primary": 0.16,
+      "secondary": 0.52,
+      "cold": 0.32,
+      "groups": 0.67,
+      "edge": 0.42,
+      "cavity": 0.86,
+      "metal": 0.52,
+      "ink": 0.41
+    }
+  },
+  {
+    "recipe": {
+      "id": "cinder_hook",
+      "name": "炉背短钩",
+      "environment": {
+        "pressure": "heat",
+        "ring": "ring_beta",
+        "patch": "thermal_fissure · 热流迫使猎物贴阴面绕行，块岩下的小钩只抓近处",
+        "localStock": {
+          "basalt": "thermal_fissure/basalt_plate / 裂壁崩落台",
+          "shell_lime": "thermal_fissure/snail_shell / 冷溪回水滩"
+        }
+      },
+      "lineage": "local_biota",
+      "strategy": "ambush",
+      "organs": {
+        "mantle": {
+          "version": "V1",
+          "stock": "basalt",
+          "join": "adhesion",
+          "contact": "上部背榫 · 贴合沉积 · basalt_plate"
+        },
+        "limb": {
+          "version": "V1",
+          "stock": "shell_lime",
+          "join": "assembly",
+          "contact": "前支座 · 围束卡接 · snail_shell"
+        }
+      },
+      "interaction": {
+        "target": "none",
+        "selection": "热流迫使猎物贴阴面绕行，块岩下的小钩只抓近处",
+        "powerAndMotion": "摄食代谢驱动 · 热流迫使猎物贴阴面绕行，块岩下的小钩只抓近处",
+        "counterplay": "趁钳翼张开，从两枚短钩之间击腹"
+      },
+      "finish": "黑岩折钳张向两翼，短壳钩收在腹前，关节覆炉尘",
+      "detailRegion": "迎风棱与背阴接缝 · 深紫烧石夹着泉螺层纹，钩尖磨出白茬",
+      "variation": {
+        "seed": 5631,
+        "target": "mantle",
+        "grainOffsetPx": 1,
+        "roughnessBias": 0.01,
+        "wearDots": 1
+      }
+    },
+    "biome": "thermal_fissure",
+    "inventory": {
+      "basalt": "basalt_plate",
+      "shell_lime": "snail_shell"
+    },
+    "bodyPlan": {
+      "family": "pincers",
+      "radii": [
+        9,
+        8,
+        7
+      ],
+      "count": 2,
+      "arc": 55,
+      "length": 19,
+      "girth": 5.2,
+      "mouth": "hook",
+      "exposure": 0.96,
+      "deposit": 0.54,
+      "plinth": 3,
+      "anchor": 4,
+      "primary": "mantle",
+      "secondary": "limb",
+      "hookRise": 0.78,
+      "shoulderPolish": 0.88,
+      "sweep": 0.69
+    },
+    "craft": {
+      "core": {
+        "shell_lime": [
+          {
+            "profile": "fracture",
+            "direction": "circumference",
+            "strength": 0.7,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "lamina",
+            "direction": "axial",
+            "strength": 0.7,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "burnish",
+            "direction": "radial",
+            "strength": 0.7,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "silt",
+            "direction": "radial",
+            "strength": 0.54,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          }
+        ]
+      },
+      "mantle": {
+        "basalt": [
+          {
+            "profile": "fracture",
+            "direction": "circumference",
+            "strength": 0.98,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "lamina",
+            "direction": "axial",
+            "strength": 0.98,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "silt",
+            "direction": "radial",
+            "strength": 0.54,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "cuff",
+            "direction": "axial",
+            "strength": 0.93,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat",
+              "socket"
+            ]
+          }
+        ]
+      },
+      "limb": {
+        "shell_lime": [
+          {
+            "profile": "fracture",
+            "direction": "circumference",
+            "strength": 0.84,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "lamina",
+            "direction": "axial",
+            "strength": 0.84,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "burnish",
+            "direction": "radial",
+            "strength": 0.84,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "silt",
+            "direction": "radial",
+            "strength": 0.54,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          }
+        ]
+      }
+    },
+    "witness": {
+      "basalt": {
+        "item": "basalt_plate",
+        "origin": "裂壁崩落台",
+        "group": "inorganic"
+      },
+      "shell_lime": {
+        "item": "snail_shell",
+        "origin": "冷溪回水滩",
+        "group": "remains"
+      }
+    },
+    "pixelProfile": {
+      "primary": 0.12,
+      "secondary": 0.32,
+      "cold": 0.56,
+      "groups": 0.82,
+      "edge": 0.78,
+      "cavity": 0.99,
+      "metal": 0.35,
+      "ink": 0.45
+    }
+  },
+  {
+    "recipe": {
+      "id": "lintel_mask",
+      "name": "断柱拟栖",
+      "environment": {
+        "pressure": "ruins",
+        "ring": "ring_core",
+        "patch": "industrial_ruin · 梁下断柱是天然掩体，矿木支起高低错落的假断口，关节壳遮缝",
+        "localStock": {
+          "fossil_wood": "industrial_ruin/cable_nest / 缆沟废弃鼠巢",
+          "chitin": "industrial_ruin/joint_shell / 旧轴槽蜕壳"
+        }
+      },
+      "lineage": "local_biota",
+      "strategy": "mimic",
+      "organs": {
+        "mantle": {
+          "version": "V2",
+          "stock": "fossil_wood",
+          "join": "adhesion",
+          "contact": "上部背榫 · 贴合沉积 · cable_nest"
+        },
+        "film": {
+          "version": "V1",
+          "stock": "chitin",
+          "join": "assembly",
+          "contact": "前支座 · 围束卡接 · joint_shell"
+        }
+      },
+      "interaction": {
+        "target": "none",
+        "selection": "梁下断柱是天然掩体，矿木支起高低错落的假断口，关节壳遮缝",
+        "powerAndMotion": "摄食代谢驱动 · 梁下断柱是天然掩体，矿木支起高低错落的假断口，关节壳遮缝",
+        "counterplay": "看柱底而非柱尖，壳膜换气掀动时出手"
+      },
+      "finish": "五根高低断木留出缺口，露出纤维端面与柱腰裂箍",
+      "detailRegion": "迎风棱与背阴接缝 · 木丝断端显出褐色髓线，侧膜蒙一层铁灰",
+      "variation": {
+        "seed": 5672,
+        "target": "mantle",
+        "grainOffsetPx": 1,
+        "roughnessBias": -0.02,
+        "wearDots": 2
+      }
+    },
+    "biome": "industrial_ruin",
+    "inventory": {
+      "fossil_wood": "cable_nest",
+      "chitin": "joint_shell"
+    },
+    "bodyPlan": {
+      "family": "spire",
+      "radii": [
+        10,
+        7,
+        6
+      ],
+      "count": 5,
+      "arc": 41,
+      "length": 22,
+      "girth": 4.2,
+      "mouth": "slit",
+      "exposure": 0.65,
+      "deposit": 0.62,
+      "plinth": 4,
+      "endGrainWear": 0.84,
+      "anchor": 3,
+      "primary": "mantle",
+      "secondary": "film"
+    },
+    "craft": {
+      "core": {
+        "chitin": [
+          {
+            "profile": "cut",
+            "direction": "circumference",
+            "strength": 0.7,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "burnish",
+            "direction": "radial",
+            "strength": 0.7,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "lamina",
+            "direction": "axial",
+            "strength": 0.7,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "silt",
+            "direction": "radial",
+            "strength": 0.62,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          }
+        ]
+      },
+      "mantle": {
+        "fossil_wood": [
+          {
+            "profile": "strain",
+            "direction": "circumference",
+            "strength": 0.98,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "fracture",
+            "direction": "circumference",
+            "strength": 0.98,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "burnish",
+            "direction": "radial",
+            "strength": 0.98,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "silt",
+            "direction": "radial",
+            "strength": 0.62,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "heartwood",
+            "direction": "axial",
+            "strength": 0.93,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat",
+              "socket"
+            ]
+          }
+        ],
+        "tendon_gum": [
+          {
+            "profile": "strain",
+            "direction": "circumference",
+            "strength": 0.98,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "wet",
+            "direction": "circumference",
+            "strength": 0.98,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          }
+        ]
+      },
+      "film": {
+        "chitin": [
+          {
+            "profile": "cut",
+            "direction": "circumference",
+            "strength": 0.84,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "burnish",
+            "direction": "radial",
+            "strength": 0.84,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "lamina",
+            "direction": "axial",
+            "strength": 0.84,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "silt",
+            "direction": "radial",
+            "strength": 0.62,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          }
+        ]
+      }
+    },
+    "witness": {
+      "fossil_wood": {
+        "item": "cable_nest",
+        "origin": "缆沟废弃鼠巢",
+        "group": "remains"
+      },
+      "chitin": {
+        "item": "joint_shell",
+        "origin": "旧轴槽蜕壳",
+        "group": "remains"
+      }
+    },
+    "pixelProfile": {
+      "primary": 0.14,
+      "secondary": 0.43,
+      "cold": 0.43,
+      "groups": 0.55,
+      "edge": 0.65,
+      "cavity": 0.84,
+      "metal": 0.44,
+      "ink": 0.35
+    }
+  },
+  {
+    "recipe": {
+      "id": "arch_snare",
+      "name": "门洞折臂",
+      "environment": {
+        "pressure": "ruins",
+        "ring": "ring_core",
+        "patch": "industrial_ruin · 碎梁间留下过道，甲壳拱肋撑起两道折臂以横截通道",
+        "localStock": {
+          "chitin": "industrial_ruin/joint_shell / 旧轴槽蜕壳",
+          "fossil_wood": "industrial_ruin/cable_nest / 缆沟废弃鼠巢"
+        }
+      },
+      "lineage": "local_biota",
+      "strategy": "ambush",
+      "organs": {
+        "mantle": {
+          "version": "V2",
+          "stock": "chitin",
+          "join": "adhesion",
+          "contact": "上部背榫 · 贴合沉积 · joint_shell"
+        },
+        "limb": {
+          "version": "V2",
+          "stock": "fossil_wood",
+          "join": "assembly",
+          "contact": "前支座 · 围束卡接 · cable_nest"
+        }
+      },
+      "interaction": {
+        "target": "none",
+        "selection": "碎梁间留下过道，甲壳拱肋撑起两道折臂以横截通道",
+        "powerAndMotion": "摄食代谢驱动 · 碎梁间留下过道，甲壳拱肋撑起两道折臂以横截通道",
+        "counterplay": "拱心露空时抢在双臂合拢前穿过"
+      },
+      "finish": "双臂各有三道磨亮关节箍，旧木楔藏在暗肘下",
+      "detailRegion": "迎风棱与背阴接缝 · 拱内甲壳被磨亮，老木肘节聚集深色碎屑",
+      "variation": {
+        "seed": 5713,
+        "target": "mantle",
+        "grainOffsetPx": 0,
+        "roughnessBias": -0.02,
+        "wearDots": 1
+      }
+    },
+    "biome": "industrial_ruin",
+    "inventory": {
+      "chitin": "joint_shell",
+      "fossil_wood": "cable_nest"
+    },
+    "bodyPlan": {
+      "family": "arch",
+      "radii": [
+        7,
+        7,
+        7
+      ],
+      "count": 2,
+      "arc": 48,
+      "length": 23,
+      "girth": 4,
+      "mouth": "hook",
+      "exposure": 0.8,
+      "deposit": 0.5,
+      "plinth": 4,
+      "rootOxide": 0.74,
+      "anchor": 3.5,
+      "primary": "mantle",
+      "secondary": "limb"
+    },
+    "craft": {
+      "core": {
+        "fossil_wood": [
+          {
+            "profile": "strain",
+            "direction": "circumference",
+            "strength": 0.7,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "fracture",
+            "direction": "circumference",
+            "strength": 0.7,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "burnish",
+            "direction": "radial",
+            "strength": 0.7,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "silt",
+            "direction": "radial",
+            "strength": 0.5,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          }
+        ]
+      },
+      "mantle": {
+        "chitin": [
+          {
+            "profile": "cut",
+            "direction": "circumference",
+            "strength": 0.98,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "burnish",
+            "direction": "radial",
+            "strength": 0.98,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "lamina",
+            "direction": "axial",
+            "strength": 0.98,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "silt",
+            "direction": "radial",
+            "strength": 0.5,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "cuff",
+            "direction": "axial",
+            "strength": 0.93,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat",
+              "socket"
+            ]
+          }
+        ],
+        "tendon_gum": [
+          {
+            "profile": "strain",
+            "direction": "circumference",
+            "strength": 0.98,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "wet",
+            "direction": "circumference",
+            "strength": 0.98,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          }
+        ]
+      },
+      "limb": {
+        "fossil_wood": [
+          {
+            "profile": "strain",
+            "direction": "circumference",
+            "strength": 0.84,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "fracture",
+            "direction": "circumference",
+            "strength": 0.84,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "burnish",
+            "direction": "radial",
+            "strength": 0.84,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "silt",
+            "direction": "radial",
+            "strength": 0.5,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          }
+        ]
+      }
+    },
+    "witness": {
+      "chitin": {
+        "item": "joint_shell",
+        "origin": "旧轴槽蜕壳",
+        "group": "remains"
+      },
+      "fossil_wood": {
+        "item": "cable_nest",
+        "origin": "缆沟废弃鼠巢",
+        "group": "remains"
+      }
+    },
+    "pixelProfile": {
+      "primary": 0.28,
+      "secondary": 0.42,
+      "cold": 0.3,
+      "groups": 0.93,
+      "edge": 0.98,
+      "cavity": 0.97,
+      "metal": 0.62,
+      "ink": 0.5
+    }
+  },
+  {
+    "recipe": {
+      "id": "grate_listener",
+      "name": "栅下伏听",
+      "environment": {
+        "pressure": "ruins",
+        "ring": "ring_core",
+        "patch": "industrial_ruin · 格栅下由一排长短木簧传振至共鸣腔，甲壳折肘在格缝截食",
+        "localStock": {
+          "fossil_wood": "industrial_ruin/cable_nest / 缆沟废弃鼠巢",
+          "chitin": "industrial_ruin/joint_shell / 旧轴槽蜕壳"
+        }
+      },
+      "lineage": "local_biota",
+      "strategy": "ambush",
+      "organs": {
+        "resonator": {
+          "version": "V1",
+          "stock": "fossil_wood",
+          "join": "adhesion",
+          "contact": "上部背榫 · 贴合沉积 · cable_nest"
+        },
+        "limb": {
+          "version": "V2",
+          "stock": "chitin",
+          "join": "assembly",
+          "contact": "前支座 · 围束卡接 · joint_shell"
+        }
+      },
+      "interaction": {
+        "target": "none",
+        "selection": "格栅下由一排长短木簧传振至共鸣腔，甲壳折肘在格缝截食",
+        "powerAndMotion": "摄食代谢驱动 · 格栅下由一排长短木簧传振至共鸣腔，甲壳折肘在格缝截食",
+        "counterplay": "木簧齐振后等肘节伸展，沿格栅端部反击"
+      },
+      "finish": "簧条端留有浅色磨痕，废屑堵在节甲下方",
+      "detailRegion": "迎风棱与背阴接缝 · 簧条端留有浅色磨痕，废屑堵在节甲下方",
+      "variation": {
+        "seed": 5754,
+        "target": "resonator",
+        "grainOffsetPx": 1,
+        "roughnessBias": 0.02,
+        "wearDots": 0
+      }
+    },
+    "biome": "industrial_ruin",
+    "inventory": {
+      "fossil_wood": "cable_nest",
+      "chitin": "joint_shell"
+    },
+    "bodyPlan": {
+      "family": "comb",
+      "radii": [
+        14,
+        6,
+        6
+      ],
+      "count": 5,
+      "arc": 70,
+      "length": 15,
+      "girth": 2,
+      "mouth": "hook",
+      "exposure": 0.55,
+      "deposit": 0.87,
+      "plinth": 4,
+      "anchor": 4,
+      "primary": "resonator",
+      "secondary": "limb"
+    },
+    "craft": {
+      "core": {
+        "chitin": [
+          {
+            "profile": "cut",
+            "direction": "circumference",
+            "strength": 0.7,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "burnish",
+            "direction": "radial",
+            "strength": 0.7,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "lamina",
+            "direction": "axial",
+            "strength": 0.7,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "silt",
+            "direction": "radial",
+            "strength": 0.87,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          }
+        ]
+      },
+      "resonator": {
+        "fossil_wood": [
+          {
+            "profile": "strain",
+            "direction": "circumference",
+            "strength": 0.98,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "fracture",
+            "direction": "circumference",
+            "strength": 0.98,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "burnish",
+            "direction": "radial",
+            "strength": 0.98,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "silt",
+            "direction": "radial",
+            "strength": 0.87,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          }
+        ],
+        "tendon_gum": [
+          {
+            "profile": "strain",
+            "direction": "circumference",
+            "strength": 0.98,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "wet",
+            "direction": "circumference",
+            "strength": 0.98,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          }
+        ]
+      },
+      "limb": {
+        "chitin": [
+          {
+            "profile": "cut",
+            "direction": "circumference",
+            "strength": 0.84,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "burnish",
+            "direction": "radial",
+            "strength": 0.84,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "lamina",
+            "direction": "axial",
+            "strength": 0.84,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "silt",
+            "direction": "radial",
+            "strength": 0.87,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          }
+        ]
+      }
+    },
+    "witness": {
+      "fossil_wood": {
+        "item": "cable_nest",
+        "origin": "缆沟废弃鼠巢",
+        "group": "remains"
+      },
+      "chitin": {
+        "item": "joint_shell",
+        "origin": "旧轴槽蜕壳",
+        "group": "remains"
+      }
+    },
+    "pixelProfile": {
+      "primary": 0.2,
+      "secondary": 0.29,
+      "cold": 0.51,
+      "groups": 0.72,
+      "edge": 0.74,
+      "cavity": 0.66,
+      "metal": 0.26,
+      "ink": 0.28
+    }
+  },
+  {
+    "recipe": {
+      "id": "rift_hoop",
+      "name": "气廊环囊",
+      "environment": {
+        "pressure": "thin",
+        "ring": "ring_outer",
+        "patch": "vented_rift · 裂谷气廊压差反复，拱环把压力导向底圈，双囊轮流泄压，守住湿壁食膜",
+        "localStock": {
+          "shell_lime": "vented_rift/cave_shell / 凹室底部",
+          "chitin": "vented_rift/moth_scale / 静风窝风积层"
+        }
+      },
+      "lineage": "local_biota",
+      "strategy": "barrier",
+      "organs": {
+        "barrier_shell": {
+          "version": "V3",
+          "stock": "shell_lime",
+          "join": "adhesion",
+          "contact": "上部背榫 · 贴合沉积 · cave_shell"
+        },
+        "pressure_vent": {
+          "version": "V2",
+          "stock": "chitin",
+          "join": "assembly",
+          "contact": "前支座 · 围束卡接 · moth_scale"
+        }
+      },
+      "interaction": {
+        "target": "none",
+        "selection": "裂谷气廊压差反复，拱环把压力导向底圈，双囊轮流泄压，守住湿壁食膜",
+        "powerAndMotion": "摄食代谢开闭胸侧双褶，压差使两囊轮换排气",
+        "counterplay": "一囊排空时压住另一侧的褶口"
+      },
+      "finish": "环内翻唇留白，壳底暗槽露出鳞褶",
+      "detailRegion": "环内翻唇留白，壳底暗槽露出鳞褶",
+      "variation": {
+        "seed": 6031,
+        "target": "barrier_shell",
+        "grainOffsetPx": 0,
+        "roughnessBias": 0.02,
+        "wearDots": 1
+      }
+    },
+    "biome": "vented_rift",
+    "inventory": {
+      "shell_lime": "cave_shell",
+      "chitin": "moth_scale"
+    },
+    "bodyPlan": {
+      "family": "hoop",
+      "radii": [
+        8,
+        6,
+        5
+      ],
+      "count": 1,
+      "arc": 36,
+      "length": 16,
+      "girth": 2.8,
+      "mouth": "pouch",
+      "exposure": 0.98,
+      "deposit": 0.4,
+      "plinth": 0,
+      "anchor": 3.5,
+      "primary": "barrier_shell",
+      "secondary": "pressure_vent"
+    },
+    "craft": {
+      "barrier_shell": {
+        "shell_lime": [
+          {
+            "profile": "lip",
+            "direction": "radial",
+            "strength": 0.95,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "lamina",
+            "direction": "axial",
+            "strength": 0.95,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "fracture",
+            "direction": "circumference",
+            "strength": 0.95,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "silt",
+            "direction": "radial",
+            "strength": 0.4,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          }
+        ],
+        "tendon_gum": [
+          {
+            "profile": "strain",
+            "direction": "circumference",
+            "strength": 0.95,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "wet",
+            "direction": "circumference",
+            "strength": 0.95,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          }
+        ]
+      },
+      "pressure_vent": {
+        "chitin": [
+          {
+            "profile": "burnish",
+            "direction": "radial",
+            "strength": 0.95,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "silt",
+            "direction": "radial",
+            "strength": 0.4,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          }
+        ]
+      },
+      "core": {
+        "chitin": [
+          {
+            "profile": "lamina",
+            "direction": "axial",
+            "strength": 0.95,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "burnish",
+            "direction": "radial",
+            "strength": 0.95,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          }
+        ]
+      }
+    },
+    "witness": {
+      "shell_lime": {
+        "item": "cave_shell",
+        "origin": "凹室底部",
+        "group": "remains"
+      },
+      "chitin": {
+        "item": "moth_scale",
+        "origin": "静风窝风积层",
+        "group": "remains"
+      }
+    },
+    "pixelProfile": {
+      "primary": 0.33,
+      "secondary": 0.42,
+      "cold": 0.25,
+      "groups": 0.94,
+      "edge": 0.96,
+      "cavity": 0.52,
+      "metal": 0.21,
+      "ink": 0.74
+    }
+  },
+  {
+    "recipe": {
+      "id": "tidal_fork",
+      "name": "滩唇双棘",
+      "environment": {
+        "pressure": "salt",
+        "ring": "ring_coast",
+        "patch": "salt_reef · 开阔潮滩的刮食者用两根外撇钙棘挡住试咬，借薄铜托边露出警戒带",
+        "localStock": {
+          "shell_lime": "salt_reef/reef_shell / 风暴堆积的已死贝壳",
+          "brass": "salt_reef/rail_strap / 码头散落件，有可回收记录"
+        }
+      },
+      "lineage": "local_biota",
+      "strategy": "warn",
+      "organs": {
+        "thorn": {
+          "version": "V2",
+          "stock": "shell_lime",
+          "join": "adhesion",
+          "contact": "上部背榫 · 贴合沉积 · reef_shell"
+        },
+        "signal": {
+          "version": "V1",
+          "stock": "brass",
+          "join": "assembly",
+          "contact": "前支座 · 围束卡接 · rail_strap"
+        }
+      },
+      "interaction": {
+        "target": "none",
+        "selection": "开阔潮滩的刮食者用两根外撇钙棘挡住试咬，借薄铜托边露出警戒带",
+        "powerAndMotion": "摄食代谢抬棘，铜扣托住色带，只反射外光",
+        "counterplay": "等双棘横展后从中间无刺处逼近"
+      },
+      "finish": "淋浪侧的钙棘被盐蚀出成串凹坑，坑口明而坑底暗",
+      "detailRegion": "淋浪侧的钙棘被盐蚀出成串凹坑，坑口明而坑底暗",
+      "variation": {
+        "seed": 6072,
+        "target": "thorn",
+        "grainOffsetPx": 1,
+        "roughnessBias": -0.02,
+        "wearDots": 0
+      }
+    },
+    "biome": "salt_reef",
+    "inventory": {
+      "shell_lime": "reef_shell",
+      "brass": "rail_strap"
+    },
+    "bodyPlan": {
+      "family": "fan",
+      "radii": [
+        7,
+        6,
+        6
+      ],
+      "count": 2,
+      "arc": 68,
+      "length": 26,
+      "girth": 3.65,
+      "mouth": "beak",
+      "exposure": 0.47,
+      "deposit": 0.79,
+      "plinth": 1,
+      "anchor": 3.5,
+      "primary": "thorn",
+      "secondary": "signal"
+    },
+    "craft": {
+      "thorn": {
+        "shell_lime": [
+          {
+            "profile": "brine_pit",
+            "direction": "axial",
+            "strength": 0.95,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat",
+              "socket"
+            ]
+          },
+          {
+            "profile": "fracture",
+            "direction": "circumference",
+            "strength": 0.95,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "burnish",
+            "direction": "radial",
+            "strength": 0.95,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "silt",
+            "direction": "radial",
+            "strength": 0.79,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          }
+        ],
+        "tendon_gum": [
+          {
+            "profile": "strain",
+            "direction": "circumference",
+            "strength": 0.95,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "wet",
+            "direction": "circumference",
+            "strength": 0.95,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          }
+        ]
+      },
+      "signal": {
+        "brass": [
+          {
+            "profile": "rivet",
+            "direction": "axial",
+            "strength": 0.95,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "burnish",
+            "direction": "radial",
+            "strength": 0.95,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          }
+        ]
+      },
+      "core": {
+        "brass": [
+          {
+            "profile": "rivet",
+            "direction": "axial",
+            "strength": 0.95,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "silt",
+            "direction": "radial",
+            "strength": 0.79,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          }
+        ]
+      }
+    },
+    "witness": {
+      "shell_lime": {
+        "item": "reef_shell",
+        "origin": "风暴堆积的已死贝壳",
+        "group": "remains"
+      },
+      "brass": {
+        "item": "rail_strap",
+        "origin": "码头散落件，有可回收记录",
+        "group": "salvage"
+      }
+    },
+    "pixelProfile": {
+      "primary": 0.17,
+      "secondary": 0.28,
+      "cold": 0.55,
+      "groups": 0.59,
+      "edge": 0.83,
+      "cavity": 0.94,
+      "metal": 0.94,
+      "ink": 0.32
+    }
+  },
+  {
+    "recipe": {
+      "id": "runoff_blind",
+      "name": "雨槽斜伏",
+      "environment": {
+        "pressure": "storm",
+        "ring": "ring_alpha",
+        "patch": "storm_ridge · 雷雨间歇伏在中环排水沟，斜搭的旧瓷板接续湿石边线，等小虫沿沟经过",
+        "localStock": {
+          "ceramic": "storm_ridge/insulator / 废弃观测线路",
+          "coil": "storm_ridge/relay_winding / 中环中继塔散件 relay_braid 可拆回绕段，和原线同一份库存"
+        }
+      },
+      "lineage": "local_biota",
+      "strategy": "ambush",
+      "organs": {
+        "mantle": {
+          "version": "V1",
+          "stock": "ceramic",
+          "join": "adhesion",
+          "contact": "上部背榫 · 贴合沉积 · insulator"
+        },
+        "limb": {
+          "version": "V2",
+          "stock": "coil",
+          "join": "assembly",
+          "contact": "前支座 · 围束卡接 · relay_winding"
+        }
+      },
+      "interaction": {
+        "target": "none",
+        "selection": "雷雨间歇伏在中环排水沟，斜搭的旧瓷板接续湿石边线，等小虫沿沟经过",
+        "powerAndMotion": "肌腱牵动铜线围束的折肘，绕组不接外电",
+        "counterplay": "两瓷片错开时沿露出的铜肘根部打断"
+      },
+      "finish": "一片高挑一片贴沟，碎瓷边有水痕，绕线肘窝留绿垢",
+      "detailRegion": "一片高挑一片贴沟，碎瓷边有水痕，绕线肘窝留绿垢",
+      "variation": {
+        "seed": 6113,
+        "target": "mantle",
+        "grainOffsetPx": 0,
+        "roughnessBias": -0.02,
+        "wearDots": 0
+      }
+    },
+    "biome": "storm_ridge",
+    "inventory": {
+      "ceramic": "insulator",
+      "coil": "relay_winding"
+    },
+    "bodyPlan": {
+      "family": "plates",
+      "radii": [
+        12,
+        8,
+        6
+      ],
+      "count": 2,
+      "arc": 74,
+      "length": 29,
+      "girth": 3,
+      "mouth": "hook",
+      "exposure": 0.94,
+      "deposit": 0.47,
+      "plinth": 2,
+      "anchor": 3.5,
+      "primary": "mantle",
+      "secondary": "limb",
+      "stagger": 0.98
+    },
+    "craft": {
+      "mantle": {
+        "ceramic": [
+          {
+            "profile": "fracture",
+            "direction": "circumference",
+            "strength": 0.95,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "burnish",
+            "direction": "radial",
+            "strength": 0.95,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "silt",
+            "direction": "radial",
+            "strength": 0.47,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          }
+        ]
+      },
+      "limb": {
+        "coil": [
+          {
+            "profile": "rivet",
+            "direction": "axial",
+            "strength": 0.95,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "burnish",
+            "direction": "radial",
+            "strength": 0.95,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          }
+        ]
+      },
+      "core": {
+        "coil": [
+          {
+            "profile": "rivet",
+            "direction": "axial",
+            "strength": 0.95,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "silt",
+            "direction": "radial",
+            "strength": 0.47,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          }
+        ]
+      }
+    },
+    "witness": {
+      "ceramic": {
+        "item": "insulator",
+        "origin": "废弃观测线路",
+        "group": "salvage"
+      },
+      "coil": {
+        "item": "relay_winding",
+        "origin": "中环中继塔散件 relay_braid 可拆回绕段，和原线同一份库存",
+        "group": "salvage"
+      }
+    },
+    "pixelProfile": {
+      "primary": 0.3,
+      "secondary": 0.41,
+      "cold": 0.29,
+      "groups": 0.94,
+      "edge": 0.64,
+      "cavity": 0.76,
+      "metal": 0.81,
+      "ink": 0.61
+    }
+  },
+  {
+    "recipe": {
+      "id": "sieve_listener",
+      "name": "筛口侧耳",
+      "environment": {
+        "pressure": "dust",
+        "ring": "ring_beta",
+        "patch": "beta_dust · 旧筛窄口旁的单侧腔贴着连通矿层听脚步，用角鞘折肢截住掘穴兽",
+        "localStock": {
+          "beta_ore": "beta_dust/beta_shale / 暴露矿床边缘，采走即减量",
+          "horn": "beta_dust/burrow_horn / 旧穴口蜕落角鞘"
+        }
+      },
+      "lineage": "local_biota",
+      "strategy": "ambush",
+      "organs": {
+        "resonator": {
+          "version": "V1",
+          "stock": "beta_ore",
+          "join": "adhesion",
+          "contact": "上部背榫 · 贴合沉积 · beta_shale"
+        },
+        "limb": {
+          "version": "V2",
+          "stock": "horn",
+          "join": "assembly",
+          "contact": "前支座 · 围束卡接 · burrow_horn"
+        }
+      },
+      "interaction": {
+        "target": "none",
+        "selection": "旧筛窄口旁的单侧腔贴着连通矿层听脚步，用角鞘折肢截住掘穴兽",
+        "powerAndMotion": "矿壳接收外来地振，摄食代谢拉动折肢，惰性矿粉不供能",
+        "counterplay": "从没有耳盂的一边靠近，松散矿粉会隔开震动"
+      },
+      "finish": "大耳左倾，褐紫矿尘陷在耳底，角尖磨亮",
+      "detailRegion": "大耳左倾，褐紫矿尘陷在耳底，角尖磨亮",
+      "variation": {
+        "seed": 6154,
+        "target": "resonator",
+        "grainOffsetPx": 0,
+        "roughnessBias": -0.02,
+        "wearDots": 2
+      }
+    },
+    "biome": "beta_dust",
+    "inventory": {
+      "beta_ore": "beta_shale",
+      "horn": "burrow_horn"
+    },
+    "bodyPlan": {
+      "family": "cups",
+      "radii": [
+        6,
+        6,
+        6
+      ],
+      "count": 1,
+      "arc": 57,
+      "length": 24,
+      "girth": 7.4,
+      "mouth": "hook",
+      "exposure": 0.67,
+      "deposit": 0.91,
+      "plinth": 3,
+      "anchor": 3.5,
+      "primary": "resonator",
+      "secondary": "limb",
+      "cavity": "blind",
+      "cant": -1,
+      "lean": 0.33
+    },
+    "craft": {
+      "resonator": {
+        "beta_ore": [
+          {
+            "profile": "lip",
+            "direction": "radial",
+            "strength": 0.95,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "fracture",
+            "direction": "circumference",
+            "strength": 0.95,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "silt",
+            "direction": "radial",
+            "strength": 0.91,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          }
+        ]
+      },
+      "limb": {
+        "horn": [
+          {
+            "profile": "cut",
+            "direction": "circumference",
+            "strength": 0.95,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "strain",
+            "direction": "circumference",
+            "strength": 0.95,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "burnish",
+            "direction": "radial",
+            "strength": 0.95,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          }
+        ]
+      },
+      "core": {
+        "horn": [
+          {
+            "profile": "burnish",
+            "direction": "radial",
+            "strength": 0.95,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "silt",
+            "direction": "radial",
+            "strength": 0.91,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          }
+        ]
+      }
+    },
+    "witness": {
+      "beta_ore": {
+        "item": "beta_shale",
+        "origin": "暴露矿床边缘，采走即减量",
+        "group": "inorganic"
+      },
+      "horn": {
+        "item": "burrow_horn",
+        "origin": "旧穴口蜕落角鞘",
+        "group": "remains"
+      }
+    },
+    "pixelProfile": {
+      "primary": 0.14,
+      "secondary": 0.34,
+      "cold": 0.52,
+      "groups": 0.64,
+      "edge": 0.96,
+      "cavity": 0.99,
+      "metal": 0.27,
+      "ink": 0.35
+    }
+  },
+  {
+    "recipe": {
+      "id": "flue_stack",
+      "name": "残垣阶匣",
+      "environment": {
+        "pressure": "ruins",
+        "ring": "ring_core",
+        "patch": "industrial_ruin · 主城断墙窄门迫使小兽贴边经过，窄阶蜕壳遮住伏击者，木骨托住压低反光的腹膜",
+        "localStock": {
+          "chitin": "industrial_ruin/joint_shell / 旧轴槽蜕壳",
+          "fossil_wood": "industrial_ruin/cable_nest / 缆沟废弃鼠巢"
+        }
+      },
+      "lineage": "local_biota",
+      "strategy": "ambush",
+      "organs": {
+        "mantle": {
+          "version": "V2",
+          "stock": "chitin",
+          "join": "adhesion",
+          "contact": "上部背榫 · 贴合沉积 · joint_shell"
+        },
+        "film": {
+          "version": "V1",
+          "stock": "fossil_wood",
+          "join": "assembly",
+          "contact": "前支座 · 围束卡接 · cable_nest"
+        }
+      },
+      "interaction": {
+        "target": "none",
+        "selection": "主城断墙窄门迫使小兽贴边经过，窄阶蜕壳遮住伏击者，木骨托住压低反光的腹膜",
+        "powerAndMotion": "摄食代谢使窄阶掀起，伏击者撤下遮膜，从墙脚截食",
+        "counterplay": "盯住木骨的双叉口，趁高阶倾起从侧面绕开"
+      },
+      "finish": "四层断沿交错，烟炱积在背阶暗缝，底缘露出木纤维",
+      "detailRegion": "四层断沿交错，烟炱积在背阶暗缝，底缘露出木纤维",
+      "variation": {
+        "seed": 6195,
+        "target": "mantle",
+        "grainOffsetPx": 0,
+        "roughnessBias": 0.01,
+        "wearDots": 2
+      }
+    },
+    "biome": "industrial_ruin",
+    "inventory": {
+      "chitin": "joint_shell",
+      "fossil_wood": "cable_nest"
+    },
+    "bodyPlan": {
+      "family": "vault",
+      "radii": [
+        6,
+        6,
+        7
+      ],
+      "count": 4,
+      "arc": 23,
+      "length": 27,
+      "girth": 3,
+      "mouth": "slit",
+      "exposure": 0.84,
+      "deposit": 0.84,
+      "plinth": 4,
+      "anchor": 3.5,
+      "primary": "mantle",
+      "secondary": "film",
+      "stagger": 0.96
+    },
+    "craft": {
+      "mantle": {
+        "chitin": [
+          {
+            "profile": "lamina",
+            "direction": "axial",
+            "strength": 0.95,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "burnish",
+            "direction": "radial",
+            "strength": 0.95,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "scutes",
+            "direction": "axial",
+            "strength": 0.95,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat",
+              "socket"
+            ]
+          },
+          {
+            "profile": "silt",
+            "direction": "radial",
+            "strength": 0.84,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          }
+        ],
+        "tendon_gum": [
+          {
+            "profile": "strain",
+            "direction": "circumference",
+            "strength": 0.95,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "wet",
+            "direction": "circumference",
+            "strength": 0.95,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          }
+        ]
+      },
+      "film": {
+        "fossil_wood": [
+          {
+            "profile": "strain",
+            "direction": "circumference",
+            "strength": 0.95,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "fracture",
+            "direction": "circumference",
+            "strength": 0.95,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          }
+        ]
+      },
+      "core": {
+        "fossil_wood": [
+          {
+            "profile": "strain",
+            "direction": "circumference",
+            "strength": 0.95,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "burnish",
+            "direction": "radial",
+            "strength": 0.95,
+            "exposure": "exposed",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          },
+          {
+            "profile": "silt",
+            "direction": "radial",
+            "strength": 0.84,
+            "exposure": "sheltered",
+            "protect": [
+              "tenon",
+              "seat"
+            ]
+          }
+        ]
+      }
+    },
+    "witness": {
+      "chitin": {
+        "item": "joint_shell",
+        "origin": "旧轴槽蜕壳",
+        "group": "remains"
+      },
+      "fossil_wood": {
+        "item": "cable_nest",
+        "origin": "缆沟废弃鼠巢",
+        "group": "remains"
+      }
+    },
+    "pixelProfile": {
+      "primary": 0.45,
+      "secondary": 0.34,
+      "cold": 0.21,
+      "groups": 0.83,
+      "edge": 0.94,
+      "cavity": 0.48,
+      "metal": 0.48,
+      "ink": 0.58
+    }
+  }
+]

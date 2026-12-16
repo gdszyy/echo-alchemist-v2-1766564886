@@ -2201,7 +2201,7 @@ def run():
                 page.wait_for_function('''() => {
                     const music=window.bgmLab.music, status=music.getStatus();
                     return status.stems?.isStemActive && status.stems.activeScene==='combat' &&
-                        music.getMusicDiagnostics().profileId==='combat' && window.bgmLab.synth.mix.overlay.gain.value>=.1;
+                        music.getMusicDiagnostics().profileId==='combat' && Math.abs(window.bgmLab.synth.mix.overlay.gain.value-.035)<=.001;
                 }''', polling=100, timeout=15000)
             except Exception:
                 report['evidence']['hybridTakeoverTimeout']=page.evaluate('''() => ({status:window.bgmLab.music.getStatus(),

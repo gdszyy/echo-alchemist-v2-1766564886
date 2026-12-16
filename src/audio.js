@@ -585,6 +585,9 @@ class SoundManager {
     async applyProductionAudioPack(manifest, { preload = 'all' } = {}) {
         if (this._disposed) return this.audioPackManifest;
         this._packRequest++;
+        // core passes the same input to the music controller, even when the
+        // new pack intentionally removes its instruments section.
+        this._appliedPackSource = manifest;
         this.audioPackManifest = normalizeAudioPackManifest(manifest, !!manifest?.loaded);
         const previous = this._sfxLoader.key;
         const ready = this._sfxLoader.prepare(this.audioPackManifest, preload);

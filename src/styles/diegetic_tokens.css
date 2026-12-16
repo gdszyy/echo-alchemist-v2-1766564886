@@ -156,17 +156,17 @@
     /* ======================================================================
      * 8. 文本色（全部经 WCAG 2.1 实测，见 art bible §2.5）
      * ====================================================================== */
-    --alch-text-on-stone: #e6edf7;      /* on #1e2336 = 13.21:1 */
-    --alch-text-on-stone-dim: #c3cedd;  /* 次级说明（>= 7:1） */
+    --alch-text-on-stone: var(--ea-text-primary);
+    --alch-text-on-stone-dim: var(--ea-text-secondary);  /* 次级说明（>= 7:1） */
     --alch-text-on-walnut: #f0e8d4;     /* on #4e3122 =  9.63:1 */
     --alch-text-on-iron: #f0e8d4;       /* on #3d4657 =  7.77:1 */
     --alch-text-on-parch: #2a1c10;      /* on #dcc79c =  9.98:1 */
     --alch-text-on-brass-etch: #fbe7b8; /* on #1c1206 = 15.13:1 */
     --alch-text-on-brass-lit: #2b1a06;  /* on #eed58c = 11.60:1 */
-    --alch-text-danger: #fecaca;        /* on #3a1418 = 11.22:1 */
+    --alch-text-danger: var(--ea-danger);        /* on #3a1418 = 11.22:1 */
     --alch-text-danger-bg: #3a1418;
     --alch-text-wax: #fff3e6;           /* on #7a1f1c =  9.42:1 */
-    --alch-text-jade: #c8f7d4;          /* on #12301f = 12.06:1 */
+    --alch-text-jade: var(--ea-success);          /* on #12301f = 12.06:1 */
     --alch-text-jade-bg: #12301f;
 
     /* ======================================================================
@@ -707,7 +707,7 @@ html.art-bitmap {
     border-radius: 0;
     color: var(--alch-text-on-brass-lit);
     font-family: var(--alch-font-ui);
-    font-size: 9px;
+    font-size: 10px;
     font-weight: 900;
     line-height: 1;
     letter-spacing: 0;

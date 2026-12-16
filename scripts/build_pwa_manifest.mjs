@@ -14,9 +14,10 @@
  *   内容哈希让 SW 能算出精确 diff，从而把热更新从「全量重下」压到「只下变化的几 MB」。
  *
  * 用法：
- *   node scripts/build_pwa_manifest.mjs
+ *   node scripts/build_pwa_manifest.mjs             # 复用已有图标，缺失时生成
  *   node scripts/build_pwa_manifest.mjs --check     # 只校验清单是否与磁盘一致（不写盘）
  *   node scripts/build_pwa_manifest.mjs --no-icons  # 跳过图标生成（美术未变时省时间）
+ *   node scripts/build_pwa_manifest.mjs --icons     # 显式重新生成图标
  *
  * 退出码：0 = 成功（--check 时表示清单已是最新）；1 = 失败或清单过期。
  */
@@ -39,13 +40,13 @@ const ICON_512 = `${ICON_DIR}/pwa_icon_512.png`;
 const ARGS = new Set(process.argv.slice(2));
 const CHECK_ONLY = ARGS.has('--check');
 const SKIP_ICONS = ARGS.has('--no-icons');
+const REBUILD_ICONS = ARGS.has('--icons');
 
 /* ────────────────────────────────────────────────────────────────────────────
  * 分组规则（core = 代码与骨架，assets = 美术音频字体）
  * ──────────────────────────────────────────────────────────────────────────── */
 
-/** core 组：这些目录是未上线的世界地图/模拟试验田，不进入运行时清单 */
-const CORE_EXCLUDE_DIRS = ['src/world_march/', 'src/world_sim/'];
+/** core 组：包含全部 src 运行时代码，覆盖战役世界模拟及其传递依赖。 */
 const CORE_FILES = ['index.html', 'manifest.webmanifest'];
 const CORE_EXTS = new Set(['.js', '.css']);
 
@@ -110,7 +111,6 @@ function collectCore() {
     for (const rel of walk('src')) {
         const ext = path.extname(rel).toLowerCase();
         if (!CORE_EXTS.has(ext)) continue;
-        if (CORE_EXCLUDE_DIRS.some((dir) => rel.startsWith(dir))) continue;
         files.push(rel);
     }
     return files;
@@ -135,11 +135,18 @@ function collectAssets() {
 }
 
 async function buildEntries(files, group) {
-    const entries = [];
-    for (const rel of files) {
-        const { hex, bytes } = await sha256Stream(path.join(ROOT, rel));
-        entries.push({ path: rel, sha256: hex.slice(0, 16), bytes, group });
-    }
+    const entries = new Array(files.length);
+    let nextIndex = 0;
+    // Bounded parallel streams avoid one slow file blocking all other hashes.
+    const workers = Array.from({ length: Math.min(12, files.length) }, async () => {
+        while (nextIndex < files.length) {
+            const index = nextIndex++;
+            const rel = files[index];
+            const { hex, bytes } = await sha256Stream(path.join(ROOT, rel));
+            entries[index] = { path: rel, sha256: hex.slice(0, 16), bytes, group };
+        }
+    });
+    await Promise.all(workers);
     return entries;
 }
 
@@ -243,8 +250,9 @@ async function main() {
     console.log(`[build_pwa_manifest] root=${ROOT}`);
     console.log(`[build_pwa_manifest] CACHE_VERSION=${version}`);
 
-    // 图标必须先落地再扫描：否则首次生成的图标自己进不了资源清单（离线安装会缺图）。
-    if (!SKIP_ICONS && !CHECK_ONLY) {
+    // 首次缺少图标时先生成，再扫描。现有图标仅在显式要求时重建。
+    const iconsMissing = [ICON_192, ICON_512].some((rel) => !fs.existsSync(path.join(ROOT, rel)));
+    if (!SKIP_ICONS && !CHECK_ONLY && (REBUILD_ICONS || iconsMissing)) {
         console.log('');
         buildIcons();
     }
@@ -284,9 +292,16 @@ async function main() {
     if (CHECK_ONLY) {
         const abs = path.join(ROOT, MANIFEST_FILE);
         const current = fs.existsSync(abs) ? fs.readFileSync(abs, 'utf8') : '';
-        const currentFiles = current ? (JSON.parse(current).files || []) : [];
-        const same = currentFiles.length === entries.length
-            && currentFiles.every((f, i) => f.path === entries[i].path && f.sha256 === entries[i].sha256);
+        const currentManifest = current ? JSON.parse(current) : null;
+        const currentFiles = currentManifest?.files || [];
+        const same = currentManifest?.version === manifest.version
+            && currentManifest.totalFiles === manifest.totalFiles
+            && currentManifest.totalBytes === manifest.totalBytes
+            && currentManifest.coreHash === manifest.coreHash
+            && currentFiles.length === entries.length
+            && currentFiles.every((file, i) => file.path === entries[i].path
+                && file.sha256 === entries[i].sha256 && file.bytes === entries[i].bytes
+                && file.group === entries[i].group);
         console.log(same ? '  --check：清单与磁盘一致。' : '  --check：清单已过期，请重跑 npm run build:pwa-manifest。');
         process.exit(same ? 0 : 1);
     }

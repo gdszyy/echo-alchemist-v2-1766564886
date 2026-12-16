@@ -76,7 +76,7 @@ function check(name, fn) {
     } catch (err) {
         results.push({ name, ok: false, err });
         console.error(`  FAIL  ${name}`);
-        console.error(`        ${String((err && err.message) || err).split('\n')[0]}`);
+        console.error(err.stack || err);
     }
 }
 const near = (a, b, eps = 1e-6) => Math.abs(a - b) <= eps;
@@ -95,6 +95,8 @@ const RUNE_CFG = await import('file:///' + path.join(ROOT, 'src/rune_config.js')
 const BULLET_CARD = await import('file:///' + path.join(ROOT, 'src/ui/bullet_card.js').replace(/\\/g, '/'));
 const AMMO_VAULT = await import('file:///' + path.join(ROOT, 'src/combat/ammo_vault.js').replace(/\\/g, '/'));
 const ENTITIES = await import('file:///' + path.join(ROOT, 'src/entities.js').replace(/\\/g, '/'));
+const { combat_system } = await import('../src/combat_system.js');
+const { CollisionSystem } = await import('../src/combat/collision.js');
 
 /* ── helpers ── */
 const ATTRS = ['pyro', 'cryo', 'lightning', 'bounce', 'pierce', 'scatter', 'venom', 'damage', 'multicast'];
@@ -601,6 +603,25 @@ check('D5 a real turn settles the damage pool and decays by value: 100 -> 75, ov
     assert.equal(frozen.venomDamage, 100, 'and the pool must not decay while frozen');
 });
 
+check('D5a 50 actual venom layers produce principal 715, then real turns settle 715 and 536', () => {
+    const host = makePhaseHost();
+    const enemy = makeEnemy();
+    enemy.applyVenom(50);
+    assert.equal(enemy.venomDamage, 715);
+    const turns = [715, 536].map((expected, index) => {
+        enemy.hasActedThisTurn = false;
+        host.turn = index + 1;
+        const hp = enemy.hp;
+        host.phase_enemy_processTurn(enemy);
+        assert.equal(hp - enemy.hp, expected);
+        const principal = index === 0 ? 536 : 402;
+        assert.equal(enemy.venomDamage, principal);
+        assert.equal(enemy.venomStacks, principal);
+        return { tickDamage: expected, remainingPrincipal: principal };
+    });
+    console.log('    venom turns', JSON.stringify(turns));
+});
+
 check('D6 the status readout mirrors the settlement maths (amount, overheat, freeze pause)', () => {
     const e = makeEnemy();
     e.venomDamage = 100;
@@ -627,11 +648,11 @@ check('D6 the status readout mirrors the settlement maths (amount, overheat, fre
 /* ══════════════════════════════════════════════════════════════════════════════
  * Check E — 散射 20%/层
  * ═══════════════════════════════════════════════════════════════════════════════ */
-console.log('\n[Check E] 散射 20%/层（1/3/5/16/25/50 → 2/2/2/5/6/11 弹，partial 缩放 0.56+0.34×share）');
+console.log('\n[Check E] 散射 20%/层（1/2/3/5/16/25/50 → 2/3/2/2/5/6/11 弹）');
 
 check('E1 computeScatterSplit is the single source of truth for 0..100 layers', () => {
     const expect = {
-        0: [0, 0, 0, 1], 1: [0, 0.2, 1, 2], 3: [0, 0.6, 1, 2], 5: [1, 0, 1, 2],
+        0: [0, 0, 0, 1], 1: [0, 0.2, 1, 2], 2: [0, 0.2, 2, 3], 3: [0, 0.6, 1, 2], 5: [1, 0, 1, 2],
         8: [1, 0.6, 2, 3], 16: [3, 0.2, 4, 5], 20: [4, 0, 4, 5], 25: [5, 0, 5, 6],
         35: [7, 0, 7, 8], 50: [10, 0, 10, 11], 100: [10, 0, 10, 11],
     };
@@ -641,6 +662,7 @@ check('E1 computeScatterSplit is the single source of truth for 0..100 layers', 
         assert.equal(s.partialShare, share, `L=${layers} partialShare`);
         assert.equal(s.physicalCopies, copies, `L=${layers} physicalCopies`);
         assert.equal(s.totalShots, shots, `L=${layers} totalShots`);
+        assert.ok(near(s.full + s.partialCount * s.partialShare, Math.min(50, Number(layers)) * 0.2));
         assert.equal(s.overflow, 0, 'scatter overflow is 0 in 17.2 (no layer compression)');
         assert.equal(s.condensedDamageMult, 1, 'scatter no longer carries a condensation multiplier');
         assert.equal(s.fanHalfAngleRad, 0.9075, 'the raw fan is locked at ±52°');
@@ -652,8 +674,8 @@ check('E1 computeScatterSplit is the single source of truth for 0..100 layers', 
     }
 });
 
-check('E2 the contracted shot ladder 1/3/5/16/25/50 => 2/2/2/5/6/11 holds for both split and scatterCopies', () => {
-    const ladder = [[1, 2], [3, 2], [5, 2], [16, 5], [25, 6], [50, 11]];
+check('E2 the shot ladder 1/2/3/5/16/25/50 => 2/3/2/2/5/6/11 holds for split and scatterCopies', () => {
+    const ladder = [[1, 2], [2, 3], [3, 2], [5, 2], [16, 5], [25, 6], [50, 11]];
     for (const [layers, shots] of ladder) {
         assert.equal(AS.computeScatterSplit(layers).totalShots, shots, `split L=${layers}`);
         const copies = PR.scatterCopies({}, { scatter: layers });
@@ -676,8 +698,8 @@ check('E3 projectile_recipe bakes the fan narrowing once (only >= 20 layers) and
     assert.ok(/fanHalfAngleRad/.test(spawnSrc), 'spawn must consume the engine fan');
 });
 
-check('E4 getScatterFormation keeps the card layout in lock-step: 1 main last, one ring, partial = 0.56+0.34×share', () => {
-    const ladder = [[0, 1], [1, 2], [3, 2], [5, 2], [16, 5], [25, 6], [50, 11], [100, 11]];
+check('E4 card tiers match physical copies and retain one ring and partial scale 0.56+0.34×share', () => {
+    const ladder = [[0, 1], [1, 2], [2, 3], [3, 2], [5, 2], [16, 5], [25, 6], [50, 11], [100, 11]];
     for (const [layers, count] of ladder) {
         const f = AMMO_VIS.getScatterFormation(layers, 10);
         assert.equal(f.length, count, `L=${layers} pellet count`);
@@ -688,7 +710,7 @@ check('E4 getScatterFormation keeps the card layout in lock-step: 1 main last, o
         assert.equal(mains[0].ring, true);
         assert.ok(f.every((p, i) => i === 0 || p.z >= f[i - 1].z), `L=${layers} z must ascend`);
         const partials = f.filter((p) => p.role === 'partial');
-        assert.ok(partials.length <= 1, `L=${layers} at most one partial pellet`);
+        assert.equal(partials.length, AS.computeScatterSplit(layers).partialCount, `L=${layers} visual/physical partial count`);
         for (const p of partials) {
             assert.ok(near(p.scale, 0.56 + 0.34 * p.dmgShare, 1e-3), `partial scale must follow its share (${p.scale} vs ${p.dmgShare})`);
             assert.ok(p.dmgShare >= 0.2 && p.dmgShare <= 0.8);
@@ -734,7 +756,7 @@ check('E5 real spawn_spawnBullet emits the exact 20%/layer volley (2/2/2/5/6/11)
 });
 
 check('E6 every child flies inside ±fanHalfAngleRad and no child is ever reversed (|angle| < 90°)', () => {
-    for (const layers of [1, 3, 5, 16, 25, 35, 50]) {
+    for (const layers of [1, 2, 3, 5, 16, 25, 35, 50]) {
         const host = makeSpawnHost();
         host.spawn_spawnBullet(100, 300, new ENTITIES.Vec2(0, -10), { damage: 10, scatter: layers }, 9, false);
         const fan = PR.scatterCopies({}, { scatter: layers }).fanHalfAngleRad;
@@ -749,6 +771,88 @@ check('E6 every child flies inside ±fanHalfAngleRad and no child is ever revers
         }
         const spread = Math.max(...kids.map((k) => Math.abs(k.config._scatterAngle)));
         assert.ok(spread > 0 || kids.length === 1, `L=${layers} the volley must actually fan out`);
+    }
+});
+
+function makeScatterCombatHost() {
+    return Object.assign(makeSpawnHost(), combat_system, CollisionSystem, {
+        width: 360, height: 400, round: 1, phase: 'combat',
+        combatRandom: () => 0.99, ui_updateRoundDamage: noop, ui_updateDamageStats: noop,
+        shotDamageHistory: [],
+        projectileFateGuardEnabled: false,
+    });
+}
+
+function scatterTarget(host, id, pos) {
+    const target = new ENEMY_MOD.Enemy(pos.x, pos.y, 8, 8, 200, 200, 'normal', [], host);
+    target.id = id;
+    return target;
+}
+
+function assertSymmetricVolley(rows) {
+    assert.equal(new Set(rows.map(row => row.id)).size, 3);
+    const [left, main, right] = rows.sort((a, b) => a.angle - b.angle);
+    assert.ok(left.angle < 0 && right.angle > 0);
+    assert.equal(main.angle, 0);
+    assert.ok(near(left.angle, -right.angle));
+    assert.ok(main.hpLoss > 0 && near(left.hpLoss / main.hpLoss, 0.2) && near(right.hpLoss / main.hpLoss, 0.2));
+    assert.ok(near((left.hpLoss + right.hpLoss) / main.hpLoss, 0.4));
+}
+
+check('E7 two scatter layers produce three distinct physical entities and exact HP shares on real impacts', () => {
+    for (const [damage, multicast] of [[10, 0], [3, 10], [40, 0]]) {
+        const host = makeScatterCombatHost();
+        host.spawn_spawnBullet(180, 300, new ENTITIES.Vec2(0, -10), { damage, multicast, scatter: 2 }, 'scatter-pair');
+        assert.equal(host.shotDamageMap.get('scatter-pair').projectileCount, 3);
+        const rows = host.projectiles.map(projectile => {
+            const angle = projectile.config._scatterAngle ?? 0;
+            const target = scatterTarget(host, `target-${projectile.id}`, projectile.pos.add(projectile.vel.norm().mult(120)));
+            return { projectile, target, angle };
+        });
+        host.enemies = rows.map(({ target }) => target);
+        for (const { projectile } of rows) {
+            for (let frame = 0; projectile.active && frame < 20; frame++) {
+                projectile.update(360, 400, host.enemies, noop, 1);
+            }
+            assert.equal(projectile.destroyReason, 'enemy_hit');
+        }
+        const result = rows.map(({ projectile, target, angle }) => {
+            assert.equal(projectile.lastHitEnemy, target);
+            assert.ok(near(projectile.launchDamage, damage * (angle === 0 ? 1 : 0.2)));
+            return { id: projectile.id, shotId: projectile.shotId, enemyId: target.id, angle,
+                launchDamage: projectile.launchDamage, hpLoss: 200 - target.hp };
+        });
+        assertSymmetricVolley(result);
+        console.log('    physical scatter', JSON.stringify({ damage, multicast, result }));
+    }
+});
+
+check('E8 laser scatter preserves independent emitters and the 20% share even with low damage and sustained fire', () => {
+    for (const [damage, multicast] of [[10, 0], [3, 10]]) {
+        const host = makeScatterCombatHost();
+        const recipe = { damage, multicast, scatter: 2, laser: 1, isLaser: true };
+        const { fanHalfAngleRad } = PR.scatterCopies(host, recipe);
+        const muzzle = new ENTITIES.Vec2(180, 300);
+        const velocity = new ENTITIES.Vec2(0, -10);
+        const targets = [-fanHalfAngleRad / 3, 0, fanHalfAngleRad / 3].map((angle, index) =>
+            scatterTarget(host, `laser-target-${index}`, muzzle.add(velocity.rotate(angle).norm().mult(120))));
+        host.enemies = targets;
+        const receipts = [];
+        host.combat_onLaserBeam = (points, _width, _color, id) => {
+            const dir = points[1].sub(points[0]);
+            receipts.push({ id, angle: Math.atan2(dir.x, -dir.y) });
+        };
+        host.spawn_spawnBullet(muzzle.x, muzzle.y, velocity, recipe, 'laser-pair');
+        assert.equal(receipts.length, 3);
+        const result = receipts.sort((a, b) => a.angle - b.angle)
+            .map((row, index) => ({ ...row, enemyId: targets[index].id, hpLoss: 200 - targets[index].hp }));
+        result[1].angle = Math.abs(result[1].angle) < 1e-9 ? 0 : result[1].angle;
+        assertSymmetricVolley(result);
+        if (multicast) {
+            assert.deepEqual(new Set(host._continuousLaserState.emitters.map(em => em.recipe._laserEmitterId)),
+                new Set(result.map(row => row.id)));
+        }
+        console.log('    laser scatter', JSON.stringify({ damage, multicast, result }));
     }
 });
 

@@ -16,6 +16,9 @@
 import { META_SHOP_CONFIG, CONFIG, RELIC_DB, BOARD_STRUCTURE_RELICS, SKILL_DB, getRelicGiftFragments } from '../config.js';
 import { RUNE_DB } from '../rune_config.js';
 import { metaUpgradeLevel } from '../meta_upgrades.js';
+import { getCampaignMetaState, isCampaign100fMode } from '../campaign/campaign_meta_economy.js';
+import { CAMPAIGN_TALENTS } from '../campaign/campaign_meta_talents.js';
+import { getMetaProgressionDisclosure } from './progressive_disclosure.js';
 import { showToast, MarbleDefinition } from '../entities.js';
 import { eventBus } from '../event_bus.js';
 import { getRelicIconSrc } from '../bitmap_icons.js'; // [Phase 5A Task 5.A7] 位图遗物图标
@@ -60,6 +63,7 @@ function _ensureShopRelicStyles() {
             color: #cbd3dc !important;
         }
         #phase-relic:not(.relic-debug-picker) #relic-container {
+            grid-auto-rows: max-content !important;
             display: grid !important;
             grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
             gap: 8px !important;
@@ -72,17 +76,19 @@ function _ensureShopRelicStyles() {
         }
         #phase-relic:not(.relic-debug-picker) #relic-container[data-choice-count="4"] {
             grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+            max-height: 60% !important;
         }
         #phase-relic:not(.relic-debug-picker) .relic-card {
             display: flex !important;
             flex-direction: column !important;
             align-items: stretch !important;
             justify-content: flex-start !important;
-            background: #141923 !important;
-            border: 2px solid var(--relic-rarity-border, #3c4657) !important;
+            background: var(--ea-surface-2) !important;
+            border: 2px solid var(--ea-border-default) !important;
             border-radius: 0px !important;
             padding: 8px 6px !important;
             height: auto !important;
+            max-height: none !important;
             min-height: 120px !important;
             width: 100% !important;
             text-align: left !important;
@@ -92,20 +98,25 @@ function _ensureShopRelicStyles() {
             transition: border-color 0.12s ease, background-color 0.12s ease;
         }
         #phase-relic:not(.relic-debug-picker) .relic-card.is-selected {
-            border-color: #d4a644 !important;
-            background: #291f0d !important;
-            box-shadow: 0 0 0 1px #f4c856, 0 4px 0 #07060c !important;
+            border-color: var(--ea-border-selected) !important;
+            background: var(--ea-surface-3) !important;
+        }
+        #phase-relic:not(.relic-debug-picker) .relic-card.is-selected .relic-name::before {
+            content: '✓ ';
+            color: var(--ea-border-selected);
         }
         #phase-relic .relic-card-stack {
             display: flex;
             flex-direction: column;
-            gap: 6px;
+            flex: none;
+            gap: 4px;
             width: 100%;
             min-width: 0;
         }
         #phase-relic .relic-card-top {
             display: flex;
-            align-items: flex-start;
+            flex-wrap: wrap;
+            align-items: center;
             justify-content: space-between;
             gap: 4px;
             width: 100%;
@@ -128,13 +139,14 @@ function _ensureShopRelicStyles() {
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            min-width: 24px;
-            min-height: 24px;
+            min-width: 44px;
+            min-height: 44px;
+            box-sizing: border-box;
             padding: 0 4px;
-            background: #1c222e;
-            border: 1px solid #4a576c;
+            background: var(--ea-surface-1);
+            border: 1px solid var(--ea-border-default);
             border-radius: 0px;
-            color: #f3dfaa;
+            color: var(--ea-text-primary);
             font-size: 12px;
             font-weight: 700;
             line-height: 1;
@@ -167,13 +179,13 @@ function _ensureShopRelicStyles() {
             gap: 8px !important;
         }
         #phase-shop .shop-upgrade-card.previewing {
-            border-color: #d4a644 !important;
+            border-color: var(--ea-border-strong) !important;
         }
         #phase-shop .shop-upgrade-card button:disabled,
         #phase-shop .shop-upgrade-card button[aria-disabled="true"] {
-            background: #161b24 !important;
-            border: 1px dashed #3c4657 !important;
-            color: #d4dae0 !important;
+            background: var(--ea-surface-1) !important;
+            border: 1px dashed var(--ea-border-default) !important;
+            color: var(--ea-text-muted) !important;
             opacity: 1 !important;
             border-radius: 0px !important;
         }
@@ -417,10 +429,6 @@ export const shop_system = {
             confirmBtn.disabled = !hasSel;
             confirmBtn.setAttribute('aria-disabled', hasSel ? 'false' : 'true');
             confirmBtn.textContent = hasSel ? `确认获取所选遗物（${selectedRelic.name}）` : '确认获取所选遗物';
-            confirmBtn.style.background = hasSel ? '#d4a644' : '#161b24';
-            confirmBtn.style.color = hasSel ? '#07060c' : '#d4dae0';
-            confirmBtn.style.border = hasSel ? '2px solid #f4c856' : '1px dashed #3c4657';
-            confirmBtn.style.opacity = '1';
         };
 
         const openRelicInfoBubble = (anchorEl, relic) => {
@@ -513,7 +521,7 @@ export const shop_system = {
                 el.dataset.rarity = rarityKey;
 
                 const recommendBadge = (showRecommendation && relic.recommended)
-                    ? `<span style="display:inline-block;padding:1px 4px;font-size:10px;background:#291f0d;border:1px solid #d4a644;color:#f3dfaa;border-radius:0px;white-space:nowrap;">★ 推荐</span>`
+                    ? `<span style="display:inline-block;padding:1px 4px;font-size:12px;background:#291f0d;border:1px solid #d4a644;color:var(--ea-warning);white-space:nowrap;">★ 推荐</span>`
                     : '';
 
                 el.innerHTML = `
@@ -521,12 +529,12 @@ export const shop_system = {
                         <span class="relic-card-top">
                             <span class="relic-card-icon-box" style="border-color:${rarityToken.border};">${relicIconHtml}</span>
                             <span style="display:inline-flex;align-items:center;gap:4px;">
-                                <span style="padding:1px 5px;font-size:10px;line-height:1.2;color:${rarityToken.hi};background:${rarityToken.bg};border:1px solid ${rarityToken.border};border-radius:0px;white-space:nowrap;">${rarityToken.label}</span>
+                                <span class="ea-rarity" style="--plate-band:var(--relic-rarity-border)">${rarityToken.label}</span>
                                 <span role="button" tabindex="0" class="relic-info-btn" data-relic-info="true" aria-label="查看 ${relic.name} 详情">ⓘ</span>
                             </span>
                         </span>
                         <span class="relic-name" style="font-size:12px;font-weight:700;color:#f0f3f5;line-height:1.25;display:block;">${relic.name}</span>
-                        <span class="relic-desc" data-relic-impact style="font-size:11px;line-height:1.35;color:#cbd3dc;display:block;word-break:break-word;">${shortSummary}</span>
+                        <span class="relic-desc" data-relic-impact style="font-size:12px;line-height:1.35;color:var(--ea-text-secondary);display:block;word-break:break-word;">${shortSummary}</span>
                         ${stackInfo}${recommendBadge}
                     </span>
                 `;
@@ -1139,7 +1147,54 @@ export const shop_system = {
     ui_renderShop(options = {}) {
         _ensureShopRelicStyles();
         closeInfoBubble();
+        const shopPanel = document.getElementById('phase-shop');
+        if (isCampaign100fMode(this)) {
+            const account = getCampaignMetaState(this);
+            const tabs = document.getElementById('shop-category-tabs');
+            const items = document.getElementById('shop-items-container');
+            const currency = document.getElementById('shop-currency-display');
+            const resources = document.getElementById('shop-resource-overview');
+            const preview = document.getElementById('shop-upgrade-preview');
+            const gate = getMetaProgressionDisclosure(this);
+            if (!gate.metaProgression) {
+                shopPanel?.setAttribute('data-meta-gate-state', gate.metaGateState);
+                for (const el of [tabs, items, currency, resources, preview]) {
+                    if (el) el.textContent = '';
+                }
+                if (this.phase === 'shop') this.phase_switchPhase('meta');
+                return;
+            }
+            shopPanel?.removeAttribute?.('data-meta-gate-state');
+            if (currency) currency.textContent = String(account.metaPhaseImprints);
+            if (resources) resources.textContent = `相位印记 ${account.metaPhaseImprints} · 随身晶萃 ${this.runVolatileAlphaExtract || 0}`;
+            if (preview) preview.textContent = '';
+            if (tabs) {
+                tabs.innerHTML = '<button type="button" role="tab" aria-selected="true">相位烙印工坊</button>';
+            }
+            if (items) {
+                items.innerHTML = '';
+                for (const talent of CAMPAIGN_TALENTS.filter(item => item.category !== 'core')) {
+                    const level = Math.min(talent.maxLevel, Math.max(0, Math.floor(Number(account.ownedLevels[talent.id]) || 0)));
+                    const cost = talent.costs[level];
+                    const card = document.createElement('div');
+                    card.className = 'shop-upgrade-card flex flex-col gap-2';
+                    const title = document.createElement('div');
+                    title.textContent = `${talent.name} · ${talent.category} · ${level}/${talent.maxLevel}`;
+                    const button = document.createElement('button');
+                    button.type = 'button';
+                    button.textContent = level >= talent.maxLevel ? '已满级' : `刻录 · ${cost} 相位印记`;
+                    button.disabled = level >= talent.maxLevel || account.metaPhaseImprints < cost;
+                    button.addEventListener('click', () => this.meta_buyUpgrade(talent.id));
+                    card.appendChild(title);
+                    card.appendChild(button);
+                    items.appendChild(card);
+                    if (options.focusUpgrade === talent.id) button.focus?.({ preventScroll: true });
+                }
+            }
+            return;
+        }
         // @section:shop_resource_summary - 刷新商店资源摘要
+        shopPanel?.removeAttribute?.('data-meta-gate-state');
         const categoryContainer = document.getElementById('shop-category-tabs');
         const itemsContainer = document.getElementById('shop-items-container');
         const currencyDisplay = document.getElementById('shop-currency-display');
@@ -1235,9 +1290,10 @@ export const shop_system = {
                 const isActive = this.meta_currentShopCategory === catId;
                 const btn = document.createElement('button');
                 btn.className = 'px-4 py-2 text-xs font-bold whitespace-nowrap transition-all';
+                btn.setAttribute('aria-pressed', String(isActive));
                 btn.style.cssText = isActive
-                    ? 'background:#d4a644;color:#07060c;border:2px solid #f4c856;border-radius:0px;'
-                    : 'background:#141923;color:#cbd3dc;border:2px solid #3c4657;border-radius:0px;';
+                    ? 'min-height:44px;background:var(--ea-surface-3);color:var(--ea-text-primary);border:2px solid var(--ea-border-selected);'
+                    : 'min-height:44px;background:var(--ea-surface-1);color:var(--ea-text-secondary);border:2px solid var(--ea-border-default);';
                 btn.innerHTML = `${cat.icon} ${cat.name}`;
                 btn.onclick = () => {
                     closeInfoBubble();
@@ -1380,8 +1436,9 @@ export const shop_system = {
                     const button = document.createElement('button');
                     button.disabled = true;
                     button.className = 'px-3 py-1.5 text-xs font-bold cursor-not-allowed';
-                    button.style.cssText = 'background:#161b24;border:1px dashed #3c4657;color:#d4dae0;border-radius:0px;opacity:1;';
-                    button.textContent = '暂不可购买';
+                    button.style.cssText = 'background:var(--ea-surface-1);border:1px dashed var(--ea-border-default);color:var(--ea-text-muted);border-radius:0px;opacity:1;';
+                    button.textContent = upgrade.unavailableReason;
+                    button.setAttribute('aria-disabled', 'true');
                     button.setAttribute('aria-label', `${upgrade.name}暂不可购买，${upgrade.unavailableReason}`);
                     bottomRow.appendChild(button);
                 } else if (isMax) {
@@ -1400,8 +1457,8 @@ export const shop_system = {
                         : isTemporary ? '购买' : `升至 ${level + 1} 级`;
                     const action = canAfford ? availableAction : `还差 ${shortfall} ${resDef.name}`;
                     buyBtn.style.cssText = canAfford
-                        ? 'background:#d4a644;border:2px solid #f4c856;color:#07060c;border-radius:0px;cursor:pointer;opacity:1;'
-                        : 'background:#161b24;border:1px dashed #3c4657;color:#d4dae0;border-radius:0px;cursor:not-allowed;opacity:1;';
+                        ? 'background:var(--ea-surface-2);border:2px solid var(--ea-border-strong);color:var(--ea-text-primary);border-radius:0px;cursor:pointer;opacity:1;'
+                        : 'background:var(--ea-surface-1);border:1px dashed var(--ea-border-default);color:var(--ea-text-muted);border-radius:0px;cursor:not-allowed;opacity:1;';
                     buyBtn.title = action;
                     buyBtn.setAttribute('aria-label', canAfford
                         ? `${upgrade.name}，${action}，花费 ${effectiveCost} ${resDef.name}`

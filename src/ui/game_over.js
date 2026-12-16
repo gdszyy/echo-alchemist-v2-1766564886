@@ -18,10 +18,15 @@ import { RELIC_DB, BOSS_DB, CONFIG, META_SHOP_CONFIG } from '../config.js';
 import { getRuneId } from '../rune_system.js';
 import { normalizeBossKey } from '../utils/boss_schedule_utils.js';
 import { pxIconHtml } from '../pixel/icon_html.js';
-import { getAmmoReadabilityProfile } from '../utils/ammo_readability.js';
+import { buildAmmoPlateModel } from './bullet_card.js';
+import { RARITY_TOKENS } from './kit/tokens.js';
+import { renderAmmoPlateHtml } from '../pixel/dom_cards.js';
 import { playRunFinaleCeremony } from './ceremony_director.js';
 import { formatObservationLog, ENDING_DEFINITIONS, hasAllFiveAnchorClues } from '../data/narrative_fragments.js';
 import { ensureNarrativeProgress } from '../campaign/eca_companion.js';
+import { buildCampaignCrossEraSettlement, isCampaign100fMode } from '../campaign/campaign_meta_economy.js';
+import { getMetaProgressionDisclosure, shouldShowMetaProgression } from './progressive_disclosure.js';
+import { renderCrossEraCutscene } from './cross_era_cutscene_ui.js';
 
 // ==================== Boss 元数据（用于节点图标注） ====================
 const BOSS_META = {
@@ -47,12 +52,28 @@ export const game_over_mixin = {
      * 使用 run 生命周期调度器延迟切换，确保渲染循环安全退出，且旧局回调不能复活终局。
      */
     _gameover_triggerPhase(lastRound = this.round, breachedBy = null, opts = {}) {
-        const pityRuneId = breachedBy?.type === 'boss' ? this._triggerPityDrop(breachedBy) : null;
+        const campaign = isCampaign100fMode(this);
+        const pityRuneId = !campaign && breachedBy?.type === 'boss' ? this._triggerPityDrop(breachedBy) : null;
         // 在局内碎片清零前收集完整快照；结算完成后把真实写入值附加到同一对象，
         // 再传给延迟渲染，避免 gameover_show 从已清零状态重算收益。
         const snapshot = this._gameover_collectSnapshot(lastRound, breachedBy);
-        snapshot.isCampaignR100Victory = Boolean(opts.isCampaignR100Victory);
+        snapshot.isCampaignArcheVictory = Boolean(campaign && opts.isCampaignArcheVictory && opts.victory);
+        snapshot.victory = Boolean(opts.victory);
         snapshot.pityRuneName = RUNE_DB.find(rune => rune.id === pityRuneId)?.name;
+        if (campaign) {
+            // 以闭眼时的两道门为准；WP-2 成功结算后，实时世界已是下一世。
+            snapshot.metaGateState = getMetaProgressionDisclosure(this).metaGateState;
+            const elementSettlement = this.sys_settleRunElementRunes?.({
+                round: lastRound, outcome: opts.victory ? 'victory' : 'defeat', fragmentCredit: 0,
+            });
+            snapshot.elementRuneSettlement = elementSettlement?.receipt || { fragmentsCredited: 0, essenceCredited: 0, credited: [] };
+            snapshot.settledRuneFragments = 0;
+            if (!opts.victory) {
+                snapshot.crossEraSettlement = buildCampaignCrossEraSettlement(this);
+                if (!snapshot.crossEraSettlement.ok) snapshot.elementRuneSettlement = null;
+            }
+            if (snapshot.elementRuneSettlement !== null) this.sys_clearRunState();
+        } else {
         // ==================== [v2 局内符文碎片结算] ====================
         // 局结束时把未消费的 runFragments 按比例转换为 saveData.runeFragments
         // 避免玩家屯币不花。比例由 CONFIG.gameplay.runShopEndOfRunFragmentSettle 控制。
@@ -106,12 +127,18 @@ export const game_over_mixin = {
 
         // [局内存档] 游戏结束时清除局内存档，防止下次进入 meta 时错误提示继续游戏
         if (elementSettlement?.ok !== false) this.sys_clearRunState();
+        }
         if (typeof this.ui_clearTransientOverlays === 'function') {
             this.ui_clearTransientOverlays();
         }
         // 延迟一帧，确保当前渲染帧安全完成；若期间 reset/new-run，生命周期 token 会拒绝旧回调。
         const enterGameOver = () => {
             this._gameoverSettlementSnapshot = snapshot;
+            if (campaign && snapshot.crossEraSettlement) {
+                this._crossEraStep = 0;
+                this._crossEraStoryIndex = 0;
+                this._crossEraAwakeningStarted = false;
+            }
             this.phase_switchPhase('gameover');
             this.gameover_show(snapshot);
         };
@@ -219,7 +246,11 @@ export const game_over_mixin = {
         }
 
         const terminalAmmo = Array.isArray(this._lastFiredAmmoSnapshot)
-            ? this._lastFiredAmmoSnapshot.filter(Boolean).map(getAmmoReadabilityProfile)
+            ? this._lastFiredAmmoSnapshot.filter(Boolean).map((recipe, index) => {
+                const plate = buildAmmoPlateModel(recipe, index, { round: this.round });
+                // 仅保存末轮快照的展示内容，结算页切换标签不再读取战斗队列。
+                return { ...plate.profile, rarity: plate.rarity, allChips: plate.allChips, recipe: { ...recipe } };
+            })
             : [];
 
         return {
@@ -246,7 +277,18 @@ export const game_over_mixin = {
     _gameover_render(snapshot) {
         const container = document.getElementById('gameover-content');
         if (!container) return;
+        const campaign = isCampaign100fMode(this);
+        const gateState = campaign ? snapshot.metaGateState ?? getMetaProgressionDisclosure(this).metaGateState : null;
+        const hideMeta = campaign && gateState !== 'unlocked';
+        if (hideMeta) container.setAttribute('data-meta-gate-state', gateState);
+        else container.removeAttribute?.('data-meta-gate-state');
+        if (campaign && snapshot.crossEraSettlement) {
+            this._gameover_renderCrossEraSettlement(container, snapshot);
+            return;
+        }
 
+        container.classList?.remove('cross-era-active');
+        container.parentElement?.classList?.remove('cross-era-active');
         container.classList?.add('alch-viewport-shell');
         const activeTab = this._gameoverActiveTab || 'overview';
         const {
@@ -275,37 +317,34 @@ export const game_over_mixin = {
                         <div class="text-[11px]" style="color:#cbd3dc;">击杀数</div>
                         <div class="text-sm font-bold tabular-nums" style="color:#f3dfaa;">${killCount.toLocaleString()}</div>
                     </div>
-                    <div class="px-2 py-1.5 border border-[#3c4657]" style="background:#141923;">
+                    ${!hideMeta ? `<div class="px-2 py-1.5 border border-[#3c4657]" style="background:#141923;">
                         <div class="text-[11px]" style="color:#cbd3dc;">带出碎片</div>
-                        <div class="text-sm font-bold tabular-nums" style="color:#4ec796;">${fragmentSummary}</div>
-                    </div>
+                        <div class="text-sm font-bold tabular-nums" style="color:var(--ea-success);">${fragmentSummary}</div>
+                    </div>` : ''}
                 </div>
                 <div class="alch-shell-tabs gap-1.5" role="tablist" aria-label="结算详情分页">
                     <button type="button" role="tab" data-go-tab="overview" aria-selected="${activeTab === 'overview'}"
-                            class="px-3 py-1.5 text-xs font-bold border transition-colors"
-                            style="${activeTab === 'overview' ? 'background:#d4a644;color:#07060c;border-color:#fde9a6;' : 'background:#141923;color:#cbd3dc;border-color:#3c4657;'}">
+                            class="px-3 py-1.5 text-xs font-bold border transition-colors">
                         总览与历程
                     </button>
                     <button type="button" role="tab" data-go-tab="loadout" aria-selected="${activeTab === 'loadout'}"
-                            class="px-3 py-1.5 text-xs font-bold border transition-colors"
-                            style="${activeTab === 'loadout' ? 'background:#d4a644;color:#07060c;border-color:#fde9a6;' : 'background:#141923;color:#cbd3dc;border-color:#3c4657;'}">
+                            class="px-3 py-1.5 text-xs font-bold border transition-colors">
                         遗物与符文 (${relics.length + runesGained.length})
                     </button>
                     <button type="button" role="tab" data-go-tab="ammo" aria-selected="${activeTab === 'ammo'}"
-                            class="px-3 py-1.5 text-xs font-bold border transition-colors"
-                            style="${activeTab === 'ammo' ? 'background:#d4a644;color:#07060c;border-color:#fde9a6;' : 'background:#141923;color:#cbd3dc;border-color:#3c4657;'}">
+                            class="px-3 py-1.5 text-xs font-bold border transition-colors">
                         末轮弹药 (${terminalAmmo.length})
                     </button>
                 </div>
             </div>
             <div class="alch-scroll-list px-3 py-3 space-y-4" style="background:#0c0b14;">
                 <div class="px-2.5 py-2 border border-[#3c4657] font-mono text-[11px] leading-snug" style="background:#0a0d16;color:#f3dfaa;">
-                    ${formatObservationLog(ensureNarrativeProgress(this), snapshot)}
+                    ${formatObservationLog(ensureNarrativeProgress(this), snapshot, this)}
                 </div>
                 ${this._gameover_renderCampaignEndings(snapshot)}
                 <div data-go-panel="overview" ${activeTab === 'overview' ? '' : 'hidden'}>
                     ${this._gameover_renderRoundTimeline(snapshot)}
-                    ${this._gameover_renderHarvest(snapshot, { includeRunes: false })}
+                    ${hideMeta ? '' : this._gameover_renderHarvest(snapshot, { includeRunes: false })}
                 </div>
                 <div data-go-panel="loadout" ${activeTab === 'loadout' ? '' : 'hidden'}>
                     ${this._gameover_renderStats(snapshot)}
@@ -315,7 +354,7 @@ export const game_over_mixin = {
                     ${this._gameover_renderLoadout(snapshot)}
                 </div>
             </div>
-            ${this._gameover_renderButtons({ elementRuneSettlement, standardVictory })}
+            ${this._gameover_renderButtons({ elementRuneSettlement, standardVictory, allowMetaStore: !campaign })}
         `;
 
         container.querySelectorAll?.('[data-ending-choice]')?.forEach((btn) => {
@@ -346,9 +385,6 @@ export const game_over_mixin = {
                 container.querySelectorAll('[data-go-tab]').forEach((b) => {
                     const isAct = b.getAttribute('data-go-tab') === nextTab;
                     b.setAttribute('aria-selected', String(isAct));
-                    b.style.background = isAct ? '#d4a644' : '#141923';
-                    b.style.color = isAct ? '#07060c' : '#cbd3dc';
-                    b.style.borderColor = isAct ? '#fde9a6' : '#3c4657';
                 });
                 container.querySelectorAll('[data-go-panel]').forEach((p) => {
                     const isAct = p.getAttribute('data-go-panel') === nextTab;
@@ -372,11 +408,39 @@ export const game_over_mixin = {
         document.addEventListener('keydown', this._gameoverEscHandler);
     },
 
+    _gameover_renderCrossEraSettlement(container, snapshot) {
+        const gateState = snapshot.metaGateState ?? getMetaProgressionDisclosure(this).metaGateState;
+        renderCrossEraCutscene(container, snapshot, {
+            gateState,
+            stepIndex: this._crossEraStep,
+            storyIndex: this._crossEraStoryIndex,
+            onStepChange: index => { this._crossEraStep = index; },
+            onStoryChange: index => { this._crossEraStoryIndex = index; },
+            onRetry: () => this.gameover_retrySettlement(),
+            onAwaken: () => {
+                if (this.phase !== 'gameover' || snapshot.elementRuneSettlement === null
+                    || this._crossEraAwakeningStarted
+                    || (this._gameoverSettlementSnapshot
+                        && this._gameoverSettlementSnapshot.crossEraSettlement !== snapshot.crossEraSettlement)) return;
+                this._crossEraAwakeningStarted = true;
+                this.gameover_playAgain();
+            },
+        });
+    },
+
     /**
      * @method _gameover_renderHeader
      * @description 渲染顶部标题区域。
      */
     _gameover_renderHeader(snapshot) {
+        if (snapshot.isCampaignArcheVictory) {
+            return `
+            <div class="gameover-header alch-shell-header text-center px-3 pt-3 pb-2 border-b border-[#544326]" style="background:#0c0e17;">
+                <h1 class="text-lg font-bold tracking-wider" style="color:#f4c856;">🏆 战役胜利</h1>
+                <p class="mt-1 px-2 py-1 text-xs border border-[#3c4657]" style="background:#141923;color:#f0f3f5;">你在零号实验室击败了阿刻。</p>
+            </div>
+            `;
+        }
         if (snapshot.standardVictory) {
             return `
             <div class="gameover-header alch-shell-header text-center px-3 pt-3 pb-2 border-b border-[#544326]" style="background:#0c0e17;">
@@ -527,18 +591,14 @@ export const game_over_mixin = {
 
         const relicsHtml = relics.length > 0
             ? relics.map(r => {
-                const rarityColor = {
-                    common: '#cbd3dc',
-                    rare: '#8fcbff',
-                    legendary: '#f4c856',
-                    cursed: '#fba494',
-                }[r.rarity] || '#cbd3dc';
+                const rarity = RARITY_TOKENS[r.rarity] || RARITY_TOKENS.common;
                 return `
                 <div class="flex items-center gap-2 px-2.5 py-1.5 border border-[#3c4657] cursor-default"
                      style="background:#181d25;"
                      title="${r.name}">
                     <span class="text-lg">${pxIconHtml({ kind: 'relic', id: r.id, emoji: r.icon }, r.icon)}</span>
-                    <span class="text-xs font-medium" style="color: ${rarityColor};">${r.name}</span>
+                    <span class="ea-rarity" style="--plate-band:${rarity.border}">${rarity.label}</span>
+                    <span class="text-xs font-medium" style="color:var(--ea-text-primary);">${r.name}</span>
                 </div>
                 `;
             }).join('')
@@ -603,26 +663,16 @@ export const game_over_mixin = {
 
         const runesHtml = runesGained.length > 0
             ? runesGained.map(r => {
-                const rarityColor = {
-                    common: '#cbd3dc',
-                    rare: '#8fcbff',
-                    epic: '#cf9cf2',
-                    legendary: '#f4c856',
-                }[r.rarity] || '#cbd3dc';
-                const rarityBg = {
-                    common: '#141923',
-                    rare: '#0c1728',
-                    epic: '#170e26',
-                    legendary: '#241a09',
-                }[r.rarity] || '#141923';
+                const rarity = RARITY_TOKENS[r.rarity] || RARITY_TOKENS.common;
                 const levelGems = '◆'.repeat(Math.max(1, Math.min(5, Number(r.level) || 1)));
                 return `
                 <div class="flex items-center gap-2 px-2.5 py-1.5 border cursor-default"
-                     style="background: ${rarityBg}; border-color: ${rarityColor}66;"
+                     style="background:var(--ea-surface-2);border-color:var(--ea-border-default);"
                      title="${r.name} ${levelGems}">
                     <span class="text-base">${pxIconHtml({ kind: 'rune', element: r.element, level: Math.min(2, r.level || 1) }, r.icon)}</span>
                     <div class="flex flex-col">
-                        <span class="text-xs font-medium leading-tight" style="color: ${rarityColor};">${r.name}</span>
+                        <span class="ea-rarity" style="--plate-band:${rarity.border}">${rarity.label}</span>
+                        <span class="text-xs font-medium leading-tight" style="color:var(--ea-text-primary);">${r.name}</span>
                         <span class="text-[11px]" style="color:#cbd3dc;">${r.location || '背包'} · <span style="color:#f4c856;">${levelGems}</span></span>
                     </div>
                 </div>
@@ -683,11 +733,20 @@ export const game_over_mixin = {
 
     _gameover_renderLoadout({ terminalAmmo = [] }) {
         const ammo = terminalAmmo.length
-            ? `<ul class="space-y-2">${terminalAmmo.map((slot, idx) => `
-                <li class="p-2.5 border border-[#3c4657]" style="background:#141923;color:#f0f3f5;">
-                    <div class="text-xs font-bold" style="color:#f3dfaa;">第 ${idx + 1} 槽 · ${slot.shapeLabel}</div>
-                    <div class="text-xs mt-1" style="color:#cbd3dc;">基础伤害 ${slot.damage} · ${slot.multicastCount === 1 ? '单发' : `${slot.multicastCount} 连发`}${slot.entries.length ? ` · ${slot.entries.map(entry => `${entry.name} ${entry.value}`).join('、')}` : ''}</div>
-                </li>`).join('')}</ul>`
+            ? `<ul class="space-y-2">${terminalAmmo.map((slot, idx) => {
+                // 旧结算快照只存可读性 profile，不能从当前队列补造属性或品阶。
+                const plate = {
+                    ...slot, dmg: slot.damage, hits: slot.multicastCount,
+                    extraMulticast: slot.multicastCount - 1,
+                    allChips: slot.allChips || (slot.entries || []).map(entry => ({
+                        label: entry.name + ' ' + entry.value, icon: entry.icon,
+                    })),
+                };
+                const content = renderAmmoPlateHtml(plate, {
+                    status: `第 ${idx + 1} 槽`, readOnly: true, sprite: slot.recipe ? undefined : '',
+                });
+                return `<li class="ea-plate ea-plate-readonly" data-rarity="${slot.rarity || ''}">${content}</li>`;
+            }).join('')}</ul>`
             : `<div class="p-3 border border-[#3c4657] text-xs" style="background:#141923;color:#cbd3dc;">没有可用的弹药记录</div>`;
         return `
         <section class="gameover-section mb-4 text-sm">
@@ -700,14 +759,14 @@ export const game_over_mixin = {
      * @method _gameover_renderButtons
      * @description 渲染底部固定操作按钮区域。
      */
-    _gameover_renderButtons({ elementRuneSettlement, standardVictory } = {}) {
+    _gameover_renderButtons({ elementRuneSettlement, standardVictory, allowMetaStore = true } = {}) {
         if (elementRuneSettlement === null) {
             return `
             <section class="gameover-buttons alch-shell-footer px-3 py-3 border-t border-[#544326] flex flex-col gap-2" style="background:#0c0e17;">
                 <p role="status" class="text-xs" style="color:#f0f3f5;">奖励保存失败。请恢复浏览器存储空间，然后重试结算。</p>
                 <button onclick="game.gameover_retrySettlement()"
                         class="w-full py-3 font-bold text-sm border"
-                        style="background:#d4a644;border-color:#fde9a6;color:#07060c;">
+                        data-primary-action style="background:var(--ea-cta-primary-bg);border-color:var(--ea-cta-primary-border);color:var(--ea-cta-primary-text);">
                     重试结算
                 </button>
             </section>`;
@@ -724,7 +783,7 @@ export const game_over_mixin = {
             <div class="grid grid-cols-2 gap-2">
                 <button onclick="game.gameover_playAgain()"
                         class="py-3 font-bold text-sm tracking-wider border"
-                        style="background:#d4a644;border-color:#fde9a6;color:#07060c;">
+                        data-primary-action style="background:var(--ea-cta-primary-bg);border-color:var(--ea-cta-primary-border);color:var(--ea-cta-primary-text);">
                     🔄 再来一局
                 </button>
                 <button onclick="game.gameover_goHome()"
@@ -733,11 +792,11 @@ export const game_over_mixin = {
                     🏛️ 回主圣所
                 </button>
             </div>
-            <button onclick="game.gameover_goToShop()"
+            ${allowMetaStore && shouldShowMetaProgression(this) ? `<button onclick="game.gameover_goToShop()"
                     class="w-full py-2 font-medium text-xs tracking-wider border"
                     style="background:#181d25;border-color:#544326;color:#f3dfaa;">
                 ⚒️ 前往商店整备
-            </button>
+            </button>` : ''}
         </section>
         `;
     },
@@ -747,6 +806,16 @@ export const game_over_mixin = {
     gameover_retrySettlement() {
         const snapshot = this._gameoverSettlementSnapshot;
         if (this.phase !== 'gameover' || snapshot?.elementRuneSettlement !== null) return;
+
+        if (isCampaign100fMode(this)) {
+            snapshot.crossEraSettlement = buildCampaignCrossEraSettlement(this);
+            if (snapshot.crossEraSettlement.ok) {
+                snapshot.elementRuneSettlement = { fragmentsCredited: 0, essenceCredited: 0, credited: [] };
+                this.sys_clearRunState();
+            }
+            this.gameover_show(snapshot);
+            return;
+        }
 
         const result = this.sys_settleRunElementRunes({
             round: snapshot.totalRounds,
@@ -793,6 +862,8 @@ export const game_over_mixin = {
      * @description 前往商店按钮回调。
      */
     gameover_goToShop() {
+        if (this.phase === 'gameover' && isCampaign100fMode(this)) return;
+        if (!shouldShowMetaProgression(this)) return;
         this._gameover_hideOverlay();
         this.meta_openShop();
     },

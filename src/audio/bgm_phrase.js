@@ -2,6 +2,7 @@ import { randomStream, textureNoteId } from './bgm_midi_adapter.js';
 import { planCounterpoint } from './bgm_counterpoint.js';
 import { planGroove, planPhraseFill, resolvePerformanceOffset } from './bgm_groove.js';
 import { BGM_PROFILES, LAYERS } from './bgm_profiles.js';
+import { planLeitmotifBar } from './bgm_leitmotif.js';
 
 const sections = ['A',"A'",'B','Turn'];
 const scores = {
@@ -142,7 +143,8 @@ function accompaniment(level, pos, chord, profile) {
 }
 
 export class BgmPhrasePlanner {
-    constructor({ scoreSeed = 12086, progression, profiles = BGM_PROFILES } = {}) {
+    constructor({ scoreSeed = 12086, progression, profiles = BGM_PROFILES, scoreMode='legacy' } = {}) {
+        this.setScoreMode(scoreMode);
         this.profiles = profiles;
         this.progression = progression;
         this.reset({ scoreSeed });
@@ -154,9 +156,27 @@ export class BgmPhrasePlanner {
             barInPhrase:absoluteBar%16+1, variantId:(phraseIndex + (this.scoreSeed % 4)) % 4 };
     }
 
-    planBar({ absoluteBar, profile = this.profile, level, arrangement, transitionState = {} }) {
+    setScoreMode(mode) {
+        if (!['legacy','leitmotif'].includes(mode)) throw new RangeError('Unknown score mode');
+        this.scoreMode = mode;
+    }
+    getScoreMode() { return this.scoreMode; }
+    setProfile(profile, {preserveContinuity=true}={}) {
+        if (!preserveContinuity) this.reset({profile});
+        this.profile = profile;
+    }
+    planBar({ absoluteBar, profile = this.profile, level, arrangement, transitionState = {},
+        scoreMode=this.scoreMode,previousVoiceState } = {}) {
         if (this.disposed) throw new Error('Disposed BGM phrase planner');
         if (typeof profile === 'string') profile = this.profiles[profile];
+        if (scoreMode==='leitmotif' && !profile.hybridSafe && arrangement!=='hybridSafe') {
+            const plan = planLeitmotifBar({absoluteBar,profile,scene:profile.scene,level,
+                scoreSeed:this.scoreSeed,transitionState,
+                previousVoiceState:previousVoiceState ?? (this.lastBar===absoluteBar-1 ? this.lines : {})});
+            this.lastBar = absoluteBar;
+            this.lines = plan.voiceState;
+            return plan;
+        }
         const pos = this.getPosition(absoluteBar);
         const { barInPhrase:bar, phraseIndex, section, sectionIndex, variantId } = pos;
         const score = scores[profile.scene];

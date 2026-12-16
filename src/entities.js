@@ -4952,6 +4952,40 @@ class SonSword {
 
 
 
+export class BetaGolem {
+    constructor({ id, sourceId, col, row, x, y, width, height, hp, shieldHp }) {
+        Object.assign(this, { id, sourceId, col, row, width, height, hp, maxHp: hp, shieldHp,
+            maxShieldHp: shieldHp, active: true, type: 'summon_beta_golem', pos: new Vec2(x, y) });
+    }
+
+    block(damage) {
+        const absorbed = Math.min(this.shieldHp, damage);
+        this.shieldHp -= absorbed;
+        this.hp = Math.max(0, this.hp - (damage - absorbed));
+        this.active = this.hp > 0;
+    }
+
+    // @perf-impact: 一个战斗单位，固定像素色块，不创建粒子、阴影或长期特效对象。
+    draw(ctx) {
+        const { x, y } = this.pos;
+        const w = this.width;
+        const h = this.height;
+        ctx.save();
+        ctx.fillStyle = '#233649';
+        ctx.fillRect(x - w * 0.48, y - h * 0.24, w * 0.96, h * 0.6);
+        ctx.fillStyle = '#557487';
+        ctx.fillRect(x - w * 0.3, y - h * 0.42, w * 0.6, h * 0.7);
+        ctx.fillStyle = '#d5bc70';
+        ctx.fillRect(x - w * 0.21, y + h * 0.23, w * 0.42, h * 0.16);
+        ctx.fillStyle = '#233649';
+        ctx.fillRect(x - w * 0.4, y - h * 0.49, w * 0.8, 3);
+        ctx.fillStyle = this.shieldHp > 0 ? '#7dd3fc' : '#85bfa1';
+        const fraction = (this.hp + this.shieldHp) / (this.maxHp + this.maxShieldHp);
+        ctx.fillRect(x - w * 0.4, y - h * 0.49, w * 0.8 * fraction, 3);
+        ctx.restore();
+    }
+}
+
 class CloneSpore {
     constructor(startX, startY, targetX, targetY, onLandCallback) {
         this.start = new Vec2(startX, startY);

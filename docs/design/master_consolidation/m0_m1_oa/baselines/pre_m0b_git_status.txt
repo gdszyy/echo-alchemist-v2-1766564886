@@ -1,0 +1,67 @@
+﻿## refactor/v9-milestone1...origin/refactor/v9-milestone1
+ M docs/design/campaign/01_overall_story_arc_and_npcs.md
+ M docs/design/campaign/02_100f_level_design_and_campaign.md
+ M docs/design/concept_bible/05_society_ecology_daily_life_and_characters.md
+ M docs/design/concept_bible/06_redteam_adversarial_audit.md
+ M pwa_asset_manifest.json
+ M scripts/build_pwa_manifest.mjs
+ M src/calc_utils.js
+ M src/campaign/eca_companion.js
+ M src/combat/ammo_refinement.js
+ M src/combat/attribute_scaling.js
+ M src/combat/rune_forging.js
+ M src/combat_system.js
+ M src/core.js
+ M src/data/narrative_fragments.js
+ M src/entities/enemy.js
+ M src/game_phase.js
+ M src/game_system.js
+ M src/plinko_fusion.js
+ M src/spawn_system.js
+ M src/systems.js
+ M src/ui/game_over.js
+ M src/ui/hud.js
+ M src/ui/progressive_disclosure.js
+ M src/ui/rune_anvil_ui.js
+ M src/ui/rune_launcher.js
+ M src/ui/shop.js
+ M src/ui/workshop_hall_ui.js
+ M src/ui_system.js
+ M src/world_sim/cell.js
+ M src/world_sim/crystal_layer.js
+ M src/world_sim/params.js
+?? docs/design/_audit_parts/
+?? docs/design/campaign/03_dynamic_world_ecosystem_charter_and_ac.md
+?? docs/design/campaign/04_crystal_physics_and_island_canon.md
+?? docs/design/campaign/05_dynamic_world_sim_and_legend_ecology.md
+?? docs/design/campaign/06_ring_progression_bosses_and_emergent_campaign.md
+?? docs/design/campaign/07_opus_heterogeneous_acceptance_report.md
+?? docs/design/diegetic_ui_art_bible.md
+?? docs/design/master_consolidation/
+?? docs/design/v17_facility_upgrade_system.md
+?? docs/design/v17_mechanics_pacing_director_audit.md
+?? docs/design/v17_ui_ux_vfx_craft_audit.md
+?? docs/design/workshop_roundtable_diegetic_blueprint.md
+?? docs/design/world-march/
+?? scratch/
+?? scripts/build_workshop_hero_scene.py
+?? src/campaign/campaign_meta_economy.js
+?? src/campaign/campaign_meta_talents.js
+?? src/campaign/world_march_runtime.js
+?? src/ui/cross_era_cutscene_ui.js
+?? src/ui/settlement_town_controller.js
+?? src/ui/world_map_controller.js
+?? src/world_march/
+?? src/world_sim/campaign/
+?? tests/validate_campaign_wp1_world_sim.mjs
+?? tests/validate_campaign_wp2_economy.mjs
+?? tests/validate_campaign_wp3_march_friction.mjs
+?? tests/validate_campaign_wp4_disclosure_narrative.mjs
+?? tests/validate_campaign_wp5a_runtime.mjs
+?? tests/validate_campaign_wp5b_live_scaling.mjs
+?? tests/validate_campaign_wp5c_ui_controllers.mjs
+?? tests/validate_world_march_phase1.mjs
+?? tests/validate_world_march_phase2_3.mjs
+?? tests/validate_world_march_phase4.mjs
+?? tools/pixel_art/workshop_diegetic_benchmark.html
+?? tools/world_march_lab/

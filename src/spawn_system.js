@@ -1,8 +1,8 @@
 import { 
-    META_SHOP_CONFIG, ATTRIBUTES_FOR_SHOP, setDeepValue, CONFIG, RELIC_DB, SKILL_DB, ENEMY_CURVE_CONFIG 
+    META_SHOP_CONFIG, ATTRIBUTES_FOR_SHOP, setDeepValue, CONFIG, RELIC_DB, SKILL_DB, ENEMY_CURVE_CONFIG, BETA_GOLEM_COMBAT
 } from './config.js';
 import { 
-    Vec2, MarbleDefinition, SpecialSlot, FortuneWheel, Peg, DropBall, Enemy, SwordQi, 
+    Vec2, MarbleDefinition, SpecialSlot, FortuneWheel, Peg, DropBall, Enemy, SwordQi, BetaGolem,
     SlashAnim, SonSword, Projectile, CloneSpore, Particle, SlashEffect, CollectionBeam, 
     Shockwave, ImpactBlastWave, AssimilationPulseWave, LaserBeam, FloatingText, EnergyOrb, LightningBolt, FireWave, HealWave, GreedyWheelEffect, DoomsdayClockEffect, AffixSkillVFX, showToast,
     rotateTowards, adjustColorBrightness, lerpColor, lerp, hexToRgba 
@@ -10,7 +10,7 @@ import {
 import { getThemeSegment } from './utils/math_utils.js';
 import { v154_calcHpScale, v154_calcBossMult, v154_calcCompoundRoundEnemyHp } from './entities/enemy.js';
 import { showCombatHint } from './ui/formation_hint.js';
-import { mainProjectileRecipe, scatterCopies } from './combat/projectile_recipe.js';
+import { mainProjectileRecipe, nextProjectileEntityId, scatterCopies } from './combat/projectile_recipe.js';
 import { clampSingleLayerSpecials } from './combat/attribute_scaling.js';
 // [Ver 17.2] 分阶强化 / 散射 20% 编队（契约 A–E，命名空间导入以兼容并行落地）
 import * as AttrScalingV2 from './combat/attribute_scaling.js';
@@ -25,9 +25,11 @@ import { beginEnemyTransformation, rememberBossCrushVictim } from './pixel/enemy
 import { pixiAcquireParticleSprite, pixiIsActive } from './render/pixi_bridge.js';
 import { interpolateAffixWeights, weightedRandom, getEliteDualAffixChance } from './utils/math_utils.js';
 import { getEnemyHealthRound, getBossScheduleRoundAtOrAfter, predictBossIdFromHistory } from './utils/boss_schedule_utils.js';
-import { calcCampaignRoundBaseEnemyHp } from './combat/damage_calc.js';
+import { calcCampaignRoundBaseEnemyHp, calcShotSynergyDampener } from './combat/damage_calc.js';
 import { createTerrainEntity, getTerrainGridMetrics, spawnCampaignTerrainForRound } from './combat/crystal_terrain_system.js';
 import { ecaEmit } from './campaign/eca_companion.js';
+import { isCampaign100fMode } from './campaign/campaign_meta_economy.js';
+import { getCampaignModifier } from './campaign/campaign_meta_talents.js';
 import {
     ENEMY_WAVE_PRESETS,
     ENEMY_WAVE_PRESET_ARCHETYPES,
@@ -80,6 +82,8 @@ function looksLikeFloatingTextOptions(value) {
         !('naturalWidth' in value) &&
         !('nodeType' in value);
 }
+
+let betaGolemSerial = 0;
 
 function resolveEnemySpawnRound(game, options = {}) {
     const explicitRound = Math.floor(Number(options.spawnRound));
@@ -1613,7 +1617,9 @@ export const spawn_system = {
      */
     spawn_addSkillPoint(amount = 1) {
         const configuredMaxSkillPoints = Number(CONFIG.gameplay?.maxSkillPoints ?? 3);
-        const maxSkillPoints = Math.max(0, Number.isFinite(configuredMaxSkillPoints) ? configuredMaxSkillPoints : 3);
+        const maxSkillPoints = isCampaign100fMode(this)
+            ? 3 + getCampaignModifier(this, 'sp_capacity')
+            : Math.max(0, Number.isFinite(configuredMaxSkillPoints) ? configuredMaxSkillPoints : 3);
         const before = Math.max(0, Number(this.skillPoints) || 0);
         const gain = Math.max(0, Number(amount) || 0);
         this.skillPoints = Math.min(maxSkillPoints, before + gain);
@@ -2454,6 +2460,41 @@ export const spawn_system = {
         return true;
     },
 
+    spawn_spawnBetaGolem(sourceId) {
+        const grid = getTerrainGridMetrics(this);
+        const terrain = (this.crystalTerrains || []).filter(t => t?.active);
+        const occupants = [...(this.enemies || []), ...(this._potionTowers || []), ...(this.icePillars || [])]
+            .filter(e => e?.active && e.hp !== 0);
+        const columns = Array.from({ length: grid.cols }, (_, col) => col);
+        columns.sort((a, b) => Math.abs(a + 0.5 - grid.cols / 2) - Math.abs(b + 0.5 - grid.cols / 2));
+
+        for (const row of BETA_GOLEM_COMBAT.rows) {
+            const y = grid.topY + row * grid.cellH;
+            if (y + grid.cellH / 2 > grid.defeatLineY) continue;
+            for (const col of columns) {
+                const x = grid.left + (col + 0.5) * grid.cellW;
+                if (terrain.some(t => col >= t.col && col < t.col + (t.colsSpan || 1)
+                    && row >= t.row && row < t.row + (t.rowsSpan || 1))) continue;
+                const occupied = occupants.some(e => {
+                    const centerX = e.pos?.x ?? e.x;
+                    const centerY = e.pos?.y ?? e.y;
+                    const verticalReach = ((e.height || grid.cellH) + grid.cellH) / 2 - 1;
+                    return Math.abs(x - centerX) < ((e.width || grid.cellW) + grid.cellW) / 2 - 1
+                        && (Math.abs(y - centerY) < verticalReach || Math.abs(y - e.dropTargetY) < verticalReach);
+                });
+                if (occupied) continue;
+                const hp = Math.max(BETA_GOLEM_COMBAT.minBodyHp, Math.round(
+                    calcCampaignRoundBaseEnemyHp(this.round, this.campaignMode) * BETA_GOLEM_COMBAT.roundHpShare
+                ));
+                return new BetaGolem({
+                    id: `beta-golem-${++betaGolemSerial}`, sourceId, col, row, x, y,
+                    width: grid.cellW, height: grid.cellH, hp, shieldHp: Math.ceil(hp * BETA_GOLEM_COMBAT.shieldHpShare),
+                });
+            }
+        }
+        return null;
+    },
+
     /**
      * @method spawnBullet
      * @description 生成弹丸 (处理散射)。
@@ -2558,37 +2599,41 @@ export const spawn_system = {
         // 如果是激光且不是风属性，发射光束后直接 return，不生成 Projectile
         // [修改] 优先级：风属性 > 激光。如果同时拥有，则发射风属性实体子弹。
         if (recipe.isLaser && !recipe.wind) {
-            this.combat_laser_fire(x, y, vel, recipe, shotId);
+            this.combat_laser_fire(x, y, vel, {
+                ...recipe,
+                _laserEmitterId: nextProjectileEntityId('beam'),
+            }, shotId);
             
             // 处理散射激光 (如果激光带有散射属性，比如吃了黄色钉子)
             if (recipe.scatter > 0) {
                 // [Ver 17.2] 激光散射同样受 20%/层编队约束（≤10 副），偏角均匀分布，绝不倒射
-                const copyPlan = scatterCopies(this, recipe) || {};
-                const fullInheritCount = Math.max(0, Math.floor(Number(copyPlan.full) || 0));
-                const partialCount = Math.max(0, Math.min(1, Math.floor(
-                    Number.isFinite(Number(copyPlan.partialCount)) ? Number(copyPlan.partialCount) : Number(copyPlan.half) || 0
-                )));
-                const partialShare = Math.max(0, Math.min(0.8, Number(copyPlan.partialShare) || 0));
-                const totalCopies = Math.min(10, fullInheritCount + partialCount);
-                const condensedDamageMult = Math.max(1, Number(copyPlan.condensedDamageMult) || 1);
+                const copyPlan = scatterCopies(this, recipe);
+                const { full, partialShare, physicalCopies, symmetricPair, condensedDamageMult } = copyPlan;
+                const mainDamageScale = symmetricPair
+                    ? calcShotSynergyDampener({ ...recipe, multicast: 0 }).shotDamageScale
+                    : null;
                 // [符文词条 Hook] 散射矩阵 (scatter_matrix) - 激光散射夹角缩小
                 const laserScatterAngleMult = recipe._scatterAngleMultiplier !== undefined ? recipe._scatterAngleMultiplier : 1.0;
                 const baseFan = Math.max(0.05, Math.min(Math.PI * 0.5, Number(copyPlan.fanHalfAngleRad) || 0.9075));
                 const maxFan = baseFan * Math.max(0, Math.min(1.5, Number(laserScatterAngleMult) || 1));
-                for (let k = 0; k < totalCopies; k++) {
+                for (let k = 0; k < physicalCopies; k++) {
                     // @section:bullet_velocity_calc - 子弹速度与方向计算
-                    const t = (k + 1) / (totalCopies + 1);
+                    const t = (k + 1) / (physicalCopies + 1);
                     const angleOffset = -maxFan + 2 * maxFan * t;
                     const newVel = vel.rotate(angleOffset);
-                    const isFull = k < fullInheritCount;
+                    const isFull = k < full;
                     const factor = isFull ? 1.0 : partialShare;
                     const copyRecipe = {
                         ...recipe,
                         scatter: 0,
-                        damage: Math.max(1, Math.round(recipe.damage * factor * condensedDamageMult)),
+                        damage: symmetricPair
+                            ? recipe.damage * factor
+                            : Math.max(1, Math.round(recipe.damage * factor * condensedDamageMult)),
                         _scatterRole: isFull ? 'full' : 'partial',
                         _scatterInheritRatio: factor,
                         _scatterPartialShare: factor,
+                        _scatterPairMainDamageScale: mainDamageScale,
+                        _laserEmitterId: nextProjectileEntityId('beam'),
                     };
                     clampSingleLayerSpecials(copyRecipe);
                     this.combat_laser_fire(x, y, newVel, copyRecipe, shotId);
@@ -2606,7 +2651,6 @@ export const spawn_system = {
             const scatterPerks = (typeof AttrScalingV2.resolveBulletAttrPerks === 'function')
                 ? (() => { try { return AttrScalingV2.resolveBulletAttrPerks(recipe) || {}; } catch (_) { return {}; } })()
                 : {};
-            const scatterAffixLv = Math.max(0, Math.min(4, Math.floor(Number(recipe?._refinementMastery?.scatter?.level) || 0)));
             // 分阶散射伤害倍率：1.0/1.0/1.2/1.5（优先读引擎写入的 _scatterDmgMultiplier）
             const scatterMultiplier = Math.max(1, Number(recipe._scatterDmgMultiplier) || Number(scatterPerks.scatter?.scatterMultiplier) || 1);
             // 角度收窄由 projectile_recipe.scatterCopies 统一烘焙
@@ -2616,16 +2660,10 @@ export const spawn_system = {
                 ? { ...recipe, damage: Math.max(1, Math.floor(recipe.damage * scatterMultiplier)) }
                 : recipe;
             // [Ver 17.2] 散射 20%/层（契约 E）：最多 10 枚 full + 1 枚 partial（总 11 弹）
-            const copyPlan = scatterCopies(this, scatterRecipe) || {};
-            const fullInheritCount = Math.max(0, Math.floor(Number(copyPlan.full) || 0));
-            // partial 副弹：新契约字段 partialCount/partialShare；兼容旧 half 字段
-            const partialCount = Math.max(0, Math.min(1, Math.floor(
-                Number.isFinite(Number(copyPlan.partialCount)) ? Number(copyPlan.partialCount) : Number(copyPlan.half) || 0
-            )));
-            const partialShare = Math.max(0, Math.min(0.8, Number(copyPlan.partialShare) || 0));
-            const totalCopies = Math.min(10, fullInheritCount + partialCount);
-            const condensedDamageMult = Math.max(1, Number(copyPlan.condensedDamageMult) || 1);
+            const copyPlan = scatterCopies(this, scatterRecipe);
+            const { full: fullInheritCount, partialCount, partialShare, physicalCopies, symmetricPair, condensedDamageMult } = copyPlan;
             scatterCondensedMult = condensedDamageMult;
+            const mainDamageScale = symmetricPair ? calcShotSynergyDampener(recipe).shotDamageScale : null;
 
             // 定义需要缩放的属性列表
             const scalableAttrs = ['damage', 'cryo', 'pyro', 'lightning', 'laser', 'wind', 'pierce', 'bounce', 'venom', 'overcharge', 'echo'];
@@ -2638,6 +2676,7 @@ export const spawn_system = {
                 r.isScatterChild = true; // 标记为散射子弹
                 // [新属性] 散射副弹继承比例（供 venom/overcharge/echo 等按比例缩放）
                 r._scatterInheritRatio = factor;
+                r._scatterPairMainDamageScale = mainDamageScale;
 
                 // @section:bullet_entity_create - 子弹实体创建与属性注入
                 // [词条 Hook] 穿甲流星（armor_piercing_meteor）：散射子弹继承 100% 穿透层数
@@ -2648,12 +2687,16 @@ export const spawn_system = {
                     if (typeof r[attr] === 'number') {
                         if (attr === 'damage') {
                             // 伤害至少为 1；超额散射层数浓缩进每一发
-                            let scaledDamage = Math.max(1, Math.floor(r[attr] * factor * damageMult));
+                            let scaledDamage = symmetricPair
+                                ? r[attr] * factor
+                                : Math.max(1, Math.floor(r[attr] * factor * damageMult));
                             // [词条 Hook] 穿甲流星：散射子弹额外伤害加成（damageBonus）
                             if (armorPiercingEffect) {
                                 const damageBonus = armorPiercingEffect.params.damageBonus || 0;
                                 if (damageBonus > 0) {
-                                    scaledDamage = Math.max(1, Math.floor(scaledDamage * (1 + damageBonus)));
+                                    scaledDamage = symmetricPair
+                                        ? scaledDamage * (1 + damageBonus)
+                                        : Math.max(1, Math.floor(scaledDamage * (1 + damageBonus)));
                                 }
                             }
                             r[attr] = scaledDamage;
@@ -2683,7 +2726,7 @@ export const spawn_system = {
             // 满继承与 partial 半继承交错排列，保证扇面左右对称、大小弹层次自然
             const copySpecs = [];
             let fullUsed = 0, partialUsed = 0;
-            for (let k = 0; k < totalCopies; k++) {
+            for (let k = 0; k < physicalCopies; k++) {
                 if (fullUsed < fullInheritCount && partialUsed < partialCount) {
                     if (fullUsed <= partialUsed) { copySpecs.push({ role: 'full', factor: 1.0 }); fullUsed++; }
                     else { copySpecs.push({ role: 'partial', factor: partialShare }); partialUsed++; }
@@ -2698,7 +2741,7 @@ export const spawn_system = {
             {
                 const affixMastery = scatterRecipe && scatterRecipe._refinementMastery;
                 const scatterAffixLv = Math.max(0, Math.min(4, Math.floor(Number(affixMastery?.scatter?.level) || 0)));
-                if (scatterAffixLv >= 2) {
+                if (!symmetricPair && scatterAffixLv >= 2) {
                     const pool = Array.isArray(this.enemies) ? this.enemies : [];
                     let nearest = null;
                     let bestDistSq = Infinity;

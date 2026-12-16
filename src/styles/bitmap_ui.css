@@ -266,49 +266,7 @@
     max-height: 100dvh;
 }
 
-/* 4 档稀有度 9-Slice 边框，覆盖 JS 内联 border:2px solid 的视觉表达 */
-.replace-ammo-card[data-tier="C"] > div:not(.card-floating):not(.card-icon-idle) {
-    border: none !important;
-    border-image-source: url('../../assets/ui/sprites/replace_card_frame_C_9s.png');
-    border-image-slice: 24 24 24 24;
-    border-image-width: 12px;
-    border-image-outset: 0;
-    border-image-repeat: stretch;
-}
-.replace-ammo-card[data-tier="B"] > div:not(.card-floating):not(.card-icon-idle) {
-    border: none !important;
-    border-image-source: url('../../assets/ui/sprites/replace_card_frame_B_9s.png');
-    border-image-slice: 24 24 24 24;
-    border-image-width: 12px;
-    border-image-outset: 0;
-    border-image-repeat: stretch;
-}
-.replace-ammo-card[data-tier="A"] > div:not(.card-floating):not(.card-icon-idle) {
-    border: none !important;
-    border-image-source: url('../../assets/ui/sprites/replace_card_frame_A_9s.png');
-    border-image-slice: 24 24 24 24;
-    border-image-width: 14px;
-    border-image-outset: 0;
-    border-image-repeat: stretch;
-}
-.replace-ammo-card[data-tier="S"] > div:not(.card-floating):not(.card-icon-idle) {
-    border: none !important;
-    border-image-source: url('../../assets/ui/sprites/replace_card_frame_S_9s.png');
-    border-image-slice: 24 24 24 24;
-    border-image-width: 16px;
-    border-image-outset: 0;
-    border-image-repeat: stretch;
-}
-
-/* 顶部属性 icon 圆形底座 — JS 内嵌 background:rgba(15,23,42,0.92) 的内层 div 由位图替代 */
-.replace-ammo-card .card-floating > div,
-.replace-ammo-card .card-icon-idle > div {
-    background: url('../../assets/ui/sprites/replace_card_attr_slot.png') center/contain no-repeat !important;
-    border: none !important;
-    box-shadow: none !important;
-}
-
-/* 替换页跳过按钮：金属底板 */
+/* 换弹铭牌两种主题共用 plinko_fusion.css，品阶色带不套九切外框。 */
 /* 普通命运抉择卡：复用替换页位图框，统一选择页视觉语言。 */
 #phase-selection .select-card {
     background:
@@ -1592,7 +1550,7 @@
 }
 
 #skill-bar .skill-button {
-    background: rgba(5, 8, 18, 0.44) !important;
+    background: var(--ea-stone-face) !important;
     border: none !important;
     border-radius: 8px !important;
     border-image-source: url('../../assets/ui/sprites/skill_button_frame_9s.png');
@@ -1600,7 +1558,7 @@
     border-image-width: 12px;
     border-image-outset: 0;
     border-image-repeat: stretch;
-    box-shadow: none !important;
+    box-shadow: var(--ea-stone-shadow) !important;
 }
 
 #skill-bar .skill-button:disabled::after {
@@ -1742,7 +1700,7 @@
 
 #combat-rune-charge-ui.skill-charge-meter-v2 #combat-rune-single-slot .skill-charge-slot-mark--gain {
     color: #fef3c7 !important;
-    font-size: 9px !important;
+    font-size: 10px !important;
     text-shadow: 0 0 8px rgba(251, 191, 36, 0.85), 0 1px 2px rgba(0, 0, 0, 0.9) !important;
 }
 
@@ -1827,8 +1785,8 @@
     position: absolute;
     right: 5px;
     top: 4px;
-    font: 800 8px/1 Cinzel, serif;
-    color: rgba(226, 232, 240, 0.62);
+    font: 800 12px/1.2 var(--alch-font-num, system-ui);
+    color: var(--ea-text-secondary);
 }
 
 .recipe-card.ammo-readout .ammo-readout-header {
@@ -1854,7 +1812,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 9px !important;
+    font-size: 10px !important;
     line-height: 1 !important;
 }
 
@@ -1872,7 +1830,7 @@
 
 .recipe-card.ammo-readout .ammo-damage {
     padding: 1px 4px;
-    font-size: 8px !important;
+    font-size: 10px !important;
     line-height: 1.15 !important;
 }
 
@@ -1880,7 +1838,7 @@
     grid-template-columns: 1fr auto;
     gap: 4px;
     margin: 2px 0 0 !important;
-    font-size: 8px !important;
+    font-size: 10px !important;
 }
 
 .recipe-card.ammo-readout .ammo-load-list {
@@ -2327,7 +2285,7 @@ body:not(.pc-mode) #info-drawer.translate-y-full {
 }
 
 #combat-bottom-dock .recipe-card.ammo-readout .ammo-readout-header > span:nth-child(2) {
-    font-size: 9px !important;
+    font-size: 10px !important;
     line-height: 1 !important;
     overflow: hidden;
     text-overflow: clip;
@@ -2356,7 +2314,7 @@ body:not(.pc-mode) #info-drawer.translate-y-full {
 }
 
 #combat-bottom-dock .recipe-card.ammo-readout-current .ammo-load-list b {
-    font-size: 8px !important;
+    font-size: 10px !important;
     line-height: 1;
 }
 
@@ -2604,7 +2562,7 @@ body:not(.pc-mode) #info-drawer.translate-y-full {
     bottom: 2px !important;
     min-width: 13px !important;
     height: 13px !important;
-    font-size: 8px !important;
+    font-size: 10px !important;
 }
 
 #combat-bottom-dock .skill-ready-mark {
@@ -2754,8 +2712,8 @@ body:not(.pc-mode) #info-drawer.translate-y-full {
 }
 
 #combat-bottom-dock .combat-ammo-label {
-    color: rgba(148, 163, 184, 0.78);
-    font: 800 8px/1 Cinzel, serif;
+    color: var(--ea-text-muted);
+    font: 800 12px/1.2 var(--alch-font-num, system-ui);
 }
 
 #combat-bottom-dock .combat-ammo-name {
@@ -3111,7 +3069,7 @@ body:not(.pc-mode) #info-drawer.translate-y-full {
 }
 
 #combat-bottom-dock .combat-ammo-name {
-    font-size: 8px !important;
+    font-size: 10px !important;
     line-height: 1.05 !important;
     max-width: 26px;
 }
@@ -3120,7 +3078,7 @@ body:not(.pc-mode) #info-drawer.translate-y-full {
     min-width: 15px !important;
     padding: 1px 2px !important;
     border-radius: 4px !important;
-    font-size: 9px !important;
+    font-size: 10px !important;
 }
 
 #combat-bottom-dock .combat-ammo-signal-list,
@@ -3426,7 +3384,7 @@ body.pc-mode #combat-bottom-dock #damage-stats-btn {
 }
 
 #combat-bottom-dock .combat-ammo-attribute-chip .attribute-chip-glyph {
-    font-size: 9px;
+    font-size: 10px;
 }
 
 #combat-bottom-dock .combat-ammo-attribute-chip .attribute-chip-icon {
@@ -3435,7 +3393,7 @@ body.pc-mode #combat-bottom-dock #damage-stats-btn {
 }
 
 #combat-bottom-dock .combat-ammo-attribute-chip .attribute-chip-value {
-    font-size: 9px;
+    font-size: 10px;
 }
 
 #combat-bottom-dock .combat-ammo-queue-strip {
@@ -3669,7 +3627,7 @@ body.pc-mode #combat-bottom-dock #damage-stats-btn {
 
 #combat-bottom-dock .combat-ammo-name {
     max-width: 100% !important;
-    font-size: 8px !important;
+    font-size: 10px !important;
     text-align: left !important;
 }
 
@@ -3680,7 +3638,7 @@ body.pc-mode #combat-bottom-dock #damage-stats-btn {
     min-width: 17px !important;
     height: 14px !important;
     padding: 1px 3px !important;
-    font-size: 9px !important;
+    font-size: 10px !important;
 }
 
 #combat-bottom-dock .combat-ammo-attribute-row {
@@ -4241,7 +4199,7 @@ body.pc-mode #combat-bottom-dock #damage-stats-btn {
     padding: 1px 4px;
     border-radius: 999px;
     color: #fef3c7;
-    font-size: 8px;
+    font-size: 10px;
     font-weight: 900;
     background: rgba(15, 23, 42, 0.9);
     border: 1px solid rgba(251, 191, 36, 0.28);
@@ -5131,3 +5089,27 @@ html.art-bitmap #combat-bottom-dock > .combat-rune-base {
     min-height: 44px !important;
     border-radius: 0 !important;
 }
+
+/* 保留技能框、冷却图和原热区。文字位于冷却纹理上方，临时充能另用斜纹。 */
+#skill-bar .skill-button:disabled {
+    opacity: 1 !important;
+    filter: none !important;
+    background: var(--ea-iron-face) !important;
+    box-shadow: var(--ea-iron-shadow) !important;
+    outline: 1px solid var(--ea-iron-edge);
+    outline-offset: -1px;
+}
+#skill-bar .skill-button:disabled::after { z-index: 1; }
+#skill-bar .skill-button :is(.skill-disabled-reason, .skill-cost-badge) {
+    z-index: 2;
+    color: var(--ea-text-primary) !important;
+    background: var(--ea-surface-0) !important;
+    font-size: 10px !important;
+    opacity: 1 !important;
+}
+#combat-bottom-dock #combat-rune-charge-ui.skill-charge-meter-v2 #combat-charge-bar-temp-fill {
+    background-image: repeating-linear-gradient(120deg, transparent 0 3px, var(--ea-surface-1) 3px 5px) !important;
+}
+#combat-marble-dock .cmd-lcd-counter,
+#combat-marble-dock .cmd-slot-telemetry { color: var(--ea-text-primary); }
+#combat-marble-dock .cmd-lcd-unit { font-size: 10px; color: var(--ea-text-secondary); }

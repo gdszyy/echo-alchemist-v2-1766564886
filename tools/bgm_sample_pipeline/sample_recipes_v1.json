@@ -1,0 +1,220 @@
+{
+  "recipeVersion": "bgm-multi-v1",
+  "sampleRate": 44100,
+  "seed": 12086,
+  "encoder": "libvorbis",
+  "quality": 5,
+  "pageUs": 200000,
+  "foldBand": [
+    250,
+    3000
+  ],
+  "filters": {
+    "bass": {
+      "highpassHz": 23,
+      "lowpassHz": 5500,
+      "rmsDb": -22,
+      "toleranceDb": 1.5,
+      "releaseMs": 160
+    },
+    "cello": {
+      "highpassHz": 48,
+      "lowpassHz": 12000,
+      "rmsDb": -23,
+      "toleranceDb": 1.5,
+      "releaseMs": 280
+    },
+    "strings": {
+      "highpassHz": 90,
+      "lowpassHz": 15000,
+      "rmsDb": -24,
+      "toleranceDb": 1.5,
+      "releaseMs": 300
+    },
+    "pluck": {
+      "highpassHz": 85,
+      "lowpassHz": 15500,
+      "rmsDb": -22,
+      "toleranceDb": 2,
+      "releaseMs": 120
+    },
+    "bell": {
+      "highpassHz": 160,
+      "lowpassHz": 16000,
+      "rmsDb": -24,
+      "toleranceDb": 2,
+      "releaseMs": 680
+    },
+    "brass": {
+      "highpassHz": 45,
+      "lowpassHz": 13500,
+      "rmsDb": -22,
+      "toleranceDb": 1.5,
+      "releaseMs": 180
+    },
+    "vowel": {
+      "highpassHz": 75,
+      "lowpassHz": 12000,
+      "rmsDb": -24.5,
+      "toleranceDb": 1,
+      "releaseMs": 310
+    },
+    "organ": {
+      "highpassHz": 45,
+      "lowpassHz": 12000,
+      "rmsDb": -24.5,
+      "toleranceDb": 1,
+      "releaseMs": 310
+    },
+    "drum": {
+      "highpassHz": 25,
+      "lowpassHz": 10000,
+      "rmsDb": -19,
+      "toleranceDb": 2,
+      "releaseMs": 180
+    },
+    "metal": {
+      "highpassHz": 180,
+      "lowpassHz": 16000,
+      "rmsDb": -23,
+      "toleranceDb": 2,
+      "releaseMs": 230
+    },
+    "ghost": {
+      "highpassHz": 100,
+      "lowpassHz": 9000,
+      "rmsDb": -26,
+      "toleranceDb": 2,
+      "releaseMs": 85
+    }
+  },
+  "sustained": {
+    "bass": {
+      "keepMs": 140,
+      "searchMs": 280,
+      "minMs": 650,
+      "maxMs": 1350,
+      "crossfadeMs": 70,
+      "durationMs": 2440
+    },
+    "cello": {
+      "keepMs": 180,
+      "searchMs": 350,
+      "minMs": 750,
+      "maxMs": 1500,
+      "crossfadeMs": 85,
+      "durationMs": 2640
+    },
+    "strings": {
+      "keepMs": 220,
+      "searchMs": 420,
+      "minMs": 900,
+      "maxMs": 1700,
+      "crossfadeMs": 115,
+      "durationMs": 2950
+    },
+    "brass": {
+      "keepMs": 130,
+      "searchMs": 280,
+      "minMs": 650,
+      "maxMs": 1250,
+      "crossfadeMs": 78,
+      "durationMs": 2250
+    },
+    "vowel": {
+      "keepMs": 240,
+      "searchMs": 450,
+      "minMs": 950,
+      "maxMs": 1850,
+      "crossfadeMs": 150,
+      "durationMs": 3230
+    },
+    "organ": {
+      "keepMs": 120,
+      "searchMs": 250,
+      "minMs": 650,
+      "maxMs": 1300,
+      "crossfadeMs": 95,
+      "durationMs": 2460
+    }
+  },
+  "transient": {
+    "bass": {
+      "durationMs": 830,
+      "fadeInMs": 0.7,
+      "fadeOutMs": 32
+    },
+    "cello": {
+      "durationMs": 810,
+      "fadeInMs": 0.7,
+      "fadeOutMs": 38
+    },
+    "strings": {
+      "durationMs": 840,
+      "fadeInMs": 0.7,
+      "fadeOutMs": 42
+    },
+    "brass": {
+      "durationMs": 780,
+      "fadeInMs": 0.7,
+      "fadeOutMs": 42
+    },
+    "pluck": {
+      "durationMs": 1530,
+      "fadeInMs": 0.45,
+      "fadeOutMs": 65
+    },
+    "bell": {
+      "durationMs": 3300,
+      "fadeInMs": 0.5,
+      "fadeOutMs": 150
+    },
+    "drum": {
+      "durationMs": 1650,
+      "fadeInMs": 0.5,
+      "fadeOutMs": 100
+    },
+    "anvil": {
+      "durationMs": 920,
+      "fadeInMs": 0.4,
+      "fadeOutMs": 42
+    },
+    "rim": {
+      "durationMs": 890,
+      "fadeInMs": 0.4,
+      "fadeOutMs": 40
+    },
+    "frameDrum": {
+      "durationMs": 640,
+      "fadeInMs": 0.45,
+      "fadeOutMs": 40
+    },
+    "cymbal": {
+      "durationMs": 1750,
+      "fadeInMs": 0.6,
+      "fadeOutMs": 110
+    },
+    "gong": {
+      "durationMs": 3150,
+      "fadeInMs": 0.65,
+      "fadeOutMs": 178
+    },
+    "crash": {
+      "durationMs": 3050,
+      "fadeInMs": 0.5,
+      "fadeOutMs": 170
+    }
+  },
+  "edits": {
+    "bass_spiccato_031_v1": {
+      "pitchStartMs": 65
+    },
+    "bass_spiccato_045_v1": {
+      "pitchStartMs": 140
+    },
+    "choir_vowel_036_v1": {
+      "trimEndMs": 1600,
+      "seamSearchMs": 620
+    }
+  }
+}

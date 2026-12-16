@@ -77,6 +77,7 @@
  * @property {number} energySharingRate    Alpha 网络能量共享速率
  * @property {number} energySharingLimit   能量共享上限倍率
  * @property {number} energyDecayRate      能量传输衰减率
+ * @property {number} alphaDormantGraceTicks Alpha 断能后进入休眠缓冲的宽限步数（0 表示立即退化）
  * @property {number} harvestThreshold     生物开采 Beta 的效率阈值
  * @property {number} initialAlphaDelaySteps 初始中心 Alpha 延迟播种步数
  * @property {number} initialAlphaRadius   初始中心 Alpha 播种半径
@@ -233,6 +234,7 @@ export const DEFAULT_PARAMS = {
     energySharingRate: 1.45,
     energySharingLimit: 1.2,
     energyDecayRate: 0.09,
+    alphaDormantGraceTicks: 0,
     harvestThreshold: 0.8,
     initialAlphaDelaySteps: 120,
     initialAlphaRadius: 3,

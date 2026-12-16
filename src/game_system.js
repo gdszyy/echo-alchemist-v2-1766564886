@@ -27,6 +27,12 @@ import {
 import { CONFIG, RELIC_DB, BOSS_DB, ENEMY_CURVE_CONFIG } from './config.js';
 import { getBossRewardPackRarity } from './data/stage_shop_catalog.js';
 import { ecaEmit, ensureNarrativeProgress } from './campaign/eca_companion.js';
+import { isCampaign100fMode } from './campaign/campaign_meta_economy.js';
+import { getCampaignModifier } from './campaign/campaign_meta_talents.js';
+import {
+    clearCampaignMarchRuntime, initializeCampaignMarchRuntime, prepareCampaignMarchBattle,
+    restoreCampaignMarchCheckpoint, saveCampaignMarchCheckpoint,
+} from './campaign/world_march_runtime.js';
 import { workshopPlaybackSteps } from './workshop_playback.js';
 import { audio } from './audio.js';
 import { loot_calcRuneDrop, loot_calcDefeatRuneDrop, loot_calcBossDeathRunes, readEnemyRelicCarrier } from './loot_system.js';
@@ -934,6 +940,9 @@ export const game_system = {
      */
     meta_setCampaignMode(mode = 'standard_20f') {
         const normalized = (mode === 'campaign_100f' || mode === 'endless_101+') ? mode : 'standard_20f';
+        if (normalized !== 'campaign_100f' && isCampaign100fMode(this)) {
+            clearCampaignMarchRuntime(this, { clearStorage: false });
+        }
         this.campaignMode = normalized;
         if (typeof document !== 'undefined') {
             const btnStd = document.getElementById('mode-btn-standard');
@@ -957,7 +966,7 @@ export const game_system = {
 
     sys_initGameStart() {
         this._runId = createRunId();
-        this.campaignMode = this.campaignMode || 'standard_20f';
+        this.campaignMode = isCampaign100fMode(this) ? 'campaign_100f' : (this.campaignMode || 'standard_20f');
         this.crystalTerrains = [];
         this.pendingGrindMaterialPacks = [];
         const np = ensureNarrativeProgress(this);
@@ -988,13 +997,17 @@ export const game_system = {
         }
 
         // 生成初始敌人（使用 combatGridTopY 确保不被顶部半透明栏遮挡）
-        const startY = this.combatGridTopY;
-        for (let i = 0; i < CONFIG.gameplay.startRows; i++) {
-            // 真实新局起手入口；最终血量由行生成末尾统一收口，避免导演和精英覆盖。
-            this.spawn_spawnEnemyRowAt(startY + i * this.enemyHeight, {
-                openingWave: true,
-                spawnRound: 1,
-            });
+        if (isCampaign100fMode(this)) {
+            prepareCampaignMarchBattle(this);
+        } else {
+            const startY = this.combatGridTopY;
+            for (let i = 0; i < CONFIG.gameplay.startRows; i++) {
+                // 真实新局起手入口；最终血量由行生成末尾统一收口，避免导演和精英覆盖。
+                this.spawn_spawnEnemyRowAt(startY + i * this.enemyHeight, {
+                    openingWave: true,
+                    spawnRound: 1,
+                });
+            }
         }
 
         // 新局首个遗物也走 round-start resolver，避免再依赖固定入口。
@@ -1043,6 +1056,10 @@ export const game_system = {
 
         // @section:reset_run_progression - 局内进度与选择态重置
         this._runTemporaryGrant = undefined;
+        clearCampaignMarchRuntime(this, { clearStorage: false });
+        if (isCampaign100fMode(this) && !this._runStateRestoreActive) {
+            initializeCampaignMarchRuntime(this, { round: 1 });
+        }
         this.meta_applyUpgrades();
 
         this.round = 1;
@@ -1376,6 +1393,15 @@ export const game_system = {
     },
 
     sys_settleRunElementRunes({ round, outcome, fragmentCredit = 0 }) {
+        if (isCampaign100fMode(this)) {
+            return {
+                ok: true,
+                receipt: {
+                    runId: this._runId || null, round, outcome, credited: [], total: 0,
+                    runeConversionFragments: 0, fragmentsCredited: 0, essenceCredited: 0,
+                },
+            };
+        }
         const runId = this._runId;
         if (!runId) return { ok: false, receipt: null };
         const account = this.saveData;
@@ -2229,7 +2255,9 @@ export const game_system = {
                     if (idx === 0) r.multicast = (r.multicast || 0) + 1;
                 });
             } else if (chosenPlan === 'alchemy') {
-                const maxSp = CONFIG.gameplay?.maxSkillPoints || 3;
+                const maxSp = isCampaign100fMode(this)
+                    ? 3 + getCampaignModifier(this, 'sp_capacity')
+                    : CONFIG.gameplay?.maxSkillPoints || 3;
                 if (typeof this.skillPoints === 'number') {
                     this.skillPoints = Math.min(maxSp, this.skillPoints + 1);
                     if (typeof this.ui_updateSkillBar === 'function') this.ui_updateSkillBar();
@@ -2343,7 +2371,9 @@ export const game_system = {
                     if (idx === 0) r.multicast = (r.multicast || 0) + 1;
                 });
             } else if (chosenPlan === 'alchemy') {
-                const maxSp = CONFIG.gameplay?.maxSkillPoints || 3;
+                const maxSp = isCampaign100fMode(this)
+                    ? 3 + getCampaignModifier(this, 'sp_capacity')
+                    : CONFIG.gameplay?.maxSkillPoints || 3;
                 if (typeof this.skillPoints === 'number') {
                     this.skillPoints = Math.min(maxSp, this.skillPoints + 1);
                 }
@@ -2765,6 +2795,7 @@ export const game_system = {
         if (enemy.active !== false || !(enemy.hp <= 0)
             || enemy._bossDeathLootDispatched || enemy._breachRewardClaimed) return;
         enemy._bossDeathLootDispatched = true;
+        if (isCampaign100fMode(this)) this.phase_recordCampaignBossDefeated(enemy);
 
         loot_calcBossDeathRunes(this, enemy).forEach((drop, index) => {
             if (!drop.runeId) return;
@@ -3166,6 +3197,7 @@ export const game_system = {
      * @description [Ver 13.1] R3 战斗结算通过时发放免费首炼券（100% 免费精炼 1 枚超凡Ⅰ阶弹，每局仅 1 次）。
      */
     sys_checkGrantFirstRefineTicket(completedRound = null) {
+        if (isCampaign100fMode(this)) return false;
         if (this.gameOver || this._runStateRestoreActive || this._firstRefineTicketGranted) return false;
         const passedR3 = Number.isFinite(completedRound)
             ? completedRound >= 3
@@ -3236,7 +3268,9 @@ export const game_system = {
             const roundNow = this.round || 1;
             if (this.firstSkillChargeUnlocked && this._lastSpGrantRound !== roundNow) {
                 this._lastSpGrantRound = roundNow;
-                const spCap = CONFIG?.gameplay?.maxSkillPoints || 3;
+                const spCap = isCampaign100fMode(this)
+                    ? 3 + getCampaignModifier(this, 'sp_capacity')
+                    : CONFIG?.gameplay?.maxSkillPoints || 3;
                 this.skillPoints = Math.min(spCap, (this.skillPoints || 0) + 1);
             }
             if (typeof this.combat_recomputeActiveSkills === 'function') {
@@ -5028,6 +5062,8 @@ export const game_system = {
         try {
             // @section:save_enemy_snapshot - 敌人与碰撞状态快照
             // --- 序列化 enemies ---
+            const march = isCampaign100fMode(this);
+            const worldMarch = march ? saveCampaignMarchCheckpoint(this) : null;
             const enemiesData = (this.enemies || []).map(e => {
                 const d = {
                     x: e.pos.x, y: e.pos.y,
@@ -5046,6 +5082,10 @@ export const game_system = {
                     _roundStartRewardQueued: !!e._roundStartRewardQueued,
                     _bossDeathLootDispatched: !!e._bossDeathLootDispatched,
                     _breachRewardClaimed: !!e._breachRewardClaimed,
+                    ...(march ? {
+                        marchEnemyId: e.marchEnemyId, marchTemplateId: e.marchTemplateId,
+                        marchEnemyElement: e.marchEnemyElement, ringId: e.ringId,
+                    } : {}),
                     isClone: !!e.isClone,
                     baseArchetype: e.baseArchetype || null,
                     gridCols: e.gridCols || 1,
@@ -5381,7 +5421,7 @@ export const game_system = {
                 pinboardBonusStage: this.pinboardBonusStage || null,
                 pinboardStartUpgradesApplied: this.pinboardStartUpgradesApplied === true,
                 pendingFusions: (this.pendingFusions || []).map(f => ({ ...f })),
-                campaignMode: this.campaignMode || 'standard_20f',
+                campaignMode: march ? 'campaign_100f' : (this.campaignMode || 'standard_20f'),
                 pendingGrindMaterialPacks: Array.isArray(this.pendingGrindMaterialPacks) ? JSON.parse(JSON.stringify(this.pendingGrindMaterialPacks)) : [],
                 narrativeProgress: ensureNarrativeProgress(this),
                 // 局内商店经济
@@ -5402,6 +5442,7 @@ export const game_system = {
                 // 技能
                 skillPoints: this.skillPoints || 0,
                 firstSkillChargeUnlocked: !!this.firstSkillChargeUnlocked,
+                ...(march ? { campaignLastSpGrantRound: this._lastSpGrantRound || 0 } : {}),
                 skillLevels: (this.skillLevels && typeof this.skillLevels === 'object') ? { ...this.skillLevels } : {},
                 activeSkills: (this.activeSkills || []).map(sk => sk.id || sk),
                 skillChargeActualValue: Number.isFinite(this.skillChargeActualValue) ? this.skillChargeActualValue : 0,
@@ -5501,6 +5542,7 @@ export const game_system = {
                 // 时间戳
                 savedAt: Date.now(),
             };
+            if (march) state.worldMarch = worldMarch;
             if (resumeWorkshopCombat) state.phase = 'combat';
             if (options?.pauseMenu && !this.sys_validateRunStatePayload(state).valid) return false;
             // @section:save_atomic_commit - 原子写入与结果反馈
@@ -5525,7 +5567,7 @@ export const game_system = {
      */
     sys_clearRunState() {
         this.sys_invalidateRunLifecycle('clear_run_state');
-        localStorage.removeItem('echo_alchemist_run_state');
+        if (!clearCampaignMarchRuntime(this)) localStorage.removeItem('echo_alchemist_run_state');
         this._shopChargeCheckpoint = null;
         this._runTemporaryGrant = undefined;
         this.meta_applyUpgrades();
@@ -5822,6 +5864,11 @@ export const game_system = {
                 this.saveData.narrativeProgress = state.narrativeProgress;
             }
             this.meta_setCampaignMode?.(this.campaignMode);
+            const march = isCampaign100fMode(this);
+            if (march) {
+                restoreCampaignMarchCheckpoint(this, state.worldMarch);
+                this.meta_applyUpgrades();
+            }
             this.runFragments = state.runFragments || 0;
             this.runShopInventory = state.runShopInventory ? JSON.parse(JSON.stringify(state.runShopInventory)) : [];
             this.runShopRefreshes = state.runShopRefreshes || 0;
@@ -5842,6 +5889,11 @@ export const game_system = {
 
             // --- 恢复技能 ---
             this.skillPoints = state.skillPoints || 0;
+            if (march) {
+                this._lastSpGrantRound = Number.isInteger(state.campaignLastSpGrantRound)
+                    ? state.campaignLastSpGrantRound
+                    : (this.firstSkillChargeUnlocked ? this.round : 0);
+            }
             this.skillChargeActualValue = Number.isFinite(state.skillChargeActualValue) ? state.skillChargeActualValue : 0;
             this.skillChargeLevel = Number.isFinite(state.skillChargeLevel) ? state.skillChargeLevel : 0;
             this.skillChargeTempValue = Number.isFinite(state.skillChargeTempValue) ? state.skillChargeTempValue : 0;
@@ -5983,8 +6035,14 @@ export const game_system = {
             // @section:load_enemy_hydration - 敌人与碰撞对象重建
             // --- 恢复 enemies ---
             this.enemies = (state.enemies || []).map(d => {
-                const e = new Enemy(d.x, d.y, d.width, d.height, d.hp, d.maxHp, d.type, d.affixes || []);
+                const e = new Enemy(d.x, d.y, d.width, d.height, d.hp, d.maxHp, d.type, d.affixes || [], march ? this : undefined);
                 e.active = d.active !== false;
+                if (march) {
+                    e.marchEnemyId = d.marchEnemyId;
+                    e.marchTemplateId = d.marchTemplateId;
+                    e.marchEnemyElement = d.marchEnemyElement;
+                    e.ringId = d.ringId;
+                }
                 e.dropTargetY = Number.isFinite(d.dropTargetY) ? d.dropTargetY : d.y;
                 e.entranceTimer = Number.isFinite(d.entranceTimer) ? d.entranceTimer : 0;
                 e._entranceStartY = Number.isFinite(d._entranceStartY) ? d._entranceStartY : e.pos.y;

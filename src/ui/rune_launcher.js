@@ -15,6 +15,7 @@
  */
 
 import { RUNE_DB, RUNEWORD_DB, STAT_DISPLAY, RARITY_DISPLAY } from '../rune_config.js';
+import { isCampaign100fMode } from '../campaign/campaign_meta_economy.js';
 import { MAX_CORE_AXIS_RUNEWORD_LEVEL, parseRuneGrid, calcRuneBaseStats, getRuneId, rune_merge, rune_reforge, getNewRunewordsOnPlacement } from '../rune_system.js';
 import { arrangeRunes } from './rune_arrangement.js';
 import { audio } from '../audio.js';
@@ -97,7 +98,7 @@ function _ui_buildRuneIconHTML(runeDef, runeLevel, extraClass = '') {
         : icon;
     const gemPips = renderRuneGemPipsHtml(lv, rarity);
 
-    return `<span class="rune-icon-frame ${rarityClass} ${lvClass}${extraClass ? ' ' + extraClass : ''}" style="${frameStyle}" aria-label="${_ui_escapeHtml(runeName)} · ${tok.name} · ${lv}级">${iconContent}${gemPips}</span>`;
+    return `<span data-rarity="${rarity}" class="rune-icon-frame ${rarityClass} ${lvClass}${extraClass ? ' ' + extraClass : ''}" style="${frameStyle}" aria-label="${_ui_escapeHtml(runeName)} · ${tok.name} · ${lv}级">${iconContent}${gemPips}</span>`;
 }
 
 function _ui_escapeHtml(value) {
@@ -451,7 +452,7 @@ export const rune_launcher_system = {
                 if (!scopeLabel) {
                     scopeLabel = document.createElement('span');
                     scopeLabel.id = 'launcher-shard-scope-label';
-                    scopeLabel.className = 'text-[9px] text-purple-200/70 ml-1 whitespace-nowrap';
+                    scopeLabel.className = 'text-[10px] text-purple-200/70 ml-1 whitespace-nowrap';
                     display.appendChild(scopeLabel);
                 }
                 if (isInRun) {
@@ -915,7 +916,7 @@ export const rune_launcher_system = {
                     <div class="min-w-0">
                         <div class="rune-picker-detail-name">${runeDef.name}</div>
                         <div class="rune-picker-detail-meta">
-                            <span class="rune-picker-pill">${rarityMeta.name || rarity}</span>
+                            <span class="rune-picker-pill ea-rarity" data-rarity="${rarity}">${rarityMeta.name || rarity}</span>
                             <span class="rune-picker-pill">${elementMeta.icon || '✦'} ${elementMeta.name || runeDef.element}</span>
                             <span class="rune-picker-pill">Lv.${runeLevel}</span>
                         </div>
@@ -946,7 +947,7 @@ export const rune_launcher_system = {
             btn.innerHTML = `
                 <span style="font-size:24px;">${_ui_buildRuneIconHTML(runeDef, runeLevel)}</span>
                 <span class="text-[10px] text-slate-300 text-center leading-tight">${runeDef.name}</span>
-                ${isTrigger ? `<span class="absolute -top-1 -right-1 bg-amber-500 text-black text-[8px] font-bold px-1 rounded-full shadow-sm">NEW</span>` : ''}
+                ${isTrigger ? `<span class="absolute -top-1 -right-1 bg-amber-500 text-black text-[10px] font-bold px-1 rounded-full shadow-sm">NEW</span>` : ''}
             `;
 
             // --- 交互逻辑 ---
@@ -1622,7 +1623,7 @@ export const rune_launcher_system = {
                     'w-full py-2 px-3 text-sm font-bold',
                     'cursor-not-allowed transition-all duration-200',
                 ].join(' ');
-                mergeBtn.style.cssText = 'background:#161b24;color:#d4dae0;border:1px dashed #3c4657;border-radius:0px;opacity:1;';
+                mergeBtn.style.cssText = 'background:var(--ea-surface-1);color:var(--ea-text-muted);border:1px dashed var(--ea-border-default);border-radius:0px;opacity:1;';
                 mergeBtn.textContent = '⚗️ 合成（需选中 3 个同 ID 同等级）';
             }
         }
@@ -1647,7 +1648,7 @@ export const rune_launcher_system = {
                     'w-full py-2 px-3 text-sm font-bold',
                     'cursor-not-allowed transition-all duration-200',
                 ].join(' ');
-                reforgeBtn.style.cssText = 'background:#161b24;color:#d4dae0;border:1px dashed #3c4657;border-radius:0px;opacity:1;';
+                reforgeBtn.style.cssText = 'background:var(--ea-surface-1);color:var(--ea-text-muted);border:1px dashed var(--ea-border-default);border-radius:0px;opacity:1;';
                 reforgeBtn.textContent = '🔮 重铸（消耗 3 个符文，获得全新符文）';
             }
         }
@@ -1681,8 +1682,8 @@ export const rune_launcher_system = {
             // 奖励公式：Lv.1 得 1 片，Lv.2 得 3 片，Lv.3 得 6 片
             const mergedLevel = result.result.level;
             const MERGE_SHARD_REWARDS = [0, 1, 3, 6]; // 索引即符文等级
-            const shardReward = MERGE_SHARD_REWARDS[Math.min(mergedLevel, 3)] || 1;
-            this.meta_addCurrency(shardReward);
+            const shardReward = isCampaign100fMode(this) ? 0 : (MERGE_SHARD_REWARDS[Math.min(mergedLevel, 3)] || 1);
+            if (shardReward) this.meta_addCurrency(shardReward);
 
             // 合成动画：符文碎片从合成按钮飞向局外货币显示区
             const mergeBtn = document.getElementById('rune-merge-btn');
@@ -1705,7 +1706,7 @@ export const rune_launcher_system = {
             }
 
             this._ui_showRuneActionResult(
-                `⚗️ 合成成功！获得 ${runeName} Lv.${mergedLevel}，+${shardReward} 🔮 局外符文碎片`,
+                `⚗️ 合成成功！获得 ${runeName} Lv.${mergedLevel}${shardReward ? `，+${shardReward} 🔮 局外符文碎片` : ''}`,
                 'success'
             );
             // @section:rune_merge_audio - 符文合成成功音效（880Hz 较响，强调成功感）
@@ -2733,7 +2734,7 @@ export const rune_launcher_system = {
             });
             confirmBtn.disabled = true;
             confirmBtn.className = 'w-full py-2 px-3 text-sm font-bold cursor-not-allowed transition-all duration-200';
-            confirmBtn.style.cssText = 'background:#161b24;color:#d4dae0;border:1px dashed #3c4657;border-radius:0px;opacity:1;';
+            confirmBtn.style.cssText = 'background:var(--ea-surface-1);color:var(--ea-text-muted);border:1px dashed var(--ea-border-default);border-radius:0px;opacity:1;';
             confirmBtn.textContent = '⏳ 继续投料';
             return;
         }
@@ -2756,7 +2757,7 @@ export const rune_launcher_system = {
             });
             confirmBtn.disabled = true;
             confirmBtn.className = 'w-full py-2 px-3 text-sm font-bold cursor-not-allowed transition-all duration-200';
-            confirmBtn.style.cssText = 'background:#161b24;color:#d4dae0;border:1px dashed #3c4657;border-radius:0px;opacity:1;';
+            confirmBtn.style.cssText = 'background:var(--ea-surface-1);color:var(--ea-text-muted);border:1px dashed var(--ea-border-default);border-radius:0px;opacity:1;';
             confirmBtn.textContent = '⏳ 调整法阵';
             return;
         }
@@ -2802,7 +2803,7 @@ export const rune_launcher_system = {
                 });
                 confirmBtn.disabled = true;
                 confirmBtn.className = 'w-full py-2 px-3 text-sm font-bold cursor-not-allowed transition-all duration-200';
-                confirmBtn.style.cssText = 'background:#161b24;color:#d4dae0;border:1px dashed #3c4657;border-radius:0px;opacity:1;';
+                confirmBtn.style.cssText = 'background:var(--ea-surface-1);color:var(--ea-text-muted);border:1px dashed var(--ea-border-default);border-radius:0px;opacity:1;';
                 confirmBtn.textContent = '继续投料';
                 return;
             }
@@ -3151,7 +3152,7 @@ export const rune_launcher_system = {
             const info = cellRuneMap.get(idx);
             const isCenter = idx === 4;
             if (!info) {
-                return `<span class="codex-mini-cell ${isCenter ? 'is-center-empty' : ''}" data-grid-idx="${idx}" style="position:relative;display:flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:5px;background:rgba(15,23,42,0.85);border:1px solid rgba(71,85,105,0.55);font-size:9px;color:#475569;">${isCenter && !isLoose ? '✦' : '·'}</span>`;
+                return `<span class="codex-mini-cell ${isCenter ? 'is-center-empty' : ''}" data-grid-idx="${idx}" style="position:relative;display:flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:5px;background:rgba(15,23,42,0.85);border:1px solid rgba(71,85,105,0.55);font-size:10px;color:var(--ea-text-muted);">${isCenter && !isLoose ? '✦' : '·'}</span>`;
             }
             const dotColor = info.hasMaterial ? '#4ade80' : '#f87171';
             const cellBg = info.isCore
@@ -3184,7 +3185,7 @@ export const rune_launcher_system = {
                     </svg>
                     ${cellsHtml}
                 </div>
-                <span style="font-size:9px;font-weight:800;color:${isActive ? '#6ee7b7' : '#cbd5e1'};white-space:nowrap;">${formationTag}</span>
+                <span style="font-size:10px;font-weight:800;color:${isActive ? '#6ee7b7' : '#cbd5e1'};white-space:nowrap;">${formationTag}</span>
             </div>
         `;
     },

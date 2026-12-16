@@ -1,0 +1,3229 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "晶石生态｜单个实体的已解析器官与材料配方",
+  "description": "业务输入是一张配方，不是整张目录。x-taxonomy 提供中文释义、分枝与表面通道。按 x-resolutionOrder 求值；JSON 成员本身无先后。examples 可直接逐张验证。",
+  "type": "object",
+  "properties": {
+    "id": {"type":"string","pattern":"^[a-z][a-z0-9_]*$"},
+    "name": {"$ref":"#/$defs/text"},
+    "environment": {"$ref":"#/$defs/environment"},
+    "lineage": {"$ref":"#/$defs/lineage"},
+    "strategy": {"$ref":"#/$defs/strategy"},
+    "organs": {"$ref":"#/$defs/organs"},
+    "interaction": {"$ref":"#/$defs/interaction"},
+    "finish": {"$ref":"#/$defs/text"},
+    "detailRegion": {"$ref":"#/$defs/text"},
+    "variation": {"$ref":"#/$defs/variation"}
+  },
+  "required": ["id","name","environment","lineage","strategy","organs","interaction","finish","detailRegion","variation"],
+  "additionalProperties": false,
+  "$defs": {
+    "text": {"type":"string","minLength":2,"pattern":"\\S"},
+    "pressure": {"enum":["cold","heat","temperate","wind","storm","thin","salt","flux","dust","ruins"]},
+    "strategy": {"enum":["mimic","warn","hijack","mutual","barrier","ambush","group","disperse"]},
+    "organ": {
+      "enum": [
+        "thermal_root",
+        "storm_rod",
+        "thermal_fin",
+        "resonator",
+        "salt_glaze",
+        "heat_sac",
+        "pressure_vent",
+        "ground_tail",
+        "barrier_shell",
+        "anchor",
+        "turntable",
+        "limb",
+        "diaphragm",
+        "wind_vane",
+        "mantle",
+        "thorn",
+        "refract",
+        "film",
+        "signal",
+        "hammer",
+        "dart",
+        "drum",
+        "etch_sac",
+        "tuner",
+        "spore",
+        "vein_root",
+        "probe",
+        "exchange"
+      ]
+    },
+    "version": {"enum":["V1","V2","V3"]},
+    "stock": {
+      "enum": [
+        "basalt",
+        "obsidian",
+        "sea_salt",
+        "ice",
+        "copper_iron_ore",
+        "beta_ore",
+        "active_vein",
+        "forged_iron",
+        "brass",
+        "ceramic",
+        "coil",
+        "bone",
+        "chitin",
+        "horn",
+        "fossil_wood",
+        "shell_lime",
+        "silicon_skin",
+        "sea_flesh",
+        "fungus"
+      ]
+    },
+    "join": {"enum":["adhesion","assembly","remodeling","parasitism"]},
+    "lineage": {"enum":["local_biota","symbiont_tribe","alpha","city_guard"]},
+    "environment": {
+      "type": "object",
+      "properties": {
+        "pressure": {"$ref":"#/$defs/pressure"},
+        "ring": {"enum":["ring_coast","ring_outer","ring_alpha","ring_beta","ring_core"]},
+        "patch": {"$ref":"#/$defs/text"},
+        "localStock": {
+          "type": "object",
+          "properties": {
+            "basalt": {"$ref":"#/$defs/text"},
+            "obsidian": {"$ref":"#/$defs/text"},
+            "sea_salt": {"$ref":"#/$defs/text"},
+            "ice": {"$ref":"#/$defs/text"},
+            "copper_iron_ore": {"$ref":"#/$defs/text"},
+            "beta_ore": {"$ref":"#/$defs/text"},
+            "active_vein": {"$ref":"#/$defs/text"},
+            "forged_iron": {"$ref":"#/$defs/text"},
+            "brass": {"$ref":"#/$defs/text"},
+            "ceramic": {"$ref":"#/$defs/text"},
+            "coil": {"$ref":"#/$defs/text"},
+            "bone": {"$ref":"#/$defs/text"},
+            "chitin": {"$ref":"#/$defs/text"},
+            "horn": {"$ref":"#/$defs/text"},
+            "fossil_wood": {"$ref":"#/$defs/text"},
+            "shell_lime": {"$ref":"#/$defs/text"},
+            "silicon_skin": {"$ref":"#/$defs/text"},
+            "sea_flesh": {"$ref":"#/$defs/text"},
+            "fungus": {"$ref":"#/$defs/text"}
+          },
+          "required": [],
+          "additionalProperties": false,
+          "minProperties": 1
+        }
+      },
+      "required": ["pressure","ring","patch","localStock"],
+      "additionalProperties": false
+    },
+    "binding": {
+      "type": "object",
+      "properties": {
+        "version": {"$ref":"#/$defs/version"},
+        "stock": {"$ref":"#/$defs/stock"},
+        "join": {"$ref":"#/$defs/join"},
+        "contact": {"$ref":"#/$defs/text"}
+      },
+      "required": ["version","stock","join","contact"],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {"properties":{"stock":{"const":"basalt"}},"required":["stock"]},
+          "then": {"properties":{"join":{"enum":["adhesion","assembly","remodeling","parasitism"]}},"required":["join"]}
+        },
+        {
+          "if": {"properties":{"stock":{"const":"obsidian"}},"required":["stock"]},
+          "then": {"properties":{"join":{"enum":["adhesion","assembly","remodeling"]}},"required":["join"]}
+        },
+        {
+          "if": {"properties":{"stock":{"const":"sea_salt"}},"required":["stock"]},
+          "then": {"properties":{"join":{"enum":["adhesion"]}},"required":["join"]}
+        },
+        {
+          "if": {"properties":{"stock":{"const":"ice"}},"required":["stock"]},
+          "then": {"properties":{"join":{"enum":["adhesion","assembly"]}},"required":["join"]}
+        },
+        {
+          "if": {"properties":{"stock":{"const":"copper_iron_ore"}},"required":["stock"]},
+          "then": {"properties":{"join":{"enum":["adhesion","assembly","remodeling","parasitism"]}},"required":["join"]}
+        },
+        {
+          "if": {"properties":{"stock":{"const":"beta_ore"}},"required":["stock"]},
+          "then": {"properties":{"join":{"enum":["adhesion","assembly","remodeling","parasitism"]}},"required":["join"]}
+        },
+        {
+          "if": {"properties":{"stock":{"const":"active_vein"}},"required":["stock"]},
+          "then": {"properties":{"join":{"enum":["adhesion","remodeling","parasitism"]}},"required":["join"]}
+        },
+        {
+          "if": {"properties":{"stock":{"const":"forged_iron"}},"required":["stock"]},
+          "then": {"properties":{"join":{"enum":["adhesion","assembly","remodeling","parasitism"]}},"required":["join"]}
+        },
+        {
+          "if": {"properties":{"stock":{"const":"brass"}},"required":["stock"]},
+          "then": {"properties":{"join":{"enum":["adhesion","assembly","remodeling","parasitism"]}},"required":["join"]}
+        },
+        {
+          "if": {"properties":{"stock":{"const":"ceramic"}},"required":["stock"]},
+          "then": {"properties":{"join":{"enum":["adhesion","assembly","remodeling","parasitism"]}},"required":["join"]}
+        },
+        {
+          "if": {"properties":{"stock":{"const":"coil"}},"required":["stock"]},
+          "then": {"properties":{"join":{"enum":["adhesion","assembly","remodeling","parasitism"]}},"required":["join"]}
+        },
+        {
+          "if": {"properties":{"stock":{"const":"bone"}},"required":["stock"]},
+          "then": {"properties":{"join":{"enum":["adhesion","assembly","remodeling","parasitism"]}},"required":["join"]}
+        },
+        {
+          "if": {"properties":{"stock":{"const":"chitin"}},"required":["stock"]},
+          "then": {"properties":{"join":{"enum":["adhesion","assembly","remodeling","parasitism"]}},"required":["join"]}
+        },
+        {
+          "if": {"properties":{"stock":{"const":"horn"}},"required":["stock"]},
+          "then": {"properties":{"join":{"enum":["adhesion","assembly","remodeling","parasitism"]}},"required":["join"]}
+        },
+        {
+          "if": {"properties":{"stock":{"const":"fossil_wood"}},"required":["stock"]},
+          "then": {"properties":{"join":{"enum":["adhesion","assembly","remodeling","parasitism"]}},"required":["join"]}
+        },
+        {
+          "if": {"properties":{"stock":{"const":"shell_lime"}},"required":["stock"]},
+          "then": {"properties":{"join":{"enum":["adhesion","assembly","remodeling","parasitism"]}},"required":["join"]}
+        },
+        {
+          "if": {"properties":{"stock":{"const":"silicon_skin"}},"required":["stock"]},
+          "then": {"properties":{"join":{"enum":["adhesion","assembly","remodeling","parasitism"]}},"required":["join"]}
+        },
+        {
+          "if": {"properties":{"stock":{"const":"sea_flesh"}},"required":["stock"]},
+          "then": {"properties":{"join":{"enum":["adhesion","assembly","remodeling","parasitism"]}},"required":["join"]}
+        },
+        {
+          "if": {"properties":{"stock":{"const":"fungus"}},"required":["stock"]},
+          "then": {"properties":{"join":{"enum":["adhesion","assembly","remodeling","parasitism"]}},"required":["join"]}
+        }
+      ]
+    },
+    "organs": {
+      "type": "object",
+      "properties": {
+        "thermal_root": {"$ref":"#/$defs/binding"},
+        "storm_rod": {"$ref":"#/$defs/binding"},
+        "thermal_fin": {"$ref":"#/$defs/binding"},
+        "resonator": {"$ref":"#/$defs/binding"},
+        "salt_glaze": {"$ref":"#/$defs/binding"},
+        "heat_sac": {"$ref":"#/$defs/binding"},
+        "pressure_vent": {"$ref":"#/$defs/binding"},
+        "ground_tail": {"$ref":"#/$defs/binding"},
+        "barrier_shell": {"$ref":"#/$defs/binding"},
+        "anchor": {"$ref":"#/$defs/binding"},
+        "turntable": {"$ref":"#/$defs/binding"},
+        "limb": {"$ref":"#/$defs/binding"},
+        "diaphragm": {"$ref":"#/$defs/binding"},
+        "wind_vane": {"$ref":"#/$defs/binding"},
+        "mantle": {"$ref":"#/$defs/binding"},
+        "thorn": {"$ref":"#/$defs/binding"},
+        "refract": {"$ref":"#/$defs/binding"},
+        "film": {"$ref":"#/$defs/binding"},
+        "signal": {"$ref":"#/$defs/binding"},
+        "hammer": {"$ref":"#/$defs/binding"},
+        "dart": {"$ref":"#/$defs/binding"},
+        "drum": {"$ref":"#/$defs/binding"},
+        "etch_sac": {"$ref":"#/$defs/binding"},
+        "tuner": {"$ref":"#/$defs/binding"},
+        "spore": {"$ref":"#/$defs/binding"},
+        "vein_root": {"$ref":"#/$defs/binding"},
+        "probe": {"$ref":"#/$defs/binding"},
+        "exchange": {"$ref":"#/$defs/binding"}
+      },
+      "required": [],
+      "additionalProperties": false,
+      "minProperties": 1
+    },
+    "interaction": {
+      "type": "object",
+      "properties": {
+        "target": {"enum":["none","living_partner","open_relay"]},
+        "selection": {"$ref":"#/$defs/text"},
+        "powerAndMotion": {"$ref":"#/$defs/text"},
+        "counterplay": {"$ref":"#/$defs/text"}
+      },
+      "required": ["target","selection","powerAndMotion","counterplay"],
+      "additionalProperties": false
+    },
+    "variation": {
+      "type": "object",
+      "properties": {
+        "seed": {"type":"integer","minimum":0,"maximum":4294967295},
+        "target": {"$ref":"#/$defs/organ"},
+        "grainOffsetPx": {"type":"integer","minimum":0,"maximum":1},
+        "roughnessBias": {"type":"number","minimum":-0.02,"maximum":0.02},
+        "wearDots": {"type":"integer","minimum":0,"maximum":2}
+      },
+      "required": ["seed","target","grainOffsetPx","roughnessBias","wearDots"],
+      "additionalProperties": false
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {"environment":{"properties":{"pressure":{"const":"cold"}},"required":["pressure"]}},
+        "required": ["environment"]
+      },
+      "then": {
+        "oneOf": [
+          {
+            "properties": {"strategy":{"const":"barrier"}},
+            "required": ["strategy"],
+            "anyOf": [
+              {
+                "properties": {
+                  "organs": {
+                    "properties": {"barrier_shell":{"properties":{"version":{"enum":["V2"]}},"required":["version"]}},
+                    "required": ["barrier_shell"]
+                  }
+                },
+                "required": ["organs"]
+              },
+              {
+                "properties": {
+                  "organs": {
+                    "properties": {"heat_sac":{"properties":{"version":{"enum":["V1"]}},"required":["version"]}},
+                    "required": ["heat_sac"]
+                  }
+                },
+                "required": ["organs"]
+              }
+            ]
+          },
+          {
+            "properties": {"strategy":{"const":"ambush"}},
+            "required": ["strategy"],
+            "anyOf": [
+              {
+                "properties": {
+                  "organs": {"properties":{"limb":{"properties":{"version":{"enum":["V2"]}},"required":["version"]}},"required":["limb"]}
+                },
+                "required": ["organs"]
+              },
+              {
+                "properties": {
+                  "organs": {"properties":{"film":{"properties":{"version":{"enum":["V1"]}},"required":["version"]}},"required":["film"]}
+                },
+                "required": ["organs"]
+              }
+            ]
+          },
+          {
+            "properties": {"strategy":{"const":"group"}},
+            "required": ["strategy"],
+            "anyOf": [
+              {
+                "properties": {
+                  "organs": {"properties":{"drum":{"properties":{"version":{"enum":["V2"]}},"required":["version"]}},"required":["drum"]}
+                },
+                "required": ["organs"]
+              },
+              {
+                "properties": {
+                  "organs": {
+                    "properties": {"resonator":{"properties":{"version":{"enum":["V2"]}},"required":["version"]}},
+                    "required": ["resonator"]
+                  }
+                },
+                "required": ["organs"]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {"environment":{"properties":{"pressure":{"const":"heat"}},"required":["pressure"]}},
+        "required": ["environment"]
+      },
+      "then": {
+        "oneOf": [
+          {
+            "properties": {"strategy":{"const":"barrier"}},
+            "required": ["strategy"],
+            "anyOf": [
+              {
+                "properties": {
+                  "organs": {
+                    "properties": {"thermal_fin":{"properties":{"version":{"enum":["V2"]}},"required":["version"]}},
+                    "required": ["thermal_fin"]
+                  }
+                },
+                "required": ["organs"]
+              },
+              {
+                "properties": {
+                  "organs": {
+                    "properties": {"heat_sac":{"properties":{"version":{"enum":["V2"]}},"required":["version"]}},
+                    "required": ["heat_sac"]
+                  }
+                },
+                "required": ["organs"]
+              }
+            ]
+          },
+          {
+            "properties": {"strategy":{"const":"mutual"}},
+            "required": ["strategy"],
+            "anyOf": [
+              {
+                "properties": {
+                  "organs": {
+                    "properties": {"exchange":{"properties":{"version":{"enum":["V2"]}},"required":["version"]}},
+                    "required": ["exchange"]
+                  }
+                },
+                "required": ["organs"]
+              },
+              {
+                "properties": {
+                  "organs": {
+                    "properties": {"exchange":{"properties":{"version":{"enum":["V3"]}},"required":["version"]}},
+                    "required": ["exchange"]
+                  }
+                },
+                "required": ["organs"]
+              }
+            ]
+          },
+          {
+            "properties": {"strategy":{"const":"ambush"}},
+            "required": ["strategy"],
+            "anyOf": [
+              {
+                "properties": {
+                  "organs": {"properties":{"limb":{"properties":{"version":{"enum":["V1"]}},"required":["version"]}},"required":["limb"]}
+                },
+                "required": ["organs"]
+              },
+              {
+                "properties": {
+                  "organs": {"properties":{"mantle":{"properties":{"version":{"enum":["V1"]}},"required":["version"]}},"required":["mantle"]}
+                },
+                "required": ["organs"]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {"environment":{"properties":{"pressure":{"const":"temperate"}},"required":["pressure"]}},
+        "required": ["environment"]
+      },
+      "then": {
+        "oneOf": [
+          {
+            "properties": {"strategy":{"const":"mimic"}},
+            "required": ["strategy"],
+            "anyOf": [
+              {
+                "properties": {
+                  "organs": {"properties":{"mantle":{"properties":{"version":{"enum":["V1"]}},"required":["version"]}},"required":["mantle"]}
+                },
+                "required": ["organs"]
+              },
+              {
+                "properties": {
+                  "organs": {"properties":{"film":{"properties":{"version":{"enum":["V2"]}},"required":["version"]}},"required":["film"]}
+                },
+                "required": ["organs"]
+              }
+            ]
+          },
+          {
+            "properties": {"strategy":{"const":"warn"}},
+            "required": ["strategy"],
+            "anyOf": [
+              {
+                "properties": {
+                  "organs": {"properties":{"thorn":{"properties":{"version":{"enum":["V2"]}},"required":["version"]}},"required":["thorn"]}
+                },
+                "required": ["organs"]
+              },
+              {
+                "properties": {
+                  "organs": {"properties":{"signal":{"properties":{"version":{"enum":["V2"]}},"required":["version"]}},"required":["signal"]}
+                },
+                "required": ["organs"]
+              }
+            ]
+          },
+          {
+            "properties": {"strategy":{"const":"disperse"}},
+            "required": ["strategy"],
+            "anyOf": [
+              {
+                "properties": {
+                  "organs": {"properties":{"spore":{"properties":{"version":{"enum":["V1"]}},"required":["version"]}},"required":["spore"]}
+                },
+                "required": ["organs"]
+              },
+              {
+                "properties": {
+                  "organs": {"properties":{"spore":{"properties":{"version":{"enum":["V2"]}},"required":["version"]}},"required":["spore"]}
+                },
+                "required": ["organs"]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {"environment":{"properties":{"pressure":{"const":"wind"}},"required":["pressure"]}},
+        "required": ["environment"]
+      },
+      "then": {
+        "oneOf": [
+          {
+            "properties": {"strategy":{"const":"barrier"}},
+            "required": ["strategy"],
+            "anyOf": [
+              {
+                "properties": {
+                  "organs": {"properties":{"anchor":{"properties":{"version":{"enum":["V2"]}},"required":["version"]}},"required":["anchor"]}
+                },
+                "required": ["organs"]
+              },
+              {
+                "properties": {
+                  "organs": {
+                    "properties": {"wind_vane":{"properties":{"version":{"enum":["V2"]}},"required":["version"]}},
+                    "required": ["wind_vane"]
+                  }
+                },
+                "required": ["organs"]
+              }
+            ]
+          },
+          {
+            "properties": {"strategy":{"const":"group"}},
+            "required": ["strategy"],
+            "anyOf": [
+              {
+                "properties": {
+                  "organs": {"properties":{"drum":{"properties":{"version":{"enum":["V2"]}},"required":["version"]}},"required":["drum"]}
+                },
+                "required": ["organs"]
+              },
+              {
+                "properties": {
+                  "organs": {
+                    "properties": {"resonator":{"properties":{"version":{"enum":["V2"]}},"required":["version"]}},
+                    "required": ["resonator"]
+                  }
+                },
+                "required": ["organs"]
+              }
+            ]
+          },
+          {
+            "properties": {"strategy":{"const":"disperse"}},
+            "required": ["strategy"],
+            "anyOf": [
+              {
+                "properties": {
+                  "organs": {"properties":{"spore":{"properties":{"version":{"enum":["V2"]}},"required":["version"]}},"required":["spore"]}
+                },
+                "required": ["organs"]
+              },
+              {
+                "properties": {
+                  "organs": {"properties":{"spore":{"properties":{"version":{"enum":["V1"]}},"required":["version"]}},"required":["spore"]}
+                },
+                "required": ["organs"]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {"environment":{"properties":{"pressure":{"const":"storm"}},"required":["pressure"]}},
+        "required": ["environment"]
+      },
+      "then": {
+        "oneOf": [
+          {
+            "properties": {"strategy":{"const":"barrier"}},
+            "required": ["strategy"],
+            "anyOf": [
+              {
+                "properties": {
+                  "organs": {
+                    "properties": {"ground_tail":{"properties":{"version":{"enum":["V2"]}},"required":["version"]}},
+                    "required": ["ground_tail"]
+                  }
+                },
+                "required": ["organs"]
+              },
+              {
+                "properties": {
+                  "organs": {
+                    "properties": {"storm_rod":{"properties":{"version":{"enum":["V3"]}},"required":["version"]}},
+                    "required": ["storm_rod"]
+                  }
+                },
+                "required": ["organs"]
+              }
+            ]
+          },
+          {
+            "properties": {"strategy":{"const":"ambush"}},
+            "required": ["strategy"],
+            "anyOf": [
+              {
+                "properties": {
+                  "organs": {"properties":{"limb":{"properties":{"version":{"enum":["V2"]}},"required":["version"]}},"required":["limb"]}
+                },
+                "required": ["organs"]
+              },
+              {
+                "properties": {
+                  "organs": {"properties":{"mantle":{"properties":{"version":{"enum":["V1"]}},"required":["version"]}},"required":["mantle"]}
+                },
+                "required": ["organs"]
+              }
+            ]
+          },
+          {
+            "properties": {"strategy":{"const":"group"}},
+            "required": ["strategy"],
+            "anyOf": [
+              {
+                "properties": {
+                  "organs": {"properties":{"drum":{"properties":{"version":{"enum":["V2"]}},"required":["version"]}},"required":["drum"]}
+                },
+                "required": ["organs"]
+              },
+              {
+                "properties": {
+                  "organs": {
+                    "properties": {"resonator":{"properties":{"version":{"enum":["V2"]}},"required":["version"]}},
+                    "required": ["resonator"]
+                  }
+                },
+                "required": ["organs"]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {"environment":{"properties":{"pressure":{"const":"thin"}},"required":["pressure"]}},
+        "required": ["environment"]
+      },
+      "then": {
+        "oneOf": [
+          {
+            "properties": {"strategy":{"const":"barrier"}},
+            "required": ["strategy"],
+            "anyOf": [
+              {
+                "properties": {
+                  "organs": {
+                    "properties": {"pressure_vent":{"properties":{"version":{"enum":["V2"]}},"required":["version"]}},
+                    "required": ["pressure_vent"]
+                  }
+                },
+                "required": ["organs"]
+              },
+              {
+                "properties": {
+                  "organs": {
+                    "properties": {"barrier_shell":{"properties":{"version":{"enum":["V3"]}},"required":["version"]}},
+                    "required": ["barrier_shell"]
+                  }
+                },
+                "required": ["organs"]
+              }
+            ]
+          },
+          {
+            "properties": {"strategy":{"const":"mutual"}},
+            "required": ["strategy"],
+            "anyOf": [
+              {
+                "properties": {
+                  "organs": {
+                    "properties": {"exchange":{"properties":{"version":{"enum":["V3"]}},"required":["version"]}},
+                    "required": ["exchange"]
+                  }
+                },
+                "required": ["organs"]
+              },
+              {
+                "properties": {
+                  "organs": {
+                    "properties": {"exchange":{"properties":{"version":{"enum":["V1"]}},"required":["version"]}},
+                    "required": ["exchange"]
+                  }
+                },
+                "required": ["organs"]
+              }
+            ]
+          },
+          {
+            "properties": {"strategy":{"const":"ambush"}},
+            "required": ["strategy"],
+            "anyOf": [
+              {
+                "properties": {
+                  "organs": {
+                    "properties": {"resonator":{"properties":{"version":{"enum":["V1"]}},"required":["version"]}},
+                    "required": ["resonator"]
+                  }
+                },
+                "required": ["organs"]
+              },
+              {
+                "properties": {
+                  "organs": {"properties":{"limb":{"properties":{"version":{"enum":["V1"]}},"required":["version"]}},"required":["limb"]}
+                },
+                "required": ["organs"]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {"environment":{"properties":{"pressure":{"const":"salt"}},"required":["pressure"]}},
+        "required": ["environment"]
+      },
+      "then": {
+        "oneOf": [
+          {
+            "properties": {"strategy":{"const":"barrier"}},
+            "required": ["strategy"],
+            "anyOf": [
+              {
+                "properties": {
+                  "organs": {
+                    "properties": {"salt_glaze":{"properties":{"version":{"enum":["V2"]}},"required":["version"]}},
+                    "required": ["salt_glaze"]
+                  }
+                },
+                "required": ["organs"]
+              },
+              {
+                "properties": {
+                  "organs": {
+                    "properties": {"salt_glaze":{"properties":{"version":{"enum":["V3"]}},"required":["version"]}},
+                    "required": ["salt_glaze"]
+                  }
+                },
+                "required": ["organs"]
+              }
+            ]
+          },
+          {
+            "properties": {"strategy":{"const":"ambush"}},
+            "required": ["strategy"],
+            "anyOf": [
+              {
+                "properties": {
+                  "organs": {"properties":{"limb":{"properties":{"version":{"enum":["V2"]}},"required":["version"]}},"required":["limb"]}
+                },
+                "required": ["organs"]
+              },
+              {
+                "properties": {
+                  "organs": {"properties":{"mantle":{"properties":{"version":{"enum":["V1"]}},"required":["version"]}},"required":["mantle"]}
+                },
+                "required": ["organs"]
+              }
+            ]
+          },
+          {
+            "properties": {"strategy":{"const":"mutual"}},
+            "required": ["strategy"],
+            "anyOf": [
+              {
+                "properties": {
+                  "organs": {
+                    "properties": {"exchange":{"properties":{"version":{"enum":["V2"]}},"required":["version"]}},
+                    "required": ["exchange"]
+                  }
+                },
+                "required": ["organs"]
+              },
+              {
+                "properties": {
+                  "organs": {
+                    "properties": {"exchange":{"properties":{"version":{"enum":["V3"]}},"required":["version"]}},
+                    "required": ["exchange"]
+                  }
+                },
+                "required": ["organs"]
+              }
+            ]
+          },
+          {
+            "properties": {"strategy":{"const":"warn"}},
+            "required": ["strategy"],
+            "anyOf": [
+              {
+                "properties": {
+                  "organs": {"properties":{"thorn":{"properties":{"version":{"enum":["V2"]}},"required":["version"]}},"required":["thorn"]}
+                },
+                "required": ["organs"]
+              },
+              {
+                "properties": {
+                  "organs": {"properties":{"signal":{"properties":{"version":{"enum":["V1"]}},"required":["version"]}},"required":["signal"]}
+                },
+                "required": ["organs"]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {"environment":{"properties":{"pressure":{"const":"flux"}},"required":["pressure"]}},
+        "required": ["environment"]
+      },
+      "then": {
+        "oneOf": [
+          {
+            "properties": {"strategy":{"const":"barrier"}},
+            "required": ["strategy"],
+            "anyOf": [
+              {
+                "properties": {
+                  "organs": {
+                    "properties": {"refract":{"properties":{"version":{"enum":["V2"]}},"required":["version"]}},
+                    "required": ["refract"]
+                  }
+                },
+                "required": ["organs"]
+              },
+              {
+                "properties": {
+                  "organs": {
+                    "properties": {"refract":{"properties":{"version":{"enum":["V3"]}},"required":["version"]}},
+                    "required": ["refract"]
+                  }
+                },
+                "required": ["organs"]
+              }
+            ]
+          },
+          {
+            "properties": {"strategy":{"const":"warn"}},
+            "required": ["strategy"],
+            "anyOf": [
+              {
+                "properties": {
+                  "organs": {"properties":{"thorn":{"properties":{"version":{"enum":["V3"]}},"required":["version"]}},"required":["thorn"]}
+                },
+                "required": ["organs"]
+              },
+              {
+                "properties": {
+                  "organs": {"properties":{"signal":{"properties":{"version":{"enum":["V3"]}},"required":["version"]}},"required":["signal"]}
+                },
+                "required": ["organs"]
+              }
+            ]
+          },
+          {
+            "properties": {"strategy":{"const":"disperse"}},
+            "required": ["strategy"],
+            "anyOf": [
+              {
+                "properties": {
+                  "organs": {"properties":{"spore":{"properties":{"version":{"enum":["V3"]}},"required":["version"]}},"required":["spore"]}
+                },
+                "required": ["organs"]
+              },
+              {
+                "properties": {
+                  "organs": {
+                    "properties": {"vein_root":{"properties":{"version":{"enum":["V2"]}},"required":["version"]}},
+                    "required": ["vein_root"]
+                  }
+                },
+                "required": ["organs"]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {"environment":{"properties":{"pressure":{"const":"dust"}},"required":["pressure"]}},
+        "required": ["environment"]
+      },
+      "then": {
+        "oneOf": [
+          {
+            "properties": {"strategy":{"const":"group"}},
+            "required": ["strategy"],
+            "anyOf": [
+              {
+                "properties": {
+                  "organs": {
+                    "properties": {"resonator":{"properties":{"version":{"enum":["V2"]}},"required":["version"]}},
+                    "required": ["resonator"]
+                  }
+                },
+                "required": ["organs"]
+              },
+              {
+                "properties": {
+                  "organs": {"properties":{"drum":{"properties":{"version":{"enum":["V2"]}},"required":["version"]}},"required":["drum"]}
+                },
+                "required": ["organs"]
+              }
+            ]
+          },
+          {
+            "properties": {"strategy":{"const":"ambush"}},
+            "required": ["strategy"],
+            "anyOf": [
+              {
+                "properties": {
+                  "organs": {"properties":{"limb":{"properties":{"version":{"enum":["V2"]}},"required":["version"]}},"required":["limb"]}
+                },
+                "required": ["organs"]
+              },
+              {
+                "properties": {
+                  "organs": {
+                    "properties": {"resonator":{"properties":{"version":{"enum":["V1"]}},"required":["version"]}},
+                    "required": ["resonator"]
+                  }
+                },
+                "required": ["organs"]
+              }
+            ]
+          },
+          {
+            "properties": {"strategy":{"const":"mimic"}},
+            "required": ["strategy"],
+            "anyOf": [
+              {
+                "properties": {
+                  "organs": {"properties":{"mantle":{"properties":{"version":{"enum":["V1"]}},"required":["version"]}},"required":["mantle"]}
+                },
+                "required": ["organs"]
+              },
+              {
+                "properties": {
+                  "organs": {"properties":{"film":{"properties":{"version":{"enum":["V1"]}},"required":["version"]}},"required":["film"]}
+                },
+                "required": ["organs"]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {"environment":{"properties":{"pressure":{"const":"ruins"}},"required":["pressure"]}},
+        "required": ["environment"]
+      },
+      "then": {
+        "oneOf": [
+          {
+            "properties": {"strategy":{"const":"mimic"}},
+            "required": ["strategy"],
+            "anyOf": [
+              {
+                "properties": {
+                  "organs": {"properties":{"mantle":{"properties":{"version":{"enum":["V2"]}},"required":["version"]}},"required":["mantle"]}
+                },
+                "required": ["organs"]
+              },
+              {
+                "properties": {
+                  "organs": {"properties":{"film":{"properties":{"version":{"enum":["V1"]}},"required":["version"]}},"required":["film"]}
+                },
+                "required": ["organs"]
+              }
+            ]
+          },
+          {
+            "properties": {"strategy":{"const":"hijack"}},
+            "required": ["strategy"],
+            "anyOf": [
+              {
+                "properties": {
+                  "organs": {"properties":{"probe":{"properties":{"version":{"enum":["V2"]}},"required":["version"]}},"required":["probe"]}
+                },
+                "required": ["organs"]
+              },
+              {
+                "properties": {
+                  "organs": {"properties":{"tuner":{"properties":{"version":{"enum":["V2"]}},"required":["version"]}},"required":["tuner"]}
+                },
+                "required": ["organs"]
+              },
+              {
+                "properties": {
+                  "organs": {"properties":{"tuner":{"properties":{"version":{"enum":["V3"]}},"required":["version"]}},"required":["tuner"]}
+                },
+                "required": ["organs"]
+              },
+              {
+                "properties": {
+                  "organs": {"properties":{"probe":{"properties":{"version":{"enum":["V3"]}},"required":["version"]}},"required":["probe"]}
+                },
+                "required": ["organs"]
+              }
+            ]
+          },
+          {
+            "properties": {"strategy":{"const":"mutual"}},
+            "required": ["strategy"],
+            "anyOf": [
+              {
+                "properties": {
+                  "organs": {
+                    "properties": {"exchange":{"properties":{"version":{"enum":["V1"]}},"required":["version"]}},
+                    "required": ["exchange"]
+                  }
+                },
+                "required": ["organs"]
+              },
+              {
+                "properties": {
+                  "organs": {
+                    "properties": {"exchange":{"properties":{"version":{"enum":["V2"]}},"required":["version"]}},
+                    "required": ["exchange"]
+                  }
+                },
+                "required": ["organs"]
+              }
+            ]
+          },
+          {
+            "properties": {"strategy":{"const":"ambush"}},
+            "required": ["strategy"],
+            "anyOf": [
+              {
+                "properties": {
+                  "organs": {"properties":{"limb":{"properties":{"version":{"enum":["V2"]}},"required":["version"]}},"required":["limb"]}
+                },
+                "required": ["organs"]
+              },
+              {
+                "properties": {
+                  "organs": {"properties":{"mantle":{"properties":{"version":{"enum":["V2"]}},"required":["version"]}},"required":["mantle"]}
+                },
+                "required": ["organs"]
+              },
+              {
+                "properties": {
+                  "organs": {"properties":{"hammer":{"properties":{"version":{"enum":["V2"]}},"required":["version"]}},"required":["hammer"]}
+                },
+                "required": ["organs"]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {"variation":{"properties":{"target":{"const":"thermal_root"}},"required":["target"]}},
+        "required": ["variation"]
+      },
+      "then": {"properties":{"organs":{"required":["thermal_root"]}},"required":["organs"]}
+    },
+    {
+      "if": {
+        "properties": {"variation":{"properties":{"target":{"const":"storm_rod"}},"required":["target"]}},
+        "required": ["variation"]
+      },
+      "then": {"properties":{"organs":{"required":["storm_rod"]}},"required":["organs"]}
+    },
+    {
+      "if": {
+        "properties": {"variation":{"properties":{"target":{"const":"thermal_fin"}},"required":["target"]}},
+        "required": ["variation"]
+      },
+      "then": {"properties":{"organs":{"required":["thermal_fin"]}},"required":["organs"]}
+    },
+    {
+      "if": {
+        "properties": {"variation":{"properties":{"target":{"const":"resonator"}},"required":["target"]}},
+        "required": ["variation"]
+      },
+      "then": {"properties":{"organs":{"required":["resonator"]}},"required":["organs"]}
+    },
+    {
+      "if": {
+        "properties": {"variation":{"properties":{"target":{"const":"salt_glaze"}},"required":["target"]}},
+        "required": ["variation"]
+      },
+      "then": {"properties":{"organs":{"required":["salt_glaze"]}},"required":["organs"]}
+    },
+    {
+      "if": {
+        "properties": {"variation":{"properties":{"target":{"const":"heat_sac"}},"required":["target"]}},
+        "required": ["variation"]
+      },
+      "then": {"properties":{"organs":{"required":["heat_sac"]}},"required":["organs"]}
+    },
+    {
+      "if": {
+        "properties": {"variation":{"properties":{"target":{"const":"pressure_vent"}},"required":["target"]}},
+        "required": ["variation"]
+      },
+      "then": {"properties":{"organs":{"required":["pressure_vent"]}},"required":["organs"]}
+    },
+    {
+      "if": {
+        "properties": {"variation":{"properties":{"target":{"const":"ground_tail"}},"required":["target"]}},
+        "required": ["variation"]
+      },
+      "then": {"properties":{"organs":{"required":["ground_tail"]}},"required":["organs"]}
+    },
+    {
+      "if": {
+        "properties": {"variation":{"properties":{"target":{"const":"barrier_shell"}},"required":["target"]}},
+        "required": ["variation"]
+      },
+      "then": {"properties":{"organs":{"required":["barrier_shell"]}},"required":["organs"]}
+    },
+    {
+      "if": {
+        "properties": {"variation":{"properties":{"target":{"const":"anchor"}},"required":["target"]}},
+        "required": ["variation"]
+      },
+      "then": {"properties":{"organs":{"required":["anchor"]}},"required":["organs"]}
+    },
+    {
+      "if": {
+        "properties": {"variation":{"properties":{"target":{"const":"turntable"}},"required":["target"]}},
+        "required": ["variation"]
+      },
+      "then": {"properties":{"organs":{"required":["turntable"]}},"required":["organs"]}
+    },
+    {
+      "if": {
+        "properties": {"variation":{"properties":{"target":{"const":"limb"}},"required":["target"]}},
+        "required": ["variation"]
+      },
+      "then": {"properties":{"organs":{"required":["limb"]}},"required":["organs"]}
+    },
+    {
+      "if": {
+        "properties": {"variation":{"properties":{"target":{"const":"diaphragm"}},"required":["target"]}},
+        "required": ["variation"]
+      },
+      "then": {"properties":{"organs":{"required":["diaphragm"]}},"required":["organs"]}
+    },
+    {
+      "if": {
+        "properties": {"variation":{"properties":{"target":{"const":"wind_vane"}},"required":["target"]}},
+        "required": ["variation"]
+      },
+      "then": {"properties":{"organs":{"required":["wind_vane"]}},"required":["organs"]}
+    },
+    {
+      "if": {
+        "properties": {"variation":{"properties":{"target":{"const":"mantle"}},"required":["target"]}},
+        "required": ["variation"]
+      },
+      "then": {"properties":{"organs":{"required":["mantle"]}},"required":["organs"]}
+    },
+    {
+      "if": {
+        "properties": {"variation":{"properties":{"target":{"const":"thorn"}},"required":["target"]}},
+        "required": ["variation"]
+      },
+      "then": {"properties":{"organs":{"required":["thorn"]}},"required":["organs"]}
+    },
+    {
+      "if": {
+        "properties": {"variation":{"properties":{"target":{"const":"refract"}},"required":["target"]}},
+        "required": ["variation"]
+      },
+      "then": {"properties":{"organs":{"required":["refract"]}},"required":["organs"]}
+    },
+    {
+      "if": {
+        "properties": {"variation":{"properties":{"target":{"const":"film"}},"required":["target"]}},
+        "required": ["variation"]
+      },
+      "then": {"properties":{"organs":{"required":["film"]}},"required":["organs"]}
+    },
+    {
+      "if": {
+        "properties": {"variation":{"properties":{"target":{"const":"signal"}},"required":["target"]}},
+        "required": ["variation"]
+      },
+      "then": {"properties":{"organs":{"required":["signal"]}},"required":["organs"]}
+    },
+    {
+      "if": {
+        "properties": {"variation":{"properties":{"target":{"const":"hammer"}},"required":["target"]}},
+        "required": ["variation"]
+      },
+      "then": {"properties":{"organs":{"required":["hammer"]}},"required":["organs"]}
+    },
+    {
+      "if": {
+        "properties": {"variation":{"properties":{"target":{"const":"dart"}},"required":["target"]}},
+        "required": ["variation"]
+      },
+      "then": {"properties":{"organs":{"required":["dart"]}},"required":["organs"]}
+    },
+    {
+      "if": {
+        "properties": {"variation":{"properties":{"target":{"const":"drum"}},"required":["target"]}},
+        "required": ["variation"]
+      },
+      "then": {"properties":{"organs":{"required":["drum"]}},"required":["organs"]}
+    },
+    {
+      "if": {
+        "properties": {"variation":{"properties":{"target":{"const":"etch_sac"}},"required":["target"]}},
+        "required": ["variation"]
+      },
+      "then": {"properties":{"organs":{"required":["etch_sac"]}},"required":["organs"]}
+    },
+    {
+      "if": {
+        "properties": {"variation":{"properties":{"target":{"const":"tuner"}},"required":["target"]}},
+        "required": ["variation"]
+      },
+      "then": {"properties":{"organs":{"required":["tuner"]}},"required":["organs"]}
+    },
+    {
+      "if": {
+        "properties": {"variation":{"properties":{"target":{"const":"spore"}},"required":["target"]}},
+        "required": ["variation"]
+      },
+      "then": {"properties":{"organs":{"required":["spore"]}},"required":["organs"]}
+    },
+    {
+      "if": {
+        "properties": {"variation":{"properties":{"target":{"const":"vein_root"}},"required":["target"]}},
+        "required": ["variation"]
+      },
+      "then": {"properties":{"organs":{"required":["vein_root"]}},"required":["organs"]}
+    },
+    {
+      "if": {
+        "properties": {"variation":{"properties":{"target":{"const":"probe"}},"required":["target"]}},
+        "required": ["variation"]
+      },
+      "then": {"properties":{"organs":{"required":["probe"]}},"required":["organs"]}
+    },
+    {
+      "if": {
+        "properties": {"variation":{"properties":{"target":{"const":"exchange"}},"required":["target"]}},
+        "required": ["variation"]
+      },
+      "then": {"properties":{"organs":{"required":["exchange"]}},"required":["organs"]}
+    },
+    {
+      "if": {
+        "not": {
+          "properties": {"environment":{"properties":{"localStock":{"required":["basalt"]}},"required":["localStock"]}},
+          "required": ["environment"]
+        }
+      },
+      "then": {
+        "properties": {"organs":{"additionalProperties":{"not":{"properties":{"stock":{"enum":["basalt"]}},"required":["stock"]}}}}
+      }
+    },
+    {
+      "if": {
+        "not": {
+          "properties": {"environment":{"properties":{"localStock":{"required":["obsidian"]}},"required":["localStock"]}},
+          "required": ["environment"]
+        }
+      },
+      "then": {
+        "properties": {"organs":{"additionalProperties":{"not":{"properties":{"stock":{"enum":["obsidian"]}},"required":["stock"]}}}}
+      }
+    },
+    {
+      "if": {
+        "not": {
+          "properties": {"environment":{"properties":{"localStock":{"required":["sea_salt"]}},"required":["localStock"]}},
+          "required": ["environment"]
+        }
+      },
+      "then": {
+        "properties": {"organs":{"additionalProperties":{"not":{"properties":{"stock":{"enum":["sea_salt"]}},"required":["stock"]}}}}
+      }
+    },
+    {
+      "if": {
+        "not": {
+          "properties": {"environment":{"properties":{"localStock":{"required":["ice"]}},"required":["localStock"]}},
+          "required": ["environment"]
+        }
+      },
+      "then": {
+        "properties": {"organs":{"additionalProperties":{"not":{"properties":{"stock":{"enum":["ice"]}},"required":["stock"]}}}}
+      }
+    },
+    {
+      "if": {
+        "not": {
+          "properties": {"environment":{"properties":{"localStock":{"required":["copper_iron_ore"]}},"required":["localStock"]}},
+          "required": ["environment"]
+        }
+      },
+      "then": {
+        "properties": {
+          "organs": {"additionalProperties":{"not":{"properties":{"stock":{"enum":["copper_iron_ore"]}},"required":["stock"]}}}
+        }
+      }
+    },
+    {
+      "if": {
+        "not": {
+          "properties": {"environment":{"properties":{"localStock":{"required":["beta_ore"]}},"required":["localStock"]}},
+          "required": ["environment"]
+        }
+      },
+      "then": {
+        "properties": {"organs":{"additionalProperties":{"not":{"properties":{"stock":{"enum":["beta_ore"]}},"required":["stock"]}}}}
+      }
+    },
+    {
+      "if": {
+        "not": {
+          "properties": {"environment":{"properties":{"localStock":{"required":["active_vein"]}},"required":["localStock"]}},
+          "required": ["environment"]
+        }
+      },
+      "then": {
+        "properties": {"organs":{"additionalProperties":{"not":{"properties":{"stock":{"enum":["active_vein"]}},"required":["stock"]}}}}
+      }
+    },
+    {
+      "if": {
+        "not": {
+          "properties": {"environment":{"properties":{"localStock":{"required":["forged_iron"]}},"required":["localStock"]}},
+          "required": ["environment"]
+        }
+      },
+      "then": {
+        "properties": {"organs":{"additionalProperties":{"not":{"properties":{"stock":{"enum":["forged_iron"]}},"required":["stock"]}}}}
+      }
+    },
+    {
+      "if": {
+        "not": {
+          "properties": {"environment":{"properties":{"localStock":{"required":["brass"]}},"required":["localStock"]}},
+          "required": ["environment"]
+        }
+      },
+      "then": {
+        "properties": {"organs":{"additionalProperties":{"not":{"properties":{"stock":{"enum":["brass"]}},"required":["stock"]}}}}
+      }
+    },
+    {
+      "if": {
+        "not": {
+          "properties": {"environment":{"properties":{"localStock":{"required":["ceramic"]}},"required":["localStock"]}},
+          "required": ["environment"]
+        }
+      },
+      "then": {
+        "properties": {"organs":{"additionalProperties":{"not":{"properties":{"stock":{"enum":["ceramic"]}},"required":["stock"]}}}}
+      }
+    },
+    {
+      "if": {
+        "not": {
+          "properties": {"environment":{"properties":{"localStock":{"required":["coil"]}},"required":["localStock"]}},
+          "required": ["environment"]
+        }
+      },
+      "then": {
+        "properties": {"organs":{"additionalProperties":{"not":{"properties":{"stock":{"enum":["coil"]}},"required":["stock"]}}}}
+      }
+    },
+    {
+      "if": {
+        "not": {
+          "properties": {"environment":{"properties":{"localStock":{"required":["bone"]}},"required":["localStock"]}},
+          "required": ["environment"]
+        }
+      },
+      "then": {
+        "properties": {"organs":{"additionalProperties":{"not":{"properties":{"stock":{"enum":["bone"]}},"required":["stock"]}}}}
+      }
+    },
+    {
+      "if": {
+        "not": {
+          "properties": {"environment":{"properties":{"localStock":{"required":["chitin"]}},"required":["localStock"]}},
+          "required": ["environment"]
+        }
+      },
+      "then": {
+        "properties": {"organs":{"additionalProperties":{"not":{"properties":{"stock":{"enum":["chitin"]}},"required":["stock"]}}}}
+      }
+    },
+    {
+      "if": {
+        "not": {
+          "properties": {"environment":{"properties":{"localStock":{"required":["horn"]}},"required":["localStock"]}},
+          "required": ["environment"]
+        }
+      },
+      "then": {
+        "properties": {"organs":{"additionalProperties":{"not":{"properties":{"stock":{"enum":["horn"]}},"required":["stock"]}}}}
+      }
+    },
+    {
+      "if": {
+        "not": {
+          "properties": {"environment":{"properties":{"localStock":{"required":["fossil_wood"]}},"required":["localStock"]}},
+          "required": ["environment"]
+        }
+      },
+      "then": {
+        "properties": {"organs":{"additionalProperties":{"not":{"properties":{"stock":{"enum":["fossil_wood"]}},"required":["stock"]}}}}
+      }
+    },
+    {
+      "if": {
+        "not": {
+          "properties": {"environment":{"properties":{"localStock":{"required":["shell_lime"]}},"required":["localStock"]}},
+          "required": ["environment"]
+        }
+      },
+      "then": {
+        "properties": {"organs":{"additionalProperties":{"not":{"properties":{"stock":{"enum":["shell_lime"]}},"required":["stock"]}}}}
+      }
+    },
+    {
+      "if": {
+        "not": {
+          "properties": {"environment":{"properties":{"localStock":{"required":["silicon_skin"]}},"required":["localStock"]}},
+          "required": ["environment"]
+        }
+      },
+      "then": {
+        "properties": {
+          "organs": {"additionalProperties":{"not":{"properties":{"stock":{"enum":["silicon_skin"]}},"required":["stock"]}}}
+        }
+      }
+    },
+    {
+      "if": {
+        "not": {
+          "properties": {"environment":{"properties":{"localStock":{"required":["sea_flesh"]}},"required":["localStock"]}},
+          "required": ["environment"]
+        }
+      },
+      "then": {
+        "properties": {"organs":{"additionalProperties":{"not":{"properties":{"stock":{"enum":["sea_flesh"]}},"required":["stock"]}}}}
+      }
+    },
+    {
+      "if": {
+        "not": {
+          "properties": {"environment":{"properties":{"localStock":{"required":["fungus"]}},"required":["localStock"]}},
+          "required": ["environment"]
+        }
+      },
+      "then": {
+        "properties": {"organs":{"additionalProperties":{"not":{"properties":{"stock":{"enum":["fungus"]}},"required":["stock"]}}}}
+      }
+    },
+    {
+      "if": {"properties":{"strategy":{"const":"mutual"}},"required":["strategy"]},
+      "then": {
+        "properties": {"interaction":{"properties":{"target":{"const":"living_partner"}},"required":["target"]}},
+        "required": ["interaction"]
+      }
+    },
+    {
+      "if": {"properties":{"strategy":{"const":"hijack"}},"required":["strategy"]},
+      "then": {
+        "anyOf": [
+          {
+            "allOf": [
+              {
+                "properties": {"interaction":{"properties":{"target":{"const":"open_relay"}},"required":["target"]}},
+                "required": ["interaction"]
+              },
+              {
+                "anyOf": [
+                  {
+                    "properties": {
+                      "organs": {
+                        "properties": {"tuner":{"properties":{"version":{"enum":["V2","V3"]}},"required":["version"]}},
+                        "required": ["tuner"]
+                      }
+                    },
+                    "required": ["organs"]
+                  },
+                  {
+                    "properties": {
+                      "organs": {"properties":{"probe":{"properties":{"version":{"enum":["V3"]}},"required":["version"]}},"required":["probe"]}
+                    },
+                    "required": ["organs"]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "allOf": [
+              {
+                "properties": {"interaction":{"properties":{"target":{"const":"living_partner"}},"required":["target"]}},
+                "required": ["interaction"]
+              },
+              {
+                "properties": {
+                  "organs": {"properties":{"probe":{"properties":{"version":{"enum":["V2"]}},"required":["version"]}},"required":["probe"]}
+                },
+                "required": ["organs"]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {"interaction":{"properties":{"target":{"const":"living_partner"}},"required":["target"]}},
+        "required": ["interaction"]
+      },
+      "then": {
+        "anyOf": [
+          {
+            "properties": {"environment":{"properties":{"localStock":{"required":["silicon_skin"]}},"required":["localStock"]}},
+            "required": ["environment"]
+          },
+          {
+            "properties": {"environment":{"properties":{"localStock":{"required":["sea_flesh"]}},"required":["localStock"]}},
+            "required": ["environment"]
+          },
+          {
+            "properties": {"environment":{"properties":{"localStock":{"required":["fungus"]}},"required":["localStock"]}},
+            "required": ["environment"]
+          }
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {"interaction":{"properties":{"target":{"const":"open_relay"}},"required":["target"]}},
+        "required": ["interaction"]
+      },
+      "then": {
+        "allOf": [
+          {"properties":{"lineage":{"const":"alpha"}},"required":["lineage"]},
+          {"properties":{"strategy":{"const":"hijack"}},"required":["strategy"]}
+        ]
+      }
+    },
+    {
+      "if": {
+        "anyOf": [
+          {
+            "properties": {
+              "organs": {
+                "properties": {"tuner":{"properties":{"version":{"enum":["V2","V3"]}},"required":["version"]}},
+                "required": ["tuner"]
+              }
+            },
+            "required": ["organs"]
+          },
+          {
+            "properties": {
+              "organs": {"properties":{"probe":{"properties":{"version":{"enum":["V3"]}},"required":["version"]}},"required":["probe"]}
+            },
+            "required": ["organs"]
+          }
+        ]
+      },
+      "then": {
+        "properties": {"interaction":{"properties":{"target":{"const":"open_relay"}},"required":["target"]}},
+        "required": ["interaction"]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "organs": {"properties":{"probe":{"properties":{"version":{"enum":["V2"]}},"required":["version"]}},"required":["probe"]}
+        },
+        "required": ["organs"]
+      },
+      "then": {
+        "properties": {"interaction":{"properties":{"target":{"const":"living_partner"}},"required":["target"]}},
+        "required": ["interaction"]
+      }
+    },
+    {
+      "if": {"properties":{"strategy":{"const":"warn"}},"required":["strategy"]},
+      "then": {"properties":{"organs":{"required":["thorn"]}},"required":["organs"]}
+    },
+    {
+      "if": {"properties":{"lineage":{"const":"alpha"}},"required":["lineage"]},
+      "then": {
+        "allOf": [
+          {
+            "properties": {
+              "organs": {
+                "propertyNames": {
+                  "enum": [
+                    "thermal_root",
+                    "resonator",
+                    "ground_tail",
+                    "turntable",
+                    "mantle",
+                    "thorn",
+                    "refract",
+                    "signal",
+                    "hammer",
+                    "dart",
+                    "drum",
+                    "tuner",
+                    "spore",
+                    "vein_root",
+                    "probe",
+                    "storm_rod"
+                  ]
+                },
+                "properties": {
+                  "thermal_root": {"properties":{"version":{"enum":["V3"]}},"required":["version"]},
+                  "resonator": {"properties":{"version":{"enum":["V1","V2","V3"]}},"required":["version"]},
+                  "ground_tail": {"properties":{"version":{"enum":["V1","V2","V3"]}},"required":["version"]},
+                  "turntable": {"properties":{"version":{"enum":["V3"]}},"required":["version"]},
+                  "mantle": {"properties":{"version":{"enum":["V3"]}},"required":["version"]},
+                  "thorn": {"properties":{"version":{"enum":["V3"]}},"required":["version"]},
+                  "refract": {"properties":{"version":{"enum":["V2","V3"]}},"required":["version"]},
+                  "signal": {"properties":{"version":{"enum":["V3"]}},"required":["version"]},
+                  "hammer": {"properties":{"version":{"enum":["V3"]}},"required":["version"]},
+                  "dart": {"properties":{"version":{"enum":["V3"]}},"required":["version"]},
+                  "drum": {"properties":{"version":{"enum":["V3"]}},"required":["version"]},
+                  "tuner": {"properties":{"version":{"enum":["V2","V3"]}},"required":["version"]},
+                  "spore": {"properties":{"version":{"enum":["V3"]}},"required":["version"]},
+                  "vein_root": {"properties":{"version":{"enum":["V1","V2","V3"]}},"required":["version"]},
+                  "probe": {"properties":{"version":{"enum":["V3"]}},"required":["version"]},
+                  "storm_rod": {"properties":{"version":{"enum":["V1","V2","V3"]}},"required":["version"]}
+                }
+              }
+            }
+          },
+          {
+            "anyOf": [
+              {
+                "properties": {"environment":{"properties":{"localStock":{"required":["active_vein"]}},"required":["localStock"]}},
+                "required": ["environment"]
+              }
+            ]
+          },
+          {
+            "properties": {"organs":{"additionalProperties":{"not":{"properties":{"join":{"const":"assembly"}},"required":["join"]}}}}
+          }
+        ]
+      }
+    },
+    {
+      "if": {"properties":{"lineage":{"const":"city_guard"}},"required":["lineage"]},
+      "then": {
+        "allOf": [
+          {
+            "properties": {
+              "organs": {
+                "propertyNames": {"enum":["turntable","hammer"]},
+                "properties": {
+                  "turntable": {"properties":{"version":{"enum":["V2"]}},"required":["version"]},
+                  "hammer": {"properties":{"version":{"enum":["V2"]}},"required":["version"]}
+                }
+              }
+            }
+          },
+          {
+            "properties": {"environment":{"properties":{"ring":{"const":"ring_beta"}},"required":["ring"]}},
+            "required": ["environment"]
+          },
+          {
+            "properties": {"interaction":{"properties":{"target":{"const":"none"}},"required":["target"]}},
+            "required": ["interaction"]
+          }
+        ]
+      }
+    },
+    {
+      "if": {
+        "anyOf": [
+          {
+            "properties": {
+              "organs": {
+                "properties": {"thermal_root":{"properties":{"version":{"enum":["V3"]}},"required":["version"]}},
+                "required": ["thermal_root"]
+              }
+            },
+            "required": ["organs"]
+          },
+          {
+            "properties": {
+              "organs": {
+                "properties": {"resonator":{"properties":{"version":{"enum":["V3"]}},"required":["version"]}},
+                "required": ["resonator"]
+              }
+            },
+            "required": ["organs"]
+          },
+          {
+            "properties": {
+              "organs": {
+                "properties": {"ground_tail":{"properties":{"version":{"enum":["V3"]}},"required":["version"]}},
+                "required": ["ground_tail"]
+              }
+            },
+            "required": ["organs"]
+          },
+          {
+            "properties": {
+              "organs": {
+                "properties": {"turntable":{"properties":{"version":{"enum":["V3"]}},"required":["version"]}},
+                "required": ["turntable"]
+              }
+            },
+            "required": ["organs"]
+          },
+          {
+            "properties": {
+              "organs": {"properties":{"mantle":{"properties":{"version":{"enum":["V3"]}},"required":["version"]}},"required":["mantle"]}
+            },
+            "required": ["organs"]
+          },
+          {
+            "properties": {
+              "organs": {"properties":{"thorn":{"properties":{"version":{"enum":["V3"]}},"required":["version"]}},"required":["thorn"]}
+            },
+            "required": ["organs"]
+          },
+          {
+            "properties": {
+              "organs": {
+                "properties": {"refract":{"properties":{"version":{"enum":["V3"]}},"required":["version"]}},
+                "required": ["refract"]
+              }
+            },
+            "required": ["organs"]
+          },
+          {
+            "properties": {
+              "organs": {"properties":{"signal":{"properties":{"version":{"enum":["V3"]}},"required":["version"]}},"required":["signal"]}
+            },
+            "required": ["organs"]
+          },
+          {
+            "properties": {
+              "organs": {"properties":{"hammer":{"properties":{"version":{"enum":["V3"]}},"required":["version"]}},"required":["hammer"]}
+            },
+            "required": ["organs"]
+          },
+          {
+            "properties": {
+              "organs": {"properties":{"dart":{"properties":{"version":{"enum":["V3"]}},"required":["version"]}},"required":["dart"]}
+            },
+            "required": ["organs"]
+          },
+          {
+            "properties": {
+              "organs": {"properties":{"drum":{"properties":{"version":{"enum":["V3"]}},"required":["version"]}},"required":["drum"]}
+            },
+            "required": ["organs"]
+          },
+          {
+            "properties": {
+              "organs": {
+                "properties": {"tuner":{"properties":{"version":{"enum":["V2","V3"]}},"required":["version"]}},
+                "required": ["tuner"]
+              }
+            },
+            "required": ["organs"]
+          },
+          {
+            "properties": {
+              "organs": {"properties":{"spore":{"properties":{"version":{"enum":["V3"]}},"required":["version"]}},"required":["spore"]}
+            },
+            "required": ["organs"]
+          },
+          {
+            "properties": {
+              "organs": {
+                "properties": {"vein_root":{"properties":{"version":{"enum":["V1","V2","V3"]}},"required":["version"]}},
+                "required": ["vein_root"]
+              }
+            },
+            "required": ["organs"]
+          },
+          {
+            "properties": {
+              "organs": {"properties":{"probe":{"properties":{"version":{"enum":["V3"]}},"required":["version"]}},"required":["probe"]}
+            },
+            "required": ["organs"]
+          }
+        ]
+      },
+      "then": {"properties":{"lineage":{"const":"alpha"}},"required":["lineage"]}
+    },
+    {
+      "if": {
+        "anyOf": [
+          {
+            "properties": {
+              "organs": {
+                "properties": {"turntable":{"properties":{"version":{"enum":["V2"]}},"required":["version"]}},
+                "required": ["turntable"]
+              }
+            },
+            "required": ["organs"]
+          },
+          {
+            "properties": {
+              "organs": {"properties":{"hammer":{"properties":{"version":{"enum":["V2"]}},"required":["version"]}},"required":["hammer"]}
+            },
+            "required": ["organs"]
+          }
+        ]
+      },
+      "then": {"properties":{"lineage":{"const":"city_guard"}},"required":["lineage"]}
+    },
+    {
+      "if": {"properties":{"lineage":{"const":"symbiont_tribe"}},"required":["lineage"]},
+      "then": {
+        "allOf": [
+          {
+            "properties": {"environment":{"properties":{"ring":{"enum":["ring_beta","ring_alpha"]}},"required":["ring"]}},
+            "required": ["environment"]
+          },
+          {
+            "properties": {
+              "organs": {
+                "additionalProperties": {"not":{"properties":{"stock":{"enum":["forged_iron","brass","ceramic","coil"]}},"required":["stock"]}}
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "if": {
+        "anyOf": [
+          {
+            "properties": {
+              "organs": {
+                "properties": {"heat_sac":{"properties":{"version":{"enum":["V3"]}},"required":["version"]}},
+                "required": ["heat_sac"]
+              }
+            },
+            "required": ["organs"]
+          },
+          {
+            "properties": {
+              "organs": {"properties":{"limb":{"properties":{"version":{"enum":["V3"]}},"required":["version"]}},"required":["limb"]}
+            },
+            "required": ["organs"]
+          },
+          {
+            "properties": {
+              "organs": {"properties":{"film":{"properties":{"version":{"enum":["V3"]}},"required":["version"]}},"required":["film"]}
+            },
+            "required": ["organs"]
+          },
+          {
+            "properties": {
+              "organs": {
+                "properties": {"etch_sac":{"properties":{"version":{"enum":["V3"]}},"required":["version"]}},
+                "required": ["etch_sac"]
+              }
+            },
+            "required": ["organs"]
+          },
+          {
+            "properties": {
+              "organs": {
+                "properties": {"exchange":{"properties":{"version":{"enum":["V1","V2","V3"]}},"required":["version"]}},
+                "required": ["exchange"]
+              }
+            },
+            "required": ["organs"]
+          },
+          {
+            "properties": {
+              "organs": {
+                "properties": {"probe":{"properties":{"version":{"enum":["V1","V2"]}},"required":["version"]}},
+                "required": ["probe"]
+              }
+            },
+            "required": ["organs"]
+          }
+        ]
+      },
+      "then": {
+        "anyOf": [
+          {
+            "properties": {"environment":{"properties":{"localStock":{"required":["silicon_skin"]}},"required":["localStock"]}},
+            "required": ["environment"]
+          },
+          {
+            "properties": {"environment":{"properties":{"localStock":{"required":["sea_flesh"]}},"required":["localStock"]}},
+            "required": ["environment"]
+          },
+          {
+            "properties": {"environment":{"properties":{"localStock":{"required":["fungus"]}},"required":["localStock"]}},
+            "required": ["environment"]
+          }
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "organs": {
+            "properties": {"storm_rod":{"properties":{"version":{"enum":["V3"]}},"required":["version"]}},
+            "required": ["storm_rod"]
+          }
+        },
+        "required": ["organs"]
+      },
+      "then": {
+        "anyOf": [
+          {
+            "properties": {"environment":{"properties":{"localStock":{"required":["active_vein"]}},"required":["localStock"]}},
+            "required": ["environment"]
+          }
+        ]
+      }
+    }
+  ],
+  "x-resolutionOrder": [
+    "environment",
+    "strategy",
+    "organs.version",
+    "environment.localStock × organs.stock × organs.join",
+    "finish",
+    "variation"
+  ],
+  "x-taxonomy": {
+    "strategy": {
+      "mimic": "拟态伪装",
+      "warn": "毒化／晶化与警戒",
+      "hijack": "寄生与神经／伺服劫持",
+      "mutual": "互利共生",
+      "barrier": "极境物理防御",
+      "ambush": "伏击捕猎",
+      "group": "群聚协同",
+      "disperse": "自爆／孢子播撒繁衍"
+    },
+    "pressure": {
+      "cold": {
+        "name": "极寒",
+        "stress": "薄冰反复封口；裸露面夜间失热，冰下仍有缓流水与避风缝。",
+        "lossTest": "若整段海沟无液水，膜型退场；并非把所有居民都改成霜甲。",
+        "routes": {
+          "barrier": {
+            "partition": "迎风冰脊的短时食源；厚背壳让渡散热能力。",
+            "forms": [
+              {"organ":"barrier_shell","version":"V2","silhouette":"干夹层霜背堵风"},
+              {"organ":"heat_sac","version":"V1","silhouette":"胸下扁囊利用昼夜温差"}
+            ]
+          },
+          "ambush": {
+            "partition": "冰孔边等小兽换气；须放弃追逐与远处食源。",
+            "forms": [
+              {"organ":"limb","version":"V2","silhouette":"冰唇下的折肘横夹"},
+              {"organ":"film","version":"V1","silhouette":"薄水膜伏在不封冻的暗石上"}
+            ]
+          },
+          "group": {
+            "partition": "同一冰脊下有连通硬底，群体轮换暴露取食；密集时食点变少。",
+            "forms": [
+              {"organ":"drum","version":"V2","silhouette":"双鼓轮值报讯"},
+              {"organ":"resonator","version":"V2","silhouette":"双杯隔位辨来向"}
+            ]
+          }
+        },
+        "typicalBiome": "frost_terrace"
+      },
+      "heat": {
+        "name": "酷热",
+        "stress": "热壁与阴影间有明显热梯度；正午软体失水，夜间或背阴面才能卸热。",
+        "lossTest": "冷端被热尘封死时，散热型让位给夜行与贴阴缝的型。",
+        "routes": {
+          "barrier": {
+            "partition": "向阳孔口可守大块食源，但只能在缓冲容量内逗留。",
+            "forms": [
+              {"organ":"thermal_fin","version":"V2","silhouette":"扇鳍搭住冷风口"},
+              {"organ":"heat_sac","version":"V2","silhouette":"多室囊避开正午峰值"}
+            ]
+          },
+          "mutual": {
+            "partition": "阴坡湿缝容得下菌毯与啃屑者；寄居者清洁滤口换余食。",
+            "forms": [
+              {"organ":"exchange","version":"V2","silhouette":"双腔唇在孔内清屑"},
+              {"organ":"exchange","version":"V3","silhouette":"保湿套袖包住肩褶"}
+            ]
+          },
+          "ambush": {
+            "partition": "热壁缝口夜间恢复活动时等猎物经过；白天不能主动寻食。",
+            "forms": [{"organ":"limb","version":"V1","silhouette":"短钩藏在阴面"},{"organ":"mantle","version":"V1","silhouette":"平板背续接岩皮"}]
+          }
+        },
+        "typicalBiome": "thermal_fissure"
+      },
+      "temperate": {
+        "name": "常驻温带",
+        "stress": "水热起伏小但可用栖位有限；视觉捕食、同类竞争和枯木更新成为主胁迫。",
+        "lossTest": "拟天敌依赖本地确有模型与观察者；没有模型时转入别的既有支系，不凭种子捏一个天敌。",
+        "routes": {
+          "mimic": {
+            "partition": "草甸边的孤立个体躲日行天敌；贴景者怕换底色，拟天敌者怕被识破。",
+            "forms": [
+              {"organ":"mantle","version":"V1","silhouette":"拟岩平背占苔石"},
+              {"organ":"film","version":"V2","silhouette":"展膜拟本地掠食者颈冠"}
+            ]
+          },
+          "warn": {
+            "partition": "开阔食场上反复遭遇同一类捕食者；警示需真实接触防御支撑。",
+            "forms": [
+              {"organ":"thorn","version":"V2","silhouette":"短列毒棘带斑"},
+              {"organ":"signal","version":"V2","silhouette":"宽肩翻色窗配唇内威慑棘"}
+            ]
+          },
+          "disperse": {
+            "partition": "枯木倒下产生短命空位；成体投资后代就少了一次摄食。",
+            "forms": [
+              {"organ":"spore","version":"V1","silhouette":"顶囊落在近处树隙"},
+              {"organ":"spore","version":"V2","silhouette":"侧肩裂瓣借林缘风占下风空位"}
+            ]
+          }
+        },
+        "typicalBiome": "coppice_meadow"
+      },
+      "wind": {
+        "name": "强风",
+        "stress": "鞍口风切持续改变倾覆力矩；裂岩和背风涡内的碎屑、落籽分属不同食源。",
+        "lossTest": "迎风重锚和侧翼不占同一面；岩面磨平后，锚型先衰退。",
+        "routes": {
+          "barrier": {
+            "partition": "迎风面能截食但掀翻风险高；重锚慢、柔翼易损。",
+            "forms": [
+              {"organ":"anchor","version":"V2","silhouette":"三点硬爪扣裂岩"},
+              {"organ":"wind_vane","version":"V2","silhouette":"双肩分缝翼顺势泄风"}
+            ]
+          },
+          "group": {
+            "partition": "岩脊相连时轮值报讯，后排吃滚落物；队伍过密会抢走同一份碎屑。",
+            "forms": [
+              {"organ":"drum","version":"V2","silhouette":"贴地双鼓连哨"},
+              {"organ":"resonator","version":"V2","silhouette":"双杯听哨分列背风侧"}
+            ]
+          },
+          "disperse": {
+            "partition": "下风凹窝间歇积屑，孤亲可放弃本地占位换新位；落裸岩即失败。",
+            "forms": [
+              {"organ":"spore","version":"V2","silhouette":"侧向裂囊投向风后"},
+              {"organ":"spore","version":"V1","silhouette":"低伏亲体在邻近风袋落单囊"}
+            ]
+          }
+        },
+        "typicalBiome": "wind_throat"
+      },
+      "storm": {
+        "name": "雷暴高压",
+        "stress": "这里叠加电势暴露和瞬时脉冲。同高程冷脊相对暖侧可有较高气压，但不要求高于海平面；用于整流的是雷暴输入，不是把静态气压当电源。湿岩提供泄路。",
+        "lossTest": "同一暴雨中凸脊先得能也先受损，凹处接触食源但抢不到同样的脉冲。",
+        "routes": {
+          "barrier": {
+            "partition": "湿脊暴露位取能，先保住泄路；占点越集中越缺独立接地面。",
+            "forms": [
+              {"organ":"ground_tail","version":"V2","silhouette":"双尾轮换落地"},
+              {"organ":"storm_rod","version":"V3","silhouette":"绝缘肩井折冠配牺牲尾"}
+            ]
+          },
+          "ambush": {
+            "partition": "雨间歇猎物聚在排水沟，守沟者无须承受顶冠电势；干沟则挨饿。",
+            "forms": [{"organ":"limb","version":"V2","silhouette":"沟下侧折肘"},{"organ":"mantle","version":"V1","silhouette":"低平雨石背"}]
+          },
+          "group": {
+            "partition": "多个体沿互不积水的岩台听雷后回响，分时探食；洪水隔断硬底便脱群。",
+            "forms": [{"organ":"drum","version":"V2","silhouette":"岩台对鼓"},{"organ":"resonator","version":"V2","silhouette":"分向接振杯"}]
+          }
+        },
+        "typicalBiome": "storm_ridge"
+      },
+      "thin": {
+        "name": "低压稀薄",
+        "stress": "局部低压风道或废弃气廊实测低压且持续时才成立。需应对内外压差和低气体密度，不假定岛上有大陆级高山。",
+        "lossTest": "压差消失后均压型失去优势；气体稀薄削弱拍气推力，不会凭空增加升力。",
+        "routes": {
+          "barrier": {
+            "partition": "短压差反复出现的气廊边守口取食；封闭与交换争用时间。",
+            "forms": [
+              {"organ":"pressure_vent","version":"V2","silhouette":"胸侧双褶错时泄压"},
+              {"organ":"barrier_shell","version":"V3","silhouette":"承重拱背配内藏环囊，护短时反向载荷"}
+            ]
+          },
+          "mutual": {
+            "partition": "靠湿壁有两个相容宿主，以保湿或清理换食屑；远离湿壁无长期收益。",
+            "forms": [
+              {"organ":"exchange","version":"V3","silhouette":"套袖护湿褶"},
+              {"organ":"exchange","version":"V1","silhouette":"底面短管就近换养"}
+            ]
+          },
+          "ambush": {
+            "partition": "入口有猎物沿硬底爬过，猎手用底振而非薄空气追踪。",
+            "forms": [{"organ":"resonator","version":"V1","silhouette":"贴壁单杯等振"},{"organ":"limb","version":"V1","silhouette":"缝唇短夹截食"}]
+          }
+        },
+        "typicalBiome": "vented_rift"
+      },
+      "salt": {
+        "name": "海边盐蚀",
+        "stress": "同一潮沟有露滩、浅池与壳隙。盐的干湿循环、浪击和软体失水同时发生，食物随潮位换位。",
+        "lossTest": "重壳守退潮食膜、拟礁者守涨潮猎径、寄居者清活壳；去掉潮池只淘汰依赖潮池的支系。",
+        "routes": {
+          "barrier": {
+            "partition": "上潮线缓慢刮食，回避失水；厚甲容不下快速展开的伏击肢。",
+            "forms": [
+              {"organ":"salt_glaze","version":"V2","silhouette":"叠钙瓦重背"},
+              {"organ":"salt_glaze","version":"V3","silhouette":"侧腹脱釉盾让出滤口"}
+            ]
+          },
+          "ambush": {
+            "partition": "下潮唇留水时等小型食腐者进沟，低剪影换来主动追猎能力的损失。",
+            "forms": [{"organ":"limb","version":"V2","silhouette":"拟礁折肘软体"},{"organ":"mantle","version":"V1","silhouette":"拟潮石扁壳夹体"}]
+          },
+          "mutual": {
+            "partition": "寄居壳口积渣且壳主仍活着；给壳主清洁或保湿换营养及栖位。",
+            "forms": [
+              {"organ":"exchange","version":"V2","silhouette":"双腔滤缘清洁者"},
+              {"organ":"exchange","version":"V3","silhouette":"包肩保湿的袖状寄居体"}
+            ]
+          },
+          "warn": {
+            "partition": "开阔滩上的捕食者反复试咬，警戒者能继续进食；制作防御物耗掉口粮。",
+            "forms": [{"organ":"thorn","version":"V2","silhouette":"带斑短毒棘"},{"organ":"signal","version":"V1","silhouette":"亮唇色带配苦性短刺"}]
+          }
+        },
+        "typicalBiome": "salt_reef"
+      },
+      "flux": {
+        "name": "高辐射晶脉",
+        "stress": "这里指活跃 Alpha 声子场与应力峰，不据此推出电离辐射；硬脉、低场阴影和间歇可用的支脉紧邻。",
+        "lossTest": "断供让有源分枝先休眠；低场缝能留下耐晶尘者，但不会把普通外围动物改成活晶。",
+        "routes": {
+          "barrier": {
+            "partition": "稳态脉旁可争到输入，暴露迎场面要牺牲一个方向的防护。",
+            "forms": [
+              {"organ":"refract","version":"V2","silhouette":"斜叠导波背"},
+              {"organ":"refract","version":"V3","silhouette":"带散热缺口的晶环"}
+            ]
+          },
+          "warn": {
+            "partition": "活脉边缘近触会暂时晶化，接触者学会回避；长外棘更易崩缺。",
+            "forms": [
+              {"organ":"thorn","version":"V3","silhouette":"粉白晶棘围边"},
+              {"organ":"signal","version":"V3","silhouette":"窄脉窗与接触晶棘并列"}
+            ]
+          },
+          "disperse": {
+            "partition": "支脉前缘出现有供能的空位时，现占位和后代能量不可两得。",
+            "forms": [
+              {"organ":"spore","version":"V3","silhouette":"末枝一次性裂开换位"},
+              {"organ":"vein_root","version":"V2","silhouette":"梳根分株占两道裂隙"}
+            ]
+          }
+        },
+        "typicalBiome": "alpha_vein"
+      },
+      "dust": {
+        "name": "化石矿尘",
+        "stress": "惰性 Beta 尘磨损、遮视、堵缝；岩底仍传振，活脉只在有记录的浅漏处出现。",
+        "lossTest": "协同者分守岩脊食点、伏击者蹲守单口、拟态者躲在弃矿石堆；矿尘本身不供能。",
+        "routes": {
+          "group": {
+            "partition": "硅碳部落利用连通石面，无声分工探食；队员过多反而遮挡振讯。",
+            "forms": [
+              {"organ":"resonator","version":"V2","silhouette":"异种颌冠连到底部双杯"},
+              {"organ":"drum","version":"V2","silhouette":"骨板对鼓轮流呼应"}
+            ]
+          },
+          "ambush": {
+            "partition": "筛料窄口有小兽过，伏击可省掉穿尘追猎的成本；猎径改道则落空。",
+            "forms": [{"organ":"limb","version":"V2","silhouette":"矿隙折肘"},{"organ":"resonator","version":"V1","silhouette":"单杯闻振再起身"}]
+          },
+          "mimic": {
+            "partition": "弃矿堆是可用底色，拟矿并不意味着矿料活化；出堆就暴露。",
+            "forms": [
+              {"organ":"mantle","version":"V1","silhouette":"拟惰性矿层的平背"},
+              {"organ":"film","version":"V1","silhouette":"附沉尘的拟矿覆膜"}
+            ]
+          }
+        },
+        "typicalBiome": "beta_dust"
+      },
+      "ruins": {
+        "name": "废墟",
+        "stress": "残梁提供阴影、碎料和偶发宿主；不会因遇敌自动刷新一件原厂机械。",
+        "lossTest": "裸钟、活宿主与纯碎陶是三种不同机会；没有裸钟就不会生成伺服干涉者。",
+        "routes": {
+          "mimic": {
+            "partition": "断墙边藏身避巡食者；完整墙面或被清理的遗址会揭穿剪影。",
+            "forms": [
+              {"organ":"mantle","version":"V2","silhouette":"拟断柱缺口的背甲"},
+              {"organ":"film","version":"V1","silhouette":"仿风化陶面的薄覆膜"}
+            ]
+          },
+          "hijack": {
+            "partition": "同一遗址可留下营养型附着或有源机械干涉；两者分别耗宿主余养或外来 Alpha 能。",
+            "forms": [
+              {"organ":"probe","version":"V2","silhouette":"随活宿感振褶起伏的颈侧触冠"},
+              {"organ":"tuner","version":"V2","silhouette":"朝外露旧铜钟的活晶分叉瓣"},
+              {"organ":"tuner","version":"V3","silhouette":"过载间歇才合口的偏心环叉"},
+              {"organ":"probe","version":"V3","silhouette":"贴靠裸露机壳接点的腹侧短舌"}
+            ]
+          },
+          "mutual": {
+            "partition": "工具棚下潮湿壳群可交换清洁与食屑；宿主消失时此型休止。",
+            "forms": [
+              {"organ":"exchange","version":"V1","silhouette":"短管贴单个活褶"},
+              {"organ":"exchange","version":"V2","silhouette":"双腔唇沿整段滤缘分布"}
+            ]
+          },
+          "ambush": {
+            "partition": "残墙窄门迫使猎物经过同一侧；伏击者失去开阔地追逐能力。城邦守卫的定点截击只作工程功能对照，不靠捕食繁衍。",
+            "forms": [
+              {"organ":"limb","version":"V2","silhouette":"断墙折肘低伏体"},
+              {"organ":"mantle","version":"V2","silhouette":"断阶背甲守门猎手"},
+              {"organ":"hammer","version":"V2","silhouette":"工程对应物：残门在役的偏肩锤守卫"}
+            ]
+          }
+        },
+        "typicalBiome": "industrial_ruin"
+      }
+    },
+    "classes": {
+      "harvest": {"name":"能量汲取与整流","question":"从哪里取得可用功；没有外部梯度的集能器不能靠自身振动续航。"},
+      "regulate": {"name":"环境抗性与调理","question":"隔开、缓存或导走负荷；受保护处与用来散逸的开口不能画成同一块整甲。"},
+      "mount": {"name":"躯体机动与基座锚定","question":"把力矩传回底圈；表现转、俯、伸、收，不模拟行走。"},
+      "defend": {"name":"防御、拟态与警戒","question":"先明确观察者如何误判或退避；去掉轮廓、遮蔽、反射或信号时，收益必须消失。"},
+      "threat": {"name":"进攻与生态威胁","question":"在棋盘上读到方向、预备和恢复；窄窗与破绽随器官一同成立。"},
+      "reproduce": {"name":"繁衍、播撒与寄生接入","question":"分清母体、接受方与成本；晶种只是游戏中的离散子棋，不能唤活惰性矿。"}
+    },
+    "organs": {
+      "thermal_root": {
+        "name": "地热根须",
+        "functionClass": "harvest",
+        "versions": {
+          "V1": {"position":"单趾热根扣在基座底，最接近热缝","power":"热岩对冷底裙的温差","motion":"根端贴合后底裙缓慢张开散热","contest":"长守温孔、挤走食腐者；垫起根趾即断供"},
+          "V2": {"position":"梳齿根沿底弧跨热斑，保留冷侧","power":"冷热两侧的持续温差","motion":"根齿依次下压，回流时收拢","contest":"覆盖分散小热孔；冷侧被灰堵即休整"},
+          "V3": {
+            "position": "双层根盘上托胸腔，底尖落在活脉",
+            "power": "有流入的 Alpha collector 支路",
+            "motion": "底根压紧、胸侧 conduit 按供能节拍脉动",
+            "contest": "断续热岛上仍能固守；离开活脉厚根只剩负重"
+          }
+        }
+      },
+      "storm_rod": {
+        "name": "雷暴引雷冠",
+        "functionClass": "harvest",
+        "versions": {
+          "V1": {"position":"单根短冠高出湿肩，泄路直达底缘","power":"风暴电场瞬变，非持续基荷","motion":"冠瓣抬起一下再伏低","contest":"抢到暴露点的间歇能量；无泄路只能伏冠"},
+          "V2": {"position":"分叉冠跨双肩，避免共用一个受损触点","power":"雷暴瞬变，余能须由接地尾导走","motion":"先落尾后展冠，两叉交替收合","contest":"恢复比单冠快；失去一端接地便收冠"},
+          "V3": {"position":"折冠缩入绝缘肩井，只在有效泄路上探出","power":"活脉维持收放，风暴事件补充储能","motion":"风暴过后整冠沉入井内","contest":"强暴露窗口可抢能，肩井缩回期间不能反击"}
+        }
+      },
+      "thermal_fin": {
+        "name": "温差热电鳍",
+        "functionClass": "harvest",
+        "versions": {
+          "V1": {"position":"薄片立在侧腹，内根暖外缘凉","power":"体内外温差，非凭空取热","motion":"随热流侧倾，等温时下垂","contest":"减少日常觅食；暴晒令两面同温便失效"},
+          "V2": {"position":"折扇沿背沟接热侧，扇梢迎冷风","power":"热壁与冷风的稳定温差","motion":"鳍片分级张开，过热时齐收","contest":"可守热壁旁的食源；卡死背沟则积热"},
+          "V3": {"position":"双面鳍横跨冷凝肩与热根，避开绝热壳","power":"一端接地热、一端接冷凝面","motion":"棋座不动，两排鳍交替翻面","contest":"能跨冷热交界；两端同时升温就失去优势"}
+        }
+      },
+      "resonator": {
+        "name": "声子共鸣腔",
+        "functionClass": "harvest",
+        "versions": {
+          "V1": {"position":"杯形侧腔靠基座拾取岩面来振","power":"外来基岩振动，非自身回声","motion":"杯口微倾，喉环短颤","contest":"早于猎物察觉接近；松砂隔振"},
+          "V2": {"position":"双杯分居底座两侧，能辨来向","power":"地表振动在两杯间的相位差提供线索，外振供微功","motion":"一侧先闭、另一侧后闭","contest":"为邻体标出猎物方向；乱石多径会误判"},
+          "V3": {"position":"折返腔贴着胸核，缩短耦合路径","power":"活跃 conduit 支路供振","motion":"胸口窄缝鼓起、错相时立即合拢","contest":"沿活脉可与外界脉冲同步；断脉便沉默"}
+        }
+      },
+      "salt_glaze": {
+        "name": "防盐釉甲",
+        "functionClass": "regulate",
+        "versions": {
+          "V1": {"position":"蜡釉盖在迎潮背，软足留在壳下","power":"摄食代谢补釉，屏障本身被动","motion":"受浪压低背瓣，退潮开启壳缘","contest":"能啃露滩食膜；翻壳后软缘怕干"},
+          "V2": {
+            "position": "叠瓦钙甲沿背脊向外搭接，盐水跨缝向下走",
+            "power": "摄食代谢维持釉缘，钙片不供能",
+            "motion": "封背时瓦片压合，滤食时抬一侧",
+            "contest": "抗浪面盐蚀；壳越重，开缝后的回防越慢"
+          },
+          "V3": {"position":"可脱釉盾在侧腹外翻，避免盐壳压住交换口","power":"宿主营养支付换釉成本","motion":"先掀外瓦、再脱落结盐旧面","contest":"咸水暴涨仍能排盐；蜕釉期间失去一侧遮护"}
+        }
+      },
+      "heat_sac": {
+        "name": "相变储热囊",
+        "functionClass": "regulate",
+        "versions": {
+          "V1": {
+            "position": "扁囊长在胸腹内侧，短程缓冲核心冷热",
+            "power": "白天吸热、夜间释热；复位动作靠代谢",
+            "motion": "受热鼓起，冷却缓慢塌回",
+            "contest": "可多守一段暴露时窗；完全相变后不再缓冲"
+          },
+          "V2": {
+            "position": "多室囊贴背部散热沟，缩短复位路径",
+            "power": "间歇热流与夜间冷端，代谢切换室位",
+            "motion": "外室先鼓、内室后鼓，冷面朝外时复位",
+            "contest": "避开正午捕食高峰；整夜不降温则次日失效"
+          },
+          "V3": {"position":"颈圈囊把宿主核心与滚烫背甲隔开","power":"宿主代谢挪动隔片，潜热容量有限","motion":"套圈绕胸转半格交换冷热面","contest":"护住宿主也保住自身食源；囊满必须停在阴处"}
+        }
+      },
+      "pressure_vent": {
+        "name": "泄压气囊",
+        "functionClass": "regulate",
+        "versions": {
+          "V1": {"position":"单褶囊在基座侧而非承重底面，便于形变","power":"内外压差被动驱动，代谢复位","motion":"外压骤降时伸展并开侧瓣","contest":"缓冲一次压差；开瓣时软壁暴露"},
+          "V2": {"position":"双褶囊分列胸侧，两腔不同时排空","power":"宿主代谢维持阀门，压差作功","motion":"一侧泄放、另一侧撑住躯干","contest":"可反复抵御波动；封住一瓣会引发偏倾"},
+          "V3": {
+            "position": "硬壳内留环形软囊，缝口避开正面风",
+            "power": "储存的压差与代谢回弹",
+            "motion": "窄缝先松再关，环囊向内退让",
+            "contest": "在薄气与脉冲过压交替处守位；连续冲击早于复位就失稳"
+          }
+        }
+      },
+      "ground_tail": {
+        "name": "防雷接地尾",
+        "functionClass": "regulate",
+        "versions": {
+          "V1": {"position":"尾尖从底后缘垂到湿岩，绕开胸核","power":"体重压接；雷暴过量只泄不储","motion":"触地后尾尖压平","contest":"躯干少承受冲击；干地抬尾即失护"},
+          "V2": {"position":"双股尾分在基座两角，分担单点脱离","power":"代谢拉紧尾索，脉冲沿有效接点泄走","motion":"一股换点时另一股保持压地","contest":"大风中仍有接点；两点同时离地即中断"},
+          "V3": {"position":"牺牲尾片横在底缘外，过载时不牵裂主根","power":"活脉只驱动复位，风暴余能耗散","motion":"尾片抖落、残段卷回底环","contest":"过载保住储能核；新尾长成之前不能竖冠"}
+        }
+      },
+      "barrier_shell": {
+        "name": "隔热霜壳与抗压甲壳",
+        "functionClass": "regulate",
+        "versions": {
+          "V1": {"position":"多孔隔热壳罩在背部，护住迎风失热面","power":"被动隔热，营养补片","motion":"伏身时背瓣扣住基座，腹面仍可换气","contest":"能过短寒夜；久热时同样阻碍散热"},
+          "V2": {
+            "position": "霜壳在外、干燥夹层在内，胸侧留可合的散热口",
+            "power": "代谢维持内温，外层凝霜不供能",
+            "motion": "内层不动，外片顺坡排霜",
+            "contest": "守冰缘时不必暴露胸腔；融水进入夹层便失去隔热"
+          },
+          "V3": {
+            "position": "拱形抗压背甲跨过胸囊，把瞬时外载导入底圈",
+            "power": "承压靠壳形，代谢驱动搭扣",
+            "motion": "外压时下扣，压退后缓开而非永久密封",
+            "contest": "能承受压力脉冲；铰缝受力或外压持续时必须卸载"
+          }
+        }
+      },
+      "anchor": {
+        "name": "抗风锚爪",
+        "functionClass": "mount",
+        "versions": {
+          "V1": {"position":"双趾贴底座迎风边，截住掀翻力矩","power":"体重与肌腱预紧","motion":"趾端扣缝，机体只俯不走","contest":"守住迎风食带；无缝平面抓不住"},
+          "V2": {"position":"三点爪分布底圈，留一处转向支点","power":"代谢拉腱回收，风载加深卡合","motion":"爪跟依次压低，不抬起整个底座","contest":"侧风改变仍能守位；软泥承不住三点载荷"},
+          "V3": {"position":"钩盘从基座背风侧伸入深槽，保护迎风薄缘","power":"热根余功或宿主代谢拉紧","motion":"受阵风时钩盘偏转自锁，风停才松","contest":"极端阵风难以掀翻；锁死时无法快速转面"}
+        }
+      },
+      "turntable": {
+        "name": "回转座与转盘",
+        "functionClass": "mount",
+        "versions": {
+          "V1": {"position":"单轴藏在胸座交界，让头部越过固定底盘","power":"宿主代谢牵引环腱","motion":"胸盘偏转后回中，底座位置不动","contest":"能朝通道盘旋守候；背侧留死角"},
+          "V2": {
+            "position": "偏心横盘放在承重肩以下，容纳较重附件",
+            "power": "机械宿主体内分格预极化 Beta 匣渐泄",
+            "motion": "上盘索引转位，锁稳再动作",
+            "contest": "多向守点但转位有停顿；卡槽暴露时可绕侧"
+          },
+          "V3": {
+            "position": "同心双盘夹于基座承重环，承受壳体不均匀负载",
+            "power": "有供能的 Alpha 逆压电界面驱动天然环，不长金属轴",
+            "motion": "上下盘反向微转以稳住核",
+            "contest": "守脉端仍可换向；底环离开耦合面就停摆"
+          }
+        }
+      },
+      "limb": {
+        "name": "伸缩节肢",
+        "functionClass": "mount",
+        "versions": {
+          "V1": {"position":"短节从壳侧舷探出，根部不离底盘","power":"摄食代谢拉腱","motion":"伸一节夹食，收回原缝","contest":"够到邻格边缘食物；伸出时能被迫收回"},
+          "V2": {"position":"折肘沿壳内缘折叠，末端能绕过礁唇","power":"代谢蓄腱，释放后需回收","motion":"两段先后展开，末端横夹再缩回","contest":"伏击礁背猎物；落空后壳缝未合"},
+          "V3": {"position":"软硬套节靠宿主肩环，绕开敏感交换口","power":"宿主给养维持套节液压","motion":"套节只径向探出，宿主本体不换格","contest":"能取宿主盲侧食物；供养中断后套节松弛"}
+        }
+      },
+      "diaphragm": {
+        "name": "振膜推力器",
+        "functionClass": "mount",
+        "versions": {
+          "V1": {"position":"偏置薄膜贴基座侧缘，推力有力臂","power":"宿主代谢驱动膜室","motion":"膜向一侧拍水或拍气，仅使上体偏航","contest":"短转避开啄击；稀薄空气里力不足"},
+          "V2": {"position":"对向膜夹在底环两侧，能抵消侧推","power":"体内储下的代谢功","motion":"两侧交替拍动，躯体点头复位","contest":"转身扰乱追逐者；连续拍动耗能"},
+          "V3": {
+            "position": "贴水膜折入腹槽，水层提供反作用面",
+            "power": "摄食代谢与潮水回填膜室",
+            "motion": "挤水令上体急倾，再缓慢回中",
+            "contest": "浅潮里可闪过扑击；退潮即无有效推力，不驱动棋子跨格。"
+          }
+        }
+      },
+      "wind_vane": {
+        "name": "流线抗风翼",
+        "functionClass": "mount",
+        "versions": {
+          "V1": {"position":"单片低翼从背脊顺风生长，减小迎风截面","power":"风载偏转，韧带回位","motion":"翼根贴身翻转，不升空","contest":"守风口时少耗力；阵风横切会侧倾"},
+          "V2": {"position":"分缝翼沿双肩铺开，各自泄掉一股侧风","power":"风载作功，代谢调翼根","motion":"迎风翼伏低、背风翼略开","contest":"风向多变仍能滤食；收翼时侧腹外露"},
+          "V3": {
+            "position": "叠片短翼围住颈座，贴地涡流下仍可回缩",
+            "power": "体内储能收翼，压力被动压片",
+            "motion": "大片下扣、小片沿底环扭转",
+            "contest": "短促强风里能保住核心；结冰粘住层间就不能泄流"
+          }
+        }
+      },
+      "mantle": {
+        "name": "拟岩、拟矿与拟废墟背甲",
+        "functionClass": "defend",
+        "versions": {
+          "V1": {"position":"平背负在软体上方，边线续接栖地岩层","power":"壳色被动，代谢使壳缘贴地","motion":"静伏时背板下沉遮住壳缝","contest":"伏击者不易被先发现；跨过异色地表就露形"},
+          "V2": {
+            "position": "阶梯背在肩后保留断柱般的缺口，遮住猎手躯干",
+            "power": "代谢收紧支撑腱，碎陶无动力",
+            "motion": "侧板与废墟层理齐平、出击前错开",
+            "contest": "瓦砾间能躲开巡食者；完好的墙面反衬破碎剪影"
+          },
+          "V3": {
+            "position": "歪斜多晶背长在胸核上游，接续同向矿纹",
+            "power": "活脉输入维持薄晶生长",
+            "motion": "背面静止，仅供能时裂隙浅脉短动",
+            "contest": "拟矿前缘可避开驱赶；断口发白和脉动暴露位置"
+          }
+        }
+      },
+      "thorn": {
+        "name": "威慑毒刺与晶棘",
+        "functionClass": "defend",
+        "versions": {
+          "V1": {"position":"折角短刺围在可被咬住的壳唇","power":"代谢补充虚构的苦性分泌物","motion":"遇压外翻，松开后扣回","contest":"掠食者尝到苦味后放口；不接触就不会中招"},
+          "V2": {
+            "position": "成对空棘护住肩线，根部保留醒目标斑",
+            "power": "摄食代谢维持游戏内毒化储量",
+            "motion": "受逼时先亮出色斑、再抬棘",
+            "contest": "贴近的掠食者受中毒状态；耗尽后斑仍在但无再击能力"
+          },
+          "V3": {
+            "position": "矿棘从活脉前缘朝壳外分叉，避开自身胸核",
+            "power": "有流入的 Alpha 局部应力与储能",
+            "motion": "尖端脉冲后掉下粉白缺片",
+            "contest": "触及者在游戏中暂时晶化；换侧避开接触或断脉即失效"
+          }
+        }
+      },
+      "refract": {
+        "name": "声子折射盾",
+        "functionClass": "defend",
+        "versions": {
+          "V1": {"position":"侧胸斜板对准主要来振方向，保护内腔","power":"来波被动散射，肌腱调角","motion":"一片盾向外偏转","contest":"可护住正面感振器；侧面信号仍透入"},
+          "V2": {"position":"叠层弯盾跨背部，把回波偏入底座","power":"胸根供能调姿，来波本身被引走","motion":"板间轮流压合、开口朝地","contest":"阻碍依回声追猎的对手；板缝错拍有短窗口"},
+          "V3": {
+            "position": "开缝晶盾绕活核成不闭合环，保留散热缺口",
+            "power": "活跃 conduit 给调节界面供能",
+            "motion": "盾环只短时收窄，散热时重新张开",
+            "contest": "在强脉冲边界守住有源面；缺口始终不护"
+          }
+        }
+      },
+      "film": {
+        "name": "伪装覆膜",
+        "functionClass": "defend",
+        "versions": {
+          "V1": {"position":"哑膜覆盖背部软组织，压低湿皮高光","power":"摄食代谢铺膜","motion":"边膜缓缓铺平，与礁面纹理续接","contest":"静止时不易被发现；离礁或抬膜会反光"},
+          "V2": {
+            "position": "卷瓣覆肩，展开后轮廓近似本地天敌的颈冠",
+            "power": "代谢拉展有色薄膜，无需发光",
+            "motion": "两瓣同时竖起，威吓后垂下",
+            "contest": "使熟悉该天敌的小型捕食者退避；无模型物种或不识者不退"
+          },
+          "V3": {"position":"片膜披在宿主壳外，吸附宿主原有纹屑","power":"从活宿主交换所得营养","motion":"宿主闭壳时膜皱回缝内","contest":"带宿主一道隐去湿亮边；离宿或宿主换皮便破相"}
+        }
+      },
+      "signal": {
+        "name": "警戒色荧光腺",
+        "functionClass": "defend",
+        "versions": {
+          "V1": {"position":"色腺沿壳口排成短带，掠食者咬前可见","power":"代谢维持色素；受环境光激发不等于自发光","motion":"抬壳显带，缩壳遮带","contest":"为真实防御作接触前预告；弱光里看不清"},
+          "V2": {
+            "position": "成对腺窗紧邻毒棘，不让警告与危险错位",
+            "power": "宿主代谢维持储液，色带由外来光照亮",
+            "motion": "棘起时腺窗同时翻面，静止合拢",
+            "contest": "让有过接触经验的天敌绕行；不熟悉信号的对手仍可能试探"
+          },
+          "V3": {
+            "position": "脉窗嵌在肩缘供能管的窄桥上，与静态标斑分开",
+            "power": "仅真实流入的活脉可使窄桥短亮",
+            "motion": "先露色斑、后见窄桥单脉冲，再收窗",
+            "contest": "浑光中仍可辨警告；闪烁也暴露自己，断供只余色斑"
+          }
+        }
+      },
+      "hammer": {
+        "name": "压电重锤",
+        "functionClass": "threat",
+        "versions": {
+          "V1": {"position":"钝锤倚在短肩上，使反力直落底座","power":"摄食代谢预紧肩腱，触面应力产生局部压电脉冲","motion":"肩壳抬起后向下点头","contest":"可敲开硬壳食物；抬肩时腹缘空出"},
+          "V2": {"position":"厚锤偏在守卫承重侧，反侧底座配重","power":"守卫分格预极化 Beta 匣渐进供能","motion":"肩轴倾落，停在底环上再收回","contest":"封住正面通道；落锤后侧面开放"},
+          "V3": {
+            "position": "晶质锤瓣覆在前缘根束上，根束承担反力",
+            "power": "活脉供逆压电微步致动，非惰性 Beta 自充",
+            "motion": "锤瓣先振再俯冲，末端崩白",
+            "contest": "震落邻位附着者以争根位；断根或反复撞击使锤面失效"
+          }
+        }
+      },
+      "dart": {
+        "name": "弹道晶刺",
+        "functionClass": "threat",
+        "versions": {
+          "V1": {"position":"短而钝的壳刺藏在胸前侧，避开身后同伴","power":"代谢预紧弹性囊","motion":"壳口前倾，放一枚棋盘短刺后缩回","contest":"逼开争食者；斜后方无覆盖"},
+          "V2": {
+            "position": "楔形成列粗晶刃靠侧肩生长，沿同一窄扇区取向",
+            "power": "宿主代谢逐枚复位，惰性晶刃不储爆能",
+            "motion": "肩板按次序前倾、发出后留下缺位",
+            "contest": "守住单一猎径；对手可从空槽侧穿过"
+          },
+          "V3": {
+            "position": "锯齿晶枝从前缘向外分叉，避免刮伤本体根簇",
+            "power": "Alpha 蓄能核在供能节拍推落脆梢",
+            "motion": "晶枝先压弯再脱梢，根侧留白痕",
+            "contest": "守住短程矿缝；断梢不可当场补回"
+          }
+        }
+      },
+      "drum": {
+        "name": "声波震荡鼓",
+        "functionClass": "threat",
+        "versions": {
+          "V1": {"position":"单面鼓位于腹底，紧邻可传振的地面","power":"代谢牵膜，非永动振荡","motion":"腹环下压，鼓面短拍基岩","contest":"惊起埋伏小兽；松散地面吸收提示"},
+          "V2": {"position":"对鼓贴在底盘相反两侧，利于区分呼应方向","power":"群体各自代谢驱膜","motion":"领体先敲、邻体沿接触面回拍","contest":"协同占住多个食点；地面断开只能各自警觉"},
+          "V3": {
+            "position": "凹形鼓陷在晶壳胸面，硬缘指向唯一有效扇区",
+            "power": "有源 Alpha 腔耦合外来声子流",
+            "motion": "胸面收缩、先颤后释，再敞口散热",
+            "contest": "压制依赖邻位传感的棋子；背侧和停振期均安全"
+          }
+        }
+      },
+      "etch_sac": {
+        "name": "腐蚀酸囊",
+        "functionClass": "threat",
+        "versions": {
+          "V1": {"position":"小囊垂在腹前食口下，远离眼冠和交换缝","power":"摄食代谢维持有限的虚构蚀液库存","motion":"探囊接触壳面，点触后缩回","contest":"能啃开矿膜；囊壁软且耗尽需停食"},
+          "V2": {"position":"双囊沿腹缘分隔，避免一次排空","power":"代谢恢复两份食用库存","motion":"第一囊轻触、第二囊随壳口转向","contest":"竞争者避开正在取食的侧面；换侧时须收囊"},
+          "V3": {
+            "position": "侧吸囊贴在寄居壳的废釉层，只取表面沉积",
+            "power": "宿主食屑供养，不能自生无限蚀液",
+            "motion": "壳缝张开时短促挤压后闭囊",
+            "contest": "去垢换取栖位也能逼退贴壳者；宿主闭壳时不能取食"
+          }
+        }
+      },
+      "tuner": {
+        "name": "串频耦合天线",
+        "functionClass": "threat",
+        "versions": {
+          "V1": {"position":"短叉位于肩冠外侧，无遮挡地听取附近机械回响","power":"基座传来的外振只供感知","motion":"叉端随回响同拍，无控制输出","contest":"可避开转动机壳；静止目标无迹可循"},
+          "V2": {
+            "position": "分叉瓣位于有源胸腔外侧，向裸露铜钟方向耦合",
+            "power": "外部活跃 Alpha 供能；目标仍靠自身 Beta 匣",
+            "motion": "天线倾向目标，铜铃先乱响再见机体抽搐",
+            "contest": "只扰乱无防护开环守卫；离开强场立即失去外部驱动信号"
+          },
+          "V3": {
+            "position": "环叉围绕活核缺口，避免被自身背板挡住",
+            "power": "活脉储核供短促强场；不从目标 Beta 汲活性",
+            "motion": "环口收紧再放松；目标侧只见继电器跳动",
+            "contest": "压制同类裸钟动作信号；加密核心与协防互锁不倒戈"
+          }
+        }
+      },
+      "spore": {
+        "name": "孢子播撒与一次性裂囊",
+        "functionClass": "reproduce",
+        "versions": {
+          "V1": {"position":"单枚子囊位于冠顶，子棋可落到邻接空位","power":"亲体摄食的储备，每次分出一份","motion":"冠口张开，放下一个离散子体后合拢","contest":"先占空缝；无空位即损失这份投入"},
+          "V2": {
+            "position": "裂瓣囊挂在背风肩，释放时避开亲体表面",
+            "power": "亲体储备与环境风的搬运功",
+            "motion": "瓣口随风偏转，只在邻位有落脚面时张开",
+            "contest": "能占据风后庇护点；逆风或裸岩没有后代收益"
+          },
+          "V3": {
+            "position": "一次性晶种囊在活脉末梢，裂开不伤及上游支路",
+            "power": "亲体 Alpha 预存额度，只够一次分株",
+            "motion": "棋子鼓胀、壳按预裂线迸开，母枝退出棋位",
+            "contest": "以失去母枝换相邻有源空位；无供能接点则后代失活，不产生连爆"
+          }
+        }
+      },
+      "vein_root": {
+        "name": "晶脉侵入根",
+        "functionClass": "reproduce",
+        "versions": {
+          "V1": {"position":"细根从基座内沿探入本来就开裂的活脉","power":"现存 Alpha 支路输入","motion":"贴面伸长，遇惰性矿面即停","contest":"争到空缺根位；断开源头便失养"},
+          "V2": {"position":"梳状楔根沿胸底分叉，贴合多个已开裂的岩隙","power":"相邻活跃支脉共同供流","motion":"齿尖轮流压入，胸底出现短促回流","contest":"横占岩隙，排挤邻根；完整岩壳阻止扎入"},
+          "V3": {
+            "position": "侵入根沿外来活脉隆起绕过死矿心，始终是外来组织",
+            "power": "只靠外接 Alpha 干线，Beta 只是支架",
+            "motion": "凸线向可用缝口脉动，断源后逐渐僵住",
+            "contest": "截走临近竞争者能流；切开外线不会使矿心复活"
+          }
+        }
+      },
+      "probe": {
+        "name": "神经感振／伺服接入针",
+        "functionClass": "reproduce",
+        "versions": {
+          "V1": {
+            "position": "钝触须生在腹面贴合处，靠近宿主虚构感振带",
+            "power": "附着体代谢维持被动接触",
+            "motion": "随宿主摆动贴拢，仅探知其收壳时机",
+            "contest": "抢在闭壳前取食；宿主脱皮即丢失接点"
+          },
+          "V2": {
+            "position": "叉形接触冠长在宿主颈侧感振褶旁，形成游戏内姿势偏置",
+            "power": "寄居者消耗宿主让出的营养",
+            "motion": "宿主转身时冠瓣同步收张，只能偏一次转向",
+            "contest": "借宿主姿势躲避对手；宿主夹褶即可解除"
+          },
+          "V3": {
+            "position": "非生物接触舌位于活晶腹缘，接近裸露的城邦继电器",
+            "power": "外部 Alpha 供能给接触舌；守卫动力仍取自自己的砖匣",
+            "motion": "舌片贴靠已有外露接口，宿主只出现机械抖动",
+            "contest": "仅裸露无加密接口可能失序；面对密封件与互锁件，接触舌无效，不在守卫身上生长。"
+          }
+        }
+      },
+      "exchange": {
+        "name": "共生营养交换管",
+        "functionClass": "reproduce",
+        "versions": {
+          "V1": {
+            "position": "短管从腹底贴到湿润的邻体，缩短交换距离",
+            "power": "双方各自代谢，清除食渣换取养分",
+            "motion": "管口一开一合，邻体闭合就停流",
+            "contest": "宿主受清洁，寄居者有食；旱地双方断联"
+          },
+          "V2": {
+            "position": "双腔软管沿壳内缘并排，给排两路不争同一缝",
+            "power": "壳主送食屑，肩侧共生者回送清洁服务",
+            "motion": "两唇交错开合，壳主露出清爽滤缘",
+            "contest": "可久据泥潮滤食口；宿主不投食就不能维持"
+          },
+          "V3": {
+            "position": "袖形管包住宿主侧肩湿褶，免于风干",
+            "power": "宿主余养供膜，附着者返还保湿覆盖",
+            "motion": "套袖随宿主侧倾松紧，不锁死关节",
+            "contest": "双体在干风间隙内仍能取食；强行拆开后两者均需回避暴露"
+          }
+        }
+      }
+    },
+    "sources": {
+      "natural_inorganic": {
+        "name": "天然无机物",
+        "stock": {
+          "basalt": "玄武岩",
+          "obsidian": "黑曜石",
+          "sea_salt": "海盐结壳",
+          "ice": "寒冰晶",
+          "copper_iron_ore": "原矿铜铁",
+          "beta_ore": "惰性 Beta 矿片",
+          "active_vein": "有流入的活性 Alpha 脉表层"
+        }
+      },
+      "manmade_salvage": {"name":"人造遗留物","stock":{"forged_iron":"有残件记录的晶冕纪锻铁甲片","brass":"氧化黄铜零件","ceramic":"陶瓷绝缘板","coil":"铜线绕组"}},
+      "bio_remains": {"name":"生物残骸","stock":{"bone":"漂白骨板","chitin":"甲壳素硬壳","horn":"兽角","fossil_wood":"矿化木骨","shell_lime":"已脱落的钙质壳片"}},
+      "living_host": {"name":"活体材料","stock":{"silicon_skin":"活体硅碳异种表皮","sea_flesh":"海生软体组织","fungus":"耐晶真菌菌毯"}}
+    },
+    "joins": {"adhesion":"表面附着／晶霜析出","assembly":"机械拼装／咬合","remodeling":"热或声子重塑","parasitism":"侵入共生／脉络穿刺替换"},
+    "grid": {
+      "natural_inorganic": {
+        "adhesion": {
+          "stock": ["basalt","obsidian","sea_salt","ice","copper_iron_ore","beta_ore","active_vein"],
+          "seam": "层阶向低处聚盐，晶霜外薄内厚；底岩未被打孔。",
+          "albedo": "盐顶暖象牙、朝海阴面偏灰蓝；湿岩为深冷灰。",
+          "masks": [
+            {"region":"干盐及矿粉","roughness":[0.65,0.9],"metallic":[0,0.02]},
+            {"region":"湿石或冰面","roughness":[0.12,0.3],"metallic":[0,0.02]}
+          ],
+          "normal": "片晶朝同一析出前沿抬棱，冰面大平面不撒白噪点。",
+          "ao": "只压盐阶下唇与湿岩接触线，外缘断续透底。",
+          "emissive": "盐、冰、湿石一律零；若底层确为通能活脉，只在露出的脉窗短亮。"
+        },
+        "assembly": {
+          "stock": ["basalt","obsidian","ice","beta_ore","copper_iron_ore"],
+          "seam": "整片石楔坐进叉槽，以筋套或有来历的夹具止退，需画出受压肩。",
+          "albedo": "暖灰楔肩接冷蓝槽底，黑曜断面偏墨紫。",
+          "masks": [
+            {"region":"开裂楔面","roughness":[0.42,0.74],"metallic":[0,0.03]},
+            {"region":"冰或玻璃质断面","roughness":[0.12,0.28],"metallic":[0,0.02]}
+          ],
+          "normal": "楔肩有缺角、母槽边有受压反斜面；不可把冰画成铁。",
+          "ao": "最深在槽底，开放的拔出端可见环境光。",
+          "emissive": "机械咬合、原矿与惰性 Beta 全零。"
+        },
+        "remodeling": {
+          "stock": ["basalt","obsidian","copper_iron_ore","beta_ore","active_vein"],
+          "seam": "局部热软化后留下玻璃态熔唇，或由有源声子重排边界；未改造区仍可辨。",
+          "albedo": "冷灰母岩、暖褐退火圈，暗面转蓝紫；温热不能烘进永久发光贴图。",
+          "masks": [
+            {"region":"母岩","roughness":[0.56,0.83],"metallic":[0,0.03]},
+            {"region":"玻璃唇","roughness":[0.1,0.26],"metallic":[0,0.02]}
+          ],
+          "normal": "熔唇圆钝、应力裂朝冷面发散，只有玻璃边锐亮。",
+          "ao": "压在熔唇悬挑处，已熔平表面不画黑槽。",
+          "emissive": "有热输入的工作前沿可短亮；冷却归零，Beta 玻璃唇永不自亮。"
+        },
+        "parasitism": {
+          "stock": ["basalt","beta_ore","active_vein","copper_iron_ore"],
+          "seam": "外来活根沿旧岩裂穿入再露头；石是支架，不是宿主生命。",
+          "albedo": "矿心冷灰、隆脉偏暖赤褐，阴侧移向青黑。",
+          "masks": [
+            {"region":"矿心","roughness":[0.63,0.87],"metallic":[0,0.03]},
+            {"region":"外来脉皮","roughness":[0.26,0.46],"metallic":[0,0.02]}
+          ],
+          "normal": "脉顶隆起，裂唇张裂，保留连续死矿断面。",
+          "ao": "在脉底两侧与入口窄压，不给隆脉顶加黑线。",
+          "emissive": "只允许外来有源脉的输入段间歇亮，死矿心和下游断段为零。"
+        }
+      },
+      "manmade_salvage": {
+        "adhesion": {
+          "stock": ["forged_iron","brass","ceramic","coil"],
+          "seam": "沉积壳盖住残件一角，掉片处反显旧磨痕，旧铆孔不能凭空变成新紧固件。",
+          "albedo": "裸铜暖金、积尘黄灰；暗部褐紫转青绿铜锈。",
+          "masks": [
+            {"region":"裸金属","roughness":[0.22,0.42],"metallic":[0.88,1]},
+            {"region":"陶面或绝缘沉积","roughness":[0.63,0.9],"metallic":[0,0.04]}
+          ],
+          "normal": "覆层呈片状厚薄，冲压旧伤止于覆层下。",
+          "ao": "厚垢下口有遮蔽，露出的平金属不压暗。",
+          "emissive": "残件与风化包浆全零，观感靠反射而非铜色霓虹。"
+        },
+        "assembly": {
+          "stock": ["forged_iron","brass","ceramic","coil"],
+          "seam": "残片搭接由夹箍或铆头压住；陶板靠夹座受力，绕组入槽但不充当铆钉。",
+          "albedo": "黄铜边偏暖，铁面炭灰、锈棕，凹处蓝黑；绝缘板呈骨白。",
+          "masks": [
+            {"region":"擦亮铜头","roughness":[0.16,0.32],"metallic":[0.9,1]},
+            {"region":"裸铁","roughness":[0.42,0.64],"metallic":[0.84,1]},
+            {"region":"锈或陶板","roughness":[0.62,0.88],"metallic":[0,0.04]}
+          ],
+          "normal": "铆头圆倒角、垫圈压凹、铁片搭口有厚度；不全板高光。",
+          "ao": "夹座与板间窄暗，铆头只压根部一圈。",
+          "emissive": "常态零；带电不等于会发光，开环守卫整机保持零。"
+        },
+        "remodeling": {
+          "stock": ["forged_iron","brass","ceramic","coil"],
+          "seam": "有热源才有回熔边；金属出现退火带，陶瓷只在断边留下玻璃态覆接。",
+          "albedo": "暖铜褐热痕、冷紫灰背阴；熔过的陶边为蜜灰。",
+          "masks": [
+            {"region":"露出的焊珠","roughness":[0.24,0.48],"metallic":[0.85,1]},
+            {"region":"氧化皮","roughness":[0.56,0.82],"metallic":[0,0.04]},
+            {"region":"玻璃陶边","roughness":[0.14,0.28],"metallic":[0,0.02]}
+          ],
+          "normal": "焊趾缓坡接母材，夹渣坑仅在末端；陶边圆滑。",
+          "ao": "只在未填满的搭缝内遮蔽，焊满部分连续。",
+          "emissive": "仅正在受热的工作点可亮，断热冷却后熄灭。"
+        },
+        "parasitism": {
+          "stock": ["forged_iron","brass","ceramic","coil"],
+          "seam": "外来细舌占据已有线槽或裸接点，金属壳不长血管；远场串频本身没有接缝。",
+          "albedo": "裸簧暖黄、旧触垫偏棕，沟底移冷紫，舌尖灰青。",
+          "masks": [
+            {"region":"旧裸触点","roughness":[0.25,0.48],"metallic":[0.86,1]},
+            {"region":"绝缘皮或附着舌","roughness":[0.43,0.72],"metallic":[0,0.04]}
+          ],
+          "normal": "孔沿有挤压台阶，舌根略鼓，与不动的金属板分层。",
+          "ao": "最深在入槽处，未被侵入的板上不涂黑脉。",
+          "emissive": "接收端与 Beta 机体全零；有源馈线只可在分离的发送者层显现。"
+        }
+      },
+      "bio_remains": {
+        "adhesion": {
+          "stock": ["bone","chitin","horn","fossil_wood","shell_lime"],
+          "seam": "筋胶把旧骨片搭贴在外侧；一边薄翘，可辨骨、木、壳的原生走纹。",
+          "albedo": "骨与钙壳暖白、木赭褐，阴面冷灰紫，湿胶偏茶。",
+          "masks": [
+            {"region":"干骨木壳","roughness":[0.6,0.86],"metallic":[0,0.03]},
+            {"region":"胶缘","roughness":[0.26,0.5],"metallic":[0,0.02]}
+          ],
+          "normal": "暴露孔隙沿纤维走，钙壳覆瓦微圆，仅薄缘可翘。",
+          "ao": "压在片下和木纹搭缝内；骨面不描黑格。",
+          "emissive": "残骸与胶层全零。"
+        },
+        "assembly": {
+          "stock": ["bone","chitin","horn","fossil_wood","shell_lime"],
+          "seam": "穿孔骨键、甲片榫或兽筋结承担负荷；看得见孔肩和受拉方向，无需金属。",
+          "albedo": "漂白骨偏暖，矿化木暗赭，阴面偏靛灰，筋绳褐黄。",
+          "masks": [
+            {"region":"孔肩与干骨木","roughness":[0.54,0.84],"metallic":[0,0.03]},
+            {"region":"抛磨角质","roughness":[0.28,0.5],"metallic":[0,0.02]}
+          ],
+          "normal": "孔口磨圆，受力筋结压扁，木纤维在榫肩中断。",
+          "ao": "只压孔缘、绳下和榫舌背；不把纹路做成网格阴影。",
+          "emissive": "全零，抛光兽角的亮面属于反射。"
+        },
+        "remodeling": {
+          "stock": ["bone","chitin","horn","fossil_wood","shell_lime"],
+          "seam": "矿化木骨的矿质外缘可玻化；有机质采用局部温热压弯或声子压层，过热只能焦裂。",
+          "albedo": "暖蜂蜜色角质和棕黑烙边，背阴偏蓝褐，露骨为米灰。",
+          "masks": [
+            {"region":"旧纤维或焦痕","roughness":[0.6,0.9],"metallic":[0,0.03]},
+            {"region":"压光皮","roughness":[0.24,0.43],"metallic":[0,0.02]}
+          ],
+          "normal": "层纹沿弯折线挤密，焦边裂而不熔成金属焊珠。",
+          "ao": "在叠层背面或焦裂根压暗；展开的压光面留净。",
+          "emissive": "只有接触的热源自身可亮；被压的干骨、木骨不亮。"
+        },
+        "parasitism": {
+          "stock": ["bone","chitin","horn","fossil_wood","shell_lime"],
+          "seam": "活丝从死骨髓腔或朽木旧孔借道，外来者必须另有养分，不能让干骨回血。",
+          "albedo": "死骨暖灰、菌鞘暗赭，孔内转绿灰，界线保留。",
+          "masks": [
+            {"region":"干质孔壁","roughness":[0.62,0.88],"metallic":[0,0.03]},
+            {"region":"活丝湿面","roughness":[0.28,0.49],"metallic":[0,0.02]}
+          ],
+          "normal": "孔沿碎屑向外翻；丝束隆起与顺骨长纹交叉。",
+          "ao": "孔内深、丝束压骨处浅，孔外轮廓不描黑。",
+          "emissive": "骨与普通菌丝零；仅有独立证据的外来活脉可在入口短亮。"
+        }
+      },
+      "living_host": {
+        "adhesion": {
+          "stock": ["silicon_skin","sea_flesh","fungus"],
+          "seam": "薄片服贴表皮，不贯穿；保留可卷起的边与宿主正常起伏。",
+          "albedo": "黏膜灰粉、菌毯暖褐，背阴移向青紫；硅皮灰白。",
+          "masks": [
+            {"region":"哑皮或菌绒","roughness":[0.57,0.84],"metallic":[0,0.02]},
+            {"region":"湿膜","roughness":[0.16,0.34],"metallic":[0,0.02]}
+          ],
+          "normal": "皮褶不断，贴片只压浅印；薄膜宽面保留方向性高光。",
+          "ao": "贴合中心不画黑边，卷边与皮褶相交才出现窄暗。",
+          "emissive": "贴片与体色零，水亮是镜面反射。"
+        },
+        "assembly": {
+          "stock": ["silicon_skin","sea_flesh","fungus"],
+          "seam": "外夹抱持硬化褶或菌毯边，不穿肉；留滑动余量，软垫上有压痕。",
+          "albedo": "暖土黄夹缘、冷青灰褶底，受压带较淡。",
+          "masks": [
+            {"region":"干硬褶","roughness":[0.5,0.76],"metallic":[0,0.02]},
+            {"region":"湿垫","roughness":[0.21,0.44],"metallic":[0,0.02]}
+          ],
+          "normal": "钝夹口倒圆，受压皮向两侧隆起，软处不画铆钉。",
+          "ao": "夹下有短遮蔽，夹口打开后压影消退。",
+          "emissive": "全零，不因夹具造型添加灯带。"
+        },
+        "remodeling": {
+          "stock": ["silicon_skin","sea_flesh","fungus"],
+          "seam": "仅重塑宿主脱落前的外角层、菌毯表壳或软体分泌的外覆层；活肉本体不热熔。",
+          "albedo": "硬化层暖琥珀，活组织灰粉；阴部灰紫而非焦黑。",
+          "masks": [
+            {"region":"角质外壳","roughness":[0.38,0.62],"metallic":[0,0.02]},
+            {"region":"活褶","roughness":[0.2,0.42],"metallic":[0,0.02]}
+          ],
+          "normal": "外层压纹逐渐消失于柔软内褶，留换皮断口。",
+          "ao": "压在外层翻卷下，渐变接面不整圈压黑。",
+          "emissive": "近旁有源工具与被塑面分层，活层默认零。"
+        },
+        "parasitism": {
+          "stock": ["silicon_skin","sea_flesh","fungus"],
+          "seam": "有进出方向的脉管跨过皮褶，入口隆起或交换唇成对；收益决定互利还是寄生。",
+          "albedo": "湿缘暖褐红、硅皮灰白，沟底移冷紫；不画遍体血红。",
+          "masks": [
+            {"region":"活管或交换唇","roughness":[0.18,0.39],"metallic":[0,0.02]},
+            {"region":"宿主干皮","roughness":[0.49,0.78],"metallic":[0,0.02]}
+          ],
+          "normal": "管顶圆隆，入皮处内凹，相邻皮面随脉动而非全身跳动。",
+          "ao": "只压入口根圈与交叠管底，顶面保留湿亮反光。",
+          "emissive": "营养液和宿主表皮不自亮；独立有源的晶脉才可在确定的通能段短亮。"
+        }
+      }
+    },
+    "finishRules": {
+      "albedo": "baseColor sRGB，不烘焙镜面、高光、AO。区域色相在暗部阶梯着色时偏移。",
+      "roughnessMetallic": "线性 0..1。逐材质掩膜选区间；roughnessBias 只在该掩膜范围内截断，金属度不参与个体随机。",
+      "normal": "切线空间法线，倒角朝向跟随几何；1 px 深度/法线轮廓不归随机控制。",
+      "ao": "线性，1 为无遮蔽，只作用于间接光；开合时拆分活动接触面。",
+      "emissive": "非供能面为零。允许窗 ⊆ 有源通路 ∩ 供能帧 ∩ 暴露区域；断源归零。",
+      "pixel": "正交 Texel Snapping，静置/平移 0 px 爬行；深度+法线 1 px 轮廓与内部倒角，3–5 档、4×4 Bayer、暗部冷暖偏移。",
+      "variationMask": "仅非语义内部纹区；不得改轮廓、接缝、弱点、活脉、信号、动作与碰撞；无空间则偏差为零。"
+    }
+  },
+  "examples": [
+    {
+      "id": "tide_grazer",
+      "name": "潮阶背瓦刮食者",
+      "environment": {
+        "pressure": "salt",
+        "ring": "ring_coast",
+        "patch": "同一条玄武岩潮沟，上唇有干燥期，下唇退潮仍保水，沟内另有活壳床。",
+        "localStock": {
+          "basalt": "沟壁片层剥落形成的同色岩屑",
+          "sea_salt": "退潮后上唇可见的薄盐阶",
+          "chitin": "沟底周期脱落的节肢蜕壳",
+          "shell_lime": "上唇拾到的旧钙壳瓦片",
+          "sea_flesh": "浅池中实际存活的滤食软体及自体表皮"
+        }
+      },
+      "lineage": "local_biota",
+      "strategy": "barrier",
+      "organs": {
+        "salt_glaze": {"version":"V2","stock":"shell_lime","join":"adhesion","contact":"背部钙瓦由筋胶搭在迎潮面，海盐只结在最外沿"},
+        "anchor": {"version":"V1","stock":"basalt","join":"assembly","contact":"基座双趾扣住原地石楔的受压肩"}
+      },
+      "interaction": {
+        "target": "none",
+        "selection": "退潮后上唇的食膜尚在、软缘却先失水。放弃追猎，留在原地以重背换取更长的刮食时间。",
+        "powerAndMotion": "壳缘肌腱由摄食供能；钙瓦只是屏障。浪来先扣瓦，再用底爪抵住翻壳力矩。",
+        "counterplay": "浪头越过后，最下面一列瓦先抬起露软缘，此时才能迫它松爪；闭壳时击背收效低。"
+      },
+      "finish": "被风吹干的钙瓦宽而哑，湿石只有被浪打到的面反光；壳根筋胶可见窄阴影。",
+      "detailRegion": "背瓦外侧的旧盐屑，不碰搭口和软缘",
+      "variation": {"seed":100,"target":"salt_glaze","grainOffsetPx":0,"roughnessBias":-0.01,"wearDots":0}
+    },
+    {
+      "id": "tide_ambusher",
+      "name": "潮唇拟礁折肘体",
+      "environment": {
+        "pressure": "salt",
+        "ring": "ring_coast",
+        "patch": "同一条玄武岩潮沟，上唇有干燥期，下唇退潮仍保水，沟内另有活壳床。",
+        "localStock": {
+          "basalt": "沟壁片层剥落形成的同色岩屑",
+          "sea_salt": "退潮后上唇可见的薄盐阶",
+          "chitin": "沟底周期脱落的节肢蜕壳",
+          "shell_lime": "上唇拾到的旧钙壳瓦片",
+          "sea_flesh": "浅池中实际存活的滤食软体及自体表皮"
+        }
+      },
+      "lineage": "local_biota",
+      "strategy": "ambush",
+      "organs": {
+        "limb": {"version":"V2","stock":"chitin","join":"assembly","contact":"旧甲壳制成肘键，腱索穿孔收紧"},
+        "film": {"version":"V1","stock":"sea_flesh","join":"adhesion","contact":"自体背膜沿湿皮压出浅边，层理跟随礁壁"},
+        "mantle": {"version":"V1","stock":"basalt","join":"adhesion","contact":"静伏背面留少量同色岩屑，不把软体堆成重壳"}
+      },
+      "interaction": {
+        "target": "none",
+        "selection": "同一潮沟下唇更常浸水，食腐小兽沿礁背通行。放弃抗干厚壳，贴岩藏住反光，再把食物夹回缝里。",
+        "powerAndMotion": "摄食代谢养膜并预紧肘腱；先见两层礁纹错位，再见短肢横伸，棋座不追。",
+        "counterplay": "猎物改道时必须空等；玩家可引它落空，趁折肘回收时识别软肋。"
+      },
+      "finish": "湿膜为低粗糙度非金属，覆岩仍是高粗糙度碎面；静止靠接续层理而非隐身透明。",
+      "detailRegion": "礁背中段的石纹，不碰合壳线和伏击前摇",
+      "variation": {"seed":101,"target":"mantle","grainOffsetPx":1,"roughnessBias":0,"wearDots":1}
+    },
+    {
+      "id": "tide_tenant",
+      "name": "滤缘双唇寄居体",
+      "environment": {
+        "pressure": "salt",
+        "ring": "ring_coast",
+        "patch": "同一条玄武岩潮沟，上唇有干燥期，下唇退潮仍保水，沟内另有活壳床。",
+        "localStock": {
+          "basalt": "沟壁片层剥落形成的同色岩屑",
+          "sea_salt": "退潮后上唇可见的薄盐阶",
+          "chitin": "沟底周期脱落的节肢蜕壳",
+          "shell_lime": "上唇拾到的旧钙壳瓦片",
+          "sea_flesh": "浅池中实际存活的滤食软体及自体表皮"
+        }
+      },
+      "lineage": "local_biota",
+      "strategy": "mutual",
+      "organs": {
+        "exchange": {"version":"V2","stock":"sea_flesh","join":"parasitism","contact":"成对软管在活滤缘内交换，属侵入式结构但净收益为互利"},
+        "etch_sac": {"version":"V3","stock":"shell_lime","join":"adhesion","contact":"囊侧贴着待脱的旧钙壳，囊口朝污垢而不穿肉"}
+      },
+      "interaction": {
+        "target": "living_partner",
+        "selection": "同一浅池的活壳床持续积渣。寄居者替壳主清理滤口，得到食屑与背流栖位，双方均可退出。",
+        "powerAndMotion": "壳主摄食，侧缘双腔开合；附着者的小囊只作用于待脱的旧釉与污垢。",
+        "counterplay": "壳主闭合就同时切断营养与清洁，单方强占壳床不会持续。玩家见双唇闭合就知道互助已停。"
+      },
+      "finish": "交换入口有两条向内的软皱与湿反光；旧钙壳的干壁不脉动，绝不画作发光血管。",
+      "detailRegion": "双唇以外的壳纹，禁止把双唇变成单个吸盘",
+      "variation": {"seed":102,"target":"etch_sac","grainOffsetPx":0,"roughnessBias":0.01,"wearDots":2}
+    },
+    {
+      "id": "frost_cistern",
+      "name": "冰孔夹层守食者",
+      "environment": {
+        "pressure": "cold",
+        "ring": "ring_outer",
+        "patch": "北侧阴坡冻池的通水孔，日落前积热，入夜表面回冻。",
+        "localStock": {"ice":"孔外层反复凝霜的冰晶","chitin":"孔缘留存的干蜕壳片"}
+      },
+      "lineage": "local_biota",
+      "strategy": "barrier",
+      "organs": {
+        "barrier_shell": {"version":"V2","stock":"ice","join":"adhesion","contact":"冰晶仅附在干夹层以外的迎风片上"},
+        "heat_sac": {"version":"V1","stock":"chitin","join":"assembly","contact":"胸下囊的承托环用旧甲片榫咬合，不穿囊"}
+      },
+      "interaction": {
+        "target": "none",
+        "selection": "冰面每夜回冻，守孔比频繁换孔更省能。干夹层阻滞热损失，胸囊仅在冰面封口前后补足短时热差。",
+        "powerAndMotion": "日照时胸囊收热，夜间释热；外片顺坡排霜，代谢维持内层干燥。",
+        "counterplay": "封口时间过长或融水灌进夹层就须退出；受击时翻露深色内层，是可读的失护信号。"
+      },
+      "finish": "霜阶干哑、融水低粗糙度；夹层外壳的暖白与蓝灰暗面分开，胸囊接片不发光。",
+      "detailRegion": "外层霜面颗粒，不碰夹层空气缝",
+      "variation": {"seed":103,"target":"barrier_shell","grainOffsetPx":1,"roughnessBias":-0.01,"wearDots":0}
+    },
+    {
+      "id": "hot_comb",
+      "name": "热壁折鳍守孔体",
+      "environment": {
+        "pressure": "heat",
+        "ring": "ring_beta",
+        "patch": "内环热泉缘的背风湿壁，白日岩面灼热，沟底有回流冷水和冷风，夜里可卸热；远离强 Alpha 场，碳基生物可停留。",
+        "localStock": {"obsidian":"热壁崩落的黑曜薄片","chitin":"阴缝中保存的旧硬壳"}
+      },
+      "lineage": "local_biota",
+      "strategy": "barrier",
+      "organs": {
+        "thermal_fin": {"version":"V2","stock":"obsidian","join":"remodeling","contact":"旧黑曜护边已有局部热塑痕，接在鳍片外缘而非覆盖温差面"},
+        "heat_sac": {"version":"V2","stock":"chitin","join":"remodeling","contact":"用曾在热壁受温压弯的旧甲层衬住囊外"}
+      },
+      "interaction": {
+        "target": "none",
+        "selection": "热岩全天可供暖却不能单独驱动热电鳍；只占同时接近冷风沟的热边，错过离沟更远的食源。",
+        "powerAndMotion": "温差产生可用功；多室囊由摄食维持，先留热后在夜间复位，不循环利用自己的废热。",
+        "counterplay": "热风填满冷沟时合鳍，囊室先后鼓满后退入阴缝；两端同温时不再有鳍的收益。"
+      },
+      "finish": "鳍的导流护缘保留玻璃熔唇，根部仍是粗石；囊侧压层为旧壳纹，不能画成金属散热器。",
+      "detailRegion": "鳍片中部的退火色块，不改冷热端轮廓",
+      "variation": {"seed":104,"target":"thermal_fin","grainOffsetPx":0,"roughnessBias":0,"wearDots":1}
+    },
+    {
+      "id": "meadow_flag",
+      "name": "草甸翻窗警戒体",
+      "environment": {
+        "pressure": "temperate",
+        "ring": "ring_outer",
+        "patch": "常驻温带的石草交界，同类捕食者每天试探同一食场。",
+        "localStock": {"horn":"草场淘洗出的弃角薄片","chitin":"石下旧蜕壳及壳窗残片"}
+      },
+      "lineage": "local_biota",
+      "strategy": "warn",
+      "organs": {
+        "thorn": {"version":"V2","stock":"horn","join":"assembly","contact":"空棘由磨圆的角片托住，以有压痕的榫孔承重"},
+        "signal": {"version":"V2","stock":"chitin","join":"adhesion","contact":"色腺窗口靠一片胶粘旧壳保护，内侧保留开合余量"}
+      },
+      "interaction": {
+        "target": "none",
+        "selection": "稳定温带中，反复尝试同一猎物的掠食者才会学会回避。舍去隐蔽收益，保留能对上接触毒棘的两块亮斑。",
+        "powerAndMotion": "摄食维持棘与腺窗；迎敌先翻窗显色，再抬棘，警戒色本身不消耗发光功。",
+        "counterplay": "首次接触可使攻击者获得游戏内中毒状态；远处与背面不受影响。棘耗尽后仍有色斑但没有追加威慑。"
+      },
+      "finish": "骨角孔肩有磨圆亮面，暗壳仍漫反射；橙褐斑写在 Albedo 内，阴影里不当灯。",
+      "detailRegion": "警戒斑以外的窗框层纹，不改警戒图案",
+      "variation": {"seed":105,"target":"thorn","grainOffsetPx":1,"roughnessBias":0.01,"wearDots":2}
+    },
+    {
+      "id": "wind_clasp",
+      "name": "鞍口三趾分翼体",
+      "environment": {
+        "pressure": "wind",
+        "ring": "ring_outer",
+        "patch": "风穿过碎岩鞍口，三处邻近承力裂缝下风侧有积食。",
+        "localStock": {"basalt":"受风剥蚀形成的带肩石楔","horn":"岩缝中搁住的脱落兽角"}
+      },
+      "lineage": "local_biota",
+      "strategy": "barrier",
+      "organs": {
+        "anchor": {"version":"V2","stock":"basalt","join":"assembly","contact":"三点各有天然楔槽，压痕方向朝背风侧"},
+        "wind_vane": {"version":"V2","stock":"horn","join":"remodeling","contact":"风化旧角压弯作分翼肋条，外沿保留受压纹"}
+      },
+      "interaction": {
+        "target": "none",
+        "selection": "抢迎风食物的难处是底缘被抬起。三点爪把载荷送回裂岩，分缝翼泄去横风；无需会飞或会走。",
+        "powerAndMotion": "风压使翼偏转，代谢收腱；三爪固定，迎风肩伏低时背风肩略开。",
+        "counterplay": "在平滑无缝岩面上不能守原位；玩家能从收翼侧看见短暂露出的腹面。"
+      },
+      "finish": "底楔为冷灰粗石，翼根角质有压密的层纹；两肩靠明暗而不靠泛光分开。",
+      "detailRegion": "受风翼面中段的磨纹，不增减三枚锚趾",
+      "variation": {"seed":106,"target":"anchor","grainOffsetPx":0,"roughnessBias":-0.01,"wearDots":0}
+    },
+    {
+      "id": "storm_shutter",
+      "name": "雷脊沉冠晶簇",
+      "environment": {
+        "pressure": "storm",
+        "ring": "ring_outer",
+        "patch": "气候岗哨外的湿岩凸脊；雷暴间歇与浅层活脉渗漏并存。",
+        "localStock": {"active_vein":"湿岩底部可追至有流入的浅层活脉","ceramic":"旧岗哨废料层中已脱落的一块绝缘板，有断边、没有新夹具"}
+      },
+      "lineage": "alpha",
+      "strategy": "barrier",
+      "organs": {
+        "storm_rod": {"version":"V3","stock":"ceramic","join":"adhesion","contact":"旧绝缘板半埋在天然肩井，绝非新造的对称护肩"},
+        "ground_tail": {"version":"V3","stock":"active_vein","join":"parasitism","contact":"外来活尾沿湿岩已有活脉裂口搭接，露出可牺牲尾片"}
+      },
+      "interaction": {
+        "target": "none",
+        "selection": "凸脊可接收风暴能量，也最易过载。只有活脉供平时维持且雨水打通泄路的岩脊才长出折冠；干日伏冠。",
+        "powerAndMotion": "浅层活脉驱动折冠，雷暴脉冲间歇补能；尾先落、冠后展，过载则牺牲尾片。",
+        "counterplay": "干岩、断尾任一条件成立就不能竖冠。玩家在落尾后可判断接下来的展冠方向。"
+      },
+      "finish": "陶板是被包住的死物，无对称甲板或铆钉；发白冠梢不亮，只有来能时的内脉略亮。",
+      "detailRegion": "冠井外侧沉积纹，避开尾触点与供能线",
+      "variation": {"seed":107,"target":"storm_rod","grainOffsetPx":1,"roughnessBias":0,"wearDots":1}
+    },
+    {
+      "id": "thin_bellows",
+      "name": "气廊错瓣守口体",
+      "environment": {
+        "pressure": "thin",
+        "ring": "ring_outer",
+        "patch": "外围裂谷上部的旧气廊与高地抽风喉相通，局部低压持续可观测；气流倒灌时出现短反压。",
+        "localStock": {"bone":"旧坑道沉积物内拱形漂白骨片","chitin":"侧缝夹住的蜕壳软硬相接部分"}
+      },
+      "lineage": "local_biota",
+      "strategy": "barrier",
+      "organs": {
+        "pressure_vent": {"version":"V2","stock":"chitin","join":"adhesion","contact":"两瓣各自贴一片薄旧壳，留出折叠行程"},
+        "barrier_shell": {"version":"V3","stock":"bone","join":"assembly","contact":"漂白拱骨两端各坐一处钝榫把力导回底座"}
+      },
+      "interaction": {
+        "target": "none",
+        "selection": "气廊常态低压，倒灌时又短暂受外压。干净换气口有限，双囊错时泄压，拱背只扛短促反向冲击。",
+        "powerAndMotion": "肌腱使瓣复位，压差驱囊形变；棋盘上左褶退、右褶撑住，倒灌时背壳才下扣。",
+        "counterplay": "持续低压并不由闭甲解决。气体不足仍须停食、换气；卡住一侧阀瓣便会偏倾。"
+      },
+      "finish": "骨拱为干哑漫反射，湿阀周围只有浅贴痕；不能用刺眼蒸汽光团代替囊的错动。",
+      "detailRegion": "骨拱正面的旧磨纹，不改换气缝口径",
+      "variation": {"seed":108,"target":"barrier_shell","grainOffsetPx":0,"roughnessBias":0.01,"wearDots":2}
+    },
+    {
+      "id": "flux_last_bud",
+      "name": "断梢换位晶枝",
+      "environment": {
+        "pressure": "flux",
+        "ring": "ring_alpha",
+        "patch": "有源支脉末端，上游仍供能，下游有一格带可接脉裂隙的空基岩。",
+        "localStock": {"active_vein":"本代已有输入的支脉外缘","beta_ore":"支脉绕过的惰性化石矿心，裂口只作支架"}
+      },
+      "lineage": "alpha",
+      "strategy": "disperse",
+      "organs": {
+        "spore": {"version":"V3","stock":"active_vein","join":"remodeling","contact":"壳的应力唇是有源原枝的局部重塑，未重塑的表面仍粗糙"},
+        "vein_root": {"version":"V2","stock":"beta_ore","join":"parasitism","contact":"梳根穿过死矿孔道连到现有活隙，死矿不是能量源"}
+      },
+      "interaction": {
+        "target": "none",
+        "selection": "供能前缘只有一处新空裂隙。只有净盈余能支付造核且母网留有维持储备、活枝仍带模板、可动硅酸盐与金属氧簇俱在、湿矿膜连续、背阴岩面能排废热时才可占位；缺一项就不开启成功分株。",
+        "powerAndMotion": "母枝由有源 Alpha 供能，梳根先贴住有源裂口，再让末梢囊沿既有裂线一次开裂。退出的是母枝棋位，不是被扣空的整张母网。",
+        "counterplay": "玩家能先看到囊缝鼓起；断支路或堵住空位，母枝付出退出代价却无新株。不是范围连爆。"
+      },
+      "finish": "新根跨死矿，矿心始终冷哑；隆脉只有在输入时短亮，母枝脱落后断面白化。",
+      "detailRegion": "已失活外壳粉痕，不改囊缝、空位和母枝退出",
+      "variation": {"seed":109,"target":"spore","grainOffsetPx":1,"roughnessBias":-0.01,"wearDots":0}
+    },
+    {
+      "id": "dust_listeners",
+      "name": "矿床分哨颌冠群",
+      "environment": {
+        "pressure": "dust",
+        "ring": "ring_beta",
+        "patch": "旧化石筛矿床覆尘但下伏岩板连通；硅碳工程共生种后裔在此轮值探食。",
+        "localStock": {"beta_ore":"矿床出露的惰性薄片，作感振接触面","bone":"废矿口磨白的骨板，作鼓缘"}
+      },
+      "lineage": "symbiont_tribe",
+      "strategy": "group",
+      "organs": {
+        "resonator": {"version":"V2","stock":"beta_ore","join":"assembly","contact":"粗切矿片用腱套接在双杯受力面，无金属紧固"},
+        "drum": {"version":"V2","stock":"bone","join":"assembly","contact":"骨鼓缘用筋结锁在底圈，另一侧保持可自由拍动"}
+      },
+      "interaction": {
+        "target": "none",
+        "selection": "尘暴遮视，筛矿床的硬底仍传振。双杯把振动接至黑紫颌冠，邻体用双鼓回拍；稀疏哨位比挤成一团更能辨向。",
+        "powerAndMotion": "每个个体自己摄食；来振只作低功率感测，驱鼓另由代谢支付。无中央指令也不共用一块电池。",
+        "counterplay": "底层被松渣隔断时哨位收不到邻体反馈；玩家能从第二个体不再回拍看出协同已断。"
+      },
+      "finish": "颌冠常态哑黑紫，硅甲以腱胶连缀；矿粉并非发光法力，感振瞬间可留极弱冠窗响应。",
+      "detailRegion": "骨鼓外缘的干尘磨纹，不改双杯间距与冠形",
+      "variation": {"seed":110,"target":"drum","grainOffsetPx":0,"roughnessBias":0,"wearDots":1}
+    },
+    {
+      "id": "ruin_echo",
+      "name": "旧门偏叉干涉体",
+      "environment": {
+        "pressure": "ruins",
+        "ring": "ring_beta",
+        "patch": "城外人为破壁以后，活性前缘才抵达旧门；仍有一具值守裸钟机壳，非天然裂口紧邻城邦。",
+        "localStock": {"active_vein":"城外裂口输入的有源分叉","brass":"坠落在发射者藏身处的旧黄铜饰片，仅当遮蔽物，不拆守卫原钟"}
+      },
+      "lineage": "alpha",
+      "strategy": "hijack",
+      "organs": {
+        "tuner": {"version":"V2","stock":"active_vein","join":"remodeling","contact":"活瓣沿有源边界形成偏口，干涉为远场，无物理舌插入铜钟"},
+        "resonator": {"version":"V3","stock":"brass","join":"adhesion","contact":"胸腔背侧包住掉落铜屑隔出阴影，铜屑不承担供能或锁定目标"}
+      },
+      "interaction": {
+        "target": "open_relay",
+        "selection": "城外破壁使活脉前缘抵近仍有裸钟守卫的旧门。竞争者借错乱的守门动作排挤其他取能体；它不占有守卫的动力源。",
+        "powerAndMotion": "活脉供偏叉发出干涉；守卫自己的分格 Beta 匣只供机械动作。先见叉瓣倾向，后见对面的铜钟乱响。",
+        "counterplay": "玩家可脱离两者间的有效位置；屏蔽互锁的协防体不会倒戈，加密核心也不是目标。"
+      },
+      "finish": "旧铜饰片只是附着残材；发射者的狭缝可脉动，接收者只能见机械抽搐，整机不长晶、不发光。",
+      "detailRegion": "发送者背侧的铜绿剥片，不改天线方向或目标外观",
+      "variation": {"seed":111,"target":"resonator","grainOffsetPx":1,"roughnessBias":0.01,"wearDots":2}
+    }
+  ],
+  "x-upstream": {
+    "stockGroups": {"inorganic":"natural_inorganic","salvage":"manmade_salvage","remains":"bio_remains","hosts":"living_host"},
+    "crystalBirthGates": ["net_surplus","seed_template","precursors","growth_medium","heat_sink"],
+    "assemblySourceMap": {
+      "natural_inorganic": "natural_inorganic",
+      "manmade_salvage": "artificial",
+      "bio_remains": "biological_remains",
+      "living_host": "living_parasite"
+    }
+  }
+}

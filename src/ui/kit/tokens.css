@@ -5,10 +5,49 @@
  *                    & docs/ui_architecture/03_ui_icon_component_catalog.md
  * - 全站暗黑炼金表面、语义色盘、L0–L9 Z-Index 阶梯、安全区常量
  * - WCAG 2.1 AAA 对比度（≥7.0:1）与禁用态 opacity: 1 !important 铁律
- * - 硬像素 0px 直角（仅球体 / 宝石光点豁免）
+ * - 像素场景与高密度信息面板分别定义字形和表面材质
  * ============================================================================ */
 
 :root {
+    /* 信息面、选择状态和操作使用不同语义。材质变量只向这里引用。 */
+    --ea-surface-0: #0f1218;
+    --ea-surface-1: #151a23;
+    --ea-surface-2: #1c222e;
+    --ea-surface-3: #293142;
+    --ea-border-subtle: #46536e;
+    --ea-border-default: #7e8a9e;
+    --ea-border-strong: #b5c2d5;
+    --ea-border-selected: #fde9a6;
+    --ea-text-primary: #f0f3f5;
+    --ea-text-secondary: #cbd3dc;
+    --ea-text-muted: #b8c4d4;
+    --ea-rarity-common: #828d9a;
+    --ea-rarity-rare: #38bdf8;
+    --ea-rarity-epic: #c084fc;
+    --ea-rarity-legendary: #efc75a;
+    --ea-rarity-transcendent: #efc75a;
+    --ea-cta-primary-bg: #4ec796;
+    --ea-cta-primary-text: #07060c;
+    --ea-cta-primary-border: #b6f5db;
+    --ea-danger: #fecaca;
+    --ea-success: #c8f7d4;
+    --ea-warning: #ffd69b;
+
+    /* 信息面板材质。釉面是透明高光，底色仍由操作语义决定。 */
+    --ea-font-ui: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", system-ui, sans-serif;
+    --ea-stone-face: linear-gradient(180deg, #252e42 0%, #19202e 52%, #131824 100%);
+    --ea-stone-shadow: inset 0 1px 0 rgba(255,255,255,0.12), inset 0 -2px 0 rgba(0,0,0,0.38),
+        0 6px 16px rgba(3,6,12,0.65);
+    --ea-iron-face: linear-gradient(180deg, #343e50 0%, #252e3c 44%, #1b2330 100%);
+    --ea-iron-edge: #58667c;
+    --ea-iron-shadow: inset 0 1px 0 rgb(255 255 255 / 13%), inset 0 -2px 0 rgb(3 6 12 / 45%),
+        0 2px 3px rgb(0 0 0 / 35%);
+    --ea-inset-shadow: inset 0 2px 4px rgb(0 0 0 / 64%), 0 1px 0 rgb(220 233 255 / 12%);
+    --ea-jade-glaze: linear-gradient(180deg, rgb(255 255 255 / 34%), rgb(255 255 255 / 7%) 45%,
+        transparent 50%, rgb(4 71 60 / 12%));
+    --ea-jade-shadow: inset 0 1px 0 rgb(255 255 255 / 60%), inset 0 -3px 0 rgb(3 78 60 / 48%),
+        0 2px 5px rgb(0 0 0 / 65%), 0 0 14px rgb(78 199 150 / 22%);
+
     /* ── 1. L0 虚空与墨黑 ── */
     --ea-ink: #07060c;
     --ea-void: #0c0b14;
@@ -53,7 +92,7 @@
     --alch-brass-peak: #fde9a6;
 
     /* ── 5. 语义状态与稀有度边框唯一色盘 ── */
-    --ea-jade-cta: #4ec796;
+    --ea-jade-cta: var(--ea-cta-primary-bg);
     --ea-jade-rim: #3d8c70;
     --ea-blood-rim: #9e4b4b;
     --alch-good: #86d14e;
@@ -64,10 +103,11 @@
     --alch-focus: #86ecea;
     --alch-sp: #3ec6cc;
 
-    --alch-rarity-common: #828d9a;
-    --alch-rarity-rare: #509fec;
-    --alch-rarity-epic: #a768dc;
-    --alch-rarity-legendary: #efc75a;
+    --alch-rarity-common: var(--ea-rarity-common);
+    --alch-rarity-rare: var(--ea-rarity-rare);
+    --alch-rarity-epic: var(--ea-rarity-epic);
+    --alch-rarity-legendary: var(--ea-rarity-legendary);
+    --alch-rarity-transcendent: var(--ea-rarity-transcendent);
     --alch-rarity-cursed: #e8685c;
 
     /* ── 6. 10 大核心属性与特殊形态同源语义色盘 ── */
@@ -88,15 +128,15 @@
     --ea-attr-flying-sword: #bae6fd;
 
     /* ── 7. 文本对比阶梯（黑曜石底 WCAG 2.1 AAA ≥ 7.0:1） ── */
-    --ea-text-main: #f0f3f5;
+    --ea-text-main: var(--ea-text-primary);
     --ea-text-parchment: #f0e8d4;
-    --ea-text-sub: #cbd3dc;
-    --ea-text-muted: #a9b2bc;
+    --ea-text-sub: var(--ea-text-secondary);
+    --ea-text-dim: var(--ea-text-muted);
     --ea-text-gold: #f3dfaa;
     --ea-text-disabled: #d4dae0;
-    --alch-text-main: #f0f3f5;
-    --alch-text-sub: #c5cdd6;
-    --alch-text-muted: #a9b2bc;
+    --alch-text-main: var(--ea-text-primary);
+    --alch-text-sub: var(--ea-text-secondary);
+    --alch-text-muted: var(--ea-text-muted);
     --alch-text-gold: #efc75a;
     --alch-text-on-brass: #07060c;
 
@@ -307,16 +347,23 @@
 .alch-btn.is-lg { min-height: 48px; padding: 0 14px; font-size: 13px; }
 .alch-btn.is-full { width: 100%; }
 
+/* 兼容弹珠商店的旧按钮接口。映射限于购买键，不染色余额或提示。 */
+#marble-shop-dialog .marble-shop-primary {
+    --shop-ink: var(--ea-cta-primary-text);
+    --shop-amber: var(--ea-cta-primary-bg);
+}
 .alch-btn.is-primary {
-    background: #d4a644 !important;
-    color: #07060c !important;
-    border: 2px solid #f4c856 !important;
-    box-shadow: inset 1px 1px 0 #fde9a6, inset -2px -2px 0 #6e4816, 0 2px 0 #07060c !important;
+    background: var(--ea-cta-primary-bg) !important;
+    color: var(--ea-cta-primary-text) !important;
+    border: 2px solid var(--ea-cta-primary-border) !important;
+    border-image: none !important;
+    background-image: none !important;
+    box-shadow: inset 0 -2px var(--ea-jade-rim), 0 2px var(--ea-ink) !important;
 }
 .alch-btn.is-secondary {
-    background: #181d25 !important;
-    color: #f0e8d4 !important;
-    border: 2px solid #4a576c !important;
+    background: var(--ea-surface-2) !important;
+    color: var(--ea-text-primary) !important;
+    border: 2px solid var(--ea-border-default) !important;
     box-shadow: inset 1px 1px 0 #293142, inset -2px -2px 0 #07060c, 0 2px 0 #07060c !important;
 }
 .alch-btn.is-danger {
@@ -334,9 +381,9 @@
 .alch-btn:disabled,
 .alch-btn[aria-disabled="true"],
 .alch-btn.is-disabled {
-    background: #161b24 !important;
-    color: #d4dae0 !important;
-    border: 2px dashed #4a576c !important;
+    background: var(--ea-surface-1) !important;
+    color: var(--ea-text-muted) !important;
+    border: 2px dashed var(--ea-border-default) !important;
     box-shadow: none !important;
     cursor: not-allowed !important;
     opacity: 1 !important;

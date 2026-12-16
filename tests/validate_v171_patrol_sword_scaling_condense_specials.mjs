@@ -87,6 +87,8 @@ try {
 }
 
 const { SonSword, Vec2 } = Entities;
+const { spawn_system: Spawn } = await import('../src/spawn_system.js');
+const { combat_system: Combat } = await import('../src/combat_system.js');
 
 /* ══════════════════════════════════════════════════════════════════════════════
  * Shared SonSword harness
@@ -262,6 +264,32 @@ check('A7 7-second safety cap: patrolFrames >= 420 forces a recall and a clean e
     assert.ok(frames < 400, `应在 recall 上限内退场（实测 ${frames} 帧）`);
 });
 
+check('A8 production mother launch and summon feed the actual patrol, sheath and re-target loop', () => {
+    const game = Object.assign(makeGame(67), {
+        projectiles: [], sonSwords: [], sonSwordQueue: [], shotDamageMap: new Map(), enemies: [],
+    });
+    const recipe = { type: 'flying_sword', damage: 8, level: 3, scatter: 2 };
+    Spawn.spawn_spawnBullet.call(game, 180, 490, new Vec2(0, -10), recipe, 'mother-sword');
+    assert.equal(game.projectiles.length, 1);
+    assert.equal(game.sonSwordQueue.length, 2);
+    const [request] = game.sonSwordQueue;
+    assert.equal(request.mother, game.projectiles[0]);
+    const sword = Combat.combat_flyingSword_addSon.call(game, request.x, request.y, request.mother, request.level, request.config);
+    assert.equal(game.sonSwords[0], sword);
+    assert.equal(sword.maxAttacks, 6);
+    assert.equal(sword.state, 'patrol');
+    game.projectiles[0].active = false;
+    simulate(sword, game, [], 200);
+    assert.equal(sword._sheathIdle, true);
+    assert.equal(game.hits.length, 0);
+    const target = makeEnemy(180, 255);
+    simulate(sword, game, [target], 135);
+    assert.ok(game.hits.includes(target));
+    assert.ok(sword.attacksLeft < sword.maxAttacks);
+    console.log('    sword release', JSON.stringify({ motherId: request.mother.id, queued: 2,
+        attackBudget: sword.maxAttacks, attacksLeft: sword.attacksLeft, hits: game.hits.length }));
+});
+
 /* ══════════════════════════════════════════════════════════════════════════════
  * B. 百层尺寸与五阶 VFX
  * ═══════════════════════════════════════════════════════════════════════════════ */
@@ -269,32 +297,32 @@ console.log('\n[Check B] 50 层尺寸剖面与九属性五阶 VFX');
 
 const LEVELS = [1, 3, 5, 10, 15, 20, 25, 30, 35, 40, 45, 49, 50];
 
-check('B1 computeProjectileSizeProfile is strictly increasing up to the 50-layer cap for all 9 attrs and respects the 16px / 12.5px caps', () => {
+check('B1 computeProjectileSizeProfile is strictly increasing up to the 50-layer cap for all 9 attrs and respects the 11.5px / 10px caps', () => {
     for (const key of AttrScaling.STACKABLE_ATTR_KEYS) {
         const strictLevels = [1, 3, 5, 10, 15, 20, 25, 30];
         let prevVisual = 0;
         let prevWeight = 0;
         for (const n of strictLevels) {
             const p = AttrScaling.computeProjectileSizeProfile({ [key]: n });
-            assert.ok(p.visualRadius <= 16, `${key}=${n} 视觉半径必须 ≤ 16（实测 ${p.visualRadius}）`);
-            assert.ok(p.collisionRadius <= 12.5, `${key}=${n} 碰撞半径必须 ≤ 12.5（实测 ${p.collisionRadius}）`);
+            assert.ok(p.visualRadius <= 11.5, `${key}=${n} 视觉半径必须 ≤ 11.5（实测 ${p.visualRadius}）`);
+            assert.ok(p.collisionRadius <= 10, `${key}=${n} 碰撞半径必须 ≤ 10（实测 ${p.collisionRadius}）`);
             assert.ok(p.visualRadius > prevVisual, `${key} 的 visualRadius 必须随层数严格递增（${n} 层 → ${p.visualRadius}）`);
             assert.ok(p.powerWeight > prevWeight, `${key} 的 powerWeight 必须随层数严格递增`);
             prevVisual = p.visualRadius;
             prevWeight = p.powerWeight;
         }
-        // 视觉软顶 16px / 碰撞顶 12.5px 之后只允许持平，绝不允许回落
+        // 视觉软顶 11.5px / 碰撞顶 10px 之后只允许持平，绝不允许回落
         let softVisual = prevVisual;
         let softWeight = prevWeight;
         for (const n of [35, 40, 45, 49, 50]) {
             const p = AttrScaling.computeProjectileSizeProfile({ [key]: n });
-            assert.ok(p.visualRadius >= softVisual && p.visualRadius <= 16, `${key}=${n} 软顶后必须持平且 ≤ 16（实测 ${p.visualRadius}）`);
-            assert.ok(p.collisionRadius <= 12.5);
+            assert.ok(p.visualRadius >= softVisual && p.visualRadius <= 11.5, `${key}=${n} 软顶后必须持平且 ≤ 11.5（实测 ${p.visualRadius}）`);
+            assert.ok(p.collisionRadius <= 10);
             assert.ok(p.powerWeight > softWeight, `${key}=${n} powerWeight 在软顶后仍必须递增`);
             softVisual = p.visualRadius;
             softWeight = p.powerWeight;
         }
-        if (key === 'damage') assert.equal(softVisual, 15.5, 'damage 50 层必须到达 15.5px 视觉软顶');
+        assert.equal(softVisual, 11.5, `${key} 50 层必须到达 11.5px 视觉软顶`);
         const capped = AttrScaling.computeProjectileSizeProfile({ [key]: 50 });
         const over = AttrScaling.computeProjectileSizeProfile({ [key]: 100 });
         assert.equal(over.visualRadius, capped.visualRadius, `${key} 超过 50 层后尺寸必须硬封顶`);
@@ -310,9 +338,9 @@ check('B2 damage=3 + pyro=100 is visibly bigger than a base bullet and reaches m
     const base = AttrScaling.computeProjectileSizeProfile({});
     const fat = AttrScaling.computeProjectileSizeProfile({ damage: 3, pyro: 100 });
     assert.ok(fat.visualRadius > base.visualRadius + 4, `百层元素弹必须显著更大（${fat.visualRadius} vs ${base.visualRadius}）`);
-    assert.equal(fat.collisionRadius, 12.5, '满配碰撞半径应触到 12.5 上限');
+    assert.equal(fat.collisionRadius, 10, '满配碰撞半径应触到 10 上限');
     assert.equal(fat.masteryTier, 5, '百层必须达到Ⅴ阶');
-    assert.ok(fat.visualRadius <= 16);
+    assert.ok(fat.visualRadius <= 11.5);
 });
 
 check('B3 extractCompositeProfile yields tier 1/2/3/4/5 at 1/10/20/35/50 layers (and stays 5 above the cap)', () => {
@@ -360,7 +388,7 @@ check('B5 Projectile.calculateVisualParams multiplies scatterScale once (main 1.
     assert.ok(Math.abs(full.radius / main.radius - 0.9) < 0.01, 'full/main 必须是单次 0.90 缩放');
     assert.ok(Math.abs(low.radius / main.radius - (0.56 + 0.34 * 0.2)) < 0.01, 'partial(0.2)/main 必须等于 0.628（无二次误缩）');
     assert.ok(Math.abs(high.radius / main.radius - (0.56 + 0.34 * 0.8)) < 0.01, 'partial(0.8)/main 必须等于 0.832（无二次误缩）');
-    assert.ok(main.visualRadius <= 16 && low.visualRadius <= 16, '视觉半径封顶 16px');
+    assert.ok(main.visualRadius <= 11.5 && low.visualRadius <= 11.5, '视觉半径封顶 11.5px');
     assert.ok(main.radius >= 1);
 });
 
@@ -519,6 +547,23 @@ check('D3 collision.js refracts on bounce alone: pierce=10 + bounce=4 still refr
     const src = stripJs(read('src/combat/collision.js'));
     assert.ok(/const refractionAllowed = bounce > 0;/.test(src), '折射允许条件必须只看 bounce');
     assert.equal(/laser\s*>\s*1/.test(src), false, 'collision.js 不得再出现 laser > 1 分支');
+});
+
+check('D3a irradiation must also consume bounce, including when the recipe supplies many laser layers', () => {
+    const results = [0, 1, 3].map(bounce => {
+        const host = makeLaserHost([makeEnemy(180, 460), makeEnemy(250, 460), makeEnemy(110, 460)], 1);
+        host.activeRunewordEffects = { irradiation: { params: {} } };
+        const recipe = { damage: 10, laser: 50, isLaser: true, pierce: 10, bounce };
+        const primary = CollisionSystem.combat_laser_processPenetration.call(
+            host, new Vec2(180, 600), new Vec2(180, 100), recipe, 500, bounce, null, null, 0, true
+        );
+        assert.equal(primary.refractionTasks.length, Number(bounce > 0));
+        assert.equal(primary.bouncesLeft, Math.max(0, bounce - 1));
+        const [branch] = primary.refractionTasks;
+        if (branch) assert.equal(branch.bouncesLeft, primary.bouncesLeft);
+        return { bounce, branches: primary.refractionTasks.length, remaining: primary.bouncesLeft };
+    });
+    console.log('    irradiation bounce', JSON.stringify(results));
 });
 
 check('D4 plinko: laser is non-extractable, dissolving a laser donor yields no laser marble', () => {

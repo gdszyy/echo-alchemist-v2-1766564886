@@ -3,6 +3,53 @@ description: "音频系统的架构约定、延迟初始化机制、音效方法
 globs: ["src/audio.js", "src/core.js", "src/music_engine.js", "src/audio/*.js"]
 ---
 
+## T15b 主旋律混音
+
+- 采样就绪且没有整轨接管时，`leitmotif + sample` 默认使用 Modern。用 `?bgmMix=classic` 或控制器 `setMixProfile('classic')` 同拍对照，`setMixProfile('modern')` 切回。Legacy、振荡器和整轨接管时仍为 Classic。`getMixProfile()` 返回有效配置，`getMixDiagnostics()` 区分 Worklet 与原生降级。
+- `ea-bgm-stage-v1` 替换原 Echo 增益节点，保留回声与暂停控制。低档使用共享舞台声像，不加逐音声像节点。主奏和伴奏的观测端口为 5、6，不可回送到产品总线。
+- Modern 在处理器内扩散非主题拨弦和金属打击的高频起音，低频基音保持直达。狂暴段随场景渐入额外的 103 ms 全通反射，不新增音频节点。圣所按 3.4 kHz 附近的短长包络差调节拨弦反差，四路干声和两个分析端口共用同一增益曲线。仅从圣所进入首领时，前两拍新音的起音在 0.9 秒内渐回原电平，短音按剩余门长衔接释放。
+- MM01 勘误 E1（#167）仅适用 Boss Calm。以包络后的真实分轨为准，Modern 相对 Classic 的 post 至少改善 0.25 dB，同次 Modern 的 post 相对 pre 至少改善 1 dB（报告字段 `stageImprovementDb`）。两项同时满足，且原绝对区间不变。
+- `node tests/validate_v20x_bgm_modern_mix.mjs` 检查处理器、节点账与热切。宿主机串行运行 `node tests/validate_v20x_bgm_modern_mix_dsp.mjs` 与 `node tests/validate_v19x_bgm_transition_dsp.mjs` 检查真实分轨与转场。原生降级读数不能代替真机分轨。
+
+## T14 主旋律音色与空间调校
+
+- [试听台](../../docs/architecture/music_processing/dark_alchemy_music_layer_demo.html)的「主旋律音色与空间调校」仅在贯穿主旋律谱启用。控制器、MusicEngine 和 `window.bgmLab` 都提供 `getLeadTimbre()`、`setLeadTimbre(id)`、`getLeadFx()`、`setLeadFx({reverb,delay})`。过渡诊断同时返回 `leadTimbre` 与 `leadFx`。
+- `LEAD_TIMBRE_PRESETS` 共用六档。默认 `relay` 按场景交接。其余为 `harpsichord_bell`、`glass_bell`、`organ_choir`、`warm_cello`、`dark_brass`。音色从下一未排程的主音起变更，只整体移八度，不重置乐句或改变 Boss 独立主题。圣所圆号用首领平静段的发声配方。拨弦与钟按短采样可用时长限门，主音保留 260 ms 两段释放。
+- 两个发送各自接受 0–1.5 有限数，允许单项更新，默认混响 0.65、延迟 0.42。40 ms 时间常数平滑调节，双零关闭主音发送，已有尾音自然衰减。暂停帷幕临时收起发送，不覆盖用户值。只为新谱增加两个归入 BgmMix 的共享 GainNode，复用含 16 ms 预延迟的 BGM 大教堂 IR 和 3800 Hz 阻尼的八分／附点八分立体声延迟，不接 SFX。原谱不创建这些节点。
+- 换色后按同拍、同乐器、同音高合并。普通伴奏让位于主音。Boss 主题与主音共用单个声源时保留主题共振峰和主音双发送，门长、释放分别取较长者。新谱 `barCut` 在小节落点同步三路延迟，用户切干或暂停会取消尚未生效的发送恢复事件。
+- TR04/TR06 核对三档六种音色、四场景、Low 满载换房、同音合并的实际停源与连接、延迟抽头和发送时间线。TR07 在真 Chrome 上核对连播换音色、移动布局，以及同一大提琴音符结束后的干声、推荐空间、纯混响、纯延迟尾音 PCM。
+
+## T13 贯穿主旋律和拍域转场
+
+- 游戏构造器和原版对照保留 `legacy` 谱与原切换方式。生产控制器支持 `?bgmScore=leitmotif&bgmArrangement=layered`。程序入口先完成生产包的 `loadSamples(manifest)`，再调用 `setScoreMode('leitmotif', {transitionMode:'seamless'})`、`setArrangement('layered')`、`setVoiceEngine('sample')` 并启动。单独选 `barCut` 可在小节线直接换场。声音后端、整轨许可、乐谱和过渡策略互不替代，Foley 模式不跟随乐谱。
+- [主旋律与丝滑转场试听台](../../docs/architecture/music_processing/dark_alchemy_music_layer_demo.html)默认选 `leitmotif + seamless + layered + sample`。点击开始或任一演练以解锁音频。可用 `bgmScore=legacy`、`bgmTransition=barCut`、`voiceEngine=synth` 分别覆盖，`mode=sample_scene` 保留同谱 B/C 对照。A/B 固定参考与 S1–S4 仍有独立入口，不拿母带模拟变速。
+- `window.bgmLab.runLeitmotif('L5')` 返回演练 Promise，L1–L4 为单段，`rapid` 为连切。演练用同一 Transport 的拍域事件，不由画帧定时。手动 `requestMusicalScene({scene, level, bossId})` 返回引擎句柄，按 `finished` 判断结果。`getTransitionState()`、`getTransitionDiagnostics()` 和 `getLeitmotifDiagnostics()` 分别提供过渡状态、引擎快照和工作台进度。`cancelLeitmotif()` 撤销剩余步骤，`stop()` 另停播。可视化只读，隐藏页面暂停绘图。盲听不显示后端与采样详情。
+- TR07 运行 `node tests/validate_v19x_bgm_leitmotif_browser.mjs`。真 Chrome 通过独立 AudioWorklet 在 `bgmToneBus` 读双声道 PCM，逐一核验十二方向、五个演练、乐器独听、预设、快速取消、移动宽度与释放。静音反例必须被拒，不能以成功事件替代实际输出。
+- `bgm_leitmotif.js` 以 D2 为调性中心。绝对小节决定 A、A′、B、Turn 及当前和弦，换场保留乐句相位。结构音用 `motifCycle / motifIndex / structuralMidi / octaveShift` 对齐。Rage 仅高八度、减时和配器变化，`modulationSemis` 限 0。Boss 主题使用自己的节奏、乐器、共振和释放，遇到同音同源共用声源。严格采样路径拒绝隐式折返及振荡器补音，检查选区不会触发下载。
+- `requestMusicalScene({scene, bossId, level})` 返回可取消的句柄。引擎按已排格与 128 ms 安全线选取落点，最后 2–4 拍续留共同音，末两格按目标音色拾音。已有 FX 占用时让出落点，不重复打击。每代只保留一个待提交目标。等待采样、暂停和快速改向都不得重启 Transport。需等待听觉交接结束时等 `handle.finished`，不能把排入队列当作完成。
+- 自由引擎的 96/118/132/144 BPM 用半余弦拍域曲线，通过积分与逆映射换算秒。改向先连续制动，不叠加多个制动段。房间至多两间，宽度、均衡、发送和层增益在 4 或 8 拍内接力。实际 MP3 接管保持 playbackRate=1，走原锁速与等功率交叉淡化，不对录音做变速。
+- `getTransitionDiagnostics()` 提供当前与目标 BPM、分段、乐句、和声、拾音、交接及混音状态。用 `subscribeTransition` 接收桥事件，`subscribeTexture` 接收谱面与逐音事件；释放时取消订阅。工作台 UI 属于 T13c。
+- 回归入口 `node tests/validate_v19x_bgm_leitmotif_transitions.mjs`。TR01–TR06 同时检查谱面、时间、采样、改向与实际预算，并调用 `validate_v19x_bgm_transition_dsp.mjs` 在本地 Chrome 渲染四路 PCM。逐窗数据和事件位于 `scratch/bgm_sample_audit/tr03_*.json`。旧版多采样回归与新谱转场验证分列，不能用其中一项代签另一项。
+- 新谱 Synth 按核心与伴奏分配复音。主题、主旋律和优先级 ≥85 的结构音优先，压力下先简化倍音。Low 的单正弦查表声源计入 BufferSource，所有后端仍按实际节点收费，过渡保留位不借给伴奏。TR06 实时段宜单跑，宿主负载不抵扣迟到格。
+- 未起播的整轨撤销时同步取消接管自动化，纯引擎从当前变速曲线连续改向。预警一旦交由过渡桥管理，采样预检失败或请求被替代时撤销同批效果与落点，不改走旧版 Boss 回调。诊断和声跟随小节内的挂留解决。
+- TR03 对每帧起点检查 30 ms 静音，高频候选同时检查实际起音与无打击伴奏，不能仅按时间邻近豁免。通过后默认执行 `node tests/validate_v19x_bgm_leitmotif_dsp.mjs`，独立渲染四场景新谱 Sample 各三次及母带、Synth、Hybrid 对照。跳过渲染、缺 PCM 或缺场景都失败。新谱稳态 60 项仅是 TR08 的一部分，不替代旧谱和冻结回归。
+
+## BGM 多采样运行时
+
+- `HybridMusicController.setAudioMode('hybrid'|'synth')` 决定整轨与 Foley 包策略，`setArrangement('auto'|'layered')` 决定是否允许整轨接管，`setVoiceEngine('sample'|'synth')` 只决定谱面声部的发声方式。默认请求 sample，读取 `getVoiceEngine()` 得到请求值，实际命中与回落读 `getMusicDiagnostics()`。
+- 生产入口先给 SoundManager 应用生产包，再把同一输入或其归一化结果交给控制器。即使新包缺少有效的 instruments，也要换代、取消旧请求、清空采样缓存和采样均衡。仅装载 Stem 时传 `{samples:false}`，独立控制器可用 `loadManifest(manifest,{samples:true})` 或 `loadSamples(manifest)` 显式绑定采样。加载期间不要阻塞拍序。非活动代的解码不得写回，销毁后不得起音。
+- `bgm_sampler.js` 逐级验证入口、版本清单与样本的 SHA-256。首次取圣所前四小节所需的至多 24 个文件，再补圣所、战斗和 Boss。请求和解码并发分别不超过 4、2，解码缓存上限为 72/48/28 MiB。单角色失败只回退该角色。先按 Recipe 折返八度，再按键域和奏法选区。音分只补偿一次，循环点用秒。
+- 就绪要求三层清单角色计数一致、ID 和 URL 归属正确、可演奏键域与奏法连续且所需缓冲已驻留。同一 AudioContext 重载同一有效包时，核对包哈希、入口指纹和角色计数后复用已解码缓冲及其占用引用。缺失或无效的采样清单以及换包均须换代清空。
+- High 仅保留 strings、choir、cello 共 57 个立体声音区。Medium（48 MiB）与 Low（28 MiB）均将所有立体声音区下混为单声道。Low 保留打击和拨弦的起音带宽，其他声部经半带滤波后按二倍抽取至不高于 24 kHz。滤波器有 17 个非零系数（8 对对称系数加中心项），不换算循环秒数或变调比。低档默认不预载折返范围之外的四个声乐根音，完整试听用 `full:true`。缓存按实际帧数 × 声道数 × 4 计费。
+- 采样声部完整执行谱面显式指定的 `releaseSec`。仅在未指定时使用默认尾音和短音上限。主题主奏的包络尾段在三档均为 Crucible 240 ms、Venom 120 ms、Abyss Rite 560 ms。选区时扣前导，实际起点已前移，终检按 `startAt + buffer.duration / playbackRate` 判断自然终点，不能再扣前导。不够长则换同角色的合法持续音，无可用循环才回落合成，记录 `length underrun`，不强制循环短奏。
+- 每个采样音符占一个物理源，不叠振荡器。高/中/低三档的 BufferSource 上限为 36/34/28，节点上限为 360/260/180，振荡器上限为 84/64/44。常规组最多占 26/24/18 个源，连同主题、优先级 ≥85 的结构音及 Stem 共用 30/28/22 个物理槽。其余 6 个源专供过渡音，连同建源节点一起预留。Low 紧张时可省单音低通，但保留包络和主题共振峰。无退场混响时另留 2 个节点给新房间，交叠期间按实际持有量计费。旧振荡器预算独立保留。
+- 实时默认前瞻 120 ms 建源。余量确实不足时，整组音符可延至起音前两个唤醒周期内建源，重触发的旧伴奏可短淡出，仍须等 onended 才退票。兑现时重新读 Guard，过期超过 2 ms 按格丢弃并记入 lateSlots，不重放旧攻击。预警最后两拍的重复打击和低音按各自细分收尾，不截短主题、预警合唱和正式落点。过渡与常规声部共用 bgm:note，transitionNotes / transitionHits / transitionDrops 分别统计尝试、采样命中、拒绝。选区分界按四舍五入后的键号，实际变速仍用浮点音高。
+- 常规声部按 `sampleHeadroom` 同时核算物理源和节点，扣除空闲过渡位与换房余量。高 BPM 下 6 张过渡票暂满时，队首和弦优先等待真实退票，最迟在最后一次可准时起音的调度时尝试建源。尚未起播的 Stem 被替换后仍计入活动量，直到 `onended`。新 Stem 排定起播时同步更新峰值。圣所仅在 `bossWarning` 前奏使用目标 Boss 音色，不改变常规乐床或其他过渡。
+- 延迟队列与时钟追赶中的过渡段共用 2 ms 容差。晚 1 ms 仍可起音。超时则每格计一次 `lateSlots`，该格每个预警音各发一次未播放的 `bgm:note`，计入 `drops` 和 `transitionDrops`。过渡段外恢复普通乐谱时，仍给提前起音留 8 ms。4/8 小节完整预警分别有 33/53 个事件，含正式落点，且 `transitionNotes = transitionHits + transitionDrops`。
+- 整轨接管时 Sanctuary、Combat、Boss Calm、Boss Rage 的轻补色电平分别为 0.055、0.035、0.045、0.025。仅 hybridSafe 对低音、战鼓、铜管、固定弦乐、固定合唱、拨弦、钟琴、微律动乘以 0.08、0.05、0.12、0.20、0.28、0.45、0.60、0.20。整轨缺失时按同一边界交叉淡回完整乐床。
+- 手动退出整轨接管时，淡出起点立即解除声部衰减，重新接管仍在小节边界生效。测量补色需在正且有限的 overlay 增益之后单独采集 PCM，用 Hybrid 与纯 Stem 输出差分检查信号确实混入总线。两声道共用 0–25 ms 因果延迟，相关性和 RMS 比值均只计算对齐后的重叠区间。
+- [试听台与五套专项测试入口](../../docs/architecture/music_processing/INDEX.md#bgm-真乐器多采样)。试听台复用生产工厂与混音图，`window.bgmLab` 暴露 `preloadSamples`、`selectSampleSource`、`setVoiceEngine`、`auditionRole`、`stopAudition` 和 `getSampleDiagnostics`。
+
 ## 暗黑炼金 SFX 拟音
 
 - 基础 18 槽、扩展 22 槽，生产清单 144 个 URL。自动加载先取基础每槽前两条，再取 12 个高频槽的首条，其余在使用时补载。显式 `applyProductionAudioPack(manifest)` 默认全量。并发上限为请求 4、解码 2，切包取消旧队列并隔离过期结果。

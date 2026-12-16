@@ -47,6 +47,8 @@ import { getAmmoTokenDataUrl } from '../pixel/ammo_token.js';
 import { showToast } from '../entities.js';
 import { getCombatPlayfieldMetrics, computeGameSpatialBounds } from '../utils/emitter_geometry.js';
 import { getRunFragmentPouchRect, pulseRunFragmentPouch } from '../pixel/hud_combat.js';
+import { getCampaignMetaState, isCampaign100fMode } from '../campaign/campaign_meta_economy.js';
+import { renderWorldMapOverlay } from './world_map_controller.js';
 import { SEMANTIC_ATTR_COLORS, Z_INDEX } from './kit/tokens.js';
 import { renderGameIcon, renderRuneTierPipsHtml } from './kit/icon_registry.js';
 import {
@@ -66,10 +68,87 @@ import {
     selectRunewordMutations,
 } from '../combat/skill_synergy.js';
 import {
+    getMetaProgressionDisclosure,
     triggerSkillSynergyTierTip,
     triggerPinballMechUnlockTip,
     triggerCrystalEnemyFirstTip,
 } from './progressive_disclosure.js';
+
+function syncMetaShopShortcut(game) {
+    if (isCampaign100fMode(game)) getCampaignMetaState(game);
+    const gate = getMetaProgressionDisclosure(game);
+    const shortcut = document.querySelector?.('#phase-meta button[onclick="game.meta_openShop()"]');
+    const balanceBadge = document.getElementById('meta-currency-display')?.closest?.('.stat-pill');
+    for (const element of [shortcut, balanceBadge]) {
+        if (!element) continue;
+        if (!gate.metaProgression) {
+            element.setAttribute('data-meta-gate-state', gate.metaGateState);
+            element.style.display = 'none';
+        } else if (element.hasAttribute('data-meta-gate-state')) {
+            element.removeAttribute('data-meta-gate-state');
+            element.style.removeProperty('display');
+        }
+    }
+}
+
+const activeCampaignMaps = new WeakMap();
+const mapPhases = new Set(['combat', 'gathering', 'selection', 'relic']);
+
+function openCampaignMap(game, opener, focusTelemetry) {
+    if (!isCampaign100fMode(game) || game.gameOver || !mapPhases.has(game.phase)) return;
+    if (focusTelemetry && !getMetaProgressionDisclosure(game).metaProgression) return;
+    if (activeCampaignMaps.has(game)) return;
+    game.input_cancelActiveInteraction?.(null, { reason: 'overlay:campaign_map' });
+    const lease = game.sys_acquirePauseLease?.('campaign_map');
+    const onClose = () => {
+        activeCampaignMaps.delete(game);
+        if (lease) game.sys_releasePauseLease?.(lease);
+        syncCampaignMapShortcuts(game);
+        if (opener.isConnected) opener.focus({ preventScroll: true });
+    };
+    try {
+        const map = renderWorldMapOverlay(game, { focusTelemetry, onClose });
+        if (map) activeCampaignMaps.set(game, map);
+        else onClose();
+    } catch (error) {
+        onClose();
+        throw error;
+    }
+}
+
+// Keep controls off the playfield. The desktop HUD has a sidebar; the same
+// actions fit inside the existing pause menu on either screen size.
+function syncCampaignMapShortcuts(game) {
+    const available = isCampaign100fMode(game) && !game.gameOver && mapPhases.has(game.phase);
+    if (!available) activeCampaignMaps.get(game)?.destroy();
+    if (available) getCampaignMetaState(game);
+    const showTelemetry = available && getMetaProgressionDisclosure(game).metaProgression;
+    for (const [slot, parent] of [
+        ['hud', document.getElementById('pc-left-combat')],
+        ['pause', document.getElementById('pause-truth-book-button')?.parentElement],
+    ]) {
+        if (!parent) continue;
+        for (const [action, label, visible] of [
+            ['map', '孤岛地图', available], ['telemetry', '载波遥测', showTelemetry],
+        ]) {
+            const id = `campaign-${slot}-${action}`;
+            const existing = document.getElementById(id);
+            if (!visible) {
+                existing?.remove();
+            } else if (!existing) {
+                const button = document.createElement('button');
+                button.id = id;
+                button.type = 'button';
+                button.className = 'pause-setting-row';
+                button.textContent = label;
+                button.setAttribute('aria-haspopup', 'dialog');
+                button.style.minHeight = '44px';
+                button.addEventListener('click', () => openCampaignMap(game, button, action === 'telemetry'));
+                parent.insertBefore(button, slot === 'hud' ? document.getElementById('pc-left-drawer-mount') : null);
+            }
+        }
+    }
+}
 
 const COMBAT_DOCK_SLOT_COUNT = 3;
 const COMBAT_DOCK_RESERVE_INDICES = Object.freeze([1, 2]);
@@ -303,7 +382,7 @@ function _ensureMechDockFallbackStyle() {
             border-color: #313a46;
         }
         :where(.cmd-lcd-unit) {
-            font-size: 8px;
+            font-size:10px;
             opacity: 0.9;
         }
         :where(.cmd-attr-leds) {
@@ -340,7 +419,7 @@ function _ensureMechDockFallbackStyle() {
             position: absolute;
             top: 1px;
             left: 3px;
-            font-size: 9px;
+            font-size:10px;
             line-height: 1;
             color: #d4a644;
             pointer-events: none;
@@ -1585,7 +1664,7 @@ export const hud_system = {
         }
         
         if (Object.keys(counts).length === 0) { 
-            mats.className = 'text-slate-500 text-[9px] mt-0.5'; // 无材料时也紧凑点
+            mats.className = 'text-slate-500 text-[10px] mt-0.5'; // 无材料时也紧凑点
             mats.innerHTML = '<span>无材料</span>';
         } 
         
@@ -2182,7 +2261,7 @@ export const hud_system = {
                 role: idx === 0 ? 'chamber' : 'reserve',
                 badgeText: idx === 0 ? '主膛' : `候弹${idx}`,
                 compact: true,
-                selected: idx === 0 && !!recipe,
+                round: this.round,
                 showInfoBtn: !!recipe,
                 infoBtnAttrs: `data-mcd-info-idx="${idx}"`,
                 dataAttrs: `data-mcd-ammo-idx="${idx}"`,
@@ -2233,9 +2312,10 @@ export const hud_system = {
                 const cost = Math.max(0, Number(sk.cost) || 1);
                 const lv = typeof this.combat_getSkillLevel === 'function' ? this.combat_getSkillLevel(sk.id) : 1;
                 const ready = usableTurn && sp >= cost;
+                const costLabel = !usableTurn ? '等待回合' : ready ? `${cost} SP` : `差 ${cost - sp} SP`;
                 const btnStyle = ready
-                    ? 'background:#fbbf24;color:#090d16;border:1.5px solid #fef08a;cursor:pointer;'
-                    : 'background:#1e293b;color:#e2e8f0;border:2px dashed #64748b;cursor:not-allowed;';
+                    ? 'background:var(--ea-surface-3);color:var(--ea-text-primary);border:1.5px solid var(--ea-border-strong);cursor:pointer;'
+                    : 'background:var(--ea-surface-1);color:var(--ea-text-muted);border:2px dashed var(--ea-border-default);cursor:not-allowed;';
                 const lvStyle = ready
                     ? 'background:#090d16;color:#fde047;border:1px solid #090d16;'
                     : 'background:#0f172a;color:#f8fafc;border:1px solid #94a3b8;';
@@ -2252,14 +2332,14 @@ export const hud_system = {
                         data-skill-mutation="${mutation ? mutation.effectId : ''}"
                         style="--skill-color:${sk.color || '#fbbf24'};${btnStyle}"
                         ${ready ? '' : 'disabled aria-disabled="true"'}
-                        aria-label="${sk.name} Lv.${lv}，消耗 ${cost} SP">
+                        aria-label="${sk.name} Lv.${lv}，消耗 ${cost} SP${ready ? '' : '，' + costLabel}">
                         <span class="mcd-skill-stack">
                             <span class="mcd-skill-top">
                                 <span class="mcd-skill-label">${sk.icon || '⚡'} ${sk.shortName || sk.name}</span>
                                 ${mutationHtml}
-                                <span class="mcd-skill-lv" style="font-size:9px;font-weight:900;padding:1px 4px;border-radius:4px;${lvStyle}">Lv.${lv}</span>
+                                <span class="mcd-skill-lv" style="font-size:10px;font-weight:900;padding:1px 4px;border-radius:4px;${lvStyle}">Lv.${lv}</span>
                             </span>
-                            <span class="mcd-skill-cost" style="color:${ready ? '#090d16' : '#e2e8f0'};font-weight:900;">${ready ? `${cost} SP` : `⏳ ${cost} SP`}</span>
+                            <span class="mcd-skill-cost" style="color:inherit;font-weight:900;">${costLabel}</span>
                         </span>
                     </button>
                 `;
@@ -2672,6 +2752,7 @@ export const hud_system = {
             const iconLeds = allChips.filter(c => c && !c.isMore && c.key !== 'multicast').slice(0, 3);
             const auraHex = _resolveMarbleAuraColor(comp);
             const shotCount = computeCannonLcdShotCount(recipe);
+            const shotLabel = shotCount > 1 ? `连射 ${shotCount} 发` : '单发';
             const lcdDigits = shotCount < 10 ? `0${shotCount}` : String(shotCount);
             const isSwappedSlot = justSwapped && idx === swapSlot;
 
@@ -2684,9 +2765,9 @@ export const hud_system = {
             slotEl.setAttribute('aria-pressed', 'false');
             slotEl.setAttribute(
                 'aria-label',
-                `候补弹槽 ${idx}，轻点机械换入主膛：${profile.shapeLabel || '弹珠'}，连射 ${shotCount} 发，长按或右键查看完整详情`
+                `候补弹槽 ${idx}，轻点机械换入主膛：${profile.shapeLabel || '弹珠'}，基础伤害 ${profile.damage}，${shotLabel}，长按或右键查看完整详情`
             );
-            slotEl.title = `${profile.shapeLabel || '弹珠'} · 连射 ${shotCount} 发（轻点换弹 · 长按/右键查详情）`;
+            slotEl.title = `${profile.shapeLabel || '弹珠'} · 伤${profile.damage} · ${shotLabel}（轻点换弹 · 长按/右键查详情）`;
 
             const holdBar = document.createElement('span');
             holdBar.className = 'cmd-hold-bar';
@@ -2712,13 +2793,13 @@ export const hud_system = {
             const lcd = document.createElement('div');
             lcd.className = `cmd-lcd-counter${shotCount >= 2 ? ' is-multi' : ''}${isSwappedSlot ? ' is-lcd-flash' : ''}`;
             lcd.dataset.shotCount = String(shotCount);
-            lcd.setAttribute('aria-label', `连射 ${shotCount} 发`);
+            lcd.setAttribute('aria-label', shotLabel);
             const digitsEl = document.createElement('span');
             digitsEl.className = 'cmd-lcd-digits';
             digitsEl.textContent = lcdDigits;
             const unitEl = document.createElement('span');
             unitEl.className = 'cmd-lcd-unit';
-            unitEl.textContent = '连';
+            unitEl.textContent = shotCount > 1 ? '连' : '发';
             lcd.append(digitsEl, unitEl);
             telemetry.appendChild(lcd);
 
@@ -2812,6 +2893,10 @@ export const hud_system = {
             // 2) 中央完全透明透底热区 (.cmd-breech-hit)：无背景块、无文字遮挡、无重复齿轮，让 Canvas 机械炮台 100% 显露
             const chamberRecipe = queue[0] || null;
             const chamberShots = computeCannonLcdShotCount(chamberRecipe);
+            const chamberProfile = chamberRecipe && getAmmoReadabilityProfile(chamberRecipe);
+            const chamberLabel = chamberProfile
+                ? `主膛当前弹珠详情，${chamberProfile.shapeLabel}，基础伤害 ${chamberProfile.damage}，${chamberShots > 1 ? `连射 ${chamberShots} 发` : '单发'}`
+                : '主膛当前无弹珠';
             const breechHit = document.createElement('button');
             breechHit.type = 'button';
             breechHit.className = `cmd-breech-btn cmd-breech-hit${justSwapped ? ' is-mech-swapping' : ''}${chamberRecipe ? '' : ' is-empty'}`;
@@ -2819,11 +2904,9 @@ export const hud_system = {
             breechHit.dataset.shotCount = String(chamberShots);
             breechHit.setAttribute(
                 'aria-label',
-                chamberRecipe
-                    ? `主膛当前弹珠详情，连射 ${chamberShots} 发，点击或长按查看完整详情`
-                    : '主膛当前无弹珠'
+                chamberRecipe ? chamberLabel + '，点击或长按查看完整详情' : chamberLabel
             );
-            breechHit.title = chamberRecipe ? `主膛连射 ×${chamberShots}（点击/长按查看详情）` : '主膛空';
+            breechHit.title = breechHit.getAttribute('aria-label');
             if (chamberRecipe) {
                 _bindCombatMarbleSlotGestures(this, breechHit, 0);
             } else {
@@ -2911,6 +2994,8 @@ export const hud_system = {
      * @description [v10.2] 首领与回合情报已直接内嵌原生像素顶栏（drawTopBar），此处保持隐藏避免压住首行敌人。
      */
     ui_updateChapterIntel() {
+        if (this.phase === 'meta') syncMetaShopShortcut(this);
+        syncCampaignMapShortcuts(this);
         this.ui_renderMobileCombatDock();
         const el = document.getElementById('mobile-chapter-intel');
         if (el) el.style.display = 'none';
@@ -2944,8 +3029,8 @@ export const hud_system = {
                 statsContainer.innerHTML = `
                     <div class="combat-star-hud-card" role="button" tabindex="0" title="点击查看当前子弹详细属性" style="display:flex;flex-direction:column;gap:2px;cursor:pointer;min-width:112px;padding:3px 6px;border-radius:7px;background:rgba(10,16,29,0.92);border:1px solid rgba(148,163,184,0.35);">
                         <div style="display:flex;align-items:center;justify-content:space-between;gap:4px;">
-                            <span style="font-size:10px;font-weight:900;color:#f8fafc;">${currentProfile.shapeLabel || '基础弹'} · 伤${currentRecipe.damage || 1}${currentProfile.multicast > 0 ? ` ×${currentProfile.multicastCount}` : ''}</span>
-                            <span style="font-size:9px;font-weight:900;color:#f8fafc;background:#1e293b;border:1px solid #94a3b8;border-radius:4px;padding:0 4px;">详</span>
+                            <span style="font-size:12px;font-weight:700;color:var(--ea-text-primary);">主膛 · ${currentProfile.shapeLabel || '基础弹'} · 伤${currentProfile.damage}${currentProfile.effectiveMulticast > 0 ? ` ×${currentProfile.multicastCount}` : ''}</span>
+                            <span style="font-size:10px;font-weight:900;color:#f8fafc;background:#1e293b;border:1px solid #94a3b8;border-radius:4px;padding:0 4px;">详</span>
                         </div>
                         ${specsHtml ? `<div class="vbc-specials-row">${specsHtml}</div>` : ''}
                         <div class="vbc-star-matrix">${starProfile.dimensions.map(d => renderStarRowHtml(d, { compact: true })).join('')}</div>
@@ -3042,7 +3127,7 @@ export const hud_system = {
         }
 
         // multicast 角标（位图/fallback 均保留）
-        if (recipe.multicast) {
+        if (profile.effectiveMulticast > 0) {
             const badge = document.createElement('div');
             badge.innerText = `x${profile.multicastCount}`;
             badge.className = 'absolute -top-2 -right-2 text-[10px] bg-orange-500 text-white rounded-full px-1 font-bold leading-tight';
@@ -3058,6 +3143,12 @@ export const hud_system = {
      *   在游戏初始化时调用（sys_initGame 或 sys_resetGame 中）。
      */
       hud_initEventListeners() {
+        const modeButton = document.getElementById('mode-btn-campaign');
+        if (modeButton && typeof MutationObserver !== 'undefined') {
+            // 菜单内切模式不切 phase；游戏和按钮操作都通过 aria-pressed 同步。
+            new MutationObserver(() => syncMetaShopShortcut(this))
+                .observe(modeButton, { attributes: true, attributeFilter: ['aria-pressed'] });
+        }
         // @section:hud_multicast_listeners - 连射倍率显示与飞行特效事件监听器
         // ── 连射倍率显示 ────────────────────────────────────────────
         eventBus.on(EVENT_TYPES.UI_MULTICAST_UPDATE, ({ total, bonusAmount }) => {
@@ -3475,7 +3566,7 @@ export const hud_system = {
         });
 
         const grid = document.createElement('div');
-        grid.className = 'flex flex-wrap gap-x-2 gap-y-0.5 text-[9px] leading-tight';
+        grid.className = 'flex flex-wrap gap-x-2 gap-y-0.5 text-[10px] leading-tight';
         grid.innerHTML = lines.join('');
         card.appendChild(grid);
         return card;

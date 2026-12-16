@@ -22,10 +22,12 @@ import { CONFIG } from '../config.js';
 import { Vec2 } from '../utils/math_utils.js';
 import { Particle, SlashEffect } from '../effects/particles.js';
 import { isPixelArtMode } from '../render/art_mode.js';
+import { drawCompositeAmmo } from '../render/composite_ammo_visuals.js';
 import { pxDrawProjectile } from '../pixel/launcher_render.js';
 import { sb as _sb } from '../utils/perf.js';
 import { pixiIsActive, pixiAcquireParticleSprite, pixiReleaseParticleSprite, pixiCssColor, pixiGetEffectTexture, pixiGetEffectContainer } from '../render/pixi_bridge.js';
 import { evaluateProjectileFate } from '../combat/trajectory_guard.js';
+import { nextProjectileEntityId, projectileImpactBaseDamage } from '../combat/projectile_recipe.js';
 import {
     PHYSICAL_ATTR_CAPS,
     computeAttrScalingProfile,
@@ -62,6 +64,7 @@ class Projectile {
         this.vel = new Vec2(vel.x, vel.y); // 创建vel的副本，避免共享引用
         this.config = config;
         this.launchDamage = config.damage || 0;
+        this.id = nextProjectileEntityId('projectile');
         this.shotId = shotId;
         // === [v15.4 · 05 §A.3/§A.5] 出膛快照（乘区在出膛瞬间冻结，一把子弹只有一个） ===
         // cbl = { pin, cat, od, depth }；damageMeta 是唯一契约（取代 _skillOrigin / alreadyCompounded）
@@ -119,22 +122,9 @@ class Projectile {
         if (this._isEchoChild) this.lifeTime = 60;
         this.chainHistory = [];
         this.trail = [{ x, y }];
-        // [拖尾调优] 根据子弹强度（属性层数）和类型决定拖尾长度。
-        // 用户反馈：拖尾过长且过实，需要更短更淡的视觉效果。
-        const _tierStat = (config.damage || 0) + (config.bounce || 0) + (config.pierce || 0)
-            + (config.scatter || 0) + (config.cryo || 0) + (config.pyro || 0)
-            + (config.lightning || 0) + (config.laser || 0)
-            + (config.flying_sword || 0) + (config.wind || 0)
-            + (Number(config?._refine?.forms?.wind?.rank) || 0)
-            + (Number(config?._refine?.forms?.sword?.rank) || 0)
-            + (config.venom || 0) + (config.overcharge || 0) + (config.echo || 0);
-        let _trailMax = 4 + Math.min(14, Math.floor(_tierStat * 0.3));
-        if (config.isLaser) _trailMax += 4;
-        if (config.type === 'flying_sword') _trailMax += 3;
-        if (config.pierce > 0) _trailMax += 2;
-        if (config.explosive) _trailMax += 1;
-        this.maxTrailLength = _trailMax;
-        this.tierStat = _tierStat;
+        // @perf-impact: 拖尾只记录主属性层数对应的 3–8 段，形态、浓缩不延长尾迹。
+        this.tierStat = params.primaryStacks;
+        this.maxTrailLength = 3 + Math.floor(this.tierStat / 10);
         this._bulletGlowHitFlash = 0;   // [Bullet Glow V2] 命中闪光帧计数器
         this._bulletGlowSprite = null;  // [Bullet Glow V2] 弹道光照精灵
         this._trailV2Sprites = null;    // [Trail V2] GPU 拖尾精灵数组
@@ -148,6 +138,7 @@ class Projectile {
         this._noHitFrames = 0;
         this._fateCheckCooldown = 4;
         this._autoBoostScale = 1.0;
+        this._autoBoostRemainder = 0;
         this._isAutoAccelerated = false;
         // [Ver 13.1] 疾风 / 飞剑 / 集束星雨精炼弹道计数与状态
         this._windAnchorsDropped = 0;
@@ -537,26 +528,9 @@ class Projectile {
      * 散射缩放只由 `_scatterRole` 一处决定，彻底消除旧 `copyScale=0.6` 的二次误缩。
      */
     static calculateVisualParams(config, isCopy) {
-        const v = CONFIG.visuals;
         const cfg = config || {};
-        let profile = null;
-        try { profile = computeProjectileSizeProfile(cfg, { isCopy: !!isCopy }); } catch (e) { profile = null; }
-
-        // [Ver 17.1] 基准半径（散射缩放前）来自单一事实源；属性引擎未就位时回退旧口径
-        let baseCollisionRadius = Number(profile?.collisionRadius);
-        if (!Number.isFinite(baseCollisionRadius) || baseCollisionRadius <= 0) {
-            let r = v.baseRadius + Math.min(v.maxSizeBonus, ((cfg.damage || 0) - 2) * v.damageGrowth);
-            if (cfg.explosive) r *= v.explosiveScale;
-            if ((cfg.pierce || 0) > 0) r *= v.arrowScale;
-            baseCollisionRadius = r;
-        }
-        const baseVisualRadius = Number.isFinite(profile?.visualRadius)
-            ? Math.max(baseCollisionRadius, profile.visualRadius)
-            : baseCollisionRadius;
-        // 散射缩放只乘一次：main 1.00 / full 0.90 / partial 0.56+0.34×share（旧 half 0.66 仅兼容）
-        let scatterScale = Number.isFinite(profile?.scatterScale) && profile.scatterScale > 0
-            ? profile.scatterScale
-            : 1;
+        const profile = computeProjectileSizeProfile(cfg, { isCopy: !!isCopy });
+        let scatterScale = profile.scatterScale;
         if (cfg._scatterRole === 'partial') {
             // [Ver 17.2] partial 副弹尺寸严格按契约：0.56 + 0.34 × partialShare（0.2/0.4/0.6/0.8）
             const share = Number.isFinite(Number(cfg._scatterPartialShare))
@@ -564,15 +538,14 @@ class Projectile {
                 : Math.max(0, Math.min(1, Number(cfg._scatterInheritRatio) || 0));
             scatterScale = 0.56 + 0.34 * share;
         }
-        const collisionRadius = Math.max(1, baseCollisionRadius * scatterScale);
-        const visualRadius = Math.min(16, Math.max(2, baseVisualRadius * scatterScale));
+        const collisionRadius = Math.max(1, profile.collisionRadius * scatterScale);
+        const visualRadius = profile.visualRadius * scatterScale;
 
-        let glow = 1.0 + ((cfg.damage || 0) * v.glowPerDamage) / 10;
-        glow = Math.min(v.maxGlow / v.glowBase, glow);
         return {
             radius: collisionRadius,
             visualRadius,
-            intensity: glow,
+            intensity: 0.55 + profile.primaryStacks * 0.009,
+            primaryStacks: profile.primaryStacks,
             masteryTier: profile?.masteryTier || 0,
             scatterScale,
         };
@@ -600,21 +573,80 @@ class Projectile {
         }
         this.deformation.x += (this.targetDeformation.x - this.deformation.x) * this.elasticity * timeScale;
         this.deformation.y += (this.targetDeformation.y - this.deformation.y) * this.elasticity * timeScale;
+        const activeEnemies = enemies.filter(e => e.active);
+        const gameRef = this.combatHost ?? globalThis.game;
+        const guardEnabled = gameRef && !gameRef.isDemo && gameRef.projectileFateGuardEnabled !== false;
+
+        // [v10.1] 空飞快进只重放正常的物理步，不能改变撞墙时子步的截断位置。
+        this._fateCheckCooldown -= 1;
+        if (guardEnabled && this._fateCheckCooldown <= 0) {
+            const combatBounds = gameRef.sys_getCombatBounds?.() ?? { left: 0, right: width };
+            const topBound = (gameRef.combatGridTopY != null && gameRef.enemyHeight != null)
+                ? (gameRef.combatGridTopY - gameRef.enemyHeight / 2 + this.radius)
+                : this.radius;
+            const verdict = evaluateProjectileFate(this, {
+                left: combatBounds.left + this.radius,
+                right: combatBounds.right - this.radius,
+                top: topBound,
+                bottom: height - this.radius,
+                hasBottomWall: !!gameRef.hasCombatWall,
+                activeEnemies,
+                hasGravityWell: activeEnemies.some(e => e.affixes?.includes('gravityWell')),
+                hasOtherContacts: gameRef.crystalTerrains?.some(t => t?.active)
+                    || gameRef.enemyProjectiles?.some(s => s?.state === 'flight' || s?.state === 'telegraph')
+                    || gameRef.combat_getActiveBetaGolem?.() != null,
+            });
+            if (verdict.fate === 'hopeless') {
+                if (!gameRef.suppressCombatEffects && typeof gameRef.spawn_createParticle === 'function') {
+                    for (let k = 0; k < 4; k++) {
+                        gameRef.spawn_createParticle(this.pos.x, this.pos.y, '#94a3b8', 'spark');
+                    }
+                }
+                this.destroy(spawnCallback, `hopeless:${verdict.reason}`);
+                return;
+            }
+            if (verdict.fate === 'long_loop') {
+                this._isAutoAccelerated = true;
+                const extra = Math.floor((verdict.bouncesToHit || 0) / 3) * 0.6 + (this._noHitFrames > 120 ? 0.7 : 0);
+                this._autoBoostScale = Math.min(5.0, 2.5 + extra);
+            } else if (verdict.reason === 'special_type') {
+                this._isAutoAccelerated = false;
+                this._autoBoostScale = 1;
+            }
+            this._fateCheckCooldown = this._isAutoAccelerated ? 8 : 12;
+        }
+
+        const flightBudget = guardEnabled && !gameRef.isSlowMotion && this._isAutoAccelerated
+            ? this._autoBoostScale + this._autoBoostRemainder
+            : 1;
+        const flightSteps = Math.floor(flightBudget);
+        this._autoBoostRemainder = flightBudget - flightSteps;
+        for (let i = 0; i < flightSteps; i++) {
+            this._advanceFlight({ width, height, enemies, activeEnemies, spawnCallback, timeScale });
+            if (!this.active) return;
+            if (!this._isAutoAccelerated) break;
+        }
+
+        this.trail.push({ x: this.pos.x, y: this.pos.y });
+        if (this.trail.length > this.maxTrailLength + 1) this.trail.shift();
+        this._spawnEffect();
+    }
+
+    _advanceFlight({ width, height, enemies, activeEnemies, spawnCallback, timeScale }) {
         for (const [enemy, timer] of this.hitCooldowns) {
             if (timer > 0) this.hitCooldowns.set(enemy, timer - timeScale);
             else this.hitCooldowns.delete(enemy);
         }
         this.lifeTime -= timeScale;
-        if (this.lifeTime <= 0) { this.destroy(spawnCallback); return; }
-        // [优化 1] 增加空气阻力，防止无限加速导致的隧穿 (可选，这里设为 1.0 表示无阻力)
-        this.vel = this.vel.mult(1.0);
+        if (this.lifeTime <= 0) { this.destroy(spawnCallback, 'lifetime'); return; }
+        this._noHitFrames += timeScale;
 
         // [V2 gravityWell] 场域类大型敌人：牵引附近子弹，造成可预测的弹道干扰
         // 仅对带速度的常规子弹生效；激光/风刀等无 vel 主体不在此处理。
         if (this.vel && this.vel.mag() > 0.1) {
             const cfgAfx = (typeof CONFIG !== 'undefined' && CONFIG.balance) ? CONFIG.balance.affixes : null;
             if (cfgAfx) {
-                for (const e of enemies) {
+                for (const e of activeEnemies) {
                     if (!e || !e.active || !e.affixes) continue;
                     const isGravityWell = e.affixes.includes('gravityWell');
                     if (!isGravityWell) continue;
@@ -633,61 +665,16 @@ class Projectile {
             }
         }
 
-        // 获取活跃敌人列表 (优化遍历性能)
-        const activeEnemies = enemies.filter(e => e.active);
-        const gameRef = this.combatHost ?? globalThis.game;
-
         // [Ver 13.1] 集束星雨 Ⅱ 阶温和磁吸转向（受累计 ±12° 偏角硬上限保护）
         this._applyClusterMagneticHoming(activeEnemies, timeScale);
 
-        // [v10.1] 弹道可达性判定：肯定无法再命中敌人 → 即时消除；长空弹循环 → 自动加速
-        this._noHitFrames += timeScale;
-        this._fateCheckCooldown -= 1;
-        if (this._fateCheckCooldown <= 0 && gameRef && !gameRef.isDemo) {
-            const combatBounds = typeof gameRef.sys_getCombatBounds === 'function'
-                ? gameRef.sys_getCombatBounds()
-                : { left: 0, right: width };
-            const topBound = (gameRef.combatGridTopY != null && gameRef.enemyHeight != null)
-                ? (gameRef.combatGridTopY - gameRef.enemyHeight / 2 + this.radius)
-                : this.radius;
-            const hasGravityWell = activeEnemies.some(e => e.affixes && e.affixes.includes('gravityWell'));
-            const verdict = evaluateProjectileFate(this, {
-                left: combatBounds.left + this.radius,
-                right: combatBounds.right - this.radius,
-                top: topBound,
-                bottom: height - this.radius,
-                hasBottomWall: !!gameRef.hasCombatWall,
-                activeEnemies,
-                hasGravityWell,
-            });
-            if (verdict.fate === 'hopeless') {
-                // 轻量消散火花 + 正常 destroy 以便伤害统计完整冲刷
-                if (!gameRef.suppressCombatEffects && typeof gameRef.spawn_createParticle === 'function') {
-                    for (let k = 0; k < 4; k++) {
-                        gameRef.spawn_createParticle(this.pos.x, this.pos.y, '#94a3b8', 'spark');
-                    }
-                }
-                this.destroy(spawnCallback);
-                return;
-            }
-            if (verdict.fate === 'long_loop') {
-                this._isAutoAccelerated = true;
-                const extra = Math.floor((verdict.bouncesToHit || 0) / 3) * 0.6 + (this._noHitFrames > 120 ? 0.7 : 0);
-                this._autoBoostScale = Math.min(5.0, 2.5 + extra);
-                this._fateCheckCooldown = 8;
-            } else {
-                this._isAutoAccelerated = false;
-                this._autoBoostScale = 1.0;
-                this._fateCheckCooldown = 12;
-            }
-        }
-
-        // [优化 2] 动态子步进计算（结合长循环自动加速，子步数随速度同步放大，确保零穿模）
-        const effectiveTimeScale = timeScale * (gameRef?.isSlowMotion ? 1.0 : (this._autoBoostScale || 1.0));
         const speed = this.vel.mag();
         const safeStep = this.radius * 0.5;
-        const steps = Math.ceil(speed * effectiveTimeScale / safeStep) || 1;
-        const stepTime = effectiveTimeScale / steps;
+        const steps = Math.ceil(speed * timeScale / safeStep) || 1;
+        const stepTime = timeScale / steps;
+        const isEnemyShot = this.isEnemyShot();
+        const game = this.combatHost ?? globalThis.game;
+        const golem = isEnemyShot ? null : game?.combat_getActiveBetaGolem?.();
 
         for (let s = 0; s < steps; s++) {
             const start = this.pos;
@@ -698,28 +685,34 @@ class Projectile {
             const dir = distance > 0 ? delta.mult(1 / distance) : null;
             const contacts = [];
             // [v15.4 · 03 §A.1] 敌弹（晶弹）不与敌人/钉子碰撞，只与玩家弹、激光、防线交互
-            const _skipEnemyContact = this.isEnemyShot();
-            for (const enemy of (_skipEnemyContact ? [] : activeEnemies)) {
+            for (const enemy of (isEnemyShot ? [] : activeEnemies)) {
                 if (!enemy.active || this.hitCooldowns.has(enemy)) continue;
                 const hit = dir ? traceEnemyContact(enemy, start, dir, distance, this.radius, true)
                     : circleEnemyContact(enemy, end, this.radius);
                 if (hit) contacts.push({enemy, hit});
             }
+            if (golem?.active && dir?.y < 0 && !this.hitCooldowns.has(golem)) {
+                const hit = traceEnemyContact(golem, start, dir, distance, this.radius, true);
+                if (hit?.normal.y > 0.5) contacts.push({ enemy: golem, hit });
+            }
             if (contacts.length > 1) contacts.sort((a,b) => a.hit.dist - b.hit.dist);
             for (const {enemy, hit} of contacts) {
                 if (!enemy.active) continue;
                 this.pos = dir ? start.add(dir.mult(hit.dist)) : end;
+                if (enemy === golem) {
+                    // 背面的折返棱面反转横向分量，让弹珠从巨人上方继续朝敌阵飞行。
+                    this.vel.x = -this.vel.x;
+                    this.hitCooldowns.set(golem, CONFIG.gameplay.hitCooldowns);
+                    this.lastBetaGolemReflectionId = golem.id;
+                    this._resetFlightAcceleration();
+                    break;
+                }
                 const result = this._handleCollision(enemy, enemies, spawnCallback, hit);
                 if (!this.active) return;
                 if (result === 'bounced') break;
                 this.pos = end; // Piercing retains the unspent part of the substep.
             }
         }
-        // 委托给 _spawnEffect 处理爆炸粒子特效
-        // 记录分步移动及碰撞修正后的实际弹心，也保留构造时的发射原点。
-        this.trail.push({ x: this.pos.x, y: this.pos.y });
-        if (this.trail.length > this.maxTrailLength + 1) this.trail.shift();
-        this._spawnEffect();
     }
 
     /**
@@ -958,7 +951,7 @@ class Projectile {
                 if (this._getEffectiveWindRank() > 0) {
                     this._tryDropRefinedWindAnchor(game, 'final_hit');
                 }
-                this.destroy(spawnCallback);
+                this.destroy(spawnCallback, 'enemy_hit');
                 return 'destroyed';
             }
         }
@@ -1121,19 +1114,23 @@ class Projectile {
                 this.hitCooldowns.clear();
                 if (handleRelicWallHit('bottom')) return;
             } else {
-                this.destroy(spawnCallback);
+                this.destroy(spawnCallback, 'out_of_bounds');
             }
         }
     }
 
-    onHit(enemy, allEnemies) {
-        const game = this.combatHost ?? globalThis.game;
-        // [v10.1] 命中敌人瞬间立刻解除自动加速，保证打击感与大额慢动作清晰呈现
+    _resetFlightAcceleration() {
         this._wallBouncesSinceHit = 0;
         this._noHitFrames = 0;
         this._autoBoostScale = 1.0;
+        this._autoBoostRemainder = 0;
         this._isAutoAccelerated = false;
         this._fateCheckCooldown = 10;
+    }
+
+    onHit(enemy, allEnemies) {
+        const game = this.combatHost ?? globalThis.game;
+        this._resetFlightAcceleration();
         // [Bullet Glow V2] 命中闪光脉冲：触发 6 帧光照增强（受三档配置门控）
         {
             const _perfQ = this.combatHost?.perfQualityLevel || Projectile.resolvePerfQuality();
@@ -1167,7 +1164,7 @@ class Projectile {
         let damageOverride = null;
         
         // 计算基础伤害（包含 isCopy 平衡；集束星雨子破片已在裂变时按 0.55× 缩放，不再二次折半）
-        let baseDmg = (this.isCopy && !this._isClusterChild) ? this.config.damage * 0.5 : this.config.damage;
+        let baseDmg = projectileImpactBaseDamage(this);
         if (this._isClusterChild) {
             damageOverride = baseDmg;
         }
@@ -1443,13 +1440,15 @@ class Projectile {
         }
     }
 
-    destroy(spawnCallback) {
+    destroy(spawnCallback, reason = 'destroyed') {
+        if (this.destroyed) return;
         const game = this.combatHost ?? globalThis.game;
         // [新属性] 超载爆炸（在标记 destroyed 之前以便其它系统可读 chargeCount）
         try { this._detonateOvercharge(); } catch (e) { /* 防御性：销毁路径不应抛错 */ }
 
         this.active = false;
         this.destroyed = true;
+        this.destroyReason = reason;
 
         // [拖尾残留修复] 释放拖尾 / 光照 GPU 精灵
         this.releasePixiResources();
@@ -1632,9 +1631,6 @@ class Projectile {
             pxDrawProjectile(ctx, this, budget.pixelTrailSteps);
             return;
         }
-        const integrity = (this.bouncesLeft + this.piercesLeft) / (this.maxDurability || 1);
-
-        // [Bullet Glow V2] 弹道环境光照 — PixiJS 激活时在子弹下方绘制柔和发光精灵
         this._syncBulletGlow(entityShiftX, entityShiftY);
 
         // [拖尾 #6] 在主体之前先绘制拖尾，主体覆盖在最前
@@ -1642,7 +1638,11 @@ class Projectile {
         // [Ver 17.1] 视觉半径已在 calculateVisualParams 内按 `_scatterRole`（main 1.00 / full 0.90 / half 0.66）
         // 一次性乘好（封顶16px），此处绝不二次误缩；碰撞仍用 this.radius。
         const visualRadius = Number.isFinite(this.visualRadius) ? this.visualRadius : this.radius;
-        Projectile.drawVisuals(ctx, this.pos.x, this.pos.y, visualRadius, this.config, this.rotation, this.intensity, this.deformation, integrity, this.crackSeed, this.windBladeAngle);
+        // @perf-impact: 位图实弹与像素路径共享小尺寸合成层，避免旧预览绘制器叠加多重外焰。
+        drawCompositeAmmo(ctx, this.config, {
+            x: this.pos.x, y: this.pos.y, radius: visualRadius, angle: this.rotation,
+            time: performance.now() / 1000, combat: true, quality: Projectile.resolvePerfQuality(),
+        });
     }
 
     // [Bullet Glow V2] 同步子弹环境光照精灵
@@ -1673,22 +1673,21 @@ class Projectile {
             const trailColor = this._resolveTrailColor(cfg);
             glow.tint = pixiCssColor(trailColor);
 
-            // 基础 alpha：tierStat 越高越亮（0.04 ~ 0.12）
+            // @perf-impact: GPU 晕光只在十层起淡入，按实际纹理直径限制在弹体的 1.35 倍。
             const tierStat = this.tierStat || 0;
-            let alpha = 0.04 + 0.008 * Math.min(10, tierStat);
+            let alpha = tierStat < 10 ? 0 : 0.02 + tierStat * 0.001;
 
             // 命中闪光脉冲：6 帧内从 0.22 衰减至基础值
             if (this._bulletGlowHitFlash > 0) {
                 const flashT = this._bulletGlowHitFlash / 6;
-                alpha = alpha + (0.22 - alpha) * flashT;
+                if (tierStat >= 10) alpha += 0.04 * flashT;
                 this._bulletGlowHitFlash--;
             }
 
             glow.alpha = alpha;
 
-            // 缩放：基础 0.8 + tierStat 加成，范围 128px 纹理
             const glowScale = perfCfg[perfQuality].bulletGlowScale || 1.0;
-            const baseScale = (0.8 + 0.15 * Math.min(5, tierStat)) * glowScale;
+            const baseScale = 2 * this.visualRadius * Math.min(1.35, glowScale) / Math.max(glow.texture.width, glow.texture.height, 1);
             glow.scale.set(baseScale);
             glow.visible = true;
         } else {
@@ -1734,6 +1733,7 @@ class Projectile {
         this._drawTrailCanvas2D(ctx, perfQuality);
     }
 
+    // @perf-impact: GPU 与 Canvas 短尾沿用分档段数上限，降低宽度和透明度。
     // [Trail V2] GPU 批渲染拖尾：每个 trail 段一个 Sprite，统一 ParticleContainer 一次 draw call
     _drawTrailV2(entityShiftX = 0, entityShiftY = 0) {
         const trail = this.trail;
@@ -1755,8 +1755,8 @@ class Projectile {
         const tint = pixiCssColor(trailColor);
 
         // 基础宽度
-        const tier = Math.min(3, Math.floor((this.tierStat || 0) / 8));
-        const baseWidth = Math.max(1.0, this.radius * (0.35 + tier * 0.10));
+        const tier = Math.min(3, Math.floor((this.tierStat || 0) / 12));
+        const baseWidth = Math.max(1.0, this.radius * (0.25 + tier * 0.06));
         const widthMult = tierCfg.trailV2WidthMult || 1.0;
 
         // 速度动态宽度：高速子弹拖尾更宽
@@ -1806,7 +1806,7 @@ class Projectile {
             sprite.scale.y = segWidth / 16;
 
             // 透明度：越旧越淡
-            sprite.alpha = Math.max(0.03, t * (0.28 + tier * 0.06));
+            sprite.alpha = Math.max(0.03, t * (0.14 + tier * 0.04));
 
             // 着色
             sprite.tint = useGoldTint ? 0xFFD700 : tint;
@@ -1841,13 +1841,14 @@ class Projectile {
     }
 
     // Canvas 2D 兜底路径（原有逻辑提取）
+    // @perf-impact: 三档均用普通合成，只有高档高层尾迹保留 1px 柔光。
     _drawTrailCanvas2D(ctx, perfQuality) {
         const trail = this.trail;
         if (!trail || trail.length < 2) return;
         const cfg = this.config || {};
         const trailColor = this._resolveTrailColor(cfg);
-        const tier = Math.min(3, Math.floor((this.tierStat || 0) / 8));
-        const baseWidth = Math.max(1.0, this.radius * (0.35 + tier * 0.10));
+        const tier = Math.min(3, Math.floor((this.tierStat || 0) / 12));
+        const baseWidth = Math.max(1.0, this.radius * (0.25 + tier * 0.06));
         const len = trail.length;
         const isLowQuality = perfQuality === 'low';
         const isHighQuality = perfQuality === 'high';
@@ -1858,17 +1859,14 @@ class Projectile {
         ctx.save();
         ctx.lineCap = 'round';
         ctx.lineJoin = 'round';
-        if (!isLowQuality && (tier >= 2 || cfg.isLaser || cfg.type === 'flying_sword' || cfg.explosive)) {
-            ctx.globalCompositeOperation = 'lighter';
-        }
         ctx.shadowColor = trailColor;
-        ctx.shadowBlur = isLowQuality ? 0 : _sb(2 + tier * 2);
+        ctx.shadowBlur = isHighQuality && tier >= 2 ? _sb(1) : 0;
 
         for (let i = startIndex; i < len; i++) {
             const a = trail[i - 1];
             const b = trail[i];
             const t = (i - startIndex + 1) / visibleSpan;
-            const alphaBase = isLowQuality ? 0.18 : (0.30 + tier * 0.08);
+            const alphaBase = isLowQuality ? 0.12 : (0.14 + tier * 0.04);
             const alpha = Math.max(isLowQuality ? 0.035 : 0.02, t * alphaBase);
             const width = Math.max(0.4, baseWidth * t);
             ctx.strokeStyle = `${trailColor}`;
@@ -1881,14 +1879,14 @@ class Projectile {
         }
 
         // S 级追加核心亮线
-        if ((tier >= 3 || cfg.isLaser) && isHighQuality) {
-            ctx.shadowBlur = _sb(6);
+        if (tier >= 3 && isHighQuality) {
+            ctx.shadowBlur = 0;
             for (let i = Math.max(startIndex, len - 5); i < len; i++) {
                 const a = trail[i - 1];
                 const b = trail[i];
                 const t = i / (len - 1);
                 ctx.strokeStyle = '#ffffff';
-                ctx.globalAlpha = 0.35 * t;
+                ctx.globalAlpha = 0.16 * t;
                 ctx.lineWidth = Math.max(0.6, baseWidth * 0.30 * t);
                 ctx.beginPath();
                 ctx.moveTo(a.x, a.y);

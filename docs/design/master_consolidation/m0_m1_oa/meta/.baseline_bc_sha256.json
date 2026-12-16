@@ -1,0 +1,22 @@
+{
+"craft35_b_host.indices.bin": "c7d35a9997516448",
+"craft35_b_host.vertices.bin": "daeb8d4b12723028",
+"craft35_b_in.indices.bin": "9a312f76182065a9",
+"craft35_b_in.vertices.bin": "021148d1055be2bc",
+"craft35_b_lid.indices.bin": "86fe4d6fe8cd7b2f",
+"craft35_b_lid.vertices.bin": "8c68bdc6db2aff50",
+"craft35_b_out.indices.bin": "4ca5489e64585dba",
+"craft35_b_out.vertices.bin": "3c97583b86f6c34b",
+"craft35_b_sac.indices.bin": "a5634cb30499fdc5",
+"craft35_b_sac.vertices.bin": "c0167cd05353bd1c",
+"craft35_c_core.indices.bin": "fd5b844697caf72c",
+"craft35_c_core.vertices.bin": "b6169a6c6c60f608",
+"craft35_c_crown_craft.indices.bin": "4ca5489e64585dba",
+"craft35_c_crown_craft.vertices.bin": "5d6bbc117af065e0",
+"craft35_c_crown_sdf.indices.bin": "69c8894692e2d273",
+"craft35_c_crown_sdf.vertices.bin": "77246ec98b18254a",
+"craft35_c_tail.indices.bin": "9a312f76182065a9",
+"craft35_c_tail.vertices.bin": "f96af17c44581ad5",
+"craft35_c_well.indices.bin": "d3c267b4ab747bdf",
+"craft35_c_well.vertices.bin": "a073fd0daf724d56"
+}

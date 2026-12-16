@@ -8,6 +8,9 @@
  */
 
 import {
+    FIRST_LIFE_ZERO_SPOILER_COPY,
+    getCampaignGateEvidence,
+    isFirstLifeZeroSpoilerContext,
     NARRATIVE_NPCS,
     OPENING_FLASHBACKS,
     BOSS_PRE_BATTLE_QUOTES,
@@ -16,6 +19,40 @@ import {
     getActForRound,
 } from '../data/narrative_fragments.js';
 import { getNpcPortraitDataUrl } from '../ui/npc_portrait_renderer.js';
+import { isCampaign100fMode } from './campaign_meta_economy.js';
+import { ALPHA_LOW_SIGNAL_THRESHOLD, previewVeinCutImpact } from '../world_sim/campaign/alpha_network_telemetry.js';
+
+export { FIRST_LIFE_ZERO_SPOILER_COPY, FIRST_LIFE_FORBIDDEN_SPOILER_TERMS, isFirstLifeZeroSpoilerContext } from '../data/narrative_fragments.js';
+
+// Accept a WP-1 preview directly (or under ctx.preview), or simulate once on its private grid.
+function carrierWarning(ctx, game, lowSignalOnly) {
+    let impact = ctx.preview ?? ctx;
+    const coords = ctx.targetCoords ?? ctx.coords;
+    if (!ctx.preview && Array.isArray(coords)) {
+        const session = ctx.session ?? game.campaignMarchEngine?.session ?? game.campaignWorldSession;
+        if (!coords.length || !session?.engine) return null;
+        impact = previewVeinCutImpact(session, coords);
+    }
+    const ratio = impact.alphaRatioAfter ?? impact.alphaRatio;
+    const factor = impact.factorAfter ?? impact.alphaNetworkFactor;
+    if (!Number.isFinite(ratio) || !Number.isFinite(factor)) return null;
+    const low = ratio < ALPHA_LOW_SIGNAL_THRESHOLD;
+    if (lowSignalOnly && !low) return null;
+    if (!lowSignalOnly && (!Array.isArray(impact.newlyDormantCoords) || !Array.isArray(impact.newlyBetaCoords))) return null;
+    const dormant = impact.newlyDormantCoords?.length;
+    const beta = impact.newlyBetaCoords?.length;
+    const signal = `预计载波系数 ${Number((factor * 100).toFixed(2))}%`;
+    const subline = ratio === 0 ? '载波已断，A2 效能为 0%。'
+        : low ? '信号低于 20%，A2 效能减半（50%）。' : '';
+    return {
+        speakerId: 'lira',
+        badge: low ? '低信号警报' : '切脉预览',
+        line: dormant !== undefined ? `下游 ${dormant} 格休眠，${beta ?? 0} 格矿化。${signal}。` : `${signal}。`,
+        subline, newlyDormantCount: dormant, newlyBetaCount: beta,
+        factorAfter: factor, alphaRatioAfter: ratio, triggersLowSignalWarning: low,
+        durationMs: low ? 2500 : 2000,
+    };
+}
 
 function _getNpcName(id) {
     return NARRATIVE_NPCS.find(n => n.id === id)?.name || '回音';
@@ -45,8 +82,10 @@ export function ensureNarrativeProgress(game) {
 
 export function ensureEcaRuntimeState(game) {
     if (!game) return { firedRuleIds: new Set(), lastTriggerRound: new Map(), activeToast: null, history: [] };
-    if (!game._ecaState) {
+    const campaignRun = isCampaign100fMode(game) ? game._runId ?? null : undefined;
+    if (!game._ecaState || game._ecaState.campaignRun !== campaignRun) {
         game._ecaState = {
+            ...(campaignRun === undefined ? {} : { campaignRun }),
             firedRuleIds: new Set(),
             lastTriggerRound: new Map(),
             activeToast: null,
@@ -64,7 +103,15 @@ export const ECA_COMPANION_RULES = Object.freeze([
         oncePerRun: true,
         cooldownTurns: 0,
         condition: () => true,
-        action: (ctx, np) => {
+        action: (ctx, np, game) => {
+            if (isFirstLifeZeroSpoilerContext(game)) {
+                return { speakerId: 'lira', badge: FIRST_LIFE_ZERO_SPOILER_COPY.openingBadge, line: FIRST_LIFE_ZERO_SPOILER_COPY.opening, durationMs: 2400 };
+            }
+            if (isCampaign100fMode(game)) {
+                const { awakenedAfterDeath } = getCampaignGateEvidence(game);
+                return { speakerId: 'lira', badge: '信道接通',
+                    line: awakenedAfterDeath ? OPENING_FLASHBACKS.cycle2to4 : '回音：前代同型复制体信道已接通，正在校对音叉记录。', durationMs: 2400 };
+            }
             const runCount = Math.max(1, Number(np.runCount) || 1);
             let line = OPENING_FLASHBACKS.cycle1;
             if ((np.unlockedEndings || []).length > 0) line = OPENING_FLASHBACKS.postClearCycle;
@@ -86,13 +133,15 @@ export const ECA_COMPANION_RULES = Object.freeze([
         oncePerRun: false,
         cooldownTurns: 10,
         condition: (ctx) => Number(ctx?.act) >= 2 && Number(ctx?.act) <= 5,
-        action: (ctx) => {
-            const act = getActForRound(ctx.round || ((ctx.act - 1) * 20 + 1));
+        action: (ctx, np, game) => {
+            const firstLife = isFirstLifeZeroSpoilerContext(game);
+            const firstRoundOfAct = (ctx.act - 1) * 20 + 1;
+            const act = getActForRound(firstLife ? firstRoundOfAct : ctx.round || firstRoundOfAct);
             const speakerByAct = { 2: 'vera', 3: 'marta', 4: 'vesper', 5: 'lira' };
             return {
                 speakerId: speakerByAct[act.act] || 'lira',
                 badge: `第 ${act.act} 幕 · ${act.title}`,
-                line: act.summary,
+                line: firstLife && act.act === 2 ? FIRST_LIFE_ZERO_SPOILER_COPY.oldCity : act.summary,
                 durationMs: 2500,
             };
         },
@@ -104,16 +153,17 @@ export const ECA_COMPANION_RULES = Object.freeze([
         oncePerRun: false,
         cooldownTurns: 1,
         condition: (ctx) => Boolean(ctx?.bossKey),
-        action: (ctx, np) => {
+        action: (ctx, np, game) => {
             const key = String(ctx.bossKey).replace(/^boss_/, '');
             const quotes = BOSS_PRE_BATTLE_QUOTES[key];
             const defeated = (np.defeatedBosses || []).includes(key);
-            const pair = defeated ? quotes?.repeat : quotes?.first;
+            const firstLife = isFirstLifeZeroSpoilerContext(game);
+            const pair = defeated && !firstLife ? quotes?.repeat : quotes?.first;
             const speaker = key === 'viridis' ? 'marta' : (key === 'chimera' ? 'vesper' : (key === 'custos' ? 'custos' : 'lira'));
             return {
                 speakerId: speaker,
                 badge: `首领预警 · R${ctx.round || '?'}`,
-                line: pair?.[0] || '回音：前方检测到高密度晶石共鸣体！',
+                line: firstLife && key === 'devourer' ? FIRST_LIFE_ZERO_SPOILER_COPY.devourer : pair?.[0] || '回音：前方检测到高密度晶石共鸣体！',
                 subline: pair?.[1] || '',
                 durationMs: 2600,
             };
@@ -126,7 +176,7 @@ export const ECA_COMPANION_RULES = Object.freeze([
         oncePerRun: false,
         cooldownTurns: 1,
         condition: (ctx) => Boolean(ctx?.bossKey),
-        action: (ctx, np) => {
+        action: (ctx, np, game) => {
             const key = String(ctx.bossKey).replace(/^boss_/, '');
             if (!np.defeatedBosses.includes(key)) np.defeatedBosses.push(key);
             const clueUnlockByBoss = {
@@ -139,7 +189,8 @@ export const ECA_COMPANION_RULES = Object.freeze([
             const hit = clueUnlockByBoss[key];
             if (hit) {
                 np.anchorClues[hit.clueId] = true;
-                return { speakerId: hit.speakerId, badge: '锚点证据解锁', line: hit.line, clueId: hit.clueId, durationMs: 2500 };
+                const line = key === 'mikro' && isFirstLifeZeroSpoilerContext(game) ? FIRST_LIFE_ZERO_SPOILER_COPY.codex : hit.line;
+                return { speakerId: hit.speakerId, badge: '锚点证据解锁', line, clueId: hit.clueId, durationMs: 2500 };
             }
             return {
                 speakerId: 'lira',
@@ -173,12 +224,13 @@ export const ECA_COMPANION_RULES = Object.freeze([
         oncePerRun: false,
         cooldownTurns: 2,
         condition: () => true,
-        action: (ctx) => {
+        action: (ctx, np, game) => {
             const act = getActForRound(ctx?.round || 1);
             return {
                 speakerId: 'vesper',
                 badge: '神秘炼金商',
-                line: WORKSHOP_NPC_WHISPERS.vesper[act.act] || WORKSHOP_NPC_WHISPERS.vesper[1],
+                line: act.act === 3 && isFirstLifeZeroSpoilerContext(game)
+                    ? FIRST_LIFE_ZERO_SPOILER_COPY.merchant : WORKSHOP_NPC_WHISPERS.vesper[act.act] || WORKSHOP_NPC_WHISPERS.vesper[1],
                 durationMs: 2000,
             };
         },
@@ -238,6 +290,20 @@ export const ECA_COMPANION_RULES = Object.freeze([
             line: '回音：棱晶过载已不可逆矿化为 Beta 碎岩！敌阵被脉冲推前了一格！',
             durationMs: 2000,
         }),
+    },
+    {
+        id: 'eca_carrier_cut_warning',
+        event: 'carrier_cut_preview',
+        priority: 90,
+        condition: (ctx, np, game) => isCampaign100fMode(game),
+        action: (ctx, np, game) => carrierWarning(ctx, game, false),
+    },
+    {
+        id: 'eca_signal_low_20',
+        event: 'alpha_signal_low',
+        priority: 95,
+        condition: (ctx, np, game) => isCampaign100fMode(game),
+        action: (ctx, np, game) => carrierWarning(ctx, game, true),
     },
     {
         id: 'eca_conduit_severed',
@@ -330,12 +396,13 @@ export const ECA_COMPANION_RULES = Object.freeze([
         oncePerRun: false,
         cooldownTurns: 0,
         condition: (ctx) => Number(ctx?.phase) >= 2,
-        action: (ctx) => ({
+        action: (ctx, np, game) => ({
             speakerId: 'lira',
             badge: `阿刻 · P${ctx.phase}`,
             line: ctx.phase === 2
                 ? '回音：零号残响展开 Alpha 双脉！切断后方汲能根就能震出破绽！'
-                : '回音：击碎前世记忆晶柱——把你的这一世全功率灌进炮膛！',
+                : isFirstLifeZeroSpoilerContext(game) ? FIRST_LIFE_ZERO_SPOILER_COPY.memoryPillar
+                    : '回音：击碎前世记忆晶柱——把你的这一世全功率灌进炮膛！',
             durationMs: 2500,
         }),
     },
@@ -346,14 +413,19 @@ export const ECA_COMPANION_RULES = Object.freeze([
         oncePerRun: true,
         cooldownTurns: 0,
         condition: () => true,
-        action: (ctx, np) => ({
-            speakerId: 'lira',
-            badge: ctx?.victory ? '终局观测存档' : '余烬封存',
-            line: ctx?.victory
-                ? '回音：永恒时代之门已被改写，观测日志归档完成。'
-                : `回音：第 ${np.runCount || 1} 世观测结束，30% 稳态碎片已封入铅铜暗匣。`,
-            durationMs: 2200,
-        }),
+        action: (ctx, np, game) => {
+            if (isFirstLifeZeroSpoilerContext(game)) {
+                const line = ctx.victory ? FIRST_LIFE_ZERO_SPOILER_COPY.victory : FIRST_LIFE_ZERO_SPOILER_COPY.defeat;
+                return { speakerId: 'lira', badge: '行军记录', line, durationMs: 2200 };
+            }
+            const defeat = isCampaign100fMode(game) ? '回音：信道记录已封存，未注入的晶萃已散失。'
+                : `回音：第 ${np.runCount || 1} 世观测结束，30% 稳态碎片已封入铅铜暗匣。`;
+            return {
+                speakerId: 'lira', badge: ctx.victory ? '终局观测存档' : '余烬封存',
+                line: ctx.victory ? '回音：永恒时代之门已被改写，观测日志归档完成。' : defeat,
+                durationMs: 2200,
+            };
+        },
     },
 ]);
 
@@ -371,7 +443,7 @@ export function mountEcaCompanionToast(game, payload) {
     banner.setAttribute?.('aria-live', 'polite');
 
     const portraitUrl = getNpcPortraitDataUrl(payload.speakerId || 'lira', 48);
-    const accent = _getNpcAccent(payload.speakerId || 'lira');
+    const accent = payload.triggersLowSignalWarning ? '#fbbf24' : _getNpcAccent(payload.speakerId || 'lira');
     const speakerName = _getNpcName(payload.speakerId || 'lira');
 
     banner.style.borderColor = accent;

@@ -1,5 +1,10 @@
 # 《Echo Alchemist》100 关战役与关卡体系架构设计
 
+> **【历史快照声明 · Superseded Snapshot（2026-12-08）】**  
+> 本文档保留为早期线性百关回合制草案的历史快照，**不再作为 `campaign_100f` 现行开发基线**（仅 `standard_20f` 零破坏兼容性原则与 Ver 15.1 数值收敛公式继续沿用）。  
+> - **唯一现行设计基线**：`docs/design/campaign/04..06_*.md`、`docs/design/world-march/01..04_*.md` 与 `docs/design/world-march/06_locked_decisions_and_phase1_roadmap.md`。  
+> - **已失效旧口径**：① `campaign_100f` 固定回合 `[10, 20, ..., 100]` 出 Boss 排期；② R3–R5 全开工坊三仪殿与 R10/R28 固定回合扩容；③ 线性五幕推进（现已全面升级为 50×50 孤岛环形拓扑 + 空间连续行军 + `WorldCellRecord` 生态位寻 Boss）。
+
 > **文档状态**：Ver 15.1 战略定稿（B 组正典协同版 · 与 `docs/design/campaign/01_overall_story_arc_and_npcs.md`、`docs/world_lore_canon.md`、`docs/ui_architecture/05_bullet_scoring_100f_scaling.md` 100% 口径统一）  
 > **目标工程**：`D:\_project\echo-alchemist-v2-1766564886`（严格基于现行 `src/config.js`、`src/spawn_system.js`、`src/wave_presets.js`、`src/combat/damage_calc.js`、`src/combat/ammo_refinement.js`、`src/ui/bullet_card.js`、`src/ui/workshop_hall_ui.js`、`src/music_engine.js`）  
 > **核心使命**：将「晶冕纪（后世称永恒时代）永生复制体实验 / 失声首席科学家记忆接续 / Alpha 活性网络与 Beta 不可逆化石矿脉」的世界观正典，转译为**可玩、爽感每 3–5 关跃迁、数值闭环、零破坏现有 20 关基线**的 **五幕 100 关战役 + R101+ 无尽延伸体系**。

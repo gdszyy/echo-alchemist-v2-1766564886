@@ -5,7 +5,7 @@ import { drawWorkshopTrial } from '../workshop_trial_render.js';
 const sessions = new WeakMap();
 const FIXED_FRAME_MS = 1000 / 60;
 const NORMAL_SPEED = 1.0;
-const FAST_SPEED = 3;
+const FAST_SPEED = 2.5;
 const SKIP_STEPS = 24;
 const OLD_BOARD_EXIT_MS = 140;
 const TRIAL_BOARD_ENTRY_MS = 220;
@@ -98,11 +98,17 @@ function applyFlip(session) {
 
 function buildDialog() {
     const root = document.createElement('dialog');
+    root.id = 'workshop-trial';
     root.className = 'workshop-trial';
     root.setAttribute('aria-labelledby', 'workshop-trial-title');
     root.innerHTML = `
         <header class="workshop-trial__header">
             <h2 id="workshop-trial-title">试射台</h2>
+            <div class="workshop-trial__meters" role="group" aria-label="本次试射，含自动结算伤害">
+                <span>总伤<strong data-view="damage">0</strong></span>
+                <span>命中<strong data-view="hits">0</strong></span>
+                <span><span data-view="delta-label">新 − 旧</span><strong data-view="delta">—</strong></span>
+            </div>
             <button type="button" data-trial="close">返回结算</button>
         </header>
         <div class="workshop-trial__body">
@@ -126,20 +132,20 @@ function buildDialog() {
                     </div>
                     <div class="workshop-trial__row" role="group" aria-label="靶场操作">
                         <button type="button" class="workshop-trial__scan" data-trial="wave">结算波</button>
-                        <details class="workshop-trial__tools">
-                            <summary>靶场工具</summary>
-                            <div class="workshop-trial__row">
-                                <button type="button" data-trial="reset">重置靶</button>
-                                <button type="button" data-trial="demo">毒火示范</button>
-                            </div>
-                        </details>
+                        <button type="button" data-trial="demo">毒火示范</button>
+                        <button type="button" data-trial="reset">重置靶</button>
                     </div>
                 </div>
-                <details class="workshop-trial__recipe"><summary data-view="recipe-title"></summary><p data-view="recipe"></p></details>
                 <p class="workshop-trial__status" role="status" data-view="status"></p>
-                <p class="workshop-trial__compare" data-view="compare" hidden></p>
+                <details class="workshop-trial__recipe">
+                    <summary data-view="recipe-title"></summary>
+                    <div class="workshop-trial__recipe-body">
+                        <p data-view="recipe"></p>
+                        <p class="workshop-trial__compare" data-view="compare" hidden></p>
+                    </div>
+                </details>
                 <div class="workshop-trial__row workshop-trial__playback" role="group" aria-label="播放控制">
-                    <button type="button" data-trial="speed" aria-pressed="false">0.7×</button>
+                    <button type="button" data-trial="speed" aria-pressed="false">1×</button>
                     <button type="button" data-trial="pause" aria-pressed="false">暂停</button>
                     <button type="button" data-trial="skip">跳过</button>
                 </div>
@@ -149,37 +155,59 @@ function buildDialog() {
             <button type="button" class="workshop-trial__scan" data-trial="confirm">装填新弹</button>
             <button type="button" data-trial="keep">保留旧弹</button>
         </footer>`;
+    for (const button of root.querySelectorAll('button')) button.classList.add('alch-btn');
+    root.querySelector('.workshop-trial__recipe').open = window.matchMedia('(min-width: 581px) and (min-height: 640px)').matches;
     return root;
-}
-
-function show(result, name) {
-    return result ? name + '第 ' + (result.sourceSlot + 1) + ' 槽 ' + formatDamage(result.damage) + ' 伤害 / ' + result.hits + ' 击' + (result.incomplete ? '（仅30秒观察）' : '') : '';
 }
 
 function summarize(session) {
     const { arena, hint } = session;
     if (hint) return hint;
-    const shotSummary = arena.autoWave ? '第 ' + (arena.firedSourceSlot + 1) + ' 槽 · 直击 ' + arena.stats.hits + ' 次 · 伤害 ' + formatDamage(arena.stats.damage) + '；' : '';
-    if (arena.activity === 'wave') return shotSummary + '正在结算靶上状态';
-    if (arena.activity === 'shot') return '第 ' + (arena.firedSourceSlot + 1) + ' 槽 · 命中 ' + arena.stats.hits + ' 次 · 伤害 ' + formatDamage(arena.stats.damage);
+    if (arena.activity === 'wave') return '正在结算靶上状态';
+    if (arena.activity === 'shot') return '第 ' + (arena.firedSourceSlot + 1) + ' 槽试射中 · 点炮位或盘面可重射';
+    if (!arena.enemies.some(enemy => enemy.active)) return '靶已全部击毁 · 再次试射自动补靶';
     if (arena.lastWave) {
         const outcome = arena.lastWave
             .filter(result => result.poison || result.burn)
             .map(result => result.target + ' 号靶 ' + [result.poison && '剧毒 −' + formatDamage(result.poison),
                 result.burn && '灼烧 −' + formatDamage(result.burn)].filter(Boolean).join('、'));
-        return shotSummary + (outcome.join(' · ') || '本轮无持续伤害');
+        if (outcome.length) return outcome.join(' · ');
+        if (!arena.autoWave) return '本轮无持续伤害';
     }
-    if (!arena.enemies.some(enemy => enemy.active)) return '靶已全部击毁，点炮位继续试射';
-    const last = arena.result[arena.firedSide || arena.side];
-    if (!last) return '点炮位直接试射，也可点盘面改变方向';
-    if (last.incomplete) return '命中 ' + last.hits + ' 次 · 伤害 ' + formatDamage(last.damage) + ' · 30秒观察结束，余剑未结算';
-    if (!last.hits) return '第 ' + (last.sourceSlot + 1) + ' 槽 · 未命中';
-    return '第 ' + (last.sourceSlot + 1) + ' 槽 · 命中 ' + last.hits + ' 次 · 伤害 ' + formatDamage(last.damage)
-        + (last.blocked ? ' · 护盾吸收 ' + formatDamage(last.blocked) : '');
+    if (!session.shot) return '点炮位试射，或拖动瞄准后松开发射';
+    if (session.shot.incomplete) return '30 秒观察结束 · 余剑未结算';
+    if (!session.shot.hits) return '未命中 · 重新瞄准试射';
+    return arena.stats.blocked ? '护盾吸收 ' + formatDamage(arena.stats.blocked) : '试射完成 · 点炮位可再次试射';
 }
 
 function writeText(node, text) {
     if (node.textContent !== text) node.textContent = text;
+}
+
+// 仅整枪完成后保留对照值。手动结算波和中途被替换的残弹都不计入下一枪。
+function updateMeters(session) {
+    const { arena, shot, views, history, comparison } = session;
+    if (shot && !shot.finished) {
+        const wave = arena.autoWave ? arena.wave?.results || arena.lastWave : null;
+        const statusLoss = wave?.reduce((sum, target) => sum + target.poison + target.burn, 0) || 0;
+        shot.damage = arena.stats.damage + statusLoss;
+        shot.hits = arena.stats.hits;
+        if (!arena.busy) {
+            shot.finished = true;
+            shot.incomplete = arena.result[arena.side]?.incomplete;
+            if (!shot.incomplete) history[arena.side][shot.sourceSlot] = shot;
+        }
+    }
+    writeText(views.damage, formatDamage(shot?.damage || 0));
+    writeText(views.hits, String(shot?.hits || 0));
+    let delta = null;
+    if (shot && !shot.incomplete && comparison) {
+        const difference = arena.side === 'new' ? shot.damage - comparison.damage : comparison.damage - shot.damage;
+        delta = Math.round(difference * 10) / 10;
+    }
+    writeText(views.delta, delta == null ? '—' : (delta > 0 ? '+' : '') + delta);
+    const sign = delta > 0 ? 'gain' : delta < 0 ? 'loss' : '';
+    if (views.delta.dataset.sign !== sign) views.delta.dataset.sign = sign;
 }
 
 function renderControls(session) {
@@ -188,17 +216,15 @@ function renderControls(session) {
     selected(controls['use-old'], arena.side === 'old');
     writeText(controls['use-new'], (arena.side === 'new' ? '✓ ' : '') + session.sideNames.new);
     writeText(controls['use-old'], (arena.side === 'old' ? '✓ ' : '') + session.sideNames.old);
-    controls['use-new'].disabled = arena.busy || !arena.slots.new.some(Boolean);
-    controls['use-old'].disabled = arena.busy || !arena.slots.old.some(Boolean);
+    controls['use-new'].disabled = !arena.slots.new.some(Boolean);
+    controls['use-old'].disabled = !arena.slots.old.some(Boolean);
     const noTargets = !arena.enemies.some(enemy => enemy.active);
     controls.wave.disabled = arena.busy || noTargets;
-    controls.reset.disabled = arena.busy;
-    controls.demo.disabled = arena.busy;
     controls.skip.disabled = !arena.busy || skip;
     controls.pause.textContent = pause ? '继续' : '暂停';
     selected(controls.pause, pause);
-    controls.speed.textContent = session.speed === NORMAL_SPEED ? '0.7×' : '快进 3×';
-    controls.speed.setAttribute('aria-label', session.speed === NORMAL_SPEED ? '当前 0.7 倍，切换快进' : '当前 3 倍，恢复 0.7 倍');
+    controls.speed.textContent = session.speed === NORMAL_SPEED ? '1×' : '快进 ' + FAST_SPEED + '×';
+    controls.speed.setAttribute('aria-label', session.speed === NORMAL_SPEED ? '当前 1 倍，切换快进 2.5 倍' : '当前 2.5 倍，恢复 1 倍');
     selected(controls.speed, session.speed !== NORMAL_SPEED);
     controls.slots.forEach((button, index) => {
         const shot = arena.currentSlots[index];
@@ -224,19 +250,40 @@ function renderControls(session) {
     });
     const shot = arena.currentSlots[arena.slot];
     const limit = trialRecipeLimit(shot, arena);
-    writeText(views['recipe-title'], shot ? '第 ' + (shot.sourceSlot + 1) + ' 槽配方详情' : '空槽');
+    writeText(views['recipe-title'], shot ? '配方详情' : '空槽');
     writeText(views.recipe, shot ? [shotDescription(shot), limit].filter(Boolean).join('。') : '');
+    const otherSide = arena.side === 'new' ? 'old' : 'new';
+    const other = session.history[otherSide][shot?.sourceSlot];
+    session.comparison = other;
+    views.compare.hidden = !other;
+    if (other) writeText(views.compare, session.sideNames[otherSide] + '同槽上次总伤 ' + formatDamage(other.damage) + ' · 重置靶后可从满血比较');
+    updateMeters(session);
     writeText(views.status, summarize(session));
-    const other = arena.comparison;
-    const comparison = other ? show(other.result, session.sideNames[other.side]) + ' · 按当前靶状态；重置后可从满血比较' : '';
-    views.compare.hidden = !comparison;
-    writeText(views.compare, comparison);
+}
+
+function clearTrial(session, resetTargets = false, demo = false) {
+    const { arena } = session;
+    const { enemies, frames, combatRandom } = arena;
+    // 引擎 reset 统一清除连射、派生剑、延时任务和激光。换炮时保留活靶和模拟时钟，
+    // 已击毁的靶由引擎 fire 在下一枪前按原位补回。
+    const hasTargets = enemies.some(enemy => enemy.active);
+    if (resetTargets || arena.busy || !hasTargets) {
+        arena.reset(demo);
+        if (!resetTargets && hasTargets) {
+            arena.enemies = enemies;
+            arena.frames = frames;
+            arena.combatRandom = combatRandom;
+        }
+    }
+    session.shot = null;
+    session.skip = false;
+    session.accumulator = 0;
+    session.lastAim = null;
 }
 
 function useSlot(session, slot) {
-    if (session.pause || session.flipPending) return;
-    const outcome = session.arena.fireFromSlot(slot, session.manualPoint);
-    if (outcome) displayFire(session, outcome.point, outcome.fired);
+    if (!isTrialTrigger(session.arena.currentSlots[slot])) return;
+    fire(session, session.arena.aimPoint(slot, session.manualPoint), slot);
 }
 
 function pointOnCanvas(canvas, event) {
@@ -249,24 +296,23 @@ function pointOnCanvas(canvas, event) {
     };
 }
 
-function displayFire(session, point, fired) {
-    const aim = trialAim(session.arena.slot, point);
+function fire(session, point, slot = session.arena.slot) {
+    const { arena } = session;
+    if (session.pause || session.flipPending || !isTrialTrigger(arena.currentSlots[slot])) return;
+    const aim = trialAim(slot, point);
     session.point = point;
-    session.hint = '';
     if (!aim) {
         session.hint = '点上方试射';
-    } else if (fired) {
-        session.lastAim = { slot: session.arena.slot, aim };
-    } else if (!session.arena.busy) {
-        session.hint = trialRecipeLimit(session.arena.currentSlots[session.arena.slot], session.arena);
+        renderControls(session);
+        return;
+    }
+    clearTrial(session);
+    session.hint = '';
+    if (arena.fireFromSlot(slot, point)?.fired) {
+        session.shot = { sourceSlot: arena.firedSourceSlot };
+        session.lastAim = { slot, aim };
     }
     renderControls(session);
-}
-
-function fire(session, point) {
-    if (session.arena.busy || session.pause || session.flipPending) return;
-    if (trialAim(session.arena.slot, point)) session.manualPoint = point;
-    displayFire(session, point, session.arena.fire(point));
 }
 
 function bindPointer(session) {
@@ -274,7 +320,7 @@ function bindPointer(session) {
     let pressed = null;
     let leftStage = false;
     canvas.addEventListener('pointerdown', event => {
-        if (session.flipPending || !event.isPrimary || event.button !== 0 || pressed !== null) return;
+        if (session.flipPending || session.pause || !event.isPrimary || event.button !== 0 || pressed !== null) return;
         const point = pointOnCanvas(canvas, event);
         if (!point) return;
         pressed = event.pointerId;
@@ -297,7 +343,11 @@ function bindPointer(session) {
         if (pressed !== event.pointerId) return;
         pressed = null;
         const point = pointOnCanvas(canvas, event);
-        if (point && !leftStage) fire(session, point);
+        if (!point || leftStage || session.pause) return;
+        const cannon = TRIAL_CANNONS.findIndex(x => Math.abs(point.x - x) <= 42 && point.y >= TRIAL_CANNON_Y - 20);
+        if (cannon >= 0) return useSlot(session, cannon);
+        if (trialAim(session.arena.slot, point)) session.manualPoint = point;
+        fire(session, point);
     });
     const cancel = event => {
         if (pressed !== event.pointerId) return;
@@ -349,14 +399,20 @@ function bindKeys(session) {
 
 function bindControls(session, game, options) {
     const { arena, root } = session;
+    function switchSide(side) {
+        if (arena.side === side) return;
+        clearTrial(session);
+        arena.selectSide(side);
+        session.point = arena.aimPoint(arena.slot, session.manualPoint);
+    }
     const actions = {
         close: () => game.workshop_closeTrial(),
-        'use-new': () => { if (arena.selectSide('new')) session.point = arena.aimPoint(arena.slot, session.manualPoint); },
-        'use-old': () => { if (arena.selectSide('old')) session.point = arena.aimPoint(arena.slot, session.manualPoint); },
+        'use-new': () => switchSide('new'),
+        'use-old': () => switchSide('old'),
         slot: control => useSlot(session, Number(control.dataset.slot)),
         wave: () => arena.startWave(),
-        reset: () => arena.reset(),
-        demo: () => { arena.reset(true); session.hint = '三个靶分别预置中毒、过热与冰冻中毒'; },
+        reset: () => clearTrial(session, true),
+        demo: () => { clearTrial(session, true, true); session.hint = '三个靶分别预置中毒、过热与冰冻中毒'; },
         speed: () => { session.speed = session.speed === NORMAL_SPEED ? FAST_SPEED : NORMAL_SPEED; },
         pause: () => {
             session.pause = !session.pause;
@@ -404,7 +460,8 @@ function animate(session, timestamp) {
         }
     }
     if (!session.arena.busy) session.skip = false;
-    if (before !== session.arena.activity || session.arena.busy) renderControls(session);
+    if (before !== session.arena.activity) renderControls(session);
+    else if (session.arena.busy && !session.pause) updateMeters(session);
     drawWorkshopTrial(session.ctx, session.arena, session.point, session.lastAim, session.reduceMotion);
     session.frame = requestAnimationFrame(next => animate(session, next));
 }
@@ -444,12 +501,14 @@ export const workshop_trial_system = {
         const controls = Object.fromEntries([...root.querySelectorAll('[data-trial]')].map(control => [control.dataset.trial, control]));
         controls.slots = [...root.querySelectorAll('[data-trial="slot"]')];
         const views = Object.fromEntries([...root.querySelectorAll('[data-view]')].map(view => [view.dataset.view, view]));
+        if (options.fusion) views['delta-label'].textContent = '后 − 前';
         const invoker = document.activeElement;
         const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         const session = {
             root, canvas, ctx, arena, controls, views, invoker, onClose: options.onClose,
             sideNames: options.fusion ? { new: '合成后', old: '合成前' } : { new: '新弹', old: '旧弹' },
             speed: NORMAL_SPEED, pause: false, skip: false, previous: null, accumulator: 0,
+            history: { new: [], old: [] }, shot: null, comparison: null,
             point: arena.aimPoint(), manualPoint: null, lastAim: null, hint: '',
             reduceMotion,
         };

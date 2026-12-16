@@ -62,7 +62,43 @@ export function planBowArticulation({ role, velocity, bowSpeed, durationBeats })
     };
 }
 
-export function planCounterpoint({ bar, chord, nextChord, lead, profile, level, random, occupancy }) {
+function sharedAnswers({scene}, level, lead, context) {
+    const notes = [];
+    const state = {...context.previousVoiceState};
+    const movingCello = scene==='combat' || scene==='boss_rage';
+    const lines = [
+        ['cello','celloBow',movingCello ? [2,6,10,14] : [4,12],45,60],
+        ['strings','violaInner',[0,8],55,72],
+        ['strings','counterA',[3,9],57,74],
+        ['pluck','counterB',[5,11],57,78],
+    ];
+    for (const [index,[role,textureId,slots,lo,hi]] of lines.entries()) {
+        if (level<index+1 || (scene==='sanctuary' && !index)) continue;
+        for (const slot of slots) {
+            const chord = context.at(slot);
+            const main = lead.findLast(n=>n.slot<=slot);
+            const strong = slot%4===0;
+            const pcs = strong ? chord.pitchClasses : chord.allowedPitchClasses;
+            const range = [role==='cello'?Math.max(lo,chord.bass+11):lo,hi];
+            const candidates = Array.from({length:hi-lo+1},(_,i)=>lo+i).filter(m=>pcs.includes(m%12));
+            const prev = state[textureId] ?? {midi:lo+7,lead:main.midi};
+            const midi = resolveVoiceLeading({previousMidi:prev.midi,leadMidi:main.midi,candidates,range,
+                harmony:{previousLeadMidi:prev.lead,lastDirection:prev.direction,chordTones:chord.tones,strong,
+                    occupied:new Set(notes.filter(n=>n.slot===slot).map(n=>n.midi))}});
+            if (midi==null) continue;
+            state[textureId] = {midi,lead:main.midi,direction:Math.sign(midi-prev.midi)};
+            const short = movingCello && role==='cello';
+            notes.push({role,textureId,slot,midi,priority:68-index,velocity:70+context.variantId,
+                durationBeats:short ? .4 : role==='strings' ? 1.25 : .75,
+                gain:short && main.slot===slot ? .212 : .30,articulation:short?'spiccato':role==='pluck'?'pluck':'legato'});
+        }
+    }
+    notes.voiceState = state;
+    return notes;
+}
+
+export function planCounterpoint({ bar, chord, nextChord, lead, profile, level, random, occupancy, harmonicContext }) {
+    if (harmonicContext) return sharedAnswers(profile,level,lead,harmonicContext);
     if (level < 2) return [];
     const notes = [];
     const odd = bar % 2;

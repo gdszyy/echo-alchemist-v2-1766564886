@@ -1,3 +1,5 @@
+import { resolveBgmProfile } from './bgm_profiles.js';
+
 function template(grid, lead, tail, priority) {
     return { grid, lead, priority, opensNewMelody: false, tailBudget: { maxBeats: tail, sendOnly: true } };
 }
@@ -31,32 +33,54 @@ export class BgmTransitionScheduler {
         this.pending.set(beat, item);
         return item;
     }
+    cancelWarning(item) {
+        if (this.pending.get(item.beat)===item) this.pending.delete(item.beat);
+    }
+    getOccupiedWindow(fromBeat,toBeat) {
+        const events = [...this.pending.values()].filter(t=>t.beat>=fromBeat && t.beat-t.lead<=toBeat);
+        if (this.active && this.active.end>=fromBeat && this.active.beat<=toBeat) events.push(this.active);
+        return events;
+    }
+    getLandingAt(beat) { return this.pending.get(beat) ?? null; }
     commitBoundary({ beat, when, late = false }, director) {
         this.closing = false;
         if (this.active && beat >= this.active.end) this.active = null;
         const target = this.pending.get(beat)?.options.targetBossProfile;
-        if (target && (late || !director.veil)) director.onBoss?.(target, { beat, when });
-        const p = director.profile;
-        const root = 69 + 12 * Math.log2(p.rootHz / 440);
+        if (target && !this.pending.get(beat)?.bridgeOwned && (late || !director.veil)) director.onBoss?.(target, { beat, when });
         const period = 60 / this.transport.getPosition(when).bpm;
-        const play = (role, midi, gain, duration) =>
-            this.voices.scheduleNote(
-                {
-                    role,
-                    midi,
-                    gain,
-                    velocity: 110,
-                    id: 'transition-' + beat + role,
-                    critical: true,
-                },
-                { when, durationSec: duration, profile: p, destination: this.mix.transition }
-            );
         for (const [boundary, t] of this.pending) {
             const left = boundary - beat;
-            // On recovery, commit only the missed landing. No pickup, impact or stale tail.
-            if (late && left !== 0) continue;
+            const warning = t.id === 'fx.bossWarningPreRoll';
+            if (t.bridgeOwned && director.bridge.intent?.options.warning===t &&
+                !director.bridge.intent.commit && !director.bridge.intent.committed) continue;
+            // A missed warning still contributes its planned notes to the ledger.
+            if (late && left !== 0 && !warning) continue;
             if (left < 0 || (left === 0 && director.veil)) this.pending.delete(boundary);
             if (left < 0 || left > t.lead || (director.veil && !late)) continue;
+            // Sanctuary's score deliberately mutes brass. Give only its warning
+            // pickup the destination timbre, without switching the active scene.
+            const profile = warning && left > 0 && director.profile.scene === 'sanctuary'
+                ? resolveBgmProfile('boss',{bossId:t.options.targetBossProfile}) : director.profile;
+            const shared = director.scoreMode==='leitmotif' && !director.profile.hybridSafe;
+            const root = shared ? 38 : 69 + 12 * Math.log2(profile.rootHz / 440);
+            const play = (role, midi, gain, duration, releaseSec) => {
+                const note = {role,midi,gain,velocity:110,id:'transition-'+beat+role,
+                    critical:true,transition:true,startBeat:beat,releaseSec};
+                if (t.bridgeOwned && director.bridge.intent?.options.warning===t)
+                    note.bridgeGeneration=director.bridge.intent.generation;
+                if (shared) {
+                    note.strictSample=true;
+                    if (role==='perc') note.articulation=midi===36?'bassDrum':'rim';
+                    if (role==='brass') {
+                        note.midi=root+12+(progress>=.75?1:0);
+                        note.articulation='legato';
+                    }
+                }
+                const options = {when:late ? this.transport.timeAtBeat(beat) : when,
+                    durationSec:duration,profile,destination:this.mix.transition};
+                if (late) director.missTransition(note,options);
+                else director.playTransition(note,options);
+            };
             const progress = 1 - left / t.lead;
             if (left > 0) {
                 if (t.id === 'fx.4barRiser' && left === t.lead) {
@@ -74,11 +98,13 @@ export class BgmTransitionScheduler {
                     if (t.id === 'fx.8barBuild') director.level = 2 + Math.floor(progress * 4);
                     if (Number.isInteger(left))
                         play('brass', root + 12 + progress, 0.15 + progress * 0.4, period * 0.8);
-                    if (t.id === 'fx.bossWarningPreRoll') {
+                    if (warning) {
                         if (left % 4 === 0) play('choir', root + 19, 0.47, period * 1.5);
                         if (left <= 2) {
-                            play('perc', 58, 0.36, 0.08);
-                            if (Number.isInteger(left * 2)) play('bass', root, 0.46, period * 0.28);
+                            // Retriggered pickups release into the next subdivision.
+                            // Preserve every attack and gate, and the full landing tail.
+                            play('perc', 58, 0.36, 0.08, Math.max(.02,period*.25-.08));
+                            if (Number.isInteger(left * 2)) play('bass', root, 0.46, period * 0.28, period*.22);
                         }
                     }
                 }
@@ -97,7 +123,10 @@ export class BgmTransitionScheduler {
                 if (!late) play('choir', root + 19, 0.68, 0.16);
             }
             this.mix.motion.gain.setTargetAtTime(1, when, 0.06);
-            if (late) return null;
+            if (late) {
+                if (warning) play('perc',36,1,0.13);
+                return null;
+            }
             play('perc', 36, 1, 0.13);
             const end = beat + (drop ? 2 : t.tailBudget.maxBeats);
             const stop = this.transport.timeAtBeat(end);

@@ -4,6 +4,28 @@
 > 日期：2026-06-24
 > 目的：把外部节奏塔防项目中可迁移的音乐系统方法论，沉淀为 Echo Alchemist V2 的音乐处理入口。
 
+## 主旋律与丝滑转场
+
+在[音乐工作台的主旋律音色与空间调校](./dark_alchemy_music_layer_demo.html#leadControls)点击「播放」，先在同一段旋律间切换「干声对照」与「推荐大教堂空间」（混响 65%、延迟 42%）。两个滑块可单独调整到 0–150%。切换交响接力、羽管键琴 + 钟、大教堂管钟、圣咏管风琴、温润大提琴或暗黑圆号，下一次主奏起音就能听到新音色，伴奏与拍序照常继续。若选了母带或原版独立编曲，先切回「推荐 · 真乐器主旋律」。
+
+在控制台用 `bgmLab.setLeadTimbre('warm_cello')` 和 `bgmLab.setLeadFx({reverb:0.65,delay:0.42})` 复现设置，用 `getLeadTimbre()` 和 `getLeadFx()` 读取。六档标识见 [LEAD_TIMBRE_PRESETS](../../../src/audio/bgm_leitmotif.js)。
+
+从项目根目录提供静态服务后，打开[音乐工作台](./dark_alchemy_music_layer_demo.html)，点击「开始播放」听默认的真乐器主旋律。选择「四阶段连贯交响演练」，听同一个 D – E♭ – D – A 动机从大提琴交给弦乐、铜管与高八度合奏，再回到圣所。全程 40 小节，共用一个拍序。也可单独选择任一段，每段先听四小节。实线表示过去八拍的速度，虚线表示未来八拍的计划。
+
+工作台默认 `scoreMode=leitmotif`、`transitionMode=seamless`，使用 Layered 真乐器。现场可独立切换乐谱与衔接方式，或直接打开[原版独立编曲与小节硬切](./dark_alchemy_music_layer_demo.html?bgmScore=legacy&bgmTransition=barCut)或[同一主旋律的振荡器版本](./dark_alchemy_music_layer_demo.html?voiceEngine=synth)。Suno 母带为独立编曲对照，不随速度图变速。
+
+`alchemy.echo.v1` 延续 16 小节 D 小调和声骨架，过渡借共同音与拾音交接，速度按拍域半余弦曲线变化。引擎 TR01–TR06 运行 `node tests/validate_v19x_bgm_leitmotif_transitions.mjs`，工作台 TR07 运行 `node tests/validate_v19x_bgm_leitmotif_browser.mjs`。两者都需要本机 Chrome，浏览器门禁会启动并关闭私有回环服务。
+
+## BGM 真乐器多采样
+
+从仓库根目录启动本地静态服务，打开[真乐器对比](./dark_alchemy_music_layer_demo.html?mode=sample_scene)。A 是独立编曲的 Suno 母带，B 是实时采样，C 是同谱振荡器，X 只在 B/C 间盲选。切到单乐器面板可选单音或短句、力度、干声或生产空间，查看根音、播放速率、实测音偏、循环点及 CC0 来源。
+
+[入口清单](../../../assets/audio/bgm_samples/bgm_samples_manifest.json)按内容哈希指向 124 个 OGG、版本清单与许可记录。[运行时契约](../../../.cursor/rules/audio.md)区分音频包、编曲和发声后端。验证入口在 `tests/`，分别运行 `node` 加下列文件名。
+
+- `validate_v18x_bgm_samples.mjs`、`validate_v18x_bgm_sample_loading.mjs`、`validate_v18x_bgm_sample_budget.mjs` 检查映射、加载故障和资源上限。
+- `validate_v18x_bgm_sample_dsp.mjs` 用 Chrome 离线渲染四场景，比较纯 Stem、振荡器、采样与 Hybrid。测量文件写入 `scratch/bgm_sample_audit/`。
+- `validate_v18x_bgm_sample_browser.mjs` 在本机 Chrome 验证实际播放、盲听、乐器独听与释放。
+
 ## SFX 拟音
 
 [独立试听台](./dark_alchemy_sfx_audition.html) 从仓库根目录提供静态服务即可打开。启用音频后，按分类选择 40 个槽，单听或连播 144 个变体，也可比较正式混合与纯合成回退。波形来自本机解码，响度、真峰和来源见[制作台账](../../../tools/sfx_pipeline/sfx_source_license_manifest.json)与[审计报告](./sfx_pack_audit_report.md)。

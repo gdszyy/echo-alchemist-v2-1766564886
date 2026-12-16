@@ -22,6 +22,8 @@ import { openInfoBubble } from './kit/info_bubble.js';
 import { Z_INDEX, RARITY_TOKENS } from './kit/tokens.js';
 import { getStageShopProfile, generateStageShopInventory, resolveMarblePackArtSpec } from '../data/stage_shop_catalog.js';
 import { renderMerchantPortraitDataUrl, OFFICIAL_VESPER_PORTRAIT_SRC } from './merchant_ceremony.js';
+import { getCampaignWorkshopLocation } from '../world_march/facility_workshop_bridge.js';
+import { reconcileSettlementPurchases } from '../world_march/settlement_town_adapter.js';
 
 const RUN_FRAGMENT_ICON = '<span data-px-icon="shard:fire">🔮</span>';
 const RUN_SHOP_STYLE_ID = 'alch-run-shop-styles';
@@ -46,8 +48,8 @@ function escapeHtml(value) {
         .replace(/"/g, '&quot;');
 }
 
-function countAffordable(items, fragments) {
-    return (items || []).filter(it => it && fragments >= it.price).length;
+function countAffordable(items, fragments, market = null) {
+    return (items || []).filter(it => isMerchantStock(it) && fragments >= marketItemPrice(it, market)).length;
 }
 
 function isStarterBoostVisit(game) {
@@ -64,10 +66,67 @@ function getRunShopVisitKey(game) {
 }
 
 function isMerchantStock(item) {
-    return item && item.kind !== 'marble_pack' && item.kind !== 'module';
+    return item && item.kind !== 'marble_pack' && item.kind !== 'module'
+        && item.kind !== 'campaign_market_receipt';
+}
+
+function campaignMarketContext(game) {
+    if (game?._runShopReason !== 'workshop_merchant') return null;
+    const location = getCampaignWorkshopLocation(game);
+    const access = location?.access?.merchant_shop;
+    if (!access?.settlementId) return null;
+    const market = location.session.tradeMarkets?.[access.settlementId];
+    return market ? { ...location, access, market } : null;
+}
+
+function marketReceipt(inventory) {
+    return inventory?.find(item => item?.kind === 'campaign_market_receipt');
+}
+
+function withMarketPurchase(inventory, itemId) {
+    const receipt = marketReceipt(inventory);
+    if (!receipt) return inventory;
+    const purchaseId = `${receipt.marketId}:${itemId}`;
+    return inventory.map(item => item === receipt
+        ? { ...receipt, purchaseIds: [...new Set([...(receipt.purchaseIds || []), purchaseId])] }
+        : item);
+}
+
+function marketItemPrice(item, context) {
+    return context && item.price > 0 ? Math.ceil(item.price * context.access.priceMultiplier) : item.price;
 }
 
 function ensureInventoryForCurrentVisit(game, count) {
+    const world = game?.campaignMarchEngine?.session ?? game?.campaignWorldSession;
+    if (world) reconcileSettlementPurchases(world, game.runShopInventory);
+    const context = campaignMarketContext(game);
+    if (context) {
+        let inventory = game.runShopInventory;
+        let receipt = marketReceipt(inventory);
+        if (receipt?.marketId !== context.access.settlementId) {
+            inventory = context.market.shopInventory ? JSON.parse(JSON.stringify(context.market.shopInventory)) : [];
+            receipt = marketReceipt(inventory);
+        }
+        const isFirstVisit = !receipt;
+        if (!receipt) {
+            receipt = { kind: 'campaign_market_receipt', marketId: context.access.settlementId,
+                purchaseIds: [], deliveryCount: context.market.delivered || 0 };
+        }
+        let items = (inventory || []).filter(isMerchantStock).slice(0, context.market.stock);
+        if (isFirstVisit || (context.market.delivered || 0) > (receipt.deliveryCount || 0)) {
+            const available = Math.min(count, context.market.stock) - items.length;
+            if (available > 0) items.push(...generateStageShopInventory(game, available));
+            receipt.deliveryCount = context.market.delivered || 0;
+        }
+        game.runShopInventory = [...items, receipt];
+        game._runShopInventoryGeneratedForRound = getRunShopVisitKey(game);
+        if (!Number.isInteger(game._runShopItemSequence)) game._runShopItemSequence = 0;
+        for (const item of items) {
+            if (!item.itemId) item.itemId = `shop-${getRunShopVisitKey(game)}-${++game._runShopItemSequence}`;
+        }
+        reconcileSettlementPurchases(context.session, game.runShopInventory);
+        return;
+    }
     if (Array.isArray(game.runShopInventory) && game.runShopInventory.some(item => !isMerchantStock(item))) {
         game.runShopInventory = game.runShopInventory.filter(isMerchantStock);
     }
@@ -300,7 +359,7 @@ function ensureRunShopStyles() {
             }
             .rs-round-badge {
                 padding: 1px 4px;
-                font-size: 9px;
+                font-size: 10px;
             }
             .rs-head-right {
                 gap: 5px;
@@ -353,9 +412,16 @@ function ensureRunShopStyles() {
             background: var(--rs-rarity-border, #4a576c);
             pointer-events: none;
         }
-        .run-shop-item:hover:not(:disabled) {
-            background: #1c222e;
-            border-color: #d4a644;
+        #run-shop-overlay .run-shop-item {
+            border-color: var(--rs-rarity-border) !important;
+            background: var(--ea-surface-2) !important;
+            border-image: none !important;
+            background-image: none !important;
+            opacity: 1 !important;
+            filter: none !important;
+        }
+        #run-shop-overlay .run-shop-item:hover:not(:disabled) {
+            background-color: var(--ea-surface-3) !important;
         }
         .run-shop-item.is-unaffordable,
         .run-shop-item:disabled {
@@ -404,12 +470,10 @@ function ensureRunShopStyles() {
         }
         .rs-rarity-tag {
             padding: 1px 5px;
-            font-size: 10px;
-            font-weight: 900;
-            letter-spacing: 0.03em;
-            background: #0a0d12;
-            border: 1px solid #4a576c;
-            color: #d4dae0;
+            font-size: 12px;
+            font-weight: 700;
+            border: 1px solid var(--rs-rarity-border);
+            color: var(--ea-text-primary);
             white-space: nowrap;
             flex-shrink: 0;
         }
@@ -547,10 +611,16 @@ export const run_shop = {
      */
     ui_showRunShop(onClose, options = {}) {
         const cfg = CONFIG.gameplay || {};
+        const requestedReason = options.reason || this._runShopReason || 'manual';
+        this._runShopReason = requestedReason;
+        const location = requestedReason === 'workshop_merchant' ? getCampaignWorkshopLocation(this) : null;
+        if (location?.access.merchant_shop.locked) {
+            window.showToast?.('此处没有可交易的城镇补给');
+            return false;
+        }
         ensureRunShopStyles();
         ensureInventoryForCurrentVisit(this, cfg.runShopItemsPerOffer || 6);
         this._runShopOpenedRound = this.round || 0;
-        const requestedReason = options.reason || this._runShopReason || 'manual';
 
         let overlay = document.getElementById('run-shop-overlay');
         if (!overlay) {
@@ -602,12 +672,13 @@ export const run_shop = {
 
     ui_offerRunShop(onClose, reason = 'interval') {
         const cfg = CONFIG.gameplay || {};
+        this._runShopReason = reason;
         ensureInventoryForCurrentVisit(this, cfg.runShopItemsPerOffer || 6);
         this._runShopOpenedRound = this.round || 0;
         this._runShopReason = reason;
 
         const fragments = this.runFragments || 0;
-        const affordableCount = countAffordable(this.runShopInventory, fragments);
+        const affordableCount = countAffordable(this.runShopInventory, fragments, campaignMarketContext(this));
         const profile = getStageShopProfile(this.round || 1, this.chapter);
 
         let overlay = document.getElementById('run-shop-offer-overlay');
@@ -680,7 +751,7 @@ export const run_shop = {
     ui_hasAffordableRunShopItem() {
         const cfg = CONFIG.gameplay || {};
         ensureInventoryForCurrentVisit(this, cfg.runShopItemsPerOffer || 6);
-        return countAffordable(this.runShopInventory, this.runFragments || 0) > 0;
+        return countAffordable(this.runShopInventory, this.runFragments || 0, campaignMarketContext(this)) > 0;
     },
 
     ui_hideRunShop(options = {}) {
@@ -732,11 +803,15 @@ export const run_shop = {
         const round = Math.max(1, Math.floor(Number(this.round) || 1));
         const profile = getStageShopProfile(round, this.chapter);
         const inventory = Array.isArray(this.runShopInventory) ? this.runShopInventory : [];
+        const marketContext = campaignMarketContext(this);
         const fragments = this.runFragments || 0;
         const refreshCost = cfg.runShopRefreshCost || 5;
         const portraitFallbackUrl = renderMerchantPortraitDataUrl(84);
 
         const itemsHtml = inventory.map((it, i) => {
+            if (!isMerchantStock(it)) return '';
+            const price = marketItemPrice(it, marketContext);
+            it = { ...it, price };
             const canAfford = fragments >= it.price;
             const rarityTok = RARITY_TOKENS[it.rarity] || RARITY_TOKENS.common;
             const rarityLabel = it.rarityLabel || rarityTok.label;
@@ -746,11 +821,11 @@ export const run_shop = {
             const priceLabel = isFree ? '免费' : `${it.price} 局内碎片`;
             const priceHtml = isFree ? '免费' : `${it.price} ${RUN_FRAGMENT_ICON}`;
             const deficit = Math.max(0, it.price - fragments);
-            const deficitLabel = canAfford ? '' : `差 ${deficit}`;
+            const deficitLabel = canAfford ? '' : `还差 ${deficit} 碎片`;
             // 稀有度色由 CSS 变量承载：买不起态的 dashed 只改线型，不覆盖颜色
             const borderStyle = `--rs-rarity-border:${rarityTok.border};`;
             const nameStyle = it.rarity && it.rarity !== 'common' ? ` style="color:${rarityTok.hi};"` : '';
-            const rarityBadge = `<span class="rs-rarity-tag" data-rarity="${escapeHtml(it.rarity || 'common')}" style="color:${rarityTok.pip};border-color:${rarityTok.border};background:${rarityTok.bg};">${escapeHtml(rarityLabel)}</span>`;
+            const rarityBadge = `<span class="rs-rarity-tag" data-rarity="${escapeHtml(it.rarity || 'common')}" style="color:var(--ea-text-primary);border-color:${rarityTok.border};background:${rarityTok.bg};">${escapeHtml(rarityLabel)}</span>`;
 
             const packIconHtml = it.kind === 'grind_material_pack'
                 ? (() => {
@@ -779,8 +854,8 @@ export const run_shop = {
             </div>`;
         }).join('');
 
-        const canRefresh = fragments >= refreshCost;
-        const refreshText = canRefresh
+        const canRefresh = fragments >= refreshCost && (!marketContext || marketContext.market.stock > 0);
+        const refreshText = marketContext && marketContext.market.stock <= 0 ? '本次库存已售罄' : canRefresh
             ? `刷新 (${refreshCost} ${RUN_FRAGMENT_ICON})`
             : `刷新 (${refreshCost} ${RUN_FRAGMENT_ICON}) · 差 ${refreshCost - fragments}`;
 
@@ -803,7 +878,10 @@ export const run_shop = {
                     </div>
                 </header>
                 <div class="alch-scroll-list rs-body">
-                    ${itemsHtml || '<div style="color:#a9b2bc;font-size:12px;">货架已售罄，可刷新或离开商摊。</div>'}
+                    ${marketContext ? `<div>库存 ${marketContext.market.stock} · ${marketContext.access.tradeIsolated ? '商路中断' : '商路畅通'}</div>` : ''}
+                    ${itemsHtml || (marketContext && marketContext.market.stock === 0
+                        ? '<div style="color:#a9b2bc;font-size:12px;">货架已售罄，等待商队送达。</div>'
+                        : '<div style="color:#a9b2bc;font-size:12px;">货架已售罄，可刷新或离开商摊。</div>')}
                 </div>
                 <footer class="rs-footer">
                     <button id="run-shop-refresh-btn" type="button" class="rs-btn rs-btn-secondary" ${canRefresh ? '' : 'disabled'} aria-disabled="${canRefresh ? 'false' : 'true'}">${refreshText}</button>
@@ -825,7 +903,8 @@ export const run_shop = {
             btn.addEventListener('click', (ev) => {
                 ev.stopPropagation();
                 const idx = Number(btn.dataset.infoIdx);
-                const item = inventory[idx];
+                const original = inventory[idx];
+                const item = original && { ...original, price: marketItemPrice(original, marketContext) };
                 if (item) openItemInfoBubble(item, btn);
             });
         });
@@ -840,7 +919,11 @@ export const run_shop = {
                 }
                 this.runFragments -= refreshCost;
                 audio.playShopPurchase?.('refresh');
-                this.runShopInventory = generateStageShopInventory(this, cfg.runShopItemsPerOffer || 6);
+                const count = marketContext ? Math.min(marketContext.market.stock, cfg.runShopItemsPerOffer || 6)
+                    : (cfg.runShopItemsPerOffer || 6);
+                const receipt = marketReceipt(this.runShopInventory);
+                this.runShopInventory = generateStageShopInventory(this, count);
+                if (receipt) this.runShopInventory.push(receipt);
                 this._runShopInventoryGeneratedForRound = getRunShopVisitKey(this);
                 ensureInventoryForCurrentVisit(this, cfg.runShopItemsPerOffer || 6);
                 this.runShopRefreshes = (this.runShopRefreshes || 0) + 1;
@@ -905,7 +988,7 @@ export const run_shop = {
             price: item.price,
             visit: getRunShopVisitKey(this),
             itemSequence: this._runShopItemSequence || 0,
-            inventoryAfter: inventory.filter((_, itemIndex) => itemIndex !== index),
+            inventoryAfter: withMarketPurchase(inventory.filter((_, itemIndex) => itemIndex !== index), item.itemId),
         };
         this._runShopPurchaseInFlight = item.itemId;
         let result;
@@ -937,6 +1020,8 @@ export const run_shop = {
             && Array.isArray(this.runeGrid)
             && this.runeGrid.slice(0, 9).some(cell => !cell);
         applyRunShopResourcePurchase(this, operation);
+        const marketContext = campaignMarketContext(this);
+        if (marketContext) reconcileSettlementPurchases(marketContext.session, this.runShopInventory);
         if (directFallback && typeof this.sys_saveRunState === 'function') {
             this.sys_saveRunState();
         }
@@ -967,12 +1052,15 @@ export const run_shop = {
             : Number(itemRef);
         const it = inventory[idx];
         if (!isMerchantStock(it) || it._sold || this._runShopPurchaseInFlight) return false;
-        if ((this.runFragments || 0) < it.price) {
+        const marketContext = campaignMarketContext(this);
+        if (marketContext && (marketContext.access.locked || marketContext.market.stock <= 0)) return false;
+        const price = marketItemPrice(it, marketContext);
+        if ((this.runFragments || 0) < price) {
             if (window.showToast) window.showToast('碎片不足');
             return false;
         }
         if (it.kind === 'starter_boost' || it.kind === 'rune') {
-            return this._ui_buyRunShopResource(it, idx, inventory);
+            return this._ui_buyRunShopResource({ ...it, price }, idx, inventory);
         }
         this._runShopPurchaseInFlight = it.itemId || `index:${idx}`;
         it._sold = true;
@@ -1031,9 +1119,13 @@ export const run_shop = {
             if (window.showToast) window.showToast(`习得技能: ${it.name}`);
         }
 
-        this.runFragments -= it.price;
+        this.runFragments -= price;
         audio.playShopPurchase?.(it.kind);
         inventory.splice(idx, 1);
+        if (marketContext) {
+            this.runShopInventory = withMarketPurchase(inventory, it.itemId);
+            reconcileSettlementPurchases(marketContext.session, this.runShopInventory);
+        }
         if (typeof this.sys_saveRunState === 'function') this.sys_saveRunState();
         this.ui_updateMetaCurrency?.();
         this._runShopPurchaseInFlight = null;

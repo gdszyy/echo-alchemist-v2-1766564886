@@ -10,6 +10,7 @@
  *   - 维度 4 · 特殊形态（specials）：爆破/激光/超载/回响/八大超凡，独立高辨识角标（绝不混入星条）
  *   - 详情零冲突交互：支持独立右上角「详」按钮及战斗底部弹珠长按直接打开 openBulletAnatomyModal，不与选弹/切换冲突。
  */
+import { resolveMarbleTier } from '../render/marble_craft_renderer.js';
 import { CONFIG } from '../config.js';
 import {
     getAmmoReadabilityProfile,
@@ -22,7 +23,6 @@ import {
 } from '../utils/ammo_readability.js';
 import { readQueuedShot } from '../combat/emplacement_load.js';
 import { getAmmoTokenDataUrl } from '../pixel/ammo_token.js';
-import { getAttributeIconSrcByKey } from '../bitmap_icons.js';
 import { drawCompositeAmmo, getScatterFormation } from '../render/composite_ammo_visuals.js';
 import { REFINEMENT_RECIPES } from '../combat/ammo_refinement.js';
 // [Ver 17.1] 单层特殊属性与浓缩转化徽标（唯一事实源）
@@ -46,31 +46,87 @@ export const BULLET_CARD_TYPE_SCALE = Object.freeze({
 });
 
 export const BULLET_ATTR_META = {
-    pyro:         { name: '火焰', short: '火', icon: '🔥', color: '#fb923c', bg: 'rgba(251,146,60,0.22)', border: 'rgba(251,146,60,0.72)' },
-    cryo:         { name: '冰霜', short: '冰', icon: '❄️', color: '#67e8f9', bg: 'rgba(103,232,249,0.22)', border: 'rgba(103,232,249,0.72)' },
-    lightning:    { name: '闪电', short: '雷', icon: '⚡', color: '#facc15', bg: 'rgba(250,204,21,0.24)', border: 'rgba(250,204,21,0.74)' },
-    venom:        { name: '剧毒', short: '毒', icon: '☠️', color: '#4ade80', bg: 'rgba(74,222,128,0.22)', border: 'rgba(74,222,128,0.72)' },
-    bounce:       { name: '弹射', short: '弹', icon: '🔄', color: '#f472b6', bg: 'rgba(244,114,182,0.22)', border: 'rgba(244,114,182,0.72)' },
-    pierce:       { name: '穿透', short: '穿', icon: '↗️', color: '#a855f7', bg: 'rgba(168,85,247,0.24)', border: 'rgba(168,85,247,0.72)' },
-    scatter:      { name: '散射', short: '散', icon: '✴️', color: '#f59e0b', bg: 'rgba(245,158,11,0.22)', border: 'rgba(245,158,11,0.72)' },
-    laser:        { name: '激光', short: '光', icon: '🔦', color: '#38bdf8', bg: 'rgba(56,189,248,0.24)', border: 'rgba(56,189,248,0.75)', singleLayer: true },
-    echo:         { name: '回响', short: '响', icon: '🔁', color: '#e2e8f0', bg: 'rgba(203,213,225,0.22)', border: 'rgba(203,213,225,0.68)', singleLayer: true },
-    multicast:    { name: '连射', short: '连', icon: '⏩', color: '#60a5fa', bg: 'rgba(96,165,250,0.22)', border: 'rgba(96,165,250,0.74)' },
-    damage:       { name: '增伤', short: '伤', icon: '💎', color: '#ef4444', bg: 'rgba(239,68,68,0.22)', border: 'rgba(239,68,68,0.72)' },
-    wind:         { name: '疾风', short: '风', icon: '🌪️', color: '#5eead4', bg: 'rgba(45,212,191,0.24)', border: 'rgba(45,212,191,0.75)' },
-    explosive:    { name: '爆破', short: '爆', icon: '💥', color: '#fca5a5', bg: 'rgba(249,115,22,0.26)', border: 'rgba(251,113,133,0.78)' },
-    overcharge:   { name: '超载', short: '载', icon: '⚡', color: '#7dd3fc', bg: 'rgba(56,189,248,0.24)', border: 'rgba(125,211,252,0.78)', singleLayer: true },
-    flying_sword: { name: '飞剑', short: '剑', icon: '⚔️', color: '#bae6fd', bg: 'rgba(56,189,248,0.24)', border: 'rgba(186,230,253,0.78)' },
-    sword:        { name: '飞剑', short: '飞剑', icon: '⚔️', color: '#bae6fd', bg: '#1a1305', border: '#fbbf24' },
-    cluster:      { name: '集束星雨', short: '星雨', icon: '☄️', color: '#fbbf24', bg: '#1a1305', border: '#fbbf24' },
-    solar:        { name: '熔核', short: '熔核', icon: '🌋', color: '#fdba74', bg: '#1a1305', border: '#fbbf24' },
-    permafrost:   { name: '冰棺', short: '冰棺', icon: '🧊', color: '#67e8f9', bg: '#1a1305', border: '#fbbf24' },
-    tesla:        { name: '磁暴', short: '磁暴', icon: '🌩️', color: '#fde047', bg: '#1a1305', border: '#fbbf24' },
-    plague:       { name: '瘟疫', short: '瘟疫', icon: '☣️', color: '#4ade80', bg: '#1a1305', border: '#fbbf24' },
-    prism:        { name: '棱镜', short: '棱镜', icon: '🌈', color: '#f0abfc', bg: '#1a1305', border: '#fbbf24' },
-    rainbow:      { name: '棱镜', short: '棱', icon: '🌈', color: '#fde68a', bg: 'rgba(250,204,21,0.22)', border: 'rgba(244,114,182,0.75)' },
-    matryoshka:   { name: '套娃', short: '娃', icon: '🪆', color: '#d8b4fe', bg: 'rgba(168,85,247,0.24)', border: 'rgba(192,132,252,0.75)' },
+    pyro:         { name: '火焰', short: '火', icon: '▲', color: '#fb923c', bg: 'rgba(251,146,60,0.22)', border: 'rgba(251,146,60,0.72)' },
+    cryo:         { name: '冰霜', short: '冰', icon: '◇', color: '#67e8f9', bg: 'rgba(103,232,249,0.22)', border: 'rgba(103,232,249,0.72)' },
+    lightning:    { name: '闪电', short: '雷', icon: 'ϟ', color: '#facc15', bg: 'rgba(250,204,21,0.24)', border: 'rgba(250,204,21,0.74)' },
+    venom:        { name: '剧毒', short: '毒', icon: '▼', color: '#4ade80', bg: 'rgba(74,222,128,0.22)', border: 'rgba(74,222,128,0.72)' },
+    bounce:       { name: '弹射', short: '弹', icon: '⌒', color: '#f472b6', bg: 'rgba(244,114,182,0.22)', border: 'rgba(244,114,182,0.72)' },
+    pierce:       { name: '穿透', short: '穿', icon: '➚', color: '#a855f7', bg: 'rgba(168,85,247,0.24)', border: 'rgba(168,85,247,0.72)' },
+    scatter:      { name: '散射', short: '散', icon: '⋰', color: '#f59e0b', bg: 'rgba(245,158,11,0.22)', border: 'rgba(245,158,11,0.72)' },
+    laser:        { name: '激光', short: '光', icon: '═', color: '#38bdf8', bg: 'rgba(56,189,248,0.24)', border: 'rgba(56,189,248,0.75)', singleLayer: true },
+    echo:         { name: '回响', short: '响', icon: '◎', color: '#e2e8f0', bg: 'rgba(203,213,225,0.22)', border: 'rgba(203,213,225,0.68)', singleLayer: true },
+    multicast:    { name: '连射', short: '连', icon: '≫', color: '#60a5fa', bg: 'rgba(96,165,250,0.22)', border: 'rgba(96,165,250,0.74)' },
+    damage:       { name: '增伤', short: '伤', icon: '†', color: '#ef4444', bg: 'rgba(239,68,68,0.22)', border: 'rgba(239,68,68,0.72)' },
+    wind:         { name: '疾风', short: '风', icon: '≋', color: '#5eead4', bg: 'rgba(45,212,191,0.24)', border: 'rgba(45,212,191,0.75)' },
+    explosive:    { name: '爆破', short: '爆', icon: '✷', color: '#fb683c', bg: 'rgba(249,115,22,0.26)', border: 'rgba(251,113,133,0.78)' },
+    overcharge:   { name: '超载', short: '载', icon: 'ϟ', color: '#22d3ee', bg: 'rgba(56,189,248,0.24)', border: 'rgba(125,211,252,0.78)', singleLayer: true },
+    flying_sword: { name: '飞剑', short: '剑', icon: '†', color: '#bae6fd', bg: 'rgba(56,189,248,0.24)', border: 'rgba(186,230,253,0.78)' },
+    sword:        { name: '飞剑', short: '飞剑', icon: '†', color: '#bae6fd', bg: '#1a1305', border: '#fbbf24' },
+    cluster:      { name: '集束星雨', short: '星雨', icon: '✧', color: '#fbbf24', bg: '#1a1305', border: '#fbbf24' },
+    solar:        { name: '熔核', short: '熔核', icon: '◉', color: '#fdba74', bg: '#1a1305', border: '#fbbf24' },
+    permafrost:   { name: '冰棺', short: '冰棺', icon: '◇', color: '#67e8f9', bg: '#1a1305', border: '#fbbf24' },
+    tesla:        { name: '磁暴', short: '磁暴', icon: 'ϟ', color: '#fde047', bg: '#1a1305', border: '#fbbf24' },
+    plague:       { name: '瘟疫', short: '瘟疫', icon: '◌', color: '#4ade80', bg: '#1a1305', border: '#fbbf24' },
+    prism:        { name: '棱镜', short: '棱镜', icon: '△', color: '#f0abfc', bg: '#1a1305', border: '#fbbf24' },
+    rainbow:      { name: '棱镜', short: '棱', icon: '△', color: '#fde68a', bg: 'rgba(250,204,21,0.22)', border: 'rgba(244,114,182,0.75)' },
+    matryoshka:   { name: '套娃', short: '娃', icon: '◈', color: '#d8b4fe', bg: 'rgba(168,85,247,0.24)', border: 'rgba(192,132,252,0.75)' },
 };
+
+// meta.icon 为画布和纯文本通知保留单色字形，DOM 与雷达共用这套 24 单位轮廓。
+const ATTR_GLYPHS = Object.freeze({
+    damage: '<path fill="currentColor" stroke="none" d="M21 2l-1 7-9 8-4-4 8-10z"/><path d="M5 11l8 8M9 15l-6 6m-1-2 3 3"/>',
+    multicast: '<path d="M3 4l8 8-8 8m10-16 8 8-8 8" stroke-width="3.8"/>',
+    bounce: '<path d="M2 8q3 12 8 10Q17 15 18 4m-5 4 5-5 4 6M5 22h10"/><circle cx="6" cy="12" r="3.4" fill="currentColor"/>',
+    pierce: '<path d="M3 21L19 5M4 7l4 4m5 5 4 4M9 4l2 2m7 7 2 2"/><path d="M12 5l9-2-2 9z" fill="currentColor"/>',
+    scatter: '<path d="M12 21V4M3 8l9 13 9-13M2 12l1-5 5 1m8 0 5-1 1 5M9 6l3-4 3 4"/>',
+    pyro: '<path fill="currentColor" stroke="none" d="M11 1c1 6-8 9-8 14a9 8 0 0 0 18-1c0-4-2-6-4-8q0 4-2 5c1-5-1-8-4-10Zm1 11c1 3 4 4 3 7q-3 4-6 0c-1-3 2-5 3-7Z" fill-rule="evenodd"/>',
+    cryo: '<path d="M12 2v20M3 7l18 10M3 17 21 7M9 3l3 3 3-3m-6 18 3-3 3 3M3 11l4-2-1-4m12 14-1-4 4-2M3 13l4 2-1 4M18 5l-1 4 4 2"/>',
+    lightning: '<path d="M14 2 4 14h7l-1 8L21 9h-8z" fill="currentColor"/>',
+    venom: '<path d="M6 17C-1 14 1 3 12 3s13 11 6 14v4H6zM10 18v3m4-3v3"/><path d="m6 10 3 2m9-2-3 2" stroke-width="3.4"/>',
+    explosive: '<path d="m12 2 2 7 7-4-4 7 5 4-8-1-2 7-3-7-7 1 5-5-4-6 7 4z" fill="currentColor"/><path d="M3 20h4m10 0h4"/>',
+    overcharge: '<path d="M8 3H5v18h14V3h-3M10 2h4M13 6l-4 7h6l-4 5"/>',
+    laser: '<path d="M2 18 15 5m-9 17L19 9M4 20 17 7M17 2v3m2 0 3-2m-2 5h2"/>',
+    echo: '<circle cx="12" cy="12" r="3" fill="currentColor"/><circle cx="12" cy="12" r="7"/><path d="M4 5a11 11 0 0 0 0 14M20 5a11 11 0 0 1 0 14"/>',
+    fusion: '<circle cx="8" cy="12" r="6.6"/><circle cx="16" cy="12" r="6.6"/>',
+    anvil: '<path fill="currentColor" stroke="none" d="M1 8h22v4l-5 2q-3 2 0 4l3 1v2H6v-2l3-1q2-2 0-4Q3 14 1 8Z"/><path d="m11 2 2 2-2 2-2-2zM18 4l2-2"/>',
+    wind: '<path d="M2 8h11a3 3 0 1 0-3-3M2 12h17a3 3 0 1 0-3-3M5 16h10a3 3 0 1 1-3 3"/>',
+    sword: '<path d="M12 2 9 7l2 8h2l2-8zM7 15h10m-5 0v7M7 6 3 4l3 8m11-6 4-2-3 8"/>',
+    matryoshka: '<path d="M8 10a5 5 0 1 1 8 0c6 6 4 12-4 12S2 16 8 10Z"/><ellipse cx="12" cy="16" rx="3" ry="3.5"/>',
+    prism: '<path d="M3 19 12 4l9 15zM2 12h10l10-5m-10 5h10m-10 0 10 5"/>',
+    solar: '<circle cx="12" cy="12" r="5" fill="currentColor"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/>',
+    permafrost: '<path d="m12 2 8 5v10l-8 5-8-5V7zM4 7l8 5 8-5m-8 5v10M12 3v5"/>',
+    tesla: '<path d="M7 5a9 9 0 0 0 0 14M17 5a9 9 0 0 1 0 14M14 2 8 13h7l-5 9"/>',
+    plague: '<circle cx="12" cy="12" r="3"/><path d="M7 6a5 5 0 0 0 10 0M3 13a5 5 0 0 0 8 6m10-6a5 5 0 0 1-8 6"/>',
+    cluster: '<path d="m3 10 7-7m-1 9 9-9M3 18l3-3m10-5 1 4 5 1-4 3v4l-4-3-4 1 2-4-2-3z"/>',
+    elements: '<path d="m12 2 9 10-9 10-9-10zM8 12h8m-4-4v8"/>',
+    book: '<path d="M12 6Q8 3 2 4v15q6-1 10 2 4-3 10-2V4q-6-1-10 2v15"/>',
+    swap: '<path d="M2 7h19l-5-5M22 17H3l5 5"/>',
+    check: '<path d="m4 12 5 5L20 6" stroke-width="3.5"/>',
+});
+
+const GLYPH_ALIASES = Object.freeze({
+    flying_sword: 'sword', rainbow: 'prism', resonance: 'echo',
+    firepower: 'damage', ballistics: 'scatter',
+});
+
+export function renderAttrSvgIcon(key, { size = 14, color = null } = {}) {
+    const glyph = GLYPH_ALIASES[key] || key;
+    const path = Object.hasOwn(ATTR_GLYPHS, glyph) ? ATTR_GLYPHS[glyph] : ATTR_GLYPHS.elements;
+    const gold = ['fusion', 'anvil', 'book'].includes(key);
+    const ink = color || (gold ? '#efc75a' : BULLET_ATTR_META[key]?.color || getAttrMeta(glyph).color);
+    const side = Number(size) > 0 ? Number(size) : 14;
+    return `<svg xmlns="http://www.w3.org/2000/svg" class="ea-attr-icon" data-icon="${_escapeHtml(key)}" aria-hidden="true" focusable="false" width="${side}" height="${side}" viewBox="0 0 24 24" color="${_escapeHtml(ink)}" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">${path}</svg>`;
+}
+
+// 战斗 HUD 的旧调用方把 iconSrc 交给 img，仍使用同一个 SVG，不回退到错色位图。
+const chipIconUrls = new Map();
+function attrIconSrc(key) {
+    if (!chipIconUrls.has(key)) {
+        const svg = renderAttrSvgIcon(key, { size: 24 });
+        chipIconUrls.set(key, 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg));
+    }
+    return chipIconUrls.get(key);
+}
 
 export const BULLET_STAR_COLORS = Object.freeze({
     firepower: Object.freeze({ damage: '#ef4444', multicast: '#60a5fa' }),
@@ -210,7 +266,7 @@ export function getAttrMeta(key) {
     return {
         name: cfg?.name || key,
         short: String(cfg?.name || key).slice(0, 1),
-        icon: cfg?.icon || '✦',
+        icon: '✦',
         color: cfg?.color || '#cbd5e1',
         bg: 'rgba(148,163,184,0.18)',
         border: 'rgba(148,163,184,0.45)',
@@ -350,7 +406,7 @@ function buildStarDimension(key, label, entries, rule, synergyMult = 1, depth = 
 export function computeBulletStarProfile(recipe = {}, opts = {}) {
     const r = recipe && typeof recipe === 'object' ? recipe : {};
     const depth = normalizeScoringDepth(opts);
-    const rawDmg = r.damage === 0 ? 0 : Math.max(1, Math.round(Number(r.damage) || 1));
+    const rawDmg = baseDamage(r);
     const extraMulticast = getExtraMulticast(r, { respectSingleLock: true });
 
     // 维度 1 · 火力（赤红 #ef4444 = 伤害×1.0，蔚蓝 #60a5fa = 额外连射×3.5）
@@ -418,7 +474,7 @@ export function computeBulletStarProfile(recipe = {}, opts = {}) {
             label: `${rb.short}${rb.rankRoman}`,
             fullName: `${rb.name}${rb.rankRoman}`,
             short: rb.short,
-            icon: rb.icon,
+            icon: getAttrMeta(rb.key).icon,
             color: rb.color,
             bg: '#1a1305',
             border: '#fbbf24',
@@ -467,7 +523,7 @@ export function computeBulletStarProfile(recipe = {}, opts = {}) {
     if (!refinedKeys.has('prism') && (r._prismRefined || r.rainbow || r.type === 'rainbow' || r._marbleType === 'rainbow')) {
         pushSpecial('rainbow', 1);
     }
-    if (r.isMatryoshka) {
+    if (r.isMatryoshka || r.matryoshka || r.type === 'matryoshka') {
         pushSpecial('matryoshka', 1);
     }
 
@@ -626,7 +682,7 @@ const COMPACT_CHIP_COLORS = Object.freeze({
 export function buildCompactBulletAttrChips(recipe = {}, { maxChips = 4 } = {}) {
     if (!recipe || typeof recipe !== 'object') return [];
     const cap = Math.max(2, Math.floor(Number(maxChips) || 4));
-    const dmg = Math.max(1, Math.round(Number(recipe.damage) || 1));
+    const dmg = baseDamage(recipe);
     const extraMulticast = getExtraMulticast(recipe, { respectSingleLock: true });
     const totalShots = getTotalShotCount(recipe);
     const refinedForms = getRefinedFormBadges(recipe);
@@ -641,7 +697,7 @@ export function buildCompactBulletAttrChips(recipe = {}, { maxChips = 4 } = {}) 
         value: dmg,
         color: COMPACT_CHIP_COLORS.damage.text,
         dotColor: COMPACT_CHIP_COLORS.damage.dot,
-        iconSrc: getAttributeIconSrcByKey('damage'),
+        iconSrc: attrIconSrc('damage'),
         isRefine: false,
     });
     // 2. 连射（严格遵循 Ver 12.0：单发不显 ×1 / 连）
@@ -653,7 +709,7 @@ export function buildCompactBulletAttrChips(recipe = {}, { maxChips = 4 } = {}) 
             value: totalShots,
             color: COMPACT_CHIP_COLORS.multicast.text,
             dotColor: COMPACT_CHIP_COLORS.multicast.dot,
-            iconSrc: getAttributeIconSrcByKey('multicast'),
+            iconSrc: attrIconSrc('multicast'),
             isRefine: false,
         });
     }
@@ -666,7 +722,7 @@ export function buildCompactBulletAttrChips(recipe = {}, { maxChips = 4 } = {}) 
             value: rb.rank,
             color: rb.color || '#fde68a',
             dotColor: '#fbbf24',
-            iconSrc: getAttributeIconSrcByKey(rb.key),
+            iconSrc: attrIconSrc(rb.key),
             isRefine: true,
         });
     }
@@ -711,7 +767,7 @@ export function buildCompactBulletAttrChips(recipe = {}, { maxChips = 4 } = {}) 
             value: val,
             color: pal.text,
             dotColor: pal.dot,
-            iconSrc: getAttributeIconSrcByKey(key),
+            iconSrc: attrIconSrc(key),
             isRefine: false,
         });
     }
@@ -725,7 +781,7 @@ export function buildCompactBulletAttrChips(recipe = {}, { maxChips = 4 } = {}) 
             value: cb.rank,
             color: '#fde68a',
             dotColor: '#fbbf24',
-            iconSrc: null,
+            iconSrc: attrIconSrc(cb.attrKey || cb.key),
             isRefine: false,
             isCondensed: true,
         });
@@ -758,14 +814,18 @@ export function renderOverallStarsHtml(overallStars = 1, { tierKey = null, exact
     return `<span class="vbc-overall-stars vbc-tier-pill tier-${resolvedTier}" data-overall-stars="${n}" aria-label="综合${resolvedTier}级 ${scoreText}分"><span class="vbc-tier-letter">${resolvedTier}</span><span class="vbc-tier-score" style="${BULLET_CARD_TYPE_SCALE.tertiary}">${scoreText}</span></span>`;
 }
 
-/**
- * 提取可视化弹药卡的结构化展示模型（保持向后兼容 + 附带 starProfile，支持可选关卡深度 opts）
- */
+// 缺失值沿用旧配方默认值，合法的零伤和小数不做最小伤害修正。
+function baseDamage(recipe) {
+    return recipe?.damage == null || !Number.isFinite(Number(recipe.damage))
+        ? 1 : Math.max(0, Number(recipe.damage));
+}
+
+/** 卡面、轨道和详情共享读数。评分随关卡校准，实物品阶不参与校准。 */
 export function buildBulletCardModel(recipe, index = 0, opts = {}) {
     const profile = getAmmoReadabilityProfile(recipe || {});
     const starProfile = computeBulletStarProfile(recipe || {}, opts);
     const tier = getFusionTier(recipe);
-    const dmg = Math.max(1, Math.round(Number(recipe?.damage) || 1));
+    const dmg = baseDamage(recipe);
     // Ver 12.0 权威语义：单发不算连射（extraMulticast=0, hits=1）；连射+N 对应总发数 1+N
     const extraMulticast = getExtraMulticast(recipe, { respectSingleLock: true });
     const hits = getTotalShotCount(recipe);
@@ -794,6 +854,7 @@ export function buildBulletCardModel(recipe, index = 0, opts = {}) {
         traits,
         isCarry,
         isRefill,
+        rarity: resolveMarbleTier(recipe),
         statsBadge: extraMulticast > 0 ? `伤${dmg} ×${hits}` : `伤${dmg}`,
     };
 }
@@ -918,7 +979,7 @@ export function getRecipeHighestTier(recipe = {}) {
 }
 
 /**
- * [Ver 17.2] 精炼专精词条（🔥 余烬熔痕 Lv.2）：优先用引擎 `resolveBulletRefinementAffixes().list`（权威表），
+ * [Ver 17.2] 精炼专精词条（余烬熔痕 Lv.2）：优先用引擎 `resolveBulletRefinementAffixes().list`（权威表），
  * 引擎未上线时回退本地扫 `_refinementMastery` / `_condensed`，再用契约 C 名称兼底。
  */
 export function buildRefinementAffixBadges(recipe = {}) {
@@ -937,7 +998,7 @@ export function buildRefinementAffixBadges(recipe = {}) {
     if (!fromEngine) {
         const bag = (recipe._refinementMastery && typeof recipe._refinementMastery === 'object') ? recipe._refinementMastery : {};
         // 双源兼底：契约 C 同时把词条镜像进 `_condensed[attrKey]`（affixName/rank），
-        // 只要任一来源落盘，卡片就能立刻显示「🔥 余烬熔痕 Lv.2」。
+        // 只要任一来源落盘，卡片就能立刻显示「余烬熔痕 Lv.2」。
         const mirror = (recipe._condensed && typeof recipe._condensed === 'object') ? recipe._condensed : {};
         for (const key of MASTERY_ATTR_ORDER) {
             const entry = bag[key] || mirror[key];
@@ -959,7 +1020,7 @@ export function buildRefinementAffixBadges(recipe = {}) {
             level,
             name,
             desc: item.desc || '',
-            text: `${meta.icon} ${name} Lv.${level}`,
+            text: `${name} Lv.${level}`,
         });
     }
     return out.sort((a, b) => (b.level - a.level) || (MASTERY_ATTR_ORDER.indexOf(a.key) - MASTERY_ATTR_ORDER.indexOf(b.key)));
@@ -967,7 +1028,7 @@ export function buildRefinementAffixBadges(recipe = {}) {
 
 /**
  * [Ver 17.2] 已解锁的分阶专属强化徽章：优先读引擎 resolveBulletAttrPerks().unlockedList，
- * 引擎未上线时用通用「🔥 火 宗阶强化」展示（不伪造具体数值）。
+ * 引擎未上线时用通用「火 宗阶强化」展示（不伪造具体数值）。
  */
 export function buildAttrPerkBadges(recipe = {}, { maxBadges = 2 } = {}) {
     const limit = Math.max(0, Math.floor(_numOf(maxBadges)));
@@ -990,7 +1051,7 @@ export function buildAttrPerkBadges(recipe = {}, { maxBadges = 2 } = {}) {
                 key: p.attrKey,
                 tier: Math.max(2, Math.floor(_numOf(p.tier))),
                 meta,
-                text: `${meta.icon} ${p.name || `${meta.name}强化`}`,
+                text: p.name || `${meta.name}强化`,
                 desc: p.desc || '',
                 fromEngine: true,
             };
@@ -1003,7 +1064,7 @@ export function buildAttrPerkBadges(recipe = {}, { maxBadges = 2 } = {}) {
             key: row.key,
             tier: row.tier,
             meta: row.meta,
-            text: `${row.meta.icon} ${row.meta.short} ${row.tierName}强化`,
+            text: `${row.meta.short} ${row.tierName}强化`,
             desc: `${row.meta.name} ${row.layers}/50 层已解锁分阶专属强化`,
             fromEngine: false,
         });
@@ -1016,7 +1077,7 @@ export function buildAttrPerkBadges(recipe = {}, { maxBadges = 2 } = {}) {
  * [Ver 17.1] 浓缩转化徽记（「浓缩Ⅱ ×1.7」）+ Ⅴ阶满阶印章：
  * 卡片缩略行与解剖弹窗共用同一段 HTML，保证两处读数一致。
  */
-export function buildMasteryBadgesHtml(recipe = {}, { maxBadges = 2, compact = false, showSeal = true } = {}) {
+export function buildMasteryBadgesHtml(recipe = {}, { maxBadges = 2, maxPerks = 1, compact = false, showSeal = true } = {}) {
     if (!recipe || typeof recipe !== 'object') return '';
     const limit = Math.max(0, Math.floor(_numOf(maxBadges)));
     const condensed = getCondensedBadges(recipe);
@@ -1026,36 +1087,36 @@ export function buildMasteryBadgesHtml(recipe = {}, { maxBadges = 2, compact = f
     const tier = Math.max(localTier, affixes.length > 0 ? 1 : 0);
     const parts = [];
     if (showSeal && tier >= 5) {
-        parts.push(`<span class="vbc-mastery-seal" data-mastery-tier="5" title="Ⅴ阶满层 · 50 层临界核（阶梯注入已达上限）" aria-label="Ⅴ阶满层" style="font-size:${compact ? 9 : 10}px;font-weight:900;color:#1a1305;background:linear-gradient(180deg,#fde68a,#f59e0b);border:1px solid #fbbf24;border-radius:4px;padding:0 3px;line-height:1.25;">Ⅴ</span>`);
+        parts.push(`<span class="vbc-mastery-seal" data-mastery-tier="5" title="Ⅴ阶满层 · 50 层临界核（阶梯注入已达上限）" aria-label="Ⅴ阶满层" style="font-size:10px;font-weight:900;color:#1a1305;background:linear-gradient(180deg,#fde68a,#f59e0b);border:1px solid #fbbf24;border-radius:4px;padding:0 3px;line-height:1.25;">Ⅴ</span>`);
     }
-    // 1) 精炼专精词条优先（🔥 余烬熔痕 Lv.2）；无词条时回退旧「浓缩Ⅱ ×1.7」徽记
+    // 1) 精炼专精词条优先（余烬熔痕 Lv.2）；无词条时回退旧「浓缩Ⅱ ×1.7」徽记
     if (affixes.length > 0) {
         for (const af of affixes.slice(0, Math.max(1, limit))) {
-            parts.push(`<span class="vbc-affix-chip" data-affix-attr="${af.key}" data-affix-level="${af.level}" title="${af.meta.name}精炼专精 · ${af.name} Lv.${af.level}${af.desc ? `｜${af.desc}` : ''}" aria-label="${af.name} Lv.${af.level}" style="${BULLET_CARD_TYPE_SCALE.tertiary}color:#fde68a;background:rgba(88,28,135,0.60);border:1px solid #a855f7;border-radius:4px;padding:0 4px;font-weight:800;white-space:nowrap;">${af.text}</span>`);
+            parts.push(`<span class="vbc-affix-chip" data-affix-attr="${af.key}" data-affix-level="${af.level}" title="${af.meta.name}精炼专精 · ${af.name} Lv.${af.level}${af.desc ? `｜${af.desc}` : ''}" aria-label="${af.name} Lv.${af.level}" style="${BULLET_CARD_TYPE_SCALE.tertiary}color:#fde68a;background:rgba(88,28,135,0.60);border:1px solid #a855f7;border-radius:4px;padding:0 4px;font-weight:800;white-space:nowrap;">${renderAttrSvgIcon(af.key)}${_escapeHtml(af.text)}</span>`);
         }
     } else {
         for (const cb of condensed.slice(0, limit)) {
             const cbKey = cb.attrKey || cb.key || 'unknown';
-            parts.push(`<span class="vbc-condensed-chip" data-condensed-attr="${cbKey}" data-condensed-rank="${cb.rank}" data-condensed-mult="${cb.mult}" title="${cb.label} ${cb.text}｜溢层化能" aria-label="${cb.label}${cb.text}" style="${BULLET_CARD_TYPE_SCALE.tertiary}color:#fde68a;background:rgba(120,53,15,0.55);border:1px solid #a16207;border-radius:4px;padding:0 4px;font-weight:800;white-space:nowrap;">⚗${cb.text}</span>`);
+            parts.push(`<span class="vbc-condensed-chip" data-condensed-attr="${cbKey}" data-condensed-rank="${cb.rank}" data-condensed-mult="${cb.mult}" title="${cb.label} ${cb.text}｜溢层化能" aria-label="${cb.label}${cb.text}" style="${BULLET_CARD_TYPE_SCALE.tertiary}color:#fde68a;background:rgba(120,53,15,0.55);border:1px solid #a16207;border-radius:4px;padding:0 4px;font-weight:800;white-space:nowrap;">${renderAttrSvgIcon(cbKey)}${_escapeHtml(cb.text)}</span>`);
         }
     }
     // 2) 已解锁的分阶专属强化（幅面紧张时只给解剖弹窗/工作台渲染；
     //    紧凑卡片在既无词条也无印章时也补 1 枚，保证「分阶强化」在卡片上可见）
     if (!compact || !parts.length) {
-        for (const perk of buildAttrPerkBadges(recipe, { maxBadges: 1 })) {
-            parts.push(`<span class="vbc-perk-chip" data-perk-attr="${perk.key}" data-perk-tier="${perk.tier}" title="${perk.desc || perk.text}" aria-label="${perk.text}" style="${BULLET_CARD_TYPE_SCALE.tertiary}color:#e9d5ff;background:rgba(30,27,75,0.66);border:1px solid #7c3aed;border-radius:4px;padding:0 4px;font-weight:800;white-space:nowrap;">${perk.text}</span>`);
+        for (const perk of buildAttrPerkBadges(recipe, { maxBadges: maxPerks })) {
+            parts.push(`<span class="vbc-perk-chip" data-perk-attr="${perk.key}" data-perk-tier="${perk.tier}" title="${perk.desc || perk.text}" aria-label="${perk.text}" style="${BULLET_CARD_TYPE_SCALE.tertiary}color:#e9d5ff;background:rgba(30,27,75,0.66);border:1px solid #7c3aed;border-radius:4px;padding:0 4px;font-weight:800;white-space:nowrap;">${renderAttrSvgIcon(perk.key)}${_escapeHtml(perk.text)}</span>`);
         }
     }
     // 3) 层数满阶印章（无词条也无浓缩但已达 50 层）
     if (!parts.length && profileTier >= 5) {
-        parts.push(`<span class="vbc-mastery-seal" data-mastery-tier="5" title="Ⅴ阶满层" style="font-size:9px;font-weight:900;color:#1a1305;background:linear-gradient(180deg,#fde68a,#f59e0b);border:1px solid #fbbf24;border-radius:4px;padding:0 3px;">Ⅴ</span>`);
+        parts.push(`<span class="vbc-mastery-seal" data-mastery-tier="5" title="Ⅴ阶满层" style="font-size:10px;font-weight:900;color:#1a1305;background:linear-gradient(180deg,#fde68a,#f59e0b);border:1px solid #fbbf24;border-radius:4px;padding:0 3px;">Ⅴ</span>`);
     }
     if (!parts.length) return '';
     return `<div class="vbc-mastery-row" style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin-top:2px;">${parts.join('')}</div>`;
 }
 
 /**
- * [Ver 17.2] 属性层数进度条（`🔥 35/50 · 宗阶`）：解剖弹窗与弹药库工作台共用。
+ * [Ver 17.2] 属性层数进度条（`35/50 · 宗阶`）：解剖弹窗与弹药库工作台共用。
  * 每行含 50 格进度条 + 下阶还差多少 + 当前阶梯注入成本。
  */
 export function buildAttrProgressHtml(recipe = {}, { maxRows = 4, hint = '' } = {}) {
@@ -1066,7 +1127,7 @@ export function buildAttrProgressHtml(recipe = {}, { maxRows = 4, hint = '' } = 
         const next = row.nextIn > 0 ? `还差 ${row.nextIn} 层升 ${MASTERY_TIER_NAMES[row.tier + 1] || '满阶'}` : '满阶封顶';
         return `
             <div class="vbc-layer-row" data-layer-attr="${row.key}" data-layer-count="${row.layers}" data-layer-tier="${row.tier}" style="display:flex;align-items:center;gap:5px;margin-top:3px;">
-                <span style="${BULLET_CARD_TYPE_SCALE.tertiary}flex:0 0 auto;color:${row.meta.color};font-weight:800;">${row.meta.icon}${row.meta.short}</span>
+                <span style="${BULLET_CARD_TYPE_SCALE.tertiary}flex:0 0 auto;color:${row.meta.color};font-weight:800;">${renderAttrSvgIcon(row.key)}${row.meta.short}</span>
                 <span class="vbc-layer-track" style="flex:1 1 auto;height:4px;background:rgba(15,23,42,0.85);border:1px solid rgba(148,163,184,0.35);border-radius:2px;overflow:hidden;">
                     <i style="display:block;height:100%;width:${row.pct}%;background:${row.meta.color};"></i>
                 </span>
@@ -1091,7 +1152,7 @@ export function renderBulletCardHtml(recipe, options = {}) {
         index = 0,
         role = '',          // 'chamber' | 'reserve' | 'primary' | 'donor' | ''
         badgeText = '',     // 如 '出战 #1' / '主弹' / '副弹' / '试射中'
-        statusBadgeHtml = '', // 上下文短状态徽标（如 ✦淬20% / 🔒已炼 / 拆4珠）
+        statusBadgeHtml = '', // 上下文短状态徽标（如 ✦淬20% / 已炼 / 拆4珠）
         compact = false,
         selected = false,
         disabled = false,
@@ -1122,13 +1183,13 @@ export function renderBulletCardHtml(recipe, options = {}) {
 
     const orbVisual = tokenUrl
         ? `<span class="vbc-token-frame tier-${sp.tierKey}${smallToken ? ' is-micro' : ''}"><img src="${tokenUrl}" alt="" class="vbc-token-img" draggable="false" /></span>`
-        : `<span class="vbc-orb" style="color:${m.primaryMeta.color};border-color:${m.primaryMeta.border};background:${m.primaryMeta.bg};">${m.primaryMeta.icon}</span>`;
+        : `<span class="vbc-orb" style="color:${m.primaryMeta.color};border-color:${m.primaryMeta.border};background:${m.primaryMeta.bg};">${renderAttrSvgIcon(m.primaryKey, { size: 24 })}</span>`;
 
     const maxSpecials = compact ? 2 : 3;
     const specialBadges = sp.specials.slice(0, maxSpecials).map(s => (
         s.isRefine
-            ? `<span class="vbc-special-tag vbc-refine-chip is-rank-${s.rank}" data-refine-form="${s.key}" data-refine-rank="${s.rank}" style="color:${s.color};${BULLET_CARD_TYPE_SCALE.secondary}">${s.icon}${s.label}</span>`
-            : `<span class="vbc-special-tag" style="color:${s.color};background:${s.bg};border-color:${s.border};${BULLET_CARD_TYPE_SCALE.secondary}">${s.icon}${s.label}</span>`
+            ? `<span class="vbc-special-tag vbc-refine-chip is-rank-${s.rank}" data-refine-form="${s.key}" data-refine-rank="${s.rank}" style="color:${s.color};${BULLET_CARD_TYPE_SCALE.secondary}">${renderAttrSvgIcon(s.key)}${s.label}</span>`
+            : `<span class="vbc-special-tag" style="color:${s.color};background:${s.bg};border-color:${s.border};${BULLET_CARD_TYPE_SCALE.secondary}">${renderAttrSvgIcon(s.key)}${s.label}</span>`
     ));
     if (sp.specials.length > maxSpecials) {
         specialBadges.push(`<span class="vbc-special-tag vbc-special-more" style="${BULLET_CARD_TYPE_SCALE.secondary}">+${sp.specials.length - maxSpecials}</span>`);
@@ -1142,19 +1203,19 @@ export function renderBulletCardHtml(recipe, options = {}) {
     const roleClass = role ? `is-${role}` : '';
     const selClass = selected ? 'is-selected' : '';
     const tierBadge = m.tier > 0 ? `<span class="vbc-tier" style="${BULLET_CARD_TYPE_SCALE.tertiary}" title="${m.tier}阶合成弹">熔${m.tier}</span>` : '';
-    const topBadge = badgeText ? `<span class="vbc-role-tag" style="font-size:9px;">${badgeText}</span>` : '';
-    const carryTag = m.isCarry ? `<span class="vbc-carry-tag" style="font-size:9px;">留弹</span>` : '';
+    const topBadge = badgeText ? `<span class="vbc-role-tag" style="font-size:10px;">${badgeText}</span>` : '';
+    const carryTag = m.isCarry ? `<span class="vbc-carry-tag" style="font-size:10px;">留弹</span>` : '';
     const infoBtnHtml = showInfoBtn
         ? `<button type="button" class="vbc-info-btn" data-vbc-info-btn="true" aria-label="查看${m.shapeLabel}详细属性" title="查看详细属性" ${infoBtnAttrs}>详</button>`
         : '';
 
     // 严守 Ver 12.0 规则：单发弹（extraMulticast === 0）绝不出现 ×1 或 连射 字样
     const multiPart = m.extraMulticast > 0
-        ? `<span class="vbc-stat-multi" style="${BULLET_CARD_TYPE_SCALE.secondary}">×${m.hits}</span>`
+        ? `<span class="vbc-stat-multi" style="${BULLET_CARD_TYPE_SCALE.secondary}color:#60a5fa;">×${m.hits}</span>`
         : '';
-    const statsInlineHtml = `<div class="vbc-stats-inline">
-        <span class="vbc-stat-dmg" style="${BULLET_CARD_TYPE_SCALE.primary}">伤${m.dmg}</span>${multiPart}${statusBadgeHtml || ''}${disabledReason ? `<span class="vbc-disabled-msg" style="font-size:9px;">${disabledReason}</span>` : ''}
-    </div>`;
+    const statusLine = statusBadgeHtml || disabledReason
+        ? `<div class="vbc-stats-inline">${statusBadgeHtml || ''}${disabledReason ? `<span class="vbc-disabled-msg" style="font-size:10px;">${disabledReason}</span>` : ''}</div>`
+        : '';
 
     const starRowsHtml = sp.dimensions.map(dim => renderStarRowHtml(dim, { compact, dense: true })).join('');
     const outerTag = showInfoBtn ? 'div' : 'button';
@@ -1175,10 +1236,10 @@ export function renderBulletCardHtml(recipe, options = {}) {
         <div class="vbc-top-row">
             ${orbVisual}
             <div class="vbc-head-right">
-                <div class="vbc-name-line">
-                    <span class="vbc-name" style="${BULLET_CARD_TYPE_SCALE.primary}">${m.shapeLabel}</span>
+                <div class="vbc-stats-inline">
+                    <span class="vbc-stat-dmg" aria-label="伤${m.dmg}" style="${BULLET_CARD_TYPE_SCALE.primary}color:#ef4444;">${renderAttrSvgIcon('damage')}${m.dmg}</span>${multiPart}
                 </div>
-                ${statsInlineHtml}
+                ${statusLine}
             </div>
         </div>
         ${specialRow}
@@ -1196,8 +1257,8 @@ export function renderMysteryForgedCardHtml(baseRecipe, { chancePct = 10, badgeT
     const starRowsHtml = sp.dimensions.map(dim => renderStarRowHtml(dim, { compact: true, dense: true })).join('');
     return `<div class="vbc-card vbc-star-card is-compact is-mystery" data-scoring-depth="${sp.depth}" tabindex="-1">
         <div class="vbc-corner-bar">
-            <div class="vbc-corner-left"><span class="vbc-role-tag" style="font-size:9px;">${badgeText}</span></div>
-            <div class="vbc-corner-right"><span class="vbc-tier-pill" style="font-size:9px;">？</span></div>
+            <div class="vbc-corner-left"><span class="vbc-role-tag" style="font-size:10px;">${badgeText}</span></div>
+            <div class="vbc-corner-right"><span class="vbc-tier-pill" style="font-size:10px;">？</span></div>
         </div>
         <div class="vbc-top-row">
             <span class="vbc-token-frame is-mystery-orb" aria-hidden="true">？</span>
@@ -1328,6 +1389,59 @@ export const BULLET_ATTR_EXPLAINERS = Object.freeze({
     }),
 });
 
+// 五个独立属性使用原分组逐项权重和动态阈值。元素保留混修协同，只用主元素决定色相。
+function buildRadarAxes(profile) {
+    const { firepower, ballistics, elements } = profile;
+    function axis(group, key, label) {
+        const segment = group.segments.find(part => part.key === key);
+        return {
+            key, label, icon: key, color: BULLET_STAR_COLORS[group.key][key],
+            value: segment?.value ?? 0,
+            stars: scoreToExactStars(segment?.weight ?? 0, group.thresholds),
+        };
+    }
+    const main = elements.segments[0];
+    return [
+        axis(firepower, 'damage', '伤害'),
+        axis(firepower, 'multicast', '连射'),
+        axis(ballistics, 'bounce', '弹射'),
+        axis(ballistics, 'pierce', '穿透'),
+        axis(ballistics, 'scatter', '散射'),
+        {
+            key: 'elements', label: main ? '元素·' + main.label : '元素',
+            icon: main?.key || 'elements', color: main?.color || '#64748b',
+            value: elements.segments.reduce((sum, part) => sum + part.value, 0),
+            stars: elements.exactStars,
+        },
+    ];
+}
+
+function buildMechanismChips(model) {
+    const chips = [];
+    if (model.tier > 0) {
+        const text = '融合' + MASTERY_ROMAN_BADGE[Math.min(3, Math.floor(model.tier))];
+        chips.push({ key: 'fusion', text, label: text });
+    }
+    for (const item of model.starProfile.specials) {
+        const text = item.isRefine ? item.short + item.rankRoman : item.label;
+        chips.push({ key: item.key, text, label: item.fullName || text, isRefine: item.isRefine });
+    }
+    for (const affix of buildRefinementAffixBadges(model.recipe)) {
+        chips.push({
+            key: affix.key, isAffix: true, label: affix.text,
+            text: affix.name.slice(0, 2) + MASTERY_ROMAN_BADGE[affix.level],
+        });
+    }
+    return chips;
+}
+
+export function buildAmmoPlateModel(recipe, index = 0, options = {}) {
+    const model = buildBulletCardModel(recipe, index, options);
+    const axes = buildRadarAxes(model.starProfile);
+    const allChips = buildMechanismChips(model);
+    return { ...model, axes, chips: allChips.slice(0, 3), allChips };
+}
+
 function _escapeHtml(raw) {
     return String(raw ?? '')
         .replace(/&/g, '&amp;')
@@ -1358,7 +1472,7 @@ function _buildAttrBubbleData(key, value, { extraMulticast = 0, hits = 1 } = {})
         value: singleLayer ? 1 : value,
         valText,
         singleLayer,
-        iconSrc: getAttributeIconSrcByKey(key),
+        iconSrc: attrIconSrc(key),
         fallbackIcon: meta.icon || '✦',
         color: pal.text,
         borderColor: pal.dot || meta.color || '#64748b',
@@ -1366,7 +1480,7 @@ function _buildAttrBubbleData(key, value, { extraMulticast = 0, hits = 1 } = {})
             anchorId: `attr:${key}`,
             kind: 'attribute',
             key,
-            iconSrc: getAttributeIconSrcByKey(key),
+            iconSrc: attrIconSrc(key),
             fallbackIcon: meta.icon || '✦',
             title: name,
             badge: badgeVal,
@@ -1374,7 +1488,7 @@ function _buildAttrBubbleData(key, value, { extraMulticast = 0, hits = 1 } = {})
             desc,
             subNote: key === 'multicast' ? MULTICAST_RULE_EXPLAINER : '',
             codexId,
-            codexLabel: '📖 图鉴',
+            codexLabel: '图鉴',
         },
     };
 }
@@ -1394,7 +1508,7 @@ export function buildBulletAnatomyModel(recipe = {}, index = 0, options = {}) {
     const dimChipSpecs = {
         firepower: () => {
             const list = [];
-            if (m.dmg > 0) list.push(_buildAttrBubbleData('damage', m.dmg));
+            list.push(_buildAttrBubbleData('damage', m.dmg));
             if (m.extraMulticast > 0) {
                 list.push(_buildAttrBubbleData('multicast', m.extraMulticast, {
                     extraMulticast: m.extraMulticast,
@@ -1457,7 +1571,7 @@ export function buildBulletAnatomyModel(recipe = {}, index = 0, options = {}) {
                 desc: `评分公式：${dim.ruleText}`,
                 subNote: `当前得分 ${dim.raw} 分${synergyNote}\n${depthNote}\n${contributorText}`,
                 codexId,
-                codexLabel: '📖 图鉴',
+                codexLabel: '图鉴',
             },
         };
     });
@@ -1477,7 +1591,7 @@ export function buildBulletAnatomyModel(recipe = {}, index = 0, options = {}) {
                 isRefine: true,
                 rank: spec.rank,
                 rankRoman,
-                icon: spec.icon,
+                short: spec.short,
                 title: spec.fullName || `${formMeta?.name || spec.label}${rankRoman}`,
                 color: spec.color || '#fde68a',
                 bubble: {
@@ -1492,7 +1606,7 @@ export function buildBulletAnatomyModel(recipe = {}, index = 0, options = {}) {
                     desc: effectDesc,
                     subNote: gainLine,
                     codexId: `truth_transcendent_${spec.key}`,
-                    codexLabel: '📖 超凡图鉴',
+                    codexLabel: '超凡图鉴',
                 },
             });
             seenSpecialKeys.add(`refine:${spec.key}`);
@@ -1533,64 +1647,17 @@ export function buildBulletAnatomyModel(recipe = {}, index = 0, options = {}) {
     };
 }
 
-/**
- * 打开移动端友好的「弹药解剖弹窗」（Ver 15.1 去文本化极简重构：
- * 维度双行[标题+星条 / 纯ICON+数量] + 特殊/超凡徽章行 + 点击弹出暗黑炼金智能防裁切说明气泡）
- * 支持传 ammoIndex（弹匣索引）或直接传入 recipe 对象（供选弹/库存/预演/演示板查看详情）。
- */
-export function openBulletAnatomyModal(game, ammoIndexOrRecipe = 0, options = {}) {
-    if (typeof document === 'undefined') return false;
-    const isDirectRecipe = ammoIndexOrRecipe && typeof ammoIndexOrRecipe === 'object';
-    const queue = Array.isArray(game?.ammoQueue) ? game.ammoQueue : [];
-    const ammoIndex = isDirectRecipe ? -1 : Number(ammoIndexOrRecipe) || 0;
-    const recipe = isDirectRecipe ? ammoIndexOrRecipe : (queue[ammoIndex] || queue[0]);
-    if (!recipe) return false;
-    const { isSelected = null, onToggleSelect = null } = options || {};
-
-    const existing = document.getElementById('bullet-anatomy-overlay');
-    if (existing) {
-        if (typeof existing._vbcCleanup === 'function') existing._vbcCleanup();
-        existing.remove();
-    }
-
-    const anatomy = buildBulletAnatomyModel(recipe, Math.max(0, ammoIndex), {
-        depth: options?.depth,
-        round: options?.round ?? game?.round,
-        chapter: options?.chapter,
-    });
+/** 渲染解剖详情，事件和浮层定位由打开函数绑定。 */
+export function renderBulletAnatomyHtml(anatomy, {
+    tokenUrl = '', isDirectRecipe = true, ammoIndex = 0, isSelected = false, onToggleSelect = null, shotEstimate = '',
+} = {}) {
     const { model: m, starProfile: sp, dimensions, specials } = anatomy;
-    const tokenUrl = getAmmoTokenDataUrl(recipe, 52);
-    let shotEstimate = '';
-    if (!isDirectRecipe) {
-        try {
-            const shot = readQueuedShot(game, queue, ammoIndex, ammoIndex === 0);
-            if (shot) shotEstimate = `出膛预估：${shot.power} · ${shot.burst}`;
-        } catch { /* fallback */ }
-    }
-
-    const bubblePayloads = new Map();
-    for (const g of dimensions) {
-        bubblePayloads.set(g.bubble.anchorId, g.bubble);
-        for (const chip of g.chips) {
-            bubblePayloads.set(chip.bubble.anchorId, chip.bubble);
-        }
-    }
-    for (const s of specials) {
-        bubblePayloads.set(s.bubble.anchorId, s.bubble);
-    }
-
-    const overlay = document.createElement('div');
-    overlay.id = 'bullet-anatomy-overlay';
-    overlay.setAttribute('role', 'dialog');
-    overlay.setAttribute('aria-modal', 'true');
-    overlay.setAttribute('aria-label', '弹药详情');
-    ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'touchend'].forEach(evt => {
-        overlay.addEventListener(evt, (e) => e.stopPropagation(), { passive: true });
-    });
-
+    const recipe = m.recipe || {};
+    const effectiveRecipe = m.profile.multicast === m.extraMulticast
+        ? recipe : { ...recipe, multicast: m.extraMulticast };
     const headOrbHtml = tokenUrl
         ? `<span class="vbc-token-frame vbc-token-lg tier-${sp.tierKey}"><img src="${tokenUrl}" alt="" class="vbc-token-img"/></span>`
-        : `<span class="vbc-orb vbc-orb-lg" style="color:${m.primaryMeta.color};border-color:${m.primaryMeta.border};background:${m.primaryMeta.bg};">${m.primaryMeta.icon}</span>`;
+        : `<span class="vbc-orb vbc-orb-lg" style="color:${m.primaryMeta.color};border-color:${m.primaryMeta.border};background:${m.primaryMeta.bg};">${renderAttrSvgIcon(m.primaryKey, { size: 24 })}</span>`;
 
     const slotTag = !isDirectRecipe
         ? (ammoIndex === 0 ? ' · 当前主膛' : ` · 候弹 #${ammoIndex + 1}`)
@@ -1599,9 +1666,7 @@ export function openBulletAnatomyModal(game, ammoIndexOrRecipe = 0, options = {}
     const dimensionsHtml = dimensions.map(g => {
         const chipsHtml = g.chips.length > 0
             ? g.chips.map(chip => {
-                const iconVisual = chip.iconSrc
-                    ? `<img src="${chip.iconSrc}" alt="" class="vbc-icon-chip-img" draggable="false" />`
-                    : `<span class="vbc-icon-chip-emoji" aria-hidden="true">${chip.fallbackIcon}</span>`;
+                const iconVisual = `<span class="vbc-icon-chip-img">${renderAttrSvgIcon(chip.key, { size: 18 })}</span>`;
                 return `<button type="button" class="vbc-icon-chip"
                     style="--vbc-chip-color:${chip.color};--vbc-chip-border:${chip.borderColor};"
                     data-bubble-trigger="true"
@@ -1643,11 +1708,9 @@ export function openBulletAnatomyModal(game, ammoIndexOrRecipe = 0, options = {}
                         data-refine-rank="${spec.rank}"
                         data-anatomy-codex="${spec.bubble.codexId}"
                         aria-expanded="false"
-                        aria-label="${_escapeHtml(spec.title)}，点击查看超凡效果"><span class="vbc-special-chip-ico" aria-hidden="true">${spec.icon}</span><span class="vbc-special-chip-rank">${spec.rankRoman}</span></button>`;
+                        aria-label="${_escapeHtml(spec.title)}，点击查看超凡效果"><span class="vbc-special-chip-ico" aria-hidden="true">${renderAttrSvgIcon(spec.key, { size: 18 })}</span><span class="vbc-special-chip-rank">${_escapeHtml(spec.short)}${spec.rankRoman}</span></button>`;
                 }
-                const iconVisual = spec.iconSrc
-                    ? `<img src="${spec.iconSrc}" alt="" class="vbc-icon-chip-img" draggable="false" />`
-                    : `<span class="vbc-icon-chip-emoji" aria-hidden="true">${spec.fallbackIcon}</span>`;
+                const iconVisual = `<span class="vbc-icon-chip-img">${renderAttrSvgIcon(spec.key, { size: 18 })}</span>`;
                 return `<button type="button" class="vbc-special-chip is-trait"
                     style="--vbc-chip-color:${spec.color};--vbc-chip-border:${spec.borderColor};"
                     data-bubble-trigger="true"
@@ -1661,18 +1724,14 @@ export function openBulletAnatomyModal(game, ammoIndexOrRecipe = 0, options = {}
         </section>`
         : '';
 
-    const firstCodexId = specials[0]?.bubble?.codexId
-        || dimensions.find(d => d.chips.length > 0)?.chips[0]?.bubble?.codexId
-        || 'truth_core_ammo_replace';
-
-    overlay.innerHTML = `
+    return `
         <div class="vbc-anatomy-sheet">
             <div class="vbc-anatomy-head">
                 <div class="vbc-anatomy-title-wrap">
                     ${headOrbHtml}
                     <div class="vbc-anatomy-title-col">
                         <div class="vbc-anatomy-title">${m.shapeLabel}${slotTag}${m.tier > 0 ? ` <span class="vbc-tier">熔${m.tier}阶</span>` : ''}</div>
-                        <div class="vbc-anatomy-sub">${renderOverallStarsHtml(sp.overallStars, { tierKey: sp.tierKey, exactScore: sp.overallExact })} · ${shotEstimate || m.statsBadge}</div>
+                        <div class="vbc-anatomy-sub">${renderOverallStarsHtml(sp.overallStars, { tierKey: sp.tierKey, exactScore: sp.overallExact })} · ${m.statsBadge}${shotEstimate ? ' · ' + shotEstimate : ''}</div>
                     </div>
                 </div>
                 <button type="button" class="vbc-anatomy-close pf-mini-btn" aria-label="关闭">✕</button>
@@ -1680,18 +1739,86 @@ export function openBulletAnatomyModal(game, ammoIndexOrRecipe = 0, options = {}
             <div class="vbc-anatomy-body vbc-anatomy-list vbc-anatomy-icon-grid">
                 ${dimensionsHtml}
                 ${specialsHtml}
-                ${buildMasteryBadgesHtml(recipe, { maxBadges: 3 })}
-                ${buildAttrProgressHtml(recipe, { maxRows: 4, hint: '阶梯注入 1/2/3/5 点每层 · 50 层封顶' })}
+                ${buildMasteryBadgesHtml(effectiveRecipe, {
+                    maxBadges: MASTERY_ATTR_ORDER.length,
+                    maxPerks: MASTERY_ATTR_ORDER.length * MASTERY_LAYER_STOPS.length,
+                })}
+                ${buildAttrProgressHtml(effectiveRecipe, { maxRows: MASTERY_ATTR_ORDER.length, hint: '阶梯注入 1/2/3/5 点每层 · 50 层封顶' })}
             </div>
             <div class="vbc-anatomy-foot">
                 ${typeof onToggleSelect === 'function' ? `<button type="button" class="pf-btn-primary vbc-anatomy-action vbc-anatomy-select">${isSelected ? '取消选择此弹' : '✓ 选择此弹上阵'}</button>` : ''}
-                ${(!isDirectRecipe && ammoIndex > 0) ? `<button type="button" class="pf-btn-primary vbc-anatomy-action vbc-anatomy-swap">⚡ 切换此弹入膛</button>` : ''}
-                <button type="button" class="pf-mini-btn vbc-anatomy-codex" data-anatomy-open-book>📖 图鉴</button>
+                ${(!isDirectRecipe && ammoIndex > 0) ? `<button type="button" class="pf-btn-primary vbc-anatomy-action vbc-anatomy-swap">${renderAttrSvgIcon('swap')} 切换此弹入膛</button>` : ''}
+                <button type="button" class="pf-mini-btn vbc-anatomy-codex" data-anatomy-open-book>${renderAttrSvgIcon('book')} 图鉴</button>
                 <button type="button" class="pf-btn-secondary vbc-anatomy-action vbc-anatomy-ok">关闭</button>
             </div>
         </div>
         <div id="vbc-anatomy-bubble" class="vbc-anatomy-bubble" role="tooltip" hidden aria-hidden="true"></div>
     `;
+}
+
+/**
+ * 打开移动端友好的「弹药解剖弹窗」（Ver 15.1 去文本化极简重构：
+ * 维度双行[标题+星条 / 纯ICON+数量] + 特殊/超凡徽章行 + 点击弹出暗黑炼金智能防裁切说明气泡）
+ * 支持传 ammoIndex（弹匣索引）或直接传入 recipe 对象（供选弹/库存/预演/演示板查看详情）。
+ */
+export function openBulletAnatomyModal(game, ammoIndexOrRecipe = 0, options = {}) {
+    if (typeof document === 'undefined') return false;
+    const isDirectRecipe = ammoIndexOrRecipe && typeof ammoIndexOrRecipe === 'object';
+    const queue = Array.isArray(game?.ammoQueue) ? game.ammoQueue : [];
+    const ammoIndex = isDirectRecipe ? -1 : Number(ammoIndexOrRecipe) || 0;
+    const recipe = isDirectRecipe ? ammoIndexOrRecipe : (queue[ammoIndex] || queue[0]);
+    if (!recipe) return false;
+    const returnFocus = document.activeElement;
+    const { isSelected = null, onToggleSelect = null } = options || {};
+
+    const existing = document.getElementById('bullet-anatomy-overlay');
+    if (existing) {
+        if (typeof existing._vbcCleanup === 'function') existing._vbcCleanup();
+        existing.remove();
+    }
+
+    const anatomy = buildBulletAnatomyModel(recipe, Math.max(0, ammoIndex), {
+        depth: options?.depth,
+        round: options?.round ?? game?.round,
+        chapter: options?.chapter,
+    });
+    const { dimensions, specials } = anatomy;
+    const tokenUrl = getAmmoTokenDataUrl(recipe, 52);
+    let shotEstimate = '';
+    if (!isDirectRecipe) {
+        try {
+            const shot = readQueuedShot(game, queue, ammoIndex, ammoIndex === 0);
+            if (shot) shotEstimate = `出膛预估：${shot.power} · ${shot.burst}`;
+        } catch { /* fallback */ }
+    }
+
+    const bubblePayloads = new Map();
+    for (const g of dimensions) {
+        bubblePayloads.set(g.bubble.anchorId, g.bubble);
+        for (const chip of g.chips) {
+            bubblePayloads.set(chip.bubble.anchorId, chip.bubble);
+        }
+    }
+    for (const s of specials) {
+        bubblePayloads.set(s.bubble.anchorId, s.bubble);
+    }
+
+    const overlay = document.createElement('div');
+    overlay.id = 'bullet-anatomy-overlay';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.setAttribute('aria-label', '弹药详情');
+    ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'touchend'].forEach(evt => {
+        overlay.addEventListener(evt, (e) => e.stopPropagation(), { passive: true });
+    });
+
+    const firstCodexId = specials[0]?.bubble?.codexId
+        || dimensions.find(d => d.chips.length > 0)?.chips[0]?.bubble?.codexId
+        || 'truth_core_ammo_replace';
+
+    overlay.innerHTML = renderBulletAnatomyHtml(anatomy, {
+        tokenUrl, isDirectRecipe, ammoIndex, isSelected, onToggleSelect, shotEstimate,
+    });
 
     const sheetEl = overlay.querySelector('.vbc-anatomy-sheet');
     const bodyEl = overlay.querySelector('.vbc-anatomy-body');
@@ -1775,9 +1902,7 @@ export function openBulletAnatomyModal(game, ammoIndexOrRecipe = 0, options = {}
         anchorEl.setAttribute('aria-expanded', 'true');
         anchorEl.classList?.add('is-bubble-active');
 
-        const iconHtml = payload.iconSrc
-            ? `<img src="${payload.iconSrc}" alt="" class="vbc-bubble-icon-img" draggable="false" />`
-            : `<span class="vbc-bubble-icon-glyph" aria-hidden="true">${payload.fallbackIcon || '★'}</span>`;
+        const iconHtml = renderAttrSvgIcon(payload.key, { size: 22 });
         const subLinesHtml = payload.subNote
             ? `<div class="vbc-bubble-sub">${payload.subNote.split('\n').map(line => `<div class="vbc-bubble-sub-line">${_escapeHtml(line)}</div>`).join('')}</div>`
             : '';
@@ -1794,7 +1919,7 @@ export function openBulletAnatomyModal(game, ammoIndexOrRecipe = 0, options = {}
             <div class="vbc-bubble-desc">${_escapeHtml(payload.desc)}</div>
             ${subLinesHtml}
             ${payload.codexId ? `<div class="vbc-bubble-foot">
-                <button type="button" class="vbc-bubble-codex-btn" data-bubble-codex="${_escapeHtml(payload.codexId)}" data-anatomy-codex="${_escapeHtml(payload.codexId)}">${_escapeHtml(payload.codexLabel || '📖 图鉴')}</button>
+                <button type="button" class="vbc-bubble-codex-btn" data-bubble-codex="${_escapeHtml(payload.codexId)}" data-anatomy-codex="${_escapeHtml(payload.codexId)}">${renderAttrSvgIcon('book')} ${_escapeHtml(payload.codexLabel || '图鉴')}</button>
             </div>` : ''}
         `;
 
@@ -1818,9 +1943,9 @@ export function openBulletAnatomyModal(game, ammoIndexOrRecipe = 0, options = {}
 
     const onKeyDown = (e) => {
         if (e?.key !== 'Escape') return;
+        e.preventDefault?.();
+        e.stopPropagation?.();
         if (activeBubbleId) {
-            e.preventDefault?.();
-            e.stopPropagation?.();
             hideBubble();
             return;
         }
@@ -1836,6 +1961,7 @@ export function openBulletAnatomyModal(game, ammoIndexOrRecipe = 0, options = {}
     const close = () => {
         cleanup();
         overlay.remove();
+        if (returnFocus?.isConnected) returnFocus.focus?.({ preventScroll: true });
     };
     overlay._vbcCleanup = cleanup;
 
@@ -1899,6 +2025,7 @@ export function openBulletAnatomyModal(game, ammoIndexOrRecipe = 0, options = {}
 
     // [Ver 13.2b] 统一挂载到 document.body 并置顶，彻底杜绝在特效画廊/实弹预演/倍率熔炉弹层内点「详」被遮挡
     (document.body || document.getElementById('game-container')).appendChild(overlay);
+    overlay.querySelector('.vbc-anatomy-close')?.focus?.({ preventScroll: true });
     return true;
 }
 

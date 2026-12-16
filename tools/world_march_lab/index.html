@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>回响炼金师 · Phase 1–3 核心机制可视化实验台</title>
+    <link rel="stylesheet" href="/tools/world_march_lab/styles.css" />
+  </head>
+  <body>
+    <div id="app">
+      <header id="topbar">
+        <div class="brand">
+          <div class="sigil">EA</div>
+          <div>
+            <h1>回响炼金师 · 核心机制可视化实验台</h1>
+            <div class="sub">1 格 = 1 km × 1 km（60×60 km 孤岛 · 18 行/格 · 真晶石稳态 + 自底向上涌现）</div>
+          </div>
+        </div>
+
+        <div class="top-controls">
+          <label>种子 <input id="seed-input" type="text" value="echo-demo-2026" style="width: 130px" /></label>
+          <button id="btn-rebuild" class="btn primary">⟲ 重建世界</button>
+          <button id="btn-auto-sim" class="btn">▶ 自动演化</button>
+          <button id="btn-global-tick" class="btn">⏭ +1 微时间片</button>
+          <button id="btn-global-era" class="btn danger">☠ 死亡跨世 (70–150年)</button>
+          <button id="btn-save-slot" class="btn">💾 存档</button>
+          <button id="btn-load-slot" class="btn">📂 读档</button>
+        </div>
+
+        <div class="status-pills">
+          <span class="pill">世次 <b id="stat-era">1</b></span>
+          <span class="pill">纪年 <b id="stat-year">0</b></span>
+          <span class="pill">微时间片 <b id="stat-tick">0</b></span>
+          <span class="pill ok">原厂定额 <b id="stat-canon">48/48</b></span>
+          <span class="pill">Alpha/Beta <b id="stat-crystals">0/0</b></span>
+          <span class="pill">生物占地 <b id="stat-bio">0%</b></span>
+          <span class="pill" id="pill-caravan">游商小队 <b id="stat-caravan">开启 (0在途)</b></span>
+          <span class="pill">在世 Boss <b id="stat-bosses">16</b></span>
+        </div>
+      </header>
+
+      <nav id="tab-bar">
+        <button class="tab-btn active" data-tab="world">1. 孤岛生态 &amp; 跨世沙盘</button>
+        <button class="tab-btn" data-tab="march">2. 连续行军 &amp; 侧翼战棋</button>
+        <button class="tab-btn" data-tab="sandbox">3. 0-1 BFS 防死锁 &amp; 元素机制沙盒</button>
+        <button class="tab-btn" data-tab="audit">4. 逻辑质检 &amp; 可追溯编年史</button>
+      </nav>
+
+      <!-- TAB 1: 孤岛生态 & 跨世沙盘 -->
+      <section id="panel-world" class="tab-panel active">
+        <div class="card">
+          <h2>60×60 km 孤岛母图 · 真实生态演化画布</h2>
+          <div class="row-wrap">
+            <span>底图：</span>
+            <button class="btn active" data-basemap="eco">全生态综合</button>
+            <button class="btn" data-basemap="elevation">地貌海拔</button>
+            <button class="btn" data-basemap="ring">五大圈层</button>
+            <button class="btn" data-basemap="crystal">晶石分布</button>
+            <button class="btn" data-basemap="temp">温度热图</button>
+            <button class="btn" data-basemap="fog">战争迷雾</button>
+          </div>
+          <div class="row-wrap">
+            <span>叠加：</span>
+            <label><input type="checkbox" id="ov-climate" checked /> 风场与雷暴</label>
+            <label><input type="checkbox" id="ov-migration" checked /> 百年迁徙轨迹</label>
+            <label><input type="checkbox" id="ov-facilities" checked /> 48 设施</label>
+            <label><input type="checkbox" id="ov-bosses" checked /> 17 Boss</label>
+            <label><input type="checkbox" id="ov-settlements" checked /> 聚落与游商小队</label>
+            <label><input type="checkbox" id="ov-archaeology" checked /> 考古挖掘队 &amp; 遗迹考证</label>
+            <label><input type="checkbox" id="ov-noise" checked /> 音叉噪声场</label>
+          </div>
+          <canvas id="world-canvas" width="600" height="600"></canvas>
+          <div class="legend-strip">
+            <span><i class="swatch" style="background:#9333ea"></i>Alpha 活性</span>
+            <span><i class="swatch" style="background:#38bdf8"></i>Beta 化石</span>
+            <span><i class="swatch" style="background:#4ade80"></i>人类聚落</span>
+            <span><i class="swatch" style="background:#f472b6"></i>多态适应生物</span>
+            <span><i class="swatch" style="background:#facc15"></i>游商小队</span>
+            <span><i class="swatch" style="background:#f87171"></i>Boss</span>
+            <span><i class="swatch" style="background:#fb923c"></i>玩家/开洞</span>
+            <span><i class="swatch" style="background:#bae6fd"></i>风场矢量</span>
+            <span><i class="swatch" style="background:#fde047"></i>地形雷暴</span>
+            <span><i class="swatch" style="background:#e2e8f0"></i>高寒山脊</span>
+            <span><i class="swatch" style="background:#fb7185"></i>迁徙路线</span>
+            <span><i class="swatch" style="background:#94a3b8"></i>废弃旧址</span>
+          </div>
+        </div>
+
+        <div>
+          <div class="card">
+            <h3>物理世界交互（无假涌现按钮 · 全由底层机制自然演化）</h3>
+            <div class="row-wrap">
+              <button id="btn-move-player" class="btn primary">🚶 移动玩家至此格</button>
+              <button id="btn-open-breach" class="btn danger">⛏ 在此格破壁开洞</button>
+              <button id="btn-seal-breach" class="btn">🧱 用 Beta 封洞</button>
+              <button id="btn-scan-key" class="btn">🔔 主动音叉扫描 (R=3)</button>
+            </div>
+            <div class="row-wrap">
+              <button id="btn-step-5" class="btn">⏩ 推进 +5 微时间片</button>
+              <button id="btn-step-25" class="btn">⏭ 推进 +25 微时间片</button>
+              <button id="btn-world-era" class="btn danger">☠ 死亡跨世 (70–150年)</button>
+              <button id="btn-upgrade-pin" class="btn">🔧 升级营地钉板 (T2)</button>
+              <button id="btn-unlock-frac" class="btn">⚗ 解锁/自建分馏仪</button>
+            </div>
+            <div id="world-inspector" class="kv-grid"></div>
+          </div>
+
+          <div class="card">
+            <h3>真实生态指标 · 6 通道端倪 &amp; 自然涌现编年史</h3>
+            <div id="eco-metrics-view" class="kv-grid" style="margin-bottom: 8px"></div>
+            <div id="clues-view" class="kv-grid"></div>
+            <div id="legends-view" style="margin-top: 8px; color: var(--muted)"></div>
+          </div>
+
+          <div class="card" id="town-adapter-card">
+            <h3>🏘 城镇后勤、民俗与 Lira 罗盘预览 (SettlementTownAdapter)</h3>
+            <div class="row-wrap">
+              <button id="btn-town-inquire" class="btn primary">📜 向遗文院考证附近遗迹</button>
+            </div>
+            <div id="town-adapter-view"></div>
+          </div>
+
+          <div class="card">
+            <h3>世界模拟事件日志</h3>
+            <div id="world-log" class="log-box"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: 连续行军 & 侧翼战棋 -->
+      <section id="panel-march" class="tab-panel">
+        <div class="card">
+          <h2>6×9 连续行军战场（1 格 = 1 km = 18 行 · 清屏 3–4 回跨 1 格）</h2>
+          <div class="row-wrap">
+            <button id="btn-march-preset-boss" class="btn active">路线1: 外围 → Boss → 城镇</button>
+            <button id="btn-march-preset-clamp" class="btn">路线2: 贴脸防线安全锁测试</button>
+            <button id="btn-march-preset-flank" class="btn">路线3: 堵墙侧翼 3 步挤出</button>
+          </div>
+          <div class="march-grid-wrap">
+            <div id="march-grid" class="march-grid"></div>
+            <div id="town-overlay" class="town-overlay">
+              <b>🏘 已硬刹车切入独立城镇页面（`settlement_town`）</b>：
+              <span id="town-name"></span>（不再于街道强刷小怪）。
+              <button id="btn-leave-town" class="btn primary" style="margin-left: 8px">离开城镇继续行军</button>
+            </div>
+          </div>
+          <div class="legend-strip">
+            <span>点击敌方格可秒杀目标</span>
+            <span><i class="swatch" style="background:#fb923c"></i>侧翼 1 回合预告信标 (col=0/5, row∈[1,4])</span>
+            <span><i class="swatch" style="background:#4fd1c5"></i>row=8 我方防线</span>
+          </div>
+        </div>
+
+        <div>
+          <div class="card">
+            <h3>行军引擎步进控制</h3>
+            <div class="row-wrap">
+              <button id="btn-march-step" class="btn primary">▶ 执行本回合步进</button>
+              <button id="btn-march-clear-surge" class="btn">⚡ 一键清屏赶路 (4~6 行)</button>
+              <button id="btn-march-flank" class="btn">⚠ 预约左右侧翼 ×2</button>
+              <button id="btn-march-reset" class="btn">⟲ 重装当前路线</button>
+            </div>
+            <div id="march-telemetry" class="kv-grid"></div>
+          </div>
+
+          <div class="card">
+            <h3>⚔ Phase 4 战斗桥接预览 (CombatMarchAdapter)</h3>
+            <div class="row-wrap">
+              <button id="btn-adapter-hit-check" class="btn primary">⚡ 测试软抗性/反应结算</button>
+              <button id="btn-adapter-commit-exit" class="btn">🏁 写回 ExitCellContract 至大地图</button>
+            </div>
+            <div id="combat-adapter-view" class="kv-grid"></div>
+          </div>
+
+          <div class="card">
+            <h3>连续行军实时日志</h3>
+            <div id="march-log" class="log-box"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: 0-1 BFS 防死锁 & 元素机制沙盒 -->
+      <section id="panel-sandbox" class="tab-panel">
+        <div class="card">
+          <h2>6×8 微地形子块 &amp; 0-1 BFS 最小开凿修正（3 段拼接 = 18 行/格）</h2>
+          <div class="row-wrap">
+            <span>画笔：</span>
+            <button class="btn active" data-brush="ruin_wall">遗迹墙</button>
+            <button class="btn" data-brush="crystal_vein">晶脉柱</button>
+            <button class="btn" data-brush="destructible_pillar">可碎柱</button>
+            <button class="btn" data-brush="water_channel">浅水渠</button>
+            <button class="btn" data-brush="open_ground">空地</button>
+            <button class="btn" data-brush="shelter_2x2">2×2 保护营地</button>
+          </div>
+          <div class="row-wrap">
+            <button id="btn-bfs-random" class="btn">🎲 随机高密障碍 + 2×2 营地</button>
+            <button id="btn-bfs-wall" class="btn danger">🧱 构造横墙死锁反例</button>
+            <button id="btn-bfs-solve" class="btn primary">🧭 执行 0-1 BFS 最小开凿</button>
+            <button id="btn-bfs-stress" class="btn">🧪 运行 500 次随机压测</button>
+          </div>
+          <div id="bfs-grid" class="bfs-grid"></div>
+          <div id="bfs-badges" class="badge-row"></div>
+          <div id="bfs-stress-msg" style="color: var(--muted); font-size: 12px"></div>
+        </div>
+
+        <div>
+          <div class="card">
+            <h3>7 敌人元素 × 10 弹珠通道 软抗性矩阵（地板 0.65x · 严禁 0x 免疫）</h3>
+            <div style="overflow-x: auto">
+              <table id="elem-matrix" class="elem-table"></table>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>元素反应 · 环境共振 · 串频劫持 &amp; 零位移交互测试器</h3>
+            <div class="row-wrap">
+              <label>敌人属性
+                <select id="sb-enemy-elem">
+                  <option value="none">none</option>
+                  <option value="pyro">pyro</option>
+                  <option value="cryo">cryo</option>
+                  <option value="lightning">lightning</option>
+                  <option value="venom">venom</option>
+                  <option value="alpha_resonant">alpha_resonant</option>
+                  <option value="beta_inert" selected>beta_inert</option>
+                </select>
+              </label>
+              <label>已附着元素
+                <select id="sb-attached">
+                  <option value="none">无</option>
+                  <option value="venom" selected>venom</option>
+                  <option value="pyro+cryo">pyro + cryo</option>
+                </select>
+              </label>
+              <label>入弹通道
+                <select id="sb-channel">
+                  <option value="pyro" selected>pyro</option>
+                  <option value="cryo">cryo</option>
+                  <option value="lightning">lightning</option>
+                  <option value="venom">venom</option>
+                  <option value="pierce">pierce</option>
+                  <option value="scatter">scatter</option>
+                  <option value="wind">wind</option>
+                  <option value="laser">laser</option>
+                </select>
+              </label>
+            </div>
+            <div class="row-wrap">
+              <label><input type="checkbox" id="sb-env-water" /> water_channel</label>
+              <label><input type="checkbox" id="sb-env-storm" /> 雷暴</label>
+              <label><input type="checkbox" id="sb-env-spore" checked /> sporeMist≥0.5</label>
+              <label><input type="checkbox" id="sb-env-alpha-partner" checked /> 同场存在 alpha_resonant (测魔石人劫持)</label>
+            </div>
+            <div class="row-wrap">
+              <button id="btn-sb-eval" class="btn primary">⚡ 计算反应、零位移硬直与串频劫持</button>
+            </div>
+            <div id="sb-result" class="log-box"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: 逻辑质检 & 可追溯编年史 -->
+      <section id="panel-audit" class="tab-panel">
+        <div>
+          <div class="card">
+            <h2>12 项合理性 / 因果逻辑自动质检台</h2>
+            <div class="row-wrap">
+              <button id="btn-run-audit" class="btn primary">🔍 执行全量合理性质检</button>
+              <button id="btn-audit-3eras" class="btn">⏭ 演进 3 世并生成百年编年史</button>
+              <span id="audit-verdict" class="badge pass">PASS 12/12</span>
+            </div>
+            <div id="audit-checks-list"></div>
+          </div>
+
+          <div class="card">
+            <h3>🧠 常识认知传承矩阵 &amp; 传奇 / 挖掘队状态</h3>
+            <div id="knowledge-legend-view" class="story-digest"></div>
+          </div>
+
+          <div class="card">
+            <h3>📖 故事化百年纪年书（逐条绑定因果链 [事件 ← 前因]）</h3>
+            <div id="story-digest-view" class="story-digest"></div>
+          </div>
+        </div>
+
+        <div>
+          <div class="card">
+            <h3>🔗 可追溯因果事件图谱 &amp; 原始量化证据</h3>
+            <div id="causal-events-list" class="causal-list"></div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <script type="module" src="/tools/world_march_lab/main.js"></script>
+  </body>
+</html>

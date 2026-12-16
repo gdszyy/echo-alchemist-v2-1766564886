@@ -1,0 +1,817 @@
+{
+  "generated_by": "req-harvester",
+  "total_conversations": 41,
+  "total_user_turns": 244,
+  "total_human_direct_turns": 204,
+  "total_delegated_prompt_turns": 40,
+  "total_extracted_reqs": 288,
+  "conversations": [
+    {
+      "conv_id": "862449b6-9422-488b-ab73-0495f2c58c62",
+      "conv_title": "🎮 回响炼金师玩法总控",
+      "archived": false,
+      "create_time": "2026-12-05T03:45:24.251729Z",
+      "tags": [],
+      "parent_conversation_id": "",
+      "root_conversation_id": "862449b6-9422-488b-ab73-0495f2c58c62",
+      "user_turn_count": 116,
+      "human_direct_turn_count": 116,
+      "delegated_prompt_turn_count": 0,
+      "extracted_req_count": 188,
+      "human_direct_req_count": 188,
+      "delegated_prompt_req_count": 0
+    },
+    {
+      "conv_id": "483de501-24dd-4801-a9bb-0becf24a6aa5",
+      "conv_title": "Echo Alchemist · 沉浸式场景化 UI 美术基调定标 Swarm",
+      "archived": false,
+      "create_time": "2026-12-08T04:50:19.679764300Z",
+      "tags": [
+        "echo-alchemist",
+        "immersive-ui",
+        "art-benchmark",
+        "deepseek-swarm"
+      ],
+      "parent_conversation_id": "",
+      "root_conversation_id": "483de501-24dd-4801-a9bb-0becf24a6aa5",
+      "user_turn_count": 1,
+      "human_direct_turn_count": 0,
+      "delegated_prompt_turn_count": 1,
+      "extracted_req_count": 1,
+      "human_direct_req_count": 0,
+      "delegated_prompt_req_count": 1
+    },
+    {
+      "conv_id": "765a52c8-3f5f-440d-af20-00bc24cfbb62",
+      "conv_title": "🎮 ↳ 百关剧情与世界观设计",
+      "archived": false,
+      "create_time": "2026-12-08T04:59:29.734069300Z",
+      "tags": [
+        "echo-alchemist",
+        "story-worldbuilding",
+        "campaign-100f"
+      ],
+      "parent_conversation_id": "",
+      "root_conversation_id": "765a52c8-3f5f-440d-af20-00bc24cfbb62",
+      "user_turn_count": 25,
+      "human_direct_turn_count": 24,
+      "delegated_prompt_turn_count": 1,
+      "extracted_req_count": 29,
+      "human_direct_req_count": 28,
+      "delegated_prompt_req_count": 1
+    },
+    {
+      "conv_id": "f8df3aba-be52-4959-a5a0-ae1ab23e398b",
+      "conv_title": "《回响炼金师》动态生态×地质热对流×传说传播×圈层重构专项 Swarm",
+      "archived": false,
+      "create_time": "2026-12-08T06:32:01.047755700Z",
+      "tags": [
+        "swarm",
+        "echo-alchemist",
+        "world-design"
+      ],
+      "parent_conversation_id": "",
+      "root_conversation_id": "f8df3aba-be52-4959-a5a0-ae1ab23e398b",
+      "user_turn_count": 2,
+      "human_direct_turn_count": 1,
+      "delegated_prompt_turn_count": 1,
+      "extracted_req_count": 2,
+      "human_direct_req_count": 1,
+      "delegated_prompt_req_count": 1
+    },
+    {
+      "conv_id": "013d232b-71eb-4baa-9cb6-93bddd5bf06c",
+      "conv_title": "《Echo Alchemist》动态生态专项 · Opus 独立异构验收",
+      "archived": false,
+      "create_time": "2026-12-08T06:42:24.586036Z",
+      "tags": [
+        "verification",
+        "opus",
+        "echo-alchemist"
+      ],
+      "parent_conversation_id": "",
+      "root_conversation_id": "013d232b-71eb-4baa-9cb6-93bddd5bf06c",
+      "user_turn_count": 1,
+      "human_direct_turn_count": 0,
+      "delegated_prompt_turn_count": 1,
+      "extracted_req_count": 1,
+      "human_direct_req_count": 0,
+      "delegated_prompt_req_count": 1
+    },
+    {
+      "conv_id": "6a2b31af-b41b-4762-9238-c0e36e46abd8",
+      "conv_title": "《Echo Alchemist》动态生态专项 · Opus 独立异构验收（Round 2）",
+      "archived": false,
+      "create_time": "2026-12-08T06:58:40.081275100Z",
+      "tags": [
+        "verification",
+        "opus",
+        "echo-alchemist",
+        "round-2"
+      ],
+      "parent_conversation_id": "",
+      "root_conversation_id": "6a2b31af-b41b-4762-9238-c0e36e46abd8",
+      "user_turn_count": 1,
+      "human_direct_turn_count": 0,
+      "delegated_prompt_turn_count": 1,
+      "extracted_req_count": 1,
+      "human_direct_req_count": 0,
+      "delegated_prompt_req_count": 1
+    },
+    {
+      "conv_id": "babfbfaa-f74d-4bc4-b002-80f67ca96ad8",
+      "conv_title": "《Echo Alchemist》动态生态专项 · Opus 独立异构验收（Round 3）",
+      "archived": false,
+      "create_time": "2026-12-08T07:21:09.372945200Z",
+      "tags": [
+        "verification",
+        "opus",
+        "echo-alchemist",
+        "round-3"
+      ],
+      "parent_conversation_id": "",
+      "root_conversation_id": "babfbfaa-f74d-4bc4-b002-80f67ca96ad8",
+      "user_turn_count": 1,
+      "human_direct_turn_count": 0,
+      "delegated_prompt_turn_count": 1,
+      "extracted_req_count": 1,
+      "human_direct_req_count": 0,
+      "delegated_prompt_req_count": 1
+    },
+    {
+      "conv_id": "6f126802-2833-4930-94f4-103def894803",
+      "conv_title": "《Echo Alchemist》动态生态专项 · Opus 独立异构验收（Round 4）",
+      "archived": false,
+      "create_time": "2026-12-08T07:41:38.055079200Z",
+      "tags": [
+        "verification",
+        "opus",
+        "echo-alchemist",
+        "round-4"
+      ],
+      "parent_conversation_id": "",
+      "root_conversation_id": "6f126802-2833-4930-94f4-103def894803",
+      "user_turn_count": 1,
+      "human_direct_turn_count": 0,
+      "delegated_prompt_turn_count": 1,
+      "extracted_req_count": 1,
+      "human_direct_req_count": 0,
+      "delegated_prompt_req_count": 1
+    },
+    {
+      "conv_id": "9900bd5e-04cc-475c-892a-707a01dc560d",
+      "conv_title": "《回响炼金师》空间行军×生态寻Boss×机制怪×地形场景系统专家 Swarm",
+      "archived": false,
+      "create_time": "2026-12-08T10:21:00.245126500Z",
+      "tags": [
+        "swarm",
+        "echo-alchemist",
+        "world-march",
+        "system-experts"
+      ],
+      "parent_conversation_id": "",
+      "root_conversation_id": "9900bd5e-04cc-475c-892a-707a01dc560d",
+      "user_turn_count": 1,
+      "human_direct_turn_count": 0,
+      "delegated_prompt_turn_count": 1,
+      "extracted_req_count": 1,
+      "human_direct_req_count": 0,
+      "delegated_prompt_req_count": 1
+    },
+    {
+      "conv_id": "50422a5f-b0ad-4dcd-80f6-bd56b1709578",
+      "conv_title": "《Echo Alchemist》空间行军与系统专家专项 · Opus 独立异构验收",
+      "archived": true,
+      "create_time": "2026-12-08T10:26:52.599566600Z",
+      "tags": [
+        "verification",
+        "opus",
+        "echo-alchemist",
+        "world-march"
+      ],
+      "parent_conversation_id": "",
+      "root_conversation_id": "50422a5f-b0ad-4dcd-80f6-bd56b1709578",
+      "user_turn_count": 1,
+      "human_direct_turn_count": 0,
+      "delegated_prompt_turn_count": 1,
+      "extracted_req_count": 1,
+      "human_direct_req_count": 0,
+      "delegated_prompt_req_count": 1
+    },
+    {
+      "conv_id": "862ca46d-211d-4faa-a19d-fcc9a85abca1",
+      "conv_title": "《Echo Alchemist》空间行军与系统专家专项 · Opus 独立异构验收",
+      "archived": true,
+      "create_time": "2026-12-08T10:31:33.548878Z",
+      "tags": [
+        "verification",
+        "opus",
+        "echo-alchemist",
+        "world-march"
+      ],
+      "parent_conversation_id": "",
+      "root_conversation_id": "862ca46d-211d-4faa-a19d-fcc9a85abca1",
+      "user_turn_count": 1,
+      "human_direct_turn_count": 0,
+      "delegated_prompt_turn_count": 1,
+      "extracted_req_count": 1,
+      "human_direct_req_count": 0,
+      "delegated_prompt_req_count": 1
+    },
+    {
+      "conv_id": "12141e4f-cc1d-4a0b-96d5-bb62d9b5803c",
+      "conv_title": "《Echo Alchemist》空间行军与系统专家专项 · Opus 独立异构验收（重试）",
+      "archived": false,
+      "create_time": "2026-12-08T11:38:46.055883300Z",
+      "tags": [
+        "verification",
+        "opus",
+        "echo-alchemist",
+        "world-march",
+        "retry"
+      ],
+      "parent_conversation_id": "",
+      "root_conversation_id": "12141e4f-cc1d-4a0b-96d5-bb62d9b5803c",
+      "user_turn_count": 1,
+      "human_direct_turn_count": 0,
+      "delegated_prompt_turn_count": 1,
+      "extracted_req_count": 1,
+      "human_direct_req_count": 0,
+      "delegated_prompt_req_count": 1
+    },
+    {
+      "conv_id": "c2ba931e-852c-44c3-8ad4-54e320fef029",
+      "conv_title": "《Echo Alchemist》空间行军与系统专家专项 · Gemini 4 Neon 独立异构验收",
+      "archived": false,
+      "create_time": "2026-12-08T11:42:17.800124200Z",
+      "tags": [
+        "verification",
+        "gemini-4-neon-high",
+        "echo-alchemist",
+        "world-march"
+      ],
+      "parent_conversation_id": "",
+      "root_conversation_id": "c2ba931e-852c-44c3-8ad4-54e320fef029",
+      "user_turn_count": 1,
+      "human_direct_turn_count": 0,
+      "delegated_prompt_turn_count": 1,
+      "extracted_req_count": 1,
+      "human_direct_req_count": 0,
+      "delegated_prompt_req_count": 1
+    },
+    {
+      "conv_id": "c3bb5ab0-046f-4f9e-adff-cf28fbea5886",
+      "conv_title": "Echo Alchemist 概念全量独立验收 & 整套UI开工准入审计",
+      "archived": false,
+      "create_time": "2026-12-09T11:29:21.234643400Z",
+      "tags": [
+        "independent-audit",
+        "concept-bible",
+        "ui-readiness"
+      ],
+      "parent_conversation_id": "",
+      "root_conversation_id": "c3bb5ab0-046f-4f9e-adff-cf28fbea5886",
+      "user_turn_count": 3,
+      "human_direct_turn_count": 2,
+      "delegated_prompt_turn_count": 1,
+      "extracted_req_count": 1,
+      "human_direct_req_count": 0,
+      "delegated_prompt_req_count": 1
+    },
+    {
+      "conv_id": "b0587c8e-da4c-4de1-9726-d3cb3b219428",
+      "conv_title": "🎮 ↳ 体素3D像素与弹珠实机",
+      "archived": false,
+      "create_time": "2026-12-09T14:09:30.069628200Z",
+      "tags": [
+        "voxel-3d-pixel",
+        "pss-methodology",
+        "art-direction",
+        "exploration"
+      ],
+      "parent_conversation_id": "",
+      "root_conversation_id": "b0587c8e-da4c-4de1-9726-d3cb3b219428",
+      "user_turn_count": 15,
+      "human_direct_turn_count": 14,
+      "delegated_prompt_turn_count": 1,
+      "extracted_req_count": 8,
+      "human_direct_req_count": 7,
+      "delegated_prompt_req_count": 1
+    },
+    {
+      "conv_id": "9ac763cb-4a22-4f07-9cea-cae767c4a810",
+      "conv_title": "🎮 ├─3·执｜SS-0 Sprite-Stacking 内核与契约总闸 Swarm",
+      "archived": false,
+      "create_time": "2026-12-09T15:20:46.693504900Z",
+      "tags": [
+        "sprite-stacking",
+        "wave-0",
+        "echo-alchemist"
+      ],
+      "parent_conversation_id": "",
+      "root_conversation_id": "9ac763cb-4a22-4f07-9cea-cae767c4a810",
+      "user_turn_count": 1,
+      "human_direct_turn_count": 0,
+      "delegated_prompt_turn_count": 1,
+      "extracted_req_count": 1,
+      "human_direct_req_count": 0,
+      "delegated_prompt_req_count": 1
+    },
+    {
+      "conv_id": "0f2aeb8b-6706-40e1-8518-117a28838e81",
+      "conv_title": "🎮 ├─4·执｜SS-1 核心黑箱装置与 st01 工坊 Swarm",
+      "archived": false,
+      "create_time": "2026-12-09T16:04:35.921734100Z",
+      "tags": [
+        "sprite-stacking",
+        "wave-1",
+        "echo-alchemist"
+      ],
+      "parent_conversation_id": "",
+      "root_conversation_id": "0f2aeb8b-6706-40e1-8518-117a28838e81",
+      "user_turn_count": 4,
+      "human_direct_turn_count": 3,
+      "delegated_prompt_turn_count": 1,
+      "extracted_req_count": 3,
+      "human_direct_req_count": 2,
+      "delegated_prompt_req_count": 1
+    },
+    {
+      "conv_id": "dc2cd209-f4d7-46d8-83ca-cd2d927bb8f0",
+      "conv_title": "🎮 ├─5·执｜SS-2 实机敌人全谱系与 2A 冷边 Swarm",
+      "archived": false,
+      "create_time": "2026-12-09T16:04:42.064978200Z",
+      "tags": [
+        "sprite-stacking",
+        "wave-1",
+        "echo-alchemist"
+      ],
+      "parent_conversation_id": "",
+      "root_conversation_id": "dc2cd209-f4d7-46d8-83ca-cd2d927bb8f0",
+      "user_turn_count": 2,
+      "human_direct_turn_count": 1,
+      "delegated_prompt_turn_count": 1,
+      "extracted_req_count": 1,
+      "human_direct_req_count": 0,
+      "delegated_prompt_req_count": 1
+    },
+    {
+      "conv_id": "a30c94f4-66cb-4bc6-b690-65246ee4225d",
+      "conv_title": "🎮 ├─6·执｜SS-3 弹珠展示态与战斗子弹 VFX Swarm",
+      "archived": false,
+      "create_time": "2026-12-09T16:04:48.202334200Z",
+      "tags": [
+        "sprite-stacking",
+        "wave-1",
+        "echo-alchemist"
+      ],
+      "parent_conversation_id": "",
+      "root_conversation_id": "a30c94f4-66cb-4bc6-b690-65246ee4225d",
+      "user_turn_count": 2,
+      "human_direct_turn_count": 1,
+      "delegated_prompt_turn_count": 1,
+      "extracted_req_count": 1,
+      "human_direct_req_count": 0,
+      "delegated_prompt_req_count": 1
+    },
+    {
+      "conv_id": "b72e7389-45b8-4249-a2a5-d961aff13c52",
+      "conv_title": "🎮 ├─7·执｜SS-S1 行军微地形与四层考古地层 Swarm",
+      "archived": false,
+      "create_time": "2026-12-09T16:04:54.356421100Z",
+      "tags": [
+        "sprite-stacking",
+        "wave-1",
+        "echo-alchemist"
+      ],
+      "parent_conversation_id": "",
+      "root_conversation_id": "b72e7389-45b8-4249-a2a5-d961aff13c52",
+      "user_turn_count": 2,
+      "human_direct_turn_count": 1,
+      "delegated_prompt_turn_count": 1,
+      "extracted_req_count": 1,
+      "human_direct_req_count": 0,
+      "delegated_prompt_req_count": 1
+    },
+    {
+      "conv_id": "476d4008-3159-4b37-a514-9e6fae53bc92",
+      "conv_title": "🎮 ├─8·执｜SS-PoC 1屏 Vertical Slice 总联调 Swarm",
+      "archived": false,
+      "create_time": "2026-12-09T17:02:41.260055Z",
+      "tags": [
+        "sprite-stacking",
+        "wave-2-poc",
+        "echo-alchemist"
+      ],
+      "parent_conversation_id": "",
+      "root_conversation_id": "476d4008-3159-4b37-a514-9e6fae53bc92",
+      "user_turn_count": 1,
+      "human_direct_turn_count": 0,
+      "delegated_prompt_turn_count": 1,
+      "extracted_req_count": 1,
+      "human_direct_req_count": 0,
+      "delegated_prompt_req_count": 1
+    },
+    {
+      "conv_id": "37783811-6d4f-4461-838f-ffa96f49ab05",
+      "conv_title": "🔬 ├─9·研｜RD-1 WebGL2 PBR 3D-Pixel 延迟渲染内核、大分辨率性能与光照实验室 Swarm",
+      "archived": false,
+      "create_time": "2026-12-09T17:55:15.635528900Z",
+      "tags": [
+        "echo-alchemist",
+        "rd-pbr-pixel",
+        "swarm",
+        "RD-1"
+      ],
+      "parent_conversation_id": "",
+      "root_conversation_id": "37783811-6d4f-4461-838f-ffa96f49ab05",
+      "user_turn_count": 1,
+      "human_direct_turn_count": 0,
+      "delegated_prompt_turn_count": 1,
+      "extracted_req_count": 1,
+      "human_direct_req_count": 0,
+      "delegated_prompt_req_count": 1
+    },
+    {
+      "conv_id": "97149312-2b90-4dab-af3f-864fb17d9e75",
+      "conv_title": "🔨 ├─10·研｜RD-2 高精度工坊 st01 三装置 PBR 实机光影与沉浸式3步构筑引导 Swarm",
+      "archived": false,
+      "create_time": "2026-12-09T17:55:17.704480800Z",
+      "tags": [
+        "echo-alchemist",
+        "rd-pbr-pixel",
+        "swarm",
+        "RD-2"
+      ],
+      "parent_conversation_id": "",
+      "root_conversation_id": "97149312-2b90-4dab-af3f-864fb17d9e75",
+      "user_turn_count": 1,
+      "human_direct_turn_count": 0,
+      "delegated_prompt_turn_count": 1,
+      "extracted_req_count": 1,
+      "human_direct_req_count": 0,
+      "delegated_prompt_req_count": 1
+    },
+    {
+      "conv_id": "57a27689-4427-4141-8124-08a7dd64a53e",
+      "conv_title": "🌋 ├─11·研｜RD-3 自然风貌 3D-Pixel 地形、概念高还原敌人 A/B 比稿与战斗引导 Swarm",
+      "archived": true,
+      "create_time": "2026-12-09T17:55:19.780657500Z",
+      "tags": [
+        "echo-alchemist",
+        "rd-pbr-pixel",
+        "swarm",
+        "RD-3"
+      ],
+      "parent_conversation_id": "",
+      "root_conversation_id": "57a27689-4427-4141-8124-08a7dd64a53e",
+      "user_turn_count": 1,
+      "human_direct_turn_count": 0,
+      "delegated_prompt_turn_count": 1,
+      "extracted_req_count": 1,
+      "human_direct_req_count": 0,
+      "delegated_prompt_req_count": 1
+    },
+    {
+      "conv_id": "5c3f8744-6579-428f-a982-489a63de0ac3",
+      "conv_title": "🌋 ├─11·研｜RD-3 自然风貌 3D-Pixel 地形、概念高还原敌人 A/B 比稿与战斗引导 Swarm",
+      "archived": false,
+      "create_time": "2026-12-09T18:04:12.567002100Z",
+      "tags": [
+        "echo-alchemist",
+        "rd-pbr-pixel",
+        "swarm",
+        "RD-3"
+      ],
+      "parent_conversation_id": "",
+      "root_conversation_id": "5c3f8744-6579-428f-a982-489a63de0ac3",
+      "user_turn_count": 1,
+      "human_direct_turn_count": 0,
+      "delegated_prompt_turn_count": 1,
+      "extracted_req_count": 1,
+      "human_direct_req_count": 0,
+      "delegated_prompt_req_count": 1
+    },
+    {
+      "conv_id": "bbdbb87e-bb20-4dce-8d2b-69c2a152fbf6",
+      "conv_title": "🔨 ├─12·精修｜RD-2B 工坊接入 world_sim 全岛程序化实景地貌与材质打磨 Swarm",
+      "archived": false,
+      "create_time": "2026-12-10T00:18:08.252913600Z",
+      "tags": [
+        "echo-alchemist",
+        "rd-pbr-pixel",
+        "swarm",
+        "RD-2B"
+      ],
+      "parent_conversation_id": "",
+      "root_conversation_id": "bbdbb87e-bb20-4dce-8d2b-69c2a152fbf6",
+      "user_turn_count": 3,
+      "human_direct_turn_count": 2,
+      "delegated_prompt_turn_count": 1,
+      "extracted_req_count": 3,
+      "human_direct_req_count": 2,
+      "delegated_prompt_req_count": 1
+    },
+    {
+      "conv_id": "377b9eb0-0a0c-40da-9724-0c85d833e469",
+      "conv_title": "🎯 ├─13·精修｜RD-4 真实玩法 6列弹球反弹×晶石机关×炼金炮台 3D-Pixel 战斗切片 Swarm",
+      "archived": false,
+      "create_time": "2026-12-10T00:18:10.329972500Z",
+      "tags": [
+        "echo-alchemist",
+        "rd-pbr-pixel",
+        "swarm",
+        "RD-4"
+      ],
+      "parent_conversation_id": "",
+      "root_conversation_id": "377b9eb0-0a0c-40da-9724-0c85d833e469",
+      "user_turn_count": 2,
+      "human_direct_turn_count": 1,
+      "delegated_prompt_turn_count": 1,
+      "extracted_req_count": 1,
+      "human_direct_req_count": 0,
+      "delegated_prompt_req_count": 1
+    },
+    {
+      "conv_id": "ab0c2cd7-5b71-4188-b231-54a526363b01",
+      "conv_title": "🍌 ├─14·调研｜RD-5 Nano Banana 3 引擎能力(法线深度/分层SVG/拆层)融入管线调研与原型 Swarm",
+      "archived": false,
+      "create_time": "2026-12-10T00:18:12.398342100Z",
+      "tags": [
+        "echo-alchemist",
+        "rd-pbr-pixel",
+        "swarm",
+        "RD-5"
+      ],
+      "parent_conversation_id": "",
+      "root_conversation_id": "ab0c2cd7-5b71-4188-b231-54a526363b01",
+      "user_turn_count": 1,
+      "human_direct_turn_count": 0,
+      "delegated_prompt_turn_count": 1,
+      "extracted_req_count": 1,
+      "human_direct_req_count": 0,
+      "delegated_prompt_req_count": 1
+    },
+    {
+      "conv_id": "a44907b0-7652-4a7e-8eb0-d5a44cd569e0",
+      "conv_title": "🎰 ├─15·对齐｜RD-6 BP-01 腔体研磨钉盘 Plinko 3D-Pixel 切片与冷青冷凝光影 Swarm",
+      "archived": false,
+      "create_time": "2026-12-10T00:28:42.525694400Z",
+      "tags": [
+        "echo-alchemist",
+        "rd-pbr-pixel",
+        "swarm",
+        "RD-6"
+      ],
+      "parent_conversation_id": "",
+      "root_conversation_id": "a44907b0-7652-4a7e-8eb0-d5a44cd569e0",
+      "user_turn_count": 1,
+      "human_direct_turn_count": 0,
+      "delegated_prompt_turn_count": 1,
+      "extracted_req_count": 1,
+      "human_direct_req_count": 0,
+      "delegated_prompt_req_count": 1
+    },
+    {
+      "conv_id": "043b4336-b010-44bd-9ba3-ed1a9726a346",
+      "conv_title": "WM-1 世界模拟中间层调研 Swarm",
+      "archived": false,
+      "create_time": "2026-12-10T03:45:05.892944800Z",
+      "tags": [
+        "world-meso",
+        "swarm",
+        "research"
+      ],
+      "parent_conversation_id": "",
+      "root_conversation_id": "043b4336-b010-44bd-9ba3-ed1a9726a346",
+      "user_turn_count": 1,
+      "human_direct_turn_count": 0,
+      "delegated_prompt_turn_count": 1,
+      "extracted_req_count": 1,
+      "human_direct_req_count": 0,
+      "delegated_prompt_req_count": 1
+    },
+    {
+      "conv_id": "5b198e54-0971-400f-84ee-8d73785da6d5",
+      "conv_title": "🎮 ↳ RD-7 弹珠台敌人定型",
+      "archived": false,
+      "create_time": "2026-12-10T04:07:28.846325500Z",
+      "tags": [
+        "echo-alchemist",
+        "rd-pbr-pixel",
+        "swarm",
+        "RD-7"
+      ],
+      "parent_conversation_id": "",
+      "root_conversation_id": "5b198e54-0971-400f-84ee-8d73785da6d5",
+      "user_turn_count": 22,
+      "human_direct_turn_count": 21,
+      "delegated_prompt_turn_count": 1,
+      "extracted_req_count": 17,
+      "human_direct_req_count": 16,
+      "delegated_prompt_req_count": 1
+    },
+    {
+      "conv_id": "5e3ea176-0444-473d-a02c-efdc4dac8aac",
+      "conv_title": "🗺️ ├─16·迭代｜RD-7 Round 2 连续地形×战斗行军走廊×跨模块收口与生图门槛诊断 Swarm",
+      "archived": false,
+      "create_time": "2026-12-10T04:54:04.076990Z",
+      "tags": [
+        "echo-alchemist",
+        "rd-pbr-pixel",
+        "rd7-terrain",
+        "swarm",
+        "round2"
+      ],
+      "parent_conversation_id": "",
+      "root_conversation_id": "5e3ea176-0444-473d-a02c-efdc4dac8aac",
+      "user_turn_count": 5,
+      "human_direct_turn_count": 4,
+      "delegated_prompt_turn_count": 1,
+      "extracted_req_count": 1,
+      "human_direct_req_count": 0,
+      "delegated_prompt_req_count": 1
+    },
+    {
+      "conv_id": "0a736a9d-4aa0-4e76-8b80-99aba405644a",
+      "conv_title": "🎮 ↳ 回响炼金师模拟走查",
+      "archived": false,
+      "create_time": "2026-12-10T11:38:46.087829900Z",
+      "tags": [
+        "gameplay-polish",
+        "tabletop-playthrough",
+        "design-game-systems"
+      ],
+      "parent_conversation_id": "",
+      "root_conversation_id": "0a736a9d-4aa0-4e76-8b80-99aba405644a",
+      "user_turn_count": 12,
+      "human_direct_turn_count": 11,
+      "delegated_prompt_turn_count": 1,
+      "extracted_req_count": 4,
+      "human_direct_req_count": 3,
+      "delegated_prompt_req_count": 1
+    },
+    {
+      "conv_id": "36e64aad-567c-4654-9508-36f633b36f43",
+      "conv_title": "🎭 ├─17·表现层｜RD-7 敌人呼吸效果×分档血量受损×异常状态特效",
+      "archived": false,
+      "create_time": "2026-12-10T11:50:25.612539900Z",
+      "tags": [
+        "echo-alchemist",
+        "rd-pbr-pixel",
+        "RD-7",
+        "vfx-states"
+      ],
+      "parent_conversation_id": "",
+      "root_conversation_id": "36e64aad-567c-4654-9508-36f633b36f43",
+      "user_turn_count": 2,
+      "human_direct_turn_count": 1,
+      "delegated_prompt_turn_count": 1,
+      "extracted_req_count": 1,
+      "human_direct_req_count": 0,
+      "delegated_prompt_req_count": 1
+    },
+    {
+      "conv_id": "39216b7a-ac8a-40a6-b3f8-c9671e44bfe6",
+      "conv_title": "⚔️ ├─18·合体｜RD-8 统一WebGL2内核×自然走廊行军展开×全13怪方案B图腾与真战斗闭环竖切 Swarm",
+      "archived": false,
+      "create_time": "2026-12-10T17:42:26.722971Z",
+      "tags": [
+        "echo-alchemist",
+        "rd-pbr-pixel",
+        "swarm",
+        "RD-8"
+      ],
+      "parent_conversation_id": "",
+      "root_conversation_id": "39216b7a-ac8a-40a6-b3f8-c9671e44bfe6",
+      "user_turn_count": 1,
+      "human_direct_turn_count": 0,
+      "delegated_prompt_turn_count": 1,
+      "extracted_req_count": 1,
+      "human_direct_req_count": 0,
+      "delegated_prompt_req_count": 1
+    },
+    {
+      "conv_id": "d7c9bc4e-25c7-4518-a257-99f7d7a2cc51",
+      "conv_title": "🧬 ├─19·程序化｜RD-9A 3D像素×生物晶石结合生成管线（Codex Swarm）",
+      "archived": false,
+      "create_time": "2026-12-10T17:53:24.926051100Z",
+      "tags": [
+        "echo-alchemist",
+        "rd-pbr-pixel",
+        "RD-9A",
+        "procedural-bio-crystal",
+        "codex-swarm"
+      ],
+      "parent_conversation_id": "",
+      "root_conversation_id": "d7c9bc4e-25c7-4518-a257-99f7d7a2cc51",
+      "user_turn_count": 2,
+      "human_direct_turn_count": 1,
+      "delegated_prompt_turn_count": 1,
+      "extracted_req_count": 2,
+      "human_direct_req_count": 1,
+      "delegated_prompt_req_count": 1
+    },
+    {
+      "conv_id": "7a47cc08-0499-46b3-ba63-8fbf853b2a3b",
+      "conv_title": "💥 ├─20·技能动作｜RD-9B Boss与词条精英技能释放专属动作（Codex Swarm）",
+      "archived": false,
+      "create_time": "2026-12-10T17:53:27.010355100Z",
+      "tags": [
+        "echo-alchemist",
+        "rd-pbr-pixel",
+        "RD-9B",
+        "boss-skill-actions",
+        "codex-swarm"
+      ],
+      "parent_conversation_id": "",
+      "root_conversation_id": "7a47cc08-0499-46b3-ba63-8fbf853b2a3b",
+      "user_turn_count": 1,
+      "human_direct_turn_count": 0,
+      "delegated_prompt_turn_count": 1,
+      "extracted_req_count": 1,
+      "human_direct_req_count": 0,
+      "delegated_prompt_req_count": 1
+    },
+    {
+      "conv_id": "4a36bb56-3605-4559-83ad-19d6309c744f",
+      "conv_title": "🎮 ↳ 无人深空程序化生态调研",
+      "archived": false,
+      "create_time": "2026-12-11T01:28:50.191783Z",
+      "tags": [
+        "Echo游戏",
+        "RD-9A-v2",
+        "codex-swarm",
+        "执行对话"
+      ],
+      "parent_conversation_id": "",
+      "root_conversation_id": "4a36bb56-3605-4559-83ad-19d6309c744f",
+      "user_turn_count": 1,
+      "human_direct_turn_count": 0,
+      "delegated_prompt_turn_count": 1,
+      "extracted_req_count": 1,
+      "human_direct_req_count": 0,
+      "delegated_prompt_req_count": 1
+    },
+    {
+      "conv_id": "816e49dd-577d-45b0-9e37-303ba0900f80",
+      "conv_title": "🎮 ↳ 高差异生物科属×晶石方案",
+      "archived": false,
+      "create_time": "2026-12-11T01:29:02.755814200Z",
+      "tags": [
+        "Echo游戏",
+        "RD-9A-v2",
+        "codex-swarm",
+        "执行对话"
+      ],
+      "parent_conversation_id": "",
+      "root_conversation_id": "816e49dd-577d-45b0-9e37-303ba0900f80",
+      "user_turn_count": 1,
+      "human_direct_turn_count": 0,
+      "delegated_prompt_turn_count": 1,
+      "extracted_req_count": 1,
+      "human_direct_req_count": 0,
+      "delegated_prompt_req_count": 1
+    },
+    {
+      "conv_id": "ce6c9bce-07ae-4667-a212-f471f9a2f9d4",
+      "conv_title": "🎮 ↳ 晶石机械尼尔美学方案",
+      "archived": false,
+      "create_time": "2026-12-11T01:29:07.800781900Z",
+      "tags": [
+        "Echo游戏",
+        "RD-9A-v2",
+        "codex-swarm",
+        "执行对话"
+      ],
+      "parent_conversation_id": "",
+      "root_conversation_id": "ce6c9bce-07ae-4667-a212-f471f9a2f9d4",
+      "user_turn_count": 1,
+      "human_direct_turn_count": 0,
+      "delegated_prompt_turn_count": 1,
+      "extracted_req_count": 1,
+      "human_direct_req_count": 0,
+      "delegated_prompt_req_count": 1
+    },
+    {
+      "conv_id": "826fc3f5-c78f-46b9-99fb-42b8b6e504eb",
+      "conv_title": "🎮 ↳ 世界观晶石敌人正典方案",
+      "archived": false,
+      "create_time": "2026-12-11T01:29:11.914947600Z",
+      "tags": [
+        "Echo游戏",
+        "RD-9A-v2",
+        "codex-swarm",
+        "执行对话"
+      ],
+      "parent_conversation_id": "",
+      "root_conversation_id": "826fc3f5-c78f-46b9-99fb-42b8b6e504eb",
+      "user_turn_count": 1,
+      "human_direct_turn_count": 0,
+      "delegated_prompt_turn_count": 1,
+      "extracted_req_count": 1,
+      "human_direct_req_count": 0,
+      "delegated_prompt_req_count": 1
+    }
+  ]
+}

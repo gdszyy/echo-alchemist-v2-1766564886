@@ -27,8 +27,37 @@ export function resolvePerformanceOffset({ bpm, slot, role, articulation, random
     return Math.max(-bound, Math.min(bound, ms / 1000));
 }
 
-export function planGroove({ bar, section, profile, level, chord, random, guardLevel = 0 }) {
+export function planGroove({ bar, section, profile, level, chord, random, guardLevel = 0, harmonicContext }) {
     if (!level) return [];
+    if (harmonicContext) {
+        const drums = [];
+        const add = (slots,articulation,midi,velocity,gain) => {
+            for (const slot of slots) drums.push({slot,role:'perc',midi,velocity,gain,articulation,
+                textureId:midi===36?'warDrum':'metalSync',priority:slot===0?90:71,durationBeats:.26});
+        };
+        switch (profile.scene) {
+            case 'sanctuary':
+                if (level>=3 && !guardLevel) add([6,14],'rim',58,32,.08);
+                break;
+            case 'combat':
+                add(level>=3?[0,6,8,14]:[0,8],'frameDrum',67,76,.28);
+                if (level>=4) add([0,8],'timpani',36,84,.42);
+                break;
+            case 'boss_calm':
+                add([0,8],'timpani',36,82,.44);
+                if (level>=3) add([6],'gong',58,54,.2);
+                break;
+            case 'boss_rage':
+                add(profile.kickHalf?[0,8]:[0,4,8,12],'bassDrum',36,93,.48);
+                if (level>=2) add([6,14],'anvil',58,70,.18);
+                if ([1,9,13].includes(bar)) add([0],'cymbal',72,62,.14);
+        }
+        const sig=profile.sig;
+        if (sig?.tomRoll && bar%4===0) add([12,13,14,15],'timpani',36,73,.25);
+        if ((sig?.impactOnEnter || sig?.burstImpact) && bar===1) add([0],'gong',58,84,.33);
+        if (sig?.fxCycle && bar%sig.fxPeriod===0) add([10],'rim',58,64,.15);
+        return drums;
+    }
     const data = grooves[profile.scene];
     const notes = [];
     const index = ['A', "A'", 'B', 'Turn'].indexOf(section);
@@ -80,7 +109,12 @@ export function planGroove({ bar, section, profile, level, chord, random, guardL
     return notes;
 }
 
-export function planPhraseFill({ barInPhrase, level, profile, transitionState }) {
+export function planPhraseFill({ barInPhrase, level, profile, transitionState, harmonicContext }) {
+    if (harmonicContext) {
+        if (barInPhrase%4 || level<3 || transitionState.occupied || transitionState.guardLevel) return [];
+        return harmonicContext.at(15).pickup.map((midi,i)=>({role:'pluck',textureId:'ostinato',
+            slot:14+i,midi,articulation:'pluck',velocity:60+i*6,gain:.23,durationBeats:.2,priority:65,fill:true}));
+    }
     if (!level || barInPhrase % 4 || transitionState?.occupied || transitionState?.active) return [];
     const patterns = { 4: [12,13,14], 8: [12,13,14,15], 12: [13,14,15], 16: [8,9,10,11,12,13] };
     const slots = patterns[barInPhrase].slice(0, level === 1 ? 2 : level + 1);

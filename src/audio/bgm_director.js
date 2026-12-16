@@ -1,7 +1,12 @@
-import { LAYERS, resolveBgmProfile } from './bgm_profiles.js';
+import { LAYERS, resolveBgmProfile, resolveScoreContext } from './bgm_profiles.js';
+import { BgmTransitionBridge } from './bgm_transition_bridge.js';
+import { arrangeLead, LEAD_TIMBRE_PRESETS, gateLimit, getSharedHarmony } from './bgm_leitmotif.js';
 import { BgmTransitionScheduler } from './bgm_transitions.js';
 import { BgmTransientGuard } from './bgm_transient_guard.js';
 import { BgmPhrasePlanner } from './bgm_phrase.js';
+import { TRANSITION_RESERVE } from './bgm_voice_budget.js';
+import { LATE_TOLERANCE_SEC } from './bgm_transport.js';
+import { applyModernPerformance } from './bgm_modern_mix.js';
 
 const up = [0.15, 0.32, 0.5, 0.7, 0.88],
     down = [0.09, 0.24, 0.42, 0.61, 0.78];
@@ -53,23 +58,101 @@ export class BgmDirector {
         this.listeners = new Set();
         this.muted = new Set();
         this.solo = new Set();
+        this.pendingVoices = [];
+        this.scoreMode = this.transitionMode = 'legacy';
+        this.leadTimbre='relay';
+        this.bridge = new BgmTransitionBridge({transport,director:this,mix,sampler:voices.sampler});
+        this.core = this.drops = 0;
+        this.transitionNotes = this.transitionHits = this.transitionDrops = 0;
+        this.bindAheadSec = 2 * transport.schedulerIntervalMs / 1000;
         transport.onTick = (now) => {
             this.guard.update(now);
             mix.guardLevel = this.guard.current;
             mix.collectRoom(now);
+            if (this.scoreMode==='leitmotif' && !mix.depth.leadReverb) mix.depth.enableLead();
+            this.bridge.tick(now);
+            while (this.pendingVoices.length && this.pendingVoices[0].when <= now + this.bindAheadSec) {
+                const batch = this.pendingVoices[0];
+                // These slots already advanced nextSlot. Count a missed slot
+                // once, without replaying its attacks or its state commits.
+                if (batch.when < now - LATE_TOLERANCE_SEC) {
+                    this.pendingVoices.shift();
+                    transport.lateSlots++;
+                    for (const fx of batch.effects ?? []) this.missTransition(fx.note,fx.options);
+                    continue;
+                }
+                // Keep a pickup chord together until enough ended callbacks
+                // have arrived. Never wait past the last on-time pump.
+                const remaining = batch.when - now - transport.schedulerIntervalMs/1000;
+                if (remaining > LATE_TOLERANCE_SEC && batch.effects &&
+                    this.voices.allocator.transitionCount()+batch.effects.length > TRANSITION_RESERVE) break;
+                if (remaining > .010 && batch.notes &&
+                    batch.notes.length > this.voices.scoreSpace(batch.when,batch.notes)) break;
+                this.pendingVoices.shift();
+                for (const fx of batch.effects ?? []) this._playTransition(fx.note,fx.options);
+                if (batch.notes) this._playSlot(batch);
+            }
         };
         transport.onSlot = (slot, when) => this.slot(slot, when);
+        transport.hasGridCue = beat => {
+            for (const t of this.transitions.pending.values()) {
+                if (beat >= t.beat - t.lead && beat <= t.beat) return true;
+            }
+            return false;
+        };
         transport.onMissedSlot = (slot, when) => {
             const beat = slot / 4;
-            if (this.transitions.pending.has(beat)) {
+            if (this.transitions.pending.size) {
                 this.transitions.commitBoundary({ beat, when, late: true }, this);
             }
         };
     }
 
+    resolvePerformance(note,context) {
+        return this.mix.modern ? applyModernPerformance(note,context) : {...note};
+    }
+    setLeadTimbre(preset) {
+        if (this.transport.disposed || typeof preset!=='string' || !Object.hasOwn(LEAD_TIMBRE_PRESETS,preset))
+            return false;
+        this.leadTimbre=preset;
+        this.mix.setStagePreset(preset);
+        return true;
+    }
+    setScoreMode(mode,{transitionMode=mode==='leitmotif'?'seamless':'legacy',modulationSemis=0}={}) {
+        if (this.transport.disposed || !['legacy','leitmotif'].includes(mode) || modulationSemis!==0 ||
+            !['legacy','barCut','seamless'].includes(transitionMode)) return false;
+        this.bridge.cancel('modeChanged');
+        this.scoreMode=mode;
+        if (mode==='leitmotif') this.mix.depth.enableLead();
+        else this.mix.depth.disableLead();
+        this.transitionMode=transitionMode;
+        this.planner.setScoreMode(mode);
+        this.mix.refreshMixProfile();
+        this.barPlan=null;
+        this._publish('bgm:scoreMode',{scoreMode:mode,transitionMode,voiceEngine:this.voices.voiceEngine,
+            arrangement:this.mix.engine.sm?._musicController?.arrangement});
+        return true;
+    }
+    requestMusicalScene(target,options) { return this.bridge.request(target,options); }
+    getTransitionState() { return this.bridge.getState(); }
+    subscribeTransition(fn) { return this.bridge.subscribe(fn); }
+    commitMusicalScene(p,{when,beat,initial}) {
+        const {target,profile,from,generation,mixEndBeat}=p;
+        this.profile=profile;
+        this.sceneOptions={bossId:target.bossId,rage:profile.scene==='boss_rage'};
+        this.planner.setProfile(profile);
+        if (Number.isFinite(target.level)) this.setIntensityLevel(target.level,{immediate:true});
+        if (initial || !p.seamless) this.mix.setScene(profile,when);
+        else this.mix.applySceneMorph({from,to:profile,startBeat:beat,endBeat:mixEndBeat,
+            level:this.level,generation,transport:this.transport,impulse:p.impulse});
+        this.mix.engine.commitScoreProfile(profile,target);
+        if (this.scoreMode==='leitmotif' && (target.transitionMode ?? this.transitionMode)==='barCut')
+            this.mix.engine._syncDelay(when);
+    }
+
     setScene(key, options = {}, when = this.transport.ctx.currentTime) {
         this.sceneOptions = options;
-        this.profile = resolveBgmProfile(key, options);
+        this.profile = resolveScoreContext(resolveBgmProfile(key, options),{scoreMode:this.scoreMode});
         this.barPlan = null;
         this.planner.reset({ profile:this.profile });
         this.mix.setScene(this.profile, when);
@@ -109,6 +192,7 @@ export class BgmDirector {
     pauseVeil(on, when = this.transport.ctx.currentTime) {
         this.veil = !!on;
         this.mix.setVeil(this.veil, when);
+        if (!on) this.bridge.resume();
     }
     resolveAtBar(bar) {
         const beat = bar * 4;
@@ -134,7 +218,18 @@ export class BgmDirector {
         const next = this.transport.quantize(grid);
         if (next.beat < (this.cooldown.get(type) ?? -1)) return null;
         this.cooldown.set(type, next.beat + cooldown);
-        if (role?.startsWith('fx.')) return this.transitions.request(role, payload);
+        if (role?.startsWith('fx.')) {
+            const fx=this.transitions.request(role,payload);
+            if (fx && payload.targetBossProfile && this.scoreMode==='leitmotif' && !this.profile.hybridSafe) {
+                // Ownership is exclusive even on preflight failure. A veto
+                // must never turn into a legacy onBoss downbeat.
+                fx.bridgeOwned=true;
+                const handle=this.requestMusicalScene(
+                    {scene:'boss_calm',bossId:payload.targetBossProfile,landingBeat:fx.beat},{warning:fx});
+                if (!handle.accepted) this.transitions.cancelWarning(fx);
+            }
+            return fx;
+        }
         if (!role && type !== 'comboUp' && type !== 'multiBall') return this.guard.observe(payload);
         return this.transport.schedule(
             {
@@ -183,7 +278,7 @@ export class BgmDirector {
         };
         const [low, mid, hit] = p.velocity;
         if (s === 0) {
-            this.mix.space.gain.setTargetAtTime((p.send * LAYERS.wet[l]) / 0.2, when, 0.2);
+            this.mix.space.gain.setTargetAtTime((this.mix.targets.space * LAYERS.wet[l]) / 0.2, when, 0.2);
             play('bass', root, 4, LAYERS.drone[l] * (sanctuary ? 0.72 : 1), low, 'legato', 0, true);
             for (let i = 0; i < 3; i++) {
                 const interval = this.veil || !l ? [0, 7, 12][i] : chord.chord[i];
@@ -288,6 +383,45 @@ export class BgmDirector {
     _publish(type, data) {
         for (const fn of this.listeners) fn({ type, ...data });
     }
+
+    _pending(when) {
+        const last = this.pendingVoices.at(-1);
+        if (last?.when === when) return last;
+        const batch = {when};
+        this.pendingVoices.push(batch);
+        return batch;
+    }
+
+    playTransition(note,options) {
+        const { when } = options;
+        // A later pickup must not take the first ticket freed for the chord
+        // at the head of the queue, even if it enters the 120 ms horizon now.
+        if (!this.voices.offline &&
+            when > this.transport.ctx.currentTime + this.transport.schedulerIntervalMs/1000 + LATE_TOLERANCE_SEC &&
+            (this.voices.allocator.transitionCount() >= TRANSITION_RESERVE ||
+             this.pendingVoices.some(batch => batch.effects?.length && batch.when <= when))) {
+            const batch = this._pending(when);
+            (batch.effects ??= []).push({note,options});
+            return;
+        }
+        this._playTransition(note,options);
+    }
+
+    _playTransition(note,options) {
+        const voice = this.voices.scheduleNote(note,options);
+        this._recordTransition(note,options,voice);
+    }
+
+    missTransition(note,options) {
+        this._recordTransition(note,options,null);
+    }
+
+    _recordTransition(note,options,voice) {
+        this.transitionNotes++;
+        if (voice && !voice.fallbackReason) this.transitionHits++;
+        else this.transitionDrops++;
+        this._recordNote(note,voice,options.when,options.durationSec,0);
+    }
     getTextureDiagnostics() {
         const pos = this.planner.getPosition(this.transport.getPosition().bar);
         const active = [...this.voices.active];
@@ -298,6 +432,8 @@ export class BgmDirector {
             activeTextureIds:[...new Set(active.map(v => v.textureId).filter(Boolean))],
             activeRecipeIds:[...new Set(active.map(v => v.role))], budget,
             peakOwnedNodes:budget.peak.nodes, activeOscillators:usage.osc, activeBufferSources:usage.buffers,
+            core:this.core, drops:this.drops, transitionNotes:this.transitionNotes,
+            transitionHits:this.transitionHits, transitionDrops:this.transitionDrops,
             lateSlots:this.transport.lateSlots, duplicateSlots:this.transport.duplicateSlots,
             scheduledNotesThisBar:this.scheduled ?? 0, playedNotesThisBar:this.played ?? 0,
             rejectedNotesThisBar:(this.scheduled ?? 0)-(this.played ?? 0) };
@@ -313,8 +449,11 @@ export class BgmDirector {
         if (this.barPlan?.absoluteBar !== bar || this.barPlan.level !== level) {
             const plan = this.planner.planBar({ absoluteBar:bar, profile, level,
                 arrangement:profile.hybridSafe ? 'hybridSafe' : 'layered',
-                transitionState:{ guardLevel, occupied } });
+                transitionState:{ guardLevel, occupied, generation:this.bridge.generation } });
             this.barPlan = { ...plan, level };
+            if (plan.motifId) this._publish('bgm:harmony',{barInPhrase:plan.barInPhrase,chordId:plan.chord.id,
+                tones:plan.chord.tones,bass:plan.chord.bass,nextChordId:plan.nextChord.id,
+                pivotMidi:plan.chord.pivot,color:plan.chord.color});
             this.chordRoot = plan.chord.rootSemis;
             this.scheduled = this.played = 0;
             if (this.listeners.size) {
@@ -322,19 +461,55 @@ export class BgmDirector {
                 if (bar % 4 === 0) this._publish('bgm:phrase', { scene:profile.scene, profileId:profile.id,
                     phraseIndex:plan.phraseIndex, section:plan.section, startBeat:bar*4, scoreSeed:this.planner.scoreSeed });
                 this._publish('bgm:variation', { variantId:plan.variantId, harmonyId:plan.chord.name,
-                    motifId:profile.id, fillId:notes.some(n => n.fill) ? plan.barInPhrase : null });
+                    motifId:plan.motifId ?? profile.id, fillId:notes.some(n => n.fill) ? plan.barInPhrase : null });
                 this._publish('bgm:texture', { level, textureIds:[...new Set(notes.map(n => n.textureId))],
                     recipeIds:[...new Set(notes.map(n => n.role))], depthGroups:[...new Set(notes.map(n => n.depth))] });
                 this._publish('bgm:depth', this.mix.depth.getDiagnostics());
             }
         }
+        if (this.barPlan.motifId && slot===8 && this.barPlan.chord.id==='A7sus4') {
+            const chord=getSharedHarmony(bar,slot);
+            this.barPlan.resolvedChord=chord;
+            this._publish('bgm:harmony',{barInPhrase:this.barPlan.barInPhrase,chordId:chord.id,
+                tones:chord.tones,bass:chord.bass,nextChordId:this.barPlan.nextChord.id,
+                pivotMidi:chord.pivot,color:chord.color});
+        }
         const period = 60 / this.transport.getPosition(when).bpm;
         const phase = Math.sin(bar * Math.PI / 4);
-        if (slot === 0) {
-            this.mix.space.gain.setTargetAtTime(profile.send * LAYERS.wet[level] / 0.2, when, 0.2);
+        if (slot === 0 && !this.barPlan.motifId) {
+            this.mix.space.gain.setTargetAtTime(this.mix.targets.space * LAYERS.wet[level] / 0.2, when, 0.2);
             this.mix.fx.gain.setTargetAtTime(profile.scene === 'sanctuary' ? 10 ** (0.55*phase/20) : 1, when, 0.18);
         }
-        for (const note of this.barPlan.notesBySlot[slot]) {
+        // Revoice only the next unscheduled slot. Do not restart the phrase
+        // or alter counterpoint, Boss themes or notes already sounding.
+        const notes = this.barPlan.motifId ? arrangeLead(
+            this.bridge.prepareBar(bar,this.barPlan,slot).notesBySlot[slot],this.leadTimbre,profile.scene)
+            : this.barPlan.notesBySlot[slot];
+        const batch = {notes, profile, when, period, phase, occupied, boundary};
+        // Plan on the normal 120 ms horizon. Under sample pressure only, bind
+        // the ordered attacks two pump intervals ahead, after real ended events.
+        // No estimated ticket return, extra timer or shift to the beat grid.
+        const synthScore = this.barPlan.motifId && this.voices.voiceEngine==='synth';
+        const sampled = this.voices.voiceEngine==='sample' && this.mix.sampleBalance;
+        if (notes.length && !this.voices.offline && (sampled || synthScore) &&
+            when > this.transport.ctx.currentTime + this.bindAheadSec &&
+            // Do not let a later upbeat take the last sources from a
+            // pressure-delayed chord earlier on the same timeline.
+            ((synthScore ? this.voices.scoreSpace(when,notes)<=notes.length+2 :
+                this.voices.needsSampleSpace(notes,when,this.bindAheadSec)) ||
+                this.pendingVoices.some(b=>b.notes?.length && b.when<when))) {
+            Object.assign(this._pending(when),batch);
+            return;
+        }
+        this._playSlot(batch);
+    }
+
+    _playSlot(batch) {
+        const {notes, profile, when, period, phase, occupied, boundary} = batch;
+        const guardLevel = this.guard.current ?? 0;
+        const pairedLead=notes.find(n=>n.sharedVoiceId);
+        let pairedVoice;
+        for (const note of notes) {
             if (this.muted.has(note.textureId) || (this.solo.size && !this.solo.has(note.textureId))) continue;
             if ((!note.fixed && (this.veil || this.transitions.closing)) || (boundary && note.part === 'kick')) continue;
             if (note.fill && occupied) continue;
@@ -349,22 +524,63 @@ export class BgmDirector {
                 if (note.articulation === 'grace') continue;
                 offset = 0;
             }
-            const durationSec = note.durationBeats * period;
+            const endBeat = note.startBeat+note.durationBeats;
+            const durationSec = note.strictSample ? Math.min(gateLimit(note),
+                this.transport.durationBetweenBeats(note.startBeat,endBeat)) : note.durationBeats * period;
             const gain = note.gain * 10 ** (profile.dynamics * phase / 20);
             this.scheduled++;
-            const voice = this.voices.scheduleNote({ ...note, gain, performanceOffsetSec:offset },
-                { when:when+offset, durationSec, profile });
+            const failure={};
+            // The higher-priority theme owns the source and formant. Bind the
+            // complete physical envelope before sample selection and src.stop().
+            // Keep each score event's own release and identity for diagnostics.
+            const owner=pairedLead && note.id===pairedLead.sharedVoiceId;
+            const physical=this.resolvePerformance(note,batch);
+            physical.gain=gain;
+            physical.performanceOffsetSec=offset;
+            let gate=durationSec;
+            if (owner) {
+                physical.motifLead=true;
+                physical.releaseSec=Math.max(note.releaseSec,pairedLead.releaseSec);
+                const leadEnd=pairedLead.startBeat+pairedLead.durationBeats;
+                gate=Math.max(gate,Math.min(gateLimit(pairedLead),
+                    this.transport.durationBetweenBeats(pairedLead.startBeat,leadEnd)));
+            }
+            const voice = note.sharedVoiceId ? pairedVoice : this.voices.scheduleNote(physical,
+                { when:when+offset, durationSec:gate, profile:note.profileSnapshot ?? profile, failure });
+            if (owner) pairedVoice=voice;
             if (voice) {
+                if (note.strictSample) {
+                    voice.endBeat=note.sharedVoiceId ? Math.max(voice.endBeat,endBeat) : endBeat;
+                    voice.bridgeGeneration=note.bridgeGeneration;
+                    if (note.motifLead) {
+                        this.lastMotif={...note,when};
+                        this._publish('bgm:motif',this.lastMotif);
+                    }
+                }
                 this.played++;
                 if (note.articulation === 'chop') this.counter++;
             }
-            if (!this.listeners.size) continue;
-            this._publish('bgm:note', { ...note, part:voice?.part ?? note.part, gain,
-                when:when+offset, offset, duration:durationSec, played:!!voice });
-            if (!voice || voice.renderMode !== 'full') this._publish('bgm:budget', {
-                quality:this.voices.quality, ...this.voices._usage(when), reserved:this.voices.allocator.tickets.size,
-                reason:voice ? null : 'not scheduled', degraded:!!voice });
+            this._recordNote(failure.reason?{...note,scoreFailure:failure.reason}:note,voice,when+offset,durationSec,offset,gain);
         }
+    }
+
+    _recordNote(note,voice,when,duration,offset,gain=note.gain) {
+        if (note.critical || note.theme || note.priority>=85) {
+            this.core++;
+            if (!voice || voice.fallbackReason) this.drops++;
+        }
+        if (!this.listeners.size) return;
+        this._publish('bgm:note', { ...note, part:voice?.part ?? note.part, gain,
+            voiceSource:voice?.voiceSource, zoneId:voice?.zoneId, sampleId:voice?.zoneId,
+            fallbackReason:voice?.fallbackReason, when, offset, duration, played:!!voice });
+        if (voice?.zoneId) this._publish('bgm:samplePlayed', {
+            noteId:note.id, role:note.role, sampleId:voice.zoneId, rootMidi:voice.rootMidi,
+            midi:voice.foldedMidi, playbackRate:voice.playbackRate, when:voice.startedAt });
+        if (voice?.fallbackReason) this._publish('bgm:sampleFallback', {
+            noteId:note.id, role:note.role, midi:note.midi, articulation:note.articulation, reason:voice.fallbackReason });
+        if (!voice || !['full','sample'].includes(voice.renderMode)) this._publish('bgm:budget', {
+            quality:this.voices.quality, ...this.voices._usage(when), reserved:this.voices.allocator.tickets.size,
+            reason:voice ? null : 'not scheduled', degraded:!!voice });
     }
     emotion() {
         const boss = this.profile.scene.startsWith('boss');
@@ -391,6 +607,8 @@ export class BgmDirector {
         };
     }
     stop() {
+        this.bridge.cancel(this.mix.engine.disposed?'disposed':'stopped');
+        this.pendingVoices.length = 0;
         this.barPlan = null;
         this.planner.reset();
         this.scheduled = this.played = 0;
@@ -401,6 +619,7 @@ export class BgmDirector {
         this.guard.reset();
     }
     dispose() {
+        this.bridge.dispose();
         this.stop();
         this.guard.dispose();
         this.transitions.dispose();

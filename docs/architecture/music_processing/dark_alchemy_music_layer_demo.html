@@ -16,13 +16,19 @@
       <div class="header-note"><i></i><span id="connectionText">等待启动音频</span></div>
     </header>
     <section class="intro">
-      <div><p class="eyebrow">MUSIC LAB <span> / </span> 试听与对照</p><h2>聆听每一层变化</h2><p>比较母带、迭代前合成与新版音乐，观察声部和拍序的真实状态。</p></div>
-      <div class="transport-controls"><button class="button primary" data-action="start"><span aria-hidden="true">▶</span> 开始播放</button><button class="button quiet" data-action="stop"><span aria-hidden="true">■</span> 停止</button></div>
+      <div><p class="eyebrow">MUSIC LAB <span> / </span> 试听与对照</p><h2>听一段旋律穿过四个场景</h2><p>从圣所的大提琴到狂暴的高八度弦乐，跟随 D – E♭ – D – A 的接力。</p></div>
+      <div class="transport-controls"><a id="scoreJump" href="#scorePanel">转场演练 ↓</a><button class="button primary" data-action="start"><span aria-hidden="true">▶</span> 开始播放</button><button class="button quiet" data-action="stop"><span aria-hidden="true">■</span> 停止</button></div>
     </section>
     <section class="workspace">
       <div class="main-column">
         <section class="panel listening-panel" aria-labelledby="listenTitle">
           <div class="panel-heading"><div><p class="eyebrow">LISTENING ROOM</p><h3 id="listenTitle">试听来源</h3></div><span class="status-pill" id="playStatus">未播放</span></div>
+          <div class="mode-tabs" aria-label="工作台模式">
+            <button data-mode="leitmotif" aria-pressed="true">全局主旋律</button>
+            <button data-mode="sample_scene" aria-pressed="false">真乐器对比</button>
+            <button data-mode="sample_instrument" aria-pressed="false">单乐器</button>
+            <button data-mode="scene" aria-pressed="false">原版工作台</button>
+          </div>
           <div class="source-grid" role="group" aria-label="选择试听来源">
             <button class="source-card" data-source="A" aria-pressed="false"><span class="source-letter">A</span><span><strong>原始母带</strong><small>场景 MP3</small></span><span class="source-check">↗</span></button>
             <button class="source-card" data-source="B" aria-pressed="false"><span class="source-letter">B</span><span><strong>迭代前</strong><small>固定合成渲染</small></span><span class="source-check">↗</span></button>
@@ -31,13 +37,80 @@
           </div>
           <div class="listening-options">
             <label class="field"><span>场景</span><select data-control="scene" aria-label="场景"><option value="sanctuary">圣所 · Sanctuary</option><option value="combat">战斗 · Combat</option><option value="boss_calm">Boss · Calm</option><option value="boss_rage">Boss · Rage</option></select></label>
-            <label class="field"><span>比较内容</span><select data-control="comparison" aria-label="比较内容"><option value="scene">场景观感 · 实时新版</option><option value="scene_fixed">场景观感 · 固定新版</option><option value="ignis">同谱 · Ignis 乐句</option><option value="phrase">同谱 · 当前场景乐句</option><option value="sweep">同谱 · 乐器与力度测试</option></select></label>
+            <label class="field"><span>比较内容</span><select data-control="comparison" aria-label="比较内容"><option value="sample_scene">同谱 · 真乐器与振荡器</option><option value="sample_instrument">单音与短句</option><option value="sample_blind">盲听 · 真乐器与振荡器</option><option value="scene">场景观感 · 实时新版</option><option value="scene_fixed">场景观感 · 固定新版</option><option value="ignis">同谱 · Ignis 乐句</option><option value="phrase">同谱 · 当前场景乐句</option><option value="sweep">同谱 · 乐器与力度测试</option></select></label>
             <label class="field"><span>新版编曲</span><select data-control="arrangement" aria-label="新版编曲"><option value="auto">Hybrid · 线上默认</option><option value="layered">Layered · 纯分层</option></select></label>
           </div>
           <div class="option-row"><label class="switch"><input type="checkbox" data-control="loop"><span></span>循环片段（场景 8 小节）</label><label class="switch"><input type="checkbox" data-control="match"><span></span>响度匹配</label><button class="text-button" data-action="reveal" hidden>揭晓盲听来源</button></div>
           <p class="source-detail" id="sourceDetail">C · 生产引擎实时播放，默认使用 Hybrid 编曲</p>
           <p class="notice" id="comparisonNote">场景比较使用不同编曲，非逐音比较。母带拍点与循环尚未校准。</p>
           <p class="notice error" id="errorText" role="status" hidden></p>
+        </section>
+        <section class="panel score-panel" id="scorePanel" aria-labelledby="scoreTitle">
+          <div class="panel-heading">
+            <div><p class="eyebrow">LEITMOTIF · D MINOR</p><h3 id="scoreTitle">主旋律与丝滑转场</h3></div>
+            <div class="score-line">
+              <button class="text-button" data-action="score-play">▶ 播放</button>
+              <button class="text-button" data-action="score-veil" aria-pressed="false">暂停帷幕</button>
+            </div>
+          </div>
+          <div class="score-compare" role="group" aria-label="一键播放对照">
+            <button data-preset="sample">推荐 · 真乐器主旋律</button>
+            <button data-preset="legacy">旧版硬切</button>
+            <button data-preset="master">Suno 母带</button>
+            <button data-preset="synth">振荡器 Synth</button>
+          </div>
+          <fieldset id="leadControls">
+            <legend>主旋律音色与空间调校</legend>
+            <label class="field">主奏音色<select data-control="lead-timbre"></select></label>
+            <label class="field"><span>混响 <output id="leadReverbValue"></output></span>
+              <input type="range" data-control="lead-reverb" min="0" max="150" step="1" aria-label="主旋律混响百分比">
+            </label>
+            <label class="field"><span>延迟 <output id="leadDelayValue"></output></span>
+              <input type="range" data-control="lead-delay" min="0" max="150" step="1" aria-label="主旋律延迟百分比">
+            </label>
+            <div class="lead-compare">
+              <button type="button" data-action="lead-dry">干声对照 (0%)</button>
+              <button type="button" data-action="lead-cathedral">推荐大教堂空间</button>
+            </div>
+          </fieldset>
+          <div class="score-settings">
+            <label class="field">乐谱<select data-control="score"><option value="leitmotif">全局主旋律</option><option value="legacy">原版独立编曲</option></select></label>
+            <label class="field">衔接<select data-control="transition"><option value="seamless">丝滑转场</option><option value="barCut">小节硬切</option></select></label>
+            <button data-rehearsal="L5">▶　四阶段连贯交响演练</button>
+          </div>
+          <div class="score-routes" role="group" aria-label="单段转场演示">
+            <button data-rehearsal="L1">圣所 → 战斗</button>
+            <button data-rehearsal="L2">战斗 → 首领</button>
+            <button data-rehearsal="L3">首领 → 狂暴</button>
+            <button data-rehearsal="L4">狂暴 → 圣所回落</button>
+          </div>
+          <div class="score-line"><span id="rehearsalStatus" role="status">单段先听四小节，完整演练共 40 小节。</span>
+            <button class="text-button" data-rehearsal="rapid">快速连切</button>
+            <button class="text-button" data-action="score-stop" hidden>结束演练</button>
+          </div>
+          <div class="score-monitor">
+            <div class="score-line"><strong id="tempoValue">— BPM</strong><span id="bridgeState">idle</span></div>
+            <canvas id="tempoCurve" width="1200" height="150" aria-label="过去与未来各八拍的 BPM 曲线"></canvas>
+            <div class="score-scale"><span>−8 拍</span><span>现在</span><span>+8 拍</span></div>
+            <div class="score-line"><strong id="phraseValue"></strong><span id="harmonyValue"></span></div>
+            <div id="scoreBars" aria-label="十六小节乐句"></div>
+            <div class="score-line"><span id="motifValue"></span><span id="bridgeNotes"></span></div>
+          </div>
+          <div id="scoreRelay" aria-label="当前主奏"></div>
+          <div id="scoreRoles" aria-label="活跃乐器"></div>
+          <p class="notice" id="scoreBudget"></p>
+        </section>
+        <section class="panel sample-panel" id="samplePanel" hidden>
+          <div class="panel-heading"><div><p class="eyebrow">CC0-1.0</p><h3>八声部试听</h3></div>
+            <button class="text-button" data-action="sample-stop">停止独听</button></div>
+          <p id="sampleStatus" aria-live="polite">选择一个声部载入采样</p>
+          <div class="sample-options">
+            <label class="field">片段<select id="sampleLength"><option value="single">单音</option><option value="phrase">短乐句</option><option value="repeat">循环乐句</option></select></label>
+            <label class="field">力度<select id="sampleVelocity"><option>45</option><option selected>85</option><option>112</option></select></label>
+            <label class="field">监听<select id="sampleSpace"><option value="room">生产空间</option><option value="dry">干声</option></select></label>
+          </div>
+          <div id="sampleRoles"></div>
+          <output id="sampleDetails">每行两种音源共用同一组 MIDI 音符。</output>
         </section>
         <section class="panel texture-panel" aria-labelledby="textureTitle">
           <div class="panel-heading">
