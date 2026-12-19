@@ -180,23 +180,32 @@ export function safeFiniteNumber(value) {
 export const SAMPLE_COUNTS = Object.freeze({
     bass:12, cello:16, strings:22, pluck:11, bell:10, brass:18, choir:19, perc:16,
 });
+export const SAMPLE_COUNTS_V2 = Object.freeze({...SAMPLE_COUNTS,perc:36});
 export const validHash = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
 
 export function normalizeInstruments(value) {
     if (!isSlot(value) || value.entry !== 'assets/audio/bgm_samples/bgm_samples_manifest.json' ||
-        !validHash(value.packHash) || !validHash(value.manifestSha256) ||
-        safeFiniteNumber(value.version) !== 1 || safeFiniteNumber(value.fileCount) !== 124) return null;
+        !validHash(value.packHash) || !validHash(value.manifestSha256)) return null;
+    const version = safeFiniteNumber(value.version);
+    const fileCount = safeFiniteNumber(value.fileCount);
+    const counts = version===2 ? SAMPLE_COUNTS_V2 : SAMPLE_COUNTS;
+    if (![1,2].includes(version) || fileCount !== 108 + counts.perc) return null;
     const audioBytes = safeFiniteNumber(value.audioBytes);
     const totalBytes = safeFiniteNumber(value.totalBytes);
     if (!Number.isInteger(audioBytes) || !Number.isInteger(totalBytes) || audioBytes <= 0 ||
         audioBytes >= totalBytes || totalBytes > 6500000 || !isSlot(value.roles)) return null;
     const roles = {};
-    for (const [role,n] of Object.entries(SAMPLE_COUNTS)) {
-        if (safeFiniteNumber(value.roles[role]) === n) roles[role] = n;
+    if (Object.keys(value.roles).some(role => !Object.hasOwn(counts,role))) return null;
+    for (const [role,n] of Object.entries(counts)) {
+        // Missing metadata isolates a role. A contradictory count is a
+        // different pack layout, not a recoverable missing role.
+        const count = safeFiniteNumber(value.roles[role]);
+        if (Number.isFinite(count) && count !== n) return null;
+        if (count === n) roles[role] = n;
     }
     if (!Object.keys(roles).length) return null;
     return { entry:value.entry, packHash:value.packHash, manifestSha256:value.manifestSha256,
-        version:1, fileCount:124, roles, audioBytes, totalBytes };
+        version, fileCount, roles, audioBytes, totalBytes };
 }
 
 function normalizeGain(value, fallback) {

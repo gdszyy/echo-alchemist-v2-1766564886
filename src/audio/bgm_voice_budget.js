@@ -123,6 +123,11 @@ export class BgmVoiceBudget {
             if (group === 'sample' && occupied.sample >= sampleCap.regular) return deny('sample slots');
             const cost = estimateVoiceCost(request);
             const free = sampleHeadroom(quality,used,transitions + Number(!!critical));
+            // Leave room for the next original chord before binding optional pickups.
+            if (request.modernExtension) {
+                const reserve=request.articulation==='rim' ? 8 : request.role==='brass' ? 7 : core ? 1 : 5;
+                if (free.buffers<=reserve || free.nodes<cost.nodes+reserve*3) return deny('extension headroom');
+            }
             if (free.buffers < 1 || used.osc > sampleCap.osc) return deny('sample capacity');
             // Keep the individual lowpass until the remaining score lanes
             // would no longer fit. Never remove the lead's formant.
@@ -133,7 +138,7 @@ export class BgmVoiceBudget {
                 cost.nodes--;
             }
             if (cost.nodes > free.nodes) return deny('sample capacity');
-            const ticket = {sample:true, bucket:group, cost, used, until:request.until, committed:false};
+            const ticket = {sample:true, oneShot:!!request.oneShot, bucket:group, cost, used, until:request.until, committed:false};
             this.tickets.add(ticket);
             return {accepted:true, renderMode:'sample', cost, ticket, reason:null};
         }
@@ -202,9 +207,15 @@ export class BgmVoiceBudget {
             this.peak[key] = Math.max(this.peak[key], ticket.used[key] + actualCost[key]);
     }
 
+    // Retiming affects offline interval overlap, never the live ticket count.
+    // Even after a hat choke only the ended callback can return its slot.
+    shorten(ticket,until) {
+        if (this.tickets.has(ticket)) ticket.until = Math.min(ticket.until,until);
+    }
     release(ticket) { return this.tickets.delete(ticket); }
     getDiagnostics() {
-        return { held: this.tickets.size, peak: { ...this.peak }, reduced: this.reduced, rejected: { ...this.rejected } };
+        const oneShots = [...this.tickets].filter(t=>t.oneShot).length;
+        return { held: this.tickets.size, oneShots, peak: { ...this.peak }, reduced: this.reduced, rejected: { ...this.rejected } };
     }
     dispose() {
         this.disposed = true;

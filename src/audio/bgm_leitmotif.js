@@ -2,13 +2,14 @@ import { planCounterpoint } from './bgm_counterpoint.js';
 import { planGroove, planPhraseFill } from './bgm_groove.js';
 import { BGM_PROFILES } from './bgm_profiles.js';
 import { VOICE_RECIPES } from './bgm_voice_recipes.js';
+import { getDrumKit } from './bgm_drum_kit.js';
 
 export const LEITMOTIF_ID = 'alchemy.echo.v1';
 export const LEITMOTIF_RANGES = {
     bass:[32,46], cello:[45,60], strings:[50,81], pluck:[52,86], bell:[60,84],
     brass:[50,72], choir:[48,76], perc:[36,72],
 };
-export const DRUM_KEYS = { bassDrum:36,timpani:36,rim:58,anvil:58,gong:58,frameDrum:67,cymbal:72,crash:72 };
+export const DRUM_KEYS = Object.fromEntries(Object.entries(getDrumKit(2)).map(([key,drum])=>[key,drum.midi]));
 export const GATE_LIMITS = {spiccato:{bass:.32,cello:.30,strings:.20},staccato:{brass:.30},
     pluck:{pluck:.85},hand:{bell:1.3},tubular:{bell:1.3}};
 
@@ -114,8 +115,11 @@ export function arrangeLead(lane,preset,scene) {
     // displace an ordinary doubling, but keep both identities for a Boss unison.
     const unison=n=>n.role===lead.role && n.midi===lead.midi;
     const theme=lane.find(n=>n.theme && unison(n));
+    // Timbre mapping can create a unison after the groove was planned.
+    // Both score identities must use the theme's grid-aligned envelope.
+    lead={...lead,sharedVoiceId:theme?.id,performanceOffsetSec:theme ? 0 : lead.performanceOffsetSec};
     const result=lane.filter(n=>n===note || n.theme || !unison(n))
-        .map(n=>n===note ? {...lead,sharedVoiceId:theme?.id} : n);
+        .map(n=>n===note ? lead : n===theme ? {...n,performanceOffsetSec:0} : n);
     const first=result.find(n=>n.motifLead && n.slot===0);
     if (preset==='harpsichord_bell' && first && !lane.some(n=>n.role==='bell')) {
         const midi=first.structuralMidi+12;

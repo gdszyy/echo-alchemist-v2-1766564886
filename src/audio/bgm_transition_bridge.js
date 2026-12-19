@@ -1,5 +1,5 @@
 import { BGM_PROFILES, resolveBgmProfile, resolveScoreContext } from './bgm_profiles.js';
-import { arrangeLead, getLeitmotifPosition, getSharedHarmony, planLeitmotifBar, gateLimit, validateScoreNote } from './bgm_leitmotif.js';
+import { arrangeLead, getLeitmotifPosition, getSharedHarmony, gateLimit, validateScoreNote } from './bgm_leitmotif.js';
 
 const dynamics = {sanctuary:[66,48],combat:[54,72],boss_calm:[64,82],boss_rage:[72,98]};
 const sceneRank = Object.keys(dynamics);
@@ -83,10 +83,9 @@ export class BgmTransitionBridge {
         let T = edge(Math.max(q+(seamless?2:0),target.landingBeat ?? 0));
         const occupied = this.director.transitions.getOccupiedWindow(q,T);
         for (const fx of occupied) if (fx.beat>T) T=edge(fx.beat);
-        const harmony = getSharedHarmony(T/4-1,15);
+        const harmony = getSharedHarmony(this.director.scoreBarAt(T/4-1),15);
         if (this.director.voices.voiceEngine==='sample' && this.director.scoreMode==='leitmotif') {
-            const required = planLeitmotifBar({absoluteBar:T/4,scene:target.scene,profile,
-                level:target.level ?? this.director.level}).notesBySlot.flatMap(lane=>
+            const required = this.director.previewScoreBar(T/4,profile,target.level ?? this.director.level).notesBySlot.flatMap(lane=>
                     arrangeLead(lane,this.director.leadTimbre,target.scene));
             if (seamless && !occupied.length) {
                 const brass=target.scene.startsWith('boss');
@@ -160,8 +159,7 @@ export class BgmTransitionBridge {
         this.director.commitMusicalScene(p,boundary);
         if (p.seamless && this.director.scoreMode==='leitmotif') {
             const fromRole=this.director.lastMotif?.role;
-            const entry=planLeitmotifBar({absoluteBar:beat/4,scene:p.profile.scene,profile:p.profile,
-                level:this.director.level}).notesBySlot[0];
+            const entry=this.director.previewScoreBar(beat/4,p.profile,this.director.level).notesBySlot[0];
             const arrival=arrangeLead(entry,this.director.leadTimbre,p.profile.scene).find(n=>n.motifLead);
             p.handoff={structureId:arrival.id,fromRole,toRole:arrival.role,
                 oldWeight:Math.SQRT1_2,newWeight:Math.SQRT1_2,startBeat:beat-.5,endBeat:beat+.5};
@@ -215,7 +213,7 @@ export class BgmTransitionBridge {
         const notesBySlot=plan.notesBySlot.map((lane,slot)=>{
             if (onlySlot!=null && slot!==onlySlot) return lane;
             const beat=absoluteBar*4+slot/4;
-            if (beat<p.bridgeStartBeat) return lane;
+            if (beat<p.bridgeStartBeat) return plan.form ? lane.filter(n=>!n.fill) : lane;
             const left=T-beat;
             const next=lane.filter(n=>!n.fill && !(left<=2 && n.role==='perc') &&
                 !(left<=.5 && !n.theme && !n.motifLead && !n.fixed)).map(n=>{
@@ -313,7 +311,7 @@ export class BgmTransitionBridge {
             requestedBeat:p?.requestedBeat,safeBeat:p?.safeBeat,bridgeStartBeat:p?.bridgeStartBeat,
             landingBeat:p?.landingBeat,tempoEndBeat:p?.tempoEndBeat,mixEndBeat:p?.mixEndBeat,
             currentBpm:pos.bpm,targetBpm:p?.profile.bpm ?? profile.bpm,tonicMidi:38,
-            ...getLeitmotifPosition(pos.bar),pivotMidi:p?.pivotMidi ?? [],pickupMidi:p?.pickupMidi ?? [],
+            ...getLeitmotifPosition(this.director.getMacroFormState().absoluteBar),pivotMidi:p?.pivotMidi ?? [],pickupMidi:p?.pickupMidi ?? [],
             handoff:p?.handoff,committed:!!p?.committed};
     }
     dispose() {

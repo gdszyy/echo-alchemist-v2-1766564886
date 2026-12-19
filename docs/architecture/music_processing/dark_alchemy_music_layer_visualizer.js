@@ -32,6 +32,7 @@ export function createVisualizer(getState) {
   }
 
   let analyser = null;
+  let peakDb = null;
   let splitter = null;
   let left = null;
   let right = null;
@@ -117,18 +118,19 @@ export function createVisualizer(getState) {
       rightPower += r[i] * r[i];
     }
     const correlation = leftPower * rightPower > 1e-12 ? cross / Math.sqrt(leftPower * rightPower) : null;
-    const peakText = peak > 0 ? `${(20 * Math.log10(peak)).toFixed(1)} dBFS` : '—';
+    peakDb = peak > 0 ? 20 * Math.log10(peak) : null;
+    const peakText = peakDb == null ? '—' : `${peakDb.toFixed(1)} dBFS`;
     const rms = Math.sqrt(power / samples.length);
     const crestText = rms > 0 ? `${(20 * Math.log10(peak / rms)).toFixed(1)} dB` : '—';
     show('peakReadout', blind ? '采样峰值 已隐藏' : `采样峰值 ${peakText}`);
     show('crestReadout', blind ? '已隐藏' : crestText);
-    show('stereoReadout', correlation == null ? '—' : correlation.toFixed(2));
+    show('stereoReadout', blind ? '已隐藏' : correlation == null ? '—' : correlation.toFixed(2));
   }
 
   let lastPaint = -Infinity;
   function update(now) {
     frame = requestAnimationFrame(update);
-    if (now - lastPaint < 105) return;
+    if (now - lastPaint < 125) return;
     lastPaint = now;
     const { music, blind, source, scene, comparison, arrangement, metrics, drawTexture } = getState();
     drawTexture?.();
@@ -177,10 +179,16 @@ export function createVisualizer(getState) {
     drawSpectrum(blind);
     measure(blind);
   }
-  frame = requestAnimationFrame(update);
+  function syncFrame() {
+    cancelAnimationFrame(frame);
+    if (!disposed && !document.hidden) frame = requestAnimationFrame(update);
+  }
+  document.addEventListener('visibilitychange',syncFrame);
+  syncFrame();
 
   function dispose() {
     disposed = true;
+    document.removeEventListener('visibilitychange',syncFrame);
     cancelAnimationFrame(frame);
     if (output && analyser) output.disconnect(analyser);
     if (output && splitter) output.disconnect(splitter);
@@ -189,5 +197,5 @@ export function createVisualizer(getState) {
     left?.disconnect();
     right?.disconnect();
   }
-  return { attach, dispose };
+  return { attach, dispose, get peakDb() { return peakDb; } };
 }

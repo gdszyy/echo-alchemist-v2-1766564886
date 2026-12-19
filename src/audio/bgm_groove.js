@@ -17,12 +17,13 @@ const ostinati = [
     [[1,3,5,7,9,11,13,15], [0,2,1,2,3,1,2,1]],
 ];
 
-export function resolvePerformanceOffset({ bpm, slot, role, articulation, random }) {
+export function resolvePerformanceOffset({ bpm, slot, role, articulation, random, scene, lead=false }) {
     if (slot === 0 || ['bass','pedal','warDrum','kick','transition'].includes(role) ||
         ['kick','theme'].includes(articulation)) return 0;
     const style = bpm <= 100 ? 'sanctuary' : bpm <= 120 ? 'combat' : bpm <= 135 ? 'boss_calm' : 'boss_rage';
-    const [jitter, early, late] = grooves[style].swing;
-    const ms = slot % 2 ? early + random() * (late - early) : (2 * random() - 1) * jitter;
+    const [jitter, early, late] = (grooves[scene] ?? grooves[style]).swing;
+    let ms = slot % 2 ? early + random() * (late - early) : (2 * random() - 1) * jitter;
+    if (lead) ms += random() * (jitter===3 ? 2 : 1);
     const bound = Math.min(0.008, 60 / bpm / 64);
     return Math.max(-bound, Math.min(bound, ms / 1000));
 }
@@ -128,4 +129,14 @@ export function planPhraseFill({ barInPhrase, level, profile, transitionState, h
         durationBeats: 0.19, velocity: Math.round(from + (to-from)*i/(slots.length-1)),
         articulation: cello ? 'shortBow' : 'muted', fill:true, priority:74,
     }));
+}
+// Grid anchors remain exact even when a phrase is re-entered via a seek.
+export function macroOffset(note, bpm, random) {
+    const {slot,articulation:kind}=note;
+    if (!slot || note.theme || note.sharedVoiceId || note.fill || note.build || note.landing || note.fixed ||
+        note.role==='bass' || ['kick','bassDrum','taiko','timpani'].includes(kind)) return 0;
+    const limit=Math.min(.008,60/bpm/64);
+    const ms=kind==='snare' ? 1.5+1.5*random : kind==='shaker' ? 2+3*random :
+        (2*random-1)*(kind==='spiccato' ? 2.5 : 2);
+    return Math.max(-limit,Math.min(limit,ms/1000));
 }

@@ -29,7 +29,7 @@ def windows(x, length, hop):
 def envelope(x, ms=40, hop=10):
     p = np.mean(x*x, axis=1)
     acc = np.concatenate(([0.], np.cumsum(p)))
-    n = frames(ms)
+    n = min(frames(ms),len(x))  # v2 shaker can be shorter than the 100 ms RMS window
     return np.sqrt(np.maximum(0, (acc[n:] - acc[:-n])[::frames(hop)] / n))
 
 
@@ -138,6 +138,8 @@ def fold_loss(x, upper):
 
 def preset(z):
     art = z['articulation']
+    if 'digestType' in z:
+        return art
     if z['role']=='choir':
         return art
     if z['role']=='perc':
@@ -156,6 +158,8 @@ def lead_frame(x):
 
 
 def prepare(raw, zone, recipes):
+    if recipes['recipeVersion']=='bgm-multi-v2':
+        return prepare_one_shot(raw,zone,recipes)
     name = preset(zone)
     settings = recipes['filters'][name]
     x, sr = sf.read(io.BytesIO(raw), always_2d=True, dtype='float64')
@@ -354,10 +358,178 @@ def measure(x,z,loop):
         result['pitch']=center(x,z)
     if loop:
         result['seam']=seam(x,z,*loop)
+    if 'digestType' in z:
+        result.update(one_shot_features(x,z))
     return result
 
 
+def one_shot_features(x,z):
+    active = x[lead_frame(x):]
+    if len(active)<frames(25):
+        raise ValueError('insufficient active sound')
+    # Use the same active RMS reference on the source and on decoded Vorbis.
+    attack = db(abs(active[:frames(20)]).max()) - level(active,z,None)
+    head = active[:frames(80)]
+    power = np.sum(abs(fft.rfft(head*np.hanning(len(head))[:,None],axis=0))**2,axis=1)
+    freq = fft.rfftfreq(len(head),1/SR)
+    bands = (20,80,250,1000,3500,10000,18000)
+    energy = {f'{lo}-{hi}':power[(freq>=lo)&(freq<hi)].sum()/max(1e-25,power.sum())
+              for lo,hi in zip(bands,bands[1:])}
+    result = dict(attackToBodyDb=attack,first80msBands=energy,
+                  centroid80Hz=np.dot(freq,power)/max(1e-25,power.sum()),
+                  peakDbfs=db(abs(x).max()),tail5msPeak=abs(x[-frames(5):]).max())
+    if z['articulation'] in ('tomHigh','tomMid','tomLow','kick','taiko'):
+        body = active[frames(80):frames(300)]
+        if len(body)<frames(215) or rms(body)<1e-7:
+            raise ValueError('missing drum resonance')
+        spec = np.sum(abs(fft.rfft(body*np.hanning(len(body))[:,None],65536,axis=0))**2,axis=1)
+        bins = fft.rfftfreq(65536,1/SR)
+        lo,hi = np.searchsorted(bins,[35,300])
+        peak = lo+spec[lo:hi].argmax()
+        result['resonanceHz'] = subbin(np.log(spec[None,:]+1e-30),np.array([peak]))[0]*SR/65536
+    return result
+
+
+def pluck_pitch(x,z):
+    # The narrow ACF search alone could lock to the second partial of an octave error.
+    pitch_info = center(x,z)
+    region = tone_window(x,z)
+    wave = region.mean(axis=1)
+    spectrum = abs(fft.rfft(wave*np.hanning(len(wave)),65536))
+    bins = fft.rfftfreq(65536,1/SR)
+    def partial(n):
+        f = pitch_info['hz']*n
+        return spectrum[abs(bins-f)<max(4,.02*f)].max()
+    fundamental = partial(1)
+    if (pitch_info['validFraction']<.7 or abs(pitch_info['acfCents']-pitch_info['fftCents'])>20
+            or abs(pitch_info['cents'])>100 or partial(.5)>fundamental or
+            max(partial(n) for n in (1,3,5))<.05*partial(2)):
+        raise ValueError(f"review pluck root {z['rootMidi']} / octave / confidence: {pitch_info}")
+    return pitch_info
+
+
+def peak_eq(x,hz,gain,q):
+    amplitude = 10**(gain/40)
+    omega = 2*math.pi*hz/SR
+    alpha = math.sin(omega)/(2*q)
+    middle = -2*math.cos(omega)
+    return signal.lfilter([1+alpha*amplitude,middle,1-alpha*amplitude],
+                          [1+alpha/amplitude,middle,1-alpha/amplitude],x,axis=0)
+
+
+def prepare_one_shot(raw,z,recipes):
+    cfg = recipes['filters'][preset(z)]
+    with sf.SoundFile(io.BytesIO(raw)) as wav:
+        if wav.format not in ('WAV','WAVEX','RF64') or wav.channels not in (1,2):
+            raise ValueError('expected mono/stereo WAV')
+        sr = wav.samplerate
+        x = wav.read(always_2d=True,dtype='float64')
+        if len(x)!=len(wav) or not np.isfinite(x).all():
+            raise ValueError('invalid WAV frames')
+    source = dict(rate=sr,channels=x.shape[1],frames=len(x),durationSec=len(x)/sr,peak=abs(x).max())
+    if sr!=SR:
+        divisor = math.gcd(sr,SR)
+        x = signal.resample_poly(x,SR//divisor,sr//divisor,axis=0)
+    x -= np.median(x,axis=0)
+    onset = lead_frame(x)
+    source.update(startFrame44100=onset,leadMs=onset*1000/SR)
+    x = x[max(0,onset-frames(2)):onset+frames(4200)]
+    source.update(one_shot_features(x,z))
+    if z['rootMidi'] is not None:
+        source['pitch'] = pluck_pitch(x,z)
+    dry = x
+    x = band(x,cfg['highpassHz'],cfg['lowpassHz'])
+    for hz,gain in cfg['eq']:
+        x = peak_eq(x,hz,gain,cfg['eqQ'])
+    if 'dynamicHz' in cfg:
+        # Blend into a narrow cut only while the metallic band dominates.
+        hz = cfg['dynamicHz']
+        bright = band(x,hz*.8,hz*1.2)
+        def power(y):
+            return signal.lfilter([.004],[1,-.996],np.mean(y*y,axis=1))
+        amount = np.clip((power(bright)/(power(x)+1e-12)-.22)*3,0,1)
+        x += (peak_eq(x,hz,-cfg['maxCutDb'],2)-x)*amount[:,None]
+    if 'directAttackMs' in cfg:
+        # Keep the beater before the causal filters rotate its phase. Fade
+        # the body EQ in only after the direct hit, with room for de-clicking.
+        end = lead_frame(dry)+frames(cfg['directAttackMs'])
+        blend = frames(cfg['attackBlendMs'])
+        wet = np.linspace(0,1,blend)[:,None]
+        x[:end] = dry[:end]
+        x[end:end+blend] = dry[end:end+blend]*(1-wet)+x[end:end+blend]*wet
+        x = np.pad(x,((frames(cfg['preRollMs']),0),(0,0)))
+    loss = max(fold_loss(x,3000),fold_loss(x,4000))
+    if loss>1.55:
+        width = np.sqrt((10**.15-1)/(10**(loss/10)-1))
+        mid = x.mean(axis=1,keepdims=True)
+        x = mid + width*(x-mid)
+        source['sideScale'] = width
+    return x[max(0,lead_frame(x)-frames(.35)):],source
+
+
+def tune_one_shot(master,cents,cfg):
+    if not cents:
+        return master.copy()
+    length = round(len(master)*2**(-cents/1200))
+    # Pad the resampler only, never the finished sound. Prevent cyclic pre-echo.
+    x = signal.resample(np.pad(master,((0,frames(50)),(0,0))),
+                        round((len(master)+frames(50))*2**(-cents/1200)),axis=0)[:length]
+    if 'preserveMs' in cfg:
+        start = frames(cfg['preserveMs']) + lead_frame(master)
+        end = start+frames(8)
+        blend = np.linspace(0,1,end-start)[:,None]
+        x[:start] = master[:start]
+        x[start:end] = master[start:end]*(1-blend) + x[start:end]*blend
+    return x
+
+
+def render_one_shot(raw,z,recipes,ffmpeg):
+    master,source = prepare_one_shot(raw,z,recipes)
+    cfg = recipes['filters'][preset(z)]
+    cents = -100*z['edit'].get('dropSemitones',0)
+    if 'pitch' in source:
+        cents = -source['pitch']['cents']
+    for trial in range(3):
+        x = tune_one_shot(master,cents,cfg)[:frames(z['edit']['durationMs'])]
+        fade_in, fade_out = frames(cfg['fadeInMs']), frames(cfg['fadeOutMs'])
+        if len(x)<fade_in+fade_out:
+            raise ValueError('source shorter than fades')
+        x[:fade_in] *= np.linspace(0,1,fade_in)[:,None]
+        x[-fade_out:] *= np.linspace(1,0,fade_out)[:,None]
+        # Preserve the attack-to-body contrast. No fast broadband compressor.
+        attack_end = lead_frame(x)+frames(20)
+        correction = max(0,source['attackToBodyDb']-one_shot_features(x,z)['attackToBodyDb'])
+        correction = min(correction,4.)
+        ceiling = math.inf
+        for attempt in range(5):
+            y = x.copy()
+            weight = np.clip((attack_end+frames(15)-np.arange(len(x)))/frames(15),0,1)
+            y *= 10**(weight[:,None]*correction/20)
+            gain = min(cfg['rmsDb']-level(y,z,None),-1.85-true_peak(y),ceiling)
+            data = encode(y*10**(gain/20),ffmpeg,cfg['quality'],recipes['pageUs'])
+            pcm = decode(data)
+            m = measure(pcm,z,None)
+            deficit = source['attackToBodyDb']-m['attackToBodyDb']
+            if m['truePeakDbtp']<=-1.5 and deficit<=1:
+                break
+            ceiling = gain - max(0,m['truePeakDbtp']+1.8)
+            if deficit>1:
+                correction = min(4.,correction+deficit-.4)
+        else:
+            raise ValueError(f"attack loss {deficit:.3f} dB / peak {m['truePeakDbtp']:.3f} dBTP")
+        info = dict(sourceProbe=source,filters=cfg,edit=z['edit'],offlineCents=cents,
+                    attackCompensationDb=correction,masterGainDb=gain,loopFrames=None)
+        if 'pitch' not in m or abs(m['pitch']['cents'])<=12:
+            if 'pitch' in m:
+                pluck_pitch(pcm,z)
+            return data,pcm,info,m
+        cents -= m['pitch']['cents']
+    raise ValueError('unresolved pluck calibration')
+
+
 def render(raw,z,recipes,ffmpeg):
+    if recipes['recipeVersion']=='bgm-multi-v2':
+        return render_one_shot(raw,z,recipes,ffmpeg)
     master, source = prepare(raw,z,recipes)
     name = preset(z)
     settings = recipes['filters'][name]

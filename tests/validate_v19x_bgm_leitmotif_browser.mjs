@@ -80,7 +80,8 @@ async function tr07() {
     const {music,sm} = lab;
     const ctx = sm.ctx;
     const bank = lab.getSampleDiagnostics();
-    check(bank.loaded===124 && bank.failed===0 && bank.readyRoles.length===8,'sample bank '+JSON.stringify(bank));
+    check(bank.packVersion===2 && bank.declaredCount===144 && bank.loaded===bank.residentTarget &&
+        bank.readyForPerformance && bank.failed===0 && bank.readyRoles.length===8,'sample bank '+JSON.stringify(bank));
     check(defaultMix(modes()),'live settings');
     log('bank',{loaded:bank.loaded,bytes:bank.bytes,roles:bank.readyRoles.length,sampleRate:ctx.sampleRate});
 

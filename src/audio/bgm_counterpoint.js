@@ -155,3 +155,19 @@ export function planCounterpoint({ bar, chord, nextChord, lead, profile, level, 
     }
     return notes;
 }
+// Replace only the inner motion. The lead, countertheme and the moving
+// fourth in A7sus4 retain their score identities.
+export function keepMacroPart(note,form) {
+    if (note.motifLead || note.theme) return true;
+    if (note.role==='perc' || note.fill) return false;
+    if (note.role==='bass') return !form.pulses;
+    if (note.fixed) {
+        if (note.role==='strings' && form.strikes)
+            return note.priority>=85 || note.slot===8 || (form.suspension && note.midi===62);
+        return true;
+    }
+    if (form.section==='Breakdown') return note.role==='pluck' && note.slot%4===0;
+    if (form.strikes && ['strings','cello'].includes(note.role)) return false;
+    if (form.scene==='combat' && note.role==='brass') return false;
+    return form.level>0;
+}

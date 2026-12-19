@@ -58,13 +58,16 @@ function assets() {
     assert.equal(entry.manifest, root + '/bgm_samples_manifest.json');
     assert.equal(sha(readFileSync(entry.manifest)), entry.manifestSha256);
     const version = read(entry.manifest);
-    const counts = {bass:12,cello:16,strings:22,pluck:11,bell:10,brass:18,choir:19,perc:16};
+    assert([1,2].includes(version.version));
+    assert.equal(instruments.version, version.version);
+    const count = version.version === 2 ? 144 : 124;
+    const counts = {bass:12,cello:16,strings:22,pluck:11,bell:10,brass:18,choir:19,perc:version.version===2?36:16};
     for (const file of [instruments,entry,version]) {
         assert.equal(file.packHash, instruments.packHash);
-        assert.equal(file.fileCount, 124);
+        assert.equal(file.fileCount, count);
         assert.deepEqual(file.roles, counts);
     }
-    assert.equal(version.zones.length,124);
+    assert.equal(version.zones.length,count);
     for (const [role,count] of Object.entries(counts)) {
         const dir = root + '/' + role;
         const oggs = readdirSync(dir).filter(f => f.endsWith('.ogg')).map(f => dir + '/' + f);

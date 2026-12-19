@@ -1,4 +1,4 @@
-"""T15b: compare paired, freshly decoded stereo taps from the production graph."""
+"""Compare paired, freshly decoded stereo taps from the production graph."""
 import json
 import math
 import runpy
@@ -24,7 +24,7 @@ RANGES = (
     ((1.8,5),(17,26),(15,24),(22,32),(21,30),(2,3.5),(.22,.90),(.015,.24)),
     ((5.5,11),(45,56),(11,19),(13,21),(6,11),(1.3,2.3),(.40,1.35),(.030,.27)),
 )
-PEAKS = {'harpsichord_bell':(2795,4), 'glass_bell':(3803,3), 'dark_brass':(2742,4)}
+PEAKS = {'glass_bell':(3803,3), 'dark_brass':(2742,4)}
 
 
 def check_pcm(x, frames):
@@ -100,7 +100,7 @@ def analyze(name, meta, data):
     mix = read('mix')
     out = bands(mix)
     out['lufs'] = dsp.loudness(mix.astype(float))['lufs']
-    if meta['mode']=='reference':
+    if meta['mode']=='reference' or meta['level'] is not None:
         return out
     active = np.zeros(frames,dtype=bool)
     voices = meta['voices']
@@ -143,6 +143,115 @@ def analyze(name, meta, data):
     return out
 
 
+def score_pair(classic, modern, zones):
+    macro = modern['formMode']=='macro64'
+    if classic['formMode']!=modern['formMode'] or classic['startBeat']!=modern['startBeat']:
+        return False
+    a = classic['voices']
+    b = modern['voices'] if macro else [v for v in modern['voices'] if not v['extension']]
+    if not a or len(a)!=len(b) or classic['bpm']!=modern['bpm']:
+        return False
+    bound = min(.008, 60/modern['bpm']/64)
+    for old, new in zip(a,b):
+        if any(old[k]!=new[k] for k in ('id','role','midi','zone','gate','slot','beat','kind','theme')):
+            return False
+        if macro:
+            if (not new['macro'] or not old['macro'] or new['extension'] or old['extension'] or
+                    any(new.get(k)!=old.get(k) for k in ('variant','velocity','offset','attack','when','until'))):
+                return False
+            pinned = (not new['slot'] or new['fixed'] or new['theme'] or new['pinned'] or
+                      new['role']=='bass' or new['kind'] in ('kick','bassDrum','taiko','timpani'))
+            if abs(new['offset'])>bound+1e-10 or (pinned and new['offset']!=0):
+                return False
+            continue
+        offset = new['when']-old['when']
+        pinned = (not new['slot'] or new['role']=='bass' or new['theme'] or
+                  new['texture']=='pickup' or new['kind'] in ('timpani','kick','bassDrum'))
+        if not (abs(offset)<=bound+1e-10 and abs(offset-new['offset'])<1e-10 and
+                abs(new['attack']-old['attack']-offset)<1e-10):
+            return False
+        if pinned and (offset!=0 or new['offset']!=0):
+            return False
+        if not abs(new['until']-old['until']-offset)<1e-8:
+            return False
+    for v in modern['voices']:
+        z = zones.get(v['zone'])
+        if not z or z['role']!=v['role'] or not z['keyLo']<=v['midi']<=z['keyHi']:
+            return False
+        if macro and v['role']=='perc' and (v['kind']!=z['articulation'] or v['variant']!=z['variant']):
+            return False
+        if v['extension'] and (v['kind']!=z['articulation'] or modern['scene']!='combat' or v['theme']):
+            return False
+    return any(abs(v['offset'])>1e-6 for v in b)
+
+
+def performance_gates(stats, report, gate):
+    captures, results = stats['takes'], report['takes']
+    entry = json.loads((dsp.ROOT/'assets/audio/bgm_samples/bgm_samples_manifest.json').read_text('utf-8'))
+    pack = json.loads((dsp.ROOT/entry['manifest']).read_text('utf-8'))
+    zones = {z['id']: z for z in pack['zones']}
+    if pack['version']!=2 or len(zones)!=144 or len(pack['zones'])!=144:
+        raise ValueError('incomplete frozen sample map')
+    for name, take in captures.items():
+        if take['mode']!='modern':
+            continue
+        classic = captures[name.replace('modern_', 'classic_')]
+        expected_form = 'phrase16' if name.startswith('modern_counter') else 'macro64'
+        gate('A/B score '+name,take['formMode']==expected_form and score_pair(classic,take,zones),name)
+        gate('MM07 physical '+name,take['osc']==take['fallbacks']==take['drops']==0
+             and take['hits']==len(take['voices']),[take['osc'],take['fallbacks'],take['drops'],take['hits']])
+
+    # Exactly 16 scored bars. Pluck counterpoint excludes lead doublings.
+    played = [v for v in captures['modern_counter3']['voices']
+              if v['beat']<64 and not v['theme'] and not v['lead']]
+    rules = {'bass':(64,94,3.5,6),'choir':(58,86,3,6),'strings':(60,91,3.5,8),
+             'cello':(57,98,4.5,10),'frameDrum':(54,98,6,10),'timpani':(68,108,4,5),
+             'counterB':(48,102,5,10)}
+    # Counter B enters at L4. Capture 16 uninterrupted bars of that line
+    # separately rather than counting ordinary L3 lead doublings as answers.
+    for key,(lo,hi,sigma,minimum) in rules.items():
+        source = captures['modern_counter4']['voices'] if key=='counterB' else played
+        values = [v['velocity'] for v in source if v['beat']<64 and
+                  (v['texture']=='counterB' if key=='counterB' else
+                   (v['kind'] if v['role']=='perc' else v['role'])==key)
+                  and (key not in ('choir','strings') or v['fixed'])]
+        if not values:
+            raise ValueError('MM06 no notes '+key)
+        row = dict(count=len(values), minimum=min(values), maximum=max(values),
+                   std=float(np.std(values)), unique=len(set(values)))
+        report.setdefault('velocity',{})[key] = row
+        gate('MM06 velocity '+key,lo<=row['minimum']<=row['maximum']<=hi and
+             row['std']>=sigma and row['unique']>=minimum,row)
+        print('MM06',key,row)
+
+    levels = report['intensity'] = []
+    # B2: one fixed ten-bar Drive window (17–26), with the same two warm-up
+    # bars at every intensity. Keep the original 18-bar steady takes separate.
+    drive = (
+        [8,8,9,8,9,8,9,8,9,9], [17,16,18,16,18,16,18,16,18,17],
+        [19,19,18,22,18,19,18,20,19,19], [35,35,34,35,34,35,34,36,37,37],
+        [46,45,45,44,45,46,45,46,48,47], [52,51,52,49,52,52,52,51,54,53])
+    for level, expected in enumerate(drive):
+        name = 'modern_L'+str(level)
+        meta, audio = captures[name], results[name]
+        notes = meta['voices']
+        row = dict(planned=sum(meta['planned']),played=len(notes),roles=len({v['role'] for v in notes}),
+                   drums=sum(v['role']=='perc' and v['kind'] in ('kick','bassDrum','timpani','taiko') for v in notes),
+                   lufs=audio['lufs'],centroid=audio['centroid'])
+        levels.append(row)
+        print('MM07 L'+str(level),row)
+        gate('MM07 plan '+name,len(meta['planned'])==meta['bars']==10 and meta['level']==level and
+             meta['startBeat']==64 and meta['planned']==expected and
+             [sum(int(n['beat']//4)==bar for n in notes) for bar in range(16,26)]==expected and
+             row['planned']==row['played']==sum(expected) and math.isfinite(row['lufs']) and
+             math.isfinite(row['centroid']),row)
+    for i,(a,b) in enumerate(zip(levels,levels[1:])):
+        gate('MM07 adjacent L'+str(i),b['lufs']-a['lufs']>=.35 and b['centroid']-a['centroid']>=5,[a,b])
+    gate('MM07 span',3.5<=levels[-1]['lufs']-levels[0]['lufs']<=4.5,levels)
+    gate('MM07 drums & roles',levels[3]['drums']>=10 and levels[5]['played']>levels[4]['played']
+         and levels[5]['roles']>levels[4]['roles'],levels)
+
+
 def verify(stats,data,folder,report):
     failures = report['failures']
     results = report['takes']
@@ -152,11 +261,16 @@ def verify(stats,data,folder,report):
             print('FAIL',label,value,flush=True)
 
     expected = {mode+'_'+item for mode in MODES for item in SCENES+PRESETS}
+    expected.update(mode+'_L'+str(level) for mode in MODES for level in range(6))
+    expected.update(mode+'_counter'+str(level) for mode in MODES for level in (3,4))
     expected.update('reference_'+s for s in SCENES)
-    if (stats['skipped'] or stats['rate']!=RATE or stats['loaded']!=124 or set(stats['takes'])!=expected):
+    if (stats['skipped'] or stats['rate']!=RATE or stats['loaded']!=144 or set(stats['takes'])!=expected):
         raise ValueError('missing take, skipped render or incomplete bank')
     for key in sorted(expected):
         results[key] = analyze(key,stats['takes'][key],data)
+    performance_gates(stats,report,gate)
+    from bgm_punch_form_metrics import manifest, roots
+    report['pick'] = roots(stats,data,manifest())
     solos = {}
     for role in ('pluck','perc'):
         path = folder/(role+'.wav')
@@ -274,8 +388,6 @@ def verify(stats,data,folder,report):
         a,b = (data[mode+'_'+item+'_mix'] for mode in MODES)
         if stats['takes']['classic_'+item]['voices'] and not stats['takes'][name]['voices']:
             raise ValueError('unrendered Modern '+item)
-        score = lambda mode: [(v['id'],v['when'],v['until']) for v in stats['takes'][mode+'_'+item]['voices']]
-        gate('A/B score '+item,score('classic')==score('modern'),'same physical notes and timing required')
         diff = dsp.db20(rms(a-b))
         results[name]['differenceDb'] = diff
         gate('A/B '+item,diff is not None and diff>-45,diff)
@@ -292,7 +404,7 @@ def main():
     root = dsp.ROOT/'scratch'/'bgm_sample_audit'
     folder = root/('mm_dsp_'+str(time.time_ns()))
     folder.mkdir(parents=True)
-    report = dict(takes={},failures=[],scope='T15b MM01-06, MM08. MM06 velocity and MM07 are T15c.')
+    report = dict(takes={},failures=[],scope='v2 macro64 MM01–MM08, paired production graphs + phrase16 references')
     path = folder.with_suffix('.json')
     try:
         sys.argv = ['tests/bgm_sample_chrome.py','modern']

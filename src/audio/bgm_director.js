@@ -1,12 +1,14 @@
 import { LAYERS, resolveBgmProfile, resolveScoreContext } from './bgm_profiles.js';
 import { BgmTransitionBridge } from './bgm_transition_bridge.js';
-import { arrangeLead, LEAD_TIMBRE_PRESETS, gateLimit, getSharedHarmony } from './bgm_leitmotif.js';
+import { DRUM_FILL_IDS, assignDrumStroke } from './bgm_drum_grooves.js';
+import { planPerformanceBar, getMacroPosition, MACRO_SECTIONS } from './bgm_macro_form.js';
+import { planLeitmotifBar, arrangeLead, LEAD_TIMBRE_PRESETS, gateLimit, getSharedHarmony } from './bgm_leitmotif.js';
 import { BgmTransitionScheduler } from './bgm_transitions.js';
 import { BgmTransientGuard } from './bgm_transient_guard.js';
 import { BgmPhrasePlanner } from './bgm_phrase.js';
 import { TRANSITION_RESERVE } from './bgm_voice_budget.js';
 import { LATE_TOLERANCE_SEC } from './bgm_transport.js';
-import { applyModernPerformance } from './bgm_modern_mix.js';
+import { applyModernPerformance, planModernExtensions } from './bgm_modern_mix.js';
 
 const up = [0.15, 0.32, 0.5, 0.7, 0.88],
     down = [0.09, 0.24, 0.42, 0.61, 0.78];
@@ -61,6 +63,10 @@ export class BgmDirector {
         this.pendingVoices = [];
         this.scoreMode = this.transitionMode = 'legacy';
         this.leadTimbre='relay';
+        this.formMode='auto';
+        this.drumMonitor='normal';
+        this.formGeneration=0;
+        this._resetForm();
         this.bridge = new BgmTransitionBridge({transport,director:this,mix,sampler:voices.sampler});
         this.core = this.drops = 0;
         this.transitionNotes = this.transitionHits = this.transitionDrops = 0;
@@ -71,6 +77,7 @@ export class BgmDirector {
             mix.collectRoom(now);
             if (this.scoreMode==='leitmotif' && !mix.depth.leadReverb) mix.depth.enableLead();
             this.bridge.tick(now);
+            this._landForm(now);
             while (this.pendingVoices.length && this.pendingVoices[0].when <= now + this.bindAheadSec) {
                 const batch = this.pendingVoices[0];
                 // These slots already advanced nextSlot. Count a missed slot
@@ -108,7 +115,153 @@ export class BgmDirector {
         };
     }
 
+    _resetForm() {
+        this.formOffsetBars=0;
+        this.formSeek=null;
+        this.preview=null;
+        this.drumStrokes=new Map();
+        this.latchedMacro=null;
+        this.formStats={planned:0,admitted:0,plannedOmissions:0,qualityOmissions:0,guardOmissions:0,drops:0};
+    }
+
+    setFormMode(mode) {
+        if (this.transport.disposed || !['auto','phrase16','macro64'].includes(mode)) return false;
+        if (mode!==this.formMode) {
+            this.formMode=mode;
+            this._resetForm();
+            this.barPlan=null;
+        }
+        return true;
+    }
+    getFormMode() { return this.formMode; }
+
+    _macroEnabled(profile=this.profile) {
+        if (this.scoreMode!=='leitmotif' || this.voices.voiceEngine!=='sample' || profile.hybridSafe ||
+            this.voices.sampler?.packVersion!==2 || !this.mix.sampleBalance || this.arrangement==='auto' ||
+            !this.voices.sampler.getDiagnostics().readyForPerformance) return false;
+        return this.formMode==='auto' ? (this.latchedMacro ?? this.mix.modern) : this.formMode==='macro64';
+    }
+
+    // Preview overlays the score, never the transport. In each eight-beat
+    // excerpt the pickup and landing share a physical bar on repeated plays.
+    _previewPart(beat) {
+        const p=this.preview;
+        if (!p || beat<p.startBeat || beat>=p.endBeat) return null;
+        const phase=(beat-p.startBeat)%8;
+        return p.contextual ? Math.floor((phase-2)/4) : Math.floor(phase/4);
+    }
+
+    scoreBarAt(bar,part=this._previewPart(bar*4)) {
+        if (!this._macroEnabled()) return Math.max(0,bar);
+        if (part!==null && this.preview.contextual) return this.preview.scoreBar+part;
+        const offset=this.formSeek && bar>=this.formSeek.bar ? this.formSeek.offset : this.formOffsetBars;
+        return Math.max(0,bar+offset);
+    }
+
+    getMacroFormState() {
+        const {bar,absoluteSlot,generation}=this.transport.getPosition();
+        return {...getMacroPosition(this.scoreBarAt(bar,this._previewPart(absoluteSlot/4))),playbackBar:bar,generation,
+            formMode:this.formMode,effectiveMode:this._macroEnabled()?'macro64':'phrase16',
+            scene:this.profile.scene,level:this.level,monitor:this.drumMonitor,
+            pendingBar:this.formSeek?.targetBar ?? null,preview:this.preview?.id ?? null};
+    }
+    getMacroDiagnostics() { return {...this.getMacroFormState(),...this.formStats}; }
+
+    _macroContext(bar,profile,level,absoluteBar=this.scoreBarAt(bar),part=this._previewPart(bar*4)) {
+        return {absoluteBar,playbackBar:bar,profile,level,scoreSeed:this.planner.scoreSeed,
+            bpm:profile.bpm,quality:this.voices.quality,timeAtBeat:beat=>this.transport.timeAtBeat(beat),
+            preview:part===0 ? this.preview.id : null,previewLanding:part===1,
+            endSlot:part===1 && this.preview.contextual ? 8 : 16,
+            bridgeOccupied:!this.bridge.intent?.committed && this.bridge.intent?.landingBeat===bar*4+4};
+    }
+    previewScoreBar(bar,profile,level,absoluteBar=this.scoreBarAt(bar),part=this._previewPart(bar*4)) {
+        const base=planLeitmotifBar({absoluteBar,profile,scene:profile.scene,level,scoreSeed:this.planner.scoreSeed});
+        return this._macroEnabled(profile) ?
+            planPerformanceBar(base,this._macroContext(bar,profile,level,absoluteBar,part)) : base;
+    }
+    seekMacroBar(targetBar,options) {
+        const {quantize='1bar'}=options && typeof options==='object' ? options : {};
+        if (typeof targetBar==='string') targetBar=MACRO_SECTIONS[targetBar];
+        if (!this._macroEnabled() || !Number.isInteger(targetBar) || targetBar<1 || targetBar>64 ||
+            quantize!=='1bar' || this.transport.disposed) return false;
+        const {beat}=this.transport.quantize('1bar',this.transport.ctx.currentTime+.13);
+        const bar=beat/4;
+        const score=Math.floor(this.scoreBarAt(bar,null)/64)*64+targetBar-1;
+        const plan=this.previewScoreBar(bar,this.profile,this.level,score,null);
+        const required=plan.notesBySlot.flatMap(lane=>arrangeLead(lane,this.leadTimbre,this.profile.scene));
+        if (!this.voices.sampler.canPlayScore(required)) return false;
+        if (this.preview) this.cancelDrumPreview();
+        this.formSeek={bar,targetBar,offset:score-bar,generation:++this.formGeneration};
+        this._publish('bgm:formSeekRequested',{fromBar:this.getMacroFormState().barInForm,
+            targetBar,landingBeat:beat,generation:this.formGeneration});
+        return true;
+    }
+    _landForm(now) {
+        if (!this.formSeek && !this.preview) return;
+        const seek=this.formSeek;
+        if (seek && this.transport.beatAtTime(now)>=4*seek.bar) {
+            this.formOffsetBars=seek.offset;
+            this.formSeek=null;
+            this._publish('bgm:formSeekLanded',{targetBar:seek.targetBar,actualBeat:4*seek.bar,generation:seek.generation});
+        }
+        if (this.preview && now>=this.transport.timeAtBeat(this.preview.endBeat)) this.preview=null;
+    }
+    _monitorAllows(role) {
+        return this.drumMonitor==='normal' || (role==='perc')===(this.drumMonitor==='solo');
+    }
+    setDrumMonitorMode(mode) {
+        if (this.transport.disposed || !['normal','solo','mute'].includes(mode)) return false;
+        this.drumMonitor=mode;
+        const when=this.transport.ctx.currentTime;
+        for (const v of this.voices.active) if (!this._monitorAllows(v.role)) v.release(when,.012);
+        this._publish('bgm:drumMonitorChanged',{mode,when,generation:this.transport.generation});
+        return true;
+    }
+    triggerDrumFillPreview(id,options) {
+        if (typeof id==='number') id='F'+id;
+        const {repeat=1}=options && typeof options==='object' ? options : {};
+        if (!this._macroEnabled() || !DRUM_FILL_IDS.includes(id) || this.transport.disposed ||
+            !Number.isSafeInteger(repeat) || repeat<1) return false;
+        if (this.preview) this.cancelDrumPreview();
+        const contextual=id==='F16' || id==='F64';
+        const t=this.transport;
+        const earliest=Math.max(t.nextSlot/4,t.beatAtTime(t.ctx.currentTime+.13));
+        const pickup=contextual ? 2 : 0;
+        const startBeat=4*Math.ceil((earliest-pickup)/4)+pickup;
+        this.preview={id,contextual,scoreBar:Number(id.slice(1))-1,startBeat,endBeat:startBeat+8*repeat,
+            strokes:new Map()};
+        return true;
+    }
+    cancelDrumPreview() {
+        this.preview=null;
+        const now=this.transport.ctx.currentTime;
+        for (const v of this.voices.active) if (v.preview && v.startedAt>now) v.release(now,.007);
+        return true;
+    }
+
+    _recordBar(plan,effectiveBeat,part) {
+        const {planned,admitted,plannedOmissions,qualityOmissions,fillId,form}=plan;
+        const stats=this.formStats;
+        stats.planned+=planned;
+        stats.admitted+=admitted;
+        stats.plannedOmissions+=plannedOmissions;
+        stats.qualityOmissions+=qualityOmissions;
+        stats.guardOmissions+=plan.guardOmissions;
+        const {formIndex,cycle,section,barInForm,barInCycle,scene,level}=form;
+        this._publish('bgm:formChanged',{formIndex,cycle,section,barInForm,barInCycle,scene,level,
+            effectiveBeat,previewId:part===null ? null : this.preview.id,previewPart:part,
+            generation:this.transport.generation});
+        if (fillId) {
+            const notes=plan.notesBySlot.flat().filter(n=>n.fill);
+            this._publish('bgm:drumFill',{templateId:fillId,barInForm,notes,firstSlot:notes[0]?.slot,
+                lastSlot:notes.at(-1)?.slot,suppressedReason:form.bridgeOccupied?'bridge':null});
+        }
+        if (this.listeners.size) this._publish('bgm:formBudget',{...stats,
+            ...this.voices._usage(this.transport.ctx.currentTime),pcmBytes:this.voices.sampler.pcmBytes});
+    }
+
     resolvePerformance(note,context) {
+        if (note.macro) return {...note};
         return this.mix.modern ? applyModernPerformance(note,context) : {...note};
     }
     setLeadTimbre(preset) {
@@ -122,6 +275,7 @@ export class BgmDirector {
         if (this.transport.disposed || !['legacy','leitmotif'].includes(mode) || modulationSemis!==0 ||
             !['legacy','barCut','seamless'].includes(transitionMode)) return false;
         this.bridge.cancel('modeChanged');
+        if (mode!==this.scoreMode) this._resetForm();
         this.scoreMode=mode;
         if (mode==='leitmotif') this.mix.depth.enableLead();
         else this.mix.depth.disableLead();
@@ -141,7 +295,7 @@ export class BgmDirector {
         this.profile=profile;
         this.sceneOptions={bossId:target.bossId,rage:profile.scene==='boss_rage'};
         this.planner.setProfile(profile);
-        if (Number.isFinite(target.level)) this.setIntensityLevel(target.level,{immediate:true});
+        if (Number.isFinite(target.level)) this.setIntensityLevel(target.level,{immediate:true,sceneCommit:true});
         if (initial || !p.seamless) this.mix.setScene(profile,when);
         else this.mix.applySceneMorph({from,to:profile,startBeat:beat,endBeat:mixEndBeat,
             level:this.level,generation,transport:this.transport,impulse:p.impulse});
@@ -172,12 +326,13 @@ export class BgmDirector {
         while (target > 0 && v < down[target - 1]) target--;
         this.setIntensityLevel(target);
     }
-    setIntensityLevel(level, { immediate = false } = {}) {
+    setIntensityLevel(level, { immediate = false, sceneCommit = false } = {}) {
         const next = Math.max(0, Math.min(5, Math.round(Number(level) || 0)));
         if (next !== this.target || immediate) this.changed = this.transport.getPosition().beat;
         this.target = next;
         if (immediate || !this.transport.running) {
             this.level = next;
+            if (!sceneCommit) this.mix.setPerformanceLevel(next,this.transport.ctx.currentTime,true);
             this.lastStep = this.transport.running ? this.changed : 0;
             this.holdUntil = 0;
         }
@@ -194,7 +349,7 @@ export class BgmDirector {
         this.mix.setVeil(this.veil, when);
         if (!on) this.bridge.resume();
     }
-    resolveAtBar(bar) {
+    resolveAtBar(bar,when=this.transport.ctx.currentTime) {
         const beat = bar * 4;
         if (beat >= this.holdUntil && !this.veil) {
             const rising = this.target > this.level;
@@ -203,6 +358,7 @@ export class BgmDirector {
                 : beat - this.changed >= 8 && beat - this.lastStep >= 8;
             if (this.target !== this.level && allowed) {
                 this.level += rising ? 1 : -1;
+                this.mix.setPerformanceLevel(this.level,when,false);
                 this.lastStep = beat;
             }
         }
@@ -252,7 +408,7 @@ export class BgmDirector {
     slot(slot, when) {
         const bar = Math.floor(slot / 16),
             s = slot % 16;
-        if (s === 0) this.resolveAtBar(bar);
+        if (s === 0) this.resolveAtBar(bar,when);
         const boundary = this.transitions.commitBoundary({ beat: slot / 4, when }, this);
         this.mix.setTextureBalance(this.textureVersion === 2, when);
         if (this.textureVersion === 2) return this._textureSlot(bar, s, when, boundary);
@@ -370,6 +526,7 @@ export class BgmDirector {
     setScoreSeed(scoreSeed) {
         if (!Number.isInteger(scoreSeed) || this.transport.disposed) return false;
         this.planner.reset({ scoreSeed });
+        this.drumStrokes.clear();
         this.barPlan = null;
         return true;
     }
@@ -408,6 +565,7 @@ export class BgmDirector {
     }
 
     _playTransition(note,options) {
+        if (!this._monitorAllows(note.role)) return;
         const voice = this.voices.scheduleNote(note,options);
         this._recordTransition(note,options,voice);
     }
@@ -427,7 +585,7 @@ export class BgmDirector {
         const active = [...this.voices.active];
         const budget = this.voices.allocator.getDiagnostics();
         const usage = this.voices._usage(this.transport.ctx.currentTime);
-        return { ...pos, textureVersion:this.textureVersion, intensityLevel:this.level,
+        return { ...pos, macro:this.getMacroDiagnostics(),textureVersion:this.textureVersion, intensityLevel:this.level,
             scoreSeed:this.planner.scoreSeed, performanceSeed:this.voices.seed,
             activeTextureIds:[...new Set(active.map(v => v.textureId).filter(Boolean))],
             activeRecipeIds:[...new Set(active.map(v => v.role))], budget,
@@ -446,29 +604,41 @@ export class BgmDirector {
         this.mix.guardLevel = guardLevel;
         const occupied = this.transitions.active || [...this.transitions.pending.values()].some(t =>
             t.beat >= bar*4 && t.beat-t.lead < (bar+1)*4);
-        if (this.barPlan?.absoluteBar !== bar || this.barPlan.level !== level) {
-            const plan = this.planner.planBar({ absoluteBar:bar, profile, level,
+        const part=this.preview && this._macroEnabled(profile) ? this._previewPart(bar*4+slot/4) : null;
+        const preview=part===null ? null : this.preview;
+        if (this.barPlan?.absoluteBar !== bar || this.barPlan.level !== level ||
+            this.barPlan.preview!==preview || this.barPlan.previewPart!==part) {
+            if (this.latchedMacro===null && this.formMode==='auto' && this.scoreMode==='leitmotif' &&
+                this.arrangement!=='auto' && !profile.hybridSafe && this.voices.voiceEngine==='sample' &&
+                this.voices.sampler?.packVersion===2 && this.voices.sampler.getDiagnostics().readyForPerformance)
+                this.latchedMacro=this.mix.modern;
+            const macro=this._macroEnabled(profile) ? {
+                ...this._macroContext(bar,profile,level,this.scoreBarAt(bar,part),part),
+                firstSlot:preview || this.barPlan?.preview ? slot : 0,occupancy:this.voices.active} : null;
+            const plan = this.planner.planBar({ absoluteBar:bar, profile, level, macro,
                 arrangement:profile.hybridSafe ? 'hybridSafe' : 'layered',
                 transitionState:{ guardLevel, occupied, generation:this.bridge.generation } });
-            this.barPlan = { ...plan, level };
+            this.barPlan = { ...plan, level, preview,previewPart:part };
+            if (macro) this._recordBar(plan,bar*4+slot/4,part);
+            this.performancePlan = null;
             if (plan.motifId) this._publish('bgm:harmony',{barInPhrase:plan.barInPhrase,chordId:plan.chord.id,
                 tones:plan.chord.tones,bass:plan.chord.bass,nextChordId:plan.nextChord.id,
                 pivotMidi:plan.chord.pivot,color:plan.chord.color});
             this.chordRoot = plan.chord.rootSemis;
             this.scheduled = this.played = 0;
             if (this.listeners.size) {
-                const notes = plan.notesBySlot.flat();
+                const notes = this._performanceBar().notesBySlot.flat();
                 if (bar % 4 === 0) this._publish('bgm:phrase', { scene:profile.scene, profileId:profile.id,
                     phraseIndex:plan.phraseIndex, section:plan.section, startBeat:bar*4, scoreSeed:this.planner.scoreSeed });
                 this._publish('bgm:variation', { variantId:plan.variantId, harmonyId:plan.chord.name,
                     motifId:plan.motifId ?? profile.id, fillId:notes.some(n => n.fill) ? plan.barInPhrase : null });
-                this._publish('bgm:texture', { level, textureIds:[...new Set(notes.map(n => n.textureId))],
+                this._publish('bgm:texture', { level, plannedCount:notes.length, textureIds:[...new Set(notes.map(n => n.textureId))],
                     recipeIds:[...new Set(notes.map(n => n.role))], depthGroups:[...new Set(notes.map(n => n.depth))] });
                 this._publish('bgm:depth', this.mix.depth.getDiagnostics());
             }
         }
         if (this.barPlan.motifId && slot===8 && this.barPlan.chord.id==='A7sus4') {
-            const chord=getSharedHarmony(bar,slot);
+            const chord=getSharedHarmony(this.scoreBarAt(bar,part),slot);
             this.barPlan.resolvedChord=chord;
             this._publish('bgm:harmony',{barInPhrase:this.barPlan.barInPhrase,chordId:chord.id,
                 tones:chord.tones,bass:chord.bass,nextChordId:this.barPlan.nextChord.id,
@@ -482,10 +652,15 @@ export class BgmDirector {
         }
         // Revoice only the next unscheduled slot. Do not restart the phrase
         // or alter counterpoint, Boss themes or notes already sounding.
-        const notes = this.barPlan.motifId ? arrangeLead(
-            this.bridge.prepareBar(bar,this.barPlan,slot).notesBySlot[slot],this.leadTimbre,profile.scene)
-            : this.barPlan.notesBySlot[slot];
-        const batch = {notes, profile, when, period, phase, occupied, boundary};
+        const prepared=this.barPlan.motifId ? this.bridge.prepareBar(bar,this._performanceBar(),slot) : this.barPlan;
+        const lane=prepared.notesBySlot[slot];
+        if (this.barPlan.form && prepared!==this.barPlan) {
+            this.formStats.guardOmissions+=this.barPlan.notesBySlot[slot].filter(n=>!lane.some(e=>e.id===n.id)).length;
+        }
+        const notes=this.barPlan.motifId ? arrangeLead(lane,this.leadTimbre,profile.scene) : lane;
+        const batch = {notes, profile, when, period, phase, occupied, boundary, absoluteBar:bar,
+            preview,form:this.barPlan.form,
+            seed:this.voices.seed, bpm:60/period};
         // Plan on the normal 120 ms horizon. Under sample pressure only, bind
         // the ordered attacks two pump intervals ahead, after real ended events.
         // No estimated ticket return, extra timer or shift to the beat grid.
@@ -504,26 +679,46 @@ export class BgmDirector {
         this._playSlot(batch);
     }
 
+    _performanceBar() {
+        if (this.barPlan.form || !this.mix.modern) return this.barPlan;
+        if (!this.performancePlan) {
+            const extra=planModernExtensions(this.barPlan,{profile:this.profile});
+            const notesBySlot=this.barPlan.notesBySlot.slice();
+            for (const note of extra) notesBySlot[note.slot]=[...notesBySlot[note.slot],note];
+            this.performancePlan={...this.barPlan,notesBySlot};
+        }
+        return this.performancePlan;
+    }
+
     _playSlot(batch) {
         const {notes, profile, when, period, phase, occupied, boundary} = batch;
+        if (batch.preview && batch.preview!==this.preview) return;
         const guardLevel = this.guard.current ?? 0;
         const pairedLead=notes.find(n=>n.sharedVoiceId);
         let pairedVoice;
-        for (const note of notes) {
+        for (const planned of notes) {
+            if (planned.modernExtension && !this.mix.modern) continue;
+            const note=this.resolvePerformance(planned,batch);
+            if (!this._monitorAllows(note.role)) continue;
             if (this.muted.has(note.textureId) || (this.solo.size && !this.solo.has(note.textureId))) continue;
-            if ((!note.fixed && (this.veil || this.transitions.closing)) || (boundary && note.part === 'kick')) continue;
-            if (note.fill && occupied) continue;
-            if (guardLevel >= 2 && ['grace','ghost'].includes(note.articulation)) continue;
-            if (guardLevel >= 2 && !note.theme && !note.melody && !note.fixed && note.midi >= 74) continue;
-            if (guardLevel === 3 && !note.fixed && !note.theme && !note.melody &&
-                !['warDrum','stringBed','choirBed','bassPulse','violaInner','celloBow'].includes(note.textureId)) continue;
-            if (guardLevel >= 3 && ['microPulse','metalSync'].includes(note.textureId)) continue;
+            const optional=!note.theme && !note.melody && !note.fixed;
+            if ((!note.fixed && (this.veil || this.transitions.closing)) || (boundary && note.part==='kick') ||
+                (note.fill && occupied) ||
+                (guardLevel>=2 && (['grace','ghost','snareGhost'].includes(note.articulation) || optional && note.midi>=74)) ||
+                (guardLevel===3 && optional &&
+                    !['warDrum','stringBed','choirBed','bassPulse','violaInner','celloBow'].includes(note.textureId)) ||
+                (guardLevel>=3 && ['microPulse','metalSync'].includes(note.textureId))) {
+                if (note.macro) this.formStats.guardOmissions++;
+                continue;
+            }
             const limit = Math.min(0.008,period/64);
             let offset = Math.max(-limit, Math.min(limit,note.performanceOffsetSec));
             if (when + offset < this.transport.ctx.currentTime + 0.008) {
                 if (note.articulation === 'grace') continue;
                 offset = 0;
             }
+            if (note.macro && note.role==='perc')
+                assignDrumStroke(note,batch.form,batch.preview?.strokes ?? this.drumStrokes);
             const endBeat = note.startBeat+note.durationBeats;
             const durationSec = note.strictSample ? Math.min(gateLimit(note),
                 this.transport.durationBetweenBeats(note.startBeat,endBeat)) : note.durationBeats * period;
@@ -534,9 +729,11 @@ export class BgmDirector {
             // complete physical envelope before sample selection and src.stop().
             // Keep each score event's own release and identity for diagnostics.
             const owner=pairedLead && note.id===pairedLead.sharedVoiceId;
-            const physical=this.resolvePerformance(note,batch);
+            const physical={...note};
+            if (batch.preview?.contextual) physical.preview=true;
             physical.gain=gain;
             physical.performanceOffsetSec=offset;
+            if (this.formSeek?.bar===batch.absoluteBar && !note.slot && note.motifLead) physical.handoffSec=.1;
             let gate=durationSec;
             if (owner) {
                 physical.motifLead=true;
@@ -548,6 +745,10 @@ export class BgmDirector {
             const voice = note.sharedVoiceId ? pairedVoice : this.voices.scheduleNote(physical,
                 { when:when+offset, durationSec:gate, profile:note.profileSnapshot ?? profile, failure });
             if (owner) pairedVoice=voice;
+            if (note.macro && !voice) this.formStats.drops++;
+            if (voice && note.role==='perc' && note.macro) this._publish('bgm:drumHit',{
+                articulation:voice.articulation,midi:note.midi,variant:voice.variant,zoneId:voice.zoneId,
+                velocity:note.velocity,when:when+offset,naturalEnd:voice.audibleEnd,stopAt:voice.stopAt});
             if (voice) {
                 if (note.strictSample) {
                     voice.endBeat=note.sharedVoiceId ? Math.max(voice.endBeat,endBeat) : endBeat;
@@ -610,6 +811,8 @@ export class BgmDirector {
         this.bridge.cancel(this.mix.engine.disposed?'disposed':'stopped');
         this.pendingVoices.length = 0;
         this.barPlan = null;
+        this.performancePlan = null;
+        this._resetForm();
         this.planner.reset();
         this.scheduled = this.played = 0;
         this.cooldown.clear();

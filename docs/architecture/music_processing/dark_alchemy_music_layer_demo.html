@@ -59,6 +59,19 @@
             <button data-preset="master">Suno 母带</button>
             <button data-preset="synth">振荡器 Synth</button>
           </div>
+          <fieldset id="mixControls">
+            <legend>混音对照</legend>
+            <div class="mix-choices" role="group" aria-label="混音版本">
+              <button data-action="mix-a" aria-pressed="true">现代混音 (Modern)</button>
+              <button data-action="mix-b" aria-pressed="false">上一版 (Classic)</button>
+            </div>
+            <label><input type="checkbox" data-control="mix-match"> 等响匹配</label>
+            <label><input type="checkbox" data-control="mix-blind"> 盲听 X / Y</label>
+            <button data-action="mix-reveal" hidden>揭晓当前档位</button>
+            <span class="mix-key"><kbd>M</kbd> 切换</span>
+            <output id="mixStatus" aria-live="polite"></output>
+            <span id="mixMeter"></span>
+          </fieldset>
           <fieldset id="leadControls">
             <legend>主旋律音色与空间调校</legend>
             <label class="field">主奏音色<select data-control="lead-timbre"></select></label>
@@ -72,6 +85,40 @@
               <button type="button" data-action="lead-dry">干声对照 (0%)</button>
               <button type="button" data-action="lead-cathedral">推荐大教堂空间</button>
             </div>
+          </fieldset>
+          <fieldset id="macroControls">
+            <legend>宏观曲式 · 鼓组监听</legend>
+            <div class="macro-head">
+              <strong id="macroPosition">Cycle 0 · Exposition · Bar 1/64</strong>
+              <span id="macroPending" role="status"></span>
+            </div>
+            <progress id="macroProgress" max="64" value="1" aria-label="64 小节进度"></progress>
+            <div class="macro-sections" role="group" aria-label="下一小节跳转">
+              <button data-macro="Exposition">呈示 <small>Exposition (1)</small></button>
+              <button data-macro="Drive">驱动 <small>Drive (17)</small></button>
+              <button data-macro="Climax">高潮 <small>Climax (33)</small></button>
+              <button data-macro="Breakdown">回落 <small>Breakdown (49)</small></button>
+              <button data-macro="Build">蓄势 <small>Build (57)</small></button>
+              <button data-macro="Drop">爆发 <small>Drop (61)</small></button>
+            </div>
+            <div class="macro-row">
+              <div role="group" aria-label="鼓组监听">
+                <button data-monitor="normal" aria-pressed="true">正常</button>
+                <button data-monitor="solo" aria-pressed="false">仅听鼓组</button>
+                <button data-monitor="mute" aria-pressed="false">静音鼓组</button>
+              </div>
+              <div role="group" aria-label="试听鼓过门">
+                <button data-fill="F16">F16 过门</button>
+                <button data-fill="F64">F64 终章</button>
+                <select data-control="drum-fill" aria-label="过门模板">
+                  <option>F4</option><option>F8</option><option>F12</option>
+                  <option>F16</option><option>F60</option><option>F64</option>
+                </select>
+                <button data-action="drum-preview">试听</button>
+                <button data-action="drum-cancel" hidden>取消</button>
+              </div>
+            </div>
+            <div id="macroVoices"></div>
           </fieldset>
           <div class="score-settings">
             <label class="field">乐谱<select data-control="score"><option value="leitmotif">全局主旋律</option><option value="legacy">原版独立编曲</option></select></label>

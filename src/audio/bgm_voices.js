@@ -1,7 +1,8 @@
 import { resolveVoiceRecipe } from './bgm_voice_recipes.js';
 import { foldVoiceMidi, sampleTailSec } from './bgm_sampler.js';
+import {getDrumKit, resolveOneShotLifetime} from './bgm_drum_kit.js';
 import { randomStream } from './bgm_midi_adapter.js';
-import { resolveModernVoice } from './bgm_modern_mix.js';
+import { MODERN_ATTACKS, resolveModernVoice } from './bgm_modern_mix.js';
 import { smooth } from './bgm_depth.js';
 import { BgmVoiceBudget, TEXTURE_LIMITS, ROOM_RESERVE, TRANSITION_RESERVE, sampleHeadroom } from './bgm_voice_budget.js';
 
@@ -55,6 +56,35 @@ function overlayFactor(note, fixed) {
 
 const attacks = { bass:0.009, cello:0.015, strings:0.022, choir:0.027, brass:0.009 };
 const sampleLevel = {bass:4, cello:5, strings:5, choir:5, brass:5, pluck:4, bell:4, perc:4};
+const calmLowDrums = new Set(['taiko','timpani','kick','tomLow']);
+
+function calmHandoffGain(note, intent, morph) {
+    const drum = note.role==='perc' && calmLowDrums.has(note.articulation);
+    const root = note.lane==='rootBed';
+    if (!drum && !root && note.lane!=='pulse') return 1;
+
+    // The outgoing bar binds before the mix morph exists. Its final two beats
+    // have no drums, so let the existing pedal carry the last short bow.
+    const beat = note.startBeat;
+    if (intent?.seamless && intent.commit && !intent.committed &&
+        intent.from.scene==='boss_calm' && intent.profile.scene==='sanctuary' &&
+        beat>=intent.bridgeStartBeat && beat<intent.landingBeat) {
+        const left = (intent.landingBeat-beat)/(intent.landingBeat-intent.bridgeStartBeat);
+        if (root) return 2.2;
+        return drum ? .32+.68*left**4 : .48+.52*left**2;
+    }
+
+    // Reverse the handoff over the actual mix ramp. Keep the first fill
+    // behind the root and let each one-shot ring out at its own strike level.
+    if (morph?.from==='sanctuary' && morph.to==='boss_calm' &&
+        beat>=morph.startBeat && beat<morph.endBeat) {
+        const progress = (beat-morph.startBeat)/(morph.endBeat-morph.startBeat);
+        const rise = .5-.5*Math.cos(Math.PI*progress);
+        if (root) return 1+.7*(1-rise);
+        return drum ? .30+.70*rise**2 : .60+.40*rise;
+    }
+    return 1;
+}
 
 // Leave an audible bow/breath through the first half of note-off. Reach
 // silence at the original ticket deadline, including after a tempo retime.
@@ -68,6 +98,8 @@ export class BgmVoiceFactory {
         this.sampler = sampler;
         this.voiceEngine = voiceEngine ?? sampler?.getEngine() ?? 'sample';
         this.sampleHits = this.fallbacks = this.synthHits = 0;
+        this.activeSamples = 0;
+        this.rollStrokes = this.hatChokes = 0;
         this.sampleRoles = {};
         this.ctx = ctx;
         this.mix = buses;
@@ -148,6 +180,8 @@ export class BgmVoiceFactory {
         for (const v of this.active) {
             if (v.voiceSource==='sample' && !v.critical && v.stopAt<=when-ahead) shortage--;
         }
+        // Optional colour must never force a held chord to release early.
+        for (const note of notes) if (note.modernExtension) shortage--;
         if (shortage>0) {
             for (const v of this.active) {
                 if (!v.retriggerable || v.stopAt<=when-ahead ||
@@ -202,7 +236,7 @@ export class BgmVoiceFactory {
             scoreSynth && !fixed ? Math.min(.12,naturalRelease) : naturalRelease);
         const bed = note.textureId && fixed && high;
         // A detached articulation preserves the next attack in a small pool.
-        const detached = compact && !fixed && note.priority < 85 && !mono;
+        const detached = compact && !note.macro && !fixed && note.priority < 85 && !mono;
         // Let the outgoing fixed chord finish its release before the next
         // attack enters lookahead. A suspension resolves after two beats,
         // not four. Never shorten the theme or the melodic voice itself.
@@ -471,11 +505,22 @@ export class BgmVoiceFactory {
     }
 
     _sampleVoice(note, zone, {ctx,role,mono,kick,fixed,profile,when,duration,destination,r,rand,used,bell,midi,miss}) {
-        let start = Math.max(ctx.currentTime,when-zone.leadMs/1000/zone.playbackRate);
+        // Legacy texture gestures (muted ticks and the gated key-36 pulse)
+        // aren't kit strikes. Explicit kit articulations always ring out.
+        const damped = note.textureId && (['metal','muted','ghost'].includes(note.articulation) ||
+            (note.articulation==='kick' && note.midi===36 && note.textureId==='warDrum'));
+        const oneShot = role==='perc' && !damped && zone.playbackMode==='oneShot' && !zone.loop;
+        // The warning's subdivided pickup has an explicit release. Its
+        // landing hit, unlike these individual roll strokes, rings freely.
+        const rollStroke = oneShot && (note.rollStroke || note.textureId==='roll' ||
+            (note.transition && note.releaseSec!=null));
         let tail = sampleTailSec(zone,note,this.quality);
+        const lifetime = oneShot && resolveOneShotLifetime(zone,when,{
+            currentTime:ctx.currentTime,rollStroke,gateSec:duration,releaseSec:tail});
+        let start = lifetime ? lifetime.startAt : Math.max(ctx.currentTime,when-zone.leadMs/1000/zone.playbackRate);
         // Verify decoded length before reserving a ticket or creating a source.
         // start already includes the lead correction. The source plays from offset zero.
-        if (!zone.loop && start+zone.buffer.duration/zone.playbackRate < when+duration+tail) {
+        if (!oneShot && !zone.loop && start+zone.buffer.duration/zone.playbackRate < when+duration+tail) {
             const sustain = this.sampler.getVoiceBuffer(role,midi,'legato',{note,profile,gateSec:duration,quality:this.quality});
             if (!sustain?.loop) {
                 miss.reason = 'length underrun';
@@ -485,15 +530,16 @@ export class BgmVoiceFactory {
             start = Math.max(ctx.currentTime,when-zone.leadMs/1000/zone.playbackRate);
             tail = sampleTailSec(zone,note,this.quality);
         }
-        const stopAt = when + duration + tail;
-        const release = note.releaseSec ?? Math.min(tail,(stopAt-when)*0.45);
+        const stopAt = oneShot ? lifetime.stopAt : when + duration + tail;
+        // The offline one-shot already has a natural decay and a zero tail.
+        const release = oneShot && !rollStroke ? .002 : note.releaseSec ?? Math.min(tail,(stopAt-when)*0.45);
         const formant = note.theme && profile.theme?.formant;
         const modern=this.mix.modern;
         const stage=this.mix.depth.stage;
-        const colorPlan=resolveModernVoice(note,r,{zone,fixed,sampleRate:ctx.sampleRate,
+        const colorPlan=resolveModernVoice(note,r,{zone,fixed,scene:profile.scene,sampleRate:ctx.sampleRate,packVersion:this.sampler.packVersion,
             preset:this.mix.engine.director?.leadTimbre});
         const request = this.allocator.reserve({...note, voiceSource:'sample',role:kick?'kick':role,
-            modern,sharedLowpass:!!(modern && stage && fixed && !note.theme && note.priority<85 &&
+            oneShot,modern,sharedLowpass:!!(modern && stage && fixed && !note.theme && note.priority<85 &&
                 (role==='strings'||role==='choir')),
             quality:this.quality, at:start, until:stopAt, offline:this.offline, formant,
             noPan:!ctx.createStereoPanner});
@@ -529,6 +575,14 @@ export class BgmVoiceFactory {
             const rageEntry = morph?.to==='boss_rage' ? entryBeat : Infinity;
             const leavingSanctuary = entryBeat<8 && morph.from==='sanctuary';
             const returningBed = entryBeat<8 && morph.to==='sanctuary' && fixed;
+            // Follow the scored roll and crash chord, not the transport bar number.
+            const rageHandoff = note.macro && rageEntry<8 && morph.from!==morph.to;
+            const rageBar = rageHandoff ? this.mix.engine.director?.barPlan : null;
+            const kickFill = rageHandoff && rageEntry<4 && (note.fillId ?? rageBar?.fillId)==='F8';
+            const crashChord = rageHandoff && rageEntry>=4 && rageEntry<6 && note.textureId==='warDrum' &&
+                rageBar?.notesBySlot[0].some(n=>n.landing && n.articulation==='crash');
+            const crashWeight = crashChord ? .5+.5*Math.cos(Math.PI*(rageEntry-4)/2) : 0;
+            const softenMetal = crashChord && (note.articulation==='crash' || note.articulation==='hatClosed');
             if (!cost.skipLowpass) {
                 lp = own(ctx.createBiquadFilter());
                 lp.type = 'lowpass';
@@ -566,10 +620,15 @@ export class BgmVoiceFactory {
                 lp.frequency.value = modern ? Math.min(handoverCap,colorPlan.cutoff) : cutoff;
                 lp.Q.value = modern ? colorPlan.q : 0.6;
                 if (modern) {
+                    // Spread the metallic onset over the kick's decay, then
+                    // return to the normal shelf cap on the same filter.
+                    if (softenMetal)
+                        lp.frequency.value=Math.min(lp.frequency.value,3800*2**(2*(1-crashWeight)));
                     lp.frequency.setValueAtTime(lp.frequency.value,when);
                     if (note.motifLead && this.mix.engine.director.leadTimbre==='warm_cello')
                         lp.frequency.setValueAtTime(lp.frequency.value,when+.065);
-                    lp.frequency.exponentialRampToValueAtTime(Math.min(handoverCap,colorPlan.sustain),when+colorPlan.time);
+                    const settle=softenMetal ? (note.articulation==='crash' ? .30 : .12) : colorPlan.time;
+                    lp.frequency.exponentialRampToValueAtTime(Math.min(handoverCap,colorPlan.sustain),when+settle);
                 } else if (solo && role==='cello') {
                     lp.frequency.setValueAtTime(Math.min(3400,handoverCap),when+.024);
                     lp.frequency.exponentialRampToValueAtTime(cutoff,when+.060);
@@ -628,6 +687,29 @@ export class BgmVoiceFactory {
                 entryLevel=.5+.5*Math.max(0,(rageEntry-8)/8);
             if (note.textureId==='metalSync' && rageEntry<8)
                 entryLevel=.3+.7*Math.max(0,(rageEntry-4)/4);
+            if (kickFill) {
+                // Back the last short bows and drums off as the pedal takes over.
+                const approach=Math.min(1,rageEntry/2);
+                if (note.lane==='pulse' && !leavingSanctuary) entryLevel*=1-.24*approach;
+                if (note.articulation==='kick') entryLevel*=note.fill ? .56 : 1-.30*approach;
+                if (note.articulation==='taiko' || note.articulation==='tomLow') entryLevel*=.70;
+            }
+            if (softenMetal) entryLevel*=1-.40*crashWeight;
+            if (crashChord && note.articulation==='kick') entryLevel*=1-.34*crashWeight;
+            if (modern && note.macro && profile.scene==='boss_calm')
+                entryLevel*=calmHandoffGain(note,this.mix.engine.director?.bridge?.intent,morph);
+            if (note.macro && profile.scene==='combat' && entryBeat<8) {
+                // Let the sustained root carry the change of bow across bar one.
+                if (leavingSanctuary && note.lane==='pulse')
+                    entryLevel*=1-.46*Math.sin(Math.PI*entryBeat/8)**2;
+                if (note.fill && note.articulation==='snare' && note.startBeat<morph.endBeat) {
+                    const progress=entryBeat/(morph.endBeat-morph.startBeat);
+                    if (morph.from==='boss_rage') entryLevel*=1-.76*Math.sin(Math.PI*progress)**2;
+                    // Calm has only four beats. Don't undo the dip at its last snare.
+                    if (morph.from==='boss_calm' && note.fillId==='F12')
+                        entryLevel*=1-.60*Math.sin(Math.PI*progress/2)**2;
+                }
+            }
             // The outgoing cello's gain and presence boost are still in force
             // when the new soloist arrives. Recover headroom over two bars.
             if (leavingSanctuary && note.motifLead && !note.theme) {
@@ -656,9 +738,19 @@ export class BgmVoiceFactory {
             };
             env.gain.setValueAtTime(0,start);
             // Bring out pick noise before the string settles, without a second source.
-            const transient = calmBed ? 1.15 : echoPick ? (modern ? 3.6 : 5) : picked && !note.strictSample ? 2.4 : 1;
-            const attackSec=Math.min((modern && colorPlan.attack) || attack,duration/2);
             const handoff=Math.min(note.handoffSec ?? 0,duration);
+            const kind=role==='perc' ? zone.articulation :
+                role==='cello' && !zone.loop ? 'spiccato' : role==='strings' && !zone.loop ? null : role;
+            const shape=modern && note.strictSample && !note.theme && !note.critical &&
+                !handoff && (colorPlan.shape ?? (!easeChord && !easePedal && MODERN_ATTACKS[kind]));
+            // Soften only the stick impact on the Calm kit, not its resonant tail.
+            const calmDrum=note.macro && profile.scene==='boss_calm' &&
+                (kind==='taiko' || kind==='timpani' || kind==='tomLow');
+            const transient=shape ? 10**((shape[1]-(calmDrum ? .9 : 0))/20) :
+                calmBed ? 1.15 : echoPick && !modern ? 5 : picked && !note.strictSample ? 2.4 : 1;
+            const attackSec=oneShot && !rollStroke && !shape ? .0001 :
+                Math.min((modern && colorPlan.attack) || shape?.[0] || attack,duration/2);
+            const settleSec=Math.min(shape?.[2] ?? (calmBed ? .10 : .043),duration);
             // Let the departing cello and pickup release before the incoming
             // tutti reaches full power. The bass pedal already has a slow bow.
             const bossEntry=leavingSanctuary && entryBeat<2 &&
@@ -674,7 +766,7 @@ export class BgmVoiceFactory {
                     env.gain.linearRampToValueAtTime(onset*Math.sin(Math.PI/4*(1+t/handoff)),when+t);
                 }
             } else env.gain.linearRampToValueAtTime(onset*transient,when+attackSec);
-            if (transient > 1) env.gain.linearRampToValueAtTime(onset,when+Math.min(calmBed ? .10 : .043,duration));
+            if (transient > 1 && handoff<=attackSec) env.gain.linearRampToValueAtTime(onset,when+settleSec);
             const hold=stopAt-release;
             if (onset!==gain) {
                 const riseStart=when+Math.max(attackSec,handoff,transient>1 ? .10 : 0);
@@ -685,7 +777,11 @@ export class BgmVoiceFactory {
                     env.gain.linearRampToValueAtTime(gain,Math.min(hold,riseEnd));
                 }
             }
-            env.gain.setValueAtTime(gain,hold);
+            if (kickFill && !leavingSanctuary && note.lane==='rootBed') {
+                // Swell into the tom run without lifting either downbeat.
+                env.gain.linearRampToValueAtTime(gain*1.60,when+duration*.625);
+                env.gain.linearRampToValueAtTime(gain,hold);
+            } else env.gain.setValueAtTime(gain,hold);
             fade(stopAt);
             const staged=stage && !destination && !note.critical && route.stageRoute!=null &&
                 (modern || this.mix.engine.director.scoreMode==='leitmotif');
@@ -704,6 +800,19 @@ export class BgmVoiceFactory {
             zone.pin?.();
             voice.voiceSource = voice.renderMode = 'sample';
             voice.zoneId = zone.id;
+            if (oneShot) {
+                voice.articulation = zone.articulation;
+                voice.variant = zone.variant;
+                voice.qualityVariant = zone.qualityVariant;
+                voice.playbackMode = rollStroke ? 'rollStroke' : 'oneShot';
+                voice.audibleEnd = lifetime.audibleEnd;
+                voice.generation = zone.generation;
+                voice.transportGeneration = note.generation ?? this.mix.engine?.transport?.generation;
+                voice.chokeGroup = zone.chokeGroup;
+                voice.kit = this.sampler;
+                if (rollStroke) this.rollStrokes++;
+                if (zone.chokeGroup) this._chokeHats(voice);
+            }
             voice.rootMidi = zone.rootMidi;
             voice.foldedMidi = zone.midi;
             voice.playbackRate = zone.playbackRate;
@@ -733,6 +842,10 @@ export class BgmVoiceFactory {
             if (bell) this.bells.set(midi,{when,repeats:(this.bells.get(midi)?.repeats ?? 0)+1});
             this.active.add(voice);
             this.sampleHits++;
+            // Offline ranges and solo auditions can schedule without start().
+            this.activeSamples++;
+            if (this.activeSamples === 1 && !this.mix.engine.playing)
+                this.mix.syncLimiterPhase(this.offline ? ctx.currentTime : start);
             this.sampleRoles[role] = (this.sampleRoles[role] ?? 0)+1;
             this.counts[role] = (this.counts[role] ?? 0)+1;
             this.peakNodes = Math.max(this.peakNodes,used.nodes+nodes.length);
@@ -750,10 +863,31 @@ export class BgmVoiceFactory {
         }
     }
 
+    _chokeHats(hit) {
+        const kit = getDrumKit(this.sampler.packVersion);
+        for (const other of this.active) {
+            if (other.chokeGroup!==hit.chokeGroup || other.generation!==hit.generation ||
+                other.transportGeneration!==hit.transportGeneration || other.kit!==hit.kit) continue;
+            // Offline clients can bind out of order. Always compare audio times.
+            const [open,closed] = other.startedAt < hit.startedAt ? [other,hit] : [hit,other];
+            if (open.startedAt>=closed.startedAt || open.stopAt<=closed.startedAt ||
+                !kit[closed.articulation].chokes.includes(open.articulation)) continue;
+            open.release(closed.startedAt,.007);
+            this.hatChokes++;
+            this.mix.engine.director?._publish('bgm:hatChoke',{openVoiceId:open.id,closeVoiceId:closed.id,
+                when:closed.startedAt,fadeMs:7,generation:closed.transportGeneration});
+        }
+    }
+
     _track(note,{ctx,role,perc,kick,fixed,release,env,nodes,when,stopAt,count,sources,ticket,zone}) {
         let ended = 0;
         const cleanup = () => {
             if (!this.active.delete(voice)) return;
+            if (zone) {
+                this.activeSamples--;
+                if (!this.activeSamples && !this.mix.engine.playing && !this.offline)
+                    this.mix.syncLimiterPhase();
+            }
             zone?.unpin?.();
             for (const src of sources) src.onended = null;
             for (const node of nodes) node.disconnect();
@@ -765,7 +899,8 @@ export class BgmVoiceFactory {
             role,
             part: note.part ?? part,
             textureId: note.textureId,
-            critical: !!note.critical,
+            critical: !!note.critical, core:!!note.theme || note.priority>=85,
+            preview: !!(note.preview || note.previewLanding),
             retriggerable: !!zone && fixed && !note.theme && !note.critical && note.releaseSec == null,
             fixed, releaseSec: release, env,
             nodes,
@@ -779,7 +914,7 @@ export class BgmVoiceFactory {
                 else env.gain.cancelScheduledValues(time);
                 env.gain.setTargetAtTime(0, time, Math.max(0.001, fade / 4));
                 voice.stopAt = Math.min(voice.stopAt, time + fade);
-                ticket.until = voice.stopAt;
+                this.allocator.shorten(ticket,voice.stopAt);
                 for (const src of sources) src.stop(voice.stopAt);
             },
             dispose: () => {
@@ -824,6 +959,7 @@ export class BgmVoiceFactory {
             roles,
             voiceEngine:this.voiceEngine, sampleHits:this.sampleHits, synthHits:this.synthHits,
             sampleFallbacks:this.fallbacks, sampleRoles:{...this.sampleRoles},
+            rollStrokes:this.rollStrokes,hatChokes:this.hatChokes,
             sampleTickets:[...this.allocator.tickets].filter(t => t.sample).length,
             sampleSources:[...this.active].filter(v => v.voiceSource === 'sample').length,
             sampleBank:this.sampler?.getDiagnostics(),

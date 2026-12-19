@@ -10,7 +10,7 @@ async function render() {
     const decoder = new OfflineAudioContext(2,128,rate);
     const bank = createBgmSampler(decoder);
     const loaded = await bank.load(manifest,{full:true});
-    if (loaded.loaded!==124) throw Error(JSON.stringify(loaded));
+    if (loaded.packVersion!==2 || loaded.loaded!==144 || !loaded.fullScanVerified) throw Error(JSON.stringify(loaded));
     const stats = {loaded,scenes:{},solos:{}};
     const save = async (id,buffer,offset=0) => {
         const interleaved = new Float32Array(2*buffer.length);

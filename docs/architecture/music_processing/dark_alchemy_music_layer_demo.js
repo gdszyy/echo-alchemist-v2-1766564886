@@ -50,9 +50,14 @@ const melodies = {
 };
 const drums = ['bassDrum','anvil','frameDrum','cymbal','timpani','gong','rim','crash'];
 const panel = document.getElementById('samplePanel');
+function bankLabel(status) {
+  const {loaded,declaredCount,residentTarget} = status;
+  if (!declaredCount) return '等待清单';
+  return loaded+'/'+residentTarget+(residentTarget===declaredCount ? '' : ' · 全包 '+declaredCount);
+}
 function sampleStatus(status) {
   const unavailable = status.invalidRoles.length ? ' · 回落 '+status.invalidRoles.join(' / ') : '';
-  text('sampleStatus',status.loaded+'/124 · '+status.bytes.toLocaleString()+' B · PCM '+
+  text('sampleStatus',bankLabel(status)+' · '+status.bytes.toLocaleString()+' B · PCM '+
     (status.pcmBytes/2**20).toFixed(1)+' MiB'+unavailable);
 }
 async function preloadSamples(roles) {
@@ -349,7 +354,7 @@ const scoreReadout = {
 const visualizer = createVisualizer(() => ({
   music: music && score.active ? scoreReadout : music,
   drawTexture,
-  blind: state.source === 'X' && !state.blindRevealed,
+  blind: (state.source === 'X' && !state.blindRevealed) || mixHidden(),
   source: visibleSource(),
   scene: state.scene,
   comparison: state.comparison,
@@ -427,7 +432,7 @@ function refreshUi() {
   if (multisample() && source==='B' && synth) {
     const status=synth.sampler.getDiagnostics();
     if (status.invalidRoles.length) detail+=' · 部分回落 '+status.invalidRoles.join(' / ');
-    else if (status.loaded<124) detail+=' · 等待采样就绪';
+    else if (!status.readyForPerformance) detail+=' · 等待采样就绪';
   }
   if (hidden) detail = 'X · 盲听中，来源及响度信息已隐藏';
   if (score.active && !hidden) detail = 'C · ' + (score.mode === 'leitmotif' ? '全局主旋律' : '原版独立编曲')
@@ -470,8 +475,7 @@ function matchGains() {
 
 function sourceGain() {
   const gains = matchGains();
-  if (!gains) return 1;
-  return gains[visibleSource()] ?? 1;
+  return (gains?.[visibleSource()] ?? 1) * 10**(monitorTrim()/20);
 }
 
 function updateMatchReadout() {
@@ -524,7 +528,7 @@ function ensureAudio() {
   if (sm) return;
   sm = new SoundManager({ autoLoadManifest: false });
   synth = new MusicEngine(sm);
-  music = new HybridMusicController(sm, synth);
+  music = new HybridMusicController(sm, synth, {mixProfile:comparison.choice});
   music.setLeadTimbre(score.leadTimbre);
   music.setLeadFx(score.leadFx);
   score.unsubscribe = music.subscribeTransition(event => {
@@ -532,15 +536,23 @@ function ensureAudio() {
     notify(event.type.slice(4),event);
   });
   music.setTextureVersion(texture.version);
-  synth.sampler.subscribe(status=>{
+  score.unsubscribeBank = synth.sampler.subscribe(status=>{
     if (music.disposed) return;
     sampleStatus(status);
     notify('sampleLoad',{generation:status.generation, requested:status.requested,
       decoded:status.loaded, failed:status.failed, bytes:status.bytes, byRole:status.byRole});
     notify('sampleReady',{generation:status.generation,readyRoles:status.readyRoles,
-      loadedZones:status.loaded,coverage:status.loaded/124});
+      loadedZones:status.loaded,residentTarget:status.residentTarget,declaredCount:status.declaredCount,
+      coverage:status.declaredCount ? status.verifiedCount/status.declaredCount : 0});
   });
   texture.unsubscribe = music.subscribeTexture(event => {
+    if (macroEvents.has(event.type)) {
+      if (event.type==='bgm:drumHit') {
+        if (drumHits.length===128) drumHits.shift();
+        drumHits.push(event);
+      }
+      notify(event.type.slice(4),event);
+    }
     if (['bgm:samplePlayed','bgm:sampleFallback','bgm:note','bgm:phrase','bgm:motif',
       'bgm:harmony','bgm:budget','bgm:variation','bgm:texture','bgm:scoreMode'].includes(event.type)) {
       notify(event.type.slice(4),event);
@@ -556,7 +568,15 @@ function ensureAudio() {
   music.setPlayerDanger(state.danger);
   applyScene(state.scene, false);
   if (texture.flavor) music.setBossProfile(texture.flavor, {section:state.scene === 'boss_rage' ? 'rage' : 'calm'});
-  Promise.resolve(music.ready).then(() => visualizer.attach(sm)).catch(reportError);
+  Promise.resolve(music.ready).then(() => {
+    if (music.disposed) return;
+    visualizer.attach(sm);
+    for (const port of [synth.mix.depth.stage?.port,synth.mix.limiter?.port]) {
+      if (!port) continue;
+      port.onmessage=({data})=>Object.assign(comparison.meters,data);
+      comparison.ports.push(port);
+    }
+  }).catch(reportError);
   // The document lives below the root, so resolve manifest paths against the server root.
   manifestReady = fetch('/assets/audio/manifest.json')
     .then((response) => {
@@ -647,7 +667,7 @@ async function refreshSource() {
   if (multisample()) {
     const status = await preloadSamples();
     if (generation!==state.loadGeneration || !state.running) return;
-    if (state.source==='X' && status.loaded!==124) { stop(); throw Error('盲听需先完整加载采样库'); }
+    if (state.source==='X' && !status.readyForPerformance) { stop(); throw Error('盲听需先完整加载采样库'); }
     const engine = visibleSource()==='B'?'sample':'synth';
     const transport = music.transport;
     transport.cancel('lab-backend');
@@ -733,7 +753,7 @@ async function start() {
       text('playStatus', '载入采样');
       const status=await preloadSamples();
       if (generation!==state.loadGeneration || music.disposed) return;
-      if (state.source==='X' && status.loaded!==124) throw Error('采样未齐，无法盲听');
+      if (state.source==='X' && !status.readyForPerformance) throw Error('采样未齐，无法盲听');
     }
     if (multisample()) {
       music.setArrangement('layered');
@@ -774,6 +794,7 @@ function restoreScenarioArrangement() {
 
 function stop() {
   if (music?.disposed) return;
+  resetDrumControls();
   cancelLeitmotif();
   stopAudition();
   music?.transport.cancel('lab-backend');
@@ -792,6 +813,7 @@ function stop() {
 }
 
 async function selectSource(source) {
+  resetDrumControls();
   stopAudition();
   if (score.active && source !== 'C') leaveScoreRoom();
   if (multisample()) state.comparison=source==='X'?'sample_blind':'sample_scene';
@@ -1013,15 +1035,20 @@ function setBlindMode(on) {
 }
 
 function getDiagnostics() {
-  return music?.getMusicDiagnostics?.() ?? null;
+  return publicDiagnostics(music?.getMusicDiagnostics());
 }
 
 async function dispose() {
   if (music?.disposed && sm?.ctx?.state === 'closed') return;
   stop();
   texture.unsubscribe?.();
+  score.unsubscribeBank?.();
+  drumHits.length = 0;
   score.unsubscribe?.();
   document.removeEventListener('visibilitychange', syncScoreFrame);
+  mixListeners.abort();
+  for (const port of comparison.ports) port.onmessage=null;
+  comparison.ports.length=0;
   visualizer.dispose();
   await music?.dispose?.();
   if (sm?.ctx?.state !== 'closed') await sm?.ctx?.close();
@@ -1098,6 +1125,154 @@ const stages = [
 ];
 const stageOf = scene => stages.find(([key]) => key === scene);
 const scorePanel = document.getElementById('scorePanel');
+const mixListeners = new AbortController();
+const comparison = {
+  choice:params.get('bgmMix')==='classic' ? 'classic' : 'modern',
+  match:false, blind:false, revealed:false, first:'modern', next:0, ports:[], meters:{},
+};
+const profiles=['modern','classic'];
+const labels={modern:'现代混音 (Modern)',classic:'上一版 (Classic)'};
+// Measured Classic minus Modern LUFS, aligned takes. Attenuate the louder
+// version at the lab monitor only. Never feed this trim into the score mix.
+const matchDeltaV1={sanctuary:.331,combat:.295,boss_calm:-.385,boss_rage:.588};
+const combatDeltaV1={harpsichord_bell:1.259,glass_bell:.375,organ_choir:.394,warm_cello:.365,dark_brass:.438};
+// v2 bars 3–10, including the action bus transient compensation.
+const matchDeltaV2={sanctuary:.678,combat:1.70,boss_calm:.90,boss_rage:1.30};
+const mixScene=()=>music?.director.profile.scene ?? state.scene;
+const mixHidden=()=>comparison.blind && !comparison.revealed;
+const mixSlot=()=>comparison.choice===comparison.first ? 'X' : 'Y';
+function mixFallback() {
+  if (visibleSource()==='A') return '母带直通';
+  if (multisample() ? visibleSource()==='C' : score.engine==='synth') return 'Classic 原始引擎';
+  if (!score.active || !isLiveSource() || score.mode!=='leitmotif' || state.arrangement!=='layered')
+    return '请选择主旋律真乐器采样';
+  return '';
+}
+function monitorTrim() {
+  if (!comparison.match || mixFallback()) return 0;
+  const scene=mixScene();
+  const delta=synth?.sampler?.packVersion===2 ? matchDeltaV2[scene] :
+    (scene==='combat' && combatDeltaV1[score.leadTimbre]) || matchDeltaV1[scene];
+  return Math.min(0,comparison.choice==='modern' ? delta : -delta);
+}
+function getMixBlindState() {
+  return {enabled:comparison.blind,revealed:comparison.revealed,
+    slot:comparison.blind ? mixSlot() : null,profile:mixHidden() ? null : comparison.choice};
+}
+function publicDiagnostics(data) {
+  if (!data || !mixHidden()) return data ?? null;
+  const result={...data};
+  for (const key of ['mixProfile','requestedMixProfile','effectiveMixProfile','irVersion','processingMode',
+    'leadPocketDb','compensationDb']) delete result[key];
+  return result;
+}
+function getMixProfile() {
+  if (mixFallback()) return visibleSource()==='A' ? 'master' : 'classic';
+  return mixHidden() ? mixSlot() : comparison.choice;
+}
+function getMixDiagnostics() {
+  const d=music?.getMixDiagnostics();
+  return publicDiagnostics({...d,profile:getMixProfile(),matched:comparison.match,blind:getMixBlindState(),
+    compensationDb:monitorTrim(),...comparison.meters,peakDb:visualizer.peakDb});
+}
+function syncComparison() {
+  const reason=mixFallback();
+  const x=comparison.blind ? comparison.first : 'modern';
+  const current=getMixProfile();
+  document.getElementById('mixControls').disabled=!!reason;
+  [x,x==='modern'?'classic':'modern'].forEach((key,i)=>{
+    const button=action(i?'mix-b':'mix-a');
+    button.textContent=comparison.blind ? (i?'Y':'X') : labels[key];
+    button.setAttribute('aria-pressed',String(!reason && comparison.choice===key));
+  });
+  control('mix-match').checked=comparison.match;
+  control('mix-blind').checked=comparison.blind;
+  action('mix-reveal').hidden=!mixHidden();
+  const status=comparison.blind ? '盲听 '+mixSlot()+(comparison.revealed?' · '+labels[current]:'') : labels[current];
+  display('mixStatus',reason || status);
+  if (reason || mixHidden() || !state.running) display('mixMeter','');
+  if (reason!==comparison.reason && reason)
+    notify('mixFallback',{requested:mixHidden()?mixSlot():comparison.choice,effective:current,reason});
+  comparison.reason=reason;
+}
+function calibrateMonitor() {
+  const scene=mixScene();
+  comparison.scene=scene;
+  if (state.running && isLiveSource() && sm) fade(sm.bgmGain.gain,sourceGain(),.18);
+  notify('mixCalibration',{scene,preset:score.leadTimbre,profile:getMixProfile(),
+    compensationDb:mixHidden()?null:monitorTrim(),matched:comparison.match});
+}
+function setMixProfile(value) {
+  if (mixFallback() || music?.disposed) return false;
+  const other=comparison.first==='modern'?'classic':'modern';
+  const key=comparison.blind && value==='X' ? comparison.first : comparison.blind && value==='Y' ? other : value;
+  if (!profiles.includes(key) || (mixHidden() && profiles.includes(value))) return false;
+  notify('mixProfileRequested',{requested:value,effective:getMixProfile(),when:sm?.ctx.currentTime ?? 0,
+    mixGeneration:synth?.mix.mixGeneration ?? 0});
+  if (music && !music.setMixProfile(key)) return false;
+  comparison.choice=key;
+  syncComparison();
+  calibrateMonitor();
+  notify('mixProfileChanged',{profile:getMixProfile(),scene:mixScene(),level:state.level,
+    beat:music?.transport.getPosition().beat ?? 0,durationSec:synth?.mix.mixDuration ?? 0,
+    mixGeneration:synth?.mix.mixGeneration ?? 0});
+  return true;
+}
+function toggleMixProfile() {
+  if (comparison.blind) return setMixProfile(mixSlot()==='X'?'Y':'X');
+  return setMixProfile(comparison.choice==='modern'?'classic':'modern');
+}
+function setMixLoudnessMatch(on) {
+  if (mixFallback() || music?.disposed) return false;
+  comparison.match=!!on;
+  syncComparison();
+  calibrateMonitor();
+  return true;
+}
+function setMixBlindMode(on) {
+  if (mixFallback() || music?.disposed) return false;
+  comparison.blind=!!on;
+  comparison.revealed=false;
+  if (on) {
+    comparison.first=profiles[crypto.getRandomValues(new Uint8Array(1))[0]&1];
+    setMixProfile('X');
+  } else syncComparison();
+  return getMixBlindState();
+}
+function revealMixBlind() {
+  if (comparison.blind) comparison.revealed=true;
+  syncComparison();
+  return getMixBlindState();
+}
+function updateMixMeters() {
+  if (performance.now()<comparison.next || mixFallback()) return;
+  if (comparison.scene!==mixScene()) calibrateMonitor();
+  if (mixHidden()) return;
+  for (const port of comparison.ports) port.postMessage('meter');
+  const d=getMixDiagnostics();
+  const reading=x=>Number.isFinite(x)?x.toFixed(1):'—';
+  display('mixMeter',[(d.stageReady?'Stage Ready':'原生回退'), 'GR '+reading(d.compressorReductionDb)+' dB',
+    '主奏让位 '+reading(d.leadPocketDb)+' dB', '采样峰值 '+reading(d.peakDb)+' dBFS'].join(' · '));
+  comparison.next=performance.now()+125;
+  notify('mixDiagnostics',{grDb:d.compressorReductionDb,limiterDb:d.limiterDb ?? null,
+    leadPocketDb:d.leadPocketDb ?? null,peakDb:d.peakDb,nodes:d.ownedNodes,
+    osc:d.activeOscillators,buffers:d.activeBufferSources});
+}
+function onMix(element,event,fn) {
+  element.addEventListener(event,fn,{signal:mixListeners.signal});
+}
+onMix(action('mix-a'),'click',()=>setMixProfile(comparison.blind?'X':'modern'));
+onMix(action('mix-b'),'click',()=>setMixProfile(comparison.blind?'Y':'classic'));
+onMix(action('mix-reveal'),'click',revealMixBlind);
+onMix(control('mix-match'),'change',e=>setMixLoudnessMatch(e.target.checked));
+onMix(control('mix-blind'),'change',e=>setMixBlindMode(e.target.checked));
+onMix(document,'keydown',e=>{
+  if (e.defaultPrevented || e.repeat || e.isComposing || e.ctrlKey || e.metaKey || e.altKey ||
+      e.key.toLowerCase()!=='m' || e.target.isContentEditable ||
+      e.target.closest?.('input,textarea,select') || mixFallback()) return;
+  e.preventDefault();
+  toggleMixProfile();
+});
 const routes = {
   L1: [0, [[16,1]]], L2: [1, [[16,2]]], L3: [2, [[13,3]]], L4: [3, [[16,0]]],
   L5: [0, [[16,1],[48,2],[93,3],[128,0]]],
@@ -1109,7 +1284,7 @@ function getLeitmotifDiagnostics() {
     scoreMode:score.mode, transitionMode:score.transition,
     leadTimbre:getLeadTimbre(), leadFx:getLeadFx(),
     voiceEngine:score.engine, arrangement:state.arrangement,
-    ...music?.getTransitionDiagnostics(), scoreRoom:score.active,
+    ...publicDiagnostics(music?.getTransitionDiagnostics()), scoreRoom:score.active,
     rehearsal:score.run?.id ?? null, running:state.running, message:score.message,
     scene:music?.director.profile.scene ?? state.scene,
     pendingSteps:(score.run?.steps.size ?? 0) + Number(!!score.run?.cancelEnd),
@@ -1124,6 +1299,7 @@ function applyScoreSettings() {
 
 function leaveScoreRoom() {
   if (!score.active) return;
+  resetDrumControls();
   cancelLeitmotif();
   score.active = false;
   score.message = '';
@@ -1342,6 +1518,7 @@ function setLeadTimbre(preset) {
   if (typeof preset!=='string' || !Object.hasOwn(LEAD_TIMBRE_PRESETS,preset) ||
       (music && !music.setLeadTimbre(preset))) return false;
   score.leadTimbre = preset;
+  if (comparison.match) calibrateMonitor();
   syncLeadControls();
   return true;
 }
@@ -1402,6 +1579,71 @@ function drawTempo(beat) {
   pen.fill();
 }
 
+const macroControls = document.getElementById('macroControls');
+const macroEvents = new Set(['formChanged','formSeekRequested','formSeekLanded','drumMonitorChanged',
+  'drumFill','drumHit','hatChoke','formBudget'].map(name=>'bgm:'+name));
+const drumHits = [];
+let macroRequest = 0;
+const getMacroFormState = () => music?.getMacroFormState() ?? null;
+const getDrumMonitorMode = () => music?.getDrumMonitorMode() ?? 'normal';
+const setDrumMonitorMode = mode => !!music && music.setDrumMonitorMode(mode);
+const cancelDrumPreview = () => {
+  macroRequest++;
+  return music?.cancelDrumPreview() ?? false;
+};
+function resetDrumControls() {
+  cancelDrumPreview();
+  if (getDrumMonitorMode()!=='normal') setDrumMonitorMode('normal');
+  drumHits.length=0;
+}
+function seekMacroBar(bar,options) {
+  cancelDrumPreview();
+  return music?.seekMacroBar(bar,options) ?? false;
+}
+function triggerDrumFillPreview(id,options) {
+  if (getDrumMonitorMode()==='mute') setDrumMonitorMode('normal');
+  return music?.triggerDrumFillPreview(id,options) ?? false;
+}
+
+macroControls.addEventListener('click',async event=>{
+  const button=event.target.closest('button');
+  if (!button || music?.disposed) return;
+  if (button===action('drum-cancel')) return cancelDrumPreview();
+  const request=++macroRequest;
+  try {
+    if (!state.running) await start();
+    if (request!==macroRequest || !state.running || music.disposed) return;
+    const {macro,monitor,fill}=button.dataset;
+    const ok=macro ? seekMacroBar(macro) : monitor ? setDrumMonitorMode(monitor) :
+      triggerDrumFillPreview(fill ?? control('drum-fill').value);
+    if (!ok) throw Error('请使用已加载的真乐器多采样和 64 小节曲式');
+    reportError(null);
+  } catch (error) { reportError(error); }
+},{signal:mixListeners.signal});
+
+function paintMacro(live,d,pos) {
+  const form=d?.macro;
+  const enabled=score.active && score.mode==='leitmotif' && score.engine==='sample' &&
+    state.arrangement==='layered' && !score.run && (!live || form?.effectiveMode==='macro64');
+  macroControls.disabled=!enabled;
+  const active=live && form?.effectiveMode==='macro64';
+  const bar=active ? form.barInForm : 0;
+  display('macroPosition',active ? 'Cycle '+form.cycle+' · '+form.section+' · Bar '+bar+'/64' : '宏观曲式 · 64 小节');
+  display('macroPending',form?.pendingBar ? '下一小节 → Bar '+form.pendingBar :
+    form?.preview ? '过门试听 · '+form.preview : '');
+  document.getElementById('macroProgress').value=active ? bar-1+(pos.beat%4)/4 : 0;
+  for (const button of macroControls.querySelectorAll('[data-macro]')) {
+    button.setAttribute('aria-pressed',String(active && form.section===button.dataset.macro));
+  }
+  for (const button of macroControls.querySelectorAll('[data-monitor]'))
+    button.setAttribute('aria-pressed',String(button.dataset.monitor===getDrumMonitorMode()));
+  action('drum-cancel').hidden=!form?.preview;
+  const voices=active ? [...new Set([...synth.voices.active].filter(v=>v.startedAt<=sm.ctx.currentTime &&
+    v.stopAt>sm.ctx.currentTime).map(v=>v.articulation || v.role))] : [];
+  display('macroVoices',active ? 'Sample · '+Math.round(d.currentBpm)+' BPM · '+voices.join(' / ') :
+    enabled ? '选择段落开始试听，播放时在下一小节跳转。' : '使用真乐器多采样播放，演练结束后可自由跳段。');
+}
+
 function paintScore(now) {
   const live = state.running && isLiveSource() && !music?.disposed;
   const d = live ? music.getTransitionDiagnostics() : null;
@@ -1412,6 +1654,7 @@ function paintScore(now) {
   const stage = d ? music.director.profile.scene : null;
   const changing = d && d.state !== 'idle';
   const distance = changing ? d.landingBeat-pos.beat : 0;
+  paintMacro(live,d,pos);
   drawTempo(pos?.beat ?? 0);
   display('tempoValue',d ? d.currentBpm.toFixed(1)+' → '+d.targetBpm+' BPM' : '— BPM');
   display('bridgeState',changing ? d.state+' · '+d.phase+(distance>0?' · 余 '+distance.toFixed(1)+' 拍':'')
@@ -1423,8 +1666,8 @@ function paintScore(now) {
     : score.message || '单段先听四小节，完整演练共 40 小节。';
   display('rehearsalStatus',prompt);
   display('phraseValue',bar ? d.section+'　'+bar+' / 16' : 'A / A′ / B / Turn');
-  const chord = active && getSharedHarmony(pos.bar,pos.slot16);
-  display('harmonyValue',chord ? 'D minor · '+colors[chord.color]+'　'+chord.id+' → '+getSharedHarmony(pos.bar+1).id
+  const chord = active && getSharedHarmony(d.absoluteBar,pos.slot16);
+  display('harmonyValue',chord ? 'D minor · '+colors[chord.color]+'　'+chord.id+' → '+getSharedHarmony(d.absoluteBar+1).id
     : enabled ? 'D minor' : '独立编曲');
   barCells.forEach((node,i) => node.classList.toggle('lit',i+1===bar));
   const line = LEITMOTIF_BARS[bar ? bar-1 : 0].midi.map(pitch).join(' – ');
@@ -1434,7 +1677,7 @@ function paintScore(now) {
   const pickup = changing && d.pickupMidi.length ? d.pickupMidi : chord?.pickup;
   display('bridgeNotes',pivot ? 'Pivot '+pivot.map(pitch).join('/')+' · Pickup '+pickup.map(pitch).join('/') : '—');
   if (now >= score.nextRoles || !live) {
-    score.nextRoles = now+100;
+    score.nextRoles = now+125;
     roleCells.forEach((node,i) => node.classList.toggle('lit',!!d?.activeRoles.includes(ROLES[i][0])));
     relayCells.forEach((node,i) => {
       node.classList.toggle('lit',!!active && stages[i][0]===stage);
@@ -1450,14 +1693,15 @@ function paintScore(now) {
   if (now >= score.nextBudget || !live) {
     score.nextBudget = now+250;
     const m = live && getDiagnostics();
-    display('scoreBudget',m ? [d.voiceEngine,'采样 '+m.sampleBank.loaded+'/124','节点 '+m.ownedNodes,
+    display('scoreBudget',m ? [d.voiceEngine,'采样 '+bankLabel(m.sampleBank)+' · '+(m.sampleBank.pcmBytes/2**20).toFixed(1)+' MiB','节点 '+m.ownedNodes,
       'Osc '+m.activeOscillators,'Buffer '+m.activeBufferSources,'Late '+m.lateSlots,
       '回落 '+m.sampleFallbacks,'丢音 '+m.drops,'代际 '+d.generation].join(' · ') : '播放后显示实时声部与采样状态');
   }
 }
 function scoreFrame(now) {
+  updateMixMeters();
   if (now >= score.nextFrame) {
-    score.nextFrame = now+1000/15;
+    score.nextFrame = now+125;
     paintScore(now);
   }
   score.frame = requestAnimationFrame(scoreFrame);
@@ -1465,11 +1709,13 @@ function scoreFrame(now) {
 function syncScoreFrame() {
   cancelAnimationFrame(score.frame);
   score.frame = score.nextFrame = score.nextRoles = score.nextBudget = 0;
+  if (document.hidden || scorePanel.hidden) cancelDrumPreview();
   if (document.hidden || scorePanel.hidden || music?.disposed) return;
   if (state.running) score.frame = requestAnimationFrame(scoreFrame);
   else paintScore(0);
 }
 function refreshScoreControls(hidden) {
+  syncComparison();
   syncLeadControls();
   scorePanel.hidden = hidden;
   document.getElementById('scoreJump').hidden = hidden;
@@ -1497,10 +1743,19 @@ window.bgmLab = {
   get scenario() { return { ...state.scenario }; },
   get scenarioPromise() { return state.scenarioPromise; },
   setScoreMode, runLeitmotif, cancelLeitmotif, requestScene, requestMusicalScene: requestScene,
-  getTransitionDiagnostics: () => music?.getTransitionDiagnostics() ?? null,
+  getTransitionDiagnostics: () => publicDiagnostics(music?.getTransitionDiagnostics()),
+  setMixProfile, getMixProfile, getMixDiagnostics, toggleMixProfile,
+  setMixLoudnessMatch, setMixBlindMode, getMixBlindState, revealMixBlind,
   getTransitionState: () => music?.getTransitionState() ?? null,
   getLeitmotifDiagnostics,
   setLeadTimbre, getLeadTimbre, setLeadFx, getLeadFx,
+  getMacroFormState, getMacroDiagnostics:()=>music?.getMacroDiagnostics() ?? null,
+  setFormMode:mode=>music?.setFormMode(mode) ?? false, getFormMode:()=>music?.getFormMode() ?? 'auto',
+  seekMacroBar, jumpToMacroSection:seekMacroBar, setDrumMonitorMode, getDrumMonitorMode,
+  setDrumMonitor:mode=>setDrumMonitorMode(mode==='full'?'normal':mode),
+  getDrumMonitor:()=>music?.getDrumMonitor() ?? 'full',
+  triggerDrumFillPreview, previewDrumFill:triggerDrumFillPreview,
+  cancelDrumPreview, getDrumHits:()=>drumHits.map(hit=>({...hit})),
   get rehearsalPromise() { return score.promise; },
   start, stop, selectSource, selectScene, setIntensityLevel, pauseVeil, emitMusicEvent, setTextureVersion,
   runScenario, setLoudnessMatch, setBlindMode, getDiagnostics, dispose,

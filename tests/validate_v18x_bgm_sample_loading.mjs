@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {fixture, index, roles, turn} from './bgm_sample_fixture.mjs';
+import {fixture, index, roles, sha, turn} from './bgm_sample_fixture.mjs';
 import {normalizeAudioPackManifest,safeFiniteNumber} from '../src/audio/audio_pack_manifest.js';
 import {rig} from './bgm_node_rig.mjs';
 
@@ -9,14 +9,67 @@ const healthy = fixture();
 const stages = [];
 healthy.bank.subscribe(s => stages.push(s));
 const d = await healthy.bank.load(healthy.manifest);
-assert.equal(d.loaded,124);
-assert.equal(d.bytes,4305564);
-assert.equal(healthy.calls.length,126);
-assert.equal(new Set(healthy.calls).size,126);
+assert.equal(d.loaded,144);
+assert.equal(d.bytes,index.zones.reduce((sum,z)=>sum+z.bytes,0));
+assert.equal(d.bytes,healthy.manifest.instruments.audioBytes);
+assert.equal(healthy.calls.length,146);
+assert.equal(new Set(healthy.calls).size,146);
 assert.deepEqual(healthy.peak,{fetch:4,decode:2});
 assert.ok(stages[0].loaded>0 && stages[0].loaded<=24 && stages[0].bytes<=1100000);
 console.log('PASS P0',stages[0].loaded,stages[0].bytes,'fetch/decode',healthy.peak,'bytes',d.bytes);
 healthy.bank.dispose();
+
+// Replay Chromium's decoded dimensions against the actual pack and its hashes.
+const zonesByHash = new Map(index.zones.map(z=>[z.sha256,z]));
+function decodedFixture(rate, lengths) {
+    const io = fixture();
+    const {bank} = io;
+    bank.ctx.sampleRate = rate;
+    bank.ctx.decodeAudioData = async data => {
+        const z = zonesByHash.get(sha(new Uint8Array(data)));
+        const frames = lengths.get(z.id) ?? Math.round(z.frames*rate/z.sampleRate);
+        return bank.ctx.createBuffer(z.channels,frames,rate);
+    };
+    return io;
+}
+const shortShots = ['perc_hatClosed_054_v1','perc_hatClosed_054_v2','perc_shaker_056_v1','perc_shaker_056_v2'];
+for (const [rate,lengths] of [[44100,[6144,6046,3456,3400]],[48000,[6687,6580,3761,3700]]]) {
+    const {bank,manifest} = decodedFixture(rate,new Map(shortShots.map((id,i)=>[id,lengths[i]])));
+    const status = await bank.load(manifest,{full:true});
+    assert.deepEqual(status.invalidRoles,[],JSON.stringify(status.errors));
+    assert.ok(status.fullScanVerified && status.loaded===144 && status.readyRoles.length===8);
+    const player = rig();
+    player.synth.voices.sampler = bank;
+    player.synth.syncProfile({stem:false});
+    player.director.setScene('combat',{},0);
+    for (const [i,id] of shortShots.entries()) {
+        const {articulation,keyLo:midi,variant} = index.zones.find(z=>z.id===id);
+        const note = {role:'perc',id,midi,articulation,variant,strictSample:true,velocity:96};
+        const voice = player.synth.voices.scheduleNote(note,{when:player.ctx.currentTime+.02,durationSec:.125});
+        assert.equal(voice?.zoneId,id);
+        assert.equal(voice.voiceSource,'sample');
+        assert.equal(voice.stopAt,voice.startedAt+lengths[i]/rate);
+        player.ctx.advance(voice.stopAt);
+    }
+    console.log('PASS Vorbis short tails',rate,lengths,'144/144, four natural stops');
+    await player.cleanup();
+    bank.dispose();
+}
+
+// At 48 kHz the short side allows ceil(128*48000/44100)+4 = 144 frames.
+const loopZone = index.zones.find(z=>z.loop);
+for (const [id,delta,valid] of [[shortShots[1],-144,true],[shortShots[1],-145,false],
+    [shortShots[1],2,true],[shortShots[1],3,false],[loopZone.id,-3,false],[loopZone.id,3,false]]) {
+    const target = index.zones.find(z=>z.id===id);
+    const rate = target.loop ? target.sampleRate : 48000;
+    const {bank,manifest} = decodedFixture(rate,new Map([[id,target.frames*rate/target.sampleRate+delta]]));
+    const status = await bank.load(manifest);
+    assert.deepEqual(status.invalidRoles,valid ? [] : [target.role],id+' '+delta);
+    if (!valid) assert.ok(status.errors.some(e=>e.id===id && e.reason==='decoded dimensions'));
+    bank.dispose();
+}
+console.log('PASS Vorbis boundaries: one-shot -144/+2 accepted, -145/+3 and loop +/-3 rejected');
+
 const notes = {bass:36,strings:62,cello:43,brass:52,perc:36,bell:72,choir:55,pluck:60};
 const r = rig();
 r.synth.syncProfile({stem:false});
@@ -76,7 +129,7 @@ for (const [label,bad,mutate,mutateEntry] of [
 }
 const small = fixture({maxDecodedBytes:28*2**20});
 await small.bank.load(small.manifest);
-assert.ok(small.bank.pcmBytes<=28*2**20 && small.bank.cache.size<124 && small.bank.cache.size>0);
+assert.ok(small.bank.pcmBytes<=28*2**20 && small.bank.cache.size===128);
 for (const z of index.zones.filter(z => z.loop && z.keyHi>=48 || z.loop && z.role!=='choir')) {
     const {buffer} = small.bank.cache.get(z.id);
     assert.equal(buffer.sampleRate,22050);
@@ -98,7 +151,9 @@ for (const mib of [72,48,28]) {
     const joined = bank.load(structuredClone(manifest));
     const status = await first;
     assert.deepEqual(await joined,status);
-    const expected = mib===28 ? 120 : 124;
+    const expected = {72:144,48:141,28:128}[mib];
+    assert.deepEqual([status.residentTarget,status.loaded,status.verifiedCount,status.readyForPerformance],
+        [expected,expected,expected,true]);
     const snapshot = () => [calls.length,decoded.length,new Set(decoded).size,bank.requested];
     const load1 = snapshot();
     assert.deepEqual(load1,[expected+2,expected,expected,expected]);
@@ -113,10 +168,12 @@ for (const mib of [72,48,28]) {
     pinned.unpin();
     assert.equal(entry.pins,0);
     console.log('PASS same pack',mib,'MiB requests/decodes/unique/requested load1='+load1+' load2='+snapshot());
-    if (mib===28) {
-        await bank.load(manifest,{full:true});
-        assert.deepEqual(snapshot(),[126,124,124,124]);
-    }
+    const scan = await bank.load(manifest,{full:true});
+    assert.deepEqual(snapshot(),[146,144,144,144]);
+    assert.deepEqual([scan.loaded,scan.verifiedCount,scan.fullScanVerified,scan.evictions],[expected,144,true,0]);
+    assert.ok(scan.peakManagedPcmBytes>=scan.pcmBytes && scan.peakManagedPcmBytes<=mib*2**20);
+    await bank.load(manifest,{full:true});
+    assert.deepEqual(snapshot(),[146,144,144,144]);
     const changed = structuredClone(manifest);
     changed.instruments.packHash = 'a'.repeat(64);
     const pending = bank.load(changed);
@@ -205,4 +262,4 @@ for (const explicit of [true,false]) {
     bank.dispose();
     await cleanup();
 }
-console.log('PASS explicit reset paths: 124 -> 0');
+console.log('PASS explicit reset paths: 144 -> 0');

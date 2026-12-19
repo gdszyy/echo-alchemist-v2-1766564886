@@ -1,7 +1,7 @@
 import { randomStream } from './bgm_midi_adapter.js';
 import { BGM_PROFILES, LAYERS } from './bgm_profiles.js';
 import { BgmDepthRouter, smooth } from './bgm_depth.js';
-import { MODERN_MOTIF_BALANCE, MODERN_LEAD_PRESETS, resolveMixProfile, resolveMixTargets } from './bgm_modern_mix.js';
+import { PUNCH_GLUE, MODERN_MOTIF_BALANCE, MODERN_LEAD_PRESETS, resolveMixProfile, resolveMixTargets } from './bgm_modern_mix.js';
 export { smooth };
 
 const processors = new WeakMap();
@@ -172,7 +172,7 @@ export class BgmMix {
         this.ready = installPeakLimiter(ctx, this.userGain, this.output, () => this.disposed, protection).then((node) => {
             if (!node) return;
             this.limiter = this.own(node);
-            node.parameters.get('phaseMix').value=Number(this.modern);
+            this.syncLimiterPhase();
             node.parameters.get('sideFloor').value=this.targets.target?.side[6] ?? 0;
             node.parameters.get('highSideDb').value=this.targets.target?.highSideDb ?? -1.5;
             if (this.depth?.leadReverb) node.parameters.get('impulseFloor').value = .16;
@@ -461,33 +461,84 @@ export class BgmMix {
         const director=this.engine.director;
         const mode=resolveMixProfile({scoreMode:director?.scoreMode ?? profile.scoreMode,
             voiceEngine:this.engine.voices?.voiceEngine,sampleReady:this.sampleBalance,
+            stemActive:!!this.engine.stemSources?.(),
             hybridSafe:profile.hybridSafe,requestedMixProfile:this.requestedMixProfile});
         this.modern=mode==='modern';
         this.targets=resolveMixTargets({profile,mode,level:director?.level,preset:director?.leadTimbre});
     }
-    setMixProfile(profile,options={}) {
+    // The final limiter also carries independent masters. A loaded Modern
+    // bank is not a playing score, and fading stems still own the shared bus.
+    syncLimiterPhase(when=this.ctx.currentTime) {
+        if (!this.limiter || this.disposed) return;
+        const {engine,ctx}=this;
+        const active=engine.playing || engine.voices?.activeSamples>0;
+        const bed=active && !this.profile?.hybridSafe && !engine.stemSources?.();
+        const target=Number(this.modern && bed);
+        // A/B changes the mix, not the running v2 drum score. Keep the linked
+        // slope guard through the crossfade and queued hits, independently of Side.
+        const slew=Number(bed && engine.sampler?.packVersion===2 && engine.director?.scoreMode==='leitmotif' &&
+            engine.voices?.voiceEngine==='sample' && (this.modern || this.slewTarget===1));
+        if (target===this.phaseTarget && slew===this.slewTarget && when>=this.phaseWhen) return;
+        const guard=this.limiter.parameters.get('slewGuard');
+        guard.cancelScheduledValues(when);
+        guard.setValueAtTime(slew,when);
+        this.slewTarget=slew;
+        const phase=this.limiter.parameters.get('phaseMix');
+        if (engine.offline || this.phaseTarget===undefined) {
+            phase.cancelScheduledValues(when);
+            phase.setValueAtTime(target,when);
+        } else {
+            // Reach the exact endpoint before a scheduled attack, even at
+            // k-rate. An exponential target would never fully bypass DSP.
+            const start=Math.max(ctx.currentTime,when-.015-128/ctx.sampleRate);
+            if (phase.cancelAndHoldAtTime) phase.cancelAndHoldAtTime(start);
+            else {
+                phase.cancelScheduledValues(start);
+                phase.setValueAtTime(phase.value,start);
+            }
+            phase.linearRampToValueAtTime(target,start+.015);
+        }
+        this.phaseTarget=target;
+        this.phaseWhen=when;
+    }
+    _mixTiming(options) {
+        const {when,durationSec,rampSec}=options && typeof options==='object' ? options : {};
+        const duration=durationSec ?? rampSec;
+        return {
+            when:Number.isFinite(when) && when>=0 ? when : this.ctx.currentTime,
+            durationSec:Number.isFinite(duration) && duration>0 ? Math.max(.08,duration) : .18,
+        };
+    }
+    setMixProfile(profile,options) {
         if (this.disposed || !['classic','modern'].includes(profile)) return false;
-        this.requestedMixProfile=profile;
-        this.refreshMixProfile(options);
+        this.refreshMixProfile(options,profile);
         return true;
     }
-    refreshMixProfile({when=this.ctx.currentTime,durationSec=.18}={}) {
+    refreshMixProfile(options,requested=this.requestedMixProfile) {
         if (this.disposed) return false;
+        const timing=this._mixTiming(options);
         const previous=this.modern;
+        this.requestedMixProfile=requested;
         this._resolve(this.profile);
-        if (previous===this.modern) return false;
-        this.applyMixProfile(this.profile,{when,durationSec,generation:++this.mixGeneration});
+        if (previous===this.modern) {
+            // Classic can change score tables without changing the room or Stage.
+            if (this.balanceKey===this._balanceLayer()) return false;
+            this._applyBalance((param,value)=>smooth(param,value,timing.when,.09));
+            return true;
+        }
+        this.applyMixProfile(this.profile,{...timing,generation:++this.mixGeneration});
         return true;
     }
-    applyMixProfile(profile,{when,durationSec,generation}) {
-        if (this.disposed || generation!==this.mixGeneration) return;
+    applyMixProfile(profile,options) {
+        if (this.disposed || options?.generation!==this.mixGeneration) return;
+        const {when,durationSec}=this._mixTiming(options);
         const initial=!this.engine.playing && !this.engine.transport.running;
         if (initial) {
             this.setScene(profile,when);
             return;
         }
         this.mixStart=when;
-        this.mixDuration=Math.max(.08,Number.isFinite(durationSec)?durationSec:.18);
+        this.mixDuration=durationSec;
         // A new profile owns only the shared balance automation. Retain
         // unrelated scene and transport intents and the original beat clock.
         const assign=(param,target)=>{
@@ -541,7 +592,7 @@ export class BgmMix {
         this.presenceAdjusted=modern;
         assign(airShelf.frequency,modern?5400:6500);
         const {musicComp,compMakeupGain,_wetHPF,_wetLPF}=this.engine;
-        const glue=target?.glue ?? [-18,2.8,10,.012,.22,1.36];
+        const glue=modern && this.engine.sampler?.packVersion===2 ? PUNCH_GLUE[scene] : target?.glue ?? [-18,2.8,10,.012,.22,1.36];
         // Lower makeup also reduces the drive into the existing masterSat.
         [musicComp.threshold,musicComp.ratio,musicComp.knee,musicComp.attack,musicComp.release,
             compMakeupGain.gain].forEach((param,i)=>assign(param,glue[i]));
@@ -564,18 +615,21 @@ export class BgmMix {
             if (beatMorph) assign(params.get('sceneProgress'),1,0);
             else params.get('sceneProgress').setValueAtTime(-1,when);
             params.get('scene').setValueAtTime(Object.keys(MODERN_MOTIF_BALANCE).indexOf(scene),when);
-            this.setStagePreset(this.targets.preset,when);
             if (hot) smooth(params.get('modernMix'),Number(modern),when,.018);
             else assign(params.get('modernMix'),Number(modern));
         }
         if (this.limiter) {
-            assign(this.limiter.parameters.get('phaseMix'),Number(modern));
+            this.syncLimiterPhase(when);
             assign(this.limiter.parameters.get('sideFloor'),side[6] ?? 0);
             assign(this.limiter.parameters.get('highSideDb'),target?.highSideDb ?? -1.5);
         }
     }
     setStagePreset(preset,when=this.ctx.currentTime) {
-        this.depth.stage?.parameters.get('preset').setValueAtTime(Object.keys(MODERN_LEAD_PRESETS).indexOf(preset),when);
+        // installStage seeds this parameter. Scene lookahead must not own it.
+        const param=this.depth.stage?.parameters.get('preset');
+        if (!param) return;
+        param.cancelScheduledValues(when);
+        param.setValueAtTime(Object.keys(MODERN_LEAD_PRESETS).indexOf(preset),when);
     }
     getMixDiagnostics() {
         const stageReady=!!this.depth.stage;
@@ -588,9 +642,41 @@ export class BgmMix {
             ...this.engine.voices?.getDiagnostics()};
     }
 
+    setPerformanceLevel(level,when,immediate) {
+        if (!this.modern || this.profile.scene!=='combat' || this.targets.level===level) return;
+        this.targets=resolveMixTargets({...this.targets,profile:this.profile,level});
+        const end=when+240/this.profile.bpm;
+        this._applyDynamics((param,value)=>{
+            this.morph?.curves.delete(param);
+            if (param.cancelAndHoldAtTime) param.cancelAndHoldAtTime(when);
+            else {
+                param.cancelScheduledValues(when);
+                param.setValueAtTime(param.value,when);
+            }
+            if (immediate) param.setValueAtTime(value,when);
+            else param.linearRampToValueAtTime(value,end);
+        });
+    }
+
+    _applyDynamics(assign) {
+        const {target,intensity}=this.targets;
+        assign(this.trim.gain,this.profile.trim*10**((target.sum+intensity.trimDb)/20));
+        assign(this.eq[3].gain,target.bands[3]+target.correction[3]+intensity.presenceDb);
+        assign(this.eq[4].gain,target.bands[4]+target.correction[4]+intensity.airDb);
+    }
+
+    _balanceLayer() {
+        const {profile}=this;
+        if (this.modern) return this.targets.target;
+        const score=this.engine.director?.scoreMode ?? profile.scoreMode;
+        const samples=score==='leitmotif' && !profile.hybridSafe ? MOTIF_BALANCE : SAMPLE_BALANCE;
+        return this.sampleBalance ? samples[profile.scene] : this.textureBalance ? TEXTURE_BALANCE[profile.scene] : null;
+    }
     _applyBalance(assign) {
         const profile = this.profile;
         const target=this.targets.target;
+        const layer=this._balanceLayer();
+        this.balanceKey=layer;
         const frequencies=target ? [52,150,target.bodyCut?.[0] ?? 480,2100,8500] : [81,155,520,2200,4350];
         this.eq.forEach((node,i)=>{
             if (i!==3 || target) assign(node.frequency,frequencies[i]);
@@ -598,14 +684,11 @@ export class BgmMix {
         assign(this.eq[2].Q,target ? target.bodyCut?.[1] ?? .80 : .75);
         if (target) {
             assign(this.eq[3].Q,.82);
-            this.eq.forEach((node,i)=>assign(node.gain,target.bands[i]+target.correction[i]));
+            for (let i=0;i<3;i++) assign(this.eq[i].gain,target.bands[i]+target.correction[i]);
             if (this.width) assign(this.width.gain,target.side[5]);
-            assign(this.trim.gain,profile.trim*10**(target.sum/20));
+            this._applyDynamics(assign);
             return;
         }
-        const score = this.engine.director?.scoreMode ?? profile.scoreMode;
-        const samples = score==='leitmotif' && !profile.hybridSafe ? MOTIF_BALANCE : SAMPLE_BALANCE;
-        const layer = this.sampleBalance ? samples[profile.scene] : this.textureBalance ? TEXTURE_BALANCE[profile.scene] : null;
         assign(this.eq[3].frequency, layer?.presenceHz ?? 2200);
         assign(this.eq[3].Q, layer?.presenceQ ?? 0.78);
         this.eq.forEach((node, i) => assign(node.gain, profile.eq[i] + (layer?.bands[i] ?? 0)));

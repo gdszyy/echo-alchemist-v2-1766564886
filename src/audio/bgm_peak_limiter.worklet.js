@@ -5,6 +5,7 @@ class TruePeak extends AudioWorkletProcessor {
     static get parameterDescriptors() {
         return [{name:'impulseFloor',defaultValue:.28,automationRate:'k-rate'},
             {name:'phaseMix',defaultValue:0,automationRate:'k-rate'},
+            {name:'slewGuard',defaultValue:0,automationRate:'k-rate'},
             {name:'highSideDb',defaultValue:-1.5,automationRate:'k-rate'},
             {name:'sideFloor',defaultValue:0,automationRate:'k-rate'}];
     }
@@ -44,6 +45,8 @@ class TruePeak extends AudioWorkletProcessor {
         });
         this.port.onmessage = ({data} = {data:'dispose'}) => {
             if (data === 'dispose') this.closed = true;
+            if (data === 'meter' && !this.closed)
+                this.port.postMessage({limiterDb:20*Math.log10(Math.max(1e-9,this.gain))});
         };
     }
     // Use the existing lookahead to distinguish isolated discontinuities from
@@ -98,6 +101,7 @@ class TruePeak extends AudioWorkletProcessor {
         if (this.closed) return false;
         this.impulseFloor = parameters?.impulseFloor?.[0] ?? .28;
         const phase=this.music ? parameters?.phaseMix?.[0] ?? 0 : 0;
+        const slew=this.music && parameters?.slewGuard?.[0] ? 1 : phase;
         const floor=phase ? 10**((parameters.sideFloor?.[0] ?? 0)/20) : 1;
         if (phase>0) this.ratio[3]=10**((parameters.highSideDb?.[0] ?? -1.5)/10);
         const input = inputs[0],
@@ -144,7 +148,7 @@ class TruePeak extends AudioWorkletProcessor {
             this.gain += (this.target - this.gain) * this.attack;
             let outL = left[(n - this.delay) & 1023] * this.gain;
             let outR = right[(n - this.delay) & 1023] * this.gain;
-            if (phase>0) {
+            if (slew>0) {
                 // True peak alone does not bound opposite-polarity neighbours.
                 // Stereo-linked, unity slope up to the knee, then approach
                 // 0.27 FS per frame. Convex interpolation cannot raise peaks.
@@ -153,8 +157,8 @@ class TruePeak extends AudioWorkletProcessor {
                 if (slope>.20) {
                     const excess=slope-.20;
                     const scale=(.20+.07*excess/(.07+excess))/slope;
-                    outL-=phase*(1-scale)*dl;
-                    outR-=phase*(1-scale)*dr;
+                    outL-=slew*(1-scale)*dl;
+                    outR-=slew*(1-scale)*dr;
                 }
             }
             this.previousL=output[0][i]=outL;

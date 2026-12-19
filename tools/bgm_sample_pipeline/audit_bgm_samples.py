@@ -9,7 +9,7 @@ sys.dont_write_bytecode = True
 
 import numpy as np
 from scipy import signal
-from sample_dsp import SR, center, decode, frames, measure, preset, seam_pass
+from sample_dsp import SR, center, decode, frames, measure, pluck_pitch, preset, seam_pass
 from sample_integrity import (AUDIO, ENTRY, LICENSE, STORE, Pool, acl_check, canonical, common,
                               index_files, parallel, read, require, safeFiniteNumber, sha)
 
@@ -64,6 +64,17 @@ def inspect_signal(x,z,zone,recipe):
         require(m['leadMs']<=6 and np.max(abs(x[-1]))<.015 and np.max(abs(x[-frames(5):]))<.08,
                 f"attack/tail lead={m['leadMs']:.4f} final={np.max(abs(x[-1])):.5f}")
     settings = recipe['filters'][preset(z)]
+    if 'digestType' in z:
+        require(m['leadMs']<=settings['leadMaxMs'],f"onset {m['leadMs']:.3f}ms")
+        require(0<len(x)<=frames(z['edit']['durationMs']), 'one-shot frame budget')
+        if z['articulation'] in ('crash','gong'):
+            minimum = 2500 if z['articulation']=='crash' else 2800
+            require(len(x)>=frames(minimum), 'short metal resonance')
+            require(np.max(abs(x[frames(1500):]))>1e-4,'no audible resonance past 1.5s')
+        if z['articulation'] in ('kick','snare','tomHigh','tomMid','tomLow','taiko'):
+            require(len(x)>=frames(.9*z['edit']['durationMs']), 'short drum body')
+        if z['role']=='pluck':
+            pluck_pitch(x,z)
     require(abs(m['rmsDb']-settings['rmsDb'])<=settings['toleranceDb'],f"RMS {m['rmsDb']:.3f}")
     require(m['truePeakDbtp']<=-1.5 and m['clipCount']==0 and m['dc']<.005,'master TP/clip/DC')
     require(m['fold3000Db']<=2 and m['fold4000Db']<=3,
@@ -71,10 +82,22 @@ def inspect_signal(x,z,zone,recipe):
     return m
 
 
+def check_toms(zones,values):
+    groups = {art:[m['resonanceHz'] for z,m in zip(zones,values) if z['articulation']==art]
+              for art in ('tomHigh','tomMid','tomLow')}
+    if all(groups.values()):
+        high,mid,low = groups.values()
+        require(min(high)>=1.12*max(mid) and min(mid)>=1.12*max(low),
+                f'Tom resonance separation <12%: {groups}')
+        print('PASS Tom 80-300ms Hz',groups)
+
+
 def audit(args,main,root,strict,report=None):
     pool = Pool(args)
-    require(root.resolve()!=STORE.resolve() or len(pool.zones)==124,'production needs all 124 zones')
+    require(root.resolve()!=STORE.resolve() or len(pool.zones)==pool.total,
+            f'production needs all {pool.total} zones')
     pointer = read(root/ENTRY)
+    require(pointer['version']==pool.version, 'entry version mismatch')
     pack = pointer['packHash']
     require(isinstance(pack,str) and len(pack)==64 and set(pack)<=set('0123456789abcdef'),'invalid packHash')
     if main.name!=ENTRY:
@@ -89,6 +112,12 @@ def audit(args,main,root,strict,report=None):
     for z,row in zip(pool.zones,rows,strict=True):
         for field,value in pool.identity(z).items():
             require(field in row and canonical(row[field])==canonical(value),f"{z['id']} identity {field} absent or changed")
+        if pool.version==2:
+            meta = row['processing']
+            require(meta['recipeVersion']==row['recipeVersion'] and meta['recipeSha256']==row['recipeSha256']
+                    and meta['playbackMode']==('loop' if z['loop'] else 'oneShot'), 'processing binding')
+            if pool.is_inherited(z):
+                require(row['outputSha256']==pool.v2.rows[z['id']]['outputSha256'], 'v1 OGG SHA '+z['id'])
     results = []
     def emit(line):
         print(line,flush=True)
@@ -98,7 +127,7 @@ def audit(args,main,root,strict,report=None):
     if strict:
         start = time.perf_counter()
         def rebuild(z):
-            row,data = pool.make(z)
+            row,data = pool.make(z,rebuild=True)
             return row,sha(file_for(z).read_bytes())==sha(data)
         checks = parallel(args.jobs,rebuild,pool.zones)
         wrong = [row['assetId'] for row,ok in checks if not ok]
@@ -114,8 +143,11 @@ def audit(args,main,root,strict,report=None):
                 pool.raw(z)
             x = decode(file_for(z).read_bytes())
             require(sha(x.astype('<f4').tobytes())==row['decodedPcmSha256'],'PCM SHA')
-            m = inspect_signal(x,z,zone,pool.recipes)
+            m = inspect_signal(x,z,zone,pool.recipe_for(z))
             require(canonical(m)==canonical(row['measurements']),'measurement drift')
+            if 'digestType' in z:
+                deficit = row['processing']['sourceProbe']['attackToBodyDb']-m['attackToBodyDb']
+                require(deficit<=1,f'20ms attack loss {deficit:.3f}dB')
             if z['rootMidi'] is not None:
                 source = row['processing']['sourceProbe']['pitch']
                 require(source['validFraction']>=.7 and abs(source['acfCents']-source['fftCents'])<=20 and
@@ -131,10 +163,15 @@ def audit(args,main,root,strict,report=None):
     errors = [m for m in values if isinstance(m,str)]
     if errors:
         raise ValueError('\n'.join(errors))
+    if pool.version==2:
+        check_toms(zones,values)
+        inherited = sum(pool.is_inherited(z) for z in pool.zones)
+        emit(f'PASS inherited v1 SHA={inherited} new sources={count-inherited} attack loss <=1dB')
     ref,entry,runtime,evidence = index_files(pool,rows)
     check_paths(main,root,ref,entry,runtime,evidence,provenance)
     emit(f"PASS decoded={count}/{count} OGG Vorbis 44100Hz roles={ref['roles']} audioBytes={ref['audioBytes']} totalBytes={ref['totalBytes']} packHash={pack}")
-    emit(f'PASS catalog+download SHA={count} forbidden=0 CC0-1.0 LICENSE=3/3 manifest chain verified')
+    nlicenses = len(pool.licenses)
+    emit(f'PASS catalog+download SHA={count} forbidden=0 CC0-1.0 LICENSE={nlicenses}/{nlicenses} manifest chain verified')
     melodic = [(z,m,r) for z,m,r in zip(zones,values,rows) if z['rootMidi'] is not None]
     if melodic:
         centers = [m['pitch']['cents'] for z,m,r in melodic]
@@ -157,7 +194,7 @@ def audit(args,main,root,strict,report=None):
     emit(f"PASS peakMax={max(m['truePeakDbtp'] for m in values):.5f}dBTP clips=0 dcMax={max(m['dc'] for m in values):.8f} adjacentMax={delta:.5f}dB fold3kMax={max(m['fold3000Db'] for m in values):.5f}dB fold4kMax={max(m['fold4000Db'] for m in values):.5f}dB")
     if report:
         lines = ['# 多采样离线审计','',*('- '+r for r in results),'',
-                 '音准单位为音分。电平使用持续段中位 RMS 或短音最大 100 ms RMS。源版本按 Git blob 标识，非仓库提交号。署名按下载台账归于对应仓库贡献者，未提供逐人署名。',
+                 '音准单位为音分。电平使用持续段中位 RMS 或短音最大 100 ms RMS。源版本按 Git blob 或官方 CSV SHA-256 标识，非仓库提交号。署名与许可证据见逐样本台账。',
                  '','|资产|字节|源偏差|解码偏差|补偿|起音 ms|RMS|dBTP|循环秒|接缝 FS|','|---|---:|---:|---:|---:|---:|---:|---:|---|---:|']
         for z,m,r in zip(zones,values,rows):
             src = r['processing']['sourceProbe'].get('pitch',{}).get('cents','—')

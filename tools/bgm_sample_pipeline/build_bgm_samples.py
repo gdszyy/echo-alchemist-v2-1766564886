@@ -12,7 +12,7 @@ sys.dont_write_bytecode = True
 
 from audit_bgm_samples import audit, check_paths
 from sample_dsp import prepare
-from sample_integrity import (AUDIO, ENTRY, LICENSE, LOGS, STORE, Pool, atomic_write,
+from sample_integrity import (AUDIO, ENTRY, LICENSE, LOGS, STORE, Pool, atomic_write, canonical, clean,
                               common, index_files, parallel, publisher_lock, read,
                               require, reset_acl, sha)
 
@@ -150,19 +150,63 @@ def commit(output,main,original,stage,checked,backup_root):
         raise
 
 
+def probe_delta(pool):
+    results = []
+    for z in pool.zones:
+        if pool.is_inherited(z):
+            continue
+        item = dict(assetId=z['id'],source=z['path'],sha256=z['sha256'])
+        try:
+            _,details = prepare(pool.raw(z),z,pool.recipes)
+            item.update(clean(details))
+        except (OSError,ValueError,RuntimeError) as error:
+            item['error'] = str(error)
+        print('PROBE',canonical(item).decode('utf8'),flush=True)
+        results.append(item)
+    errors = [r['assetId'] for r in results if 'error' in r]
+    report = dict(version=2,count=len(results),errors=errors,files=results)
+    destination = (pool.args.report_dir or LOGS)/'v2_probe_report.json'
+    require(not destination.resolve().is_relative_to(AUDIO.resolve()),'probe report inside production audio')
+    destination.parent.mkdir(parents=True,exist_ok=True)
+    atomic_write(destination,canonical(report))
+    print('PROBE REPORT',destination)
+    require(not errors and len(results)==35, 'expected 35 valid probes; review '+', '.join(errors))
+    print('PROBE PASS WAV=35/35 pluck=11 percussion=24 licenses=4 offline')
+
+
+def check_offline_playback(stage, ref):
+    """The v2 publisher must also run on offline machines without Chrome."""
+    import numpy as np
+    from scipy.signal import resample_poly
+    from sample_dsp import decode
+
+    folder = stage/'packs'/ref['packHash']
+    for zone in read(folder/ENTRY)['zones']:
+        src = folder/zone['role']/(zone['id']+'.ogg')
+        pcm = resample_poly(decode(src.read_bytes()), 160, 147, axis=0)
+        require(abs(len(pcm)-zone['frames']*160/147) <= 2 and np.isfinite(pcm).all()
+                and np.max(abs(pcm)) < 1, f"48 kHz playback {zone['id']}")
+        if zone['loop']:
+            require(0 < zone['loopStart'] < zone['loopEnd'] < len(pcm)/48000, zone['id'])
+    print('Offline 48 kHz PCM PASS', ref['fileCount'], 'Chrome readback separate')
+
+
 def build(args):
     output = args.output.resolve()
     production = output==STORE.resolve()
     if args.plan or args.probe_only:
         pool = Pool(args)
+        if pool.version==2 and args.probe_only:
+            return probe_delta(pool)
         for z in pool.zones:
             raw = pool.raw(z)
             if args.probe_only:
                 _,detail=prepare(raw,z,pool.recipes)
                 print(z['id'],detail)
-        print('INPUT PASS',len(pool.zones),'licenses=3 offline')
+        print('INPUT PASS',len(pool.zones),f'licenses={len(pool.licenses)} offline')
         return
     if production:
+        require(args.pack_version==1 or args.publish,'v2 production requires --publish')
         require(not (args.pilot or args.roles or args.slot),'partial production release forbidden')
     else:
         require(not output.is_relative_to(AUDIO.resolve()),'custom output must be isolated from production audio')
@@ -184,7 +228,9 @@ def build(args):
             candidate = make_candidate(pool,stage,original)
             print('Staging audit --strict',flush=True)
             checked = audit(args,candidate,stage,strict=True)
-            if production:
+            if production and pool.version == 2:
+                check_offline_playback(stage, checked[0])
+            elif production:
                 from sample_browser_check import check
                 check(stage)
             commit(output,main,original,stage,checked,args.report_dir or LOGS)

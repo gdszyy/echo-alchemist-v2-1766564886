@@ -14,7 +14,8 @@ async function render() {
     const decoder = new OfflineAudioContext(2,128,rate);
     const bank = createBgmSampler(decoder);
     const loaded = await bank.load(manifest,{full:true});
-    if (loaded.loaded !== 124) throw Error('Incomplete sample bank '+JSON.stringify(loaded));
+    if (loaded.packVersion!==2 || loaded.loaded!==144 || !loaded.fullScanVerified)
+        throw Error('Incomplete sample bank '+JSON.stringify(loaded));
     const scenes = ['sanctuary','combat','boss_calm','boss_rage'];
     const result = {loaded:loaded.loaded, skipped:0, rate, origin, takes:{}};
     const originalRandom = Math.random;
@@ -29,14 +30,15 @@ async function render() {
         const response = await fetch('/pcm/'+key,{method:'POST',body:pcm});
         if (!response.ok) throw Error('PCM upload '+key);
     }
-    async function take(scene,mode,preset=null,stem=null) {
-        const key = mode+'_'+(preset ?? scene);
+    async function take(scene,mode,preset=null,stem=null,level=null,counter=false) {
+        const series=level!==null;
+        const key = mode+'_'+(counter ? 'counter'+level : series ? 'L'+level : preset ?? scene);
         const { bpm,gain } = manifest.stems[scene];
         const index = scenes.indexOf(scene);
-        const bars = preset ? 10 : 18;
+        const bars = counter ? 16 : preset || series ? 10 : 18;
         const end = origin+bars*240/bpm;
-        const pairs = stem ? ['mix'] : ['mix','lead','acc','rawLead','rawAcc','hall','cathedral','delay','master'];
-        if (!preset && !stem) pairs.push('strings','cello','choirL','choirR');
+        const pairs = stem || series ? ['mix'] : ['mix','lead','acc','rawLead','rawAcc','hall','cathedral','delay','master'];
+        if (!preset && !stem && !series) pairs.push('strings','cello','choirL','choirR');
         let seed = 12086;
         Math.random = () => (seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296;
         const ctx = new OfflineAudioContext(2*pairs.length,Math.ceil((end+3)*rate),rate);
@@ -47,15 +49,21 @@ async function render() {
         await music.ready;
         const mix = synth.mix;
         if (!mix.truePeakProtection || !sm.masterLimiter) throw Error('No real limiters');
-        if (!stem) music.setArrangement('layered');
+        // Hold the score fixed for A/B. Only the separate T15 velocity references use phrase16.
+        const formMode=counter?'phrase16':'macro64';
+        const startBeat=series && !counter ? 64 : 0;
+        if (!stem) {
+            music.setArrangement('layered');
+            if (!music.setFormMode(formMode)) throw Error('Cannot select '+formMode);
+        }
         music.setSceneMode(scene.startsWith('boss')?'boss':scene);
         music.setRage(scene==='boss_rage');
         synth.setBpm(bpm);
         synth.setIntensity([.3,.58,.85,1][index]);
-        music.setIntensityLevel([1,3,4,5][index],{immediate:true});
+        music.setIntensityLevel(level ?? [1,3,4,5][index],{immediate:true});
         synth.syncProfile({stem:false,manifest},0);
         music.setLeadTimbre(preset ?? 'relay');
-        const stats = result.takes[key] = {scene,mode,preset,bpm,bars,pairs,gr:[],voices:[]};
+        const stats = result.takes[key] = {scene,mode,preset,level,bpm,bars,pairs,formMode,startBeat,gr:[],voices:[],planned:[]};
         sm.masterLimiter.disconnect(ctx.destination);
         const merger = ctx.createChannelMerger(2*pairs.length);
         merger.connect(ctx.destination);
@@ -85,31 +93,49 @@ async function render() {
                 sums[name].channelCountMode='explicit';
                 tap(name,sums[name]);
             }
-            for (const node of synth.delayReturns) node.connect(sums.delay);
-            tap('lead',mix.leadPreBus.node,mix.leadPreBus.output);
-            tap('acc',mix.accPreBus.node,mix.accPreBus.output);
-            tap('hall',mix.wetReturn);
-            tap('cathedral',synth.bgmReverb);
-            tap('master',sm.masterLimiter);
+            if (!series) {
+                for (const node of synth.delayReturns) node.connect(sums.delay);
+                tap('lead',mix.leadPreBus.node,mix.leadPreBus.output);
+                tap('acc',mix.accPreBus.node,mix.accPreBus.output);
+                tap('hall',mix.wetReturn);
+                tap('cathedral',synth.bgmReverb);
+                tap('master',sm.masterLimiter);
+            }
+            const unsubscribe=music.subscribeTexture(event=>{
+                if (event.type==='bgm:texture') stats.planned.push(event.plannedCount);
+            });
+            if (music.getMacroFormState().effectiveMode!==formMode) throw Error('Wrong score '+key);
+            const sources=[];
             const schedule = synth.voices.scheduleNote.bind(synth.voices);
             synth.voices.scheduleNote = (note,options) => {
                 const v = schedule(note,options);
                 if (!v || v.voiceSource!=='sample') throw Error(key+' dropped/fallback '+note.id);
                 const lead = !!(note.motifLead || note.leadChime);
-                v.env.connect(lead?sums.rawLead:sums.rawAcc);
+                if (!series) v.env.connect(lead?sums.rawLead:sums.rawAcc);
                 const seat = v.stageGroup;
                 const group = note.role==='strings' || note.role==='cello' ? note.role : seat;
                 if (!lead && sums[group]) v.env.connect(sums[group]);
-                stats.voices.push({id:note.id,role:note.role,seat,lead,port:v.stagePort,
+                sources.push(v);
+                stats.voices.push({macro:!!note.macro,pinned:!!(note.fill || note.build || note.landing),
+                    variant:v.variant,id:note.id,role:note.role,seat,lead,port:v.stagePort,zone:v.zoneId,
+                    midi:note.midi,slot:note.slot,beat:note.startBeat,texture:note.textureId,
+                    fixed:!!note.fixed,theme:!!note.theme,kind:note.articulation,extension:!!note.modernExtension,
+                    attack:options.when,gate:options.durationSec,offset:note.performanceOffsetSec,
                     pan:v.panParam?.value ?? 0,velocity:note.velocity,when:v.startedAt,until:v.stopAt});
                 return v;
             };
-            synth.scheduleRange({atTime:origin,endBeat:bars*4});
+            synth.scheduleRange({atTime:origin,startBeat,endBeat:startBeat+bars*4});
+            // Hat choke can revise a previous physical stop after the open hit.
+            sources.forEach((voice,i)=>{stats.voices[i].until=voice.stopAt;});
+            unsubscribe();
             const d = music.getMusicDiagnostics();
             if (!d.sampleHits || d.synthHits || d.sampleFallbacks || !stats.voices.some(v=>v.lead))
                 throw Error('Invalid sample ledger '+key+' '+JSON.stringify(d));
             stats.hits=d.sampleHits;
-            if (!preset) await post(key+'_ir',mix.impulse);
+            stats.osc=d.peakActiveOscillators;
+            stats.fallbacks=d.sampleFallbacks;
+            stats.drops=synth.director.drops;
+            if (!preset && !series) await post(key+'_ir',mix.impulse);
         }
         // Read the production compressor, not a reconstructed compressor.
         let suspended = !stem && ctx.suspend(origin+.05);
@@ -154,6 +180,28 @@ async function render() {
         }
         for (const preset of Object.keys(MODERN_LEAD_PRESETS))
             for (const mode of ['classic','modern']) await take('combat',mode,preset);
+        for (let level=0;level<=5;level++)
+            for (const mode of ['classic','modern']) await take('combat',mode,null,null,level);
+        for (const level of [3,4])
+            for (const mode of ['classic','modern']) await take('combat',mode,null,null,level,true);
+        // B2: the new near-mic strings are compared against the original roots,
+        // rather than requiring a cut at a resonance of the former instrument.
+        const v1=await (await fetch('/assets/audio/bgm_samples/packs/98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551/bgm_samples_manifest.json')).json();
+        result.pick=MODERN_LEAD_PRESETS.harpsichord_bell;
+        result.pairs=[];
+        for (const z of bank.zones.filter(z=>z.role==='pluck')) {
+            const old=v1.zones.find(v=>v.id===z.id && v.rootMidi===z.rootMidi);
+            for (const [version,zone] of [[1,old],[2,z]]) {
+                const audio=await decoder.decodeAudioData(await (await fetch('/'+zone.url)).arrayBuffer());
+                const start=Math.round(zone.leadMs*rate/1000);
+                const pair=decoder.createBuffer(2,16800,rate);
+                if (audio.length<start+pair.length) throw Error('Truncated pluck '+z.id);
+                for (let channel=0; channel<2; channel++)
+                    pair.copyToChannel(audio.getChannelData(channel%audio.numberOfChannels).subarray(start,start+pair.length),channel);
+                await post('pick'+version+'_'+z.rootMidi,pair);
+            }
+            result.pairs.push(z.rootMidi);
+        }
         return result;
     } finally {
         Math.random = originalRandom;

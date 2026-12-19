@@ -4,7 +4,7 @@ const db = value => 10 ** (value / 20);
 const pole = ms => 1 - Math.exp(-1000 / (sampleRate * ms));
 const unit = x => Math.min(1, Math.max(0, x));
 const soften = {
-    strings:[4350,1.4,-2.8,7,115], pluck:[4700,1.2,-4.2,4,95],
+    strings:[4350,1.4,-2.8,7,115], pluck:[5000,2,-1.8,10,75],
     bell:[3900,2,-3.8,6,160], brass:[4200,1.3,-2.7,9,125],
     metal:[5300,1.2,-3,3,85], bus:[4750,.9,-1.5,10,140],
 };
@@ -190,10 +190,10 @@ class Lane {
         this.level=this.edgeLevel=this.amount=this.tail=0;
         this.control=0;
         this.gain=1;
-        if (!info.theme && ['pluck','rim','cymbal','anvil','frameDrum','gong'].includes(info.key))
+        if (!info.theme && ['rim','cymbal','anvil','frameDrum','gong','crashL','crashR'].includes(info.key))
             this.diffuser=new AttackDiffuser();
         const group=['strings','inner','lowStrings','viola'].includes(info.key) ? 'strings' :
-            ['rim','cymbal','anvil'].includes(info.key) ? 'metal' : info.key;
+            ['rim','cymbal','anvil','crashL','crashR'].includes(info.key) ? 'metal' : info.key;
         const shape=soften[group] ?? soften.bus;
         this.deharsh.set(shape[0],shape[1],shape[2]);
         this.rise=pole(shape[3]);
@@ -202,7 +202,7 @@ class Lane {
     configure(scene,preset,initial) {
         const air=this.lead && preset.filters[3];
         if (air) this.eq[3].set(...air);
-        else this.eq[3].set(5400,0,scene.airDb);
+        else this.eq[3].set(5400,0,this.weight===.15 ? Math.min(1,scene.airDb) : scene.airDb);
         if (this.lead) {
             this.sceneTarget=db(scene.lead[0]);
             this.presetTarget=db(preset.db);
@@ -378,7 +378,16 @@ class BgmStageProcessor extends AudioWorkletProcessor {
             band.set(3400,.95);
             return band;
         });
-        this.port.onmessage=({data})=>{ if (data==='dispose') this.closed=true; };
+        this.port.onmessage=({data})=>{
+            if (data==='dispose') this.closed=true;
+            // Pull only from the visible lab. Report the centre-frequency
+            // reduction of a full-weight lane, not the raw detector level.
+            if (data==='meter' && !this.closed) {
+                const amount=this.envelope*this.blend[0];
+                const leadPocketDb=this.scene ? 20*Math.log10(1+amount*(db(this.scene.pocket[2])-1)) : 0;
+                this.port.postMessage({leadPocketDb});
+            }
+        };
     }
     // Recover the front of attacks without raising the compression ratio.
     // One linked, bounded envelope for dry lanes and their two analysis taps.
@@ -411,7 +420,7 @@ class BgmStageProcessor extends AudioWorkletProcessor {
             quick+=(power-quick)*pickRise;
             slow+=(power-slow)*pickBody;
             const contrast=(quick-slow)/(quick+slow+1e-11);
-            const amount=1.65*this.sanctuary*this.blend[i]*Math.max(-.48,Math.min(.62,contrast-.18));
+            const amount=1.95*this.sanctuary*this.blend[i]*Math.max(-.48,Math.min(.62,contrast-.18));
             lead[0][i]+=amount*l[i]; lead[1][i]+=amount*r[i];
             bed[0][i]+=amount*auxL[i]; bed[1][i]+=amount*auxR[i];
             l[i]=amount;
@@ -438,9 +447,9 @@ class BgmStageProcessor extends AudioWorkletProcessor {
                 this.duration=initial ? 0 : (p.sceneRampSec?.[0] ?? .32)*sampleRate;
                 this.elapsed=this.progress=0;
                 this.relTarget=pole(scene===this.scenes[0]?200:150);
-                this.duckTarget=db(scene.bass[2])-1;
-                this.inTarget=pole(scene.bass[3]);
-                this.outTarget=pole(scene.bass[4]);
+                this.duckTarget=db(scene.bass[2] ? -2.5 : 0)-1;
+                this.inTarget=pole(4);
+                this.outTarget=pole(100);
             }
             if (newPreset) this.presetFrames=initial ? 0 : .12*sampleRate;
             for (const lane of this.lanes) lane.configure(scene,preset,initial);

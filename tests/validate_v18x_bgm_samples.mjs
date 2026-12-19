@@ -7,6 +7,13 @@ import { resolveBgmProfile } from '../src/audio/bgm_profiles.js';
 import { BgmPhrasePlanner } from '../src/audio/bgm_phrase.js';
 
 assert.deepEqual(normalizeAudioPackManifest(pack).instruments,pack.instruments);
+assert.deepEqual([pack.instruments.version,pack.instruments.fileCount,pack.instruments.roles.perc],[2,144,36]);
+const v1 = {...pack.instruments,version:1,fileCount:124,roles:{...pack.instruments.roles,perc:16}};
+assert.deepEqual(normalizeAudioPackManifest({instruments:v1}).instruments,v1);
+for (const bad of [{version:1},{version:3},{fileCount:124},{roles:v1.roles},
+    {roles:{...pack.instruments.roles,perc:35,bass:13}},{roles:{...pack.instruments.roles,extra:1}}]) {
+    assert.equal(normalizeAudioPackManifest({instruments:{...pack.instruments,...bad}}).instruments,null);
+}
 for (const key of ['version','totalBytes','manifestSha256','packHash','fileCount','audioBytes','entry','roles']) {
     for (const bad of [null,[],{toString:null},Infinity,NaN,Symbol('n'),'../dir']) {
         const test = normalizeAudioPackManifest({...pack,instruments:{...pack.instruments,[key]:bad}});
@@ -16,7 +23,7 @@ for (const key of ['version','totalBytes','manifestSha256','packHash','fileCount
 }
 const {music,synth,sm,cleanup} = await boundRig('high');
 const bank = synth.sampler;
-assert.equal(bank.getDiagnostics().loaded,124);
+assert.equal(bank.getDiagnostics().loaded,144);
 const warningPitch = 69+12*Math.log2(87.307/440)+19;
 const choir = bank.getVoiceBuffer('choir',warningPitch,undefined,{note:{critical:true}});
 console.log('P1-D choir',warningPitch,choir?.id);
@@ -80,11 +87,11 @@ await production.music.loadManifest(manifest);
 assert.equal(production.synth.sampler.getDiagnostics().requested,0);
 await production.sm.applyProductionAudioPack(manifest);
 await production.music.loadManifest(manifest);
-assert.equal((await production.music.samplesReady).loaded,124);
+assert.equal((await production.music.samplesReady).loaded,144);
 assert.equal(production.synth.mix.sampleBalance,true);
 await production.cleanup();
 io.dispose();
-console.log('PASS 3 axes, 124 zones, folds, choir, pitch, loops, malformed inputs');
+console.log('PASS 3 axes, 144 zones, folds, choir, pitch, loops, malformed inputs');
 
 // TX15: the final two automation events, not the score alone, define the tail.
 for (const quality of ['high','medium','low']) {

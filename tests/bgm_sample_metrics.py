@@ -111,8 +111,25 @@ def hybrid_gate(p, m, h, overlay_pcm, delta_pcm=None):
                     for v in (h,m)) and m['rms_dbfs'] > -40)
 
 
-def check_repeats(scene, captures, measures, failures):
+def is_macro_v2(stats, record):
+    # Phase 8 Erratum E3 (#183): a v2 bank alone is not a macro64 render.
+    bank = stats.get('loaded', {})
+    return (bank.get('packVersion') == 2 and bank.get('fullScanVerified') is True
+            and stats.get('scoreMode') == 'leitmotif'
+            and all(record.get(take, {}).get('formMode') == 'macro64' for take in ('M', 'M2', 'M3')))
+
+
+def absolute_bounds(scene, macro_v2):
     bounds = ABSOLUTE[scene]
+    if not macro_v2:
+        return bounds
+    # Table 6-3 uses the same crest allowance as G11 (+1.5 -> +2.5 dB).
+    lo, hi = bounds[3]
+    return (*bounds[:3], (lo, hi + 1.0))
+
+
+def check_repeats(scene, captures, measures, failures, *, macro_v2=False):
+    bounds = absolute_bounds(scene, macro_v2)
     for take, v in measures.items():
         actual = (v['lufs'], v['stereo']['correlation'], v['stereo']['side_mid_db'], v['crest_db'])
         if take == 'M':
@@ -161,11 +178,12 @@ def audit(stats,data,folder):
             measures[take] = measure(captures[take],bpm,False)
             if rec[take] != rec['M']:
                 failures.append(scene+' '+take+' voice ledger drift')
-        repeats = check_repeats(scene,captures,measures,failures)
+        macro_v2 = is_macro_v2(stats,rec)
+        repeats = check_repeats(scene,captures,measures,failures,macro_v2=macro_v2)
         raw = json.loads((dsp.ROOT/'assets/audio/manifest.json').read_text(encoding='utf8'))['stems'][scene]
         pcm,_ = dsp.decode_mp3(dsp.ROOT/raw['url'])
         gates = dsp.evaluate_scene(scene,{'P0':dsp.loudness(pcm[:16*RATE]),'P1':p,'P2':s,'P3':m,
-            'solo':isolation,'IR':dsp.ir_metrics(directory(prefix+'IR'),scene)},True)
+            'solo':isolation,'IR':dsp.ir_metrics(directory(prefix+'IR'),scene)},True,macro_v2=macro_v2)
         begin = round((.08+480/bpm)*RATE)
         window = slice(begin,begin+round(16*240/bpm*RATE))
         stem = data[prefix+'P1'][window]
@@ -231,7 +249,8 @@ def audit(stats,data,folder):
                 failures.append(scene+' '+key+' '+result['status'])
                 print(scene,key,result['status'],result['detail'],flush=True)
         metrics[scene] = dict(zip(['P1','S','M','H'],values),gates=gates,overlayRms=rms(overlay),
-                              mixDeltaRms=delta,mixLink=link,lu=lu,low=low,repeats=repeats,absolute=ABSOLUTE[scene],
+                              mixDeltaRms=delta,mixLink=link,lu=lu,low=low,repeats=repeats,
+                              macro64V2=macro_v2,absolute=absolute_bounds(scene,macro_v2),
                               M2=measures['M2'],M3=measures['M3'])
     peaks = [dsp.peak_stats(data[name]) for name in ['P4_default','P4_max']]
     ratio = dsp.stress_metrics(folder)['sfx_over_bgm_db']

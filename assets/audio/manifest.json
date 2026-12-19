@@ -728,9 +728,9 @@
     }
   },
   "instruments": {
-    "version": 1,
-    "packHash": "98f28fdbed0e369570c264b5794e77ca93357e13cf231a36d5a5c8d124639551",
-    "fileCount": 124,
+    "version": 2,
+    "packHash": "a6e180fba77054a9fd530c6f5b17a3c6bfc2948c140e2e5aea334ccbfe592b98",
+    "fileCount": 144,
     "roles": {
       "bass": 12,
       "cello": 16,
@@ -739,11 +739,11 @@
       "bell": 10,
       "brass": 18,
       "choir": 19,
-      "perc": 16
+      "perc": 36
     },
-    "audioBytes": 4305564,
+    "audioBytes": 4632246,
     "entry": "assets/audio/bgm_samples/bgm_samples_manifest.json",
-    "manifestSha256": "57d276e900123932a6ee589ae318e838e307583f508467af8294056caa7dfa45",
-    "totalBytes": 4715336
+    "manifestSha256": "b7ea264d1fa743bea458ee18087c378c15482423275725aea2fe2df2ff76de10",
+    "totalBytes": 5171119
   }
 }

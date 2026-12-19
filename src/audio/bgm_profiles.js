@@ -153,3 +153,11 @@ export function resolveBgmProfile(sceneKey, { bossId, rage, manifest, boss, stem
         leadNotes: section?.leadNotes ?? flavor?.leadNotes,
     };
 }
+// Relative dB shapes for the six macro sections. The local phrase and
+// intensity remain independent of this large-scale envelope.
+export const MACRO_LEVELS = {
+    sanctuary:[-.5,0,.4,-1.4,-.8,.35],
+    combat:[-.8,0,.7,-2.25,-1.2,.8],
+    boss_calm:[-.4,.1,.5,-1.6,-.9,.65],
+    boss_rage:[-.25,.15,.65,-1.9,-1,.75],
+};

@@ -12,7 +12,8 @@ async function render() {
     const decoder = new OfflineAudioContext(2,128,rate);
     const bank = createBgmSampler(decoder);
     const loaded = await bank.load(manifest,{full:true});
-    if (loaded.loaded!==124) throw Error(JSON.stringify(loaded));
+    if (loaded.loaded!==(manifest.instruments.version===1 ? 124 : 144) ||
+        loaded.packVersion!==manifest.instruments.version || !loaded.fullScanVerified) throw Error(JSON.stringify(loaded));
     const stats = {loaded,scoreMode:'leitmotif',transitionMode:'seamless',scenes:{},solos:{},frames:{},skipped:0};
     const save = async (id,buffer,offset=0) => {
         const interleaved = new Float32Array(2*buffer.length);
@@ -165,7 +166,11 @@ async function render() {
                 const core = scheduled.filter(n => n.priority>=85 || n.theme || n.critical);
                 if (!core.length || core.some(n => n.voiceSource!=='sample'))
                     throw Error(scene+' core misses '+JSON.stringify(core.filter(n=>!n.voiceSource).slice(0,3)));
-                record[take]={leads,hits:d.sampleHits,core:core.length,oscillators,buffers,fallbacks:d.sampleFallbacks};
+                const formMode=music.getMacroFormState().effectiveMode;
+                if (formMode==='macro64' && !scheduled.some(n=>n.macro && n.played))
+                    throw Error('TR08 missing macro performance '+scene+' '+take);
+                record[take]={leads,hits:d.sampleHits,core:core.length,oscillators,buffers,
+                    fallbacks:d.sampleFallbacks,formMode};
             } else if (source==='S' && (!oscillators || d.sampleHits)) throw Error('missing oscillator baseline');
             const data = await ctx.startRendering();
             if (source==='H') {

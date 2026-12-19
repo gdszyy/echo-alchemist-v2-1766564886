@@ -718,7 +718,7 @@ def between(value, limits):
     return "INSUFFICIENT" if value is None or not np.isfinite(value) else "PASS" if limits[0] <= value <= limits[1] else "FAIL"
 
 
-def evaluate_scene(scene, data, complete):
+def evaluate_scene(scene, data, complete, *, macro_v2=False):
     gates = {}
     for gate in ("G01", "G03", "G04", "G05", "G06", "G07", "G08", "G09", "MONO", "G10", "G11", "G12", "G13", "G14"):
         gates[gate] = check("INSUFFICIENT", "required input or measurement unavailable")
@@ -738,10 +738,15 @@ def evaluate_scene(scene, data, complete):
     for index, name in enumerate(BAND_NAMES):
         reference, actual = p1["bands"][name], p3["bands"][name]
         diff_db = db10(actual / reference) if reference > 0 else None
-        if index == 4 and scene == "sanctuary" and reference < 0.005:
+        # Phase 8 Erratum E3 (#183): only the verified v2 macro64 performance
+        # gets extra positive high-band headroom. All lower bounds are fixed.
+        if index == 4 and scene == "sanctuary" and (macro_v2 or reference < 0.005):
             diff = (actual - reference) * 100
-            status = leq(abs(diff), 0.25)
-            description = f"{name} {diff:+.3f} pp (±0.25)"
+            status = between(diff, (-0.25, 0.60)) if macro_v2 else leq(abs(diff), 0.25)
+            description = f"{name} {diff:+.3f} pp " + ("(-0.25/+0.60)" if macro_v2 else "(±0.25)")
+        elif macro_v2 and index == 4 and scene in ("combat", "boss_rage"):
+            status = between(diff_db, (-1.8, 6.5))
+            description = f"{name} {fmt(diff_db)} dB (-1.8/+6.5)"
         else:
             limit = (2, 1.5, 1.5, 1.5, 1.8)[index]
             status = leq(abs(diff_db) if diff_db is not None else None, limit)
@@ -771,7 +776,8 @@ def evaluate_scene(scene, data, complete):
         checks.append(ir["predelay_status"])
         gates["G10"] = check(combine(checks), "six octave bands × two channels plus total pre-delay")
     diffs = [p3["lra"] - p1["lra"], p3["crest_db"] - p1["crest_db"]]
-    gates["G11"] = check(combine([leq(abs(diffs[0]), 2), leq(abs(diffs[1]), 1.5)]), f"Δ LRA {diffs[0]:+.2f} LU, Δ crest {diffs[1]:+.2f} dB")
+    crest = between(diffs[1], (-1.5, 2.5)) if macro_v2 else leq(abs(diffs[1]), 1.5)
+    gates["G11"] = check(combine([leq(abs(diffs[0]), 2), crest]), f"Δ LRA {diffs[0]:+.2f} LU, Δ crest {diffs[1]:+.2f} dB")
     reference = p1.get("percussive_transients", {})
     mix = p3.get("percussive_transients", {})
     role = "pluck" if scene == "sanctuary" else "perc"

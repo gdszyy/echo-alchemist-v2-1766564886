@@ -2,6 +2,7 @@ import { randomStream, textureNoteId } from './bgm_midi_adapter.js';
 import { planCounterpoint } from './bgm_counterpoint.js';
 import { planGroove, planPhraseFill, resolvePerformanceOffset } from './bgm_groove.js';
 import { BGM_PROFILES, LAYERS } from './bgm_profiles.js';
+import { planPerformanceBar } from './bgm_macro_form.js';
 import { planLeitmotifBar } from './bgm_leitmotif.js';
 
 const sections = ['A',"A'",'B','Turn'];
@@ -166,16 +167,16 @@ export class BgmPhrasePlanner {
         this.profile = profile;
     }
     planBar({ absoluteBar, profile = this.profile, level, arrangement, transitionState = {},
-        scoreMode=this.scoreMode,previousVoiceState } = {}) {
+        scoreMode=this.scoreMode,previousVoiceState,macro } = {}) {
         if (this.disposed) throw new Error('Disposed BGM phrase planner');
         if (typeof profile === 'string') profile = this.profiles[profile];
         if (scoreMode==='leitmotif' && !profile.hybridSafe && arrangement!=='hybridSafe') {
-            const plan = planLeitmotifBar({absoluteBar,profile,scene:profile.scene,level,
+            const plan = planLeitmotifBar({absoluteBar:macro?.absoluteBar ?? absoluteBar,profile,scene:profile.scene,level,
                 scoreSeed:this.scoreSeed,transitionState,
                 previousVoiceState:previousVoiceState ?? (this.lastBar===absoluteBar-1 ? this.lines : {})});
             this.lastBar = absoluteBar;
             this.lines = plan.voiceState;
-            return plan;
+            return macro ? planPerformanceBar(plan,macro) : plan;
         }
         const pos = this.getPosition(absoluteBar);
         const { barInPhrase:bar, phraseIndex, section, sectionIndex, variantId } = pos;

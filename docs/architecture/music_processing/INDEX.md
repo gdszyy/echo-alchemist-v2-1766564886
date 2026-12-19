@@ -4,7 +4,21 @@
 > 日期：2026-06-24
 > 目的：把外部节奏塔防项目中可迁移的音乐系统方法论，沉淀为 Echo Alchemist V2 的音乐处理入口。
 
+## 64 小节曲式与鼓组试听
+
+打开[曲式与鼓组](./dark_alchemy_music_layer_demo.html#macroControls)，选真乐器主旋律和战斗 L5。点「驱动」「高潮」「回落」「蓄势」「爆发」会在下一小节跳到第 17、33、49、57、61 小节。点「呈示」回到第 1 小节。进度显示当前实际小节，等待落点时单独显示目标。
+
+切到「仅听鼓组」检查开闭镲与通鼓下行，切到「静音鼓组」听短弓、脉冲低音与铜管，最后切回「正常」。F16 和 F64 可直接试听，选择框还提供 F4、F8、F12、F60。控制台可用 `bgmLab.getMacroFormState()`、`bgmLab.seekMacroBar(57)`、`bgmLab.setDrumMonitorMode('solo')`、`bgmLab.triggerDrumFillPreview('F64')` 和 `bgmLab.cancelDrumPreview()`。
+
+- [曲式与调度](../../../tests/validate_v21x_bgm_punch_form.mjs)可用 Node 离线运行。v2 包共 144 条，工作台分开显示已常驻数量与清单总数。
+- [音频实测](../../../tests/validate_v21x_bgm_punch_form_dsp.mjs)用真实 v1 / v2 羽管键琴、24 条打击及四场景 64 小节录音验证。通过后自动串行进入 [v2 转场与稳态检查](../../../tests/validate_v21x_bgm_transition_dsp.mjs)，无需重复运行旧版固定 124 条的入口。
+- [工作台真机检查](../../../tests/validate_v21x_bgm_punch_form_browser.mjs)验证实际跳转、分声部监听、过门、播放与资源回收。浏览器与 DSP 入口均需宿主机 GPU Chrome。
+
 ## 主旋律与丝滑转场
+
+在[混音对照区](./dark_alchemy_music_layer_demo.html#mixControls)播放真乐器主旋律，按 M 在同一拍序上切换 Modern 和 Classic。勾选「等响匹配」后再开「盲听 X / Y」，听完点击「揭晓当前档位」。切到母带或振荡器时对照暂停，回到真乐器后恢复上次选择。战斗场景可逐档比较 L0–L5 的定音鼓、低鼓和铜管短答句。
+
+控制台可用 `bgmLab.toggleMixProfile()`、`setMixLoudnessMatch(true)`、`setMixBlindMode(true)` 和 `revealMixBlind()`。用 `getMixDiagnostics()` 读取当前档位、采样峰值与压缩读数。浏览器测试入口为 [Modern 混音对照](../../../tests/validate_v20x_bgm_modern_mix_browser.mjs)，正式耐久检查加 `--endurance`。
 
 在[音乐工作台的主旋律音色与空间调校](./dark_alchemy_music_layer_demo.html#leadControls)点击「播放」，先在同一段旋律间切换「干声对照」与「推荐大教堂空间」（混响 65%、延迟 42%）。两个滑块可单独调整到 0–150%。切换交响接力、羽管键琴 + 钟、大教堂管钟、圣咏管风琴、温润大提琴或暗黑圆号，下一次主奏起音就能听到新音色，伴奏与拍序照常继续。若选了母带或原版独立编曲，先切回「推荐 · 真乐器主旋律」。
 
@@ -14,14 +28,15 @@
 
 工作台默认 `scoreMode=leitmotif`、`transitionMode=seamless`，使用 Layered 真乐器。现场可独立切换乐谱与衔接方式，或直接打开[原版独立编曲与小节硬切](./dark_alchemy_music_layer_demo.html?bgmScore=legacy&bgmTransition=barCut)或[同一主旋律的振荡器版本](./dark_alchemy_music_layer_demo.html?voiceEngine=synth)。Suno 母带为独立编曲对照，不随速度图变速。
 
-`alchemy.echo.v1` 延续 16 小节 D 小调和声骨架，过渡借共同音与拾音交接，速度按拍域半余弦曲线变化。引擎 TR01–TR06 运行 `node tests/validate_v19x_bgm_leitmotif_transitions.mjs`，工作台 TR07 运行 `node tests/validate_v19x_bgm_leitmotif_browser.mjs`。两者都需要本机 Chrome，浏览器门禁会启动并关闭私有回环服务。
+`alchemy.echo.v1` 延续 16 小节 D 小调和声骨架，过渡借共同音与拾音交接，速度按拍域半余弦曲线变化。v1 历史基线 TR01–TR06 运行 `node tests/validate_v19x_bgm_leitmotif_transitions.mjs`，v2 转场与稳态运行 `node tests/validate_v21x_bgm_transition_dsp.mjs`，工作台 TR07 运行 `node tests/validate_v19x_bgm_leitmotif_browser.mjs`。两者都需要本机 Chrome，浏览器门禁会启动并关闭私有回环服务。
 
 ## BGM 真乐器多采样
 
 从仓库根目录启动本地静态服务，打开[真乐器对比](./dark_alchemy_music_layer_demo.html?mode=sample_scene)。A 是独立编曲的 Suno 母带，B 是实时采样，C 是同谱振荡器，X 只在 B/C 间盲选。切到单乐器面板可选单音或短句、力度、干声或生产空间，查看根音、播放速率、实测音偏、循环点及 CC0 来源。
 
-[入口清单](../../../assets/audio/bgm_samples/bgm_samples_manifest.json)按内容哈希指向 124 个 OGG、版本清单与许可记录。[运行时契约](../../../.cursor/rules/audio.md)区分音频包、编曲和发声后端。验证入口在 `tests/`，分别运行 `node` 加下列文件名。
+[入口清单](../../../assets/audio/bgm_samples/bgm_samples_manifest.json)按内容哈希指向 v2 的 144 个 OGG、版本清单与许可记录。旧版 124 个 OGG 保留在原版本目录。[运行时契约](../../../.cursor/rules/audio.md)区分音频包、编曲和发声后端。验证入口在 `tests/`，分别运行 `node` 加下列文件名。
 
+- `validate_v21x_bgm_v2_pack.mjs` 核验 109 条继承音频与 35 条新制来源、三档 PCM 工作集、18 种打击奏法、开闭镲及换房预算。源文件与探测报告需已在本地就绪。
 - `validate_v18x_bgm_samples.mjs`、`validate_v18x_bgm_sample_loading.mjs`、`validate_v18x_bgm_sample_budget.mjs` 检查映射、加载故障和资源上限。
 - `validate_v18x_bgm_sample_dsp.mjs` 用 Chrome 离线渲染四场景，比较纯 Stem、振荡器、采样与 Hybrid。测量文件写入 `scratch/bgm_sample_audit/`。
 - `validate_v18x_bgm_sample_browser.mjs` 在本机 Chrome 验证实际播放、盲听、乐器独听与释放。

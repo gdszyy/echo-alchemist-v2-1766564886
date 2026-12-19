@@ -1974,12 +1974,25 @@ class MusicEngine {
     getMixDiagnostics() { return this.mix.getMixDiagnostics(); }
     setLeadFx(values) { return this.mix.depth.setLeadFx(values); }
     getLeadFx() { return this.mix.depth.getLeadFx(); }
+    setFormMode(mode) { return this.director.setFormMode(mode); }
+    getFormMode() { return this.director.getFormMode(); }
+    getMacroFormState() { return this.director.getMacroFormState(); }
+    getMacroDiagnostics() { return this.director.getMacroDiagnostics(); }
+    seekMacroBar(bar,options) { return this.director.seekMacroBar(bar,options); }
+    jumpToMacroSection(section) { return this.seekMacroBar(section); }
+    setDrumMonitorMode(mode) { return this.director.setDrumMonitorMode(mode); }
+    getDrumMonitorMode() { return this.director.drumMonitor; }
+    setDrumMonitor(mode) { return this.setDrumMonitorMode(mode==='full'?'normal':mode); }
+    getDrumMonitor() { return this.getDrumMonitorMode()==='normal'?'full':this.getDrumMonitorMode(); }
+    triggerDrumFillPreview(id,options) { return this.director.triggerDrumFillPreview(id,options); }
+    previewDrumFill(id,options) { return this.triggerDrumFillPreview(id,options); }
+    cancelDrumPreview() { return this.director.cancelDrumPreview(); }
     setLeadTimbre(preset) { return this.director.setLeadTimbre(preset); }
     getLeadTimbre() { return this.director.leadTimbre; }
     getTransitionState() { return this.director.getTransitionState(); }
     getTransitionDiagnostics() {
         return {...this.getTransitionState(),scoreMode:this.getScoreMode(),transitionMode:this.director.transitionMode,
-            leadTimbre:this.getLeadTimbre(),leadFx:this.getLeadFx(),mixProfile:this.getMixProfile(),
+            macro:this.getMacroDiagnostics(),leadTimbre:this.getLeadTimbre(),leadFx:this.getLeadFx(),mixProfile:this.getMixProfile(),
             voiceEngine:this.getVoiceEngine(),activeRoles:[...new Set([...this.voices.active].map(v=>v.role))],
             segments:this.transport.getTempoSegments(),morph:this.mix.getMorphState(),motif:this.director.lastMotif,
             harmony:this.director.barPlan?.resolvedChord ?? this.director.barPlan?.chord,
@@ -2062,6 +2075,7 @@ class MusicEngine {
             } catch { /* ignore */ }
         }
         this.playing = true;
+        this.mix.syncLimiterPhase();
         this.transport.start();
     }
 
@@ -2071,6 +2085,7 @@ class MusicEngine {
         this.director.stop();
         this.voices.releaseAll(this.ctx.currentTime,immediate);
         this.playing = false;
+        this.mix.syncLimiterPhase();
         if (this._timer) { clearTimeout(this._timer); this._timer = null; }
         this._stopDrone(immediate);
         this._stopApproach(immediate);

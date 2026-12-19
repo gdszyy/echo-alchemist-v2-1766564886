@@ -406,6 +406,7 @@ export class StemBgmPlayer {
             voice.source.onended=null;
             this._disconnectedVoiceCount++;
             this.fadingVoices.delete(voice);
+            this.onStemEnded?.();
         };
 
         voice.cleanup=cleanup;
@@ -538,6 +539,7 @@ export class HybridMusicController {
         this.ready=Promise.all([synthEngine.ready,soundManager.masterReady]);
         const params=new URLSearchParams(globalThis.location?.search);
         this.arrangement=(options.arrangement ?? params.get('bgmArrangement'))==='layered'?'layered':'auto';
+        this.director.arrangement=this.arrangement;
         const scoreMode=options.scoreMode ?? params.get('bgmScore');
         if (options.mixProfile) this.setMixProfile(options.mixProfile);
         if (scoreMode) this.setScoreMode(scoreMode,{transitionMode:options.transitionMode});
@@ -552,7 +554,15 @@ export class HybridMusicController {
         synthEngine.controlled=true;
         synthEngine.stemSources=()=>this.stems.fadingVoices.size+Number(this.stems.isStemActive());
         synthEngine.stemNodes=()=>this.stems.disposed?0:7+2*synthEngine.stemSources();
-        this.stems.onStemStarted = when => synthEngine.voices?.observeGraph(when);
+        this.stems.onStemStarted = when => {
+            synthEngine.voices?.observeGraph(when);
+            synthEngine.mix.syncLimiterPhase(when);
+        };
+        this.stems.onStemEnded = () => {
+            if (this.disposed || synthEngine.stemSources()) return;
+            synthEngine.mix.refreshMixProfile();
+            synthEngine.mix.syncLimiterPhase();
+        };
         this.stems.canStartStem = when => {
             const factory = synthEngine.voices;
             if (!factory?.allocator) return true;
@@ -766,6 +776,19 @@ export class HybridMusicController {
     getMixDiagnostics() { return this.synth.getMixDiagnostics(); }
     setLeadFx(values) { return this.synth.setLeadFx(values); }
     getLeadFx() { return this.synth.getLeadFx(); }
+    setFormMode(mode) { return this.synth.setFormMode(mode); }
+    getFormMode() { return this.synth.getFormMode(); }
+    getMacroFormState() { return this.synth.getMacroFormState(); }
+    getMacroDiagnostics() { return this.synth.getMacroDiagnostics(); }
+    seekMacroBar(bar,options) { return this.synth.seekMacroBar(bar,options); }
+    jumpToMacroSection(section) { return this.seekMacroBar(section); }
+    setDrumMonitorMode(mode) { return this.synth.setDrumMonitorMode(mode); }
+    getDrumMonitorMode() { return this.synth.getDrumMonitorMode(); }
+    setDrumMonitor(mode) { return this.setDrumMonitorMode(mode==='full'?'normal':mode); }
+    getDrumMonitor() { return this.getDrumMonitorMode()==='normal'?'full':this.getDrumMonitorMode(); }
+    triggerDrumFillPreview(id,options) { return this.synth.triggerDrumFillPreview(id,options); }
+    previewDrumFill(id,options) { return this.triggerDrumFillPreview(id,options); }
+    cancelDrumPreview() { return this.synth.cancelDrumPreview(); }
     setLeadTimbre(preset) { return this.synth.setLeadTimbre(preset); }
     getLeadTimbre() { return this.synth.getLeadTimbre(); }
     getScoreMode() { return this.synth.getScoreMode(); }
@@ -882,6 +905,7 @@ export class HybridMusicController {
         const next=strategy==='layered'?'layered':'auto';
         if (this.arrangement===next) return;
         this.arrangement=next;
+        this.director.arrangement=next;
         this._reconcilePlayback();
     }
     setIntensityLevel(level,options) { this.synth.setIntensityLevel(level,options); }

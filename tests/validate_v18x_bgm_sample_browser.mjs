@@ -5,7 +5,7 @@ async function probe() {
     const wait = ms => new Promise(resolve=>setTimeout(resolve,ms));
     const check = (condition,detail) => { if (!condition) throw Error(detail); };
     const status = await lab.preloadSamples();
-    check(status.loaded===124 && !status.failed,JSON.stringify(status));
+    check(status.packVersion===2 && status.loaded===144 && status.fullScanVerified && !status.failed,JSON.stringify(status));
     const {sm,music,synth} = lab;
     const analyser = sm.ctx.createAnalyser();
     analyser.fftSize = 4096;
@@ -205,7 +205,7 @@ async function probe() {
         check(Math.sqrt(block.reduce((sum,x)=>sum+x*x,0)/block.length)>1e-6,zones[i].id);
         result.zones++;
     }
-    check(result.zones===124,'incomplete zone scan');
+    check(result.zones===144 && new Set(zones.map(z=>z.id)).size===144,'incomplete zone scan');
     // S6: invalidate an actual pending native decode, then make one role
     // fail without issuing a deliberately invalid network request.
     const {createBgmSampler}=await import('/src/audio/bgm_sampler.js');
